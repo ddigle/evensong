@@ -1,0 +1,2 @@
+script|metal.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=basic --far=20
+script|metal.gd|--class=miner --test-no-spawns --test-no-creatures --map=new --time=night --tag=night --blow=basic --far=20
