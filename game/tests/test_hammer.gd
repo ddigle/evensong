@@ -206,6 +206,7 @@ func _check_main() -> void:
 	main.craft_row(panel.recipes.find(Crafting.recipe(REPAIR)))
 	main.close_crafting()
 	check(panel.hammer == null, "the panel closed: over")
+	_check_tune(main, at, first)
 	_check_new(main, at)
 	# The reward goes where he goes.
 	first.tempered = Config.HAMMER_KEEPS
@@ -240,6 +241,42 @@ func _check_main() -> void:
 	check(back >= 0, "the sword is back, without them")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## Blows in time one after another ring up SfxScene.HAMMER_STEPS and stay on the last; a miss, or the window closed, starts them again; one let cool does not.
+func _check_tune(main: Main, at: Crafting.StationAt, piece: ItemStack) -> void:
+	var sfx: Sfx = Sfx._live
+	var was_open: bool = sfx.open
+	sfx.open = true
+	sfx.clock_ms = Time.get_ticks_msec()
+	var row: Crafting.Recipe = Crafting.recipe(REPAIR)
+	main.player.inventory.add(&"ingot_iron", 60)
+	main.open_crafting(at)
+	var panel: CraftingPanel = main.hud.crafting
+	var heard: Array[int] = []
+	for what: String in ["hit", "hit", "cool", "hit", "hit", "hit", "miss", "hit", "hit", "close", "hit"] as Array[String]:
+		if what == "close":
+			main.close_crafting()
+			main.open_crafting(at)
+			continue
+		piece.durability = 30
+		panel.refresh()
+		sfx.clock_ms += 5000
+		main.craft_row(panel.recipes.find(row))
+		PM.step_main(main, Config.HAMMER_FROM_TICKS if what == "hit" else Config.HAMMER_GRACE_TICKS)
+		if what != "cool":
+			main.craft_row(panel.recipes.find(row))
+		if what == "hit":
+			for v: Sfx.Voice in sfx._ui:
+				if v.ev == &"hammer_hit" and v.from_ms == sfx.clock_ms:
+					heard.append(roundi(12.0 * log(v.flat.pitch_scale) / log(2.0) - SfxTable.semitones(&"hammer_hit")))
+		PM.step_main(main, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
+	check_eq(heard, [0, 2, 4, 7, 7, 0, 2, 0] as Array[int], "the notes of the blows in time")
+	sfx.clock_ms = -1
+	sfx.open = was_open
+	main.close_crafting()
+	piece.durability = 120
+	piece.tempered = 0
 
 
 ## A new piece is as hot as a mended one, whatever it is; nothing else is. The blow is on that very piece, makes no other, and left alone costs nothing.

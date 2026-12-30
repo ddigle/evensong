@@ -7254,8 +7254,10 @@ func _strike(h: Hammer) -> void:
 	hud.crafting.queue_redraw()
 	if blow != Hammer.Blow.HIT or not (_in_session() or Gear.holds(player.inventory, h.piece)):
 		Sfx.ui(&"hammer_miss")
+		hud.crafting.in_time = 0
 		return
-	Sfx.ui(&"hammer_hit")
+	Sfx.ui(&"hammer_hit", SfxScene.HAMMER_STEPS[mini(hud.crafting.in_time, SfxScene.HAMMER_STEPS.size() - 1)])
+	hud.crafting.in_time += 1
 	Feel.hammered(player, _station_feet())
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(h.recipe.id), true))
