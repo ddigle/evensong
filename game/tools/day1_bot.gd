@@ -285,11 +285,11 @@ class Day:
 				["bench", NamesKo.NEXT_BENCH], ["put bench", NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN, NamesKo.NEXT_PLACE_BENCH_GREEN],
 				["iron", NamesKo.NEXT_ANVIL, NamesKo.NEXT_ANVIL_MINER, NamesKo.NEXT_ANVIL_BOUGHT], ["saw", NamesKo.NEXT_INPUT_PLANKS],
 				["make anvil", NamesKo.NEXT_MAKE_ANVIL], ["put anvil", NamesKo.NEXT_PLACE, NamesKo.NEXT_PLACE_OPEN, NamesKo.NEXT_PLACE_GREEN],
-				["weapon", NamesKo.NEXT_WEAPON, NamesKo.NEXT_WEAPON_BOUGHT], ["leader", NamesKo.NEXT_LEADER], ["potions", NamesKo.NEXT_LEADER_POTIONS]]:
+				["weapon", NamesKo.NEXT_WEAPON, NamesKo.NEXT_WEAPON_BOUGHT], ["leader", NamesKo.NEXT_LEADER]]:
 			var id: String = row[0]
 			for template: String in row.slice(1):
 				if _fits(words, template):
-					return id
+					return "potions" if id == "leader" and _fits(main.hud.next_hint, NamesKo.HINT_POTIONS) else id
 		if _fits(words, NamesKo.NEXT_INPUT):
 			return "anvil logs" if words.contains(NamesKo.item(&"log")) else "anvil stones"
 		return "?"

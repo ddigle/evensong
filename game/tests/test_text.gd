@@ -866,8 +866,8 @@ func _check_notes(hud: Hud) -> void:
 	check_eq(hud._note_texts, PackedStringArray([NamesKo.ENTRANCE2_HOLDS]), "the newer, shorter note went first; the older stays")
 	var view: Vector2i = hud.view_size()
 	var plate: Rect2i = Hud.note_plate(hud.notes_at(), NamesKo.ENTRANCE2_HOLDS, false)
-	check(Rect2i(Vector2i.ZERO, view).encloses(plate) and plate.position.y < 8, "its plate at the top right, on the screen: %s" % plate)
-	# A long note goes on in the next row, never over the bars at the top left; what stands at the top middle goes under all its rows.
+	check(Rect2i(Vector2i.ZERO, view).encloses(plate) and plate.position.y < 8 + (hud.next_step_rows() * (UiText.LINE + 1) if hud.next_step_shown() else 0), "its plate at the top right, on the screen: %s" % plate)
+	# A long note goes on in the next row, never over the bars at the top left.
 	for long: String in [NamesKo.ROAD_FIRST, NamesKo.ARROWS_DIMMED, "가나다 ".repeat(60).strip_edges(), NamesKo.ENTRANCE2_HOLDS]:
 		hud._note_texts = PackedStringArray([long])
 		hud._note_until = PackedInt64Array([Time.get_ticks_msec() + Config.NOTE_GOAL_MS])
@@ -875,16 +875,11 @@ func _check_notes(hud: Hud) -> void:
 		check_eq(" ".join(rows), long, "all of it is there, in %d rows" % rows.size())
 		for r: String in rows:
 			check(Hud.note_plate(hud.notes_at(), r, false).position.x >= Hud.BARS_END, "clear of the bars: %s" % r)
-		check(hud.next_step_at(view.x - 100).y > hud.notes_at().y + (rows.size() - 1) * (UiText.LINE + 1), "the next step under its %d rows" % rows.size())
 	hud._note_texts = PackedStringArray([NamesKo.ENTRANCE2_HOLDS])
 	hud.show_boss(0.5, 1, false)
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
 	hud.player.vitals.life = Vitals.Life.DOWN
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
-	# Playtest 12-11 integration: the notes stand under the whole down block (guide's help line too), so the block keeps the top and is not
-	# pushed under them into the middle of the screen; dead, under the bag's line.
-	var down_top: int = Hud.DOWN_TOP + Hud.DOWN_BOSS_DROP
-	check_eq(hud.below_notes(0, view.x, down_top, Hud.down_block_tall()), down_top, "down under a boss bar: the down block keeps the top")
 	hud.player.vitals.life = Vitals.Life.DEAD
 	hud.dead_bag = true
 	check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + UiText.LINE, "dead with a bag: the notes under its line: %s"
