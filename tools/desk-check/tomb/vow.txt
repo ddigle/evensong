@@ -1,0 +1,1 @@
+script|vow.gd|--class=paladin --test-gear=vow --test-no-creatures --weather=clear --test-no-spawns

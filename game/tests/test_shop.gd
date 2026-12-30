@@ -183,7 +183,7 @@ func _check_no_profit() -> void:
 		changed = false
 		rounds += 1
 		for r2: Crafting.Recipe in Crafting.recipes():
-			if r2.is_repair():
+			if r2.is_repair() or r2.tomb:  # no item comes out of either
 				continue
 			var total: float = 0.0
 			var ok: bool = true

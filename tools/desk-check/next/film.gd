@@ -2,7 +2,8 @@ extends SceneTree
 ## Films the row under the next step's line: the price and the money for it (with a recipe pinned under both rows), the longest it gets when short, the iron sold
 ## out with the merchant's weapon meanwhile, that gone too, and the leader's line with the dungeon's side and the potions. For list.txt:
 ##   script|film.gd|--bot=wait:1 --map=new --seed=8 --time=2000 --test-no-spawns --test-no-creatures
-## Pictures: OUT/next_<buy | pinned | short | weapon | out | leader | leader_out>.png
+##   script|film.gd|--bot=wait:1 --map=new --seed=8 --time=2000 --test-no-spawns --test-no-creatures --class=herbalist
+## Pictures: OUT/next_<buy | pinned | short | weapon | out | leader | herbs | herbs_had | leader_out>.png
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -45,6 +46,11 @@ func _go() -> void:
 	await _shot("out")
 	inv.seen[Main.weapon_wanted(inv, _main.player.class_id())] = true
 	await _shot("leader")
+	if _main.player.class_id() == "herbalist":  # the herbs his mist takes come first
+		inv.add(&"wild_healing", 2)
+		await _shot("herbs")
+		inv.add(&"wild_healing", 1)
+		await _shot("herbs_had")
 	shop.stock[&"potion_healing"] = 0
 	await _shot("leader_out")
 	quit()

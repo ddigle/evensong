@@ -143,6 +143,7 @@ extends RefCounted
 ##   --test-near-creature=<kind>:<pct>   one creature of that kind out of breath Config.CAPTURE_TEST_NEAR_PX east of the local player, at
 ##                                pct percent of its HP (a snare's reach)
 ##   --test-collection=<n>[,<kills>]     the first n entries of Config.COLLECTION_ENTRIES registered, that many kills counted
+##   --test-collection=<class>           that class's page full, its benefit lit
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
@@ -350,6 +351,8 @@ var test_at_zone: Variant = null
 var test_near_creature: Array = []
 var test_collection: int = -1
 var test_collection_kills: int = 0
+## Its page full, its benefit lit ("": no).
+var test_collection_page: String = ""
 var test_road: int = -1
 ## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
 var test_night_glow: float = -1.0
@@ -866,9 +869,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.test_near_creature = [StringName(near[0]), near[1].to_int()]
 			"test-collection":
 				var col: PackedStringArray = value.split(",")
-				if col.size() > 2 or not col[0].is_valid_int() or col[0].to_int() < 0 or col[0].to_int() > Collection.total() \
+				if Config.CLASSES.has(value):
+					o.test_collection_page = value
+				elif col.size() > 2 or not col[0].is_valid_int() or col[0].to_int() < 0 or col[0].to_int() > Collection.total() \
 						or (col.size() == 2 and (not col[1].is_valid_int() or col[1].to_int() < 0)):
-					o.errors.append("%s: expected --test-collection=<0..%d>[,<kills>]" % [raw, Collection.total()])
+					o.errors.append("%s: expected --test-collection=<0..%d>[,<kills>] or a class" % [raw, Collection.total()])
 				else:
 					o.test_collection = col[0].to_int()
 					o.test_collection_kills = col[1].to_int() if col.size() == 2 else 0

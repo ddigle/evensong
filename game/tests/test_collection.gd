@@ -341,7 +341,7 @@ func _check_thresholds() -> void:
 	var lit: Array[String] = []
 	for n: int in range(0, 9):
 		check_eq(c.count(), n, "%d registered" % n)
-		lit.append("%d:%s%s%s" % [n, "c" if c.benefit(&"class") else "", "a" if c.benefit(&"all") else "", "w" if c.benefit(&"world") else ""])
+		lit.append("%d:%s%s%s" % [n, "c" if c.benefit(&"archer") else "", "a" if c.benefit(&"all") else "", "w" if c.benefit(&"world") else ""])
 		check_eq(c.world_benefit(), n >= 8, "%d: the flag M12 reads" % n)
 		if n < 8:
 			var row: Dictionary = Config.COLLECTION_ENTRIES[n]
@@ -1025,12 +1025,13 @@ func _check_panel_layout() -> void:
 			check(not pip.intersects(CollectionPanel.pip_rect(kills, k2, 10, view)), "pips %d and %d apart" % [k, k2])
 	for id: String in [""] + Array(Config.CLASSES) + [Thief.ID]:
 		check(UiText.width("%s · %s" % [CollectionPanel.TITLE, NamesKo.page(id)]) + UiText.width("10/10") + 6 <= p.size.x - 2 * CollectionPanel.PAD, "the header has room for %s" % NamesKo.page(id))
-	for j: int in CollectionPanel.BENEFITS.size():
+	for j: int in CollectionPanel.BENEFIT_LINES:
 		var b: Rect2i = CollectionPanel.benefit_rect(j, view)
 		check(p.encloses(b), "benefit %d inside the panel" % j)
 		check(b.position.y >= CollectionPanel.cell_rect(kills, view).end.y, "benefit %d under the cells" % j)
-		check(ItemIcons.image_from_map(CollectionPanel.BENEFIT_MAPS[CollectionPanel.BENEFITS[j]]) != null, "benefit %d's picture" % j)
 		check(b.size.x >= 28, "room for the mark and its count")
+	for which: StringName in Collection.benefits():
+		check(CollectionPanel.mark_texture(which).get_size() == Vector2(16, 16), "%s's mark" % which)
 
 
 func _main() -> Main:
@@ -1118,7 +1119,7 @@ func _check_main() -> void:
 	for t: int in 2 * Config.COLLECTION_LOOK_TICKS + 1:
 		main._ticks_run = t
 		main._say_arrows()
-	var said: String = NamesKo.arrows_dimmed(old.counted_for(&"class"))
+	var said: String = NamesKo.arrows_dimmed(old.page_count("archer"))
 	check(main.hud._note_texts.count(said) == 1 and UiText.width(said) <= Config.VIEW_SIZE.x - 16, "told once, in one line: %s" % said)
 	check(not old.arrows_dimmed() and old.count() == 3, "and never again, the rows as they were")
 	main.world.data.collection = col
@@ -1287,7 +1288,7 @@ func _check_loop() -> void:
 	check_eq(p.inventory.count_of(&"hide_fine"), 3, "loop: a hare's and a deer's")
 	check_eq(p.inventory.count_of(&"meat"), 3, "loop: and their meat")
 	check_eq(col.count(), 3, "loop: three entries")
-	check(not col.benefit(&"class"), "loop: not yet the class benefit")
+	check(not col.benefit(&"archer"), "loop: not yet the class benefit")
 	# A workbench, snares.
 	var inv: Inventory = p.inventory
 	inv.add(&"planks", 1)
@@ -1350,7 +1351,7 @@ func _check_loop() -> void:
 			p.tick_controls(Vector2i.ZERO, mouse, true, false, false, TICK)
 	check_eq(inv.count_of(Config.RARE_MATERIAL), 3, "loop: three of the material")
 	check(col.has(&"first_rare_essence"), "loop: three captures")
-	check(col.benefit(&"class"), "loop: the archer's five: the class benefit lit")
+	check(col.benefit(&"archer"), "loop: the archer's five: the class benefit lit")
 	check_eq(col.count(), 7, "loop: seven entries")
 	check(col.benefit(&"all"), "loop: the all-classes benefit lit")
 	check(not col.world_benefit(), "loop: not the world's yet")

@@ -161,6 +161,7 @@ var _shown_bites: bool = true
 ## IMPL: the picture has an action some ticks before the way it faces and what it holds (Interpolation.sample: those are the older state's): one
 ## state's time (Config.NET_STATE_HZ).
 const SHOWN_LATE_TICKS: int = Config.NET_TICK_RATE / Config.NET_STATE_HZ
+const FROM_AFAR: Array[int] = [RigData.Anim.BOW, RigData.Anim.MAGIC, RigData.Anim.THROW]
 ## The body action playing (RigData action anim) or -1, ticks since it started, its item and target.
 var action_anim: int = -1
 var action_tick: int = 0
@@ -311,6 +312,7 @@ var _held_frame: int = -1
 var _plays: StringName = &""
 ## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
 var _land_age: int = 1000000
+var _land_anim: int = -1
 ## sim_position when the latest tick started: the drawing moves from here to sim_position.
 var tick_from: Vector2 = Vector2.ZERO
 
@@ -418,6 +420,11 @@ func landed_within(ticks: int) -> bool:
 		return false
 	var land: int = _landing_tick()
 	return action_tick >= land and action_tick - land <= ticks
+
+
+## landed_within, with what it holds in its hands: no bow, no spell and no throw, whose blow lands elsewhere and later.
+func struck_within(ticks: int) -> bool:
+	return landed_within(ticks) and (_land_anim if _land_age <= ticks else action_anim) not in FROM_AFAR
 
 
 func _landing_tick() -> int:
@@ -994,7 +1001,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		return PlayerSim.SHED
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
-	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy()))
+	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy())) \
+			or was_channel and Collection.boon(self)
 	var saved: int = 0
 	if armored and gear_on:
 		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data) + Element.guard(inventory, how))
@@ -1377,11 +1385,14 @@ func _sounds() -> void:
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if held_from_state and (from < 0 or action_tick <= SHOWN_LATE_TICKS):
 				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
+			if from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
+				Sfx.play(&"bow_draw", sim_position)
 			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites()) if not shown_casts else &""
 			var land: int = _landing_tick()
 			if not ev.is_empty() and from < land and land <= action_tick:
 				Sfx.play(ev, sim_position)
 				_land_age = action_tick - land
+				_land_anim = action_anim
 				if action_anim == RigData.Anim.AXE and data != null \
 						and Forest.chop_refusal(data, sim_position, action_item, action_cell).is_empty():
 					Feel.chip(self, action_cell, true)  # 2-1a: a tree takes the swing (its hits are the host's: not in the world)

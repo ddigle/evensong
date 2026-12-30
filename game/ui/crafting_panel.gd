@@ -53,6 +53,10 @@ const ARCHER_MARK: Array = [".1.", "111", ".1.", ".1.", "1.1"]   # M11b: the arc
 ## IMPL: a chest, lid and lock (5x4), at an input slot's top right (_chest_mark).
 const CHEST_MARK: Array = ["11111", "11.11", ".....", "11111"]
 const CHEST_W: int = 5
+## A name tag (9x7) hung on the lower right corner of what a vow's row brings back, most of it outside the slot (_vow_tag): what is kept there gives a
+## weapon its name, and the plain call's row has the same picture without it. "k" outline, "i" ivory, "s" its shaded edge, "w" writing.
+const VOW_TAG: Array = ["..kkkkkkk", ".kiiiiiik", "kiiiiiiik", "kikiwwwik", "kiiiiiiik", ".kssssssk", "..kkkkkkk"]
+const VOW_TAG_INKS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "i": Color8(0xef, 0xe3, 0xc6), "s": Color8(0xc9, 0xb0, 0x82), "w": Color8(0x5c, 0x3a, 0x22)}
 const MARK_OK: Color = Color8(0xf4, 0xc9, 0x5d)           # §4 faith gold
 const MARK_NO: Color = Color8(0xa3, 0x49, 0x2c)           # rust
 ## PROVISIONAL (playtest 12-11, dungeon2-8): the panel is opaque (the world and the skill row no longer show through its rows), it ends
@@ -136,6 +140,7 @@ func refresh() -> void:
 				now.append(r)
 				if not r.call.is_empty():
 					now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.call == r.call and vows.has(v.vow)))
+		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.tomb and vows.has(v.vow)))
 	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
 		# The element that was on the piece can be put on again now: its row goes to the end, not above the one just pressed.
 		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))
@@ -453,6 +458,8 @@ func _draw() -> void:
 					_chest_mark(input_slot(i, j))
 		_pixels(ARROW, arrow_at(i), Hud.DIGIT)
 		_slot(output_slot(i), made, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
+		if not r.vow.is_empty():
+			_vow_tag(output_slot(i))
 		if not r.classes.is_empty():
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2),
 				MARK_OK if r.allows(class_id) else MARK_NO)
@@ -532,6 +539,16 @@ func _chest_mark(o: Vector2i) -> void:
 	var at: Vector2i = o + Vector2i(Hud.SLOT - CHEST_W - 2, 2)
 	draw_rect(Rect2(Vector2(at - Vector2i.ONE), Vector2(CHEST_W + 2, CHEST_MARK.size() + 2)), PANEL_FILL)
 	_pixels(CHEST_MARK, at, MARK_OK)
+
+
+## On the output slot at `o`: this row is a vow's.
+func _vow_tag(o: Vector2i) -> void:
+	var at: Vector2i = o + Vector2i(Hud.SLOT - 4, Hud.SLOT - 7)
+	for y: int in VOW_TAG.size():
+		var row: String = VOW_TAG[y]
+		for x: int in row.length():
+			if row[x] != ".":
+				draw_rect(Rect2(Vector2(at + Vector2i(x, y)), Vector2.ONE), VOW_TAG_INKS[row[x]])
 
 
 ## `rows` ("1" = lit) at `at` in `color`.
