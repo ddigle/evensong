@@ -318,6 +318,7 @@ func _run_file(path: String, timeout_sec: float, previous: String) -> FileReport
 		await process_frame
 	if not _done:
 		messages.append("timed out after %.0f s (raise with -- --timeout=<sec>)" % timeout_sec)
+		await _drop_waiting()
 	elif _result == null:
 		messages.append("run() returned null (runtime error? see the errors below)")
 	elif _result is Array:
@@ -340,6 +341,18 @@ func _run_file(path: String, timeout_sec: float, previous: String) -> FileReport
 	report.notes.append_array(test.notes)
 	report.checks = test.checks
 	return report
+
+
+## A run past its time still waits for a frame: it would wake after cleanup() and go on with nodes that are freed (a call on one ended the
+## whole worker with signal 11, and every file after it was not run). What waits for the tree's frames then is that run alone, so its waits are
+## taken off, which frees it. Done from a timer: those run after process_frame has told everyone.
+func _drop_waiting() -> void:
+	await create_timer(0.0, true, false, true).timeout
+	for frames: Signal in [process_frame, physics_frame]:
+		for link: Dictionary in frames.get_connections():
+			var waiting: Callable = link["callable"]
+			if waiting.get_object() != null and waiting.get_object().get_class() == "GDScriptFunctionState":
+				frames.disconnect(waiting)
 
 
 ## Runs test.run() and stores its result; awaiting also works when run() is not a coroutine.

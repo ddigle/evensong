@@ -32,8 +32,8 @@ const COIN_SIZE: int = 7
 const FLASH_FRAMES: int = 40
 const TITLE: String = "순례 상인"
 ## PROVISIONAL (playtest 12-11, together-12; art.md: a dim line under the header was the last thing read): the strip right over the bag, always: how to
-## sell him something and for how much (the gold digits over a bag slot, _sell_marks). BUYS_H px with the 2 px between it and the entries.
-const BUYS_TOO: String = "가방 칸을 눌러 금빛 값에 팔기"
+## sell him something and how much goes at a click, for the gold digits over its slot (_sell_marks). "금빛 값" was read as paid in gold coins; with no word of the price nobody was sure what the digits are. BUYS_H px with the 2 px between it and the entries.
+const BUYS_TOO: String = "가방을 눌러 노란 값에 하나 팔기"
 const BUYS_H: int = 15
 const BUYS_FILL: Color = Color(Color8(0x9c, 0x6a, 0x1f), 0.62)
 const REFUSE: Color = Color8(0xb8, 0x2e, 0x24)
