@@ -373,11 +373,11 @@ func _check_main() -> void:
 	await await_frames(2)
 	# Y keeps the framed recipe on the screen and lets it go; not where the player put a window's own button on Y (it closes the panel).
 	var kept_one: Crafting.Recipe = main.hud.crafting.selected_recipe()
-	check_eq(main.hud.crafting.pin_hint(), "%s: 화면에 두기" % Pad.label(Pad.PIN), "the header names Y")
+	check_eq(main.hud.crafting.pin_hint(), "%s: 재료 메모" % Pad.label(Pad.PIN), "the header names Y")
 	ear.heard.clear()
 	tap(JOY_BUTTON_Y)
 	check(main.hud.pinned == kept_one and kept_one != null and ear.heard.is_empty(), "Y: kept, and the world hears no skill")
-	check_eq(main.hud.crafting.pin_hint(), "%s: 화면에서 빼기" % Pad.label(Pad.PIN), "the header: how it goes")
+	check_eq(main.hud.crafting.pin_hint(), "%s: 메모 끄기" % Pad.label(Pad.PIN), "the header: how it goes")
 	tap(JOY_BUTTON_Y)
 	check(main.hud.pinned == null and main.crafting_open(), "again: kept no more, the panel stays")
 	var c_was: String = Pad.binds[&"craft_hand"]
@@ -759,7 +759,7 @@ func _check_settings_panel() -> void:
 	panel._pick(&"dash")
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.9)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	check(panel._rows[&"dash"].text == "RT" and panel._rows[&"use_item"].text == "B", "a trigger picked: swapped with 쓰기·공격")
+	check(panel._rows[&"dash"].text == "RT" and panel._rows[&"use_item"].text == "B", "a trigger picked: swapped with 공격·사용")
 	check_eq(Pad.binds[&"dash"], "t:5", "at once")
 	panel._pick(&"dash")
 	tap(JOY_BUTTON_START)

@@ -743,7 +743,7 @@ static func shot_hits(ground: Vector2, c: CreatureSim) -> bool:
 
 ## The middle of `c`'s figure: where to put the mouse to aim at it (bots, tests).
 static func aim_point(c: CreatureSim) -> Vector2:
-	return c.pos - Vector2(0.0, c.num_f("hit_height_px") / 2.0)
+	return c.pos + Combat.lifted(c.num_f("hit_height_px") / 2.0)
 
 
 ## The class of the player with node instance id `by`, "" when there is none (gone, or no player).

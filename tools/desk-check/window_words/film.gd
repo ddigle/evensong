@@ -1,8 +1,9 @@
 extends SceneTree
-## Films the merchant's window and the settings, whose words were misread (docs/design/art.md): each with the keyboard, then with a controller in hand.
+## Films the merchant's window, the settings and a workbench's window, whose words were misread (docs/design/art.md): each with the keyboard, then with a
+## controller in hand; the settings with a skill's aiming on too.
 ## For list.txt:
 ##   script|film.gd|--map=new --seed=8 --class=paladin --time=day --weather=clear --test-no-spawns
-## Pictures: OUT/shop.png, settings.png, shop_pad.png, settings_pad.png.
+## Pictures: OUT/shop.png, settings.png, settings_aim.png, craft.png, craft_pinned.png, pinned.png (that window shut), and each with _pad.
 var _main: Main
 
 
@@ -37,8 +38,33 @@ func _go() -> void:
 		for i: int in 20:
 			await process_frame
 		await _shot("settings" + end)
+		_main.pause_menu._settings._toggle_aim()
+		for i: int in 4:
+			await process_frame
+		await _shot("settings_aim" + end)
+		_main.pause_menu._settings._toggle_aim()
 		_main.pause_menu._settings._close()
 		_main.pause_menu.close()
+		await _wait(6)
+	var p: Player = _main.player
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.WORKBENCH
+	at.rect = Rect2i(Vector2i((p.sim_position / float(Config.TILE)).floor()), Vector2i.ONE)
+	_main.set_physics_process(false)  # no bench stands there: the game would close the window
+	for pad: bool in [false, true]:
+		Pad.on = pad
+		var end: String = "_pad" if pad else ""
+		_main.open_crafting(at)
+		await _wait(12)
+		await _shot("craft" + end)
+		_main.hud._pin(_main.hud.crafting.selected_recipe())
+		await _wait(6)
+		await _shot("craft_pinned" + end)
+		_main.hud.crafting.close()
+		_main.hud.set_open(false)
+		await _wait(6)
+		await _shot("pinned" + end)
+		_main.hud._pin(null)
 		await _wait(6)
 	quit()
 

@@ -636,9 +636,17 @@ func _check_leader_met(main: Main) -> void:
 	p.sim_position = home + Vector2(30, 0) * Config.TILE
 	main._update_next_step()
 	check_eq(main.hud.next_step[1], NamesKo.next_leader(), "once in its door: he knows the way")
-	main._leader_met = met
+	main._leader_met = false
+	var until: int = main._leader_until
 	p.sim_position = room.floor_px().get_center()
 	main._watch_leader()
+	check(not main._leader_met and main._leader_until == until, "by him while he sleeps: he has not met him")
+	main._leader_met = met
+	var sim: BossSim = main.boss_fight().sim
+	check_eq(sim.state, BossSim.State.SLEEP, "asleep so far")
+	sim.state = BossSim.State.CHASE
+	main._watch_leader()
+	check(main._leader_met, "in his room with him up: met")
 	main._update_next_step()
 	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader()]), "in his room: the leader")
 	check_eq(main.hud.next_hint, "", "no word of potions")
@@ -678,6 +686,7 @@ func _check_leader_met(main: Main) -> void:
 		if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == &"potion_healing":
 			p.inventory.slots[i] = null
 	main.current_map = map
+	sim.state = BossSim.State.SLEEP
 
 
 ## A sign of the leader's under him: a word over his own head while it lies there, again with the next one, till he dashes out of one or has seen it a while.
