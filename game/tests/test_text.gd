@@ -102,6 +102,14 @@ func _check_skill_keys() -> void:
 		check(plates[i].has_area() and not plates[i].intersects(bar_top) and (i == 0 or not plates[i].intersects(plates[i - 1])),
 			"the plate of slot %d (%s) is clear of the bar and of its neighbour" % [i, plates[i]])
 		check(Hud.skill_text_left("집중 100 필요", Config.HOTBAR_SLOTS, VIEW).y + UiText.LINE <= plates[i].position.y, "the words stand over it")
+	# A long refusal reaches as far as that line, on the rows wide names lift it to: it goes over the refusal's plate.
+	var long: String = "가".repeat(40)
+	var line: String = NamesKo.skill(&"guardian_oath")
+	var lifted: Rect2i = Rect2i(Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW), Vector2i(UiText.width(line), UiText.LINE))
+	check(lifted.intersects(Hud.refused_plate(long, Config.HOTBAR_SLOTS, VIEW)), "setup: they would run into each other")
+	var moved: Rect2i = Rect2i(Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW, long), lifted.size)
+	check(not moved.intersects(Hud.refused_plate(long, Config.HOTBAR_SLOTS, VIEW)) and moved.position.y < lifted.position.y, "it stands over it: %s" % moved)
+	check_eq(Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW, "가"), lifted.position, "a short one leaves it where it was")
 	for side: int in [8, 9]:
 		var thumb: InputEventMouseButton = InputEventMouseButton.new()
 		thumb.button_index = side as MouseButton
@@ -444,6 +452,8 @@ func _check_fits() -> void:
 		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
 	var shop_inside: int = Config.HOTBAR_SLOTS * Hud.SLOT + (Config.HOTBAR_SLOTS - 1) * Hud.GAP - 2 * 3  # the shop panel's, 3 px in from its padding
 	check(UiText.width(ShopPanel.BUYS_TOO) <= shop_inside, "the merchant's line that he buys fits his panel: %d px" % UiText.width(ShopPanel.BUYS_TOO))
+	var dearest: int = Shop.offers().map(func(o: Shop.Offer) -> int: return str(o.price).length()).max()
+	check(Hud.SLOT + 2 + ShopPanel.COIN_SIZE + 4 * dearest <= ShopPanel.ENTRY_W and ShopPanel.COIN.size() == ShopPanel.COIN_SIZE, "the dearest price beside its coin fits its entry")
 	for which: StringName in Collection.benefits():
 		var need: int = Collection.needed_for(which)
 		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.counted_text(which, need)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
@@ -515,6 +525,7 @@ func _check_milestone_fits() -> void:
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.SEAL_HERE)
 	lines.append(NamesKo.CALL_EACH)
+	lines.append(NamesKo.PACK_ROAMS)
 	for n: int in range(2, 10):
 		lines.append(NamesKo.boss_grown(false, n, 1.0 + 0.8 * (n - 1)))
 		lines.append(NamesKo.boss_grown(true, n, 1.0 + 0.8 * (n - 1)))
@@ -649,6 +660,10 @@ const CARD_TELLS: Dictionary[StringName, Array] = {
 
 
 func _check_cards_tell() -> void:
+	check_eq([NamesKo.skill_on_boss(&"rockfall"), NamesKo.skill_on_boss(&"sweep"), NamesKo.skill_on_boss(&"ground_slam")],
+		["우두머리는 0.4초만 기절합니다.", "우두머리는 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
+	for key: String in ["stun_pct", "slow_pct"]:
+		check_eq(Config.BOSS[key], Config.BOSS2[key], "the same of either leader (%s): one line does for both" % key)
 	var infos: Dictionary[StringName, String] = NamesKo.SKILL_INFO.duplicate()
 	infos.merge(NamesKo.CHOICE_INFO)
 	check_eq(infos.size(), CARD_TELLS.size(), "every skill's card is looked over")
@@ -656,6 +671,8 @@ func _check_cards_tell() -> void:
 		for key: String in CARD_TELLS.get(id, ["?"]):
 			check(infos[id].contains("{%s}" % key), "%s's card tells its %s: %s" % [id, key, infos[id]])
 		check(not NamesKo.skill_does(id).contains("{"), "%s's card has every number: %s" % [id, NamesKo.skill_does(id)])
+		var told: bool = NamesKo.SKILL_INFO.has(id) and (infos[id].contains("{stun_ticks}") or infos[id].contains("{slow_ticks}") or Skills.num_f(id, "push_px") > 0.0)
+		check_eq(not NamesKo.skill_on_boss(id).is_empty(), told, "%s's card says what a leader has of its stun, slow or push: '%s'" % [id, NamesKo.skill_on_boss(id)])
 		var rests: String = NamesKo.skill_rests(id)
 		check(rests.is_empty() == (Skills.cooldown_ticks(id) <= 0), "%s tells how long it rests" % id)
 		var far: float = Skills.num_f(id, "range_px")
@@ -1535,6 +1552,18 @@ func _check_request_hints() -> void:
 		"a guest's pickaxe on iron: the iron line")
 	check_eq(_hint(digger, down_here, NetProtocol.Op.USE, 0, Vector2i(3, 2), RigData.Anim.PICKAXE)[0], "", "on rock: it breaks")
 	check_eq(_hint(digger, down_here, NetProtocol.Op.USE, 0, Vector2i(0, 4), RigData.Anim.PICKAXE)[0], Mining.WHY_TOO_HARD, "on bedrock: too hard")
+	# The one before that wall is who he points at: his blow lands, and nothing is said of the wall.
+	down_here.fight = Arena.new()
+	down_here.fight.setup(cave, 1)
+	down_here.fight.spawning = false
+	digger.teleport(M._feet(Vector2i(4, 4)))
+	down_here.fight.spawn_heretic(M._feet(Vector2i(3, 4)))
+	for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT] as Array[Vector2]:
+		var swing: NetProtocol.InputFrame = Main.request(NetProtocol.Op.USE, 0)
+		swing.cell = Vector2i(2, 4)
+		swing.anim = RigData.Anim.PICKAXE
+		swing.aim = Combat.aim_code(way)
+		check_eq(RequestHint.refused(digger, swing, down_here)[0], "" if way == Vector2.LEFT else Mining.WHY_IRON, "someone before the iron, aimed %s" % way)
 
 
 func _hint(p: Player, around: RequestHint.Around, op: int, slot: int, cell: Vector2i, anim: int = -1) -> Array:

@@ -112,6 +112,8 @@ extends RefCounted
 ##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good.
 ##                                The fox is put in the world's collection for it: with --save it is saved so
 ## M8b (offline and a host: the world's shop):
+##   --test-hare[=home]          the local player beside the hare (LostHare) in the first dungeon, whatever the day (alone); =home: beside it in the
+##                                village, where it lives
 ##   --test-shop-restock=<n>      the shop's stock comes back every n ticks in place of Config.SHOP_RESTOCK_TICKS (1..that):
 ##                                a session test sees a restock in seconds (Shop.restock_ticks)
 ## M9b (offline screenshot / test flag):
@@ -146,7 +148,7 @@ extends RefCounted
 ##   --test-collection=<class>           that class's page full, its benefit lit
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
-##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none)
+##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none), and the hare below
 ##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
 ##   --test-hero-light=<0..9>     the most lamplight a player's picture takes, and a heretic's above ground (View3D.HERO_MOST, in a wide dungeon DEEP_MOST; 0: all there is)
 ##   --test-words=<1..20>        how many px of a 1080 px high window a px of names, speech, bars and numbers takes on a new map, as it is and not
@@ -191,7 +193,8 @@ extends RefCounted
 ## 2-3 (offline; 2-4a: --time, --test-heretic-kind and --spread-fast for a session's host too, a client has the host's):
 ##   --time=<day|dusk|night|dawn>  the surface's clock stands still at that hour (screenshots, tests: dusk = the M1 evening); --time=<n>
 ##                                starts it n ticks into a day (Config.DAY_TICKS of day, then the night) and lets it run. Without it a
-##                                --screenshot stands at dusk (as every screenshot before the clock)
+##                                --screenshot stands at dusk (as every screenshot before the clock), but for one of a --world: that keeps its
+##                                own hour, which is saved with it
 ##   --weather=<clear|rain|fog|wind>  the surface's weather stays that (Weather), on this machine: give it to host and guests alike. Without it: the world's own while the clock runs, clear while --time
 ##                                pins it, for a screenshot and in a --bench
 ##   --test-heretic-kind=<kind>[:elite[:0|1[:poison]]][,...]   (0|1: which of an elite's two tricks; poison: already poisoned) the kinds (Config.HERETIC_KINDS) of the --test-heretic / --test-dungeon-heretic heretics in
@@ -227,7 +230,7 @@ extends RefCounted
 ##   --bench-without=<a,b>        R112, for reading what they are worth: the river village without these of its savings (BenchTown.SAVINGS)
 ##   --bench-max-fps=<0..1000>    the frame cap while it runs (default Bench.MAX_FPS; 0 = none, vsync only)
 ##
-## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
+## Unknown flags are kept in `unknown` and ignored, each with a line that says so (Cli.left_out; the test runner passes its own flags such as
 ## --only= through the same command line). A bad value for a known flag is an error.
 
 const DEFAULT_FRAMES: int = 10
@@ -346,6 +349,7 @@ var test_favour: StringName = &""
 var test_hello: StringName = &""
 var test_hello_north: bool = false
 var test_greet: String = ""  # "come" or "stroke"
+var test_hare: String = ""  # "below" or "home"
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
 var test_near_creature: Array = []
@@ -814,6 +818,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_greet = "come" if value.is_empty() else value
 				if not o.test_greet in ["come", "stroke"]:
 					o.errors.append("%s: expected --test-greet[=stroke]" % raw)
+			"test-hare":
+				o.test_hare = "below" if value.is_empty() else value
+				if not o.test_hare in ["below", "home"]:
+					o.errors.append("%s: expected --test-hare[=home]" % raw)
 			"test-no-creatures":
 				o.test_no_creatures = true
 			"test-room":

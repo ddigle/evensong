@@ -111,6 +111,8 @@ var slow_next: Vector2i = Vector2i.ZERO
 var lit_out: bool = false
 ## The way it walks while it sees nobody (Ambush; the host's AI only, not saved): the points still ahead.
 var march: PackedVector2Array = []
+## How much of its own speed it goes along it at (Roamers).
+var pace: float = 1.0
 ## It prays and sees nobody (Chapel, Procession; the host's AI only, not saved).
 var praying: bool = false
 ## How long the prayer has run whose ring closes on this priest (ticks; 0: none; Arena.step from Chapel.prayed or Procession.prayed; sent). Not saved.

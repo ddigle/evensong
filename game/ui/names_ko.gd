@@ -160,7 +160,7 @@ const ENTRIES: Dictionary[StringName, String] = {
 }
 const PAGE_ALL: String = "공용"
 ## The captured creatures that live in the altar's light (VillageBeasts).
-const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
+const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미", &"hare": "토끼"}
 const STROKE: String = "쓰다듬기"
 ## F at the smith's new grindstone (VillageTales): with what is in hand, and when it has nothing to do for that. PROVISIONAL words.
 const HONE: String = "손질하기 · {item}"
@@ -180,6 +180,12 @@ const BOARD_PAYS: String = "은화 {money}닢"
 const BOARD_HOW: String = "찾아가서 건네주세요"
 const BOARD_POT: String = "저녁에 냄비가 걸립니다"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
+## The hare in the first dungeon (LostHare): it comes after him, falls behind, was left there, came up with him. PROVISIONAL words.
+const HARE_COMES: String = "토끼가 따라옵니다 · 걸음이 느리니 계단까지 함께 가세요"
+const HARE_LOST: String = "토끼가 뒤처져서 기다립니다"
+const HARE_LEFT: String = "토끼를 두고 왔습니다 · 던전의 그 자리에서 기다립니다"
+const HARE_CAME: String = "토끼가 마을로 뛰어갑니다 · 농부의 밭 곁에 삽니다"
+const HARE_CAME_BARE: String = "토끼가 제단 쪽으로 뛰어갑니다 · 그 곁에 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
 	"hunt": "들에서 한 마리를 사냥합니다. 누가 잡아도 됩니다.",
@@ -449,6 +455,8 @@ const PROMPT_CHEST: String = "창고"
 ## Beside it while the chest aimed at holds nothing (Hud._draw_peek).
 const CHEST_EMPTY: String = "비어 있음"
 const PROMPT_PILLAR: String = "기둥 무너뜨리기"
+## Their names over them, near (Main._name_shrine).
+const SHRINE_NAMES: Dictionary[int, String] = {WorldData.PLACEABLE_SHRINE: "이단의 제단", WorldData.PLACEABLE_ASH_SHRINE: "이단 사당"}
 const PROMPT_SHRINE: String = "이단의 제단 부수기"
 const PROMPT_ASH_SHRINE: String = "이단 사당 부수기"
 ## With something in hand whose click does not strike (it would drink the potion).
@@ -522,8 +530,11 @@ const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니
 	"absent": "처음부터 끝까지 싸우지 않았습니다", "share": "제 몫 {given}/{share}"}
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해, 치유, 막은 피해로 제 몫의 절반을 채웁니다"
+const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
 const VOW_LATER: String = "결과는 이긴 뒤에"
 const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
+## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
+const VOW_SHARE_NEAR: String = "여럿이면 더 어렵고 제 몫 절반도 채웁니다"  # as short as VOW_SHARE_SHORT, whose rows it takes
 ## What would break it if he went in now: in the row's card, and said as he takes it, comes to the dungeon and to the room.
 const VOW_HOLDS: String = "지금 어김: {held}"
 const VOW_WOULD_BREAK: String = "이대로 깨우면 다짐이 깨집니다 · {held}"
@@ -554,6 +565,8 @@ static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) 
 	var ticks: int = Vow.number(id, "ticks", class_id)
 	if ticks > 0:
 		parts.append("%d초" % ceili(maxi(ticks - r.ticks, 0) / float(Config.NET_TICK_RATE)))
+	if Vow.boss_of(id) == Config.TOMB_ROOT:
+		parts.append(VOW_ROOM)
 	return " · ".join(parts)
 
 
@@ -582,6 +595,11 @@ static func item_of_deed(id: StringName, grade: int, vow: StringName, class_id: 
 	return "%s %s" % [VOWS[vow], item(id, grade)] if VOWS.has(vow) and Vow.names_it(id, class_id) else item(id, grade)
 
 
+
+
+## A priest at prayer: who he is comes first, for the warning says to strike "the priest" (`trick`: his name else, "" if he has none).
+static func at_prayer(trick_name: String) -> String:
+	return PRIEST if trick_name.is_empty() else "%s · %s" % [PRIEST, trick_name]
 
 
 ## Elite `h`'s trick.
@@ -813,6 +831,7 @@ const HINT_HERBS: String = "들에서 줍기 · {key} 한 번 쓸 만큼 · 없�
 ## {where}, {side}: up on the surface with the way in off the screen, on which side of him the first dungeon is (Main.Errand.way).
 const IN_THE_DEEP: String = "던전 깊은 곳"
 const DUNGEON_WAY: String = "{way} 던전"
+const DEEP_WAY: String = "{way} 깊은 곳"  # down there, till he has been in the leader's room (Main.Errand.deep)
 ## Before it, to who never had one of his class's better weapons.
 const NEXT_WEAPON: String = "{item} 마련하기 · 모루나 상인에게서"
 const NEXT_WEAPON_BOUGHT: String = "{item} 마련하기 · 상인에게서"
@@ -857,6 +876,9 @@ const DOWN_LIGHT: String = "빛이 끝나면 일어납니다"
 const DOWN_REVIVE: String = "소생"
 const DOWN_GIVE_UP: String = "포기"
 const DOWN_WAKE: String = "제단에서 깨어나기"
+## A cleric in the circle with somebody to pray with; the second while the faith does not reach (F would be refused). PROVISIONAL words.
+const PROMPT_PRAY: String = "기도 시작"
+const PROMPT_PRAY_SHORT: String = "기도 시작 · 신앙 {have}/{need}"
 ## Under the respawn countdown when a bag fell (● gameplay-design §2.6).
 const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨렸습니다"
 ## The surface's evening (the world's first one says what the night does, in two notes), and the morning.
@@ -1144,9 +1166,10 @@ static func next_weapon(weapon: StringName, bought: bool = false) -> String:
 	return (NEXT_WEAPON_BOUGHT if bought else NEXT_WEAPON).format({"item": item(weapon)})
 
 
-## The leader's line. `way`: as next_anvil's.
-static func next_leader(way: String = "") -> String:
-	return NEXT_LEADER.format({"where": IN_THE_DEEP if way.is_empty() else DUNGEON_WAY.format({"way": way})})
+## The leader's line. `way`: as next_anvil's; `deep`: down there, the side his room lies on.
+static func next_leader(way: String = "", deep: String = "") -> String:
+	return NEXT_LEADER.format({"where": DUNGEON_WAY.format({"way": way}) if not way.is_empty() else DEEP_WAY.format({"way": deep}) if not deep.is_empty() \
+		else IN_THE_DEEP})
 
 
 static func next_herbs(have: int, need: int) -> String:
@@ -1317,6 +1340,7 @@ const PROCESSION_STOPPED: String = "이단의 행렬이 멈췄습니다 · 땅�
 const PROCESSION_DONE: String = "기도가 끝나 제단의 {way} 땅이 오염됐습니다 · 정화로 되돌립니다"
 const PROCESSION_NONE: String = "이단의 행렬은 오지 않았습니다"
 ## The chapel (Chapel; 임시 글).
+const PRIEST: String = "사제"
 const CHAPEL_SEEN: String = "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요"
 const CHAPEL_BROKEN: String = "기도가 끊겨 남은 이단들이 비틀거립니다"
 const CHAPEL_DONE: String = "기도가 끝나 이단들이 보호막을 둘렀습니다"
@@ -1344,6 +1368,8 @@ const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
+## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
+const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
 ## The rock was struck for the first time near the buried room (BuriedRoom; 임시 글).
 const WALL_RINGS: String = "벽 안쪽이 울립니다"
 ## The first breath of the second dungeon's ground in view (Breath; 임시 글).
@@ -1352,7 +1378,7 @@ const GROUND_BREATHES: String = "땅이 숨을 쉽니다. 정화한 자리는 �
 const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
 	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,
 	NetProtocol.Note.RUNNER_RUNS: RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT: RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME: RUNNER_CAME,
-	NetProtocol.Note.MEAL_REFUSED: REFUSED_ANY,
+	NetProtocol.Note.MEAL_REFUSED: REFUSED_ANY, NetProtocol.Note.CAME_TO_NOTHING: REFUSED_ANY,
 	NetProtocol.Note.CALL_STANDS: CALL_STANDS, NetProtocol.Note.CALL_PAID: CALL_PAID, NetProtocol.Note.CALL_REFUSED: CALL_REFUSED,
 	NetProtocol.Note.CALL_WON: CALL_WON, NetProtocol.Note.CALL_SHARE_LEFT: CALL_SHARE_LEFT,
 	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE,
@@ -1938,6 +1964,29 @@ static func skill_does(id: StringName, damage: int = -1, most: int = -1) -> Stri
 	return text.format(f)
 
 
+## What skill `id` that stuns, slows or pushes does of that to a leader (BossFight.stun, slow; Config.BOSS_PUSHABLE: both are alike), one line ("" = it does
+## none of it, or is a choice skill, whose card has no room for it).
+const ON_BOSS: String = "우두머리는 %s."
+const ON_BOSS_STUN: String = "%s만 기절합니다"
+const ON_BOSS_SLOW: String = "%s 동안 %d%%만 느려집니다"
+const ON_BOSS_PUSH: String = "밀리지 않습니다"
+
+
+static func skill_on_boss(id: StringName) -> String:
+	if not SKILL_INFO.has(id):
+		return ""
+	var said: String = SKILL_INFO[id]
+	var stun_share: float = Config.BOSS["stun_pct"] / 100.0
+	var slow_share: float = Config.BOSS["slow_pct"] / 100.0
+	if said.contains("{stun_ticks}"):
+		return ON_BOSS % ON_BOSS_STUN % _beat(roundi(Skills.num_i(id, "stun_ticks") * stun_share))
+	if said.contains("{slow_ticks}"):
+		return ON_BOSS % ON_BOSS_SLOW % [_beat(roundi(Skills.num_i(id, "slow_ticks") * slow_share)), roundi(Skills.num_i(id, "slow_pct") * slow_share)]
+	if Skills.num_f(id, "push_px") > 0.0 and not Config.BOSS_PUSHABLE:
+		return ON_BOSS % ON_BOSS_PUSH
+	return ""
+
+
 ## The last line of skill `id`'s card: how long it rests, and how far it reaches where its own line does not say ("" for one that never rests).
 static func skill_rests(id: StringName) -> String:
 	var rest: int = Skills.cooldown_ticks(id)
@@ -2048,12 +2097,15 @@ const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
 		["순례길에 등불이 섰던데요. 멀리서도 길이 보이니 마음이 놓입니다.", &"road"],
 		["풀밭에 버섯이 둥글게 돋았더군요. 안개 낀 아침에나 보는 거예요.", &"ring"],
 		["익은 작물이 밭에 남아 있던데요. 이제 거두셔도 됩니다.", &"ripe"],
+		["밭에 오던 토끼 한 마리가 던전으로 뛰어 들어갔어요. 겁이 많아서 혼자서는 못 나올 텐데요.", &"hare_gone"],
+		["토끼가 돌아왔더군요. 밭 곁에 앉아서 제가 일하는 걸 빤히 봅니다.", &"hare"],
 	],
 	&"innkeeper": [
 		["등불 여우가 밤새 꼬리를 밝히고 있어요. 등불 하나는 덜 걸어도 되겠어요.", &"lamp_fox"],
 		["재 올빼미는 낮에 졸고 밤에만 눈을 떠요. 새벽까지 깨어 있는 손님이 하나 늘었네요.", &"ash_owl"],
 		["순례자가 등불을 보고 찾아온다지요. 따뜻한 물이라도 데워 둘까 봐요.", &"road"],
 		["바깥에 벽을 두르고 불을 켠 방이 생겼다면서요? 그 정도면 여관이지요.", &"shelter"],
+		["밭 곁의 토끼 보셨어요? 쓰다듬어 주면 한 바퀴를 뛰어요.", &"hare"],
 	],
 	&"smith": [
 		["순례길에 등불 기둥을 세우셨더군요. 이제 손이 제법 여무셨습니다.", &"road"],

@@ -36,6 +36,12 @@ func under_way() -> bool:
 	return not waiting.is_empty()
 
 
+## Whether it is still fought: more are to come, or one that came is on its way in or after somebody. (`on` lasts till the last of them is dead: one he ran from
+## stands in the room for good.)
+func fought() -> bool:
+	return under_way() or came.any(func(h: HereticSim) -> bool: return h.alive() and (h.has_target or not h.march.is_empty()))
+
+
 ## The wave for `people_pct` percent of a lone player's (Arena.people_pct): the row's kinds over and over, then its elite.
 static func wave(map: int, people_pct: int) -> Array[StringName]:
 	var out: Array[StringName] = []

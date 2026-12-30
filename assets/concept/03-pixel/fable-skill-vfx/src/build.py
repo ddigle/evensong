@@ -3,6 +3,7 @@
 # 실행: uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py [strips|all] [--copy]   (all = 띠 + 대조표)
 # heavy_ground(내리찍기가 가른 땅)만 여기서 그린다(CRACKS): 금의 픽셀은 칸마다 같고 색만 식는다. 게임은 몸들 아래에, 돌리지 않고 그린다.
 # 낙석 둘은 색을 옮기고(EARTH), 착탄의 고리는 떼어 rocks_land_ground로 여기서 그린다: 녹색 고리가 적의 불처럼 보였다.
+# 퍼지는 고리 여섯(RINGED)은 고리의 픽셀만 <이름>_ground로 떼어 낸다: 게임이 바닥에 눕혀 그린다. 나머지(번쩍임, 빛살, 먼지, 반짝이)는 <이름>에 남는다.
 # 게임에는 출력 PNG를 바이트 그대로 game/art/fable/skills/vfx/로 복사한다(--copy, test_skill_art가 md5와 칸 수를 확인).
 # sheet: 효과마다 칸을 1배(어두운 바닥과 풀밭)와 3배로 ../contact_f01.png.
 # /// script
@@ -22,8 +23,9 @@ GAME = REPO / "game" / "art" / "fable" / "skills" / "vfx"
 FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
 # Strip name -> what it is (the order of the contact sheet; SkillVfx.SHEETS in game/combat/skill_vfx.gd has the same names).
 EFFECTS = {
-    "taunt": "도발 r64", "taunt_wide": "도발 r112 (이단 무리)", "slam": "땅 울리기 r40", "heal": "치유", "oath": "수호의 맹세 r64",
-    "holy": "성광 폭발 r24", "rain_land": "화살비 착탄 r32", "rocks_land": "낙석 착탄 r28 (돌과 먼지)", "rocks_land_ground": "낙석 착탄의 고리(몸 아래)", "crush": "내려치기 28/120",
+    "taunt": "도발 r64", "taunt_ground": "도발의 고리(몸 아래)", "taunt_wide": "도발 r112 (이단 무리)", "taunt_wide_ground": "도발 r112의 고리(몸 아래)",
+    "slam": "땅 울리기 r40", "slam_ground": "땅 울리기의 고리(몸 아래)", "heal": "치유", "oath": "수호의 맹세 r64", "oath_ground": "수호의 맹세의 고리(몸 아래)",
+    "holy": "성광 폭발 r24", "holy_ground": "성광 폭발의 고리(몸 아래)", "rain_land": "화살비 착탄 r32", "rain_land_ground": "화살비 착탄의 고리(몸 아래)", "rocks_land": "낙석 착탄 r28 (돌과 먼지)", "rocks_land_ground": "낙석 착탄의 고리(몸 아래)", "crush": "내려치기 28/120",
     "heavy": "내리찍기 24/90", "heavy_ground": "내리찍기가 가른 땅(몸 아래)", "sweep": "휩쓸기 26/240", "shield_break": "보호막 깨짐", "fire_out": "불 꺼짐 r20",
     "daze": "긴 기절", "stun_stars": "기절 별(반복)", "rain_warn": "화살비 예고 r32", "rocks_warn": "낙석 예고 r28",
     "blessing": "축복 r64(반복)", "mist": "회복 안개 r32(반복)",
@@ -46,6 +48,16 @@ HEAT_PX = 5.0
 EARTH = {"#8f3a22": "#6b5e4f", "#b8432f": "#9a8670", "#df7a4a": "#e6d6b0", "#f4b07a": "#fff4d6", "#1a0b09": "#1a1510"}
 RIM_LINE = (24.6, 26.6)                                         # px from the middle, where nothing else is drawn
 ROCK_RING = [(25, 2, "#c8b48f"), (27, 2, "#c8b48f"), (28, 1, "#9a8670"), (29, 1, "#9a8670"), (29, 1, "#6b5e4f"), None]
+# The rings that run over the ground: for every frame the bands (px from the middle, first to last) its rings fill in the export. In the game they lie
+# there, under everybody; standing up they reached twice as far north and south as the blow does.
+RINGED = {
+    "taunt": [[(11, 16)], [(7, 8), (29, 34)], [(24, 25), (43, 48)], [(35, 36), (54, 57)], [(60, 63)], [(62, 65)]],
+    "taunt_wide": [[(17, 22)], [(9, 10), (50, 55)], [(40, 41), (76, 80)], [(61, 62), (95, 99)], [(106, 110)], [(110, 113)]],
+    "slam": [[(3, 8)], [(16, 20)], [(26, 29)], [(33, 35)], [(37, 39)], [(39, 40)]],
+    "oath": [[(63, 64)], [(60, 65)], [(56, 57), (61, 66)], [(48, 49), (62, 65)], [(36, 37), (62, 65)], [(63, 64)]],
+    "holy": [[], [(10, 14)], [(15, 19)], [(19, 22)], [(22, 24)], [(23, 24)]],
+    "rain_land": [[(26, 29)], [(28, 31)], [(30, 32)], [(31, 33)], [(32, 33)], []],
+}
 DARK = (26, 23, 20, 255)
 GRASS = (92, 122, 54, 255)
 
@@ -133,11 +145,75 @@ def earthen(im, ringless):
     return out
 
 
+def ring_apart(im, bands, dark):
+    """(`im` without the rings that fill `bands`, those rings alone). A ring is the same in all its eight mirrored places: what most of them have (or
+    three of them: one that fades has two colours by turns) is the ring's, and a px that has something else there is of what covers it."""
+    w, h = im.size
+    px = im.load()
+    rest, ring = im.copy(), Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    of = {}
+    for x in range(w):
+        for y in range(h):
+            d = int(math.hypot(x - (w - 1) / 2, y - (h - 1) / 2))
+            if any(a - 1 <= d <= b + 1 for a, b in bands):
+                a, b = w - 1 - x, h - 1 - y
+                eight = [px[q] for q in sorted({(x, y), (a, y), (x, b), (a, b), (y, x), (b, x), (y, a), (b, a)})]
+                most = px[x, y] if eight.count(px[x, y]) >= 3 else max(sorted(set(eight)), key=eight.count)
+                if most[3]:
+                    of[(x, y)] = most
+    body = {q for q, c in of.items() if c != dark}
+
+    def beside(x, y):
+        return [(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if 0 <= x + dx < w and 0 <= y + dy < h]
+
+    for (x, y), c in of.items():
+        if c != dark or any(q in body for q in beside(x, y)):
+            ring.putpixel((x, y), c)
+    gone = {q for q in body if px[q] == of[q]}
+    while True:                                                 # a spark's px of the ring's own colour: shut in by its others
+        kept = {q for q in gone if sum(n not in gone and px[n][3] > 0 and px[n] != dark for n in beside(*q)) >= 3}
+        if not kept:
+            break
+        gone -= kept
+    for q in gone:
+        rest.putpixel(q, (0, 0, 0, 0))
+    left = rest.copy().load()
+    for x in range(w):
+        for y in range(h):
+            if left[x, y] == dark and not any(left[q][3] and left[q] != dark for q in beside(x, y)):
+                rest.putpixel((x, y), (0, 0, 0, 0))              # it edged the ring alone
+    return rest, ring
+
+
+def edge_of(name):
+    """The dark line the export draws round everything."""
+    seen = {}
+    im = Image.open(RAW / f"{name}.png").convert("RGBA")
+    for n, c in im.getcolors(1 << 20):
+        if c[3] and max(c[:3]) < 0x3a:
+            seen[c] = n
+    return max(seen, key=seen.get)
+
+
 def frames_of(name):
     if name == "heavy_ground":
         return ground_frames()
     if name == "rocks_land_ground":
         return ring_frames()
+    if name.endswith("_ground"):
+        return apart(name.removesuffix("_ground"), 1)
+    if name in RINGED:
+        return apart(name, 0)
+    return exported(name)
+
+
+def apart(name, which):
+    dark = edge_of(name)
+    return [ring_apart(f, bands, dark)[which] if bands else [f, Image.new("RGBA", f.size, (0, 0, 0, 0))][which]
+            for f, bands in zip(exported(name), RINGED[name], strict=True)]
+
+
+def exported(name):
     meta = json.loads((RAW / f"{name}.json").read_text(encoding="utf-8"))
     sheet = Image.open(RAW / f"{name}.png").convert("RGBA")
     out = []

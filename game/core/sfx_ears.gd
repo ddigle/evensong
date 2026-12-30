@@ -6,7 +6,7 @@ extends RefCounted
 ## fire, a splash, the boss's state, a pillar. Screen side only: it reads the arena, never changes it, and nothing of it is on the wire.
 ## The first look, and every look while the map is hidden, only remember.
 ## Elsewhere: HP going down, deaths, the kinds' shots and charges and the saint's blows are played by the figures' own views; what a
-## player's own body does by Player; world edits (doors, building, trees, ore, farming, purifying) by edit_event() below.
+## player's own body does by Player; world edits (doors, building, trees, ore, farming) by edit_event() below, purifying by its flashes (PurifyView).
 
 ## A heretic kind's warning (its telegraph starts).
 const WARN: Dictionary[StringName, StringName] = {
@@ -66,11 +66,14 @@ class Foe:
 	var shield_ticks: int = 0
 	var flash: int = 0
 	var hp: int = 0
+	var clock: int = 0
 
 
 ## perf [9]: what _new keeps, by kind and id packed into one int (_key): one to one, no text made per thing per tick.
 enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS, CAST, CAST_END, CAST_START, CAST_BROKEN, BREATH }
 
+## An elite hound on its way (Roamers.growls) growls so much lower than one about to leap.
+const ROAM_LOWER: float = -5.0
 ## The ground's breath (Breath) is a bloated one's swelling, so much lower.
 const BREATH_LOWER: float = -6.0
 const TOLLS_KEPT: int = 8  # more than a cast has: its id and a toll make one key
@@ -194,6 +197,8 @@ func _hear_foes(a: Arena, play: bool) -> void:
 				_hear_shield(h, was)
 			elif h.shield > 0 and h.shield == was.shield and h.hp == was.hp and h.flash_ticks > was.flash:
 				Sfx.play(&"shield_hit", h.pos)  # a client's copy knows only that a shield is up: the blow it held shows in the flash
+			if Roamers.growls(h) and (h.clock + h.id) / Config.ROAM_GROWL_TICKS != (was.clock + h.id) / Config.ROAM_GROWL_TICKS:
+				Sfx.carried(&"hound_growl", h.pos, ROAM_LOWER, Config.ROAM_CARRY)
 		var f: Foe = was if was != null else Foe.new()  # perf [9]: the last look's, filled again (read above first)
 		f.state = h.state
 		f.ticks = h.state_ticks
@@ -202,6 +207,7 @@ func _hear_foes(a: Arena, play: bool) -> void:
 		f.shield_ticks = h.shield_ticks
 		f.flash = h.flash_ticks
 		f.hp = h.hp
+		f.clock = h.clock
 		now[h.id] = f
 	_foes_now = _foes
 	_foes = now
@@ -307,7 +313,7 @@ static func centre(c: Vector2i) -> Vector2:
 
 ## What edit `e`, just applied to `d`, sounds like (&"" = nothing); `was` = the cell's value before it (an item put on the ground: 1 when it
 ## lay there already). What the world does by itself (crops growing and drying, stumps growing back, the corruption creeping, the merchant,
-## the generators' pieces) is silent.
+## the generators' pieces) is silent; so is a purified tile's edit: it is heard as it brightens (PurifyView.advance).
 static func edit_event(d: WorldData, e: EditLog.WorldEdit, was: int) -> StringName:
 	if e.kind == EditLog.Kind.DROP_PUT:
 		return &"drop" if was == 0 else &""  # not the rest of a stack a full bag took some of
@@ -320,8 +326,6 @@ static func edit_event(d: WorldData, e: EditLog.WorldEdit, was: int) -> StringNa
 			return &"demolish" if e.value == WorldData.FLOOR_PIECE_NONE else &"build_stone"  # stone is the only floor (R37)
 		WorldData.Layer.PLACEABLE:
 			return _placeable_event(e.value, was)
-		WorldData.Layer.CORRUPTION:
-			return &"purify" if e.value == 0 else &""
 		WorldData.Layer.VEGETATION:
 			return _field_event(Farming.Field.of(e.value), Farming.Field.of(was))
 	return &""

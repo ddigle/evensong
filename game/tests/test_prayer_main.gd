@@ -198,6 +198,9 @@ func _check_prompt(main: Main, south: Vector2i) -> void:
 	p.skills.zeal_ticks = 0
 	main.add_ally("paladin", false)
 	check_eq(main.prompt_for(p)[1], "기도 시작", "a companion in the circle: F starts a prayer")
+	p.skills.resource = Config.PRAYER_FAITH_COST - 1
+	check_eq(main.prompt_for(p)[1], "기도 시작 · 신앙 %d/%d" % [Config.PRAYER_FAITH_COST - 1, Config.PRAYER_FAITH_COST], "faith short of it: how much he has")
+	p.skills.resource = 100
 	p = place(main, "paladin", south, 0)
 	p.aim_sector = Aim.Sector.SOUTH
 	var cleric: Player = main.add_ally("cleric", false)
@@ -351,6 +354,10 @@ func _check_prayer_of_four(main: Main, south: Vector2i) -> void:
 	check_eq(allies[0].prayer_mark.kind, PrayerMark.Kind.NONE, "the others show nothing then (their joined flames were for a while)")
 	check_eq(main.world.altar.looks[0], Altar.Look.EMBER, "lamp 0 being answered: the ember")
 	check_eq(main.hud.prayer_lamps, main.world.altar.looks, "M10-fix: the HUD's lamps grid shows the altar's lamps (the cleric prays)")
+	var plate: Rect2i = Hud.note_plate(main.hud.notes_at(), "가".repeat(30), false)
+	var view: Vector2i = main.hud.view_size()
+	check(plate.position.x < view.x / 2 and plate.position.y > Hud.lamps_rect(view).end.y and plate.position.y > Hud.prompt_words_at(view).y + UiText.LINE,
+		"a long note lies under the lamps and the turn's words (%s)" % plate)
 	check(step_until(main, func() -> bool: return pr.answered, Config.PRAYER_ANSWER_WINDOW_TICKS), "answered")
 	check_eq(pr.lamps[0], Prayer.Lamp.LIT, "the bot's answer:auto: right")
 	check_eq(main.hud.prayer_dir, -1, "the prompt gone once answered")

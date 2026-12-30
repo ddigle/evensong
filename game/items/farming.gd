@@ -28,7 +28,7 @@ extends RefCounted
 ##
 ## The sickle (the herbalist's weapon, M4a) aimed at a crop tile (any stage) harvests instead of attacking, like the
 ## pickaxe aimed at a wall mines instead (M4a): a ripe crop is cut, an unripe or withered one is refused ("not ripe",
-## "withered") and nothing is attacked. Aimed anywhere else it is the weapon as before (is_harvest_swing).
+## "withered") and nothing is attacked, unless it points at someone there (Arena.harvests). Aimed anywhere else it is the weapon as before (is_harvest_swing).
 
 const HOE: StringName = &"hoe"
 const WATERING_CAN: StringName = &"watering_can"

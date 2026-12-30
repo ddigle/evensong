@@ -158,7 +158,7 @@ class Visit:
 		if not _looked and not _eyes.knows(data):
 			return  # what is there at the first look is no news: all of it
 		var now: Array[StringName] = _eyes.look(data)
-		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day)
+		now = now.filter(func(deed: StringName) -> bool: return _came.get(deed, -1) != day and (alone or deed != VillageDeeds.HARE_GONE))
 		for deed: StringName in now:
 			if _looked and not _seen.has(deed) and (VillageDeeds.AGAIN.has(deed) or not _ever.has(deed)):
 				for who: StringName in IDS:

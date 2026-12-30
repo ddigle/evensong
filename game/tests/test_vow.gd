@@ -652,6 +652,8 @@ func _check_tomb() -> void:
 	p.blows_taken += 5
 	main._physics_process(TICK)
 	check_eq(main.hud.tomb_line, NamesKo.vow_now(TOMB, FightRecord.new(), 0, "paladin"), "in its room, still shut: it holds, none counted")
+	check(main.hud.tomb_line.ends_with(NamesKo.VOW_ROOM) and not NamesKo.vow_now(FEW, FightRecord.new(), 0, "paladin").contains(NamesKo.VOW_ROOM), "and says that leaving breaks it, which no boss's does")
+	check(main.hud.tomb_line_at().x > 100 and UiText.width(main.hud.tomb_line) < 280, "(it fits between the corners: %d px)" % UiText.width(main.hud.tomb_line))
 	p.teleport(Vector2(t.floor.position * Config.TILE) - Vector2(0, 9 * Config.TILE))
 	main._physics_process(TICK)
 	check(main.hud.tomb_line.is_empty() and main.vow.taken == TOMB, "out again before it is opened: no line, and it holds")
