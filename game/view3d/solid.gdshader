@@ -21,17 +21,13 @@ vec3 pane(vec3 c) {
 	return glass == vec3(0.0) ? c : most * mix(core, glass, hue);
 }
 
-const float PALER = 0.35;    // PROVISIONAL (by eye): how pale it gets as it grows brighter
+const float TRUE_HUE = 0.55;    // PROVISIONAL (by eye): 0 cuts each channel off by itself, 1 keeps the hue as it is drawn
 
-// What is brighter than the screen can show keeps its hue, where it would be cut off channel by channel: a warm yellow turned to lemon, a blue to white. Its
-// strongest channel stays, for the bloom.
+// What is brighter than the screen can show, which cuts it off channel by channel: a warm yellow turned to lemon, a blue to white. Between that and its own
+// hue; its strongest channel stays, for the bloom.
 vec3 hot(vec3 c) {
 	float most = max(c.r, max(c.g, c.b));
-	if (most <= 1.0) {
-		return c;
-	}
-	vec3 shown = mix(c / most, vec3(1.0), PALER * (1.0 - 1.0 / most));
-	return mix(shown, c, step(most - 0.001, c));
+	return most <= 1.0 ? c : mix(mix(min(c, 1.0), c / most, TRUE_HUE), c, step(most - 0.001, c));
 }
 
 void vertex() {
