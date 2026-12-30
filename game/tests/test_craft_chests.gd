@@ -326,6 +326,9 @@ func _check_main() -> void:
 	var r: Crafting.Recipe = panel.selected_recipe()
 	if not check(main.crafting_open() and r != null and r.id == &"armor_t2" and panel.chests.size() == 1, "the show: the anvil's panel, a chest beside it"):
 		return
+	for k: int in inv.size():
+		if inv.slots[k] != null and inv.slots[k].id == &"ore_silver":
+			inv.slots[k] = null  # its ore would do as well (test_chain)
 	var store: WorldData.Chest = panel.chests[0]
 	var i: Crafting.Ingredient = r.inputs[0]
 	var held: int = inv.count_of(i.item)
