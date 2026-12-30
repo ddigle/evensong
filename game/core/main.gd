@@ -390,6 +390,8 @@ var _beasts_data: WorldData
 var _tracks: Array[RareTracks.Print] = []  # this morning's (step_tracks), and what they were laid for
 var _tracks_for: Array = []
 var _beasts_met: bool = false  # they were stepped once: whoever comes from then on is new
+## The hare of the first dungeon, or of the village it was brought to (step_hare).
+var hare: LostHare = LostHare.new()
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
@@ -692,6 +694,8 @@ func travel(to: int) -> bool:
 		say_refused(AltarMove.WHY_CARRYING, "travel")
 		return false
 	var from: int = current_map
+	var led: bool = from == Config.MAP_DUNGEON and to == Config.MAP_SURFACE and world_progress() != null and hare.is_out()
+	var with_him: bool = led and hare.goes_up(player.sim_position)
 	_show_map(to)
 	var w: GameWorld = worlds[to]
 	player.get_parent().remove_child(player)
@@ -702,6 +706,8 @@ func travel(to: int) -> bool:
 	print("EVENSONG_MAP travel to=%s feet=%d,%d" % [Config.MAP_NAMES[to], roundi(player.sim_position.x),
 		roundi(player.sim_position.y)])
 	_note_dark(to)  # playtest: guide
+	if led:
+		_hare_after_stairs(with_him)
 	return true
 
 
@@ -734,6 +740,7 @@ func _physics_process(delta: float) -> void:
 	_look_for_shelter()
 	_say_arrows()
 	step_beasts()
+	step_hare()
 	_name_one()
 	step_tracks()
 	NamesKo.road_on = _in_session() or arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on
@@ -1300,7 +1307,14 @@ func pick_up() -> bool:
 		return true
 	if does == FKey.Does.BEAST:
 		var stroked: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
-		beasts.stroke(stroked)
+		if stroked != null:
+			beasts.stroke(stroked)
+		else:
+			stroked = hare.me
+			var sat: bool = not hare.is_out()
+			hare.stroke(maxi(sky_day(), 0))
+			if sat and hare.is_out() and hud != null:
+				hud.note(NamesKo.HARE_COMES, Config.NOTE_GOAL_MS)
 		Sfx.play(&"stroke", stroked.sim.pos)  # by day what glows on it hardly shows
 		return true
 	if does == FKey.Does.TOMB:
@@ -1435,7 +1449,7 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	var things: Dictionary[Vector2i, StringName] = {}
 	if world != null and world.village != null:
 		things = world.village.tale_tiles
-	return FKey.press(p, cell, folk, beasts, things)
+	return FKey.press(p, cell, folk, beasts, things, hare)
 
 
 ## F at the smith's new grindstone (VillageTales.hone): what is in hand does not wear for its next uses, as after the blow at the anvil. Once a day, in a
@@ -2447,6 +2461,8 @@ func _name_one() -> void:
 		tags.append(pilgrim.view.tag)
 	if beasts != null:
 		tags.append_array(beasts.tags())
+	if hare.me != null and is_instance_valid(hare.me.tag):
+		tags.append(hare.me.tag)
 	var best: HeadName = _f_name()
 	if best != null:
 		HeadName.only(tags, best)
@@ -2465,6 +2481,8 @@ func _f_name() -> HeadName:
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var who: StringName = FKey.villager(player, cell, folk)
 	var creature: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
+	if creature == null and FKey.strokes_hare(player, cell, hare):
+		creature = hare.me
 	var does: FKey.Does = FKey.Does.NOTHING if who.is_empty() and creature == null else _pressed(player, cell)
 	if revive_wins(player, does):
 		_f_left = 0
@@ -2575,6 +2593,38 @@ func step_beasts() -> void:
 		if _beasts_met and hud != null:
 			hud.note(NamesKo.beast_came(k), Config.NOTE_GOAL_MS)
 	_beasts_met = true
+
+
+## One tick of the hare (LostHare) on the map this machine shows: below while it is to be brought up, by the farmer's garden from then on.
+func step_hare() -> void:
+	var w: GameWorld = current_world()
+	var p: WorldProgress = world_progress()
+	if w == null or w.data == null or not w.visible or p == null:
+		hare.rest()
+		return
+	var feet: Vector2 = player.sim_position if player.data == w.data and player.vitals.alive() else Vector2.INF
+	if LostHare.lives(p):
+		if w.data.map_id == Config.MAP_SURFACE:
+			hare.at_home(w.entities, w.data, feet)
+		else:
+			hare.rest()
+	elif w.data.map_id == Config.MAP_DUNGEON and not _in_session() and (p.day >= LostHare.FROM_DAY or CliOptions.current().test_hare == "below"):
+		var a: Arena = arenas.get(Config.MAP_DUNGEON)
+		if hare.below(w.entities, w.data, feet, Meal.foes_by(player, a)) and hud != null:
+			hud.note(NamesKo.HARE_LOST, Config.NOTE_GOAL_MS)
+	else:
+		hare.rest()
+
+
+## He took the stairs from the first dungeon, the hare with him (LostHare.goes_up) or not.
+func _hare_after_stairs(with_him: bool) -> void:
+	if with_him:
+		LostHare.settle(world_progress())
+		hare.runs_home(world.entities, world.data, player.sim_position)
+		print("EVENSONG_HARE lives in the village at %s" % LostHare.den(world.data))
+	if hud != null:
+		var came: String = NamesKo.HARE_CAME if Village.kind_of(world.data) != Village.Kind.NONE else NamesKo.HARE_CAME_BARE
+		hud.note(came if with_him else NamesKo.HARE_LEFT, Config.NOTE_GOAL_MS)
 
 
 ## When it rains on the surface today: the whole day while --weather=rain holds it.
@@ -7758,6 +7808,25 @@ func put_test_greet(by_it: bool) -> void:
 	print("EVENSONG_TEST_GREET no place")
 
 
+## --test-hare: the local player beside the hare (LostHare), in the first dungeon's room it sits in, whatever the day, or `home`, in the village it lives in.
+func put_test_hare(home: bool) -> void:
+	if _in_session() or world_progress() == null:
+		return
+	if home:
+		LostHare.settle(world_progress())
+	elif current_map != Config.MAP_DUNGEON:
+		travel(Config.MAP_DUNGEON)
+	step_hare()
+	if hare.seat.is_finite():
+		for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP] as Array[Vector2]:  # below it he would hide it
+			if Movement.can_stand(current_world().data, hare.seat + way * 1.3 * Config.TILE):
+				player.teleport(hare.seat + way * 1.3 * Config.TILE)
+				player.aim_sector = Aim.sector(-way)
+				camera.follow()
+				break
+	print("EVENSONG_TEST_HARE home=%s seat=%s at=%s" % [home, Aim.feet_cell(hare.seat) if hare.seat.is_finite() else "none", Aim.feet_cell(player.sim_position)])
+
+
 ## M11b: --test-collection: the first `n` entries (table order) registered, `kills` kills counted.
 func put_test_collection(n: int, kills: int) -> void:
 	var col: Collection = world_collection()
@@ -7940,6 +8009,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
 		put_test_greet(options.test_greet == "stroke")
+	if not options.test_hare.is_empty():
+		put_test_hare(options.test_hare == "home")
 	if not options.test_hello.is_empty():
 		put_test_hello(options.test_hello)
 	if not options.test_favour.is_empty():
