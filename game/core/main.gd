@@ -2343,6 +2343,7 @@ func step_folk() -> void:
 			visit.lamps_tonight = day_clock.ticks < LampEvening.UNTIL and LampEvening.awaits(world.data, visit.today)
 			visit.stars_tonight = visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
 				and day_clock.ticks < Config.DAY_TICKS
+			visit.deer_tomorrow = DeerHerd.side_of(world.data.world_seed, visit.today + 1) if visit.today >= 0 and DeerHerd.comes_on(visit.today + 1) else -1
 			visit.mind(world_progress())
 		for id: StringName in VillageTales.THINGS:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
@@ -2496,6 +2497,8 @@ func _step_hello(here: bool) -> void:
 		tonight = visit.tells_of_lamps(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_new_rare(id, p)
+	if tonight.is_empty():
+		tonight = visit.tells_of_deer(id, p)
 	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if tonight.is_empty() else tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 

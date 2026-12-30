@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_kill()
 	_check_saved()
 	_check_nobody_tells()
+	_check_word()
 	await _check_main()
 	for p: Player in _nodes:
 		p.free()
@@ -245,6 +246,28 @@ func _check_nobody_tells() -> void:
 	check(DeerHerd.members(h).is_empty(), "and none come")
 
 
+## The day before: once, from her who lives here by then, else from the farmer.
+func _check_word() -> void:
+	var p: WorldProgress = WorldProgress.new()
+	p.day = 13
+	var bag: Inventory = Inventory.new()
+	for tier: int in [0, 1] as Array[int]:
+		var d: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, Village.Kind.OAK)
+		d.progress = p
+		p.altar_tier = tier
+		Village.raise_edits(d, tier).map(func(e: EditLog.WorldEdit) -> void: EditLog.apply_to_data(d, e))
+		var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(3, true, d)
+		var who: StringName = &"innkeeper" if tier == 1 else &"farmer"
+		var other: StringName = &"farmer" if tier == 1 else &"innkeeper"
+		check_eq(visit.tells_of_deer(who, p), "", "tier %d: nothing on another day" % tier)
+		visit.deer_tomorrow = RigData.Dir.NORTH
+		check_eq(visit.tells_of_deer(other, p), "", "tier %d: not the %s's to say" % [tier, other])
+		check(visit.talk(who, p, bag, DayClock.Phase.DAY).text != NamesKo.deer_tomorrow(RigData.Dir.NORTH), "first what is asked for")
+		var says: String = visit.talk(who, p, bag, DayClock.Phase.DAY).text
+		check(says == NamesKo.deer_tomorrow(RigData.Dir.NORTH) and says.contains("북쪽"), "tier %d: then this: %s" % [tier, says])
+		check_eq(visit.tells_of_deer(who, p), "", "once")
+
+
 func _check_main() -> void:
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
@@ -255,6 +278,11 @@ func _check_main() -> void:
 	var h: Creatures = main.arenas[Config.MAP_SURFACE].herd
 	h.spawning = true
 	main.day_clock.pinned = false
+	for day: int in [12, 13, 14] as Array[int]:
+		main.world_progress().day = day
+		main._feast_wait = 0
+		main.step_folk()
+		check_eq(main.visit.deer_tomorrow, DeerHerd.side_of(main.world.data.world_seed, 14) if day == 13 else -1, "day %d: whether they come tomorrow" % day)
 	main.world_progress().day = 14
 	main.day_clock.set_ticks(10)
 	for i: int in 60:
