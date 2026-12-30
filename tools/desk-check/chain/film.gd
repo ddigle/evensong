@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films a sword made of the ore in the bag in one press (docs/design/gear.md 발굴 "광석을 들고 바로"), by its own clock. For list.txt:
 ##   script|film.gd|--map=new --seed=9 --time=9000 --class=paladin --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
-## Pictures: OUT/chain_card.png (what the ore goes for and what is left of it, said before the press), chain_two.png (the armour's, of two ores), chain_kept.png (the armour is kept on the screen and the
+## Pictures: OUT/chain_card.png (what the ore goes for and what is left of it, said before the press), chain_two.png (the armour's, of two ores), chain_some.png (one bar there, the other of the ore), chain_bars.png (bars enough), chain_kept.png (the armour is kept on the screen and the
 ## sword would take its iron), chain_1.png (the bars' place in the row lit, their sparks), chain_2.png (then the sword sets out), chain_3.png (it lands),
 ## chain_kept_line.png (ore alone: the kept armour's line says it can be made).
 const TIMES: Array[float] = [70.0, 420.0, 330.0]
@@ -20,6 +20,8 @@ func _go() -> void:
 		await process_frame
 	_main = current_scene
 	_main.hud.made.process_mode = Node.PROCESS_MODE_DISABLED  # by this script's clock alone
+	_main.hud.set_process_input(false)  # the desktop's own mouse is not his
+	_main.hud.crafting.set_process_input(false)
 	await _wait(200)  # the picture comes up out of the dark at the start
 	_carry(5)
 	var stands: Vector2i = Aim.feet_cell(_main.player.sim_position) + Vector2i(1, -1)
@@ -30,6 +32,11 @@ func _go() -> void:
 	_open(&"armor_t1")
 	await _wait(3)
 	await _shot("two")
+	for bars: int in [1, 2]:
+		_main.player.inventory.add(&"ingot_iron", 1)
+		_open(&"sword_t1")
+		await _wait(3)
+		await _shot("some" if bars == 1 else "bars")
 	_carry(3)
 	_main.hud.pin_row(_main.hud.crafting.recipes.find(Crafting.recipe(&"armor_t1")))
 	_open(&"sword_t1")
@@ -68,6 +75,7 @@ func _carry(ore: int) -> void:
 
 func _open(id: StringName) -> void:
 	_main.open_crafting(Crafting.station_near(_main.world.data, _main.player.sim_position))
+	_main.hud.hover_point = Hud.NOWHERE
 	_main.hud.crafting.selected = _main.hud.crafting.recipes.find(Crafting.recipe(id))
 	_main.hud.crafting.refresh()
 
