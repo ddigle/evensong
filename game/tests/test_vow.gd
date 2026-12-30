@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_file()
 	await _check_named()
+	await _check_seen()
 	await _check_played()
 	await _check_saint()
 	await _check_tomb()
@@ -189,9 +190,120 @@ func _check_named() -> void:
 	_quit(main)
 
 
-func _open() -> Main:
+func _hands(main: Main, id: StringName) -> InfoCard.Content:
+	var inv: Inventory = main.player.inventory
+	for slot: int in inv.size():
+		inv.slots[slot] = null
+	if not id.is_empty():
+		inv.slots[inv.selected] = ItemStack.new(id, 1, 0)
+	main._watch_firsts()
+	main._look_for_next()
+	main.hud.set_open(true)
+	main.hud._process(TICK)
+	var row: Rect2i = main.hud.worn.named()
+	if not row.has_area():
+		return null
+	main.hud.hover_at(Vector2(row.get_center()))
+	var card: InfoCard.Content = main.hud.card_now()
+	main.hud.set_open(false)
+	return card
+
+
+## What he holds is to be read wherever he is: on its own row at the bench and no other, in the card of "내 장비", and as he comes to the boss's room. And what gives
+## the silver weapon its next name.
+func _check_seen() -> void:
+	for class_id: String in _classes():
+		ItemDB.set_trial(class_id == Thief.ID)
+		var every: Array[StringName] = Config.VOWS.keys()
+		every.append_array(Config.DAY_VOWS.keys())
+		var v: Vow = Vow.new()
+		v.names.assign(Config.FIRST_NAMES + Array(Config.VOWS.keys()) + Config.DAY_NAMES.values() + Array(Config.AFRESH_NAMES.keys()))
+		v.fewest = 99
+		for id: StringName in every:
+			var line: String = NamesKo.vow_on(id, class_id)
+			check(line.contains(NamesKo.vow_asks(id, class_id)) and not line.contains("{"), "%s for the %s: %s" % [id, class_id, line])
+			for item: StringName in [Vow.silver(class_id), StringName(String(Combat.class_weapon(class_id)) + "_t1")] as Array[StringName]:
+				var card: InfoCard.Content = InfoCard.of_names(v, ItemStack.new(item, 1, 0), class_id, Config.FIRST_NAMES[0] if item != Vow.silver(class_id) else &"", id)
+				check(card.says(line) and InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BAG_MAX_H, "%s: in the longest card there is, no taller than one may be (%s %d, says %s)" % [line, item, InfoCard.height_of(card, InfoCard.rows_of(card).size()), card.says(line)])
+		for id: StringName in Array(Config.VOWS.keys()) + Config.DAY_NAMES.values():
+			var next: String = InfoCard.next_name(Vow.silver(class_id), class_id, id)
+			check(next.contains(NamesKo.VOWS[id]) and UiText.wrap(next, InfoCard.row_width()).size() <= 2, "the next: %s" % next)
+			check(InfoCard.next_name(StringName(String(Combat.class_weapon(class_id)) + "_t1"), class_id, id).is_empty() and InfoCard.next_name(&"ingot_silver", class_id, id).is_empty(), "%s: of the silver weapon alone" % id)
+	ItemDB.set_trial(false)
+
+	var main: Main = await _open("Seen")
+	main.vow = Vow.new()
+	main.hud.vow = main.vow
+	var p: WorldProgress = main.world_progress()
+	check(_hands(main, &"sword_t2") == null, "nothing beaten: no card")
+	p.defeat_boss()
+	var f: BossFight = main.arenas[Config.MAP_DUNGEON].boss
+	f.sim.state = BossSim.State.DEAD
+	var card: InfoCard.Content = _hands(main, &"sword_t2")
+	check(card != null and card.says(NamesKo.next_name(FEW, "paladin")) and not card.says(NamesKo.hint("rename")), "the leader beaten: what gives its first name")
+	main.vow.names.assign([FEW])
+	check(_hands(main, &"sword_t2").says(NamesKo.next_name(ASIDE, "paladin")), "one kept: the other")
+	main.vow.names.assign([FEW, ASIDE])
+	check(main._next_silver().is_empty(), "both kept, and no way down yet: none")
+	p.altar_tier = Config.ENTRANCE2_TIER
+	main.ensure_combat(Config.MAP_DUNGEON2)
+	check_eq(main._next_silver(), TOMB, "the way down is open: the tomb's")
+	main.vow.names.append(TOMB)
+	check_eq(main._next_silver(), Config.DAY_NAMES[5], "then the day's, so many times")
+	main.net.role = NetSession.Role.HOST
+	check(main._next_silver().is_empty(), "which are for one alone")
+	main.net.role = NetSession.Role.OFFLINE
+	main.vow.days = 12
+	check(main._next_silver().is_empty(), "all of those: none till the saint is beaten")
+	p.defeat_boss2()
+	main.arenas[Config.MAP_DUNGEON2].boss.sim.state = BossSim.State.DEAD
+	check_eq(main._next_silver(), &"short_night", "then his")
+
+	# Held: its row and the gear window's card, whatever is in hand.
+	main.vow = Vow.new()
+	main.hud.vow = main.vow
+	_call(main, FEW)
+	main.open_crafting(_bench())
+	var says: Dictionary[StringName, bool] = {}
+	for r: Crafting.Recipe in main.hud.crafting.recipes:
+		if r.call == Config.CALL_LEADER:
+			main.hud.crafting.selected = main.hud.crafting.recipes.find(r)
+			says[r.vow] = main.hud.crafting.card(main.player).says(NamesKo.refusal(Crafting.WHY_VOW_HELD, "recipe"))
+			check(says[r.vow] or main.hud.crafting.card(main.player).says(NamesKo.refusal(Crafting.WHY_CALL_PAID, "recipe")), "%s: else that it is paid" % r.id)
+	check_eq(says, {&"": false, FEW: true, ASIDE: false} as Dictionary[StringName, bool], "of the call's rows his alone says it is taken")
+	var money: int = main.player.inventory.count_of(ItemDB.MONEY)
+	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(FEW)))
+	check(main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_VOW_HELD, "recipe") and main.player.inventory.count_of(ItemDB.MONEY) == money, "pressed again: refused, nothing paid")
+	main.close_crafting()
+	var line: String = NamesKo.vow_on(FEW, "paladin")
+	for item: StringName in [&"sword_t2", &"sword_t1", &"pickaxe_t1", &""] as Array[StringName]:
+		card = _hands(main, item)
+		check(card != null and card.says(line) and not card.says(NamesKo.next_name(FEW, "paladin")), "'%s' in hand: the card says what he took" % item)
+	main.vow.world = "elsewhere"
+	check(_hands(main, &"pickaxe_t1") == null, "not one of another world's")
+	main.vow.world = main.world_name
+
+	# At the room: what it asks, once each time he goes there.
+	var by_room: Vector2 = Vector2(f.room.floor_px().position) - Vector2(0, 2 * Config.TILE)
+	var asks: String = NamesKo.VOW_TAKEN.format({"asks": NamesKo.vow_asks(FEW, "paladin")})
+	for visit: int in 2:
+		main.travel(Config.MAP_DUNGEON)
+		for where: Array in [[by_room - Vector2(0, 40 * Config.TILE), false], [by_room, true], [by_room, false]]:
+			var at: Vector2 = where[0]
+			main.player.teleport(at)
+			main.hud._note_texts.clear()
+			main._watch_vow(f)
+			check_eq(_said(main, asks), where[1], "visit %d at %s: told what it asks" % [visit, at])
+		main.travel(Config.MAP_SURFACE)
+	main.vow.drop()
+	card = _hands(main, &"sword_t2")
+	check(card != null and not card.says(line) and card.says(NamesKo.next_name(FEW, "paladin")), "over: the next again")
+	_quit(main)
+
+
+func _open(name: String = "Vows") -> Main:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=Vows", "--character=Vower", "--class=paladin", "--test-no-spawns"]))
+	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=" + name, "--character=" + name, "--class=paladin", "--test-no-spawns"]))
 	add_node(main)
 	main.set_physics_process(false)
 	await await_frames(1)
@@ -617,6 +729,15 @@ func _check_tomb() -> void:
 		main.open_crafting(_bench())
 		check(panel.recipes.has(row), "tomb %d: its row" % state)
 		main.close_crafting()
+	var deep: GameWorld = main.worlds[Config.MAP_DUNGEON2]
+	var stands: Rect2i = Tomb.on(deep.data)
+	for y: int in range(stands.position.y, stands.end.y):
+		for x: int in range(stands.position.x, stands.end.x):
+			deep.data.set_value(WorldData.Layer.PLACEABLE, Vector2i(x, y), 0)
+	main.open_crafting(_bench())
+	check(not Tomb.on(deep.data).has_area() and not panel.recipes.has(row) and not panel.recipes.is_empty(), "a world with no tomb: no row")
+	main.close_crafting()
+	deep.apply_edits(Tomb.edits(stands, WorldData.PLACEABLE_TOMB_SEALED))
 	check(NamesKo.recipe_label(row) == NamesKo.recipe(row) and NamesKo.recipe(row).contains("마른 뿌리") and NamesKo.TOMB_OFFER.contains("마른 뿌리"), "one word for it at both places")
 	check(NamesKo.recipe_does(row, "paladin").contains("타락한 던전의 무덤이 열릴 때부터") and not NamesKo.used_at(&"crystal_ice").contains(NamesKo.station(Crafting.RELIC)), "its card says where and from when; a crystal's says nothing of it")
 	main.open_crafting(_bench())

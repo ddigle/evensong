@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_kill()
 	_check_saved()
 	_check_nobody_tells()
+	_check_word()
 	await _check_main()
 	for p: Player in _nodes:
 		p.free()
@@ -228,7 +229,7 @@ func _check_saved() -> void:
 	check(DeerHerd.members(again).is_empty(), "and they go on their way and leave")
 
 
-## A session's host tells no day: none come, and those of the world he loaded go once nobody sees them.
+## With nobody to tell the day (a clock that stands still) none come, and those of the world he loaded go once nobody sees them.
 func _check_nobody_tells() -> void:
 	var h: Creatures = _there(3)
 	var mine: Array[CreatureSim] = DeerHerd.members(h)
@@ -245,6 +246,29 @@ func _check_nobody_tells() -> void:
 	check(DeerHerd.members(h).is_empty(), "and none come")
 
 
+## The day before: once, from her who lives here by then, else from the farmer.
+func _check_word() -> void:
+	var p: WorldProgress = WorldProgress.new()
+	p.day = 13
+	var bag: Inventory = Inventory.new()
+	for tier: int in [0, 1] as Array[int]:
+		var d: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, Village.Kind.OAK)
+		d.progress = p
+		p.altar_tier = tier
+		Village.raise_edits(d, tier).map(func(e: EditLog.WorldEdit) -> void: EditLog.apply_to_data(d, e))
+		var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(3, true, d)
+		var who: StringName = &"innkeeper" if tier == 1 else &"farmer"
+		var other: StringName = &"farmer" if tier == 1 else &"innkeeper"
+		check_eq(visit.tells_of_deer(who, p), "", "tier %d: nothing on another day" % tier)
+		visit.deer_tomorrow = RigData.Dir.NORTH
+		check_eq(visit.tells_of_deer(other, p), "", "tier %d: not the %s's to say" % [tier, other])
+		check(visit.talk(who, p, bag, DayClock.Phase.DAY).text != NamesKo.deer_tomorrow(RigData.Dir.NORTH), "first what is asked for")
+		var says: String = visit.talk(who, p, bag, DayClock.Phase.DAY).text
+		check(says == NamesKo.deer_tomorrow(RigData.Dir.NORTH) and says.contains("북쪽"), "tier %d: then this: %s" % [tier, says])
+		check_eq(visit.tells_of_deer(who, p), "", "once")
+		check(SpeechBubble.lines_of(says).size() <= 4, "in four short lines")
+
+
 func _check_main() -> void:
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
@@ -255,6 +279,11 @@ func _check_main() -> void:
 	var h: Creatures = main.arenas[Config.MAP_SURFACE].herd
 	h.spawning = true
 	main.day_clock.pinned = false
+	for day: int in [12, 13, 14] as Array[int]:
+		main.world_progress().day = day
+		main._feast_wait = 0
+		main.step_folk()
+		check_eq(main.visit.deer_tomorrow, DeerHerd.side_of(main.world.data.world_seed, 14) if day == 13 else -1, "day %d: whether they come tomorrow" % day)
 	main.world_progress().day = 14
 	main.day_clock.set_ticks(10)
 	for i: int in 60:
@@ -263,6 +292,49 @@ func _check_main() -> void:
 	check_eq(_told(main), [NamesKo.deer_pass(h.deer.at - main.player.sim_position)], "he is told once, and where")
 	main.player.teleport(h.deer.at)
 	check(_told(main).is_empty(), "not once he has them before him")
+	_check_guest(main)
+
+
+## The same machine as a session's guest: the host's word may be here while its own clock is still in the night before (the host tells it as the day begins):
+## it is kept, and said once, after the one word that it is morning. What is left of it by that day's dusk is not said any more.
+func _check_guest(main: Main) -> void:
+	var p: WorldProgress = main.world_progress()
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = SessionClient.new(main.net)
+	main.net.client.combat = NetCombat.new()
+	main.net.client.hour = NetProtocol.WorldState.new()
+	main.net.world = main.world
+	main.net.day = main.day_clock
+	var tick: Callable = func(day: int, t: int) -> void:
+		if day > p.day:
+			p.begin_day(day)
+		main.net.client.hour.day = day
+		main.day_clock.set_ticks(t)
+		main._look_for_morning()
+		main._look_for_deer()
+	var dawns: Callable = func() -> int: return main.hud._note_texts.count(NamesKo.dawn(NamesKo.Grown.NONE)) + main.hud._note_texts.count(NamesKo.dawn(NamesKo.Grown.SOME))
+	main.hud._kept_back.clear()
+	main.hud._note_texts.clear()
+	main.player.teleport(main.world.data.altar_center_px() + Vector2(0, 60))
+	var at: Vector2i = Vector2i(20, 20)
+	p.begin_day(20)
+	tick.call(20, DayClock.cycle() - 100)
+	main._on_told(NetProtocol.Note.DEER_PASS, at, 0, Config.MAP_SURFACE)
+	for t: int in range(DayClock.cycle() - 99, DayClock.cycle()):
+		tick.call(20, t)
+	check(_told(main).is_empty(), "his own night is not over: nothing yet")
+	tick.call(21, 0)
+	check(_told(main).is_empty(), "nor before the word that it is morning")
+	for t: int in range(1, Main.MORNING_WAIT_TICKS + 5):
+		tick.call(21, t)
+	check_eq(_told(main), [NamesKo.deer_pass(WayMap.middle_of(at) - main.player.sim_position)], "then he hears it, once")
+	check_eq(dawns.call(), 1, "and once that it is morning: %s" % [main.hud._note_texts])
+	main.hud._kept_back.clear()
+	main.current_map = Config.MAP_DUNGEON
+	main._on_told(NetProtocol.Note.DEER_PASS, at, 0, Config.MAP_SURFACE)
+	tick.call(21, DeerHerd.LAST_LEG)
+	check(not main._deer_at.is_finite(), "by the dusk it is old")
+	main.current_map = Config.MAP_SURFACE
 
 
 ## What waits to be said of them (Hud.note_while), as it is now.
