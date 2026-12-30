@@ -45,6 +45,10 @@ const STANDS_TICKS: Vector2i = Vector2i(120, 420)
 ## looked for (tiles), how far from the light and how near the village the way goes only if it must (tiles), what a tile costs there and beside a wall.
 const EDGE: Vector2i = Vector2i(3, 9)
 const TRIES: int = 24
+## IMPL: spots looked at along one edge: enough that who waits for them there seldom sends them round to another.
+const EDGE_TRIES: int = 96
+## How far along that edge, of the whole of it: also past what one sees from the altar, which on the new map is all of the north edge's middle.
+const ALONG: Vector2 = Vector2(0.1, 0.9)
 const MEADOW: int = 7
 const SHY: int = 5
 const DEAR: float = 6.0
@@ -60,6 +64,8 @@ const AFAR: float = 1000.0
 ## The tries around the way one runs, half of them to the other side first: what is in their way parts them.
 const TURNS_OTHER: Array[int] = [0, -1, 1, -2, 2]
 const NOWHERE: Vector2i = Vector2i(-1, -1)
+## The sides tried in turn, from the day's own (side_of): first the one across, which is neither the last time's nor the next's.
+const ELSE_BY: Array[int] = [0, 2, 1, 3]
 
 
 ## Where they can go, a part of the map at a time: every tile that nothing blocks, clean, out of the light.
@@ -202,9 +208,11 @@ func step(h: Creatures, players: Array[Player], moved: bool) -> void:
 
 ## Whether a picture may show `spot`, or what is `more` px from it.
 static func _seen(spot: Vector2, players: Array[Player], data: WorldData, more: float = Config.TILE) -> bool:
-	var area: Rect2 = Rect2(Vector2.ZERO, data.size * Config.TILE)
-	var deep: float = MapCam.of(data).told()
-	return players.any(func(p: Player) -> bool: return PlayerCamera.widest(p.sim_position, area, deep).grow(more).has_point(spot))
+	return players.any(func(p: Player) -> bool: return _shows(data, p.sim_position, more).has_point(spot))
+
+
+static func _shows(data: WorldData, feet: Vector2, more: float) -> Rect2:
+	return PlayerCamera.widest(feet, Rect2(Vector2.ZERO, data.size * Config.TILE), MapCam.of(data).told()).grow(more)
 
 
 # --- the way ---------------------------------------------------------------------------------------------------------------------------
@@ -216,7 +224,7 @@ func _enter(h: Creatures, players: Array[Player]) -> void:
 	_wait -= 1
 	if _wait > 0:
 		return
-	var side: int = (side_of(h.data.world_seed, day) + _side_tries) % 4
+	var side: int = (side_of(h.data.world_seed, day) + ELSE_BY[_side_tries % 4]) % 4
 	_side_tries += 1
 	if _side_tries % 4 == 0:
 		_wait = 60
@@ -237,9 +245,9 @@ func _enter(h: Creatures, players: Array[Player]) -> void:
 
 ## A meadow by the map's edge on side `side` that `good` says yes to.
 func _by_edge(data: WorldData, side: int, good: Callable = Callable()) -> Vector2i:
-	for n: int in TRIES:
+	for n: int in EDGE_TRIES:
 		var off: int = _rng.randi_range(EDGE.x, EDGE.y)
-		var along: float = _rng.randf_range(0.2, 0.8)
+		var along: float = _rng.randf_range(ALONG.x, ALONG.y)
 		var c: Vector2i
 		match side:
 			RigData.Dir.SOUTH:
@@ -257,8 +265,9 @@ func _by_edge(data: WorldData, side: int, good: Callable = Callable()) -> Vector
 
 ## Works out where they go from tile `from` on, being at the place `leg` of the day: over to the side across from `side`, or to another there is a way to.
 func _set_out(data: WorldData, from: Vector2i, side: int, leg: int) -> bool:
+	var home: Rect2 = _shows(data, data.altar_center_px(), Config.TILE + ROAM_PX) if data.altar_rect.has_area() else Rect2()
 	for turn: int in [2, 1, 3]:
-		var out: Vector2i = _by_edge(data, (side + turn) % 4)
+		var out: Vector2i = _by_edge(data, (side + turn) % 4, func(c: Vector2i) -> bool: return not home.has_point(Villagers.feet(c)))
 		if out == NOWHERE:
 			continue
 		var way: Array[Vector2i] = _ground.grid.get_id_path(from, out)
