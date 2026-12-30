@@ -61,6 +61,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"blessing": [-21.0, 2, 1, "health_restore", "인도자: 축복"],
 	&"sweep": [-22.0, 2, 1, "swish_9,swish_3", "약초사: 휩쓸기", -5.0],
 	&"mist": [-26.0, 2, 1, "sfx100v2_air_01", "약초사: 회복 안개"],
+	&"forest": [-24.0, 2, 1, "wm_wood_hit_03", "약초사: 하룻밤 숲", -7.0],
+	&"moon_caps": [-26.0, 2, 1, "rsp_bubble3", "약초사: 달버섯"],
 	&"heal_pulse": [-31.0, 1, 0, "cure8", "축복, 안개 속에서 회복"],
 	&"flask_break": [-23.0, 3, 1, "bfh1_glass_breaking_01,bfh1_glass_breaking_05", "약병 깨짐"],
 	&"daze": [-24.0, 2, 1, "sfx1_bell_01", "적이 기절함", -7.0],
