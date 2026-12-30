@@ -7,6 +7,7 @@ var _nodes: Array[Player] = []
 
 func run() -> Array[String]:
 	_check_days()
+	_check_sides()
 	_check_crossing(Village.Kind.OAK, 3, 14)
 	_check_crossing(Village.Kind.RIVER, 5, 21)
 	_check_leaving(Village.Kind.OAK, 3)
@@ -29,6 +30,20 @@ func _check_days() -> void:
 			check(DeerHerd.side_of(s, d) != DeerHerd.side_of(s, d + 7), "seed %d day %d: another side than the last time" % [s, d])
 	check(DeerHerd.leg_at(0) == 0 and DeerHerd.leg_at(DeerHerd.LAST_LEG - 1) == DeerHerd.GROUNDS and DeerHerd.leg_at(DeerHerd.UNTIL) == DeerHerd.GROUNDS + 1,
 		"from where they came in, by so many places, to where they leave")
+
+
+## From the altar of the new map one sees as far as its north edge, but for its ends: they come by each side in turn all the same.
+func _check_sides() -> void:
+	for s: int in [1, 2] as Array[int]:  # one goes round the sides the one way, one the other
+		var last: int = -1
+		for day: int in [14, 21, 28, 35] as Array[int]:
+			var h: Creatures = _world(Village.Kind.RIVER, s)
+			_pass(h, day, 0, 60, [_player(h, h.data.altar_center_px() + Vector2(0.0, 40.0))])
+			var c: Vector2i = Aim.feet_cell(h.deer.at)
+			var far: Array[int] = [h.data.size.y - c.y, h.data.size.x - c.x, c.y, c.x]  # RigData.Dir's order
+			var side: int = far.find(far.min())
+			check(side == DeerHerd.side_of(s, day) or not [last, DeerHerd.side_of(s, day + 7)].has(side), "seed %d day %d: the day's own side, or one that is not the last time's or the next's: %s" % [s, day, c])
+			last = side
 
 
 func _world(kind: Village.Kind, s: int) -> Creatures:
