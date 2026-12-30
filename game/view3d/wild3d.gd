@@ -41,12 +41,14 @@ const COMES_IN: float = 2.5
 ## So far beyond what the picture shows nobody sees them come or go (px).
 const UNSEEN: float = 40.0
 ## PROVISIONAL (by eye): the flock of midday: how many; of a hundred that are done sitting, how many go up to wheel, and how many do so at the first look; how
-## long one wheels (s), how wide (px) and how fast round (1/s), and how fast it climbs (px/s) to where one that comes down starts from (LANDS_FROM).
+## long one wheels (s), how wide (px) and how fast round (1/s), how high (px: the picture shows little ground to the south, where the high ones are seen first, and
+## to the north the low ones), and how fast it climbs (px/s).
 const NOON_FLOCK: Vector2i = Vector2i(8, 11)
 const WHEELS: Vector2i = Vector2i(35, 60)
 const WHEEL_SEC: Vector2 = Vector2(5.0, 9.0)
 const WHEEL_PX: Vector2 = Vector2(22.0, 46.0)
 const WHEEL_PACE: float = 1.7
+const WHEEL_UP: Vector2 = Vector2(34.0, 78.0)
 const CLIMB: float = 42.0
 ## IMPL: what is out of the picture is farther than all that is in it, by this (px; more than a map is long).
 const OUT: float = 100000.0
@@ -75,6 +77,7 @@ class Beast:
 	var wheels: bool = false  # one of the flock of midday
 	var turn: float = 0.0  # where on its round it is (rad)
 	var wide: float = 0.0  # how wide that is (px)
+	var high: float = 0.0  # and how high (px)
 
 	## The place on the ground that is its own: under it, but for one that wheels or comes down.
 	func foot() -> Vector2:
@@ -306,7 +309,7 @@ func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Ar
 				_come_down(b, from)
 			elif b.wheels and _rng.randi() % 100 < WHEELS.y:
 				_go_up(b)
-				b.up = LANDS_FROM.y
+				b.up = b.high
 				_wheel(b, 0.0)
 
 
@@ -367,13 +370,14 @@ func _go_up(b: Beast) -> void:
 	b.wait = _rng.randf_range(WHEEL_SEC.x, WHEEL_SEC.y)
 	b.turn = _rng.randf() * TAU
 	b.wide = _rng.randf_range(WHEEL_PX.x, WHEEL_PX.y)
+	b.high = _rng.randf_range(WHEEL_UP.x, WHEEL_UP.y)
 
 
 ## So long on its round over its place, the wider the higher it is.
 func _wheel(b: Beast, delta: float) -> void:
 	b.turn += WHEEL_PACE * delta
-	b.up = minf(b.up + CLIMB * delta, LANDS_FROM.y)
-	b.at = b.home + Vector2(cos(b.turn), sin(b.turn) * 0.6) * b.wide * (b.up / LANDS_FROM.y)
+	b.up = minf(b.up + CLIMB * delta, b.high)
+	b.at = b.home + Vector2(cos(b.turn), sin(b.turn) * 0.6) * b.wide * (b.up / b.high)
 	b.left = sin(b.turn) > 0.0
 
 

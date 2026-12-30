@@ -10,6 +10,7 @@ func run() -> Array[String]:
 	for village: int in [Village.Kind.OAK, Village.Kind.RIVER] as Array[int]:
 		_check_days(village)
 	_check_none()
+	_check_sixth()
 	_check_ring()
 	_check_birds()
 	await _check_told()
@@ -97,6 +98,21 @@ func _check_none() -> void:
 	check(NoonFlock.grows(d, AT - 1, AT).is_empty(), "the altar carried: nothing")
 
 
+## Who picks the fields bare every morning and never goes there: from the second such day on he finds as many herbs as before (○ the lead, as the balance measured
+## it): yesterday's stand there yet.
+func _check_sixth() -> void:
+	for world_seed: int in [1, 2, 3, 4]:
+		var d: WorldData = _bare(world_seed, Village.Kind.OAK, 5)
+		for day: int in range(5, 9):
+			d.progress.day = day
+			_put(d, WildGrowth.edits(d, day))
+			var herbs: Array[Vector2i] = WorldItems.gatherable_cells(d).filter(func(c: Vector2i) -> bool: return WildGrowth.family(WorldItems.gatherable_at(d, c)) == &"wild")
+			check_eq(herbs.size(), 4 if day == 5 else 6, "seed %d, the morning of day %d" % [world_seed, day])
+			for c: Vector2i in WorldItems.gatherable_cells(d):
+				d.set_value(WorldData.Layer.VEGETATION, c, 0)
+			_put(d, NoonFlock.grows(d, AT - 1, AT))
+
+
 ## A ring of mushrooms with its herbs is not taken for it, wherever it stands.
 func _check_ring() -> void:
 	var d: WorldData = _bare(2, Village.Kind.OAK, 7)
@@ -134,7 +150,7 @@ func _check_birds() -> void:
 				w.free()
 				return
 			was[b] = at
-			high += 1 if b.up > 40.0 else 0
+			high += 1 if b.up > 30.0 else 0
 			low += 1 if b.up == 0.0 else 0
 	var many: int = w.beasts.filter(ours).size()
 	check(many >= Wild3D.NOON_FLOCK.x and many <= Wild3D.NOON_FLOCK.y, "one flock: %d" % many)

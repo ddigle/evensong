@@ -9481,7 +9481,7 @@ func put_test_ring() -> void:
 	_note_ring()
 
 
-## --test-flock: the flock of midday (NoonFlock) as if this were its first day and that hour (with --time=270 the clock says so too), on fields picked bare,
+## --test-flock: the flock of midday (NoonFlock) as if this were its first day and that hour (with --time=17000 the clock says so too), on fields picked bare,
 ## and the local player as many tiles below it as --test-flock-off says.
 func put_test_flock() -> void:
 	var p: WorldProgress = world_progress()

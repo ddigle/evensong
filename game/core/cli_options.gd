@@ -89,7 +89,7 @@ extends RefCounted
 ##   --test-build=<x>,<y>:<wall|door|door_open|floor|lantern>[/...]   built pieces on those tiles, past the building rules
 ##   --test-shelter               a closed, lit room of 5 x 3 tiles (Shelter) on the start map, at the nearest place that takes one (out of the altar's
 ##                                light, off the stairs), the local player in it
-##   --test-flock                 the flock of midday (NoonFlock) with what came up under it, on fields picked bare; use with --time=270
+##   --test-flock                 the flock of midday (NoonFlock) with what came up under it, on fields picked bare; use with --time=17000
 ##   --test-flock-off=N           and the local player so many tiles below it (12)
 ##   --test-ring                  a ring of mushrooms that was left a day, with its herbs (WildGrowth.kept), at the free place on the surface nearest to
 ##                                the local player, and him before it (nothing when he starts on another map)
