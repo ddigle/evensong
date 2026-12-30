@@ -2,11 +2,11 @@ extends SceneTree
 ## Films the crafting card of a row that is short of something: where that is to be had (items/whence.gd, docs/design/gear.md 발굴 "모자란 것은 어디서 나나").
 ## For list.txt:
 ##   script|film.gd|--map=new --seed=9 --time=9000 --class=paladin --test-no-spawns --test-no-creatures --weather=clear
-## Pictures: OUT/whence_<class>_<bought | sold_out | bar | sealed | crystal | log>.png
+## Pictures: OUT/whence_<class>_<bought | sold_out | sealed | crystal | log>.png
 const SETS: Array[Array] = [
 	# the picture, the station, the row, what is in the bag, whether the merchant has any
 	["bought", Crafting.ANVIL, &"sword_t1", [[&"planks", 2]], true], ["sold_out", Crafting.ANVIL, &"sword_t1", [[&"planks", 2]], false],
-	["bar", Crafting.ANVIL, &"sword_t1", [[&"planks", 2], [&"ore_iron", 6]], true], ["sealed", Crafting.ANVIL, &"sword_t2", [[&"planks", 2]], true],
+	["sealed", Crafting.ANVIL, &"sword_t2", [[&"planks", 2]], true],
 	["crystal", Crafting.CIRCLE, &"sword_t1_fire", [[&"sword_t1", 1]], true], ["log", Crafting.WORKBENCH, &"door", [], true]]
 var _out: String = OS.get_environment("OUT")
 var _blind: bool = DisplayServer.get_name() == "headless" or _out.is_empty()  # then only the course is run

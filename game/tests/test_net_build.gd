@@ -76,6 +76,7 @@ func run() -> Array[String]:
 	await _check_suit_flow()
 	await _check_craft_from_chest()
 	await _check_craft_from_two()
+	await _check_made_in_one()
 	await _check_gear_flow()
 	await _check_worn_flow()  # format-29
 	await _check_swap_flow()
@@ -1737,6 +1738,65 @@ func _check_craft_from_two() -> void:
 	_tick(r, 3)
 	check(ma.player.inventory.count_of(&"sword_t1") == 1 and ma.refused(Crafting.WHY_MISSING) == 1, "a tile too far: missing (%s)" % ma.ops_refused)
 	check(_chest_text(data, far) == plenty and worlds_agree(r), "and nothing taken from it")
+	_free_rig(r)
+
+
+## docs/design/gear.md 발굴 "광석을 들고 바로": one request, and the host makes what the sword is short of and the sword, or none of it: a friend had the
+## ore out of the chest before the request came. Pressed on, one sword of the ore for one.
+func _check_made_in_one() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	var near: Vector2i = Vector2i(65, 51)
+	data.put_placeable(Rect2i(Vector2i(62, 51), Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)
+	data.put_placeable(Rect2i(near, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	r.s.local.player.teleport(feet_in(Vector2i(58, 47)))
+	var a: Client = _join(r, 101, "miner", feet_in(Vector2i(62, 52)), false)
+	var ma: NetMember = hm(r, a)
+	var inv: Inventory = ma.player.inventory
+	var sword: Crafting.Recipe = Crafting.recipe(&"sword_t1")
+	inv.clear()
+	for i: Crafting.Ingredient in sword.inputs:
+		inv.seen[i.item] = true
+		a.s.local.player.inventory.seen[i.item] = true  # of its own character
+	for who: Inventory in [inv, a.s.local.player.inventory] as Array[Inventory]:
+		who.seen[&"ore_iron"] = true
+	inv.add(&"planks", 1)
+	ma.inventory_dirty = true
+	_fill(r, near, [ItemStack.new(&"ore_iron", 2, ItemDB.Grade.NONE)] as Array[ItemStack])
+	_tick(r, 3)
+	if not check(a.s.local.player.inventory.count_of(&"planks") == 1 and not Crafting.steps(sword, "miner", a.s.local.player.inventory, null, a.surface.data, [a.surface.data.chests[near]]).is_empty(),
+			"setup: the client's card says it can be made of the chest's ore (%s, %s, %s)" % [Crafting.refusal(sword, "miner", a.s.local.player.inventory, null, a.surface.data, [a.surface.data.chests[near]]),
+			a.s.local.player.inventory.describe(), _chest_text(a.surface.data, near)]):
+		_free_rig(r)
+		return
+	# The friend's hand was the faster by one ore.
+	_fill(r, near, [ItemStack.new(&"ore_iron", 1, ItemDB.Grade.NONE)] as Array[ItemStack])
+	press(r, null, a, craft_click(&"sword_t1"))
+	_tick(r, 3)
+	check(ma.refused(Crafting.WHY_MISSING) == 1 and inv.count_of(&"planks") == 1 and inv.count_of(&"ingot_iron") == 0 and inv.count_of(&"sword_t1") == 0, "one ore gone: none of it made (%s)" % ma.ops_refused)
+	check(data.chests[near].slots[0] != null and data.chests[near].slots[0].count == 1 and worlds_agree(r), "and the other ore still in the chest (%s)" % _chest_text(data, near))
+	# No room for the bar: as little.
+	_fill(r, near, [ItemStack.new(&"ore_iron", 4, ItemDB.Grade.NONE)] as Array[ItemStack])
+	for i: int in inv.size():
+		if inv.slots[i] == null:
+			inv.slots[i] = ItemStack.new(&"axe", 1, ItemDB.Grade.NONE)
+	ma.inventory_dirty = true
+	_tick(r, 3)
+	press(r, null, a, craft_click(&"sword_t1"))
+	_tick(r, 3)
+	check(ma.refused(Crafting.WHY_NO_ROOM) == 1 and inv.count_of(&"planks") == 1 and data.chests[near].slots[0].count == 4, "no room: nothing taken (%s)" % ma.ops_refused)
+	for i: int in inv.size():
+		if inv.slots[i] != null and inv.slots[i].id == &"axe":
+			inv.slots[i] = null
+	ma.inventory_dirty = true
+	_tick(r, 3)
+	# Now it goes, and the same press again finds no planks.
+	for again: bool in [false, true]:
+		press(r, null, a, craft_click(&"sword_t1"))
+		_tick(r, 3)
+		check(inv.count_of(&"sword_t1") == 1 and inv.count_of(&"ingot_iron") == 0 and data.chests[near].slots[0].count == 2, "one sword of two ore, pressed %s (%s)" % ["twice" if again else "once", _chest_text(data, near)])
+	check(ma.refused(Crafting.WHY_MISSING) == 2 and a.s.local.player.inventory.count_of(&"sword_t1") == 1 and worlds_agree(r), "the client has it, and the worlds agree (%s)" % ma.ops_refused)
 	_free_rig(r)
 
 

@@ -6901,6 +6901,7 @@ func close_crafting() -> void:
 func _check_crafting() -> void:
 	_await_blow()
 	_watch_made()
+	_watch_chain()
 	_watch_up()
 	_await_stow()
 	_await_fill()
@@ -6961,6 +6962,8 @@ func craft_row(i: int) -> void:
 	if _in_session() and not r.vow.is_empty() and world_progress() != null and world_progress().vow_held == r.vow:
 		say_refused(Crafting.WHY_VOW_HELD, "recipe")  # his own to know: the host hears of the call alone
 		return
+	var steps: Array[Crafting.Recipe] = Crafting.steps(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests)
+	hud.made_first(r, steps)
 	if _in_session() and not (r.tomb or r.day):
 		if not r.call.is_empty():
 			if _call_asked != null and _ticks_run - _call_asked_at <= Config.NET_SWAP_WAIT_TICKS:
@@ -6976,6 +6979,10 @@ func craft_row(i: int) -> void:
 		if goes:
 			_say_move(r)
 			_await_made(r, first)
+		if not steps.is_empty():
+			_chain_asked = r
+			_chain_had = _made_of(r)
+			_chain_waits = _ticks_run + CHAIN_WAIT_TICKS
 		return
 	var up: bool = _goes_up(r)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
@@ -6993,7 +7000,8 @@ func craft_row(i: int) -> void:
 	elif o.ok() and r.day:
 		_take_day(r)
 	elif o.ok():
-		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
+		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored,
+			"" if o.steps.is_empty() else " first=%s" % ",".join(o.steps.map(func(by: Crafting.Recipe) -> String: return by.id))])
 		_say_made(r, first, _station_feet())
 		_say_move(r)
 		if up:
@@ -7025,6 +7033,36 @@ func _await_made(r: Crafting.Recipe, first: bool) -> void:
 	_made_had = _pieces(r.output)
 	_made_at = _station_feet()
 	_made_waits = _ticks_run + BLOW_WAIT_TICKS
+
+
+## What a session's host was asked to make with something made first for it (Crafting.Chain; null: nothing), what there was of it, and till when it is
+## waited for. The host does all of that or none: when it did none (a friend took the ore out of the chest) the first blow was heard here and nothing came.
+var _chain_asked: Crafting.Recipe = null
+## PROVISIONAL (ticks): sooner than a blow is given up (BLOW_WAIT_TICKS), for the anvil has rung for nothing and he stands there.
+const CHAIN_WAIT_TICKS: int = 90
+var _chain_had: int = 0
+var _chain_waits: int = 0
+
+
+func _watch_chain() -> void:
+	if _chain_asked == null:
+		return
+	if _made_of(_chain_asked) > _chain_had or not _in_session():
+		_chain_asked = null
+	elif _ticks_run >= _chain_waits:
+		_chain_asked = null
+		say_refused_text(NamesKo.CHAIN_NONE)
+
+
+## How much there is of what `r` makes; of what it mends, how whole it is.
+func _made_of(r: Crafting.Recipe) -> int:
+	var n: int = 0
+	for s: ItemStack in Gear.all_of(player.inventory):
+		if s != null and r.is_repair():
+			n += s.durability if Element.plain(s.id) == r.repair else 0
+		elif s != null and s.id == r.output:
+			n += s.count  # a second door goes onto the first
+	return n
 
 
 ## The bag has it: said now, the panel open or not. A host that made none says why itself, and this nothing.
@@ -7067,7 +7105,7 @@ func _to_take_up(piece: ItemStack) -> bool:
 
 
 func _up_next(id: StringName, from: Crafting.StationAt) -> void:
-	_up_soon[id] = _ticks_run + UP_AFTER_TICKS
+	_up_soon[id] = _ticks_run + UP_AFTER_TICKS + ceili(hud.made.first_ms * Config.NET_TICK_RATE / 1000.0)  # it sets out as much later
 	_up_from = from
 
 

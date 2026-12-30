@@ -25,7 +25,7 @@ var digger: bool = false
 ## plank's log). Null: nothing is short, or no more than a piece to work on.
 func needed(r: Crafting.Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> Crafting.Ingredient:
 	chests = Crafting.stores(r, chests)  # as what may be made is counted (Crafting.refusal)
-	for i: Crafting.Ingredient in Crafting.short_of(r, inv, chests):
+	for i: Crafting.Ingredient in Crafting.held_up_by(r, inv, chests):
 		if i.stays:
 			continue
 		var one: Crafting.Ingredient = _his(i)

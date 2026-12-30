@@ -146,6 +146,13 @@ func _check_corner() -> void:
 	check(corner.end.y <= Hud.SLOT - 3 - 5 + 1, "and of the count under it")
 
 
+## `chest` has too little for the armour kept, its ore counted too.
+func _one_ore(chest: WorldData.Chest) -> void:
+	for s: ItemStack in chest.slots:
+		if s != null and s.id == &"ore_silver":
+			s.count = 1
+
+
 func _check_show(what: String) -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save"]))
@@ -161,6 +168,8 @@ func _check_show(what: String) -> void:
 		var most: Array[StringName] = [&"stone_a", &"planks", &"hide_fine"]
 		var p: Player = main.player
 		hud.pin_chests = [p.data.chests[p.data.footprint_at(Aim.target_cell(p.sim_position, p.aim_sector)).position]] as Array[WorldData.Chest]
+		check(hud._pin_full(), "its silver and its ore are enough (test_chain)")
+		_one_ore(hud.pin_chests[0])
 		main._show_prompt()
 		check(hud.peek.keys() == most and not hud._pin_full(), "beside the anvil it was kept at: the line has counted it: %s" % [hud.peek])
 		hud.pin_chests = []
@@ -178,6 +187,7 @@ func _check_show(what: String) -> void:
 		check_eq(arrows, [&"sword_t2"] as Array[StringName], "and the arrow on the sword's")
 		await _check_drawn(hud, hud.chest)
 		hud.pin_chests = [hud.chest.chest] as Array[WorldData.Chest]
+		_one_ore(hud.chest.chest)
 		check(_found(hud.chest).is_empty() and not hud._pin_full(), "this chest beside the anvil it was kept at: the line has counted it")
 		hud.pin_chests = []
 		main.player.inventory.add(&"ingot_silver", 6)

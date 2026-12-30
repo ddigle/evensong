@@ -340,6 +340,7 @@ var _prompt_told: Dictionary[String, bool] = {}
 var _snd_items: Dictionary[StringName, int] = {}
 ## What is worn off all the gear of that bag.
 var _snd_gone: int = 0
+var _snd_second: StringName = &""  # what waits for the first blow to be over (_bag_sounds)
 ## What each of its slots holds, as a number (the item's and how many): where what came lies (_show_made).
 const SLOT_KEY: int = 1 << 20
 var _snd_slots: PackedInt64Array = []
@@ -398,6 +399,7 @@ func _init() -> void:
 	made = MadeView.new()
 	add_child(made)
 	made.landed.connect(_redraw_soon)
+	made.struck.connect(_strike_second)
 
 
 func _ready() -> void:
@@ -1074,6 +1076,9 @@ func _pin_look() -> Vector2i:
 			out.x += int(inventory.piece(part) != null and inventory.piece(part).id == pinned.output)
 	for i: Crafting.Ingredient in pinned.inputs:
 		out.y += Crafting.have_input(inventory, i, pin_chests)
+		var by: Crafting.Recipe = Crafting.made_here(pinned, i)
+		if by != null:  # and of what it is made of in the same go: the ore alone goes then
+			out.y += Crafting.have_input(inventory, by.inputs[0], pin_chests)
 	return out
 
 
@@ -1082,7 +1087,7 @@ func _pin_look() -> Vector2i:
 func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
 	if at != null and pin_chests.has(at):
 		return []
-	var short: Array[Crafting.Ingredient] = Crafting.short_of(pinned, inventory, pin_chests)
+	var short: Array[Crafting.Ingredient] = Crafting.held_up_by(pinned, inventory, pin_chests)
 	return short + Crafting.ores_of(short, inventory, pin_chests)
 
 
@@ -1120,8 +1125,7 @@ static func draw_breaks(ci: CanvasItem, o: Vector2i) -> void:
 
 
 func _pin_full() -> bool:
-	return pinned != null and inventory != null and pinned.inputs.all(
-		func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, i, pin_chests) >= i.count)
+	return pinned != null and inventory != null and Crafting.enough(pinned, inventory, pin_chests)
 
 
 ## The kept recipe goes once it is made: more of its item and less of what it takes at one look, whatever is open by then (a session's answer
@@ -1406,11 +1410,11 @@ func _sounds() -> void:
 			Sfx.ui(&"equip")
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
-			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+			_bag_sounds(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
 			if crafting.is_open():
 				_show_made(items, slots, on)
 		elif gone < _snd_gone and crafting.is_open():  # mended out of a chest alone: nothing left the bag
-			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind))
+			_bag_sounds(Sfx.bag_event(_snd_items, items, crafting.station.kind))
 	bag_paid = false
 	_snd_bag = inventory
 	_snd_had = _snd_had or not items.is_empty() or not on.is_empty()
@@ -1419,6 +1423,32 @@ func _sounds() -> void:
 	_snd_items = items
 	_snd_slots = slots
 	_snd_gone = gone
+
+
+## The sound of what was made waits for the one of what was made first for it (made_first).
+func _bag_sounds(ev: StringName) -> void:
+	if crafting.is_open() and made.first_ms > 0.0:
+		_snd_second = ev
+	else:
+		Sfx.ui(ev)
+
+
+func _strike_second() -> void:
+	if not _snd_second.is_empty():
+		Sfx.ui(_snd_second)
+	_snd_second = &""
+
+
+## `r` was pressed and `steps` are made for it in the same go (Crafting.steps): they sound and light up in its row at once, itself a moment later.
+func made_first(r: Crafting.Recipe, steps: Array[Crafting.Recipe]) -> void:
+	var row: int = crafting.recipes.find(r)
+	if steps.is_empty() or not crafting.is_open() or not crafting.in_view(row):
+		return
+	var blow: StringName = Sfx.CRAFT_EVENTS.get(r.station, &"")
+	Sfx.ui(blow)
+	for j: int in r.inputs.size():
+		if steps.any(func(by: Crafting.Recipe) -> bool: return by.output == r.inputs[j].item):
+			made.show_first(r.station, r.inputs[j].item, crafting.input_slot(row, j + int(r.is_repair())))
 
 
 ## What the bag has more of since the last look, now `items` (item -> count) in `slots` (what each holds, as a number) and `on` him, was made at the open

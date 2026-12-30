@@ -270,10 +270,15 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	if r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
 		c.line(NamesKo.hammer_then(), UiText.DIM)
+		InfoCard.make_room(c, [NamesKo.hammer_then()])  # some of its bars there and some to be made first
 	elif Hammer.heats(r) and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.line(NamesKo.HAMMER_AFTER_MADE, UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
 			c.blocks.pop_back()  # what it is comes first: the metal says it when it is made
+	if pinned != null and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty() \
+			and Crafting.takes_from(r, pinned, class_id, inventory, progress, surface, chests):
+		c.line(InfoCard.pin_takes(pinned), InfoCard.BAD)
+		InfoCard.make_room(c, [NamesKo.HAMMER_AFTER_MADE, NamesKo.hammer_then(), NamesKo.hint("craft_many"), NamesKo.item_note(r.output), NamesKo.recipe_does(r), NamesKo.hint("craft")])
 	if r.day and deeds.next_name() > 0:
 		c.line(NamesKo.day_count(deeds), UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
@@ -541,7 +546,7 @@ static func short_of(r: Crafting.Recipe, for_class: String, inv: Inventory, worl
 		near: Array[WorldData.Chest] = []) -> Array[Crafting.Ingredient]:
 	if Crafting.refusal(r, for_class, inv, world, land, near) != Crafting.WHY_MISSING:
 		return []
-	return r.inputs.filter(func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inv, i, Crafting.stores(r, near)) < i.count)
+	return Crafting.held_up_by(r, inv, near)
 
 
 ## Row `i`'s inputs. With `short` (short_of) once more, over the row's dimming: those with how much there is of them.
