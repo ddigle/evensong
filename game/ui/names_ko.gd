@@ -478,6 +478,8 @@ const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오�
 ## To a paladin, as a small shrine falls (Purify.stopped_source; 임시).
 const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게 걷힙니다"
 const PROMPT_PURIFY_WIDE: String = "넓게 정화"
+## Beside a small shrine that stands (Purify.by_shrine): it is the ground that F clears.
+const PROMPT_PURIFY_GROUND: String = "땅 정화"
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
@@ -1281,6 +1283,8 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 	var words: String = TOLD_FRIEND[note] if not friend.is_empty() and TOLD_FRIEND.has(note) else TOLD[note]
 	if note == NetProtocol.Note.DEN_QUIET and n == 0:
 		words = DENS_QUIET
+	elif note == NetProtocol.Note.SHRINE_CRIES and map == Config.MAP_DUNGEON:
+		words = ALTAR_CRIES
 	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
 		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())], "n": n,
 		"at": bag_where(posmod(n, COMPASS.size()), n / COMPASS.size(), map)})
@@ -1635,8 +1639,10 @@ const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
-## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
+## A shrine was struck: who keep it rise (ShrineWatch; 임시 글); the heretics' altar in the first dungeon.
 const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
+const ALTAR_CRIES: String = "제단이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
+## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
 const PACK_HOWLS: String = "대장이 울부짖습니다 · 뒤에서 무리가 더 옵니다"
 ## It fell: the way to the room its pack came from; one of those rooms purified, and the last of them (Roamers; 임시 글).
 const PACK_DEN: String = "무리의 굴: {at} · 그 방의 바닥을 정화하면 다시 나오지 않습니다"

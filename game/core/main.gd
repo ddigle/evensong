@@ -1727,7 +1727,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if AltarMove.is_altar_cell(d, cell) and not (at != null and at.data == d and at.blocks_lift()):
 		return PackedStringArray([f + " 길게", "제단 들기"])
 	if does == FKey.Does.CHANNEL:
-		return PackedStringArray([f, NamesKo.PROMPT_PURIFY_WIDE if Purify.stopped_source(d, Purify.channel_centre(p.sim_position)) else "정화"])
+		var by: Vector2i = Purify.channel_centre(p.sim_position)
+		return PackedStringArray([f, NamesKo.PROMPT_PURIFY_WIDE if Purify.stopped_source(d, by) else NamesKo.PROMPT_PURIFY_GROUND if Purify.by_shrine(d, by) else "정화"])
 	var aimed: PackedStringArray = _aimed_prompt(p, cell)  # playtest: a click's meaning where F has none
 	if not aimed.is_empty():
 		return aimed
@@ -4692,6 +4693,7 @@ func _note_broken(placeable: int) -> void:
 			hud.note(NamesKo.SEAL_HERE)
 	elif not _spread_entrance_noted:
 		_spread_entrance_noted = true
+		hud.unsay(NamesKo.ALTAR_CRIES)
 		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
 
 
