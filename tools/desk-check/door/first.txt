@@ -1,0 +1,5 @@
+script|first.gd|--seed=8 --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=9000
+script|first.gd|--seed=8 --class=archer --test-no-spawns --test-no-creatures --weather=clear --time=9000
+script|first.gd|--seed=8 --class=cleric --test-no-spawns --test-no-creatures --weather=clear --time=9000
+script|first.gd|--seed=8 --class=miner --test-no-spawns --test-no-creatures --weather=clear --time=9000
+script|first.gd|--seed=8 --class=herbalist --test-no-spawns --test-no-creatures --weather=clear --time=9000

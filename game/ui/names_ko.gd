@@ -532,6 +532,7 @@ const VOW_TAKEN_TOMB: String = "다짐: {asks} · 무덤이 열릴 때부터 셉
 const VOW_TOMB_COST: String = "무덤이 비어 있습니다 · 그 앞에서 결정 {n}개를 묻어야 다시 열립니다"  # as it is taken
 const VOW_TOMB_NEXT: String = "마른 뿌리 다짐 · 무덤이 다시 열릴 때부터 셉니다"
 const VOW_LET_GO_TOMB: String = "마른 뿌리 다짐은 풀렸습니다"
+const VOW_ON: String = "건 다짐: {asks}"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
 const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "비킨 수 {near_now}/{near}",
 	"drank": "병이나 음식을 썼습니다", "held": "{held}", "fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다", "left": "무덤의 방을 나섰습니다", "gone": "싸우다 던전을 나섰습니다",
@@ -578,6 +579,8 @@ const DEED_DONE: String = "지킨 다짐: {asks}."
 ## What was done first in iron (FirstDeed), every word PROVISIONAL: on the weapon's card; the one not yet done to tell of there; as the weapon is made; as it gets the name.
 const FIRST_DONE: String = "해낸 일: {asks}."
 const FIRST_NEXT: String = "다음 이름: {asks}"
+const SILVER_NEXT: String = "다음 이름: {name} · {how}"
+const SILVER_AT_BENCH: String = "성물 제작대의 다짐"
 const FIRST_MADE: String = "이 무기로 처음 해낸 일이 이름이 됩니다 · {asks}"
 const FIRST_NAMED: String = "처음 해낸 일이 이름이 됐습니다 · {weapon}"
 const DEED_OTHERS: String = "다른 이름: %s"
@@ -593,6 +596,19 @@ static func vow_asks(id: StringName, class_id: String) -> String:
 	var days: Variant = Config.DAY_NAMES.find_key(id)
 	return asks.format({"boss": _afresh_boss(), "most": Config.AFRESH_NAMES.get(id, 0), "days": days if days != null else 0, "blows": Vow.number(id, "blows", class_id), "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE})
+
+
+## In the card of the weapon's row ("내 장비"): the vow he holds here, on whom or what and what it asks.
+static func vow_on(id: StringName, class_id: String) -> String:
+	var whose: String = "" if Vow.of_day(id) else "마른 뿌리 · " if Vow.boss_of(id) == Config.TOMB_ROOT else BOSS_NAMES[Vow.boss_of(id)] + " · "
+	return VOW_ON.format({"asks": whose + vow_asks(id, class_id)})
+
+
+## What gives a weapon its next name: done with it in iron (Config.FIRST_NAMES), a vow of the relic bench, or the day's so many times.
+static func next_name(id: StringName, class_id: String) -> String:
+	if Config.FIRST_NAMES.has(id):
+		return FIRST_NEXT.format({"asks": vow_asks(id, class_id)})
+	return SILVER_NEXT.format({"name": VOWS[id], "how": SILVER_AT_BENCH if Config.VOWS.has(id) else vow_asks(id, class_id)})
 
 
 ## The boss of Afresh, as what is beaten.

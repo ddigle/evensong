@@ -968,11 +968,13 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	chests = stores(r, chests)
 	if r.is_repair() and not Gear.repair_on:
 		return WHY_NO_REPAIR  # M7-fix: Config.GEAR_REPAIR_AT_ANVIL off
+	if not r.vow.is_empty() and progress != null and progress.vow_held == r.vow:
+		return WHY_VOW_HELD  # a boss's too, whose call was paid with it: of the rows of that call only this one is his
 	if not r.call.is_empty():
 		var no: String = progress.call_refusal(r.call, class_id) if progress != null else WHY_NO_CALL
 		return no if not no.is_empty() else (WHY_MISSING if have_input(inv, r.inputs[0]) < r.inputs[0].count else "")
 	if r.tomb or r.day:
-		return WHY_VOW_HELD if progress != null and progress.vow_held == r.vow else ""
+		return ""
 	if not unlocked(r, inv):
 		return WHY_LOCKED
 	if not r.allows(class_id):

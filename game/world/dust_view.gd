@@ -1,12 +1,11 @@
 class_name DustView
 extends Node2D
 ## R89: the ground the dusts changed (items/dust.gd) and what the earth dust shows, on every machine from the world's data. Ice: a pale plate over
-## the stream's own wet pixels (VillageView.open_water_at, so the banks and the bridge stay), a light rim, cracks by the pixel; burnt ground: the ash smears
+## the stream's own wet pixels (VillageView.open_water_at, so the banks and the bridge stay), its floes by ice_flat.gdshader; burnt ground: the ash smears
 ## purification leaves (PurifyView.ash_texture), its fire the spread's embers (PurifyView.creep) as it burns. Ore sensed: a small star on each
 ## tile, over everything and in the dark, its ore's colour. No new picture files.
 
-const ICE_COLORS: Array[Color] = [Color8(0x8f, 0xb0, 0xb4), Color8(0xa9, 0xc6, 0xc9), Color8(0xc2, 0xd8, 0xd6)]
-const ICE_LIGHT: Color = Color8(0xe4, 0xee, 0xe8)
+const STAR_LIGHT: Color = Color8(0xe4, 0xee, 0xe8)
 ## How far (px) a frozen tile's plate reaches over the wet pixels of the bank beside it.
 const BANK_PX: int = 6
 const ORE_COLORS: Array[Color] = [Color.TRANSPARENT, Color8(0xe0, 0x86, 0x3a), Color8(0xd8, 0xbf, 0x96), Color8(0xe4, 0xee, 0xf4)]
@@ -71,6 +70,10 @@ func update_cell(c: Vector2i, was: int) -> void:
 	if p == WorldData.PLACEABLE_ICE:
 		s.texture = _ice_texture(c)
 		s.position = Vector2(c * Config.TILE - Vector2i(BANK_PX, BANK_PX))
+		var m: ShaderMaterial = ShaderMaterial.new()
+		m.shader = preload("res://world/ice_flat.gdshader")
+		m.set_shader_parameter(&"corner", s.position)
+		s.material = m
 	else:
 		var k: int = PurifyView.ash_index(c)
 		s.texture = PurifyView.ash_texture(k)
@@ -80,6 +83,22 @@ func update_cell(c: Vector2i, was: int) -> void:
 	add_child(s)
 	plates[c] = s
 	revision += 1
+	_break_off(c)
+
+
+## The ice of `c` and of the tiles beside it ends where the water goes on.
+func _break_off(c: Vector2i) -> void:
+	for at: Vector2i in [c, c + Vector2i.UP, c + Vector2i.RIGHT, c + Vector2i.DOWN, c + Vector2i.LEFT] as Array[Vector2i]:
+		if is_ice(at):
+			(plates[at].material as ShaderMaterial).set_shader_parameter(&"open", open_sides(at))
+
+
+## Beyond which sides of tile `c` there is open water: 1 each, north, east, south, west.
+func open_sides(c: Vector2i) -> Vector4:
+	var open: Array[float] = []
+	for n: Vector2i in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT] as Array[Vector2i]:
+		open.append(1.0 if data.get_value(WorldData.Layer.PLACEABLE, c + n) == WorldData.PLACEABLE_VILLAGE_WATER else 0.0)
+	return Vector4(open[0], open[1], open[2], open[3])
 
 
 ## Whether tile `c` shows ice (burnt ground is a plate too).
@@ -93,6 +112,7 @@ func _take(c: Vector2i) -> void:
 	revision += 1
 	remove_child(s)
 	s.free()
+	_break_off(c)
 
 
 func _ice_texture(c: Vector2i) -> Texture2D:
@@ -102,7 +122,7 @@ func _ice_texture(c: Vector2i) -> Texture2D:
 
 
 ## The plate of tile `c` with BANK_PX round it: the wet pixels (`wet`, by village px; none given: the tile alone) of the tile, and of the banks
-## beside it (a neighbour that is stream has its own plate).
+## beside it (a neighbour that is stream has its own plate). Red: the frost along the bank.
 static func ice_image(d: WorldData, c: Vector2i, wet: Callable, origin: Vector2i) -> Image:
 	var t: int = Config.TILE
 	var side: int = t + 2 * BANK_PX
@@ -123,11 +143,8 @@ static func ice_image(d: WorldData, c: Vector2i, wet: Callable, origin: Vector2i
 		for x: int in side:
 			if not on[y * side + x]:
 				continue
-			var at: Vector2i = c * t + Vector2i(x - BANK_PX, y - BANK_PX)
 			var dry: bool = (y > 0 and not on[(y - 1) * side + x] and not stream[1]) or (x > 0 and not on[y * side + x - 1] and not stream[3])
-			var crack: int = posmod(at.x * 3 + at.y * 5 + (at.y / 7) * 11, 37)
-			var tone: int = posmod((at.x + at.y * 2) / 9, 3)
-			img.set_pixel(x, y, ICE_LIGHT if dry or crack == 0 or (crack == 3 and posmod(at.y, 3) == 0) else ICE_COLORS[tone])
+			img.set_pixel(x, y, Color(1.0 if dry else 0.0, 0.0, 0.0))
 	return img
 
 
@@ -171,7 +188,7 @@ func _draw_star(c: Vector2i, big: bool, colour: Color, rays: bool = false) -> vo
 			var core: bool = absi(x - 2) + absi(y - 2) <= 1
 			if STAR[y][x] == "." or (not big and not core):
 				continue
-			stars.draw_rect(Rect2(at + Vector2(x, y), Vector2.ONE), ICE_LIGHT if x == 2 and y == 2 else colour)
+			stars.draw_rect(Rect2(at + Vector2(x, y), Vector2.ONE), STAR_LIGHT if x == 2 and y == 2 else colour)
 	if rays and big:
 		for d: Vector2 in [Vector2(-4, 0), Vector2(4, 0), Vector2(0, -4), Vector2(0, 4)] as Array[Vector2]:
 			for i: int in 2:
