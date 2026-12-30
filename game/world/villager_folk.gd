@@ -269,13 +269,24 @@ func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName
 		var v: VillagerView = views[i]
 		if not is_instance_valid(v) or not v.visible:
 			continue
-		var s: Villagers.Spot = _last[i]
 		var far: float = v.position.distance_to(player_feet)
-		var free: bool = s != null and s.shown >= 1.0 and not s.dances and not s.busy and s.pace <= 1.0 and not holds[i].tired
-		if far <= minf(least, _hello_px(i)) and free and may.call(v.id) and Combat.ground_clear(data, v.position, player_feet):
+		if far <= minf(least, _hello_px(i)) and _free(i) and may.call(v.id) and Combat.ground_clear(data, v.position, player_feet):
 			least = far
 			best = v.id
 	return best
+
+
+## Whether villager `id` can say something to a player at `player_feet` no farther than `within` px: outside, at nothing else, and nobody speaks.
+func can_say(id: StringName, player_feet: Vector2, within: float) -> bool:
+	for i: int in views.size():
+		if is_instance_valid(views[i]) and views[i].id == id:
+			return views[i].visible and _free(i) and views[i].position.distance_to(player_feet) <= within and not SpeechBubble.anyone(views[i].get_parent())
+	return false
+
+
+func _free(i: int) -> bool:
+	var s: Villagers.Spot = _last[i]
+	return s != null and s.shown >= 1.0 and not s.dances and not s.busy and s.pace <= 1.0 and not holds[i].tired
 
 
 ## From how near number `i` says hello (px): from farther while it waits on a new world's first morning.
