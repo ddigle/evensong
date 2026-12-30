@@ -1827,11 +1827,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 		return
 	casts.note(by, h)
 	if by != 0:
-		h.alert_by = by  # R84: it notices who hit it, from farther than it sees
-		h.alert_ticks = Config.HERETIC_ALERT_TICKS
-		h.look_now = true  # R85
-		if h.elite:
-			h.met[by] = true
+		_noticed(h, by)
 	amount = _shielded(h, amount)  # 2-3: a priest's shield takes it first
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	h.hurt_by = by
@@ -1873,6 +1869,16 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 	_sink(h)
 
 
+## R84: `h` notices who hit it or poisoned it (`by`, the player's node instance id), from farther than it sees, and looks at once (R85). An elite is among
+## those he fought.
+func _noticed(h: HereticSim, by: int) -> void:
+	h.alert_by = by
+	h.alert_ticks = Config.HERETIC_ALERT_TICKS
+	h.look_now = true
+	if h.elite:
+		h.met[by] = true
+
+
 ## M6a: poison on heretic `h` (a splash of the poison potion): `damage` every Config.POISON_INTERVAL_TICKS for
 ## `ticks` (the first one an interval later). One already poisoned keeps the longer time and the larger damage
 ## (Config.EFFECT_REFRESH_KEEPS_STRONGER) and takes the new thrower as the one a death counts for. `by`: the
@@ -1888,6 +1894,8 @@ func poison_heretic(h: HereticSim, damage: int, ticks: int, by: int = 0) -> bool
 		h.poison_ticks = ticks
 		h.poison_timer = Config.POISON_INTERVAL_TICKS
 	h.poison_by = by
+	if by != 0:
+		_noticed(h, by)
 	count("poisoned")
 	return true
 
