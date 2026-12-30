@@ -284,11 +284,19 @@ func _check_bench() -> void:
 	check(_day_rows(main).is_empty(), "a boss's is held: the day's has no row")
 	main.vow.world = "elsewhere"
 	check(_day_rows(main).is_empty(), "nor when that was paid for in another world")
+	main.vow.take(&"unburied", main.world_name)
+	main.hud._note_texts.clear()
+	check_eq(_day_rows(main).size(), 1, "the tomb's was not paid for: the day's may be taken in its place")
+	var today: StringName = _day_rows(main)[0].vow
+	main.craft_row(panel.recipes.find(Crafting.recipe(today)))
+	check(main.vow.taken == today and _said(main, NamesKo.VOW_LET_GO_TOMB), "and he is told: %s" % str(main.hud._note_texts))
+	main._take_vow(Crafting.recipe(&"unburied"))
+	check(main.vow.taken == &"unburied" and _said(main, NamesKo.DAY_LET_GO), "and the other way about")
 	main.vow.drop()
 	check_eq(_day_rows(main).size(), 1, "it is over: the day's again")
 	inv.clear()
 	inv.add(&"sword_t2", 1)
-	check(_day_rows(main).size() == 1 and panel.recipes.size() > 1 and not panel.selected_recipe().day, "no money for a call: the window does not open on the one row that costs nothing")
+	check(_day_rows(main).size() == 1 and panel.recipes.size() > 1 and not panel.selected_recipe().day and not panel.selected_recipe().tomb, "no money for a call: the window does not open on a row that costs nothing")
 	# Done today, here.
 	main.vow.keep_day(main.world_name, p.day)
 	check(_day_rows(main).is_empty(), "done: no more today")

@@ -231,6 +231,7 @@ func _check_tomb() -> void:
 	_tick(r, Tomb.SURE_FROM_TICKS + 2)
 	_press(r, two, cell + Vector2i(1, 0))
 	check(t.is_open(a) and _host_told.size() == 5, "warned and opened as before")
+	check(t.record != rec and t.record.given(pid) == 0, "and counted anew")
 	_free_rig(r)
 	rig_tomb = false
 	rig_dungeon2 = false
