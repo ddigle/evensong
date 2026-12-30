@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_recipes()
 	_check_rare_armour()
 	_check_deeds()
+	_check_second_tier()
 	_check_everybodys()
 	_check_settled()
 	_check_tried()
@@ -78,7 +79,7 @@ static func fill(c: Collection, n: int) -> void:
 
 func _check_table() -> void:
 	var rows: Array = Config.COLLECTION_ENTRIES
-	check_eq(rows.size(), 27, "27 entries")
+	check_eq(rows.size(), 35, "35 entries")
 	check(rows.size() <= Collection.TEST_ROWS_AT and Collection.TEST_ROWS_AT < Collection.ROWS, "the table stays below the rows of a class being tried")
 	var ids: Array[StringName] = []
 	var units: Dictionary[String, int] = {}
@@ -103,19 +104,22 @@ func _check_table() -> void:
 			"deed":
 				var goal: int = row["count"]
 				var page: String = row["page"]
-				check(goal > (0 if page.is_empty() else 1) and goal <= Collection.COUNT_MAX and (page.is_empty() or Config.CLASSES.has(page)) and NamesKo.DEEDS.has(what),
+				check(goal > (0 if page.is_empty() else 1) and goal <= Collection.COUNT_MAX and (page.is_empty() or Config.CLASSES.has(page)) and not NamesKo.entry_how(row).is_empty(),
 					"%s: a class's or everybody's, a count, its words" % id)
 			_:
 				fail("%s: an unknown rule" % id)
-	check_eq(units, {"creature": 5, "resource": 6, "achievement": 16} as Dictionary[String, int], "● the units 생물, 자원, 업적")
+	check_eq(units, {"creature": 5, "resource": 7, "achievement": 23} as Dictionary[String, int], "● the units 생물, 자원, 업적")
 	check_eq(ids, [&"hunt_hare", &"hunt_deer", &"take_lamp_fox", &"take_silver_stag", &"take_ash_owl", &"first_hide_fine", &"first_rare_essence",
 		&"hunted_ten", &"paladin_purify", &"paladin_taunt", &"paladin_elite", &"miner_dig", &"miner_iron", &"miner_slam", &"cleric_heal", &"cleric_pray",
 		&"cleric_burst", &"herbalist_gather", &"herbalist_brew", &"herbalist_throw", &"crops_reaped", &"elite_down", &"shrine_broken",
-		&"favours_done", &"star_found", &"dishes_made", &"called_down"] as Array[StringName], "the table")
+		&"favours_done", &"star_found", &"dishes_made", &"called_down", &"paladin_cleanse", &"paladin_corrupted", &"miner_pillar", &"miner_root",
+		&"cleric_douse", &"cleric_deep_heal", &"herbalist_reap", &"herbalist_poison"] as Array[StringName], "the table")
 	for id: String in Config.CLASSES:
 		var first: int = Array(Collection.page_rows(id)).filter(func(i: int) -> bool: return Collection.row_at(i)["tier"] == 1).size()
 		check_eq(first, 3, "docs/design/life.md 1: the %s's page has three for the first tier" % id)
-	check(Collection.page_rows(Config.COLLECTION_CLASS).size() >= Config.COLLECTION_BENEFITS[&"class"], "the class benefit's page has enough")
+		check(Collection.page_rows(id).size() == 5 and Config.COLLECTION_BENEFITS[&"class"] == 5, "and two for the second: enough for its benefit")
+		var there: int = Array(Collection.page_rows(id)).filter(func(i: int) -> bool: return Collection.row_at(i).has("at")).size()
+		check_eq(there, 0 if id == Config.HUNTER_CLASS else 1, "one of the %s's is done in the second dungeon alone" % id)
 	check_eq(Config.COLLECTION_BENEFITS, {&"class": 5, &"all": 5, &"world": 8} as Dictionary[StringName, int], "● the three scopes and their counts")
 	check_eq(Config.COLLECTION_CLASS, Config.HUNTER_CLASS, "the class benefit is the archer's")
 	check_eq(Collection.row_of(&"nothing"), {}, "no such entry")
@@ -344,7 +348,7 @@ func _check_thresholds() -> void:
 			var id: StringName = row["id"]
 			check(c.register(id), "registering %s" % id)
 	check_eq(",".join(lit), "0:,1:,2:,3:,4:,5:a,6:a,7:ca,8:caw", "each benefit on its exact entry")
-	check_eq(c.describe().get_slice(" ", 0), "8/27", "the log's count")
+	check_eq(c.describe().get_slice(" ", 0), "8/35", "the log's count")
 
 
 # --- the class benefit, in numbers -------------------------------------------------------------------------
@@ -821,6 +825,63 @@ func _check_deeds() -> void:
 	check(c.has(&"herbalist_gather"), "thirty herbs")
 
 
+## The second tier's: in the second dungeon alone, or wherever it is done.
+func _check_second_tier() -> void:
+	var up: WorldData = open_world()
+	var c: Collection = up.collection
+	var deep: WorldData = open_world()
+	deep.map_id = Config.MAP_DUNGEON2
+	deep.collection = c
+	var got: Array[int] = []
+	for d: WorldData in [up, deep] as Array[WorldData]:
+		var a: Arena = arena_for(d)
+		a.kinds_on = true
+		var pal: Player = player(d, "paladin", Vector2(100, 100))
+		var miner: Player = player(d, "miner", Vector2(100, 100))
+		var cleric: Player = player(d, "cleric", Vector2(100, 100))
+		var herb: Player = player(d, "herbalist", Vector2(100, 100))
+		var elite: HereticSim = a.spawn_heretic(Vector2(118, 110))
+		elite.elite = true
+		a.hit_heretic(elite, 100000, pal.get_instance_id())
+		miner.vitals.hp = Config.PLAYER_HP_MAX - 10
+		cleric.action_skill_target = miner.get_instance_id()
+		check(Skills.land(cleric, Skills.HEAL, a, [miner, cleric] as Array[Player]).ok(), "setup: the heal lands")
+		# Poison in it as it falls, by the poison or by anyone's blow; none in it: not hers.
+		for k: int in 3:
+			var foe: HereticSim = a.spawn_heretic(Vector2(118, 110))
+			foe.hp = 1
+			if k < 2:
+				a.poison_heretic(foe, 5, 60, herb.get_instance_id())
+			if k == 0:
+				a._poison_damage(foe, 5)
+			else:
+				a.hit_heretic(foe, 100, miner.get_instance_id())
+			check(not foe.alive(), "setup: it fell")
+		var root: HereticSim = a.spawn_heretic(Vector2(118, 100), HereticSim.ROOT)
+		root.hp = 1000
+		for k: int in 2:
+			check_eq(a.dig_roots(miner, &"pickaxe", Aim.feet_cell(root.pos)), 1, "setup: dug at")
+		for id: StringName in [&"paladin_corrupted", &"cleric_deep_heal", &"herbalist_poison", &"miner_root"]:
+			got.append(c.progress_of(id))
+	check_eq(got, [0, 0, 0, 0, 1, 10, 2, 1] as Array[int], "only below; the root once")
+	check(c.progress_of(&"paladin_elite") == 2 and c.progress_of(&"cleric_heal") == 20, "the first tier's: anywhere")
+	# Fires and pools put out, and crops.
+	var a_up: Arena = arena_for(up)
+	var healer: Player = player(up, "cleric", Vector2(100, 100))
+	a_up.fires.append(Arena.Fire.new())
+	a_up.fires[0].pos = Vector2(100, 100)
+	a_up.fires[0].radius = 10.0
+	a_up.douse_fires(Vector2(100, 100), 24.0, healer.get_instance_id())
+	check(a_up.fires.is_empty() and c.progress_of(&"cleric_douse") == 1, "a fire a cleric put out")
+	c.did("miner", &"reap", 5)
+	c.did("herbalist", &"reap", 5)
+	check(c.progress_of(&"herbalist_reap") == 5 and c.progress_of(&"crops_reaped") == 10, "crops a herbalist reaped, and everybody's")
+	# What lies behind a door still shut shows its name alone.
+	var row: Dictionary = Collection.row_of(&"miner_root")
+	check(Collection.shut(row, 0) and not Collection.shut(row, Config.ENTRANCE2_TIER) and not Collection.shut(Collection.row_of(&"miner_pillar"), 0), "shut until the altar opens it")
+	check(InfoCard.of_entry(row, c, 0).blocks.size() < InfoCard.of_entry(row, c, 1).blocks.size(), "its card: the name, and that it is shut")
+
+
 ## Everybody's page: whoever does it, and what the world itself shows was done.
 func _check_everybodys() -> void:
 	var d: WorldData = open_world()
@@ -1085,7 +1146,7 @@ func _check_panel() -> void:
 	check(main.collection_open() and panel.visible, "K opens it")
 	check_eq([panel.page, panel.selected, panel.selected_row()["id"]], ["archer", 0, &"take_lamp_fox"], "on the archer's own page")
 	press(main, &"move_left")
-	check_eq([panel.page, panel.selected], ["miner", 2], "left of the first cell: the page before, its last one")
+	check_eq([panel.page, panel.selected], ["miner", 4], "left of the first cell: the page before, its last one")
 	press(main, &"move_right")
 	press(main, &"move_down")
 	check_eq([panel.page, panel.selected], ["archer", 0], "and back; with no row below, down stays")
@@ -1095,7 +1156,7 @@ func _check_panel() -> void:
 	press(main, &"move_right")
 	check_eq([panel.page, panel.selected], ["cleric", 0], "right of the last cell: the page after")
 	var tab: Vector2 = CollectionPanel.tab_rect(0, main.hud.view_size()).get_center()
-	check(main.hud.pad_targets().size() == 3 + 6 and panel.click_at(tab) and panel.page == "" and not panel.click_at(Vector2.ZERO), "a tab's click, everybody's")
+	check(main.hud.pad_targets().size() == 5 + 6 and panel.click_at(tab) and panel.page == "" and not panel.click_at(Vector2.ZERO), "a tab's click, everybody's")
 	press(main, &"move_right")
 	press(main, &"move_down")
 	check_eq([panel.page, panel.selected, panel.selected_row()["id"]], ["", 6, &"favours_done"], "down: the one below")

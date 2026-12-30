@@ -51,6 +51,11 @@ func _go() -> void:
 	c.did("miner", &"called")
 	panel.turn_to("", 4)
 	await _shot("8_all_more")
+	for tier: int in [0, 1]:  # the second tier's rows, before and after the altar opens the second dungeon
+		panel.altar = tier
+		for id: String in ["paladin", "miner", "cleric", "herbalist"]:
+			panel.turn_to(id, 4 if id != "herbalist" or tier > 0 else 3)
+			await _shot("9_tier%d_%s" % [tier, id])
 	quit()
 
 

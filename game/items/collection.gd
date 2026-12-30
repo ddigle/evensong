@@ -170,13 +170,14 @@ func note_capture(kind: StringName) -> void:
 
 
 ## A player of `class_id` ("": nobody in particular) did `what` (a "deed" row's: of his class's page or everybody's), `n` times. `foe` (an instance id, 0: none): each counts once for a row.
-func did(class_id: String, what: StringName, n: int = 1, foe: int = 0) -> void:
+## `map`: where; a row of one map (`at`) counts only there.
+func did(class_id: String, what: StringName, n: int = 1, foe: int = 0, map: int = -1) -> void:
 	if not counts_here or n <= 0:
 		return
 	for i: int in all_rows():
 		var row: Dictionary = row_at(i)
 		var id: StringName = row["id"]
-		if row["how"] != "deed" or row["page"] not in [class_id, ""] or row["what"] != what or has(id):
+		if row["how"] != "deed" or row["page"] not in [class_id, ""] or row["what"] != what or row.get("at", map) != map or has(id):
 			continue
 		if foe != 0:
 			var met: Dictionary = _met.get_or_add(i, {})
@@ -190,11 +191,17 @@ func did(class_id: String, what: StringName, n: int = 1, foe: int = 0) -> void:
 			register(id)
 
 
+## Whether what row `row` asks for lies where nobody can go yet, with the altar at tier `altar`.
+static func shut(row: Dictionary, altar: int) -> bool:
+	var tier: int = row["tier"]
+	return row.has("at") and altar < tier - 1
+
+
 ## `did`, by player `p` in the world he is in (null, or no collection there: nothing).
 static func deed(p: Player, what: StringName, n: int = 1, foe: Object = null) -> void:
 	var c: Collection = of(p.data) if p != null else null
 	if c != null:
-		c.did(p.class_id(), what, n, foe.get_instance_id() if foe != null else 0)
+		c.did(p.class_id(), what, n, foe.get_instance_id() if foe != null else 0, p.data.map_id)
 
 
 ## `foe` counts as another one from here on: a boss called back (BossFight.call_back).
