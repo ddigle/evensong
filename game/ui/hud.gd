@@ -2175,9 +2175,9 @@ func _draw_skill_row() -> void:
 			var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))
 			canvas.draw_rect(Rect2(veil), SKILL_VEIL)
 			canvas.draw_rect(Rect2(Vector2(veil.position.x, veil.end.y - 1), Vector2(veil.size.x, 1)), SKILL_SWEEP)
-		_draw_key_small(o, skill_key_small(skill_key_shown(slot)))
 		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
 			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
+		_draw_key_small(o, skill_key_small(skill_key_name(slot)))
 	var plates: Array[Rect2i] = skill_key_plates(hotbar, view)
 	for slot: int in plates.size():
 		if plates[slot].has_area():
@@ -2259,10 +2259,14 @@ const SKILL_KEY_OUT_MAX_W: int = SLOT + 2 * SKILL_GAP    # Space, the widest com
 const SKILL_KEY_PLATE_UP: int = 11
 
 
-## The name of skill slot `slot`'s key (GameSettings.action_label) as it is shown.
+## The name of skill slot `slot`'s key (GameSettings.action_label), whole: the names that begin alike keep what tells them apart (마우스 8 and 9, the cross's four).
+static func skill_key_name(slot: int) -> String:
+	return GameSettings.action_label(SKILL_ACTIONS[slot]).replace("마우스 ", "마").replace("십자", "")
+
+
+## It as it is shown.
 static func skill_key_shown(slot: int) -> String:
-	# the names that begin alike keep what tells them apart: 마우스 8 and 9, the cross's four
-	return skill_key_text(GameSettings.action_label(SKILL_ACTIONS[slot]).replace("마우스 ", "마").replace("십자", ""))
+	return skill_key_text(skill_key_name(slot))
 
 
 ## The key's name whole, or (R84) its longest start that fits SKILL_KEY_OUT_MAX_W.
@@ -2273,7 +2277,7 @@ static func skill_key_text(label: String) -> String:
 	return label.left(n)
 
 
-## What stands on the small cap for the key `text`: it in capitals, or "" when it does not go on one.
+## What stands on the small cap for the key `text` (its whole name: HomePage cut would be Home, another key): it in capitals, or "" when it does not go on one.
 static func skill_key_small(text: String) -> String:
 	var small: String = text.to_upper()
 	if small.length() > KEY_LETTERS:
@@ -2301,9 +2305,11 @@ static func skill_key_plates(hotbar: int, view: Vector2i) -> Array[Rect2i]:
 	var out: Array[Rect2i] = []
 	for slot: int in SkillState.SLOT_COUNT:
 		var text: String = skill_key_shown(slot)
-		var plate: Rect2i = skill_key_plate(skill_slot_origin(slot, hotbar, view), text) if skill_key_small(text).is_empty() else Rect2i()
-		if plate.has_area() and slot > 0 and out[slot - 1].intersects(plate):
-			plate.position.y -= plate.size.y
+		var plate: Rect2i = Rect2i()
+		if not text.is_empty() and skill_key_small(skill_key_name(slot)).is_empty():
+			plate = skill_key_plate(skill_slot_origin(slot, hotbar, view), text)
+		if plate.has_area() and slot > 0 and out[slot - 1].has_area() and out[slot - 1].grow(1).intersects(plate):
+			plate.position.y -= plate.size.y + 1    # their dark edges one line
 		out.append(plate)
 	return out
 

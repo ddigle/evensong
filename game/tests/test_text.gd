@@ -39,8 +39,8 @@ func run() -> Array[String]:
 	return failures
 
 
-## playtest2 menus-5b: a rebound skill key shows its whole name (it was cut to three letters over the icon), right-aligned in the slot's
-## bottom-right corner on a 1 px dark plate inside the slot; cut only when it is wider than the slot's inside.
+## A skill slot's key: on a small cap over the slot's lower edge, or (in Korean, or longer) on one above the slot, whole; cut only when it is wider than
+## SKILL_KEY_OUT_MAX_W.
 func _check_skill_keys() -> void:
 	for row: Array in [["Tab", "Tab을", "Tab으로"], ["Ctrl", "Ctrl을", "Ctrl로"], ["Home", "Home을", "Home으로"], ["PgDn", "PgDn을", "PgDn으로"],
 			["Shift", "Shift를", "Shift로"], ["F", "F를", "F로"], ["L", "L을", "L로"]]:
@@ -65,7 +65,7 @@ func _check_skill_keys() -> void:
 	var last: Rect2i = Rect2i()
 	for at: int in 4:
 		var cap: Rect2i = Hud.skill_key_cap(Hud.skill_slot_origin(at, Config.HOTBAR_SLOTS, VIEW), "PGUP").grow(1)
-		check(not cap.intersects(last) and cap.end.y <= VIEW.y and cap.position.y > VIEW.y - Hud.BOTTOM - Hud.SLOT / 2, "small caps side by side, whole in the picture and off the icon (%s)" % cap)
+		check(not cap.intersects(last) and cap.end.y <= VIEW.y and cap.position.y > VIEW.y - Hud.BOTTOM - Hud.SLOT / 2, "small caps side by side, whole in the picture and over the slot's lower half (%s)" % cap)
 		last = cap
 	for wide: String in ["Shift", "Space", "숫4"]:
 		check_eq(Hud.skill_key_text(wide), wide, "R84: '%s' whole (%d px)" % [wide, UiText.width(wide)])
@@ -102,7 +102,7 @@ func _check_skill_keys() -> void:
 	var plates: Array[Rect2i] = Hud.skill_key_plates(Config.HOTBAR_SLOTS, VIEW)
 	var bar_top: Rect2i = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, VIEW).grow(1)
 	for i: int in plates.size():
-		check(plates[i].has_area() and not plates[i].intersects(bar_top) and (i == 0 or not plates[i].intersects(plates[i - 1])),
+		check(plates[i].has_area() and not plates[i].intersects(bar_top) and (i == 0 or not plates[i].intersects(plates[i - 1].grow(1))),
 			"the plate of slot %d (%s) is clear of the bar and of its neighbour" % [i, plates[i]])
 		check(Hud.skill_text_left("집중 100 필요", Config.HOTBAR_SLOTS, VIEW).y + UiText.LINE <= plates[i].position.y, "the words stand over it")
 	# A long refusal reaches as far as that line, on the rows wide names lift it to: it goes over the refusal's plate.
@@ -119,6 +119,13 @@ func _check_skill_keys() -> void:
 		rebound.bind(&"skill_1" if side == 8 else &"skill_2", thumb)
 	rebound.apply()
 	check_eq([Hud.skill_key_shown(0), Hud.skill_key_shown(1)], ["마8", "마9"], "the thumb buttons keep their numbers")
+	for row: Array in [[KEY_HOME, false], [KEY_HOMEPAGE, true]]:
+		var code: Key = row[0]
+		var home: InputEventKey = InputEventKey.new()
+		home.physical_keycode = code
+		rebound.bind(&"skill_3", home)
+		rebound.apply()
+		check_eq(Hud.skill_key_plates(Config.HOTBAR_SLOTS, VIEW)[2].has_area(), row[1], "'%s': one whose name is cut is on no small cap (it would be another key's)" % Hud.skill_key_name(2))
 	GameSettings.new().apply()  # the project's keys again
 	check_eq(Hud.skill_key_shown(0), "1", "the default key again")
 	for plate: Rect2i in Hud.skill_key_plates(Config.HOTBAR_SLOTS, VIEW):

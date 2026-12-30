@@ -163,6 +163,8 @@ func _check_tables() -> void:
 	check_eq(Player.impact_tick_of(&"potion_healing", RigData.Anim.THROW), Potions.impact_tick(RigData.Anim.THROW),
 		"a potion's impact tick unchanged")
 	var seen: Dictionary[String, String] = {}
+	for digit: int in Hud.DIGITS.size():
+		seen["".join(PackedStringArray(Array(Hud.DIGITS[digit])))] = str(digit)
 	for sign_: String in SkillIcons.KEY_GLYPHS:
 		var dots: String = SkillIcons.KEY_GLYPHS[sign_]
 		check(dots.length() == 15 and dots.count("0") + dots.count("1") == 15 and not seen.has(dots), "the key '%s': 3x5 dots of its own (as %s)" % [sign_, seen.get(dots, "none")])

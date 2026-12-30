@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 ## more than the panel knows (core/gear_show.gd: --test-gear=slots...).
 
 const SHOWS: PackedStringArray = ["slots_empty", "slots", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad"]
-const WIDE: Array[Array] = [[&"skill_1", KEY_PAGEUP], [&"skill_2", KEY_PAGEDOWN], [&"skill_3", KEY_CAPSLOCK], [&"skill_signature", KEY_PAGEUP]]
+const WIDE: Array[Array] = [[&"skill_1", KEY_SHIFT], [&"skill_2", KEY_SPACE], [&"skill_3", KEY_ENTER], [&"skill_signature", KEY_SHIFT]]
 const INSIDE: int = WornPanel.WIDTH - 2 * WornPanel.PAD - InfoCard.RIM
 
 
@@ -85,6 +85,7 @@ func _check_show(what: String) -> void:
 				ev.physical_keycode = code
 				keys.bind(action, ev)
 			keys.apply()
+			check(Pad.on or Hud.skill_text_lift(Config.HOTBAR_SLOTS, Config.VIEW_SIZE) > 0, "setup: wide key names lift it (a controller's are short)")
 		# In the game's own view: the tests' window is taller.
 		panel.show_for(main.player, Hud.worn_at(Config.HOTBAR_SLOTS, Config.VIEW_SIZE), Hud.skill_text_lift(Config.HOTBAR_SLOTS, Config.VIEW_SIZE) == 0)
 		_check_place(hud, panel, "%s%s" % [what, ", wide key names" if wide else ""])
