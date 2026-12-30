@@ -2,8 +2,8 @@ class_name TorchThrow
 extends RefCounted
 ## ○ docs/design/gear.md "횃불 던지기": with a torch in hand and Shift down a click throws it at the tile under the mouse, where it stands like one put
 ## there by hand: a look into a dark room from its door. It is thrown with the bottle's action (as long, as open to a blow), burns in the air, hurts
-## nobody and, thrown, stands by a hand's rules (WorldItems.tile_refusal): what would refuse it says so before it leaves the hand. Offline only: in a
-## session a click puts it down as ever. No controller's button yet.
+## nobody and, thrown, stands by a hand's rules (WorldItems.tile_refusal): what would refuse it says so before it leaves the hand. In a session the
+## THROW request names the tile, the host looks at it again and lays it down (Falling); every machine draws its own Flight. No controller's button yet.
 
 const TORCH: StringName = &"torch"
 const NOWHERE: Vector2i = Vector2i(-1, -1)
@@ -13,6 +13,8 @@ const TIPS: int = 3
 const TIP_MS: int = 3200
 ## IMPL (view): the way it flies between two quarter turns.
 const TURN_PX: float = 12.0
+## A session (view): so long a Flight that is down waits for the host's word of the torch on its tile (Config.NET_TICK_RATE a second).
+const WAIT_TICKS: int = 40
 
 
 ## Shift is down, and nothing else is on it (GameSettings.keys: who dashes with Shift means to dash).
@@ -42,6 +44,33 @@ static func aimed(feet: Vector2, mouse: Vector2) -> Vector2i:
 	return c if maxi(off.x, off.y) > Config.REACH_TILES else NOWHERE
 
 
+## Whether some point of the mouse makes a throw from `feet` go to tile `c` (aimed): the host asks it of a tile he is told.
+static func reaches(feet: Vector2, c: Vector2i) -> bool:
+	var from: Vector2 = Combat.body_point(feet)
+	var corner: Vector2 = Vector2(c * Config.TILE)
+	var off: Vector2i = (c - Aim.feet_cell(feet)).abs()
+	return maxi(off.x, off.y) > Config.REACH_TILES and from.distance_to(from.clamp(corner, corner + Vector2.ONE * Config.TILE)) <= Config.TORCH_THROW_RANGE_PX
+
+
+## The ticks from the hand at `from` to tile `c`.
+static func ticks_to(from: Vector2, c: Vector2i) -> int:
+	return maxi(ceili(from.distance_to(middle(c)) / (Config.THROW_SPEED / Config.NET_TICK_RATE) - 0.001), 1)
+
+
+## The THROW event of one that player slot `slot` threw from `from` at tile `c`, at host tick `tick`: it names the tile by its point nearest the hand, which is
+## no farther than a bottle goes (NetProtocol.decode_shots); that one's tile is `c` again (Aim.cell_of).
+static func event_of(slot: int, from: Vector2, c: Vector2i, tick: int) -> NetProtocol.ShotEvent:
+	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	e.kind = NetProtocol.ShotEvent.Kind.THROW
+	e.item = TORCH
+	e.owner = slot
+	e.tick = tick
+	e.pos = from
+	var corner: Vector2 = Vector2(c * Config.TILE)
+	e.target = from.clamp(corner, corner + Vector2.ONE * (Config.TILE - 0.25))
+	return e
+
+
 ## Why a torch thrown from `feet` may not go to tile `c` ("" = it may).
 static func refusal(data: WorldData, feet: Vector2, c: Vector2i) -> String:
 	var why: String = WorldItems.tile_refusal(data, c, false)
@@ -54,7 +83,8 @@ static func middle(c: Vector2i) -> Vector2:
 	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
 
 
-## Where it came down it stands, thrown by who has `inv` with feet at `feet`. Something is there since it left the hand: he has it back.
+## Where it came down it stands, thrown by who has `inv` with feet at `feet`. Something is there since it left the hand: he has it back (null, he is
+## gone: it lies where he stood).
 static func land(data: WorldData, c: Vector2i, feet: Vector2, inv: Inventory) -> WorldItems.Outcome:
 	var o: WorldItems.Outcome = WorldItems.Outcome.new()
 	o.item = TORCH
@@ -66,7 +96,27 @@ static func land(data: WorldData, c: Vector2i, feet: Vector2, inv: Inventory) ->
 	return o
 
 
-## One in the air over `world`, its light with it.
+## One in the air by the host's rule (SessionHost._step_torches): over map `map`, there in `left` ticks. Thrown by the player `by` of slot `slot`, whose feet
+## were at `feet`.
+class Falling:
+	extends RefCounted
+	var map: int
+	var cell: Vector2i
+	var left: int
+	var slot: int
+	var by: int
+	var feet: Vector2
+
+	func _init(p_map: int, p: Player, p_slot: int, c: Vector2i) -> void:
+		map = p_map
+		cell = c
+		slot = p_slot
+		by = p.get_instance_id()
+		feet = p.sim_position
+		left = TorchThrow.ticks_to(Combat.body_point(feet), c)
+
+
+## One in the air over `world`, its light with it. `late`: seen only after so many ticks, and then the faster (a friend's: his arm is drawn that far behind).
 class Flight:
 	extends RefCounted
 	var world: GameWorld
@@ -75,8 +125,11 @@ class Flight:
 	var pos: Vector2
 	var node: Node2D
 	var light: PointLight2D
+	var wait: int = 0
+	var speed: float = Config.THROW_SPEED / Config.NET_TICK_RATE
+	var down: int = 0  # the ticks since it was there
 
-	func _init(p_world: GameWorld, from: Vector2, c: Vector2i) -> void:
+	func _init(p_world: GameWorld, from: Vector2, c: Vector2i, late: int = 0) -> void:
 		world = p_world
 		cell = c
 		origin = from
@@ -93,15 +146,31 @@ class Flight:
 		light = TorchLight.make(Config.TORCH_LIGHT_RADIUS_PX, Config.TORCH_LIGHT_ENERGY, from)
 		light.name = &"ThrownTorchLight"
 		world.lighting.torches.add_child(light)  # by day it is as dim as the others there
+		if late > 0:
+			var ticks: int = TorchThrow.ticks_to(from, c)
+			wait = mini(late, ticks / 2)
+			speed = from.distance_to(TorchThrow.middle(c)) / (ticks - wait)
 		_show()
 
 	## One tick; true: it is there.
 	func step() -> bool:
-		pos = pos.move_toward(TorchThrow.middle(cell), Config.THROW_SPEED / Config.NET_TICK_RATE)
-		if not is_instance_valid(world):
+		if not is_instance_valid(world) or not is_instance_valid(node):
 			return true
+		wait -= 1
+		if wait >= 0:
+			_show()
+			return false
+		pos = pos.move_toward(TorchThrow.middle(cell), speed)
 		_show()
 		return pos.is_equal_approx(TorchThrow.middle(cell))
+
+	## A session's, each tick: true when nothing of it is to be seen any more. It is down and the torch the host put there stands, or none came (he refused it).
+	func over() -> bool:
+		if not step():
+			return false
+		down += 1
+		return not is_instance_valid(world) or world.data == null or down > WAIT_TICKS \
+			or world.data.get_value(WorldData.Layer.PLACEABLE, cell) == WorldData.PLACEABLE_TORCH
 
 	## 0..1 of its way.
 	func progress() -> float:
@@ -116,6 +185,8 @@ class Flight:
 		var turns: int = int(origin.distance_to(pos) / TURN_PX)
 		picture.rotation = (turns if TorchThrow.middle(cell).x >= origin.x else -turns) % 4 * PI / 2.0
 		light.position = pos + FixtureView.torch_light_off()
+		node.visible = wait <= 0
+		light.visible = node.visible
 
 	func gone() -> void:
 		for n: Node in [node, light] as Array[Node]:

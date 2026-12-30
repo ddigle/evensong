@@ -85,6 +85,7 @@ func local_action() -> NetBot.Action:
 			a.interact = Input.is_action_pressed(&"interact")
 			a.skill = Input.is_action_just_pressed(&"skill_1")  # M6b: the potion throw in sessions too
 			a.skill_slot = p.aim.read(p)  # M9c: the keys 2 3 R
+			a.far = TorchThrow.wanted()
 	if p != null and p.ui_locked:
 		if a.skill or a.skill_slot >= 0:
 			p.refuse_skill_key(a.skill_slot if a.skill_slot >= 0 else Skills.Slot.IDENTITY)  # M9c: the HUD's mark, as offline

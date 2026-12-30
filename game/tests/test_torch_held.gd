@@ -8,6 +8,7 @@ const C := preload("res://tests/test_combat.gd")
 func run() -> Array[String]:
 	_check_widths()
 	_check_hand()
+	_check_friend()
 	_check_rules()
 	await _check_thrown()
 	return failures
@@ -89,18 +90,23 @@ func _check_hand() -> void:
 	check(is_equal_approx(_reach(p.body_light), bare), "till it is his own again")
 	_hold(p, TorchThrow.TORCH)
 	p.start_action(RigData.Anim.THROW, TorchThrow.TORCH)
-	p.torch_left()
+	p.torch_glow = 1.0
+	p.action_tick = Player.impact_tick_of(TorchThrow.TORCH, RigData.Anim.THROW) - 1
+	p._step_torch_glow()
+	check_eq(p.torch_glow, 1.0, "it burns till it leaves the hand")
+	p.action_tick += 1
+	p._step_torch_glow()
+	check_eq(p.torch_glow, 0.0, "thrown: at once none")
 	for i: int in 20:
 		p._step_torch_glow()
-	check_eq(p.torch_glow, 0.0, "thrown: none while the throw goes on")
+	check_eq(p.torch_glow, 0.0, "while the throw goes on")
 	p.start_action(RigData.Anim.THROW, TorchThrow.TORCH)
 	for i: int in 20:
 		p._step_torch_glow()
 	check_eq(p.torch_glow, 1.0, "and one thrown straight after it burns in his hand first")
 	p.action_anim = -1
 	for row: Array in [["carrying the altar", func() -> void: p.carrying_altar = true, func() -> void: p.carrying_altar = false],
-			["down", func() -> void: p.vitals.life = Vitals.Life.DOWN, func() -> void: p.vitals.life = Vitals.Life.ALIVE],
-			["another's, as this machine sees him", func() -> void: p.controls = false, func() -> void: p.controls = true]]:
+			["down", func() -> void: p.vitals.life = Vitals.Life.DOWN, func() -> void: p.vitals.life = Vitals.Life.ALIVE]]:
 		var on: Callable = row[1]
 		var off: Callable = row[2]
 		p.torch_glow = 1.0
@@ -109,6 +115,42 @@ func _check_hand() -> void:
 			p._step_torch_glow()
 		check_eq(p.torch_glow, 0.0, "none: %s" % row[0])
 		off.call()
+
+
+## A friend's as this machine sees him (held_from_state): his torch lights the place here too, above ground as well, where he has no other light; his
+## fire armour is not known here.
+func _check_friend() -> void:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_SURFACE] as Array[int]:
+		var p: Player = _one(map)
+		p.controls = false
+		p.held_from_state = true
+		p.state_held = &"sword"
+		p._sync_view()
+		check_eq([p.body_light.enabled, p.torch_glow], [map != Config.MAP_SURFACE, 0.0], "map %d: a friend with a sword" % map)
+		var bare: float = _reach(p.body_light)
+		p.state_held = TorchThrow.TORCH
+		p._step_torch_glow()
+		check(p.body_light.enabled and p.body_light.energy < (Config.HELD_TORCH_LIGHT_ENERGY if map != Config.MAP_SURFACE else 0.1), "map %d: it comes up (%.2f)" % [map, p.body_light.energy])
+		for i: int in 20:
+			p._step_torch_glow()
+		check(_reach(p.body_light) > bare * 1.3 and is_equal_approx(p.body_light.energy, Config.HELD_TORCH_LIGHT_ENERGY), "map %d: his torch lights the place" % map)
+		p.show_state(p.sim_position, p.facing, false, false, RigData.Anim.THROW, Player.impact_tick_of(TorchThrow.TORCH, RigData.Anim.THROW) + 1)
+		p._step_torch_glow()
+		check_eq(p.torch_glow, 0.0, "map %d: thrown, his hand is dark" % map)
+		p.state_held = &"sword"
+		for i: int in 20:
+			p._step_torch_glow()
+		check_eq(p.body_light.enabled, map != Config.MAP_SURFACE, "map %d: put away" % map)
+	var me: Player = _one(Config.MAP_SURFACE)
+	_hold(me, TorchThrow.TORCH)
+	for i: int in 20:
+		me._step_torch_glow()
+	check(not me.body_light.enabled and me.torch_glow == 1.0, "his own above ground is the picture's (View3D.near_lamp): not two")
+	me.data.map_id = Config.MAP_DUNGEON
+	_hold(me, &"")
+	for i: int in 20:
+		me._step_torch_glow()
+	check(me.body_light.enabled and is_equal_approx(me.body_light.energy, Config.BODY_LIGHT_ENERGY), "and down the stairs he has his own faint one")
 
 
 ## It is light to see by: what asks whether a place is lit, safe or a shelter answers as with a sword in his hand.

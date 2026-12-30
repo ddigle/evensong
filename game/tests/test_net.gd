@@ -1273,12 +1273,11 @@ func _check_shot_codec() -> void:
 	c = bytes.duplicate()
 	c[2] = 2
 	cases["unknown kind"] = c
-	c = bytes.duplicate()
-	c[2 + 5] = ItemDB.index_of(&"sword")
-	cases["a melee weapon shoots nothing"] = c
-	c = bytes.duplicate()
-	c[2 + 5] = ItemDB.count()
-	cases["unknown item"] = c
+	for item: int in [ItemDB.index_of(&"sword"), ItemDB.count()] as Array[int]:
+		c = bytes.duplicate()
+		c[2 + 5] = item
+		var rest: NetProtocol.ShotEvents = NetProtocol.decode_shots(c)
+		check(rest.ok and rest.strange == 1 and rest.events.size() == 1 and rest.events[0].same_as(e), "item %d shoots nothing: that event alone is left out" % item)
 	c = bytes.duplicate()
 	c[bytes.size() - 1] = NetProtocol.SHOT_STOPS.size()
 	cases["unknown stop reason"] = c

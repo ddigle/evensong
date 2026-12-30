@@ -341,6 +341,12 @@ func _check_calm(main: Main, view: View3D, map: int) -> void:
 	await await_frames(3)
 	check(friend.body_light.enabled and view.cards.lights().has(friend.body_light) and not [main.player, friend].any(func(p: Player) -> bool: return lamps._burns.has(p.body_light.get_instance_id())),
 		"map %d: nobody's own light takes a lamp's place" % map)
+	for lit: bool in [true, false] as Array[bool]:
+		friend.torch_glow = float(lit)
+		friend._light_body()
+		view.delve.burn(view.world.lighting.torches, view.cards, view.ground, DeepLamps.OUT_SEC)
+		check_eq([lamps._burns.has(friend.body_light.get_instance_id()), lamps._burns.has(main.player.body_light.get_instance_id())], [lit, false],
+			"map %d: but a torch in a friend's hand is a lamp (%s)" % [map, lit])
 	check(is_equal_approx(lamps.own.omni_range, DeepLamps.OWN_REACH), "map %d: it reaches as far as it should (%.2f)" % [map, lamps.own.omni_range])
 	check(card.mesh.layers == View3D.CARRIER and view.cards._of[friend].mesh.layers == 1, "map %d: his own light passes him by, not the friend" % map)
 	for c: Cards3D.Card in [card, view.cards._of[friend]] as Array[Cards3D.Card]:

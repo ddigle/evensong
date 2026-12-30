@@ -395,7 +395,8 @@ func burn(torches: Node, cards: Cards3D, ground: Ground3D, delta: float) -> void
 		var p: Player = c.node as Player
 		if p != null and l == p.body_light:  # no lamp here: DeepLamps.own, View3D.bears
 			c.mesh.layers = View3D.CARRIER if p == cards.hero else 1
-			continue
+			if p == cards.hero or p.torch_glow <= 0.0:  # but a torch in a friend's hand is one
+				continue
 		if not View3D.is_on(l) or shrine_has(c.node):
 			continue
 		var at: Vector3 = ground.at(c.at if c.at != Vector2.INF else c.node.position)
