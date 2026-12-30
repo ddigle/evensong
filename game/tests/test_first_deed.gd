@@ -500,6 +500,14 @@ func _check_door() -> void:
 			for i: int in Config.NOTE_CALM_TICKS + 1:
 				main._guide_tick()
 			check_eq(_said(main, "a word"), 1, "what waited for the end of a fight is said past the stairs too")
+			main.hud.note_later("another")
+			main.player.vitals.life = Vitals.Life.DEAD
+			main._on_respawn_due(main.player)
+			main.hud._note_texts.clear()
+			main.hud._note_until.clear()
+			for i: int in Config.NOTE_CALM_TICKS + 1:
+				main._guide_tick()
+			check_eq([main.player.vitals.alive(), _said(main, "another")], [true, 1], "and to who died and stood up again")
 		_quit(main)
 		SaveWorldTest._remove_dir(_dir)
 

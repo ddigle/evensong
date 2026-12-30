@@ -691,7 +691,7 @@ func show_prompt(key: String, words: String = "") -> void:
 	if prompt != was:
 		rev += 1  # R85 (perf [8])
 	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]) \
-			and not (fighting and NamesKo.PROMPT_NOTES_WAIT.has(NamesKo.PROMPT_NOTES[words])):
+			and not (NamesKo.PROMPT_NOTES_WAIT.has(NamesKo.PROMPT_NOTES[words]) and (fighting or not _kept_back.is_empty() or not quiet())):
 		_prompt_told[NamesKo.PROMPT_NOTES[words]] = true
 		note(NamesKo.PROMPT_NOTES[words])  # quality 12-11: what the short prompt leaves out, once
 

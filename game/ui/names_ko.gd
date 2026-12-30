@@ -492,7 +492,8 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
 	PROMPT_SHRINE_ARM: SHRINE_STOPS, PROMPT_ASH_SHRINE_ARM: ASH_SHRINE_STOPS,
 }
-## Those of them that wait for the end of a fight: what a shrine does he can read by it later; the pillars' warns him of the fight he is in.
+## Those of them that wait for the end of a fight and till the rest is read: what a shrine does he can read by it later; the pillars' warns him of the
+## fight he is in.
 const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS]
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {

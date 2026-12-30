@@ -1,6 +1,6 @@
 extends SceneTree
 ## Films what waits for the end of a fight (Hud.calm): in the first dungeon by the heretics' altar, a foe after him, three new entries of the collection, a deed's
-## name, what the altar does and a warning. While the foe is there only the warning is said; then the rest, one at a time. For list.txt:
+## name, what the altar does and a warning. While the foe is there only the warning is said; then the rest, one at a time, the altar's last. For list.txt:
 ##   script|film.gd|--class=paladin --map=new --seed=8 --test-no-spawns --test-no-creatures
 ## Pictures: OUT/calm_<n>_<what>.png; on stdout what stood when, s from the foe's end. A note's time is the clock's: the game must run at its own pace.
 
