@@ -819,5 +819,5 @@ static func of_entry(row: Dictionary, col: Collection, altar: int = Config.ALTAR
 		far = ["등록했습니다", UiText.GOLD]
 	elif need > 1:
 		far = ["지금까지 %d/%d" % [mini(col.progress_of(id), need), need], UiText.DIM]
-	c.blocks.append([[NamesKo.UNITS[unit], CollectionPanel.UNIT_COLOURS[unit]], far])  # the unit in the colour of the cell's corner dot
+	c.blocks.append([[NamesKo.UNITS[unit], CollectionPanel.UNIT_COLOURS[unit]], far])
 	return c
