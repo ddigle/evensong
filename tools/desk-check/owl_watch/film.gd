@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films the ash owl watching for the night's star (VillageBeasts._watch): F beside it at dusk, it minds him, flies off and sits at the light's edge looking
 ## that way; he walks up to it; the star comes down there; it looks at what lies there still; that is taken and it flies home. With --night=none, a night with no star: it
-## looks up once and goes after him. With --night=many, the night many fall. The altar's step: --tier=<0..2> (2).
+## looks round once and goes after him. With --night=many, the night many fall. The altar's step: --tier=<0..2> (2).
 ## Pictures: OUT/owl_<n>_<what><tag>.png (--tag=<word>); words on stdout. For list.txt:
 ##   script|film.gd|--test-collection=5 --test-no-spawns --test-no-creatures --tag=oak
 ##   script|film.gd|--map=new --test-collection=5 --test-no-spawns --test-no-creatures --tag=river
@@ -56,11 +56,11 @@ func _go() -> void:
 	await _shot("before")
 	if not _main.pick_up():
 		print("FILM F does not stroke it")
-	await _wait(40)
+	await _wait(20)
 	await _shot("minds")
-	await _wait(35)
-	await _shot("up")
-	await _wait(55)
+	await _wait(30)
+	await _shot("round")
+	await _wait(80)
 	await _shot("flies")
 	if _night == "none":
 		await _wait(300)

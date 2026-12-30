@@ -134,7 +134,7 @@ func _check_night(d: WorldData, here: String) -> void:
 	check_eq(all.sky.searches, 1, "%s: the map was searched once" % here)
 	all.stroke(owl)
 	_step(all, d, seat + Vector2(10, 0), 1)
-	check(owl.follows == 0 and owl.looks_up == false, "%s: stroked again it stays" % here)
+	check(owl.follows == 0 and not owl.looks_round, "%s: stroked again it stays" % here)
 	_step(all, d, feet, lands - _t + 200)
 	var lies: Vector2i = all.sky.star.lies(d, _t)
 	if not check(lies.x >= 0, "%s: the star came down" % here):
@@ -159,7 +159,7 @@ func _check_others() -> void:
 		other.lead_day = -1
 		other.stroke(other.beasts[0])
 		_step(other, d, other.beasts[0].sim.pos + Vector2(14, 0), 160, from == 100)
-		check(other.beasts[0].asked < 0 and other.beasts[0].run.is_empty() and not other.beasts[0].looks_up, "at %d it does not watch" % from)
+		check(other.beasts[0].asked < 0 and other.beasts[0].run.is_empty() and not other.beasts[0].looks_round, "at %d it does not watch" % from)
 		other.clear()
 	# what was left there till the morning: a new day, and it goes home awake
 	var all: VillageBeasts = _all(d, day, DUSK)
@@ -194,21 +194,24 @@ func _check_others() -> void:
 	_step(all, d, Vector2.INF, OwlWatch.GUESS_TICKS + 900)
 	check(FallingStar.spot(d, day) != c and owl.sees == Villagers.feet(FallingStar.spot(d, day)) and all.sky.searches == 2, "its tile built on: it knows the next")
 	all.clear()
-	# a night without one: it looks up, and goes after him as ever
+	# a night without one: it looks round, and goes after him as ever
 	d = _world(1)
 	day = 1
 	while FallingStar.tick_of(1, day) >= 0 or StarShower.night_of(1) == day:
 		day += 1
 	all = _all(d, day, DUSK)
 	owl = all.beasts[0]
-	var feet: Vector2 = owl.sim.pos + Vector2(14, 0)
+	var feet: Vector2 = owl.sim.pos + Vector2(0, 14)
 	all.stroke(owl)
-	_step(all, d, feet, 20)
-	check_eq(owl.sim.facing, RigData.Dir.EAST, "no star: it minds him")
-	_step(all, d, feet, VillageBeasts.STROKE_TICKS - 40)
-	check(owl.sim.facing == RigData.Dir.NORTH and owl.looks_up, "and looks up")
-	_step(all, d, feet, 60)
-	check(owl.sim.facing == RigData.Dir.EAST and owl.run.is_empty(), "once")
+	var looks: Array[int] = []
+	var round_ticks: int = 0
+	for i: int in 200:
+		_step(all, d, feet)
+		round_ticks += 1 if owl.sim.facing != RigData.Dir.SOUTH else 0
+		if looks.is_empty() or looks[-1] != owl.sim.facing:
+			looks.append(owl.sim.facing)
+	check_eq(looks, [RigData.Dir.SOUTH, RigData.Dir.WEST, RigData.Dir.NORTH, RigData.Dir.EAST, RigData.Dir.SOUTH] as Array[int], "no star: it minds him, looks round once and turns to him again")
+	check(round_ticks == 3 * VillageBeasts.LOOK_ROUND_TICKS and owl.run.is_empty(), "within a second (%d ticks), and stays" % round_ticks)
 	all.stroke(owl)
 	var far: Vector2i = Aim.feet_cell(owl.sim.pos)
 	var ways: Dictionary[Vector2i, Vector2i] = VillageBeasts.reach(d, SafeZone.for_world(d), owl.sim.pos)

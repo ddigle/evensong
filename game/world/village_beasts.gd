@@ -57,10 +57,12 @@ const HEEL_PX: float = 2.0 * Config.TILE
 const GONE_PX: float = 9.0 * Config.TILE
 const LEAD_WAIT_TICKS: int = 8 * 60
 const POINTS_TICKS: int = 15 * 60
-## PROVISIONAL (by eye), these: from when in the day a stroked owl watches for the stars (ticks); how long it looks up on a night that has none (the last ticks
-## it minds him); how much farther a tile counts from which a tree or a wall before it hides it (px).
+## PROVISIONAL (by eye), these: from when in the day a stroked owl watches for the stars (ticks); where it looks round for one on a night that has none, before it
+## turns to him again, and how long to each side (ticks; the last of those it minds him); how much farther a tile counts from which a tree or a wall before it hides it (px).
 const WATCH_FROM: int = Config.DAY_TICKS - Config.DUSK_TICKS
-const LOOKS_UP_TICKS: int = 50
+const LOOKS_ROUND: Array[int] = [RigData.Dir.WEST, RigData.Dir.NORTH, RigData.Dir.EAST]
+const LOOK_ROUND_TICKS: int = 18
+const LOOK_BACK_TICKS: int = 15
 const HIDDEN_COUNTS: float = 4.0 * Config.TILE
 ## IMPL: ticks between two looks for what there is to see.
 const SIGHT_TICKS: int = 10
@@ -141,11 +143,11 @@ class Beast:
 	var holds: bool = false
 	var done: bool = false
 	## The owl: the day it was last stroked on at dusk or by night (-1: that is over), what it watches by `run` (px; INF: nothing) and what it sat down for,
-	## and whether it looks up for a star that does not come.
+	## and whether it looks round for a star that does not come.
 	var asked: int = -1
 	var sees: Vector2 = Vector2.INF
 	var sits_for: Vector2 = Vector2.INF
-	var looks_up: bool = false
+	var looks_round: bool = false
 
 
 ## The sky's day if a stroked fox may lead, or an owl watch (-1: not here: a session, where nobody hears who was stroked), and what the owl sees by.
@@ -352,7 +354,7 @@ func _watch(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int) -> b
 	elif asks or _clock % SIGHT_TICKS == 0:
 		b.sees = sky.sight(data, b.asked, ticks)
 	if asks:
-		b.looks_up = b.asked >= 0 and ticks >= WATCH_FROM and not b.sees.is_finite()
+		b.looks_round = b.asked >= 0 and ticks >= WATCH_FROM and not b.sees.is_finite()
 	if not b.sees.is_finite():
 		if saw and not b.run.is_empty():
 			b.met = true
@@ -469,8 +471,9 @@ func _follow(b: Beast, p: Pose, data: WorldData, zone: SafeZone, feet: Vector2) 
 static func _mind(b: Beast, p: Pose, near_feet: Vector2) -> void:
 	p.asleep = false
 	p.shine += 1.4 * sin(PI * b.stroked / STROKE_TICKS)
-	if not p.walking and b.looks_up and b.stroked <= LOOKS_UP_TICKS:
-		p.facing = RigData.Dir.NORTH
+	var side: int = LOOKS_ROUND.size() - 1 - floori(float(b.stroked - 1 - LOOK_BACK_TICKS) / LOOK_ROUND_TICKS)
+	if not p.walking and b.looks_round and side >= 0 and side < LOOKS_ROUND.size():
+		p.facing = LOOKS_ROUND[side]
 	elif not p.walking and near_feet.is_finite() and not near_feet.is_equal_approx(p.pos):
 		p.facing = RigData.facing_toward(p.pos, near_feet)
 
