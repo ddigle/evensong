@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	_check_shots()
 	_check_shot_aim()
 	_check_shot_corners()
+	_check_lifted()
 	_check_step_cost()
 	_check_friendly_fire()
 	_check_pickaxe_rule()
@@ -698,6 +699,44 @@ func _check_shot_corners() -> void:
 				arena.shots.clear()
 	check_eq(crossed, 0, "%d arrows at a line of corner-touching walls: none ends up beyond it" % shots)
 	check_eq(sight_crossed, 0, "(and line of sight agrees)")
+
+
+## What stands over somebody's feet is seen north of them, a px for each (Combat.lifted), for every rule that goes by a figure's height, to the bit: each
+## against the sum it was written as before they were one.
+func _check_lifted() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 814
+	var off: PackedStringArray = []
+	var hits: int = 0
+	var beast: CreatureSim = CreatureSim.new()
+	beast.kind = Config.CREATURES.keys()[0]
+	var tall: float = beast.num_f("hit_height_px")
+	for i: int in 4000:
+		var feet: Vector2 = Vector2(rng.randf_range(0.0, 2000.0), rng.randf_range(0.0, 1500.0))
+		if i % 2 == 0:
+			feet = feet.round()
+		var at: Vector2 = feet + Vector2(rng.randi_range(-9, 9), rng.randi_range(-36, 16))  # its edges too
+		var drawn: Vector2 = at - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
+		var hit: bool = absf(drawn.x - feet.x) <= Config.BODY_HIT_RADIUS_PX and drawn.y <= feet.y and drawn.y >= feet.y - Config.BODY_HIT_HEIGHT_PX
+		hits += int(hit)
+		if Combat.shot_hits_body(at, feet) != hit:
+			off.append("shot at %s of %s" % [at, feet])
+		if Combat.aim_origin(feet) != Combat.body_point(feet) - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX):
+			off.append("the shot's start at %s" % feet)
+		if Combat.body_centre(feet) != feet - Vector2(0.0, Config.BODY_HIT_HEIGHT_PX / 2.0):
+			off.append("the middle at %s" % feet)
+		beast.pos = feet
+		if Creatures.aim_point(beast) != feet - Vector2(0.0, tall / 2.0):
+			off.append("the beast's middle at %s" % feet)
+		if Thief._off(at, beast) != Geometry2D.get_closest_point_to_segment(at, feet, feet - Vector2(0.0, tall)).distance_to(at):
+			off.append("the mouse at %s of the beast at %s" % [at, feet])
+		for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.CAVE] as Array[MapCam]:
+			var was: MapCam = MapCam.now
+			MapCam.now = cam
+			if Ground3D.over_ground(at) != at * Vector2(1.0, cam.per_px()):
+				off.append("the ground under %s of the picture" % at)
+			MapCam.now = was
+	check(off.is_empty() and hits > 400 and hits < 3600, "a figure's height is north of its feet for every rule (%d hit; off: %s)" % [hits, ", ".join(off.slice(0, 4))])
 
 
 ## M4-fix: the cost of one arena tick with shots in the air on the seed-1 surface (the shrine footprint is

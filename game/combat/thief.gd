@@ -425,7 +425,7 @@ static func _girth(a: Arena, foe: Object) -> float:
 ## How far `cursor` is from the body of `foe`.
 static func _off(cursor: Vector2, foe: Object) -> float:
 	var feet: Vector2 = _feet(foe)
-	return Geometry2D.get_closest_point_to_segment(cursor, feet, feet - Vector2(0.0, _height(foe))).distance_to(cursor)
+	return Geometry2D.get_closest_point_to_segment(cursor, feet, feet + Combat.lifted(_height(foe))).distance_to(cursor)
 
 
 static func _height(foe: Object) -> float:

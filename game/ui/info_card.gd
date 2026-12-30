@@ -743,7 +743,7 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	# Ivory, as in its entry: gold is what the merchant pays (ShopPanel.BUYS_TOO, of_sale).
 	c.blocks.append([["값 은화 %d" % o.price, UiText.INK if Shop.money_in(inv) >= o.price else BAD],
 		["남은 수 %d" % left, UiText.INK if left > 0 else BAD]])
-	c.line("%s마다 다시 채웁니다" % NamesKo.span(restock) if restock > 0 else "", UiText.DIM)
+	c.line("남은 수는 %s마다 찹니다" % NamesKo.span(restock) if restock > 0 else "", UiText.DIM)
 	var why: String = shop.buy_refusal(inv, index, day)
 	if why.is_empty():
 		c.line(NamesKo.hint("buy"), UiText.DIM)
@@ -819,5 +819,5 @@ static func of_entry(row: Dictionary, col: Collection, altar: int = Config.ALTAR
 		far = ["등록했습니다", UiText.GOLD]
 	elif need > 1:
 		far = ["지금까지 %d/%d" % [mini(col.progress_of(id), need), need], UiText.DIM]
-	c.blocks.append([[NamesKo.UNITS[unit], CollectionPanel.UNIT_COLOURS[unit]], far])  # the unit in the colour of the cell's corner dot
+	c.blocks.append([[NamesKo.UNITS[unit], CollectionPanel.UNIT_COLOURS[unit]], far])
 	return c
