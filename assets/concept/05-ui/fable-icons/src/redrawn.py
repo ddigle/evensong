@@ -3,7 +3,8 @@
 hide_worn (planks, a stump), mushroom_d (a mallet, a small table), planks (one striped lump), stone_block (a lump of ore),
 holy_water (a dagger, point down), money (a camp fire, a brazier; then a drop, a sack), relic_bench (somebody at a desk), altar_upgrade and altar_upgrade2 (a till, a bell on
 a box: the rows of the relic bench that raise the altar, no items), stone_c (an iron ingot), stone_mould (a crystal, cotton); potion_buff and potion_poison had the bottle of
-potion_healing, and only their colours to tell them by, and ore_iron was ore_copper with fewer orange dots, unlike the grey iron in the rock.
+potion_healing, and only their colours to tell them by, and ore_iron was ore_copper with fewer orange dots, unlike the grey iron in the rock; stone_a, the ground's picture, had no edge and no lit side: twelve in a slot looked
+switched off.
 Run: python3 assets/concept/05-ui/fable-icons/src/redrawn.py [--copy], then Godot --import.
 The cuirass has the cut of armor_t2's with an open neck, in the iron and the gold of hat_t1; the herb has its leaves apart and its berries under them, as on the seed's bag; the
 snare is a coil of thick rope, its strands apart and its end loose (one thin ring is a letter, a loop on top a basket's handle); the hide has the outline of
@@ -12,7 +13,8 @@ star of the holy light (no cross: an upside down one is the saint's); the potion
 of its own: round, tall, three-cornered with a froth; the money is two coins with a rim and a bar of light, in plain grey, for the silver ingot is blue; the relic bench
 has the ivory cloth, the cup, the casket and the candle of the bench that stands in the world; the altar is seen from the side, a slab on a foot with a red cloth and
 three candles, with one arrow up or two; the flat stone is a slab with one end up and a crack in it, as it lies
-in the world (04-env/hd2d-props). The two stones lie on the ground with the same picture (GROUND), as every stone does."""
+in the world (04-env/hd2d-props). The two stones lie on the ground with the same picture (GROUND), as every stone does but stone_a: there it is the one it was. In a slot it is two stones,
+the small one at the lower left and the big one's crack at the top, where the count does not cover them."""
 import shutil
 import sys
 from pathlib import Path
@@ -331,6 +333,23 @@ REDRAWN = {
 .kcbbakkcbbbak..
 ..kaakRrkkaakk..
 ...kkkkkk.kk....
+................"""),
+    "stone_a": ({"k": "2a211e", "a": "4a3f39", "b": "6b6057", "c": "8f8376", "d": "b3a797", "e": "d8cebc"}, """
+................
+........kkkk....
+......kkeeedkk..
+.....keeeeeddbk.
+....kdeeeeddbbk.
+....kddeeedkcbk.
+...kcddddkccbbk.
+...kkkkddkccbbk.
+..keeedkdcccbbk.
+.keeeddbkccbbak.
+.kdeeddbkcbbbak.
+.kcdddcbkbbbaak.
+.kbccccbkbbaak..
+.kabbbbakaakkk..
+..kkkkkkkkk.....
 ................"""),
     # The shut tomb with the dry root out through its lid: the crafting window's row that brings the root back.
     "tomb_root": ({"k": "1a1319", "I": "d8d2c4", "i": "aaa397", "s": "7d766c", "R": "b98a5c", "r": "85593a", "d": "4e3322", "Y": "f6bd13", "W": "fff0b0", "c": "3a3a44", "C": "6c6e78"}, """

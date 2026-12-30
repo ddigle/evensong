@@ -1135,6 +1135,7 @@ func _check_revives() -> void:
 	_tick(r, 3)
 	check(m.player.vitals.life == Vitals.Life.DOWN and c.s.local.player.vitals.life == Vitals.Life.DOWN,
 		"the heretic downed the client (12 HP) after %d ticks; the client shows itself down" % ticks)
+	check_eq(c.s.local.player.felled_by, HereticSim.KNIFE, "and by what")
 	arena.hit_heretic(h, Config.HERETIC_HP)  # out of the way (it would go for the reviver)
 	r.s.local.player.teleport(m.player.sim_position + Vector2(12, 0))
 	r.action = holding_f()
@@ -1148,6 +1149,7 @@ func _check_revives() -> void:
 	_tick(r, 3)
 	check(m.player.vitals.alive() and revive_ticks == Config.REVIVE_TICKS, "the host (paladin) revived it in %d ticks (%d)" % [
 		Config.REVIVE_TICKS, revive_ticks])
+	check(c.s.local.player.vitals.alive() and c.s.local.player.felled_by.is_empty(), "up again: forgotten, for the next fall")
 	check(mid_seen > Config.REVIVE_TICKS / 2, "the client saw the revive's progress (up to %d ticks)" % mid_seen)
 	check(c.s.local.player.vitals.alive() and c.s.local.player.vitals.hp == Config.REVIVE_HP,
 		"the client is up again with %d HP" % Config.REVIVE_HP)
