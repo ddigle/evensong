@@ -2907,9 +2907,9 @@ func _note_daylight(was: int, now: int) -> void:
 			hud.note(NamesKo.DUSK_SAFE)
 			match now:
 				DayClock.Phase.DUSK:
-					hud.note(NamesKo.DUSK_FIRST)
+					hud.warn(NamesKo.DUSK_FIRST)
 				DayClock.Phase.NIGHT:
-					hud.note(NamesKo.NIGHT_JOINED)
+					hud.warn(NamesKo.NIGHT_JOINED)
 				_:
 					hud.note(NamesKo.DAWN_JOINED)  # loop 12-24: the gameplay night lasts to the morning
 			_first_dusk_said = true
@@ -2918,9 +2918,9 @@ func _note_daylight(was: int, now: int) -> void:
 		# once a run too: a session's client keeps no world age (world_ticks stays 0 there), so it would say it every evening
 		if world_ticks < DayClock.cycle() and not _first_dusk_said:
 			hud.note(NamesKo.DUSK_SAFE)
-			hud.note(NamesKo.DUSK_FIRST)  # the newest stands on top
+			hud.warn(NamesKo.DUSK_FIRST)  # the newest stands on top
 		else:
-			hud.note(NamesKo.DUSK)
+			hud.warn(NamesKo.DUSK)
 		_first_dusk_said = true
 		_call_procession()
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
@@ -3021,7 +3021,7 @@ func _note_spread(cells: Array[Vector2i]) -> void:
 			continue
 		if zone.radius > 0.0 and ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center) <= near_px:
 			_spread_noted = true
-			hud.note("오염이 제단 빛 가까이 번져 옵니다")
+			hud.warn("오염이 제단 빛 가까이 번져 옵니다")
 			print("EVENSONG_SPREAD near the light at=%d,%d" % [c.x, c.y])
 			return
 
@@ -4218,7 +4218,11 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
-	hud.note(NamesKo.told(note, n, map, friend), Config.NOTE_GOAL_MS)
+	var words: String = NamesKo.told(note, n, map, friend)
+	if NamesKo.TOLD_WARNS.has(note):
+		hud.warn(words, Config.NOTE_GOAL_MS)
+	else:
+		hud.note(words, Config.NOTE_GOAL_MS)
 	if _in_session() and note in [NetProtocol.Note.CALL_STANDS, NetProtocol.Note.CALL_PAID] and net.local != null and net.local.slot == n:
 		_call_paid(map)
 	elif _in_session() and note == NetProtocol.Note.CALL_WON:
@@ -4598,7 +4602,7 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
 	if errand != null:
 		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
-	return NamesKo.next_leader(potions, errand.way if errand != null else "")
+	return NamesKo.next_leader(errand.way if errand != null else "")
 
 
 ## The better weapon of class `class_id` that bag `inv` never had any of (&"": it had one, or a better one still).
@@ -4800,6 +4804,8 @@ class Errand:
 			how = NamesKo.HOW_WITHOUT
 		elif not others and tree + herb > 0:
 			how = NamesKo.HOW_TREE.format({"n": tree}) if tree > 0 else NamesKo.HOW_HERB.format({"n": herb})
+		if potion:
+			return NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": price}) if how.is_empty() else how})
 		return (NamesKo.HINT_BUY if how.is_empty() else NamesKo.HINT_SHORT).format({"price": price, "money": money, "how": how})
 
 
@@ -5201,7 +5207,7 @@ func _note_friends_down() -> void:
 		if o.vitals.life == Vitals.Life.DOWN and player.vitals.alive():  # down yourself: nobody to go to
 			hud.friend_marks.friends.append(o)
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
-			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive(), Skills.raises_afar(player)))  # down yourself: only who fell
+			hud.warn(NamesKo.friend_down(o.class_id(), player.vitals.alive(), Skills.raises_afar(player)))  # down yourself: only who fell
 	_lives_seen = now
 
 

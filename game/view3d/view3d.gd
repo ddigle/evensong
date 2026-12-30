@@ -110,8 +110,8 @@ const CARD_SIDE_PX: float = 60.0
 const CARD_SOUTH_PX: float = 130.0
 ## PROVISIONAL (by eye): so long (s) the dark needs no word.
 const WAIT_SEC: float = 0.4
-## Over the flat scene, under the HUD (10).
-const CURTAIN_LAYER: int = 5
+## Over the HUD (10), whose lines and bars over a dark picture told of a world nobody saw yet; under the pause menu (20).
+const CURTAIN_LAYER: int = 15
 
 ## The settings' 화질 "가볍게" (or --low): a smaller picture without the soft shade in corners, the glow, the blur and most lamps' shadows.
 static var low: bool = false:
@@ -284,6 +284,7 @@ func _process(delta: float) -> void:
 	if on != (live == self):
 		if on and _town_kept == null and not Town3D.is_read(now.data):
 			_curtain.visible = true  # its village comes from the disk, on another thread: the game goes on, the picture is dark
+			_hush(delta)
 			_say_waiting(delta)
 			return
 		if on:
@@ -297,10 +298,17 @@ func _process(delta: float) -> void:
 		if _data.map_id == Config.MAP_SURFACE:
 			_look_ahead()
 		if town != null and town.unveil():
-			pass  # the dark stays until all of it is there
+			_curtain.visible = true  # the dark stays until all of it is there
+			_hush(delta)
 		elif _dusk.visible:  # by short steps: the frame that builds a map is a long one
 			_dusk.color.a = move_toward(_dusk.color.a, 0.0, minf(delta, 1.0 / 30.0) / DUSK_SEC)
 			_dusk.visible = _dusk.color.a > 0.0
+
+
+## What the HUD says under the curtain is there to read afterwards.
+func _hush(delta: float) -> void:
+	if main.hud != null:
+		main.hud.later(roundi(delta * 1000.0))
 
 
 ## Says so when it takes long.
