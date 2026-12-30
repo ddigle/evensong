@@ -1,0 +1,443 @@
+extends "res://tests/base_test.gd"
+## docs/design/gear-late.md "철 무기의 이름" (FirstDeed): the five that count and what ends like them and does not, the weapon that must be in hand, the names on
+## iron and on silver, the one the card tells of next, the character's file, and the line on earth at the leader's door.
+
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+const TICK: float = 1.0 / 60.0
+const A: StringName = FirstDeed.AMBUSH
+const C: StringName = FirstDeed.CHAPEL
+const L: StringName = FirstDeed.LEADER
+const P: StringName = FirstDeed.PROCESSION
+const S: StringName = FirstDeed.SHRINES
+const FEW: StringName = &"few_wounds"
+
+var _dir: String = ""
+
+
+func run() -> Array[String]:
+	_dir = OS.get_temp_dir().path_join("evensong_test_first_deed_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	_check_names()
+	_check_next()
+	_check_words()
+	await _check_dungeon()
+	await _check_surface()
+	await _check_shown()
+	await _check_door()
+	SaveWorldTest._remove_dir(_dir)
+	return failures
+
+
+func _classes() -> Array[String]:
+	var out: Array[String] = []
+	out.assign(Config.CLASS_WEAPONS.keys())
+	out.append(Thief.ID)
+	return out
+
+
+static func _iron(class_id: String) -> StringName:
+	return StringName(String(Combat.class_weapon(class_id)) + "_t1")
+
+
+func _check_names() -> void:
+	check_eq(Config.FIRST_NAMES.size(), 5, "five of them")
+	for id: StringName in Config.FIRST_NAMES:
+		check(NamesKo.VOWS.has(id) and not NamesKo.vow_asks(id, "paladin").is_empty() and not Config.VOWS.has(id) and not Config.DAY_NAMES.values().has(id), "%s: a word, what it is, and no vow" % id)
+	for class_id: String in _classes():
+		ItemDB.set_trial(class_id == Thief.ID)
+		var iron: StringName = _iron(class_id)
+		var silver: StringName = Vow.silver(class_id)
+		check(ItemDB.has(iron) and Vow.is_iron(iron, class_id) and Vow.is_iron(Element.variant(iron, Element.EARTH), class_id), "%s: his iron one, an element on it or not" % class_id)
+		for other: StringName in [silver, Combat.class_weapon(class_id), &"armor_t1", &"", &"planks"] as Array[StringName]:
+			check(not Vow.is_iron(other, class_id), "%s: not %s" % [class_id, other])
+		var v: Vow = Vow.new()
+		check_eq(v.goes_by(iron, class_id), &"", "no deed: no name")
+		check(v.done_first(A) and not v.done_first(A), "once")
+		check_eq([v.goes_by(iron, class_id), v.goes_by(silver, class_id)], [A, A], "%s: iron and silver go by it" % class_id)
+		v.taken = FEW
+		v.keep()
+		check_eq([v.goes_by(iron, class_id), v.goes_by(silver, class_id)], [A, FEW], "%s: a vow's name is the silver one's alone" % class_id)
+		v.done_first(L)
+		check_eq([v.goes_by(iron, class_id), v.goes_by(silver, class_id)], [L, L], "the last done")
+		v.turn(iron, class_id)
+		check_eq([v.goes_by(iron, class_id), v.names], [A, [FEW, L, A] as Array[StringName]], "turned on the iron one: the other of its own")
+		var seen: Array[StringName] = []
+		for i: int in 3:
+			v.turn(silver, class_id)
+			seen.append(v.goes_by(silver, class_id))
+		check_eq(seen, [FEW, L, A] as Array[StringName], "turned on the silver one: each has its turn")
+		v.names.assign([FEW, L, A])
+		v.turn(iron, class_id)
+		check_eq([v.goes_by(iron, class_id), v.names], [L, [FEW, A, L] as Array[StringName]], "%s: a vow's name in front is not the iron one's to turn" % class_id)
+		check(v.goes_by(&"planks", class_id).is_empty() and v.goes_by(Combat.class_weapon(class_id), class_id).is_empty(), "nothing else goes by one")
+	ItemDB.set_trial(false)
+	check(not Vow.is_iron(&"sword_t1", "archer"), "not another class's")
+
+
+func _check_next() -> void:
+	var none: Array[StringName] = []
+	var up: int = Config.MAP_SURFACE
+	var down: int = Config.MAP_DUNGEON
+	check_eq([FirstDeed.next(none, up, true, 3), FirstDeed.next(none, up, false, 3), FirstDeed.next(none, up, false, 0)], [P, A, A], "above: the procession tonight, else what is below")
+	check_eq([FirstDeed.next(none, down, true, 3), FirstDeed.next([A], down, true, 3), FirstDeed.next([A, C], down, true, 3)], [A, C, L], "below: what waits there, the leader last")
+	check_eq([FirstDeed.next([P], up, false, 3), FirstDeed.next([P], up, false, 1), FirstDeed.next([P], up, true, 3)], [S, S, S], "the shrines once a procession was stopped, however many stand")
+	for some: int in [1, 2, 3]:
+		for map: int in [up, down]:
+			var told: Array[StringName] = []
+			while not FirstDeed.next(told, map, false, some).is_empty():
+				told.append(FirstDeed.next(told, map, false, some))
+			check(told.size() == 5 and told.find(P) < told.find(S), "%d stand: who does as the card says loses none: %s" % [some, told])
+	for told: Array[StringName] in [none, [A] as Array[StringName], [A, C] as Array[StringName], [A, C, L] as Array[StringName]] as Array[Array]:
+		check(FirstDeed.next(told, up, false, 0) not in [P, S], "he broke them all first: the procession is not told of any more")
+	check_eq([FirstDeed.next([A, C, L], up, false, 1), FirstDeed.next([A, C, L], down, false, 2)], [P, P], "nothing else left: the procession, whenever it comes")
+	check_eq([FirstDeed.next([A, C, L], up, false, 0), FirstDeed.next([A, C, L, P], down, false, 0)], [&"", &""], "without a shrine neither can be done here any more")
+	check_eq([FirstDeed.next(Config.FIRST_NAMES, up, true, 3), FirstDeed.next([A, C, L, P], down, false, 2)], [&"", S], "all done: none; one left: that")
+	check_eq(FirstDeed.next([FEW, &"of_later"], up, false, 0), A, "other names are none of these")
+
+
+func _check_words() -> void:
+	for id: StringName in Config.FIRST_NAMES:
+		var asks: String = NamesKo.vow_asks(id, "paladin")
+		check_eq(UiText.wrap(NamesKo.FIRST_NEXT.format({"asks": asks}), InfoCard.row_width()).size(), 1, "%s: next, on one row" % id)
+		check(UiText.width(NamesKo.FIRST_MADE.format({"asks": asks})) <= Hud.note_room(Vector2i(480, 270)), "%s: as the weapon is made, one line" % id)
+	check(UiText.width(NamesKo.LEADER_EARTH) <= Hud.note_room(Vector2i(480, 270)), "the line at the leader's door too")
+	for class_id: String in _classes():
+		ItemDB.set_trial(class_id == Thief.ID)
+		var iron: StringName = _iron(class_id)
+		var silver: StringName = Vow.silver(class_id)
+		var p: Player = Player.new()
+		p.setup(WorldData.new(), class_id, Vector2.ZERO)
+		p.third_on = true  # the longest its card gets
+		var row: WornPanel = WornPanel.new()
+		row.visible = true
+		row._who = p
+		row._weapon = ItemStack.new(iron, 1, 0)
+		check(not row.named().has_area(), "%s: no deed and none to tell of: no card" % class_id)
+		row.next_deed = A
+		check(row.named().has_area() and row.called(row._weapon) == NamesKo.item(iron, 0), "%s: one to tell of: a card, its own name" % class_id)
+		row._weapon = ItemStack.new(silver, 1, 0)
+		check(not row.named().has_area(), "%s: the silver one gets none that way" % class_id)
+		for id: StringName in Config.FIRST_NAMES:
+			row.vow.names.assign([id])
+			for item: StringName in [iron, silver, Element.variant(iron, Element.EARTH), Element.variant(silver, Element.ICE)] as Array[StringName]:
+				row._weapon = ItemStack.new(item, 1, 0)
+				check(row.called(row._weapon).begins_with(NamesKo.VOWS[id]) and UiText.width(row.called(row._weapon)) <= WornPanel.NAME_ROOM, "%s in its row" % row.called(row._weapon))
+				check(UiText.width(NamesKo.FIRST_NAMED.format({"weapon": NamesKo.item_of_deed(item, 0, id, class_id)})) <= Hud.note_room(Vector2i(480, 270)), "%s: said in one line" % item)
+		# The card in the bag and in hand, with everything it may have to say: the next deed stands on it.
+		var bag: Inventory = p.inventory
+		for id: StringName in Config.FIRST_NAMES:
+			for worn: bool in [false, true]:
+				for rival: StringName in [&"", Combat.class_weapon(class_id), silver] as Array[StringName]:
+					bag.slots.fill(null)
+					bag.slots[0] = ItemStack.new(Element.variant(iron, Element.FIRE), 1, 0)
+					if worn:
+						bag.slots[0].durability = bag.slots[0].max_durability() / 2
+					bag.slots[1] = ItemStack.new(rival, 1, 0) if not rival.is_empty() else null
+					var card: InfoCard.Content = InfoCard.of_gear(bag.slots[0], bag, p, [] as Array[WorldData.Chest], id)
+					check(card.says(NamesKo.FIRST_NEXT.format({"asks": NamesKo.vow_asks(id, class_id)})), "%s %s beside %s: its card tells of %s" % [iron, "worn" if worn else "whole", rival, id])
+					check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BAG_MAX_H - 2 * UiText.LINE, "%s: and is no taller than it may be" % iron)
+		bag.slots[0] = ItemStack.new(silver, 1, 0)
+		check(not InfoCard.of_gear(bag.slots[0], bag, p, [] as Array[WorldData.Chest], A).says(NamesKo.FIRST_NEXT.format({"asks": NamesKo.vow_asks(A, class_id)})), "%s: not on the silver one's" % class_id)
+		# The card of the weapon's row: all five known, the longest there is.
+		var v: Vow = Vow.new()
+		v.names.assign(Config.FIRST_NAMES)
+		var last: InfoCard.Content = InfoCard.of_names(v, ItemStack.new(iron, 1, 0), class_id, &"")
+		check(last.says(NamesKo.FIRST_DONE.format({"asks": NamesKo.vow_asks(S, class_id)})) and last.says(NamesKo.hint("rename")), "%s: what was done, and how to turn" % class_id)
+		var bare: InfoCard.Content = InfoCard.of_names(Vow.new(), ItemStack.new(iron, 1, 0), class_id, A)
+		check(bare.says(NamesKo.FIRST_NEXT.format({"asks": NamesKo.vow_asks(A, class_id)})) and not bare.says(NamesKo.hint("rename")), "%s: no name yet: only what gives one" % class_id)
+		row.free()
+		p.free()
+	ItemDB.set_trial(false)
+
+
+func _open(flags: PackedStringArray = ["--test-no-spawns"]) -> Main:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=Firsts", "--character=Smith", "--class=paladin"]) + flags)
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(1)
+	main.player.local_input = false
+	main.ensure_combat(Config.MAP_DUNGEON)
+	return main
+
+
+func _quit(main: Main) -> void:
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+func _hold(main: Main, item: StringName) -> void:
+	main.player.inventory.slots[main.player.inventory.selected] = ItemStack.new(item, 1, 0)
+
+
+func _said(main: Main, text: String) -> int:
+	return Array(main.hud._note_texts).count(text)
+
+
+func _word(id: StringName, item: StringName = &"sword_t1") -> String:
+	return NamesKo.FIRST_NAMED.format({"weapon": NamesKo.item_of_deed(item, 0, id, "paladin")})
+
+
+## Goes to test room `room` with `item` in hand (the room itself gives him his iron weapon).
+func _go(main: Main, room: String, item: StringName) -> void:
+	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=" + room])))
+	main.player.inventory.slots.fill(null)
+	_hold(main, item)
+
+
+## Fights the ambush of test room "ambush" out with `item` in hand: each falls as it comes.
+func _beat(main: Main, a: Arena, item: StringName) -> void:
+	var before: int = a.ambush.beaten
+	a.ambush.places[0].rest = 0
+	_go(main, "ambush", item)
+	for t: int in 20 * 60:
+		main.player.vitals.hp = Config.PLAYER_HP_MAX
+		main._physics_process(TICK)
+		if a.ambush.beaten > before:
+			main._physics_process(TICK)  # the look at what was done comes before the arenas' step: a tick later
+			return
+		for h: HereticSim in a.heretics:
+			if h.alive() and a.ambush.came.has(h):
+				a.hit_heretic(h, 999, main.player.get_instance_id())
+	check(false, "setup: the ambush was beaten")
+
+
+## The three below, each to its true end in the game: with another weapon no name, with the iron one its name, once; then the file.
+func _check_dungeon() -> void:
+	var main: Main = await _open([])
+	var a: Arena = main.arenas[Config.MAP_DUNGEON]
+	main.travel(Config.MAP_DUNGEON)
+	main._physics_process(TICK)
+	a.heretics.clear()
+	_beat(main, a, &"sword")
+	check(main.vow.names.is_empty(), "with the plain sword: no name")
+	_beat(main, a, &"sword_t2")
+	check(main.vow.names.is_empty(), "nor with the silver one")
+	_beat(main, a, &"sword_t1")
+	check_eq([main.vow.names, _said(main, _word(A))], [[A] as Array[StringName], 1], "with the iron one: its name, said")
+	check(main._vow_unsaved or main.character.vow.names.has(A), "and for the file at once, not at the next save")
+	check(main.hud.next_deed == C, "and the next to tell of")
+	_beat(main, a, &"sword_t1")
+	check_eq(main.vow.names, [A] as Array[StringName], "once")
+	# The rest of one gave up because every way in was shut: beaten, and no name.
+	main.vow.names.clear()
+	a.ambush.beaten += 1
+	a.ambush.shut_out = Config.AMBUSH_SHUT_OUT
+	main._physics_process(TICK)
+	check(main.vow.names.is_empty(), "who shut them out has beaten nobody")
+	a.ambush.shut_out = 0
+	# What the arena has only from later on had not been at nought before: nothing was done.
+	var chapel: Chapel = a.chapel
+	a.chapel = null
+	main._physics_process(TICK)
+	a.chapel = chapel
+	main._physics_process(TICK)
+	check(main.vow.names.is_empty(), "a chapel come to be known is none broken off")
+
+	# The chapel: prayed to the end it is nothing; the priest dead before that it is.
+	a.heretics.clear()
+	a.chapel._over()
+	_go(main, "chapel", &"sword_t1")
+	main._physics_process(TICK)
+	main._physics_process(TICK)
+	check(a.chapel.prayed > 0, "setup: they pray, and he saw it")
+	a.chapel.prayed = Config.CHAPEL_PRAYER_TICKS
+	main._physics_process(TICK)
+	main._physics_process(TICK)
+	check(a.chapel.prayed == -1 and main.vow.names.is_empty(), "the prayer done: nothing")
+	a.heretics.clear()
+	a.chapel._over()
+	_go(main, "chapel", &"sword_t1")
+	main._physics_process(TICK)
+	main._physics_process(TICK)
+	# A bottle in his hand as it ends: the sword beside it is the weapon he has.
+	main.player.inventory.slots[main.player.inventory.selected] = ItemStack.new(&"potion_healing", 1, 0)
+	var beside: int = (main.player.inventory.selected + 1) % main.player.inventory.hotbar_size
+	main.player.inventory.slots[beside] = ItemStack.new(&"sword_t1", 1, 0)
+	main.player.inventory.slots[beside].durability = 0
+	a.hit_heretic(a.chapel.priest, 999, main.player.get_instance_id())
+	main._physics_process(TICK)
+	main._physics_process(TICK)
+	check_eq([a.chapel.broken, main.vow.names], [1, [C] as Array[StringName]], "broken off, a bottle in his hand and the sword broken: it counts")
+
+	# The leader: the first time and called back.
+	a.heretics.clear()
+	main.player.inventory.slots.fill(null)
+	_hold(main, &"sword")
+	var f: BossFight = a.boss
+	main.player.teleport(f.sim.home + Vector2(0, 60))
+	f.wake([main.player] as Array[Player])
+	f.frozen = true
+	main._physics_process(TICK)
+	f.hit(f.sim.hp, main.player.get_instance_id())
+	main._physics_process(TICK)
+	check_eq([f.defeated(), main.vow.names], [true, [C] as Array[StringName]], "the leader with the plain sword: no name")
+	main.player.teleport(f.sim.home + Vector2(0, 2000))
+	main.player.inventory.add(ItemDB.MONEY, 80)
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.RELIC
+	main.open_crafting(at)
+	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(Config.CALL_LEADER)))
+	main.close_crafting()
+	_hold(main, &"sword_t1_earth")
+	main.player.teleport(f.sim.home + Vector2(0, 60))
+	f.wake([main.player] as Array[Player])
+	f.frozen = true
+	main._physics_process(TICK)
+	f.hit(f.sim.hp, main.player.get_instance_id())
+	main._physics_process(TICK)
+	check_eq([main.vow.names, _said(main, _word(L))], [[C, L] as Array[StringName], 1], "called back and beaten in iron: his name, without the element's")
+
+	# In a session nothing counts, and what was won in it is not made up for after it.
+	var role: NetSession.Role = main.net.role
+	main.net.role = NetSession.Role.HOST
+	main._watch_firsts()
+	check(main.hud.next_deed.is_empty(), "in a session the card tells of none")
+	a.ambush.beaten += 1
+	main._watch_firsts()
+	main.net.role = role
+	main._watch_firsts()
+	check_eq(main.vow.names, [C, L] as Array[StringName], "nothing counts there, nor afterwards")
+	check(main.save_now("test"), "saved")
+	_quit(main)
+	main = await _open()
+	check_eq([main.vow.names, main.vow.goes_by(&"sword_t1", "paladin")], [[C, L] as Array[StringName], L], "opened again: both, the last one shown")
+	main.vow.names.clear()
+	main.save_now("test")
+	_quit(main)
+
+
+## The two above: the priest's death stops a procession for a name, the morning does not; the last shrine and not the ones before it.
+func _check_surface() -> void:
+	var main: Main = await _open([])
+	var a: Arena = main.arenas[Config.MAP_SURFACE]
+	main.day_clock.set_ticks(DayClock.ticks_for("night"))
+	_hold(main, &"sword_t1")
+	main._physics_process(TICK)
+	check(a.procession != null and FirstDeed.shrines(a) > 1, "setup: a surface with its shrines")
+	_go(main, "procession", &"sword_t1")
+	main._physics_process(TICK)
+	check(a.procession.priest != null and FirstDeed.tonight(a, 1, true), "setup: they come by")
+	a.procession.night_over()
+	main._physics_process(TICK)
+	main._physics_process(TICK)
+	check(main.vow.names.is_empty() and a.procession.beaten == 0, "their night over: nothing")
+	a.heretics.clear()
+	_go(main, "procession", &"sword_t1")
+	main._physics_process(TICK)
+	a.heretics.clear()
+	main._physics_process(TICK)
+	main._physics_process(TICK)
+	check(a.procession.priest == null and a.procession.beaten == 0 and main.vow.names.is_empty(), "the priest gone from the map alive: nothing")
+	_go(main, "procession", &"sword_t1")
+	main._physics_process(TICK)
+	var priest: HereticSim = a.procession.priest
+	if check(priest != null, "setup: they come by again"):
+		a.hit_heretic(priest, 9999, main.player.get_instance_id())
+		a.hit_heretic(priest, 9999, main.player.get_instance_id())
+	for i: int in 5:
+		main._physics_process(TICK)
+	check_eq([a.procession.beaten, main.vow.names, _said(main, _word(P))], [1, [P] as Array[StringName], 1], "the priest felled: the name")
+	check(not FirstDeed.tonight(a, 1, true), "and none comes any more tonight")
+
+	var up: Array[int] = a.spread.standing_shrines()
+	for i: int in up.size():
+		check(not main.vow.names.has(S), "%d of %d still stand: not yet" % [up.size() - i, up.size()])
+		for e: EditLog.WorldEdit in a.damage_ash_shrine(up[i], Config.ASH_SHRINE_HP):
+			main.world.apply_edit(e)
+		main._physics_process(TICK)
+	check_eq([main.vow.names, _said(main, _word(S))], [[P, S] as Array[StringName], 1], "the last one down: the name")
+	main.vow.names.clear()
+	main._look_for_next()
+	check_eq(main.hud.next_deed, A, "without a shrine the card tells of what is below")
+	check(main.save_now("test"), "saved")
+	_quit(main)
+	# Opened again with none standing: that was done before, and is no news.
+	main = await _open()
+	_hold(main, &"sword_t1")
+	for i: int in 3:
+		main._physics_process(TICK)
+	check(FirstDeed.shrines(main.arenas[Config.MAP_SURFACE]) == 0 and main.vow.names.is_empty(), "a world whose shrines lie in ruins: no name for it")
+	_quit(main)
+	SaveWorldTest._remove_dir(_dir)
+	# Which evening: the day one comes, till the evening has begun; then only one that was called.
+	main = await _open()
+	a = main.arenas[Config.MAP_SURFACE]
+	var day: int = 1
+	while not Procession.comes(main.world_seed(), day):
+		day += 1
+	check(FirstDeed.tonight(a, day, false) and not FirstDeed.tonight(a, day, true) and not FirstDeed.tonight(a, day + 1, false), "the day it comes, till dusk")
+	check(not FirstDeed.tonight(null, day, false), "no surface: none")
+	_quit(main)
+
+
+## As the iron weapon is made, in the gear window, over the hotbar; a click turns the name of the weapon that is shown.
+func _check_shown() -> void:
+	var main: Main = await _open()
+	var bag: Inventory = main.player.inventory
+	bag.add(&"ingot_iron", 6)
+	bag.add(&"planks", 4)
+	main._look_for_next()
+	var made: String = NamesKo.FIRST_MADE.format({"asks": NamesKo.vow_asks(main.hud.next_deed, "paladin")})
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.ANVIL
+	main.open_crafting(at)
+	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(&"sword_t1")))
+	check(bag.count_of(&"sword_t1") == 1 and _said(main, made) == 1, "made: told that what he does first with it is its name: %s" % [main.hud._note_texts])
+	main.vow.names.assign([A])
+	main.hud._note_texts.clear()
+	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(&"sword_t1")))
+	check(bag.count_of(&"sword_t1") == 2 and not Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains(NamesKo.FIRST_MADE.get_slice("{", 0))), "with a name already: not again")
+	main.close_crafting()
+	main.vow.names.clear()
+	bag.slots.fill(null)
+	_hold(main, &"sword_t1")
+	main.hud.set_open(true)
+	main.hud._process(TICK)
+	var row: Rect2i = main.hud.worn.named()
+	check(row.has_area(), "no name yet: the weapon's row has a card")
+	main.hud.hover_at(Vector2(row.get_center()))
+	var next: String = NamesKo.FIRST_NEXT.format({"asks": NamesKo.vow_asks(main.hud.next_deed, "paladin")})
+	check(main.hud.card_now().says(next), "it tells what gives one")
+	main.hud.hover_at(Vector2(-1, -1))
+	check(main.hud.card_now().says(next), "and so does the weapon's own, in hand")
+	main.vow.names.assign([A, FEW, C])
+	main.hud._process(TICK)
+	main.hud._part_clicked(Vector2(row.get_center()))
+	check_eq([main.vow.goes_by(&"sword_t1", "paladin"), main.vow.names], [A, [FEW, C, A] as Array[StringName]], "a click takes the other of the iron one's")
+	main.hud._held_key = "x"
+	main.hud._text_key()
+	check_eq(main.hud._held_name, NamesKo.item_of_deed(&"sword_t1", 0, A, "paladin"), "taken in hand it is called by it")
+	bag.slots.fill(null)
+	main.turn_name()
+	check_eq(main.vow.names, [FEW, C, A] as Array[StringName], "with no weapon at all there is nothing to turn")
+	main.vow.names.clear()
+	_quit(main)
+
+
+## Near the sleeping leader's room, once, and only who has a weapon it could be put on and no earth.
+func _check_door() -> void:
+	for row: Array in [[[&"sword_t1"], 1], [[&"sword"], 0], [[&"sword_t1_earth"], 0], [[&"sword_t1_fire", &"sword_t1_earth"], 0], [[&"sword_t1_fire"], 1], [[&"bow_t1"], 0]]:
+		var things: Array = row[0]
+		var times: int = row[1]
+		var main: Main = await _open()
+		var f: BossFight = main.arenas[Config.MAP_DUNGEON].boss
+		main.player.inventory.slots.fill(null)
+		for i: int in things.size():
+			var id: StringName = things[i]
+			main.player.inventory.slots[i] = ItemStack.new(id, 1, 0)
+		main.travel(Config.MAP_DUNGEON)
+		main._physics_process(TICK)
+		check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "%s: not on the way" % [things])
+		main.player.teleport(f.sim.home + Vector2(0, 60))
+		for i: int in 3:
+			main._physics_process(TICK)
+		check_eq(_said(main, NamesKo.LEADER_EARTH), times, "%s: at his door" % [things])
+		if times > 0:
+			main.hud._note_texts.clear()
+			main.player.teleport(f.sim.home + Vector2(0, 2000))
+			main._physics_process(TICK)
+			main.player.teleport(f.sim.home + Vector2(0, 60))
+			main._physics_process(TICK)
+			check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "once")
+		_quit(main)
+		SaveWorldTest._remove_dir(_dir)

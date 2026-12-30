@@ -3392,10 +3392,13 @@ func _forget_stale_vow() -> void:
 		vow.drop()
 
 
-## The player's silver weapon goes by the next of its names, in a session too: it is only his own to see. The next save keeps it.
+## The player's weapon goes by the next of its names, in a session too: it is only his own to see. The next save keeps it.
 func turn_name() -> void:
-	vow.turn()
-	print("EVENSONG_VOW named %s of %d" % [vow.shown(), vow.known().size()])
+	var s: ItemStack = WornPanel.weapon(player)
+	if s == null:
+		return
+	vow.turn(s.id, player.class_id())
+	print("EVENSONG_VOW named %s of %d" % [vow.goes_by(s.id, player.class_id()), vow.of_item(s.id, player.class_id()).size()])
 
 
 ## The vows that may be taken with a call here: those not yet done. The tomb's: alone, while the tomb is empty, and its row stays after it was taken.
@@ -3644,6 +3647,39 @@ func _watch_afresh() -> void:
 	if named:
 		hud.note(NamesKo.AFRESH_NAMED.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
 	hud.note(NamesKo.afresh_done(progress.day, before), Config.NOTE_GOAL_MS)
+
+
+## What he does for the first time in iron (FirstDeed), alone only so far; and the one of them his weapon's card tells of, looked for anew now and then.
+var _firsts: FirstDeed = FirstDeed.new()
+
+
+func _watch_firsts() -> void:
+	if _in_session():
+		_firsts.forget()
+		hud.next_deed = &""
+		return
+	for id: StringName in _firsts.done(arenas):
+		_done_first(id)
+	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
+		_look_for_next()
+
+
+func _look_for_next() -> void:
+	var a: Arena = arenas.get(Config.MAP_SURFACE)
+	hud.next_deed = FirstDeed.next(vow.names, current_map, FirstDeed.tonight(a, sky_day(), day_clock.phase() != DayClock.Phase.DAY), FirstDeed.shrines(a))
+
+
+## Deed `id` is done: a name, if the weapon he has now is his iron one (broken or not) and he has not got it yet.
+func _done_first(id: StringName) -> void:
+	var s: ItemStack = WornPanel.weapon(player)
+	if s == null or not Vow.is_iron(s.id, player.class_id()) or not vow.done_first(id):
+		return
+	_vow_unsaved = true
+	print("EVENSONG_VOW first %s" % id)
+	var after: float = VOW_HEARD_AFTER[Config.CALL_LEADER if id == FirstDeed.LEADER else Config.TOMB_ROOT]
+	Sfx.later(after, &"vow_kept")
+	hud.note(NamesKo.FIRST_NAMED.format({"weapon": NamesKo.item_of_deed(Element.plain(s.id), s.grade, id, player.class_id())}), Config.NOTE_GOAL_MS)
+	_look_for_next()
 
 
 ## The vow of the day `id` was kept: what it gives goes into the bag, or to his feet if that is full, and with it into the files.
@@ -4676,6 +4712,7 @@ func _guide_tick() -> void:
 	_watch_tomb_vow(tomb_was)
 	_watch_day_vow()
 	_watch_afresh()
+	_watch_firsts()
 	_note_procession()
 	_note_pack()
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
@@ -5030,6 +5067,10 @@ func _watch_leader() -> void:
 	player.show_head_name(NamesKo.get_out() if first_dodge.shown else "", first_dodge.shown, UiText.GOLD)
 	if progress == null or progress.boss_defeated:
 		return
+	if not _earth_told and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \
+			and f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) and wants_earth(player.inventory, player.class_id()):
+		_earth_told = true
+		hud.note(NamesKo.LEADER_EARTH, Config.NOTE_GOAL_MS)
 	if player.vitals.alive():
 		if f != null and f.room != null and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
@@ -5045,6 +5086,17 @@ func _watch_leader() -> void:
 				hud.note(NamesKo.hold_out(_leader_lack), Config.NOTE_GOAL_MS)
 	elif _ticks_run <= _leader_until:
 		_leader_fell = true
+
+
+## Whether he was told, at the door of the first leader, that earth hurts him more (Config.ELEMENT_EARTH_BOSS_PCT): once each time the world is opened.
+var _earth_told: bool = false
+
+
+## Whether a weapon of `class_id` in `inv` could have an element and none of them has earth.
+static func wants_earth(inv: Inventory, class_id: String) -> bool:
+	var mine: Array[ItemStack] = Gear.all_of(inv).filter(func(s: ItemStack) -> bool:
+		return s != null and Gear.base(s.id) == Combat.class_weapon(class_id) and Gear.tier(s.id) >= 1)
+	return not mine.is_empty() and not mine.any(func(s: ItemStack) -> bool: return Element.of(s.id) == Element.EARTH)
 
 
 ## What bag `inv` wants the most for the leader: the potions, then armour (&"": it has both).
@@ -6516,6 +6568,9 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
 		if first:
 			_first_silver(o.item)
+		if Vow.is_iron(o.item, player.class_id()) and vow.goes_by(o.item, player.class_id()).is_empty() and not r.is_repair() and not r.enchants():
+			_look_for_next()
+			hud.note(NamesKo.FIRST_MADE.format({"asks": NamesKo.vow_asks(hud.next_deed, player.class_id())}), Config.NOTE_GOAL_MS)
 		_say_move(r)
 	else:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])

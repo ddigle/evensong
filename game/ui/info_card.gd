@@ -351,9 +351,11 @@ static func _damage(s: ItemStack, who: Player) -> int:
 ## An item stack held, in the bag or in a chest, for the holder of `inv`: with what it would change (Gear.rival), which takes the place of the
 ## stations it goes to and of a durability line it says again (not of one about to break). BAG_MAX_H with the two rows of a chest's click under it: the
 ## third blow goes first (third_line), then who uses it, then the item's own words. A material: what it makes (Crafting.makes, `chests` those beside
-## the open station), the first of all to go; a worn piece: what repairs it (note_of).
-static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Array[WorldData.Chest] = []) -> Content:
+## the open station), the first of all to go; a worn piece: what repairs it (note_of). `next`: the deed to do with it next (next_name).
+static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Array[WorldData.Chest] = [], next: StringName = &"") -> Content:
 	var c: Content = of_stack(s, who)
+	var deed: String = next_name(s.id, who.class_id(), next) if who != null else ""
+	c.line(deed)
 	if inv != null:
 		var made: Array[Array] = Crafting.makes(s.id, who.class_id() if who != null else "", inv, chests)
 		if test_own and who != null:
@@ -366,7 +368,7 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:
 		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
-	var spare: PackedStringArray = [third_line(s, who), with_hat(s, inv)]
+	var spare: PackedStringArray = [third_line(s, who), with_hat(s, inv), deed]
 	if rows.size() > 1:
 		c.leave_out([_used_line(s)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
@@ -444,17 +446,26 @@ static func of_bare(part: StringName, inv: Inventory) -> Content:
 	return c
 
 
-## The weapon's row in the worn gear's panel: the deed `weapon` goes by, what that was, and the other names it may have.
-static func of_names(vow: Vow, weapon: ItemStack, class_id: String) -> Content:
-	var c: Content = Content.new(NamesKo.item_of_deed(Element.plain(weapon.id), weapon.grade, vow.shown(), class_id), weapon.id)
-	c.line(NamesKo.DEED_DONE.format({"asks": NamesKo.vow_asks(vow.shown(), class_id)}))
-	if Config.AFRESH_NAMES.has(vow.shown()) and vow.fewest > 0:
+## The weapon's row in the worn gear's panel: the deed `weapon` goes by, what that was, the one to be done next in iron (`next`: FirstDeed.next, on the iron
+## one), and the other names it may have.
+static func of_names(vow: Vow, weapon: ItemStack, class_id: String, next: StringName = &"") -> Content:
+	var by: StringName = vow.goes_by(weapon.id, class_id)
+	var c: Content = Content.new(NamesKo.item_of_deed(Element.plain(weapon.id), weapon.grade, by, class_id), weapon.id)
+	if not by.is_empty():
+		c.line((NamesKo.FIRST_DONE if Config.FIRST_NAMES.has(by) else NamesKo.DEED_DONE).format({"asks": NamesKo.vow_asks(by, class_id)}))
+	if Config.AFRESH_NAMES.has(by) and vow.fewest > 0:
 		c.line(NamesKo.AFRESH_FEWEST.format({"n": vow.fewest}))
-	var others: Array = vow.known().filter(func(id: StringName) -> bool: return id != vow.shown()).map(func(id: StringName) -> String: return NamesKo.VOWS[id])
+	c.line(next_name(weapon.id, class_id, next))
+	var others: Array = vow.of_item(weapon.id, class_id).filter(func(id: StringName) -> bool: return id != by).map(func(id: StringName) -> String: return NamesKo.VOWS[id])
 	if not others.is_empty():
 		c.line(NamesKo.DEED_OTHERS % ", ".join(others), UiText.DIM)
 		c.line(NamesKo.hint("rename"), UiText.DIM)
 	return c
+
+
+## On `class_id`'s iron weapon: what done with it gives it its next name (`next`: FirstDeed.next; "" on anything else).
+static func next_name(item: StringName, class_id: String, next: StringName) -> String:
+	return NamesKo.FIRST_NEXT.format({"asks": NamesKo.vow_asks(next, class_id)}) if not next.is_empty() and Vow.is_iron(item, class_id) else ""
 
 
 ## The slot beside the hotbar: the worn piece it shows (Gear.frailest), or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).

@@ -34,6 +34,8 @@ var _look_in: int = 0
 var _held: int = 0
 ## Said to come and not yet heard of again.
 var _owed: bool = false
+## How many of them were stopped by the priest's death (FirstDeed), and not by the morning or a light.
+var beaten: int = 0
 ## How many guards have left. What the world's file had of tonight's, till the first step here goes on from it (_resume).
 var _gone: int = 0
 var _file: WorldSave.ProcessionRecord = null
@@ -121,6 +123,7 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if priest == null:
 		return none
 	if not priest.alive() or not a.heretics.has(priest):
+		beaten += int(not priest.alive())
 		return _stop()
 	return _pray(a)
 

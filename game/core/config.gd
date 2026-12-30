@@ -1832,6 +1832,9 @@ const DAY_VOWS: Dictionary[StringName, Dictionary] = {
 const DAY_EVERY: int = 2
 ## PROVISIONAL: how many of them, on whatever days, give the silver weapon a name (as a kept vow does): no row of days is asked, a missed one costs nothing.
 const DAY_NAMES: Dictionary[int, StringName] = {5: &"worn_in", 12: &"unchanging"}
+## What is done for the first time with the iron weapon of one's class in hand (FirstDeed; ○ 총괄, docs/design/gear-late.md "철 무기의 이름"): each gives a name
+## both that weapon and the silver one may go by. PROVISIONAL, which five they are. The ids are in the character files.
+const FIRST_NAMES: Array[StringName] = [&"first_ambush", &"first_chapel", &"first_leader", &"first_procession", &"first_shrines"]
 ## Begun again with empty hands (Afresh; ○ docs/design/gear-late.md, "빈손으로 다시"): the boss whose fall ends it, and the names that come with it, each with the
 ## most days it may take (0 = any). PROVISIONAL: nobody measured how many days one who knows the way needs (the first leader is no goal: he stands six minutes
 ## from the start, docs/design/balance.md). The ids are in the character files.
