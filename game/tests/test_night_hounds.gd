@@ -19,7 +19,12 @@ func run() -> Array[String]:
 	_check_day()
 	_check_walks_off()
 	_check_shut_in()
+	_check_too_many()
+	_check_who_goes()
 	_check_in_turn()
+	_check_in_peace()
+	_check_night_again()
+	_check_round_the_village()
 	_check_by_a_fence()
 	_check_search_dropped()
 	_check_others_stay()
@@ -252,6 +257,176 @@ func _check_shut_in() -> void:
 		var land: Arena = K.game_arena(SurfaceGen.generate(1, Config.MAP_SIZE, kind), K.pinned("day"))
 		ps[0].sim_position = Vector2(1024, 900)
 		check_eq(Arena._in_picture(ps[0].sim_position - Vector2(0, 600), land._pictures(ps)), kind == Village.Kind.RIVER, "600 px north, village %d" % kind)
+
+
+## R83: of the night's own too the day keeps no more than its cap, though all of them are in a picture: those too many walk out of it first, nobody
+## vanishes in it and nobody else moves. With a pack among them no others go in its stead.
+func _check_too_many() -> void:
+	for pack: int in [0, 3]:
+		var a: Arena = _arena(1, "day")
+		var ps: Array[Player] = _player(a)
+		ps[0].sim_position = a.safe.center + Vector2(0, 40)
+		for i: int in a.cap() + 3:
+			var c: Vector2i = _free_at(a, 200.0 + 12.0 * i)
+			a.spawn_heretic(Arena.spawn_feet(c), HereticSim.HOUND if i < pack else HereticSim.KNIFE)
+		var at: Dictionary[int, Vector2] = {}
+		var home: Dictionary[int, Vector2] = {}
+		for h: HereticSim in a.heretics:
+			home[h.id] = h.pos
+		check(a.heretics.all(func(h: HereticSim) -> bool: return Arena._in_picture(h.pos, a._pictures(ps))), "all in his picture")
+		a.spawning = true
+		var in_sight: int = 0
+		var lit: int = 0
+		for t: int in 60 * 60:
+			at.clear()
+			for h: HereticSim in a.heretics:
+				at[h.id] = h.pos
+				lit += int(not Combat.box_outside_light(a.data, a.safe, h.pos))
+			a.step(ps)
+			for id: int in at:
+				if not a.heretics.any(func(h: HereticSim) -> bool: return h.id == id):
+					in_sight += int(Arena._in_picture(at[id], a._pictures(ps)))
+		check(a.alive_heretics() == a.cap() and in_sight == 0 and lit == 0, "%d hounds: %d left of a cap of %d, %d vanished in his sight, %d in the light" % [
+			pack, a.alive_heretics(), a.cap(), in_sight, lit])
+		check(_hounds(a).is_empty() and a.heretics.all(func(h: HereticSim) -> bool: return home.has(h.id) and h.pos.distance_to(home[h.id]) < 16.0 and not h.going_off),
+			"%d hounds: the others stayed where they were" % pack)
+
+
+func _sent(a: Arena) -> Array[HereticSim]:
+	return a.heretics.filter(func(h: HereticSim) -> bool: return h.sent_off)
+
+
+## Who of those in the picture goes: as many as are too many and not on their way already (the pack is), whoever has set out before the farthest;
+## and one that is too many no more turns back.
+func _check_who_goes() -> void:
+	var a: Arena = _arena(1, "day")
+	var ps: Array[Player] = _player(a)
+	ps[0].sim_position = a.safe.center + Vector2(0, 40)
+	for i: int in a.cap() + 1:
+		a.spawn_heretic(Arena.spawn_feet(_free_at(a, 200.0 + 12.0 * i)), HereticSim.KNIFE)
+	a.leave_by_day(ps)
+	var first: Array[HereticSim] = _sent(a)
+	check_eq(first.size(), 1, "one too many goes")
+	var goes: HereticSim = first[0]
+	var far: float = ps[0].sim_position.distance_to(goes.pos)
+	check(a.heretics.all(func(h: HereticSim) -> bool: return ps[0].sim_position.distance_to(h.pos) <= far), "the farthest")
+	goes.march.append(goes.pos + Vector2(40, 0))  # the night's
+	for t: int in 200:
+		if not goes.going_off or goes.march.is_empty():
+			a.step(ps)
+	check(goes.going_off and not goes.march.is_empty() and not Arena._in_picture(goes.march[-1], a._pictures(ps)), "it is on its way out, not on the night's")
+	var near: HereticSim = null
+	for h: HereticSim in a.heretics:
+		if near == null or ps[0].sim_position.distance_to(h.pos) < ps[0].sim_position.distance_to(near.pos):
+			near = h
+	goes.sent_off = false
+	near.sent_off = true
+	a.leave_by_day(ps)
+	check(near.sent_off and not goes.sent_off, "who has set out goes on, though another is farther")
+	near.sent_off = false
+	goes.sent_off = true
+	goes.going_off = true
+	goes.march.append(goes.pos)
+	a.remove_heretics([near.id])
+	a.leave_by_day(ps)
+	check(not goes.sent_off and not goes.going_off and goes.march.is_empty(), "one that is too many no more turns back")
+	var hound: HereticSim = a.spawn_heretic(Arena.spawn_feet(_free_at(a, 200.0)), HereticSim.HOUND)
+	a.leave_by_day(ps)
+	check(hound.alive() and _sent(a).is_empty(), "with a hound over the cap nobody goes in its stead")
+
+
+## One of too many goes for nobody it sees on its way, but for who strikes it; once he is out of its reach it goes on. Gone, it leaves nothing and is no kill.
+func _check_in_peace() -> void:
+	for sent: bool in [true, false]:
+		var a: Arena = _arena(1, "day")
+		a.spawning = false  # nobody comes, and nobody is counted (leave_by_day)
+		var ps: Array[Player] = _player(a)
+		var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(_free_at(a, 260.0)), HereticSim.KNIFE)
+		ps[0].sim_position = h.pos + Vector2(60, 0)
+		for turn: int in 32:
+			if Movement.can_stand(a.data, ps[0].sim_position) and Combat.line_clear(a.data, Combat.body_point(h.pos), Combat.body_point(ps[0].sim_position)):
+				break
+			ps[0].sim_position = h.pos + Vector2(60, 0).rotated(TAU * (turn + 1) / 32.0)
+		h.sent_off = sent
+		var chased: bool = false
+		for t: int in 90:
+			a.step(ps)
+			chased = chased or h.has_target
+		check_eq(chased, not sent, "sent off %s: it goes for whom it sees" % sent)
+		if not sent:
+			continue
+		check(h.going_off, "it is leaving")
+		ps[0].sim_position = h.pos + (ps[0].sim_position - h.pos).limit_length(60.0)
+		a.hit_heretic(h, 1, ps[0].get_instance_id())
+		for t: int in 60:
+			a.step(ps)
+			chased = chased or h.has_target
+		check(chased, "struck, it is after him")
+		ps[0].sim_position = Vector2(100, 100) if h.pos.x > 1000.0 else Vector2(1900, 1400)
+		for t: int in Config.HERETIC_ALERT_TICKS + 60:
+			a.step(ps)
+		check(not h.has_target and h.sent_off, "and lets him go")
+		var drops: int = a.data.drops.size()
+		a.heretics.append_array(_crowd(a, a.cap()))
+		check_eq(a.leave_by_day(ps), 1, "out of his picture it is gone")
+		check(not a.heretics.has(h) and a.stat("killed") == 0 and a.data.drops.size() == drops and a.drops_due.is_empty(), "no kill, and nothing left behind")
+
+
+## The night come again it is a foe like any, whether it had left or not.
+func _check_night_again() -> void:
+	var a: Arena = _arena(1, "night")
+	a.spawning = false
+	var ps: Array[Player] = _player(a)
+	var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(_free_at(a, 260.0)), HereticSim.KNIFE)
+	h.sent_off = true
+	for turn: int in 32:
+		ps[0].sim_position = h.pos + Vector2(60, 0).rotated(TAU * turn / 32.0)
+		if Movement.can_stand(a.data, ps[0].sim_position) and Combat.line_clear(a.data, Combat.body_point(h.pos), Combat.body_point(ps[0].sim_position)):
+			break
+	for t: int in Config.HERETIC_RETARGET_TICKS + 2:
+		a.step(ps)
+	check(h.has_target, "by night one that was to leave goes for whom it sees")
+
+
+## `n` more, by the map's corner.
+func _crowd(a: Arena, n: int) -> Array[HereticSim]:
+	var out: Array[HereticSim] = []
+	for i: int in n:
+		var h: HereticSim = HereticSim.new()
+		h.id = 9000 + i
+		h.pos = Vector2(110, 110)
+		h.home = h.pos
+		out.append(h)
+	return out
+
+
+## Over a morning nobody who leaves walks through the altar's light, nor through the village from without.
+func _check_round_the_village() -> void:
+	for kind: Village.Kind in [Village.Kind.OAK, Village.Kind.RIVER]:
+		var d: WorldData = SurfaceGen.generate(2, Config.MAP_SIZE, kind)
+		d.progress = WorldProgress.new()
+		var a: Arena = K.game_arena(d, K.pinned("day"))
+		var ps: Array[Player] = _player(a)
+		ps[0].sim_position = a.safe.center + Vector2(0, 40)
+		var homes: Rect2i = Village.rect(d)
+		for i: int in a.cap() + 5:  # above it, so that many a shortest way off leads through
+			for turn: int in 200:
+				var c: Vector2i = Vector2i(homes.position.x + (i * 7 + turn * 3) % homes.size.x, homes.position.y - 2 - turn % 4)
+				if a.stands_ok(Arena.spawn_feet(c), [] as Array[Player]) and not a.heretics.any(func(h: HereticSim) -> bool: return h.pos == Arena.spawn_feet(c)):
+					a.spawn_heretic(Arena.spawn_feet(c), HereticSim.KNIFE)
+					break
+		a.spawning = true
+		var within: int = 0
+		var lit: int = 0
+		var went: int = 0
+		for t: int in 60 * 90:
+			a.step(ps)
+			for h: HereticSim in a.heretics:
+				went = maxi(went, int(h.going_off))
+				within += int(h.going_off and homes.has_point(Aim.feet_cell(h.pos)))
+				lit += int(not Combat.box_outside_light(d, a.safe, h.pos))
+		check(went == 1 and within == 0 and lit == 0 and a.alive_heretics() == a.cap(), "village %d: %d ticks in it, %d in the light, %d left of a cap of %d" % [
+			kind, within, lit, a.alive_heretics(), a.cap()])
 
 
 ## One looks for its way off at a time; and one shut in, which looks in vain again and again, does not keep another from its turn.

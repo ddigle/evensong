@@ -57,8 +57,9 @@ var aside: int = 0
 ## The way out of a raised altar's light round what stands in the straight one (Arena._walk_out_of_light), looked for once each time.
 var way_out: PackedVector2Array = []
 var way_sought: bool = false
-## By day (not saved): whether a hound of the night is on its way off, after nobody (Arena._walk_off), its search for the way, and whether the last one
-## found none.
+## By day (not saved): whether it is one of too many (Arena.leave_by_day), and whether it is on its way off, after nobody (Arena._walk_off: the night's
+## hounds too), its search for the way, and whether the last one found none.
+var sent_off: bool = false
 var going_off: bool = false
 var way_off: Movement.Search = null
 var shut_in: bool = false

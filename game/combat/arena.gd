@@ -765,8 +765,8 @@ static func edge_wait_ticks() -> int:
 
 ## R83 (the human picked the 12-11 report's "새벽에 이단 물러남": the night's extra heretics and elites stayed all day): by day on the surface,
 ## while more than the day's cap are up, those with no target that nobody's picture may show (_pictures) leave (are removed), the elites first,
-## then the farthest, down to the cap; the night's hounds (R116) all of them, and they walk out of the pictures by themselves (_walk_off). Arena.step runs
-## it once a spawn interval.
+## then the farthest, down to the cap; the night's hounds (R116) all of them. The hounds, and as many of the others as are too many still, walk
+## out of the pictures by themselves (_walk_off). Arena.step runs it once a spawn interval.
 ## Returns how many left.
 func leave_by_day(players: Array[Player]) -> int:
 	if map_id != Config.MAP_SURFACE or day == null or night_now() or players.is_empty():
@@ -774,27 +774,46 @@ func leave_by_day(players: Array[Player]) -> int:
 	var over: int = alive_heretics() - cap()
 	var ids: Array[int] = []
 	var away: Array[Array] = []  # [rank, id]: the elites first, then the farthest
+	var seen: Array[Array] = []  # the same of those in a picture, who is on his way already before all
+	var hounds: int = 0  # on their way, still in one
 	var shown: Array[Rect2] = _pictures(players)
 	for h: HereticSim in heretics:
 		if not h.alive() or h.has_target or h.state not in [HereticSim.State.IDLE, HereticSim.State.RETURN]:
 			continue
-		if _in_picture(h.pos, shown):
-			continue
+		var in_sight: bool = _in_picture(h.pos, shown)
 		if h.kind == HereticSim.HOUND:
-			ids.append(h.id)
+			if in_sight:
+				hounds += 1
+			else:
+				ids.append(h.id)
 			continue
 		var near: float = INF
 		for p: Player in players:
 			near = minf(near, p.sim_position.distance_to(h.pos))
-		away.append([near + (100000.0 if h.elite else 0.0), h.id])
+		var rank: float = near + (100000.0 if h.elite else 0.0)
+		if in_sight:
+			seen.append([rank + (1000000.0 if h.sent_off else 0.0), h.id])
+		else:
+			away.append([rank, h.id])
 	away.sort_custom(_ranked_first)
+	seen.sort_custom(_ranked_first)
 	for row: Array in away.slice(0, maxi(over - ids.size(), 0)):
 		var id: int = row[1]
 		ids.append(id)
 	var gone: int = remove_heretics(ids)
 	if gone > 0:
 		count("left_by_day", gone)
+	var sent: Array = seen.slice(0, maxi(over - gone - hounds, 0)).map(func(row: Array) -> int: return row[1])
+	for h: HereticSim in heretics:
+		_send_off(h, sent.has(h.id))
 	return gone
+
+
+## `h` is one of too many by day, or no more (another left): then it turns back.
+static func _send_off(h: HereticSim, on: bool) -> void:
+	if h.sent_off and not on and h.going_off:
+		_no_way_off(h)
+	h.sent_off = on
 
 
 static func _no_way_off(h: HereticSim) -> void:
@@ -803,15 +822,20 @@ static func _no_way_off(h: HereticSim) -> void:
 	h.march.clear()
 
 
-## ● R116 "밤의 지상": whether the day sends `h` off, a hound the night left (leave_by_day's other conditions).
+## Whether the day sends `h` off: a hound the night left (● R116 "밤의 지상"), or one of too many (leave_by_day's other conditions).
 func _day_sends_off(h: HereticSim) -> bool:
-	return h.kind == HereticSim.HOUND and map_id == Config.MAP_SURFACE and day != null and not night_now()
+	return (h.kind == HereticSim.HOUND or h.sent_off) and map_id == Config.MAP_SURFACE and day != null and not night_now()
+
+
+## Whether `h`, one of too many that is after nobody, leaves `p` be: it goes for nobody anew but who strikes, poisons or taunts it. (A hound of the
+## night goes for whom it sees.)
+func _goes_in_peace(h: HereticSim, p: Player) -> bool:
+	return h.sent_off and not h.has_target and _day_sends_off(h) and not (h.alert_ticks > 0 and h.alert_by == p.get_instance_id()) and not h.taunted()
 
 
 ## One tick of one the day sends off that is after nobody: on the shortest way to where nobody's picture may show it, never through the light (nor, as
 ## the lands are, through the village from without); the search for it takes some ticks, and one looks at a time (many people may see the whole map: each
-## would look over all of it). It does not look for prey otherwise than ever: whoever comes in its sight, or strikes it, has it after him, and after that
-## it goes again.
+## would look over all of it). A hound goes for whoever comes in its sight, any for who strikes it (_goes_in_peace), and after that it goes again.
 func _walk_off(h: HereticSim, players: Array[Player]) -> void:
 	_set_state(h, HereticSim.State.IDLE)
 	if not h.going_off:
@@ -1477,7 +1501,7 @@ func pick_target(h: HereticSim, players: Array[Player]) -> Player:
 
 
 func can_target(h: HereticSim, p: Player) -> bool:
-	if not p.vitals.alive() or not _in_sight(h, p):
+	if not p.vitals.alive() or not _in_sight(h, p) or _goes_in_peace(h, p):
 		return false
 	return Config.HERETIC_ENTERS_LIGHT or not in_light(p.sim_position)
 
