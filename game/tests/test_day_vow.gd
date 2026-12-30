@@ -468,6 +468,7 @@ func _pack(main: Main) -> Roamers:
 	for i: int in Config.ROAM_PACK:
 		r.others.append(a.spawn_heretic(Arena.spawn_feet(r.stops[0].get_center() + Vector2i(i + 1, 0)), HereticSim.HOUND, false))
 	r.packs += 1
+	r.den = Roamers.dens(a.data, r.stops)[0] if Roamers.may_come(a.data) else Rect2i()
 	return r
 
 
@@ -511,11 +512,13 @@ func _check_pack() -> void:
 	check(main.vow.begun, "another: begun again")
 	var ice: int = p.inventory.count_of(&"crystal_ice")
 	var packs: int = r.beaten
+	main.hud._note_texts.clear()
 	a.hit_heretic(r.lead, 9999)
 	r.step(a, [p] as Array[Player])
 	check(r.beaten == packs + 1 and r.lead == null, "the leader fell: one beaten")
 	main._watch_day_vow()
 	check(main.vow.taken.is_empty() and main.vow.days == 1 and p.inventory.count_of(&"crystal_ice") == ice + 1, "won")
+	check(_said(main, "무리의 굴:") and _said(main, "오늘의 차림을 해냈습니다"), "where they come from and what he did, both still to be read: %s" % [main.hud._note_texts])
 	# Struck down before any of them saw him: won all the same, and not in what it forbids.
 	for drinks: bool in [false, true]:
 		main.world_progress().day += Config.DAY_EVERY
@@ -537,7 +540,7 @@ func _check_dens() -> void:
 	var main: Main = await _open("Dens")
 	main.player.inventory.add(&"sword_t2", 1)
 	var d: WorldData = main.worlds[Config.MAP_DUNGEON2].data
-	var dens: Array[Rect2i] = QuietRooms.roams(d.world_seed, d.size, d.map_id)
+	var dens: Array[Rect2i] = Roamers.dens(d, QuietRooms.roams(d.world_seed, d.size, d.map_id))  # not the tomb's room
 	if not check(dens.size() > 1 and Roamers.may_come(d), "setup: dens") or not _take(main, DRY_PACK):
 		_quit(main)
 		return
@@ -672,7 +675,8 @@ func _check_begun_before() -> void:
 		a.hit_heretic(lead, 9999)
 		r.step(a, tick)
 		main._watch_day_vow()
-		check_eq([main.vow.days, main.hud._note_texts.is_empty()], [days + int(how == "whole"), how != "whole"], "%s: whether it was kept, and a word (%s)" % [how, main.hud._note_texts])
+		var words: Array = Array(main.hud._note_texts).filter(func(t: String) -> bool: return not t.begins_with("무리의 굴:"))  # that is said whatever he took
+		check_eq([main.vow.days, words.is_empty()], [days + int(how == "whole"), how != "whole"], "%s: whether it was kept, and a word (%s)" % [how, main.hud._note_texts])
 		if how == "whole":
 			break
 		r = _pack(main)
