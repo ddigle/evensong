@@ -6,10 +6,16 @@ extends RefCounted
 ## offered he can keep with what he has, and nobody is told of one he did not take. Alone only so far: a session shows no row and counts nothing.
 ## This is what can be asked of a world and a bag; Main._watch_day_vow follows the fight.
 
-## Of the table, from the day's place in it on, the first that `may` (id -> bool) allows (&"" = none). So the day's stays the same as long as he can keep
+## Those of the table that still have their days (not "off").
+static func offered(table: Dictionary[StringName, Dictionary] = Config.DAY_VOWS) -> Array[StringName]:
+	return table.keys().filter(func(id: StringName) -> bool: return not table[id].has("off"))
+
+
+## Of `ids`, from the day's place in them on, the first that `may` (id -> bool) allows (&"" = none). So the day's stays the same as long as he can keep
 ## it, and where he can keep them all no two days running have the same.
-static func pick(world_seed: int, day: int, may: Callable) -> StringName:
-	var ids: Array = Config.DAY_VOWS.keys()
+static func pick(world_seed: int, day: int, may: Callable, ids: Array[StringName] = offered()) -> StringName:
+	if ids.is_empty():
+		return &""
 	var from: int = posmod(hash([world_seed, 11]) + day, ids.size())
 	for i: int in ids.size():
 		var id: StringName = ids[(from + i) % ids.size()]
@@ -50,19 +56,41 @@ static func is_there(id: StringName, d: WorldData, a: Arena) -> bool:
 	return not QuietRooms.ambushes(d.world_seed, d.size, d.map_id).is_empty()
 
 
-## Whether the player at `at` is near enough to that fight to be told what he took: a few steps from a room that can be sprung, or a pack is heard.
-static func near(id: StringName, a: Arena, at: Vector2) -> bool:
+## Whether the player at `at` is near enough to that fight to be told what he took: a few steps from a room that can be sprung, or a pack is heard (one that
+## counts: `from`, first).
+static func near(id: StringName, a: Arena, at: Vector2, from: int) -> bool:
 	if Vow.boss_of(id) == Config.DAY_PACK:
-		return a.roamers != null and a.roamers.lead != null and a.roamers.lead.pos.distance_to(at) * Config.ROAM_CARRY < Sfx.REACH_PX
+		return a.roamers != null and a.roamers.lead != null and number(id, a) >= from and a.roamers.lead.pos.distance_to(at) * Config.ROAM_CARRY < Sfx.REACH_PX
 	return a.ambush != null and a.ambush.places.any(func(p: Ambush.Place) -> bool:
 		return p.rest <= 0 and p.floor.grow(Config.VOW_TELL_TILES).has_point(Aim.feet_cell(at)))
 
 
-## Whether it is fought now: the ambush from the first steps heard on, the pack from the first of them that is after somebody.
+## How many of its fights there were in `a`, the last one with them: that one's number.
+static func number(id: StringName, a: Arena) -> int:
+	if Vow.boss_of(id) == Config.DAY_AMBUSH:
+		return a.ambush.sprung if a.ambush != null else 0
+	return a.roamers.packs if a.roamers != null else 0
+
+
+## The first of them that counts for who takes the vow now: an ambush sprung before that never does, nor a pack that somebody has hurt already.
+static func first(id: StringName, a: Arena) -> int:
+	if a == null:
+		return 0
+	return number(id, a) + int(Vow.boss_of(id) == Config.DAY_AMBUSH or not _whole(a.roamers))
+
+
+## Whether the pack is there with all of them alive and unhurt.
+static func _whole(r: Roamers) -> bool:
+	return r != null and r.lead != null and r.others.size() == Config.ROAM_PACK \
+		and ([r.lead] + r.others).all(func(h: HereticSim) -> bool: return h.alive() and h.hp >= h.max_hp())
+
+
+## Whether it is fought now: the ambush from the first steps heard on, the pack from the first of them that is after somebody or hurt.
 static func fought(id: StringName, a: Arena) -> bool:
 	if Vow.boss_of(id) == Config.DAY_AMBUSH:
 		return a.ambush != null and a.ambush.on
-	return a.roamers != null and a.roamers.lead != null and ([a.roamers.lead] + a.roamers.others).any(func(h: HereticSim) -> bool: return h.alive() and h.has_target)
+	return a.roamers != null and a.roamers.lead != null and (not _whole(a.roamers)
+		or ([a.roamers.lead] + a.roamers.others).any(func(h: HereticSim) -> bool: return h.has_target))
 
 
 ## Nothing of it is left to fight: the ambush over, the pack's leader gone. They may lose him meanwhile, and find him again: it is still the same fight.

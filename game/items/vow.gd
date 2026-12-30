@@ -34,21 +34,26 @@ func drop() -> void:
 ## The taken one was kept: its name is the character's.
 func keep() -> void:
 	names.erase(taken)
-	names.append(taken)
+	_gain(taken)
 	drop()
+
+
+## Name `id` is the character's, if the file has room for one more; whether that is news.
+func _gain(id: StringName) -> bool:
+	if id.is_empty() or names.has(id) or names.size() >= CharacterSave.GIFTS_MAX:
+		return false
+	names.append(id)
+	return true
 
 
 ## The vow of the day was kept in world `world_name` on its day `day`; whether that gave the character a name (Config.DAY_NAMES).
 func keep_day(world_name: String, day: int) -> bool:
 	drop()
-	days += 1
+	days = mini(days + 1, CharacterSave.FIT_MAX)
 	day_world = world_name
 	day_done = day
 	var name: StringName = Config.DAY_NAMES.get(days, &"")
-	if name.is_empty() or names.has(name):
-		return false
-	names.append(name)
-	return true
+	return _gain(name)
 
 
 func done_on(world_name: String, day: int) -> bool:
