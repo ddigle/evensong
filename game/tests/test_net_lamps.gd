@@ -11,6 +11,8 @@ func run() -> Array[String]:
 	await _check_together()
 	await _check_night()
 	await _check_file()
+	await _check_villagers()
+	await _check_the_last_alone()
 	return failures
 
 
@@ -261,4 +263,99 @@ func _check_file() -> void:
 	var now: WorldData = r.surface.data
 	check(_wild(now).size() > 0 and _wild(now) == _wild(d), "and brings the same: %d, alone %d" % [_wild(now).size(), _wild(d).size()])
 	check_eq(_wild(g.surface.data), _wild(now), "to the guest too")
+	_free_rig(r)
+
+
+static func _who(e: LampEvening) -> Array:
+	return e.errands.map(func(x: LampHelp.Errand) -> Array: return [x.id, x.lamp, x.from, x.at, x.until, x.cells])
+
+
+## Such an evening without rain, `done` of them behind the village.
+func _dry_evening(done: int) -> Rig:
+	var r: Rig = _evening()
+	var world_seed: int = r.surface.data.world_seed
+	while not Weather.rains(world_seed, _day).is_empty():
+		_day = LampEvening.next(world_seed, _day + 1)
+	r.host.world_progress().day = _day
+	r.host.world_progress().tales[LampHelp.KEY] = done
+	return r
+
+
+## The villagers go out too (LampHelp): each machine has the same ones on the same ways, who comes late too; theirs burn for all, and the last may be one of theirs.
+func _check_villagers() -> void:
+	var r: Rig = _dry_evening(LampHelp.AFTER)
+	await await_frames(1)
+	var p: WorldProgress = r.host.world_progress()
+	var its: LampEvening = r.s.lamps
+	var a: Client = _join(r, 101, "archer", null, false)
+	var on_a: LampEvening = LampEvening.new()
+	var all: Dictionary = {a: on_a}
+	_go(r, 10, all)
+	check(on_a.posts.is_empty() and LampHelp.comes(a.surface.data, _day), "before it begins the guest knows that they come")
+	_go(r, 50, all)
+	if not check(its.errands.size() >= 4 and _who(on_a) == _who(its), "who goes where is the same there: %s, %s" % [_who(its), _who(on_a)]):
+		return
+	var ats: Array = its.errands.map(func(x: LampHelp.Errand) -> int: return x.at)
+	var first: LampHelp.Errand = its.errands[ats.find(ats.min())]
+	_go(r, first.at - r.host.day.ticks - 2, all)
+	check(its.out.has(first.lamp) and on_a.out.has(first.lamp), "it is not there yet")
+	_go(r, 2 * r.delay + 10, all)
+	check(its.by == {first.lamp: first.id} and on_a.by == its.by and on_a.fresh == [first.lamp], "its lamp burns on both, and is known to be its: %s, %s" % [its.by, on_a.by])
+
+	var b: Client = _join(r, 102, "miner", null, false)
+	var on_b: LampEvening = LampEvening.new()
+	all[b] = on_b
+	_go(r, 2 * r.delay + 8, all)
+	check(_who(on_b) == _who(its) and on_b.out == its.out and on_b.fresh.is_empty(), "who comes late has them on the same ways, and no news of what burns: %s" % [_who(on_b)])
+
+	# a player is at the lamp of one of them first, and lights all that are nobody's: the last is a villager's
+	var ma: NetMember = hm(r, a)
+	var last_at: int = ats.max()
+	var taken: LampHelp.Errand = its.errands[ats.find(last_at)]
+	var free: Array = its.waiting.filter(func(i: int) -> bool: return not its.errands.any(func(x: LampHelp.Errand) -> bool: return x.lamp == i))
+	for i: int in [taken.lamp] + free:
+		_asks(r, ma, i)
+		_go(r, 20, all)
+	check(ma.ops_refused.is_empty() and free.size() >= LampHelp.LEFT and not its.waiting.is_empty(), "setup: some of theirs are still to come: %s" % [its.waiting])
+	_go(r, last_at - r.host.day.ticks + 2 * r.delay + 10, all)
+	check(p.marked(WorldProgress.MARK_LAMPS) and p.tale(LampHelp.KEY) == LampHelp.AFTER + 1, "the last was one of theirs: all are lit, and it counts")
+	check(not its.by.has(taken.lamp) and its.by.size() == its.errands.size() - 1 and on_a.by == its.by, "the one he took is his: %s, %s" % [its.by, on_a.by])
+	for c: Client in all:
+		var seen: LampEvening = all[c]
+		check(seen.waiting.is_empty() and not LampEvening.awaits(c.surface.data, _day) and c.s.client.bad_tally + c.s.bad_messages == 0, "each guest knows it")
+	_free_rig(r)
+
+
+## The evening that was the last they had to be shown: nobody is out on it, for who comes late either, and from the next day on each guest knows that they come.
+func _check_the_last_alone() -> void:
+	var r: Rig = _dry_evening(LampHelp.AFTER - 1)
+	await await_frames(1)
+	var p: WorldProgress = r.host.world_progress()
+	var a: Client = _join(r, 101, "archer", null, false)
+	var on_a: LampEvening = LampEvening.new()
+	var all: Dictionary = {a: on_a}
+	_go(r, 60, all)
+	check(r.s.lamps.errands.is_empty() and on_a.errands.is_empty(), "they do not come yet")
+	var visit: VillagerTalk.Visit = VillagerTalk.Visit.new()
+	visit.among_others = true
+	visit.hears_of_lamps(a.s.client.progress)
+	for i: int in 9:
+		_asks(r, hm(r, a), i)
+		_go(r, 20, all)
+	var b: Client = _join(r, 102, "miner", null, false)
+	var on_b: LampEvening = LampEvening.new()
+	all[b] = on_b
+	_go(r, 2 * r.delay + 8, all)
+	check(p.tale(LampHelp.KEY) == LampHelp.AFTER and p.marked(WorldProgress.MARK_LAMPS), "setup: the last it took")
+	check(on_b.total == 9 and on_b.errands.is_empty() and a.s.client.progress.tale(LampHelp.KEY) == 0, "who comes now sees none of them out")
+	visit.hears_of_lamps(a.s.client.progress)
+	check_eq(visit.tells_of_promise(), "", "no word of it yet")
+	_dawn(r)
+	_go(r, 2 * r.delay + 8, all)
+	check(all.keys().all(func(c: Client) -> bool: return c.s.client.progress.tale(LampHelp.KEY) == LampHelp.AFTER), "the next day each guest knows")
+	visit.hears_of_lamps(a.s.client.progress)
+	check_eq([visit.tells_of_promise(), visit.tells_of_promise()], [NamesKo.LAMPS_PROMISE_ALL, ""], "whoever he meets first says so, once")
+	var late: VillagerTalk.Visit = VillagerTalk.Visit.new()
+	late.hears_of_lamps(b.s.client.progress)
+	check_eq(late.tells_of_promise(), "", "who came when it was so already hears nothing of it")
 	_free_rig(r)

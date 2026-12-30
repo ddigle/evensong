@@ -2350,7 +2350,10 @@ func step_folk() -> void:
 		folk.rain_at(_rains_today())
 		if visit != null:
 			visit.today = sky_day()
-			visit.lamps_together = not _in_session() and LampEvening.awaits(world.data, visit.today) and LampHelp.comes(world.data, visit.today)
+			visit.among_others = _in_session()
+			if net.role == NetSession.Role.CLIENT:
+				visit.hears_of_lamps(world_progress())
+			visit.lamps_together = LampEvening.awaits(world.data, visit.today) and LampHelp.comes(world.data, visit.today)
 			# no word of it once they are out themselves
 			visit.lamps_tonight = day_clock.ticks < (LampEvening.FROM if visit.lamps_together else LampEvening.UNTIL) and LampEvening.awaits(world.data, visit.today)
 			visit.stars_tonight = visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
@@ -2433,7 +2436,6 @@ var _lamps_said: int = -1  # the day he was told on
 func step_lamps() -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	var data: WorldData = land.data if land != null else null
-	lamp_evening.alone = not _in_session()
 	if not net.is_host():  # the session's is stepped there (SessionHost._step_day)
 		var told: int = net.client.lamps_on(sky_day()) if net.role == NetSession.Role.CLIENT and net.client != null else LampEvening.OWN
 		lamp_evening.step(data, sky_day(), day_clock.ticks, told)
@@ -2478,7 +2480,7 @@ func _tell_lamps() -> void:
 	if last and folk != null:
 		for n: int in VillagerTalk.IDS.size():
 			folk.hop(VillagerTalk.IDS[n], n * 6)
-		if visit != null and not _in_session() and world_progress().tale(LampHelp.KEY) == LampHelp.AFTER:
+		if visit != null and net.role != NetSession.Role.CLIENT and world_progress().tale(LampHelp.KEY) == LampHelp.AFTER:
 			visit.lamps_promised = true
 			var by: StringName = folk.near(player.sim_position, Vector2.ZERO, true, Config.VILLAGER_WELCOME_HELLO_PX)
 			if not by.is_empty():  # else whoever he meets next (Visit.tells_of_promise): most lamps stand far from where they are by then
