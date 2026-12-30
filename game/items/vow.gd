@@ -6,7 +6,8 @@ extends RefCounted
 ## brought back with one too (Config.TOMB_ROOT): kept from the tomb's opening on, in its room (Main._watch_tomb_vow). Nothing here adds
 ## damage or defence. It is this machine's own, in a session too (Main._watch_vow, _watch_vow_in_session, _vow_won): nobody else is told of it. The character
 ## file keeps it (CharacterSave "deeds"). The vow of the day (DayVow) is one more of these, on a fight that is no boss's.
-## What a character did who began again with empty hands (Afresh) is kept here too: it gives names as well.
+## What a character did who began again with empty hands (Afresh) is kept here too: it gives names as well, and so does what he did first in iron (FirstDeed).
+## Those last ones his iron weapon goes by too (names_it).
 
 ## The deeds done; the last this build knows is the one shown: the last done, or the one chosen since (turn).
 var names: Array[StringName] = []
@@ -86,7 +87,8 @@ func next_name() -> int:
 
 ## Those this build has a name for.
 func known() -> Array[StringName]:
-	return names.filter(func(id: StringName) -> bool: return Config.VOWS.has(id) or Config.DAY_NAMES.values().has(id) or Config.AFRESH_NAMES.has(id))
+	return names.filter(func(id: StringName) -> bool: return Config.VOWS.has(id) or Config.DAY_NAMES.values().has(id) or Config.AFRESH_NAMES.has(id) \
+		or Config.FIRST_NAMES.has(id))
 
 
 func shown() -> StringName:
@@ -94,9 +96,24 @@ func shown() -> StringName:
 	return all[-1] if not all.is_empty() else &""
 
 
-## The next of its names is the one shown: the one not shown for the longest, so that each has its turn.
-func turn() -> void:
-	var all: Array[StringName] = known()
+## The one of them `item` goes by in the hands of `class_id` (&"" = none): the last that it may.
+func goes_by(item: StringName, class_id: String) -> StringName:
+	var all: Array[StringName] = of_item(item, class_id)
+	return all[-1] if not all.is_empty() else &""
+
+
+func of_item(item: StringName, class_id: String) -> Array[StringName]:
+	return known().filter(func(id: StringName) -> bool: return names_it(item, class_id, id))
+
+
+## Deed `id` was done in iron for the first time; whether that is news.
+func done_first(id: StringName) -> bool:
+	return _gain(id)
+
+
+## The next of the names `item` may have is the one shown: the one not shown for the longest, so that each has its turn.
+func turn(item: StringName, class_id: String) -> void:
+	var all: Array[StringName] = of_item(item, class_id)
 	if all.size() > 1:
 		names.erase(all[0])
 		names.append(all[0])
@@ -180,9 +197,14 @@ static func holding(id: StringName, p: Player) -> Array:
 	return []
 
 
-## Whether `item` goes by a deed's name in the hands of `class_id`: its own silver weapon, whatever element is on it.
-static func names_it(item: StringName, class_id: String) -> bool:
-	return not item.is_empty() and Element.plain(item) == silver(class_id)
+## Whether `item` may go by the name of deed `id` in the hands of `class_id`: his own silver weapon by any, his iron one by what is done in iron
+## (Config.FIRST_NAMES); whatever element is on them.
+static func names_it(item: StringName, class_id: String, id: StringName) -> bool:
+	return not item.is_empty() and (Element.plain(item) == silver(class_id) or Config.FIRST_NAMES.has(id) and is_iron(item, class_id))
+
+
+static func is_iron(item: StringName, class_id: String) -> bool:
+	return Element.plain(item) == StringName(String(Combat.class_weapon(class_id)) + "_t1")
 
 
 static func silver(class_id: String) -> StringName:

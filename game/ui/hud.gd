@@ -1087,7 +1087,7 @@ func _text_key() -> String:
 		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
 		if held != _held_key:
 			if not _held_key.is_empty():  # not on the first look: the name shows on a change
-				_held_name = NamesKo.item_of_deed(s.id, s.grade, vow.shown(), player.class_id() if player != null else "") if s != null else ""
+				_held_name = _name_held(s)
 				_held_until = now + Config.HELD_NAME_MS
 			_held_key = held
 	_sounds()
@@ -1432,7 +1432,7 @@ func card_now() -> InfoCard.Content:
 				c.line(chest.stay_hint(stack), UiText.DIM)
 			return c
 	if stack != null:
-		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests)  # none but at a station
+		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests, next_deed)  # none but at a station
 		if slot >= inventory.hotbar_size:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
@@ -1447,13 +1447,19 @@ func card_now() -> InfoCard.Content:
 	if not worn.part_at(hover_point).is_empty():
 		return worn.part_card(worn.part_at(hover_point))
 	if Rect2(worn.named()).has_point(hover_point):
-		return InfoCard.of_names(vow, worn._weapon, player.class_id())
+		return InfoCard.of_names(vow, worn._weapon, player.class_id(), next_deed)
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "move", "raise", "call"])
 	if shop.is_open():
 		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who(), shop.day), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
-	return InfoCard.of_gear(held, inventory, _who()) if held != null else null
+	return InfoCard.of_gear(held, inventory, _who(), [] as Array[WorldData.Chest], next_deed) if held != null else null
+
+
+## What the weapon or thing taken in hand is called over the hotbar.
+func _name_held(s: ItemStack) -> String:
+	var class_id: String = player.class_id() if player != null else ""
+	return NamesKo.item_of_deed(s.id, s.grade, vow.goes_by(s.id, class_id), class_id) if s != null else ""
 
 
 ## The player the HUD is of (null: none now).
@@ -1495,6 +1501,7 @@ func _refresh_worn() -> void:
 		worn.hide_panel()
 		return
 	worn.vow = vow
+	worn.next_deed = next_deed
 	# Wide key names lift it (skill_text_lift): what a death wears is left out then, whatever is on, or it would come and go with the gear.
 	worn.show_for(player, worn_at(inventory.hotbar_size, view_size()), skill_text_lift(inventory.hotbar_size, view_size()) == 0)
 
@@ -1591,6 +1598,8 @@ func boss_key() -> String:
 var vow_line: String = ""
 ## The deeds the player's silver weapon may go by (Main's own), the one it goes by said when it comes into the hand.
 var vow: Vow = Vow.new()
+## The deed in iron to tell of next on that weapon's card (FirstDeed.next; Main's, &"": none).
+var next_deed: StringName = &""
 
 
 ## M12a: the boss bar (Main, every tick offline): `ratio` of its HP (< 0 = hide it), its phase and whether it is exposed;

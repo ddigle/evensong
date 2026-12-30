@@ -511,12 +511,14 @@ const CALL_SHARE_LEFT: String = "{class}의 몫이 {boss}가 섰던 자리에 �
 
 ## The vows (Vow; docs/design/gear-late.md). PROVISIONAL, every word: the name a deed gives the weapon and what the vow asks.
 const VOWS: Dictionary[StringName, String] = {&"few_wounds": "온전한", &"stepped_aside": "비켜선", &"short_night": "재빠른",
-	&"dry_flask": "목마른", &"remembers_iron": "소박한", &"unburied": "살아 나온", &"worn_in": "길든", &"unchanging": "변함없는", &"empty_handed": "빈손의", &"unstopped": "거침없는"}
+	&"dry_flask": "목마른", &"remembers_iron": "소박한", &"unburied": "살아 나온", &"worn_in": "길든", &"unchanging": "변함없는", &"empty_handed": "빈손의", &"unstopped": "거침없는",
+	&"first_ambush": "매복을 이긴", &"first_chapel": "기도를 끊은", &"first_leader": "지도자를 꺾은", &"first_procession": "행렬을 막은", &"first_shrines": "사당을 허문"}
 const VOW_ASKS: Dictionary[StringName, String] = {
 	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "{seconds}초 안에, 아슬아슬하게 {near}번 비키고 이기기",
 	&"short_night": "{seconds}초 안에 이기기", &"dry_flask": "병과 음식 없이, {blows}번까지만 맞고 이기기", &"remembers_iron": "철 장비만 지니고, {blows}번까지만 맞고 이기기",
 	&"unburied": "방을 나서지 않고, {blows}번까지만 맞고 이기기", &"worn_in": "오늘의 차림을 {days}번 해내기", &"unchanging": "오늘의 차림을 {days}번 해내기",
-	&"empty_handed": "빈손으로 새 월드에서 {boss} 이기기", &"unstopped": "빈손으로 새 월드에서 {most}일 안에 {boss} 이기기"}
+	&"empty_handed": "빈손으로 새 월드에서 {boss} 이기기", &"unstopped": "빈손으로 새 월드에서 {most}일 안에 {boss} 이기기",
+	&"first_ambush": "던전의 매복 이기기", &"first_chapel": "던전의 기도 끊기", &"first_leader": "이단의 지도자 꺾기", &"first_procession": "행렬의 사제 잡기", &"first_shrines": "사당 모두 부수기"}
 const VOW_ROW: String = "다짐 · %s"
 const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 다시 못 겁니다"
@@ -569,6 +571,11 @@ const AFRESH_FEWEST: String = "가장 빠른 기록 {n}일"
 const AFRESH_OFFER: String = "빈손으로 들어가면 {boss} 이기기까지의 날을 셉니다"
 const AFRESH_OFFER_AGAIN: String = "빈손으로 들어가면 날을 셉니다 · 가장 빠른 기록 {n}일"
 const DEED_DONE: String = "지킨 다짐: {asks}."
+## What was done first in iron (FirstDeed), every word PROVISIONAL: on the weapon's card; the one not yet done to tell of there; as the weapon is made; as it gets the name.
+const FIRST_DONE: String = "해낸 일: {asks}."
+const FIRST_NEXT: String = "다음 이름: {asks}"
+const FIRST_MADE: String = "이 무기로 처음 해낸 일이 이름이 됩니다 · {asks}"
+const FIRST_NAMED: String = "처음 해낸 일이 이름이 됐습니다 · {weapon}"
 const DEED_OTHERS: String = "다른 이름: %s"
 const VOW_KEPT: String = "다짐을 지켰습니다 · 은 무기의 새 이름: {weapon}"
 
@@ -662,7 +669,7 @@ static func vow_broken(id: StringName, why: String, r: FightRecord, who: int, cl
 
 ## Item `id` as deed `vow` names it in the hands of `class_id` (&"" = none, or one this build has no word for: the item's own name).
 static func item_of_deed(id: StringName, grade: int, vow: StringName, class_id: String) -> String:
-	return "%s %s" % [VOWS[vow], item(id, grade)] if VOWS.has(vow) and Vow.names_it(id, class_id) else item(id, grade)
+	return "%s %s" % [VOWS[vow], item(id, grade)] if VOWS.has(vow) and Vow.names_it(id, class_id, vow) else item(id, grade)
 
 
 
@@ -935,6 +942,7 @@ const HINT_FELL: String = "떨어뜨린 가방에 있습니다 · {where}"
 const LACKS_POTIONS: String = "회복 물약 셋이면 훨씬 오래 버팁니다 · 상인에게 {price}닢씩"
 const LACKS_HERBS: String = "{herb} {need}개면 {key} {mist}를 한 번 씁니다"
 const LACKS_ARMOR: String = "철 갑옷을 입으면 덜 아픕니다 · 모루나 상인에게서"
+const LEADER_EARTH: String = "땅을 입힌 무기는 지도자에게 더 셉니다 · 마법진에서 입힙니다"  # PROVISIONAL (FirstDeed's PR): once at his door
 const LACKS_DODGE: String = "땅의 표시가 다 차면 맞습니다 · 그 전에 {dash} 벗어나세요"
 ## Over his own head, the first time one lies under him (FirstDodge). PROVISIONAL words.
 const GET_OUT: String = "{key} 벗어나세요"
