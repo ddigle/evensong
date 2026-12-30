@@ -638,9 +638,30 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # no row left: both in the last one, the keys unsaid
 			c.blocks.pop_back()
 			c.reword(NamesKo.hint("craft"), NamesKo.hint("craft_or_many") if batch == null else NamesKo.batch(batch, not (sums and batch.spares)))  # Shift held: why it leaves off before what one click does
+	if not r.vow.is_empty() and not r.day:
+		vow_words(c, r, class_id)
 	if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # materials of three digits, each with its chest's share in a line of its own
 		c.leave_out([NamesKo.recipe_does(r)])
 	return c
+
+
+## The first line of the card `c` of a boss's vow, as much as it has the room for: what is asked, the name it gives, and that a broken one costs only that.
+## In a session (`shared`) what is asked more there goes before the last, which he hears as he takes the vow.
+static func vow_words(c: Content, r: Crafting.Recipe, class_id: String, shared: bool = false) -> void:
+	var does: String = NamesKo.recipe_does(r, class_id)
+	var brief: String = does if r.tomb else NamesKo.vow_does(NamesKo.VOW_DOES_SHORT, r, class_id)
+	var forms: PackedStringArray = [does, brief]
+	if shared:
+		var near: bool = Vow.number(r.vow, "near", class_id) > 0
+		for more: String in [NamesKo.VOW_SHARE_SHORT, NamesKo.VOW_SHARE] as Array[String]:
+			more = NamesKo.VOW_SHARE_NEAR if near else more
+			forms = PackedStringArray(["%s %s." % [does, more], "%s %s." % [brief, more]]) + forms
+	elif not r.tomb:
+		forms = PackedStringArray([NamesKo.vow_does(NamesKo.VOW_DOES_STILL, r, class_id), NamesKo.vow_does(NamesKo.VOW_DOES_SHORT_STILL, r, class_id)]) + forms
+	for words: String in forms:
+		c.blocks[0] = [[words, UiText.INK]]
+		if height_of(c, rows_of(c).size()) <= BESIDE_MAX_H:
+			return
 
 
 ## Playtest 12-11 (start-9): the skill slot `slot` (Skills.Slot) of class `class_id`: the skill's name and icon, what it does
