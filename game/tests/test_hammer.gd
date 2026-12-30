@@ -207,6 +207,7 @@ func _check_main() -> void:
 	main.craft_row(panel.recipes.find(Crafting.recipe(REPAIR)))
 	main.close_crafting()
 	check(panel.hammer == null, "the panel closed: over")
+	_check_new(main, at)
 	# The reward goes where he goes.
 	first.tempered = Config.HAMMER_KEEPS
 	inv.select(1)
@@ -240,6 +241,97 @@ func _check_main() -> void:
 	check(back >= 0, "the sword is back, without them")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## A new piece is as hot as a mended one, whatever it is; nothing else is. The blow is on that very piece, makes no other, and left alone costs nothing.
+func _check_new(main: Main, at: Crafting.StationAt) -> void:
+	for r: Crafting.Recipe in Crafting.recipes():
+		check_eq(Hammer.heats(r), r.station == Crafting.ANVIL and Gear.max_durability(r.output) > 0, "%s: hot or not" % r.id)
+	var inv: Inventory = main.player.inventory
+	var kept: Array[ItemStack] = inv.slots.duplicate()
+	var panel: CraftingPanel = main.hud.crafting
+	var told: PackedStringArray = []
+	for r: Crafting.Recipe in Crafting.recipes():
+		if not Hammer.heats(r) or r.is_repair() or Config.THIEF_GEAR.has(r.output):
+			continue
+		inv.clear()
+		for i: Crafting.Ingredient in r.inputs:
+			inv.add(i.item, 3 * i.count, i.grade)
+		main.open_crafting(at)
+		panel.selected = panel.recipes.find(r)
+		if panel.card(main.player).says(NamesKo.HAMMER_AFTER_MADE):
+			told.append(r.id)
+		inv.add(r.output, 1)
+		var older: ItemStack = inv.slots[inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == r.output)]
+		var row: int = panel.recipes.find(r)
+		if not check(row >= 0, "setup: a row for %s" % r.id):
+			continue
+		panel.selected = row
+		var card: InfoCard.Content = panel.card(main.player)
+		check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card fits" % r.id)
+		for t: int in [Config.HAMMER_FROM_TICKS - 1, Config.HAMMER_UNTIL_TICKS, Config.HAMMER_FROM_TICKS]:
+			var n: int = inv.count_of(r.output)
+			var had: Array[ItemStack] = inv.slots.duplicate()
+			main.craft_row(row)
+			if not check(inv.count_of(r.output) == n + 1 and panel.hammer != null and panel.hammer.piece != older and not had.has(panel.hammer.piece)
+					and inv.slots.has(panel.hammer.piece), "%s: made, and it is the new one that is hot" % r.id):
+				break
+			var made: ItemStack = panel.hammer.piece
+			check(panel.card().says(NamesKo.HAMMER_MADE) and not panel.card().says(NamesKo.HAMMER_MENDED), "%s: the card says it is made whatever comes" % r.id)
+			var left: int = inv.count_of(r.inputs[0].item)
+			PM.step_main(main, t)
+			main.craft_row(row)
+			check_eq([made.tempered, older.tempered], [Config.HAMMER_KEEPS if t == Config.HAMMER_FROM_TICKS else 0, 0], "%s: a press %d ticks on" % [r.id, t])
+			check(inv.count_of(r.output) == n + 1 and inv.count_of(r.inputs[0].item) == left, "%s: which makes and spends nothing" % r.id)
+			PM.step_main(main, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
+			check(panel.hammer == null, "%s: it cooled, the next press makes the next" % r.id)
+		main.close_crafting()
+	check(told.has(&"sword_t1") and told.has(&"armor_t1"), "the first gear's cards tell of the blow before it: %s" % " ".join(told))
+	inv.clear()
+	inv.add(&"ore_iron", 3)
+	inv.add(&"planks", 8)
+	inv.add(&"ingot_copper", 3)
+	inv.add(&"ingot_iron", 3)
+	main.open_crafting(at)
+	for id: StringName in [&"ingot_iron", &"relic_bench"] as Array[StringName]:
+		main.craft_row(panel.recipes.find(Crafting.recipe(id)))
+		check(panel.hammer == null, "%s: no gear, not hot" % id)
+	main.craft_row(panel.recipes.find(Crafting.recipe(&"sword_t1")))
+	main.close_crafting()
+	check(panel.hammer == null and inv.count_of(&"sword_t1") == 1, "the panel closed: over, the sword his")
+	inv.slots.assign(kept)
+
+
+## The same in a session: hot as it is asked for, though the bag has none yet; the host puts the uses on the one it made, and on none it did not make.
+func _check_new_asked(main: Main, m: NetMember, s: NetSession, role: NetSession.Role, who: String) -> void:
+	var bag: Inventory = m.player.inventory
+	var panel: CraftingPanel = main.hud.crafting
+	var r: Crafting.Recipe = Crafting.recipe(&"sword_t1")
+	for how: String in ["made", "refused"]:
+		bag.clear()
+		bag.add(&"sword_t1", 1)
+		var older: ItemStack = bag.stack_at(0)
+		older.tempered = 4
+		for i: Crafting.Ingredient in r.inputs:
+			bag.add(i.item, i.count)
+		_answer(main, m, role)
+		_wait(main, s, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
+		main.craft_row(panel.recipes.find(r))
+		check(panel.hammer != null and panel.hammer.recipe == r, "%s, new, %s: hot as it is asked for" % [who, how])
+		if how == "refused":
+			for slot: int in range(1, bag.size()):
+				bag.slots[slot] = null
+		_run(main, m, role)
+		_wait(main, s, Config.HAMMER_FROM_TICKS + 5)
+		main.hud._note_texts.clear()
+		main.craft_row(panel.recipes.find(r))
+		check_eq(_run(main, m, role), 1, "%s, new, %s: the blow is sent" % [who, how])
+		_wait(main, s, 1)
+		var uses: Array = Gear.all_of(main.player.inventory).filter(func(x: ItemStack) -> bool: return x != null and x.id == &"sword_t1").map(func(x: ItemStack) -> int: return x.tempered)
+		check_eq(uses, [4, Config.HAMMER_KEEPS] if how == "made" else [4], "%s, new, %s: on the one made, not on the one he had" % [who, how])
+		check_eq(main.hud._note_texts.has(NamesKo.hammered(&"sword_t1")), how == "made", "%s, new, %s: the note" % [who, how])
+	_wait(main, s, Main.BLOW_WAIT_TICKS + Config.HAMMER_REST_TICKS)
+	main.hud.clear_refusal()
 
 
 ## The same row in a session, on the host's own machine and on a guest's: Main asks (NetSession.local_ops), the host answers (SessionHost.run_frame) and
@@ -346,6 +438,7 @@ func _check_session(role: NetSession.Role) -> void:
 	check(panel.hammer == null, "%s: no iron, nothing hot" % who)
 	_run(main, m, role)
 	check_eq(main.hud.refused_now().is_empty(), false, "%s: and it is told why" % who)
+	_check_new_asked(main, m, s, role, who)
 	_check_made(main, m, s, role, who)
 	_check_many(main, m, s, role, who)
 	main.net.role = NetSession.Role.OFFLINE
@@ -394,7 +487,7 @@ func _check_made(main: Main, m: NetMember, s: NetSession, role: NetSession.Role,
 			_wait(main, s, 1)
 			check_eq(said.call(), int(how.begins_with("made")), "%s, %s %s: %s" % [who, id, how, main.hud._note_texts])
 			check_eq(bag.count_of(id), {"made": 1, "again": 2, "made late": 1, "refused": 1}.get(how, 0), "%s, %s %s: what the host made" % [who, id, how])
-			_wait(main, s, Config.HAMMER_REST_TICKS)
+			_wait(main, s, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
 			check_eq(said.call(), int(how.begins_with("made")), "%s, %s %s: once" % [who, id, how])
 
 
