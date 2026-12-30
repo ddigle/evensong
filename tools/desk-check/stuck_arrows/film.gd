@@ -2,7 +2,7 @@ extends SceneTree
 ## The arrows that stay where they stopped (Stuck3D). For list.txt; OUT/stuck_<map>_<what>.png:
 ##   ground: three in the ground round the player, for the question "what could you do with these arrows?" (nobody is to say: pick them up)
 ##   wall: one shot each of eight ways, till each stands      beside: one of his and one of a foe's in the air, one of each in the ground under them
-##   fight_4, fight_8: the last of ten seconds in which he shot every 40 ticks and a crossbow now and then, each staying 4 or 8 seconds
+##   fight_4, fight_8: the last of ten seconds in which he shot every 40 ticks and a crossbow now and then, each staying 4 or 8 seconds in a wall, half that in the ground
 ##   tree: in a trunk (on the land)      sign_<attack>_<tick>: under what a boss warns of (with --test-boss)
 ## Words, OUT/stuck_<map>.txt: what stands there, and the draw calls with none and with all 24.
 const EVERY: int = 40
