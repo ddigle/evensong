@@ -7,7 +7,7 @@ uniform vec3 ring : source_color = vec3(1.0, 0.95, 0.85);
 uniform vec3 prayer : source_color = vec3(1.0, 0.74, 0.28);
 uniform float burn = 1.45;
 // Over the light of the skills' pictures (lit 0..1, CastFx.lit) a sign hides this much of it, or its tint would drown in five players' gold; of bare
-// stones `bare`, which takes much from a floor in warm lamplight (the tint drowned there too) and next to nothing from one in the shade. Never both.
+// stones `bare`, much from a floor in warm lamplight, where the tint drowned too, and little from one in the shade. Never both.
 uniform float lit = 0.0;
 uniform float hides = 0.92;    // PROVISIONAL (by eye)
 uniform float bare = 0.75;    // PROVISIONAL (measured: desk-check crowd/faint.gd)
