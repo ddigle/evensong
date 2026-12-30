@@ -2170,7 +2170,8 @@ const HAMMER_NOW: String = "한 번 더!"
 const HAMMER_MENDED: String = "놓쳐도 다 고쳐졌습니다."
 const HAMMER_MADE: String = "놓쳐도 다 만들어졌습니다."
 ## On a new piece's card before it: one row, for a piece of gear leaves room for no more. How much it gives the note says.
-const HAMMER_AFTER_MADE: String = "빛나는 줄을 또 누르면 덜 닳음"  # with what it gives: "once more!" alone was read as the press that makes it; and with what shines
+## With what it gives: "once more!" alone was read as the press that makes it. The card is of the piece that wears less: its name in the row read worse.
+const HAMMER_AFTER_MADE: String = "빛날 때 또 누르면 덜 닳음"
 const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
 }
@@ -2314,8 +2315,13 @@ static func gear_low(id: StringName) -> String:
 	return josa(item(Element.plain(id)), "이", "가") + " 곧 부서집니다"
 
 
-static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true) -> String:
-	return josa(item(Element.plain(id)), "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + _mend_it(anvil)
+## `spare`: what he has to go on with (Gear.spare; empty: nothing), said in place of the anvil: in his bag, or in slot `slot` of the hotbar (from 0).
+## Where it is comes last: with its name last they could not tell whether it was in his hand already.
+static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true, spare: StringName = &"", slot: int = -1) -> String:
+	var then: String = _mend_it(anvil)
+	if not spare.is_empty():
+		then = " · %s %s" % [josa(item(Element.plain(spare)), "은", "는"), "가방에" if slot < 0 else "%d번 칸에" % (slot + 1)]
+	return josa(item(Element.plain(id)), "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + then
 
 
 ## Several at once: how many `broke`, how many are `low`, whether an element went with them.
