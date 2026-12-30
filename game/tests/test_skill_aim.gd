@@ -118,7 +118,7 @@ func _check_blow() -> void:
 	q.vitals.hurt_ticks = 5
 	check_eq([_tick(q, S, true), q.aim.slot, q.aim.skill(q)], [-1, S, &""], "pressed while staggered: held, shown once he stands")
 	check_eq([_tick(q, -1, true, true), q.aim.slot], [-1, S], "a dash pressed while staggered does not start: still held")
-	check_eq([_tick(q, S, false), q.aim.slot], [S, -1], "a tap within one tick while staggered: the press goes on, to be refused aloud")
+	check_eq([_tick(q, S, false), q.aim.slot], [S, -1], "a tap within one tick while staggered: the press goes on, to wait in the buffer")
 
 
 ## Only a dash that starts calls it off: pressed, or waiting in the buffer.

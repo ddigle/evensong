@@ -286,8 +286,12 @@ const NEAR_MISS_STUN_TICKS: int = 40
 const DASH_CANCEL_FROM_TICK: int = 0
 ## PROVISIONAL (2-1b input buffer, game-concept §14; not in the docs): a click, Space or a skill key pressed while it cannot start yet
 ## (an action playing, the dash's cooldown) is kept this many ticks and starts on the first tick it can. 0 = off. A skill's key and a click with a
-## drink in hand that only wait for the action playing are kept till it is over (Player._skill_waits); a dash drops them.
+## drink in hand that only wait for the action playing are kept till it is over (Player._skill_waits); a dash drops them. A blow drops all that was
+## pressed before it; those two and Space pressed while he reels from it (HURT_TICKS) start when he stands.
 const INPUT_BUFFER_TICKS: int = 12
+## PROVISIONAL (docs/design/combat.md): Space pressed this many ticks or fewer before the end of a stagger dashes when it is over (HURT_TICKS: whenever
+## it was pressed; 8: only he who presses since he was struck, not he who was too late to dodge).
+const REEL_DASH_TICKS: int = HURT_TICKS
 ## PROVISIONAL (2-1b knockback, user 2026-12-03: enemies only, a little; ○ gameplay-design §2.4): a player's basic weapon hit (a swing,
 ## an arrow or bolt, not a skill) pushes a heretic or a creature still alive this many px away (walls and the light stop it, as the
 ## slam's push). The boss and players are never pushed. 0 = off.
