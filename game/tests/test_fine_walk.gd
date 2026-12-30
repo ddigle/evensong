@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_cells_and_dash()
 	_check_lines()
 	_check_charge_at_fence()
+	_check_shots_at_fence()
 	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR]:
 		_check_village(kind)
 		_check_foes(kind)
@@ -465,3 +466,46 @@ func _check_charge_at_fence() -> void:
 				a._charge(h, [p] as Array[Player])
 		check(p.vitals.hp == Config.PLAYER_HP_MAX and h.stunned(), "a charge at the fence is stunned by it and hurts nobody behind it (up: %s, %s)" % [up, a.stats])
 		p.free()
+
+
+## A figure is drawn higher than a thin fence is deep: whoever stands against one is shot at from his own side only, as he sees and strikes.
+func _check_shots_at_fence() -> void:
+	var mid: Vector2 = MID + Vector2(0, 2)  # one row of sub-cells
+	for south: bool in [false, true]:
+		var feet: Vector2 = mid + Vector2(0, 2.0 + Config.FEET_HEIGHT if south else -2.0)
+		for over: bool in [false, true]:
+			var dir: Vector2 = Vector2.DOWN if south == over else Vector2.UP
+			var says: PackedStringArray = []
+			for what: String in ["arrow", "piercing", "arrow at a deer", "piercing at a deer", "bolt"]:
+				var d: WorldData = turned(Vector2(150.0, 4.0), 0.0, mid)
+				var a: Arena = Arena.new()
+				a.setup(d, 1)
+				a.herd = Creatures.new()
+				a.herd.setup(d, 1, false)
+				var p: Player = Player.new()
+				p.setup(d, "archer", feet if what == "bolt" else feet - dir * 60.0)
+				var hit: bool = false
+				if what == "bolt":
+					var b: BossFight.Bolt = BossFight.Bolt.new()
+					b.origin = Combat.body_point(feet - dir * 60.0)
+					b.pos = b.origin
+					b.dir = dir
+					b.speed = 180.0
+					b.damage = 5
+					b.left = 60
+					for t: int in 60:
+						if not b.done:
+							a._step_bolt(b, [p] as Array[Player])
+					hit = p.vitals.hp < Config.PLAYER_HP_MAX
+				else:
+					var h: HereticSim = a.spawn_heretic(feet) if not what.ends_with("deer") else null
+					var deer: CreatureSim = a.herd.spawn(&"deer", feet) if h == null else null
+					var s: Arena.Shot = a._let_go(p, Combat.Kind.ARROW, &"bow", Combat.aim_code(dir), 1, 300.0, 40, 0)
+					s.pierce = what.begins_with("piercing")
+					for t: int in 40:
+						a._step_shot(s, [] as Array[Player])
+					hit = h.hp < h.max_hp() if h != null else deer.hp < deer.hp_max()
+				if hit == over:
+					says.append(what)
+				p.free()
+			check(says.is_empty(), "one %s of a thin fence, shot at %s it: wrong %s" % ["south" if south else "north", "over" if over else "from his side of", says])

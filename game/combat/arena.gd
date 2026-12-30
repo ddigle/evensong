@@ -2129,10 +2129,11 @@ func in_splash(at: Vector2, feet: Vector2) -> bool:
 
 
 ## The heretic a shot at ground point `point` hits (Combat.shot_hits_body: the drawn shot inside its
-## drawn figure; M4-fix, was a radius around the feet box), the first in the list, or null.
-func heretic_at(point: Vector2, but: int = 0) -> HereticSim:
+## drawn figure; M4-fix, was a radius around the feet box), the first in the list, or null. `flies`: a real shot, not a pointer: it gets at none
+## across a thin fence (_gets_at).
+func heretic_at(point: Vector2, but: int = 0, flies: bool = false) -> HereticSim:
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.shot_hits_body(point, h.pos) and h.get_instance_id() != but:
+		if h.alive() and Combat.shot_hits_body(point, h.pos) and h.get_instance_id() != but and (not flies or _gets_at(point, h.pos)):
 			return h
 	return null
 
@@ -2143,12 +2144,18 @@ func hunted() -> Array[CreatureSim]:
 
 
 ## M11a: the creature a shot at ground point `point` hits (Creatures.shot_hits: inside its kind's drawn box), the first in the list,
-## or null.
-func creature_at(point: Vector2, but: int = 0) -> CreatureSim:
+## or null. `flies`: heretic_at's.
+func creature_at(point: Vector2, but: int = 0, flies: bool = false) -> CreatureSim:
 	for c: CreatureSim in hunted():
-		if c.alive() and Creatures.shot_hits(point, c) and c.get_instance_id() != but:
+		if c.alive() and Creatures.shot_hits(point, c) and c.get_instance_id() != but and (not flies or _gets_at(point, c.pos)):
 			return c
 	return null
+
+
+## Whether a shot at ground point `point` gets at whoever stands at `feet`: a drawn figure is taller than a village's thin fence is deep
+## (WorldData.fine), so its box reaches over one that stops the shot, and sight and every other blow (whole tiles keep them farther apart).
+func _gets_at(point: Vector2, feet: Vector2) -> bool:
+	return data.fine.is_empty() or Combat.line_clear(data, point, Combat.body_point(feet))
 
 
 ## M11b: whether a blow by the player with node instance id `by` may touch creature `c` (Creatures.shut_out: a rare one is the archer's
@@ -3055,13 +3062,13 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if s.pierce:
 			# M9a: the piercing arrow hits every heretic its drawn point is inside, each once, and flies on.
 			for ph: HereticSim in heretics:
-				if ph.alive() and not s.pierced.has(ph.id) and Combat.shot_hits_body(s.pos, ph.pos):
+				if ph.alive() and not s.pierced.has(ph.id) and Combat.shot_hits_body(s.pos, ph.pos) and _gets_at(s.pos, ph.pos):
 					s.pierced[ph.id] = true
 					pierce_shield(ph)  # 2-3 R73: the piercing arrow goes through a priest's shield and breaks it
 					hit_heretic(ph, s.damage, s.owner_id)
 					count("pierce_hits")
 			for pc: CreatureSim in hunted():  # M11a: a creature too, each once
-				if pc.alive() and not s.pierced.has(-pc.id) and Creatures.shot_hits(s.pos, pc):
+				if pc.alive() and not s.pierced.has(-pc.id) and Creatures.shot_hits(s.pos, pc) and _gets_at(s.pos, pc.pos):
 					s.pierced[-pc.id] = true
 					hit_creature(pc, arrow_on(pc, s.damage), s.owner_id)
 					count("pierce_hits")
@@ -3070,7 +3077,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 				boss.hit(s.damage, s.owner_id)
 				count("pierce_hits")
 			continue
-		var h: HereticSim = heretic_at(s.pos, s.through)
+		var h: HereticSim = heretic_at(s.pos, s.through, true)
 		if h != null:
 			hit_heretic(h, Element.blow(s.damage, s.element, Element.Foe.HERETIC), s.owner_id)
 			if not Skills.ALL.has(s.item):
@@ -3079,7 +3086,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 					continue
 			_stop(s, "heretic")
 			return edits
-		var cr: CreatureSim = creature_at(s.pos, s.through)  # M11a
+		var cr: CreatureSim = creature_at(s.pos, s.through, true)  # M11a
 		if cr != null:
 			var deals: int = Element.blow(s.plain if cr.rare() and s.plain > 0 else s.damage, s.element, Element.foe_of(cr))
 			hit_creature(cr, arrow_on(cr, deals) if s.kind == Combat.Kind.ARROW else deals, s.owner_id)
@@ -4654,7 +4661,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			return
 		for p: Player in players:
 			var pid: int = p.get_instance_id()
-			if not p.vitals.alive() or b.dodged.has(pid) or not Combat.shot_hits_body(b.pos, p.sim_position):
+			if not p.vitals.alive() or b.dodged.has(pid) or not Combat.shot_hits_body(b.pos, p.sim_position) or not _gets_at(b.pos, p.sim_position):
 				continue
 			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 				continue  # 2-3 review: a player inside the light is safe from a bolt still outside it (like the knife, the charge, the fire)
