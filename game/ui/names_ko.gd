@@ -2643,25 +2643,25 @@ const VILLAGER_THANKS: Dictionary[StringName, Array] = {
 ## rain, by day, and from dusk on. PROVISIONAL words, all of them.
 const VILLAGER_HELLOS: Dictionary[StringName, Dictionary] = {
 	&"farmer": {
-		&"asks": ["마침 잘 오셨어요! 부탁드릴 게 하나 있는데요.", "안녕하세요! 바쁘지 않으시면 저 좀 도와주실래요?"],
+		&"asks": ["마침 잘 오셨어요! 부탁드릴 게 하나 있는데요.", "안녕하세요! 바쁘지 않으시면 저 좀 도와주실래요?", "안 그래도 찾아뵈려던 참이에요. 부탁이 있어서요."],
 		&"rain": ["비 맞으셨네요! 이쪽으로 오세요."],
 		&"day": ["안녕하세요! 오늘도 부지런하시네요."],
 		&"late": ["이제 들어오세요? 고생하셨어요."],
 	},
 	&"innkeeper": {
-		&"asks": ["어머, 오셨네요! 부탁 하나만 들어주실래요?", "어서 오세요! 안 그래도 찾고 있었어요."],
+		&"asks": ["어머, 오셨네요! 부탁 하나만 들어주실래요?", "어서 오세요! 안 그래도 찾고 있었어요.", "어머, 마침 잘됐네요. 부탁 좀 드려도 될까요?"],
 		&"rain": ["어머, 다 젖으셨네요! 어서 오세요."],
 		&"day": ["어서 오세요! 잘 주무셨어요?"],
 		&"late": ["어서 오세요. 오늘도 무사히 오셨네요."],
 	},
 	&"smith": {
-		&"asks": ["거기, 잠깐만요. 부탁할 일이 있습니다.", "오셨습니까. 일손이 하나 필요하던 참입니다."],
+		&"asks": ["거기, 잠깐만요. 부탁할 일이 있습니다.", "오셨습니까. 일손이 하나 필요하던 참입니다.", "바쁘십니까? 부탁이 하나 있습니다만."],
 		&"rain": ["비가 옵니다. 쇠붙이는 닦아 두십시오."],
 		&"day": ["오셨습니까. 다친 데는 없으시지요?"],
 		&"late": ["늦으셨군요. 살펴 다니십시오."],
 	},
 	&"miller": {
-		&"asks": ["아, 여기예요! 부탁이 하나 있습니다.", "반갑습니다! 잠깐 시간 좀 내 주시겠어요?"],
+		&"asks": ["아, 여기예요! 부탁이 하나 있습니다.", "반갑습니다! 잠깐 시간 좀 내 주시겠어요?", "지나가시는 길이세요? 부탁 하나만 드릴게요."],
 		&"rain": ["비가 오네요. 밀가루가 젖지 않아야 할 텐데요."],
 		&"day": ["반갑습니다! 오늘 바람은 어떻던가요?"],
 		&"late": ["반갑습니다. 저녁 바람이 좋지요?"],
@@ -2669,12 +2669,12 @@ const VILLAGER_HELLOS: Dictionary[StringName, Dictionary] = {
 }
 
 
-## What each says to a player who comes near with all that it asked for (VillagerHello). PROVISIONAL words, all of them.
-const VILLAGER_BROUGHT: Dictionary[StringName, String] = {
-	&"farmer": "벌써 다 모아 오셨어요? 고생하셨어요!",
-	&"innkeeper": "어머, 부탁드린 걸 다 구해 오셨네요!",
-	&"smith": "부탁한 것을 다 가져오셨군요. 이리 주십시오.",
-	&"miller": "아, 다 모아 오셨군요! 기다리고 있었습니다.",
+## What each says to a player who comes near with all that it asked for (VillagerHello), another each day. PROVISIONAL words, all of them.
+const VILLAGER_BROUGHT: Dictionary[StringName, Array] = {
+	&"farmer": ["벌써 다 모아 오셨어요? 고생하셨어요!", "어, 그거 제가 부탁드린 거지요? 이리 주세요!", "다 구해 오셨네요! 여기저기 다니셨겠어요."],
+	&"innkeeper": ["어머, 부탁드린 걸 다 구해 오셨네요!", "벌써요? 이렇게 빨리 오실 줄은 몰랐어요!", "가방을 보니 알겠어요. 다 구해 오셨지요?"],
+	&"smith": ["부탁한 것을 다 가져오셨군요. 이리 주십시오.", "빠르십니다. 마침 그게 있어야 할 참이었습니다.", "수고하셨습니다. 어디, 한번 보겠습니다."],
+	&"miller": ["아, 다 모아 오셨군요! 기다리고 있었습니다.", "오, 그겁니다! 딱 필요하던 참이에요.", "벌써 다 구하셨어요? 발이 참 빠르십니다."],
 }
 
 
@@ -2684,6 +2684,11 @@ static func villager_hello(id: StringName, asks: bool, phase: int, sky: int, day
 	var when: StringName = &"asks" if asks else (&"rain" if sky == Weather.Kind.RAIN else (&"day" if phase == DayClock.Phase.DAY else &"late"))
 	var lines: Array = all.get(when, [""])
 	return lines[posmod(day, lines.size())]
+
+
+static func villager_brought(id: StringName, day: int) -> String:
+	var all: Array = VILLAGER_BROUGHT.get(id, [""])
+	return all[posmod(day, all.size())]
 
 
 static func villager(id: StringName) -> String:
