@@ -163,6 +163,17 @@ func _check_rocks_daze() -> void:
 	for b: Arena.Burst in a.bursts:
 		shown = shown or b.kind == Arena.BurstKind.DAZE
 	check(shown, "a daze burst shows")
+	# Pressed ten ticks after it crouched, halfway between the two: they come down on its run.
+	var d3: WorldData = C.open_world(Vector2i(40, 20))
+	var a3: Arena = K.kind_arena(d3)
+	var h3: HereticSim = a3.spawn_heretic(C.feet(Vector2i(10, 10)), k)
+	var three: Array[Player] = [player(d3, "miner", h3.pos + Vector2(80, 0))]
+	K.ticks(a3, three, 12)
+	check(h3.state == HereticSim.State.ATTACK and h3.state_ticks <= 12, "setup: it crouches")
+	a3.add_strike(Arena.StrikeKind.ROCKS, h3.pos + Vector2(40, 0), Skills.num_f(Skills.ROCKFALL, "radius_px"),
+		Skills.impact_tick(Skills.ROCKFALL) + Skills.num_i(Skills.ROCKFALL, "delay_ticks"), 6, rocks, 0)
+	K.ticks(a3, three, h3.telegraph() + 40)
+	check(K.stat(a3, "rocks_dazed") == 1, "the rocks of who sees it crouch and presses meet its run (%s)" % a3.stats)
 	# Walking up (not attacking): the rocks' stun.
 	var d2: WorldData = C.open_world(Vector2i(40, 20))
 	var a2: Arena = K.kind_arena(d2)
