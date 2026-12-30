@@ -163,13 +163,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 	var t: Tally = Tally.new()
 	var players: Array[Player] = [main.player]
 	for i: int in range(1, order.size()):
-		var ally: Player = main.add_ally(order[i], false)
-		for on: StringName in [&"potions_on", &"gear_on", &"purify_on", &"third_on"] as Array[StringName]:
-			ally.set(on, main.player.get(on))
-		ally.party_provider = main.player.party_provider
-		ally.arena_provider = main.player.arena_provider
-		ally.mark_provider = main._has_mark.bind(ally)
-		Main.give_start_weapon(ally, true)
+		var ally: Player = joined(main, order[i])
 		ally.action_impact.connect(_impact.bind(main, a, ally, t))
 		players.append(ally)
 	var start: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.get_center()) if at == "ambush" else _at_tomb(a) if at == "tomb" else _beside(a)
@@ -241,15 +235,31 @@ func _fight(habit: String, world_seed: int) -> Tally:
 	return t
 
 
-## What the game does on its own player's impact frames (Main._on_action_impact), for another.
+## Another of `main`'s party, with what the game's own player has.
+static func joined(main: Main, class_id: String) -> Player:
+	var ally: Player = main.add_ally(class_id, false)
+	for on: StringName in [&"potions_on", &"gear_on", &"purify_on", &"third_on"] as Array[StringName]:
+		ally.set(on, main.player.get(on))
+	ally.party_provider = main.player.party_provider
+	ally.arena_provider = main.player.arena_provider
+	ally.mark_provider = main._has_mark.bind(ally)
+	Main.give_start_weapon(ally, true)
+	return ally
+
+
 func _impact(item: StringName, anim: int, target: Vector2i, main: Main, a: Arena, p: Player, t: Tally) -> void:
+	if item == Skills.TAUNT:
+		_count_taunt(a, p, t)
+	var had: int = p.skills.resource
+	lands(item, anim, target, main, a, p)
+	if item == Skills.TAUNT:
+		t.by_taunt += maxi(p.skills.resource - had, 0)
+
+
+## What the game does on its own player's impact frames (Main._on_action_impact), for another.
+static func lands(item: StringName, anim: int, target: Vector2i, main: Main, a: Arena, p: Player) -> void:
 	if Skills.is_skill(item):
-		if item == Skills.TAUNT:
-			_count_taunt(a, p, t)
-		var had: int = p.skills.resource
 		main.skill_impact(p, item)
-		if item == Skills.TAUNT:
-			t.by_taunt += maxi(p.skills.resource - had, 0)
 	elif Potions.is_drink(item):
 		main.potion_impact(p, item, anim)
 	elif Purify.is_holy_water(item):
