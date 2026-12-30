@@ -2969,7 +2969,7 @@ func _show_served(id: StringName) -> void:
 	for v: VillagerView in folk.views:
 		if v.id != id or not v.visible:
 			continue
-		if v.bubble.talking() and v.bubble.lines == SpeechBubble.lines_of(visit.asks(id, r)):
+		if v.bubble.talking() and v.bubble.words == visit.asks(id, r):
 			v.bubble.hush()  # it has what it asks for
 		var giver: Player = null
 		for q: Player in players_on(Config.MAP_SURFACE):

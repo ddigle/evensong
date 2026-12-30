@@ -1644,6 +1644,31 @@ func _check_game() -> void:
 	bubble._process(0.0)
 	var feet: Vector2 = view.cam.unproject_position(view.ground.at(speaker.position))
 	check(bubble.shown_at().y + bubble.place().position.y >= feet.y and bubble.shown_at().y + bubble.place().position.y < feet.y + 8.0, "up there it stands under the feet (%s, %s)" % [bubble.shown_at() + Vector2(bubble.place().position), feet])
+	# with a panel open at the right it is folded to the room left of that and its card, and unfolded as that is closed
+	main.player.inventory.add(&"log", 1)
+	main.toggle_hand()
+	await await_frames(2)
+	var beside: Rect2 = Rect2(main.hud.beside())
+	speaker.position = view.ground_under(view.get_viewport().get_visible_rect().size * Vector2(0.33, 0.35))
+	var was_said: float = view.cards.said
+	view.cards.said = 1.25  # as in a full window
+	bubble.say("정말 고마워요. 다음에 오시면 따뜻한 자리로 드릴게요.")
+	bubble._process(0.0)
+	check(main.crafting_open() and beside.has_area() and bubble._west, "a panel is open and it keeps off that (%s, %s)" % [beside, bubble.on_screen()])
+	check(bubble.on_screen().end.x <= beside.position.x and bubble.on_screen().position.x >= 0 and " ".join(bubble.lines) == bubble.words, "all of it lies left of the card (%s)" % bubble.on_screen())
+	check(bubble.lines.size() == SpeechBubble.lines_of(bubble.words).size() + 1, "in a line more")
+	speaker.position = view.ground_under(Vector2(beside.end.x - 60.0, beside.end.y + 12.0))
+	bubble.say(bubble.words)
+	bubble._process(0.0)
+	check(bubble._under and not bubble._west and not Rect2(bubble.on_screen()).intersects(beside), "of somebody below the panel it goes under the feet (%s)" % bubble.on_screen())
+	speaker.position = view.ground_under(view.get_viewport().get_visible_rect().size * Vector2(0.33, 0.35))
+	bubble.say(bubble.words)
+	bubble._process(0.0)
+	var folds: int = bubble.serial
+	main.close_crafting()
+	bubble._process(0.0)
+	check(not bubble._west and bubble.lines == SpeechBubble.lines_of(bubble.words) and bubble.serial == folds + 1, "closed, it is as wide as ever")
+	view.cards.said = was_said
 	speaker.position = main.player.position + Vector2(40, -20)
 	bubble.say("안녕하세요.")
 	await await_frames(2)
