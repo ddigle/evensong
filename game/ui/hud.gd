@@ -723,23 +723,36 @@ func quiet() -> bool:
 	return _note_texts.is_empty() and boss_ratio < 0.0 and (_record.is_empty() or _record_until > 0 and Time.get_ticks_msec() >= _record_until)
 
 
-## Notes that ask nothing of him now, the oldest first: [text, the sound heard with it (&"" = none)].
+## Notes that ask nothing of him now, the oldest first: [what gives its words (note_while), the sound heard with it (&"" = none)].
 var _kept_back: Array[Array] = []
 
 
 ## A goal's note for when the rest has been read (quiet): what comes with a big moment and asks nothing of him. One at a time.
 func note_later(text: String, heard: StringName = &"") -> void:
-	_kept_back.append([text, heard])
+	note_while(func() -> String: return text, heard)
+
+
+## The same of what may be over before it is said: `says` gives its words as they are now, and "" as soon as there is no more need to tell him (it is asked
+## every tick till then).
+func note_while(says: Callable, heard: StringName = &"") -> void:
+	_kept_back.append([says, heard])
+
+
+func _words_of(kept: Array) -> String:
+	var says: Callable = kept[0]
+	return says.call()
 
 
 ## Says the next of them, if it may be said now, to who is up (Main._guide_tick).
 func say_kept_back() -> void:
-	if _kept_back.is_empty() or not quiet() or player == null or not is_instance_valid(player) or not player.vitals.alive():
+	if _kept_back.is_empty() or player == null or not is_instance_valid(player) or not player.vitals.alive():
+		return
+	_kept_back = _kept_back.filter(func(kept: Array) -> bool: return not _words_of(kept).is_empty())
+	if _kept_back.is_empty() or not quiet():
 		return
 	var next: Array = _kept_back.pop_front()
-	var text: String = next[0]
 	var heard: StringName = next[1]
-	note(text, Config.NOTE_GOAL_MS)
+	note(_words_of(next), Config.NOTE_GOAL_MS)
 	if not heard.is_empty():
 		Sfx.ui(heard)
 
