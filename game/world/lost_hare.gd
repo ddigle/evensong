@@ -2,8 +2,8 @@ class_name LostHare
 extends RefCounted
 ## A hare that ran down into the first dungeon (docs/design/life-first.md 1, ○). From day FROM_DAY on it sits in a room on the way to the leader. Whom it was
 ## stroked by (F) it comes after, by the very way he walks but slower: he can clear the way for it first, or slip past the foes and wait for it. While a foe is
-## after him it cowers where it is; where it lost him it waits till he is back. Who goes up the stairs with it behind him has it live in the village from then on,
-## by the farmer's garden. Down or up without it, it is back in its room. So whoever plays has a beast in the village once: the rare ones only an archer
+## after him it cowers where it is; where it lost him it waits till he is back: he walked on, he fell, he went up without it (till the game is closed: then it
+## is back in its room). Who goes up the stairs with it behind him has it live in the village from then on, by the farmer's garden. So whoever plays has a beast in the village once: the rare ones only an archer
 ## brings (● game-concept §4; this is no capture: no snare, no rare kind, nothing in the collection).
 ## Pictures only, like the village's beasts (VillageBeasts): no foe, blow or rule of the fight knows of it, and it is in nobody's way. Saved is only that it lives
 ## in the village: a number by its name (KEY) among the villagers' favours (WorldProgress.tales; the file keeps names it does not know). Alone only: in a
@@ -57,6 +57,9 @@ var does: Does = Does.SITS
 ## Where it sits while it goes after nobody (px; INF: nowhere), on which map.
 var seat: Vector2 = Vector2.INF
 var _data: WorldData
+## Where it waits in the first dungeon that was shown last (INF: in its room), and that dungeon.
+var _left: Vector2 = Vector2.INF
+var _left_in: WorldData
 var _at: Vector2 = Vector2.INF
 var _facing: int = RigData.Dir.SOUTH
 ## The way he went that it has yet to go; in the village the way it runs now.
@@ -214,21 +217,30 @@ static func _is_way(data: WorldData, a: Vector2, b: Vector2, half: float = HALF_
 ## True as it falls behind and waits.
 func below(parent: Node2D, data: WorldData, feet: Vector2, foes: bool) -> bool:
 	_clock += 1
-	if _begins(parent, data) or does == Does.SITS and _clock % LOOK_TICKS == 0 and not (seat.is_finite() and _is_open(data, Aim.feet_cell(seat))):
+	var begins: bool = _begins(parent, data)
+	if begins or does == Does.SITS and _clock % LOOK_TICKS == 0 and not (seat.is_finite() and _is_open(data, Aim.feet_cell(seat))):
 		var c: Vector2i = nest(data)
 		seat = Villagers.feet(c) if c.x >= 0 else Vector2.INF
 		_at = seat
+	if begins and seat.is_finite() and _left_in == data and _left.is_finite() and _is_open(data, Aim.feet_cell(_left)):
+		_at = _left
+		does = Does.WAITS
 	if not seat.is_finite():
 		_show(false, false, feet)
 		return false
 	_minds = maxi(_minds - 1, 0)
 	_calm = CALM_TICKS if foes else maxi(_calm - 1, 0)
 	if not feet.is_finite():
-		_go_back()
+		if does != Does.SITS:
+			does = Does.WAITS
+		_trail.clear()
+		_minds = 0
+		_show(true, false, feet)
+		return false
 	var goes: bool = false
 	var lost: bool = false
 	if does == Does.WAITS:
-		if _calm == 0 and _clock % LOOK_TICKS == 0 and _at.distance_to(feet) <= SEES_PX and _is_way(data, _at, feet):
+		if _calm == 0 and _clock % LOOK_TICKS == 0 and _at.distance_to(feet) <= SEES_PX and _is_way(data, _at, feet, TIGHT_PX):
 			does = Does.COMES
 			_trail = [feet]
 	elif does != Does.SITS:
@@ -241,7 +253,7 @@ func below(parent: Node2D, data: WorldData, feet: Vector2, foes: bool) -> bool:
 			goes = does == Does.COMES and _minds == 0 and _at.distance_to(feet) > HEEL_PX
 	if goes:
 		_go(SPEED)
-	elif feet.is_finite() and does != Does.COWERS and _at.distance_to(feet) <= VillageBeasts.LOOK_PX or _minds > 0:
+	elif does != Does.COWERS and _at.distance_to(feet) <= VillageBeasts.LOOK_PX or _minds > 0:
 		_facing = RigData.facing_toward(_at, feet)
 	_show(true, goes, feet)
 	return lost
@@ -286,14 +298,6 @@ func _go(speed: float) -> void:
 			_trail.remove_at(0)
 
 
-## Back to its seat: it is not seen to walk there.
-func _go_back() -> void:
-	does = Does.SITS
-	_trail.clear()
-	_minds = 0
-	_at = seat
-
-
 ## He strokes it, on day `day`.
 func stroke(day: int) -> void:
 	_minds = MINDS_TICKS
@@ -305,7 +309,7 @@ func stroke(day: int) -> void:
 		_trail = [_at]
 
 
-## He takes the stairs: whether it goes with him (else it is back in its room when he comes again). `feet`: his.
+## He takes the stairs: whether it goes with him, even if it still has some of his way to go (else it waits below). `feet`: his.
 func goes_up(feet: Vector2) -> bool:
 	return does == Does.COMES or does == Does.COWERS and _at.distance_to(feet) <= SEES_PX
 
@@ -431,14 +435,20 @@ func near(from: Vector2, toward: Vector2) -> bool:
 	return way.length() <= VillageBeasts.STROKE_PX and way.dot(toward) >= 0.0
 
 
-## It is not on the map that is shown: gone from its picture, and in its room (or by its den) when it is again.
+## It is not on the map that is shown: gone from its picture, and where it waits, or in its room or by its den, when it is again.
 func rest() -> void:
+	if _data != null and _data.map_id == Config.MAP_DUNGEON:
+		_left = _at if is_out() else Vector2.INF
+		_left_in = _data
 	if me != null and is_instance_valid(me.view):
 		me.view.queue_free()
 	me = null
 	_data = null
 	seat = Vector2.INF
-	_go_back()
+	_at = seat
+	does = Does.SITS
+	_trail.clear()
+	_minds = 0
 	_fast = false
 	_glad = false
 	_calm = 0

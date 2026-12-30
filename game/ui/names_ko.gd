@@ -183,7 +183,7 @@ const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
 ## The hare in the first dungeon (LostHare): it comes after him, falls behind, was left there, came up with him. PROVISIONAL words.
 const HARE_COMES: String = "토끼가 따라옵니다 · 걸음이 느리니 계단까지 함께 가세요"
 const HARE_LOST: String = "토끼가 뒤처져서 기다립니다"
-const HARE_LEFT: String = "토끼를 두고 왔습니다 · 던전에서 다시 기다립니다"
+const HARE_LEFT: String = "토끼를 두고 왔습니다 · 던전의 그 자리에서 기다립니다"
 const HARE_CAME: String = "토끼가 마을로 뛰어갑니다 · 농부의 밭 곁에 삽니다"
 const HARE_CAME_BARE: String = "토끼가 제단 쪽으로 뛰어갑니다 · 그 곁에 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).

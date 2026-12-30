@@ -107,9 +107,17 @@ func _check_way_up(world_seed: int, size: Vector2i) -> void:
 		_walk(way, 4.0 * Config.TILE)
 		_step(300)
 		check(_hare.goes_up(_feet) and _bad == 0, here + ": he came by again: it goes on with him (%d wrong)" % _bad)
+	var by: Vector2 = _hare._at
+	var fell: Vector2 = _feet
 	_feet = Vector2.INF
-	_step(2)
-	check(not _hare.is_out() and _hare._at == _hare.seat, here + ": he is down: it is back in its room")
+	check(_step(60) == 0 and _hare.does == LostHare.Does.WAITS and _hare._at == by, here + ": he is down: it waits there")
+	_hare.rest()
+	_step(30)
+	check(_hare.does == LostHare.Does.WAITS and _hare._at == by and not _hare.goes_up(_feet), here + ": and is there still when that map is shown again")
+	_feet = fell
+	_walk([Aim.feet_cell(by)] as Array[Vector2i])
+	_step(LostHare.LOOK_TICKS)
+	check_eq(_hare.does, LostHare.Does.COMES, here + ": he walks up to it: it comes")
 	_hare.rest()
 
 
@@ -144,6 +152,13 @@ func _check_foes() -> void:
 	check(_hare.does == LostHare.Does.WAITS and _hare._at == at, "walled in: it waits")
 	_hare.rest()
 	check(_hare.me == null and not _hare.is_out(), "not on the map that is shown")
+	_step(1)
+	check(not _hare.is_out() and _hare._at == _hare.seat, "that place is shut by now: in its room again")
+	_hare.stroke(1)
+	_data = DungeonGen.build(2, Config.WIDE_DUNGEON_SIZE, Config.MAP_DUNGEON)[0]
+	_step(1)
+	check(not _hare.is_out() and _hare._at == _hare.seat, "another world's: in its room")
+	_hare.rest()
 
 
 func _surface(world_seed: int, village: Village.Kind) -> WorldData:
@@ -205,6 +220,20 @@ func _check_words() -> void:
 		check((NamesKo.VILLAGER_NOTICES[&"farmer"] as Array).any(func(row: Array) -> bool: return row[1] == deed), "the farmer has a word for %s" % deed)
 
 
+## The 3D picture has a card for it down there, with its own sheet, where it is.
+func _check_card(main: Main) -> void:
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(4)
+	main.step_hare()
+	view._process(1.0 / 60.0)
+	var card: Cards3D.Card = view.cards._of.get(main.hare.me.view)
+	check(card != null and card.mesh.visible and card.at.distance_to(main.hare._at) < 2.0, "a card of its own in the dungeon's picture (%s)" % (
+		"none" if card == null else "%s at %s, it is at %s" % [card.mesh.visible, card.at, main.hare._at]))
+	view.queue_free()
+	await await_frames(2)
+
+
 ## The whole game: down on the fifth day, F, and up with it.
 func _check_main() -> void:
 	Village.new_kind = Village.Kind.RIVER
@@ -234,6 +263,23 @@ func _check_main() -> void:
 		check_eq(main._pressed(main.player, cell), FKey.Does.BEAST, "F is the hare's")
 		check(main._f_name() == main.hare.me.tag, "its name is shown")
 		check(main.pick_up() and main.hare.is_out() and main.hud._note_texts.has(NamesKo.HARE_COMES), "it comes, and he is told")
+		await _check_card(main)
+		main.player.vitals.life = Vitals.Life.DEAD
+		main.step_hare()
+		var there: Vector2 = main.hare._at
+		main._on_respawn_due(main.player)
+		main.step_hare()
+		check(main.current_map == Config.MAP_SURFACE and not LostHare.lives(p) and main.hare.me == null, "he fell and woke by the altar: it did not come up with him")
+		main.travel(Config.MAP_DUNGEON)
+		main.step_hare()
+		check(main.hare.does == LostHare.Does.WAITS and main.hare._at == there, "it waits where he fell")
+		main.travel(Config.MAP_SURFACE)
+		check(not LostHare.lives(p) and main.hud._note_texts.has(NamesKo.HARE_LEFT), "up without it: he is told")
+		main.travel(Config.MAP_DUNGEON)
+		main.player.teleport(there + Vector2(16, 0))
+		for i: int in 10:
+			main.step_hare()
+		check_eq(main.hare.does, LostHare.Does.COMES, "it has him again")
 		main.travel(Config.MAP_SURFACE)
 		check(LostHare.lives(p) and main.hud._note_texts.has(NamesKo.HARE_CAME), "up the stairs with it: it lives in the village")
 		var from: Vector2 = main.hare._at
