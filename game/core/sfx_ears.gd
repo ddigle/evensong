@@ -23,12 +23,12 @@ const BURSTS: Dictionary[int, StringName] = {
 	Arena.BurstKind.DAZE: &"daze", Arena.BurstKind.POOL_CLEAN: &"pool_clean", Arena.BurstKind.BODY_BURST: &"body_burst",
 	Arena.BurstKind.ROOT_DUG: &"root_dug",
 }
-## A choice skill (ChoiceCasts) -> what is heard when it comes down. PROVISIONAL: all but the bell and the last rock
-## borrow a sound another skill has, till they have their own.
+## A choice skill (ChoiceCasts) -> what is heard when it comes down. PROVISIONAL: all but the bell, the last rock and
+## the herbalist's two borrow a sound another skill has, till they have their own: never one that heals for one that strikes.
 const CASTS: Dictionary[StringName, StringName] = {Skills.JUDGEMENT: &"holy_burst", Skills.UPHEAVAL: &"rocks_land",
-	Skills.SPIRIT_HERD: &"arrow_fan", Skills.NIGHT_FOREST: &"mist",
+	Skills.SPIRIT_HERD: &"arrow_fan", Skills.NIGHT_FOREST: &"forest",
 	Skills.BULWARK: &"holy_burst", Skills.STAR_RAIN: &"rain_land", Skills.EVENING_BELL: &"toll", Skills.ROSE_WINDOW: &"holy_burst",
-	Skills.BRIGHT_VEIN: &"slam", Skills.MOON_CAPS: &"mist", Thief.CHAIN: &"sword"}
+	Skills.BRIGHT_VEIN: &"slam", Skills.MOON_CAPS: &"moon_caps", Thief.CHAIN: &"sword"}
 ## One that stands a while before that -> what is heard as it goes up.
 const CAST_STARTS: Dictionary[StringName, StringName] = {Skills.BULWARK: &"oath", Skills.ROSE_WINDOW: &"blessing"}
 ## The last blow of one that comes down on many spots -> what is heard over it.
