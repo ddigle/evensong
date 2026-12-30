@@ -604,7 +604,7 @@ func _check_words_fit() -> void:
 			NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 2, 2), NamesKo.next_place(&"relic_bench", true),
 			NamesKo.NEXT_PLACE_BENCH_GREEN, NamesKo.next_place(&"relic_bench", true, true),
 			NamesKo.next_place(&"relic_bench", false), NamesKo.NEXT_RELIC_LIES, NamesKo.NEXT_RELIC_LIES_FULL, NamesKo.NEXT_RELIC_STORED, NamesKo.next_enter2(Vector2i(-9, 9)), NamesKo.NEXT_SAINT,
-			NamesKo.next_anvil(10, 10), NamesKo.next_leader(), NamesKo.next_leader("북서쪽"), NamesKo.next_anvil(10, 10, true, true, "북서쪽"), NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
+			NamesKo.next_anvil(10, 10), NamesKo.next_leader(), NamesKo.next_leader("북서쪽"), NamesKo.next_leader("", "북서쪽"), NamesKo.next_anvil(10, 10, true, true, "북서쪽"), NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
 			"the next step '%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
 
@@ -615,6 +615,25 @@ func _check_leader_met(main: Main) -> void:
 	var stood: Vector2 = p.sim_position
 	var room: BossRoom.Layout = main.boss_fight().room
 	clear_notes(main)
+	# Till he has seen the room the line says on which side it lies, and no more; near an edge between two sides it keeps to the one it told.
+	var home: Vector2 = room.home_feet()
+	var met: bool = main._leader_met
+	main._leader_met = true  # or the line speaks of a weapon first
+	main._leader_seen = false
+	main._leader_side = -1
+	for row: Array in [[Vector2(30, 0), "서쪽"], [Vector2(30, 14), "서쪽"], [Vector2(30, 20), "북서쪽"], [Vector2(30, 14), "북서쪽"], [Vector2(0, 20), "북쪽"]]:
+		var off: Vector2 = row[0]
+		var side: String = row[1]
+		p.sim_position = home + off * Config.TILE
+		main._update_next_step()
+		check_eq(main.hud.next_step[1], NamesKo.next_leader("", side), "the room from %s" % off)
+	check(main.hud.next_step[1].begins_with("북쪽 깊은 곳"), "as words: %s" % main.hud.next_step[1])
+	p.sim_position = home + Vector2(0, 5) * Config.TILE
+	main._update_next_step()
+	p.sim_position = home + Vector2(30, 0) * Config.TILE
+	main._update_next_step()
+	check_eq(main.hud.next_step[1], NamesKo.next_leader(), "seen once: he knows the way")
+	main._leader_met = met
 	p.sim_position = room.floor_px().get_center()
 	main._watch_leader()
 	main._update_next_step()
@@ -912,6 +931,7 @@ func _check_sent_down(main: Main) -> void:
 	var leader: String = NamesKo.next_leader(main._way_down())
 	check_eq([line.call()[0], main._sent_down], [leader, true], "his weapon had: the leader")
 	check(main.travel(Config.MAP_DUNGEON), "setup: down")
+	main._leader_seen = true  # the side is _check_leader_met's
 	leader = NamesKo.next_leader()
 	check_eq([line.call()[0], line.call(NetSession.Role.CLIENT)[0]], [leader, leader], "down there")
 	main._sent_down = false

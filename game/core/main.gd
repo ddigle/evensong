@@ -4552,7 +4552,7 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
 	if errand != null:
 		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
-	return NamesKo.next_leader(errand.way if errand != null else "")
+	return NamesKo.next_leader(errand.way if errand != null else "", errand.deep if errand != null else "")
 
 
 ## The better weapon of class `class_id` that bag `inv` never had any of (&"": it had one, or a better one still).
@@ -4713,6 +4713,8 @@ class Errand:
 	## Whether he is on the surface, and on which side of him the dungeon's way in lies there (NamesKo.COMPASS; "": it is on his screen).
 	var up: bool = true
 	var way: String = ""
+	## Down in the first dungeon: on which side of him its leader's room lies ("": he has seen it).
+	var deep: String = ""
 	## What the line asks for that the merchant has (&"": nothing of his), and whether it can be done without him or without it.
 	var wants: StringName = &""
 	var others: bool = false
@@ -4791,6 +4793,8 @@ func _errand() -> Errand:
 	e.shop = world_shop()  # a guest down there: as it was when he left
 	if e.up:
 		e.way = _way_down()
+	elif current_map == Config.MAP_DUNGEON:
+		e.deep = _way_to_leader()
 	if _fell_ores.is_empty():
 		_fell_looked = -ERRAND_LOOK_TICKS
 		return e
@@ -4842,9 +4846,33 @@ func _way_down() -> String:
 	if not _way_in.has_area():
 		return ""
 	var way: Vector2 = Vector2(_way_in.get_center()) - player.sim_position / Config.TILE
-	if absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z:
+	return "" if _on_his_screen(way) else NamesKo.COMPASS[Procession.compass(way)]
+
+
+## Whether what lies `way` (tiles) from the player is in his picture.
+static func _on_his_screen(way: Vector2) -> bool:
+	return absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
+
+
+## The leader's room has been on the player's screen (this sitting): he finds it himself from then on. Till then, the side it lay on last.
+var _leader_seen: bool = false
+var _leader_side: int = -1
+## PROVISIONAL: a side once told stays till the room lies this far (radians) past its edge, or a winding way would change the word at every bend.
+const SIDE_KEPT: float = 0.15
+
+
+## On which side of the player the leader's room lies ("": he has seen it, or there is none). Neither how far nor which room: he is to look for it.
+func _way_to_leader() -> String:
+	var f: BossFight = boss_fight()
+	if _leader_seen or f == null or f.room == null or not f.room.has_room():
 		return ""
-	return NamesKo.COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), NamesKo.COMPASS.size())]
+	var way: Vector2 = Vector2(f.room.home_tile) + Vector2(0.5, 0.5) - player.sim_position / Config.TILE
+	if _on_his_screen(way) or f.room.holds(player.sim_position):
+		_leader_seen = true
+		return ""
+	if _leader_side < 0 or absf(angle_difference(_leader_side * PI / 4.0, way.angle())) > PI / 8.0 + SIDE_KEPT:
+		_leader_side = Procession.compass(way)
+	return NamesKo.COMPASS[_leader_side]
 
 
 ## The player is up again: the bag he dropped (_bag_map), if ore he had before is gone with it. An older one with ore is kept in mind till then.
