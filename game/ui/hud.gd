@@ -152,7 +152,8 @@ const SKILL_TEXT_REFUSED: Color = Color(0.9, 0.5, 0.38)
 ## PROVISIONAL (playtest 12-11, IMPL): px between a skill's card and the line over the skill row.
 const SKILL_CARD_GAP: int = 2
 ## PROVISIONAL (playtest 12-11, night-12): a skill kept from use by its meter (R) or by the weapon in hand (2) shows its icon at SKILL_DIM_ALPHA
-## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS.
+## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS, and so
+## has any other whose cooldown ends (docs/design/combat.md).
 const SKILL_DIM_ALPHA: float = 0.4
 const SKILL_READY_FLASH_MS: int = 600
 ## IMPL: how long the meter shows the run a blow broke (Thief), fading.
@@ -274,9 +275,9 @@ var boss_exposed: bool = false
 var boss_saint: bool = false
 var boss_warded: bool = false
 var _shown: String = ""
-## Playtest 12-11 (night-12): whether R was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
-var _r_ready_was: int = -1
-var _r_flash_until: int = 0
+## Playtest 12-11 (night-12): whether each skill was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
+var _ready_was: Array[int] = [-1, -1, -1, -1]
+var _flash_until: Array[int] = [0, 0, 0, 0]
 ## A thief's run as it was at the last look, the last one a blow broke and how long the bar still shows what is gone (skills_key).
 var _run_breaks: int = 0
 var _run_broke: int = 0
@@ -614,7 +615,8 @@ func later(by: int) -> void:
 	_skill_text_until += by
 	if _refused_until != 0:
 		_refused_until += by
-	_r_flash_until += by
+	for slot: int in _flash_until.size():
+		_flash_until[slot] += by
 	_husk_struck_until += by
 	for kind: int in _effect_since:
 		_effect_since[kind] += by
@@ -2022,20 +2024,24 @@ static func prompt_words_at(view: Vector2i) -> Vector2i:
 
 
 ## M9a: what the skill row shows now (redrawn when it changes): per slot its veil height and refusal mark, the resource. Playtest 12-11
-## (night-12): and whether each is dim, and R's flash, which starts here when R is ready and was not the last time.
+## (night-12): and whether each is dim, and its flash, which starts here when it is ready and was not the last time.
 func skills_key() -> String:
 	if player == null or not is_instance_valid(player) or not player.skills_on:
 		return ""
 	var now: int = Time.get_ticks_msec()
-	var ready: int = 1 if Skills.can_spend_signature(player) and player.skills.cooldown(Skills.Slot.SIGNATURE) <= 0 else 0
-	if ready == 1 and _r_ready_was == 0:
-		_r_flash_until = now + SKILL_READY_FLASH_MS
-	_r_ready_was = ready
+	var flashes: String = ""
+	for slot: int in SkillState.SLOT_COUNT:
+		var ready: int = 1 if player.skills.cooldown(slot) <= 0 \
+			and (Skills.can_spend_signature(player) if slot == Skills.Slot.SIGNATURE else not Skills.slot_skill(player, slot).is_empty()) else 0
+		if ready == 1 and _ready_was[slot] == 0:
+			_flash_until[slot] = now + SKILL_READY_FLASH_MS
+		_ready_was[slot] = ready
+		flashes += "f" if now < _flash_until[slot] else "-"
 	if player.skills.breaks != _run_breaks:
 		_run_breaks = player.skills.breaks
 		_run_broke = player.skills.broke
 		_run_broke_until = now + RUN_BROKE_MS if _run_broke >= Config.THIEF_RUN_TOLD else 0
-	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
+	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), flashes]
 	if now < _run_broke_until:
 		parts.append(str(now / 50))
 	if player.skills.sheds != _husks_struck:
@@ -2254,8 +2260,8 @@ func _draw_skill_row() -> void:
 			var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))
 			canvas.draw_rect(Rect2(veil), SKILL_VEIL)
 			canvas.draw_rect(Rect2(Vector2(veil.position.x, veil.end.y - 1), Vector2(veil.size.x, 1)), SKILL_SWEEP)
-		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
-			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
+		if Time.get_ticks_msec() < _flash_until[slot]:
+			_frame(r.grow(1), SELECT)  # playtest 12-11: it has come ready
 		if slot == _skill_waiting:
 			_frame(r, SELECT)  # its key is taken: it goes when the action playing is over
 		_draw_key_small(o, skill_key_small(skill_key_name(slot)))
