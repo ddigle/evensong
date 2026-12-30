@@ -270,11 +270,11 @@ func _check_new(main: Main, at: Crafting.StationAt) -> void:
 		var card: InfoCard.Content = panel.card(main.player)
 		check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card fits" % r.id)
 		for t: int in [Config.HAMMER_FROM_TICKS - 1, Config.HAMMER_UNTIL_TICKS, Config.HAMMER_FROM_TICKS]:
-			var n: int = inv.count_of(r.output)
-			var had: Array[ItemStack] = inv.slots.duplicate()
+			var n: int = main._pieces(r.output)
+			var had: Array[ItemStack] = Gear.all_of(inv)
 			main.craft_row(row)
-			if not check(inv.count_of(r.output) == n + 1 and panel.hammer != null and panel.hammer.piece != older and not had.has(panel.hammer.piece)
-					and inv.slots.has(panel.hammer.piece), "%s: made, and it is the new one that is hot" % r.id):
+			if not check(main._pieces(r.output) == n + 1 and panel.hammer != null and panel.hammer.piece != older and not had.has(panel.hammer.piece)
+					and Gear.holds(inv, panel.hammer.piece), "%s: made, and it is the new one that is hot" % r.id):
 				break
 			var made: ItemStack = panel.hammer.piece
 			check(panel.card().says(NamesKo.HAMMER_MADE) and not panel.card().says(NamesKo.HAMMER_MENDED), "%s: the card says it is made whatever comes" % r.id)
@@ -282,7 +282,7 @@ func _check_new(main: Main, at: Crafting.StationAt) -> void:
 			PM.step_main(main, t)
 			main.craft_row(row)
 			check_eq([made.tempered, older.tempered], [Config.HAMMER_KEEPS if t == Config.HAMMER_FROM_TICKS else 0, 0], "%s: a press %d ticks on" % [r.id, t])
-			check(inv.count_of(r.output) == n + 1 and inv.count_of(r.inputs[0].item) == left, "%s: which makes and spends nothing" % r.id)
+			check(main._pieces(r.output) == n + 1 and inv.count_of(r.inputs[0].item) == left, "%s: which makes and spends nothing" % r.id)
 			PM.step_main(main, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
 			check(panel.hammer == null, "%s: it cooled, the next press makes the next" % r.id)
 		main.close_crafting()
@@ -440,6 +440,7 @@ func _check_session(role: NetSession.Role) -> void:
 	check_eq(main.hud.refused_now().is_empty(), false, "%s: and it is told why" % who)
 	_check_new_asked(main, m, s, role, who)
 	_check_made(main, m, s, role, who)
+	_check_taken_up(main, m, s, role, who)
 	_check_many(main, m, s, role, who)
 	main.net.role = NetSession.Role.OFFLINE
 	main.get_parent().remove_child(main)
@@ -468,6 +469,7 @@ func _check_made(main: Main, m: NetMember, s: NetSession, role: NetSession.Role,
 		for how: String in ["made", "again", "made late", "refused", "none to make it of"]:
 			if how != "again":
 				bag.clear()
+				bag.put_on(Gear.PART_TOP, null)
 			for i: Crafting.Ingredient in r.inputs:
 				if how != "none to make it of":
 					bag.add(i.item, i.count)
@@ -487,9 +489,86 @@ func _check_made(main: Main, m: NetMember, s: NetSession, role: NetSession.Role,
 			_run(main, m, role)
 			_wait(main, s, 1)
 			check_eq(said.call(), int(how.begins_with("made")), "%s, %s %s: %s" % [who, id, how, main.hud._note_texts])
-			check_eq(bag.count_of(id), {"made": 1, "again": 2, "made late": 1, "refused": 1}.get(how, 0), "%s, %s %s: what the host made" % [who, id, how])
+			check_eq(Gear.all_of(bag).filter(func(it: ItemStack) -> bool: return it != null and it.id == id).size(), {"made": 1, "again": 2, "made late": 1, "refused": 1}.get(how, 0), "%s, %s %s: what the host made" % [who, id, how])
 			_wait(main, s, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
 			check_eq(said.call(), int(how.begins_with("made")), "%s, %s %s: once" % [who, id, how])
+			_run(main, m, role)  # what he made goes on (Main._watch_up)
+			_wait(main, s, 1)
+			check_eq(bag.armor != null, id == &"armor_t2" and how != "none to make it of" and how != "refused", "%s, %s %s: worn, or not" % [who, id, how])
+
+
+## A better weapon of his made in a session: it changes places with the old one by the requests a click makes, and that is said once the bag shows it.
+func _check_taken_up(main: Main, m: NetMember, s: NetSession, role: NetSession.Role, who: String) -> void:
+	var bag: Inventory = m.player.inventory
+	var id: StringName = StringName("%s_t1" % Combat.class_weapon(main.player.class_id()))
+	var plain: StringName = Combat.class_weapon(main.player.class_id())
+	var r: Crafting.Recipe = Crafting.recipe(id)
+	for where: String in ["on the hotbar", "in the bag"]:
+		bag.clear()
+		bag.put_on(Gear.PART_TOP, null)
+		bag.slots[3] = ItemStack.new(plain, 1, 0)
+		bag.select(1)
+		for i: int in bag.hotbar_size:
+			if bag.slots[i] == null and where == "in the bag":
+				bag.slots[i] = ItemStack.new(&"stone_a", 1, 0)
+		for i: Crafting.Ingredient in r.inputs:
+			bag.slots[bag.slots.find(null, bag.hotbar_size)] = ItemStack.new(i.item, i.count, 0)
+		_answer(main, m, role)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.craft_row(main.hud.crafting.recipes.find(r))
+		_wait(main, s, 2 * Main.UP_AFTER_TICKS)
+		check_eq(main.net.local_ops.map(func(f: NetProtocol.InputFrame) -> int: return f.op), [NetProtocol.Op.CRAFT], "%s, %s: the host is slow: nothing is put on that is not there" % [who, where])
+		_run(main, m, role)
+		_wait(main, s, Main.UP_AFTER_TICKS - 1)
+		check_eq([bag.slots[3].id, main.net.local_ops.size()], [plain, 0], "%s, %s: made, not up yet" % [who, where])
+		_wait(main, s, 2)
+		check_eq(main.net.local_ops.size(), 2 if where == "on the hotbar" else 1, "%s, %s: asked for" % [who, where])
+		check(not main.hud._note_texts.has(NamesKo.taken_up(id, 3)), "%s, %s: no word before it is there" % [who, where])
+		_run(main, m, role)
+		_wait(main, s, 1)
+		check(bag.slots[3] != null and bag.slots[3].id == id and bag.slots.find_custom(func(it: ItemStack) -> bool: return it != null and it.id == plain) >= bag.hotbar_size and bag.selected == 1,
+			"%s, %s: it is where the old one was, that is in the bag, and he holds what he held (%s)" % [who, where, bag.describe()])
+		check(main.hud._note_texts.count(NamesKo.taken_up(id, 3)) == 1 and main._up_asked.is_empty(), "%s, %s: said (%s)" % [who, where, main.hud._note_texts])
+		_wait(main, s, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
+		# The one more blow, with the changes of place asked for just before it: on the piece where it is by then.
+		var i: int = bag.slots.find_custom(func(it: ItemStack) -> bool: return it != null and it.id == plain)
+		bag.slots[i] = null
+		bag.slots[3] = ItemStack.new(plain, 1, 0)
+		for of: Crafting.Ingredient in r.inputs:
+			bag.slots[bag.slots.find(null, bag.hotbar_size)] = ItemStack.new(of.item, of.count, 0)
+		_answer(main, m, role)
+		main.craft_row(main.hud.crafting.recipes.find(r))
+		_run(main, m, role)
+		_wait(main, s, Main.UP_AFTER_TICKS + 1)
+		_wait(main, s, Config.HAMMER_FROM_TICKS + 4 - main.hud.crafting.hammer.ticks)
+		main.craft_row(main.hud.crafting.recipes.find(r))
+		_run(main, m, role)
+		check(bag.slots[3].id == id and bag.slots[3].tempered == Config.HAMMER_KEEPS and main.player.inventory.slots[3].tempered == Config.HAMMER_KEEPS,
+			"%s, %s: struck in the slot it went to (%s)" % [who, where, bag.describe()])
+		_wait(main, s, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
+	# An armour whose own words are heard as it goes on: those alone, and struck on him.
+	var silver: Crafting.Recipe = Crafting.recipe(&"armor_t2")
+	bag.clear()
+	for of: Crafting.Ingredient in silver.inputs:
+		bag.add(of.item, of.count)
+	main.hud._armor_told.erase(&"armor_t2")
+	main.hud._armor_worn.erase(&"armor_t2")
+	_answer(main, m, role)
+	main.craft_row(main.hud.crafting.recipes.find(silver))
+	_run(main, m, role)
+	_wait(main, s, Main.UP_AFTER_TICKS + 1)
+	_run(main, m, role)
+	main.hud._watch_armor()  # it looks before the next step does
+	_wait(main, s, 1)
+	check(bag.armor != null and main.hud._note_texts.has(NamesKo.STEADY_ARMOR_NOTE) and not main.hud._note_texts.has(NamesKo.taken_up(&"armor_t2")), "%s: what it does, not twice that it is on (%s)" % [who, main.hud._note_texts])
+	_wait(main, s, Config.HAMMER_FROM_TICKS + 4 - main.hud.crafting.hammer.ticks)
+	main.craft_row(main.hud.crafting.recipes.find(silver))
+	_run(main, m, role)
+	check_eq(bag.armor.tempered, Config.HAMMER_KEEPS, "%s: struck on him" % who)
+	_wait(main, s, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
+	bag.put_on(Gear.PART_TOP, null)
+	bag.clear()
 
 
 ## Shift with the click in a session: as many are asked for as it would make now, of what is made in numbers; never another than it goes on to alone.

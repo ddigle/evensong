@@ -1327,7 +1327,7 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 			main.set_physics_process(false)  # a blow is gone HAMMER_REST_TICKS later, which a busy machine runs in three drawn frames
 		await await_frames(GearShow.AFTER + 3)
 		for i: int in 60:  # he is told by the steps, of which a frame drawn may have none
-			if what != "vow_told" or main._vow_told == 2:
+			if (what != "vow_told" or main._vow_told == 2) and (what not in ["low", "broke"] or not main.hud._wear_flash.is_empty()):
 				break
 			await tree.physics_frame
 		var d: WorldData = main.world.data
@@ -1420,13 +1420,13 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)
 			"first":
 				var said: String = NamesKo.first_silver(&"armor_t2")
-				check(main.hud._note_texts.has(said) and main.player.inventory.count_of(&"armor_t2") == 1, "first: made, and the note (%s)" % main.hud._note_texts)
+				check(main.hud._note_texts.has(said) and main._pieces(&"armor_t2") == 1, "first: made, and the note (%s)" % main.hud._note_texts)
 				main.hud._note_texts.clear()
 				main.hud._note_until.clear()
 				main.player.inventory.add(&"ingot_silver", 10)
 				main.hud.crafting.hammer = null  # the first has cooled
 				main.craft_row(main.hud.crafting.selected)
-				check(main.player.inventory.count_of(&"armor_t2") == 2 and not main.hud._note_texts.has(said), "first: the second is no first")
+				check(main._pieces(&"armor_t2") == 2 and not main.hud._note_texts.has(said), "first: the second is no first")
 			"hint":
 				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "제작 · 모루 · 고칠 것 2", "hint: the anvil's prompt counts both: %s" % main.hud.prompt)
 				var mine: Inventory = main.player.inventory
