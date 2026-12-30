@@ -59,6 +59,8 @@ var collection: Collection
 ## The page it shows ("": everybody's) and whose it opened for.
 var page: String = ""
 var mine: String = ""
+## The altar's tier as it was opened.
+var altar: int = 0
 ## 2-3: the entry of the page the card tells of.
 var selected: int = 0
 var _seen: int = -1
@@ -73,8 +75,9 @@ func is_open() -> bool:
 	return visible
 
 
-func open_for(c: Collection, class_id: String = "") -> void:
+func open_for(c: Collection, class_id: String = "", altar_tier: int = Config.ALTAR_TIER_MAX) -> void:
 	collection = c
+	altar = altar_tier
 	mine = class_id
 	turn_to(mine if pages().has(mine) else "")
 	_seen = c.revision
@@ -315,9 +318,14 @@ func _cell(i: int, row: Dictionary, view: Vector2i) -> void:
 	var done: bool = collection.has(id)
 	draw_rect(Rect2(r), Hud.FILL if done else CELL_DARK)
 	_frame(r, Hud.SELECT_INNER if done else Hud.FRAME_DARK)
-	var plain: bool = done or row["how"] in ["deed", "kills"]
+	var shut: bool = not done and Collection.shut(row, altar)
+	var plain: bool = done or row["how"] in ["deed", "kills"] and not row.has("img") and not shut
 	var tex: ImageTexture = picture_texture(row) if plain else shadow_texture(row)
 	draw_texture(tex, Vector2(picture_at(i, Vector2i(tex.get_size()), view)), Color.WHITE if done or not plain else NOT_YET)
+	if i == selected:
+		_frame(r.grow(1), Hud.SELECT)
+	if shut:
+		return
 	var unit: String = row["unit"]
 	draw_rect(Rect2(Vector2(r.position + Vector2i(2, 2)), Vector2(DOT, DOT)), UNIT_COLOURS[unit])
 	var need: int = row["count"]
@@ -329,8 +337,6 @@ func _cell(i: int, row: Dictionary, view: Vector2i) -> void:
 	elif need > 1:
 		for k: int in need:
 			draw_rect(Rect2(pip_rect(i, k, need, view)), Hud.SELECT if k < have else Hud.FRAME)
-	if i == selected:
-		_frame(r.grow(1), Hud.SELECT)
 
 
 ## "아처 2/5": whose entries benefit `which` counts, and how many of those it needs.

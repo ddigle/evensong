@@ -2782,6 +2782,7 @@ func _purified(m: NetMember, r: Purify.Result, what: String, cell: Vector2i) -> 
 		w.purify_view.flash(r.cells)
 	purified += r.cells.size()
 	Collection.deed(m.player, &"purify", r.cells.size())
+	Collection.deed(m.player, &"cleanse")
 	var spawn_tiles: int = -1
 	var pools: int = 0
 	var a: Arena = arenas.get(m.map_id, null)

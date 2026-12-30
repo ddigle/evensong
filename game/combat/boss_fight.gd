@@ -2077,6 +2077,7 @@ func blow(i: int, by: int, miner: bool) -> bool:
 		p.broken_by = by
 		count("pillars_broken")
 		_did(by, FightRecord.Did.PILLARS)
+		Collection.deed_by(by, &"pillar")
 		note("pillar %d broken at=%d,%d" % [i, p.tile.x, p.tile.y])
 	elif p.look() != before:
 		note("pillar %d look=%d" % [i, p.look()])

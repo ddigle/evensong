@@ -885,6 +885,7 @@ func _check_channel_flow() -> void:
 	check_eq(r.host.purified, want.size(), "the host purified the disc's %d corrupted tiles" % want.size())
 	check_eq(Purify.corrupted_count(data), corrupted - want.size(), "nothing else")
 	check_eq(r.host.collection().progress_of(&"paladin_purify"), mini(want.size(), 100), "counted for the paladin's page")
+	check_eq(r.host.collection().progress_of(&"paladin_cleanse"), 1, "once, however wide")
 	check(arena.spawn_cells.size() < ring, "the heretics' spawn ring shrank on the host (%d -> %d)" % [ring, arena.spawn_cells.size()])
 	for x: Client in [c, o]:
 		check_eq(x.surface.data.content_hash(), data.content_hash(), "%s: the purified world = the host's" % x.s.local_class())

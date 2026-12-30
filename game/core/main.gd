@@ -3708,7 +3708,7 @@ func toggle_collection() -> void:
 		return
 	if _praying_refuses("collection"):
 		return
-	hud.collection.open_for(col, player.class_id())
+	hud.collection.open_for(col, player.class_id(), hud.altar_tier)
 	if choice_plays():
 		hud.choice.open_for(player)
 		if not hud.choice.chosen.is_connected(choose_skill):
@@ -7042,6 +7042,7 @@ func apply_purify(w: GameWorld, r: Purify.Result, what: String, cell: Vector2i, 
 	w.purify_view.flash(r.cells)
 	purified += r.cells.size()
 	Collection.deed(p, &"purify", r.cells.size())
+	Collection.deed(p, &"cleanse")
 	var spawn_tiles: int = -1
 	var pools: int = 0
 	if ensure_combat(w.map_id):
