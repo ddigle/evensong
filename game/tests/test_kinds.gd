@@ -500,6 +500,34 @@ func _check_flagellant() -> void:
 	ticks(a2, two, h2.telegraph() + 60)
 	check(stat(a2, "charge_walls") == 1 and h2.stunned() and p2.vitals.hp == Config.PLAYER_HP_MAX,
 		"into a wall: stunned, the player untouched (%s; %s)" % [a2.stats, h2.describe()])
+	# While its charge rests it comes up as near as the knife and stands there; from his very place it steps back; cornered it stays.
+	for off: Vector2 in [Vector2(-70, 6), Vector2(-6, 0), Vector2.ZERO] as Array[Vector2]:
+		var a3: Arena = kind_arena(d)
+		var still: Array[Player] = [player(d, "paladin", C.feet(Vector2i(20, 10)))]
+		var h3: HereticSim = a3.spawn_heretic(still[0].sim_position + off, k)
+		h3.cooldown = 1000
+		ticks(a3, still, 160)
+		var by: float = h3.pos.distance_to(still[0].sim_position)
+		var was: Vector2 = h3.pos
+		ticks(a3, still, 20)
+		check(by >= Config.HERETIC_REST_NEAR_PX and by <= Config.HERETIC_ATTACK_RANGE_PX and h3.pos == was, "resting it stands beside him, from %s: %.1f px" % [off, by])
+		h3.cooldown = 0
+		ticks(a3, still, 1)
+		check(h3.telegraphing(), "and crouches from there")
+	# On his very place with a wall behind it, whichever way it looks: along the wall, out from under him.
+	for facing: int in RigData.Dir.values():
+		var a4: Arena = kind_arena(d)
+		var by_wall: Array[Player] = [player(d, "paladin", C.feet(Vector2i(20, 10)))]
+		var h4: HereticSim = a4.spawn_heretic(by_wall[0].sim_position, k)
+		h4.facing = facing
+		h4.cooldown = 1000
+		var back: Vector2i = -PlayerSim.facing_vector(facing)
+		var walled: WorldData = C.open_world(Vector2i(40, 20))
+		for i: int in range(-3, 4):
+			C.wall(walled, Vector2i(20, 10) + back * (2 if back.y < 0 else 1) + Vector2i(back.y, back.x) * i)  # a wall's face takes the tile south of it
+		a4.data = walled
+		ticks(a4, by_wall, 160)
+		check(h4.pos.distance_to(by_wall[0].sim_position) >= Config.HERETIC_REST_NEAR_PX, "a wall behind it (%s): %.1f px" % [back, h4.pos.distance_to(by_wall[0].sim_position)])
 
 
 ## The light and a wall keep a player from every kind's blow, not only the knife's and the bolt's: stepped just inside the light's edge, still
