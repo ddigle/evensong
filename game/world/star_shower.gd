@@ -11,6 +11,8 @@ const FROM_DAY: int = 9
 const MANY: int = 5
 const FIRST: int = Config.DAY_TICKS + 50 * 60
 const GAP: int = 7 * 60
+## Its note stays so long after each (ms): longer than to the next, that it does not go out between two.
+const NOTE_MS: int = 8000
 ## How far apart they lie at the least (tiles); how much nearer the first comes down than the others may (a share of the way out).
 const APART: int = 14
 const FIRST_FAR: float = 0.3

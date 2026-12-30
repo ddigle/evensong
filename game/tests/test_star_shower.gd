@@ -149,6 +149,7 @@ func _check_main() -> void:
 	for n: int in StarShower.MANY:
 		clock.call(StarShower.tick_of(n) - FallingStar.FALL_TICKS + 1)
 		falls.append(main.hud._note_texts[0])
+		check(main.hud._note_until[0] - Time.get_ticks_msec() > StarShower.GAP * 1000 / Config.NET_TICK_RATE, "it stays till the next falls")
 		clock.call(StarShower.tick_of(n))
 	check(falls[0].begins_with("별이 쏟아집니다 · ") and falls[-1].count(",") > falls[0].count(","), "one note that grows: %s" % [falls])
 	check_eq(Array(main.hud._note_texts).filter(func(t: String) -> bool: return t.begins_with("별이")).size(), 1, "only one of it")

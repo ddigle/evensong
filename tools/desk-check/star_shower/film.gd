@@ -5,10 +5,11 @@ extends SceneTree
 ##   script|film.gd|--map=new --seed=8 --test-shower=5 --test-no-spawns --test-no-creatures
 ##   script|film.gd|--map=new --seed=8 --test-shower=0 --test-no-spawns --test-no-creatures
 ##   (--test-shower=5:0.4: the first sets out nearer the picture's middle)
-## Pictures: OUT/star_<first_a | first_b | first_c | second | third | lands | all | lies | taken | farmer>.png
+## Pictures: OUT/star_<first_a | first_b | first_c | second | third | lands | all | lies | taken | farmer><tag>.png (--tag=<word>)
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
+var _tag: String = ""
 
 
 func _initialize() -> void:
@@ -18,6 +19,9 @@ func _initialize() -> void:
 
 func _go() -> void:
 	_out = OS.get_environment("OUT")
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--tag="):
+			_tag = "_" + arg.get_slice("=", 1)
 	_blind = DisplayServer.get_name() == "headless" or _out.is_empty()  # then only the course is run
 	while not current_scene is Main or View3D.live == null and not _blind:
 		await process_frame
@@ -80,7 +84,7 @@ func _shot(what: String) -> void:
 	if _blind:
 		return
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/star_%s.png" % [_out, what])
+	root.get_texture().get_image().save_png("%s/star_%s%s.png" % [_out, what, _tag])
 
 
 func _till(tick: int) -> void:

@@ -2923,7 +2923,7 @@ func _note_shower(data: WorldData) -> void:
 			continue
 		_shower_ways[s] = Villagers.feet(s.at) - player.sim_position
 		Sfx.ui(&"star_falls")
-		hud.recount(&"shower", NamesKo.shower_falls(_shower_ways.values()))
+		hud.recount(&"shower", NamesKo.shower_falls(_shower_ways.values()), false, StarShower.NOTE_MS)
 		print("EVENSONG_STAR many=%d at=%d,%d item=%s" % [_shower_ways.size(), s.at.x, s.at.y, s.what(data)])
 	if not shower.is_over(day_clock.ticks):
 		return
@@ -2935,7 +2935,7 @@ func _note_shower(data: WorldData) -> void:
 	for c: Vector2i in left:
 		var to: Vector2 = Villagers.feet(c) - player.sim_position
 		way = to if to.length() < way.length() else way
-	hud.recount(&"shower", NamesKo.shower_left(left.size(), way), left.is_empty())
+	hud.recount(&"shower", NamesKo.shower_left(left.size(), way), left.is_empty(), StarShower.NOTE_MS)
 	print("EVENSONG_STAR left=%d" % left.size())
 
 
