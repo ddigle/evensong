@@ -723,23 +723,36 @@ func quiet() -> bool:
 	return _note_texts.is_empty() and boss_ratio < 0.0 and (_record.is_empty() or _record_until > 0 and Time.get_ticks_msec() >= _record_until)
 
 
-## Notes that ask nothing of him now, the oldest first: [text, the sound heard with it (&"" = none)].
+## Notes that ask nothing of him now, the oldest first: [what gives its words (note_while), the sound heard with it (&"" = none)].
 var _kept_back: Array[Array] = []
 
 
 ## A goal's note for when the rest has been read (quiet): what comes with a big moment and asks nothing of him. One at a time.
 func note_later(text: String, heard: StringName = &"") -> void:
-	_kept_back.append([text, heard])
+	note_while(func() -> String: return text, heard)
+
+
+## The same of what may be over before it is said: `says` gives its words as they are now, and "" as soon as there is no more need to tell him (it is asked
+## every tick till then).
+func note_while(says: Callable, heard: StringName = &"") -> void:
+	_kept_back.append([says, heard])
+
+
+func _words_of(kept: Array) -> String:
+	var says: Callable = kept[0]
+	return says.call()
 
 
 ## Says the next of them, if it may be said now, to who is up (Main._guide_tick).
 func say_kept_back() -> void:
-	if _kept_back.is_empty() or not quiet() or player == null or not is_instance_valid(player) or not player.vitals.alive():
+	if _kept_back.is_empty() or player == null or not is_instance_valid(player) or not player.vitals.alive():
+		return
+	_kept_back = _kept_back.filter(func(kept: Array) -> bool: return not _words_of(kept).is_empty())
+	if _kept_back.is_empty() or not quiet():
 		return
 	var next: Array = _kept_back.pop_front()
-	var text: String = next[0]
 	var heard: StringName = next[1]
-	note(text, Config.NOTE_GOAL_MS)
+	note(_words_of(next), Config.NOTE_GOAL_MS)
 	if not heard.is_empty():
 		Sfx.ui(heard)
 
@@ -2144,18 +2157,17 @@ func _draw_key_plate(plate: Rect2i, text: String) -> void:
 	UiText.draw(canvas, Vector2i(plate.end.x - 1, plate.end.y - 1 - UiText.ASCENT), text, UiText.INK, 2)
 
 
-## M9a: a skill slot's default key (1 2 3 in the HUD's digits, R in SkillIcons.R_GLYPH) with its shadow, bottom-right at `bottom_right`.
+## M9a: a skill slot's default key (1 2 3 in the HUD's digits, R in SkillIcons.R_GLYPH), bottom-right at `bottom_right`, with a dark edge all round:
+## the icons reach under it, and on a pale one (a castle, a stag, spikes of rock) a shadow on two sides left no 3 to read (PROVISIONAL, combat.md).
 func _draw_key_digits(slot: int, bottom_right: Vector2i) -> void:
 	var rows: Array = DIGITS[slot + 1] if slot < Skills.Slot.SIGNATURE else SkillIcons.R_GLYPH
-	var x: int = bottom_right.x - 2
-	var y: int = bottom_right.y - 4
-	for pass_i: int in 2:
-		var color: Color = FRAME_DARK if pass_i == 0 else DIGIT
-		var shift: int = 1 if pass_i == 0 else 0
+	var at: Vector2 = Vector2(bottom_right - Vector2i(2, 4))
+	for edge: bool in [true, false] as Array[bool]:
 		for dy: int in 5:
 			for dx: int in 3:
 				if str(rows[dy])[dx] == "1":
-					canvas.draw_rect(Rect2(Vector2(x + dx + shift, y + dy + shift), Vector2.ONE), color)
+					var dot: Rect2 = Rect2(at + Vector2(dx, dy), Vector2.ONE)
+					canvas.draw_rect(dot.grow(1.0) if edge else dot, FRAME_DARK if edge else DIGIT)
 
 
 ## playtest2 menus-5b: the widest a rebound key's name may be on its plate inside the slot (the slot's width less the plate's 1 px margins).

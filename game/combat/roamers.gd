@@ -1,11 +1,11 @@
 class_name Roamers
 extends RefCounted
-## The roaming pack of the second dungeon (docs/design/foes.md, 다음 발굴, ○): an elite hound, the leader of a pack, and two more walk from room to room and
+## The roaming pack of the second dungeon (docs/design/foes.md, 다음 발굴, ○): an elite hound, the leader of a pack, and Config.ROAM_PACK more walk from room to room and
 ## stand a while in each. Whoever is near hears the leader before he sees it (growls) and can wait, go round or lie in wait. Rooms and ways are deep in
 ## (● R70: elites) and never the saint's; drawn off that ground, they go back to it. They do not come up in the tomb's room, nor in one the players closed
 ## off (walls, a shelter), and stand where they are while another fight goes on (held). They come in place of what would come by itself: they fill the same
-## cap and the leader shares the elites' rest. The leader dead, the others are hounds like any. Stepped by its arena while someone is on the map; nothing of
-## it is saved.
+## cap and the leader shares the elites' rest. Once it has seen somebody the leader howls: more come from behind him, and all are fierce (_howl). The leader
+## dead, the others are hounds like any. Stepped by its arena while someone is on the map; nothing of it is saved.
 
 ## Once a pack is due, or no way is found, how often it looks again.
 const LOOK_TICKS: int = 60
@@ -38,6 +38,9 @@ var _late: Array[HereticSim] = []
 var _ahead: HereticSim = null
 var _out: int = 0
 var _fought: bool = false
+## Ticks to the coming of those the leader's howl calls (-1: it has not howled; 0: they have come), and who came.
+var _call_in: int = -1
+var called: Array[HereticSim] = []
 
 
 func setup(rooms: Array[Rect2i]) -> void:
@@ -64,6 +67,7 @@ func step(a: Arena, players: Array[Player]) -> void:
 		_search = null
 		stands = Config.ROAM_STANDS_TICKS
 		_fought = true
+		_howl(a, players, prey)
 		for h: HereticSim in pack:
 			h.pace = 1.0
 			if not h.has_target:  # one struck from afar: the others look that way too, and who sees nothing from there comes to it
@@ -87,6 +91,51 @@ func step(a: Arena, players: Array[Player]) -> void:
 	stands = maxi(stands - 1, 0)
 	if stands == 0:
 		_walk_on(a)
+
+
+## Somebody seen, the leader howls, once in a pack's life: Config.ROAM_CALL_TICKS later ROAM_CALLED more (as many more as there are more players: Arena.people_pct)
+## come up out of sight on the ways to him, those farthest from the pack first, and it and all of them are fierce until it is dead. They are none of the pack: they
+## stay as hounds of where they came up. No way there, or he is in a closed shelter: nobody comes.
+func _howl(a: Arena, players: Array[Player], prey: HereticSim) -> void:
+	if _call_in == 0:
+		return
+	if _call_in < 0:
+		_call_in = Config.ROAM_CALL_TICKS
+		for h: HereticSim in [lead] + others:
+			h.fierce = true
+			h.crowd = true
+		a.told.emit(NetProtocol.Note.PACK_HOWLS, Aim.feet_cell(lead.pos), 0)
+		return
+	if _call_in > 1:
+		_call_in -= 1
+		return
+	var who: Player = null
+	for p: Player in players:
+		if p.get_instance_id() == prey.target_id:
+			who = p
+	if who == null:
+		return  # a tick later, whoever they are after then
+	_call_in = 0
+	var here: Vector2i = Aim.feet_cell(who.sim_position)
+	var ways: Array[Vector2i] = Ambush._ways_in(a, players, Rect2i(here, Vector2i.ONE), here, Config.AMBUSH_SIDES) if not a.lamps_hold(who.sim_position) else ([] as Array[Vector2i])
+	var from: Vector2i = Aim.feet_cell(lead.pos)
+	ways.sort_custom(func(m: Vector2i, n: Vector2i) -> bool:
+		var off: int = m.distance_squared_to(from) - n.distance_squared_to(from)
+		return off > 0 or off == 0 and m < n)
+	var places: Array[Vector2i] = []
+	for c: Vector2i in ways:
+		if places.size() < Config.ROAM_CALLED * a.people_pct() / 100 and places.all(func(o: Vector2i) -> bool: return BossRoom.cheb(o, c) >= 2):
+			places.append(c)
+	for c: Vector2i in places:
+		var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(c), HereticSim.HOUND)
+		h.alert_by = prey.target_id
+		h.alert_ticks = Config.HERETIC_ALERT_TICKS
+		h.march = PackedVector2Array([WayMap.middle_of(here)])  # by a map they share (Arena._way_back): a way for each would hold the game up
+		h.astray = true
+		h.fierce = true
+		h.crowd = true
+		called.append(h)
+	a.count("roamers_called", places.size())
 
 
 ## Whether the next elite is to be this pack's leader: none comes by itself just before, or its rest (Arena.elite_rest) would keep the pack away till the
@@ -210,7 +259,7 @@ func _walk_on(a: Arena) -> void:
 	_line_up(a)
 
 
-## All three stand where they are and wait for their turn to set out (_follow): who is farthest on first, so that none has to go past another. With no way
+## All of them stand where they are and wait for their turn to set out (_follow): who is farthest on first, so that none has to go past another. With no way
 ## yet (_walk_on) they just stand.
 func _line_up(a: Arena) -> void:
 	_late = others.duplicate()
@@ -227,7 +276,7 @@ func _line_up(a: Arena) -> void:
 		_late.clear()
 
 
-## The next sets out once the one before it is ROAM_APART_TILES of the way ahead, so that three look like three; in the room each goes to a place of its own,
+## The next sets out once the one before it is ROAM_APART_TILES of the way ahead, so that they look like as many as they are; in the room each goes to a place of its own,
 ## the first to the farthest from where they come in.
 func _follow(a: Arena) -> void:
 	_late = _late.filter(func(h: HereticSim) -> bool: return h.alive())
@@ -247,11 +296,20 @@ func _follow(a: Arena) -> void:
 	_out += 1
 	var k: int = _entry(a, h.pos)
 	var turns: int = k
-	while turns < _way.size() - 1 and not (stops[at].has_point(Aim.feet_cell(_way[turns])) and Combat.ground_clear(a.data, _way[turns], place)):
+	while turns < _way.size() - 1 and not (stops[at].has_point(Aim.feet_cell(_way[turns])) and Combat.ground_clear(a.data, _way[turns], place) and _deep_line(a, _way[turns], place)):
 		turns += 1
 	h.march = _way.slice(k, turns + 1)
 	h.march.append(place)
 	h.astray = h.pos.distance_to(_way[k]) > Config.ROAM_STRAY_PX or not Combat.ground_clear(a.data, h.pos, _way[k])
+
+
+## Whether the straight line from `m` to `n` is all over deep ground: to its place in the room too it cuts no shallow corner.
+static func _deep_line(a: Arena, m: Vector2, n: Vector2) -> bool:
+	var steps: int = maxi(ceili(m.distance_to(n) / Config.TILE) * 4, 1)
+	for i: int in steps + 1:
+		if not a.deep_cells().has(Aim.feet_cell(m.lerp(n, float(i) / steps))):
+			return false
+	return true
 
 
 ## How far along the way `h` is, in tiles: less than the place of it that it goes to by as far as that is off.
@@ -295,8 +353,11 @@ func _over() -> void:
 		h.astray = false
 		h.home = h.pos
 		h.pace = 1.0
+	for h: HereticSim in [lead] + others + called:
+		h.fierce = false
 	lead = null
 	others.clear()
+	called.clear()
 	_search = null
 	_shut.clear()
 	_shut_in = 0
@@ -304,6 +365,7 @@ func _over() -> void:
 	_late.clear()
 	_ahead = null
 	_fought = false
+	_call_in = -1
 	wait = Config.ROAM_REST_TICKS
 
 

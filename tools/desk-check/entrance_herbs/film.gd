@@ -29,6 +29,8 @@ func _go() -> void:
 	below.put_placeable(DungeonGen.shrine_rect(below), WorldData.PLACEABLE_SHRINE_BROKEN)
 	_main.day_clock.set_ticks(DayClock.cycle() - 5)
 	await _wait(30)
+	while not Array(_main.hud._note_texts).any(func(t: String) -> bool: return t.contains("던전 입구")):  # the morning's words come one by one
+		await physics_frame
 	await _shot("told")
 	_main.day_clock.set_ticks(3 * 60 * 60)
 	_main.player.teleport(DungeonGen.arrival_below(SurfaceGen.entrance_rect(_main.world.data)) + Vector2(0.0, 2.0 * Config.TILE))

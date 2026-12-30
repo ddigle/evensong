@@ -402,6 +402,11 @@ func sample(t_fresh: float, t_draw: float) -> void:
 		_sample_flashes(t_fresh)
 
 
+## The host tick of the state his body is drawn by.
+func state_drawn() -> int:
+	return snaps[0].tick if not snaps.is_empty() else 0
+
+
 func _sample_body(b: BossSim, t_draw: float) -> void:
 	b.clock = maxi(floori(t_draw), 0)
 	if snaps.is_empty():

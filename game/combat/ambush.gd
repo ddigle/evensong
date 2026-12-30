@@ -107,25 +107,103 @@ func _spring(a: Arena, players: Array[Player], p: Place, who: Player) -> void:
 ## The next of the wave; with no way in now (the players went out to meet it, or shut a door) it waits a gap more. The AMBUSH_SHUT_OUT-th time
 ## in a row the rest give up: who kept them out has won, but without the last one's reward.
 func _send(a: Arena, players: Array[Player]) -> void:
-	next_in = Config.AMBUSH_GAP_TICKS
+	var together: int = Config.AMBUSH_TOGETHER.get(a.map_id, 1)
+	next_in = Config.AMBUSH_GAPS.get(a.map_id, Config.AMBUSH_GAP_TICKS)
 	var room: Rect2i = _room()
-	var ways: Array[Vector2i] = _ways_in(a, players, room, middle, Config.AMBUSH_ABREAST)
+	var ways: Array[Vector2i] = []
+	if together == 1:
+		ways = _ways_in(a, players, room, middle, Config.AMBUSH_ABREAST)
+		if not ways.is_empty():
+			ways = [ways[posmod(hash([a.next_id, 7]), ways.size())]]
+	else:
+		ways = _sides(a, _ways_in(a, players, room, middle, Config.AMBUSH_SIDES), together)
 	if ways.is_empty():
 		shut_out += 1
 		if shut_out >= Config.AMBUSH_SHUT_OUT:
 			waiting.clear()
 		return
 	shut_out = 0
+	for from: Vector2i in ways:
+		if not waiting.is_empty():
+			_one(a, players, room, from)
+
+
+## `n` of `ways` for those who come together: the first one of the nearest, each next the farthest from all before it.
+static func _sides(a: Arena, ways: Array[Vector2i], n: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	while out.size() < n and not ways.is_empty():
+		out.append(_far_from(out, ways) if not out.is_empty() else ways[posmod(hash([a.next_id, 7]), mini(ways.size(), Config.AMBUSH_ABREAST))])
+	return out
+
+
+## Of `ways` the one farthest from all of `taken`: those who come together come from every side there is.
+static func _far_from(taken: Array[Vector2i], ways: Array[Vector2i]) -> Vector2i:
+	var best: Vector2i = ways[0]
+	var most: float = -1.0
+	for c: Vector2i in ways:
+		var off: float = INF
+		for t: Vector2i in taken:
+			off = minf(off, Vector2(c).distance_to(t))
+		if off > most:
+			most = off
+			best = c
+	return best
+
+
+## Where in the room a root comes up: on corrupted ground that sees its middle, off every player, the farthest from the other roots.
+static func _root_ground(a: Arena, players: Array[Player], room: Rect2i) -> Vector2i:
+	var offs: Dictionary[Vector2i, float] = {}
+	for i: int in room.get_area():
+		var c: Vector2i = room.position + Vector2i(i % room.size.x, i / room.size.x)
+		var feet: Vector2 = Arena.spawn_feet(c)
+		if not Purify.is_corrupted(a.data, c) or not Movement.can_stand(a.data, feet) or a.rooms_hold(feet) \
+				or players.any(func(p: Player) -> bool: return p.sim_position.distance_to(feet) < Config.AMBUSH_ROOT_OFF_PX):
+			continue
+		var off: float = 1000.0
+		for h: HereticSim in a.heretics:
+			if h.alive() and h.kind == HereticSim.ROOT:
+				off = minf(off, h.pos.distance_to(feet))
+		if off >= 2.0 * Config.TILE:
+			offs[c] = off
+	while not offs.is_empty():
+		var best: Vector2i = offs.keys()[0]
+		for c: Vector2i in offs:
+			if offs[c] > offs[best]:
+				best = c
+		if not a.lamps_hold(Arena.spawn_feet(best)):  # slow: asked of the chosen alone
+			return best
+		offs.erase(best)
+	return Walls.NO_CELL
+
+
+## The next of the wave comes in at tile `from`.
+func _one(a: Arena, players: Array[Player], room: Rect2i, from: Vector2i) -> void:
 	var kind: StringName = waiting.pop_front()
 	var last: bool = waiting.is_empty()
-	var at: Vector2 = Arena.spawn_feet(ways[posmod(hash([a.next_id, 7]), ways.size())])
+	var at: Vector2 = Arena.spawn_feet(from)
+	if kind == HereticSim.ROOT:
+		var ground: Vector2i = _root_ground(a, players, room)
+		if ground == Walls.NO_CELL:
+			kind = HereticSim.HOUND
+		else:
+			at = Arena.spawn_feet(ground)
 	var deep: bool = a.deep_cells().has(room.get_center())
 	var h: HereticSim = a.spawn_heretic(at, kind, last and deep)
 	h.bearer = last and not deep
-	var end: Vector2i = _place_of(a, room, came.size())
-	h.march = Movement.way_to(a.data, at, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.AMBUSH_WAY_TILES)
-	h.march_by = middle
-	h.post = end
+	h.fierce = Config.AMBUSH_TOGETHER.has(a.map_id)
+	h.crowd = h.fierce
+	if h.rooted():
+		h.cooldown = h.cooldown_ticks()
+		a.add_burst(Arena.BurstKind.ROOT_DUG, at, float(Config.TILE))
+	else:
+		var end: Vector2i = _place_of(a, room, came.size())
+		if Config.AMBUSH_TOGETHER.has(a.map_id):  # a way for each would hold the game up: they share the map of the ways to the middle, grown over the next ticks (Arena._way_back)
+			h.march = PackedVector2Array([WayMap.middle_of(end)])
+			h.astray = true
+		else:
+			h.march = Movement.way_to(a.data, at, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == end, Config.AMBUSH_WAY_TILES)
+		h.march_by = middle
+		h.post = end
 	h.alert_by = after
 	h.alert_ticks = Config.HERETIC_ALERT_TICKS
 	came.append(h)
@@ -156,7 +234,9 @@ func _place_of(a: Arena, room: Rect2i, n: int) -> Vector2i:
 
 ## Up to `most` tiles outside `room` one of the wave may come from, the nearest to it first: on the ways out of it as they are now (what is built or
 ## shut in the way stops it), some steps off, where a heretic may spawn (Arena.spawn_ok), never in the boss's room; out of every player's sight,
-## or if there is none such, in it.
+## or if there is none such, in it. The tomb's room, where nothing comes up till it is empty (Arena.kept_quiet), is no part of those steps: an ambush room behind
+## it is reached through it. Nor out of a closed shelter: none has as many tiles as the room (Config.
+## SHELTER_MAX_TILES), and whatever one can walk to from there is no part of one.
 static func _ways_in(a: Arena, players: Array[Player], room: Rect2i, from: Vector2i, most: int) -> Array[Vector2i]:
 	var open: Array[Vector2i] = []
 	var off: Dictionary[Vector2i, int] = {from: 0}  # steps since the room was left
@@ -176,7 +256,7 @@ static func _ways_in(a: Arena, players: Array[Player], room: Rect2i, from: Vecto
 		for d: Vector2i in DungeonGen.STEPS:
 			var n: Vector2i = c + d
 			if not off.has(n) and a.data.in_bounds(n) and not Movement.is_blocked(a.data, n):
-				off[n] = 0 if room.has_point(n) else off[c] + 1
+				off[n] = 0 if room.has_point(n) else off[c] + int(a.tomb == null or not a.tomb.keeps(a.data, n))
 				queue.append(n)
 	if out.is_empty():
 		for c: Vector2i in open:
@@ -186,7 +266,7 @@ static func _ways_in(a: Arena, players: Array[Player], room: Rect2i, from: Vecto
 
 
 static func _may_come(a: Arena, players: Array[Player], feet: Vector2) -> bool:
-	return (a.boss == null or not a.boss.room.holds(feet)) and a.spawn_ok(feet, players)
+	return (a.boss == null or not a.boss.room.holds(feet)) and a.stands_ok(feet, players) and not a.rooms_hold(feet)
 
 
 static func _seen(a: Arena, players: Array[Player], feet: Vector2) -> bool:

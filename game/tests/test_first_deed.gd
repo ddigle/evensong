@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	await _check_surface()
 	await _check_shown()
 	await _check_door()
+	await _check_session()
 	SaveWorldTest._remove_dir(_dir)
 	return failures
 
@@ -329,15 +330,14 @@ func _check_dungeon() -> void:
 	main._physics_process(TICK)
 	f.hit(f.sim.hp, main.player.get_instance_id())
 	main._physics_process(TICK)
-	check_eq([main.vow.names, main.hud._kept_back.map(func(n: Array) -> String: return n[0])], [[C, L] as Array[StringName], [_word(C), _word(L)]], "called back and beaten in iron: his name, without the element's")
+	check_eq([main.vow.names, main.hud._kept_back.map(main.hud._words_of)], [[C, L] as Array[StringName], [_word(C), _word(L)]], "called back and beaten in iron: his name, without the element's")
 	main.hud._kept_back.remove_at(0)
 	check_eq(_told(main, L), 1, "and told of when his fall and its record have been read")
 
-	# In a session nothing counts, and what was won in it is not made up for after it.
+	# In a session these arenas are nobody's (what is told counts there: _check_session), and what was won meanwhile is not made up for after it.
 	var role: NetSession.Role = main.net.role
 	main.net.role = NetSession.Role.HOST
 	main._watch_firsts()
-	check(main.hud.next_deed.is_empty(), "in a session the card tells of none")
 	a.ambush.beaten += 1
 	main._watch_firsts()
 	main.net.role = role
@@ -487,3 +487,124 @@ func _check_door() -> void:
 			check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "once")
 		_quit(main)
 		SaveWorldTest._remove_dir(_dir)
+
+
+## In a session, on a guest's machine (as tests/test_session_notes.gd: main.tscn made a client with nothing on the wire): what he is told gives him the name
+## if he is near and has his iron one. That the words come to those they should: tests/test_net_names.gd.
+func _check_session() -> void:
+	var main: Main = await _open()
+	main.set_physics_process(false)
+	var p: Player = main.player
+	p.local_input = false
+	var land: WorldData = main.world.data
+	var below: WorldData = main.worlds[Config.MAP_DUNGEON].data
+	var site: BossFight.Site = main.arenas[Config.MAP_DUNGEON].boss.site()
+	var me: NetMember = NetMember.new()
+	me.slot = 1
+	me.player = p
+	me.class_id = p.class_id()
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = SessionClient.new(main.net)
+	main.net.members = {1: me}
+	main.net.local = me
+	var combat: NetCombat = NetCombat.new()
+	main.net.client.combat = combat
+	var go: Callable = func(data: WorldData) -> void:
+		p.data = data
+		me.map_id = data.map_id
+		main.current_map = data.map_id
+		combat.map = data.map_id
+		combat.arena = Arena.mirror(data)
+	var stand: Vector2 = p.sim_position
+	var here: Vector2i = Aim.feet_cell(stand)
+	var far: Vector2i = here + Vector2i(ceili(FirstDeed.NEAR_PX / Config.TILE) + 1, 0)
+	var had: Callable = func(what: Callable) -> Array[StringName]:
+		main.vow.names.clear()
+		what.call()
+		return main.vow.names.duplicate()
+	go.call(below)
+	_hold(main, &"sword_t1")
+	var told: Callable = func(note: int, cell: Vector2i, map: int) -> void: main._on_told(note, cell, 0, map)
+	for row: Array in [[NetProtocol.Note.CHAPEL_BROKEN, C], [NetProtocol.Note.AMBUSH_BEATEN, A]]:
+		var id: StringName = row[1]
+		check_eq(had.call(told.bind(row[0], here, Config.MAP_DUNGEON)), [id] as Array[StringName], "%s: near" % id)
+		check_eq(had.call(told.bind(row[0], far, Config.MAP_DUNGEON)), [] as Array[StringName], "%s: too far off" % id)
+		check_eq(had.call(told.bind(row[0], here, Config.MAP_DUNGEON2)), [] as Array[StringName], "%s: another map's" % id)
+	go.call(main.worlds[Config.MAP_DUNGEON2].data)
+	check_eq(had.call(told.bind(NetProtocol.Note.AMBUSH_BEATEN, here, Config.MAP_DUNGEON2)), [] as Array[StringName], "the second dungeon's ambush is another thing")
+	go.call(below)
+	main._prayer_ours = true
+	check_eq(had.call(told.bind(NetProtocol.Note.CHAPEL_BROKEN, far, Config.MAP_DUNGEON)), [] as Array[StringName], "who was there as they were seen and has left since")
+	_hold(main, &"sword_t2")
+	check_eq(had.call(told.bind(NetProtocol.Note.CHAPEL_BROKEN, here, Config.MAP_DUNGEON)), [] as Array[StringName], "not with the silver one")
+	_hold(main, &"sword_t1")
+	combat.arena.boss = BossFight.mirror(combat.arena, site, false)
+	var f: BossFight = combat.arena.boss
+	for row: Array in [["near", 60.0, false, 1], ["too far off", FirstDeed.NEAR_PX + 1.0, false, 0], ["the saint", 60.0, true, 0]]:
+		var off: float = row[1]
+		var saint: bool = row[2]
+		f.sim.pos = p.sim_position + Vector2(off, 0.0)
+		var won: Array[StringName] = had.call(func() -> void: main._on_fight_won(FightRecord.new(), saint))
+		check_eq(won.size(), row[3], "the fight won, %s: %s" % [row[0], won])
+	go.call(land)
+	# The procession's end is told in the same words whatever ended it: he has it if its priest is seen to fall near him, now or a moment later.
+	for row: Array in [["he lies there", 0, 40.0, true, 1], ["he is seen to fall a moment later", 20, 40.0, true, 1], ["he lives: something else stopped them", 0, 40.0, false, 0],
+			["he fell far off", 0, FirstDeed.NEAR_PX + 1.0, true, 0], ["another falls later", FirstDeed.PRIEST_LATE_TICKS, 40.0, true, 0]]:
+		var later: int = row[1]
+		var away: float = row[2]
+		var falls: bool = row[3]
+		combat.arena.heretics.clear()
+		var h: HereticSim = HereticSim.new()
+		h.make(HereticSim.PRIEST, true)
+		h.torch = true
+		h.pos = p.sim_position + Vector2(away, 0.0)
+		combat.arena.heretics.append(h)
+		var got: Array[StringName] = had.call(func() -> void:
+			main._on_told(NetProtocol.Note.PROCESSION_STOPPED, far, 0, Config.MAP_SURFACE)
+			main._ticks_run += later
+			h.state = HereticSim.State.DEAD if falls else h.state
+			main._watch_firsts()
+			main._watch_firsts())
+		check_eq(got.size(), row[4], "the procession, %s: %s" % [row[0], got])
+		main._firsts._priest_until = 0
+	combat.arena.heretics.clear()
+	# The last of the shrines, wherever on the surface he is; nothing below, nor while one stands.
+	var stands: Array[Vector2i] = []
+	for y: int in land.size.y:
+		for x: int in land.size.x:
+			if land.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_ASH_SHRINE:
+				stands.append(Vector2i(x, y))
+	check(stands.size() > 1 and FirstDeed.shrines_on(land) == stands.size() and FirstDeed.shrines(main.arenas[Config.MAP_SURFACE]) == stands.size(), "%d stand, the host's count and the map's" % stands.size())
+	var broke: Callable = main._note_broken.bind(WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	# What the card tells of next: a procession that is called, a shrine once one was stopped.
+	main.day_clock.pinned = false
+	main.day_clock.set_ticks(Config.DAY_TICKS + 10)
+	main._on_told(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, 0, Config.MAP_SURFACE)
+	main.vow.names.clear()
+	main._look_for_next()
+	check_eq(main.hud.next_deed, P, "one is on its way")
+	main._on_told(NetProtocol.Note.PROCESSION_DONE, far, 0, Config.MAP_SURFACE)
+	main._look_for_next()
+	check_eq(main.hud.next_deed, A, "it is over for tonight")
+	for i: int in stands.size():
+		var last: bool = i == stands.size() - 1
+		if last:
+			p.data = below
+			land.set_value(WorldData.Layer.PLACEABLE, stands[i], WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+			check_eq(had.call(broke), [] as Array[StringName], "the last one, and he is below")
+			p.data = land
+		land.set_value(WorldData.Layer.PLACEABLE, stands[i], WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+		check_eq(had.call(broke), ([S] if last else []) as Array[StringName], "shrine %d of %d" % [i + 1, stands.size()])
+	main.vow.names.assign([A, C, L])
+	main._look_for_next()
+	check(main.hud.next_deed.is_empty(), "no shrine, no procession: nothing left to tell of")
+	main._vow_unsaved = false
+	main.vow.names.clear()
+	main.hud._kept_back.clear()
+	main._done_first(C)
+	check(main._vow_unsaved and main.hud._kept_back.size() == 1, "for his file, and to be told once it is quiet")
+	main.net.client = null
+	main.net.local = null
+	main.net.members = {}
+	main.net.role = NetSession.Role.OFFLINE
+	_quit(main)
