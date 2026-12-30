@@ -42,8 +42,9 @@ const GROUND: Dictionary[StringName, Array] = {&"heavy": [&"heavy_ground", 15.0]
 ## look meets it at ARC_SEEN degrees: 90 is upright, facing the camera; the camera's own (MapCam) or less is level. The heavy blow's others are the star and
 ## the stones where it lands: they stand.
 const BLADES: Dictionary[StringName, int] = {&"crush": 6, &"sweep": 6, &"heavy": 1}
-## PROVISIONAL (being chosen by eye: 90, 40, 0; --test-arc).
-const ARC_SEEN: float = 90.0
+## PROVISIONAL (by eye, the desktop 12-30, of 90, 40 and 0): upright the blade goes past his feet where it should go through him, level it is a thread to the
+## north and the south.
+const ARC_SEEN: float = 40.0
 const WAIST_PX: float = 12.0
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_warn", Arena.StrikeKind.ROCKS: &"rocks_warn"}
 const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}

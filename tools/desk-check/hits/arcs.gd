@@ -5,7 +5,7 @@ extends "film.gd"
 ## Pictures: OUT/<tag>_arc<degrees>_<class>_<blow>_<e|se|s|w|n>_<ticks since it struck>.png, OUT/<tag>_arc<degrees>_burst_<ticks>.png
 
 const WAYS: Dictionary[String, float] = {"e": 0.0, "se": 45.0, "s": 90.0, "w": 180.0, "n": 270.0}
-const AGES: PackedInt32Array = [1, 4, 7, 10]  # the blade's frames, a third of the way into each
+const AGES: PackedInt32Array = [1, 4, 7]  # the blade's frames, a third of the way into each
 const BURST_AGES: PackedInt32Array = [4, 7, 10]
 
 
@@ -28,12 +28,14 @@ func _go() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--tag="):
 			arc = arg.get_slice("=", 1) + "_" + arc
+	var lands: int = -1  # after the press, whichever way
 	for way: String in WAYS:
 		_way = Vector2.from_angle(deg_to_rad(WAYS[way]))
-		var lands: int = await _blow_of(p, spot, -1, "")
+		if lands < 0:
+			lands = await _blow_of(p, spot, -1, "")
 		if lands < 0:
 			print("ARCS nothing was hit: %s %s" % [_blow, way])
-			continue
+			break
 		for age: int in AGES:
 			await _blow_of(p, spot, lands + age, "%s_%s_%s_%s_%d" % [arc, p.class_id(), _blow, way, age])
 	if not OS.get_cmdline_user_args().has("--burst=no"):
