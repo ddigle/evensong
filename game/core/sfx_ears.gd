@@ -67,6 +67,7 @@ class Foe:
 	var flash: int = 0
 	var hp: int = 0
 	var clock: int = 0
+	var charge: Vector2 = Vector2.ZERO  # which way it charges
 
 
 ## perf [9]: what _new keeps, by kind and id packed into one int (_key): one to one, no text made per thing per tick.
@@ -94,6 +95,7 @@ var _zones: Array[Arena.Zone] = []
 ## The shots and bolts in flight at the last look (an arrow that ended in a wall is heard).
 var _flying: Dictionary[int, Arena.Shot] = {}
 var _spits: Dictionary[int, BossFight.Bolt] = {}
+var _bolts: Dictionary[int, BossFight.Bolt] = {}
 var _shrine_hp: int = 0
 var _ash_hp: Dictionary[Vector2i, int] = {}
 var _boss_state: int = 0
@@ -193,6 +195,8 @@ func _hear_foes(a: Arena, play: bool) -> void:
 				if _passed(from, h.state_ticks, h.telegraph()) \
 						or (h.again() and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):
 					Sfx.play(&"knife_swing", h.pos)
+			if was.charge != Vector2.ZERO and not h.charging() and a.light_before(h, was.charge) and View3D.pictured(h.pos):
+				Sfx.play(&"light_stops", h.pos)
 			if h.burst_in > 0 and was.burst_in == 0:
 				Sfx.play(&"swell", h.pos)  # R75: a killed bloated one's body swells before it bursts
 			if h.shield < was.shield:
@@ -210,6 +214,7 @@ func _hear_foes(a: Arena, play: bool) -> void:
 		f.flash = h.flash_ticks
 		f.hp = h.hp
 		f.clock = h.clock
+		f.charge = h.attack_dir if h.charging() else Vector2.ZERO
 		now[h.id] = f
 	_foes_now = _foes
 	_foes = now
@@ -231,7 +236,7 @@ static func _passed(from: int, to: int, at: int) -> bool:
 	return from < at and at <= to
 
 
-## An archer's skill arrow let go, an arrow or a bolt of light that a wall stopped, a root's spit that ended.
+## An archer's skill arrow let go, an arrow, a crossbow's or a bolt of light that a wall stopped, a root's spit that ended.
 func _hear_shots(a: Arena, play: bool) -> void:
 	var flying: Dictionary[int, Arena.Shot] = {}
 	for s: Arena.Shot in a.shots:
@@ -241,7 +246,7 @@ func _hear_shots(a: Arena, play: bool) -> void:
 	if play:
 		for id: int in _flying:
 			if not flying.has(id) and _flying[id].stopped_by == "wall":
-				Sfx.play(&"shot_wall", _flying[id].pos)
+				Sfx.play(&"shot_wall" if _flying[id].kind == Combat.Kind.ARROW else &"light_wall", _flying[id].pos)
 	_flying = flying
 	var spits: Dictionary[int, BossFight.Bolt] = {}
 	for b: BossFight.Bolt in a.spits:
@@ -251,6 +256,18 @@ func _hear_shots(a: Arena, play: bool) -> void:
 			if not spits.has(id) and _spits[id].done and _spits[id].stopped_by != "bulwark":
 				Sfx.play(&"spit_hit", _spits[id].pos)
 	_spits = spits
+	var bolts: Dictionary[int, BossFight.Bolt] = {}
+	for b: BossFight.Bolt in a.bolts:
+		bolts[b.id] = b
+	if play:
+		for id: int in _bolts:
+			if bolts.has(id):
+				continue
+			if _bolts[id].stopped_by == "wall":  # it stands in it as the player's own do
+				Sfx.play(&"shot_wall", _bolts[id].pos)
+			elif _bolts[id].stopped_by == "light" and View3D.pictured(_bolts[id].pos):
+				Sfx.play(&"light_stops", _bolts[id].pos)
+	_bolts = bolts
 
 
 ## A blow on the heretics' altar or on a small shrine in the ash (a kept one as on a priest's shield; breaking is a world edit: edit_event).

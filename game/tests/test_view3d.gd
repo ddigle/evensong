@@ -2683,8 +2683,19 @@ func _check_glints(main: Main, view: View3D) -> void:
 		view.glints.flash(feet, 12.0, Color.WHITE, 1.0)
 	view.glints.follow(0.01)
 	check_eq(view.glints.lit(), Glints3D.MOST, "many hits: no more lamps than there are")
+	view.glints.glimmer(feet, 12.0, Color.RED, 0.2, 5.0)
+	check(not view.glints._lamps.any(func(l: OmniLight3D) -> bool: return l.light_color == Color.RED), "a light that breaks on a wall takes none of them")
 	view.glints.follow(Glints3D.SEC)
 	check_eq(view.glints.lit(), 0, "and out again")
+	for i: int in 3:
+		view.glints.glimmer(feet, 12.0, Color.RED, 0.2, 5.0)
+	view.glints.follow(0.01)
+	check_eq(view.glints.lit(), 1, "of those one at a time")
+	for i: int in Glints3D.MOST:
+		view.glints.flash(feet, 12.0, Color.WHITE, 1.0)
+	check(not view.glints._lamps.any(func(l: OmniLight3D) -> bool: return l.light_color == Color.RED), "whose lamp a hit takes")
+	view.glints.follow(0.01)
+	view.glints.follow(Glints3D.SEC)
 	var n: int = view.debris.get_child_count()
 	var me: Array[Player] = [main.player]
 	view.debris.dashes(me)
@@ -2723,7 +2734,7 @@ func _check_glints(main: Main, view: View3D) -> void:
 	if check(cv != null and Feel.shown(cv.entities), "setup: the map's fights are shown"):
 		var lights: PackedFloat32Array = []
 		for blow: bool in [false, true]:
-			var at: int = view.glints._next
+			var at: int = view.glints._place()
 			var b: Arena.Burst = cv.arena.add_burst(Arena.BurstKind.HOLY, feet, 24.0)
 			b.blow = blow
 			cv.sync([] as Array[Player])

@@ -30,12 +30,14 @@ S = 16
 
 # Skill ids (Skills.ALL order) and the lock -> the PixelLab candidate (src/raw/<cell>.png), snapped to PAL.
 ICONS = {
-    "taunt": "a16", "piercing_arrow": "b4", "heal": "a50", "ground_slam": "hand", "potion_throw": "a20",
-    "crushing_blow": "a37", "fan_shot": "b12", "holy_burst": "a39", "heavy_strike": "a56", "sweep": "b43",
+    "taunt": "hand", "piercing_arrow": "b4", "heal": "a50", "ground_slam": "hand", "potion_throw": "a20",
+    "crushing_blow": "hand", "fan_shot": "b12", "holy_burst": "a39", "heavy_strike": "a56", "sweep": "b43",
     "guardian_oath": "a26", "arrow_rain": "b16", "blessing": "a12", "rockfall": "b32", "healing_mist": "b62",
     "lock": "b47",
 }
 # "hand" = drawn here: the ground slam, an earth block split by light with its stones thrown up (the generated ring b25 read as no thing).
+# The taunt (the generated a16, a shield with a red mark, read as a compass): a helmed knight shouting, the mouth high enough to clear the key's plate.
+# The crushing blow (a37, a sword and a spiked star, read as a fox): the sword struck down, bursting at its tip.
 HAND = {"ground_slam": [
     ".kk.....kkk.....",
     "ksSk.kk.ksSk.kk.",
@@ -53,9 +55,45 @@ HAND = {"ground_slam": [
     ".kkttttkgakTTkk.",
     "...kktttkbkkk...",
     ".....kkkkk......",
+], "taunt": [
+    "..kkkkkk........",
+    ".k111112kk...R..",
+    "k11111122k....R.",
+    "k11122222k.R..R.",
+    "k11kkkkkkkk.R..R",
+    "k12fkffffkk.R..R",
+    "k12ffffkrrk.R..R",
+    "k12ffffkrrk.R..R",
+    "k32ffffkrrk.R..R",
+    "k32ffffffkk.R..R",
+    "k32fffffFk.R..R.",
+    "k3FffffFFk....R.",
+    ".kk3FFFFkk...R..",
+    "kggggggggk......",
+    "kghhhhhhhk......",
+    "................",
+], "crushing_blow": [
+    ".............kk.",
+    "............kSSk",
+    ".......kk..kSnk.",
+    "......kggkkSnk..",
+    ".......kgggnk...",
+    "...G....kggk....",
+    "...G...ki1ggk...",
+    "G..g..kii11kggk.",
+    ".Ggggkii11kkkgk.",
+    "..giiii11k...k..",
+    "GGgiiii1k.......",
+    "..giiiik........",
+    ".GggggggG.......",
+    "G..g..g..G......",
+    "...G...G........",
+    "...G............",
 ]}
 HAND_PAL = {"k": "#19100f", "j": "#e8c58c", "s": "#ce965e", "S": "#ae7344", "t": "#914d29", "T": "#613b18", "i": "#f9edd5", "G": "#fbe179",
-            "g": "#f6bd13", "a": "#f8a102", "b": "#eb7620"}
+            "g": "#f6bd13", "a": "#f8a102", "b": "#eb7620",
+            "1": "#b9c0c6", "2": "#7f878f", "3": "#4b5058", "R": "#d8362a", "r": "#8f1f1c", "f": "#e9b48c", "F": "#b97a55", "h": "#b9820f",
+            "n": "#7a4a26"}
 # The HUD's rows (Config.SKILL_KITS: identity, weapon, the locked choice, signature).
 KITS = {
     "paladin": ["taunt", "crushing_blow", "guardian_oath"], "archer": ["piercing_arrow", "fan_shot", "arrow_rain"],

@@ -2659,7 +2659,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["흙을 섞고 나니 밭 냄새가 고향하고 똑같아졌어요.", {"tale": VillageTales.ENDS}],
 	],
 	&"innkeeper": [
-		["먼 길 가시기 전에 고기라도 챙기세요. 먹으면 다친 데가 좀 낫습니다.", {}],
+		["먼 길 가시기 전에 고기라도 챙기세요. 먹으면 다친 데가 좀 나아요.", {}],
 		["창고 상자는 다 같이 쓰는 거예요. 무거운 건 넣어 두고 다니세요.", {}],
 		["죽으면 가방 속 재료를 절반쯤 떨어뜨린답니다. 귀한 건 두고 가세요.", {}],
 		["상인 물건은 떨어져도 얼마 지나면 다시 들어와요.", {}],
@@ -2745,7 +2745,7 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"log": "난로에 넣을 {item}가 간당간당해요. {n}개만 부탁드려요. 은화 {money}닢을 챙겨 둘게요.",
 		&"wild_healing": "손님들께 {item} 차를 내드리고 싶어요. {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
 		&"potion_healing": "다친 손님이 있어서요. {item} {n}개만 구해 주실 수 있나요? 은화 {money}닢을 드릴게요.",
-		&"potion_buff": "새벽에 떠날 손님이 {item}을 찾으세요. {n}개만 부탁드려요. 은화 {money}닢입니다.",
+		&"potion_buff": "새벽에 떠날 손님이 {item}을 찾으세요. {n}개만 부탁드려요. 은화 {money}닢이에요.",
 	},
 	&"smith": {
 		&"planks": "연장 자루를 깎을 {item}가 필요합니다. {n}개만 가져오시면 은화 {money}닢을 드리지요.",
@@ -2773,10 +2773,14 @@ const VILLAGER_MARKS: Dictionary[StringName, String] = {
 	&"innkeeper": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있대요. 그 결정을 가져다주시면 은화 {money}닢 드릴게요.",
 }
 const VILLAGER_THANKS: Dictionary[StringName, Array] = {
-	&"farmer": ["아이고, 고맙습니다. 덕분에 오늘 일을 마치겠네요.", "이렇게 빨리 구해 오시다니요. 여기 은화 받으세요."],
-	&"innkeeper": ["정말 고마워요. 다음에 오시면 따뜻한 자리로 드릴게요.", "딱 맞게 와 주셨네요. 약속한 은화예요."],
-	&"smith": ["좋은 물건입니다. 약속한 값입니다.", "고맙습니다. 이제 불을 다시 올려야겠군요."],
-	&"miller": ["고맙습니다. 손이 하얘서 은화에도 밀가루가 묻었네요.", "덕분에 풍차가 쉬지 않겠습니다. 받아 주세요."],
+	&"farmer": ["아이고, 고맙습니다. 덕분에 오늘 일을 마치겠네요.", "제가 구하러 다녔으면 밭을 하루 비웠을 거예요. 정말 고맙습니다.",
+		"이렇게 빨리 구해 오시다니요. 여기 은화 받으세요.", "이제 마음 놓고 괭이를 잡겠어요. 고맙습니다."],
+	&"innkeeper": ["정말 고마워요. 다음에 오시면 따뜻한 자리로 드릴게요.", "고마워요. 손님들 앞에서 난처할 뻔했는데, 덕분에 살았어요.",
+		"때맞춰 와 주셨네요. 약속한 은화예요.", "어머, 고마워요. 여관에 꼭 있어야 했거든요."],
+	&"smith": ["좋은 물건입니다. 약속한 값입니다.", "말한 대로 가져오셨군요. 쇠도 사람도 이렇게 믿음직해야 합니다.",
+		"고맙습니다. 이제 불을 다시 올려야겠군요.", "망치를 놓을 틈이 없었는데, 고맙습니다."],
+	&"miller": ["고맙습니다. 은화에 밀가루가 묻었네요. 제 손이 늘 이렇습니다.", "풍차를 멈추고 구하러 갈 참이었습니다. 고맙습니다.",
+		"고맙습니다. 힘이 나서 밀가루 자루도 번쩍 들겠어요.", "제 기분이 꼭 바람 만난 풍차 같습니다. 고맙습니다."],
 }
 
 
@@ -2925,9 +2929,3 @@ static func tale_gift(gifts: Array) -> String:
 		var id: StringName = row[0]
 		its.append("%s %d개" % [item(id), row[1]])
 	return TALE_GIFT.format({"items": ", ".join(its)})
-
-
-## `id`'s thanks (another one the next day).
-static func villager_thanks(id: StringName, day: int) -> String:
-	var all: Array = VILLAGER_THANKS.get(id, [""])
-	return all[posmod(day, all.size())]

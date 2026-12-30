@@ -2910,7 +2910,9 @@ func _thanked(id: StringName, r: VillagerTalk.Reply, favour: String) -> void:
 	var same: bool = false
 	if folk != null and current_map == Config.MAP_SURFACE:
 		same = not r.ends and visit.same_again(id, VillageFavour.lasting(id, favour, world.data))
-		folk.say(id, r.text if favour.is_empty() or same or r.ends else favour)
+		if not r.ends:
+			r.text = visit.thanks(id) if favour.is_empty() or same else favour
+		folk.say(id, r.text)
 		_hand_over(id, r.gave)
 	if not favour.is_empty() and VillageFavour.is_told(id):
 		visit.told_favour(id, world_progress(), same)

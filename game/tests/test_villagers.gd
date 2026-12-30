@@ -1027,8 +1027,14 @@ func _check_requests() -> void:
 					if VillagerTalk.rows_at(id, 1).any(func(row: Array) -> bool: return row[0] == &"crystal_fire"):
 						_finished(NamesKo.villager_ask(id, &"crystal_fire", 1, 18, mark), "%s asking for a crystal" % id)
 						check(NamesKo.villager_ask(id, &"crystal_fire", 1, 18, mark).contains("던전"), "%s says where" % id)
-		_finished(NamesKo.villager_thanks(id, 1), "thanks")
-		_finished(NamesKo.villager_thanks(id, 2), "thanks")
+		var all: Array = NamesKo.VILLAGER_THANKS[id]
+		var glad: VillagerTalk.Visit = VillagerTalk.Visit.new(1)
+		var said: Array = []
+		for i: int in all.size() * 2:
+			said.append(glad.thanks(id))
+		check(all.size() == 4 and said == all + all, "%s thanks him in four ways, each before one comes again: %s" % [id, said])
+		for text: String in all:
+			_finished(text, "thanks")
 	_finished(NamesKo.VILLAGER_BAG_FULL, "a full bag")
 	_finished(NamesKo.VILLAGER_BAG_FULL_GIFT, "a full bag, with a gift")
 	for id: StringName in NamesKo.VILLAGER_TALES:

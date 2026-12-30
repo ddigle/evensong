@@ -52,8 +52,9 @@ const HELD_SPREAD: float = 0.8
 const HELD_MS: int = 260
 ## Armour he wears took its part of a blow on the local player (_mail): it sounds over the blow as it did when he put it on (equip's files), and MAIL_BITS, two
 ## bits of STAR (whole, then what is left of them) in its colour, fly up off him: on the side he was struck from (over the marks of it), or, struck from none, from
-## before or from behind, to both. Never below his middle, and under the numbers: what the ground and the next blow say is not theirs to hide. By the piece, without
-## its element. PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
+## before or from behind, to both. Never below his middle, and under the numbers: what the ground and the next blow say is not theirs to hide. By the piece; in
+## the colour of an element (SPARK_ELEMENT) where one he wears took more off this very blow: the ice off what flies, the earth off a blow by hand (Player.guarded:
+## alone and on the host's machine; a guest's shows the piece's). PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
 const MAIL: Dictionary[StringName, StringName] = {&"armor_t1": &"mail_iron", &"hat_t1": &"mail_iron", &"armor_rare": &"mail_hide",
 	&"armor_t2": &"mail_silver", &"hat_t2": &"mail_silver"}
 const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 0xb8, 0xc0), &"mail_hide": Color8(0xd0, 0x9a, 0x5c),
@@ -70,6 +71,9 @@ const METAL: Dictionary[int, StringName] = {1: &"blow_iron", 2: &"blow_silver"}
 const METAL_WEAPONS: Array[StringName] = [&"sword", &"pickaxe", &"sickle"]
 const METAL_PITCHES: Array[float] = [0.0, -1.0, 1.0]
 const METAL_BITS: PackedFloat32Array = [-0.5, 0.5]
+## What flies off the scarecrow (straw_hit), and how much lower than on an armour the thump is (semitones). PROVISIONAL: nobody has seen or heard it.
+const STRAW: Color = Color8(0xe0, 0xc0, 0x68)
+const STRAW_LOWER: float = -4.0
 ## Physics frames within which those he met are met by one swing.
 const METAL_SWING_FRAMES: int = 12
 ## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
@@ -513,7 +517,7 @@ func _mail(p: Player, side: Vector2i) -> void:
 		return
 	var turns: Vector2 = MAIL_TURNS[side.x]
 	for turn: float in [turns.x, turns.y]:
-		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev])
+		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev] if p.guarded.is_empty() else SPARK_ELEMENT[Element.ALL.find(p.guarded)])
 
 
 ## The sound of the weapon `id` in stack `stack` on a basic blow by hand (&"": it has none).
@@ -538,6 +542,22 @@ func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 	var away: Vector2 = me.sim_position.direction_to(feet)
 	for turn: float in METAL_BITS:
 		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), MAIL_COLOURS[&"mail_silver"])
+
+
+## `me` tried a weapon on what stands with its foot at `foot` (Straw): `amount` over it, two straws and a dull thump, and the weapon's metal (`metal`, &"": none)
+## by itself, without the sound of a foe struck. Nothing holds and nothing shakes.
+static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName) -> void:
+	if not shown(me) or amount <= 0:
+		return
+	_live._count(&"straw")
+	_live._number(me, foot, Straw.HEAD_UP, amount, Tone.FOE)
+	Sfx.play(&"mail_hide", foot, STRAW_LOWER)
+	if not metal.is_empty():
+		Sfx.play(metal, foot)
+	if not _live._room():
+		return
+	for turn: float in METAL_BITS:
+		_live._bit(foot, Straw.MIDDLE_UP, me.sim_position.direction_to(foot).rotated(turn), STRAW)
 
 
 ## One of MAIL_BITS in `tint`, off the middle (`up` over the feet at `feet`) of a figure along `way`, under the numbers.

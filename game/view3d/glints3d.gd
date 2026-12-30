@@ -25,7 +25,7 @@ var _lamps: Array[OmniLight3D] = []
 var _left: PackedFloat32Array = []  # 1 .. 0
 var _most: PackedFloat32Array = []
 var _sec: PackedFloat32Array = []
-var _next: int = 0
+var _weak: int = -1  # the glimmer's lamp, till a flash takes it
 var _ground: Ground3D
 var _hour: Callable
 
@@ -72,15 +72,38 @@ static func _seen(host: CanvasItem) -> bool:
 func flash(feet: Vector2, up: float, tint: Color, size: float, sec: float = SEC) -> void:
 	if View3D.live != null and View3D.live.main.player != null and Ground3D.on_screen(View3D.live.main.player.position - feet).length() > SEEN:
 		return
-	var l: OmniLight3D = _lamps[_next]
+	_light(_place(), feet, up, tint, size, sec)
+
+
+## The same for what is worth less than any of those (a light that broke on a wall): one at a time, only by a lamp nobody has, and a flash takes it first.
+func glimmer(feet: Vector2, up: float, tint: Color, size: float, sec: float) -> void:
+	var i: int = _weak if _weak >= 0 else _left.find(0.0)
+	if i >= 0:
+		_light(i, feet, up, tint, size, sec)
+		_weak = i
+
+
+## The lamp the next flash gets: one that is out, else the glimmer's, else the one that is nearest to it.
+func _place() -> int:
+	var i: int = 0
+	for k: int in MOST:
+		i = k if _left[k] < _left[i] else i
+	if _left[i] > 0.0 and _weak >= 0:
+		i = _weak
+	if i == _weak:
+		_weak = -1
+	return i
+
+
+func _light(i: int, feet: Vector2, up: float, tint: Color, size: float, sec: float) -> void:
+	var l: OmniLight3D = _lamps[i]
 	var h: float = _hour.call()
 	l.position = _ground.at(feet, maxf(up, 6.0)) + Vector3(0.0, 0.0, 0.4)  # before the body, or its card would stay dark
 	l.light_color = tint * WARM if tint.get_luminance() > 0.95 else tint
 	l.omni_range = REACH * lerpf(0.7, 1.0, clampf(size, 0.0, 1.0))
-	_most[_next] = lerpf(DAY, NIGHT, h) * size
-	_left[_next] = 1.0
-	_sec[_next] = sec
-	_next = (_next + 1) % MOST
+	_most[i] = lerpf(DAY, NIGHT, h) * size
+	_left[i] = 1.0
+	_sec[i] = sec
 
 
 func follow(delta: float) -> void:
