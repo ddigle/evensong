@@ -63,7 +63,6 @@ func _go() -> void:
 	p.tales[&"farmer"] = VillageTales.gives(&"farmer")
 	var below: WorldData = _main.spread.dungeon
 	below.put_placeable(DungeonGen.shrine_rect(below), WorldData.PLACEABLE_SHRINE_BROKEN)
-	_main._lantern_how_at = 0  # the seventh day is a pilgrim's: its own words are long gone
 	_main.day_clock.set_ticks(DayClock.cycle() - 60)
 	await _wait(55)  # that night's pot is told of
 	_hush()

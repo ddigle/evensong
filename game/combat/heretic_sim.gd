@@ -125,6 +125,10 @@ var devout: bool = false
 ## It runs for help and minds nobody on its way (Runner); it ran or was called once (both not saved).
 var errand: bool = false
 var called: bool = false
+## It attacks again sooner (its kind's fierce_cooldown): one of an ambush in the second dungeon, or of a pack whose leader has howled. Not saved.
+var fierce: bool = false
+## One of many who came together (the same two): they take turns to attack one player (Arena._has_turn). It stays so for good. Not saved.
+var crowd: bool = false
 ## The tile all of its wave go by (its own place is beside it), and whether it was drawn off its march and has no way back to it yet (Arena._way_back).
 var march_by: Vector2i = Vector2i(-1, -1)
 var astray: bool = false
@@ -289,7 +293,7 @@ func telegraph() -> int:
 
 
 func cooldown_ticks() -> int:
-	return num_i("cooldown")
+	return num_i("fierce_cooldown") if fierce and num_i("fierce_cooldown") > 0 else num_i("cooldown")
 
 
 ## 2-3: how long an attack it starts lasts (ticks): the knife's the M4 swing (attack_ticks; an elite's second slash later), the crossbow's

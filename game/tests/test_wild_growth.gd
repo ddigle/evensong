@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_kept_by_entrance()
 	await _check_entrance_told()
 	await _check_ring_told()
+	await _check_one_by_one()
 	await _check_kept_told()
 	await _check_guest_told()
 	return failures
@@ -208,8 +209,13 @@ func _check_entrance() -> void:
 			check(not out.is_empty() and out.all(func(e: EditLog.WorldEdit) -> bool: return not way.grow(4).has_point(e.cell) and d.terrain_at(e.cell) == Terrain.GRASS), "ash round it: beyond that")
 
 
+## The notes that stand and the words that wait to be said (Hud.note_while), as they are now.
+static func _told(main: Main) -> Array:
+	return Array(main.hud._note_texts) + main.hud._kept_back.map(main.hud._words_of).filter(func(t: String) -> bool: return not t.is_empty())
+
+
 func _says_herbs(main: Main) -> bool:
-	return "\n".join(main.hud._note_texts).contains("던전 입구 둘레에 약초가")
+	return "\n".join(_told(main)).contains("던전 입구 둘레에 약초가")
 
 
 func _check_entrance_told() -> void:
@@ -224,6 +230,7 @@ func _check_entrance_told() -> void:
 	var dawn: Callable = func() -> void:
 		main.hud._note_texts.clear()
 		main.hud._note_until.clear()
+		main.hud._kept_back.clear()
 		main.day_clock.set_ticks(DayClock.cycle() - 1)
 		main._show_daylight()
 		main.step_day()
@@ -245,19 +252,82 @@ func _check_ring_told() -> void:
 	await await_frames(2)
 	main.set_physics_process(false)
 	var home: WorldData = main.player.data
-	var said: String = NamesKo.ring_grew(Vector2(0, -50))
+	var said: String = NamesKo.ring_grew(Vector2(0, -160))
 	main.hud._note_texts.clear()
-	main._ring_at = main.player.sim_position + Vector2(0, -50)
+	main._ring_at = main.player.sim_position + Vector2(0, -160)
+	_plant(home, Vector2i((main._ring_at / Config.TILE).floor()), WildGrowth.RING, WildGrowth.RING_OF[0])
 	main._note_ring()
-	check(not main.hud._note_texts.has(said), "before the morning's fog: not yet")
+	check(not _told(main).has(said), "before the morning's fog: not yet")
 	main.player.data = WorldData.new(Vector2i(20, 20))
 	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
 	main._note_ring()
-	check(not main.hud._note_texts.has(said) and main._ring_at.is_finite(), "he is below: kept for him")
+	check(not _told(main).has(said) and main._ring_at.is_finite(), "he is below: kept for him")
 	main.player.data = home
 	main._note_ring()
 	main._note_ring()
-	check_eq(main.hud._note_texts.count(said), 1, "up again: told of once")
+	check_eq(_told(main).count(said), 1, "up again: told of once")
+	main.queue_free()
+	await await_frames(1)
+
+
+func _plant(d: WorldData, middle: Vector2i, round: Array[Vector2i], what: StringName) -> void:
+	for off: Vector2i in round:
+		d.set_value(WorldData.Layer.VEGETATION, middle + off, WorldItems.value_of(what) if not what.is_empty() else 0)
+
+
+## A morning that brings everything is told of one thing after the other, with the way from where he is by then; the road's word before the rest if he is below.
+func _check_one_by_one() -> void:
+	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds: no road
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	Village.new_kind = Village.Kind.NONE
+	main.set_physics_process(false)
+	main.world_progress().day = 3
+	var home: WorldData = main.player.data
+	var at: Vector2 = main.player.sim_position
+	var middle: Vector2i = Vector2i((at / Config.TILE).floor()) + Vector2i(0, -25)
+	check(PilgrimRoad.comes(3) and not PilgrimRoad.posts(home).is_empty(), "setup: the pilgrim is due")
+	var bring: Callable = func() -> void:
+		var m: Morning = Morning.new()
+		m.kept_at = Morning.middle_px(middle + WildGrowth.RING_HEART[0])
+		_plant(home, middle, WildGrowth.RING_HEART, WildGrowth.HEART_OF[0])
+		m.tales = {&"farmer": at + Vector2(400, 0)}
+		main.take_morning(m)
+		main.hud._kept_back.clear()
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
+		main.hud.say_kept_back()
+		check(main.hud._note_texts.size() == 1 and main.hud._note_texts[0].begins_with(NamesKo.DAWN), "the dawn's word by itself: %s" % [main.hud._note_texts])
+	var next: Callable = func() -> String:
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.hud.say_kept_back()
+		return main.hud._note_texts[0] if main.hud._note_texts.size() == 1 else str(main.hud._note_texts)
+	bring.call()
+	check_eq(next.call(), NamesKo.ring_kept(Vector2(0, -50)), "as that goes the ring's herbs")
+	main.player.teleport(at + Vector2(800, 0))
+	check_eq(next.call(), NamesKo.tale_new(&"farmer", Vector2(-50, 0)), "then the scarecrow, the way it lies now")
+	check(str(next.call()).contains("순례자") and str(next.call()) == NamesKo.LANTERN_HOW and main.hud._kept_back.is_empty(), "the road's last, each once")
+	# below at dawn: the road's, and the rest when he is up
+	main.player.teleport(at)
+	main.player.data = WorldData.new(Vector2i(20, 20))
+	bring.call()
+	check(main.hud._kept_back.size() == 2 and str(next.call()).contains("순례자"), "below: the road's before them")
+	main.player.data = home
+	main._note_ring()
+	check(main.hud._kept_back.size() == 3 and str(next.call()) == NamesKo.LANTERN_HOW and str(next.call()) == NamesKo.ring_kept(Vector2(0, -50)), "up again: the ring's")
+	main.player.data = WorldData.new(Vector2i(20, 20))
+	check_eq(next.call(), NamesKo.tale_new(&"farmer", Vector2(50, 0)), "and down the stairs with one still to come: the way it lay from there")
+	main.player.data = home
+	# no news any more: what is picked bare, and where he has been while its word waited
+	bring.call()
+	main.player.teleport(at + Vector2(400, 0))
+	main.hud.say_kept_back()
+	main.player.teleport(at)
+	_plant(home, middle, WildGrowth.RING_HEART, &"")
+	check(str(next.call()).contains("순례자"), "neither the herbs he picked nor the scarecrow he went to: %s" % [_told(main)])
 	main.queue_free()
 	await await_frames(1)
 
@@ -429,11 +499,12 @@ func _check_kept_told() -> void:
 	for off: Vector2i in WildGrowth.RING_HEART:
 		check(WildGrowth.HEART_OF.has(WorldItems.gatherable_at(d, middle + off)), "a herb in its middle: %s" % off)
 	main.hud._note_texts.clear()
+	main.hud._kept_back.clear()
 	var said: String = NamesKo.ring_kept(main._kept_at - main.player.sim_position)
 	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
 	main._note_ring()
-	check_eq(main.hud._note_texts.count(said), 1, "told of once")
-	check(not "\n".join(main.hud._note_texts).contains("둥글게"), "no new ring to tell of")
+	check_eq(_told(main).count(said), 1, "told of once")
+	check(not "\n".join(_told(main)).contains("둥글게"), "no new ring to tell of")
 	# the wind's sprout: the farm takes it up, and it grows once watered
 	var blown: int = 2
 	while not WildGrowth.blew_on(d.world_seed, blown - 1):
@@ -472,7 +543,7 @@ func _check_kept_told() -> void:
 	main.hud._note_texts.clear()
 	main._ring_due = false
 	main.put_test_ring()
-	check("\n".join(main.hud._note_texts).contains("북쪽"), "--test-ring: and it is told of: %s" % [main.hud._note_texts])
+	check("\n".join(_told(main)).contains("북쪽"), "--test-ring: and it is told of: %s" % [_told(main)])
 	check(d.get_value(WorldData.Layer.VEGETATION, Aim.feet_cell(main.player.sim_position) + Vector2i(0, -5) + WildGrowth.RING_HEART[0]) == WorldItems.value_of(WildGrowth.HEART_OF[0]), "--test-ring: he stands before one")
 	main.queue_free()
 	Village.new_kind = Village.Kind.NONE
@@ -544,10 +615,11 @@ func _check_guest_told() -> void:
 	wait.call()
 	var ring: String = NamesKo.ring_grew(Morning.middle_px(WildGrowth.ring_there(d, foggy)) - main.player.sim_position)
 	var grown: String = NamesKo.dawn(NamesKo.Grown.AFTER_RAIN if WildGrowth.rained_on(d.world_seed, foggy - 1) else NamesKo.Grown.SOME)
-	check(main.hud._note_texts.count(ring) == 1 and main.hud._note_texts.count(grown) == 1, "what came up and the ring, each once: %s" % [main.hud._note_texts])
+	check(_told(main).count(ring) == 1 and _told(main).count(grown) == 1, "what came up and the ring, each once: %s" % [_told(main)])
 	main.hud._note_texts.clear()
+	main.hud._kept_back.clear()
 	wait.call()
-	check(main.hud._note_texts.is_empty(), "and no more that day")
+	check(_told(main).is_empty(), "and no more that day")
 	# below as the next one breaks: the bare word there, the rest when he is up
 	main.current_map = Config.MAP_DUNGEON
 	p.tales[&"farmer"] = VillageTales.GIVES
@@ -557,21 +629,23 @@ func _check_guest_told() -> void:
 	main.net.client.hour.day = foggy + 1
 	wait.call()
 	var tale: String = NamesKo.tale_new(&"farmer", VillageTales.foot(d, &"farmer") - main.player.sim_position)
-	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.dawn(NamesKo.Grown.NONE)]), "below: only that it is morning")
+	check_eq(_told(main), [NamesKo.dawn(NamesKo.Grown.NONE)], "below: only that it is morning")
 	p.begin_day(foggy + 2)
 	main.net.client.hour.day = foggy + 2
 	wait.call()
 	main.current_map = Config.MAP_SURFACE
 	main._look_for_morning()
-	check_eq(main.hud._note_texts.count(tale), 1, "up again two mornings on: the farmer's scarecrow: %s" % [main.hud._note_texts])
+	check_eq(_told(main).count(tale), 1, "up again two mornings on: the farmer's scarecrow: %s" % [_told(main)])
 	# herbs by the first dungeon's entrance: told of on the first morning that brings all of them
 	for day: int in [foggy + 3, foggy + 4, foggy + 5] as Array[int]:
 		main.hud._note_texts.clear()
+		main.hud._kept_back.clear()
 		p.begin_day(day)
 		main.net.client.hour.day = day
 		main.net.client.sprung = {Morning.BY_ENTRANCE: WildGrowth.ENTRANCE_HERBS - int(day == foggy + 3)}
+		_apply(d, WildGrowth.by_entrance(d, day))
 		wait.call()
-		check_eq(_says_herbs(main), day == foggy + 4, "the herbs by the entrance, day %d: %s" % [day, main.hud._note_texts])
+		check_eq(_says_herbs(main), day == foggy + 4, "the herbs by the entrance, day %d: %s" % [day, _told(main)])
 	main.net.role = NetSession.Role.OFFLINE
 	main.net.client = null
 	main.queue_free()

@@ -1924,7 +1924,8 @@ const ALTAR_LIGHT_NIGHT_ENERGY: float = 0.78
 ## R75 (● §9: the corrupted of the second dungeon, appended; their spawn mix is "dungeon2"):
 ##   hound      comes `pack` at a time, each to its own side of the target flank_px out; crouches within charge_range_px and lunges like the
 ##              flagellant's charge (charge_speed, charge_px, hit_radius_px; wall_stun 0: a wall only stops it); the elite lunges twice;
-##              after its (last) lunge it stands where it is for `rest` ticks of its cooldown
+##              after its (last) lunge it stands where it is for `rest` ticks of its cooldown; a fierce one (HereticSim.fierce: an ambush's, a howling
+##              leader's) has fierce_cooldown in the cooldown's place
 ##   bloated    walks up; within burst_range_px it swells for its telegraph and bursts: `damage` on every player up and every other heretic within burst_radius_px, and a
 ##              corruption pool (pool_radius_px, an elite's elite_pool_radius_px; pool_damage every pool_interval ticks for pool_ticks); killed,
 ##              its body swells death_swell ticks and bursts the same
@@ -1944,7 +1945,7 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 		"keep_px": 80.0, "cast_range_px": 112.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "elite_shields": 3},
 	&"hound": {"hp": 22, "damage": 10, "speed": 80.0, "sight_px": 144.0, "telegraph": 22, "cooldown": 75, "recover": 0, "pack": 3,
 		"flank_px": 30.0, "charge_range_px": 46.0, "charge_speed": 210.0, "charge_px": 60.0, "hit_radius_px": 10.0, "wall_stun": 0,
-		"rest": 36, "elite_gap": 14},
+		"rest": 36, "elite_gap": 14, "fierce_cooldown": 44},
 	&"bloated": {"hp": 60, "damage": 18, "speed": 26.0, "sight_px": 144.0, "telegraph": 48, "cooldown": 60, "recover": 0,
 		"burst_range_px": 24.0, "burst_radius_px": 32.0, "death_swell": 30, "pool_radius_px": 22.0, "elite_pool_radius_px": 34.0,
 		"pool_ticks": 6 * 60, "pool_interval": 30, "pool_damage": 4},
@@ -2041,15 +2042,25 @@ const HERETIC_ELITE_DEEP_TILES: int = 30
 const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 2): the ambush rooms (Ambush). AMBUSH: who comes for one player, by dungeon, the
 ## last an elite; more players (HERETIC_PER_PLAYER_PCT) repeat the row before it. Sprung on the middle (that many tiles round it), the first comes
-## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time; from AMBUSH_FROM_TILES
-## steps outside the room, out of the AMBUSH_ABREAST nearest places nobody sees. Then the room rests, counted while someone is on the map.
+## AMBUSH_WARN_TICKS later and the others AMBUSH_GAP_TICKS apart, so that one alone can meet them one or two at a time (in the second dungeon many at a
+## time: AMBUSH_TOGETHER); from AMBUSH_FROM_TILES steps outside the room, out of the AMBUSH_ABREAST nearest places nobody sees. Then the room rests, counted while someone is on the map.
 ## Measured with tools/ambush_bot.gd, which never dodges and uses no skill or potion (five classes, four seeds each), waiting in the room's middle /
-## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (basic gear 13 / 16) and
-## 19 / 15 of 20 in dungeon 2 (silver 19 / 17). Every fight was over within a minute.
-const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"hound", &"hound", &"bloated"]}
+## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (basic gear 13 / 16). Every fight was over within a minute.
+const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"root", &"hound", &"root", &"hound", &"hound",
+	&"hound", &"root", &"hound", &"root", &"hound", &"bloated"]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
 const AMBUSH_GAP_TICKS: int = 240
+## The second dungeon's comes AMBUSH_TOGETHER at a time, AMBUSH_GAPS apart, each from another side (of the AMBUSH_SIDES nearest places); its hounds are
+## fierce (HERETIC_KINDS fierce_cooldown), and its roots come up in the room itself, on corrupted ground (purified: a hound comes instead), AMBUSH_ROOT_OFF_PX
+## from everybody. Measured alone with the silver weapon, the iron armour and no potion (tools/ambush_bot.gd, the wide dungeon, 120 fights a row): who heeds
+## half the warnings (--minds=0.5) wins 95% and loses 54 HP, no class wins fewer than 91%; who never dodges wins 51%. Seven at a time: 88% and 66 (the herbalist).
+const AMBUSH_TOGETHER: Dictionary[int, int] = {MAP_DUNGEON2: 6}
+const AMBUSH_GAPS: Dictionary[int, int] = {MAP_DUNGEON2: 3 * 60}
+const AMBUSH_SIDES: int = 60
+const AMBUSH_ROOT_OFF_PX: float = 56.0
+## So many of a crowd (an ambush's of the second dungeon, a howling pack's: HereticSim.crowd) warn one player at a time (Arena._has_turn).
+const CROWD_AT_ONCE: int = 3
 const AMBUSH_REST_TICKS: int = 10 * 60 * 60
 const AMBUSH_FROM_TILES: Array[int] = [4, 18]
 const AMBUSH_ABREAST: int = 4
@@ -2081,7 +2092,11 @@ const AMBUSH_CLOSE_PX: float = 2.0 * TILE
 const ROAM: bool = true
 const ROAM_FIRST_TICKS: int = 6 * 60
 const ROAM_REST_TICKS: int = 3 * 60 * 60
-const ROAM_PACK: int = 2
+const ROAM_PACK: int = 4
+## Once it has seen somebody the leader howls: ROAM_CALL_TICKS later ROAM_CALLED more come from behind him (Roamers._howl).
+## Measured as AMBUSH_TOGETHER (tools/roam_bot.gd): 96%, 27 HP, no class fewer than 87%; who never dodges 67%. Eight called: 88%, 36 HP, the miner 66%.
+const ROAM_CALLED: int = 6
+const ROAM_CALL_TICKS: int = 60
 const ROAM_FAR_PX: float = 288.0
 const ROAM_PACE: float = 0.55
 const ROAM_STANDS_TICKS: int = 4 * 60
@@ -2090,7 +2105,7 @@ const ROAM_CARRY: float = 0.6
 const ROAM_STRAY_PX: float = 5.0 * TILE
 ## So far behind the one before it each of the others walks, and so far from each other they stand (a hound is two tiles long).
 const ROAM_APART_TILES: int = 3
-const ROAM_APART_PX: float = 2.5 * TILE
+const ROAM_APART_PX: float = 2.0 * TILE
 const ROAM_SEEK_TILES: int = 6000
 const ROAM_STEP_TILES: int = 250
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 5): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
@@ -2971,6 +2986,8 @@ static func safe_radius_px_at(tier: int) -> float:
 const NOTE_MS: int = 4000
 ## IMPL (R83): the top tier's closing line (NamesKo.ALTAR_TOP) stays longer.
 const ALTAR_TOP_NOTE_MS: int = 8000
+## PROVISIONAL (docs/design/life-days.md "알림"): the morning's first word, 30 letters read in 4.3 s at 8 a second.
+const DAWN_NOTE_MS: int = 5000
 const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
 ## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).
@@ -3020,8 +3037,8 @@ const BLOW_WEIGHTS: Dictionary[HereticSim.Struck, Array] = {
 	HereticSim.Struck.AFAR_SKILL: [0.22, 0.27, 10, 0, 12.0],
 	HereticSim.Struck.SIGNATURE: [0.4, 0.5, 12, 0, 14.0],
 	HereticSim.Struck.CAST: [0.45, 0.55, 14, 0, 15.0]}
-## PROVISIONAL (2-1a): "its own hit" (no client learns who hit whom): the foe is within OWN_HIT_REACH_PX of the local
-## player whose swing landed at most OWN_HIT_TICKS ago.
+## PROVISIONAL (2-1a, Feel): a wall within OWN_HIT_REACH_PX of the local player whose swing landed at most OWN_HIT_TICKS ago was chipped by him; and so long after it
+## his pose may still hold for what it hit.
 const OWN_HIT_REACH_PX: float = 40.0
 const OWN_HIT_TICKS: int = 6
 ## PROVISIONAL (2-1a): a damage number rises NUMBER_RISE_PX over NUMBER_MS, fading over the last NUMBER_FADE_SHARE of it;
