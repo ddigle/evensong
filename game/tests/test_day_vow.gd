@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	await _check_begun_before()
 	await _check_open_bench()
 	await _check_no_dungeon()
+	await _check_dens()
 	SaveWorldTest._remove_dir(_dir)
 	return failures
 
@@ -528,6 +529,60 @@ func _check_pack() -> void:
 		r.step(a, [p] as Array[Player])
 		main._watch_day_vow()
 		check_eq([main.vow.taken, main.vow.days], [&"", 2], "at one blow, %s" % ("a drink working: broken" if drinks else "won"))
+	_quit(main)
+
+
+## The packs' dens cleansed one after another: the last of them gone, their vow is no row any more, and one held goes without a word once no pack is about.
+func _check_dens() -> void:
+	var main: Main = await _open("Dens")
+	main.player.inventory.add(&"sword_t2", 1)
+	var d: WorldData = main.worlds[Config.MAP_DUNGEON2].data
+	var dens: Array[Rect2i] = QuietRooms.roams(d.world_seed, d.size, d.map_id)
+	if not check(dens.size() > 1 and Roamers.may_come(d), "setup: dens") or not _take(main, DRY_PACK):
+		_quit(main)
+		return
+	var half_a_second: Callable = func() -> void:
+		for i: int in Main.DAY_MARK_LOOK_TICKS:
+			main._ticks_run += 1
+			main._watch_day_vow()
+	var r: Roamers = _pack(main)
+	for i: int in dens.size():
+		half_a_second.call()
+		check(main.vow.taken == DRY_PACK and Roamers.may_come(d), "%d of %d cleansed: still his" % [i, dens.size()])
+		for y: int in range(dens[i].position.y, dens[i].end.y):
+			for x: int in range(dens[i].position.x, dens[i].end.x):
+				d.set_value(WorldData.Layer.CORRUPTION, Vector2i(x, y), 0)
+	check(not Roamers.may_come(d), "setup: all cleansed")
+	main.hud._note_texts.clear()
+	half_a_second.call()
+	check(main.vow.taken == DRY_PACK, "one is about still: he may win it")
+	r.lead = null
+	r.others.clear()
+	main.vow.begun = false
+	main._day_on = false
+	main._vow_unsaved = false
+	half_a_second.call()
+	check(main.vow.taken.is_empty() and main._vow_unsaved, "none about, none to come: let go of")
+	check(main.hud._note_texts.is_empty() and main.vow.days == 0, "without a word, and it is no day of his (%s)" % [main.hud._note_texts])
+	for i: int in Config.DAY_VOWS.size():
+		check(_day_rows(main).all(func(row: Crafting.Recipe) -> bool: return Vow.boss_of(row.vow) == Config.DAY_AMBUSH), "no pack is asked for here any more")
+		main.world_progress().day += Config.DAY_EVERY
+	# Nor is an ambush's let go of while its rooms rest.
+	if _take(main, DRY_AMBUSH):
+		for place: Ambush.Place in main.arenas[Config.MAP_DUNGEON2].ambush.places:
+			place.rest = 60
+		half_a_second.call()
+		check(main.vow.taken == DRY_AMBUSH, "an ambush's waits for its rooms")
+	# Held from yesterday, nobody below yet since the game was opened.
+	main.vow.take(DRY_PACK, main.world_name)
+	main.travel(Config.MAP_SURFACE)
+	main.arenas.erase(Config.MAP_DUNGEON2)
+	half_a_second.call()
+	check(main.vow.taken.is_empty(), "known before he goes down")
+	main.vow.take(DRY_PACK, "elsewhere")
+	half_a_second.call()
+	check_eq(main.vow.taken, DRY_PACK, "another world's is that world's")
+	main.vow.drop()
 	_quit(main)
 
 

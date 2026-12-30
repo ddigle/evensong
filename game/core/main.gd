@@ -3577,7 +3577,8 @@ var _day_from: int = -1
 
 ## Each tick, after _watch_tomb_vow, whose line it takes: the vow of the day (DayVow), in the second dungeon. Nothing counts till its fight begins. From then
 ## on it is one fight till it ends, though they lose him and find him again; one that ends otherwise than won (they were kept out, or walled in) is none.
-## An ambush sprung or a pack hurt before he took the vow, or in a session, is not looked at, and nothing is said of it.
+## An ambush sprung or a pack hurt before he took the vow, or in a session, is not looked at, and nothing is said of it. One that can never be kept any more
+## (DayVow.hopeless: he cleansed the packs' last den) is let go of without a word: it was not broken, and the bench has another.
 func _watch_day_vow() -> void:
 	if not Vow.of_day(vow.taken) or _in_session() or vow.world != world_name:
 		_day_on = false
@@ -3585,6 +3586,13 @@ func _watch_day_vow() -> void:
 		_day_from = -1
 		return
 	var a: Arena = arenas.get(Config.MAP_DUNGEON2)
+	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
+	if _ticks_run % DAY_MARK_LOOK_TICKS == 0 and not vow.begun and below != null and below.data != null and DayVow.hopeless(vow.taken, below.data, a):
+		print("EVENSONG_VOW let go %s" % vow.taken)
+		vow.drop()
+		_vow_unsaved = true
+		_look_at_vows()
+		return
 	if _day_from < 0:
 		_day_from = DayVow.first(vow.taken, a)
 	if current_map != Config.MAP_DUNGEON2:
