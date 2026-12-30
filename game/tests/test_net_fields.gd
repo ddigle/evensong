@@ -308,13 +308,16 @@ func _check_farm_requests() -> void:
 	var crop: Farming.Field = Farming.field_at(data, CLIENT_FIELD)
 	check(crop != null and crop.kind == Farming.KIND_HEALING and not crop.fast and inv.count_of(&"seed_healing") == 11,
 		"the healing herb: planted by the paladin (common speed), one seed used")
-	# The unripe crop under the sickle: no harvest, and the heretic standing on it is not cut (the sickle is no weapon there).
+	# The unripe crop under the sickle: no harvest; a heretic who stands on it is cut (Arena.harvests), the crop is not.
 	var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	run_one(r, m, _use(Config.MAP_SURFACE, CLIENT_FIELD, sickle, 0))
+	run_empty(r, m, PlayerSim.action_ticks(RigData.Anim.SICKLE))
+	check(missed(m, Farming.WHY_NOT_RIPE) == 1 and Farming.field_at(data, CLIENT_FIELD) != null, "harvesting an unripe crop: refused (not ripe), the crop stays")
 	var h: HereticSim = arena.spawn_heretic(feet_in(CLIENT_FIELD))
 	run_one(r, m, _use(Config.MAP_SURFACE, CLIENT_FIELD, sickle, 0))
 	run_empty(r, m, PlayerSim.action_ticks(RigData.Anim.SICKLE))
-	check(missed(m, Farming.WHY_NOT_RIPE) == 1 and h.hp == Config.HERETIC_HP and Farming.field_at(data, CLIENT_FIELD) != null,
-		"harvesting an unripe crop: refused (not ripe), the crop stays, the heretic on it untouched")
+	check(missed(m, Farming.WHY_NOT_RIPE) == 1 and h.hp < Config.HERETIC_HP and Farming.field_at(data, CLIENT_FIELD) != null,
+		"a heretic on it: the blow is his, the crop stays (%d hp)" % h.hp)
 	arena.hit_heretic(h, Config.HERETIC_HP)
 	# The sickle three tiles off: out of reach (the use itself).
 	run_one(r, m, _use(Config.MAP_SURFACE, CLIENT_FIELD + Vector2i(3, 0), sickle, 0))

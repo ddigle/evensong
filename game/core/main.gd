@@ -1132,6 +1132,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.prayer = shown_prayer()
 	a.progress = world_progress()
 	a.surface = _altar_ground()
+	a.fight = arena_here()
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
 	if (f.op == NetProtocol.Op.PICKUP and r[0].is_empty()) or (f.op == NetProtocol.Op.DROP and not r[0].is_empty()):
 		_halves_until = 0  # _half_sent: what it counted on does not come, or more lies in the bag again
@@ -1143,6 +1144,15 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 			hud.refuse(here)
 			return
 	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
+
+
+## In a session: the local player's bottle, dust or (`slot` >= 0) skill did nothing where it was to work, and why (SessionHost._say_late; "": a reason this
+## build does not know).
+func _say_came_to_nothing(why: String, slot: int) -> void:
+	if slot >= 0 and slot < SkillState.SLOT_COUNT:
+		player._refuse_skill(slot, Skills.slot_skill(player, slot), why if not why.is_empty() else NamesKo.REFUSED_ANY)
+	else:
+		say_refused_text(NamesKo.REFUSED_ANY if why.is_empty() else NamesKo.refusal(why, "", Village.has_green(Village.kind_of(player.data))))
 
 
 ## The surface, for the upgrade that needs the altar standing on it (Crafting.refusal). A guest in a dungeon hears nothing of the surface: his copy
@@ -1191,7 +1201,7 @@ func _say_shut_out() -> void:
 ## 2-3: F held past a tap on the altar that will not lift it: says why (a prayer under way, the class).
 func _say_lift_refused() -> void:
 	if player.carrying_altar or player.prayer_role != Prayer.Role.NONE or player.data == null \
-			or not AltarMove.is_altar_cell(player.data, player.aim_cell):
+			or not AltarMove.is_altar_cell(player.data, player.aim_cell) or _downed_beside(player):  # the hold raises the one down there
 		return
 	var pr: Prayer = shown_prayer()
 	say_refused(pr.lift_refusal() if pr != null and pr.data == player.data and pr.blocks_lift() else AltarMove.pickup_refusal(player.data,
@@ -1657,7 +1667,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var what: String = "가방"
 			if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
-				var plant: StringName = WorldItems.gatherable_at(d, cell)
+				var plant: StringName = WorldItems.plant_to_take(d, p.class_id(), p.inventory, cell)
 				if plant.is_empty():
 					var drop: WorldData.Drop = WorldItems.drop_to_take(d, p.inventory, cell)
 					what = NamesKo.item(drop.item, drop.grade)
@@ -1690,7 +1700,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 		var pr: Prayer = shown_prayer()
 		var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
 		if tap == "start" and not Prayer.zeal_blocks(p):
-			return PackedStringArray([f, "기도 시작"])
+			var faith: int = p.skills.resource
+			return PackedStringArray([f, NamesKo.PROMPT_PRAY if faith >= Config.PRAYER_FAITH_COST
+				else NamesKo.PROMPT_PRAY_SHORT.format({"have": faith, "need": Config.PRAYER_FAITH_COST})])
 		if tap == "meditate" and not Prayer.zeal_blocks_meditation(p):
 			return PackedStringArray([f, "묵상"])
 		if tap == "join" and pr.phase == Prayer.Phase.GATHER and not Prayer.zeal_blocks(p):  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
@@ -1875,7 +1887,8 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		dust_impact(player, item, target)  # R89
 		return
 	var w: GameWorld = current_world()
-	if farming_on and (item == Farming.HOE or item == Farming.WATERING_CAN or Farming.is_harvest_swing(w.data, item, target)):
+	var fight: Arena = arenas[current_map] if ensure_combat(current_map) else null
+	if farming_on and (item == Farming.HOE or item == Farming.WATERING_CAN or Arena.harvests(fight, player, item, target, player.action_aim)):
 		farm_impact(player, item, target)  # M5a: the sickle aimed at a crop harvests instead of attacking
 		return
 	if Gear.base(item) == Forest.AXE:
@@ -2398,10 +2411,10 @@ func _step_hello(here: bool) -> void:
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
-## Whether player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop).
+## Whether the local player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop, Arena.harvests).
 func _at_arms(p: Player) -> bool:
 	var blow: bool = p.action_anim >= 0 and (not p.action_skill.is_empty() or Combat.attack_for(p.action_item) != null) \
-		and not Farming.is_harvest_swing(p.data, p.action_item, p.action_cell)
+		and not Arena.harvests(arena_here(), p, p.action_item, p.action_cell, p.action_aim)
 	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or blow
 
 
@@ -4223,6 +4236,10 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			if net.local != null and net.local.slot == n:
 				say_refused_text(NamesKo.TOLD[note] if cell.x >= Meal.WHYS.size() else NamesKo.refusal(Meal.WHYS[cell.x], "drink"))
 			return
+		NetProtocol.Note.CAME_TO_NOTHING:
+			if net.local != null and net.local.slot == n:
+				_say_came_to_nothing(SessionHost.LATE_WHYS[cell.x] if cell.x < SessionHost.LATE_WHYS.size() else "", cell.y - 1)
+			return
 		NetProtocol.Note.CALL_REFUSED:
 			if net.local != null and net.local.slot == n and not net.is_host() and cell.x < Crafting.CALL_WHYS.size():  # the host foresaw his (_on_request_made)
 				say_refused(Crafting.CALL_WHYS[cell.x], "recipe")
@@ -5583,7 +5600,7 @@ func _show_build_ghost() -> void:
 		return
 	var w: GameWorld = current_world()
 	var cell: Vector2i = player.aim_cell
-	if not piece.is_empty() and Building.built_at(w.data, cell)[0] == piece:
+	if not piece.is_empty() and Building.built_at(w.data, cell) == [piece, cell]:  # not on the face below a wall: the next one goes there
 		build_ghost.hide_ghost()  # playtest (craft-12): the piece just built there is not hidden under a red ghost
 		return
 	var key: Array = [cell, piece, station, w.revision, st.count, player.inventory.count_of(piece), _ghost_ticks / GHOST_RECHECK_TICKS,
@@ -6112,6 +6129,8 @@ func _check_crafting() -> void:
 			or not Merchant.still_at(current_world().data, player.sim_position, hud.shop.tile)):
 		close_shop()  # M8a: down, another map, the merchant gone or out of reach
 		print("EVENSONG_SHOP closed: not at the merchant")
+	if hud.open and not player.vitals.alive():
+		hud.set_open(false)  # the bag lay over what F does now (prompt_for: give up, wake at the altar)
 	if hud.pinned != null and _ticks_run % PIN_LOOK_TICKS == 0:
 		hud.pin_chests = Crafting.stores(hud.pinned, _craft_chests(hud.pin_station))
 	if not crafting_open():
@@ -6810,10 +6829,7 @@ func skill_impact(p: Player, id: StringName) -> void:
 	var r: Skills.Landed = Skills.land(p, id, arena, players_on(current_map))
 	if not r.ok():
 		print("EVENSONG_SKILL fizzled who=%s skill=%s: %s" % [p.name, id, r.why])
-		if r.why == Skills.WHY_NO_MARK:
-			p._refuse_skill(Skills.Slot.CHOICE, id, r.why)  # the last of them died while the bow was drawn
-		elif Config.THIEF_SKILLS.has(id):
-			p._refuse_skill(p.action_skill_slot, id, r.why)  # whom it was for is gone, or out of its reach
+		p._refuse_skill(Skills.slot_in_use(p, id), id, r.why)  # whom it was for fell or is whole again, the meter fell short ...
 		return
 	current_world().apply_edits(r.edits)
 	for e: EditLog.WorldEdit in r.edits:
@@ -7617,7 +7633,7 @@ func place_altar(p: Player, cell: Vector2i) -> String:
 	if w == null or not p.carrying_altar:
 		return AltarMove.WHY_NO_ALTAR
 	var rect: Rect2i = AltarMove.place_rect(p.sim_position, cell)
-	var why: String = AltarMove.place_refusal(w.data, rect, altar_bodies(w.map_id), heretics_on(w.map_id))
+	var why: String = AltarMove.place_refusal(w.data, rect, altar_bodies(w.map_id), heretics_on(w.map_id), p.sim_position)
 	if not why.is_empty():
 		print("EVENSONG_ALTAR place refused at=%d,%d who=%s: %s" % [rect.position.x, rect.position.y, p.name, why])
 		if p == player:
