@@ -6982,7 +6982,7 @@ func craft_row(i: int) -> void:
 		if not steps.is_empty():
 			_chain_asked = r
 			_chain_had = _made_of(r)
-			_chain_waits = _ticks_run + BLOW_WAIT_TICKS
+			_chain_waits = _ticks_run + CHAIN_WAIT_TICKS
 		return
 	var up: bool = _goes_up(r)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
@@ -7038,6 +7038,8 @@ func _await_made(r: Crafting.Recipe, first: bool) -> void:
 ## What a session's host was asked to make with something made first for it (Crafting.Chain; null: nothing), what there was of it, and till when it is
 ## waited for. The host does all of that or none: when it did none (a friend took the ore out of the chest) the first blow was heard here and nothing came.
 var _chain_asked: Crafting.Recipe = null
+## PROVISIONAL (ticks): sooner than a blow is given up (BLOW_WAIT_TICKS), for the anvil has rung for nothing and he stands there.
+const CHAIN_WAIT_TICKS: int = 90
 var _chain_had: int = 0
 var _chain_waits: int = 0
 
