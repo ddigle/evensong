@@ -40,6 +40,11 @@ const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
 const SPARK_NEAR_MISS: Color = Color(0.72, 0.86, 1.0)
+## A priest's shield took all of a blow (foe_held): sparks of its own violet (fx_shield_f01), PROVISIONAL (by eye): of this size, and so far from the
+## middle of the body: on its ring.
+const SPARK_HELD: Color = Color8(0xd3, 0xb4, 0xee)
+const HELD_SCALE: float = 0.5
+const HELD_RIM_PX: float = 7.0
 ## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
 const RUN_UP: int = 28
 const HAMMER_SPARKS: int = 4
@@ -149,6 +154,20 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 			PlayerCamera.raise_trauma(shakes)
 		return Config.HITSTOP_TICKS if boss else weighs[2]  # a leader's warnings are read off his body
 	return Config.HITSTOP_TICKS
+
+
+## A shield took all of a blow on the heretic with feet at `feet`: a spark on the shield's ring, `toward` (length 1) whoever struck, and the pose of the local
+## player whose blow by hand it was holds for half as long as one that bites. No number, no shake.
+static func foe_held(host: CanvasItem, feet: Vector2, toward: Vector2, by: int, how: HereticSim.Struck) -> void:
+	if not shown(host):
+		return
+	_live._count(&"foe_held")
+	_live._spark(feet - Vector2(0, BODY_UP) + toward * HELD_RIM_PX, SPARK_HELD, HELD_SCALE, feet)
+	var me: Player = local_player()
+	var own: int = own_blow(me, feet, BODY_UP, by, how)
+	if own >= 0:
+		var holds: int = Config.BLOW_WEIGHTS[own][3]
+		me.hold_pose(holds / 2)
 
 
 ## Whether a blow on the foe at `feet` was the local player `me`'s: its HereticSim.Struck, or -1. `by` and `how`: HereticSim's hurt_by and hurt_how. Not

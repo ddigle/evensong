@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_whose()
 	_check_guest()
 	_check_falls()
+	_check_held()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -185,6 +186,64 @@ func _check_falls() -> void:
 		view.free()
 		a.heretics.clear()
 	check_eq(Fall.way(AT, -1, Vector2.INF, RigData.Dir.WEST), Vector2.RIGHT, "not told who: backwards")
+	p.free()
+
+
+## A blow a priest's shield took all of does not look like one that hurt: the shield flashes and not the body, a spark on its ring on the striker's side, his pose
+## held for half as long, no number and no shake. One that gets through the rest of it looks as ever.
+func _check_held() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	var p: Player = Player.new()
+	p.sim_position = AT
+	var me: int = p.get_instance_id()
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	for row: Array in [["his sword", Vector2(24, 0), me, HereticSim.Struck.BY_HAND, 2, Vector2.LEFT], ["his skill", Vector2(0, 24), me, HereticSim.Struck.HAND_SKILL, 3, Vector2.UP],
+			["his arrow", Vector2(-90, 0), me, HereticSim.Struck.AFAR, 0, Vector2.RIGHT], ["another's blow", Vector2(24, 0), me + 1, HereticSim.Struck.BY_HAND, 0, Vector2.INF]]:
+		var off_him: Vector2 = row[1]
+		var by: int = row[2]
+		var h: HereticSim = a.spawn_heretic(AT + off_him, HereticSim.KNIFE)
+		h.shield = 16
+		h.shield_ticks = 600
+		var view: Heretic = add_node(Heretic.new()) as Heretic
+		view.data = d
+		view.show_sim(h)
+		_clear()
+		_feel._frame = -1
+		p._hold = 0
+		cam.trauma = 0.0
+		cam.raised = 0.0
+		a.striking = row[3]
+		a.hit_heretic(h, 10, by)
+		view.show_sim(h)
+		check(h.hp == h.max_hp() and h.shield == 6, "%s: the shield takes it" % row[0])
+		check(view.body.modulate == Color.WHITE and view.shield_fx.modulate == Heretic.SHIELD_FLASH, "%s: the shield flashes, not who is in it" % row[0])
+		check(_numbers().is_empty() and cam.felt() == 0.0 and view.rig.position == Vector2.ZERO, "%s: no number, no shake, it stands still" % row[0])
+		check_eq(p._hold, row[4], "%s: ticks his pose holds" % row[0])
+		var spark: Feel.Spark = _feel.get_child(0) as Feel.Spark if _feel.get_child_count() == 1 else null
+		if check(spark != null, "%s: one spark" % row[0]):
+			var off: Vector2 = spark.start - (h.pos - Vector2(0, Feel.BODY_UP))
+			var side: Vector2 = row[5]
+			check(spark.modulate == Feel.SPARK_HELD and off.length() <= Feel.HELD_RIM_PX + Config.FEEL_SCATTER_PX, "%s: the shield's own colour, at its ring" % row[0])
+			check(side == Vector2.INF or off.dot(side) > Feel.HELD_RIM_PX - Config.FEEL_SCATTER_PX, "%s: on his side of it (%s)" % [row[0], off])
+		for t: int in Config.HIT_FLASH_TICKS:
+			h.flash_ticks -= 1
+			view.show_sim(h)
+		check(view.shield_fx.modulate == Color.WHITE and _feel.played[&"foe_held"] > 0, "%s: then as before" % row[0])
+		a.hit_heretic(h, 10, by)
+		view.show_sim(h)
+		check(view.body.modulate == Player.HIT_FLASH and _numbers().size() == 1, "%s: the next breaks it and gets through: it is hurt" % row[0])
+		_owned_nodes.erase(view)
+		view.get_parent().remove_child(view)
+		view.free()
+		a.heretics.clear()
+	_clear()
+	_owned_nodes.erase(cam)
+	cam.get_parent().remove_child(cam)
+	cam.free()
 	p.free()
 
 
