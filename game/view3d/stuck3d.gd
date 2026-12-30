@@ -110,8 +110,12 @@ func follow(a: Arena, flat: Flat3D, delta: float) -> void:
 		for b: BossFight.Bolt in a.bolts:
 			bolts[b.id] = b
 		for id: int in _bolts:
-			if not bolts.has(id):
-				ended(_bolts[id].pos, _bolts[id].dir, _bolts[id].stopped_by, true)
+			if bolts.has(id):
+				continue
+			var b: BossFight.Bolt = _bolts[id]
+			ended(b.pos, b.dir, b.stopped_by, true)
+			if b.stopped_by == "light" and debris != null and a.safe != null:
+				debris.stopped_by_light(b.pos, Config.SHOT_DRAW_LIFT_PX, a.safe.center)
 		_bolts = bolts
 	arrows = arrows.filter(func(s: Arrow) -> bool: return _clock - s.born < stay_of(s) and (s.cell == NONE or _holds(s.cell)))
 	visible = not arrows.is_empty()
