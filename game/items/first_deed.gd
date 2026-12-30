@@ -5,7 +5,8 @@ extends RefCounted
 ## broken off, the procession's priest felled, the last small shrine broken, the leader felled. Nothing is taken for it and nothing asked beforehand; what
 ## counts is the weapon he has as it ends (WornPanel.weapon). What was done before does not count, done again it does. Alone only so far. The collection
 ## counts how often a thing is done, whatever with; this only that it was done in iron once.
-## Here is what can be read from the arenas; Main._watch_firsts looks each tick.
+## Here is what can be read from the arenas; Main._watch_firsts looks each tick, the shrines too: with a look now and then he could change his weapon between the
+## last blow and it. The whole look is 12 us with three arenas, the shrines 3 of them.
 
 const AMBUSH: StringName = &"first_ambush"
 const CHAPEL: StringName = &"first_chapel"
