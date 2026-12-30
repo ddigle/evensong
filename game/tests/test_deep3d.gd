@@ -267,6 +267,7 @@ func _check_shown(map: int) -> void:
 	_check_over(main, view)
 	await _check_calm(main, view, map)
 	_check_hit(delve)
+	_check_stars(main, view, delve)
 	await _check_edit(main, delve)
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
@@ -470,6 +471,29 @@ func _check_ahead() -> void:
 
 
 ## From the camera's side: a floor is found on the floor, a face on the strip under it, a rock's top on the rock.
+## What the earth dust shows: a star for each ore, none for what is mined meanwhile, and none when the time is up. (Where they stand: tools/desk-check/sense;
+## without a window a MultiMesh does not say.)
+func _check_stars(main: Main, view: View3D, delve: Deep3D) -> void:
+	var w: GameWorld = main.current_world()
+	var ores: Array[Vector2i] = []
+	for i: int in w.data.layers[WorldData.Layer.ORE].size():
+		var c: Vector2i = Vector2i(i % w.data.size.x, i / w.data.size.x)
+		if ores.size() < 3 and Walls.is_wall(w.data, c) and Walls.ore_at(w.data, c) != Walls.ORE_NONE:
+			ores.append(c)
+	if not check_eq(ores.size(), 3, "setup: three ores"):
+		return
+	view._shine(Vector3.ZERO, 0.0)
+	check(not delve.stars.visible, "no star before anything is sensed")
+	var none: Vector2i = Vector2i(main.player.sim_position / Config.TILE)
+	w.dust_view.sense([ores[0], none, ores[1], ores[2]] as Array[Vector2i])
+	view._shine(Vector3.ZERO, 0.0)
+	check(delve.stars.visible and delve.stars.cells == ores and delve.stars.multimesh.visible_instance_count == 3, "a star for each ore, none where there is none")
+	w.dust_view.sense_left = 0
+	view._shine(Vector3.ZERO, 0.0)
+	check(not delve.stars.visible, "the time is up")
+	w.dust_view.sense([] as Array[Vector2i])
+
+
 func _check_hit(delve: Deep3D) -> void:
 	var p: DeepPlan = delve.plan
 	var dir: Vector3 = Vector3(0, -sin(deg_to_rad(MapCam.CAVE.tilt)), -cos(deg_to_rad(MapCam.CAVE.tilt)))
