@@ -60,7 +60,7 @@ func _chase(hand: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 		players.append(ally)
 	var door: Vector2 = main.player.sim_position
 	for i: int in range(1, players.size()):
-		players[i].teleport(_by(a, door, i) if _by(a, door, i) != Vector2.INF else door)
+		players[i].teleport(door)  # all on one place while it fills: he comes only where nobody sees him
 	for p: Player in players:
 		for c: Dictionary in p.respawn_due.get_connections():  # nobody comes back at the altar: the map would go with him
 			var back: Callable = c["callable"]
