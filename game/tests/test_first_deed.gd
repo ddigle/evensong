@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	await _check_dungeon()
 	await _check_surface()
 	await _check_shown()
+	await _check_last_blow()
 	await _check_door()
 	await _check_session()
 	SaveWorldTest._remove_dir(_dir)
@@ -473,6 +474,37 @@ func _check_shown() -> void:
 	check_eq(main.vow.names, [FEW, C, A] as Array[StringName], "with no weapon at all there is nothing to turn")
 	main.vow.names.clear()
 	_quit(main)
+
+
+## An elite falls to him with nobody else about: the entry it fills is counted a tick later, and is said all the same only after a pause (Hud.calm).
+func _check_last_blow() -> void:
+	var main: Main = await _open()
+	main.travel(Config.MAP_DUNGEON)
+	var a: Arena = main.arena_here()
+	a.heretics.clear()
+	var elite: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(40, 0), HereticSim.KNIFE, true)
+	elite.state = HereticSim.State.CHASE
+	main._physics_process(TICK)
+	check(main.hud.fighting, "setup: he is after him")
+	a.hit_heretic(elite, 100000, main.player.get_instance_id())
+	var says: String = NamesKo.entries_new([&"elite_down"], 1)
+	var early: int = 0
+	for i: int in Config.NOTE_CALM_TICKS - 10:
+		main._physics_process(TICK)
+		early += _said(main, says)
+		main.hud._note_texts.clear()  # whatever else comes is read at once
+		main.hud._note_until.clear()
+	check(not elite.alive() and main.world_collection().has(&"elite_down"), "he fell, and is in the collection")
+	check(early == 0 and main.hud.notes_or_will(says), "which is still to be said (%d)" % early)
+	var told: int = 0
+	for i: int in 60:
+		main._physics_process(TICK)
+		told += _said(main, says)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+	check_eq(told, 1, "and is, once")
+	_quit(main)
+	SaveWorldTest._remove_dir(_dir)
 
 
 ## Near the sleeping leader's room, once, and only who has a weapon it could be put on and no earth.
