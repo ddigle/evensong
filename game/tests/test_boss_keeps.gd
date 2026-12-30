@@ -19,7 +19,8 @@ const GOLDEN: Dictionary[String, String] = {
 	"dungeon": "c41b7f6a38dccce2",
 	"prayer": "77d50cb3d06eb9fd",
 	# loop 12-24: the lamp fox and the ash owl start with 55 HP; was 5a0bfe4d7699d5ad (the same with their old 46 and 44, checked)
-	"herd": "1f39678482aecbcd",
+	# the silver stag and the ash owl come from the altar's tier 1 on, foxes before; was 1f39678482aecbcd (the same with both kinds' "tier" at 0, checked)
+	"herd": "0c16b233571ed7f5",
 }
 
 var _nodes: Array[Node] = []
