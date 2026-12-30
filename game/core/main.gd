@@ -181,6 +181,8 @@ var dummies: Array[Character] = []
 var folk: VillagerFolk
 var visit: VillagerTalk.Visit
 var hello: VillagerHello = VillagerHello.new()
+var straw_word: StrawWord = StrawWord.new()
+var _straw_shown: int = 0  # how many of the scarecrow's numbers (Straw.shown) the farmer has been asked about
 var _folk_data: WorldData
 var _folk_kind: int = Village.Kind.NONE
 ## R92 (_note_waiting_plots): the plots told of this run, and how many looks running another one waited.
@@ -377,6 +379,8 @@ var _guest_night: int = 0  # a guest: the day of the night the pilgrim is here, 
 const THANKS_LATE_TICKS: int = 60
 var _ring_at: Vector2 = Vector2.INF  # the middle (px) of this morning's ring of mushrooms, till it is told of (INF: none)
 var _kept_at: Vector2 = Vector2.INF  # and of the one herbs came up in (WildGrowth.kept)
+var _flock_in: WorldProgress = null  # the world the flock of midday was last told of in, and on which of its days (_note_flock)
+var _flock_told: int = 0
 var _tales_new: Dictionary[StringName, Vector2] = {}  # what a villager's tale brought this morning (VillageTales), by whose it is, and where it stands
 ## A guest's (_look_for_morning): the day last seen here (0: none), whose things stood then and before the morning waited for, how long that is waited for
 ## still, and whether the map is yet to be looked at. IMPL: how long the morning's edits have to arrive (ticks).
@@ -757,6 +761,7 @@ func _physics_process(delta: float) -> void:
 		_look_for_pot()
 	step_dance()
 	_note_ring()
+	_note_flock()
 	_look_for_shelter()
 	_say_arrows()
 	step_beasts()
@@ -1278,8 +1283,7 @@ func select_hotbar(step: int) -> void:
 ## (remembering that slot); holding the weapon it goes back to the remembered slot. Nothing to swap to: nothing happens.
 func swap_hotbar() -> void:
 	var inv: Inventory = player.inventory
-	if inv.selected != weapon_slot(inv, player.class_id()) and inv.selected_stack() != null:
-		_last_tool_slot = inv.selected
+	_mark_tool()
 	var to: int = swap_slot(inv, player.class_id(), _last_tool_slot)
 	if to >= 0:
 		_select_slot(to)
@@ -1298,30 +1302,41 @@ static func swap_slot(inv: Inventory, class_id: String, last_tool: int) -> int:
 	return last_tool
 
 
-## 2-1b: the hotbar slot of the class weapon (any tier, Gear.base), else of the first weapon (Combat.attack_for); -1 = none.
+## 2-1b: what he holds is what X goes back to, unless it is the weapon X goes to or the broken one that is whole in place of.
+func _mark_tool() -> void:
+	var inv: Inventory = player.inventory
+	var held: ItemStack = inv.selected_stack()
+	var weapon: ItemStack = inv.stack_at(weapon_slot(inv, player.class_id()))
+	if held != null and held != weapon and not (held.broken() and weapon != null and not weapon.broken() and Gear.base(held.id) == Gear.base(weapon.id)):
+		_last_tool_slot = inv.selected
+
+
+## 2-1b: the hotbar slot of the class weapon (any tier, Gear.base; a whole one before a broken one), else of the first weapon (Combat.attack_for); -1 = none.
 static func weapon_slot(inv: Inventory, class_id: String) -> int:
 	var own: StringName = Combat.class_weapon(class_id)
 	var first: int = -1
+	var broken: int = -1
 	for i: int in inv.hotbar_size:
 		var st: ItemStack = inv.stack_at(i)
 		if st == null or Combat.attack_for(st.id) == null:
 			continue
 		if not own.is_empty() and Gear.base(st.id) == own:
-			return i
+			if not st.broken():
+				return i
+			if broken < 0:
+				broken = i
 		if first < 0:
 			first = i
-	return first
+	return broken if broken >= 0 else first
 
 
 func _select_slot(slot: int) -> void:
-	var inv: Inventory = player.inventory
-	if inv.selected != weapon_slot(inv, player.class_id()) and inv.selected_stack() != null:
-		_last_tool_slot = inv.selected  # 2-1b: what X goes back to
+	_mark_tool()
 	Sfx.ui(&"select")  # 2-1a
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.SELECT, slot))
 	else:
-		inv.select(slot)
+		player.inventory.select(slot)
 
 
 ## F: pick up what lies on the target tile (offline: at once; in a session: a request). M4a: not while
@@ -2135,6 +2150,8 @@ func step_day() -> void:
 		shower.follow(land.data, sky_day(), day_clock.ticks)
 		for e: EditLog.WorldEdit in star.landing(land.data, day_clock.ticks) + shower.landing(land.data, day_clock.ticks):
 			land.apply_edit(e)
+		for e: EditLog.WorldEdit in NoonFlock.grows(land.data, was, day_clock.ticks, bodies_on(Config.MAP_SURFACE), spread != null and not spread.entrance_open()):
+			land.apply_edit(e)
 		pilgrim.follow(land.data, _road_day(), day_clock.ticks)  # whichever map is shown
 		for e: EditLog.WorldEdit in pilgrim.gift(land.data, day_clock.ticks):
 			land.apply_edit(e)
@@ -2189,6 +2206,9 @@ func _look_for_morning() -> void:
 			_morning_stood = _stood_seen
 		_morning_look = false
 	_stood_seen = VillageTales.standing(p)
+	if NoonFlock.is_time(day_clock.ticks):  # what came up at midday is none of the next morning's
+		for kin: StringName in NoonFlock.KEPT:
+			net.client.sprung.erase(kin)
 	if _morning_waits > 0 and net.client.hour.day >= p.day:  # the host's own dawn is here: what it brought came before that word
 		_morning_waits -= 1
 		if _morning_waits == 0:
@@ -2352,6 +2372,7 @@ func step_folk() -> void:
 		else:
 			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
 			hello = VillagerHello.new()
+			straw_word = StrawWord.new()
 			_plots_told.clear()
 			_plots_waited = 0
 		_folk_kind = kind
@@ -2394,6 +2415,7 @@ func step_folk() -> void:
 	folk.light(lamp_evening.errands)
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	_step_hello(here)
+	_step_straw(here)
 	_step_table(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
@@ -2564,6 +2586,22 @@ func _step_hello(here: bool) -> void:
 			tonight = visit.remark(id, p, day_clock.phase(), weather().kind())
 	folk.hail(id, tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
+
+
+## A number stands over the farmer's scarecrow since the last tick: he may have a word on it (StrawWord).
+func _step_straw(here: bool) -> void:
+	var straw: Straw = combat_views[Config.MAP_SURFACE].straw if combat_views.has(Config.MAP_SURFACE) else null
+	if straw == null or straw.shown == _straw_shown:
+		return
+	_straw_shown = straw.shown
+	if visit == null or not here or straw.shown == 0:
+		return
+	var word: StrawWord.Word = straw_word.struck(visit.today, straw.shown_item, straw.shown_amount)
+	if word == StrawWord.Word.NONE or not folk.can_say(&"farmer", player.sim_position, StrawWord.SEES_PX):
+		return
+	straw_word.tells(word)
+	folk.hail(&"farmer", visit.of_straw(word))
+	print("EVENSONG_VILLAGE straw word=%s item=%s" % [StrawWord.Word.find_key(word), straw.shown_item])
 
 
 ## Whether the local player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop, Arena.harvests).
@@ -3195,6 +3233,8 @@ func _note_daylight(was: int, now: int) -> void:
 const MORNING_SEEN_PX: float = 2.0 * Config.TILE
 ## IMPL: and to the deer (DeerHerd): they are in his picture.
 const DEER_SEEN_PX: float = 10.0 * Config.TILE
+## IMPL: how often the map is looked over for the flock of midday (_note_flock).
+const FLOCK_LOOK_TICKS: int = 60
 
 
 ## This morning's ring of mushrooms, the one herbs came up in, the herbs by the entrance and what a tale brought (VillageTales): each has its word once, on the
@@ -3231,6 +3271,35 @@ func _tell_of(at: Vector2, left: Callable, words: Callable) -> void:
 				return ""
 			way[0] = at - player.sim_position
 		return words.call(way[0]))
+
+
+## The flock of midday (NoonFlock) has its word once a day, read off the map on every machine: on the surface, once no fight is on and the rest has been read.
+func _note_flock() -> void:
+	var p: WorldProgress = world_progress()
+	if _ticks_run % FLOCK_LOOK_TICKS != 0 or p == null or hud == null or player == null or world == null or player.data != world.data \
+			or p == _flock_in and p.day == _flock_told or _flock_words(p.day).is_empty():
+		return
+	_flock_in = p
+	_flock_told = p.day
+	hud.note_while(_flock_words.bind(p.day))
+
+
+## What is said of the flock of day `day`: nothing once it is over, its herbs are picked or he sees it. Below, it is kept for when he comes up.
+func _flock_words(day: int) -> String:
+	var p: WorldProgress = world_progress()
+	if player.data != world.data:
+		_flock_told = 0
+		return ""
+	if p == null or p.day != day or not NoonFlock.is_time(day_clock.ticks):
+		return ""
+	var cells: Array[Vector2i] = NoonFlock.there(world.data, day)
+	if cells.is_empty() or Morning.middle_px(cells[0]).distance_to(player.sim_position) <= DEER_SEEN_PX:
+		return ""
+	var has: Callable = func(kin: StringName) -> bool:
+		return cells.any(func(c: Vector2i) -> bool: return WildGrowth.family(WorldItems.gatherable_at(world.data, c)) == kin)
+	var herbs: bool = has.call(&"wild")
+	var mushrooms: bool = has.call(&"mushroom")
+	return NamesKo.flock_down(Morning.middle_px(cells[0]) - player.sim_position, herbs, mushrooms)
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -7291,8 +7360,10 @@ func _strike(h: Hammer) -> void:
 	hud.crafting.queue_redraw()
 	if blow != Hammer.Blow.HIT or not (_in_session() or Gear.holds(player.inventory, h.piece)):
 		Sfx.ui(&"hammer_miss")
+		hud.crafting.in_time = 0
 		return
-	Sfx.ui(&"hammer_hit")
+	Sfx.ui(&"hammer_hit", SfxScene.HAMMER_STEPS[mini(hud.crafting.in_time, SfxScene.HAMMER_STEPS.size() - 1)])
+	hud.crafting.in_time += 1
 	Feel.hammered(player, _station_feet())
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(h.recipe.id), true))
@@ -9407,6 +9478,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_shelter()
 	if options.test_ring:
 		put_test_ring()
+	if options.test_flock:
+		put_test_flock()
 	if options.test_scarecrow:
 		put_test_tale(&"farmer")
 	if options.test_grindstone:
@@ -9489,6 +9562,25 @@ func put_test_ring() -> void:
 	_kept_at = (Vector2(best) + Vector2(0.5, 0.5)) * Config.TILE
 	_ring_due = true
 	_note_ring()
+
+
+## --test-flock: the flock of midday (NoonFlock) as if this were its first day and that hour (with --time=17000 the clock says so too), on fields picked bare,
+## and the local player as many tiles below it as --test-flock-off says.
+func put_test_flock() -> void:
+	var p: WorldProgress = world_progress()
+	if player.data != world.data or p == null:
+		print("EVENSONG_TEST_FLOCK surface only")
+		return
+	p.day = maxi(p.day, NoonFlock.FROM_DAY)
+	for c: Vector2i in WorldItems.gatherable_cells(world.data):
+		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
+	for e: EditLog.WorldEdit in NoonFlock.grows(world.data, NoonFlock.AT - 1, NoonFlock.AT):
+		world.apply_edit(e)
+	var cells: Array[Vector2i] = NoonFlock.there(world.data, p.day)
+	print("EVENSONG_TEST_FLOCK day=%d at=%s" % [p.day, cells])
+	if not cells.is_empty():
+		player.teleport(Arena.spawn_feet(cells[0] + Vector2i(1, CliOptions.current().test_flock_off)))
+		camera.follow()
 
 
 ## --test-sown: what the wind sows on the next morning there is one, now, and the local player on a free tile beside it.

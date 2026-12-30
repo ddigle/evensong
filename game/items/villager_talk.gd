@@ -244,6 +244,15 @@ class Visit:
 		return line
 
 
+	## The farmer's word to who tries a weapon on his scarecrow (StrawWord): the first of a day's another one each time, as his thanks are.
+	func of_straw(word: StrawWord.Word) -> String:
+		var line: String = NamesKo.STRAW_BETTER if word == StrawWord.Word.BETTER else NamesKo.STRAW_WORSE
+		if word == StrawWord.Word.FIRST:
+			line = _freshest(PackedStringArray(NamesKo.STRAW_FIRST))
+			hears(line)
+		return line
+
+
 	## The remark `id` makes now ("": none): tonight's dance first, once that day; else the first of those true now that he has not heard, else the one he heard
 	## longest ago.
 	func remark(id: StringName, p: WorldProgress, phase: int, sky: int = Weather.Kind.CLEAR) -> String:

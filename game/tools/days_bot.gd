@@ -410,6 +410,12 @@ class Newcomer:
 				var talk: String = _talks(id, t > dusk)
 				if not talk.is_empty():
 					return talk
+		if main._flock_told == p.day and NoonFlock.is_time(t) and _once("flock", 12):  # he was told of it
+			var lie: Array[Vector2i] = NoonFlock.there(data(), p.day)
+			var by: Array[Array] = approaches(lie, 1, reachable(Soak.SEARCH_MAX)) if not lie.is_empty() else ([] as Array[Array])
+			if not by.is_empty():
+				act = "goes to the flock"
+				return "%s;pick;wait:10" % _walk(by[0], 3000)
 		if is_instance_valid(main.pilgrim.view) and main.pilgrim.view.visible and _once("pilgrim", 3):
 			return _talk_to(main.pilgrim.view, "the pilgrim")
 		if t < dusk - 1800:
