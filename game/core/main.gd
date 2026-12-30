@@ -382,6 +382,8 @@ var _stood_seen: Array[StringName] = []
 var _morning_stood: Array[StringName] = []
 var _morning_waits: int = 0
 var _morning_look: bool = false
+var _herbs_at: Vector2 = Vector2.INF  # herbs came up by the first dungeon's entrance (Morning.herbs_at): told of once a run
+var _herbs_told: bool = false
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -2104,10 +2106,11 @@ func _break_day(stood: Array[StringName]) -> void:
 	for p: Player in players_on(Config.MAP_SURFACE):
 		bodies.append(p.sim_position)
 	var farm: Farm = farms.get(Config.MAP_SURFACE)
-	take_morning(Morning.break_on(land.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
+	var put: Callable = func(e: EditLog.WorldEdit) -> void:
 		land.apply_edit(e)
 		if farm != null and e.kind == EditLog.Kind.CELL:
-			farm.sync_cell(e.cell)))
+			farm.sync_cell(e.cell)
+	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open()))
 
 
 ## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_morning and _note_ring.
@@ -2117,6 +2120,8 @@ func take_morning(m: Morning) -> void:
 	_grown = m.grown
 	_ring_at = m.ring_at
 	_kept_at = m.kept_at
+	if m.herbs_at.is_finite() and not _herbs_told:
+		_herbs_at = m.herbs_at
 	_tales_new = m.tales
 	_ring_due = false
 
@@ -3003,18 +3008,22 @@ func _note_daylight(was: int, now: int) -> void:
 
 ## This morning's ring of mushrooms, the one herbs came up in and what a tale brought (VillageTales), and which way each lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
 func _note_ring() -> void:
-	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() and _tales_new.is_empty() or hud == null or player == null or world == null \
+	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() and not _herbs_at.is_finite() and _tales_new.is_empty() or hud == null or player == null or world == null \
 			or player.data != world.data:
 		return
 	if _ring_at.is_finite():
 		hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
 	if _kept_at.is_finite():
 		hud.note(NamesKo.ring_kept(_kept_at - player.sim_position), Config.NOTE_GOAL_MS)
+	if _herbs_at.is_finite():
+		hud.note(NamesKo.entrance_herbs(_herbs_at - player.sim_position), Config.NOTE_GOAL_MS)
+		_herbs_told = true
 	for id: StringName in _tales_new:
 		hud.note(NamesKo.tale_new(id, _tales_new[id] - player.sim_position), Config.NOTE_GOAL_MS)
 	_tales_new.clear()
 	_ring_at = Vector2.INF
 	_kept_at = Vector2.INF
+	_herbs_at = Vector2.INF
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
