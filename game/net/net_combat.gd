@@ -1543,6 +1543,7 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 		s.radius = st.radius
 		s.delay = st.delay
 		s.age = age2
+		s.owner_id = bodies.get(st.owner, 0)
 		arena.strikes.append(s)
 	arena.zones.clear()
 	for id: int in zones.keys():
