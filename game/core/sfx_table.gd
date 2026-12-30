@@ -201,7 +201,7 @@ const GROUPS: Dictionary[StringName, String] = {
 ## Bells and chimes keep their note (no pitch wobble).
 const TUNED: Array[StringName] = [
 	&"lamp_lit", &"prayer_start", &"prayer_turn", &"prayer_end", &"nightfall", &"dawn", &"oath", &"craft_relic", &"blessing", &"saint_warn_cross", &"note",
-	&"runner_call", &"pilgrim", &"vow_kept", &"vow_broken",
+	&"runner_call", &"pilgrim", &"vow_kept", &"vow_broken", &"hammer_hit",
 ]
 ## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles, a zone
 ## that heals twice a second (heard every other time).

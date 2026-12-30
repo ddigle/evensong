@@ -183,9 +183,9 @@ static func carried(ev: StringName, at: Vector2, semitones: float, carry: float)
 
 
 ## Plays event `ev` flat (the HUD, the panels, what is heard everywhere).
-static func ui(ev: StringName) -> void:
+static func ui(ev: StringName, semitones: float = 0.0) -> void:
 	if _is_live():
-		_live._play(ev, Vector2.ZERO, true, 0.0)
+		_live._play(ev, Vector2.ZERO, true, semitones)
 
 
 ## Plays event `ev` flat in `sec` seconds.

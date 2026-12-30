@@ -934,6 +934,11 @@ static func only_made(r: Crafting.Recipe) -> bool:
 	return r.inputs.size() == 1 and note.count(".") == 1 and note.begins_with(station(r.station) + "에서 " + item(r.inputs[0].item))
 
 
+## The name `named` of the torch in hand with how it is thrown (TorchThrow).
+static func torch_tip(named: String) -> String:
+	return "%s · Shift+%s: 던지기" % [named, GameSettings.action_label(&"use_item")]
+
+
 static func hint(what: String) -> String:
 	var text: String = HINTS.get(what, "")
 	if not Pad.on:
@@ -1119,6 +1124,7 @@ const FAWN_GOES_ON: String = "사슴 떼가 들을 떠납니다 · 새끼 사슴
 ## A villager's word the day before (VillagerTalk.Visit.tells_of_deer). PROVISIONAL words.
 const DEER_TOMORROW: String = "밤새 {way}에서 사슴 우는 소리가 났어요. 내일 해가 뜨면 떼가 그쪽 들로 들어오겠네요."
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
+const FLOCK_DOWN: String = "{what} 돋은 들에 참새 떼가 내려앉았습니다 · {way}"
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
 ## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
 const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입구 둘레에 약초가 돋습니다 · {way}"
@@ -1261,6 +1267,11 @@ static func pilgrim_line(visit: int, said: int) -> String:
 
 static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+## `herbs`, `mushrooms`: which of the two stand there.
+static func flock_down(way: Vector2, herbs: bool, mushrooms: bool) -> String:
+	return FLOCK_DOWN.format({"what": "약초와 버섯이" if herbs and mushrooms else ("버섯이" if mushrooms else "약초가"), "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 ## `side`: RigData.Dir's order (DeerHerd.side_of).
@@ -1914,7 +1925,7 @@ const REFUSALS: Dictionary[String, String] = {
 	# The bag, the ground, picking up and putting down (WorldItems, Gear).
 	WorldItems.WHY_OUTSIDE: "지도 밖입니다", WorldItems.WHY_REACH: "너무 멉니다", WorldItems.WHY_NOTHING: "여기에는 아무것도 없습니다",
 	WorldItems.WHY_FULL: "가방이 가득 찼습니다", WorldItems.WHY_EMPTY: "빈 칸입니다", WorldItems.WHY_NOT_TOOL: "클릭으로 쓰는 물건이 아닙니다",
-	WorldItems.WHY_BLOCKED: "막혀 있습니다", WorldItems.WHY_TOO_MANY: "바닥에 떨어진 것이 너무 많습니다",
+	WorldItems.WHY_BLOCKED: "막혀 있습니다", TorchThrow.WHY_IN_THE_WAY: "사이가 막혀 던질 수 없습니다", WorldItems.WHY_TOO_MANY: "바닥에 떨어진 것이 너무 많습니다",
 	WorldItems.WHY_BAD_ITEM: "모르는 물건입니다", WorldItems.WHY_BAD_SLOT: "없는 칸입니다", WorldItems.WHY_BAD_COUNT: "수가 맞지 않습니다",
 	WorldItems.WHY_NOT_OPEN: "빈 바닥이 아닙니다", WorldItems.WHY_NOT_PLACEABLE: "놓을 수 있는 물건이 아닙니다",
 	WorldItems.WHY_PORTAL: "길목에서는 주울 수 없습니다", WorldItems.WHY_NOT_PORTAL: "다른 곳으로 가는 길이 없습니다",
@@ -2767,6 +2778,15 @@ const VILLAGER_MARKS: Dictionary[StringName, String] = {
 	&"smith": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있답니다. 그자의 결정을 가져오시면 은화 {money}닢 드리지요.",
 	&"innkeeper": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있대요. 그 결정을 가져다주시면 은화 {money}닢 드릴게요.",
 }
+## The farmer to who tries a weapon on his scarecrow (StrawWord): the first time in a day (in this order, then the one heard longest ago), and the once that
+## another weapon of the same kind did more, or less, than the one before it. PROVISIONAL words.
+const STRAW_FIRST: Array[String] = [
+	"지푸라기가 튀는 걸 보니 제법 아프겠는데요. 더 쳐 보셔도 돼요.",
+	"또 시험하러 오셨어요? 그 친구는 맞는 게 일이니 걱정 마세요.",
+	"짚은 얼마든지 다시 묶으면 되니까 마음껏 해 보세요.",
+]
+const STRAW_BETTER: String = "아까 것보다 훨씬 매섭네요. 그걸로 하세요."
+const STRAW_WORSE: String = "번갈아 쳐 보시는군요. 저라면 아까 걸 들겠어요."
 const VILLAGER_THANKS: Dictionary[StringName, Array] = {
 	&"farmer": ["아이고, 고맙습니다. 덕분에 오늘 일을 마치겠네요.", "제가 구하러 다녔으면 밭을 하루 비웠을 거예요. 정말 고맙습니다.",
 		"이렇게 빨리 구해 오시다니요. 여기 은화 받으세요.", "이제 마음 놓고 괭이를 잡겠어요. 고맙습니다."],
