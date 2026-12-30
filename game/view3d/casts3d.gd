@@ -40,6 +40,7 @@ const AIM_DEEPER_PX: float = 1.5  # the thief's chain: under each so much larger
 const AIM_HUE: Vector3 = Vector3(0.75, 0.8, 0.9)
 ## PROVISIONAL (○, by eye): whose place is shown to him who cast it from the press on, not only from when it is on its way (0.6 s and 0.3 s later).
 const FROM_PRESS: Array[StringName] = [Skills.ARROW_RAIN, Skills.ROCKFALL]
+const FROM_PRESS_INSIDE: float = 0.25  # of the aimed place's own light in it: all of it outshone the ring that comes after: its rim, then the gold one
 const FROM_PRESS_LATE: int = 20  # IMPL: so many ticks a session's client waits for the host's word of it
 ## PROVISIONAL (by eye): the herd: where the light of it begins and ends along the line (px before him, past the last spot, over how many), the
 ## height and length of a leap (units, px), px a frame of its run.
@@ -181,7 +182,8 @@ func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
 	var here: bool = p != null and is_instance_valid(p) and p.data != null and (a == null or p.data == a.data)
 	var id: StringName = p.aim.skill(p) if here else &""
 	var at: Vector2 = Vector2.ZERO if id.is_empty() else Skills.point_for(p, id, mouse)
-	if here and id.is_empty() and _on_its_way(p, a):
+	var pressed: bool = here and id.is_empty() and _on_its_way(p, a)
+	if pressed:
 		id = p.action_skill
 		at = p.action_target
 	var c: ChoiceCasts.Cast = null if id.is_empty() else (_no_fight if a == null else a.casts).plan(id, p, at)
@@ -203,6 +205,7 @@ func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
 		n.position = over(mid, 0.04)
 		n.set_instance_shader_parameter(&"mid", n.global_position)
 		n.set_instance_shader_parameter(&"reach", wide)
+		n.set_instance_shader_parameter(&"grow", FROM_PRESS_INSIDE if pressed else 1.0)
 		n.set_instance_shader_parameter(&"along", along_)
 		n.set_instance_shader_parameter(&"cut", (c.reach - (mid - c.from).dot(c.dir)) * PX if strip else 1000.0)
 

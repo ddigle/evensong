@@ -2587,6 +2587,7 @@ func _check_casts(main: Main, view: View3D) -> void:
 		check_eq(shown, [true, true, false] as Array[bool], "%s: its place is lit from the press till it is on its way" % id)
 		check(view.casts._aims[0].position.is_equal_approx(view.casts.over(far, 0.04)) and view.casts._aims.size() >= 1, "%s: there, whatever the mouse does since" % id)
 		check_eq(view.casts._aims[0].get_instance_shader_parameter(&"reach"), Skills.num_f(id, "radius_px") * Casts3D.PX, "%s: as wide as it hits" % id)
+		check_eq(view.casts._aims[0].get_instance_shader_parameter(&"grow"), Casts3D.FROM_PRESS_INSIDE, "%s: fainter inside than one he aims" % id)
 		a.casts.mirror = true
 		shown.clear()
 		for tick: int in [Skills.impact_tick(id) - 1, Skills.impact_tick(id) + 5]:
@@ -2638,6 +2639,7 @@ func _check_key_aim(main: Main, view: View3D) -> void:
 	var on_ground: Array[MeshInstance3D] = view.casts._aims.filter(func(n: MeshInstance3D) -> bool: return n.visible)
 	check(on_ground.size() == 1 and on_ground[0].position.is_equal_approx(view.casts.over(Skills.point_for(p, Skills.JUDGEMENT, p.mouse_world()), 0.04)),
 		"key 3 down in the running game: one light, where it would come down (%d)" % on_ground.size())
+	check_eq(on_ground[0].get_instance_shader_parameter(&"grow"), 1.0, "with all its light, whatever he pressed before")
 	p.aim.slot = -1  # nothing is cast here
 	Input.action_release(&"skill_3")
 	await tree.physics_frame
