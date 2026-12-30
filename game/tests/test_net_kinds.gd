@@ -736,8 +736,9 @@ func _check_kept_shrine() -> void:
 	a.spawning = true
 	var i: int = a.spread.standing_shrines()[0]
 	var cell: Vector2i = a.spread.sources[i].rect.position
+	var first: Client = _join(r, 101, ARCHER, r.surface.data.altar_center_px() + Vector2(0, 40), false)
 	var told: Array = []
-	r.clients[0].s.told.connect(func(note: int, at: Vector2i, _n: int, map: int) -> void: told.append([note, at, map]))
+	first.s.told.connect(func(note: int, at: Vector2i, _n: int, map: int) -> void: told.append([note, at, map]))
 	var stand: Vector2 = Vector2.ZERO
 	for k: int in 64:
 		stand = a.spread.sources[i].centre_px() + Vector2(6.0 * Config.TILE, 0).rotated(TAU / 64.0 * k)
@@ -755,7 +756,7 @@ func _check_kept_shrine() -> void:
 		_tick(r)
 	check(told.has([NetProtocol.Note.SHRINE_CRIES, cell, Config.MAP_SURFACE]), "a guest is told (%s)" % [told])
 	var late: Client = _join(r, 103, CLERIC, stand, false)
-	for c: Client in [r.clients[0], late] as Array[Client]:
+	for c: Client in [first, late] as Array[Client]:
 		var seen: Arena = seen_now(r, c)
 		var there: Array[HereticSim] = seen.heretics.filter(func(h: HereticSim) -> bool: return h.keeper)
 		check(there.size() == 1 and ShrineWard.any(seen), "guest %d sees who keeps it (%d)" % [c.peer, there.size()])
