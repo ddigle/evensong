@@ -1,0 +1,3 @@
+script|film.gd|--map=new --seed=9 --time=night --test-no-spawns --test-no-creatures --weather=clear --class=cleric
+script|film.gd|--map=new --class=cleric --test-no-spawns --test-no-creatures --start-map=dungeon
+script|film.gd|--village=oak --seed=9 --time=night --test-no-spawns --test-no-creatures --weather=clear --class=cleric

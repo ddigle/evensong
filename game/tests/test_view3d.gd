@@ -325,6 +325,29 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 
 ## At night a procession's torch is a lamp to whoever stands by it: no more than HERO_MOST of all of them for him who bears it and for
 ## the player. By day it gives nothing, and takes nothing of him.
+## A placed lamp's light takes a crystal's colour and gives it back (CrystalLight), and so does its pane.
+func _check_lamplight(main: Main, view: View3D) -> void:
+	var w: GameWorld = main.world
+	var c: Vector2i = Vector2i(main.player.position / Config.TILE) + Vector2i(-5, 0)
+	var had: int = w.data.get_value(WorldData.Layer.PLACEABLE, c)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN))
+	var l: PointLight2D = w.fixtures.light_nodes[c]
+	var drop: WorldData.Drop = WorldData.Drop.new(w.data.new_drop_id(), &"crystal_ice", 1, 0, (c + Vector2i.DOWN) * Config.TILE + Vector2i(8, 8))
+	for put: bool in [false, true, false] as Array[bool]:
+		if put:
+			w.apply_edit(EditLog.WorldEdit.drop_put(drop))
+		elif w.data.drops.has(drop.id):
+			w.apply_edit(EditLog.WorldEdit.drop_remove(drop.id))
+		w.fixtures._step_tints(CrystalLight.SEC)
+		view._process(1.0 / 60.0)
+		view._lamp(l, Vector3.ZERO)
+		var want: Color = CrystalLight.light(w.data, &"crystal_ice") if put else View3D.LAMP_COLOUR
+		check(view._lamps[l.get_instance_id()].light_color.is_equal_approx(want), "the lamp shines %s with%s a crystal by it" % [want, "" if put else "out"])
+		var glass: Vector3 = view.cards._of[w.fixtures.nodes[c]].body.get_instance_shader_parameter(&"glass") if w.fixtures.nodes[c].has_meta(CrystalLight.GLASS) else Vector3.ZERO
+		check_eq(glass != Vector3.ZERO, put, "and its pane")
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, had))
+
+
 func _check_torches(main: Main, view: View3D) -> void:
 	var a: Arena = main.arenas[main.current_map]
 	var had: Array[HereticSim] = a.heretics.duplicate()
@@ -1111,6 +1134,7 @@ func _check_game() -> void:
 	_check_coal(main, view)
 	_check_low_bar(main, view)
 	_check_torches(main, view)
+	_check_lamplight(main, view)
 	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
 	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
 		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE

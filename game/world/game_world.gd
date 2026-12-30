@@ -355,6 +355,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 	match edit.kind:
 		EditLog.Kind.DROP_PUT, EditLog.Kind.DROP_REMOVE:
 			items.update_drop(edit.drop_id)
+			fixtures.update_drop(edit.drop_id)
 		EditLog.Kind.CHEST:
 			chest_edits += 1  # M7c: a chest's slot (nothing drawn in the world; an open chest panel reads WorldData.chests)
 		EditLog.Kind.SHOP:
