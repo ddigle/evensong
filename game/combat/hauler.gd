@@ -36,7 +36,8 @@ var _hp: int = 0
 
 ## The ways of the first dungeon (`size`: DungeonGen.build's), the best first; one a day in turn (of_day). Each ends as far from the arrival as one gets in
 ## its room, the heretics' shrine's too, or, where there is none far enough, in the farthest corner of all; and it begins on the way there, out of sight of who comes in. None leads
-## through a room something else happens in (QuietRooms) or the leader's, nor ends before his eyes. Dead ends first, the lost hare's room last.
+## through a room something else happens in (QuietRooms) or the leader's, nor ends before his eyes; a world without any other has them through the ambush's room
+## (of 300 of the wide dungeons one then has none, of the old ones 72). Dead ends first, the lost hare's room last.
 static func ways(world_seed: int, size: Vector2i) -> Array[Way]:
 	var key: Vector3i = Vector3i(world_seed, size.x, size.y)
 	if not _known.has(key):
@@ -51,13 +52,20 @@ static func _ways(world_seed: int, size: Vector2i) -> Array[Way]:
 	var out: Array[Way] = []
 	if DungeonSet.of(size).sizes[Config.MAP_DUNGEON] != size:
 		return out
-	var built: Array = DungeonGen.build(world_seed, size, Config.MAP_DUNGEON)
+	var built: Array = DungeonGen.as_made(world_seed, size, Config.MAP_DUNGEON)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
 	var boss: Rect2i = BossRoom.choose(data, gen, world_seed).room
 	var picks: QuietRooms.Picks = QuietRooms.of(world_seed, size, Config.MAP_DUNGEON)
+	out = _ways_round(data, gen, boss, picks, picks.ambushes)
+	return out if not out.is_empty() else _ways_round(data, gen, boss, picks, [])  # past an ambush, which waits for players, rather than never
+
+
+## The ways that keep out of the leader's room, the chapel and `ambushes`.
+static func _ways_round(data: WorldData, gen: DungeonGen.Layout, boss: Rect2i, picks: QuietRooms.Picks, ambushes: Array[Rect2i]) -> Array[Way]:
+	var out: Array[Way] = []
 	var shut: Array[Rect2i] = [boss, picks.chapel]
-	shut.append_array(picks.ambushes)
+	shut.append_array(ambushes)
 	shut.assign(shut.filter(func(r: Rect2i) -> bool: return r.has_area()))
 	var from: Dictionary[Vector2i, Vector2i] = {picks.arrival: picks.arrival}  # each tile's one before it
 	var steps: Dictionary[Vector2i, int] = {picks.arrival: 0}
@@ -83,7 +91,7 @@ static func _ways(world_seed: int, size: Vector2i) -> Array[Way]:
 			continue
 		if not ends.has(room) or steps[c] > steps[ends[room]]:
 			ends[room] = c
-	var hare: Rect2i = LostHare.room(world_seed, size)
+	var hare: Rect2i = LostHare.room(data.world_seed, data.size)
 	var rows: Array[Array] = []
 	for room: int in ends:
 		if room < 0 and ends.size() > 1:

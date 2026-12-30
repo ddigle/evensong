@@ -307,6 +307,10 @@ func _check_hauler() -> void:
 		check(h.does == Hauler.Does.RUNS and _host_told == [runs] and _told[441] == [runs] and _told[442].is_empty(), "found by the guest: all in the dungeon are told, nobody else (%s, %s)" % [_host_told, _told])
 		sent = _last_of(guest, him.id)
 		check(sent != null and sent.laden and sent.taunted and sent.walking, "he runs with it, the mark over him")
+		var track: NetCombat.FoeTrack = guest.s.client.combat.foes[him.id]
+		var now: NetCombat.FoeSnap = track.snaps.back()
+		var drawn: HereticSim = NetCombat.sample_foe(track, now.tick, now.tick)
+		check(drawn.laden and drawn.taunted(), "and is drawn so")
 		hm(r, guest).player.teleport(door)
 		var end: Array = []
 		if kills:

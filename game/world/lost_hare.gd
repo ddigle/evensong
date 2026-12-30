@@ -97,7 +97,7 @@ static func room(world_seed: int, size: Vector2i) -> Rect2i:
 static func _room(world_seed: int, size: Vector2i) -> Rect2i:
 	if DungeonSet.of(size).sizes[Config.MAP_DUNGEON] != size:
 		return Rect2i()
-	var built: Array = DungeonGen.build(world_seed, size, Config.MAP_DUNGEON)
+	var built: Array = DungeonGen.as_made(world_seed, size, Config.MAP_DUNGEON)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
 	var boss: Rect2i = BossRoom.choose(data, gen, world_seed).room

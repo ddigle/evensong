@@ -7,6 +7,8 @@ const C := preload("res://tests/test_combat.gd")
 
 const START: Vector2i = Vector2i(20, 12)
 const END: Vector2i = Vector2i(60, 12)
+## Worlds of the wide dungeon whose every way leads past the ambush; the first one's second way neither begins nor ends in its room.
+const PAST_AMBUSH: Array[int] = [28, 31, 35, 50, 55, 58, 60, 70, 77, 83]
 
 var _a: Arena
 var _ps: Array[Player] = []
@@ -16,7 +18,9 @@ var _heard: Array[int] = []
 
 
 func run() -> Array[String]:
+	_check_as_made()
 	_check_ways()
+	_check_past_ambush()
 	_check_comes()
 	_check_runs_and_digs()
 	_check_waits()
@@ -67,6 +71,28 @@ func _until(what: Hauler.Does) -> bool:
 	return _h.him != null and _h.does == what
 
 
+## A dungeon as generated is made once for all who look at its rooms, and none of them changes it.
+func _check_as_made() -> void:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var size: Vector2i = DungeonSet.WIDE.sizes[map]
+		var shared: WorldData = DungeonGen.as_made(4, size, map)[0]
+		QuietRooms._known.clear()
+		LostHare._rooms.clear()
+		Hauler._known.clear()
+		QuietRooms.of(4, size, map)
+		if map == Config.MAP_DUNGEON:
+			BossRoom.for_seed(4, size)
+			Hauler.ways(4, size)
+		else:
+			BossRoom.for_saint(4, size)
+		var again: WorldData = DungeonGen.as_made(4, size, map)[0]
+		var fresh: WorldData = DungeonGen.build(4, size, map)[0]
+		check(again == shared and again != fresh, "map %d: made once" % map)
+		check_eq(again.content_hash(), fresh.content_hash(), "map %d: as it was made" % map)
+	DungeonGen.as_made(5, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)
+	check_eq(DungeonGen._made.size(), 1, "one world at a time")
+
+
 func _check_ways() -> void:
 	for size: Vector2i in [DungeonSet.OLD.sizes[Config.MAP_DUNGEON], DungeonSet.WIDE.sizes[Config.MAP_DUNGEON]] as Array[Vector2i]:
 		var some: int = 0
@@ -74,14 +100,17 @@ func _check_ways() -> void:
 			var ways: Array[Hauler.Way] = Hauler.ways(s, size)
 			some += int(not ways.is_empty())
 			check(ways.size() <= Config.HAULER_WAYS, "seed %d: %d ways" % [s, ways.size()])
-			var d: WorldData = DungeonGen.build(s, size, Config.MAP_DUNGEON)[0]
+			var built: Array = DungeonGen.build(s, size, Config.MAP_DUNGEON)
+			var d: WorldData = built[0]
+			var gen: DungeonGen.Layout = built[1]
 			var picks: QuietRooms.Picks = QuietRooms.of(s, size, Config.MAP_DUNGEON)
 			var a: Arena = K.kind_arena(d)
+			var past: bool = Hauler._ways_round(d, gen, BossRoom.choose(d, gen, s).room, picks, picks.ambushes).is_empty()  # none but past the ambush
 			for w: Hauler.Way in ways:
 				check(w.tiles >= Config.HAULER_WAY_LEAST and w.tiles <= Config.HAULER_WAY_TILES, "seed %d: a way of %d tiles" % [s, w.tiles])
 				for c: Vector2i in [w.start, w.end] as Array[Vector2i]:
 					check(Movement.can_stand(d, C.feet(c)), "seed %d: he can stand at %s" % [s, c])
-					check(not picks.chapel.has_point(c) and not picks.ambushes.any(func(r: Rect2i) -> bool: return r.has_point(c)), "seed %d: %s in no room something else happens in" % [s, c])
+					check(not picks.chapel.has_point(c) and (past or not picks.ambushes.any(func(r: Rect2i) -> bool: return r.has_point(c))), "seed %d: %s in no room something else happens in" % [s, c])
 				check(not Combat.line_clear(d, Combat.body_point(C.feet(picks.arrival)), Combat.body_point(C.feet(w.start))), "seed %d: not seen from the arrival" % s)
 				var there: PackedVector2Array = Movement.way_to(d, C.feet(w.start), func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == w.end, 20000)
 				check(not there.is_empty() and there.size() <= w.tiles + 2, "seed %d: his way is as long as it is said (%d, %d)" % [s, there.size(), w.tiles])
@@ -89,6 +118,52 @@ func _check_ways() -> void:
 				check(Hauler.of_day(s, size, 4) != Hauler.of_day(s, size, 5), "seed %d: another way the next day" % s)
 			a.data = null
 		check(some >= 6, "%s: %d of 8 seeds have a way" % [size, some])
+
+
+## A world with no way but past its ambush: he goes through that room and nothing comes; it comes at who runs after him, and he runs on.
+func _check_past_ambush() -> void:
+	var size: Vector2i = DungeonSet.WIDE.sizes[Config.MAP_DUNGEON]
+	var none: int = 0
+	for s: int in PAST_AMBUSH:
+		none += int(Hauler.ways(s, size).is_empty())
+	check_eq(none, 0, "worlds that had none without it")
+	for followed: bool in [false, true]:
+		var a: Arena = Arena.new()
+		var d: WorldData = DungeonGen.build(PAST_AMBUSH[0], size, Config.MAP_DUNGEON)[0]
+		a.setup(d, PAST_AMBUSH[0])
+		WorldRules.setup_arena(a, K.pinned("day"), null, CliOptions.parse(PackedStringArray()))
+		var day: WorldProgress = WorldProgress.new()
+		day.day = 1
+		a.hauler.stand_for_test(a, day)
+		var him: HereticSim = a.hauler.him
+		var room: Rect2i = a.ambush.places[0].floor
+		if not check(not room.has_point(a.hauler.way.start) and not room.has_point(a.hauler.way.end), "setup: only past it"):
+			return
+		var p: Player = Player.new()
+		p.setup(a.data, "paladin", DungeonGen.arrival_point(a.data))
+		add_node(p)
+		a.told.connect(func(note: int, _cell: Vector2i, _n: int) -> void: _heard.append(note))
+		_heard.clear()
+		him.hp -= 1  # somebody hit him from afar
+		var inside: int = 0
+		var after: int = 0
+		for i: int in 60 * 60:
+			if a.hauler.him == null:
+				break
+			a.spawn_timer = 1
+			a.step([p] as Array[Player])
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			if a.hauler.him != null and room.has_point(Aim.feet_cell(him.pos)):
+				inside += 1
+				if followed and him.pos.y < C.feet(room.get_center()).y - 3.0 * Config.TILE:
+					p.teleport(C.feet(room.get_center()))  # past him already
+			if a.hauler.him != null and a.ambush.sprung > 0:
+				after += int(a.hauler.does == Hauler.Does.RUNS)
+		check(inside > 60 and (after > 10 or not followed), "he runs through the ambush's room, and on as it comes (%d, %d ticks)" % [inside, after])
+		check_eq(a.ambush.sprung, int(followed), "it waits for a player")
+		check_eq(_heard.count(NetProtocol.Note.HAULER_GONE), 1, "he gets away, whoever fights there")
+		check_eq(a.stat("haulers_turned"), 0, "and never turned")
+		a.data = null
 
 
 func _check_comes() -> void:
@@ -298,6 +373,13 @@ func _check_main() -> void:
 	check(Hauler._known.has(Vector3i(a.data.world_seed, a.data.size.x, a.data.size.y)), "his ways are known before anybody comes down")
 	main._mark_the_day()
 	check(a.hauler.progress == main.world_progress(), "alone he has the world's day")
+	main.net.role = NetSession.Role.HOST
+	a.hauler.give(null)
+	main._mark_the_day()
+	check(a.hauler.progress == null, "a session's host gives it him (SessionHost), not its Main")
+	a.hauler.give(main.world_progress())
+	main._mark_the_day()
+	check(a.hauler.progress == main.world_progress(), "nor takes it from him")
 	main.net.role = NetSession.Role.CLIENT
 	main._mark_the_day()
 	check(a.hauler.progress == null, "a guest's machine has none come: the host does")
