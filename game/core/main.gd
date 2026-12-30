@@ -1736,7 +1736,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray([f + " 길게", "제단 들기"])
 	if does == FKey.Does.CHANNEL:
 		var by: Vector2i = Purify.channel_centre(p.sim_position)
-		return PackedStringArray([f, NamesKo.PROMPT_PURIFY_WIDE if Purify.stopped_source(d, by) else NamesKo.PROMPT_PURIFY_GROUND if Purify.by_shrine(d, by) else "정화"])
+		return PackedStringArray([f, NamesKo.PROMPT_PURIFY_WIDE if Purify.stopped_source(d, by) else NamesKo.PROMPT_PURIFY])
 	var aimed: PackedStringArray = _aimed_prompt(p, cell)  # playtest: a click's meaning where F has none
 	if not aimed.is_empty():
 		return aimed
@@ -4300,6 +4300,7 @@ func put_test_boss(options: CliOptions) -> void:
 		f.set_pillar_hits(i, options.test_pillar_hits[i])
 	if not options.test_boss:
 		return
+	f.wakes_within = INF
 	var below: int = Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON
 	if current_map != below:
 		travel(below)
@@ -5230,6 +5231,19 @@ func _row_under(e: Errand) -> String:
 	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else NamesKo.HINT_ASKS.format({"who": NamesKo.villager(_village_calls)})
 
 
+## Where what is short comes from, for the local player now (Whence).
+func _whence() -> Whence:
+	var w: Whence = Whence.new()
+	w.class_id = player.class_id()
+	w.progress = world_progress()
+	if shop_on and world != null and Merchant.tile_of(world.data) != Walls.NO_CELL and not (_guest() and current_map != Merchant.MAP):
+		w.shop = world_shop()  # not a guest's who is away from him: that is as it was when he left
+	w.world = world_collection()
+	w.clock_known = not _guest()
+	w.digger = _digger_about()
+	return w
+
+
 ## Whether another player of this game is the miner, whoever sees him.
 func _digger_about() -> bool:
 	if not _in_session():
@@ -5446,7 +5460,7 @@ const LEADER_POTIONS: int = 3
 ## healing herbs besides 29, with six 40): the healing herbs a herbalist goes to him with, one of his mists. Not two: a new world has eight in all
 ## (Config.GATHER_ON_GRASS), three to six of them within fifty tiles of the altar.
 const LEADER_HERBS: int = 3
-## This sitting: whether he was in the leader's room, till when a fall is that fight's (_ticks_run), what he went in without, whether a fall there
+## This sitting: whether he was in the leader's room with him up, till when a fall is that fight's (_ticks_run), what he went in without, whether a fall there
 ## is still to be spoken of, and of what it was.
 const LEADER_FALL_TICKS: int = 10 * 60  # PROVISIONAL (not in the docs): pushed out of the room, or run from it
 var _leader_met: bool = false
@@ -5477,7 +5491,7 @@ func _watch_leader() -> void:
 		_earth_told = true
 		hud.note(NamesKo.LEADER_EARTH, Config.NOTE_GOAL_MS)
 	if player.vitals.alive():
-		if f != null and f.room != null and f.room.holds(player.sim_position):
+		if f != null and f.room != null and f.sim != null and f.sim.awake() and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
 				_leader_lack = lacks(player.inventory, herbs_for(player.class_id()))
 			_leader_met = true
@@ -6829,6 +6843,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.chests = _craft_chests(at)
 	hud.crafting.vows = _vows_open()
 	hud.crafting.deeds = vow
+	hud.crafting.whence = _whence()
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
 		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
@@ -6887,6 +6902,7 @@ func close_crafting() -> void:
 func _check_crafting() -> void:
 	_await_blow()
 	_watch_made()
+	_watch_chain()
 	_watch_up()
 	_await_stow()
 	_await_fill()
@@ -6947,6 +6963,8 @@ func craft_row(i: int) -> void:
 	if _in_session() and not r.vow.is_empty() and world_progress() != null and world_progress().vow_held == r.vow:
 		say_refused(Crafting.WHY_VOW_HELD, "recipe")  # his own to know: the host hears of the call alone
 		return
+	var steps: Array[Crafting.Recipe] = Crafting.steps(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests)
+	hud.made_first(r, steps)
 	if _in_session() and not (r.tomb or r.day):
 		if not r.call.is_empty():
 			if _call_asked != null and _ticks_run - _call_asked_at <= Config.NET_SWAP_WAIT_TICKS:
@@ -6962,6 +6980,10 @@ func craft_row(i: int) -> void:
 		if goes:
 			_say_move(r)
 			_await_made(r, first)
+		if not steps.is_empty():
+			_chain_asked = r
+			_chain_had = _made_of(r)
+			_chain_waits = _ticks_run + CHAIN_WAIT_TICKS
 		return
 	var up: bool = _goes_up(r)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
@@ -6979,7 +7001,8 @@ func craft_row(i: int) -> void:
 	elif o.ok() and r.day:
 		_take_day(r)
 	elif o.ok():
-		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
+		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored,
+			"" if o.steps.is_empty() else " first=%s" % ",".join(o.steps.map(func(by: Crafting.Recipe) -> String: return by.id))])
 		_say_made(r, first, _station_feet())
 		_say_move(r)
 		if up:
@@ -7011,6 +7034,36 @@ func _await_made(r: Crafting.Recipe, first: bool) -> void:
 	_made_had = _pieces(r.output)
 	_made_at = _station_feet()
 	_made_waits = _ticks_run + BLOW_WAIT_TICKS
+
+
+## What a session's host was asked to make with something made first for it (Crafting.Chain; null: nothing), what there was of it, and till when it is
+## waited for. The host does all of that or none: when it did none (a friend took the ore out of the chest) the first blow was heard here and nothing came.
+var _chain_asked: Crafting.Recipe = null
+## PROVISIONAL (ticks): sooner than a blow is given up (BLOW_WAIT_TICKS), for the anvil has rung for nothing and he stands there.
+const CHAIN_WAIT_TICKS: int = 90
+var _chain_had: int = 0
+var _chain_waits: int = 0
+
+
+func _watch_chain() -> void:
+	if _chain_asked == null:
+		return
+	if _made_of(_chain_asked) > _chain_had or not _in_session():
+		_chain_asked = null
+	elif _ticks_run >= _chain_waits:
+		_chain_asked = null
+		say_refused_text(NamesKo.CHAIN_NONE)
+
+
+## How much there is of what `r` makes; of what it mends, how whole it is.
+func _made_of(r: Crafting.Recipe) -> int:
+	var n: int = 0
+	for s: ItemStack in Gear.all_of(player.inventory):
+		if s != null and r.is_repair():
+			n += s.durability if Element.plain(s.id) == r.repair else 0
+		elif s != null and s.id == r.output:
+			n += s.count  # a second door goes onto the first
+	return n
 
 
 ## The bag has it: said now, the panel open or not. A host that made none says why itself, and this nothing.
@@ -7053,7 +7106,7 @@ func _to_take_up(piece: ItemStack) -> bool:
 
 
 func _up_next(id: StringName, from: Crafting.StationAt) -> void:
-	_up_soon[id] = _ticks_run + UP_AFTER_TICKS
+	_up_soon[id] = _ticks_run + UP_AFTER_TICKS + ceili(hud.made.first_ms * Config.NET_TICK_RATE / 1000.0)  # it sets out as much later
 	_up_from = from
 
 

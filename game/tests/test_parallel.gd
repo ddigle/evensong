@@ -115,7 +115,7 @@ func _check_fixture_run(c: Child) -> void:
 			if line.begins_with("%s %s " % [want, file]):
 				hits += 1
 		check_eq(hits, 1, "fixture %s: one %s line" % [file, want])
-	check_has(c.text, "EVENSONG_TESTS done: 2 passed, 9 failed, 3 checks, ", "merged summary")
+	check_has(c.text, "EVENSONG_TESTS done: 2 passed, 10 failed, 3 checks, ", "merged summary")
 	check_has(c.text, "  - wrong sum: expected 3", "a failure's message follows its file")
 	check_has(c.text, "rerun: --only=", "the failed files to rerun")
 

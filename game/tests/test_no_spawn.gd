@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## Where no enemy comes up (docs/design/foes.md, 발굴; Arena.kept_quiet): in a shelter, and on the surface round the lamps of a stretch of the pilgrims' road
-## lit whole. They still walk through there.
+## lit whole. They still walk through there. And in the room of the leader who sleeps on while one goes by (BossFight.sleeps_at).
 
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
@@ -11,6 +11,8 @@ func run() -> Array[String]:
 	_check_shelter()
 	_check_tried()
 	_check_root()
+	_check_leader()
+	_check_others()
 	await _check_words()
 	return failures
 
@@ -138,6 +140,67 @@ func _check_root() -> void:
 	check(a._comes_up(h, c), "corrupted ground in a dark room: a root may come up")
 	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(11, 13), WorldData.PLACEABLE_LANTERN)
 	check(not a._comes_up(h, c), "in a shelter it may not")
+
+
+## Forty worlds of both layouts, filled for one and for four: nobody in the sleeping leader's room and as many in the dungeon as ever; awake or dead, they come
+## up in there as before.
+func _check_leader() -> void:
+	var ps: Array[Player] = []
+	for i: int in 4:
+		ps.append(Player.new())
+		add_node(ps[i])
+	for set_: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
+		var up: Dictionary[int, int] = {1: 0, 4: 0}
+		var in_it: Dictionary[int, int] = {BossSim.State.SLEEP: 0, BossSim.State.CHASE: 0, BossSim.State.DEAD: 0}
+		var most: int = 0
+		for sd: int in range(1, 41):
+			var d: WorldData = DungeonGen.build(sd, set_.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)[0]
+			var a: Arena = K.game_arena(d, K.pinned("day"))
+			_put_boss(a, sd)
+			for p: Player in ps:
+				p.setup(d, "paladin", DungeonGen.arrival_point(d))
+			for state: BossSim.State in in_it:
+				for n: int in ([1, 4] if state == BossSim.State.SLEEP else [4]):
+					a.boss.sim.state = state
+					a.heretics.clear()
+					a.people = n
+					for i: int in a.cap():
+						a.try_spawn(ps.slice(0, n))
+					if state == BossSim.State.SLEEP:
+						up[n] += a.alive_heretics()
+						most += a.cap()
+					in_it[state] += _in_his_room(a)
+		check_eq([up[1] + up[4], up[1], up[4]], [most, 240, 400], "%s: as many as ever while he sleeps" % set_.sizes[Config.MAP_DUNGEON])
+		check_eq(in_it[BossSim.State.SLEEP], 0, "none of them in his room")
+		check(in_it[BossSim.State.CHASE] > 40 and in_it[BossSim.State.DEAD] > 40, "awake or dead: they come up there (%s)" % in_it)
+
+
+static func _put_boss(a: Arena, sd: int) -> void:
+	a.boss = BossFight.new()
+	a.boss.setup_for(a, a.map_id, sd)
+
+
+static func _in_his_room(a: Arena) -> int:
+	return a.heretics.filter(func(h: HereticSim) -> bool: return a.boss.room.holds(h.pos)).size()
+
+
+## A leader who wakes at the door (put up to be fought) keeps nobody away; the saint's room has no spawn tile at all (Arena.dungeon_spawn_cells).
+func _check_others() -> void:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var d: WorldData = DungeonGen.build(1, DungeonSet.WIDE.sizes[map], map)[0]
+		var a: Arena = Arena.new()
+		a.setup(d, 1)
+		WorldRules.setup_arena(a, K.pinned("day"), null, CliOptions.new())
+		_put_boss(a, 1)
+		var by: Array[Vector2i] = a.spawn_cells.filter(func(c: Vector2i) -> bool: return a.boss.room.holds(Arena.spawn_feet(c)))
+		var kept: Callable = func(c: Vector2i) -> bool: return a.kept_quiet(Arena.spawn_feet(c))
+		check_eq(a.boss.sim.state, BossSim.State.SLEEP as int, "asleep on map %d" % map)
+		if map == Config.MAP_DUNGEON2:
+			check_eq(by.size(), 0, "tiles round the saint one could come up on")
+			continue
+		check(by.size() > 20 and by.all(kept), "the leader's floor is kept (%d tiles)" % by.size())
+		a.boss.wakes_within = INF
+		check(not by.any(kept), "one who wakes at the door: it is not")
 
 
 ## The lantern's card tells of the road where the rule is in force, of a lit room elsewhere. (A session: the rule is its host's, Main has no arenas there.)

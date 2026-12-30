@@ -1494,8 +1494,8 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	m.count_done("craft")
 	m.inventory_dirty = true
 	_changed = true
-	s.log_event("craft", "slot=%d map=%d recipe=%s item=%s count=%d grade=%s station=%d,%d stored=%d" % [m.slot, m.map_id, r.id,
-		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], at.rect.position.x, at.rect.position.y, o.stored])
+	s.log_event("craft", "slot=%d map=%d recipe=%s item=%s count=%d grade=%s station=%d,%d stored=%d steps=%d" % [m.slot, m.map_id, r.id,
+		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], at.rect.position.x, at.rect.position.y, o.stored, o.steps.size()])
 	if r.is_upgrade():
 		_altar_raised(m, r, o)
 

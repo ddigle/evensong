@@ -1,0 +1,4 @@
+script|film.gd|--class=archer --in=dungeon --test-no-spawns --test-no-creatures --map=new
+script|film.gd|--class=archer --in=dungeon --late --test-no-spawns --test-no-creatures --map=new
+script|film.gd|--class=miner --in=dungeon --test-no-spawns --test-no-creatures --map=new
+script|film.gd|--class=miner --in=dungeon --late --test-no-spawns --test-no-creatures --map=new
