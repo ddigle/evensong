@@ -27,7 +27,7 @@ const TRIES: Array[Vector3] = [Vector3(1.0, 0.8, 0.42), Vector3(0.5, 0.8, 0.42),
 const STANDS: Dictionary[String, Vector2] = {"paladin": Vector2(-6, 18), "miner": Vector2(24, 8), "archer": Vector2(-78, 34), "cleric": Vector2(-34, 52),
 	"herbalist": Vector2(56, 46)}
 ## Who goes down, by fight.
-const DOWNED: Dictionary[String, String] = {"pack": "herbalist", "cleave": "miner", "volley": "cleric", "burn": "archer", "scatter": "miner", "cross": "herbalist",
+const DOWNED: Dictionary[String, String] = {"pack": "herbalist", "pack2": "herbalist", "cleave": "miner", "volley": "cleric", "burn": "archer", "scatter": "miner", "cross": "herbalist",
 	"slam": "archer"}
 ## The pack round the middle, and of it those that strike: from where (px from the player), in the order of PACK.
 const PACK: Array[StringName] = [&"knife", &"flagellant", &"firebomb", &"crossbow", &"knife", &"knife", &"knife", &"flagellant", &"crossbow", &"priest", &"hound",
@@ -57,11 +57,14 @@ func _go() -> void:
 		await process_frame
 	_main = current_scene
 	var f: BossFight = _boss()
-	_fight = "pack" if f == null else String(BossSim.ATTACK_NAMES[f.test_attack])
+	if f != null:
+		_fight = String(BossSim.ATTACK_NAMES[f.test_attack])
+	elif CliOptions.current().test_room == "ambush2":
+		_fight = "pack2"  # the second dungeon's: pictures of its own
 	_all = [_main.player]
 	_all.append_array(_main.allies)
 	if not OS.get_environment("OUT").is_empty():
-		_log = FileAccess.open("%s/crowd_%s_%s.txt" % [OS.get_environment("OUT"), _all[0].class_id(), _fight], FileAccess.WRITE)
+		_log = FileAccess.open("%s/crowd_%s_%s%s.txt" % [OS.get_environment("OUT"), _all[0].class_id(), _fight, _course()], FileAccess.WRITE)
 	SkillAim.on = false
 	var middle: Vector2 = _main.player.sim_position if f == null else f.room.home_tile * float(Config.TILE)
 	for p: Player in _all:
@@ -77,6 +80,11 @@ func _go() -> void:
 			_shots[path].save_png(path)
 		_shots.clear()
 	quit()
+
+
+## What sets one course of this script's from another of the same fight, in its words' file.
+func _course() -> String:
+	return ""
 
 
 ## When the pictures are taken, in ticks since the danger.
