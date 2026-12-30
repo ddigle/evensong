@@ -12,6 +12,8 @@ extends Node
 ## IMPL colours (brief §4).
 const ORANGE: Color = Color8(0xff, 0x7a, 0x1a)
 const SCARLET: Color = Color8(0xc8, 0x32, 0x1f)
+## PROVISIONAL (by eye, on a meadow by day): what fills a warning up, a foe's or a leader's, as its time runs out.
+const FILL: Color = Color(BLOOD, 0.6)
 const BLOOD: Color = Color8(0x8f, 0x1a, 0x1a)
 const DUST: Color = Color8(0xa6, 0x97, 0x82)
 const DUST_DARK: Color = Color8(0x6b, 0x5e, 0x4f)
@@ -364,10 +366,11 @@ func _draw_bursts(ci: CanvasItem, behind: bool) -> void:
 ## A saint's pool coming (its fill: SaintView.draw_ground): before it lands its ring and an inner ring growing to it, a cross on its middle; landed, a ring of flame tongues.
 func _circle(c: BossFight.Circle) -> void:
 	if not c.erupted:
-		_ring(ground, c.pos, c.radius, ORANGE, DOT_PX * 0.75)
+		_ring(ground, c.pos, c.radius, ORANGE, 2.0)
+		_ring(ground, c.pos, c.radius - 1.0, SCARLET, 2.0)
 		var grow: float = c.radius * clampf(float(c.age) / maxi(c.telegraph, 1), 0.0, 1.0)
 		if grow > 2.0:
-			_ring(ground, c.pos, grow, SCARLET, DOT_PX)
+			_ring(ground, c.pos, grow, SCARLET, 2.0)
 		for off: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			_dot(ground, c.pos + Vector2(off), ORANGE)
 		return

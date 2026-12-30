@@ -108,13 +108,35 @@ func _check_circles() -> void:
 		while h.state_ticks < h.telegraph() - 1:
 			a.step(nobody)
 		var before: Array[DeepSign] = _of(DeepWarn.signs(a), DeepSign.Shape.CIRCLE)
+		_check_flat(a, kind)
 		if kind == HereticSim.FIREBOMB:
 			while a.bombs.is_empty() or a.bombs[0].progress() < 0.9:
 				a.step(nobody)
 			var flying: Array[DeepSign] = _of(DeepWarn.signs(a), DeepSign.Shape.CIRCLE)
 			check(flying.size() == 1 and before.size() == 1 and flying[0].at.distance_to(before[0].at) < 0.01 and flying[0].fill > before[0].fill,
 				"the flask in the air: the same circle, fuller")
+			_check_flat(a, &"flask")
+			_check_drawn_anew(a, &"flask")
 		_compare(a, before, 12, kind)
+
+
+## Outside a new dungeon the same circles are on the ground.
+func _check_flat(a: Arena, what: StringName) -> void:
+	var there: Array[Vector4] = HereticKindsView.reaches(a)
+	var here: Array[DeepSign] = _of(DeepWarn.signs(a), DeepSign.Shape.CIRCLE)
+	if check(there.size() == 1 and here.size() == 1, "%s: one circle in either picture (%s)" % [what, there]):
+		check(there[0].is_equal_approx(Vector4(here[0].at.x, here[0].at.y, here[0].wide, here[0].fill)) and there[0].w > 0.0,
+			"%s: the same in both (%s; %s %s %s)" % [what, there[0], here[0].at, here[0].wide, here[0].fill])
+
+
+## Its picture is drawn again on every tick on which a circle fills.
+func _check_drawn_anew(a: Arena, what: StringName) -> void:
+	var view: HereticKindsView = HereticKindsView.new()
+	view.arena = a
+	var had: Array = view._ground_key()
+	check_eq(view._ground_key(), had, "%s: nothing new, nothing drawn" % what)
+	a._step_kind_fx([] as Array[Player])
+	check(view._ground_key() != had, "%s: fuller, drawn again" % what)
 
 
 func _check_runs() -> void:
@@ -274,6 +296,10 @@ func _check_breath() -> void:
 				and not signs[0].covers(at + Vector2(Config.BREATH_POOL_PX + EDGE_PX, 0.0)) and signs[0].fill > fill, "a breath's circle on tick %d" % t):
 			return
 		fill = signs[0].fill
+		if t == 10:
+			_check_flat(a, &"breath")
+			_check_drawn_anew(a, &"breath")
+			continue
 		a._step_kind_fx([] as Array[Player])
 	a._step_kind_fx([] as Array[Player])
 	check(a.pools.size() == 2 and DeepWarn.signs(a).is_empty(), "the pool lies: no sign")
