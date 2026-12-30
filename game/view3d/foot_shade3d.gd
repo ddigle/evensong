@@ -19,7 +19,7 @@ const AIR_WIDER: float = 1.25
 const OTHER: float = 0.3  ## IMPL: _in_sheet()
 const BELOW: Vector3 = Vector3(0.09, 0.06, 0.07)  ## PROVISIONAL (by eye): foot_shade.gdshader's `dark` by the lamps' light
 const FOLLOW: float = 14.0  ## IMPL: how fast it goes to the next picture's feet (a second)
-const SLOPE_PX: float = 3.0  ## IMPL: how far from the feet the ground's slope is looked at
+const SLOPE_PX: float = 3.0  ## IMPL: how far from the feet the ground's slope is looked at, and how far they go till it is again
 const UP: float = 0.02
 ## IMPL: how much nearer it is drawn, in depth alone (units): over every stone of the paving, as laid.gdshader; on stairs, whose steps stand over the slope the
 ## feet go by, more (STEEP: how far the ground leans there). Less than the figures' own cards (card.gdshader: 0.5).

@@ -735,7 +735,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 		to = Vector4(c.feet.x, 0.0, c.feet.y * FootShade3D.AIR_WIDER, FootShade3D.AIR)
 	c.shade = to if c.shade.x == INF else c.shade.lerp(to, 1.0 - exp(-delta * FootShade3D.FOLLOW))
 	var on: Vector2 = at + Vector2(c.shade.x, c.shade.y)
-	if on.distance_squared_to(c.slope_at) > 1.0:
+	if on.distance_squared_to(c.slope_at) > FootShade3D.SLOPE_PX * FootShade3D.SLOPE_PX:
 		c.slope_at = on
 		c.slope = ground.lies(on, FootShade3D.SLOPE_PX)
 	shades.put(_foot(c, on), c.slope, c.shade.z * Ground3D.PX, c.shade.w * much)
