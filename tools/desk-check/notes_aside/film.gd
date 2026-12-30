@@ -1,8 +1,8 @@
 extends SceneTree
 ## Films the notes beside the open crafting panel while a villager speaks under them (Hud._keep_off_speech): before anybody speaks, the villager's words with
-## the notes moved under them, and after the bubble is gone. For list.txt:
+## the notes moved under them, and after the bubble is gone; then the words of somebody who stands under the panel itself (SpeechBubble._fold). For list.txt:
 ##   script|film.gd|--map=new --seed=8 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
-## Pictures: OUT/aside_<alone | speaks | after>.png; where both stand on stdout.
+## Pictures: OUT/aside_<alone | speaks | after | below>.png; where both stand on stdout.
 
 var main: Main
 var out: String = ""
@@ -25,7 +25,7 @@ func _go() -> void:
 		await physics_frame
 	await _wait(90)
 	var his: VillagerView = main.folk.views.filter(func(v: VillagerView) -> bool: return v.id == &"innkeeper")[0]
-	if not await _find(his):
+	if not await _find(his, 0, 90):
 		print("FILM aside: no place to stand where the words come up at the top left")
 	his.bubble.hush()
 	main.player.inventory.add(&"log", 3)
@@ -44,14 +44,21 @@ func _go() -> void:
 	his.bubble.hush()
 	await _wait(20)
 	await _shot("after", his)
+	main.close_crafting()
+	await _wait(5)
+	if not await _find(his, 260, 480):
+		print("FILM aside: no place to stand where the words come up at the top right")
+	main.toggle_hand()
+	await _wait(20)
+	await _shot("below", his)
 	quit()
 
 
-## Stands where his bubble comes up at the top left of the screen, where the notes go beside a panel.
-func _find(his: VillagerView) -> bool:
+## Stands where his bubble comes up at the top of the screen, its left end between `from` and `to`.
+func _find(his: VillagerView, from: int, to: int) -> bool:
 	for down: int in range(60, 260, 10):
 		for east: int in range(80, 180, 20):
-			var at: Vector2 = his.position + Vector2(east, down)
+			var at: Vector2 = his.position + Vector2(east if from == 0 else -east, down)
 			if not Movement.can_stand(main.world.data, at):
 				continue
 			main.player.teleport(at)
@@ -59,7 +66,7 @@ func _find(his: VillagerView) -> bool:
 			his.bubble.say(NamesKo.VILLAGER_THANKS[&"innkeeper"][0])
 			await _wait(3)
 			var b: Rect2i = his.bubble.on_screen()
-			if b.position.y < 34 and b.position.x < 90:
+			if b.position.y < (34 if from == 0 else 70) and b.position.x >= from and b.position.x < to:
 				return true
 	return false
 

@@ -25,6 +25,11 @@ const SLIP: int = 6
 const STAY_PX: int = 32
 const SLIDE: float = 600.0
 
+## PROVISIONAL (by eye): the least width of words worth folding to beside an open panel; with less room than that they stay as wide as they were.
+const ROOM_LEAST: int = 90
+
+## What is said, and that in lines.
+var words: String = ""
 var lines: PackedStringArray = []
 var left: float = 0.0
 ## Whether the last line was there for all of its time (false: it is there still, or somebody or something cut it short).
@@ -32,10 +37,14 @@ var told: bool = false
 ## How far it stands aside now (px, + east), and that it was only just said: then it is there at once.
 var _by: float = 0.0
 var _new: bool = true
-## How often it has spoken: another number is another line (Hud._keep_off_speech).
+## How often it has spoken or been folded anew: another number is another shape (Hud._keep_off_speech).
 var serial: int = 0
 ## Whether it stands under the feet: settled as it is said, and over the head after all if the screen's foot comes up to there.
 var _under: bool = false
+## What the HUD had open at the right as it was folded (Hud.beside, its px), and whether it keeps to the screen left of that or below it.
+var _beside: Rect2i = Rect2i()
+var _west: bool = false
+var _low: bool = false
 
 
 func _init() -> void:
@@ -73,6 +82,7 @@ func say(text: String) -> void:
 		_last.hush()
 	_last = self
 	serial += 1
+	words = text
 	lines = lines_of(text)
 	left = seconds_for(text)
 	told = false
@@ -100,9 +110,15 @@ func _process(delta: float) -> void:
 		told = true
 		return
 	modulate.a = clampf(left / Config.BUBBLE_FADE_SEC, 0.0, 1.0)
+	var beside: Rect2i = View3D.live.main.hud.beside() if View3D.live != null and View3D.live.main.hud != null else Rect2i()
+	var opened: bool = beside.position.x != _beside.position.x
+	_beside = beside
+	if _new or opened:
+		_fold()
+		serial += 0 if _new else 1
 	var screen: Rect2i = _screen()
-	if _new:
-		_under = no_room(size_of(lines), Vector2i.ZERO, screen)
+	if _new or opened:
+		_under = no_room(size_of(lines), Vector2i.ZERO, screen) or _under
 	elif _under and _box(screen).position.y < _feet():
 		_under = false
 	var to: float = aside(_box(screen), screen, _him(), 0 if _new else signi(roundi(_by)))
@@ -111,10 +127,40 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## `text` in as few lines as Config.BUBBLE_TEXT_W allows, those as even as they go (no word left alone on the last).
-static func lines_of(text: String) -> PackedStringArray:
-	var out: PackedStringArray = UiText.wrap(text, Config.BUBBLE_TEXT_W)
-	for w: int in range(Config.BUBBLE_TEXT_W - 4, Config.BUBBLE_TEXT_W / 3, -4):
+## Its words in lines, for the room there is: as ever, but where that lies behind what is open at the right, folded to the screen left of it, or for
+## somebody who stands behind it or below it, under his feet and that.
+func _fold() -> void:
+	_west = false
+	_low = false
+	_under = false
+	lines = lines_of(words)
+	if not _beside.has_area():
+		return
+	var screen: Rect2i = _screen()
+	var taken: Rect2i = _taken()
+	_under = no_room(size_of(lines), Vector2i.ZERO, screen)
+	if not _box(screen).intersects(taken):
+		return
+	var room: int = taken.position.x - screen.position.x - 2 * (Config.BUBBLE_MARGIN_PX + PAD.x)
+	if taken.position.x > 0 and room >= ROOM_LEAST:
+		_west = true
+		_under = false
+		lines = lines_of(words, mini(room, Config.BUBBLE_TEXT_W))
+	elif taken.end.y + POINT + size_of(lines).y <= screen.end.y - Config.BUBBLE_MARGIN_PX:
+		_low = true
+		_under = true
+
+
+## What is open at the right, in this node's space.
+func _taken() -> Rect2i:
+	var px: float = View3D.live.cards.said
+	return Rect2i(Rect2(Vector2(_beside.position) / px - shown_at(), Vector2(_beside.size) / px))
+
+
+## `text` in as few lines as `wide` px allow, those as even as they go (no word left alone on the last).
+static func lines_of(text: String, wide: int = Config.BUBBLE_TEXT_W) -> PackedStringArray:
+	var out: PackedStringArray = UiText.wrap(text, wide)
+	for w: int in range(wide - 4, wide / 3, -4):
 		var tighter: PackedStringArray = UiText.wrap(text, w)
 		if tighter.size() > out.size():
 			break
@@ -180,7 +226,7 @@ func _him() -> Rect2i:
 
 
 func _box(screen: Rect2i) -> Rect2i:
-	return box(size_of(lines), Vector2i.ZERO, screen, _feet() if _under else 0)
+	return box(size_of(lines), Vector2i.ZERO, screen, (maxi(_feet(), _taken().end.y) if _low else _feet()) if _under else 0)
 
 
 ## How far under the head the speaker's feet are seen (px).
@@ -219,7 +265,10 @@ func shown_at() -> Vector2:
 func _screen() -> Rect2i:
 	if View3D.live != null:
 		var r: Rect2 = View3D.live.seen_px()
-		return Rect2i(Vector2i((r.position - shown_at()).ceil()), Vector2i(r.size.floor()))
+		var all: Rect2i = Rect2i(Vector2i((r.position - shown_at()).ceil()), Vector2i(r.size.floor()))
+		if _west:
+			all.end.x = mini(all.end.x, _taken().position.x)
+		return all
 	var seen: Rect2 = get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()
 	return Rect2i(Vector2i((seen.position - global_position).ceil()), Vector2i(seen.size.floor()))
 

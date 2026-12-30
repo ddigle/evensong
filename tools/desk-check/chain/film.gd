@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films a sword made of the ore in the bag in one press (docs/design/gear.md 발굴 "광석을 들고 바로"), by its own clock. For list.txt:
 ##   script|film.gd|--map=new --seed=9 --time=9000 --class=paladin --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
-## Pictures: OUT/chain_card.png (what the ore goes for and what is left of it, said before the press), chain_kept.png (the armour is kept on the screen and the
+## Pictures: OUT/chain_card.png (what the ore goes for and what is left of it, said before the press), chain_two.png (the armour's, of two ores), chain_kept.png (the armour is kept on the screen and the
 ## sword would take its iron), chain_1.png (the bars' place in the row lit, their sparks), chain_2.png (then the sword sets out), chain_3.png (it lands),
 ## chain_kept_line.png (ore alone: the kept armour's line says it can be made).
 const TIMES: Array[float] = [70.0, 420.0, 330.0]
@@ -27,6 +27,9 @@ func _go() -> void:
 	_open(&"sword_t1")
 	await _wait(3)
 	await _shot("card")
+	_open(&"armor_t1")
+	await _wait(3)
+	await _shot("two")
 	_carry(3)
 	_main.hud.pin_row(_main.hud.crafting.recipes.find(Crafting.recipe(&"armor_t1")))
 	_open(&"sword_t1")

@@ -280,7 +280,7 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	if pinned != null and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty() \
 			and Crafting.takes_from(r, pinned, class_id, inventory, progress, surface, chests):
 		c.line(InfoCard.pin_takes(pinned), InfoCard.BAD)
-		InfoCard.make_room(c, [NamesKo.HAMMER_AFTER_MADE, NamesKo.hammer_then(), NamesKo.hint("craft_many"), NamesKo.item_note(r.output), NamesKo.recipe_does(r), NamesKo.hint("craft")])
+		InfoCard.make_room(c, [NamesKo.HAMMER_AFTER_MADE, NamesKo.hammer_then(), NamesKo.hint("craft_many"), NamesKo.item_note(r.output), NamesKo.recipe_does(r), NamesKo.hint("craft"), NamesKo.hint("repair")])
 	if r.day and deeds.next_name() > 0:
 		c.line(NamesKo.day_count(deeds), UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
@@ -288,15 +288,8 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	if r.day and shared:
 		c.icon = _icon_of(r)
 		c.reword(NamesKo.recipe_does(r, class_id), NamesKo.DAY_DOES_TOGETHER.format({"asks": NamesKo.vow_asks(r.vow, class_id)}))
-	elif not r.vow.is_empty() and shared:
-		var does: String = NamesKo.recipe_does(r, class_id)
-		var says: String = does
-		var full: String = NamesKo.VOW_SHARE_NEAR if Vow.number(r.vow, "near", class_id) > 0 else NamesKo.VOW_SHARE
-		for more: String in [" %s." % full, " %s." % NamesKo.VOW_SHARE_SHORT, ""] as Array[String]:
-			c.reword(says, does + more)
-			says = does + more
-			if InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H:
-				break
+	elif not r.vow.is_empty() and not r.day:
+		InfoCard.vow_words(c, r, class_id, shared)
 	return c
 
 
@@ -573,6 +566,8 @@ func _inputs(i: int, short: Array[Crafting.Ingredient] = []) -> void:
 		var worn: ItemStack = Gear.most_worn(inventory, r.repair)
 		_slot(o, worn.id if worn != null else r.repair, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
 		o += next
+	if r.inputs.is_empty():
+		UiText.draw(self, o + Vector2i(1, 3), NamesKo.VOW_FREE, UiText.DIM)
 	var from: Array[WorldData.Chest] = Crafting.stores(r, chests)
 	for ing: Crafting.Ingredient in r.inputs:
 		var piece: ItemStack = Gear.to_enchant(inventory, ing.items()) if ing.stays else null  # R89: as worn as it is
