@@ -254,10 +254,32 @@ func _check_main() -> void:
 	# The seal's note points from where the altar stands, or stood: raised again with it in hand.
 	var west: Vector2i = SurfaceGen.entrance2_rect(main.world.data).get_center() - main.world.data.altar_rect.get_center()
 	var says: String = NamesKo.entrance2_open(west)
-	check(west.x < -24 and main.hud._note_texts.has(says), "the second entrance is in the west, the note says so (%s)" % ", ".join(main.hud._note_texts))
-	# Playtest 12-11 (dungeon1-8): the lead is the newest line, over the raise's own, and it stays the goal's time.
-	check(main.hud._note_texts[0] == says and main.hud._note_texts.has(NamesKo.altar_raised(1))
-		and main.hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS, "the lead is the newest note and stays longer (%s)" % ", ".join(main.hud._note_texts))
+	# The next step's line says where it is from now on, so the raise has one note; what waits there comes when that one has been read.
+	check(west.x < -24 and main.hud.next_step == PackedStringArray(["", NamesKo.next_enter2(west)]), "the second entrance is in the west, the next step says so (%s)" % main.hud.next_step)
+	check(main.hud._note_texts.has(NamesKo.altar_raised(1)) and not main.hud._note_texts.has(says) and not main.hud._note_texts.has(NamesKo.ENTRANCE2_HOLDS),
+		"no note says it again (%s)" % ", ".join(main.hud._note_texts))
+	main.hud.say_kept_back()
+	check(not main.hud._note_texts.has(NamesKo.ENTRANCE2_HOLDS), "what waits there: not over the raise's own")
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	main.hud._record_until = 1  # the fight's, read
+	main.hud.say_kept_back()
+	# Playtest 12-11 (dungeon1-8): it stays the goal's time.
+	check(main.hud._note_texts == PackedStringArray([NamesKo.ENTRANCE2_HOLDS]) and main.hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS,
+		"then, by itself and for longer (%s)" % ", ".join(main.hud._note_texts))
+	# Where the line has nothing of it (in the first dungeon as another raises it) or a vow's has its place, a note does: the newest, for longer.
+	for there: String in ["below", "a vow's line"]:
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.hud.tomb_line = "a vow" if there == "a vow's line" else ""
+		if there == "below":
+			p.data = main.worlds[Config.MAP_DUNGEON].data
+		main._on_altar_raised(1, 0)
+		p.data = main.world.data
+		check(main.hud._note_texts == PackedStringArray([says, NamesKo.altar_raised(1)]) and main.hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS,
+			"%s: a note says it (%s)" % [there, ", ".join(main.hud._note_texts)])
+	main.hud.tomb_line = ""
+	main.hud._kept_back.clear()
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()
 	main.world_progress().altar_tier = 0
@@ -266,8 +288,8 @@ func _check_main() -> void:
 	main.pick_up_altar(p)
 	main.open_crafting(station)
 	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(Config.ALTAR_UPGRADE)))
-	check(p.carrying_altar and main.world_progress().altar_tier == 1 and main.hud._note_texts.has(says),
-		"raised while carried: the same side (%s)" % ", ".join(main.hud._note_texts))
+	check(p.carrying_altar and main.world_progress().altar_tier == 1 and main.hud.next_step == PackedStringArray(["", NamesKo.next_enter2(west)]),
+		"raised while carried: the same side (%s)" % main.hud.next_step)
 	# Notes beside an open panel (K, a station) are read whole: they run under neither the panel nor its card.
 	for pair: Array in [[true, "오염이 제단 빛 가까이 번져 옵니다"], [true, NamesKo.STEADY_ARMOR_NOTE],
 			[false, NamesKo.altar_raised(1)], [true, NamesKo.ALTAR_TOP], [false, NamesKo.plot_waits([&"inn", &"smithy"] as Array[StringName])],

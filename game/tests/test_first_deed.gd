@@ -202,12 +202,12 @@ func _told(main: Main, id: StringName) -> int:
 	early += _said(main, _word(id))
 	hud._record_until = 1
 	hud.boss_ratio = 0.5
-	main._tell_first_name()
+	hud.say_kept_back()
 	hud.boss_ratio = -1.0
 	early += _said(main, _word(id))
 	var life: Vitals.Life = main.player.vitals.life
 	main.player.vitals.life = Vitals.Life.DOWN
-	main._tell_first_name()
+	hud.say_kept_back()
 	main.player.vitals.life = life
 	early += _said(main, _word(id))
 	check_eq(early, 0, "%s: not told over what came with it" % id)
@@ -329,8 +329,8 @@ func _check_dungeon() -> void:
 	main._physics_process(TICK)
 	f.hit(f.sim.hp, main.player.get_instance_id())
 	main._physics_process(TICK)
-	check_eq([main.vow.names, main._first_names], [[C, L] as Array[StringName], PackedStringArray([_word(C), _word(L)])], "called back and beaten in iron: his name, without the element's")
-	main._first_names.remove_at(0)
+	check_eq([main.vow.names, main.hud._kept_back.map(func(n: Array) -> String: return n[0])], [[C, L] as Array[StringName], [_word(C), _word(L)]], "called back and beaten in iron: his name, without the element's")
+	main.hud._kept_back.remove_at(0)
 	check_eq(_told(main, L), 1, "and told of when his fall and its record have been read")
 
 	# In a session nothing counts, and what was won in it is not made up for after it.

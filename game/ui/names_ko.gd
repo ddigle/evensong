@@ -1413,10 +1413,10 @@ static func hat_note(id: StringName) -> String:
 	return item(id) + (" · 날아오는 것에 맞아도 하던 일이 끊기지 않습니다" if Config.HATS_SHOT.has(id) else " · 마시거나 일으키다 맞아도 끊기지 않습니다")
 
 # --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
-## The altar reached the tier that opens the second entrance (● R75): where it is from the altar, and what waits there (two lines: one
-## would run over the effects' words at the left).
+## The altar reached the tier that opens the second entrance (● R75): where it is from the altar (for whom the next step's line does not say it), and what
+## waits there, said by itself a little later (Main._note_entrance2).
 const ENTRANCE2_OPEN: String = "{side}에 타락한 던전이 열렸습니다"
-const ENTRANCE2_HOLDS: String = "성자의 성유물이 그곳에 있습니다"
+const ENTRANCE2_HOLDS: String = "성자의 성유물이 타락한 던전에 있습니다"
 ## Named elites (temporary names, 사람에게 물을 것): each kind's first trick and its other one (Config.HERETIC_TRICKS), at most 8 syllables (HeadName).
 const TRICKS: Dictionary[StringName, Array] = {
 	&"knife": ["두 번 베는 칼", "물러서는 칼"], &"crossbow": ["세 발 쏘는 활", "넓은 활"], &"firebomb": ["두 개의 불", "불의 고리"],

@@ -91,12 +91,25 @@ func _check_lifted(main: Main, p: Player) -> void:
 
 
 ## 2-4b opens the second entrance in sessions too: the raise to its tier (GameWorld.altar_raised, here or by anyone in the session) says where
-## it opened and what waits there, as offline.
+## it opened (the next step's line; a note to who is down in the first dungeon, where that line is empty) and, later, what waits there, as offline.
 func _check_entrance2(main: Main) -> void:
 	check(SurfaceGen.entrance2_rect(main.world.data).has_area(), "the surface has the second entrance")
 	_clear_notes(main)
+	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
 	main._on_altar_raised(Config.ENTRANCE2_TIER, 0)
-	check(main.hud._note_texts.has(NamesKo.ENTRANCE2_HOLDS), "the raise that opens it says what waits there (%s)" % [main.hud._note_texts])
+	var way: Vector2i = main._entrance2_way()
+	check(main.hud.next_step == PackedStringArray(["", NamesKo.next_enter2(way)]) and not main.hud._note_texts.has(NamesKo.entrance2_open(way)), "up here the next step says where (%s, %s)" % [
+		main.hud.next_step, main.hud._note_texts])
+	_clear_notes(main)
+	main._guide_tick()
+	check(main.hud._note_texts.has(NamesKo.ENTRANCE2_HOLDS), "then what waits there (%s)" % [main.hud._note_texts])
+	_clear_notes(main)
+	main.player.data = main.worlds[Config.MAP_DUNGEON].data
+	main._on_altar_raised(Config.ENTRANCE2_TIER, 0)
+	main.player.data = main.world.data
+	check(main.hud._note_texts.has(NamesKo.entrance2_open(way)), "to who is below a note says where (%s)" % [main.hud._note_texts])
+	main.hud._kept_back.clear()
+	main.world_progress().altar_tier = 0
 
 
 ## Playtest 12-11 (dungeon1-2, dungeon1-4, dungeon1-12) in a session: the host drains its boss's events in net/, so the fight this machine

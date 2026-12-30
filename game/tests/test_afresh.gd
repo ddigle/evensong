@@ -161,6 +161,19 @@ func _said(main: Main, text: String) -> int:
 	return Array(main.hud._note_texts).filter(func(t: String) -> bool: return t.contains(text)).size()
 
 
+## What is said of the run's end, in its order: each by itself, as soon as what stands has been read.
+func _told(main: Main) -> Array[String]:
+	var out: Array[String] = []
+	for i: int in 4:
+		var now: Array = Array(main.hud._note_texts).filter(func(t: String) -> bool: return t.begins_with("빈손으로 ") or t.contains("은 무기의 새 이름"))
+		check(now.size() <= 1, "one at a time (%s)" % [main.hud._note_texts])
+		out.append_array(now)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.hud.say_kept_back()
+	return out
+
+
 ## Begun, left and come back to, done; and again, slower and faster.
 func _check_run() -> void:
 	_write(_sheet())
@@ -185,9 +198,11 @@ func _check_run() -> void:
 	check(main.vow.afresh == "first" and _said(main, "빈손") == 0, "the leader fell: it goes on")
 	main.world_progress().day = 12
 	main.world_progress().defeat_boss2()
+	main.hud.note(NamesKo.SAINT_FELL)  # as his fight says it
 	await await_frames(3)
 	check(main.vow.afresh.is_empty() and main.vow.fewest == 12 and main.vow.names == ([ONCE] as Array[StringName]), "the saint fell on the twelfth day: done, a name (%s)" % [main.vow.names])
-	check(_said(main, NamesKo.afresh_done(12, 0)) == 1 and _said(main, "은 무기의 새 이름") == 1, "told: the days and the name (%s)" % main.hud._note_texts)
+	check(main.hud.noting(NamesKo.SAINT_FELL) and _said(main, "빈손") == 0, "his fall is said, and not the run's end over it (%s)" % main.hud._note_texts)
+	check_eq(_told(main), [NamesKo.afresh_done(12, 0), NamesKo.AFRESH_NAMED.format({"weapon": NamesKo.item_of_deed(&"sword_t2", 0, ONCE, "paladin")})], "told, one after the other: the days and the name")
 	main.hud.set_open(true)
 	await await_frames(2)
 	check(main.hud.worn.visible and main.hud.worn.run_said().is_empty(), "the gear window says no day any more")
@@ -207,7 +222,8 @@ func _check_run() -> void:
 		main.world_progress().day = day
 		main.world_progress().defeat_boss2()
 		await await_frames(3)
-		check_eq([main.vow.fewest, main.vow.names.size(), _said(main, NamesKo.afresh_done(day, before)), _said(main, "새 이름")], [row[2], row[3], 1, 1 if world == "third" else 0], "%s: done on day %d (%s)" % [world, day, main.hud._note_texts])
+		var told: Array[String] = _told(main)
+		check_eq([main.vow.fewest, main.vow.names.size(), told[0], told.size()], [row[2], row[3], NamesKo.afresh_done(day, before), 2 if world == "third" else 1], "%s: done on day %d (%s)" % [world, day, told])
 		_quit(main)
 
 
@@ -217,7 +233,8 @@ func _check_late() -> void:
 	c.vow.afresh = "fourth"  # he fell there on the fifth day
 	_write(c)
 	var main: Main = await _open("fourth")
-	check(main.vow.fewest == 5 and _said(main, NamesKo.afresh_done(5, 0)) == 1 and _read().vow.fewest == 5 and _read().vow.afresh.is_empty(), "opened with the saint fallen: done, and in his file (%s)" % main.hud._note_texts)
+	check(main.vow.fewest == 5 and _read().vow.fewest == 5 and _read().vow.afresh.is_empty(), "opened with the saint fallen: done, and in his file")
+	check_eq(_told(main).slice(0, 1), [NamesKo.afresh_done(5, 0)], "and told")
 	_quit(main)
 
 
