@@ -51,8 +51,6 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 	var zone: SafeZone = SafeZone.for_world(data)
 	var ash: Array[Vector2i] = []
 	var taken: Array[Vector2i] = []
-	var kept: Dictionary[StringName, int] = {}  # by family: what waits for midday, and
-	var waits: int = 0  # how many of them would come then
 	for kin: StringName in missing:
 		var many: int = ceili(whole[kin] / float(Config.WILD_DAYS))
 		if rained and kin == &"mushroom":
@@ -63,13 +61,10 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 			for n: int in whole[kin] + many - stands.get(kin, 0) - gone.size():  # a morning's share beyond what a new world has: it shows where little was picked
 				gone.append(kinds[rng.randi_range(0, kinds.size() - 1)])
 			many *= 2
-		kept[kin] = NoonFlock.kept(kin, day) if not lamps else 0  # what the lamps promised is there in the morning
-		var grown: int = _grow(out, data, rng, gone, many - kept[kin], ash, zone, taken, bodies)
-		var on_grass: int = gone.filter(func(id: StringName) -> bool: return Config.GATHER_ON_GRASS.has(id)).size()
-		waits += mini(mini(kept[kin], on_grass), maxi(whole[kin] - stands[kin] - grown, 0))
-	if waits < NoonFlock.LEAST:  # too few to make a place of: now, then, or who picks one family alone would never see them
-		for kin: StringName in missing:
-			_grow(out, data, rng, missing[kin], kept[kin], ash, zone, taken, bodies)
+		var kept: int = NoonFlock.kept(kin, day) if not lamps else 0  # what the lamps promised is there in the morning
+		var grown: int = _grow(out, data, rng, gone, many - kept, ash, zone, taken, bodies)
+		if kept > 0 and NoonFlock.of_family(kin, gone, whole[kin] - stands[kin] - grown).is_empty():
+			_grow(out, data, rng, gone, kept, ash, zone, taken, bodies)  # none of them would come at midday: now, then
 	return out
 
 
