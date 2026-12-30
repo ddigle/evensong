@@ -1,0 +1,6 @@
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day --map=new --shot-name=newday
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=night --map=new --shot-name=newnight
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day --shot-name=oldday
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=night --shot-name=oldnight
+script|others.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day --map=new --shot-name=newday
+script|others.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day --shot-name=oldday

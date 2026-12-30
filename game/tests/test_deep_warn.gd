@@ -108,13 +108,24 @@ func _check_circles() -> void:
 		while h.state_ticks < h.telegraph() - 1:
 			a.step(nobody)
 		var before: Array[DeepSign] = _of(DeepWarn.signs(a), DeepSign.Shape.CIRCLE)
+		_check_flat(a, kind)
 		if kind == HereticSim.FIREBOMB:
 			while a.bombs.is_empty() or a.bombs[0].progress() < 0.9:
 				a.step(nobody)
 			var flying: Array[DeepSign] = _of(DeepWarn.signs(a), DeepSign.Shape.CIRCLE)
 			check(flying.size() == 1 and before.size() == 1 and flying[0].at.distance_to(before[0].at) < 0.01 and flying[0].fill > before[0].fill,
 				"the flask in the air: the same circle, fuller")
+			_check_flat(a, &"flask")
 		_compare(a, before, 12, kind)
+
+
+## Outside a new dungeon the same circles are on the ground.
+func _check_flat(a: Arena, what: StringName) -> void:
+	var there: Array[Vector4] = HereticKindsView.reaches(a)
+	var here: Array[DeepSign] = _of(DeepWarn.signs(a), DeepSign.Shape.CIRCLE)
+	if check(there.size() == 1 and here.size() == 1, "%s: one circle in either picture (%s)" % [what, there]):
+		check(there[0].is_equal_approx(Vector4(here[0].at.x, here[0].at.y, here[0].wide, here[0].fill)) and there[0].w > 0.0,
+			"%s: the same in both (%s; %s %s %s)" % [what, there[0], here[0].at, here[0].wide, here[0].fill])
 
 
 func _check_runs() -> void:

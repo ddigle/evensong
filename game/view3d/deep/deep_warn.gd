@@ -84,7 +84,7 @@ static func signs(a: Arena) -> Array[DeepSign]:
 	var out: Array[DeepSign] = []
 	for f: Arena.Flask in a.bombs:
 		out.append(DeepSign.circle(f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"),
-			_until_it_burns(f.origin.distance_to(f.target), 1.0, f.progress())))
+			until_it_burns(f.origin.distance_to(f.target), 1.0, f.progress())))
 	for h: HereticSim in a.heretics:
 		if h.swell() > 0.0:
 			out.append(DeepSign.circle(h.pos, h.num("burst_radius_px"), h.swell()))
@@ -118,7 +118,7 @@ static func _heretic(out: Array[DeepSign], a: Arena, h: HereticSim) -> void:
 				_flash(out, h.pos, FLASH_UP, fill)
 				return  # its ring (signs)
 			var at: Vector2 = Arena.bomb_spot(h.pos, h.attack_at)
-			var s: DeepSign = DeepSign.circle(at, h.num("fire_radius_px"), _until_it_burns(h.pos.distance_to(at), fill, 0.0))
+			var s: DeepSign = DeepSign.circle(at, h.num("fire_radius_px"), until_it_burns(h.pos.distance_to(at), fill, 0.0))
 			_add(out, DeepSign.link(h.pos, s))
 			out.append(s)
 		HereticSim.FLAGELLANT, HereticSim.HOUND:
@@ -131,7 +131,7 @@ static func _heretic(out: Array[DeepSign], a: Arena, h: HereticSim) -> void:
 
 
 ## The wind-up and the flask's flight together, of which these shares are over.
-static func _until_it_burns(far: float, wound_up: float, flown: float) -> float:
+static func until_it_burns(far: float, wound_up: float, flown: float) -> float:
 	var wind_up: float = HereticSim.kind_num(HereticSim.FIREBOMB, "telegraph")
 	var flight: float = far / Config.THROW_SPEED * Config.NET_TICK_RATE
 	return (wind_up * wound_up + flight * flown) / (wind_up + flight)

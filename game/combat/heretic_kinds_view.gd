@@ -14,8 +14,6 @@ extends RefCounted
 ## 2-4a: a session's client draws its mirror arena with it (NetCombat fills it, synced every frame, not every tick): the same pictures and
 ## sounds. Its clock is the arena's (Arena.now); what was already there when a newcomer first sees it makes no sound (LATE_TICKS).
 
-## IMPL: the ring's dot spacing (px).
-const RING_DOT_PX: float = 4.0
 ## Playtest night-9 (● §9: the counters need a line to read). PROVISIONAL (by eye): the aim line and the charge arrow run as far as the bolt or
 ## the charge would (its kind's bolt_range_px / charge_px, stopped by the first tile that stops it, the bolt by the light too): 2 px dots
 ## every *_DOT_PX with a dark 1 px edge, turning AIM_HOT in the telegraph's last AIM_HOT_TICKS. The charge's dots start CHARGE_START_PX out.
@@ -28,17 +26,16 @@ const AIM: Color = Color8(0xc8, 0x32, 0x1f, 0xe8)        # scarlet (the heretics
 const CHARGE: Color = Color8(0xc8, 0x32, 0x1f, 0xf0)
 const AIM_HOT: Color = Color8(0xff, 0x7a, 0x1a)         # demon orange: it lets go now
 const AIM_EDGE: Color = Color8(0x19, 0x10, 0x0f, 0xb0)   # the figures' outline
-const RING: Color = Color8(0xff, 0x7a, 0x1a, 0xd0)       # demon orange
 ## PROVISIONAL (by eye): the ring round a priest at prayer (Chapel.ring_px, Procession.ring_px), gold, unbroken and thin: no blow (warn.gdshader's `prayer`).
 const PRAYER: Color = Color8(0xff, 0xbd, 0x47)
 ## IMPL (R77: a scatter's five pools end on one tick): a pool's picture fades to this alpha over its last ticks (it hurts until it is gone).
 const POOL_FADE_TICKS: int = 45
 const POOL_FADE_ALPHA: float = 0.4
-## Playtest dungeon2-9. PROVISIONAL (by eye): the bloated one's burst warning filled as it swells (the saint's slam's fill, SaintView.FILL),
-## its full reach in 2 px scarlet-on-orange dots. A pool a corrupted body stands in (a bloated one; a root, brown on the dark pool, also the
-## one rising out of it at the saint's call, before it is up) darkens to OCCUPIED_POOL, its glow to OCCUPIED_GLOW_ALPHA, OCCUPIED_STEP a sync
+## Playtest dungeon2-9. PROVISIONAL (by eye): what will hurt (reaches) filled as its time runs out, the full reach in 2 px
+## scarlet-on-orange dots. A pool a corrupted body stands in (a bloated one; a root, brown on the dark pool, also the one rising out of it at the
+## saint's call, before it is up) darkens to OCCUPIED_POOL, its glow to OCCUPIED_GLOW_ALPHA, OCCUPIED_STEP a sync
 ## (no flicker as one walks through), so the body reads on it.
-const BURST_FILL: Color = Color(BossFightView.BLOOD, 0.35)
+const REACH_FILL: Color = Color(BossFightView.BLOOD, 0.6)
 const OCCUPIED_POOL: Color = Color(0.5, 0.45, 0.5)
 const OCCUPIED_GLOW_ALPHA: float = 0.35
 const OCCUPIED_STEP: float = 0.125
@@ -422,21 +419,14 @@ func _draw_ground() -> void:
 		BossFightView._ring(ground, by, prayer + 1.0, AIM_EDGE, 1.0)
 		BossFightView._ring(ground, by, prayer, PRAYER, 1.0)
 		BossFightView._ring(ground, by, prayer - 1.0, PRAYER, 1.0)
-	for pool: Arena.Fire in arena.pools:
-		if pool.rising():
-			ground.draw_circle(pool.pos, pool.radius * pool.risen(), BURST_FILL)
-			_dot_ring(pool.pos, pool.radius, RING)
-	for f: Arena.Flask in arena.bombs:
-		_dot_ring(f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), RING)
+	for c: Vector4 in reaches(arena):
+		var at: Vector2 = Vector2(c.x, c.y)
+		ground.draw_circle(at, c.z * c.w, REACH_FILL)
+		if c.z * c.w > 2.0:
+			BossFightView._ring(ground, at, c.z * c.w, BossFightView.SCARLET, 2.0)
+		BossFightView._ring(ground, at, c.z, BossFightView.ORANGE, 2.0)
+		BossFightView._ring(ground, at, c.z - 1.0, BossFightView.SCARLET, 2.0)
 	for h: HereticSim in arena.heretics:
-		if h.swell() > 0.0:  # R75: how far it will reach, filling up as it swells (playtest dungeon2-9: filled, the saint's slam's way)
-			var r: float = h.num("burst_radius_px")
-			ground.draw_circle(h.pos, r * h.swell(), BURST_FILL)
-			BossFightView._ring(ground, h.pos, r, BossFightView.ORANGE, 2.0)
-			BossFightView._ring(ground, h.pos, r - 1.0, BossFightView.SCARLET, 2.0)
-		for m: Vector3 in arena.trick_marks(h):
-			ground.draw_circle(Vector2(m.x, m.y), m.z * h.trick_fill(), BURST_FILL)
-			_dot_ring(Vector2(m.x, m.y), m.z, RING)
 		if not h.telegraphing():
 			continue
 		match h.kind:
@@ -446,9 +436,6 @@ func _draw_ground() -> void:
 			HereticSim.ROOT:
 				for dir: Vector2 in Arena.spit_dirs(h):
 					_aim_line(h, dir)
-			HereticSim.FIREBOMB:
-				if not h.ring:
-					_dot_ring(h.attack_at, h.num("fire_radius_px"), RING)
 			HereticSim.FLAGELLANT, HereticSim.HOUND:
 				var c: Color = AIM_HOT if _hot(h) else CHARGE
 				var length: float = reach(arena, h.pos, h.attack_dir, h.num("charge_px"), true)
@@ -501,17 +488,24 @@ static func reach(a: Arena, from: Vector2, dir: Vector2, length: float, walk: bo
 	return d
 
 
-func _dot_ring(at: Vector2, radius: float, c: Color) -> void:
-	for p: Vector2 in ring_dots(at, radius):
-		ground.draw_rect(Rect2(p.round(), Vector2.ONE), c)
-
-
-## A true circle: it tells how far feet are hurt (Arena's fires and pools measure so).
-static func ring_dots(at: Vector2, radius: float) -> PackedVector2Array:
-	var out: PackedVector2Array = []
-	var n: int = maxi(ceili(TAU * radius / RING_DOT_PX), 8)
-	for i: int in n:
-		out.append(at + Vector2(radius, 0.0).rotated(TAU * i / n))
+## Where on the ground something will hurt a moment from now: place, radius and how much of the time till then is over (R75, playtest dungeon2-9). A flask's fills
+## through the wind-up and the flight.
+static func reaches(a: Arena) -> Array[Vector4]:
+	var out: Array[Vector4] = []
+	for pool: Arena.Fire in a.pools:
+		if pool.rising():
+			out.append(Vector4(pool.pos.x, pool.pos.y, pool.radius, pool.risen()))
+	for f: Arena.Flask in a.bombs:
+		var at: Vector2 = f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0)
+		out.append(Vector4(at.x, at.y, HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), DeepWarn.until_it_burns(f.origin.distance_to(f.target), 1.0, f.progress())))
+	for h: HereticSim in a.heretics:
+		if h.swell() > 0.0:
+			out.append(Vector4(h.pos.x, h.pos.y, h.num("burst_radius_px"), h.swell()))
+		for m: Vector3 in a.trick_marks(h):
+			out.append(Vector4(m.x, m.y, m.z, h.trick_fill()))
+		if h.kind == HereticSim.FIREBOMB and h.telegraphing() and not h.ring:
+			var at: Vector2 = Arena.bomb_spot(h.pos, h.attack_at)
+			out.append(Vector4(at.x, at.y, h.num("fire_radius_px"), DeepWarn.until_it_burns(h.pos.distance_to(at), float(h.state_ticks) / maxi(h.telegraph(), 1), 0.0)))
 	return out
 
 
