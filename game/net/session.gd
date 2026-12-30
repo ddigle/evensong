@@ -156,6 +156,8 @@ signal collection_grew(id: StringName, at: int)
 signal choice_filled(id: StringName)
 ## A leader fell where this machine's player is: what they did in the fight (FightRecord).
 signal fight_won(record: FightRecord, saint: bool)
+## A client's: the tomb's root fell where he is, and what he did since it was opened (the host has that itself: Tomb.record).
+signal tomb_won(record: FightRecord)
 ## Words for this machine's player (NetProtocol.Note, Arena.told): of map `map`, not always the one the player is on.
 signal told(note: int, cell: Vector2i, n: int, map: int)
 

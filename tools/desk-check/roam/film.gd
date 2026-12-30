@@ -1,6 +1,7 @@
 extends SceneTree
 ## Films the second dungeon's roaming pack (Roamers): on its way past somebody it has not seen (two pictures close together), and when it has. In the old
-## dungeon and (--map=new) the wide one. Pictures: OUT/roam_<old | new>_<walks0 | walks1 | finds>.png
+## dungeon and (--map=new) the wide one. Then the words of its den: the leader dead, and every den purified.
+## Pictures: OUT/roam_<old | new>_<walks0 | walks1 | finds | den | quiet>.png
 
 const OFF_PX: Vector2 = Vector2(170.0, 215.0)  # how far from the leader he stands: past its sight (144), on the screen (240 aside, 135 up)
 const SIGHT_PX: float = 150.0  # and from the others, those who see that far
@@ -46,6 +47,16 @@ func _go() -> void:
 		if r.lead.state == HereticSim.State.ATTACK:
 			break
 	await _shot(main, "finds", 4)
+	r.lead.hp = 0
+	r.lead.state = HereticSim.State.DEAD
+	await _shot(main, "den", 30)
+	for room: Rect2i in Roamers.dens(_a.data, r.stops):
+		for c: Vector2i in BuriedRoom.cells(room):
+			for e: EditLog.WorldEdit in Purify.edits_for(_a.data, [c] as Array[Vector2i]):
+				main.worlds[Config.MAP_DUNGEON2].apply_edit(e)
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		await _wait(Roamers.LOOK_TICKS + 5)
+	await _shot(main, "quiet", 4)
 	quit()
 
 
@@ -76,8 +87,8 @@ func _wait(ticks: int) -> void:
 func _shot(main: Main, what: String, ticks: int) -> void:
 	await _wait(ticks)
 	var l: HereticSim = _a.roamers.lead
-	print("FILM %s: the leader %s, %.0f px off, after him %s; %d others, notes %s" % [what, HereticSim.State.keys()[l.state], l.pos.distance_to(main.player.sim_position), l.has_target,
-		_a.roamers.others.size(), ", ".join(main.hud._note_texts)])
+	print("FILM %s: %s; %d others, notes %s" % [what, "no leader" if l == null else "the leader %s, %.0f px off, after him %s" % [HereticSim.State.keys()[l.state],
+		l.pos.distance_to(main.player.sim_position), l.has_target], _a.roamers.others.size(), ", ".join(main.hud._note_texts)])
 	if not _blind:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/roam_%s_%s.png" % [_out, "new" if DungeonSet.of(main.player.data.size).wide else "old", what])

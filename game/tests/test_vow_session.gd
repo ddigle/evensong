@@ -10,6 +10,7 @@ const DOWN_THERE: int = Config.MAP_DUNGEON
 const NIGHT: StringName = &"short_night"
 const DRY: StringName = &"dry_flask"
 const IRON: StringName = &"remembers_iron"
+const TOMB: StringName = &"unburied"
 const Did := FightRecord.Did
 
 var _main: Main = null
@@ -47,8 +48,10 @@ func run() -> Array[String]:
 	_check_saint()
 	_check_file()
 	_check_stale()
+	_check_tomb(false)
 	_main.net.client = null
 	_check_host()
+	_check_tomb(true)
 	_main.net.local = null
 	_main.net.members = {}
 	_main.world_progress().fights.assign(fights)
@@ -161,14 +164,12 @@ func _check_cards() -> void:
 	_p.inventory.slots[7] = ItemStack.new(&"sword_t2", 1, 0)
 	check(_main._day_vow().is_empty() and not panel.vows.any(Vow.of_day), "the day's: alone only")
 	_p.inventory.slots[7] = null
-	_main.world_progress().altar_tier = tier
+	_main.hud.crafting.vows = _main._vows_open()
+	panel.refresh()
 	for class_id: String in Config.CLASS_WEAPONS.keys() + [Thief.ID]:
 		panel.class_id = class_id
 		for id: StringName in Config.VOWS:
-			if Vow.boss_of(id) == Config.TOMB_ROOT:
-				check(not panel.recipes.has(Crafting.recipe(id)), "%s: alone only" % id)
-				continue
-			check(UiText.width(NamesKo.vow_held(id, class_id)) <= 480 - 12, "%s, %s: on one line" % [id, class_id])
+			check(UiText.width(NamesKo.vow_held(id, class_id)) <= (280 if id == TOMB else 480 - 12), "%s, %s: on one line (%d)" % [id, class_id, UiText.width(NamesKo.vow_held(id, class_id))])
 			for i: int in 4:
 				_p.inventory.slots[9] = ItemStack.new(&"armor_t2", 1, 0) if i & 1 else null
 				_p.inventory.slots[8] = ItemStack.new(ItemDB.MONEY, 99, 0) if i & 2 else null
@@ -180,13 +181,14 @@ func _check_cards() -> void:
 				check(tall <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others (%d)" % [what, tall])
 				var holds: bool = said.contains(NamesKo.VOW_HOLDS.format({"held": NamesKo.held([&"armor_t2", 0])}))
 				check_eq(holds, id == IRON and i == 3, "%s: what he breaks it with now" % what)
-				check(said.contains(NamesKo.vow_asks(id, class_id)) and (holds or said.contains(NamesKo.VOW_SHARE) or said.contains(NamesKo.VOW_SHARE_SHORT) or id == ASIDE),
+				check(said.contains(NamesKo.vow_asks(id, class_id)) and (holds or said.contains(NamesKo.VOW_SHARE) or said.contains(NamesKo.VOW_SHARE_SHORT) or id in [ASIDE, TOMB]),
 					"%s: its card says what it asks: %s" % [what, said])
 				check_eq(said.contains(NamesKo.VOW_SHARE_NEAR), id == ASIDE, "%s: harder with others, said of the dashes only: %s" % [what, said])
 				full += int(said.contains(NamesKo.VOW_SHARE))
 	check(full > 0, "the whole of it where there is room (%d)" % full)
 	note("the whole sentence on %d cards" % full)
 	panel.class_id = was
+	_main.world_progress().altar_tier = tier
 	_main.close_crafting()
 	_p.inventory.slots[8] = null
 	_p.inventory.slots[9] = null
@@ -374,6 +376,119 @@ func _check_stale() -> void:
 	_main._watch_vow_in_session(null)
 	check_eq(_main.vow.taken, FEW, "just paid, before the host's bits say it")
 	_main.vow = Vow.new()
+
+
+## The tomb's, a guest's or the host's (`host`): taken without a word to anyone; begun where he stands as it is opened, by whomever. A guest's line says what is
+## asked, and he is told whether he kept it with the numbers of the win, before or after he sees the tomb empty; if his host's word of it comes without them, he was not there.
+func _check_tomb(host: bool) -> void:
+	var below: WorldData = _main.worlds[Config.MAP_DUNGEON2].data
+	var t: Tomb = _main.arenas[Config.MAP_DUNGEON2].tomb
+	var id: int = _p.get_instance_id()
+	var tier: int = _main.world_progress().altar_tier
+	_main.world_progress().altar_tier = Config.ENTRANCE2_TIER
+	var options: CliOptions = _main.net.options
+	if host:
+		_main.net.options = CliOptions.new()
+		_main.net.host = SessionHost.new(_main.net)
+		_main.net.host.arenas = _main.arenas
+	for how: String in ["kept", "kept, the numbers first", "share", "blows", "left", "no word", "another's opening", "not in the room"]:
+		if host and how in ["kept, the numbers first", "no word"]:
+			continue
+		var what: String = "%s, %s" % ["host" if host else "guest", how]
+		_set_tomb(below, WorldData.PLACEABLE_TOMB_SEALED)
+		_main.vow = Vow.new()
+		_main._vow_unsaved = false
+		_main.net.local_ops.clear()
+		_main.hud._note_texts.clear()
+		_main.open_crafting(_bench())
+		_main.craft_row(_main.hud.crafting.recipes.find(Crafting.recipe(TOMB)))
+		_main.close_crafting()
+		check_eq([_main.vow.taken, _main.vow.world, _main._vow_unsaved, _main.net.local_ops.size()], [TOMB, _main._vow_world(), true, 0], "%s: taken, and no host asked" % what)
+		check(_said(NamesKo.VOW_SHARE), "%s: and half a part is asked" % what)
+		_to(Config.MAP_DUNGEON2)
+		_p.teleport(Arena.spawn_feet(Vector2i(t.rect.position.x + 1, t.rect.end.y)))
+		if how == "not in the room":
+			_p.teleport(Arena.spawn_feet(t.floor.position - Vector2i(9, 9)))
+		_sees()
+		check_eq(_main.hud.tomb_line, "" if how == "not in the room" else NamesKo.vow_now(TOMB, FightRecord.new(), id, _p.class_id()), "%s: shut" % what)
+		if how == "another's opening":
+			_to(Config.MAP_SURFACE)
+			_sees()
+		t.record = FightRecord.new()
+		t.record.people = 2
+		_set_tomb(below, WorldData.PLACEABLE_TOMB_OPEN)
+		if how == "another's opening":
+			_to(Config.MAP_DUNGEON2)
+		_main._vow_unsaved = false
+		_sees()
+		if how in ["another's opening", "not in the room"]:
+			check_eq([_main.vow.taken, _main.vow.begun, _main.hud.tomb_line], [TOMB, false, "" if how == "not in the room" else NamesKo.VOW_TOMB_NEXT], "%s: none of it" % what)
+			_set_tomb(below, WorldData.PLACEABLE_TOMB_EMPTY)
+			_main._on_tomb_won(_at_tomb(id, 0, 9))
+			_sees()
+			check(_main.vow.taken == TOMB and not _said("깨졌습니다"), "%s: held for the next" % what)
+			continue
+		check(_main.vow.begun and _main._vow_unsaved, "%s: begun, and his file is to know" % what)
+		check_eq(_main.hud.tomb_line, NamesKo.vow_now(TOMB, t.record, id, _p.class_id()) if host else NamesKo.vow_held(TOMB, _p.class_id()), "%s: his line" % what)
+		if how == "left":
+			_p.teleport(Arena.spawn_feet(t.floor.position - Vector2i(9, 9)))
+			_sees()
+			check(_main.vow.taken.is_empty() and _said(NamesKo.VOW_WHY["left"]), "%s: broken there" % what)
+			continue
+		var r: FightRecord = _at_tomb(id, 99 if how == "share" else 100, Vow.number(TOMB, "blows", _p.class_id()) + int(how == "blows"))
+		if host:
+			t.record = r
+		elif how == "kept, the numbers first":
+			_main._on_tomb_won(r)
+		_set_tomb(below, WorldData.PLACEABLE_TOMB_EMPTY)
+		_sees()
+		if not host and how != "kept, the numbers first":
+			check_eq([_main.vow.taken, _main.hud.tomb_line], [TOMB, ""], "%s: empty, and he waits for the numbers" % what)
+			for i: int in 200:
+				_sees()
+			check(_main.vow.taken == TOMB, "%s: however long that takes" % what)
+			if how != "no word":
+				_main._on_tomb_won(r)
+		_main._on_told(NetProtocol.Note.TOMB_WON, t.rect.position, 0, Config.MAP_DUNGEON2)
+		var kept: bool = how.begins_with("kept")
+		check_eq([_main.vow.taken, _main.vow.names.has(TOMB), _main._tomb_on], [&"", kept, false], "%s: over: %s" % [what, str(_main.hud._note_texts)])
+		var said: String = {"share": "99/100", "blows": "번째로 맞았습니다", "no word": NamesKo.VOW_WHY["absent"]}.get(how, "이름")
+		check(_said(said), "%s: said (%s)" % [what, str(_main.hud._note_texts)])
+	_set_tomb(below, WorldData.PLACEABLE_TOMB_SEALED)
+	_to(Config.MAP_SURFACE)
+	_main.vow = Vow.new()
+	_main.world_progress().altar_tier = tier
+	if host:
+		_main.net.host = null
+	_main.net.options = options
+
+
+## On map `map`, as travelling there leaves him.
+func _to(map: int) -> void:
+	_main._show_map(map)
+	_p.data = _main.worlds[map].data
+
+
+static func _set_tomb(d: WorldData, to: int) -> void:
+	for e: EditLog.WorldEdit in Tomb.edits(Tomb.on(d), to):
+		EditLog.apply_to_data(d, e)
+
+
+## A tick of what the main loop looks at of the tomb.
+func _sees() -> void:
+	var was: int = _main._tomb_was
+	_main._watch_tomb()
+	_main._watch_tomb_vow(was)
+
+
+## The numbers of a win at the tomb by two, of whom `who` had 100 to give.
+func _at_tomb(who: int, given: int, blows: int) -> FightRecord:
+	var r: FightRecord = FightRecord.new()
+	r.people = 2
+	r.add(who, Did.DAMAGE, given)
+	r.add(who, FightRecord.PART, 100)
+	r.add(who, Did.BLOWS, blows)
+	return r
 
 
 ## The host has the record: his line has the numbers, and a blow too many breaks it at once.

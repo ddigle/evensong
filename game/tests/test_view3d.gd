@@ -122,6 +122,8 @@ func _check_calm(main: Main, view: View3D) -> void:
 	options.test_hero_light = was
 	var arc: CliOptions = CliOptions.parse(PackedStringArray(["--test-arc=40"]))
 	check(arc.errors.is_empty() and arc.test_arc == 40.0 and not CliOptions.parse(PackedStringArray(["--test-arc=91"])).errors.is_empty(), "--test-arc")
+	var signs: CliOptions = CliOptions.parse(PackedStringArray(["--test-cast-look=1"]))
+	check(signs.errors.is_empty() and signs.test_cast_look == 1 and not CliOptions.parse(PackedStringArray(["--test-cast-look=3"])).errors.is_empty(), "--test-cast-look")
 	var asked: CliOptions = CliOptions.parse(PackedStringArray(["--test-hero-light=3.1"]))
 	check(asked.errors.is_empty() and asked.test_hero_light == 3.1 and not CliOptions.parse(PackedStringArray(["--test-hero-light=x"])).errors.is_empty(), "--test-hero-light")
 
@@ -299,6 +301,22 @@ func _check_coal(main: Main, view: View3D) -> void:
 		check(marks.contains("stencil_mode write") and marks.count("#include") == marks.count("#include \"res://view3d/") and not marks.contains("view3d/res:"),
 			"and over nobody's card: the sheet's shader marks them")
 	a.heretics.assign(had)
+
+
+## Everybody in the picture who stands on feet darkens the ground under them, all in one draw.
+func _check_foot_shade(main: Main, view: View3D) -> void:
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+	var walk: int = 0
+	for c: Cards3D.Card in view.cards._alive:
+		walk += int(is_instance_valid(c.node) and c.walks != null and c.mesh.visible and c.shade.z > 0.0 and c.gone < 0.9)
+	var his: Cards3D.Card = view.cards._of[main.player]
+	check(his.walks == main.player.character.body and his.shade.z >= 4.0 and his.shade.z <= 20.0, "the player's is about as wide as his feet (%s)" % his.shade)
+	check(walk > 0 and view.cards.shades.multimesh.visible_instance_count == walk, "one for each (%d of %d)" % [view.cards.shades.multimesh.visible_instance_count, walk])
+	main.player.character.visible = false  # as the dead's
+	view._process(1.0 / 60.0)
+	check_eq(view.cards.shades.multimesh.visible_instance_count, walk - 1, "none under who is not drawn")
+	main.player.character.visible = true
 
 
 ## The bar of a foe right before the player is under that foe's feet; everybody else's is over his head.
@@ -1248,6 +1266,7 @@ func _check_game() -> void:
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
 	_check_bank_walls(world, view)
 	_check_coal(main, view)
+	_check_foot_shade(main, view)
 	_check_low_bar(main, view)
 	_check_torches(main, view)
 	_check_lamplight(main, view)
@@ -2182,6 +2201,60 @@ func _check_takes(main: Main, view: View3D) -> void:
 
 ## A hit's spark lights the ground for a moment; a few lamps take turns, however many hits.
 ## A choice skill's picture begins with its cast, comes down with its blow and leaves nothing behind it; the light it took comes back.
+static func _pluses(under: Node) -> int:
+	return under.find_children("*", "GPUParticles3D", true, false).filter(func(g: GPUParticles3D) -> bool: return g.draw_pass_1 == CastFx._plus() and g.emitting).size()
+
+
+## What strikes is sharp, what heals lets pluses rise (CastFx.Look): of all choice skills the rose window alone has them, as long as it heals and no longer; a
+## blessing and a mist have them wherever they go; every blow's ring breaks into shards.
+func _check_signs(a: Arena, p: Player, view: View3D) -> void:
+	for look: int in [CastFx.Look.OLD, CastFx.Look.GREEN, -1] as Array[int]:
+		CliOptions.current().test_cast_look = look
+		for id: StringName in Config.CHOICE_ROWS:
+			p.skills.choice = id
+			p.action_target = p.sim_position + Vector2(48, 0)
+			var foe: HereticSim = a.spawn_heretic(p.action_target)
+			a.casts.note(p.get_instance_id(), foe)
+			var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+			var most: int = 0
+			var rings: Array[float] = []
+			for i: int in c.lands_at(c.spots.size() - 1) + 1:
+				a.casts.step()
+				view.casts.follow(a, true, 0.016)
+				if a.casts.list.has(c) and c.done == 0:
+					most = maxi(most, _pluses(view.casts._shows[c.id].root))
+			var root: Node3D = view.casts._shows[c.id].root
+			for n: Node in root.find_children("*", "MeshInstance3D", true, false):
+				var ring: MeshInstance3D = n
+				if ring.material_override == view.casts.shader(CastFx.MARK) and ring.get_instance_shader_parameter(&"kind") == CastFx.Mark.SHOCK:
+					rings.append(ring.get_instance_shader_parameter(&"points"))
+			check_eq(most, 1 if id == Skills.ROSE_WINDOW and look != CastFx.Look.OLD else 0, "%s, look %d: pluses while it heals" % [id, look])
+			check_eq(_pluses(root), 0, "%s, look %d: none after its last blow" % [id, look])
+			if look != CastFx.Look.OLD and id != Skills.MOON_CAPS:
+				var whole: int = rings.count(0.0)  # the archer's call strikes nobody
+				check(rings.size() - rings.filter(func(n: float) -> bool: return n >= 8.0).size() == whole and whole == int(id == Skills.SPIRIT_HERD), "%s: its rings are in shards: %s" % [id, rings])
+			elif look == CastFx.Look.OLD:
+				check(rings.all(func(n: float) -> bool: return n == 0.0), "%s: as they were: %s" % [id, rings])
+			a.casts.clear()
+			view.casts.follow(a, true, 0.016)
+			a.heretics.erase(foe)
+	for kind: int in Arena.ZoneKind.values():
+		var z: Arena.Zone = Arena.Zone.new()
+		z.id = 77 + kind
+		z.kind = kind
+		z.pos = p.sim_position
+		z.radius = 40.0
+		a.zones.append(z)
+		view.casts.follow(a, true, 0.016)
+		z.pos += Vector2(16, 0)
+		view.casts.follow(a, true, 0.016)
+		check(view.casts._mends.size() == 1 and view.casts._mends[z.id].position.is_equal_approx(view.casts.over(z.pos, 0.2)), "zone %d: its pluses go with it" % kind)
+		a.zones.erase(z)
+		view.casts.follow(a, true, 0.016)
+		check(view.casts._mends.is_empty(), "zone %d: and end with it" % kind)
+	p.skills.choice = &""
+
+
 ## A session client's picture of all ten, from its mirror (NetCombat): from the word that comes of each, for one there from the start, and for one
 ## who comes when the first blows are long past.
 func _check_mirrored(main: Main, view: View3D) -> void:
@@ -2305,7 +2378,9 @@ func _check_casts(main: Main, view: View3D) -> void:
 	held.slow_ticks = 0
 	view.casts.follow(a, true, 0.016)
 	a.heretics.erase(held)
+	_check_signs(a, p, view)
 	for id: StringName in [Skills.EVENING_BELL, Skills.BRIGHT_VEIN] as Array[StringName]:
+		CliOptions.current().test_cast_look = CastFx.Look.OLD if id == Skills.EVENING_BELL else -1  # its flowers
 		var drawn: Array[int] = []
 		for low: bool in [false, true] as Array[bool]:
 			View3D.low = low
@@ -2319,6 +2394,7 @@ func _check_casts(main: Main, view: View3D) -> void:
 			a.casts.clear()
 			view.casts.follow(a, true, 0.016)
 		View3D.low = false
+		CliOptions.current().test_cast_look = -1
 		check_eq(drawn[0] - drawn[1], 14, "%s: the cheap picture has half its flowers or stones: %s" % [id, drawn])
 	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
 		var dir: Vector2 = way[0]
@@ -2514,6 +2590,15 @@ func _check_before_boss(main: Main, view: View3D, map: int) -> void:
 	await await_frames(24)
 	if boss != null:
 		check(boss.there == 1.0 and _card_of(view, p).fore == 0.0, "map %d: south of it nothing is moved" % map)
+		var it: BossView = boss.node
+		var asleep: bool = it.exposed
+		it.exposed = true
+		view._process(0.0)
+		var told: bool = it.shadow.visible
+		it.exposed = false
+		view._process(0.0)
+		check(told and not it.shadow.visible, "map %d: its flat shadow shows only while it is exposed" % map)
+		it.exposed = asleep
 	p.teleport(was)
 	await await_frames(2)
 
