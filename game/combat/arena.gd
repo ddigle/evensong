@@ -962,6 +962,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if breath != null and spawning and not players.is_empty():
 		breath.step(self, players)  # before the ground's tick, as whatever else leaves a pool
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
+	swat.step()  # after the bolts, and with none in the air as well: a swing is over in its time
 	if boss != null:
 		# killed after its own step (a shot, a strike): the relics on the ground lie down this tick, so the world written at the kill
 		# (Main._tick_progress_saves) holds them with the flag
@@ -4654,7 +4655,6 @@ func _step_kind_fx(players: Array[Player]) -> void:
 		return
 	bolts = _step_bolts(bolts, players)
 	spits = _step_bolts(spits, players)  # R75
-	swat.step()
 	var in_air: Array[Flask] = []
 	for f: Flask in bombs:
 		_step_bomb(f)

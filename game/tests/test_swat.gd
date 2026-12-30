@@ -13,6 +13,7 @@ var _all: Array[Player] = []
 
 func run() -> Array[String]:
 	_check_when()
+	_check_over()
 	_check_where()
 	_check_which()
 	_check_seen()
@@ -75,6 +76,22 @@ func _check_when() -> void:
 	check(_ticks(Vector2.LEFT).size() == wide - Swat.TICKS, "so many of them after it has landed")
 	_a.swat.ticks = -1
 	check(_ticks(Vector2.LEFT).is_empty(), "where it is off none does")
+
+
+## Through the arena's own tick, and nothing in the air while he swings: each swing is over in its time, and none waits for the first bolt.
+func _check_over() -> void:
+	_setup()
+	for i: int in 3:
+		_a.player_attack(_p, &"sword", Combat.aim_code(Vector2.RIGHT), _all)
+		for t: int in 20:
+			_a.step(_all)
+	check(_a.swat._swings.is_empty(), "no swing is left when it is over (%d)" % _a.swat._swings.size())
+	_p.vitals.hp = 100
+	var b: BossFight.Bolt = _bolt(Vector2.LEFT, 14.0)
+	b.origin -= b.dir * 100.0  # as if it came from afar: FLOWN_PX does not hide it
+	for t: int in 6:
+		_a.step(_all)
+	check(b.stopped_by == "player" and _p.vitals.hp < 100, "an old swing takes nothing (%s)" % b.stopped_by)
 
 
 func _check_where() -> void:
