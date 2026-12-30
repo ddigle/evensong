@@ -40,11 +40,17 @@ const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
 const SPARK_NEAR_MISS: Color = Color(0.72, 0.86, 1.0)
-## A priest's shield took all of a blow (foe_held): sparks of its own violet (fx_shield_f01), PROVISIONAL (by eye): of this size, and so far from the
-## middle of the body: on its ring.
-const SPARK_HELD: Color = Color8(0xd3, 0xb4, 0xee)
-const HELD_SCALE: float = 0.5
+## A priest's shield took all of a blow (foe_held): SHARDS, bits of the picture of one that breaks (shield_break_f01: whole, then what is left of them), fly off
+## its ring, HELD_RIM_PX from the middle of the body, and lie in a light of its violet. PROVISIONAL (by eye): how far, how wide apart (radians) and how long;
+## fewer than fly off one that breaks (seven, to 14 px).
+const SHARD: Texture2D = preload("res://art/fable/skills/vfx/shield_break_f01.png")
+const SHARDS: Array[Array] = [[Rect2(121, 19, 4, 3), Rect2(168, 20, 3, 3)], [Rect2(116, 10, 3, 3), Rect2(139, 15, 3, 1)], [Rect2(97, 28, 3, 3), Rect2(140, 30, 1, 3)]]
+const HELD_LIGHT: Color = Color8(0xb4, 0x93, 0xcf)
+const HELD_LIGHT_SIZE: float = 0.5
 const HELD_RIM_PX: float = 7.0
+const HELD_FLY_PX: float = 9.0
+const HELD_SPREAD: float = 0.8
+const HELD_MS: int = 260
 ## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
 const RUN_UP: int = 28
 const HAMMER_SPARKS: int = 4
@@ -156,13 +162,13 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	return Config.HITSTOP_TICKS
 
 
-## A shield took all of a blow on the heretic with feet at `feet`: a spark on the shield's ring, `toward` (length 1) whoever struck, and the pose of the local
+## A shield took all of a blow on the heretic with feet at `feet`: shards fly off the shield's ring `toward` (length 1) whoever struck, and the pose of the local
 ## player whose blow by hand it was holds for half as long as one that bites. No number, no shake.
 static func foe_held(host: CanvasItem, feet: Vector2, toward: Vector2, by: int, how: HereticSim.Struck) -> void:
 	if not shown(host):
 		return
 	_live._count(&"foe_held")
-	_live._spark(feet - Vector2(0, BODY_UP) + toward * HELD_RIM_PX, SPARK_HELD, HELD_SCALE, feet)
+	_live._shards(feet, toward)
 	var me: Player = local_player()
 	var own: int = own_blow(me, feet, BODY_UP, by, how)
 	if own >= 0:
@@ -405,6 +411,22 @@ func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2
 	return s
 
 
+func _shards(feet: Vector2, toward: Vector2) -> void:
+	if not _room():
+		return
+	var way: Vector2 = toward if toward != Vector2.ZERO else Vector2.UP
+	for i: int in SHARDS.size():
+		var s: Shard = Shard.new()
+		s.look.assign(SHARDS[i])
+		s.feet = feet
+		s.way = way.rotated((i - 1) * HELD_SPREAD)
+		s.start = feet - Vector2(0, BODY_UP) + s.way * HELD_RIM_PX
+		add_child(s)
+		s._process(0.0)
+	if glow.is_valid():
+		glow.call(feet, float(BODY_UP), HELD_LIGHT, HELD_LIGHT_SIZE)
+
+
 ## `whose` HP changed by `amount`: added to its number of that tone that is still taking more (Number.takes), else a new one.
 func _number(whose: CanvasItem, feet: Vector2, up: int, amount: int, tone: int) -> void:
 	for c: Node in get_children():
@@ -491,6 +513,33 @@ class Spark:
 			frame = f
 			var left: float = 1.0 - float(age) / (Feel.SPARK_FRAMES * Feel.SPARK_FRAME_MS)
 			position = start + (fly * (1.0 - left * left)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
+
+
+## A bit off a shield that held (SHARDS): fast at first, half of it gone halfway.
+class Shard:
+	extends Sprite2D
+
+	var look: Array[Rect2] = []
+	var feet: Vector2 = Vector2.ZERO
+	var start: Vector2 = Vector2.ZERO
+	var way: Vector2 = Vector2.ZERO
+	var _born: int = Time.get_ticks_msec()
+
+	func _init() -> void:
+		texture = Feel.SHARD
+		region_enabled = true
+		centered = false
+		use_parent_material = true
+
+	func _process(_delta: float) -> void:
+		var gone: float = float(Time.get_ticks_msec() - _born) / Feel.HELD_MS
+		if gone >= 1.0:
+			queue_free()
+			return
+		region_rect = look[0 if gone < 0.5 else 1]
+		offset = -(region_rect.size / 2.0).floor()  # whole pixels
+		var left: float = 1.0 - gone
+		position = (start + way * Feel.HELD_FLY_PX * (1.0 - left * left)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
 
 
 ## One damage number, or a word (Galmuri9, UiText): rises easing out, fades at the end, goes.

@@ -189,7 +189,7 @@ func _check_falls() -> void:
 	p.free()
 
 
-## A blow a priest's shield took all of does not look like one that hurt: the shield flashes and not the body, a spark on its ring on the striker's side, his pose
+## A blow a priest's shield took all of does not look like one that hurt: the shield flashes and not the body, shards fly off its ring on the striker's side, his pose
 ## held for half as long, no number and no shake. One that gets through the rest of it looks as ever.
 func _check_held() -> void:
 	var d: WorldData = C.open_world(Vector2i(60, 40))
@@ -201,6 +201,16 @@ func _check_held() -> void:
 	var me: int = p.get_instance_id()
 	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
 	cam.target = p
+	var picture: Image = Feel.SHARD.get_image()
+	for bit: Array in Feel.SHARDS:
+		for look: Rect2 in bit:
+			var px: int = 0
+			for y: int in range(int(look.position.y), int(look.end.y)):
+				for x: int in range(int(look.position.x), int(look.end.x)):
+					var c: Color = picture.get_pixel(x, y)
+					px += 1 if c.a > 0.0 else 0
+					check(c.a == 0.0 or c.b > c.r and c.b > c.g, "a shard is violet through and through (%d, %d: %s)" % [x, y, c])
+			check(px >= 3, "and there is something of it at %s (%d px)" % [look, px])
 	for row: Array in [["his sword", Vector2(24, 0), me, HereticSim.Struck.BY_HAND, 2, Vector2.LEFT], ["his skill", Vector2(0, 24), me, HereticSim.Struck.HAND_SKILL, 3, Vector2.UP],
 			["his arrow", Vector2(-90, 0), me, HereticSim.Struck.AFAR, 0, Vector2.RIGHT], ["another's blow", Vector2(24, 0), me + 1, HereticSim.Struck.BY_HAND, 0, Vector2.INF]]:
 		var off_him: Vector2 = row[1]
@@ -223,12 +233,20 @@ func _check_held() -> void:
 		check(view.body.modulate == Color.WHITE and view.shield_fx.modulate == Heretic.SHIELD_FLASH, "%s: the shield flashes, not who is in it" % row[0])
 		check(_numbers().is_empty() and cam.felt() == 0.0 and view.rig.position == Vector2.ZERO, "%s: no number, no shake, it stands still" % row[0])
 		check_eq(p._hold, row[4], "%s: ticks his pose holds" % row[0])
-		var spark: Feel.Spark = _feel.get_child(0) as Feel.Spark if _feel.get_child_count() == 1 else null
-		if check(spark != null, "%s: one spark" % row[0]):
-			var off: Vector2 = spark.start - (h.pos - Vector2(0, Feel.BODY_UP))
-			var side: Vector2 = row[5]
-			check(spark.modulate == Feel.SPARK_HELD and off.length() <= Feel.HELD_RIM_PX + Config.FEEL_SCATTER_PX, "%s: the shield's own colour, at its ring" % row[0])
-			check(side == Vector2.INF or off.dot(side) > Feel.HELD_RIM_PX - Config.FEEL_SCATTER_PX, "%s: on his side of it (%s)" % [row[0], off])
+		var side: Vector2 = row[5]
+		var middle: Vector2 = h.pos - Vector2(0, Feel.BODY_UP)
+		check(_feel.get_child_count() == Feel.SHARDS.size() and _feel.get_children().all(func(n: Node) -> bool: return n is Feel.Shard), "%s: a few shards" % row[0])
+		for n: Node in _feel.get_children():
+			var bit: Feel.Shard = n as Feel.Shard
+			check(is_equal_approx(bit.start.distance_to(middle), Feel.HELD_RIM_PX) and (side == Vector2.INF or (bit.start - middle).dot(side) > 0.0),
+				"%s: off the ring on his side of it (%s)" % [row[0], bit.start - middle])
+			var from: Vector2 = bit.position
+			bit._born -= Feel.HELD_MS / 2
+			bit._process(0.0)
+			check((bit.position - from).dot(bit.way) > Feel.HELD_FLY_PX / 2.0, "%s: they fly off it" % row[0])
+			bit._born -= Feel.HELD_MS
+			bit._process(0.0)
+			check(bit.is_queued_for_deletion(), "%s: and are gone" % row[0])
 		for t: int in Config.HIT_FLASH_TICKS:
 			h.flash_ticks -= 1
 			view.show_sim(h)
