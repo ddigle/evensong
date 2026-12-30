@@ -93,6 +93,8 @@ class Visit:
 	var lamps_tonight: bool = false
 	## And the villagers go out to them too (LampHelp).
 	var lamps_together: bool = false
+	## They said nothing yet of their going out from the next such evening on: whoever he meets first does.
+	var lamps_promised: bool = false
 	var _lamps_told: int = -1
 	## The side deer cross the fields from tomorrow (DeerHerd.side_of; -1: none do): the innkeeper has a word for it, or the farmer until she lives here.
 	var deer_tomorrow: int = -1
