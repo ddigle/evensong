@@ -232,11 +232,22 @@ func _check_waits() -> void:
 		check_eq(standing(w), TIER_PLOTS[1], "gone: it stands")
 	var beside: Array[Vector2] = [Arena.spawn_feet(c + Vector2i(-1, 0))]
 	check_eq(Village.raise_edits(d, 1, beside).size(), Village.raise_edits(d, 1).size(), "a creature beside it does not hold it up")
-	var drop: WorldData.Drop = WorldData.Drop.new(d.new_drop_id(), &"stone_a", 1, 0, c * Config.TILE + Vector2i(8, 8))
-	EditLog.apply_to_data(d, EditLog.WorldEdit.drop_put(drop))
-	NewWorldsTest.put(d, Village.raise_edits(d, 1))
-	check_eq(standing(d), rest, "an item dropped there: the inn waits")
-	EditLog.apply_to_data(d, EditLog.WorldEdit.drop_remove(drop.id))
+	# What lies there does not keep a neighbour away for good: it is by the house then, all of it, where one can walk to it.
+	var heap: WorldData = oak()
+	for at: Vector2i in Village.layout_of(heap).plot(&"smithy").cells + Village.layout_of(heap).plot(&"inn").cells:
+		EditLog.apply_to_data(heap, EditLog.WorldEdit.drop_put(WorldData.Drop.new(heap.new_drop_id(), &"stone_a", 2, 0,
+			(Village.origin_of(heap) + at) * Config.TILE + Vector2i(8, 8))))
+	var lay: int = heap.drops.size()
+	NewWorldsTest.put(heap, Village.raise_edits(heap, 1))
+	check_eq(standing(heap), TIER_PLOTS[1], "items dropped there: the houses rise all the same")
+	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(heap, Aim.feet_cell(AltarMove.slot_feet(heap.altar_rect, heap)[0]))
+	var lost: Array[String] = []
+	for id: int in heap.drop_ids():
+		var at: Vector2i = heap.drops[id].cell()
+		if heap.drops[id].count != 2 or not walk.has(at) or Village.keeps_clear(heap, at):
+			lost.append("%s walk=%s clear=%s" % [at - Village.origin_of(heap), walk.has(at), Village.keeps_clear(heap, at)])
+	check(lay > 30 and heap.drops.size() == lay and lost.is_empty(), "and the %d things lie beside them, on no plot nor way (%s)" % [lay, lost])
+	NewWorldsTest.put(d, Village.raise_edits(d, 1, on))
 	for p: int in [WorldData.PLACEABLE_BAG, WorldData.PLACEABLE_MERCHANT, WorldData.PLACEABLE_ALTAR]:
 		d.set_value(WorldData.Layer.PLACEABLE, c, p)
 		check(Village.raise_edits(d, 1).is_empty(), "placeable %s there: it waits" % WorldData.PLACEABLE_NAMES[p])

@@ -34,6 +34,8 @@ const KIND_NAMES: Dictionary[String, int] = {"none": Kind.NONE, "front": Kind.FR
 const RAISE_RETRY_TICKS: int = 60
 ## A plot found waiting more than this many of those times running is told to the player (somebody passing over it is not). PROVISIONAL (not in docs).
 const WAIT_NOTE_TRIES: int = 5
+## IMPL: so many cells are looked at for a place for what lies on a plot (_beside).
+const BESIDE_CELLS: int = 400
 
 ## The village a world made now gets (GameWorld.generate). --no-village and the test runner set Kind.NONE: tests place things on tiles of the plain
 ## surface and set a village where they are about one.
@@ -509,7 +511,8 @@ static func waiting_plots(data: WorldData, tier: int) -> Array[StringName]:
 
 ## The edits that raise every plot due at altar tier `tier` that nothing is in the way of now, a whole plot or none of it (_clear). `bodies`: the feet of
 ## everyone on the surface (players, heretics, creatures); `players`: the players' alone (none may be walled in); `predicted`: those whose
-## own machine walks them ahead of the host (a session's clients: Building.clear_of_others). The data is read, not written.
+## own machine walks them ahead of the host (a session's clients: Building.clear_of_others). What lies on its ground moves aside (_beside). The data is
+## read, not written.
 static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [], players: Array[Vector2] = [],
 		predicted: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
@@ -527,6 +530,20 @@ static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [],
 			cells.append(o + c)
 		if not _clear(data, cells, going_up, bodies, players, predicted, spots):
 			continue
+		var moved: Array[EditLog.WorldEdit] = []
+		var lie: int = 0
+		for id: int in data.drop_ids():
+			if not cells.has(data.drops[id].cell()):
+				continue
+			lie += 1
+			var to: Vector2i = _beside(data, data.drops[id].cell())
+			if to != Walls.NO_CELL:
+				var drop: WorldData.Drop = data.drops[id].copy()
+				drop.pos = to * Config.TILE + Vector2i(Config.TILE, Config.TILE) / 2
+				moved.append(EditLog.WorldEdit.drop_put(drop))
+		if moved.size() < lie:
+			continue
+		out.append_array(moved)
 		for c: Vector2i in cells:
 			going_up[c] = true
 			if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_VILLAGE:
@@ -534,16 +551,48 @@ static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [],
 	return out
 
 
+## Where what lies on plot cell `c` goes as the house rises: the nearest ground one walks to from there that is no plot's and on nobody's way, and no
+## corner that the houses shut in (NO_CELL: none about).
+static func _beside(data: WorldData, c: Vector2i) -> Vector2i:
+	var seen: Dictionary[Vector2i, bool] = {c: true}
+	var next: Array[Vector2i] = [c]
+	while not next.is_empty() and seen.size() < BESIDE_CELLS:
+		var from: Vector2i = next.pop_front()
+		for way: Vector2i in [Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP] as Array[Vector2i]:
+			var to: Vector2i = from + way
+			if seen.has(to) or not data.in_bounds(to) or Movement.is_blocked(data, to):
+				continue
+			if not keeps_clear(data, to) and [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE_FLOOR].has(data.get_value(WorldData.Layer.PLACEABLE, to)) \
+					and _opens(data, to):
+				return to
+			seen[to] = true
+			next.append(to)
+	return Walls.NO_CELL
+
+
+## Whether one gets away from cell `c` with every plot built on: more than a yard's worth of ground is walked to from it.
+static func _opens(data: WorldData, c: Vector2i) -> bool:
+	var seen: Dictionary[Vector2i, bool] = {c: true}
+	var next: Array[Vector2i] = [c]
+	while not next.is_empty() and seen.size() < BESIDE_CELLS:
+		var from: Vector2i = next.pop_front()
+		for way: Vector2i in [Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP] as Array[Vector2i]:
+			var to: Vector2i = from + way
+			if not seen.has(to) and data.in_bounds(to) and not Movement.is_blocked(data, to) and plot_at(data, to) == null:
+				seen[to] = true
+				next.append(to)
+	return seen.size() >= BESIDE_CELLS
+
+
 ## Whether the plot of map cells `cells` may stand now: only village floor on them (no death bag, merchant or altar; no front of a wall or door
-## built above it before keeps_clear, either), no drop, no feet of `bodies` nor of a
+## built above it before keeps_clear, either), no feet of `bodies` nor of a
 ## spot where players appear (`spots`; an altar moved beside it), the clearance from `predicted`, and nobody walled in by it and
 ## `going_up`: no such spot, no player, not the merchant (Building.seals, Merchant.reachable).
 static func _clear(data: WorldData, cells: Array[Vector2i], going_up: Dictionary[Vector2i, bool], bodies: Array[Vector2],
 		players: Array[Vector2], predicted: Array[Vector2], spots: Array[Vector2]) -> bool:
 	for c: Vector2i in cells:
 		var p: int = data.get_value(WorldData.Layer.PLACEABLE, c)
-		if (p != WorldData.PLACEABLE_VILLAGE_FLOOR and p != WorldData.PLACEABLE_VILLAGE) or not data.drops_at(c).is_empty() \
-				or Walls.is_face(data, c):
+		if (p != WorldData.PLACEABLE_VILLAGE_FLOOR and p != WorldData.PLACEABLE_VILLAGE) or Walls.is_face(data, c):
 			return false
 		var px: Rect2 = Rect2(Vector2(c * Config.TILE), Vector2(Config.TILE, Config.TILE))
 		for list: Array[Vector2] in [bodies, players, spots] as Array[Array]:
