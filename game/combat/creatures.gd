@@ -688,7 +688,6 @@ func hit(c: CreatureSim, amount: int, by: int) -> bool:
 		return false
 	c.hp = maxi(c.hp - amount, 0)
 	c.hurt_by = by
-	c.hurt_cast = false
 	c.flash_ticks = Config.HIT_FLASH_TICKS
 	count("hits")
 	if c.hp == 0:

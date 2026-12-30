@@ -33,17 +33,18 @@ func _check_whose() -> void:
 	var me: int = p.get_instance_id()
 	var near: Vector2 = AT + Vector2(20, 0)
 	var far: Vector2 = AT + Vector2(90, 0)
-	for row: Array in [[RigData.Anim.SWORD, 2, near, me, Feel.Whose.BY_HAND, "his sword"], [RigData.Anim.SWORD, 2, near, -1, Feel.Whose.BY_HAND, "a sword beside it, on a guest's machine"],
+	for row: Array in [[RigData.Anim.SWORD, 60, far, me, Feel.Whose.BY_HAND, "his sword", HereticSim.Struck.BY_HAND], [RigData.Anim.SWORD, 2, near, -1, Feel.Whose.BY_HAND, "a sword beside it, on a guest's machine"],
 			[RigData.Anim.SWORD, 2, near, me + 1, Feel.Whose.OTHERS, "another's blow as he swings"], [RigData.Anim.SWORD, 2, near, 0, Feel.Whose.OTHERS, "nobody's blow"],
 			[RigData.Anim.SWORD, 60, near, -1, Feel.Whose.OTHERS, "long after his swing"], [RigData.Anim.BOW, 2, near, me, Feel.Whose.FROM_AFAR, "his arrow, however near"],
-			[RigData.Anim.BOW, 20, far, me, Feel.Whose.FROM_AFAR, "his arrow"], [RigData.Anim.PICKAXE, 59, far, me, Feel.Whose.FROM_AFAR, "his rocks from above"],
+			[RigData.Anim.BOW, 20, far, me, Feel.Whose.FROM_AFAR, "his arrow"], [RigData.Anim.PICKAXE, 59, far, me, Feel.Whose.FROM_AFAR, "his rocks from above"], [RigData.Anim.PICKAXE, 2, near, me, Feel.Whose.FROM_AFAR, "and as he swings beside them"],
 			[RigData.Anim.MAGIC, 20, far, -1, Feel.Whose.OTHERS, "a guest's machine that knows of none of his there"]]:
 		p._land_anim = row[0]
 		p._land_age = row[1]
 		var feet: Vector2 = row[2]
 		var by: int = row[3]
-		check_eq(Feel.whose_blow(p, feet, Feel.BODY_UP, by, false), row[4], str(row[5]))
-	check_eq(Feel.whose_blow(p, far, Feel.BODY_UP, me, true), Feel.Whose.BY_CAST, "a choice skill's")
+		var how: HereticSim.Struck = row[6] if row.size() > 6 else HereticSim.Struck.AFAR
+		check_eq(Feel.whose_blow(p, feet, Feel.BODY_UP, by, how), row[4], str(row[5]))
+	check_eq(Feel.whose_blow(p, near, Feel.BODY_UP, me, HereticSim.Struck.CAST), Feel.Whose.BY_CAST, "a choice skill's")
 	p.free()
 	check(Feel.jitter(Config.HITSTOP_FAR_TICKS).length() == 2.0 and Feel.jitter(Config.HITSTOP_TICKS).length() == 1.0 and Feel.jitter(0) == Vector2.ZERO, "wide, then narrow, then still")
 	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera

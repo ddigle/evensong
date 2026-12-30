@@ -67,7 +67,7 @@ func _strike(p: Player, spot: Vector2, kill: bool, at: int, name: String) -> int
 	var foes: Array[HereticSim] = []
 	for i: int in _foes:
 		var h: HereticSim = a.spawn_heretic(spot + Vector2(_far, 14.0 * (i - (_foes - 1) / 2.0)), HereticSim.KNIFE)
-		h.hp = 1 if kill else h.max_hp() * 4 / 5
+		h.hp = 1 if kill else h.max_hp()
 		foes.append(h)
 		a.casts.note(p.get_instance_id(), h)
 	p.test_aim = Vector2(_far, 0)

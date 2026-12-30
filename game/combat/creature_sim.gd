@@ -59,7 +59,7 @@ var clock: int = 0
 var flash_ticks: int = 0
 ## HereticSim's.
 var hurt_by: int = -1
-var hurt_cast: bool = false
+var hurt_how: HereticSim.Struck = HereticSim.Struck.AFAR
 ## M11b: it came down in the rare zone and stays in it (Creatures.can_walk). A test flag's creature is not bound.
 var bound: bool = false
 ## M11b: a snare holds it where it stands for this many ticks more (Capture.begin), thrown from this point (the rope is drawn to it).

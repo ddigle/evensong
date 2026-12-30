@@ -118,7 +118,8 @@ static func shown(host: CanvasItem) -> bool:
 ## shows only its number). `up` = how far up its body's middle is (the spark), `head` how far up its number starts (above
 ## its HP bar). `warded` (2-3): the saint's pool halved it (a grey number). Returns the hit pause's length (syncs) for the view's shake.
 static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, poison: bool, up: int = BODY_UP,
-		head: int = FOE_HEAD_UP, boss: bool = false, warded: bool = false, kind: Element.Foe = Element.Foe.HERETIC, by: int = -1, cast: bool = false) -> int:
+		head: int = FOE_HEAD_UP, boss: bool = false, warded: bool = false, kind: Element.Foe = Element.Foe.HERETIC, by: int = -1,
+		how: HereticSim.Struck = HereticSim.Struck.AFAR) -> int:
 	if not shown(host) or amount <= 0:
 		return 0
 	if poison and not killed:
@@ -126,7 +127,7 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		return 0
 	_live._count(&"boss_hit" if boss else &"foe_hit")
 	var me: Player = local_player()
-	var whose: Whose = whose_blow(me, feet, up, by, cast)
+	var whose: Whose = whose_blow(me, feet, up, by, how)
 	var mine: bool = whose != Whose.OTHERS
 	var foe: Element.Foe = Element.Foe.BOSS if boss else kind
 	_live._spark(feet - Vector2(0, up), spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE, 1.0, feet)
@@ -148,15 +149,19 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	return Config.HITSTOP_TICKS
 
 
-## Whose a blow on the foe at `feet` was, for the local player `me`; `by` and `cast`: HereticSim's hurt_by and hurt_cast.
-static func whose_blow(me: Player, feet: Vector2, up: int, by: int, cast: bool) -> Whose:
+## Whose a blow on the foe at `feet` was, for the local player `me`; `by` and `how`: HereticSim's hurt_by and hurt_how. Not told
+## (`by` < 0), one that stands by him as he strikes with what he holds is his.
+static func whose_blow(me: Player, feet: Vector2, up: int, by: int, how: HereticSim.Struck) -> Whose:
 	if me == null or by >= 0 and by != me.get_instance_id():
 		return Whose.OTHERS
-	if me.struck_within(Config.OWN_HIT_TICKS) and (by > 0 or me.sim_position.distance_to(feet) <= Config.OWN_HIT_REACH_PX + (up - BODY_UP)):
-		return Whose.BY_HAND
 	if by < 0:
-		return Whose.OTHERS
-	return Whose.BY_CAST if cast else Whose.FROM_AFAR
+		return Whose.BY_HAND if me.struck_within(Config.OWN_HIT_TICKS) and me.sim_position.distance_to(feet) <= Config.OWN_HIT_REACH_PX + (up - BODY_UP) else Whose.OTHERS
+	match how:
+		HereticSim.Struck.BY_HAND:
+			return Whose.BY_HAND
+		HereticSim.Struck.CAST:
+			return Whose.BY_CAST
+	return Whose.FROM_AFAR
 
 
 ## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.

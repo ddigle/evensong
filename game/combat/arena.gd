@@ -400,6 +400,8 @@ static var _place_terrain: PackedByteArray = PackedByteArray()
 var threat_on: bool = false
 ## A paladin is up on this map (as of its last step): he holds the foes, so the miner's blows draw no more than another's (damage_threat).
 var paladin_stands: bool = false
+## View only (HereticSim.hurt_how): how the blows of now are struck; whoever strikes with what he holds, or a choice skill, says so and puts it back.
+var striking: HereticSim.Struck = HereticSim.Struck.AFAR
 ## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
 var foes_met: int = 0
 var bursts: Array[Burst] = []
@@ -1780,7 +1782,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	h.hurt_by = by
-	h.hurt_cast = false
+	h.hurt_how = striking
 	count("heretic_hits")
 	if logging:
 		var r: Hit = Hit.new()
@@ -2102,6 +2104,7 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 	count("creature_hits")
 	casts.note(by, c)
 	var died: bool = herd.hit(c, amount, by)
+	c.hurt_how = striking
 	if logging and amount > 0:  # arrow_on leaves nothing to take of one at its last HP
 		var r: Hit = Hit.new()  # M11c: the host's log and counters (SessionHost._flush_hits)
 		r.creature = c.kind
@@ -2147,6 +2150,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	count("player_attacks")
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
+		striking = HereticSim.Struck.BY_HAND
 		var thief: bool = Thief.blades(p, item)
 		var firm: bool = not thief or Thief.second(p.skills)  # his first blade of two neither staggers nor pushes
 		var struck: Array[HereticSim] = []
@@ -2184,6 +2188,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		var rect: Rect2i = shrine_rect()
 		if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, a.reach, a.arc_deg, p.action_cell):
 			edits.append_array(damage_shrine(Element.blow(dmg, element, Element.Foe.SHRINE)))
+		striking = HereticSim.Struck.AFAR
 		edits.append_array(_melee_ash_shrines(p.sim_position, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.SHRINE),
 			p.action_cell))  # 2-3
 		return edits
@@ -2341,6 +2346,7 @@ func pull(h: HereticSim, pid: int, ticks: int) -> void:
 ## `p` (_push). No world edit. Shows a slam burst. Returns how many it hit.
 func slam(p: Player, radius: float, damage: int, push: float) -> int:
 	var n: int = 0
+	striking = HereticSim.Struck.BY_HAND
 	for h: HereticSim in heretics:
 		if not h.alive():
 			continue
@@ -2372,6 +2378,7 @@ func slam(p: Player, radius: float, damage: int, push: float) -> int:
 				boss.sim.pos += (boss.sim.pos - p.sim_position).normalized() * push
 		for i: int in boss.pillars_in_circle(p.sim_position, radius):
 			boss.blow(i, p.get_instance_id(), BossFight.miner_blow(p, &""))
+	striking = HereticSim.Struck.AFAR
 	add_burst(BurstKind.SLAM, p.sim_position, radius, 0, p.get_instance_id())
 	count("slams")
 	count("slam_hits", n)
@@ -2544,6 +2551,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 		kind: int, edits: Array[EditLog.WorldEdit], reels: bool = true) -> int:
 	var dir: Vector2 = Combat.aim_vector(aim)
 	var n: int = 0
+	striking = HereticSim.Struck.BY_HAND
 	for h: HereticSim in heretics:
 		if not h.alive():
 			continue
@@ -2579,6 +2587,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 	if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, reach, arc_deg, p.action_cell):
 		edits.append_array(damage_shrine(damage))
 	edits.append_array(_melee_ash_shrines(p.sim_position, dir, reach, arc_deg, damage, p.action_cell))  # 2-3
+	striking = HereticSim.Struck.AFAR
 	if kind >= 0:
 		show_arc(kind, p, aim, reach, arc_deg)
 	count("skill_melee")
@@ -4128,7 +4137,9 @@ func dig_roots(p: Player, item: StringName, target: Vector2i) -> int:
 				or not Combat.line_clear(data, Combat.body_point(p.sim_position), Combat.body_point(h.pos)):
 			continue
 		add_burst(BurstKind.ROOT_DUG, h.pos, float(Config.TILE), 0, p.get_instance_id())
+		striking = HereticSim.Struck.BY_HAND
 		hit_heretic(h, h.num_i("dig_damage"), p.get_instance_id())
+		striking = HereticSim.Struck.AFAR
 		n += 1
 	count("roots_dug", n)
 	return n

@@ -374,6 +374,7 @@ func step(players: Array[Player] = []) -> void:
 	clock += 1
 	if list.is_empty():
 		return
+	var a: Arena = _arena.get_ref()
 	var going: Array[Cast] = []
 	for c: Cast in list:
 		c.age += 1
@@ -385,7 +386,9 @@ func step(players: Array[Player] = []) -> void:
 				c.spots[i] = now_at  # the star follows
 		while c.done < c.spots.size() and c.age >= c.lands_at(c.done):
 			c.done += 1
+			a.striking = HereticSim.Struck.BY_HAND if c.skill == Skills.UPHEAVAL and c.done == 1 else HereticSim.Struck.CAST  # the pickaxe itself strikes the ground
 			_land(c, c.spots[c.done - 1])
+			a.striking = HereticSim.Struck.AFAR
 			_raise(c, players)
 		if c.age < c.over_at():
 			going.append(c)
@@ -499,7 +502,6 @@ func _on_heretic(c: Cast, at: Vector2, h: HereticSim) -> void:
 		a.count("roots_dug")
 	var leaves: bool = h.state == HereticSim.State.RETURN  # the taunt's rule: one that walks home does not turn
 	a.hit_heretic(h, maxi(h.num_i("dig_damage"), c.damage) if digs else c.damage, c.owner_id)
-	h.hurt_cast = true
 	if not h.alive():
 		return
 	a.shove(h, _away(c, at, h.pos), _throws(c), c.damage, c.owner_id)
@@ -520,7 +522,6 @@ func _on_creature(c: Cast, at: Vector2, q: CreatureSim) -> void:
 		return
 	# R91: the archer's own leave a rare one that a snare could take alive, as his arrows do
 	a.hit_creature(q, Arena.arrow_on(q, c.damage) if c.skill in [Skills.STAR_RAIN, Skills.SPIRIT_HERD] else c.damage, c.owner_id)
-	q.hurt_cast = true
 	if q.alive():
 		a.shove_creature(q, _away(c, at, q.pos), _throws(c), c.damage, c.owner_id)
 		a.herd.stun(q, Skills.num_i(c.skill, "stun_ticks"))
@@ -536,7 +537,6 @@ func _on_leader(c: Cast) -> void:
 		f.poison(c.damage, Skills.num_i(c.skill, "poison_boss_ticks"), c.owner_id)
 		return
 	f.hit(c.damage, c.owner_id)
-	f.sim.hurt_cast = true
 	f.slow(Skills.num_i(c.skill, "slow_pct"), Skills.num_i(c.skill, "slow_ticks"))
 	if Skills.num_i(c.skill, "taunt_ticks") > 0 and f.sim.alive():
 		f.pull(c.owner_id, Skills.num_i(c.skill, "taunt_ticks"))

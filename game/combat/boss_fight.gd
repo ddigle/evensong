@@ -1314,7 +1314,7 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 	sim.hp -= taken
 	sim.flash_ticks = Config.BOSS_FLASH_TICKS
 	sim.hurt_by = by
-	sim.hurt_cast = false
+	sim.hurt_how = arena().striking
 	count("boss_hits")
 	count("boss_damage", dealt)
 	_did(by, FightRecord.Did.HITS)
