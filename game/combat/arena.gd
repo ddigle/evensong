@@ -323,6 +323,8 @@ var procession: Procession = null
 var runner: Runner = null
 ## The first dungeon's (WorldRules.setup_arena): who carries a load there once a day; he comes only where a day is given him (Hauler.give).
 var hauler: Hauler = null
+## The surface's (as procession): who keep its small shrines.
+var watch: ShrineWatch = null
 var _way_maps: Dictionary[Vector2i, WayMap] = {}
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main).
 var tricks_on: bool = false
@@ -780,7 +782,7 @@ func leave_by_day(players: Array[Player]) -> int:
 	var hounds: int = 0  # on their way, still in one
 	var shown: Array[Rect2] = _pictures(players)
 	for h: HereticSim in heretics:
-		if not h.alive() or h.has_target or h.state not in [HereticSim.State.IDLE, HereticSim.State.RETURN]:
+		if not h.alive() or h.has_target or h.keeper or h.state not in [HereticSim.State.IDLE, HereticSim.State.RETURN]:
 			continue
 		var in_sight: bool = _in_picture(h.pos, shown)
 		if h.kind == HereticSim.HOUND:
@@ -884,8 +886,8 @@ static func _ranked_first(a: Array, b: Array) -> bool:
 func alive_heretics() -> int:
 	var n: int = 0
 	for h: HereticSim in heretics:
-		if h.alive() and not (h.praying and chapel != null) and not (mark != null and h == mark.foe) and not h.laden:
-			n += 1  # those at prayer in their room, the elite of the day and who carries the load leave the rest of the dungeon as it was
+		if h.alive() and not (h.praying and chapel != null) and not (mark != null and h == mark.foe) and not h.laden and not h.keeper:
+			n += 1  # those at prayer in their room, the elite of the day, who carries the load and who keep a shrine leave the rest of the dungeon as it was
 	return n
 
 
@@ -974,6 +976,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			roamers.step(self, players)
 		if mark != null:
 			mark.step(self, players)
+		if watch != null and _spreading():
+			watch.step(self, players)
 		if procession != null:
 			edits.append_array(procession.step(self, players))
 			if procession.priest != null:
@@ -1122,6 +1126,8 @@ func on_emptied() -> void:
 		roamers.emptied()
 	if hauler != null:
 		hauler.emptied(self)
+	if watch != null:
+		watch.emptied()
 	if tomb != null:
 		tomb.emptied()
 	for h: HereticSim in heretics:
@@ -3231,8 +3237,10 @@ func damage_ash_shrine(i: int, amount: int) -> Array[EditLog.WorldEdit]:
 	if not _spreading():
 		return [] as Array[EditLog.WorldEdit]
 	var before: int = spread.stat("shrine_hits")
-	var edits: Array[EditLog.WorldEdit] = spread.damage(i, amount)
+	var edits: Array[EditLog.WorldEdit] = spread.damage(i, watch.through(i, amount) if watch != null else amount)
 	if spread.stat("shrine_hits") > before:
+		if watch != null:
+			watch.struck(self, i)
 		count("ash_shrine_hits")
 		if logging and edits.is_empty():
 			shot_events.append(NetProtocol.ash_shrine_of(spread.sources[i], now))  # 2-4a: still standing (its break goes out as the edits)

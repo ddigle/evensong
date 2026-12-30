@@ -901,6 +901,12 @@ func _check_everybodys() -> void:
 	elite.elite = true
 	a.hit_heretic(elite, 100000, 0)
 	check(c.has(&"elite_down") and c.progress_of(&"paladin_elite") == 0, "an elite that fell to nobody's blow: everybody's, not the paladin's")
+	# A world that had counted past what a row asks for now has it.
+	var heal: int = Collection.number_of(&"cleric_heal")
+	c.put_count(heal, Collection._need(heal) + 50)
+	c.put_count(Collection.number_of(&"herbalist_throw"), Collection._need(Collection.number_of(&"herbalist_throw")) - 1)
+	c.settle([d, null] as Array[WorldData])
+	check(c.has(&"cleric_heal") and not c.has(&"herbalist_throw"), "counted past it before: registered; one short: not")
 	# A ruin and the favours are read from the world, also those from before there were such rows; a surface alone is enough.
 	d.progress = WorldProgress.new()
 	d.progress.tales = {&"farmer": 3, &"smith": 1}

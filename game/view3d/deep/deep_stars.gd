@@ -22,7 +22,7 @@ func _init() -> void:
 	multimesh.instance_count = MOST
 	multimesh.visible_instance_count = 0
 	var look: ShaderMaterial = DeepLook.material("sense")
-	look.render_priority = 3  # over the warnings' (DeepWarn)
+	look.render_priority = 4  # over the warnings' (DeepWarn)
 	material_override = look
 
 

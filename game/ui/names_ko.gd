@@ -150,8 +150,8 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"first_rare_essence": "포획 세 번", &"hunted_ten": "사냥 열 마리",
 	&"paladin_purify": "정화 이백 칸", &"paladin_taunt": "도발 서른", &"paladin_elite": "정예 셋",
 	&"miner_dig": "채굴 육백 칸", &"miner_iron": "철 여덟 칸", &"miner_slam": "땅 울리기 서른",
-	&"cleric_heal": "치유 삼백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
-	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 스물",
+	&"cleric_heal": "치유 일백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
+	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 여덟",
 	&"crops_reaped": "작물 스무 칸", &"elite_down": "첫 정예", &"shrine_broken": "무너진 사당", &"favours_done": "부탁 다섯 번",
 	&"star_found": "별똥별", &"dishes_made": "음식 셋", &"called_down": "다시 부른 보스",
 	&"paladin_cleanse": "정화 열두 번", &"paladin_corrupted": "타락한 정예 셋", &"miner_pillar": "기둥 셋", &"miner_root": "뿌리 열",
@@ -160,7 +160,7 @@ const ENTRIES: Dictionary[StringName, String] = {
 }
 const PAGE_ALL: String = "공용"
 ## The captured creatures that live in the altar's light (VillageBeasts).
-const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미", &"hare": "토끼"}
+const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미", &"hare": "토끼", &"fawn": "새끼 사슴"}
 const STROKE: String = "쓰다듬기"
 ## F at the smith's new grindstone (VillageTales): with what is in hand, and when it has nothing to do for that. PROVISIONAL words.
 const HONE: String = "손질하기 · {item}"
@@ -1051,6 +1051,13 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## Deer cross the fields today (DeerHerd). PROVISIONAL words.
 const DEER_PASS: String = "사슴 떼가 {way} 들을 지나갑니다 · 해 질 녘이면 떠납니다"
+## A young one stayed behind (LostFawn): as it does, as he strokes it and it comes, as it waits for him, as it is with them again, as they are gone before
+## that. PROVISIONAL words.
+const FAWN_STAYED: String = "사슴 떼가 옮겨 간 자리에 새끼 하나가 남았습니다 · {way} 들"
+const FAWN_COMES: String = "새끼 사슴이 따라옵니다 · 떼가 보이는 데까지 함께 가세요"
+const FAWN_WAITS: String = "새끼 사슴이 멈춰서 기다립니다"
+const FAWN_HOME: String = "새끼 사슴이 떼에 돌아갔습니다 · 오늘 이 떼는 다가가도 놀라지 않습니다"
+const FAWN_GOES_ON: String = "사슴 떼가 들을 떠납니다 · 새끼 사슴이 그 뒤를 따라갑니다"
 ## A villager's word the day before (VillagerTalk.Visit.tells_of_deer). PROVISIONAL words.
 const DEER_TOMORROW: String = "밤새 {way}에서 사슴 우는 소리가 났어요. 내일 해가 뜨면 떼가 그쪽 들로 들어오겠네요."
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
@@ -1204,6 +1211,10 @@ static func deer_tomorrow(side: int) -> String:
 
 static func deer_pass(way: Vector2) -> String:
 	return DEER_PASS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+static func fawn_stayed(way: Vector2) -> String:
+	return FAWN_STAYED.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func tale_new(id: StringName, way: Vector2) -> String:
@@ -1624,6 +1635,7 @@ const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
 ## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
+const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
 const PACK_HOWLS: String = "대장이 울부짖습니다 · 뒤에서 무리가 더 옵니다"
 ## It fell: the way to the room its pack came from; one of those rooms purified, and the last of them (Roamers; 임시 글).
 const PACK_DEN: String = "무리의 굴: {at} · 그 방의 바닥을 정화하면 다시 나오지 않습니다"
@@ -1646,11 +1658,11 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS,
 	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE,
 	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET,
-	NetProtocol.Note.DEER_PASS: DEER_PASS}
+	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES}
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
-	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS]
+	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS, NetProtocol.Note.SHRINE_CRIES]
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}

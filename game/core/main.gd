@@ -400,6 +400,8 @@ var _tracks_for: Array = []
 var _beasts_met: bool = false  # they were stepped once: whoever comes from then on is new
 ## The hare of the first dungeon, or of the village it was brought to (step_hare).
 var hare: LostHare = LostHare.new()
+## The young deer that stayed behind (step_fawn).
+var fawn: LostFawn = LostFawn.new()
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
@@ -758,6 +760,7 @@ func _physics_process(delta: float) -> void:
 	_say_arrows()
 	step_beasts()
 	step_hare()
+	step_fawn()
 	_name_one()
 	step_tracks()
 	NamesKo.road_on = _in_session() or arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on
@@ -1339,11 +1342,12 @@ func pick_up() -> bool:
 		if stroked != null:
 			beasts.stroke(stroked)
 		else:
-			stroked = hare.me
-			var sat: bool = not hare.is_out()
-			hare.stroke(maxi(sky_day(), 0))
-			if sat and hare.is_out() and hud != null:
-				hud.note(NamesKo.HARE_COMES, Config.NOTE_GOAL_MS)
+			var its: LostHare = _small_one(player, cell)
+			stroked = its.me
+			var sat: bool = not its.is_out()
+			its.stroke(maxi(sky_day(), 0))
+			if sat and its.is_out() and hud != null:
+				hud.note(NamesKo.FAWN_COMES if its == fawn else NamesKo.HARE_COMES, Config.NOTE_GOAL_MS)
 		Sfx.play(&"stroke", stroked.sim.pos)  # by day what glows on it hardly shows
 		return true
 	if does == FKey.Does.TOMB:
@@ -1483,7 +1487,12 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	var things: Dictionary[Vector2i, StringName] = {}
 	if world != null and world.village != null:
 		things = world.village.tale_tiles
-	return FKey.press(p, cell, folk, beasts, things, hare, lamp_evening)
+	return FKey.press(p, cell, folk, beasts, things, _small_one(p, cell), lamp_evening)
+
+
+## The young deer if F by player `p` on tile `cell` is for it, else the hare.
+func _small_one(p: Player, cell: Vector2i) -> LostHare:
+	return fawn if FKey.strokes_hare(p, cell, fawn) else hare
 
 
 ## F at the smith's new grindstone (VillageTales.hone): what is in hand does not wear for its next uses, as after the blow at the anvil. Once a day, in a
@@ -2589,8 +2598,9 @@ func _name_one() -> void:
 		tags.append(pilgrim.view.tag)
 	if beasts != null:
 		tags.append_array(beasts.tags())
-	if hare.me != null and is_instance_valid(hare.me.tag):
-		tags.append(hare.me.tag)
+	for its: LostHare in [hare, fawn] as Array[LostHare]:
+		if its.me != null and is_instance_valid(its.me.tag):
+			tags.append(its.me.tag)
 	var best: HeadName = _f_name()
 	if best != null:
 		HeadName.only(tags, best)
@@ -2609,8 +2619,8 @@ func _f_name() -> HeadName:
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var who: StringName = FKey.villager(player, cell, folk)
 	var creature: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
-	if creature == null and FKey.strokes_hare(player, cell, hare):
-		creature = hare.me
+	if creature == null and FKey.strokes_hare(player, cell, _small_one(player, cell)):
+		creature = _small_one(player, cell).me
 	var does: FKey.Does = FKey.Does.NOTHING if who.is_empty() and creature == null else _pressed(player, cell)
 	if revive_wins(player, does):
 		_f_left = 0
@@ -2744,6 +2754,35 @@ func step_hare() -> void:
 			hud.note(NamesKo.HARE_LOST, Config.NOTE_GOAL_MS)
 	else:
 		hare.rest()
+
+
+## One tick of the young deer that stayed behind (LostFawn), while the surface is shown; not in a session.
+func step_fawn() -> void:
+	var w: GameWorld = current_world()
+	var a: Arena = arenas.get(Config.MAP_SURFACE)
+	if _in_session() and fawn.me != null:  # opened to others with it here
+		fawn.rest()
+		if a != null and a.herd != null:
+			a.herd.deer.trusts = false
+	if w == null or w.data == null or not w.visible or w.data.map_id != Config.MAP_SURFACE or _in_session() or a == null or a.herd == null:
+		return
+	var feet: Vector2 = player.sim_position if player.data == w.data and player.vitals.alive() else Vector2.INF
+	var word: LostFawn.Word = fawn.step(w.entities, w.data, a.herd, feet, Meal.foes_by(player, a), players_on(Config.MAP_SURFACE))
+	if hud == null:
+		return
+	match word:
+		LostFawn.Word.STAYED:
+			var its: LostFawn = fawn
+			hud.note_while(func() -> String:
+				var way: Vector2 = its.seat - player.sim_position
+				var here: bool = its.alone and not its.is_out() and not its.home and player.data == w.data
+				return NamesKo.fawn_stayed(way) if here and way.length() > DEER_SEEN_PX else "")
+		LostFawn.Word.WAITS:
+			hud.note(NamesKo.FAWN_WAITS, Config.NOTE_GOAL_MS)
+		LostFawn.Word.HOME:
+			hud.note(NamesKo.FAWN_HOME, Config.NOTE_GOAL_MS)
+		LostFawn.Word.GOES_ON:
+			hud.note(NamesKo.FAWN_GOES_ON, Config.NOTE_GOAL_MS)
 
 
 ## He took the stairs from the first dungeon, the hare with him (LostHare.goes_up) or not.
@@ -4643,6 +4682,7 @@ func _note_broken(placeable: int) -> void:
 	if hud == null:
 		return
 	if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
+		hud.unsay(NamesKo.SHRINE_CRIES)
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
 		if _in_session() and player != null and player.data == world.data and FirstDeed.shrines_on(world.data) == 0:
 			_done_first(FirstDeed.SHRINES)
@@ -4826,7 +4866,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		_prayer_ours = near
 	if note in [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME] and not _runner_ours \
 			or note in [NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE] and not (_prayer_ours or near) \
-			or note == NetProtocol.Note.PACK_HOWLS and not near:
+			or note in [NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.SHRINE_CRIES] and not near:
 		return
 	var friend: String = ""
 	if _in_session() and net.members.has(n) and net.members[n] != net.local:
@@ -4885,6 +4925,8 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		Sfx.play(&"dark_prayer", WayMap.middle_of(cell))
 	elif note == NetProtocol.Note.PACK_HOWLS and map == current_map:
 		Sfx.carried(&"hound_growl", WayMap.middle_of(cell), SfxEars.HOWL_HIGHER, Config.ROAM_CARRY)
+	elif note == NetProtocol.Note.SHRINE_CRIES and map == current_map:
+		Sfx.play(&"runner_call", WayMap.middle_of(cell))
 	elif note == NetProtocol.Note.RUNNER_RUNS and map == current_map:
 		Sfx.play(&"runner_call", player.sim_position + (WayMap.middle_of(cell) - player.sim_position).limit_length(RUNNER_CALL_PX))
 
