@@ -1,9 +1,14 @@
 extends "film.gd"
-## A boss who stands before the player, in the same moments: when his figure is drawn see-through, and which of the two is before the other.
-## Pictures: OUT/<attack>_north_<tick>_<look>.png and OUT/none<attack>_north_<look>.png: only north of him can he hide anything.
+## The player right behind the boss, so that the figure covers him, in the same moments of every attack: which of the two is drawn before the other, and how
+## much of the boss is left. Pictures: OUT/<attack>_north_<tick>_<look>.png and OUT/none<attack>_north_<look>.png.
 
-## The look's letter: whether he is see-through before a circle too (BossFightView.for_circles), whether the player is drawn before him (Cards3D.own_before).
-const LOOKS: Dictionary[String, Array] = {"p": [false, false], "q": [true, false], "r": [true, true]}
+## The look's letter: whether the player is drawn before him (Cards3D.own_before), how much of the boss is left then (BossFightView.own_alpha).
+const LOOKS: Dictionary[String, Array] = {"p": [false, 0.4], "s": [true, 0.4], "t": [true, 0.7]}
+const NEAR: float = 30.0
+
+
+func _far(_attack: int) -> float:
+	return NEAR
 
 
 func _shot(name: String, f: BossFight, p: Player) -> void:
@@ -11,10 +16,10 @@ func _shot(name: String, f: BossFight, p: Player) -> void:
 		return
 	var v: BossFightView = _view()
 	for look: String in LOOKS:
-		BossFightView.for_circles = LOOKS[look][0]
-		Cards3D.own_before = LOOKS[look][1]
+		Cards3D.own_before = LOOKS[look][0]
+		BossFightView.own_alpha = LOOKS[look][1]
 		if v != null:
-			v.boss.rig.modulate.a = VillageView.BEHIND_ALPHA if v.someone_behind() else 1.0
+			v.boss.rig.modulate.a = v.sheer()
 		if View3D.live != null:
 			for i: int in 2:  # who is before whom goes by the frame before
 				View3D.live._process(0.0)

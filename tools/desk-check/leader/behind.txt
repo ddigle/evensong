@@ -3,3 +3,5 @@ script|behind.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new 
 script|behind.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=scatter
 script|behind.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=cross
 script|behind.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=slam
+script|own.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=burn
+script|own.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=scatter

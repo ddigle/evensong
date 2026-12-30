@@ -653,7 +653,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			c.loft_at = _whole(at - up_of(at, c.high if letter == 0.0 or not _named_low(n) else 0.0))
 			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at))
 		var there: float = _thin(n)
-		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
+		if n is BossView:  # the boss before a player it hides (BossFightView.sheer)
 			there = minf(there, _thin((n as BossView).rig))
 			if there < 1.0:
 				_sheer = at
