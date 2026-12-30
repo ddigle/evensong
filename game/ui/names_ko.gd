@@ -150,8 +150,8 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"first_rare_essence": "포획 세 번", &"hunted_ten": "사냥 열 마리",
 	&"paladin_purify": "정화 이백 칸", &"paladin_taunt": "도발 서른", &"paladin_elite": "정예 셋",
 	&"miner_dig": "채굴 육백 칸", &"miner_iron": "철 여덟 칸", &"miner_slam": "땅 울리기 서른",
-	&"cleric_heal": "치유 삼백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
-	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 스물",
+	&"cleric_heal": "치유 일백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
+	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 여덟",
 	&"crops_reaped": "작물 스무 칸", &"elite_down": "첫 정예", &"shrine_broken": "무너진 사당", &"favours_done": "부탁 다섯 번",
 	&"star_found": "별똥별", &"dishes_made": "음식 셋", &"called_down": "다시 부른 보스",
 	&"paladin_cleanse": "정화 열두 번", &"paladin_corrupted": "타락한 정예 셋", &"miner_pillar": "기둥 셋", &"miner_root": "뿌리 열",
@@ -547,7 +547,15 @@ const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"
 const VOW_SHARE_NEAR: String = "여럿이면 더 어렵고 제 몫 절반도 채웁니다"  # as short as VOW_SHARE_SHORT, whose rows it takes
 ## What would break it if he went in now: in the row's card, and said as he takes it, comes to the dungeon and to the room.
 const VOW_HOLDS: String = "지금 어김: {held}"
+const VOW_MORE: String = "{held} 외 {n}개"
 const VOW_WOULD_BREAK: String = "이대로 깨우면 다짐이 깨집니다 · {held}"
+const DAY_WOULD_BREAK: String = "이대로 싸우면 오늘의 차림이 깨집니다 · {held}"
+const VOW_LEAVE: String = "{held} 두고 가세요"
+## How many pieces of gear to leave behind are named before the rest is only counted.
+const VOW_NAMED: int = 3
+## Last on the card of a thing marked in the bag (Hud.vow_mark): it breaks the vow by being on him, or by being used in the fight.
+const VOW_CARRIED: String = "다짐: 지니고 들어가면 깨집니다"
+const VOW_USED: String = "다짐: 이 싸움에서 쓰면 깨집니다"
 ## The vow of the day (DayVow), every word PROVISIONAL: what is asked of whom (Config.DAY_VOWS' "boss"), the same short, and what became of it.
 const DAY_ROW: String = "오늘의 차림"
 const DAY_FIGHTS: Dictionary[StringName, String] = {Config.DAY_AMBUSH: "타락한 던전의 매복 이기기", Config.DAY_PACK: "타락한 던전을 도는 무리의 대장 잡기"}
@@ -676,12 +684,34 @@ static func vow_held(id: StringName, class_id: String) -> String:
 	return "%s · %s · %s" % [VOWS.get(id, ""), vow_asks(id, class_id), VOW_LATER]
 
 
-## What Vow.holding found: the piece, or what works on and how long.
+## What Vow.holding found: the piece (without its element: the row is short) and how many more there are, or what works on and how long.
 static func held(what: Array) -> String:
 	var id: StringName = what[0]
 	var ticks: int = what[1]
-	var name: String = effect(EffectMarks.Kind.BUFF) if id == &"buff" else item(id)
-	return "%s %s" % [name, span(ticks)] if ticks > 0 else name
+	var name: String = effect(EffectMarks.Kind.BUFF) if id == &"buff" else item(Element.plain(id))
+	return "%s %s" % [name, span(ticks)] if ticks > 0 else name if what.size() <= 2 else VOW_MORE.format({"held": name, "n": what.size() / 2 - 1})
+
+
+## The same as he can still do something about it: every piece to leave behind, those alike together and whatever their element (whose name has the
+## dot in it that parts the note); of more than VOW_NAMED kinds two, and how many more pieces.
+static func would_break(what: Array, day: bool = false) -> String:
+	var how: String = DAY_WOULD_BREAK if day else VOW_WOULD_BREAK
+	var ticks: int = what[1]
+	if ticks > 0:
+		return how.format({"held": held(what)})
+	var many: Dictionary[String, int] = {}
+	for i: int in range(0, what.size(), 2):
+		var id: StringName = what[i]
+		var name: String = item(Element.plain(id))
+		many[name] = many.get(name, 0) + 1
+	var names: PackedStringArray = []
+	var left: int = what.size() / 2
+	for name: String in many:
+		if many.size() <= VOW_NAMED or names.size() < VOW_NAMED - 1:
+			names.append(name if many[name] == 1 else "%s %d개" % [name, many[name]])
+			left -= many[name]
+	var all: String = ", ".join(names) if left == 0 else VOW_MORE.format({"held": ", ".join(names), "n": left})
+	return how.format({"held": VOW_LEAVE.format({"held": josa(all, "을", "를")})})
 
 
 ## Why vow `id` was broken (Vow.missed's words, "drank", "held", "fell", "reset") in fight `r` (null: it is gone), `what` held.
@@ -1592,6 +1622,7 @@ const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
 ## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
+const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
 const PACK_HOWLS: String = "대장이 울부짖습니다 · 뒤에서 무리가 더 옵니다"
 ## It fell: the way to the room its pack came from; one of those rooms purified, and the last of them (Roamers; 임시 글).
 const PACK_DEN: String = "무리의 굴: {at} · 그 방의 바닥을 정화하면 다시 나오지 않습니다"
@@ -1614,11 +1645,11 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS,
 	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE,
 	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET,
-	NetProtocol.Note.DEER_PASS: DEER_PASS}
+	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES}
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
-	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS]
+	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS, NetProtocol.Note.SHRINE_CRIES]
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}

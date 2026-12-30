@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	await _check_seen()
 	await _check_played()
 	await _check_saint()
+	await _check_marks()
 	await _check_tomb()
 	SaveWorldTest._remove_dir(_dir)
 	return failures
@@ -389,7 +390,7 @@ func _check_saint() -> void:
 
 	# Told as he takes it, comes to the dungeon and to the room; then it breaks as he wakes the saint.
 	_call(main, IRON)
-	var told: String = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held([&"hat_t2", 0])})
+	var told: String = NamesKo.would_break([&"hat_t2", 0])
 	check(main.vow.taken == IRON and _said(main, told), "told as he takes it")
 	main.travel(Config.MAP_DUNGEON2)
 	p.teleport(far)
@@ -404,7 +405,7 @@ func _check_saint() -> void:
 	main._physics_process(TICK)
 	inv.put_on(Gear.PART_HAT, null)
 	inv.slots[9] = ItemStack.new(&"armor_t2", 1, 0)
-	told = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held([&"armor_t2", 0])})
+	told = NamesKo.would_break([&"armor_t2", 0])
 	main.travel(Config.MAP_DUNGEON2)
 	for at: Vector2 in [far, by_room] as Array[Vector2]:
 		p.teleport(at)
@@ -497,6 +498,196 @@ func _check_saint() -> void:
 
 
 ## The boss of `f` falls to the player, and the step after sees it.
+## What breaks his vow is marked where it lies and says so on its card: what he carries for as long as he holds the vow, what he uses in its fight only.
+func _check_marks() -> void:
+	const DRY: StringName = &"dry_flask"
+	const IRON: StringName = &"remembers_iron"
+	var main: Main = await _open("Marks")
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	inv.slots.fill(null)
+	for part: int in Gear.PARTS.size():
+		inv.put_on(part, null)
+	var hud: Hud = main.hud
+	var world: String = main._vow_world()
+
+	# One rule for the mark and for what breaks it, whatever the item; a bottle is what counts as used, wherever that is counted.
+	var carried: int = 0
+	var used: int = 0
+	for id: StringName in ItemDB.ids():
+		var s: ItemStack = ItemStack.new(id, 1, ItemDB.normalize_grade(id))
+		inv.slots[9] = s
+		hud.mark_vow(IRON, false)
+		var breaks: bool = not Vow.holding(IRON, p).is_empty()
+		check_eq(hud.vow_mark(s), NamesKo.VOW_CARRIED if breaks else "", "%s: marked as it breaks the iron one" % id)
+		hud.mark_vow(IRON, true)
+		check_eq(hud.vow_mark(s), NamesKo.VOW_CARRIED if breaks else "", "%s: in its fight too" % id)
+		hud.mark_vow(DRY, false)
+		check(hud.vow_mark(s).is_empty(), "%s: carried it does nothing to the dry one" % id)
+		hud.mark_vow(DRY, true)
+		var bottle: bool = ItemDB.get_def(id).kind in [ItemDB.Kind.POTION, ItemDB.Kind.FOOD] or id == &"holy_water"
+		check_eq(hud.vow_mark(s), NamesKo.VOW_USED if bottle else "", "%s: used in its fight it does" % id)
+		hud.mark_vow(&"few_wounds", true)
+		check(hud.vow_mark(s).is_empty(), "%s: nothing to one of blows" % id)
+		carried += int(breaks)
+		used += int(bottle)
+	check(carried > 20 and used > 5, "there are such things: %d and %d" % [carried, used])
+	inv.slots[9] = null
+
+	# What the game tells the HUD: his own vow, here; its fight; and that it is drawn again as that begins.
+	var sword: ItemStack = ItemStack.new(&"sword_t2", 1, 0)
+	var potion: ItemStack = ItemStack.new(&"potion_healing", 1, 1)
+	for row: Array in [[IRON, world, false, true, false], [IRON, "Another", false, false, false], [DRY, world, false, false, false], [DRY, world, true, false, true],
+			[&"ambush_in_iron", world, false, true, false], [&"pack_dry", world, true, false, true], [&"", world, false, false, false]]:
+		var id: StringName = row[0]
+		var where: String = row[1]
+		var fight: bool = row[2]
+		main.vow.take(id, where)
+		main.vow.begun = fight
+		var rev: int = hud.rev
+		main._watch_firsts()
+		check_eq([not hud.vow_mark(sword).is_empty(), not hud.vow_mark(potion).is_empty()], [row[3], row[4]], "%s in %s, its fight %s" % row.slice(0, 3))
+		check(hud.rev > rev, "%s in %s, its fight %s: drawn again" % row.slice(0, 3))
+		rev = hud.rev
+		main._watch_firsts()
+		check_eq(hud.rev, rev, "and not each tick")
+
+	# The slot beside the hotbar: the worn piece that breaks it before one that is nearer to breaking; a click there takes that one off.
+	main.vow.take(IRON, world)
+	main._watch_firsts()
+	inv.put_on(Gear.PART_TOP, ItemStack.new(&"armor_t1", 1, 0, 5))
+	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0))
+	check_eq([hud.slot_piece().id, Gear.frailest(inv).id], [&"hat_t2", &"armor_t1"], "the silver hat over the worn iron top")
+	hud.set_open(true)
+	hud._refresh_worn()
+	check_eq([hud.worn.marked(inv.piece(Gear.PART_HAT)), hud.worn.marked(inv.piece(Gear.PART_TOP))], [NamesKo.VOW_CARRIED, ""], "and in the worn gear's panel")
+	# Nothing that breaks it is shown as better gear, here or in a chest; with no vow it is.
+	inv.slots[0] = ItemStack.new(&"sword_t1", 1, 0)
+	inv.slots[10] = ItemStack.new(&"sword_t2", 1, 0)
+	inv.slots[11] = ItemStack.new(&"armor_t1", 1, 0)
+	inv.select(0)
+	var coat: ItemStack = inv.piece(Gear.PART_TOP)
+	inv.put_on(Gear.PART_TOP, null)
+	var box: ChestPanel = hud.chest
+	var was: WorldData.Chest = box.chest
+	box.chest = WorldData.Chest.new()
+	box.chest.slots.assign([ItemStack.new(&"sword_t2", 1, 0), ItemStack.new(&"armor_t1", 1, 0)])
+	box.inventory = inv
+	box.class_id = "paladin"
+	check_eq([hud.better_slots(), box.better(0), box.better(1)], [[11] as Array[int], false, true], "in the vow: the iron coat only")
+	main.vow.drop()
+	main._watch_firsts()
+	check_eq([hud.better_slots(), box.better(0), box.better(1)], [[10, 11] as Array[int], true, true], "without: the silver sword too")
+	main.vow.take(IRON, world)
+	main._watch_firsts()
+	box.chest = was
+	inv.slots[10] = null
+	inv.slots[11] = null
+	inv.put_on(Gear.PART_TOP, coat)
+	var at: Vector2 = Vector2(Hud.armor_slot_origin(inv.hotbar_size, hud.view_size())) + Vector2(5, 5)
+	hud.hover_at(at)
+	check(hud.card_now().icon == &"hat_t2" and _last(hud.card_now()) == NamesKo.VOW_CARRIED, "its card, and why")
+	# The top that this hides is told of all the same as it comes to its last quarter, and as it breaks.
+	var top: ItemStack = inv.piece(Gear.PART_TOP)
+	top.durability = top.max_durability() / 4 + 1
+	hud._watch_wear()
+	for left: int in [top.max_durability() / 4, 0]:
+		hud._note_texts.clear()
+		top.durability = left
+		hud._watch_wear()
+		check(hud.slot_piece().id == &"hat_t2" and _said(main, NamesKo.gear_low(&"armor_t1") if left > 0 else NamesKo.gear_broke(&"armor_t1", false)), "the hidden top at %d is told of: %s" % [left, hud._note_texts])
+	hud._part_clicked(at)
+	check(inv.piece(Gear.PART_HAT) == null and inv.count_of(&"hat_t2") == 1, "a click takes the hat off")
+	check(hud.slot_piece() == top and hud.card_now().icon == &"armor_t1" and not hud.card_now().says(NamesKo.VOW_CARRIED), "at once the worn top is there again, as before")
+	main.vow.drop()
+	main._watch_firsts()
+	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0))
+	check_eq(hud.slot_piece().id, &"armor_t1", "and with no vow, whatever is silver")
+
+	# Last on the card, wherever that is shown, and it fits: every piece there is, new and worn, beside silver and beside iron.
+	main.vow.take(IRON, world)
+	main._watch_firsts()
+	var tallest: int = 0
+	for hand: StringName in [&"sword_t1", &"sword_t2_fire"] as Array[StringName]:
+		inv.slots.fill(null)
+		inv.select(0)
+		inv.slots[0] = ItemStack.new(hand, 1, 0)
+		inv.put_on(Gear.PART_TOP, ItemStack.new(&"armor_t1" if hand == &"sword_t1" else &"armor_t2_ice", 1, 0))
+		inv.put_on(Gear.PART_HAT, null)
+		for id: StringName in ItemDB.ids():
+			var s: ItemStack = ItemStack.new(id, 1, ItemDB.normalize_grade(id))
+			if not Vow.breaks_carried(IRON, "paladin", s):
+				continue
+			for left: int in [s.max_durability(), s.max_durability() / 5]:
+				s.durability = left
+				inv.slots[12] = s
+				hud.hover_at(Vector2(Hud.slot_origin(12, inv.hotbar_size, hud.view_size())) + Vector2(5, 5))
+				var bag: InfoCard.Content = hud.card_now()
+				var sale: InfoCard.Content = hud._vowed(InfoCard.of_sale(s, inv, p, main.world_progress()), s)
+				var chest: InfoCard.Content = InfoCard.of_gear(s, inv, p)
+				chest.line(NamesKo.hint("store"), UiText.DIM)
+				hud._vowed(chest, s)
+				for c: InfoCard.Content in [bag, sale, chest] as Array[InfoCard.Content]:
+					var h: int = InfoCard.height_of(c, InfoCard.rows_of(c).size())
+					tallest = maxi(tallest, h)
+					check(_last(c) == NamesKo.VOW_CARRIED and h <= InfoCard.BAG_MAX_H, "%s, %d left: why, last, in %d px" % [id, left, h])
+	note("the tallest card that says so: %d px of %d" % [tallest, InfoCard.BAG_MAX_H])
+	var there: InfoCard.Content = InfoCard.of_gear(ItemStack.new(&"sword_t2", 1, 0), inv, p)
+	check(not there.says(NamesKo.VOW_CARRIED), "a chest's own sword breaks nothing where it lies")
+
+	# All of them are named as he can still leave them, those alike together; where there is one row for it, the first and how many more.
+	inv.slots.fill(null)
+	inv.put_on(Gear.PART_TOP, null)
+	var pieces: Array[StringName] = [&"sword_t2", &"pickaxe_t2", &"sword_t2_fire", &"armor_t2", &"hat_t2", &"hat_t2_ice"]
+	var said: Array[String] = ["은 검을 두고 가세요", "은 검, 은 곡괭이를 두고 가세요", "은 검 2개, 은 곡괭이를 두고 가세요", "은 검 2개, 은 곡괭이, 은 갑옷을 두고 가세요",
+		"은 검 2개, 은 곡괭이 외 2개를 두고 가세요", "은 검 2개, 은 곡괭이 외 3개를 두고 가세요"]
+	var short: Array[String] = ["은 검", "은 검 외 1개", "은 검 외 2개", "은 검 외 3개", "은 검 외 4개", "은 검 외 5개"]
+	for i: int in pieces.size():
+		inv.slots[i] = ItemStack.new(pieces[i], 1, 0)
+		var what: Array = Vow.holding(IRON, p)
+		check(NamesKo.would_break(what).ends_with(" · " + said[i]), "%d: %s" % [i + 1, NamesKo.would_break(what)])
+		check_eq(NamesKo.held(what), short[i], "%d in a row's room" % (i + 1))
+	hud._note_texts.clear()
+	main._tell_vow()
+	main._tell_vow()
+	check_eq(Array(hud._note_texts).filter(func(t: String) -> bool: return t.contains(said[-1])).size(), 1, "said once while it stands")
+	check(_said(main, said[-1]), "said so: %s" % str(hud._note_texts))
+
+	# The longest there are still fit the notes and the bench's card.
+	var long: Array[StringName] = []
+	for id: StringName in ItemDB.ids():
+		if Vow.breaks_carried(IRON, "paladin", ItemStack.new(id, 1, ItemDB.normalize_grade(id))):
+			long.append(id)
+	long.sort_custom(func(a: StringName, b: StringName) -> bool: return UiText.width(NamesKo.item(a)) > UiText.width(NamesKo.item(b)))
+	var kinds: Array[StringName] = []
+	for id: StringName in long:
+		if not kinds.any(func(k: StringName) -> bool: return Element.plain(k) == Element.plain(id)):
+			kinds.append(id)
+	var worst: Array = [kinds[0], 0, kinds[0], 0, kinds[1], 0, kinds[1], 0, kinds[2], 0, kinds[2], 0]
+	var room: int = Hud.note_room(Vector2i(480, 270))
+	note("the longest: %s (%d px of %d)" % [NamesKo.would_break(worst), UiText.width(NamesKo.would_break(worst)), room])
+	check(UiText.wrap(NamesKo.would_break(worst), room).size() <= 2, "in two rows of the notes at the most")
+	inv.slots.fill(null)
+	for i: int in 6:
+		inv.slots[i] = ItemStack.new(kinds[i / 2], 1, 0)
+	inv.slots[7] = ItemStack.new(ItemDB.MONEY, 80, 0)
+	main.world_progress().defeat_boss2()
+	main.ensure_combat(Config.MAP_DUNGEON2)
+	main.arenas[Config.MAP_DUNGEON2].boss.sim.state = BossSim.State.DEAD
+	main.vow.drop()
+	main._vows_open()  # the bench lets go of it too
+	var row: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(IRON), "paladin", inv, main.world_progress(), null, p)
+	note("the bench's: %d px of %d, its card %d of %d" % [UiText.width(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(worst)})), InfoCard.row_width(), InfoCard.height_of(row, InfoCard.rows_of(row).size()), InfoCard.BESIDE_MAX_H])
+	check(row.says(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(worst)})) and InfoCard.height_of(row, InfoCard.rows_of(row).size()) <= InfoCard.BESIDE_MAX_H, "and the bench's card is no taller for it")
+	await _quit(main)
+
+
+## The last line of card `c`.
+func _last(c: InfoCard.Content) -> String:
+	var row: Array = c.blocks[-1]
+	return str(row[0][0])
+
+
 func _fell(main: Main, f: BossFight) -> void:
 	f.hit(f.sim.hp, main.player.get_instance_id())
 	main._log_boss(main.arenas[Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON])

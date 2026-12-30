@@ -187,13 +187,26 @@ static func share(id: StringName, people: int) -> int:
 	return BossSim.hp_of(BossSim.SAINT if boss_of(id) == Config.CALL_SAINT else BossSim.LEADER, people) * Config.VOW_SHARE_PCT / (100 * people) if people > 1 else 0
 
 
-## What `p` has now that vow `id` forbids, its boss awake or about to wake: [the silver or rare piece on him or in his bag, 0], or what still works of a
-## drink or a meal (&"buff", Meal's dish) and for how many ticks; empty: nothing. What he uses in the fight is counted (Player.bottles_used).
+## Whether stack `s` breaks vow `id` of one of `class_id` by being carried or worn (its boss awake or about to wake: holding).
+static func breaks_carried(id: StringName, class_id: String, s: ItemStack) -> bool:
+	return s != null and number(id, "iron", class_id) > 0 and Gear.max_durability(s.id) > 0 and Gear.tier(s.id) >= 2
+
+
+## Whether it does by being used in the fight: what Player.bottles_used counts (Potions.release, Purify.pour, SessionClient._bottles).
+static func breaks_used(id: StringName, class_id: String, s: ItemStack) -> bool:
+	return s != null and number(id, "dry", class_id) > 0 and (Potions.is_drink(s.id) or Purify.is_holy_water(s.id))
+
+
+## What `p` has now that vow `id` forbids, its boss awake or about to wake: every silver or rare piece on him or in his bag
+## ([item, 0, item, 0]), or what still works of a drink or a meal (&"buff", Meal's dish) and for how many ticks; empty: nothing. What he uses in the
+## fight is counted (Player.bottles_used).
 static func holding(id: StringName, p: Player) -> Array:
-	if number(id, "iron", p.class_id()) > 0:
-		for s: ItemStack in Gear.all_of(p.inventory):
-			if s != null and Gear.max_durability(s.id) > 0 and Gear.tier(s.id) >= 2:
-				return [s.id, 0]
+	var out: Array = []
+	for s: ItemStack in Gear.all_of(p.inventory):
+		if breaks_carried(id, p.class_id(), s):
+			out.append_array([s.id, 0])
+	if not out.is_empty():
+		return out
 	if number(id, "dry", p.class_id()) > 0:
 		if p.vitals.buffed():
 			return [&"buff", p.vitals.buff_ticks]

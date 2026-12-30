@@ -690,7 +690,7 @@ static func _kept_heretics(a: Arena) -> Array[HereticSim]:
 	if a.boss != null and a.boss.sim != null and a.boss.sim.awake():
 		adds = a.boss.sim.adds
 	for h: HereticSim in a.heretics:
-		if not adds.has(h.id) and not h.laden and kept.size() < MAX_ACTORS:
+		if not adds.has(h.id) and not h.laden and not h.keeper and kept.size() < MAX_ACTORS:
 			kept.append(h)
 	return kept
 

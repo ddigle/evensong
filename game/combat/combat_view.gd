@@ -661,7 +661,7 @@ func _shrine_node(rect: Rect2i) -> Node2D:
 
 
 ## 2-3: the corruption spread's small shrines (Arena.spread, offline on the surface): a hurt standing one shows a short HP bar over it and
-## the hit flash, and its cracked picture at half its HP or less (FixtureView.show_ash_shrine_cracked).
+## the hit flash, and its cracked picture at half its HP or less (FixtureView.show_ash_shrine_cracked); a kept one glows (ShrineWard).
 func _sync_ash_shrines() -> void:
 	var seen: Dictionary[Vector2i, bool] = {}
 	var sp: CorruptionSpread = arena.spread if arena.spread != null and arena.spread.data == arena.data else null
@@ -671,7 +671,7 @@ func _sync_ash_shrines() -> void:
 			var c: Vector2i = s.rect.position
 			var node: Node2D = _ash_shrine_node(c)
 			if node != null:
-				node.modulate = Player.HIT_FLASH if s.flash > 0 else Color.WHITE
+				node.modulate = ShrineWard.tint(ShrineWard.keepers(arena, c) > 0, s.flash > 0, Engine.get_physics_frames())  # Arena.now stands still offline
 				FixtureView.show_ash_shrine_cracked(node, s.hp * 2 <= Config.ASH_SHRINE_HP)
 			if s.hp >= Config.ASH_SHRINE_HP:
 				continue

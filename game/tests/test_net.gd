@@ -1046,6 +1046,7 @@ func _check_enemy_kind_byte() -> void:
 		other.hp = 1
 		check(not one.same_as(other), "%s: another kind is another record" % one.kind)
 	_check_load(kind_at, marks_at)
+	_check_keeper(kind_at, marks_at)
 	var knife: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
 	knife.hp = 1
 	var plain: PackedByteArray = NetProtocol.encode_enemies(1, Config.MAP_SURFACE, 0, [knife] as Array[NetProtocol.EnemyState])
@@ -1174,7 +1175,7 @@ func _check_load(kind_at: int, marks_at: int) -> void:
 		other[kind_at] = 0x80 | i
 		check(NetProtocol.decode_enemies(other).ok == (i == HereticSim.KINDS.find(HereticSim.KNIFE)), "a load on kind %d" % i)
 		other[kind_at] = i
-		check(NetProtocol.decode_enemies(other).ok == (i < HereticSim.KINDS.size()), "kind %d without one" % i)
+		check(NetProtocol.decode_enemies(other).ok == (i & 0x3F < HereticSim.KINDS.size()), "kind %d without one" % i)
 	bytes[marks_at] = NetProtocol.MARK_ELITE
 	check(not NetProtocol.decode_enemies(bytes).ok, "a load on an elite")
 	h.state = HereticSim.State.DEAD
@@ -1186,9 +1187,35 @@ func _check_load(kind_at: int, marks_at: int) -> void:
 	check(not NetProtocol.decode_enemies(dead).ok, "a load on a dead one")
 
 
+## A small shrine's keeper is its bit 6: up, no elite, without a load, on the surface; any other refuses the batch.
+func _check_keeper(kind_at: int, marks_at: int) -> void:
+	for i: int in HereticSim.KINDS.size():
+		var h: HereticSim = HereticSim.new()
+		h.make(HereticSim.KINDS[i], false)
+		h.hp = 1
+		h.keeper = true
+		var bytes: PackedByteArray = _sent(h)
+		var back: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
+		check(bytes[kind_at] == 0x40 | i and back.ok and back.enemies[0].keeper and not back.enemies[0].laden and back.enemies[0].kind == HereticSim.KINDS[i] \
+			and back.enemies[0].same_as(NetProtocol.enemy_of(h, 500)), "a %s keeps a shrine, there and back" % HereticSim.KINDS[i])
+		h.keeper = false
+		check(not back.enemies[0].same_as(NetProtocol.enemy_of(h, 500)), "without one it is another record")
+		h.keeper = true
+		check(not NetProtocol.decode_enemies(_sent(h, Config.MAP_DUNGEON)).ok and not NetProtocol.decode_enemies(_sent(h, Config.MAP_DUNGEON2)).ok, "nobody keeps one below")
+		var elite: PackedByteArray = bytes.duplicate()
+		elite[marks_at] = NetProtocol.MARK_ELITE
+		check(not NetProtocol.decode_enemies(elite).ok, "no elite keeps one")
+		h.state = HereticSim.State.DEAD
+		h.hp = 0
+		var fell: PackedByteArray = _sent(h)
+		check(NetProtocol.decode_enemies(fell).ok and fell[kind_at] == i, "nor who is dead")
+		fell[kind_at] = 0x40 | i
+		check(not NetProtocol.decode_enemies(fell).ok, "and a batch that says so is refused")
+
+
 ## Heretic `h` alone in a batch at tick 500.
-static func _sent(h: HereticSim) -> PackedByteArray:
-	return NetProtocol.encode_enemies(500, Config.MAP_SURFACE, 0, [NetProtocol.enemy_of(h, 500)] as Array[NetProtocol.EnemyState])
+static func _sent(h: HereticSim, map: int = Config.MAP_SURFACE) -> PackedByteArray:
+	return NetProtocol.encode_enemies(500, map, 0, [NetProtocol.enemy_of(h, 500)] as Array[NetProtocol.EnemyState])
 
 
 static func _one_enemy_ok(e: NetProtocol.EnemyState) -> bool:

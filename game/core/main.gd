@@ -3622,6 +3622,8 @@ func _take_day(r: Crafting.Recipe) -> void:
 	_day_from = -1
 	print("EVENSONG_VOW taken %s day=%d" % [r.vow, world_progress().day])
 	hud.note(NamesKo.DAY_TAKEN % NamesKo.day_now(r.vow, player.class_id(), []), Config.NOTE_GOAL_MS)
+	if Vow.number(r.vow, "iron", player.class_id()) > 0:
+		_tell_vow()  # a drink's working is over by the time he is down there
 	hud.crafting.vows = _vows_open()
 
 
@@ -3873,6 +3875,7 @@ var _firsts: FirstDeed = FirstDeed.new()
 
 func _watch_firsts() -> void:
 	hud.held_vow = vow.taken if not vow.taken.is_empty() and vow.world == _vow_world() and not Vow.boss_of(vow.taken).is_empty() else &""
+	hud.mark_vow(&"" if Vow.of_day(hud.held_vow) and _in_session() else hud.held_vow, vow.begun)  # that one nobody watches in a session (_watch_day_vow)
 	if _in_session():
 		_firsts.forget()
 		if _firsts.stopped(player.sim_position, arena_here(), _ticks_run):
@@ -3989,7 +3992,7 @@ var _vow_bottles: int = 0
 ## Says what the player has now that would break his vow, if anything.
 func _tell_vow() -> void:
 	var what: Array = Vow.holding(vow.taken, player)
-	var text: String = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held(what)}) if not what.is_empty() else ""
+	var text: String = NamesKo.would_break(what, Vow.of_day(vow.taken)) if not what.is_empty() else ""
 	if not text.is_empty() and not hud.noting(text):
 		hud.note(text, Config.NOTE_GOAL_MS)
 
@@ -4670,6 +4673,7 @@ func _note_broken(placeable: int) -> void:
 	if hud == null:
 		return
 	if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
+		hud.unsay(NamesKo.SHRINE_CRIES)
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
 		if _in_session() and player != null and player.data == world.data and FirstDeed.shrines_on(world.data) == 0:
 			_done_first(FirstDeed.SHRINES)
@@ -4853,7 +4857,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		_prayer_ours = near
 	if note in [NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME] and not _runner_ours \
 			or note in [NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE] and not (_prayer_ours or near) \
-			or note == NetProtocol.Note.PACK_HOWLS and not near:
+			or note in [NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.SHRINE_CRIES] and not near:
 		return
 	var friend: String = ""
 	if _in_session() and net.members.has(n) and net.members[n] != net.local:
@@ -4912,6 +4916,8 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		Sfx.play(&"dark_prayer", WayMap.middle_of(cell))
 	elif note == NetProtocol.Note.PACK_HOWLS and map == current_map:
 		Sfx.carried(&"hound_growl", WayMap.middle_of(cell), SfxEars.HOWL_HIGHER, Config.ROAM_CARRY)
+	elif note == NetProtocol.Note.SHRINE_CRIES and map == current_map:
+		Sfx.play(&"runner_call", WayMap.middle_of(cell))
 	elif note == NetProtocol.Note.RUNNER_RUNS and map == current_map:
 		Sfx.play(&"runner_call", player.sim_position + (WayMap.middle_of(cell) - player.sim_position).limit_length(RUNNER_CALL_PX))
 
@@ -7190,7 +7196,7 @@ func unequip_armor(part: int = -1) -> void:
 	if player == null or not player.gear_on:
 		return
 	if part < 0:
-		var on: ItemStack = Gear.frailest(player.inventory)
+		var on: ItemStack = hud.slot_piece() if hud != null else Gear.frailest(player.inventory)
 		part = Gear.part_of(on.id) if on != null else Gear.PART_TOP
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, part))  # M7c; format-29: the part to take off

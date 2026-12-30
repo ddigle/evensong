@@ -312,6 +312,17 @@ func _check_foot_shade(main: Main, view: View3D) -> void:
 		walk += int(is_instance_valid(c.node) and c.walks != null and c.mesh.visible and c.shade.z > 0.0 and c.gone < 0.9)
 	var his: Cards3D.Card = view.cards._of[main.player]
 	check(his.walks == main.player.character.body and his.shade.z >= 4.0 and his.shade.z <= 20.0, "the player's is about as wide as his feet (%s)" % his.shade)
+	var stood: float = his.shade.x
+	var turned: Vector2 = his.mesh.get_instance_shader_parameter(&"turns")
+	check(turned.is_equal_approx(Vector2(stood / Cards3D.SMALL.x, 1.0)), "his shadow in the sun turns about the feet in his picture (%s)" % turned)
+	his.walks.position.x += 6.0
+	view.cards.follow(main.player.position, 1000.0)
+	turned = his.mesh.get_instance_shader_parameter(&"turns")
+	check(is_equal_approx(turned.x * Cards3D.SMALL.x, stood + 6.0), "and about where they are when his picture stands elsewhere (%s)" % turned)
+	his.walks.position.x -= 6.0
+	view.cards.follow(main.player.position, 1000.0)
+	var corners: PackedVector3Array = Cards3D.unit().surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	check(corners.has(Vector3(0.0, 1.0, 0.0)), "the card has a middle to turn about")
 	check(walk > 0 and view.cards.shades.multimesh.visible_instance_count == walk, "one for each (%d of %d)" % [view.cards.shades.multimesh.visible_instance_count, walk])
 	main.player.character.visible = false  # as the dead's
 	view._process(1.0 / 60.0)
@@ -1217,6 +1228,20 @@ func _check_game() -> void:
 	var floor_of: Array = View3D._floors[Config.MAP_SURFACE][0]
 	check(floor_of.has(Village.Kind.OAK), "the kept floor is this village's (the near one lies on the same tiles, with other hills)")
 	check(not world.lighting.visible and view.cards.count().x > 300 and view.cards.count().z > 0, "the flat lights rest, the cards stand (%s)" % view.cards.count())
+	# who keeps a small shrine is tied to it (Ward3D), of the fight that is shown
+	var fight: Arena = main.arena_here()
+	var up: Array[int] = fight.spread.standing_shrines()
+	if check(not up.is_empty() and view.ward.shown() == 0, "setup: a small shrine stands, nobody keeps one"):
+		var keeper: HereticSim = HereticSim.new()
+		keeper.hp = 1
+		keeper.keeper = true
+		keeper.pos = fight.spread.sources[up[0]].centre_px() + Vector2(40, 0)
+		fight.heretics.append(keeper)
+		await await_frames(2)
+		check_eq(view.ward.shown(), 1, "he is tied to it")
+		fight.heretics.erase(keeper)
+		await await_frames(2)
+		check_eq(view.ward.shown(), 0, "gone: no tie")
 	# the mouse: the ground at the middle of the picture is where the camera looks
 	var middle: Vector2 = view.cam.unproject_position(view.ground.at(main.player.position))
 	check(view.ground_under(middle).distance_to(main.player.position) < 1.5, "the ground under the player's feet is found there (%s, %s)" % [
