@@ -701,8 +701,6 @@ func _check_shot_corners() -> void:
 	check_eq(sight_crossed, 0, "(and line of sight agrees)")
 
 
-## M4-fix: the cost of one arena tick with shots in the air on the seed-1 surface (the shrine footprint is
-## cached now: it was a whole-map scan per shot step). Measured, not checked against a bound.
 ## What stands over somebody's feet is seen north of them, a px for each (Combat.lifted), for every rule that goes by a figure's height, to the bit: each
 ## against the sum it was written as before they were one.
 func _check_lifted() -> void:
@@ -741,6 +739,8 @@ func _check_lifted() -> void:
 	check(off.is_empty() and hits > 400 and hits < 3600, "a figure's height is north of its feet for every rule (%d hit; off: %s)" % [hits, ", ".join(off.slice(0, 4))])
 
 
+## M4-fix: the cost of one arena tick with shots in the air on the seed-1 surface (the shrine footprint is
+## cached now: it was a whole-map scan per shot step). Measured, not checked against a bound.
 func _check_step_cost() -> void:
 	var surf: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var arena: Arena = Arena.new()
