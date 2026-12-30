@@ -139,8 +139,10 @@ var row: float = 0.0
 var letter: float = 0.0
 var paper: Rect2 = Rect2()
 ## What is said is written on this layer of the window instead, over the lens, which smeared it toward the top and the bottom: the window (its own px), how many
-## of its px a px of what is said takes, and how many of the screen's one of its own.
+## of its px a px of what is said takes, and how many of the screen's one of its own. The layer has the screen's px and stays; `voice` in it goes with the one who
+## speaks: a layer's own offset is taken up to whole px of the window (snap_2d_transforms_to_pixel), and what is said would jump along beside him.
 var speech: CanvasLayer
+var voice: Node2D
 var window: Vector2 = Vector2.ONE
 var said: float = 1.0
 var screen: float = 1.0
@@ -674,7 +676,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			c.loft_at = _whole(at - up_of(at, c.high if letter == 0.0 or not _named_low(n) else 0.0))
 			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at))
 			if is_instance_valid(c.says) and c.says.visible:  # one speaks at a time (SpeechBubble.say)
-				speech.offset = ((shown(at, c.high) + Vector2(0.0, c.high)) * said * screen).round() / screen
+				voice.position = ((shown(at, c.high) + Vector2(0.0, c.high)) * said * screen).round()
 		var there: float = _thin(n)
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
@@ -844,7 +846,7 @@ func _raise_words(c: Card) -> void:
 				c.loft = _new_loft()
 			var item: CanvasItem = n as CanvasItem
 			c.says = n as SpeechBubble if n is SpeechBubble else c.says
-			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), speech.get_canvas() if n == c.says else c.loft)
+			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), voice.get_canvas_item() if n == c.says else c.loft)
 			c.lofted.append(n as Node2D)
 	c.high = -(c.node as Heretic).rest_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else head()
 
@@ -1002,7 +1004,7 @@ func up_of(at: Vector2, high: float = 0.0) -> Vector2:
 	return (at - Vector2(0.0, high) - seen).round()
 
 
-## Where what is `high` px over the feet at `at` is seen, in the px of what is said (`speech`).
+## Where what is `high` px over the feet at `at` is seen, in the px of what is said (`speech`); the camera's shake does not move it, as it does not the HUD.
 func shown(at: Vector2, high: float) -> Vector2:
 	return _drawn_on(ground.at(at, high / MapCam.now.rise), window) / said
 

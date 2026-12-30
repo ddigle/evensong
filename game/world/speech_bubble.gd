@@ -32,7 +32,7 @@ var told: bool = false
 ## How far it stands aside now (px, + east), and that it was only just said: then it is there at once.
 var _by: float = 0.0
 var _new: bool = true
-## Whether it stands under the feet: settled as it is said.
+## Whether it stands under the feet: settled as it is said, and over the head after all if the screen's foot comes up to there.
 var _under: bool = false
 
 
@@ -95,6 +95,8 @@ func _process(delta: float) -> void:
 	var screen: Rect2i = _screen()
 	if _new:
 		_under = no_room(size_of(lines), Vector2i.ZERO, screen)
+	elif _under and _box(screen).position.y < _feet():
+		_under = false
 	var to: float = aside(_box(screen), screen, _him(), 0 if _new else signi(roundi(_by)))
 	_by = to if _new else move_toward(_by, to, delta * SLIDE)
 	_new = false

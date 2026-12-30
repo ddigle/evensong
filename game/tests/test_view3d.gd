@@ -1498,8 +1498,9 @@ func _check_game() -> void:
 	bubble.say("안녕하세요.")
 	await await_frames(2)
 	check(view.cards._of.has(speaker) and view.cards._of[speaker].says == bubble, "the bubble hangs on that layer")
-	check((speech.offset + bubble.position).distance_to(bubble.shown_at()) < 1.0, "and is drawn where it is reckoned to be (%s, %s)" % [speech.offset + bubble.position, bubble.shown_at()])
-	check(((speech.offset * view.cards.screen).round() - speech.offset * view.cards.screen).length() < 0.01, "on whole px of the screen")
+	var drawn: Vector2 = view.cards.voice.position / view.cards.voice.scale + bubble.position
+	check(drawn.distance_to(bubble.shown_at()) < 1.0, "and is drawn where it is reckoned to be (%s, %s)" % [drawn, bubble.shown_at()])
+	check(view.cards.voice.position == view.cards.voice.position.round() and speech.offset == Vector2.ZERO and is_equal_approx(speech.scale.x * view.cards.screen, 1.0), "on whole px of the screen")
 	speaker.free()
 	raise.free()  # its layer was set: leaving must not trip over it
 	fire.free()

@@ -507,8 +507,9 @@ func _check_view() -> void:
 	# the bubble keeps inside the screen
 	var screen: Rect2i = Rect2i(100, 50, 480, 270)
 	for head: Vector2i in [Vector2i(340, 200), Vector2i(102, 200), Vector2i(578, 200), Vector2i(340, 55), Vector2i(101, 51), Vector2i(340, 400)]:
-		var b: Rect2i = SpeechBubble.box(Vector2i(148, 44), head, screen)
-		check(screen.grow(-Config.BUBBLE_MARGIN_PX).encloses(b), "a bubble for a head at %s stays inside: %s" % [head, b])
+		for feet: int in [0, 27] as Array[int]:
+			var b: Rect2i = SpeechBubble.box(Vector2i(148, 44), head, screen, feet)
+			check(screen.grow(-Config.BUBBLE_MARGIN_PX).encloses(b), "a bubble for a head at %s stays inside: %s" % [head, b])
 	check_eq(SpeechBubble.box(Vector2i(148, 44), Vector2i(340, 200), screen).position, Vector2i(340 - 74, 200 - 44 - SpeechBubble.POINT), "centred over the head")
 	var top: int = screen.position.y + Config.BUBBLE_MARGIN_PX + 44 + SpeechBubble.POINT
 	check(not SpeechBubble.no_room(Vector2i(148, 44), Vector2i(340, top - SpeechBubble.SLIP), screen) and SpeechBubble.no_room(Vector2i(148, 44), Vector2i(340, top - SpeechBubble.SLIP - 1), screen),

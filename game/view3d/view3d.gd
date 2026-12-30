@@ -496,6 +496,8 @@ func _start() -> void:
 		town.finish(_lens_layer, env)
 	cards.speech = CanvasLayer.new()
 	cards.speech.layer = -1
+	cards.voice = Node2D.new()
+	cards.speech.add_child(cards.voice)
 	add_child(cards.speech)
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
@@ -1289,7 +1291,8 @@ func _follow(delta: float) -> void:
 	cards.window = get_viewport().get_visible_rect().size
 	cards.screen = Lens3D.picture_px(get_viewport()).y / cards.window.y
 	cards.said = 1.0 if look.share == 0.0 else look.letter(cards.window.y * cards.screen) / cards.screen
-	cards.speech.scale = Vector2.ONE * cards.said
+	cards.speech.scale = Vector2.ONE / cards.screen
+	cards.voice.scale = Vector2.ONE * cards.said * cards.screen
 	cards.speech.visible = not _dusk.visible
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
