@@ -1102,7 +1102,7 @@ func _strike(players: Array[Player]) -> void:
 				if not p.vitals.alive() or Combat.in_safe_light(data, arena().safe, p.sim_position):
 					continue
 				if Combat.melee_hits(data, b.pos, b.attack_dir, p.sim_position, reach, arc):
-					_hurt_player(p, BossSim.attack_int(BossSim.Attack.CLEAVE, "damage"), "cleave")
+					_hurt_player(p, BossSim.attack_int(BossSim.Attack.CLEAVE, "damage"), "cleave", b.pos)
 		BossSim.Attack.VOLLEY:
 			count("volleys")
 			var speed: float = BossSim.attack_num(BossSim.Attack.VOLLEY, "speed")
@@ -1132,7 +1132,7 @@ func _strike(players: Array[Player]) -> void:
 				var body: Vector2 = Combat.body_point(p.sim_position)
 				for m: Beam in beams:
 					if m.covers(body) and Combat.line_clear(data, m.from, body):
-						_hurt_player(p, BossSim.attack_int(BossSim.Attack.CROSS, "damage"), "cross")
+						_hurt_player(p, BossSim.attack_int(BossSim.Attack.CROSS, "damage"), "cross", b.pos)
 						break
 		BossSim.Attack.SLAM:
 			count("slams")
@@ -1143,7 +1143,7 @@ func _strike(players: Array[Player]) -> void:
 					continue
 				if p.sim_position.distance_to(b.pos) <= radius \
 						and Combat.line_clear(data, Combat.body_point(b.pos), Combat.body_point(p.sim_position)):
-					_hurt_player(p, BossSim.attack_int(BossSim.Attack.SLAM, "damage"), "slam")
+					_hurt_player(p, BossSim.attack_int(BossSim.Attack.SLAM, "damage"), "slam", b.pos)
 
 
 ## R89: how each of its attacks comes to a player (the armour's element, Element.guard; one not named: neither, the ground's fire and the debris).
@@ -1152,9 +1152,9 @@ const HITS: Dictionary[String, Element.Hit] = {"cleave": Element.Hit.BLOW, "slam
 
 ## A boss blow on player `p` (Player.take_hit: armour counts, a dash or the hit's invulnerability avoids it). Returns whether it hurt, or met a thief's husk
 ## (nobody is hurt, but a bolt goes no farther).
-func _hurt_player(p: Player, amount: int, what: String) -> bool:
+func _hurt_player(p: Player, amount: int, what: String, from: Vector2 = Vector2.INF) -> bool:
 	var how: Element.Hit = HITS.get(what, Element.Hit.NONE)
-	var ev: int = p.take_hit(amount, true, false, how)
+	var ev: int = p.take_hit(amount, true, false, how, from)
 	if ev & PlayerSim.HURT:
 		count("player_hits")
 		count("player_hits_" + what)
@@ -1954,7 +1954,7 @@ func _step_bolt(bolt: Bolt, players: Array[Player]) -> void:
 			var pid: int = p.get_instance_id()
 			if not p.vitals.alive() or bolt.dodged.has(pid) or not Combat.shot_hits_body(bolt.pos, p.sim_position):
 				continue
-			if _hurt_player(p, bolt.damage, "bolt"):
+			if _hurt_player(p, bolt.damage, "bolt", p.sim_position - bolt.dir * Config.TILE):
 				_stop_bolt(bolt, "player")
 				return
 			bolt.dodged[pid] = true

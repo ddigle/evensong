@@ -1593,7 +1593,7 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 			continue
 		if Combat.melee_hits(data, h.pos, h.attack_dir, p.sim_position, Config.HERETIC_HIT_REACH_PX, Config.HERETIC_HIT_ARC_DEG):
-			var ev: int = p.take_hit(h.num_i("damage"), true, false, Element.Hit.BLOW)  # M7a: armour (offline, Player.gear_on) takes its part off. 2-3: the kind's
+			var ev: int = p.take_hit(h.num_i("damage"), true, false, Element.Hit.BLOW, h.pos)  # M7a: armour (offline, Player.gear_on) takes its part off. 2-3: the kind's
 			if ev & PlayerSim.HURT:
 				count("player_hits")
 			else:
@@ -4293,7 +4293,7 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 				continue
 			if not Combat.ground_clear(data, h.pos, p.sim_position):
 				continue  # behind a village's thin fence (whole tiles keep them farther apart): it runs on, into the fence
-			var ev: int = p.take_hit(h.num_i("damage"), true, false, Element.Hit.BLOW)
+			var ev: int = p.take_hit(h.num_i("damage"), true, false, Element.Hit.BLOW, p.sim_position - h.attack_dir * Config.TILE)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 			if ev & PlayerSim.HURT:
@@ -4576,7 +4576,7 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
 		if pool and _pool_next.get(pid, 0) > _pool_clock:
 			continue
-		var ev: int = p.take_hit(fire.damage, true, pool)
+		var ev: int = p.take_hit(fire.damage, true, pool, Element.Hit.NONE, fire.pos if key == "burst_hits" else Vector2.INF)
 		if pool and ev & PlayerSim.HURT:
 			_pool_next[pid] = _pool_clock + Config.HURT_INVULN_TICKS
 			if steady:
@@ -4622,7 +4622,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 				continue
 			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 				continue  # 2-3 review: a player inside the light is safe from a bolt still outside it (like the knife, the charge, the fire)
-			var ev: int = p.take_hit(b.damage, true, false, Element.Hit.SHOT)
+			var ev: int = p.take_hit(b.damage, true, false, Element.Hit.SHOT, p.sim_position - b.dir * Config.TILE)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 			if ev & PlayerSim.HURT:
