@@ -218,7 +218,7 @@ static func deed_by(by: int, what: StringName, n: int = 1, foe: Object = null) -
 
 ## The rows of what a world runs out of (`left`): with none left in the maps one can go to (`maps`; null: not made yet, so nobody knows) they are
 ## full, whatever was counted. So a world where all of it was done before there was such a row is not without it for ever. And those the world itself
-## tells of (`there`) have what it tells.
+## tells of (`there`) have what it tells, and one that asks for less than was done already is full.
 func settle(maps: Array[WorldData]) -> void:
 	if not counts_here:
 		return
@@ -233,6 +233,8 @@ func settle(maps: Array[WorldData]) -> void:
 				_enter(id_at(i))
 			elif seen > _counts[i]:
 				put_count(i, seen)
+		elif row["how"] == "deed" and _counts[i] >= _need(i):
+			register(id_at(i))  # it asked for more when that was done
 		if not row.has("left"):
 			continue
 		var what: StringName = row["left"]
