@@ -917,6 +917,8 @@ func _check_wide(main: Main, p: Player) -> void:
 	_tick(main, p, centre_of(a), 1, false)
 	check_eq(main.prompt_for(p)[1], "정화", "away from any broken shrine: as ever")
 	check(main.world.purify_view.channels.is_empty(), "and nothing is drawn before F")
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, a + Vector2i(2, -1), WorldData.PLACEABLE_ASH_SHRINE))
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_PURIFY_GROUND, "beside one that stands: the ground")
 	var falls: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, a + Vector2i(2, -1), WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
 	main.world.apply_edit(falls)
 	main._log_edit(falls)
