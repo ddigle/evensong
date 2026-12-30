@@ -242,8 +242,12 @@ var skills_landed: int = 0
 ## something else); the test allies' prayer scripts (--test-pray: ally node id -> letters) and the turns of theirs begun so far.
 var prayer: Prayer
 var prayer_on: bool = false
-## Key 3 holds a choice skill (offline, --test-choice; docs/design/combat.md §3).
+## Every choice skill is open to key 3 (offline, --test-choice; docs/design/combat.md §3). Without it the class's page opens them (_look_door).
 var choice_on: bool = false
+## This game went on alone from a session: key 3 stays as that room had it (choice_on).
+var _was_room: bool = false
+## A choice skill his page has opened to choose, not told of yet: that waits till he stands in the altar's light, where he can (_look_door).
+var _door_more: StringName = &""
 var prayer_view: PrayerView
 ## Playtest 12-11 (_say_prayer): the prayer as its words were last said here: which Prayer, the number whose gather was said, the result
 ## said, and whether the local player was in it and was its cleric at the last look while it ran.
@@ -384,6 +388,7 @@ var _morning_waits: int = 0
 var _morning_look: bool = false
 var _herbs_at: Vector2 = Vector2.INF  # herbs came up by the first dungeon's entrance (Morning.herbs_at): told of once a run
 var _herbs_told: bool = false
+var _deer_told: int = -1  # the day he was told of the deer (DeerHerd)
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -507,6 +512,7 @@ func _ready() -> void:
 		net.day_broke.connect(take_morning)
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
+		net.deeds_told.connect(_on_deeds_told)
 		net.collection_grew.connect(_note_entry)  # loop 12-24
 		net.choice_filled.connect(_on_choice_filled)
 		net.told.connect(_on_told)
@@ -3092,6 +3098,8 @@ func _note_daylight(was: int, now: int) -> void:
 
 ## IMPL: who has been this near (px) to what a morning brought has seen it.
 const MORNING_SEEN_PX: float = 2.0 * Config.TILE
+## IMPL: and to the deer (DeerHerd): they are in his picture.
+const DEER_SEEN_PX: float = 10.0 * Config.TILE
 
 
 ## This morning's ring of mushrooms, the one herbs came up in, the herbs by the entrance and what a tale brought (VillageTales): each has its word once, on the
@@ -3282,8 +3290,10 @@ func step_creatures() -> void:
 	if herd == null:
 		return
 	var w: GameWorld = worlds[Config.MAP_SURFACE]
+	herd.deer.tell(sky_day(), day_clock.ticks)
 	for e: EditLog.WorldEdit in herd.step(players_on(Config.MAP_SURFACE), Config.HERD_EMPTY_STRIDE):  # R85
 		w.apply_edit(e)
+	_note_deer(herd, w.data)
 	for k: Creatures.Kill in herd.kills if CliOptions.lines() else []:  # perf [17]
 		print("EVENSONG_HUNT killed kind=%s by=%s at=%d,%d drops=%s" % [k.kind, k.who if not k.who.is_empty() else "?", k.at.x, k.at.y,
 			Creatures.describe_drops(k.drops)])
@@ -3293,6 +3303,26 @@ func step_creatures() -> void:
 	herd.refusals.clear()
 	note_collection()  # M11b
 	combat_views[Config.MAP_SURFACE].sync_creatures()
+
+
+## The deer that cross the fields today (DeerHerd): told of once, when the morning's other notes have been read, unless he is by them already or they are gone
+## by then; and one sound for all that run together.
+func _note_deer(herd: Creatures, land: WorldData) -> void:
+	var deer: DeerHerd = herd.deer
+	if deer.ran.is_finite():
+		if current_map == Config.MAP_SURFACE:
+			Sfx.play(&"deer_run", deer.ran)
+		deer.ran = Vector2.INF
+	if _deer_told == deer.day or not deer.at.is_finite() or deer.ticks >= DeerHerd.LAST_LEG or hud == null or player == null or player.data != land:
+		return
+	_deer_told = deer.day
+	var way: Array[Vector2] = [deer.at - player.sim_position]
+	hud.note_while(func() -> String:
+		if not deer.at.is_finite():
+			return ""
+		if player.data == land:
+			way[0] = deer.at - player.sim_position
+		return NamesKo.deer_pass(way[0]) if way[0].length() > DEER_SEEN_PX else "")
 
 
 # --- M11b: the rare zone's snare and the world's collection (offline; M11c: a session's are the host's) -------------------------------
@@ -4238,6 +4268,8 @@ func note_collection() -> void:
 		_note_entry(fresh[i], col.count_with(fresh, i))
 	for which: StringName in col.take_lit():
 		print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, col.counted_for(which)])
+	if not fresh.is_empty() or player != null and is_instance_valid(player) and player.skills.door < 0 or world_ticks % Config.COLLECTION_LOOK_TICKS == 0:
+		_look_door()
 
 
 ## The maps one can go to now (null: that world is not here): the surface `surface`, the dungeon, the second one once it opens.
@@ -4368,12 +4400,44 @@ func choose_skill(id: StringName) -> void:
 	print("EVENSONG_CHOICE %s%s" % [id, " refused: " + why if not why.is_empty() else ""])
 
 
-## Whether key 3's choice skills are in this game: with --test-choice, in a session the host's (NetSession.choice_on). Without the flag nothing
-## of them is: the slot is not filled, nothing is chosen, and what a world's file holds as chosen stays there untouched (how they come into the
-## game is not decided yet). Alone the slot is filled where the flag is read and where he chooses; in a session both sides fill it
-## (SessionHost._fill_choice, SessionClient._fill_choice), and a client that lost its host plays on with them.
+## Whether key 3's choice skills are in this game: alone always (● R113: his class's page opens them, SkillState.door), in a session where the host
+## has --test-choice (NetSession.choice_on): there both sides fill the slot (SessionHost._fill_choice, SessionClient._fill_choice). A session
+## without the flag has none of them, and what the world's file holds as chosen stays there untouched. A client that lost its host plays on as
+## that room was.
 func choice_plays() -> bool:
-	return net.choice_on if _in_session() else choice_on
+	if _in_session():
+		return net.choice_on
+	return choice_on or player != null and player.skills.door >= 0
+
+
+## ● R113 (docs/design/spine.md 3): how many choice skills the page of the player's class has opened in this world, alone (Skills.choices_open). The
+## first to open goes into his slot by itself, is kept as chosen, and is told of; one after it is told of as he next stands in the altar's light, where he
+## can choose it (its row and the class's benefit have their notes first). A world whose page was that far before there was a door has nothing chosen
+## yet (0) and is told once, when it is opened.
+func _look_door() -> void:
+	if _in_session() or choice_on or _was_room or player == null or not Config.CLASSES.has(player.class_id()):
+		return
+	var col: Collection = world_collection()
+	var was: int = player.skills.door
+	var now: int = Skills.choices_open(player.class_id(), col)
+	if not _door_more.is_empty() and hud != null and arenas.has(current_map) and arenas[current_map].in_light(player.sim_position):
+		hud.note_later(NamesKo.choice_more(_door_more))
+		_door_more = &""
+	if now == was:
+		return
+	player.skills.door = now
+	var can: Array[StringName] = Skills.choices(player.class_id())
+	var cell: int = Config.CLASSES.find(player.class_id())
+	var first: bool = now > 0 and col.chosen_at(cell) == 0
+	if first:
+		col.choose(cell, Skills.num_i(can[0], "number"))
+	_fill_choice(player)
+	for i: int in range(0 if first else was if was >= 0 else now, now):  # opened again as it was: nothing new to tell
+		print("EVENSONG_CHOICE open %s rows=%d" % [can[i], col.page_count(player.class_id())])
+		if i > 0:
+			_door_more = can[i]
+		elif hud != null:
+			hud.note(NamesKo.choice_opened(can[i]), Config.NOTE_GOAL_MS)
 
 
 ## The fight on the map shown here, whoever runs it: Main alone, the host, a client's mirror (null: none here).
@@ -4394,9 +4458,9 @@ func _on_choice_filled(_id: StringName) -> void:
 
 ## format-29: choice skill `id` of player `p`'s class (&"": none) is what that class has chosen in this world: the world's collection keeps it
 ## (Collection.choose: a cell a class, saved with the world at its next save) and his slot 3 is read back from there (_fill_choice). Returns
-## whether the cell or the slot changed. Only where the choice skills play (choice_plays): elsewhere false, and nothing changes.
+## whether the cell or the slot changed. Only where the choice skills play (choice_plays) and `id` is open: elsewhere false, and nothing changes.
 func keep_choice(p: Player, id: StringName) -> bool:
-	if _in_session() or not choice_on or not (id.is_empty() or Skills.choices(p.class_id()).has(id)):
+	if _in_session() or not choice_on and p.skills.door <= 0 or not (id.is_empty() or Skills.choices(p.class_id()).has(id) and not Skills.shut(p, id)):
 		return false
 	var was: StringName = p.skills.choice
 	var col: Collection = world_collection()
@@ -4407,20 +4471,22 @@ func keep_choice(p: Player, id: StringName) -> bool:
 	return kept or p.skills.choice != was
 
 
-## format-29: the choice skill player `p`'s class has chosen in this world (the collection's cell; &"": none), whether or not it plays here
-## (_fill_choice puts it into his slot only with --test-choice).
+## format-29: the choice skill player `p`'s class has chosen in this world (the collection's cell; &"": none), whether or not it plays here.
 func kept_choice(p: Player) -> StringName:
 	var col: Collection = world_collection()
 	return Skills.choice_numbered(p.class_id(), col.chosen_at(Config.CLASSES.find(p.class_id()))) if col != null else &""
 
 
-## Player `p`'s slot 3 where the choice skills play (choice_plays: alone, with --test-choice): the skill his class has chosen in this world
-## (kept_choice), or with none chosen the first choice skill of his class, in his slot only (the flag by itself writes nothing a save keeps).
-## Elsewhere his slot is left as it is (a run without the flag: empty, and the world's cell as the file had it; a session: Skills.slot_skill).
+## Player `p`'s slot 3, alone, where a choice skill is open to him: the skill his class has chosen in this world (kept_choice), or with none chosen, or one
+## that is not open yet (chosen with --test-choice), the first of his class, in his slot only. Elsewhere his slot is left as it is (nothing open:
+## empty, and the world's cell as the file had it; a session: Skills.slot_skill).
 func _fill_choice(p: Player) -> void:
-	if _in_session() or not choice_on:
+	if _in_session() or not choice_on and p.skills.door <= 0:
 		return
 	var kept: StringName = kept_choice(p)
+	if Skills.shut(p, kept):
+		p.skills.choice = &""
+		kept = &""
 	if not kept.is_empty() or not Skills.choices(p.class_id()).has(p.skills.choice):
 		p.skills.choice = Skills.choice_of(p.class_id(), Skills.num_i(kept, "number"))
 
@@ -4781,6 +4847,8 @@ func _guide_tick() -> void:
 	_note_pack()
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
 		_mark_the_day()
+		if _in_session():
+			net.tell_deeds(vow)
 	_note_loaded_bag()
 	_note_breath()
 	_watch_leader()
@@ -5802,6 +5870,7 @@ func _go_offline_combat() -> void:
 	# M9a: and the skill kit. M9c: the meter and the cooldowns go on from the host's last skills message (offline from now on).
 	player.skills_clock_external = false
 	choice_on = net.choice_on
+	_was_room = true
 	_fill_choice(player)
 	player.party_provider = _local_party  # audit 1211 #50: the session's reads NetMember.map_id, which nothing moves offline
 	_connect_skills(player)
@@ -8193,6 +8262,31 @@ func _on_room_changed(joined: bool, name: String, class_id: String) -> void:
 		pause_menu.refresh_room()
 
 
+## Who gained a name of deeds and is still to be told of, by slot: [the character's name, class, name of deeds].
+var _others_named: Dictionary[int, Array] = {}
+
+
+## The others' names of deeds (NetSession.deeds_told): the pause menu's list shows them; those of `fresh` were gained just now, which is said in one line for
+## all of them, when nothing else is (Hud.note_while): who won together gains together.
+func _on_deeds_told(fresh: Array[int]) -> void:
+	if pause_menu != null and pause_menu.is_open():
+		pause_menu.refresh_room()
+	if hud == null or fresh.is_empty():
+		return
+	var waits: bool = hud.keeps(_words_of_others)
+	if not waits:
+		_others_named.clear()
+	for slot: int in fresh:
+		_others_named[slot] = [net.names.get(slot, ""), net.members[slot].class_id, net.deeds.get(slot, &"")]
+		print("EVENSONG_ROOM named slot=%d deed=%s" % [slot, net.deeds.get(slot, &"")])
+	if not waits:
+		hud.note_while(_words_of_others)
+
+
+func _words_of_others() -> String:
+	return NamesKo.others_named(_others_named.values()) if _in_session() else ""
+
+
 ## Playtest night-6 in a session (v21, NetSession.death_bag): the local player died and its bag fell on map `map` at `cell` (map -1: none fell),
 ## the host's word (offline: _on_died). The dead screen's line until the respawn, which says where it lies (_watch_respawn).
 func _on_death_bag(map: int, cell: Vector2i) -> void:
@@ -8712,6 +8806,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		hud.note(NamesKo.THIEF_START, Config.NOTE_GOAL_MS)
 	if options.test_choice:
 		choice_on = true
+		player.skills.door = -1
 		_fill_choice(player)
 	if options.test_resource >= 0:
 		player.skills.resource = clampi(options.test_resource, 0, Skills.resource_cap(player.class_id()))  # M9b

@@ -1214,11 +1214,14 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 		"range_px": THROW_RANGE_PX, "radius_px": 32.0, "duration_ticks": 5 * 60, "interval_ticks": 30, "heal_hp": 4},
 }
 ## PROVISIONAL (○ docs/design/combat.md §3, slot 3): the skills a class can put into the choice slot, the first one first. Apart from SKILL_KITS
-## and SKILLS: which one it is belongs to the player (SkillState.choice), and none of them goes over the wire yet, so a session's slot stays
-## locked (Skills.slot_skill); offline --test-choice opens them until the collection does.
+## and SKILLS: which one it is belongs to the player (SkillState.choice). Alone the collection opens them (CHOICE_OPENS); a session's slot stays locked
+## (Skills.slot_skill) but where the host has --test-choice, which opens them all.
 ## A saved world keeps the pick by its row's "number" (1 to 3 within its class, 0 = none), not by its place here: once given it never changes.
 const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"bulwark", &"judgement"], "archer": [&"spirit_herd", &"star_rain"],
 	"cleric": [&"evening_bell", &"rose_window"], "miner": [&"upheaval", &"bright_vein"], "herbalist": [&"moon_caps", &"night_forest"]}
+## ● docs/design/spine.md 3 (R113): with so many rows of his class's page registered in a world its first, second and third choice skill are his there
+## (Skills.choices_open). A page has five rows and a class two of these skills so far.
+const CHOICE_OPENS: PackedInt32Array = [3, 5, 7]
 ## Their numbers, SKILLS' way. All of them: the damage takes the best weapon of the class in the bag, costs no meter, meets each foe once a cast;
 ## a foe left alive is pushed `push_px`, and `stun_ticks` cut off its wind-up (ChoiceCasts).
 const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
@@ -1630,11 +1633,11 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"called_down", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"called", "count": 1, "pic": BOSS_RELIC},
 	{"id": &"paladin_cleanse", "page": "paladin", "tier": 2, "unit": "achievement", "how": "deed", "what": &"cleanse", "count": 12, "pic": &"guardian_oath",
 		"left": &"corruption"},
-	{"id": &"paladin_corrupted", "page": "paladin", "tier": 2, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3, "pic": &"judgement",
+	{"id": &"paladin_corrupted", "page": "paladin", "tier": 2, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3, "pic": &"sword_t2",
 		"at": MAP_DUNGEON2},
 	{"id": &"miner_pillar", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"pillar", "count": 3, "pic": &"rockfall"},
-	{"id": &"miner_root", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"root", "count": 10, "pic": &"upheaval", "at": MAP_DUNGEON2},
-	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 30, "pic": &"evening_bell"},
+	{"id": &"miner_root", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"root", "count": 10, "pic": &"pickaxe_t2", "at": MAP_DUNGEON2},
+	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 30, "pic": &"holy_water"},
 	{"id": &"cleric_deep_heal", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"heal", "count": 500, "pic": &"blessing",
 		"at": MAP_DUNGEON2},
 	{"id": &"herbalist_reap", "page": "herbalist", "tier": 2, "unit": "resource", "how": "deed", "what": &"reap", "count": 40, "pic": &"seed_healing"},

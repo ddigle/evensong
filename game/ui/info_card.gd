@@ -589,7 +589,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 
 ## Playtest 12-11 (start-9): the skill slot `slot` (Skills.Slot) of class `class_id`: the skill's name and icon, what it does
 ## (NamesKo.skill_does), the weapon it needs (slot 2), what the signature spends and how its meter fills, the cooldown. The choice slot
-## (● R42: none in the slice) says so. `held`: the stack in hand (a weapon skill's damage is with that weapon, Skills.weapon_damage's rule). `who`:
+## with nothing in it says what opens it (SkillState.door), or that this game has none. `held`: the stack in hand (a weapon skill's damage is with that weapon, Skills.weapon_damage's rule). `who`:
 ## the player (the archer's arrows with the collection's benefit, Collection.arrow_damage; null: without).
 static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: Player = null) -> Content:
 	if slot == Skills.Slot.CHOICE and who != null and not Skills.slot_skill(who, slot).is_empty():
@@ -597,7 +597,10 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 	if slot == Skills.Slot.CHOICE:
 		var none: Content = Content.new(NamesKo.SKILL_CHOICE)
 		none.picture = SkillIcons.lock_texture()
-		none.line(NamesKo.SKILL_CHOICE_NONE, UiText.DIM)
+		if who != null and who.skills.door >= 0:
+			none.line(NamesKo.choice_shut(class_id, Collection.of(who.data).page_count(class_id) if Collection.of(who.data) != null else 0, Config.CHOICE_OPENS[0]))
+		else:
+			none.line(NamesKo.SKILL_CHOICE_NONE, UiText.DIM)
 		return none
 	var id: StringName = Skills.kit_skill(class_id, slot)
 	var c: Content = Content.new(NamesKo.skill(id))
@@ -650,6 +653,9 @@ static func of_choice(id: StringName, who: Player) -> Content:
 	else:
 		c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
 	c.line(NamesKo.skill_rests(id), UiText.DIM)
+	if Skills.shut(who, id):
+		var page: Collection = Collection.of(who.data)
+		c.line(NamesKo.choice_shut(who.class_id(), page.page_count(who.class_id()) if page != null else 0, Config.CHOICE_OPENS[Skills.choices(who.class_id()).find(id)]), UiText.GOLD)
 	return c
 
 
