@@ -180,13 +180,50 @@ func _check_day_fights() -> void:
 		a.hit_heretic(lead, 9999, hm(r, near).player.get_instance_id())
 		on.call(30)
 		check_eq(fights.map(func(f: DayFights) -> Array: return [f.packs, f.fell, f.pack]), [[1, 1, false], [1, 1, false], [0, 0, false]], "it falls, to those who were by")
+	# The next one, on another visit, struck where it stands from out of its sight: it is hurt before it howls.
+	a.heretics.clear()
+	for m: NetMember in r.s.members.values() as Array[NetMember]:
+		m.player.teleport(stairs)
+	on.call(30)
+	for i: int in 3:
+		fights[i] = DayFights.new()
+	a.roamers.wait = 1
+	a.elite_rest = 0
+	for t: int in 40 * 60:
+		if a.roamers.lead != null:
+			break
+		on.call(1)
+	lead = a.roamers.lead
+	if check(lead != null and not lead.walking, "setup: another pack, standing"):
+		var from: Vector2 = Vector2.INF  # where a bow reaches it and it sees nobody
+		for y: int in range(-14, 15):
+			for x: int in range(-14, 15):
+				var c: Vector2i = Aim.feet_cell(lead.pos) + Vector2i(x, y)
+				var feet: Vector2 = Arena.spawn_feet(c)
+				var off: float = feet.distance_to(lead.pos)
+				if from == Vector2.INF and off > 10.0 * Config.TILE and off < 14.0 * Config.TILE and a.data.in_bounds(c) and Movement.can_stand(a.data, feet) \
+						and Combat.line_clear(a.data, Combat.body_point(lead.pos), Combat.body_point(feet)):
+					from = feet
+		check(from != Vector2.INF, "setup: a place to shoot from")
+		for m: NetMember in [r.s.local, hm(r, near)] as Array[NetMember]:
+			m.player.teleport(from)
+		on.call(10)
+		check(not lead.walking and not lead.has_target and fights.all(func(f: DayFights) -> bool: return f.packs == 0), "setup: it stands and has seen nobody")
+		a.hit_heretic(lead, 1, hm(r, near).player.get_instance_id())
+		on.call(60)
+		check(a.roamers._call_in >= 0, "it saw who struck it, and howled")
+		a.hit_heretic(lead, 9999, hm(r, near).player.get_instance_id())
+		on.call(30)
+		check_eq(fights.map(func(f: DayFights) -> Array: return [f.packs, f.fell, f.pack]), [[1, 1, false], [1, 1, false], [0, 0, false]], "struck first: theirs all the same")
 	a.heretics.clear()
 	on.call(30)
 	var room: Rect2i = a.ambush.places[0].floor
 	for f: DayFights in fights:
 		f.find_rooms(a.data, ticks[0])
 	check_eq(fights.map(func(f: DayFights) -> int: return f.rooms.size()), [2, 2, 2], "both its rooms may be sprung")
-	r.s.local.player.teleport(Arena.spawn_feet(room.position))
+	for m: NetMember in [r.s.local, hm(r, near)] as Array[NetMember]:
+		m.player.teleport(Arena.spawn_feet(room.position))
+	on.call(20)  # the guest's machine is told where he is now
 	hm(r, near).player.teleport(Arena.spawn_feet(room.get_center()))
 	a.elite_rest = 0
 	on.call(10)

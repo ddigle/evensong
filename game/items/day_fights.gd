@@ -23,9 +23,12 @@ var heard_at: Vector2 = Vector2.INF
 ## In a session: whether any elite hound is alive there.
 var about: bool = false
 ## In a session: the elite hounds that lead a pack (one that comes up by itself does not, and nothing on the wire tells them apart), known by their walk from
-## room to room or by their howl (its tile, INF: heard and found, or none); which of them is his (-1: none), and whether they fight.
+## room to room or by their howl (its tile, INF: heard and found, or none). One struck down before either counts for nobody.
 var _leaders: Dictionary[int, bool] = {}
 var _howl: Vector2 = Vector2.INF
+## Whether he was near each elite hound when it was last seen unhurt: a leader struck from out of its sight howls only after, and is known for one only then.
+var _met: Dictionary[int, bool] = {}
+## Which leader is his (-1: none), and whether they fight.
 var _his: int = -1
 var _begun: bool = false
 ## In a session: the tiles an ambush was sprung on, each till which tick its room rests.
@@ -84,7 +87,7 @@ func hear(note: int, cell: Vector2i, map: int, feet: Vector2, a: Arena, tick: in
 func look(a: Arena, feet: Vector2, tick: int) -> void:
 	about = false
 	if a == null or a.data == null:
-		if sprung + packs + _rest.size() + _leaders.size() > 0 or _howl != Vector2.INF:
+		if sprung + packs + _rest.size() + _met.size() + _leaders.size() > 0 or _howl != Vector2.INF:
 			_forget()
 		return
 	var elites: Array[HereticSim] = a.heretics.filter(func(h: HereticSim) -> bool: return h.elite and h.kind == HereticSim.HOUND)
@@ -103,7 +106,9 @@ func look(a: Arena, feet: Vector2, tick: int) -> void:
 			_leaders[h.id] = true
 			heard_at = h.pos
 		var unhurt: bool = h.hp >= h.max_hp()
-		if not pack and h.alive() and unhurt and _leaders.has(h.id) and _near(h.pos, feet):
+		if unhurt:
+			_met[h.id] = _near(h.pos, feet)
+		if not pack and h.alive() and _leaders.has(h.id) and _met.get(h.id, false):
 			packs += 1
 			pack = true
 			_begun = false
@@ -148,6 +153,7 @@ func _forget() -> void:
 	chasing = false
 	heard_at = Vector2.INF
 	_leaders = {}
+	_met = {}
 	_howl = Vector2.INF
 	_his = -1
 	_begun = false

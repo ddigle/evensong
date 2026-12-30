@@ -252,7 +252,7 @@ func _check_pack(host: bool) -> void:
 	var who: String = "host" if host else "guest"
 	var at: Vector2 = Arena.spawn_feet(_room.get_center())
 	for how: String in ["kept", "at one blow", "far off", "lost by them", "come to it late", "fell far off", "gone before it", "undressed in time", "struck in armour", "an elite of no pack",
-			"heard first as it howls"]:
+			"heard first as it howls", "struck before it howls"]:
 		var what: String = "%s, %s" % [who, how]
 		_main.world_progress().day += Config.DAY_EVERY
 		var days: int = _main.vow.days
@@ -260,14 +260,15 @@ func _check_pack(host: bool) -> void:
 		var dressed: bool = how in ["undressed in time", "struck in armour"]
 		var away: bool = how in ["far off", "lost by them", "come to it late"]
 		_goes(BARE_PACK, _far if away else by, dressed)
+		var other: HereticSim = _leader(at + Vector2(100, 0))  # one that came up by itself, before the pack
 		var lead: HereticSim = _leader(at)
-		var other: HereticSim = _leader(at + Vector2(100, 0))  # one that came up by itself, nearer to him than the leader at times
-		lead.walking = how != "heard first as it howls"
+		var stands: bool = how in ["heard first as it howls", "struck before it howls"]
+		lead.walking = not stands
 		_looks()
 		if how == "lost by them":  # over twenty tiles off it is heard, and not seen
 			_p.teleport(at + Vector2(20 * Config.TILE, 0))
 			_looks()
-		if how == "heard first as it howls":
+		if stands:
 			check(_main.hud.tomb_line.is_empty(), "%s: it stands, and nobody knows it for a leader" % what)
 		elif not away or how == "lost by them":
 			check(_main.hud.tomb_line.contains("오늘의 차림"), "%s: heard before it sees anybody (%s)" % [what, _main.hud.tomb_line])
@@ -284,6 +285,9 @@ func _check_pack(host: bool) -> void:
 			other.state = HereticSim.State.DEAD
 			_looks(2)
 			check(_main.vow.begun and _main.vow.days == days, "%s: not this one's fall" % what)
+		if how == "struck before it howls":  # from out of its sight: it howls a tick later, hurt by then
+			lead.hp -= 1
+			_looks()
 		if how != "at one blow":
 			_main._on_told(NetProtocol.Note.PACK_HOWLS, Aim.feet_cell(at), 0, BELOW)
 			lead.state = HereticSim.State.CHASE
@@ -316,7 +320,7 @@ func _check_pack(host: bool) -> void:
 			_looks(2)
 		lead.state = HereticSim.State.DEAD
 		_looks(2)
-		var kept: bool = how in ["kept", "at one blow", "lost by them", "undressed in time", "an elite of no pack", "heard first as it howls"]
+		var kept: bool = how in ["kept", "at one blow", "lost by them", "undressed in time", "an elite of no pack", "heard first as it howls", "struck before it howls"]
 		check_eq([_main.vow.days, _main.vow.taken], [days + int(kept), &"" if kept else BARE_PACK], "%s: over (%s)" % [what, _main.hud._note_texts])
 		check_eq(_said(NamesKo.DAY_UNDECIDED), how == "fell far off", "%s: said (%s)" % [what, _main.hud._note_texts])
 	# One that leads nobody comes at him and falls: no pack.
