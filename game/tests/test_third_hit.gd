@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_spread()
 	_check_leader()
 	_check_card()
+	_check_metal()
 	await _check_game()
 	for n: Node in _nodes:
 		n.free()
@@ -63,6 +64,65 @@ static func _strike(a: Arena, p: Player, item: StringName, n: int) -> void:
 				if s.done:
 					a.shots.erase(s)
 		a.third.clock += 30
+
+
+## The sound of his better weapon (Feel.METAL) rests on the third blow: that one has its own picture. His own alone, on the host's machine and on a guest's.
+func _check_metal() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
+	var p: Player = _player(a.data, "paladin", Vector2(160, 160))
+	var other: Player = _player(a.data, "paladin", Vector2(400, 160))
+	p.inventory.slots[p.inventory.selected] = ItemStack.new(&"sword_t2", 1, 0)
+	p.action_item = &"sword_t2"
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var view: CombatView = CombatView.new()
+	root.add_child(view)
+	view.setup(a, root)
+	var foes: Array[HereticSim] = [_foe(a, Vector2(168, 158)), _foe(a, Vector2(168, 162))]
+	_foe(a, Vector2(408, 160))
+	view.sync([p])
+	var heard: Array[int] = []
+	for i: int in 6:
+		for k: int in 2:
+			foes[k].pos = Vector2(168, 158 + 4 * k)
+		_strike(a, other, &"sword_t2", 1)  # his third comes with p's: it is p's that rests p's
+		_strike(a, p, &"sword_t2", 1)
+		feel._metal_frame = -Feel.METAL_SWING_FRAMES
+		feel.played.erase(&"blow_silver")
+		view.sync([p])
+		heard.append(feel.played.get(&"blow_silver", 0))
+		for t: int in 30:
+			a._age_bursts([p])
+	check_eq(heard, [1, 1, 0, 1, 1, 0] as Array[int], "two foes, one sound; the third rests")
+	var nc: NetCombat = NetCombat.new()
+	nc.reset(a.map_id, a.data)
+	nc.local_slot = 1
+	nc.bodies = {1: p.get_instance_id(), 2: other.get_instance_id()}
+	view.arena = nc.arena
+	for row: Array in [[1, NetProtocol.BURST_BLOW, true, "his third"], [2, NetProtocol.BURST_BLOW, false, "another's"], [1, 0, false, "his skill's, of the same picture"]]:
+		nc.bursts.clear()
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.BURST
+		e.owner = row[0]
+		e.sub = Arena.BurstKind.SLAM
+		e.tick = 100
+		e.pos = Vector2(168, 160)
+		e.radius = 14.0
+		e.flags = row[1]
+		nc._on_skill_event(e)
+		nc.sample(106.0, 4.0)
+		view.sync([p])
+		check_eq(Feel.third_shown, row[2], "a guest: %s" % row[3])
+		nc.sample(100.0 + Config.SKILL_BURST_TICKS, 4.0)
+		view.sync([p])
+		check(not Feel.third_shown, "a guest: %s, gone by his next swing" % row[3])
+	Feel.third_shown = false
+	view.clear()
+	for n: Node in [root, cam, feel]:
+		n.get_parent().remove_child(n)
+		n.free()
 
 
 func _check_run() -> void:

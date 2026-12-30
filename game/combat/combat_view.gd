@@ -231,6 +231,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		catch_up(players)  # shown again without Main._show_map's catch-up (tests)
 		return
 	_stale = false
+	_tell_third()
 	var seen: Dictionary[int, bool] = {}
 	var praying: HereticSim = HereticKindsView.at_prayer(arena)
 	for h: HereticSim in arena.heretics:
@@ -285,6 +286,12 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 	ears.hear(arena, entities.is_visible_in_tree())  # 2-3
 
 
+## Before the foes show what they lost: whether the local player's third blow is on the screen (Feel.third_shown).
+func _tell_third() -> void:
+	var me: Player = Feel.local_player()
+	Feel.third_shown = me != null and arena.bursts.any(func(b: Arena.Burst) -> bool: return b.blow and b.owner_id == me.get_instance_id())
+
+
 ## R83 (the human picked the 12-11 report's night-4): a new heretic's node goes from clear to whole over Config.HERETIC_FADE_IN_SEC (only the
 ## picture: where and when it spawns is as before).
 static func _fade_in(node: Node2D) -> void:
@@ -307,6 +314,7 @@ func sync_creatures(force: bool = false) -> void:
 		_unheard(sync_creatures.bind(true))
 		return
 	_creatures_stale = false
+	_tell_third()
 	var seen: Dictionary[int, bool] = {}
 	for c: CreatureSim in arena.herd.list:
 		seen[c.id] = true
