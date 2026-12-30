@@ -302,13 +302,15 @@ func _check_light_edge() -> void:
 				break
 		_a.bolts.clear()
 		_s.follow(_a, null, FRAME)
-		if not check(b.stopped_by == "light" and _s.arrows.is_empty() and bits.get_child_count() == had + 1, "%s: the light stops it (%s)" % [way, b.stopped_by]):
+		if not check(b.stopped_by == "light" and _s.arrows.is_empty() and bits.get_child_count() == had + 2, "%s: the light stops it (%s)" % [way, b.stopped_by]):
 			continue
 		var p: GPUParticles3D = bits.get_child(-1) as GPUParticles3D
-		check(p.amount <= 5 and absf(Ground3D.px_of(p.position).distance_to(middle) - 60.0) <= 2.0, "%s: at its edge" % way)
+		check(p.amount * 2 <= 5 and absf(Ground3D.px_of(p.position).distance_to(middle) - 60.0) <= 2.0, "%s: at its edge" % way)
 		var thrown: Vector3 = p.basis * Vector3.BACK
 		check(absf(Vector2(thrown.x, thrown.z * Ground3D.A).normalized().dot(way)) < 0.05, "%s: along the edge, not back (%s)" % [way, thrown])
-	check(Debris3D._along.initial_velocity_min == -Debris3D._along.initial_velocity_max, "to both sides")
+		var other: Vector3 = (bits.get_child(-2) as GPUParticles3D).basis * Vector3.BACK
+		check(other.is_equal_approx(-thrown), "%s: to both sides" % way)
+	check(Debris3D._along.initial_velocity_min > 1.0, "none of them stays where it began")
 	bits._frame = -1
 	var had: int = bits.get_child_count()
 	var h: HereticSim = _a.spawn_heretic(middle, HereticSim.FLAGELLANT)
@@ -328,5 +330,5 @@ func _check_light_edge() -> void:
 				_a._end_charge(h, false, _none)
 		h.attack_dir = Vector2.DOWN  # as a guest's copy has it then
 		_s.follow(_a, null, FRAME)
-		check(not h.charging() and bits.get_child_count() == had + int(lit), "a charge that ended %s (%s)" % ["at the light goes to shards there" if lit else "of itself does not", h.pos])
+		check(not h.charging() and bits.get_child_count() == had + 2 * int(lit), "a charge that ended %s (%s)" % ["at the light goes to shards there" if lit else "of itself does not", h.pos])
 	check(absf(Ground3D.px_of((bits.get_child(-1) as Node3D).position).distance_to(middle) - 60.0) <= 2.0, "at its edge too")

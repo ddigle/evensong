@@ -66,7 +66,7 @@ const CHIPS_SEC: float = 0.4
 const SHARDS: int = 5
 const SHARDS_SPENT: int = 3
 const SHARDS_SEC: float = 0.28
-const SHARDS_EDGE: int = 4  # a crossbow's that the altar's light stopped: along the light's edge, to both sides
+const SHARDS_EDGE: int = 2  # a crossbow's that the altar's light stopped: so many to each side, along the light's edge
 const SHARD: Color = Color(0.86, 0.6, 0.22)
 const SHARD_GLOW: Color = Color(0.86, 0.66, 0.34)  # what it throws on the wall
 const SHARD_LIGHT: float = 0.16
@@ -97,7 +97,7 @@ static var _flake: QuadMesh
 static var _chip: ParticleProcessMaterial  # _flung out of one point
 static var _chip_far: ParticleProcessMaterial
 static var _shard: ParticleProcessMaterial
-static var _along: ParticleProcessMaterial  # _shard to both sides at once
+static var _along: ParticleProcessMaterial  # _shard to one side
 static var _gleam: QuadMesh
 static var _mend: ParticleProcessMaterial
 static var _mote: QuadMesh
@@ -376,9 +376,10 @@ func stopped_by_light(at: Vector2, up: float, middle: Vector2) -> void:
 		return
 	if _bits == null:
 		_make()
-	var p: GPUParticles3D = _once(SHARDS_EDGE, SHARDS_SEC, _along, _gleam, ground.at(at, up / MapCam.now.rise))
 	var edge: Vector2 = (at - middle).orthogonal()
-	p.rotation.y = atan2(edge.x, edge.y / Ground3D.A)  # as it lies on the ground
+	for way: Vector2 in [edge, -edge] as Array[Vector2]:
+		var p: GPUParticles3D = _once(SHARDS_EDGE, SHARDS_SEC, _along, _gleam, ground.at(at, up / MapCam.now.rise))
+		p.rotation.y = atan2(way.x, way.y / Ground3D.A)  # as it lies on the ground
 
 
 ## Unshaded specks have no light of their own hour: darker at night, as the chimneys' smoke.
@@ -492,8 +493,8 @@ static func _make() -> void:
 	_along = _shard.duplicate() as ParticleProcessMaterial
 	_along.direction = Vector3.BACK
 	_along.spread = 14.0
-	_along.initial_velocity_min = -3.4
-	_along.initial_velocity_max = 3.4
+	_along.initial_velocity_min = 2.0
+	_along.initial_velocity_max = 4.2
 	_along.gravity = Vector3.ZERO
 	_gleam = gleams.draw_pass_1 as QuadMesh
 	gleams.free()

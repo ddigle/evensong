@@ -7,7 +7,7 @@ const float ENEMY = 32.0;
 const float CELL = 17.0;    // px, the instance's side
 const float ENEMY_CELL = 16.0;
 const float IN_WALL = 3.0;    // Stuck3D's: what shows less of itself stands in the ground
-const float LINE = 0.35;    // how much is left there of the dark line round it: only what one can touch has that, and these are the floor's, as its pebbles are
+const float LINE = 0.7;    // how much is left there of the dark line round it: only what one can touch has that, and these are the floor's, as its pebbles are
 uniform sampler2D arrows : source_color, filter_linear, repeat_disable;
 uniform sampler2D enemy : source_color, filter_linear, repeat_disable;
 uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Flat3D.signs, as crumbs.gdshader has it: none of these hides a warning
