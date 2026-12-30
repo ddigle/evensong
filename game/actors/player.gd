@@ -303,6 +303,8 @@ var bottles_used: int = 0
 var ward_saved: int = 0
 ## Where who strikes him now stands (the ground there), only while the blow is dealt (take_hit): the picture's alone (Feel.player_hp). INF: from no side.
 var struck_from: Vector2 = Vector2.INF
+## The element on what he wears that took more off that blow, as long (Feel._mail). &"": none, or more made no difference. A guest's machine is not told.
+var guarded: StringName = &""
 var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
@@ -1056,8 +1058,12 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy())) \
 			or was_channel and Collection.boon(self)
 	var saved: int = 0
+	var guard: StringName = &""
 	if armored and gear_on:
-		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data) + Element.guard(inventory, how))
+		var bonus: int = Collection.defence_bonus(data)
+		var without: int = Gear.after_armor(amount, inventory, bonus)
+		amount = Gear.after_armor(amount, inventory, bonus + Element.guard(inventory, how))
+		guard = Element.guarding(inventory, how) if amount < without else &""
 	if skills_on:
 		var whole: int = amount
 		amount = Skills.after_ward(amount, skills)  # M9b: the oath's ward, after the armour
@@ -1082,8 +1088,10 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		if class_id() == Thief.ID and vitals.hp < hp_before and not Arena.pulsing and Thief.broken(skills) >= Config.THIEF_RUN_TOLD:
 			Feel.run_broken(self)
 	struck_from = from
+	guarded = guard
 	_sync_view()
 	struck_from = Vector2.INF
+	guarded = &""
 	if was_channel and channel_tick == 0:
 		channel_broken.emit("down" if events & PlayerSim.DOWNED else "hit")  # M5b
 	if skills_on and not cut_skill.is_empty() and action_anim < 0 and events & PlayerSim.DOWNED == 0:

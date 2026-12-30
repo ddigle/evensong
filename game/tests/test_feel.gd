@@ -677,6 +677,26 @@ func _check_mail(p: Player, hit: Callable) -> void:
 		for n: Node in _bits():
 			var s: Feel.Shard = n as Feel.Shard
 			check(s.modulate == Feel.MAIL_COLOURS[row[2]] and s.texture == Feel.STAR, "%s: in its colour" % what)
+	# An element that took more off this very blow: its colour, and the piece's sound as ever.
+	for row: Array in [[&"armor_t1_earth", &"", Element.Hit.BLOW, 12, &"earth"], [&"armor_t1_ice", &"", Element.Hit.SHOT, 12, &"ice"], [&"armor_t2", &"hat_t2_ice", Element.Hit.SHOT, 20, &"ice"],
+			[&"armor_t1_earth", &"", Element.Hit.SHOT, 12, &""], [&"armor_t1_ice", &"", Element.Hit.BLOW, 12, &""], [&"armor_t1_fire", &"", Element.Hit.BLOW, 12, &""],
+			[&"armor_t1_earth", &"", Element.Hit.NONE, 12, &""], [&"armor_t1_earth", &"", Element.Hit.BLOW, 6, &""]] as Array[Array]:
+		var worn: String = "%s and %s, %d of kind %d" % [row[0], row[1], row[3], row[2]]
+		var top: StringName = row[0]
+		var hat: StringName = row[1]
+		bag.armor = _whole(top)
+		bag.put_on(Gear.PART_HAT, _whole(hat))
+		var how: Element.Hit = row[2]
+		var amount: int = row[3]
+		_clear()
+		p.vitals.reset()
+		p._sync_view()
+		_feel._frame = -1
+		p.take_hit(amount, true, false, how, AT + Vector2(24, 0))
+		var by: StringName = row[4]
+		var tint: Color = Feel.MAIL_COLOURS[Feel.MAIL[Element.plain(bag.armor.id)]] if by.is_empty() else Feel.SPARK_ELEMENT[Element.ALL.find(by)]
+		check_eq(_bits().map(func(n: Node) -> Color: return (n as Feel.Shard).modulate), [tint, tint], worn)
+		check(p.guarded.is_empty(), "%s: only while it is dealt" % worn)
 	bag.armor = _whole(&"armor_t1")
 	bag.put_on(Gear.PART_HAT, null)
 	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2(1, 1), Vector2(-1, 1), Vector2.INF] as Array[Vector2]:

@@ -52,8 +52,9 @@ const HELD_SPREAD: float = 0.8
 const HELD_MS: int = 260
 ## Armour he wears took its part of a blow on the local player (_mail): it sounds over the blow as it did when he put it on (equip's files), and MAIL_BITS, two
 ## bits of STAR (whole, then what is left of them) in its colour, fly up off him: on the side he was struck from (over the marks of it), or, struck from none, from
-## before or from behind, to both. Never below his middle, and under the numbers: what the ground and the next blow say is not theirs to hide. By the piece, without
-## its element. PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
+## before or from behind, to both. Never below his middle, and under the numbers: what the ground and the next blow say is not theirs to hide. By the piece; in
+## the colour of an element (SPARK_ELEMENT) where one he wears took more off this very blow: the ice off what flies, the earth off a blow by hand (Player.guarded:
+## alone and on the host's machine; a guest's shows the piece's). PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
 const MAIL: Dictionary[StringName, StringName] = {&"armor_t1": &"mail_iron", &"hat_t1": &"mail_iron", &"armor_rare": &"mail_hide",
 	&"armor_t2": &"mail_silver", &"hat_t2": &"mail_silver"}
 const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 0xb8, 0xc0), &"mail_hide": Color8(0xd0, 0x9a, 0x5c),
@@ -513,7 +514,7 @@ func _mail(p: Player, side: Vector2i) -> void:
 		return
 	var turns: Vector2 = MAIL_TURNS[side.x]
 	for turn: float in [turns.x, turns.y]:
-		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev])
+		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev] if p.guarded.is_empty() else SPARK_ELEMENT[Element.ALL.find(p.guarded)])
 
 
 ## The sound of the weapon `id` in stack `stack` on a basic blow by hand (&"": it has none).
