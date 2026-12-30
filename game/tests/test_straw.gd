@@ -11,6 +11,7 @@ func run() -> Array[String]:
 	_check_work()
 	_check_guest()
 	_check_flown_by()
+	_check_anew()
 	await _check_game()
 	return failures
 
@@ -85,6 +86,8 @@ func _check_work() -> void:
 		d.set_value(layer, c, there)
 		check(not Straw.reaches(d, p, at), "%s at %s: its work" % [id, row[3]])
 		d.set_value(layer, c, 0)
+		p.action_item = Skills.PIERCING_ARROW  # a skill's action goes under the skill's own name
+		check(not Straw.reaches(d, p, at) and not Straw._lets_go_at_it(d, p, at), "a skill of his: nothing")
 
 
 ## A guest's machine knows which of the shots is his own.
@@ -108,6 +111,49 @@ func _check_guest() -> void:
 	for s: Arena.Shot in nc.arena.shots:
 		whose.append("%d of %d" % [s.id, s.owner_id])
 	check_eq(",".join(whose), "1 of 11,2 of 22", "each with its owner")
+	# And told on his machine: one that flies by (the oak village), one the wheat stops (the river village), looked at every tick or every third.
+	var feel: Feel = add_node(Feel.new()) as Feel
+	for kind: int in [Village.Kind.OAK, Village.Kind.RIVER] as Array[int]:
+		for every: int in [1, 3] as Array[int]:
+			for owner: int in [1, 2] as Array[int]:
+				var d: WorldData = _village(kind)
+				var at: Vector2 = Straw.foot(d)
+				var p: Player = Player.new()
+				p.local_input = false
+				p.setup(d, "archer", at + Vector2(0, -80))
+				p.inventory.slots[p.inventory.selected] = ItemStack.new(&"bow_t1", 1, 0)
+				add_node(p)
+				nc = NetCombat.new()
+				nc.reset(Config.MAP_SURFACE, d)
+				nc.local_slot = 1
+				nc.bodies = {1: p.get_instance_id(), 2: 22}
+				var a: Combat.Attack = Combat.attack_for(&"bow_t1")
+				var t: NetCombat.ShotTrack = NetCombat.ShotTrack.new()
+				t.id = 3
+				t.owner = owner
+				t.item = &"bow_t1"
+				t.tick = 100
+				t.origin = Combat.body_point(at + Vector2(0, -70))
+				t.dir = Vector2.DOWN
+				t.speed = a.speed
+				t.life = a.life_ticks()
+				nc.shots[3] = t
+				if kind == Village.Kind.RIVER:
+					var steps: int = 1
+					while not Straw._walled(d, t.raw(steps), t.dir):
+						steps += 1
+					t.ended(100 + steps, t.raw(steps), "wall")
+				var straw: Straw = Straw.new()
+				feel.played.clear()
+				for now: int in range(100, 160, every):
+					nc.sample(now, 0.0)
+					feel._frame = -1
+					straw.look(nc.arena, p)
+				check_eq(feel.played.get(&"straw", 0), 1 if owner == 1 else 0, "village %d, a look every %d ticks, the arrow of %d" % [kind, every, owner])
+				p.get_parent().remove_child(p)
+				p.free()
+	feel.get_parent().remove_child(feel)
+	feel.free()
 
 
 ## Where nothing shuts its place (the oak village) a shot flies by it: told as it does, once, his own and basic ones alone.
@@ -164,6 +210,22 @@ func _check_flown_by() -> void:
 	for n: Node in [p, feel]:
 		n.get_parent().remove_child(n)
 		n.free()
+
+
+## A view set up anew remembers none of the shots of the arena before: its shots count from the start again.
+func _check_anew() -> void:
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var view: CombatView = CombatView.new()
+	root.add_child(view)
+	var a: Arena = Arena.new()
+	a.setup(C.open_world(Vector2i(40, 20)), 5)
+	view.setup(a, root)
+	var was: Straw = view.straw
+	view.setup(a, root)
+	check(view.straw != was, "a new one with the view")
+	view.clear()
+	root.get_parent().remove_child(root)
+	root.free()
 
 
 ## The game itself, in a new map's village: he stands north of the wheat and uses what he holds.

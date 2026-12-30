@@ -126,6 +126,7 @@ static var _burst: Dictionary[String, ImageTexture] = {}
 func setup(p_arena: Arena, p_entities: Node2D) -> void:
 	clear()
 	ears = SfxEars.new()
+	straw = Straw.new()
 	arena = p_arena
 	entities = p_entities
 	if arena != null and arena.herd != null:
