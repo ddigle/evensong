@@ -1770,7 +1770,7 @@ const BOSS_ATTACKS: Dictionary[StringName, Dictionary] = {
 ## PROVISIONAL (○ docs/design/foes.md): with more than one up before a boss, a blow it aims at one of them (cleave, volley, cross, slam) has one of its circles
 ## come up under another besides (two under two from `two_from` on; the leader's burn, the saint's scatter): BossFight._aside. From phase `from_phase` on;
 ## the circle goes off `apart_ticks` after the blow lands, so that nobody has both to dodge at once.
-const BOSS_ASIDE: Dictionary[String, int] = {"from_phase": 2, "every": 1, "apart_ticks": 25, "two_from": 5}
+const BOSS_ASIDE: Dictionary[String, int] = {"from_phase": 2, "apart_ticks": 25, "two_from": 5}
 ## PROVISIONAL (● game-concept §12 R49 the cracked support pillar the miner breaks, its debris then falls, four picture states; "잔해가 하는 일과
 ## 숫자는 정하지 않았다"): count pillars (at least min_count when the room allows) inside the boss's room, each one tile, at least margin_tiles from
 ## the room's walkable edge (a free ring round it), home_gap_tiles from the boss's home tile, door_gap_tiles from any doorway tile and

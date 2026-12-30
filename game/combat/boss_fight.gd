@@ -241,7 +241,6 @@ var stats: Dictionary[String, int] = {}
 var _minded: Dictionary[int, int] = {}
 var _aimed_at: int = 0
 var _aside_at: int = -1
-var _aside_n: int = 0
 ## What happened since Main last took them (it prints them as EVENSONG_BOSS lines).
 var events: PackedStringArray = []
 ## World edits waiting for the arena to return (a relic that did not fit, lying at its player's feet).
@@ -738,7 +737,6 @@ func wake(players: Array[Player]) -> void:
 	sim.empty_ticks = 0
 	record = FightRecord.new()
 	_minded.clear()
-	_aside_n = 0
 	count("woke")
 	note("woke players=%d hp=%d" % [sim.woke_with, sim.hp_max])
 
@@ -1049,9 +1047,6 @@ func _aside_tick(a: int) -> int:
 ## friend, nor while a paladin's taunt has the whole of its mind, nor before the saint's call has come (● R79: the scatter's first).
 func _aside(players: Array[Player]) -> void:
 	if sim.phase < Config.BOSS_ASIDE["from_phase"] or sim.taunted() or call_waits():
-		return
-	_aside_n += 1
-	if _aside_n % Config.BOSS_ASIDE["every"] != 0:
 		return
 	var up: int = 0
 	var others: Array[Player] = []
