@@ -288,7 +288,7 @@ func _check_peek() -> void:
 	var at: Rect2i = Hud.prompt_rect(GameSettings.action_label(&"interact"), NamesKo.PROMPT_CHEST, hot, view)
 	for n: int in Hud.PEEKS + 1:
 		var r: Rect2i = Hud.peek_rect(at, n, hot, view)
-		check(r.position.x > at.end.x and r.end.x < Hud.skill_slot_origin(0, hot, view).x and r.end.y <= Hud.slot_origin(0, hot, view).y
+		check(r.position.x > Hud.prompt_plate(GameSettings.action_label(&"interact"), NamesKo.PROMPT_CHEST, hot, view).end.x and r.end.x < Hud.skill_slot_origin(0, hot, view).x and r.end.y <= Hud.slot_origin(0, hot, view).y
 			and r.position.y > Hud.refused_at(hot, view).y + UiText.LINE, "%d: clear of the prompt, the skill row, the hotbar and a refusal: %s" % [n, r])
 		check(n == 0 or r.size.x == n * Hud.PEEK_STEP - 2, "%d icons fit" % n)
 	check_eq(Hud.peek_rect(Rect2i(at.position, at.size + Vector2i(20, 0)), 3, hot, view).size.x, 2 * Hud.PEEK_STEP - 2, "a longer key's name: two")

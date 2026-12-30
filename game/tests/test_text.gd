@@ -619,6 +619,9 @@ func _check_prompt_row() -> void:
 	for row: PackedStringArray in rows:
 		var r: Rect2i = Hud.prompt_rect(row[0], row[1], Config.HOTBAR_SLOTS, VIEW)
 		check(r.end.x + 2 <= row_x, "the prompt '[%s] %s' ends before the skill row: %d < %d" % [row[0], row[1], r.end.x + 2, row_x])
+		var plate: Rect2i = Hud.prompt_plate(row[0], row[1], Config.HOTBAR_SLOTS, VIEW)
+		check(plate.position.x < r.position.x and plate.end.x > r.end.x and plate.end.x <= row_x and plate.end.y < Hud.slot_origin(0, Config.HOTBAR_SLOTS, VIEW).y
+			and not plate.intersects(Hud.refused_plate(row[1], Config.HOTBAR_SLOTS, VIEW)), "its plate: clear of the skill row, the hotbar and a refusal: %s" % plate)
 	var lines: PackedStringArray = []
 	for id: StringName in Skills.ALL:
 		lines.append(NamesKo.skill(id))
