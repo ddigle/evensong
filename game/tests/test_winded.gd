@@ -69,10 +69,9 @@ func _check_rhythm(kind: StringName, elite: bool) -> void:
 	check_eq(_steps(h, 1000, false) + 1, REST, "%s: for so long (the first of them ended the steps)" % name)
 	check_eq(_steps(h, 1000, true) + 1, BACK, "%s: and again" % name)
 	check_eq(K.stat(_a, "winded"), 2, "%s: counted" % name)
-	_a.winded_ticks = 0
 	h = _set_up(kind, elite)
 	_a.winded_ticks = 0
-	check_eq(_steps(h, 3 * BACK, true), 3 * BACK, "%s: with the rule off it steps back for good" % name)
+	check_eq([_steps(h, 3 * BACK, true), K.stat(_a, "winded")], [3 * BACK, 0], "%s: with the rule off it steps back for good" % name)
 
 
 ## Only its feet: ready to strike, it does from where it stands (the priest casts on one of its own), and its breath comes back meanwhile. Nor does a blow
