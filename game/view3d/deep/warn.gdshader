@@ -10,6 +10,9 @@ uniform float burn = 1.45;
 // stones it is as thin as ever.
 uniform float lit = 0.0;
 uniform float hides = 0.92;    // PROVISIONAL (by eye)
+// PROVISIONAL (to be chosen, tools/desk-check/leader/ring.gd): the second ring within a boss's circles, and their notches as a clock.
+uniform float within = 1.0;
+uniform float clock = 0.0;
 varying flat vec4 c_;
 varying flat vec4 k_;
 varying flat vec3 from_;
@@ -110,8 +113,10 @@ void fragment() {
 			line = max(max(rim, side), max(head * 0.9, rays * 0.55));
 			if (kind == 3 && c_.w > 0.5) {    // the great ones: notches outside the ring, a second ring within
 				float n = abs(fract(t / 6.2831853 * c_.w) - 0.5) * 6.2831853 * r / c_.w;
-				line = max(line, step(n, 1.6) * step(Rd, r) * step(r, Rd + 6.0));
-				line = max(line, step(abs(r - Rd + 6.0), 0.8) * 0.6);
+				float turn = mod(floor(fract(t / 6.2831853 + 0.25) * c_.w + 0.5), c_.w);    // from the top, the way a clock goes
+				float told = step(turn + 0.5, fill * c_.w);
+				line = max(line, step(n, 1.6) * step(Rd, r) * step(r, Rd + mix(6.0, mix(3.0, 9.0, told), clock)) * mix(1.0, mix(0.4, 1.0, told), clock));
+				line = max(line, step(abs(r - Rd + 6.0), 0.8) * 0.6 * within);
 			}
 			veil = body * mix(0.13, 0.42, done) * mix(0.75, 1.0, odd);
 			glow = exp(-max(r - Rd, 0.0) / 7.0) * sec * mix(0.55, 1.0, fill);

@@ -22,6 +22,9 @@ const FLASH_SIZE: Vector2 = Vector2(0.16, 0.26)
 
 ## While the picture shown has these signs: HereticKindsView, BossFightView and SaintView leave theirs out.
 static var tells: bool = false
+## PROVISIONAL (to be chosen, tools/desk-check/leader/ring.gd): the player's own ring rests while he stands in a boss's circle: it lies where the
+## circle is half full.
+static var own_rests: bool = false
 
 
 func _init() -> void:
@@ -53,7 +56,8 @@ func follow(a: Arena, me: Vector2, lit: float = 0.0) -> void:
 	var all: Array[DeepSign] = []
 	if a != null:
 		all = signs(a)
-	if me != Vector2.INF:
+	if me != Vector2.INF and not (own_rests and all.any(func(s: DeepSign) -> bool:
+			return s.great and s.shape == DeepSign.Shape.CIRCLE and s.at.distance_to(me) <= s.wide)):
 		all.append(DeepSign.ring(me, OWN_RING))
 	if all.size() > MOST:
 		all = foremost(all, me)
