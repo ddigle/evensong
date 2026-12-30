@@ -5403,6 +5403,7 @@ var _leader_told: Dictionary[StringName, bool] = {}
 ## What he lacks who had the potions and dashed out of no sign: before any armour (docs/design/balance.md: who never dodges loses with all of it).
 const LACK_DODGE: StringName = &"dodge"
 var first_dodge: FirstDodge = FirstDodge.new()
+var friend_skill: FriendSkill = FriendSkill.new()
 
 
 ## Up again from a fall at the first dungeon's leader, he is told of one thing that would have helped, of each once.
@@ -5410,7 +5411,11 @@ func _watch_leader() -> void:
 	var progress: WorldProgress = world_progress()
 	var f: BossFight = boss_fight() if current_map == Config.MAP_DUNGEON and progress != null and not progress.boss_defeated else null
 	first_dodge.step(f, player)
-	player.show_head_name(NamesKo.get_out() if first_dodge.shown else "", first_dodge.shown, UiText.GOLD)
+	friend_skill.step(arena_here(), player, first_dodge.shown)
+	if friend_skill.shown:
+		player.show_head_name(NamesKo.FRIEND_SKILL, true, UiText.DIM)
+	else:
+		player.show_head_name(NamesKo.get_out() if first_dodge.shown else "", first_dodge.shown, UiText.GOLD)
 	if progress == null or progress.boss_defeated:
 		return
 	if not _earth_told and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \

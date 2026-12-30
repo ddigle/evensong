@@ -2,15 +2,21 @@ extends "res://tools/fight_bot.gd"
 ## What an hour of fighting costs one player alone, in the first dungeon, the second or above ground at night: he goes from one foe to the nearest next, whoever
 ## the game sends (its own cap, pace and elites), and starts again whole and with his potions where he fell. Nobody digs, picks up or rests in between, so an
 ## hour here holds more fights than a person's: what each foe costs is the number to take along.
-##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|night] [--minutes=20] (and fight_bot.gd's flags)
+##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|night] [--minutes=20] [--taunts] [--no-pack] (and fight_bot.gd's flags)
 ## Its lines end with the wear of his weapon (a point a swing or a skill of it, hit or miss) and of each piece he wears (a point a hit), without what a fall costs, how many fell,
-## how many of those were elites and how many of them left iron, how often he fell and what he drank (no more than his potions a life: what he lost, `taken`, is the cost of a foe).
+## how many of those were elites and how many of them left iron, how often he fell and what he drank (no more than his potions a life: what he lost, `taken`, is the cost of a foe), and
+## what the deeds of his class's page of the collection came to (deeds=row:count of it, @ the second it was full, where the count ends). --taunts: a paladin
+## taunts whenever he can and somebody is near (left to himself he never does, alone). --no-pack: the second dungeon without its roaming pack (packs= how many
+## came): others take its places, so the difference is that between the pack and them. Not an hour's: a full deed's count (its second is the number), and the
+## herbalist's throws and poisoned, which end with the bottles brought (--poison; a fall fills the healing ones only): count those by the bottle.
 
 const PLACES: Dictionary[String, int] = {"dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "night": Config.MAP_SURFACE}
-const WAY_FAR: int = 8000
+const WAY_FAR: int = 20000  # the largest map is 12,288 tiles: short of them he finds no way from end to end, and stands there
 
 var where: String = "dungeon"
 var minutes: int = 20
+var taunts: bool = false
+var no_pack: bool = false
 var _player: Player
 var _worn: Dictionary[ItemStack, int] = {}
 var _wear: Dictionary[ItemStack, int] = {}
@@ -21,6 +27,8 @@ var _fell: int = 0
 var _kinds: Dictionary[String, int] = {}
 var _drunk: int = 0
 var _bottles: int = 0
+var _ticks: int = 0
+var _full: Dictionary[int, int] = {}  # a row of his page: the second it was full
 
 
 func own_flag(flag: String, value: String) -> bool:
@@ -32,6 +40,12 @@ func own_flag(flag: String, value: String) -> bool:
 			minutes = value.to_int()
 			max_seconds = minutes * 60
 			return minutes > 0
+		"--no-pack":
+			no_pack = true
+			return true
+		"--taunts":
+			taunts = true
+			return true
 	return false
 
 
@@ -55,10 +69,14 @@ func set_up(a: Arena, p: Player, world_seed: int) -> String:
 	_fell = 0
 	_drunk = 0
 	_bottles = potions
+	_ticks = 0
+	_full.clear()
 	a.spawning = true
 	a.boss = null  # his room is on the way to some
 	a.chapel = null  # and these have bots of their own
 	a.ambush = null
+	if no_pack:
+		a.roamers = null
 	a.data.drop_serial = 1 + world_seed * 1000  # which elites leave iron goes by the drops' serials, and only elites drop here: every seed would see the same few
 	if where == "night":
 		if a.spawn_cells.is_empty():
@@ -84,6 +102,12 @@ func _gear() -> Array[ItemStack]:
 func each_tick(a: Arena, bot: PlayerBot) -> void:
 	bot.way_tiles = WAY_FAR
 	bot.roams = true
+	bot.taunts = "ready" if taunts else "never"
+	_ticks += 1
+	for i: int in _page():
+		var need: int = Collection.row_at(i)["count"]
+		if not _full.has(i) and _player.data.collection.count_at(i) >= need:
+			_full[i] = _ticks / Config.NET_TICK_RATE
 	for s: ItemStack in _wear:
 		_wear[s] += _worn[s] - s.durability
 		if s.durability * 4 < s.max_durability():  # as if mended
@@ -110,8 +134,14 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 		_player.vitals.hp = Config.PLAYER_HP_MAX
 		_player.inventory.add(&"potion_healing", potions - bottles)
 		_bottles = potions
-	bot.fight.note = "worn=%s killed=%d elites=%d iron=%d fell=%d drunk=%d kinds=%s" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _killed,
-		_elites, a.stat("elite_iron"), _fell, _drunk, ",".join(_kinds.keys().map(func(k: String) -> String: return "%s:%d" % [k, _kinds[k]]))]
+	bot.fight.note = "worn=%s killed=%d elites=%d iron=%d fell=%d drunk=%d packs=%d kinds=%s deeds=%s" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _killed,
+		_elites, a.stat("elite_iron"), _fell, _drunk, a.stat("roaming_packs"), ",".join(_kinds.keys().map(func(k: String) -> String: return "%s:%d" % [k, _kinds[k]])),
+		",".join(_page().map(func(i: int) -> String: return "%s:%d%s" % [Collection.id_at(i), _player.data.collection.count_at(i), "@%d" % _full[i] if _full.has(i) else ""]))]
+
+
+## The rows of his class's page that count what he does.
+func _page() -> Array:
+	return Array(Collection.page_rows(_player.class_id())).filter(func(i: int) -> bool: return Collection.row_at(i)["how"] == "deed")
 
 
 func won(_a: Arena) -> bool:
