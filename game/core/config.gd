@@ -1725,13 +1725,15 @@ const BOSS_ARENA_MIN_SIZE: Vector2i = Vector2i(9, 7)
 ## before the next one (phase 2: x phase2_cadence_pct). Phase 2 at phase2_hp_pct of its HP: the cadence and phase2_bolts in a volley, and
 ## phase2_adds ordinary heretics called once per fight (a reset removes them and re-arms the call). exposed_ticks / exposed_damage_pct:
 ## after the debris hit it takes that percent of every hit. debris_damage_pct of its max HP and debris_stun_ticks from a pillar's debris.
+## wake_px (○ docs/design/foes.md): the leader sleeps till one is within that of its feet in its room, or a blow lands on it or on one of its pillars. In 8 of
+## 100 wide dungeons and 24 of 100 old ones the only way to the heretics' altar is through its room: at 3 tiles (the chapel's) a body gets by in all but one.
 const BOSS: Dictionary[String, float] = {
 	"hp_base": 1200.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
 	"recover_ticks": 60.0, "phase2_hp_pct": 50.0, "phase2_cadence_pct": 65.0, "phase2_bolts": 5.0, "phase2_adds": 2.0,
-	"exposed_ticks": 300.0, "exposed_damage_pct": 150.0, "debris_damage_pct": 12.0, "debris_stun_ticks": 180.0,
+	"exposed_ticks": 300.0, "exposed_damage_pct": 150.0, "debris_damage_pct": 12.0, "debris_stun_ticks": 180.0, "wake_px": 48.0,
 }
 ## PROVISIONAL (not in the docs): the slam's push does not move the boss (false); true = it is pushed like a heretic.
 const BOSS_PUSHABLE: bool = false
@@ -2432,7 +2434,8 @@ const WALL_HITS_SILVER: int = 12
 ## phase2_circles: the scatter's circles in phase 2; phase2_adds: the bloated ones it calls once per fight, phase2_roots: the roots, each out of
 ## its own standing pool (fewer pools = fewer roots); ● R79: it calls them when the scatter it makes first in phase 2 lands. pool_damage_pct
 ## (● R77 half): what it takes of any hit with its feet on a pool, after the exposure (● R79: not of a pillar's debris, which lands whole).
-## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none).
+## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none). wake_px: it wakes as one
+## comes into its room (nobody has to go through that).
 ## hp_base (tools/boss2_bot.gd, ten seeds, 8 potions, with ARMOR_MAX_CUT_PCT, 2026-12-29): silver wins all, in 78-99 s (archer, cleric) to 116-146 s
 ## (herbalist); iron wins 9-10 of 10 in 109-192 s, the herbalist 10 with 6 herbs, 8 without (171-255 s).
 ## The mark for a class alone: silver, 3 potions, thirty seeds: 21-27 won, none more than 6 under the classes' median. Archer 29, cleric 30, miner 27,
@@ -2446,7 +2449,7 @@ const BOSS2: Dictionary[String, float] = {
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
 	"recover_ticks": 60.0, "phase2_hp_pct": 50.0, "phase2_cadence_pct": 65.0, "phase2_circles": 5.0, "phase2_adds": 2.0, "phase2_roots": 2.0,
 	"exposed_ticks": 300.0, "exposed_damage_pct": 150.0, "debris_damage_pct": 12.0, "debris_stun_ticks": 180.0,
-	"pool_damage_pct": 50.0, "pools_max": 8.0,
+	"wake_px": INF, "pool_damage_pct": 50.0, "pools_max": 8.0,
 }
 ## PROVISIONAL: the saint's attacks (BOSS_ATTACKS' form: telegraph, after, weight_near within the slam's trigger_px, weight_far past it).
 ## scatter: `circles` circles of radius_px (phase 2: BOSS2 phase2_circles), one under each target (the highest threat first), the others on

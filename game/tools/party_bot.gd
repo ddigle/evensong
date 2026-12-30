@@ -208,6 +208,8 @@ func _fight(habit: String, world_seed: int) -> Tally:
 		a.tomb.sure -= Tomb.SURE_FROM_TICKS
 		for e: EditLog.WorldEdit in a.tomb.press(a, players[0]):
 			main.current_world().apply_edit(e)
+	if a.boss != null:
+		a.boss.wakes_within = INF
 	var woke: int = 0
 	var out: Dictionary[Player, bool] = {}  # who left the tomb's room
 	var had: int = 0

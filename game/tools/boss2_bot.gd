@@ -57,6 +57,7 @@ func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 		if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == &"holy_water":
 			p.inventory.remove(i, p.inventory.stack_at(i).count)
 	p.inventory.add(&"holy_water", water)
+	f.wakes_within = INF  # the fight is what is measured, from the first tick
 	for turn: int in 16:
 		var at: Vector2 = f.sim.home + Vector2(0, 56).rotated(turn * TAU / 16)
 		if f.room.holds(at) and Movement.can_stand(p.data, at):

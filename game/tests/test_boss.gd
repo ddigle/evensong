@@ -77,6 +77,7 @@ static func fight_on(d: WorldData, room: BossRoom.Layout) -> Arena:
 	a.threat_on = true
 	a.boss = BossFight.new()
 	a.boss.setup_with(a, room, 1)
+	a.boss.wakes_within = INF  # whoever a test puts in the room is there for the fight (_check_wake_and_scaling has the rule)
 	return a
 
 
@@ -292,15 +293,44 @@ func _check_wake_and_scaling() -> void:
 	var players: Array[Player] = [outside]
 	run_world(a, players, 30)
 	check_eq(b.state, BossSim.State.SLEEP, "a player outside its room does not wake it")
-	outside.teleport(Arena.spawn_feet(Vector2i(21, 24)))
+	# In its room, not near it: he goes by while it sleeps.
+	var near: float = Config.BOSS["wake_px"]
+	a.boss.wakes_within = near
+	for off: Vector2 in [Vector2(near + 1, 0), Vector2(0, near + 1), Vector2(-near - 1, 0)] as Array[Vector2]:
+		outside.teleport(b.home + off)
+		check(a.boss.room.holds(outside.sim_position), "in its room, %s from it" % off)
+		run_world(a, players, 30)
+		check_eq(b.state, BossSim.State.SLEEP, "%s from it: it sleeps on" % off)
+	outside.teleport(b.home + Vector2(0, near - 1))
 	run_world(a, players, 1)
-	check_eq(b.state, BossSim.State.CHASE, "a living player in its room wakes it")
+	check_eq(b.state, BossSim.State.CHASE, "a living player near it wakes it")
 	check_eq(b.hp_max, roundi(Config.BOSS["hp_base"]), "alone: the base HP")
 	check_eq(a.boss.stat("woke"), 1, "once")
+	# It is so in the game's own dungeon; the saint wakes as one comes in.
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
+		var own: Arena = Arena.new()
+		var made: WorldData = DungeonGen.as_made(1, DungeonSet.WIDE.sizes[map], map)[0]
+		own.setup(made, 1)
+		own.boss = BossFight.new()
+		own.boss.setup_for(own, map, 1)
+		check(own.boss.sim != null, "a boss on map %d" % map)
+		check_eq(own.boss.wakes_within, near if map == Config.MAP_DUNGEON else INF, "how near one wakes the boss of map %d" % map)
+	_check_wakes_the_same(near)
+	# Nor does one get its pillars ready beside it: a miner's blow on one wakes it, another's leaves no mark and does not. One that wakes as one comes in: its pillars, struck from the door, as before.
+	for within: float in [near, INF] as Array[float]:
+		var dp: WorldData = open_dungeon()
+		var ap: Arena = fight_on(dp, test_room([Vector2i(17, 20)] as Array[Vector2i]))
+		ap.boss.wakes_within = within
+		var m: Player = player(dp, "miner", ap.boss.pillars[0].centre() + Vector2(0, 20))
+		ap.boss.blow(0, m.get_instance_id(), false)
+		check_eq(ap.boss.sim.state, BossSim.State.SLEEP, "a blow that does nothing to its pillar does not wake it")
+		ap.boss.blow(0, m.get_instance_id(), true)
+		check_eq(ap.boss.sim.awake(), within < INF, "a miner's blow on its pillar (wakes within %s)" % within)
+		check_eq(ap.boss.pillars[0].hits, 1, "counts")
 	# A downed player does not wake it.
 	var d2: WorldData = open_dungeon()
 	var a2: Arena = fight_on(d2, test_room())
-	var down: Player = player(d2, "cleric", Arena.spawn_feet(Vector2i(21, 22)))
+	var down: Player = player(d2, "cleric", near_home(a2, Vector2(0, 30)))
 	down.take_hit(Config.PLAYER_HP_MAX)
 	run_world(a2, [down] as Array[Player], 5)
 	check_eq(a2.boss.sim.state, BossSim.State.SLEEP, "a downed player in its room does not wake it")
@@ -342,6 +372,24 @@ func _check_wake_and_scaling() -> void:
 
 
 # --- the attacks -------------------------------------------------------------------------------------------------------------
+
+## Near it or as one comes in, from the tick it wakes on the fight is the same: 20 s of it side by side.
+func _check_wakes_the_same(near: float) -> void:
+	var said: Array[String] = []
+	for within: float in [near, INF] as Array[float]:
+		var d: WorldData = open_dungeon()
+		var a: Arena = fight_on(d, test_room())
+		a.boss.wakes_within = within
+		var p: Player = player(d, "paladin", near_home(a, Vector2(0, near - 4)))
+		var trace: PackedStringArray = []
+		for i: int in 20 * Config.NET_TICK_RATE:
+			run_world(a, [p] as Array[Player], 1)
+			var b: BossSim = a.boss.sim
+			trace.append("%d %d %d %s %d %d" % [b.state, b.state_ticks, b.attack, b.pos, b.hp, p.vitals.hp])
+		check(a.boss.stat("woke") == 1 and a.boss.sim.attack >= 0, "it woke and fought")
+		said.append("\n".join(trace).md5_text())
+	check_eq(said[0], said[1], "the same fight")
+
 
 ## Nobody sits down to a meal in the room of a boss that is up (Meal.foes_by), however far off it is; before it wakes and once it goes home he may.
 func _check_no_meal() -> void:

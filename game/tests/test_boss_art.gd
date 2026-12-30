@@ -110,7 +110,8 @@ func expect(v: BossView, b: BossSim, a: int, f: int, what: String) -> void:
 	check_eq(v.anim, a, "%s: the %s sheet" % [what, BossSim.ANIM_NAMES[a]])
 	check_eq(v.frame, f, "%s: frame %d" % [what, f])
 	check(v.body.texture == BossView.sheet(a), "%s: drawn from the %s sheet" % [what, BossSim.ANIM_NAMES[a]])
-	check_eq(Rect2i(v.body.region_rect), BossView.frame_rect(a, RigData.sheet_row(b.facing), f), "%s: its cell" % what)
+	var asleep: bool = b.state == BossSim.State.SLEEP  # his back to us
+	check_eq(Rect2i(v.body.region_rect), BossView.frame_rect(a, RigData.Dir.NORTH if asleep else RigData.sheet_row(b.facing), f), "%s: its cell" % what)
 
 
 func _check_states() -> void:

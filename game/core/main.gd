@@ -4300,6 +4300,7 @@ func put_test_boss(options: CliOptions) -> void:
 		f.set_pillar_hits(i, options.test_pillar_hits[i])
 	if not options.test_boss:
 		return
+	f.wakes_within = INF
 	var below: int = Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON
 	if current_map != below:
 		travel(below)
@@ -5446,7 +5447,7 @@ const LEADER_POTIONS: int = 3
 ## healing herbs besides 29, with six 40): the healing herbs a herbalist goes to him with, one of his mists. Not two: a new world has eight in all
 ## (Config.GATHER_ON_GRASS), three to six of them within fifty tiles of the altar.
 const LEADER_HERBS: int = 3
-## This sitting: whether he was in the leader's room, till when a fall is that fight's (_ticks_run), what he went in without, whether a fall there
+## This sitting: whether he was in the leader's room with him up, till when a fall is that fight's (_ticks_run), what he went in without, whether a fall there
 ## is still to be spoken of, and of what it was.
 const LEADER_FALL_TICKS: int = 10 * 60  # PROVISIONAL (not in the docs): pushed out of the room, or run from it
 var _leader_met: bool = false
@@ -5477,7 +5478,7 @@ func _watch_leader() -> void:
 		_earth_told = true
 		hud.note(NamesKo.LEADER_EARTH, Config.NOTE_GOAL_MS)
 	if player.vitals.alive():
-		if f != null and f.room != null and f.room.holds(player.sim_position):
+		if f != null and f.room != null and f.sim != null and f.sim.awake() and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
 				_leader_lack = lacks(player.inventory, herbs_for(player.class_id()))
 			_leader_met = true
