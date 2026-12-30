@@ -51,7 +51,7 @@ const POST_NEAR: float = 0.1
 const FIRES: PackedStringArray = ["flame.gdshader", "glow.gdshader"]
 ## The lamps' halos, one square each in few meshes; and the dark box before a lamp's glass that is out: a little larger than that (units; by eye).
 const HALOS: String = "halos.gdshader"
-const GLASS: Vector3 = Vector3(0.34, 0.40, 0.34)
+const GLASS: Vector3 = Vector3(0.255, 0.30, 0.255)
 const GLASS_OUT: Color = Color(0.075, 0.065, 0.08)
 ## How often it looks whether a plot has gone up (seconds), and how long that takes to see (as VillageView's).
 const LOOK_EVERY: float = 0.5
@@ -285,6 +285,7 @@ func _piece(n: Node3D) -> Piece:
 	if n.has_meta(&"hours"):
 		p.hours = n.get_meta(&"hours")
 	p.lamp = n as OmniLight3D
+	p.bright = p.lamp.light_energy if p.lamp != null else 0.0
 	if of == WHEAT and n is MeshInstance3D and Vector2(n.position.x, n.position.z).distance_to(VillageTales.RIVER_AT[&"farmer"]) < SCARECROW_NEAR:
 		scarecrow = p
 	var g: GeometryInstance3D = n as GeometryInstance3D
@@ -408,19 +409,25 @@ func set_hour(v: float) -> void:
 		for what: String in by:
 			w.set_shader_parameter(what, _now(by, what))
 	for p: Piece in pieces:
-		for what: String in p.hours:
-			if what == "visible":
-				p.lit = _now(p.hours, what)
-				_show(p)
-			else:
-				p.node.set(what, _now(p.hours, what))
-		if p.lamp != null:
-			p.bright = p.lamp.light_energy
+		_to_hour(p)
 	for w: ShaderMaterial in _forge:
 		_tones_of_fire[w] = w.get_shader_parameter(&"lit_tone")
 	tones.mix(from, to, share)
 	if _corners != null:
 		_shade_corners()
+
+
+func _to_hour(p: Piece) -> void:
+	for what: String in p.hours:
+		if what == "visible":
+			p.lit = _now(p.hours, what)
+			_show(p)
+		else:
+			p.node.set(what, _now(p.hours, what))
+	if p.lamp != null:
+		if p.hours.has("light_energy"):  # else what it has now is no strength of its own: it flickers, or is out
+			p.bright = p.lamp.light_energy
+		p.lamp.light_energy = p.bright * _share(p)  # this very frame is drawn with it (View3D: follow comes before)
 
 
 ## Whether the hour's picture glows (View3D: the cheap one never does).
@@ -579,7 +586,7 @@ func follow(delta: float) -> void:
 	for p: Piece in _lamps:
 		if p.node.visible:
 			var ph: float = p.node.position.x * 3.1 + p.node.position.z
-			p.lamp.light_energy = p.bright * (1.0 + 0.045 * sin(_clock * 5.1 + ph) + 0.03 * sin(_clock * 9.7 + ph * 2.0)) * (_altar_lit if p.altar else 1.0) * p.burns
+			p.lamp.light_energy = p.bright * (1.0 + 0.045 * sin(_clock * 5.1 + ph) + 0.03 * sin(_clock * 9.7 + ph * 2.0)) * _share(p)
 	for p: Piece in _hull:
 		p.node.position.y = p.home + 0.018 * sin(1.3 * _clock)
 		p.node.rotation = Vector3(0.030 * sin(1.1 * _clock), 0.02 * sin(0.37 * _clock), 0.014 * sin(1.57 * _clock + 1.0))
@@ -589,6 +596,11 @@ func follow(delta: float) -> void:
 		p.node.position.y = p.home - RISE_FROM * pow(1.0 - p.come, 1.6)
 		if p.come == 1.0:
 			_rising.remove_at(i)
+
+
+## How much of its own light `p` gives now.
+func _share(p: Piece) -> float:
+	return p.burns * (maxf(_altar_lit, 0.0) if p.altar else 1.0)
 
 
 ## Which of LampEvening's lamps `p` is the light of, by where it stands.

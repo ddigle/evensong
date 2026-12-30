@@ -141,6 +141,14 @@ func _check_town() -> void:
 	check_eq(t._dark[5].position, Vector3(24.85, 2.04, -1.0), "where its light is")
 	var less: PackedVector4Array = halos.get_shader_parameter(&"lamps")
 	check(less.size() == 9 and less[0].is_equal_approx(Vector4(-5.35, 2.04, -1.9, 1.0)) and is_equal_approx(less[2].w, -0.35) and less[1].w == 0.0, "the halos are told: %s" % [less])
+	t.from = 1  # the dusk, half way to night (set_hour's own; its pictures are not in the repository)
+	t.to = 2
+	t.share = 0.5
+	for p: Town3D.Piece in its:
+		p.hours = {"light_energy": [0.0, 1.0, 3.0]}
+		t._to_hour(p)
+	check_eq(its.map(func(p: Town3D.Piece) -> float: return snappedf(p.lamp.light_energy, 0.01)), [2.0, 0.0, 2.0, 2.7, 2.0, 2.0, 0.0, 2.0, 2.0, 2.0],
+		"another hour's light: those that are out stay so in that very frame")
 	t.show_lamps([])
 	check(its.all(func(p: Town3D.Piece) -> bool: return p.burns == 1.0) and not t._dark[0].visible, "as ever again")
 
@@ -209,6 +217,7 @@ func _check_main() -> void:
 			hour.call(LampEvening.FROM + 700)
 			check(main.lamp_evening.lit() == 1 and main.lamps_out.size() == 2, "down and up again: that one burns")
 			lights = main.world.village._lights
+			await _check_halos(main, i)
 	check(main.lamps_out.is_empty() or main.lamp_evening.out.is_empty(), "none is out")
 	for n: int in LampEvening.UP:
 		hour.call(LampEvening.FROM + 800 + n)
@@ -224,6 +233,24 @@ func _check_main() -> void:
 	check(main.hud._note_texts.has(NamesKo.dawn(NamesKo.Grown.AFTER_LAMPS)), "the morning says so: %s" % [main.hud._note_texts])
 	hour.call(LampEvening.FROM + 60)
 	check(main.lamp_evening.out.is_empty() and lights[0].energy > 0.0, "the next evening is as ever")
+
+
+## The oak village in the 3D view: the one lamp that was lit, number `i`, has a halo before its head; none has by night.
+func _check_halos(main: Main, i: int) -> void:
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(3)
+	var all: Array[Sprite3D] = view.road._halos
+	check_eq(range(all.size()).filter(func(n: int) -> bool: return all[n].visible), [i], "the lit one alone has a halo")
+	var head: Vector3 = view.solids.lifts[main.world.village.lamps()[i]]
+	check(all.size() > i and is_equal_approx(all[i].position.distance_to(head), View3D.HALO_BEFORE) and head.y > 1.0, "at its head")
+	var was: int = main.day_clock.ticks
+	main.day_clock.set_ticks(LampEvening.UNTIL + 10)
+	main._show_daylight()
+	await await_frames(2)
+	check(not all.any(func(h: Sprite3D) -> bool: return h.visible), "the night looks as ever")
+	main.day_clock.set_ticks(was)
+	view.free()
 
 
 static func _said(main: Main) -> String:

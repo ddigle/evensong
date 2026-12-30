@@ -1,7 +1,6 @@
 extends SceneTree
 ## Films the evening the village's lamps are lit by hand (LampEvening), at the altar's step --tier=<0..2> (2): as it begins with all of them out; the first two
-## seconds into it, before (in the river village its dark glass in three sizes, 75 to 130 %, and three colours, 50 to 200 %), as and after it is lit, and the ring
-## on the ground in three widths; half a minute later the last, and all of them a moment after; then the night of another evening on which nobody lit any.
+## seconds into it, before, as and after it is lit (in the oak village its halo in three widths, 1.4 to 2.8 units, and three strengths, 35 to 90 %); half a minute later the last, and all of them a moment after; then the night of another evening on which nobody lit any.
 ## Pictures: OUT/lamps_<n>_<what><tag>.png (--tag=<word>); words on stdout. For list.txt:
 ##   script|film.gd|--test-no-spawns --test-no-creatures --tag=oak
 ##   script|film.gd|--map=new --test-no-spawns --test-no-creatures --tag=river
@@ -12,7 +11,7 @@ var _tier: int = 2
 var _blind: bool = false
 var _main: Main
 var _n: int = 0
-var _foot: Vector2 = Vector2.ZERO  # of the lamp he stands by
+var _flashes: int = 0  # frames in which one that is out gave light all the same (the river village)
 
 
 func _initialize() -> void:
@@ -45,12 +44,11 @@ func _go() -> void:
 	_stand(lamps.posts[_nearest(lamps)].foot)
 	await _wait(100)
 	await _shot("out")
-	await _glasses()
 	_main.pick_up()
 	for age: int in [10, 14, 40] as Array[int]:
 		await _wait(age)
 		await _shot("lit_%d" % age)
-	await _rings()
+	await _halos()
 	_main.day_clock.set_ticks(LampEvening.FROM + 25 * 60)
 	while lamps.out.size() > 1:
 		_stand(lamps.posts[_nearest(lamps)].foot)
@@ -74,42 +72,29 @@ func _go() -> void:
 	await _shot("nobody")
 	await _wait(60 + LampEvening.SELF_GAP * 9 + 60)
 	await _shot("night")
+	print("FILM flashes=%d" % _flashes)
 	quit()
 
 
-## The dark box before a lamp's glass in other sizes and colours (by eye): the river village alone has one.
-func _glasses() -> void:
-	var t: Town3D = View3D.live.town if View3D.live != null else null
-	if t == null:
+## The halo about the lit lamp in other widths (units) and strengths (by eye): the oak village alone has Road3D's.
+func _halos() -> void:
+	var road: Road3D = View3D.live.road if View3D.live != null else null
+	if road == null or View3D.live.town != null:
 		return
-	for wide: float in [0.75, 1.0, 1.3] as Array[float]:
-		for dark: float in [0.5, 1.0, 2.0] as Array[float]:
-			for n: MeshInstance3D in t._dark:
-				if n != null:
-					n.scale = Vector3.ONE * wide
-					((n.mesh as BoxMesh).material as StandardMaterial3D).albedo_color = Color(Town3D.GLASS_OUT * dark, 1.0)
+	for wide: float in [1.4, 2.0, 2.8] as Array[float]:
+		for strong: float in [0.35, 0.6, 0.9] as Array[float]:
+			for h: Sprite3D in road._halos:
+				h.pixel_size = wide / h.texture.get_width()
+			road.strong = strong
 			await _wait(4)
-			await _shot("glass_%d_%d" % [int(wide * 100.0), int(dark * 100.0)])
-	for n: MeshInstance3D in t._dark:
-		if n != null:
-			n.scale = Vector3.ONE
-			((n.mesh as BoxMesh).material as StandardMaterial3D).albedo_color = Town3D.GLASS_OUT
-
-
-## The ring on the ground in other widths (px), each a third of a second old.
-func _rings() -> void:
-	if View3D.live == null:
-		return
-	for wide: float in [28.0, 40.0, 56.0] as Array[float]:
-		View3D.live.rite.wave(_foot, wide, 1.0, Road3D.HUE, 0.0)
-		await _wait(20)
-		await _shot("ring_%d" % int(wide))
-		await _wait(50)
+			await _shot("halo_%d_%d" % [int(wide * 100.0), int(strong * 100.0)])
+	for h: Sprite3D in road._halos:
+		h.pixel_size = Road3D.HALO_WIDE / h.texture.get_width()
+	road.strong = Road3D.HALO
 
 
 ## Before the lamp whose foot is at `foot`, or beside it, wherever there is room; he looks at it.
 func _stand(foot: Vector2) -> void:
-	_foot = foot
 	for i: int in 16:
 		var way: Vector2 = Vector2.from_angle(PI / 2.0 + ceili(i / 2.0) * (TAU / 16.0) * (1.0 if i % 2 == 0 else -1.0))
 		if Movement.can_stand(_main.world.data, foot + way * FAR):
@@ -141,12 +126,16 @@ func _burn() -> String:
 			parts.append("%d:%dx%.2f%s%s" % [i, its.size(), first.lamp.light_energy if first != null else -1.0, "" if first != null and first.node.visible else " hidden",
 				" dark" if i < t._dark.size() and t._dark[i] != null and t._dark[i].visible else ""])
 		return "town halos=%d [%s]" % [t._halos.size(), ", ".join(parts)]
-	return "flat %s" % [_main.world.village._lights.slice(0, 9).map(func(l: PointLight2D) -> float: return snappedf(l.energy, 0.01))]
+	return "halos %s flat %s" % [View3D.live.road._halos.map(func(h: Sprite3D) -> bool: return h.visible) if View3D.live != null else [],
+		_main.world.village._lights.slice(0, 9).map(func(l: PointLight2D) -> float: return snappedf(l.energy, 0.01))]
 
 
 func _wait(n: int) -> void:
 	for i: int in n:
 		await physics_frame
+		var t: Town3D = View3D.live.town if View3D.live != null else null
+		if t != null:
+			_flashes += 1 if t._lamps.any(func(p: Town3D.Piece) -> bool: return p.burns <= 0.0 and p.node.visible and p.lamp.light_energy > 0.0) else 0
 
 
 func _nearest(lamps: LampEvening) -> int:

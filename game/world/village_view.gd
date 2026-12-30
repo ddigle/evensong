@@ -339,6 +339,11 @@ func _build_lights(at: Vector2, lights: Node2D) -> void:
 			_seen.append(seen)
 
 
+## The lights of the lamps alone, in the order of the layout's (they come first: _build_lights).
+func lamps() -> Array[PointLight2D]:
+	return _lights.slice(0, _layout.lamps.size() if _layout != null else 0)
+
+
 ## View only: how bright each lamp burns by its own light, in the order of the layout's (LampEvening.bright; empty: all as ever). Whether that is new: then
 ## Lighting has to look at them again.
 func show_lamps(bright: PackedFloat32Array) -> bool:
