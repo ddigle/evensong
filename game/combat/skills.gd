@@ -765,7 +765,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			r.hits = arena.slam(p, num_f(GROUND_SLAM, "radius_px"), Prayer.zeal_damage(class_damage(p, num_i(GROUND_SLAM, "damage")), p),
 				num_f(GROUND_SLAM, "push_px"))
 			r.wore = wear_class_weapon(p)
-			if Collection.boon(p):
+			if Collection.boon(p) and not (arena.boss != null and arena.boss.room != null and arena.boss.room.holds(p.sim_position)):  # his fight opens no wall of the boss's room
 				r.quake = Mining.quake(p.data, p.sim_position, Config.COLLECTION_QUAKE_PX, p.class_id(), p.inventory)
 				r.edits.append_array(r.quake.edits)
 				if not r.quake.broken.is_empty():

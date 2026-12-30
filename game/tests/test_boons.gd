@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_heal()
 	_check_field()
 	await _check_told()
+	await _check_rings()
 	await _check_session()
 	for n: Node in _nodes:
 		if is_instance_valid(n):
@@ -107,6 +108,12 @@ func _check_quake() -> void:
 	check(Walls.kind_at(d, Vector2i(18, 20)) == Walls.KIND_STONE, "what was built stands")
 	check(Walls.kind_at(d, Vector2i(22, 20)) == Walls.KIND_ROCK and d.get_value(WorldData.Layer.PLACEABLE, Vector2i(22, 20)) == WorldData.PLACEABLE_TORCH, "a torch and its wall too")
 	check(p.skills.resource > was, "his endurance grows as from the pickaxe")
+	var b: BossFight = BossFight.new()
+	b.room = BossRoom.Layout.new()
+	b.room.room = Rect2i(19, 18, 3, 4)
+	b.room.walk = Rect2i(19, 19, 3, 3)
+	a.boss = b
+	check(Skills.land(p, Skills.GROUND_SLAM, a, party).quake == null, "in the boss's room its walls stand")
 
 
 ## The room in the rock (BuriedRoom), slammed open: what lies in it once, though two of the walls round it break in one blow.
@@ -210,6 +217,25 @@ func _check_told() -> void:
 		d.set_value(WorldData.Layer.VEGETATION, at, Farming.Field.new(1, Farming.RIPE_STAGE).value())
 	main.farm_impact(p, Farming.SICKLE, c)
 	check(row.all(func(at: Vector2i) -> bool: return Farming.field_at(d, at) == null or Farming.field_at(d, at).kind == Farming.KIND_NONE), "three reaped")
+
+
+## Main, before the room in the rock: his slam makes the wall ring, as his pickaxe does.
+func _check_rings() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	main.spawn("miner")
+	main.player.local_input = false
+	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=buried"])))
+	main.world_collection().put_test_page("miner")
+	check(not main.hud.noting(NamesKo.WALL_RINGS), "setup: quiet")
+	main.skill_impact(main.player, Skills.GROUND_SLAM)
+	check(main.hud.noting(NamesKo.WALL_RINGS), "the first slam: it rings")
+	for k: int in 7:
+		if not BuriedRoom.is_open(main.player.data):
+			main.skill_impact(main.player, Skills.GROUND_SLAM)
+	check(BuriedRoom.is_open(main.player.data) and main.player.data.drops.size() >= 4, "and falls in")
 
 
 ## A session: the host slams and waters for its guests, and what it did reaches them.

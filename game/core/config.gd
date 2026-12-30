@@ -1635,7 +1635,7 @@ const COLLECTION_TEST_ENTRIES: Array = [
 const COLLECTION_LOOK_TICKS: int = 60
 const NET_COLLECTION_COUNT_TICKS: int = 60
 ## PROVISIONAL (game-concept §4 ● scopes 특정 클래스 / 전체 클래스 / 월드; thresholds and effects are not in the docs): how many entries light each
-## of the three benefits (of every page for the last two). &"class": of each class's own page (docs/design/spine.md 41: five), what NamesKo.CLASS_BENEFITS
+## of the three benefits (of every page for the last two). &"class": of each class's own page (docs/design/spine.md 41: five), what NamesKo.BENEFITS
 ## says (docs/design/life.md 3; Collection.boon): the arrows of COLLECTION_CLASS (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
 ## rounded to nearest, at least 1; no blow breaks the paladin's purification but the one that fells him; the miner's ground slam strikes the rock within
 ## COLLECTION_QUAKE_PX of his feet as his pickaxe does; the cleric's heal puts out the fires and pools within COLLECTION_DOUSE_PX of whom it heals; the
@@ -1645,6 +1645,7 @@ const NET_COLLECTION_COUNT_TICKS: int = 60
 const COLLECTION_BENEFITS: Dictionary[StringName, int] = {&"class": 5, &"all": 5, &"world": 8}
 const COLLECTION_CLASS: String = "archer"
 const COLLECTION_ARROW_PCT: int = 10
+## PROVISIONAL (life.md 3 names no distance): the slam's own reach (SKILLS &"ground_slam" "radius_px") and the holy burst's (&"holy_burst").
 const COLLECTION_QUAKE_PX: float = 40.0
 const COLLECTION_DOUSE_PX: float = 24.0
 const COLLECTION_DEFENCE: int = 1
