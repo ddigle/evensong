@@ -319,6 +319,14 @@ static func near_miss(p: Player) -> void:
 	_live._word(p.sim_position, HEAD_UP, NamesKo.NEAR_MISS, Tone.FOE)
 
 
+## The hat of `p` kept on what he was at when a blow landed (Player._show_held): said over the number of what it took, for himself only.
+static func hat_held(p: Player) -> void:
+	if not shown(p) or p != local_player():
+		return
+	_live._count(&"hat_held")
+	_live._word(p.sim_position, HEAD_UP + RUN_UP, NamesKo.HAT_HELD, Tone.FOE)
+
+
 ## A blow broke the run of thief `p`: said over the number of what it took.
 static func run_broken(p: Player) -> void:
 	if not shown(p) or p != local_player():

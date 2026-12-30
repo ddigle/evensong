@@ -1609,6 +1609,8 @@ const THIEF_RUN_BROKEN: String = "연계 끊김"
 const THIEF_SHED: String = "허물이 맞음"
 ## Dashed through a blow (Feel.near_miss).
 const NEAR_MISS: String = "비켰다"
+## His hat kept on what he was at (Feel.hat_held).
+const HAT_HELD: String = "버텼다"
 const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
 ## line would run over the effects' words).
