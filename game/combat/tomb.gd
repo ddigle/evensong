@@ -124,8 +124,6 @@ func press(a: Arena, who: Player) -> Array[EditLog.WorldEdit]:
 func renew(a: Arena, who: Player) -> Array[EditLog.WorldEdit]:
 	if not spent_at(a.data, rect.position) or not Element.spend(who.inventory, Config.TOMB_CRYSTALS):
 		return []
-	emptied()
-	sure = 0
 	a.count("tombs_renewed")
 	return edits(rect, WorldData.PLACEABLE_TOMB_SEALED)
 

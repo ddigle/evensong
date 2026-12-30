@@ -683,6 +683,11 @@ func _check_again(main: Main, t: Tomb) -> void:
 		main.pick_up()  # what it left at his feet comes first
 	inv.clear()
 	check_eq(main.prompt_for(main.player)[1], NamesKo.PROMPT_TOMB_EMPTY[0], "empty: the words")
+	var log: WorldData.Drop = WorldData.Drop.new(d.new_drop_id(), &"log", 1, 0, Vector2i(main.player.sim_position))
+	d.drops[log.id] = log
+	inv.add(&"crystal_ice", 5)
+	check(main.pick_up() and inv.count_of(&"log") == 1 and main._tomb_offer == 0, "what lies at his feet first")
+	inv.clear()
 	inv.add(&"crystal_fire", 1)
 	inv.add(&"crystal_earth", 3)
 	check(main.pick_up() and hud.refused_now().contains("4/5"), "four: too few (%s)" % hud.refused_now())
@@ -704,6 +709,9 @@ func _check_again(main: Main, t: Tomb) -> void:
 	forget.call()
 	check(main.pick_up() and d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TOMB_SEALED) == t.rect.get_area(), "the second: shut again")
 	check_eq([inv.count_of(&"crystal_fire"), inv.count_of(&"crystal_earth"), a.stat("tombs_renewed")], [1, 1, 1], "five gone, those it said")
+	inv.add(&"crystal_ice", 5)
+	check(t.renew(a, main.player).is_empty() and inv.count_of(&"crystal_ice") == 5, "shut: it takes none")
+	inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"crystal_ice"), 5)
 	_step(main, 1)
 	check(hud._note_texts.has(NamesKo.TOMB_RENEWED) and not hud._note_texts.has(NamesKo.TOMB_WARNED), "said, and nothing opened by it")
 	var fixtures: FixtureView = main.worlds[Config.MAP_DUNGEON2].fixtures

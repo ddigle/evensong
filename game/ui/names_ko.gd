@@ -1208,7 +1208,7 @@ const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
 const RUNNER_CAME: String = "불려 온 이단들이 이쪽으로 옵니다"
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
-const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 한번 열면 다시 닫을 수 없습니다"
+const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 열면 이길 때까지 닫히지 않습니다"
 ## The same on the others' screens: who pressed.
 const TOMB_FRIEND: String = "{who} 님이 무덤을 열려고 합니다"
 const TOMB_OPENED: String = "촛불이 꺼지고 땅이 흔들립니다"
