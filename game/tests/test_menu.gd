@@ -99,6 +99,18 @@ func _check_lost_settings() -> void:
 	check(early.save(), "and once more")
 	var back: GameSettings = GameSettings.load_from(path)
 	check(back.master == 10 and back.sfx == 80 and back.shake == 50 and back.aim_skills and GameSettings.label(back.event_for(&"dash")) == "E" and not GameSettings.held, "the key he had picked is still his")
+	# The camera's shake alone changed meanwhile: it alone goes over what the file has; a number the button does not go through is none.
+	_shut(path, true)
+	var calm: GameSettings = GameSettings.load_from(path)
+	calm.shake = 0
+	_shut(path, false)
+	check(calm.save() and calm.shake == 0, "held, and the shake turned off")
+	var after: GameSettings = GameSettings.load_from(path)
+	check(after.shake == 0 and after.master == 10 and after.sfx == 80 and after.aim_skills and GameSettings.label(after.event_for(&"dash")) == "E", "the shake alone changed in the file")
+	GameSettings.held = false
+	_put_bytes(path, "[volume]\n\nsfx=70\n\n[screen]\n\nshake=30\n".to_utf8_buffer())
+	var odd: GameSettings = GameSettings.load_from(path)
+	check(odd.shake == GameSettings.SHAKES[0] and odd.sfx == 70, "a shake it does not know: as it is meant to be, and the rest as written")
 
 
 ## --low is for that run: what is written stays the player's own pick, until he picks in the panel.
