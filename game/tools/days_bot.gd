@@ -773,6 +773,8 @@ class Watch:
 				var is_on: bool = row[1]
 				if is_on:
 					has.append(str(row[0]))
+			for id: StringName in Village.waiting_plots(main.world.data, p.altar_tier):
+				say("plot waits", "%s: %s" % [id, _in_the_way(id)])
 			say("day", "tier=%d of the dawn, leader %s, here %s, has %s" % [p.day_tier, "dead" if p.boss_defeated else "alive", ",".join(there), ",".join(has)])
 		for id: StringName in there:
 			if main.visit.told(id, p) and not _heard.has(id):
@@ -786,6 +788,20 @@ class Watch:
 			for id: StringName in there:
 				if not p.served.has(id):
 					say("unserved", "%s, %s, money %d" % [_wish(id), "told" if main.visit.told(id, p) else "never asked", Shop.money_in(main.player.inventory)])
+
+	## What lies or stands on the tiles of plot `id`, which cannot rise.
+	func _in_the_way(id: StringName) -> String:
+		var d: WorldData = main.world.data
+		var out: PackedStringArray = []
+		for q: Village.Plot in Village.layout_of(d).plots:
+			for off: Vector2i in q.cells if q.id == id else [] as Array[Vector2i]:
+				var c: Vector2i = off + Village.origin_for(d.size, Village.kind_of(d))
+				for drop: WorldData.Drop in d.drops_at(c):
+					out.append("%s lies on %s" % [drop.item, c])
+				var on: int = d.get_value(WorldData.Layer.PLACEABLE, c)
+				if on != WorldData.PLACEABLE_VILLAGE_FLOOR and on != WorldData.PLACEABLE_VILLAGE:
+					out.append("%d stands on %s" % [on, c])
+		return ", ".join(out) if not out.is_empty() else "nothing on its tiles"
 
 	func _wish(id: StringName) -> String:
 		var r: VillagerTalk.Request = VillagerTalk.request(id, main.world.data.world_seed, main.world_progress().day, main.world_progress().day_tier)
