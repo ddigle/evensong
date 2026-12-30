@@ -43,7 +43,7 @@ func _left(a: Arena) -> HereticSim:
 	if _fallen.size() < 2:
 		return null
 	for h: HereticSim in a.heretics:
-		if not h.alive() or not h.has_target or h.kind != HereticSim.KNIFE or h.elite or h.bearer or h.called or h.post.x >= 0 or not h.march.is_empty():
+		if not h.alive() or not h.has_target or h.kind != HereticSim.KNIFE or h.elite or h.bearer or h.keeper or h.called or h.post.x >= 0 or not h.march.is_empty():
 			continue
 		var fell: int = 0
 		for row: Array in _fallen.values():
@@ -57,7 +57,7 @@ func _left(a: Arena) -> HereticSim:
 
 
 static func _can_be_called(h: HereticSim) -> bool:
-	return h.alive() and not h.has_target and not h.praying and not h.called and h.post.x < 0 and h.march.is_empty()
+	return h.alive() and not h.has_target and not h.praying and not h.keeper and not h.called and h.post.x < 0 and h.march.is_empty()
 
 
 ## The nearest one to run to, on a map that grows some tiles a tick; he fights on meanwhile. None near enough: this fight has no runner.

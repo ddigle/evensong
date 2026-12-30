@@ -95,6 +95,16 @@ static func stopped_source(data: WorldData, c: Vector2i) -> bool:
 	return false
 
 
+## Whether a small shrine still stands so near tile `c`: a channel there clears the ground, and does nothing to it.
+static func by_shrine(data: WorldData, c: Vector2i) -> bool:
+	var r: int = Config.PURIFY_SEAL_NEAR_TILES
+	for y: int in range(c.y - r, c.y + r + 1):
+		for x: int in range(c.x - r, c.x + r + 1):
+			if data.in_bounds(Vector2i(x, y)) and data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_ASH_SHRINE:
+				return true
+	return false
+
+
 ## How far (tiles) a channel around tile `centre` reaches.
 static func channel_reach(data: WorldData, centre: Vector2i) -> int:
 	return Config.PURIFY_SEAL_RADIUS_TILES if stopped_source(data, centre) else Config.PURIFY_RADIUS_TILES

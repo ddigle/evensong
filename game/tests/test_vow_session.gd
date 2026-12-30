@@ -145,11 +145,11 @@ func _check_asked() -> void:
 	_main.close_crafting()
 	_main._watch_firsts()
 	check_eq(_main.hud.held_vow, FEW, "and his gear window knows it, by the host's world")
-	# What breaks one is marked in a session as well, but not for the day's, which nobody looks at there (Main._watch_day_vow).
+	# What breaks one is marked in a session as well.
 	for id: StringName in [IRON, &"ambush_in_iron"] as Array[StringName]:
 		_main.vow.take(id, _main._vow_world())
 		_main._watch_firsts()
-		check_eq(_main.hud.vow_mark(ItemStack.new(&"armor_t2", 1, 0)), NamesKo.VOW_CARRIED if id == IRON else "", "%s: silver, in a session" % id)
+		check_eq(_main.hud.vow_mark(ItemStack.new(&"armor_t2", 1, 0)), NamesKo.VOW_CARRIED, "%s: silver, in a session" % id)
 	_main.vow.drop()
 	_takes(ASIDE)
 	_main.vow.drop()
@@ -178,8 +178,10 @@ func _check_cards() -> void:
 	var tier: int = _main.world_progress().altar_tier
 	_main.world_progress().altar_tier = Config.ENTRANCE2_TIER
 	_p.inventory.slots[7] = ItemStack.new(&"sword_t2", 1, 0)
-	check(_main._day_vow().is_empty() and not panel.vows.any(Vow.of_day), "the day's: alone only")
+	_p.inventory.slots[8] = ItemStack.new(&"armor_t2", 1, 0)
+	check(not _main._day_vow().is_empty(), "the day's: tests/test_day_session.gd")
 	_p.inventory.slots[7] = null
+	_p.inventory.slots[8] = null
 	_main.hud.crafting.vows = _main._vows_open()
 	panel.refresh()
 	for class_id: String in Config.CLASS_WEAPONS.keys() + [Thief.ID]:
