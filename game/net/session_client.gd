@@ -971,13 +971,18 @@ func _show_predicted(tick: bool) -> void:
 ## of the last state that told how far it had.
 var _swings: Dictionary[int, NetCombat.OwnBlow] = {}
 var _swings_told: int = 0
-## The walls his pickaxe came down on, by tile: when (this machine's ticks). PROVISIONAL: what falls there within DUG_TICKS fell to him.
+## The walls his pickaxe or his slam came down on, by tile: when (this machine's ticks). PROVISIONAL: what falls there within DUG_TICKS fell to him.
 var _dug: Dictionary[Vector2i, int] = {}
 const DUG_TICKS: int = 60
 
 
 func _note_swing(me: Player, frame: NetProtocol.InputFrame) -> void:
-	if frame == null or me.action_anim < 0 or not me.action_skill.is_empty() or me.action_tick != Player.impact_tick_of(me.action_item, me.action_anim):
+	if frame == null or me.action_anim < 0 or me.action_tick != Player.impact_tick_of(me.action_item, me.action_anim):
+		return
+	if Skills.is_skill(me.action_item):
+		if me.action_item == Skills.GROUND_SLAM and Collection.boon(me):
+			for c: Vector2i in Mining.quaked(me.data, me.sim_position, Config.COLLECTION_QUAKE_PX):
+				_dug[c] = s.tick
 		return
 	if me.action_anim == RigData.Anim.PICKAXE:
 		for c: Vector2i in Mining.struck(me.data, me.sim_position, me.class_id(), me.action_cell):
