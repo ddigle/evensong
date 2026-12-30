@@ -285,7 +285,7 @@ class Day:
 				["bench", NamesKo.NEXT_BENCH], ["put bench", NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN, NamesKo.NEXT_PLACE_BENCH_GREEN],
 				["iron", NamesKo.NEXT_ANVIL, NamesKo.NEXT_ANVIL_MINER, NamesKo.NEXT_ANVIL_BOUGHT], ["saw", NamesKo.NEXT_INPUT_PLANKS],
 				["make anvil", NamesKo.NEXT_MAKE_ANVIL], ["put anvil", NamesKo.NEXT_PLACE, NamesKo.NEXT_PLACE_OPEN, NamesKo.NEXT_PLACE_GREEN],
-				["weapon", NamesKo.NEXT_WEAPON], ["leader", NamesKo.NEXT_LEADER], ["potions", NamesKo.NEXT_LEADER_POTIONS]]:
+				["weapon", NamesKo.NEXT_WEAPON, NamesKo.NEXT_WEAPON_BOUGHT], ["leader", NamesKo.NEXT_LEADER], ["potions", NamesKo.NEXT_LEADER_POTIONS]]:
 			var id: String = row[0]
 			for template: String in row.slice(1):
 				if _fits(words, template):
@@ -604,7 +604,7 @@ class Day:
 		var s: ItemStack = inv.stack_at(i)
 		if s == null or not Shop.sell_refusal(inv, i, false, main.world_progress()).is_empty() or Gear.base(s.id) == Combat.class_weapon(main.player.class_id()):
 			return 0
-		var before_anvil: bool = not step_id in ["weapon", "potions", "leader"]
+		var before_anvil: bool = not main.player.inventory.seen.has(Crafting.ANVIL)  # the line may send him for the weapon first
 		var keep: int = 0
 		if Config.STONES.has(s.id):
 			keep = 10 if before_anvil else 0

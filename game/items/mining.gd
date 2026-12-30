@@ -151,6 +151,7 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 				r.lost += 1
 	if r.hit.is_empty():
 		r.why = too_hard(data, owner)
+	BuriedRoom.cave_in(data, r, drops_left)
 	if data.collection != null:
 		data.collection.did(class_id, &"dig", r.broken.size())
 		data.collection.did(class_id, &"iron", iron)

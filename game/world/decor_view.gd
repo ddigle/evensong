@@ -48,6 +48,9 @@ const CAVE_GRAVE_SHARE: float = 0.22
 const CAVE_GRAVE_KEPT: float = 0.8
 
 var data: WorldData
+## The buried room and what its floor shows once it is open (BuriedRoom), in the place of what would lie there by tile.
+var _buried: Rect2i = Rect2i()
+var _in_it: Dictionary[Vector2i, int] = {}
 var sprites: Dictionary[Vector2i, Sprite2D] = {}
 ## Goes up when a surface tile is looked at again (an edit there) or a cave tile's decor changes; by square of SQUARE tiles, the revision of its last
 ## one (Decor3D and Relics3D redraw only those).
@@ -78,12 +81,14 @@ func setup(p_data: WorldData) -> void:
 	sprites.clear()
 	if data.map_id == Config.MAP_DUNGEON2:
 		return
+	_buried = BuriedRoom.site(data)
+	_in_it = BuriedRoom.relics(data)
 	var spots: PackedByteArray = cave_spots(data.size) if data.map_id == Config.MAP_DUNGEON else PackedByteArray()  # made here, not on the first blow
 	for y: int in data.size.y:
 		for x: int in data.size.x:
 			if data.map_id != Config.MAP_DUNGEON:
 				update_cell(Vector2i(x, y))
-			elif spots[y * data.size.x + x] != 0:
+			elif spots[y * data.size.x + x] != 0 or _in_it.has(Vector2i(x, y)):
 				_update_cave(Vector2i(x, y))
 
 
@@ -124,6 +129,9 @@ func update_cell(c: Vector2i) -> void:
 			for x: int in range(maxi(c.x - 1, 0), mini(c.x + 2, data.size.x)):
 				if spots[y * data.size.x + x] != 0:
 					_update_cave(Vector2i(x, y))
+		if _buried.has_point(c) and BuriedRoom.is_open(data):  # the last of its rock shows all of it
+			for at: Vector2i in BuriedRoom.cells(_buried):
+				_update_cave(at)
 		return
 	if data.map_id != Config.MAP_SURFACE:
 		return
@@ -300,6 +308,8 @@ static func cave_position(p_data: WorldData, c: Vector2i, i: int) -> Vector2:
 
 func _update_cave(c: Vector2i) -> void:
 	var want: int = pick_cave(data, c)
+	if _buried.has_point(c) and BuriedRoom.is_open(data):
+		want = _in_it.get(c, -1) if free_floor(data, c) else -1
 	var s: Sprite2D = sprites.get(c, null)
 	if want < 0:
 		if s != null:
