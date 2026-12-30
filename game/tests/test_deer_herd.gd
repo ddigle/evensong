@@ -213,7 +213,7 @@ func _check_saved() -> void:
 	check(DeerHerd.members(again).is_empty(), "and they go on their way and leave")
 
 
-## A session's host tells no day: none come, and those of the world he loaded go once nobody sees them.
+## With nobody to tell the day (a clock that stands still) none come, and those of the world he loaded go once nobody sees them.
 func _check_nobody_tells() -> void:
 	var h: Creatures = _there(3)
 	var mine: Array[CreatureSim] = DeerHerd.members(h)

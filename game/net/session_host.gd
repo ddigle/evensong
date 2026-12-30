@@ -357,6 +357,7 @@ var leaves: int = 0
 ## spread (null: --test-no-spread); for the results: the heretic kinds that were on a played map ("<kind>" or "elite <kind>" -> how many),
 ## the heretics' events sent by name, the most live heretics on each map.
 var day: DayClock = null
+var _deer_told: int = -1  # the day those on the surface were told of the deer (DeerHerd)
 var _phase_sent: int = -1
 ## format-29: the bosses lying called back as the clients were last told (called_bits).
 var _calls_sent: int = 0
@@ -2373,6 +2374,9 @@ func send_combat_snapshot(peer: int, map: int) -> void:
 	var below: Arena = arenas.get(Config.MAP_DUNGEON, null) if map == Config.MAP_SURFACE else null
 	if below != null and below.mark != null and below.mark.gone():
 		flying.append(_note_event(NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(below.mark.spot.day), Config.MAP_DUNGEON))
+	if a.herd != null and a.herd.deer.crosses():
+		var at: Vector2 = a.herd.deer.at
+		flying.append(_note_event(NetProtocol.Note.DEER_PASS, Aim.feet_cell(at), Procession.compass(at - a.herd.data.altar_center_px()), map))
 	if a.boss != null:
 		flying.append_array(a.boss.snapshot_events())  # M12c: the attack under way, the fire, every pillar
 	if not flying.is_empty():
@@ -3803,9 +3807,14 @@ func _step_creatures() -> void:
 	var herd: Creatures = herd_on(Config.MAP_SURFACE)
 	if herd == null:
 		return
+	herd.deer.tell(s.sky_day(), day.ticks)
 	for e: EditLog.WorldEdit in herd.step(players_on(Config.MAP_SURFACE), Config.HERD_EMPTY_STRIDE):  # R85
 		apply_world_edit(e, Config.MAP_SURFACE)
 		_changed = true
+	if _deer_told != herd.deer.day and herd.deer.crosses():
+		_deer_told = herd.deer.day
+		var at: Vector2 = herd.deer.at
+		tell(NetProtocol.Note.DEER_PASS, Aim.feet_cell(at), Procession.compass(at - herd.data.altar_center_px()), Config.MAP_SURFACE)
 	for k: Creatures.Kill in herd.kills:
 		var by: NetMember = member_of(k.by)
 		hunt_kills += 1
