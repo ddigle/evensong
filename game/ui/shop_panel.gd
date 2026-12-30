@@ -5,9 +5,10 @@ extends Node2D
 ## art. 2-3 text: what the selected or hovered thing is, its price, stock and why it is refused is the HUD's card (ui/info_card.gd).
 ##   - Header: his name; the money the player holds and its icon at the right; a gold underline.
 ##   - Buy entries (Config.SHOP_SELLS order, COLUMNS a row; what he has yet, Shop.shown): the item in a slot with its stock left (bottom right, always, rust
-##     when sold out and the icon dimmed), then a small coin and its price (ivory, rust when the player's money is short). The
+##     when sold out and the icon dimmed), then a small silver coin and its price (both dim when the player's money is short). The
 ##     keyboard's entry has a gold frame.
 ##     A small green arrow up on the frame at the left: better than the gear the player fights with or wears, and for their class.
+##   - A bright strip at the bottom, right over the bag: a click there sells, for the price in the slot. How a new player comes by his first money.
 ##   - Sell marks over the inventory grid: a stack the merchant buys shows what one fetches (gold digits, top right of its
 ##     slot); a stack he does not buy is dimmed, and one he buys no more of today too, its price still there, dim (`day`).
 ##   - A refused click flashes the entry or the slot (a red frame, and its reason's mark: a struck coin = not enough money, a
@@ -27,19 +28,23 @@ const GAP_ABOVE: int = 6
 const COLUMNS: int = 4
 const ENTRY_W: int = 38
 const ENTRY_GAP: int = 2
-const COIN_SIZE: int = 5
+const COIN_SIZE: int = 7
 const FLASH_FRAMES: int = 40
 const TITLE: String = "순례 상인"
-## PROVISIONAL (playtest 12-11, together-12): a dim line under the header, always: that he buys too and where his price shows (Shop.buys_from;
-## the gold digits over a bag slot, _sell_marks). BUYS_H px tall (one UiText line 1 px under the gold underline, which its shadow would cover), the entries under it.
-const BUYS_TOO: String = "물건도 삽니다 · 값은 가방 칸에"
-const BUYS_H: int = 13
+## PROVISIONAL (playtest 12-11, together-12; art.md: a dim line under the header was the last thing read): the strip right over the bag, always: how to
+## sell him something and for how much (the gold digits over a bag slot, _sell_marks). BUYS_H px with the 2 px between it and the entries.
+const BUYS_TOO: String = "가방 칸을 눌러 금빛 값에 팔기"
+const BUYS_H: int = 15
+const BUYS_FILL: Color = Color(Color8(0x9c, 0x6a, 0x1f), 0.62)
 const REFUSE: Color = Color8(0xb8, 0x2e, 0x24)
 const SHORT: Color = Color8(0xb8, 0x43, 0x2f)
 const VEIL: Color = Color(0.102, 0.090, 0.078, 0.62)
-const COIN: Array = [".kkk.", "khhhk", "khghk", "khhhk", ".kkk."]
-const COIN_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "h": Color8(0xd2, 0xcb, 0xb8),
-	"g": Color8(0xf4, 0xc9, 0x5d)}
+## The header's coin (the money icon) made small: its colours, its groove.
+const COIN: Array = ["..kkk..", ".kwwsk.", "kwsgsdk", "kwsgsdk", "kssgsdk", ".ksddk.", "..kkk.."]
+const COIN_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "w": Color8(0xff, 0xff, 0xff), "s": Color8(0xb7, 0xb9, 0xba),
+	"d": Color8(0x8c, 0x8b, 0x8f), "g": Color8(0x5e, 0x5d, 0x5b)}
+## PROVISIONAL (by eye): how much is left of a price he cannot pay yet. Not red: at the start that is all of them, and red says something is wrong.
+const SHORT_OF: float = 0.42
 ## A slot's "no room" mark (a small bag, struck) and the strike (rows of "1" = drawn in REFUSE).
 const BAG: Array = [".kk.", "kwwk", "kwwk", ".kk."]
 const BAG_COLORS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "w": Color8(0x8c, 0x58, 0x30)}
@@ -131,7 +136,7 @@ func panel_rect() -> Rect2i:
 ## Entry `i`'s rect (its slot at the left, the price to its right), COLUMNS a row, top row first.
 func entry_rect(i: int) -> Rect2i:
 	var p: Rect2i = panel_rect()
-	return Rect2i(p.position + Vector2i(PAD + (i % COLUMNS) * (ENTRY_W + ENTRY_GAP), PAD + HEADER + BUYS_H + (i / COLUMNS) * (Hud.SLOT + Hud.GAP)),
+	return Rect2i(p.position + Vector2i(PAD + (i % COLUMNS) * (ENTRY_W + ENTRY_GAP), PAD + HEADER + (i / COLUMNS) * (Hud.SLOT + Hud.GAP)),
 		Vector2i(ENTRY_W, Hud.SLOT))
 
 
@@ -254,7 +259,9 @@ func _draw() -> void:
 	UiText.draw(self, p.position + Vector2i(PAD + 3, PAD + 2), TITLE, UiText.GOLD)
 	UiText.draw(self, Vector2i(header_icon_at().x - 3, p.position.y + PAD + 2), "가진 은화 %d" % money, UiText.INK, 2)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
-	UiText.draw(self, p.position + Vector2i(PAD + 3, PAD + HEADER + 1), BUYS_TOO, UiText.DIM)
+	var strip: Rect2i = Rect2i(p.position.x + PAD, p.end.y - PAD - BUYS_H + 2, p.size.x - 2 * PAD, BUYS_H - 2)
+	draw_rect(Rect2(strip), BUYS_FILL)
+	UiText.draw(self, Vector2i(strip.get_center().x, strip.position.y + 2), BUYS_TOO, UiText.INK, 1)
 	var all: Array[Shop.Offer] = Shop.offers()
 	var marked: Array[int] = needed()
 	for i: int in entries():
@@ -320,10 +327,10 @@ func _entry(i: int, o: Shop.Offer, money: int, marked: bool) -> void:
 		Hud.draw_needed(self, o_slot)
 	_number(left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT, true)
 	var coin: Vector2i = coin_at(i)
-	_map(COIN, coin, COIN_COLORS)
+	var left_of_it: float = 1.0 if money >= o.price else SHORT_OF
+	_map(COIN, coin, COIN_COLORS, left_of_it)
 	var digits: String = str(o.price)
-	_number(o.price, coin + Vector2i(COIN_SIZE + 1 + 4 * digits.length() - 2, COIN_SIZE - 1), Hud.DIGIT if money >= o.price else SHORT,
-		false)
+	_number(o.price, coin + Vector2i(COIN_SIZE + 1 + 4 * digits.length() - 2, COIN_SIZE - 2), Color(Hud.DIGIT, left_of_it), false)
 	if i == selected:
 		_frame(r.grow(1), Hud.SELECT)
 	if refused and refused_why == Shop.WHY_MONEY:
@@ -367,13 +374,13 @@ func _strike(r: Rect2i) -> void:
 		draw_rect(Rect2(Vector2(r.position + Vector2i(k, k)), Vector2.ONE), REFUSE)
 
 
-func _map(rows_map: Array, at: Vector2i, colors: Dictionary[String, Color]) -> void:
+func _map(rows_map: Array, at: Vector2i, colors: Dictionary[String, Color], share: float = 1.0) -> void:
 	for y: int in rows_map.size():
 		var row: String = rows_map[y]
 		for x: int in row.length():
 			var ch: String = row[x]
 			if colors.has(ch):
-				draw_rect(Rect2(Vector2(at + Vector2i(x, y)), Vector2.ONE), colors[ch])
+				draw_rect(Rect2(Vector2(at + Vector2i(x, y)), Vector2.ONE), Color(colors[ch], share))
 
 
 func _frame(r: Rect2i, color: Color) -> void:

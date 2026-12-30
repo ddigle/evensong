@@ -146,6 +146,9 @@ func _ready() -> void:
 	if GameSettings.broken:
 		GameSettings.broken = false
 		last_error = (last_error + " " if not last_error.is_empty() else "") + "설정 파일이 깨져 %s 설정으로 시작합니다." % ("처음" if GameSettings.broken_none_before else "그 전")
+	elif GameSettings.held:
+		GameSettings.held = false
+		last_error = (last_error + " " if not last_error.is_empty() else "") + "다른 프로그램이 설정 파일을 쓰고 있어 %s 설정으로 시작합니다." % ("처음" if GameSettings.broken_none_before else "그 전")
 	add_child(Sfx.new(false))  # 2-3: the buttons' clicks
 	add_child(Pad.new())  # R89: whether a controller is in hand (its buttons are Godot's ui_* here)
 	theme = MenuTheme.get_theme()
@@ -904,6 +907,9 @@ func _name_refusal(raw: String, taken: bool) -> String:
 		return "Windows가 쓰는 이름이라 쓸 수 없습니다"
 	if (n.begins_with("_") or n.begins_with("-")) and SaveStore.name_refusal("a" + n.left(Config.SAVE_NAME_MAX - 1)).is_empty():
 		return "이름은 글자나 숫자로 시작해야 합니다"
+	for ch: String in n:
+		if SaveStore.is_lone_letter(ch.unicode_at(0)):
+			return "ㅋ, ㅎ 같은 낱글자는 이름에 쓸 수 없습니다"
 	if not SaveStore.name_refusal(n).is_empty():
 		return "이름은 한글·영문 소문자·숫자·_·- 로, %d자까지" % Config.SAVE_NAME_MAX
 	if taken:
