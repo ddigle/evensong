@@ -648,6 +648,7 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	data = p_data
 	arena = Arena.mirror(p_data)
 	arena.kinds_on = true  # 2-4a: CombatView draws the kinds' things
+	arena.roof = LooseRoof.over(arena.data)
 	arena.tricks_on = true  # the elites' names (Main); which of the two tricks, the record says
 	foe_shots.clear()
 	bombs.clear()
@@ -976,6 +977,11 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			var n: int = bursts_seen.get(name, 0)
 			bursts_seen[name] = n + 1
 		NetProtocol.ShotEvent.Kind.STRIKE:
+			if e.sub == NetProtocol.STRIKE_ROOF:
+				_count_skill_event("roof")
+				if arena != null and arena.roof != null:
+					arena.roof.told(e)
+				return
 			_count_skill_event("strike")
 			var st: StrikeTrack = StrikeTrack.new()
 			st.id = e.id
@@ -1155,6 +1161,8 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 	_t_fresh = t_fresh
 	_t_draw = t_draw
 	arena.now = maxi(floori(t_fresh), 0)  # 2-4a: what the kinds' things are aged by (HereticKindsView)
+	if arena.roof != null:
+		arena.roof.as_at(arena.now)
 	for i: int in range(_near.size() - 1, -1, -1):
 		if _near[i].y <= (t_fresh if _near[i].x == local_slot else t_draw):
 			passed.append(_near[i].x)

@@ -50,10 +50,10 @@ static func _free(p: Player) -> bool:
 		and p.prayer_role != Prayer.Role.PRAYING
 
 
-## Slot `s` would go, but for an action that is still under way.
+## Slot `s` would go, but for an action that is still under way or the last ticks of its cooldown.
 static func _holds(p: Player, s: int) -> bool:
 	var id: StringName = Skills.slot_skill(p, s)
-	return p.skills_on and has_place(id) and Skills.refusal(p, s) in ["", Skills.WHY_BUSY] and Skills.not_ready(p, s).is_empty() \
+	return p.skills_on and has_place(id) and Skills.refusal(p, s) in ["", Skills.WHY_BUSY, Skills.WHY_COOLDOWN] and p.ready_soon(s) \
 		and (id != Skills.STAR_RAIN or p.has_mark())
 
 

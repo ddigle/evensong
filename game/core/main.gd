@@ -4352,6 +4352,11 @@ func put_test_room(options: CliOptions) -> void:
 			player.teleport(stand)
 			camera.follow()
 		return
+	if options.test_room == "roof" and a.roof != null:
+		ready_kit(player)
+		player.teleport(a.roof.stand_for_test(a))
+		camera.follow()
+		return
 	if map != Config.MAP_SURFACE and (a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty()):
 		push_warning("--test-room: this world's dungeon has no such room")
 		return

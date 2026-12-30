@@ -325,7 +325,7 @@ func _check_events_codec() -> void:
 		var key: String = row[0]
 		e.set(key, row[1])
 		bad.append([e, "a burst with %s %s" % [row[0], row[1]]])
-	for row2: Array in [["sub", Arena.StrikeKind.size()], ["ticks", 0], ["radius", 0.0], ["owner", 99]]:
+	for row2: Array in [["sub", NetProtocol.STRIKE_ROOF + 1], ["ticks", 0], ["radius", 0.0], ["owner", 99]]:
 		var e2: NetProtocol.ShotEvent = _copy_event(strike)
 		var key2: String = row2[0]
 		e2.set(key2, row2[1])

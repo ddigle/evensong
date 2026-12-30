@@ -394,6 +394,7 @@ func step(players: Array[Player] = []) -> void:
 			a.striking = HereticSim.Struck.HAND_SKILL if c.skill == Skills.UPHEAVAL and c.done == 1 else HereticSim.Struck.CAST  # the pickaxe itself strikes the ground
 			_land(c, c.spots[c.done - 1])
 			a.striking = HereticSim.Struck.AFAR
+			a.shake(c.spots[c.done - 1], c.radius, c.owner_id)
 			_raise(c, players)
 		if c.age < c.over_at():
 			going.append(c)

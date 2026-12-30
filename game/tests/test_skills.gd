@@ -206,7 +206,7 @@ func _check_cooldowns() -> void:
 	var refused: Array[String] = []
 	pal.skill_refused.connect(func(slot: int, id: StringName, why: String) -> void: refused.append("%d:%s:%s" % [slot, id, why]))
 	press(pal, Skills.Slot.IDENTITY, east)
-	check_eq(refused, ["0:taunt:%s" % Skills.WHY_COOLDOWN] as Array[String], "pressed a tick early: cooling down")
+	check_eq(refused, [] as Array[String], "pressed a tick early: it waits for that tick")
 	check_eq(pal.action_anim, -1, "nothing started")
 	press(pal, Skills.Slot.IDENTITY, east)
 	check_eq(pal.action_skill, Skills.TAUNT, "ready again exactly cooldown ticks after it landed")
