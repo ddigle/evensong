@@ -1655,18 +1655,19 @@ func card_now() -> InfoCard.Content:
 		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null
 		if there != null or stack != null:
 			var c: InfoCard.Content = InfoCard.of_gear(there if there != null else stack, inventory, _who())
-			c.line(NamesKo.hint("take" if there != null else "store"), InfoCard.KEYS)  # gold is what is better, over it
+			var room: int = inventory.room_for_stack(there) if there != null else Storage.room_in(chest.chest.slots, stack)
+			c.line(NamesKo.hint("take" if there != null else "store"), InfoCard.keys(room > 0))  # gold is what is better, over it
 			if there == null and not chest.stay_hint(stack).is_empty():
-				c.line(chest.stay_hint(stack), InfoCard.KEYS)
+				c.line(chest.stay_hint(stack), InfoCard.keys())
 			return _vowed(c, stack) if there == null else c
 	if stack != null:
 		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests, next_for(stack))  # none but at a station
 		if slot >= inventory.hotbar_size:
-			c2.line(NamesKo.hint("swap"), InfoCard.KEYS)
+			c2.line(NamesKo.hint("swap"), InfoCard.keys())
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
-			c2.line(NamesKo.hint("drop"), InfoCard.KEYS)  # R83 (together-8): the held stack goes down on the aimed tile
+			c2.line(NamesKo.hint("drop"), InfoCard.keys())  # R83 (together-8): the held stack goes down on the aimed tile
 		if Gear.is_armor(stack.id):
-			c2.line(NamesKo.hint("wear"), InfoCard.KEYS)  # format-29: from any slot of the bag, in a session too
+			c2.line(NamesKo.hint("wear"), InfoCard.keys())  # format-29: from any slot of the bag, in a session too
 		return _vowed(c2, stack)
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
