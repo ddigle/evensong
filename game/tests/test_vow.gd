@@ -740,6 +740,13 @@ func _check_tomb() -> void:
 		check(main.vow.taken.is_empty() and main.vow.names.is_empty() and not main._tomb_on, "%s: over" % how)
 		check(_said(main, NamesKo.VOW_WHY["fell" if how == "fell" else "left"]), "%s: said why: %s" % [how, str(main.hud._note_texts)])
 
+	# One paid for in another world is not given up for one that costs nothing; the day's from there is.
+	_set_tomb(main, WorldData.PLACEABLE_TOMB_SEALED)
+	for row_of: StringName in [FEW, TOMB, &"pack_dry"] as Array[StringName]:
+		main.vow.take(row_of, "elsewhere")
+		check_eq(main._vows_open().has(TOMB), row_of != FEW, "%s held from another world: whether the tomb's may be taken" % row_of)
+	main.vow.drop()
+
 	# A leader's vow is not the tomb's.
 	main.world_progress().pay_call(Config.CALL_LEADER, "paladin")
 	main.vow.take(FEW, main.world_name)

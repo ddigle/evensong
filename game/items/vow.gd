@@ -2,9 +2,9 @@ class_name Vow
 extends RefCounted
 ## docs/design/gear-late.md "나": a boss may be called back with one condition on the fight (Config.VOWS, one row of the relic bench each). Kept from its
 ## waking to its fall, the player's silver weapon goes by that deed's name from then on: the name is the character's, not the weapon's, so none is lost with a
-## weapon that breaks. Broken, it is over at once; the boss still waits and pays as any called one, and the next try is the next call's. The one on the tomb's
-## root (Config.TOMB_ROOT) goes with no call and costs nothing: kept from the tomb's next opening on, in its room (Main._watch_tomb_vow). Nothing here adds
-## damage or defence. It is this machine's own, in a session too (Main._watch_vow, _watch_vow_in_session, _vow_won, _on_tomb_won): nobody else is told of it. The character
+## weapon that breaks. Broken, it is over at once; the boss still waits and pays as any called one, and the next try is the next call's. The tomb's root is
+## brought back with one too (Config.TOMB_ROOT): kept from the tomb's opening on, in its room (Main._watch_tomb_vow). Nothing here adds
+## damage or defence. It is this machine's own, in a session too (Main._watch_vow, _watch_vow_in_session, _vow_won): nobody else is told of it. The character
 ## file keeps it (CharacterSave "deeds"). The vow of the day (DayVow) is one more of these, on a fight that is no boss's.
 ## What a character did who began again with empty hands (Afresh) is kept here too: it gives names as well, and so does what he did first in iron (FirstDeed).
 ## Those last ones his iron weapon goes by too (names_it).
@@ -137,7 +137,7 @@ static func of_day(id: StringName) -> bool:
 	return Config.DAY_VOWS.has(id)
 
 
-## The boss vow `id` is for (Config.CALL_LEADER, CALL_SAINT; TOMB_ROOT: no boss, the tomb's; DAY_AMBUSH, DAY_PACK: the day's; &"" = this build has no such vow).
+## The boss vow `id` is for (Config.CALL_LEADER, CALL_SAINT; TOMB_ROOT: no boss, the tomb's, taken with no call and for nothing, on its next opening; DAY_AMBUSH, DAY_PACK: the day's; &"" = this build has no such vow).
 static func boss_of(id: StringName) -> StringName:
 	return _row(id).get("boss", &"")
 

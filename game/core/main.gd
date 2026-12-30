@@ -3428,15 +3428,16 @@ func turn_name() -> void:
 
 
 ## The vows that may be taken here: those not yet done. The tomb's goes with no call: from the second dungeon's opening on, where that has a tomb (a client
-## has not seen it yet), whatever became of it, and its row stays after it was taken.
+## has not seen it yet), whatever became of it, never in place of a boss's, and its row stays after it was taken.
 func _vows_open() -> Array[StringName]:
 	var out: Array[StringName] = []
 	_forget_stale_vow()
 	var other: StringName = Vow.boss_of(vow.taken) if vow.world == _vow_world() else &""  # one vow at a time: another boss's waits for that fight
 	if other == Config.TOMB_ROOT or Vow.of_day(vow.taken):
 		other = &""  # neither was paid for: another may be taken in its place
+	var unpaid: bool = vow.taken.is_empty() or Vow.boss_of(vow.taken) == Config.TOMB_ROOT or Vow.of_day(vow.taken)  # no boss's, whatever world that was paid in
 	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
-	var tomb: bool = world_progress() != null and world_progress().altar_tier >= Config.ENTRANCE2_TIER \
+	var tomb: bool = unpaid and world_progress() != null and world_progress().altar_tier >= Config.ENTRANCE2_TIER \
 		and (net.role == NetSession.Role.CLIENT or below != null and below.data != null and Tomb.on(below.data).has_area())
 	for id: StringName in Config.VOWS:
 		var of: StringName = Vow.boss_of(id)
@@ -3540,12 +3541,9 @@ func _call_paid(map: int) -> void:
 var _vow_here: bool = false
 
 
-## Whether the fight at the tomb counts for his vow on it: seen from the tomb's opening on, on this map since. How long the tomb has been empty for a client
-## that waits for its numbers (ticks; TOMB_WORD_TICKS: none comes, as his host did not have him in the room). The tomb with its room, for whether he is in it
+## Whether the fight at the tomb counts for his vow on it: seen from the tomb's opening on, on this map since. The tomb with its room, for whether he is in it
 ## (Tomb.has_in; null: not looked for on this map yet).
-const TOMB_WORD_TICKS: int = 60
 var _tomb_on: bool = false
-var _tomb_waits: int = 0
 var _tomb_place: Tomb = null
 
 
@@ -3571,7 +3569,6 @@ func _watch_tomb_vow(was: int) -> void:
 		vow.begun = true
 		_vow_unsaved = true
 		_tomb_on = true
-		_tomb_waits = 0
 	if not vow.begun:
 		if inside:
 			hud.tomb_line = NamesKo.vow_now(vow.taken, FightRecord.new(), player.get_instance_id(), player.class_id()) \
@@ -3583,13 +3580,9 @@ func _watch_tomb_vow(was: int) -> void:
 	var there: Arena = arena_here() if net.role != NetSession.Role.CLIENT else null
 	var r: FightRecord = there.tomb.record if there != null and there.tomb != null else null
 	if _tomb_was == WorldData.PLACEABLE_TOMB_EMPTY:
-		_tomb_waits += 1
 		if r != null:
 			_on_tomb_won(r)
-		elif _tomb_waits > TOMB_WORD_TICKS:
-			_tomb_on = false
-			_vow_broken("absent", null)
-		return
+		return  # a client: till his host's word (_on_tomb_won, _tomb_unfought)
 	var what: Array = _vow_held()
 	var why: String = _vow_broken_by(r, what)
 	if why.is_empty() and not inside:
@@ -3600,6 +3593,14 @@ func _watch_tomb_vow(was: int) -> void:
 	else:
 		hud.tomb_line = NamesKo.vow_now(vow.taken, r, player.get_instance_id(), player.class_id()) if r != null \
 			else NamesKo.vow_held(vow.taken, player.class_id())
+
+
+## A client's: the root fell, and no numbers of his came with that word (they stand before it: SessionClient.on_shots): his host did not have him in the room.
+func _tomb_unfought() -> void:
+	if _tomb_on and Vow.boss_of(vow.taken) == Config.TOMB_ROOT:
+		_tomb_on = false
+		hud.tomb_line = ""
+		_vow_broken("absent", null)
 
 
 ## The tomb's root fell with him in its room: `r`, whole now, says whether his vow on it was kept.
@@ -4694,6 +4695,8 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		_call_paid(map)
 	elif _in_session() and note == NetProtocol.Note.CALL_WON:
 		_vow_unfought(map)
+	elif net.role == NetSession.Role.CLIENT and note == NetProtocol.Note.TOMB_WON:
+		_tomb_unfought()
 	if note in [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED]:
 		Sfx.play(&"knife_ready", player.sim_position)
 	elif note == NetProtocol.Note.TOMB_OPENED and map == current_map:

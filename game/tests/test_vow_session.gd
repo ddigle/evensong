@@ -379,7 +379,7 @@ func _check_stale() -> void:
 
 
 ## The tomb's, a guest's or the host's (`host`): taken without a word to anyone; begun where he stands as it is opened, by whomever. A guest's line says what is
-## asked, and he is told whether he kept it with the numbers of the win, which may come before or after he sees the tomb empty, or never.
+## asked, and he is told whether he kept it with the numbers of the win, before or after he sees the tomb empty; if his host's word of it comes without them, he was not there.
 func _check_tomb(host: bool) -> void:
 	var below: WorldData = _main.worlds[Config.MAP_DUNGEON2].data
 	var t: Tomb = _main.arenas[Config.MAP_DUNGEON2].tomb
@@ -444,12 +444,12 @@ func _check_tomb(host: bool) -> void:
 		_sees()
 		if not host and how != "kept, the numbers first":
 			check_eq([_main.vow.taken, _main.hud.tomb_line], [TOMB, ""], "%s: empty, and he waits for the numbers" % what)
-			for i: int in Main.TOMB_WORD_TICKS / 2:
+			for i: int in 200:
 				_sees()
+			check(_main.vow.taken == TOMB, "%s: however long that takes" % what)
 			if how != "no word":
 				_main._on_tomb_won(r)
-			for i: int in Main.TOMB_WORD_TICKS:
-				_sees()
+		_main._on_told(NetProtocol.Note.TOMB_WON, t.rect.position, 0, Config.MAP_DUNGEON2)
 		var kept: bool = how.begins_with("kept")
 		check_eq([_main.vow.taken, _main.vow.names.has(TOMB), _main._tomb_on], [&"", kept, false], "%s: over: %s" % [what, str(_main.hud._note_texts)])
 		var said: String = {"share": "99/100", "blows": "번째로 맞았습니다", "no word": NamesKo.VOW_WHY["absent"]}.get(how, "이름")
