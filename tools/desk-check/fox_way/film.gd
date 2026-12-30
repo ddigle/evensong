@@ -70,7 +70,9 @@ func _go() -> void:
 		if not stood and far > 8.0 * Config.TILE and _length() < far * 0.5:
 			stood = true
 			_press(Vector2.ZERO)
-			await _wait(110)
+			for i: int in 110:
+				_note_way()
+				await physics_frame
 			await _shot("waits")
 	for i: int in 50:
 		await _after()
@@ -94,12 +96,16 @@ func _length() -> float:
 ## One tick of his walking the way it went.
 func _after() -> void:
 	var me: Vector2 = _main.player.sim_position
-	if _trail.is_empty() or _trail[_trail.size() - 1].distance_to(_fox.sim.pos) > 6.0:
-		_trail.append(_fox.sim.pos)
+	_note_way()
 	while _trail.size() > 1 and me.distance_to(_trail[0]) < 5.0:
 		_trail.remove_at(0)
 	_press(_trail[0] - me if me.distance_to(_fox.sim.pos) > NEAR_PX else Vector2.ZERO)
 	await physics_frame
+
+
+func _note_way() -> void:
+	if _trail.is_empty() or _trail[_trail.size() - 1].distance_to(_fox.sim.pos) > 6.0:
+		_trail.append(_fox.sim.pos)
 
 
 func _press(way: Vector2) -> void:
