@@ -1,0 +1,4 @@
+script|pose.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=basic --far=20
+script|pose.gd|--class=herbalist --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=basic --far=18
+script|pose.gd|--class=miner --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=basic --far=20
+script|pose.gd|--class=miner --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=skill_2 --far=20 --holds=0,6,10

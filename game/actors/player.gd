@@ -303,12 +303,14 @@ var struck_from: Vector2 = Vector2.INF
 var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
-## 2-1a (Feel): the stagger the effects last saw (a blow restarts it, a poison tick does not), the syncs left of the pose
-## held by the hit pause (hold_pose) and the action frame it holds.
+## 2-1a (Feel): the stagger the effects last saw (a blow restarts it, a poison tick does not), and the hit pause (hold_pose, shown_tick): the syncs
+## its pose still has to stay, the action's tick at which it was struck, the one at which its frame would have gone, and the one at which it went (-1: none).
 var _snd_hurt: int = 0
 var _snd_invuln: int = 0
 var _hold: int = 0
-var _held_frame: int = -1
+var _hold_from: int = -1
+var _hold_to: int = -1
+var _hold_gone: int = -1
 ## How a thief's action under way is drawn (ThiefArt.PLAYS; &"": as it is). View only.
 var _plays: StringName = &""
 ## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
@@ -406,9 +408,33 @@ func mouse_used() -> bool:
 	return test_aim == null and _mouse_moved_msec > -1000000
 
 
-## 2-1a (Feel): its own hit landed: the pose holds for `ticks` syncs.
+## 2-1a (Feel): its own hit landed: the frame of the pose that is shown now stays `ticks` syncs longer than it would have. (From the blow on they would
+## not be seen: a frame lasts Config.ACTION_FRAME_TICKS as it is.) A flurry's blows leave no time for it.
 func hold_pose(ticks: int = Config.HITSTOP_TICKS) -> void:
 	_hold = maxi(_hold, ticks)
+	if action_anim >= 0 and _hold_to < 0 and heard_item() != Thief.FLURRY:
+		_hold_from = action_tick
+		_hold_to = (action_frame() + 1) * Config.ACTION_FRAME_TICKS
+
+
+## The tick of the action under way that its picture shows, once a sync: its own, but for a pose that is held. What comes after that goes by the
+## faster and ends with the action, which knows nothing of it.
+func _shown_tick() -> int:
+	if _hold_to < 0 or action_tick < _hold_to:
+		return action_tick
+	if _hold > 0:
+		return _hold_to - 1
+	if _hold_gone < 0:
+		_hold_gone = action_tick
+	var last: int = action_ticks(action_anim)
+	return _hold_to + (action_tick - _hold_gone) * (last - _hold_to) / maxi(last - _hold_gone, 1)
+
+
+func _let_go() -> void:
+	_hold = 0 if _hold_to >= 0 else _hold
+	_hold_from = -1
+	_hold_to = -1
+	_hold_gone = -1
 
 
 ## 2-1a (Feel): its action's landing frame (impact_tick_of; Config.ACTION_FRAME_TICKS x 2 with an empty hand) came at most `ticks` ago: by the
@@ -1360,8 +1386,9 @@ func _sync_view() -> void:
 		character.show_action(RigData.Anim.HURT, mini((Config.HURT_TICKS - vitals.hurt_ticks) / Config.HURT_FRAME_TICKS,
 			RigData.frame_count(RigData.Anim.HURT) - 1))
 	elif action_anim >= 0:
-		var f: int = _held_frame if _hold > 0 and _held_frame >= 0 else action_frame()  # 2-1a: the hit pause
-		_held_frame = f
+		if action_tick < _hold_from:  # another one
+			_let_go()
+		var f: int = _shown_tick() / Config.ACTION_FRAME_TICKS
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
 		if _plays.is_empty():
 			character.show_action(action_anim, f)
@@ -1373,8 +1400,9 @@ func _sync_view() -> void:
 	else:
 		character.end_action()
 	if action_anim < 0:
-		_held_frame = -1
-	_hold = maxi(_hold - 1, 0)
+		_let_go()
+	if _hold_to < 0 or action_tick >= _hold_to:
+		_hold = maxi(_hold - 1, 0)
 	altar_mark.visible = carrying_altar  # M5b
 	altar_mark.raise(not kinds.is_empty())  # 2-3: else it sits on the head
 	if head_name != null:

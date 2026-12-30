@@ -643,7 +643,7 @@ func _sync_shrine() -> void:
 		shrine_bar.queue_redraw()
 	var node: Node2D = _shrine_node(rect)
 	if node != null:
-		node.modulate = Player.HIT_FLASH if arena.shrine_flash > 0 else Color.WHITE
+		node.modulate = ShrineWard.tint(ShrineWard.keepers(arena, rect.position) > 0, arena.shrine_flash > 0, Engine.get_physics_frames())
 
 
 func _shrine_node(rect: Rect2i) -> Node2D:

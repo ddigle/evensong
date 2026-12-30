@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_heads()
 	_check_whose()
 	_check_guest()
+	_check_pose()
 	_check_falls()
 	_check_held()
 	_check_struck()
@@ -28,6 +29,57 @@ func run() -> Array[String]:
 		n.get_parent().remove_child(n)
 		n.free()
 	return failures
+
+
+## The pose of a blow that bit is held where it is seen: its frame stays longer by as much as it weighs, no frame after it is left out, and the picture
+## ends with the action, whose own ticks are what they were.
+func _check_pose() -> void:
+	for row: Array in [["a sword", &"sword_t1", RigData.Anim.SWORD], ["a sickle", &"sickle_t1", RigData.Anim.SICKLE],
+			["a pickaxe", &"pickaxe_t1", RigData.Anim.PICKAXE], ["with an empty hand", &"", RigData.Anim.MAGIC]]:
+		for ticks: int in [0, Config.HITSTOP_TICKS, 6]:
+			var was: PackedInt32Array = _frames_of(row, 0, -1)
+			var now: PackedInt32Array = _frames_of(row, ticks, -1)
+			var land: int = _lands(row)
+			var f: int = land / Config.ACTION_FRAME_TICKS
+			var what: String = "%s, held %d" % [row[0], ticks]
+			check_eq(now.size(), was.size(), "%s: as long as ever" % what)
+			check(now.slice(0, land + Config.ACTION_FRAME_TICKS) == was.slice(0, land + Config.ACTION_FRAME_TICKS), "%s: the same up to where the blow's frame would go" % what)
+			check_eq(now.count(f), Config.ACTION_FRAME_TICKS + ticks, "%s: the blow's frame, ticks" % what)
+			for i: int in range(1, now.size()):
+				check(now[i] == now[i - 1] or now[i] == now[i - 1] + 1, "%s: no frame is left out (%s)" % [what, now])
+			check_eq(now[-1], was[-1], "%s: to its last frame" % what)
+	var sword: Array = ["a sword", &"sword_t1", RigData.Anim.SWORD]
+	check(_frames_of(sword, 4, 20).count(3) == Config.ACTION_FRAME_TICKS + 4, "a guest's, who hears of it later: the frame he is at then")
+	check(_frames_of(sword, 4, 46).size() == Player.action_ticks(RigData.Anim.SWORD), "at its very end: no longer for that")
+
+
+func _lands(row: Array) -> int:
+	var item: StringName = row[1]
+	var anim: int = row[2]
+	return Config.ACTION_FRAME_TICKS * 2 if item.is_empty() else Player.impact_tick_of(item, anim)
+
+
+## The frame his picture shows at each tick of an action, whose blow is felt at tick `at` (-1: as it lands) and holds for `ticks`. Twice over: the second time
+## he strikes nobody.
+func _frames_of(row: Array, ticks: int, at: int) -> PackedInt32Array:
+	var p: Player = add_node(Player.new()) as Player
+	p.action_item = row[1]
+	p.action_anim = row[2]
+	var first: PackedInt32Array = []
+	var second: PackedInt32Array = []
+	for again: bool in [false, true]:
+		for t: int in Player.action_ticks(p.action_anim):
+			p.action_tick = t
+			if not again and ticks > 0 and t == (_lands(row) if at < 0 else at):
+				p.hold_pose(ticks)
+			p._sync_view()
+			(second if again else first).append(p.character.frame)
+	var plain: PackedInt32Array = []
+	for t: int in Player.action_ticks(p.action_anim):
+		plain.append(t / Config.ACTION_FRAME_TICKS)
+	check(second == plain, "%s: the next swing is as it always was (%s)" % [row[0], second])
+	p.free()
+	return first
 
 
 ## Whose a blow was, and how he struck: what stands on the foe. His pose holds for it; a guest's while his swing is fresh.
