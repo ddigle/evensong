@@ -1276,6 +1276,8 @@ const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
+## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
+const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
 ## The rock was struck for the first time near the buried room (BuriedRoom; 임시 글).
 const WALL_RINGS: String = "벽 안쪽이 울립니다"
 ## What an arena has said to those on its map (Arena.told).

@@ -114,6 +114,9 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 			a.chapel = Chapel.new()
 			a.chapel.floor = QuietRooms.chapel(a.data.world_seed, a.data.size, a.map_id)
 			a.chapel.door = QuietRooms.chapel_door(a.data.world_seed, a.data.size, a.map_id)
+	if a.map_id == Config.MAP_DUNGEON2 and Config.ROAM:
+		a.roamers = Roamers.new()
+		a.roamers.setup(QuietRooms.roams(a.data.world_seed, a.data.size, a.map_id))
 	if a.map_id == Config.MAP_DUNGEON:
 		a.runner = Runner.new()
 		a.mark = DayMark.new()

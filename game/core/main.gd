@@ -4034,6 +4034,19 @@ func _call_procession() -> void:
 		_on_told(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE)
 
 
+## The first time a roaming pack is within hearing (Roamers.growls), once a game.
+var _pack_noted: bool = false
+
+
+func _note_pack() -> void:
+	var a: Arena = arena_here() if not _pack_noted and current_map == Config.MAP_DUNGEON2 else null
+	if a == null or not a.heretics.any(func(h: HereticSim) -> bool:
+			return Roamers.growls(h) and h.pos.distance_to(player.sim_position) * Config.ROAM_CARRY < Sfx.REACH_PX):
+		return
+	_pack_noted = true
+	hud.note(NamesKo.PACK_ROAMS, Config.NOTE_GOAL_MS)
+
+
 ## What a procession came to: said on any map.
 func _note_procession() -> void:
 	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
@@ -4150,6 +4163,7 @@ func _guide_tick() -> void:
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	_watch_tomb()
 	_note_procession()
+	_note_pack()
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
 		_mark_the_day()
 	_note_loaded_bag()

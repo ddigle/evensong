@@ -175,6 +175,13 @@ static func play(ev: StringName, at: Vector2, semitones: float = 0.0) -> void:
 		_live._play(ev, at, false, semitones)
 
 
+## The same for what carries: heard as if only `carry` of the way off (0..1), from where it is.
+static func carried(ev: StringName, at: Vector2, semitones: float, carry: float) -> void:
+	if _is_live():
+		var cam: Camera2D = _live.get_viewport().get_camera_2d() if _live.is_inside_tree() else null
+		_live._play(ev, cam.get_screen_center_position().lerp(at, carry) if cam != null else at, false, semitones)
+
+
 ## Plays event `ev` flat (the HUD, the panels, what is heard everywhere).
 static func ui(ev: StringName) -> void:
 	if _is_live():
