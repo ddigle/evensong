@@ -224,7 +224,7 @@ func _check_rock_cover() -> void:
 	check_eq(foe.max_hp() - foe.hp, 3, "a player's arrow flies through them")
 	a.heretics.clear()
 	check_eq(c.cover, 2 * 60, "two seconds")
-	check(NamesKo.skill_does(Skills.UPHEAVAL).contains(NamesKo.span(c.cover) + " 동안"), "and the card says so: %s" % NamesKo.skill_does(Skills.UPHEAVAL))
+	check(NamesKo.skill_does(Skills.UPHEAVAL).contains(NamesKo.span(c.cover) + " 막습니다"), "and the card says so: %s" % NamesKo.skill_does(Skills.UPHEAVAL))
 	while c.age < c.lands_at(c.spots.size() - 1) + c.cover - 1 and a.casts.list.has(c):
 		a.casts.step(ps)
 	var step_: Array[Vector2] = [ahead[2] + Vector2(0, 15), ahead[2] + Vector2(0, 13)]
