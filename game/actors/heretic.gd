@@ -526,6 +526,11 @@ func rest_y() -> int:
 	return _over(maxf(_top(STAND_TOPS, kind), LOAD_TOP if loaded else 0))
 
 
+## The highest it goes: over its raised arm.
+func raised_y() -> int:
+	return mini(rest_y(), _over(_top(FABLE_TOPS, kind)))
+
+
 ## The bar's place over a figure `top` px high.
 func _over(top: float) -> int:
 	return -ceili(top * (ELITE_SCALE if elite else 1.0)) - BAR_SIZE.y - 1

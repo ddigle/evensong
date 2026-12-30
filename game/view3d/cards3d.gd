@@ -21,11 +21,20 @@ const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
 ## PROVISIONAL (by eye, on the desktop's screen 12-25): how much of the moon a heretic's or a beast's edge catches at night and in a dungeon; without it
 ## the dark ones were as dark as the ground.
 const RIM: float = 0.26
-## PROVISIONAL (by eye): a foe this near before the player (px across, and down the picture) has his bar over the player's face; it goes under his own feet, so
-## many px. Once there it stays till he is BAR_KEEP px farther.
-const BAR_NEAR: Vector2 = Vector2(14.0, 14.0)
+## PROVISIONAL (by eye): the bar of a foe before the player, over his raised arm and at most BAR_ASIDE px to the side, lies on the player's chest or face when it
+## is higher than WAIST px over the player's feet; it goes under his own feet, so many px. Once there it stays till he is BAR_KEEP px farther.
+const BAR_ASIDE: float = 14.0
+const WAIST: float = 6.0
 const BAR_KEEP: float = 3.0
-const LOW_BAR_Y: int = 6
+const LOW_BAR_Y: int = 1
+## Bars that would lie on each other stand in rows this far apart (px), at most so many over each other, and go to another row so fast (px/s). PROVISIONAL (by
+## eye): the bar and a px between.
+const BAR_ROW: float = 5.0
+const BAR_ROWS: int = 5
+const BAR_GLIDE: float = 60.0
+## A low bar nearer than this (px, aside) to the middle of a foe before its own would be taken for that one's. PROVISIONAL (judges): farther aside it is better
+## left at its own foe's feet than a row away from him.
+const BAR_ON: float = 5.0
 ## PROVISIONAL (reckoned, to be picked from pictures): how much of its own colours a heretic gives off at night and in a dungeon. The dark elites' middle
 ## tone is a night's ground's, so that they melted into it. 0: none, as it was (--test-night-glow).
 const OWN_LIGHT: float = 1.0
@@ -102,6 +111,8 @@ class Card:
 	var gone: float = 0.0  # too
 	var brand: Vector3 = Vector3.ZERO  # too
 	var low: bool = false  # a heretic's: his bar is under his feet (_put_bar)
+	var row: float = 0.0  # too: how far his bar is from its place, for another's is there (_part_bars; px, down: more), and on its way to there
+	var row_now: float = 0.0
 	var calm: float = 1.0  # too: a heretic's (View3D._calm_foes)
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
@@ -165,6 +176,7 @@ var _alive: Array[Card] = []
 var _last: Dictionary[bool, Card] = {}  # _last_flame, by the size of cell, of frame
 var _last_on: int = -1
 var _over: Array[Card] = []   # OVERLAYS
+var _barred: Array[Card] = []  # of _alive, this frame: the foes whose bar shows
 var _loose: Array[Card] = []  # lights that lie there by themselves
 var _fresh: Array[Node2D] = []
 var _entities: Node2D
@@ -657,6 +669,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 	if embers != null:
 		embers.begin()
 	shades.begin()
+	_barred.clear()
 	_sheer_was = _sheer
 	_sheer = Vector2.INF
 	for c: Card in _alive:
@@ -716,6 +729,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			c.mesh.set_instance_shader_parameter(&"gone", ash)
 		if c.walks != null and c.mesh.visible and c.walks.is_visible_in_tree():  # a dead player's body is gone, his card is not
 			_shade(c, at, there * (1.0 - ash), delta)
+	_part_bars(delta)
 	if embers != null:
 		embers.end()
 	shades.end()
@@ -759,10 +773,54 @@ static func _marking() -> Shader:
 func _put_bar(c: Card, h: Heretic) -> void:
 	var off: Vector2 = c.at - hero_at
 	var more: float = BAR_KEEP if c.low else 0.0
-	c.low = hero != null and hero.visible and absf(off.x) < BAR_NEAR.x + more and off.y > -1.0 - more and off.y < BAR_NEAR.y + more
-	var y: int = LOW_BAR_Y if c.low else h.bar_y()
-	if h.bar.position.y != y:
-		h.bar.position.y = y
+	var reach: float = (-h.raised_y() - Heretic.BAR_SIZE.y - 1 - WAIST) * MapCam.now.along / MapCam.now.rise    # px of the ground
+	var low: bool = hero != null and hero.visible and absf(off.x) < BAR_ASIDE + more and off.y > -1.0 - more and off.y < reach + more
+	if h.bar.visible and c.mesh.visible and c.loft.is_valid():
+		_barred.append(c)
+		if low != c.low:
+			c.row = 0.0
+			c.row_now = INF
+	else:
+		c.row = 0.0
+		c.row_now = INF
+		if h.bar.position.y != (LOW_BAR_Y if low else h.bar_y()):
+			h.bar.position.y = LOW_BAR_Y if low else h.bar_y()
+	c.low = low
+
+
+## Bars that would lie on each other, or a low one on a foe who stands before its own, go into rows: the foremost foe's is the nearest to his own figure, the
+## others' farther under his feet, or with all that is over their heads farther up. So each is seen, and none is taken for another's.
+func _part_bars(delta: float) -> void:
+	_barred.sort_custom(func(a: Card, b: Card) -> bool:    # who has a row keeps it till he is BAR_KEEP px before the other
+		var far: float = a.at.y - b.at.y + (absf(b.row) - absf(a.row)) / BAR_ROW * BAR_KEEP
+		return far > 0.0 if far != 0.0 else a.node.get_instance_id() < b.node.get_instance_id())
+	var put: Array[Vector2] = []
+	for i: int in _barred.size():
+		var c: Card = _barred[i]
+		var h: Heretic = c.node
+		var own: float = c.loft_at.y + (LOW_BAR_Y if c.low else h.bar_y())
+		var more: float = BAR_KEEP if c.row != 0.0 else 0.0
+		var y: float = own
+		for row: int in BAR_ROWS - 1:
+			var was: float = y
+			for k: int in i:
+				var aside: float = absf(put[k].x - c.loft_at.x)
+				if _barred[k].low != c.low or aside >= Heretic.BAR_SIZE.x + 2 + more:
+					continue
+				if absf(put[k].y - y) < BAR_ROW + more:
+					y = put[k].y + (BAR_ROW if c.low else -BAR_ROW)
+				elif c.low and aside < BAR_ON + more / 2.0:
+					y = maxf(y, put[k].y + BAR_ROW)
+			if y == was:
+				break
+		put.append(Vector2(c.loft_at.x, y))
+		c.row = y - own
+		c.row_now = c.row if c.row_now == INF else move_toward(c.row_now, c.row, delta * BAR_GLIDE)
+		var at: float = LOW_BAR_Y + roundf(c.row_now) if c.low else float(h.bar_y())
+		if h.bar.position.y != at:
+			h.bar.position.y = at
+		if not c.low and roundf(c.row_now) != 0.0:
+			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at + Vector2(0.0, roundf(c.row_now))))
 
 
 ## The coal in the hand of heretic `h`, its red on his card, and his shape where he is hidden.

@@ -319,7 +319,7 @@ func _check_foot_shade(main: Main, view: View3D) -> void:
 	main.player.character.visible = true
 
 
-## The bar of a foe right before the player is under that foe's feet; everybody else's is over his head.
+## The bar of a foe right before the player is under that foe's feet; everybody else's is over his head; and none lies on another.
 func _check_low_bar(main: Main, view: View3D) -> void:
 	var a: Arena = main.arenas[main.current_map]
 	var had: Array[HereticSim] = a.heretics.duplicate()
@@ -340,7 +340,38 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 		for i: int in 3:
 			view.cards.follow(main.player.position)
 		check(not card.low and node.bar.position.y == node.bar_y(), "over his head where he does not hide the player (%s)" % off)
+	# a knife where it stands to strike, two more on the player's own place, two on one place beside him
+	var places: Array[Vector2] = [Vector2(0, 22), Vector2.ZERO, Vector2.ZERO, Vector2(40, 0), Vector2(40, 0)]
+	var foes: Array[HereticSim] = []
+	a.heretics.clear()
+	for by: Vector2 in places:
+		foes.append(a.spawn_heretic(main.player.sim_position + by, HereticSim.KNIFE))
+		foes[-1].hp = 5  # before they are first shown: no blow, whose flash is a lamp
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0)
+	var at: Array[float] = _bars_at(main, view, foes, places)
+	check_eq(main.combat_views[main.current_map].heretics[foes[0].id].bar.position.y, float(Cards3D.LOW_BAR_Y), "a striking knife's is at his feet")
+	check(minf(at[1], at[2]) == at[0] + Cards3D.BAR_ROW and maxf(at[1], at[2]) == at[0] + 2.0 * Cards3D.BAR_ROW, "those behind him have a row each under it, not on him (%s)" % [at])
+	check_eq(absf(at[3] - at[4]), Cards3D.BAR_ROW, "two on one place have theirs over each other")
+	places[0].x = 12.0
+	at = _bars_at(main, view, foes, places)
+	check(minf(at[1], at[2]) < at[0], "beside him a bar stays at its own foe's feet (%s)" % [at])
 	a.heretics.assign(had)
+
+
+## Where the bars of `foes` are drawn (px down the upper picture) once they stand at `places` round the player.
+func _bars_at(main: Main, view: View3D, foes: Array[HereticSim], places: Array[Vector2]) -> Array[float]:
+	var at: Array[float] = []
+	for i: int in foes.size():
+		foes[i].pos = main.player.sim_position + places[i]
+		main.combat_views[main.current_map].heretics[foes[i].id].show_sim(foes[i])
+		main.combat_views[main.current_map].heretics[foes[i].id].modulate.a = 1.0  # it fades in
+	for i: int in 2:
+		view.cards.follow(main.player.position)
+	for h: HereticSim in foes:
+		var c: Cards3D.Card = view.cards._of[main.combat_views[main.current_map].heretics[h.id]]
+		at.append(c.loft_at.y + (c.node as Heretic).bar.position.y + (0.0 if c.low else c.row_now))
+	return at
 
 
 ## A placed lamp's light takes a crystal's colour and gives it back (CrystalLight), and so does its pane.
