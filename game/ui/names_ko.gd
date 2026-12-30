@@ -2152,8 +2152,8 @@ const NEVER_WEARS: String = "닳지 않음"
 const HAMMER_NOW: String = "한 번 더!"
 const HAMMER_MENDED: String = "놓쳐도 다 고쳐졌습니다."
 const HAMMER_MADE: String = "놓쳐도 다 만들어졌습니다."
-## On a new piece's card before it: one row, for a piece of gear leaves room for no more. What it gives the note says.
-const HAMMER_AFTER_MADE: String = "만든 뒤 밝을 때 한 번 더!"
+## On a new piece's card before it: one row, for a piece of gear leaves room for no more. How much it gives the note says.
+const HAMMER_AFTER_MADE: String = "빛날 때 또 누르면 덜 닳음"  # with what it gives: "once more!" alone was read as the press that makes it
 const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
 }
@@ -2227,16 +2227,16 @@ static func from_chests(n: int) -> String:
 	return "창고에서 %d" % n
 
 
-## What is made first for a recipe (Crafting.Chain), before he presses it: how much of what goes for how much, and what is left of it.
-const CHAIN: String = "{raw} {n}→{made} {m} · {left}개 남음"
-const CHAIN_STORED: String = " (창고에서 {k}개)"
+## What is made first for a recipe (Crafting.Chain), before he presses it: how much of what goes for how much, how many of those come out of the chests, and what is left.
+const CHAIN: String = "{raw} {n}→{made} {m}"
+const CHAIN_STORED: String = "그중 %d개는 창고에서"
+const CHAIN_LEFT: String = "남는 %s"
 const CHAIN_NONE: String = "만들지 못했습니다 · 재료는 그대로입니다"  # in a session, the host having made none
 
 
-static func chain(by: Crafting.Recipe, times: int, left: int, stored: int) -> String:
+static func chain(by: Crafting.Recipe, times: int) -> String:
 	var raw: Crafting.Ingredient = by.inputs[0]
-	return (CHAIN + (CHAIN_STORED if stored > 0 else "")).format({"raw": ingredient(raw), "n": times * raw.count, "made": item(by.output),
-		"m": times * by.out_count, "left": left, "k": stored})
+	return CHAIN.format({"raw": ingredient(raw), "n": times * raw.count, "made": item(by.output), "m": times * by.out_count})
 
 
 ## On the card of a recipe that would use up what the one kept on the screen takes.
