@@ -812,6 +812,9 @@ func _check_stun_slow() -> void:
 	wake_frozen(a4, [m4] as Array[Player])
 	a4.slam(m4, 40.0, 1, 16.0)
 	check_eq(d4.collection.progress_of(&"miner_slam"), 2, "called back: another one")
+	check(not d4.collection.has(&"called_down"), "the first fall was no called one's")
+	a4.boss.hit(a4.boss.sim.hp_max, m4.get_instance_id())
+	check(d4.collection.has(&"called_down"), "the second was")
 
 
 # --- phase 2, the reset ----------------------------------------------------------------------------------------------------

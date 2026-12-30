@@ -20,7 +20,7 @@ const MOST: int = 4
 const MORE: int = 1
 ## What take() found new on a tile: nothing; its lamp, its sickness or the shrine's fire; the rock itself.
 enum News {NONE, LITTLE, ROCK}
-const WATCHED: Array[int] = [WorldData.Layer.WALL, WorldData.Layer.ORE, WorldData.Layer.PLACEABLE, WorldData.Layer.CORRUPTION]
+const WATCHED: Array[int] = [WorldData.Layer.WALL, WorldData.Layer.ORE, WorldData.Layer.PLACEABLE, WorldData.Layer.CORRUPTION, WorldData.Layer.FLOOR_PIECE]
 
 var data: WorldData
 var second: bool = false
@@ -41,6 +41,9 @@ var first_lamps: Array[Vector2i] = []
 var spots: DeepSpots
 ## Of the first dungeon: what lies on its floor (a picture's number, DecorView.pick_cave), its grave slabs (which look), what is in its faces.
 var litter: Dictionary[Vector2i, int] = {}
+## The room nobody sees, and whether all of it lies open.
+var buried: Buried
+var buried_open: bool = false
 var graves: Dictionary[Vector2i, int] = {}
 var in_face: Dictionary[Vector2i, int] = {}
 ## The rock tiles that carry a lamp now.
@@ -49,12 +52,28 @@ var _rock: PackedByteArray  # Walls.KIND_*: none, rock, bedrock
 var _made: PackedByteArray  # 1: floor when it was made, 2: and sick
 var _ore: PackedByteArray
 var _sick: PackedByteArray
+var _bare: Dictionary[Vector2i, bool] = {}  # of the buried room's relics those nothing is built over
 var _seen: Array[PackedByteArray] = []  # the world's layers (WATCHED) as they were at the last changed()
 
 
-## `lair`: where the boss is (null: nowhere).
-func _init(p_data: WorldData, lair: BossRoom.Layout) -> void:
+## The first dungeon's room nobody sees (BuriedRoom): its tiles (no area: none), and what lies on its floor, by DecorView's pictures.
+class Buried:
+	extends RefCounted
+	var at: Rect2i = Rect2i()
+	var relics: Dictionary[Vector2i, int] = {}
+
+	## On the main thread alone: what BuriedRoom knows is shared.
+	static func of(d: WorldData) -> Buried:
+		var b: Buried = Buried.new()
+		b.at = BuriedRoom.site(d)
+		b.relics = BuriedRoom.relics(d)
+		return b
+
+
+## `lair`: where the boss is (null: nowhere). Neither that nor the buried room is asked for here: this may be on another thread (Deep3D.made).
+func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 	data = p_data
+	buried = p_buried
 	size = data.size
 	second = data.map_id == Config.MAP_DUNGEON2
 	var built: Array = DungeonGen.build(data.world_seed, size, data.map_id)
@@ -83,6 +102,7 @@ func _init(p_data: WorldData, lair: BossRoom.Layout) -> void:
 				_decor_of(made, c)
 			take(c)
 	changed()
+	opened()
 
 
 func _decor_of(made: WorldData, c: Vector2i) -> void:
@@ -126,7 +146,8 @@ func take(c: Vector2i) -> News:
 	var lamp_now: bool = stands == WorldData.PLACEABLE_WALL_TORCH
 	var burns: bool = stands == WorldData.PLACEABLE_SHRINE if c == shrine.position and shrine.has_area() else shrine_burns
 	var news: News = News.NONE
-	if _sick[i] != sick_now or lamps.has(c) != lamp_now or burns != shrine_burns:
+	var bare: bool = buried.relics.has(c) and DecorView.free_floor(data, c)
+	if _sick[i] != sick_now or lamps.has(c) != lamp_now or burns != shrine_burns or _bare.has(c) != bare:
 		news = News.LITTLE
 	if _rock[i] != rock_now or _ore[i] != ore_now:
 		news = News.ROCK
@@ -138,7 +159,21 @@ func take(c: Vector2i) -> News:
 		lamps[c] = true
 	else:
 		lamps.erase(c)
+	if bare:
+		_bare[c] = true
+	else:
+		_bare.erase(c)
 	return news
+
+
+## Whether the last of the buried room's rock has gone since this was last asked: then what lies in it shows everywhere, not only by the tile that went.
+func opened() -> bool:
+	var was: bool = buried_open
+	buried_open = buried.at.has_area()
+	for y: int in range(buried.at.position.y, buried.at.end.y):
+		for x: int in range(buried.at.position.x, buried.at.end.x):
+			buried_open = buried_open and not rock(x, y)
+	return buried_open != was
 
 
 func inside(x: int, y: int) -> bool:
@@ -155,6 +190,21 @@ func kind(x: int, y: int) -> Kind:
 	if _rock[y * size.x + x] != 0:
 		return Kind.ROCK
 	return Kind.FOOT if rock(x, y - 1) else Kind.OPEN
+
+
+## What lies on tile (x, y) of the first dungeon's floor: a picture's number, else -1.
+func lies(x: int, y: int) -> int:
+	if kind(x, y) != Kind.OPEN:
+		return -1
+	var c: Vector2i = Vector2i(x, y)
+	if is_relic(c):
+		return buried.relics[c]
+	return litter.get(c, -1)
+
+
+## What lies there is the buried room's.
+func is_relic(c: Vector2i) -> bool:
+	return buried_open and _bare.has(c)
 
 
 ## Floor when the dungeon was made.

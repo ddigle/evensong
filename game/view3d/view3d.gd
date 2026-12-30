@@ -17,6 +17,7 @@ extends Node3D
 const LOOK_UP_PX: float = 8.0
 const LAMP_UP_PX: float = 14.0
 const LAMP_GAIN: float = 2.6
+const LAMP_COLOUR: Color = Color(1.0, 0.72, 0.4)
 const ZONE_GAIN: float = 0.62
 const POND_RIM: float = 2.0
 ## The water's height (units).
@@ -367,6 +368,7 @@ func _start() -> void:
 	add_child(walls)
 	walls.setup(world.builds, ground)
 	cards = Cards3D.new()
+	cards.data = _data
 	add_child(cards)
 	ghost = Ghost3D.new()
 	add_child(ghost)
@@ -1344,6 +1346,7 @@ func _shine(feet: Vector3, delta: float) -> void:
 		things.assign(cards.things_in(delve.behind_arch()).map(func(p: Vector2) -> Vector3: return ground.at(p)))
 	delve.shine(cam.position + axis * (cam.position.y / maxf(-axis.y, 0.05)), feet, folk, large, things, cheap())
 	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF, casts.lit)
+	delve.stars.follow(world.dust_view, world.data)
 
 
 ## Takes `share` of the sun's and the sky's light away for a moment (Casts3D.dark), or gives it back.
@@ -1596,7 +1599,7 @@ func _dies(l: OmniLight3D) -> bool:
 func _lamp(from: PointLight2D, at: Vector3) -> void:
 	var id: int = from.get_instance_id()
 	if not _lamps.has(id):
-		_lamps[id] = _omni(1.0, Color(1.0, 0.72, 0.4))
+		_lamps[id] = _omni(1.0, LAMP_COLOUR)
 		_lamps[id].visible = false
 	var l: OmniLight3D = _lamps[id]
 	if not is_on(from):
@@ -1604,8 +1607,7 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 		return
 	l.visible = true
 	l.remove_meta(&"most")
-	if cave != null or from.has_meta(HearthLight.OWN_COLOUR):
-		l.light_color = from.color
+	l.light_color = LAMP_COLOUR.lerp(from.color, 1.0 if cave != null else HearthLight.own_share(from))
 	l.position = at
 	l.omni_range = from.texture.get_width() * from.texture_scale / 2.0 * Ground3D.PX * 1.4
 	l.light_energy = from.energy * (CAVE_LAMP_GAIN if cave != null else LAMP_GAIN) * minf(_hour * 2.0, 1.0)

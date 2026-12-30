@@ -14,8 +14,10 @@ const OVER: float = 0.05  # units over the floor
 ## A guest's tiles come one message each, and the word that they are a raised altar's (wait_for) after them: a patch waits this many ticks for the
 ## rest of it. PROVISIONAL.
 const HOLD_TICKS: int = 4
-## No rite cleanses more tiles across than this; what is wider than two of them side by side is a raised altar.
-const WIDEST: int = Config.PURIFY_RADIUS_TILES * 2 + 1
+## No rite cleanses more tiles across than this (the one beside a stopped source, Purify.channel_reach); what is wider than RAISED_FROM is a raised
+## altar's (19 across at its first tier).
+const WIDEST: int = Config.PURIFY_SEAL_RADIUS_TILES * 2 + 1
+const RAISED_FROM: int = 18
 const STEP: float = 4.0  # px between a sheet's points
 const HUE: Color = Color(1.0, 0.8, 0.42)
 
@@ -84,13 +86,13 @@ func follow() -> void:
 			circles[i].visible = true
 			var c: PurifyView.Channel = _view.channels[i]
 			var done: float = float(c.ticks) / Config.PURIFY_CHANNEL_TICKS
-			_lay(circles[i], (Vector2(c.centre) + Vector2(0.5, 0.5)) * Config.TILE, (Config.PURIFY_RADIUS_TILES + 0.5) * Config.TILE)
+			_lay(circles[i], (Vector2(c.centre) + Vector2(0.5, 0.5)) * Config.TILE, (c.reach + 0.5) * Config.TILE)
 			circles[i].set_instance_shader_parameter(&"grow", done)
 			circles[i].set_instance_shader_parameter(&"turn", c.ticks / 60.0 * 0.03)
 	for i: int in range(_patches.size() - 1, -1, -1):
 		if _patches[i].quiet():
 			var p: Patch = _patches.pop_at(i)
-			if maxi(p.tiles.size.x, p.tiles.size.y) <= WIDEST * 2 and p.flashes[0].age >= 0:
+			if maxi(p.tiles.size.x, p.tiles.size.y) <= RAISED_FROM and p.flashes[0].age >= 0:
 				_wave(Rect2(p.tiles.position * Config.TILE, p.tiles.size * Config.TILE), p.flashes.size())
 
 
@@ -176,7 +178,7 @@ func _mark(wave: float) -> MeshInstance3D:
 
 
 func _lay(n: MeshInstance3D, at: Vector2, reach: float) -> void:
-	if n.mesh != null and n.get_instance_shader_parameter(&"mid") == at:
+	if n.mesh != null and n.get_instance_shader_parameter(&"mid") == at and n.get_instance_shader_parameter(&"reach") == reach:
 		return
 	n.mesh = _sheet(at, reach * 1.05)
 	n.position = ground.at(at) + Vector3(0.0, OVER, 0.0)

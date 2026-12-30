@@ -105,6 +105,11 @@ func lies(data: WorldData, ticks: int) -> Vector2i:
 	return other
 
 
+## Whether a pickup on the tile it lies on that came to `o` had what it left (not a flower that stood there).
+func took(data: WorldData, o: WorldItems.Outcome) -> bool:
+	return o.ok() and not o.gathered and o.item == crystal(data.world_seed, day)
+
+
 func _is_like(data: WorldData, d: WorldData.Drop) -> bool:
 	return d.item == crystal(data.world_seed, day) and d.count == many(data.world_seed, day)
 

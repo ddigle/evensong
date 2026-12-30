@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	_check_areas()
 	_check_holy_water_rules()
 	_check_channel_rules()
+	_check_stopped_sources()
 	_check_channel_sim()
 	_check_spawn_tiles()
 	_check_spawn_tiles_in_place()
@@ -230,6 +231,44 @@ static func sim_at(feet: Vector2) -> PlayerSim:
 static func step(s: PlayerSim, data: WorldData, dir: Vector2i = Vector2i.ZERO, anim: int = -1, dash: bool = false,
 		channel: bool = false) -> int:
 	return s.step(data, dir, -1, anim, Aim.feet_cell(s.pos) + Vector2i(0, -1), TICK, dash, false, -1, channel)
+
+
+## Beside a source that was stopped (a broken small shrine, the second entrance once the saint is dead) the channel reaches 7 tiles, else 3.
+func _check_stopped_sources() -> void:
+	var data: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, Village.Kind.OAK)
+	for e: EditLog.WorldEdit in SurfaceGen.ash_shrine_edits(SurfaceGen.ash_shrine_spots(data, data.ash_centres)):
+		EditLog.apply_to_data(data, e)
+	var shrines: Array[Rect2i] = data.footprints(WorldData.PLACEABLE_ASH_SHRINE)
+	if not check(shrines.size() == Config.ASH_ZONE_COUNT, "the shrines stand"):
+		return
+	var at: Vector2i = shrines[0].position
+	check_eq(Purify.channel_reach(data, at + Vector2i(0, 1)), 3, "beside a shrine that stands: as anywhere")
+	data.set_value(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	for d: Vector2i in [Vector2i(0, 1), Vector2i(3, 3), Vector2i(-3, 0), Vector2i(0, -3)]:
+		check_eq(Purify.channel_reach(data, at + d), 7, "broken, %s from it" % d)
+	for d: Vector2i in [Vector2i(4, 0), Vector2i(0, 4), Vector2i(-4, -4)]:
+		check_eq(Purify.channel_reach(data, at + d), 3, "broken, %s from it: too far" % d)
+	check_eq(Purify.channel_reach(data, shrines[1].position), 3, "another zone's shrine still stands")
+	check_eq(Purify.channel_reach(data, Vector2i.ZERO), 3, "at the map's corner")
+	var feet: Vector2i = at + Vector2i(0, 1)
+	var want: Array[Vector2i] = disc_corrupted(data, feet, 7)
+	var r: Purify.Result = Purify.channel_done(data, feet)
+	check(r.ok() and r.cells == want and want.size() > 80, "it cleanses the whole disc at once (%d of %d)" % [r.cells.size(), want.size()])
+	check_eq(r.area.size(), 149, "radius 7: 149 tiles")
+	# The second entrance: only once it is open and its saint dead.
+	for e: EditLog.WorldEdit in SurfaceGen.entrance2_edits(SurfaceGen.entrance2_spot(data)):
+		EditLog.apply_to_data(data, e)
+	var way: Rect2i = SurfaceGen.entrance2_rect(data)
+	if not check(way.has_area(), "a second entrance"):
+		return
+	var by: Vector2i = way.end + Vector2i(2, 0)
+	data.progress = WorldProgress.new()
+	data.progress.altar_tier = 1
+	check_eq(Purify.channel_reach(data, by), 3, "the saint lives: its entrance still spreads")
+	data.progress.boss2_defeated = true
+	check_eq(Purify.channel_reach(data, by), 7, "the saint dead: 3 tiles off its edge")
+	check_eq(Purify.channel_reach(data, by + Vector2i(1, 0)), 3, "and 4 off")
+	check_eq(Purify.channel_reach(data, SurfaceGen.entrance_rect(data).position), 3, "never the first entrance")
 
 
 func _check_channel_sim() -> void:
@@ -852,6 +891,7 @@ func _check_main() -> void:
 	p.teleport(feet_in(g + Vector2i(0, 1)))
 	_tick(main, p, centre_of(g), 1, true)
 	check(p.action_anim < 0 and p.inventory.count_of(Purify.HOLY_WATER) == 1, "nothing to purify: no pour, nothing used")
+	_check_wide(main, p)
 	# Another class: F next to the ash does not channel.
 	main.spawn("cleric")
 	var q: Player = main.player
@@ -862,6 +902,45 @@ func _check_main() -> void:
 	main.pick_up()
 	_tick(main, q, centre_of(a4), 2, false)
 	check_eq(q.channel_tick, 0, "a cleric's F next to the ash starts no channel (paladin only)")
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	main._note_broken(WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	check(main.hud._note_texts.size() == 1 and not main.hud.noting(NamesKo.SEAL_HERE), "nor is a cleric told of the paladin's as a shrine falls")
+
+
+## Beside a broken shrine the paladin sees how far it reaches before F, and it does.
+func _check_wide(main: Main, p: Player) -> void:
+	var data: WorldData = main.world.data
+	var a: Vector2i = edge_ash(data)
+	var feet: Vector2i = a + Vector2i(0, 1)
+	p.teleport(feet_in(feet))
+	_tick(main, p, centre_of(a), 1, false)
+	check_eq(main.prompt_for(p)[1], "정화", "away from any broken shrine: as ever")
+	check(main.world.purify_view.channels.is_empty(), "and nothing is drawn before F")
+	var falls: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, a + Vector2i(2, -1), WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	main.world.apply_edit(falls)
+	main._log_edit(falls)
+	check(main.hud.noting(NamesKo.SEAL_HERE), "a paladin is told as the shrine falls")
+	_tick(main, p, centre_of(a), 1, false)
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_PURIFY_WIDE, "beside it: F says so")
+	var shown: Array[PurifyView.Channel] = main.world.purify_view.channels
+	if check(shown.size() == 1, "and its reach is drawn"):
+		check(shown[0].centre == feet and shown[0].ticks == 0 and shown[0].reach == 7, "round his feet, 7 tiles, not begun")
+	_tick(main, p, centre_of(a), 1, false, Vector2i(0, 1))
+	check(main.world.purify_view.channels.is_empty(), "not while he walks")
+	p.teleport(feet_in(feet))
+	_tick(main, p, centre_of(a), 1, false)
+	var before: int = Purify.corrupted_count(data)
+	var near: int = disc_corrupted(data, feet, 3).size()
+	var want: int = disc_corrupted(data, feet, 7).size()
+	main.pick_up()
+	_tick(main, p, centre_of(a), 1, false)
+	shown = main.world.purify_view.channels
+	check(shown.size() == 1 and shown[0].ticks == 1 and shown[0].reach == 7, "begun: the same ring closes")
+	_tick(main, p, centre_of(a), Config.PURIFY_CHANNEL_TICKS - 1, false)
+	check(before - Purify.corrupted_count(data) == want and want > near, "all of it at once (%d, not %d)" % [want, near])
+	_tick(main, p, centre_of(a), 1, false)
+	check(main.world.purify_view.channels.is_empty(), "nothing left beside him: no ring")
 
 
 # --- a session (M5c: the host purifies; tests/test_net_fields.gd has the whole session) --------------------------
@@ -918,3 +997,18 @@ func _check_session() -> void:
 	check(m.player.channel_tick == 0 and Purify.corrupted_count(data) < mid,
 		"after %d frames it purified around its tile (%d -> %d)" % [Config.PURIFY_CHANNEL_TICKS, mid, Purify.corrupted_count(data)])
 	check(s.log_for(Config.MAP_SURFACE).size() > 0, "as numbered edits")
+	# Beside a broken shrine the host's reaches 7 tiles.
+	var b: Vector2i = edge_ash(data)
+	data.set_value(WorldData.Layer.PLACEABLE, b + Vector2i(2, -1), WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	m.player.teleport(feet_in(b + Vector2i(0, 1)))
+	var had: int = Purify.corrupted_count(data)
+	var want: int = disc_corrupted(data, b + Vector2i(0, 1), 7).size()
+	ch = NetProtocol.InputFrame.new(600, Vector2i.ZERO)
+	ch.op = NetProtocol.Op.CHANNEL
+	ch.map = Config.MAP_SURFACE
+	m.player.begin_tick()
+	host.run_frame(m, ch)
+	for i: int in Config.PURIFY_CHANNEL_TICKS - 1:
+		m.player.begin_tick()
+		host.run_frame(m, NetProtocol.InputFrame.new(601 + i, Vector2i.ZERO))
+	check(had - Purify.corrupted_count(data) == want and want > 29, "beside a broken shrine: %d tiles at once" % want)

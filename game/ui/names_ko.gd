@@ -129,9 +129,9 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"hat_t1": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"hat_t2": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것에 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다.", "{crystal_from}"],
-	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다.", "{crystal_from}"],
-	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다.", "{crystal_from}"],
+	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
+	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
+	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"dust_fire": ["둘레의 나무를 태워 {burnt} 동안 길을 냅니다.", "곁의 나무를 겨누고 클릭해 씁니다. 통나무는 나오지 않습니다."],
 	&"dust_ice": ["냇물을 {ice_time} 동안 얼려 건널 수 있게 합니다.", "곁의 냇물을 겨누고 클릭해 씁니다."],
 	&"dust_earth": ["둘레 벽 속의 광석을 {sense} 동안 보여 줍니다.", "던전에서 클릭해 씁니다. 나에게만 보입니다."],
@@ -147,6 +147,8 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"miner_dig": "채굴 육백 칸", &"miner_iron": "철 여덟 칸", &"miner_slam": "땅 울리기 서른",
 	&"cleric_heal": "치유 삼백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
 	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 스물",
+	&"crops_reaped": "작물 스무 칸", &"elite_down": "첫 정예", &"shrine_broken": "무너진 사당", &"favours_done": "부탁 다섯 번",
+	&"star_found": "별똥별", &"dishes_made": "음식 셋", &"called_down": "다시 부른 보스",
 	&"thief_run": "연계 다섯 번", &"thief_behind": "파고들기 서른", &"thief_finish": "마무리 열",
 }
 const PAGE_ALL: String = "공용"
@@ -193,6 +195,13 @@ const DEEDS: Dictionary[StringName, String] = {
 	&"gather": "{herbalist}가 약초를 {need}포기 거둡니다. 밭의 것도 들의 것도 됩니다.",
 	&"brew": "{herbalist}가 약제를 {need}병 만듭니다.",
 	&"throw": "{herbalist}가 던진 약제로 적이나 동료를 {need}번 맞힙니다. 적은 저마다 한 번만, 동료는 맞을 때마다 셉니다.",
+	&"reap": "밭에서 익은 작물을 {need}칸 거둡니다.",
+	&"elite_down": "정예 이단 하나가 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"shrine": "이단의 제단이나 이단 사당 하나를 부숩니다. 이미 부순 것도 칩니다.",
+	&"favour": "주민의 부탁을 {need}번 들어줍니다. 지금까지 들어준 것도 셉니다.",
+	&"star": "밤에 떨어진 별똥별을 찾아 줍습니다.",
+	&"cook": "작업대에서 음식을 {need}개 만듭니다.",
+	&"called": "다시 부른 보스 하나를 쓰러뜨립니다.",
 	&"run": "{thief}가 연계를 {run_most}까지 {need}번 채웁니다. 다 쓰거나 끊긴 뒤에 다시 채워야 셉니다.",
 	&"behind": "{thief}가 파고들기로 적 {need}명을 등 뒤에서 벱니다. 같은 적은 한 번만 셉니다.",
 	&"finish": "{thief}가 마무리 일격으로 적 {need}명을 쓰러뜨립니다.",
@@ -425,6 +434,9 @@ const CROP_WATER_FOR: String = " · 물은 {time}"
 const CROP_STEP_SEC: int = 10
 const SHRINE_STOPS: String = "이단의 제단을 부수면 입구의 오염이 멈춥니다"
 const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오염이 멈춥니다"
+## To a paladin, as a small shrine falls (Purify.stopped_source; 임시).
+const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게 걷힙니다"
+const PROMPT_PURIFY_WIDE: String = "넓게 정화"
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
@@ -954,6 +966,17 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())]})
 
 
+## Of the empty tomb: what `n` crystals do and which go (`due`: Element.spare; {}: he has only `have`).
+static func tomb_offer(n: int, due: Dictionary[StringName, int], have: int) -> String:
+	if due.is_empty():
+		return TOMB_SHORT.format({"n": n, "have": have})
+	var which: PackedStringArray = []
+	for id: StringName in Element.CRYSTALS:
+		if due.has(id):
+			which.append("%s %d" % [ELEMENTS[Element.ALL[Element.CRYSTALS.find(id)]], due[id]])
+	return TOMB_OFFER.format({"n": n, "which": " · ".join(which)})
+
+
 static func friend_name(name: String, class_id: String) -> String:
 	return cut_to(member_name(name, class_id), ROOM_NAME_MAX_W)
 
@@ -1226,12 +1249,16 @@ const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
 const RUNNER_CAME: String = "불려 온 이단들이 이쪽으로 옵니다"
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
-const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 한번 열면 다시 닫을 수 없습니다"
+const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 열면 이길 때까지 닫히지 않습니다"
 ## The same on the others' screens: who pressed.
 const TOMB_FRIEND: String = "{who} 님이 무덤을 열려고 합니다"
 const TOMB_OPENED: String = "촛불이 꺼지고 땅이 흔들립니다"
 const TOMB_WON: String = "뿌리가 말라 무덤이 비었습니다 · 무덤 앞에 부장품이 있습니다"
-const TOMB_EMPTY: String = "빈 무덤입니다"
+## The empty one (Main._offer_tomb): what F does before and after the first press; what the crystals do, and which of his go; too few; done.
+const PROMPT_TOMB_EMPTY: Array[String] = ["빈 무덤", "결정 묻기"]
+const TOMB_OFFER: String = "결정 {n}개를 묻으면 마른 뿌리가 되살아납니다 · {which}"
+const TOMB_SHORT: String = "빈 무덤입니다 · 결정 {n}개를 묻으면 뿌리가 되살아납니다 ({have}/{n})"
+const TOMB_RENEWED: String = "마른 뿌리가 되살아나 무덤이 다시 닫혔습니다"
 const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
