@@ -3071,11 +3071,11 @@ const SHAKE_BOSS_DEATH: float = 1.0
 const SHAKE_CHIP: float = 0.25
 const SHAKE_CAVE_IN: float = 1.0
 const SHAKE_NEAR_PX: float = 240.0
-## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes and (its own hit) the local player's pose holds
-## for this many view syncs (one a tick: about 67 ms).
+## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes for this many view syncs (one a tick: about 67 ms), and (its own hit) the
+## frame of the local player's blow stays so many longer than it would (Player.hold_pose).
 const HITSTOP_TICKS: int = 4
 ## PROVISIONAL (12-30): what a blow of the player's own weighs, by HereticSim.Struck: the shake as it hits and as it kills; for how many ticks the foe
-## shudders, and his pose holds (0: his hands are elsewhere, the foe alone tells it); how far one it kills slides (px, Fall). Under a trauma of 0.4 every shake
+## shudders, and his pose holds on (0: his hands are elsewhere, the foe alone tells it); how far one it kills slides (px, Fall). Under a trauma of 0.4 every shake
 ## is a px either way (SHAKE_MAX_PX): it is the length that tells them apart. A basic blow, then keys 1 and 2, R, and the choice skill the heaviest (its picture
 ## shakes the ground besides, CastFx). Of several foes in one tick the strongest alone, but by hand (those that hold his pose) up to what a kill shakes.
 const BLOW_WEIGHTS: Dictionary[HereticSim.Struck, Array] = {
