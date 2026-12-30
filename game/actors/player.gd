@@ -310,6 +310,10 @@ var _snd_walked: float = 0.0
 ## its pose still has to stay, the action's tick at which it was struck, the one at which its frame would have gone, and the one at which it went (-1: none).
 var _snd_hurt: int = 0
 var _snd_invuln: int = 0
+## His hat was seen to hold in what he does now (_show_held): once for each thing he does.
+var _held_told: bool = false
+## That hat was whole at the last look (a blow may break the hat that held against it; one broken before holds nothing, Collection.boon may).
+var _snd_firm: bool = false
 var _hold: int = 0
 var _hold_from: int = -1
 var _hold_to: int = -1
@@ -1447,6 +1451,19 @@ func entered() -> void:
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
 	_snd_invuln = vitals.invuln_ticks
+	_snd_firm = Gear.firm_hands(inventory.piece(Gear.PART_HAT))
+
+
+## `held`: a blow landed and did not stagger him (Gear.firm_against), as his state tells here and on a guest's machine alike. Shown when it was his hat that kept
+## on what he was at, once for each drink, swing or prayer. The raise of a fallen one is F held in his own frames
+## (_f_from_before, while he lives): `reviving` is the host's alone to know.
+func _show_held(held: bool) -> void:
+	var busy: bool = channel_tick > 0 or _f_from_before or action_anim >= 0
+	if not busy or action_anim >= 0 and (action_anim != _snd_anim or action_tick < _snd_tick):
+		_held_told = false
+	if held and busy and _snd_firm and not _held_told:
+		_held_told = true
+		Feel.hat_held(self)
 
 
 ## 2-1a (Sfx, view only): hurt (HP down), down or dead, a dash's start, an action's landing frame, a step every Config.STEP_PX
@@ -1467,6 +1484,7 @@ func _sounds() -> void:
 		if vitals.life == _snd_life or downed:
 			# Poison staggers nobody and shields from nothing; a blow a hat held against (Gear.firm_against) shields all the same.
 			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln, downed)
+			_show_held(not downed and vitals.hp < _snd_hp and vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks > _snd_invuln)
 		if (vitals.dashing() or Thief.sliding(self)) and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if skills.sheds != _snd_sheds:
@@ -1497,6 +1515,7 @@ func _sounds() -> void:
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
 	_snd_invuln = vitals.invuln_ticks
+	_snd_firm = Gear.firm_hands(inventory.piece(Gear.PART_HAT))
 	_snd_dash = vitals.dashing() or Thief.sliding(self)
 	_snd_husk = skills.husk
 	_snd_sheds = skills.sheds
