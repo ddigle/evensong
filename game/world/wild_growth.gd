@@ -51,6 +51,8 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 	var zone: SafeZone = SafeZone.for_world(data)
 	var ash: Array[Vector2i] = []
 	var taken: Array[Vector2i] = []
+	var kept: Dictionary[StringName, int] = {}  # by family: what waits for midday, and
+	var waits: int = 0  # how many of them would come then
 	for kin: StringName in missing:
 		var many: int = ceili(whole[kin] / float(Config.WILD_DAYS))
 		if rained and kin == &"mushroom":
@@ -61,19 +63,33 @@ static func edits(data: WorldData, day: int, rained: bool = false, bodies: Array
 			for n: int in whole[kin] + many - stands.get(kin, 0) - gone.size():  # a morning's share beyond what a new world has: it shows where little was picked
 				gone.append(kinds[rng.randi_range(0, kinds.size() - 1)])
 			many *= 2
-		many -= NoonFlock.kept(kin, day)
-		for n: int in mini(many, gone.size()):
-			var k: int = rng.randi_range(0, gone.size() - 1)
-			var id: StringName = gone[k]
-			gone.remove_at(k)
-			var on_ash: bool = Config.GATHER_ON_ASH.has(id)
-			if on_ash and ash.is_empty():
-				ash = _cells_of(data, Terrain.ASH)
-			var c: Vector2i = _spot(data, rng, Terrain.ASH if on_ash else Terrain.GRASS, ash, zone, taken, bodies)
-			if c.x >= 0:
-				taken.append(c)
-				out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, WorldItems.value_of(id)))
+		kept[kin] = NoonFlock.kept(kin, day) if not lamps else 0  # what the lamps promised is there in the morning
+		var grown: int = _grow(out, data, rng, gone, many - kept[kin], ash, zone, taken, bodies)
+		var on_grass: int = gone.filter(func(id: StringName) -> bool: return Config.GATHER_ON_GRASS.has(id)).size()
+		waits += mini(mini(kept[kin], on_grass), maxi(whole[kin] - stands[kin] - grown, 0))
+	if waits < NoonFlock.LEAST:  # too few to make a place of: now, then, or who picks one family alone would never see them
+		for kin: StringName in missing:
+			_grow(out, data, rng, missing[kin], kept[kin], ash, zone, taken, bodies)
 	return out
+
+
+## Puts up to `many` of `gone` (item ids, taken out of it) on their places, into `out`. How many found one.
+static func _grow(out: Array[EditLog.WorldEdit], data: WorldData, rng: RandomNumberGenerator, gone: Array, many: int, ash: Array[Vector2i], zone: SafeZone,
+		taken: Array[Vector2i], bodies: Array[Vector2]) -> int:
+	var grown: int = 0
+	for n: int in mini(many, gone.size()):
+		var k: int = rng.randi_range(0, gone.size() - 1)
+		var id: StringName = gone[k]
+		gone.remove_at(k)
+		var on_ash: bool = Config.GATHER_ON_ASH.has(id)
+		if on_ash and ash.is_empty():
+			ash.append_array(_cells_of(data, Terrain.ASH))
+		var c: Vector2i = _spot(data, rng, Terrain.ASH if on_ash else Terrain.GRASS, ash, zone, taken, bodies)
+		if c.x >= 0:
+			grown += 1
+			taken.append(c)
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, WorldItems.value_of(id)))
+	return grown
 
 
 ## How the fields of `data` stand to a new world's, by family.

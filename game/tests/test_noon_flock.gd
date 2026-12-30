@@ -98,9 +98,21 @@ func _check_none() -> void:
 	check(NoonFlock.grows(d, AT - 1, AT).is_empty(), "the altar carried: nothing")
 
 
-## Who picks the fields bare every morning and never goes there: from the second such day on he finds as many herbs as before (○ the lead, as the balance measured
-## it): yesterday's stand there yet.
+## Who picks the fields bare every morning and never goes there: from the second such day on he finds as many as before (○ the lead, as the balance measured it):
+## yesterday's stand there yet. Who picks one family alone, or one herb, loses none at all: too few would wait, so none do.
 func _check_sixth() -> void:
+	for only: StringName in [&"wild", &"mushroom_", &"wild_healing"] as Array[StringName]:
+		var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, Village.Kind.OAK)
+		d.progress = WorldProgress.new()
+		for day: int in range(4, 11):
+			d.progress.day = day
+			_put(d, WildGrowth.edits(d, day))
+			var his: Array[Vector2i] = WorldItems.gatherable_cells(d).filter(func(c: Vector2i) -> bool:
+				return String(WorldItems.gatherable_at(d, c)).begins_with(only) and Config.GATHER_ON_GRASS.has(WorldItems.gatherable_at(d, c)))
+			check(day == 4 or his.size() == 6, "who picks %s only, the morning of day %d: %d" % [only, day, his.size()])
+			for c: Vector2i in his:
+				d.set_value(WorldData.Layer.VEGETATION, c, 0)
+			_put(d, NoonFlock.grows(d, AT - 1, AT))
 	for world_seed: int in [1, 2, 3, 4]:
 		var d: WorldData = _bare(world_seed, Village.Kind.OAK, 5)
 		for day: int in range(5, 9):

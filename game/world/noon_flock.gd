@@ -4,7 +4,8 @@ extends RefCounted
 ## till midday and comes up then in one place, and a flock comes down on it (Wild3D): something to go and see when the morning's things are done. By count, the
 ## day's things came within three minutes of the dawn, and the five after them were empty.
 ## Counted anew at midday (WildGrowth.short): what he picked that morning makes room, there is never more than a new world has, and with too little to come up
-## (LEAST) neither herbs nor sparrows are there: a flock on bare grass would be a walk for nothing.
+## (LEAST) neither herbs nor sparrows are there: a flock on bare grass would be a walk for nothing. The morning looks ahead for that (WildGrowth.edits): when there
+## would be too few, it keeps none back.
 ## Pure, from the map, the day and the clock: nothing is saved and nothing new sent. The host puts it down edit by edit (`grows`); the flock and its word are each
 ## machine's own, off the map (`there`).
 
