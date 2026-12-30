@@ -5183,11 +5183,15 @@ var _village_calls: StringName = &""
 
 
 ## The row under the line: what `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
-## mere advice (Errand.advises), till he has heard of it there (docs/design/life-first.md, ○): the line itself never leads to the village.
+## mere advice (Errand.advises), till he has heard of it there (docs/design/life-first.md, ○): the line itself never leads to the village. By the dungeon's
+## way in the advice comes first again: what he goes down with is settled there.
 func _row_under(e: Errand) -> String:
-	var arena: Arena = arena_here() if e.up and e.advises() and not _village_calls.is_empty() else null
+	var says: String = _errand_hint(e)
+	if not e.up or not e.advises() or _village_calls.is_empty() or e.way.is_empty() and not says.is_empty():
+		return says
+	var arena: Arena = arena_here()
 	if arena == null or Breath.in_fight(arena, player):
-		return _errand_hint(e)
+		return says
 	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else NamesKo.HINT_ASKS.format({"who": NamesKo.villager(_village_calls)})
 
 

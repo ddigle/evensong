@@ -506,6 +506,12 @@ func _check_row(main: Main) -> void:
 	check_eq(main.hud.next_hint, asks, "and the screen has it")
 	check_eq(row.call(&"potion_healing", 50), asks, "before the advice of the potions")
 	check_eq(row.call(&"ore_iron", 50), NamesKo.HINT_BUY.format({"price": Shop.price_of(&"ore_iron"), "money": 50}), "not before the price of what he needs")
+	var stood: Vector2 = main.player.sim_position
+	main.player.teleport(Vector2(SurfaceGen.entrance_rect(main.world.data).get_center() * Config.TILE) + Vector2(0, 3 * Config.TILE))
+	check_eq(row.call(&"potion_healing", 50), NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": Shop.price_of(&"potion_healing")})}), \
+		"by the way down the potions come first")
+	check_eq(row.call(), asks, "with nothing to say of what he takes down, still the farmer's")
+	main.player.teleport(stood)
 	var a: Arena = main.arena_here()
 	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(40, 0), HereticSim.KNIFE)
 	h.state = HereticSim.State.CHASE
