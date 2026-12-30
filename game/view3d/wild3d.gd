@@ -381,6 +381,7 @@ func _new_beast(kind: int, key: Vector2i, home: Vector2) -> Beast:
 	b.mesh = MeshInstance3D.new()
 	b.mesh.mesh = Cards3D.unit()
 	b.mesh.material_override = _mat
+	b.mesh.set_instance_shader_parameter(&"turns", Vector2(0.0, 1.0))  # its shadow, as everybody's (Cards3D._shade)
 	add_child(b.mesh)
 	beasts.append(b)
 	return b

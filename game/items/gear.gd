@@ -121,10 +121,14 @@ static func wearing(inv: Inventory) -> Array[ItemStack]:
 	return out
 
 
-## The piece worn with the least left of it, by its share (the top of two alike; null: nothing worn): the one the slot beside the hotbar shows.
-static func frailest(inv: Inventory) -> ItemStack:
+## The piece worn with the least left of it, by its share (the top of two alike; null: nothing worn), of those `first` says yes to if any: the one the
+## slot beside the hotbar shows (Hud.slot_piece).
+static func frailest(inv: Inventory, first: Callable = Callable()) -> ItemStack:
 	var least: ItemStack = null
-	for s: ItemStack in wearing(inv):
+	var on: Array[ItemStack] = wearing(inv)
+	if first.is_valid() and on.any(first):
+		on = on.filter(first)
+	for s: ItemStack in on:
 		if least == null or s.durability * least.max_durability() < least.durability * s.max_durability():
 			least = s
 	return least

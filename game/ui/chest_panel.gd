@@ -28,6 +28,8 @@ var inventory: Inventory
 var chest: WorldData.Chest
 ## The player's class (Main), for the mark of gear better than their own.
 var class_id: String = ""
+## What a thing would do to his vow (Hud.vow_mark): no better gear for him while it stands.
+var vow_mark: Callable = func(_s: ItemStack) -> String: return ""
 ## What the recipe kept on the screen is still short of (Hud.pin_needs): the slots that have some are marked.
 var needs: Callable
 ## The chest's footprint and map (Main closes the panel when it is gone or out of reach: Storage.still_at).
@@ -290,7 +292,7 @@ func _draw_suit(at: Vector2i) -> void:
 
 ## Whether chest slot `i` has gear better than the player's own (the merchant's green arrow, ShopPanel.better's rule).
 func better(i: int) -> bool:
-	return Gear.betters(inventory, chest.slots[i], class_id)
+	return Gear.betters(inventory, chest.slots[i], class_id) and str(vow_mark.call(chest.slots[i])).is_empty()
 
 
 ## The chest's slots with what the recipe kept on the screen is still short of. Asked once a drawing: the needs are counted anew.

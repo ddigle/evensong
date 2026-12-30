@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_boss()
 	_check_quiet()
 	_check_breath()
+	_check_dark()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -212,6 +213,20 @@ func _check_fall() -> void:
 	a.boss.set_pillar_state(0, 0, 2, false)
 	a.boss.sim.pos = a.boss.sim.home
 	_compare(a, _of(DeepWarn.signs(a), DeepSign.Shape.CIRCLE), 2, "a pillar's debris")
+
+
+## The dark lies under every sign's light and nowhere twice: one drawn over another once hid the one about to land, at the player's feet.
+func _check_dark() -> void:
+	var w: DeepWarn = DeepWarn.new()
+	var stars: DeepStars = DeepStars.new()
+	_nodes.append_array([w, stars] as Array[Node])
+	var light: ShaderMaterial = w.material_override
+	check(light.next_pass == w.under and w.under.render_priority < light.render_priority, "the dark before all the light")
+	check(light.render_priority < stars.material_override.render_priority, "the stars over both")
+	check(w.under.shader.code.contains("stencil_mode read, write, compare_not_equal"), "and once at any place")
+	w.follow(null, Vector2.INF, 0.4)
+	check_eq(w.under.get_shader_parameter(&"lit"), 0.4, "it goes by the skills' light")
+	check_eq(light.get_shader_parameter(&"lit"), 0.4, "as the light over it does")
 
 
 ## The knife warns nobody on the ground in the flat game, so it does not here.

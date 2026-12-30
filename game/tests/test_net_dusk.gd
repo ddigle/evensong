@@ -128,8 +128,11 @@ func _check_hour_on_the_wire(helper: NetSavesTest) -> void:
 			"it names the two rows that changed, the count of the one just done, and the kills (%s: %s)" % [c.rows, c.counts])
 	_host_tick(r, 1)
 	check(_payloads(r.s.take_for(PEER), "rows").is_empty(), "format-29: and nothing again until the next change")
+	# (The last row that is no deed's: a deed counted past what it asks for is registered at the next look, Collection.settle.)
 	var last: int = Collection.total() - 1
-	check(r.host.collection().put_count(last, Collection.COUNT_MAX), "format-29: a count in the table's last row")
+	while Collection.row_at(last)["how"] == "deed":
+		last -= 1
+	check(r.host.collection().put_count(last, Collection.COUNT_MAX), "format-29: a count in the table's last row that is no deed's")
 	_host_tick(r, 1)
 	check(_payloads(r.s.take_for(PEER), "rows").is_empty(), "so soon after the last message a count alone waits")
 	_host_tick(r, Config.NET_COLLECTION_COUNT_TICKS)
