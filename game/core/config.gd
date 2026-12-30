@@ -460,6 +460,9 @@ const HEAD_NAME_RANGE_PX: float = 5.0 * TILE
 ## lands on everyone up within HERETIC_HIT_REACH_PX in a HERETIC_HIT_ARC_DEG arc, and it waits
 ## HERETIC_ATTACK_COOLDOWN_TICKS after an attack.
 const HERETIC_ATTACK_RANGE_PX: float = 22.0
+## PROVISIONAL (12-30): a charger whose blow rests (flagellant; hound, where its side is in the wall) stops as near as the knife does and steps back when nearer
+## than this, instead of standing on the player's very place, where neither could be seen.
+const HERETIC_REST_NEAR_PX: float = 18.0
 const HERETIC_HIT_REACH_PX: float = 28.0
 const HERETIC_HIT_ARC_DEG: float = 120.0
 const HERETIC_ATTACK_COOLDOWN_TICKS: int = 45
