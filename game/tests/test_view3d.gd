@@ -330,28 +330,95 @@ func _check_foot_shade(main: Main, view: View3D) -> void:
 	main.player.character.visible = true
 
 
-## The bar of a foe right before the player is under that foe's feet; everybody else's is over his head.
+## The bar of a foe right before the player is under that foe's feet; everybody else's is over his head; and none lies on another.
 func _check_low_bar(main: Main, view: View3D) -> void:
 	var a: Arena = main.arenas[main.current_map]
 	var had: Array[HereticSim] = a.heretics.duplicate()
+	var one: Array[HereticSim] = _hurt_foes(main, view, [Vector2(0, 2)])
+	var node: Heretic = main.combat_views[main.current_map].heretics[one[0].id]
+	var card: Cards3D.Card = view.cards._of[node]
+	for off: Vector2 in [Vector2(0, 2), Vector2(0, 22)] as Array[Vector2]:    # 22: where a knife stands to strike
+		check(absf(_bars_at(main, view, one, [off])[0] - _feet_of(view, card) - Cards3D.LOW_BAR_Y) < 0.01 and card.low, "under his feet, not over the player's face (%s)" % off)
+	node._shown_key = -1
+	node.show_sim(one[0])
+	view.cards.follow(main.player.position)
+	check(node.bar.position.y > 0.0, "and stays there when he is shown anew")
+	for off: Vector2 in [Vector2(0, -6), Vector2(24, 2), Vector2(0, 28)] as Array[Vector2]:
+		_bars_at(main, view, one, [off])
+		check(not card.low and node.bar.position.y == node.bar_y(), "over his head where he does not hide the player (%s)" % off)
+	var cam: MapCam = MapCam.now
+	for look: MapCam in [MapCam.LAND, MapCam.CAVE] as Array[MapCam]:    # the lower the camera looks, the farther he hides him
+		MapCam.now = look
+		_bars_at(main, view, one, [Vector2(0, 34)])
+		check(card.low, "a new map's camera: he hides him from farther")
+		_bars_at(main, view, one, [Vector2(0, 54)])
+		check(not card.low, "but not from anywhere")
+	MapCam.now = cam
+	# a knife where it strikes, two more on the player's own place, two on one place beside him
+	var places: Array[Vector2] = [Vector2(0, 22), Vector2.ZERO, Vector2.ZERO, Vector2(40, 0), Vector2(40, 0)]
+	var foes: Array[HereticSim] = _hurt_foes(main, view, places)
+	var at: Array[float] = _bars_at(main, view, foes, places)
+	check(absf(minf(at[1], at[2]) - at[0] - Cards3D.BAR_ROW) < 0.01 and absf(maxf(at[1], at[2]) - at[0] - 2.0 * Cards3D.BAR_ROW) < 0.01,
+		"those behind him have a row each under his, not on him (%s)" % [at])
+	check(absf(absf(at[3] - at[4]) - Cards3D.BAR_ROW) < 0.01, "two on one place have theirs over each other (%s)" % [at])
+	places[0].x = 12.0
+	at = _bars_at(main, view, foes, places)
+	check(minf(at[1], at[2]) < at[0] and absf(minf(at[1], at[2]) - _feet_of(view, view.cards._of[main.combat_views[main.current_map].heretics[foes[1].id]]) - Cards3D.LOW_BAR_Y) < 0.01,
+		"beside him a bar stays at its own foe's feet (%s)" % [at])
+	# one over a head that meets the striking knife's goes down, not onto it
+	foes = _hurt_foes(main, view, [Vector2(0, 22), Vector2(0, 47)])
+	at = _bars_at(main, view, foes, [Vector2(0, 22), Vector2(0, 47)])
+	check(at[1] - at[0] >= Cards3D.BAR_ROW - 0.01, "a low bar and another's over his head do not meet (%s)" % [at])
+	# raised, a bar is over its own foe's marks and the other's
+	foes = _hurt_foes(main, view, [Vector2(40, 0), Vector2(40, 0)])
+	for h: HereticSim in foes:
+		h.stun_ticks = 600
+	at = _bars_at(main, view, foes, [Vector2(40, 0), Vector2(40, 0)])
+	node = main.combat_views[main.current_map].heretics[foes[0].id]
+	check(node.marks_over_bar() > 0 and absf(at[0] - at[1]) >= node.marks_over_bar() + Heretic.BAR_SIZE.y + 2, "a raised bar clears the marks (%s, %d)" % [at, node.marks_over_bar()])
+	# he behind walks off to the north, a frame at a time: his bar goes up the picture with him and never back
+	foes = _hurt_foes(main, view, [Vector2(40, 0), Vector2(40, 0)])
+	at = _bars_at(main, view, foes, [Vector2(40, 0), Vector2(40, -0.1)])
+	var back: float = 0.0
+	for i: int in 60:
+		var now: Array[float] = _bars_at(main, view, foes, [Vector2(40, 0), Vector2(40, -0.1 - i * 0.3)], 1.0 / 60.0)
+		back = maxf(back, now[1] - at[1])
+		at = now
+	check(back <= 1.01, "a bar shakes as its foe walks off (%.2f px back)" % back)    # an old map's words go by whole px
+	a.heretics.assign(had)
+
+
+## Knives round the player that came hurt: no blow is seen, whose flash is a lamp. They are whole at once, not fading in.
+func _hurt_foes(main: Main, view: View3D, places: Array[Vector2]) -> Array[HereticSim]:
+	var a: Arena = main.arenas[main.current_map]
+	var foes: Array[HereticSim] = []
 	a.heretics.clear()
-	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(0, 2), HereticSim.KNIFE)
+	for by: Vector2 in places:
+		foes.append(a.spawn_heretic(main.player.sim_position + by, HereticSim.KNIFE))
+		foes[-1].hp = 5
 	main._physics_process(1.0 / 60.0)
 	view._process(1.0)
-	var node: Heretic = main.combat_views[main.current_map].heretics[h.id]
-	var card: Cards3D.Card = view.cards._of[node]
-	check(card.low and node.bar.position.y == Cards3D.LOW_BAR_Y, "under his feet, not over the player's face (%s)" % node.bar.position)
-	node._shown_key = -1
-	node.show_sim(h)
-	view.cards.follow(main.player.position)
-	check_eq(node.bar.position.y, float(Cards3D.LOW_BAR_Y), "and stays there when he is shown anew")
-	for off: Vector2 in [Vector2(0, -6), Vector2(24, 2), Vector2(0, 24)] as Array[Vector2]:
-		h.pos = main.player.sim_position + off
-		node.show_sim(h)
-		for i: int in 3:
-			view.cards.follow(main.player.position)
-		check(not card.low and node.bar.position.y == node.bar_y(), "over his head where he does not hide the player (%s)" % off)
-	a.heretics.assign(had)
+	return foes
+
+
+## Where the bars of `foes` are drawn (px down the upper picture) once they stand at `places` round the player; after `delta` s, else at rest.
+func _bars_at(main: Main, view: View3D, foes: Array[HereticSim], places: Array[Vector2], delta: float = 0.0) -> Array[float]:
+	var at: Array[float] = []
+	for i: int in foes.size():
+		foes[i].pos = main.player.sim_position + places[i]
+		main.combat_views[main.current_map].heretics[foes[i].id].show_sim(foes[i])
+		main.combat_views[main.current_map].heretics[foes[i].id].modulate.a = 1.0
+	for i: int in 1 if delta > 0.0 else 3:
+		view.cards.follow(main.player.position, delta if delta > 0.0 else 1.0)
+	for h: HereticSim in foes:
+		var node: Heretic = main.combat_views[main.current_map].heretics[h.id]
+		at.append((view.cards._of[node] as Cards3D.Card).loft_at.y + node.bar.position.y - node.bar_up)
+	return at
+
+
+## Where the feet of who is on `c` are seen (px down the upper picture).
+func _feet_of(view: View3D, c: Cards3D.Card) -> float:
+	return (c.at - view.cards.up_of(c.at)).y
 
 
 ## A placed lamp's light takes a crystal's colour and gives it back (CrystalLight), and so does its pane.
