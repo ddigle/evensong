@@ -85,7 +85,7 @@ static func villager(p: Player, c: Vector2i, folk: VillagerFolk) -> StringName:
 ## Which of the village's `lamps` F by player `p` aimed at tile `c` lights (-1: none), by villager()'s rule.
 static func lamp(p: Player, c: Vector2i, lamps: LampEvening) -> int:
 	var d: WorldData = p.data
-	if lamps == null or lamps.out.is_empty() or d == null or d.map_id != Config.MAP_SURFACE or p.carrying_altar or p.prayer_role != Prayer.Role.NONE \
+	if lamps == null or lamps.wanted().is_empty() or d == null or d.map_id != Config.MAP_SURFACE or p.carrying_altar or p.prayer_role != Prayer.Role.NONE \
 			or AltarMove.is_altar_cell(d, c):
 		return -1
 	return lamps.near(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]))

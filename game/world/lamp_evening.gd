@@ -7,11 +7,12 @@ extends RefCounted
 ## Of one who plays alone so far: in a session they come on as ever (Main.step_lamps).
 ## A lamp's number is its place in posts_of; the pictures (VillageView, Town3D) know it by that, and how bright it burns by `bright`.
 
-## PROVISIONAL, all of these: the first such day and how many days on the next; from when till when; from how near one is lit (px from its foot); how long after
-## one the next comes on by itself (ticks).
+## PROVISIONAL, all of these: the first such day and how many days on the next; from when till when (a quarter of the dusk is over: before that a lamp that
+## burns can hardly be told from one that is out, and the dusk's own notes are read); from how near one is lit (px from its foot); how long after one the next
+## comes on by itself (ticks).
 const FROM_DAY: int = 6
 const EVERY: int = 7
-const FROM: int = Config.DAY_TICKS - Config.DUSK_TICKS
+const FROM: int = Config.DAY_TICKS - Config.DUSK_TICKS * 3 / 4
 const UNTIL: int = Config.DAY_TICKS
 const REACH: float = 1.7 * Config.TILE
 const SELF_GAP: int = 40
@@ -48,6 +49,7 @@ var waves: Array[Vector2] = []
 var _day: int = -1
 var _data: WorldData
 var _clock: int = 0
+var _late: bool = false  # night has begun: it is too late for F
 var _lit_at: Dictionary[int, int] = {}
 var _whole_at: int = -1
 
@@ -91,6 +93,7 @@ func clear() -> void:
 ## One tick: day `day` (-1: none that counts here) of surface `data` stands at `ticks`.
 func step(data: WorldData, day: int, ticks: int) -> void:
 	_clock += 1
+	_late = ticks >= UNTIL
 	if day != _day or data != _data or ticks < FROM:
 		if not posts.is_empty():
 			clear()
@@ -109,11 +112,16 @@ func step(data: WorldData, day: int, ticks: int) -> void:
 		out.remove_at(0)
 
 
-## The lamp F from feet `from` lights, looking `toward` (ZERO: all round): the nearest of those out within REACH (-1: none).
+## The numbers of those to be lit by hand now: none once night has begun.
+func wanted() -> Array[int]:
+	return out if not _late else [] as Array[int]
+
+
+## The lamp F from feet `from` lights, looking `toward` (ZERO: all round): the nearest of those wanted within REACH (-1: none).
 func near(from: Vector2, toward: Vector2 = Vector2.ZERO) -> int:
 	var best: int = -1
 	var least: float = REACH
-	for i: int in out:
+	for i: int in wanted():
 		var way: Vector2 = posts[i].foot - from
 		if way.length() <= least and way.dot(toward) >= 0.0:
 			least = way.length()

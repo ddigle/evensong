@@ -87,6 +87,7 @@ func _check_none() -> void:
 	check_eq(e.out.size(), were, "till night they wait")
 	for t: int in range(LampEvening.UNTIL, LampEvening.UNTIL + LampEvening.SELF_GAP * were):
 		e.step(d, DAY, t)
+		check_eq(e.near(e.posts[0].foot + Vector2(0.0, 12.0)), -1, "too late for F")
 	check(e.out.is_empty() and not d.progress.marked(WorldProgress.MARK_LAMPS), "then they come on one by one, and that is no mark")
 	for t: int in LampEvening.UP + LampEvening.SETTLE:
 		e.step(d, DAY, LampEvening.UNTIL + 1000 + t)
@@ -177,8 +178,12 @@ func _check_main() -> void:
 	check(main.lamp_evening.total == 3 and _said(main).is_empty() and main.lamps_out.is_empty(), "below: they are out, and he hears nothing")
 	main.travel(Config.MAP_SURFACE)
 	d = main.world.data
-	hour.call(LampEvening.FROM + Config.DUSK_TICKS * 3 / 4)
+	hour.call(LampEvening.FROM + 600)
 	check_eq(_said(main), NamesKo.lamps(0, 3, true), "up again: told")
+	for n: int in 3:
+		main.hud.recount(StringName("other%d" % n), "other %d" % n)
+	main.hud.note("another")
+	check_eq(_said(main), NamesKo.lamps(0, 3, true), "and still, though more notes come: %s" % [main.hud._note_texts])
 	check_eq(main.lamps_out.size(), 3, "and shown where")
 	lights = main.world.village._lights
 	check_eq(lights[main.lamp_evening.out[0]].energy, 0.0, "its light is out")
@@ -197,9 +202,16 @@ func _check_main() -> void:
 		check_eq(main.prompt_for(p)[1], NamesKo.LIGHT_LAMP, "and says so")
 		check(main.pick_up(), "taken")
 		check_eq(_said(main), NamesKo.lamps(n + 1, 3, false), "how many by now")
+		if n == 0:
+			main.travel(Config.MAP_DUNGEON)
+			main.step_lamps()
+			main.travel(Config.MAP_SURFACE)
+			hour.call(LampEvening.FROM + 700)
+			check(main.lamp_evening.lit() == 1 and main.lamps_out.size() == 2, "down and up again: that one burns")
+			lights = main.world.village._lights
 	check(main.lamps_out.is_empty() or main.lamp_evening.out.is_empty(), "none is out")
 	for n: int in LampEvening.UP:
-		hour.call(LampEvening.FROM + Config.DUSK_TICKS * 3 / 4 + n)
+		hour.call(LampEvening.FROM + 800 + n)
 	check(lights[0].energy > 0.0, "it burns")
 	check(main.world_progress().marked(WorldProgress.MARK_LAMPS), "the day has its mark")
 

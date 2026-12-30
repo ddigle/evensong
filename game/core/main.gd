@@ -2416,11 +2416,11 @@ func step_lamps() -> void:
 		land.lighting.again()
 	if not land.visible:
 		return
-	for i: int in lamp_evening.out:
+	for i: int in lamp_evening.wanted():
 		lamps_out.append(Aim.feet_cell(lamp_evening.posts[i].foot))
 	if hud != null and lamp_evening.total > 0 and day_clock.ticks < LampEvening.UNTIL and _lamps_said != sky_day():
 		_lamps_said = sky_day()
-		hud.recount(&"lamps", NamesKo.lamps(lamp_evening.lit(), lamp_evening.total, true), false, Config.NOTE_GOAL_MS)
+		hud.recount(&"lamps", NamesKo.lamps(lamp_evening.lit(), lamp_evening.total, true), true, Config.NOTE_GOAL_MS)  # no count yet, which would go first (Hud)
 
 
 ## F beside a lamp of the village that is out, on their evening.
