@@ -50,7 +50,7 @@ func _go() -> void:
 		print("FILM %s: no priest came" % _tag)
 		quit()
 		return
-	_stand(march.place.lerp(d.altar_center_px(), 0.35))
+	_stand(march.place + march.place.direction_to(d.altar_center_px()) * 4.0 * Config.TILE)
 	await _wait(10)
 	await _shot("near")
 	while march.priest != null and march.prayed < 60:
