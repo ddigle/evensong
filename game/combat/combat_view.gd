@@ -28,6 +28,9 @@ const ASH_BAR_WIDTH: int = 16
 ## crest: 24 px over the feet, 25 in a step), its outline right under the effect marks' row.
 const FRIEND_BAR_SIZE: Vector2i = Vector2i(14, 2)
 const FRIEND_BAR_Y: int = -28
+## PROVISIONAL (by eye, docs/design/combat.md): from LowHp.AT down the box's edge beats, as that friend's own screen does, in the bleed-out bar's colour.
+static var friend_low: Color = HpBar.BLEED[0]
+const FRIEND_BEATS: int = 6
 
 var arena: Arena
 var entities: Node2D
@@ -772,8 +775,10 @@ func _sync_friend_bars(players: Array[Player]) -> void:
 			b.draw.connect(_draw_friend_bar.bind(b))
 			p.add_child(b)
 			friend_bars[key] = b
-		if b.get_meta(&"hp", -1) != p.vitals.hp:
+		var beat: int = friend_beat(p.vitals.hp, Time.get_ticks_msec())
+		if b.get_meta(&"hp", -1) != p.vitals.hp or b.get_meta(&"beat", 0) != beat:
 			b.set_meta(&"hp", p.vitals.hp)
+			b.set_meta(&"beat", beat)
 			b.queue_redraw()
 	for key: int in friend_bars.keys():
 		if not seen.has(key):
@@ -810,11 +815,19 @@ static func friend_fill(hp: int) -> int:
 	return clampi(ceili(float(hp) / Config.PLAYER_HP_MAX * FRIEND_BAR_SIZE.x), 1 if hp > 0 else 0, FRIEND_BAR_SIZE.x)
 
 
+## How strong the edge of a friend's bar beats at `hp`, `ms` into the game: FRIEND_BEATS down to 1, 0 with more HP than LowHp.AT.
+static func friend_beat(hp: int, ms: int) -> int:
+	return FRIEND_BEATS - posmod(ms, LowHp.BEAT_MS) * FRIEND_BEATS / LowHp.BEAT_MS if hp <= LowHp.AT else 0
+
+
 func _draw_friend_bar(b: Node2D) -> void:
 	var hp: int = b.get_meta(&"hp", 0)
 	var fill: int = friend_fill(hp)
 	var left: Vector2 = Vector2(-FRIEND_BAR_SIZE.x / 2 - 1, friend_bar_y() - 1)
 	HpBar.paint(b, left, FRIEND_BAR_SIZE, fill, HpBar.ALLY)
+	var beat: int = b.get_meta(&"beat", 0)
+	if beat > 0:
+		HpBar.edge(b, left, FRIEND_BAR_SIZE + Vector2i(2, 2), HpBar.OUTLINE.lerp(friend_low, float(beat) / FRIEND_BEATS))
 
 
 func _free(n: Node) -> void:

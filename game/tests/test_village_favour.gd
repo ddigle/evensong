@@ -271,6 +271,18 @@ func _check_river_played() -> void:
 		check_eq(main._favour(&"farmer"), NamesKo.FAVOUR_WATERED.format({"n": n}), "river: %d more" % n)
 		dry -= n
 	check_eq(main._favour(&"farmer"), NamesKo.FAVOUR_NO_DRY, "river: none dry")
+	# With nothing to water day after day he says so once, then gives his thanks; when he has watered again, once more.
+	var v: VillagerTalk.Visit = main.visit
+	check_eq([NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_NO_DRY, "watered", NamesKo.FAVOUR_NO_DRY].map(v.idle_again),
+		[false, true, false, true, false, false], "the same again: not said")
+	for again: bool in [false, true]:
+		main.world_progress().served.clear()
+		var asked: VillagerTalk.Request = main.visit.open_request(&"farmer", main.world_progress())
+		var got: VillagerTalk.Reply = VillagerTalk.given(&"farmer", asked, main.world_progress())
+		if not again:
+			v._idle = ""
+		main._thanked(&"farmer", got, NamesKo.FAVOUR_NO_DRY)
+		check_eq(his.bubble.lines, SpeechBubble.lines_of(got.text if again else NamesKo.FAVOUR_NO_DRY), "again %s: %s" % [again, his.bubble.lines])
 	main.queue_free()
 	await await_frames(1)
 	Village.new_kind = Village.Kind.NONE

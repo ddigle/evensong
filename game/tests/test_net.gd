@@ -702,6 +702,27 @@ func _check_worn_codec() -> void:
 			"%s: its bytes, and whether it is a request" % tf.describe_op())
 		check(not tp.ok or (tp.frames[0].same_request(tf) and tp.frames[0].count == slots and tp.frames[0].cell == tf.cell and tp.frames[0].map == tf.map
 			and not tp.frames[0].same_request(Main.request(NetProtocol.Op.STOW, 0, slots))), "%s round trips, and another chest is another request" % tf.describe_op())
+	# The FILL request: a tile of the chest, the hotbar slot the thing had (255 none), the item and how many are to be on him.
+	check_eq([NetProtocol.Op.FILL, NetProtocol.OP_SIZES[NetProtocol.Op.FILL], NetProtocol.op_has_map(NetProtocol.Op.FILL)], [29, 9, true], "FILL: request 29, 9 B with its map")
+	var heal: int = ItemDB.index_of(&"potion_healing")
+	for row: Array in [[0, heal, 3, true], [NetProtocol.NO_SLOT, 0, Loadout.MOST, true], [Config.HOTBAR_SLOTS - 1, ItemDB.count() - 1, 1, true], [Config.HOTBAR_SLOTS, heal, 3, false],
+			[0, ItemDB.count(), 3, false], [0, 255, 3, false], [0, heal, 0, false], [0, heal, Loadout.MOST + 1, false]]:
+		var where: int = row[0]
+		var many: int = row[2]
+		var ff: NetProtocol.InputFrame = Main.request(NetProtocol.Op.FILL, where, many)
+		ff.seq = 10
+		ff.map = Config.MAP_DUNGEON
+		ff.cell = Vector2i(-2, 300)
+		ff.item_index = row[1]
+		var fb: PackedByteArray = NetProtocol.encode_inputs([ff] as Array[NetProtocol.InputFrame])
+		var fp: NetProtocol.InputPacket = NetProtocol.decode_inputs(fb)
+		check_eq([fb.slice(fb.size() - 10), fp.ok], [PackedByteArray([29, Config.MAP_DUNGEON, 0xFE, 0xFF, 0x2C, 1, row[0], row[1], many & 0xFF, many >> 8]), row[3]],
+			"%s: its bytes, and whether it is a request" % ff.describe_op())
+		var other: NetProtocol.InputFrame = Main.request(NetProtocol.Op.FILL, where, many)
+		other.map = ff.map
+		other.cell = ff.cell
+		other.item_index = heal + 1
+		check(not fp.ok or (fp.frames[0].same_request(ff) and not fp.frames[0].same_request(other)), "%s round trips, and another thing is another request" % ff.describe_op())
 	# The SUIT request: a tile of the chest, a bit for each place of the body to change (none is no request), four bits for the chest slot of each, a bit for each seen empty.
 	check_eq([NetProtocol.Op.SUIT, NetProtocol.OP_SIZES[NetProtocol.Op.SUIT], NetProtocol.op_has_map(NetProtocol.Op.SUIT), Suit.places(), Config.CHEST_SLOTS], [27, 11, true, 7, 1 << Suit.SLOT_BITS],
 		"SUIT: request 27, 11 B with its map; seven places, sixteen slots")

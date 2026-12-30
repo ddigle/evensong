@@ -8,7 +8,8 @@ extends Node2D
 ##
 ## Mouse: a click on a chest slot asks to take that stack (take_requested), a click on an inventory slot (the HUD's grid,
 ## Hud.slot_origin) asks to store it (store_requested); Main moves it (Storage.take / store: as much as fits). Keys (Main):
-## Tab, Esc or F close it; the put-down key stows the bag's materials beside their like (Main.chest_stow). While the set of gear the player last
+## Tab, Esc or F close it; the put-down key stows the bag's materials beside their like (Main.chest_stow) and, with none
+## left to go, takes out what he is short of for the dungeon (Loadout; alone only). While the set of gear the player last
 ## put into this chest lies in it (Suit), a line under the header shows it, with the key that changes into it (Main.chest_suit).
 
 ## R83 (together-8): `half` = a Shift-click, half the stack.
@@ -30,6 +31,9 @@ var chest: WorldData.Chest
 var class_id: String = ""
 ## Whether a thing is against his vow (Hud.vow_against): no better gear for him while it stands.
 var vow_against: Callable = func(_s: ItemStack) -> bool: return false
+## What he takes along into a dungeon (CharacterSave.Sheet.loadout), and whether the put-down key takes what he is short of it out now (Main._fills_now).
+var loadout: Loadout = Loadout.new()
+var fills: Callable = func() -> bool: return false
 ## What the recipe kept on the screen is still short of (Hud.pin_needs): the slots that have some are marked.
 var needs: Callable
 ## The chest's footprint and map (Main closes the panel when it is gone or out of reach: Storage.still_at).
@@ -152,11 +156,12 @@ func taken() -> int:
 	return n
 
 
-## What the header says beside the name: the key that stows, in fewer words where its name is a long one, else SHARED (a controller whose button
-## for it closes the window).
-func told() -> String:
+## What the header says beside the name: the key that stows, or takes out what he is short of (`fill`), in fewer words where its name is a long one, else
+## SHARED (a controller whose button for it closes the window).
+func told(fill: bool = false) -> String:
 	if not (Pad.on and not Pad.can_stow()):
-		for words: String in ["pad_stow", "pad_stow_short"] if Pad.on else ["stow", "stow_short"]:
+		var what: String = ("pad_" if Pad.on else "") + ("fill" if fill else "stow")
+		for words: String in [what, what + "_short"]:
 			if UiText.width(NamesKo.hint(words)) <= told_room():
 				return NamesKo.hint(words)
 	return SHARED
@@ -260,7 +265,8 @@ func _draw() -> void:
 		draw_texture(icon, Vector2(header_icon_at()))
 	var text_at: Vector2i = header_icon_at() + Vector2i(Hud.SLOT + 2, 1)
 	UiText.draw(self, text_at, TITLE, UiText.GOLD)
-	UiText.draw(self, text_at + Vector2i(UiText.width(TITLE) + 6, 0), told(), UiText.DIM)
+	var fill: bool = fills.call()
+	UiText.draw(self, text_at + Vector2i(UiText.width(TITLE) + 6, 0), told(fill), UiText.GOLD if fill else UiText.DIM)
 	UiText.draw(self, Vector2i(p.end.x - PAD - 2, text_at.y), "%d/%d" % [taken(), chest.slots.size()], UiText.INK, 2)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	_draw_suit(p.position + Vector2i(PAD, PAD + HEADER))

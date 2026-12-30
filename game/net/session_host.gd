@@ -927,6 +927,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_chest(m, frame)
 	elif frame.op == NetProtocol.Op.STOW:
 		_stow(m, frame)  # v29
+	elif frame.op == NetProtocol.Op.FILL:
+		_fill(m, frame)  # v29
 	elif frame.op == NetProtocol.Op.SUIT:
 		_suit(m, frame)  # v29
 	elif frame.op == NetProtocol.Op.BUY:
@@ -1693,8 +1695,8 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 ## client sending a refused request every frame cannot flood the host log; the counters see them all.
 func _refuse_op(m: NetMember, frame: NetProtocol.InputFrame, why: String) -> void:
 	var n: int = m.count_refused(why)
-	if frame.op in [NetProtocol.Op.SELECT, NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT] and m.gate != null:
-		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps), a STOW's and a SUIT's too
+	if frame.op in [NetProtocol.Op.SELECT, NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT, NetProtocol.Op.FILL] and m.gate != null:
+		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps), a STOW's, a SUIT's and a FILL's too
 	if n <= Config.NET_REFUSAL_LOG_FIRST or n % Config.NET_REFUSAL_LOG_EVERY == 0:
 		s.log_event("request_refused", "slot=%d %s: %s n=%d" % [m.slot, frame.describe_op(), why, n])
 
@@ -3347,6 +3349,28 @@ func _stow(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	_changed = true
 	s.log_event("chest", "slot=%d map=%d stow items=%s full=%s edits=%d at=%d,%d" % [m.slot, m.map_id, done.items, done.full, done.edits.size(),
 		frame.cell.x, frame.cell.y])
+
+
+## FILL (the put-down key in the open chest panel with nothing to put away): request rate, then Loadout.fill_at on the member's map: so much of one thing
+## that he has as many as he asks for. As with STOW the second of two at one chest finds what the first left.
+func _fill(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	if not m.take_op():
+		_refuse_op(m, frame, "rate")
+		return
+	var id: StringName = ItemDB.id_at(frame.item_index)
+	var done: Loadout.Filled = Loadout.fill_at(p.data, p.sim_position, p.inventory, frame.cell, id, frame.count, frame.slot)
+	if done.items.is_empty():
+		_refuse_op(m, frame, done.why)
+		return
+	for e: EditLog.WorldEdit in done.edits:
+		apply_world_edit(e, m.map_id, true)
+	chest_moves += 1
+	m.count_done("fill")
+	m.inventory_dirty = true
+	_changed = true
+	s.log_event("chest", "slot=%d map=%d fill item=%s count=%d short=%d edits=%d at=%d,%d" % [m.slot, m.map_id, id, done.items[id], done.short.get(id, 0),
+		done.edits.size(), frame.cell.x, frame.cell.y])
 
 
 ## SUIT (the change key in the open chest panel): request rate, the armour click's own refusals (_armor), no foe about that is after somebody, then

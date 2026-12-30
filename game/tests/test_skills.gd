@@ -1335,9 +1335,29 @@ func _check_hud_rules() -> void:
 	check(Hud.skill_dim(p, Skills.Slot.SIGNATURE), "R with an empty meter: dim")
 	p.skills.resource = Skills.signature_cost("paladin")
 	var ready_key: String = hud.skills_key()
-	check(not Hud.skill_dim(p, Skills.Slot.SIGNATURE) and hud._r_flash_until > Time.get_ticks_msec(), "at its cost: bright, and it flashes")
-	hud._r_flash_until = 0
+	check(not Hud.skill_dim(p, Skills.Slot.SIGNATURE) and hud._flash_until[Skills.Slot.SIGNATURE] > Time.get_ticks_msec(), "at its cost: bright, and it flashes")
+	hud._flash_until[Skills.Slot.SIGNATURE] = 0
 	check(hud.skills_key() != ready_key, "the flash's end redraws the row")
+	for slot: int in [Skills.Slot.IDENTITY, Skills.Slot.WEAPON, Skills.Slot.SIGNATURE]:
+		p.skills.start_cooldown(slot, 1)
+		hud.skills_key()
+		var before: bool = hud._flash_until[slot] > Time.get_ticks_msec()
+		p.skills.start_cooldown(slot, 0)
+		var lit: String = hud.skills_key()
+		check(not before and hud._flash_until[slot] > Time.get_ticks_msec(), "slot %d: its cooldown over, it flashes" % slot)
+		check((hud._flash_until[slot] - Time.get_ticks_msec() > Hud.SKILL_BACK_FLASH_MS) == (slot == Skills.Slot.SIGNATURE), "slot %d: R's the longest" % slot)
+		hud._flash_until[slot] = 0
+		check(hud.skills_key() != lit and hud._flash_until[slot] == 0, "slot %d: once" % slot)
+		hud._flash_until[slot] = Time.get_ticks_msec() + 9999
+		p.skills.start_cooldown(slot, 60)
+		hud.skills_key()
+		check_eq(hud._flash_until[slot], 0, "slot %d: used again at once, no longer" % slot)
+		p.skills.start_cooldown(slot, 0)
+	p.skills.choice = &""
+	hud.skills_key()
+	p.skills.choice = Skills.choice_of("paladin", 1)
+	hud.skills_key()
+	check(hud._flash_until[Skills.Slot.CHOICE] > Time.get_ticks_msec(), "the first skill chosen for 3: it flashes")
 	Main.give_start_weapon(p)
 	p.inventory.select(Config.START_WEAPON_SLOT)
 	check(Skills.held_stack(p) != null and Skills.held_stack(p).id == Combat.class_weapon("paladin") and not Hud.skill_dim(p, Skills.Slot.WEAPON),

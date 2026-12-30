@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_what_does_not()
 	_check_firebomb()
 	_check_fall()
+	_check_felled()
 	_check_dodged()
 	_check_hangs_anew()
 	_check_emptied()
@@ -169,6 +170,14 @@ func _check_fall() -> void:
 	_go(30)
 	check_eq(p.vitals.hp, Config.PLAYER_HP_MAX - 20, "once")
 	check_eq([K.stat(_a, "roof_falls"), K.stat(_a, "roof_foes"), K.stat(_a, "roof_players"), K.stat(_a, "player_hits")], [1, 2, 1, 1], "counted")
+
+
+func _check_felled() -> void:
+	var p: Player = _under("paladin", Vector2(10, 0))
+	p.vitals.hp = 1
+	_a.shake(LooseRoof.middle(SITE), 10.0, 0)
+	_go(DOWN)
+	check(p.vitals.life == Vitals.Life.DOWN and p.felled_by == &"roof" and NamesKo.FELLED_BY.has(p.felled_by), "put down by it: he is told so (%s)" % p.felled_by)
 
 
 func _check_dodged() -> void:

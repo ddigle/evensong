@@ -23,9 +23,13 @@ func _check_words() -> void:
 						var text: String = NamesKo.villager_hello(id, asks, phase, sky, day)
 						check(not text.is_empty() and SpeechBubble.lines_of(text).size() <= 2, "%s: short: %s" % [id, text])
 						said[text] = true
-		check_eq(said.size(), 5, "%s: two that it asks, rain, day, late" % id)
-		var glad: String = NamesKo.VILLAGER_BROUGHT.get(id, "")
-		check(not glad.is_empty() and SpeechBubble.lines_of(glad).size() <= 2, "%s: glad of what he brings: %s" % [id, glad])
+		check_eq(said.size(), 6, "%s: three that it asks, rain, day, late" % id)
+		var glads: Dictionary[String, bool] = {}
+		for day: int in [1, 2, 3]:
+			var glad: String = NamesKo.villager_brought(id, day)
+			glads[glad] = true
+			check(not glad.is_empty() and SpeechBubble.lines_of(glad).size() <= 2, "%s: glad of what he brings: %s" % [id, glad])
+		check_eq(glads.size(), 3, "%s: another on each of three days" % id)
 	check(NamesKo.villager_hello(&"farmer", true, DayClock.Phase.DAY, 0, 1) != NamesKo.villager_hello(&"farmer", true, DayClock.Phase.DAY, 0, 2), "another the next day")
 
 
@@ -431,7 +435,7 @@ func _check_main() -> void:
 		for slot: int in bag.size():
 			if bag.stack_at(slot) != null and VillagerTalk.answers(r.item).has(bag.stack_at(slot).id):
 				bag.remove(slot, bag.stack_at(slot).count)
-	var glad: String = NamesKo.VILLAGER_BROUGHT[&"farmer"].replace(" ", "")
+	var glad: Callable = func() -> String: return NamesKo.villager_brought(&"farmer", p.day).replace(" ", "")
 	spend.call(main.visit.open_request(&"farmer", p))
 	main.put_test_hello(&"farmer")
 	main.talk_to(&"farmer")
@@ -441,7 +445,7 @@ func _check_main() -> void:
 	spend.call(r)
 	check_eq(step.call(many), "", "had it and spent it before he came: nothing")
 	full.call()
-	check_eq(step.call(many), glad, "brings it all")
+	check_eq(step.call(many), glad.call(), "brings it all")
 	check_eq(step.call(many), "", "once")
 	spend.call(r)
 	step.call(10)
@@ -467,11 +471,11 @@ func _check_main() -> void:
 	step.call(2 * Config.VILLAGER_FADE_TICKS + 2)  # it rains that morning too
 	main.put_test_hello(&"farmer")
 	full.call()
-	check_eq(step.call(many), glad, "another day's: again")
+	check_eq(step.call(many), glad.call(), "another day's: again")
 	main.visit.alone = false
 	main.hello = VillagerHello.new()
 	main.hello.met(&"farmer", main.visit.today)
-	check_eq(step.call(many), glad, "in a session as well")
+	check_eq(step.call(many), glad.call(), "in a session as well")
 	main.visit.alone = true
 	_check_errands(main, spend)
 	_check_one_name(main)

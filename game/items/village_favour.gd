@@ -51,6 +51,11 @@ static func water(data: WorldData, farm: Farm, put: Callable) -> int:
 	return n
 
 
+## Whether `words` are the farmer's who had nothing to water: said twice running they are only noise (VillagerTalk.Visit.idle_again).
+static func is_idle(words: String) -> bool:
+	return words in [NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_UNSOWN]
+
+
 ## Whether `id`'s favour is something it tells, which a bubble may have said to nobody (the farmer's lies there to be seen).
 static func is_told(id: StringName) -> bool:
 	return id != &"farmer"

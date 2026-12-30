@@ -310,6 +310,11 @@ var _snd_walked: float = 0.0
 ## its pose still has to stay, the action's tick at which it was struck, the one at which its frame would have gone, and the one at which it went (-1: none).
 var _snd_hurt: int = 0
 var _snd_invuln: int = 0
+## His hat was seen to hold in what he does now (_show_held): once for each thing he does.
+var _held_told: bool = false
+## That hat was whole at the last look (a blow may break the hat that held against it). It keeps the word from one with none whose state came late to a
+## guest's machine, the stagger over in it and the invulnerability not.
+var _snd_firm: bool = false
 var _hold: int = 0
 var _hold_from: int = -1
 var _hold_to: int = -1
@@ -1065,6 +1070,9 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	if events == 0:
 		return 0
 	blows_taken += 1
+	_dealt = amount
+	if events & PlayerSim.DOWNED:
+		felled_by = &""
 	ward_saved += saved
 	if armored and gear_on:
 		Gear.wear_armor(inventory)
@@ -1307,11 +1315,52 @@ func show_head_name(name_text: String, near: bool, ink: Color = UiText.INK) -> v
 	head_name.show_name(name_text, near, ink)
 
 
+## What put him down last (struck_by, NamesKo.FELLED_BY; &"": not known, as on a guest's machine).
+var felled_by: StringName = &""
+## PROVISIONAL (docs/design/combat.md): what took the most in so many ticks before he fell is what put him down, not the last scratch.
+const FELLED_TICKS: int = 3 * 60
+var _blows: Array[Blow] = []  # of the last FELLED_TICKS, the oldest first
+var _dealt: int = 0  # by the last take_hit that landed
+var _clock: int = 0
+
+
+class Blow:
+	extends RefCounted
+	var what: StringName
+	var amount: int
+	var at: int
+
+	func _init(p_what: StringName, p_amount: int, p_at: int) -> void:
+		what = p_what
+		amount = p_amount
+		at = p_at
+
+
+## Whoever struck him says with `what` (NamesKo.FELLED_BY), once take_hit is back with `ev`.
+func struck_by(what: StringName, ev: int) -> void:
+	if ev & PlayerSim.HURT == 0:
+		return
+	while not _blows.is_empty() and _clock - _blows[0].at > FELLED_TICKS:
+		_blows.pop_front()
+	_blows.append(Blow.new(what, _dealt, _clock))
+	if ev & PlayerSim.DOWNED == 0:
+		return
+	var of: Dictionary[StringName, int] = {}
+	for b: Blow in _blows:
+		of[b.what] = of.get(b.what, 0) + b.amount
+	felled_by = what
+	for k: StringName in of:
+		if of[k] > of[felled_by]:
+			felled_by = k
+	_blows.clear()
+
+
 ## Start of a simulation tick (every physics tick, before anything steps this player; code that
 ## drives a player outside the tree calls it itself). Whatever moves the player during the tick is
 ## drawn from here.
 func begin_tick() -> void:
 	tick_from = sim_position
+	_clock += 1
 
 
 ## One simulation tick with an 8-way input (-1/0/1 per axis) and nothing else (the M1 frame: no
@@ -1447,6 +1496,25 @@ func entered() -> void:
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
 	_snd_invuln = vitals.invuln_ticks
+	_snd_firm = Gear.firm_hands(inventory.piece(Gear.PART_HAT))
+
+
+## `held`: a blow landed and did not stagger him (Gear.firm_against), as his state tells here and on a guest's machine alike. Said when without his hat
+## something would have been lost of it, once for each drink, swing or prayer: a prayer the full page keeps on anyway (Collection.boon) is not, nor an
+## action that has done its work, nor F held with nobody to raise.
+func _show_held(held: bool) -> void:
+	if not (channel_tick > 0 or _f_from_before or action_anim >= 0) or action_anim >= 0 and (action_anim != _snd_anim or action_tick < _snd_tick):
+		_held_told = false
+	if held and _snd_firm and not _held_told and (channel_tick > 0 and not Collection.boon(self)
+			or action_anim >= 0 and action_tick < impact_tick_of(action_item, action_anim) or _raising()):
+		_held_told = true
+		Feel.hat_held(self)
+
+
+## He holds F by a fallen one, in his own frames (_f_from_before, while he lives): `reviving` is the host's alone to know.
+func _raising() -> bool:
+	return _f_from_before and action_anim < 0 and get_parent() != null and get_parent().get_children().any(func(n: Node) -> bool:
+		return n is Player and (n as Player).vitals.life == Vitals.Life.DOWN and (n as Player).sim_position.distance_to(sim_position) <= Config.REVIVE_REACH_PX)
 
 
 ## 2-1a (Sfx, view only): hurt (HP down), down or dead, a dash's start, an action's landing frame, a step every Config.STEP_PX
@@ -1467,6 +1535,7 @@ func _sounds() -> void:
 		if vitals.life == _snd_life or downed:
 			# Poison staggers nobody and shields from nothing; a blow a hat held against (Gear.firm_against) shields all the same.
 			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln, downed)
+			_show_held(not downed and vitals.hp < _snd_hp and vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks > _snd_invuln)
 		if (vitals.dashing() or Thief.sliding(self)) and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if skills.sheds != _snd_sheds:
@@ -1497,6 +1566,7 @@ func _sounds() -> void:
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
 	_snd_invuln = vitals.invuln_ticks
+	_snd_firm = Gear.firm_hands(inventory.piece(Gear.PART_HAT))
 	_snd_dash = vitals.dashing() or Thief.sliding(self)
 	_snd_husk = skills.husk
 	_snd_sheds = skills.sheds

@@ -21,7 +21,7 @@ const DROP_HEIGHT_PX: float = 96.0
 ## IMPL: the cross's warning: the dots' spacing along a beam's two edges and its middle line.
 const LINE_DOT_PX: float = 3.0
 ## IMPL: what fills each warning up as its blow comes (the slam's circle, the beams' strips, the scatter's circles).
-const FILL: Color = Color(BossFightView.BLOOD, 0.35)
+const FILL: Color = BossFightView.FILL
 ## The HUD boss bar's icon (Hud.show_boss, the leader's mitre's place): a cracked halo over a hollow face.
 const HALO_MAP: Array = [
 	"..gggg..",
