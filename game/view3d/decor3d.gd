@@ -253,7 +253,7 @@ func _row(j: Job) -> bool:
 		var born: float = _birth(c, j.first)
 		var grown: Array[Vector3i] = []
 		var healed: float = FieldPlants.bloom(view.data, c, j.village, j.light) if _fine else 0.0
-		if _fine and trunk >= 0.0 and may_grow(view.data, c):
+		if _fine and trunk >= 0.0 and may_grow(view.data, c) and not FieldPlants.crowds(view.data, c):
 			for e: Vector3i in FieldPlants.on(c, trunk, healed):
 				j.grown += 1
 				_add_clump(j, e.x, ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z)), born)

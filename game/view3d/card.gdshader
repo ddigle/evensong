@@ -53,7 +53,8 @@ void vertex() {
 			low = max(low, n);
 		}
 		VERTEX.x += clamp(lean, -1.0, 1.0) * VERTEX.y * (fine ? 0.25 : 0.6);
-		VERTEX.y *= 1.0 - (fine ? 0.7 : 0.5) * low;
+		VERTEX.y *= 1.0 - (fine ? 0.75 : 0.5) * low;
+		VERTEX.x *= fine ? 1.0 - 0.65 * low : 1.0;    // smaller, not flat: pressed flowers lay round his feet like plates
 	}
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);

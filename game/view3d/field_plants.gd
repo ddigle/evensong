@@ -23,8 +23,8 @@ const HEALED_FROM: float = 0.27
 const HEALED_TILES: float = 3.4  # its beds are small and close, with ways between them
 const RISE: float = 0.14
 const MOST: int = 3
-const HEALED_MOST: float = 1.8  # there: whoever stands in it keeps his feet
-const HEALED_SHARE: float = 0.72  # of a healed drift's clumps: flowers
+const HEALED_MOST: float = 1.6  # there: whoever stands in it keeps his feet
+const HEALED_SHARE: float = 0.64  # of a healed drift's clumps: flowers
 const ONE_SHARE: float = 0.07  # of plain land's clumps: a flower by itself
 const NEAR_BLOOM: float = 0.2  # how much like healed land it is at the village's edge, and over how many tiles that is gone
 const NEAR_TILES: float = 14.0
@@ -81,6 +81,16 @@ static func bloom(data: WorldData, c: Vector2i, village: Rect2i, light: SafeZone
 		return 1.0
 	var past: Vector2i = (village.position - c).max(c - village.end + Vector2i.ONE).max(Vector2i.ZERO)
 	return NEAR_BLOOM * maxf(1.0 - Vector2(past).length() / NEAR_TILES, 0.0)
+
+
+## Whether tile `c` lies beside something put down or built there (not a tree): a bed would hide its foot.
+static func crowds(data: WorldData, c: Vector2i) -> bool:
+	for y: int in range(c.y - 1, c.y + 2):
+		for x: int in range(c.x - 1, c.x + 2):
+			var stands: int = data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) if data.in_bounds(Vector2i(x, y)) else 0
+			if stands != 0 and not stands in Decor3D.TRUNKS:
+				return true
+	return false
 
 
 ## The clumps on tile `c`: [Kind * IN_ROW + which of them, the foot's px in the tile] each, as Decor3D.cards_at's. `trunk`: how far the nearest one is
