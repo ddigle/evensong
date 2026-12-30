@@ -2524,7 +2524,7 @@ func _first_morning() -> bool:
 ## next step's line tells him that this one asks for something. F has the request first either way.
 func _may_remark(id: StringName) -> bool:
 	return day_clock.phase() == DayClock.Phase.DAY and world.data.altar_rect.has_area() and hud != null and hud.next_step_shown() \
-		and hud.next_hint == NamesKo.HINT_ASKS.format({"who": NamesKo.villager(id)})
+		and hud.next_hint == asks_row(id)
 
 
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
@@ -5241,7 +5241,12 @@ func _row_under(e: Errand) -> String:
 	var arena: Arena = arena_here()
 	if arena == null or Breath.in_fight(arena, player):
 		return says
-	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else NamesKo.HINT_ASKS.format({"who": NamesKo.villager(_village_calls)})
+	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
+
+
+## That row when it is villager `id` who asks for something (_may_remark looks for it).
+static func asks_row(id: StringName) -> String:
+	return NamesKo.HINT_ASKS.format({"who": NamesKo.villager(id)})
 
 
 ## Where what is short comes from, for the local player now (Whence).

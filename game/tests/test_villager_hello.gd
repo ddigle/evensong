@@ -421,7 +421,7 @@ func _check_main() -> void:
 		main.day_clock.set_ticks(at)
 		main.hello._met.clear()
 		main.visit._told.clear()
-		main.hud.show_next_step("" if who.is_empty() else "다음 할 일", "", NamesKo.HINT_ASKS.format({"who": NamesKo.villager(who)}))
+		main.hud.show_next_step("" if who.is_empty() else "다음 할 일", "", Main.asks_row(who))
 		main.put_test_hello(&"farmer")
 		his.words = ""
 		step.call(many)
