@@ -124,7 +124,7 @@ func _wave(box: Rect2, tiles: int) -> void:
 	motes(box, mini(tiles * MOTES, MOST_MOTES), HUE)
 
 
-## A wave of `hue` that runs `reach` px over the ground from world px `at`, with its light.
+## A wave of `hue` that runs `reach` px over the ground from world px `at`, with its light (none: `light` 0).
 func wave(at: Vector2, reach: float, sec: float, hue: Color, light: float, flash: float = 0.0) -> void:
 	var m: MeshInstance3D = _mark(1.0)
 	_lay(m, at, reach)
@@ -134,6 +134,8 @@ func wave(at: Vector2, reach: float, sec: float, hue: Color, light: float, flash
 	t.tween_method(func(k: float) -> void: m.set_instance_shader_parameter(&"grow", k), 0.0, 1.0, sec).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	t.parallel().tween_method(func(k: float) -> void: m.set_instance_shader_parameter(&"there", k), 1.0, 0.0, sec * 0.5).set_delay(sec * 0.5)
 	t.tween_callback(m.queue_free)
+	if light <= 0.0:
+		return
 	var l: OmniLight3D = OmniLight3D.new()
 	l.light_color = hue
 	l.light_energy = light
