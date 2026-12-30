@@ -603,6 +603,13 @@ var _boss_hp: int = -1
 ## This player's numbers of a fight just won (a FIGHT event), until SessionClient takes it.
 var won: NetProtocol.ShotEvent = null
 var _t_fresh: float = 0.0
+## IMPL (struck_from): a blow on a player is looked for among those of so many ticks before the word of what it took came (and as many after: the batches do
+## not come in step), so much farther than it reaches; two from sides farther apart than this (radians) tell nothing.
+const STRUCK_TICKS: int = 12
+const STRUCK_SLACK_PX: float = 8.0
+const STRUCK_AGREE: float = PI / 3.0
+## The bolts that stopped at a player: [host tick, where, which way they flew].
+var _stopped_at: Array[Array] = []
 var _t_draw: float = 0.0
 ## 2-4a: the tick of the first batch since this client came to the map (-1 = none yet).
 var _entered: int = -1
@@ -648,6 +655,7 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	foes.clear()
 	shots.clear()
 	_own_blows.clear()
+	_stopped_at.clear()
 	_boss_hp = -1
 	flasks.clear()
 	bursts.clear()  # M9c
@@ -786,6 +794,8 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 		if NetProtocol.is_boss_event(e.kind):
 			if boss != null:
 				boss.on_event(e)  # M12c: the boss fight's (2-4c: RISE too)
+				if e.kind == NetProtocol.ShotEvent.Kind.BOLT_END and NetProtocol.BOLT_STOPS[e.why] == "player" and boss.bolts.has(e.id):
+					stopped_at_player(e, boss.bolts[e.id].dir)
 				if e.kind == NetProtocol.ShotEvent.Kind.BOLT_END and NetProtocol.BOLT_STOPS[e.why] == "bulwark":
 					broke(e.pos)
 			else:
@@ -842,6 +852,8 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 				foe_shots[e.id].end_tick = e.tick
 				foe_shots[e.id].end_pos = e.pos
 				foe_shots[e.id].stopped = NetProtocol.FOE_BOLT_STOPS[e.why] != "gone"
+				if NetProtocol.FOE_BOLT_STOPS[e.why] == "player":
+					stopped_at_player(e, foe_shots[e.id].bolt.dir)
 			if NetProtocol.FOE_BOLT_STOPS[e.why] == "bulwark":
 				broke(e.pos)
 		NetProtocol.ShotEvent.Kind.FOE_BOMB:
@@ -1265,6 +1277,49 @@ func _own_blow(feet: Vector2, wide: float = 0.0, high: float = 0.0) -> OwnBlow:
 		if o.tick <= _t_fresh and o.tick >= _t_draw - OWN_BLOW_TICKS and off.length() <= o.reach and (best == null or o.how > best.how):
 			best = o
 	return best
+
+
+## Where who struck a player with feet at `feet` just now is, as far as this machine can tell (the host does not say): a knife that came down within reach of him, a
+## charge that ended on him, a bolt that stopped at him (Feel.guess). Of several the nearest; INF where there is none, or they lie on sides that do not agree.
+func struck_from(feet: Vector2) -> Vector2:
+	var found: Array[Vector2] = []
+	for tr: FoeTrack in foes.values():
+		var at: FoeAttack = tr.attacks.back() if not tr.attacks.is_empty() else null
+		if at == null:
+			continue
+		if tr.knife():
+			var struck: int = at.since + tr.as_kind.telegraph()
+			if _just_now(struck) and (at.end == null or at.end.tick >= struck) and at.last.e.pos.distance_to(feet) <= Config.HERETIC_HIT_REACH_PX + STRUCK_SLACK_PX:
+				found.append(at.last.e.pos)
+		elif tr.as_kind.charges() and at.end != null and _just_now(at.end.tick) \
+				and at.end.e.pos.distance_to(feet) <= tr.as_kind.num("hit_radius_px") + STRUCK_SLACK_PX:
+			found.append(feet + (at.first.e.pos - at.end.e.pos).normalized() * Config.TILE)
+	for s: Array in _stopped_at:
+		var when: int = s[0]
+		var where: Vector2 = s[1]
+		var way: Vector2 = s[2]
+		if _just_now(when) and Combat.shot_hits_body(where, feet):
+			found.append(feet - way * Config.TILE)
+	if boss != null:
+		found.append_array(boss.struck_at(feet, _t_fresh))
+	var near: Vector2 = Vector2.INF
+	for from: Vector2 in found:
+		if near == Vector2.INF or from.distance_to(feet) < near.distance_to(feet):
+			near = from
+	for from: Vector2 in found:
+		if absf((from - feet).angle_to(near - feet)) > STRUCK_AGREE:
+			return Vector2.INF
+	return near
+
+
+func stopped_at_player(e: NetProtocol.ShotEvent, way: Vector2) -> void:
+	_stopped_at.append([e.tick, e.pos, way])
+	if _stopped_at.size() > 8:
+		_stopped_at.pop_front()
+
+
+func _just_now(tick: int) -> bool:
+	return absf(_t_fresh - tick) <= STRUCK_TICKS
 
 
 ## perf [10]: whether `list` is in id order already (the tracks come in the order their ids came: no sort needed most frames).

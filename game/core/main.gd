@@ -580,6 +580,7 @@ func _ready() -> void:
 	_character_live = true
 	_show_daylight()  # 2-3: the first frame at the clock's hour
 	_note_backup()
+	_begin_afresh()
 	_write_new()  # M13a: a world or character made now is written at once
 
 
@@ -3417,12 +3418,12 @@ func _vows_open() -> Array[StringName]:
 	return out
 
 
-## The vow of the day to be taken here now (DayVow; &"" = none): once a day in a world, alone, from the second dungeon's opening on, and never in place of a
+## The vow of the day to be taken here now (DayVow; &"" = none): once in Config.DAY_EVERY days in a world, alone, from the second dungeon's opening on, and never in place of a
 ## boss's, whatever world that was paid in (nor for a guest who lost his host: he never had the second dungeon). The one he holds here counts as one he can keep: its row does not go from under it. Broken, it may be taken again.
 func _day_vow() -> StringName:
 	var p: WorldProgress = world_progress()
 	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
-	if _in_session() or p == null or below == null or below.data == null or p.altar_tier < Config.ENTRANCE2_TIER or vow.done_on(_vow_world(), p.day) \
+	if _in_session() or p == null or below == null or below.data == null or p.altar_tier < Config.ENTRANCE2_TIER or vow.done_lately(_vow_world(), p.day) \
 			or not (vow.taken.is_empty() or Vow.of_day(vow.taken)):
 		return &""
 	var away: Suit = hud.chest.suit
@@ -3600,6 +3601,49 @@ func _watch_day_vow() -> void:
 		vow.begun = false
 		_vow_unsaved = true
 		hud.note(NamesKo.DAY_UNDECIDED, Config.NOTE_GOAL_MS)
+
+
+## Offline, as the game starts: who comes with empty hands into the world made now (Afresh) is told that his days count, and has what a new character starts
+## with. A run of his in another world is over by it; one in a world of this name, deleted since, was over already.
+func _begin_afresh() -> void:
+	if loaded != null or world_name.is_empty() or character == null or hud == null or player == null or _in_session():
+		return
+	if vow.afresh == world_name:
+		vow.afresh = ""
+		_vow_unsaved = true
+	if not Afresh.knows(character) or not Afresh.empty(character):
+		return
+	vow.afresh = world_name
+	_vow_unsaved = true
+	if player.inventory.count_of(Combat.class_weapon(player.class_id())) == 0:
+		give_start_weapon(player, true)
+	give_start_torches(player)
+	print("EVENSONG_AFRESH begun world=%s fewest=%d" % [world_name, vow.fewest])
+	hud.note(NamesKo.afresh_begun(), Config.NOTE_GOAL_MS)
+
+
+## That run, every tick: over in a session or in another world; done when the boss falls, on whatever day of the world it is.
+func _watch_afresh() -> void:
+	if vow.afresh.is_empty():
+		return
+	var why: String = NamesKo.AFRESH_SESSION if _in_session() else NamesKo.AFRESH_ELSEWHERE if vow.afresh != world_name else ""
+	if not why.is_empty():
+		vow.afresh = ""
+		_vow_unsaved = true
+		print("EVENSONG_AFRESH over")
+		hud.note(NamesKo.AFRESH_OVER.format({"why": why}), Config.NOTE_GOAL_MS)
+		return
+	var progress: WorldProgress = world_progress()
+	if progress == null or not Afresh.fell(progress):
+		return
+	var before: int = vow.fewest
+	var named: bool = vow.done_afresh(progress.day)
+	_vow_unsaved = true
+	print("EVENSONG_AFRESH done days=%d before=%d" % [progress.day, before])
+	Sfx.later(VOW_HEARD_AFTER[Config.AFRESH_BOSS], &"vow_kept")
+	if named:
+		hud.note(NamesKo.AFRESH_NAMED.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
+	hud.note(NamesKo.afresh_done(progress.day, before), Config.NOTE_GOAL_MS)
 
 
 ## The vow of the day `id` was kept: what it gives goes into the bag, or to his feet if that is full, and with it into the files.
@@ -4631,6 +4675,7 @@ func _guide_tick() -> void:
 	_watch_tomb()
 	_watch_tomb_vow(tomb_was)
 	_watch_day_vow()
+	_watch_afresh()
 	_note_procession()
 	_note_pack()
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:

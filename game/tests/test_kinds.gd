@@ -991,17 +991,13 @@ func _check_view() -> void:
 	var word: Feel.Number = feel.get_child(-1) as Feel.Number
 	var passed: int = feel.played.get(&"near_miss", 0)
 	check(passed == 1 and word != null and word.text == NamesKo.NEAR_MISS, "a blow dashed through: a spark and a word")
-	# Quality 12-11 (art review 9): the spark half size beside the body, not over it.
+	# Nothing says who struck: the whole star over the middle, the same every time (it chose a side by lot).
 	feel._frame = -1  # as on a new frame (the effects this one started would leave no room)
 	p.vitals.hp -= 1
 	Feel.player_hp(p, p.vitals.hp + 1, false, false)
-	var spark: Feel.Spark = null
-	for n: Node in feel.get_children():
-		if n is Feel.Spark:
-			spark = n as Feel.Spark
-	var dx: float = spark.position.x - p.sim_position.x if spark != null else INF
-	check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE)
-		and absf(dx) >= Feel.HURT_SIDE_PX - Config.FEEL_SCATTER_PX * Feel.HURT_SCALE - 1.0, "half size, beside the body (%.0f)" % dx)
+	var mark: Feel.Struck = feel.get_child(-1) as Feel.Struck
+	check(mark != null and mark.side == Vector2i.ZERO and not mark.oath and mark.start == (p.sim_position - Vector2(0, Feel.BODY_UP)).round()
+		and mark.region_rect.size == Feel.STAR.get_size() / Vector2(Feel.SPARK_GRID), "from no side: the whole star over the middle")
 	view.clear()
 	check(view.kinds_view == null, "cleared")
 

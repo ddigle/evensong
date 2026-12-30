@@ -45,8 +45,9 @@ extends RefCounted
 ##   there is one. Added after version 2 was fixed, so the number is the same: a build without it carries the key as it is. A name this
 ##   build has no item for is kept and written back, without a note; what cannot be an item's name is left out with one, never a refusal)
 ##   optional "deeds": {"names": ["<vow>", ...], "taken": {"vow": "<vow>", "world": "<world name>", "begun": <true|false>},
-##   "days": n, "today": {"world": "<world name>", "day": n}}  (Vow: the deeds
-##   his silver weapon goes by, the last one shown, and the one a boss was called back with; the vows of the day done in all, and where and on which day the last; written only when there is something. A name this
+##   "days": n, "today": {"world": "<world name>", "day": n}, "afresh": {"world": "<world name>"}, "fewest": n}  (Vow: the deeds
+##   his silver weapon goes by, the last one shown, and the one a boss was called back with; the vows of the day done in all, and where and on which day the last; the world he
+##   began in with empty hands, and the fewest days that ever took him, 1 up; written only when there is something. A name this
 ##   build has no vow for is kept and written back; what cannot be a name is left out with a note, never a refusal. Added like "stays")
 ##   optional "suit": {"world": "<world name>", "map": n, "x": n, "y": n, "at": {"weapon": ["<item id>", <chest slot>], "<part>": [...]}}  (Suit: the
 ##   chest the player's other set lies in and what of it in which slot, "" where nothing was worn; written only while there is one. The chest is asked
@@ -294,6 +295,10 @@ static func encode(c: Sheet) -> PackedByteArray:
 		deeds["days"] = c.vow.days
 	if not c.vow.day_world.is_empty():
 		deeds["today"] = {"world": c.vow.day_world, "day": c.vow.day_done}
+	if not c.vow.afresh.is_empty():
+		deeds["afresh"] = {"world": c.vow.afresh}
+	if c.vow.fewest > 0:
+		deeds["fewest"] = c.vow.fewest
 	if not deeds.is_empty():
 		root["deeds"] = deeds
 	if not c.bag_world.is_empty() and c.bag_map >= 0:
@@ -463,6 +468,7 @@ static func without_world(bytes: PackedByteArray, world: String) -> PackedByteAr
 	var had: bool = _erase_of(root, "place", world)
 	had = _erase_of(root, "bag", world) or had
 	var held: bool = _erase_of(deeds, "taken", world)
+	held = _erase_of(deeds, "afresh", world) or held
 	if _erase_of(deeds, "today", world) or held:
 		had = true
 		if deeds.is_empty():
@@ -754,6 +760,17 @@ static func _read_deeds(v: Variant, fitted: PackedStringArray) -> Vow:
 		if SaveStore.name_refusal(str(last.get("world", ""))).is_empty() and _whole(last.get("day"), 0, FIT_MAX):
 			out.day_world = str(last["world"])
 			out.day_done = _int(last["day"])
+		else:
+			dropped += 1
+	if deeds.has("afresh"):
+		var run: Dictionary = deeds["afresh"] if typeof(deeds["afresh"]) == TYPE_DICTIONARY else {}
+		if SaveStore.name_refusal(str(run.get("world", ""))).is_empty():
+			out.afresh = str(run["world"])
+		else:
+			dropped += 1
+	if deeds.has("fewest"):
+		if _whole(deeds["fewest"], 1, FIT_MAX):
+			out.fewest = _int(deeds["fewest"])
 		else:
 			dropped += 1
 	if dropped > 0:

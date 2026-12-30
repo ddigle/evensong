@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_every_kind()
 	_check_charges()
 	_check_pictures_and_sounds()
+	_check_struck_from()
 	await _check_fire_put_out()
 	await _check_newcomer()
 	await _check_wounded_comes_in()
@@ -173,6 +174,55 @@ static func same_things(a: Array, b: Array) -> String:
 		if x is Arena.Fire and (x.get("age") != y.get("age") or x.get("ticks") != y.get("ticks") or x.get("radius") != y.get("radius")):
 			return "%s aged %s/%s, drawn %s/%s" % [x.get("id"), x.get("age"), x.get("ticks"), y.get("age"), y.get("ticks")]
 	return ""
+
+
+# --- who struck -------------------------------------------------------------------------------------------------------
+
+## A client is not told who struck a player: from what it draws it tells the side of a knife, a leap, a charge and a bolt, as the host has them, late or not; two at
+## once from either side, fire under his feet and what is long over: nothing, and so his picture says no side.
+func _check_struck_from() -> void:
+	for lag: int in [0, 200]:
+		for kind: StringName in [HereticSim.KNIFE, HereticSim.HOUND, HereticSim.FLAGELLANT, HereticSim.CROSSBOW]:
+			for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var w: Wire = wire([], lag)
+				var p: Player = _player(w.host.data, CombatTest.feet(Vector2i(14, 12)))
+				w.players = [p]
+				var h: HereticSim = w.host.spawn_heretic(p.sim_position + Vector2(side) * (20.0 if kind == HereticSim.KNIFE else 60.0), kind)
+				var what: String = "a %s from %s, %d ms" % [kind, side, lag]
+				var dirs: Array[Vector2] = []
+				if check(_until_struck(w, p, h, dirs), "%s: strikes" % what):
+					var truly: Vector2i = Feel.side_of(p.sim_position - dirs[0] * Config.TILE, p.sim_position)  # a hound comes round
+					check(kind == HereticSim.HOUND or truly == side, "setup: from there (%s)" % truly)
+					check_eq(Feel.side_of(w.nc.struck_from(p.sim_position), p.sim_position), truly, "%s: told" % what)
+					for t: int in 30:
+						w.host.heretics.clear()
+						w.step()
+					check_eq(w.nc.struck_from(p.sim_position), Vector2.INF, "%s: half a second later nobody" % what)
+	var two: Wire = wire()
+	var q: Player = _player(two.host.data, CombatTest.feet(Vector2i(14, 12)))
+	two.players = [q]
+	for off: float in [-20.0, 20.0]:
+		two.host.spawn_heretic(q.sim_position + Vector2(off, 0), HereticSim.KNIFE)
+	check(_until_struck(two, q) and two.nc.struck_from(q.sim_position) == Vector2.INF, "two knives, either side of him: no side")
+	var burnt: Wire = wire()
+	var b: Player = _player(burnt.host.data, CombatTest.feet(Vector2i(14, 12)))
+	burnt.players = [b]
+	burnt.host.spawn_heretic(b.sim_position + Vector2(20, 0), HereticSim.KNIFE).stun_ticks = 600
+	burnt.host._lay_fire(b.sim_position, 4)
+	check(_until_struck(burnt, b) and burnt.nc.struck_from(b.sim_position) == Vector2.INF, "fire under him, a dazed knife beside: no side")
+
+
+## Until `p` lost HP and the client has the host's next word after it. `dirs` takes the way `h` struck.
+func _until_struck(w: Wire, p: Player, h: HereticSim = null, dirs: Array[Vector2] = []) -> bool:
+	for t: int in 400:
+		w.step()
+		if p.vitals.hp < Config.PLAYER_HP_MAX:
+			if h != null:
+				dirs.append(h.attack_dir)
+			for late: int in w.behind + 3:
+				w.step()
+			return true
+	return false
 
 
 # --- every kind as the host has it ------------------------------------------------------------------------------------

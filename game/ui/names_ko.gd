@@ -511,11 +511,12 @@ const CALL_SHARE_LEFT: String = "{class}의 몫이 {boss}가 섰던 자리에 �
 
 ## The vows (Vow; docs/design/gear-late.md). PROVISIONAL, every word: the name a deed gives the weapon and what the vow asks.
 const VOWS: Dictionary[StringName, String] = {&"few_wounds": "온전한", &"stepped_aside": "비켜선", &"short_night": "재빠른",
-	&"dry_flask": "목마른", &"remembers_iron": "소박한", &"unburied": "살아 나온", &"worn_in": "길든", &"unchanging": "변함없는"}
+	&"dry_flask": "목마른", &"remembers_iron": "소박한", &"unburied": "살아 나온", &"worn_in": "길든", &"unchanging": "변함없는", &"empty_handed": "빈손의", &"unstopped": "거침없는"}
 const VOW_ASKS: Dictionary[StringName, String] = {
 	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "{seconds}초 안에, 아슬아슬하게 {near}번 비키고 이기기",
 	&"short_night": "{seconds}초 안에 이기기", &"dry_flask": "병과 음식 없이, {blows}번까지만 맞고 이기기", &"remembers_iron": "철 장비만 지니고, {blows}번까지만 맞고 이기기",
-	&"unburied": "방을 나서지 않고, {blows}번까지만 맞고 이기기", &"worn_in": "오늘의 차림을 {days}번 해내기", &"unchanging": "오늘의 차림을 {days}번 해내기"}
+	&"unburied": "방을 나서지 않고, {blows}번까지만 맞고 이기기", &"worn_in": "오늘의 차림을 {days}번 해내기", &"unchanging": "오늘의 차림을 {days}번 해내기",
+	&"empty_handed": "빈손으로 새 월드에서 {boss} 이기기", &"unstopped": "빈손으로 새 월드에서 {most}일 안에 {boss} 이기기"}
 const VOW_ROW: String = "다짐 · %s"
 const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 다시 못 겁니다"
@@ -554,6 +555,19 @@ const DAY_KEPT: String = "오늘의 차림을 해냈습니다 · {gives} 하나"
 const DAY_KEPT_FULL: String = "오늘의 차림을 해냈습니다 · {gives} 하나를 발밑에 두었습니다"
 const DAY_UNDECIDED: String = "끝까지 싸우지 않아 세지 않았습니다 · 오늘의 차림은 그대로"
 const DAY_LET_GO: String = "오늘의 차림은 풀렸습니다"
+## Begun again with empty hands (Afresh), every word PROVISIONAL.
+const AFRESH_BEGUN: String = "빈손으로 {boss} 이기기까지의 날을 셉니다 · 다른 월드나 세션에 들면 끝납니다"
+const AFRESH_OVER: String = "빈손으로 다시가 끝났습니다 · {why}"
+const AFRESH_ELSEWHERE: String = "다른 월드에 들었습니다"
+const AFRESH_SESSION: String = "세션에 들었습니다"
+const AFRESH_DONE: String = "빈손으로 {n}일 만에 {boss} 이겼습니다"
+const AFRESH_FASTER: String = " · 전 기록 {before}일"
+const AFRESH_SLOWER: String = " · 가장 빠른 기록 {before}일"
+const AFRESH_NAMED: String = "은 무기의 새 이름: {weapon}"
+const AFRESH_NOW: String = "빈손으로 {n}일째"
+const AFRESH_FEWEST: String = "가장 빠른 기록 {n}일"
+const AFRESH_OFFER: String = "빈손으로 들어가면 {boss} 이기기까지의 날을 셉니다"
+const AFRESH_OFFER_AGAIN: String = "빈손으로 들어가면 날을 셉니다 · 가장 빠른 기록 {n}일"
 const DEED_DONE: String = "지킨 다짐: {asks}."
 const DEED_OTHERS: String = "다른 이름: %s"
 const VOW_KEPT: String = "다짐을 지켰습니다 · 은 무기의 새 이름: {weapon}"
@@ -564,8 +578,27 @@ static func vow_asks(id: StringName, class_id: String) -> String:
 		return "%s %s" % [_day_how(id, class_id), DAY_FIGHTS[Vow.boss_of(id)]]
 	var asks: String = VOW_ASKS.get(id, "")
 	var days: Variant = Config.DAY_NAMES.find_key(id)
-	return asks.format({"days": days if days != null else 0, "blows": Vow.number(id, "blows", class_id), "near": Vow.number(id, "near", class_id),
+	return asks.format({"boss": _afresh_boss(), "most": Config.AFRESH_NAMES.get(id, 0), "days": days if days != null else 0, "blows": Vow.number(id, "blows", class_id), "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE})
+
+
+## The boss of Afresh, as what is beaten.
+static func _afresh_boss() -> String:
+	return "성자를" if Config.AFRESH_BOSS == Config.CALL_SAINT else "지도자를"
+
+
+static func afresh_begun() -> String:
+	return AFRESH_BEGUN.format({"boss": _afresh_boss()})
+
+
+## It was done on day `n`; `before`: the fewest days till then (0: the first time).
+static func afresh_done(n: int, before: int) -> String:
+	return (AFRESH_DONE + ("" if before == 0 or n == before else AFRESH_FASTER if n < before else AFRESH_SLOWER)).format({"n": n, "boss": _afresh_boss(), "before": before})
+
+
+## Under the new world's name, for one who may begin so: what it is; who has done it reads his record.
+static func afresh_offer(fewest: int) -> String:
+	return (AFRESH_OFFER if fewest == 0 else AFRESH_OFFER_AGAIN).format({"boss": _afresh_boss(), "n": fewest})
 
 
 ## The line under the boss's bar while a vow holds: its name and how it stands in fight `r` of the player with node instance id `who`.
