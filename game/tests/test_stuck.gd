@@ -17,6 +17,7 @@ var _none: Array[Player] = []
 func run() -> Array[String]:
 	_check_walls()
 	_check_ground()
+	_check_standing()
 	_check_not()
 	_check_foes()
 	_check_many()
@@ -104,6 +105,30 @@ func _check_ground() -> void:
 
 
 ## What it hit has it no more, nor what no arrow stands in; a bolt of light leaves nothing.
+## Its own picture for the ground: whichever way it flew it leans, whole within its cell, its foot where _lay puts it, with gaps between its barbs.
+func _check_standing() -> void:
+	var im: Image = Stuck3D.standing().get_image()
+	var side: int = int(Stuck3D.SIDE)
+	for k: int in ShotArt.DIRS:
+		var out: Vector2 = -Vector2.from_angle(TAU * k / ShotArt.DIRS)
+		var foot: Vector2i = Vector2i.ONE * (side / 2) - Vector2i((out * Stuck3D.BACK).round())
+		for row: int in 2:
+			var feathers: int = 0
+			var cut: bool = false
+			for y: int in side:
+				for x: int in side:
+					var c: Color = im.get_pixel(k * side + x, row * side + y)
+					if c.a < 1.0:
+						continue
+					cut = cut or mini(x, y) == 0 or maxi(x, y) == side - 1
+					if c in (Stuck3D.FEATHERS_FOE if row == 1 else Stuck3D.FEATHERS):
+						feathers += 1
+			check(not cut and feathers == 12, "column %d, row %d: three pairs of barbs, whole in its cell (%d)" % [k, row, feathers])
+			check(im.get_pixel(k * side + foot.x, row * side + foot.y).is_equal_approx(Stuck3D.WOOD[0]), "column %d: it goes in where it is put" % k)
+	var under: Vector2i = Vector2i(8 * side + side / 2, side / 2 + int(Stuck3D.BACK))
+	check(im.get_pixelv(under).a == 1.0 and im.get_pixelv(under + Vector2i(0, -10)).a < 1.0, "one that points straight at us leans too")
+
+
 func _check_not() -> void:
 	_setup()
 	var h: HereticSim = _a.spawn_heretic(C.feet(HERE + Vector2i(4, 0)))

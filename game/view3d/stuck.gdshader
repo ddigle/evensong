@@ -5,10 +5,9 @@ render_mode cull_disabled, shadows_disabled, depth_draw_never, specular_disabled
 // instance turns), how much of it is there, how light it is, and how far from its middle toward its point it shows (px): the rest is in what it struck.
 const float ENEMY = 32.0;
 const float STANDS = 64.0;    // from here on Stuck3D.standing()'s
-const float CELL = 19.0;    // px, the instance's side
+const float CELL = 27.0;    // px, the instance's side
 const float ARROW_CELL = 17.0;
 const float ENEMY_CELL = 16.0;
-const float STANDS_LINE = 0.7;    // how much is left in the ground of the dark line round it: only what one can touch has all of it, and these are the floor's
 uniform sampler2D standing : source_color, filter_linear, repeat_disable;
 uniform sampler2D arrows : source_color, filter_linear, repeat_disable;
 uniform sampler2D enemy : source_color, filter_linear, repeat_disable;
@@ -53,12 +52,11 @@ void fragment() {
 	} else {
 		c = textureLod(arrows, (px + vec2(own.x * ARROW_CELL, 0.0)) / vec2(textureSize(arrows, 0)), 0.0);
 	}
-	if (c.a < 0.5) {
+	if (c.a < (stands_in ? 0.1 : 0.5)) {
 		discard;
 	}
-	float line = stands_in && max(c.r, max(c.g, c.b)) < 0.03 ? STANDS_LINE : 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 0.75, 0.66, 0.0)).xyz);    // as card.gdshader's, however it is turned
 	ALBEDO = c.rgb * own.z * under_clouds(stands);
 	EMISSION = c.rgb * own.z * zone_light(stands);
-	ALPHA = own.y * line * (1.0 - textureLod(signs, (floor(behind) + 0.5 - flat_at) / flat_size, 0.0).a);
+	ALPHA = own.y * (stands_in ? c.a : 1.0) * (1.0 - textureLod(signs, (floor(behind) + 0.5 - flat_at) / flat_size, 0.0).a);
 }
