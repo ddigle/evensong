@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films what lay over each other in the village before (tools/desk-check/day found it): two who ask for the same thing, one note for both; two spoken to one
 ## after the other before the altar in the evening, one bubble; three creatures side by side, one name. For list.txt:
-##   script|film.gd|--map=new --seed=8 --time=9000 --test-altar-tier=2 --test-collection=5 --test-no-spawns --test-no-creatures
+##   script|film.gd|--map=new --seed=8 --time=21000 --test-altar-tier=2 --test-collection=5 --test-no-spawns --test-no-creatures
 ## Pictures: OUT/overlap_<notes_one | notes_some | notes_whole | bubbles_first | bubbles_next | names>.png
 
 var main: Main
