@@ -202,6 +202,8 @@ const BOSS_FILL: Color = Color8(0xc8, 0x32, 0x1f)
 ## 2-3 (offline): the time-of-day mark right of the HP bar (TIME_MARK px square): a gold sun by day, a half sun at dusk and dawn, an ivory
 ## moon at night.
 const TIME_MARK: int = 5
+## Where the bars at the top left and that mark end: no note's plate comes nearer the left.
+const BARS_END: int = BAR_AT.x + HP_BAR.x + 4 + TIME_MARK + 2
 const TIME_SUN: Color = Color8(0xf4, 0xc9, 0x5d)     # §4 faith gold
 const TIME_MOON: Color = Color8(0xef, 0xe3, 0xc6)    # §4 faith ivory
 const BOSS_LOST: Color = Color8(0x2a, 0x08, 0x08)
@@ -480,10 +482,31 @@ func show_next_step(words: String, key: String = "", hint: String = "") -> void:
 		_redraw_soon()
 
 
+## How the vow on the tomb's root stands (Main._watch_tomb_vow; NamesKo.vow_now; "" = none, or he is not in its room). No boss's bar is there to stand
+## under (vow_line): it has the next step's place, which waits meanwhile.
+var tomb_line: String = ""
+
+
+func tomb_line_shown() -> bool:
+	return not tomb_line.is_empty() and _top_middle_free()
+
+
+func tomb_line_at() -> Vector2i:
+	return next_step_at(UiText.width(tomb_line))
+
+
+func _draw_tomb_line() -> void:
+	if not tomb_line_shown():
+		return
+	var at: Vector2i = tomb_line_at()
+	canvas.draw_rect(Rect2(note_plate(at, tomb_line, true)), Color(FILL, REFUSED_PLATE))
+	UiText.draw(canvas, at, tomb_line, UiText.GOLD)
+
+
 ## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps, or a won fight's record (the top middle is theirs), nor
 ## while the local player is down or dead.
 func next_step_shown() -> bool:
-	return not next_step.is_empty() and _top_middle_free()
+	return not next_step.is_empty() and tomb_line.is_empty() and _top_middle_free()
 
 
 func _top_middle_free() -> bool:
@@ -510,7 +533,8 @@ func below_notes(x: int, w: int, y: int, h: int) -> int:
 	if _panel_top_right():
 		return y
 	var at: Vector2i = notes_at()
-	for text: String in _note_texts:
+	var rows: PackedStringArray = note_rows()[0]
+	for text: String in rows:
 		if at.y < y + h and at.y + UiText.LINE + 1 > y and at.x - UiText.width(text) - 2 <= x + w:
 			y = at.y + UiText.LINE + 2
 		at.y += UiText.LINE + 1
@@ -549,6 +573,8 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_UNPAUSED and _paused_at >= 0:
 		var by: int = Time.get_ticks_msec() - _paused_at
 		_paused_at = -1
+		if hover_point != NOWHERE and not Pad.on:
+			hover_point = canvas.get_local_mouse_position()  # it has moved over the menu, and this heard nothing of it
 		for i: int in _note_until.size():
 			_note_until[i] += by
 		_held_until += by
@@ -972,6 +998,8 @@ func pin_line() -> PackedStringArray:
 ## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step and the notes.
 func pin_at(w: int) -> Vector2i:
 	var y: int = NEXT_STEP_TOP
+	if tomb_line_shown():
+		y = tomb_line_at().y + UiText.LINE + 2
 	if next_step_shown():
 		y = next_step_at(_next_step_width()).y + next_step_rows() * (UiText.LINE + 1) + 1
 	var x: int = (view_size().x - w) / 2
@@ -1143,17 +1171,17 @@ func notes_at() -> Vector2i:
 	return at
 
 
-## The notes' lines as they are drawn and which note each is of: beside a panel in the top right corner a long one goes on in the next row, before
-## the panel (its last words, what to do, were behind it).
+## The notes' lines as they are drawn and which note each is of. A long one goes on in the next row: beside a panel in the top right corner before
+## the panel (its last words, what to do, were behind it), else before the bars at the top left (it lay over the HP).
 func note_rows() -> Array:
 	var rows: PackedStringArray = []
 	var of: PackedInt32Array = []
-	var room: int = 0
+	var room: int = note_room(view_size())
 	if _panel_top_right():
 		var panel: Rect2i = CollectionPanel.panel_rect_for(view_size()) if collection.is_open() else crafting.panel_rect()
 		room = maxi(panel.position.x - 4 - 2 * NOTE_PAD, 60)
 	for i: int in _note_texts.size():
-		for line: String in (UiText.wrap(_note_texts[i], room) if room > 0 else PackedStringArray([_note_texts[i]])):
+		for line: String in UiText.wrap(_note_texts[i], room):
 			rows.append(line)
 			of.append(i)
 	return [rows, of]
@@ -1169,6 +1197,11 @@ static func centre_stack_end(boss: bool = false, bag: bool = false) -> int:
 ## Playtest night-7: the down block's height at most (its line, the bleed, revive and give-up bars, the help line).
 static func down_block_tall() -> int:
 	return 2 * UiText.LINE + 2 + 3 * (DOWN_BAR.y + 3) + REVIVE_GAP + 4
+
+
+## The px a note's row may be wide with no panel open (note_rows).
+static func note_room(view: Vector2i) -> int:
+	return view.x - 4 - NOTE_PAD - BARS_END
 
 
 ## Playtest 12-11: the dark plate behind a note whose line starts at `at` (its top; the right end, or with `left` the left end).
@@ -1371,9 +1404,9 @@ func card_now() -> InfoCard.Content:
 	if Rect2(worn.named()).has_point(hover_point):
 		return InfoCard.of_names(vow, worn._weapon, player.class_id())
 	if crafting.is_open():
-		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise", "call"])
+		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "move", "raise", "call"])
 	if shop.is_open():
-		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who()), slot, ["buy"]) if shop.shop != null else null
+		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who(), shop.day), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
 	return InfoCard.of_gear(held, inventory, _who()) if held != null else null
 
@@ -1437,8 +1470,7 @@ func _refresh_card() -> void:
 	var picked: Vector2i = Vector2i(crafting.selected, shop.selected)
 	if picked != _selected_seen:
 		_selected_seen = picked
-		if hovered_slot() >= 0:
-			hover_point = NOWHERE
+		hover_point = NOWHERE  # whatever slot lies under a mouse that rests: the row's card, not the skill's or the armour's
 	var c: InfoCard.Content = card_now()
 	if _subject(c) != _refused_on:
 		_refused_until = 0
@@ -1453,7 +1485,7 @@ func _refresh_card() -> void:
 		return
 	var view: Vector2i = view_size()
 	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
-	if skill_slot_at(hover_point) >= 0:
+	if skill_slot_at(hover_point) >= 0 and not collection.is_open():  # there the card is the entry's
 		# playtest 12-11: a skill's card stands over the skill row (its line too), its right edge at the view's margin
 		var x: int = mini(skill_slot_origin(0, hotbar, view).x, view.x - InfoCard.MARGIN - InfoCard.WIDTH)
 		card.show_content(c, Vector2i(x, skill_text_at(hotbar, view).y - skill_text_lift(hotbar, view) - SKILL_CARD_GAP), false)
@@ -1502,7 +1534,7 @@ func prayer_key() -> String:
 
 ## M12a: what the boss bar shows (redrawn when it changes).
 func boss_key() -> String:
-	return "%d/%d/%s/%s/%s/%s" % [boss_fill(boss_ratio), boss_phase, boss_exposed, boss_saint, boss_warded, vow_line]
+	return "%d/%d/%s/%s/%s/%s" % [boss_fill(boss_ratio), boss_phase, boss_exposed, boss_saint, boss_warded, vow_line + tomb_line]
 
 
 ## Under the bar: how the vow taken with the call stands (NamesKo.vow_now; "" = none, or broken).
@@ -1873,6 +1905,7 @@ func _draw_hud() -> void:
 	_draw_prayer_lamps()  # M10-fix
 	_draw_boss_bar()  # M12a
 	_draw_next_step()  # playtest: guide
+	_draw_tomb_line()
 	_draw_pin()
 	_draw_first_keys()
 	_draw_text()  # 2-1a

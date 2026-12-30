@@ -1029,6 +1029,7 @@ const MERCHANT_BLOCKS: bool = true
 ## than its materials (the armour's 2 iron + 1 copper: 2 x 10 + 8 < 30). ● R116: a few element crystals, for the wizard's part, at the end. PROVISIONAL
 ## (docs/design/gear.md 5): one of each a restock and 20 apiece, so an enchant (ELEMENT_CRYSTALS of one element) is two of his restocks and 40, a
 ## holy water's price: dearer than a gather, which gives an iron ore tile's crystal one time in four and an elite's always. He buys none back.
+## ● docs/design/spine.md (R113): silver ore, 3 a restock for 30, at the end and once the saint is dead (SHOP_AFTER_SAINT). He buys none back either.
 const SHOP_SELLS: Array = [
 	[&"potion_healing", 12, 3],
 	[&"potion_buff", 12, 3],
@@ -1047,7 +1048,11 @@ const SHOP_SELLS: Array = [
 	[&"crystal_fire", 20, 1],
 	[&"crystal_ice", 20, 1],
 	[&"crystal_earth", 20, 1],
+	[&"ore_silver", 30, 3],
 ]
+## ● docs/design/spine.md (R113 "성자를 잡은 뒤"): of SHOP_SELLS, what he has only in a world whose corrupted saint is dead (Shop.sells_now). Until then
+## his panel does not show it, so these are the table's last rows (tests/test_shop.gd).
+const SHOP_AFTER_SAINT: Array[StringName] = [&"ore_silver"]
 ## PROVISIONAL (● R11 "성능 상한" read as no high grade): the grade the shop's graded items (the potions) come in: COMMON
 ## (ItemDB.Grade.COMMON = 1).
 const SHOP_GRADE: int = 1
@@ -1583,7 +1588,8 @@ const STACK_SNARE: int = 20
 ## (docs/design/life.md 1 and 3). `pic`: the item's or the skill's icon it shows (else that of `what`). `left`: what the world may run out of
 ## (Collection.settle: a world with none left has the row, whatever was counted). `at`: the only map where it is counted; it lies behind the altar's
 ## tier `tier` - 1 (Collection.shut). Each class has one such of its second tier's two, a trip or two long: the fifth row lights its benefit.
-## The rows' numbers are what files and messages hold: new ones go at the end.
+## The rows' numbers are what files and messages hold: new ones go at the end. Counted for two of them: a channel beside a broken shrine takes 116 tiles
+## (PURIFY_SEAL_RADIUS_TILES), a holy burst three of the pools of one breath of the saint's (Breath): no row is to be full after one or two of those.
 const COLLECTION_ENTRIES: Array = [
 	{"id": &"hunt_hare", "page": "", "tier": 1, "unit": "creature", "how": "hunt", "what": &"hare", "count": 1},
 	{"id": &"hunt_deer", "page": "", "tier": 1, "unit": "creature", "how": "hunt", "what": &"deer", "count": 1},
@@ -1593,7 +1599,7 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"first_hide_fine", "page": "archer", "tier": 1, "unit": "resource", "how": "item", "what": &"hide_fine", "count": 1},
 	{"id": &"first_rare_essence", "page": "archer", "tier": 1, "unit": "achievement", "how": "deed", "what": &"capture", "count": 3, "pic": &"snare"},
 	{"id": &"hunted_ten", "page": "", "tier": 1, "unit": "achievement", "how": "kills", "what": &"", "count": 10, "pic": &"meat"},
-	{"id": &"paladin_purify", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"purify", "count": 100, "pic": &"holy_water",
+	{"id": &"paladin_purify", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"purify", "count": 200, "pic": &"holy_water",
 		"left": &"corruption"},
 	{"id": &"paladin_taunt", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"taunt", "count": 30, "pic": &"taunt"},
 	{"id": &"paladin_elite", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3, "pic": &"sword_t1"},
@@ -1621,7 +1627,7 @@ const COLLECTION_ENTRIES: Array = [
 		"at": MAP_DUNGEON2},
 	{"id": &"miner_pillar", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"pillar", "count": 3, "pic": &"rockfall"},
 	{"id": &"miner_root", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"root", "count": 10, "pic": &"upheaval", "at": MAP_DUNGEON2},
-	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 15, "pic": &"evening_bell"},
+	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 30, "pic": &"evening_bell"},
 	{"id": &"cleric_deep_heal", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"heal", "count": 500, "pic": &"blessing",
 		"at": MAP_DUNGEON2},
 	{"id": &"herbalist_reap", "page": "herbalist", "tier": 2, "unit": "resource", "how": "deed", "what": &"reap", "count": 40, "pic": &"seed_healing"},
@@ -1639,13 +1645,19 @@ const COLLECTION_TEST_ENTRIES: Array = [
 const COLLECTION_LOOK_TICKS: int = 60
 const NET_COLLECTION_COUNT_TICKS: int = 60
 ## PROVISIONAL (game-concept §4 ● scopes 특정 클래스 / 전체 클래스 / 월드; thresholds and effects are not in the docs): how many entries light each
-## of the three benefits (of every page for the last two). &"class": of COLLECTION_CLASS's own page (docs/design/spine.md 41: five); its arrows (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
-## rounded to nearest, at least 1. &"all": +COLLECTION_DEFENCE armour defence for everyone, also with no armour on, where Gear.after_armor
+## of the three benefits (of every page for the last two). &"class": of each class's own page (docs/design/spine.md 41: five), what NamesKo.BENEFITS
+## says (docs/design/life.md 3; Collection.boon): the arrows of COLLECTION_CLASS (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
+## rounded to nearest, at least 1; no blow breaks the paladin's purification but the one that fells him; the miner's ground slam strikes the rock within
+## COLLECTION_QUAKE_PX of his feet as his pickaxe does; the cleric's heal puts out the fires and pools within COLLECTION_DOUSE_PX of whom it heals; the
+## herbalist's watering can and sickle reach the tiles left and right of the one they are for. &"all": +COLLECTION_DEFENCE armour defence for everyone, also with no armour on, where Gear.after_armor
 ## applies defence. &"world": the merchant restocks every COLLECTION_RESTOCK_TICKS of game time, not SHOP_RESTOCK_TICKS (the clock already
 ## running is kept, so one past the new time restocks on the next tick); Collection.world_benefit is what M12 can read.
 const COLLECTION_BENEFITS: Dictionary[StringName, int] = {&"class": 5, &"all": 5, &"world": 8}
 const COLLECTION_CLASS: String = "archer"
 const COLLECTION_ARROW_PCT: int = 10
+## PROVISIONAL (life.md 3 names no distance): the slam's own reach (SKILLS &"ground_slam" "radius_px") and the holy burst's (&"holy_burst").
+const COLLECTION_QUAKE_PX: float = 40.0
+const COLLECTION_DOUSE_PX: float = 24.0
 const COLLECTION_DEFENCE: int = 1
 const COLLECTION_RESTOCK_TICKS: int = 7 * 60 * 60
 ## PROVISIONAL (○ gameplay-design §3.4 "아처 전용 도구(올가미·덫)"; ● game-concept §4 the rare material is required for specific gear; recipes are
@@ -1794,13 +1806,15 @@ const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 ## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
 ## the time only keeps him from dashing about a leader he does not strike. The saint's: 60 fights a class, the thief too, by a bot that walks round his
 ## pools: the time is the fastest third's in silver; without a bottle, or in iron, the blows are what is hard (each half second in burning ground is
-## one): the number nearest one fight in three, 28 to 42 % of them.
+## one): the number nearest one fight in three, 28 to 42 % of them. The tomb's (its "boss" TOMB_ROOT, the fight from the tomb's opening on): the number
+## nearest one fight in three of 17 a class, in silver (24 to 41 %; the archer's 12, one more would be 53).
 const VOWS: Dictionary[StringName, Dictionary] = {
 	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
 	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60},
 	&"short_night": {"boss": CALL_SAINT, "ticks": 100 * 60},
 	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 2},
-	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3}}
+	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3},
+	&"unburied": {"boss": TOMB_ROOT, "blows": 2}}
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50
@@ -1810,7 +1824,8 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}},
 	&"short_night": {"cleric": {"ticks": 88 * 60}, "miner": {"ticks": 98 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 98 * 60}},
 	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
-	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}}}
+	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}},
+	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 3}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -2054,6 +2069,8 @@ const TOMB_REWARD: Array = [[&"ore_silver", 4], [ANY_CRYSTAL, 1], [ANY_CRYSTAL, 
 ## PROVISIONAL (○ docs/design/gear-late.md, 빈 무덤): the crystals that bring an empty one back (Tomb.renew): two more than come out of it, the reward's and
 ## its elite root's.
 const TOMB_CRYSTALS: int = 5
+## The tomb's root, brought back at the relic bench with a vow on the fight for it (VOWS, Crafting.Recipe.tomb).
+const TOMB_ROOT: StringName = &"tomb_root"
 const TOMB_LIGHT_RADIUS_PX: int = 40
 const TOMB_LIGHT_ENERGY: float = 0.6
 ## PROVISIONAL (○ docs/design/foes.md, 다음 발굴): the saint's breath (Breath) in the second dungeon while it sleeps: the first BREATH_FIRST_TICKS after somebody
@@ -2948,6 +2965,17 @@ const SHAKE_NEAR_PX: float = 240.0
 ## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes and (its own hit) the local player's pose holds
 ## for this many view syncs (one a tick: about 67 ms).
 const HITSTOP_TICKS: int = 4
+## PROVISIONAL (12-30): what a blow of the player's own weighs, by HereticSim.Struck: the shake as it hits and as it kills; for how many ticks the foe
+## shudders, and his pose holds (0: his hands are elsewhere, the foe alone tells it); how far one it kills slides (px, Fall). Under a trauma of 0.4 every shake
+## is a px either way (SHAKE_MAX_PX): it is the length that tells them apart. A basic blow, then keys 1 and 2, R, and the choice skill the heaviest (its picture
+## shakes the ground besides, CastFx). Of several foes in one tick the strongest alone, but by hand (those that hold his pose) up to what a kill shakes.
+const BLOW_WEIGHTS: Dictionary[HereticSim.Struck, Array] = {
+	HereticSim.Struck.BY_HAND: [SHAKE_OWN_HIT, SHAKE_OWN_KILL, 4, 4, 10.0],
+	HereticSim.Struck.AFAR: [0.15, 0.2, 8, 0, 10.0],
+	HereticSim.Struck.HAND_SKILL: [0.4, 0.52, 8, 6, 12.0],
+	HereticSim.Struck.AFAR_SKILL: [0.22, 0.27, 10, 0, 12.0],
+	HereticSim.Struck.SIGNATURE: [0.4, 0.5, 12, 0, 14.0],
+	HereticSim.Struck.CAST: [0.45, 0.55, 14, 0, 15.0]}
 ## PROVISIONAL (2-1a): "its own hit" (no client learns who hit whom): the foe is within OWN_HIT_REACH_PX of the local
 ## player whose swing landed at most OWN_HIT_TICKS ago.
 const OWN_HIT_REACH_PX: float = 40.0

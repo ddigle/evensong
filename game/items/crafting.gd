@@ -99,6 +99,8 @@ const WHY_CALL_PAID: String = "this class has paid for the boss already"
 const WHY_CALL_AWAKE: String = "the boss is awake"
 const WHY_ROOM_TAKEN: String = "someone is in the boss's room"
 const WHY_ROOM_BUILT: String = "something is built where the boss or a pillar stands"
+## The tomb is not empty: its root waits, or is fought.
+const WHY_ROOT_WAITS: String = "the tomb is shut or fought over"
 ## Why a call is refused that a guest cannot see for itself, in the order a word of its host names them (NetProtocol.Note.CALL_REFUSED: append only).
 const CALL_WHYS: Array[String] = [WHY_ROOM_TAKEN, WHY_ROOM_BUILT, WHY_CALL_AWAKE, WHY_CALLED, WHY_CALL_PAID]
 const WHY_TIER_LOW: String = "the altar is below this relic's tier"
@@ -118,6 +120,8 @@ class Ingredient:
 	var or_finer: bool = false
 	## R89: an enchant's gear: the worn piece does too, and it is not taken: it stays where it is, changed (Recipe.enchants).
 	var stays: bool = false
+	## Of the crystals the kind the bag has most of first, as at the tomb itself (Element.spare).
+	var spares: bool = false
 
 	func _init(p_item: StringName, p_count: int, p_grade: int = -1) -> void:
 		item = p_item
@@ -150,6 +154,10 @@ class Recipe:
 	func enchants() -> bool:
 		return not inputs.is_empty() and inputs[0].stays
 
+	## An enchant whose element comes off an older piece (its second input, which stays too, plain) and takes no crystals.
+	func moves() -> bool:
+		return enchants() and inputs.size() == 2 and inputs[1].stays
+
 	func allows(class_id: String) -> bool:
 		return classes.is_empty() or classes.has(class_id)
 
@@ -160,6 +168,8 @@ class Recipe:
 	var call: StringName = &""
 	## The vow it is called back with (Vow; &"" = none). The panel shows such a row only where Main lets it be taken (CraftingPanel.vows).
 	var vow: StringName = &""
+	## It brings the root of the empty tomb back, as crystals do at the tomb itself (Tomb.renew), with `vow` on the fight. It outputs no item.
+	var tomb: bool = false
 
 	## M12a: an upgrade (the altar's tier), no item out.
 	func is_upgrade() -> bool:
@@ -206,7 +216,8 @@ class Outcome:
 	var item: StringName = &""
 	var count: int = 0
 	var grade: int = 0
-	## 2-3 (Recipe.cleanses): the surface's corrupted tiles that go clean with the raise, and the edits that clean them.
+	## 2-3 (Recipe.cleanses): the surface's corrupted tiles that go clean with the raise, and the edits that clean them (Recipe.tomb: those that shut
+	## the tomb again, on its own map).
 	var cleansed: Array[Vector2i] = []
 	var edits: Array[EditLog.WorldEdit] = []
 	## How many of the inputs came out of storage chests (chests_near).
@@ -288,11 +299,19 @@ static func _build_chain() -> void:
 				i.grade = ItemDB.Grade.COMMON
 				i.or_finer = true
 	for vow: StringName in Config.VOWS:  # after everything: a CRAFT index keeps its meaning
+		if Vow.boss_of(vow) == Config.TOMB_ROOT:
+			_add_rows([["relic", Config.TOMB_ROOT, 1, [[Element.CRYSTALS, Config.TOMB_CRYSTALS]]]])
+			_recipes[-1].inputs[0].spares = true
+			_recipes[-1].tomb = true
+			_recipes[-1].vow = vow
+			_recipes[-1].id = vow
+			continue
 		var plain: int = _recipes.find_custom(func(r: Recipe) -> bool: return r.call == Vow.boss_of(vow) and r.vow.is_empty())
 		_add_rows([Config.CALL_RECIPES[Config.CALL_RECIPES.find_custom(func(row: Array) -> bool: return row[1] == _recipes[plain].call)]])
 		_recipes[-1].call = _recipes[plain].call
 		_recipes[-1].vow = vow
 		_recipes[-1].id = vow
+	_add_moves(Element.gear().filter(func(id: StringName) -> bool: return not Config.THIEF_GEAR.has(id)))
 	if ItemDB.trial():
 		_build_blades()
 
@@ -310,6 +329,7 @@ static func _build_blades() -> void:
 		var mend: Recipe = _recipes[_recipes.find_custom(func(r: Recipe) -> bool: return r.repair == Config.THIEF_GEAR[id])]
 		_add_repair(id, mend.inputs[0].item, mend.inputs[0].count)
 	_add_enchants(better)
+	_add_moves(better)
 
 
 ## The item table changed (ItemDB.set_trial): the rows are made anew.
@@ -336,6 +356,34 @@ static func _add_enchants(pieces: Array[StringName]) -> void:
 			r.inputs.append(piece)
 			r.inputs.append(Ingredient.new(Element.crystal(element), Config.ELEMENT_CRYSTALS))
 			_recipes.append(r)
+
+
+## An element off an older piece onto the one that takes its place, at the magic circle, anyone's: a row per pair of `pieces` (Gear.follows) and
+## element. Only onto a plain piece, so nothing is lost but where the element was; a broken one has none to give (Gear.wear).
+static func _add_moves(pieces: Array[StringName]) -> void:
+	for better: StringName in pieces:
+		for worse: StringName in pieces:
+			if not Gear.follows(better, worse):
+				continue
+			for element: StringName in Element.ALL:
+				var r: Recipe = Recipe.new()
+				r.station = CIRCLE
+				r.output = Element.variant(better, element)
+				r.id = StringName("%s_from_%s" % [r.output, worse])
+				for id: StringName in [better, Element.variant(worse, element)]:
+					var piece: Ingredient = Ingredient.new(id, 1)
+					piece.stays = true
+					r.inputs.append(piece)
+				_recipes.append(r)
+
+
+## The row that would put an element of a piece `inv` has onto a new, plain `item` (null: none).
+static func move_to(item: StringName, inv: Inventory) -> Recipe:
+	for r: Recipe in recipes_for(CIRCLE):
+		var old: ItemStack = Gear.to_enchant(inv, r.inputs[1].items()) if r.moves() and r.inputs[0].item == item else null
+		if old != null and not old.broken():
+			return r
+	return null
 
 
 ## Upgrade recipes from `rows` (_add_rows' form): the output names what each raises.
@@ -435,6 +483,9 @@ static func recipes_for(kind: StringName) -> Array[Recipe]:
 		if from >= 0:
 			var row: Recipe = out.pop_at(from)
 			out.insert(out.find_custom(func(r: Recipe) -> bool: return r.id == Config.RECIPES_UNDER[id]) + 1, row)
+	if kind == CIRCLE:  # what takes no crystals first: over the row that would take two for the same
+		var free: Array[Recipe] = out.filter(func(r: Recipe) -> bool: return r.moves())
+		out = free + out.filter(func(r: Recipe) -> bool: return not r.moves())
 	return out
 
 
@@ -471,13 +522,15 @@ static func own_first(rows: Array[Recipe], class_id: String) -> Array[Recipe]:
 static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgress = null) -> Array[Recipe]:
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
+		if r.tomb:
+			continue  # with a vow only, as a call's (CraftingPanel.refresh)
 		if not r.call.is_empty():
 			if r.vow.is_empty() and progress != null and progress.can_call(r.call):
 				out.append(r)  # whoever killed it, whatever this player has held
 			continue
 		if not unlocked(r, inv) or (r.is_repair() and (not Gear.repair_on or Gear.most_worn(inv, r.repair) == null)):
 			continue
-		if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null:
+		if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null or r.moves() and Gear.to_enchant(inv, r.inputs[1].items()) == null:
 			continue
 		out.append(r)
 	return out
@@ -498,7 +551,7 @@ static func makes(id: StringName, class_id: String, inv: Inventory, chests: Arra
 	makes_counted += 1
 	var now: Dictionary[StringName, bool] = {}
 	for r: Recipe in recipes():
-		if r.is_repair() or r.enchants() or r.is_upgrade() or not r.call.is_empty() or not unlocked(r, inv) \
+		if r.is_repair() or r.enchants() or r.is_upgrade() or not r.call.is_empty() or r.tomb or not unlocked(r, inv) \
 				or not r.inputs.any(func(i: Ingredient) -> bool: return i.items().has(id)):
 			continue
 		now[r.output] = now.get(r.output, false) or r.allows(class_id) and r.inputs.all(func(i: Ingredient) -> bool: return have_input(inv, i, chests) >= i.count)
@@ -713,10 +766,10 @@ static func _walled_off(data: WorldData, a: Rect2i, b: Rect2i) -> bool:
 
 
 ## What `r` may take from `chests`: an altar's raise nothing (the relic is brought in the bag: the guide's words, Main._next_step), nor a boss's
-## call (money, out of the bag).
+## call (money, out of the bag), nor the tomb's (the bag's crystals, as at the tomb).
 static func stores(r: Recipe, chests: Array[WorldData.Chest]) -> Array[WorldData.Chest]:
 	var none: Array[WorldData.Chest] = []
-	return none if r == null or r.is_upgrade() or not r.call.is_empty() else chests
+	return none if r == null or r.is_upgrade() or not r.call.is_empty() or r.tomb else chests
 
 
 ## How many of `item` at `grade` (-1 = any) `inv` holds.
@@ -790,6 +843,11 @@ static func plan(inv: Inventory, i: Ingredient, chests: Array[WorldData.Chest] =
 	if i.stays:
 		return out
 	var bag: Array[WorldData.Chest] = [null]
+	if i.spares:
+		var due: Dictionary[StringName, int] = Element.spare(inv, i.count)
+		for id: StringName in due:
+			_plan_from(out, bag, inv, Ingredient.new(id, due[id]), due[id], false)
+		return out
 	var need: int = i.count
 	for finer: bool in [false, true]:
 		if finer and not i.or_finer:
@@ -835,6 +893,10 @@ static func from_chests(inv: Inventory, i: Ingredient, chests: Array[WorldData.C
 ## R83: whether every input of `r` is met at its own grade (no finer one standing in: Ingredient.or_finer).
 static func exact_inputs(inv: Inventory, r: Recipe, chests: Array[WorldData.Chest] = []) -> bool:
 	for i: Ingredient in r.inputs:
+		if i.stays:  # a piece to put an element on: the one that is worn does too, and it is of no grade
+			if have_input(inv, i) < i.count:
+				return false
+			continue
 		var n: int = 0
 		for id: StringName in i.items():
 			n += have(inv, id, i.grade)
@@ -903,6 +965,9 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	if not r.call.is_empty():
 		var no: String = progress.call_refusal(r.call, class_id) if progress != null else WHY_NO_CALL
 		return no if not no.is_empty() else (WHY_MISSING if have_input(inv, r.inputs[0]) < r.inputs[0].count else "")
+	if r.tomb:
+		var shut: bool = progress == null or not progress.tomb_spent()
+		return WHY_ROOT_WAITS if shut else WHY_MISSING if have_input(inv, r.inputs[0]) < r.inputs[0].count else ""
 	if not unlocked(r, inv):
 		return WHY_LOCKED
 	if not r.allows(class_id):
@@ -920,7 +985,7 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 			return WHY_MISSING
 	if r.is_repair():
 		return ""
-	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()).broken():
+	if r.enchants() and r.inputs.any(func(i: Ingredient) -> bool: return i.stays and Gear.to_enchant(inv, i.items()).broken()):
 		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
 	if r.is_upgrade() or r.enchants():
 		return ""  # no item out (R89: or none new): no room needed
@@ -934,7 +999,7 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 ## Whether a Shift+click makes `r` several times (Config.CRAFT_MANY): a material, potion or piece to build with; never gear, a repair, an
 ## enchant, an altar's raise or a boss's call, nor what one of is enough: a tool of the hand (a slot each), what is put down once (a station, a chest).
 static func makes_many(r: Recipe) -> bool:
-	if r == null or r.is_upgrade() or r.is_repair() or r.enchants() or not r.call.is_empty() or Gear.max_durability(r.output) > 0:
+	if r == null or r.is_upgrade() or r.is_repair() or r.enchants() or not r.call.is_empty() or r.tomb or Gear.max_durability(r.output) > 0:
 		return false
 	var made: ItemDB.ItemDef = ItemDB.get_def(r.output)
 	if made.stack_max <= 1:
@@ -980,6 +1045,12 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		o.item = r.call
 		o.count = 1
 		return o
+	if r.tomb:
+		_take_inputs(r, inv)
+		o.edits = Tomb.edits(progress.tomb_at, WorldData.PLACEABLE_TOMB_SEALED)
+		o.item = r.output
+		o.count = 1
+		return o
 	chests = stores(r, chests)
 	if r.is_upgrade():
 		_take_inputs(r, inv)
@@ -1002,7 +1073,11 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	if r.enchants():
 		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
 		o.stored = _take_inputs(r, inv, chests)
+		var old: ItemStack = Gear.to_enchant(inv, r.inputs[1].items()) if r.moves() else null
 		piece.id = r.output  # where it is and as worn as it is
+		if old != null:
+			old.id = Element.plain(old.id)
+			inv.note_seen(old.id)
 		inv.note_seen(r.output)
 		o.item = r.output
 		o.count = 1
@@ -1103,4 +1178,4 @@ static func copy_of(inv: Inventory) -> Inventory:
 ## Whether a player of `class_id` may keep `r` on the screen (Hud.can_pin; the character's file "pinned"): a thing it can make or an
 ## altar's raise, not a repair, an enchant or a call.
 static func pinnable(r: Recipe, class_id: String) -> bool:
-	return r != null and not r.is_repair() and not r.enchants() and r.call.is_empty() and r.allows(class_id)
+	return r != null and not r.is_repair() and not r.enchants() and r.call.is_empty() and not r.tomb and r.allows(class_id)

@@ -332,6 +332,24 @@ REDRAWN = {
 ..kaakRrkkaakk..
 ...kkkkkk.kk....
 ................"""),
+    # The shut tomb with the dry root out through its lid: the crafting window's row that brings the root back.
+    "tomb_root": ({"k": "1a1319", "I": "d8d2c4", "i": "aaa397", "s": "7d766c", "R": "b98a5c", "r": "85593a", "d": "4e3322", "Y": "f6bd13", "W": "fff0b0", "c": "3a3a44", "C": "6c6e78"}, """
+................
+..kk..kkkkkk....
+.kRrkkRrkkRrk...
+..kRrkRrkRrkkk..
+..kkRrRrRrkkRrk.
+..kkkRRrrdRrrkk.
+.kIIIkRrrdkIIsk.
+.kIiiiikkiiiisk.
+.kkkkkkkkkkkkkk.
+..kiiiiYYiiisk..
+..kcCcYWWYcCck..
+..kiiiiYYiiisk..
+.kkkkkkkkkkkkkk.
+.kIiiiiiiiiissk.
+.kkkkkkkkkkkkkk.
+................"""),
 }
 
 if __name__ == "__main__":

@@ -480,12 +480,18 @@ func _check_melee() -> void:
 	arena3.setup(d2, 1)
 	var s: Player = player(d2, "paladin", feet(Vector2i(5, 5)))
 	var foe: HereticSim = arena3.spawn_heretic(s.sim_position + Vector2(12, 0))
+	var by: HereticSim = arena3.spawn_heretic(s.sim_position + Vector2(-60, 0))
+	var rocks: Arena.Strike = arena3.add_strike(Arena.StrikeKind.ROCKS, by.pos, 20.0, 1, 5, 0, s.get_instance_id())
 	var swings: int = 0
 	while foe.alive() and swings < 20:
 		arena3.player_attack(s, &"sword", Combat.aim_code(Vector2.RIGHT))
 		swings += 1
 	check_eq(swings, ceili(float(Config.HERETIC_HP) / Combat.attack_for(&"sword").damage), "sword swings to kill a heretic")
 	check_eq(foe.state, HereticSim.State.DEAD, "dead")
+	arena3._land_strike(rocks)
+	check(foe.hurt_how == HereticSim.Struck.BY_HAND and by.hurt_by == s.get_instance_id() and by.hurt_how == HereticSim.Struck.SIGNATURE,
+		"struck by hand, and one his rocks fell on as he swung from afar (HereticSim.hurt_how)")
+	arena3.heretics.erase(by)
 	check_eq(arena3.stats.get("killed", 0), 1, "counted")
 	# 2-1b: a basic swing pushes a heretic still alive Config.HIT_PUSH_PX away from the swinger (the kill above pushes nothing more).
 	var pushed: HereticSim = arena3.spawn_heretic(s.sim_position + Vector2(12, 0))

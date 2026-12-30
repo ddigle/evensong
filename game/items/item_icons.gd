@@ -3,14 +3,15 @@ extends RefCounted
 ## Inventory icons. 2-3 (● R70): every item has a picture, FABLE_DIR + "<id>_f01.png" (16x16, assets/concept/05-ui/fable-icons,
 ## src/build.py --copy): the mushrooms and stones but mushroom_d are their world pictures (art/fable/item_*) byte for byte, the tier-1 weapons their base's
 ## icon with its wood turned iron, its iron brighter and a gold tier mark. R89: gear with an element on it is its plain item's with a stone.
-## The altar upgrades' rows (ROWS: no item) have a file of the same kind. The other pictures that are no item (the rows that call a boss back;
+## The altar upgrades' rows and the tomb vow's (ROWS: no item) have a file of the same kind. The other pictures that are no item (the rows that call a boss back;
 ## M11b: the collection panel's benefit marks, image_from_map) are PLACEHOLDERS drawn here from 16x16 character maps (MAPS): the brief §4
 ## palette's ash black outline and faith golds, the warm iron greys and copper of the 04-env items, no cool greys.
 
 const SIZE: int = 16
 const FABLE_DIR: String = "res://art/fable/icons/"
-## Rows of the crafting window that make no item but have a picture file: the altar with its lamps, what it gets, and an arrow up.
-const ROWS: Array[StringName] = [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2]
+## Rows of the crafting window that make no item but have a picture file: the altar with its candles and an arrow up; the shut tomb with the
+## dry root out through its lid (the vow that brings the root back).
+const ROWS: Array[StringName] = [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2, Config.TOMB_ROOT]
 ## Map characters -> colour (brief §4 base / faith rows, 04-env iron and copper item colours).
 const PALETTE: Dictionary[String, Color] = {
 	"k": Color8(0x1a, 0x17, 0x14),  # outline (§4 base)

@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	_check_tables()
 	_check_crystals()
 	_check_enchant()
+	_check_moves()
 	_check_same_gear()
 	_check_blows()
 	_check_sparks()
@@ -178,6 +179,176 @@ func _check_enchant() -> void:
 	check_eq(_enchants(bag({&"crystal_fire": 5})), 0, "and no rows")
 
 
+static func move(better: StringName, worse: StringName, element: StringName) -> Crafting.Recipe:
+	return Crafting.recipe(StringName("%s_from_%s" % [Element.variant(better, element), worse]))
+
+
+## An element goes up from a piece to the one that takes its place: no crystals, the old one plain, each as worn as it was.
+func _check_moves() -> void:
+	var pairs: Array[String] = []
+	for r: Crafting.Recipe in Crafting.recipes().filter(func(x: Crafting.Recipe) -> bool: return x.moves()):
+		var worse: StringName = r.inputs[1].item
+		if Element.of(worse) == Element.FIRE:
+			pairs.append("%s>%s" % [Element.plain(worse), r.inputs[0].item])
+		check(r.station == Crafting.CIRCLE and r.allows("miner") and Element.of(r.output) == Element.of(worse) and r.output == Element.variant(r.inputs[0].item, Element.of(worse)), "%s: that element, anyone's, at the circle" % r.id)
+	pairs.sort()
+	check_eq(", ".join(pairs), "armor_t1>armor_rare, armor_t1>armor_t2, bow_t1>bow_t2, hat_t1>hat_t2, holy_light_t1>holy_light_t2, pickaxe_t1>pickaxe_t2, sickle_t1>sickle_t2, sword_t1>sword_t2",
+		"up a tier only (never to one as good: ● R91), the same weapon or the same part")
+	var up: Crafting.Recipe = move(&"sword_t2", SwordT1, Element.FIRE)
+	var inv: Inventory = bag({&"sword_t1_fire": 1, &"sword_t2": 1, &"crystal_fire": 2})
+	inv.stack_at(0).durability = 33
+	inv.stack_at(1).durability = 70
+	var circle: Array[Crafting.Recipe] = Crafting.shown_recipes(Crafting.CIRCLE, inv)
+	check(circle[0] == up and circle.has(recipe(&"sword_t2", Element.FIRE)), "its row stands over the one that takes crystals")
+	var changed: Array[int] = [0]
+	inv.changed.connect(func() -> void: changed[0] += 1)
+	var o: Crafting.Outcome = Crafting.craft(up, "paladin", inv)
+	check(o.ok() and o.item == &"sword_t2_fire" and inv.stack_at(1).id == &"sword_t2_fire" and inv.stack_at(1).durability == 70, "the silver sword has the fire (%s)" % o.why)
+	check(inv.stack_at(0).id == SwordT1 and inv.stack_at(0).durability == 33, "the iron one is plain, as worn as it was")
+	check(inv.count_of(&"crystal_fire") == 2 and changed[0] > 0 and inv.has_seen(SwordT1), "no crystal went, and the panels hear of it")
+	check_eq(Crafting.craft(up, "paladin", inv).why, Crafting.WHY_HAS_ELEMENT, "once more: it has it")
+	for r: Crafting.Recipe in Crafting.recipes().filter(func(x: Crafting.Recipe) -> bool: return x.moves()):
+		var both: Inventory = bag({r.inputs[0].item: 1, r.inputs[1].item: 1})
+		var c: InfoCard.Content = InfoCard.of_recipe(r, "paladin", both, null)
+		var says: String = str(c.blocks)
+		check(says.contains(NamesKo.MOVE_DOES) and says.contains(NamesKo.move_costs(r)) and says.contains(NamesKo.hint("move")) and InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H,
+			"%s: its whole card, nothing left out for room" % r.id)
+		check(UiText.width(NamesKo.move_note(r)) <= 398, "%s: its note in one row of the smallest view" % r.id)
+	# Worn pieces count, on either side.
+	var on: Inventory = bag({&"hat_t2": 1, &"armor_t1_ice": 1})
+	on.wear(ItemStack.new(&"hat_t1_earth", 1, 0, 20))
+	on.wear(ItemStack.new(&"armor_rare", 1, 0))
+	check(Crafting.craft(move(&"hat_t2", &"hat_t1", Element.EARTH), "archer", on).ok() and on.count_of(&"hat_t2_earth") == 1
+		and on.piece(Gear.PART_HAT).id == &"hat_t1" and on.piece(Gear.PART_HAT).durability == 20, "off the hat he wears")
+	check(Crafting.craft(move(&"armor_rare", &"armor_t1", Element.ICE), "archer", on).ok() and on.armor.id == &"armor_rare_ice" and on.count_of(&"armor_t1") == 1, "onto the coat he wears")
+	# A piece with an element takes none over it (its own crystals would be lost), a broken one neither takes nor gives.
+	var has: Inventory = bag({&"sword_t1_fire": 1, &"sword_t2_ice": 1})
+	has.note_seen(&"sword_t2")
+	check(not Crafting.shown_recipes(Crafting.CIRCLE, has).has(up) and not Crafting.craft(up, "paladin", has).ok() and has.count_of(&"sword_t2_ice") == 1, "never over another element")
+	var broken: Inventory = bag({&"sword_t1_fire": 1, &"sword_t2": 1})
+	broken.stack_at(1).durability = 0
+	check(Crafting.craft(up, "paladin", broken).why == Crafting.WHY_BROKEN_PIECE and broken.count_of(&"sword_t1_fire") == 1, "a broken silver sword: mended first")
+	broken.stack_at(1).durability = 50
+	Gear.wear(broken.stack_at(0), 1000)
+	check(not Crafting.shown_recipes(Crafting.CIRCLE, broken).has(up) and Crafting.craft(up, "paladin", broken).why == Crafting.WHY_MISSING, "the iron one broke: its fire is gone")
+	# What the anvil's note goes by: his old piece, not one without an element.
+	check(Crafting.move_to(&"sword_t2", bag({&"sword_t1_earth": 1})) == move(&"sword_t2", SwordT1, Element.EARTH), "a silver sword for the one with earth")
+	check(Crafting.move_to(&"sword_t2", bag({SwordT1: 1, &"bow_t1_fire": 1})) == null, "none for a plain one or another's weapon")
+
+
+## At the circle with both: it opens on the move, which says what it costs before the press; and the anvil tells of the circle.
+func _check_move_shown(main: Main, station: Crafting.StationAt) -> void:
+	var inv: Inventory = main.player.inventory
+	var kept: Array[ItemStack] = inv.slots.duplicate()
+	inv.clear()
+	inv.add(&"sword_t1_fire", 1)
+	inv.add(&"sword_t2", 1)
+	inv.add(&"crystal_fire", 2)
+	main.open_crafting(station)
+	var panel: CraftingPanel = main.hud.crafting
+	var row: Crafting.Recipe = panel.selected_recipe()
+	check(row.moves() and panel.selected == 0, "opens on the row that takes no crystals (%s)" % row.id)
+	var says: String = str(panel.card(main.player).blocks)
+	check(says.contains(NamesKo.move_costs(row)) and says.contains(NamesKo.hint("move")) and NamesKo.move_costs(row).contains("되돌릴 수 없습니다"), "its card: what is lost, before the press (%s)" % says)
+	panel.craft_requested.emit(0)
+	check(inv.count_of(&"sword_t2_fire") == 1 and inv.count_of(&"crystal_fire") == 2 and panel.selected_recipe() == row, "moved, and the frame stays on its row")
+	says = str(panel.card(main.player).blocks)
+	check(not says.contains("되돌릴") and says.contains(NamesKo.refusal(Crafting.WHY_HAS_ELEMENT, "recipe")), "done: no more of that (%s)" % says)
+	main.close_crafting()
+	inv.clear()
+	inv.add(&"sword_t1_ice", 1)
+	inv.add(&"ingot_silver", 10)
+	inv.add(&"planks", 4)
+	var anvil: Crafting.StationAt = Crafting.StationAt.new()
+	anvil.kind = Crafting.ANVIL
+	anvil.rect = station.rect
+	main.open_crafting(anvil)
+	main.craft_row(panel.recipes.find(Crafting.recipe(&"sword_t2")))
+	main.close_crafting()
+	check_eq(inv.count_of(&"sword_t2"), 1, "setup: a silver sword at the anvil")
+	var told: String = NamesKo.move_note(move(&"sword_t2", SwordT1, Element.ICE))
+	check(main.hud._note_texts.has(told) and told == "마법진에서 철 검의 얼음 원소를 은 검으로 옮길 수 있습니다", "a silver sword made: where its element can go (%s)" % told)
+	# In a session the note comes with the request; what is not there to make asks and says nothing.
+	for silver: int in [10, 0]:
+		inv.clear()
+		inv.add(&"sword_t1_ice", 1)
+		inv.note_seen(&"ingot_silver")
+		if silver > 0:
+			inv.add(&"ingot_silver", silver)
+		inv.add(&"planks", 4)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.open_crafting(anvil)
+		main.net.role = NetSession.Role.CLIENT
+		main.craft_row(panel.recipes.find(Crafting.recipe(&"sword_t2")))
+		main.net.role = NetSession.Role.OFFLINE
+		main.net.local_ops.clear()
+		main.close_crafting()
+		check(main.hud._note_texts.has(told) == (silver > 0) and inv.count_of(&"sword_t2") == 0, "asked of the host with %d silver: told so only if it can be made" % silver)
+	inv.clear()
+	for i: int in kept.size():
+		inv.slots[i] = kept[i]
+
+
+## A bare piece that is worn is what the circle opens on, not the dust of the crystal it takes.
+func _check_worn_first(main: Main, station: Crafting.StationAt) -> void:
+	var inv: Inventory = main.player.inventory
+	var kept: Array[ItemStack] = inv.slots.duplicate()
+	var on: ItemStack = inv.armor
+	inv.clear()
+	inv.add(&"armor_t1", 1)
+	inv.armor = inv.stack_at(0)
+	inv.slots[0] = null
+	inv.add(&"crystal_ice", Crafting.recipe(&"armor_t1_ice").inputs[1].count)
+	check(Crafting.exact_inputs(inv, Crafting.recipe(&"armor_t1_ice")) and not Crafting.exact_inputs(inv, Crafting.recipe(&"armor_t1_fire")), "the piece on counts, a crystal that is not there does not")
+	main.open_crafting(station)
+	check_eq(main.hud.crafting.selected_recipe().id, &"armor_t1_ice", "opens on the armour's row")
+	main.close_crafting()
+	inv.armor = null
+	check(not Crafting.exact_inputs(inv, Crafting.recipe(&"armor_t1_ice")), "nor the piece that is not there")
+	inv.clear()
+	for i: int in kept.size():
+		inv.slots[i] = kept[i]
+	inv.armor = on
+
+
+## A mouse at rest on a skill's or the armour's slot, and the keys: the card is the row's they pick, beside its panel. Once the pause is over it is
+## where the mouse is by then.
+func _check_card_of_keys(main: Main, station: Crafting.StationAt) -> void:
+	var hud: Hud = main.hud
+	var view: Vector2i = hud.view_size()
+	var bar: int = main.player.inventory.hotbar_size
+	var skill: Vector2 = Vector2(Hud.skill_slot_origin(0, bar, view)) + Vector2(5, 5)
+	for at: Vector2 in [skill, Vector2(Hud.armor_slot_origin(bar, view)) + Vector2(5, 5)] as Array[Vector2]:
+		main.open_crafting(station)
+		hud._refresh_card()
+		hud.hover_at(at)
+		hud._refresh_card()
+		var row: InfoCard.Content = hud.crafting.card(main.player)
+		check(hud.card_now().title != row.title, "setup: the slot's card (%s)" % hud.card_now().title)
+		hud.crafting.move_selection(1)
+		hud._refresh_card()
+		row = hud.crafting.card(main.player)
+		check(hud.card_now().title == row.title and hud.card.visible and hud.card.rect.end.x <= hud.crafting.panel_rect().position.x, "a key: the row's card, beside the panel (%s)" % row.title)
+		main.close_crafting()
+	main.toggle_collection()
+	hud.hover_at(Hud.NOWHERE)
+	hud._refresh_card()
+	var beside: Rect2i = hud.card.rect
+	hud.hover_at(skill)
+	hud._refresh_card()
+	check(hud.card.visible and beside.has_area() and hud.card.rect == beside, "over the collection: its entry's card stands where it does without the mouse (%s, %s)" % [hud.card.rect, beside])
+	main.close_collection()
+	hud.hover_at(skill)
+	hud.notification(Node.NOTIFICATION_PAUSED)
+	hud.notification(Node.NOTIFICATION_UNPAUSED)
+	check(hud.hover_point != skill and hud.hover_point != Hud.NOWHERE, "after the menu: where the mouse is now (%s)" % hud.hover_point)
+	hud.hover_at(Hud.NOWHERE)
+	hud.notification(Node.NOTIFICATION_PAUSED)
+	hud.notification(Node.NOTIFICATION_UNPAUSED)
+	check(hud.hover_point == Hud.NOWHERE, "and nowhere if it was the keys'")
+
+
 ## The enchant rows the circle shows for bag `inv` (its other rows: the dusts, test_dust).
 static func _enchants(inv: Inventory) -> int:
 	return Crafting.shown_recipes(Crafting.CIRCLE, inv).filter(func(r: Crafting.Recipe) -> bool: return r.enchants()).size()
@@ -322,6 +493,12 @@ func _check_session() -> void:
 	var sent: NetProtocol.InventoryState = NetProtocol.decode_inventory(NetProtocol.encode_inventory(inv, 1))
 	check(sent.ok and sent.stacks.any(func(st: ItemStack) -> bool: return st != null and st.id == &"bow_t1_ice") and sent.armor != null
 		and sent.armor.id == &"armor_t1_ice" and sent.seen.has(&"bow_t1_ice"), "the owner's inventory message tells it")
+	inv.add(&"bow_t2", 1)
+	_ask(host, m, NetProtocol.Op.CRAFT, Crafting.index_of(&"bow_t2_ice_from_bow_t1"))
+	check(inv.count_of(&"bow_t2_ice") == 1 and inv.count_of(&"bow_t1") == 1 and inv.count_of(&"bow_t1_ice") == 0, "the host moves the ice onto the guest's silver bow (%s)" % m.ops_refused)
+	for st: ItemStack in inv.slots:
+		if st != null and st.id == &"bow_t1":
+			st.id = &"bow_t1_ice"
 	_ask(host, m, NetProtocol.Op.CRAFT, Crafting.index_of(&"bow_t1_fire"))
 	check_eq(inv.count_of(&"bow_t1_ice"), 1, "refused without the crystals")
 	_ask(host, m, NetProtocol.Op.DEMOLISH, 0, Vector2i(60, 51))
@@ -433,6 +610,9 @@ func _check_main() -> void:
 		main.hud.crafting.click_at(Rect2(main.hud.crafting.row_rect(fire)).get_center())
 		check_eq(p.inventory.count_of(&"sword_t1_fire"), 1, "fire's row is below: fire again")
 		main.close_crafting()
+		_check_worn_first(main, station)
+		_check_move_shown(main, station)
+		_check_card_of_keys(main, station)
 	var slot: int = 0
 	while slot < p.inventory.size() and (p.inventory.stack_at(slot) == null or p.inventory.stack_at(slot).id != &"sword_t1_fire"):
 		slot += 1

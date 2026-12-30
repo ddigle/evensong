@@ -375,6 +375,7 @@ static func _before(a: Arena, p: Player) -> Object:
 
 static func _strike(a: Arena, p: Player, foe: Object, r: Skills.Landed) -> void:
 	r.hits = 1
+	a.striking = HereticSim.Struck.HAND_SKILL
 	if foe is HereticSim:
 		a.hit_heretic(foe as HereticSim, r.damage, p.get_instance_id())
 	elif foe is CreatureSim:
@@ -382,6 +383,7 @@ static func _strike(a: Arena, p: Player, foe: Object, r: Skills.Landed) -> void:
 	else:
 		a.boss.hit(r.damage, p.get_instance_id())
 		r.edits.append_array(a.boss.take_edits())
+	a.striking = HereticSim.Struck.AFAR
 
 
 ## The fight of the map he is on (null: none).

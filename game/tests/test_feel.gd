@@ -2,6 +2,7 @@ extends "res://tests/base_test.gd"
 ## The damage numbers (Feel.Number): what comes very fast on the same one adds up in one number, what comes slower gets its own, and no two
 ## numbers come to rest on each other.
 
+const C := preload("res://tests/test_combat.gd")
 const AT: Vector2 = Vector2(400, 400)
 
 var _feel: Feel
@@ -18,10 +19,169 @@ func run() -> Array[String]:
 	_check_crowd()
 	_check_sparks()
 	_check_heads()
+	_check_whose()
+	_check_guest()
+	_check_falls()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
 	return failures
+
+
+## Whose a blow was: what stands on the foe before what is guessed; and what is struck by hand is felt otherwise than what is hit from afar.
+func _check_whose() -> void:
+	var p: Player = Player.new()
+	p.sim_position = AT
+	var me: int = p.get_instance_id()
+	var near: Vector2 = AT + Vector2(20, 0)
+	var far: Vector2 = AT + Vector2(90, 0)
+	for row: Array in [[RigData.Anim.SWORD, 60, far, me, HereticSim.Struck.BY_HAND, "his sword", HereticSim.Struck.BY_HAND], [RigData.Anim.SWORD, 2, near, -1, HereticSim.Struck.BY_HAND, "a sword beside it, on a guest's machine"],
+			[RigData.Anim.SWORD, 2, near, me + 1, -1, "another's blow as he swings"], [RigData.Anim.SWORD, 2, near, 0, -1, "nobody's blow"],
+			[RigData.Anim.SWORD, 60, near, -1, -1, "long after his swing"], [RigData.Anim.BOW, 2, near, me, HereticSim.Struck.AFAR, "his arrow, however near"],
+			[RigData.Anim.BOW, 20, far, me, HereticSim.Struck.AFAR, "his arrow"], [RigData.Anim.PICKAXE, 59, far, me, HereticSim.Struck.AFAR, "his rocks from above"], [RigData.Anim.PICKAXE, 2, near, me, HereticSim.Struck.AFAR, "and as he swings beside them"],
+			[RigData.Anim.MAGIC, 20, far, -1, -1, "a guest's machine that knows of none of his there"]]:
+		p._land_anim = row[0]
+		p._land_age = row[1]
+		var feet: Vector2 = row[2]
+		var by: int = row[3]
+		var how: HereticSim.Struck = row[6] if row.size() > 6 else HereticSim.Struck.AFAR
+		check_eq(Feel.own_blow(p, feet, Feel.BODY_UP, by, how), row[4], str(row[5]))
+	check_eq(Feel.own_blow(p, near, Feel.BODY_UP, me, HereticSim.Struck.CAST), HereticSim.Struck.CAST, "a choice skill's")
+	p.free()
+	check(Feel.jitter(Config.HITSTOP_TICKS + 1).length() == 2.0 and Feel.jitter(Config.HITSTOP_TICKS).length() == 1.0 and Feel.jitter(0) == Vector2.ZERO, "wide, then narrow, then still")
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	var weight: Array = Config.BLOW_WEIGHTS[HereticSim.Struck.AFAR]
+	var hit: float = weight[0]
+	var kill: float = weight[1]
+	for i: int in 5:
+		PlayerCamera.raise_trauma(hit)
+	check_eq(cam.felt(), hit, "five at once shake as one")
+	PlayerCamera.add_trauma(Config.SHAKE_HURT)
+	PlayerCamera.raise_trauma(kill)
+	check_eq(cam.felt(), Config.SHAKE_HURT, "and nothing where more shakes already")
+	PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT, Config.SHAKE_OWN_KILL)
+	check_eq(cam.felt(), Config.SHAKE_HURT, "nor by hand")
+	cam.trauma = 0.0
+	for i: int in 3:
+		PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT, Config.SHAKE_OWN_KILL)
+	check_eq(cam.trauma, Config.SHAKE_OWN_KILL, "three in one swing as much as one killed, no more")
+	for share: float in [0.5, 0.0] as Array[float]:  # GameSettings.shake
+		PlayerCamera.shake_share = share
+		cam.trauma = 0.0
+		cam.raised = 0.0
+		PlayerCamera.raise_trauma(0.4)
+		check_eq(cam.felt(), 0.4 * share, "%.1f of the shake a hit from afar has" % share)
+		for i: int in 5:
+			PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT, Config.SHAKE_OWN_KILL)
+		check_eq(cam.felt(), Config.SHAKE_OWN_KILL * share, "and of what many have in all")
+	PlayerCamera.shake_share = 1.0
+	_check_weights()
+	cam.get_parent().remove_child(cam)
+	cam.free()
+
+
+## A blow weighs no less than the lighter kind's: a basic one, keys 1 and 2, R, the choice skill; by hand and from afar each. No slide leaves the tile.
+func _check_weights() -> void:
+	for row: Array in [[HereticSim.Struck.BY_HAND, HereticSim.Struck.HAND_SKILL], [HereticSim.Struck.AFAR, HereticSim.Struck.AFAR_SKILL], [HereticSim.Struck.AFAR_SKILL,
+			HereticSim.Struck.SIGNATURE], [HereticSim.Struck.SIGNATURE, HereticSim.Struck.CAST]]:
+		var light: Array[float] = []
+		var heavy: Array[float] = []
+		light.assign(Config.BLOW_WEIGHTS[row[0]])
+		heavy.assign(Config.BLOW_WEIGHTS[row[1]])
+		for i: int in light.size():
+			check(light[i] <= heavy[i], "%s to %s: %s, %s" % [row[0], row[1], light, heavy])
+		check(light[2] < heavy[2] and light[0] < heavy[0] and heavy[4] < Config.TILE, "the foe shudders longer, the ground too")
+	check_eq(Config.BLOW_WEIGHTS.size(), HereticSim.Struck.size(), "every kind of blow weighs something")
+	var most: Array[float] = []
+	most.assign(Config.BLOW_WEIGHTS[HereticSim.Struck.CAST])
+	for how: HereticSim.Struck in [HereticSim.Struck.BY_HAND, HereticSim.Struck.HAND_SKILL] as Array[HereticSim.Struck]:
+		var one: Array[float] = []
+		one.assign(Config.BLOW_WEIGHTS[how])
+		for i: int in [0, 1, 2, 4] as Array[int]:  # all but the pose, which only the hands hold
+			check(one[i] < most[i], "by hand (%d) less than a choice skill (%d)" % [how, i])
+
+
+## A guest's machine knows a loss for his own by where and when his own came down.
+func _check_guest() -> void:
+	var nc: NetCombat = NetCombat.new()
+	nc.local_slot = 1
+	for row: Array in [[1, Arena.BurstKind.HOLY, 100, HereticSim.Struck.AFAR_SKILL, "his own light"], [1, Arena.BurstKind.ROCKS, 100, HereticSim.Struck.SIGNATURE, "his own rocks"],
+			[1, Arena.BurstKind.RAIN, 100, HereticSim.Struck.AFAR, "his third arrow, which borrows the rain's picture", NetProtocol.BURST_BLOW], [2, Arena.BurstKind.HOLY, 100, -1, "another's"], [1, Arena.BurstKind.TAUNT, 100, -1, "no blow"],
+			[1, Arena.BurstKind.ROCKS, 80, -1, "one long past"], [1, Arena.BurstKind.ROCKS, 130, -1, "one to come"]]:
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.BURST
+		e.owner = row[0]
+		e.sub = row[1]
+		e.tick = row[2]
+		e.pos = AT
+		e.radius = 24.0
+		e.flags = row[5] if row.size() > 5 else 0
+		nc._own_blows.clear()
+		nc._on_skill_event(e)
+		nc._t_draw = 102.0
+		nc._t_fresh = 110.0
+		var o: NetCombat.OwnBlow = nc._own_blow(AT + Vector2(20, 0))
+		check_eq(-1 if o == null else int(o.how), row[3], str(row[4]))
+		check(nc._own_blow(AT + Vector2(80, 0)) == null, "%s, far from it" % row[4])
+
+
+func _slide(how: HereticSim.Struck = HereticSim.Struck.AFAR) -> float:
+	return Config.BLOW_WEIGHTS[how][4]
+
+
+## One struck down slides away from the blow over open ground (the picture only), and one that nobody struck, that grows there or that bursts does not.
+func _check_falls() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	var p: Player = Player.new()
+	p.sim_position = AT
+	var me: int = p.get_instance_id()
+	for up: int in 2:  # where its feet are, over the line between two tiles
+		C.wall(d, Aim.cell_of(AT + Vector2(-40, 0)) - Vector2i(0, up))
+	var beside: float = float(Aim.cell_of(AT + Vector2(-40, 0)).x + 1) * Config.TILE + Config.FEET_HALF_WIDTH + 3.0  # its feet, 3 px off the wall
+	for row: Array in [["east of him", AT + Vector2(24, 0), HereticSim.KNIFE, "", Vector2.RIGHT * _slide()], ["south of him", AT + Vector2(0, 24), HereticSim.KNIFE, "", Vector2.DOWN * _slide()],
+			["3 px off a wall", Vector2(beside, AT.y), HereticSim.KNIFE, "", Vector2.LEFT * 3.0], ["a root", AT + Vector2(24, 0), HereticSim.ROOT, "", Vector2.ZERO],
+			["one that bursts", AT + Vector2(24, 0), HereticSim.BLOATED, "", Vector2.ZERO], ["by poison", AT + Vector2(24, 0), HereticSim.KNIFE, "poison", Vector2.ZERO],
+			["from above", AT + Vector2(24, 0), HereticSim.KNIFE, "rocks", Vector2.LEFT * _slide(HereticSim.Struck.SIGNATURE)], ["dead when first seen", AT + Vector2(24, 0), HereticSim.KNIFE, "late", Vector2.ZERO]]:
+		var at: Vector2 = row[1]
+		var kind: StringName = row[2]
+		var why: String = row[3]
+		var goes: Vector2 = row[4]
+		var h: HereticSim = a.spawn_heretic(at, kind)
+		var up: Vector2 = Vector2(0.0, Heretic.ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else Vector2.ZERO
+		h.hp = 1
+		var view: Heretic = Heretic.new()
+		view.data = d
+		add_node(view)
+		if why != "late":
+			view.show_sim(h)
+		match why:
+			"poison":
+				a.poison_heretic(h, 3, 600, me)
+				while h.alive():
+					a.step([])
+			"rocks":
+				a._land_strike(a.add_strike(Arena.StrikeKind.ROCKS, at + Vector2(12, 0), 30.0, 0, 9, 0, me))
+			_:
+				a.hit_heretic(h, 9, me)
+		var fell: Vector2 = h.pos
+		view.show_sim(h)
+		check_eq(view.position + up, fell.round(), "%s: it falls where it was struck" % row[0])
+		var most: float = 0.0
+		for t: int in Config.HITSTOP_TICKS + Fall.TICKS:
+			h.state_ticks = t + 1
+			view.show_sim(h)
+			most = maxf(most, (view.position + up).distance_to(fell))
+		check((view.position + up).distance_to((fell + goes).round()) < 0.6, "%s: then goes %s (%s)" % [row[0], goes, view.position + up - fell])
+		check(most <= goes.length() + 1.0 and most < Config.TILE, "%s: never a tile" % row[0])
+		check_eq(h.pos, fell, "%s: in the rules it lies where it fell" % row[0])
+		view.get_parent().remove_child(view)
+		view.free()
+		a.heretics.clear()
+	check_eq(Fall.way(AT, -1, Vector2.INF, RigData.Dir.WEST), Vector2.RIGHT, "not told who: backwards")
+	p.free()
 
 
 ## The live numbers, the oldest first.

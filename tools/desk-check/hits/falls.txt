@@ -1,0 +1,4 @@
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --blow=basic --far=20 --only=kill
+script|film.gd|--class=miner --test-no-spawns --test-no-creatures --map=new --blow=skill_2 --far=20 --side=90 --only=kill
+script|film.gd|--class=paladin --test-choice --choice=judgement --test-no-spawns --test-no-creatures --map=new --blow=skill_3 --far=60 --foes=6 --only=kill
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --cost=falls

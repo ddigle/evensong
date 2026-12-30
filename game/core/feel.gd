@@ -11,8 +11,10 @@ extends Node2D
 ##   - the hit pause, view only: a hit foe's picture shakes for Config.HITSTOP_TICKS syncs (the views keep a count and ask
 ##     jitter()) and, on its own hit, the local player's pose holds as long (Player.hold_pose).
 ## The effects are this node's children in world px, above the maps and unshaded (they read in the dark); only a view on the
-## shown map makes any (shown(): hidden maps still sync). No client learns who hit whom, so "its own hit" is guessed: the foe
-## is within Config.OWN_HIT_REACH_PX of the local player whose swing landed at most Config.OWN_HIT_TICKS ago (PROVISIONAL).
+## shown map makes any (shown(): hidden maps still sync). Whose blow it was stands on the foe (HereticSim.hurt_by); a guest's machine is not
+## told: there his own swing is guessed (the foe is within Config.OWN_HIT_REACH_PX of him and it landed at most Config.OWN_HIT_TICKS ago,
+## PROVISIONAL), and his arrows and what he brings down on a place are known by where they went (NetCombat).
+##   - what his own blow weighs goes by how he struck (Config.BLOW_WEIGHTS): from afar no pose of his is held, the foe it met shakes longer.
 
 enum Tone { FOE, HURT, HEAL, POISON, WARDED }
 
@@ -114,7 +116,8 @@ static func shown(host: CanvasItem) -> bool:
 ## shows only its number). `up` = how far up its body's middle is (the spark), `head` how far up its number starts (above
 ## its HP bar). `warded` (2-3): the saint's pool halved it (a grey number). Returns the hit pause's length (syncs) for the view's shake.
 static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, poison: bool, up: int = BODY_UP,
-		head: int = FOE_HEAD_UP, boss: bool = false, warded: bool = false, kind: Element.Foe = Element.Foe.HERETIC) -> int:
+		head: int = FOE_HEAD_UP, boss: bool = false, warded: bool = false, kind: Element.Foe = Element.Foe.HERETIC, by: int = -1,
+		how: HereticSim.Struck = HereticSim.Struck.AFAR) -> int:
 	if not shown(host) or amount <= 0:
 		return 0
 	if poison and not killed:
@@ -122,7 +125,8 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		return 0
 	_live._count(&"boss_hit" if boss else &"foe_hit")
 	var me: Player = local_player()
-	var mine: bool = me != null and me.landed_within(Config.OWN_HIT_TICKS) and me.sim_position.distance_to(feet) <= Config.OWN_HIT_REACH_PX + (up - BODY_UP)
+	var own: int = own_blow(me, feet, up, by, how)
+	var mine: bool = own >= 0
 	var foe: Element.Foe = Element.Foe.BOSS if boss else kind
 	_live._spark(feet - Vector2(0, up), spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE, 1.0, feet)
 	_live._number(host, feet, head, amount, Tone.WARDED if warded else Tone.FOE)
@@ -132,10 +136,31 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	if boss and killed and far <= Config.SHAKE_NEAR_PX:
 		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)
 	elif mine:
-		_live._count(&"own_hit")
-		me.hold_pose()
-		PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL if killed else Config.SHAKE_OWN_HIT)
+		var weighs: Array = Config.BLOW_WEIGHTS[own]
+		var kills: float = weighs[1]
+		var shakes: float = kills if killed else weighs[0]
+		var holds: int = weighs[3]
+		if holds > 0:
+			_live._count(&"own_hit")
+			me.hold_pose(holds)
+			PlayerCamera.add_trauma(shakes, kills)
+		else:
+			_live._count(&"own_far")
+			PlayerCamera.raise_trauma(shakes)
+		return Config.HITSTOP_TICKS if boss else weighs[2]  # a leader's warnings are read off his body
 	return Config.HITSTOP_TICKS
+
+
+## Whether a blow on the foe at `feet` was the local player `me`'s: its HereticSim.Struck, or -1. `by` and `how`: HereticSim's hurt_by and hurt_how. Not
+## told (`by` < 0), one that stands by him as he strikes with what he holds is his.
+static func own_blow(me: Player, feet: Vector2, up: int, by: int, how: HereticSim.Struck) -> int:
+	if me == null or by >= 0 and by != me.get_instance_id():
+		return -1
+	if by >= 0:
+		return how
+	if not me.struck_within(Config.OWN_HIT_TICKS) or me.sim_position.distance_to(feet) > Config.OWN_HIT_REACH_PX + (up - BODY_UP):
+		return -1
+	return HereticSim.Struck.BY_HAND if me.action_skill.is_empty() or me.action_skill == Thief.FLURRY else HereticSim.Struck.HAND_SKILL
 
 
 ## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.
@@ -295,9 +320,9 @@ static func local_player() -> Player:
 	return cam.target as Player
 
 
-## The x offset of a picture `left` syncs into its hit pause (alternating 1 px; 0 when over).
+## The x offset of a picture with `left` syncs of its hit pause to go (alternating 1 px, 2 px while more than HITSTOP_TICKS are; 0 when over).
 static func jitter(left: int) -> Vector2:
-	return Vector2(1.0 if left % 2 == 1 else -1.0, 0.0) if left > 0 else Vector2.ZERO
+	return Vector2(1.0 if left % 2 == 1 else -1.0, 0.0) * (2.0 if left > Config.HITSTOP_TICKS else 1.0) if left > 0 else Vector2.ZERO
 
 
 func _count(ev: StringName) -> void:

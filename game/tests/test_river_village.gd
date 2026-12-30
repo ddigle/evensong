@@ -424,6 +424,7 @@ func _check_altar_away() -> void:
 	NewWorldsTest.put(d, Village.raise_edits(d, 2))
 	NewWorldsTest.put(d, Merchant.settle_edits(d))
 	check(Merchant.tile_of(d) != Walls.NO_CELL and Merchant.reachable(d, Merchant.tile_of(d)), "the merchant stands by the altar")
+	check(not Village.covered(d, Merchant.tile_of(d)) and Village.covered(d, Merchant.preferred_tile(d)), "not behind the signpost, where he would be first")
 	var home: Rect2i = d.altar_rect
 	var before: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE].duplicate()
 	NewWorldsTest.put(d, AltarMove.pickup_edits(d))
