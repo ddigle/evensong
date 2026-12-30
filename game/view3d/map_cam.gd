@@ -154,6 +154,14 @@ func corners(view: Vector2) -> PackedVector2Array:
 	return [Vector2(-far.x, far.y), far, near, Vector2(-near.x, near.y)]
 
 
+## The point `high` units over the player's place, from there, that shows at `on` of a picture of `view` px (-1..1, right and up; its middle 0, 0).
+func over(view: Vector2, on: Vector2, high: float) -> Vector3:
+	var from: Vector3 = lift(view.y) + back() * away(view.y)
+	var half: float = tan(deg_to_rad(fov / 2.0))
+	var dir: Vector3 = Vector3(on.x * half * view.x / view.y, on.y * half * cos(angle) - sine, -cos(angle) - on.y * half * sine)
+	return from + dir * (from.y - high) / -dir.y
+
+
 ## The ground in the picture's right corner, the far (`up` 1) or the near (-1) one, `lower` units under the player's place.
 func _corner(view: Vector2, up: float, lower: float) -> Vector2:
 	var from: Vector3 = lift(view.y) + back() * away(view.y)
