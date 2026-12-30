@@ -8,7 +8,7 @@ extends "res://tools/fight_bot.gd"
 ## how many of those were elites and how many of them left iron, how often he fell and what he drank (no more than his potions a life: what he lost, `taken`, is the cost of a foe), and
 ## what the deeds of his class's page of the collection came to (deeds=row:count of it, @ the second it was full, where the count ends). --taunts: a paladin
 ## taunts whenever he can and somebody is near (left to himself he never does, alone). --no-pack: the second dungeon without its roaming pack (packs= how many
-## came/saw him/felled him, each once): others take its places, so the difference is that between the pack and them. Not an hour's: a full deed's count (its second is the number), and the
+## came/saw him/felled him, each once; falls=seconds from the first to that@the health he met it with): others take its places, so the difference is that between the pack and them. Not an hour's: a full deed's count (its second is the number), and the
 ## herbalist's throws and poisoned, which end with the bottles brought (--poison; a fall fills the healing ones only): count those by the bottle.
 ## --no-roof: the first dungeon without its loose roof (roof= how often it fell, on how many foes, on him). He keeps from under it and never lures anybody there.
 
@@ -31,11 +31,10 @@ var _fell: int = 0
 var _kinds: Dictionary[String, int] = {}
 var _drunk: int = 0
 var _start: Vector2 = Vector2.ZERO
-## The number of the pack that saw him last and of the one that felled him last, and how many did.
-var _met_pack: int = 0
-var _lost_pack: int = 0
-var _met: int = 0
-var _lost: int = 0
+## Those of the roaming packs by their pack's number, and by it when it saw him first with what health he had, and when it first felled him.
+var _of_pack: Dictionary[int, int] = {}
+var _met: Dictionary[int, Vector2i] = {}
+var _lost: Dictionary[int, int] = {}
 var _bottles: int = 0
 var _ticks: int = 0
 var _full: Dictionary[int, int] = {}  # a row of his page: the second it was full
@@ -100,10 +99,9 @@ func set_up(a: Arena, p: Player, world_seed: int) -> String:
 			return "no ash"
 		p.teleport(Arena.spawn_feet(a.spawn_cells[a.spawn_cells.size() / 2]))  # out by the ash, as elite_income.gd
 	_start = p.sim_position
-	_met_pack = 0
-	_lost_pack = 0
-	_met = 0
-	_lost = 0
+	_of_pack.clear()
+	_met.clear()
+	_lost.clear()
 	for s: ItemStack in _gear():
 		_worn[s] = s.durability
 		_wear[s] = 0
@@ -147,32 +145,43 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 			if h.elite:
 				var what: String = "%s%s" % [h.kind, "*" if h.trick else ""]
 				_kinds[what] = _kinds.get(what, 0) + 1
-	var seen: bool = _pack_has_him(a)
-	if seen and a.roamers.packs != _met_pack:
-		_met_pack = a.roamers.packs
-		_met += 1
+	var packs: Array[int] = _packs_after_him(a)
+	for n: int in packs:
+		if not _met.has(n):
+			_met[n] = Vector2i(_ticks, _player.vitals.hp)
 	var bottles: int = _player.inventory.count_of(&"potion_healing")
 	_drunk += maxi(_bottles - bottles, 0)
 	_bottles = bottles
 	if not _player.vitals.alive():
 		_fell += 1
-		if seen and a.roamers.packs != _lost_pack:
-			_lost_pack = a.roamers.packs
-			_lost += 1
+		for n: int in packs:
+			if not _lost.has(n):
+				_lost[n] = _ticks
 		_player.revive_now()
 		if not stays:
 			bot.set_down(_start)
 		_player.vitals.hp = Config.PLAYER_HP_MAX
 		_player.inventory.add(&"potion_healing", potions - bottles)
 		_bottles = potions
-	bot.fight.note = "worn=%s killed=%d elites=%d iron=%d fell=%d drunk=%d packs=%d/%d/%d roof=%d/%d/%d kinds=%s deeds=%s" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _killed,
-		_elites, a.stat("elite_iron"), _fell, _drunk, a.stat("roaming_packs"), _met, _lost, a.stat("roof_falls"), a.stat("roof_foes"), a.stat("roof_players"), ",".join(_kinds.keys().map(func(k: String) -> String: return "%s:%d" % [k, _kinds[k]])),
+	bot.fight.note = "worn=%s killed=%d elites=%d iron=%d fell=%d drunk=%d packs=%d/%d/%d falls=%s roof=%d/%d/%d kinds=%s deeds=%s" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _killed,
+		_elites, a.stat("elite_iron"), _fell, _drunk, a.stat("roaming_packs"), _met.size(), _lost.size(),
+		",".join(_lost.keys().map(func(n: int) -> String: return "%d@%d" % [(_lost[n] - _met[n].x) / Config.NET_TICK_RATE, _met[n].y])), a.stat("roof_falls"), a.stat("roof_foes"), a.stat("roof_players"), ",".join(_kinds.keys().map(func(k: String) -> String: return "%s:%d" % [k, _kinds[k]])),
 		",".join(_page().map(func(i: int) -> String: return "%s:%d%s" % [Collection.id_at(i), _player.data.collection.count_at(i), "@%d" % _full[i] if _full.has(i) else ""]))]
 
 
-## Whether one of the roaming pack is after him.
-func _pack_has_him(a: Arena) -> bool:
-	return a.roamers != null and a.roamers.lead != null and ([a.roamers.lead] + a.roamers.others + a.roamers.called).any(func(h: HereticSim) -> bool: return h.alive() and h.has_target)
+## The roaming packs one or more of whom are after him, those the howl called and those left when their leader is dead too.
+func _packs_after_him(a: Arena) -> Array[int]:
+	var out: Array[int] = []
+	if a.roamers != null and a.roamers.lead != null:
+		_of_pack[a.roamers.lead.id] = a.roamers.packs
+		for h: HereticSim in a.roamers.others:
+			_of_pack[h.id] = a.roamers.packs
+		for h: HereticSim in a.roamers.called:
+			_of_pack[h.id] = a.roamers.packs
+	for h: HereticSim in a.heretics:
+		if _of_pack.has(h.id) and h.alive() and h.has_target and not out.has(_of_pack[h.id]):
+			out.append(_of_pack[h.id])
+	return out
 
 
 ## The rows of his class's page that count what he does.
