@@ -388,7 +388,7 @@ func burn(torches: Node, cards: Cards3D, ground: Ground3D, delta: float) -> void
 		lamps.also(l, ground.at(l.position + Vector2(0.0, View3D.LAMP_UP_PX), View3D.LAMP_UP_PX) + Vector3(0.0, 0.0, 0.5))
 	var his: PointLight2D = (cards.hero as Player).body_light
 	lamps.own_on = View3D.is_on(his)
-	lamps.own_wide = float(his.texture.get_width()) / TorchLight.texture_for(Config.BODY_LIGHT_RADIUS_PX).get_width()
+	lamps.own_wide = TorchLight.wider(his)
 	var carried: Dictionary[PointLight2D, Cards3D.Card] = cards.lights()
 	for l: PointLight2D in carried:
 		var c: Cards3D.Card = carried[l]

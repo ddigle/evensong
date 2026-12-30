@@ -317,22 +317,22 @@ REDRAWN = {
 ...kkaabaakkk...
 .....kkkkkk.....
 ................"""),
-    "ore_iron": ({"k": "1c1a1e", "a": "34343c", "b": "54565e", "c": "7c8088", "d": "a5adb2", "e": "d8dee0", "r": "6a2d18", "R": "a8502a"}, """
+    "ore_iron": ({"k": "1c1a1e", "a": "34302f", "b": "4c4947", "c": "68645f", "r": "7c2f14", "R": "b4521f", "s": "4a5a6c", "m": "7488a0", "l": "a9bccd", "w": "e6eff4"}, """
 ................
-.......kkkk.....
-...kkkkdeedkk...
-..kdeekdccbkdk..
-.kdeedckcbkdeek.
-.kedccbkkkdeddk.
-.kdccbakRkdccbk.
-.kcbbakRrkcbbak.
-.kkkkkkrkkkkkkk.
-.kdeedkkdeedkRk.
-.kedccbkedccbkk.
-.kdccbakdccbbak.
-.kcbbakkcbbbak..
-..kaakRrkkaakk..
-...kkkkkk.kk....
+.....kkkkkk.....
+...kkccbRrRkk...
+..kcccbRmllRrk..
+..kccbRmwllmrbk.
+.kRRRbRmllmsrbk.
+.kmllRbrmmsRbak.
+.kwllmRbrrRbbbk.
+.kmlmsrcbbRRRbk.
+.krmsrccbRmllRk.
+.karrccbRmwllmk.
+.kabccbbRmllmsk.
+..kabbbbbrmmsk..
+...kkaabaarkk...
+.....kkkkkk.....
 ................"""),
     "stone_a": ({"k": "2a211e", "a": "4a3f39", "b": "6b6057", "c": "8f8376", "d": "b3a797", "e": "d8cebc"}, """
 ................

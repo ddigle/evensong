@@ -276,6 +276,9 @@ func _check_not_thrown(main: Main, off: Vector2i) -> void:
 	await _ticks(2)
 	main.marker.refresh()
 	check_eq(main.marker.look, TargetMarker.Look.REFUSED, "a wall: the mark is red")
+	var brick: float = Color8(64, 44, 28).srgb_to_linear().get_luminance() + 0.05  # a dungeon's, as the desktop showed it
+	var red: float = TargetMarker.color_of(TargetMarker.Look.REFUSED).srgb_to_linear().get_luminance() + 0.05
+	check(red / brick > 2.5, "and shows on dark brick (%.1f to 1)" % (red / brick))
 	var torches: int = w.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TORCH)
 	await _click()
 	check_eq([p.action_anim, p.inventory.count_of(TorchThrow.TORCH), w.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TORCH)], [-1, 3, torches],
