@@ -227,8 +227,31 @@ func run() -> Array[String]:
 	_check_every_character_fixture()
 	_check_golden()
 	_check_clock_and_kinds()
+	_check_counted_past()
 	_remove_dir(_dir)
 	return failures
+
+
+## Rows that ask for less than a saved world has counted: the file and the session's message are taken as they are, and the rows are full with the first look
+## (Collection.settle), not before.
+func _check_counted_past() -> void:
+	var r: Rig = Rig.fresh(3)
+	var col: Collection = r.maps[Config.MAP_SURFACE].collection
+	var ids: Array[StringName] = [&"cleric_heal", &"herbalist_throw", &"cleric_deep_heal"]
+	for id: StringName in ids:
+		col.put_count(Collection.number_of(id), Collection._need(Collection.number_of(id)) + 7)
+	var told: NetProtocol.RowsState = NetProtocol.decode_rows(NetProtocol.encode_rows(col, Collection.all_rows()))
+	check(told.ok, "a guest takes them")
+	var s: WorldSave.Saved = WorldSave.read(r.capture())
+	if not check(s.ok(), "counted past what they ask for: it opens: %s" % s.error):
+		return
+	var own: Collection = s.maps[Config.MAP_SURFACE].collection
+	check(ids.all(func(id: StringName) -> bool: return not own.has(id) and own.count_at(Collection.number_of(id)) > Collection._need(Collection.number_of(id))),
+		"with its counts")
+	own.settle([s.maps[Config.MAP_SURFACE], null] as Array[WorldData])
+	check_eq(own.take_fresh(), ids, "and they are registered with the first look, each once")
+	own.settle([s.maps[Config.MAP_SURFACE], null] as Array[WorldData])
+	check(own.take_fresh().is_empty(), "nothing with the next")
 
 
 # --- helpers -------------------------------------------------------------------------------------------------------

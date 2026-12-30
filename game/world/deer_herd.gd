@@ -32,7 +32,8 @@ const GAP_PX: float = 13.0
 const HEARS_PX: float = 8.0 * Config.TILE
 const LAG_PX: float = 110.0
 const WARY_PX: float = 40.0
-## How long they run from one who struck from farther off than they see anybody (ticks; else a deer's own `flee_ticks`): out of a bow's reach.
+## How long they run from one who struck from farther off than they see anybody, or whom they trusted (ticks; else a deer's own `flee_ticks`): out of a bow's
+## reach.
 const LONG_RUN: int = 200
 ## Driven against something they stand for so long (ticks), then each breaks out where it is open for the farthest (px, at the most looked for), past him if
 ## need be, and minds nobody for a while (ticks). How near two of them stand (px), and how fast one makes room (px a tick).
@@ -135,6 +136,9 @@ var at: Vector2 = Vector2.INF
 ## Where they ran together since somebody last asked (px; INF: nowhere): one sound for all.
 var ran: Vector2 = Vector2.INF
 
+## He brought them their young one (LostFawn): none of them takes fright at who only walks, till a weapon is raised near them or one is hit. For this day.
+var trusts: bool = false
+
 var _ground: Ground
 var _light: SafeZone  # what the ground was laid out by
 var _way: PackedVector2Array = []
@@ -178,6 +182,22 @@ func crosses() -> bool:
 	return at.is_finite() and comes_on(day) and ticks < LAST_LEG
 
 
+## Whether they are on their way from one place to the next.
+func walks() -> bool:
+	return not _way.is_empty()
+
+
+## Where they leave the map (px; INF: not known).
+func leaves_by() -> Vector2:
+	return Villagers.feet(_stops[_stops.size() - 1]) if not _stops.is_empty() else Vector2.INF
+
+
+## Of `awake` those a deer of theirs takes fright at.
+func feared(awake: Array[Player]) -> Array[Player]:
+	return awake.filter(func(p: Player) -> bool: return p.action_anim >= 0 and (not p.action_skill.is_empty() or Combat.attack_for(p.action_item) != null)) \
+		if trusts else awake
+
+
 static func members(h: Creatures) -> Array[CreatureSim]:
 	return h.list.filter(func(c: CreatureSim) -> bool: return c.alive() and c.of_herd())
 
@@ -189,6 +209,7 @@ func step(h: Creatures, players: Array[Player], moved: bool) -> void:
 	var mine: Array[CreatureSim] = members(h)
 	if mine.is_empty():
 		at = Vector2.INF
+		trusts = false
 		if on and h.spawning and _came != day and ticks < ENTERS_BY:
 			_enter(h, players)
 		return
@@ -518,8 +539,10 @@ static func _is_way(h: Creatures, a: Vector2, b: Vector2) -> bool:
 
 ## `c` bolted from `from` (Creatures.bolt): who is near it and not running yet runs too, the way that leads the herd from there.
 func startle(h: Creatures, c: CreatureSim, from: Vector2) -> void:
+	var trusted: bool = trusts
+	trusts = false
 	var mine: Array[CreatureSim] = members(h)
-	_long = c.pos.distance_to(from) > c.num_f("alert_px") + Config.TILE
+	_long = trusted or c.pos.distance_to(from) > c.num_f("alert_px") + Config.TILE
 	var way: Vector2 = Vector2.ZERO
 	for m: CreatureSim in mine:
 		way += (m.pos - from) / mine.size()

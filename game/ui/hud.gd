@@ -371,6 +371,7 @@ func _init() -> void:
 	crafting.pin_requested.connect(pin_row)
 	chest = ChestPanel.new()
 	chest.needs = pin_needs
+	chest.vow_mark = vow_mark
 	add_child(chest)
 	shop = ShopPanel.new()
 	shop.needs = pin_needs
@@ -1046,6 +1047,20 @@ static func draw_ribbon(ci: CanvasItem, o: Vector2i) -> void:
 				ci.draw_rect(Rect2(Vector2(o + Vector2i(SLOT - 1 - row.length() + x, y)), Vector2.ONE), RIBBON_COLORS[row[x]])
 
 
+## PROVISIONAL (px): the cross on a thing that breaks his vow, in the corner and over the frame as the ribbon is, for the shoulder of an armour is under it.
+const BREAKS: Array[String] = ["krk.krk", "krrkrrk", ".krrrk.", ".krrrk.", "krrkrrk", "krk.krk"]
+const BREAKS_COLORS: Dictionary[String, Color] = {"k": FRAME_DARK, "r": Color8(0xf0, 0x6a, 0x4c)}
+
+
+## The cross on the slot at `o` of `ci` whose stack breaks his vow (vow_mark): no ribbon is ever on gear or a bottle (Storage.stowable).
+static func draw_breaks(ci: CanvasItem, o: Vector2i) -> void:
+	for y: int in BREAKS.size():
+		var row: String = BREAKS[y]
+		for x: int in row.length():
+			if BREAKS_COLORS.has(row[x]):
+				ci.draw_rect(Rect2(Vector2(o + Vector2i(SLOT - row.length() + x, y)), Vector2.ONE), BREAKS_COLORS[row[x]])
+
+
 func _pin_full() -> bool:
 	return pinned != null and inventory != null and pinned.inputs.all(
 		func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, i, pin_chests) >= i.count)
@@ -1475,7 +1490,7 @@ func card_now() -> InfoCard.Content:
 	var slot: int = hovered_slot()
 	var stack: ItemStack = inventory.stack_at(slot)
 	if stack != null and shop.is_open():
-		return InfoCard.of_sale(stack, inventory, _who(), shop.day)
+		return _vowed(InfoCard.of_sale(stack, inventory, _who(), shop.day), stack)
 	if chest.is_open():
 		var i: int = chest.chest_slot_at(hover_point)
 		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null
@@ -1484,7 +1499,7 @@ func card_now() -> InfoCard.Content:
 			c.line(NamesKo.hint("take" if there != null else "store"), UiText.DIM)  # gold is what is better, over it
 			if there == null and not chest.stay_hint(stack).is_empty():
 				c.line(chest.stay_hint(stack), UiText.DIM)
-			return c
+			return _vowed(c, stack) if there == null else c
 	if stack != null:
 		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests, next_for(stack))  # none but at a station
 		if slot >= inventory.hotbar_size:
@@ -1493,13 +1508,13 @@ func card_now() -> InfoCard.Content:
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
 		if Gear.is_armor(stack.id):
 			c2.line(NamesKo.hint("wear"), UiText.DIM)  # format-29: from any slot of the bag, in a session too
-		return c2
+		return _vowed(c2, stack)
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
 		var from: String = "" if shop.is_open() or chest.is_open() else NamesKo.WEAR_FROM_BAG  # format-29: in a session too
-		return InfoCard.of_armor(Gear.frailest(inventory), from, inventory, crafting.chests)
+		return _vowed(InfoCard.of_armor(slot_piece(), from, inventory, crafting.chests), slot_piece())
 	if not worn.part_at(hover_point).is_empty():
-		return worn.part_card(worn.part_at(hover_point))
+		return _vowed(worn.part_card(worn.part_at(hover_point)), worn.worn_at_part(worn.part_at(hover_point)))
 	if Rect2(worn.named()).has_point(hover_point):
 		return InfoCard.of_names(vow, worn._weapon, player.class_id(), worn.next_deed, held_vow)
 	if crafting.is_open():
@@ -1507,7 +1522,14 @@ func card_now() -> InfoCard.Content:
 	if shop.is_open():
 		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who(), shop.day), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
-	return InfoCard.of_gear(held, inventory, _who(), [] as Array[WorldData.Chest], next_for(held)) if held != null else null
+	return _vowed(InfoCard.of_gear(held, inventory, _who(), [] as Array[WorldData.Chest], next_for(held)), held) if held != null else null
+
+
+## Card `c` of his stack `s`, last on it what `s` does to his vow (vow_mark).
+func _vowed(c: InfoCard.Content, s: ItemStack) -> InfoCard.Content:
+	if not vow_mark(s).is_empty():
+		InfoCard.end_with(c, vow_mark(s), s, inventory, _who())
+	return c
 
 
 ## What the weapon or thing taken in hand is called over the hotbar.
@@ -1557,6 +1579,7 @@ func _refresh_worn() -> void:
 	worn.vow = vow
 	worn.next_deed = next_for(WornPanel.weapon(player))
 	worn.held_vow = held_vow
+	worn.vow_mark = vow_mark
 	# Wide key names lift it (skill_text_lift): what a death wears is left out then, whatever is on, or it would come and go with the gear.
 	worn.show_for(player, worn_at(inventory.hotbar_size, view_size()), skill_text_lift(inventory.hotbar_size, view_size()) == 0)
 
@@ -1658,6 +1681,31 @@ var next_deed: StringName = &""
 var next_silver: StringName = &""
 ## The vow he holds in this world (Main's, &"": none).
 var held_vow: StringName = &""
+## The one whose breakers are marked on him and in his bag (mark_vow; &"": none), and whether its fight is on: from then on what he uses breaks it too.
+var _marked: StringName = &""
+var _marked_fight: bool = false
+
+
+## Main's, each tick.
+func mark_vow(id: StringName, fight: bool) -> void:
+	if id == _marked and fight == _marked_fight:
+		return
+	_marked = id
+	_marked_fight = fight
+	_redraw_soon()
+
+
+## What stack `s` of his does to his vow, as its card says it last (&"": nothing, and no mark on its slot).
+func vow_mark(s: ItemStack) -> String:
+	if _marked.is_empty() or _who() == null:
+		return ""
+	return NamesKo.VOW_CARRIED if Vow.breaks_carried(_marked, player.class_id(), s) \
+		else NamesKo.VOW_USED if _marked_fight and Vow.breaks_used(_marked, player.class_id(), s) else ""
+
+
+## The worn piece the slot beside the hotbar shows, and a click there takes off: of those that break his vow, else of all, the one with the least left.
+func slot_piece() -> ItemStack:
+	return Gear.frailest(inventory, func(s: ItemStack) -> bool: return not vow_mark(s).is_empty())
 
 
 ## What gives weapon `s` its next name (&"": nothing, or it is no weapon of his).
@@ -2045,6 +2093,8 @@ func _draw_hud() -> void:
 		_draw_slot(o, inventory.stack_at(i), i == inventory.selected)
 		if chest.ribboned(inventory.stack_at(i)):
 			draw_ribbon(canvas, o)
+		if not vow_mark(inventory.stack_at(i)).is_empty():
+			draw_breaks(canvas, o)
 	for i: int in better_slots():
 		ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or Gear.frailest(inventory) != null:
@@ -2056,12 +2106,12 @@ static func trial_rect(words: String, view: Vector2i) -> Rect2i:
 	return Rect2i(0, view.y - UiText.LINE - 1, UiText.width(words) + 2 * NOTE_PAD, UiText.LINE + 1)
 
 
-## The open bag's slots with gear better than what the player wears or fights with (the merchant's green arrow). None while it is shut: the hotbar is
-## looked at in a fight.
+## The open bag's slots with gear better than what the player wears or fights with (the merchant's green arrow), but for what breaks his vow. None while
+## it is shut: the hotbar is looked at in a fight.
 func better_slots() -> Array[int]:
 	if not open or inventory == null or player == null or not is_instance_valid(player):
 		return []
-	return Gear.bettering(inventory, player.class_id())
+	return Gear.bettering(inventory, player.class_id()).filter(func(i: int) -> bool: return vow_mark(inventory.stack_at(i)).is_empty())
 
 
 ## M7a: top-left of the armour slot (left of the hotbar's first slot, ARMOR_GAP apart).
@@ -2257,14 +2307,14 @@ static func skill_text_lift(hotbar: int, view: Vector2i) -> int:
 	return top - least
 
 
-## M7a: the armour slot: of what is worn the piece with the least left (and its bar), else a dim armour outline.
+## M7a: the armour slot: of what is worn slot_piece (and its bar), else a dim armour outline.
 func _draw_armor_slot(o: Vector2i) -> void:
 	var r: Rect2i = Rect2i(o, Vector2i(SLOT, SLOT))
 	canvas.draw_rect(Rect2(r), FILL)
 	_frame(r, FRAME_DARK)
 	_frame(r.grow(-1), FRAME)
 	var tex: Texture2D = ItemIcons.texture_for(&"armor_t1")
-	var on: ItemStack = Gear.frailest(inventory)
+	var on: ItemStack = slot_piece()
 	if on == null:
 		if tex != null:
 			canvas.draw_texture(tex, Vector2(o + Vector2i(1, 1)), ARMOR_EMPTY)
@@ -2276,6 +2326,8 @@ func _draw_armor_slot(o: Vector2i) -> void:
 		draw_durability(canvas, o, on.durability, on.max_durability())
 	else:
 		draw_tempered(canvas, o, on)
+	if not vow_mark(on).is_empty():
+		draw_breaks(canvas, o)
 	if _blinks(on):
 		_frame(r, DUR_LOW)
 		_frame(r.grow(-1), DUR_LOW)
@@ -2519,7 +2571,7 @@ func _pad_stand(r: Rect2i) -> void:
 ## A click at `at` on the armour slot or on a part's slot with something on: armor_clicked with the part it takes off. Whether it was one.
 func _part_clicked(at: Vector2) -> bool:
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(at):
-		var on: ItemStack = Gear.frailest(inventory)
+		var on: ItemStack = slot_piece()
 		armor_clicked.emit(Gear.part_of(on.id) if on != null else Gear.PART_TOP)
 		return true
 	if Rect2(worn.named()).has_point(at):

@@ -33,6 +33,8 @@ var vow: Vow = Vow.new()
 ## What gives the weapon in the row its next name (Hud.next_for), and the vow he holds here (Hud.held_vow).
 var next_deed: StringName = &""
 var held_vow: StringName = &""
+## What a piece on him does to it (Hud.vow_mark).
+var vow_mark: Callable = func(_s: ItemStack) -> String: return ""
 ## --test-gear=slots...: parts there are no slots for yet (worn_of's place), what each would add to the defence, and the look.
 var test_worn: Dictionary[StringName, ItemStack] = {}
 var test_defence: Dictionary[StringName, int] = {}
@@ -64,10 +66,14 @@ func show_for(p: Player, at: Vector2i, death: bool) -> void:
 	visible = true
 	var key: String = "%s|%s|%s|%s|%s" % [rect, _lines, Pad.on, goes_by(_weapon), run_said()]
 	for s: ItemStack in [_weapon] + _worn.values():
-		key += "|" + ("" if s == null else "%s %d %d %s" % [s.id, s.durability, s.tempered, said(p, s)])
+		key += "|" + ("" if s == null else "%s %d %d %s" % [s.id, s.durability, s.tempered, said(p, s) + marked(s)])
 	if key != _seen:
 		_seen = key
 		queue_redraw()
+
+
+func marked(s: ItemStack) -> String:
+	return vow_mark.call(s)
 
 
 func hide_panel() -> void:
@@ -141,6 +147,10 @@ func called(s: ItemStack) -> String:
 func part_at(point: Vector2) -> StringName:
 	var i: int = slots().find_custom(func(r: Rect2i) -> bool: return Rect2(r).has_point(point))
 	return shown()[i] if i >= 0 else &""
+
+
+func worn_at_part(part: StringName) -> ItemStack:
+	return _worn.get(part)
 
 
 func part_defence(part: StringName) -> int:
@@ -284,6 +294,8 @@ func _slot(r: Rect2i, part: StringName) -> void:
 			Hud.draw_durability(self, r.position, s.durability, s.max_durability())
 		else:
 			Hud.draw_tempered(self, r.position, s)
+		if not marked(s).is_empty():
+			Hud.draw_breaks(self, r.position)
 	if look == Look.NAMED:
 		var n: int = part_defence(part)
 		UiText.draw(self, Vector2i(r.end.x + 3, r.position.y + 3), NamesKo.PARTS[part] + (" +%d" % n if n > 0 else ""), UiText.DIM if s == null else UiText.INK)
@@ -306,6 +318,8 @@ func _piece(at: Vector2i, s: ItemStack) -> void:
 		Hud.draw_durability(self, slot.position, s.durability, s.max_durability())
 	else:
 		Hud.draw_tempered(self, slot.position, s)
+	if not marked(s).is_empty():
+		Hud.draw_breaks(self, slot.position)
 	UiText.draw(self, Vector2i(x, at.y), called(s), UiText.INK if goes_by(s).is_empty() else UiText.GOLD)
 	UiText.draw(self, Vector2i(x, at.y + UiText.LINE), said(_who, s), InfoCard.BAD if s.max_durability() > 0 and InfoCard._low(s) else UiText.DIM)
 

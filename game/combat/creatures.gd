@@ -253,7 +253,7 @@ func _step_one(c: CreatureSim, awake: Array[Player]) -> void:
 	if not can_walk(c.pos):
 		_walk_clear(c)
 		return
-	var near: Player = _nearest_alarm(c, awake)
+	var near: Player = _nearest_alarm(c, deer.feared(awake) if c.of_herd() else awake)
 	match c.state:
 		CreatureSim.State.FLEE:
 			if c.of_herd():

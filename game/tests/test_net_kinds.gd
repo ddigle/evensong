@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	_check_struck_from()
 	await _check_fire_put_out()
 	await _check_newcomer()
+	await _check_kept_shrine()
 	await _check_wounded_comes_in()
 	await _check_hour_and_creeping()
 	await _check_colours()
@@ -721,6 +722,48 @@ func _check_newcomer() -> void:
 	sfx.played.clear()
 	sfx.get_parent().remove_child(sfx)
 	sfx.free()
+	_free_rig(r)
+
+
+## A small shrine struck on the host: those near are told, one rises to keep it, and a guest, a newcomer too, sees whom and which shrine.
+func _check_kept_shrine() -> void:
+	rig_spread = true
+	var r: Rig = _rig(PALADIN)
+	rig_spread = false
+	await await_frames(1)
+	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
+	check(a.watch != null, "a session's surface has them")
+	a.spawning = true
+	var i: int = a.spread.standing_shrines()[0]
+	var cell: Vector2i = a.spread.sources[i].rect.position
+	var first: Client = _join(r, 101, ARCHER, r.surface.data.altar_center_px() + Vector2(0, 40), false)
+	var told: Array = []
+	first.s.told.connect(func(note: int, at: Vector2i, _n: int, map: int) -> void: told.append([note, at, map]))
+	var stand: Vector2 = Vector2.ZERO
+	for k: int in 64:
+		stand = a.spread.sources[i].centre_px() + Vector2(6.0 * Config.TILE, 0).rotated(TAU / 64.0 * k)
+		if Movement.can_stand(a.data, stand):
+			break
+	r.s.local.player.teleport(stand)
+	a.damage_ash_shrine(i, 10)
+	var t: int = tick_until(r, func() -> bool:
+		a.spawn_timer = -10
+		r.s.local.player.vitals.hp = Config.PLAYER_HP_MAX
+		return a.heretics.any(func(h: HereticSim) -> bool: return h.keeper), 300)
+	check(t < 300, "one rises on the host")
+	for k: int in r.delay + 5:
+		a.spawn_timer = -10
+		_tick(r)
+	check(told.has([NetProtocol.Note.SHRINE_CRIES, cell, Config.MAP_SURFACE]), "a guest is told (%s)" % [told])
+	var late: Client = _join(r, 103, CLERIC, stand, false)
+	for c: Client in [first, late] as Array[Client]:
+		var seen: Arena = seen_now(r, c)
+		var there: Array[HereticSim] = seen.heretics.filter(func(h: HereticSim) -> bool: return h.keeper)
+		check(there.size() == 1 and ShrineWard.any(seen), "guest %d sees who keeps it (%d)" % [c.peer, there.size()])
+		check_eq(ShrineWard.keepers(seen, cell), 1, "and which one")
+		c.s.client.combat_view.sync([] as Array[Player])
+		var stone: Node2D = c.s.client.combat_view._ash_shrine_node(cell)
+		check(stone != null and stone.modulate.b > 1.5, "its body glows")
 	_free_rig(r)
 
 

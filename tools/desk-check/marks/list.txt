@@ -1,0 +1,5 @@
+shot|marks|--class=paladin --test-no-creatures --weather=clear --test-no-spawns --test-gear=marks
+shot|marks_card|--class=paladin --test-no-creatures --weather=clear --test-no-spawns --test-gear=marks_card
+shot|marks_fight|--class=paladin --test-no-creatures --weather=clear --test-no-spawns --test-gear=marks_fight
+shot|vow_told|--class=paladin --test-no-creatures --weather=clear --test-no-spawns --test-gear=vow_told
+shot|vow_saint|--class=paladin --test-no-creatures --weather=clear --test-no-spawns --test-gear=vow_saint

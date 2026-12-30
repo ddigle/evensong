@@ -115,6 +115,7 @@ class Card:
 	var shade: Vector4 = Vector4(INF, 0.0, 0.0, 0.0)
 	var slope: Basis = Basis.IDENTITY
 	var slope_at: Vector2 = Vector2.INF
+	var turns: Vector2 = Vector2.ZERO  # card.gdshader's
 
 
 var ground: Ground3D
@@ -536,13 +537,16 @@ static func unit() -> ArrayMesh:
 		arr.resize(Mesh.ARRAY_MAX)
 		var at: PackedVector3Array = []
 		var uv: PackedVector2Array = []
-		for y: float in [1.0, 0.5, 0.0]:  # the middle row goes to the foot's height (foot.gdshaderinc)
-			at.append_array([Vector3(-0.5, y, 0), Vector3(0.5, y, 0)])
-			uv.append_array([Vector2(0, 1.0 - y), Vector2(1, 1.0 - y)])
+		var up: PackedVector3Array = []
+		for y: float in [1.0, 0.5, 0.0]:  # the middle row goes to the foot's height (foot.gdshaderinc), the middle column over the feet (card.gdshader)
+			for x: float in [-0.5, 0.0, 0.5]:
+				at.append(Vector3(x, y, 0))
+				uv.append(Vector2(x + 0.5, 1.0 - y))
+				up.append(Vector3.BACK)
 		arr[Mesh.ARRAY_VERTEX] = at
-		arr[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
+		arr[Mesh.ARRAY_NORMAL] = up
 		arr[Mesh.ARRAY_TEX_UV] = uv
-		arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4])
+		arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 4, 0, 4, 3, 1, 2, 4, 2, 5, 4, 3, 4, 7, 3, 7, 6, 4, 5, 8, 4, 8, 7])  # each half's edge goes from the feet to its upper corner
 		_unit_mesh = ArrayMesh.new()
 		_unit_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return _unit_mesh
@@ -738,6 +742,10 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	if c.feet.z > FootShade3D.AIR_PX and not FootShade3D.fallen(c.node):
 		to = Vector4(c.feet.x, 0.0, c.feet.y * FootShade3D.AIR_WIDER, FootShade3D.AIR)
 	c.shade = to if c.shade.x == INF else c.shade.lerp(to, 1.0 - exp(-delta * FootShade3D.FOLLOW))
+	var turns: Vector2 = Vector2(c.shade.x / (BIG.x if c.big else SMALL.x), 1.0)  # the node's foot is in the middle of its cell
+	if not turns.is_equal_approx(c.turns):
+		c.turns = turns
+		c.mesh.set_instance_shader_parameter(&"turns", turns)
 	var on: Vector2 = at + Vector2(c.shade.x, c.shade.y)
 	if on.distance_squared_to(c.slope_at) > FootShade3D.SLOPE_PX * FootShade3D.SLOPE_PX:
 		c.slope_at = on
