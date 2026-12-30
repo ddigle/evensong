@@ -1303,7 +1303,7 @@ func pick_up() -> bool:
 		Sfx.play(&"stroke", stroked.sim.pos)  # by day what glows on it hardly shows
 		return true
 	if does == FKey.Does.TOMB:
-		_press_tomb()
+		_press_tomb(cell)
 		return true
 	if does == FKey.Does.GRINDSTONE:
 		hone()
@@ -1347,8 +1347,11 @@ func pick_up() -> bool:
 			# (that F is the altar's: holding it lifts the altar, PROVISIONAL README "M5b 키").
 			player.request_channel()
 			return true
+	var fell: bool = current_map == Config.MAP_SURFACE and star.lies(data, day_clock.ticks) == cell
 	var o: WorldItems.Outcome = WorldItems.pickup(data, player.sim_position, player.class_id(), player.inventory, cell)
 	_apply_offline(o, "pickup", cell)
+	if fell and star.took(data, o):
+		Collection.deed(player, &"star")
 	if o.ok() and o.gathered and farming_on:
 		var left: EditLog.WorldEdit = Farming.seeds_left_edit(data, o.item, seed_from_wild(player.inventory, o.item), cell)
 		if left != null:
@@ -1362,12 +1365,68 @@ func pick_up() -> bool:
 	return does != FKey.Does.NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
 
 
-func _press_tomb() -> void:
+func _press_tomb(cell: Vector2i) -> void:
+	var spent: bool = Tomb.spent_at(player.data, cell)
+	if spent and not _offer_tomb():
+		return
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
 	elif ensure_combat(current_map) and arenas[current_map].tomb != null:
-		for e: EditLog.WorldEdit in arenas[current_map].tomb.press(arenas[current_map], player):
+		var a: Arena = arenas[current_map]
+		for e: EditLog.WorldEdit in a.tomb.renew(a, player) if spent else a.tomb.press(a, player):
 			current_world().apply_edit(e)
+
+
+## Ticks left in which one more F at the empty tomb gives the crystals, and what was said of them.
+var _tomb_offer: int = 0
+var _tomb_said: String = ""
+
+
+## F on the empty tomb: the first says what the crystals do and which of his go, the second, as soon after as the shut one's (Tomb.press), is meant. Asked on
+## his own machine, so nothing of the first goes out.
+func _offer_tomb() -> bool:
+	var due: Dictionary[StringName, int] = Element.spare(player.inventory, Config.TOMB_CRYSTALS)
+	var have: int = 0
+	for id: StringName in Element.CRYSTALS:
+		have += player.inventory.count_of(id)
+	var words: String = NamesKo.tomb_offer(Config.TOMB_CRYSTALS, due, have)
+	if due.is_empty():
+		_tomb_offer = 0
+		say_refused_text(words)
+		return false
+	if _tomb_offer == 0 or words != _tomb_said:  # others would go now than he was told
+		_tomb_offer = Config.TOMB_SURE_TICKS
+		_tomb_said = words
+		hud.note(words, Config.NOTE_GOAL_MS)
+		return false
+	if _tomb_offer > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:
+		return false
+	_tomb_offer = 0
+	return true
+
+
+## The tomb of the map the player is on, and what it was when last looked at: whoever brings its root back, all there hear it (nothing is sent of it but the
+## map's own change).
+var _tomb_of: WorldData = null
+var _tomb_rect: Rect2i = Rect2i()
+var _tomb_was: int = WorldData.PLACEABLE_NONE
+
+
+func _watch_tomb() -> void:
+	_tomb_offer = maxi(_tomb_offer - 1, 0)
+	if player.data != _tomb_of:
+		_tomb_of = player.data
+		_tomb_offer = 0
+		_tomb_rect = Tomb.on(player.data) if player.data.map_id == Config.MAP_DUNGEON2 else Rect2i()
+		_tomb_was = WorldData.PLACEABLE_NONE
+	if not _tomb_rect.has_area():
+		return
+	var now: int = player.data.get_value(WorldData.Layer.PLACEABLE, _tomb_rect.position)
+	if _tomb_was == WorldData.PLACEABLE_TOMB_EMPTY and now == WorldData.PLACEABLE_TOMB_SEALED:
+		_tomb_offer = 0
+		hud.note(NamesKo.TOMB_RENEWED, Config.NOTE_GOAL_MS)
+		Sfx.play(&"tomb_open", Vector2(_tomb_rect.get_center()) * Config.TILE)
+	_tomb_was = now
 
 
 ## What F by player `p` on tile `cell` does with this machine's people, creatures and villagers' things (FKey.press).
@@ -1476,8 +1535,6 @@ static func nothing_here(p: Player, c: Vector2i) -> String:
 			return NamesKo.F_VILLAGE
 		WorldData.PLACEABLE_TOMB_OPEN:
 			return NamesKo.TOMB_OPEN
-		WorldData.PLACEABLE_TOMB_EMPTY:
-			return NamesKo.TOMB_EMPTY
 	if p.purify_on and p.class_id() != Purify.PALADIN and Purify.is_corrupted(d, c):
 		return NamesKo.F_ASH.format(NamesKo.facts())
 	var ore: String = Mining.unmined(d, p.class_id(), p.inventory, c)
@@ -1578,6 +1635,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.STATION:
 			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, Gear.to_repair(p.inventory))])  # R82 (craft-5)
 		FKey.Does.TOMB:
+			if Tomb.spent_at(d, cell):
+				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
 			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
@@ -1608,7 +1667,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if AltarMove.is_altar_cell(d, cell) and not (at != null and at.data == d and at.blocks_lift()):
 		return PackedStringArray([f + " 길게", "제단 들기"])
 	if does == FKey.Does.CHANNEL:
-		return PackedStringArray([f, "정화"])
+		return PackedStringArray([f, NamesKo.PROMPT_PURIFY_WIDE if Purify.stopped_source(d, Purify.channel_centre(p.sim_position)) else "정화"])
 	var aimed: PackedStringArray = _aimed_prompt(p, cell)  # playtest: a click's meaning where F has none
 	if not aimed.is_empty():
 		return aimed
@@ -2183,6 +2242,18 @@ func _note_lantern_how() -> void:
 		hud.note(NamesKo.LANTERN_HOW, Config.NOTE_GOAL_MS)
 
 
+## The first time the ground breathes in the local player's sight (Breath), once a game: what it is, and what stills it.
+var _breath_noted: bool = false
+
+
+func _note_breath() -> void:
+	var a: Arena = arena_here() if not _breath_noted and current_map == Config.MAP_DUNGEON2 else null
+	if a == null or not a.pools.any(func(pool: Arena.Fire) -> bool: return pool.rising() and Breath.in_view(a, player, pool.pos)):
+		return
+	_breath_noted = true
+	hud.note(NamesKo.GROUND_BREATHES, Config.NOTE_GOAL_MS)
+
+
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
 ## surface opened or received (its data is new) gets them anew; in a session the host takes what is handed over (VillagerTalk.Visit.alone off). They block nothing.
 func step_folk() -> void:
@@ -2439,7 +2510,7 @@ func _say_arrows() -> void:
 	if c == null or hud == null or _ticks_run % Config.COLLECTION_LOOK_TICKS != 0 or player.class_id() != Config.COLLECTION_CLASS or not c.arrows_dimmed():
 		return
 	c.told_dimmed()
-	hud.note(NamesKo.arrows_dimmed(c.counted_for(&"class")), Config.NOTE_GOAL_MS)
+	hud.note(NamesKo.arrows_dimmed(c.page_count(Config.COLLECTION_CLASS)), Config.NOTE_GOAL_MS)
 
 
 ## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what
@@ -3663,6 +3734,16 @@ static func open_maps(surface: WorldData, world_at: Callable) -> Array[WorldData
 func _note_entry(id: StringName, at: int) -> void:
 	if hud != null:
 		hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), at, Collection.total()])
+		var page: String = Collection.row_of(id)["page"]
+		var col: Collection = world_collection()
+		var now: Dictionary[StringName, int] = {}  # what may have been lit by it: a class being tried lights nothing
+		if Collection.number_of(id) < Collection.total():
+			now = {&"all": at, &"world": at}
+			if Config.CLASSES.has(page) and col != null:
+				now[StringName(page)] = col.page_count(page)
+		for which: StringName in now:
+			if now[which] == Collection.needed_for(which) and not hud.noting(NamesKo.benefit_lit(which)):
+				hud.note(NamesKo.benefit_lit(which), Config.NOTE_GOAL_MS)
 
 
 ## Player `p` gets the snare's click on this machine's herd.
@@ -3719,7 +3800,7 @@ func toggle_collection() -> void:
 		return
 	if _praying_refuses("collection"):
 		return
-	hud.collection.open_for(col, player.class_id())
+	hud.collection.open_for(col, player.class_id(), hud.altar_tier)
 	if choice_plays():
 		hud.choice.open_for(player)
 		if not hud.choice.chosen.is_connected(choose_skill):
@@ -3841,6 +3922,8 @@ func _note_broken(placeable: int) -> void:
 		return
 	if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
+		if player != null and player.class_id() == Purify.PALADIN:
+			hud.note(NamesKo.SEAL_HERE)
 	elif not _spread_entrance_noted:
 		_spread_entrance_noted = true
 		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
@@ -4087,11 +4170,13 @@ func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
+	_watch_tomb()
 	_note_procession()
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
 		_mark_the_day()
 	_note_loaded_bag()
 	_note_lantern_how()
+	_note_breath()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
@@ -6480,9 +6565,11 @@ func skill_impact(p: Player, id: StringName) -> void:
 		elif Config.THIEF_SKILLS.has(id):
 			p._refuse_skill(p.action_skill_slot, id, r.why)  # whom it was for is gone, or out of its reach
 		return
+	current_world().apply_edits(r.edits)
 	for e: EditLog.WorldEdit in r.edits:
-		current_world().apply_edit(e)
 		_log_edit(e)
+	if r.quake != null and CliOptions.lines():
+		print("EVENSONG_MINE slam %s" % r.quake.describe())
 	skills_landed += 1
 	print("EVENSONG_SKILL land who=%s skill=%s taunted=%d hits=%d healed=%d%s damage=%d spent=%d warded=%d shots=%d%s%s cooldown=%d res=%d" % [
 		p.name, id, r.taunted, r.hits, r.healed, " to=%s" % r.target.name if r.target != null else "", r.damage, r.spent,
@@ -6913,10 +7000,14 @@ func farm_impact(p: Player, item: StringName, target: Vector2i) -> void:
 	var farm: Farm = farms[current_map]
 	if item == Farming.HOE:
 		_apply_farm(farm, farm.till(p.sim_position, target), "till", target, p)
-	elif item == Farming.WATERING_CAN:
-		_apply_farm(farm, farm.water(p.sim_position, target), "water", target, p)
-	else:
-		_apply_farm(farm, farm.harvest(p.sim_position, p.class_id(), p.inventory, target), "harvest", target, p)
+		return
+	var what: String = "water" if item == Farming.WATERING_CAN else "harvest"
+	var r: Farm.Result = farm.tend(what, p, p.sim_position, target)
+	_apply_farm(farm, r, what, target, p)
+	for c: Vector2i in Farming.beside(p, target) if r.ok() else [] as Array[Vector2i]:
+		var too: Farm.Result = farm.tend(what, p, Farm.next_to(c), c)
+		if too.ok():
+			_apply_farm(farm, too, what, c, p)
 
 
 func _apply_farm(farm: Farm, r: Farm.Result, what: String, cell: Vector2i, p: Player) -> void:
@@ -7053,6 +7144,7 @@ func apply_purify(w: GameWorld, r: Purify.Result, what: String, cell: Vector2i, 
 	w.purify_view.flash(r.cells)
 	purified += r.cells.size()
 	Collection.deed(p, &"purify", r.cells.size())
+	Collection.deed(p, &"cleanse")
 	var spawn_tiles: int = -1
 	var pools: int = 0
 	if ensure_combat(w.map_id):
@@ -7377,7 +7469,8 @@ func _on_altar_moved() -> void:
 		settle_merchant(world)  # M8a: the merchant goes beside the altar's new place (the same rule)
 
 
-## The channels under way on the shown map, for its PurifyView (one per channelling player).
+## The channels under way on the shown map, for its PurifyView (one per channelling player). Beside a stopped source also how far the own player's
+## would reach, while he stands where F begins one.
 func _show_purify() -> void:
 	var w: GameWorld = current_world()
 	if w == null or w.purify_view == null:
@@ -7385,7 +7478,11 @@ func _show_purify() -> void:
 	var list: Array[PurifyView.Channel] = []
 	for q: Player in players_on(current_map):
 		if q.channel_tick > 0:
-			list.append(PurifyView.Channel.new(q.channel_cell, q.channel_tick))
+			list.append(PurifyView.Channel.new(q.channel_cell, q.channel_tick, Purify.channel_reach(w.data, q.channel_cell)))
+	if player != null and player.data == w.data and player.class_id() == Purify.PALADIN and player.channel_tick == 0 and not player.walking \
+			and player.vitals.life == Vitals.Life.ALIVE and Purify.stopped_source(w.data, Purify.channel_centre(player.sim_position)) \
+			and _pressed(player, Aim.target_cell(player.sim_position, player.aim_sector)) == FKey.Does.CHANNEL:
+		list.append(PurifyView.Channel.new(Purify.channel_centre(player.sim_position), 0, Config.PURIFY_SEAL_RADIUS_TILES))
 	if not list.is_empty() or not w.purify_view.channels.is_empty():
 		w.purify_view.show_channels(list)
 
@@ -7605,6 +7702,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_near_creature(near_kind, near_pct)  # M11b
 	if options.test_collection >= 0:
 		put_test_collection(options.test_collection, options.test_collection_kills)  # M11b
+	if not options.test_collection_page.is_empty() and world_collection() != null:
+		world_collection().put_test_page(options.test_collection_page)
 	if options.test_altar_tier >= 0 and world_progress() != null:
 		world_progress().altar_tier = options.test_altar_tier  # M12a: the light and the picture follow
 		world.altar_tier_changed()

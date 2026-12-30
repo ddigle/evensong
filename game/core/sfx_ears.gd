@@ -69,8 +69,10 @@ class Foe:
 
 
 ## perf [9]: what _new keeps, by kind and id packed into one int (_key): one to one, no text made per thing per tick.
-enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS, CAST, CAST_END, CAST_START, CAST_BROKEN }
+enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS, CAST, CAST_END, CAST_START, CAST_BROKEN, BREATH }
 
+## The ground's breath (Breath) is a bloated one's swelling, so much lower.
+const BREATH_LOWER: float = -6.0
 const TOLLS_KEPT: int = 8  # more than a cast has: its id and a toll make one key
 const BROKEN_KEPT: int = 64
 ## Of a cast's falling stars these are heard: enough to be more than one, apart enough not to be a noise. PROVISIONAL.
@@ -125,6 +127,9 @@ func hear(a: Arena, aloud: bool) -> void:
 		_new(_key(Thing.SPLASH, sp.id), &"flask_break", sp.pos, play)
 	for f: Arena.Fire in a.fires:
 		_new(_key(Thing.FIRE, f.id), &"fire_burst", f.pos, play)
+	for pool: Arena.Fire in a.pools:
+		if pool.rising():
+			_new(_key(Thing.BREATH, pool.id), &"swell", pool.pos, play, BREATH_LOWER)
 	_hear_shots(a, play)
 	_hear_shrines(a, play)
 	if a.boss != null and a.boss.sim != null:
@@ -143,10 +148,10 @@ static func _of(table: Dictionary[int, StringName], key: int) -> StringName:
 	return table.get(key, &"")
 
 
-func _new(key: int, ev: StringName, at: Vector2, play: bool) -> void:
+func _new(key: int, ev: StringName, at: Vector2, play: bool, semitones: float = 0.0) -> void:
 	_now[key] = true
 	if play and not ev.is_empty() and not _seen.has(key):
-		Sfx.play(ev, at)
+		Sfx.play(ev, at, semitones)
 
 
 ## Whether heal `b` is one of `zones`' (the blessing, the mist: over everyone in it twice a second), not the cleric's one heal: it lies in

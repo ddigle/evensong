@@ -27,7 +27,9 @@ func _go() -> void:
 	c.did("miner", &"iron", 5)
 	c.did("herbalist", &"brew", 10)
 	c.did("herbalist", &"gather", 12)
-	for id: StringName in [&"hunt_hare", &"take_lamp_fox", &"first_hide_fine"]:
+	c.did("miner", &"reap", 14)
+	c.did("cleric", &"cook", 1)
+	for id: StringName in [&"hunt_hare", &"take_lamp_fox", &"first_hide_fine", &"shrine_broken", &"star_found"]:
 		c.register(id)
 	_main.toggle_collection()
 	var panel: CollectionPanel = _main.hud.collection
@@ -42,6 +44,18 @@ func _go() -> void:
 	await _shot("5_herbalist")
 	panel.turn_to("", 2)
 	await _shot("6_all")
+	for i: int in range(3, Collection.page_rows("").size()):  # the rows added since: what each says
+		panel.turn_to("", i)
+		await _shot("7_all_%s" % panel.selected_row()["id"])
+	c.did("miner", &"elite_down")
+	c.did("miner", &"called")
+	panel.turn_to("", 4)
+	await _shot("8_all_more")
+	for tier: int in [0, 1]:  # the second tier's rows, before and after the altar opens the second dungeon
+		panel.altar = tier
+		for id: String in ["paladin", "miner", "cleric", "herbalist"]:
+			panel.turn_to(id, 4 if id != "herbalist" or tier > 0 else 3)
+			await _shot("9_tier%d_%s" % [tier, id])
 	quit()
 
 

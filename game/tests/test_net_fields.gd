@@ -362,6 +362,20 @@ func _check_farm_requests() -> void:
 		run_one(r, m, _op(NetProtocol.Op.PICKUP, Config.MAP_SURFACE, next_herb))
 		check_eq(_seeds_on(data, next_herb), Config.SEEDS_PER_WILD_HERB, "the seed that did not fit lies on the herb's tile (%s)" % m.ops_refused)
 		inv.slots.assign(kept)
+	# What a fallen star left, taken by a guest: the row of everybody's page; crystals like it elsewhere are none.
+	var star: FallingStar = r.host.star
+	star.day = r.s.sky_day()
+	star.tick = 0
+	star.at = herb_cell
+	for beside: Vector2i in [herb_cell + Vector2i(9, 0), herb_cell] as Array[Vector2i]:
+		inv.slots.fill(null)
+		m.player.teleport(feet_in(beside))
+		refill(m)
+		EditLog.apply_to_data(data, EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), FallingStar.crystal(data.world_seed, star.day),
+			FallingStar.many(data.world_seed, star.day), ItemDB.Grade.NONE, beside * Config.TILE + Vector2i(8, 8))))
+		run_one(r, m, _op(NetProtocol.Op.PICKUP, Config.MAP_SURFACE, beside))
+		check(not inv.slots.all(func(st: ItemStack) -> bool: return st == null) and r.host.collection().has(&"star_found") == (beside == herb_cell),
+			"crystals at %s: the star's only where it fell (%s)" % [beside, inv.describe()])
 	m.player.take_hit(Config.PLAYER_HP_MAX)
 	run_one(r, m, _use(Config.MAP_SURFACE, CLIENT_FIELD, healing, 0))
 	check_eq(m.refused(SessionHost.WHY_DOWN), 1, "while down: refused")
@@ -871,6 +885,7 @@ func _check_channel_flow() -> void:
 	check_eq(r.host.purified, want.size(), "the host purified the disc's %d corrupted tiles" % want.size())
 	check_eq(Purify.corrupted_count(data), corrupted - want.size(), "nothing else")
 	check_eq(r.host.collection().progress_of(&"paladin_purify"), mini(want.size(), 100), "counted for the paladin's page")
+	check_eq(r.host.collection().progress_of(&"paladin_cleanse"), 1, "once, however wide")
 	check(arena.spawn_cells.size() < ring, "the heretics' spawn ring shrank on the host (%d -> %d)" % [ring, arena.spawn_cells.size()])
 	for x: Client in [c, o]:
 		check_eq(x.surface.data.content_hash(), data.content_hash(), "%s: the purified world = the host's" % x.s.local_class())

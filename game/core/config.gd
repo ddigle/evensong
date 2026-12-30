@@ -707,6 +707,10 @@ const PURIFY_START_REACH_TILES: int = 1
 ## dashing, using an item, a hit and going down break it (nothing purified).
 const PURIFY_CHANNEL_TICKS: int = 3 * 60
 const PURIFY_RADIUS_TILES: int = 3
+## PROVISIONAL (● gameplay-design §3.0 R11, the paladin's "원천 봉인", "반경 확장"; docs/design/foes.md 안 6 ○): begun at most SEAL_NEAR tiles from a
+## source that was stopped (Purify.stopped_source) the channel reaches this far. Counted, 36 shrines just broken: 116 tiles instead of 29.
+const PURIFY_SEAL_RADIUS_TILES: int = 7
+const PURIFY_SEAL_NEAR_TILES: int = 3
 ## PROVISIONAL (not in docs; no channel pose exists): the channel shows this body action, looped (a placeholder).
 const PURIFY_ANIM: int = RigData.Anim.MAGIC
 ## PROVISIONAL (○ game-concept §9.3 "제단 … 위치 자유, 이동 자유" ●; how is not in the docs): holding F this many ticks aimed
@@ -1577,7 +1581,8 @@ const STACK_SNARE: int = 20
 ## item for the first time; "kills" = `count` creatures of any kind killed, by anyone (a capture is no kill); "deed" = `count` times what players of
 ## the row's class did (Collection.did: `what`). `page`: whose page it is on ("": everybody's) and `tier`: the altar's tier it is meant for
 ## (docs/design/life.md 1 and 3). `pic`: the item's or the skill's icon it shows (else that of `what`). `left`: what the world may run out of
-## (Collection.settle: a world with none left has the row, whatever was counted).
+## (Collection.settle: a world with none left has the row, whatever was counted). `at`: the only map where it is counted; it lies behind the altar's
+## tier `tier` - 1 (Collection.shut). Each class has one such of its second tier's two, a trip or two long: the fifth row lights its benefit.
 ## The rows' numbers are what files and messages hold: new ones go at the end.
 const COLLECTION_ENTRIES: Array = [
 	{"id": &"hunt_hare", "page": "", "tier": 1, "unit": "creature", "how": "hunt", "what": &"hare", "count": 1},
@@ -1601,6 +1606,27 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"herbalist_gather", "page": "herbalist", "tier": 1, "unit": "resource", "how": "deed", "what": &"gather", "count": 30, "pic": &"wild_healing"},
 	{"id": &"herbalist_brew", "page": "herbalist", "tier": 1, "unit": "achievement", "how": "deed", "what": &"brew", "count": 10, "pic": &"potion_healing"},
 	{"id": &"herbalist_throw", "page": "herbalist", "tier": 1, "unit": "achievement", "how": "deed", "what": &"throw", "count": 20, "pic": &"potion_throw"},
+	{"id": &"crops_reaped", "page": "", "tier": 1, "unit": "resource", "how": "deed", "what": &"reap", "count": 20, "pic": &"sickle"},
+	{"id": &"elite_down", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"elite_down", "count": 1,
+		"img": "res://art/enemies/heretic_knife_f01_idle_elite.png"},
+	{"id": &"shrine_broken", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"shrine", "count": 1,
+		"img": "res://art/env/ash_shrine_f01.png", "there": true},
+	{"id": &"favours_done", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"favour", "count": 5, "pic": &"money", "there": true},
+	{"id": &"star_found", "page": "", "tier": 1, "unit": "resource", "how": "deed", "what": &"star", "count": 1, "pic": &"crystal_fire"},
+	{"id": &"dishes_made", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"cook", "count": 3, "pic": &"mushroom_soup"},
+	{"id": &"called_down", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"called", "count": 1, "pic": BOSS_RELIC},
+	{"id": &"paladin_cleanse", "page": "paladin", "tier": 2, "unit": "achievement", "how": "deed", "what": &"cleanse", "count": 12, "pic": &"guardian_oath",
+		"left": &"corruption"},
+	{"id": &"paladin_corrupted", "page": "paladin", "tier": 2, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3, "pic": &"judgement",
+		"at": MAP_DUNGEON2},
+	{"id": &"miner_pillar", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"pillar", "count": 3, "pic": &"rockfall"},
+	{"id": &"miner_root", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"root", "count": 10, "pic": &"upheaval", "at": MAP_DUNGEON2},
+	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 15, "pic": &"evening_bell"},
+	{"id": &"cleric_deep_heal", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"heal", "count": 500, "pic": &"blessing",
+		"at": MAP_DUNGEON2},
+	{"id": &"herbalist_reap", "page": "herbalist", "tier": 2, "unit": "resource", "how": "deed", "what": &"reap", "count": 40, "pic": &"seed_healing"},
+	{"id": &"herbalist_poison", "page": "herbalist", "tier": 2, "unit": "achievement", "how": "deed", "what": &"venom", "count": 10, "pic": &"potion_poison",
+		"at": MAP_DUNGEON2},
 ]
 ## Rows of a class that is only being tried (the thief, --test-thief): "deed" rows like the table's, numbered from Collection.TEST_ROWS_AT on, so
 ## that they never take a number of the table's. They count for no benefit. PROVISIONAL (○ docs/design/combat.md "시프"): his first three.
@@ -1613,13 +1639,19 @@ const COLLECTION_TEST_ENTRIES: Array = [
 const COLLECTION_LOOK_TICKS: int = 60
 const NET_COLLECTION_COUNT_TICKS: int = 60
 ## PROVISIONAL (game-concept §4 ● scopes 특정 클래스 / 전체 클래스 / 월드; thresholds and effects are not in the docs): how many entries light each
-## of the three benefits (of every page for the last two). &"class": of COLLECTION_CLASS's own page (docs/design/spine.md 41: five); its arrows (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
-## rounded to nearest, at least 1. &"all": +COLLECTION_DEFENCE armour defence for everyone, also with no armour on, where Gear.after_armor
+## of the three benefits (of every page for the last two). &"class": of each class's own page (docs/design/spine.md 41: five), what NamesKo.BENEFITS
+## says (docs/design/life.md 3; Collection.boon): the arrows of COLLECTION_CLASS (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
+## rounded to nearest, at least 1; no blow breaks the paladin's purification but the one that fells him; the miner's ground slam strikes the rock within
+## COLLECTION_QUAKE_PX of his feet as his pickaxe does; the cleric's heal puts out the fires and pools within COLLECTION_DOUSE_PX of whom it heals; the
+## herbalist's watering can and sickle reach the tiles left and right of the one they are for. &"all": +COLLECTION_DEFENCE armour defence for everyone, also with no armour on, where Gear.after_armor
 ## applies defence. &"world": the merchant restocks every COLLECTION_RESTOCK_TICKS of game time, not SHOP_RESTOCK_TICKS (the clock already
 ## running is kept, so one past the new time restocks on the next tick); Collection.world_benefit is what M12 can read.
 const COLLECTION_BENEFITS: Dictionary[StringName, int] = {&"class": 5, &"all": 5, &"world": 8}
 const COLLECTION_CLASS: String = "archer"
 const COLLECTION_ARROW_PCT: int = 10
+## PROVISIONAL (life.md 3 names no distance): the slam's own reach (SKILLS &"ground_slam" "radius_px") and the holy burst's (&"holy_burst").
+const COLLECTION_QUAKE_PX: float = 40.0
+const COLLECTION_DOUSE_PX: float = 24.0
 const COLLECTION_DEFENCE: int = 1
 const COLLECTION_RESTOCK_TICKS: int = 7 * 60 * 60
 ## PROVISIONAL (○ gameplay-design §3.4 "아처 전용 도구(올가미·덫)"; ● game-concept §4 the rare material is required for specific gear; recipes are
@@ -2025,8 +2057,30 @@ const TOMB_APART: Vector2i = Vector2i(3, 2)
 const TOMB_PACK_TICKS: int = 12 * 60
 const TOMB_CLEAR_PX: float = 40.0
 const TOMB_REWARD: Array = [[&"ore_silver", 4], [ANY_CRYSTAL, 1], [ANY_CRYSTAL, 1]]
+## PROVISIONAL (○ docs/design/gear-late.md, 빈 무덤): the crystals that bring an empty one back (Tomb.renew): two more than come out of it, the reward's and
+## its elite root's.
+const TOMB_CRYSTALS: int = 5
 const TOMB_LIGHT_RADIUS_PX: int = 40
 const TOMB_LIGHT_ENERGY: float = 0.6
+## PROVISIONAL (○ docs/design/foes.md, 다음 발굴): the saint's breath (Breath) in the second dungeon while it sleeps: the first BREATH_FIRST_TICKS after somebody
+## came down, then every BREATH_EVERY_TICKS, once tainted floor is in view within BREATH_REACH_PX of a player no waking enemy is within BREATH_FIGHT_PX
+## of. At most BREATH_SPOTS circles for each and BREATH_MOST in all, BREATH_APART_PX apart; each fills up for BREATH_RISE_TICKS, then lies BREATH_LIES_TICKS as
+## a pool. Its harm to one who stands in it to the end, unarmoured, is no more than one healing potion gives back (POTION_HEAL_HP). Counted over 20 walks
+## from the way in to the saint's door (11 s in the middle, the wide dungeon): with a first after 10 s and one in 40 s six saw none, with these all saw one, and
+## hardly any was hurt (0.2 pulses); with 7 s of mining in every 12, two breaths in 43 s and 1.5 pulses for one who minds nothing, 0.5 for one who steps aside.
+const BREATH: bool = true
+const BREATH_FIRST_TICKS: int = 3 * 60
+const BREATH_EVERY_TICKS: int = 20 * 60
+const BREATH_RISE_TICKS: int = 60
+const BREATH_LIES_TICKS: int = 5 * 60
+const BREATH_INTERVAL_TICKS: int = 30
+const BREATH_DAMAGE: int = 3
+const BREATH_POOL_PX: float = 16.0
+const BREATH_REACH_PX: float = 104.0
+const BREATH_FIGHT_PX: float = 192.0
+const BREATH_APART_PX: float = 30.0
+const BREATH_SPOTS: int = 8
+const BREATH_MOST: int = 16
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 4): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand

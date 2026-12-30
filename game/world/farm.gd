@@ -271,6 +271,16 @@ func water(feet: Vector2, c: Vector2i) -> Result:
 	return r
 
 
+## The watering can ("water") or the sickle ("harvest") of player `p` on tile `c`, from feet `feet`.
+func tend(what: String, p: Player, feet: Vector2, c: Vector2i) -> Result:
+	return water(feet, c) if what == "water" else harvest(feet, p.class_id(), p.inventory, c)
+
+
+## Feet from which tile `c` is in reach: a tile beside the one a tool is for (Farming.beside).
+static func next_to(c: Vector2i) -> Vector2:
+	return Arena.spawn_feet(c + Vector2i.DOWN)
+
+
 ## The sickle lands on the ripe crop on tile `c` (a player of `class_id`): Config.CROP_HARVEST_HERBS of its herb at
 ## Farming.harvest_grade and Config.CROP_HARVEST_SEEDS of its seed into `inv`; what does not fit lies on the tile (one
 ## drop per item, lost when the map holds Config.MAX_DROPS). The tile stays soil (wet if it was).
@@ -289,6 +299,7 @@ func harvest(feet: Vector2, class_id: String, inv: Inventory, c: Vector2i) -> Re
 	r.seeds = Config.CROP_HARVEST_SEEDS - seeds_left
 	if data.collection != null:
 		data.collection.did(class_id, &"gather", Config.CROP_HARVEST_HERBS)
+		data.collection.did(class_id, &"reap")
 	var centre: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 	var room: int = Config.MAX_DROPS - data.drops.size()
 	for pair: Array in [[r.item, herbs_left, r.grade], [seed_id, seeds_left, ItemDB.Grade.NONE]]:

@@ -1334,7 +1334,7 @@ func card_now() -> InfoCard.Content:
 	if collection.is_open() and not choice.hovered.is_empty():
 		return InfoCard.of_choice(choice.hovered, player)
 	if collection.is_open():
-		return InfoCard.of_entry(collection.selected_row(), collection.collection) if collection.collection != null else null
+		return InfoCard.of_entry(collection.selected_row(), collection.collection, collection.altar) if collection.collection != null else null
 	var skill: int = skill_slot_at(hover_point)
 	if skill >= 0:
 		return InfoCard.of_skill(player.class_id(), skill, player.inventory.selected_stack(), player)  # playtest 12-11: with the bag open or closed

@@ -3,11 +3,12 @@ extends SceneTree
 ## every hand, gear, class and seed, a line for each and a table for each hand. A bot extends this and says where it is (map), who is there (set_up), what
 ## it does beside him (each_tick) and when he has won (won).
 ##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20] [--dash=0.7]
-##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels] [--stats]
-## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
+##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels] [--minds=1.0] [--cares=1.0] [--soup] [--zeal=0] [--stats]
+## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other, iron-top and iron-hat, that weapon and the one piece. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
-## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed, --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
+## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed, --minds: between a novice (0) and an ordinary hand
+## (1), the share of the attacks he minds, and, if --cares gives no other, of the time he keeps his distance and holds his blows, --soup: he has just eaten one, --zeal: percent more on what he lands (the altar's), --stats: what the arena counted, a line a fight. Exit 0 when every fight ran.
 
 const PlayerBot = preload("res://tools/player_bot.gd")
 
@@ -24,6 +25,10 @@ var choice: StringName = &""
 var only: StringName = &""
 var never: PackedStringArray = []
 var cancels: bool = false
+var minds: float = 1.0
+var cares: float = -1.0
+var soup: bool = false
+var zeal: int = 0
 var stand: float = PlayerBot.FAR_PX
 var max_seconds: int = 120
 
@@ -101,6 +106,18 @@ func _initialize() -> void:
 				stand = value.to_float()
 			"--cancels":
 				cancels = true
+			"--minds", "--cares":
+				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 1.0:
+					_wrong("%s: from 0 to 1" % arg)
+					return
+				if arg.begins_with("--minds"):
+					minds = value.to_float()
+				else:
+					cares = value.to_float()
+			"--soup":
+				soup = true
+			"--zeal":
+				zeal = value.to_int()
 			"--stats":
 				pass
 			_:
@@ -146,7 +163,7 @@ func _go() -> void:
 						return
 					print(f.line("%s hand=%s" % [title(), hand]))
 					fights.append(f)
-		print("\n%s, %s, react %d, %d potions, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand, react, potions, poison, herbs, seeds.size(), PlayerBot.table(fights)])
+		print("\n%s, %s, react %d, minds %s, cares %s, %d potions, soup %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand, react, minds, cares if cares >= 0.0 else minds, potions, soup, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights)])
 	quit(0)
 
 
@@ -181,8 +198,15 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	bot.only = only
 	bot.never = never
 	bot.cancels = cancels
+	bot.minds = minds
+	bot.cares = cares if cares >= 0.0 else minds
 	bot.stand = stand
 	p.skills.choice = choice
+	if soup:
+		p.meal.fill()
+	if zeal > 0:
+		p.skills.zeal_pct = zeal
+		p.skills.zeal_ticks = Config.PRAYER_ZEAL_TICKS
 	for t: int in max_seconds * Config.NET_TICK_RATE:
 		each_tick(a, bot)
 		bot.step()

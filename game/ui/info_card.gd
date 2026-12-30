@@ -599,6 +599,8 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		hurts = Thief.skill_damage(who, id, Skills.signature_cost(class_id), held if with_it else null)
 		most = Thief.skill_damage(who, id, Skills.resource_cap(class_id), held if with_it else null)
 	c.line(NamesKo.skill_does(id, hurts, most))
+	if (id == Skills.HEAL or id == Skills.GROUND_SLAM) and Collection.boon(who):
+		c.line(NamesKo.benefit(StringName(class_id)), UiText.GOLD)
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
 	if slot == Skills.Slot.SIGNATURE:
@@ -720,10 +722,13 @@ static func of_table(v: VillagerTalk.Visit, p: WorldProgress, inv: Inventory) ->
 	return c
 
 
-## A collection entry (Config.COLLECTION_ENTRIES row): how it is registered, how far it is.
-static func of_entry(row: Dictionary, col: Collection) -> Content:
+## A collection entry (Config.COLLECTION_ENTRIES row): how it is registered, how far it is. One nobody can come at yet, with the altar at tier `altar`: its name.
+static func of_entry(row: Dictionary, col: Collection, altar: int = Config.ALTAR_TIER_MAX) -> Content:
 	var id: StringName = row["id"]
 	var c: Content = Content.new(NamesKo.entry(id))
+	if Collection.shut(row, altar) and not col.has(id):
+		c.line(NamesKo.ENTRY_SHUT, UiText.DIM)
+		return c
 	c.line(NamesKo.entry_how(row))
 	var need: int = row["count"]
 	var unit: String = row["unit"]

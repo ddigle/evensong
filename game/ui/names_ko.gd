@@ -129,9 +129,9 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"hat_t1": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"hat_t2": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도, 다른 일은 날아온 것에 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다.", "{crystal_from}"],
-	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다.", "{crystal_from}"],
-	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다.", "{crystal_from}"],
+	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
+	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
+	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"dust_fire": ["둘레의 나무를 태워 {burnt} 동안 길을 냅니다.", "곁의 나무를 겨누고 클릭해 씁니다. 통나무는 나오지 않습니다."],
 	&"dust_ice": ["냇물을 {ice_time} 동안 얼려 건널 수 있게 합니다.", "곁의 냇물을 겨누고 클릭해 씁니다."],
 	&"dust_earth": ["둘레 벽 속의 광석을 {sense} 동안 보여 줍니다.", "던전에서 클릭해 씁니다. 나에게만 보입니다."],
@@ -147,6 +147,10 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"miner_dig": "채굴 육백 칸", &"miner_iron": "철 여덟 칸", &"miner_slam": "땅 울리기 서른",
 	&"cleric_heal": "치유 삼백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
 	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 스물",
+	&"crops_reaped": "작물 스무 칸", &"elite_down": "첫 정예", &"shrine_broken": "무너진 사당", &"favours_done": "부탁 다섯 번",
+	&"star_found": "별똥별", &"dishes_made": "음식 셋", &"called_down": "다시 부른 보스",
+	&"paladin_cleanse": "정화 열두 번", &"paladin_corrupted": "타락한 정예 셋", &"miner_pillar": "기둥 셋", &"miner_root": "뿌리 열",
+	&"cleric_douse": "불과 웅덩이 열다섯", &"cleric_deep_heal": "깊은 곳의 치유", &"herbalist_reap": "작물 마흔 칸", &"herbalist_poison": "독에 쓰러진 열",
 	&"thief_run": "연계 다섯 번", &"thief_behind": "파고들기 서른", &"thief_finish": "마무리 열",
 }
 const PAGE_ALL: String = "공용"
@@ -179,7 +183,18 @@ const ENTRY_HOW: Dictionary[String, String] = {
 	"kills": "짐승을 모두 합쳐 {need}마리 사냥합니다.",
 }
 ## And a "deed" row, by its `what`. PROVISIONAL words.
+## An entry of a place nobody can go to yet (Collection.shut).
+const ENTRY_SHUT: String = "아직 열리지 않은 곳의 일입니다"
+## By what is done, or a row's own by its id.
 const DEEDS: Dictionary[StringName, String] = {
+	&"paladin_corrupted": "타락한 던전에서 {paladin}이 때리거나 도발한 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"cleric_deep_heal": "타락한 던전에서 {cleric}가 치유와 축복으로 체력을 {need} 되돌립니다.",
+	&"herbalist_reap": "{herbalist}가 밭에서 익은 작물을 {need}칸 거둡니다.",
+	&"cleanse": "{paladin}이 오염된 땅이나 웅덩이를 {need}번 정화합니다. 한 번에 넓게 해도 한 번입니다. 월드에 오염이 더 없으면 다 한 것으로 칩니다.",
+	&"pillar": "{miner}가 보스 방의 금 간 기둥을 {need}개 무너뜨립니다.",
+	&"root": "타락한 던전에서 {miner}가 뿌리 아가리 {need}마리를 곡괭이로 파냅니다. 같은 것은 한 번만 셉니다.",
+	&"douse": "{cleric}가 성광 폭발 같은 기술로 바닥의 불이나 오염 웅덩이를 {need}개 끕니다.",
+	&"venom": "타락한 던전에서 {herbalist}의 독에 걸린 적 {need}마리가 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
 	&"capture": "{archer}가 올가미로 희귀 생물을 {need}번 잡습니다. 같은 종류도 됩니다.",
 	&"purify": "{paladin}이 오염된 땅을 {need}칸 정화합니다. 월드에 오염이 더 없으면 다 한 것으로 칩니다.",
 	&"taunt": "{paladin}이 적 {need}명을 도발합니다. 같은 적은 한 번만 셉니다.",
@@ -193,6 +208,13 @@ const DEEDS: Dictionary[StringName, String] = {
 	&"gather": "{herbalist}가 약초를 {need}포기 거둡니다. 밭의 것도 들의 것도 됩니다.",
 	&"brew": "{herbalist}가 약제를 {need}병 만듭니다.",
 	&"throw": "{herbalist}가 던진 약제로 적이나 동료를 {need}번 맞힙니다. 적은 저마다 한 번만, 동료는 맞을 때마다 셉니다.",
+	&"reap": "밭에서 익은 작물을 {need}칸 거둡니다.",
+	&"elite_down": "정예 이단 하나가 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"shrine": "이단의 제단이나 이단 사당 하나를 부숩니다. 이미 부순 것도 칩니다.",
+	&"favour": "주민의 부탁을 {need}번 들어줍니다. 지금까지 들어준 것도 셉니다.",
+	&"star": "밤에 떨어진 별똥별을 찾아 줍습니다.",
+	&"cook": "작업대에서 음식을 {need}개 만듭니다.",
+	&"called": "다시 부른 보스 하나를 쓰러뜨립니다.",
 	&"run": "{thief}가 연계를 {run_most}까지 {need}번 채웁니다. 다 쓰거나 끊긴 뒤에 다시 채워야 셉니다.",
 	&"behind": "{thief}가 파고들기로 적 {need}명을 등 뒤에서 벱니다. 같은 적은 한 번만 셉니다.",
 	&"finish": "{thief}가 마무리 일격으로 적 {need}명을 쓰러뜨립니다.",
@@ -200,9 +222,17 @@ const DEEDS: Dictionary[StringName, String] = {
 ## What the units of the entries are called, and what the benefits that count every page's say before their numbers.
 const UNITS: Dictionary[String, String] = {"creature": "생물", "resource": "자원", "achievement": "업적"}
 const PAGES_TOGETHER: String = "전체"
-## 2-3: what each benefit gives (Config.COLLECTION_BENEFITS ids), as one line of the panel.
+## 2-3: what each benefit (Collection.benefits) gives, as one line of the panel, and as it is lit. PROVISIONAL words.
 const BENEFITS: Dictionary[StringName, String] = {
-	&"class": "{archer} 화살 피해 +{arrow}%", &"all": "모두의 방어 +{all_defence}", &"world": "상인이 {restock_fast}마다 채움",
+	&"archer": "화살 피해 +{arrow}%", &"paladin": "맞아도 정화가 안 끊김", &"miner": "땅 울리기가 바위도 깎음",
+	&"cleric": "치유가 불·웅덩이도 끔", &"herbalist": "물뿌리개와 낫이 세 칸",
+	&"all": "모두의 방어 +{all_defence}", &"world": "상인이 {restock_fast}마다 채움",
+}
+const BENEFITS_LIT: Dictionary[StringName, String] = {
+	&"archer": "{archer} · 이제 화살 피해가 {arrow}% 늘었습니다", &"paladin": "{paladin} · 이제 맞아도 정화가 끊기지 않습니다",
+	&"miner": "{miner} · 이제 땅 울리기가 둘레의 바위도 깎습니다", &"cleric": "{cleric} · 이제 치유가 발밑의 불과 웅덩이도 끕니다",
+	&"herbalist": "{herbalist} · 이제 물뿌리개와 낫이 세 칸에 닿습니다",
+	&"all": "컬렉션 · 이제 모두의 방어가 {all_defence} 늘었습니다", &"world": "컬렉션 · 이제 상인이 {restock_fast}마다 물건을 채웁니다",
 }
 
 ## An archer who opens a world his arrows were stronger in (Collection.arrows_dimmed).
@@ -339,7 +369,7 @@ static func entry(id: StringName) -> String:
 ## 2-3: how the collection entry of Config row `row` is registered.
 static func entry_how(row: Dictionary) -> String:
 	var how: String = row["how"]
-	var text: String = DEEDS.get(row["what"], "") if how == "deed" else ENTRY_HOW.get(how, "")
+	var text: String = DEEDS.get(row["id"], DEEDS.get(row["what"], "")) if how == "deed" else ENTRY_HOW.get(how, "")
 	var f: Dictionary = facts()
 	f["need"] = row["count"]
 	return text.format(f)
@@ -348,6 +378,10 @@ static func entry_how(row: Dictionary) -> String:
 static func benefit(id: StringName) -> String:
 	var text: String = BENEFITS.get(id, String(id))
 	return text.format(facts())
+
+
+static func benefit_lit(id: StringName) -> String:
+	return BENEFITS_LIT[id].format(facts())
 
 
 ## 2-2: the classes' names. 2-3: the docs' words (game-concept §2, gameplay-design §2.2); until now 성기사 and 궁수, which no doc says.
@@ -425,6 +459,9 @@ const CROP_WATER_FOR: String = " · 물은 {time}"
 const CROP_STEP_SEC: int = 10
 const SHRINE_STOPS: String = "이단의 제단을 부수면 입구의 오염이 멈춥니다"
 const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오염이 멈춥니다"
+## To a paladin, as a small shrine falls (Purify.stopped_source; 임시).
+const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게 걷힙니다"
+const PROMPT_PURIFY_WIDE: String = "넓게 정화"
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
@@ -954,6 +991,17 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())]})
 
 
+## Of the empty tomb: what `n` crystals do and which go (`due`: Element.spare; {}: he has only `have`).
+static func tomb_offer(n: int, due: Dictionary[StringName, int], have: int) -> String:
+	if due.is_empty():
+		return TOMB_SHORT.format({"n": n, "have": have})
+	var which: PackedStringArray = []
+	for id: StringName in Element.CRYSTALS:
+		if due.has(id):
+			which.append("%s %d" % [ELEMENTS[Element.ALL[Element.CRYSTALS.find(id)]], due[id]])
+	return TOMB_OFFER.format({"n": n, "which": " · ".join(which)})
+
+
 static func friend_name(name: String, class_id: String) -> String:
 	return cut_to(member_name(name, class_id), ROOM_NAME_MAX_W)
 
@@ -1226,18 +1274,24 @@ const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
 const RUNNER_CAME: String = "불려 온 이단들이 이쪽으로 옵니다"
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
-const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 한번 열면 다시 닫을 수 없습니다"
+const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 열면 이길 때까지 닫히지 않습니다"
 ## The same on the others' screens: who pressed.
 const TOMB_FRIEND: String = "{who} 님이 무덤을 열려고 합니다"
 const TOMB_OPENED: String = "촛불이 꺼지고 땅이 흔들립니다"
 const TOMB_WON: String = "뿌리가 말라 무덤이 비었습니다 · 무덤 앞에 부장품이 있습니다"
-const TOMB_EMPTY: String = "빈 무덤입니다"
+## The empty one (Main._offer_tomb): what F does before and after the first press; what the crystals do, and which of his go; too few; done.
+const PROMPT_TOMB_EMPTY: Array[String] = ["빈 무덤", "결정 묻기"]
+const TOMB_OFFER: String = "결정 {n}개를 묻으면 마른 뿌리가 되살아납니다 · {which}"
+const TOMB_SHORT: String = "빈 무덤입니다 · 결정 {n}개를 묻으면 뿌리가 되살아납니다 ({have}/{n})"
+const TOMB_RENEWED: String = "마른 뿌리가 되살아나 무덤이 다시 닫혔습니다"
 const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The rock was struck for the first time near the buried room (BuriedRoom; 임시 글).
 const WALL_RINGS: String = "벽 안쪽이 울립니다"
+## The first breath of the second dungeon's ground in view (Breath; 임시 글).
+const GROUND_BREATHES: String = "땅이 숨을 쉽니다. 정화한 자리는 조용합니다"
 ## What an arena has said to those on its map (Arena.told).
 const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
 	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,

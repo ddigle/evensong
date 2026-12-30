@@ -16,13 +16,14 @@ const Driver: GDScript = preload("res://tests/fixtures/life_driver.gd")
 const DawnDriver: GDScript = preload("res://tests/fixtures/dawn_driver.gd")
 ## The day stands still so long before its end till both are there, and from then on the bots go a few steps and wait (ticks).
 const BEFORE_DAWN: int = 180
-const DAWN_BOTS: PackedStringArray = ["walkto:69,49;wait:420", "walkto:58,49;walkto:60,49;wait:420"]
+const DAWN_BOTS: PackedStringArray = ["walkto:67,49;wait:420", "walkto:58,49;walkto:60,49;wait:420"]
 const WAIT_SEC: int = 90
 const AT: int = Feast.FROM - 60
 const LAG: int = 80
 ## The beat goes by the day's clock: the two machines' at one moment are no more than so many ticks apart (a hop is Feast.BEAT_TICKS long).
 const APART_TICKS: float = 6.0
-const HOST_BOT: String = "wait:200;walkto:69,49;aimat:70,49;pick;wait:60;aim:off;mark:picked;walkto:67,49;wait:1000"
+## East of the altar the merchant stands on (68, 49): the host goes past him to the north.
+const HOST_BOT: String = "wait:200;walkto:67,49;walkto:67,47;aimat:68,47;pick;wait:60;aim:off;mark:picked;walkto:67,49;wait:1000"
 const GUEST_BOT: String = "wait:200;walkto:58,49;aimat:57,49;pick;wait:60;aim:off;mark:picked;walkto:60,49;wait:1000"
 
 

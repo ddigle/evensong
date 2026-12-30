@@ -216,6 +216,8 @@ func _check_floor() -> void:
 			if relics.has(c) and v.sprites.has(c):
 				check_eq(v.sprites[c].texture, DecorView.cave_textures()[relics[c]], "its picture")
 	check(not BuriedRoom.touches(at, at.position - Vector2i.ONE) and relics.size() == BuriedRoom.RELICS.size(), "all of them")
+	for c: Vector2i in BuriedRoom.lies(d):
+		check(c.y < at.end.y - 1 and not relics.has(c), "what is to be taken lies at %s in %s: not in the row the rock before it hides, nor on a picture" % [c, at])
 
 
 func _check_rings() -> void:

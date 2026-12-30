@@ -14,7 +14,7 @@ extends RefCounted
 ## world, its `seen` history included, does not, ● §4 "새 월드 = 새 컬렉션"), a count of kills, and what the players of a class did (`did`, one line
 ## where it is done; docs/design/life.md 1: a page a class, which only that class fills).
 ##
-## The benefits (Config.COLLECTION_BENEFITS lights each at its count): arrow_damage (the archer's arrows), defence_bonus (everyone's
+## The benefits (Config.COLLECTION_BENEFITS lights each at its count): boon (each class's own; arrow_damage: the archer's arrows), defence_bonus (everyone's
 ## armour defence, also with no armour on), restock_ticks and world_benefit (the merchant, and the flag M12 can read).
 
 ## format-29 (docs/design/format.md, protocol v29 and world format 7): the room a world file and the wire keep for it, whatever the table
@@ -127,11 +127,12 @@ func has(id: StringName) -> bool:
 func register(id: StringName) -> bool:
 	if _done.has(id) or row_of(id).is_empty():
 		return false
-	var were: Array = Config.COLLECTION_BENEFITS.keys().filter(benefit)
+	var all: Array[StringName] = benefits()
+	var were: Array[StringName] = all.filter(benefit)
 	_done[id] = true
 	fresh.append(id)
 	revision += 1
-	for which: StringName in Config.COLLECTION_BENEFITS:
+	for which: StringName in all:
 		if benefit(which) and not were.has(which):
 			lit.append(which)
 	return true
@@ -169,14 +170,15 @@ func note_capture(kind: StringName) -> void:
 	did(Config.HUNTER_CLASS, &"capture")
 
 
-## A player of `class_id` did `what` (a "deed" row's), `n` times. `foe` (an instance id, 0: none): each counts once for a row.
-func did(class_id: String, what: StringName, n: int = 1, foe: int = 0) -> void:
+## A player of `class_id` ("": nobody in particular) did `what` (a "deed" row's: of his class's page or everybody's), `n` times. `foe` (an instance id, 0: none): each counts once for a row.
+## `map`: where; a row of one map (`at`) counts only there.
+func did(class_id: String, what: StringName, n: int = 1, foe: int = 0, map: int = -1) -> void:
 	if not counts_here or n <= 0:
 		return
 	for i: int in all_rows():
 		var row: Dictionary = row_at(i)
 		var id: StringName = row["id"]
-		if row["how"] != "deed" or row["page"] != class_id or row["what"] != what or has(id):
+		if row["how"] != "deed" or row["page"] not in [class_id, ""] or row["what"] != what or row.get("at", map) != map or has(id):
 			continue
 		if foe != 0:
 			var met: Dictionary = _met.get_or_add(i, {})
@@ -190,11 +192,17 @@ func did(class_id: String, what: StringName, n: int = 1, foe: int = 0) -> void:
 			register(id)
 
 
+## Whether what row `row` asks for lies where nobody can go yet, with the altar at tier `altar`.
+static func shut(row: Dictionary, altar: int) -> bool:
+	var tier: int = row["tier"]
+	return row.has("at") and altar < tier - 1
+
+
 ## `did`, by player `p` in the world he is in (null, or no collection there: nothing).
 static func deed(p: Player, what: StringName, n: int = 1, foe: Object = null) -> void:
 	var c: Collection = of(p.data) if p != null else null
 	if c != null:
-		c.did(p.class_id(), what, n, foe.get_instance_id() if foe != null else 0)
+		c.did(p.class_id(), what, n, foe.get_instance_id() if foe != null else 0, p.data.map_id)
 
 
 ## `foe` counts as another one from here on: a boss called back (BossFight.call_back).
@@ -209,17 +217,42 @@ static func deed_by(by: int, what: StringName, n: int = 1, foe: Object = null) -
 
 
 ## The rows of what a world runs out of (`left`): with none left in the maps one can go to (`maps`; null: not made yet, so nobody knows) they are
-## full, whatever was counted. So a world where all of it was done before there was such a row is not without it for ever.
+## full, whatever was counted. So a world where all of it was done before there was such a row is not without it for ever. And those the world itself
+## tells of (`there`) have what it tells.
 func settle(maps: Array[WorldData]) -> void:
 	if not counts_here:
 		return
 	for i: int in total():
 		var row: Dictionary = row_at(i)
-		if not row.has("left") or has(id_at(i)):
+		if has(id_at(i)):
+			continue
+		if row.has("there"):
+			var deed_done: StringName = row["what"]
+			var seen: int = _there(deed_done, maps)
+			if seen >= _need(i):
+				_enter(id_at(i))
+			elif seen > _counts[i]:
+				put_count(i, seen)
+		if not row.has("left"):
 			continue
 		var what: StringName = row["left"]
 		if none_left(what, maps):
 			register(id_at(i))
+
+
+## How much of `what` the world shows was done, whenever and by whomever: heretics' altars and shrines in ruins, favours the villagers had.
+static func _there(what: StringName, maps: Array[WorldData]) -> int:
+	var n: int = 0
+	for d: WorldData in maps:
+		if d == null:
+			continue
+		if what == &"shrine":
+			n += d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_SHRINE_BROKEN)
+			n += d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+		if what == &"favour" and d.map_id == Config.MAP_SURFACE and d.progress != null:
+			for id: StringName in d.progress.tales:
+				n += d.progress.tales[id]
+	return n
 
 
 static func none_left(what: StringName, maps: Array[WorldData]) -> bool:
@@ -460,20 +493,37 @@ func progress_of(id: StringName) -> int:
 	return 0
 
 
-## Whether benefit `which` (&"class", &"all", &"world") is lit, and how many entries count for it.
+## Every benefit there is: &"all", &"world" and each class's, by its id.
+static func benefits() -> Array[StringName]:
+	var out: Array[StringName] = [&"all", &"world"]
+	for id: String in Config.CLASSES:
+		out.append(StringName(id))
+	return out
+
+
+## Whether benefit `which` (one of `benefits`) is lit, how many entries that takes, and how many count for it.
 func benefit(which: StringName) -> bool:
-	var at: int = Config.COLLECTION_BENEFITS[which]
-	return counted_for(which) >= at
+	return counted_for(which) >= needed_for(which)
+
+
+static func needed_for(which: StringName) -> int:
+	return Config.COLLECTION_BENEFITS.get(which, Config.COLLECTION_BENEFITS[&"class"])
 
 
 func counted_for(which: StringName) -> int:
-	return page_count(Config.COLLECTION_CLASS) if which == &"class" else count()
+	return count() if which == &"all" or which == &"world" else page_count(String(which))
+
+
+## Whether the class of player `p` has its benefit in the world he is in.
+static func boon(p: Player) -> bool:
+	var c: Collection = of(p.data) if p != null else null
+	return c != null and c.benefit(StringName(p.class_id()))
 
 
 ## Whether the archer's arrows were stronger here once and are not now: any OLD_LIT rows lit them, his page's five do. A row registered then has no count;
 ## one entered since has its whole (_enter), and `told_dimmed` gives these theirs, so that it is told once in a world's life.
 func arrows_dimmed() -> bool:
-	return counts_here and not benefit(&"class") and _uncounted().size() >= OLD_LIT
+	return counts_here and not benefit(StringName(Config.COLLECTION_CLASS)) and _uncounted().size() >= OLD_LIT
 
 
 func told_dimmed() -> void:
@@ -514,10 +564,7 @@ static func arrow_hit(amount: int) -> int:
 ## The damage arrows of player `p` deal, from `amount` (after the tier-1 rule, before the zeal): raised while the class benefit is lit
 ## and `p` is its class. The caller knows it is an arrow (a basic attack of kind ARROW, one of the class's arrow skills).
 static func arrow_damage(amount: int, p: Player) -> int:
-	if p == null or p.class_id() != Config.COLLECTION_CLASS:
-		return amount
-	var c: Collection = of(p.data)
-	return arrow_hit(amount) if c != null and c.benefit(&"class") else amount
+	return arrow_hit(amount) if p != null and p.class_id() == Config.COLLECTION_CLASS and boon(p) else amount
 
 
 ## The armour defence the world `d` belongs to gives everyone (Gear.after_armor adds it to the worn armour's, or to none).

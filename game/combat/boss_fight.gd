@@ -1618,6 +1618,8 @@ func _die(by: int) -> void:
 	relics_given.clear()
 	relics_dropped.clear()
 	if called:
+		if Collection.of(data) != null:
+			Collection.of(data).did("", &"called")
 		called = false
 		_give_call_reward(here)
 		if progress != null:
@@ -2078,6 +2080,7 @@ func blow(i: int, by: int, miner: bool) -> bool:
 		p.broken_by = by
 		count("pillars_broken")
 		_did(by, FightRecord.Did.PILLARS)
+		Collection.deed_by(by, &"pillar")
 		note("pillar %d broken at=%d,%d" % [i, p.tile.x, p.tile.y])
 	elif p.look() != before:
 		note("pillar %d look=%d" % [i, p.look()])

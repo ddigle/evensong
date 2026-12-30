@@ -407,7 +407,7 @@ func _check_collection_codec() -> void:
 	var blank: Collection = Collection.new()
 	check(copy.take_state(Collection.bits_from(0b1), 2, blank.counts(), blank.chosen()) and copy.count() == 1 and copy.kills == 2, "absolute: what the host does not have goes")
 	check(copy.count_at(last) == 0 and copy.chosen() == blank.chosen(), "format-29: its counts and chosen skills with it")
-	check(copy.benefit(&"class") == false, "and its benefit with it")
+	check(copy.benefit(&"archer") == false, "and its benefit with it")
 
 
 ## format-29 (protocol v29): the collection message (`_rpc_world_rows`): u32 kills, 16 x u8 a class's chosen skill, u8 k, k x (u8 the row with
@@ -417,7 +417,7 @@ func _check_rows_codec() -> void:
 	var col: Collection = Collection.new()
 	var whole: PackedByteArray = NetProtocol.encode_rows(col, Collection.all_rows())
 	check_eq(whole.size(), NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * Collection.total(), "every row of the table")
-	check_eq(whole.size(), 81, "81 B with today's twenty rows")
+	check_eq(whole.size(), 126, "126 B with today's thirty-five rows")
 	check_eq(NetProtocol.ROWS_HEADER_SIZE + NetProtocol.ROWS_ROW_SIZE * Collection.ROWS, 405, "405 B when the table is full")
 	check(Collection.ROWS - 1 < NetProtocol.ROW_REGISTERED and Collection.ROWS <= 255, "a row's number fits beside its registered bit, the rows a byte's count")
 	var blank: NetProtocol.RowsState = NetProtocol.decode_rows(whole)
@@ -1461,7 +1461,7 @@ func _check_benefits() -> void:
 	check_eq(Collection.defence_bonus(m.player.data), 0, "no defence")
 	col.put_test_page(ARCHER)
 	_tick(r, 2)
-	check(c.s.client.collection.benefit(&"class"), "the client lights the class benefit")
+	check(c.s.client.collection.benefit(&"archer"), "the client lights the class benefit")
 	check_eq(Collection.arrow_damage(12, m.player), 13, "the host's number: 13")
 	check_eq(Collection.arrow_damage(12, r.s.local.player), 12, "the paladin's stay")
 	# A real arrow from the client's frame.

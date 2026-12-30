@@ -251,6 +251,16 @@ static func is_harvest_swing(data: WorldData, item: StringName, c: Vector2i) -> 
 	return f != null and f.kind != KIND_NONE
 
 
+## The tiles the watering can or the sickle of `p` reaches besides `c`, the one it is for: with a herbalist's benefit (Collection.boon) the one left and the one
+## right of it, as he faces.
+static func beside(p: Player, c: Vector2i) -> Array[Vector2i]:
+	if p.class_id() != HERB_CLASS or not Collection.boon(p):
+		return []
+	var ahead: Vector2i = PlayerSim.facing_vector(p.facing)
+	var across: Vector2i = Vector2i(absi(ahead.y), absi(ahead.x))
+	return [c - across, c + across]
+
+
 ## Why the hoe may not till tile `c` for feet at `feet` ("" = it may): on the map and in reach (WorldItems.in_reach), the
 ## surface (a dungeon draws no floor), grass (soil is tilled already, ash is corrupted), nothing standing or growing there,
 ## in the light (Config.TILL_ONLY_IN_LIGHT), and never next to ash (no soil + ash art).
