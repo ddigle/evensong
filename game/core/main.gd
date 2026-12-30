@@ -2772,8 +2772,9 @@ func step_fawn() -> void:
 		LostFawn.Word.STAYED:
 			var its: LostFawn = fawn
 			hud.note_while(func() -> String:
-				var here: bool = its.me != null and not its.is_out() and not its.home and player.data == w.data
-				return NamesKo.fawn_stayed(its.seat - player.sim_position) if here and its.alone else "")
+				var way: Vector2 = its.seat - player.sim_position
+				var here: bool = its.alone and not its.is_out() and not its.home and player.data == w.data
+				return NamesKo.fawn_stayed(way) if here and way.length() > DEER_SEEN_PX else "")
 		LostFawn.Word.WAITS:
 			hud.note(NamesKo.FAWN_WAITS, Config.NOTE_GOAL_MS)
 		LostFawn.Word.HOME:
