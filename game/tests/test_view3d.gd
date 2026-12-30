@@ -528,9 +528,11 @@ func _check_meshes() -> void:
 		var m: ArrayMesh = Solids3D.mesh(k)
 		check(m != null and Solids3D._leaf(k) != Solids3D.TURNED, "%s has its crown and its leaves' colour" % k)
 		Solids3D.crowned = false
-		var old: AABB = Solids3D.mesh(k).get_aabb()
+		var old: ArrayMesh = Solids3D.mesh(k)
 		Solids3D.crowned = true
-		check(m != null and m.get_aabb().size.x < old.size.x * 1.15 and m.get_aabb().size.y < old.size.y * 1.15, "%s is as large as it was" % k)
+		check(m != old, "%s is not the old one" % k)
+		var grown: Vector3 = m.get_aabb().size / old.get_aabb().size if m != null else Vector3.ZERO
+		check(minf(grown.x, grown.y) > 0.85 and maxf(grown.x, grown.y) < 1.15, "%s is as large as it was: %s" % [k, grown])
 	Solids3D.crown(Village.Kind.OAK)
 	check(not Solids3D.crowned and Solids3D._leaf(&"tree_0") == Solids3D.TURNED, "the oak village's land keeps the old crowns")
 	Solids3D.crowned = was

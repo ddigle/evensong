@@ -30,7 +30,7 @@ static var _meshes: Dictionary[String, ArrayMesh] = {}  # by file and key
 static var _info: Dictionary[String, Dictionary] = {}  # by file
 static var _bin: Dictionary[String, PackedByteArray] = {}
 static var _mat: Dictionary[String, ShaderMaterial] = {}
-## Whether the trees wear CROWNS. A dungeon keeps what the land over it had.
+## Whether the trees wear CROWNS: a dungeon's go by the land over it.
 static var crowned: bool = false
 
 var ground: Ground3D
@@ -96,9 +96,9 @@ static func material(file: String = "solids") -> ShaderMaterial:
 	return _mat[file]
 
 
-## For the open land round a village of `kind`, before its trees are built.
+## For the land round a village of `kind`, before a map's solids are built.
 static func crown(kind: int) -> void:
-	crowned = Town3D.is_drawn(kind) and ResourceLoader.exists(CROWNS + ".json")
+	crowned = Town3D.is_drawn(kind) and ResourceLoader.exists(CROWNS + ".json") and ResourceLoader.exists(CROWNS + ".png") and FileAccess.file_exists(CROWNS + ".bin")
 
 
 static func _tree_file() -> String:
