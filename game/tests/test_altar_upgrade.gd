@@ -281,6 +281,7 @@ func _check_recipe() -> void:
 	# At tier 1: refused, nothing at all spent.
 	var held: Array[String] = slots(three)
 	check_eq(Crafting.refusal(r, "paladin", three, prog), Crafting.WHY_TIER_PAST, "tier 1: refused (● R79: the leader's relic raises 0 -> 1 only)")
+	check(CraftingPanel.short_of(r, "paladin", Inventory.new(), prog).is_empty(), "nor does its row send him for a relic it does not take")
 	check(not Crafting.craft(r, "paladin", three, prog).ok(), "not crafted")
 	check_eq(slots(three), held, "nothing spent")
 	check_eq(prog.altar_tier, 1, "still tier 1")
