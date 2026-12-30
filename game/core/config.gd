@@ -3117,6 +3117,7 @@ const OWN_HIT_TICKS: int = 6
 ## numbers and sparks land up to FEEL_SCATTER_PX off so several on one target do not stack.
 const NUMBER_MS: int = 700
 const NUMBER_RISE_PX: float = 14.0
+const NUMBER_SINK_PX: float = 7.0    # one under the feet: nothing is in its way there, and it stays near him
 const NUMBER_FADE_SHARE: float = 0.35
 ## PROVISIONAL (read blind by three, 12-30): what the same one loses again within NUMBER_JOIN_MS is added to the number that is still up (his flurry's four
 ## cuts, nine players on one foe; one player's ordinary blows are 400 ms apart at the least), which stays NUMBER_STAYS_MS more (it fades only when no

@@ -362,9 +362,9 @@ func _clear() -> void:
 		n.free()
 
 
-func _blow(who: Node2D, amount: int, at: Vector2 = AT, poison: bool = false) -> void:
+func _blow(who: Node2D, amount: int, at: Vector2 = AT, poison: bool = false, head: int = Feel.FOE_HEAD_UP) -> void:
 	_feel._frame = -1  # as on a new frame (a few effects a frame)
-	Feel.foe_hit(who, at, amount, false, poison)
+	Feel.foe_hit(who, at, amount, false, poison, Feel.BODY_UP, head)
 
 
 ## As if `ms` went by: drawn once more, those that are over gone.
@@ -440,6 +440,58 @@ func _check_apart() -> void:
 		_later(100)
 		check(_covered() == 0 and _numbers()[-1].pushed == 0.0, "the foe behind is hit 250 ms after the one before it: apart after %d ms, the new one over its head" % (100 * (i + 1)))
 	_clear()
+	_check_sinks()
+
+
+## One that starts under the feet (Heretic._number_up below 0: the foe right before the player) sinks, and goes down out of the next one's way.
+func _check_sinks() -> void:
+	const UNDER: int = -16
+	_blow(_foe, 9, AT, false, UNDER)
+	_later(1)
+	var from: float = _numbers()[0].position.y
+	_later(300)
+	check(from >= AT.y - UNDER and _numbers()[0].position.y > from and _numbers()[0].position.y <= AT.y - UNDER + Config.NUMBER_SINK_PX, "it starts under his feet and sinks (%.0f, %.0f)" % [from, _numbers()[0].position.y])
+	_later(100)
+	_blow(_foe, 8, AT, false, UNDER)
+	for i: int in 3:
+		_later(80)
+		check(_covered() == 0 and _numbers()[0].position.y > _numbers()[1].position.y and _numbers()[1].pushed == 0.0, "the one before goes down a line, the new one starts at his feet")
+	_clear()
+	# two at once: his who stands in front stays, wherever either starts (rows of bars start both on one line)
+	var two: Array[Feel.Number] = []
+	for behind: int in [UNDER, UNDER - 6, UNDER - 8]:
+		for turn: bool in [true, false]:
+			for front: bool in [turn, not turn] as Array[bool]:
+				_blow(_foe if front else _other, 9, AT if front else AT - Vector2(0, 6), false, UNDER if front else behind)
+			_later(100)
+			two = _numbers()
+			var his: Feel.Number = two[0] if turn else two[1]
+			var other: Feel.Number = two[1] if turn else two[0]
+			check(_covered() == 0 and his.pushed == 0.0 and other.pushed < 0.0 and other.pushed > -Config.NUMBER_LINE_PX * 2.0 and other.position.y > his.position.y,
+				"of two that sink at once the front one's is the nearer (%d: %s, %s)" % [behind, his.pushed, other.pushed])
+			_clear()
+	# one that sinks and one that rises toward it: whoever makes way, it does not go past the other
+	for apart: int in [30, 40, 50, 60]:
+		for first: bool in [true, false]:
+			for wait: int in [0, 150]:
+				_blow(_foe if first else _other, 7, AT if first else AT + Vector2(0, UNDER * -1 + apart), false, UNDER if first else 0)
+				_later(wait)
+				_blow(_other if first else _foe, 7, AT + Vector2(0, UNDER * -1 + apart) if first else AT, false, 0 if first else UNDER)
+				_later(100)
+				two = _numbers()
+				check(_covered() == 0 and absf(two[0].pushed) + absf(two[1].pushed) < Config.NUMBER_LINE_PX * 2.0,
+					"%d px between one that sinks and one that rises, %d ms apart: %s, %s" % [apart, wait, two[0].pushed, two[1].pushed])
+				check((two[0].position.y < two[1].position.y) == first, "neither goes past the other")
+				_clear()
+	# one over another foe's head, on the way of one that sinks: each its own way
+	for first: bool in [true, false]:
+		for who: Node2D in ([_foe, _other] if first else [_other, _foe]) as Array[Node2D]:
+			_blow(who, 7, AT if who == _foe else AT + Vector2(0, 50), false, UNDER if who == _foe else Feel.FOE_HEAD_UP)
+			_later(60)
+		for i: int in 5:
+			_later(100)
+			check(_covered() == 0, "one that sinks and one that rises on one spot: apart after %d ms" % (100 * (i + 1)))
+		_clear()
 
 
 func _check_crowd() -> void:

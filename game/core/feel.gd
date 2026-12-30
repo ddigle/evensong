@@ -548,6 +548,7 @@ func _word(feet: Vector2, up: int, text: String, tone: int) -> Number:
 	n.text = text
 	n.tone = tone
 	n.start = (feet - Vector2(0, up) + Vector2(_scatter().x, 0.0)).round()
+	n.rise = Config.NUMBER_RISE_PX if up >= 0 else -Config.NUMBER_SINK_PX
 	n.feet = feet
 	add_child(n)
 	_part()
@@ -556,7 +557,8 @@ func _word(feet: Vector2, up: int, text: String, tone: int) -> Number:
 
 
 ## No two numbers lie on each other, neither where they are now nor once they have all risen: the newest stay over their heads, the older ones go
-## up out of their way; of those of one frame the higher does.
+## up out of their way (one that sinks, down); of those of one frame the higher does, and of two that sink the one of who stands farther back, as with the
+## bars (Cards3D._part_bars). Of one that sinks and one that rises, the shorter way.
 func _part() -> void:
 	var all: Array[Number] = []
 	for c: Node in get_children():
@@ -565,16 +567,26 @@ func _part() -> void:
 			n.at = n.rests()
 			all.append(n)
 	all.sort_custom(func(a: Number, b: Number) -> bool:
-		return a.told > b.told if a.told != b.told else a.at.y > b.at.y)
+		if a.told != b.told:
+			return a.told > b.told
+		if a.rise * b.rise < 0.0:
+			return a.rise > b.rise
+		return a.feet.y > b.feet.y if a.rise < 0.0 and a.feet.y != b.feet.y else a.at.y > b.at.y)
 	for i: int in all.size():
 		var n: Number = all[i]
+		var way: float = 0.0    # once it has begun to make way it goes on that way, so this ends
 		var under: int = 0
 		while under < i:
 			var m: Number = all[under]
-			var off: float = n.at.y - m.at.y
-			var ahead: float = m.risen - n.risen
-			var need: float = Config.NUMBER_LINE_PX + maxf(ahead, 0.0) + off
-			if need > 0.01 and off + minf(ahead, 0.0) < Config.NUMBER_LINE_PX and absf(n.at.x - m.at.x) < (n.wide + m.wide) / 2.0:
+			var over: float = m.at.y - m.risen - n.at.y + n.risen    # how far n is over m now, and in the end
+			var ends: float = m.at.y - m.rise - n.at.y + n.rise
+			if minf(over, ends) < Config.NUMBER_LINE_PX - 0.01 and maxf(over, ends) > 0.01 - Config.NUMBER_LINE_PX \
+					and absf(n.at.x - m.at.x) < (n.wide + m.wide) / 2.0:
+				var up: float = Config.NUMBER_LINE_PX - minf(over, ends)
+				var down: float = Config.NUMBER_LINE_PX + maxf(over, ends)
+				if way == 0.0:
+					way = signf(n.rise) if m.rise * n.rise > 0.0 else 1.0 if up < down else -1.0
+				var need: float = up if way > 0.0 else -down
 				n.pushed += need
 				n.at.y -= need
 				under = 0
@@ -693,7 +705,8 @@ class Number:
 	var amount: int = 0
 	## How far up the others under it need it (px; _part).
 	var pushed: float = 0.0
-	## How far it has risen by itself (px).
+	## How far it rises by itself in the end, and has now (px; below 0: it sinks, one that starts under the feet).
+	var rise: float = Config.NUMBER_RISE_PX
 	var risen: float = 0.0
 	## Where it comes to rest but for its rise, at the last _part.
 	var at: Vector2 = Vector2.ZERO
@@ -738,9 +751,9 @@ class Number:
 			queue_free()
 			return
 		_push = lerpf(pushed, _push, exp(-delta * PUSH_RATE))
-		risen = Config.NUMBER_RISE_PX * (1.0 - pow(1.0 - minf(float(now - _born) / Config.NUMBER_MS, 1.0), 3.0))
+		risen = rise * (1.0 - pow(1.0 - minf(float(now - _born) / Config.NUMBER_MS, 1.0), 3.0))
 		var hop: float = HOP_PX * maxf(1.0 - float(now - _last) / HOP_MS, 0.0) if _last > _born else 0.0
-		position = (start - Vector2(0.0, _push + risen + hop)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
+		position = (start - Vector2(0.0, _push + risen + hop * signf(rise))).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
 		modulate.a = clampf(float(ends - now) / (Config.NUMBER_MS * Config.NUMBER_FADE_SHARE), 0.0, 1.0)
 
 	func _draw() -> void:

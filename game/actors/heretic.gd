@@ -204,10 +204,15 @@ func _name_y() -> int:
 	return _marks_y() - (0 if marks.shown.is_empty() else EffectMarks.FABLE_SIZE + EffectMarks.GAP)
 
 
-## How far over its sim's feet its damage number starts: over all that stands over its head now (a root's picture is put higher than its feet).
+## How far over its sim's feet its damage number starts (a root's picture is put higher than its feet); below 0: under the bars down there (bar_under).
 func _number_up() -> int:
+	return (int(ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else 0) + (-ceili(bar_under) - UiText.LINE if bar_under > 0.0 else number_over())
+
+
+## How far over its picture's feet it would start over all that stands over its head now.
+func number_over() -> int:
 	var named: bool = trick_name != null and trick_name.visible
-	return Feel.OVER_HEAD_PX - _name_y() + ceili(bar_up) + (UiText.LINE if named else 0) + (int(ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else 0)
+	return Feel.OVER_HEAD_PX - _name_y() + ceili(bar_up) + (UiText.LINE if named else 0)
 
 
 ## Named elites: `name_text` over its head while `near` (Main); in Hud.WARN_INK he is the one to be struck.
@@ -504,6 +509,9 @@ static func recoil(h: HereticSim) -> Vector2:
 
 ## How far the bar and the name are drawn over their place, for another foe's are there (Cards3D._part_bars; px).
 var bar_up: float = 0.0
+## How far under his feet the bars end that are drawn there and not over a head, his and those in rows under it (the same; px), while over his head is the
+## player's face or a number would go up over that; 0: elsewhere.
+var bar_under: float = 0.0
 ## How far the bar's place is on its way from STAND_TOPS to FABLE_TOPS (px; below 0: not shown yet).
 var _lift: float = -1.0
 
