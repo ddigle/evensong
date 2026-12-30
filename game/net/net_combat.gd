@@ -620,6 +620,8 @@ var _own_blows: Array[OwnBlow] = []
 var _boss_hp: int = -1
 ## This player's numbers of a fight just won (a FIGHT event), until SessionClient takes it.
 var won: NetProtocol.ShotEvent = null
+## The same of the fight at the tomb (FightRecord.TOMB).
+var won_tomb: NetProtocol.ShotEvent = null
 var _t_fresh: float = 0.0
 ## IMPL (struck_from): a blow on a player is looked for among those of so many ticks before the word of what it took came (and as many after: the batches do
 ## not come in step), so much farther than it reaches; two from sides farther apart than this (radians) tell nothing.
@@ -1020,7 +1022,9 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			_near.append(Vector2i(e.owner, e.tick))
 		NetProtocol.ShotEvent.Kind.FIGHT:
 			_count_skill_event("fight")
-			if e.owner == local_slot:
+			if e.owner == local_slot and e.sub == FightRecord.TOMB:
+				won_tomb = e
+			elif e.owner == local_slot:
 				won = e
 		NetProtocol.ShotEvent.Kind.WARD:
 			_count_skill_event("ward")

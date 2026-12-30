@@ -2096,6 +2096,9 @@ const ROAM: bool = true
 const ROAM_FIRST_TICKS: int = 6 * 60
 const ROAM_REST_TICKS: int = 3 * 60 * 60
 const ROAM_PACK: int = 4
+## A room with so many corrupted tiles is a den: a pack comes up nowhere else (Roamers.is_den). Of 40 worlds 35 (the old size) and 38 (the wide one)
+## have one or more, mostly two or three.
+const ROAM_DEN_TILES: int = 5
 ## Once it has seen somebody the leader howls: ROAM_CALL_TICKS later ROAM_CALLED more come from behind him (Roamers._howl).
 ## Measured as AMBUSH_TOGETHER (tools/roam_bot.gd): 96%, 27 HP, no class fewer than 87%; who never dodges 67%. Eight called: 88%, 36 HP, the miner 66%.
 const ROAM_CALLED: int = 6

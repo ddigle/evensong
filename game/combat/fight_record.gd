@@ -1,11 +1,16 @@
 class_name FightRecord
 extends RefCounted
 ## docs/design/combat.md "싸움의 기록": what each player did in one fight with a leader, from its waking to its fall (BossFight.record), for the few
-## lines the HUD says then (NamesKo.fight_record). A session's host tells each of those there their own (`event`). Nothing of it is saved; the best
+## lines the HUD says then (NamesKo.fight_record); and in the one at the second dungeon's tomb (Tomb.record), for the vow on it alone. A session's host tells each of those there their own (`event`). Nothing of it is saved; the best
 ## times are remembered till the game is closed.
 
 enum Did { DAMAGE, HITS, HEALED, PILLARS, DEBRIS, STUNS, POISON, POOLS, NEAR, BLOWS, WARDED }
 const DID_COUNT: int = Did.WARDED + 1
+## Where an event names the boss (`event`): the tomb, far from the numbers of the bosses still to come.
+const TOMB: int = 255
+## The tomb has no boss whose HP says how much a part of it is (Vow.share): what each there had to give at the least stands in his row in the place of the
+## pillars, of which the tomb has none (part_out).
+const PART: Did = Did.PILLARS
 
 ## The best time (ticks) a leader fell to a class, by "saint/called/people/class": one called back (BossFight.call_back) has its own, and so has a
 ## fight of as many people.
@@ -42,6 +47,28 @@ func of(id: int, what: Did) -> int:
 ## from everyone.
 func given(id: int) -> int:
 	return of(id, Did.DAMAGE) + of(id, Did.DEBRIS) + of(id, Did.HEALED) + of(id, Did.WARDED)
+
+
+## The fight at the tomb is won, `players` there: each is told the least he had to give, Config.VOW_SHARE_PCT of all that was given by as many as were in
+## its room at once, or are there with those who helped from outside it. Nothing is asked of one alone.
+func part_out(players: Array[Player]) -> void:
+	var all: int = 0
+	var who: Dictionary[int, bool] = {}
+	for p: Player in players:
+		who[p.get_instance_id()] = true
+	for id: int in by:
+		all += given(id)
+		if given(id) > 0:
+			who[id] = true
+	people = maxi(people, who.size())
+	if people > 1:
+		for p: Player in players:
+			add(p.get_instance_id(), PART, all * Config.VOW_SHARE_PCT / (100 * people))
+
+
+## Whether the player with node instance id `id` was there at the last tick.
+func has_here(id: int) -> bool:
+	return _seen.has(id)
 
 
 ## A tick of the fight with `players` on its map. So BLOWS and WARDED are right while it goes on too, but for what this very tick brings.
@@ -87,7 +114,7 @@ func remember(saint: bool, class_id: String) -> int:
 	return was
 
 
-## What the player with node instance id `id`, in slot `slot`, did in the fight with boss `boss` (WorldProgress.BOSS_*), for a session's client.
+## What the player with node instance id `id`, in slot `slot`, did in the fight with boss `boss` (WorldProgress.BOSS_*, or TOMB), for a session's client.
 func event(id: int, slot: int, boss: int) -> NetProtocol.ShotEvent:
 	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
 	e.kind = NetProtocol.ShotEvent.Kind.FIGHT
