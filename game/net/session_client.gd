@@ -389,6 +389,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	prayer_net.welcomed_at = w.tick  # M10-fix: older events of this slot are its former player's
 	clock.observe(w.tick, Interpolation.RemoteClock.now_ticks())
 	_last_state_tick = w.tick
+	_swings_told = w.tick
 	skills_copy_tick = w.tick  # M9c: the own skill state's copy starts at the welcome's host tick
 	_heard(w.tick)
 	s.active = true

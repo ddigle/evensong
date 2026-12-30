@@ -30,7 +30,7 @@ func run() -> Array[String]:
 	return failures
 
 
-## Whose a blow was, and how he struck: what stands on the foe. His pose holds for it while his swing is fresh.
+## Whose a blow was, and how he struck: what stands on the foe. His pose holds for it; a guest's while his swing is fresh.
 func _check_whose() -> void:
 	var p: Player = Player.new()
 	var me: int = p.get_instance_id()
@@ -41,9 +41,14 @@ func _check_whose() -> void:
 	check_eq(Feel.own_blow(null, me, HereticSim.Struck.BY_HAND), -1, "nobody here")
 	for row: Array in [[0, 4], [Config.OWN_HIT_TICKS, 4], [Config.OWN_HIT_TICKS + 1, 0], [18, 0]]:
 		p._land_age = row[0]
-		p._hold = 0
-		Feel._hold(p, 4)
-		check_eq(p._hold, row[1], "his pose, %d ticks after his swing came down" % p._land_age)
+		for guest: bool in [false, true]:
+			Feel.guess = func(_feet: Vector2) -> Vector2: return Vector2.INF
+			if not guest:
+				Feel.guess = Callable()
+			p._hold = 0
+			Feel._hold(p, 4)
+			check_eq(p._hold, row[1] if guest else 4, "his pose, %d ticks after his swing came down (a guest: %s)" % [p._land_age, guest])
+	Feel.guess = Callable()
 	p.free()
 	check(Feel.jitter(Config.HITSTOP_TICKS + 1).length() == 2.0 and Feel.jitter(Config.HITSTOP_TICKS).length() == 1.0 and Feel.jitter(0) == Vector2.ZERO, "wide, then narrow, then still")
 	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
@@ -229,7 +234,6 @@ func _check_held() -> void:
 		_clear()
 		_feel._frame = -1
 		p._hold = 0
-		p._land_age = 1
 		cam.trauma = 0.0
 		cam.raised = 0.0
 		a.striking = row[3]

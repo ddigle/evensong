@@ -201,9 +201,9 @@ static func own_blow(me: Player, by: int, how: HereticSim.Struck) -> int:
 	return how if me != null and by == me.get_instance_id() else -1
 
 
-## His pose holds as what he struck shudders, unless his swing is long over: a guest sees what it did a round trip later.
+## His pose holds as what he struck shudders; a guest sees what it did a round trip later, and his does only while his swing is fresh.
 static func _hold(me: Player, ticks: int) -> void:
-	if me.landed_within(Config.OWN_HIT_TICKS):
+	if not guess.is_valid() or me.landed_within(Config.OWN_HIT_TICKS):
 		me.hold_pose(ticks)
 
 
