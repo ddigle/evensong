@@ -3,11 +3,11 @@ extends SceneTree
 ## every hand, gear, class and seed, a line for each and a table for each hand. A bot extends this and says where it is (map), who is there (set_up), what
 ## it does beside him (each_tick) and when he has won (won).
 ##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20] [--dash=0.7]
-##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels[=after]] [--minds=1.0] [--cares=1.0] [--soup] [--page] [--zeal=0] [--maps=old] [--stats] [--views] [--eyes=now] [--closes] [--leads] [--taunts] [--swings]
+##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels[=after]] [--minds=1.0] [--cares=1.0] [--soup] [--page] [--zeal=0] [--maps=old] [--stats] [--views] [--eyes=now] [--closes[=off]] [--leads] [--taunts] [--swings]
 ## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other, silver-weapon, silver-iron (that weapon over iron armour and hat), iron-top and iron-hat, that weapon and the one piece. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --views: a line for every blow, with whether its dealer was on the screen as it began (view_log.gd), --eyes: he notices only what that picture of it shows,
-## --closes: a fighter steps up to who walks away from him and swings only what still reaches it, --leads: what falls later goes where his foe will be by then,
+## --closes: a fighter steps up to who walks away from him and swings only what still reaches it, as an ordinary hand does by himself since 2026-12-31 and a novice does not (=off: nobody does, as in the tables before that), --leads: what falls later goes where his foe will be by then,
 ## --taunts: a paladin taunts whenever he can and somebody is near (left to himself he never does, alone), --swings: what his plain blows came to (swing_log.gd),
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
 ## --stand: how far off he stands with a bow or the holy light (px), --cancels: he dashes out of every swing that has landed (=after: only once it is over), --minds: between a novice (0) and an ordinary hand
@@ -35,7 +35,7 @@ var minds: float = 1.0
 var cares: float = -1.0
 var soup: bool = false
 var eyes: String = ""
-var closes: bool = false
+var closes: String = ""  # "": as his hand does
 var leads: bool = false
 var taunts: bool = false
 var page: bool = false
@@ -135,7 +135,10 @@ func _initialize() -> void:
 					return
 				eyes = value
 			"--closes":
-				closes = true
+				closes = value if arg.contains("=") else "on"
+				if closes not in ["on", "off"]:
+					_wrong("%s: --closes or --closes=off" % arg)
+					return
 			"--leads":
 				leads = true
 			"--taunts":
@@ -239,7 +242,8 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	bot.minds = minds
 	bot.cares = cares if cares >= 0.0 else minds
 	bot.stand = stand
-	bot.closes = closes
+	if not closes.is_empty():
+		bot.closes = closes == "on"
 	bot.leads = leads
 	bot.taunts = "ready" if taunts else "never"
 	p.skills.choice = choice

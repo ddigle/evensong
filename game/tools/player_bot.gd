@@ -7,7 +7,7 @@ extends RefCounted
 ##   casts   his class's skills when they are ready and would land (the taunt as `taunts` says: alone never; the herbalist throws the poison at hand),
 ##   dodges  what he has seen coming for `react` ticks: walks out of it, or dashes if that is too late (not every time), swings only when the
 ##           blow lands before theirs, and with a bow or the light keeps his distance.
-## A novice (HANDS) does not dodge, an ordinary player does; that is all there is between them. Both step out of ground that burns.
+## An ordinary player (HANDS) dodges and steps up to who backs off (closes), a novice does neither; that is all there is between them. Both step out of ground that burns.
 ## With others (party_bot.gd) a cleric heals and a paladin wards whoever is worst off, and the nearest gets one who is down up again.
 ## He is no person: he does not lure, use corners or doors, spare a potion, or learn. Nothing here says whether a fight is fun.
 
@@ -15,7 +15,7 @@ const TICK: float = 1.0 / Config.NET_TICK_RATE
 const DIRS: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1),
 	Vector2i(-1, 1), Vector2i(-1, -1)]
 ## Every hand and what it does.
-const HANDS: Dictionary[String, Array] = {"bare": [], "drinks": ["drinks"], "novice": ["drinks", "casts"], "ordinary": ["drinks", "casts", "dodges"]}
+const HANDS: Dictionary[String, Array] = {"bare": [], "drinks": ["drinks"], "novice": ["drinks", "casts"], "ordinary": ["drinks", "casts", "dodges", "closes"]}
 const LOOK: PackedInt32Array = [6, 14, 24, 36, 50]  # how far ahead (ticks) he weighs a step
 const REACT: int = 20
 const HALTS_PX: float = 16.0
@@ -203,7 +203,7 @@ var _dash_plan: Dictionary[int, bool] = {}
 var _aimed: Dictionary[int, int] = {}
 ## Whether he can see a place (px): set (--eyes of fight_bot.gd), only what begins or comes there is noticed; else all of it, wherever it is.
 var eyes: Callable = Callable()
-## Set (--closes of fight_bot.gd): against a foe that walks away from him a fighter goes nearer, and swings only what still reaches it when it lands.
+## Set (an ordinary hand; --closes of fight_bot.gd): against a foe that walks away from him a fighter goes nearer, and swings only what still reaches it when it lands.
 var closes: bool = false
 var drink_below: int = DRINK_BELOW
 ## Set: he goes at nobody who is not after somebody yet (hour_bot.gd --hears=leaves, while he keeps out of a pack's way).
@@ -228,6 +228,7 @@ func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_se
 	drinks = HANDS[hand].has("drinks")
 	casts = HANDS[hand].has("casts")
 	dodges = HANDS[hand].has("dodges")
+	closes = HANDS[hand].has("closes")
 	_rng.seed = hash([world_seed, p.class_id()])
 	_minding.seed = hash([world_seed, p.class_id(), "minds"])
 	_weapon = p.inventory.selected_stack().id
