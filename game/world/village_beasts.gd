@@ -7,6 +7,7 @@ extends RefCounted
 ##   the ash owl   dozes by day with its eyes shut, wakes at dusk and flits about at night.
 ## They look at a player who comes near, and F strokes one that stands (FKey.Does.BEAST, `stroke`): it turns to him and what glows on it flares up, the owl
 ## wakes; and if he walks off then, it goes after him for a while, in the light, and home again (`_follow`). At night the fox runs out to the light's edge to meet this machine's player on his way home (`_greet`) and goes back with him.
+## In the morning a stroked fox leads him to the light's edge instead, on the side of what the day has out there (`_lead`; FoxWay), looks that way and goes home.
 ## Pictures only, like the villagers: nothing hits, snares or meets them, nothing is saved or sent. Who lives here
 ## is read from the world's collection and where they are from its seed, the day, the clock and the map, so a session's machines agree by themselves (but
 ## for whom the fox meets and who was stroked: each machine its own player's).
@@ -44,6 +45,16 @@ const STANDS_TICKS: int = 100
 ## way of another F). IMPL: ticks between two looks where he is.
 const FOLLOW_TICKS: int = 20 * 60
 const FOLLOW_LOOK_TICKS: int = 6
+## PROVISIONAL (by eye), these: till when in the day a stroked fox leads him (ticks), how fast (px a second: slower than he walks), how far behind he may
+## fall before it stops and looks round, how near he is when it goes on, how far off he has gone his own way (px), how long it waits for him and stands
+## at the edge (ticks).
+const LEAD_TICKS: int = 4 * 60 * 60
+const LEAD_SPEED: float = 64.0
+const BEHIND_PX: float = 3.5 * Config.TILE
+const HEEL_PX: float = 2.0 * Config.TILE
+const GONE_PX: float = 9.0 * Config.TILE
+const LEAD_WAIT_TICKS: int = 8 * 60
+const POINTS_TICKS: int = 15 * 60
 ## A stroked one's glow lights the ground about it too (in the 3D view what glows is on or off): that light's reach (px) and strength at the most.
 const FLARE_PX: int = 40
 const FLARE: float = 0.7
@@ -116,8 +127,14 @@ class Beast:
 	var follows: int = 0
 	var trail: PackedVector2Array = []
 	var led: bool = false
+	## What it leads him to, by `run` (null: it leads nobody), whether it stands and waits for him, and whether that is over.
+	var goal: FoxWay.Goal
+	var holds: bool = false
+	var done: bool = false
 
 
+## The sky's day if a stroked fox may lead (-1: not here: a session, where nobody hears who was stroked).
+var lead_day: int = -1
 var beasts: Array[Beast] = []
 var _away: int = 0  # ticks this machine's player has been out of the light (mind_away)
 var _called: bool = false  # the fox ran out to him since he was last in the light or on another map: once is enough
@@ -163,9 +180,15 @@ func step(parent: Node2D, data: WorldData, day: int, ticks: int, player_feet: Ve
 			_plan(b, data, zone, day, ticks, places)
 	for b: Beast in beasts:
 		var p: Pose = pose(b.kind, b.seat, b.stroll, ticks, player_feet, into) if lit and b.seat.x >= 0 else null
+		if b.run.is_empty():
+			b.goal = null
+		if p != null and b.kind == &"lamp_fox" and b.stroked == STROKE_TICKS and b.run.is_empty():
+			_set_out(b, data, zone, ticks)
 		if p == null:
 			b.run.clear()
 			b.follows = 0
+		elif b.goal != null:
+			_lead(b, p, data, zone, ticks, player_feet)
 		elif b.follows > 0:
 			_follow(b, p, data, zone, player_feet)
 		elif b.kind == &"lamp_fox" or not b.run.is_empty():
@@ -231,10 +254,75 @@ func tags() -> Array[HeadName]:
 	return out
 
 
-## He is in a fight: who goes after him turns home.
+## He is in a fight: who goes after him, or before, turns home.
 func let_go() -> void:
 	for b: Beast in beasts:
 		b.follows = mini(b.follows, 1)
+		b.done = true
+
+
+## Stroked in the morning, the fox `b` leads him where the day has something, if it has: from where it stands to the free tile of the light nearest to that.
+func _set_out(b: Beast, data: WorldData, zone: SafeZone, ticks: int) -> void:
+	var goal: FoxWay.Goal = FoxWay.pick(data, lead_day, ticks) if lead_day >= 0 and ticks < LEAD_TICKS else null
+	if goal == null:
+		return
+	var from: Vector2 = b.sim.pos
+	var back: Dictionary[Vector2i, Vector2i] = reach(data, zone, from)
+	var taken: Dictionary[Vector2i, bool] = _taken(data, b)
+	var to: Vector2i = Vector2i(-1, -1)
+	for c: Vector2i in back:
+		if not taken.has(c) and is_free(data, zone, c) and (to.x < 0 or Villagers.feet(c).distance_to(goal.at) < Villagers.feet(to).distance_to(goal.at)):
+			to = c
+	if to.x < 0:
+		return
+	b.goal = goal
+	b.run = _straight(data, back, to, from)
+	b.next = mini(1, b.run.size() - 1)
+	b.greets_at = from
+	b.follows = 0
+	b.led = false
+	b.trail.clear()
+	b.homeward = false
+	b.holds = false
+	b.done = false
+	b.waited = 0
+
+
+## The fox before him, its pose `p`, on its way to the light's edge: it stops and looks round when he falls behind, and there it stands and looks where
+## `b.goal` is. Then home: also when he goes his own way, comes to blows, or the thing is gone.
+func _lead(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int, feet: Vector2) -> void:
+	var far: float = feet.distance_to(b.greets_at) if feet.is_finite() else INF
+	if far > GONE_PX or ticks >= LEAD_TICKS or b.waited >= (POINTS_TICKS if b.greets_at == b.run[b.run.size() - 1] else LEAD_WAIT_TICKS) \
+			or _clock % LOOK_TICKS == 0 and (not _is_open_way(data, b.run) or FoxWay.of(b.goal.kind, data, lead_day, ticks) == null):
+		b.done = true
+	p.pos = b.greets_at
+	p.walking = false  # whatever its stroll has it do now
+	if b.done:
+		b.goal = null
+		b.met = true
+		b.to_him = false
+		b.stands = 0
+		b.waited = 0
+		_turn_home(b, data, zone, Villagers.feet(b.seat))
+		return
+	if b.stroked > 0:
+		return  # it minds him first (_mind)
+	if b.greets_at == b.run[b.run.size() - 1]:
+		b.waited += 1
+		p.facing = RigData.facing_toward(p.pos, b.goal.look)
+		return
+	b.holds = far > (HEEL_PX if b.holds else BEHIND_PX)
+	if b.holds:
+		b.waited += 1
+		p.facing = RigData.facing_toward(p.pos, feet)
+		return
+	b.waited = 0
+	p.facing = RigData.facing_toward(b.greets_at, b.run[b.next])
+	p.walking = true
+	b.greets_at = b.greets_at.move_toward(b.run[b.next], LEAD_SPEED / Config.NET_TICK_RATE)
+	p.pos = b.greets_at
+	if p.pos == b.run[b.next]:
+		b.next = mini(b.next + 1, b.run.size() - 1)
 
 
 ## A stroked one goes after him, its pose `p`: by the way he went, wherever that is open to it (the light, no field, not the prayer's circle; where it is not
