@@ -46,6 +46,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"death": [-19.5, 4, 1, "impactSoft_heavy_000,impactSoft_heavy_001,impactSoft_heavy_002,impactSoft_heavy_003,impactSoft_heavy_004", "쓰러짐"],
 	&"revive": [-21.0, 2, 2, "cure7", "다시 일어남"],
 	&"shot_wall": [-28.0, 3, 0, "wm_wood_hit_03,wm_wood_hit_04", "화살이 벽에 박힘"],
+	&"light_wall": [-32.0, 2, 0, "glass_001,glass_002,glass_003", "인도자: 빛이 벽에 부서짐", 5.0],
 	# class skills
 	# R85 (사람이 정함): taunt, the flagellant's charge and the priest's chant had human voices; now other sounds of art/sfx (no voice)
 	&"taunt": [-20.0, 2, 1, "sfx1_metal_09", "성기사: 도발", 2.0],

@@ -241,7 +241,7 @@ func _hear_shots(a: Arena, play: bool) -> void:
 	if play:
 		for id: int in _flying:
 			if not flying.has(id) and _flying[id].stopped_by == "wall":
-				Sfx.play(&"shot_wall", _flying[id].pos)
+				Sfx.play(&"shot_wall" if _flying[id].kind == Combat.Kind.ARROW else &"light_wall", _flying[id].pos)
 	_flying = flying
 	var spits: Dictionary[int, BossFight.Bolt] = {}
 	for b: BossFight.Bolt in a.spits:

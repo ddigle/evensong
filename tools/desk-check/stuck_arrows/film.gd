@@ -37,6 +37,11 @@ func _go() -> void:
 		_tag += "b"
 	if not _blind:
 		_log = FileAccess.open("%s/stuck_%s.txt" % [OS.get_environment("OUT"), _tag], FileAccess.WRITE)
+	await _course(f)
+	quit()
+
+
+func _course(f: BossFight) -> void:
 	if f != null:
 		await _boss(f)
 	elif _main.current_map == Config.MAP_SURFACE:
@@ -49,7 +54,6 @@ func _go() -> void:
 		await _wall()
 		await _fights()
 		await _cost()
-	quit()
 
 
 func _stuck() -> Stuck3D:

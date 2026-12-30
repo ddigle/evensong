@@ -458,6 +458,7 @@ func _start() -> void:
 	stuck = Stuck3D.new()
 	add_child(stuck)
 	stuck.setup(world.data, ground)
+	stuck.debris = debris
 	casts = Casts3D.new()
 	add_child(casts)
 	casts.setup(ground)

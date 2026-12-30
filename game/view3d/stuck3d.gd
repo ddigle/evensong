@@ -50,6 +50,7 @@ const NONE: Vector2i = Vector2i(-1, -1)
 static var _look: ShaderMaterial
 
 var arrows: Array[Arrow] = []
+var debris: Debris3D  # what flies as one stops (null: nothing)
 var _ground: Ground3D
 var _data: WorldData
 var _arena: Arena
@@ -95,11 +96,15 @@ func follow(a: Arena, flat: Flat3D, delta: float) -> void:
 	if a != null:
 		var shots: Dictionary[int, Arena.Shot] = {}
 		for s: Arena.Shot in a.shots:
-			if s.kind == Combat.Kind.ARROW:
-				shots[s.id] = s
+			shots[s.id] = s
 		for id: int in _shots:
-			if not shots.has(id):
-				ended(_shots[id].pos, _shots[id].dir, _shots[id].stopped_by, false)
+			if shots.has(id):
+				continue
+			var s: Arena.Shot = _shots[id]
+			if s.kind == Combat.Kind.ARROW:
+				ended(s.pos, s.dir, s.stopped_by, false)
+			elif debris != null:
+				light_ended(s.pos, s.dir, s.stopped_by)
 		_shots = shots
 		var bolts: Dictionary[int, BossFight.Bolt] = {}
 		for b: BossFight.Bolt in a.bolts:
@@ -133,6 +138,8 @@ func ended(at: Vector2, way: Vector2, why: String, foes: bool) -> void:
 			return
 		s.high = Config.SHOT_DRAW_LIFT_PX + UNEVEN[_stood % UNEVEN.size()]
 		_stood += 1
+		if debris != null:
+			debris.chips(_data, s.cell, s.at, s.high, way)
 	elif why == "spent":
 		s.at = at + way * FALLS_PX
 		if not _free(s.at):
@@ -144,6 +151,18 @@ func ended(at: Vector2, way: Vector2, why: String, foes: bool) -> void:
 	arrows.append(s)
 	if arrows.size() > MOST:
 		arrows.pop_front()
+
+
+## A bolt of light that flew along `way` ended at `at` by `why`: it breaks on whatever stopped it but a foe, whom it hit, and is over with its way.
+func light_ended(at: Vector2, way: Vector2, why: String) -> void:
+	if why in ["wall", "pillar"]:
+		for px: int in range(-Config.TILE / 2, Config.TILE / 2 + 1):
+			var c: Vector2i = Aim.cell_of(at + way * px)
+			if Combat.blocks_line(_data, c) or _holds(c):
+				debris.shards(at + way * px, Config.SHOT_DRAW_LIFT_PX, way, true)
+				return
+	if why in ["wall", "pillar", "spent"]:
+		debris.shards(at, Config.SHOT_DRAW_LIFT_PX, way, why != "spent")
 
 
 ## Whether arrow `s`, which stopped at `at`, has something to stand in, and then what and where it goes in: the first edge on its way. It stopped a little

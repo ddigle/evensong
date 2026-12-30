@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_many()
 	_check_guest()
 	_check_under()
+	_check_stops()
 	return failures
 
 
@@ -235,3 +236,39 @@ func _check_under() -> void:
 	check((warn.material_override as ShaderMaterial).render_priority > Stuck3D._look.render_priority and warn.under.render_priority > Stuck3D._look.render_priority
 			and Stuck3D._look.shader.code.contains("depth_draw_never"), "a wide dungeon's warnings lie over them")
 	warn.free()
+
+
+## What flies as a shot stops: bits of the wall off an arrow, a few shards of a light that broke, fewer where its way was over; nothing in the ground.
+func _check_stops() -> void:
+	_setup()
+	var bits: Debris3D = add_node(Debris3D.new()) as Debris3D
+	bits.ground = _s._ground
+	bits.ready_all()
+	_s.debris = bits
+	for row: Array in [[&"bow", true, Debris3D.CHIPS], [&"holy_light", true, Debris3D.SHARDS], [&"bow", false, 0], [&"holy_light", false, Debris3D.SHARDS_SPENT]]:
+		var item: StringName = row[0]
+		var walled: bool = row[1]
+		if not walled:
+			_a = K.kind_arena(C.open_world(Vector2i(90, 40)))
+			_p.setup(_a.data, "archer", C.feet(Vector2i(45, 20)))
+			_s.setup(_a.data, _s._ground)
+			_s.follow(_a, null, FRAME)
+		var had: Array[Node] = bits.get_children()
+		_shoot(Vector2.RIGHT, item)
+		var new: Array[Node] = bits.get_children().filter(func(n: Node) -> bool: return not had.has(n))
+		var n: int = 0
+		for p: Node in new:
+			n += (p as GPUParticles3D).amount
+		var most: int = row[2]
+		check_eq(n, most, "%s, %s" % [item, "on a wall" if walled else "its way over"])
+		for p: Node in new:
+			check((p as GPUParticles3D).lifetime <= (0.3 if item == &"holy_light" else 0.4), "%s: soon gone" % item)
+			if walled:
+				check(absf(Ground3D.px_of((p as GPUParticles3D).position).x - 27.0 * Config.TILE) <= 1.0, "%s: at the wall's edge" % item)
+	check(Debris3D.SHARDS <= 5 and Debris3D.SHARDS_SPENT < Debris3D.SHARDS, "few")
+	var d: WorldData = C.open_world(Vector2i(10, 10))
+	d.set_value(WorldData.Layer.WALL, Vector2i(3, 3), Walls.pack(Walls.KIND_STONE, 0))
+	d.set_value(WorldData.Layer.WALL, Vector2i(6, 3), Walls.pack(Walls.KIND_ROCK, 0))
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(8, 3), WorldData.PLACEABLE_TREE)
+	check(Debris3D.made_of(d, Vector2i(3, 3)) == Debris3D.BUILT and Debris3D.made_of(d, Vector2i(3, 4)) == Debris3D.BUILT and Debris3D.made_of(d, Vector2i(6, 4)) == Debris3D.ROCK
+			and Debris3D.made_of(d, Vector2i(8, 3)) == Debris3D.WOOD, "of what it went into, a wall's face too")

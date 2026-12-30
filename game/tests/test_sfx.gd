@@ -780,8 +780,9 @@ func _check_arrows() -> void:
 	client.reset(d.map_id, d)
 	client.sample(0.0, 0.0)
 	var far: CombatView = view_on(client.arena, [] as Array[Player])
-	for row: Array in [[&"bow", &""], [Skills.PIERCING_ARROW, &"arrow_pierce"], [Skills.FAN_SHOT, &"arrow_fan"]]:
+	for row: Array in [[&"bow", &""], [Skills.PIERCING_ARROW, &"arrow_pierce"], [Skills.FAN_SHOT, &"arrow_fan"], [&"holy_light", &""]]:
 		var item: StringName = row[0]
+		var breaks: StringName = &"light_wall" if item == &"holy_light" else &"shot_wall"
 		var ev: StringName = row[1]
 		for who: String in ["the host", "a client, another's", "a client, its own"]:
 			var mirrored: bool = who != "the host"
@@ -807,7 +808,7 @@ func _check_arrows() -> void:
 				client.sample(a.now, 4.0)
 				if mirrored:
 					far.sync([] as Array[Player])
-			check(count(&"shot_wall") > 0, "%s (%s): the wall is heard: %s" % [item, who, _sfx.played])
+			check(count(breaks) > 0, "%s (%s): the wall is heard: %s" % [item, who, _sfx.played])
 			check(ev.is_empty() and heard().size() == 1 or count(ev) == 1, "%s (%s): let go, heard once: %s" % [item, who, _sfx.played])
 			view.sync(party)
 			far.sync([] as Array[Player])
