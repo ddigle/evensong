@@ -1365,8 +1365,9 @@ func _press_tomb(cell: Vector2i) -> void:
 			current_world().apply_edit(e)
 
 
-## Ticks left in which one more F at the empty tomb gives the crystals.
+## Ticks left in which one more F at the empty tomb gives the crystals, and what was said of them.
 var _tomb_offer: int = 0
+var _tomb_said: String = ""
 
 
 ## F on the empty tomb: the first says what the crystals do and which of his go, the second, as soon after as the shut one's (Tomb.press), is meant. Asked on
@@ -1381,8 +1382,9 @@ func _offer_tomb() -> bool:
 		_tomb_offer = 0
 		say_refused_text(words)
 		return false
-	if _tomb_offer == 0:
+	if _tomb_offer == 0 or words != _tomb_said:  # others would go now than he was told
 		_tomb_offer = Config.TOMB_SURE_TICKS
+		_tomb_said = words
 		hud.note(words, Config.NOTE_GOAL_MS)
 		return false
 	if _tomb_offer > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:

@@ -1,7 +1,9 @@
 class_name Tomb
 extends RefCounted
-## The second dungeon's sealed tomb (docs/design/foes.md, 발굴 5; QuietRooms.tombs; Config.TOMB_*): shut until somebody presses F on it twice. Then its candles go out and packs of hounds come up round it, inside its room, with the last of them an elite root; that one dead, the tomb is
-## empty and its reward lies before it. Whatever hounds are left are ordinary ones. Stepped by its arena while someone is on the map.
+## The second dungeon's sealed tomb (docs/design/foes.md, 발굴 5; QuietRooms.tombs; Config.TOMB_*): shut until somebody presses F on it twice. Then its
+## candles go out and packs of hounds come up round it, inside its room, with the last of them an elite root; that one dead, the tomb is empty and its
+## reward lies before it, till crystals bring the root back (renew). Whatever hounds are left are ordinary ones. Stepped by its arena while someone is on
+## the map.
 ## All that is saved of it is what the map says (WorldData.PLACEABLE_TOMB_*): open means its root has not been killed yet. So the fight goes on by one
 ## rule after a file was read and after its players fell and came back (_left_here): the root and the hounds in the room are the tomb's (nobody
 ## else's come up there: Arena.kept_quiet) and one more pack comes, the root with it if it is not up; nobody there, and it all begins anew.
