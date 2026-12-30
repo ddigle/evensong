@@ -386,7 +386,7 @@ func _check_saint() -> void:
 	for id: StringName in [DRY, IRON] as Array[StringName]:
 		inv.add(ItemDB.MONEY, 80)
 		var card: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(id), "paladin", inv, main.world_progress(), null, p)
-		check(card.says(NamesKo.vow_holds(Vow.holding(id, p))), "%s: its card says what breaks it now" % id)
+		check(card.says(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(Vow.holding(id, p))})), "%s: its card says what breaks it now" % id)
 		check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: and is no taller for it" % id)
 
 	check_eq(main._vows_open(), [FEW, ASIDE, &"short_night", DRY, IRON] as Array[StringName], "none held, none kept: all are offered")
@@ -680,8 +680,8 @@ func _check_marks() -> void:
 	main.vow.drop()
 	main._vows_open()  # the bench lets go of it too
 	var row: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(IRON), "paladin", inv, main.world_progress(), null, p)
-	note("the bench's: %d px of %d, its card %d of %d" % [UiText.width(NamesKo.vow_holds(worst)), InfoCard.row_width(), InfoCard.height_of(row, InfoCard.rows_of(row).size()), InfoCard.BESIDE_MAX_H])
-	check(row.says(NamesKo.vow_holds(worst)) and InfoCard.height_of(row, InfoCard.rows_of(row).size()) <= InfoCard.BESIDE_MAX_H, "and the bench's card is no taller for it")
+	note("the bench's: %d px of %d, its card %d of %d" % [UiText.width(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(worst)})), InfoCard.row_width(), InfoCard.height_of(row, InfoCard.rows_of(row).size()), InfoCard.BESIDE_MAX_H])
+	check(row.says(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(worst)})) and InfoCard.height_of(row, InfoCard.rows_of(row).size()) <= InfoCard.BESIDE_MAX_H, "and the bench's card is no taller for it")
 	await _quit(main)
 
 

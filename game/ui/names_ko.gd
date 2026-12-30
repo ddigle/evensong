@@ -565,8 +565,7 @@ const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"
 ## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
 const VOW_SHARE_NEAR: String = "여럿이면 더 어렵고 제 몫 절반도 채웁니다"  # as short as VOW_SHARE_SHORT, whose rows it takes
 ## What would break it if he went in now: in the row's card, and said as he takes it, comes to the dungeon and to the room.
-const VOW_HOLDS: String = "지니면 깨짐: {held}"
-const VOW_HOLDS_WORKS: String = "기다릴 것: {held}"  # a drink or a meal that still works
+const VOW_HOLDS: String = "지금 어김: {held}"
 const VOW_MORE: String = "{held} 등 {n}개"  # of all of them, those named too
 const VOW_WOULD_BREAK: String = "이대로 깨우면 다짐이 깨집니다 · {held}"
 const DAY_WOULD_BREAK: String = "이대로 싸우면 오늘의 차림이 깨집니다 · {held}"
@@ -701,10 +700,8 @@ static func _day_how(id: StringName, class_id: String) -> String:
 
 ## The line of the day's vow `id` near its fight and in it: where, and in what; or what he has that breaks it (`what`: Vow.holding's).
 static func day_now(id: StringName, class_id: String, what: Array) -> String:
-	var says: String = _day_how(id, class_id)
-	if not what.is_empty():
-		says = DAY_BARE_STILL.format({"held": held(what)}) if Vow.number(id, "bare", class_id) > 0 else vow_holds(what)
-	return " · ".join([DAY_ROW, DAY_PLACES[Vow.boss_of(id)], says])
+	var breaks: String = DAY_BARE_STILL if Vow.number(id, "bare", class_id) > 0 else VOW_HOLDS
+	return " · ".join([DAY_ROW, DAY_PLACES[Vow.boss_of(id)], _day_how(id, class_id) if what.is_empty() else breaks.format({"held": held(what)})])
 
 
 static func day_count(of: Vow) -> String:
@@ -729,12 +726,6 @@ static func held(what: Array) -> String:
 	var ticks: int = what[1]
 	var name: String = effect(EffectMarks.Kind.BUFF) if id == &"buff" else item(Element.plain(id))
 	return "%s %s" % [name, span(ticks)] if ticks > 0 else name if what.size() <= 2 else VOW_MORE.format({"held": name, "n": what.size() / 2})
-
-
-## The same with what is to be done about it before the fight.
-static func vow_holds(what: Array) -> String:
-	var ticks: int = what[1]
-	return (VOW_HOLDS_WORKS if ticks > 0 else VOW_HOLDS).format({"held": held(what)})
 
 
 ## The same as he can still do something about it: every piece to leave behind, those alike together and whatever their element (whose name has the
