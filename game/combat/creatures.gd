@@ -485,6 +485,13 @@ func _take_back(players: Array[Player]) -> void:
 		_wait(kind, 0)
 
 
+## The kinds of the altar's tier at once, whoever is by: a test's flag has just set it.
+func settle() -> void:
+	if spawning:
+		_take_back([] as Array[Player])
+		_step_respawns([] as Array[Player])
+
+
 func _step_respawns(players: Array[Player]) -> void:
 	if clock % Config.CREATURE_SPAWN_RETRY_TICKS == 0:
 		_take_back(players)

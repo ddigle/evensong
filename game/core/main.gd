@@ -8298,6 +8298,12 @@ func put_test_near_creature(kind: StringName, pct: int) -> void:
 	combat_views[Config.MAP_SURFACE].sync_creatures()
 
 
+func _settle_herd() -> void:
+	var herd: Creatures = arenas[Config.MAP_SURFACE].herd if arenas.has(Config.MAP_SURFACE) else null
+	if herd != null:
+		herd.settle()
+
+
 ## --test-tracks: the local player stands by this morning's tracks (RareTracks), of a `kind` (&"": the day's): the world holds the others already, and
 ## its altar is at the tier that kind comes at.
 func put_test_tracks(kind: StringName) -> void:
@@ -8311,6 +8317,7 @@ func put_test_tracks(kind: StringName) -> void:
 		land.data.progress.altar_tier = Creatures.tier_of(kind)
 		land.altar_tier_changed()
 		_sync_surface_arena()
+		_settle_herd()
 	var prints: Array[RareTracks.Print] = RareTracks.prints(land.data, maxi(sky_day(), 0))
 	if prints.is_empty():
 		print("EVENSONG_TEST_TRACKS none")
@@ -8533,6 +8540,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		world_progress().altar_tier = options.test_altar_tier  # M12a: the light and the picture follow
 		world.altar_tier_changed()
 		_sync_surface_arena()  # M12b
+		_settle_herd()
 	if options.test_road >= 0 and world_progress() != null:
 		put_test_road(options.test_road)
 	if options.test_shower >= 0 and world_progress() != null:

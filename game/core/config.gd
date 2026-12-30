@@ -1505,9 +1505,10 @@ const CREATURES: Dictionary[StringName, Dictionary] = {
 		"drops_hunter": [[&"hide_fine", 1], [&"meat", 1]], "drops_other": []},
 }
 ## Who has the place of a rare kind that does not come yet. PROVISIONAL: once it does come, one that stood in for it gives up its place as soon as
-## everybody is this far from it (px: the far corner of a new map's picture is 660 off, MapCam.reach), so that nobody sees it go.
+## everybody is this far from it (px). From by the altar that is at once in every world (the nearest fox was 376 off in 40 seeds of either village), so
+## the kinds are there by the morning the farmer tells of them; an old map's picture reaches 275, a new one's farther to the north alone.
 const CREATURE_STAND_IN: StringName = &"lamp_fox"
-const CREATURE_GIVES_WAY_PX: float = 680.0
+const CREATURE_GIVES_WAY_PX: float = 320.0
 ## PROVISIONAL (not in the docs): an unalarmed creature stands between these many ticks (drawn from its own stream), then walks to a
 ## spot within its wander_px of home (a spot it may not stand on: it stands on). A dead one lies this long, then is gone (the drop
 ## is on the ground from the killing blow).
