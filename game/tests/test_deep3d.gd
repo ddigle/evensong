@@ -11,6 +11,8 @@ func run() -> Array[String]:
 	_check_only_here()
 	_check_card_light()
 	_check_sheet()
+	for number: int in BuriedRoom.RELICS.values():
+		check(DeepFloor.RELICS.has(number), "picture %d of the buried room is something here" % number)
 	if not DeepLook.is_there():
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -25,6 +27,7 @@ func run() -> Array[String]:
 		_check_spots(s)
 	for map: int in MAPS:
 		await _check_shown(map)
+	_check_buried()
 	await _check_ahead()
 	return failures
 
@@ -40,7 +43,7 @@ static func _lair(map: int, s: int) -> BossRoom.Layout:
 
 
 static func _work(map: int, s: int, d: WorldData) -> DeepWork:
-	return Deep3D.made(d, _lair(map, s), Deep3D.relief_of(d), DeepWork.THREADS, true)
+	return Deep3D.made(d, _lair(map, s), DeepPlan.Buried.of(d), Deep3D.relief_of(d), DeepWork.THREADS, true)
 
 
 func _check_only_here() -> void:
@@ -227,6 +230,11 @@ func _check_crests(map: int) -> void:
 	check_eq(hidden, 0, "map %d: ore on a crest behind higher rock" % map)
 
 
+## In a function of its own: the engine keeps what an expression passed through until the function it is in ends.
+static func _plan_of(w: DeepWork) -> WeakRef:
+	return weakref(w.plan)
+
+
 ## A session's guest knows the boss's room from the snapshot (BossFight.Site): its picture is the host's.
 func _check_guest(map: int) -> void:
 	var s: int = SEEDS[1]
@@ -237,10 +245,10 @@ func _check_guest(map: int) -> void:
 	site.home = mine.home_tile
 	site.pillars = mine.pillars.duplicate()
 	d.boss_site = site
-	var theirs: DeepWork = Deep3D.made(d, Deep3D.lair_of(d), Deep3D.relief_of(d), DeepWork.THREADS, true)
+	var theirs: DeepWork = Deep3D.made(d, Deep3D.lair_of(d), DeepPlan.Buried.of(d), Deep3D.relief_of(d), DeepWork.THREADS, true)
 	check(theirs.plan.boss_room >= 0, "map %d: a guest knows the boss's room" % map)
 	check_eq(_sum(theirs), _sum(_work(map, s, d)), "map %d: a guest's picture is the host's" % map)
-	var held: WeakRef = weakref(theirs.plan)
+	var held: WeakRef = _plan_of(theirs)
 	theirs = null
 	check(held.get_ref() == null, "map %d: a picture nobody looks at goes" % map)
 
@@ -267,6 +275,7 @@ func _check_shown(map: int) -> void:
 	_check_over(main, view)
 	await _check_calm(main, view, map)
 	_check_hit(delve)
+	_check_stars(main, view, delve)
 	await _check_edit(main, delve)
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
@@ -279,7 +288,7 @@ func _check_shown(map: int) -> void:
 	await await_frames(3)
 	check(view.delve == delve and DeepWarn.tells, "map %d: kept for the next time" % map)
 	check(delve.plan.dug(at.x, at.y) and delve.at_rest(), "map %d: with the new hole" % map)
-	var fresh: DeepWork = Deep3D.made(delve.data, Deep3D.lair_of(delve.data), Deep3D.relief_of(delve.data), DeepWork.THREADS, true)
+	var fresh: DeepWork = Deep3D.made(delve.data, Deep3D.lair_of(delve.data), DeepPlan.Buried.of(delve.data), Deep3D.relief_of(delve.data), DeepWork.THREADS, true)
 	check(_sum(fresh) == _sum(delve.work), "map %d: as if built anew" % map)
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
@@ -415,6 +424,64 @@ func _check_over(main: Main, view: View3D) -> void:
 		check(shown.distance_to(there) < 1.5 * px, "a bolt %s off is drawn where it is (%.1f px away)" % [away, shown.distance_to(there) / px])
 
 
+## What lies in the buried room (BuriedRoom) shows once the last of its rock is gone, whichever that is, and is laid out then; not what is built over. In
+## the room of seed 2, which two squares share (DeepLot), one dug tile by tile is one dug at once.
+func _check_buried() -> void:
+	var d: WorldData = _dungeon(Config.MAP_DUNGEON, 2)
+	var work: DeepWork = _work(Config.MAP_DUNGEON, 2, d)
+	var at: Rect2i = BuriedRoom.site(d)
+	if not check(DeepLot.of(at.position) != DeepLot.of(at.end - Vector2i.ONE), "setup: a room in two squares"):
+		return
+	check_eq(_lying(work), {}, "nothing in the rock")
+	var last: Vector2i = at.end - Vector2i(1, 2)
+	for c: Vector2i in BuriedRoom.cells(at):
+		if c != last:
+			d.set_value(WorldData.Layer.WALL, c, 0)
+	_dig(work)
+	check_eq(_lying(work), {}, "nothing while some of it stands")
+	d.set_value(WorldData.Layer.WALL, last, 0)
+	_dig(work)
+	var relics: Dictionary[Vector2i, int] = BuriedRoom.relics(d)
+	check_eq(_lying(work), relics, "all of it once it is open")
+	var again: DeepWork = _work(Config.MAP_DUNGEON, 2, d)
+	check_eq(_sum(work), _sum(again), "it is laid out as in a new picture")
+	var empty: DeepWork = Deep3D.made(d, _lair(Config.MAP_DUNGEON, 2), DeepPlan.Buried.new(), Deep3D.relief_of(d), DeepWork.THREADS, true)
+	check(_points(again, 0) > _points(empty, 0) and _points(again, 1) > _points(empty, 1), "on the floor, and the jar stands")
+	var pot: Vector2i = relics.find_key(DeepFloor.POT)
+	d.set_value(WorldData.Layer.WALL, pot - Vector2i(0, 2), 0)
+	_dig(work)
+	check(_lying(work) == relics and _points(work, 1) == _points(again, 1), "and with no wall behind it")
+	for layer: int in [WorldData.Layer.FLOOR_PIECE, WorldData.Layer.PLACEABLE] as Array[int]:
+		d.set_value(layer, pot, 1)
+		_dig(work)
+		check(not _lying(work).has(pot) and _points(work, 1) < _points(again, 1), "nothing under what is built (layer %d)" % layer)
+		d.set_value(layer, pot, 0)
+		_dig(work)
+		check(_lying(work).has(pot) and _points(work, 1) == _points(again, 1), "and there again without it")
+
+
+static func _dig(w: DeepWork) -> void:
+	w.begin(w.plan.changed())
+	w.finish()
+
+
+## What lies in the buried room, by tile.
+static func _lying(w: DeepWork) -> Dictionary[Vector2i, int]:
+	var out: Dictionary[Vector2i, int] = {}
+	for c: Vector2i in BuriedRoom.cells(w.plan.buried.at):
+		if w.plan.lies(c.x, c.y) >= 0:
+			out[c] = w.plan.lies(c.x, c.y)
+	return out
+
+
+## Of all squares: 0 what lies on the floor, 1 what stands.
+static func _points(w: DeepWork, what: int) -> int:
+	var n: int = 0
+	for l: DeepLot in w.lots.values():
+		n += l.floor_bag.at.size() if what == 0 else l.things.at.size()
+	return n
+
+
 ## Who comes near a way down finds the dungeon built, with what was dug there since it began; who hurries down waits only for the rest of it.
 func _check_ahead() -> void:
 	Village.new_kind = Village.Kind.RIVER
@@ -448,7 +515,7 @@ func _check_ahead() -> void:
 	main.travel(Config.MAP_DUNGEON)
 	await await_frames(3)
 	check(view.delve == made and view._delve_kept == null, "that one is shown")
-	var fresh: DeepWork = Deep3D.made(under.data, Deep3D.lair_of(under.data), Deep3D.relief_of(under.data), DeepWork.THREADS, true)
+	var fresh: DeepWork = Deep3D.made(under.data, Deep3D.lair_of(under.data), DeepPlan.Buried.of(under.data), Deep3D.relief_of(under.data), DeepWork.THREADS, true)
 	check(made.plan.dug(at.x, at.y) and _sum(fresh) == _sum(made.work), "as if built anew, with the hole")
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
@@ -467,6 +534,37 @@ func _check_ahead() -> void:
 	main.queue_free()
 	await await_frames(2)
 	Village.new_kind = Village.Kind.NONE
+
+
+## What the earth dust shows: a star for each ore, none for what is mined meanwhile, and none when the time is up. (Where they stand: tools/desk-check/sense;
+## without a window a MultiMesh does not say.)
+func _check_stars(main: Main, view: View3D, delve: Deep3D) -> void:
+	var w: GameWorld = main.current_world()
+	var ores: Array[Vector2i] = []
+	for i: int in w.data.layers[WorldData.Layer.ORE].size():
+		var c: Vector2i = Vector2i(i % w.data.size.x, i / w.data.size.x)
+		if ores.size() < 3 and Walls.is_wall(w.data, c) and Walls.ore_at(w.data, c) != Walls.ORE_NONE:
+			ores.append(c)
+	if not check_eq(ores.size(), 3, "setup: three ores"):
+		return
+	view._shine(Vector3.ZERO, 0.0)
+	check(not delve.stars.visible, "no star before anything is sensed")
+	var none: Vector2i = Vector2i(main.player.sim_position / Config.TILE)
+	w.dust_view.sense([ores[0], none, ores[1], ores[2]] as Array[Vector2i])
+	view._shine(Vector3.ZERO, 0.0)
+	check(delve.stars.visible and delve.stars.cells.keys() == ores and delve.stars.multimesh.visible_instance_count == 3, "a star for each ore, none where there is none")
+	var had: int = w.data.get_value(WorldData.Layer.ORE, ores[1])
+	w.data.set_value(WorldData.Layer.ORE, ores[1], 0)
+	view._shine(Vector3.ZERO, 0.0)
+	check(delve.stars.cells.keys() == [ores[0], ores[2]] and delve.stars.multimesh.visible_instance_count == 2, "one mined meanwhile goes out")
+	w.data.set_value(WorldData.Layer.ORE, ores[1], had)
+	w.dust_view.sense([] as Array[Vector2i], {ores[0]: &"ore_iron", ores[1]: &"crystal_ice", none: &"crystal_fire"} as Dictionary[Vector2i, StringName])
+	view._shine(Vector3.ZERO, 0.0)
+	check_eq(delve.stars.cells, {ores[0]: DustView.ORE_COLORS[Walls.ORE_IRON], ores[1]: Star3D.HUES[&"crystal_ice"]}, "what lies buried, in the crystal's hue; not in the open")
+	w.dust_view.sense_left = 0
+	view._shine(Vector3.ZERO, 0.0)
+	check(not delve.stars.visible, "the time is up")
+	w.dust_view.sense([] as Array[Vector2i])
 
 
 ## From the camera's side: a floor is found on the floor, a face on the strip under it, a rock's top on the rock.

@@ -40,6 +40,7 @@ var work: DeepWork
 var lamps: DeepLamps
 var feet: DeepFeet
 var warn: DeepWarn
+var stars: DeepStars
 var _mats: Dictionary[StringName, ShaderMaterial] = {}
 var _squares: Dictionary[Vector2i, Dictionary] = {}  # by DeepLot's square: what it is made of -> its node
 var _wide: Dictionary[StringName, MeshInstance3D] = {}  # DeepAir's meshes, the teeth
@@ -69,17 +70,17 @@ func _init() -> void:
 
 func setup(p_cave: CaveView, _drawn: Material) -> void:
 	cave = p_cave
-	begin(made(p_cave.data, lair_of(p_cave.data), relief_of(p_cave.data), DeepWork.THREADS, true))
+	begin(made(p_cave.data, lair_of(p_cave.data), DeepPlan.Buried.of(p_cave.data), relief_of(p_cave.data), DeepWork.THREADS, true))
 	while furnish():
 		pass
 	DeepWarn.tells = true
 
 
-## What there is to see in the dungeon of `d`, its boss in `lair` (null: nowhere), by `threads` threads (`soon`: before their other work): most of what it
-## takes to build it. On any thread, while nobody edits `d`; it reads nothing from the disk then (DeepAhead: that would wait for the main thread) but
-## DeepPieces, if they are not there yet.
-static func made(d: WorldData, lair: BossRoom.Layout, relief: Image, threads: int, soon: bool) -> DeepWork:
-	var w: DeepWork = DeepWork.new(DeepPlan.new(d, lair), relief)
+## What there is to see in the dungeon of `d`, its boss in `lair` (null: nowhere), its room nobody sees, by `threads` threads (`soon`: before their other
+## work): most of what it takes to build it. On any thread, while nobody edits `d`; it reads nothing from the disk then (DeepAhead: that would wait for the
+## main thread) but DeepPieces, if they are not there yet.
+static func made(d: WorldData, lair: BossRoom.Layout, buried: DeepPlan.Buried, relief: Image, threads: int, soon: bool) -> DeepWork:
+	var w: DeepWork = DeepWork.new(DeepPlan.new(d, lair, buried), relief)
 	w.first(threads, soon)
 	return w
 
@@ -125,6 +126,9 @@ func _people() -> void:
 	warn = DeepWarn.new()
 	add_child(warn)
 	warn.setup(Vector2(data.size))
+	stars = DeepStars.new()
+	add_child(stars)
+	stars.setup(Vector2(data.size))
 
 
 ## Whether it is whole, and may be kept for the next time somebody goes down (View3D).

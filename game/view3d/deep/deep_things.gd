@@ -64,6 +64,8 @@ func tile(x: int, y: int) -> void:
 			elif not plan.dug(x, y):
 				_under_wall(x, y)
 		DeepPlan.Kind.OPEN:
+			if plan.is_relic(c) and plan.lies(x, y) == DeepFloor.POT:  # by the wall, if that stands and no lamp does before it
+				lot.put(&"pots2", Vector3(x + 0.5, 0.0, y - 0.8 if plan.kind(x, y - 1) == DeepPlan.Kind.FOOT and not plan.lamp_over(x, y - 2) else y + 0.5))
 			var grave: int = grave_at(plan, c)
 			if grave >= 0:
 				lot.put(StringName("grave%d" % grave), Vector3(x + 0.5, 0, y))
