@@ -261,7 +261,7 @@ func show_sim(h: HereticSim) -> void:
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.
 	var fx_on: bool = h.shielded() or h.alive() and (h.heal_ticks > 0 or h.stunned())
-	var mask: int = (1 if h.alive() and h.poisoned() else 0) | (2 if h.taunted() or h.errand or h.flees else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0)
+	var mask: int = (1 if h.poisoned() else 0) | (2 if h.taunted() or h.errand or h.flees else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0) if h.alive() else 0
 	var pose: Array = HereticArt.pose(h)
 	var lifted: bool = _lift_bar(h)
 	var mirrored: bool = _looks_left(h)
