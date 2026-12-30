@@ -81,6 +81,35 @@ static func blow(amount: int, element: StringName, foe: Foe) -> int:
 	return amount if pct == 0 else roundi(amount * (100 + pct) / 100.0)
 
 
+## `n` crystals out of `inv`, each of the kind it then has the most of (of as many, the first in CRYSTALS): how many of which; {}: it has not so many.
+static func spare(inv: Inventory, n: int) -> Dictionary[StringName, int]:
+	var left: Dictionary[StringName, int] = {}
+	for id: StringName in CRYSTALS:
+		left[id] = inv.count_of(id)
+	var out: Dictionary[StringName, int] = {}
+	for i: int in n:
+		var most: StringName = CRYSTALS[0]
+		for id: StringName in CRYSTALS:
+			if left[id] > left[most]:
+				most = id
+		if left[most] == 0:
+			return {}
+		left[most] -= 1
+		out[most] = out.get(most, 0) + 1
+	return out
+
+
+## Takes those (spare) out of `inv`; false: it has not so many, and nothing was taken.
+static func spend(inv: Inventory, n: int) -> bool:
+	var due: Dictionary[StringName, int] = spare(inv, n)
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if s != null and due.get(s.id, 0) > 0:
+			var id: StringName = s.id
+			due[id] -= inv.remove(i, due[id])
+	return not due.is_empty()
+
+
 ## Whether `element` works on one of the pieces `inv` wears (two of the same count as one).
 static func worn_with(inv: Inventory, element: StringName) -> bool:
 	return Gear.wearing(inv).any(func(s: ItemStack) -> bool: return working(s) == element)

@@ -2038,6 +2038,9 @@ const TOMB_APART: Vector2i = Vector2i(3, 2)
 const TOMB_PACK_TICKS: int = 12 * 60
 const TOMB_CLEAR_PX: float = 40.0
 const TOMB_REWARD: Array = [[&"ore_silver", 4], [ANY_CRYSTAL, 1], [ANY_CRYSTAL, 1]]
+## PROVISIONAL (○ docs/design/gear-late.md, 빈 무덤): the crystals that bring an empty one back (Tomb.renew): two more than come out of it, the reward's and
+## its elite root's.
+const TOMB_CRYSTALS: int = 5
 const TOMB_LIGHT_RADIUS_PX: int = 40
 const TOMB_LIGHT_ENERGY: float = 0.6
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 4): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one

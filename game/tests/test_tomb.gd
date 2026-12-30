@@ -657,10 +657,117 @@ func _check_main() -> void:
 	_kill(main.arenas[Config.MAP_DUNGEON2], [t.root] as Array[HereticSim])
 	_step(main, 2)
 	check(main.hud._note_texts.has(NamesKo.TOMB_WON) and _value(d, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY, "won, and said")
-	check_eq(Main.nothing_here(main.player, Vector2i(t.rect.position.x + 1, t.rect.end.y - 1)), NamesKo.TOMB_EMPTY, "F on the empty one")
+	_check_again(main, t)
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=tomb"])))
 	check(main.player.sim_position == _before(t.rect), "--test-room=tomb")
 	_quit(main)
+
+
+## The empty one: too few crystals, the question and which go, then it is shut as it was found, opened and won once more for the same.
+func _check_again(main: Main, t: Tomb) -> void:
+	var d: WorldData = main.worlds[Config.MAP_DUNGEON2].data
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	var inv: Inventory = main.player.inventory
+	var hud: Hud = main.hud
+	var forget: Callable = func() -> void:
+		hud._note_texts.clear()
+		hud._note_until.clear()
+	a.spawning = false
+	a.heretics.clear()
+	main.player.teleport(_before(t.rect))
+	main.player.aim_sector = Aim.SECTOR_OFFSETS.find(Vector2i(0, -1))
+	inv.clear()
+	forget.call()
+	_step(main, 1)
+	while FKey.press(main.player, Aim.target_cell(main.player.sim_position, main.player.aim_sector)) == FKey.Does.PICK_UP:
+		main.pick_up()  # what it left at his feet comes first
+	inv.clear()
+	check_eq(main.prompt_for(main.player)[1], NamesKo.PROMPT_TOMB_EMPTY[0], "empty: the words")
+	var log: WorldData.Drop = WorldData.Drop.new(d.new_drop_id(), &"log", 1, 0, Vector2i(main.player.sim_position))
+	d.drops[log.id] = log
+	inv.add(&"crystal_ice", 5)
+	check(main.pick_up() and inv.count_of(&"log") == 1 and main._tomb_offer == 0, "what lies at his feet first")
+	inv.clear()
+	inv.add(&"crystal_fire", 1)
+	inv.add(&"crystal_earth", 3)
+	check(main.pick_up() and hud.refused_now().contains("4/5"), "four: too few (%s)" % hud.refused_now())
+	_step(main, Tomb.SURE_FROM_TICKS + 1)
+	main.pick_up()
+	check(inv.count_of(&"crystal_earth") == 3 and _value(d, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY, "however often he asks")
+	inv.add(&"crystal_fire", 1)
+	inv.add(&"crystal_earth", 2)
+	hud.clear_refusal()
+	check(main.pick_up() and inv.count_of(&"crystal_earth") == 5 and _value(d, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY, "seven: the first F asks")
+	check(hud._note_texts.has("결정 5개를 묻으면 마른 뿌리가 되살아납니다 · 불 1 · 땅 4"), "and says which go: %s" % str(hud._note_texts))
+	check_eq(main.prompt_for(main.player)[1], NamesKo.PROMPT_TOMB_EMPTY[1], "what the next does")
+	main.pick_up()
+	check(_value(d, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY, "the same press again: not yet")
+	_step(main, Tomb.SURE_FROM_TICKS + 1)
+	inv.add(&"crystal_ice", 9)
+	main.pick_up()
+	check(_value(d, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY and hud._note_texts.has("결정 5개를 묻으면 마른 뿌리가 되살아납니다 · 얼음 5"), "others would go now: asked anew")
+	inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"crystal_ice"), 9)
+	_step(main, Config.TOMB_SURE_TICKS + 1)
+	check_eq(main.prompt_for(main.player)[1], NamesKo.PROMPT_TOMB_EMPTY[0], "left alone: asked anew")
+	main.pick_up()
+	_step(main, Tomb.SURE_FROM_TICKS + 1)
+	forget.call()
+	check(main.pick_up() and d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TOMB_SEALED) == t.rect.get_area(), "the second: shut again")
+	check_eq([inv.count_of(&"crystal_fire"), inv.count_of(&"crystal_earth"), a.stat("tombs_renewed")], [1, 1, 1], "five gone, those it said")
+	inv.add(&"crystal_ice", 5)
+	check(t.renew(a, main.player).is_empty() and inv.count_of(&"crystal_ice") == 5, "shut: it takes none")
+	inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"crystal_ice"), 5)
+	_step(main, 1)
+	check(hud._note_texts.has(NamesKo.TOMB_RENEWED) and not hud._note_texts.has(NamesKo.TOMB_WARNED), "said, and nothing opened by it")
+	var fixtures: FixtureView = main.worlds[Config.MAP_DUNGEON2].fixtures
+	check(fixtures.nodes[t.rect.position].name == &"TombSealed" and fixtures.light_nodes.has(t.rect.position) and fixtures.verify()["mismatches"] == 0, "drawn shut, its candles lit again")
+	main.pick_up()
+	check(_value(d, t.rect) == WorldData.PLACEABLE_TOMB_SEALED and main.prompt_for(main.player)[1] == NamesKo.PROMPT_TOMB[1], "F warns as the first time")
+	_step(main, Tomb.SURE_FROM_TICKS + 1)
+	main.pick_up()
+	check(t.is_open(a), "and opens it")
+	var packs: int = 0
+	_step(main, Config.TOMB_RISE_TICKS + LATE)
+	while t.root == null and not t.pack.is_empty():
+		packs += 1
+		_kill(a, t.pack)
+		_step(main, Config.TOMB_RISE_TICKS + LATE)
+	check(t.root != null and packs == Config.TOMB_PACKS - 1, "the same packs, the root with the last (%d)" % packs)
+	var held: int = _lying(d, &"ore_silver")
+	_kill(a, [t.root] as Array[HereticSim])
+	_step(main, 2)
+	check(_value(d, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY and _lying(d, &"ore_silver") - held == 5, "won again: its four and the root's one (%d)" % (_lying(d, &"ore_silver") - held))
+	# In a session the first F is his own machine's to ask; the host is asked with the second.
+	inv.clear()
+	for id: StringName in Element.CRYSTALS:
+		inv.add(id, 2)
+	while FKey.press(main.player, Aim.target_cell(main.player.sim_position, main.player.aim_sector)) == FKey.Does.PICK_UP:
+		main.pick_up()
+	inv.clear()
+	for id: StringName in Element.CRYSTALS:
+		inv.add(id, 2)
+	main.net.role = NetSession.Role.CLIENT
+	main.net.local_ops.clear()
+	main.pick_up()
+	check(main.net.local_ops.is_empty() and main._tomb_offer > 0, "a guest's first F: asked here")
+	main._tomb_offer -= Tomb.SURE_FROM_TICKS + 1
+	main.pick_up()
+	check(main.net.local_ops.size() == 1 and main.net.local_ops[0].op == NetProtocol.Op.PICKUP and inv.count_of(&"crystal_ice") == 2, "the second: the host's, who takes them")
+	var asked: NetProtocol.InputFrame = Main.request(NetProtocol.Op.PICKUP)
+	asked.cell = Vector2i(t.rect.position.x + 1, t.rect.end.y - 1)
+	check_eq(RequestHint.refused(main.player, asked, RequestHint.Around.new())[0], "", "and this machine does not say there is nothing")
+	main.net.local_ops.clear()
+	main.net.role = NetSession.Role.OFFLINE
+	# Out of what he has most of, the first of as many.
+	check_eq(Element.spare(inv, 5), {&"crystal_fire": 2, &"crystal_ice": 2, &"crystal_earth": 1} as Dictionary[StringName, int], "even piles go down evenly")
+	check(Element.spare(inv, 7).is_empty() and not Element.spend(inv, 7) and inv.count_of(&"crystal_fire") == 2, "not so many: none taken")
+
+
+static func _lying(d: WorldData, item: StringName) -> int:
+	var n: int = 0
+	for id: int in d.drops:
+		n += d.drops[id].count if d.drops[id].item == item else 0
+	return n
 
 
 func _check_saved() -> void:
