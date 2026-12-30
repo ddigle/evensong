@@ -7,6 +7,8 @@ extends Control
 
 ## Its slot shows what it holds from now on.
 signal landed
+## The first blow is over (show_first): now the one for the thing itself.
+signal struck
 
 ## PROVISIONAL (by eye), all of it. The flight: how long (ms), how high its hop (px), how long the slot stays lit after it, a piece of gear's the longer.
 const FLY_MS: int = 380
@@ -14,6 +16,9 @@ const HOP_PX: float = 22.0
 const LAND_MS: int = 260
 const LAND_GEAR_MS: int = 520
 const STEP_MS: float = 50.0
+## What was made first for it (Crafting.Chain) is lit in the row so long (ms) before it sets out itself: two blows, one after the other. Longer than the least
+## time between two sounds of the anvil (SfxTable, 260).
+const FIRST_MS: float = 320.0
 ## Its shadow, so that it is not lost over the ground.
 const SHADE: Color = Color(0.0, 0.0, 0.0, 0.45)
 const SHADE_AT: Vector2 = Vector2(1.0, 2.0)
@@ -62,6 +67,7 @@ class Speck:
 
 var flights: Array[Flight] = []
 var specks: Array[Speck] = []
+var first_ms: float = 0.0  # what is left of FIRST_MS
 
 
 func _init() -> void:
@@ -126,14 +132,34 @@ func show_made(kind: StringName, made: StringName, from: Vector2i, to: Vector2i,
 	f.gear = Gear.max_durability(made) > 0
 	f.slot = slot
 	f.had = had
+	f.age = -first_ms
 	flights.append(f)
+	_answers(kind, made, f.from)
+
+
+## `made` was made for what the row at a station of `kind` makes: its slot in that row, at `at`, lights up and sends off its specks.
+func show_first(kind: StringName, made: StringName, at: Vector2i) -> void:
+	first_ms = 0.0
+	var f: Flight = Flight.new()
+	f.what = made
+	f.from = Vector2(at) + Vector2(Hud.SLOT, Hud.SLOT) / 2.0
+	f.to = f.from
+	f.age = FLY_MS  # there already
+	flights.append(f)
+	_answers(kind, made, f.from)
+	first_ms = FIRST_MS
+
+
+## The specks that fly off `from`, once the first blow is over.
+func _answers(kind: StringName, made: StringName, from: Vector2) -> void:
 	var how: Dictionary = answer(kind, made)
 	var colours: Array = how["colours"]
 	var speed: float = how["speed"]
 	var wide: float = how["wide"]
 	for i: int in SPECKS:
 		var s: Speck = Speck.new()
-		s.at = f.from
+		s.at = from
+		s.age = -first_ms
 		# spread evenly, and not all as fast: no two the same, and the same each time
 		s.way = Vector2.UP.rotated(wide * (2.0 * (i + 0.5) / SPECKS - 1.0)) * speed * (0.6 + 0.2 * ((i * 5) % 3))
 		s.pull = how["pull"]
@@ -155,6 +181,9 @@ func waiting(i: int, s: ItemStack) -> int:
 ## Whatever is on its way is gone: the window closed.
 func clear() -> void:
 	landed.emit()
+	if first_ms > 0.0:
+		first_ms = 0.0
+		struck.emit()
 	flights.clear()
 	specks.clear()
 	set_process(false)
@@ -167,6 +196,11 @@ func _process(delta: float) -> void:
 
 
 func step(ms: float) -> void:
+	if first_ms > 0.0:
+		first_ms -= ms
+		if first_ms <= 0.0:
+			first_ms = 0.0
+			struck.emit()
 	for f: Flight in flights:
 		var flew: bool = f.lands() < 0.0
 		f.age += ms
@@ -174,11 +208,13 @@ func step(ms: float) -> void:
 			landed.emit()
 	for s: Speck in specks:
 		s.age += ms
+		if s.age < 0.0:
+			continue
 		s.at += s.way * ms / 1000.0
 		s.way.y += s.pull * ms / 1000.0
 	flights = flights.filter(func(f: Flight) -> bool: return not f.over())
 	specks = specks.filter(func(s: Speck) -> bool: return s.age < SPECK_MS)
-	if flights.is_empty() and specks.is_empty():
+	if flights.is_empty() and specks.is_empty() and first_ms <= 0.0:
 		set_process(false)
 	queue_redraw()
 
@@ -192,9 +228,13 @@ static func place(f: Flight) -> Vector2:
 
 func _draw() -> void:
 	for s: Speck in specks:
+		if s.age < 0.0:
+			continue
 		var left: float = 1.0 - s.age / SPECK_MS
 		draw_rect(Rect2(s.at.round(), Vector2(2, 2) if s.big else Vector2.ONE), Color(s.colour, s.colour.a * minf(left * 2.0, 1.0)))
 	for f: Flight in flights:
+		if f.age < 0.0:
+			continue
 		if f.lands() < 0.0:
 			var tex: Texture2D = ItemIcons.texture_for(f.what)
 			if tex != null:
