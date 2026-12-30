@@ -1638,6 +1638,12 @@ func near_miss(p: Player) -> bool:
 	return true
 
 
+## Whether the altar's light is what `h`, that charged along `way`, stands before (_charge ends there): for what shows and sounds it, on a guest's machine
+## too (which keeps no attack_dir once the charge is over).
+func light_before(h: HereticSim, way: Vector2) -> bool:
+	return not Config.HERETIC_ENTERS_LIGHT and h.alive() and not Combat.box_outside_light(data, safe, h.pos + way * 3.0)
+
+
 ## The knife lands (the hit tick): every player up within the hit reach and arc along the attack's
 ## direction, no wall between, and (unless Config.HERETIC_ENTERS_LIGHT) not in the light.
 func _knife(h: HereticSim, players: Array[Player]) -> void:

@@ -309,3 +309,24 @@ func _check_light_edge() -> void:
 		var thrown: Vector3 = p.basis * Vector3.BACK
 		check(absf(Vector2(thrown.x, thrown.z * Ground3D.A).normalized().dot(way)) < 0.05, "%s: along the edge, not back (%s)" % [way, thrown])
 	check(Debris3D._along.initial_velocity_min == -Debris3D._along.initial_velocity_max, "to both sides")
+	bits._frame = -1
+	var had: int = bits.get_child_count()
+	var h: HereticSim = _a.spawn_heretic(middle, HereticSim.FLAGELLANT)
+	for lit: bool in [false, true]:
+		h.state = HereticSim.State.ATTACK
+		h.state_ticks = h.telegraph() + 1
+		h.attack_dir = Vector2.LEFT if lit else Vector2.RIGHT
+		h.charge_px = 0.0
+		h.pos = middle + Vector2(90.0, 0.0)
+		for t: int in 200:
+			_s.follow(_a, null, FRAME)
+			if not h.charging():
+				break
+			_a._charge(h, _none)
+			h.state_ticks += 1
+			if h.charge_px >= 60.0 and not lit:
+				_a._end_charge(h, false, _none)
+		h.attack_dir = Vector2.DOWN  # as a guest's copy has it then
+		_s.follow(_a, null, FRAME)
+		check(not h.charging() and bits.get_child_count() == had + int(lit), "a charge that ended %s (%s)" % ["at the light goes to shards there" if lit else "of itself does not", h.pos])
+	check(absf(Ground3D.px_of((bits.get_child(-1) as Node3D).position).distance_to(middle) - 60.0) <= 2.0, "at its edge too")
