@@ -1,5 +1,6 @@
 extends SceneTree
-## Films the small numbers over our palest and busiest icons: the bag, the bag beside the merchant (what he pays), a chest.
+## Films the small numbers over our palest and busiest icons: the bag, the bag beside the merchant (what he pays; the chosen slot is one
+## he buys), a chest.
 ## For list.txt:
 ##   script|film.gd|--map=new --seed=8 --class=paladin --time=day --weather=clear --test-no-spawns
 ## Pictures: OUT/bag.png, shop.png, chest.png.
@@ -28,11 +29,16 @@ func _go() -> void:
 	bag.changed.emit()
 	await _wait(600)
 	var shop: Vector2i = Merchant.tile_of(_main.world.data)
-	_main.player.teleport(Vector2(shop * Config.TILE) + Vector2(8.0, 26.0))
+	var at_shop: Vector2 = Vector2(shop * Config.TILE) + Vector2(8.0, 26.0)
+	print("DIGITS on ground one walks: %s" % Arena.terrain_can_stand(_main.world.data, at_shop))
+	_main.player.teleport(at_shop)
 	await _wait(60)
 	_main.hud.set_open(true)
 	await _shot("bag")
 	_main.hud.set_open(false)
+	for slot: int in bag.hotbar_size:
+		if bag.stack_at(slot) != null and bag.stack_at(slot).id == &"ingot_iron":
+			bag.select(slot)  # the chosen slot is one he buys: his price stands over its gold frame
 	_main.open_shop(shop)
 	await _shot("shop")
 	_main.close_shop()
