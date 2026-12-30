@@ -75,7 +75,9 @@ func _check_generator() -> void:
 	check_eq(d.ash_centres.size(), Config.ASH_ZONE_COUNT, "the generator names its ash zones' middles")
 	var again: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	again.ash_centres.clear()  # as a loaded world has none
+	again.ash_first.clear()
 	check_eq(SurfaceGen.ash_zones_of(again), d.ash_centres, "a loaded world's zones come from generating its seed again")
+	check(not d.ash_first.is_empty() and again.ash_first == d.ash_first, "and the tiles of its first ash")
 	# seed 43's world made before the zones' middles kept off the start village keeps the zones it was made with, its shrines not down yet
 	for before: bool in [false, true]:
 		var made: WorldData = SurfaceGen.generate(43, Config.MAP_SIZE, Village.Kind.FRONT, before)

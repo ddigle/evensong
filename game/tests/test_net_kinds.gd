@@ -417,11 +417,11 @@ func _check_pictures_and_sounds() -> void:
 	# A priest's shield: blows it holds, then the one that breaks it. A client's copy knows only whether it is up.
 	for as_client: bool in [false, true]:
 		var got: Dictionary[StringName, int] = _watch_shield(as_client)
-		check(got == ({&"shield_hit": 2, &"shield_break": 1} as Dictionary[StringName, int]), "%s: held twice, then broken (%s)" % [
+		check(got == ({&"shield_hit": 2, &"shield_break": 1, &"foe_held": 3} as Dictionary[StringName, int]), "%s: held twice, then broken (%s)" % [
 			"a client" if as_client else "alone", got])
 
 
-## What is heard (event -> times) while a shielded heretic takes two blows the shield holds and one that breaks it with nothing left over.
+## What is heard and shown (event -> times: Sfx, Feel) while a shielded heretic takes two blows the shield holds and one that breaks it with nothing left over.
 func _watch_shield(as_client: bool) -> Dictionary[StringName, int]:
 	var w: Wire = wire()
 	var h: HereticSim = w.host.spawn_heretic(CombatTest.feet(Vector2i(12, 10)), HereticSim.CROSSBOW)
@@ -434,6 +434,7 @@ func _watch_shield(as_client: bool) -> Dictionary[StringName, int]:
 	var sfx: Sfx = add_node(Sfx.new()) as Sfx
 	sfx.open = true
 	sfx.clock_ms = 1000
+	var feel: Feel = add_node(Feel.new()) as Feel
 	var root: Node2D = add_node(Node2D.new()) as Node2D
 	var entities: Node2D = Node2D.new()
 	root.add_child(entities)
@@ -445,13 +446,19 @@ func _watch_shield(as_client: bool) -> Dictionary[StringName, int]:
 		if t in [20, 60, 100]:
 			w.host.hit_heretic(h, 10)
 		if as_client:
+			if t == 60:  # the second is this machine's own
+				w.nc.bodies[w.nc.local_slot] = 77
+				w.nc._own_blows.append(NetCombat.OwnBlow.new(w.fresh(), h.pos, 24.0, HereticSim.Struck.BY_HAND))
 			w.nc.sample(w.fresh() + 0.5, SessionClient.interp_delay_ticks())
+			if t in [59, 99, 139]:
+				check_eq(w.nc.arena.heretics[0].hurt_by, 77 if t == 99 else -1, "a client: whose blow the shield held at %d" % t)
 		w.step()
 		view.sync(w.players)
 	var out: Dictionary[StringName, int] = sfx.played.duplicate()
+	out.merge(feel.played)
 	w.link.clear()
 	view.clear()
-	for n: Node in [sfx, root]:
+	for n: Node in [sfx, feel, root]:
 		_owned_nodes.erase(n)
 		n.get_parent().remove_child(n)
 		n.free()
