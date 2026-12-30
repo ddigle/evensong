@@ -151,9 +151,16 @@ func _check_deeds() -> void:
 	r.host.on_sign(bob.peer, PackedByteArray([1, 0x61]))
 	check(r.s.bad_messages == bad + 1 and r.s.deeds[bobs] == &"first_leader", "one that does not read is counted, and changes nothing")
 	# Who comes later has the lists as they are, and another in his place none of it.
-	var dave: Client = _join_named(r, 103, "miner", "dave")
+	var dave: Client = _join_named(r, 103, "miner", "dave", _with([&"few_wounds", &"first_ambush"]))
 	var dave_heard: Array[Array] = _hear_deeds(dave.s)
 	check(dave.s.deeds[bobs] == &"first_leader" and dave.s.deeds[caras] == &"first_leader", "dave has the others' (%s)" % dave.s.deeds)
+	var dave_vow: Vow = dave.s.character.vow.copy()
+	dave_vow.turn(&"pickaxe_t2", "miner")
+	dave.s.tell_deeds(dave_vow)
+	check_eq(_sign(r, dave), 1, "dave chooses another of his as soon as he is in")
+	_tick(r, wait)
+	var daves: int = hm(r, dave).slot
+	check(cara.s.deeds[daves] == &"few_wounds" and cara_heard.all(func(fresh: Array) -> bool: return not fresh.has(daves)), "what he brought along is no news then either (%s)" % [cara_heard])
 	bob.ticking = false
 	r.host.on_peer_disconnected(bob.peer)
 	_tick(r, 2)

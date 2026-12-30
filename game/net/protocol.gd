@@ -434,6 +434,7 @@ extends RefCounted
 ## number of FightRecord.Did: 9 B + 4 each).
 ## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
 ## owner's inventory message, done or refused (SessionHost._swap).
+## The names of deeds: the sign and, for each player, the roster end in one byte more (deed_byte), and a client signs again as its own changes.
 const VERSION: int = 29
 
 const CH_CONTROL: int = 0
