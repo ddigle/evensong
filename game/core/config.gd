@@ -2027,6 +2027,25 @@ const TOMB_CLEAR_PX: float = 40.0
 const TOMB_REWARD: Array = [[&"ore_silver", 4], [ANY_CRYSTAL, 1], [ANY_CRYSTAL, 1]]
 const TOMB_LIGHT_RADIUS_PX: int = 40
 const TOMB_LIGHT_ENERGY: float = 0.6
+## PROVISIONAL (○ docs/design/foes.md, 다음 발굴): the saint's breath (Breath) in the second dungeon while it sleeps: the first BREATH_FIRST_TICKS after somebody
+## came down, then every BREATH_EVERY_TICKS, once tainted floor is in view within BREATH_REACH_PX of a player no waking enemy is within BREATH_FIGHT_PX
+## of. At most BREATH_SPOTS circles for each and BREATH_MOST in all, BREATH_APART_PX apart; each fills up for BREATH_RISE_TICKS, then lies BREATH_LIES_TICKS as
+## a pool. Its harm to one who stands in it to the end, unarmoured, is no more than one healing potion gives back (POTION_HEAL_HP). Counted over 20 walks
+## from the way in to the saint's door (11 s in the middle, the wide dungeon): with a first after 10 s and one in 40 s six saw none, with these all saw one, and
+## hardly any was hurt (0.2 pulses); with 7 s of mining in every 12, two breaths in 43 s and 1.5 pulses for one who minds nothing, 0.5 for one who steps aside.
+const BREATH: bool = true
+const BREATH_FIRST_TICKS: int = 3 * 60
+const BREATH_EVERY_TICKS: int = 20 * 60
+const BREATH_RISE_TICKS: int = 60
+const BREATH_LIES_TICKS: int = 5 * 60
+const BREATH_INTERVAL_TICKS: int = 30
+const BREATH_DAMAGE: int = 3
+const BREATH_POOL_PX: float = 16.0
+const BREATH_REACH_PX: float = 104.0
+const BREATH_FIGHT_PX: float = 192.0
+const BREATH_APART_PX: float = 30.0
+const BREATH_SPOTS: int = 8
+const BREATH_MOST: int = 16
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 4): the first dungeon's chapel (Chapel): an elite priest and CHAPEL_FLOCK (one
 ## more for every two players after the first) pray in a ring of CHAPEL_RING_PX and see nobody until one of them is hit or someone comes within
 ## CHAPEL_WAKE_PX. From the first time someone sees them the prayer takes CHAPEL_PRAYER_TICKS: the priest dead before that, the others stand

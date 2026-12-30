@@ -2183,6 +2183,18 @@ func _note_lantern_how() -> void:
 		hud.note(NamesKo.LANTERN_HOW, Config.NOTE_GOAL_MS)
 
 
+## The first time the ground breathes in the local player's sight (Breath), once a game: what it is, and what stills it.
+var _breath_noted: bool = false
+
+
+func _note_breath() -> void:
+	var a: Arena = arena_here() if not _breath_noted and current_map == Config.MAP_DUNGEON2 else null
+	if a == null or not a.pools.any(func(pool: Arena.Fire) -> bool: return pool.rising() and Breath.in_view(a, player, pool.pos)):
+		return
+	_breath_noted = true
+	hud.note(NamesKo.GROUND_BREATHES, Config.NOTE_GOAL_MS)
+
+
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
 ## surface opened or received (its data is new) gets them anew; in a session the host takes what is handed over (VillagerTalk.Visit.alone off). They block nothing.
 func step_folk() -> void:
@@ -4092,6 +4104,7 @@ func _guide_tick() -> void:
 		_mark_the_day()
 	_note_loaded_bag()
 	_note_lantern_how()
+	_note_breath()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()

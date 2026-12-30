@@ -215,7 +215,7 @@ func _ground_key() -> Array:
 	key.append(-1)
 	for pool: Arena.Fire in arena.pools:
 		key.append_array([pool.id, pool.pos, pool.radius, pool.age / HereticArt.FX_FRAME_TICKS,
-			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0)])
+			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0), mini(pool.age, pool.rise)])
 	key.append(-1)
 	for b: Arena.Flask in arena.bombs:
 		key.append_array([b.id, b.target])
@@ -325,6 +325,8 @@ func _draw_ground_lit() -> void:
 
 ## R75: a pool's picture on `node` (`glowing`: its glowing pixels only), scaled only when its radius is off the drawn one (SkillVfx's slack).
 func _draw_pool_art(node: Node2D, pool: Arena.Fire, glowing: bool) -> void:
+	if pool.rising():
+		return  # its circle (_draw_ground, DeepWarn)
 	var fx: String = pool_fx(pool.radius)
 	var row: Dictionary = HereticArt.fx_row(fx)
 	var file: String = HereticArt.text(row, "file")
@@ -355,7 +357,7 @@ static func burning_at(feet: Vector2) -> bool:
 	if a == null:
 		return false
 	for f: Arena.Fire in a.fires + a.pools:
-		if feet.distance_to(f.pos) <= f.radius:
+		if not f.rising() and feet.distance_to(f.pos) <= f.radius:
 			return true
 	return false
 
@@ -418,6 +420,10 @@ func _draw_ground() -> void:
 		BossFightView._ring(ground, by, prayer + 1.0, AIM_EDGE, 1.0)
 		BossFightView._ring(ground, by, prayer, PRAYER, 1.0)
 		BossFightView._ring(ground, by, prayer - 1.0, PRAYER, 1.0)
+	for pool: Arena.Fire in arena.pools:
+		if pool.rising():
+			ground.draw_circle(pool.pos, pool.radius * pool.risen(), BURST_FILL)
+			_dot_ring(pool.pos, pool.radius, RING)
 	for f: Arena.Flask in arena.bombs:
 		_dot_ring(f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), RING)
 	for h: HereticSim in arena.heretics:

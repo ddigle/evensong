@@ -711,10 +711,10 @@ enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
-## what a FOE_BOLT (`sub`: FoeShot) and a GROUND (`sub`: Ground) is, why a bolt or a spit ended ("gone": its root left with the fight) and a
+## what a FOE_BOLT (`sub`: FoeShot) and a GROUND (`sub`: Ground; BREATH: a pool that comes up for Config.BREATH_RISE_TICKS first) is, why a bolt or a spit ended ("gone": its root left with the fight) and a
 ## bottle ("light": it broke in the altar light, no fire), and the longest ground a decoder takes (IMPL: above every Config ticks of one).
 enum FoeShot { BOLT, SPIT }
-enum Ground { FIRE, POOL }
+enum Ground { FIRE, POOL, BREATH }
 const FOE_EVENT_NAMES: PackedStringArray = ["foe_bolt", "foe_bolt_end", "foe_bomb", "foe_bomb_end", "ground", "ground_end", "ash_shrine"]
 const FOE_EVENT_SIZES: PackedInt32Array = [20, 18, 25, 18, 21, 9, 10]
 const FOE_BOLT_STOPS: PackedStringArray = ["wall", "player", "light", "spent", "gone", "bulwark"]
@@ -3682,9 +3682,13 @@ static func foe_bomb_end_of(f: Arena.Flask, tick: int, lit: bool) -> ShotEvent:
 static func ground_of(g: Arena.Fire, sub: int) -> ShotEvent:
 	var e: ShotEvent = _foe_event(ShotEvent.Kind.GROUND, g.id, g.born, g.pos)
 	e.radius = g.radius
-	e.ticks = g.ticks - 1 if sub == Ground.POOL else g.ticks
+	e.ticks = g.ticks - 1 if sub != Ground.FIRE else g.ticks
 	e.sub = sub
 	return e
+
+
+static func pool_of(g: Arena.Fire) -> ShotEvent:
+	return ground_of(g, Ground.BREATH if g.rise > 0 else Ground.POOL)
 
 
 ## It is gone early on host tick `tick` (put out, cleansed, cleared).
