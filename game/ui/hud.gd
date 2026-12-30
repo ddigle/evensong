@@ -298,6 +298,8 @@ var prompt: PackedStringArray = PackedStringArray()
 var _held_key: String = ""
 var _held_name: String = ""
 var _held_until: int = 0
+## Whether the name of a torch taken in hand tells of the throw (Main).
+var torch_tip: Callable = Callable()
 var _paused_at: int = -1  # msec; -1 = not paused
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_warns: Dictionary[String, bool] = {}  # those of them that warn()
@@ -1232,6 +1234,9 @@ func _text_key() -> String:
 			if not _held_key.is_empty():  # not on the first look: the name shows on a change
 				_held_name = _name_held(s)
 				_held_until = now + Config.HELD_NAME_MS
+				if s != null and s.id == TorchThrow.TORCH and torch_tip.is_valid() and torch_tip.call():
+					_held_name = NamesKo.torch_tip(_held_name)
+					_held_until = now + TorchThrow.TIP_MS
 			_held_key = held
 	_sounds()
 	var anim: bool = now < _held_until

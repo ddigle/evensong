@@ -181,11 +181,16 @@ static func take_back(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2
 	for y: int in range(rect.position.y, rect.end.y):
 		for x: int in range(rect.position.x, rect.end.x):
 			o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), Village.under(data, Vector2i(x, y))))
+	hand_back(data, feet, inv, item, o)
+	return o
+
+
+## One `item` into `inv`; it does not fit: it lies at the feet (`feet`), an edit of `o`.
+static func hand_back(data: WorldData, feet: Vector2, inv: Inventory, item: StringName, o: Outcome) -> void:
 	if inv.add(item, 1) > 0 and data.drops.size() < Config.MAX_DROPS:
 		var tile: Vector2i = Building.refund_tile(data, feet)
 		var centre: Vector2i = tile * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 		o.edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, 1, ItemDB.normalize_grade(item), centre)))
-	return o
 
 
 ## The item that puts placeable `value` down (ItemDef.place), &"" for none.
