@@ -4,7 +4,7 @@ extends "film.gd"
 ## With --fills instead: the same sign just begun, half full and about to land. In the ambush's room (no boss) it is the run and the flask, each alone, then three
 ## of them over one another, each as far on as SCENES says, and beside a lamp that a crystal colours.
 ## Pictures (the middle of the screen, AREA): OUT/faint_<fight>_<plain|skills|fire|ice|earth>_<ticks>_<bare in %|none>.png
-## (with --fills <fight>_fills_<ticks>; the pack's run_<filled in %>, flask_<...>, three_<a|b|c>, <fire|ice>_three_a)
+## (with --fills <fight>_fills_<ticks>; the pack's, pack or pack2: run_<filled in %>, flask_<...>, three_<a|b|c>, three_a_<fire|ice>)
 ## Words: OUT/crowd_<class>_<fight>.txt, "FAINT <fight>_<case>_<ticks> <x>,<y>,<sign>,<1: filled by now> ...": places in each of the signs, in the pictures'
 ## pixels. FAINT_FILLS: how full each is; COMING: when each of the pack's lands.
 
@@ -64,14 +64,14 @@ func _round(round: String, middle: Vector2) -> void:
 
 func _pack(middle: Vector2) -> void:
 	for f: float in FILLS:
-		await _coming("run_%d" % roundi(f * 100.0), middle, [_run(f)])
-		await _coming("flask_%d" % roundi(f * 100.0), middle, [_flask(f)])
+		await _coming("%s_run_%d" % [_fight, roundi(f * 100.0)], middle, [_run(f)])
+		await _coming("%s_flask_%d" % [_fight, roundi(f * 100.0)], middle, [_flask(f)])
 	for name: String in SCENES:
-		await _coming(name, middle, _three(name))
+		await _coming("%s_%s" % [_fight, name], middle, _three(name))
 	for name: String in ["fire", "ice"] as Array[String]:
 		var c: Vector2i = _lamp(middle + LAMP_AT)
 		_drop(COLOURED[name], c + Vector2i.LEFT)
-		await _coming("%s_three_a" % name, middle, _three("three_a"))
+		await _coming("%s_three_a_%s" % [_fight, name], middle, _three("three_a"))
 		_tidy(c)
 
 
