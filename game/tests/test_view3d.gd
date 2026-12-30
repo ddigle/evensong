@@ -301,6 +301,18 @@ func _check_coal(main: Main, view: View3D) -> void:
 	a.heretics.assign(had)
 
 
+## Everybody in the picture who stands on feet darkens the ground under them, all in one draw.
+func _check_foot_shade(main: Main, view: View3D) -> void:
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+	var walk: int = 0
+	for c: Cards3D.Card in view.cards._alive:
+		walk += int(is_instance_valid(c.node) and c.walks != null and c.mesh.visible and c.shade.z > 0.0 and c.gone < 0.9)
+	var his: Cards3D.Card = view.cards._of[main.player]
+	check(his.walks == main.player.character.body and his.shade.z >= 4.0 and his.shade.z <= 20.0, "the player's is about as wide as his feet (%s)" % his.shade)
+	check(walk > 0 and view.cards.shades.multimesh.visible_instance_count == walk, "one for each (%d of %d)" % [view.cards.shades.multimesh.visible_instance_count, walk])
+
+
 ## The bar of a foe right before the player is under that foe's feet; everybody else's is over his head.
 func _check_low_bar(main: Main, view: View3D) -> void:
 	var a: Arena = main.arenas[main.current_map]
@@ -1248,6 +1260,7 @@ func _check_game() -> void:
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
 	_check_bank_walls(world, view)
 	_check_coal(main, view)
+	_check_foot_shade(main, view)
 	_check_low_bar(main, view)
 	_check_torches(main, view)
 	_check_lamplight(main, view)

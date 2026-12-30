@@ -38,7 +38,6 @@ var plan: DeepPlan
 var look: DeepLook
 var work: DeepWork
 var lamps: DeepLamps
-var feet: DeepFeet
 var warn: DeepWarn
 var stars: DeepStars
 var _mats: Dictionary[StringName, ShaderMaterial] = {}
@@ -121,8 +120,6 @@ func furnish() -> bool:
 func _people() -> void:
 	lamps = DeepLamps.new(plan.second)
 	add_child(lamps)
-	feet = DeepFeet.new()
-	add_child(feet)
 	warn = DeepWarn.new()
 	add_child(warn)
 	warn.setup(Vector2(data.size))
@@ -362,22 +359,17 @@ func _find_behind() -> void:
 				_behind = Rect2(area.position * Config.TILE, area.size * Config.TILE)
 
 
-## Lights and shades for this frame. `at`: what the camera looks at, `hero`: the player's feet (units), `folk`: everybody's feet (units), the bosses' `large`,
-## `things`: what lies behind the arch.
-func shine(at: Vector3, hero: Vector3, folk: Array[Vector3], large: Array[Vector3], things: Array[Vector3], cheap: bool) -> void:
+## The lights for this frame. `at`: what the camera looks at, `hero`: the player's feet (units), `folk`: everybody's feet (units), `things`: what lies behind
+## the arch.
+func shine(at: Vector3, hero: Vector3, folk: Array[Vector3], things: Array[Vector3], cheap: bool) -> void:
 	lamps.follow(at, hero, _mats[&"paint"], cheap)
-	var where: Array[Vector3] = folk + large
-	var size: Array[Vector2] = []
 	var windows: PackedVector4Array = []
-	for i: int in where.size():
-		size.append(DeepFeet.SIZE if i < folk.size() else DeepFeet.BOSS)
 	var seen: Array[Vector3] = folk.duplicate()
 	if seen.size() > WINDOWS:  # the nearest
 		seen.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(hero) < b.distance_squared_to(hero))
 	for p: Vector3 in seen + things:
 		if windows.size() < WINDOWS:
 			windows.append(Vector4(p.x, p.z, HALF * 2.0, DeepThings.H))
-	feet.show_all(where, size)
 	var many: int = windows.size()
 	windows.resize(WINDOWS)  # the rest is not read
 	for k: StringName in [&"rock", &"things"] as Array[StringName]:
