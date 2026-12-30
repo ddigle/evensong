@@ -46,7 +46,10 @@ const SHORT_KEYS: Dictionary[Key, String] = {
 
 var master: int = VOLUME_DEFAULT
 var sfx: int = VOLUME_DEFAULT
+## What the player picked; what is drawn is cheap().
 var low: bool = false
+## --low: the cheap picture for this run alone, until the player picks one (pick_low). Never written.
+var low_flag: bool = false
 ## SkillAim.on: a skill's key shows where it goes while it is down, and lets it go when it comes up.
 var aim_skills: bool = false
 var addresses: PackedStringArray = []
@@ -57,6 +60,7 @@ var keys: Dictionary[StringName, InputEvent] = {}
 var pad: Dictionary[StringName, String] = {}
 var path: String = ""
 var _torn: bool = false  # what lies at `path` did not read
+var _was: ConfigFile = null  # what these settings were read from while the file at `path` could not be opened (null: it was)
 
 ## The project's first event of each action, taken before any change (default_event).
 static var _defaults: Dictionary[StringName, InputEvent] = {}
@@ -72,6 +76,8 @@ static func file_for(save_root: String) -> String:
 ## once).
 static var broken: bool = false
 static var broken_none_before: bool = false
+## The last file read was there and could not be opened (another program has it for itself): the one before it is read, and it stays as it is.
+static var held: bool = false
 
 
 ## The settings in `p` (missing or unreadable: the defaults, with `path` set so save() writes there). `aside`: a torn file is put aside at once,
@@ -81,43 +87,68 @@ static func load_from(p: String, aside: bool = true) -> GameSettings:
 	_take_defaults()
 	var s: GameSettings = GameSettings.new()
 	s.path = p
-	s.low = CliOptions.current().low  # --low: as if it were picked
+	s.low_flag = CliOptions.current().low
 	var cfg: ConfigFile = ConfigFile.new()
-	var err: Error = cfg.load(p)
-	if err == ERR_PARSE_ERROR and not aside:
-		s._torn = true
-	elif err == ERR_PARSE_ERROR:
-		broken = not SaveStore.set_aside(p).is_empty()  # kept as <p>.broken: the next save() would have written the defaults over it
-	if err != OK and (s._torn or not FileAccess.file_exists(p)):
+	var err: Error = _read(cfg, p)
+	var shut: bool = err == ERR_FILE_CANT_OPEN
+	s._torn = err == ERR_PARSE_ERROR
+	if aside:
+		held = shut
+		broken = s._torn and not SaveStore.set_aside(p).is_empty()  # kept as <p>.broken: the next save() would have written the defaults over it
+		s._torn = s._torn and not broken
+	if err != OK:
 		cfg = ConfigFile.new()
-		err = cfg.load(p + SaveStore.BAK_EXT) if FileAccess.file_exists(p + SaveStore.BAK_EXT) else err
+		err = _read(cfg, p + SaveStore.BAK_EXT)
+	if err != OK:
+		cfg = ConfigFile.new()
 	if aside:
 		broken_none_before = err != OK
-	if err != OK:
-		return s
-	s.master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))
-	s.sfx = _pct(cfg.get_value("volume", "sfx", VOLUME_DEFAULT))
-	s.low = s.low or str(cfg.get_value("screen", "low", false)) == "true"
-	s.aim_skills = str(cfg.get_value("play", "aim_skills", false)) == "true"
+	s._take(cfg)
+	if shut:
+		s._was = s._file()
+	return s
+
+
+## Reads the file at `p` into `cfg`, trying again for a moment when another program has it. ERR_FILE_CANT_OPEN: it has it still. What a power cut
+## leaves (nothing, or zeros for text) is no settings file either: ConfigFile reads it without a word, and finds no section in it.
+static func _read(cfg: ConfigFile, p: String) -> Error:
+	var f: FileAccess = SaveStore._opened(p)
+	if f == null:
+		return ERR_FILE_CANT_OPEN if FileAccess.file_exists(p) else ERR_FILE_NOT_FOUND
+	var bytes: PackedByteArray = f.get_buffer(f.get_length())
+	f.close()
+	if bytes.has(0):
+		return ERR_PARSE_ERROR
+	var err: Error = cfg.parse(bytes.get_string_from_utf8())
+	return ERR_PARSE_ERROR if err != OK or cfg.get_sections().is_empty() else OK
+
+
+## These settings as `cfg` has them, the default for what it does not name.
+func _take(cfg: ConfigFile) -> void:
+	master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))
+	sfx = _pct(cfg.get_value("volume", "sfx", VOLUME_DEFAULT))
+	low = str(cfg.get_value("screen", "low", false)) == "true"
+	aim_skills = str(cfg.get_value("play", "aim_skills", false)) == "true"
 	var mode: String = str(cfg.get_value("screen", "mode", ""))
-	if mode == SCREEN_FULL or mode == SCREEN_WINDOW:
-		s.screen = mode
+	screen = mode if mode == SCREEN_FULL or mode == SCREEN_WINDOW else ""
+	addresses.clear()
+	keys.clear()
+	pad.clear()
 	var kept: Variant = cfg.get_value("together", "addresses", PackedStringArray())
 	if kept is PackedStringArray:
 		var old_first: PackedStringArray = kept
 		old_first.reverse()
 		for a: String in old_first:
-			s.remember_address(a)
+			remember_address(a)
 	for row: Array in ACTIONS:
 		var action: StringName = row[0]
 		var ev: InputEvent = event_from(str(cfg.get_value("keys", String(action), "")))
 		if ev != null:
-			s.keys[action] = ev
+			keys[action] = ev
 		var code: String = Pad.known(str(cfg.get_value("pad", String(action), "")))
 		if not code.is_empty() and code != Pad.START and Pad.DEFAULTS.has(action):
-			s.bind_pad(action, code)
-	s._part_clashes()
-	return s
+			bind_pad(action, code)
+	_part_clashes()
 
 
 ## loop 12-23: one key, one action, for a file written before an action got its key too (R83 gave G to 'drop': a dash moved to G before that
@@ -167,9 +198,50 @@ static func _pct(v: Variant) -> int:
 	return clampi(roundi(n), 0, 100)
 
 
+## Whether the picture is drawn cheaper now (View3D.low).
+func cheap() -> bool:
+	return low or low_flag
+
+
+## The player's own pick, --low or not.
+func pick_low(cheaper: bool) -> void:
+	low = cheaper
+	low_flag = false
+
+
+## Writes these settings to `path`. Returns whether it did. A file that could not be opened at the start is no less good for it: it is read now, and
+## only what changed since goes into it; while it still cannot be read nothing is written over it.
 func save() -> bool:
 	if path.is_empty():
 		return false
+	if _was != null:
+		var there: ConfigFile = ConfigFile.new()
+		var err: Error = _read(there, path)
+		if err == ERR_FILE_CANT_OPEN:
+			return false
+		if err == OK:
+			_onto(there, _was, _file())
+			_take(there)
+		_torn = err == ERR_PARSE_ERROR
+		_was = null
+	if _torn and FileAccess.file_exists(path) and SaveStore.set_aside(path).is_empty():
+		return false
+	_torn = false
+	return SaveStore.write_atomic(path, _file().encode_to_text().to_utf8_buffer()).is_empty()
+
+
+## Puts what is not in `now` as it was in `was` into `there`.
+static func _onto(there: ConfigFile, was: ConfigFile, now: ConfigFile) -> void:
+	for cfg: ConfigFile in [was, now] as Array[ConfigFile]:
+		for section: String in cfg.get_sections():
+			for key: String in cfg.get_section_keys(section):
+				var v: Variant = now.get_value(section, key) if now.has_section_key(section, key) else null
+				if v != (was.get_value(section, key) if was.has_section_key(section, key) else null):
+					there.set_value(section, key, v)  # null: no longer
+
+
+## These settings as the file has them.
+func _file() -> ConfigFile:
 	var cfg: ConfigFile = ConfigFile.new()
 	cfg.set_value("volume", "master", master)
 	cfg.set_value("volume", "sfx", sfx)
@@ -185,10 +257,7 @@ func save() -> bool:
 		cfg.set_value("keys", String(action), event_text(keys[action]))
 	for action: StringName in pad:
 		cfg.set_value("pad", String(action), pad[action])
-	if _torn:
-		_torn = false
-		SaveStore.set_aside(path)
-	return SaveStore.write_atomic(path, cfg.encode_to_text().to_utf8_buffer()).is_empty()
+	return cfg
 
 
 ## Puts these settings into the running game (the buses' volumes, the input map).
@@ -197,7 +266,7 @@ func apply() -> void:
 	ensure_buses()
 	_set_volume(&"Master", master)
 	_set_volume(SFX_BUS, sfx)
-	View3D.low = low
+	View3D.low = cheap()
 	SkillAim.on = aim_skills
 	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
 	# from move_left; use_item on the wheel takes the notch from the hotbar).

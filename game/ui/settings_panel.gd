@@ -151,7 +151,7 @@ func _on_master(v: float) -> void:
 
 ## R101: the 3D picture as it is meant to be, or cheaper (View3D.low), at once.
 func _toggle_low() -> void:
-	settings.low = not settings.low
+	settings.pick_low(not settings.cheap())
 	_changed()
 	_refresh()
 
@@ -183,7 +183,7 @@ func _on_sfx(v: float) -> void:
 
 
 func _refresh() -> void:
-	_low.text = "가볍게" if settings.low else "좋게"
+	_low.text = "가볍게" if settings.cheap() else "좋게"
 	_aim.text = "켬" if settings.aim_skills else "끔"
 	_screen.text = "켬" if _full() else "끔"
 	_list.text = "게임패드" if pad_list else "키보드·마우스"
@@ -201,8 +201,9 @@ const UNSAVED: String = "설정을 저장하지 못했습니다"
 
 
 func _changed() -> void:
+	var saved: bool = settings.save()  # first: it may have read the file anew
 	settings.apply()
-	if not settings.save() and not settings.path.is_empty():
+	if not saved and not settings.path.is_empty():
 		_note.text = UNSAVED
 	elif _note.text == UNSAVED:
 		_note.text = ""
