@@ -207,8 +207,8 @@ static func _boss_sees(data: WorldData, map: int, boss: Rect2i, c: Vector2i) -> 
 	return feet.distance_to(home) <= sight and Combat.line_clear(data, Combat.body_point(home), Combat.body_point(feet))
 
 
-## Of the rooms in `rows` the most that are joined by ground where something may spawn (none of it near the arrival or in the boss's room), one of them deep at
-## least: where a roaming pack walks (Roamers). None: it has no two such.
+## Of the rooms in `rows` the most that are joined by deep ground (● R70: an elite leads the pack) outside the boss's room: where a roaming pack walks
+## (Roamers). None: it has no two such (41 of 800 worlds).
 static func _joined(gen: DungeonGen.Layout, rows: Array[Array], from_arrival: Dictionary[Vector2i, int], by: DungeonSet, boss: Rect2i) -> Array[Rect2i]:
 	var out: Array[Rect2i] = []
 	var left: Array[Rect2i] = []
@@ -222,13 +222,13 @@ static func _joined(gen: DungeonGen.Layout, rows: Array[Array], from_arrival: Di
 		while i < queue.size():
 			for step: Vector2i in DungeonGen.STEPS:
 				var n: Vector2i = queue[i] + step
-				if not seen.has(n) and from_arrival.get(n, -1) >= by.spawn_from and not boss.has_point(n):
+				if not seen.has(n) and from_arrival.get(n, -1) >= by.elite_from and not boss.has_point(n):
 					seen[n] = true
 					queue.append(n)
 			i += 1
-		var group: Array[Rect2i] = left.filter(func(r: Rect2i) -> bool: return seen.has(r.get_center()) or r == left[0])
+		var group: Array[Rect2i] = left.filter(func(r: Rect2i) -> bool: return seen.has(r.get_center()))
 		left = left.filter(func(r: Rect2i) -> bool: return not group.has(r))
-		if group.size() > maxi(out.size(), 1) and group.any(func(r: Rect2i) -> bool: return from_arrival.get(r.get_center(), 0) >= by.elite_from):
+		if group.size() > maxi(out.size(), 1):
 			out = group
 	return out
 
