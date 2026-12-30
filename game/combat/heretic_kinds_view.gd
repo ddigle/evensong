@@ -31,11 +31,9 @@ const PRAYER: Color = Color8(0xff, 0xbd, 0x47)
 ## IMPL (R77: a scatter's five pools end on one tick): a pool's picture fades to this alpha over its last ticks (it hurts until it is gone).
 const POOL_FADE_TICKS: int = 45
 const POOL_FADE_ALPHA: float = 0.4
-## Playtest dungeon2-9. PROVISIONAL (by eye): what will hurt (reaches) filled as its time runs out, the full reach in 2 px
-## scarlet-on-orange dots. A pool a corrupted body stands in (a bloated one; a root, brown on the dark pool, also the one rising out of it at the
-## saint's call, before it is up) darkens to OCCUPIED_POOL, its glow to OCCUPIED_GLOW_ALPHA, OCCUPIED_STEP a sync
+## Playtest dungeon2-9. PROVISIONAL (by eye): a pool a corrupted body stands in (a bloated one; a root, brown on the dark pool, also the one rising out
+## of it at the saint's call, before it is up) darkens to OCCUPIED_POOL, its glow to OCCUPIED_GLOW_ALPHA, OCCUPIED_STEP a sync
 ## (no flicker as one walks through), so the body reads on it.
-const REACH_FILL: Color = Color(BossFightView.BLOOD, 0.6)
 const OCCUPIED_POOL: Color = Color(0.5, 0.45, 0.5)
 const OCCUPIED_GLOW_ALPHA: float = 0.35
 const OCCUPIED_STEP: float = 0.125
@@ -63,7 +61,7 @@ var fire_lights: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the `_clock` they started at.
 var splashes: Dictionary[Node2D, int] = {}
 var _drawn_any: bool = false
-## perf [4]: what the burning ground, the pools and the bombs' rings showed at the last redraw (_ground_key).
+## perf [4]: what the burning ground, the pools and the warnings' circles showed at the last redraw (_ground_key).
 var _drawn_key: Array = []
 ## Playtest dungeon2-9: how far each pool is darkened (by its id; 1 = a corrupted body stands in it).
 var pool_dim: Dictionary[int, float] = {}
@@ -202,9 +200,9 @@ func prayer_ring() -> float:
 	return arena.chapel.ring_px() if arena.chapel != null else arena.procession.ring_px() if arena.procession != null else 0.0
 
 
-## perf [4]: everything _draw_ground and _draw_ground_lit read of the fires, pools and bombs (the heretics' warnings and swelling redraw every
-## sync while they last): a fire's place, size and burn frame (its ring's frames are a frame apart, HereticArt.FX_FRAME_TICKS), a pool's place,
-## size, picture frame, its fading (POOL_FADE_TICKS) and darkening, a bomb's landing ring.
+## perf [4]: everything _draw_ground and _draw_ground_lit read of the fires, pools and circles (the heretics' other warnings redraw every sync while
+## they last): a fire's place, size and burn frame (its ring's frames are a frame apart, HereticArt.FX_FRAME_TICKS), a pool's place, size, picture
+## frame, its fading (POOL_FADE_TICKS) and darkening, and the circles as they are drawn (reaches).
 func _ground_key() -> Array:
 	var key: Array = []
 	for f: Arena.Fire in arena.fires:
@@ -212,10 +210,10 @@ func _ground_key() -> Array:
 	key.append(-1)
 	for pool: Arena.Fire in arena.pools:
 		key.append_array([pool.id, pool.pos, pool.radius, pool.age / HereticArt.FX_FRAME_TICKS,
-			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0), mini(pool.age, pool.rise)])
+			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0), pool.rising()])
 	key.append(-1)
-	for b: Arena.Flask in arena.bombs:
-		key.append_array([b.id, b.target])
+	if not DeepWarn.tells:
+		key.append_array(reaches(arena))
 	return key
 
 
@@ -402,6 +400,11 @@ func _draw_burn(node: Node2D, fire: Arena.Fire, tex: Texture2D) -> void:
 func _draw_ground() -> void:
 	var burn: Dictionary = HereticArt.fx_row("burn")
 	var burn_glow: Texture2D = HereticArt.glow(HereticArt.text(burn, "file"), HereticArt.text(burn, "emissive"))
+	var circles: Array[Vector4] = []
+	if not DeepWarn.tells:
+		circles = reaches(arena)
+	for c: Vector4 in circles:    # under what burns there already, and under every ring
+		ground.draw_circle(Vector2(c.x, c.y), c.z * c.w, BossFightView.FILL)
 	for fire: Arena.Fire in arena.fires:
 		_draw_burn(ground, fire, burn_glow)
 		if _under_feet(fire):
@@ -419,9 +422,8 @@ func _draw_ground() -> void:
 		BossFightView._ring(ground, by, prayer + 1.0, AIM_EDGE, 1.0)
 		BossFightView._ring(ground, by, prayer, PRAYER, 1.0)
 		BossFightView._ring(ground, by, prayer - 1.0, PRAYER, 1.0)
-	for c: Vector4 in reaches(arena):
+	for c: Vector4 in circles:
 		var at: Vector2 = Vector2(c.x, c.y)
-		ground.draw_circle(at, c.z * c.w, REACH_FILL)
 		if c.z * c.w > 2.0:
 			BossFightView._ring(ground, at, c.z * c.w, BossFightView.SCARLET, 2.0)
 		BossFightView._ring(ground, at, c.z, BossFightView.ORANGE, 2.0)
@@ -488,8 +490,8 @@ static func reach(a: Arena, from: Vector2, dir: Vector2, length: float, walk: bo
 	return d
 
 
-## Where on the ground something will hurt a moment from now: place, radius and how much of the time till then is over (R75, playtest dungeon2-9). A flask's fills
-## through the wind-up and the flight.
+## Where on the ground something will hurt a moment from now, or a foe come up (a priest's raising, a root's way): place, radius and how much of the time
+## till then is over (R75, playtest dungeon2-9). A flask's fills through the wind-up and the flight.
 static func reaches(a: Arena) -> Array[Vector4]:
 	var out: Array[Vector4] = []
 	for pool: Arena.Fire in a.pools:
