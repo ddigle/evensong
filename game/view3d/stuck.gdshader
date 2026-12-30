@@ -4,10 +4,12 @@ render_mode cull_disabled, shadows_disabled, depth_draw_never, specular_disabled
 // Stuck3D: the arrows that stand where they stopped, all in one draw. INSTANCE_CUSTOM: which picture (an arrow's column; ENEMY: the crossbow's, which the
 // instance turns), how much of it is there, how light it is, and how far from its middle toward its point it shows (px): the rest is in what it struck.
 const float ENEMY = 32.0;
-const float CELL = 17.0;    // px, the instance's side
+const float STANDS = 64.0;    // from here on Stuck3D.standing()'s
+const float CELL = 19.0;    // px, the instance's side
+const float ARROW_CELL = 17.0;
 const float ENEMY_CELL = 16.0;
-const float IN_WALL = 3.0;    // Stuck3D's: what shows less of itself stands in the ground
-const float LINE = 0.7;    // how much is left there of the dark line round it: only what one can touch has that, and these are the floor's, as its pebbles are
+const float STANDS_LINE = 0.7;    // how much is left in the ground of the dark line round it: only what one can touch has all of it, and these are the floor's
+uniform sampler2D standing : source_color, filter_linear, repeat_disable;
 uniform sampler2D arrows : source_color, filter_linear, repeat_disable;
 uniform sampler2D enemy : source_color, filter_linear, repeat_disable;
 uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Flat3D.signs, as crumbs.gdshader has it: none of these hides a warning
@@ -31,8 +33,9 @@ void vertex() {
 }
 
 void fragment() {
-	bool foe = own.x >= ENEMY;
-	float side = foe ? ENEMY_CELL : CELL;
+	bool stands_in = own.x >= STANDS;
+	bool foe = own.x >= ENEMY && !stands_in;
+	float side = stands_in ? CELL : foe ? ENEMY_CELL : ARROW_CELL;
 	float angle = foe ? 0.0 : own.x / 32.0 * TAU;
 	vec2 px = UV * CELL - (CELL - side) / 2.0;
 	if (dot(px - side / 2.0, vec2(cos(angle), sin(angle))) > own.w || min(px.x, px.y) < 0.0 || max(px.x, px.y) > side) {
@@ -41,11 +44,19 @@ void fragment() {
 	vec2 seam = floor(px + 0.5);
 	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);    // whole dots, as card.gdshader has them
 	px = clamp(px, vec2(0.5), vec2(side - 0.5));
-	vec4 c = foe ? textureLod(enemy, px / vec2(textureSize(enemy, 0)), 0.0) : textureLod(arrows, (px + vec2(own.x * CELL, 0.0)) / vec2(textureSize(arrows, 0)), 0.0);
+	vec4 c;
+	if (stands_in) {
+		float n = own.x - STANDS;
+		c = textureLod(standing, (px + vec2(mod(n, 32.0), floor(n / 32.0)) * CELL) / vec2(textureSize(standing, 0)), 0.0);
+	} else if (foe) {
+		c = textureLod(enemy, px / vec2(textureSize(enemy, 0)), 0.0);
+	} else {
+		c = textureLod(arrows, (px + vec2(own.x * ARROW_CELL, 0.0)) / vec2(textureSize(arrows, 0)), 0.0);
+	}
 	if (c.a < 0.5) {
 		discard;
 	}
-	float line = own.w < IN_WALL && max(c.r, max(c.g, c.b)) < 0.03 ? LINE : 1.0;
+	float line = stands_in && max(c.r, max(c.g, c.b)) < 0.03 ? STANDS_LINE : 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 0.75, 0.66, 0.0)).xyz);    // as card.gdshader's, however it is turned
 	ALBEDO = c.rgb * own.z * under_clouds(stands);
 	EMISSION = c.rgb * own.z * zone_light(stands);

@@ -18,10 +18,13 @@ const MINE: float = 0.85
 const FOES: float = 0.5
 ## The player's own in the ground, that has less of a dark line round it to stand out by (stuck.gdshader). By eye on the old floors and the drawn ones.
 const MINE_DOWN: float = 1.35
-## How far (px) from its picture's middle toward its point it shows, in a wall and in the ground: the rest is inside. In the ground none of the point is
-## seen: what was left of it made a hammer or a bone of the arrow.
+## How far (px) from its picture's middle toward its point it shows in a wall: the rest is inside.
 const IN_WALL: float = 3.0
-const IN_GROUND: float = 2.4
+## In the ground it has a picture of its own (standing()): LONG px of it out of the ground, FEATHER of them its feathers, with a notch between. The flying
+## one, its point cut off, was taken for a hammer, a bone or an axe. BACK: from where it goes in to the picture's middle.
+const LONG: int = 14
+const FEATHER: float = 5.0
+const BACK: float = 7.0
 ## PROVISIONAL (by eye): one whose way is over goes on so far (px) and so long (seconds) till it stands, pointing down by so much (radians).
 const FALLS_PX: float = 8.0
 const FALLS: float = 0.1
@@ -30,8 +33,13 @@ const DOWN: float = 0.95
 const TRUNK: float = 4.0
 ## How much higher than it flew (px) one after another stands in a wall: shots along one line do not lie on each other.
 const UNEVEN: Array[float] = [0.0, 2.0, -2.0, 1.0, -1.0]
-const SIDE: float = 17.0  # stuck.gdshader's CELL
-const ENEMY: float = 32.0  # its picture
+const SIDE: float = 19.0  # stuck.gdshader's CELL
+const ENEMY: float = 32.0  # its picture; from STANDS on standing()'s: the player's, then the foes'
+const STANDS: float = 64.0
+const WOOD: Array[Color] = [Color("ce965e"), Color("ae7344")]  # as the flying ones have them: the shaft, and it between the feathers
+const FEATHERS: Array[Color] = [Color("f9edd5"), Color("f1ddb3")]
+const FEATHERS_FOE: Array[Color] = [Color("c42a24"), Color("8f1a1a")]
+const LINE: Color = Color("19100f")
 
 class Arrow:
 	extends RefCounted
@@ -48,6 +56,7 @@ class Arrow:
 const NONE: Vector2i = Vector2i(-1, -1)
 
 static var _look: ShaderMaterial
+static var _standing: ImageTexture
 
 var arrows: Array[Arrow] = []
 var debris: Debris3D  # what flies as one stops (null: nothing)
@@ -74,6 +83,7 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 		_look = ShaderMaterial.new()
 		_look.shader = View3D.shader("res://view3d/stuck.gdshader")
 		_look.set_shader_parameter(&"arrows", ShotArt.sheet("arrow"))
+		_look.set_shader_parameter(&"standing", standing())
 		_look.set_shader_parameter(&"enemy", HereticArt.texture(HereticArt.text(HereticArt.fx_row("bolt"), "file")))
 	var q: QuadMesh = QuadMesh.new()
 	q.size = Vector2.ONE * SIDE * Ground3D.PX
@@ -236,17 +246,57 @@ func _lay() -> void:
 		var k: float = 1.0 if s.cell != NONE else clampf(age / FALLS, 0.0, 1.0)
 		var angle: float = lies(s, k)
 		var column: int = posmod(roundi(angle / TAU * ShotArt.DIRS), ShotArt.DIRS)
-		if not s.foes:
+		var stands: bool = s.cell == NONE and k >= 1.0
+		var turned: bool = s.foes and not stands
+		if not turned:
 			angle = TAU * column / ShotArt.DIRS
-		var inside: float = IN_WALL if s.cell != NONE else IN_GROUND if k >= 1.0 else SIDE
+		var picture: float = STANDS + column + (ShotArt.DIRS if s.foes else 0) if stands else ENEMY if s.foes else float(column)
 		var at: Vector2 = s.at if s.cell != NONE else s.from.lerp(s.at, k)
 		var high: float = s.high if s.cell != NONE else lerpf(Config.SHOT_DRAW_LIFT_PX, 0.0, k)
 		# its middle: back from where it goes in, along the picture
-		var back: Vector2 = Vector2.from_angle(angle) * (IN_WALL if s.cell != NONE else IN_GROUND * k)
-		var turn: Basis = Basis(Vector3.BACK, -angle) if s.foes else Basis.IDENTITY
+		var back: Vector2 = Vector2.from_angle(angle) * (IN_WALL if s.cell != NONE else BACK * k)
+		var turn: Basis = Basis(Vector3.BACK, -angle) if turned else Basis.IDENTITY
 		var where: Vector3 = _ground.at(at, high * up) + Vector3(-back.x, back.y * up, 0.0) * Ground3D.PX
 		s.place = Transform3D(Basis.from_scale(Vector3(1.0, up, 1.0)) * turn, where)
-		s.look = Color(ENEMY if s.foes else float(column), clampf((stay_of(s) - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE if inside > IN_GROUND else MINE_DOWN, inside)
+		s.look = Color(picture, clampf((stay_of(s) - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE_DOWN if stands else MINE, IN_WALL if s.cell != NONE else SIDE)
 		multimesh.set_instance_transform(i, s.place)
 		multimesh.set_instance_custom_data(i, s.look)
 	multimesh.visible_instance_count = arrows.size()
+
+
+## An arrow in the ground, dot by dot: a column for each of ShotArt.DIRS ways it points, a row for whose it is. Its line is thinned by the shader (STANDS_LINE).
+static func standing() -> ImageTexture:
+	if _standing != null:
+		return _standing
+	var side: int = int(SIDE)
+	var im: Image = Image.create_empty(side * ShotArt.DIRS, side * 2, false, Image.FORMAT_RGBA8)
+	for k: int in ShotArt.DIRS:
+		var out: Vector2 = -Vector2.from_angle(TAU * k / ShotArt.DIRS)  # of the ground
+		var foot: Vector2i = Vector2i.ONE * (side / 2) - Vector2i((out * BACK).round())
+		var dots: Dictionary[Vector2i, int] = {}  # 0, 1: WOOD; 2, 3: the feathers
+		for y: int in side:
+			for x: int in side:
+				var d: Vector2 = Vector2(Vector2i(x, y) - foot)
+				var off: float = d.cross(out)
+				var end: float = LONG + absf(off) * 0.7
+				if absf(off) > 0.4 and absf(off) < 1.75 and d.dot(out) >= end - FEATHER and d.dot(out) <= end - 0.2:
+					dots[Vector2i(x, y)] = 2 if (off > 0.0) == (out.x > 0.0) else 3
+		var step: Vector2 = out / maxf(absf(out.x), absf(out.y))
+		for i: int in roundi((LONG - 0.5) / step.length()) + 1:
+			dots[foot + Vector2i((step * i).round())] = 0 if i * step.length() < LONG - FEATHER else 1
+		for d: Vector2i in dots:
+			for o: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT] as Array[Vector2i]:
+				if not dots.has(d + o) and Vector2(d + o - foot).dot(out) > -0.6:
+					_dot(im, k, d + o, LINE, LINE)
+		for d: Vector2i in dots:
+			var c: int = dots[d]
+			_dot(im, k, d, WOOD[c] if c < 2 else FEATHERS[c - 2], WOOD[c] if c < 2 else FEATHERS_FOE[c - 2])
+	_standing = ImageTexture.create_from_image(im)
+	return _standing
+
+
+static func _dot(im: Image, column: int, at: Vector2i, mine: Color, foes: Color) -> void:
+	var side: int = int(SIDE)
+	if Rect2i(0, 0, side, side).has_point(at):
+		im.set_pixel(column * side + at.x, at.y, mine)
+		im.set_pixel(column * side + at.x, side + at.y, foes)
