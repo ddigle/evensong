@@ -717,6 +717,12 @@ func noting(text: String) -> bool:
 	return _note_texts.has(text)
 
 
+## Whether nothing is said now and no boss is fought: no note stands, and the last fight's record has been read (record_now is empty behind a panel too, when
+## it has not).
+func quiet() -> bool:
+	return _note_texts.is_empty() and boss_ratio < 0.0 and (_record.is_empty() or _record_until > 0 and Time.get_ticks_msec() >= _record_until)
+
+
 ## Which note makes room for a new one: one that still counts (recount: the next one picked up says it again), else any; of those the one with the
 ## least of its own time left: a goal's note just said outlasts a short one nearly read, a short one just said outlasts a goal's read long since.
 ## The older of two alike.

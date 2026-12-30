@@ -3651,9 +3651,21 @@ func _watch_afresh() -> void:
 
 ## What he does for the first time in iron (FirstDeed), alone only so far; and the one of them his weapon's card tells of, looked for anew now and then.
 var _firsts: FirstDeed = FirstDeed.new()
+## The names got and not told of yet, in words, the oldest first.
+var _first_names: PackedStringArray = []
+
+
+## A name asks nothing of him, and it comes with what does (the leader's fall says three things more, and the fight's record): it is told once those have gone.
+func _tell_first_name() -> void:
+	if _first_names.is_empty() or not player.vitals.alive() or not hud.quiet():
+		return
+	hud.note(_first_names[0], Config.NOTE_GOAL_MS)
+	Sfx.later(0.0, &"vow_kept")
+	_first_names.remove_at(0)
 
 
 func _watch_firsts() -> void:
+	_tell_first_name()
 	if _in_session():
 		_firsts.forget()
 		hud.next_deed = &""
@@ -3676,9 +3688,7 @@ func _done_first(id: StringName) -> void:
 		return
 	_vow_unsaved = true
 	print("EVENSONG_VOW first %s" % id)
-	var after: float = VOW_HEARD_AFTER[Config.CALL_LEADER if id == FirstDeed.LEADER else Config.TOMB_ROOT]
-	Sfx.later(after, &"vow_kept")
-	hud.note(NamesKo.FIRST_NAMED.format({"weapon": NamesKo.item_of_deed(Element.plain(s.id), s.grade, id, player.class_id())}), Config.NOTE_GOAL_MS)
+	_first_names.append(NamesKo.FIRST_NAMED.format({"weapon": NamesKo.item_of_deed(Element.plain(s.id), s.grade, id, player.class_id())}))
 	_look_for_next()
 
 

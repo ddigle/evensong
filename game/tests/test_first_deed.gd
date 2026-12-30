@@ -177,6 +177,45 @@ func _word(id: StringName, item: StringName = &"sword_t1") -> String:
 	return NamesKo.FIRST_NAMED.format({"weapon": NamesKo.item_of_deed(item, 0, id, "paladin")})
 
 
+## How often the name of deed `id` is told: not while a note stands or the fight's record does, before a boss or to who is down; then once, and alone.
+func _told(main: Main, id: StringName) -> int:
+	var hud: Hud = main.hud
+	var early: int = _said(main, _word(id))
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud.note("a note", 4000)
+	hud._record_until = 1  # read, if there was one
+	main._physics_process(TICK)
+	early += _said(main, _word(id))
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud.show_record(PackedStringArray(["a record"]))
+	main._physics_process(TICK)
+	early += _said(main, _word(id))
+	hud._record_until = Time.get_ticks_msec() + 60000
+	main._physics_process(TICK)
+	early += _said(main, _word(id))
+	hud._record_until = 1
+	hud.boss_ratio = 0.5
+	main._tell_first_name()
+	hud.boss_ratio = -1.0
+	early += _said(main, _word(id))
+	var life: Vitals.Life = main.player.vitals.life
+	main.player.vitals.life = Vitals.Life.DOWN
+	main._tell_first_name()
+	main.player.vitals.life = life
+	early += _said(main, _word(id))
+	check_eq(early, 0, "%s: not told over what came with it" % id)
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	main._physics_process(TICK)
+	var told: int = _said(main, _word(id))
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	main._physics_process(TICK)
+	return told + _said(main, _word(id))
+
+
 ## Goes to test room `room` with `item` in hand (the room itself gives him his iron weapon).
 func _go(main: Main, room: String, item: StringName) -> void:
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=" + room])))
@@ -213,7 +252,7 @@ func _check_dungeon() -> void:
 	_beat(main, a, &"sword_t2")
 	check(main.vow.names.is_empty(), "nor with the silver one")
 	_beat(main, a, &"sword_t1")
-	check_eq([main.vow.names, _said(main, _word(A))], [[A] as Array[StringName], 1], "with the iron one: its name, said")
+	check_eq([main.vow.names, _told(main, A)], [[A] as Array[StringName], 1], "with the iron one: its name, said")
 	check(main._vow_unsaved or main.character.vow.names.has(A), "and for the file at once, not at the next save")
 	check(main.hud.next_deed == C, "and the next to tell of")
 	_beat(main, a, &"sword_t1")
@@ -285,7 +324,9 @@ func _check_dungeon() -> void:
 	main._physics_process(TICK)
 	f.hit(f.sim.hp, main.player.get_instance_id())
 	main._physics_process(TICK)
-	check_eq([main.vow.names, _said(main, _word(L))], [[C, L] as Array[StringName], 1], "called back and beaten in iron: his name, without the element's")
+	check_eq([main.vow.names, main._first_names], [[C, L] as Array[StringName], PackedStringArray([_word(C), _word(L)])], "called back and beaten in iron: his name, without the element's")
+	main._first_names.remove_at(0)
+	check_eq(_told(main, L), 1, "and told of when his fall and its record have been read")
 
 	# In a session nothing counts, and what was won in it is not made up for after it.
 	var role: NetSession.Role = main.net.role
@@ -336,7 +377,7 @@ func _check_surface() -> void:
 		a.hit_heretic(priest, 9999, main.player.get_instance_id())
 	for i: int in 5:
 		main._physics_process(TICK)
-	check_eq([a.procession.beaten, main.vow.names, _said(main, _word(P))], [1, [P] as Array[StringName], 1], "the priest felled: the name")
+	check_eq([a.procession.beaten, main.vow.names, _told(main, P)], [1, [P] as Array[StringName], 1], "the priest felled: the name")
 	check(not FirstDeed.tonight(a, 1, true), "and none comes any more tonight")
 
 	var up: Array[int] = a.spread.standing_shrines()
@@ -345,7 +386,7 @@ func _check_surface() -> void:
 		for e: EditLog.WorldEdit in a.damage_ash_shrine(up[i], Config.ASH_SHRINE_HP):
 			main.world.apply_edit(e)
 		main._physics_process(TICK)
-	check_eq([main.vow.names, _said(main, _word(S))], [[P, S] as Array[StringName], 1], "the last one down: the name")
+	check_eq([main.vow.names, _told(main, S)], [[P, S] as Array[StringName], 1], "the last one down: the name")
 	main.vow.names.clear()
 	main._look_for_next()
 	check_eq(main.hud.next_deed, A, "without a shrine the card tells of what is below")
