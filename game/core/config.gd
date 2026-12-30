@@ -2037,6 +2037,10 @@ const CHARGE_HURTS_FOES: bool = true
 const HERETIC_PRIEST_SLACK_PX: float = 24.0
 const HERETIC_BACK_OFF_AIM_PX: float = 32.0
 const HERETIC_HEAL_SHOW_TICKS: int = 30
+## PROVISIONAL (○ 12-31): a crossbow, a firebomb or a priest that stepped back this many ticks on end is out of breath: for the next so many it steps back no
+## more (it aims, shoots and casts as one with a wall behind it; 0: it never is). Else a sword that lands 12 ticks after the press never reached it.
+const HERETIC_BACK_OFF_TICKS: int = 60
+const HERETIC_WINDED_TICKS: int = 36
 ## PROVISIONAL (○ §9 "종류마다 섞이는 비율"): the weights a spawn's kind is drawn by, per place: the surface by day, the surface by night, the
 ## dungeon. A kind left out (or 0) never spawns there.
 const HERETIC_MIX: Dictionary[String, Dictionary] = {

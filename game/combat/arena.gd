@@ -442,6 +442,8 @@ var boss: BossFight = null
 ## and the elites' drops. `kind_seed`: the world seed's part of a spawn's kind and elite roll (setup; no random stream: by day the spawn
 ## stream stays as it was).
 var kinds_on: bool = false
+## Config.HERETIC_WINDED_TICKS; the bots measure with others, 0: never out of breath.
+var winded_ticks: int = Config.HERETIC_WINDED_TICKS
 var day: DayClock = null
 var kind_seed: int = 0
 ## 2-3 (with kinds on): the crossbows' bolts in flight (the boss's bolt, BossFight.Bolt: walls and the light stop it, the first player up
@@ -1151,6 +1153,8 @@ func on_emptied() -> void:
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a
 		h.end_skill_effects()  # M9b: a stun or slow ends like a stagger
+		h.backed = 0
+		h.winded = 0
 		if h.state != HereticSim.State.RETURN:
 			h.state = HereticSim.State.IDLE
 			h.state_ticks = 0
@@ -1287,6 +1291,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 			h.taunt_by = 0
 	if h.alive():
 		h.slow_tick()  # M9b: the slow runs out
+		h.breathe()
 	if h.shield_ticks > 0:
 		h.shield_ticks -= 1  # 2-3: a priest's shield runs out
 		if h.shield_ticks == 0:
@@ -3735,8 +3740,7 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 	# 2-3 R73 (● gameplay-design §8, the paladin's answer to the crossbow): taunted onto its target, a heretic that keeps its distance stops
 	# backing off and walks up to Config.TAUNT_PULL_CLOSE_PX before it shoots, throws or casts.
 	var pulled: bool = Config.TAUNT_PULLS_KEEPERS and h.taunted() and t.get_instance_id() == h.taunt_by
-	var keeper: bool = h.kind == HereticSim.CROSSBOW or h.kind == HereticSim.FIREBOMB or h.kind == HereticSim.PRIEST
-	if pulled and keeper and dist > Config.TAUNT_PULL_CLOSE_PX and _move_toward(h, t.sim_position):
+	if pulled and h.kind in HereticSim.BACK_OFF and dist > Config.TAUNT_PULL_CLOSE_PX and _move_toward(h, t.sim_position):
 		count("taunt_pulled_steps")
 		return  # blocked: it acts from where it stands (no backing off)
 	match h.kind:
@@ -3750,7 +3754,8 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			if dist > h.num("keep_max_px") and not pulled:
 				_move_toward(h, t.sim_position)
 				return
-			if dist < h.num("keep_min_px") and not pulled and _back_off(h, t):
+			if dist < h.num("keep_min_px") and not pulled and not _winded(h) and _back_off(h, t):
+				h.backed += 2  # one of them breathe() takes off again
 				return
 			if h.cooldown == 0:
 				_start_attack(h, d)
@@ -3770,7 +3775,8 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			h.facing = RigData.facing_toward(h.pos, t.sim_position)
 			if h.cooldown > 0 and h.trick and not h.spent and _fallen_near(h) != null:
 				h.cooldown = 0  # the fallen do not lie there for long
-			if dist < h.num("keep_px") and not pulled and _move_away(h, t.sim_position):
+			if dist < h.num("keep_px") and not pulled and not _winded(h) and _move_away(h, t.sim_position):
+				h.backed += 2
 				return
 			if h.cooldown == 0:
 				var on: HereticSim = _cast_choice(h)
@@ -3996,6 +4002,15 @@ func _move_away(h: HereticSim, from: Vector2) -> bool:
 	var moved: bool = _move_toward(h, h.pos + away.normalized() * Config.HERETIC_BACK_OFF_AIM_PX)
 	h.facing = RigData.facing_toward(h.pos, from)
 	return moved
+
+
+## Whether `h`, which would step back now, has no breath for it (Config.HERETIC_BACK_OFF_TICKS): it stands as if cornered.
+func _winded(h: HereticSim) -> bool:
+	if h.winded == 0 and winded_ticks > 0 and h.backed >= Config.HERETIC_BACK_OFF_TICKS:
+		h.backed = 0
+		h.winded = winded_ticks
+		count("winded")
+	return h.winded > 0
 
 
 ## _move_away for one that shoots: one of a wave (Ambush) does not back off round a corner, where it would lose sight of `t` and come on again

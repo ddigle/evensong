@@ -1067,6 +1067,7 @@ func _check_enemy_kind_byte() -> void:
 		other.hp = 1
 		check(not one.same_as(other), "%s: another kind is another record" % one.kind)
 	_check_load(kind_at, marks_at)
+	_check_winded(kind_at, marks_at)
 	_check_keeper(kind_at, marks_at)
 	var knife: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
 	knife.hp = 1
@@ -1177,7 +1178,8 @@ func _check_enemy_tricks() -> void:
 		check(not one.same_as(NetProtocol.enemy_of(root, 500)), "another %s is another record" % field)
 
 
-## The load of the day is the kind byte's highest bit: a knife's, up and no elite; on any other the batch is refused.
+## The load of the day is the kind byte's highest bit: a knife's, up and no elite; on any other but those that lose their breath (_check_winded) the batch is
+## refused.
 func _check_load(kind_at: int, marks_at: int) -> void:
 	var h: HereticSim = HereticSim.new()
 	h.make(HereticSim.KNIFE, false)
@@ -1194,7 +1196,9 @@ func _check_load(kind_at: int, marks_at: int) -> void:
 	for i: int in 128:
 		var other: PackedByteArray = bytes.duplicate()
 		other[kind_at] = 0x80 | i
-		check(NetProtocol.decode_enemies(other).ok == (i == HereticSim.KINDS.find(HereticSim.KNIFE)), "a load on kind %d" % i)
+		var of: int = i & ~NetProtocol.KIND_KEEPER  # one that keeps a shrine loses its breath too, and has no load
+		var own: bool = i == HereticSim.KINDS.find(HereticSim.KNIFE) or of < HereticSim.KINDS.size() and HereticSim.KINDS[of] in HereticSim.BACK_OFF
+		check(NetProtocol.decode_enemies(other).ok == own, "a load on kind %d" % i)
 		other[kind_at] = i
 		check(NetProtocol.decode_enemies(other).ok == (i & 0x3F < HereticSim.KINDS.size()), "kind %d without one" % i)
 	bytes[marks_at] = NetProtocol.MARK_ELITE
@@ -1206,6 +1210,30 @@ func _check_load(kind_at: int, marks_at: int) -> void:
 	var dead: PackedByteArray = _sent(h)
 	dead[kind_at] = 0x80
 	check(not NetProtocol.decode_enemies(dead).ok, "a load on a dead one")
+
+
+## On a crossbow, a firebomb and a priest the same bit says that it is out of breath: up, an elite and a shrine's keeper too.
+func _check_winded(kind_at: int, marks_at: int) -> void:
+	for kind: StringName in HereticSim.BACK_OFF:
+		for elite: bool in [false, true]:
+			var h: HereticSim = HereticSim.new()
+			h.make(kind, elite)
+			h.keeper = not elite
+			var bare: PackedByteArray = _sent(h)
+			h.winded = 20
+			var bytes: PackedByteArray = _sent(h)
+			check_eq([bytes.size(), bytes[kind_at] ^ bare[kind_at], bytes[marks_at] ^ bare[marks_at]], [bare.size(), 0x80, 0], "a %s's breath is bit 7 of the kind's byte" % kind)
+			var back: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
+			check(back.ok and back.enemies[0].winded and not back.enemies[0].laden and back.enemies[0].kind == kind and back.enemies[0].keeper == h.keeper \
+				and back.enemies[0].same_as(NetProtocol.enemy_of(h, 500)), "there and back")
+			check(not back.enemies[0].same_as(NetProtocol.decode_enemies(bare).enemies[0]), "with its breath it is another record")
+			h.state = HereticSim.State.DEAD
+			h.hp = 0
+			h.keeper = false
+			var dead: PackedByteArray = _sent(h)
+			check(NetProtocol.decode_enemies(dead).ok and not NetProtocol.decode_enemies(dead).enemies[0].winded, "dead it says nothing of it")
+			dead[kind_at] |= 0x80
+			check(not NetProtocol.decode_enemies(dead).ok, "a dead one out of breath is refused")
 
 
 ## A shrine's keeper is its bit 6: up, no elite, without a load, not in the second dungeon, which has none; any other refuses the batch.

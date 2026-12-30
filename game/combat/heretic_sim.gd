@@ -33,6 +33,8 @@ const BLOATED: StringName = &"bloated"
 const ROOT: StringName = &"root"
 ## 2-4a: every kind in the order of Config.HERETIC_KINDS' rows: a kind's index here is what the wire sends (NetProtocol, three bits: at most 8).
 const KINDS: Array[StringName] = [KNIFE, CROSSBOW, FIREBOMB, FLAGELLANT, PRIEST, HOUND, BLOATED, ROOT]
+## Those that keep their distance: they step back from who comes near, and lose their breath over it (Arena._winded).
+const BACK_OFF: Array[StringName] = [CROSSBOW, FIREBOMB, PRIEST]
 ## The priest's cast: a heal or a shield (cast_kind).
 enum Cast { HEAL, SHIELD, RAISE }
 enum Anim { WALK, IDLE, ATTACK, HURT, DEATH }
@@ -201,6 +203,9 @@ var lunged: bool = false
 var shield: int = 0
 var shield_ticks: int = 0
 var heal_ticks: int = 0
+## Out of breath from stepping back (Config.HERETIC_BACK_OFF_TICKS): the ticks of it so far, and how many more it stays put. Not saved.
+var backed: int = 0
+var winded: int = 0
 
 
 ## 2-3: kind `k`'s number `key` (Config.HERETIC_KINDS; 0 when the row has none).
@@ -316,6 +321,14 @@ func attack_len() -> int:
 		FIREBOMB:
 			return telegraph() + (num_i("elite_gap") if again() else 0) + num_i("recover")
 	return telegraph() + num_i("recover")
+
+
+## One tick of its breath: what steps back took of it comes back (Arena._winded).
+func breathe() -> void:
+	if winded > 0:
+		winded -= 1
+	elif backed > 0:
+		backed -= 1
 
 
 ## How many ticks more a hound stands where its leap ended, the first of its cooldown ("rest"; an elite's after its last leap): the time to

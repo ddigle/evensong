@@ -10,6 +10,7 @@ extends RefCounted
 ##                             elite's next blow plays from the key again (the knife's slash, the crossbow's bolt, the firebomb's flask)
 ##   the flagellant            the crouch is its windup (the hold looping till the charge), the charge its charge loop, a stun its stun loop
 ##   a stun (another kind)     the hurt frame HereticSim gives (held)
+##   out of breath             (HereticSim.winded, standing) the hurt's last two columns by turns: bent over, half up
 ## The sheets' layout: rows south, east, north (west mirrored), 32 cells (feet y 31) and 64 cells (the body's 32 at
 ## (16, 16), feet y 47, column 0 the start picture).
 
@@ -33,6 +34,7 @@ const ATTACK_ANIM: Dictionary[StringName, String] = {
 ## IMPL: ticks per frame of the looping pictures (a charge: about four times its walking speed; the flagellant's stun; the effects).
 const CHARGE_FRAME_TICKS: int = 3
 const STUN_FRAME_TICKS: int = 8
+const PANT_TICKS: int = 9
 ## R75 IMPL: a lunge over, the bite's column and the next (landing, low on its legs) show this long, the landing till its rest is over.
 const LAND_TICKS: int = 12
 const FX_FRAME_TICKS: int = 6
@@ -237,6 +239,8 @@ static func pose(h: HereticSim) -> Array:
 				var lunge: Dictionary = anim_row(h.kind, "attack")
 				if lunge.has("bite"):
 					return ["attack", num(lunge, "bite") + mini(since * 2 / LAND_TICKS, 1)]
+			if h.winded > 0 and not h.walking:
+				return ["hurt", last_column(anim_row(h.kind, "hurt")) - (h.clock / PANT_TICKS) % 2]
 	return ["walk" if h.anim() == HereticSim.Anim.WALK else "idle", h.frame()]
 
 

@@ -62,6 +62,7 @@ class Foe:
 	var state: int = 0
 	var ticks: int = 0
 	var burst_in: int = 0
+	var winded: int = 0
 	var shield: int = 0
 	var shield_ticks: int = 0
 	var flash: int = 0
@@ -78,6 +79,8 @@ const ROAM_LOWER: float = -5.0
 const HOWL_HIGHER: float = 4.0
 ## The ground's breath (Breath) is a bloated one's swelling, so much lower.
 const BREATH_LOWER: float = -6.0
+## PROVISIONAL: one that is out of breath (HereticSim.winded) lets it go: the air a fire goes out with, lower.
+const WINDED_LOWER: float = -4.0
 const TOLLS_KEPT: int = 8  # more than a cast has: its id and a toll make one key
 const BROKEN_KEPT: int = 64
 ## Of a cast's falling stars these are heard: enough to be more than one, apart enough not to be a noise. PROVISIONAL.
@@ -193,6 +196,8 @@ func _hear_foes(a: Arena, play: bool) -> void:
 				if _passed(from, h.state_ticks, h.telegraph()) \
 						or (h.again() and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):
 					Sfx.play(&"knife_swing", h.pos)
+			if h.winded > 0 and was.winded == 0 and h.alive() and not attacking:
+				Sfx.play(&"fire_out", h.pos, WINDED_LOWER)
 			if h.burst_in > 0 and was.burst_in == 0:
 				Sfx.play(&"swell", h.pos)  # R75: a killed bloated one's body swells before it bursts
 			if h.shield < was.shield:
@@ -205,6 +210,7 @@ func _hear_foes(a: Arena, play: bool) -> void:
 		f.state = h.state
 		f.ticks = h.state_ticks
 		f.burst_in = h.burst_in
+		f.winded = h.winded
 		f.shield = h.shield
 		f.shield_ticks = h.shield_ticks
 		f.flash = h.flash_ticks

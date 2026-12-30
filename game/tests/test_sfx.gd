@@ -34,6 +34,7 @@ func run() -> Array[String]:
 	_check_bag()
 	_check_kinds()
 	_check_pack()
+	_check_winded()
 	_check_shield()
 	_check_skills()
 	_check_zones()
@@ -597,6 +598,25 @@ func _check_pack() -> void:
 	h.march.clear()
 	watch(a, view, none, 2 * Config.ROAM_GROWL_TICKS)
 	check_eq(count(&"hound_growl"), 2, "standing it is silent")
+	view.get_parent().queue_free()
+
+
+## One that lost its breath lets it go once, heard as it stands; not when it shoots at that moment (its warning is heard then).
+func _check_winded() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 20))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(8, 10)), HereticSim.CROSSBOW)
+	var none: Array[Player] = []
+	var view: CombatView = view_on(a, none)
+	watch(a, view, none, 2)
+	h.winded = 20
+	watch(a, view, none, 30)
+	check_eq(count(&"fire_out"), 1, "one out of breath is heard once")
+	h.winded = 20
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = 0
+	watch(a, view, none, 5)
+	check_eq([count(&"fire_out"), count(&"crossbow_wind")], [1, 1], "shooting at once, its shot is")
 	view.get_parent().queue_free()
 
 

@@ -400,8 +400,9 @@ extends RefCounted
 ## FOOD_TICKS_MAX the most): SessionHost._food_changes, Meal.told. The host passes the days (SessionHost._step_day); a client keeps all of this
 ## in its progress and goes on to the next day by its own clock (SessionClient._run_day).
 ## The foes (● spine "형식", the format's row 6). An enemy record is 19 B: the heretic's kind is a byte of its own after the marks
-## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch), so a kind table may grow past eight; its bit 7 (KIND_LADEN) is
-## the load of the day (HereticSim.laden: a knife's alone, up and no elite, or the batch is refused), its bit 6 (KIND_KEEPER) a shrine's keeper
+## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch), so a kind table may grow past eight; its bit 7 (KIND_OWN)
+## says something of each kind's own: a knife's, the load of the day (HereticSim.laden: up and no elite); a crossbow's, a firebomb's and a priest's, that it
+## is out of breath (HereticSim.winded: up, an elite and a shrine's keeper too); any other's refuses the batch. Its bit 6 (KIND_KEEPER) a shrine's keeper
 ## (HereticSim.keeper: not in the second dungeon, up, no elite and without a load, or refused). The marks' bits
 ## 3-5, where the kind was: MARK_TRICK (an elite with its kind's other trick, HereticSim.trick), MARK_PRAYING (the priest whose prayer runs,
 ## HereticSim.prayer) and MARK_TORCH (it carries a procession's torch, HereticSim.torch). What the first two say more comes after the kind's own tail (EnemyState.more):
@@ -548,7 +549,7 @@ const MARK_TORCH: int = 0x20
 const TRICK_DOES: int = 0x01
 const TRICK_SPENT: int = 0x02
 const ENEMY_KIND_AT: int = 18
-const KIND_LADEN: int = 0x80
+const KIND_OWN: int = 0x80
 const KIND_KEEPER: int = 0x40
 const MARK_ELITE: int = 0x40
 const MARK_SHIELDED: int = 0x80
@@ -1188,13 +1189,14 @@ class EnemyState:
 	var torch: bool = false
 	## It carries the load of the day (up).
 	var laden: bool = false
+	var winded: bool = false
 	var keeper: bool = false
 
 	## Equal as the wire has them (the angle and the spot by their codes).
 	func same_as(o: EnemyState) -> bool:
 		return o != null and id == o.id and pos == o.pos and facing == o.facing and walking == o.walking \
 			and state == o.state and since == o.since and hp == o.hp and flash == o.flash and poisoned == o.poisoned \
-			and marks() == o.marks() and kind == o.kind and laden == o.laden and keeper == o.keeper and healed == o.healed and bursting == o.bursting \
+			and marks() == o.marks() and kind == o.kind and laden == o.laden and winded == o.winded and keeper == o.keeper and healed == o.healed and bursting == o.bursting \
 			and does == o.does and spent == o.spent and up_in == o.up_in and prays_since == o.prays_since \
 			and NetProtocol.angle_code(angle) == NetProtocol.angle_code(o.angle) \
 			and NetProtocol.spot_code(spot) == NetProtocol.spot_code(o.spot)
@@ -1207,17 +1209,18 @@ class EnemyState:
 			| (NetProtocol.MARK_TRICK if trick else 0) | (NetProtocol.MARK_PRAYING if praying else 0) \
 			| (NetProtocol.MARK_TORCH if torch else 0)
 
-	## format-29: the kind's byte (its index in HereticSim.KINDS; a kind the table has not goes as the knife, the first), with its load and whether it keeps a shrine.
+	## format-29: the kind's byte (its index in HereticSim.KINDS; a kind the table has not goes as the knife, the first), with its load or its lost breath and whether it keeps a shrine.
 	func kind_byte() -> int:
-		return maxi(HereticSim.KINDS.find(kind), 0) | (NetProtocol.KIND_LADEN if laden else 0) | (NetProtocol.KIND_KEEPER if keeper else 0)
+		return maxi(HereticSim.KINDS.find(kind), 0) | (NetProtocol.KIND_OWN if laden or winded else 0) | (NetProtocol.KIND_KEEPER if keeper else 0)
 
 	## What such a byte says, taken over. False: no kind of the table.
 	func take_kind(byte: int) -> bool:
-		var index: int = byte & ~(NetProtocol.KIND_LADEN | NetProtocol.KIND_KEEPER)
+		var index: int = byte & ~(NetProtocol.KIND_OWN | NetProtocol.KIND_KEEPER)
 		if index >= HereticSim.KINDS.size():
 			return false
 		kind = HereticSim.KINDS[index]
-		laden = byte & NetProtocol.KIND_LADEN != 0
+		winded = byte & NetProtocol.KIND_OWN != 0 and kind in HereticSim.BACK_OFF
+		laden = byte & NetProtocol.KIND_OWN != 0 and not winded
 		keeper = byte & NetProtocol.KIND_KEEPER != 0
 		return true
 
@@ -1233,11 +1236,11 @@ class EnemyState:
 	func more() -> int:
 		return (1 if trick else 0) + (1 + NetProtocol.ENEMY_TAIL_SPOT if sunk() else 0) + (2 if praying else 0)
 
-	## Whether what it says of its trick, its prayer, its load and its shrine can be, on map `map`.
+	## Whether what it says of its trick, its prayer, its load, its breath and its shrine can be, on map `map`.
 	func fits(map: int) -> bool:
 		var up: bool = state != HereticSim.State.DEAD
 		if trick and not elite or praying and not (up and kind == HereticSim.PRIEST) or spent and kind != HereticSim.PRIEST \
-				or laden and not (up and kind == HereticSim.KNIFE and not elite) \
+				or laden and not (up and kind == HereticSim.KNIFE and not elite) or winded and not up \
 				or keeper and not (up and not elite and not laden and map != Config.MAP_DUNGEON2):
 			return false
 		if not does:
@@ -2954,6 +2957,7 @@ static func enemy_of(h: HereticSim, tick: int) -> EnemyState:
 		e.spot = h.attack_at
 	e.torch = h.torch
 	e.laden = h.laden and h.alive()
+	e.winded = h.winded > 0 and h.alive()
 	e.keeper = h.keeper and h.alive()
 	e.praying = h.alive() and h.prayer > 0
 	e.prays_since = (tick - h.prayer) & 0xFFFF if e.praying else 0
