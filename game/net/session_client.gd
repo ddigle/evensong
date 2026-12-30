@@ -212,6 +212,7 @@ var crept: Array[Vector2i] = []
 var crept_tiles: int = 0
 ## 2-4a: the surface's seed-made ash zones (SurfaceGen.ash_zones_of: each surface the host sends is asked for them; made once a session).
 var _ash_centres: Array[Vector3i] = []
+var _ash_first: Dictionary[Vector2i, bool] = {}
 ## 2-4a: the small shrines' HP when the host was lost (NetCombat.ash_hp: Main._go_offline_combat plays on with them).
 var ash_hp: Dictionary[Vector2i, int] = {}
 ## M13 review (begin_leave): leaving (a LEAVE request queued or sent), its frame's seq (0 = not numbered yet), ticks since it began, and
@@ -345,6 +346,8 @@ func on_welcome(payload: PackedByteArray) -> void:
 	s.generator_hash = made.content_hash()
 	_ash_centres = made.ash_centres  # 2-4a
 	data.ash_centres = _ash_centres
+	_ash_first = made.ash_first
+	data.ash_first = _ash_first
 	host_generator_hash = w.generator_md5.hex_encode()
 	generator_match = s.generator_hash == host_generator_hash
 	QuietRooms.marks(data.world_seed, DungeonSet.under(data).sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)  # now, unseen: a moment's work (DayMark.asked)
@@ -450,6 +453,7 @@ func on_map_entry(payload: PackedByteArray) -> void:
 	if e.map == Config.MAP_SURFACE:
 		w.show_rare_zone()
 		data.ash_centres = _ash_centres  # 2-4a
+		data.ash_first = _ash_first
 		if w.lighting != null:
 			w.lighting.daylight_shown = -1.0  # its torches are new ones: shown the hour again (Main._show_daylight)
 	s.edit_logs.erase(old)
