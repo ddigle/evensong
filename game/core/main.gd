@@ -4365,7 +4365,6 @@ func _look_door() -> void:
 			_door_more = can[i]
 		elif hud != null:
 			hud.note(NamesKo.choice_opened(can[i]), Config.NOTE_GOAL_MS)
-			hud.show_new_choice()
 
 
 ## The fight on the map shown here, whoever runs it: Main alone, the host, a client's mirror (null: none here).

@@ -803,7 +803,6 @@ func _check_choice_door() -> void:
 			"%d rows: how many are open, what is on key 3, what the world keeps" % (n + 1))
 		# the fifth row says three things at once, and which of the four standing makes room goes by the clock (Hud._note_to_drop)
 		check((a.hud.noting(first) == (n >= 2) or n == 4) and not a.hud.noting(second), "%d rows: the first told of" % (n + 1))
-		check_eq(a.hud._new_from >= 0, n >= 2, "%d rows: the slot's frame flashes with its words" % (n + 1))
 		if n == 3:
 			a.toggle_collection()
 			check_eq([a.hud.choice.waits(0), a.hud.choice.waits(1), a.hud.choice.next()], [0, 1, Skills.JUDGEMENT], "the second is one row off")

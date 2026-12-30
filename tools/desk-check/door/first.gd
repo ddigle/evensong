@@ -3,7 +3,7 @@ extends SceneTree
 ## skills, with nobody near and with foes round its place. Prints a line a press: whether it went, what the line over the skill row said, the cooldown.
 ##   script|first.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=9000
 ## The rows are entered by hand, the foes stand still; what opens, what is said and what goes is the game's own.
-## Pictures: OUT/<class>_word_<ticks>_<lit | plain>.png (the slot's frame, Hud.show_new_choice, and the same moment without it), OUT/<skill>_<alone | foes>_<1_early | 2_before | 3_blow | 4_after>.png
+## Pictures: OUT/<class>_word_<ticks>.png, OUT/<skill>_<alone | foes>_<1_early | 2_before | 3_blow | 4_after>.png
 
 const WORD_AT: PackedInt32Array = [20, 150]
 ## Round the place it comes down on, or in the line of one that runs.
@@ -41,13 +41,7 @@ func _go() -> void:
 		await _wait(at - t)
 		t = at
 		print("FIRST %s word +%d: key3=%s notes=%s" % [p.class_id(), at, p.skills.choice, _main.hud._note_texts])
-		_main.hud.show_new_choice()  # its frame lit, then the same without it
-		await _wait(2)
-		print("FIRST %s frame lit=%s" % [p.class_id(), _main.hud.new_choice_lit(Time.get_ticks_msec())])
-		await _shot("%s_word_%03d_lit" % [p.class_id(), at])
-		_main.hud._new_from = -Hud.SKILL_NEW_MS
-		await _wait(2)
-		await _shot("%s_word_%03d_plain" % [p.class_id(), at])
+		await _shot("%s_word_%03d" % [p.class_id(), at])
 	_arena().heretics.clear()
 	_rows(5)
 	await _wait(60)
