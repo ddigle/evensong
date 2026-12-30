@@ -1775,8 +1775,6 @@ const VOWS: Dictionary[StringName, Dictionary] = {
 	&"short_night": {"boss": CALL_SAINT, "ticks": 100 * 60},
 	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 2},
 	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3}}
-## The vows a session has too (○ docs/design/gear-late.md): the host counts nobody's bottles yet (Player.bottles_used).
-const VOWS_IN_SESSION: Array[StringName] = [&"few_wounds", &"stepped_aside"]
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50

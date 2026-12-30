@@ -801,6 +801,17 @@ func _check_stun_slow() -> void:
 	a4.slam(m4, 40.0, 6, 16.0)
 	check_eq(a4.boss.sim.pos, at, "the slam does not push the boss")
 	check_eq(boss_lost(a4), 6, "but hurts it")
+	# The collection's count of it: once a fight, and once more when it is called back.
+	d4.collection = Collection.new()
+	for i: int in 2:
+		a4.slam(m4, 40.0, 1, 16.0)
+	check_eq(d4.collection.progress_of(&"miner_slam"), 1, "two slams: one foe counted")
+	a4.boss.hit(a4.boss.sim.hp_max, m4.get_instance_id())
+	a4.boss.call_back()
+	m4.teleport(near_home(a4, Vector2(-20, 0)))
+	wake_frozen(a4, [m4] as Array[Player])
+	a4.slam(m4, 40.0, 1, 16.0)
+	check_eq(d4.collection.progress_of(&"miner_slam"), 2, "called back: another one")
 
 
 # --- phase 2, the reset ----------------------------------------------------------------------------------------------------

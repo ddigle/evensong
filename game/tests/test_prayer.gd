@@ -770,8 +770,14 @@ func _check_end_and_faith() -> void:
 	var pr: Prayer = prayer_on(_world)
 	var ps: Array[Player] = party(4)
 	ps[0].skills.resource = 70
+	var was: Array = [_world.collection, _world.progress]
+	_world.collection = Collection.new()
+	_world.progress = WorldProgress.new()
 	gather(pr, ps)
 	run_out(pr, ps, "ccccccccc")
+	check_eq(_world.collection.progress_of(&"cleric_pray"), 1, "a prayer led to its end: counted for the cleric's page")
+	_world.collection = was[0]
+	_world.progress = was[1]
 	check_eq(ps[0].skills.resource, 70 - Config.PRAYER_FAITH_COST, "completed: the cost spent once")
 	check_eq(pr.last.faith, Config.PRAYER_FAITH_COST, "logged")
 	var pct: int = Prayer.zeal_pct(9, 4)
