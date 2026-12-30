@@ -1,9 +1,9 @@
 extends SceneTree
-## Films how the hotbar is turned, beside it for a character made just now (docs/design/art.md): with the weapon alone, with something to pick, with a
+## Films how the hotbar is turned, beside it for a character made just now (docs/design/art.md): as he starts (the weapon and the torches), with more to pick, with a
 ## controller in hand, with the armour slot shown (a piece nearly broken), with the bag open, and once he has turned it.
 ## For list.txt:
 ##   script|film.gd|--map=new --seed=8 --class=paladin --time=day --weather=clear --test-no-spawns
-## Pictures: OUT/alone.png, two.png, pad.png, armour.png, bag.png, turned.png.
+## Pictures: OUT/start.png, two.png, pad.png, armour.png, bag.png, turned.png.
 var _main: Main
 
 
@@ -24,7 +24,7 @@ func _go() -> void:
 	await _wait(600)
 	_main.hud.first_keys = null
 	_main.hud.turn_hint = TurnHint.new()
-	await _shot("alone")
+	await _shot("start")
 	var bag: Dictionary[StringName, int] = {&"log": 1, &"planks": 3, &"stone_a": 12, &"torch": 3}
 	for id: StringName in bag:
 		_main.player.inventory.add(id, bag[id])

@@ -1269,7 +1269,10 @@ func first_key_lines() -> Array[Array]:
 
 
 ## How the hotbar is turned, for the same (null: nothing, or he has turned it).
-var turn_hint: TurnHint = null
+var turn_hint: TurnHint = null:
+	set(value):
+		turn_hint = value
+		_redraw_soon()
 
 
 ## The hotbar was turned by its keys (Main.select_hotbar).
@@ -1279,12 +1282,12 @@ func turned() -> void:
 	turn_hint.turned()
 	if turn_hint.over():
 		turn_hint = null
-	_redraw_soon()
 
 
-## Where that stands: left of the hotbar, and of the armour slot while it shows. No area: not now (one thing or none to pick, the bag or a window open, down).
+## Where that stands: left of the hotbar, and of the armour slot while it shows. No area: not now (one thing or none to pick, the bag open,
+## a window whose list the wheel scrolls, down).
 func turn_hint_rect() -> Rect2i:
-	if turn_hint == null or inventory == null or open or player == null or not is_instance_valid(player) or player.vitals.life != Vitals.Life.ALIVE \
+	if turn_hint == null or inventory == null or open or _panel_top_right() or player == null or not is_instance_valid(player) or player.vitals.life != Vitals.Life.ALIVE \
 			or range(inventory.hotbar_size).filter(func(i: int) -> bool: return inventory.stack_at(i) != null).size() < 2:
 		return Rect2i()
 	var beside: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size()) if Gear.frailest(inventory) != null else slot_origin(0, inventory.hotbar_size, view_size())

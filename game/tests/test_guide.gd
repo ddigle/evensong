@@ -80,7 +80,9 @@ func _check_turn_hint(main: Main) -> void:
 	var inv: Inventory = main.player.inventory
 	var held: Array[ItemStack] = inv.slots.duplicate()
 	var was: int = inv.selected
+	var drawn: int = h.rev
 	h.turn_hint = TurnHint.new()
+	check(h.rev > drawn, "told: drawn anew")
 	inv.clear()
 	check(not h.turn_hint_rect().has_area(), "nothing to pick: not told")
 	Main.give_start_weapon(main.player)
@@ -98,6 +100,9 @@ func _check_turn_hint(main: Main) -> void:
 	h.set_open(true)
 	check(not h.turn_hint_rect().has_area(), "not beside the open bag, where the armour slot is")
 	h.set_open(false)
+	main.toggle_hand()
+	check(h.crafting.is_open() and not h.turn_hint_rect().has_area(), "nor beside the crafting window, whose list the wheel scrolls")
+	main.toggle_hand()
 	main.player.vitals.life = Vitals.Life.DOWN
 	check(not h.turn_hint_rect().has_area(), "nor while he is down")
 	main.player.vitals.life = Vitals.Life.ALIVE
