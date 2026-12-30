@@ -25,7 +25,7 @@ float crown_gone(vec3 heart) {
 	return smoothstep(-2.2, -1.8, heart.z - FEET.z - PLAY_EDGE.x - PLAY_EDGE.y * (heart.y - FEET.y)) * (1.0 - smoothstep(5.0, 6.0, abs(heart.x - FEET.x)));
 }
 void vertex() {
-	gone_k = 0.0;
+	gone_k = wood_gone(CUSTOM0.z);
 	kind = UV2.x;
 	if (UV2.x > 1.5 && UV2.x < 2.5) {
 		VERTEX.x += pow(max(VERTEX.y, 0.0) / 5.0, 1.5) * 0.04 * sin(town_clock * 2.244 - VERTEX.x * 0.36);
@@ -33,13 +33,13 @@ void vertex() {
 	if (PROJECTION_MATRIX[3][3] < 0.5) {
 		float near = max(crisp.x + (VIEW_MATRIX * vec4(CUSTOM0.xyz, 1.0)).z, 0.0);    // soft start: a crown only a little too near hardly moves, so it keeps its order against its neighbours
 		float back = min(near * near / (near + 1.2) * crisp.y, max(VERTEX.y - CUSTOM0.w - 1.0, 0.0) * 1.08);
-		gone_k = dot(INV_VIEW_MATRIX[2].xyz, LOOK_FROM) > 0.995 ? crown_gone(CUSTOM0.xyz) : 0.0;
+		gone_k = max(gone_k, dot(INV_VIEW_MATRIX[2].xyz, LOOK_FROM) > 0.995 ? crown_gone(CUSTOM0.xyz) : 0.0);
 		VERTEX = gone_k > 0.99 ? CAMERA_POSITION_WORLD : CAMERA_POSITION_WORLD + (VERTEX - CAMERA_POSITION_WORLD) * (1.0 - back / (VIEW_MATRIX * vec4(VERTEX, 1.0)).z);
 	}
 }
 void fragment() {
 	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
-	if (far_open(max(max(gone_k, away), seen_), FRAGCOORD.xy)) discard;
+	if (far_open(max(gone_k, seen_), FRAGCOORD.xy)) discard;
 	real_n = NORMAL;
 	vec3 nw = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	vec4 n = texture(needles, UV);

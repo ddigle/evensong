@@ -77,6 +77,7 @@ func _check_lost_settings() -> void:
 	check(GameSettings.label(GameSettings.load_from(path).event_for(&"dash")) == "E" and not GameSettings.broken, "a file with keys alone is a settings file")
 	# Another program has it: the ones before it, and nothing over it till it can be read; then only what changed.
 	mine.sfx = 80
+	mine.shake = 50
 	mine.bind(&"dash", GameSettings.event_from("key:69"))
 	check(mine.save(), "setup: newer ones")
 	_put_bytes(path + SaveStore.BAK_EXT, good)
@@ -97,7 +98,7 @@ func _check_lost_settings() -> void:
 	early.aim_skills = true
 	check(early.save(), "and once more")
 	var back: GameSettings = GameSettings.load_from(path)
-	check(back.master == 10 and back.sfx == 80 and back.aim_skills and GameSettings.label(back.event_for(&"dash")) == "E" and not GameSettings.held, "the key he had picked is still his")
+	check(back.master == 10 and back.sfx == 80 and back.shake == 50 and back.aim_skills and GameSettings.label(back.event_for(&"dash")) == "E" and not GameSettings.held, "the key he had picked is still his")
 
 
 ## --low is for that run: what is written stays the player's own pick, until he picks in the panel.
@@ -298,7 +299,20 @@ func _check_settings() -> void:
 	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path).low, "again: the full one")
 	_check_low_flag(path)
 	for on_row: Button in [panel._low, panel._screen] as Array[Button]:
-		check_eq(on_row.find_valid_focus_neighbor(SIDE_BOTTOM), panel._aim, "down from %s: the row under it" % on_row.name)
+		check_eq(on_row.find_valid_focus_neighbor(SIDE_BOTTOM), panel._shake, "down from %s: the row under it" % on_row.name)
+	check(panel._shake.find_valid_focus_neighbor(SIDE_BOTTOM) == panel._aim and panel._aim.find_valid_focus_neighbor(SIDE_TOP) == panel._shake, "and on, and back")
+	# The camera's shake: as it is, half, none.
+	for want: Array in [["절반", 50], ["끔", 0], ["그대로", 100]]:
+		var word: String = want[0]
+		var pct: int = want[1]
+		(panel.find_child("Shake", true, false) as Button).pressed.emit()
+		check(panel._shake.text == word and PlayerCamera.shake_share == pct / 100.0 and GameSettings.load_from(path).shake == pct, "a press: %s, at once and written" % word)
+	for said: Variant in ["none", 70, -5, true] as Array[Variant]:
+		var by_hand: ConfigFile = ConfigFile.new()
+		by_hand.set_value("screen", "shake", said)
+		by_hand.save(path + ".odd")
+		check_eq(GameSettings.load_from(path + ".odd").shake, 0 if said is int and said == -5 else 100, "shake written by hand as %s" % said)
+	DirAccess.remove_absolute(path + ".odd")
 	check(panel._aim.find_valid_focus_neighbor(SIDE_BOTTOM) == panel._list and panel._list.find_valid_focus_neighbor(SIDE_TOP) == panel._aim, "and on, and back")
 	# docs/design/combat.md "겨누어 보기": a skill goes at the press till the player picks the other.
 	check(panel._aim.text == "끔" and not SkillAim.on and not GameSettings.load_from(path).aim_skills, "no pick: a skill goes at the press")

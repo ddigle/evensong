@@ -4,7 +4,7 @@ extends PanelContainer
 ## one row per action in GameSettings.ACTIONS: click a row's key, then press a key or a mouse button (Esc keeps the old one, and so does a
 ## click on another of the panel's buttons, which then does what it says). Every change
 ## is applied at once and written to the settings file. `closed` when 닫기 (or Esc while no key is being picked).
-## R91: 전체 화면 (GameSettings.screen) beside the picture set.
+## R91: 전체 화면 (GameSettings.screen) beside the picture set. 화면 흔들림 (GameSettings.shake) under them.
 ## R89: the row over the keys turns the list to the controller's buttons (Pad.BUTTONS), picked the same way (Start or Esc keeps the old one).
 
 signal closed
@@ -14,6 +14,8 @@ const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_
 const SIZE: Vector2 = Vector2(300, 236)
 ## A key's button (its name fits: GameSettings.label).
 const KEY_WIDTH: int = 56
+## What the button says, for each of GameSettings.SHAKES.
+const SHAKE_NAMES: Array[String] = ["그대로", "절반", "끔"]
 
 var settings: GameSettings
 var _rows: Dictionary[StringName, Button] = {}
@@ -25,6 +27,7 @@ var _note: Label
 var _master: HSlider
 var _low: Button
 var _screen: Button
+var _shake: Button
 var _aim: Button
 var _sfx: HSlider
 
@@ -56,15 +59,9 @@ func _init(p_settings: GameSettings) -> void:
 	_screen = MenuTheme.button("", _toggle_screen, 36)
 	_screen.name = &"Screen"
 	look_row.add_child(_screen)
-	var aim_row: HBoxContainer = HBoxContainer.new()
-	box.add_child(aim_row)
-	var aim_label: Label = MenuTheme.label("스킬 키를 누르는 동안 겨누기")
-	aim_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	aim_row.add_child(aim_label)
-	_aim = MenuTheme.button("", _toggle_aim, 36)
-	_aim.name = &"Aim"
-	aim_row.add_child(_aim)
-	_low.focus_neighbor_bottom = _low.get_path_to(_aim)  # it stands at the other end of its row
+	_shake = _switch(box, "화면 흔들림", &"Shake", _toggle_shake, 48)
+	_aim = _switch(box, "스킬 키를 누르는 동안 겨누기", &"Aim", _toggle_aim, 36)
+	_low.focus_neighbor_bottom = _low.get_path_to(_shake)  # it stands at the other end of its row
 	var list_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(list_row)
 	var list_label: Label = MenuTheme.label("누르고 새로 누르기", UiText.DIM)
@@ -117,6 +114,19 @@ func _toggle_list() -> void:
 	_refresh()
 
 
+## A row of its own: what it is, and at its end the button that changes it.
+static func _switch(box: VBoxContainer, text: String, id: StringName, does: Callable, width: int) -> Button:
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	var l: Label = MenuTheme.label(text)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	var b: Button = MenuTheme.button("", does, width)
+	b.name = id
+	row.add_child(b)
+	return b
+
+
 func _slider(box: VBoxContainer, text: String, value: int) -> HSlider:
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
@@ -156,6 +166,13 @@ func _toggle_low() -> void:
 	_refresh()
 
 
+## The camera's shake as it is meant to be, half of it, none, at once.
+func _toggle_shake() -> void:
+	settings.shake = GameSettings.SHAKES[(GameSettings.SHAKES.find(settings.shake) + 1) % GameSettings.SHAKES.size()]
+	_changed()
+	_refresh()
+
+
 ## A skill goes at the press, or is aimed while its key is down (SkillAim), at once.
 func _toggle_aim() -> void:
 	settings.aim_skills = not settings.aim_skills
@@ -184,6 +201,7 @@ func _on_sfx(v: float) -> void:
 
 func _refresh() -> void:
 	_low.text = "가볍게" if settings.cheap() else "좋게"
+	_shake.text = SHAKE_NAMES[GameSettings.SHAKES.find(settings.shake)]
 	_aim.text = "켬" if settings.aim_skills else "끔"
 	_screen.text = "켬" if _full() else "끔"
 	_list.text = "게임패드" if pad_list else "키보드·마우스"

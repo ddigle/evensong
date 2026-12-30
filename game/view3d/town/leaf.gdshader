@@ -103,12 +103,12 @@ void vertex() {
 	}
 	mass_m = mass_at(wp.xz);
 	VERTEX = wp;
+	vec3 heart = vec3(MODEL_MATRIX[0].y, MODEL_MATRIX[0].z, MODEL_MATRIX[1].x);
+	gone_k = wood_gone(heart == vec3(0.0) ? at.z : heart.z);    // one mesh holds the crowns of the village and of the wood behind it; the leaves that only cast tell no heart
 	if (PROJECTION_MATRIX[3][3] < 0.5) {
-		vec3 heart = vec3(MODEL_MATRIX[0].y, MODEL_MATRIX[0].z, MODEL_MATRIX[1].x);
 		float near = max(crisp.x + (VIEW_MATRIX * vec4(heart, 1.0)).z, 0.0);    // soft start: a crown only a little too near hardly moves, so it keeps its order against its neighbours
 		float back = min(near * near / (near + 1.2) * crisp.y, max(wp.y - MODEL_MATRIX[1].z - 1.0, 0.0) * 1.08);
-		gone_k = dot(INV_VIEW_MATRIX[2].xyz, LOOK_FROM) > 0.995 ? crown_gone(heart) : 0.0;
-		gone_k = heart.z < LAND.y ? max(gone_k, away) : gone_k;    // a crown of the wood behind the village: one mesh holds near and far ones
+		gone_k = max(gone_k, dot(INV_VIEW_MATRIX[2].xyz, LOOK_FROM) > 0.995 ? crown_gone(heart) : 0.0);
 		VERTEX = gone_k > 0.99 ? CAMERA_POSITION_WORLD : CAMERA_POSITION_WORLD + (wp - CAMERA_POSITION_WORLD) * (1.0 - back / (VIEW_MATRIX * vec4(at, 1.0)).z);
 	}
 	NORMAL = INV_VIEW_MATRIX[2].xyz;
