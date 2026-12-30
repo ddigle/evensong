@@ -478,6 +478,8 @@ const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오�
 ## To a paladin, as a small shrine falls (Purify.stopped_source; 임시).
 const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게 걷힙니다"
 const PROMPT_PURIFY_WIDE: String = "넓게 정화"
+## Beside a small shrine that stands (Purify.by_shrine): it is the ground that F clears.
+const PROMPT_PURIFY_GROUND: String = "땅 정화"
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
@@ -535,7 +537,7 @@ const VOW_LET_GO_TOMB: String = "마른 뿌리 다짐은 풀렸습니다"
 const VOW_ON: String = "건 다짐: {asks}"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
 const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "비킨 수 {near_now}/{near}",
-	"drank": "병이나 음식을 썼습니다", "held": "{held}", "fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다", "left": "무덤의 방을 나섰습니다", "gone": "싸우다 던전을 나섰습니다",
+	"drank": "병이나 음식을 썼습니다", "held": "{held}", "worn": "{worn} 입었습니다", "fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다", "left": "무덤의 방을 나섰습니다", "gone": "싸우다 던전을 나섰습니다",
 	"absent": "처음부터 끝까지 싸우지 않았습니다", "share": "제 몫 {given}/{share}"}
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해, 치유, 막은 피해로 제 몫의 절반을 채웁니다"
@@ -556,13 +558,26 @@ const VOW_NAMED: int = 3
 ## Last on the card of a thing marked in the bag (Hud.vow_mark): it breaks the vow by being on him, or by being used in the fight.
 const VOW_CARRIED: String = "다짐: 지니고 들어가면 깨집니다"
 const VOW_USED: String = "다짐: 이 싸움에서 쓰면 깨집니다"
+## The same of armour, where none may be worn in the fight: on what he still wears, and in the fight on what lies in his bag.
+const VOW_STRIP: String = "다짐: 싸우기 전에 벗으세요"
+const VOW_WEAR: String = "다짐: 이 싸움에서 입으면 깨집니다"
 ## The vow of the day (DayVow), every word PROVISIONAL: what is asked of whom (Config.DAY_VOWS' "boss"), the same short, and what became of it.
 const DAY_ROW: String = "오늘의 차림"
 const DAY_FIGHTS: Dictionary[StringName, String] = {Config.DAY_AMBUSH: "타락한 던전의 매복 이기기", Config.DAY_PACK: "타락한 던전을 도는 무리의 대장 잡기"}
 const DAY_PLACES: Dictionary[StringName, String] = {Config.DAY_AMBUSH: "매복", Config.DAY_PACK: "도는 무리"}
-const DAY_IRON: String = "철 장비만 지니고"
-const DAY_DRY: String = "병과 음식 없이"
+const DAY_HOWS: Dictionary[String, String] = {"iron": "철 장비만 지니고", "dry": "병과 음식 없이", "bare": "갑옷과 모자를 벗고"}
+## The bare one's: on its card (a row each: they take the place of day_count's) what it costs him (all armour together takes half off a blow at most: Config.ARMOR_MAX_CUT_PCT) and what breaks it, as he takes it
+## when to undress, by the fight what is still on, and that one begun with it on is none.
+const DAY_BARE_WARNS: String = "맞으면 두 배까지 아픕니다"
+const DAY_BARE_BREAKS: String = "싸우다 도로 입으면 깨집니다"
+const DAY_BARE_TAKEN: String = "싸움이 시작되기 전에 벗고, 이길 때까지 입지 마세요"
+const DAY_BARE_STILL: String = "벗을 것: {held}"
+const DAY_BARE_DRESSED: String = "입은 채 시작한 싸움은 세지 않습니다 · 오늘의 차림은 그대로"
 const DAY_DOES: String = "{asks}. 해내면 {gives}."
+## In a session (DayFights): on its row's card in place of what it gives, as he takes it, and as it is kept.
+const DAY_DOES_TOGETHER: String = "{asks}. 세션에서는 날만 셉니다."
+const DAY_TAKEN_TOGETHER: String = "시작부터 끝까지 곁에 있으면 저마다 셉니다 · 세션에서는 결정이 없습니다"
+const DAY_KEPT_TOGETHER: String = "오늘의 차림을 해냈습니다 · 해낸 날 {n}"
 const DAY_COUNT: String = "해낸 날 {n} · {next}번에 새 이름"
 const DAY_TAKEN: String = "%s · 깨져도 다시 걸 수 있습니다"
 const DAY_BROKEN: String = "오늘의 차림이 깨졌습니다 · {why}"
@@ -660,12 +675,16 @@ static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) 
 
 
 static func _day_how(id: StringName, class_id: String) -> String:
-	return DAY_IRON if Vow.number(id, "iron", class_id) > 0 else DAY_DRY
+	for what: String in DAY_HOWS:
+		if Vow.number(id, what, class_id) > 0:
+			return DAY_HOWS[what]
+	return ""
 
 
 ## The line of the day's vow `id` near its fight and in it: where, and in what; or what he has that breaks it (`what`: Vow.holding's).
 static func day_now(id: StringName, class_id: String, what: Array) -> String:
-	return " · ".join([DAY_ROW, DAY_PLACES[Vow.boss_of(id)], _day_how(id, class_id) if what.is_empty() else VOW_HOLDS.format({"held": held(what)})])
+	var breaks: String = DAY_BARE_STILL if Vow.number(id, "bare", class_id) > 0 else VOW_HOLDS
+	return " · ".join([DAY_ROW, DAY_PLACES[Vow.boss_of(id)], _day_how(id, class_id) if what.is_empty() else breaks.format({"held": held(what)})])
 
 
 static func day_count(of: Vow) -> String:
@@ -714,9 +733,9 @@ static func would_break(what: Array, day: bool = false) -> String:
 	return how.format({"held": VOW_LEAVE.format({"held": josa(all, "을", "를")})})
 
 
-## Why vow `id` was broken (Vow.missed's words, "drank", "held", "fell", "reset") in fight `r` (null: it is gone), `what` held.
+## Why vow `id` was broken (Vow.missed's words, "drank", "held", "worn", "fell", "reset") in fight `r` (null: it is gone), `what` held.
 static func vow_broken(id: StringName, why: String, r: FightRecord, who: int, class_id: String, what: Array = []) -> String:
-	return (DAY_BROKEN if Vow.of_day(id) else VOW_BROKEN).format({"why": VOW_WHY[why].format({"held": held(what) if not what.is_empty() else "", "n": Vow.number(id, "blows", class_id) + 1, "near": Vow.number(id, "near", class_id),
+	return (DAY_BROKEN if Vow.of_day(id) else VOW_BROKEN).format({"why": VOW_WHY[why].format({"held": held(what) if not what.is_empty() else "", "worn": josa(held(what), "을", "를") if not what.is_empty() else "", "n": Vow.number(id, "blows", class_id) + 1, "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE, "near_now": r.of(who, FightRecord.Did.NEAR) if r != null else 0,
 		"given": r.given(who) if r != null else 0, "share": Vow.part(id, r, who) if r != null else 0})})
 
@@ -1000,6 +1019,7 @@ const LEADER_EARTH: String = "땅을 입힌 무기는 지도자에게 더 셉니
 const LACKS_DODGE: String = "땅의 표시가 다 차면 맞습니다 · 그 전에 {dash} 벗어나세요"
 ## Over his own head, the first time one lies under him (FirstDodge). PROVISIONAL words.
 const GET_OUT: String = "{key} 벗어나세요"
+const FRIEND_SKILL: String = "동료의 스킬에는 다치지 않습니다"  # FriendSkill, the first time one comes down on him
 const NEXT_RELIC_STORED: String = "창고의 성유물을 꺼내 성물 제작대로"
 const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
@@ -1090,6 +1110,7 @@ const LAMPS_TONIGHT: String = "오늘은 마을의 등을 손으로 켜는 날�
 ## The same once the villagers go out too (LampHelp), and what the nearest says on the evening after which they will. PROVISIONAL words.
 const LAMPS_TOGETHER: String = "오늘은 등을 켜는 날이에요. 저녁에 저희도 하나씩 켜러 나갈게요. 나머지를 부탁드려도 될까요?"
 const LAMPS_PROMISE: String = "늘 혼자 도셨지요. 다음부터는 저희도 하나씩 켤게요."
+const LAMPS_PROMISE_ALL: String = "늘 여러분끼리 도셨지요. 다음부터는 저희도 하나씩 켤게요."
 ## A star falls (FallingStar), `way` (px) from the player.
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
 const POT_HANGS: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇, 곁에 {item}"
@@ -1267,6 +1288,8 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 	var words: String = TOLD_FRIEND[note] if not friend.is_empty() and TOLD_FRIEND.has(note) else TOLD[note]
 	if note == NetProtocol.Note.DEN_QUIET and n == 0:
 		words = DENS_QUIET
+	elif note == NetProtocol.Note.SHRINE_CRIES and map == Config.MAP_DUNGEON:
+		words = ALTAR_CRIES
 	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
 		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())], "n": n,
 		"at": bag_where(posmod(n, COMPASS.size()), n / COMPASS.size(), map)})
@@ -1621,8 +1644,10 @@ const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
-## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
+## A shrine was struck: who keep it rise (ShrineWatch; 임시 글); the heretics' altar in the first dungeon.
 const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
+const ALTAR_CRIES: String = "제단이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
+## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
 const PACK_HOWLS: String = "대장이 울부짖습니다 · 뒤에서 무리가 더 옵니다"
 ## It fell: the way to the room its pack came from; one of those rooms purified, and the last of them (Roamers; 임시 글).
 const PACK_DEN: String = "무리의 굴: {at} · 그 방의 바닥을 정화하면 다시 나오지 않습니다"

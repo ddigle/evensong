@@ -398,8 +398,8 @@ extends RefCounted
 ## in its progress and goes on to the next day by its own clock (SessionClient._run_day).
 ## The foes (● spine "형식", the format's row 6). An enemy record is 19 B: the heretic's kind is a byte of its own after the marks
 ## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch), so a kind table may grow past eight; its bit 7 (KIND_LADEN) is
-## the load of the day (HereticSim.laden: a knife's alone, up and no elite, or the batch is refused), its bit 6 (KIND_KEEPER) a small shrine's keeper
-## (HereticSim.keeper: on the surface alone, up, no elite and without a load, or refused). The marks' bits
+## the load of the day (HereticSim.laden: a knife's alone, up and no elite, or the batch is refused), its bit 6 (KIND_KEEPER) a shrine's keeper
+## (HereticSim.keeper: not in the second dungeon, up, no elite and without a load, or refused). The marks' bits
 ## 3-5, where the kind was: MARK_TRICK (an elite with its kind's other trick, HereticSim.trick), MARK_PRAYING (the priest whose prayer runs,
 ## HereticSim.prayer) and MARK_TORCH (it carries a procession's torch, HereticSim.torch). What the first two say more comes after the kind's own tail (EnemyState.more):
 ## of a trick u8 what it is at (TRICK_DOES: the firebomb's ring, the flagellant's oath, the priest's raising, the root under the ground; TRICK_SPENT: the
@@ -666,9 +666,10 @@ const WORLD_ROAD_SIZE: int = 2
 ## message: one past the day's end is read as a way walked to its end (Pilgrim.follow).
 const WORLD_PILGRIM_SIZE: int = 2
 ## And the last two: the evening the village's lamps are lit by hand (u16: LampEvening.word), and by the bit above it (WORLD_HARE) whether the hare lives in the
-## village (LostHare.lives). No value refuses the message: a guest reads the bits he knows.
+## village (LostHare.lives), by the last (WORLD_HELP) whether the villagers go out to the lamps too (LampHelp.goes). No value refuses the message.
 const WORLD_LAMPS_SIZE: int = 2
 const WORLD_HARE: int = 1 << 14
+const WORLD_HELP: int = 1 << 15
 const WORLD_TAIL_SIZE: int = WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE + WORLD_LAMPS_SIZE
 const WORLD_SIZE_MIN: int = WORLD_LANES_AT + 2 + WORLD_TAIL_SIZE
 ## format-29: the last day a world message names (the world file's FOLK has the same end, and WorldProgress.pass_time stays on it).
@@ -730,7 +731,7 @@ const SHOT_EVENTS_MAX: int = 255
 ## PACK_DEN: its leader fell; the middle of the room it came from (each reads the way there from where he is: Main._on_told). DEN_QUIET: that one was
 ## purified; how many are left.
 ## DEER_PASS (DeerHerd): told to those on the surface as they come in, and to who comes there while they cross: the tile they are at.
-## SHRINE_CRIES (ShrineWatch): a small shrine was struck, its tile; said to who is near.
+## SHRINE_CRIES (ShrineWatch): a small shrine or the first dungeon's altar was struck, its first tile; said to who is near.
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT,
 	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE,
@@ -1229,7 +1230,7 @@ class EnemyState:
 		var up: bool = state != HereticSim.State.DEAD
 		if trick and not elite or praying and not (up and kind == HereticSim.PRIEST) or spent and kind != HereticSim.PRIEST \
 				or laden and not (up and kind == HereticSim.KNIFE and not elite) \
-				or keeper and not (up and not elite and not laden and map == Config.MAP_SURFACE):
+				or keeper and not (up and not elite and not laden and map != Config.MAP_DUNGEON2):
 			return false
 		if not does:
 			return true
@@ -1319,6 +1320,8 @@ class WorldState:
 	var lamps: int = 0
 	## The hare lives in the village (LostHare).
 	var hare: bool = false
+	## The villagers go out to the lamps (LampHelp).
+	var help: bool = false
 
 	## How many favours villager `i` of VillagerTalk.IDS has had.
 	func tale_at(i: int) -> int:
@@ -4320,7 +4323,8 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 	at += 1 + tales.size()
 	out.encode_u16(at, progress.road if progress != null else 0)
 	out.encode_u16(at + WORLD_ROAD_SIZE, clampi(set_out, 0, 0xFFFF))
-	out.encode_u16(at + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE, (lamps & (WORLD_HARE - 1)) | (WORLD_HARE if LostHare.lives(progress) else 0))
+	out.encode_u16(at + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE, (lamps & (WORLD_HARE - 1)) | (WORLD_HARE if LostHare.lives(progress) else 0)
+		| (WORLD_HELP if LampHelp.goes(progress) else 0))
 	return out
 
 
@@ -4371,6 +4375,7 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var last: int = bytes.decode_u16(at + villagers + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE)
 	w.lamps = last & (WORLD_HARE - 1)
 	w.hare = (last & WORLD_HARE) != 0
+	w.help = (last & WORLD_HELP) != 0
 	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT | DEFEATED_THIRD)) == 0 and cells \
 		and w.clock < DayClock.cycle() \
 		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \

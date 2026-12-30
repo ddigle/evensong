@@ -17,6 +17,8 @@ const FROM: int = Config.DAY_TICKS - Config.DUSK_TICKS * 3 / 4
 const UNTIL: int = Config.DAY_TICKS
 const REACH: float = 1.7 * Config.TILE
 const SELF_GAP: int = 40
+## IMPL: how far from the tick a villager lights a lamp at the host's word of it may come to be of that (ticks).
+const HEARD_WITHIN: int = 60
 ## PROVISIONAL (by eye): one that is lit comes up within UP ticks to PEAK of its own light and goes back to that within SETTLE; with the last all of them burn
 ## higher once, by WHOLE for WHOLE_TICKS.
 const UP: int = 24
@@ -59,10 +61,9 @@ var total: int = 0
 var fresh: Array[int] = []
 ## Where one was lit by hand and no picture has shown it yet (px; View3D).
 var waves: Array[Vector2] = []
-## The villagers who go out to them this evening, and by which of them a lamp was lit. `alone`: this is no session, where they do not yet (Main says so).
+## The villagers who go out to them this evening, and by which of them a lamp was lit.
 var errands: Array[LampHelp.Errand] = []
 var by: Dictionary[int, StringName] = {}
-var alone: bool = false
 var _day: int = -1
 var _data: WorldData
 var _clock: int = 0
@@ -145,14 +146,13 @@ func step(data: WorldData, day: int, ticks: int, told: int = OWN) -> void:
 		_data = data
 	var were: bool = not posts.is_empty()
 	if told != OWN:
-		_follow(told)
+		_follow(told, ticks)
 	elif not were and ticks >= FROM and not _late and awaits(data, day):
 		posts = posts_of(data)
 		_begin(range(posts.size()).filter(func(i: int) -> bool: return posts[i].stands))
-		if alone:
-			_send(ticks)
+		_send(ticks)
 	if not _late:
-		_help(ticks)
+		_help(ticks, told == OWN)
 		return
 	for n: int in mini((ticks - UNTIL) / SELF_GAP + 1, waiting.size()):
 		if out.has(waiting[n]):
@@ -180,12 +180,14 @@ func _send(ticks: int) -> void:
 		print("EVENSONG_LAMPS villagers=%s" % [", ".join(errands.map(func(e: LampHelp.Errand) -> String: return "%s:%d@%d" % [e.id, e.lamp, e.at]))])
 
 
-## Each villager's lamp as its time comes, if it is still out. With the altar taken from its place they went home.
-func _help(ticks: int) -> void:
+## Each villager's lamp as its time comes, if it is still out (`own`; a guest waits for the host's word). With the altar taken from its place they went home.
+func _help(ticks: int, own: bool) -> void:
 	if errands.is_empty():
 		return
-	if not alone or not LampHelp.at_home(_data):
+	if not LampHelp.at_home(_data):
 		errands.clear()
+		return
+	if not own:
 		return
 	for e: LampHelp.Errand in errands:
 		if e.at <= ticks and out.has(e.lamp):
@@ -194,7 +196,7 @@ func _help(ticks: int) -> void:
 
 
 ## What the host says: which are still to be lit. Those that were lit before this machine heard of the evening are no news.
-func _follow(told: int) -> void:
+func _follow(told: int, ticks: int) -> void:
 	if _data == null:
 		return
 	if (told & ALL_LIT) != 0 and _data.progress != null:
@@ -203,8 +205,12 @@ func _follow(told: int) -> void:
 		posts = posts_of(_data)
 		total = told >> COUNT_AT & COUNT_MASK
 		_begin(range(posts.size()).filter(func(i: int) -> bool: return (told & 1 << i) != 0))
+		errands = LampHelp.errands(_data, _day, posts)
 	for i: int in waiting.duplicate() as Array[int]:
 		if (told & 1 << i) == 0:
+			for e: LampHelp.Errand in errands:
+				if e.lamp == i and absi(ticks - e.at) <= HEARD_WITHIN:
+					by[i] = e.id
 			_by_hand(i)
 
 

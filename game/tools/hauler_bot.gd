@@ -52,6 +52,8 @@ var _t: int = 0
 var _far: int = 0
 var _no_way: bool = false
 var _in: Arena = null
+## Who is there with him from the first on (hauler_crew_bot.gd): the dungeon fills for as many.
+var crew: Array[Player] = []
 
 
 func title() -> String:
@@ -94,11 +96,12 @@ func set_up(a: Arena, p: Player, world_seed: int) -> String:
 	var day: WorldProgress = WorldProgress.new()
 	day.day = world_seed
 	_no_way = Hauler.of_day(a.data.world_seed, a.data.size, day.day) == null
-	a.spawning = not _alone
+	a.spawning = true  # or he does not come either
 	for t: int in FILL_TICKS:
 		if t == FILL_TICKS - 120:
 			a.hauler.give(day)
-		a.step([p] as Array[Player])
+		a.step(crew if not crew.is_empty() else [p] as Array[Player])
+	a.spawning = not _alone
 	if _alone:
 		var others: Array[int] = []
 		for h: HereticSim in a.heretics:

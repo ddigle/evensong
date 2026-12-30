@@ -1056,7 +1056,8 @@ func end_ward(slot: int) -> void:
 
 
 ## M9 review: player slot `slot` left (or a newcomer took it): its ward goes, so do the bursts and zones that followed it (the
-## host ends a zone that follows a player who leaves anyway: ZONE_END), and a bottle following it flies on to its last point.
+## host ends a zone that follows a player who leaves anyway: ZONE_END), a bottle following it flies on to its last point, and its choice skill
+## comes down as nobody's, not the newcomer's.
 func forget_player(slot: int) -> void:
 	end_ward(slot)
 	for id: int in bursts.keys():
@@ -1068,6 +1069,9 @@ func forget_player(slot: int) -> void:
 	for id: int in flasks.keys():
 		if flasks[id].follow == slot:
 			flasks[id].follow = NetProtocol.NO_SLOT
+	for id: int in casts_on:
+		if casts_on[id].owner == slot:
+			casts_on[id].owner = NetProtocol.NO_SLOT
 
 
 ## M11c: a creature batch (or keyframe). False when this map has no creatures (a batch sent before this client went down, overtaking its
@@ -1539,6 +1543,7 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 		s.radius = st.radius
 		s.delay = st.delay
 		s.age = age2
+		s.owner_id = bodies.get(st.owner, 0)
 		arena.strikes.append(s)
 	arena.zones.clear()
 	for id: int in zones.keys():

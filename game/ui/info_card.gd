@@ -559,7 +559,10 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
 	var held: Array = Vow.holding(r.vow, who) if not r.vow.is_empty() and who != null and why.is_empty() else []
-	if not held.is_empty():
+	if Vow.number(r.vow, "bare", class_id) > 0:  # what he wears at the bench he takes off down there
+		c.line(NamesKo.DAY_BARE_WARNS, BAD)
+		c.line(NamesKo.DAY_BARE_BREAKS)
+	elif not held.is_empty():
 		c.line(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(held)}), BAD)
 	if r.moves() and why.is_empty():
 		c.line(NamesKo.move_costs(r))
