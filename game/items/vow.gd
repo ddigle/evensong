@@ -2,7 +2,8 @@ class_name Vow
 extends RefCounted
 ## docs/design/gear-late.md "나": a boss may be called back with one condition on the fight (Config.VOWS, one row of the relic bench each). Kept from its
 ## waking to its fall, the player's silver weapon goes by that deed's name from then on: the name is the character's, not the weapon's, so none is lost with a
-## weapon that breaks. Broken, it is over at once; the boss still waits and pays as any called one, and the next try is the next call's. Nothing here adds
+## weapon that breaks. Broken, it is over at once; the boss still waits and pays as any called one, and the next try is the next call's. The tomb's root is
+## brought back with one too (Config.TOMB_ROOT): kept from the tomb's opening on, in its room (Main._watch_tomb_vow). Nothing here adds
 ## damage or defence. It is this machine's own, in a session too (Main._watch_vow, _watch_vow_in_session, _vow_won): nobody else is told of it. The character
 ## file keeps it (CharacterSave "deeds").
 
@@ -59,7 +60,7 @@ func copy() -> Vow:
 	return v
 
 
-## The boss vow `id` is for (Config.CALL_LEADER; &"" = this build has no such vow).
+## The boss vow `id` is for (Config.CALL_LEADER, CALL_SAINT; TOMB_ROOT: no boss, the tomb's; &"" = this build has no such vow).
 static func boss_of(id: StringName) -> StringName:
 	return Config.VOWS[id]["boss"] if Config.VOWS.has(id) else &""
 

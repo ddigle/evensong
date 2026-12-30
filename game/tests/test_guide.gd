@@ -245,6 +245,15 @@ func _check_tier1_steps() -> void:
 	old_hand.add(Config.BOSS_RELIC, 1)
 	check(Main.next_step(old_hand, true, young, [Crafting.WORKBENCH, Crafting.ANVIL], false, false, false, false, [Crafting.RELIC] as Array[StringName])[1] != NamesKo.NEXT_RAISE,
 		"the relic in the bag and no relic bench: its materials, not the raise")
+	# With the relic, and a relic bench that stands: a workbench or an anvil too many in the bag can wait. Without that bench they cannot.
+	var many: Inventory = Inventory.new()
+	many.add(Config.BOSS_RELIC, 1)
+	for id: StringName in [Crafting.WORKBENCH, Crafting.ANVIL]:
+		many.add(id, 1)
+		check_eq(Main.next_step(many, true, young, [Crafting.RELIC])[1], NamesKo.NEXT_RAISE, "%s too many: the raise all the same" % id)
+	check_eq(Main.next_step(many, true, young, [])[1], NamesKo.NEXT_PLACE_BENCH, "no relic bench yet: the workbench is put down")
+	many.add(&"relic_bench", 1)
+	check_eq(Main.next_step(many, true, young, [Crafting.RELIC])[1], NamesKo.next_place(&"relic_bench", true), "the relic bench taken up again: that one is")
 	progress.raise_altar()
 	check(Main.next_step(inv, true, progress).is_empty(), "tier 1: over (the second entrance's note leads on)")
 	# A workbench in the bag still says to put it down first.
@@ -533,6 +542,35 @@ func _check_weapon_step(inv: Inventory, progress: WorldProgress) -> void:
 	check_eq(Main.lacks(bag), &"armor_t1", "then armour")
 	bag.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
 	check_eq(Main.lacks(bag), &"", "with both: nothing")
+	_check_herbs(bag)
+
+
+## A herbalist goes to the leader with what two of his mists take: the line, up where the herbs grow; and the word after a fall. `bag`: potions and armour.
+func _check_herbs(bag: Inventory) -> void:
+	var herb: StringName = Config.HERBALIST_MATERIAL_ITEM
+	check(Main.LEADER_HERBS == Skills.signature_cost("herbalist") and Main.LEADER_HERBS * 2 < Config.GATHER_ON_GRASS[herb], "one mist, as the words say, and less than half of what a new world has")
+	for c: String in Config.CLASSES:
+		check_eq(Main.herbs_for(c), Main.LEADER_HERBS if c == "herbalist" else 0, "%s's herbs" % c)
+	check_eq(Main.lacks(bag, Main.LEADER_HERBS), herb, "after a fall: the herbs before nothing")
+	var e: Main.Errand = Main.Errand.new()
+	var none: Inventory = Inventory.new()
+	check_eq(Main.leader_step(none, false, e), NamesKo.next_leader(0), "another class: the leader")
+	e.herbs = Main.LEADER_HERBS
+	bag.add(herb, Main.LEADER_HERBS - 1, ItemDB.Grade.FINE)
+	check_eq([Main.leader_step(bag, false, e), e.wants, e.tells], [NamesKo.next_herbs(2, 3), &"", NamesKo.hint_herbs()], "two of any grade: one more")
+	check_eq(Main.leader_step(bag, true, e), NamesKo.next_leader(Main.LEADER_POTIONS), "in his room: no more of it")
+	e.up = false
+	check_eq(Main.leader_step(bag, false, e), NamesKo.next_leader(Main.LEADER_POTIONS), "nor down where none grow")
+	e.up = true
+	e.tells = ""
+	bag.add(herb, 1)
+	check_eq([Main.leader_step(bag, false, e), e.tells], [NamesKo.next_leader(Main.LEADER_POTIONS), ""], "three: the leader")
+	check_eq(Main.lacks(bag, Main.LEADER_HERBS), &"", "and nothing lacks")
+	none.add(herb, Main.LEADER_HERBS + 1)
+	check(Main.sells_for(none, null, Main.LEADER_HERBS) == Shop.pays_for(herb) and Main.sells_for(none) > Main.sells_for(none, null, Main.LEADER_HERBS), "short of money for a potion he is not told to sell them")
+	check(NamesKo.next_herbs(2, 3).contains(NamesKo.skill(Skills.HEALING_MIST)), "the line names what takes them")
+	for words: String in [NamesKo.next_herbs(2, 3), NamesKo.hint_herbs(), NamesKo.hold_out(herb)]:
+		check(not words.contains("{") and UiText.width(words) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' fits (%d px)" % [words, UiText.width(words)])
 
 
 static func station_makes(item: StringName) -> bool:
@@ -815,6 +853,33 @@ static func _copied(bag: Inventory) -> Array[ItemStack]:
 	return out
 
 
+## The leader's relic in the bag of one who never made a station: those that stand here, whoever put them down, are not to be made again.
+func _check_others_stations(main: Main) -> void:
+	var bag: Inventory = main.player.inventory
+	var had: Array[ItemStack] = _copied(bag)
+	var seen: Dictionary = bag.seen.duplicate()
+	var met: Array[StringName] = main._next_met.duplicate()
+	var bench_at: Vector2i = Vector2i(6, 2)
+	bag.clear()
+	bag.seen.clear()
+	main._next_met.clear()
+	main.world.data.set_value(WorldData.Layer.PLACEABLE, bench_at, WorldData.PLACEABLE_WORKBENCH)
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	PM.step_main(main, 1)
+	check(main._standing.has(Crafting.WORKBENCH) and main._standing.has(Crafting.ANVIL) and main._next_met.is_empty(), "setup: both stand, and a newcomer is told of the first things (%s)" % main.hud.next_step)
+	bag.add(Config.BOSS_RELIC, 1)
+	PM.step_main(main, 1)
+	check(main.hud.next_step.size() == 2 and main.hud.next_step[1].contains(NamesKo.item(&"relic_bench")), "with the relic: on to the relic bench (%s)" % main.hud.next_step)
+	main.world.data.set_value(WorldData.Layer.PLACEABLE, bench_at, WorldData.PLACEABLE_NONE)
+	bag.clear()
+	for i: int in had.size():
+		bag.slots[i] = had[i]
+	bag.seen.assign(seen)
+	main._next_met.assign(met)
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	PM.step_main(main, 1)
+
+
 ## The merchant's iron is out: when it comes back, as a host knows and a guest does not; with his weapon got, the leader, and down there he is not called
 ## back, a guest neither, whose merchant is as he left him.
 func _check_sent_down(main: Main) -> void:
@@ -985,6 +1050,7 @@ func _check_next_step_line(main: Main) -> void:
 		"an anvil put down: a better weapon, in the dungeon too")
 	_check_leader_met(main)
 	_check_first_dodge(main)
+	_check_others_stations(main)
 	# loop 12-23: the leader's relic on the ground (the bag was full) is said once, and stays the line until it is taken up.
 	clear_notes(main)
 	var full: Inventory = main.player.inventory

@@ -27,7 +27,7 @@ func _go() -> void:
 		return
 	for e: EditLog.WorldEdit in Tomb.edits(a.tomb.rect, WorldData.PLACEABLE_TOMB_EMPTY):
 		_main.current_world().apply_edit(e)
-	_main.player.aim_sector = Aim.SECTOR_OFFSETS.find(Vector2i(0, -1))
+	_main.player.test_aim = Vector2(0, -36)  # the mouse of a desktop turns the sector
 	await _shot("empty")
 	var inv: Inventory = _main.player.inventory
 	inv.add(&"crystal_fire", 2)

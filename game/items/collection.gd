@@ -14,7 +14,7 @@ extends RefCounted
 ## world, its `seen` history included, does not, ● §4 "새 월드 = 새 컬렉션"), a count of kills, and what the players of a class did (`did`, one line
 ## where it is done; docs/design/life.md 1: a page a class, which only that class fills).
 ##
-## The benefits (Config.COLLECTION_BENEFITS lights each at its count): arrow_damage (the archer's arrows), defence_bonus (everyone's
+## The benefits (Config.COLLECTION_BENEFITS lights each at its count): boon (each class's own; arrow_damage: the archer's arrows), defence_bonus (everyone's
 ## armour defence, also with no armour on), restock_ticks and world_benefit (the merchant, and the flag M12 can read).
 
 ## format-29 (docs/design/format.md, protocol v29 and world format 7): the room a world file and the wire keep for it, whatever the table
@@ -127,11 +127,12 @@ func has(id: StringName) -> bool:
 func register(id: StringName) -> bool:
 	if _done.has(id) or row_of(id).is_empty():
 		return false
-	var were: Array = Config.COLLECTION_BENEFITS.keys().filter(benefit)
+	var all: Array[StringName] = benefits()
+	var were: Array[StringName] = all.filter(benefit)
 	_done[id] = true
 	fresh.append(id)
 	revision += 1
-	for which: StringName in Config.COLLECTION_BENEFITS:
+	for which: StringName in all:
 		if benefit(which) and not were.has(which):
 			lit.append(which)
 	return true
@@ -492,20 +493,37 @@ func progress_of(id: StringName) -> int:
 	return 0
 
 
-## Whether benefit `which` (&"class", &"all", &"world") is lit, and how many entries count for it.
+## Every benefit there is: &"all", &"world" and each class's, by its id.
+static func benefits() -> Array[StringName]:
+	var out: Array[StringName] = [&"all", &"world"]
+	for id: String in Config.CLASSES:
+		out.append(StringName(id))
+	return out
+
+
+## Whether benefit `which` (one of `benefits`) is lit, how many entries that takes, and how many count for it.
 func benefit(which: StringName) -> bool:
-	var at: int = Config.COLLECTION_BENEFITS[which]
-	return counted_for(which) >= at
+	return counted_for(which) >= needed_for(which)
+
+
+static func needed_for(which: StringName) -> int:
+	return Config.COLLECTION_BENEFITS.get(which, Config.COLLECTION_BENEFITS[&"class"])
 
 
 func counted_for(which: StringName) -> int:
-	return page_count(Config.COLLECTION_CLASS) if which == &"class" else count()
+	return count() if which == &"all" or which == &"world" else page_count(String(which))
+
+
+## Whether the class of player `p` has its benefit in the world he is in.
+static func boon(p: Player) -> bool:
+	var c: Collection = of(p.data) if p != null else null
+	return c != null and c.benefit(StringName(p.class_id()))
 
 
 ## Whether the archer's arrows were stronger here once and are not now: any OLD_LIT rows lit them, his page's five do. A row registered then has no count;
 ## one entered since has its whole (_enter), and `told_dimmed` gives these theirs, so that it is told once in a world's life.
 func arrows_dimmed() -> bool:
-	return counts_here and not benefit(&"class") and _uncounted().size() >= OLD_LIT
+	return counts_here and not benefit(StringName(Config.COLLECTION_CLASS)) and _uncounted().size() >= OLD_LIT
 
 
 func told_dimmed() -> void:
@@ -546,10 +564,7 @@ static func arrow_hit(amount: int) -> int:
 ## The damage arrows of player `p` deal, from `amount` (after the tier-1 rule, before the zeal): raised while the class benefit is lit
 ## and `p` is its class. The caller knows it is an arrow (a basic attack of kind ARROW, one of the class's arrow skills).
 static func arrow_damage(amount: int, p: Player) -> int:
-	if p == null or p.class_id() != Config.COLLECTION_CLASS:
-		return amount
-	var c: Collection = of(p.data)
-	return arrow_hit(amount) if c != null and c.benefit(&"class") else amount
+	return arrow_hit(amount) if p != null and p.class_id() == Config.COLLECTION_CLASS and boon(p) else amount
 
 
 ## The armour defence the world `d` belongs to gives everyone (Gear.after_armor adds it to the worn armour's, or to none).

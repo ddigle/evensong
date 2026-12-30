@@ -437,22 +437,28 @@ static func _read_root(bytes: PackedByteArray, root: Dictionary) -> String:
 	return ""
 
 
-## Character file `bytes` without the place and the bag it has in world `world`, all else as it is written there (another build's words too);
+## Character file `bytes` without the place and the bag it has in world `world` and the vow taken there (Vow), all else as it is written there (another build's words too);
 ## empty: it has none there, or it is no character file.
 static func without_world(bytes: PackedByteArray, world: String) -> PackedByteArray:
 	var root: Dictionary = {}
 	if not _read_root(bytes, root).is_empty():
 		return PackedByteArray()
-	var had: int = root.size()
-	for key: String in ["place", "bag"]:
-		var v: Variant = root.get(key, null)
-		if typeof(v) == TYPE_DICTIONARY:
-			var d: Dictionary = v
-			if str(d.get("world", "")) == world:
-				root.erase(key)
-	if root.size() == had:
+	var deeds: Dictionary = root["deeds"] if typeof(root.get("deeds")) == TYPE_DICTIONARY else {}
+	var had: bool = _erase_of(root, "place", world)
+	had = _erase_of(root, "bag", world) or had
+	if _erase_of(deeds, "taken", world):
+		had = true
+		if deeds.is_empty():
+			root.erase("deeds")
+	if not had:
 		return PackedByteArray()
 	return _ascii(JSON.stringify(_ints(root), "\t", false) + "\n").to_ascii_buffer()
+
+
+## Takes `key` out of `from` when it is of world `world`; whether it was.
+static func _erase_of(from: Dictionary, key: String, world: String) -> bool:
+	var v: Dictionary = from[key] if typeof(from.get(key)) == TYPE_DICTIONARY else {}
+	return str(v.get("world", "")) == world and from.erase(key)
 
 
 ## The largest whole number a JSON number holds exactly (2^53).
