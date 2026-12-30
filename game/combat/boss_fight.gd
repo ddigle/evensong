@@ -1868,6 +1868,10 @@ func reset(why: String) -> void:
 		if h.alive():
 			h.pos = off_pillars(data, h.pos)
 			h.home = off_pillars(data, h.home)
+	for p: Player in _players_here():  # who stood or lies on the rubble
+		var beside: Vector2 = off_pillars(data, p.sim_position)
+		if beside != p.sim_position:
+			p.teleport(beside)
 	_quiet()
 	debris.clear()
 	record = null
