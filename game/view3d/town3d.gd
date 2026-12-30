@@ -37,9 +37,9 @@ const NORTH_BACK: float = 1.0
 const LEAF: Vector3 = Vector3(0.25, 0.98, 0.74)
 const DAWN: Color = Color(0.80, 0.76, 0.84)
 ## So much more of the light do people, beasts and things take by day (card.gdshader's folk_lift), and no more than they get at dusk and at night: the day's sun
-## and sky are weighed for the village's own shaders, and white cloth had 0.6 of its paint in the sun, 0.4 under a tree. PROVISIONAL: chosen blind by three,
-## 12-30, of 1 to 1.7 (in the sun 1.7 begins to bleach).
-const DAY_LIFT: float = 1.5
+## and sky are weighed for the village's own shaders, and white cloth had 0.6 of its paint in the sun, 0.4 under a tree. PROVISIONAL: as bright as what three
+## chose blind on 12-30, which was 1.5 with a card's own shadow on it (card.gdshader's BEHIND): without that shadow 1.3 is, over nine places in sun and shade.
+const DAY_LIFT: float = 1.3
 ## The things of their own way (metadata "of").
 const ALTAR: String = "altar_altar"
 const FORGE: String = "build_ev_forge"
