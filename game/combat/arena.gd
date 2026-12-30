@@ -3564,14 +3564,15 @@ func spawn_ok(feet: Vector2, players: Array[Player]) -> bool:
 ## ○ docs/design/foes.md "적이 생기지 않는 곳": no enemy comes up in a shelter somebody closed off, nor on the surface round the lamps of the pilgrims'
 ## road as far as it is lit whole from the altar outward, but for Config.SHELTER_KEEP_SURFACE_TILES round a way down (a shelter's rule): the night begins at the door. (They still walk
 ## there: only the altar's light keeps them out.) Nor on the chapel's floor, whose flock alone gathers there: one standing in it would keep them away; nor in the tomb's
-## room until it is empty.
+## room until it is empty, nor in the altar's while that stands.
 func kept_quiet(feet: Vector2) -> bool:
 	return rooms_hold(feet) or lamps_hold(feet)
 
 
-## The part of kept_quiet that the chapel and the tomb do.
+## The part of kept_quiet that the chapel, the tomb and the heretics' altar do.
 func rooms_hold(feet: Vector2) -> bool:
-	return chapel != null and chapel.floor.has_point(Aim.feet_cell(feet)) or tomb != null and tomb.keeps(data, Aim.feet_cell(feet))
+	var c: Vector2i = Aim.feet_cell(feet)
+	return chapel != null and chapel.floor.has_point(c) or tomb != null and tomb.keeps(data, c) or watch != null and watch.holds(self, c)
 
 
 ## The part of kept_quiet that the players' lamps and shelters do. Slow (a quarter of a millisecond in a dungeon: a room is walked round): not for many places in

@@ -109,6 +109,8 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 		a.procession = Procession.new()
 	if a.map_id != Config.MAP_DUNGEON2:
 		a.watch = ShrineWatch.new()
+	if a.map_id == Config.MAP_DUNGEON:
+		a.watch.floor = QuietRooms.altar(a.data.world_seed, a.data.size, a.map_id)
 	if QuietRooms.AMBUSHES.has(a.map_id):
 		a.ambush = Ambush.new()
 		a.ambush.setup(QuietRooms.ambushes(a.data.world_seed, a.data.size, a.map_id))
