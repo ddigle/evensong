@@ -475,10 +475,63 @@ func _check_main() -> void:
 	main.visit.alone = true
 	_check_errands(main, spend)
 	_check_one_name(main)
+	_check_row(main)
 	Village.new_kind = Village.Kind.NONE
 
 
 ## The farmer and two creatures by him: one name of the three.
+## The row under the next step's line says whose request he has not heard today, where it has nothing else he can act on.
+func _check_row(main: Main) -> void:
+	var p: WorldProgress = main.world_progress()
+	var hour: int = main.day_clock.ticks
+	var farmer: String = NamesKo.villager(&"farmer")
+	var row: Callable = func(wants: StringName = &"", money: int = 0) -> String:
+		main._feast_wait = 0
+		for i: int in 2 * Config.VILLAGER_FADE_TICKS + 2:  # rain on another day, or the other hour: he fades over
+			main.step_folk()
+		main._feast_wait = 0
+		main.step_folk()
+		var e: Main.Errand = main._errand()
+		e.ask(wants, true)
+		var bag: Inventory = main.player.inventory
+		bag.clear()
+		if money > 0:
+			bag.add(ItemDB.MONEY, money)
+		return main._row_under(e)
+	p.served.clear()
+	p.day += 1
+	var asks: String = NamesKo.HINT_ASKS.format({"who": farmer})
+	check_eq(row.call(), asks, "nothing under the line: the farmer's request")
+	main._update_next_step()
+	check_eq(main.hud.next_hint, asks, "and the screen has it")
+	check_eq(row.call(&"potion_healing", 50), asks, "before the advice of the potions")
+	check_eq(row.call(&"ore_iron", 50), NamesKo.HINT_BUY.format({"price": Shop.price_of(&"ore_iron"), "money": 50}), "not before the price of what he needs")
+	var a: Arena = main.arena_here()
+	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(40, 0), HereticSim.KNIFE)
+	h.state = HereticSim.State.CHASE
+	check_eq(row.call(), "", "not with a foe after him")
+	h.state = HereticSim.State.IDLE
+	check_eq(row.call(), asks, "it is gone")
+	main.day_clock.set_ticks(Config.DAY_TICKS + Config.VILLAGER_HOME_TICKS * 3)
+	check_eq(row.call(), "", "nor while the farmer is at home")
+	main.day_clock.set_ticks(hour)
+	check_eq(row.call(), asks, "he is out again")
+	main.visit._told[&"farmer"] = p.day
+	check_eq(row.call(), "", "heard: no more that day")
+	check_eq(row.call(&"potion_healing"), NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_WITHOUT}), "and the potions' advice is back")
+	p.day += 1
+	check_eq(row.call(), asks, "the next day's")
+	p.served.append(&"farmer")
+	check_eq(row.call(), "", "served")
+	p.served.clear()
+	var day: int = p.day
+	p.day = 1
+	check_eq(row.call(), "", "a new world's first day has enough to say")
+	p.day = day
+	for words: String in [NamesKo.HINT_LAMPS] + VillagerTalk.IDS.map(func(id: StringName) -> String: return NamesKo.HINT_ASKS.format({"who": NamesKo.villager(id)})):
+		check(UiText.width(words) + 2 * Hud.NEXT_STEP_PAD <= Config.VIEW_SIZE.x / 2, "'%s' stays in the middle half (%d px)" % [words, UiText.width(words)])
+
+
 func _check_one_name(main: Main) -> void:
 	main.world.data.collection.note_capture(&"lamp_fox")
 	main.world.data.collection.note_capture(&"silver_stag")

@@ -207,6 +207,14 @@ func tags() -> Array[HeadName]:
 	return out
 
 
+## Whether villager `id` lives here by now and is out of doors.
+func outside(id: StringName) -> bool:
+	for i: int in views.size():
+		if is_instance_valid(views[i]) and views[i].id == id:
+			return views[i].visible and _last[i] != null and _last[i].shown >= 1.0
+	return false
+
+
 ## Villager `id`'s name shown in place of the nearest's, as that would be (not while it speaks, nor in the ring), to a player at `player_feet` (world px).
 func name_him(id: StringName, player_feet: Vector2) -> HeadName:
 	for i: int in views.size():
