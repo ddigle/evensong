@@ -16,12 +16,18 @@ const MOST: int = 24
 ## PROVISIONAL (by eye): how light they are beside one that flies, which shines by itself; a foe's darker still, from the moment it stands.
 const MINE: float = 0.85
 const FOES: float = 0.5
-## The player's own in the ground, that has less of a dark line round it to stand out by (stuck.gdshader). By eye on the old floors and the drawn ones.
+## The player's own in the ground, that has less of a dark line round it to stand out by (DARK, FAINT). By eye on the old floors and the drawn ones.
 const MINE_DOWN: float = 1.35
-## How far (px) from its picture's middle toward its point it shows, in a wall and in the ground: the rest is inside. In the ground none of the point is
-## seen: what was left of it made a hammer or a bone of the arrow.
+## How far (px) from its picture's middle toward its point it shows in a wall: the rest is inside.
 const IN_WALL: float = 3.0
-const IN_GROUND: float = 2.4
+## In the ground it has a picture of its own (standing()): the flying one, its point cut off, was taken for a hammer, a bone or an axe. BACK: px from where it
+## goes in to the picture's middle.
+const BACK: float = 8.0
+## It leans one of two ways, for dots that fall clean: two up for one aside, or one for one, and never stands upright (a brush, or a spade). Of each: how many
+## dots of its shaft are seen, and from which of them a barb of two dots grows to each side. The gaps between them say that they are feathers.
+const LEANS: Array[Vector4i] = [Vector4i(16, 9, 11, 13), Vector4i(13, 7, 9, 11)]
+const BARBS_LEFT: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(-2, 0)]
+const BARBS_RIGHT: Array[Array] = [[Vector2i(1, -1), Vector2i(1, -2)], [Vector2i(0, -1), Vector2i(0, -2)]]
 ## PROVISIONAL (by eye): one whose way is over goes on so far (px) and so long (seconds) till it stands, pointing down by so much (radians).
 const FALLS_PX: float = 8.0
 const FALLS: float = 0.1
@@ -30,8 +36,19 @@ const DOWN: float = 0.95
 const TRUNK: float = 4.0
 ## How much higher than it flew (px) one after another stands in a wall: shots along one line do not lie on each other.
 const UNEVEN: Array[float] = [0.0, 2.0, -2.0, 1.0, -1.0]
-const SIDE: float = 17.0  # stuck.gdshader's CELL
-const ENEMY: float = 32.0  # its picture
+const SIDE: float = 27.0  # stuck.gdshader's CELL
+const ENEMY: float = 32.0  # its picture; from STANDS on standing()'s: the player's, then the foes'
+const STANDS: float = 64.0
+const WOOD: Array[Color] = [Color("ce965e"), Color("ae7344")]  # as the flying ones have them: the shaft, and it between the feathers
+const FEATHERS: Array[Color] = [Color("f9edd5"), Color("f1ddb3")]
+const FEATHERS_FOE: Array[Color] = [Color("c42a24"), Color("8f1a1a")]
+const LINE: Color = Color("19100f")
+## How much there is of the dark line round one in the ground, on the side away from the light and on the other: only what one can touch has all of it, all round
+## (eight of eight asked wanted to pick the arrow up), and these are the floor's. PROVISIONAL (by eye), and so is its shade on the ground.
+const DARK: float = 0.7
+const FAINT: float = 0.3
+const HOLE: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1)]
+const SHADE: Array[Vector2i] = [Vector2i(2, 1), Vector2i(3, 1), Vector2i(4, 1), Vector2i(5, 2), Vector2i(6, 2), Vector2i(7, 2)]
 
 class Arrow:
 	extends RefCounted
@@ -48,6 +65,7 @@ class Arrow:
 const NONE: Vector2i = Vector2i(-1, -1)
 
 static var _look: ShaderMaterial
+static var _standing: ImageTexture
 
 var arrows: Array[Arrow] = []
 var debris: Debris3D  # what flies as one stops (null: nothing)
@@ -74,6 +92,7 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 		_look = ShaderMaterial.new()
 		_look.shader = View3D.shader("res://view3d/stuck.gdshader")
 		_look.set_shader_parameter(&"arrows", ShotArt.sheet("arrow"))
+		_look.set_shader_parameter(&"standing", standing())
 		_look.set_shader_parameter(&"enemy", HereticArt.texture(HereticArt.text(HereticArt.fx_row("bolt"), "file")))
 	var q: QuadMesh = QuadMesh.new()
 	q.size = Vector2.ONE * SIDE * Ground3D.PX
@@ -219,13 +238,14 @@ func _free(at: Vector2) -> bool:
 	return _data.in_bounds(c) and not Movement.is_blocked(_data, c)
 
 
-## How `s` lies in the picture (radians, clockwise from the right) `k` (0..1) of the way from its flight to where it stands: along the way it flew, or pointing down.
+## How `s` lies in the picture (radians, clockwise from the right) `k` (0..1) of the way from its flight to where it stands: along the way it flew, or pointing down,
+## as steep as standing() has it, so that the last of its fall is what then stands there.
 static func lies(s: Arrow, k: float) -> float:
 	var flew: float = Ground3D.lies_at(s.way)
 	if s.cell != NONE:
 		return flew
 	var seen: Vector2 = Ground3D.on_screen(s.way) * cos(DOWN) + Vector2(0.0, sin(DOWN) * cos(MapCam.now.angle) / MapCam.now.rise)
-	return lerp_angle(flew, seen.angle(), k)
+	return lerp_angle(flew, _leans(seen).angle(), k)
 
 
 func _lay() -> void:
@@ -236,17 +256,86 @@ func _lay() -> void:
 		var k: float = 1.0 if s.cell != NONE else clampf(age / FALLS, 0.0, 1.0)
 		var angle: float = lies(s, k)
 		var column: int = posmod(roundi(angle / TAU * ShotArt.DIRS), ShotArt.DIRS)
-		if not s.foes:
+		var stands: bool = s.cell == NONE and k >= 1.0
+		var turned: bool = s.foes and not stands
+		if not turned:
 			angle = TAU * column / ShotArt.DIRS
-		var inside: float = IN_WALL if s.cell != NONE else IN_GROUND if k >= 1.0 else SIDE
+		var picture: float = STANDS + column + (ShotArt.DIRS if s.foes else 0) if stands else ENEMY if s.foes else float(column)
 		var at: Vector2 = s.at if s.cell != NONE else s.from.lerp(s.at, k)
 		var high: float = s.high if s.cell != NONE else lerpf(Config.SHOT_DRAW_LIFT_PX, 0.0, k)
 		# its middle: back from where it goes in, along the picture
-		var back: Vector2 = Vector2.from_angle(angle) * (IN_WALL if s.cell != NONE else IN_GROUND * k)
-		var turn: Basis = Basis(Vector3.BACK, -angle) if s.foes else Basis.IDENTITY
+		var back: Vector2 = Vector2.from_angle(angle) * (IN_WALL if s.cell != NONE else BACK * k)
+		var turn: Basis = Basis(Vector3.BACK, -angle) if turned else Basis.IDENTITY
 		var where: Vector3 = _ground.at(at, high * up) + Vector3(-back.x, back.y * up, 0.0) * Ground3D.PX
 		s.place = Transform3D(Basis.from_scale(Vector3(1.0, up, 1.0)) * turn, where)
-		s.look = Color(ENEMY if s.foes else float(column), clampf((stay_of(s) - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE if inside > IN_GROUND else MINE_DOWN, inside)
+		s.look = Color(picture, clampf((stay_of(s) - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE_DOWN if stands else MINE, IN_WALL if s.cell != NONE else SIDE)
 		multimesh.set_instance_transform(i, s.place)
 		multimesh.set_instance_custom_data(i, s.look)
 	multimesh.visible_instance_count = arrows.size()
+
+
+## An arrow in the ground, dot by dot: a column for each of ShotArt.DIRS ways it points, a row for whose it is. Dark round it as DARK
+## says, and at its foot the hole it stands in and its shade.
+static func standing() -> ImageTexture:
+	if _standing != null:
+		return _standing
+	var side: int = int(SIDE)
+	var im: Image = Image.create_empty(side * ShotArt.DIRS, side * 2, false, Image.FORMAT_RGBA8)
+	for k: int in ShotArt.DIRS:
+		var out: Vector2 = -_leans(Vector2.from_angle(TAU * k / ShotArt.DIRS))  # of the ground, as drawn
+		var foot: Vector2i = Vector2i.ONE * (side / 2) + Vector2i((Vector2.from_angle(TAU * k / ShotArt.DIRS) * BACK).round())  # as _lay puts it
+		var flat: bool = absf(out.x) > absf(out.y)
+		var lean: int = 1 if is_equal_approx(absf(out.x), absf(out.y)) else 0
+		var of: Vector4i = LEANS[lean]
+		var dots: Dictionary[Vector2i, int] = {}  # 0, 1: WOOD; 2, 3: the feathers. As if it leant left and stood steep (_turned)
+		for i: int in [of.y, of.z, of.w] as Array[int]:
+			for b: Vector2i in BARBS_LEFT:
+				dots[_shaft(lean, i) + b] = 3
+			for b: Vector2i in BARBS_RIGHT[lean]:
+				dots[_shaft(lean, i) + b] = 2
+		for i: int in of.x:
+			dots[_shaft(lean, i)] = 0 if i < of.y else 1
+		var drawn: Dictionary[Vector2i, int] = {}
+		for d: Vector2i in dots:
+			drawn[foot + _turned(d, out, flat)] = dots[d]
+		var dark: Dictionary[Vector2i, float] = {}
+		for d: Vector2i in SHADE:
+			dark[foot + d] = FAINT
+		for d: Vector2i in drawn:
+			for o: Vector2i in [Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN, Vector2i.RIGHT] as Array[Vector2i]:
+				if Vector2(d + o - foot).dot(out) > -0.6 and (o == Vector2i.DOWN or o == Vector2i.RIGHT or not dark.has(d + o)):
+					dark[d + o] = DARK if o == Vector2i.DOWN or o == Vector2i.RIGHT else FAINT
+		for d: Vector2i in HOLE:
+			dark[foot + d] = DARK
+		for d: Vector2i in dark:
+			_dot(im, k, d, Color(LINE, dark[d]), Color(LINE, dark[d]))
+		for d: Vector2i in drawn:
+			var c: int = drawn[d]
+			_dot(im, k, d, WOOD[c] if c < 2 else FEATHERS[c - 2], WOOD[c] if c < 2 else FEATHERS_FOE[c - 2])
+	_standing = ImageTexture.create_from_image(im)
+	return _standing
+
+
+## The way one in the ground that points `way` in the picture is drawn: two dots for one, or one for one (LEANS), and never straight up or down.
+static func _leans(way: Vector2) -> Vector2:
+	var w: Vector2 = way.abs()
+	var by: Vector2 = Vector2.ONE if minf(w.x, w.y) >= 0.75 * maxf(w.x, w.y) else Vector2(2.0, 1.0) if w.x > w.y else Vector2(1.0, 2.0)
+	return (by * Vector2(-1.0 if way.x < 0.0 else 1.0, -1.0 if way.y < 0.0 else 1.0)).normalized()
+
+
+## Dot `i` of a shaft that leans left by LEANS[`lean`], from where it goes in.
+static func _shaft(lean: int, i: int) -> Vector2i:
+	return Vector2i(-i if lean == 1 else -(i + 1) / 2, -i)
+
+
+## Dot `d` of one that leans left and stands steep, for one whose shaft goes `out` of the ground (`flat`: more aside than up).
+static func _turned(d: Vector2i, out: Vector2, flat: bool) -> Vector2i:
+	var t: Vector2i = Vector2i(d.y, d.x) if flat else d
+	return Vector2i(-t.x if out.x > 0.0 else t.x, -t.y if out.y > 0.0 else t.y)
+
+
+static func _dot(im: Image, column: int, at: Vector2i, mine: Color, foes: Color) -> void:
+	var side: int = int(SIDE)
+	if Rect2i(0, 0, side, side).has_point(at):
+		im.set_pixel(column * side + at.x, at.y, mine)
+		im.set_pixel(column * side + at.x, side + at.y, foes)
