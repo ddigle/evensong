@@ -2,7 +2,7 @@ extends "res://tools/fight_bot.gd"
 ## The last one of a fight who runs for help in the first dungeon (Runner, Config.RUNNER_*): one player alone goes from one heretic to the nearest next for
 ## so many minutes while the dungeon fills by itself, and after whoever runs. He is well again with full bottles when nobody has been after him for five
 ## seconds, and comes in anew when he falls; his gear is mended every minute and there is no boss. (A person digs, loots and rests between: fewer fights an hour.)
-##   godot --headless --path game --script res://tools/runner_bot.gd -- (fight_bot.gd's flags) [--run=on|off] [--minutes=10] [--maps=old|new]
+##   godot --headless --path game --script res://tools/runner_bot.gd -- (fight_bot.gd's flags) [--run=on|off] [--minutes=10]
 ## A line a play: the fights, how often one ran, was caught, came to the other, turned round, how many he called; how often the player fell, and how often
 ## within a minute of a run. (The frame's own "won" says nothing here.)
 
@@ -33,9 +33,6 @@ func own_flag(flag: String, value: String) -> bool:
 		"--minutes":
 			_minutes = value.to_int()
 			return _minutes > 0
-		"--maps":
-			Village.new_kind = Village.Kind.RIVER if value == "new" else Village.Kind.OAK  # a new map brings the wide dungeons
-			return value in ["old", "new"]
 	return false
 
 
