@@ -30,6 +30,8 @@ extends Node2D
 ## ring share it; the fox's tail and lamp reach out beside it). The corpse is the south picture mirrored before it is turned, so the fox's
 ## tail lies behind it and not under it, and what glowed on it has gone dull (DULL).
 
+## One there are only pictures of (LostFawn): no kind of the rules' (Config.CREATURES), the last in each table here.
+const FAWN: StringName = &"fawn"
 ## IMPL: every kind's cell (W x H), as the sheets are packed (fable-creatures prompts.md).
 const CELLS: Dictionary[StringName, Vector2i] = {
 	&"hare": Vector2i(24, 16),
@@ -37,6 +39,7 @@ const CELLS: Dictionary[StringName, Vector2i] = {
 	&"lamp_fox": Vector2i(40, 24),
 	&"silver_stag": Vector2i(32, 36),
 	&"ash_owl": Vector2i(24, 20),
+	FAWN: Vector2i(32, 28),
 }
 ## The rotations sheets: one row, ROTATION_CELLS cells (south, east, north, west).
 const ROTATIONS: Dictionary[StringName, Texture2D] = {
@@ -45,6 +48,7 @@ const ROTATIONS: Dictionary[StringName, Texture2D] = {
 	&"lamp_fox": preload("res://art/fable/lamp_fox_f02_rotations.png"),
 	&"silver_stag": preload("res://art/fable/silver_stag_f02_rotations.png"),
 	&"ash_owl": preload("res://art/fable/ash_owl_f02_rotations.png"),
+	FAWN: preload("res://art/fable/fawn_f02_rotations.png"),
 }
 ## The walk sheets: rows south, east, north (RigData.sheet_row), WALK_FRAMES columns.
 const WALKS: Dictionary[StringName, Texture2D] = {
@@ -53,6 +57,7 @@ const WALKS: Dictionary[StringName, Texture2D] = {
 	&"lamp_fox": preload("res://art/fable/lamp_fox_f02_walk.png"),
 	&"silver_stag": preload("res://art/fable/silver_stag_f02_walk.png"),
 	&"ash_owl": preload("res://art/fable/ash_owl_f02_walk.png"),
+	FAWN: preload("res://art/fable/fawn_f02_walk.png"),
 }
 ## f02: the run (a fleeing creature's bound, the owl's low flight), the walk sheets' rows and columns.
 const RUNS: Dictionary[StringName, Texture2D] = {
@@ -61,6 +66,7 @@ const RUNS: Dictionary[StringName, Texture2D] = {
 	&"lamp_fox": preload("res://art/fable/lamp_fox_f02_run.png"),
 	&"silver_stag": preload("res://art/fable/silver_stag_f02_run.png"),
 	&"ash_owl": preload("res://art/fable/ash_owl_f02_run.png"),
+	FAWN: preload("res://art/fable/fawn_f02_run.png"),
 }
 ## f02: what it does while it stands, the same rows and columns: frame 0 = the standing picture, 1 = a breath, the rest its own (the hare
 ## sniffs, the deer grazes and from behind looks about, the fox's tail sways, the stag paws, the owl blinks); 2 and 5 lead in and out.
@@ -70,6 +76,7 @@ const IDLES: Dictionary[StringName, Texture2D] = {
 	&"lamp_fox": preload("res://art/fable/lamp_fox_f02_idle.png"),
 	&"silver_stag": preload("res://art/fable/silver_stag_f02_idle.png"),
 	&"ash_owl": preload("res://art/fable/ash_owl_f02_idle.png"),
+	FAWN: preload("res://art/fable/fawn_f02_idle.png"),
 }
 ## IMPL (f02): the idle frames in the order they are shown, one every IDLE_STEP_TICKS, round and round (each creature starts elsewhere:
 ## IDLE_ID_STEPS per id); out of breath (CreatureSim.State.REST) it pants: frames 0 and 1 every PANT_STEP_TICKS.
@@ -79,6 +86,7 @@ const IDLE_PLAY: Dictionary[StringName, Array] = {
 	&"lamp_fox": [0, 0, 1, 1, 1, 0, 2, 3, 3, 4, 0, 5, 5, 0, 2, 3, 3, 4, 0, 0, 1, 1, 1, 0, 0, 5],
 	&"silver_stag": [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 2, 3, 4, 5, 2, 3, 4, 5, 1],
 	&"ash_owl": [0, 0, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 1, 1, 1, 0, 0, 2, 0, 3, 4, 3, 4, 1, 5, 1],
+	FAWN: [0, 0, 0, 1, 1, 1, 0, 0, 0, 2, 3, 3, 4, 3, 4, 3, 3, 4, 3, 3, 5, 0, 0, 0, 1, 1],
 }
 const IDLE_STEP_TICKS: int = 12
 const IDLE_ID_STEPS: int = 7
@@ -447,6 +455,8 @@ static func idle_of(c: CreatureSim) -> int:
 		return (c.clock / PANT_STEP_TICKS) % 2
 	var play: Array = IDLE_PLAY[c.kind]
 	var f: int = play[(c.clock / IDLE_STEP_TICKS + c.id * IDLE_ID_STEPS) % play.size()]
+	if c.kind == FAWN and c.facing == RigData.Dir.SOUTH and (f == 3 or f == 4):
+		return 2  # grazing seen from before its back looks like a mushroom's cap
 	return f
 
 

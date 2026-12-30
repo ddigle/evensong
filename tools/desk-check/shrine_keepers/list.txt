@@ -1,0 +1,2 @@
+script|film.gd|--class=paladin --map=new --seed=3 --test-no-creatures --time=day
+script|film.gd|--class=paladin --map=new --seed=3 --test-no-creatures --time=night

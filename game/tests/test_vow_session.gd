@@ -145,6 +145,11 @@ func _check_asked() -> void:
 	_main.close_crafting()
 	_main._watch_firsts()
 	check_eq(_main.hud.held_vow, FEW, "and his gear window knows it, by the host's world")
+	# What breaks one is marked in a session as well, but not for the day's, which nobody looks at there (Main._watch_day_vow).
+	for id: StringName in [IRON, &"ambush_in_iron"] as Array[StringName]:
+		_main.vow.take(id, _main._vow_world())
+		_main._watch_firsts()
+		check_eq(_main.hud.vow_mark(ItemStack.new(&"armor_t2", 1, 0)), NamesKo.VOW_CARRIED if id == IRON else "", "%s: silver, in a session" % id)
 	_main.vow.drop()
 	_takes(ASIDE)
 	_main.vow.drop()
@@ -308,7 +313,7 @@ func _check_absent() -> void:
 func _check_saint() -> void:
 	var share: int = Vow.share(NIGHT, 2)
 	check(share == BossSim.hp_of(BossSim.SAINT, 2) / 4 and share != Vow.share(FEW, 2), "a part of the saint")
-	var told: String = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held([&"armor_t2", 0])})
+	var told: String = NamesKo.would_break([&"armor_t2", 0])
 	for row: Array in [[NIGHT, "", ""], [NIGHT, "late", "ticks"], [DRY, "", ""], [DRY, "bottle", "drank"], [DRY, "before", ""], [DRY, "buff", "held"], [DRY, "mate", ""], [IRON, "", ""],
 			[IRON, "silver", "held"], [IRON, "put away", ""], [IRON, "bottle", ""], [IRON, "picked up", "held"]]:
 		var id: StringName = row[0]
