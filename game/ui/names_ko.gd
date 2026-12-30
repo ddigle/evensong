@@ -155,7 +155,7 @@ const ENTRIES: Dictionary[StringName, String] = {
 }
 const PAGE_ALL: String = "공용"
 ## The captured creatures that live in the altar's light (VillageBeasts).
-const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
+const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미", &"hare": "토끼"}
 const STROKE: String = "쓰다듬기"
 ## F at the smith's new grindstone (VillageTales): with what is in hand, and when it has nothing to do for that. PROVISIONAL words.
 const HONE: String = "손질하기 · {item}"
@@ -175,6 +175,12 @@ const BOARD_PAYS: String = "은화 {money}닢"
 const BOARD_HOW: String = "찾아가서 건네주세요"
 const BOARD_POT: String = "저녁에 냄비가 걸립니다"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
+## The hare in the first dungeon (LostHare): it comes after him, falls behind, was left there, came up with him. PROVISIONAL words.
+const HARE_COMES: String = "토끼가 따라옵니다 · 걸음이 느리니 계단까지 함께 가세요"
+const HARE_LOST: String = "토끼가 뒤처져서 기다립니다"
+const HARE_LEFT: String = "토끼를 두고 왔습니다 · 던전에서 다시 기다립니다"
+const HARE_CAME: String = "토끼가 마을로 뛰어갑니다 · 농부의 밭 곁에 삽니다"
+const HARE_CAME_BARE: String = "토끼가 제단 쪽으로 뛰어갑니다 · 그 곁에 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
 	"hunt": "들에서 한 마리를 사냥합니다. 누가 잡아도 됩니다.",
@@ -2025,12 +2031,15 @@ const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
 		["순례길에 등불이 섰던데요. 멀리서도 길이 보이니 마음이 놓입니다.", &"road"],
 		["풀밭에 버섯이 둥글게 돋았더군요. 안개 낀 아침에나 보는 거예요.", &"ring"],
 		["익은 작물이 밭에 남아 있던데요. 이제 거두셔도 됩니다.", &"ripe"],
+		["밭에 오던 토끼 한 마리가 던전으로 뛰어 들어갔어요. 겁이 많아서 혼자서는 못 나올 텐데요.", &"hare_gone"],
+		["토끼가 돌아왔더군요. 밭 곁에 앉아서 제가 일하는 걸 빤히 봅니다.", &"hare"],
 	],
 	&"innkeeper": [
 		["등불 여우가 밤새 꼬리를 밝히고 있어요. 등불 하나는 덜 걸어도 되겠어요.", &"lamp_fox"],
 		["재 올빼미는 낮에 졸고 밤에만 눈을 떠요. 새벽까지 깨어 있는 손님이 하나 늘었네요.", &"ash_owl"],
 		["순례자가 등불을 보고 찾아온다지요. 따뜻한 물이라도 데워 둘까 봐요.", &"road"],
 		["바깥에 벽을 두르고 불을 켠 방이 생겼다면서요? 그 정도면 여관이지요.", &"shelter"],
+		["밭 곁의 토끼 보셨어요? 쓰다듬어 주면 한 바퀴를 뛰어요.", &"hare"],
 	],
 	&"smith": [
 		["순례길에 등불 기둥을 세우셨더군요. 이제 손이 제법 여무셨습니다.", &"road"],

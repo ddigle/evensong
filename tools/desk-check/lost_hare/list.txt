@@ -1,0 +1,2 @@
+script|film.gd|--map=new --seed=8 --test-hare --time=night --test-no-spawns
+script|film.gd|--map=new --seed=8 --test-hare=home --time=300 --test-no-creatures
