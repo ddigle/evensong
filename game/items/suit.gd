@@ -45,13 +45,19 @@ static func place_of(id: StringName, class_id: String) -> int:
 	return WEAPON if Gear.base(id) == Combat.class_weapon(class_id) else -1
 
 
-## The slot of `inv` with the weapon that would be changed (-1: none): the one in hand, else the first of the hotbar, else of the bag. A broken one too.
-static func weapon_slot(inv: Inventory, class_id: String) -> int:
+## The slot of `inv` with the weapon that would be changed for `there` (-1: none): the one in hand, else the first of the hotbar, else of the bag. A broken
+## one too. One of the very kind that lies there only if he has no other: of two silver swords and an iron one the iron goes back, whatever is in his hand.
+static func weapon_slot(inv: Inventory, class_id: String, there: ItemStack = null) -> int:
+	var alike: int = -1
 	for i: int in [inv.selected] + range(inv.size()):
 		var s: ItemStack = inv.stack_at(i)
-		if s != null and place_of(s.id, class_id) == WEAPON:
+		if s == null or place_of(s.id, class_id) != WEAPON:
+			continue
+		if there == null or s.id != there.id:
 			return i
-	return -1
+		if alike < 0:
+			alike = i
+	return alike
 
 
 ## What `inv` has at `place` (null: nothing).
@@ -200,7 +206,7 @@ static func change(chest: WorldData.Chest, inv: Inventory, class_id: String, ask
 	if turns.is_empty():
 		out.why = WHY_NOTHING
 		return out
-	var hold: int = weapon_slot(inv, class_id)
+	var hold: int = weapon_slot(inv, class_id, chest.slots[turns[WEAPON]]) if turns.has(WEAPON) else -1
 	if turns.has(WEAPON) and hold < 0:
 		hold = inv.selected if inv.is_empty_slot(inv.selected) else inv.slots.find(null)
 		if hold < 0:

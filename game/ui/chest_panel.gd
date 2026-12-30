@@ -86,9 +86,12 @@ func suit_height() -> int:
 	return Hud.SLOT + 3 + (UiText.LINE if suit_plain() else 0)
 
 
-## Whether the set in the chest is the one for the vow that wants plain gear.
+## Whether the set in the chest is the one for the vow that wants plain gear: a weapon and a coat at least, for a lone iron hat is no set to fight in.
 func suit_plain() -> bool:
-	return plain_wanted and suit_pieces().values().all(func(s: ItemStack) -> bool: return Gear.tier(s.id) < 2)
+	if not plain_wanted:
+		return false
+	var there: Dictionary[int, ItemStack] = suit_pieces()
+	return there.has(Suit.WEAPON) and there.has(Gear.PART_TOP + 1) and there.values().all(func(s: ItemStack) -> bool: return Gear.tier(s.id) < 2)
 
 
 ## What the line says of how worn the set is ("": nothing to say): at its last quarter or broken, as the bag's blink has it.
