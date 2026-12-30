@@ -1,0 +1,2 @@
+shot|leader|--map=new --seed=9 --time=9000 --class=paladin --test-gear=vow --test-altar-tier=2 --test-no-creatures --weather=clear
+shot|saint|--map=new --seed=9 --time=9000 --class=paladin --test-gear=vow_saint --test-altar-tier=2 --test-no-creatures --weather=clear

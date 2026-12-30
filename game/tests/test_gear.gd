@@ -875,11 +875,13 @@ func _check_repair_on(r: Crafting.Recipe) -> void:
 	var whole: Inventory = Crafting.copy_of(inv)
 	whole.remove(2, whole.count_of(&"ingot_iron"))
 	check_eq(Crafting.refusal(r, "cleric", whole), Crafting.WHY_NOTHING_TO_REPAIR, "nor with the last ingot spent: not that it is missing")
+	check(CraftingPanel.short_of(r, "cleric", whole).is_empty(), "nor does its row send him for ingots")
 	inv.stack_at(0).durability = 5
 	inv.remove(2, 2)
 	check_eq(inv.count_of(&"ingot_iron"), 1, "one ingot left")
 	var one_before: String = inv.describe()
 	check_eq(Crafting.refusal(r, "cleric", inv), Crafting.WHY_MISSING, "one ingot: missing inputs (the cost is two)")
+	check_eq(CraftingPanel.short_of(r, "cleric", inv), r.inputs, "and its row says which it is")
 	check_eq(Crafting.craft(r, "cleric", inv).why, Crafting.WHY_MISSING, "one ingot: the repair refused")
 	check(inv.describe() == one_before and inv.stack_at(0).durability == 5, "the sword still worn, the ingot kept")
 	check(inv.stack_at(2) != null and inv.stack_at(2).id == &"ingot_iron", "(the ingot in slot 3)")
@@ -1563,20 +1565,20 @@ func _check_worn_panel(main: Main) -> void:
 	check(WornPanel.said(p, inv.stack_at(1)).ends_with("내구 43/120"), "the weapon's line: %s" % WornPanel.said(p, inv.stack_at(1)))
 	var said: Callable = func() -> String: return "\n".join((WornPanel.rows(p) + WornPanel.death_rows(p, WornPanel.weapon(p))).map(func(row: Array) -> String: return row[0]))
 	var text: String = said.call()
-	check(text.contains("맞으면 이단의 칼 12→%d" % (9 - shared)) and not text.contains(NamesKo.WORN_HALF), "iron, a knife: %s" % text)
+	check(text.contains("적의 칼에 맞으면 피해 12→%d" % (9 - shared)) and not text.contains(NamesKo.WORN_HALF), "iron, a knife: %s" % text)
 	inv.wear(ItemStack.new(&"hat_t1", 1, 0))
 	text = said.call()
-	check(text.contains("맞으면 이단의 칼 12→%d" % (8 - shared)), "and its hat: %s" % text)
+	check(text.contains("적의 칼에 맞으면 피해 12→%d" % (8 - shared)), "and its hat: %s" % text)
 	check(text.replace("\n", " ").contains("쓰러지면 %s" % NamesKo.item(better)), "a death wears the weapon that fights: %s" % text)
 	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
 	inv.wear(ItemStack.new(&"hat_t2_ice", 1, 0))
 	text = said.call()
-	check(text.contains("맞으면 ") and not text.contains("맞으면 석궁"), "'when struck' before the first of them alone: %s" % text)
+	check(text.contains("칼에 맞으면 ") and not text.contains("화살에 맞으면"), "'when struck' before the first of them alone: %s" % text)
 	for of: StringName in Element.ALL:
 		inv.armor = ItemStack.new(Element.variant(&"armor_t2", of), 1, 0)
 		check(WornPanel.rows(p).all(func(row: Array) -> bool: return UiText.width(str(row[0])) <= WornPanel.WIDTH - 2 * WornPanel.PAD - InfoCard.RIM), "%s: in the panel's width" % of)
 	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
-	check(text.contains("석궁 10→5 (얼음 +%d, 절반)" % Config.ELEMENT_ICE_SHOT_DEFENCE), "silver and ice, a bolt: what ice adds, and the half: %s" % text)
+	check(text.contains("화살 10→5 (얼음 +%d, 절반)" % Config.ELEMENT_ICE_SHOT_DEFENCE), "silver and ice, a bolt: what ice adds, and the half: %s" % text)
 	# The numbers add up with the collection lit too: 4 of iron (its hat 1), 1 of the collection, 2 of earth (the hat's) on the knife's line.
 	var col_was: Collection = p.data.collection
 	p.data.collection = Collection.new()
@@ -1584,7 +1586,7 @@ func _check_worn_panel(main: Main) -> void:
 	inv.armor = ItemStack.new(&"armor_t1", 1, 0)
 	inv.wear(ItemStack.new(&"hat_t1_earth", 1, 0))
 	text = said.call()
-	check(text.contains(NamesKo.worn_sum(4, 1)) and text.contains("이단의 칼 12→6 (땅 +2, 절반)") and text.contains("석궁 10→5"), "iron, earth, the collection: %s" % text)
+	check(text.contains(NamesKo.worn_sum(4, 1)) and text.contains("적의 칼 12→6 (땅 +2, 절반)") and text.contains("화살 10→5"), "iron, earth, the collection: %s" % text)
 	p.data.collection = col_was
 	# The iron sword in the bag alone, a torch in hand: the panel shows what a death wears; the first sword in hand beside it, the death's line says which.
 	inv.armor = null
@@ -1605,7 +1607,7 @@ func _check_worn_panel(main: Main) -> void:
 	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
 	inv.armor.durability = 0
 	text = said.call()
-	check(text.contains("이단의 칼 12→%d" % (12 - shared)), "broken it takes nothing off: %s" % text)
+	check(text.contains("적의 칼에 맞으면 피해 " + ("12\n" if shared == 0 else "12→%d" % (12 - shared))), "broken it takes nothing off: %s" % text)
 	# Its lines are the hit's own numbers.
 	inv.armor = ItemStack.new(&"armor_t2_earth", 1, 0)
 	p.vitals.hp = Config.PLAYER_HP_MAX
@@ -1614,7 +1616,7 @@ func _check_worn_panel(main: Main) -> void:
 	var whole: PlayerSim = p.to_sim()
 	p.take_hit(Config.HERETIC_DAMAGE, true, false, Element.Hit.BLOW)
 	text = said.call()
-	check(text.contains("이단의 칼 12→%d" % (hp - p.vitals.hp)), "as a real knife lands: %s" % text)
+	check(text.contains("적의 칼") and text.contains(" 12→%d" % (hp - p.vitals.hp)), "as a real knife lands: %s" % text)
 	p.load_sim(whole)
 	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0)
 	inv.wear(ItemStack.new(&"hat_t2_ice", 1, 0))
@@ -1622,7 +1624,7 @@ func _check_worn_panel(main: Main) -> void:
 	var bolt: int = Config.HERETIC_KINDS[&"crossbow"]["damage"]
 	p.take_hit(bolt, true, false, Element.Hit.SHOT)
 	text = said.call()
-	check(p.vitals.hp < Config.PLAYER_HP_MAX and text.contains("석궁 %d→%d" % [bolt, Config.PLAYER_HP_MAX - p.vitals.hp]), "and a real bolt: %s" % text)
+	check(p.vitals.hp < Config.PLAYER_HP_MAX and text.contains("화살 %d→%d" % [bolt, Config.PLAYER_HP_MAX - p.vitals.hp]), "and a real bolt: %s" % text)
 	p.load_sim(whole)
 	# Not beside another window or under a skill's card.
 	for panel: CanvasItem in [hud.shop, hud.chest, hud.collection] as Array[CanvasItem]:
