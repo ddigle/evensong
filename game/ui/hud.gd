@@ -460,19 +460,20 @@ func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
 	_say_refused(NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else ""))
 
 
-func _say_refused(text: String) -> void:
-	Sfx.refuse()
+func _say_refused(text: String, knock: bool = true) -> void:
+	if knock:
+		Sfx.refuse()
 	_skill_text = text
 	_skill_text_refused = true
 	_skill_text_until = Time.get_ticks_msec() + SKILL_REFUSED_MS
 
 
-## Space without the stamina for it: the same line, and a frame round the stamina bar as long as it.
+## Space without the stamina for it: the same line, and a frame round the stamina bar as long as it. It knocks once while they stand: Space is hammered.
 var _breathless_until: int = 0
 
 
 func _on_dash_refused() -> void:
-	_say_refused(NamesKo.DASH_REFUSED)
+	_say_refused(NamesKo.DASH_REFUSED, Time.get_ticks_msec() >= _breathless_until)
 	_breathless_until = _skill_text_until
 
 
@@ -2790,7 +2791,7 @@ func _draw_vitals() -> void:
 		var help: String = down_help()
 		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
 		var top: int = DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0)  # the notes stand under it (notes_at)
-		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)
+		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.down(player.felled_by, down_seconds(v)), UiText.INK, 1)
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
 		var risen: float = maxf(float(v.revive_ticks) / Config.REVIVE_TICKS, raising)

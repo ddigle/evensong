@@ -1065,6 +1065,9 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	if events == 0:
 		return 0
 	blows_taken += 1
+	_dealt = amount
+	if events & PlayerSim.DOWNED:
+		felled_by = &""
 	ward_saved += saved
 	if armored and gear_on:
 		Gear.wear_armor(inventory)
@@ -1307,11 +1310,52 @@ func show_head_name(name_text: String, near: bool, ink: Color = UiText.INK) -> v
 	head_name.show_name(name_text, near, ink)
 
 
+## What put him down last (struck_by, NamesKo.FELLED_BY; &"": not known, as on a guest's machine).
+var felled_by: StringName = &""
+## PROVISIONAL (docs/design/combat.md): what took the most in so many ticks before he fell is what put him down, not the last scratch.
+const FELLED_TICKS: int = 3 * 60
+var _blows: Array[Blow] = []  # of the last FELLED_TICKS, the oldest first
+var _dealt: int = 0  # by the last take_hit that landed
+var _clock: int = 0
+
+
+class Blow:
+	extends RefCounted
+	var what: StringName
+	var amount: int
+	var at: int
+
+	func _init(p_what: StringName, p_amount: int, p_at: int) -> void:
+		what = p_what
+		amount = p_amount
+		at = p_at
+
+
+## Whoever struck him says with `what` (NamesKo.FELLED_BY), once take_hit is back with `ev`.
+func struck_by(what: StringName, ev: int) -> void:
+	if ev & PlayerSim.HURT == 0:
+		return
+	while not _blows.is_empty() and _clock - _blows[0].at > FELLED_TICKS:
+		_blows.pop_front()
+	_blows.append(Blow.new(what, _dealt, _clock))
+	if ev & PlayerSim.DOWNED == 0:
+		return
+	var of: Dictionary[StringName, int] = {}
+	for b: Blow in _blows:
+		of[b.what] = of.get(b.what, 0) + b.amount
+	felled_by = what
+	for k: StringName in of:
+		if of[k] > of[felled_by]:
+			felled_by = k
+	_blows.clear()
+
+
 ## Start of a simulation tick (every physics tick, before anything steps this player; code that
 ## drives a player outside the tree calls it itself). Whatever moves the player during the tick is
 ## drawn from here.
 func begin_tick() -> void:
 	tick_from = sim_position
+	_clock += 1
 
 
 ## One simulation tick with an 8-way input (-1/0/1 per axis) and nothing else (the M1 frame: no

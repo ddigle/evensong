@@ -1655,6 +1655,7 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 				count("player_hits_dodged")
 				if near_miss(p) and stun_heretic(h, Config.NEAR_MISS_STUN_TICKS):
 					add_burst(BurstKind.DAZE, h.pos, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, p.get_instance_id())
+			p.struck_by(h.kind, ev)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 
@@ -4418,6 +4419,7 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 			if not Combat.ground_clear(data, h.pos, p.sim_position):
 				continue  # behind a village's thin fence (whole tiles keep them farther apart): it runs on, into the fence
 			var ev: int = p.take_hit(h.num_i("damage"), true, false, Element.Hit.BLOW, p.sim_position - h.attack_dir * Config.TILE)
+			p.struck_by(h.kind, ev)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 			if ev & PlayerSim.HURT:
@@ -4711,6 +4713,7 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 			count(key)
 		else:
 			count("player_hits_dodged")
+		p.struck_by(StringName(key), ev)
 		if ev & PlayerSim.DOWNED:
 			count("downed")
 
@@ -4747,6 +4750,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 				continue  # 2-3 review: a player inside the light is safe from a bolt still outside it (like the knife, the charge, the fire)
 			var ev: int = p.take_hit(b.damage, true, false, Element.Hit.SHOT, p.sim_position - b.dir * Config.TILE)
+			p.struck_by(HereticSim.ROOT if b in spits else HereticSim.CROSSBOW, ev)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 			if ev & PlayerSim.HURT:
