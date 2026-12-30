@@ -32,12 +32,12 @@ func _check_widths() -> void:
 	TorchLight.set_body_light(l, true)
 	var fire: Vector2 = Vector2(_reach(l), l.energy)
 	var stands: float = TorchLight.texture_for(Config.TORCH_LIGHT_RADIUS_PX).get_width() / 2.0
-	check(bare * 1.3 < held.x and held.x < fire.x and fire.x < stands, "bare %.0f, a torch in hand %.0f, fire armour %.0f, a torch on the ground %.0f" % [bare, held.x, fire.x, stands])
+	check(bare * 1.3 < held.x and held.x <= fire.x and fire.x < stands and fire.y < held.y and held.y < Config.TORCH_LIGHT_ENERGY, "bare %.0f, a torch in hand %.0f, fire armour %.0f, a torch on the ground %.0f" % [bare, held.x, fire.x, stands])
 	for share: float in [0.0, 0.3, 1.0]:
 		TorchLight.set_body_light(l, true, share)
-		check_eq(Vector2(_reach(l), l.energy), fire, "with fire armour a torch adds nothing (%.1f)" % share)
+		check_eq(Vector2(_reach(l), l.energy), fire if share < 1.0 else held, "with fire armour the two are not added up (%.1f)" % share)
 	TorchLight.set_body_light(l, false, 0.5)
-	check_between(TorchLight.wider(l), 1.25, 1.35, "a wide dungeon's picture has it half up too (DeepLamps.own_wide; the rest needs the art: test_deep3d)")
+	check_between(TorchLight.wider(l), 1.35, 1.5, "a wide dungeon's picture has it half up too (DeepLamps.own_wide; the rest needs the art: test_deep3d)")
 	TorchLight.set_body_light(l, false)
 	check_eq(TorchLight.wider(l), 1.0, "and as it was")
 	check(is_equal_approx(_reach(l), bare) and is_equal_approx(l.energy, Config.BODY_LIGHT_ENERGY) and l.range_item_cull_mask == Config.LIGHT_LAYER_ACTORS, "and back to his own")

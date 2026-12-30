@@ -67,7 +67,7 @@ func _check_reach() -> void:
 
 ## What is seen of it: a friend's starts with his arm (late) and is down at the same tick; it waits for the torch the host puts there, not for ever.
 func _check_flight() -> void:
-	var w: GameWorld = _world(Config.MAP_SURFACE, false)
+	var w: GameWorld = _world(Config.MAP_SURFACE, true)
 	var from: Vector2 = Combat.body_point(w.data.altar_center_px() + Vector2(0, 80))
 	var to: Vector2i = Aim.cell_of(from) + Vector2i(5, 0)
 	var n: int = TorchThrow.ticks_to(from, to)
@@ -230,8 +230,8 @@ func _check_host_throws() -> void:
 	_hear("guest", c.s)
 	press(r, _far_click(TorchThrow.middle(to)))
 	_tick(r, 90)
-	check(seen["host"].size() == 1 and seen["host"][0][3] == true, "the host's own")
-	check(seen["guest"].size() == 1 and seen["guest"][0][2] == to and seen["guest"][0][3] == false, "his guest sees it")
+	check_eq(seen["host"].map(func(e: Array) -> Array: return e.slice(2, 4)), [[to, true]], "the host's own")
+	check_eq(seen["guest"].map(func(e: Array) -> Array: return e.slice(2, 4)), [[to, false]], "his guest sees it")
 	check_eq([hp.inventory.count_of(TORCH), r.surface.data.get_value(WorldData.Layer.PLACEABLE, to), c.surface.data.get_value(WorldData.Layer.PLACEABLE, to)],
 		[had - 1, WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_TORCH], "one used, it stands for both")
 	# not far: beside him it goes down as ever
@@ -264,7 +264,7 @@ func _check_landing() -> void:
 			r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, to, Walls.pack(Walls.KIND_ROCK, 0)), Config.MAP_SURFACE)
 		if how == "taken_left":
 			c.ticking = false
-			r.host.drop_client(101) if r.host.has_method(&"drop_client") else r.s.remove_member(m.slot)
+			r.host.on_peer_disconnected(101)
 		r.host.land_torches()
 		check(r.host.torches.is_empty(), "%s: none is in the air" % how)
 		var lies: int = 0
