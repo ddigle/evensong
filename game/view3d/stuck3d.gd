@@ -3,7 +3,8 @@ extends MultiMeshInstance3D
 ## View only: an arrow that met a wall, a tree or a pillar stays in it a while, and one that flew its whole way stands in the ground: the fight leaves its
 ## traces, and he sees by them where he shot past (docs/design/combat.md, "박힌 화살"). The crossbows' too, darker than any that still flies. Nothing else
 ## knows of them: nobody picks one up, none is saved or sent. A guest sees them by the ends of the shots he is told of anyway.
-## All in one draw (stuck.gdshader). What it stood in gone, it goes too.
+## All in one draw (stuck.gdshader). What it stood in gone, it goes too. A warning on the ground lies over them: the flat game's by that shader, a wide
+## dungeon's (DeepWarn) for being drawn after them.
 
 ## PROVISIONAL (to be seen: 4 and 8): how long one stays, the last of it fading (seconds). Static, for the films.
 static var stays: float = 8.0
@@ -22,6 +23,8 @@ const FALLS: float = 0.1
 const DOWN: float = 0.95
 ## A trunk is thinner than its tile: so far (px) from its middle an arrow stands in it.
 const TRUNK: float = 4.0
+## How much higher than it flew (px) one after another stands in a wall: shots along one line do not lie on each other.
+const UNEVEN: Array[float] = [0.0, 2.0, -2.0, 1.0, -1.0]
 const SIDE: float = 17.0  # stuck.gdshader's CELL
 const ENEMY: float = 32.0  # its picture
 
@@ -48,6 +51,7 @@ var _arena: Arena
 var _shots: Dictionary[int, Arena.Shot] = {}
 var _bolts: Dictionary[int, BossFight.Bolt] = {}
 var _clock: float = 0.0
+var _stood: int = 0
 
 
 func _init() -> void:
@@ -122,7 +126,8 @@ func ended(at: Vector2, way: Vector2, why: String, foes: bool) -> void:
 	if why in ["wall", "pillar"]:
 		if not _strikes(s, at):
 			return
-		s.high = Config.SHOT_DRAW_LIFT_PX
+		s.high = Config.SHOT_DRAW_LIFT_PX + UNEVEN[_stood % UNEVEN.size()]
+		_stood += 1
 	elif why == "spent":
 		s.at = at + way * FALLS_PX
 		if not _free(s.at):
@@ -145,7 +150,9 @@ func _strikes(s: Arrow, at: Vector2) -> bool:
 			s.cell = c
 			s.at = at + s.way * px
 			if _data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE:
-				s.at = (Vector2(c) + Vector2(0.5, 0.75)) * Config.TILE - s.way * TRUNK
+				var trunk: Vector2 = (Vector2(c) + Vector2(0.5, 0.75)) * Config.TILE
+				var side: Vector2 = s.way.orthogonal()
+				s.at = trunk - s.way * TRUNK + side * clampf((at - trunk).dot(side), -TRUNK, TRUNK) * 0.75
 			return true
 		if Combat.blocks_line(_data, c):
 			return false

@@ -8,7 +8,7 @@ const float CELL = 17.0;    // px, the instance's side
 const float ENEMY_CELL = 16.0;
 uniform sampler2D arrows : source_color, filter_linear, repeat_disable;
 uniform sampler2D enemy : source_color, filter_linear, repeat_disable;
-uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Flat3D.signs, as crumbs.gdshader has it: they never hide a warning
+uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Flat3D.signs, as crumbs.gdshader has it: none of these hides a warning
 uniform vec2 flat_at;
 uniform vec2 flat_size = vec2(1.0);
 varying vec2 behind;    // px of the floor one sees it before

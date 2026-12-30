@@ -20,6 +20,8 @@ func run() -> Array[String]:
 	_check_not()
 	_check_foes()
 	_check_many()
+	_check_guest()
+	_check_under()
 	return failures
 
 
@@ -61,7 +63,7 @@ func _check_walls() -> void:
 		if not check(_s.arrows.size() == 1 and _s.visible and _s.multimesh.visible_instance_count == 1, "%s: one stands in the wall" % way):
 			continue
 		var s: Stuck3D.Arrow = _s.arrows[0]
-		check(s.cell != Stuck3D.NONE and Combat.blocks_line(_a.data, s.cell) and not s.foes and s.high == Config.SHOT_DRAW_LIFT_PX, "%s: as high as it flew (%s)" % [way, s.cell])
+		check(s.cell != Stuck3D.NONE and Combat.blocks_line(_a.data, s.cell) and not s.foes and absf(s.high - Config.SHOT_DRAW_LIFT_PX) <= 2.0, "%s: as high as it flew (%s)" % [way, s.cell])
 		check((s.at - _p.sim_position).normalized().dot(way) > 0.98, "%s: on that side" % way)
 		check(Aim.cell_of(s.at) == s.cell and Aim.cell_of(s.at - way * 1.5) != s.cell, "%s: at the wall's edge (%s)" % [way, s.at])
 		if way.x != 0.0:
@@ -76,7 +78,7 @@ func _check_walls() -> void:
 	var tree: Vector2i = HERE + Vector2i(4, 0)
 	_a.data.set_value(WorldData.Layer.PLACEABLE, tree, WorldData.PLACEABLE_TREE)
 	_shoot(Vector2(1.0, -0.06))
-	check(_s.arrows.size() == 1 and _s.arrows[0].cell == tree and absf(_s.arrows[0].at.x - (tree.x + 0.5) * Config.TILE) <= Stuck3D.TRUNK + 0.1, "in a tree's trunk")
+	check(_s.arrows.size() == 1 and _s.arrows[0].cell == tree and absf(_s.arrows[0].at.x - (tree.x + 0.5) * Config.TILE) <= Stuck3D.TRUNK + 0.5, "in a tree's trunk")
 
 
 func _check_ground() -> void:
@@ -155,3 +157,79 @@ func _check_many() -> void:
 	_s.follow(_a, null, Stuck3D.FADE + 1.0)
 	check(_s.arrows.is_empty() and not _s.visible, "then they are gone, and nothing is drawn")
 	check(_a.next_id == was and _a.shots.is_empty() and _a.bolts.is_empty(), "the arena has nothing of it")
+
+
+## A guest is told of a shot's start and end as ever, and has the same of it: heard in time, heard late, and not at all before its range was over.
+func _check_guest() -> void:
+	var life: int = Combat.attack_for(&"bow").life_ticks()
+	for how: String in ["in time", "late", "of itself"]:
+		_setup()
+		var nc: NetCombat = NetCombat.new()
+		nc.reset(Config.MAP_DUNGEON, _a.data)
+		nc.local_slot = 2
+		var wall: float = 27.0 * Config.TILE
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.SPAWN
+		e.id = 70
+		e.item = &"bow"
+		e.owner = 2
+		e.tick = 900
+		e.pos = Vector2(wall - 60.0 if how != "of itself" else 15.0 * Config.TILE, HERE.y * Config.TILE + 4.0)
+		e.aim = Combat.aim_code(Vector2.RIGHT)
+		_tell(nc, e)
+		var step: float = Combat.attack_for(&"bow").speed / Config.NET_TICK_RATE
+		var end: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		end.kind = NetProtocol.ShotEvent.Kind.END
+		end.id = 70
+		end.tick = 900 + ceili(60.0 / step)
+		end.pos = Vector2(wall + 1.0, e.pos.y)
+		end.why = NetProtocol.SHOT_STOPS.find("wall")
+		var hears: int = end.tick - 2 if how == "in time" else end.tick + 5
+		for t: int in range(900, 900 + life + 4):
+			if t == hears and how != "of itself":
+				_tell(nc, end)
+			nc.sample(t, 0.0)
+			_s.follow(nc.arena, null, FRAME)
+		if check(_s.arrows.size() == 1, "a guest's, its end heard %s: one stands" % how):
+			var s: Stuck3D.Arrow = _s.arrows[0]
+			if how == "of itself":
+				check(s.cell == Stuck3D.NONE, "in the ground, its way over")
+			else:
+				check(s.cell.x == 27 and absf(s.at.x - wall) <= 1.0, "heard %s: at the wall's edge (%s)" % [how, s.at])
+	# A crossbow's: by the guest's own flight of it, or by the host's word.
+	for told: bool in [false, true]:
+		_setup()
+		var nc: NetCombat = NetCombat.new()
+		nc.reset(Config.MAP_DUNGEON, _a.data)
+		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+		e.kind = NetProtocol.ShotEvent.Kind.FOE_BOLT
+		e.sub = NetProtocol.FoeShot.BOLT
+		e.id = 71
+		e.tick = 900
+		e.pos = Combat.body_point(C.feet(HERE))
+		_tell(nc, e)
+		for t: int in range(900, 1100):
+			if told and t == 905:
+				var end: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+				end.kind = NetProtocol.ShotEvent.Kind.FOE_BOLT_END
+				end.id = 71
+				end.tick = 906
+				end.pos = e.pos + Vector2(12, 0)
+				end.why = NetProtocol.FOE_BOLT_STOPS.find("player")
+				_tell(nc, end)
+			nc.sample(t, 0.0)
+			_s.follow(nc.arena, null, FRAME)
+		check(_s.arrows.is_empty() if told else _s.arrows.size() == 1 and _s.arrows[0].foes and _s.arrows[0].cell.x == 27,
+			"a guest's crossbow bolt %s" % ("that hit somebody leaves nothing" if told else "stays in the wall"))
+
+
+func _tell(nc: NetCombat, e: NetProtocol.ShotEvent) -> void:
+	nc.on_shots(NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_DUNGEON, [e] as Array[NetProtocol.ShotEvent])))
+
+
+## A wide dungeon's warnings are drawn after them and look through none of them.
+func _check_under() -> void:
+	var warn: DeepWarn = DeepWarn.new()
+	check((warn.material_override as ShaderMaterial).render_priority > Stuck3D._look.render_priority and warn.under.render_priority > Stuck3D._look.render_priority
+			and Stuck3D._look.shader.code.contains("depth_draw_never"), "a wide dungeon's warnings lie over them")
+	warn.free()

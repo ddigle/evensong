@@ -135,6 +135,7 @@ func _boss(f: BossFight) -> void:
 	for age: int in SIGNS[-1] + 1:
 		if SIGNS.has(age):
 			await _shot("sign_%s_%d" % [BossSim.ATTACK_NAMES[f.test_attack], age])
+			_say("the warnings are %s" % ("DeepWarn's, %d" % View3D.live.delve.warn.multimesh.visible_instance_count if DeepWarn.tells else "the flat game's"))
 		_main.player.vitals.hp = Config.PLAYER_HP_MAX
 		await physics_frame
 
