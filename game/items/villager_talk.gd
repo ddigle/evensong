@@ -86,6 +86,9 @@ class Visit:
 	var feast: bool = false
 	## The day of the sky (Main.sky_day); below 0: the progress's own.
 	var today: int = -1
+	## Tonight many stars fall, and it is not night yet (StarShower): the farmer has a word for it.
+	var stars_tonight: bool = false
+	var _stars_told: int = -1
 	## The elite of the day, while it is to be found (Main._mark_the_day; null: none).
 	var mark: DayMark.Spot = null
 	var _told: Dictionary[StringName, int] = {}
@@ -284,7 +287,9 @@ class Visit:
 			_told[id] = p.day
 			out.text = asks(id, r)
 			return out
-		out.text = _chapter(id, p)
+		out.text = tells_of_stars(id, p)
+		if out.text.is_empty():
+			out.text = _chapter(id, p)
 		if out.text.is_empty():
 			out.text = _notice(id, p)
 		if not out.text.is_empty():
@@ -298,6 +303,14 @@ class Visit:
 		var from: int = _since.get(id, 0)
 		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky, feast)
 		return out
+
+
+	## What `id` says of tonight's stars: the farmer, once that day, as he says hello or after his request ("": nothing).
+	func tells_of_stars(id: StringName, p: WorldProgress) -> String:
+		if not stars_tonight or id != IDS[0] or _stars_told == _day(p):
+			return ""
+		_stars_told = _day(p)
+		return NamesKo.SHOWER_TONIGHT
 
 
 	## The part of its tale `id` has not told yet ("": none, or they dance).

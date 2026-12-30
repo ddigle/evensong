@@ -165,6 +165,7 @@ var relics: Relics3D  # null on the surface, and where `delve` is not
 var drips: Drips3D  # null on the surface and with `delve`
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
+var shower: Array[Star3D] = []  # on the night many fall (StarShower)
 var road: Road3D  # as well
 var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
@@ -1327,6 +1328,7 @@ func _follow(delta: float) -> void:
 		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta, look.corners(view_px))
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
+		_follow_shower(middle, view_px)
 	if road != null:
 		road.follow(main.road_wanted)
 	if feast != null:
@@ -1476,6 +1478,21 @@ func _mark_lamps() -> void:
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = _mark_color(look)
 	for i: int in range(n, _marks.size()):
 		_marks[i].visible = false
+
+
+## The many stars of one night (Main.shower), each by its own Star3D: the first sets out in the picture.
+func _follow_shower(me: Vector2, view_px: Vector2) -> void:
+	var stars: Array[FallingStar] = main.shower.stars
+	while shower.size() > stars.size():
+		shower[-1].queue_free()
+		shower.pop_back()
+	while shower.size() < stars.size():
+		var s: Star3D = Star3D.new()
+		add_child(s)
+		s.setup(ground, rite)
+		shower.append(s)
+	for i: int in stars.size():
+		shower[i].follow(world.data, stars[i], main.day_clock.ticks, me, view_px if i == 0 else Vector2.ZERO)
 
 
 ## Every player's card takes no more than HERO_MOST of what the lamps give (what stands or hangs there, the way in, the altar, his own light), but all of

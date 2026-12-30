@@ -1,0 +1,3 @@
+script|film.gd|--map=new --seed=8 --test-shower=5 --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --seed=3 --test-shower=5 --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --seed=8 --test-shower=0 --test-no-spawns --test-no-creatures

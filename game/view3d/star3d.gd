@@ -9,6 +9,10 @@ const TRAIL: float = 8.0
 const PAST: float = 26.0
 const LIGHT: float = 7.0
 const BEAM: float = 8.0
+## The first of many (StarShower) sets out in the picture itself, on the side away from where it lands: how far out in it (0 its middle, 1 its edge), and in how
+## many ticks it shines up there.
+const SETS_OUT: float = 0.7
+const SHINES_UP: int = 20
 const HUES: Dictionary[StringName, Color] = {&"crystal_fire": Color(1.0, 0.6, 0.35), &"crystal_ice": Color(0.55, 0.8, 1.0), &"crystal_earth": Color(0.75, 1.0, 0.55)}
 
 var landed: int = 0  # tests
@@ -62,8 +66,9 @@ static func strip(beam: float) -> MeshInstance3D:
 	return n
 
 
-## One frame of star `star` at tick `ticks` of its day; `me`: the player's feet (world px).
-func follow(data: WorldData, star: FallingStar, ticks: int, me: Vector2) -> void:
+## One frame of star `star` at tick `ticks` of its day; `me`: the player's feet (world px). `view`: the picture's size (px) for one that sets out in it (ZERO:
+## it comes from behind him).
+func follow(data: WorldData, star: FallingStar, ticks: int, me: Vector2, view: Vector2 = Vector2.ZERO) -> void:
 	var falls: bool = star.falls(ticks) and star.at.x >= 0 and ticks < star.tick
 	var lies: Vector2i = Vector2i(-1, -1) if falls else star.lies(data, ticks)
 	_trail.visible = falls
@@ -75,20 +80,22 @@ func follow(data: WorldData, star: FallingStar, ticks: int, me: Vector2) -> void
 		if ticks < star.tick or ticks - star.tick >= FallingStar.LATE:
 			_was = ticks
 		return
-	var hue: Color = HUES[FallingStar.crystal(data.world_seed, star.day)]
+	var hue: Color = HUES[star.what(data)]
 	var px: Vector2 = Vector2((star.at if falls else lies) * Config.TILE) + Vector2(8.0, 10.0)
 	_lamp.light_color = hue
 	if falls:
 		var end: Vector3 = _ground.at(px, 4.0)
 		if _from == Vector3.INF:
-			_from = _start(end, _ground.at(me))
+			_from = _start(end, _ground.at(me)) if view == Vector2.ZERO else within(MapCam.now, view, end, _ground.at(me))
 		var at: Vector3 = _from.lerp(end, 1.0 - (star.tick - ticks) / float(FallingStar.FALL_TICKS))
 		var m: ShaderMaterial = _trail.material_override
 		m.set_shader_parameter(&"head", at)
 		m.set_shader_parameter(&"back", (_from - end).normalized() * TRAIL)
 		m.set_shader_parameter(&"hue", hue)
+		var there: float = 1.0 if view == Vector2.ZERO else clampf((ticks - star.tick + FallingStar.FALL_TICKS) / float(SHINES_UP), 0.0, 1.0)
+		m.set_shader_parameter(&"there", there)
 		_lamp.position = at
-		_lamp.light_energy = LIGHT
+		_lamp.light_energy = LIGHT * there
 		_was = ticks
 		return
 	if _was >= 0 and _was < star.tick and ticks - star.tick < FallingStar.LATE:
@@ -113,3 +120,11 @@ static func _start(end: Vector3, me: Vector3) -> Vector3:
 	var far: float = maxf(way.length(), 8.0)
 	var dir: Vector3 = way.normalized() if way.length() > 0.5 else Vector3(-0.8, 0.0, -0.6)
 	return end + dir * (far + PAST) + Vector3(0.0, OVER * (far + PAST) / far, 0.0)
+
+
+## Where one sets out that is to be seen from the first: in the picture of `view` px that camera `look` has of player `me`, away from where it lands (`end`),
+## as high as the others go over him.
+static func within(look: MapCam, view: Vector2, end: Vector3, me: Vector3) -> Vector3:
+	var way: Vector2 = Vector2(end.x - me.x, end.z - me.z)
+	var dir: Vector2 = way.normalized() if way.length() > 0.5 else Vector2(0.8, 0.6)
+	return me + look.over(view, Vector2(-dir.x, dir.y) * SETS_OUT, OVER)
