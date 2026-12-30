@@ -1,0 +1,2 @@
+script|film.gd|--map=new --seed=8 --time=9000 --test-altar-tier=1 --test-hello=innkeeper --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --seed=8 --time=9000 --test-altar-tier=0 --test-hello=farmer --test-no-spawns --test-no-creatures
