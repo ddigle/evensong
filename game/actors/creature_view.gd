@@ -122,6 +122,9 @@ const CORPSE_SORT_PX: int = 1
 ## Heretic.ash. PROVISIONAL (by eye).
 const ASH_TICKS: int = 28
 var ash: float = 0.0
+## Heretic's.
+var data: WorldData
+var _falls: Vector2 = Vector2.ZERO
 ## IMPL (f02): the glow's strength, one step every GLOW_BREATH_TICKS of the creature's clock (a slow breath, never out).
 const GLOW_BREATH: Array[float] = [1.0, 0.94, 0.86, 0.8, 0.86, 0.94]
 const GLOW_BREATH_TICKS: int = 14
@@ -339,10 +342,16 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 		elif lost > 0:
 			Sfx.play(&"hit", c.pos)
 		if lost > 0:
-			_hitstop = Feel.foe_hit(self, c.pos, lost, not c.alive(), Feel.poison_tick(_snd_poisoned or c.poisoned(), lost),
+			var poison: bool = Feel.poison_tick(_snd_poisoned or c.poisoned(), lost)
+			if not c.alive() and not poison:
+				var way: Vector2 = Fall.way(c.pos, c.hurt_by, c.hurt_from, c.facing)
+				_falls = Fall.reach(data, c.pos, way)
+				Fall.shed(self, c.pos, way, false)
+			_hitstop = Feel.foe_hit(self, c.pos, lost, not c.alive(), poison,
 				Feel.BODY_UP, height_of(c.kind) + BAR_GAP + BAR_HEIGHT + 4, false, false, Element.foe_of(c), c.hurt_by, c.hurt_how)
 	elif _snd_id != c.id:
 		_hitstop = 0
+		_falls = Vector2.ZERO
 	_snd_id = c.id
 	_snd_hp = c.hp
 	_snd_alive = c.alive()
@@ -353,6 +362,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	kind = c.kind
 	var feet: Vector2 = c.pos.round()
+	var slid: Vector2 = Vector2.ZERO if c.alive() or _falls == Vector2.ZERO else Fall.gone(_falls, c.state_ticks).round()
 	row = RigData.sheet_row(c.facing)
 	frame = c.frame()
 	running = c.state == CreatureSim.State.FLEE and frame != CreatureSim.STAND
@@ -372,11 +382,11 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	var key: int = row | (frame + 1) << 2 | (idle_frame + 1) << 6 | (1 if running else 0) << 10 \
 		| (1 if RigData.is_mirrored(c.facing) else 0) << 11 | (1 if dead else 0) << 12 | (1 if c.flash_ticks > 0 else 0) << 13 \
 		| ((c.clock / GLOW_BREATH_TICKS) % GLOW_BREATH.size()) << 14 | mask << 17 | (phase + 1) << 21
-	if key == _shown_key and feet == _shown_feet and c.hp == _shown_hp and c.hp_max() == _shown_hp_max and rope == rope_to \
+	if key == _shown_key and feet + slid == _shown_feet and c.hp == _shown_hp and c.hp_max() == _shown_hp_max and rope == rope_to \
 			and kind == _shown_kind:
 		return
 	_shown_key = key
-	_shown_feet = feet
+	_shown_feet = feet + slid
 	_shown_hp = c.hp
 	_shown_hp_max = c.hp_max()
 	_shown_kind = kind
@@ -393,6 +403,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	if dead:
 		position.y = corpse_sort_y(feet)
 		body.position.y += feet.y - position.y  # the picture stays on the feet
+		position += slid
 	body.modulate = Player.HIT_FLASH if c.flash_ticks > 0 else Color.WHITE
 	var shine: Texture2D = null if dead else GLOWS.get(tex)
 	glow.visible = shine != null

@@ -148,6 +148,8 @@ var flash_ticks: int = 0
 enum Struck { BY_HAND, AFAR, CAST }
 var hurt_by: int = -1
 var hurt_how: Struck = Struck.AFAR
+## The middle of what struck it, where that was a circle on the ground (px; INF: whoever struck it): Fall.
+var hurt_from: Vector2 = Vector2.INF
 ## 2-3: its kind (Config.HERETIC_KINDS) and whether it is an elite (saved; 2-4a: and sent, the enemy batch's marks byte).
 var kind: StringName = KNIFE
 var elite: bool = false

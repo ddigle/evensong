@@ -413,6 +413,7 @@ var threat_on: bool = false
 var paladin_stands: bool = false
 ## View only (HereticSim.hurt_how): how the blows of now are struck; whoever strikes with what he holds, or a choice skill, says so and puts it back.
 var striking: HereticSim.Struck = HereticSim.Struck.AFAR
+var striking_from: Vector2 = Vector2.INF  # HereticSim.hurt_from
 ## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
 var foes_met: int = 0
 var bursts: Array[Burst] = []
@@ -1796,6 +1797,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	h.hurt_by = by
 	h.hurt_how = striking
+	h.hurt_from = striking_from
 	count("heretic_hits")
 	if logging:
 		var r: Hit = Hit.new()
@@ -2126,6 +2128,7 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 	casts.note(by, c)
 	var died: bool = herd.hit(c, amount, by)
 	c.hurt_how = striking
+	c.hurt_from = striking_from
 	if logging and amount > 0:  # arrow_on leaves nothing to take of one at its last HP
 		var r: Hit = Hit.new()  # M11c: the host's log and counters (SessionHost._flush_hits)
 		r.creature = c.kind
@@ -2649,6 +2652,7 @@ func in_circle(at: Vector2, radius: float, h: HereticSim) -> bool:
 ## (threat for player `p`). Shows a burst of `kind`. Returns the hits.
 func area_hit(p: Player, at: Vector2, radius: float, damage: int, kind: int) -> int:
 	var n: int = 0
+	striking_from = at
 	for h: HereticSim in heretics:
 		if in_circle(at, radius, h):
 			hit_heretic(h, damage, p.get_instance_id())
@@ -2666,6 +2670,7 @@ func area_hit(p: Player, at: Vector2, radius: float, damage: int, kind: int) -> 
 			Collection.deed(p, &"burst", 1, boss.sim)
 		n += 1
 		foes_met += 1
+	striking_from = Vector2.INF
 	add_burst(kind, at, radius, 0, p.get_instance_id())
 	count("area_hits", n)
 	return n
@@ -2710,6 +2715,7 @@ func _step_strikes() -> void:
 ## stun. Shows the landing's burst (the rain's or the rocks' ring).
 func _land_strike(s: Strike) -> void:
 	s.landed = true
+	striking_from = s.pos
 	for h: HereticSim in heretics:
 		if in_circle(s.pos, s.radius, h):
 			var charging: bool = s.kind == StrikeKind.ROCKS and rocks_daze(h)  # 2-3 R73: before the hit cancels the charge
@@ -2735,6 +2741,7 @@ func _land_strike(s: Strike) -> void:
 		if s.kind == StrikeKind.ROCKS:
 			for i: int in boss.pillars_in_circle(s.pos, s.radius):
 				boss.blow(i, s.owner_id, BossFight.miner_blow(Creatures._player_of(s.owner_id), &""))
+	striking_from = Vector2.INF
 	add_burst(BurstKind.RAIN if s.kind == StrikeKind.ARROWS else BurstKind.ROCKS, s.pos, s.radius, 0, s.owner_id)
 	count("strikes_landed")
 	count("strike_hits", s.hits)

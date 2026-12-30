@@ -1,0 +1,44 @@
+class_name Fall
+extends RefCounted
+## View only: a foe struck down slides a little from the blow that did it (the rules move only one that lives: Arena.knock_heretic). Its body in the
+## rules, what it drops and what it warns of stay where it fell; only its picture goes, over the ground it could have stood on. Told apart by
+## HereticSim's hurt_by and hurt_from; a guest's machine is not told them, so a body may lie up to PX elsewhere there.
+
+## PROVISIONAL (by eye): how far it slides (px: less than the tile what it drops lies on), after how many ticks (Config.HITSTOP_TICKS: first the blow
+## is felt) and for how many (it lies still before its death's frames are over).
+static var px: float = 10.0
+const TICKS: int = 12
+## What does not: grown into the ground, or about to burst where it stands.
+const STAYS: Array[StringName] = [HereticSim.ROOT, HereticSim.BLOATED]
+
+
+## Which way (length 1) one at `at` that looks `facing` (RigData.Dir) falls: from where the blow came (`from`: HereticSim.hurt_from), else from the player
+## who struck (`by`), else backwards. ZERO: nobody struck it (0).
+static func way(at: Vector2, by: int, from: Vector2, facing: int) -> Vector2:
+	if by == 0:
+		return Vector2.ZERO
+	var off: Vector2 = at - from if from.is_finite() else Vector2.ZERO
+	var p: Player = Creatures.player_of(by) if by > 0 else null
+	if off.length() < 1.0 and p != null:
+		off = at - p.sim_position
+	return off.normalized() if off.length() >= 1.0 else -Vector2(PlayerSim.facing_vector(facing)).normalized()
+
+
+## How far from `at` it goes that way in all: to where its feet could not stand (Movement.can_stand), `px` at most.
+static func reach(data: WorldData, at: Vector2, dir: Vector2) -> Vector2:
+	var gone: float = 0.0
+	while data != null and dir != Vector2.ZERO and gone < px and Movement.can_stand(data, at + dir * minf(gone + 1.0, px)):
+		gone = minf(gone + 1.0, px)
+	return dir * gone
+
+
+## How much of `whole` it has gone `ticks` after it died: fast, then slower.
+static func gone(whole: Vector2, ticks: int) -> Vector2:
+	var left: float = 1.0 - clampf(float(ticks - Config.HITSTOP_TICKS) / TICKS, 0.0, 1.0)
+	return whole * (1.0 - left * left)
+
+
+## Bits fly from one that falls at `at` that way: a heretic's (`cloth`) or a creature's.
+static func shed(host: CanvasItem, at: Vector2, dir: Vector2, cloth: bool) -> void:
+	if dir != Vector2.ZERO and View3D.live != null and View3D.live.debris != null and Feel.shown(host):
+		View3D.live.debris.shed(at, dir, cloth)

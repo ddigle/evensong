@@ -503,6 +503,7 @@ func _on_heretic(c: Cast, at: Vector2, h: HereticSim) -> void:
 		Collection.deed_by(c.owner_id, &"root", 1, h)
 	var leaves: bool = h.state == HereticSim.State.RETURN  # the taunt's rule: one that walks home does not turn
 	a.hit_heretic(h, maxi(h.num_i("dig_damage"), c.damage) if digs else c.damage, c.owner_id)
+	h.hurt_from = h.pos - _away(c, at, h.pos) * Config.TILE
 	if not h.alive():
 		return
 	a.shove(h, _away(c, at, h.pos), _throws(c), c.damage, c.owner_id)
@@ -523,6 +524,7 @@ func _on_creature(c: Cast, at: Vector2, q: CreatureSim) -> void:
 		return
 	# R91: the archer's own leave a rare one that a snare could take alive, as his arrows do
 	a.hit_creature(q, Arena.arrow_on(q, c.damage) if c.skill in [Skills.STAR_RAIN, Skills.SPIRIT_HERD] else c.damage, c.owner_id)
+	q.hurt_from = q.pos - _away(c, at, q.pos) * Config.TILE
 	if q.alive():
 		a.shove_creature(q, _away(c, at, q.pos), _throws(c), c.damage, c.owner_id)
 		a.herd.stun(q, Skills.num_i(c.skill, "stun_ticks"))

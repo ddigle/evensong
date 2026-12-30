@@ -39,6 +39,15 @@ const TAKEN_SEC: float = 0.6
 ## PROVISIONAL (by eye): how much dust a dash leaves at a time, and how far apart (px).
 const DASH_DUST: int = 6
 const DASH_GAP: float = 9.0
+## PROVISIONAL (by eye): one struck down throws so many bits (a creature half), from how far up (units), in such colours; of more in one frame (a
+## judgement on a pack), and of more that fly at a time (SHED_SEC s), only so many do: the rest only slide (Fall).
+static var shed_bits: int = 9
+const SHED_UP: float = 0.75
+const SHED_SEC: float = 0.6
+const SHED_AT_ONCE: int = 4
+static var shed_most: int = 8
+const CLOTH: Color = Color(0.56, 0.42, 0.38)
+const FUR: Color = Color(0.72, 0.6, 0.45)
 const DARK: Color = Color(0.3, 0.24, 0.27)  # a shrine's
 const SHRINES: Dictionary[int, int] = {WorldData.PLACEABLE_SHRINE: WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE: WorldData.PLACEABLE_ASH_SHRINE_BROKEN}
 ## What a player puts down and takes up again.
@@ -51,9 +60,11 @@ enum Kind { NONE, HIT, BREAK, PUT }
 var ground: Ground3D
 var _frame: int = -1
 var _now: int = 0
+var _sheds: Array[Vector2i] = []  # the frame and the time (ms) of those that still fly
 var _dashed: Dictionary[int, Vector2] = {}  # where each that dashes left dust last, by its instance id
 static var _bits: ParticleProcessMaterial  # kept, so that no shader is made anew in a fight
 static var _hops: ParticleProcessMaterial  # the same, lower: a field's
+static var _flung: ParticleProcessMaterial  # the same, one way: off one struck down
 static var _picks: ParticleProcessMaterial  # higher and wider: what is taken off the ground
 static var _box: BoxMesh
 static var _dust: ParticleProcessMaterial
@@ -190,6 +201,28 @@ func ash(at: Vector2) -> void:
 	_once(14, 1.3, _ash, _flake, ground.at(at) + Vector3(0.0, 0.2, 0.0), 0.35)
 
 
+## Bits (`cloth`: a heretic's, else a creature's) fly from one struck down at world px `at` along `way` (length 1), and dust from under it.
+func shed(at: Vector2, way: Vector2, cloth: bool) -> void:
+	var f: int = Engine.get_process_frames()
+	var now: int = Time.get_ticks_msec()
+	while not _sheds.is_empty() and now - _sheds[0].y > roundi(SHED_SEC * 1000.0):
+		_sheds.pop_front()
+	var v: View3D = View3D.live
+	if _sheds.size() >= shed_most or _sheds.size() >= SHED_AT_ONCE and _sheds[-SHED_AT_ONCE].x == f or v != null and v.main.player != null and Ground3D.on_screen(v.main.player.position - at).length() > NEAR_TILES * Config.TILE:
+		return
+	_sheds.append(Vector2i(f, now))
+	if _bits == null:
+		_make()
+	var foot: Vector3 = ground.at(at)
+	var turn: float = atan2(way.x, way.y / Ground3D.per_px())  # what is thrown flies toward +z
+	var p: GPUParticles3D = _once(shed_bits if cloth else ceili(shed_bits / 2.0), SHED_SEC, _flung, _box, foot + Vector3(0.0, SHED_UP if cloth else SHED_UP / 2.0, 0.0))
+	p.rotation.y = turn
+	_tint(p, CLOTH if cloth else FUR)
+	if not View3D.cheap():
+		_dim(_puff)
+		_once(DASH_DUST, 0.5, _dust, _puff, foot + Vector3(0.0, 0.1, 0.05)).rotation.y = turn
+
+
 ## Dust along the way of whoever dashes.
 func dashes(folk: Array[Player]) -> void:
 	var on: Dictionary[int, Vector2] = {}
@@ -256,6 +289,12 @@ static func _make() -> void:
 	_hops.spread = 32.0
 	_hops.initial_velocity_min = 1.4
 	_hops.initial_velocity_max = 2.9
+	_flung = _bits.duplicate() as ParticleProcessMaterial
+	_flung.emission_box_extents = Vector3(0.25, 0.35, 0.1)
+	_flung.direction = Vector3(0.0, 0.55, 1.0)
+	_flung.spread = 28.0
+	_flung.initial_velocity_min = 1.6
+	_flung.initial_velocity_max = 4.2
 	var big: float = CliOptions.current().test_bits_size
 	_picks = _hops.duplicate() as ParticleProcessMaterial
 	_picks.spread = 45.0

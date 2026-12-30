@@ -875,6 +875,22 @@ func _check_debris(view: View3D) -> void:
 	check(h.finished() and h.ashen(Heretic.ASH_TICKS) == 1.0, "all ash when it is gone")
 
 
+## Many struck down at once: the most that throw bits (Fall).
+func _check_shed(view: View3D) -> void:
+	var before: int = view.debris.get_child_count()
+	for i: int in 20:
+		view.debris.shed(view.main.player.position, Vector2.LEFT, true)
+	check_eq(view.debris.get_child_count(), before + 2 * Debris3D.SHED_AT_ONCE, "of twenty struck down at once so many throw bits and dust")
+	check((view.debris.get_child(-2) as Node3D).basis.z.is_equal_approx(Vector3.LEFT), "away from the blow")
+	view.debris._sheds.clear()
+	before = view.debris.get_child_count()
+	for i: int in 20:
+		view.debris.shed(view.main.player.position, Vector2.LEFT, true)
+		for j: int in view.debris._sheds.size():
+			view.debris._sheds[j].x = -1  # as other frames
+	check_eq(view.debris.get_child_count(), before + 2 * Debris3D.shed_most, "and so many in a time")
+
+
 
 ## A purification: one wave for the tiles of one moment, none for those that wait for the altar's ring; its plants come up one by one.
 func _check_rite(view: View3D) -> void:
@@ -1263,6 +1279,7 @@ func _check_game() -> void:
 	check_eq(view.world.entities.get_child_count(), had, "and goes with its moment")
 	_check_rite(view)
 	_check_debris(view)
+	_check_shed(view)
 	await _check_grows(view)
 	var seen_up: int = 0
 	for e: SolidStage.Seen in view.solids.shown:
