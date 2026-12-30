@@ -1,0 +1,6 @@
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day --map=new --shot-name=new_warned
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day --map=new --shot-name=new_mix
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day --shot-name=old_warned
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day --shot-name=old_mix
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --start-map=dungeon --shot-name=cave_warned
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --start-map=dungeon --shot-name=cave_mix

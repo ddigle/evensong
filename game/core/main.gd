@@ -1010,6 +1010,7 @@ func _bind(p: Player) -> void:
 		if character != null:
 			hud.chest.stays = character.stays.duplicate()
 			hud.chest.suit = character.suit.copy()
+			hud.chest.loadout = character.loadout.copy()
 			vow = character.vow.copy()
 		hud.vow = vow
 	marker.player = p
@@ -1376,7 +1377,11 @@ func pick_up() -> bool:
 	match does:
 		FKey.Does.TRAVEL:
 			var to: int = WorldItems.portal_destination(data, cell)
-			if not travel(to) and not _map_here(to) and hud != null:
+			var leaves: bool = current_map == Config.MAP_SURFACE
+			var went: bool = travel(to)
+			if went and leaves:
+				hud.chest.loadout.went_down(player.inventory)
+			if not went and not _map_here(to) and hud != null:
 				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the map (2-4b: dungeon 2's world is there, empty)
 			return true  # refused (and logged) for a map never received; F on a way is never a pick up
 		FKey.Does.SEALED:
@@ -4490,10 +4495,27 @@ static func open_maps(surface: WorldData, world_at: Callable) -> Array[WorldData
 	return out
 
 
+## The entries that came while he fought, and the count with the last of them: one line for all once it is over (Hud.note_while).
+var _entries_kept: Array[StringName] = []
+var _entries_at: int = 0
+
+
+func _words_of_entries() -> String:
+	return NamesKo.entries_new(_entries_kept, _entries_at)
+
+
 ## 2-1a: entry `id` is new in the world's collection, its `at`th. loop 12-24: a session's too, on every machine (NetSession.collection_grew).
 func _note_entry(id: StringName, at: int) -> void:
 	if hud != null:
-		hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), at, Collection.total()])
+		var waits: bool = hud.keeps(_words_of_entries)
+		if waits or hud.fighting:
+			if not waits:
+				_entries_kept.clear()
+				hud.note_while(_words_of_entries, &"", Config.NOTE_MS)
+			_entries_kept.append(id)
+			_entries_at = at
+		else:
+			hud.note(NamesKo.entries_new([id], at))
 		var page: String = Collection.row_of(id)["page"]
 		var col: Collection = world_collection()
 		var now: Dictionary[StringName, int] = {}  # what may have been lit by it: a class being tried lights nothing
@@ -4502,8 +4524,11 @@ func _note_entry(id: StringName, at: int) -> void:
 			if Config.CLASSES.has(page) and col != null:
 				now[StringName(page)] = col.page_count(page)
 		for which: StringName in now:
-			if now[which] == Collection.needed_for(which) and not hud.noting(NamesKo.benefit_lit(which)):
-				hud.note(NamesKo.benefit_lit(which), Config.NOTE_GOAL_MS)
+			if now[which] == Collection.needed_for(which) and not hud.notes_or_will(NamesKo.benefit_lit(which)):
+				if waits or hud.fighting:
+					hud.note_later(NamesKo.benefit_lit(which))  # after the entries that lit it
+				else:
+					hud.note(NamesKo.benefit_lit(which), Config.NOTE_GOAL_MS)
 
 
 ## Player `p` gets the snare's click on this machine's herd.
@@ -5057,7 +5082,8 @@ static func shrine_near(d: WorldData, c: Vector2i, reach: int) -> Rect2i:
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
-	hud.say_kept_back()
+	var arena: Arena = arena_here()
+	hud.calm(arena != null and Breath.in_fight(arena, player))
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	var tomb_was: int = _tomb_was
 	_watch_tomb()
@@ -5442,7 +5468,7 @@ func _watch_leader() -> void:
 		player.show_head_name(NamesKo.get_out() if first_dodge.shown else "", first_dodge.shown, UiText.GOLD)
 	if progress == null or progress.boss_defeated:
 		return
-	if not _earth_told and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \
+	if not _earth_told and not hud.fighting and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \
 			and f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) and wants_earth(player.inventory, player.class_id()):
 		_earth_told = true
 		hud.note(NamesKo.LEADER_EARTH, Config.NOTE_GOAL_MS)
@@ -7350,6 +7376,7 @@ func open_chest(rect: Rect2i) -> void:
 		return
 	hud.chest.class_id = player.class_id()
 	hud.chest.world = _vow_world()
+	hud.chest.fills = _fills_now
 	hud.chest.plain_wanted = _plain_wanted()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	if hud.chest.suit.is_at(hud.chest.world, current_map, rect.position):
@@ -7612,7 +7639,8 @@ func chest_stow() -> void:
 	var m: Storage.Stowed = Storage.stow_look(player.inventory, about, hud.chest.stays) if _in_session() \
 		else Storage.stow(player.inventory, about, hud.chest.stays)
 	if m.items.is_empty():
-		_say_not_stowed(m)
+		if _in_session() or not _chest_fill(m, about):
+			_say_not_stowed(m)
 		return
 	if _in_session():
 		var f: NetProtocol.InputFrame = request(NetProtocol.Op.STOW, 0, Storage.stow_mask(player.inventory, hud.chest.stays))
@@ -7626,6 +7654,44 @@ func chest_stow() -> void:
 		return
 	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
 	hud.note(NamesKo.stowed(m))
+	_stowed_ms = Time.get_ticks_msec()
+
+
+## PROVISIONAL: so long after it put something away the key takes nothing out (ms): who drums on it is not to get back what he did not ask for.
+const FILL_AFTER_MS: int = 600
+var _stowed_ms: int = -FILL_AFTER_MS
+
+
+## Whether the chest's key takes out what he is short of (Loadout) as things are: alone, with nothing in the bag for it to put away.
+func _fills_now() -> bool:
+	if not chest_open() or _in_session():
+		return false
+	var about: Array[WorldData.Chest] = Crafting.chests_about(current_world().data, hud.chest.rect)
+	return hud.chest.loadout.can_fill(player.inventory, about) and Storage.stow_look(player.inventory, about, hud.chest.stays).items.is_empty()
+
+
+## The chest's key, with nothing to put away (`m`: what stow found): takes out of the chests `about` what he is short of for the dungeon, or says why not.
+## False: this is not what he meant, who has materials on him that have no like there.
+func _chest_fill(m: Storage.Stowed, about: Array[WorldData.Chest]) -> bool:
+	var loadout: Loadout = hud.chest.loadout
+	if loadout.can_fill(player.inventory, about):
+		if Time.get_ticks_msec() - _stowed_ms >= FILL_AFTER_MS:
+			var done: Loadout.Filled = loadout.fill(player.inventory, about)
+			print("EVENSONG_CHEST filled %s short=%s full=%s" % [done.items, done.short, done.full])
+			hud.note(NamesKo.filled(done))
+			hud.chest.queue_redraw()
+		return true
+	if m.full or m.left or loadout.wanted().is_empty() or range(player.inventory.hotbar_size, player.inventory.size()).any(
+			func(i: int) -> bool: return Storage.stowable(player.inventory.stack_at(i))):
+		return false
+	var short: Dictionary[StringName, int] = loadout.short_of(player.inventory)
+	if short.is_empty():
+		_say_at_chest(Loadout.WHY_HAS)
+	elif about.any(func(c: WorldData.Chest) -> bool: return c.slots.any(func(s: ItemStack) -> bool: return s != null and short.has(s.id))):
+		_say_at_chest(Storage.WHY_FULL)
+	else:
+		hud.note(NamesKo.short_still(short))
+	return true
 
 
 ## The STOW asked of a session's host and not answered yet (null: none), what this machine thought it would do (Storage.stow_look), and how much of
@@ -9804,11 +9870,13 @@ func _character_part(why: String) -> SaveStore.Part:
 		character.pinned = hud.pinned.id if hud.pinned != null else &""
 		character.stays = hud.chest.stays.duplicate()  # the panel's likewise
 		character.suit = hud.chest.suit.copy()
+		character.loadout = hud.chest.loadout.copy()
 		character.vow = vow.copy()
 	elif before != null:
 		character.pinned = before.pinned
 		character.stays = before.stays.duplicate()
 		character.suit = before.suit.copy()
+		character.loadout = before.loadout.copy()
 		character.vow = before.vow.copy()
 	if before != null:
 		character.gifts = before.gifts.duplicate()

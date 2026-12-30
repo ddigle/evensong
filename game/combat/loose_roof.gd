@@ -121,6 +121,7 @@ func _land(a: Arena, c: Vector2i, f: Drop, players: Array[Player]) -> void:
 		if not p.vitals.alive() or p.sim_position.distance_to(at) > radius_px() or not Combat.ground_clear(a.data, at, p.sim_position):
 			continue
 		var ev: int = p.take_hit(roundi(Config.BOSS_PILLARS["player_damage"]), true, false, Element.Hit.NONE)
+		p.struck_by(&"roof", ev)
 		if ev & PlayerSim.DOWNED:
 			a.count("downed")
 		if ev & PlayerSim.HURT:

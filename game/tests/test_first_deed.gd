@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	await _check_dungeon()
 	await _check_surface()
 	await _check_shown()
+	await _check_last_blow()
 	await _check_door()
 	await _check_session()
 	SaveWorldTest._remove_dir(_dir)
@@ -214,10 +215,13 @@ func _told(main: Main, id: StringName) -> int:
 	check_eq(early, 0, "%s: not told over what came with it" % id)
 	hud._note_texts.clear()
 	hud._note_until.clear()
+	hud._since_fight = Config.NOTE_CALM_TICKS
+	hud._calm = Config.NOTE_CALM_TICKS  # the pause before it is over
 	main._physics_process(TICK)
 	var told: int = _said(main, _word(id))
 	hud._note_texts.clear()
 	hud._note_until.clear()
+	hud._calm = Config.NOTE_CALM_TICKS
 	main._physics_process(TICK)
 	return told + _said(main, _word(id))
 
@@ -330,7 +334,8 @@ func _check_dungeon() -> void:
 	main._physics_process(TICK)
 	f.hit(f.sim.hp, main.player.get_instance_id())
 	main._physics_process(TICK)
-	check_eq([main.vow.names, main.hud._kept_back.map(main.hud._words_of)], [[C, L] as Array[StringName], [_word(C), _word(L)]], "called back and beaten in iron: his name, without the element's")
+	var waits: Array = main.hud._kept_back.map(main.hud._words_of).filter(func(t: String) -> bool: return not t.begins_with("컬렉션"))
+	check_eq([main.vow.names, waits], [[C, L] as Array[StringName], [_word(C), _word(L)]], "called back and beaten in iron: his name, without the element's")
 	main.hud._kept_back.remove_at(0)
 	check_eq(_told(main, L), 1, "and told of when his fall and its record have been read")
 
@@ -471,6 +476,37 @@ func _check_shown() -> void:
 	_quit(main)
 
 
+## An elite falls to him with nobody else about: the entry it fills is counted a tick later, and is said all the same only after a pause (Hud.calm).
+func _check_last_blow() -> void:
+	var main: Main = await _open()
+	main.travel(Config.MAP_DUNGEON)
+	var a: Arena = main.arena_here()
+	a.heretics.clear()
+	var elite: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(40, 0), HereticSim.KNIFE, true)
+	elite.state = HereticSim.State.CHASE
+	main._physics_process(TICK)
+	check(main.hud.fighting, "setup: he is after him")
+	a.hit_heretic(elite, 100000, main.player.get_instance_id())
+	var says: String = NamesKo.entries_new([&"elite_down"], 1)
+	var early: int = 0
+	for i: int in Config.NOTE_CALM_TICKS - 10:
+		main._physics_process(TICK)
+		early += _said(main, says)
+		main.hud._note_texts.clear()  # whatever else comes is read at once
+		main.hud._note_until.clear()
+	check(not elite.alive() and main.world_collection().has(&"elite_down"), "he fell, and is in the collection")
+	check(early == 0 and main.hud.notes_or_will(says), "which is still to be said (%d)" % early)
+	var told: int = 0
+	for i: int in 60:
+		main._physics_process(TICK)
+		told += _said(main, says)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+	check_eq(told, 1, "and is, once")
+	_quit(main)
+	SaveWorldTest._remove_dir(_dir)
+
+
 ## Near the sleeping leader's room, once, and only who has a weapon it could be put on and no earth.
 func _check_door() -> void:
 	for row: Array in [[[&"sword_t1"], 1], [[&"sword"], 0], [[&"sword_t1_earth"], 0], [[&"sword_t1_fire", &"sword_t1_earth"], 0], [[&"sword_t1_fire"], 1], [[&"bow_t1"], 0]]:
@@ -486,6 +522,9 @@ func _check_door() -> void:
 		main._physics_process(TICK)
 		check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "%s: not on the way" % [things])
 		main.player.teleport(f.sim.home + Vector2(0, 60))
+		main.hud.fighting = true
+		main._watch_leader()
+		check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "%s: not with a foe after him" % [things])
 		for i: int in 3:
 			main._physics_process(TICK)
 		check_eq(_said(main, NamesKo.LEADER_EARTH), times, "%s: at his door" % [things])
@@ -496,6 +535,22 @@ func _check_door() -> void:
 			main.player.teleport(f.sim.home + Vector2(0, 60))
 			main._physics_process(TICK)
 			check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "once")
+			main.hud.calm(true)
+			main.hud.note_later("a word")
+			main.travel(Config.MAP_SURFACE)
+			main.hud._note_texts.clear()
+			main.hud._note_until.clear()
+			for i: int in Config.NOTE_CALM_TICKS + 1:
+				main._guide_tick()
+			check_eq(_said(main, "a word"), 1, "what waited for the end of a fight is said past the stairs too")
+			main.hud.note_later("another")
+			main.player.vitals.life = Vitals.Life.DEAD
+			main._on_respawn_due(main.player)
+			main.hud._note_texts.clear()
+			main.hud._note_until.clear()
+			for i: int in Config.NOTE_CALM_TICKS + 1:
+				main._guide_tick()
+			check_eq([main.player.vitals.alive(), _said(main, "another")], [true, 1], "and to who died and stood up again")
 		_quit(main)
 		SaveWorldTest._remove_dir(_dir)
 
