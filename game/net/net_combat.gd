@@ -567,6 +567,8 @@ var foe_hp: Dictionary[int, Array] = {}
 var creatures: Dictionary[int, CreatureTrack] = {}
 var creature_tick: int = -1
 var creature_last: NetProtocol.CreatureBatch
+## Where deer took fright together (DeerHerd) since Main last asked (px; INF: nowhere): one sound for all of them.
+var deer_ran: Vector2 = Vector2.INF
 var creature_batches: int = 0
 var creature_keyframes: int = 0
 var creature_stale: int = 0
@@ -1084,6 +1086,7 @@ func on_creatures(b: NetProtocol.CreatureBatch, keyframe: bool) -> bool:
 	else:
 		creature_batches += 1
 	var seen: Dictionary[int, bool] = {}
+	var ran: Array[Vector2] = []
 	for e: NetProtocol.CreatureState in b.creatures:
 		seen[e.id] = true
 		var tr: CreatureTrack = creatures.get(e.id, null)
@@ -1092,6 +1095,8 @@ func on_creatures(b: NetProtocol.CreatureBatch, keyframe: bool) -> bool:
 			tr.id = e.id
 			creatures[e.id] = tr
 		tr.gone_at = -1
+		if e.kind == DeerHerd.KIND and e.state == CreatureSim.State.FLEE and not tr.snaps.is_empty() and tr.snaps[-1].e.state != e.state:
+			ran.append(e.pos)
 		var s: CreatureSnap = CreatureSnap.new()
 		s.tick = b.tick
 		s.e = e
@@ -1109,6 +1114,8 @@ func on_creatures(b: NetProtocol.CreatureBatch, keyframe: bool) -> bool:
 	for id: int in creatures:
 		if not seen.has(id) and creatures[id].gone_at < 0:
 			creatures[id].gone_at = b.tick
+	if ran.size() > 1:  # a deer of the fields runs by itself
+		deer_ran = ran[0]
 	return true
 
 
@@ -1640,6 +1647,7 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	h.pos = a.e.pos
 	h.trick = a.e.trick
 	h.torch = a.e.torch
+	h.laden = a.e.laden
 	h.spent = n.e.spent
 	h.oath = false
 	h.ring = false

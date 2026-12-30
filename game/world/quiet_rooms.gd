@@ -77,7 +77,7 @@ static func of(world_seed: int, size: Vector2i, map: int) -> Picks:
 
 
 static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
-	var built: Array = DungeonGen.build(world_seed, size, map)
+	var built: Array = DungeonGen.as_made(world_seed, size, map)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
 	var boss: Rect2i = gen.rooms[gen.boss_room] if gen.boss_room >= 0 else BossRoom.choose(data, gen, world_seed).room

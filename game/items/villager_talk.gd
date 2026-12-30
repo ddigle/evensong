@@ -91,7 +91,14 @@ class Visit:
 	var _stars_told: int = -1
 	## The village's lamps are lit by hand this evening, and are not yet (LampEvening): he has one for that too.
 	var lamps_tonight: bool = false
+	## And the villagers go out to them too (LampHelp).
+	var lamps_together: bool = false
+	## They said nothing yet of their going out from the next such evening on: whoever he meets first does.
+	var lamps_promised: bool = false
 	var _lamps_told: int = -1
+	## The side deer cross the fields from tomorrow (DeerHerd.side_of; -1: none do): the innkeeper has a word for it, or the farmer until she lives here.
+	var deer_tomorrow: int = -1
+	var _deer_told: int = -1
 	## Whether he told of the rare kinds the altar brought (tells_of_new_rare).
 	var _rare_told: bool = false
 	## The elite of the day, while it is to be found (Main._mark_the_day; null: none).
@@ -296,7 +303,11 @@ class Visit:
 		if out.text.is_empty():
 			out.text = tells_of_lamps(id, p)
 		if out.text.is_empty():
+			out.text = tells_of_promise()
+		if out.text.is_empty():
 			out.text = tells_of_new_rare(id, p)
+		if out.text.is_empty():
+			out.text = tells_of_deer(id, p)
 		if out.text.is_empty():
 			out.text = _chapter(id, p)
 		if out.text.is_empty():
@@ -327,7 +338,26 @@ class Visit:
 		if not lamps_tonight or id != IDS[0] or _lamps_told == _day(p):
 			return ""
 		_lamps_told = _day(p)
-		return NamesKo.LAMPS_TONIGHT
+		if lamps_together:
+			lamps_promised = false
+		return NamesKo.LAMPS_TOGETHER if lamps_together else NamesKo.LAMPS_TONIGHT
+
+
+	## What whoever he meets first says of their going out from the next such evening on, once ("": nothing).
+	func tells_of_promise() -> String:
+		if not lamps_promised:
+			return ""
+		lamps_promised = false
+		return NamesKo.LAMPS_PROMISE
+
+
+	## What `id` says of tomorrow's deer, once that day, as the others are said ("": nothing). Not the farmer's where there is somebody else: that day is
+	## mostly the lamps' too (LampEvening), of which he tells.
+	func tells_of_deer(id: StringName, p: WorldProgress) -> String:
+		if deer_tomorrow < 0 or _deer_told == _day(p) or id != (IDS[1] if VillagerTalk.lives(data, IDS[1]) else IDS[0]):
+			return ""
+		_deer_told = _day(p)
+		return NamesKo.deer_tomorrow(deer_tomorrow)
 
 
 	## What `id` says of the rare kinds that came with the altar's tier (Creatures.tier_of): the farmer, from the morning after it went up on, once, as long

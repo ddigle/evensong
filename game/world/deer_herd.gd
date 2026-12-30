@@ -8,7 +8,8 @@ extends RefCounted
 ## its zone keeps these together): they go about `at`, all of them having it for their home, they count for none of the deer the fields have (Creatures.alive_count),
 ## and nobody comes for one that is gone. So a world saved while they are there has them again, `at` being where they live.
 ##
-## Whoever plays alone has them (Main.step_creatures tells the day, `tell`). In a session nobody does: none come, and those of a loaded world go once nobody sees them.
+## Who runs the world tells the day (`tell`: Main.step_creatures alone, SessionHost._step_creatures for a session). With a clock that stands still none come, and
+## those of a loaded world go once nobody sees them.
 ## Its draws are its own, but for how long one stands (Creatures.spawn, _begin_idle: the creatures' stream), which no day before FROM_DAY hears of.
 
 const KIND: StringName = &"deer"
@@ -170,6 +171,11 @@ static func leg_at(t: int) -> int:
 func tell(p_day: int, p_ticks: int) -> void:
 	day = p_day
 	ticks = p_ticks
+
+
+## Whether they are on their way over, with some of the day left to go and see them.
+func crosses() -> bool:
+	return at.is_finite() and comes_on(day) and ticks < LAST_LEG
 
 
 static func members(h: Creatures) -> Array[CreatureSim]:

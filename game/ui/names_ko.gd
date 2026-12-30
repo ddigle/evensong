@@ -532,6 +532,7 @@ const VOW_TAKEN_TOMB: String = "다짐: {asks} · 무덤이 열릴 때부터 셉
 const VOW_TOMB_COST: String = "무덤이 비어 있습니다 · 그 앞에서 결정 {n}개를 묻어야 다시 열립니다"  # as it is taken
 const VOW_TOMB_NEXT: String = "마른 뿌리 다짐 · 무덤이 다시 열릴 때부터 셉니다"
 const VOW_LET_GO_TOMB: String = "마른 뿌리 다짐은 풀렸습니다"
+const VOW_ON: String = "건 다짐: {asks}"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
 const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "비킨 수 {near_now}/{near}",
 	"drank": "병이나 음식을 썼습니다", "held": "{held}", "fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다", "left": "무덤의 방을 나섰습니다", "gone": "싸우다 던전을 나섰습니다",
@@ -578,6 +579,8 @@ const DEED_DONE: String = "지킨 다짐: {asks}."
 ## What was done first in iron (FirstDeed), every word PROVISIONAL: on the weapon's card; the one not yet done to tell of there; as the weapon is made; as it gets the name.
 const FIRST_DONE: String = "해낸 일: {asks}."
 const FIRST_NEXT: String = "다음 이름: {asks}"
+const SILVER_NEXT: String = "다음 이름: {name} · {how}"
+const SILVER_AT_BENCH: String = "성물 제작대의 다짐"
 const FIRST_MADE: String = "이 무기로 처음 해낸 일이 이름이 됩니다 · {asks}"
 const FIRST_NAMED: String = "처음 해낸 일이 이름이 됐습니다 · {weapon}"
 const DEED_OTHERS: String = "다른 이름: %s"
@@ -593,6 +596,19 @@ static func vow_asks(id: StringName, class_id: String) -> String:
 	var days: Variant = Config.DAY_NAMES.find_key(id)
 	return asks.format({"boss": _afresh_boss(), "most": Config.AFRESH_NAMES.get(id, 0), "days": days if days != null else 0, "blows": Vow.number(id, "blows", class_id), "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE})
+
+
+## In the card of the weapon's row ("내 장비"): the vow he holds here, on whom or what and what it asks.
+static func vow_on(id: StringName, class_id: String) -> String:
+	var whose: String = "" if Vow.of_day(id) else "마른 뿌리 · " if Vow.boss_of(id) == Config.TOMB_ROOT else BOSS_NAMES[Vow.boss_of(id)] + " · "
+	return VOW_ON.format({"asks": whose + vow_asks(id, class_id)})
+
+
+## What gives a weapon its next name: done with it in iron (Config.FIRST_NAMES), a vow of the relic bench, or the day's so many times.
+static func next_name(id: StringName, class_id: String) -> String:
+	if Config.FIRST_NAMES.has(id):
+		return FIRST_NEXT.format({"asks": vow_asks(id, class_id)})
+	return SILVER_NEXT.format({"name": VOWS[id], "how": SILVER_AT_BENCH if Config.VOWS.has(id) else vow_asks(id, class_id)})
 
 
 ## The boss of Afresh, as what is beaten.
@@ -992,6 +1008,8 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## Deer cross the fields today (DeerHerd). PROVISIONAL words.
 const DEER_PASS: String = "사슴 떼가 {way} 들을 지나갑니다 · 해 질 녘이면 떠납니다"
+## A villager's word the day before (VillagerTalk.Visit.tells_of_deer). PROVISIONAL words.
+const DEER_TOMORROW: String = "밤새 {way}에서 사슴 우는 소리가 났어요. 내일 해가 뜨면 떼가 그쪽 들로 들어오겠네요."
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
 ## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
@@ -1032,6 +1050,9 @@ const LAMPS_OUT: String = "마을의 등을 켜는 저녁입니다 · 어두워�
 const LAMPS_LIT: String = "마을의 등을 켰습니다 {lit}/{all}"
 const LAMPS_ALL: String = "마을의 등을 모두 켰습니다 · 내일 아침 들에 약초와 버섯이 두 배로 돋습니다"
 const LAMPS_TONIGHT: String = "오늘은 마을의 등을 손으로 켜는 날이에요. 해가 질 때 같이 켜 주시겠어요?"
+## The same once the villagers go out too (LampHelp), and what the nearest says on the evening after which they will. PROVISIONAL words.
+const LAMPS_TOGETHER: String = "오늘은 등을 켜는 날이에요. 저녁에 저희도 하나씩 켜러 나갈게요. 나머지를 부탁드려도 될까요?"
+const LAMPS_PROMISE: String = "늘 혼자 도셨지요. 다음부터는 저희도 하나씩 켤게요."
 ## A star falls (FallingStar), `way` (px) from the player.
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
 const POT_HANGS: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇, 곁에 {item}"
@@ -1131,6 +1152,11 @@ static func pilgrim_line(visit: int, said: int) -> String:
 
 static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+## `side`: RigData.Dir's order (DeerHerd.side_of).
+static func deer_tomorrow(side: int) -> String:
+	return DEER_TOMORROW.format({"way": ["남쪽", "동쪽", "북쪽", "서쪽"][side]})
 
 
 static func deer_pass(way: Vector2) -> String:
@@ -1533,6 +1559,7 @@ const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
 const RUNNER_CAME: String = "불려 온 이단들이 이쪽으로 옵니다"
 ## Who carries the day's load through the first dungeon (Hauler; 임시 글).
 const HAULER_RUNS: String = "짐을 진 자가 달아납니다 · 땅을 파고 숨기 전에 잡으세요"
+const HAULER_FAR: String = "짐을 진 자가 달아납니다 · {at}"
 const HAULER_CAUGHT: String = "짐이 바닥에 쏟아졌습니다"
 const HAULER_GONE: String = "짐을 진 자를 놓쳤습니다 · 날이 바뀌면 다시 지나갑니다"
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
@@ -1575,7 +1602,8 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE,
 	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS,
 	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE,
-	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET}
+	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET,
+	NetProtocol.Note.DEER_PASS: DEER_PASS}
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,

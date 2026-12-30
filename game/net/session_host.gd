@@ -364,6 +364,7 @@ var leaves: int = 0
 ## spread (null: --test-no-spread); for the results: the heretic kinds that were on a played map ("<kind>" or "elite <kind>" -> how many),
 ## the heretics' events sent by name, the most live heretics on each map.
 var day: DayClock = null
+var _deer_told: int = -1  # the day those on the surface were told of the deer (DeerHerd)
 var _phase_sent: int = -1
 ## format-29: the bosses lying called back as the clients were last told (called_bits).
 var _calls_sent: int = 0
@@ -2211,6 +2212,8 @@ func _setup_combat() -> void:
 		a.told.connect(tell.bind(map))
 		a.third.on = true
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
+		if a.hauler != null:
+			Hauler.ways(w.data.world_seed, w.data.size)  # while the session opens, as Main.ensure_combat
 		if BossSim.who_on(map) != &"":
 			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds); 2-4c: the saint's too
 		if map == Config.MAP_SURFACE:
@@ -2424,6 +2427,9 @@ func send_combat_snapshot(peer: int, map: int) -> void:
 	var below: Arena = arenas.get(Config.MAP_DUNGEON, null) if map == Config.MAP_SURFACE else null
 	if below != null and below.mark != null and below.mark.gone():
 		flying.append(_note_event(NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(below.mark.spot.day), Config.MAP_DUNGEON))
+	if a.herd != null and a.herd.deer.crosses():
+		var at: Vector2 = a.herd.deer.at
+		flying.append(_note_event(NetProtocol.Note.DEER_PASS, Aim.feet_cell(at), Procession.compass(at - a.herd.data.altar_center_px()), map))
 	if a.boss != null:
 		flying.append_array(a.boss.snapshot_events())  # M12c: the attack under way, the fire, every pillar
 	if not flying.is_empty():
@@ -2588,9 +2594,12 @@ func _star_on(data: WorldData, map: int, c: Vector2i) -> FallingStar:
 	return star if star.lies(data, day.ticks) == c else shower.on(data, c, day.ticks)
 
 
-## The elite of the day for the first dungeon's arena (DayMark, as Main._mark_the_day alone), and everybody told as it falls.
+## The elite of the day for the first dungeon's arena (DayMark, as Main._mark_the_day alone), and everybody told as it falls; and the day of who carries
+## the load there (Hauler).
 func _mark_the_day(progress: WorldProgress) -> void:
 	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
+	if a != null and a.hauler != null:
+		a.hauler.give(progress)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if a == null or a.mark == null or w == null or w.data == null:
 		return
@@ -3854,9 +3863,14 @@ func _step_creatures() -> void:
 	var herd: Creatures = herd_on(Config.MAP_SURFACE)
 	if herd == null:
 		return
+	herd.deer.tell(s.sky_day(), day.ticks)
 	for e: EditLog.WorldEdit in herd.step(players_on(Config.MAP_SURFACE), Config.HERD_EMPTY_STRIDE):  # R85
 		apply_world_edit(e, Config.MAP_SURFACE)
 		_changed = true
+	if _deer_told != herd.deer.day and herd.deer.crosses():
+		_deer_told = herd.deer.day
+		var at: Vector2 = herd.deer.at
+		tell(NetProtocol.Note.DEER_PASS, Aim.feet_cell(at), Procession.compass(at - herd.data.altar_center_px()), Config.MAP_SURFACE)
 	for k: Creatures.Kill in herd.kills:
 		var by: NetMember = member_of(k.by)
 		hunt_kills += 1

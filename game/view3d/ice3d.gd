@@ -57,7 +57,4 @@ func follow(delta: float) -> void:
 		plates[c] = p
 		_moving[c] = 1.0
 	for c: Vector2i in plates:
-		var open: Array[float] = []
-		for n: Vector2i in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT] as Array[Vector2i]:
-			open.append(1.0 if dust.data.get_value(WorldData.Layer.PLACEABLE, c + n) == WorldData.PLACEABLE_VILLAGE_WATER else 0.0)
-		(plates[c].material_override as ShaderMaterial).set_shader_parameter(&"open", Vector4(open[0], open[1], open[2], open[3]))
+		(plates[c].material_override as ShaderMaterial).set_shader_parameter(&"open", dust.open_sides(c))
