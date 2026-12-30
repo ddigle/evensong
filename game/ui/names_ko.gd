@@ -954,7 +954,7 @@ const FELLED_BY: Dictionary[StringName, String] = {
 	&"knife": "칼에", &"crossbow": "석궁에", &"flagellant": "돌진에", &"hound": "이빨에", &"root": "뿌리의 침에",
 	&"fire_hits": "불에", &"pool_hits": "오염 웅덩이에", &"burst_hits": "터진 몸에",
 	&"cleave": "휘두르기에", &"bolt": "불 화살에", &"burn": "솟는 불에", &"scatter": "떨어진 오염에", &"cross": "빛줄기에", &"slam": "내려침에",
-	&"debris": "기둥 잔해에"}
+	&"debris": "기둥 잔해에", &"roof": "무너진 천장에"}
 const DEAD: String = "제단에서 깨어나기까지"
 const DEAD_WAITS: String = "누군가 제단을 들고 있습니다 · 제단이 놓이면 깨어납니다"  # loop 12-24: the time is up, no altar to wake at
 
