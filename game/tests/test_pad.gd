@@ -125,10 +125,10 @@ func _check_words() -> void:
 	for t: String in texts:
 		var said: String = Pad.words(t.format(NamesKo.facts()))
 		n += 1 if said != t.format(NamesKo.facts()) else 0
-		for word: String in ["클릭", "마우스", "Enter", "Shift"]:
+		for word: String in ["클릭", "마우스", "가리킨", "Enter", "Shift", " 키를", " 키로"]:
 			if said.contains(word) and left.size() < 8:
 				left.append(said)
-	check(n > 15 and left.is_empty(), "with the controller in hand no text names the mouse (%d changed): %s" % [n, "\n".join(left)])
+	check(n > 15 and left.is_empty(), "with the controller in hand no text names the mouse or a key (%d changed): %s" % [n, "\n".join(left)])
 	check_eq(GameSettings.action_label(&"interact"), "A", "the prompts name its buttons")
 	check_eq(NamesKo.prayer_answer(), "스틱으로 답하세요", "the prayer's answer is the stick's")
 	check(Pad.words(NamesKo.NEXT_PLACE_BENCH).contains("땅에 RT로"), "the bench goes down ON the ground: %s" % Pad.words(NamesKo.NEXT_PLACE_BENCH))
@@ -373,11 +373,11 @@ func _check_main() -> void:
 	await await_frames(2)
 	# Y keeps the framed recipe on the screen and lets it go; not where the player put a window's own button on Y (it closes the panel).
 	var kept_one: Crafting.Recipe = main.hud.crafting.selected_recipe()
-	check_eq(main.hud.crafting.pin_hint(), "%s: 화면에 두기" % Pad.label(Pad.PIN), "the header names Y")
+	check_eq(main.hud.crafting.pin_hint(), "%s: 재료 메모" % Pad.label(Pad.PIN), "the header names Y")
 	ear.heard.clear()
 	tap(JOY_BUTTON_Y)
 	check(main.hud.pinned == kept_one and kept_one != null and ear.heard.is_empty(), "Y: kept, and the world hears no skill")
-	check_eq(main.hud.crafting.pin_hint(), "%s: 화면에서 빼기" % Pad.label(Pad.PIN), "the header: how it goes")
+	check_eq(main.hud.crafting.pin_hint(), "%s: 메모 끄기" % Pad.label(Pad.PIN), "the header: how it goes")
 	tap(JOY_BUTTON_Y)
 	check(main.hud.pinned == null and main.crafting_open(), "again: kept no more, the panel stays")
 	var c_was: String = Pad.binds[&"craft_hand"]
@@ -759,7 +759,7 @@ func _check_settings_panel() -> void:
 	panel._pick(&"dash")
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.9)
 	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
-	check(panel._rows[&"dash"].text == "RT" and panel._rows[&"use_item"].text == "B", "a trigger picked: swapped with 쓰기·공격")
+	check(panel._rows[&"dash"].text == "RT" and panel._rows[&"use_item"].text == "B", "a trigger picked: swapped with 공격·사용")
 	check_eq(Pad.binds[&"dash"], "t:5", "at once")
 	panel._pick(&"dash")
 	tap(JOY_BUTTON_START)

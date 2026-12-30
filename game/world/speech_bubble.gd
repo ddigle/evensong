@@ -32,6 +32,8 @@ var told: bool = false
 ## How far it stands aside now (px, + east), and that it was only just said: then it is there at once.
 var _by: float = 0.0
 var _new: bool = true
+## How often it has spoken: another number is another line (Hud._keep_off_speech).
+var serial: int = 0
 ## Whether it stands under the feet: settled as it is said, and over the head after all if the screen's foot comes up to there.
 var _under: bool = false
 
@@ -56,6 +58,11 @@ static func anyone(place: Node) -> bool:
 	return is_instance_valid(_last) and _last.visible and _last._place() == place and not _last.get_parent().is_queued_for_deletion()
 
 
+## The bubble of whoever speaks in `place` (null: nobody, or it has not settled yet where it stands).
+static func speaking(place: Node) -> SpeechBubble:
+	return _last if anyone(place) and not _last._new else null
+
+
 ## Where the speaker stands (the world's entities).
 func _place() -> Node:
 	return get_parent().get_parent() if get_parent() != null else null
@@ -65,6 +72,7 @@ func say(text: String) -> void:
 	if is_instance_valid(_last) and _last != self and _last._place() == _place():
 		_last.hush()
 	_last = self
+	serial += 1
 	lines = lines_of(text)
 	left = seconds_for(text)
 	told = false
@@ -187,6 +195,16 @@ func _feet() -> int:
 func place() -> Rect2i:
 	var b: Rect2i = _box(_screen())
 	return Rect2i(b.position + Vector2i(roundi(_by), 0), b.size)
+
+
+## The same on the screen, in the HUD's px (View3D.seen_px's way back), its point with it.
+func on_screen() -> Rect2i:
+	var b: Rect2 = Rect2(place().grow_individual(0, POINT, 0, POINT))
+	if View3D.live != null:
+		var px: float = View3D.live.cards.said
+		return Rect2i(Rect2((b.position + shown_at()) * px, b.size * px))
+	b.position += global_position
+	return Rect2i(get_viewport().get_canvas_transform() * b)
 
 
 ## Where the 3D view has it: over the speaker's head as that is seen (Cards3D.shown).

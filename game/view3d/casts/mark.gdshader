@@ -7,7 +7,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 instance uniform vec3 mid;
 instance uniform vec3 hue = vec3(1.0);
 instance uniform float reach = 3.0;    // units (16 px)
-instance uniform float grow = 1.0;     // 0..1
+instance uniform float grow = 1.0;     // 0..1; of the place a skill is aimed at: how much of its light the inside keeps
 instance uniform float there = 1.0;
 instance uniform float turn = 0.0;
 instance uniform float points = 9.0;   // of the star; of a shock ring, the shards it breaks into (0: it is whole)
@@ -53,6 +53,7 @@ void fragment() {
 	float ang = atan(p.y, p.x);
 	float one = 0.045 / reach;
 	float a = 0.0;
+	float dim = 1.0;    // after the dots are set, or a faint light were fewer of them, as bright
 	if (kind == 0 || kind == 4) {
 		float sweep = step(fract(ang / 6.28318 + 0.25), grow * 1.02);
 		a = max(a, line(r - 0.97, one * 1.3) * sweep);
@@ -104,12 +105,13 @@ void fragment() {
 		a += 0.10 * smoothstep(far, 0.0, r);
 	} else if (kind == 5) {
 		a = max(line(r - 0.97, one * 1.3), 0.7 * line(ahead - cut + 0.04, 0.045) * step(r, 0.97));
+		dim = a > 0.5 ? 1.0 : grow;
 		a = max(a, 0.2 * step(r, 0.97)) * step(ahead, cut);
 	} else {
 		a = pow(max(1.0 - r, 0.0), 1.6) * grow;
 	}
 	ivec2 b = ivec2(abs(px)) % 4;
-	a = floor(clamp(a, 0.0, 1.6) * 6.0 + (bayer_of(b) + 0.5) / 16.0) / 6.0;
+	a = floor(clamp(a, 0.0, 1.6) * 6.0 + (bayer_of(b) + 0.5) / 16.0) / 6.0 * dim;
 	ALBEDO = held(hue * a * there * step(r, 1.02));
 	ALPHA = gives_way(ALBEDO);
 }

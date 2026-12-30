@@ -1183,6 +1183,8 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 ## - arrow_rain (아처 화살비): a volley on the cursor point (Skills.reach_point, `range_px`) that lands `delay_ticks` later (a
 ##   warning ring shows meanwhile) on every heretic within `radius_px` with nothing blocking: `damage` plus
 ##   `damage_per_focus_pct` percent of the focus spent (all of it, at least SKILL_SIGNATURE_COST: 30 -> 10, 100 -> 22).
+##   PROVISIONAL (○ combat.md "늦게 떨어지는 R"): it and the rockfall come down 0.8 s after the press, as what the key 3 calls down does. At 1.3 s
+##   two in three, aimed right at a foe who walks, met nobody. No sooner than SKILL_FALL_TICKS: they are to be seen falling.
 ## - blessing (성직자 축복): a ring of `radius_px` around the cleric that follows him for `duration_ticks` and heals every player
 ##   up inside it `heal_hp` every `interval_ticks` (the first an interval after it lands; 8 x 5 = 40). It ends when he is down,
 ##   dead or gone. Its heals are threat for him (the M9a heal rule) but grow no faith (they would refill what it spent).
@@ -1214,11 +1216,11 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"guardian_oath": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "ward_pct": 50,
 		"ward_ticks": 8 * 60},
 	&"arrow_rain": {"cooldown": 15 * 60, "anim": RigData.Anim.BOW, "impact": 6, "range_px": 160.0, "radius_px": 32.0,
-		"delay_ticks": 45, "damage": 6, "damage_per_focus_pct": 16},
+		"delay_ticks": 15, "damage": 6, "damage_per_focus_pct": 16},
 	&"blessing": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "duration_ticks": 4 * 60,
 		"interval_ticks": 30, "heal_hp": 5},
 	&"rockfall": {"cooldown": 15 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "range_px": 128.0, "radius_px": 28.0,
-		"delay_ticks": 60, "damage": 24, "stun_ticks": 60},
+		"delay_ticks": 30, "damage": 24, "stun_ticks": 60},
 	&"healing_mist": {"cooldown": 15 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME,
 		"range_px": THROW_RANGE_PX, "radius_px": 32.0, "duration_ticks": 5 * 60, "interval_ticks": 30, "heal_hp": 4},
 }
@@ -1725,13 +1727,15 @@ const BOSS_ARENA_MIN_SIZE: Vector2i = Vector2i(9, 7)
 ## before the next one (phase 2: x phase2_cadence_pct). Phase 2 at phase2_hp_pct of its HP: the cadence and phase2_bolts in a volley, and
 ## phase2_adds ordinary heretics called once per fight (a reset removes them and re-arms the call). exposed_ticks / exposed_damage_pct:
 ## after the debris hit it takes that percent of every hit. debris_damage_pct of its max HP and debris_stun_ticks from a pillar's debris.
+## wake_px (○ docs/design/foes.md): the leader sleeps till one is within that of its feet in its room, or a blow lands on it or on one of its pillars. In 8 of
+## 100 wide dungeons and 24 of 100 old ones the only way to the heretics' altar is through its room: at 3 tiles (the chapel's) a body gets by in all but one.
 const BOSS: Dictionary[String, float] = {
 	"hp_base": 1200.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
 	"recover_ticks": 60.0, "phase2_hp_pct": 50.0, "phase2_cadence_pct": 65.0, "phase2_bolts": 5.0, "phase2_adds": 2.0,
-	"exposed_ticks": 300.0, "exposed_damage_pct": 150.0, "debris_damage_pct": 12.0, "debris_stun_ticks": 180.0,
+	"exposed_ticks": 300.0, "exposed_damage_pct": 150.0, "debris_damage_pct": 12.0, "debris_stun_ticks": 180.0, "wake_px": 48.0,
 }
 ## PROVISIONAL (not in the docs): the slam's push does not move the boss (false); true = it is pushed like a heretic.
 const BOSS_PUSHABLE: bool = false
@@ -1894,6 +1898,11 @@ const HERETIC_FIRE_LIGHT_RADIUS_PX: int = 72
 const HERETIC_FIRE_LIGHT_ENERGY: float = 0.9
 const BOSS_FIRE_LIGHT_RADIUS_PX: int = 64
 const BOSS_FIRE_LIGHT_ENERGY: float = 0.8
+## PROVISIONAL (○ 12-31, view only): asleep a boss's fire (the saint's halo) burns down to so much of itself, over so many ticks once it lay down again;
+## woken it is up again in so few: from the door one sees that it does not know one yet, and when it does.
+const BOSS_FIRE_ASLEEP: float = 0.3
+const BOSS_FIRE_SINK_TICKS: int = 60
+const BOSS_FIRE_RISE_TICKS: int = 8
 
 # --- PROVISIONAL, 2-3 (the heretic kinds, the elite, the surface's day and night; offline first) ---------------------------------
 # ● decided (R70, docs/gameplay-design.md §9 and §3.1): five first-tier heretic kinds (knife, crossbow, firebomb, flagellant, priest) and
@@ -2007,8 +2016,8 @@ const HERETIC_TRICKS: Dictionary[StringName, Dictionary] = {
 ## - PIERCE_BREAKS_SHIELD (archer → the priest's shield): the piercing arrow breaks a heretic's shield whole and all its damage reaches the HP.
 ## - HOLY_DOUSES_FIRE (cleric → firebomb): the holy burst puts out every burning ground whose circle meets its own, nothing blocking between.
 ## - ROCKS_DAZE_CHARGE (miner → flagellant): a flagellant the rockfall hits in its attack is stunned its kind's wall_stun (as when it runs into
-##   a wall) instead of the rocks' stun; ROCKS_DAZE_IN_CROUCH counts its crouch too ("돌진 중": the rocks fall a second after the cast and a
-##   charge lasts under one, so only the run would be near unhittable).
+##   a wall) instead of the rocks' stun; ROCKS_DAZE_IN_CROUCH counts its crouch too ("돌진 중": the rocks fall 0.8 s after the press, so
+##   who presses as he sees it crouch meets the run, and who presses before that the crouch).
 ## - POISON_BLOCKS_PRIEST (herbalist → the priest's heal): a poisoned heretic is never chosen for a priest's heal or shield, and a cast whose
 ##   heretic got poisoned meanwhile fizzles.
 const TAUNT_PULLS_KEEPERS: bool = true
@@ -2436,7 +2445,8 @@ const WALL_HITS_SILVER: int = 12
 ## phase2_circles: the scatter's circles in phase 2; phase2_adds: the bloated ones it calls once per fight, phase2_roots: the roots, each out of
 ## its own standing pool (fewer pools = fewer roots); ● R79: it calls them when the scatter it makes first in phase 2 lands. pool_damage_pct
 ## (● R77 half): what it takes of any hit with its feet on a pool, after the exposure (● R79: not of a pillar's debris, which lands whole).
-## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none).
+## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none). wake_px: it wakes as one
+## comes into its room (nobody has to go through that).
 ## hp_base (tools/boss2_bot.gd, ten seeds, 8 potions, with ARMOR_MAX_CUT_PCT, 2026-12-29): silver wins all, in 78-99 s (archer, cleric) to 116-146 s
 ## (herbalist); iron wins 9-10 of 10 in 109-192 s, the herbalist 10 with 6 herbs, 8 without (171-255 s).
 ## The mark for a class alone: silver, 3 potions, thirty seeds: 21-27 won, none more than 6 under the classes' median. Archer 29, cleric 30, miner 27,
@@ -2450,7 +2460,7 @@ const BOSS2: Dictionary[String, float] = {
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
 	"recover_ticks": 60.0, "phase2_hp_pct": 50.0, "phase2_cadence_pct": 65.0, "phase2_circles": 5.0, "phase2_adds": 2.0, "phase2_roots": 2.0,
 	"exposed_ticks": 300.0, "exposed_damage_pct": 150.0, "debris_damage_pct": 12.0, "debris_stun_ticks": 180.0,
-	"pool_damage_pct": 50.0, "pools_max": 8.0,
+	"wake_px": INF, "pool_damage_pct": 50.0, "pools_max": 8.0,
 }
 ## PROVISIONAL: the saint's attacks (BOSS_ATTACKS' form: telegraph, after, weight_near within the slam's trigger_px, weight_far past it).
 ## scatter: `circles` circles of radius_px (phase 2: BOSS2 phase2_circles), one under each target (the highest threat first), the others on

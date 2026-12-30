@@ -37,6 +37,7 @@ const WAY_TICKS: int = 20
 const WAY_TILES: int = 900
 const WAY_KEPT_TICKS: int = 100  # to one who stays where he is he looks for a new way so much later
 const NO_WAY_TICKS: int = 10 * Config.NET_TICK_RATE  # so long he leaves one no way leads to for the others
+const BERTHS_PX: PackedFloat32Array = [16.0, 4.0]  # so much farther than it takes to wake one that sleeps he goes round it, where there is the room
 const HUNG_TICKS: int = 45  # so long on one spot on his way round something: he hangs on a corner
 const NOTHING_TICKS: int = 4 * Config.NET_TICK_RATE  # so long he strikes at one who loses nothing before he goes nearer
 const AHEAD_PX: float = 14.0  # so far before his feet he looks for burning ground on his way
@@ -198,6 +199,9 @@ var _potions_at_first: int = 0
 var _dash_plan: Dictionary[int, bool] = {}
 ## By foe: the attack it was seen to begin last (its bolt in the air is that one still).
 var _aimed: Dictionary[int, int] = {}
+## Whether he can see a place (px): set (--eyes of fight_bot.gd), only what begins or comes there is noticed; else all of it, wherever it is.
+var eyes: Callable = Callable()
+var _shown: Dictionary[int, Vector2i] = {}  # by foe: since when he has seen what it is about to do, and the last tick he did
 ## Whether he means to dash out of the next blow that will hit him here (_lands).
 var _off_by_dash: bool = true
 ## The tick each thing to see coming began (_seen).
@@ -472,6 +476,26 @@ func _body() -> float:
 	return 0.0
 
 
+## The way to tile `to`: with a berth round a boss that sleeps on while one goes by (BossFight.wakes_within), when there is one.
+func _way_there(to: Vector2i) -> PackedVector2Array:
+	var there: Callable = func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to
+	var f: BossFight = _a.boss
+	for berth: float in BERTHS_PX if f != null and f.sim != null and f.sim.state == BossSim.State.SLEEP and f.wakes_within < INF else PackedFloat32Array():
+		var shut: Array[Vector2i] = []
+		for y: int in range(f.room.walk.position.y, f.room.walk.end.y):
+			for x: int in range(f.room.walk.position.x, f.room.walk.end.x):
+				var c: Vector2i = Vector2i(x, y)
+				if Arena.spawn_feet(c).distance_to(f.sim.pos) < f.wakes_within + berth and not _p.data.blockers.has(c):
+					_p.data.blockers[c] = true
+					shut.append(c)
+		var by: PackedVector2Array = Movement.way_to(_p.data, _p.sim_position, there, way_tiles)
+		for c: Vector2i in shut:
+			_p.data.blockers.erase(c)
+		if not by.is_empty():
+			return by
+	return Movement.way_to(_p.data, _p.sim_position, there, way_tiles)
+
+
 ## Whether a blow at it would meet nothing on the way.
 func _sees() -> bool:
 	return _clear(_feet())
@@ -551,7 +575,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 		var to: Vector2i = Aim.feet_cell(goal)
 		if _way.is_empty() or _tick >= _way_again and (to != _way_to or _tick >= _way_again + WAY_KEPT_TICKS) or _tick - _was_at > HUNG_TICKS:
 			_way_to = to
-			_way = Movement.way_to(_p.data, _p.sim_position, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to, way_tiles)
+			_way = _way_there(to)
 			_way_again = _tick + WAY_TICKS
 			if _way.is_empty() and _foe != null and not lifts and not waits:
 				_no_way[_foe.id] = _tick + NO_WAY_TICKS
@@ -678,6 +702,16 @@ func walks_up(ticks: int) -> bool:
 	return false
 
 
+## He is at `feet` from here on, and knows no more whom he was after or by which way.
+func set_down(feet: Vector2) -> void:
+	_p.teleport(feet)
+	_way.clear()
+	_way_again = 0
+	_no_way.clear()
+	_foe = null
+	_was_at = _tick
+
+
 ## Whether he is back at `stay` within `ticks`, nobody there to fight.
 func walks_back(ticks: int) -> bool:
 	for t: int in ticks:
@@ -710,23 +744,31 @@ func _threats() -> Array[Threat]:
 	if not dodges:
 		return out
 	for h: HereticSim in _a.heretics:
-		if h.burst_in > 0 and _seen(-h.id):
+		if h.burst_in > 0 and _seen(-h.id, h.pos):
 			out.append(_circle(h.id, h.burst_in, h.num("damage"), h.pos, h.num("burst_radius_px")))
-		if h.state == HereticSim.State.ATTACK and h.alive() and not h.stunned() and _seen(h.id * 1000003 + _tick - h.state_ticks):
+		if h.state == HereticSim.State.ATTACK and h.alive() and not h.stunned() and _seen_foe(h):
 			_of_foe(h, out)
 	for b: BossFight.Bolt in _a.bolts + _a.spits:
 		if not b.done:
 			var key: int = _aimed.get(b.shooter, -1 - b.id * 2)
+			if eyes.is_valid():
+				var by_sight: int = _flying(b.id, b.shooter, b.pos)
+				if by_sight == 0:
+					continue
+				key = by_sight if by_sight != 1 else key
 			out.append(_shot(key, 0, b.damage, b.pos, b.dir, b.left * b.speed * TICK, b.speed))
 	for f: Arena.Flask in _a.bombs:
+		var by_sight: int = _flying(f.id, f.owner_id, f.target) if eyes.is_valid() else 1
+		if by_sight == 0:
+			continue
 		var t: Threat = _circle(-2 - f.id * 2, ceili(f.pos.distance_to(f.target) / (Config.THROW_SPEED * TICK)), f.grade * 3.0,
 			f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"))
-		t.act = _aimed.get(f.owner_id, 0)
+		t.act = _aimed.get(f.owner_id, 0) if by_sight == 1 else 0
 		out.append(t)
 	if _a.roof != null:
 		for c: Vector2i in _a.roof.falls:
 			var key: int = -7000000000000 - _a.roof.id(c)
-			if _a.roof.left(c) > 0 and _seen(key):
+			if _a.roof.left(c) > 0 and _seen(key, LooseRoof.middle(c)):
 				out.append(_circle(key, _a.roof.left(c), Config.BOSS_PILLARS["player_damage"], LooseRoof.middle(c), LooseRoof.radius_px()))
 	return out
 
@@ -749,8 +791,32 @@ func _careful() -> bool:
 
 
 ## Whether what goes by `key` has been there to see for `react` ticks (a second leap or charge is a new one).
-func _seen(key: int) -> bool:
+func _seen(key: int, at: Vector2 = Vector2.INF) -> bool:
+	if eyes.is_valid() and at != Vector2.INF and not _since.has(key) and not eyes.call(at):
+		return false
 	return _tick - _since.get_or_add(key, _tick) >= react
+
+
+func _seen_foe(h: HereticSim) -> bool:
+	var key: int = h.id * 1000003 + _tick - h.state_ticks
+	var out: bool = _seen(key, h.pos)
+	if _since.has(key):
+		_shown[h.id] = Vector2i(_since[key], _tick)
+	return out
+
+
+## With `eyes`, what he makes of shot or flask `id` of foe `by`, at (or to land at) `at`: 0 nothing yet, 1 it is what he saw that foe about to do, else its own
+## key: he sees it only now that it is in the air. One he saw being let go he has known since he saw the foe begin.
+func _flying(id: int, by: int, at: Vector2) -> int:
+	var key: int = -8000000000000 - id * 2
+	if not _since.has(key - 1):  # the first look at it
+		var let_go: bool = _shown.get(by, Vector2i(0, -1000)).y >= _tick - 3
+		_since[key - 1] = int(let_go)
+		if let_go:
+			_since[key] = _shown[by].x
+	if not _seen(key, at):
+		return 0
+	return 1 if _since[key - 1] == 1 else key
 
 
 ## What foe `h`, which has begun its attack, is about to do.

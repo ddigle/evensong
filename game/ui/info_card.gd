@@ -320,6 +320,17 @@ static func _low(s: ItemStack) -> bool:
 	return s.durability * 4 <= s.max_durability()
 
 
+## That a recipe takes what `pinned`, the one kept on the screen, is then short of: in one row.
+static func pin_takes(pinned: Crafting.Recipe) -> String:
+	var text: String = NamesKo.pin_takes(pinned)
+	return text if UiText.width(text) <= row_width() else NamesKo.PIN_TAKES_SHORT
+
+
+## `texts` go off a recipe's card in turn while it is taller than it may be.
+static func make_room(c: Content, texts: PackedStringArray) -> void:
+	_fit(c, BESIDE_MAX_H, texts)
+
+
 ## Leaves lines of `texts` out of `c` in turn until it is no taller than `most`.
 static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
 	if height_of(c, rows_of(c).size()) > most:
@@ -519,12 +530,25 @@ static func _material(inv: Inventory, i: Crafting.Ingredient, chests: Array[Worl
 	return PackedStringArray([whole]) if UiText.width(whole) <= row_width() else PackedStringArray([text, from])
 
 
+## What `steps` (Crafting.steps), made first for a recipe, take of the bag and of `chests`: a line for each kind.
+static func _chain_lines(steps: Array[Crafting.Recipe], inv: Inventory, chests: Array[WorldData.Chest]) -> PackedStringArray:
+	var times: Dictionary[Crafting.Recipe, int] = {}
+	for by: Crafting.Recipe in steps:
+		times[by] = times.get(by, 0) + 1
+	var out: PackedStringArray = []
+	for by: Crafting.Recipe in times:
+		var takes: Crafting.Ingredient = Crafting.input_of(by.inputs[0], times[by])
+		out.append(NamesKo.chain(by, times[by], Crafting.have_input(inv, takes, chests) - takes.count, Crafting.from_chests(inv, takes, chests)))
+	return out
+
+
 ## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
 ## it may not be made now or which keys make it (`many`: and that a Shift+click makes several, where that works). Gear: what it would change
 ## (compare; `who`: as of_skill's). `batch`: how many times that would be now, said in place of the most it may be; `sums`: the materials as all
-## of them together take.
+## of them together take. `whence`: where what is short is to be had (null: it is said to be short).
 static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null,
-		who: Player = null, chests: Array[WorldData.Chest] = [], many: bool = false, batch: Crafting.Batch = null, sums: bool = false) -> Content:
+		who: Player = null, chests: Array[WorldData.Chest] = [], many: bool = false, batch: Crafting.Batch = null, sums: bool = false,
+		whence: Whence = null) -> Content:
 	chests = Crafting.stores(r, chests)
 	if batch != null and batch.times == 0:
 		batch = null
@@ -542,11 +566,15 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var change: Array = _recipe_change(r, inv, who)
 	if not change.is_empty():
 		c.blocks.append(change)
+	var steps: Array[Crafting.Recipe] = Crafting.steps(r, class_id, inv, progress, surface, chests)
+	var held_up: Array[Crafting.Ingredient] = Crafting.held_up_by(r, inv, chests)
 	var block: Array = []
 	for one: Crafting.Ingredient in r.inputs:
 		var i: Crafting.Ingredient = Crafting.input_of(one, batch.times) if sums and batch != null else one
 		var have: int = Crafting.have_input(inv, i, chests)
-		var color: Color = UiText.INK if have >= i.count else BAD
+		if have == 0 and not steps.is_empty() and Crafting.made_here(r, one) != null:
+			continue  # all of it is made first: its line below says how many
+		var color: Color = BAD if have < i.count and held_up.has(one) else UiText.INK
 		var says: PackedStringArray = _material(inv, i, chests)
 		block.append([says[0], color])
 		if says.size() > 1:
@@ -555,6 +583,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			block = []
 	if block.size() > 0:
 		c.blocks.append(block)
+	for text: String in _chain_lines(steps, inv, chests):
+		c.line(text)
 	var why: String = Crafting.refusal(r, class_id, inv, progress, surface, chests)
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
@@ -580,10 +610,19 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
 	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
 	# the saint's relic: where it comes from.
+	# What is short is red already: where it is to be had instead, unless that is too long for what stands there.
+	var short: String = NamesKo.refusal(why, "recipe")
+	var from: String = ""
+	for says: String in whence.says(r, inv, chests) if whence != null and why == Crafting.WHY_MISSING else PackedStringArray():
+		c.reword(short, says)
+		if height_of(c, rows_of(c).size()) <= BESIDE_MAX_H:
+			from = says
+			break
+		c.reword(says, short)
 	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and not r.sets_fight():
 		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) else NamesKo.item_note(r.output), UiText.DIM]]
-	elif r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
+	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	if not extras.is_empty():
 		var at: int = c.blocks.size() - 1
@@ -594,7 +633,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			c.blocks.insert(at, [[text, extra[1]]])
 			if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 				c.blocks.remove_at(at)
-	if many and why.is_empty() and Crafting.makes_many(r):
+	if many and why.is_empty() and Crafting.makes_many(r) and steps.is_empty():
 		c.line(NamesKo.hint("craft_many") if batch == null else NamesKo.batch(batch), UiText.DIM)
 		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # no row left: both in the last one, the keys unsaid
 			c.blocks.pop_back()
@@ -636,6 +675,7 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		hurts = Thief.skill_damage(who, id, Skills.signature_cost(class_id), held if with_it else null)
 		most = Thief.skill_damage(who, id, Skills.resource_cap(class_id), held if with_it else null)
 	c.line(NamesKo.skill_does(id, hurts, most))
+	c.line(NamesKo.skill_answers(id), UiText.DIM)
 	c.line(NamesKo.skill_on_boss(id), UiText.DIM)
 	if (id == Skills.HEAL or id == Skills.GROUND_SLAM) and Collection.boon(who):
 		c.line(NamesKo.benefit(StringName(class_id)), UiText.GOLD)
@@ -700,9 +740,10 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	if not change.is_empty():
 		c.blocks.append(change)
 	var left: int = shop.left_of(o.item)
-	c.blocks.append([["값 은화 %d" % o.price, UiText.GOLD if Shop.money_in(inv) >= o.price else BAD],
+	# Ivory, as in its entry: gold is what the merchant pays (ShopPanel.BUYS_TOO, of_sale).
+	c.blocks.append([["값 은화 %d" % o.price, UiText.INK if Shop.money_in(inv) >= o.price else BAD],
 		["남은 수 %d" % left, UiText.INK if left > 0 else BAD]])
-	c.line("%s마다 다시 채웁니다" % NamesKo.span(restock) if restock > 0 else "", UiText.DIM)
+	c.line("남은 수는 %s마다 찹니다" % NamesKo.span(restock) if restock > 0 else "", UiText.DIM)
 	var why: String = shop.buy_refusal(inv, index, day)
 	if why.is_empty():
 		c.line(NamesKo.hint("buy"), UiText.DIM)
@@ -778,5 +819,5 @@ static func of_entry(row: Dictionary, col: Collection, altar: int = Config.ALTAR
 		far = ["등록했습니다", UiText.GOLD]
 	elif need > 1:
 		far = ["지금까지 %d/%d" % [mini(col.progress_of(id), need), need], UiText.DIM]
-	c.blocks.append([[NamesKo.UNITS[unit], CollectionPanel.UNIT_COLOURS[unit]], far])  # the unit in the colour of the cell's corner dot
+	c.blocks.append([[NamesKo.UNITS[unit], CollectionPanel.UNIT_COLOURS[unit]], far])
 	return c

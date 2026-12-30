@@ -208,6 +208,12 @@ func _check_words() -> void:
 			var what: String = label.trim_suffix(" " + NamesKo.REPAIR)
 			check(label.ends_with(" " + NamesKo.REPAIR) and not what.is_empty() and NamesKo.item(r.repair).ends_with(what)
 				and NamesKo.recipe(r).begins_with(NamesKo.item(r.repair)), "the repair row %s names what it repairs: '%s'" % [r.id, label])
+	var bench: Dictionary[String, StringName] = {}
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.RELIC):
+		var label: String = NamesKo.recipe_label(r)
+		check(r.day or not bench.has(label), "the relic bench's row '%s' is one thing's alone (%s, %s)" % [label, r.id, bench.get(label, &"")])
+		check(r.vow.is_empty() or r.day or label.ends_with("다짐") and not label.contains(NamesKo.VOWS[r.vow]), "a vow's row says that it is one and what it asks, not what it gives: '%s'" % label)
+		bench[label] = r.id
 	var enchants: Dictionary[String, StringName] = {}
 	for r: Crafting.Recipe in Crafting.recipes():
 		if r.enchants() and not r.moves():
@@ -463,13 +469,17 @@ func _check_fits() -> void:
 		var wide: int = CraftingPanel.width_for(n) + CraftingPanel.NAME_GAP + CraftingPanel.names_width(rows) + CraftingPanel.NAME_PAD_RIGHT
 		var grid_end: int = VIEW.x - Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x
 		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
+		for id: String in NamesKo.CLASSES:  # and with whose a row is behind its name: clear of it still, or every row stands above it
+			var more: int = wide + CraftingPanel.names_width(rows, id) - CraftingPanel.names_width(rows)
+			check(VIEW.x - CraftingPanel.MARGIN - more >= grid_end or CraftingPanel.rows_fit(VIEW, rows.size(), more) >= rows.size(),
+				"%s's panel for %s (%d px wide, %d rows) is clear of the grid (it ends at %d)" % [kind, id, more, rows.size(), grid_end])
+			check(VIEW.x - CraftingPanel.MARGIN - more >= InfoCard.WIDTH + 2 * InfoCard.MARGIN, "%s's panel for %s leaves room for its card" % [kind, id])
 	var shop_inside: int = Config.HOTBAR_SLOTS * Hud.SLOT + (Config.HOTBAR_SLOTS - 1) * Hud.GAP - 2 * 3  # the shop panel's, 3 px in from its padding
 	check(UiText.width(ShopPanel.BUYS_TOO) <= shop_inside, "the merchant's line that he buys fits his panel: %d px" % UiText.width(ShopPanel.BUYS_TOO))
 	var dearest: int = Shop.offers().map(func(o: Shop.Offer) -> int: return str(o.price).length()).max()
 	check(Hud.SLOT + 2 + ShopPanel.COIN_SIZE + 4 * dearest <= ShopPanel.ENTRY_W and ShopPanel.COIN.size() == ShopPanel.COIN_SIZE, "the dearest price beside its coin fits its entry")
 	for which: StringName in Collection.benefits():
-		var need: int = Collection.needed_for(which)
-		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.counted_text(which, need)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
+		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.waits_text(which, 0)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
 			"the benefit %s fits its line" % which)
 	for saint: bool in [false, true]:
 		for exposed: bool in [false, true]:
@@ -483,7 +493,7 @@ func _check_fits() -> void:
 			NamesKo.F_CROP, NamesKo.ALTAR_LIFTED]:
 		widest = _wider(widest, said)
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
-			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY]:
 		var line: int = UiText.width(Hud.key_tag(GameSettings.action_label(&"use_item"))) + Config.PROMPT_KEY_GAP + UiText.width(words)
 		check(line <= VIEW.x - 2 * InfoCard.MARGIN, "the prompt '%s' fits its line: %d px" % [words, line])
 	for why: String in NamesKo.REFUSALS:
@@ -595,7 +605,7 @@ func _check_prompt_row() -> void:
 	var rows: Array[PackedStringArray] = [[f + " 길게", NamesKo.DOWN_WAKE], [f + " 길게", NamesKo.DOWN_GIVE_UP],
 		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, Config.INVENTORY_SLOTS + 1)]]
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
-			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY]:
 		rows.append(PackedStringArray([click, words]))
 	rows.append(PackedStringArray(["", NamesKo.crop_grows(110 * 60, 50 * 60)]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
@@ -678,6 +688,12 @@ const CARD_TELLS: Dictionary[StringName, Array] = {
 func _check_cards_tell() -> void:
 	check_eq([NamesKo.skill_on_boss(&"rockfall"), NamesKo.skill_on_boss(&"sweep"), NamesKo.skill_on_boss(&"ground_slam")],
 		["우두머리는 0.4초만 기절합니다.", "우두머리는 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
+	# Each class's answer to one kind of heretic (gameplay-design §8) is on one of its cards.
+	for row: Array in [["paladin", "쏘거나 던지는"], ["archer", "보호막은 한 번에"], ["cleric", "불과 오염 웅덩이"], ["miner", "돌진할 때 맞으면 1.7초 기절"], ["herbalist", "사제의 치유와 보호막"]]:
+		var cards: String = ""
+		for slot: int in [Skills.Slot.IDENTITY, Skills.Slot.WEAPON, Skills.Slot.SIGNATURE]:
+			cards += str(InfoCard.of_skill(str(row[0]), slot).blocks)
+		check(cards.contains(str(row[1])), "the %s's cards say whom they answer: %s" % row)
 	for key: String in ["stun_pct", "slow_pct"]:
 		check_eq(Config.BOSS[key], Config.BOSS2[key], "the same of either leader (%s): one line does for both" % key)
 	var infos: Dictionary[StringName, String] = NamesKo.SKILL_INFO.duplicate()
@@ -687,7 +703,7 @@ func _check_cards_tell() -> void:
 		for key: String in CARD_TELLS.get(id, ["?"]):
 			check(infos[id].contains("{%s}" % key), "%s's card tells its %s: %s" % [id, key, infos[id]])
 		check(not NamesKo.skill_does(id).contains("{"), "%s's card has every number: %s" % [id, NamesKo.skill_does(id)])
-		var told: bool = NamesKo.SKILL_INFO.has(id) and (infos[id].contains("{stun_ticks}") or infos[id].contains("{slow_ticks}") or Skills.num_f(id, "push_px") > 0.0)
+		var told: bool = id == &"taunt" or NamesKo.SKILL_INFO.has(id) and (infos[id].contains("{stun_ticks}") or infos[id].contains("{slow_ticks}") or Skills.num_f(id, "push_px") > 0.0)
 		check_eq(not NamesKo.skill_on_boss(id).is_empty(), told, "%s's card says what a leader has of its stun, slow or push: '%s'" % [id, NamesKo.skill_on_boss(id)])
 		var rests: String = NamesKo.skill_rests(id)
 		check(rests.is_empty() == (Skills.cooldown_ticks(id) <= 0), "%s tells how long it rests" % id)
@@ -835,6 +851,25 @@ func _check_hud() -> void:
 	var tall: Rect2i = CraftingPanel.panel_rect_for(VIEW, anvil_rows.size(), 3)
 	check(tall.end.y <= bar_frame, "the anvil's %d rows end over the skill row's bar: %d <= %d" % [anvil_rows.size(), tall.end.y, bar_frame])
 	check(CraftingPanel.rows_fit(VIEW, anvil_rows.size()) < anvil_rows.size(), "not all of them fit at 480x270")
+	# The station's name and the word at the header's right end stay apart ("작업대G:" read as one), in every window, by the keyboard and by a controller.
+	var tightest: int = 1000
+	for kind: StringName in NamesKo.STATIONS:
+		var here: Crafting.StationAt = Crafting.StationAt.new()
+		here.kind = kind
+		here.rect = anvil.rect
+		cp.open_for(here, p.inventory, "miner")
+		var wide: PackedInt32Array = []
+		for pad: bool in [false, true]:
+			Pad.on = pad
+			wide.append(cp.panel_rect().size.x)
+			for what: String in ["pad_pin", "pad_unpin"] if pad else ["pin", "unpin"]:
+				var room: int = cp.head_room(NamesKo.hint(what))
+				tightest = mini(tightest, room)
+				check(room >= 8, "'%s' and '%s' stand %d px apart" % [NamesKo.station(kind), NamesKo.hint(what), room])
+			check(cp.panel_rect().position.x >= InfoCard.WIDTH + 2 * InfoCard.MARGIN, "%s's window leaves room for its card" % kind)
+		Pad.on = false
+		check(absi(wide[1] - wide[0]) <= 4, "%s's window is as wide with a controller: %s" % [kind, wide])
+	note("a window's name and its key's word: %d px apart at the least" % tightest)
 	cp.open_for(anvil, p.inventory, "miner")
 	cp.recipes.clear()
 	while cp.recipes.size() <= CraftingPanel.rows_fit(view):  # this test's view may be taller: the list made longer than it

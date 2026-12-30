@@ -99,9 +99,10 @@ func also(l: PointLight2D, at: Vector3, deed: bool = false) -> void:
 	_burn(l.get_instance_id(), at, l.color, clampf(TORCH.x * wide, REACHES.x, REACHES.y), TORCH.y * l.energy / Config.WALL_TORCH_LIGHT_ENERGY, deed)
 
 
-func of_boss(l: PointLight2D, feet: Vector3) -> void:
+## `fire`: how much of it burns (BossView.fire: asleep it is embers).
+func of_boss(l: PointLight2D, feet: Vector3, fire: float = 1.0) -> void:
 	var b: Vector2 = BOSS[int(_second)]
-	_burn(l.get_instance_id(), feet + BOSS_AT, BOSS_LIGHT[int(_second)], b.x, b.y, true)
+	_burn(l.get_instance_id(), feet + BOSS_AT, BOSS_LIGHT[int(_second)], b.x, b.y * fire, true)
 
 
 func _burn(id: int, at: Vector3, tint: Color, reach: float, force: float, deed: bool) -> void:
