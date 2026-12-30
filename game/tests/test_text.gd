@@ -631,8 +631,8 @@ func _check_prompt_row() -> void:
 		lines.append(NamesKo.skill_refusal(Skills.WHY_RESOURCE, class_id))
 	for line: String in lines:
 		var at: Vector2i = Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW)
-		check(at.x >= row_x and at.x + UiText.width(line) <= VIEW.x, "the skill line '%s' starts over the row and ends in the view: %d..%d" % [line,
-			at.x, at.x + UiText.width(line)])
+		var plate: Rect2i = Hud.note_plate(at, line, true)
+		check(plate.position.x >= row_x and plate.end.x <= VIEW.x, "the skill line '%s' on its plate starts over the row and ends in the view: %s" % [line, plate])
 
 
 static func _wider(a: String, b: String) -> String:
@@ -951,6 +951,15 @@ func _check_notes(hud: Hud) -> void:
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
 	hud.player.vitals.life = Vitals.Life.DOWN
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
+	for boss: bool in [false, true]:
+		var top: int = Hud.DOWN_TOP + (Hud.DOWN_BOSS_DROP if boss else 0)
+		for risen: bool in [false, true]:
+			for gives_up: bool in [false, true]:
+				var block: Rect2i = Hud.down_plate(top, UiText.width(NamesKo.DOWN_ALONE), Hud.down_help_y(top, risen, gives_up), view)
+				check(Rect2i(Vector2i.ZERO, view).encloses(block) and block.end.y <= Hud.centre_stack_end(boss) and (not boss or block.position.y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y),
+					"its plate (boss %s, revived %s, giving up %s): under the boss bar, over the notes: %s" % [boss, risen, gives_up, block])
+	var named: int = UiText.LINE + 2 + Hud.DOWN_BAR.y + 3 + Hud.REVIVE_GAP + Hud.DOWN_BAR.y / 2 - 5  # the top of the revive bar's name
+	check(Hud.down_help_y(0, true, false) >= named + UiText.LINE, "the help line clear of the revive bar's name")
 	hud.player.vitals.life = Vitals.Life.DEAD
 	hud.dead_bag = true
 	check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + UiText.LINE, "dead with a bag: the notes under its line: %s"
