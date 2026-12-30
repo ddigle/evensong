@@ -210,7 +210,7 @@ class Newcomer:
 				act = "puts it on"
 				return "%suse:2;wait:10" % _hand(id)
 		if main.current_map != Config.MAP_SURFACE:
-			var weapon: ItemStack = _weapon()
+			var weapon: ItemStack = _his_iron()
 			if weapon != null and weapon.broken() and _talked.get(_mend_key(weapon), 0) < MEND_TRIES and _has_or_gets(_mend_row(weapon)):
 				return _up()
 		return ""
@@ -220,14 +220,14 @@ class Newcomer:
 	func _things() -> String:
 		var inv: Inventory = main.player.inventory
 		var his: Array[ItemStack] = Gear.wearing(inv)
-		if _weapon() != null:
-			his.push_front(_weapon())
+		if _his_iron() != null:
+			his.push_front(_his_iron())
 		for s: ItemStack in his:
 			if s.worn() and s.durability * 100 <= s.max_durability() * Gear.REPAIR_WORTH_PCT and _once(_mend_key(s).get_slice(" ", 1), MEND_TRIES):
 				var out: String = _anvil(_mend_row(s), true)
 				if not out.is_empty():
 					return out
-		if _weapon() == null:
+		if _his_iron() == null:
 			return ""
 		for id: StringName in CLOTHES:
 			if inv.piece(Gear.part_of(id)) != null or inv.count_of(id) > 0 or not _once("gets-%s" % id, MEND_TRIES):
@@ -240,7 +240,7 @@ class Newcomer:
 		return ""
 
 	## The iron weapon of his class, whole or broken (null: he has none yet).
-	func _weapon() -> ItemStack:
+	func _his_iron() -> ItemStack:
 		var inv: Inventory = main.player.inventory
 		for i: int in inv.size():
 			var s: ItemStack = inv.stack_at(i)
