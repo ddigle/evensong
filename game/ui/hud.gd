@@ -2805,8 +2805,6 @@ func _draw_vitals() -> void:
 	var v: Vitals = player.vitals
 	var view: Vector2i = view_size()
 	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
-	if v.life == Vitals.Life.ALIVE and v.hp <= LowHp.AT:
-		_frame(Rect2i(BAR_AT, HP_BAR).grow(1), SKILL_TEXT_REFUSED)
 	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
 	if Time.get_ticks_msec() < _breathless_until:
 		_frame(Rect2i(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR).grow(1), SKILL_TEXT_REFUSED)
