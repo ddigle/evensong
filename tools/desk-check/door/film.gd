@@ -42,7 +42,7 @@ func _go() -> void:
 	await _panel("4_half", 1)
 	await _wait(620)
 	_rows(5)
-	await _wait(30)
+	await _wait(90)  # the second is told of as he stands in the altar's light, which he does here
 	await _shot("5_told")
 	await _panel("6_both", 1)
 	quit()

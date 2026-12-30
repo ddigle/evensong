@@ -788,25 +788,41 @@ func _check_choice_door() -> void:
 	var a: Main = await _open(["--world=door", "--character=pal", "--class=paladin"])
 	var col: Collection = a.world_collection()
 	var rows: PackedInt32Array = Collection.page_rows("paladin")
+	var home: Vector2 = a.player.sim_position
 	for n: int in 5:
+		if n == 4:
+			a.player.teleport(home + Vector2(0.0, 40.0 * Config.TILE))
 		col.register(Collection.id_at(rows[n]))
 		_step(a, 1)
 		check_eq([a.player.skills.door, a.player.skills.choice, col.chosen_at(paladin)], [int(n >= 2) + int(n >= 4), Skills.BULWARK if n >= 2 else &"", int(n >= 2)],
 			"%d rows: how many are open, what is on key 3, what the world keeps" % (n + 1))
-		check_eq([a.hud.noting(first), a.hud.noting(second)], [n >= 2, n >= 4], "%d rows: told" % (n + 1))
+		check(a.hud.noting(first) == (n >= 2) and not a.hud.noting(second), "%d rows: the first told of" % (n + 1))
 		if n == 3:
 			a.toggle_collection()
 			check_eq([a.hud.choice.waits(0), a.hud.choice.waits(1), a.hud.choice.next()], ["", "4/5", Skills.JUDGEMENT], "the second is one row off")
 			a.choose_skill(Skills.JUDGEMENT)
 			check_eq([Skills.choose_refusal(a.player, Skills.JUDGEMENT, true), a.player.skills.choice], [Skills.WHY_SHUT, Skills.BULWARK], "and may not be chosen yet")
 			a.close_collection()
+	_step(a, Config.COLLECTION_LOOK_TICKS)
+	check(not a.arenas[Config.MAP_SURFACE].in_light(a.player.sim_position) and not a.hud.noting(second), "out of the altar's light the second is not told of yet")
+	a.player.teleport(home)
+	_step(a, Config.COLLECTION_LOOK_TICKS)
+	check(a.hud.noting(second), "in it, where he can choose it, it is")
 	a.toggle_collection()
 	a.choose_skill(Skills.JUDGEMENT)
 	a.close_collection()
 	check_eq([a.player.skills.choice, col.chosen_at(paladin)], [Skills.JUDGEMENT, 2], "five rows: he takes the second")
+	check(a.travel(Config.MAP_DUNGEON), "setup: down the stairs")
+	_step(a, Config.COLLECTION_LOOK_TICKS)
+	check_eq([Skills.slot_skill(a.player, Skills.Slot.CHOICE), a.player.skills.door, Skills.refusal(a.player, Skills.Slot.CHOICE)], [Skills.JUDGEMENT, 2, ""], "key 3 has it in the dungeon")
+	a.player.vitals.life = Vitals.Life.DEAD
+	a._on_respawn_due(a.player)
+	_step(a, Config.COLLECTION_LOOK_TICKS)
+	check_eq([a.current_map, a.player.vitals.life, Skills.slot_skill(a.player, Skills.Slot.CHOICE), a.player.skills.door], [Config.MAP_SURFACE, Vitals.Life.ALIVE, Skills.JUDGEMENT, 2],
+		"and when he is back from the dead")
 	_quit(a)
 	var b: Main = await _open(["--world=door", "--character=pal"])
-	_step(b, 1)
+	_step(b, 1 + Config.COLLECTION_LOOK_TICKS)
 	check_eq([b.player.skills.choice, b.hud.noting(first), b.hud.noting(second)], [Skills.JUDGEMENT, false, false], "opened again: what he chose, and nothing told twice")
 	# a session: the page opens nothing, and whoever goes on alone from one plays on as its room was
 	b.net.role = NetSession.Role.HOST
@@ -823,7 +839,7 @@ func _check_choice_door() -> void:
 	_quit(b)
 	for again: bool in [false, true] as Array[bool]:
 		var c: Main = await _open(["--world=door", "--character=pal"])
-		_step(c, 1)
+		_step(c, 1 + Config.COLLECTION_LOOK_TICKS)
 		check_eq([c.player.skills.choice, c.world_collection().chosen_at(paladin), c.hud.noting(first), c.hud.noting(second)],
 			[Skills.BULWARK, 1, not again, not again], "an old world with five rows, opened%s" % (" again" if again else ""))
 		_quit(c)

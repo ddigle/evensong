@@ -246,6 +246,8 @@ var prayer_on: bool = false
 var choice_on: bool = false
 ## This game went on alone from a session: key 3 stays as that room had it (choice_on).
 var _was_room: bool = false
+## A choice skill his page has opened to choose, not told of yet: that waits till he stands in the altar's light, where he can (_look_door).
+var _door_more: StringName = &""
 var prayer_view: PrayerView
 ## Playtest 12-11 (_say_prayer): the prayer as its words were last said here: which Prayer, the number whose gather was said, the result
 ## said, and whether the local player was in it and was its cleric at the last look while it ran.
@@ -4339,14 +4341,18 @@ func choice_plays() -> bool:
 
 
 ## ● R113 (docs/design/spine.md 3): how many choice skills the page of the player's class has opened in this world, alone (Skills.choices_open). The
-## first to open goes into his slot by itself, is kept as chosen, and is told of; so is each after it, for him to choose. A world whose page was that
-## far before there was a door has nothing chosen yet (0) and is told once, when it is opened.
+## first to open goes into his slot by itself, is kept as chosen, and is told of; one after it is told of as he next stands in the altar's light, where he
+## can choose it (its row and the class's benefit have their notes first). A world whose page was that far before there was a door has nothing chosen
+## yet (0) and is told once, when it is opened.
 func _look_door() -> void:
 	if _in_session() or choice_on or _was_room or player == null or not Config.CLASSES.has(player.class_id()):
 		return
 	var col: Collection = world_collection()
 	var was: int = player.skills.door
 	var now: int = Skills.choices_open(player.class_id(), col)
+	if not _door_more.is_empty() and hud != null and arenas.has(current_map) and arenas[current_map].in_light(player.sim_position):
+		hud.note(NamesKo.choice_more(_door_more), Config.NOTE_GOAL_MS)
+		_door_more = &""
 	if now == was:
 		return
 	player.skills.door = now
@@ -4358,8 +4364,10 @@ func _look_door() -> void:
 	_fill_choice(player)
 	for i: int in range(0 if first else was if was >= 0 else now, now):  # opened again as it was: nothing new to tell
 		print("EVENSONG_CHOICE open %s rows=%d" % [can[i], col.page_count(player.class_id())])
-		if hud != null:
-			hud.note(NamesKo.choice_opened(can[i]) if i == 0 else NamesKo.choice_more(can[i]), Config.NOTE_GOAL_MS)
+		if i > 0:
+			_door_more = can[i]
+		elif hud != null:
+			hud.note(NamesKo.choice_opened(can[i]), Config.NOTE_GOAL_MS)
 
 
 ## The fight on the map shown here, whoever runs it: Main alone, the host, a client's mirror (null: none here).
