@@ -681,7 +681,7 @@ static func heretic_marks(h: HereticSim) -> int:
 
 
 ## The heretics of arena `a` a file keeps, in their order (null: none). An awake boss resets at load (the map emptying's rule): the adds
-## it called leave with that reset, so they are not written. MAX_ACTORS the most.
+## it called leave with that reset, so they are not written; nor is who carries the day's load (Hauler). MAX_ACTORS the most.
 static func _kept_heretics(a: Arena) -> Array[HereticSim]:
 	var kept: Array[HereticSim] = []
 	if a == null:
@@ -690,7 +690,7 @@ static func _kept_heretics(a: Arena) -> Array[HereticSim]:
 	if a.boss != null and a.boss.sim != null and a.boss.sim.awake():
 		adds = a.boss.sim.adds
 	for h: HereticSim in a.heretics:
-		if not adds.has(h.id) and kept.size() < MAX_ACTORS:
+		if not adds.has(h.id) and not h.laden and kept.size() < MAX_ACTORS:
 			kept.append(h)
 	return kept
 

@@ -1,0 +1,1 @@
+script|film.gd|--map=new --seed=3 --class=archer --test-room=hauler --test-no-creatures --test-no-spawns

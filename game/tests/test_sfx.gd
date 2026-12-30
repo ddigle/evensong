@@ -688,6 +688,9 @@ func _check_skills() -> void:
 		var last: StringName = SfxEars.CAST_ENDS.get(id, SfxEars.CASTS[id])
 		check(count(SfxEars.CASTS[id]) == maxi(Skills.num_i(id, "tolls"), 3 if id == Skills.STAR_RAIN else 1) and (last == SfxEars.CASTS[id] or count(last) == 1), "%s: heard once (a bell at each toll, three of six stars), and its last blow: %s" % [id, _sfx.played])
 		a.casts.clear()
+		for file: String in SfxTable.files(SfxEars.CASTS[id]):
+			for heals: StringName in [&"heal", &"blessing", &"mist"] as Array[StringName]:
+				check(not SfxTable.files(heals).has(file), "%s strikes: it is not heard as %s, which heals" % [id, heals])
 	forget()
 	_sfx.clock_ms += 3000
 	var healed: Player = player(d, "miner", p.action_target)
