@@ -325,6 +325,8 @@ var runner: Runner = null
 var hauler: Hauler = null
 ## The surface's (as procession): who keep its small shrines.
 var watch: ShrineWatch = null
+## The first dungeon's loose roof (null: none; a guest's mirror has it too, told by the host).
+var roof: LooseRoof = null
 var _way_maps: Dictionary[Vector2i, WayMap] = {}
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main).
 var tricks_on: bool = false
@@ -951,6 +953,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	flasks = in_air
 	_age_bursts(players)  # M9a
 	_step_strikes()  # M9b
+	if roof != null:
+		roof.step(self, players)
 	casts.step(players)
 	third.clock += 1
 	_step_zones(players)
@@ -1130,6 +1134,8 @@ func on_emptied() -> void:
 		watch.emptied()
 	if tomb != null:
 		tomb.emptied()
+	if roof != null:
+		roof.emptied()
 	for h: HereticSim in heretics:
 		h.flash_ticks = 0
 		h.walking = false
@@ -2761,6 +2767,12 @@ func area_hit(p: Player, at: Vector2, radius: float, damage: int, kind: int) -> 
 	return n
 
 
+## A big blow of player `by` (0: a foe's fire) came down on the circle of `radius` round `at`: the roof feels it.
+func shake(at: Vector2, radius: float, by: int) -> void:
+	if roof != null:
+		roof.shake(self, at, radius, by)
+
+
 ## M9b: a strike of `kind` (StrikeKind) by the player with node instance id `owner` on the circle of `radius` around `at`, landing
 ## `delay` ticks from now (Strike). Returns it.
 func add_strike(kind: int, at: Vector2, radius: float, delay: int, damage: int, stun: int, owner: int) -> Strike:
@@ -2830,6 +2842,7 @@ func _land_strike(s: Strike) -> void:
 	striking = HereticSim.Struck.AFAR
 	striking_from = Vector2.INF
 	add_burst(BurstKind.RAIN if s.kind == StrikeKind.ARROWS else BurstKind.ROCKS, s.pos, s.radius, 0, s.owner_id)
+	shake(s.pos, s.radius, s.owner_id)
 	count("strikes_landed")
 	count("strike_hits", s.hits)
 
@@ -2995,6 +3008,9 @@ func skill_snapshot_events() -> Array[NetProtocol.ShotEvent]:
 		out.append(strike_event(s))
 	for z: Zone in zones:
 		out.append(zone_event(z))
+	if roof != null:
+		for site: Vector2i in roof.falls:
+			out.append(roof.event(site, now))
 	for c: ChoiceCasts.Cast in casts.list:
 		out.append(ChoiceCasts.event(c, slot_of(c.owner_id), now))
 	return out
@@ -4782,6 +4798,7 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 		count("bombs_fizzled")
 		return
 	_lay_fire(feet, f.grade)
+	shake(feet, HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), 0)
 
 
 ## A firebomb's burning ground at `feet`.

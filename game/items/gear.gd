@@ -142,6 +142,14 @@ static func defence(inv: Inventory) -> int:
 	return d
 
 
+## The piece of `inv`'s armour that is seen and heard to take its part of a blow (Feel.MAIL): the first that defends, the top before the hat. null: none does.
+static func takes_blows(inv: Inventory) -> ItemStack:
+	for s: ItemStack in wearing(inv):
+		if defence_of(s) > 0:
+			return s
+	return null
+
+
 ## The defence armour `worn` gives (0 for none, or when it is broken).
 static func defence_of(worn: ItemStack) -> int:
 	if worn == null or worn.broken():

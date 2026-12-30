@@ -50,6 +50,16 @@ const HELD_RIM_PX: float = 7.0
 const HELD_FLY_PX: float = 9.0
 const HELD_SPREAD: float = 0.8
 const HELD_MS: int = 260
+## Armour he wears took its part of a blow on the local player (_mail): it sounds over the blow as it did when he put it on (equip's files), and MAIL_BITS, two
+## bits of STAR (whole, then what is left of them) in its colour, fly up off him: on the side he was struck from (over the marks of it), or, struck from none, from
+## before or from behind, to both. Never below his middle, and under the numbers: what the ground and the next blow say is not theirs to hide. By the piece, without
+## its element. PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
+const MAIL: Dictionary[StringName, StringName] = {&"armor_t1": &"mail_iron", &"hat_t1": &"mail_iron", &"armor_rare": &"mail_hide",
+	&"armor_t2": &"mail_silver", &"hat_t2": &"mail_silver"}
+const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 0xb8, 0xc0), &"mail_hide": Color8(0xd0, 0x9a, 0x5c),
+	&"mail_silver": Color8(0xe4, 0xf2, 0xff)}
+const MAIL_BITS: Array[Rect2] = [Rect2(31, 13, 4, 3), Rect2(56, 14, 2, 1)]
+const MAIL_TURNS: Dictionary[int, Vector2] = {-1: Vector2(-0.85, -0.4), 0: Vector2(-1.1, 1.1), 1: Vector2(0.4, 0.85)}
 ## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
 const RUN_UP: int = 28
 const HAMMER_SPARKS: int = 4
@@ -281,6 +291,8 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		if from == Vector2.INF and guess.is_valid():
 			from = guess.call(p.sim_position)
 		_live._struck(p.sim_position, side_of(from, p.sim_position), p.skills_on and p.skills.warded())
+		if me and not downed and p.gear_on:
+			_live._mail(p, side_of(from, p.sim_position))
 	if me and downed:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED)
 	elif me:
@@ -470,6 +482,30 @@ func _struck(feet: Vector2, side: Vector2i, oath: bool) -> void:
 		glow.call(feet, float(BODY_UP), OATH_LIGHT if oath else SPARK_HURT, HURT_SCALE)
 
 
+## What `p` wears took its part of a blow from `side` (MAIL). Nothing that defends, or all of it broken: nothing.
+func _mail(p: Player, side: Vector2i) -> void:
+	var worn: ItemStack = Gear.takes_blows(p.inventory)
+	if worn == null:
+		return
+	var ev: StringName = MAIL.get(Element.plain(worn.id), &"mail_iron")
+	_count(&"mail")
+	Sfx.play(ev, p.sim_position)
+	if not _room():
+		return
+	var turns: Vector2 = MAIL_TURNS[side.x]
+	for turn: float in [turns.x, turns.y]:
+		var s: Shard = Shard.new()
+		s.texture = STAR
+		s.modulate = MAIL_COLOURS[ev]
+		s.look.assign(MAIL_BITS)
+		s.feet = p.sim_position
+		s.way = Vector2.UP.rotated(turn)
+		s.start = p.sim_position - Vector2(0, BODY_UP) + s.way * HELD_RIM_PX
+		add_child(s)
+		move_child(s, 0)
+		s._process(0.0)
+
+
 func _shards(feet: Vector2, toward: Vector2) -> void:
 	if not _room():
 		return
@@ -608,7 +644,7 @@ class Struck:
 		position = start - (get_parent() as Feel).raised(feet, feet.y - start.y)
 
 
-## A bit off a shield that held (SHARDS): fast at first, half of it gone halfway.
+## A bit off a shield that held (SHARDS), or off his own armour (MAIL): fast at first, half of it gone halfway.
 class Shard:
 	extends Sprite2D
 

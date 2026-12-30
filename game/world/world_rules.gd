@@ -123,6 +123,7 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 		a.runner = Runner.new()
 		a.mark = DayMark.new()
 		a.hauler = Hauler.new()
+		a.roof = LooseRoof.over(a.data)
 	if Tomb.on(a.data).has_area():
 		a.tomb = Tomb.new()
 		a.tomb.setup(Tomb.on(a.data), QuietRooms.tombs(a.data.world_seed, a.data.size, a.map_id))
