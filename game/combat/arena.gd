@@ -301,6 +301,7 @@ var people: int = 1
 ## (the world file's ARNn; a file before version 7 has none and its map starts with the whole rest: WorldSave.apply_arena).
 var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
+var swat: Swat = Swat.new()
 ## Words for those on this map (NetProtocol.Note; its tile, Walls.NO_CELL: none; a number of its own): Main says them, a session's host tells its
 ## members (SessionHost.tell).
 signal told(note: int, cell: Vector2i, n: int)
@@ -2264,6 +2265,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
 		striking = HereticSim.Struck.BY_HAND
+		swat.swung(p, dir, a)
 		var thief: bool = Thief.blades(p, item)
 		var firm: bool = not thief or Thief.second(p.skills)  # his first blade of two neither staggers nor pushes
 		var struck: Array[HereticSim] = []
@@ -4652,6 +4654,7 @@ func _step_kind_fx(players: Array[Player]) -> void:
 		return
 	bolts = _step_bolts(bolts, players)
 	spits = _step_bolts(spits, players)  # R75
+	swat.step()
 	var in_air: Array[Flask] = []
 	for f: Flask in bombs:
 		_step_bomb(f)
@@ -4750,6 +4753,9 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			return
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(b.pos):
 			_stop_bolt(b, "light")
+			return
+		if swat.takes(data, b.pos) != null:
+			_stop_bolt(b, "struck")
 			return
 		for p: Player in players:
 			var pid: int = p.get_instance_id()
