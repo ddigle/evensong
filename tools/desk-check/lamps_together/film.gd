@@ -1,6 +1,6 @@
 extends SceneTree
 ## Films the villagers going out to the lamps (LampHelp) at the altar's second step: the evening after which they will, as the last lamp is lit and the nearest
-## says so; then the next one: from the altar as they are on their way, and by the last one's lamp before, as and after it burns.
+## says so; then the next one: the farmer's word by day, from the altar as they are on their way, and by the last one's lamp before, as and after it burns.
 ## Pictures: OUT/together_<n>_<what><tag>.png (--tag=<word>); words on stdout. For list.txt:
 ##   script|film.gd|--test-no-spawns --test-no-creatures --tag=oak
 ##   script|film.gd|--map=new --test-no-spawns --test-no-creatures --tag=river
@@ -47,6 +47,12 @@ func _go() -> void:
 
 	p.day = _dry(d.world_seed, p.day + 1)
 	p.marks = 0
+	_main.day_clock.set_ticks(LampEvening.FROM - 40 * 60)
+	await _wait(8 * 60)  # the last evening's word has gone, and what this day has for them to say is found
+	_main.put_test_hello(&"farmer")
+	await _wait(80)
+	await _shot("that_day")
+	_main.player.teleport(altar)
 	_main.day_clock.set_ticks(LampEvening.FROM - 60)
 	await _wait(60 + 7 * 60)
 	await _shot("on_their_way")

@@ -245,18 +245,39 @@ func _check_together() -> void:
 	for i: int in main.lamp_evening.waiting.duplicate() as Array[int]:
 		main._light_lamp(i)
 	check_eq(" ".join(main.folk.views[0].bubble.lines), NamesKo.LAMPS_PROMISE, "the nearest says they will come too")
+	check_eq(main.visit.tells_of_promise(), "", "once")
+	main.world_progress().tales[LampHelp.KEY] = LampHelp.AFTER - 1
+	main.world_progress().marks = 0
+	main.lamp_evening = LampEvening.new()
+	tick.call(LampEvening.FROM - 30)
+	tick.call(LampEvening.FROM)
+	main.player.teleport(main.world.data.altar_center_px() + Vector2(0, 30 * Config.TILE))
+	for i: int in main.lamp_evening.waiting.duplicate() as Array[int]:
+		main._light_lamp(i)
+	var bag: Inventory = Inventory.new()
+	var late: WorldProgress = main.world_progress()
+	var words: Array[String] = []
+	for i: int in 3:
+		words.append(main.visit.talk(&"miller", late, bag, DayClock.Phase.DUSK).text)
+	check_eq(words.count(NamesKo.LAMPS_PROMISE), 1, "nobody near: the next he talks to: %s" % [words])
+	for says: String in [NamesKo.LAMPS_PROMISE, NamesKo.LAMPS_TOGETHER, NamesKo.LAMPS_TONIGHT] as Array[String]:
+		check(SpeechBubble.lines_of(says).size() <= 4, "in four short lines: %s" % says)
 
 	main.world_progress().marks = 0
 	main.lamp_evening = LampEvening.new()
 	main.visit._lamps_told = -1
 	tick.call(LampEvening.FROM - 30)
 	check(main.visit.lamps_together and main.visit.tells_of_lamps(&"farmer", main.world_progress()) == NamesKo.LAMPS_TOGETHER, "and the farmer, that day")
+	main.visit._lamps_told = -1
 	var v: VillagerView = main.folk.views[0]
 	for t: int in range(LampEvening.FROM - 29, LampEvening.FROM + 1):
 		main.player.teleport(v.position + Vector2(10, 0))
 		tick.call(t)
 	var e: LampHelp.Errand = main.lamp_evening.errands[0]
 	check_eq(e.id, v.id, "the farmer goes")
+	main._feast_wait = 0
+	main.step_folk()
+	check_eq(main.visit.tells_of_lamps(&"farmer", main.world_progress()), "", "and asks nobody to come once he is out")
 	for t: int in range(LampEvening.FROM + 1, e.at + 1):
 		main.player.teleport(v.position + Vector2(10, 0))
 		tick.call(t)

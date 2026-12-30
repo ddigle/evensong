@@ -303,6 +303,8 @@ class Visit:
 		if out.text.is_empty():
 			out.text = tells_of_lamps(id, p)
 		if out.text.is_empty():
+			out.text = tells_of_promise()
+		if out.text.is_empty():
 			out.text = tells_of_new_rare(id, p)
 		if out.text.is_empty():
 			out.text = tells_of_deer(id, p)
@@ -336,7 +338,17 @@ class Visit:
 		if not lamps_tonight or id != IDS[0] or _lamps_told == _day(p):
 			return ""
 		_lamps_told = _day(p)
+		if lamps_together:
+			lamps_promised = false
 		return NamesKo.LAMPS_TOGETHER if lamps_together else NamesKo.LAMPS_TONIGHT
+
+
+	## What whoever he meets first says of their going out from the next such evening on, once ("": nothing).
+	func tells_of_promise() -> String:
+		if not lamps_promised:
+			return ""
+		lamps_promised = false
+		return NamesKo.LAMPS_PROMISE
 
 
 	## What `id` says of tomorrow's deer, once that day, as the others are said ("": nothing). Not the farmer's where there is somebody else: that day is

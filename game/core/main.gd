@@ -2350,8 +2350,9 @@ func step_folk() -> void:
 		folk.rain_at(_rains_today())
 		if visit != null:
 			visit.today = sky_day()
-			visit.lamps_tonight = day_clock.ticks < LampEvening.UNTIL and LampEvening.awaits(world.data, visit.today)
-			visit.lamps_together = visit.lamps_tonight and day_clock.ticks < LampEvening.FROM and not _in_session() and LampHelp.comes(world.data, visit.today)
+			visit.lamps_together = not _in_session() and LampEvening.awaits(world.data, visit.today) and LampHelp.comes(world.data, visit.today)
+			# no word of it once they are out themselves
+			visit.lamps_tonight = day_clock.ticks < (LampEvening.FROM if visit.lamps_together else LampEvening.UNTIL) and LampEvening.awaits(world.data, visit.today)
 			visit.stars_tonight = visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
 				and day_clock.ticks < Config.DAY_TICKS
 			visit.deer_tomorrow = DeerHerd.side_of(world.data.world_seed, visit.today + 1) if visit.today >= 0 and DeerHerd.comes_on(visit.today + 1) else -1
@@ -2477,8 +2478,11 @@ func _tell_lamps() -> void:
 	if last and folk != null:
 		for n: int in VillagerTalk.IDS.size():
 			folk.hop(VillagerTalk.IDS[n], n * 6)
-		if not _in_session() and world_progress().tale(LampHelp.KEY) == LampHelp.AFTER:
-			folk.say(folk.near(player.sim_position, Vector2.ZERO, true, Config.VILLAGER_WELCOME_HELLO_PX), NamesKo.LAMPS_PROMISE)
+		if visit != null and not _in_session() and world_progress().tale(LampHelp.KEY) == LampHelp.AFTER:
+			visit.lamps_promised = true
+			var by: StringName = folk.near(player.sim_position, Vector2.ZERO, true, Config.VILLAGER_WELCOME_HELLO_PX)
+			if not by.is_empty():  # else whoever he meets next (Visit.tells_of_promise): most lamps stand far from where they are by then
+				folk.say(by, visit.tells_of_promise())
 
 
 var evening_pot: EveningPot = EveningPot.new()
@@ -2512,6 +2516,8 @@ func _step_hello(here: bool) -> void:
 	var tonight: String = visit.tells_of_stars(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_lamps(id, p)
+	if tonight.is_empty():
+		tonight = visit.tells_of_promise()
 	if tonight.is_empty():
 		tonight = visit.tells_of_new_rare(id, p)
 	if tonight.is_empty():
