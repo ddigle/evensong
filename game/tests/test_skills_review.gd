@@ -189,6 +189,51 @@ func _check_input_buffer() -> void:
 	_check_waits_out()
 	_check_reeling()
 	_check_cooled_soon()
+	_check_out_of_breath()
+
+
+## Space either dashes within Config.INPUT_BUFFER_TICKS (of the end of a stagger too) or says at once that the stamina is short, never both nor neither.
+func _check_out_of_breath() -> void:
+	var p: Player = _mk(_open_world(), "paladin", Vector2(160, 160))
+	p.gear_on = false
+	var hud: Hud = Hud.new()
+	add_node(hud)
+	hud.bind(p.inventory)
+	hud.bind_player(p)
+	var said: Array[int] = [0]
+	p.dash_refused.connect(func() -> void: said[0] += 1)
+	var goes: int = 0
+	var words: int = 0
+	for reels: bool in [false, true]:
+		for wait: int in [0, 3, 11, 12, 30]:
+			for lacks: int in [0, 1, 4, 5, 6, 7, 14, 15, 16, 35]:
+				p.clear_input_buffer()
+				p.vitals.stamina = Config.STAMINA_MAX
+				for i: int in 60:
+					_stand(p)
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				p.vitals.invuln_ticks = 0
+				if reels:
+					p.take_hit(1)
+				p.vitals.stamina = Config.DASH_STAMINA - lacks
+				p.vitals.stamina_wait = wait
+				p.vitals.regen_tick = 0
+				said[0] = 0
+				var dashed: bool = false
+				p.begin_tick()
+				dashed = p.step_frame(p.make_frame(Vector2i(1, 0), p.sim_position, true, false, false, true), 1.0 / 60.0) & PlayerSim.DASHED != 0
+				var at_once: int = said[0]
+				for i: int in Config.HURT_TICKS + Config.INPUT_BUFFER_TICKS + 5:
+					dashed = _stand_buffered(p) & PlayerSim.DASHED != 0 or dashed
+				goes += int(dashed)
+				words += at_once
+				check(int(dashed) + at_once == 1 and said[0] == at_once, "%d short, %d ticks before it comes back%s: he dashes or is told (%s, %d)" % [
+					lacks, wait, ", reeling" if reels else "", dashed, said[0]])
+	check(goes > 20 and words > 20, "both happen (%d, %d)" % [goes, words])
+	hud.bind_player(p)
+	var before: String = hud.vitals_key()
+	p.dash_refused.emit()
+	check(hud._skill_text == NamesKo.DASH_REFUSED and hud._skill_text_refused and hud.vitals_key() != before, "the HUD says it and marks the bar")
 
 
 ## A skill's key pressed less than Config.INPUT_BUFFER_TICKS before its cooldown is over (or before it could follow what he is doing) goes on the tick it

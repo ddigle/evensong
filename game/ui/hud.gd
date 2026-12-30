@@ -425,11 +425,15 @@ func bind_player(p: Player) -> void:
 			player.skill_started.disconnect(_on_skill_started)
 		if player.skill_refused.is_connected(_on_skill_refused):
 			player.skill_refused.disconnect(_on_skill_refused)
+		if player.dash_refused.is_connected(_on_dash_refused):
+			player.dash_refused.disconnect(_on_dash_refused)
 	player = p
+	_breathless_until = 0
 	_skill_text = ""
 	if p != null:
 		p.skill_started.connect(_on_skill_started)
 		p.skill_refused.connect(_on_skill_refused)
+		p.dash_refused.connect(_on_dash_refused)
 	_shown = ""
 	_redraw_soon()
 
@@ -451,10 +455,23 @@ func _on_skill_started(_slot: int, id: StringName) -> void:
 
 ## 2-3: why a key was refused, in place of M9a's red frame (SKILL_REFUSED_MS).
 func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
+	_say_refused(NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else ""))
+
+
+func _say_refused(text: String) -> void:
 	Sfx.refuse()
-	_skill_text = NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else "")
+	_skill_text = text
 	_skill_text_refused = true
 	_skill_text_until = Time.get_ticks_msec() + SKILL_REFUSED_MS
+
+
+## Space without the stamina for it: the same line, and a frame round the stamina bar as long as it.
+var _breathless_until: int = 0
+
+
+func _on_dash_refused() -> void:
+	_say_refused(NamesKo.DASH_REFUSED)
+	_breathless_until = _skill_text_until
 
 
 ## 2-3 (Main; 2-4a: in a session too): the hour's mark (DayClock.Phase; -1 = none: a client before the host's first word).
@@ -2057,7 +2074,7 @@ func vitals_key() -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
 	var v: Vitals = player.vitals
-	return "%s%d/%d/%d/%d/%d/%d/%d/%d" % ["waits " if dead_waits else "", v.life, v.hp, v.stamina, v.life_ticks, v.revive_ticks, v.give_up_ticks,
+	return "%s%s%d/%d/%d/%d/%d/%d/%d/%d" % ["waits " if dead_waits else "", "!" if Time.get_ticks_msec() < _breathless_until else "", v.life, v.hp, v.stamina, v.life_ticks, v.revive_ticks, v.give_up_ticks,
 		effect_fill(v.buff_ticks, Config.BUFF_TICKS), effect_fill(v.poison_ticks, Config.POISON_TICKS)]
 
 
@@ -2749,6 +2766,8 @@ func _draw_vitals() -> void:
 	var view: Vector2i = view_size()
 	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
 	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
+	if Time.get_ticks_msec() < _breathless_until:
+		_frame(Rect2i(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR).grow(1), SKILL_TEXT_REFUSED)
 	# M6a: an icon per effect (EffectMarks), its time left as a 1 px bar under it. M10a: the zeal after them. 2-3: its words beside it.
 	var kinds: Array[int] = effect_kinds(player)
 	for i: int in kinds.size():
