@@ -4,7 +4,7 @@ extends Node
 ## at the start; what lasts a moment waits for the last frames before the picture (`_moment`).
 ##   compare  the anvil's panel on the silver armour, its card beside the iron one worn
 ##   low      the sword in hand is about to break
-##   broke    the sword in hand, fire on it, breaks
+##   broke    the sword in hand, fire on it, breaks; _spare a silver one does, his iron one in the bag
 ##   pin      the silver armour kept, the panel closed: what it is short of
 ##   pinned   the same with the panel open: its header and its row
 ##   hammer   the sword just mended, its metal at its brightest (Hammer)
@@ -44,7 +44,7 @@ extends Node
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
 ##            _held taken, the same card says what it asks; _row taken, the bench again: its own row says so;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _tomb that bench on the tomb's vow; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -262,7 +262,10 @@ func set_up() -> void:
 				p.teleport(Arena.spawn_feet(Vector2i(way.get_center().x, way.end.y)))
 				p.test_aim = Vector2(0, -Config.TILE)
 				main.camera.follow()
-		"low", "broke":
+		"low", "broke", "broke_spare":
+			if what == "broke_spare":
+				p.inventory.slots[p.inventory.slots.find(null, p.inventory.hotbar_size)] = p.inventory.stack_at(p.inventory.selected)
+				p.inventory.slots[p.inventory.selected] = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
 			_blade = p.inventory.stack_at(p.inventory.selected)
 			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1
 			if what == "broke":
