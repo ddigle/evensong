@@ -399,7 +399,7 @@ func burn(torches: Node, cards: Cards3D, ground: Ground3D, delta: float) -> void
 			continue
 		var at: Vector3 = ground.at(c.at if c.at != Vector2.INF else c.node.position)
 		if c.node is BossView:
-			lamps.of_boss(l, at)
+			lamps.of_boss(l, at, maxf((c.node as BossView).fire, 0.0))  # below 0: not drawn yet
 		else:
 			lamps.also(l, at + Vector3(0.0, maxf((c.node.global_position.y - l.global_position.y) * Ground3D.PX, View3D.LAMP_UP_PX * Ground3D.PX), 0.5), not c.node is Player)
 	lamps.done(delta)

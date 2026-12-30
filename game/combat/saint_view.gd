@@ -79,7 +79,7 @@ func show_sim(b: BossSim) -> void:
 	ward_ticks = b.ward_ticks
 	ember.enabled = not b.alive()
 	if b.alive():
-		light.energy = Config.SAINT_LIGHT_ENERGY
+		light.energy = Config.SAINT_LIGHT_ENERGY * fire
 	else:  # its light goes out over the death frames as the fallen halo's comes up, and that one stays
 		var left: float = 1.0 - float(b.state_ticks) / (Config.HERETIC_DEATH_FRAME_TICKS * BossSim.FRAME_COUNTS[BossSim.Anim.DEATH])
 		light.energy = Config.SAINT_LIGHT_ENERGY * maxf(left, 0.0)

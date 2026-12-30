@@ -1898,6 +1898,11 @@ const HERETIC_FIRE_LIGHT_RADIUS_PX: int = 72
 const HERETIC_FIRE_LIGHT_ENERGY: float = 0.9
 const BOSS_FIRE_LIGHT_RADIUS_PX: int = 64
 const BOSS_FIRE_LIGHT_ENERGY: float = 0.8
+## PROVISIONAL (○ 12-31, view only): asleep a boss's fire (the saint's halo) burns down to so much of itself, over so many ticks once it lay down again;
+## woken it is up again in so few: from the door one sees that it does not know one yet, and when it does.
+const BOSS_FIRE_ASLEEP: float = 0.3
+const BOSS_FIRE_SINK_TICKS: int = 60
+const BOSS_FIRE_RISE_TICKS: int = 8
 
 # --- PROVISIONAL, 2-3 (the heretic kinds, the elite, the surface's day and night; offline first) ---------------------------------
 # ● decided (R70, docs/gameplay-design.md §9 and §3.1): five first-tier heretic kinds (knife, crossbow, firebomb, flagellant, priest) and
