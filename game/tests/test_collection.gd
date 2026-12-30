@@ -746,14 +746,14 @@ func _check_deeds() -> void:
 	# Only that class's, up to the row's count; the row is then the world's.
 	c.did("miner", &"purify", 5)
 	check_eq(c.progress_of(&"paladin_purify"), 0, "a miner's holy water is no paladin's")
-	c.did("paladin", &"purify", 99)
-	check(c.progress_of(&"paladin_purify") == 99 and not c.has(&"paladin_purify"), "99 of 100")
+	c.did("paladin", &"purify", 199)
+	check(c.progress_of(&"paladin_purify") == 199 and not c.has(&"paladin_purify"), "199 of 200")
 	c.did("paladin", &"purify", 9)
-	check(c.has(&"paladin_purify") and c.count_at(Collection.number_of(&"paladin_purify")) == 100, "a hundred: it is registered, the count stops")
+	check(c.has(&"paladin_purify") and c.count_at(Collection.number_of(&"paladin_purify")) == 200, "two hundred: it is registered, the count stops")
 	check_eq(c.take_fresh(), [&"paladin_purify"] as Array[StringName], "news once")
 	var copy: Collection = Collection.new()
 	copy.counts_here = false
-	copy.did("paladin", &"purify", 100)
+	copy.did("paladin", &"purify", 200)
 	copy.settle([d] as Array[WorldData])
 	check(copy.count() == 0 and copy.counts() == Collection.new().counts(), "a guest's copy counts nothing by itself")
 	# The taunt, the slam and the burst: a foe once for each row.
