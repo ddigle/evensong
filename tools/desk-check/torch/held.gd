@@ -25,6 +25,8 @@ func _go() -> void:
 	_main.hud.set_process_input(false)  # the desktop's own mouse is not his
 	_main.hud.hover_point = Hud.NOWHERE
 	await _wait(60)
+	while View3D.live != null and View3D.live.delve != null and View3D.live.delve.lamps == null:  # it is furnished bit by bit
+		await physics_frame
 	var p: Player = _main.player
 	var below: bool = p.data.map_id != Config.MAP_SURFACE
 	var by_day: bool = not below and _main.day_clock.darkness() < 0.3
@@ -32,7 +34,7 @@ func _go() -> void:
 	for clear: int in range(CLEAR, 0, -1):
 		if at == TorchThrow.NOWHERE:
 			at = _far(p.data, clear)
-	print("FILM %s at %s, dark %.2f, wide=%s" % [Config.MAP_NAMES[p.data.map_id], at, _main.day_clock.darkness(), View3D.live != null and View3D.live.delve != null])
+	print("FILM %s at %s, dark %.2f, wide dungeon's picture=%s" % [Config.MAP_NAMES[p.data.map_id], at, _main.day_clock.darkness(), View3D.live != null and View3D.live.delve != null])
 	if at == TorchThrow.NOWHERE:
 		quit()
 		return
@@ -115,7 +117,7 @@ func _far(d: WorldData, clear: int) -> Vector2i:
 		room = BossRoom.for_seed(d.world_seed, d.size).room.grow(8)
 	if View3D.live != null and View3D.live.delve != null:
 		for l: DeepLamps.Lamp in View3D.live.delve.lamps.lamps:
-			fires.append(Vector2i(floori(l.at.x), floori(l.at.z)))
+			fires.append(Vector2i(floori(l.at.x), floori(l.at.z * Ground3D.A)))
 	var best: float = 0.0
 	var out: Vector2i = TorchThrow.NOWHERE
 	for y: int in range(20, d.size.y - 20):

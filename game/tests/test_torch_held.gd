@@ -9,6 +9,7 @@ func run() -> Array[String]:
 	_check_widths()
 	_check_hand()
 	_check_friend()
+	_check_bearers()
 	_check_rules()
 	await _check_thrown()
 	return failures
@@ -151,6 +152,21 @@ func _check_friend() -> void:
 	for i: int in 20:
 		me._step_torch_glow()
 	check(me.body_light.enabled and is_equal_approx(me.body_light.energy, Config.BODY_LIGHT_ENERGY), "and down the stairs he has his own faint one")
+
+
+## In a wide dungeon only the nearest few of his friends' torches are lamps (Deep3D.burn; the picture itself: test_deep3d, with the art).
+func _check_bearers() -> void:
+	var all: Array[Player] = []
+	for i: int in 8:
+		var p: Player = Player.new()
+		p.position = Vector2(100.0 - 10.0 * i, 0.0)
+		p.torch_glow = float(i != 7)
+		all.append(p)
+	var lit: Array[Player] = Deep3D.bearers(all, Vector2.ZERO)
+	check_eq(lit.map(func(p: Player) -> int: return all.find(p)), [6, 5, 4], "the nearest, and none whose hand holds no torch")
+	check_eq(Deep3D.bearers(all.slice(6), Vector2.ZERO).size(), 1, "one of two")
+	for p: Player in all:
+		p.free()
 
 
 ## It is light to see by: what asks whether a place is lit, safe or a shelter answers as with a sword in his hand.

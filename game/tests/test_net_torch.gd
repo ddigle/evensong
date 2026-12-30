@@ -119,6 +119,10 @@ func _check_requests() -> void:
 	_refused(r, m, _throw(Config.MAP_SURFACE, free, slot, TorchThrow.middle(free)), WorldItems.tile_refusal(r.surface.data, free, false), "one stands there")
 	r.surface.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, free, WorldData.PLACEABLE_NONE))
 	check_eq([p.inventory.count_of(TORCH), r.host.torches.size(), p.action_anim], [had, 0, -1], "refused: none used, none in the air, no throw")
+	p.start_action(RigData.Anim.SWORD, &"sword")
+	_refused(r, m, _throw(Config.MAP_SURFACE, free, slot, TorchThrow.middle(free)), SessionHost.WHY_BUSY, "his hands are full")
+	p.action_anim = -1
+	check_eq(p.inventory.count_of(TORCH), had, "none used")
 	# forty requests in forty frames: one throw
 	for i: int in 40:
 		_host_tick(r, m, _throw(Config.MAP_SURFACE, free, slot, TorchThrow.middle(free)))
