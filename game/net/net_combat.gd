@@ -1533,6 +1533,7 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 		ab.aim = b.aim
 		ab.arc_deg = b.arc_deg
 		ab.blow = b.after == NetProtocol.BURST_BLOW
+		ab.owner_id = bodies.get(b.owner, 0)
 		ab.walled = b.after == NetProtocol.BURST_WALLED
 		arena.bursts.append(ab)
 	arena.strikes.clear()

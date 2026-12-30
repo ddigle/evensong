@@ -544,17 +544,17 @@ static func _chain_lines(steps: Array[Crafting.Recipe], inv: Inventory, chests: 
 	for by: Crafting.Recipe in steps:
 		times[by] = times.get(by, 0) + 1
 	var out: PackedStringArray = []
-	var left: PackedStringArray = []
+	var left: Dictionary[StringName, int] = {}
 	var stored: int = 0
 	for by: Crafting.Recipe in times:
 		var takes: Crafting.Ingredient = Crafting.input_of(by.inputs[0], times[by])
 		out.append(NamesKo.chain(by, times[by]))
-		left.append("%s %d" % [NamesKo.ingredient(takes), Crafting.have_input(inv, takes, chests) - takes.count])
+		left[takes.item] = Crafting.have_input(inv, takes, chests) - takes.count
 		stored += Crafting.from_chests(inv, takes, chests)
 	if stored > 0:
 		out.append(NamesKo.CHAIN_STORED % stored)
 	if not left.is_empty():
-		out.append(NamesKo.CHAIN_LEFT % " · ".join(left))
+		out.append(NamesKo.chain_left(left, row_width()))
 	return out
 
 

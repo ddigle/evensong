@@ -24,13 +24,14 @@ static func pick(world_seed: int, day: int, may: Callable, ids: Array[StringName
 	return &""
 
 
-## All the gear he can put on where he stands: in his bag, on him, in the chests about and of the set he put away (`suit`, in `chest`: null = not known).
-static func owned(inv: Inventory, chests: Array[WorldData.Chest], suit: Suit = null, chest: WorldData.Chest = null) -> Array[ItemStack]:
+## All the gear he can put on where he stands: in his bag, on him, in the chests about and of the set he put away (`suit`, in `chest`: null = not known; `alone`:
+## all of that chest is his, more sets than that one, Suit.in_turn).
+static func owned(inv: Inventory, chests: Array[WorldData.Chest], suit: Suit = null, chest: WorldData.Chest = null, alone: bool = false) -> Array[ItemStack]:
 	var out: Array[ItemStack] = Gear.all_of(inv)
 	for c: WorldData.Chest in chests:
 		out.append_array(c.slots)
 	if suit != null and chest != null and not chests.has(chest):
-		out.append_array(suit.pieces(chest).values())
+		out.append_array(chest.slots if alone else suit.pieces(chest).values())
 	return out.filter(func(s: ItemStack) -> bool: return s != null and Gear.max_durability(s.id) > 0)
 
 

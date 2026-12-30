@@ -1646,7 +1646,7 @@ func _show_prompt() -> void:
 	if k.is_empty():
 		hud.show_prompt("")
 	else:
-		hud.show_prompt(k[0], k[1])
+		hud.show_prompt(k[0], NamesKo.PROMPT_IN_RING[k[1]] if NamesKo.PROMPT_IN_RING.has(k[1]) and _tells_reach() else k[1])
 	hud.peeking = not k.is_empty() and k[1] == NamesKo.PROMPT_CHEST
 	if hud.peeking:
 		hud.peek = peek_for(player, hud.pin_needs)
@@ -2887,8 +2887,8 @@ func talk_to(id: StringName) -> void:
 func _thanked(id: StringName, r: VillagerTalk.Reply, favour: String) -> void:
 	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d favour=%s" % [id, r.gave.item, r.gave.count, r.gave.reward, favour])
 	if folk != null and current_map == Config.MAP_SURFACE:
-		var idle: bool = id == &"farmer" and visit.idle_again(favour)
-		folk.say(id, r.text if favour.is_empty() or idle or r.ends else favour)
+		var same: bool = not r.ends and visit.same_again(id, VillageFavour.lasting(id, favour, world.data))
+		folk.say(id, r.text if favour.is_empty() or same or r.ends else favour)
 		_hand_over(id, r.gave)
 	if not favour.is_empty() and VillageFavour.is_told(id):
 		visit.told_favour(id, world_progress())
@@ -3614,7 +3614,7 @@ func _day_vow() -> StringName:
 	var away: Suit = hud.chest.suit
 	var in_it: WorldData.Chest = worlds[away.map].data.chest_at(away.cell) \
 		if away.world == _vow_world() and worlds.has(away.map) and worlds[away.map].data != null else null
-	var gear: Array[ItemStack] = DayVow.owned(player.inventory, hud.crafting.chests, away, in_it)
+	var gear: Array[ItemStack] = DayVow.owned(player.inventory, hud.crafting.chests, away, in_it, not _in_session())
 	var there: Arena = arenas.get(Config.MAP_DUNGEON2) if not _in_session() else null
 	var held: StringName = vow.taken if vow.world == _vow_world() else &""
 	return DayVow.pick(world.data.world_seed, p.day, func(id: StringName) -> bool:
@@ -7541,6 +7541,7 @@ func open_chest(rect: Rect2i) -> void:
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	if hud.chest.suit.is_at(hud.chest.world, current_map, rect.position):
 		hud.chest.suit.prune(chest)
+	_line_up(hud.chest.plain_wanted)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -7596,6 +7597,17 @@ func _find_put_away() -> void:
 			hud.chest.queue_redraw()
 		if slot >= 0 or put.left <= 0 or not _in_session():
 			_put_away.erase(put)
+			_line_up()
+
+
+## What the open chest's key changes into next, where there is more than one coat to choose (Suit.in_turn). Not in a session: others' gear lies in the chest too.
+## `plain`: iron first.
+func _line_up(plain: bool = false) -> void:
+	var panel: ChestPanel = hud.chest
+	panel.turn = null
+	if chest_open() and not _in_session():
+		panel.turn = Suit.in_turn(panel.chest, player.inventory, player.class_id(), panel.suit if panel.suit.is_at(panel.world, panel.map, panel.rect.position) else null, plain)
+	panel.queue_redraw()
 
 
 ## A click on chest slot `slot` while it is open: take that stack (as much as fits). M7c: a CHEST request in a session.
@@ -7606,6 +7618,7 @@ func chest_take(slot: int, half: bool = false) -> void:
 		_chest_request(true, slot, half)
 		return
 	var m: Storage.Moved = Storage.take(hud.chest.chest, player.inventory, slot, half)
+	_line_up()
 	_log_chest("take", m)
 
 
@@ -7685,7 +7698,7 @@ func chest_suit() -> void:
 	if not chest_open() or _suit_asked != null or hud.chest.suit_pieces().is_empty():
 		return
 	var panel: ChestPanel = hud.chest
-	var places: int = panel.suit.mask(panel.chest)
+	var places: int = panel.next_suit().mask(panel.chest)
 	var why: String = Suit.refusal(player)
 	if not why.is_empty():
 		print("EVENSONG_CHEST suit refused: %s" % why)
@@ -7710,9 +7723,16 @@ func chest_suit() -> void:
 		panel.suit_asked = panel.suit_pieces().duplicate()
 		print("EVENSONG_CHEST suit request places=%02x" % places)
 		return
-	var done: Suit.Changed = Suit.change(panel.chest, player.inventory, player.class_id(), places, panel.suit.words(places))
+	var set_there: Suit = panel.next_suit()
+	var done: Suit.Changed = Suit.change(panel.chest, player.inventory, player.class_id(), places, set_there.words(places))
 	if done.ok():
+		if set_there == panel.turn:  # what comes off now is what is remembered of this chest
+			set_there.world = panel.world
+			set_there.map = panel.map
+			set_there.cell = panel.rect.position
+			panel.suit = set_there
 		_suited(done.off)
+		_line_up()
 	else:
 		print("EVENSONG_CHEST suit refused: %s" % done.why)
 		_say_at_chest(done.why)
@@ -9019,17 +9039,22 @@ func _show_purify() -> void:
 	for q: Player in players_on(current_map):
 		if q.channel_tick > 0:
 			list.append(PurifyView.Channel.new(q.channel_cell, q.channel_tick, Purify.channel_reach(w.data, q.channel_cell)))
-	if player != null and player.data == w.data and _tells_reach():
+	if player != null and player.data == w.data and _offers_purify() and _tells_reach():
 		var at: Vector2i = Purify.channel_centre(player.sim_position)
 		list.append(PurifyView.Channel.new(at, 0, Purify.channel_reach(w.data, at)))
 	if not list.is_empty() or not w.purify_view.channels.is_empty():
 		w.purify_view.show_channels(list)
 
 
-## While F's words offer the purification (_show_prompt) and it would begin: not in the middle of a walk, a swing or a flinch. Nor in a fight or while
-## the ground breathes, where the circles on it are the blows to come.
+## Whether F's words offer the purification (_show_prompt).
+func _offers_purify() -> bool:
+	return hud.prompt.size() == 2 and (NamesKo.PROMPT_IN_RING.has(hud.prompt[1]) or NamesKo.PROMPT_IN_RING.values().has(hud.prompt[1]))
+
+
+## Whether how far it would reach is told, by a ring and by F's words: only when it would begin, not in the middle of a walk, a swing or a flinch. Nor in
+## a fight or while the ground breathes, where the circles on it are the blows to come.
 func _tells_reach() -> bool:
-	if hud.prompt.size() != 2 or not hud.prompt[1] in [NamesKo.PROMPT_PURIFY, NamesKo.PROMPT_PURIFY_WIDE] or hud.fighting:
+	if hud.fighting:
 		return false
 	if player.vitals.life != Vitals.Life.ALIVE or player.channel_tick > 0 or player.walking or not player.channel_wait(Vector2i.ZERO).is_empty():
 		return false

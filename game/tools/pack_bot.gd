@@ -1,13 +1,14 @@
 extends "res://tools/fight_bot.gd"
 ## One player alone against a pack of heretics that does not let him go: above ground at night, in a room of the first dungeon, or shut in with them
 ## in one of --where=<tiles wide>x<tiles high> walled there.
-##   godot --headless --path game --script res://tools/pack_bot.gd -- [--where=night|room|7x7] [--foes=5] [--third=0] [--heal] (and fight_bot.gd's flags)
-## --third: ThirdHit on or off. --heal: he is whole again after every hit, so that a fight always ends and its time can be held against another's.
+##   godot --headless --path game --script res://tools/pack_bot.gd -- [--where=night|room|7x7] [--foes=5] [--kind=crossbow] [--third=0] [--heal] (and fight_bot.gd's flags)
+## --kind: all of them of that kind (else as the place has them). --third: ThirdHit on or off. --heal: he is whole again after every hit, so that a fight always ends and its time can be held against another's.
 
 const FOES: int = 5
 
 var where: String = "night"
 var foes: int = FOES
+var kind: StringName = &""
 var third: bool = true
 var heals: bool = false
 var _shut: Rect2i = Rect2i()  # the walled room's floor in tiles
@@ -21,6 +22,9 @@ func own_flag(flag: String, value: String) -> bool:
 		"--foes":
 			foes = value.to_int()
 			return foes > 0
+		"--kind":
+			kind = StringName(value)
+			return kind in HereticSim.KINDS
 		"--third":
 			third = value != "0"
 			return true
@@ -38,7 +42,7 @@ func _room_size() -> Vector2i:
 
 
 func title() -> String:
-	return "pack%d@%s%s%s" % [foes, where, "" if third else " third=0", " healed" if heals else ""]
+	return "pack%d%s@%s%s%s" % [foes, kind, where, "" if third else " third=0", " healed" if heals else ""]
 
 
 func map() -> int:
@@ -104,7 +108,8 @@ func _place(a: Arena, p: Player, rng: RandomNumberGenerator) -> bool:
 			continue
 		p.teleport(at)
 		for i: int in foes:
-			var h: HereticSim = a.spawn_heretic(spots[i], a.roll_kind(rng.randi_range(1, 10000)))
+			var rolled: StringName = a.roll_kind(rng.randi_range(1, 10000))
+			var h: HereticSim = a.spawn_heretic(spots[i], kind if kind != &"" else rolled)
 			h.alert_by = p.get_instance_id()
 		return true
 	return false
