@@ -200,7 +200,7 @@ var _dash_plan: Dictionary[int, bool] = {}
 var _aimed: Dictionary[int, int] = {}
 ## Whether he can see a place (px): set (--eyes of fight_bot.gd), only what begins or comes there is noticed; else all of it, wherever it is.
 var eyes: Callable = Callable()
-var _aimed_on: Dictionary[int, int] = {}  # the tick he last minded what that foe was about to do
+var _shown: Dictionary[int, Vector2i] = {}  # by foe: since when he has seen what it is about to do, and the last tick he did
 ## Whether he means to dash out of the next blow that will hit him here (_lands).
 var _off_by_dash: bool = true
 ## The tick each thing to see coming began (_seen).
@@ -681,6 +681,16 @@ func walks_up(ticks: int) -> bool:
 	return false
 
 
+## He is at `feet` from here on, and knows no more whom he was after or by which way.
+func set_down(feet: Vector2) -> void:
+	_p.teleport(feet)
+	_way.clear()
+	_way_again = 0
+	_no_way.clear()
+	_foe = null
+	_was_at = _tick
+
+
 ## Whether he is back at `stay` within `ticks`, nobody there to fight.
 func walks_back(ticks: int) -> bool:
 	for t: int in ticks:
@@ -715,22 +725,24 @@ func _threats() -> Array[Threat]:
 	for h: HereticSim in _a.heretics:
 		if h.burst_in > 0 and _seen(-h.id, h.pos):
 			out.append(_circle(h.id, h.burst_in, h.num("damage"), h.pos, h.num("burst_radius_px")))
-		if h.state == HereticSim.State.ATTACK and h.alive() and not h.stunned() and _seen(h.id * 1000003 + _tick - h.state_ticks, h.pos):
+		if h.state == HereticSim.State.ATTACK and h.alive() and not h.stunned() and _seen_foe(h):
 			_of_foe(h, out)
 	for b: BossFight.Bolt in _a.bolts + _a.spits:
 		if not b.done:
 			var key: int = _aimed.get(b.shooter, -1 - b.id * 2)
-			if eyes.is_valid() and not _minded_it(b.shooter, b.born):
-				key = -1 - b.id * 2
-				if not _seen(key, b.pos):
+			if eyes.is_valid():
+				var by_sight: int = _flying(b.id, b.shooter, b.pos)
+				if by_sight == 0:
 					continue
+				key = by_sight if by_sight != 1 else key
 			out.append(_shot(key, 0, b.damage, b.pos, b.dir, b.left * b.speed * TICK, b.speed))
 	for f: Arena.Flask in _a.bombs:
-		if eyes.is_valid() and not _minded_it(f.owner_id, f.born) and not _seen(-2 - f.id * 2, f.target):
+		var by_sight: int = _flying(f.id, f.owner_id, f.target) if eyes.is_valid() else 1
+		if by_sight == 0:
 			continue
 		var t: Threat = _circle(-2 - f.id * 2, ceili(f.pos.distance_to(f.target) / (Config.THROW_SPEED * TICK)), f.grade * 3.0,
 			f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"))
-		t.act = _aimed.get(f.owner_id, 0)
+		t.act = _aimed.get(f.owner_id, 0) if by_sight == 1 else 0
 		out.append(t)
 	if _a.roof != null:
 		for c: Vector2i in _a.roof.falls:
@@ -764,9 +776,26 @@ func _seen(key: int, at: Vector2 = Vector2.INF) -> bool:
 	return _tick - _since.get_or_add(key, _tick) >= react
 
 
-## Whether he had noticed foe `id` about to let go what left its hand on the arena's tick `born`.
-func _minded_it(id: int, born: int) -> bool:
-	return _aimed_on.get(id, -1000) >= _tick - (_a.now - born) - 3
+func _seen_foe(h: HereticSim) -> bool:
+	var key: int = h.id * 1000003 + _tick - h.state_ticks
+	var out: bool = _seen(key, h.pos)
+	if _since.has(key):
+		_shown[h.id] = Vector2i(_since[key], _tick)
+	return out
+
+
+## With `eyes`, what he makes of shot or flask `id` of foe `by`, at (or to land at) `at`: 0 nothing yet, 1 it is what he saw that foe about to do, else its own
+## key: he sees it only now that it is in the air. One he saw being let go he has known since he saw the foe begin.
+func _flying(id: int, by: int, at: Vector2) -> int:
+	var key: int = -8000000000000 - id * 2
+	if not _since.has(key - 1):  # the first look at it
+		var let_go: bool = _shown.get(by, Vector2i(0, -1000)).y >= _tick - 3
+		_since[key - 1] = int(let_go)
+		if let_go:
+			_since[key] = _shown[by].x
+	if not _seen(key, at):
+		return 0
+	return 1 if _since[key - 1] == 1 else key
 
 
 ## What foe `h`, which has begun its attack, is about to do.
@@ -775,7 +804,6 @@ func _of_foe(h: HereticSim, out: Array[Threat]) -> void:
 	var left: int = h.telegraph() - h.state_ticks
 	var gap: int = h.num_i("elite_gap")
 	_aimed[h.id] = key
-	_aimed_on[h.id] = _tick
 	match h.kind:
 		HereticSim.KNIFE:
 			if left < 0 and h.again():

@@ -3,9 +3,10 @@ extends RefCounted
 ## once: "now" the map's own camera (MapCam, a 16:9 window), "near" a steeper and closer one along the world's axes (NEAR), "turned" one that looks at the ground
 ## turned by 45 degrees, the screen's right the world's south-east (TURNED). A foe is where its feet are; what hides
 ## behind a wall, the mouse that pulls the camera and the map's edge are left out, so this says what the picture covers, not what one notices.
-##   EVENSONG_VIEW what=<Player.struck_by> hp=<lost> lead=<ticks from the attack's start to the blow> from=<x,y> at=<x,y> now=<begun>/<foe>/<any> near=... turned=...
-## begun: 1 = it was in the picture as the attack began; foe: for how many of those ticks it was; any: it, its shot or its circle on the ground. from: where it stood
-## then, at: where it stands as the blow lands (tiles off him). lead=-1: nobody's attack was found for it (a pool, burning ground long after, debris).
+##   EVENSONG_VIEW what=<Player.struck_by> hp=<lost> felled=<1: it felled him> lead=<ticks from the attack's start to the blow> from=<x,y> at=<x,y> now=<begun>/<foe>/<any> near=... turned=...
+## begun: 1 = it was in the picture as the attack began; foe: for how many of those ticks (lead + 1) it was; any: it, its shot or its circle on the ground. from: where it stood
+## then, at: where it stands as the blow lands (tiles off him). lead=-1: nobody's attack (a pool, the loose roof, debris).
+## felled=1: what is what took the most of him in his last 3 s (Player.felled_by), so it may be another's than the last blow's.
 
 ## What the two cameras thought of show from his feet: tiles to either side, up and down the screen (their perspective, 6 degrees, is left out).
 const NEAR: Vector3 = Vector3(7.1, 8.8, 5.5)
@@ -38,7 +39,7 @@ var _of: Dictionary[int, Act] = {}  # by the id of a shot, a flask, a fire, a ci
 var _bolts: Array[BossFight.Bolt] = []
 var _his: Array[BossFight.Bolt] = []  # the leader's
 var _bombs: Array[Arena.Flask] = []
-var _landed: Dictionary[int, Vector2] = {}  # where the flasks of the last tick were to land
+var _hp: int = 0
 var _hurts: Array[int] = []
 
 const BOSS_ID: int = 1000000000
@@ -96,6 +97,7 @@ func _begin(at: Vector2) -> Act:
 func before() -> void:
 	_t += 1
 	_hurts.clear()
+	_hp = _p.vitals.hp
 	var seen: Dictionary[Act, Array] = {}  # what there is of each attack now: the foe first (INF: gone)
 	for h: HereticSim in _a.heretics:
 		if h.burst_in > 0:
@@ -137,14 +139,7 @@ func before() -> void:
 	for b: Arena.Flask in _bombs:
 		_thing(seen, b.id, _of_foe(b.owner_id), b.target)  # its circle lies there from the throw on
 	for fire: Arena.Fire in _a.fires:
-		if not _of.has(fire.id):
-			for id: int in _landed:
-				if _landed[id].distance_to(fire.pos) < Config.TILE:
-					_of[fire.id] = _thrown(id)
 		_thing(seen, fire.id, null, fire.pos)
-	_landed.clear()
-	for b: Arena.Flask in _bombs:
-		_landed[b.id] = b.target
 	for act: Act in seen:
 		for v: int in VIEWS.size():
 			var there: Array[Vector2] = []
@@ -171,8 +166,24 @@ func _thrown(id: int) -> Act:
 	return _of[id] if _of.has(id) else null
 
 
+## Whose the fires laid on this tick are (they burn at once): the flask's that ended there, else the elite's who lays a ring of them.
+func _lay_fires() -> void:
+	for fire: Arena.Fire in _a.fires:
+		if _of.has(fire.id):
+			continue
+		for b: Arena.Flask in _bombs:
+			if b.done and _thrown(b.id) != null and (b.pos + Vector2(0.0, Config.FEET_HEIGHT / 2.0)).distance_to(fire.pos) < 1.0:
+				_of[fire.id] = _of[b.id]
+		if not _of.has(fire.id):
+			for h: HereticSim in _a.heretics:
+				if h.kind == HereticSim.FIREBOMB and h.ring and h.state == HereticSim.State.ATTACK and h.state_ticks == h.telegraph() and _by_foe.has(h.id) \
+						and _a.fire_spots(h).any(func(at: Vector2) -> bool: return at.distance_to(fire.pos) < 1.0):
+					_of[fire.id] = _by_foe[h.id]
+
+
 ## After it: a line for each blow of the tick.
 func after(who: String) -> void:
+	_lay_fires()
 	for i: int in _hurts.size():
 		var last: Player.Blow = _p._blows.back() if not _p._blows.is_empty() else null
 		var what: String = str(last.what) if last != null else str(_p.felled_by)
@@ -180,7 +191,7 @@ func after(who: String) -> void:
 		var words: PackedStringArray = []
 		for v: int in VIEWS.size():
 			words.append("%s=%s" % [VIEWS[v], "%d/%d/%d" % [act.begun[v], act.foe[v], act.any[v]] if act != null else "-"])
-		print("EVENSONG_VIEW %s what=%s hp=%d lead=%d from=%s at=%s %s" % [who, what, _hurts[i], _t - act.began if act != null else -1,
+		print("EVENSONG_VIEW %s what=%s hp=%d felled=%d lead=%d from=%s at=%s %s" % [who, what, mini(_hurts[i], _hp), int(last == null), _t - act.began if act != null else -1,
 			"%.1f,%.1f" % [act.from.x, act.from.y] if act != null else "-", "%.1f,%.1f" % [act.last.x, act.last.y] if act != null else "-", " ".join(words)])
 
 
@@ -197,10 +208,13 @@ func _whose(what: String) -> Act:
 					return _of[fire.id]
 			return null
 		"burst_hits":
-			var burst: Act = null
-			for id: int in _bursts:
-				if _bursts[id].looked >= _t - 1 and (burst == null or _bursts[id].last.length() < burst.last.length()):
-					burst = _bursts[id]
+			var burst: Act = null  # one that was about to on this tick and is through with it: killed before, or by itself at the end of its attack
+			for h: HereticSim in _a.heretics:
+				if h.kind != HereticSim.BLOATED or h.alive() or h.burst_in > 0:
+					continue
+				var its: Act = _bursts[h.id] if _bursts.has(h.id) else _of_foe(h.id)
+				if its != null and its.looked == _t and (burst == null or _off(h.pos).length() < burst.last.length()):
+					burst = its
 			return burst
 		"cleave", "cross", "slam":
 			return _boss
@@ -217,10 +231,14 @@ func _whose(what: String) -> Act:
 	return _nearest(StringName(what)) if StringName(what) in HereticSim.KINDS else null
 
 
-## The attack of the foe of `kind` that is nearest to him.
+## The attack of the foe of `kind` that is through with its warning, or else of any; of these the nearest to him.
 func _nearest(kind: StringName) -> Act:
 	var best: Act = null
+	var least: float = INF
 	for h: HereticSim in _a.heretics:
-		if h.kind == kind and _by_foe.has(h.id) and _by_foe[h.id].looked >= _t - 1 and (best == null or _off(h.pos).length() < best.last.length()):
-			best = _by_foe[h.id]
+		if h.kind == kind and _by_foe.has(h.id) and _by_foe[h.id].looked >= _t - 1:
+			var far: float = _off(h.pos).length() + (1000.0 if h.telegraphing() else 0.0)
+			if far < least:
+				least = far
+				best = _by_foe[h.id]
 	return best
