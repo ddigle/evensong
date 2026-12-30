@@ -203,7 +203,7 @@ class Newcomer:
 				continue
 			_fell_tries[id] = _fell_tries.get(id, 0) + 1
 			act = "takes what fell"
-			return "%s;pick;wait:6;pick;wait:6" % _walk(to[0])
+			return "%s;pick;wait:6" % _walk(to[0])
 		var inv: Inventory = main.player.inventory
 		for id: StringName in CLOTHES:
 			if inv.piece(Gear.part_of(id)) == null and inv.count_of(id) > 0 and _once("wears %s" % id, 3):
