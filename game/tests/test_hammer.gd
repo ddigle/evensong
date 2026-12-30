@@ -172,8 +172,7 @@ func _check_main() -> void:
 		var words: Array[String] = [NamesKo.HAMMER_NOW]
 		words.append_array(NamesKo.HAMMER_ENDS.values())
 		for word: String in words:
-			check(panel.panel_rect().size.x - 2 * CraftingPanel.PAD - CraftingPanel.NAME_PAD_RIGHT - UiText.width(word)
-				> Hud.SLOT + 3 + UiText.width(NamesKo.station(Crafting.ANVIL)) + Hud.GAP, "'%s' fits the anvil's narrowest header" % word)
+			check(panel.head_room(word) >= CraftingPanel.HEAD_GAP, "'%s' fits the anvil's narrowest header" % word)
 		PM.step_main(main, early)
 		main.hud.refused_now()
 		main.craft_row(row)

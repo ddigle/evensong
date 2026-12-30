@@ -47,6 +47,8 @@ const HAMMER_BAR_H: int = 3
 const HAMMER_SPECKS: int = 14
 ## 2-3 (IMPL): between the class mark and a recipe's name.
 const NAME_GAP: int = 3
+## IMPL: at least so much between the station's name and the word at the header's right. With 3 they read as one: "작업대G:".
+const HEAD_GAP: int = 8
 const DIM: Color = Color(0.102, 0.090, 0.078, 0.62)      # #1a1714 (§4 base) over a row that cannot be crafted
 const ARROW: Array = ["1....", "11...", "111..", "11...", "1...."]
 const MARK: Array = ["111", "1.1", "111", "111", "111"]   # the herbalist's pouch, 3x5
@@ -341,8 +343,8 @@ var _wide_px: int = 0
 func _wide() -> int:
 	var w: int = width_for(inputs_max()) + (NAME_GAP + names_width(recipes, class_id) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
 	if station != null:
-		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)) + Hud.GAP + NAME_PAD_RIGHT
-			+ maxi(UiText.width(NamesKo.hint("pin")), UiText.width(NamesKo.hint("unpin"))))  # and its word on the right (pin_hint)
+		for what: String in ["pin", "unpin"]:  # and its word on the right, whichever of the two it is (pin_hint)
+			w = maxi(w, 2 * PAD + Hud.SLOT + 3 + UiText.width(NamesKo.station(station.kind)) + HEAD_GAP + UiText.width(_pin_word(what)) + NAME_PAD_RIGHT)
 	_wide_px = w
 	return w
 
@@ -375,6 +377,15 @@ func header_icon_at() -> Vector2i:
 	return panel_rect().position + Vector2i(PAD + 1, PAD + 1)
 
 
+## How much lies between the station's name and `word` at the header's right end.
+func head_room(word: String) -> int:
+	return head_word_at(word).x - header_icon_at().x - Hud.SLOT - 2 - UiText.width(NamesKo.station(station.kind))
+
+
+func head_word_at(word: String) -> Vector2i:
+	return Vector2i(panel_rect().end.x - PAD - NAME_PAD_RIGHT - UiText.width(word), header_icon_at().y + 2)
+
+
 ## The row at viewport point `point`, or -1.
 func row_at(point: Vector2) -> int:
 	for i: int in recipes.size():
@@ -388,7 +399,11 @@ func pin_hint() -> String:
 	var r: Crafting.Recipe = selected_recipe()
 	if not Hud.can_pin(r, class_id) or (Pad.on and not Pad.can_pin()):
 		return ""
-	var what: String = "unpin" if r == pinned else "pin"
+	return _pin_word("unpin" if r == pinned else "pin")
+
+
+## By the key or, with a controller in hand, its button (the key's own word would name another, far longer one).
+static func _pin_word(what: String) -> String:
 	return NamesKo.hint("pad_" + what if Pad.on else what)
 
 
@@ -468,9 +483,8 @@ func _draw() -> void:
 		draw_texture(icon, Vector2(header_icon_at()))
 	UiText.draw(self, header_icon_at() + Vector2i(Hud.SLOT + 2, 2), NamesKo.station(station.kind), UiText.GOLD)
 	var pin: String = pin_hint() if hammer == null else NamesKo.HAMMER_ENDS.get(hammer.blow, NamesKo.HAMMER_NOW)
-	var pin_x: int = p.end.x - PAD - NAME_PAD_RIGHT - UiText.width(pin)
-	if pin_x > header_icon_at().x + Hud.SLOT + 2 + UiText.width(NamesKo.station(station.kind)) + Hud.GAP:
-		UiText.draw(self, Vector2i(pin_x, header_icon_at().y + 2), pin, UiText.DIM if hammer == null or hammer.blow == Hammer.Blow.EARLY or hammer.blow == Hammer.Blow.LATE else UiText.GOLD)
+	if head_room(pin) >= HEAD_GAP:
+		UiText.draw(self, head_word_at(pin), pin, UiText.DIM if hammer == null or hammer.blow == Hammer.Blow.EARLY or hammer.blow == Hammer.Blow.LATE else UiText.GOLD)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	for i: int in recipes.size():
 		if not in_view(i):

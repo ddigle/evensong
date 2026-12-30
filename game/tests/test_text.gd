@@ -851,6 +851,25 @@ func _check_hud() -> void:
 	var tall: Rect2i = CraftingPanel.panel_rect_for(VIEW, anvil_rows.size(), 3)
 	check(tall.end.y <= bar_frame, "the anvil's %d rows end over the skill row's bar: %d <= %d" % [anvil_rows.size(), tall.end.y, bar_frame])
 	check(CraftingPanel.rows_fit(VIEW, anvil_rows.size()) < anvil_rows.size(), "not all of them fit at 480x270")
+	# The station's name and the word at the header's right end stay apart ("작업대G:" read as one), in every window, by the keyboard and by a controller.
+	var tightest: int = 1000
+	for kind: StringName in NamesKo.STATIONS:
+		var here: Crafting.StationAt = Crafting.StationAt.new()
+		here.kind = kind
+		here.rect = anvil.rect
+		cp.open_for(here, p.inventory, "miner")
+		var wide: PackedInt32Array = []
+		for pad: bool in [false, true]:
+			Pad.on = pad
+			wide.append(cp.panel_rect().size.x)
+			for what: String in ["pad_pin", "pad_unpin"] if pad else ["pin", "unpin"]:
+				var room: int = cp.head_room(NamesKo.hint(what))
+				tightest = mini(tightest, room)
+				check(room >= 8, "'%s' and '%s' stand %d px apart" % [NamesKo.station(kind), NamesKo.hint(what), room])
+			check(cp.panel_rect().position.x >= InfoCard.WIDTH + 2 * InfoCard.MARGIN, "%s's window leaves room for its card" % kind)
+		Pad.on = false
+		check(absi(wide[1] - wide[0]) <= 4, "%s's window is as wide with a controller: %s" % [kind, wide])
+	note("a window's name and its key's word: %d px apart at the least" % tightest)
 	cp.open_for(anvil, p.inventory, "miner")
 	cp.recipes.clear()
 	while cp.recipes.size() <= CraftingPanel.rows_fit(view):  # this test's view may be taller: the list made longer than it

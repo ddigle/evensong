@@ -18,6 +18,8 @@ const KEY_WIDTH: int = 56
 const KEYS: String = "조작 키 (아래 칸을 눌러 바꾸기)"
 ## What the button says, for each of GameSettings.SHAKES.
 const SHAKE_NAMES: Array[String] = ["그대로", "절반", "끔"]
+## GameSettings.aim_skills, off and on: as "겨누기 / 끔" nobody could tell what a skill did then (judges: docs/design/art.md).
+const AIM_NAMES: Array[String] = ["누르자마자", "겨누다 뗄 때"]
 
 var settings: GameSettings
 var _rows: Dictionary[StringName, Button] = {}
@@ -62,7 +64,7 @@ func _init(p_settings: GameSettings) -> void:
 	_screen.name = &"Screen"
 	look_row.add_child(_screen)
 	_shake = _switch(box, "화면 흔들림", &"Shake", _toggle_shake, 48)
-	_aim = _switch(box, "스킬 키를 누르는 동안 겨누기", &"Aim", _toggle_aim, 36)
+	_aim = _switch(box, "스킬이 나가는 때", &"Aim", _toggle_aim, 84)
 	_low.focus_neighbor_bottom = _low.get_path_to(_shake)  # it stands at the other end of its row
 	var list_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(list_row)
@@ -93,7 +95,7 @@ func _init(p_settings: GameSettings) -> void:
 	box.add_child(_note)
 	var buttons: HBoxContainer = HBoxContainer.new()
 	box.add_child(buttons)
-	buttons.add_child(MenuTheme.button("기본 키로", _reset_keys))
+	buttons.add_child(MenuTheme.button("기본 키로 되돌리기", _reset_keys))
 	var close: Button = MenuTheme.button("닫기", _close)
 	close.name = &"Close"
 	buttons.add_child(close)
@@ -204,7 +206,7 @@ func _on_sfx(v: float) -> void:
 func _refresh() -> void:
 	_low.text = "가볍게" if settings.cheap() else "좋게"
 	_shake.text = SHAKE_NAMES[GameSettings.SHAKES.find(settings.shake)]
-	_aim.text = "켬" if settings.aim_skills else "끔"
+	_aim.text = AIM_NAMES[int(settings.aim_skills)]
 	_screen.text = "켬" if _full() else "끔"
 	_list.text = "게임패드" if pad_list else "키보드·마우스"
 	var binds: Dictionary[StringName, String] = settings.pad_binds()
@@ -275,7 +277,7 @@ func _input(event: InputEvent) -> void:
 	if ev == null:
 		return
 	if ev is InputEventMouseButton and _on_own_control((event as InputEventMouseButton).position):
-		_cancel_pick()  # playtest 12-11 (p2-menus-2): not handled, so that button (닫기, 기본 키로, another key) gets the click
+		_cancel_pick()  # playtest 12-11 (p2-menus-2): not handled, so that button (닫기, 기본 키로 되돌리기, another key) gets the click
 		return
 	get_viewport().set_input_as_handled()
 	take(ev)
