@@ -1,1 +1,2 @@
 shot|broke|--map=new --seed=9 --time=9000 --class=paladin --test-gear=broke --test-no-spawns --test-no-creatures --weather=clear
+shot|broke_spare|--map=new --seed=9 --time=9000 --class=paladin --test-gear=broke_spare --test-no-spawns --test-no-creatures --weather=clear

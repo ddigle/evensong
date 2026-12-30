@@ -604,7 +604,8 @@ func _check_prompt_row() -> void:
 	var f: String = GameSettings.action_label(&"interact")
 	var click: String = GameSettings.action_label(&"use_item")
 	var rows: Array[PackedStringArray] = [[f + " 길게", NamesKo.DOWN_WAKE], [f + " 길게", NamesKo.DOWN_GIVE_UP],
-		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, Config.INVENTORY_SLOTS + 1)]]
+		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, Config.INVENTORY_SLOTS + 1)],
+		[f, NamesKo.way_prompt(Config.MAP_DUNGEON, 1, &"potion_healing")], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, 1, &"potion_healing")]]
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
 			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY,
 			NamesKo.PROMPT_IN_RING[NamesKo.PROMPT_PURIFY], NamesKo.PROMPT_IN_RING[NamesKo.PROMPT_PURIFY_WIDE]]:

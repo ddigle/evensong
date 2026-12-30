@@ -969,6 +969,15 @@ func tells_of(id: StringName) -> bool:
 	return Gear.is_armor(id) and Gear.has_trait(ItemStack.new(id, 1, 0)) and not _armor_worn.has(Element.plain(id)) and not _armor_told.has(Element.plain(id))
 
 
+## Piece `id` broke: what he has to go on with (Gear.spare), else where to mend it.
+func _broke_word(id: StringName, lost_element: bool) -> String:
+	var spare: ItemStack = Gear.spare(inventory, id, player.class_id() if player != null else "", held_vow)
+	if spare == null:
+		return NamesKo.gear_broke(id, lost_element, anvil)
+	var slot: int = inventory.slots.find(spare)
+	return NamesKo.gear_broke(id, lost_element, anvil, spare.id, slot if slot < inventory.hotbar_size else -1)
+
+
 ## A piece of gear came down to its last quarter (the bar's rust) or broke since the last look: its sound, its slot blinks, a short note (in a
 ## fight nobody reads), and for the break a spark (Feel.gear_broke). By the bag alone, offline and in a session: more of an item low or broken
 ## while there are as many of it (one taken out of a chest worn is no news). Not at the first look at a bag.
@@ -1001,7 +1010,7 @@ func _watch_wear() -> void:
 			lost = lost or (broken_now > 0 and n[3] < was[3])
 			last = plain
 		if broke + low > 0:  # several at once (a death): one line, one sound, one shake
-			note(NamesKo.gear_worn(broke, low, lost, anvil) if broke + low > 1 else NamesKo.gear_broke(last, lost, anvil) if broke > 0 else NamesKo.gear_low(last))
+			note(NamesKo.gear_worn(broke, low, lost, anvil) if broke + low > 1 else _broke_word(last, lost) if broke > 0 else NamesKo.gear_low(last))
 			Sfx.ui(&"gear_break" if broke > 0 else &"gear_low")
 			if broke > 0:
 				Feel.gear_broke(player)
