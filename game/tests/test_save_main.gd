@@ -82,7 +82,7 @@ static func _step(main: Main, n: int) -> void:
 
 ## Whether `text` is said, or waits to be (Hud.note_later).
 static func _told(main: Main, text: String) -> bool:
-	return main.hud.noting(text) or main.hud._kept_back.any(func(n: Array) -> bool: return n[0] == text)
+	return main.hud.noting(text) or main.hud._kept_back.map(main.hud._words_of).has(text)
 
 
 func _world_file(name: String) -> String:
