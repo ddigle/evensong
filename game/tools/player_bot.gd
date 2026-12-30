@@ -26,6 +26,7 @@ const LATE: int = 8  # a blow this near (ticks) is dashed through
 const CARE_TICKS: int = 100  # about one attack of the leader's to the next
 const LIFT_TICKS: int = 30  # nobody is lifted with a blow so near
 const BREATH: int = 4  # between a blow of his own that lands and the dash after it
+const AFTER_TICKS: int = 12  # so long after a swing that landed the hand of --cancels=after still dashes for it
 const WALK_OFF_TICKS: int = 12  # a hound's leap or a bolt is walked out of in about so long
 const FAR_PX: float = 84.0  # where who shoots wants to stand
 const CROWD_PX: float = 60.0  # and nobody nearer than this
@@ -144,11 +145,16 @@ var react: int = REACT
 ## goes looking (INF: nowhere).
 var first: HereticSim = null
 var stay: Vector2 = Vector2.INF
+## Tiles he does not walk or dash out of (no area: anywhere).
+var within: Rect2i = Rect2i()
 var seeks_from: int = 0
 ## When a paladin taunts: "never", "ready" (as soon as it is and somebody is near) or "guard" (when somebody near is after another).
 var taunts: String = "never"
 ## He cuts what is left of every blow of his that has landed with a dash (as long as his stamina lasts).
 var cancels: bool = false
+## So does he, but only once the swing is over (AFTER_TICKS after it at most; none for one that was cut off before it landed).
+var after: bool = false
+var _landed_at: int = -AFTER_TICKS
 ## The one skill he casts (&"": all he has).
 var only: StringName = &""
 ## Those he leaves alone.
@@ -234,18 +240,20 @@ static func flags(c: String, args: PackedStringArray) -> CliOptions:
 
 
 ## The iron set's weapon alone, what is worn of it alone, and the weapon with one piece worn.
-const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron", "iron-top": "iron", "iron-hat": "iron"}
+const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron", "iron-top": "iron", "iron-hat": "iron", "silver-weapon": "silver", "silver-iron": "silver"}
 
 
 ## `p` in `gear` ("basic": his first weapon and nothing on; of Config.READY_GEAR, HALF_GEAR) with that weapon in his hand and so many of each in his hotbar ("" if it all fits, else what is wrong).
 static func dress(p: Player, gear: String, carried: Dictionary[StringName, int]) -> String:
 	var inv: Inventory = p.inventory
 	if gear != "basic":
+		if gear == "silver-iron":  # the iron he has on stays on
+			Main.ready_kit(p, "iron")
 		var whole: String = HALF_GEAR.get(gear, gear)
 		Main.ready_kit(p, whole)
-	if gear in ["iron-weapon", "iron-hat"]:
+	if gear in ["iron-weapon", "silver-weapon", "iron-hat"]:
 		inv.armor = null
-	if gear in ["iron-weapon", "iron-top"]:
+	if gear in ["iron-weapon", "silver-weapon", "iron-top"]:
 		inv.worn.fill(null)
 	if gear == "iron-armour":  # nor in the bag: a skill takes the best there
 		for i: int in inv.size():
@@ -333,7 +341,11 @@ func _act() -> void:
 		if out != Vector2i.ZERO and (t.left <= LATE or not t.hurts(_p.sim_position + Vector2(out).normalized() * DASH_PX)):
 			dash = true
 			dir = out
-	if cancels and not dash and ready and _p.action_anim >= 0 and lands_in <= 0 and _has_foe() and _cut_dir(threats) != Vector2i.ZERO:
+	if _p.action_anim >= 0:
+		_landed_at = _tick if lands_in <= 0 else -AFTER_TICKS
+	var landed: bool = _p.action_anim < 0 and _tick - _landed_at < AFTER_TICKS if after else _p.action_anim >= 0 and lands_in <= 0
+	if cancels and not dash and ready and landed and _has_foe() and _cut_dir(threats) != Vector2i.ZERO:
+		_landed_at = -AFTER_TICKS
 		dash = true
 		dir = _cut_dir(threats)
 	fight.dashes += int(dash)
@@ -466,6 +478,8 @@ func _sees() -> bool:
 
 
 func _may_stand(at: Vector2) -> bool:
+	if within.has_area() and within.has_point(Aim.feet_cell(_p.sim_position)) and not within.has_point(Aim.feet_cell(at)):
+		return false
 	return Movement.can_stand(_p.data, at)
 
 
@@ -853,7 +867,7 @@ func _worth(id: StringName, sees: bool) -> bool:
 			var slip: Skills.Prepared = Skills.Prepared.new()
 			if sees:
 				Thief.pick(_p, _aim(), slip)
-			return sees and slip.ok() and _safe(slip.throw_to, _heeded())
+			return sees and slip.ok() and _may_stand(slip.throw_to) and _safe(slip.throw_to, _heeded())
 		Thief.FINISHER:  # with most of his run, or on whom it fells: that gives the run back
 			return sees and far <= Skills.num_f(id, "reach_px") - 3.0 + _body() and (_p.skills.resource >= FINISH_FROM or _falls_to(Thief.skill_damage(_p, id, _p.skills.resource), Skills.num_f(id, "reach_px")))
 		&"star_rain":
