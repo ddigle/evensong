@@ -1415,7 +1415,7 @@ func in_circle(at: Vector2, radius: float) -> bool:
 
 ## The aim point of its figure (bots, tests): the middle of its box.
 func aim_point() -> Vector2:
-	return sim.pos - Vector2(0.0, sim.own("hit_height_px") / 2.0) if sim != null else Vector2.ZERO
+	return sim.pos + Combat.lifted(sim.own("hit_height_px") / 2.0) if sim != null else Vector2.ZERO
 
 
 ## A skill's stun (Config.BOSS stun_pct of it, at least 1 tick), then Config.BOSS stun_immune_ticks with no stun: refused while that runs

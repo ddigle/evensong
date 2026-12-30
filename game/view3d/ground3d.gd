@@ -120,6 +120,12 @@ static func on_screen(way: Vector2) -> Vector2:
 	return Vector2(way.x, way.y / per_px())
 
 
+## The other way: how far over the ground (world px) a way of so many px in the picture goes; up in it is north. Each one's own camera (PlayerCamera),
+## never the rules' (Combat.lifted).
+static func over_ground(way: Vector2) -> Vector2:
+	return way * Vector2(1.0, per_px())
+
+
 ## The world px over which a point of the 3D view lies.
 static func px_of(w: Vector3) -> Vector2:
 	return Vector2(w.x / PX, w.z * A / PX)

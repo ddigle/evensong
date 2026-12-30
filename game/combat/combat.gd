@@ -100,7 +100,14 @@ static func aim_vector(code: int) -> Vector2:
 	return Vector2.from_angle(float(posmod(code, AIM_STEPS)) * TAU / AIM_STEPS)
 
 
-## The point hit tests measure from: the middle of the feet box (Aim.feet_cell's point).
+## Which way over the ground, and how far, what is `high` px over somebody's feet is seen: north, a px for each. The rules' word for a figure's height:
+## where he is hit, where a shot is drawn, what the mouse on him means. All of it goes by this, and `lifted(1.0)` is a px long. The host judges by it
+## and every guest aims by it: one for a whole session (Ground3D.over_ground is each one's own picture).
+static func lifted(high: float) -> Vector2:
+	return Vector2(0.0, -high)
+
+
+## The point hit tests measure from: the middle of the feet box (Aim.feet_cell's point), which lies on the ground (Movement.feet_box): no height.
 static func body_point(feet: Vector2) -> Vector2:
 	return feet - Vector2(0.0, Config.FEET_HEIGHT / 2.0)
 
@@ -108,14 +115,14 @@ static func body_point(feet: Vector2) -> Vector2:
 ## M4-fix: where a shot of a player standing at `feet` is drawn when it is let go (its ground point, the
 ## body point, lifted Config.SHOT_DRAW_LIFT_PX): the aim (aim code) is measured from here to the mouse.
 static func aim_origin(feet: Vector2) -> Vector2:
-	return body_point(feet) - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
+	return body_point(feet) + lifted(Config.SHOT_DRAW_LIFT_PX)
 
 
 ## M4-fix: the middle of the figure standing at `feet` (half Config.BODY_HIT_HEIGHT_PX up): where to put
 ## the mouse to aim at it (bots, tests). From one figure's aim_origin to another's centre is the line
 ## between their feet when the two heights match (14 px each with the PROVISIONAL values).
 static func body_centre(feet: Vector2) -> Vector2:
-	return feet - Vector2(0.0, Config.BODY_HIT_HEIGHT_PX / 2.0)
+	return feet + lifted(Config.BODY_HIT_HEIGHT_PX / 2.0)
 
 
 ## M4-fix: a shot whose ground point is `ground` (drawn Config.SHOT_DRAW_LIFT_PX higher) hits the figure
@@ -127,8 +134,12 @@ static func shot_hits_body(ground: Vector2, feet: Vector2) -> bool:
 
 ## M11a: the same rule for a figure of its own size (a creature: Config.CREATURES `hit_radius_px`, `hit_height_px`).
 static func shot_hits_box(ground: Vector2, feet: Vector2, radius: float, height: float) -> bool:
-	var drawn: Vector2 = ground - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
-	return absf(drawn.x - feet.x) <= radius and drawn.y <= feet.y and drawn.y >= feet.y - height
+	var drawn: Vector2 = ground + lifted(Config.SHOT_DRAW_LIFT_PX)
+	var up: Vector2 = lifted(1.0)
+	var x: float = drawn.x - feet.x  # not as a Vector2, which rounds: what just touches the box's edge would change
+	var y: float = drawn.y - feet.y
+	var high: float = x * up.x + y * up.y
+	return absf(x * up.y - y * up.x) <= radius and high >= 0.0 and high <= height
 
 
 ## A swing from feet `from` along `dir` points at the figure standing at `feet` (`radius` either side, `height` up): the line the mouse
@@ -258,7 +269,7 @@ static func under_face(data: WorldData, from: Vector2, at: Vector2, reach: float
 	if data == null or line_clear(data, from, at):
 		return at
 	for k: int in range(1, ceili(Config.BODY_HIT_HEIGHT_PX) + 1):
-		var q: Vector2 = at + Vector2(0.0, k)
+		var q: Vector2 = at - lifted(k)
 		if from.distance_to(q) <= reach and line_clear(data, from, q):
 			return q
 	return at
@@ -271,8 +282,9 @@ static func at_boss_feet(data: WorldData, at: Vector2) -> Vector2:
 	if fight == null or fight.sim == null or not fight.sim.alive():
 		return at
 	var off: Vector2 = at - fight.sim.pos
-	var on: bool = absf(off.x) <= fight.sim.own("hit_radius_px") and off.y < 0.0 and off.y >= -fight.sim.own("hit_height_px")
-	return Vector2(at.x, fight.sim.pos.y) if on else at
+	var high: float = off.dot(lifted(1.0))
+	var on: bool = absf(off.cross(lifted(1.0))) <= fight.sim.own("hit_radius_px") and high > 0.0 and high <= fight.sim.own("hit_height_px")
+	return at - lifted(high) if on else at
 
 
 ## The tiles segment `a`-`b` passes through, in order (Amanatides & Woo grid traversal).
