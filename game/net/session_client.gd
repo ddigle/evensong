@@ -221,8 +221,8 @@ var leaving: bool = false
 var leave_seq: int = 0
 var leave_ticks: int = 0
 var leave_end: String = ""
-## The SWAP and STOW requests sent and the tick each went, until the host's inventory message that acknowledges it comes (done or refused, there is
-## one: SessionHost._swap, _stow, _refuse_op) or Config.NET_SWAP_WAIT_TICKS passed (its frame was lost for good).
+## The SWAP, STOW and SUIT requests sent and the tick each went, until the host's inventory message that acknowledges it comes (done or refused, there is
+## one: SessionHost._swap, _stow, _suit, _refuse_op) or Config.NET_SWAP_WAIT_TICKS passed (its frame was lost for good).
 var swaps: Dictionary[NetProtocol.InputFrame, int] = {}
 
 var _last_state_tick: int = -1
@@ -835,7 +835,7 @@ func _count_bottles(had: Dictionary[StringName, int]) -> void:
 			s.local.player.bottles_used += 1
 
 
-## Whether SWAP or STOW request `f` was sent and is not answered yet (NetSession.swap_waits).
+## Whether SWAP, STOW or SUIT request `f` was sent and is not answered yet (NetSession.swap_waits).
 func swap_waits(f: NetProtocol.InputFrame) -> bool:
 	for asked: NetProtocol.InputFrame in swaps:
 		if asked.same_request(f) and s.tick - swaps[asked] < Config.NET_SWAP_WAIT_TICKS:
@@ -1005,7 +1005,7 @@ func tick(action: NetBot.Action) -> void:
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
-	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW]:
+	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT]:
 		swaps[frame] = s.tick
 	_show_predicted(true)
 	_feel_dust(me, f)

@@ -459,6 +459,27 @@ func _check_late(r: Rig, c: Client, m: NetMember) -> void:
 	_tick(r, 2 * r.delay + 4)
 	check_eq(says, [[Purify.WHY_NOTHING, -1, m.slot], [Dust.WHY_NO_WATER, -1, m.slot], [Skills.WHY_RESOURCE, Skills.Slot.SIGNATURE, m.slot]],
 		"the holy water where another was first, a dust, a skill whose meter fell short")
+	# A skill that did not even begin: on his screen the meter was enough, on the way here it faded.
+	_tick(r, 60)
+	says.clear()
+	var asks: NetProtocol.InputFrame = NetProtocol.InputFrame.new()
+	asks.op = NetProtocol.Op.SKILL
+	asks.map = m.map_id
+	asks.skill_slot = Skills.Slot.SIGNATURE
+	asks.cell = Aim.feet_cell(p.sim_position) + Vector2i.DOWN
+	asks.cursor = p.sim_position + Vector2(0, 16)
+	p.skills.start_cooldown(Skills.Slot.SIGNATURE, 0)
+	p.skills.resource = Config.SKILL_SIGNATURE_COST["archer"] - 1
+	for i: int in 2:
+		r.host._skill(m, asks)
+	_tick(r, 2 * r.delay + 4)
+	check_eq(says, [[Skills.WHY_RESOURCE, Skills.Slot.SIGNATURE, m.slot]], "a signature a point short here: told once (%s)" % [m.ops_refused])
+	says.clear()
+	p.skills.resource = Config.SKILL_SIGNATURE_COST["archer"]
+	p.skills.start_cooldown(Skills.Slot.SIGNATURE, 60)
+	r.host._skill(m, asks)
+	_tick(r, 2 * r.delay + 4)
+	check_eq(says, [], "one that rests: his own screen says so")
 	p.vitals.hp = 40
 	c.s.told.disconnect(hears)
 
