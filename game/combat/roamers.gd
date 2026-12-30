@@ -3,7 +3,8 @@ extends RefCounted
 ## The roaming pack of the second dungeon (docs/design/foes.md, 다음 발굴, ○): an elite hound, the leader of a pack, and Config.ROAM_PACK more walk from room to room and
 ## stand a while in each. Whoever is near hears the leader before he sees it (growls) and can wait, go round or lie in wait. Rooms and ways are deep in
 ## (● R70: elites) and never the saint's; drawn off that ground, they go back to it. They do not come up in the tomb's room, nor in one the players closed
-## off (walls, a shelter), and stand where they are while another fight goes on (held). They come in place of what would come by itself: they fill the same
+## off (walls, a shelter), nor in one whose floor was purified (is_den: every room purified, no pack comes any more), and stand where they are while
+## another fight goes on (held). They come in place of what would come by itself: they fill the same
 ## cap and the leader shares the elites' rest. Once it has seen somebody the leader howls: more come from behind him, and all are fierce (_howl). The leader
 ## dead, the others are hounds like any. Stepped by its arena while someone is on the map; nothing of it is saved.
 
@@ -25,6 +26,8 @@ var stands: int = 0
 var at: int = -1
 var was: int = -1
 var packs: int = 0
+## The room this pack came up in, or the last one did.
+var den: Rect2i = Rect2i()
 ## Packs whose leader fell (one walled in and given up is none).
 var beaten: int = 0
 var legs: int = 0
@@ -41,6 +44,9 @@ var _fought: bool = false
 ## Ticks to the coming of those the leader's howl calls (-1: it has not howled; 0: they have come), and who came.
 var _call_in: int = -1
 var called: Array[HereticSim] = []
+## The dens of the last look (_watch), and ticks to the next one (-1: there was none yet).
+var _dens: Array[Rect2i] = []
+var _look_in: int = -1
 
 
 func setup(rooms: Array[Rect2i]) -> void:
@@ -48,11 +54,14 @@ func setup(rooms: Array[Rect2i]) -> void:
 
 
 func step(a: Arena, players: Array[Player]) -> void:
+	_watch(a)
 	if lead == null:
 		_come(a, players)
 		return
 	if not lead.alive() or not a.heretics.has(lead):
 		beaten += int(not lead.alive())
+		if not lead.alive() and is_den(a.data, den):
+			a.told.emit(NetProtocol.Note.PACK_DEN, den.get_center(), 0)
 		_over()
 		return
 	others = others.filter(func(h: HereticSim) -> bool: return h.alive())
@@ -144,9 +153,46 @@ func claims(a: Arena) -> bool:
 	return lead == null and wait <= Config.HERETIC_ELITE_REST_TICKS and range(stops.size()).any(func(i: int) -> bool: return bears(a, i))
 
 
-## Whether one may come up in stop `i` at all: deep in (● R70: elites), and not in the tomb's room (it stands on the middle: Tomb.rect_in).
+## Whether one may come up in stop `i` at all: deep in (● R70: elites), not in the tomb's room (it stands on the middle: Tomb.rect_in), and a den.
 func bears(a: Arena, i: int) -> bool:
-	return a.deep_cells().has(stops[i].get_center())
+	return a.deep_cells().has(stops[i].get_center()) and is_den(a.data, stops[i])
+
+
+## Whether `room` is a den: Config.ROAM_DEN_TILES tiles of its floor are corrupted, or more. Nothing corrupts the second dungeon's floor again
+## (CorruptionSpread is the surface's): one purified is none for good.
+static func is_den(data: WorldData, room: Rect2i) -> bool:
+	var short: int = Config.ROAM_DEN_TILES
+	for y: int in range(room.position.y, room.end.y):
+		for x: int in range(room.position.x, room.end.x):
+			if Purify.is_corrupted(data, Vector2i(x, y)):
+				short -= 1
+				if short <= 0:
+					return true
+	return false
+
+
+## Those of `rooms` a pack may come up in as the ground is now, whatever players built there.
+static func dens(data: WorldData, rooms: Array[Rect2i]) -> Array[Rect2i]:
+	return rooms.filter(func(r: Rect2i) -> bool: return not Arena.terrain_blocked(data, r.get_center()) and is_den(data, r))
+
+
+## Whether a pack may still come to second dungeon `data` (DayVow asks; nobody need have been there).
+static func may_come(data: WorldData) -> bool:
+	var rooms: Array[Rect2i] = QuietRooms.roams(data.world_seed, data.size, data.map_id)
+	return Config.ROAM and rooms.size() >= 2 and not dens(data, rooms).is_empty()
+
+
+## Says which den was purified since the last look, and how many are left. The first look says nothing: what was done in an earlier game is not saved.
+func _watch(a: Arena) -> void:
+	if _look_in > 0:
+		_look_in -= 1
+		return
+	var now: Array[Rect2i] = dens(a.data, stops)
+	for room: Rect2i in _dens:
+		if not is_den(a.data, room):
+			a.told.emit(NetProtocol.Note.DEN_QUIET, room.get_center(), now.size())
+	_dens = now
+	_look_in = LOOK_TICKS
 
 
 ## Nobody comes up or walks while another fight goes on: three more at one's back in the middle of it are no choice of his.
@@ -172,9 +218,10 @@ func _come(a: Arena, players: Array[Player]) -> void:
 		wait = Config.ROAM_REST_TICKS  # the elites that come by themselves have their turn meanwhile (claims)
 	if wait > 0 or -wait % LOOK_TICKS != 0 or a.elite_rest > 0 or stops.size() < 2 or a.alive_heretics() >= a.cap() or held(a, players):
 		return
-	at = posmod(hash([a.kind_seed, packs, 5]) - wait / LOOK_TICKS, stops.size())  # one a look, each in its turn
-	if not bears(a, at):
+	var open: Array = range(stops.size()).filter(func(i: int) -> bool: return bears(a, i))
+	if open.is_empty():
 		return
+	at = open[posmod(hash([a.kind_seed, packs, 5]) - wait / LOOK_TICKS, open.size())]  # one a look, each in its turn
 	var places: Array[Vector2] = _apart(a, stops[at], Vector2.INF)
 	if places.size() <= Config.ROAM_PACK or not a._leads_away(Aim.feet_cell(places[0]), players, [] as Array[Dictionary]):
 		return
@@ -182,6 +229,7 @@ func _come(a: Arena, players: Array[Player]) -> void:
 	if not places.all(func(feet: Vector2) -> bool: return _unseen(a, feet, players)):
 		return
 	was = -1
+	den = stops[at]
 	packs += 1
 	for feet: Vector2 in places:
 		var h: HereticSim = a.spawn_heretic(feet, HereticSim.HOUND, lead == null)
