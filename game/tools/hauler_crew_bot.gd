@@ -91,7 +91,7 @@ func _chase(hand: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 			each_tick(a, bots[0])  # what hauler_bot.gd writes of him
 		for bot: Chaser in bots:
 			bot.him = a.hauler.him
-			bot.way_tiles = 8000
+			bot.way_tiles = 20000
 			if a.hauler.him != null and a.hauler.him.flees and bot.seeks_from > t and bot._clear(a.hauler.him.pos) and bot.player().sim_position.distance_to(a.hauler.him.pos) < Config.HAULER_SEES_PX:
 				bot.seeks_from = 0
 				bot.stay = Vector2.INF
