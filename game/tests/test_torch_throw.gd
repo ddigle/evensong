@@ -151,6 +151,7 @@ func _check_game() -> void:
 	add_node(main)
 	await await_frames(2)
 	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-no-spawns", "--test-no-creatures", "--time=9000"])))
+	await _check_by_day(main)
 	main.travel(Config.MAP_DUNGEON)
 	await _ticks(2)
 	var p: Player = main.player
@@ -217,12 +218,15 @@ func _check_throw(main: Main, off: Vector2i) -> void:
 	var release: int = Potions.impact_tick(RigData.Anim.THROW)
 	var ticks: int = 0
 	var left: int = -1
+	var low: float = -INF
 	var seen: Array[int] = []
 	var moved: float = 0.0
 	var last: Vector2 = Vector2.INF
 	while p.action_anim >= 0 or main.torch_out != null:
 		if main.torch_out != null:
 			var at: Vector2 = main.torch_out.light.position
+			var picture: Sprite2D = main.torch_out.node.get_child(0) as Sprite2D
+			low = maxf(low, picture.position.y + picture.texture.get_height() / 2.0)
 			moved += at.distance_to(last) if last != Vector2.INF else 0.0
 			last = at
 			if not seen.has(_lights(w)):
@@ -237,6 +241,7 @@ func _check_throw(main: Main, off: Vector2i) -> void:
 	check_between(ticks, PlayerSim.action_ticks(RigData.Anim.THROW) - 3, PlayerSim.action_ticks(RigData.Anim.THROW) + 20, "as long as a bottle's throw (%d ticks)" % ticks)
 	check_between(left, release - 4, release + 1, "it leaves the hand when a bottle does (tick %d of %d)" % [left, release])
 	check_eq(seen, [other + 1] as Array[int], "in the air it has one light")
+	check(low <= 0.0, "never under the ground it is over (%.0f px)" % low)
 	check(moved > 24.0, "which goes with it (%.0f px)" % moved)
 	check_eq([_lights(w), w.data.get_value(WorldData.Layer.PLACEABLE, c)], [other + 1, WorldData.PLACEABLE_TORCH], "there it stands, one light still")
 	check_eq([p.inventory.count_of(TorchThrow.TORCH), main.torches_thrown], [2, 1], "one torch used")
@@ -320,6 +325,30 @@ func _check_saved(main: Main, off: Vector2i) -> void:
 		check_eq([main.torch_out == null, w.data.get_value(WorldData.Layer.PLACEABLE, c)], [true, WorldData.PLACEABLE_TORCH], "written: it stands there already")
 	while p.action_anim >= 0:
 		await _ticks(1)
+
+
+## Above ground its lamp has the hour's share, as one put down by hand has.
+func _check_by_day(main: Main) -> void:
+	var w: GameWorld = main.world
+	var there: Vector2i = Aim.feet_cell(main.player.sim_position)
+	var cells: Array[Vector2i] = []
+	for y: int in range(-14, 15):
+		for x: int in range(-14, 15):
+			if cells.size() < 2 and WorldItems.tile_refusal(w.data, there + Vector2i(x, y), false).is_empty():
+				cells.append(there + Vector2i(x, y))
+	if not check(cells.size() == 2, "setup: ground for two torches"):
+		return
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, cells[0], WorldData.PLACEABLE_TORCH))
+	await _ticks(3)
+	main.torch_out = TorchThrow.Flight.new(w, TorchThrow.middle(cells[1]) + Vector2(20, 0), cells[1])
+	await _ticks(20)
+	var by_hand: PointLight2D = w.fixtures.light_nodes[cells[0]]
+	var thrown: PointLight2D = w.fixtures.light_nodes.get(cells[1], null)
+	if check(main.torch_out == null and thrown != null, "setup: it stands"):
+		check_eq([thrown.enabled, thrown.energy], [by_hand.enabled, by_hand.energy], "its lamp burns as the hour has it")
+		check(by_hand.energy < Config.TORCH_LIGHT_ENERGY, "setup: by day (%.2f)" % by_hand.energy)
+	for c: Vector2i in cells:
+		w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_NONE))
 
 
 func _check_leader_sleeps(main: Main) -> void:

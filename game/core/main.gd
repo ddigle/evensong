@@ -6294,6 +6294,7 @@ func land_torch() -> void:
 	var o: WorldItems.Outcome = TorchThrow.land(t.world.data, t.cell, player.sim_position, player.inventory)
 	for e: EditLog.WorldEdit in o.edits:
 		t.world.apply_edit(e)
+	t.world.lighting.again()  # one lamp went and one came: as many as before, and the new one has not had the hour's share yet
 	print("EVENSONG_ITEMS throw item=%s at=%d,%d stands=%s" % [o.item, t.cell.x, t.cell.y,
 		t.world.data.get_value(WorldData.Layer.PLACEABLE, t.cell) == WorldData.PLACEABLE_TORCH])
 

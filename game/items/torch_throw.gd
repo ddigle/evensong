@@ -107,11 +107,12 @@ class Flight:
 	func progress() -> float:
 		return clampf(origin.distance_to(pos) / maxf(origin.distance_to(TorchThrow.middle(cell)), 1.0), 0.0, 1.0)
 
+	## It comes down to the foot of its tile, never under it: the 3D view's floor would hide that much of it.
 	func _show() -> void:
-		node.position = pos.round()
 		var picture: Sprite2D = node.get_node(^"Sprite") as Sprite2D
 		var t: float = progress()
-		picture.position = Vector2(0.0, -roundf(lerpf(Config.SHOT_DRAW_LIFT_PX, 0.0, t) + Config.THROW_ARC_PX * sin(t * PI)))
+		node.position = (pos + Vector2(0.0, (Config.TILE / 2.0 - 1.0) * t)).round()
+		picture.position = Vector2(0.0, -roundf(lerpf(Config.SHOT_DRAW_LIFT_PX, picture.texture.get_height() / 2.0, t) + Config.THROW_ARC_PX * sin(t * PI)))
 		var turns: int = int(origin.distance_to(pos) / TURN_PX)
 		picture.rotation = (turns if TorchThrow.middle(cell).x >= origin.x else -turns) % 4 * PI / 2.0
 		light.position = pos + FixtureView.torch_light_off()
