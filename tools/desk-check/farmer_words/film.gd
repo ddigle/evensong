@@ -1,6 +1,6 @@
 extends SceneTree
 ## Films what villager --test-hello=<id> says on three days running as somebody brings all it asked for: as he comes near (NamesKo.villager_brought), then as he
-## hands it over; the farmer had nothing to water on any of them (VillagerTalk.Visit.idle_again). For list.txt:
+## hands it over; the farmer had nothing to water on any of them (VillagerTalk.Visit.same_again). For list.txt:
 ##   script|film.gd|--map=new --seed=8 --time=9000 --test-hello=farmer --test-no-spawns --test-no-creatures
 ##   script|film.gd|--map=new --seed=8 --time=9000 --test-altar-tier=1 --test-hello=smith --test-no-spawns --test-no-creatures
 ## Pictures: OUT/words_<id>_<day>_<near | hands>.png; the words on stdout.
