@@ -1029,6 +1029,7 @@ const MERCHANT_BLOCKS: bool = true
 ## than its materials (the armour's 2 iron + 1 copper: 2 x 10 + 8 < 30). ● R116: a few element crystals, for the wizard's part, at the end. PROVISIONAL
 ## (docs/design/gear.md 5): one of each a restock and 20 apiece, so an enchant (ELEMENT_CRYSTALS of one element) is two of his restocks and 40, a
 ## holy water's price: dearer than a gather, which gives an iron ore tile's crystal one time in four and an elite's always. He buys none back.
+## ● docs/design/spine.md (R113): silver ore, 3 a restock for 30, at the end and once the saint is dead (SHOP_AFTER_SAINT). He buys none back either.
 const SHOP_SELLS: Array = [
 	[&"potion_healing", 12, 3],
 	[&"potion_buff", 12, 3],
@@ -1047,7 +1048,11 @@ const SHOP_SELLS: Array = [
 	[&"crystal_fire", 20, 1],
 	[&"crystal_ice", 20, 1],
 	[&"crystal_earth", 20, 1],
+	[&"ore_silver", 30, 3],
 ]
+## ● docs/design/spine.md (R113 "성자를 잡은 뒤"): of SHOP_SELLS, what he has only in a world whose corrupted saint is dead (Shop.sells_now). Until then
+## his panel does not show it, so these are the table's last rows (tests/test_shop.gd).
+const SHOP_AFTER_SAINT: Array[StringName] = [&"ore_silver"]
 ## PROVISIONAL (● R11 "성능 상한" read as no high grade): the grade the shop's graded items (the potions) come in: COMMON
 ## (ItemDB.Grade.COMMON = 1).
 const SHOP_GRADE: int = 1
@@ -1583,7 +1588,8 @@ const STACK_SNARE: int = 20
 ## (docs/design/life.md 1 and 3). `pic`: the item's or the skill's icon it shows (else that of `what`). `left`: what the world may run out of
 ## (Collection.settle: a world with none left has the row, whatever was counted). `at`: the only map where it is counted; it lies behind the altar's
 ## tier `tier` - 1 (Collection.shut). Each class has one such of its second tier's two, a trip or two long: the fifth row lights its benefit.
-## The rows' numbers are what files and messages hold: new ones go at the end.
+## The rows' numbers are what files and messages hold: new ones go at the end. Counted for two of them: a channel beside a broken shrine takes 116 tiles
+## (PURIFY_SEAL_RADIUS_TILES), a holy burst three of the pools of one breath of the saint's (Breath): no row is to be full after one or two of those.
 const COLLECTION_ENTRIES: Array = [
 	{"id": &"hunt_hare", "page": "", "tier": 1, "unit": "creature", "how": "hunt", "what": &"hare", "count": 1},
 	{"id": &"hunt_deer", "page": "", "tier": 1, "unit": "creature", "how": "hunt", "what": &"deer", "count": 1},
@@ -1593,7 +1599,7 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"first_hide_fine", "page": "archer", "tier": 1, "unit": "resource", "how": "item", "what": &"hide_fine", "count": 1},
 	{"id": &"first_rare_essence", "page": "archer", "tier": 1, "unit": "achievement", "how": "deed", "what": &"capture", "count": 3, "pic": &"snare"},
 	{"id": &"hunted_ten", "page": "", "tier": 1, "unit": "achievement", "how": "kills", "what": &"", "count": 10, "pic": &"meat"},
-	{"id": &"paladin_purify", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"purify", "count": 100, "pic": &"holy_water",
+	{"id": &"paladin_purify", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"purify", "count": 200, "pic": &"holy_water",
 		"left": &"corruption"},
 	{"id": &"paladin_taunt", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"taunt", "count": 30, "pic": &"taunt"},
 	{"id": &"paladin_elite", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3, "pic": &"sword_t1"},
@@ -1621,7 +1627,7 @@ const COLLECTION_ENTRIES: Array = [
 		"at": MAP_DUNGEON2},
 	{"id": &"miner_pillar", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"pillar", "count": 3, "pic": &"rockfall"},
 	{"id": &"miner_root", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"root", "count": 10, "pic": &"upheaval", "at": MAP_DUNGEON2},
-	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 15, "pic": &"evening_bell"},
+	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 30, "pic": &"evening_bell"},
 	{"id": &"cleric_deep_heal", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"heal", "count": 500, "pic": &"blessing",
 		"at": MAP_DUNGEON2},
 	{"id": &"herbalist_reap", "page": "herbalist", "tier": 2, "unit": "resource", "how": "deed", "what": &"reap", "count": 40, "pic": &"seed_healing"},
