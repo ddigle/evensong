@@ -3348,7 +3348,7 @@ var _vow_stands: bool = false
 
 ## The vow held on a boss of this world who is called no more is over (he fell in a session, or in a build that only carried the key); so is the tomb's.
 func _forget_stale_vow() -> void:
-	if Vow.boss_of(vow.taken).is_empty() or vow.world != _vow_world():
+	if Vow.boss_of(vow.taken).is_empty() or Vow.of_day(vow.taken) or vow.world != _vow_world():
 		return
 	if Vow.boss_of(vow.taken) == Config.TOMB_ROOT:
 		if world_progress() != null and world_progress().tomb_spent():
@@ -3378,14 +3378,54 @@ func _vows_open() -> Array[StringName]:
 	var out: Array[StringName] = []
 	_forget_stale_vow()
 	var other: StringName = Vow.boss_of(vow.taken) if vow.world == _vow_world() else &""  # one vow at a time: another boss's waits for that fight
-	if _in_session() and other == Config.TOMB_ROOT:
-		other = &""  # nobody can keep it or let it go here: the bosses' may be taken over it
+	if _in_session() and other == Config.TOMB_ROOT or Vow.of_day(vow.taken):
+		other = &""  # nobody can keep it or let it go here: the bosses' may be taken over it; over the day's, always
 	var tomb: bool = not _in_session() and (other == Config.TOMB_ROOT or world_progress() != null and world_progress().tomb_spent())
 	for id: StringName in Config.VOWS:
 		var of: StringName = Vow.boss_of(id)
 		if not vow.names.has(id) and (other.is_empty() or of == other) and (of != Config.TOMB_ROOT or tomb):
 			out.append(id)
+	var today: StringName = _day_vow()
+	if not today.is_empty():
+		out.append(today)
+	if world_progress() != null:
+		world_progress().day_held = vow.taken if vow.world == _vow_world() else &""
 	return out
+
+
+## The vow of the day to be taken here now (DayVow; &"" = none): once a day in a world, alone, from the second dungeon's opening on, and never in place of a
+## boss's, whatever world that was paid in (nor for a guest who lost his host: he never had the second dungeon). The one he holds here counts as one he can keep: its row does not go from under it. Broken, it may be taken again.
+func _day_vow() -> StringName:
+	var p: WorldProgress = world_progress()
+	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
+	if _in_session() or p == null or below == null or below.data == null or p.altar_tier < Config.ENTRANCE2_TIER or vow.done_on(_vow_world(), p.day) \
+			or not (vow.taken.is_empty() or Vow.of_day(vow.taken)):
+		return &""
+	var away: Suit = hud.chest.suit
+	var in_it: WorldData.Chest = worlds[away.map].data.chest_at(away.cell) \
+		if away.world == _vow_world() and worlds.has(away.map) and worlds[away.map].data != null else null
+	var gear: Array[ItemStack] = DayVow.owned(player.inventory, hud.crafting.chests, away, in_it)
+	var there: Arena = arenas.get(Config.MAP_DUNGEON2)
+	var held: StringName = vow.taken if vow.world == _vow_world() else &""
+	return DayVow.pick(below.data.world_seed, p.day, func(id: StringName) -> bool:
+		return id == held or DayVow.suits(id, player.class_id(), gear) and DayVow.is_there(id, below.data, there))
+
+
+## The day's vow of row `r` is taken, in place of an older one of these; not by a row left over from before a dawn or a win with the bench open. No fight
+## that was begun by now counts for it (DayVow.first).
+func _take_day(r: Crafting.Recipe) -> void:
+	if r.vow != _day_vow():
+		hud.crafting.vows = _vows_open()
+		return
+	vow.take(r.vow, _vow_world())
+	_vow_unsaved = true
+	_vow_told = 0
+	_day_on = false
+	_day_ends = -1
+	_day_from = -1
+	print("EVENSONG_VOW taken %s day=%d" % [r.vow, world_progress().day])
+	hud.note(NamesKo.DAY_TAKEN % NamesKo.day_now(r.vow, player.class_id(), []), Config.NOTE_GOAL_MS)
+	hud.crafting.vows = _vows_open()
 
 
 ## A boss was called back by `r`, with a vow or without: an older one on this boss here is over; one held from another world gives way only to a new one.
@@ -3396,6 +3436,8 @@ func _take_vow(r: Crafting.Recipe) -> void:
 		return
 	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == Config.TOMB_ROOT and not r.tomb:
 		hud.note(NamesKo.VOW_LET_GO_TOMB)
+	if Vow.of_day(vow.taken) and vow.world == _vow_world():
+		hud.note(NamesKo.DAY_LET_GO)
 	vow.take(r.vow, _vow_world())
 	_vow_stands = true
 	print("EVENSONG_VOW taken %s" % r.vow)
@@ -3470,6 +3512,96 @@ func _watch_tomb_vow(was: int) -> void:
 			return
 	if here:
 		hud.tomb_line = NamesKo.vow_now(vow.taken, r, player.get_instance_id(), player.class_id())
+
+
+## Whether the fight of the day's vow is under way, how many of its kind had ended before it (DayVow.ends; -1: not on its map), and the number of the first
+## that counts (DayVow.first; -1: to be looked up).
+var _day_on: bool = false
+var _day_ends: int = -1
+var _day_from: int = -1
+
+
+## Each tick, after _watch_tomb_vow, whose line it takes: the vow of the day (DayVow), in the second dungeon. Nothing counts till its fight begins. From then
+## on it is one fight till it ends, though they lose him and find him again; one that ends otherwise than won (they were kept out, or walled in) is none.
+## An ambush sprung or a pack hurt before he took the vow, or in a session, is not looked at, and nothing is said of it.
+func _watch_day_vow() -> void:
+	if not Vow.of_day(vow.taken) or _in_session() or vow.world != world_name:
+		_day_on = false
+		_day_ends = -1
+		_day_from = -1
+		return
+	var a: Arena = arenas.get(Config.MAP_DUNGEON2)
+	if _day_from < 0:
+		_day_from = DayVow.first(vow.taken, a)
+	if current_map != Config.MAP_DUNGEON2:
+		a = null
+	if a == null or not _day_on and vow.begun:  # out of it, or the game was closed in it
+		_day_ends = -1
+		_day_on = false
+		if vow.begun:
+			_vow_broken("gone", null)
+		return
+	var id: StringName = vow.taken
+	var what: Array = _vow_held()
+	if _day_ends < 0:
+		_day_ends = DayVow.ends(id, a)
+	if _vow_told == 0:
+		_vow_told = 1
+		hud.note(NamesKo.day_now(id, player.class_id(), what), Config.NOTE_GOAL_MS)
+	if not _day_on:
+		var counts: bool = DayVow.number(id, a) >= _day_from
+		var on: bool = counts and DayVow.fought(id, a)
+		if on or not counts or not DayVow.won(id, a, _day_ends):  # else one begun and won since the last look
+			_day_ends = DayVow.ends(id, a)
+			if not on and DayVow.near(id, a, player.sim_position, _day_from):
+				hud.tomb_line = NamesKo.day_now(id, player.class_id(), what)
+			if not on:
+				return
+		_day_on = true
+		vow.begun = true
+		_vow_unsaved = true
+		_vow_bottles = player.bottles_used
+	var why: String = _vow_broken_by(null, what)
+	var won: bool = DayVow.won(id, a, _day_ends)
+	if why.is_empty() and not won and not DayVow.over(id, a):
+		hud.tomb_line = NamesKo.day_now(id, player.class_id(), what)
+		return
+	_day_on = false
+	_day_ends = DayVow.ends(id, a)
+	if not why.is_empty():
+		_vow_broken(why, null, what, VOW_HEARD_AFTER[Config.TOMB_ROOT] if won else 0.0)
+	elif won:
+		_day_kept(id)
+	else:
+		vow.begun = false
+		_vow_unsaved = true
+		hud.note(NamesKo.DAY_UNDECIDED, Config.NOTE_GOAL_MS)
+
+
+## The vow of the day `id` was kept: what it gives goes into the bag, or to his feet if that is full, and with it into the files.
+func _day_kept(id: StringName) -> void:
+	var gives: StringName = Vow.gives(id)
+	var named: bool = vow.keep_day(_vow_world(), world_progress().day)
+	_vow_unsaved = true
+	print("EVENSONG_VOW kept %s day=%d days=%d" % [id, vow.day_done, vow.days])
+	Sfx.later(VOW_HEARD_AFTER[Config.TOMB_ROOT], &"vow_kept")
+	var down: bool = player.inventory.add(gives, 1) > 0
+	if down:
+		var at: Vector2i = Aim.feet_cell(player.sim_position) * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
+		var e: EditLog.WorldEdit = EditLog.WorldEdit.drop_put(WorldData.Drop.new(current_world().data.new_drop_id(), gives, 1, ItemDB.normalize_grade(gives), at))
+		current_world().apply_edit(e)
+		_log_edit(e)
+	if named:
+		hud.note(NamesKo.VOW_KEPT.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
+	hud.note(NamesKo.day_kept(id, down), Config.NOTE_GOAL_MS)
+	_look_at_vows()
+
+
+## The vow he held is over: with the bench open its rows are looked at anew.
+func _look_at_vows() -> void:
+	if crafting_open():
+		hud.crafting.vows = _vows_open()
+		hud.crafting.refresh()
 
 
 ## A session's _watch_vow, of the fight on this machine's map (`f`; null: none. A guest's is a shadow of the host's, without its record: his line says what
@@ -3595,6 +3727,7 @@ func _vow_broken(why: String, r: FightRecord, what: Array = [], after: float = 0
 	else:
 		Sfx.ui(&"vow_broken")
 	vow.drop()
+	_look_at_vows()
 
 
 ## PROVISIONAL: whether the vow was kept is heard so long after its boss fell (sec), whose own sound is over by then.
@@ -4473,6 +4606,7 @@ func _guide_tick() -> void:
 	var tomb_was: int = _tomb_was
 	_watch_tomb()
 	_watch_tomb_vow(tomb_was)
+	_watch_day_vow()
 	_note_procession()
 	_note_pack()
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
@@ -6162,8 +6296,9 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.shared = _in_session()
 	if world_progress() != null:
 		world_progress().keep_tomb(worlds[Config.MAP_DUNGEON2].data if worlds.has(Config.MAP_DUNGEON2) and not _in_session() else null)
-	hud.crafting.vows = _vows_open()
 	hud.crafting.chests = _craft_chests(at)
+	hud.crafting.vows = _vows_open()
+	hud.crafting.deeds = vow
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
 		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
@@ -6306,6 +6441,8 @@ func craft_row(i: int) -> void:
 			hud.note(NamesKo.TOMB_RENEWED, Config.NOTE_GOAL_MS)
 			Sfx.ui(&"tomb_open")
 		_take_vow(r)
+	elif o.ok() and r.day:
+		_take_day(r)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
 		if first:
@@ -6884,10 +7021,14 @@ func _suited(off: Dictionary[int, StringName]) -> void:
 	print("EVENSONG_CHEST suit off=%s worn=%s" % [off.values(), Gear.describe_worn(player.inventory)])
 
 
-## Whether a set of nothing but iron is wanted: the vow that asks for it (Config.VOWS' "iron") is taken here, or none is and it may be. Only looks: a vow
-## that is over is let go of at the bench (_vows_open).
+## Whether a set of nothing but iron is wanted: the vow that asks for it (Config.VOWS' "iron", or the day's, alone) is taken here, or no boss's is and it
+## may be. Only looks: a vow that is over is let go of at the bench (_vows_open).
 func _plain_wanted() -> bool:
 	var taken: StringName = vow.taken if vow.world == _vow_world() else &""
+	if Vow.of_day(taken):
+		if Vow.number(taken, "iron", player.class_id()) > 0 and not _in_session():
+			return true
+		taken = &""  # it gives way to a boss's
 	for id: StringName in Config.VOWS:
 		if Vow.number(id, "iron", player.class_id()) > 0 and (taken == id
 				or taken.is_empty() and not vow.names.has(id) and world_progress() != null and world_progress().can_call(Vow.boss_of(id))):

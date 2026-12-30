@@ -5,7 +5,7 @@ extends RefCounted
 ## weapon that breaks. Broken, it is over at once; the boss still waits and pays as any called one, and the next try is the next call's. The tomb's root is
 ## brought back with one too (Config.TOMB_ROOT): kept from the tomb's opening on, in its room (Main._watch_tomb_vow). Nothing here adds
 ## damage or defence. It is this machine's own, in a session too (Main._watch_vow, _watch_vow_in_session, _vow_won): nobody else is told of it. The character
-## file keeps it (CharacterSave "deeds").
+## file keeps it (CharacterSave "deeds"). The vow of the day (DayVow) is one more of these, on a fight that is no boss's.
 
 ## The deeds done; the last this build knows is the one shown: the last done, or the one chosen since (turn).
 var names: Array[StringName] = []
@@ -14,6 +14,10 @@ var names: Array[StringName] = []
 var taken: StringName = &""
 var world: String = ""
 var begun: bool = false
+## The vows of the day done, in all, and the world and its day of the last one: that world has no other that day. Another world has a day of its own.
+var days: int = 0
+var day_world: String = ""
+var day_done: int = 0
 
 
 func take(id: StringName, world_name: String) -> void:
@@ -30,13 +34,43 @@ func drop() -> void:
 ## The taken one was kept: its name is the character's.
 func keep() -> void:
 	names.erase(taken)
-	names.append(taken)
+	_gain(taken)
 	drop()
+
+
+## Name `id` is the character's, if the file has room for one more; whether that is news.
+func _gain(id: StringName) -> bool:
+	if id.is_empty() or names.has(id) or names.size() >= CharacterSave.GIFTS_MAX:
+		return false
+	names.append(id)
+	return true
+
+
+## The vow of the day was kept in world `world_name` on its day `day`; whether that gave the character a name (Config.DAY_NAMES).
+func keep_day(world_name: String, day: int) -> bool:
+	drop()
+	days = mini(days + 1, CharacterSave.FIT_MAX)
+	day_world = world_name
+	day_done = day
+	var name: StringName = Config.DAY_NAMES.get(days, &"")
+	return _gain(name)
+
+
+func done_on(world_name: String, day: int) -> bool:
+	return day_world == world_name and day_done == day
+
+
+## How many days it takes to the next name (0: he has them all).
+func next_name() -> int:
+	for n: int in Config.DAY_NAMES:
+		if n > days:
+			return n
+	return 0
 
 
 ## Those this build has a name for.
 func known() -> Array[StringName]:
-	return names.filter(func(id: StringName) -> bool: return Config.VOWS.has(id))
+	return names.filter(func(id: StringName) -> bool: return Config.VOWS.has(id) or Config.DAY_NAMES.values().has(id))
 
 
 func shown() -> StringName:
@@ -57,12 +91,29 @@ func copy() -> Vow:
 	v.names = names.duplicate()
 	v.take(taken, world)
 	v.begun = begun
+	v.days = days
+	v.day_world = day_world
+	v.day_done = day_done
 	return v
 
 
-## The boss vow `id` is for (Config.CALL_LEADER, CALL_SAINT; TOMB_ROOT: no boss, the tomb's; &"" = this build has no such vow).
+## Whether vow `id` is one of the day's.
+static func of_day(id: StringName) -> bool:
+	return Config.DAY_VOWS.has(id)
+
+
+## The boss vow `id` is for (Config.CALL_LEADER, CALL_SAINT; TOMB_ROOT: no boss, the tomb's; DAY_AMBUSH, DAY_PACK: the day's; &"" = this build has no such vow).
 static func boss_of(id: StringName) -> StringName:
-	return Config.VOWS[id]["boss"] if Config.VOWS.has(id) else &""
+	return _row(id).get("boss", &"")
+
+
+## The crystal the day's vow `id` gives (&"" = it is none of those).
+static func gives(id: StringName) -> StringName:
+	return Config.DAY_VOWS[id]["gives"] if of_day(id) else &""
+
+
+static func _row(id: StringName) -> Dictionary:
+	return Config.DAY_VOWS[id] if of_day(id) else Config.VOWS.get(id, {})
 
 
 ## Number `what` of vow `id` for a player of `class_id` ("blows": the most taken, "near": the fewest dashed through, "ticks": the longest it may last; 0 = it
@@ -70,8 +121,7 @@ static func boss_of(id: StringName) -> StringName:
 static func number(id: StringName, what: String, class_id: String) -> int:
 	var own: Dictionary = Config.VOW_CLASS.get(id, {})
 	var mine: Dictionary = own.get(class_id, {})
-	var all: Dictionary = Config.VOWS.get(id, {})
-	return mine.get(what, all.get(what, 0))
+	return mine.get(what, _row(id).get(what, 0))
 
 
 ## What of vow `id` fight `r` has already broken for the player with node instance id `who` ("blows", "ticks"; "" = nothing). While the fight goes on too:

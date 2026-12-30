@@ -101,6 +101,8 @@ const WHY_ROOM_TAKEN: String = "someone is in the boss's room"
 const WHY_ROOM_BUILT: String = "something is built where the boss or a pillar stands"
 ## The tomb is not empty: its root waits, or is fought.
 const WHY_ROOT_WAITS: String = "the tomb is shut or fought over"
+## The day's vow is taken already.
+const WHY_DAY_HELD: String = "today's vow is taken"
 ## Why a call is refused that a guest cannot see for itself, in the order a word of its host names them (NetProtocol.Note.CALL_REFUSED: append only).
 const CALL_WHYS: Array[String] = [WHY_ROOM_TAKEN, WHY_ROOM_BUILT, WHY_CALL_AWAKE, WHY_CALLED, WHY_CALL_PAID]
 const WHY_TIER_LOW: String = "the altar is below this relic's tier"
@@ -170,6 +172,16 @@ class Recipe:
 	var vow: StringName = &""
 	## It brings the root of the empty tomb back, as crystals do at the tomb itself (Tomb.renew), with `vow` on the fight. It outputs no item.
 	var tomb: bool = false
+	## It only takes `vow`, one of the day's (DayVow): nothing goes in and no item comes out.
+	var day: bool = false
+
+	## It makes no item, but sets a fight: a boss's call, the tomb's root, the vow of the day.
+	func sets_fight() -> bool:
+		return not call.is_empty() or tomb or day
+
+	## The item whose icon stands for it: what it makes, but for the day's vow what that promises.
+	func icon() -> StringName:
+		return Vow.gives(vow) if day else output
 
 	## M12a: an upgrade (the altar's tier), no item out.
 	func is_upgrade() -> bool:
@@ -312,6 +324,11 @@ static func _build_chain() -> void:
 		_recipes[-1].vow = vow
 		_recipes[-1].id = vow
 	_add_moves(Element.gear().filter(func(id: StringName) -> bool: return not Config.THIEF_GEAR.has(id)))
+	for vow: StringName in Config.DAY_VOWS:
+		_add_rows([["relic", Vow.boss_of(vow), 1, []]])
+		_recipes[-1].day = true
+		_recipes[-1].vow = vow
+		_recipes[-1].id = vow
 	if ItemDB.trial():
 		_build_blades()
 
@@ -522,7 +539,7 @@ static func own_first(rows: Array[Recipe], class_id: String) -> Array[Recipe]:
 static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgress = null) -> Array[Recipe]:
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
-		if r.tomb:
+		if r.tomb or r.day:
 			continue  # with a vow only, as a call's (CraftingPanel.refresh)
 		if not r.call.is_empty():
 			if r.vow.is_empty() and progress != null and progress.can_call(r.call):
@@ -551,7 +568,7 @@ static func makes(id: StringName, class_id: String, inv: Inventory, chests: Arra
 	makes_counted += 1
 	var now: Dictionary[StringName, bool] = {}
 	for r: Recipe in recipes():
-		if r.is_repair() or r.enchants() or r.is_upgrade() or not r.call.is_empty() or r.tomb or not unlocked(r, inv) \
+		if r.is_repair() or r.enchants() or r.is_upgrade() or r.sets_fight() or not unlocked(r, inv) \
 				or not r.inputs.any(func(i: Ingredient) -> bool: return i.items().has(id)):
 			continue
 		now[r.output] = now.get(r.output, false) or r.allows(class_id) and r.inputs.all(func(i: Ingredient) -> bool: return have_input(inv, i, chests) >= i.count)
@@ -769,7 +786,7 @@ static func _walled_off(data: WorldData, a: Rect2i, b: Rect2i) -> bool:
 ## call (money, out of the bag), nor the tomb's (the bag's crystals, as at the tomb).
 static func stores(r: Recipe, chests: Array[WorldData.Chest]) -> Array[WorldData.Chest]:
 	var none: Array[WorldData.Chest] = []
-	return none if r == null or r.is_upgrade() or not r.call.is_empty() or r.tomb else chests
+	return none if r == null or r.is_upgrade() or r.sets_fight() else chests
 
 
 ## How many of `item` at `grade` (-1 = any) `inv` holds.
@@ -968,6 +985,8 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	if r.tomb:
 		var shut: bool = progress == null or not progress.tomb_spent()
 		return WHY_ROOT_WAITS if shut else WHY_MISSING if have_input(inv, r.inputs[0]) < r.inputs[0].count else ""
+	if r.day:
+		return WHY_DAY_HELD if progress != null and progress.day_held == r.vow else ""
 	if not unlocked(r, inv):
 		return WHY_LOCKED
 	if not r.allows(class_id):
@@ -999,7 +1018,7 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 ## Whether a Shift+click makes `r` several times (Config.CRAFT_MANY): a material, potion or piece to build with; never gear, a repair, an
 ## enchant, an altar's raise or a boss's call, nor what one of is enough: a tool of the hand (a slot each), what is put down once (a station, a chest).
 static func makes_many(r: Recipe) -> bool:
-	if r == null or r.is_upgrade() or r.is_repair() or r.enchants() or not r.call.is_empty() or r.tomb or Gear.max_durability(r.output) > 0:
+	if r == null or r.is_upgrade() or r.is_repair() or r.enchants() or r.sets_fight() or Gear.max_durability(r.output) > 0:
 		return false
 	var made: ItemDB.ItemDef = ItemDB.get_def(r.output)
 	if made.stack_max <= 1:
@@ -1051,6 +1070,8 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		o.item = r.output
 		o.count = 1
 		return o
+	if r.day:
+		return o  # taken (Main._take_day): nothing goes in or comes out
 	chests = stores(r, chests)
 	if r.is_upgrade():
 		_take_inputs(r, inv)
@@ -1178,4 +1199,4 @@ static func copy_of(inv: Inventory) -> Inventory:
 ## Whether a player of `class_id` may keep `r` on the screen (Hud.can_pin; the character's file "pinned"): a thing it can make or an
 ## altar's raise, not a repair, an enchant or a call.
 static func pinnable(r: Recipe, class_id: String) -> bool:
-	return r != null and not r.is_repair() and not r.enchants() and r.call.is_empty() and not r.tomb and r.allows(class_id)
+	return r != null and not r.is_repair() and not r.enchants() and not r.sets_fight() and r.allows(class_id)

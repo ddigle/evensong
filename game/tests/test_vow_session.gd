@@ -156,6 +156,12 @@ func _check_cards() -> void:
 	var panel: CraftingPanel = _main.hud.crafting
 	var was: String = panel.class_id
 	var full: int = 0
+	var tier: int = _main.world_progress().altar_tier
+	_main.world_progress().altar_tier = Config.ENTRANCE2_TIER
+	_p.inventory.slots[7] = ItemStack.new(&"sword_t2", 1, 0)
+	check(_main._day_vow().is_empty() and not panel.vows.any(Vow.of_day), "the day's: alone only")
+	_p.inventory.slots[7] = null
+	_main.world_progress().altar_tier = tier
 	for class_id: String in Config.CLASS_WEAPONS.keys() + [Thief.ID]:
 		panel.class_id = class_id
 		for id: StringName in Config.VOWS:

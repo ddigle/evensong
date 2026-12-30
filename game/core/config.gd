@@ -1815,6 +1815,19 @@ const VOWS: Dictionary[StringName, Dictionary] = {
 	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 2},
 	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3},
 	&"unburied": {"boss": TOMB_ROOT, "blows": 2}}
+## The vows of the day (DayVow; ○ docs/design/gear-late.md, "오늘의 차림"): a fight of the second dungeon ("boss": the ambush, or the roaming pack till its
+## leader is dead) and what to win it in, as VOWS says it; "gives": the crystal it gives, once a day. The day goes down this table a row at a time, from a
+## row the world's seed picks: rows side by side differ in the fight. A fight or a gear that turns out too easy or hopeless gets "off": 1 (DayVow.offered)
+## and stays: who holds it can still keep it, and the ids are in the character files. PROVISIONAL, all of it: to be won in one try of two to four of five by an ordinary hand (balance: not measured yet).
+const DAY_AMBUSH: StringName = &"day_ambush"
+const DAY_PACK: StringName = &"day_pack"
+const DAY_VOWS: Dictionary[StringName, Dictionary] = {
+	&"ambush_in_iron": {"boss": DAY_AMBUSH, "iron": 1, "gives": &"crystal_fire"},
+	&"pack_dry": {"boss": DAY_PACK, "dry": 1, "gives": &"crystal_ice"},
+	&"ambush_dry": {"boss": DAY_AMBUSH, "dry": 1, "gives": &"crystal_earth"},
+	&"pack_in_iron": {"boss": DAY_PACK, "iron": 1, "gives": &"crystal_fire"}}
+## PROVISIONAL: how many of them, on whatever days, give the silver weapon a name (as a kept vow does): no row of days is asked, a missed one costs nothing.
+const DAY_NAMES: Dictionary[int, StringName] = {5: &"worn_in", 12: &"unchanging"}
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50
