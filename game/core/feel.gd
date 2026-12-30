@@ -513,7 +513,8 @@ func _word(feet: Vector2, up: int, text: String, tone: int) -> Number:
 
 
 ## No two numbers lie on each other, neither where they are now nor once they have all risen: the newest stay over their heads, the older ones go
-## up out of their way (one that sinks, down); of those of one frame the one farther on does. Of one that sinks and one that rises, the shorter way.
+## up out of their way (one that sinks, down); of those of one frame the higher does, and of two that sink the one of who stands farther back, as with the
+## bars (Cards3D._part_bars). Of one that sinks and one that rises, the shorter way.
 func _part() -> void:
 	var all: Array[Number] = []
 	for c: Node in get_children():
@@ -522,7 +523,11 @@ func _part() -> void:
 			n.at = n.rests()
 			all.append(n)
 	all.sort_custom(func(a: Number, b: Number) -> bool:
-		return a.told > b.told if a.told != b.told else a.at.y * signf(a.rise) > b.at.y * signf(b.rise))
+		if a.told != b.told:
+			return a.told > b.told
+		if a.rise * b.rise < 0.0:
+			return a.rise > b.rise
+		return a.feet.y > b.feet.y if a.rise < 0.0 and a.feet.y != b.feet.y else a.at.y > b.at.y)
 	for i: int in all.size():
 		var n: Number = all[i]
 		var way: float = 0.0    # once it has begun to make way it goes on that way, so this ends

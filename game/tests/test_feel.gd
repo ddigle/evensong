@@ -457,13 +457,19 @@ func _check_sinks() -> void:
 		_later(80)
 		check(_covered() == 0 and _numbers()[0].position.y > _numbers()[1].position.y and _numbers()[1].pushed == 0.0, "the one before goes down a line, the new one starts at his feet")
 	_clear()
-	# two at once: the lower one makes way, by no more than it needs
-	_blow(_foe, 9, AT, false, UNDER)
-	_blow(_other, 7, AT + Vector2(0, 6), false, UNDER)
-	_later(100)
-	var two: Array[Feel.Number] = _numbers()
-	check(_covered() == 0 and two[0].pushed == 0.0 and two[1].pushed < 0.0 and two[1].pushed > -Config.NUMBER_LINE_PX, "of two that sink at once the lower goes down (%s, %s)" % [two[0].pushed, two[1].pushed])
-	_clear()
+	# two at once: his who stands in front stays, wherever either starts (rows of bars start both on one line)
+	var two: Array[Feel.Number] = []
+	for behind: int in [UNDER, UNDER - 6, UNDER - 8]:
+		for turn: bool in [true, false]:
+			for front: bool in [turn, not turn] as Array[bool]:
+				_blow(_foe if front else _other, 9, AT if front else AT - Vector2(0, 6), false, UNDER if front else behind)
+			_later(100)
+			two = _numbers()
+			var his: Feel.Number = two[0] if turn else two[1]
+			var other: Feel.Number = two[1] if turn else two[0]
+			check(_covered() == 0 and his.pushed == 0.0 and other.pushed < 0.0 and other.pushed > -Config.NUMBER_LINE_PX * 2.0 and other.position.y > his.position.y,
+				"of two that sink at once the front one's is the nearer (%d: %s, %s)" % [behind, his.pushed, other.pushed])
+			_clear()
 	# one that sinks and one that rises toward it: whoever makes way, it does not go past the other
 	for apart: int in [30, 40, 50, 60]:
 		for first: bool in [true, false]:
