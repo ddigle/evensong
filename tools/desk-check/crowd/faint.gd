@@ -9,6 +9,7 @@ extends "film.gd"
 ## (with --fills <fight>_fills_<ticks>; the pack's, pack or pack2: run_<filled in %>, flask_<...>, three_<a|b|c>, three_a_<fire|ice>)
 ## Words: OUT/crowd_<class>_<fight><_fills|_over>.txt, "FAINT <fight>_<case>_<ticks> <x>,<y>,<sign>,<1: filled by now> ...": places in each of the signs, in the pictures'
 ## pixels. FAINT_FILLS: how full each is; COMING: when each of the pack's lands.
+## In a build without the new dungeon's pictures (they are not in the repository) the signs lie on another floor: what is measured there says nothing of it.
 
 const AGES: PackedInt32Array = [12, 24]
 const BARE: PackedInt32Array = [0, 60, 75, 85]

@@ -1,12 +1,15 @@
 class_name Ward3D
 extends Node3D
-## View only: from the chest of everybody who keeps a small shrine of the surface (ShrineWatch) a tie to its top (ward.gdshader), as ShrineWard's glow on it: who
-## stands before them hides them.
+## View only: from the chest of everybody who keeps a shrine (ShrineWatch) a tie to its top (ward.gdshader), as ShrineWard's glow on it: who stands before them
+## hides them.
 
-## Where it ends: his chest (px over his feet; PROVISIONAL, by eye), the skull on the shrine's solid (px over its foot, and units behind its front).
+## Where it ends: his chest (px over his feet; PROVISIONAL, by eye), the skull on a small shrine's solid (px over its foot, and units behind its front) and the
+## same of the altar in the first dungeon, whose two solids are 33 and 53 px high.
 const CHEST_PX: float = 11.0
 const TOP_PX: float = 19.0
 const TOP_BACK: float = 0.75
+const ALTAR_TOP_PX: float = 29.0
+const ALTAR_TOP_BACK: float = 0.5
 
 var _ground: Ground3D
 var _ties: Array[MeshInstance3D] = []
@@ -21,12 +24,14 @@ func setup(ground: Ground3D) -> void:
 func follow(a: Arena) -> void:
 	var n: int = 0
 	for h: HereticSim in (a.heretics if a != null else [] as Array[HereticSim]):
-		var s: CorruptionSpread.Source = ShrineWatch.kept_by(a.spread, h) if h.keeper else null
-		if s == null:
+		var at: Rect2i = ShrineWatch.kept_by(a, h) if h.keeper else Rect2i()
+		if not at.has_area():
 			continue
 		if n == _ties.size():
 			_ties.append(_tie())
-		var top: Vector3 = _ground.at(Vector2(s.centre_px().x, s.rect.end.y * Config.TILE), TOP_PX / MapCam.now.rise) + Vector3(0.0, 0.0, -TOP_BACK)
+		var small: bool = at.size == Vector2i.ONE
+		var top: Vector3 = _ground.at(Vector2(ShrineWatch.middle(at).x, at.end.y * Config.TILE), (TOP_PX if small else ALTAR_TOP_PX) / MapCam.now.rise) \
+			+ Vector3(0.0, 0.0, -TOP_BACK if small else -ALTAR_TOP_BACK)
 		var m: ShaderMaterial = _ties[n].material_override
 		m.set_shader_parameter(&"head", top)
 		m.set_shader_parameter(&"back", _ground.at(h.pos, CHEST_PX / MapCam.now.rise) - top)

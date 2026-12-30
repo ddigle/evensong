@@ -1187,7 +1187,7 @@ func _check_load(kind_at: int, marks_at: int) -> void:
 	check(not NetProtocol.decode_enemies(dead).ok, "a load on a dead one")
 
 
-## A small shrine's keeper is its bit 6: up, no elite, without a load, on the surface; any other refuses the batch.
+## A shrine's keeper is its bit 6: up, no elite, without a load, not in the second dungeon, which has none; any other refuses the batch.
 func _check_keeper(kind_at: int, marks_at: int) -> void:
 	for i: int in HereticSim.KINDS.size():
 		var h: HereticSim = HereticSim.new()
@@ -1201,7 +1201,7 @@ func _check_keeper(kind_at: int, marks_at: int) -> void:
 		h.keeper = false
 		check(not back.enemies[0].same_as(NetProtocol.enemy_of(h, 500)), "without one it is another record")
 		h.keeper = true
-		check(not NetProtocol.decode_enemies(_sent(h, Config.MAP_DUNGEON)).ok and not NetProtocol.decode_enemies(_sent(h, Config.MAP_DUNGEON2)).ok, "nobody keeps one below")
+		check(NetProtocol.decode_enemies(_sent(h, Config.MAP_DUNGEON)).ok and not NetProtocol.decode_enemies(_sent(h, Config.MAP_DUNGEON2)).ok, "one keeps the first dungeon's, nobody one farther down")
 		var elite: PackedByteArray = bytes.duplicate()
 		elite[marks_at] = NetProtocol.MARK_ELITE
 		check(not NetProtocol.decode_enemies(elite).ok, "no elite keeps one")
