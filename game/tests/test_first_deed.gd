@@ -329,7 +329,7 @@ func _check_dungeon() -> void:
 	main._physics_process(TICK)
 	f.hit(f.sim.hp, main.player.get_instance_id())
 	main._physics_process(TICK)
-	check_eq([main.vow.names, main.hud._kept_back.map(func(n: Array) -> String: return n[0])], [[C, L] as Array[StringName], [_word(C), _word(L)]], "called back and beaten in iron: his name, without the element's")
+	check_eq([main.vow.names, main.hud._kept_back.map(main.hud._words_of)], [[C, L] as Array[StringName], [_word(C), _word(L)]], "called back and beaten in iron: his name, without the element's")
 	main.hud._kept_back.remove_at(0)
 	check_eq(_told(main, L), 1, "and told of when his fall and its record have been read")
 

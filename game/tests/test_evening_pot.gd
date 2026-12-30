@@ -141,12 +141,44 @@ func _check_main() -> void:
 	main._look_for_pot()
 	check(main.hud._note_texts[0] == NamesKo.POT_TONIGHT and _last(main) == NamesKo.BOARD_POT, "the last one served: told of, on the table too")
 	check(main.evening_pot.view == null, "by day it does not hang yet")
-	main.player.teleport(Villagers.feet(EveningPot.places(d)[0] + Vector2i(0, 1)))
+	var foot: Vector2 = Villagers.feet(EveningPot.places(d)[0])
+	var says: String = NamesKo.pot_hangs(EveningPot.crystal(d.world_seed, p.day))
+	main.player.teleport(foot + Vector2(0.0, 6.0 * Config.TILE))
 	main.day_clock.set_ticks(EveningPot.FROM - 1)
 	main.step_day()
+	main.hud.note(NamesKo.DUSK)
 	main._look_for_pot()
-	var item: StringName = EveningPot.crystal(d.world_seed, p.day)
-	check(main.hud._note_texts[0] == NamesKo.pot_hangs(item) and is_instance_valid(main.evening_pot.view) and main.evening_pot.view.get_parent() == main.world.entities, "dusk: it hangs there, and a note says so")
+	main.hud.say_kept_back()
+	check(is_instance_valid(main.evening_pot.view) and main.evening_pot.view.get_parent() == main.world.entities and not main.hud._note_texts.has(says), "dusk: it hangs there, and the dusk's own words come first")
+	var hush: Callable = func() -> void:
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+	hush.call()
+	main._look_for_pot()
+	main.hud.say_kept_back()
+	check_eq(main.hud._note_texts, PackedStringArray([says]), "then a note says so")
+	# No need of it any more, whichever of these came while it waited, though he is far off again as it may be said.
+	for why: String in ["stands by it", "had his soup", "dawn", "nothing of these"]:
+		hush.call()
+		main._pot_hung = 0
+		main.hud.note(NamesKo.DUSK)
+		main._look_for_pot()
+		match why:
+			"stands by it":
+				main.player.teleport(foot)
+			"had his soup":
+				main.player.meal.potted = p.day
+			"dawn":
+				p.day += 1
+		main.hud.say_kept_back()
+		main.player.teleport(foot + Vector2(0.0, 6.0 * Config.TILE))
+		main.player.meal.potted = 0
+		p.day -= int(why == "dawn")
+		hush.call()
+		main.hud.say_kept_back()
+		check_eq(main.hud._note_texts.has(says), why == "nothing of these", "%s: told of it, or not" % why)
+	main.player.teleport(foot + Vector2(0.0, 1.0 * Config.TILE))
+	main.step_day()
 	var pot: Sprite2D = main.evening_pot.view.get_child(0)
 	check(Cards3D.bodies().has(pot.texture), "a solid in the 3D picture")
 	check(d.drops.size() == before + 1 and main.player.meal.soup > 0, "the crystal by it, a soup for the player")
