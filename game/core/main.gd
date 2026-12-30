@@ -181,6 +181,8 @@ var dummies: Array[Character] = []
 var folk: VillagerFolk
 var visit: VillagerTalk.Visit
 var hello: VillagerHello = VillagerHello.new()
+var straw_word: StrawWord = StrawWord.new()
+var _straw_shown: int = 0  # how many of the scarecrow's numbers (Straw.shown) the farmer has been asked about
 var _folk_data: WorldData
 var _folk_kind: int = Village.Kind.NONE
 ## R92 (_note_waiting_plots): the plots told of this run, and how many looks running another one waited.
@@ -2355,6 +2357,7 @@ func step_folk() -> void:
 		else:
 			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
 			hello = VillagerHello.new()
+			straw_word = StrawWord.new()
 			_plots_told.clear()
 			_plots_waited = 0
 		_folk_kind = kind
@@ -2397,6 +2400,7 @@ func step_folk() -> void:
 	folk.light(lamp_evening.errands)
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	_step_hello(here)
+	_step_straw(here)
 	_step_table(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
@@ -2567,6 +2571,22 @@ func _step_hello(here: bool) -> void:
 			tonight = visit.remark(id, p, day_clock.phase(), weather().kind())
 	folk.hail(id, tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
+
+
+## A number stands over the farmer's scarecrow since the last tick: he may have a word on it (StrawWord).
+func _step_straw(here: bool) -> void:
+	var straw: Straw = combat_views[Config.MAP_SURFACE].straw if combat_views.has(Config.MAP_SURFACE) else null
+	if straw == null or straw.shown == _straw_shown:
+		return
+	_straw_shown = straw.shown
+	if visit == null or not here or straw.shown == 0:
+		return
+	var word: StrawWord.Word = straw_word.struck(visit.today, straw.shown_item, straw.shown_amount)
+	if word == StrawWord.Word.NONE or not folk.can_say(&"farmer", player.sim_position, StrawWord.SEES_PX):
+		return
+	straw_word.tells(word)
+	folk.hail(&"farmer", visit.of_straw(word))
+	print("EVENSONG_VILLAGE straw word=%s item=%s" % [StrawWord.Word.find_key(word), straw.shown_item])
 
 
 ## Whether the local player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop, Arena.harvests).
