@@ -378,6 +378,13 @@ func _check_shown() -> void:
 	_step(Config.WATCH_FIRST_TICKS)
 	for i: int in _a.spread.standing_shrines():
 		check_eq(ShrineWard.keepers(_a, _a.spread.sources[i].rect.position), 1 if i == _i else 0, "shrine %d" % i)
+	# drawn off to another shrine he keeps his own
+	var h: HereticSim = _up()[0]
+	var other: CorruptionSpread.Source = _a.spread.sources[_a.spread.standing_shrines().filter(func(i: int) -> bool: return i != _i)[0]]
+	h.pos = other.centre_px() + Vector2(0, 40)
+	check(ShrineWatch.kept_by(_a.spread, h) == _s, "by another he keeps his own")
+	_s.hp = 0
+	check(ShrineWatch.kept_by(_a.spread, h) == null, "it stands no more: nobody's, not the other's")
 
 
 ## A blow on a kept shrine sounds as one on a shield.

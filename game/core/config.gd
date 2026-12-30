@@ -2262,8 +2262,6 @@ const WATCH_LEFT_PX: float = 18.0 * TILE
 const WATCH_MISSES: int = 3
 const WATCH_LOST_TICKS: int = 3 * 60
 const WATCH_REST_TICKS: int = 5 * 60 * 60
-## The farthest a keeper is from his shrine (his leash and the ground he rose on, HERETIC_LEASH_PX).
-const WATCH_TIE_PX: float = HERETIC_LEASH_PX + 8.0 * TILE
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]

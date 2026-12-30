@@ -140,15 +140,19 @@ func emptied() -> void:
 		p.waiting.clear()
 
 
-## The standing shrine that keeper `h` keeps (null: none near): on a guest's machine too, which is told only that he keeps one.
+## The shrine that keeper `h` keeps (null: it stands no more). The nearest as he is first drawn is his from then on, as two may be
+## nearer to each other than he goes after somebody; a guest's machine, told only that he keeps one, finds it the same way.
 static func kept_by(sp: CorruptionSpread, h: HereticSim) -> CorruptionSpread.Source:
 	var best: CorruptionSpread.Source = null
-	var least: float = Config.WATCH_TIE_PX
+	var least: float = INF
 	if sp == null or not h.keeper or not h.alive():
 		return null
 	for i: int in sp.standing_shrines():
-		var far: float = sp.sources[i].centre_px().distance_to(h.pos)
-		if far < least:
-			least = far
-			best = sp.sources[i]
+		var s: CorruptionSpread.Source = sp.sources[i]
+		if s.rect.position == h.keeps:
+			return s
+		if h.keeps == Walls.NO_CELL and s.centre_px().distance_to(h.pos) < least:
+			least = s.centre_px().distance_to(h.pos)
+			best = s
+	h.keeps = best.rect.position if best != null else h.keeps
 	return best
