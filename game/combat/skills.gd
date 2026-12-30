@@ -727,7 +727,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		return r
 	if Config.THIEF_SKILLS.has(id):
 		if Thief.land(p, id, arena, r):
-			p.skills.start_cooldown(_slot_in_use(p, id), cooldown_ticks(id))
+			p.skills.start_cooldown(slot_in_use(p, id), cooldown_ticks(id))
 		return r
 	match id:
 		TAUNT:
@@ -813,12 +813,12 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		_:
 			r.why = WHY_NO_SKILL
 			return r
-	p.skills.start_cooldown(_slot_in_use(p, id), cooldown_ticks(id))
+	p.skills.start_cooldown(slot_in_use(p, id), cooldown_ticks(id))
 	return r
 
 
 ## The slot `p` uses skill `id` from.
-static func _slot_in_use(p: Player, id: StringName) -> int:
+static func slot_in_use(p: Player, id: StringName) -> int:
 	return p.action_skill_slot if p.action_skill_slot >= 0 else (Slot.CHOICE if is_choice(id) else slot_of(p.class_id(), id))
 
 

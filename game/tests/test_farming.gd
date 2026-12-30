@@ -552,6 +552,33 @@ func _check_sickle_rule() -> void:
 	put_crop(data, farm, c, Farming.Field.new(Farming.KIND_BUFF, 2, false, false, true))
 	check(Farming.is_harvest_swing(data, &"sickle", c), "a withered crop: a harvest swing (refused, no attack)")
 	check(not Farming.is_harvest_swing(data, &"sword", c), "the sword attacks")
+	# One stands on it: a ripe one is still cut, one that is not to be cut is no shield of his.
+	var p: Player = Player.new()
+	p.setup(data, "herbalist", feet_for(c))
+	var a: Arena = Arena.new()
+	a.setup(data, 1)
+	a.spawning = false
+	var at: int = Combat.aim_code(Arena.spawn_feet(c) - p.sim_position)
+	for row: Array in [[Farming.Field.new(Farming.KIND_BUFF, 0), false], [Farming.Field.new(Farming.KIND_BUFF, Farming.RIPE_STAGE), true],
+			[Farming.Field.new(Farming.KIND_BUFF, 2, false, false, true), false]]:
+		var f: Farming.Field = row[0]
+		var cut: bool = row[1]
+		put_crop(data, farm, c, f)
+		check(Arena.harvests(a, p, &"sickle", c, at) and Arena.harvests(null, p, &"sickle", c, at), "nobody on it: a harvest swing (%s)" % f.describe())
+		a.spawn_heretic(Arena.spawn_feet(c))
+		check_eq(Arena.harvests(a, p, &"sickle", c, at), cut, "one stands on it (%s)" % f.describe())
+		check(Arena.harvests(a, p, &"sickle", c, (at + 128) % 256), "but the line goes the other way (%s)" % f.describe())
+		var around: RequestHint.Around = RequestHint.Around.new()
+		around.fight = a
+		p.inventory.slots[0] = ItemStack.new(&"sickle", 1, 0)
+		var asks: NetProtocol.InputFrame = Main.request(NetProtocol.Op.USE, 0)
+		asks.cell = c
+		asks.anim = RigData.Anim.SICKLE
+		asks.aim = at
+		check_eq(RequestHint.refused(p, asks, around)[0], "", "in a session nothing is said against it either (%s)" % f.describe())
+		a.heretics.clear()
+		check_eq(RequestHint.refused(p, asks, around)[0].is_empty(), cut, "nobody there: a guest is told as before (%s)" % f.describe())
+	p.free()
 	check(not Farming.is_harvest_swing(data, &"sickle", lit_grass(data)[0]), "grass: attacks")
 	check_eq(Player.impact_tick_of(&"hoe", RigData.Anim.HOE), Config.HOE_IMPACT_FRAME * Config.ACTION_FRAME_TICKS, "hoe lands")
 	check_eq(Player.impact_tick_of(&"watering_can", RigData.Anim.WATERING), Config.WATER_IMPACT_FRAME * Config.ACTION_FRAME_TICKS,
@@ -883,15 +910,17 @@ func _check_main() -> void:
 	_tick(main, p, aim, 60, false)
 	check_eq(main.farms[Config.MAP_SURFACE].plots[data.index_of(g)].progress, 1 + 60,
 		"Main steps the farm every tick while it is wet (the watering tick and 60 more)")
-	# The sickle on an unripe crop: refused, no attack (a heretic stands on the crop's tile).
+	# The sickle on an unripe crop that a heretic stands on: a blow at him. Nobody there: refused.
 	var sickle_slot: int = Config.START_WEAPON_SLOT
 	check_eq(String(p.inventory.stack_at(sickle_slot).id), "sickle", "the herbalist's start weapon is the sickle")
 	p.inventory.select(sickle_slot)
 	var h: HereticSim = main.arenas[Config.MAP_SURFACE].spawn_heretic(Arena.spawn_feet(g))
 	var hp: int = h.hp
 	_tick(main, p, aim, Combat.impact_tick(&"sickle") + 1, true)
-	check_eq(h.hp, hp, "the sickle aimed at a crop does not attack")
+	check(h.hp < hp and main.hud.refused_now().is_empty(), "the sickle at one who stands on an unripe crop: a blow (%d of %d)" % [h.hp, hp])
 	check(Farming.field_at(data, g).kind == Farming.KIND_POISON, "and an unripe crop stays")
+	hp = h.hp
+	h.stun_ticks = 600
 	_tick(main, p, aim, 40, false)
 	# Ripe: harvested on the hit frame, FINE (the herbalist).
 	data.set_value(WorldData.Layer.VEGETATION, g, Farming.Field.new(Farming.KIND_POISON, Farming.RIPE_STAGE, true, true).value())
@@ -899,7 +928,7 @@ func _check_main() -> void:
 	_tick(main, p, aim, Combat.impact_tick(&"sickle") + 1, true)
 	check_eq(p.inventory.count_of(&"wild_poison", ItemDB.Grade.FINE), Config.CROP_HARVEST_HERBS, "harvested: FINE poison herbs")
 	check_eq(p.inventory.count_of(&"seed_poison"), 2 + Config.CROP_HARVEST_SEEDS, "and a seed back")
-	check_eq(h.hp, hp, "still no attack")
+	check_eq(h.hp, hp, "no attack where it cuts")
 	check(not main.world.fields.crops.has(g), "the crop is gone from the view")
 	_tick(main, p, aim, 40, false)
 	# The same sickle on grass hits the heretic standing there.

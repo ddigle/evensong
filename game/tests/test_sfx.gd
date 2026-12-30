@@ -1160,15 +1160,40 @@ func _check_main_refusals(main: Main, s: Sfx, altar: Rect2i) -> void:
 	check_eq(_asked(main, s, NetProtocol.Op.USE, c, RigData.Anim.HOE), 0, "a hoe against it: the swing is heard, no knock")
 	check(not main.hud.refused_now().is_empty(), "and the HUD says why")
 	d.set_value(WorldData.Layer.WALL, c, 0)
+	# the sickle at a crop that is not ripe: field work, refused; with a heretic on it a blow, and nothing is said against it
+	var floor_was: int = d.get_value(WorldData.Layer.FLOOR, c)
+	d.set_value(WorldData.Layer.FLOOR, c, Terrain.SOIL)
+	d.set_value(WorldData.Layer.VEGETATION, c, Farming.Field.new(Farming.KIND_BUFF, 0).value())
+	p.inventory.slots.fill(null)
+	p.inventory.add(Farming.SICKLE, 1)
+	var fight: Arena = main.arena_here()
+	var foes: Array[HereticSim] = fight.heretics.duplicate()
+	fight.heretics.clear()
+	p.action_anim = RigData.Anim.SICKLE
+	p.action_item = Farming.SICKLE
+	p.action_cell = c
+	p.action_aim = Combat.aim_code(Arena.spawn_feet(c) - p.sim_position)
+	for stands: bool in [false, true]:
+		if stands:
+			fight.spawn_heretic(Arena.spawn_feet(c))
+		main.hud.clear_refusal()
+		_asked(main, s, NetProtocol.Op.USE, c, RigData.Anim.SICKLE, p.action_aim)
+		check_eq(main.hud.refused_now().is_empty(), stands, "the sickle at a young crop, a heretic on it: %s ('%s')" % [stands, main.hud.refused_now()])
+		check_eq(main._at_arms(p), stands, "and he is at arms: %s" % stands)
+	p.action_anim = -1
+	fight.heretics.assign(foes)
+	d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	d.set_value(WorldData.Layer.FLOOR, c, floor_was)
 	p.inventory.slots.assign(held)
 
 
-## The knocks of the local player's request `op` on tile `c` in a session.
-func _asked(main: Main, s: Sfx, op: int, c: Vector2i, anim: int = -1) -> int:
+## The knocks of the local player's request `op` on tile `c` in a session, aimed along `aim`.
+func _asked(main: Main, s: Sfx, op: int, c: Vector2i, anim: int = -1, aim: int = 0) -> int:
 	s.clock_ms += 1000
 	forget()
 	var f: NetProtocol.InputFrame = Main.request(op)
 	f.cell = c
 	f.anim = anim
+	f.aim = aim
 	main._on_request_made(f)
 	return count(&"refuse")
