@@ -1103,6 +1103,8 @@ func _check_raise_main() -> void:
 		main.hud.raising = light
 		says.append(main.hud.down_help())
 	check(says[0] == NamesKo.down_line(main.hud.down_alone) and says[1] == NamesKo.DOWN_LIGHT and says[2] == says[0], "the fallen one's screen: to wait for the light while it is over him, not the F that gives up (%s)" % [says])
+	p.vitals.revive_ticks = 1
+	check_eq(main.hud.down_help(), NamesKo.DOWN_RISING, "and while somebody raises him, that")
 	main.free()
 
 

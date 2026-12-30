@@ -2983,7 +2983,7 @@ func stamina_color() -> Color:
 
 ## What the fallen player is told under their bars.
 func down_help() -> String:
-	return NamesKo.down_line(down_alone, raising > 0.0)
+	return NamesKo.down_line(down_alone, raising > 0.0, player != null and player.vitals.revive_ticks > 0)
 
 
 ## The top of that line in a down block whose first line is at `top`: under its bars, clear of the revive bar's name while that is shown.
