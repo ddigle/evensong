@@ -32,7 +32,8 @@ const GAP_PX: float = 13.0
 const HEARS_PX: float = 8.0 * Config.TILE
 const LAG_PX: float = 110.0
 const WARY_PX: float = 40.0
-## How long they run from one who struck from farther off than they see anybody (ticks; else a deer's own `flee_ticks`): out of a bow's reach.
+## How long they run from one who struck from farther off than they see anybody, or whom they trusted (ticks; else a deer's own `flee_ticks`): out of a bow's
+## reach.
 const LONG_RUN: int = 200
 ## Driven against something they stand for so long (ticks), then each breaks out where it is open for the farthest (px, at the most looked for), past him if
 ## need be, and minds nobody for a while (ticks). How near two of them stand (px), and how fast one makes room (px a tick).
@@ -538,9 +539,10 @@ static func _is_way(h: Creatures, a: Vector2, b: Vector2) -> bool:
 
 ## `c` bolted from `from` (Creatures.bolt): who is near it and not running yet runs too, the way that leads the herd from there.
 func startle(h: Creatures, c: CreatureSim, from: Vector2) -> void:
+	var trusted: bool = trusts
 	trusts = false
 	var mine: Array[CreatureSim] = members(h)
-	_long = c.pos.distance_to(from) > c.num_f("alert_px") + Config.TILE
+	_long = trusted or c.pos.distance_to(from) > c.num_f("alert_px") + Config.TILE
 	var way: Vector2 = Vector2.ZERO
 	for m: CreatureSim in mine:
 		way += (m.pos - from) / mine.size()

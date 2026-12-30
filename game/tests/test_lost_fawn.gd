@@ -114,6 +114,7 @@ func _check_brought(kind: Village.Kind, s: int) -> void:
 	_me.sim_position = _own().pos + Vector2(24.0, 0.0)
 	_step()
 	check(not _h.deer.trusts and _mine().all(func(c: CreatureSim) -> bool: return c.state == CreatureSim.State.FLEE and c.hp == c.hp_max()), "%s: he raises a weapon: all of them run" % name)
+	check_eq(_h.deer.run_ticks(), DeerHerd.LONG_RUN, "%s: and farther than from one they never trusted" % name)
 	_me.action_anim = -1
 	_step(120)
 	check(_own().pos.distance_to(_fawn._at) <= 5.0 * Config.TILE, "%s: and it runs with them (%d px off)" % [name, _own().pos.distance_to(_fawn._at)])
