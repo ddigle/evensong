@@ -62,6 +62,9 @@ const SCALE_SLACK_PX: float = 3.0
 ## IMPL: how wide an arc a strip draws (degrees), for one a narrower blow borrows: that shows only as much of it as it strikes (cut).
 const ARC_DEG: Dictionary[StringName, float] = {&"sweep": 240.0}
 
+const MIST_LIT: Color = Color(0.66, 0.92, 0.45)  ## PROVISIONAL (by eye), and so is
+const MIST_DARK: Color = Color(0.1, 0.24, 0.1)
+
 static var _textures: Dictionary[StringName, Texture2D] = {}
 static var _cuts: Dictionary[String, Texture2D] = {}
 
@@ -72,9 +75,31 @@ static func path(sheet: StringName) -> String:
 
 ## The strip's texture.
 static func texture(sheet: StringName) -> Texture2D:
+	if sheet == &"mist" and CliOptions.current().test_cast_look != 0:
+		return _green_mist()
 	if not _textures.has(sheet):
 		_textures[sheet] = load(path(sheet)) as Texture2D
 	return _textures[sheet]
+
+
+## The healing mist's ring in the green of what heals (CastFx.PLUS_HUES), with nothing in it: its pluses are Casts3D's. As it was drawn, a red ring with red
+## bubbles, eight of eight who did not know it took it for poison or a blow and would have stepped out.
+static func _green_mist() -> Texture2D:
+	if not _cuts.has("mist"):
+		var img: Image = (load(path(&"mist")) as Texture2D).get_image().duplicate()
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		var wide: int = img.get_width() / frames(&"mist")
+		var middle: Vector2 = Vector2(wide - 1, img.get_height() - 1) / 2.0
+		for y: int in img.get_height():
+			for x: int in img.get_width():
+				var c: Color = img.get_pixel(x, y)
+				if c.a > 0.0:
+					var ring: bool = Vector2(x % wide, y).distance_to(middle) > drawn_radius(&"mist") - 3.5
+					img.set_pixel(x, y, Color.TRANSPARENT if not ring else MIST_LIT if c.v > 0.5 else MIST_DARK)
+		_cuts["mist"] = ImageTexture.create_from_image(img)
+	return _cuts["mist"]
 
 
 ## Strip `sheet` with nothing outside the `arc_deg` round +x in any of its frames (the strip itself where it draws no more than that).

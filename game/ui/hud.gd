@@ -712,6 +712,15 @@ func warn(text: String, ms: int = Config.NOTE_MS) -> void:
 	_note_warns[text] = true
 
 
+## Takes the note that says `text` off at once: what it told of is over.
+func unsay(text: String) -> void:
+	var i: int = _note_texts.find(text)
+	if i >= 0:
+		_note_texts.remove_at(i)
+		_note_until.remove_at(i)
+		_redraw_soon()
+
+
 ## Whether a note says `text` now.
 func noting(text: String) -> bool:
 	return _note_texts.has(text)
@@ -736,6 +745,11 @@ func note_later(text: String, heard: StringName = &"") -> void:
 ## every tick till then).
 func note_while(says: Callable, heard: StringName = &"") -> void:
 	_kept_back.append([says, heard])
+
+
+## Whether what `says` gives still waits to be said.
+func keeps(says: Callable) -> bool:
+	return _kept_back.any(func(kept: Array) -> bool: return kept[0] == says)
 
 
 func _words_of(kept: Array) -> String:

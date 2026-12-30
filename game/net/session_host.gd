@@ -351,6 +351,13 @@ var character_names: Dictionary[int, String] = {}
 var pending_styles: Dictionary[int, int] = {}
 ## Playtest together-7 (v21): joiners' character names waiting for their hello (by peer; none: "").
 var pending_names: Dictionary[int, String] = {}
+var pending_deeds: Dictionary[int, StringName] = {}
+## PROVISIONAL: so long after somebody's name of deeds changed all are told (ticks): friends who won a fight together gain theirs within one message.
+const DEEDS_WAIT_TICKS: int = 60
+## When that is due (-1 = nothing to tell), who gained his since the last time, and by slot what each was already said to have: a name is news once.
+var _deeds_at: int = -1
+var _deeds_new: Array[int] = []
+var _deeds_said: Dictionary[int, Array] = {}
 ## M13 review: LEAVE requests run (_leave).
 var leaves: int = 0
 ## 2-4a: the surface's clock (NetSession.day, or one of its own in a rig without), the phase last sent in the world message; the corruption's
@@ -389,6 +396,9 @@ func on_opened() -> void:
 	var slot: int = roster.admit(1, s.local_class())
 	s.local = s.add_member(slot, 1, s.local_class(), spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, s.local_look())
 	s.names[slot] = s.options.character_name if NetProtocol.valid_name(s.options.character_name) else ""  # v21: the room's names
+	s.know_deeds()
+	s.deeds[slot] = s.own_deed
+	_deeds_said[slot] = [s.own_deed]
 	s.local.player.potions_on = true  # M6b: the host's own player drinks and throws (its frames go through run_frame)
 	s.local.player.party_provider = _local_party  # M9c: the near-cursor pick of its own frames (Main may set the same)
 	s.local.player.farming_on = true  # M5c: and farms, purifies, carries the altar
@@ -446,6 +456,7 @@ func on_peer_disconnected(peer_id: int) -> void:
 	pending_sheets.erase(peer_id)  # M13b: a character that came without its hello
 	pending_styles.erase(peer_id)
 	pending_names.erase(peer_id)
+	pending_deeds.erase(peer_id)
 	if not roster.has(peer_id):
 		return
 	var leaving: NetMember = s.members.get(roster.slot_of(peer_id), null)
@@ -468,6 +479,8 @@ func on_peer_disconnected(peer_id: int) -> void:
 		name])
 	character_names.erase(slot)
 	s.names.erase(slot)
+	s.deeds.erase(slot)
+	_deeds_new.erase(slot)
 	s.client_left.emit(slot)  # M13b: Main writes the open world (Config.SAVE_WHEN_CLIENT_LEAVES)
 	if leaving != null:
 		s.room_changed.emit(false, name, leaving.class_id)  # playtest together-7
@@ -496,14 +509,47 @@ func on_style(peer_id: int, payload: PackedByteArray) -> void:
 
 
 ## Playtest together-7 (v21): a joiner's character name, before its hello (NetProtocol sign: one that does not read is no name). From a peer
-## already in or refused it is counted and ignored: a name does not change during a session.
+## refused it is counted and ignored; from one already in only the name of deeds is taken: the other does not change during a session.
 func on_sign(peer_id: int, payload: PackedByteArray) -> void:
 	if not s.active or s.over:
 		return
-	if roster.has(peer_id) or refused_ms.has(peer_id):
+	var deed: int = NetProtocol.sign_deed(payload)
+	if refused_ms.has(peer_id) or roster.has(peer_id) and deed < 0:
 		s.bad_messages += 1
 		return
+	if roster.has(peer_id):
+		on_deed(roster.slot_of(peer_id), deed)
+		return
 	pending_names[peer_id] = NetProtocol.decode_sign(payload)
+	pending_deeds[peer_id] = NetProtocol.deed_of(deed)
+
+
+## The player of `slot` goes by the name of deeds of byte `b` from now on (NetProtocol.deed_byte).
+func on_deed(slot: int, b: int) -> void:
+	var id: StringName = NetProtocol.deed_of(b)
+	var said: Array = _deeds_said.get_or_add(slot, [])
+	var fresh: bool = NetProtocol.deed_is_new(b) and not said.has(id)
+	if not fresh and s.deeds.get(slot, &"") == id:
+		return
+	s.deeds[slot] = id
+	_deeds_new.erase(slot)
+	if fresh:
+		said.append(id)
+		_deeds_new.append(slot)
+	if _deeds_at < 0:
+		_deeds_at = s.tick + DEEDS_WAIT_TICKS
+
+
+func _step_deeds() -> void:
+	if _deeds_at < 0 or s.tick < _deeds_at:
+		return
+	_deeds_at = -1
+	var payload: PackedByteArray = NetProtocol.encode_roster(s.names, s.deeds, _deeds_new)
+	for peer: int in remote_peers():
+		s.send_roster(peer, payload)
+	var fresh: Array[int] = _deeds_new
+	_deeds_new = []
+	s.say_deeds(fresh)
 
 
 ## A joiner introduces itself. M13b: the character it sent just before (the sheet) is read here, after the version and the class rule:
@@ -544,7 +590,9 @@ func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> 
 	var look: int = pending_styles.get(peer_id, 0)
 	pending_styles.erase(peer_id)
 	var name: String = pending_names.get(peer_id, "")
+	var deed: StringName = pending_deeds.get(peer_id, &"")
 	pending_names.erase(peer_id)
+	pending_deeds.erase(peer_id)
 	if reason != NetProtocol.Refusal.NONE:
 		_refuse(peer_id, reason, why, class_id)
 		return
@@ -567,8 +615,10 @@ func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> 
 	var stream: Stream = _stream(peer_id, slot, Config.MAP_SURFACE, false)
 	streams[peer_id] = stream
 	s.names[slot] = name
+	s.deeds[slot] = deed
+	_deeds_said[slot] = [deed]
 	var joined: PackedByteArray = NetProtocol.encode_info(m.info())
-	var names: PackedByteArray = NetProtocol.encode_roster(s.names)
+	var names: PackedByteArray = NetProtocol.encode_roster(s.names, s.deeds)
 	for peer: int in remote_peers():
 		s.send_roster(peer, names)  # v21: the name first, so it is there when the joined comes
 		s.send_joined(peer, joined)
@@ -731,7 +781,7 @@ func _record_stream(st: Stream, catch_up: int) -> void:
 
 func _welcome(st: Stream) -> void:
 	s.send_welcome(st.peer, NetProtocol.encode_welcome(_welcome_for(st)))
-	s.send_roster(st.peer, NetProtocol.encode_roster(s.names))  # v21: the names of everyone there
+	s.send_roster(st.peer, NetProtocol.encode_roster(s.names, s.deeds))  # v21: the names of everyone there
 	var catch_up: int = _catch_up(st)
 	send_combat_snapshot(st.peer, st.map)
 	send_prayer_snapshot(st.peer, st.map)  # M10b
@@ -1894,6 +1944,7 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_step_boss()  # M12c: the fight's log lines, a kill's relics (in this tick's frames or the step) to their owners
 	_step_creatures()  # M11c: after the combat (its kills' drops lie down this tick), like offline Main
 	_check_carriers()  # M5c: a carrier who went down this tick sets the altar down
+	_step_deeds()
 	_step_prayer()  # M10b: after the combat and the carriers (a hit this tick is the prayer's), like offline Main
 	_step_spread()  # 2-4a: then the spread (the farms read the corruption this tick left), like offline Main
 	_step_farms()  # M5c: after the players and the arenas, like offline (Main: players, combat, farms)

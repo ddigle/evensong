@@ -1,0 +1,2 @@
+script|film.gd|--seed=8 --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=9000 --tag=paladin
+script|film.gd|--seed=8 --class=herbalist --test-no-spawns --test-no-creatures --weather=clear --time=9000 --tag=herbalist
