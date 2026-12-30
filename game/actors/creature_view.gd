@@ -345,7 +345,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 			var poison: bool = Feel.poison_tick(_snd_poisoned or c.poisoned(), lost)
 			if not c.alive() and not poison:
 				var way: Vector2 = Fall.way(c.pos, c.hurt_by, c.hurt_from, c.facing)
-				_falls = Fall.reach(data, c.pos, way)
+				_falls = Fall.reach(data, c.pos, way, c.hurt_how)
 				Fall.shed(self, c.pos, way, false)
 			_hitstop = Feel.foe_hit(self, c.pos, lost, not c.alive(), poison,
 				Feel.BODY_UP, height_of(c.kind) + BAR_GAP + BAR_HEIGHT + 4, false, false, Element.foe_of(c), c.hurt_by, c.hurt_how)

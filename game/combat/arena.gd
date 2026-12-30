@@ -884,7 +884,9 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if boss != null:
 		edits.append_array(boss.step(players))  # M12a: after the heretics, on its own stream
 	for s: Shot in shots:
+		striking = HereticSim.Struck.AFAR_SKILL if Skills.ALL.has(s.item) else HereticSim.Struck.AFAR
 		edits.append_array(_step_shot(s, players))
+		striking = HereticSim.Struck.AFAR
 	var flying: Array[Shot] = []
 	for s: Shot in shots:
 		if not s.done:
@@ -2370,7 +2372,7 @@ func pull(h: HereticSim, pid: int, ticks: int) -> void:
 ## `p` (_push). No world edit. Shows a slam burst. Returns how many it hit.
 func slam(p: Player, radius: float, damage: int, push: float) -> int:
 	var n: int = 0
-	striking = HereticSim.Struck.BY_HAND
+	striking = HereticSim.Struck.HAND_SKILL
 	for h: HereticSim in heretics:
 		if not h.alive():
 			continue
@@ -2575,7 +2577,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 		kind: int, edits: Array[EditLog.WorldEdit], reels: bool = true) -> int:
 	var dir: Vector2 = Combat.aim_vector(aim)
 	var n: int = 0
-	striking = HereticSim.Struck.BY_HAND
+	striking = HereticSim.Struck.HAND_SKILL if kind >= 0 else HereticSim.Struck.BY_HAND  # a flurry's cuts come one upon another
 	for h: HereticSim in heretics:
 		if not h.alive():
 			continue
@@ -2652,6 +2654,7 @@ func in_circle(at: Vector2, radius: float, h: HereticSim) -> bool:
 ## (threat for player `p`). Shows a burst of `kind`. Returns the hits.
 func area_hit(p: Player, at: Vector2, radius: float, damage: int, kind: int) -> int:
 	var n: int = 0
+	striking = HereticSim.Struck.AFAR_SKILL
 	striking_from = at
 	for h: HereticSim in heretics:
 		if in_circle(at, radius, h):
@@ -2670,6 +2673,7 @@ func area_hit(p: Player, at: Vector2, radius: float, damage: int, kind: int) -> 
 			Collection.deed(p, &"burst", 1, boss.sim)
 		n += 1
 		foes_met += 1
+	striking = HereticSim.Struck.AFAR
 	striking_from = Vector2.INF
 	add_burst(kind, at, radius, 0, p.get_instance_id())
 	count("area_hits", n)
@@ -2715,6 +2719,7 @@ func _step_strikes() -> void:
 ## stun. Shows the landing's burst (the rain's or the rocks' ring).
 func _land_strike(s: Strike) -> void:
 	s.landed = true
+	striking = HereticSim.Struck.SIGNATURE
 	striking_from = s.pos
 	for h: HereticSim in heretics:
 		if in_circle(s.pos, s.radius, h):
@@ -2741,6 +2746,7 @@ func _land_strike(s: Strike) -> void:
 		if s.kind == StrikeKind.ROCKS:
 			for i: int in boss.pillars_in_circle(s.pos, s.radius):
 				boss.blow(i, s.owner_id, BossFight.miner_blow(Creatures._player_of(s.owner_id), &""))
+	striking = HereticSim.Struck.AFAR
 	striking_from = Vector2.INF
 	add_burst(BurstKind.RAIN if s.kind == StrikeKind.ARROWS else BurstKind.ROCKS, s.pos, s.radius, 0, s.owner_id)
 	count("strikes_landed")

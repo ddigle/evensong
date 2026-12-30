@@ -49,6 +49,11 @@ const ELEMENT_ARMOR: Dictionary[StringName, String] = {
 	Element.EARTH: "몸으로 하는 공격이 {earth_guard} 덜 아픕니다(합쳐서 절반까지).",
 }
 const ELEMENT_GOES: String = "부서지면 원소가 사라집니다."
+## An element moved off an older piece (Crafting.Recipe.moves). PROVISIONAL words.
+const MOVE_ROW: String = "%s 옮기기"
+const MOVE_DOES: String = "결정 없이 원소를 옮깁니다."  # one row: with a long name's rows under it no more fits (InfoCard.BESIDE_MAX_H)
+const MOVE_COSTS: String = "{from} 원소가 없어지고, 되돌릴 수 없습니다."
+const MOVE_NOTE: String = "마법진에서 {from}의 {element} 원소를 {to} 옮길 수 있습니다"
 
 ## 2-3: [what it does, who uses it / where it comes from] of every item. The stations it is a material for are added from the recipes
 ## (used_at), a worn item's durability from its stack (ui/info_card.gd). A third text warns (a click that hurts its own player).
@@ -90,7 +95,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"stone_mould": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
 	&"ore_copper": ["모루에서 구리 주괴가 됩니다.", "곡괭이로 던전 벽에서 캡니다. 상인도 조금 팝니다."],
 	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팔고, 그곳의 정예도 가끔 떨굽니다."],
-	&"ore_silver": ["은 장비를 만들 은이 들어 있습니다.", "타락한 던전의 벽에서 캡니다."],
+	&"ore_silver": ["은 장비를 만들 은이 들어 있습니다.", "타락한 던전의 벽에서 캡니다. 성자가 쓰러지면 상인도 조금 팝니다."],
 	&"ingot_copper": ["장비와 성물 제작대에 드는 주괴입니다.", "모루에서 구리 광석을 녹입니다."],
 	&"ingot_iron": ["장비와 창고 상자에 드는 주괴입니다.", "모루에서 철광석을 녹입니다."],
 	&"log": ["작업대와 널빤지를 만드는 나무입니다.", "도끼로 나무를 베어 얻습니다."],
@@ -143,14 +148,14 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"hunt_hare": "토끼 사냥", &"hunt_deer": "사슴 사냥", &"take_lamp_fox": "등불 여우 포획",
 	&"take_silver_stag": "은빛 사슴 포획", &"take_ash_owl": "재 올빼미 포획", &"first_hide_fine": "첫 고운 가죽",
 	&"first_rare_essence": "포획 세 번", &"hunted_ten": "사냥 열 마리",
-	&"paladin_purify": "정화 백 칸", &"paladin_taunt": "도발 서른", &"paladin_elite": "정예 셋",
+	&"paladin_purify": "정화 이백 칸", &"paladin_taunt": "도발 서른", &"paladin_elite": "정예 셋",
 	&"miner_dig": "채굴 육백 칸", &"miner_iron": "철 여덟 칸", &"miner_slam": "땅 울리기 서른",
 	&"cleric_heal": "치유 삼백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
 	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 스물",
 	&"crops_reaped": "작물 스무 칸", &"elite_down": "첫 정예", &"shrine_broken": "무너진 사당", &"favours_done": "부탁 다섯 번",
 	&"star_found": "별똥별", &"dishes_made": "음식 셋", &"called_down": "다시 부른 보스",
 	&"paladin_cleanse": "정화 열두 번", &"paladin_corrupted": "타락한 정예 셋", &"miner_pillar": "기둥 셋", &"miner_root": "뿌리 열",
-	&"cleric_douse": "불과 웅덩이 열다섯", &"cleric_deep_heal": "깊은 곳의 치유", &"herbalist_reap": "작물 마흔 칸", &"herbalist_poison": "독에 쓰러진 열",
+	&"cleric_douse": "불과 웅덩이 서른", &"cleric_deep_heal": "깊은 곳의 치유", &"herbalist_reap": "작물 마흔 칸", &"herbalist_poison": "독에 쓰러진 열",
 	&"thief_run": "연계 다섯 번", &"thief_behind": "파고들기 서른", &"thief_finish": "마무리 열",
 }
 const PAGE_ALL: String = "공용"
@@ -469,7 +474,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "bury": "클릭 · {f} · Enter: 묻기",
+	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "bury": "클릭 · {f} · Enter: 묻기",
 	"pin": "{drop}: 화면에 두기", "unpin": "{drop}: 화면에서 빼기", "pad_pin": "{pad_pin}: 화면에 두기", "pad_unpin": "{pad_pin}: 화면에서 빼기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -610,6 +615,8 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 	if r.is_repair():
 		var words: PackedStringArray = item(r.repair).split(" ", false)
 		return words[words.size() - 1] + " " + REPAIR
+	if r.moves():
+		return MOVE_ROW % ELEMENTS[Element.of(r.output)]
 	if r.enchants():  # R89: the same, "검 · 불"
 		var piece: PackedStringArray = item(r.inputs[0].item).split(" ", false)
 		return piece[piece.size() - 1] + " · " + ELEMENTS[Element.of(r.output)]
@@ -679,6 +686,8 @@ static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 		return "잡을 때까지 제 방에서 기다립니다. 저마다 값을 내고, 보상은 %s %d개와 결정 1개." % [item(ore), n]
 	if r.is_repair():
 		return "닳은 장비의 내구를 모두 채웁니다."
+	if r.moves():
+		return MOVE_DOES
 	if r.enchants():
 		return element_does(r.output) + " " + ELEMENT_GOES
 	if not r.is_upgrade():
@@ -688,6 +697,16 @@ static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 	if tier + 1 == Config.ENTRANCE2_TIER:
 		text += " 먼 곳의 봉인도 풀립니다."
 	return text + (" 새 빛 안의 오염도 걷힙니다." if r.cleanses() else "")
+
+
+## What the older piece of move `r` is left as, said before the press.
+static func move_costs(r: Crafting.Recipe) -> String:
+	return MOVE_COSTS.format({"from": josa(item(Element.plain(r.inputs[1].item)), "은", "는")})
+
+
+## A better piece was made while the one it takes the place of has an element: where that can go on (`r`: Crafting.move_to).
+static func move_note(r: Crafting.Recipe) -> String:
+	return MOVE_NOTE.format({"from": item(Element.plain(r.inputs[1].item)), "element": ELEMENTS[Element.of(r.output)], "to": with_key(item(r.inputs[0].item))})
 
 
 ## Whether the card's second line on what `r` makes says only that this station makes it of this input ("모루에서 은광석을 녹입니다."): so does its row.
@@ -2104,6 +2123,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["은이 묻힌 곳은 타락한 던전뿐입니다. 은 장비는 철보다 오래갑니다.", {"tier": 1}],
 		["제단을 더 올리려면 성자의 성유물이 있어야 한답니다.", {"tier": 1, "below": 2, "saint": false}],
 		["성자를 쓰러뜨린 무기라니, 언제 한번 구경시켜 주십시오.", {"saint": true}],
+		["이제 상인도 은광석을 조금 들여옵니다. 급할 때 들러 보십시오.", {"saint": true}],
 		["비 오는 날은 쇠가 빨리 식습니다. 손을 재게 놀려야지요.", {"sky": [Weather.Kind.RAIN]}],
 		["이 비에 장작까지 젖으면 큰일입니다.", {"sky": [Weather.Kind.RAIN]}],
 		["안개가 끼면 망치 소리가 멀리 못 갑니다. 조용해서 좋다는 사람도 있더군요.", {"sky": [Weather.Kind.FOG]}],

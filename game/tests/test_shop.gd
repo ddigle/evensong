@@ -15,10 +15,10 @@ extends "res://tests/base_test.gd"
 ## Written out here on purpose: the ● R11 대체 수단 column's entries whose item exists in the slice, in the panel's order
 ## (potions: 약초사 "상점 포션", 성직자 "상점 치유 포션"; 팔라딘 "상점의 성수"; 기술자 "기본 키트 (횃불 …)"; 광부 "상점의 저급 광석";
 ## 룬마스터 "상점 1티어 장비"). M11a: 아처 "상점의 일반 가죽·고기". M12c-fix: 광부 "상점의 저급 광석 소량" for iron too, at the end. ● R116: 마법사
-## "상인이 파는 원소 결정 몇 개", after it.
+## "상인이 파는 원소 결정 몇 개", after it. ● R113 (docs/design/spine.md): silver ore, once the saint is dead.
 const SOLD: Array[StringName] = [&"potion_healing", &"potion_buff", &"holy_water", &"torch", &"ore_copper", &"sword_t1",
 	&"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hide_worn", &"meat", &"ore_iron",
-	&"crystal_fire", &"crystal_ice", &"crystal_earth"]
+	&"crystal_fire", &"crystal_ice", &"crystal_earth", &"ore_silver"]
 const GEAR: Array[StringName] = [&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"]
 ## M11b: repairs beyond the gear he sells (2-3: the six silver pieces'; the two hats').
 const RARE_REPAIRS: int = 9
@@ -35,6 +35,7 @@ func run() -> Array[String]:
 	_check_tables()
 	_check_no_profit()
 	await _check_stock()
+	_check_after_saint()
 	_check_buy()
 	_check_sell()
 	_check_day()
@@ -94,6 +95,7 @@ func _check_tables() -> void:
 	check_eq(index_of(&"potion_poison"), -1, "no poison potion (the herbalist's status potion; the column does not list it)")
 	var dearest_other: int = 0
 	var smallest_other: int = 1000
+	var holy_asks: int = Shop.price_of(&"holy_water")
 	for o2: Shop.Offer in all:
 		check(ItemDB.has(o2.item) and o2.price > 0 and o2.cap > 0, "%s: a real item, a price, a stock" % o2.item)
 		check(o2.cap <= 10, "%s: a small stock (%d), no sustained supply" % [o2.item, o2.cap])
@@ -104,6 +106,8 @@ func _check_tables() -> void:
 			check_eq(def.tier, 1, "%s is tier 1" % o2.item)
 		elif Element.CRYSTALS.has(o2.item):
 			check(o2.cap < Config.ELEMENT_CRYSTALS and 2 * o2.price <= Shop.price_of(&"holy_water"), "%s: a restock has less than an enchant takes, and holy water stays the dearest" % o2.item)
+		elif Config.SHOP_AFTER_SAINT.has(o2.item):
+			check(o2.price < holy_asks, "%s: holy water stays the dearest" % o2.item)
 		elif o2.item != &"holy_water":
 			dearest_other = maxi(dearest_other, o2.price)
 			smallest_other = mini(smallest_other, o2.cap)
@@ -205,8 +209,9 @@ func _check_no_profit() -> void:
 	check(cost.has(&"ingot_iron") and cost[&"ingot_iron"] == float(Shop.price_of(&"ore_iron")),
 		"and (M12c-fix) its iron ore")
 	var by_circle: int = Element.CRYSTALS.size() * (1 + GEAR.size() + 1)  # ● R116: with his crystals, the dusts and his own gear enchanted, and the iron hat
-	check(cost.has(&"hat_t1") and not cost.has(&"hat_t2"), "his ores make the iron hat, none of them the silver one")
-	check_eq(cost.size(), Shop.offers().size() + 3 + by_circle, "the two ingots, the iron hat and what the circle makes of his goods are all money alone can craft (no wood: no station, no gear): %s" % [cost.keys()])
+	var of_silver: int = 1 + 2 * (1 + Element.CRYSTALS.size())  # ● R113, the saint dead: the silver ingot, coat and hat, and those two enchanted
+	check([&"hat_t1", &"hat_t2", &"armor_t2"].all(func(id: StringName) -> bool: return cost.has(id)) and not cost.has(&"sword_t2"), "his ores make the iron hat and the silver coat and hat, no silver weapon (it takes planks)")
+	check_eq(cost.size(), Shop.offers().size() + 3 + by_circle + of_silver, "the ingots, the iron hat, the silver coat and hat and what the circle makes of his goods are all money alone can craft (no wood: no station, no gear): %s" % [cost.keys()])
 	# M11b: what the collection's recipes need cannot be had with money: the rare armour never (its material comes from a capture), the snare
 	# never either (the merchant sells a worn hide but no wood).
 	check(not cost.has(&"armor_rare"), "the rare armour is out of money's reach")
@@ -257,6 +262,26 @@ func _check_stock() -> void:
 				s2.buy(inv2, step_i % Shop.offers().size())
 		lines.append("%s|%s|%d" % [s2.describe(), inv2.describe(), s2.clock])
 	check_eq(lines[0], lines[1], "the same moves twice: the same stock")
+
+
+## ● R113: the silver ore is the last of what he shows, and only where the saint is dead: not in a world without a progress, nor for the leader.
+func _check_after_saint() -> void:
+	var early: int = Shop.offers().size() - Config.SHOP_AFTER_SAINT.size()
+	check_eq(SOLD.slice(early), Config.SHOP_AFTER_SAINT, "what comes with the saint's death stands at the table's end")
+	var silver: int = index_of(&"ore_silver")
+	var s: Shop = Shop.new()
+	var inv: Inventory = money(100)
+	var day: WorldProgress = WorldProgress.new()
+	for led: bool in [false, true]:
+		day.boss_defeated = led
+		check(Shop.shown(day) == early and s.buy(inv, silver, day).why == Shop.WHY_NOT_SOLD, "the saint alive: neither shown nor sold (the leader dead: %s)" % led)
+	check(Shop.shown(null) == early and s.buy(inv, silver).why == Shop.WHY_NOT_SOLD, "nor in a world without a progress")
+	check(Shop.money_in(inv) == 100 and s.left_of(&"ore_silver") == 3, "nothing changed")
+	check(s.buy(inv, index_of(&"ore_iron"), day).ok(), "his other goods need no saint")
+	day.defeat_boss2()
+	check_eq(Shop.shown(day), Shop.offers().size(), "the saint dead: all of it")
+	var d: Shop.Deal = s.buy(inv, silver, day)
+	check(d.ok() and d.money == 30 and d.left == 2 and inv.count_of(&"ore_silver") == 1, "silver ore for 30, three a restock (%d left)" % d.left)
 
 
 func _check_buy() -> void:
@@ -515,6 +540,8 @@ func _check_walks() -> void:
 	var grew: int = 0
 	var buys_not_lower: int = 0
 	var ended_above: int = 0
+	var late: WorldProgress = WorldProgress.new()  # the saint dead: with all he ever has
+	late.defeat_boss2()
 	for seed_value: int in 40:
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		rng.seed = 7000 + seed_value
@@ -533,7 +560,7 @@ func _check_walks() -> void:
 		for step_i: int in 80:
 			var kind: int = rng.randi_range(0, 3)
 			if kind == 0:
-				var d: Shop.Deal = s.buy(inv, rng.randi_range(0, Shop.offers().size() - 1))
+				var d: Shop.Deal = s.buy(inv, rng.randi_range(0, Shop.offers().size() - 1), late)
 				if d.ok():
 					deals += 1
 					if worth(inv) >= v:
@@ -569,7 +596,7 @@ func _check_walks() -> void:
 	only.add(ItemDB.MONEY, Config.STACK_MONEY)
 	var spent: int = 0
 	for i: int in Shop.offers().size():
-		var d2: Shop.Deal = s2.buy(only, i)
+		var d2: Shop.Deal = s2.buy(only, i, late)
 		spent += d2.money
 	Crafting.craft(Crafting.recipe(&"ingot_copper"), "miner", only)
 	for k2: int in only.size():

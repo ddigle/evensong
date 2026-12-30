@@ -534,8 +534,10 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var held: Array = Vow.holding(r.vow, who) if not r.vow.is_empty() and who != null and why.is_empty() else []
 	if not held.is_empty():
 		c.line(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(held)}), BAD)
+	if r.moves() and why.is_empty():
+		c.line(NamesKo.move_costs(r))
 	if why.is_empty():
-		c.line(NamesKo.hint("repair" if r.is_repair() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "bury" if r.tomb else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
+		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "bury" if r.tomb else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
@@ -646,8 +648,8 @@ static func of_empty_station(kind: StringName) -> Content:
 
 
 ## The merchant's offer `index`: the item, its price and stock, why it may not be bought now. `restock`: his restock period in ticks. Gear: what
-## it would change (compare; `who`: as of_skill's).
-static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: Player = null) -> Content:
+## it would change (compare; `who`: as of_skill's). `day`: ShopPanel.day.
+static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: Player = null, day: WorldProgress = null) -> Content:
 	var o: Shop.Offer = Shop.offer_at(index)
 	if o == null:
 		return null
@@ -664,7 +666,7 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	c.blocks.append([["값 은화 %d" % o.price, UiText.GOLD if Shop.money_in(inv) >= o.price else BAD],
 		["남은 수 %d" % left, UiText.INK if left > 0 else BAD]])
 	c.line("%s마다 다시 채웁니다" % NamesKo.span(restock) if restock > 0 else "", UiText.DIM)
-	var why: String = shop.buy_refusal(inv, index)
+	var why: String = shop.buy_refusal(inv, index, day)
 	if why.is_empty():
 		c.line(NamesKo.hint("buy"), UiText.DIM)
 	else:
