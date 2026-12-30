@@ -1471,21 +1471,35 @@ func _check_game() -> void:
 		var shown: Vector2 = view.cam.unproject_position(Vector3(written.x * Ground3D.PX, view.cards.floor_at, written.y / Ground3D.A * Ground3D.PX))
 		var px: float = view.get_viewport().get_visible_rect().size.y / main.camera.get_viewport_rect().size.y * main.camera.zoom.y
 		check(head.distance_to(shown) < 1.5 * px, "a number stays over the head %s off (%.1f px away)" % [away, head.distance_to(shown) / px])
-	# a bubble stays in the window wherever its speaker stands
+	# a bubble stays in the window over the hotbar wherever its speaker stands, on its own layer over the lens, by the window's px
 	var speaker: Node2D = Node2D.new()
 	var bubble: SpeechBubble = SpeechBubble.new()
 	bubble.position.y = -34.0
 	speaker.add_child(bubble)
 	view.world.entities.add_child(speaker)
 	bubble.lines = SpeechBubble.lines_of("안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요.")
+	var speech: CanvasLayer = view.cards.speech
+	check(speech.layer > (view.lens.get_parent() as CanvasLayer).layer and speech.layer < main.hud.layer, "speech lies over the lens, under the HUD")
 	var window: Rect2 = view.get_viewport().get_visible_rect()
+	window = window.grow_individual(0.0, -main.hud.step_end(), 0.0, Hud.prompt_rect("F", "말하기", 9, Vector2i(window.size)).position.y - window.size.y)
 	for part: Vector2 in [Vector2(0.97, 0.5), Vector2(0.95, 0.93), Vector2(0.05, 0.93), Vector2(0.03, 0.75), Vector2(0.5, 0.12), Vector2(0.97, 0.1)] as Array[Vector2]:
-		speaker.position = view.ground_under(window.size * part)
+		speaker.position = view.ground_under(view.get_viewport().get_visible_rect().size * part)
 		var said: Rect2i = SpeechBubble.box(SpeechBubble.size_of(bubble.lines), Vector2i.ZERO, bubble._screen())
-		for corner: Vector2i in [said.position, said.end, Vector2i(said.end.x, said.position.y), Vector2i(said.position.x, said.end.y)] as Array[Vector2i]:
-			var p: Vector2 = bubble.shown_at() + Vector2(corner)
-			var on: Vector2 = view.cam.unproject_position(Vector3(p.x * Ground3D.PX, view.cards.floor_at, p.y / Ground3D.A * Ground3D.PX))
-			check(window.has_point(on), "a bubble of someone at %s of the window lies in it (%s of %s)" % [part, on, window.size])
+		var on: Rect2 = Rect2(bubble.shown_at() + Vector2(said.position), said.size)
+		check(window.encloses(on), "a bubble of someone at %s of the window lies in it (%s of %s)" % [part, on, window.size])
+		var head: Vector2 = view.cam.unproject_position(view.ground.at(speaker.position, Cards3D.head() / MapCam.now.rise))
+		check(head.distance_to(bubble.shown_at() + Vector2(0.0, 34.0 - Cards3D.head())) < 1.5, "%s: and is held to the head as it is seen (%s)" % [part, head])
+	speaker.position = view.ground_under(view.get_viewport().get_visible_rect().size * Vector2(0.4, 0.1))
+	bubble.say("안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요.")
+	bubble._process(0.0)
+	var feet: Vector2 = view.cam.unproject_position(view.ground.at(speaker.position))
+	check(bubble.shown_at().y + bubble.place().position.y >= feet.y and bubble.shown_at().y + bubble.place().position.y < feet.y + 8.0, "up there it stands under the feet (%s, %s)" % [bubble.shown_at() + Vector2(bubble.place().position), feet])
+	speaker.position = main.player.position + Vector2(40, -20)
+	bubble.say("안녕하세요.")
+	await await_frames(2)
+	check(view.cards._of.has(speaker) and view.cards._of[speaker].says == bubble, "the bubble hangs on that layer")
+	check((speech.offset + bubble.position).distance_to(bubble.shown_at()) < 1.0, "and is drawn where it is reckoned to be (%s, %s)" % [speech.offset + bubble.position, bubble.shown_at()])
+	check(((speech.offset * view.cards.screen).round() - speech.offset * view.cards.screen).length() < 0.01, "on whole px of the screen")
 	speaker.free()
 	raise.free()  # its layer was set: leaving must not trip over it
 	fire.free()

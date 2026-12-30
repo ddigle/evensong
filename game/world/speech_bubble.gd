@@ -3,8 +3,8 @@ extends Node2D
 ## R92: what someone says, over its head: an ivory bubble (the merchant's prompt's colours, brief §4) with dark Galmuri9 letters at their own
 ## pixel size (UiText), wrapped at Config.BUBBLE_TEXT_W, unshaded so it reads at night, over every figure. The node stands at the speaker's
 ## head: the point under the bubble stays there, the bubble itself slides to keep inside the screen (box) and beside the local player's own figure (aside), who would be gone under what is
-## said to him by someone south of him. It goes by itself after a time from
-## the text's length (seconds_for).
+## said to him by someone south of him, and over the hotbar (View3D.seen_px). With no room over the head, up at the screen's top, it stands under the feet
+## and points up. It goes by itself after a time from the text's length (seconds_for).
 
 const PAD: Vector2i = Vector2i(6, 4)
 ## IMPL: the point under it, px high.
@@ -19,6 +19,8 @@ const INK: Color = Color8(0x3a, 0x28, 0x1e)
 ## PROVISIONAL (view only): what is kept clear of the local player's figure, from his feet: half as wide, and as high; with a gap round it.
 const HIM: Vector2i = Vector2i(12, 34)
 const GAP: int = 3
+## PROVISIONAL (by eye): so many px the screen's top may push it down over a head (the hat); past that it goes under the feet.
+const SLIP: int = 6
 ## PROVISIONAL: it changes sides once the other is nearer by so much, and slides there at so many px a second.
 const STAY_PX: int = 32
 const SLIDE: float = 600.0
@@ -30,6 +32,8 @@ var told: bool = false
 ## How far it stands aside now (px, + east), and that it was only just said: then it is there at once.
 var _by: float = 0.0
 var _new: bool = true
+## Whether it stands under the feet: settled as it is said.
+var _under: bool = false
 
 
 func _init() -> void:
@@ -89,7 +93,9 @@ func _process(delta: float) -> void:
 		return
 	modulate.a = clampf(left / Config.BUBBLE_FADE_SEC, 0.0, 1.0)
 	var screen: Rect2i = _screen()
-	var to: float = aside(box(size_of(lines), Vector2i.ZERO, screen), screen, _him(), 0 if _new else signi(roundi(_by)))
+	if _new:
+		_under = no_room(size_of(lines), Vector2i.ZERO, screen)
+	var to: float = aside(_box(screen), screen, _him(), 0 if _new else signi(roundi(_by)))
 	_by = to if _new else move_toward(_by, to, delta * SLIDE)
 	_new = false
 	queue_redraw()
@@ -120,13 +126,18 @@ static func size_of(p_lines: PackedStringArray) -> Vector2i:
 
 
 ## Where a bubble of `size` stands for a speaker's head at `at` inside `screen` (one space for all): centred over it, slid to keep
-## Config.BUBBLE_MARGIN_PX from the screen's edges.
-static func box(size: Vector2i, at: Vector2i, screen: Rect2i) -> Rect2i:
+## Config.BUBBLE_MARGIN_PX from the screen's edges; with `feet`, under those, so many px under the head.
+static func box(size: Vector2i, at: Vector2i, screen: Rect2i, feet: int = 0) -> Rect2i:
 	var free: Rect2i = screen.grow(-Config.BUBBLE_MARGIN_PX)
-	var p: Vector2i = at - Vector2i(size.x / 2, size.y + POINT)
+	var p: Vector2i = at + Vector2i(-size.x / 2, -size.y - POINT if feet == 0 else feet + POINT)
 	p.x = maxi(mini(p.x, free.end.x - size.x), free.position.x)
 	p.y = maxi(mini(p.y, free.end.y - size.y), free.position.y)
 	return Rect2i(p, size)
+
+
+## Whether the top of `screen` would push a bubble of `size` down over the face of a speaker whose head is at `at`.
+static func no_room(size: Vector2i, at: Vector2i, screen: Rect2i) -> bool:
+	return at.y - size.y - POINT < screen.position.y + Config.BUBBLE_MARGIN_PX - SLIP
 
 
 ## How far (px, + east) a bubble at `b` goes to leave `him` (the local player's figure) clear, inside `screen`: the shorter way, or the `side`
@@ -154,29 +165,41 @@ static func point_of(b: Rect2i) -> Vector2i:
 func _him() -> Rect2i:
 	if View3D.live == null or not is_instance_valid(View3D.live.cards.hero):
 		return Rect2i()
-	var cards: Cards3D = View3D.live.cards
-	var foot: Vector2i = Vector2i((cards.hero_at - cards.up_of(cards.hero_at) - shown_at()).round())
+	var foot: Vector2i = Vector2i((View3D.live.cards.shown(View3D.live.cards.hero_at, 0.0) - shown_at()).round())
 	return Rect2i(foot - Vector2i(HIM.x, HIM.y), Vector2i(HIM.x * 2, HIM.y)).grow(GAP)
+
+
+func _box(screen: Rect2i) -> Rect2i:
+	return box(size_of(lines), Vector2i.ZERO, screen, _feet() if _under else 0)
+
+
+## How far under the head the speaker's feet are seen (px).
+func _feet() -> int:
+	var speaker: Node2D = get_parent() as Node2D
+	if View3D.live == null or speaker == null:
+		return maxi(roundi(-position.y), 1)
+	return maxi(roundi(View3D.live.cards.shown(speaker.global_position, 0.0).y - shown_at().y), 1)
 
 
 ## Where it is drawn now, in this node's space.
 func place() -> Rect2i:
-	var b: Rect2i = box(size_of(lines), Vector2i.ZERO, _screen())
+	var b: Rect2i = _box(_screen())
 	return Rect2i(b.position + Vector2i(roundi(_by), 0), b.size)
 
 
-## Where the 3D view's upper picture has it: moved over the speaker's head there (Cards3D.up_of).
+## Where the 3D view has it: over the speaker's head as that is seen (Cards3D.shown).
 func shown_at() -> Vector2:
 	var speaker: Node2D = get_parent() as Node2D
-	return global_position - (View3D.live.cards.up_of(speaker.global_position, Cards3D.head()) if speaker != null else Vector2.ZERO)
+	if speaker == null:
+		return global_position
+	return View3D.live.cards.shown(speaker.global_position, Cards3D.head()) + Vector2(0.0, Cards3D.head()) + global_position - speaker.global_position
 
 
 ## What the screen shows, in this node's space.
 func _screen() -> Rect2i:
-	if View3D.live != null:  # R96: the 3D view sees farther up
-		var at: Vector2 = shown_at()
-		var r: Rect2 = View3D.live.seen_px(at.y)
-		return Rect2i(Vector2i((r.position - at).ceil()), Vector2i(r.size.floor()))
+	if View3D.live != null:
+		var r: Rect2 = View3D.live.seen_px()
+		return Rect2i(Vector2i((r.position - shown_at()).ceil()), Vector2i(r.size.floor()))
 	var seen: Rect2 = get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()
 	return Rect2i(Vector2i((seen.position - global_position).ceil()), Vector2i(seen.size.floor()))
 
@@ -190,16 +213,18 @@ func _draw() -> void:
 	draw_rect(Rect2i(b.position + Vector2i(0, 1), b.size - Vector2i(0, 2)), EDGE)
 	draw_rect(b.grow(-1), PAPER)
 	draw_rect(Rect2i(b.position.x + 1, b.end.y - 2, b.size.x - 2, 1), SHADE)
-	# the point, under the bubble only (a bubble pushed down by the screen's top has none)
-	if b.end.y <= -POINT:
+	# the point, under the bubble or over it (one the screen's edges hold over the speaker has none)
+	var up: bool = _under and b.position.y >= _feet()
+	if up or b.end.y <= -POINT:
 		var p: Vector2i = point_of(b)
 		var high: int = POINT + (LONGER if p.x != p.y else 0)
 		for i: int in high:
 			var half: int = (POINT - 1) * (high - 1 - i) / (high - 1)
 			var x: int = roundi(lerpf(p.x, p.y, i / float(high - 1)))
-			draw_rect(Rect2i(x - half - 1, b.end.y - 1 + i, half * 2 + 3, 1), EDGE)
-			draw_rect(Rect2i(x - half, b.end.y - 1 + i, half * 2 + 1, 1), PAPER)
-		draw_rect(Rect2i(p.y, b.end.y - 1 + high, 1, 1), EDGE)
+			var y: int = b.position.y - i if up else b.end.y - 1 + i
+			draw_rect(Rect2i(x - half - 1, y, half * 2 + 3, 1), EDGE)
+			draw_rect(Rect2i(x - half, y, half * 2 + 1, 1), PAPER)
+		draw_rect(Rect2i(p.y, b.position.y - high if up else b.end.y - 1 + high, 1, 1), EDGE)
 	for i: int in lines.size():
 		var at: Vector2i = b.position + PAD + Vector2i(0, i * UiText.LINE + UiText.ASCENT)
 		draw_string(UiText.FONT, at, lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, UiText.SIZE, INK)

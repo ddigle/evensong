@@ -480,7 +480,7 @@ func _start() -> void:
 	cam.make_current()
 	hold_sharp()  # the 3D picture at the window's own size, the HUD as before; first, for the lens measures it
 	_lens_layer = CanvasLayer.new()
-	_lens_layer.layer = -1  # over the 3D picture, under the HUD
+	_lens_layer.layer = -2  # over the 3D picture, under what is said and the HUD
 	add_child(_lens_layer)
 	lens = Lens3D.new()
 	_lens_layer.add_child(lens)
@@ -494,6 +494,9 @@ func _start() -> void:
 	_lens_layer.add_child(_dusk)
 	if town != null:
 		town.finish(_lens_layer, env)
+	cards.speech = CanvasLayer.new()
+	cards.speech.layer = -1
+	add_child(cards.speech)
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	_off = Vector2.INF
@@ -1283,6 +1286,11 @@ func _follow(delta: float) -> void:
 	cards.eye = foot + Vector3(0, _high + up.y, up.z) + look.back() * dist
 	if look.share > 0.0:
 		_stand_over(look, view_px.y)
+	cards.window = get_viewport().get_visible_rect().size
+	cards.screen = Lens3D.picture_px(get_viewport()).y / cards.window.y
+	cards.said = 1.0 if look.share == 0.0 else look.letter(cards.window.y * cards.screen) / cards.screen
+	cards.speech.scale = Vector2.ONE * cards.said
+	cards.speech.visible = not _dusk.visible
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
@@ -1824,19 +1832,8 @@ func _stand_over(look: MapCam, high: float) -> void:
 		_over.material_override = _over_far if blurred else _over_plain
 
 
-## What the window shows of the upper picture (Flat3D.ABOVE: names, speech), in px. An old map's lies flat at the player's height: as wide as at its row
-## `row`, for the camera sees less across the nearer it looks.
-func seen_px(row: float) -> Rect2:
-	if cards.letter > 0.0:
-		return Rect2(cards.paper.position, cards.paper.size / cards.letter)
-	var s: Vector2 = get_viewport().get_visible_rect().size
-	var edge: Array[Vector2] = []
-	for at: Vector2 in [Vector2.ZERO, Vector2(0.0, s.y), Vector2(s.x, 0.0), s] as Array[Vector2]:
-		var dir: Vector3 = cam.project_ray_normal(at) if cam != null and cam.is_inside_tree() else Vector3.ZERO
-		if dir.y >= -0.01:
-			return Rect2(flat.above_corner, Vector2(flat.size))
-		var from: Vector3 = _eye(at)
-		edge.append(cards.written(from + dir * (from.y - cards.floor_at) / -dir.y))
-	var down: float = clampf(inverse_lerp(edge[0].y, edge[1].y, row), 0.0, 1.0)
-	var left: float = lerpf(edge[0].x, edge[1].x, down)
-	return Rect2(left, edge[0].y, lerpf(edge[2].x, edge[3].x, down) - left, edge[1].y - edge[0].y)
+## Where in the window something may be said (Cards3D.shown's px): not under the HUD's line at the top, nor its hotbar and the key's line over that.
+func seen_px() -> Rect2:
+	var top: float = main.hud.step_end() if main.hud != null else 0
+	var foot: float = Hud.prompt_rect("", "", 1, Vector2i(cards.window)).position.y
+	return Rect2(Vector2(0.0, top) / cards.said, Vector2(cards.window.x, foot - top) / cards.said)

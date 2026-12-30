@@ -322,8 +322,9 @@ func _check_written(main: Main, view: View3D) -> void:
 		speaker.position = view.ground_under(window.size * part)
 		var said: Rect2i = SpeechBubble.box(SpeechBubble.size_of(bubble.lines), Vector2i.ZERO, bubble._screen())
 		for corner: Vector2i in [said.position, said.end] as Array[Vector2i]:
-			var on: Vector2 = view.cam.unproject_position(_paper(cards, bubble.shown_at() + Vector2(corner)))
+			var on: Vector2 = _said(view, bubble.shown_at() + Vector2(corner))
 			check(window.has_point(on), "a bubble of someone at %s of the window lies in it (%s of %s)" % [part, on, window.size])
+			check(on.y >= main.hud.step_end() and on.y <= Hud.prompt_rect("", "", 1, Vector2i(window.size)).position.y, "%s: and clear of the HUD (%s)" % [part, on])
 	# what is said to him by someone south of him stands beside him, by the window's own px
 	var foot_at: Vector2 = view.cam.unproject_position(view.ground.at(cards.hero_at))
 	var top_at: Vector2 = view.cam.unproject_position(view.ground.at(cards.hero_at, 32.0 / MapCam.now.rise))
@@ -333,8 +334,8 @@ func _check_written(main: Main, view: View3D) -> void:
 		bubble.say("안녕하세요.")  # short: this window is as high as it is wide
 		bubble._process(0.0)
 		var stood: Rect2i = bubble.place()
-		var from: Vector2 = view.cam.unproject_position(_paper(cards, bubble.shown_at() + Vector2(stood.position)))
-		var to: Vector2 = view.cam.unproject_position(_paper(cards, bubble.shown_at() + Vector2(stood.end)))
+		var from: Vector2 = _said(view, bubble.shown_at() + Vector2(stood.position))
+		var to: Vector2 = _said(view, bubble.shown_at() + Vector2(stood.end))
 		check(not Rect2(from, to - from).intersects(him), "someone %s off leaves the player's figure clear (%s, %s)" % [off, Rect2(from, to - from), him])
 		check(window.encloses(Rect2(from, to - from)), "%s off: and stays in the window" % off)
 		check_eq(bubble._by != 0.0, off.y > 0.0, "%s off: aside only where it would hide him" % off)
@@ -465,6 +466,11 @@ func _fires_at(altar: Altar, view: View3D) -> PackedVector3Array:
 	for f: SolidStage.Seen in altar.fires:
 		out.append(view.solids.shown[f].position - view.solids.shown[altar.seen].position)
 	return out
+
+
+## Where in the window `p` of what is said is seen (Cards3D.shown).
+static func _said(view: View3D, p: Vector2) -> Vector2:
+	return p * view.cards.said
 
 
 ## Px `p` of the upper picture, in 3D.

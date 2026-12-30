@@ -510,6 +510,10 @@ func _check_view() -> void:
 		var b: Rect2i = SpeechBubble.box(Vector2i(148, 44), head, screen)
 		check(screen.grow(-Config.BUBBLE_MARGIN_PX).encloses(b), "a bubble for a head at %s stays inside: %s" % [head, b])
 	check_eq(SpeechBubble.box(Vector2i(148, 44), Vector2i(340, 200), screen).position, Vector2i(340 - 74, 200 - 44 - SpeechBubble.POINT), "centred over the head")
+	var top: int = screen.position.y + Config.BUBBLE_MARGIN_PX + 44 + SpeechBubble.POINT
+	check(not SpeechBubble.no_room(Vector2i(148, 44), Vector2i(340, top - SpeechBubble.SLIP), screen) and SpeechBubble.no_room(Vector2i(148, 44), Vector2i(340, top - SpeechBubble.SLIP - 1), screen),
+		"over the head, as long as the top pushes it down over the hat only")
+	check_eq(SpeechBubble.box(Vector2i(148, 44), Vector2i(340, top - 20), screen, 27).position, Vector2i(340 - 74, top - 20 + 27 + SpeechBubble.POINT), "else under the feet")
 	# beside the local player's figure: the shorter way, the other at the screen's edge, and no change of sides for a step past the middle
 	var said_at: Rect2i = Rect2i(266, 152, 148, 44)
 	var him: Rect2i = Rect2i(330, 160, 30, 40)

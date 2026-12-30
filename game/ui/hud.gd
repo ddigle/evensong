@@ -539,7 +539,7 @@ func next_step_rows() -> int:
 
 
 ## The first line clear under the next step, or under the vow on the tomb, which has its place.
-func _step_end() -> int:
+func step_end() -> int:
 	if tomb_line_shown():
 		return NEXT_STEP_TOP + UiText.LINE + 2
 	return NEXT_STEP_TOP + (next_step_rows() * (UiText.LINE + 1) + 1 if next_step_shown() else 0)
@@ -1024,7 +1024,7 @@ func pin_line() -> PackedStringArray:
 
 ## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step.
 func pin_at(w: int) -> Vector2i:
-	return Vector2i((view_size().x - w) / 2, _step_end())
+	return Vector2i((view_size().x - w) / 2, step_end())
 
 
 func _draw_pin() -> void:
@@ -1181,7 +1181,7 @@ func notes_at() -> Vector2i:
 		# Playtest 12-11: in a boss fight they stand under its name and bar (a pillar's or the saint's pool's note would cover them), and
 		# while the local player is down or dead under the bars and the count at the top middle.
 		var y: int = BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER + (UiText.LINE + 1 if not vow_line.is_empty() else 0) if boss_fill(boss_ratio) >= 0 \
-			else _step_end() + (UiText.LINE + 2 if not pin_line().is_empty() else 0)
+			else step_end() + (UiText.LINE + 2 if not pin_line().is_empty() else 0)
 		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
 			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
 		if not prayer_lamps.is_empty():  # under the nine lamps, the turn's arrow and its words, whether it is his turn or not
