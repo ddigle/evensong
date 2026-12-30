@@ -47,7 +47,7 @@ var people: int = 1
 ## format-29 (TALE): how many favours each villager has had, by its name, in the order they came: one more each time it is served (serve),
 ## stopping at TALE_MAX; no dawn takes them away. A villager this build does not know stays as the file has it.
 var tales: Dictionary[StringName, int] = {}
-## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, MARK_HONED, MARK_POT, MARK_ELITE, and three bits that mean nothing yet and
+## format-29 (LIFE): the day's marks, a byte cleared wholly at dawn (pass_time): MARK_LED, MARK_LAMPS, MARK_HONED, MARK_POT, MARK_ELITE, MARK_LADEN, and two bits that mean nothing yet and
 ## are kept as they are read (docs/design/format.md, principle 3, rule 2: a cell with no table yet is kept without a word; a day's mark
 ## is gone by the next dawn). The host's alone:
 ## never sent, so marking moves no `revision`.
@@ -62,10 +62,6 @@ var road: int = 0
 ## The fights a dead boss can be called back to, by its call (Config.CALL_LEADER, CALL_SAINT): offline Main's and a host's (keep_fight). Held
 ## weakly: the arenas own them.
 var fights: Dictionary[StringName, WeakRef] = {}
-## Where the second dungeon's tomb lies, and that map (keep_tomb: weakly, as the fights): what the relic bench asks of it. None in a session, whose
-## bench brings no root back.
-var tomb_at: Rect2i = Rect2i()
-var _tomb_ground: WeakRef = null
 ## A guest's, which has no fights: the bosses called back, as the host's last world message says (bit i: BOSS_LEADER, BOSS_SAINT; -1: no host).
 var heard_calls: int = -1
 ## Calls made and called bosses killed since the world was opened (Main saves the world when it moves).
@@ -90,6 +86,8 @@ const MARK_HONED: int = 0x04
 const MARK_POT: int = 0x08
 ## The elite of the day stood up (DayMark): there is no other on that day, whether it fell since or not.
 const MARK_ELITE: int = 0x10
+## Who carried the load of the day through the first dungeon was caught, or got away (Hauler).
+const MARK_LADEN: int = 0x20
 ## format-29: the pilgrim's roads, and the last place of one its four bits can name (a place past it counts as it: ROAD_NONE_AFTER less a
 ## place is 1..15, and 0 is "none yet"). Four roads of four bits: the cell is a u16 in the file's LIFE and in the world message.
 const ROADS: int = 4
@@ -241,7 +239,7 @@ func tale(id: StringName) -> int:
 	return tales.get(id, 0)
 
 
-## format-29: the day's marks `bits` (MARK_LED, MARK_LAMPS, MARK_HONED, MARK_POT, MARK_ELITE) are set until dawn. No client is told (no `revision`).
+## format-29: the day's marks `bits` (MARK_LED, MARK_LAMPS, MARK_HONED, MARK_POT, MARK_ELITE, MARK_LADEN) are set until dawn. No client is told (no `revision`).
 func mark(bits: int) -> void:
 	marks |= bits & 0xFF
 
@@ -287,24 +285,9 @@ func _killed(id: StringName) -> bool:
 	return boss2_defeated if id == Config.CALL_SAINT else boss_defeated
 
 
-## The vow of the day this machine's player has taken here (DayVow; &"" = none), for the row's word at the relic bench (Main._vows_open). His own, not
-## the world's: not saved, not sent.
-var day_held: StringName = &""
-
-
-## The tomb is the one on `d` (null: none to ask of).
-func keep_tomb(d: WorldData) -> void:
-	tomb_at = Tomb.on(d) if d != null else Rect2i()
-	_tomb_ground = weakref(d) if tomb_at.has_area() else null
-
-
-## Whether it lies there won and empty (Tomb.spent_at).
-func tomb_spent() -> bool:
-	var ground: Variant = _tomb_ground.get_ref() if _tomb_ground != null else null
-	if not ground is WorldData:
-		return false
-	var d: WorldData = ground
-	return Tomb.spent_at(d, tomb_at.position)
+## The vow this machine's player has taken here (Vow; &"" = none), for the word of its row at the relic bench (Main._vows_open). His own, not the world's:
+## not saved, not sent.
+var vow_held: StringName = &""
 
 
 func keep_fight(f: BossFight) -> void:

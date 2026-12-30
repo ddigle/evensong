@@ -40,6 +40,7 @@ func run() -> Array[String]:
 	_check_left()
 	_check_quiet()
 	_check_party()
+	_check_record()
 	_check_holes()
 	_check_built_over()
 	_check_bytes()
@@ -499,6 +500,76 @@ func _check_party() -> void:
 	_run(a, made.ps, 2)
 	check_eq([_living(a, HereticSim.HOUND), a.tomb._packs, a.tomb.root], [Config.TOMB_CROWD + 5, 1, null], "five of that one and the ten before it: the last waits for those too")
 	check(Config.TOMB_CROWD + Config.TOMB_PACK * Config.TOMB_PLAYERS_MAX + 1 + 18 < NetProtocol.ENEMY_BATCH_MAX, "the most of them at once, and the map's own, go into one batch")
+
+
+## What each did since it was opened: off its own alone, whoever they are chased by; what they lack of half a part of it all; and nothing before the opening.
+func _check_record() -> void:
+	var made: Made = _party(3)
+	var a: Arena = made.a
+	var t: Tomb = a.tomb
+	var ids: Array[int] = []
+	for p: Player in made.ps:
+		ids.append(p.get_instance_id())
+	made.ps[0].blows_taken = 7
+	_run(a, made.ps, 2)
+	check(t.record == null, "shut: none")
+	_open(a, made.ps)
+	_run(a, made.ps, Config.TOMB_RISE_TICKS)
+	check(t.record != null and t.record.people == 3 and t.record.of(ids[0], FightRecord.Did.BLOWS) == 0, "opened: it is counted, none of what went before")
+	var stranger: HereticSim = a.spawn_heretic(Arena.spawn_feet(t.floor.position - Vector2i(9, 9)), HereticSim.HOUND)
+	a.hit_heretic(stranger, 5, ids[0])
+	var h: HereticSim = t.pack[0]
+	a.hit_heretic(h, 3, ids[0])
+	var left: int = t.pack[1].hp
+	a.hit_heretic(t.pack[1], 9999, ids[0])
+	check_eq(t.record.of(ids[0], FightRecord.Did.DAMAGE), 3 + left, "what they lost, no more; nobody else's")
+	a.poison_heretic(h, 2, Config.POISON_INTERVAL_TICKS, ids[1])
+	made.ps[1].blows_taken += 2
+	_run(a, made.ps, Config.POISON_INTERVAL_TICKS + 1)
+	check_eq([t.record.of(ids[1], FightRecord.Did.DAMAGE), t.record.of(ids[1], FightRecord.Did.BLOWS)], [2, 2], "poison is the thrower's; his blows")
+	a.heal_threat(ids[2], made.ps[0], 11, made.ps)
+	check_eq(t.record.of(ids[2], FightRecord.Did.HEALED), 11, "healed in the room")
+	# One leaves for a while: what he does out there is none of it, but what he takes off its own.
+	var was: Vector2 = made.ps[2].sim_position
+	made.ps[2].teleport(Arena.spawn_feet(t.floor.position - Vector2i(9, 9)))
+	_run(a, made.ps, 1)
+	made.ps[2].blows_taken += 5
+	a.heal_threat(ids[2], made.ps[0], 50, made.ps)
+	_run(a, made.ps, 1)
+	check(t.has_in(made.ps[0]) and not t.has_in(made.ps[2]) and t.record.of(ids[2], FightRecord.Did.HEALED) == 11 and t.record.of(ids[2], FightRecord.Did.BLOWS) == 0, "out of the room")
+	made.ps[2].teleport(was)
+	while t.root == null:
+		_kill(a, t.pack)
+		_run(a, made.ps, Config.TOMB_RISE_TICKS + LATE)
+	a.logging = true
+	a.shot_events.clear()
+	a.hit_heretic(t.root, 9999, ids[0])
+	made.ps[0].blows_taken += 1
+	_run(a, made.ps, 1)
+	var all: int = t.record.given(ids[0]) + 2 + 11
+	check_eq([made.ps[0].blows_taken - t.record.of(ids[0], FightRecord.Did.BLOWS), t.record.of(ids[1], FightRecord.PART), t.record.of(ids[2], FightRecord.PART)], [7, all / 6, all / 6], "won: the last tick's blow, and half a part of it all by three")
+	check(_value(a.data, t.rect) == WorldData.PLACEABLE_TOMB_EMPTY, "setup: won")
+	check_eq([Vow.missed(&"unburied", t.record, ids[0], "paladin"), Vow.missed(&"unburied", t.record, ids[2], "archer")], ["", "share"], "who did it, and who stood by")
+	check(NamesKo.vow_broken(&"unburied", "share", t.record, ids[2], "archer").contains("11/%d" % (all / 6)), "said in numbers")
+	# One hides in the room while the other does it all from outside: it was done by two.
+	made = _party(2)
+	a = made.a
+	_open(a, made.ps)
+	made.ps[1].teleport(Arena.spawn_feet(a.tomb.floor.position - Vector2i(9, 9)))
+	_run(a, made.ps, Config.TOMB_RISE_TICKS)
+	a.tomb.record.people = 1  # as if he had never been in
+	a.tomb.root = a.spawn_heretic(Arena.spawn_feet(a.tomb.floor.position), HereticSim.ROOT, true)
+	var hp: int = a.tomb.root.hp
+	a.hit_heretic(a.tomb.root, 9999, made.ps[1].get_instance_id())
+	_run(a, made.ps, 1)
+	check_eq([a.tomb.record.people, a.tomb.record.of(made.p.get_instance_id(), FightRecord.PART)], [2, hp / 4 if hp > 0 else -1], "a helper outside counts among them")
+	# Alone: no part of it is asked.
+	made = _up(1)
+	_kill(made.a, made.a.tomb.pack)
+	made.a.tomb.root = made.a.spawn_heretic(Arena.spawn_feet(made.a.tomb.floor.position), HereticSim.ROOT, true)
+	made.a.hit_heretic(made.a.tomb.root, 9999)
+	_run(made.a, made.ps, 1)
+	check(made.a.tomb.record.people == 1 and Vow.missed(&"unburied", made.a.tomb.record, made.p.get_instance_id(), "paladin").is_empty(), "alone")
 
 
 ## Four, one on each side of it: in a small room hardly a tile is Config.TOMB_CLEAR_PX off them all, and still a pack does not come out of one hole, nor

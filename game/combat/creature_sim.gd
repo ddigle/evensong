@@ -61,7 +61,7 @@ var flash_ticks: int = 0
 var hurt_by: int = -1
 var hurt_how: HereticSim.Struck = HereticSim.Struck.AFAR
 var hurt_from: Vector2 = Vector2.INF
-## M11b: it came down in the rare zone and stays in it (Creatures.can_walk). A test flag's creature is not bound.
+## M11b: it came down in the rare zone and stays in it (Creatures.can_walk). A test flag's creature is not bound. One that is not rare: it keeps to a herd (of_herd).
 var bound: bool = false
 ## M11b: a snare holds it where it stands for this many ticks more (Capture.begin), thrown from this point (the rope is drawn to it).
 var hold_ticks: int = 0
@@ -84,6 +84,11 @@ func row() -> Dictionary:
 func rare() -> bool:
 	var v: bool = row()["rare"]
 	return v
+
+
+## Whether it is one of the deer that cross the fields together (DeerHerd).
+func of_herd() -> bool:
+	return bound and not rare()
 
 
 func num_f(key: String) -> float:
