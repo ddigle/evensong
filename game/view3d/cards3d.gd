@@ -107,6 +107,14 @@ class Card:
 	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
 	var shares: Dictionary[int, Vector2] = {}
 	var shared_at: Vector2 = Vector2.INF
+	## Who stands on feet (FootShade3D): the picture of the body, what of it was measured last, its feet then (FootShade3D.under), what of them is drawn
+	## (x, y: where their middle is, z: how wide, in px, w: how much of the shade), and the ground's slope where it was looked at.
+	var walks: Sprite2D
+	var step: Array = []
+	var feet: Vector3 = Vector3.ZERO
+	var shade: Vector4 = Vector4(INF, 0.0, 0.0, 0.0)
+	var slope: Basis = Basis.IDENTITY
+	var slope_at: Vector2 = Vector2.INF
 
 
 var ground: Ground3D
@@ -115,6 +123,7 @@ var cave: Cave3D  # null on the surface
 var deep: Deep3D  # null but in a wide dungeon with its picture
 var sheet: SubViewport
 var embers: Embers3D = null  # on the surface only
+var shades: FootShade3D
 var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
 static var _marks: Shader = null
 var data: WorldData  # of the map
@@ -202,6 +211,8 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	solids = p_solids
 	_entities = entities
 	_sheet_mat = material(sheet.get_texture(), 0.0)
+	shades = FootShade3D.new(cave != null or deep != null)
+	add_child(shades)
 	if cave == null and deep == null:
 		embers = Embers3D.new()
 		add_child(embers)
@@ -338,6 +349,7 @@ func _dress(n: Node2D) -> void:
 	c.mesh.visible = false
 	_take_lights(c)
 	c.big = _is_big(n)
+	c.walks = FootShade3D.body_of(n)
 	c.glides = n is Heretic or n is CreatureView or n is VillagerView or n is BossView
 	if n is Heretic or n is CreatureView:
 		c.mesh.set_instance_shader_parameter(&"rim", RIM)
@@ -644,6 +656,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		RenderingServer.canvas_item_set_transform(c.loft, over(c.node, c.high, seen))
 	if embers != null:
 		embers.begin()
+	shades.begin()
 	_sheer_was = _sheer
 	_sheer = Vector2.INF
 	for c: Card in _alive:
@@ -701,8 +714,35 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 				View3D.live.debris.ash(at)
 			c.gone = ash
 			c.mesh.set_instance_shader_parameter(&"gone", ash)
+		if c.walks != null and c.mesh.visible and c.walks.is_visible_in_tree():  # a dead player's body is gone, his card is not
+			_shade(c, at, there * (1.0 - ash), delta)
 	if embers != null:
 		embers.end()
+	shades.end()
+
+
+## The dark under the feet of `c`, who stands at `at`: `much` of it.
+func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
+	var b: Sprite2D = c.walks
+	if c.node is BossView:  # its picture's own was a black disc here; the tint that says it is exposed stays
+		(c.node as BossView).shadow.visible = (c.node as BossView).exposed
+	var now: Array = [b.texture, b.region_rect, b.frame, b.global_transform.x.x, b.global_position - c.node.global_position]
+	if now != c.step:
+		var feet: Vector3 = FootShade3D.under(c.node, b)
+		if feet != FootShade3D.UNKNOWN:
+			c.step = now
+			c.feet = feet
+		elif c.step.is_empty():
+			return
+	var to: Vector4 = Vector4(c.feet.x, -c.feet.z, c.feet.y, 1.0 if c.feet.y > 0.0 else 0.0)
+	if c.feet.z > FootShade3D.AIR_PX and not FootShade3D.fallen(c.node):
+		to = Vector4(c.feet.x, 0.0, c.feet.y * FootShade3D.AIR_WIDER, FootShade3D.AIR)
+	c.shade = to if c.shade.x == INF else c.shade.lerp(to, 1.0 - exp(-delta * FootShade3D.FOLLOW))
+	var on: Vector2 = at + Vector2(c.shade.x, c.shade.y)
+	if on.distance_squared_to(c.slope_at) > FootShade3D.SLOPE_PX * FootShade3D.SLOPE_PX:
+		c.slope_at = on
+		c.slope = ground.lies(on, FootShade3D.SLOPE_PX)
+	shades.put(_foot(c, on), c.slope, c.shade.z * Ground3D.PX, c.shade.w * much)
 
 
 ## card.gdshader that marks its px in the stencil, for card_behind.gdshader: the cards of the sheet alone (the folk's, and what else is drawn there). To mark
@@ -779,15 +819,6 @@ func players() -> Array[Vector2]:
 	for c: Card in _alive:
 		if is_instance_valid(c.node) and c.node is Player:
 			out.append(c.node.position)
-	return out
-
-
-## Where the bosses in the picture are (world px).
-func bosses() -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	for c: Card in _alive:
-		if c.mesh.visible and is_instance_valid(c.node) and c.node is BossView:
-			out.append(c.at)
 	return out
 
 
