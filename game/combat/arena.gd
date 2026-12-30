@@ -2254,6 +2254,13 @@ func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 		a.reach + boss.sim.own("melee_bonus_px"), boss.sim.pos, boss.sim.own("hit_radius_px"), boss.sim.own("hit_height_px"))
 
 
+## Whether sickle `item` of player `p`, its marked tile `c`, cuts the crop there (or is refused it), on the map of arena `a` (null: none runs): not
+## where that crop is not to be cut and it points along aim code `aim` at someone its blow reaches, as pick_points_at has it for a wall. A ripe one is cut.
+static func harvests(a: Arena, p: Player, item: StringName, c: Vector2i, aim: int) -> bool:
+	return Farming.is_harvest_swing(p.data, item, c) \
+		and (a == null or Farming.harvest_refusal(p.data, p.sim_position, c).is_empty() or not a.pick_points_at(p, item, aim))
+
+
 ## Loop 12-24: the aim code a shot of player `p` aimed along `aim` flies along: `aim`, but where the line runs through a live figure's drawn box
 ## (Combat.points_at's rule) and the ground path under it ends in a wall first, with nothing between the two bodies: straight at that body. A
 ## shot is drawn 12 px over its ground path, 2 px from the wall for feet flush on it, so a click on the legs (a wall to the south) or the head

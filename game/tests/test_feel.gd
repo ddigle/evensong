@@ -76,6 +76,10 @@ func _check_whose() -> void:
 		check_eq(cam.felt(), Config.SHAKE_OWN_KILL * share, "and of what many have in all")
 	PlayerCamera.shake_share = 1.0
 	_check_weights()
+	var most: int = Config.POISON_DAMAGE[-1]
+	var under: float = Config.BOSS["exposed_damage_pct"]
+	check(Feel.poison_tick(true, most) and not Feel.poison_tick(true, most + 1), "the strongest poison's loss is taken for its tick, a greater one is a blow's")
+	check(Feel.poison_tick(true, ceili(most * under / 100.0), under) and not Feel.poison_tick(false, 1, under), "on a leader the debris laid open: that much more")
 	cam.get_parent().remove_child(cam)
 	cam.free()
 
