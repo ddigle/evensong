@@ -183,7 +183,8 @@ class Changed:
 
 
 ## Changes the pieces `asked` names between `inv` and `chest`. A slot that is empty takes what is worn off; one with a thing for another place, and a place with
-## nothing on either side, is passed over, and so is a slot that is not as he saw it (`where`: words): the piece he wanted is gone, or somebody's lies there. All or nothing in one case: a weapon to take and none to give for it needs a free slot of the bag.
+## nothing on either side, is passed over, and so is a slot that is not as he saw it (`where`: words): the piece he wanted is gone, or somebody's lies there.
+## All or nothing in one case: a weapon to take and none to give for it needs a free slot of the bag.
 static func change(chest: WorldData.Chest, inv: Inventory, class_id: String, asked: int, where: int) -> Changed:
 	var out: Changed = Changed.new()
 	var turns: Dictionary[int, int] = {}  # place -> chest slot
