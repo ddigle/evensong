@@ -533,6 +533,8 @@ const VOW_SHARE: String = "여럿이면 피해, 치유, 막은 피해로 제 몫
 const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
 const VOW_LATER: String = "결과는 이긴 뒤에"
 const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
+## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
+const VOW_SHARE_NEAR: String = "여럿이면 더 어렵고 제 몫 절반도 채웁니다"  # as short as VOW_SHARE_SHORT, whose rows it takes
 ## What would break it if he went in now: in the row's card, and said as he takes it, comes to the dungeon and to the room.
 const VOW_HOLDS: String = "지금 어김: {held}"
 const VOW_WOULD_BREAK: String = "이대로 깨우면 다짐이 깨집니다 · {held}"
