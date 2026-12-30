@@ -4,9 +4,12 @@ extends "res://tests/base_test.gd"
 
 ## Whose card has no row left for it: it says that there is not enough, as before.
 const NO_ROOM: Array[StringName] = [&"pickaxe_t2", &"hat_t2", &"snare"]
+## How a sentence ends that says where a thing comes from (what it is for ends otherwise: "쓰입니다", "재료입니다").
+const SOURCES: Array[String] = ["나옵니다.", "캡니다.", "기릅니다.", "얻습니다.", "남깁니다.", "녹입니다.", "켭니다.", "법니다.", "들에 나는 버섯입니다."]
 
 
 func run() -> Array[String]:
+	_check_every_input()
 	_check_every_row()
 	_check_ways()
 	_check_what_first()
@@ -41,6 +44,31 @@ static func bag_for(r: Crafting.Recipe) -> Inventory:
 	return inv
 
 
+## Of every input, whatever else its row is short of.
+func _check_every_input() -> void:
+	for r: Crafting.Recipe in Crafting.recipes():
+		for i: Crafting.Ingredient in r.inputs:
+			var says: String = NamesKo.comes_from(i.item)
+			check(i.stays or SOURCES.any(func(end: String) -> bool: return says.ends_with(end)), "%s: %s, where from (%s)" % [r.id, i.item, says])
+			check(i.stays or NamesKo.item_does(i.item).contains(says) or NamesKo.item_note(i.item).contains(says), "%s: a sentence of its own card" % i.item)
+
+
+## The card as the station's panel shows it, with others in the game (it says the most then).
+static func card_of(r: Crafting.Recipe, class_id: String, inv: Inventory, w: Whence, tells: bool) -> InfoCard.Content:
+	var panel: CraftingPanel = CraftingPanel.new()
+	panel.station = Crafting.StationAt.new()
+	panel.station.kind = r.station
+	panel.class_id = class_id
+	panel.inventory = inv
+	panel.progress = w.progress
+	panel.shared = true
+	panel.whence = w if tells else null
+	panel.recipes = [r] as Array[Crafting.Recipe]
+	var card: InfoCard.Content = panel.card()
+	panel.free()
+	return card
+
+
 func _check_every_row() -> void:
 	var said: int = 0
 	var calls: int = 0
@@ -58,15 +86,16 @@ func _check_every_row() -> void:
 						continue
 					var what: String = "%s, tier %d, %s, %s" % [class_id, tier, "stocked" if stock else "sold out", r.id]
 					var i: Crafting.Ingredient = w.needed(r, inv)
+					var card: InfoCard.Content = card_of(r, class_id, inv, w, true)
+					var plain: InfoCard.Content = card_of(r, class_id, inv, w, false)
+					if not r.vow.is_empty():
+						check_eq(str(card.blocks), str(plain.blocks), "%s: a vow's terms, and all of them" % what)
+						continue
 					if not check(i != null and w.says(r, inv).size() > 0, "%s: something to say" % what):
 						continue
-					var source: String = NamesKo.comes_from(i.item)
-					check(source.ends_with(".") and (NamesKo.item_does(i.item) + " " + NamesKo.item_note(i.item)).contains(source), "%s: a sentence of %s's own card (%s)" % [what, i.item, source])
-					var card: InfoCard.Content = InfoCard.of_recipe(r, class_id, inv, w.progress, null, null, [], true, null, false, w)
 					check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: the card is no taller" % what)
-					var plain: InfoCard.Content = InfoCard.of_recipe(r, class_id, inv, w.progress, null, null, [], true)
-					for text: String in [NamesKo.recipe_does(r), NamesKo.item_warns(r.output)]:
-						check_eq(card.says(text), plain.says(text), "%s: what the card told before it still tells (%s)" % [what, text])
+					check_eq(card.blocks[0], plain.blocks[0], "%s: what it does, as before" % what)
+					check_eq(card.says(NamesKo.item_warns(r.output)), plain.says(NamesKo.item_warns(r.output)), "%s: the warning, as before" % what)
 					var lines: Array = Array(w.says(r, inv)).filter(func(text: String) -> bool: return card.says(text))
 					check_eq(lines.size() + int(card.says(NamesKo.refusal(Crafting.WHY_MISSING, "recipe"))), 1, "%s: one or the other" % what)
 					check(not stock or lines.size() == 1 or NO_ROOM.has(r.id), "%s: said on the card" % what)
@@ -127,6 +156,9 @@ func _check_what_first() -> void:
 	chest.slots[0] = ItemStack.new(&"ore_iron", 4, 0)
 	inv.add(&"planks", 5)
 	check_eq(w.needed(sword, inv, [chest] as Array[WorldData.Chest]).item, &"ingot_iron", "the ore in the chest beside it: smelt it")
+	chest.slots[1] = ItemStack.new(ItemDB.MONEY, 99, 0)
+	var again: Crafting.Recipe = Crafting.recipe(Config.CALL_LEADER)
+	check_eq([w.needed(again, inv, [chest] as Array[WorldData.Chest]).item, w.says(again, inv).size()], [ItemDB.MONEY, 1], "a leader's call: coin out of the bag, not the chest")
 	inv.clear()
 	check_eq(w.needed(Crafting.recipe(&"door"), inv).item, &"log", "no planks: the log")
 	inv.add(&"log", 9)

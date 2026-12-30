@@ -24,6 +24,7 @@ var digger: bool = false
 ## What he has to get first for `r`: of its inputs the first that is short, or what that is made of when there is too little of this (a bar's ore, a
 ## plank's log). Null: nothing is short, or no more than a piece to work on.
 func needed(r: Crafting.Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> Crafting.Ingredient:
+	chests = Crafting.stores(r, chests)  # as what may be made is counted (Crafting.refusal)
 	for i: Crafting.Ingredient in Crafting.short_of(r, inv, chests):
 		if i.stays:
 			continue
@@ -65,9 +66,10 @@ func minutes() -> int:
 
 
 ## The lines for `r`, the one to say first, then a shorter one for a card with less room: that the merchant has it (none: there is nothing to say).
+## Not of a vow, paid for in coin: its card has its terms to tell, more of them where there are several players (CraftingPanel.card).
 func says(r: Crafting.Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> PackedStringArray:
 	var out: PackedStringArray = []
-	var i: Crafting.Ingredient = needed(r, inv, chests)
+	var i: Crafting.Ingredient = needed(r, inv, chests) if r.vow.is_empty() else null
 	if i == null:
 		return out
 	var how: By = by(i.item, inv)
