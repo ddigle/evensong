@@ -89,6 +89,9 @@ class Visit:
 	## Tonight many stars fall, and it is not night yet (StarShower): the farmer has a word for it.
 	var stars_tonight: bool = false
 	var _stars_told: int = -1
+	## The village's lamps are lit by hand this evening, and are not yet (LampEvening): he has one for that too.
+	var lamps_tonight: bool = false
+	var _lamps_told: int = -1
 	## The elite of the day, while it is to be found (Main._mark_the_day; null: none).
 	var mark: DayMark.Spot = null
 	var _told: Dictionary[StringName, int] = {}
@@ -289,6 +292,8 @@ class Visit:
 			return out
 		out.text = tells_of_stars(id, p)
 		if out.text.is_empty():
+			out.text = tells_of_lamps(id, p)
+		if out.text.is_empty():
 			out.text = _chapter(id, p)
 		if out.text.is_empty():
 			out.text = _notice(id, p)
@@ -311,6 +316,14 @@ class Visit:
 			return ""
 		_stars_told = _day(p)
 		return NamesKo.SHOWER_TONIGHT
+
+
+	## What `id` says of this evening's lamps: the farmer, once that day, as he says hello or after his request ("": nothing).
+	func tells_of_lamps(id: StringName, p: WorldProgress) -> String:
+		if not lamps_tonight or id != IDS[0] or _lamps_told == _day(p):
+			return ""
+		_lamps_told = _day(p)
+		return NamesKo.LAMPS_TONIGHT
 
 
 	## The part of its tale `id` has not told yet ("": none, or they dance).

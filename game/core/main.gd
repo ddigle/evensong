@@ -736,6 +736,7 @@ func _physics_process(delta: float) -> void:
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_road()
+	step_lamps()
 	_note_thanks()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
 	if _ticks_run % ERRAND_TICKS == 0:
@@ -1346,6 +1347,9 @@ func pick_up() -> bool:
 	if does == FKey.Does.TABLE:
 		read_table()
 		return true
+	if does == FKey.Does.LAMP:
+		_light_lamp(FKey.lamp(player, cell, lamp_evening))
+		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
 	if _in_session():
@@ -1466,7 +1470,7 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	var things: Dictionary[Vector2i, StringName] = {}
 	if world != null and world.village != null:
 		things = world.village.tale_tiles
-	return FKey.press(p, cell, folk, beasts, things, hare)
+	return FKey.press(p, cell, folk, beasts, things, hare, lamp_evening)
 
 
 ## F at the smith's new grindstone (VillageTales.hone): what is in hand does not wear for its next uses, as after the blow at the anvil. Once a day, in a
@@ -1693,6 +1697,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, NamesKo.PINWHEEL])
 		FKey.Does.TABLE:
 			return PackedStringArray([f, NamesKo.TABLE_SHUT if _reads_table else NamesKo.TABLE])
+		FKey.Does.LAMP:
+			return PackedStringArray([f, NamesKo.LIGHT_LAMP])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()
@@ -2336,6 +2342,7 @@ func step_folk() -> void:
 		folk.rain_at(_rains_today())
 		if visit != null:
 			visit.today = sky_day()
+			visit.lamps_tonight = not _in_session() and day_clock.ticks < LampEvening.UNTIL and LampEvening.awaits(world.data, visit.today)
 			visit.stars_tonight = not _in_session() and visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
 				and day_clock.ticks < Config.DAY_TICKS
 			visit.mind(world_progress())
@@ -2392,6 +2399,43 @@ func _look_for_pot() -> void:
 		print("EVENSONG_POT day=%d ticks=%d" % [p.day, day_clock.ticks])
 
 
+## The evening the village's lamps are lit by hand (LampEvening), and the tiles of those that are out, for whoever shows them (View3D). Every tick, whichever
+## map is shown: its hour goes on. Who is below then hears nothing, and is told once as he comes up while there is time.
+var lamp_evening: LampEvening = LampEvening.new()
+var lamps_out: Array[Vector2i] = []
+var _lamps_said: int = -1  # the day he was told on
+
+
+func step_lamps() -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	var data: WorldData = land.data if land != null else null
+	lamp_evening.step(data, -1 if _in_session() else sky_day(), day_clock.ticks)
+	lamps_out.clear()
+	if data == null:
+		return
+	if land.village != null and land.village.show_lamps(lamp_evening.bright()):
+		land.lighting.again()
+	if not land.visible:
+		return
+	for i: int in lamp_evening.wanted():
+		lamps_out.append(Aim.feet_cell(lamp_evening.posts[i].foot))
+	if hud != null and lamp_evening.total > 0 and day_clock.ticks < LampEvening.UNTIL and _lamps_said != sky_day():
+		_lamps_said = sky_day()
+		hud.recount(&"lamps", NamesKo.lamps(lamp_evening.lit(), lamp_evening.total, true), true, Config.NOTE_GOAL_MS)  # no count yet, which would go first (Hud)
+
+
+## F beside a lamp of the village that is out, on their evening.
+func _light_lamp(i: int) -> void:
+	var last: bool = lamp_evening.light(i)
+	var steps: PackedInt32Array = SfxScene.LAMP_STEPS
+	Sfx.play(&"lamp_lit", lamp_evening.posts[i].foot, steps[(steps.size() - 1) * lamp_evening.lit() / lamp_evening.total])
+	if hud != null:
+		hud.recount(&"lamps", NamesKo.lamps(lamp_evening.lit(), lamp_evening.total, false), last, Config.NOTE_GOAL_MS)
+	if last and folk != null:
+		for n: int in VillagerTalk.IDS.size():
+			folk.hop(VillagerTalk.IDS[n], n * 6)
+
+
 var evening_pot: EveningPot = EveningPot.new()
 var _pot_in: WorldProgress = null  # the world whose days these are: when everybody was seen served, and the pot hung
 var _pot_served: int = 0
@@ -2420,8 +2464,10 @@ func _step_hello(here: bool) -> void:
 		print("EVENSONG_VILLAGE brought id=%s" % id)
 		return
 	var asks: bool = visit.open_request(id, p) != null  # not told yet: who talked to it today is greeted no more
-	var stars: String = visit.tells_of_stars(id, p)
-	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if stars.is_empty() else stars)
+	var tonight: String = visit.tells_of_stars(id, p)
+	if tonight.is_empty():
+		tonight = visit.tells_of_lamps(id, p)
+	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if tonight.is_empty() else tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
@@ -7083,7 +7129,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE, FKey.Does.PINWHEEL, FKey.Does.TABLE] and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE, FKey.Does.PINWHEEL, FKey.Does.TABLE, FKey.Does.LAMP] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
