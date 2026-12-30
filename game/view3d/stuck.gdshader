@@ -6,6 +6,8 @@ render_mode cull_disabled, shadows_disabled, depth_draw_never, specular_disabled
 const float ENEMY = 32.0;
 const float CELL = 17.0;    // px, the instance's side
 const float ENEMY_CELL = 16.0;
+const float IN_WALL = 3.0;    // Stuck3D's: what shows less of itself stands in the ground
+const float LINE = 0.35;    // how much is left there of the dark line round it: only what one can touch has that, and these are the floor's, as its pebbles are
 uniform sampler2D arrows : source_color, filter_linear, repeat_disable;
 uniform sampler2D enemy : source_color, filter_linear, repeat_disable;
 uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Flat3D.signs, as crumbs.gdshader has it: none of these hides a warning
@@ -43,8 +45,9 @@ void fragment() {
 	if (c.a < 0.5) {
 		discard;
 	}
+	float line = own.w < IN_WALL && max(c.r, max(c.g, c.b)) < 0.03 ? LINE : 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 0.75, 0.66, 0.0)).xyz);    // as card.gdshader's, however it is turned
 	ALBEDO = c.rgb * own.z * under_clouds(stands);
 	EMISSION = c.rgb * own.z * zone_light(stands);
-	ALPHA = own.y * (1.0 - textureLod(signs, (floor(behind) + 0.5 - flat_at) / flat_size, 0.0).a);
+	ALPHA = own.y * line * (1.0 - textureLod(signs, (floor(behind) + 0.5 - flat_at) / flat_size, 0.0).a);
 }
