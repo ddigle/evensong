@@ -346,6 +346,7 @@ var _snd_had: bool = false
 
 ## R107: where a friend who is down lies, past the picture's edge.
 var friend_marks: FriendMarks
+var shrine_name: PlaceName
 var shot_marks: ShotMarks
 
 
@@ -358,6 +359,9 @@ func _init() -> void:
 	canvas.draw.connect(_draw_hud)
 	friend_marks = FriendMarks.new()
 	add_child(friend_marks)
+	shrine_name = PlaceName.new()
+	add_child(shrine_name)
+	move_child(shrine_name, 0)
 	move_child(friend_marks, 0)  # under every word
 	shot_marks = ShotMarks.new()
 	add_child(shot_marks)
@@ -1167,6 +1171,8 @@ func notes_at() -> Vector2i:
 			else _step_end() + (UiText.LINE + 2 if not pin_line().is_empty() else 0)
 		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
 			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
+		if not prayer_lamps.is_empty():  # under the nine lamps, the turn's arrow and its words, whether it is his turn or not
+			y = maxi(y, prompt_words_at(view_size()).y + UiText.LINE + NOTES_UNDER + PLATE_UP)
 		return Vector2i(view_size().x - 4, y)
 	var at: Vector2i = Vector2i(4, effect_icon_at(mini(_effect_since.size() + signs().size(), maxi(_effect_since.size(), SIGN_ROWS))).y)
 	var rows: PackedStringArray = note_rows()[0]

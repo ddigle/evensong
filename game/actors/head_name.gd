@@ -67,6 +67,15 @@ func rest_on(marks: bool, altar: bool, prays: bool = false) -> void:
 
 
 func _draw() -> void:
+	if _ink == Hud.WARN_INK:  # one to be struck: as the warning that tells of him (Hud.warn), a sword before it
+		var mark: int = EffectMarks.FABLE_SIZE + 2
+		var wide: int = UiText.width(text) + mark + 2 * Hud.NOTE_PAD
+		var plate: Rect2 = Rect2(-wide / 2, TOP_Y - Hud.PLATE_UP, wide, UiText.LINE + 1)
+		draw_rect(plate, Hud.WARN_PLATE)
+		draw_rect(plate.grow(-0.5), Hud.WARN_FRAME, false, 1.0)
+		draw_texture(EffectMarks.texture(EffectMarks.Kind.ZEAL), plate.position + Vector2(Hud.NOTE_PAD, 2.0))
+		UiText.draw(self, Vector2i(-wide / 2 + Hud.NOTE_PAD + mark, TOP_Y), text, _ink)
+		return
 	if _ink != UiText.INK:  # a word of the game's own lies on the notes' plate: whoever stands behind him is as bright as it
 		var w: int = UiText.width(text) + 2 * Hud.NOTE_PAD
 		draw_rect(Rect2(-w / 2, TOP_Y - Hud.PLATE_UP, w, UiText.LINE + 1), Color(Hud.FILL, Hud.REFUSED_PLATE))

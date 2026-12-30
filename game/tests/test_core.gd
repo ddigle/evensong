@@ -161,6 +161,16 @@ func _check_cli_options() -> void:
 	check(o.overlay, "--overlay")
 	check(o.no_evening, "--no-evening")
 	check_eq(o.unknown, PackedStringArray(["positional", "--only=world"]), "unknown args are kept, not errors")
+	var told: GDScript = load("res://core/cli.gd")
+	check_eq(told.call(&"left_out", CliOptions.parse(PackedStringArray(["--nosave", "--host", "24601", "--seed=1"]))), PackedStringArray(["EVENSONG_CLI unknown, left out: --nosave", "EVENSONG_CLI unknown, left out: 24601"]),
+		"and each is told of")
+	# A screenshot stands at dusk, but a world's own hour goes into its file.
+	for row: Array in [[["--screenshot=a.png"], true], [["--screenshot=a.png", "--world=w"], false], [["--screenshot=a.png", "--world=w", "--time=night"], true]]:
+		var args: Array = row[0]
+		var clock: DayClock = DayClock.new()
+		clock.set_ticks(1234)
+		clock.take_options(CliOptions.parse(PackedStringArray(args)))
+		check_eq([clock.pinned, clock.ticks == 1234], [row[1], not row[1]], "%s: whether the clock stands, and is still at the world's hour" % [args])
 	check_eq(o.errors.size(), 0, "valid flags: no errors (got %s)" % str(o.errors))
 
 	o = CliOptions.parse(PackedStringArray(["--host"]))

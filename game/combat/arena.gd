@@ -306,6 +306,8 @@ var third: ThirdHit = ThirdHit.new(self)
 signal told(note: int, cell: Vector2i, n: int)
 ## The dungeon's ambush rooms (WorldRules.setup_arena; null: none).
 var ambush: Ambush = null
+## The second dungeon's roaming pack (as ambush; null: none).
+var roamers: Roamers = null
 ## The first dungeon's chapel (WorldRules.setup_arena; a guest's: only its priest at prayer, NetCombat; null: none).
 var chapel: Chapel = null
 ## The first dungeon's elite of the day (WorldRules.setup_arena; null: none).
@@ -929,6 +931,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		elite_rest = maxi(elite_rest - 1, 0)
 		if ambush != null:
 			ambush.step(self, players)
+		if roamers != null:
+			roamers.step(self, players)
 		if mark != null:
 			mark.step(self, players)
 		if procession != null:
@@ -1073,6 +1077,8 @@ func on_emptied() -> void:
 	_way_maps.clear()
 	if ambush != null:
 		ambush.emptied()
+	if roamers != null:
+		roamers.emptied()
 	if tomb != null:
 		tomb.emptied()
 	for h: HereticSim in heretics:
@@ -3440,7 +3446,7 @@ func roll_elite(id: int, c: Vector2i) -> bool:
 
 ## roll_elite for a heretic spawning now: an elite starts this map's rest, and one rolled during the rest comes as an ordinary one of its kind.
 func take_elite(id: int, c: Vector2i) -> bool:
-	if elite_rest > 0 or not roll_elite(id, c):
+	if elite_rest > 0 or roamers != null and roamers.claims(self) or not roll_elite(id, c):
 		return false
 	elite_rest = Config.HERETIC_ELITE_REST_TICKS
 	return true
@@ -3853,7 +3859,7 @@ func _march(h: HereticSim) -> void:
 	var dir: Vector2i = Movement.along(h.march, h.pos)
 	if dir == Vector2i.ZERO:
 		return
-	var next: Vector2 = Movement.step(data, h.pos, dir, Config.NET_TICK, heretic_speed(h))
+	var next: Vector2 = Movement.step(data, h.pos, dir, Config.NET_TICK, heretic_speed(h) * h.pace)
 	h.facing = Movement.facing_for(dir, h.facing)
 	if next == h.pos or not (Config.HERETIC_ENTERS_LIGHT or Combat.box_outside_light(data, safe, next)):
 		h.stuck += 1

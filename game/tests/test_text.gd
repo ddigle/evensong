@@ -452,6 +452,8 @@ func _check_fits() -> void:
 		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
 	var shop_inside: int = Config.HOTBAR_SLOTS * Hud.SLOT + (Config.HOTBAR_SLOTS - 1) * Hud.GAP - 2 * 3  # the shop panel's, 3 px in from its padding
 	check(UiText.width(ShopPanel.BUYS_TOO) <= shop_inside, "the merchant's line that he buys fits his panel: %d px" % UiText.width(ShopPanel.BUYS_TOO))
+	var dearest: int = Shop.offers().map(func(o: Shop.Offer) -> int: return str(o.price).length()).max()
+	check(Hud.SLOT + 2 + ShopPanel.COIN_SIZE + 4 * dearest <= ShopPanel.ENTRY_W and ShopPanel.COIN.size() == ShopPanel.COIN_SIZE, "the dearest price beside its coin fits its entry")
 	for which: StringName in Collection.benefits():
 		var need: int = Collection.needed_for(which)
 		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.counted_text(which, need)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
@@ -523,6 +525,7 @@ func _check_milestone_fits() -> void:
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.SEAL_HERE)
 	lines.append(NamesKo.CALL_EACH)
+	lines.append(NamesKo.PACK_ROAMS)
 	for n: int in range(2, 10):
 		lines.append(NamesKo.boss_grown(false, n, 1.0 + 0.8 * (n - 1)))
 		lines.append(NamesKo.boss_grown(true, n, 1.0 + 0.8 * (n - 1)))

@@ -28,10 +28,12 @@ func run() -> Array[String]:
 	_check_voices()
 	_check_settle()
 	_check_edits()
+	_check_purify()
 	_check_actions()
 	_check_shown()
 	_check_bag()
 	_check_kinds()
+	_check_pack()
 	_check_shield()
 	_check_skills()
 	_check_zones()
@@ -368,7 +370,7 @@ func _check_edits() -> void:
 	check_eq(edit_of(d, piece, c, WorldData.PLACEABLE_ASH_SHRINE), &"", "the generator's shrine: silent")
 	check_eq(edit_of(d, piece, c, WorldData.PLACEABLE_ASH_SHRINE_BROKEN), &"shrine_break", "a shrine breaks")
 	check_eq(edit_of(d, WorldData.Layer.CORRUPTION, c, 1), &"", "the corruption creeps: silent")
-	check_eq(edit_of(d, WorldData.Layer.CORRUPTION, c, 0), &"purify", "purified")
+	check_eq(edit_of(d, WorldData.Layer.CORRUPTION, c, 0), &"", "purified: heard as it brightens (_check_purify)")
 	var dry: Farming.Field = Farming.Field.new(1, 0, false)
 	check_eq(edit_of(d, field, c, dry.value()), &"plant", "a seed goes in")
 	check_eq(edit_of(d, field, c, Farming.Field.new(1, 0, true).value()), &"", "watered: the can's own sound")
@@ -381,6 +383,29 @@ func _check_edits() -> void:
 	check_eq(SfxEars.edit_event(d, dropped, 0), &"drop", "an item falls to the ground")
 	check_eq(SfxEars.edit_event(d, dropped, 1), &"", "the rest of one picked up: it lay there")
 	check_eq(SfxEars.edit_event(d, EditLog.WorldEdit.drop_remove(dropped.drop_id), 0), &"", "picked up: the bag's sound")
+
+
+## Purified ground is heard as it brightens: at once, a raised altar's as its ring of light comes by; cleared away it is silent.
+func _check_purify() -> void:
+	var view: PurifyView = PurifyView.new()
+	add_node(view)
+	view.auto_tick = false
+	forget()
+	view.flash([Vector2i(1, 0), Vector2i(2, 0)] as Array[Vector2i])
+	view.advance(1)
+	check_eq(count(&"purify"), 1, "two tiles at one moment: one sound")
+	forget()
+	view.flash([Vector2i(1, 1)] as Array[Vector2i])
+	view.wait_for(func(_c: Vector2i) -> int: return 20, 0)
+	view.advance(20)
+	check_eq(count(&"purify"), 0, "it waits for the ring: nothing yet")
+	view.advance(1)
+	check_eq(count(&"purify"), 1, "the ring is there: heard")
+	forget()
+	view.flash([Vector2i(1, 2)] as Array[Vector2i])
+	view.wait_for(func(_c: Vector2i) -> int: return 20, 0)
+	view.clear()
+	check(count(&"purify") == 0 and view.flashes.is_empty(), "another map: gone, unheard")
 
 
 func _check_actions() -> void:
@@ -556,6 +581,23 @@ func _check_kinds() -> void:
 	pv.sync(party)
 	check_eq(count(&"slam"), 0, "what happened on a hidden map")
 	pv.get_parent().queue_free()
+
+
+## An elite hound on its way growls now and then (Roamers.growls), and is heard from farther off than it is.
+func _check_pack() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 20))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(8, 10)), HereticSim.HOUND, true)
+	var none: Array[Player] = []
+	var view: CombatView = view_on(a, none)
+	h.pace = Config.ROAM_PACE
+	h.march = PackedVector2Array([C.feet(Vector2i(50, 10))])
+	watch(a, view, none, 2 * Config.ROAM_GROWL_TICKS)
+	check_eq(count(&"hound_growl"), 2, "a walking elite hound growls every %d ticks" % Config.ROAM_GROWL_TICKS)
+	h.march.clear()
+	watch(a, view, none, 2 * Config.ROAM_GROWL_TICKS)
+	check_eq(count(&"hound_growl"), 2, "standing it is silent")
+	view.get_parent().queue_free()
 
 
 ## A priest's shield: a blow it holds, the one that breaks it, the piercing arrow, running out, a poison's tick.

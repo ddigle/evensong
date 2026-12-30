@@ -347,7 +347,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 		return false
 	if mined and (not Walls.is_wall(data, edit.cell) or Walls.hits_at(data, edit.cell) > hits_before):
 		Feel.chip(self, edit.cell, false)
-	Sfx.edited(self, edit, was)  # 2-3: doors, building, trees, ore, fields, purifying
+	Sfx.edited(self, edit, was)  # 2-3: doors, building, trees, ore, fields
 	Debris3D.edited(self, edit, was)
 	BuriedRoom.edited(self, edit, was)
 	revision += 1

@@ -69,7 +69,7 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 		NetProtocol.Op.CHEST:
 			why = _chest(p, f)
 		NetProtocol.Op.ALTAR_PLACE:
-			why = AltarMove.place_refusal(p.data, AltarMove.place_rect(p.sim_position, f.cell), around.bodies, around.heretics)
+			why = AltarMove.place_refusal(p.data, AltarMove.place_rect(p.sim_position, f.cell), around.bodies, around.heretics, p.sim_position)
 		NetProtocol.Op.PRAY:
 			why = _pray(p, around)
 		NetProtocol.Op.CHANNEL:
@@ -162,7 +162,7 @@ static func _pickup(p: Player, c: Vector2i) -> String:
 	var why: String = WorldItems.pickup_check(p.data, p.sim_position, c)
 	if not why.is_empty():
 		return "" if why == WorldItems.WHY_NOTHING and (Tomb.sealed_at(p.data, c) or Tomb.spent_at(p.data, c)) else why
-	var plant: StringName = WorldItems.gatherable_at(p.data, c)
+	var plant: StringName = WorldItems.plant_to_take(p.data, p.class_id(), p.inventory, c)
 	if p.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG and not plant.is_empty():
 		return "" if p.inventory.room_for(plant, WorldItems.pick_grade(plant, p.class_id())) > 0 else WorldItems.WHY_FULL
 	var d: WorldData.Drop = WorldItems.drop_to_take(p.data, p.inventory, c)

@@ -120,6 +120,11 @@ static func is_hangul(code: int) -> bool:
 	return code >= HANGUL_FIRST and code <= HANGUL_LAST
 
 
+## Whether `code` is a letter of Hangul that stands alone, in no syllable (ㅋ, ㅏ; as a keyboard gives it, or as a text taken apart has it).
+static func is_lone_letter(code: int) -> bool:
+	return code >= 0x3131 and code <= 0x318E or code >= 0x1100 and code <= 0x11FF or code >= 0xA960 and code <= 0xA97F or code >= 0xD7B0 and code <= 0xD7FF
+
+
 ## R83: the file name (without its extension) of save name `name` (a normalized one): itself when plain ASCII, else UNICODE_STEM and its UTF-8
 ## bytes in hex.
 static func file_stem(name: String) -> String:
