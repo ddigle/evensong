@@ -362,9 +362,9 @@ func _clear() -> void:
 		n.free()
 
 
-func _blow(who: Node2D, amount: int, at: Vector2 = AT, poison: bool = false) -> void:
+func _blow(who: Node2D, amount: int, at: Vector2 = AT, poison: bool = false, head: int = Feel.FOE_HEAD_UP) -> void:
 	_feel._frame = -1  # as on a new frame (a few effects a frame)
-	Feel.foe_hit(who, at, amount, false, poison)
+	Feel.foe_hit(who, at, amount, false, poison, Feel.BODY_UP, head)
 
 
 ## As if `ms` went by: drawn once more, those that are over gone.
@@ -440,6 +440,32 @@ func _check_apart() -> void:
 		_later(100)
 		check(_covered() == 0 and _numbers()[-1].pushed == 0.0, "the foe behind is hit 250 ms after the one before it: apart after %d ms, the new one over its head" % (100 * (i + 1)))
 	_clear()
+	_check_sinks()
+
+
+## One that starts under the feet (Heretic._number_up below 0: the foe right before the player) sinks, and goes down out of the next one's way.
+func _check_sinks() -> void:
+	const UNDER: int = -16
+	_blow(_foe, 9, AT, false, UNDER)
+	_later(1)
+	var from: float = _numbers()[0].position.y
+	_later(300)
+	check(from >= AT.y - UNDER and _numbers()[0].position.y > from and _numbers()[0].position.y <= AT.y - UNDER + Config.NUMBER_SINK_PX, "it starts under his feet and sinks (%.0f, %.0f)" % [from, _numbers()[0].position.y])
+	_later(100)
+	_blow(_foe, 8, AT, false, UNDER)
+	for i: int in 3:
+		_later(80)
+		check(_covered() == 0 and _numbers()[0].position.y > _numbers()[1].position.y and _numbers()[1].pushed == 0.0, "the one before goes down a line, the new one starts at his feet")
+	_clear()
+	# one over another foe's head, on the way of one that sinks: each its own way
+	for first: bool in [true, false]:
+		for who: Node2D in ([_foe, _other] if first else [_other, _foe]) as Array[Node2D]:
+			_blow(who, 7, AT if who == _foe else AT + Vector2(0, 50), false, UNDER if who == _foe else Feel.FOE_HEAD_UP)
+			_later(60)
+		for i: int in 5:
+			_later(100)
+			check(_covered() == 0, "one that sinks and one that rises on one spot: apart after %d ms" % (100 * (i + 1)))
+		_clear()
 
 
 func _check_crowd() -> void:

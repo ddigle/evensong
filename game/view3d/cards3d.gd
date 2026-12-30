@@ -27,6 +27,7 @@ const BAR_ASIDE: float = 14.0
 const WAIST: float = 6.0
 const BAR_KEEP: float = 3.0
 const LOW_BAR_Y: int = 1
+const BAR_UNDER: float = LOW_BAR_Y + Heretic.BAR_SIZE.y + 1.0    # where it ends, with its edge
 ## Bars that would lie on each other stand in rows this far apart (px), and go to the next row so fast (px/s; to one farther off the faster,
 ## for the way lies over another's body); a bar's place is looked for so many times over.
 ## PROVISIONAL (by eye): the bar and a px between.
@@ -793,7 +794,7 @@ func _put_bar(c: Card, h: Heretic) -> void:
 		c.row = 0.0
 		c.row_now = INF
 		h.bar_up = 0.0
-		h.bar_under = 0.0
+		h.bar_under = BAR_UNDER if low else 0.0    # one not hurt yet has none, but his first blow's number goes there too
 
 
 ## Bars that would lie on each other, or a low one on a hurt foe who stands before its own, go into rows: the foremost foe's is the nearest to his own figure,
@@ -841,7 +842,7 @@ func _part_bars(delta: float) -> void:
 		if h.bar.position.y != at:
 			h.bar.position.y = at
 		h.bar_up = 0.0 if c.low else maxf(-by, 0.0)
-		h.bar_under = LOW_BAR_Y + maxf(c.row, 0.0) + Heretic.BAR_SIZE.y + 1.0 if c.low else 0.0
+		h.bar_under = BAR_UNDER + maxf(c.row, 0.0) if c.low else 0.0
 		if h.bar_up > 0.0:
 			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at - Vector2(0.0, h.bar_up)))
 

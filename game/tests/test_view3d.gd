@@ -339,13 +339,19 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 	var card: Cards3D.Card = view.cards._of[node]
 	for off: Vector2 in [Vector2(0, 2), Vector2(0, 22)] as Array[Vector2]:    # 22: where a knife stands to strike
 		check(absf(_bars_at(main, view, one, [off])[0] - _feet_of(view, card) - Cards3D.LOW_BAR_Y) < 0.01 and card.low, "under his feet, not over the player's face (%s)" % off)
+		check(-node._number_up() - UiText.LINE >= Cards3D.BAR_UNDER, "and under it his damage number starts (%d)" % node._number_up())
+	one[0].hp = one[0].max_hp()
+	_bars_at(main, view, one, [Vector2(0, 22)])
+	check(not node.bar.visible and node._number_up() < 0, "the first blow's too, when he has no bar yet")
+	one[0].hp = 1
+	_bars_at(main, view, one, [Vector2(0, 22)])
 	node._shown_key = -1
 	node.show_sim(one[0])
 	view.cards.follow(main.player.position)
 	check(node.bar.position.y > 0.0, "and stays there when he is shown anew")
 	for off: Vector2 in [Vector2(0, -6), Vector2(24, 2), Vector2(0, 28)] as Array[Vector2]:
 		_bars_at(main, view, one, [off])
-		check(not card.low and node.bar.position.y == node.bar_y(), "over his head where he does not hide the player (%s)" % off)
+		check(not card.low and node.bar.position.y == node.bar_y() and node._number_up() > 0, "over his head where he does not hide the player, the number too (%s)" % off)
 	var cam: MapCam = MapCam.now
 	for look: MapCam in [MapCam.LAND, MapCam.CAVE] as Array[MapCam]:    # the lower the camera looks, the farther he hides him
 		MapCam.now = look
@@ -360,6 +366,9 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 	var at: Array[float] = _bars_at(main, view, foes, places)
 	check(absf(minf(at[1], at[2]) - at[0] - Cards3D.BAR_ROW) < 0.01 and absf(maxf(at[1], at[2]) - at[0] - 2.0 * Cards3D.BAR_ROW) < 0.01,
 		"those behind him have a row each under his, not on him (%s)" % [at])
+	var lowest: int = 1 if at[1] > at[2] else 2
+	var third: Heretic = main.combat_views[main.current_map].heretics[foes[lowest].id]
+	check(absf(third.bar_under - Cards3D.BAR_UNDER - (view.cards._of[third] as Cards3D.Card).row) < 0.01 and (view.cards._of[third] as Cards3D.Card).row > 0.0, "a number starts under its own foe's row")
 	check(absf(absf(at[3] - at[4]) - Cards3D.BAR_ROW) < 0.01, "two on one place have theirs over each other (%s)" % [at])
 	places[0].x = 12.0
 	at = _bars_at(main, view, foes, places)
