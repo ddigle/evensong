@@ -1035,6 +1035,8 @@ func _check_requests() -> void:
 		check(all.size() == 4 and said == all + all, "%s thanks him in four ways, each before one comes again: %s" % [id, said])
 		for text: String in all:
 			_finished(text, "thanks")
+	for text: String in NamesKo.STRAW_FIRST + ([NamesKo.STRAW_BETTER, NamesKo.STRAW_WORSE] as Array[String]):
+		_finished(text, "the scarecrow")
 	_finished(NamesKo.VILLAGER_BAG_FULL, "a full bag")
 	_finished(NamesKo.VILLAGER_BAG_FULL_GIFT, "a full bag, with a gift")
 	for id: StringName in NamesKo.VILLAGER_TALES:

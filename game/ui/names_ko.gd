@@ -2767,6 +2767,15 @@ const VILLAGER_MARKS: Dictionary[StringName, String] = {
 	&"smith": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있답니다. 그자의 결정을 가져오시면 은화 {money}닢 드리지요.",
 	&"innkeeper": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있대요. 그 결정을 가져다주시면 은화 {money}닢 드릴게요.",
 }
+## The farmer to who tries a weapon on his scarecrow (StrawWord): the first time in a day (in this order, then the one heard longest ago), and the once that
+## another weapon of the same kind did more, or less, than the one before it. PROVISIONAL words.
+const STRAW_FIRST: Array[String] = [
+	"지푸라기가 튀는 걸 보니 제법 아프겠는데요. 더 쳐 보셔도 돼요.",
+	"또 시험하러 오셨어요? 그 친구는 맞는 게 일이니 걱정 마세요.",
+	"짚은 얼마든지 다시 묶으면 되니까 마음껏 해 보세요.",
+]
+const STRAW_BETTER: String = "아까 것보다 훨씬 매섭네요. 그걸로 하세요."
+const STRAW_WORSE: String = "번갈아 쳐 보시는군요. 저라면 아까 걸 들겠어요."
 const VILLAGER_THANKS: Dictionary[StringName, Array] = {
 	&"farmer": ["아이고, 고맙습니다. 덕분에 오늘 일을 마치겠네요.", "제가 구하러 다녔으면 밭을 하루 비웠을 거예요. 정말 고맙습니다.",
 		"이렇게 빨리 구해 오시다니요. 여기 은화 받으세요.", "이제 마음 놓고 괭이를 잡겠어요. 고맙습니다."],
