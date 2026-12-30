@@ -131,6 +131,12 @@ static func struck(data: WorldData, feet: Vector2, class_id: String, target: Vec
 ## break within `radius` px, nothing built, nothing that holds a torch. All of it one strike, so that the buried room falls in once.
 static func quake(data: WorldData, feet: Vector2, radius: float, class_id: String, inv: Inventory) -> Result:
 	var r: Result = Result.new()
+	_break(data, quaked(data, feet, radius), class_id, inv, r)
+	return r
+
+
+## The tiles of rock such a slam covers, too hard for him or not.
+static func quaked(data: WorldData, feet: Vector2, radius: float) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var lo: Vector2i = Vector2i(((feet - Vector2(radius, radius)) / Config.TILE).floor())
 	var hi: Vector2i = Vector2i(((feet + Vector2(radius, radius)) / Config.TILE).floor())
@@ -141,8 +147,7 @@ static func quake(data: WorldData, feet: Vector2, radius: float, class_id: Strin
 			if data.in_bounds(c) and Walls.is_natural(data, c) and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE \
 					and feet.distance_to(feet.clamp(from, from + Vector2(Config.TILE, Config.TILE))) <= radius:
 				cells.append(c)
-	_break(data, cells, class_id, inv, r)
-	return r
+	return cells
 
 
 ## One blow of a player of `class_id` on each of `cells`: what it does goes into `r`.

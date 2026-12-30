@@ -1021,6 +1021,43 @@ func _check_dug() -> void:
 		check(told[0].size() >= 1 and told[1].size() >= 1 and not told[0].has(false) and not told[1].has(false), "delay %d: what his swings struck is his (%s)" % [delay, told])
 		check(told[2].size() >= 1 and not told[2].has(true), "delay %d: what the host's struck is not (%s)" % [delay, told[2]])
 		_free_rig(r)
+	for boon: bool in [true, false] as Array[bool]:
+		await _check_slam_dug(boon)
+
+
+## So with the rock round a miner's ground slam, which it strikes only with his page's benefit (Collection.boon).
+func _check_slam_dug(boon: bool) -> void:
+	var r: Rig = _rig("paladin")
+	r.delay = 8
+	await await_frames(1)
+	var c: Client = _join(r, 101, "miner", spot(r))
+	var at: Vector2i = Aim.feet_cell(spot(r))
+	var walls: Array[Vector2i] = [at + Vector2i(-2, 0), at + Vector2i(2, 0)]
+	for w: Vector2i in walls:
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, w, Walls.pack(Walls.KIND_ROCK, 0)), Config.MAP_SURFACE)
+	for d: WorldData in [r.surface.data, c.surface.data] as Array[WorldData]:
+		if d.collection == null:
+			d.collection = Collection.new()
+		for i: int in Collection.page_rows("miner") if boon else PackedInt32Array():
+			d.collection.register(Collection.id_at(i))
+	_tick(r, 24)
+	check_eq(Collection.boon(c.s.local.player), boon, "slam: whether the guest has the benefit")
+	var act: NetBot.Action = NetBot.Action.new()
+	act.mouse = spot(r) + Vector2(0, 40)
+	act.aiming = true
+	act.skill = true  # key 1
+	c.action = act
+	_tick(r)
+	c.action = NetBot.Action.new()
+	var told: Array[bool] = []
+	for t: int in 90:
+		var was: Array[int] = [c.surface.data.get_value(WorldData.Layer.WALL, walls[0]), c.surface.data.get_value(WorldData.Layer.WALL, walls[1])]
+		_tick(r)
+		for i: int in walls.size():
+			if c.surface.data.get_value(WorldData.Layer.WALL, walls[i]) != was[i]:
+				told.append(c.s.client.dug(walls[i]))
+	check_eq(told, [true, true] as Array[bool] if boon else [] as Array[bool], "slam: the rock it struck is his, without the benefit it strikes none")
+	_free_rig(r)
 
 
 ## A client's arrows alone kill a heretic: every hit is its own, the shot events reach it (let go, stopped
