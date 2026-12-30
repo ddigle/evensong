@@ -1,0 +1,5 @@
+script|film.gd|--seed=8 --class=cleric --test-choice --test-no-spawns --test-no-creatures --weather=clear --time=9000 --looks=0,2
+script|film.gd|--seed=8 --class=herbalist --test-choice --test-no-spawns --test-no-creatures --weather=clear --time=9000 --looks=0,1,2
+script|film.gd|--seed=8 --class=paladin --test-choice --test-no-spawns --test-no-creatures --weather=clear --time=9000 --looks=2
+script|film.gd|--seed=8 --class=archer --test-choice --test-no-spawns --test-no-creatures --weather=clear --time=9000 --looks=2
+script|film.gd|--seed=8 --class=miner --test-choice --test-no-spawns --test-no-creatures --weather=clear --time=9000 --looks=2

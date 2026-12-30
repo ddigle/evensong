@@ -96,6 +96,15 @@ func at(p: Vector2, up: float = 0.0) -> Vector3:
 	return Vector3(p.x * PX, height(p) + up * PX, p.y / A * PX)
 
 
+## How the ground lies at world px `p`, looked at `px` to each side: x and z along it, as long as one unit is.
+func lies(p: Vector2, px: float) -> Basis:
+	if _w == 0 or not Rect2(origin, size).grow(FADE_PX).has_point(p):
+		return Basis.IDENTITY
+	var x: Vector3 = (at(p + Vector2(px, 0.0)) - at(p - Vector2(px, 0.0))).normalized()
+	var z: Vector3 = (at(p + Vector2(0.0, px)) - at(p - Vector2(0.0, px))).normalized()
+	return Basis(x, z.cross(x).normalized(), z)
+
+
 ## at() for what stands there for good: on the ground itself, whatever lies over it now.
 func rest(p: Vector2, up: float = 0.0) -> Vector3:
 	return Vector3(p.x * PX, bed(p) + up * PX, p.y / A * PX)

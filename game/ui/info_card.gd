@@ -532,8 +532,6 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		var have: int = Crafting.have_input(inv, i, chests)
 		var color: Color = UiText.INK if have >= i.count else BAD
 		var says: PackedStringArray = _material(inv, i, chests)
-		if i.spares and have >= i.count:
-			says[0] = NamesKo.CRYSTALS_GO % NamesKo.crystals(Element.spare(inv, i.count))  # which go, as the tomb itself says
 		block.append([says[0], color])
 		if says.size() > 1:
 			c.blocks.append(block)
@@ -550,7 +548,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if r.moves() and why.is_empty():
 		c.line(NamesKo.move_costs(r))
 	if why.is_empty():
-		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "bury" if r.tomb else "day" if r.day else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
+		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "day" if r.tomb or r.day else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
