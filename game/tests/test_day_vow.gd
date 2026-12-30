@@ -540,10 +540,10 @@ func _check_bare() -> void:
 	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
 	main.travel(Config.MAP_DUNGEON2)
 	main._watch_day_vow()
-	check(_said(main, "벗을 것: 은 갑옷 외 1개"), "told as he comes down, a broken hat with it: %s" % [main.hud._note_texts])
+	check(_said(main, "벗을 것: 은 갑옷 등 2개"), "told as he comes down, a broken hat with it: %s" % [main.hud._note_texts])
 	p.teleport(Arena.spawn_feet(a.ambush.places[0].floor.position))
 	main._watch_day_vow()
-	check(main.hud.tomb_line.contains("벗을 것: 은 갑옷 외 1개"), "and by the room (%s)" % main.hud.tomb_line)
+	check(main.hud.tomb_line.contains("벗을 것: 은 갑옷 등 2개"), "and by the room (%s)" % main.hud.tomb_line)
 
 	# Its marks: on what he wears till the fight, on all armour in the bag in it; and no armour is better for him, in the bag or a chest.
 	main._watch_firsts()

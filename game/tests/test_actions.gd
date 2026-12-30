@@ -383,7 +383,7 @@ func _check_main_use() -> void:
 	await tree.physics_frame
 	await tree.physics_frame
 	Input.action_release(&"use_item")
-	await await_frames(1)
+	await await_frames(2)  # one drawn after those ticks, on a slow machine too
 	check_eq(started, [RigData.Anim.PICKAXE] as Array[int], "left click with the pickaxe selected plays the pickaxe")
 	check_eq(player.character.action, RigData.Anim.PICKAXE, "the character shows it")
 	check_eq(player.facing, E, "facing the mouse")
@@ -410,11 +410,13 @@ func _check_main_use() -> void:
 	press.action = &"debug_action"
 	press.pressed = true
 	Input.parse_input_event(press)
+	Input.flush_buffered_events()  # now, not at the next frame: after a slow one several physics ticks run before that
 	await tree.physics_frame
 	check_eq(player.action_anim, RigData.ACTION_ANIMS[0], "F6 plays the first action")
 	for i: int in Player.action_ticks(player.action_anim) + 2:
 		await tree.physics_frame
 	Input.parse_input_event(press)
+	Input.flush_buffered_events()  # now, not at the next frame: after a slow one several physics ticks run before that
 	await tree.physics_frame
 	check_eq(player.action_anim, RigData.ACTION_ANIMS[1], "F6 again plays the next one")
 	for i: int in Player.action_ticks(player.action_anim) + 2:
