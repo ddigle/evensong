@@ -346,7 +346,7 @@ func _check_refusals() -> void:
 	# Staggered.
 	p.take_hit(5)
 	check(p.vitals.staggered(), "setup: staggered")
-	_refused(p, Skills.Slot.IDENTITY, Skills.WHY_BUSY, "staggered")
+	_held(p, Skills.Slot.IDENTITY, "staggered")
 	for t4: int in 60:
 		tick(p)
 	# Carrying the altar.

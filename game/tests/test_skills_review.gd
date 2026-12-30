@@ -187,6 +187,78 @@ func _check_input_buffer() -> void:
 	check(dashed, "Space late in the cooldown dashes as it ends")
 	_check_buffered_for_then()
 	_check_waits_out()
+	_check_reeling()
+
+
+## Space, a skill's key and a drink pressed at any tick of a stagger start on the tick it is over; what was pressed before the blow does not.
+func _check_reeling() -> void:
+	var p: Player = _mk(_open_world(), "paladin", Vector2(160, 160))
+	p.inventory.add(&"sword", 1)
+	p.inventory.add(HEALING, 9)
+	p.gear_on = false
+	var why: PackedStringArray = []
+	p.skill_refused.connect(func(_slot: int, _id: StringName, w: String) -> void: why.append(w))
+	var press: Callable = func(what: String) -> void:
+		if what == "Space":
+			p.begin_tick()
+			p.step_frame(p.make_frame(Vector2i(1, 0), p.sim_position + Vector2(20, 0), true, false, false, true), 1.0 / 60.0)
+		elif what == "a skill's key":
+			_key(p, Skills.Slot.WEAPON, p.sim_position + Vector2(20, 0))
+		else:
+			_click(p)
+	var ready: Callable = func(what: String) -> void:
+		p.clear_input_buffer()
+		for i: int in 120:
+			_stand(p)
+		p.skills.cooldowns.fill(0)
+		p.vitals.stamina = Config.STAMINA_MAX
+		p.vitals.hp = 50
+		p.vitals.invuln_ticks = 0
+		p.inventory.select(1 if what == "a drink" else 0)
+		why.clear()
+	var goes: Callable = func() -> int:
+		for i: int in Config.HURT_TICKS + 20:
+			if _stand_buffered(p) & (PlayerSim.STARTED | PlayerSim.DASHED):
+				return i
+		return -1
+	for what: String in ["Space", "a skill's key", "a drink"]:
+		for at: int in [0, 1, 5, 9, Config.HURT_TICKS - 1]:
+			ready.call(what)
+			p.take_hit(5)
+			for i: int in at:
+				_stand_buffered(p)
+			check_eq(p.vitals.hurt_ticks, Config.HURT_TICKS - at, "setup: reeling, %d ticks in" % at)
+			press.call(what)
+			var kept: bool = what != "Space" or Config.HURT_TICKS - at <= Config.REEL_DASH_TICKS
+			check_eq(goes.call(), Config.HURT_TICKS - at - 1 if kept else -1, "%s %d ticks into a stagger: on the tick he stands" % [what, at])
+			check(why.is_empty(), "%s: nothing refused (%s)" % [what, why])
+		ready.call(what)
+		if what == "Space":
+			p.vitals.dash_cooldown = 10
+		else:
+			p.inventory.select(0)
+			_click(p)
+			for i: int in 5:
+				_stand(p)
+			p.inventory.select(1 if what == "a drink" else 0)
+		press.call(what)
+		p.vitals.invuln_ticks = 0
+		p.take_hit(5)
+		check(p.vitals.staggered(), "setup: struck while %s waits" % what)
+		check_eq(goes.call(), -1, "%s pressed before the blow: gone" % what)
+	ready.call("Space")
+	p.take_hit(5)
+	press.call("a skill's key")
+	check_eq(p.waiting_skill(), Skills.Slot.WEAPON, "the HUD marks the slot while he reels")
+	press.call("Space")
+	check_eq(goes.call(), Config.HURT_TICKS - 2, "a key and then Space: up he gets")
+	check(p.vitals.dashing() and p.action_skill.is_empty(), "and dashes")
+	check_eq(goes.call(), -1, "and the key is gone")
+	ready.call("Space")
+	p.vitals.stamina = 0
+	p.take_hit(5)
+	press.call("Space")
+	check_eq(goes.call(), -1, "Space without the stamina for it: nothing, then or later")
 
 
 ## A skill's key that only the action playing keeps from starting waits till that is over, whenever it was pressed; what is refused for another reason
