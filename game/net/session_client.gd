@@ -1089,6 +1089,7 @@ func _combat_on(map: int, w: GameWorld) -> void:
 	if combat == null:
 		combat = NetCombat.new()
 	combat.reset(map, w.data)
+	Feel.guess = combat.struck_from
 	_keep_calls()  # format-29
 	combat.local_slot = s.local.slot if s.local != null else -1
 	if combat_view != null and is_instance_valid(combat_view):
@@ -1112,6 +1113,7 @@ func drop_combat() -> void:
 		combat.clear_pools()  # 2-4a: the pools went with them, and the shrines stand as they were
 		ash_hp = combat.ash_hp
 	combat = null
+	Feel.guess = Callable()
 
 
 ## IMPL: the tick the combat was last drawn at, and the most ticks one drawing counts after a long stall.
