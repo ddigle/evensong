@@ -627,13 +627,13 @@ func _check_skills_message_codec() -> void:
 ## v29: the CHOOSE request (op 23): u8 map, u8 the choice (0 none, 1..3). A packet that is not its size, names no map or a choice past 3 is refused.
 func _check_choose_codec() -> void:
 	var op: int = NetProtocol.Op.CHOOSE
-	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [23, "choose", 2, 28],
-		"CHOOSE is request 23, of 28 (HAND, SWAP, STOW and SUIT came after it): its map and the choice (2 B)")
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [23, "choose", 2, 29],
+		"CHOOSE is request 23, of 29 (HAND, SWAP, STOW, SUIT and LAMP came after it): its map and the choice (2 B)")
 	check(NetProtocol.op_has_map(op), "it names its map")
 	# A request is its number on the wire: the names in their order, a new one at the end only.
 	check_eq(NetProtocol.OP_NAMES, PackedStringArray(["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel", "altar_lift",
-		"altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose", "hand", "swap", "stow", "suit"]),
-		"the requests in the order of their numbers: v28's 23 where they were, CHOOSE, HAND, SWAP, STOW and SUIT after them")
+		"altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose", "hand", "swap", "stow", "suit", "lamp"]),
+		"the requests in the order of their numbers: v28's 23 where they were, CHOOSE, HAND, SWAP, STOW, SUIT and LAMP after them")
 	var keys: PackedStringArray = []
 	for key: String in NetProtocol.Op.keys():
 		keys.append(key.to_lower())
@@ -668,7 +668,7 @@ func _check_choose_codec() -> void:
 		check(not NetProtocol.decode_inputs(b).ok, "a CHOOSE of %d is refused (the whole packet)" % past)
 	var none_such: PackedByteArray = good.duplicate()
 	none_such[at - 1] = NetProtocol.Op.size()
-	check(not NetProtocol.decode_inputs(none_such).ok, "request 26 is none yet")
+	check(not NetProtocol.decode_inputs(none_such).ok, "request %d is none yet" % NetProtocol.Op.size())
 
 
 ## v29: the HAND request (a villager's request handed over): request 24, 3 B: its map, the villager's place in VillagerTalk.IDS, the

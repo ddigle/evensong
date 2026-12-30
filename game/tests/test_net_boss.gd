@@ -443,12 +443,12 @@ func _check_world_codec() -> void:
 	hand.defeat_boss2()
 	var hour: DayClock = DayClock.new()
 	hour.set_ticks(0x1234)
-	var saint_only: PackedByteArray = PackedByteArray([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+	var saint_only: PackedByteArray = PackedByteArray([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 	check_eq(NetProtocol.encode_world(hand, 0x0A0B0C0D, hour, 0), saint_only,
-		"review: tier 1, the saint alone, nobody called, tick 0x0A0B0C0D, clock 0x1234, the first day with nothing of it: these 32 bytes")
+		"review: tier 1, the saint alone, nobody called, tick 0x0A0B0C0D, clock 0x1234, the first day with nothing of it: these 34 bytes")
 	var read: NetProtocol.WorldState = NetProtocol.decode_world(saint_only)
 	check(read.ok and read.tier == 1 and read.saint_defeated and not read.defeated and read.tick == 0x0A0B0C0D and read.clock == 0x1234 and not read.pinned,
-		"review: and those 32 bytes read as that")
+		"review: and those 34 bytes read as that")
 	_check_world_bosses(saint_only)
 	# format-29: the day's cells, every one with a value of its own: day 0x01020304, begun at tier 1, the farmer and the smith served (bits 0
 	# and 2), the innkeeper's 7 favours and the miller's 255 (the farmer's and the smith's 0 between them), the first road repaid to its place
@@ -544,10 +544,10 @@ func _check_world_codec() -> void:
 	every.encode_u16(NetProtocol.WORLD_SERVED_AT, (1 << VillagerTalk.IDS.size()) - 1)
 	check(NetProtocol.decode_world(every).ok, "(all four served is taken)")
 	var five: PackedByteArray = lived.slice(0, at_m)
-	five.append_array(PackedByteArray([5, 1, 1, 1, 1, 1, 0, 0, 0, 0]))
+	five.append_array(PackedByteArray([5, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]))
 	check(five.size() == NetProtocol.world_size(0, 5) and not NetProtocol.decode_world(five).ok, "format-29: a fifth villager's favours are refused")
 	var ends_0: PackedByteArray = lived.slice(0, at_m)
-	ends_0.append_array(PackedByteArray([2, 3, 0, 0, 0, 0, 0]))
+	ends_0.append_array(PackedByteArray([2, 3, 0, 0, 0, 0, 0, 0, 0]))
 	check(ends_0.size() == NetProtocol.world_size(0, 2) and not NetProtocol.decode_world(ends_0).ok, "format-29: a favours' list ending in 0 is refused")
 	ends_0[ends_0.size() - 1 - NetProtocol.WORLD_TAIL_SIZE] = 1
 	check(NetProtocol.decode_world(ends_0).ok, "(ending in 1 it is taken)")
@@ -586,8 +586,8 @@ func _check_world_bosses(plain: PackedByteArray) -> void:
 	check_eq([p.paid_by(0), p.paid_by(1), p.paid_by(2), p.paid_by(3), p.paid_by(-1)], [0x09, 0x1F, 0x04, 0, 0], "who paid for whose call")
 	var hour: DayClock = DayClock.new()
 	hour.set_ticks(0x1234)
-	var hand: PackedByteArray = PackedByteArray([0, 4, 0, 0x09, 0, 1, 0x1F, 0, 1, 0x04, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-	check_eq(NetProtocol.encode_world(p, 0x0A0B0C0D, hour, 0x06), hand, "format-29: the bosses' cells, every one its own: these 32 bytes")
+	var hand: PackedByteArray = PackedByteArray([0, 4, 0, 0x09, 0, 1, 0x1F, 0, 1, 0x04, 0, 0x0D, 0x0C, 0x0B, 0x0A, 0x34, 0x12, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+	check_eq(NetProtocol.encode_world(p, 0x0A0B0C0D, hour, 0x06), hand, "format-29: the bosses' cells, every one its own: these 34 bytes")
 	var w: NetProtocol.WorldState = NetProtocol.decode_world(hand)
 	check(w.ok and w.third_defeated and not w.defeated and not w.saint_defeated and w.called == 0x06 and w.paid == PackedInt32Array([0x09, 0x1F, 0x04])
 		and w.tick == 0x0A0B0C0D and w.clock == 0x1234, "and those bytes read as that")
