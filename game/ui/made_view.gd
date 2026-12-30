@@ -1,0 +1,182 @@
+class_name MadeView
+extends Control
+## View only (docs/design/gear.md 발굴 "만드는 것이 보인다"): what is made hops off its row in the crafting window and lands in the slot of the bag it went
+## to, and the row answers as its station does: sparks at the anvil, chips at the workbench, steam over food. Over every window: an open one darkens the
+## world, so nothing of it would be seen out there. Told by the bag, as the sound is (Hud._sounds), so it is the same in a session, once the host has made it.
+
+## PROVISIONAL (by eye), all of it. The flight: how long (ms), how high its hop (px), how long the slot stays lit after it, a piece of gear's the longer.
+const FLY_MS: int = 380
+const HOP_PX: float = 22.0
+const LAND_MS: int = 260
+const LAND_GEAR_MS: int = 520
+const STEP_MS: float = 50.0
+## What flies off the row at once: how many, how long (ms).
+const SPECKS: int = 9
+const SPECK_MS: int = 460
+## The answers: how fast they fly (px/s), what pulls them down (px/s2, below 0: they rise), how wide about straight up (radians), their colour and, with
+## a second, that of every other one.
+const SPARKS: Dictionary = {"speed": 95.0, "pull": 260.0, "wide": 1.3, "colours": [Color(1.0, 0.62, 0.22), Color(1.0, 0.86, 0.5)]}
+const CHIPS: Dictionary = {"speed": 70.0, "pull": 280.0, "wide": 1.2, "colours": [Color(0.72, 0.52, 0.32), Color(0.5, 0.35, 0.22)]}
+const GRIT: Dictionary = {"speed": 65.0, "pull": 300.0, "wide": 1.2, "colours": [Color(0.66, 0.63, 0.6), Color(0.45, 0.42, 0.42)]}
+const STEAM: Dictionary = {"speed": 26.0, "pull": -30.0, "wide": 0.5, "colours": [Color(0.93, 0.91, 0.86, 0.6)]}
+const BUBBLES: Dictionary = {"speed": 38.0, "pull": -20.0, "wide": 0.7}
+const LIGHTS: Dictionary = {"speed": 44.0, "pull": -10.0, "wide": 1.5}
+const GOLD: Color = Color(1.0, 0.82, 0.42)
+## What the workbench and the hand make of stone.
+const OF_STONE: Array[StringName] = [&"stone_wall", &"stone_floor", &"magic_circle", &"axe"]
+
+
+class Flight:
+	extends RefCounted
+	var what: StringName
+	var from: Vector2
+	var to: Vector2
+	var gear: bool = false
+	var age: float = 0.0  # ms
+
+	func lands() -> float:
+		return age - FLY_MS
+
+	func over() -> bool:
+		return lands() >= (LAND_GEAR_MS if gear else LAND_MS)
+
+
+class Speck:
+	extends RefCounted
+	var at: Vector2
+	var way: Vector2
+	var pull: float
+	var colour: Color
+	var big: bool
+	var age: float = 0.0  # ms
+
+
+var flights: Array[Flight] = []
+var specks: Array[Speck] = []
+
+
+func _init() -> void:
+	name = &"Made"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_process(false)
+
+
+## What was made at a station of `kind` as the bag went from `before` to `after` (item -> count; &"": nothing of that station's, be it picked up, given or
+## paid while its window was open). At the circle it is the piece that has the element now.
+static func made_at(kind: StringName, before: Dictionary[StringName, int], after: Dictionary[StringName, int]) -> StringName:
+	for id: StringName in after:
+		if after[id] <= before.get(id, 0):
+			continue
+		if Crafting.recipes().any(func(r: Crafting.Recipe) -> bool: return r.station == kind and r.output == id and not r.is_repair()):
+			return id
+	return &""
+
+
+## How the row of `made` answers at a station of `kind`: one of the consts above, with its "colours".
+static func answer(kind: StringName, made: StringName) -> Dictionary:
+	if Potions.is_food(made):
+		return STEAM
+	match kind:
+		Crafting.ANVIL:
+			return SPARKS
+		Crafting.ALCHEMY:
+			return _in(BUBBLES, Glints3D.SPLASHES[Potions.effect_of(made)] if Potions.effect_of(made) >= 0 else GOLD)
+		Crafting.CIRCLE:
+			var element: StringName = Element.of(made) if not Element.of(made).is_empty() else _dust_of(made)
+			return _in(LIGHTS, Feel.SPARK_ELEMENT[Element.ALL.find(element)] if Element.ALL.has(element) else GOLD)
+		Crafting.RELIC:
+			return _in(LIGHTS, GOLD)
+	return GRIT if OF_STONE.has(made) else CHIPS
+
+
+static func _in(how: Dictionary, colour: Color) -> Dictionary:
+	var out: Dictionary = how.duplicate()
+	out["colours"] = [colour, colour.lerp(Color.WHITE, 0.4)]
+	return out
+
+
+static func _dust_of(made: StringName) -> StringName:
+	for element: StringName in Element.ALL:
+		if String(made).ends_with(String(element)):
+			return element
+	return &""
+
+
+## `made` flies from the middle of the slot at `from` to that of the one at `to` (their corners, view px), and its row answers as at `kind`. One press makes
+## one flight, however many it makes: while one of a kind is on its way no other sets out (a batch asked of a session's host comes bit by bit).
+func show_made(kind: StringName, made: StringName, from: Vector2i, to: Vector2i) -> void:
+	if flights.any(func(f: Flight) -> bool: return f.what == made and f.lands() < 0.0):
+		return
+	var half: Vector2 = Vector2(Hud.SLOT, Hud.SLOT) / 2.0
+	var f: Flight = Flight.new()
+	f.what = made
+	f.from = Vector2(from) + half
+	f.to = Vector2(to) + half
+	f.gear = Gear.max_durability(made) > 0
+	flights.append(f)
+	var how: Dictionary = answer(kind, made)
+	var colours: Array = how["colours"]
+	var speed: float = how["speed"]
+	var wide: float = how["wide"]
+	for i: int in SPECKS:
+		var s: Speck = Speck.new()
+		s.at = f.from
+		# spread evenly, and not all as fast: no two the same, and the same each time
+		s.way = Vector2.UP.rotated(wide * (2.0 * (i + 0.5) / SPECKS - 1.0)) * speed * (0.6 + 0.2 * ((i * 5) % 3))
+		s.pull = how["pull"]
+		s.colour = colours[i % colours.size()]
+		s.big = i % 2 == 0
+		specks.append(s)
+	set_process(true)
+	queue_redraw()
+
+
+## Whatever is on its way is gone: the window closed.
+func clear() -> void:
+	flights.clear()
+	specks.clear()
+	set_process(false)
+	queue_redraw()
+
+
+## A frame that took long (what is made may load its picture in it) skips none of it.
+func _process(delta: float) -> void:
+	step(minf(delta * 1000.0, STEP_MS))
+
+
+func step(ms: float) -> void:
+	for f: Flight in flights:
+		f.age += ms
+	for s: Speck in specks:
+		s.age += ms
+		s.at += s.way * ms / 1000.0
+		s.way.y += s.pull * ms / 1000.0
+	flights = flights.filter(func(f: Flight) -> bool: return not f.over())
+	specks = specks.filter(func(s: Speck) -> bool: return s.age < SPECK_MS)
+	if flights.is_empty() and specks.is_empty():
+		set_process(false)
+	queue_redraw()
+
+
+## Where flight `f` is now (the middle of its picture).
+static func place(f: Flight) -> Vector2:
+	var t: float = clampf(f.age / FLY_MS, 0.0, 1.0)
+	var way: float = t * t * (3.0 - 2.0 * t)
+	return f.from.lerp(f.to, way) - Vector2(0.0, HOP_PX * sin(t * PI))
+
+
+func _draw() -> void:
+	for s: Speck in specks:
+		var left: float = 1.0 - s.age / SPECK_MS
+		draw_rect(Rect2(s.at.round(), Vector2(2, 2) if s.big else Vector2.ONE), Color(s.colour, s.colour.a * minf(left * 2.0, 1.0)))
+	for f: Flight in flights:
+		if f.lands() < 0.0:
+			var tex: Texture2D = ItemIcons.texture_for(f.what)
+			if tex != null:
+				draw_texture(tex, (place(f) - tex.get_size() / 2.0).round())
+			continue
+		var left: float = 1.0 - f.lands() / (LAND_GEAR_MS if f.gear else LAND_MS)
+		var slot: Rect2 = Rect2(f.to - Vector2(Hud.SLOT, Hud.SLOT) / 2.0, Vector2(Hud.SLOT, Hud.SLOT))
+		draw_rect(slot, Color(Hud.SELECT, 0.45 * left * left))
+		draw_rect(slot.grow(roundf((4.0 if f.gear else 2.0) * (1.0 - left)) + 0.5), Color(Hud.SELECT, left), false, 1.0)

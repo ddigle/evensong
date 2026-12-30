@@ -246,6 +246,8 @@ var collection: CollectionPanel
 var choice: ChoicePanel
 ## 2-3: the card of the hovered or selected thing (over every panel), where the mouse last moved to (view px), what the panels had selected.
 var card: InfoCard
+## What is made, on its way from its row to its slot: over every window.
+var made: MadeView
 ## What the card says while no panel is open (Main.read_table; null: nothing).
 var board: InfoCard.Content
 var worn: WornPanel
@@ -336,6 +338,8 @@ var _prompt_told: Dictionary[String, bool] = {}
 var _snd_items: Dictionary[StringName, int] = {}
 ## What is worn off all the gear of that bag.
 var _snd_gone: int = 0
+## What each of its slots holds, as a number: where what came lies (_show_made).
+var _snd_slots: PackedInt64Array = []
 var _snd_bag: Inventory = null
 var _snd_worn: Array[StringName] = []
 var _snd_worn_plain: Array[StringName] = []
@@ -384,6 +388,8 @@ func _init() -> void:
 	add_child(choice)
 	card = InfoCard.new()
 	add_child(card)
+	made = MadeView.new()
+	add_child(made)
 
 
 func _ready() -> void:
@@ -1321,9 +1327,13 @@ func _sounds() -> void:
 		_snd_panel = panel
 	if inventory == null:
 		return
+	if not crafting.is_open() and made.is_processing():
+		made.clear()
 	var items: Dictionary[StringName, int] = {}
+	var slots: PackedInt64Array = []
 	for i: int in inventory.size():
 		var s: ItemStack = inventory.stack_at(i)
+		slots.append(hash(s.id) * 1000 + s.count if s != null else 0)
 		if s != null:
 			items[s.id] = items.get(s.id, 0) + s.count
 	var on: Array[StringName] = []
@@ -1345,6 +1355,8 @@ func _sounds() -> void:
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
 			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+			if crafting.is_open():
+				_show_made(items, slots, on)
 		elif gone < _snd_gone and crafting.is_open():  # mended out of a chest alone: nothing left the bag
 			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind))
 	bag_paid = false
@@ -1353,7 +1365,32 @@ func _sounds() -> void:
 	_snd_worn = on
 	_snd_worn_plain = on_plain
 	_snd_items = items
+	_snd_slots = slots
 	_snd_gone = gone
+
+
+## What the bag has more of since the last look, now `items` (item -> count) in `slots` (what each holds, as a number) and `on` him, was made at the open
+## station: it flies from its row to the slot it went to (MadeView), what he wears to the armour slot.
+func _show_made(items: Dictionary[StringName, int], slots: PackedInt64Array, on: Array[StringName]) -> void:
+	var kind: StringName = crafting.station.kind
+	var what: StringName = MadeView.made_at(kind, _snd_items, items)
+	var to: Vector2i = Vector2i(-1, -1)
+	if what.is_empty() and kind == Crafting.CIRCLE:
+		for id: StringName in on:
+			if not Element.of(id).is_empty() and not _snd_worn.has(id):
+				what = id
+				to = armor_slot_origin(inventory.hotbar_size, view_size())
+	else:
+		for i: int in slots.size():
+			var s: ItemStack = inventory.stack_at(i)
+			if to.x < 0 and s != null and s.id == what and (i >= _snd_slots.size() or slots[i] != _snd_slots[i]):
+				to = slot_origin(i, inventory.hotbar_size, view_size())
+	var makes: Callable = func(r: Crafting.Recipe) -> bool: return r.output == what and not r.is_repair()
+	var row: int = crafting.selected  # the one pressed (Main.craft_row); in a session he may be on another by the time it is made
+	if row >= crafting.recipes.size() or not makes.call(crafting.recipes[row]):
+		row = crafting.recipes.find_custom(makes)
+	if to.x >= 0 and crafting.in_view(row):
+		made.show_made(kind, what, crafting.output_slot(row), to)
 
 
 ## 2-1a: the prompt and the held item's name above the hotbar (not while the inventory grid is open), the notes at the top right.
