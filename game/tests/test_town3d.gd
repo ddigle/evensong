@@ -154,6 +154,25 @@ func _check_north() -> void:
 	check_eq(m.get_shader_parameter(&"north"), 1.0, "and still a step back in")
 	t.seen_from(Vector3(x, 0, edge + Town3D.NORTH_BACK + 0.1), 1.0)
 	check_eq(m.get_shader_parameter(&"north"), 0.0, "back inside")
+	# The wood behind the village: the same, by its own lines, and it never stays half gone.
+	var home: Vector3 = Town3D.middle_of(data)
+	t.position = home
+	t._away = -1.0
+	var side: float = Village.rect(data).end.x
+	for past: PackedVector3Array in [
+			PackedVector3Array([home + Vector3(0, 0, Town3D.AWAY - 0.1), home + Vector3(0, 0, Town3D.AWAY + 0.1), home + Vector3(0, 0, Town3D.AWAY + Town3D.AWAY_BACK + 0.1)]),
+			PackedVector3Array([Vector3(side + 0.1, 0, home.z), Vector3(side - 0.1, 0, home.z), Vector3(side - Town3D.AWAY_BACK - 0.1, 0, home.z)])] as Array[PackedVector3Array]:
+		t.seen_from(past[2], 0.1)
+		check_eq(m.get_shader_parameter(&"away"), 0.0, "it stands behind the village")
+		t.seen_from(past[0], Town3D.AWAY_SEC / 2.0)
+		var some: float = m.get_shader_parameter(&"away")
+		check(is_equal_approx(some, 0.5), "past the line it goes")
+		t.seen_from(past[0], Town3D.AWAY_SEC)
+		check_eq(m.get_shader_parameter(&"away"), 1.0, "all of it, though he stands still")
+		t.seen_from(past[1], 1.0)
+		check_eq(m.get_shader_parameter(&"away"), 1.0, "a step over the line it is still gone")
+		t.seen_from(past[2], 1.0)
+		check_eq(m.get_shader_parameter(&"away"), 0.0, "and back farther in")
 	t.free()
 
 
@@ -186,6 +205,10 @@ func _check_shown() -> void:
 	check(plots.has(&"inn") and plots.has(&"smithy") and plots.has(&"mill") and plots.has(&"house_w") and plots.has(&"house_e"), "the houses go by their plots (%s)" % [plots])
 	_check_floor_cut(main.world)
 	_check_parts(view)
+	var crowns: bool = ResourceLoader.exists(Solids3D.CROWNS + ".json")
+	if crowns:
+		await _check_crowns(view, main.world)
+		Solids3D.crowned = false  # as another world would have left it
 	_check_standing(town, main.world.data, "at the start")
 	main.world_progress().altar_tier = 2
 	main.world.altar_tier_changed()
@@ -210,6 +233,7 @@ func _check_shown() -> void:
 	main.travel(Config.MAP_DUNGEON)
 	await await_frames(3)
 	check(view.town == null and view.position == Vector3.ZERO, "below there is none")
+	check_eq(Solids3D.crowned, crowns, "a tree called up down there is one of the land above")
 	check_eq(view.lift, 1.0, "and the light is not lifted")
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
@@ -221,6 +245,24 @@ func _check_shown() -> void:
 	await await_frames(2)
 	check(not is_instance_valid(town), "gone with the view")
 	Village.new_kind = Village.Kind.NONE
+
+
+## The land's trees wear the village's leaves, and one that is felled throws up its own.
+func _check_crowns(view: View3D, world: GameWorld) -> void:
+	var tree: SolidStage.Seen = null
+	var others: int = 0
+	for e: SolidStage.Seen in view.solids.shown:
+		if e.spec != null and String(e.spec.what).begins_with("tree_"):
+			tree = e
+			others += int(view.solids.shown[e].mesh.surface_get_material(0) != Solids3D.material("crowns"))
+	check(tree != null and others == 0, "every tree has its new crown (%d not)" % others)
+	if tree == null:
+		return
+	var what: StringName = tree.spec.what
+	world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(((tree.foot - Vector2(0.0, 1.0)) / Config.TILE).floor()), WorldData.PLACEABLE_STUMP))
+	await await_frames(2)
+	var felled: Array[Solids3D.Falling] = view.solids.falling
+	check(felled.size() == 1 and felled[0].leaf == Solids3D._leaf(what) and felled[0].leaf != Solids3D.TURNED, "%s falls, its leaves its own" % what)
 
 
 ## The cheap picture never glows, whatever the hour says; the whole one does as the hour does, at once after going back.

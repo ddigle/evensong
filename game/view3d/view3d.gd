@@ -369,6 +369,7 @@ func _start() -> void:
 	flat = Flat3D.new()
 	add_child(flat)
 	flat.look_at_canvas(get_viewport().world_2d)
+	Solids3D.crown(Village.kind_of(main.worlds[Config.MAP_SURFACE].data) if main.worlds.has(Config.MAP_SURFACE) else village)
 	solids = Solids3D.new()
 	add_child(solids)
 	solids.setup(world.solids, ground)
