@@ -45,7 +45,7 @@ void fragment() {
 	k *= mix(vec3(1.0), sun, max(smoothstep(0.55, 0.95, f) * body, smoothstep(0.55, 0.95, high) * crown_sun * (1.0 - body)) * dry);
 	k *= mix(vec3(1.0), sand_tone, bare * smoothstep(0.40, 0.60, f) * smoothstep(0.55, 0.75, abs(normalize(cross(dFdx(p), dFdy(p))).y)));
 	k *= mix(vec3(1.0), wet, f2.y * smoothstep(wet_far.x, wet_far.y, 24.82 + (-v.z / v.w - PLAY_DEEP) / PLAY_SLOPE) * smoothstep(0.35, 0.05, up));
-	k = mix(vec3(1.0), k, max(on_land(p.xz, 3.0), (1.0 - away) * step(p.z, LAND.y)));    // the wood behind the village lies in its shade
+	k = mix(vec3(1.0), k, max(on_land(p.xz, 3.0) * grove_shade(p.z), (1.0 - away) * step(p.z, LAND.y)));    // the wood behind the village lies in its shade
 	vec2 h = (p.xz - FEET.xz - vec2(0.0, -1.0 * PLAY_HIDE)) / vec2(1.6, 2.1 * PLAY_HIDE);
 	float herself = step(abs(p.z - FEET.z), 0.14) * step(abs(p.x - FEET.x), 1.0) * step(0.05, p.y - FEET.y);
 	k *= mix(vec3(1.0), near_her, smoothstep(1.0, 0.40, length(h)) * smoothstep(0.7, 0.35, abs(p.y - FEET.y)) * (1.0 - herself));

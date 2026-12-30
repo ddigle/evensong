@@ -12,6 +12,7 @@ func run() -> Array[String]:
 	_check_only_here()
 	_check_feet()
 	_check_ring()
+	_check_north()
 	if not Town3D.is_drawn(KIND):
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -128,6 +129,32 @@ func _check_ring() -> void:
 					wrong += int(((at - Vector2(0.5, 0.5)) * 2.0).length() / sqrt(2.0) > from + 0.0001 or foot > 0.0 and at.y > 0.8801)
 		check_eq(wrong, 0, "nothing in its hole is darkened (foot %.1f)" % foot)
 		check(Geometry2D.is_point_in_polygon(Vector2(0.5, 0.5), hole) and Geometry2D.is_point_in_polygon(Vector2(0.5, 0.15), hole), "and the middle is left alone")
+
+
+## Past the village's north edge the wood along it goes within Town3D.NORTH_SEC, stays gone a step back in, and is back in the village. The wood lies on
+## the village's own land, north of the altar.
+func _check_north() -> void:
+	var grove: float = _numbers("far.gdshaderinc", "GROVE")[0]
+	check(grove > _numbers("cam.gdshaderinc", "LAND")[1] and grove < -4.0, "the wood ends on the village's land, before the altar")
+	var data: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, KIND)
+	var edge: float = Village.rect(data).position.y / Ground3D.A
+	var t: Town3D = Town3D.new()
+	t._data = data
+	var m: ShaderMaterial = ShaderMaterial.new()
+	t._far_mats.append(m)
+	var x: float = Village.rect(data).get_center().x
+	t.seen_from(Vector3(x, 0, edge + 0.5), 0.1)
+	check_eq(m.get_shader_parameter(&"north"), 0.0, "it stands for who is inside, at the first look")
+	t.seen_from(Vector3(x, 0, edge - 0.1), Town3D.NORTH_SEC / 2.0)
+	var half: float = m.get_shader_parameter(&"north")
+	check(is_equal_approx(half, 0.5), "half gone half way")
+	t.seen_from(Vector3(x, 0, edge - 0.1), Town3D.NORTH_SEC)
+	check_eq(m.get_shader_parameter(&"north"), 1.0, "gone past the edge")
+	t.seen_from(Vector3(x, 0, edge + Town3D.NORTH_BACK / 2.0), 1.0)
+	check_eq(m.get_shader_parameter(&"north"), 1.0, "and still a step back in")
+	t.seen_from(Vector3(x, 0, edge + Town3D.NORTH_BACK + 0.1), 1.0)
+	check_eq(m.get_shader_parameter(&"north"), 0.0, "back inside")
+	t.free()
 
 
 func _check_only_here() -> void:

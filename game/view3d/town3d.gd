@@ -27,6 +27,10 @@ const NEAR: Vector2 = Vector2(4.40, 2.94)
 ## open; and so many units outside the village's other sides.
 const AWAY: Vector2 = Vector2(-13.5, -17.5)
 const AWAY_PAST: float = 2.0
+## PROVISIONAL (by eye): past the village's north edge the wood along it, on the village's own land, goes too (far.gdshaderinc's `north`), within so long
+## (seconds); it is back once he is so far inside the edge again (units), so that a walk along it does not make it flicker.
+const NORTH_SEC: float = 0.3
+const NORTH_BACK: float = 1.0
 ## PROVISIONAL (by eye): the open land's yellow greens under the village's colours, so that it is one land with it.
 const LEAF: Vector3 = Vector3(0.25, 0.98, 0.74)
 const DAWN: Color = Color(0.80, 0.76, 0.84)
@@ -106,6 +110,8 @@ var _rising: Array[Piece] = []
 var _far: Array[Node3D] = []  # the wood behind the village
 var _far_mats: Array[ShaderMaterial] = []
 var _away: float = -1.0
+var _past_north: bool = false
+var _north: float = -1.0  # -1: not looked at yet, then there is nothing to fade
 var _altar_at: Rect2i = Rect2i()
 var _clock: float = 0.0
 var _look_in: float = 0.0
@@ -174,6 +180,8 @@ func setup(data: WorldData) -> void:
 	air = scene.get_meta(&"hours")
 	tones = TownTones3D.new(FOLDER)
 	var known: Dictionary[Material, bool] = {}
+	var shade: ShaderMaterial = ShaderMaterial.new()
+	shade.shader = preload("res://view3d/town/trunk_shadow.gdshader")
 	for n: Node3D in scene.get_children() as Array[Node]:
 		var p: Piece = _piece(n)
 		pieces.append(p)
@@ -182,6 +190,8 @@ func setup(data: WorldData) -> void:
 		var g: GeometryInstance3D = n as GeometryInstance3D
 		if n.has_meta(&"far"):
 			_far.append(n)
+		if g != null and g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and g.material_override is BaseMaterial3D:
+			g.material_override = shade
 		if g == null or g.material_override == null or known.has(g.material_override):
 			continue
 		known[g.material_override] = true
@@ -238,6 +248,7 @@ func come() -> void:
 	RenderingServer.global_shader_parameter_set(&"leaf_tint", LEAF)
 	from = -1
 	_away = -1.0
+	_north = -1.0
 	_altar_lit = -1.0
 	for p: Piece in _rising:
 		p.node.position.y = p.home
@@ -323,11 +334,18 @@ func _show(p: Piece) -> void:
 	p.node.visible = p.stands and p.lit and (not p.fire or _altar_lit > 0.0)
 
 
-## The player's feet are at `at` (units from the map's corner).
-func seen_from(at: Vector3) -> void:
+## The player's feet are at `at` (units from the map's corner); `delta`: seconds since the last look.
+func seen_from(at: Vector3, delta: float) -> void:
 	var p: Vector2 = Vector2(at.x - position.x, at.z - position.z)
 	var r: Rect2i = Village.rect(_data)
 	var out: float = maxf(maxf(r.position.x - at.x, at.x - r.end.x), at.z - r.end.y / Ground3D.A)
+	var edge: float = r.position.y / Ground3D.A
+	_past_north = at.z < edge + (NORTH_BACK if _past_north and _north >= 0.0 else 0.0)
+	var goal: float = 1.0 if _past_north else 0.0
+	if _north != goal:
+		_north = goal if _north < 0.0 else move_toward(_north, goal, delta / NORTH_SEC)
+		for m: ShaderMaterial in _far_mats:
+			m.set_shader_parameter(&"north", _north)
 	var k: float = snappedf(maxf(smoothstep(AWAY.x, AWAY.y, p.y), smoothstep(0.0, AWAY_PAST, out)), 1.0 / STEPS)
 	if k == _away:
 		return
