@@ -26,6 +26,8 @@ func _go() -> void:
 				p.vitals.hp = hp
 				for i: int in 5:
 					await physics_frame
+				for i: int in 3:  # the long frame after a picture runs those five at once: LowHp has to have looked too
+					await process_frame
 				low.set_process(false)
 				low.modulate.a = LowHp.strength(hp, 0 if beats else 99999)
 				await _shot("%s_%d_%d%s" % [place, deep, hp, "" if beats else "_rest"])
