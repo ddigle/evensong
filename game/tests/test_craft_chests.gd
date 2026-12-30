@@ -539,7 +539,7 @@ func _check_many() -> void:
 		check(not bare.says(NamesKo.hint("craft_many")) and not bare.says(NamesKo.hint("craft_or_many")), "%s: nor when it cannot be made" % r.id)
 	check(untold.is_empty(), "the cards with no room for it: %s" % ", ".join(untold))
 	for words: String in ["craft_many", "craft_or_many"]:
-		check(NamesKo.hint(words).contains("%d번" % Config.CRAFT_MANY), "%s: the number is the rule's" % words)
+		check(NamesKo.hint(words).contains("%d회" % Config.CRAFT_MANY), "%s: the number is the rule's" % words)
 	check(UiText.width(NamesKo.hint("craft_or_many")) <= InfoCard.row_width(), "in one row")
 
 
@@ -609,7 +609,7 @@ func _check_batch() -> void:
 	for spares: bool in [false, true]:
 		most.spares = spares
 		for tight: bool in [false, true]:
-			check(UiText.width(NamesKo.batch(most, tight)) <= InfoCard.row_width() and NamesKo.batch(most, tight).contains("%d번" % most.times), "'%s' in one row" % NamesKo.batch(most, tight))
+			check(UiText.width(NamesKo.batch(most, tight)) <= InfoCard.row_width() and NamesKo.batch(most, tight).contains("%d회" % most.times), "'%s' in one row" % NamesKo.batch(most, tight))
 
 
 static func _hold_shift(down: bool) -> void:
@@ -671,32 +671,32 @@ func _check_main_many() -> void:
 	var one_line: String = "%s %d/%d" % [NamesKo.ingredient(ore), 4 * ore.count, ore.count]
 	check(main.hud.card_now().says(one_line), "for one: %s" % one_line)
 	_hold_shift(true)
-	check(main.hud.card_now().says("Shift+클릭: 4번") and main.hud.card_now().says("%s %d/%d" % [NamesKo.ingredient(ore), 4 * ore.count, 4 * ore.count]), "Shift held: four, and the ore of four")
+	check(main.hud.card_now().says("Shift+클릭: 4회") and main.hud.card_now().says("%s %d/%d" % [NamesKo.ingredient(ore), 4 * ore.count, 4 * ore.count]), "Shift held: four, and the ore of four")
 	var tried: Crafting.Batch = panel.batch_now()
 	check(panel.batch_now() == tried, "tried once, not every frame")
 	panel.selected = panel.recipes.find(Crafting.recipe(&"armor_t2"))
 	check(panel.selected >= 0 and panel.batch_now() != tried and panel.batch_now().times == 0, "another row: its own")
 	panel.selected = panel.recipes.find(r)
 	inv.add(ore.item, ore.count)
-	check(main.hud.card_now().says("Shift+클릭: 5번"), "more ore: five")
+	check(main.hud.card_now().says("Shift+클릭: 5회"), "more ore: five")
 	inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == ore.item), ore.count)
-	check(main.hud.card_now().says("Shift+클릭: 4번"), "less again: four")
+	check(main.hud.card_now().says("Shift+클릭: 4회"), "less again: four")
 	main.net.role = NetSession.Role.CLIENT
 	main.open_crafting(panel.station)
 	panel.selected = panel.recipes.find(r)
-	check(main.hud.card_now().says("Shift+클릭: 4번"), "in a session the same")
+	check(main.hud.card_now().says("Shift+클릭: 4회"), "in a session the same")
 	main.net.role = NetSession.Role.OFFLINE
 	main.open_crafting(panel.station)
 	panel.selected = panel.recipes.find(r)
 	_hold_shift(false)
 	check(main.hud.card_now().says(one_line) and _tells_many(main.hud.card_now()), "let go: one's again")
 	Pad.on = true
-	check(main.hud.card_now().says("Shift+클릭: 4번") and main.hud.card_now().says(one_line), "a controller: how many, the materials of one")
+	check(main.hud.card_now().says("Shift+클릭: 4회") and main.hud.card_now().says(one_line), "a controller: how many, the materials of one")
 	Pad.on = false
 	main.hud.hover_at(Vector2(Hud.slot_origin(inv.size() - 1, inv.hotbar_size, main.hud.view_size())) + Vector2(8, 8))
 	check(inv.stack_at(inv.size() - 1) == null and _tells_many(main.hud.card_now()), "the mouse on an empty slot: still")
 	Pad.on = true
-	check(not _tells_many(main.hud.card_now()) and not main.hud.card_now().says("Shift+클릭: 4번"), "the pad there: X is the slot's")
+	check(not _tells_many(main.hud.card_now()) and not main.hud.card_now().says("Shift+클릭: 4회"), "the pad there: X is the slot's")
 	Pad.on = false
 	main.hud.hover_at(Hud.NOWHERE)
 	main.net.role = NetSession.Role.CLIENT
