@@ -14,11 +14,10 @@ const FROM_DAY: int = 5
 const AT: int = 270 * 60
 const UNTIL: int = Config.DAY_TICKS - Config.DUSK_TICKS
 const KEPT: Dictionary[StringName, int] = {&"wild": 2, &"mushroom": 2}
-## The fewest that make a place of it (what a flock comes down on: Wild3D.PLOTS), and how many must still stand for it to be one.
+## The fewest that make a place of it (what a flock comes down on: Wild3D.PLOTS).
 const LEAST: int = 3
-const STANDS: int = 2
-## PROVISIONAL (by eye): where they stand about its middle, how many middles are tried, and how far from the altar it is (tiles). No two of a family stand as
-## two of a ring of mushrooms or of the herbs in one do (WildGrowth.RING, RING_HEART): those are not taken for it (`there`).
+## PROVISIONAL (by eye): where they stand about its middle, how many middles are tried, and how far from the altar it is (tiles). The two of a family stand as
+## no two in a ring of mushrooms do (WildGrowth.RING, RING_HEART): it is by such a pair that the place is known again (`there`).
 const PLACE: Dictionary[StringName, Array] = {&"wild": [Vector2i(-1, 0), Vector2i(1, 1)], &"mushroom": [Vector2i(0, -1), Vector2i(0, 1)]}
 const TRIES: int = 600
 const NEAR: float = 16.0
@@ -69,19 +68,22 @@ static func grows(data: WorldData, was: int, now: int, bodies: Array[Vector2] = 
 	return out
 
 
-## The tiles where what came up at midday of day `day` still stands (empty: nothing did, or it is as good as picked).
+## The tiles where what came up at midday of day `day` still stands (empty: nothing did, or no two of a family are left: it is as good as picked).
 static func there(data: WorldData, day: int) -> Array[Vector2i]:
 	var none: Array[Vector2i] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or day < FROM_DAY:
 		return none
 	for middle: Vector2i in _middles(data, day):
 		var cells: Array[Vector2i] = []
+		var pair: bool = false
 		for kin: StringName in PLACE:
+			var before: int = cells.size()
 			for by: Vector2i in PLACE[kin]:
 				if data.in_bounds(middle + by) and data.get_value(WorldData.Layer.VEGETATION, middle + by) > 0 \
 						and WildGrowth.family(WorldItems.gatherable_at(data, middle + by)) == kin:
 					cells.append(middle + by)
-		if cells.size() >= STANDS:
+			pair = pair or cells.size() - before == 2
+		if pair:
 			return cells
 	return none
 

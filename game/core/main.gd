@@ -9494,7 +9494,7 @@ func put_test_flock() -> void:
 	var cells: Array[Vector2i] = NoonFlock.there(world.data, p.day)
 	print("EVENSONG_TEST_FLOCK day=%d at=%s" % [p.day, cells])
 	if not cells.is_empty():
-		player.teleport(Arena.spawn_feet(cells[0] + Vector2i(1, options.test_flock_off)))
+		player.teleport(Arena.spawn_feet(cells[0] + Vector2i(1, CliOptions.current().test_flock_off)))
 		camera.follow()
 
 

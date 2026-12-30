@@ -20,6 +20,7 @@ func _bare(world_seed: int, village: int, day: int) -> WorldData:
 	var d: WorldData = SurfaceGen.generate(world_seed, Config.MAP_SIZE, village)
 	for c: Vector2i in WorldItems.gatherable_cells(d):
 		d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	d.progress = WorldProgress.new()
 	d.progress.day = day
 	return d
 
@@ -74,6 +75,7 @@ func _check_days(village: int) -> void:
 ## With whole fields nothing comes; with what he picked since the dawn it does, and never more than a new world has. Nobody sees it come.
 func _check_none() -> void:
 	var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.OAK)
+	d.progress = WorldProgress.new()
 	d.progress.day = 6
 	check(NoonFlock.grows(d, AT - 1, AT).is_empty(), "whole fields: no walk for nothing")
 	var left: int = 2
@@ -143,6 +145,18 @@ func _check_birds() -> void:
 	w.free()
 
 
+## What the game says of the flock now, nothing else being said.
+func _words(main: Main) -> String:
+	main._note_flock()
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	main.hud.say_kept_back()
+	for t: String in main.hud._note_texts:
+		if t.contains("참새 떼"):
+			return t
+	return ""
+
+
 ## Its word: once a day, not in the morning, not when he sees it, not below but as he comes up, and not once the dusk is there.
 func _check_told() -> void:
 	Village.new_kind = Village.Kind.OAK
@@ -157,17 +171,9 @@ func _check_told() -> void:
 		home.set_value(WorldData.Layer.VEGETATION, c, 0)
 	main._ticks_run = 0
 	main.world_progress().day = 5
-	var words: Callable = func() -> Array[String]:
-		main._note_flock()
-		main.hud._note_texts.clear()
-		main.hud._note_until.clear()
-		main.hud.say_kept_back()
-		var out: Array[String] = []
-		out.append_array(main.hud._note_texts.filter(func(t: String) -> bool: return t.contains("참새 떼")))
-		return out
 	main.hud._kept_back.clear()
 	main.day_clock.set_ticks(AT - 1)
-	check(words.call().is_empty(), "nothing before midday")
+	check(_words(main).is_empty(), "nothing before midday")
 	main.step_day()
 	var cells: Array[Vector2i] = NoonFlock.there(home, 5)
 	check(cells.size() == 4, "the clock brings it: %s" % [cells])
@@ -175,16 +181,16 @@ func _check_told() -> void:
 		return
 	var far: Vector2 = main.player.sim_position
 	main.player.data = WorldData.new(Vector2i(20, 20))
-	check(words.call().is_empty(), "below: not yet")
+	check(_words(main).is_empty(), "below: not yet")
 	main.player.data = home
-	check_eq(words.call(), [NamesKo.flock_down(Morning.middle_px(cells[0]) - far)] as Array[String], "up again: told, with the way")
-	check(words.call().is_empty(), "once")
+	check_eq(_words(main), NamesKo.flock_down(Morning.middle_px(cells[0]) - far), "up again: told, with the way")
+	check(_words(main).is_empty(), "once")
 	main._flock_told = 0
 	main.player.sim_position = Morning.middle_px(cells[0]) + Vector2(0.0, 60.0)
-	check(words.call().is_empty(), "not to who sees it")
+	check(_words(main).is_empty(), "not to who sees it")
 	main.player.sim_position = far
 	main._note_flock()
 	main.day_clock.set_ticks(NoonFlock.UNTIL)
-	check(words.call().is_empty(), "kept back till the dusk: not said any more")
+	check(_words(main).is_empty(), "kept back till the dusk: not said any more")
 	main.queue_free()
 	await await_frames(1)
