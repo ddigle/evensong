@@ -2252,8 +2252,9 @@ const HAULER_DROPS: Array = [[&"ore_iron", 3]]
 ## One at the first shrine of a world, all of them after it; more for more people (HERETIC_PER_PLAYER_PCT). While one is up it takes WATCH_PCT percent of a blow. ○ (총괄,
 ## 12-30). Broken, they are stunned for WATCH_LOST_TICKS. No ground for one WATCH_MISSES times, or nobody within WATCH_LEFT_PX: no more come.
 const WATCH: Array[StringName] = [&"knife", &"crossbow", &"knife"]
-## The same of the heretics' altar in the first dungeon, on any ground.
-const WATCH_ALTAR: Array[StringName] = [&"knife", &"crossbow", &"knife"]
+## The same of the heretics' altar in the first dungeon, on any ground, a world's first too: two, as one goes there on the first day (a bot's bare novice
+## lost nearly twice as much health to three).
+const WATCH_ALTAR: Array[StringName] = [&"knife", &"crossbow"]
 const WATCH_PCT: int = 50
 const WATCH_FIRST_TICKS: int = 45
 const WATCH_GAP_TICKS: int = 90

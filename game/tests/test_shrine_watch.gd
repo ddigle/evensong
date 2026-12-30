@@ -406,7 +406,7 @@ func _check_altar() -> void:
 		a.damage_shrine(10)
 		check_eq(cries, [at.position] as Array[Vector2i], "it cries")
 		check_eq(a.shrine_hp, Config.SHRINE_HP - 10, "the first blow is whole")
-		run.call(Config.WATCH_FIRST_TICKS + (Config.WATCH_ALTAR.size() - 1) * Config.WATCH_GAP_TICKS)
+		run.call(Config.WATCH_FIRST_TICKS + (Config.WATCH_ALTAR.size() + 1) * Config.WATCH_GAP_TICKS)
 		var there: Array[HereticSim] = _up(a)
 		check_eq(there.map(func(h: HereticSim) -> StringName: return h.kind), Array(Config.WATCH_ALTAR), "all of them, of a world's first altar too")
 		check(a.alive_heretics() == 0, "they take nobody's place")
@@ -423,7 +423,8 @@ func _check_altar() -> void:
 		ward.free()
 		a.damage_shrine(10)
 		check_eq(a.shrine_hp, Config.SHRINE_HP - 15, "half of a blow")
-		# the last one of them, a plain knife, does not run for help: the altar would stay hard while he is gone
+		# the last one of them up, a plain knife, does not run for help: the altar would stay hard while he is gone
+		there.sort_custom(func(m: HereticSim, n: HereticSim) -> bool: return m.kind != HereticSim.KNIFE and n.kind == HereticSim.KNIFE)
 		var other: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(at.position.x + 1, at.position.y - 1)), HereticSim.KNIFE)
 		other.pos = there[0].pos
 		for h: HereticSim in there.slice(0, -1):
@@ -431,6 +432,7 @@ func _check_altar() -> void:
 		a.runner._now = 1
 		for h: HereticSim in there.slice(0, -1):
 			a.runner._fallen[h.id] = [1, there[-1].pos]
+		a.runner._fallen[-7] = [1, there[-1].pos]  # and one who was about anyway
 		there[-1].has_target = true
 		check(there[-1].kind == HereticSim.KNIFE and a.runner._left(a) == null, "he does not run for help")
 		there[-1].keeper = false

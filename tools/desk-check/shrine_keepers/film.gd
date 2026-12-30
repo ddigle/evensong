@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films a shrine and who keep it (ShrineWatch, ShrineWard, Ward3D): as it stands, as it cries, with all of them up and with fewer and fewer while the player
-## strikes it, and the last one back about it after he was lured off. A small one of the surface, by day and by night, then with none left; then another
-## broken with its three up, who stand stunned. The heretics' altar in the first dungeon (--start-map=dungeon) is broken with the last one up.
+## strikes it, the last one back about it after he was lured off, and with none left. A small one of the surface, by day and by night; then another is broken
+## with its three up, who stand stunned. The heretics' altar in the first dungeon (--start-map=dungeon) has two.
 ## For list.txt. Pictures: OUT/<day | night | altar | oldaltar>_<alone | cries | three | two | one | back | none | broken>.png
 const NAMES: Array[String] = ["one", "two", "three", "four"]
 
@@ -55,11 +55,11 @@ func _go() -> void:
 	p.teleport(_beside(a, (_at.size.y / 2.0 + 5.0 if below else 9.0) * Config.TILE))
 	await _shot("back", 6)
 	p.teleport(_beside(a, near))
+	a.hit_heretic(_up(a)[0], 9999, p.get_instance_id())
+	await _wait(60)
+	_strike(a, 2)
+	await _shot("none", 4)
 	if not below:
-		a.hit_heretic(_up(a)[0], 9999, p.get_instance_id())
-		await _wait(60)
-		_strike(a, 2)
-		await _shot("none", 4)
 		a.heretics.clear()
 		_at = ShrineWatch.stones(a)[1]
 		p.teleport(_beside(a, near))
