@@ -16,6 +16,7 @@ func run() -> Array[String]:
 			_check_night(_world(1 + tier, kind, tier), "village %d tier %d" % [kind, tier])
 	_check_others()
 	_check_many()
+	await _check_main()
 	return failures
 
 
@@ -65,30 +66,31 @@ func _star_night(d: WorldData, from: int = 1) -> int:
 
 ## Towards all sides of both villages at each of the altar's steps: in the light, on free ground, near its edge, nothing before it that hides it.
 func _check_seats() -> void:
-	for kind: Village.Kind in [Village.Kind.OAK, Village.Kind.RIVER] as Array[Village.Kind]:
-		for tier: int in Config.ALTAR_TIER_MAX + 1:
-			var d: WorldData = _world(3, kind, tier)
-			var zone: SafeZone = SafeZone.for_world(d)
-			var all: VillageBeasts = _all(d, 1, 100)
-			var owl: VillageBeasts.Beast = all.beasts[0]
-			var bad: int = 0
-			var hidden: int = 0
-			var wide: float = 0.0
-			for i: int in 24:
-				var at: Vector2 = zone.center + Vector2.from_angle(i * TAU / 24.0) * (zone.radius + 12.0 * Config.TILE)
-				var way: PackedVector2Array = all._way_towards(owl, d, zone, owl.sim.pos, at, false)
-				if way.is_empty():
-					bad += 1
-					continue
-				var c: Vector2i = Aim.feet_cell(way[way.size() - 1])
-				bad += 0 if VillageBeasts.is_free(d, zone, c) and zone.is_in_safe_zone(Villagers.feet(c)) else 1
-				hidden += 1 if VillageBeasts.is_hidden(d, c) else 0
-				wide = maxf(wide, absf((Villagers.feet(c) - zone.center).angle_to(at - zone.center)))
-			var here: String = "village %d tier %d" % [kind, tier]
-			check(bad == 0, "%s: it has a seat towards every side, in the light, on free ground, behind no house (%d)" % [here, bad])
-			check(hidden == 0, "%s: no tree or wall before it (%d of 24)" % [here, hidden])
-			check(wide < PI / 3.0, "%s: on the side it looks to (%.0f degrees off at the most)" % [here, rad_to_deg(wide)])
-			all.clear()
+	for n: int in 18:
+		var kind: Village.Kind = Village.Kind.OAK if n % 2 == 0 else Village.Kind.RIVER
+		var tier: int = n / 2 % 3
+		var d: WorldData = _world(3 + n / 6, kind, tier)
+		var zone: SafeZone = SafeZone.for_world(d)
+		var all: VillageBeasts = _all(d, 1, 100)
+		var owl: VillageBeasts.Beast = all.beasts[0]
+		var bad: int = 0
+		var hidden: int = 0
+		var wide: float = 0.0
+		for i: int in 24:
+			var at: Vector2 = zone.center + Vector2.from_angle(i * TAU / 24.0) * (zone.radius + 12.0 * Config.TILE)
+			var way: PackedVector2Array = all._way_towards(owl, d, zone, owl.sim.pos, at, false)
+			if way.is_empty():
+				bad += 1
+				continue
+			var c: Vector2i = Aim.feet_cell(way[way.size() - 1])
+			bad += 0 if VillageBeasts.is_free(d, zone, c) and zone.is_in_safe_zone(Villagers.feet(c)) else 1
+			hidden += 1 if VillageBeasts.is_hidden(d, c) else 0
+			wide = maxf(wide, absf((Villagers.feet(c) - zone.center).angle_to(at - zone.center)))
+		var here: String = "seed %d village %d tier %d" % [3 + n / 6, kind, tier]
+		check(bad == 0, "%s: it has a seat towards every side, in the light, on free ground, behind no house (%d)" % [here, bad])
+		check(hidden == 0, "%s: no tree or wall before it (%d of 24)" % [here, hidden])
+		check(wide < PI / 3.0, "%s: on the side it looks to (%.0f degrees off at the most)" % [here, rad_to_deg(wide)])
+		all.clear()
 
 
 func _check_night(d: WorldData, here: String) -> void:
@@ -240,3 +242,47 @@ func _check_many() -> void:
 	_step(all, d, Vector2.INF, 1500)
 	check(not owl.sees.is_finite() and owl.run.is_empty(), "many: all taken, it is home")
 	all.clear()
+
+
+## In the game: F at dusk, down into the dungeon and up again, and it still sits there; it looks at the star as it begins to fall and as it lies there.
+func _check_main() -> void:
+	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	Village.new_kind = Village.Kind.NONE
+	await await_frames(2)
+	main.set_physics_process(false)
+	main.day_clock.pinned = false
+	var d: WorldData = main.world.data
+	d.collection.note_capture(&"ash_owl")
+	var day: int = _star_night(d)
+	main.world_progress().day = day
+	main.day_clock.set_ticks(DUSK)
+	var go: Callable = func(n: int) -> void:
+		for i: int in n:
+			main.step_day()
+			main.step_beasts()
+	go.call(30)
+	var owl: VillageBeasts.Beast = main.beasts.beasts[0]
+	main.player.teleport(owl.sim.pos + Vector2(0, 14))
+	main.player.aim_sector = Aim.SECTOR_OFFSETS.find(Vector2i(0, -1))
+	if not check(main.pick_up() and owl.stroked > 0, "main: F strokes it"):
+		return
+	go.call(900)
+	var spot: Vector2 = Villagers.feet(FallingStar.spot(d, day))
+	check(owl.sees == spot and not owl.sim.walking and not owl.run.is_empty(), "main: it sits and looks there")
+	var seat: Vector2 = owl.sim.pos
+	main.travel(Config.MAP_DUNGEON)
+	go.call(400)
+	main.travel(Config.MAP_SURFACE)
+	check(main.world.data == d, "main: up again, the same world")
+	go.call(40)
+	owl = main.beasts.beasts[0]
+	check(owl.asked == day and owl.sees == spot and owl.sim.pos == seat and not owl.sim.walking, "main: and it sits there still (%s, %s)" % [owl.sim.pos, seat])
+	var lands: int = FallingStar.tick_of(d.world_seed, day)
+	main.day_clock.set_ticks(lands - FallingStar.FALL_TICKS - 5)
+	var lost: int = 0
+	while main.day_clock.ticks < lands + 100:
+		go.call(1)
+		lost += 0 if owl.sees == spot and owl.sim.pos == seat else 1
+	check(lost == 0 and main.star.lies(d, main.day_clock.ticks).x >= 0, "main: as it falls and as it lies there (%d)" % lost)
