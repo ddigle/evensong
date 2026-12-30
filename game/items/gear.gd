@@ -460,6 +460,13 @@ static func bettering(inv: Inventory, class_id: String) -> Array[int]:
 	return out
 
 
+## Whether `better` takes the place of `worse`: the same weapon, or armour of the same part, of a higher tier. An element goes up with its player so
+## (Crafting's moves), never to one as good: a worn-out piece would hand it to its like for ever (● R91: an enchant lasts until the gear breaks).
+static func follows(better: StringName, worse: StringName) -> bool:
+	var same: bool = part_of(better) == part_of(worse) if is_armor(better) else not is_armor(worse) and base(better) == base(worse)
+	return same and tier(better) > tier(worse)
+
+
 ## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;
 ## a broken one only when there is no other (Crafting.refusal then says why not).
 static func to_enchant(inv: Inventory, ids: Array[StringName]) -> ItemStack:

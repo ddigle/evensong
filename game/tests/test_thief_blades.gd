@@ -47,7 +47,7 @@ func _check_rows() -> void:
 	ItemDB.set_trial(true)
 	var now: Array = Crafting.recipes().map(_told)
 	check(now.slice(0, before.size()) == before, "every other recipe keeps its place")
-	check_eq(now.size() - before.size(), 2 + 2 + 2 * Element.ALL.size(), "two made, two mended, six enchanted")
+	check_eq(now.size() - before.size(), 2 + 2 + 2 * Element.ALL.size() + Element.ALL.size(), "two made, two mended, six enchanted, three moved from the iron one to the silver")
 	for id: StringName in [&"dagger_t1", &"dagger_t2"] as Array[StringName]:
 		var sword: String = Config.THIEF_GEAR[id]
 		for pattern: String in ["%s", "repair_%s", "%s_fire", "%s_ice", "%s_earth"]:

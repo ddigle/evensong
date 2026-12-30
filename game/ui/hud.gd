@@ -1404,7 +1404,7 @@ func card_now() -> InfoCard.Content:
 	if Rect2(worn.named()).has_point(hover_point):
 		return InfoCard.of_names(vow, worn._weapon, player.class_id())
 	if crafting.is_open():
-		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "raise", "call"])
+		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "move", "raise", "call"])
 	if shop.is_open():
 		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who()), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)

@@ -28,9 +28,10 @@ func run() -> Array[String]:
 
 func _check_table() -> void:
 	var all: Array[Crafting.Recipe] = Crafting.recipes()
-	var first: int = all.size() - Config.VOWS.size()
+	var first: int = all.size() - Config.VOWS.size() - all.filter(func(r: Crafting.Recipe) -> bool: return r.moves()).size()
 	for i: int in all.size():
-		check_eq(all[i].vow.is_empty(), i < first, "row %d (%s): the vows' come after every other, whose index a CRAFT sends" % [i, all[i].id])
+		var after: bool = i >= first + Config.VOWS.size()
+		check(all[i].vow.is_empty() == (i < first or after) and all[i].moves() == after, "row %d (%s): the vows' come after every other, whose index a CRAFT sends, and the moved elements after them" % [i, all[i].id])
 	for id: StringName in Config.VOWS:
 		var r: Crafting.Recipe = Crafting.recipe(id)
 		if Vow.boss_of(id) == Config.TOMB_ROOT:
