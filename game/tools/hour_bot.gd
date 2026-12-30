@@ -3,14 +3,19 @@ extends "res://tools/fight_bot.gd"
 ## the game sends (its own cap, pace and elites). Fallen, he starts again whole and with his potions where he came in, as one does who walks back from the
 ## village (that walk takes no time here; at night the middle of the ash); with --stays where he fell, amid those who felled him, who then do it again: the tables up to 2026-12-30. Nobody digs, picks up or rests in between, so an
 ## hour here holds more fights than a person's: what each foe costs is the number to take along.
-##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|night] [--minutes=20] [--taunts] [--no-pack] [--no-roof] [--stays] (and fight_bot.gd's flags)
+##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|night] [--minutes=20] [--no-pack] [--no-roof] [--stays] [--hears=leaves|drinks] (and fight_bot.gd's flags)
 ## Its lines end with the wear of his weapon (a point a swing or a skill of it, hit or miss) and of each piece he wears (a point a hit), without what a fall costs, how many fell,
 ## how many of those were elites and how many of them left iron, how often he fell and what he drank (no more than his potions a life: what he lost, `taken`, is the cost of a foe), and
-## what the deeds of his class's page of the collection came to (deeds=row:count of it, @ the second it was full, where the count ends). --taunts: a paladin
-## taunts whenever he can and somebody is near (left to himself he never does, alone). --no-pack: the second dungeon without its roaming pack (packs= how many
-## came/saw him/he fell to amid it, each once; met=each that saw him: seconds from then to its end@the health he had then:its end, which is what felled him, beaten: its leader fell
+## what the deeds of his class's page of the collection came to (deeds=row:count of it, @ the second it was full, where the count ends).
+## --no-pack: the second dungeon without its roaming pack (packs= how many
+## came/saw him/he fell to amid it, each once; met=each that saw him: seconds from then to its end@the health he had then~heard:its end, which is what felled him, beaten: its leader fell
 ## and the rest never felled him, or open: neither): others take its places, so the difference is that between the pack and them. Not an hour's: a full deed's count (its second is the number), and the
 ## herbalist's throws and poisoned, which end with the bottles brought (--poison; a fall fills the healing ones only): count those by the bottle.
+## --hears: what he does while a pack growls within hearing and is not after him yet (its leader as it walks, every 4 s: SfxEars; the screen says so only the
+## first time): leaves = he goes where it does not see, farther from it, and fights only who comes; drinks = a potion at HEARD_DRINKS rather than at 50. Without
+## it he goes on as if he heard nothing. ~ in met= is how long before a pack saw him he
+## first and last heard it (seconds; ~-: he did not), hear= how many packs he heard, the seconds he kept away from one and the bottles he drank at more than 50.
+## He leaves only once nobody is before him, so hear= says how much of it there was.
 ## --no-roof: the first dungeon without its loose roof (roof= how often it fell, on how many foes, on him). He keeps from under it and never lures anybody there.
 
 const PLACES: Dictionary[String, int] = {"dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "night": Config.MAP_SURFACE}
@@ -18,10 +23,10 @@ const WAY_FAR: int = 20000  # the largest map is 12,288 tiles: short of them he 
 
 var where: String = "dungeon"
 var minutes: int = 20
-var taunts: bool = false
 var no_pack: bool = false
 var no_roof: bool = false
 var stays: bool = false
+var hears: String = ""
 var _player: Player
 var _worn: Dictionary[ItemStack, int] = {}
 var _wear: Dictionary[ItemStack, int] = {}
@@ -36,6 +41,15 @@ var _of_pack: Dictionary[int, int] = {}  # those of the roaming packs, by their 
 var _met: Dictionary[int, Pack] = {}
 var _beaten: int = 0
 
+## A pack's growl counts this long (they stand a while in each room and are silent), and so often he looks for a better place.
+const HEARD_TICKS: int = 8 * 60
+const LOOKS_AGAIN: int = 2 * 60
+const HEARD_DRINKS: int = 75
+const AWAY_PX: float = 12.0 * Config.TILE
+var _heard: Dictionary[int, Vector2i] = {}  # by the pack's number: the ticks of its first growl he heard and of the last
+var _early: int = 0
+var _hp_was: int = 0
+var _heard_last: int = -HEARD_TICKS
 const LOST_SIGHT: int = 10 * 60  # so long none of a pack after him: the next time is another meeting
 
 
@@ -45,6 +59,7 @@ class Pack:
 	var since: int = 0  # this meeting, and the health he had then
 	var hp: int = 0
 	var last: int = 0
+	var heard: Vector2i = Vector2i(-1, -1)  # ticks from the first growl he heard of it to `since`, and from the last (-1: he heard none)
 	var end: String = ""  # how it ended: what felled him amid them, or beaten (its leader is dead)
 	var took: int = 0  # ticks from `since` to it
 var _bottles: int = 0
@@ -67,11 +82,11 @@ func own_flag(flag: String, value: String) -> bool:
 		"--no-roof":
 			no_roof = true
 			return true
+		"--hears":
+			hears = value
+			return value in ["leaves", "drinks"]
 		"--stays":
 			stays = true
-			return true
-		"--taunts":
-			taunts = true
 			return true
 	return false
 
@@ -115,6 +130,10 @@ func set_up(a: Arena, p: Player, world_seed: int) -> String:
 	_of_pack.clear()
 	_met.clear()
 	_beaten = 0
+	_heard.clear()
+	_heard_last = -HEARD_TICKS
+	_early = 0
+	_hp_was = p.vitals.hp
 	for s: ItemStack in _gear():
 		_worn[s] = s.durability
 		_wear[s] = 0
@@ -135,7 +154,6 @@ func _gear() -> Array[ItemStack]:
 func each_tick(a: Arena, bot: PlayerBot) -> void:
 	bot.way_tiles = WAY_FAR
 	bot.roams = true
-	bot.taunts = "ready" if taunts else "never"
 	_ticks += 1
 	for i: int in _page():
 		var need: int = Collection.row_at(i)["count"]
@@ -159,12 +177,14 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 				var what: String = "%s%s" % [h.kind, "*" if h.trick else ""]
 				_kinds[what] = _kinds.get(what, 0) + 1
 	var packs: Array[int] = _packs_after_him(a)
+	_hear(a, bot, packs)
 	for n: int in packs:
 		if not _met.has(n):
 			_met[n] = Pack.new()
 			_met[n].last = -LOST_SIGHT
 		if _ticks - _met[n].last >= LOST_SIGHT and _met[n].end.is_empty():
 			_met[n].since = _ticks
+			_met[n].heard = Vector2i(_ticks, _ticks) - _heard[n] if _heard.has(n) else Vector2i(-1, -1)
 			_met[n].hp = _player.vitals.hp
 		_met[n].last = _ticks
 	if a.roamers != null and a.roamers.beaten > _beaten:
@@ -172,6 +192,8 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 		_ends(a.roamers.packs, "beaten")
 	var bottles: int = _player.inventory.count_of(&"potion_healing")
 	_drunk += maxi(_bottles - bottles, 0)
+	_early += maxi(_bottles - bottles, 0) if _hp_was > PlayerBot.DRINK_BELOW else 0
+	_hp_was = _player.vitals.hp
 	_bottles = bottles
 	if not _player.vitals.alive():
 		_fell += 1
@@ -188,10 +210,34 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 				_met[n].last = -LOST_SIGHT
 		_player.inventory.add(&"potion_healing", potions - bottles)
 		_bottles = potions
-	bot.fight.note = "worn=%s killed=%d elites=%d iron=%d fell=%d drunk=%d packs=%d/%d/%d met=%s roof=%d/%d/%d kinds=%s deeds=%s" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _killed,
+	bot.fight.note = "worn=%s killed=%d elites=%d iron=%d fell=%d drunk=%d packs=%d/%d/%d met=%s hear=%d/%d/%d roof=%d/%d/%d kinds=%s deeds=%s" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _killed,
 		_elites, a.stat("elite_iron"), _fell, _drunk, a.stat("roaming_packs"), _met.size(), _met.values().filter(func(k: Pack) -> bool: return not k.end in ["", "beaten"]).size(),
-		",".join(_met.values().map(func(k: Pack) -> String: return "%d@%d:%s" % [(k.took if not k.end.is_empty() else _ticks - k.since) / Config.NET_TICK_RATE, k.hp, k.end if not k.end.is_empty() else "open"])), a.stat("roof_falls"), a.stat("roof_foes"), a.stat("roof_players"), ",".join(_kinds.keys().map(func(k: String) -> String: return "%s:%d" % [k, _kinds[k]])),
+		",".join(_met.values().map(func(k: Pack) -> String: return "%d@%d~%s:%s" % [(k.took if not k.end.is_empty() else _ticks - k.since) / Config.NET_TICK_RATE, k.hp, "%d/%d" % [k.heard.x / Config.NET_TICK_RATE, k.heard.y / Config.NET_TICK_RATE] if k.heard.x >= 0 else "-", k.end if not k.end.is_empty() else "open"])), _heard.size(), bot.waited / Config.NET_TICK_RATE, _early, a.stat("roof_falls"), a.stat("roof_foes"), a.stat("roof_players"), ",".join(_kinds.keys().map(func(k: String) -> String: return "%s:%d" % [k, _kinds[k]])),
 		",".join(_page().map(func(i: int) -> String: return "%s:%d%s" % [Collection.id_at(i), _player.data.collection.count_at(i), "@%d" % _full[i] if _full.has(i) else ""]))]
+
+
+## What he hears of a pack on its way, and what he does about it (`hears`) till one of it is after him or it is quiet.
+func _hear(a: Arena, bot: PlayerBot, packs: Array[int]) -> void:
+	var lead: HereticSim = a.roamers.lead if a.roamers != null else null
+	if lead != null and Roamers.growls(lead) and (lead.clock + lead.id) % Config.ROAM_GROWL_TICKS == 0 and lead.pos.distance_to(_player.sim_position) * Config.ROAM_CARRY < Sfx.REACH_PX:
+		_heard[a.roamers.packs] = Vector2i(_heard[a.roamers.packs].x if _heard.has(a.roamers.packs) else _ticks, _ticks)
+		_heard_last = _ticks
+	if hears.is_empty():
+		return
+	var minds_it: bool = lead != null and packs.is_empty() and _ticks - _heard_last < HEARD_TICKS
+	bot.drink_below = HEARD_DRINKS if hears == "drinks" and minds_it else PlayerBot.DRINK_BELOW
+	if hears != "leaves":
+		return
+	if not minds_it:
+		bot.stay = Vector2.INF
+		bot.seeks_from = 0
+		return
+	bot.seeks_from = 1 << 30
+	if bot.stay == Vector2.INF or _ticks % LOOKS_AGAIN == 0:
+		var far: float = maxf(lead.pos.distance_to(_player.sim_position), AWAY_PX)
+		var way: PackedVector2Array = Movement.way_to(_player.data, _player.sim_position, func(feet: Vector2) -> bool:
+			return feet.distance_to(lead.pos) >= far and not Combat.line_clear(_player.data, Combat.body_point(lead.pos), Combat.body_point(feet)), 3000)
+		bot.stay = way[-1] if not way.is_empty() else _player.sim_position
 
 
 ## Pack `n` is through with him so: the first time he falls amid it counts, be its leader dead or not.
