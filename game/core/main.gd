@@ -602,7 +602,16 @@ func add_dungeon(generate: bool = true, map: int = Config.MAP_DUNGEON) -> void:
 	if not generate:
 		w.lighting.set_evening(not CliOptions.current().no_evening)
 	move_child(w, world.get_index() + 1)
+	w.wall_rang.connect(_on_wall_rang.bind(w))
 	worlds[map] = w
+
+
+## The first blow near the room in the rock of world `w` (BuriedRoom), its middle at `at`.
+func _on_wall_rang(at: Vector2, w: GameWorld) -> void:
+	if hud == null or player == null or w != current_world() or player.sim_position.distance_to(at) > BuriedRoom.RINGS_FAR:
+		return
+	Sfx.play(&"rocks_call", at, BuriedRoom.RINGS_LOWER)
+	hud.note(NamesKo.WALL_RINGS, Config.NOTE_GOAL_MS)
 
 
 ## The world the local player is on.
@@ -3506,6 +3515,11 @@ func put_test_room(options: CliOptions) -> void:
 			ready_kit(player)
 			player.teleport(Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y)))
 			camera.follow()
+		return
+	if options.test_room == "buried":
+		ready_kit(player)
+		player.teleport(BuriedRoom.stand_for_test(a.data))
+		camera.follow()
 		return
 	if options.test_room == "mark":
 		var p: WorldProgress = world_progress()
@@ -7025,7 +7039,7 @@ func sense_ore() -> void:
 	if w == null or w.dust_view == null:
 		return
 	var ores: Array[Vector2i] = Dust.ores_near(w.data, player.sim_position)
-	w.dust_view.sense(ores)
+	w.dust_view.sense(ores, BuriedRoom.sensed(w.data, player.sim_position))
 	hud.note(NamesKo.sensed(ores.size()))
 
 

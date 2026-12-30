@@ -8,6 +8,8 @@ extends RefCounted
 
 ## How many ambush rooms a dungeon has.
 const AMBUSHES: Dictionary[int, int] = {Config.MAP_DUNGEON: 1, Config.MAP_DUNGEON2: 2}
+## PROVISIONAL (not in docs): the buried room is no farther than this (tiles) from ground people walk on, and at least so far from the boss's room.
+const BURIED_NEAR: int = 4
 
 class Picks:
 	extends RefCounted
@@ -21,39 +23,44 @@ class Picks:
 	## The first dungeon's places for the elite of the day (DayMark), the roomiest first, and the arrival's tile.
 	var marks: Array[Vector2i] = []
 	var arrival: Vector2i = Vector2i.ZERO
+	## The first dungeon's buried room (BuriedRoom), the ore in the rock round it, and all the rock near it as generated.
+	var buried: Rect2i = Rect2i()
+	var buried_ore: Vector2i = Vector2i.ZERO
+	var buried_near: Array[Vector2i] = []
 
 static var _known: Dictionary[Vector4i, Picks] = {}
 
 
 ## The floors of dungeon `map`'s ambush rooms (`size`: DungeonGen.build's).
 static func ambushes(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
-	return _of(world_seed, size, map).ambushes.duplicate()
+	return of(world_seed, size, map).ambushes.duplicate()
 
 
 ## The floor of dungeon `map`'s chapel (Chapel).
 static func chapel(world_seed: int, size: Vector2i, map: int) -> Rect2i:
-	return _of(world_seed, size, map).chapel
+	return of(world_seed, size, map).chapel
 
 
 static func chapel_door(world_seed: int, size: Vector2i, map: int) -> Vector2i:
-	return _of(world_seed, size, map).door
+	return of(world_seed, size, map).door
 
 
 ## The floors of dungeon `map`'s rooms that may hold the tomb, the best first (more than one: players may have built in the first).
 static func tombs(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
-	return _of(world_seed, size, map).tombs.duplicate()
+	return of(world_seed, size, map).tombs.duplicate()
 
 
 ## The tiles of dungeon `map` the elite of the day may stand on (DayMark), and the arrival's.
 static func marks(world_seed: int, size: Vector2i, map: int) -> Array[Vector2i]:
-	return _of(world_seed, size, map).marks.duplicate()
+	return of(world_seed, size, map).marks.duplicate()
 
 
 static func arrival(world_seed: int, size: Vector2i, map: int) -> Vector2i:
-	return _of(world_seed, size, map).arrival
+	return of(world_seed, size, map).arrival
 
 
-static func _of(world_seed: int, size: Vector2i, map: int) -> Picks:
+## All of them, not to be changed.
+static func of(world_seed: int, size: Vector2i, map: int) -> Picks:
 	var key: Vector4i = Vector4i(world_seed, size.x, size.y, map)
 	if not _known.has(key):
 		if _known.keys().any(func(k: Vector4i) -> bool: return k.x != world_seed):
@@ -99,6 +106,7 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 		out.tombs = _tombs(gen, rows.slice(most))
 	if map == Config.MAP_DUNGEON:
 		out.marks = _marks(data, map, boss, out, from_arrival, by.elite_from)
+		_bury(data, boss, out, from_arrival, by.spawn_from)
 	out.arrival = start
 	return out
 
@@ -127,6 +135,50 @@ static func _marks(data: WorldData, map: int, boss: Rect2i, picks: Picks, from_a
 		if not out.any(func(o: Vector2i) -> bool: return Vector2(o - c).length() < Config.DAY_MARK_APART_TILES) and not _boss_sees(data, map, boss, c):
 			out.append(c)
 	return out
+
+
+## The buried room: rock of BuriedRoom.SIZE without ore, all rock round it too, with ore in that where a wall ends in the open and one walks in through it
+## (copper first, which everybody mines), or at least somewhere; clear of the boss's room, near ground people walk on, none of that nearer to the arrival than `from`.
+static func _bury(data: WorldData, boss: Rect2i, out: Picks, from_arrival: Dictionary[Vector2i, int], from: int) -> void:
+	var rows: Array[Array] = []
+	for ore: Vector2i in Walls.ore_cells(data):
+		var seen: bool = DungeonGen.STEPS.any(func(d: Vector2i) -> bool: return not Walls.is_wall(data, ore + d))
+		for y: int in range(ore.y - BuriedRoom.SIZE.y, ore.y + 2):
+			for x: int in range(ore.x - BuriedRoom.SIZE.x, ore.x + 2):
+				var at: Rect2i = Rect2i(Vector2i(x, y), BuriedRoom.SIZE)
+				if BuriedRoom.touches(at, ore):
+					var rank: int = (0 if Walls.ore_at(data, ore) == Walls.ORE_COPPER else 1) if seen and ore.y != y else 2
+					rows.append([rank, hash([data.world_seed, x, y]), Vector2i(x, y), ore])
+	rows.sort()
+	for row: Array in rows:
+		var from_tile: Vector2i = row[2]
+		var at: Rect2i = Rect2i(from_tile, BuriedRoom.SIZE)
+		if not boss.grow(BURIED_NEAR).intersects(at) and _all_rock(data, at) and _steps_beside(at.grow(BURIED_NEAR), from_arrival) >= from:
+			out.buried = at
+			out.buried_ore = row[3]
+			break
+	if not out.buried.has_area():
+		return
+	for c: Vector2i in BuriedRoom.cells(out.buried.grow(1 + BuriedRoom.RINGS_WITHIN)):
+		if Walls.kind_at(data, c) == Walls.KIND_ROCK:
+			out.buried_near.append(c)
+
+
+static func _all_rock(data: WorldData, at: Rect2i) -> bool:
+	for c: Vector2i in BuriedRoom.cells(at.grow(1)):
+		if Walls.kind_at(data, c) != Walls.KIND_ROCK or data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE \
+				or at.has_point(c) and Walls.ore_at(data, c) != Walls.ORE_NONE:
+			return false
+	return true
+
+
+## The fewest steps from the arrival to a tile of `at` (-1: none is reached).
+static func _steps_beside(at: Rect2i, from_arrival: Dictionary[Vector2i, int]) -> int:
+	var least: int = 1 << 30
+	for c: Vector2i in BuriedRoom.cells(at):
+		var steps: int = from_arrival.get(c, 1 << 30)
+		least = mini(least, steps)
+	return least if least < 1 << 30 else -1
 
 
 ## Whether the boss of dungeon `map` at its place in room `boss` sees anybody on the floor of `room`.
