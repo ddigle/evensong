@@ -617,6 +617,15 @@ func _check_tomb() -> void:
 		main.open_crafting(_bench())
 		check(panel.recipes.has(row), "tomb %d: its row" % state)
 		main.close_crafting()
+	var deep: GameWorld = main.worlds[Config.MAP_DUNGEON2]
+	var stands: Rect2i = Tomb.on(deep.data)
+	for y: int in range(stands.position.y, stands.end.y):
+		for x: int in range(stands.position.x, stands.end.x):
+			deep.data.set_value(WorldData.Layer.PLACEABLE, Vector2i(x, y), 0)
+	main.open_crafting(_bench())
+	check(not Tomb.on(deep.data).has_area() and not panel.recipes.has(row) and not panel.recipes.is_empty(), "a world with no tomb: no row")
+	main.close_crafting()
+	deep.apply_edits(Tomb.edits(stands, WorldData.PLACEABLE_TOMB_SEALED))
 	check(NamesKo.recipe_label(row) == NamesKo.recipe(row) and NamesKo.recipe(row).contains("마른 뿌리") and NamesKo.TOMB_OFFER.contains("마른 뿌리"), "one word for it at both places")
 	check(NamesKo.recipe_does(row, "paladin").contains("타락한 던전의 무덤이 열릴 때부터") and not NamesKo.used_at(&"crystal_ice").contains(NamesKo.station(Crafting.RELIC)), "its card says where and from when; a crystal's says nothing of it")
 	main.open_crafting(_bench())
