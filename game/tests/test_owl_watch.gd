@@ -153,7 +153,7 @@ func _check_night(d: WorldData, here: String) -> void:
 func _check_others() -> void:
 	var d: WorldData = _world(1)
 	var day: int = _star_night(d)
-	# not by day, not where nobody hears who was stroked
+	# not by day, not while the sky stands still
 	for from: int in [100, DUSK]:
 		var other: VillageBeasts = _all(d, day, from)
 		other.lead_day = -1
