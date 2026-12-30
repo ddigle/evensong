@@ -186,7 +186,7 @@ func _check_not() -> void:
 	if d == null:
 		return
 	for row: Array in [["a morning", DAY, FROM, true], ["later in the day", DAY, VillageBeasts.LEAD_TICKS, false], ["night", DAY, Config.DAY_TICKS + 5000, false],
-			["a session", -1, FROM, false]] as Array[Array]:
+			["the sky stands still", -1, FROM, false]] as Array[Array]:
 		var from: int = row[2]
 		var all: VillageBeasts = _all(d, from)
 		var fox: VillageBeasts.Beast = all.beasts[0]

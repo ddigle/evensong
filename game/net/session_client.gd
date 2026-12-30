@@ -1314,6 +1314,10 @@ func _keep_tales(c: NetProtocol.WorldState) -> void:
 			progress.tales[VillagerTalk.IDS[i]] = c.tale_at(i)
 		else:
 			progress.tales.erase(VillagerTalk.IDS[i])
+	if c.hare:
+		progress.tales[LostHare.KEY] = 1
+	else:
+		progress.tales.erase(LostHare.KEY)
 
 
 ## format-29: the mirror fight of the map this client is on was called back or not as the host's last world message says (`hour`). After a

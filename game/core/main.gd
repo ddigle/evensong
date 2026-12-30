@@ -2679,7 +2679,7 @@ func step_beasts() -> void:
 	var here: bool = player.data == world.data and player.vitals.alive()
 	if _at_arms(player):
 		beasts.let_go()
-	beasts.lead_day = -1 if _in_session() else sky_day()
+	beasts.lead_day = sky_day()
 	beasts.sky.star = star
 	beasts.sky.shower = shower
 	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,

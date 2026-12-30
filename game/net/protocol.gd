@@ -385,7 +385,7 @@ extends RefCounted
 ## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
 ## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
 ## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
-## had any: no 0 at the end), u16 the pilgrim road (WorldProgress.road: four roads of four bits), u16 the tick this night's pilgrim set out at, u16 the village's lamps to be lit by hand (LampEvening.word): WORLD_SIZE_MIN 34 B + 2 n + m (nine of
+## had any: no 0 at the end), u16 the pilgrim road (WorldProgress.road: four roads of four bits), u16 the tick this night's pilgrim set out at, u16 the village's lamps to be lit by hand (LampEvening.word) and the hare's bit (WORLD_HARE): WORLD_SIZE_MIN 34 B + 2 n + m (nine of
 ## them the bosses' cells before the clock, below; the road was one byte, two roads, until the fourth road). The day's marks are the host's alone
 ## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its end, a count past what it holds, a day
 ## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
@@ -658,8 +658,10 @@ const WORLD_ROAD_SIZE: int = 2
 ## And after it two: the tick of the day (u16) this night's pilgrim set out at, 0 = he does not come (Pilgrim.set_out). No value refuses the
 ## message: one past the day's end is read as a way walked to its end (Pilgrim.follow).
 const WORLD_PILGRIM_SIZE: int = 2
-## And the last two: the evening the village's lamps are lit by hand (u16: LampEvening.word). No value refuses the message: a guest reads the bits he knows.
+## And the last two: the evening the village's lamps are lit by hand (u16: LampEvening.word), and by the bit above it (WORLD_HARE) whether the hare lives in the
+## village (LostHare.lives). No value refuses the message: a guest reads the bits he knows.
 const WORLD_LAMPS_SIZE: int = 2
+const WORLD_HARE: int = 1 << 14
 const WORLD_TAIL_SIZE: int = WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE + WORLD_LAMPS_SIZE
 const WORLD_SIZE_MIN: int = WORLD_LANES_AT + 2 + WORLD_TAIL_SIZE
 ## format-29: the last day a world message names (the world file's FOLK has the same end, and WorldProgress.pass_time stays on it).
@@ -1288,6 +1290,8 @@ class WorldState:
 	var set_out: int = 0
 	## The day's evening of lamps (LampEvening.word; 0: none).
 	var lamps: int = 0
+	## The hare lives in the village (LostHare).
+	var hare: bool = false
 
 	## How many favours villager `i` of VillagerTalk.IDS has had.
 	func tale_at(i: int) -> int:
@@ -4252,7 +4256,7 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 	at += 1 + tales.size()
 	out.encode_u16(at, progress.road if progress != null else 0)
 	out.encode_u16(at + WORLD_ROAD_SIZE, clampi(set_out, 0, 0xFFFF))
-	out.encode_u16(at + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE, lamps & 0xFFFF)
+	out.encode_u16(at + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE, (lamps & (WORLD_HARE - 1)) | (WORLD_HARE if LostHare.lives(progress) else 0))
 	return out
 
 
@@ -4300,7 +4304,9 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	w.tales = bytes.slice(at, at + villagers)
 	w.road = bytes.decode_u16(at + villagers)
 	w.set_out = bytes.decode_u16(at + villagers + WORLD_ROAD_SIZE)
-	w.lamps = bytes.decode_u16(at + villagers + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE)
+	var last: int = bytes.decode_u16(at + villagers + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE)
+	w.lamps = last & (WORLD_HARE - 1)
+	w.hare = (last & WORLD_HARE) != 0
 	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT | DEFEATED_THIRD)) == 0 and cells \
 		and w.clock < DayClock.cycle() \
 		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \
