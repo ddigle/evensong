@@ -2996,8 +2996,8 @@ const BLOW_WEIGHTS: Dictionary[HereticSim.Struck, Array] = {
 	HereticSim.Struck.AFAR_SKILL: [0.22, 0.27, 10, 0, 12.0],
 	HereticSim.Struck.SIGNATURE: [0.4, 0.5, 12, 0, 14.0],
 	HereticSim.Struck.CAST: [0.45, 0.55, 14, 0, 15.0]}
-## PROVISIONAL (2-1a): "its own hit" (no client learns who hit whom): the foe is within OWN_HIT_REACH_PX of the local
-## player whose swing landed at most OWN_HIT_TICKS ago.
+## PROVISIONAL (2-1a, Feel): a wall within OWN_HIT_REACH_PX of the local player whose swing landed at most OWN_HIT_TICKS ago was chipped by him; and so long after it
+## his pose may still hold for what it hit.
 const OWN_HIT_REACH_PX: float = 40.0
 const OWN_HIT_TICKS: int = 6
 ## PROVISIONAL (2-1a): a damage number rises NUMBER_RISE_PX over NUMBER_MS, fading over the last NUMBER_FADE_SHARE of it;

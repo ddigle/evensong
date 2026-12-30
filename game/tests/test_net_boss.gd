@@ -969,12 +969,28 @@ func _check_telegraphs_and_debris() -> void:
 	pm.player.teleport(boss_at + Vector2(-16, 0))
 	_tick(r, 3)
 	var t3: int = 0
+	var was: Dictionary[int, int] = {pal.peer: 20, arch.peer: 20}
+	var whose: Dictionary[int, PackedInt32Array] = {pal.peer: [], arch.peer: []}
+	var look: Callable = func() -> void:  # as each sees him struck
+		for c7: Client in [pal, arch] as Array[Client]:
+			var nc: NetCombat = c7.s.client.combat
+			var id: int = c7.s.local.player.get_instance_id()
+			nc.bodies[nc.local_slot] = id  # as every frame does (SessionClient)
+			var seen: BossSim = _mirror(r, c7).sim
+			if seen.hp < was[c7.peer]:
+				whose[c7.peer].append(seen.hurt_how if seen.hurt_by == id else -1)
+				was[c7.peer] = seen.hp
 	while f.sim.alive() and t3 < 300:
 		pal.action = swing_at(f.aim_point())
 		_tick(r)
+		look.call()
 		t3 += 1
 	pal.action = null
-	_tick(r, 12)  # past the drawing buffer
+	for k: int in 12:  # past the drawing buffer
+		_tick(r)
+		look.call()
+	check(whose[pal.peer].size() >= 1 and whose[pal.peer].count(HereticSim.Struck.BY_HAND) == whose[pal.peer].size(), "the paladin's machine knows them for his (%s)" % whose[pal.peer])
+	check(whose[arch.peer].size() >= 1 and whose[arch.peer].count(-1) == whose[arch.peer].size(), "the archer's for another's (%s)" % whose[arch.peer])
 	check(not f.sim.alive() and host_lines(r, "boss killed by=paladin players=3").size() == 1, "the paladin client's blow killed it (%d ticks)" % t3)
 	check_eq(r.s.local.player.inventory.count_of(Config.BOSS_RELIC), 1, "the host's miner has one relic")
 	var own: FightRecord = won.get(r.s.get_instance_id())

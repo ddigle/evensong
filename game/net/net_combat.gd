@@ -297,14 +297,18 @@ class FoeSlip:
 		return off.limit_length(maxf(off.length() - (t - from) * PX_PER_TICK, 0.0))
 
 
-## PROVISIONAL (_own_blows): how far from where his shot ended the foe it met is drawn (px: the push of it, a step, the states' distance) and from where
-## it flew by (it may have gone through), how many ticks later at most, what stops a shot by being hurt, and which bursts are blows on a place.
+## PROVISIONAL (_own_blows): how far from where his shot ended the foe it met is drawn (px: the push of it, a step, the states' distance), from where one flew by (it may
+## have gone through) and out of the arc he struck by hand (farther: more of a friend's blows are taken for his; less: more of his are missed); what that lost to it shows
+## with the first state after it, a tick early or late at most; how long one is kept; what stops a shot by being hurt; and which bursts are blows on a place.
 const OWN_BLOW_PX: float = 20.0
 const OWN_PASS_PX: float = 12.0
-const OWN_BLOW_TICKS: int = 8
+const OWN_HAND_PX: float = 14.0
+const OWN_BLOW_TICKS: int = 1
+const OWN_KEEP_TICKS: int = 12
 const OWN_STOPS: PackedStringArray = ["heretic", "creature", "boss"]
 const OWN_BURSTS: Dictionary[int, HereticSim.Struck] = {Arena.BurstKind.HOLY: HereticSim.Struck.AFAR_SKILL, Arena.BurstKind.RAIN: HereticSim.Struck.SIGNATURE,
-	Arena.BurstKind.ROCKS: HereticSim.Struck.SIGNATURE}
+	Arena.BurstKind.ROCKS: HereticSim.Struck.SIGNATURE, Arena.BurstKind.SLAM: HereticSim.Struck.HAND_SKILL, Arena.BurstKind.CRUSH: HereticSim.Struck.HAND_SKILL,
+	Arena.BurstKind.HEAVY: HereticSim.Struck.HAND_SKILL, Arena.BurstKind.SWEEP: HereticSim.Struck.HAND_SKILL}
 
 
 class FoeTrack:
@@ -326,6 +330,7 @@ class FoeTrack:
 	## The HP and the ticks of its flash it was drawn with last.
 	var hp_drawn: int = -1
 	var flash_drawn: int = 0
+	var state_drawn: int = 0  # the host tick of the state its HP is drawn by
 
 	## Batch state `s` is its newest.
 	func add(s: FoeSnap) -> void:
@@ -445,6 +450,7 @@ class CreatureTrack:
 	## perf [10]: the creature NetCombat.sample draws for it, filled again in place every frame (null: not drawn yet).
 	var sim: CreatureSim = null
 	var hp_drawn: int = -1
+	var state_drawn: int = 0
 
 
 ## A choice skill's cast as the host told of it: the one the mirror arena shows, of whom and since when.
@@ -586,6 +592,9 @@ class OwnBlow:
 	var reach: float = 0.0
 	var how: HereticSim.Struck = HereticSim.Struck.AFAR
 	var from: Vector2 = Vector2.INF  # HereticSim.hurt_from
+	## By hand: which way (ZERO: not), and how wide.
+	var dir: Vector2 = Vector2.ZERO
+	var arc_deg: float = 0.0
 
 	func _init(p_tick: float, p_at: Vector2, p_reach: float, p_how: HereticSim.Struck, p_from: Vector2 = Vector2.INF) -> void:
 		tick = p_tick
@@ -593,6 +602,13 @@ class OwnBlow:
 		reach = p_reach
 		how = p_how
 		from = p_from
+
+	## A swing of attack `a` from `feet` along `way`.
+	static func by_hand(feet: Vector2, way: Vector2, a: Combat.Attack) -> OwnBlow:
+		var o: OwnBlow = OwnBlow.new(0.0, feet, a.reach, HereticSim.Struck.BY_HAND, feet)
+		o.dir = way
+		o.arc_deg = a.arc_deg
+		return o
 
 	static func of_shot(item: StringName) -> HereticSim.Struck:
 		return HereticSim.Struck.AFAR_SKILL if Skills.ALL.has(item) else HereticSim.Struck.AFAR
@@ -1128,7 +1144,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		if _near[i].y <= (t_fresh if _near[i].x == local_slot else t_draw):
 			passed.append(_near[i].x)
 			_near.remove_at(i)
-	while not _own_blows.is_empty() and _own_blows[0].tick < t_draw - OWN_BLOW_TICKS:
+	while not _own_blows.is_empty() and _own_blows[0].tick < t_draw - OWN_KEEP_TICKS:
 		_own_blows.pop_front()
 	_sample_creatures(t_draw, positions)  # M11c
 	arena.heretics.clear()
@@ -1136,13 +1152,14 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		var snaps: Array[FoeSnap] = foes[id].snaps
 		while snaps.size() >= 2 and snaps[1].tick <= t_draw:
 			snaps.pop_front()
+		var since: int = foes[id].state_drawn
 		var h: HereticSim = sample_foe(foes[id], t_draw, t_fresh, arena, true)
 		if h == null and foes[id].gone_at >= 0 and t_draw >= foes[id].gone_at:
 			foes.erase(id)
 		elif h != null:
 			foes[id].drawn = h.pos
 			if h.hp < foes[id].hp_drawn or h.flash_ticks > foes[id].flash_drawn:  # hurt, or a shield held it
-				var o: OwnBlow = _own_blow(h.pos)
+				var o: OwnBlow = _own_blow(h.pos, since, foes[id].state_drawn)
 				h.hurt_by = bodies.get(local_slot, -1) if o != null else -1
 				h.hurt_how = o.how if o != null else HereticSim.Struck.AFAR
 				h.hurt_from = o.from if o != null else Vector2.INF
@@ -1211,11 +1228,12 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 	_sample_foe_things(t_fresh)  # 2-4a
 	_sample_prayer()
 	if boss != null:
+		var since: int = boss.state_drawn()
 		boss.sample(t_fresh, t_draw)  # M12c: the body a buffer behind, the warnings at once
 		var b: BossSim = arena.boss.sim
 		if b != null:
 			if b.hp < _boss_hp:
-				var o: OwnBlow = _own_blow(b.pos, b.own("hit_radius_px"), b.own("hit_height_px"))
+				var o: OwnBlow = _own_blow(b.pos, since, boss.state_drawn(), b.own("hit_radius_px"), b.own("hit_height_px"))
 				b.hurt_by = bodies.get(local_slot, -1) if o != null else -1
 				b.hurt_how = o.how if o != null else HereticSim.Struck.AFAR
 			_boss_hp = b.hp
@@ -1267,14 +1285,26 @@ func _sample_foe_things(t_fresh: float) -> void:
 			src.flash = clampi(Config.HIT_FLASH_TICKS - (tick - ash_hit[c]), 0, Config.HIT_FLASH_TICKS) if ash_hit.has(c) else 0
 
 
-## The blow the foe drawn at `feet` lost HP to when one of this player's own from afar was there then, the heaviest of them; else null (not told). `wide` and `high`: of its
-## body (px). It is drawn at _t_draw, by the last state that has come: its loss is at most OWN_BLOW_TICKS older.
-func _own_blow(feet: Vector2, wide: float = 0.0, high: float = 0.0) -> OwnBlow:
+## This player's blow by hand `o` came down at host tick `tick` (SessionClient: his own frames, by the last of them that the host has handled).
+func struck_by_hand(o: OwnBlow, tick: int) -> void:
+	o.tick = tick
+	_own_blows.append(o)
+
+
+## The blow the foe drawn at `feet` lost HP to when one of this player's own came down there then, the heaviest of them; else null: it was somebody else's. `since` and `state`:
+## the host ticks of the state its HP was drawn by before and of the one it is now; `wide` and `high`: of its body (px).
+func _own_blow(feet: Vector2, since: int, state: int, wide: float = 0.0, high: float = 0.0) -> OwnBlow:
 	var best: OwnBlow = null
 	for o: OwnBlow in _own_blows:
-		var off: Vector2 = o.at - Combat.body_point(feet)
-		off = Vector2(maxf(absf(off.x) - wide, 0.0), off.y - clampf(off.y, -high, 0.0))
-		if o.tick <= _t_fresh and o.tick >= _t_draw - OWN_BLOW_TICKS and off.length() <= o.reach and (best == null or o.how > best.how):
+		if o.tick > state + OWN_BLOW_TICKS or o.tick <= since - OWN_BLOW_TICKS:
+			continue
+		var there: bool = false
+		if o.dir != Vector2.ZERO:
+			there = Combat.in_arc(o.at, o.dir, feet.move_toward(o.at + o.dir * minf(o.at.distance_to(feet), o.reach - 1.0), OWN_HAND_PX + wide), o.reach, o.arc_deg)
+		else:
+			var off: Vector2 = o.at - Combat.body_point(feet)
+			there = Vector2(maxf(absf(off.x) - wide, 0.0), off.y - clampf(off.y, -high, 0.0)).length() <= o.reach
+		if there and (best == null or Config.BLOW_WEIGHTS[o.how][0] > Config.BLOW_WEIGHTS[best.how][0]):
 			best = o
 	return best
 
@@ -1337,6 +1367,7 @@ func _sample_creatures(t_draw: float, positions: Dictionary[int, Vector2]) -> vo
 	arena.herd.list.clear()
 	for id: int in creatures.keys():
 		var tr: CreatureTrack = creatures[id]
+		var since: int = tr.state_drawn
 		var c: CreatureSim = sample_creature(tr, t_draw, positions, true)
 		if c == null and tr.gone_at >= 0 and t_draw >= tr.gone_at:
 			creatures.erase(id)
@@ -1345,7 +1376,7 @@ func _sample_creatures(t_draw: float, positions: Dictionary[int, Vector2]) -> vo
 			if _refused_until.get(id, -1.0) > _t_fresh:
 				c.refused_ticks = 1
 			if c.hp < tr.hp_drawn:
-				var o: OwnBlow = _own_blow(c.pos)
+				var o: OwnBlow = _own_blow(c.pos, since, tr.state_drawn)
 				c.hurt_by = bodies.get(local_slot, -1) if o != null else -1
 				c.hurt_how = o.how if o != null else HereticSim.Struck.AFAR
 				c.hurt_from = o.from if o != null else Vector2.INF
@@ -1367,6 +1398,8 @@ static func sample_creature(tr: CreatureTrack, t_draw: float, positions: Diction
 	while tr.snaps.size() >= 2 and tr.snaps[1].tick <= t_draw:
 		tr.snaps.pop_front()
 	var a: CreatureSnap = tr.snaps[0]
+	if reuse:
+		tr.state_drawn = a.tick
 	var b: CreatureSnap = tr.snaps[1] if tr.snaps.size() > 1 else null
 	var c: CreatureSim = null
 	if reuse and tr.sim != null:
@@ -1582,6 +1615,8 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	var a: FoeSnap = tr.snaps[i]
 	var b: FoeSnap = tr.snaps[i + 1] if i + 1 < tr.snaps.size() else null
 	var n: FoeSnap = tr.snaps.back()
+	if reuse:
+		tr.state_drawn = a.tick
 	var h: HereticSim = null
 	if reuse and tr.sim != null:
 		h = tr.sim
