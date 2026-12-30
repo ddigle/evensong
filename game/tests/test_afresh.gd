@@ -103,7 +103,7 @@ func _check_file() -> void:
 
 func _check_words() -> void:
 	var room: int = Hud.note_room(Vector2i(480, 270))
-	for text: String in [NamesKo.AFRESH_OVER.format({"why": NamesKo.AFRESH_SESSION}), NamesKo.AFRESH_OVER.format({"why": NamesKo.AFRESH_ELSEWHERE}), NamesKo.afresh_done(120, 121), NamesKo.afresh_done(121, 120)] as Array[String]:
+	for text: String in [NamesKo.afresh_begun(), NamesKo.AFRESH_OVER.format({"why": NamesKo.AFRESH_SESSION}), NamesKo.AFRESH_OVER.format({"why": NamesKo.AFRESH_ELSEWHERE}), NamesKo.afresh_done(120, 121), NamesKo.afresh_done(121, 120)] as Array[String]:
 		check(UiText.width(text) <= room, "'%s': %d of %d px" % [text, UiText.width(text), room])
 	check(NamesKo.afresh_done(4, 0) == NamesKo.afresh_done(4, 4) and not NamesKo.afresh_done(4, 0).contains("기록"), "the first time, or as fast as ever: the days alone")
 	check(NamesKo.afresh_done(4, 6).contains("전 기록 6일") and NamesKo.afresh_done(6, 4).contains("가장 빠른 기록 4일"), "faster: than what; slower: than what")
@@ -272,10 +272,12 @@ func _check_ended() -> void:
 	check(main.vow.afresh.is_empty() and _said(main, "빈손") == 0, "a new world of the old one's name: the old run is over, without a word")
 	_quit(main)
 	c.vow.afresh = "old_run"
-	c.stacks[3] = null
+	c.stacks[3] = ItemStack.new(Combat.class_weapon("paladin"), 1, 0)
+	c.stacks[4] = ItemStack.new(&"torch", 1, 0)
 	_write(c)
 	main = await _open("new_run")
 	check(main.vow.afresh == "new_run" and _said(main, "빈손") == 1 and _said(main, NamesKo.afresh_begun()) == 1, "empty-handed into another new one: that is the run now, one line (%s)" % main.hud._note_texts)
+	check(main.player.inventory.count_of(Combat.class_weapon("paladin")) == 1 and main.player.inventory.count_of(&"torch") == 1, "who brought his first weapon and a torch gets no second: %s" % main.player.inventory.describe())
 	_quit(main)
 
 

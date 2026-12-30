@@ -45,8 +45,9 @@ extends RefCounted
 ##   there is one. Added after version 2 was fixed, so the number is the same: a build without it carries the key as it is. A name this
 ##   build has no item for is kept and written back, without a note; what cannot be an item's name is left out with one, never a refusal)
 ##   optional "deeds": {"names": ["<vow>", ...], "taken": {"vow": "<vow>", "world": "<world name>", "begun": <true|false>},
-##   "days": n, "today": {"world": "<world name>", "day": n}}  (Vow: the deeds
-##   his silver weapon goes by, the last one shown, and the one a boss was called back with; the vows of the day done in all, and where and on which day the last; written only when there is something. A name this
+##   "days": n, "today": {"world": "<world name>", "day": n}, "afresh": {"world": "<world name>"}, "fewest": n}  (Vow: the deeds
+##   his silver weapon goes by, the last one shown, and the one a boss was called back with; the vows of the day done in all, and where and on which day the last; the world he
+##   began in with empty hands, and the fewest days that ever took him, 1 up; written only when there is something. A name this
 ##   build has no vow for is kept and written back; what cannot be a name is left out with a note, never a refusal. Added like "stays")
 ##   optional "suit": {"world": "<world name>", "map": n, "x": n, "y": n, "at": {"weapon": ["<item id>", <chest slot>], "<part>": [...]}}  (Suit: the
 ##   chest the player's other set lies in and what of it in which slot, "" where nothing was worn; written only while there is one. The chest is asked

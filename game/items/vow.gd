@@ -64,11 +64,11 @@ func keep_day(world_name: String, day: int) -> bool:
 func done_afresh(day: int) -> bool:
 	afresh = ""
 	fewest = day if fewest == 0 else mini(fewest, day)
-	var had: int = names.size()
+	var named: bool = false
 	for name: StringName in Config.AFRESH_NAMES:
-		if not names.has(name) and (Config.AFRESH_NAMES[name] == 0 or day <= Config.AFRESH_NAMES[name]):
-			names.append(name)
-	return names.size() > had
+		if Config.AFRESH_NAMES[name] == 0 or day <= Config.AFRESH_NAMES[name]:
+			named = _gain(name) or named
+	return named
 
 
 func done_on(world_name: String, day: int) -> bool:

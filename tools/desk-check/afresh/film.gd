@@ -23,10 +23,10 @@ func _go() -> void:
 	menu.pick_character("runner")
 	menu.pick_mode(false)
 	menu.show_screen(TitleMenu.Screen.NEW_WORLD)
-	await _shot("menu", 60, menu._world_afresh.text)
+	await _shot("menu", 60, func() -> String: return menu._world_afresh.text)
 	_write(12)
 	menu.show_screen(TitleMenu.Screen.NEW_WORLD)
-	await _shot("menu_again", 30, menu._world_afresh.text)
+	await _shot("menu_again", 30, func() -> String: return menu._world_afresh.text)
 	menu._world_name.text = "anew"
 	menu._world_seed.text = "7"
 	if not menu.create_world():
@@ -36,23 +36,23 @@ func _go() -> void:
 	while not current_scene is Main or (current_scene as Main).player == null or View3D.live == null and not _blind:
 		await process_frame
 	var main: Main = current_scene
-	await _shot("begun", 60, str(main.hud._note_texts))
+	await _shot("begun", 60, func() -> String: return str(main.hud._note_texts))
 	main.world_progress().day = 3
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()
 	main.hud.set_open(true)
-	await _shot("bag", 30, main.hud.worn.run_said())
+	await _shot("bag", 30, func() -> String: return main.hud.worn.run_said())
 	main.hud.set_open(false)
 	main.world_progress().day = 4
 	main.world_progress().defeat_boss2()
-	await _shot("done", 60, str(main.hud._note_texts))
+	await _shot("done", 60, func() -> String: return str(main.hud._note_texts))
 	main.player.inventory.slots[Config.START_WEAPON_SLOT] = ItemStack.new(&"sword_t2", 1, 0)
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()
 	main.hud.set_open(true)
 	await _wait(20)
 	main.hud.hover_point = Rect2(main.hud.worn.named()).get_center()
-	await _shot("card", 5, "%s, fewest %d" % [main.vow.names, main.vow.fewest])
+	await _shot("card", 5, func() -> String: return "%s, fewest %d" % [main.vow.names, main.vow.fewest])
 	current_scene.free()  # it saves as it goes: before the folder does
 	_delete(_dir)
 	quit()
@@ -82,14 +82,14 @@ func _delete(dir: String) -> void:
 	DirAccess.remove_absolute(dir)
 
 
-func _wait(frames: int) -> void:
-	for i: int in frames:
-		await process_frame
+func _wait(ticks: int) -> void:
+	for i: int in ticks:
+		await physics_frame
 
 
-func _shot(what: String, after: int, said: String) -> void:
+func _shot(what: String, after: int, said: Callable) -> void:
 	await _wait(after)
-	print("AFRESH %s: %s" % [what, said])
+	print("AFRESH %s: %s" % [what, said.call()])
 	if not _blind:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("%s/afresh_%s.png" % [_out, what])

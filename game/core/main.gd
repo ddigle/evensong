@@ -3591,7 +3591,8 @@ func _begin_afresh() -> void:
 		return
 	vow.afresh = world_name
 	_vow_unsaved = true
-	give_start_weapon(player, true)
+	if player.inventory.count_of(Combat.class_weapon(player.class_id())) == 0:
+		give_start_weapon(player, true)
 	give_start_torches(player)
 	print("EVENSONG_AFRESH begun world=%s fewest=%d" % [world_name, vow.fewest])
 	hud.note(NamesKo.afresh_begun(), Config.NOTE_GOAL_MS)

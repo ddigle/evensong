@@ -556,7 +556,7 @@ const DAY_KEPT_FULL: String = "오늘의 차림을 해냈습니다 · {gives} �
 const DAY_UNDECIDED: String = "끝까지 싸우지 않아 세지 않았습니다 · 오늘의 차림은 그대로"
 const DAY_LET_GO: String = "오늘의 차림은 풀렸습니다"
 ## Begun again with empty hands (Afresh), every word PROVISIONAL.
-const AFRESH_BEGUN: String = "빈손으로 다시 · {boss} 이기기까지의 날을 셉니다 · 다른 월드나 세션에 들면 끝납니다"
+const AFRESH_BEGUN: String = "빈손으로 {boss} 이기기까지의 날을 셉니다 · 다른 월드나 세션에 들면 끝납니다"
 const AFRESH_OVER: String = "빈손으로 다시가 끝났습니다 · {why}"
 const AFRESH_ELSEWHERE: String = "다른 월드에 들었습니다"
 const AFRESH_SESSION: String = "세션에 들었습니다"
