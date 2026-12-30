@@ -1,7 +1,7 @@
 extends "res://tools/fight_bot.gd"
 ## The roaming pack of the second dungeon (Roamers, Config.ROAM) and one player alone, or his way down there:
 ##   godot --headless --path game --script res://tools/roam_bot.gd -- --maps=new (and fight_bot.gd's flags)
-## he comes down and goes to the pack once it is there: won, its leader is dead. Nobody else is about and the saint does not breathe. A world without a pack
+## he comes down and goes to the pack once it is there: won, its leader is dead and nobody is after him. Nobody else is about and the saint does not breathe. A world without a pack
 ## stops the run (the old dungeon has none). A line ends with the blows he took, when somebody first saw him or was hurt (seconds; -1: never) and how many
 ## are left (its seconds hold the way there: the fight is from met on); and
 ##   ... -- --walk --maps=new
@@ -64,4 +64,5 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 
 
 func won(a: Arena) -> bool:
-	return a.ambush.places[0].floor.has_point(Aim.feet_cell(_player.sim_position)) if walk else _lead != null and not _lead.alive()
+	return a.ambush.places[0].floor.has_point(Aim.feet_cell(_player.sim_position)) if walk else _lead != null and not _lead.alive() \
+		and not a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and h.has_target)
