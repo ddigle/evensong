@@ -2035,6 +2035,8 @@ func skills_key() -> String:
 			and (Skills.can_spend_signature(player) if slot == Skills.Slot.SIGNATURE else not Skills.slot_skill(player, slot).is_empty()) else 0
 		if ready == 1 and _ready_was[slot] == 0:
 			_flash_until[slot] = now + SKILL_READY_FLASH_MS
+		elif ready == 0:
+			_flash_until[slot] = 0  # used at once: it is not ready any more
 		_ready_was[slot] = ready
 		flashes += "f" if now < _flash_until[slot] else "-"
 	if player.skills.breaks != _run_breaks:

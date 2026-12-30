@@ -1347,6 +1347,16 @@ func _check_hud_rules() -> void:
 		check(not before and hud._flash_until[slot] > Time.get_ticks_msec(), "slot %d: its cooldown over, it flashes" % slot)
 		hud._flash_until[slot] = 0
 		check(hud.skills_key() != lit and hud._flash_until[slot] == 0, "slot %d: once" % slot)
+		hud._flash_until[slot] = Time.get_ticks_msec() + 9999
+		p.skills.start_cooldown(slot, 60)
+		hud.skills_key()
+		check_eq(hud._flash_until[slot], 0, "slot %d: used again at once, no longer" % slot)
+		p.skills.start_cooldown(slot, 0)
+	p.skills.choice = &""
+	hud.skills_key()
+	p.skills.choice = Skills.choice_of("paladin", 1)
+	hud.skills_key()
+	check(hud._flash_until[Skills.Slot.CHOICE] > Time.get_ticks_msec(), "the first skill chosen for 3: it flashes")
 	Main.give_start_weapon(p)
 	p.inventory.select(Config.START_WEAPON_SLOT)
 	check(Skills.held_stack(p) != null and Skills.held_stack(p).id == Combat.class_weapon("paladin") and not Hud.skill_dim(p, Skills.Slot.WEAPON),
