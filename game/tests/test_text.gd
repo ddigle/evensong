@@ -468,8 +468,7 @@ func _check_fits() -> void:
 	var dearest: int = Shop.offers().map(func(o: Shop.Offer) -> int: return str(o.price).length()).max()
 	check(Hud.SLOT + 2 + ShopPanel.COIN_SIZE + 4 * dearest <= ShopPanel.ENTRY_W and ShopPanel.COIN.size() == ShopPanel.COIN_SIZE, "the dearest price beside its coin fits its entry")
 	for which: StringName in Collection.benefits():
-		var need: int = Collection.needed_for(which)
-		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.counted_text(which, need)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
+		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.waits_text(which, 0)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
 			"the benefit %s fits its line" % which)
 	for saint: bool in [false, true]:
 		for exposed: bool in [false, true]:
