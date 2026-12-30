@@ -189,7 +189,7 @@ func _check_shown() -> void:
 	var crowns: bool = ResourceLoader.exists(Solids3D.CROWNS + ".json")
 	if crowns:
 		await _check_crowns(view, main.world)
-	Solids3D.crowned = not crowns  # as another world would have left it
+		Solids3D.crowned = false  # as another world would have left it
 	_check_standing(town, main.world.data, "at the start")
 	main.world_progress().altar_tier = 2
 	main.world.altar_tier_changed()
