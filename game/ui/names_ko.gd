@@ -150,7 +150,7 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"crops_reaped": "작물 스무 칸", &"elite_down": "첫 정예", &"shrine_broken": "무너진 사당", &"favours_done": "부탁 다섯 번",
 	&"star_found": "별똥별", &"dishes_made": "음식 셋", &"called_down": "다시 부른 보스",
 	&"paladin_cleanse": "정화 열두 번", &"paladin_corrupted": "타락한 정예 셋", &"miner_pillar": "기둥 셋", &"miner_root": "뿌리 열",
-	&"cleric_douse": "불과 웅덩이 열다섯", &"cleric_deep_heal": "깊은 곳의 치유", &"herbalist_reap": "작물 마흔 칸", &"herbalist_poison": "독에 진 적 열",
+	&"cleric_douse": "불과 웅덩이 열다섯", &"cleric_deep_heal": "깊은 곳의 치유", &"herbalist_reap": "작물 마흔 칸", &"herbalist_poison": "독에 쓰러진 열",
 	&"thief_run": "연계 다섯 번", &"thief_behind": "파고들기 서른", &"thief_finish": "마무리 열",
 }
 const PAGE_ALL: String = "공용"
@@ -194,7 +194,7 @@ const DEEDS: Dictionary[StringName, String] = {
 	&"pillar": "{miner}가 보스 방의 금 간 기둥을 {need}개 무너뜨립니다.",
 	&"root": "타락한 던전에서 {miner}가 뿌리 아가리 {need}마리를 곡괭이로 파냅니다. 같은 것은 한 번만 셉니다.",
 	&"douse": "{cleric}가 성광 폭발로 바닥의 불이나 오염 웅덩이를 {need}개 끕니다.",
-	&"venom": "타락한 던전에서 {herbalist}의 독에 걸린 채 쓰러진 적이 {need}마리입니다. 누가 쓰러뜨려도 됩니다.",
+	&"venom": "타락한 던전에서 {herbalist}의 독에 걸린 적 {need}마리가 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
 	&"capture": "{archer}가 올가미로 희귀 생물을 {need}번 잡습니다. 같은 종류도 됩니다.",
 	&"purify": "{paladin}이 오염된 땅을 {need}칸 정화합니다. 월드에 오염이 더 없으면 다 한 것으로 칩니다.",
 	&"taunt": "{paladin}이 적 {need}명을 도발합니다. 같은 적은 한 번만 셉니다.",
