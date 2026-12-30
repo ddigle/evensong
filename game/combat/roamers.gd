@@ -25,6 +25,8 @@ var stands: int = 0
 var at: int = -1
 var was: int = -1
 var packs: int = 0
+## Packs whose leader fell (one walled in and given up is none).
+var beaten: int = 0
 var legs: int = 0
 var _search: Movement.Search = null
 var _next: int = -1
@@ -47,6 +49,7 @@ func step(a: Arena, players: Array[Player]) -> void:
 		_come(a, players)
 		return
 	if not lead.alive() or not a.heretics.has(lead):
+		beaten += int(not lead.alive())
 		_over()
 		return
 	others = others.filter(func(h: HereticSim) -> bool: return h.alive())

@@ -75,7 +75,7 @@ func _check_none() -> void:
 	e.step(d, DAY + 1, LampEvening.FROM)
 	check(e.out.is_empty() and not LampEvening.awaits(d, DAY + 1), "another day: they come on by themselves")
 	e.step(d, -1, LampEvening.FROM)
-	check(e.out.is_empty(), "no day that counts (a session): nothing")
+	check(e.out.is_empty(), "no day that counts (a clock that stands still): nothing")
 	var plain: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, Village.Kind.NONE)
 	check(not LampEvening.awaits(plain, DAY), "no village, no such evening")
 	e.step(d, DAY, LampEvening.UNTIL - 10)
@@ -233,6 +233,47 @@ func _check_main() -> void:
 	check(main.hud._note_texts.has(NamesKo.dawn(NamesKo.Grown.AFTER_LAMPS)), "the morning says so: %s" % [main.hud._note_texts])
 	hour.call(LampEvening.FROM + 60)
 	check(main.lamp_evening.out.is_empty() and lights[0].energy > 0.0, "the next evening is as ever")
+	_check_guest(main)
+
+
+## The same machine as a session's guest, whom the host tells which are still to be lit (LampEvening.word): F asks, and what he sees and hears comes with the
+## host's word, whoever lit it; below he is told nothing. The host's side and the way between: tests/test_net_lamps.gd.
+func _check_guest(main: Main) -> void:
+	var p: WorldProgress = main.world_progress()
+	main.net.role = NetSession.Role.CLIENT
+	main.net.world = main.world
+	main.net.day = main.day_clock
+	main.net.client = SessionClient.new(main.net)
+	main.net.client.hour = NetProtocol.WorldState.new()
+	p.day = DAY + LampEvening.EVERY
+	p.marks = 0
+	main.net.client.hour.day = p.day
+	var says: Callable = func(bits: int, t: int) -> String:
+		main.net.client.hour.lamps = bits
+		main.day_clock.set_ticks(t)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.step_lamps()
+		return _said(main)
+	const THREE: int = 3 << LampEvening.COUNT_AT
+	check_eq(says.call(0, LampEvening.FROM + 5), "", "a guest: the host has not said so yet")
+	check(main.lamps_out.is_empty() and LampEvening.awaits(main.world.data, p.day), "they burn")
+	check_eq(says.call(THREE | 0b110, LampEvening.FROM + 9), NamesKo.lamps(1, 3, true), "he came as one was lit: told how it stands")
+	check_eq(main.lamps_out.size(), 2, "and shown which")
+	main._light_lamp(1)
+	check(main.lamp_evening.out == [1, 2] and main.net.local_ops.size() == 1 and main.net.local_ops[0].op == NetProtocol.Op.LAMP and main.net.local_ops[0].slot == 1, "his F asks the host")
+	check_eq(says.call(THREE | 0b100, LampEvening.FROM + 20), NamesKo.lamps(2, 3, false), "one is lit, by whomever: counted")
+	check(main.lamp_evening.waves.size() == 1 and main.lamp_evening.fresh.is_empty(), "with its ring")
+	main._show_map(Config.MAP_DUNGEON)
+	check_eq(says.call(THREE | LampEvening.ALL_LIT, LampEvening.FROM + 30), "", "below: he is not told")
+	check(main.lamp_evening.waves.is_empty() and p.marked(WorldProgress.MARK_LAMPS) and not LampEvening.awaits(main.world.data, p.day), "but knows it was the last")
+	main._show_map(Config.MAP_SURFACE)
+	check_eq(says.call(THREE | LampEvening.ALL_LIT, LampEvening.FROM + 40), "", "up again: nothing is left to do, and nothing said")
+	main.net.local_ops.clear()
+	main.net.client = null
+	main.net.world = null
+	main.net.day = null
+	main.net.role = NetSession.Role.OFFLINE
 
 
 ## The oak village in the 3D view: the one lamp that was lit, number `i`, has a halo before its head; none has by night.

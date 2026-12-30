@@ -481,7 +481,8 @@ static func _hot(h: HereticSim) -> bool:
 
 
 ## How far (px, at most `length`) from `from` along `dir` a bolt (`walk` false: the first thing that stops a shot, Combat.stops, or the
-## light when heretics stay out of it) or a charging body (`walk`: the first place it cannot stand) gets, in REACH_STEP_PX steps. View only.
+## light when heretics stay out of it) or a charging body (`walk`: the first place it cannot stand, or its feet in that light) gets, in REACH_STEP_PX
+## steps. View only.
 static func reach(a: Arena, from: Vector2, dir: Vector2, length: float, walk: bool) -> float:
 	var d: float = 0.0
 	while d < length:
@@ -492,7 +493,7 @@ static func reach(a: Arena, from: Vector2, dir: Vector2, length: float, walk: bo
 		if (not a.data.in_bounds(c) or Movement.is_blocked(a.data, c) and not Movement.can_stand(a.data, at)) if walk \
 				else Combat.stops(a.data, c, from + dir * d, at):
 			break
-		if not walk and not Config.HERETIC_ENTERS_LIGHT and a.in_light(at):
+		if not Config.HERETIC_ENTERS_LIGHT and (not Combat.box_outside_light(a.data, a.safe, at) if walk else a.in_light(at)):
 			break
 		d = next
 	return d

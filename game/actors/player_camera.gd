@@ -188,6 +188,13 @@ func _step(delta: float) -> void:
 			shake.x = 1.0 if _rng.randi() % 2 == 0 else -1.0  # every step moves at least 1 px while there is trauma
 
 
+## The ground of a map of `area` that the picture of a player whose feet are at `feet` may show, in the widest window: Config.NET_CREATURE_VIEW_PX, held at
+## the map's edge as the camera is; `deep`: so many times as far north and south (the map's camera, MapCam.told).
+static func widest(feet: Vector2, area: Rect2, deep: float) -> Rect2:
+	var view: Vector2 = Config.NET_CREATURE_VIEW_PX * Vector2(2.0, 2.0 * deep)
+	return Rect2(clamp_center(feet - Vector2(0.0, Config.NET_CREATURE_VIEW_NORTH_PX * deep), area, view) - view / 2.0, view)
+
+
 ## Closest view centre to `p` that keeps a `view`-sized view inside `area` (centred on an axis where
 ## the area is smaller than the view). An empty area does not clamp.
 static func clamp_center(p: Vector2, area: Rect2, view: Vector2) -> Vector2:

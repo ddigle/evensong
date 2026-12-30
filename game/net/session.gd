@@ -222,6 +222,8 @@ var loaded: WorldSave.Saved = null
 var day: DayClock = null
 ## The surface's pilgrim (Pilgrim), set by Main as the clock is: the host walks him (SessionHost._step_day), and each machine draws its own.
 var pilgrim: Pilgrim = Pilgrim.new()
+## The evening the village's lamps are lit by hand, set by Main as the pilgrim is: the host's own is the session's (SessionHost._step_day, _lamp).
+var lamps: LampEvening = LampEvening.new()
 ## Playtest together-7 (v21): every player's character name by slot ("" = none; the host's own included). The host fills it from each joiner's
 ## sign message, a client from the roster messages.
 var names: Dictionary[int, String] = {}

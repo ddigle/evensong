@@ -1,0 +1,259 @@
+extends "res://tests/test_net_day.gd"
+## The evening the village's lamps are lit by hand (LampEvening) in a session, on the rig of tests/test_net_combat.gd: the request's bytes, one set of lamps
+## for all who play, two at one lamp, who comes late and who leaves, night, the next morning, and the host's file. What each machine shows and says of it is
+## tests/test_lamp_evening.gd's.
+
+const DAY: int = LampEvening.FROM_DAY
+
+
+func run() -> Array[String]:
+	_check_lamp_codec()
+	await _check_together()
+	await _check_night()
+	await _check_file()
+	return failures
+
+
+func _check_lamp_codec() -> void:
+	check_eq([NetProtocol.Op.LAMP, NetProtocol.OP_NAMES[NetProtocol.Op.LAMP], NetProtocol.OP_SIZES[NetProtocol.Op.LAMP]], [28, "lamp", 2], "LAMP is request 28: its map, the lamp (2 B)")
+	for i: int in [0, LampEvening.MOST - 1, LampEvening.MOST, 255] as Array[int]:
+		var f: NetProtocol.InputFrame = _wants(i)
+		f.seq = 7
+		var bytes: PackedByteArray = NetProtocol.encode_inputs([f] as Array[NetProtocol.InputFrame])
+		var p: NetProtocol.InputPacket = NetProtocol.decode_inputs(bytes)
+		check_eq([bytes.slice(bytes.size() - 3), p.ok], [PackedByteArray([28, Config.MAP_SURFACE, i]), i < LampEvening.MOST], "lamp %d: its bytes, and whether there is such a lamp" % i)
+		check(not p.ok or p.frames[0].same_request(f) and not p.frames[0].same_request(_wants(i + 1)), "it round trips, and another lamp is another request")
+
+
+static func _wants(i: int) -> NetProtocol.InputFrame:
+	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.LAMP, i)
+	f.map = Config.MAP_SURFACE
+	return f
+
+
+## A session in the oak village on such an evening, a moment before it begins, its altar raised twice: nine lamps.
+func _evening() -> Rig:
+	Village.new_kind = Village.Kind.OAK
+	var r: Rig = _rig("paladin")
+	Village.new_kind = Village.Kind.NONE
+	r.delay = 3
+	var p: WorldProgress = r.host.world_progress()
+	p.altar_tier = 2
+	p.day_tier = 2
+	p.day = DAY
+	for tier: int in 3:
+		for e: EditLog.WorldEdit in Village.raise_edits(r.surface.data, tier):
+			r.host.apply_world_edit(e, Config.MAP_SURFACE, true)
+	r.host.day.set_ticks(LampEvening.FROM - 30)
+	return r
+
+
+## What guest `c`'s own machine makes of the evening, as Main.step_lamps does each tick.
+static func _look(r: Rig, c: Client, seen: LampEvening) -> void:
+	seen.step(c.surface.data, c.s.client.progress.day, r.host.day.ticks, c.s.client.lamps_on(c.s.client.progress.day))
+
+
+func _go(r: Rig, n: int, all: Dictionary) -> void:
+	for i: int in n:
+		_tick(r)
+		for c: Client in all:
+			var seen: LampEvening = all[c]
+			_look(r, c, seen)
+
+
+## `m` stands at lamp `i` and asks for it.
+static func _asks(r: Rig, m: NetMember, i: int) -> void:
+	m.player.teleport(r.s.lamps.posts[i].foot + Vector2(0, 14))
+	r.host.run_frame(m, _wants(i))
+
+
+func _check_together() -> void:
+	var r: Rig = _evening()
+	await await_frames(1)
+	var a: Client = _join(r, 101, "archer", null, false)
+	var b: Client = _join(r, 102, "miner", null, false)
+	var on_a: LampEvening = LampEvening.new()
+	var on_b: LampEvening = LampEvening.new()
+	var all: Dictionary = {a: on_a, b: on_b}
+	var its: LampEvening = r.s.lamps
+	_go(r, 10, all)
+	check(on_a.posts.is_empty() and its.word() == 0, "before the evening: nothing")
+	_go(r, 30, all)
+	check(its.total == 9 and its.out.size() == 9, "nine lamps are out")
+	check(on_a.out == its.out and on_a.total == 9 and on_b.out == its.out and on_a.fresh.is_empty(), "on the guests' too: %s" % [on_a.out])
+	check(LampEvening.awaits(a.surface.data, DAY), "and the farmer has a word for it there")
+
+	# through the whole line: he presses F, his picture waits for the host
+	var ma: NetMember = hm(r, a)
+	var mb: NetMember = hm(r, b)
+	for p: Player in [ma.player, a.s.local.player] as Array[Player]:
+		p.teleport(its.posts[0].foot + Vector2(0, 14))
+	a.s.queue_op(Main.request(NetProtocol.Op.LAMP, 0))
+	_go(r, 2, all)
+	check(on_a.out.has(0), "asked: not yet")
+	_go(r, 2 * r.delay + 8, all)
+	check(not its.out.has(0) and not on_a.out.has(0) and not on_b.out.has(0), "it burns on all three")
+	check(on_a.fresh == [0] and on_b.fresh == [0] and on_b.waves == [its.posts[0].foot], "and each is told: who lit it and who did not")
+	on_a.seen()
+	on_b.seen()
+
+	# two at one lamp in one tick
+	_asks(r, ma, 1)
+	_asks(r, mb, 1)
+	check_eq([its.lit(), ma.ops_refused, mb.ops_refused], [2, {}, {}], "two at one lamp: it is lit once, and neither is refused")
+	_go(r, 2 * r.delay + 8, all)
+	check(on_a.fresh == [1] and on_b.fresh == [1], "and told of once")
+	on_a.seen()
+	on_b.seen()
+
+	# who may not
+	_tick(r, 40)
+	ma.player.teleport(its.posts[2].foot + Vector2(0, 5 * Config.TILE))
+	r.host.run_frame(ma, _wants(2))
+	check_eq([its.lit(), ma.ops_refused], [2, {WorldItems.WHY_REACH: 1}], "not from afar")
+	_tick(r, 40)
+	var below: NetProtocol.InputFrame = _wants(2)
+	below.map = Config.MAP_DUNGEON
+	r.host.run_frame(ma, below)
+	check_eq([its.lit(), ma.ops_refused.get(WorldItems.WHY_WRONG_MAP, 0)], [2, 1], "nor from below")
+
+	# he leaves: what he lit burns on, and who comes now sees which are out, with no news of the others
+	_tick(r, 40)
+	_asks(r, mb, 2)
+	_go(r, 2 * r.delay + 8, all)
+	all.erase(b)
+	r.host.on_peer_disconnected(b.peer)
+	b.ticking = false
+	b.s.active = false
+	_go(r, 30, all)
+	check(its.lit() == 3 and not on_a.out.has(2) and r.s.members.size() == 2, "he left: the lamp he lit burns")
+	var late: Client = _join(r, 103, "cleric", null, false)
+	var on_late: LampEvening = LampEvening.new()
+	all[late] = on_late
+	_go(r, 2 * r.delay + 8, all)
+	check(on_late.out == its.out and on_late.lit() == 3 and on_late.total == 9, "who comes now knows which: %s" % [on_late.out])
+	check(on_late.fresh.is_empty() and on_late.waves.is_empty() and on_late.bright()[0] == 1.0, "those that burn are no news to him")
+
+	# the rest, the last by the host's own player
+	for i: int in range(3, 9):
+		_go(r, 20, all)
+		_asks(r, ma if i < 8 else r.s.local, i)
+	var p: WorldProgress = r.host.world_progress()
+	check(its.waiting.is_empty() and p.marked(WorldProgress.MARK_LAMPS), "all lit: the day has its mark")
+	var refused: Dictionary = ma.ops_refused.duplicate()
+	_tick(r, 30)
+	_asks(r, ma, 8)
+	_asks(r, hm(r, late), 4)
+	check(ma.ops_refused == refused and hm(r, late).ops_refused.is_empty() and its.lit() == 9, "a request that comes after the last: nothing, and no refusal")
+	_go(r, 2 * r.delay + 8, all)
+	for c: Client in all:
+		var seen: LampEvening = all[c]
+		check(seen.waiting.is_empty() and seen.fresh.has(8) and not LampEvening.awaits(c.surface.data, DAY), "the guest knows it was the last")
+		c.s.client.sprung.clear()
+
+	# the morning
+	for c: Vector2i in _wild(r.surface.data):
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0), Config.MAP_SURFACE, true)
+	_go(r, 2 * r.delay + 8, all)
+	for c: Client in all:
+		c.s.client.sprung.clear()
+	var m: Morning = _dawn(r)
+	check_eq(m.grown, NamesKo.Grown.AFTER_LAMPS, "the host's morning speaks of the lamps")
+	for c: Client in all:
+		check_eq(Morning.look(c.surface.data, [], c.s.client.sprung).grown, NamesKo.Grown.AFTER_LAMPS, "and each guest's")
+		check(c.surface.data.content_hash() == r.surface.data.content_hash() and c.s.client.bad_tally + c.s.bad_messages == 0, "one world, no message refused")
+	_go(r, 5, all)
+	check(its.word() == 0 and on_a.posts.is_empty() and on_late.posts.is_empty(), "the evening is over on all")
+	_free_rig(r)
+
+
+## Every tile of `d` where a herb or a mushroom grows.
+static func _wild(d: WorldData) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			if WildGrowth.family(WorldItems.gatherable_at(d, Vector2i(x, y))) in [&"wild", &"mushroom"]:
+				found.append(Vector2i(x, y))
+	return found
+
+
+## Night begins with some of them out: they come on by themselves in the same order on every machine, one asked for in that moment too, and there is no mark.
+func _check_night() -> void:
+	var r: Rig = _evening()
+	await await_frames(1)
+	var a: Client = _join(r, 101, "archer", null, false)
+	var on_a: LampEvening = LampEvening.new()
+	var all: Dictionary = {a: on_a}
+	var its: LampEvening = r.s.lamps
+	_at(r, LampEvening.FROM)
+	_go(r, 2, all)
+	var ma: NetMember = hm(r, a)
+	_asks(r, ma, 4)
+	_at(r, LampEvening.UNTIL - 9 - 2 * r.delay - 6)
+	_go(r, 1, all)
+	check(on_a.out == its.out and its.out.size() == 8 and r.host.day.ticks == LampEvening.UNTIL - 8, "eight are out as night comes")
+	_asks(r, ma, 7)  # the guests hear of it when night has begun
+	_go(r, 8, all)
+	check(r.host.day.ticks == LampEvening.UNTIL and its.lit() == 2, "just in time")
+	_asks(r, ma, 8)
+	check(its.lit() == 2 and ma.ops_refused.is_empty(), "too late: not lit by hand, and no refusal")
+	_go(r, 2 * r.delay + 4, all)
+	check(on_a.lit() == 2, "the guest was told of the one in time")
+	var same: int = 0
+	for i: int in LampEvening.SELF_GAP * 7:
+		_go(r, 1, all)
+		same += int(on_a.out == its.out)
+	check(same == LampEvening.SELF_GAP * 7 and its.out.is_empty(), "the others come on by themselves, on both in one order (%d of %d ticks)" % [same, LampEvening.SELF_GAP * 7])
+	var late: Client = _join(r, 102, "miner", null, false)
+	var on_late: LampEvening = LampEvening.new()
+	all[late] = on_late
+	_go(r, 2 * r.delay + 8, all)
+	check(on_late.out.is_empty() and on_late.fresh.is_empty() and on_late.bright().is_empty(), "who comes by night finds them burning")
+	check(not r.host.world_progress().marked(WorldProgress.MARK_LAMPS) and not a.s.client.progress.marked(WorldProgress.MARK_LAMPS), "and nobody has a mark for it")
+	_free_rig(r)
+
+
+## All lit, the host saves and closes, and opens the world again: the guests hear of the mark, and the next morning brings what it brings one who plays alone.
+func _check_file() -> void:
+	var r: Rig = _evening()
+	await await_frames(1)
+	_at(r, LampEvening.FROM)
+	for i: int in 9:
+		_tick(r, 20)
+		r.host._changed = false
+		_asks(r, r.s.local, i)
+	check(r.host._changed, "the last one: the world is to be saved")
+	for c: Vector2i in _wild(r.surface.data):
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0), Config.MAP_SURFACE, true)
+	var file: PackedByteArray = WorldSave.capture(r.host.live_world("rig", 100))
+	_free_rig(r)
+
+	var alone: WorldSave.Saved = WorldSave.read(file)
+	var d: WorldData = alone.maps[Config.MAP_SURFACE]
+	check(alone.ok() and d.progress.marked(WorldProgress.MARK_LAMPS), "the file has the mark")
+
+	var saved: WorldSave.Saved = WorldSave.read(file)
+	Village.new_kind = Village.Kind.OAK
+	r = _rig("paladin")
+	Village.new_kind = Village.Kind.NONE
+	r.delay = 3
+	await await_frames(1)
+	r.surface.load_data(saved.maps[Config.MAP_SURFACE])
+	r.dungeon.load_data(saved.maps[Config.MAP_DUNGEON])
+	r.host.day.set_ticks(LampEvening.FROM + 600)
+	var g: Client = _join(r, 101, "archer", null, false)
+	var on_g: LampEvening = LampEvening.new()
+	_go(r, 2 * r.delay + 8, {g: on_g})
+	check(r.s.lamps.out.is_empty() and on_g.posts.is_empty(), "open again that evening: they burn")
+	check(not LampEvening.awaits(g.surface.data, DAY), "and the guest knows they were all lit")
+	var m: Morning = _dawn(r)
+	var stand: Array[Vector2] = []  # nothing grows before anybody's eyes, so he who is alone is given the same
+	for p: Player in r.host.players_on(Config.MAP_SURFACE):
+		stand.append(p.sim_position)
+	d.progress.pass_time(DayClock.cycle() - 1, 0)
+	var one: Morning = Morning.break_on(d, [], stand, func(e: EditLog.WorldEdit) -> void: EditLog.apply_to_data(d, e))
+	check_eq([m.grown, m.grown], [one.grown, NamesKo.Grown.AFTER_LAMPS], "the morning says the same as alone")
+	var now: WorldData = r.surface.data
+	check(_wild(now).size() > 0 and _wild(now) == _wild(d), "and brings the same: %d, alone %d" % [_wild(now).size(), _wild(d).size()])
+	check_eq(_wild(g.surface.data), _wild(now), "to the guest too")
+	_free_rig(r)
