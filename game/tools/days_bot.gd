@@ -302,6 +302,10 @@ class Newcomer:
 		@warning_ignore("integer_division")
 		return had / TURN * 100 + EASE.find(_wants(id).item)
 
+	## Not in the same breath as he hands it over: the thanks are still on its lips.
+	const CHAT_AFTER: int = 60 * 60
+	var _gave: Dictionary[StringName, int] = {}
+
 	## A word with villager `id`, if there is something to say: what it wants, what he brings, once more when it is done, and good evening.
 	func _talks(id: StringName, late: bool) -> String:
 		var v: VillagerView = _view(id)
@@ -309,10 +313,11 @@ class Newcomer:
 			return ""
 		var r: VillagerTalk.Request = _wants(id)
 		if r != null and not main.visit.told(id, main.world_progress()):
-			return _talk_to(v, "asks the %s" % id) if _once("ask %s" % id, 4) else ""
-		if r != null and _short(r) == 0 and _once("give %s" % id, 4):
+			return _talk_to(v, "asks the %s" % id) if _once("ask %s" % id, 8) else ""
+		if r != null and _short(r) == 0 and _once("give %s" % id, 8):
+			_gave[id] = ticks
 			return _talk_to(v, "hands it over")
-		if r == null and _once("chat %s" % id):
+		if r == null and not late and ticks - _gave.get(id, ticks) > CHAT_AFTER and _once("chat %s" % id):
 			return _talk_to(v, "talks on")
 		return _talk_to(v, "good evening") if late and _once("evening %s" % id) else ""
 
@@ -393,7 +398,7 @@ class Newcomer:
 			return _pick_up(func(id: StringName) -> bool: return id == BREWS[item], "errand herbs")
 		if item == &"ingot_copper" and inv.count_of(&"ore_copper") >= short:
 			return _at_station(WorldData.PLACEABLE_ANVIL, _times(item, short))
-		if BELOW.has(item) and Mining.is_miner(main.player.class_id()):
+		if BELOW.has(item) and _slot(&"pickaxe") + _slot(&"pickaxe_t1") > 0:
 			return _dig(Walls.ORE_COPPER)
 		if BELOW.has(item):
 			return _shops(&"ore_copper", short - inv.count_of(&"ore_copper") if item == &"ingot_copper" else short)
@@ -424,7 +429,7 @@ class Newcomer:
 		var best: Vector2i = Vector2i(-1, -1)
 		for c: CreatureSim in main.arenas[Config.MAP_SURFACE].herd.list:
 			var at: Vector2i = Aim.feet_cell(c.pos)
-			if c.alive() and near.has(at) and (best.x < 0 or near[at] < near[best]):
+			if c.alive() and not Creatures.is_rare(c.kind) and near.has(at) and (best.x < 0 or near[at] < near[best]):
 				best = at
 		if best.x < 0:
 			return ""
