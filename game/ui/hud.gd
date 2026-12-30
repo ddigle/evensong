@@ -155,6 +155,9 @@ const SKILL_CARD_GAP: int = 2
 ## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS.
 const SKILL_DIM_ALPHA: float = 0.4
 const SKILL_READY_FLASH_MS: int = 600
+## PROVISIONAL (○ combat.md): a skill come new to the choice slot has that same frame, on and off, as long as its words stand or till he uses it: they are
+## at the other end of the picture.
+const SKILL_NEW_MS: int = Config.NOTE_GOAL_MS
 ## IMPL: how long the meter shows the run a blow broke (Thief), fading.
 const RUN_BROKE_MS: int = 700
 ## PROVISIONAL (by eye): what a thief's next blade would add to the run, soon after a dash.
@@ -279,6 +282,8 @@ var _shown: String = ""
 ## Playtest 12-11 (night-12): whether R was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
 var _r_ready_was: int = -1
 var _r_flash_until: int = 0
+## When the choice slot got its first skill (ms; SKILL_NEW_MS).
+var _new_from: int = -SKILL_NEW_MS
 ## A thief's run as it was at the last look, the last one a blow broke and how long the bar still shows what is gone (skills_key).
 var _run_breaks: int = 0
 var _run_broke: int = 0
@@ -437,10 +442,22 @@ var _record: PackedStringArray = []
 var _record_until: int = 0
 
 
-func _on_skill_started(_slot: int, id: StringName) -> void:
+func _on_skill_started(slot: int, id: StringName) -> void:
+	if slot == Skills.Slot.CHOICE:
+		_new_from = -SKILL_NEW_MS
 	_skill_text = NamesKo.skill(id)
 	_skill_text_refused = false
 	_skill_text_until = Time.get_ticks_msec() + SKILL_NAME_MS
+
+
+## The choice slot has its first skill (Main._look_door).
+func show_new_choice() -> void:
+	_new_from = Time.get_ticks_msec()
+
+
+## Whether its frame is lit at `now` (ms).
+func new_choice_lit(now: int) -> bool:
+	return now - _new_from < SKILL_NEW_MS and (now - _new_from) / SKILL_READY_FLASH_MS % 2 == 0
 
 
 ## 2-3: why a key was refused, in place of M9a's red frame (SKILL_REFUSED_MS).
@@ -590,6 +607,7 @@ func later(by: int) -> void:
 	if _refused_until != 0:
 		_refused_until += by
 	_r_flash_until += by
+	_new_from += by
 	_husk_struck_until += by
 	for kind: int in _effect_since:
 		_effect_since[kind] += by
@@ -1884,7 +1902,7 @@ func skills_key() -> String:
 		_run_breaks = player.skills.breaks
 		_run_broke = player.skills.broke
 		_run_broke_until = now + RUN_BROKE_MS if _run_broke >= Config.THIEF_RUN_TOLD else 0
-	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
+	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), "f" if now < _r_flash_until else "", "n" if new_choice_lit(now) else ""]
 	if now < _run_broke_until:
 		parts.append(str(now / 50))
 	if player.skills.sheds != _husks_struck:
@@ -2097,7 +2115,7 @@ func _draw_skill_row() -> void:
 				SkillLayer.KEY_DIGITS:
 					if key.is_empty():
 						_draw_key_digits(slot, o + Vector2i(SLOT - 3, SLOT - 3))
-		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
+		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until or slot == Skills.Slot.CHOICE and new_choice_lit(Time.get_ticks_msec()):
 			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
 	var plates: Array[Rect2i] = skill_key_plates(hotbar, view)
 	for slot: int in plates.size():

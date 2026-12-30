@@ -1332,6 +1332,16 @@ func _check_hud_rules() -> void:
 	check(not Hud.skill_dim(p, Skills.Slot.SIGNATURE) and hud._r_flash_until > Time.get_ticks_msec(), "at its cost: bright, and it flashes")
 	hud._r_flash_until = 0
 	check(hud.skills_key() != ready_key, "the flash's end redraws the row")
+	check(not hud.new_choice_lit(Time.get_ticks_msec()), "nothing new on key 3")
+	hud.show_new_choice()
+	var lit: Array[bool] = []
+	for after: int in [0, Hud.SKILL_READY_FLASH_MS, 2 * Hud.SKILL_READY_FLASH_MS, Hud.SKILL_NEW_MS]:
+		lit.append(hud.new_choice_lit(hud._new_from + after))
+	check_eq(lit, [true, false, true, false] as Array[bool], "a skill come new to key 3: its frame goes on and off for a while")
+	hud._on_skill_started(Skills.Slot.IDENTITY, Skills.TAUNT)
+	check(hud.new_choice_lit(hud._new_from), "another key leaves it")
+	hud._on_skill_started(Skills.Slot.CHOICE, Skills.BULWARK)
+	check(not hud.new_choice_lit(Time.get_ticks_msec()), "used once, it is over")
 	Main.give_start_weapon(p)
 	p.inventory.select(Config.START_WEAPON_SLOT)
 	check(Skills.held_stack(p) != null and Skills.held_stack(p).id == Combat.class_weapon("paladin") and not Hud.skill_dim(p, Skills.Slot.WEAPON),
