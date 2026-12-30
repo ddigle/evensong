@@ -56,6 +56,10 @@ const ARCHER_MARK: Array = [".1.", "111", ".1.", ".1.", "1.1"]   # M11b: the arc
 ## IMPL: a chest, lid and lock (5x4), at an input slot's top right (_chest_mark).
 const CHEST_MARK: Array = ["11111", "11.11", ".....", "11111"]
 const CHEST_W: int = 5
+## IMPL (by eye): what is made first of its ore as the row is pressed (raw_of): the bar this faint while he has none, the ore's own picture so large (px) in
+## the slot's lower left corner, half its size: pixel for pixel, the view is drawn whole (project.godot, stretch viewport).
+const UNMADE_ALPHA: float = 0.4
+const RAW_PX: int = 8
 ## A name tag (9x7) hung on the lower right corner of what a vow's row brings back, most of it outside the slot (_vow_tag): what is kept there gives a
 ## weapon its name, and the plain call's row has the same picture without it. "k" outline, "i" ivory, "s" its shaded edge, "w" writing.
 const VOW_TAG: Array = ["..kkkkkkk", ".kiiiiiik", "kiiiiiiik", "kikiwwwik", "kiiiiiiik", ".kssssssk", "..kkkkkkk"]
@@ -477,7 +481,8 @@ func _draw() -> void:
 	UiText.draw(self, header_icon_at() + Vector2i(Hud.SLOT + 2, 2), NamesKo.station(station.kind), UiText.GOLD)
 	var pin: String = pin_hint() if hammer == null else NamesKo.HAMMER_ENDS.get(hammer.blow, NamesKo.HAMMER_NOW)
 	if head_room(pin) >= HEAD_GAP:
-		UiText.draw(self, head_word_at(pin), pin, UiText.DIM if hammer == null or hammer.blow == Hammer.Blow.EARLY or hammer.blow == Hammer.Blow.LATE else UiText.GOLD)
+		var missed: bool = hammer != null and (hammer.blow == Hammer.Blow.EARLY or hammer.blow == Hammer.Blow.LATE)
+		UiText.draw(self, head_word_at(pin), pin, InfoCard.keys() if hammer == null else UiText.DIM if missed else UiText.GOLD)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	for i: int in recipes.size():
 		if not in_view(i):
@@ -577,13 +582,24 @@ func _inputs(i: int, short: Array[Crafting.Ingredient] = []) -> void:
 		for part: Array in parts:
 			var id: StringName = part[0]
 			var n: int = part[1]
-			_slot(o, id, 1 if short.has(ing) else n, ing.grade, piece.durability if piece != null else -1)
+			var raw: StringName = raw_of(r, ing) if short.is_empty() else &""
+			_slot(o, id, 1 if short.has(ing) else n, ing.grade, piece.durability if piece != null else -1, UNMADE_ALPHA if not raw.is_empty() and Crafting.have_input(inventory, ing, from) == 0 else 1.0)
+			if not raw.is_empty():
+				_raw_mark(ItemIcons.texture_for(raw), o)
 			if mends_from_chest(r, id) if r.is_repair() else Crafting.from_chests(inventory, ing, from) > 0:
 				_chest_mark(o)
 			if short.has(ing):
 				_frame(Rect2i(o, Vector2i(Hud.SLOT, Hud.SLOT)), SHORT)
 				_tally(Crafting.have_input(inventory, ing, from), ing.count, o)
 			o += next
+
+
+## What input `ing` of `r` is made of first, now that the row is pressed (Crafting.Chain); empty: there is enough of it, or `r` cannot be made.
+func raw_of(r: Crafting.Recipe, ing: Crafting.Ingredient) -> StringName:
+	if Crafting.have_input(inventory, ing, Crafting.stores(r, chests)) >= ing.count or not Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
+		return &""
+	var by: Crafting.Recipe = Crafting.made_here(r, ing)
+	return by.inputs[0].item if by != null else &""
 
 
 ## Not in the rust of what is short: nothing is to be fetched for it.
@@ -608,15 +624,15 @@ func _tally(have: int, need: int, o: Vector2i) -> void:
 
 
 ## A slot at `o` with `item`, its count and grade dot; M7a: `durability` >= 0 draws its bar (Hud.draw_durability) when less
-## than full (a repair's output: full, so no bar).
-func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: int = -1) -> void:
+## than full (a repair's output: full, so no bar). `alpha`: of its picture.
+func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: int = -1, alpha: float = 1.0) -> void:
 	var r: Rect2i = Rect2i(o, Vector2i(Hud.SLOT, Hud.SLOT))
 	draw_rect(Rect2(r), Hud.FILL)
 	_frame(r, Hud.FRAME_DARK)
 	_frame(r.grow(-1), Hud.FRAME)
 	var tex: Texture2D = ItemIcons.texture_for(item)
 	if tex != null:
-		draw_texture(tex, Vector2(o + Vector2i(1, 1)))
+		draw_texture(tex, Vector2(o + Vector2i(1, 1)), Color(1.0, 1.0, 1.0, alpha))
 	if grade == ItemDB.Grade.FINE:
 		draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), Hud.FINE_MARK)
 	if count > 1:
@@ -635,6 +651,14 @@ func _chest_mark(o: Vector2i) -> void:
 	var at: Vector2i = o + Vector2i(Hud.SLOT - CHEST_W - 2, 2)
 	draw_rect(Rect2(Vector2(at - Vector2i.ONE), Vector2(CHEST_W + 2, CHEST_MARK.size() + 2)), PANEL_FILL)
 	_pixels(CHEST_MARK, at, MARK_OK)
+
+
+## On the input slot at `o`: it is made first, of what has icon `tex` (raw_of). With an edge toward the bar it lies on.
+func _raw_mark(tex: Texture2D, o: Vector2i) -> void:
+	var at: Rect2 = Rect2(o + Vector2i(1, Hud.SLOT - 1 - RAW_PX), Vector2(RAW_PX, RAW_PX))
+	for by: Vector2 in [Vector2.UP, Vector2.RIGHT] as Array[Vector2]:
+		draw_texture_rect(tex, Rect2(at.position + by, at.size), false, Color.BLACK)
+	draw_texture_rect(tex, at, false)
 
 
 ## On the output slot at `o`: this row is a vow's.

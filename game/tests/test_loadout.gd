@@ -13,6 +13,7 @@ const FINE: int = ItemDB.Grade.FINE
 func run() -> Array[String]:
 	_check_counts()
 	_check_wanted()
+	_check_out_of()
 	_check_fill()
 	_check_words()
 	_check_file()
@@ -66,6 +67,22 @@ func _check_wanted() -> void:
 	var other: Loadout = l.copy()
 	other.went_down(bag_of({0: some(WATER, 1)}))
 	check(l.trips.size() == 1 and other.trips.size() == 2 and other.slot_of(HEAL) == 2, "a copy is its own")
+
+
+## Loadout.out_of: the healing potion he takes along as a rule, when he has none at all.
+func _check_out_of() -> void:
+	var none: Inventory = bag_of({3: some(&"stone_a", 5)})
+	var with: Inventory = bag_of({2: some(HEAL, 3, COMMON), 10: some(TORCH, 7), 11: some(&"potion_buff", 1, COMMON)})
+	var l: Loadout = Loadout.new()
+	check_eq(l.out_of(none), &"", "never went down: nothing is known of him")
+	l.went_down(with)
+	check_eq([l.out_of(none), l.out_of(bag_of({20: some(HEAL, 1, FINE)})), l.out_of(bag_of({1: some(&"potion_buff", 4, COMMON)}))], [HEAL, &"", HEAL], "none; one left, of any grade; another potion heals nobody")
+	for i: int in 2:
+		l.went_down(bag_of({10: some(TORCH, 7)}))
+	check_eq(l.out_of(none), &"", "twice of three times without: he takes none along")
+	l = Loadout.new()
+	l.went_down(bag_of({10: some(TORCH, 7), 11: some(&"potion_buff", 1, COMMON)}))
+	check_eq(l.out_of(none), &"", "torches and the like are not told of")
 
 
 ## All of `inv` and `chests` of what counts, by item and grade: what fill may not alter.
@@ -220,10 +237,12 @@ func _check_main() -> void:
 	panel.chest.slots[0] = some(&"stone_a", 1)
 	panel.chest.slots[1] = some(HEAL, 9, COMMON)
 	check(not main._fills_now() and panel.told(false) == NamesKo.hint("stow"), "stones to put away: the key does that")
+	check_eq(panel.told_colour(), UiText.INK, "and is said brightly")
 	main._chest_input(_action(&"drop"))
 	check(inv.slots[8] == null and inv.count_of(HEAL) == 0, "one press: the stones in, nothing out")
 	check(main._fills_now() and panel.told(true) == NamesKo.hint("fill") and UiText.width(NamesKo.hint("fill")) <= panel.told_room(), "and now the header says the other: '%s', %d of %d px" % [panel.told(true),
 		UiText.width(NamesKo.hint("fill")), panel.told_room()])
+	check_eq(panel.told_colour(true), UiText.GOLD, "in gold")
 	main._chest_input(_action(&"drop"))
 	check(inv.count_of(HEAL) == 0, "a second press on its heels: nothing yet")
 	main._stowed_ms = Time.get_ticks_msec() - Main.FILL_AFTER_MS
@@ -238,6 +257,7 @@ func _check_main() -> void:
 	inv.slots[9] = some(TORCH, 4)
 	main.chest_stow()
 	check(main.hud._note_texts.has(NamesKo.refusal(Loadout.WHY_HAS)), "all of it on him: said so (%s)" % main.hud._note_texts)
+	check_eq(panel.told_colour(), UiText.DIM, "nothing goes either way: the header is dim")
 	inv.slots[10] = some(&"planks", 4)
 	main.chest_stow()
 	check(main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_NOTHING_ALIKE)), "materials on him with no like there: that is what he meant")

@@ -500,6 +500,8 @@ const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게
 const PROMPT_PURIFY_WIDE: String = "넓게 정화"
 ## Everywhere else. It names the ground: "정화" alone, a shrine in sight, read as something done to the shrine.
 const PROMPT_PURIFY: String = "오염된 땅 정화"
+## The same while the ring on the ground shows how far (Main._tells_reach): alone, nothing said that the ring was F's.
+const PROMPT_IN_RING: Dictionary[String, String] = {PROMPT_PURIFY: "원 안의 오염된 땅 정화", PROMPT_PURIFY_WIDE: "원 안을 넓게 정화"}
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
@@ -1447,10 +1449,13 @@ static func station_prompt(kind: StringName, repairs: int = 0) -> String:
 	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (to_mend(repairs) if kind == Crafting.ANVIL else "")
 
 
-## The way to map `to`. `repairs`: as station_prompt's, told before a dungeon: gear is mended up here (docs/design/gear.md, ○). It holds nobody back.
-static func way_prompt(to: int, repairs: int = 0) -> String:
+## The way to map `to`. `repairs`: as station_prompt's, told before a dungeon: gear is mended up here (docs/design/gear.md, ○). `bottle`: the healing potion he
+## takes along as a rule and has none of (Loadout.out_of; empty: he has), said in place of them: both would reach into the skill row. It holds nobody back.
+static func way_prompt(to: int, repairs: int = 0, bottle: StringName = &"") -> String:
 	if to == Config.MAP_SURFACE:
 		return "지상으로"
+	if not bottle.is_empty():
+		return "%s · %s 없음" % ["타락한 던전" if to == Config.MAP_DUNGEON2 else "던전으로", item(bottle)]
 	return ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로") + to_mend(repairs)
 
 
@@ -1749,7 +1754,8 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS,
 	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE,
 	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET,
-	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES}
+	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES,
+	NetProtocol.Note.FELLED: "쓰러졌습니다"}  # never shown: down() says it
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
@@ -2165,7 +2171,8 @@ const HAMMER_NOW: String = "한 번 더!"
 const HAMMER_MENDED: String = "놓쳐도 다 고쳐졌습니다."
 const HAMMER_MADE: String = "놓쳐도 다 만들어졌습니다."
 ## On a new piece's card before it: one row, for a piece of gear leaves room for no more. How much it gives the note says.
-const HAMMER_AFTER_MADE: String = "빛날 때 또 누르면 덜 닳음"  # with what it gives: "once more!" alone was read as the press that makes it
+## With what it gives: "once more!" alone was read as the press that makes it. The card is of the piece that wears less: its name in the row read worse.
+const HAMMER_AFTER_MADE: String = "빛날 때 또 누르면 덜 닳음"
 const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
 }
@@ -2200,7 +2207,17 @@ static func tempered(left: int) -> String:
 const SUIT_LOW: String = "닳음"
 const SUIT_BROKEN: String = "부서짐"
 const SUIT_PLAIN: String = "소박한 다짐에 입을 철 한 벌"
+## The coat of a set in the chest and what it alone does (COMPARE_STEADY, COMPARE_DASH: the cards' words); a broken one does nothing.
+const SUIT_COAT: String = "{coat}: {does}"
 const SUIT_DONE: String = "창고의 한 벌로 갈아입었습니다"
+const SUIT_DONE_LEFT: String = SUIT_DONE + " · 벗은 것은 이 창고에"  # where he took something off for it
+static func suit_coat(coat: ItemStack) -> String:
+	var name: String = item(Element.plain(coat.id))
+	if Gear.steady_piece(coat):
+		return SUIT_COAT.format({"coat": name, "does": COMPARE_STEADY})
+	if Gear.dash_cost(coat) < Config.DASH_STAMINA:
+		return SUIT_COAT.format({"coat": name, "does": "%s %d→%d" % [COMPARE_DASH, Config.DASH_STAMINA, Gear.dash_cost(coat)]})
+	return name
 
 
 ## What went into the chests at once (Storage.stow): the first two by name (one where both of the rest are to be said), whether a chest beside the open one took some, and whether some stayed.
@@ -2242,13 +2259,26 @@ static func from_chests(n: int) -> String:
 ## What is made first for a recipe (Crafting.Chain), before he presses it: how much of what goes for how much, how many of those come out of the chests, and what is left.
 const CHAIN: String = "{raw} {n}→{made} {m}"
 const CHAIN_STORED: String = "그중 %d개는 창고에서"
-const CHAIN_LEFT: String = "남는 %s"
+const CHAIN_LEFT: String = "쓰고 남는 %s"  # "남는" alone: before it or after?
+const CHAIN_LEFT_ORES: String = "쓰고 남는 광석: %s"  # of two kinds: on the line under "구리 광석 1→" the second was read as one more that is wanted
+const CHAIN_LEFT_ORES_TIGHT: String = "남는 광석: %s"
+const ORE_OF: Dictionary[StringName, String] = {&"ore_iron": "철", &"ore_copper": "구리", &"ore_silver": "은"}
 const CHAIN_NONE: String = "만들지 못했습니다 · 재료는 그대로입니다"  # in a session, the host having made none
 
 
 static func chain(by: Crafting.Recipe, times: int) -> String:
 	var raw: Crafting.Ingredient = by.inputs[0]
 	return CHAIN.format({"raw": ingredient(raw), "n": times * raw.count, "made": item(by.output), "m": times * by.out_count})
+
+
+## What is `left` of each raw thing (item -> how many), on one row of a card `wide` px wide.
+static func chain_left(left: Dictionary[StringName, int], wide: int) -> String:
+	var each: String = ""
+	for id: StringName in left:
+		if left.size() == 1:
+			return CHAIN_LEFT % ("%s %d" % [item(id), left[id]])
+		each += "%s%s %d" % ["" if each.is_empty() else " · ", ORE_OF.get(id, item(id)), left[id]]
+	return CHAIN_LEFT_ORES % each if UiText.width(CHAIN_LEFT_ORES % each) <= wide else CHAIN_LEFT_ORES_TIGHT % each
 
 
 ## On the card of a recipe that would use up what the one kept on the screen takes.
@@ -2286,8 +2316,13 @@ static func gear_low(id: StringName) -> String:
 	return josa(item(Element.plain(id)), "이", "가") + " 곧 부서집니다"
 
 
-static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true) -> String:
-	return josa(item(Element.plain(id)), "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + _mend_it(anvil)
+## `spare`: what he has to go on with (Gear.spare; empty: nothing), said in place of the anvil: in his bag, or in slot `slot` of the hotbar (from 0).
+## Where it is comes last: with its name last they could not tell whether it was in his hand already.
+static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true, spare: StringName = &"", slot: int = -1) -> String:
+	var then: String = _mend_it(anvil)
+	if not spare.is_empty():
+		then = " · %s %s" % [josa(item(Element.plain(spare)), "은", "는"), "가방에" if slot < 0 else "%d번 칸에" % (slot + 1)]
+	return josa(item(Element.plain(id)), "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + then
 
 
 ## Several at once: how many `broke`, how many are `low`, whether an element went with them.
@@ -2619,7 +2654,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["흙을 섞고 나니 밭 냄새가 고향하고 똑같아졌어요.", {"tale": VillageTales.ENDS}],
 	],
 	&"innkeeper": [
-		["먼 길 가시기 전에 고기라도 챙기세요. 먹으면 다친 데가 좀 낫습니다.", {}],
+		["먼 길 가시기 전에 고기라도 챙기세요. 먹으면 다친 데가 좀 나아요.", {}],
 		["창고 상자는 다 같이 쓰는 거예요. 무거운 건 넣어 두고 다니세요.", {}],
 		["죽으면 가방 속 재료를 절반쯤 떨어뜨린답니다. 귀한 건 두고 가세요.", {}],
 		["상인 물건은 떨어져도 얼마 지나면 다시 들어와요.", {}],
@@ -2705,7 +2740,7 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"log": "난로에 넣을 {item}가 간당간당해요. {n}개만 부탁드려요. 은화 {money}닢을 챙겨 둘게요.",
 		&"wild_healing": "손님들께 {item} 차를 내드리고 싶어요. {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
 		&"potion_healing": "다친 손님이 있어서요. {item} {n}개만 구해 주실 수 있나요? 은화 {money}닢을 드릴게요.",
-		&"potion_buff": "새벽에 떠날 손님이 {item}을 찾으세요. {n}개만 부탁드려요. 은화 {money}닢입니다.",
+		&"potion_buff": "새벽에 떠날 손님이 {item}을 찾으세요. {n}개만 부탁드려요. 은화 {money}닢이에요.",
 	},
 	&"smith": {
 		&"planks": "연장 자루를 깎을 {item}가 필요합니다. {n}개만 가져오시면 은화 {money}닢을 드리지요.",
@@ -2733,10 +2768,14 @@ const VILLAGER_MARKS: Dictionary[StringName, String] = {
 	&"innkeeper": "던전 층계에서 {way} 깊은 곳에 {trick} 쓰는 자가 있대요. 그 결정을 가져다주시면 은화 {money}닢 드릴게요.",
 }
 const VILLAGER_THANKS: Dictionary[StringName, Array] = {
-	&"farmer": ["아이고, 고맙습니다. 덕분에 오늘 일을 마치겠네요.", "이렇게 빨리 구해 오시다니요. 여기 은화 받으세요."],
-	&"innkeeper": ["정말 고마워요. 다음에 오시면 따뜻한 자리로 드릴게요.", "딱 맞게 와 주셨네요. 약속한 은화예요."],
-	&"smith": ["좋은 물건입니다. 약속한 값입니다.", "고맙습니다. 이제 불을 다시 올려야겠군요."],
-	&"miller": ["고맙습니다. 손이 하얘서 은화에도 밀가루가 묻었네요.", "덕분에 풍차가 쉬지 않겠습니다. 받아 주세요."],
+	&"farmer": ["아이고, 고맙습니다. 덕분에 오늘 일을 마치겠네요.", "제가 구하러 다녔으면 밭을 하루 비웠을 거예요. 정말 고맙습니다.",
+		"이렇게 빨리 구해 오시다니요. 여기 은화 받으세요.", "이제 마음 놓고 괭이를 잡겠어요. 고맙습니다."],
+	&"innkeeper": ["정말 고마워요. 다음에 오시면 따뜻한 자리로 드릴게요.", "고마워요. 손님들 앞에서 난처할 뻔했는데, 덕분에 살았어요.",
+		"때맞춰 와 주셨네요. 약속한 은화예요.", "어머, 고마워요. 여관에 꼭 있어야 했거든요."],
+	&"smith": ["좋은 물건입니다. 약속한 값입니다.", "말한 대로 가져오셨군요. 쇠도 사람도 이렇게 믿음직해야 합니다.",
+		"고맙습니다. 이제 불을 다시 올려야겠군요.", "망치를 놓을 틈이 없었는데, 고맙습니다."],
+	&"miller": ["고맙습니다. 은화에 밀가루가 묻었네요. 제 손이 늘 이렇습니다.", "풍차를 멈추고 구하러 갈 참이었습니다. 고맙습니다.",
+		"고맙습니다. 힘이 나서 밀가루 자루도 번쩍 들겠어요.", "제 기분이 꼭 바람 만난 풍차 같습니다. 고맙습니다."],
 }
 
 
@@ -2885,9 +2924,3 @@ static func tale_gift(gifts: Array) -> String:
 		var id: StringName = row[0]
 		its.append("%s %d개" % [item(id), row[1]])
 	return TALE_GIFT.format({"items": ", ".join(its)})
-
-
-## `id`'s thanks (another one the next day).
-static func villager_thanks(id: StringName, day: int) -> String:
-	var all: Array = VILLAGER_THANKS.get(id, [""])
-	return all[posmod(day, all.size())]

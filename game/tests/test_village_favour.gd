@@ -120,6 +120,36 @@ func _check_told(main: Main, id: StringName) -> void:
 
 
 
+## Day after day the same shrine: told once, then the innkeeper gives its thanks, and tells it all the same to whoever talks to it once more. Another shrine,
+## one fewer (the next on the same side) and another side are told at once.
+func _check_same(main: Main, its: VillagerView) -> void:
+	var d: WorldData = main.world.data
+	var here: Vector2i = Aim.feet_cell(main.player.sim_position)
+	var p: WorldProgress = main.world_progress()
+	var day: int = p.day
+	main.visit._told_last.clear()
+	for row: Array in [["the first day", [6], true], ["the same", [6], false], ["and the same", [6], false], ["one more on that side", [6, 9], true],
+			["those two", [6, 9], false], ["the nearer one broken", [9], true], ["the other side", [-7], true], ["none", [], true], ["none still", [], false]]:
+		d.layers[WorldData.Layer.PLACEABLE].fill(0)
+		for x: int in row[1]:
+			d.set_value(WorldData.Layer.PLACEABLE, here + Vector2i(x, 0), WorldData.PLACEABLE_ASH_SHRINE)
+		p.day += 1
+		p.served.clear()
+		var asked: VillagerTalk.Request = main.visit.open_request(&"innkeeper", p)
+		if not check(asked != null, "%s: it asks" % row[0]):
+			continue
+		var r: VillagerTalk.Reply = VillagerTalk.given(&"innkeeper", asked, p)
+		var tip: String = main._favour_words(&"innkeeper")
+		main._thanked(&"innkeeper", r, tip)
+		check_eq(its.bubble.lines, SpeechBubble.lines_of(tip if row[2] else r.text), "%s: %s" % [row[0], "told" if row[2] else "its thanks"])
+		main.talk_to(&"innkeeper")
+		if not row[2]:
+			check(its.bubble.words != tip and its.bubble.words != r.text and not its.bubble.words.is_empty(), "%s: talked to again, another word first: %s" % [row[0], its.bubble.words])
+			main.talk_to(&"innkeeper")
+		check_eq(its.bubble.words, tip, "%s: asked again, told in any case" % row[0])
+	p.day = day
+
+
 ## Between the telling and the second time the shrines fall: the innkeeper says how it is then.
 func _check_changed(main: Main) -> void:
 	var d: WorldData = main.world.data
@@ -132,6 +162,7 @@ func _check_changed(main: Main) -> void:
 		main.visit.told_favour(&"innkeeper", main.world_progress())
 		main.talk_to(&"innkeeper")
 		said.append(its.bubble.lines)
+	_check_same(main, its)
 	check(" ".join(said[0]).contains(" 동쪽에") and " ".join(said[1]).contains(" 서쪽에") and " ".join(said[2]) == NamesKo.FAVOUR_NO_SHRINE, "as it is when he asks again: %s" % [said])
 
 
@@ -179,6 +210,7 @@ func _check_played() -> void:
 	for class_id: String in ["paladin", "miner"] as Array[String]:
 		main.player.character.class_id = class_id
 		main.world_progress().served.clear()
+		main.visit._told_last.clear()  # another player's game
 		for id: StringName in [&"smith", &"innkeeper", &"miller"] as Array[StringName]:
 			_check_told(main, id)
 	main.player.character.class_id = was
@@ -273,14 +305,15 @@ func _check_river_played() -> void:
 	check_eq(main._favour(&"farmer"), NamesKo.FAVOUR_NO_DRY, "river: none dry")
 	# With nothing to water day after day he says so once, then gives his thanks; when he has watered again, once more.
 	var v: VillagerTalk.Visit = main.visit
-	check_eq([NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_NO_DRY, "watered", NamesKo.FAVOUR_NO_DRY].map(v.idle_again),
+	check_eq([NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_UNSOWN, NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_NO_DRY, "watered", NamesKo.FAVOUR_NO_DRY].map(
+			func(w: String) -> bool: return v.same_again(&"farmer", VillageFavour.lasting(&"farmer", w, main.world.data))),
 		[false, true, false, true, false, false], "the same again: not said")
 	for again: bool in [false, true]:
 		main.world_progress().served.clear()
 		var asked: VillagerTalk.Request = main.visit.open_request(&"farmer", main.world_progress())
 		var got: VillagerTalk.Reply = VillagerTalk.given(&"farmer", asked, main.world_progress())
 		if not again:
-			v._idle = ""
+			v._told_last.clear()
 		main._thanked(&"farmer", got, NamesKo.FAVOUR_NO_DRY)
 		check_eq(his.bubble.lines, SpeechBubble.lines_of(got.text if again else NamesKo.FAVOUR_NO_DRY), "again %s: %s" % [again, his.bubble.lines])
 	main.queue_free()

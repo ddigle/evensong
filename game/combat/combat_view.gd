@@ -58,6 +58,8 @@ var boss_view: BossFightView = null
 var kinds_view: HereticKindsView = null
 ## 2-3: what is heard of this arena (core/sfx_ears.gd).
 var ears: SfxEars = SfxEars.new()
+## What the farmer's scarecrow answers the local player's weapon.
+var straw: Straw = Straw.new()
 var _bars: Dictionary[int, Node2D] = {}
 ## Playtest together-1: a hurt friend's HP bar by its player's instance id (a child of that player, so it moves with its drawn place).
 var friend_bars: Dictionary[int, Node2D] = {}
@@ -124,6 +126,7 @@ static var _burst: Dictionary[String, ImageTexture] = {}
 func setup(p_arena: Arena, p_entities: Node2D) -> void:
 	clear()
 	ears = SfxEars.new()
+	straw = Straw.new()
 	arena = p_arena
 	entities = p_entities
 	if arena != null and arena.herd != null:
@@ -231,6 +234,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		catch_up(players)  # shown again without Main._show_map's catch-up (tests)
 		return
 	_stale = false
+	_tell_third()
 	var seen: Dictionary[int, bool] = {}
 	var praying: HereticSim = HereticKindsView.at_prayer(arena)
 	for h: HereticSim in arena.heretics:
@@ -283,6 +287,13 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 			kinds_view.setup(arena, entities, _ground_layer())
 		kinds_view.sync()
 	ears.hear(arena, entities.is_visible_in_tree())  # 2-3
+	straw.look(arena, Feel.local_player())
+
+
+## Before the foes show what they lost: whether the local player's third blow is on the screen (Feel.third_shown).
+func _tell_third() -> void:
+	var me: Player = Feel.local_player()
+	Feel.third_shown = me != null and arena.bursts.any(func(b: Arena.Burst) -> bool: return b.blow and b.owner_id == me.get_instance_id())
 
 
 ## R83 (the human picked the 12-11 report's night-4): a new heretic's node goes from clear to whole over Config.HERETIC_FADE_IN_SEC (only the
@@ -307,6 +318,7 @@ func sync_creatures(force: bool = false) -> void:
 		_unheard(sync_creatures.bind(true))
 		return
 	_creatures_stale = false
+	_tell_third()
 	var seen: Dictionary[int, bool] = {}
 	for c: CreatureSim in arena.herd.list:
 		seen[c.id] = true

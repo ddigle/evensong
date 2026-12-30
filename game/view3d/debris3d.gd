@@ -56,6 +56,20 @@ const LANDS_SEC: float = 0.6
 static var lands_most: int = 4
 const LANDS_AT: float = 0.65  # how far along an arc's reach its blow meets the ground
 const DARK: Color = Color(0.3, 0.24, 0.27)  # a shrine's
+const WOOD: Color = Color(0.45, 0.31, 0.18)
+## What stops: an arrow knocks CHIPS bits off a wall or a trunk; a bolt of light goes to so many shards on a wall, and to so many where its way is over,
+## gone in SHARDS_SEC. Fewer, smaller and darker than what a hit shows (○: it must not look like one). PROVISIONAL (by eye).
+const CHIPS: int = 3
+const CHIPS_FAR: int = 2  # of them out into the room, seen before its floor and not before the wall
+const FRESH: float = 1.45  # how much lighter than what it comes off: it is newly broken
+const CHIPS_SEC: float = 0.4
+const SHARDS: int = 5
+const SHARDS_SPENT: int = 3
+const SHARDS_SEC: float = 0.28
+const SHARDS_EDGE: int = 2  # a crossbow's that the altar's light stopped: so many to each side, along the light's edge
+const SHARD: Color = Color(0.86, 0.6, 0.22)
+const SHARD_GLOW: Color = Color(0.86, 0.66, 0.34)  # what it throws on the wall
+const SHARD_LIGHT: float = 0.16
 const SHRINES: Dictionary[int, int] = {WorldData.PLACEABLE_SHRINE: WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE: WorldData.PLACEABLE_ASH_SHRINE_BROKEN}
 ## What a player puts down and takes up again.
 const THINGS: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_ALCHEMY, WorldData.PLACEABLE_WORKBENCH, WorldData.PLACEABLE_ANVIL,
@@ -80,6 +94,11 @@ static var _dust: ParticleProcessMaterial
 static var _puff: QuadMesh
 static var _ash: ParticleProcessMaterial
 static var _flake: QuadMesh
+static var _chip: ParticleProcessMaterial  # _flung out of one point
+static var _chip_far: ParticleProcessMaterial
+static var _shard: ParticleProcessMaterial
+static var _along: ParticleProcessMaterial  # _shard to one side
+static var _gleam: QuadMesh
 static var _mend: ParticleProcessMaterial
 static var _mote: QuadMesh
 
@@ -314,6 +333,55 @@ func mend(at: Vector2, amount: int) -> void:
 		View3D.live.glints.flash(at, 10.0, MEND_LIGHT, MEND_GLOW, MEND_SEC)
 
 
+## An arrow went into cell `c` of `d` at world px `at`, `up` px high, flying along `way`: bits of what it is made of come back.
+func chips(d: WorldData, c: Vector2i, at: Vector2, up: float, way: Vector2) -> void:
+	if _far(at) or not _may():
+		return
+	if _bits == null:
+		_make()
+	var of: Color = made_of(d, c)
+	for far: bool in [true, false]:
+		var p: GPUParticles3D = _once(CHIPS_FAR if far else CHIPS - CHIPS_FAR, CHIPS_SEC, _chip_far if far else _chip, _box, ground.at(at, up / MapCam.now.rise))
+		p.rotation.y = _turn(-way)
+		_tint(p, Color(of.r * FRESH, of.g * FRESH, of.b * FRESH))
+
+
+## What cell `c` of `d` is made of: a trunk, what somebody built, the rock of that map (a pillar too).
+static func made_of(d: WorldData, c: Vector2i) -> Color:
+	if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE:
+		return WOOD
+	var k: int = Walls.kind_at(d, c)
+	if not Walls.is_wall_kind(k):
+		k = Walls.kind_at(d, c + Vector2i.UP)  # its face
+	if Walls.is_built_kind(k):
+		return WOOD if k == Walls.KIND_DOOR else BUILT
+	return ROCK_2 if d.map_id == Config.MAP_DUNGEON2 else ROCK
+
+
+## A bolt of light that flew along `way` ended at world px `at`, `up` px high: `walled`: on something, else its way was over.
+func shards(at: Vector2, up: float, way: Vector2, walled: bool) -> void:
+	if _far(at) or not _may():
+		return
+	if _bits == null:
+		_make()
+	var p: GPUParticles3D = _once(SHARDS if walled else SHARDS_SPENT, SHARDS_SEC, _shard, _gleam, ground.at(at, up / MapCam.now.rise))
+	p.rotation.y = _turn(-way if walled else way)
+	if walled and View3D.live != null and View3D.live.glints != null:
+		View3D.live.glints.glimmer(at, up, SHARD_GLOW, SHARD_LIGHT, SHARDS_SEC)
+
+
+## The altar's light stopped what a foe shot at world px `at`, `up` px high: it goes to shards along the edge of the light, whose middle is at `middle`.
+func stopped_by_light(at: Vector2, up: float, middle: Vector2) -> void:
+	if _far(at) or not _may():
+		return
+	if _bits == null:
+		_make()
+	var edge: Vector2 = (at - middle).orthogonal()
+	for way: Vector2 in [edge, -edge] as Array[Vector2]:
+		var p: GPUParticles3D = _once(SHARDS_EDGE, SHARDS_SEC, _along, _gleam, ground.at(at, up / MapCam.now.rise))
+		p.rotation.y = atan2(way.x, way.y / Ground3D.A)  # as it lies on the ground
+
+
 ## Unshaded specks have no light of their own hour: darker at night, as the chimneys' smoke.
 static func _dim(q: QuadMesh) -> void:
 	(q.material as StandardMaterial3D).albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), View3D.live._hour if View3D.live != null else 0.0)
@@ -359,6 +427,15 @@ static func _make() -> void:
 	_flung.spread = 28.0
 	_flung.initial_velocity_min = 1.6
 	_flung.initial_velocity_max = 4.2
+	_chip = _flung.duplicate() as ParticleProcessMaterial
+	_chip.emission_box_extents = Vector3(0.05, 0.05, 0.02)
+	_chip.initial_velocity_min = 1.0
+	_chip.initial_velocity_max = 2.4
+	_chip.scale_min = 0.6
+	_chip.scale_max = 0.9
+	_chip_far = _chip.duplicate() as ParticleProcessMaterial
+	_chip_far.initial_velocity_min = 3.0
+	_chip_far.initial_velocity_max = 4.4
 	var big: float = CliOptions.current().test_bits_size
 	_picks = _hops.duplicate() as ParticleProcessMaterial
 	_picks.spread = 45.0
@@ -404,3 +481,20 @@ static func _make() -> void:
 	_mend.gravity = Vector3.ZERO
 	_mote = motes.draw_pass_1 as QuadMesh
 	motes.free()
+	var gleams: GPUParticles3D = View3D._specks(SHARDS, SHARDS_SEC, 1.4 * Ground3D.PX, SHARD.srgb_to_linear())  # a speck's colour is taken as linear
+	_shard = gleams.process_material as ParticleProcessMaterial
+	_shard.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_shard.emission_box_extents = Vector3(0.08, 0.08, 0.03)
+	_shard.direction = Vector3(0.0, 0.35, 1.0)
+	_shard.spread = 50.0
+	_shard.initial_velocity_min = 0.8
+	_shard.initial_velocity_max = 2.6
+	_shard.gravity = Vector3(0.0, -6.0, 0.0)
+	_along = _shard.duplicate() as ParticleProcessMaterial
+	_along.direction = Vector3.BACK
+	_along.spread = 14.0
+	_along.initial_velocity_min = 2.0
+	_along.initial_velocity_max = 4.2
+	_along.gravity = Vector3.ZERO
+	_gleam = gleams.draw_pass_1 as QuadMesh
+	gleams.free()

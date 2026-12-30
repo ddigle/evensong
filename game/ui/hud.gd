@@ -499,6 +499,8 @@ const NEXT_STEP_PAD: int = 4
 const DOWN_BOSS_DROP: int = 6
 ## PROVISIONAL (playtest night-7): the revive bar this much further under the bleed bar, so its name beside it stands clear of the bleed bar.
 const REVIVE_GAP: int = 3
+## And how much further down the help line goes while that name is shown: it touched it. PROVISIONAL.
+const REVIVE_UNDER: int = 2
 ## PROVISIONAL (playtest night-6): the bag's line this far under the respawn countdown's digits.
 const DEAD_BAG_GAP: int = 6
 ## The next step (Main, every tick): [key, words] ([] = none), and the dim row under it ("" = none).
@@ -967,6 +969,15 @@ func tells_of(id: StringName) -> bool:
 	return Gear.is_armor(id) and Gear.has_trait(ItemStack.new(id, 1, 0)) and not _armor_worn.has(Element.plain(id)) and not _armor_told.has(Element.plain(id))
 
 
+## Piece `id` broke: what he has to go on with (Gear.spare), else where to mend it.
+func _broke_word(id: StringName, lost_element: bool) -> String:
+	var spare: ItemStack = Gear.spare(inventory, id, player.class_id() if player != null else "", held_vow)
+	if spare == null:
+		return NamesKo.gear_broke(id, lost_element, anvil)
+	var slot: int = inventory.slots.find(spare)
+	return NamesKo.gear_broke(id, lost_element, anvil, spare.id, slot if slot < inventory.hotbar_size else -1)
+
+
 ## A piece of gear came down to its last quarter (the bar's rust) or broke since the last look: its sound, its slot blinks, a short note (in a
 ## fight nobody reads), and for the break a spark (Feel.gear_broke). By the bag alone, offline and in a session: more of an item low or broken
 ## while there are as many of it (one taken out of a chest worn is no news). Not at the first look at a bag.
@@ -999,7 +1010,7 @@ func _watch_wear() -> void:
 			lost = lost or (broken_now > 0 and n[3] < was[3])
 			last = plain
 		if broke + low > 0:  # several at once (a death): one line, one sound, one shake
-			note(NamesKo.gear_worn(broke, low, lost, anvil) if broke + low > 1 else NamesKo.gear_broke(last, lost, anvil) if broke > 0 else NamesKo.gear_low(last))
+			note(NamesKo.gear_worn(broke, low, lost, anvil) if broke + low > 1 else _broke_word(last, lost) if broke > 0 else NamesKo.gear_low(last))
 			Sfx.ui(&"gear_break" if broke > 0 else &"gear_low")
 			if broke > 0:
 				Feel.gear_broke(player)
@@ -1266,6 +1277,55 @@ func first_key_lines() -> Array[Array]:
 	return first_keys.lines()
 
 
+## How the hotbar is turned, for the same (null: nothing, or he has turned it).
+var turn_hint: TurnHint = null:
+	set(value):
+		turn_hint = value
+		_redraw_soon()
+
+
+## The hotbar was turned by its keys (Main.select_hotbar). Counted while this is told: a list scrolled in a shop turns it too, unseen.
+func turned() -> void:
+	if not turn_hint_rect().has_area():
+		return
+	turn_hint.turned()
+	if turn_hint.over():
+		turn_hint = null
+
+
+## Where that stands: left of the hotbar, and of the armour slot while it shows. No area: not now (one thing or none to pick, the bag open,
+## a window that reaches down there, down).
+func turn_hint_rect() -> Rect2i:
+	if turn_hint == null or inventory == null or open or _panel_top_right() or player == null or not is_instance_valid(player) or player.vitals.life != Vitals.Life.ALIVE \
+			or range(inventory.hotbar_size).filter(func(i: int) -> bool: return inventory.stack_at(i) != null).size() < 2:
+		return Rect2i()
+	var beside: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size()) if Gear.frailest(inventory) != null else slot_origin(0, inventory.hotbar_size, view_size())
+	var its: Vector2i = TurnHint.size()
+	return Rect2i(beside - Vector2i(its.x + TURN_HINT_GAP, (its.y - SLOT) / 2), its)
+
+
+const TURN_HINT_GAP: int = 4
+
+
+func _draw_turn_hint() -> void:
+	var r: Rect2i = turn_hint_rect()
+	if not r.has_area():
+		return
+	var drawn: Array[String] = TurnHint.picture()
+	for y: int in drawn.size():
+		for i: int in drawn[y].length():
+			var ch: String = drawn[y][i]
+			if TurnHint.COLOURS.has(ch):
+				canvas.draw_rect(Rect2(Vector2(r.position + Vector2i(i, y)), Vector2.ONE), TurnHint.COLOURS[ch])
+	if not drawn.is_empty():
+		return
+	var x: int = r.position.x + 1
+	for key: String in TurnHint.keys():
+		var plate: Rect2i = Rect2i(x, r.position.y + 1, UiText.width(key) + 2, r.size.y - 2)
+		_draw_key_plate(plate, key)
+		x = plate.end.x + TurnHint.KEY_GAP
+
+
 func _watch_first_keys() -> void:
 	if first_keys == null or player == null or not is_instance_valid(player):
 		return
@@ -1409,6 +1469,11 @@ static func note_plate(at: Vector2i, text: String, left: bool) -> Rect2i:
 	return Rect2i(x, at.y - PLATE_UP, w + 2 * NOTE_PAD, UiText.LINE + 1)
 
 
+## The same for a line whose top middle is `at`.
+static func mid_plate(at: Vector2i, text: String) -> Rect2i:
+	return note_plate(at - Vector2i(UiText.width(text) / 2, 0), text, true)
+
+
 ## R92: the bag's next change is a villager's payment (Main.talk_to): it sounds like coins, as at the merchant.
 var bag_paid: bool = false
 
@@ -1545,6 +1610,7 @@ func _draw_text() -> void:
 			UiText.draw(canvas, at, _refused, Color(SKILL_TEXT_REFUSED, fade), 1)
 		elif now < _held_until and not _held_name.is_empty():
 			var a: float = clampf(float(_held_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
+			canvas.draw_rect(Rect2(mid_plate(Vector2i(view.x / 2, y), _held_name)), Color(FILL, REFUSED_PLATE * a))
 			UiText.draw(canvas, Vector2i(view.x / 2, y), _held_name, Color(UiText.DIM, a), 1)
 	_draw_notes(now)
 	_draw_skill_text(view, now)
@@ -1670,18 +1736,19 @@ func card_now() -> InfoCard.Content:
 		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null
 		if there != null or stack != null:
 			var c: InfoCard.Content = InfoCard.of_gear(there if there != null else stack, inventory, _who())
-			c.line(NamesKo.hint("take" if there != null else "store"), UiText.DIM)  # gold is what is better, over it
+			var room: int = inventory.room_for_stack(there) if there != null else Storage.room_in(chest.chest.slots, stack)
+			c.line(NamesKo.hint("take" if there != null else "store"), InfoCard.keys(room > 0))  # gold is what is better, over it
 			if there == null and not chest.stay_hint(stack).is_empty():
-				c.line(chest.stay_hint(stack), UiText.DIM)
+				c.line(chest.stay_hint(stack), InfoCard.keys())
 			return _vowed(c, stack) if there == null else c
 	if stack != null:
 		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests, next_for(stack))  # none but at a station
 		if slot >= inventory.hotbar_size:
-			c2.line(NamesKo.hint("swap"), UiText.DIM)
+			c2.line(NamesKo.hint("swap"), InfoCard.keys())
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
-			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
+			c2.line(NamesKo.hint("drop"), InfoCard.keys())  # R83 (together-8): the held stack goes down on the aimed tile
 		if Gear.is_armor(stack.id):
-			c2.line(NamesKo.hint("wear"), UiText.DIM)  # format-29: from any slot of the bag, in a session too
+			c2.line(NamesKo.hint("wear"), InfoCard.keys())  # format-29: from any slot of the bag, in a session too
 		return _vowed(c2, stack)
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		# Beside a chest or the merchant a Shift+click on armour stores or sells it.
@@ -1812,7 +1879,9 @@ func _draw_skill_text(view: Vector2i, now: int) -> void:
 	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
 	var a: float = clampf(float(_skill_text_until - now) / SKILL_TEXT_FADE_MS, 0.0, 1.0)
 	var c: Color = SKILL_TEXT_REFUSED if _skill_text_refused else UiText.GOLD
-	UiText.draw(canvas, skill_text_left(_skill_text, hotbar, view, "" if open else refused_now()), _skill_text, Color(c, a))
+	var at: Vector2i = skill_text_left(_skill_text, hotbar, view, "" if open else refused_now())
+	canvas.draw_rect(Rect2(note_plate(at, _skill_text, true)), Color(FILL, REFUSED_PLATE * a))
+	UiText.draw(canvas, at, _skill_text, Color(c, a))
 
 
 ## 2-3: the top middle of the skill row's line (its bottom SKILL_TEXT_GAP px over the resource bar's frame).
@@ -1821,14 +1890,14 @@ static func skill_text_at(hotbar: int, view: Vector2i) -> Vector2i:
 	return Vector2i(bar.position.x + bar.size.x / 2, bar.position.y - 1 - SKILL_TEXT_GAP - UiText.LINE)
 
 
-## Quality 12-11: the top-left of the skill row's line `text`: centred over the row (skill_text_at), but never left of its first slot, where the
+## Quality 12-11: the top-left of the skill row's line `text`: centred over the row (skill_text_at), but its plate never left of its first slot, where the
 ## prompt over the hotbar (prompt_rect) ends on nearly the same rows. Lifted by wide key names it is on the rows of a refused key's line: over a long
 ## `refused` that would run into it.
 static func skill_text_left(text: String, hotbar: int, view: Vector2i, refused: String = "") -> Vector2i:
 	var mid: Vector2i = skill_text_at(hotbar, view)
-	var at: Vector2i = Vector2i(maxi(mid.x - UiText.width(text) / 2, skill_slot_origin(0, hotbar, view).x), mid.y - skill_text_lift(hotbar, view))
+	var at: Vector2i = Vector2i(maxi(mid.x - UiText.width(text) / 2, skill_slot_origin(0, hotbar, view).x + NOTE_PAD), mid.y - skill_text_lift(hotbar, view))
 	var plate: Rect2i = refused_plate(refused, hotbar, view) if not refused.is_empty() else Rect2i()
-	if plate.intersects(Rect2i(at, Vector2i(UiText.width(text), UiText.LINE))):
+	if plate.intersects(note_plate(at, text, true)):
 		at.y = plate.position.y - UiText.LINE
 	return at
 
@@ -2002,16 +2071,16 @@ static func lamps_rect(view: Vector2i) -> Rect2i:
 
 
 ## M10-fix: the lamps' grid (see prayer_lamps). Playtest 12-11: on an ash plate in a dim ivory frame; under it, while another's turn is
-## open, whose it is.
+## open, whose it is. Not over a downed or dead player's lines.
 func _draw_prayer_lamps() -> void:
-	if prayer_lamps.is_empty():
+	if prayer_lamps.is_empty() or player != null and is_instance_valid(player) and not player.vitals.alive():
 		return
 	var view: Vector2i = view_size()
 	var plate: Rect2i = lamps_rect(view)
 	canvas.draw_rect(Rect2(plate), FRAME_DARK)
 	_frame(plate, LAMPS_RIM)
 	if not prayer_turn.is_empty() and prayer_dir < 0 and prayer_sent < 0:
-		UiText.draw(canvas, Vector2i(view.x / 2, plate.end.y + PROMPT_WORDS_GAP), NamesKo.prayer_turn_of(prayer_turn), UiText.INK, 1)
+		_plated(Vector2i(view.x / 2, plate.end.y + PROMPT_WORDS_GAP), NamesKo.prayer_turn_of(prayer_turn))
 	for i: int in mini(prayer_lamps.size(), Config.PRAYER_TURNS):
 		var at: Vector2i = lamp_cell_at(view, i)
 		var look: int = prayer_lamps[i]
@@ -2127,7 +2196,7 @@ func _draw_prayer_prompt() -> void:
 		return
 	var bar: Vector2i = prompt_bar_at(view)
 	_bar(bar, PROMPT_BAR, float(prompt_fill(prayer_left)) / PROMPT_BAR.x, PROMPT_FILL, FILL)
-	UiText.draw(canvas, prompt_words_at(view), NamesKo.prayer_answer(), UiText.INK, 1)  # playtest 12-11 together-3
+	_plated(prompt_words_at(view), NamesKo.prayer_answer())  # playtest 12-11 together-3
 
 
 ## Playtest 12-11: the top middle of the words under the turn prompt's window bar (its frame's bottom + PROMPT_WORDS_GAP).
@@ -2172,13 +2241,15 @@ func skills_key() -> String:
 
 
 ## Playtest 12-11 (night-12): whether skill slot `slot` of `p` is dim: R without the meter for its cost, 2 without the class weapon in hand or
-## with it broken (Skills.refusal's own answers). A cooldown is its veil, not this.
+## with it broken (Skills.refusal's own answers), the herbalist's throw without a potion in hand. A cooldown is its veil, not this.
 static func skill_dim(p: Player, slot: int) -> bool:
 	if slot == Skills.Slot.SIGNATURE:
 		return not Skills.can_spend_signature(p)
 	if slot == Skills.Slot.WEAPON:
 		var why: String = Skills.refusal(p, slot)
 		return why == Skills.WHY_NO_WEAPON or why == Skills.WHY_BROKEN
+	if Skills.slot_skill(p, slot) == Skills.POTION_THROW:
+		return not Potions.throw_refusal(p.class_id(), p.inventory.selected_stack()).is_empty()
 	return false
 
 
@@ -2290,6 +2361,7 @@ func _draw_hud() -> void:
 			ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or Gear.frailest(inventory) != null:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
+	_draw_turn_hint()
 
 
 ## What slot `i` of the bag is drawn with: what it holds, but for what is still on its way there (MadeView).
@@ -2909,6 +2981,16 @@ func down_help() -> String:
 	return NamesKo.down_line(down_alone, raising > 0.0)
 
 
+## The top of that line in a down block whose first line is at `top`: under its bars, clear of the revive bar's name while that is shown.
+static func down_help_y(top: int, risen: bool, gives_up: bool) -> int:
+	return top + UiText.LINE + 2 + (DOWN_BAR.y + 3 + REVIVE_GAP + REVIVE_UNDER if risen else 0) + (DOWN_BAR.y + 3 if gives_up else 0) + DOWN_BAR.y + 4
+
+
+## The one dark plate behind a down block `wide` px wide, from its first line at `top` to its help line at `help_y`.
+static func down_plate(top: int, wide: int, help_y: int, view: Vector2i) -> Rect2i:
+	return Rect2i((view.x - wide) / 2 - NOTE_PAD, top - PLATE_UP, wide + 2 * NOTE_PAD, help_y - top + PLATE_UP + UiText.LINE)
+
+
 ## M4a: the HP and stamina bars, the down bars, the respawn countdown.
 func _draw_vitals() -> void:
 	if player == null or not is_instance_valid(player):
@@ -2939,10 +3021,13 @@ func _draw_vitals() -> void:
 		var help: String = down_help()
 		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
 		var top: int = DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0)  # the notes stand under it (notes_at)
-		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.down(player.felled_by, down_seconds(v)), UiText.INK, 1)
+		var risen: float = maxf(float(v.revive_ticks) / Config.REVIVE_TICKS, raising)
+		var help_y: int = down_help_y(top, risen > 0.0, v.give_up_ticks > 0)
+		var says: String = NamesKo.down(player.felled_by, down_seconds(v))
+		canvas.draw_rect(Rect2(down_plate(top, maxi(wide, UiText.width(says)), help_y, view)), Color(FILL, REFUSED_PLATE))
+		UiText.draw(canvas, Vector2i(view.x / 2, top), says, UiText.INK, 1)
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
-		var risen: float = maxf(float(v.revive_ticks) / Config.REVIVE_TICKS, raising)
 		if risen > 0.0:
 			at.y += DOWN_BAR.y + 3 + REVIVE_GAP
 			_bar(at, DOWN_BAR, clampf(risen, 0.0, 1.0), REVIVE_FILL, FILL)
@@ -2950,15 +3035,21 @@ func _draw_vitals() -> void:
 		if v.give_up_ticks > 0:
 			at.y += DOWN_BAR.y + 3
 			_bar(at, Vector2i(DOWN_BAR.x, 1), float(v.give_up_ticks) / Config.GIVE_UP_HOLD_TICKS, GIVE_UP_FILL, FILL)
-		UiText.draw(canvas, Vector2i(view.x / 2, at.y + DOWN_BAR.y + 4), help, UiText.DIM, 1)
+		UiText.draw(canvas, Vector2i(view.x / 2, help_y), help, UiText.INK, 1)
 	elif v.life == Vitals.Life.DEAD:
 		var n: int = respawn_seconds(v)
 		var w: int = (str(n).length() * 4 - 1) * COUNT_SCALE
 		if not dead_waits:
 			_draw_number_scaled(n, Vector2i((view.x - w) / 2, COUNT_TOP), COUNT_SCALE)
-		UiText.draw(canvas, Vector2i(view.x / 2, COUNT_TOP - UiText.LINE - 3), NamesKo.DEAD_WAITS if dead_waits else NamesKo.DEAD, UiText.INK, 1)  # 2-3
+		_plated(Vector2i(view.x / 2, COUNT_TOP - UiText.LINE - 3), NamesKo.DEAD_WAITS if dead_waits else NamesKo.DEAD)  # 2-3
 		if dead_bag:
-			UiText.draw(canvas, Vector2i(view.x / 2, COUNT_TOP + 5 * COUNT_SCALE + DEAD_BAG_GAP), NamesKo.DEAD_BAG, UiText.DIM, 1)  # playtest night-6
+			_plated(Vector2i(view.x / 2, COUNT_TOP + 5 * COUNT_SCALE + DEAD_BAG_GAP), NamesKo.DEAD_BAG)  # playtest night-6
+
+
+## `text` in ivory on its own dark plate, its top middle at `at`.
+func _plated(at: Vector2i, text: String) -> void:
+	canvas.draw_rect(Rect2(mid_plate(at, text)), Color(FILL, REFUSED_PLATE))
+	UiText.draw(canvas, at, text, UiText.INK, 1)
 
 
 ## 2-3: the hour's mark right of the HP bar (nothing for -1).

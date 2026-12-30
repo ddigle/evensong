@@ -264,6 +264,12 @@ func _check_dark() -> void:
 	w.follow(null, Vector2.INF, 0.4)
 	check_eq(w.under.get_shader_parameter(&"lit"), 0.4, "it goes by the skills' light")
 	check_eq(light.get_shader_parameter(&"lit"), 0.4, "as the light over it does")
+	w.lies_on({&"paving": 0.2})
+	check_eq([light.get_shader_parameter(&"paving"), w.under.get_shader_parameter(&"paving")], [0.2, null], "the light alone takes the floor's drawing: a dark that did would go by who lay first")
+	check_eq(light.get_shader_parameter(&"wide"), DeepWarn.STONES_FROM * DeepWarn.PX, "and only the wide ones'")
+	check(HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px") < DeepWarn.STONES_FROM and HereticSim.kind_num(HereticSim.FLAGELLANT, "hit_radius_px") < DeepWarn.STONES_FROM,
+		"not the flask's nor the run's: there it hid how full they are")
+	check(BossSim.attack_num(BossSim.Attack.SLAM, "radius_px") >= DeepWarn.STONES_FROM, "but the saint's slam")
 
 
 ## The knife warns nobody on the ground in the flat game, so it does not here.

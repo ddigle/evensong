@@ -116,7 +116,12 @@ func _check_felled() -> void:
 	for what: StringName in NamesKo.FELLED_BY:
 		var line: String = NamesKo.down(what, 30)
 		check(line.ends_with(NamesKo.DOWN % 30) and UiText.width(line) <= help, "'%s' is no wider than the help under it (%d of %d px)" % [line, UiText.width(line), help])
-	check_eq(NamesKo.down(&"", 30), NamesKo.DOWN % 30, "not known (a guest's machine): as it was")
+	check_eq(NamesKo.down(&"", 30), NamesKo.DOWN % 30, "not known: as it was")
+	# A guest is told by its number.
+	for what: StringName in NamesKo.FELLED_BY:
+		check_eq(SessionHost.felled_name(SessionHost.FELLED_WHYS.find(what)), what, "%s has a number" % what)
+	check_eq(SessionHost.FELLED_WHYS.size(), NamesKo.FELLED_BY.size(), "and no more than those")
+	check(SessionHost.felled_name(SessionHost.FELLED_WHYS.size()).is_empty() and SessionHost.felled_name(NetProtocol.NOTE_NOWHERE).is_empty(), "a later build's: not known")
 	# Not the last scratch: what took the most in the last Player.FELLED_TICKS. The last blow of two that took as much.
 	for c: Array in [[60, 10, &"knife"], [60, Player.FELLED_TICKS + 20, &"pool_hits"], [4, 10, &"pool_hits"]]:
 		var most: int = c[0]

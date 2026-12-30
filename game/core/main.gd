@@ -1269,6 +1269,7 @@ static func give_requests(item_index: int, count: int, grade: int) -> Array[NetP
 ## Q / E: the hotbar slot left / right (wrapping).
 func select_hotbar(step: int) -> void:
 	_select_slot(posmod(player.inventory.selected + step, player.inventory.hotbar_size))
+	hud.turned()
 
 
 ## 2-1b (gameplay-design §1 ●, R58): X = the weapon <-> the last other thing held. Holding something else it goes to the weapon
@@ -1646,7 +1647,7 @@ func _show_prompt() -> void:
 	if k.is_empty():
 		hud.show_prompt("")
 	else:
-		hud.show_prompt(k[0], k[1])
+		hud.show_prompt(k[0], NamesKo.PROMPT_IN_RING[k[1]] if NamesKo.PROMPT_IN_RING.has(k[1]) and _tells_reach() else k[1])
 	hud.peeking = not k.is_empty() and k[1] == NamesKo.PROMPT_CHEST
 	if hud.peeking:
 		hud.peek = peek_for(player, hud.pin_needs)
@@ -1689,7 +1690,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			var to: int = WorldItems.portal_destination(d, cell)
 			if not worlds.has(to) or (not _in_session() and worlds[to].data == null):  # audit #51: in a session the host sends it on the way
 				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on (2-4b: a map it never got)
-			return PackedStringArray([f, NamesKo.way_prompt(to, Gear.to_repair(p.inventory))])
+			var dry: bool = Vow.number(hud.held_vow, "dry", p.class_id()) > 0  # he means to go without
+			return PackedStringArray([f, NamesKo.way_prompt(to, Gear.to_repair(p.inventory), &"" if dry else hud.chest.loadout.out_of(p.inventory))])
 		FKey.Does.SEALED:
 			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
 		FKey.Does.SHOP:
@@ -2519,6 +2521,13 @@ func _first_morning() -> bool:
 	return sky_day() == 1 and p != null and p.day_tier == 0
 
 
+## Whether villager `id`, whose call he has heard before, may say something of the day in its place: by day, with the altar standing, and while the row under the
+## next step's line tells him that this one asks for something. F has the request first either way.
+func _may_remark(id: StringName) -> bool:
+	return day_clock.phase() == DayClock.Phase.DAY and world.data.altar_rect.has_area() and hud != null and hud.next_step_shown() \
+		and hud.next_hint == asks_row(id)
+
+
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
 func _step_hello(here: bool) -> void:
 	if visit == null:
@@ -2544,7 +2553,11 @@ func _step_hello(here: bool) -> void:
 		tonight = visit.tells_of_new_rare(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_deer(id, p)
-	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if tonight.is_empty() else tonight)
+	if tonight.is_empty():
+		tonight = NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today)
+		if asks and visit.hears(tonight) and _may_remark(id):
+			tonight = visit.remark(id, p, day_clock.phase(), weather().kind())
+	folk.hail(id, tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
@@ -2886,12 +2899,15 @@ func talk_to(id: StringName) -> void:
 ## Villager `id` has what it asked for and says so: `r`, or its favour's words `favour` (VillageFavour, "": none).
 func _thanked(id: StringName, r: VillagerTalk.Reply, favour: String) -> void:
 	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d favour=%s" % [id, r.gave.item, r.gave.count, r.gave.reward, favour])
+	var same: bool = false
 	if folk != null and current_map == Config.MAP_SURFACE:
-		var idle: bool = id == &"farmer" and visit.idle_again(favour)
-		folk.say(id, r.text if favour.is_empty() or idle or r.ends else favour)
+		same = not r.ends and visit.same_again(id, VillageFavour.lasting(id, favour, world.data))
+		if not r.ends:
+			r.text = visit.thanks(id) if favour.is_empty() or same else favour
+		folk.say(id, r.text)
 		_hand_over(id, r.gave)
 	if not favour.is_empty() and VillageFavour.is_told(id):
-		visit.told_favour(id, world_progress())
+		visit.told_favour(id, world_progress(), same)
 	if hud != null:
 		hud.bag_paid = true
 		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))
@@ -3614,7 +3630,7 @@ func _day_vow() -> StringName:
 	var away: Suit = hud.chest.suit
 	var in_it: WorldData.Chest = worlds[away.map].data.chest_at(away.cell) \
 		if away.world == _vow_world() and worlds.has(away.map) and worlds[away.map].data != null else null
-	var gear: Array[ItemStack] = DayVow.owned(player.inventory, hud.crafting.chests, away, in_it)
+	var gear: Array[ItemStack] = DayVow.owned(player.inventory, hud.crafting.chests, away, in_it, not _in_session())
 	var there: Arena = arenas.get(Config.MAP_DUNGEON2) if not _in_session() else null
 	var held: StringName = vow.taken if vow.world == _vow_world() else &""
 	return DayVow.pick(world.data.world_seed, p.day, func(id: StringName) -> bool:
@@ -5228,7 +5244,12 @@ func _row_under(e: Errand) -> String:
 	var arena: Arena = arena_here()
 	if arena == null or Breath.in_fight(arena, player):
 		return says
-	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else NamesKo.HINT_ASKS.format({"who": NamesKo.villager(_village_calls)})
+	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
+
+
+## That row when it is villager `id` who asks for something (_may_remark looks for it).
+static func asks_row(id: StringName) -> String:
+	return NamesKo.HINT_ASKS.format({"who": NamesKo.villager(id)})
 
 
 ## Where what is short comes from, for the local player now (Whence).
@@ -7536,10 +7557,12 @@ func open_chest(rect: Rect2i) -> void:
 	hud.chest.class_id = player.class_id()
 	hud.chest.world = _vow_world()
 	hud.chest.fills = _fills_now
+	hud.chest.stows = _stows_now
 	hud.chest.plain_wanted = _plain_wanted()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	if hud.chest.suit.is_at(hud.chest.world, current_map, rect.position):
 		hud.chest.suit.prune(chest)
+	_line_up(hud.chest.plain_wanted)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -7595,6 +7618,17 @@ func _find_put_away() -> void:
 			hud.chest.queue_redraw()
 		if slot >= 0 or put.left <= 0 or not _in_session():
 			_put_away.erase(put)
+			_line_up()
+
+
+## What the open chest's key changes into next, where there is more than one coat to choose (Suit.in_turn). Not in a session: others' gear lies in the chest too.
+## `plain`: iron first.
+func _line_up(plain: bool = false) -> void:
+	var panel: ChestPanel = hud.chest
+	panel.turn = null
+	if chest_open() and not _in_session():
+		panel.turn = Suit.in_turn(panel.chest, player.inventory, player.class_id(), panel.suit if panel.suit.is_at(panel.world, panel.map, panel.rect.position) else null, plain)
+	panel.queue_redraw()
 
 
 ## A click on chest slot `slot` while it is open: take that stack (as much as fits). M7c: a CHEST request in a session.
@@ -7605,6 +7639,7 @@ func chest_take(slot: int, half: bool = false) -> void:
 		_chest_request(true, slot, half)
 		return
 	var m: Storage.Moved = Storage.take(hud.chest.chest, player.inventory, slot, half)
+	_line_up()
 	_log_chest("take", m)
 
 
@@ -7684,7 +7719,7 @@ func chest_suit() -> void:
 	if not chest_open() or _suit_asked != null or hud.chest.suit_pieces().is_empty():
 		return
 	var panel: ChestPanel = hud.chest
-	var places: int = panel.suit.mask(panel.chest)
+	var places: int = panel.next_suit().mask(panel.chest)
 	var why: String = Suit.refusal(player)
 	if not why.is_empty():
 		print("EVENSONG_CHEST suit refused: %s" % why)
@@ -7709,9 +7744,16 @@ func chest_suit() -> void:
 		panel.suit_asked = panel.suit_pieces().duplicate()
 		print("EVENSONG_CHEST suit request places=%02x" % places)
 		return
-	var done: Suit.Changed = Suit.change(panel.chest, player.inventory, player.class_id(), places, panel.suit.words(places))
+	var set_there: Suit = panel.next_suit()
+	var done: Suit.Changed = Suit.change(panel.chest, player.inventory, player.class_id(), places, set_there.words(places))
 	if done.ok():
+		if set_there == panel.turn:  # what comes off now is what is remembered of this chest
+			set_there.world = panel.world
+			set_there.map = panel.map
+			set_there.cell = panel.rect.position
+			panel.suit = set_there
 		_suited(done.off)
+		_line_up()
 	else:
 		print("EVENSONG_CHEST suit refused: %s" % done.why)
 		_say_at_chest(done.why)
@@ -7770,7 +7812,7 @@ func _suited(off: Dictionary[int, StringName]) -> void:
 	hud.chest.suit.turned(off)
 	hud.quiet_wear()
 	hud.chest.queue_redraw()
-	hud.note(NamesKo.SUIT_DONE)
+	hud.note(NamesKo.SUIT_DONE_LEFT if off.values().any(func(id: StringName) -> bool: return not id.is_empty()) else NamesKo.SUIT_DONE)
 	print("EVENSONG_CHEST suit off=%s worn=%s" % [off.values(), Gear.describe_worn(player.inventory)])
 
 
@@ -7827,6 +7869,11 @@ func _fills_now() -> bool:
 		return false
 	var about: Array[WorldData.Chest] = Crafting.chests_about(current_world().data, hud.chest.rect)
 	return hud.chest.loadout.can_fill(player.inventory, about) and Storage.stow_look(player.inventory, about, hud.chest.stays).items.is_empty()
+
+
+## Whether the open chest's key would put anything of the bag away.
+func _stows_now() -> bool:
+	return chest_open() and not Storage.stow_look(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect), hud.chest.stays).items.is_empty()
 
 
 ## The chest's key, with nothing to put away (`m`: what stow found): takes out of the chests `about` what he is short of for the dungeon, or says why not.
@@ -9013,17 +9060,22 @@ func _show_purify() -> void:
 	for q: Player in players_on(current_map):
 		if q.channel_tick > 0:
 			list.append(PurifyView.Channel.new(q.channel_cell, q.channel_tick, Purify.channel_reach(w.data, q.channel_cell)))
-	if player != null and player.data == w.data and _tells_reach():
+	if player != null and player.data == w.data and _offers_purify() and _tells_reach():
 		var at: Vector2i = Purify.channel_centre(player.sim_position)
 		list.append(PurifyView.Channel.new(at, 0, Purify.channel_reach(w.data, at)))
 	if not list.is_empty() or not w.purify_view.channels.is_empty():
 		w.purify_view.show_channels(list)
 
 
-## While F's words offer the purification (_show_prompt) and it would begin: not in the middle of a walk, a swing or a flinch. Nor in a fight or while
-## the ground breathes, where the circles on it are the blows to come.
+## Whether F's words offer the purification (_show_prompt).
+func _offers_purify() -> bool:
+	return hud.prompt.size() == 2 and (NamesKo.PROMPT_IN_RING.has(hud.prompt[1]) or NamesKo.PROMPT_IN_RING.values().has(hud.prompt[1]))
+
+
+## Whether how far it would reach is told, by a ring and by F's words: only when it would begin, not in the middle of a walk, a swing or a flinch. Nor in
+## a fight or while the ground breathes, where the circles on it are the blows to come.
 func _tells_reach() -> bool:
-	if hud.prompt.size() != 2 or not hud.prompt[1] in [NamesKo.PROMPT_PURIFY, NamesKo.PROMPT_PURIFY_WIDE] or hud.fighting:
+	if hud.fighting:
 		return false
 	if player.vitals.life != Vitals.Life.ALIVE or player.channel_tick > 0 or player.walking or not player.channel_wait(Vector2i.ZERO).is_empty():
 		return false
@@ -9898,6 +9950,7 @@ func _write_new() -> void:
 func _tell_keys() -> void:
 	if hud != null and CliOptions.current().bot.is_empty():
 		hud.first_keys = FirstKeys.new()
+		hud.turn_hint = TurnHint.new()
 
 
 ## The world or the character opened from its backup because its file is broken: the player is told (the last save's progress is missing).

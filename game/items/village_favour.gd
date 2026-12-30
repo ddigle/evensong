@@ -3,6 +3,7 @@ extends RefCounted
 ## What a villager does in return on handing its request over, beside the silver (docs/design/life.md "발굴", ○): the farmer waters some dry plots of the
 ## village's garden, the miller tells tomorrow morning's weather (the morning's after it once his pinwheel tells that one, VillageTales), the innkeeper on which side the nearest heretic shrine stands, the smith on which side
 ## of the dungeon's stairs ore is left. Once a request (Main.talk_to); what was told, not done, is told once more at the next talk that day (VillagerTalk.Visit.tells_again).
+## The same as the last time gives way to its thanks (lasting); that next talk has it all the same.
 ## They tell a side, never a place.
 ## Only the farmer's changes anything: wet plots, as a watering can makes them (water: the lone game's, or the session's host).
 
@@ -51,9 +52,13 @@ static func water(data: WorldData, farm: Farm, put: Callable) -> int:
 	return n
 
 
-## Whether `words` are the farmer's who had nothing to water: said twice running they are only noise (VillagerTalk.Visit.idle_again).
-static func is_idle(words: String) -> bool:
-	return words in [NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_UNSOWN]
+## What `id`'s favour's `words` tell that holds until somebody does something about it: the shrine that stands, the ore that is left, nothing to water. Said
+## twice running it is only noise (VillagerTalk.Visit.same_again). "": the plots he watered and tomorrow's weather, another day's each time. With the
+## shrines on `data`: one broken, the next on the same side is news.
+static func lasting(id: StringName, words: String, data: WorldData) -> String:
+	if words.is_empty() or id == &"smith" or words in [NamesKo.FAVOUR_NO_DRY, NamesKo.FAVOUR_UNSOWN]:
+		return words
+	return "%s %d" % [words, FirstDeed.shrines_on(data)] if id == &"innkeeper" else ""
 
 
 ## Whether `id`'s favour is something it tells, which a bubble may have said to nobody (the farmer's lies there to be seen).

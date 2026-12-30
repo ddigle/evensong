@@ -9,6 +9,7 @@ const AGES: PackedInt32Array = [1, 6]
 const FAR_PX: float = 24.0
 ## A knife's.
 const HURTS: int = 12
+var _how: Element.Hit = Element.Hit.BLOW
 
 
 func _go() -> void:
@@ -65,7 +66,7 @@ func _struck(p: Player, spot: Vector2, way: String, age: int, oath: bool, pair: 
 		await physics_frame
 	p.skills.ward_pct = Skills.num_i(Skills.GUARDIAN_OATH, "ward_pct") if oath else 0
 	p.skills.ward_ticks = 120 if oath else 0
-	p.take_hit(HURTS, true, false, Element.Hit.BLOW, spot + WAYS[way] * FAR_PX if way != "none" else Vector2.INF)
+	p.take_hit(HURTS, true, false, _how, spot + WAYS[way] * FAR_PX if way != "none" else Vector2.INF)
 	for t: int in age:
 		await physics_frame
 	print("STRUCK SHOT %s hp=%d trauma=%.2f me=%s" % [name, p.vitals.hp, PlayerCamera.live().felt(), _at(p.sim_position)])

@@ -52,14 +52,30 @@ const HELD_SPREAD: float = 0.8
 const HELD_MS: int = 260
 ## Armour he wears took its part of a blow on the local player (_mail): it sounds over the blow as it did when he put it on (equip's files), and MAIL_BITS, two
 ## bits of STAR (whole, then what is left of them) in its colour, fly up off him: on the side he was struck from (over the marks of it), or, struck from none, from
-## before or from behind, to both. Never below his middle, and under the numbers: what the ground and the next blow say is not theirs to hide. By the piece, without
-## its element. PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
+## before or from behind, to both. Never below his middle, and under the numbers: what the ground and the next blow say is not theirs to hide. By the piece; in
+## the colour of an element (SPARK_ELEMENT) where one he wears took more off this very blow: the ice off what flies, the earth off a blow by hand (Player.guarded:
+## alone and on the host's machine; a guest's shows the piece's). PROVISIONAL (by eye; nobody has listened): which ways (MAIL_TURNS: radians from straight up, by the side's x), and the colours.
 const MAIL: Dictionary[StringName, StringName] = {&"armor_t1": &"mail_iron", &"hat_t1": &"mail_iron", &"armor_rare": &"mail_hide",
 	&"armor_t2": &"mail_silver", &"hat_t2": &"mail_silver"}
 const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 0xb8, 0xc0), &"mail_hide": Color8(0xd0, 0x9a, 0x5c),
 	&"mail_silver": Color8(0xe4, 0xf2, 0xff)}
 const MAIL_BITS: Array[Rect2] = [Rect2(31, 13, 4, 3), Rect2(56, 14, 2, 1)]
 const MAIL_TURNS: Dictionary[int, Vector2] = {-1: Vector2(-0.85, -0.4), 0: Vector2(-1.1, 1.1), 1: Vector2(0.4, 0.85)}
+## What a better weapon is made of is heard over his basic blow by hand (_metal; docs/design/gear.md "쇠로 때린 느낌", ○): by its tier, one sound a swing however many
+## it met, and silver throws two of MAIL_BITS off the far side of the first of them. Nothing with a broken one, on the third blow (third_shown: that one has its own
+## picture), nor where the saint's pool took half (ward_hit rings already); no bits where the weapon's element tells (the spark's colour says so). METAL_HEARD: false =
+## none of it. PROVISIONAL (measured, nobody has listened): the sounds are far over the thud (3 kHz and 6 kHz, 0.1 s) and far from a shield's (0.4 kHz), a turn (semitones)
+## off the last one each time.
+const METAL_HEARD: bool = true
+const METAL: Dictionary[int, StringName] = {1: &"blow_iron", 2: &"blow_silver"}
+const METAL_WEAPONS: Array[StringName] = [&"sword", &"pickaxe", &"sickle"]
+const METAL_PITCHES: Array[float] = [0.0, -1.0, 1.0]
+const METAL_BITS: PackedFloat32Array = [-0.5, 0.5]
+## What flies off the scarecrow (straw_hit), and how much lower than on an armour the thump is (semitones). PROVISIONAL: nobody has seen or heard it.
+const STRAW: Color = Color8(0xe0, 0xc0, 0x68)
+const STRAW_LOWER: float = -4.0
+## Physics frames within which those he met are met by one swing.
+const METAL_SWING_FRAMES: int = 12
 ## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
 const RUN_UP: int = 28
 const HAMMER_SPARKS: int = 4
@@ -120,6 +136,8 @@ static var _live: Feel = null
 static var guess: Callable
 ## Whether the wall at a tile was struck by this player just now, for a guest's machine, which sees it fall a round trip later (SessionClient.dug).
 static var digs: Callable
+## Whether the third blow of the local player's shows now (ThirdHit's burst; CombatView._tell_third).
+static var third_shown: bool = false
 
 ## How many times each event happened (one EVENSONG_FEEL line when the node leaves: the record that the effects fired).
 var played: Dictionary[StringName, int] = {}
@@ -127,6 +145,8 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _frame: int = -1
 var _spawned: int = 0
 var _chip_frame: int = -1
+var _metal_frame: int = -METAL_SWING_FRAMES
+var _metal_turn: int = 0
 
 
 func _init() -> void:
@@ -171,7 +191,8 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	var own: int = own_blow(me, by, how)
 	var mine: bool = own >= 0
 	var foe: Element.Foe = Element.Foe.BOSS if boss else kind
-	_live._spark(feet - Vector2(0, up), spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE, 1.0, feet)
+	var tint: Color = spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE
+	_live._spark(feet - Vector2(0, up), tint, 1.0, feet)
 	_live._number(host, feet, head, amount, Tone.WARDED if warded else Tone.FOE)
 	if me == null:
 		return Config.HITSTOP_TICKS
@@ -190,6 +211,8 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		else:
 			_live._count(&"own_far")
 			PlayerCamera.raise_trauma(shakes)
+		if own == HereticSim.Struck.BY_HAND and not warded:
+			_live._metal(me, feet, up, tint == SPARK_FOE)
 		return Config.HITSTOP_TICKS if boss else weighs[2]  # a leader's warnings are read off his body
 	return Config.HITSTOP_TICKS
 
@@ -494,16 +517,61 @@ func _mail(p: Player, side: Vector2i) -> void:
 		return
 	var turns: Vector2 = MAIL_TURNS[side.x]
 	for turn: float in [turns.x, turns.y]:
-		var s: Shard = Shard.new()
-		s.texture = STAR
-		s.modulate = MAIL_COLOURS[ev]
-		s.look.assign(MAIL_BITS)
-		s.feet = p.sim_position
-		s.way = Vector2.UP.rotated(turn)
-		s.start = p.sim_position - Vector2(0, BODY_UP) + s.way * HELD_RIM_PX
-		add_child(s)
-		move_child(s, 0)
-		s._process(0.0)
+		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev] if p.guarded.is_empty() else SPARK_ELEMENT[Element.ALL.find(p.guarded)])
+
+
+## The sound of the weapon `id` in stack `stack` on a basic blow by hand (&"": it has none).
+static func metal_of(id: StringName, stack: ItemStack) -> StringName:
+	if not METAL_HEARD or stack == null or stack.id != id or stack.broken() or Gear.base(id) not in METAL_WEAPONS:
+		return &""
+	return METAL.get(Gear.tier(id), &"")
+
+
+## The basic blow by hand of the local player `me` met one with feet at `feet`, its middle `up` over them. `bits`: silver may throw its two.
+func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
+	var ev: StringName = metal_of(me.action_item, me.inventory.selected_stack())
+	var now: int = Engine.get_physics_frames()
+	if ev.is_empty() or third_shown or now - _metal_frame < METAL_SWING_FRAMES:
+		return
+	_metal_frame = now
+	_metal_turn = (_metal_turn + 1) % METAL_PITCHES.size()
+	_count(ev)
+	Sfx.play(ev, feet, METAL_PITCHES[_metal_turn])
+	if not bits or ev != &"blow_silver" or not _room():
+		return
+	var away: Vector2 = me.sim_position.direction_to(feet)
+	for turn: float in METAL_BITS:
+		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), MAIL_COLOURS[&"mail_silver"])
+
+
+## `me` tried a weapon on what stands with its foot at `foot` (Straw): `amount` over it, two straws and a dull thump, and the weapon's metal (`metal`, &"": none)
+## by itself, without the sound of a foe struck. Nothing holds and nothing shakes.
+static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName) -> void:
+	if not shown(me) or amount <= 0:
+		return
+	_live._count(&"straw")
+	_live._number(me, foot, Straw.HEAD_UP, amount, Tone.FOE)
+	Sfx.play(&"mail_hide", foot, STRAW_LOWER)
+	if not metal.is_empty():
+		Sfx.play(metal, foot)
+	if not _live._room():
+		return
+	for turn: float in METAL_BITS:
+		_live._bit(foot, Straw.MIDDLE_UP, me.sim_position.direction_to(foot).rotated(turn), STRAW)
+
+
+## One of MAIL_BITS in `tint`, off the middle (`up` over the feet at `feet`) of a figure along `way`, under the numbers.
+func _bit(feet: Vector2, up: int, way: Vector2, tint: Color) -> void:
+	var s: Shard = Shard.new()
+	s.texture = STAR
+	s.modulate = tint
+	s.look.assign(MAIL_BITS)
+	s.feet = feet
+	s.way = way
+	s.start = feet - Vector2(0, up) + way * HELD_RIM_PX
+	add_child(s)
+	move_child(s, 0)
+	s._process(0.0)
 
 
 func _shards(feet: Vector2, toward: Vector2) -> void:

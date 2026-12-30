@@ -25,12 +25,12 @@ a는 스킬마다 네 판(칸 = 판 × 16 + 스킬 순서: taunt, piercing_arrow
 
 | 스킬 | 칸 | object id | 칸 설명(item_descriptions) |
 |---|---|---|---|
-| taunt 도발 | a16 | eebc18a8-18ad-4d45-9497-dde08bfcb094 | a round steel shield with a big red exclamation mark painted on it, outlined |
+| taunt 도발 | hand | 없음(`src/build.py`의 HAND 지도). 전에는 a16 eebc18a8-18ad-4d45-9497-dde08bfcb094(방패의 붉은 느낌표) | 외치는 투구의 기사와 붉은 소리 두 줄 (5절) |
 | piercing_arrow 꿰뚫는 화살 | b4 | f42c53db-1ad3-41bc-aeb7-8f45aae1fe90 | a chunky arrow with a huge silver arrowhead pointing up-right, an amber comet trail behind it, outlined |
 | heal 치유 | a50 | (리뷰 묶음 a의 칸, 오브젝트로 남기지 않음) | 푸른 잎 화환 안의 금 더하기(heal의 네째 판) |
 | ground_slam 땅 울리기 | hand | 없음(`src/build.py`의 HAND 지도) | 빛으로 갈라진 흙덩이와 튀어 오르는 돌 |
 | potion_throw 약제 투척 | a20 | f6b7dbe6-c275-40d2-9b07-94dfb864b7e1 | a red potion bottle tumbling mid-air with a splash of red drops, outlined |
-| crushing_blow 내려치기 | a37 | 542a1550-fa88-451b-8db2-c69d68a3ab83 | a heavy steel sword and a big yellow impact star under its tip, outlined |
+| crushing_blow 내려치기 | hand | 없음(HAND 지도). 전에는 a37 542a1550-fa88-451b-8db2-c69d68a3ab83(칼과 노란 별) | 왼쪽 아래를 내려치는 칼, 끝에서 터지는 빛 (5절) |
 | fan_shot 부채 사격 | b12 | 4998db92-74c3-4d28-9e56-e091dbd870d7 | three thick white arrows fanning upward with bright amber streaks, outlined |
 | holy_burst 성광 폭발 | a39 | 3865264c-0d6c-4167-850c-fd26f31afc6c | a white star of holy light with eight gold rays bursting from it, outlined |
 | heavy_strike 내리찍기 | a56 | 77944f48-8cef-4d08-b7c6-1467f7608088 | a pickaxe and an orange impact flash on grey stone, outlined |
@@ -81,3 +81,21 @@ a는 스킬마다 네 판(칸 = 판 × 16 + 스킬 순서: taunt, piercing_arrow
 | shed_skin 허물벗기 | 벗어 둔 그림자가 베여 둘로 갈라지고 시프는 옆에 멀쩡히 섬 | 붉은 폭발(허물을 가림), 빈 옷 하나(시프가 찔린 것으로 보임), 온전한 윤곽(찢은 종이로 보임) |
 
 3번 칸의 둘은 처음 보는 모델 여섯에게 세 차례 물어 골랐다. 마지막 차례의 둘 다 이 두 그림의 모양을 1등으로 꼽았다(스킬을 말해 주는 정도 1~6에서 그림자 잇기 4·4, 허물벗기 5·5). 그 뒤 그림자 잇기는 끊긴 길을 잇고 위아래를 뒤집었다: 평가 때는 키 숫자를 빼고 보였는데, 게임의 칸에서는 흰 칼날이 숫자와 붙었다. 숫자를 얹은 칸으로 한 명에게 다시 보이니 뒤집은 판이 4점, 전의 판이 3점이었다. 아무 설명 없이 무엇으로 읽히는지는 재지 못했다: 평가자에게 스킬의 설명을 함께 주었고 파일 이름도 보였다. 남은 흠: 칼이 뒤로 갈수록 깊어지는 것까지는 말하지 못한다
+
+## 5. 도발과 내려치기를 다시 (2026-12-31, 생성 0회)
+
+게임 사진을 본 평가자(AI)가 도발은 나침반이나 계기판, 내려치기는 여우나 왕관과 칼로 읽었다. 손으로 찍은 지도(`src/build.py`의 `HAND`)로 바꿨다. 게임 사진의 스킬 줄에서 점만 바꿔 실제 크기로, 한 사람에게 하나씩, 기사라는 것만 알려 주고 물었다("누르면 무슨 일이 일어날까").
+
+| 그림 | 사람 | 무엇으로 읽혔나 | 스킬 |
+|---|---|---|---|
+| 도발, 전의 것 | 1 | 나침반이나 계기판 45, 방패 40 | 막기 45, 방패 치기 25. 도발은 꼽지 않음 |
+| 도발, 작은 방패로 모이는 붉은 화살표 | 2 | 화살표 80, 80, 방패 50, 50 | 도발 50, 55 / 끌어당기기 25, 25 |
+| 도발, 투구의 얼굴로 가는 화살표 | 2 | 얼굴 85, 85, 고함 65, 60(화살표로도) | 도발 60, 50 |
+| **도발, 외치는 투구(채택)** | 6 | 투구 쓴 얼굴 85~88, 소리 75~78 | 도발 45~60, 여섯 모두 첫째 |
+| 내려치기, 전의 것 | 7 | 칼 85~90, 금빛 덩어리는 모름(섬광, 불꽃, 왕관, 사람) | 강한 한 방 45~60 |
+| 내려치기, 땅에 꽂은 칼 | 2 | 꽂은 칼 75, 80 | 둘레의 광역 피해 70, 62(틀린 뜻) |
+| **내려치기, 왼쪽 아래를 치는 칼(채택)** | 2 | 섬광이 터지는 칼 88, 85 | 강한 한 방 70, 60 |
+
+- 도발의 입은 "1" 글쇠의 판에 가려서 첫 두 사람에게 보인 뒤 한 도트 올렸다. 그래도 벌린 입인지는 또렷하지 않다
+- 색은 팔레트에 맞추며 조금 달라졌다(평가 때의 얼굴이 조금 더 붉었다)
+- 버린 것(묻지 않음): 뿔나팔(통나무로 보임), 별이 뜬 투구(때린다는 뜻이 없음)

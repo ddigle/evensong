@@ -721,6 +721,38 @@ func _check_skills() -> void:
 		a.spits.clear()
 		view.sync(none)
 		check_eq(count(&"spit_hit"), 1 if by == "wall" else 0, "a spit stopped by a %s: %s" % [by, heard()])
+	for by: String in ["wall", "player", "spent", "light"] as Array[String]:
+		forget()
+		_sfx.clock_ms += 3000
+		var bolt: BossFight.Bolt = BossFight.Bolt.new()
+		bolt.id = 78
+		bolt.pos = p.sim_position
+		a.bolts.append(bolt)
+		view.sync(none)
+		bolt.done = true
+		bolt.stopped_by = by
+		a.bolts.clear()
+		view.sync(none)
+		check_eq(count(&"shot_wall"), 1 if by == "wall" else 0, "a crossbow's stopped by a %s: %s" % [by, heard()])
+		check_eq(count(&"light_stops"), 1 if by == "light" else 0, "and by the light as the light's: %s" % [heard()])
+	a.safe = SafeZone.new(p.sim_position, 40.0)
+	for lit: bool in [true, false]:
+		forget()
+		_sfx.clock_ms += 3000
+		var charger: HereticSim = a.spawn_heretic(p.sim_position + Vector2(48.0 if lit else 90.0, 0.0), HereticSim.FLAGELLANT)
+		charger.attack_dir = Vector2.LEFT
+		charger.state = HereticSim.State.ATTACK
+		charger.state_ticks = charger.telegraph() + 5
+		view.sync(none)
+		charger.state = HereticSim.State.CHASE
+		charger.attack_dir = Vector2.DOWN
+		charger.state_ticks = 0
+		view.sync(none)
+		check_eq(count(&"light_stops"), int(lit), "a charge that ends %s: %s" % ["at the light" if lit else "elsewhere", heard()])
+		a.heretics.erase(charger)
+	a.safe = null
+	check(SfxTable.level(&"light_stops") < SfxTable.level(&"light_wall") and SfxTable.level(&"light_stops") < SfxTable.level(&"shot_wall")
+			and SfxTable.gap_ms(&"light_stops") >= 500, "that one is the softest and not often")
 	for kind: int in Arena.StrikeKind.values():
 		check(SfxEars.STRIKES.has(kind), "strike %d has its call" % kind)
 	for kind: int in Arena.ZoneKind.values():
@@ -780,8 +812,9 @@ func _check_arrows() -> void:
 	client.reset(d.map_id, d)
 	client.sample(0.0, 0.0)
 	var far: CombatView = view_on(client.arena, [] as Array[Player])
-	for row: Array in [[&"bow", &""], [Skills.PIERCING_ARROW, &"arrow_pierce"], [Skills.FAN_SHOT, &"arrow_fan"]]:
+	for row: Array in [[&"bow", &""], [Skills.PIERCING_ARROW, &"arrow_pierce"], [Skills.FAN_SHOT, &"arrow_fan"], [&"holy_light", &""]]:
 		var item: StringName = row[0]
+		var breaks: StringName = &"light_wall" if item == &"holy_light" else &"shot_wall"
 		var ev: StringName = row[1]
 		for who: String in ["the host", "a client, another's", "a client, its own"]:
 			var mirrored: bool = who != "the host"
@@ -807,7 +840,7 @@ func _check_arrows() -> void:
 				client.sample(a.now, 4.0)
 				if mirrored:
 					far.sync([] as Array[Player])
-			check(count(&"shot_wall") > 0, "%s (%s): the wall is heard: %s" % [item, who, _sfx.played])
+			check(count(breaks) > 0, "%s (%s): the wall is heard: %s" % [item, who, _sfx.played])
 			check(ev.is_empty() and heard().size() == 1 or count(ev) == 1, "%s (%s): let go, heard once: %s" % [item, who, _sfx.played])
 			view.sync(party)
 			far.sync([] as Array[Player])

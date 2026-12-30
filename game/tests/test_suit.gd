@@ -10,6 +10,8 @@ func run() -> Array[String]:
 	_check_places()
 	_check_change()
 	_check_memory()
+	_check_turns()
+	_check_says()
 	_check_file()
 	await _check_main()
 	return failures
@@ -172,6 +174,67 @@ func _check_memory() -> void:
 	check(s.is_empty(), "the sword's slot has another piece in it since, just put there: a new set begins")
 
 
+## Several coats in the chest: the key goes round them, each with the weapon and the hat that go with it, and nothing is made or lost on the way.
+func _check_turns() -> void:
+	var inv: Inventory = Inventory.new()
+	inv.slots[0] = gear(&"sword_t2_fire")
+	inv.slots[1] = ItemStack.new(&"stone_a", 4, 0)
+	inv.put_on(Gear.PART_TOP, gear(&"armor_t2"))
+	inv.put_on(Gear.PART_HAT, gear(&"hat_t2"))
+	var chest: WorldData.Chest = WorldData.Chest.new(Config.CHEST_SLOTS)
+	var lie: Dictionary[int, StringName] = {1: &"sword_t2_ice", 3: &"armor_rare", 4: &"hat_t1", 6: &"armor_t1", 7: &"bow_t2", 9: &"sword_t1", 10: &"armor_t2", 12: &"pickaxe_t2"}
+	for i: int in lie:
+		chest.slots[i] = gear(lie[i])
+	chest.slots[14] = ItemStack.new(&"ingot_iron", 5, 0)
+	chest.slots[15] = gear(&"armor_t1", 3)  # a worse one of the same sort
+	var all: PackedStringArray = all_told(inv, chest)
+	var silver: Array[StringName] = [&"sword_t2_fire", &"armor_t2", &"hat_t2"]
+	var iron: Array[StringName] = [&"sword_t1", &"armor_t1", &"hat_t1"]
+	var rare: Array[StringName] = [&"sword_t2_fire", &"armor_rare", &"hat_t2"]
+	var last: Suit = null
+	for i: int in 9:
+		var s: Suit = Suit.in_turn(chest, inv, "paladin", last)
+		if not check(s != null, "press %d: there is one to change into" % i):
+			return
+		var done: Suit.Changed = Suit.change(chest, inv, "paladin", s.mask(chest), s.words(s.mask(chest)))
+		s.turned(done.off)
+		last = s
+		var on: Array[StringName] = []
+		for place: int in 3:
+			on.append(Suit.worn(inv, "paladin", place).id)
+		check_eq(on, [iron, rare, silver][i % 3], "press %d: with the sword and the hat that go with it, his own fire and not the ice beside it" % i)
+		check(done.ok() and inv.armor.durability == inv.armor.max_durability(), "press %d: the better of two alike" % i)
+		check_eq(all_told(inv, chest), all, "press %d: nothing made, nothing lost" % i)
+	check_eq(Suit.in_turn(chest, inv, "paladin", last, true).ids[1], &"armor_t1", "iron is wanted: iron first")
+	inv.put_on(Gear.PART_TOP, gear(&"armor_rare"))
+	for i: int in chest.slots.size():  # they lie elsewhere by now
+		if chest.slots[i] != null and chest.slots[i].id in [&"armor_rare", &"hat_t1"]:
+			chest.slots[i] = null
+	check_eq([Suit.in_turn(chest, inv, "paladin").ids[1], Suit.in_turn(chest, inv, "paladin", null, true).ids[1]], [&"armor_t2", &"armor_t1"], "from the rare one too, else what is next")
+	inv.put_on(Gear.PART_HAT, gear(&"hat_t2", 0))
+	chest.slots[0] = gear(&"hat_t1", 0)
+	check(not Suit.in_turn(chest, inv, "paladin").ids.has(2) and Suit.in_turn(chest, inv, "paladin", null, true).ids[2] == &"hat_t1",
+		"a broken hat for a broken one: with iron alone, where it is iron that counts")
+	inv.put_on(Gear.PART_TOP, null)
+	check_eq(Suit.in_turn(chest, inv, "paladin").ids[1], &"armor_t1", "with no coat on: the first of them")
+	check(Suit.in_turn(chest, inv, "archer").ids[0] == &"bow_t2", "an archer has the bow of it, not the sword")
+	inv.put_on(Gear.PART_TOP, gear(&"armor_t1"))
+	check(Suit.in_turn(chest, inv, "paladin") == null, "one sort of coat but his own: what he put away last, as ever")
+
+
+## The line's words fit beside the window's edges, of every coat, whole or broken.
+func _check_says() -> void:
+	var room: int = 8 * Hud.SLOT + 7 * Hud.GAP - 4
+	for id: StringName in ItemDB.ids():
+		if Gear.part_of(id) == Gear.PART_TOP:
+			for left: int in [-1, 0]:
+				var says: String = NamesKo.suit_coat(gear(id, left))
+				check(UiText.width(says) <= room, "%s: %d of %d px" % [says, UiText.width(says), room])
+				check(left != 0 or says == NamesKo.item(Element.plain(id)), "a broken one does nothing (%s)" % says)
+	check_eq([NamesKo.suit_coat(gear(&"armor_t2_ice")), NamesKo.suit_coat(gear(&"armor_rare")), NamesKo.suit_coat(gear(&"armor_t1"))],
+		["은 갑옷: 웅덩이에 움찔하지 않음", "희귀 갑옷: 대시 스태미나 35→28", "철 갑옷"], "what each alone does")
+
+
 func _check_file() -> void:
 	var c: CharacterSave.Sheet = CharacterSave.Sheet.new()
 	c.name = "abc"
@@ -252,7 +315,7 @@ func _check_main() -> void:
 	await await_frames(3)
 	check(inv.slots[2].id == &"sword_t1" and inv.armor.id == &"armor_t1" and inv.piece(Gear.PART_HAT).id == &"hat_t1" and main.chest_open(), "the key: all three on (%s)" % Gear.describe_worn(inv))
 	check_eq(all_told(inv, panel.chest), all, "nothing made, nothing lost")
-	check(main.hud._note_texts.has(NamesKo.SUIT_DONE) and main.hud._wear_flash.is_empty() and not main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "one word of it; the worn sword is no news (%s)" % main.hud._note_texts)
+	check(main.hud._note_texts.has(NamesKo.SUIT_DONE_LEFT) and main.hud._wear_flash.is_empty() and not main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "one word of it; the worn sword is no news (%s)" % main.hud._note_texts)
 	check_eq([panel.suit_pieces().size(), panel.suit_wear()], [3, NamesKo.SUIT_BROKEN], "the silver set lies there now, its hat broken")
 	main.chest_suit()
 	check_eq(inv.describe(), before, "once more: as it was")
@@ -272,7 +335,10 @@ func _check_main() -> void:
 	panel.plain_wanted = true
 	var tall: int = panel.suit_height()
 	main.chest_suit()
-	check(tall == Hud.SLOT + 3 + UiText.LINE and panel.suit_height() == Hud.SLOT + 3, "the iron set is for the plain vow, the silver one is not")
+	check(tall == Hud.SLOT + 3 + UiText.LINE and panel.suit_says() != NamesKo.SUIT_PLAIN, "the iron set is for the plain vow, the silver one is not")
+	main.chest_suit()
+	check_eq(panel.suit_says(), NamesKo.SUIT_PLAIN, "and it says so")
+	main.chest_suit()
 	check(UiText.width(NamesKo.SUIT_PLAIN) <= panel.panel_rect().size.x - 2 * ChestPanel.PAD - 4 and panel.panel_rect_for(Vector2i(480, 270)).position.y >= 2 * UiText.LINE, "it fits, and the tallest window ends well under the top (%s)" % panel.panel_rect_for(Vector2i(480, 270)))
 	main.chest_suit()
 	for place: int in [0, 1, 2]:
@@ -333,6 +399,7 @@ func _check_main() -> void:
 	main.open_chest(beside)
 	check(panel.is_open() and panel.suit_pieces().is_empty() and panel.suit.ids.size() == 2, "the other chest shows none, and nothing is forgotten")
 	_check_bare(main)
+	_check_round(main, beside, rect)
 	await _check_two_asked(main)
 	main.close_chest()
 
@@ -353,7 +420,9 @@ func _check_bare(main: Main) -> void:
 		for i: int in first.size():
 			inv.slots[9 + i] = gear(first[i])
 			main.chest_store(9 + i)
+		main.hud._note_texts.clear()
 		main.chest_suit()
+		check_eq(main.hud._note_texts.has(NamesKo.SUIT_DONE), how == "he took all of it", "%s: with nothing on before, nothing is said to lie there (%s)" % [how, main.hud._note_texts])
 		check(Suit.worn(inv, "paladin", 0).id == &"sword_t1" and inv.armor.id == &"armor_t1" and inv.piece(Gear.PART_HAT).id == &"hat_t1", "%s: all on" % how)
 		for i: int in panel.chest.slots.size():
 			panel.chest.slots[i] = null
@@ -362,6 +431,67 @@ func _check_bare(main: Main) -> void:
 		check_eq(panel.suit_pieces().keys(), [0], "%s: a sword put away after it: the line shows a sword" % how)
 		main.chest_suit()
 		check(Suit.worn(inv, "paladin", 0).id == &"sword_t2" and inv.armor != null and inv.piece(Gear.PART_HAT) != null, "%s: and the sword is what the key changes, his coat and hat stay on (%s)" % [how, Gear.describe_worn(inv)])
+
+
+## Three coats and the key: the window says which is next and what it does, before each press; only looking into such a chest forgets nothing of another.
+func _check_round(main: Main, here: Rect2i, there: Rect2i) -> void:
+	var inv: Inventory = main.player.inventory
+	var panel: ChestPanel = main.hud.chest
+	main.close_chest()
+	inv.clear()
+	inv.slots[0] = gear(&"sword_t2")
+	inv.put_on(Gear.PART_TOP, gear(&"armor_t2"))
+	inv.put_on(Gear.PART_HAT, gear(&"hat_t2"))
+	var chest: WorldData.Chest = main.world.data.chest_at(here.position)
+	chest.slots.fill(null)
+	chest.slots[2] = gear(&"armor_rare")
+	chest.slots[5] = gear(&"armor_t1")
+	chest.slots[6] = gear(&"sword_t1")
+	chest.slots[7] = gear(&"hat_t1")
+	panel.suit = Suit.new()
+	panel.suit.remember(panel.world, main.current_map, there.position, Suit.WEAPON, &"sword_t1", 0)
+	main.vow.take(&"dry_flask", main._vow_world())  # else the saint's vow, to be had since he fell, wants iron
+	main.open_chest(here)
+	check(panel.suit.is_at(panel.world, main.current_map, there.position), "only looked into: the other chest's set is remembered still")
+	check(not main._plain_wanted(), "setup: no vow that wants iron")
+	var iron: String = NamesKo.suit_coat(gear(&"armor_t1"))
+	var rare: String = NamesKo.suit_coat(gear(&"armor_rare"))
+	var silver: String = NamesKo.suit_coat(gear(&"armor_t2"))
+	var all: PackedStringArray = all_told(inv, chest)
+	var said: Array[String] = []
+	var worn: Array[StringName] = []
+	for i: int in 4:
+		said.append(panel.suit_says())
+		main.chest_suit()
+		worn.append(inv.armor.id)
+	check_eq([said, worn], [[iron, rare, silver, iron], [&"armor_t1", &"armor_rare", &"armor_t2", &"armor_t1"]], "each said, then on, and round again")
+	check(all_told(inv, chest) == all and panel.suit.is_at(panel.world, main.current_map, here.position), "nothing lost, and it is this chest that is remembered now")
+	check_eq([Suit.worn(inv, "paladin", 0).id, inv.piece(Gear.PART_HAT).id], [&"sword_t1", &"hat_t1"], "all of it iron")
+	main.close_chest()
+	main.open_chest(here)
+	check_eq(panel.suit_says(), rare, "opened again: the same one is next")
+	main.chest_suit()
+	main.close_chest()
+	main.vow.take(&"remembers_iron", main._vow_world())
+	main.open_chest(here)
+	check(panel.suit_says() == NamesKo.SUIT_PLAIN and panel.suit_pieces()[1].id == &"armor_t1", "a vow that wants iron: the iron one first")
+	main.chest_suit()
+	check_eq(panel.suit_says(), rare, "and on from there")
+	main.vow.names.clear()
+	main.vow.keep()
+	main.vow.names.clear()
+	for i: int in chest.slots.size():
+		if chest.slots[i] != null and chest.slots[i].id == &"armor_rare":
+			main.chest_take(i)
+	check(panel.suit_says() == silver and panel.suit_pieces().size() == 3, "one of them taken out: another round is not to be had, but the one that is left")
+	main.chest_store(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"armor_rare"))
+	check(panel.turn != null and panel.suit_says() == rare, "put back: all three again")
+	inv.clear()
+	inv.put_on(Gear.PART_TOP, null)
+	inv.put_on(Gear.PART_HAT, null)
+	chest.slots.fill(null)
+	main.close_chest()
+	main.open_chest(here)
 
 
 ## A chest slot for each place (SLOT_BITS) as a request has them, those of `places` seen empty.
@@ -415,6 +545,17 @@ func _check_asked(main: Main) -> void:
 	var inv: Inventory = p.inventory
 	var panel: ChestPanel = main.hud.chest
 	var before: String = inv.describe()
+	var spare: Array[int] = [panel.chest.slots.find(null), panel.chest.slots.rfind(null)]
+	panel.chest.slots[spare[0]] = gear(&"armor_rare")
+	panel.chest.slots[spare[1]] = gear(&"armor_rare_ice")
+	for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.CLIENT, NetSession.Role.HOST] as Array[NetSession.Role]:
+		main.net.role = role
+		main._line_up()
+		check_eq(panel.turn != null, role == NetSession.Role.OFFLINE, "two coats more lie there: in a session they may be a friend's (%d)" % role)
+	main.net.role = NetSession.Role.OFFLINE
+	for i: int in spare:
+		panel.chest.slots[i] = null
+	main._line_up()
 	for case: String in ["done", "back", "refused"]:
 		main.net.role = NetSession.Role.CLIENT
 		main.net.local_ops.clear()
@@ -438,7 +579,7 @@ func _check_asked(main: Main) -> void:
 		if case == "refused":
 			check(inv.describe() == held and _said(main, Suit.WHY_NOTHING), "refused: said so (%s)" % main.hud._note_texts)
 		else:
-			check(main.hud._note_texts.has(NamesKo.SUIT_DONE) and main.hud._note_texts.size() == 1, "%s: said once, no word of worn gear (%s)" % [case, main.hud._note_texts])
+			check(main.hud._note_texts.has(NamesKo.SUIT_DONE_LEFT) and main.hud._note_texts.size() == 1, "%s: said once, no word of worn gear (%s)" % [case, main.hud._note_texts])
 			check(inv.armor.id == (&"armor_t1" if case == "done" else &"armor_t2") and panel.suit.ids[1] == (&"armor_t2" if case == "done" else &"armor_t1"), "%s: and remembered the other way round" % case)
 	# Two of one kind, the one in the chest broken: the bag changes a frame or two before the answer is read, and it is no news then either.
 	var top: int = panel.suit.slots[1]
@@ -465,7 +606,7 @@ func _check_asked(main: Main) -> void:
 	Suit.change_at(main.world.data, p.sim_position, inv, p.class_id(), late.cell, late.slot, late.count)
 	main.net.local_ops.clear()
 	main._await_suit()
-	check(inv.armor != null and inv.armor.id == &"armor_t2" and panel.chest.slots[top] == null and main.hud._note_texts.has(NamesKo.SUIT_DONE) and panel.suit_pieces().keys() == [0],
+	check(inv.armor != null and inv.armor.id == &"armor_t2" and panel.chest.slots[top] == null and main.hud._note_texts.has(NamesKo.SUIT_DONE_LEFT) and panel.suit_pieces().keys() == [0],
 		"a friend took the coat first: the sword is changed, his own coat stays on (%s, %s)" % [Gear.describe_worn(inv), main.hud._note_texts])
 	# In its stead lies another one of a friend's: that is on him now, his own where it lay, and the key gives it back.
 	panel.chest.slots[top] = gear(&"armor_t1_fire")
@@ -506,7 +647,7 @@ func _check_asked(main: Main) -> void:
 	check_eq(main.net.local_ops[0].slot, 0b111, "asked for with it")
 	main.net.local_ops.clear()
 	main._await_suit()
-	check(_said(main, Suit.WHY_NOTHING) and not main.hud._note_texts.has(NamesKo.SUIT_DONE), "refused is refused (%s)" % main.hud._note_texts)
+	check(_said(main, Suit.WHY_NOTHING) and not main.hud._note_texts.has(NamesKo.SUIT_DONE_LEFT) and not main.hud._note_texts.has(NamesKo.SUIT_DONE), "refused is refused (%s)" % main.hud._note_texts)
 	main.net.role = NetSession.Role.OFFLINE
 	panel.suit.forget(Gear.PART_HAT + 1)
 	inv.put_on(Gear.PART_HAT, hat)

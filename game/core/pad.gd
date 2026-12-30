@@ -163,11 +163,16 @@ static func _take_aim() -> void:
 
 
 ## Where player `p` points with the controller, in world px: from his feet, or with a weapon in hand from where its blow or shot is measured
-## (Combat.aim_origin), so it goes exactly the stick's way.
+## (Combat.aim_origin), so it goes exactly the stick's way as the picture shows it. How far is over the ground, as every reach is.
 static func aim_point(p: Player) -> Vector2:
 	_take_aim()
 	var near: float = AIM_ARMED_PX if _armed(p) else AIM_NEAR_PX
-	return _aim_from(p) + (_aim * lerpf(near, AIM_FAR_PX, _tilt) if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * near)
+	return _aim_from(p) + Ground3D.over_ground(_way(p)).normalized() * (lerpf(near, AIM_FAR_PX, _tilt) if _aim != Vector2.ZERO else near)
+
+
+## The stick's way (length 1), or straight ahead.
+static func _way(p: Player) -> Vector2:
+	return _aim if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing))
 
 
 static func _armed(p: Player) -> bool:
@@ -179,10 +184,11 @@ static func _aim_from(p: Player) -> Vector2:
 	return Combat.aim_origin(p.sim_position) if _armed(p) else p.sim_position
 
 
-## The way from player `p` to the point `mouse` his frame aims at, for the tile he works on: from his feet; the controller's own point from where
-## it is measured, so the tile is the stick's way too (14 px over the feet, a near point straight ahead would read as a diagonal).
+## The way from player `p` to the point `mouse` his frame aims at, for the tile he works on and the way he looks: from his feet; for the
+## controller's own point the stick itself, whose eight ways are the eight tiles as they are the eight walks (over a new map's deep ground a
+## stick a little under the diagonal would already be the tile straight down).
 static func way_to(p: Player, mouse: Vector2) -> Vector2:
-	return mouse - (_aim_from(p) if points(p, mouse) else p.sim_position)
+	return _way(p) if points(p, mouse) else mouse - p.sim_position
 
 
 ## Whether `mouse` is the controller's own point for player `p`, not the mouse's: a way, not a tile somebody put the cursor on (Aim.mouse_sector).

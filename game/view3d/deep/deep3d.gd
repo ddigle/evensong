@@ -161,6 +161,7 @@ func _pictures() -> void:
 	_ask = ImageTexture.create_from_image(work.ask)
 	_more = ImageTexture.create_from_image(work.more)
 	_land = ImageTexture.create_from_image(work.land.picture)
+	warn.lies_on(look.under_signs(_ask, Vector2(data.size)))
 
 
 func _material(k: StringName) -> ShaderMaterial:

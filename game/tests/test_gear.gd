@@ -333,8 +333,72 @@ func _check_silver_in_main() -> void:
 			check(UiText.width(text) <= room, "'%s' is a short note" % text)
 		for id: StringName in Config.GEAR_DURABILITY:
 			check(UiText.width(NamesKo.gear_broke(id, true, anvil)) <= room, "%s's note is a short one" % id)
+			for other: StringName in Config.GEAR_DURABILITY:
+				if Gear._stands_in(ItemStack.new(other, 1, 0), id):  # the longest pairs are four px over: rare, and well within the view
+					for slot: int in [-1, 8]:
+						var text: String = NamesKo.gear_broke(id, true, anvil, other, slot)
+						check(UiText.width(text) <= room + (0 if slot < 0 else 4), "'%s' is a short note (%d of %d)" % [text, UiText.width(text), room])
+	await _check_spare(main, q)
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## Gear.spare: what he has to go on with when a piece breaks, and the note that names it.
+func _check_spare(main: Main, q: Player) -> void:
+	var inv: Inventory = Inventory.new()
+	var lay: Callable = func(rows: Array) -> void:  # slot, item, what is left (-1: whole)
+		inv.clear()
+		for part: int in Gear.PARTS.size():
+			inv.put_on(part, null)
+		for row: Array in rows:
+			var id: StringName = row[1]
+			var left: int = row[2]
+			var s: ItemStack = ItemStack.new(id, 1, 0) if left < 0 else ItemStack.new(id, 1, 0, left)
+			if row[0] == -1:
+				inv.put_on(Gear.part_of(id), s)
+			else:
+				inv.slots[row[0]] = s
+	var broken: Array = [0, &"sword_t2", 0]
+	for row: Array in [
+		["none", [broken], &"sword_t2", &"", -1], ["an iron one in the bag", [broken, [12, &"sword_t1", -1]], &"sword_t2", &"", 12],
+		["the first sword does no more than a broken one", [broken, [12, &"sword", -1]], &"sword_t2", &"", -1], ["a broken one", [broken, [12, &"sword_t1", 0]], &"sword_t2", &"", -1],
+		["another's weapon", [broken, [12, &"bow_t2", -1], [13, &"pickaxe_t2", -1]], &"sword_t2", &"", -1], ["silver before iron", [broken, [11, &"sword_t1", -1], [12, &"sword_t2_ice", 9]], &"sword_t2", &"", 12],
+		["of two alike the less worn", [broken, [11, &"sword_t1", 20], [12, &"sword_t1", 80], [13, &"sword_t1", 40]], &"sword_t2", &"", 12],
+		["the one in hand is whole: it was another that broke", [[0, &"sword_t1", -1], [12, &"sword_t2", 0], [13, &"sword_t1", -1]], &"sword_t2", &"", -1],
+		["he holds a torch: the one X takes broke", [[0, &"torch", -1], [1, &"sword_t2", 0], [12, &"sword_t1", -1]], &"sword_t2", &"", 12],
+		["silver, under a vow of iron", [[0, &"sword_t1", 0], [12, &"sword_t2", -1]], &"sword_t1", &"remembers_iron", -1],
+		["iron, under that vow", [[0, &"sword_t1", 0], [12, &"sword_t1", -1]], &"sword_t1", &"remembers_iron", 12],
+		["a coat", [[-1, &"armor_t2", 0], [12, &"armor_t1", -1], [13, &"hat_t2", -1]], &"armor_t2", &"", 12],
+		["a hat for a hat", [[-1, &"hat_t2", 0], [12, &"armor_t1", -1], [13, &"hat_t1", -1]], &"hat_t2", &"", 13],
+		["the coat on him is whole", [[-1, &"armor_t2", -1], [12, &"armor_t1", -1]], &"armor_t2", &"", -1],
+	] as Array[Array]:
+		lay.call(row[1])
+		var id: StringName = row[2]
+		var vow: StringName = row[3]
+		var s: ItemStack = Gear.spare(inv, id, "paladin", vow)
+		check_eq(inv.slots.find(s) if s != null else -1, row[4], "%s" % row[0])
+	# Said in place of the anvil: in the bag, or in which slot.
+	for at: int in [12, 3]:
+		q.inventory.clear()
+		q.inventory.select(0)
+		q.inventory.slots[0] = ItemStack.new(&"sword_t2", 1, 0, 1)
+		q.inventory.slots[at] = ItemStack.new(&"sword_t1_fire", 1, 0)
+		await _hud_looks(main)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		Gear.wear(q.inventory.slots[0], 1)
+		await _hud_looks(main)
+		check_eq(main.hud._note_texts, PackedStringArray(["은 검이 부서졌습니다 · 철 검은 %s" % ("가방에" if at == 12 else "4번 칸에")]), "slot %d: what he has to go on with" % at)
+	q.inventory.clear()
+	q.inventory.slots[0] = ItemStack.new(&"sword_t1", 1, 0, 1)
+	q.inventory.slots[12] = ItemStack.new(&"sword_t2", 1, 0)
+	await _hud_looks(main)
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	main.hud.held_vow = &"remembers_iron"
+	Gear.wear(q.inventory.slots[0], 1)
+	main.hud._watch_wear()
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_broke(&"sword_t1", false, main.hud.anvil)]), "his vow wants iron: not a word of the silver one")
 
 
 ## The HUD looks at the bag once a physics frame (Hud._process), and a busy machine draws several frames in one: until it has looked at what is
@@ -1250,6 +1314,8 @@ func _check_to_repair() -> void:
 		check(NamesKo.station_prompt(kind, 3).contains("고칠 것 3") == (kind == Crafting.ANVIL), "%s: the anvil's alone" % kind)
 	check(not NamesKo.station_prompt(Crafting.ANVIL, 0).contains("고칠"), "nothing to mend: as before")
 	check(NamesKo.way_prompt(Config.MAP_DUNGEON2, 3) == "타락한 던전으로 · 고칠 것 3" and NamesKo.way_prompt(Config.MAP_SURFACE, 3) == "지상으로", "told on the way down, not on the way up")
+	check_eq([NamesKo.way_prompt(Config.MAP_DUNGEON, 3, &"potion_healing"), NamesKo.way_prompt(Config.MAP_DUNGEON2, 0, &"potion_healing"), NamesKo.way_prompt(Config.MAP_SURFACE, 3, &"potion_healing")],
+		["던전으로 · 회복 물약 없음", "타락한 던전 · 회복 물약 없음", "지상으로"], "no potion: said before what is to be mended")
 	Gear.repair_on = false
 	check_eq(Gear.to_repair(inv), 0, "no repairs in this game: none")
 	Gear.repair_on = Config.GEAR_REPAIR_AT_ANVIL
@@ -1606,9 +1672,9 @@ func _check_wear_click(main: Main) -> void:
 	check(main.hud.card_now().says(from) and UiText.width(from) <= InfoCard.row_width(), "the empty armour slot tells of it on one line: %s" % from)
 	main.hud.hover_at(second)
 	check(main.hud.card_now().says(NamesKo.hint("wear")) and main.hud.card_now().says(NamesKo.hint("swap")), "armour in the bag tells of both clicks")
-	main.hud.chest.visible = true
+	main.hud.chest.open_for(WorldData.Chest.new(), Rect2i(), main.current_map, inv)
 	check(not main.hud.card_now().says(NamesKo.hint("wear")), "beside a chest it does not")
-	main.hud.chest.visible = false
+	main.hud.chest.close()
 	inv.armor = ItemStack.new(&"armor_t2", 1, 0, 0)
 	p.prayer_role = Prayer.Role.PRAYING
 	main.wear_slot(14)

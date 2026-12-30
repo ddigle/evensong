@@ -1,0 +1,1 @@
+script|stops.gd|--map=new --seed=8 --class=cleric --start-map=dungeon --test-no-spawns --test-no-creatures

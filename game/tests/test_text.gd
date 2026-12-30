@@ -493,7 +493,8 @@ func _check_fits() -> void:
 			NamesKo.F_CROP, NamesKo.ALTAR_LIFTED]:
 		widest = _wider(widest, said)
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
-			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY]:
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY,
+			NamesKo.PROMPT_IN_RING[NamesKo.PROMPT_PURIFY], NamesKo.PROMPT_IN_RING[NamesKo.PROMPT_PURIFY_WIDE]]:
 		var line: int = UiText.width(Hud.key_tag(GameSettings.action_label(&"use_item"))) + Config.PROMPT_KEY_GAP + UiText.width(words)
 		check(line <= VIEW.x - 2 * InfoCard.MARGIN, "the prompt '%s' fits its line: %d px" % [words, line])
 	for why: String in NamesKo.REFUSALS:
@@ -603,9 +604,11 @@ func _check_prompt_row() -> void:
 	var f: String = GameSettings.action_label(&"interact")
 	var click: String = GameSettings.action_label(&"use_item")
 	var rows: Array[PackedStringArray] = [[f + " 길게", NamesKo.DOWN_WAKE], [f + " 길게", NamesKo.DOWN_GIVE_UP],
-		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, Config.INVENTORY_SLOTS + 1)]]
+		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, Config.INVENTORY_SLOTS + 1)],
+		[f, NamesKo.way_prompt(Config.MAP_DUNGEON, 1, &"potion_healing")], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, 1, &"potion_healing")]]
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
-			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY]:
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY,
+			NamesKo.PROMPT_IN_RING[NamesKo.PROMPT_PURIFY], NamesKo.PROMPT_IN_RING[NamesKo.PROMPT_PURIFY_WIDE]]:
 		rows.append(PackedStringArray([click, words]))
 	rows.append(PackedStringArray(["", NamesKo.crop_grows(110 * 60, 50 * 60)]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
@@ -631,12 +634,52 @@ func _check_prompt_row() -> void:
 		lines.append(NamesKo.skill_refusal(Skills.WHY_RESOURCE, class_id))
 	for line: String in lines:
 		var at: Vector2i = Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW)
-		check(at.x >= row_x and at.x + UiText.width(line) <= VIEW.x, "the skill line '%s' starts over the row and ends in the view: %d..%d" % [line,
-			at.x, at.x + UiText.width(line)])
+		var plate: Rect2i = Hud.note_plate(at, line, true)
+		check(plate.position.x >= row_x and plate.end.x <= VIEW.x, "the skill line '%s' on its plate starts over the row and ends in the view: %s" % [line, plate])
 
 
 static func _wider(a: String, b: String) -> String:
 	return b if UiText.width(b) > UiText.width(a) else a
+
+
+## The line that says what a press does is ivory while it would, dim while it would do nothing (InfoCard.keys).
+func _check_keys(hud: Hud, bag: Inventory) -> void:
+	var view: Vector2i = hud.view_size()
+	var wear: String = NamesKo.WEAR_FROM_BAG + " " + NamesKo.hint("wear")
+	check_eq(_ink(hud.card_now(), wear), UiText.DIM, "nothing in the bag to wear: dim")
+	var kept: Array[ItemStack] = bag.slots.duplicate()
+	bag.slots[bag.slots.size() - 1] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	check_eq(_ink(hud.card_now(), wear), UiText.INK, "an armour in it: ivory")
+	var chest: WorldData.Chest = WorldData.Chest.new()
+	hud.chest.open_for(chest, Rect2i(0, 0, 2, 1), 0, bag)
+	hud.hover_at(Vector2(Hud.slot_origin(1, bag.hotbar_size, view)) + Vector2(5, 5))
+	check_eq(_ink(hud.card_now(), NamesKo.hint("store")), UiText.INK, "room in the chest")
+	for i: int in chest.slots.size():
+		chest.slots[i] = ItemStack.new(&"sword", 1, ItemDB.Grade.NONE)
+	check_eq(_ink(hud.card_now(), NamesKo.hint("store")), UiText.DIM, "none left in it")
+	var at: Vector2 = Vector2.ZERO
+	while hud.chest.chest_slot_at(at) < 0 and at.y < view.y:
+		at = at + Vector2(8, 0) if at.x < view.x else Vector2(0, at.y + 8)
+	hud.hover_at(at)
+	check_eq(_ink(hud.card_now(), NamesKo.hint("take")), UiText.INK, "room in the bag")
+	for i: int in bag.slots.size():
+		bag.slots[i] = ItemStack.new(&"stone_a", ItemStack.new(&"stone_a", 1, ItemDB.Grade.NONE).max_count(), ItemDB.Grade.NONE)
+	check_eq(_ink(hud.card_now(), NamesKo.hint("take")), UiText.DIM, "none left in it")
+	hud.chest.close()
+	check_eq(_ink(InfoCard.of_sale(bag.slots[0], bag), NamesKo.hint("sell")), UiText.DIM, "no cell free for his silver: one stone is not sold")
+	bag.slots[1] = null
+	check_eq(_ink(InfoCard.of_sale(bag.slots[0], bag), NamesKo.hint("sell")), UiText.INK, "a free cell: sold")
+	for i: int in bag.slots.size():
+		bag.slots[i] = kept[i]
+
+
+## The colour card `c` says `text` in (clear: it does not say it).
+static func _ink(c: InfoCard.Content, text: String) -> Color:
+	for block: Array in c.blocks:
+		for seg: Array in block:
+			if seg[0] == text:
+				return seg[1]
+	return Color.TRANSPARENT
 
 
 ## Review (12-12), playtest2 dungeon1-4: a segment of a flowed row wider than a whole row on its own (a long ingredient) folds onto rows of its
@@ -787,6 +830,7 @@ func _check_hud() -> void:
 	p.inventory.slots[0] = potions
 	hud.hover_at(Vector2(Hud.armor_slot_origin(p.inventory.hotbar_size, view)) + Vector2(5, 5))
 	check_eq(hud.card_now().title, InfoCard.of_armor(null).title, "and of the empty armour slot")
+	_check_keys(hud, p.inventory)
 	# A refusal: one line, the card's last while a panel is open.
 	var full: String = NamesKo.refusal(WorldItems.WHY_FULL)
 	hud.refuse(full)
@@ -951,6 +995,15 @@ func _check_notes(hud: Hud) -> void:
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
 	hud.player.vitals.life = Vitals.Life.DOWN
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
+	for boss: bool in [false, true]:
+		var top: int = Hud.DOWN_TOP + (Hud.DOWN_BOSS_DROP if boss else 0)
+		for risen: bool in [false, true]:
+			for gives_up: bool in [false, true]:
+				var block: Rect2i = Hud.down_plate(top, UiText.width(NamesKo.DOWN_ALONE), Hud.down_help_y(top, risen, gives_up), view)
+				check(Rect2i(Vector2i.ZERO, view).encloses(block) and block.end.y <= Hud.centre_stack_end(boss) and (not boss or block.position.y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y),
+					"its plate (boss %s, revived %s, giving up %s): under the boss bar, over the notes: %s" % [boss, risen, gives_up, block])
+	var named: int = UiText.LINE + 2 + Hud.DOWN_BAR.y + 3 + Hud.REVIVE_GAP + Hud.DOWN_BAR.y / 2 - 5  # the top of the revive bar's name
+	check(Hud.down_help_y(0, true, false) >= named + UiText.LINE, "the help line clear of the revive bar's name")
 	hud.player.vitals.life = Vitals.Life.DEAD
 	hud.dead_bag = true
 	check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + UiText.LINE, "dead with a bag: the notes under its line: %s"

@@ -36,7 +36,7 @@ ICONS = {
     "stone_block": "hand",
     "wild_healing": "hand", "wild_buff": "c45", "wild_poison": "b32", "herb_clump": "c28",
     "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "hand", "mushroom_ash": "world",
-    "stone_a": "world", "stone_b": "world", "stone_c": "hand", "stone_mossy": "world", "stone_veined": "world",
+    "stone_a": "hand", "stone_b": "hand", "stone_c": "hand", "stone_mossy": "world", "stone_veined": "world",
     "stone_mould": "hand",
     "ore_copper": "hand", "ore_iron": "hand", "ore_silver": "d0",
     "torch": "piece", "holy_light": "b14",

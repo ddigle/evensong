@@ -1,0 +1,1 @@
+script|edge.gd|--map=new --seed=8 --time=night --class=cleric --test-no-spawns --test-no-creatures

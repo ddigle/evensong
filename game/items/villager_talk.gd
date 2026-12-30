@@ -3,8 +3,9 @@ extends RefCounted
 ## R92 (● gameplay-design §3.1 말과 부탁: "F로 말을 걸면 때에 맞는 한마디를 하고, 하루에 하나씩 물건을 구해 달라고 부탁한다. 보상은 화폐"): what the oak
 ## village's people say and ask. Rules without scene code, like items/shop.gd; the words are NamesKo's.
 ##
-## A remark (remark): a line of NamesKo.VILLAGER_LINES whose conditions hold now (the hour, the weather, the altar's tier and place, a house that stands, the
-## bosses), those that fit only now first; `turn` (how many were said) goes on to the next one.
+## A remark (Visit.remark): a line of NamesKo.VILLAGER_LINES whose conditions hold now (the hour, the weather, the altar's tier and place, a house that stands, the
+## bosses), those that fit only now first: one it has not made yet, and once it has made them all, the one it made longest ago. From the second week on they also
+## stand in for what he has heard too often: a call he heard before (Main._step_hello) and the same shrine or ore told again (Visit.tells_again).
 ## A notice (Visit._notice): a line of NamesKo.VILLAGER_NOTICES on something the players did (VillageDeeds), before the remarks: what is new since the last
 ## talk with anybody (a creature from the day after it came), and else one every OLD_DAYS, each in its turn. No line twice a day, none while they gather to
 ## dance or the altar is carried.
@@ -109,10 +110,11 @@ class Visit:
 	var mark: DayMark.Spot = null
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
-	## The sky each last spoke under (with FEAST: on the day of a dance), and the remark it was at as that sky came: a new weather's lines are said first.
-	const FEAST: int = 100
-	var _skies: Dictionary[StringName, int] = {}
-	var _since: Dictionary[StringName, int] = {}
+	## The remarks and calls he has heard: the line -> as the how-manieth. Not saved: after a load all are new again.
+	var _heard: Dictionary[String, int] = {}
+	var _words: int = 0
+	## The day on which each told of tonight's dance.
+	var _danced: Dictionary[StringName, int] = {}
 	## What was to be seen at the last talk (VillageDeeds; _looked: there was one) and ever, what of it each has not spoken of since it was new, and the
 	## day each last spoke of an old thing and said each line.
 	var _eyes: VillageDeeds = VillageDeeds.new()
@@ -127,6 +129,7 @@ class Visit:
 	var _lines: Dictionary[String, int] = {}
 	## The day each told something in return for its request that it has not said again yet (VillageFavour).
 	var _tells: Dictionary[StringName, int] = {}
+	var _known: Dictionary[StringName, bool] = {}
 	## The part of its tale each told last (VillageTales.chapter). Not saved: after a load it tells the one it is at once more.
 	var _chapters: Dictionary[StringName, int] = {}
 	## What the bag had of each thing asked for at the last look (gathered), and the day of that.
@@ -189,26 +192,74 @@ class Visit:
 		_seen = now
 		_looked = true
 
-	## What the farmer said the last time he handed over and had nothing to water ("": he watered then). Not saved.
-	var _idle: String = ""
+	## What each told the last time it was handed something, as VillageFavour.lasting has it ("": what is another day's each time). Not saved.
+	var _told_last: Dictionary[StringName, String] = {}
 
-	## Whether his favour's words `words` are the same again: then he just gives his thanks.
-	func idle_again(words: String) -> bool:
-		var again: bool = words == _idle and not words.is_empty()
-		_idle = words if VillageFavour.is_idle(words) else ""
+	## Whether what `id` tells in return, `lasting`, is the same again: then it just gives its thanks.
+	func same_again(id: StringName, lasting: String) -> bool:
+		var again: bool = not lasting.is_empty() and lasting == _told_last.get(id, "")
+		_told_last[id] = lasting
 		return again
 
 
-	## `id` has told its favour today: the next talk with it that day has it once more.
-	func told_favour(id: StringName, p: WorldProgress) -> void:
+	## `id` has told its favour today: the next talk with it that day has it once more. `known`: it was the same as the last time and it only gave its thanks;
+	## then the next talk is one like any other, and the one after that has it.
+	func told_favour(id: StringName, p: WorldProgress, known: bool = false) -> void:
 		_tells[id] = p.day
+		_known[id] = known
 
 
 	## Whether this talk with `id` is that one.
 	func tells_again(id: StringName, p: WorldProgress) -> bool:
 		var day: int = _tells.get(id, -1)
+		if p != null and day == p.day and _known.get(id, false):
+			_known[id] = false
+			return false
 		_tells.erase(id)
 		return p != null and day == p.day
+
+
+	## He hears `line` now. Whether he had before.
+	func hears(line: String) -> bool:
+		var before: bool = _heard.has(line)
+		_words += 1
+		_heard[line] = _words
+		return before
+
+
+	## The first of `lines` he has not heard, else the one he heard longest ago ("": there is none).
+	func _freshest(lines: PackedStringArray) -> String:
+		var line: String = "" if lines.is_empty() else lines[0]
+		for other: String in lines:
+			if _heard.get(other, 0) < _heard.get(line, 0):
+				line = other
+		return line
+
+
+	## `id`'s thanks for what it asked for, as it says them now (Main._thanked): in the same order as its remarks.
+	func thanks(id: StringName) -> String:
+		var all: Array = NamesKo.VILLAGER_THANKS.get(id, [])
+		var line: String = _freshest(PackedStringArray(all))
+		hears(line)
+		return line
+
+
+	## The remark `id` makes now ("": none): tonight's dance first, once that day; else the first of those true now that he has not heard, else the one he heard
+	## longest ago.
+	func remark(id: StringName, p: WorldProgress, phase: int, sky: int = Weather.Kind.CLEAR) -> String:
+		var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, p, data, sky, feast)
+		if fits.is_empty():
+			return ""
+		var line: String = _freshest(fits)
+		if feast and _danced.get(id, -1) != _day(p):
+			_danced[id] = _day(p)
+			var plain: PackedStringArray = VillagerTalk.lines_for(id, phase, p, data, sky)
+			for other: String in fits:
+				if not plain.has(other):  # the wind's lines stand among the dance's
+					line = other
+					break
+		hears(line)
+		return NamesKo.villager_line(line)
 
 
 	## The request of `id` still open today, null for none (served, no progress).
@@ -308,8 +359,6 @@ class Visit:
 		if r != null and (not told(id, p) or turn % 2 == 0):
 			if not told(id, p):
 				_turns[id] = 1
-				_skies.erase(id)
-				_since.erase(id)
 			_told[id] = p.day
 			out.text = asks(id, r)
 			return out
@@ -329,13 +378,7 @@ class Visit:
 		if not out.text.is_empty():
 			_turns[id] = turn  # it takes no remark's turn
 			return out
-		var said: int = turn / 2 if r != null else turn
-		var under: int = sky + (FEAST if feast else 0)
-		if under != _skies.get(id, Weather.Kind.CLEAR):
-			_skies[id] = under
-			_since[id] = said if under != Weather.Kind.CLEAR else 0
-		var from: int = _since.get(id, 0)
-		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky, feast)
+		out.text = remark(id, p, phase, sky)
 		return out
 
 
@@ -450,13 +493,14 @@ static func knows(id: StringName) -> bool:
 	return IDS.has(id)
 
 
-## What `id` says as it has just been given request `r` in the world of `p`, and what it gave besides the silver.
+## What `id` gave besides the silver as it has just been given request `r` in the world of `p`, and what it says as its tale ends with that; else it is for
+## whoever shows it to choose its thanks (Visit.thanks: they count as heard).
 static func given(id: StringName, r: Request, p: WorldProgress) -> Reply:
 	var out: Reply = Reply.new()
 	out.gave = r
 	out.ends = p.tale(id) == VillageTales.ENDS and NamesKo.VILLAGER_TALES.has(id)
 	out.gifts = VillageTales.gifts(id, p.tale(id))
-	out.text = NamesKo.villager_tale(id, VillageTales.ENDS) if out.ends else NamesKo.villager_thanks(id, p.day)
+	out.text = NamesKo.villager_tale(id, VillageTales.ENDS) if out.ends else ""
 	return out
 
 
@@ -472,13 +516,6 @@ static func lives(data: WorldData, id: StringName) -> bool:
 ## goes. A session's host asks no more: where a villager is to the step is each machine's (Villagers.Hold).
 static func may_meet(data: WorldData, id: StringName, feet: Vector2) -> bool:
 	return lives(data, id) and (Village.near(data, Aim.feet_cell(feet), NEAR_TILES) or SafeZone.for_world(data).is_in_safe_zone(feet))
-
-
-## The line `id` says as its number `turn` in phase `phase` of a world with progress `p` (null: a new one's) and surface `data` (Visit.data).
-static func remark(id: StringName, phase: int, p: WorldProgress, turn: int, data: WorldData = null, sky: int = Weather.Kind.CLEAR,
-		feast: bool = false) -> String:
-	var fits: PackedStringArray = lines_for(id, phase, p, data, sky, feast)
-	return "" if fits.is_empty() else NamesKo.villager_line(fits[posmod(turn, fits.size())])
 
 
 ## Every line of `id` that is true now, those of a day with a dance and of the weather first, then the others with a condition (each part begun at another line every day).
