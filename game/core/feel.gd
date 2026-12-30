@@ -70,6 +70,9 @@ const METAL: Dictionary[int, StringName] = {1: &"blow_iron", 2: &"blow_silver"}
 const METAL_WEAPONS: Array[StringName] = [&"sword", &"pickaxe", &"sickle"]
 const METAL_PITCHES: Array[float] = [0.0, -1.0, 1.0]
 const METAL_BITS: PackedFloat32Array = [-0.5, 0.5]
+## What flies off the scarecrow (straw_hit), and how much lower than on an armour the thump is (semitones). PROVISIONAL: nobody has seen or heard it.
+const STRAW: Color = Color8(0xe0, 0xc0, 0x68)
+const STRAW_LOWER: float = -4.0
 ## Physics frames within which those he met are met by one swing.
 const METAL_SWING_FRAMES: int = 12
 ## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
@@ -538,6 +541,22 @@ func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 	var away: Vector2 = me.sim_position.direction_to(feet)
 	for turn: float in METAL_BITS:
 		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), MAIL_COLOURS[&"mail_silver"])
+
+
+## `me` tried a weapon on what stands with its foot at `foot` (Straw): `amount` over it, two straws and a dull thump, and the weapon's metal (`metal`, &"": none)
+## by itself, without the sound of a foe struck. Nothing holds and nothing shakes.
+static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName) -> void:
+	if not shown(me) or amount <= 0:
+		return
+	_live._count(&"straw")
+	_live._number(me, foot, Straw.HEAD_UP, amount, Tone.FOE)
+	Sfx.play(&"mail_hide", foot, STRAW_LOWER)
+	if not metal.is_empty():
+		Sfx.play(metal, foot)
+	if not _live._room():
+		return
+	for turn: float in METAL_BITS:
+		_live._bit(foot, Straw.MIDDLE_UP, me.sim_position.direction_to(foot).rotated(turn), STRAW)
 
 
 ## One of MAIL_BITS in `tint`, off the middle (`up` over the feet at `feet`) of a figure along `way`, under the numbers.
