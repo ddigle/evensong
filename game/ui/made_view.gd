@@ -1,8 +1,12 @@
 class_name MadeView
 extends Control
 ## View only (docs/design/gear.md 발굴 "만드는 것이 보인다"): what is made hops off its row in the crafting window and lands in the slot of the bag it went
-## to, and the row answers as its station does: sparks at the anvil, chips at the workbench, steam over food. Over every window: an open one darkens the
-## world, so nothing of it would be seen out there. Told by the bag, as the sound is (Hud._sounds), so it is the same in a session, once the host has made it.
+## to, and the row answers as its station does: sparks at the anvil, chips at the workbench, steam over food. Over every window: he looks at the row he
+## pressed and at his bag. Till it lands its slot shows what it held before (waiting). Told by the bag, as the sound is (Hud._sounds), so it is the same in
+## a session, once the host has made it.
+
+## Its slot shows what it holds from now on.
+signal landed
 
 ## PROVISIONAL (by eye), all of it. The flight: how long (ms), how high its hop (px), how long the slot stays lit after it, a piece of gear's the longer.
 const FLY_MS: int = 380
@@ -10,6 +14,9 @@ const HOP_PX: float = 22.0
 const LAND_MS: int = 260
 const LAND_GEAR_MS: int = 520
 const STEP_MS: float = 50.0
+## Its shadow, so that it is not lost over the ground.
+const SHADE: Color = Color(0.0, 0.0, 0.0, 0.45)
+const SHADE_AT: Vector2 = Vector2(1.0, 2.0)
 ## What flies off the row at once: how many, how long (ms).
 const SPECKS: int = 9
 const SPECK_MS: int = 460
@@ -32,6 +39,8 @@ class Flight:
 	var from: Vector2
 	var to: Vector2
 	var gear: bool = false
+	var slot: int = -1
+	var had: int = -1
 	var age: float = 0.0  # ms
 
 	func lands() -> float:
@@ -103,9 +112,10 @@ static func _dust_of(made: StringName) -> StringName:
 	return &""
 
 
-## `made` flies from the middle of the slot at `from` to that of the one at `to` (their corners, view px), and its row answers as at `kind`. One press makes
+## `made` flies from the middle of the slot at `from` to that of the one at `to` (their corners, view px), and its row answers as at `kind`. `slot` is the
+## bag's (-1: none of it) and held `had` of the same before (-1: it shows what it holds at once, an element put on what lay there). One press makes
 ## one flight, however many it makes: while one of a kind is on its way no other sets out (a batch asked of a session's host comes bit by bit).
-func show_made(kind: StringName, made: StringName, from: Vector2i, to: Vector2i) -> void:
+func show_made(kind: StringName, made: StringName, from: Vector2i, to: Vector2i, slot: int = -1, had: int = -1) -> void:
 	if flights.any(func(f: Flight) -> bool: return f.what == made and f.lands() < 0.0):
 		return
 	var half: Vector2 = Vector2(Hud.SLOT, Hud.SLOT) / 2.0
@@ -114,6 +124,8 @@ func show_made(kind: StringName, made: StringName, from: Vector2i, to: Vector2i)
 	f.from = Vector2(from) + half
 	f.to = Vector2(to) + half
 	f.gear = Gear.max_durability(made) > 0
+	f.slot = slot
+	f.had = had
 	flights.append(f)
 	var how: Dictionary = answer(kind, made)
 	var colours: Array = how["colours"]
@@ -132,8 +144,17 @@ func show_made(kind: StringName, made: StringName, from: Vector2i, to: Vector2i)
 	queue_redraw()
 
 
+## How many of what lies in slot `i` of the bag, `s`, it showed before what is on its way there (-1: nothing is, or that is no longer what lies there).
+func waiting(i: int, s: ItemStack) -> int:
+	for f: Flight in flights:
+		if f.slot == i and f.lands() < 0.0 and s != null and s.id == f.what:
+			return f.had
+	return -1
+
+
 ## Whatever is on its way is gone: the window closed.
 func clear() -> void:
+	landed.emit()
 	flights.clear()
 	specks.clear()
 	set_process(false)
@@ -147,7 +168,10 @@ func _process(delta: float) -> void:
 
 func step(ms: float) -> void:
 	for f: Flight in flights:
+		var flew: bool = f.lands() < 0.0
 		f.age += ms
+		if flew and f.lands() >= 0.0:
+			landed.emit()
 	for s: Speck in specks:
 		s.age += ms
 		s.at += s.way * ms / 1000.0
@@ -174,7 +198,9 @@ func _draw() -> void:
 		if f.lands() < 0.0:
 			var tex: Texture2D = ItemIcons.texture_for(f.what)
 			if tex != null:
-				draw_texture(tex, (place(f) - tex.get_size() / 2.0).round())
+				var at: Vector2 = (place(f) - tex.get_size() / 2.0).round()
+				draw_texture(tex, at + SHADE_AT, SHADE)
+				draw_texture(tex, at)
 			continue
 		var left: float = 1.0 - f.lands() / (LAND_GEAR_MS if f.gear else LAND_MS)
 		var slot: Rect2 = Rect2(f.to - Vector2(Hud.SLOT, Hud.SLOT) / 2.0, Vector2(Hud.SLOT, Hud.SLOT))

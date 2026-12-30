@@ -26,6 +26,7 @@ func _go() -> void:
 		await process_frame
 	_main = current_scene
 	_main.hud.made.process_mode = Node.PROCESS_MODE_DISABLED  # by this script's clock alone
+	await _wait(200)  # the picture comes up out of the dark at the start
 	for one: Array in SETS:
 		await _make(one)
 	quit()
@@ -48,6 +49,7 @@ func _make(one: Array) -> void:
 	await _wait(3)
 	var id: StringName = one[2]
 	var row: int = _main.hud.crafting.recipes.find(Crafting.recipe(id))
+	_main.hud.made.clear()  # the last one's
 	_main.craft_row(row)
 	for i: int in 60:
 		if _main.hud.made.flights.is_empty():

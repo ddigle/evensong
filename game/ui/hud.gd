@@ -338,7 +338,8 @@ var _prompt_told: Dictionary[String, bool] = {}
 var _snd_items: Dictionary[StringName, int] = {}
 ## What is worn off all the gear of that bag.
 var _snd_gone: int = 0
-## What each of its slots holds, as a number: where what came lies (_show_made).
+## What each of its slots holds, as a number (the item's and how many): where what came lies (_show_made).
+const SLOT_KEY: int = 1 << 20
 var _snd_slots: PackedInt64Array = []
 var _snd_bag: Inventory = null
 var _snd_worn: Array[StringName] = []
@@ -390,6 +391,7 @@ func _init() -> void:
 	add_child(card)
 	made = MadeView.new()
 	add_child(made)
+	made.landed.connect(_redraw_soon)
 
 
 func _ready() -> void:
@@ -1333,7 +1335,7 @@ func _sounds() -> void:
 	var slots: PackedInt64Array = []
 	for i: int in inventory.size():
 		var s: ItemStack = inventory.stack_at(i)
-		slots.append(hash(s.id) * 1000 + s.count if s != null else 0)
+		slots.append(hash(s.id) * SLOT_KEY + s.count if s != null else 0)
 		if s != null:
 			items[s.id] = items.get(s.id, 0) + s.count
 	var on: Array[StringName] = []
@@ -1375,6 +1377,8 @@ func _show_made(items: Dictionary[StringName, int], slots: PackedInt64Array, on:
 	var kind: StringName = crafting.station.kind
 	var what: StringName = MadeView.made_at(kind, _snd_items, items)
 	var to: Vector2i = Vector2i(-1, -1)
+	var slot: int = -1
+	var had: int = -1
 	if what.is_empty() and kind == Crafting.CIRCLE:
 		for id: StringName in on:
 			if not Element.of(id).is_empty() and not _snd_worn.has(id):
@@ -1385,12 +1389,15 @@ func _show_made(items: Dictionary[StringName, int], slots: PackedInt64Array, on:
 			var s: ItemStack = inventory.stack_at(i)
 			if to.x < 0 and s != null and s.id == what and (i >= _snd_slots.size() or slots[i] != _snd_slots[i]):
 				to = slot_origin(i, inventory.hotbar_size, view_size())
+				slot = i
+				if kind != Crafting.CIRCLE or Gear.max_durability(what) == 0:
+					had = _snd_slots[i] % SLOT_KEY if i < _snd_slots.size() and _snd_slots[i] / SLOT_KEY == slots[i] / SLOT_KEY else 0
 	var makes: Callable = func(r: Crafting.Recipe) -> bool: return r.output == what and not r.is_repair()
 	var row: int = crafting.selected  # the one pressed (Main.craft_row); in a session he may be on another by the time it is made
 	if row >= crafting.recipes.size() or not makes.call(crafting.recipes[row]):
 		row = crafting.recipes.find_custom(makes)
 	if to.x >= 0 and crafting.in_view(row):
-		made.show_made(kind, what, crafting.output_slot(row), to)
+		made.show_made(kind, what, crafting.output_slot(row), to, slot, had)
 
 
 ## 2-1a: the prompt and the held item's name above the hotbar (not while the inventory grid is open), the notes at the top right.
@@ -2134,15 +2141,28 @@ func _draw_hud() -> void:
 	var count: int = inventory.size() if open else inventory.hotbar_size
 	for i: int in count:
 		var o: Vector2i = slot_origin(i, inventory.hotbar_size, view)
-		_draw_slot(o, inventory.stack_at(i), i == inventory.selected)
-		if chest.ribboned(inventory.stack_at(i)):
+		var shown: ItemStack = stack_shown(i)
+		_draw_slot(o, shown, i == inventory.selected)
+		if chest.ribboned(shown):
 			draw_ribbon(canvas, o)
-		if not vow_mark(inventory.stack_at(i)).is_empty():
+		if not vow_mark(shown).is_empty():
 			draw_breaks(canvas, o)
 	for i: int in better_slots():
-		ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
+		if stack_shown(i) != null:
+			ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or Gear.frailest(inventory) != null:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
+
+
+## What slot `i` of the bag is drawn with: what it holds, but for what is still on its way there (MadeView).
+func stack_shown(i: int) -> ItemStack:
+	var s: ItemStack = inventory.stack_at(i)
+	var had: int = made.waiting(i, s)
+	if had <= 0:
+		return null if had == 0 else s
+	var was: ItemStack = s.copy()
+	was.count = had
+	return was
 
 
 ## Where the trial's words stand in a view of `view` px: the bottom left corner.

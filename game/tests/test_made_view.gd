@@ -100,6 +100,10 @@ func _check_window() -> void:
 		var row: int = hud.crafting.recipes.find(Crafting.recipe(&"ingot_iron"))
 		var slot: int = inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"ingot_iron")
 		check_eq([f.what, f.from, f.to], [&"ingot_iron", _middle(hud.crafting.output_slot(row)), _middle(Hud.slot_origin(slot, inv.hotbar_size, hud.view_size()))], "from its row to where it lies")
+		check(hud.stack_shown(slot).count == inv.slots[slot].count - 1, "its stack shows what it held till it lands")
+		hud._dirty = false
+		hud.made.step(MadeView.FLY_MS)
+		check(hud.stack_shown(slot) == inv.slots[slot] and hud._dirty, "and then all, drawn anew")
 	hud.made.step(5000.0)
 	_main.craft_many(hud.crafting.recipes.find(Crafting.recipe(&"ingot_iron")))
 	hud._sounds()
@@ -121,9 +125,16 @@ func _check_window() -> void:
 	hud.made.step(5000.0)
 	_makes(&"sword_t1")
 	check(hud.made.flights.size() == 1 and hud.made.flights[0].gear, "a sword")
+	var lies: int = inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"sword_t1")
+	check(hud.stack_shown(lies) == null, "its slot is empty till it lands")
+	var sword: ItemStack = inv.slots[lies]
+	inv.slots[lies] = ItemStack.new(&"log", 2, 0)
+	check(hud.stack_shown(lies) == inv.slots[lies], "another thing put there meanwhile is seen")
+	inv.slots[lies] = sword
 	_main.close_crafting()
 	hud._sounds()
 	check(hud.made.flights.is_empty() and hud.made.specks.is_empty(), "closed: gone")
+	check(hud.stack_shown(lies) == sword, "and the sword is there")
 	inv.clear()
 	inv.add(&"crystal_fire", 5)
 	inv.put_on(Gear.PART_TOP, ItemStack.new(&"armor_t2", 1, 0))
@@ -134,6 +145,15 @@ func _check_window() -> void:
 		hud._sounds()
 		check(not Element.of(inv.armor.id).is_empty() and hud.made.flights.size() == 1 and hud.made.flights[0].what == inv.armor.id
 			and hud.made.flights[0].to == _middle(Hud.armor_slot_origin(inv.hotbar_size, hud.view_size())), "an element on what he wears: to the armour slot")
+	inv.clear()
+	inv.add(&"crystal_ice", 5)
+	inv.add(&"bow_t2", 1)
+	_opens(Crafting.CIRCLE)
+	_main.craft_row(hud.crafting.recipes.find(Crafting.recipe(Element.variant(&"bow_t2", &"ice"))))
+	hud._sounds()
+	lies = inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and Element.of(s.id) == &"ice")
+	if check(lies >= 0 and hud.made.flights.size() == 1, "setup: an element on a bow in the bag"):
+		check(hud.stack_shown(lies) == inv.slots[lies], "the bow stays where it is")
 	_main.close_crafting()
 	inv.clear()
 	_main.player.character.class_id = Crafting.HERB_CLASS
