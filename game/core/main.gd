@@ -2759,10 +2759,12 @@ func step_hare() -> void:
 ## One tick of the young deer that stayed behind (LostFawn), while the surface is shown; not in a session.
 func step_fawn() -> void:
 	var w: GameWorld = current_world()
-	if w == null or w.data == null or not w.visible or w.data.map_id != Config.MAP_SURFACE or _in_session() or not arenas.has(Config.MAP_SURFACE):
-		return
-	var a: Arena = arenas[Config.MAP_SURFACE]
-	if a.herd == null:
+	var a: Arena = arenas.get(Config.MAP_SURFACE)
+	if _in_session() and fawn.me != null:  # opened to others with it here
+		fawn.rest()
+		if a != null and a.herd != null:
+			a.herd.deer.trusts = false
+	if w == null or w.data == null or not w.visible or w.data.map_id != Config.MAP_SURFACE or _in_session() or a == null or a.herd == null:
 		return
 	var feet: Vector2 = player.sim_position if player.data == w.data and player.vitals.alive() else Vector2.INF
 	var word: LostFawn.Word = fawn.step(w.entities, w.data, a.herd, feet, Meal.foes_by(player, a), players_on(Config.MAP_SURFACE))

@@ -276,5 +276,10 @@ func _check_main() -> void:
 	for i: int in 60:
 		main.step_fawn()
 	check(main.fawn.home and h.deer.trusts and main.hud._note_texts.has(NamesKo.FAWN_HOME), "and as it is with them: %s" % [main.hud._note_texts])
+	var was: NetSession.Role = main.net.role
+	main.net.role = NetSession.Role.HOST
+	main.step_fawn()
+	check(main.fawn.me == null and not h.deer.trusts, "opened to others: it is gone, and they take fright as ever")
+	main.net.role = was
 	main.queue_free()
 	await await_frames(1)
