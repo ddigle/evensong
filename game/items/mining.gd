@@ -121,6 +121,12 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 	return r
 
 
+## The tiles whose walls such a swing covers, whatever they are.
+static func struck(data: WorldData, feet: Vector2, class_id: String, target: Vector2i) -> Array[Vector2i]:
+	var owner: Vector2i = Walls.owner_of(data, target)
+	return area(owner, Aim.feet_cell(feet), class_id) if owner != Walls.NO_CELL else [] as Array[Vector2i]
+
+
 ## The rock round a miner's feet `feet` is struck as his pickaxe strikes it (the ground slam with his benefit, Collection.boon): the rock and the ore he can
 ## break within `radius` px, nothing built, nothing that holds a torch. All of it one strike, so that the buried room falls in once.
 static func quake(data: WorldData, feet: Vector2, radius: float, class_id: String, inv: Inventory) -> Result:

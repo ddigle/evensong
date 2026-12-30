@@ -108,6 +108,8 @@ const FOE_HEAD_UP: int = 36
 static var _live: Feel = null
 ## Where who struck a player with feet at that place is, for a guest's machine, which nobody tells (NetCombat.struck_from).
 static var guess: Callable
+## Whether the wall at a tile was struck by this player just now, for a guest's machine, which sees it fall a round trip later (SessionClient.dug).
+static var digs: Callable
 
 ## How many times each event happened (one EVENSONG_FEEL line when the node leaves: the record that the effects fired).
 var played: Dictionary[StringName, int] = {}
@@ -342,7 +344,9 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	_live._count(&"chip")
 	_live._spark(at + Vector2(_live._side_away(host as Player, at.x), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
 	var me: Player = local_player()
-	if me != null and me.landed_within(Config.OWN_HIT_TICKS) \
+	if me == null:
+		return
+	if digs.call(c) if digs.is_valid() and not wood else me.landed_within(Config.OWN_HIT_TICKS) \
 			and me.sim_position.distance_to(at) <= Config.OWN_HIT_REACH_PX + Config.TILE:
 		_live._count(&"own_chip")
 		PlayerCamera.add_trauma(Config.SHAKE_CHIP)
