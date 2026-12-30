@@ -270,15 +270,24 @@ static func stow_mask(inv: Inventory, stays: Array[StringName]) -> int:
 
 ## What stow would do, with nothing moved: a session's guest says from it why nothing goes, without asking the host.
 static func stow_look(inv: Inventory, chests: Array[WorldData.Chest], stays: Array[StringName]) -> Stowed:
+	return stow(bag_twin(inv), twins(chests), stays)
+
+
+## A bag and chests that hold the same, to try something out on.
+static func bag_twin(inv: Inventory) -> Inventory:
 	var bag: Inventory = Inventory.new(inv.size(), inv.hotbar_size)
 	for i: int in inv.size():
 		bag.slots[i] = inv.slots[i].copy() if inv.slots[i] != null else null
+	return bag
+
+
+static func twins(chests: Array[WorldData.Chest]) -> Array[WorldData.Chest]:
 	var there: Array[WorldData.Chest] = []
 	for c: WorldData.Chest in chests:
 		var twin: WorldData.Chest = WorldData.Chest.new(c.slots.size())
 		twin.slots = copy_slots(c)
 		there.append(twin)
-	return stow(bag, there, stays)
+	return there
 
 
 ## A STOW request (the host): transfer's checks of the chest and the reach, then stow of the slots `only` names into that chest and those about it
