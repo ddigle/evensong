@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_seen()
 	_check_bot()
 	_check_friend_word()
+	_check_test_room()
 	return failures
 
 
@@ -118,9 +119,12 @@ func _check_what_does_not() -> void:
 	_a.shake(LooseRoof.middle(SITE) - Vector2(0, 40), 30.0, 0)
 	check_eq(_a.roof.falls.size(), 1, "on its own side it does")
 	_under("paladin")
-	C.wall(_a.data, SITE)
+	_a.data.set_value(WorldData.Layer.PLACEABLE, SITE, WorldData.PLACEABLE_TORCH)
 	_a.shake(LooseRoof.middle(SITE), 30.0, 0)
 	check(_a.roof.falls.is_empty(), "nor where something is built")
+	_a.data.set_value(WorldData.Layer.PLACEABLE, SITE, WorldData.PLACEABLE_BAG)
+	_a.shake(LooseRoof.middle(SITE), 30.0, 0)
+	check_eq(_a.roof.falls.size(), 1, "a dead man's bag is not built")
 
 
 ## A foe's fire near it does too, and nobody is to blame for what it kills.
@@ -347,3 +351,11 @@ func _check_friend_word() -> void:
 	_a.roof.emptied()
 	word.step(_a, p, false)
 	check(word.shown, "once it lies there the word is true")
+
+
+## --test-room=roof stands him near one with two foes beyond it.
+func _check_test_room() -> void:
+	_under("paladin")
+	var at: Vector2 = _a.roof.stand_for_test(_a)
+	check(at.distance_to(LooseRoof.middle(SITE)) == 3.0 * Config.TILE and _a.heretics.size() == 2, "three tiles off it (%s)" % at)
+	check(_a.heretics.all(func(h: HereticSim) -> bool: return h.pos.distance_to(at) > 5.0 * Config.TILE), "they come from the other side")

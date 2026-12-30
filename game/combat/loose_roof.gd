@@ -136,6 +136,21 @@ static func radius_px() -> float:
 	return Config.BOSS_PILLARS["fall_radius_px"]
 
 
+## --test-room=roof: three tiles off the first of them, and two foes beyond it, who come to him under it. Returns where he stands.
+func stand_for_test(a: Arena) -> Vector2:
+	var ground: Array[Vector2] = []
+	for k: int in 16:
+		var way: Vector2 = Vector2.from_angle(TAU * k / 16.0)
+		if [1.0, 2.0, 3.0].all(func(n: float) -> bool: return Movement.can_stand(a.data, middle(places[0]) + way * n * Config.TILE)):
+			ground.append(middle(places[0]) + way * 3.0 * Config.TILE)
+	if ground.is_empty():
+		return Arena.spawn_feet(places[0])
+	ground.sort_custom(func(x: Vector2, y: Vector2) -> bool: return x.distance_squared_to(ground[0]) < y.distance_squared_to(ground[0]))
+	for i: int in 2:
+		a.spawn_heretic(ground[-1 - i % ground.size()])
+	return ground[0]
+
+
 # --- a session: the strike event with NetProtocol.STRIKE_ROOF ------------------------------------------------------------------------------
 
 ## What tells a guest of the fall at `site` (host tick `now`), as it begins or, to one who comes later, while it lies there.
@@ -178,9 +193,10 @@ static func middle(site: Vector2i) -> Vector2:
 	return (Vector2(site) + Vector2(0.5, 0.5)) * Config.TILE
 
 
-## Whether the floor there is as it was: nothing built or grown on it.
+## Whether the floor there is as it was: nothing built or grown on it (the bag of who died there may lie on it).
 static func bare(d: WorldData, site: Vector2i) -> bool:
-	return d.in_bounds(site) and not Walls.is_wall(d, site) and not Walls.is_face(d, site) and d.get_value(WorldData.Layer.PLACEABLE, site) == 0
+	return d.in_bounds(site) and not Walls.is_wall(d, site) and not Walls.is_face(d, site) \
+		and d.get_value(WorldData.Layer.PLACEABLE, site) in [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_BAG]
 
 
 static func _sites(world_seed: int, size: Vector2i) -> Array[Vector2i]:
