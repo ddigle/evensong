@@ -1,0 +1,666 @@
+extends SceneTree
+## A newcomer's first days, and all he is told in them: see Watch (docs/design/life-first.md, "첫 엿새에 막히는 곳").
+##   <godot> --headless --fixed-fps 60 --log-file /dev/null --path . --script res://tools/days_bot.gd -- --days-who=cares --days=6 --world=<own>
+##       --no-save --bot=wait:1 --class=paladin --seed=1
+## --days-who: "line" does only what the next step's line says, then the dungeon for ever; "row" what the row under it says too; "cares" asks each
+## villager each morning, does what they ask for, lights the pilgrim's lamps and is home for the dusk. --days=<n>: six take 15 to 40 minutes.
+## --days-raise=<d>: he cannot win the leader's fight, so on the evening of day d the leader is dead and the altar goes up by the game's own craft
+## (Probe.raise); the days after it are the second week's.
+## What he cannot do: the leader, the second dungeon, silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
+## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
+const Day1 = preload("res://tools/day1_bot.gd")
+const Soak = preload("res://tools/soak.gd")
+const PlayerBot = preload("res://tools/player_bot.gd")
+
+var who: String = "line"
+var days: int = 6
+var seed_said: int = 0
+var raise_on: int = 0
+
+
+func _initialize() -> void:
+	for arg: String in OS.get_cmdline_user_args():
+		match arg.get_slice("=", 0):
+			"--days-who":
+				who = arg.get_slice("=", 1)
+			"--days":
+				days = arg.get_slice("=", 1).to_int()
+			"--days-raise":
+				raise_on = arg.get_slice("=", 1).to_int()
+			"--seed":
+				seed_said = arg.get_slice("=", 1).to_int()
+	change_scene_to_file("res://scenes/main.tscn")
+	var w: Watch = Watch.new()
+	var p: Probe = Probe.new()
+	p.tree = self
+	p.watch = w
+	w.probe = p
+	root.add_child.call_deferred(p)
+	root.add_child.call_deferred(w)
+
+
+class Probe:
+	extends Node
+	var tree: SceneTree
+	var watch: Watch
+	var day: Newcomer = null
+	const RAISE_FROM: int = 31000  # the end of the afternoon: the dawn after it is the first with new neighbours
+
+	## The leader dead and the altar a step higher, as the relic bench does it (Crafting.craft, Main._altar_raised), the relic out of no bag of his.
+	func raise(m: Main) -> void:
+		m.world_progress().defeat_boss()
+		if m.ensure_combat(Config.MAP_DUNGEON) and m.arenas[Config.MAP_DUNGEON].boss != null:
+			m.arenas[Config.MAP_DUNGEON].boss.sim.hp = 0
+			m.arenas[Config.MAP_DUNGEON].boss.sim.state = BossSim.State.DEAD
+		var bag: Inventory = Inventory.new()
+		bag.add(Config.BOSS_RELIC, 1)
+		var up: Crafting.Recipe = Crafting.recipe(Config.ALTAR_UPGRADE)
+		var o: Crafting.Outcome = Crafting.craft(up, m.player.class_id(), bag, m.world_progress(), m.world.data)
+		if o.ok():
+			m._altar_raised(up, o)
+		watch.say("raised", "ok=%s %s tier=%d" % [o.ok(), o.why, m.world_progress().altar_tier])
+
+	func _ready() -> void:
+		process_physics_priority = -1000
+
+	func _physics_process(_delta: float) -> void:
+		var t: Object = tree
+		if day == null:
+			var m: Main = tree.current_scene as Main
+			if m == null or m.player == null or m.bot == null or m.hud == null:
+				return
+			var s: int = t.get("seed_said")
+			day = Newcomer.new(m, "surface", s)
+			day.to = "end"
+			day.hand = "ordinary"
+			var w: String = t.get("who")
+			day.cares = w == "cares"
+			day.follows = w == "row"
+			watch.main = m
+			return
+		if day.over:
+			return
+		var on: int = t.get("raise_on")
+		var p: WorldProgress = watch.main.world_progress()
+		if on > 0 and p.altar_tier == 0 and (p.day > on or p.day == on and watch.main.day_clock.ticks >= RAISE_FROM \
+				and watch.main.current_map == Config.MAP_SURFACE and day.fighter == null):
+			raise(watch.main)
+		day.follow()
+		var n: int = t.get("days")
+		if watch.ticks >= n * DayClock.cycle():
+			day.finish("end")
+			watch.say("end", "")
+			tree.quit(0)
+
+
+class Newcomer:
+	extends Day1.Day
+	var cares: bool = false
+	var follows: bool = false  # the line and the row under it, and nothing else
+	var _lamps_day: int = -1
+	var _read_at: int = -1  # the map he last read the line on
+	var _talked: Dictionary[String, int] = {}
+	var _lamps_made: int = 0
+
+	func _fights() -> bool:
+		var had: PlayerBot = fighter
+		var on: bool = super()
+		if fighter != null and fighter != had:
+			fighter.minds = 0.5
+			fighter.cares = 0.5
+		return on
+
+	func _decide() -> String:
+		_aims = Vector2i(-1, -1)
+		if not main.player.vitals.alive() or main.player.vitals.hp <= DRINK_BELOW and _slot(&"potion_healing") > 0:
+			return super()
+		var out: String = _follow() if follows else ""
+		if not out.is_empty():
+			return out
+		out = _back_for_it()
+		if not out.is_empty():
+			return out
+		if cares and main.current_map == Config.MAP_SURFACE and main.player.inventory.free_slots() <= 2 and _clock() < Config.DAY_TICKS and _once("sells", 6):
+			out = _sells()
+			if not out.is_empty():
+				return out
+		if cares:
+			out = _village()
+			if not out.is_empty():
+				return out
+		if step_id in ["leader", "herbs", ""] or step_id == "potions" and (main.current_map != Config.MAP_SURFACE or _clock() > Config.DAY_TICKS - 1800):
+			return _trips() if cares else _go_down()
+		out = super()
+		if out.is_empty():
+			return _go_down() if step_id != "weapon" else ""
+		return out
+
+	const TRIP: int = 4 * 3600
+	var _down_at: int = -1
+	var _going: int = -1  # the half of the day he set out in
+
+	## With a full bag he sells what he can do without.
+	func _sells() -> String:
+		var inv: Inventory = main.player.inventory
+		var out: PackedStringArray = []
+		for i: int in inv.size():
+			for n: int in _spare(inv, i):
+				out.append("sell:%d;wait:6" % (i + 1))
+		var m: Vector2i = Merchant.tile_of(data())
+		if out.is_empty() or m.x < 0:
+			return ""
+		var to: Array[Array] = approaches([m] as Array[Vector2i], 1, reachable(Soak.SEARCH_MAX))
+		if to.is_empty():
+			return ""
+		act = "sells"
+		return "%s;pick;wait:20;%s;tab;wait:5" % [_walk(to[0], 3000), ";".join(out)]
+
+	## One who cares does not live down there: a trip by day and one by night, no longer than TRIP, and once more for his bag. Between them he gathers what sells,
+	## buys his potions, and by night sits in the altar's light.
+	func _trips() -> String:
+		var night: bool = _clock() >= Config.DAY_TICKS
+		if main.current_map != Config.MAP_SURFACE:
+			if _down_at < 0:
+				_down_at = ticks
+				_going = -1
+			return _up() if ticks - _down_at > TRIP else _go_down()
+		_down_at = -1
+		var waits: bool = night and PilgrimRoad.comes(main.world_progress().day)
+		var half: int = main.world_progress().day * 2 + int(night)
+		if main._bag_map == Config.MAP_DUNGEON and _once("bag trip", 2) or not waits and _once("night trip" if night else "day trip"):
+			_going = half
+		if _going == half and not waits and _once("on his way", 90):
+			return _go_down()
+		if night:
+			act = "sits by the altar"
+			var home: Vector2i = data().altar_rect.get_center() + Vector2i(0, 5)
+			return "walkpath:%d,%d,2400;wait:600" % [home.x, home.y]
+		var short: int = Main.LEADER_POTIONS - main.player.inventory.count_of(&"potion_healing")
+		if short > 0 and main.world_shop() != null and main.world_shop().left_of(&"potion_healing") > 0:
+			return _buy(&"potion_healing", short)
+		return _earn()
+
+	func _clock() -> int:
+		return main.day_clock.ticks
+
+	func _once(what: String, times: int = 1) -> bool:
+		var key: String = "%d %s" % [main.world_progress().day, what]
+		if _talked.get(key, 0) >= times:
+			return false
+		_talked[key] = _talked.get(key, 0) + 1
+		return true
+
+	## Past the first raise the line sends him to the second dungeon, which is not for him: his days go on as they were.
+	func _step_of(words: String) -> String:
+		return "leader" if main.world_progress().altar_tier > 0 and not words.is_empty() else super(words)
+
+	## Who lives here and is to be seen, the farmer first.
+	func _neighbours() -> Array[StringName]:
+		return VillagerTalk.IDS.filter(func(id: StringName) -> bool: return VillagerTalk.lives(main.world.data, id))
+
+	func _wants(id: StringName) -> VillagerTalk.Request:
+		return main.visit.open_request(id, main.world_progress()) if main.visit != null else null
+
+	func _short(r: VillagerTalk.Request) -> int:
+		return maxi(r.count - VillagerTalk.held(main.player.inventory, r.item), 0)
+
+	## What somebody asked for and has not got yet he does not sell.
+	func _spare(inv: Inventory, i: int) -> int:
+		var n: int = super(inv, i)
+		if n <= 0 or not cares:
+			return n
+		for id: StringName in _neighbours():
+			var r: VillagerTalk.Request = _wants(id)
+			if r == null or not main.visit.told(id, main.world_progress()) or not VillagerTalk.answers(r.item).has(inv.stack_at(i).id):
+				continue
+			var before: int = 0
+			for j: int in i:
+				if inv.stack_at(j) != null and VillagerTalk.answers(r.item).has(inv.stack_at(j).id):
+					before += inv.stack_at(j).count
+			n = mini(n, inv.stack_at(i).count - clampi(r.count - before, 0, inv.stack_at(i).count))
+		return n
+
+	## What one who cares for the village does first.
+	func _village() -> String:
+		var p: WorldProgress = main.world_progress()
+		var t: int = _clock()
+		var dusk: int = LampEvening.FROM
+		if main.visit == null:
+			return ""
+		var open: Array[StringName] = _neighbours().filter(func(id: StringName) -> bool: return _wants(id) != null)
+		if main.current_map != Config.MAP_SURFACE:
+			var evening: bool = t > dusk - 90 * 60 and t < dusk + 60 * 60
+			if not evening and t < dusk - 1800:
+				for id: StringName in open:
+					if main.visit.told(id, p) and _short(_wants(id)) > 0 and _wants(id).item in BELOW and _once("below %s" % id, 40):
+						var dig: String = _errand(_wants(id).item, _short(_wants(id)))
+						if not dig.is_empty():
+							return dig
+			return _up() if evening or t < 12000 and not open.is_empty() else ""
+		if main.folk == null:
+			return ""
+		if not main.lamp_evening.waiting.is_empty() and _once("lamp", 30):
+			var feet: Array[Vector2i] = []
+			for i: int in main.lamp_evening.waiting:
+				feet.append(Aim.feet_cell(main.lamp_evening.posts[i].foot))
+			var to: Array[Array] = approaches(feet, 1, reachable(Soak.SEARCH_MAX))
+			if not to.is_empty():
+				act = "lamps"
+				return "%s;pick;wait:10" % _walk(to[0])
+		if t > dusk - 30 * 60 and t < dusk + 60 * 60 and _once("home", 3):
+			act = "home for the dusk"
+			var home: Vector2i = data().altar_rect.get_center() + Vector2i(0, 5)
+			return "walkpath:%d,%d,2400;wait:300" % [home.x, home.y]
+		if t < Config.DAY_TICKS:
+			for id: StringName in _neighbours():
+				var talk: String = _talks(id, t > dusk)
+				if not talk.is_empty():
+					return talk
+		if is_instance_valid(main.pilgrim.view) and main.pilgrim.view.visible and _once("pilgrim", 3):
+			return _talk_to(main.pilgrim.view, "the pilgrim")
+		if t < dusk - 1800:
+			var goes: String = _goes_for(open)
+			if not goes.is_empty():
+				return goes
+		if PilgrimRoad.comes(p.day) and t < Config.DAY_TICKS - 1200 and step_id in ["leader", "potions", "herbs", "weapon"]:
+			var lit: String = _road()
+			if not lit.is_empty():
+				return lit
+		if t > dusk - 90 * 60 and t < dusk + 60 * 60:
+			act = "about the village"
+			return "wait:120"
+		return ""
+
+	## The easiest first; one he has been at for TURN ticks waits for the others' turns.
+	const EASE: Array[StringName] = [&"log", &"planks", &"stone_a", &"wild_healing", &"wild_buff", &"potion_healing", &"potion_buff", &"torch", &"crystal_fire",
+		&"meat", &"ore_copper", &"ingot_copper"]
+	const TURN: int = 90 * 60
+	var _spent: Dictionary[String, int] = {}
+	var _on: String = ""
+	var _on_from: int = 0
+
+	func _goes_for(open: Array[StringName]) -> String:
+		var p: WorldProgress = main.world_progress()
+		if not _on.is_empty():
+			_spent[_on] = _spent.get(_on, 0) + ticks - _on_from
+			_on = ""
+		var left: Array[StringName] = open.filter(func(id: StringName) -> bool: return main.visit.told(id, p) and _short(_wants(id)) > 0)
+		left.sort_custom(func(a: StringName, b: StringName) -> bool: return _turn(a) < _turn(b))
+		for id: StringName in left:
+			var what: StringName = _wants(id).item
+			var out: String = _errand(what, _short(_wants(id))) if _turn(id) < 2 * 100 or what not in [&"meat"] else ""
+			if out.is_empty() and Shop.offer_of(what) != null:  # not to be got, or not in two turns: the merchant's
+				out = _shops(what, _short(_wants(id)))
+			if not out.is_empty():
+				_on = "%d %s" % [p.day, id]
+				_on_from = ticks
+				return out
+		return ""
+
+	func _turn(id: StringName) -> int:
+		var had: int = _spent.get("%d %s" % [main.world_progress().day, id], 0)
+		@warning_ignore("integer_division")
+		return had / TURN * 100 + EASE.find(_wants(id).item)
+
+	## A word with villager `id`, if there is something to say: what it wants, what he brings, once more when it is done, and good evening.
+	func _talks(id: StringName, late: bool) -> String:
+		var v: VillagerView = _view(id)
+		if v == null:
+			return ""
+		var r: VillagerTalk.Request = _wants(id)
+		if r != null and not main.visit.told(id, main.world_progress()):
+			return _talk_to(v, "asks the %s" % id) if _once("ask %s" % id, 4) else ""
+		if r != null and _short(r) == 0 and _once("give %s" % id, 4):
+			return _talk_to(v, "hands it over")
+		if r == null and _once("chat %s" % id):
+			return _talk_to(v, "talks on")
+		return _talk_to(v, "good evening") if late and _once("evening %s" % id) else ""
+
+	## What the row under the line sends him to: the farmer, and what he asks for; the lamps, on the day it told of them.
+	func _follow() -> String:
+		var p: WorldProgress = main.world_progress()
+		var t: int = _clock()
+		var dusk: int = LampEvening.FROM
+		if main.hud.next_hint == NamesKo.HINT_LAMPS:
+			_lamps_day = p.day
+		var lamps: bool = _lamps_day == p.day and t > dusk - 90 * 60 and t < dusk + 60 * 60
+		if main.current_map != Config.MAP_SURFACE:
+			_read_at = -1
+			return _up() if lamps else ""
+		if _read_at < 0:
+			_read_at = 0
+			act = "reads"
+			return "wait:60"
+		if main.folk == null or main.visit == null:
+			return ""
+		if _lamps_day == p.day and not main.lamp_evening.waiting.is_empty() and _once("lamp", 30):
+			var feet: Array[Vector2i] = []
+			for i: int in main.lamp_evening.waiting:
+				feet.append(Aim.feet_cell(main.lamp_evening.posts[i].foot))
+			var to: Array[Array] = approaches(feet, 1, reachable(Soak.SEARCH_MAX))
+			if not to.is_empty():
+				act = "lamps"
+				return "%s;pick;wait:10" % _walk(to[0])
+		if lamps:
+			act = "home for the dusk"
+			return "wait:120"
+		var r: VillagerTalk.Request = main.visit.open_request(&"farmer", p)
+		var v: VillagerView = _view(&"farmer")
+		if r == null or v == null:
+			return ""
+		if not main.visit.told(&"farmer", p):
+			return _talk_to(v, "asks the farmer") if main.hud.next_hint == NamesKo.HINT_ASKS.format({"who": NamesKo.villager(&"farmer")}) and _once("ask", 4) else ""
+		if t >= Config.DAY_TICKS:
+			return ""
+		if VillagerTalk.held(main.player.inventory, r.item) >= r.count:
+			return _talk_to(v, "hands it over") if _once("give", 4) else ""
+		return _errand(r.item, _short(r)) if t < dusk - 1800 and _once("errand", 60) else ""
+
+	func _view(id: StringName) -> VillagerView:
+		for v: VillagerView in main.folk.views:
+			if v.id == id and v.visible:
+				return v
+		return null
+
+	func _talk_to(v: VillagerView, what: String) -> String:
+		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
+		var at: Vector2i = Aim.feet_cell(v.position)
+		var to: Array[Array] = approaches([at] as Array[Vector2i], 1, near)
+		if to.is_empty():
+			return ""
+		act = what
+		return "%s;pick;wait:150" % _walk(to[0], 1500)
+
+	## What is got down there, by one who digs.
+	const BELOW: Array[StringName] = [&"ore_copper", &"ingot_copper"]
+	const BREWS: Dictionary[StringName, StringName] = {&"potion_healing": &"wild_healing", &"potion_buff": &"wild_buff"}
+
+	## Goes for `short` more of `item`, as somebody asked: gathers it, makes it, or buys what he cannot get.
+	func _errand(item: StringName, short: int) -> String:
+		var inv: Inventory = main.player.inventory
+		if item == &"log":
+			return _fell()
+		if item == &"meat":
+			return _hunt()
+		if item == &"planks":
+			var made: int = ceili(short / 2.0)
+			return _at_station(WorldData.PLACEABLE_WORKBENCH, _times(&"planks", made)) if inv.count_of(&"log") >= made else _fell()
+		if BREWS.has(item):
+			if not data().layers[WorldData.Layer.PLACEABLE].has(WorldData.PLACEABLE_ALCHEMY):
+				return _shops(item, short)
+			if inv.count_of(BREWS[item]) >= short * Config.POTION_HERBS:
+				return _at_station(WorldData.PLACEABLE_ALCHEMY, _times(StringName("%s_%s" % [item, ItemDB.GRADE_NAMES[ItemDB.Grade.COMMON]]), short))
+			return _pick_up(func(id: StringName) -> bool: return id == BREWS[item], "errand herbs")
+		if item == &"ingot_copper" and inv.count_of(&"ore_copper") >= short:
+			return _at_station(WorldData.PLACEABLE_ANVIL, _times(item, short))
+		if BELOW.has(item) and Mining.is_miner(main.player.class_id()):
+			return _dig(Walls.ORE_COPPER)
+		if BELOW.has(item):
+			return _shops(&"ore_copper", short - inv.count_of(&"ore_copper") if item == &"ingot_copper" else short)
+		if item == &"torch" or Element.CRYSTALS.has(item):
+			return _shops(item, short)
+		return _pick_up(func(id: StringName) -> bool: return VillagerTalk.answers(item).has(id), "errand gathers")
+
+	func _shops(id: StringName, count: int) -> String:
+		if main.world_shop() == null or main.world_shop().left_of(id) == 0:
+			return ""
+		return _buy(id, mini(count, main.world_shop().left_of(id)))
+
+	static func _times(id: StringName, n: int) -> Array[StringName]:
+		var out: Array[StringName] = []
+		for i: int in n:
+			out.append(id)
+		return out
+
+	func _hunt() -> String:
+		act = "hunts"
+		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
+		var d: WorldData = data()
+		for id: int in d.drops:
+			if d.drops[id].item == &"meat":
+				var c: Vector2i = Aim.feet_cell(Vector2(d.drops[id].pos))
+				if near.has(c):
+					return "walkpath:%d,%d,1200;pick;wait:6;pick;wait:6" % [c.x, c.y]
+		var best: Vector2i = Vector2i(-1, -1)
+		for c: CreatureSim in main.arenas[Config.MAP_SURFACE].herd.list:
+			var at: Vector2i = Aim.feet_cell(c.pos)
+			if c.alive() and near.has(at) and (best.x < 0 or near[at] < near[best]):
+				best = at
+		if best.x < 0:
+			return ""
+		var own: String = _hand(Combat.class_weapon(main.player.class_id()))
+		if near[best] > 8:
+			return "walkpath:%d,%d,120" % [best.x, best.y]
+		return "%saimprey;hunt:300,0,%d;wait:10;pick:3;aim:off" % [own, 110 if main.player.class_id() in ["archer", "cleric"] else 14]
+
+	## Lanterns by the pilgrims' road, made first.
+	func _road() -> String:
+		var d: WorldData = data()
+		var want: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(PilgrimRoad.posts(d))
+		if want.is_empty() or not _once("road", 40):
+			return ""
+		var inv: Inventory = main.player.inventory
+		if inv.count_of(&"lantern") > 0:
+			var c: Vector2i = PilgrimRoad.spot(d, want[0])
+			var to: Array[Array] = approaches([c] as Array[Vector2i], 1, reachable(Soak.SEARCH_MAX)) if c.x >= 0 else [] as Array[Array]
+			if to.is_empty():
+				return ""
+			act = "lights the road"
+			return "%s;%suse:2;wait:30" % [_walk(to[0], 3000), _hand(&"lantern")]
+		if inv.count_of(&"planks") >= 2 and Config.STONES.any(func(s: StringName) -> bool: return inv.count_of(s) > 0):
+			return _at_station(WorldData.PLACEABLE_WORKBENCH, [&"lantern"])
+		if inv.count_of(&"planks") < 2:
+			return _at_station(WorldData.PLACEABLE_WORKBENCH, [&"planks", &"planks"]) if inv.count_of(&"log") > 1 else _fell()
+		return _pick_up(func(id: StringName) -> bool: return Config.STONES.has(id), "stones")
+
+	## Down there: what he has not seen, then round and round; never into the leader's room (this one knows no fight with him).
+	func _about() -> String:
+		if main.current_map == Config.MAP_SURFACE:
+			var out: String = super()
+			return out if not out.is_empty() else _roam()
+		act = "looks about"
+		var f: BossFight = main.boss_fight()
+		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
+		for c: Vector2i in near:
+			if not _saw(c) and (f == null or f.room == null or not f.room.room.grow(1).has_point(c)):
+				return "walkpath:%d,%d,%d" % [c.x, c.y, Day1.GLANCE_TICKS]
+		return _roam()
+
+	func _roam() -> String:
+		act = "roams"
+		var f: BossFight = main.boss_fight() if main.current_map != Config.MAP_SURFACE else null
+		var far: Array[Vector2i] = []
+		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
+		for c: Vector2i in near:
+			if near[c] > 15 and (f == null or f.room == null or not f.room.room.grow(1).has_point(c)):
+				far.append(c)
+		if far.is_empty():
+			return ""
+		var to: Vector2i = far[rng.randi() % far.size()]
+		return "walkpath:%d,%d,1200" % [to.x, to.y]
+
+
+## All that is said and all that is new, a line each: SIX <tick> <day> <tick of the day> <map> <f: in a fight> <kind> <words>
+class Watch:
+	extends Node
+	class Line:
+		extends RefCounted
+		var text: String = ""
+		var from: int = 0
+		var until: int = 0
+
+	var main: Main = null
+	var probe: Probe
+	var ticks: int = 0
+	var _at: int = 0
+	var _carry: float = 0.0
+	var notes: Array[Line] = []
+	var talk: Dictionary[String, String] = {}
+	var lefts: Dictionary[String, float] = {}
+	var goal: String = ""
+	var row: String = ""
+	var refused: String = ""
+	var had: Dictionary[String, bool] = {}
+	var act: String = ""
+	var room: int = 99
+	var fast: bool = OS.get_cmdline_args().has("--fixed-fps")
+
+	func _ready() -> void:
+		process_physics_priority = 1000
+
+	func say(kind: String, words: String) -> void:
+		print("SIX %d %d %d %s %s %s | %s" % [ticks, main.world_progress().day if main.world_progress() != null else 0, main.day_clock.ticks, Config.MAP_NAMES[main.current_map],
+			"f" if probe.day != null and probe.day.fighter != null else "-", kind, words.replace("\n", " / ")])
+
+	func _new(kind: String, words: String) -> void:
+		var key: String = kind + words
+		if not had.has(key):
+			had[key] = true
+			say("new-" + kind, words)
+
+	func _physics_process(_delta: float) -> void:
+		if main == null or not is_instance_valid(main) or main.hud == null:
+			return
+		var now: int = Time.get_ticks_usec()
+		if _at > 0:
+			_carry += (now - _at) / 1000.0 - 1000.0 / 60.0
+			var by: int = int(_carry)
+			_carry -= by
+			main.hud.later(by)
+			for l: Line in notes:
+				l.until += by
+			if main.hud._record_until > 0:
+				main.hud._record_until += by
+		else:
+			say("start", "class=%s seed=%d clock=%d fast=%s" % [main.player.class_id(), main.world.data.world_seed, main.day_clock.ticks, fast])
+		_at = now
+		ticks += 1
+		_notes()
+		_talk()
+		var g: String = " / ".join(main.hud.next_step) if main.hud.next_step_shown() else ""
+		if g != goal:
+			goal = g
+			say("goal", "%s || %s" % [g, main.hud.next_hint])
+		if main.hud.next_hint != row:
+			row = main.hud.next_hint
+			say("row", row)
+		var r: String = main.hud.refused_now()
+		if r != refused:
+			refused = r
+			if not r.is_empty():
+				say("refused", r)
+		if probe.day != null and probe.day.act != act:
+			act = probe.day.act
+			say("act", act)
+		if ticks % 10 != 0:
+			return
+		_village_day()
+		_new("map", Config.MAP_NAMES[main.current_map])
+		if main.day_clock.phase() >= 0:
+			_new("hour", DayClock.PHASE_NAMES[main.day_clock.phase()])
+		if main.current_map == Config.MAP_SURFACE:
+			_new("sky", Weather.NAMES[Weather.at(main.world.data.world_seed, main.sky_day(), main.day_clock.ticks).kind()])
+		if main.player.inventory.free_slots() < room or main.player.inventory.free_slots() == 0 and room > 0:
+			room = main.player.inventory.free_slots()
+			say("room", "%d free of %d" % [room, main.player.inventory.size()])
+		for id: StringName in main.player.inventory.seen:
+			_new("thing", id)
+		if main.arenas.has(main.current_map):
+			var a: Arena = main.arenas[main.current_map]
+			for h: HereticSim in a.heretics:
+				if h.alive() and h.pos.distance_to(main.player.sim_position) < 180.0 and Combat.line_clear(main.current_world().data, h.pos, main.player.sim_position):
+					_new("foe", "%s%s" % [h.kind, " elite" if h.elite else ""])
+			if a.herd != null:
+				for c: CreatureSim in a.herd.list:
+					if c.alive() and c.pos.distance_to(main.player.sim_position) < 180.0:
+						_new("beast", c.kind)
+
+	var _day: int = 0
+	var _heard: Dictionary[StringName, bool] = {}
+	var _served: Dictionary[StringName, bool] = {}
+	var _summed: int = 0
+
+	## A line for each request: told, served, and at dusk how far the rest got; and at dawn what the day has by the game's rules.
+	func _village_day() -> void:
+		var p: WorldProgress = main.world_progress()
+		if p == null or main.visit == null:
+			return
+		var there: Array[StringName] = VillagerTalk.IDS.filter(func(id: StringName) -> bool: return VillagerTalk.lives(main.world.data, id))
+		var seed_is: int = main.world.data.world_seed
+		if p.day != _day:
+			_day = p.day
+			_heard.clear()
+			_served.clear()
+			var has: PackedStringArray = []
+			for row: Array in [["pilgrim", PilgrimRoad.comes(_day)], ["march", Procession.comes(seed_is, _day)], ["dance", Feast.on(seed_is, _day) and Feast.has_room(main.world.data)],
+					["lamps", LampEvening.awaits(main.world.data, _day)], ["mark", main.visit.mark != null], ["deer", DeerHerd.comes_on(_day)]]:
+				var is_on: bool = row[1]
+				if is_on:
+					has.append(str(row[0]))
+			say("day", "tier=%d of the dawn, leader %s, here %s, has %s" % [p.day_tier, "dead" if p.boss_defeated else "alive", ",".join(there), ",".join(has)])
+		for id: StringName in there:
+			if main.visit.told(id, p) and not _heard.has(id):
+				_heard[id] = true
+				say("told", _wish(id))
+			if p.served.has(id) and not _served.has(id):
+				_served[id] = true
+				say("served", id)
+		if main.day_clock.ticks >= Config.DAY_TICKS and _summed != _day:
+			_summed = _day
+			for id: StringName in there:
+				if not p.served.has(id):
+					say("unserved", "%s, %s, money %d" % [_wish(id), "told" if main.visit.told(id, p) else "never asked", Shop.money_in(main.player.inventory)])
+
+	func _wish(id: StringName) -> String:
+		var r: VillagerTalk.Request = VillagerTalk.request(id, main.world.data.world_seed, main.world_progress().day, main.world_progress().day_tier)
+		return "%s: %s %d of %d" % [id, r.item, VillagerTalk.held(main.player.inventory, r.item), r.count] if r != null else "%s: nothing" % id
+
+	func _notes() -> void:
+		var texts: PackedStringArray = main.hud._note_texts
+		var untils: PackedInt64Array = main.hud._note_until
+		var now: int = Time.get_ticks_msec()
+		var still: Array[Line] = []
+		var taken: Array[int] = []
+		for l: Line in notes:
+			var at: int = -1
+			for i: int in texts.size():
+				if not taken.has(i) and texts[i] == l.text and absi(untils[i] - l.until) <= 1:
+					at = i
+					break
+			if at >= 0:
+				taken.append(at)
+				l.until = untils[at]
+				still.append(l)
+			else:
+				say("gone", "%.1f s, %.1f s early: %s" % [(ticks - l.from) / 60.0, maxf((l.until - now) / 1000.0, 0.0), l.text])
+		notes = still
+		for i: int in range(texts.size() - 1, -1, -1):
+			if taken.has(i):
+				continue
+			var l: Line = Line.new()
+			l.text = texts[i]
+			l.until = untils[i]
+			l.from = ticks
+			notes.append(l)
+			say("warn" if main.hud._note_warns.has(l.text) else "note", "%d up, %.1f s: %s" % [texts.size(), (l.until - now) / 1000.0, l.text])
+
+	func _talk() -> void:
+		var all: Dictionary[String, VillagerView] = {}
+		if main.folk != null:
+			for v: VillagerView in main.folk.views:
+				if is_instance_valid(v):
+					all[String(v.id)] = v
+		if is_instance_valid(main.pilgrim.view):
+			all["pilgrim"] = main.pilgrim.view
+		for id: String in talk.keys():
+			if not all.has(id) or not all[id].bubble.talking():
+				talk.erase(id)
+		for id: String in all:
+			var b: SpeechBubble = all[id].bubble
+			if not b.talking():
+				continue
+			var text: String = " ".join(b.lines)
+			if talk.get(id, "") != text or b.left > lefts.get(id, 0.0) + 0.05:
+				talk[id] = text
+				say("says", "%s, %.1f s, %d px off: %s" % [id, b.left, roundi(all[id].position.distance_to(main.player.sim_position)), text])
+			lefts[id] = b.left
