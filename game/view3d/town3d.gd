@@ -37,6 +37,10 @@ const NORTH_BACK: float = 1.0
 ## PROVISIONAL (by eye): the open land's yellow greens under the village's colours, so that it is one land with it.
 const LEAF: Vector3 = Vector3(0.25, 0.98, 0.74)
 const DAWN: Color = Color(0.80, 0.76, 0.84)
+## PROVISIONAL (by eye): the light on the edges of leaves at night, by its names in their shaders. The scene's own is still the low sun's yellow, with which
+## the treetops stood lime green in the moonlight.
+const MOON: Dictionary[String, Vector3] = {"rim": Vector3(0.14, 0.45, 0.58), "crown_rim": Vector3(0.16, 0.55, 0.45), "moon_edge": Vector3(0.14, 0.34, 0.26)}
+const GROWS: PackedStringArray = ["leaf.gdshader", "plants.gdshader", "sprigs.gdshader"]
 ## So much more of the light do people, beasts and things take by day (card.gdshader's folk_lift), and no more than they get at dusk and at night: the day's sun
 ## and sky are weighed for the village's own shaders, and white cloth had 0.6 of its paint in the sun, 0.4 under a tree. PROVISIONAL: as bright as what three
 ## chose blind on 12-30, which was 1.5 with a card's own shadow on it (card.gdshader's BEHIND): without that shadow 1.3 is, over nine places in sun and shade.
@@ -221,6 +225,8 @@ func setup(data: WorldData) -> void:
 		if m != null and m.has_meta(&"hours"):
 			_mats.append(m)
 			var by: Dictionary = m.get_meta(&"hours")
+			if m.shader.resource_path.get_file() in GROWS:
+				_moonlit(by)
 			if str(n.get_meta(&"of", "")) == FORGE and by.has("lit_tone"):
 				_forge.append(m)
 	print("EVENSONG_TOWN scarecrow %s" % (scarecrow.node.name if scarecrow != null else &"not found"))
@@ -230,6 +236,14 @@ func setup(data: WorldData) -> void:
 		for k: int in range(pieces.size() - 1, -1, -1):
 			pieces[k].node.owner = null
 			scene.remove_child(pieces[k].node)
+
+
+## Lays MOON on the nights of a material's hours `by`.
+static func _moonlit(by: Dictionary) -> void:
+	for what: String in MOON:
+		if by.has(what):
+			var three: Array = by[what]
+			by[what] = [three[0], three[1], MOON[what]]
 
 
 ## Lets some more of a new village into the picture, once a frame; whether some is still missing.

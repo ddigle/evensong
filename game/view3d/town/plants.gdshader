@@ -142,7 +142,7 @@ void fragment() {
 	float edge = mix(smoothstep(0.45, 1.0, h) * step(0.01, own.x), smoothstep(0.35, 0.85, dot(normalize(dome), town_sun)) * smoothstep(-0.2, 0.6, dot(whole, town_sun)), own.y) * smoothstep(0.35, 0.8, inst.r);
 	EMISSION += col * rim * edge * mix(0.06, smoothstep(2.6, 5.5, t), green);
 	EMISSION += moon_edge * (1.0 - straw) * green * mix(0.40 * smoothstep(0.45, 0.95, h) * step(0.01, own.x), smoothstep(0.50, 0.92, dot(normalize(dome), town_sun)) * smoothstep(-0.1, 0.7, dot(whole, town_sun)), own.y) * smoothstep(1.0, 4.0, t) * dot(col, vec3(0.4, 1.0, 0.4)) * 4.0;
-	EMISSION += col * crown_rim * green * step(0.02, own.y) * smoothstep(0.42, 0.90, dot(normalize(vec3(q.x * turned, -q.y, sqrt(max(0.0, 1.0 - dot(q, q))) + 0.15)), normalize(vec3(-0.62, 0.70, 0.34)))) * smoothstep(2.0, 4.6, t) * smoothstep(0.3, 0.8, inst.r);
+	EMISSION += mix(col, vec3(dot(col, vec3(0.3, 0.6, 0.1))), smoothstep(0.5, 0.85, late)) * crown_rim * green * step(0.02, own.y) * smoothstep(0.42, 0.90, dot(normalize(vec3(q.x * turned, -q.y, sqrt(max(0.0, 1.0 - dot(q, q))) + 0.15)), normalize(vec3(-0.62, 0.70, 0.34)))) * smoothstep(2.0, 4.6, t) * smoothstep(0.3, 0.8, inst.r);
 	float ear = smoothstep(0.50, 0.92, h) * smoothstep(3.4, 5.6, t) * (0.45 + 0.55 * step(0.5, uv.x * turned + (turned < 0.0 ? 1.0 : 0.0) < 0.5 ? 1.0 : 0.0));    // straw: ears lit from the left and above, feet dark
 	EMISSION += col * crop_tip * ear * smoothstep(0.25, 0.8, inst.r);
 	if (crop_tip.g > 0.0) { float f = mix(0.18, 0.8, smoothstep(0.10, 0.80, h)) * mix(0.36, 0.72, smoothstep(1.5, 4.5, t)); EMISSION *= f; ALBEDO *= f; }
