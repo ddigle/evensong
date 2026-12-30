@@ -178,7 +178,7 @@ func _mark(wave: float) -> MeshInstance3D:
 
 
 func _lay(n: MeshInstance3D, at: Vector2, reach: float) -> void:
-	if n.mesh != null and n.get_instance_shader_parameter(&"mid") == at:
+	if n.mesh != null and n.get_instance_shader_parameter(&"mid") == at and n.get_instance_shader_parameter(&"reach") == reach:
 		return
 	n.mesh = _sheet(at, reach * 1.05)
 	n.position = ground.at(at) + Vector3(0.0, OVER, 0.0)
