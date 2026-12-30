@@ -2079,6 +2079,17 @@ const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (basic gear 13 / 16). Every fight was over within a minute.
 const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"root", &"hound", &"root", &"hound", &"hound",
 	&"hound", &"root", &"hound", &"root", &"hound", &"bloated"]}
+## PROVISIONAL (○ 총괄, docs/design/foes.md "날마다 다른 매복"): the other orders a dungeon's ambush comes in, by turns with AMBUSH's from the day after its world first
+## beat one there (Ambush.order_on). One is told from another by who comes first, and by the words as it is sprung (NamesKo.AMBUSHED_BY). The last is the elite: no hound
+## (DayFights takes an elite hound for a pack's leader), and no priest, who hurts nobody alone. "together" come at a time (without: as AMBUSH_TOGETHER), "gap" ticks
+## apart (without: as AMBUSH_GAPS; never fewer). In the second dungeon the slow bodies are in the room by the time the hounds are.
+const AMBUSH_OTHERS: Dictionary[int, Array] = {
+	MAP_DUNGEON: [
+		{"kinds": [&"priest", &"knife", &"crossbow"]},
+		{"kinds": [&"firebomb", &"flagellant", &"firebomb"]}],
+	MAP_DUNGEON2: [
+		{"kinds": [&"root", &"root", &"root", &"root", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"root"], "together": 4},
+		{"kinds": [&"bloated", &"bloated", &"bloated", &"bloated", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"bloated"], "together": 4, "gap": 6 * 60}]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
 const AMBUSH_GAP_TICKS: int = 240
