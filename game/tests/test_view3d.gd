@@ -323,8 +323,6 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 	a.heretics.assign(had)
 
 
-## At night a procession's torch is a lamp to whoever stands by it: no more than HERO_MOST of all of them for him who bears it and for
-## the player. By day it gives nothing, and takes nothing of him.
 ## A placed lamp's light takes a crystal's colour and gives it back (CrystalLight), and so does its pane.
 func _check_lamplight(main: Main, view: View3D) -> void:
 	var w: GameWorld = main.world
@@ -348,6 +346,8 @@ func _check_lamplight(main: Main, view: View3D) -> void:
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, had))
 
 
+## At night a procession's torch is a lamp to whoever stands by it: no more than HERO_MOST of all of them for him who bears it and for
+## the player. By day it gives nothing, and takes nothing of him.
 func _check_torches(main: Main, view: View3D) -> void:
 	var a: Arena = main.arenas[main.current_map]
 	var had: Array[HereticSim] = a.heretics.duplicate()

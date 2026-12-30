@@ -1,7 +1,7 @@
 class_name CrystalLight
 extends RefCounted
-## docs/design/gear.md (○): an element's crystal that lies beside a lamp somebody has put down gives that lamp's light its colour, until it is
-## picked up. A picture only: how far the light reaches, how strong it is and what it keeps safe stay as they were, and there is no light more.
+## An element's crystal that lies beside a lamp somebody has put down gives that lamp's light its colour, until it is picked up (docs/design/art.md).
+## A picture only: the light's reach, its energy and what it keeps safe stay as they were, and there is no light more.
 ## What the first part of this file says is read from the world's data alone; FixtureView colours the lights and the flames by it.
 
 ## The lamps that take a colour: the ones a player puts down (a wall's in the dungeons, the village's post, an altar and a shrine never do).

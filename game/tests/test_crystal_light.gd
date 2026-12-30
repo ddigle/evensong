@@ -9,6 +9,7 @@ const ICE: StringName = &"crystal_ice"
 const EARTH: StringName = &"crystal_earth"
 
 var _world: GameWorld
+var _pane: Texture2D  # a lantern's own
 
 
 func run() -> Array[String]:
@@ -17,6 +18,7 @@ func run() -> Array[String]:
 	add_node(_world)
 	await await_frames(1)
 	_check_edits()
+	_check_time()
 	_check_opened()
 	return failures
 
@@ -38,10 +40,12 @@ func _check_rule() -> void:
 	var d: WorldData = _field()
 	d.drops[1] = _drop(1, FIRE, LAMP + Vector2i(1, 1))
 	check_eq(_by(d), 0, "no lamp: nothing to colour")
-	for what: int in [WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_WORKBENCH] as Array[int]:
+	var takes: Dictionary[int, bool] = {WorldData.PLACEABLE_LANTERN: true, WorldData.PLACEABLE_TORCH: true, WorldData.PLACEABLE_WALL_TORCH: false,
+		WorldData.PLACEABLE_SHRINE: false, WorldData.PLACEABLE_WORKBENCH: false}
+	for what: int in takes:
 		d.set_value(WorldData.Layer.PLACEABLE, LAMP, what)
-		check_eq(_by(d) == 1, CrystalLight.LAMPS.has(what), "placeable %d takes a colour" % what)
-		check_eq(CrystalLight.by_lamp(d, d.drops[1]), CrystalLight.LAMPS.has(what), "and the crystal lies by a lamp there")
+		check_eq(_by(d) == 1, takes[what], "placeable %d takes a colour" % what)
+		check_eq(CrystalLight.by_lamp(d, d.drops[1]), takes[what], "and the crystal lies by a lamp there")
 	d.set_value(WorldData.Layer.PLACEABLE, LAMP, WorldData.PLACEABLE_LANTERN)
 	d.drops[2] = _drop(2, ICE, LAMP + Vector2i(0, -1))
 	check_eq(_by(d), 2, "beside before cornerwise")
@@ -54,6 +58,10 @@ func _check_rule() -> void:
 	check(_by(d) == 2 and not CrystalLight.by_lamp(d, d.drops[3]), "none that is in a bag")
 	for item: StringName in Element.CRYSTALS:
 		check(CrystalLight.COLOURS.has(item) and CrystalLight.FIELD.has(item) and CrystalLight.CORES.has(item), "%s has its colours" % item)
+		d.map_id = Config.MAP_SURFACE
+		check_eq(CrystalLight.light(d, item), CrystalLight.FIELD[item], "above ground its own")
+		d.map_id = Config.MAP_DUNGEON
+		check_eq(CrystalLight.light(d, item), CrystalLight.COLOURS[item], "and in a dungeon")
 	check_eq(CrystalLight.COLOURS.size(), Element.CRYSTALS.size(), "and nothing else has")
 
 
@@ -71,8 +79,12 @@ func _shows() -> StringName:
 	var l: PointLight2D = _world.fixtures.light_nodes[LAMP]
 	var own: bool = l.color.is_equal_approx(Config.TORCH_LIGHT_COLOR)
 	check_eq(HearthLight.own_share(l), 0.0 if own else 1.0, "the 3D view keeps the colour if it is a crystal's")
-	var flame: Sprite2D = _world.fixtures.nodes[LAMP].get_node(^"Flame") as Sprite2D
-	check_eq(flame.texture == FixtureView.FLAME, own, "and the flame burns in it")
+	var flame: Sprite2D = _world.fixtures.nodes[LAMP].get_node_or_null(^"Flame") as Sprite2D
+	if flame != null:
+		check_eq(flame.texture == FixtureView.FLAME, own, "and the flame burns in it")
+	var pane: Sprite2D = _world.fixtures.nodes[LAMP].get_node_or_null(^"Glow") as Sprite2D
+	if pane != null:
+		check_eq(pane.texture == _pane, own, "and the lantern's pane")
 	for item: StringName in CrystalLight.FIELD:
 		if l.color.is_equal_approx(CrystalLight.light(_world.data, item)):
 			return item
@@ -104,6 +116,35 @@ func _check_edits() -> void:
 	_world.apply_edit(EditLog.WorldEdit.drop_remove(1))
 	check_eq(_shows(), &"", "the last one picked up")
 	check(_world.fixtures.tinted.is_empty(), "and none is remembered")
+	_put(LAMP, WorldData.PLACEABLE_LANTERN)
+	_pane = (_world.fixtures.nodes[LAMP].get_node(^"Glow") as Sprite2D).texture
+	_lay(3, EARTH, LAMP + Vector2i(1, 0))
+	check_eq(_shows(), EARTH, "a lantern too")
+
+
+## By itself, frame by frame; at once where nobody sees it; and a lamp put in the place of one that still turns begins as its own.
+func _check_time() -> void:
+	_world.load_data(_field())
+	_put(LAMP, WorldData.PLACEABLE_TORCH)
+	var half: float = CrystalLight.SEC / 2.0
+	_lay(1, ICE, LAMP + Vector2i(1, 0))
+	_world.fixtures._process(half)
+	var l: PointLight2D = _world.fixtures.light_nodes[LAMP]
+	var want: Color = CrystalLight.light(_world.data, ICE)
+	check(not l.color.is_equal_approx(want) and not l.color.is_equal_approx(Config.TORCH_LIGHT_COLOR), "half way after half the time")
+	_world.fixtures._process(half)
+	check(l.color.is_equal_approx(want), "and there after all of it")
+	_world.apply_edit(EditLog.WorldEdit.drop_remove(1))
+	_world.hide()
+	_world.fixtures._process(0.01)
+	check(l.color.is_equal_approx(Config.TORCH_LIGHT_COLOR), "at once on a map that is not shown")
+	_world.show()
+	_lay(1, ICE, LAMP + Vector2i(1, 0))
+	_world.fixtures._process(CrystalLight.SEC)
+	_world.apply_edit(EditLog.WorldEdit.drop_remove(1))
+	_put(LAMP, WorldData.PLACEABLE_LANTERN)
+	_world.fixtures._process(0.01)
+	check(_world.fixtures.light_nodes[LAMP].color.is_equal_approx(Config.TORCH_LIGHT_COLOR), "another lamp in its place has nothing of it")
 
 
 func _check_opened() -> void:

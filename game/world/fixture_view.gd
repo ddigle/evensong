@@ -340,6 +340,8 @@ func _draw_cell(c: Vector2i) -> void:
 		if light_nodes.has(c):
 			_free(light_nodes[c])
 			light_nodes.erase(c)
+			_tinting.erase(c)
+			_tint_from.erase(c)
 	match p:
 		WorldData.PLACEABLE_TORCH:
 			_add_torch(c)
@@ -458,6 +460,8 @@ func _process(delta: float) -> void:
 	if data != null and entrance2_cleansed(data) != _entrance2_clean:
 		refresh_entrance2()  # R84: the saint died (or a loaded world says it did); a hidden map too (verify reads it)
 	if entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree():
+		if not _tinting.is_empty():
+			_step_tints(CrystalLight.SEC)  # nobody sees it change
 		return  # perf [11]: a hidden map's flames, glints and shakes wait (all by the wall clock: right again on the frame it shows)
 	if not _tinting.is_empty():
 		_step_tints(delta)
