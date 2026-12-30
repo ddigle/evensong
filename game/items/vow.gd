@@ -6,6 +6,7 @@ extends RefCounted
 ## brought back with one too (Config.TOMB_ROOT): kept from the tomb's opening on, in its room (Main._watch_tomb_vow). Nothing here adds
 ## damage or defence. It is this machine's own, in a session too (Main._watch_vow, _watch_vow_in_session, _vow_won): nobody else is told of it. The character
 ## file keeps it (CharacterSave "deeds"). The vow of the day (DayVow) is one more of these, on a fight that is no boss's.
+## What a character did who began again with empty hands (Afresh) is kept here too: it gives names as well.
 
 ## The deeds done; the last this build knows is the one shown: the last done, or the one chosen since (turn).
 var names: Array[StringName] = []
@@ -18,6 +19,9 @@ var begun: bool = false
 var days: int = 0
 var day_world: String = ""
 var day_done: int = 0
+## The world he is in with empty hands (Afresh; "" = none), and the fewest days it ever took him (0 = never done).
+var afresh: String = ""
+var fewest: int = 0
 
 
 func take(id: StringName, world_name: String) -> void:
@@ -51,6 +55,17 @@ func keep_day(world_name: String, day: int) -> bool:
 	return true
 
 
+## The boss fell on day `day` of the world he began in with empty hands; whether that gave the character a name (Config.AFRESH_NAMES).
+func done_afresh(day: int) -> bool:
+	afresh = ""
+	fewest = day if fewest == 0 else mini(fewest, day)
+	var had: int = names.size()
+	for name: StringName in Config.AFRESH_NAMES:
+		if not names.has(name) and (Config.AFRESH_NAMES[name] == 0 or day <= Config.AFRESH_NAMES[name]):
+			names.append(name)
+	return names.size() > had
+
+
 func done_on(world_name: String, day: int) -> bool:
 	return day_world == world_name and day_done == day
 
@@ -65,7 +80,7 @@ func next_name() -> int:
 
 ## Those this build has a name for.
 func known() -> Array[StringName]:
-	return names.filter(func(id: StringName) -> bool: return Config.VOWS.has(id) or Config.DAY_NAMES.values().has(id))
+	return names.filter(func(id: StringName) -> bool: return Config.VOWS.has(id) or Config.DAY_NAMES.values().has(id) or Config.AFRESH_NAMES.has(id))
 
 
 func shown() -> StringName:
@@ -89,6 +104,8 @@ func copy() -> Vow:
 	v.days = days
 	v.day_world = day_world
 	v.day_done = day_done
+	v.afresh = afresh
+	v.fewest = fewest
 	return v
 
 

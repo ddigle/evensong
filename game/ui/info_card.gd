@@ -448,6 +448,8 @@ static func of_bare(part: StringName, inv: Inventory) -> Content:
 static func of_names(vow: Vow, weapon: ItemStack, class_id: String) -> Content:
 	var c: Content = Content.new(NamesKo.item_of_deed(Element.plain(weapon.id), weapon.grade, vow.shown(), class_id), weapon.id)
 	c.line(NamesKo.DEED_DONE.format({"asks": NamesKo.vow_asks(vow.shown(), class_id)}))
+	if Config.AFRESH_NAMES.has(vow.shown()) and vow.fewest > 0:
+		c.line(NamesKo.AFRESH_FEWEST.format({"n": vow.fewest}))
 	var others: Array = vow.known().filter(func(id: StringName) -> bool: return id != vow.shown()).map(func(id: StringName) -> String: return NamesKo.VOWS[id])
 	if not others.is_empty():
 		c.line(NamesKo.DEED_OTHERS % ", ".join(others), UiText.DIM)

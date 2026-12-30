@@ -1828,6 +1828,11 @@ const DAY_VOWS: Dictionary[StringName, Dictionary] = {
 	&"pack_in_iron": {"boss": DAY_PACK, "iron": 1, "gives": &"crystal_fire"}}
 ## PROVISIONAL: how many of them, on whatever days, give the silver weapon a name (as a kept vow does): no row of days is asked, a missed one costs nothing.
 const DAY_NAMES: Dictionary[int, StringName] = {5: &"worn_in", 12: &"unchanging"}
+## Begun again with empty hands (Afresh; ○ docs/design/gear-late.md, "빈손으로 다시"): the boss whose fall ends it, and the names that come with it, each with the
+## most days it may take (0 = any). PROVISIONAL: nobody measured how many days one who knows the way needs (the first leader is no goal: he stands six minutes
+## from the start, docs/design/balance.md). The ids are in the character files.
+const AFRESH_BOSS: StringName = CALL_SAINT
+const AFRESH_NAMES: Dictionary[StringName, int] = {&"empty_handed": 0, &"unstopped": 10}
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50

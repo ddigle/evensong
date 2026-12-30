@@ -59,7 +59,7 @@ func show_for(p: Player, at: Vector2i, death: bool) -> void:
 	h += _lines.size() * UiText.LINE
 	rect = Rect2i(at - Vector2i(WIDTH, h), Vector2i(WIDTH, h))
 	visible = true
-	var key: String = "%s|%s|%s|%s" % [rect, _lines, Pad.on, vow.shown()]
+	var key: String = "%s|%s|%s|%s|%s" % [rect, _lines, Pad.on, vow.shown(), run_said()]
 	for s: ItemStack in [_weapon] + _worn.values():
 		key += "|" + ("" if s == null else "%s %d %d %s" % [s.id, s.durability, s.tempered, said(p, s)])
 	if key != _seen:
@@ -80,6 +80,13 @@ static func worn_of(p: Player) -> Dictionary[StringName, ItemStack]:
 		if part <= Gear.PART_HAT or p.inventory.piece(part) != null:
 			out[Gear.PARTS[part]] = p.inventory.piece(part)
 	return out
+
+
+## Beside the title, while he is in a world he began in with empty hands (Afresh): which day it is. Said nowhere else.
+func run_said() -> String:
+	if vow.afresh.is_empty() or _who == null or _who.data == null or _who.data.progress == null:
+		return ""
+	return NamesKo.AFRESH_NOW.format({"n": _who.data.progress.day})
 
 
 ## The parts there is a place for, in PARTS' order.
@@ -216,6 +223,9 @@ func _draw() -> void:
 	_frame(rect.grow(-1), Hud.FRAME)
 	var at: Vector2i = rect.position + Vector2i(PAD, PAD)
 	UiText.draw(self, at, NamesKo.WORN_TITLE, UiText.GOLD)
+	var run: String = run_said()
+	if not run.is_empty():
+		UiText.draw(self, at + Vector2i(rect.size.x - 2 * PAD - InfoCard.RIM - UiText.width(run), 0), run, UiText.DIM)
 	draw_rect(Rect2(at.x, at.y + HEADER - 3, rect.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	at.y += HEADER
 	_piece(at, _weapon)

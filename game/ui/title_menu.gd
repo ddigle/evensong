@@ -113,6 +113,7 @@ var _relic_title: Label
 var _relic_text: Label
 var _mode_title: Label
 var _new_world_go: Button
+var _world_afresh: Label
 var _room_title: Label
 var _room_addresses: AddressBox
 var _room_error: Label
@@ -393,6 +394,14 @@ func _say(l: Label, text: String) -> void:
 	l.visible = not text.is_empty()
 
 
+## For the picked character, alone, who has beaten the saint somewhere (Afresh): that a new world may be begun with empty hands, and his record.
+func _afresh_offer() -> String:
+	if hosting or not SaveStore.exists(store.character_path(picked_character)):
+		return ""
+	var r: CharacterSave.Result = CharacterSave.load_from(store.character_path(picked_character))
+	return NamesKo.afresh_offer(r.character.vow.fewest) if r.ok() and Afresh.knows(r.character) else ""
+
+
 ## The arrows and a controller's cross go from button to button of `row`: left alone, Godot takes what lies nearest, which beside a list that
 ## scrolls was a row of the list, and 새 캐릭터 was never reached.
 static func _beside(row: Container) -> void:
@@ -503,6 +512,7 @@ func _build_new_world() -> Control:
 	_world_seed.text_submitted.connect(func(_t: String) -> void: create_world())
 	_typed_at_once(_world_seed)
 	box.add_child(_world_seed)
+	_world_afresh = _quiet_label(box, UiText.DIM)
 	_world_error = MenuTheme.label("", MenuTheme.ERROR_INK)
 	box.add_child(_world_error)
 	var row: HBoxContainer = HBoxContainer.new()
@@ -553,6 +563,7 @@ func show_screen(s: Screen) -> void:
 			_world_seed.text = ""
 			_world_error.text = ""
 			_new_world_go.text = "다음" if hosting else "만들고 시작"
+			_say(_world_afresh, _afresh_offer())
 			_world_name.grab_focus.call_deferred()
 	_focus_first.call_deferred(_screens[s])
 
