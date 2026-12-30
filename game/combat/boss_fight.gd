@@ -725,6 +725,12 @@ func on_emptied() -> void:
 	_quiet()
 
 
+## Whether tile `c` is floor of the room of one that sleeps on while people go by (wakes_within): nobody else comes up there till it wakes (Arena.kept_quiet).
+## Whoever passed met them there, and the fight with them woke it.
+func sleeps_at(c: Vector2i) -> bool:
+	return sim != null and sim.state == BossSim.State.SLEEP and wakes_within < INF and room.walk.has_point(c)
+
+
 ## It wakes (a living player came near it, wakes_within, or a blow landed): its max HP from the players on its map now.
 func wake(players: Array[Player]) -> void:
 	if sim == null or sim.state != BossSim.State.SLEEP:
