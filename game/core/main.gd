@@ -2375,6 +2375,8 @@ func step_folk() -> void:
 	folk.altar_at(world.data.altar_rect)
 	folk.first_day(_first_morning(), world.spawn_point(0), hello.waits)
 	var stand: Array[StringName] = world.village.standing_plots()
+	if visit != null and visit.turns_midday(day_clock.ticks, world_progress()):
+		hello.forget(visit.late)
 	_feast_wait -= 1
 	if _feast_wait < 0:
 		_feast_wait = 29

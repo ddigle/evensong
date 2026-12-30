@@ -19,6 +19,11 @@ extends RefCounted
 const IDS: Array[StringName] = [&"farmer", &"innkeeper", &"smith", &"miller"]
 ## PROVISIONAL: a villager speaks of what has long been there once in so many days, not all on the same.
 const OLD_DAYS: int = 3
+## PROVISIONAL (○ the lead; by count on recorded games): one of the day's requests comes at this tick of the day (`late`), a minute after the flock of midday
+## (NoonFlock), when so many ask for something; and what it may be for: things near at hand.
+const LATE_AT: int = 330 * 60
+const LATE_LEAST: int = 3
+const LATE_ITEMS: Array[StringName] = [&"log", &"planks", &"stone_a", &"torch", &"wild_buff", &"potion_healing", &"potion_buff"]
 const WHY_SERVED: String = "served today"
 ## Why a session's host refuses a HAND asked on another day than it is there.
 const WHY_OTHER_DAY: String = "asked on another day"
@@ -81,6 +86,9 @@ class Visit:
 	var world_seed: int = 0
 	## Played alone: a request is filled here and now.
 	var alone: bool = true
+	## The tick of the day (Main.step_folk): before midday one of them wants nothing yet (VillagerTalk.late). Without a clock it is past that.
+	var ticks: int = Config.DAY_TICKS
+	var late: StringName = &""
 	## The surface, for what the lines say stands in the village (null: as at the altar's tier, the altar at home).
 	var data: WorldData = null
 	## They dance tonight (Feast).
@@ -271,9 +279,22 @@ class Visit:
 		return NamesKo.villager_line(line)
 
 
-	## The request of `id` still open today, null for none (served, no progress).
+	## The clock stands at tick `now` of the day. Whether one of them has just thought of what it wants: once, as LATE_AT goes by (`late`: who).
+	func turns_midday(now: int, p: WorldProgress) -> bool:
+		var was: int = ticks
+		ticks = now
+		if was >= LATE_AT or now < LATE_AT or p == null:
+			return false
+		late = VillagerTalk.late(world_seed, p.day, p.day_tier)
+		return not late.is_empty() and not p.served.has(late)
+
+	## Whether `id` will ask for something today, and does not yet.
+	func waits(id: StringName, p: WorldProgress) -> bool:
+		return ticks < LATE_AT and p != null and not p.served.has(id) and id == VillagerTalk.late(world_seed, p.day, p.day_tier)
+
+	## The request of `id` still open today, null for none (served, not thought of yet, no progress).
 	func open_request(id: StringName, p: WorldProgress) -> Request:
-		if p == null or p.served.has(id):
+		if p == null or p.served.has(id) or waits(id, p):
 			return null
 		return VillagerTalk.request(id, world_seed, p.day, p.day_tier)
 
@@ -294,7 +315,7 @@ class Visit:
 	## The innkeeper's table tells what everybody wants today (VillageTales): as good as told by each himself.
 	func read_all(p: WorldProgress) -> void:
 		for id: StringName in IDS:
-			if p != null and VillagerTalk.lives(data, id):
+			if p != null and VillagerTalk.lives(data, id) and not waits(id, p):
 				_told[id] = p.day
 
 	## Whether bag `inv` has all that `id` asked for today and told of, and still waits for.
@@ -582,10 +603,7 @@ static func _begun_at(list: PackedStringArray, n: int) -> PackedStringArray:
 static func rows_at(id: StringName, tier: int) -> Array[Array]:
 	var out: Array[Array] = []
 	var rows: Array = Config.VILLAGER_REQUESTS.get(id, [])
-	var first: int = 99
-	for row: Array in rows:
-		var from: int = row[1]
-		first = mini(first, from)
+	var first: int = _asks_from(id)
 	for row: Array in rows:
 		var from: int = row[1]
 		if from <= maxi(tier, first):
@@ -621,6 +639,30 @@ static func _row_on(id: StringName, rows: Array[Array], turn: int, day: int, tie
 		if (r[0] == first) == (day == 1) and (day == 1 or not others.has(r)):
 			return r
 	return row
+
+
+## From LATE_LEAST who ask on a day on (the altar's tier `tier` as it began), one of them thinks of it at midday only (docs/design/life-first.md, "막히는 곳" 4,
+## ○; Visit.ticks): the others' are done within three minutes of the dawn. In turn, a day each, and never one that would keep him till the dusk: on nineteen
+## recorded games what was brought of LATE_ITEMS came within three minutes (three torches never did), meat in 3.6 at the middle and 7 at the most.
+## &"": nobody, all ask in the morning.
+static func late(world_seed: int, day: int, tier: int) -> StringName:
+	var some: Array[StringName] = IDS.filter(func(id: StringName) -> bool: return not rows_at(id, tier).is_empty() and _asks_from(id) <= tier)
+	if some.size() < LATE_LEAST:
+		return &""
+	for i: int in some.size():
+		var id: StringName = some[(day + i) % some.size()]
+		if LATE_ITEMS.has(request(id, world_seed, day, tier).item):
+			return id
+	return &""
+
+
+## The altar's tier `id` asks for something from: that of its first row.
+static func _asks_from(id: StringName) -> int:
+	var first: int = 99
+	for row: Array in Config.VILLAGER_REQUESTS.get(id, []):
+		var from: int = row[1]
+		first = mini(first, from)
+	return first
 
 
 static func _first_turn(id: StringName, world_seed: int) -> int:
