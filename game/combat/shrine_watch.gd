@@ -64,8 +64,7 @@ func step(a: Arena, players: Array[Player]) -> void:
 			for h: HereticSim in p.came:
 				h.keeper = false
 				a.stun_heretic(h, Config.WATCH_LOST_TICKS)
-			p.came.clear()
-			p.waiting.clear()
+			p.came.clear()  # whoever was still to come does not
 		elif not p.waiting.is_empty():
 			p.next_in -= 1
 			if p.next_in <= 0:

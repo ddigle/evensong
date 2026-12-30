@@ -4631,6 +4631,7 @@ func _note_broken(placeable: int) -> void:
 	if hud == null:
 		return
 	if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
+		hud.unsay(NamesKo.SHRINE_CRIES)
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
 		if _in_session() and player != null and player.data == world.data and FirstDeed.shrines_on(world.data) == 0:
 			_done_first(FirstDeed.SHRINES)

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films a small shrine of the surface and who keep it (ShrineWatch, ShrineWard): as it stands, as it cries, with three, two and one of them up while the player
-## strikes it, lured off and standing about it again, and broken over the last one's head. For list.txt: by day and by night.
-## Pictures: OUT/<time>_<alone | cries | three | two | one | back | broken>.png
+## strikes it, the last one back about it after he was lured off, and with none left; then another shrine broken with its three up, who stand stunned. For
+## list.txt: by day and by night. Pictures: OUT/<time>_<alone | cries | three | two | one | back | none | broken>.png
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -46,8 +46,18 @@ func _go() -> void:
 	p.teleport(_beside(a, s.centre_px(), 9.0 * Config.TILE))
 	await _shot("back", 6)
 	p.teleport(_beside(a, s.centre_px(), 1.4 * Config.TILE))
+	a.hit_heretic(_up(a)[0], 9999, p.get_instance_id())
 	await _wait(60)
-	_main.current_world().apply_edits(a.damage_ash_shrine(i, 1000))
+	a.damage_ash_shrine(i, 2)
+	await _shot("none", 4)
+	a.heretics.clear()
+	p.teleport(_beside(a, a.spread.sources[up[1]].centre_px(), 1.4 * Config.TILE))
+	await _wait(60)
+	a.damage_ash_shrine(up[1], 10)
+	while _up(a).size() < 3:
+		await _tick(p)
+	await _wait(60)
+	_main.current_world().apply_edits(a.damage_ash_shrine(up[1], 1000))
 	await _shot("broken", 40)
 	print("FILM %s done" % _time)
 	quit()
