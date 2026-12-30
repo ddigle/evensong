@@ -13,6 +13,7 @@ const FINE: int = ItemDB.Grade.FINE
 func run() -> Array[String]:
 	_check_counts()
 	_check_wanted()
+	_check_out_of()
 	_check_fill()
 	_check_words()
 	_check_file()
@@ -66,6 +67,22 @@ func _check_wanted() -> void:
 	var other: Loadout = l.copy()
 	other.went_down(bag_of({0: some(WATER, 1)}))
 	check(l.trips.size() == 1 and other.trips.size() == 2 and other.slot_of(HEAL) == 2, "a copy is its own")
+
+
+## Loadout.out_of: the healing potion he takes along as a rule, when he has none at all.
+func _check_out_of() -> void:
+	var none: Inventory = bag_of({3: some(&"stone_a", 5)})
+	var with: Inventory = bag_of({2: some(HEAL, 3, COMMON), 10: some(TORCH, 7), 11: some(&"potion_buff", 1, COMMON)})
+	var l: Loadout = Loadout.new()
+	check_eq(l.out_of(none), &"", "never went down: nothing is known of him")
+	l.went_down(with)
+	check_eq([l.out_of(none), l.out_of(bag_of({20: some(HEAL, 1, FINE)})), l.out_of(bag_of({1: some(&"potion_buff", 4, COMMON)}))], [HEAL, &"", HEAL], "none; one left, of any grade; another potion heals nobody")
+	for i: int in 2:
+		l.went_down(bag_of({10: some(TORCH, 7)}))
+	check_eq(l.out_of(none), &"", "twice of three times without: he takes none along")
+	l = Loadout.new()
+	l.went_down(bag_of({10: some(TORCH, 7), 11: some(&"potion_buff", 1, COMMON)}))
+	check_eq(l.out_of(none), &"", "torches and the like are not told of")
 
 
 ## All of `inv` and `chests` of what counts, by item and grade: what fill may not alter.

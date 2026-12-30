@@ -13,7 +13,7 @@ extends Node
 ##   light    the same with silver on and the rare armour in the bag (● R116); _on it just put on: the note, and 30 stamina enough for a dash
 ##   worn     the bag open, the worn gear beside it: a sword half gone, a silver armour of ice
 ##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
-##   door     before the dungeon's entrance with the same two: its prompt counts them too
+##   door     before the dungeon's entrance with the same two: its prompt counts them too; _bottle the potion he always takes along is not there
 ##   chest    the silver armour's row with most of its silver in a chest beside the anvil
 ##   stow     that chest open after the put-down key: the bag's silver went in beside its like, the hide and planks stayed
 ##   refill   that chest open with potions and torches in it, he back from the dungeon with one potion of his three: the header names the key; refilled  after it
@@ -44,7 +44,7 @@ extends Node
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
 ##            _held taken, the same card says what it asks; _row taken, the bench again: its own row says so;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _tomb that bench on the tomb's vow; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "door_bottle", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -250,14 +250,21 @@ func set_up() -> void:
 		"first":
 			p.inventory.add(&"ingot_silver", 10)
 			open_on(&"armor_t2")
-		"hint", "door":
+		"hint", "door", "door_bottle":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			p.inventory.armor.durability = 30
 			if what == "hint":
 				var anvil: Crafting.StationAt = Crafting.station_of_kind_near(main.current_world().data, p.sim_position, Crafting.ANVIL)
 				if anvil != null:
 					p.test_aim = Vector2(anvil.rect.get_center() * Config.TILE) - p.sim_position  # else the mouse's place on the screen says which bench
-			if what == "door":
+			if what == "door_bottle":
+				var had: Inventory = Inventory.new()
+				had.add(&"potion_healing", 3)
+				main.hud.chest.loadout.went_down(had)
+				for i: int in p.inventory.size():
+					if p.inventory.slots[i] != null and Potions.is_potion(p.inventory.slots[i].id):
+						p.inventory.slots[i] = null
+			if what.begins_with("door"):
 				var way: Rect2i = main.current_world().data.footprints(WorldData.PLACEABLE_ENTRANCE)[0]
 				p.teleport(Arena.spawn_feet(Vector2i(way.get_center().x, way.end.y)))
 				p.test_aim = Vector2(0, -Config.TILE)

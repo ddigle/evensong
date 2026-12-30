@@ -1449,10 +1449,13 @@ static func station_prompt(kind: StringName, repairs: int = 0) -> String:
 	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (to_mend(repairs) if kind == Crafting.ANVIL else "")
 
 
-## The way to map `to`. `repairs`: as station_prompt's, told before a dungeon: gear is mended up here (docs/design/gear.md, ○). It holds nobody back.
-static func way_prompt(to: int, repairs: int = 0) -> String:
+## The way to map `to`. `repairs`: as station_prompt's, told before a dungeon: gear is mended up here (docs/design/gear.md, ○). `bottle`: the healing potion he
+## takes along as a rule and has none of (Loadout.out_of; empty: he has), said in place of them: both would reach into the skill row. It holds nobody back.
+static func way_prompt(to: int, repairs: int = 0, bottle: StringName = &"") -> String:
 	if to == Config.MAP_SURFACE:
 		return "지상으로"
+	if not bottle.is_empty():
+		return "%s · %s 없음" % ["타락한 던전" if to == Config.MAP_DUNGEON2 else "던전으로", item(bottle)]
 	return ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로") + to_mend(repairs)
 
 
@@ -2206,6 +2209,7 @@ const SUIT_PLAIN: String = "소박한 다짐에 입을 철 한 벌"
 ## The coat of a set in the chest and what it alone does (COMPARE_STEADY, COMPARE_DASH: the cards' words); a broken one does nothing.
 const SUIT_COAT: String = "{coat}: {does}"
 const SUIT_DONE: String = "창고의 한 벌로 갈아입었습니다"
+const SUIT_DONE_LEFT: String = SUIT_DONE + " · 벗은 것은 이 창고에"  # where he took something off for it
 static func suit_coat(coat: ItemStack) -> String:
 	var name: String = item(Element.plain(coat.id))
 	if Gear.steady_piece(coat):

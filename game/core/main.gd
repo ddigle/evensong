@@ -1689,7 +1689,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			var to: int = WorldItems.portal_destination(d, cell)
 			if not worlds.has(to) or (not _in_session() and worlds[to].data == null):  # audit #51: in a session the host sends it on the way
 				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on (2-4b: a map it never got)
-			return PackedStringArray([f, NamesKo.way_prompt(to, Gear.to_repair(p.inventory))])
+			var dry: bool = Vow.number(hud.held_vow, "dry", p.class_id()) > 0  # he means to go without
+			return PackedStringArray([f, NamesKo.way_prompt(to, Gear.to_repair(p.inventory), &"" if dry else hud.chest.loadout.out_of(p.inventory))])
 		FKey.Does.SEALED:
 			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
 		FKey.Does.SHOP:
@@ -7791,7 +7792,7 @@ func _suited(off: Dictionary[int, StringName]) -> void:
 	hud.chest.suit.turned(off)
 	hud.quiet_wear()
 	hud.chest.queue_redraw()
-	hud.note(NamesKo.SUIT_DONE)
+	hud.note(NamesKo.SUIT_DONE_LEFT if off.values().any(func(id: StringName) -> bool: return not id.is_empty()) else NamesKo.SUIT_DONE)
 	print("EVENSONG_CHEST suit off=%s worn=%s" % [off.values(), Gear.describe_worn(player.inventory)])
 
 
