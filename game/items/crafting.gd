@@ -1006,22 +1006,35 @@ static func times_first(by: Recipe, i: Ingredient, inv: Inventory, chests: Array
 	return ceili(float(i.count - have_input(inv, i, chests)) / by.out_count)
 
 
-## How many things `inv` and `chests` lack for `r`: of an input that can be made here first (made_here), of what that is made of. By the counts alone: neither
+## How many things `inv` and `chests` lack for `i` of `r`: where it can be made here first (made_here), of what it is made of. By the counts alone: neither
 ## the class nor the room.
+static func _lacks_of(r: Recipe, i: Ingredient, inv: Inventory, chests: Array[WorldData.Chest]) -> int:
+	var short: int = maxi(i.count - have_input(inv, i, chests), 0)
+	var by: Recipe = made_here(r, i) if short > 0 else null
+	if by == null or not unlocked(by, inv):  # a friend gave him the bars, he never held the ore: not known yet
+		return short
+	return maxi(times_first(by, i, inv, chests) * by.inputs[0].count - have_input(inv, by.inputs[0], chests), 0)
+
+
+## Of all of `r`'s inputs.
 static func lacks(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> int:
 	chests = stores(r, chests)
 	var n: int = 0
-	for i: Ingredient in short_of(r, inv, chests):
-		var by: Recipe = made_here(r, i)
-		if by == null or not unlocked(by, inv):  # a friend gave him the bars, he never held the ore: not known yet
-			n += i.count - have_input(inv, i, chests)
-		else:
-			n += maxi(times_first(by, i, inv, chests) * by.inputs[0].count - have_input(inv, by.inputs[0], chests), 0)
+	for i: Ingredient in r.inputs:
+		n += _lacks_of(r, i, inv, chests)
 	return n
 
 
 static func enough(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> bool:
 	return lacks(r, inv, chests) == 0
+
+
+## What keeps `r` from being made: of short_of, not the bars there is ore enough for here. That is what he is told to go for.
+static func held_up_by(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> Array[Ingredient]:
+	if r == null or inv == null:
+		return []
+	chests = stores(r, chests)
+	return short_of(r, inv, chests).filter(func(i: Ingredient) -> bool: return _lacks_of(r, i, inv, chests) > 0)
 
 
 ## Whether `r`, which may be made now, would take what `other` (the recipe kept on the screen) then lacks.

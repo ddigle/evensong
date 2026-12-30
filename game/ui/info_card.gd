@@ -567,13 +567,14 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if not change.is_empty():
 		c.blocks.append(change)
 	var steps: Array[Crafting.Recipe] = Crafting.steps(r, class_id, inv, progress, surface, chests)
+	var held_up: Array[Crafting.Ingredient] = Crafting.held_up_by(r, inv, chests)
 	var block: Array = []
 	for one: Crafting.Ingredient in r.inputs:
 		var i: Crafting.Ingredient = Crafting.input_of(one, batch.times) if sums and batch != null else one
 		var have: int = Crafting.have_input(inv, i, chests)
 		if have == 0 and not steps.is_empty() and Crafting.made_here(r, one) != null:
 			continue  # all of it is made first: its line below says how many
-		var color: Color = UiText.INK if have >= i.count or not steps.is_empty() else BAD
+		var color: Color = BAD if have < i.count and held_up.has(one) else UiText.INK
 		var says: PackedStringArray = _material(inv, i, chests)
 		block.append([says[0], color])
 		if says.size() > 1:

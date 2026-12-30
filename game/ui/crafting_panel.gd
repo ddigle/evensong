@@ -546,7 +546,7 @@ static func short_of(r: Crafting.Recipe, for_class: String, inv: Inventory, worl
 		near: Array[WorldData.Chest] = []) -> Array[Crafting.Ingredient]:
 	if Crafting.refusal(r, for_class, inv, world, land, near) != Crafting.WHY_MISSING:
 		return []
-	return r.inputs.filter(func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inv, i, Crafting.stores(r, near)) < i.count)
+	return Crafting.held_up_by(r, inv, near)
 
 
 ## Row `i`'s inputs. With `short` (short_of) once more, over the row's dimming: those with how much there is of them.

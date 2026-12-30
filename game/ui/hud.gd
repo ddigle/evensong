@@ -1087,9 +1087,7 @@ func _pin_look() -> Vector2i:
 func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
 	if at != null and pin_chests.has(at):
 		return []
-	if _pin_full():
-		return []
-	var short: Array[Crafting.Ingredient] = Crafting.short_of(pinned, inventory, pin_chests)
+	var short: Array[Crafting.Ingredient] = Crafting.held_up_by(pinned, inventory, pin_chests)
 	return short + Crafting.ores_of(short, inventory, pin_chests)
 
 

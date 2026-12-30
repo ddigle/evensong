@@ -8,6 +8,7 @@ func run() -> Array[String]:
 	_check_as_by_hand()
 	_check_all_or_nothing()
 	_check_whose()
+	_check_told()
 	_check_cards()
 	_check_view()
 	await _check_main()
@@ -147,6 +148,34 @@ func _check_whose() -> void:
 		check(not Crafting.takes_from(bar, armor, "paladin", inv) and not Crafting.takes_from(sword, sword, "paladin", inv) and not Crafting.takes_from(sword, null, "paladin", inv), "nor its own bar, itself, or none")
 	var none: Inventory = bag_for(sword)
 	check(Crafting.lacks(Crafting.recipe(&"hat_t2"), none) > 0 and not Crafting.takes_from(sword, Crafting.recipe(&"hat_t2"), "paladin", none), "one short of silver loses nothing by the iron")
+
+
+## Ore enough and no planks: the planks alone are what he is sent for, by the card, the row and the line of the one kept.
+func _check_told() -> void:
+	var sword: Crafting.Recipe = Crafting.recipe(SWORD)
+	var bars: Crafting.Ingredient = sword.inputs[0]
+	var planks: Crafting.Ingredient = sword.inputs[1]
+	var inv: Inventory = bag_for(sword)
+	inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"planks"), 1)
+	var whence: Whence = Whence.new()
+	whence.class_id = "paladin"
+	for ore: int in [2, 1]:
+		var up: Array[Crafting.Ingredient] = [bars, planks]
+		if ore == 2:
+			up.remove_at(0)
+		check_eq(Crafting.held_up_by(sword, inv), up, "%d ore, no planks" % ore)
+		check_eq(CraftingPanel.short_of(sword, "paladin", inv), up, "%d ore: marked in the row" % ore)
+		var first: StringName = whence.needed(sword, inv).item
+		check(first == (&"ore_iron" if ore == 1 else &"log"), "%d ore: sent for %s" % [ore, first])
+		var line: String = NamesKo.pin_short(sword, inv)
+		check(line.contains(NamesKo.ingredient(planks)) and line.contains(NamesKo.ingredient(bars)) == (ore == 1), "%d ore: kept: %s" % [ore, line])
+		var red: Array[String] = []
+		for block: Array in InfoCard.of_recipe(sword, "paladin", inv, null).blocks:
+			for seg: Array in block:
+				if seg[1] == InfoCard.BAD and str(seg[0]).contains("/"):
+					red.append(str(seg[0]))
+		check_eq(red.size(), up.size(), "%d ore: in rust on the card: %s" % [ore, red])
+		inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"ore_iron"), 1)
 
 
 func _check_cards() -> void:

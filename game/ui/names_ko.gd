@@ -2242,10 +2242,8 @@ static func pin_takes(pinned: Crafting.Recipe) -> String:
 ## The recipe kept on the screen (Hud.pin_line): what is still short, or where it is made; the note when the last of it came.
 static func pin_short(r: Crafting.Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> String:
 	var parts: PackedStringArray = []
-	for i: Crafting.Ingredient in r.inputs:
-		var have: int = Crafting.have_input(inv, i, Crafting.stores(r, chests))
-		if have < i.count:
-			parts.append("%s %d/%d" % [ingredient(i), have, i.count])
+	for i: Crafting.Ingredient in Crafting.held_up_by(r, inv, chests):
+		parts.append("%s %d/%d" % [ingredient(i), Crafting.have_input(inv, i, Crafting.stores(r, chests)), i.count])
 	return " · ".join(parts)
 
 
