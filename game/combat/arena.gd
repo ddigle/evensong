@@ -3743,7 +3743,10 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			if dist <= h.num("charge_range_px") and h.cooldown == 0:
 				_start_attack(h, d)
 				return
-			_move_toward(h, t.sim_position)
+			if h.cooldown == 0 or dist > Config.HERETIC_ATTACK_RANGE_PX:
+				_move_toward(h, t.sim_position)
+			else:
+				_rest_beside(h, t)
 		HereticSim.PRIEST:
 			h.facing = RigData.facing_toward(h.pos, t.sim_position)
 			if h.cooldown > 0 and h.trick and not h.spent and _fallen_near(h) != null:
@@ -3770,8 +3773,11 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			var there: bool = h.pos.distance_to(side) <= heretic_speed(h) * Config.NET_TICK
 			# In a corridor its side is often in the wall: straight in then, or it would line up beside the opening and stay out.
 			var open: bool = Movement.can_stand(data, side) and Combat.line_clear(data, Combat.body_point(t.sim_position), Combat.body_point(side))
-			if (there or not open or not _move_toward(h, side)) and dist > h.num("charge_range_px"):
-				_move_toward(h, t.sim_position)
+			if there or not open or not _move_toward(h, side):
+				if dist > h.num("charge_range_px"):
+					_move_toward(h, t.sim_position)
+				else:
+					_rest_beside(h, t)
 			if not h.walking:
 				h.facing = RigData.facing_toward(h.pos, t.sim_position)
 		HereticSim.BLOATED:  # R75
@@ -3989,6 +3995,18 @@ func _back_off(h: HereticSim, t: Player) -> bool:
 	h.nearest_yet = had[2]
 	h.aside = had[3]
 	return false
+
+
+## One whose blow rests, near its target `t`: not on his very place (Config.HERETIC_REST_NEAR_PX), but where the knife would stand.
+func _rest_beside(h: HereticSim, t: Player) -> void:
+	h.facing = RigData.facing_toward(h.pos, t.sim_position)
+	if h.pos.distance_to(t.sim_position) >= Config.HERETIC_REST_NEAR_PX or _back_off(h, t):
+		return
+	for side: float in [1.0, -1.0] as Array[float]:  # a wall behind it: along that wall
+		var by: Vector2 = t.sim_position + Vector2(PlayerSim.facing_vector(h.facing)).orthogonal() * side * Config.HERETIC_ATTACK_RANGE_PX
+		if Movement.can_stand(data, by) and _move_toward(h, by):
+			h.facing = RigData.facing_toward(h.pos, t.sim_position)
+			return
 
 
 ## Named elites: one tick of the knife's leap back from its slash (it faces on; a wall and the light stop it).

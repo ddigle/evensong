@@ -69,7 +69,7 @@ var altar_hold: int = 0
 var respawn_wait_logged: bool = false
 ## Host (M13 review): its LEAVE request ran (SessionHost._leave): nothing of it runs any more; it is gone once its client disconnects.
 var leaving: bool = false
-## Host: the piece of this member's last repair while the one more blow on it may come (Hammer; null: none), that repair, and the host tick it was
+## Host: the piece of gear this member mended or made last while the one more blow on it may come (Hammer; null: none), its recipe, and the host tick it was
 ## done at (SessionHost._strike).
 var hot: ItemStack = null
 var hot_recipe: Crafting.Recipe = null

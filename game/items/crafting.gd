@@ -231,6 +231,8 @@ class Outcome:
 	var stored: int = 0
 	## A boss's call: the first payment, which has it stand up again (WorldProgress.pay_call).
 	var first: bool = false
+	## The very piece of gear made or mended (Hammer), null for anything else.
+	var piece: ItemStack = null
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -1072,6 +1074,7 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		o.item = target.id
 		o.count = 1
 		o.grade = target.grade
+		o.piece = target
 		return o
 	if r.enchants():
 		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
@@ -1086,8 +1089,12 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		o.count = 1
 		return o
 	o.stored = _take_inputs(r, inv, chests)
+	var had: Array[ItemStack] = Gear.all_of(inv)
 	var left: int = inv.add(r.output, r.out_count, r.out_grade)
 	assert(left == 0, "refusal() checked the room")
+	for s: ItemStack in inv.slots:
+		if s != null and s.max_durability() > 0 and not had.has(s):
+			o.piece = s
 	o.item = r.output
 	o.count = r.out_count
 	o.grade = r.out_grade

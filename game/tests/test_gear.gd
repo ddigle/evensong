@@ -1419,6 +1419,7 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				main.hud._note_texts.clear()
 				main.hud._note_until.clear()
 				main.player.inventory.add(&"ingot_silver", 10)
+				main.hud.crafting.hammer = null  # the first has cooled
 				main.craft_row(main.hud.crafting.selected)
 				check(main.player.inventory.count_of(&"armor_t2") == 2 and not main.hud._note_texts.has(said), "first: the second is no first")
 			"hint":

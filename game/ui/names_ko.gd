@@ -2073,6 +2073,9 @@ const NEVER_WEARS: String = "닳지 않음"
 ## (Short calls in the plain form on purpose, the smith's own voice; the card and the note speak as every other does.)
 const HAMMER_NOW: String = "한 번 더!"
 const HAMMER_MENDED: String = "놓쳐도 다 고쳐졌습니다."
+const HAMMER_MADE: String = "놓쳐도 다 만들어졌습니다."
+## On a new piece's card before it: one row, for a piece of gear leaves room for no more. What it gives the note says.
+const HAMMER_AFTER_MADE: String = "만든 뒤 밝을 때 한 번 더!"
 const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
 }
