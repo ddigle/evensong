@@ -36,8 +36,8 @@ ICONS = {
     "stone_block": "hand",
     "wild_healing": "hand", "wild_buff": "c45", "wild_poison": "b32", "herb_clump": "c28",
     "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "hand", "mushroom_ash": "world",
-    "stone_a": "world", "stone_b": "world", "stone_c": "world", "stone_mossy": "world", "stone_veined": "world",
-    "stone_mould": "world",
+    "stone_a": "world", "stone_b": "world", "stone_c": "hand", "stone_mossy": "world", "stone_veined": "world",
+    "stone_mould": "hand",
     "ore_copper": "hand", "ore_iron": "hand", "ore_silver": "d0",
     "torch": "piece", "holy_light": "b14",
     "potion_healing": "a24", "potion_buff": "hand", "potion_poison": "hand",
@@ -64,10 +64,22 @@ THREAT = {"boss_relic", "saint_relic"}
 
 # ---- palette: the north star's 37 colours and the colours of the fable gatherables (fable-surface item_*_f01), the set the ground
 # items on screen already use
+# The two stones that were drawn anew since (redrawn.py) give the colours they had: without them two dozen other icons come out changed.
+THEN = {
+    "item_stone_c_f01": (
+        "43332b 33211c 48392c 7d6a59 887b69 4f3d35 60514a 93836b 3a2d24 705d4c 807a73 a18e7e 4b413d 594a42 341c14 2a180f 473122 "
+        "4f3020 "),
+    "item_stone_mould_f01": (
+        "3d3931 514d49 353834 878578 cfe3bb a7b097 807a73 4d521d 887b69 797f80 5e5d5b e6e5f4 6f7171 b7b9ba 7d6a59 4b413d 989a96 "
+        "705d4c "),
+}
+
+
 def _palette():
     pal = [c for c, _ in Counter(Image.open(REF).convert("RGB").get_flattened_data()).most_common()]
     for p in sorted(FABLE.glob("item_*_f01.png")):
-        for c in Image.open(p).convert("RGBA").get_flattened_data():
+        then = [(*bytes.fromhex(c), 255) for c in THEN.get(p.stem, "").split()]
+        for c in then or Image.open(p).convert("RGBA").get_flattened_data():
             if c[3] and c[:3] not in pal:
                 pal.append(c[:3])
     return pal

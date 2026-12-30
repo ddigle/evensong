@@ -3,7 +3,7 @@ extends SceneTree
 ## the workbench, the anvil, the relic bench and the merchant's shop with a little of everything in the bag. For list.txt:
 ##   script|film.gd|--map=new --seed=8 --class=paladin
 ## (without --map=new the village a world of the menu gets). Pictures: OUT/first_<map>_<seed>_<class>_<what>.png
-## FILM lines: where the player stands, how far the altar, the merchant and whoever lives there are, in tiles.
+## A FILM line: the tiles the player, the altar and the merchant stand on, and how many people live there.
 const LATER: PackedInt32Array = [20, 240, 600]
 
 var _out: String = ""
@@ -37,7 +37,7 @@ func _go() -> void:
 	print("FILM %s at %s altar %s merchant %s folk %d" % [_name, main.player.sim_position / Config.TILE, d.altar_rect, shop, main.folk.views.size()])
 	var bag: Inventory = main.player.inventory
 	for it: Array in [[&"log", 12], [&"planks", 8], [&"stone_a", 9], [&"stone_c", 4], [&"stone_mould", 3], [&"ore_copper", 6], [&"ore_iron", 5], [&"ingot_copper", 2],
-			[&"wild_healing", 4], [&"mushroom_a", 3], [&"hide_worn", 2], [&"money", 40], [&"torch", 3], [&"boss_relic", 1]] as Array[Array]:
+			[&"wild_healing", 4], [&"mushroom_a", 3], [&"hide_worn", 2], [&"money", 40], [&"torch", 3], [&"boss_relic", 1], [&"saint_relic", 1]] as Array[Array]:
 		var id: StringName = it[0]
 		var n: int = it[1]
 		bag.add(id, n)

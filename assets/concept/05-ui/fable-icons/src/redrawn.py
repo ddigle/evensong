@@ -11,7 +11,8 @@ hide_fine's, with a bite out of one side and no hole (with one it is a stump); t
 star of the holy light (no cross: an upside down one is the saint's); the potions keep their herbs' colours, and each has a bottle and a stopper
 of its own: round, tall, three-cornered with a froth; the money is two coins with a rim and a bar of light, in plain grey, for the silver ingot is blue; the relic bench
 has the ivory cloth, the cup, the casket and the candle of the bench that stands in the world; the altar is seen from the side, a slab on a foot with a red cloth and
-three candles, with one arrow up or two; the flat stone is a round pebble. The two stones lie on the ground with the same picture (GROUND), as every stone does."""
+three candles, with one arrow up or two; the flat stone is a slab with one end up and a crack in it, as it lies
+in the world (04-env/hd2d-props). The two stones lie on the ground with the same picture (GROUND), as every stone does."""
 import shutil
 import sys
 from pathlib import Path
@@ -263,21 +264,21 @@ REDRAWN = {
 .kQQQQQQQkYYYk..
 .kkkkkkkkkkkkk..
 ................"""),
-    "stone_c": ({"k": "221e1c", "x": "33302f", "a": "474341", "b": "625c58", "c": "7f7871", "d": "a29a90", "e": "c4bcb0"}, """
+    "stone_c": ({"k": "2a211e", "a": "4a3d37", "b": "62544a", "c": "857667", "d": "9b8c7b", "e": "b9aa97"}, """
 ................
 ................
 ................
-................
-.....kkkkkk.....
-...kkddeeddkk...
-..kcdeedddddck..
-.kcddddcdddccbk.
-.kbccddddcccbbk.
-.kabbccccccbbak.
-..kaabbbbbbaak..
-...kkxaaaaxkk...
-.....kkkkkk.....
-................
+.........kkkkk..
+......kkkeeddk..
+...kkkeeedkddak.
+.kkeeeedddkcdak.
+.kbeedddddckdak.
+.kabbedddccdkak.
+.kbaabbedddccak.
+.kabbaabbddbkk..
+..kkabbaabbak...
+....kkabbaakk...
+......kkkkk.....
 ................
 ................"""),
     "stone_mould": ({"k": "26241f", "a": "3d3931", "b": "5e5d5b", "c": "7f7f7a", "d": "a1a0a0", "g": "5c7a4c", "l": "a9c795", "L": "d9f0c4"}, """
