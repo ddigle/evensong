@@ -281,7 +281,7 @@ func _check_session(role: NetSession.Role) -> void:
 	var panel: CraftingPanel = main.hud.crafting
 	main.open_crafting(at)
 	var row: int = panel.recipes.find(Crafting.recipe(REPAIR))
-	if not check(row >= 0 and panel.card().says(NamesKo.hammer_then()) and not panel.many, "%s: the repair's card tells of the blow; Shift makes one" % who):
+	if not check(row >= 0 and panel.card().says(NamesKo.hammer_then()), "%s: the repair's card tells of the blow" % who):
 		return
 	# Nothing but the repair is sent for a press that is no hit.
 	for t: int in [0, Config.HAMMER_GRACE_TICKS - 1, Config.HAMMER_GRACE_TICKS, Config.HAMMER_FROM_TICKS - 1, Config.HAMMER_UNTIL_TICKS, Config.HAMMER_TICKS + 1]:
@@ -347,6 +347,7 @@ func _check_session(role: NetSession.Role) -> void:
 	_run(main, m, role)
 	check_eq(main.hud.refused_now().is_empty(), false, "%s: and it is told why" % who)
 	_check_made(main, m, s, role, who)
+	_check_many(main, m, s, role, who)
 	main.net.role = NetSession.Role.OFFLINE
 	main.get_parent().remove_child(main)
 	main.free()
@@ -395,6 +396,43 @@ func _check_made(main: Main, m: NetMember, s: NetSession, role: NetSession.Role,
 			check_eq(bag.count_of(id), {"made": 1, "again": 2, "made late": 1, "refused": 1}.get(how, 0), "%s, %s %s: what the host made" % [who, id, how])
 			_wait(main, s, Config.HAMMER_REST_TICKS)
 			check_eq(said.call(), int(how.begins_with("made")), "%s, %s %s: once" % [who, id, how])
+
+
+## Shift with the click in a session: as many are asked for as it would make now, of what is made in numbers; never another than it goes on to alone.
+func _check_many(main: Main, m: NetMember, s: NetSession, role: NetSession.Role, who: String) -> void:
+	var bag: Inventory = m.player.inventory
+	var panel: CraftingPanel = main.hud.crafting
+	for row: Array in [[&"ingot_iron", 1, 1], [&"ingot_iron", 3, 3], [&"ingot_iron", 7, Config.CRAFT_MANY], [&"sword_t1", 3, 1], [&"ingot_iron", 0, 0]]:
+		var id: StringName = row[0]
+		var enough: int = row[1]
+		var makes: int = row[2]
+		var r: Crafting.Recipe = Crafting.recipe(id)
+		bag.clear()
+		for i: Crafting.Ingredient in r.inputs:
+			bag.add(i.item, enough * i.count)
+		_answer(main, m, role)
+		panel.refresh()
+		panel.selected = panel.recipes.find(r)
+		check_eq(Crafting.makes_many(r) and panel.card().says(NamesKo.hint("craft_many")) or panel.card().says(NamesKo.hint("craft_or_many")), makes > 0 and id != &"sword_t1", "%s, %s: the card tells of it" % [who, row])
+		main.craft_many(panel.selected)
+		check_eq([_run(main, m, role), bag.count_of(id), main.player.inventory.count_of(id)], [maxi(makes, 1), makes * r.out_count, makes * r.out_count], "%s, %s: asked for, made, in his bag" % [who, row])
+		main.hud.clear_refusal()
+		_wait(main, s, Config.HAMMER_REST_TICKS)
+	# What another took out meanwhile is not made, and nothing else for it.
+	var iron: Crafting.Recipe = Crafting.recipe(&"ingot_iron")
+	bag.clear()
+	for i: Crafting.Ingredient in iron.inputs:
+		bag.add(i.item, 5 * i.count)
+	_answer(main, m, role)
+	panel.refresh()
+	main.craft_many(panel.recipes.find(iron))
+	var sent: int = main.net.local_ops.size()
+	bag.clear()
+	for i: Crafting.Ingredient in iron.inputs:
+		bag.add(i.item, 2 * i.count)
+	check_eq(sent, Config.CRAFT_MANY, "setup: %s: five asked for" % who)
+	_run(main, m, role)
+	check_eq(bag.count_of(&"ingot_iron"), 2 * iron.out_count, "%s: two were left to make" % who)
 
 
 ## What waits here goes out (NetSession.request_made) and the host runs it; a guest's bag is then what the host sends. How many requests went.

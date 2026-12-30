@@ -1019,6 +1019,18 @@ func _check_client_crafts() -> void:
 	check(hm(r, far).refused(Crafting.WHY_NO_STATION) == 1 and far.s.local.player.inventory.count_of(&"wild_healing") == 2,
 		"the client 9 tiles off: no station, its herbs stay")
 	check_prediction("craft / herbalist", c)
+	# A Shift+click's (Main.craft_many): asked for all at once, they go out no faster than the host takes them, and it makes each.
+	var link: int = 6
+	r.delay = link
+	give(hm(r, c), &"wild_healing", 2 * Config.CRAFT_MANY)
+	_tick(r, link + 2)
+	for i: int in Config.CRAFT_MANY:
+		c.s.queue_op(Main.craft_request(Crafting.index_of(&"potion_healing_common")))
+	for i: int in 2 * link + (Config.CRAFT_MANY - 1) * Config.NET_OP_INTERVAL_TICKS + 2:
+		c.s.local_budget = mini(c.s.local_budget + 1, NetMember.OP_BUDGET_MAX)  # as NetSession's own tick, which the rig does not run
+		_tick(r)
+	check(c.s.local.player.inventory.count_of(&"potion_healing", ItemDB.Grade.COMMON) == Config.CRAFT_MANY * Crafting.recipe(&"potion_healing_common").out_count
+		and hm(r, c).refused("rate") == 0 and c.s.local_ops.is_empty(), "five at once: all made, none refused (%s, %d wait)" % [hm(r, c).ops_refused, c.s.local_ops.size()])
 	_free_rig(r)
 
 

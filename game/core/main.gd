@@ -6431,7 +6431,6 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
-	hud.crafting.many = not _in_session()
 	hud.crafting.shared = _in_session()
 	if world_progress() != null:
 		world_progress().keep_tomb(worlds[Config.MAP_DUNGEON2].data if worlds.has(Config.MAP_DUNGEON2) and not _in_session() else null)
@@ -6457,13 +6456,17 @@ const PIN_LOOK_TICKS: int = 30
 
 ## Shift with the click (or the key) that makes row `i`: the same up to Config.CRAFT_MANY times, till something is short, the bag is full,
 ## or it would go on with finer materials than the first took (Crafting.exact_inputs): that takes another press.
-## What is made one at a time (Crafting.makes_many), and everything in a session: once.
+## What is made one at a time (Crafting.makes_many): once. In a session as many are asked for as it would be now (Crafting.batch), one after the other as fast as
+## the host takes them (NetSession.take_local_token): it makes each only if it still can.
 func craft_many(i: int) -> void:
 	if not crafting_open() or i < 0 or i >= hud.crafting.recipes.size():
 		return
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
 	var exact: bool = Crafting.exact_inputs(player.inventory, r, hud.crafting.chests)
+	var asks: int = Crafting.batch(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).times if _in_session() else 0
 	craft_row(i)
+	for n: int in asks - 1:
+		net.queue_op(craft_request(Crafting.index_of(r.id)))
 	if _in_session() or not Crafting.makes_many(r):
 		return
 	for n: int in Config.CRAFT_MANY - 1:
