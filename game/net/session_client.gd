@@ -347,6 +347,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	data.ash_centres = _ash_centres
 	host_generator_hash = w.generator_md5.hex_encode()
 	generator_match = s.generator_hash == host_generator_hash
+	QuietRooms.marks(data.world_seed, DungeonSet.under(data).sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)  # now, unseen: a moment's work (DayMark.asked)
 	for info: NetProtocol.PlayerInfo in w.players:
 		var m: NetMember = _member_of(info)
 		_came_in(m, info.state)
@@ -794,12 +795,40 @@ func _take_inventory_message(payload: PackedByteArray) -> void:
 	for q: NetProtocol.InputFrame in s.local_ops:
 		if q.op == NetProtocol.Op.SELECT:
 			selected = q.slot
+	var had: Dictionary[StringName, int] = _bottles_held()
 	take_inventory(mine, inv, selected)
+	_count_bottles(had)
 	for asked: NetProtocol.InputFrame in swaps.keys():
 		if asked.seq <= inv.ack:
 			swaps.erase(asked)
 	if leaving and leave_seq > 0 and inv.ack >= leave_seq:
 		_end_leave("confirmed")  # M13 review: the host ran the LEAVE frame (and every request before it): this is the character
+
+
+## The bottles and dishes the own player began to drink, throw or pour and has not been told the end of: [which, till what tick the host's bag may still
+## say so], the oldest first. A slow line has the next begun before the last is answered.
+var _bottles: Array[Array] = []
+
+
+## How many of each he holds, before the host's bag is taken over.
+func _bottles_held() -> Dictionary[StringName, int]:
+	_bottles = _bottles.filter(func(b: Array) -> bool: return b[1] >= s.tick)
+	var out: Dictionary[StringName, int] = {}
+	for b: Array in _bottles:
+		var id: StringName = b[0]
+		out[id] = s.local.player.inventory.count_of(id)
+	return out
+
+
+## He held `had` before this message: as many fewer, as many has he used (Player.bottles_used, what a vow asks). A use the host refused takes none.
+func _count_bottles(had: Dictionary[StringName, int]) -> void:
+	for id: StringName in had:
+		for n: int in had[id] - s.local.player.inventory.count_of(id):
+			var at: int = _bottles.find_custom(func(b: Array) -> bool: return b[0] == id)
+			if at < 0:
+				break
+			_bottles.remove_at(at)
+			s.local.player.bottles_used += 1
 
 
 ## Whether SWAP or STOW request `f` was sent and is not answered yet (NetSession.swap_waits).
@@ -982,6 +1011,8 @@ func tick(action: NetBot.Action) -> void:
 		s.request_ticks = 3
 	if f.anim >= 0 and prediction.sim.action == f.anim and prediction.sim.action_tick == 0:
 		me.action_item = f.item
+		if Potions.is_drink(f.item) or Purify.is_holy_water(f.item):
+			_bottles.append([f.item, s.tick + PlayerSim.action_ticks(f.anim) + Config.NET_SWAP_WAIT_TICKS])
 		_cut_skill = f.skill if frame != null else &""
 		_cut_slot = f.skill_slot
 		_cut_anim = f.anim

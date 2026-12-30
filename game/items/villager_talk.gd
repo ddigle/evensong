@@ -192,6 +192,12 @@ class Visit:
 	func asks(id: StringName, r: Request) -> String:
 		return NamesKo.villager_ask(id, r.item, r.count, r.reward, mark)
 
+	## Whether somebody told of a crystal today, served since or not.
+	func told_crystal(p: WorldProgress) -> bool:
+		return p != null and IDS.any(func(id: StringName) -> bool:
+			var r: Request = VillagerTalk.request(id, world_seed, p.day, p.day_tier) if told(id, p) else null
+			return r != null and Element.CRYSTALS.has(r.item))
+
 	## Whether `id` told its request today.
 	func told(id: StringName, p: WorldProgress) -> bool:
 		return p != null and _told.get(id, 0) == p.day

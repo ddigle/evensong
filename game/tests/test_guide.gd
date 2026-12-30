@@ -459,18 +459,98 @@ func _check_leader_met(main: Main) -> void:
 	p.inventory.add(&"potion_healing", Main.LEADER_POTIONS)
 	main._watch_leader()
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.hold_out(&"potion_healing")]), "up again: what he went in without")
-	for lack: StringName in [&"potion_healing", &"armor_t1", &"armor_t1", &""] as Array[StringName]:
+	for lack: Array in [[&"potion_healing", ""], [&"armor_t1", NamesKo.hold_out(Main.LACK_DODGE)], [&"armor_t1", NamesKo.LACKS_ARMOR], [&"armor_t1", ""], [&"", ""]]:
 		var had: int = main.hud._note_texts.size()
-		main._leader_lack = lack
+		main._leader_lack = lack[0]
 		main._leader_fell = true
 		main._watch_leader()
-		check_eq(main.hud._note_texts.size() - had, 1 if had == 1 and lack == &"armor_t1" else 0, "each once ('%s')" % lack)
-	check_eq(main.hud._note_texts[0], NamesKo.LACKS_ARMOR, "the armour, with the potions in the bag then")
+		var said: String = main.hud._note_texts[0] if main.hud._note_texts.size() > had else ""
+		check_eq(said, lack[1], "each once ('%s'), to get out of the signs before any armour" % lack[0])
+	clear_notes(main)
+	main._leader_told.clear()
+	main.first_dodge.knows = true
+	main._leader_lack = &""
+	main._leader_fell = true
+	main._watch_leader()
+	check(main.hud._note_texts.is_empty(), "who got out of one is not told to")
+	main.first_dodge = FirstDodge.new()
 	clear_notes(main)
 	for i: int in p.inventory.size():
 		if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == &"potion_healing":
 			p.inventory.slots[i] = null
 	main.current_map = map
+
+
+## A sign of the leader's under him: a word over his own head while it lies there, again with the next one, till he dashes out of one or has seen it a while.
+func _check_first_dodge(main: Main) -> void:
+	var p: Player = main.player
+	var stood: Vector2 = p.sim_position
+	var map: int = main.current_map
+	var f: BossFight = main.boss_fight()
+	var b: BossSim = f.sim
+	var was: Array = [b.state, b.state_ticks, b.attack, b.pos, b.phase]
+	main.current_map = Config.MAP_DUNGEON
+	var here: Vector2 = f.room.floor_px().get_center()
+	var under: Vector2 = here + Vector2(0, 24)
+	var beside: Vector2 = here + Vector2(0, -90)
+	b.pos = here
+	for attack: int in BossSim.LEADER_ATTACKS:
+		var kind: String = BossSim.ATTACK_NAMES[attack]
+		main.first_dodge = FirstDodge.new()
+		p.sim_position = under
+		main._watch_leader()
+		check(not _word_over(p), "%s: nothing yet, no word" % kind)
+		f.begin_attack(attack, p, [p])
+		p.sim_position = beside
+		main._watch_leader()
+		check(not _word_over(p), "%s: beside it, no word" % kind)
+		p.sim_position = under
+		main._watch_leader()
+		check(_word_over(p) and p.head_name.text == NamesKo.get_out() and not p.head_name.text.contains("{"), "%s: under it, the word" % kind)
+		p.sim_position = beside
+		main._watch_leader()
+		check(not _word_over(p) and not main.first_dodge.knows, "%s: walked out of it, the word goes, but he may not know how" % kind)
+		p.sim_position = under
+		main._watch_leader()
+		check(_word_over(p), "%s: under one again, again" % kind)
+		b.state = BossSim.State.CHASE
+		f.circles.clear()
+		p.sim_position = beside
+		main._watch_leader()
+		check(_word_over(p), "%s: it landed on him, it stays" % kind)
+		for i: int in FirstDodge.SHOWN_TICKS:
+			main._watch_leader()
+		p.sim_position = under
+		f.begin_attack(attack, p, [p])
+		main._watch_leader()
+		check(not _word_over(p), "%s: seen for a while, no more" % kind)
+		p.vitals.dash_ticks = Config.DASH_TICKS
+		main._watch_leader()
+		check(main.first_dodge.knows, "%s: a dash later on counts too" % kind)
+		p.vitals.dash_ticks = 0
+		main.first_dodge = FirstDodge.new()
+		main._watch_leader()
+		p.vitals.dash_ticks = Config.DASH_TICKS
+		main._watch_leader()
+		p.vitals.dash_ticks = 0
+		main._watch_leader()
+		check(main.first_dodge.knows and not _word_over(p), "%s: he dashed, he knows" % kind)
+		f.circles.clear()
+		b.state = BossSim.State.CHASE
+	check(UiText.width(NamesKo.hold_out(Main.LACK_DODGE)) <= VIEW.x - 8, "the note fits")
+	b.state = was[0]
+	b.state_ticks = was[1]
+	b.attack = was[2]
+	b.pos = was[3]
+	b.phase = was[4]
+	p.sim_position = stood
+	main.first_dodge = FirstDodge.new()
+	main._watch_leader()
+	main.current_map = map
+
+
+static func _word_over(p: Player) -> bool:
+	return p.head_name != null and p.head_name.visible
 
 
 # --- main.tscn ---------------------------------------------------------------------------------------------------------------------
@@ -618,6 +698,7 @@ func _check_next_step_line(main: Main) -> void:
 	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_weapon(Main.weapon_wanted(main.player.inventory, main.player.class_id()))]),
 		"an anvil put down: a better weapon, in the dungeon too")
 	_check_leader_met(main)
+	_check_first_dodge(main)
 	# loop 12-23: the leader's relic on the ground (the bag was full) is said once, and stays the line until it is taken up.
 	clear_notes(main)
 	var full: Inventory = main.player.inventory

@@ -28,6 +28,8 @@ func run() -> Array[String]:
 	await _check_poison_kill()
 	await _check_heal_and_buff()
 	await _check_drink_under_a_hat()
+	await _check_guest_eats()
+	await _check_slow_line()
 	await _check_client_crafts()
 	await _check_late_join_effects()
 	await _check_four_potions()
@@ -788,6 +790,7 @@ func _check_poison_kill() -> void:
 	check(m.combat_count("hits") == 0 and m.combat_count("poison_hits") >= 2,
 		"its poison ticks count as poison hits, not weapon hits (M6-fix: %d / %d)" % [m.combat_count("hits"), m.combat_count("poison_hits")])
 	check_eq(m.combat_count("throws"), 2, "two throws on the host")
+	check_eq([m.player.bottles_used, c.s.local.player.bottles_used], [2, 2], "and two bottles used, by the guest's own count too")
 	check_eq(c.s.local.player.inventory.count_of(&"potion_poison"), 1, "the client's inventory: one potion left")
 	check(flask_ticks > 10 and flask_mismatch == 0, "every tick a bottle flew on the host (%d), the client's track had it at the host's point (%d off)" % [
 		flask_ticks, flask_mismatch])
@@ -844,6 +847,7 @@ func _check_heal_and_buff() -> void:
 	_tick(r, 8)
 	check(m.player.vitals.buffed() and m.player.vitals.buff_pct == Config.BUFF_SPEED_PCT[ItemDB.Grade.FINE],
 		"the paladin is buffed (%d %%)" % m.player.vitals.buff_pct)
+	check_eq([hp.bottles_used, m.player.bottles_used, c.s.local.player.bottles_used], [2, 0, 0], "bottles used: the thrower's two, none of whom they broke on")
 	check(effects_close(c.s.client.prediction.sim.vit, m.player.vitals, 6), "the client's prediction has the host's buff (%s / host %s)" % [
 		c.s.client.prediction.sim.vit.describe(), m.player.vitals.describe()])
 	var on_c2: NetMember = c2.s.members[m.slot]
@@ -921,6 +925,57 @@ func _check_drink_under_a_hat() -> void:
 		check_eq(m.player.vitals.hp > hurt, not hat.is_empty(), "'%s': the potion heals after it" % hat)
 		check_eq(c.s.client.prediction.sim.vit.hp, m.player.vitals.hp, "'%s': the guest's HP is the host's" % hat)
 		check_eq(mine.inventory.count_of(&"potion_healing"), 1 if hat.is_empty() else 0, "'%s': and its bag" % hat)
+		give(m, ItemDB.MONEY, 1)  # the bag is sent for another thing, soon after
+		_tick(r, 6)
+		check(mine.inventory.count_of(ItemDB.MONEY) == 1, "'%s': setup: the bag has come again" % hat)
+		check_eq([m.player.bottles_used, mine.bottles_used], [0, 0] if hat.is_empty() else [1, 1], "'%s': and the bottles each has counted: one broken off is none" % hat)
+		_free_rig(r)
+
+
+## A dish is counted as a bottle is, a second one he may not eat yet is not.
+func _check_guest_eats() -> void:
+	var r: Rig = _rig(HERB, false, {"paladin": 40})
+	await await_frames(1)
+	var c: Client = _join(r, 101, "paladin", Arena.spawn_feet(south_of_altar(r, 3)), false)
+	var m: NetMember = hm(r, c)
+	give(m, Meal.SOUP, 2)
+	_tick(r, 8)
+	var mine: Player = c.s.local.player
+	var slot: int = slot_of(mine.inventory, Meal.SOUP)
+	m.player.inventory.select(slot)
+	mine.inventory.select(slot)
+	for left: int in [1, 1] as Array[int]:
+		press(r, null, c, click_at(mine.sim_position + Vector2(0, 16)))
+		_tick(r, PlayerSim.action_ticks(Config.DRINK_ANIM) + 12)
+		check_eq([mine.inventory.count_of(Meal.SOUP), m.player.bottles_used, mine.bottles_used], [left, 1, 1], "one soup eaten, by both counts")
+	_free_rig(r)
+
+
+## On a slow line (20 ticks each way) the next bottle is begun before the bag tells of the last: each is counted, two of one kind and two kinds.
+func _check_slow_line() -> void:
+	for ids: Array in [[&"potion_healing", &"potion_healing"], [&"potion_healing", &"potion_buff"]]:
+		var r: Rig = _rig(HERB, false, {"paladin": 20})
+		await await_frames(1)
+		var c: Client = _join(r, 101, "paladin", Arena.spawn_feet(south_of_altar(r, 3)), false)
+		var m: NetMember = hm(r, c)
+		give(m, &"potion_healing", 2)
+		give(m, &"potion_buff", 1)
+		_tick(r, 8)
+		r.delay = 20
+		_tick(r, 60)
+		var mine: Player = c.s.local.player
+		var overlapped: int = 0
+		for id: StringName in ids:
+			press(r, null, c, _select(slot_of(mine.inventory, id)))
+			for i: int in PlayerSim.action_ticks(Config.DRINK_ANIM) + 1:
+				press(r, null, c, click_at(mine.sim_position + Vector2(0, 16)))
+				overlapped = maxi(overlapped, c.s.client._bottles.size())
+				if c.s.client.prediction.sim.action == Config.DRINK_ANIM and c.s.client.prediction.sim.action_tick < 2:
+					break
+			tick_until(r, func() -> bool: return c.s.client.prediction.sim.action < 0, 90)
+		_tick(r, 120)
+		check(overlapped == 2 and c.s.client._bottles.is_empty(), "%s: setup: the second begun while the first was still waited for (%d)" % [ids, overlapped])
+		check_eq([m.player.bottles_used, mine.bottles_used], [2, 2], "%s: both counted, there and here" % [ids])
 		_free_rig(r)
 
 

@@ -294,7 +294,8 @@ var _snd_dash: bool = false  ## and one that slips past a foe (Thief): it sounds
 var _near_missed: bool = false
 ## Blows that landed and HP an oath kept, since they came to this world (FightRecord).
 var blows_taken: int = 0
-## Bottles drunk, thrown and poured and dishes eaten, the same way (offline Main's: Vow).
+## Bottles drunk, thrown and poured and dishes eaten, the same way (Vow): by who runs him, offline Main or the host; a guest's machine counts its own
+## player's as they leave the bag the host sends (SessionClient._count_bottles).
 var bottles_used: int = 0
 var ward_saved: int = 0
 var _snd_channel: bool = false
@@ -1197,15 +1198,15 @@ func _process(_delta: float) -> void:
 	update_draw(Engine.get_physics_interpolation_fraction())
 
 
-## R84: this (another) player's name over its head, shown when `near` (HeadName).
-func show_head_name(name_text: String, near: bool) -> void:
+## R84: this (another) player's name over its head, shown when `near` (HeadName). Over the one at this machine: a word to him, in its own `ink`, whole.
+func show_head_name(name_text: String, near: bool, ink: Color = UiText.INK) -> void:
 	if head_name == null:
 		if name_text.is_empty() or not near:
 			return
 		head_name = HeadName.new()
 		head_name.rest_on(not effect_marks.shown.is_empty(), carrying_altar, prayer_mark.kind != PrayerMark.Kind.NONE)
 		add_child(head_name)
-	head_name.show_name(name_text, near)
+	head_name.show_name(name_text, near, ink)
 
 
 ## Start of a simulation tick (every physics tick, before anything steps this player; code that
