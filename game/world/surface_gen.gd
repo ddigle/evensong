@@ -503,6 +503,8 @@ static func ash_zones_of(data: WorldData) -> Array[Vector3i]:
 ## harmless, for a world that spread has its shrines, and each feeds the same zone by either (the file keeps it too: WorldSave.apply_spread).
 static func _made_again(data: WorldData) -> WorldData:
 	var village: int = Village.kind_of(data)
+	if village == Village.Kind.RIVER:  # younger than that rule: no world with it was made by the one before
+		return generate(data.world_seed, data.size, village)
 	var before: WorldData = generate(data.world_seed, data.size, village, true)
 	for z: Vector3i in before.ash_centres:
 		if Village.near(data, Vector2i(z.x, z.y), VILLAGE_ASH_MARGIN):

@@ -253,7 +253,8 @@ func _row(j: Job) -> bool:
 		var born: float = _birth(c, j.first)
 		var grown: Array[Vector3i] = []
 		var healed: float = FieldPlants.bloom(view.data, c, j.village, j.light) if _fine else 0.0
-		if _fine and trunk >= 0.0 and may_grow(view.data, c) and not FieldPlants.crowds(view.data, c):
+		var free: bool = _fine and trunk >= 0.0 and not FieldPlants.crowds(view.data, c)
+		if free and may_grow(view.data, c):
 			for e: Vector3i in FieldPlants.on(c, trunk, healed):
 				j.grown += 1
 				_add_clump(j, e.x, ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z)), born)
@@ -274,7 +275,8 @@ func _row(j: Job) -> bool:
 		if stands and not Walls.is_built(view.data, c + Vector2i.UP):  # under a wall's face (Walls3D.foot_of) nothing shows
 			var size: Vector2 = s.texture.get_size()
 			if _fine:
-				_add_clump(j, FieldPlants.instead(_kinds[s.texture], c, trunk, healed), ground.rest(s.position + size * Vector2(0.5, 1.0)), born)
+				if free:
+					_add_clump(j, FieldPlants.instead(_kinds[s.texture], c, trunk, healed), ground.rest(s.position + size * Vector2(0.5, 1.0)), born)
 				continue
 			j.add(Vector3(size.x, size.y / MapCam.now.rise, CELL) * Ground3D.PX, ground.rest(s.position + size * Vector2(0.5, 1.0)),
 				Color(_kinds[s.texture] * CELL, born, size.x, size.y))
@@ -301,7 +303,7 @@ func _row(j: Job) -> bool:
 
 static func _add_clump(j: Job, e: int, foot: Vector3, born: float) -> void:
 	var at: Rect2i = FieldPlants.cell_of(e)
-	j.add(Vector3(at.size.x, at.size.y / MapCam.now.rise, 1.0) * FieldPlants.DOT, foot, Color(at.position.x, born, at.size.x, at.size.y))
+	j.add(Vector3(at.size.x * FieldPlants.DOT, at.size.y * FieldPlants.DOT / MapCam.now.rise, 1.0), foot, Color(at.position.x, born, at.size.x, at.size.y))
 
 
 ## When what stands on tile `c` comes up (_clock), 0 for what was there all along. `first`: its square was not shown before, or changed unseen.
