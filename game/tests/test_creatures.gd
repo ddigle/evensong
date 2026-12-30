@@ -235,13 +235,18 @@ static func _cells_of(k: StringName) -> Array[Image]:
 	return out
 
 
+## The rules' kinds, and after them the one there are only pictures of.
+static func _pictures() -> Array:
+	return Config.CREATURES.keys() + [CreatureView.FAWN]
+
+
 ## 2-3: the sheets' layout (one row of four standing cells, three walk rows of six, feet on the bottom row, west = east mirrored, every walk
 ## frame unlike the next), CreatureView reads it, and the kinds stand at the body's scale: the hare and the owl shorter than it,
 ## the deer and the stag taller, the stag the tallest. The hit boxes (Config.CREATURES) follow these pictures.
 func _check_sheets() -> void:
-	check_eq(CreatureView.CELLS.keys(), Config.CREATURES.keys(), "a cell for every kind, in the table's order")
-	check_eq(CreatureView.ROTATIONS.keys(), Config.CREATURES.keys(), "a rotations sheet for every kind")
-	check_eq(CreatureView.WALKS.keys(), Config.CREATURES.keys(), "a walk sheet for every kind")
+	check_eq(CreatureView.CELLS.keys(), _pictures(), "a cell for every kind, in the table's order")
+	check_eq(CreatureView.ROTATIONS.keys(), _pictures(), "a rotations sheet for every kind")
+	check_eq(CreatureView.WALKS.keys(), _pictures(), "a walk sheet for every kind")
 	check_eq(CreatureSim.WALK_FRAMES, 6, "six walk frames a direction")
 	check_eq(CreatureView.ROTATION_CELLS, 4, "four standing cells: south, east, north, west")
 	for k: StringName in SHEET_CELLS:
@@ -371,9 +376,9 @@ static func _same_body(stand: Image, part: Rect2i, img: Image) -> float:
 ## bar; idle frame 0 is the standing picture. The rare kinds' glow sheets match their sheets' size, glow in every walk and run frame and are
 ## opaque only on px drawn in that very colour; the prey has none.
 func _check_moves() -> void:
-	check_eq(CreatureView.RUNS.keys(), Config.CREATURES.keys(), "a run sheet for every kind")
-	check_eq(CreatureView.IDLES.keys(), Config.CREATURES.keys(), "an idle sheet for every kind")
-	check_eq(CreatureView.IDLE_PLAY.keys(), Config.CREATURES.keys(), "an idle order for every kind")
+	check_eq(CreatureView.RUNS.keys(), _pictures(), "a run sheet for every kind")
+	check_eq(CreatureView.IDLES.keys(), _pictures(), "an idle sheet for every kind")
+	check_eq(CreatureView.IDLE_PLAY.keys(), _pictures(), "an idle order for every kind")
 	for k: StringName in SHEET_CELLS:
 		var cell: Vector2i = SHEET_CELLS[k]
 		var stands: Image = LightGen.to_rgba8(CreatureView.ROTATIONS[k].get_image())

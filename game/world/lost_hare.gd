@@ -222,6 +222,11 @@ func below(parent: Node2D, data: WorldData, feet: Vector2, foes: bool) -> bool:
 		var c: Vector2i = nest(data)
 		seat = Villagers.feet(c) if c.x >= 0 else Vector2.INF
 		_at = seat
+	return _after_him(data, feet, foes, begins)
+
+
+## One tick of it where it sits or behind him, once it has its seat. `begins`: its picture is new.
+func _after_him(data: WorldData, feet: Vector2, foes: bool, begins: bool = false) -> bool:
 	if begins and seat.is_finite() and _left_in == data and _left.is_finite() and _is_open(data, Aim.feet_cell(_left)):
 		_at = _left
 		does = Does.WAITS
@@ -252,7 +257,7 @@ func below(parent: Node2D, data: WorldData, feet: Vector2, foes: bool) -> bool:
 			does = Does.COWERS if _calm > 0 else Does.COMES
 			goes = does == Does.COMES and _minds == 0 and _at.distance_to(feet) > HEEL_PX
 	if goes:
-		_go(SPEED)
+		_go(_pace())
 	elif does != Does.COWERS and _at.distance_to(feet) <= VillageBeasts.LOOK_PX or _minds > 0:
 		_facing = RigData.facing_toward(_at, feet)
 	_show(true, goes, feet)
@@ -462,18 +467,28 @@ func _begins(parent: Node2D, data: WorldData) -> bool:
 	_data = data
 	_rng.seed = hash([data.world_seed, String(KEY)])
 	me = VillageBeasts.Beast.new()
-	me.kind = KIND
-	me.sim = CreatureSim.new()
-	me.sim.kind = KIND
+	me.sim = _body()
 	me.sim.hp = me.sim.hp_max()
-	me.sim.id = ID
+	me.kind = me.sim.kind
 	me.view = CreatureView.new()
-	me.view.name = &"LostHare"
+	me.view.name = &"Lost_%s" % me.kind
 	me.view.visible = false
 	me.tag = HeadName.new()
 	me.view.add_child(me.tag)
 	parent.add_child(me.view)
 	return true
+
+
+## What its picture shows, and how fast it comes after him (px a second).
+func _body() -> CreatureSim:
+	var c: CreatureSim = CreatureSim.new()
+	c.kind = KIND
+	c.id = ID
+	return c
+
+
+func _pace() -> float:
+	return SPEED
 
 
 func _show(there: bool, goes: bool, feet: Vector2) -> void:

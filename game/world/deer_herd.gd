@@ -135,6 +135,9 @@ var at: Vector2 = Vector2.INF
 ## Where they ran together since somebody last asked (px; INF: nowhere): one sound for all.
 var ran: Vector2 = Vector2.INF
 
+## He brought them their young one (LostFawn): none of them takes fright at who only walks, till a weapon is raised near them or one is hit. For this day.
+var trusts: bool = false
+
 var _ground: Ground
 var _light: SafeZone  # what the ground was laid out by
 var _way: PackedVector2Array = []
@@ -178,6 +181,22 @@ func crosses() -> bool:
 	return at.is_finite() and comes_on(day) and ticks < LAST_LEG
 
 
+## Whether they are on their way from one place to the next.
+func walks() -> bool:
+	return not _way.is_empty()
+
+
+## Where they leave the map (px; INF: not known).
+func leaves_by() -> Vector2:
+	return Villagers.feet(_stops[_stops.size() - 1]) if not _stops.is_empty() else Vector2.INF
+
+
+## Of `awake` those a deer of theirs takes fright at.
+func feared(awake: Array[Player]) -> Array[Player]:
+	return awake.filter(func(p: Player) -> bool: return p.action_anim >= 0 and (not p.action_skill.is_empty() or Combat.attack_for(p.action_item) != null)) \
+		if trusts else awake
+
+
 static func members(h: Creatures) -> Array[CreatureSim]:
 	return h.list.filter(func(c: CreatureSim) -> bool: return c.alive() and c.of_herd())
 
@@ -189,6 +208,7 @@ func step(h: Creatures, players: Array[Player], moved: bool) -> void:
 	var mine: Array[CreatureSim] = members(h)
 	if mine.is_empty():
 		at = Vector2.INF
+		trusts = false
 		if on and h.spawning and _came != day and ticks < ENTERS_BY:
 			_enter(h, players)
 		return
@@ -518,6 +538,7 @@ static func _is_way(h: Creatures, a: Vector2, b: Vector2) -> bool:
 
 ## `c` bolted from `from` (Creatures.bolt): who is near it and not running yet runs too, the way that leads the herd from there.
 func startle(h: Creatures, c: CreatureSim, from: Vector2) -> void:
+	trusts = false
 	var mine: Array[CreatureSim] = members(h)
 	_long = c.pos.distance_to(from) > c.num_f("alert_px") + Config.TILE
 	var way: Vector2 = Vector2.ZERO
