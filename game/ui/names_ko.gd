@@ -193,7 +193,7 @@ const DEEDS: Dictionary[StringName, String] = {
 	&"cleanse": "{paladin}이 오염된 땅이나 웅덩이를 {need}번 정화합니다. 한 번에 넓게 해도 한 번입니다. 월드에 오염이 더 없으면 다 한 것으로 칩니다.",
 	&"pillar": "{miner}가 보스 방의 금 간 기둥을 {need}개 무너뜨립니다.",
 	&"root": "타락한 던전에서 {miner}가 뿌리 아가리 {need}마리를 곡괭이로 파냅니다. 같은 것은 한 번만 셉니다.",
-	&"douse": "{cleric}가 성광 폭발로 바닥의 불이나 오염 웅덩이를 {need}개 끕니다.",
+	&"douse": "{cleric}가 성광 폭발 같은 기술로 바닥의 불이나 오염 웅덩이를 {need}개 끕니다.",
 	&"venom": "타락한 던전에서 {herbalist}의 독에 걸린 적 {need}마리가 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
 	&"capture": "{archer}가 올가미로 희귀 생물을 {need}번 잡습니다. 같은 종류도 됩니다.",
 	&"purify": "{paladin}이 오염된 땅을 {need}칸 정화합니다. 월드에 오염이 더 없으면 다 한 것으로 칩니다.",
@@ -222,9 +222,17 @@ const DEEDS: Dictionary[StringName, String] = {
 ## What the units of the entries are called, and what the benefits that count every page's say before their numbers.
 const UNITS: Dictionary[String, String] = {"creature": "생물", "resource": "자원", "achievement": "업적"}
 const PAGES_TOGETHER: String = "전체"
-## 2-3: what each benefit gives (Config.COLLECTION_BENEFITS ids), as one line of the panel.
+## 2-3: what each benefit (Collection.benefits) gives, as one line of the panel, and as it is lit. PROVISIONAL words.
 const BENEFITS: Dictionary[StringName, String] = {
-	&"class": "{archer} 화살 피해 +{arrow}%", &"all": "모두의 방어 +{all_defence}", &"world": "상인이 {restock_fast}마다 채움",
+	&"archer": "화살 피해 +{arrow}%", &"paladin": "맞아도 정화가 안 끊김", &"miner": "땅 울리기가 바위도 깎음",
+	&"cleric": "치유가 불·웅덩이도 끔", &"herbalist": "물뿌리개와 낫이 세 칸",
+	&"all": "모두의 방어 +{all_defence}", &"world": "상인이 {restock_fast}마다 채움",
+}
+const BENEFITS_LIT: Dictionary[StringName, String] = {
+	&"archer": "{archer} · 이제 화살 피해가 {arrow}% 늘었습니다", &"paladin": "{paladin} · 이제 맞아도 정화가 끊기지 않습니다",
+	&"miner": "{miner} · 이제 땅 울리기가 둘레의 바위도 깎습니다", &"cleric": "{cleric} · 이제 치유가 발밑의 불과 웅덩이도 끕니다",
+	&"herbalist": "{herbalist} · 이제 물뿌리개와 낫이 세 칸에 닿습니다",
+	&"all": "컬렉션 · 이제 모두의 방어가 {all_defence} 늘었습니다", &"world": "컬렉션 · 이제 상인이 {restock_fast}마다 물건을 채웁니다",
 }
 
 ## An archer who opens a world his arrows were stronger in (Collection.arrows_dimmed).
@@ -370,6 +378,10 @@ static func entry_how(row: Dictionary) -> String:
 static func benefit(id: StringName) -> String:
 	var text: String = BENEFITS.get(id, String(id))
 	return text.format(facts())
+
+
+static func benefit_lit(id: StringName) -> String:
+	return BENEFITS_LIT[id].format(facts())
 
 
 ## 2-2: the classes' names. 2-3: the docs' words (game-concept §2, gameplay-design §2.2); until now 성기사 and 궁수, which no doc says.
@@ -1295,6 +1307,8 @@ const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The rock was struck for the first time near the buried room (BuriedRoom; 임시 글).
 const WALL_RINGS: String = "벽 안쪽이 울립니다"
+## The first breath of the second dungeon's ground in view (Breath; 임시 글).
+const GROUND_BREATHES: String = "땅이 숨을 쉽니다. 정화한 자리는 조용합니다"
 ## What an arena has said to those on its map (Arena.told).
 const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
 	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,

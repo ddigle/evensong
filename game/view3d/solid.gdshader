@@ -21,16 +21,26 @@ vec3 pane(vec3 c) {
 	return glass == vec3(0.0) ? c : most * mix(core, glass, hue);
 }
 
+const float TRUE_HUE = 0.55;    // PROVISIONAL (by eye): 0 cuts each channel off by itself, 1 keeps the hue as it is drawn
+
+// What is brighter than the screen can show, which cuts it off channel by channel: a warm yellow turned to lemon, a blue to white. Between that and its own
+// hue; its strongest channel stays, for the bloom.
+vec3 hot(vec3 c) {
+	float most = max(c.r, max(c.g, c.b));
+	return most <= 1.0 ? c : mix(mix(min(c, 1.0), c / most, TRUE_HUE), c, step(most - 0.001, c));
+}
+
 void vertex() {
 	VERTEX.x += sway(VERTEX, MODEL_MATRIX[3].xyz, UV2.x, TIME);
 }
 
 void fragment() {
 	vec4 c = crisp(atlas, UV);
-	c.rgb = leafy(c.rgb);
+	c.rgb = UV2.y > 0.0 ? c.rgb : leafy(c.rgb);    // a lamp's yellow pane is no leaf
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	ALBEDO = c.rgb * (1.0 - 0.16 * wet) * COLOR.r * tint * under_clouds(flat_px(w));
-	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + zone_dots(flat_px(w), floor(UV * vec2(textureSize(atlas, 0)))) * COLOR.r) + pane(c.rgb) * UV2.y * shine;
+	float lamp = clamp(UV2.y * smoothstep(0.35, 1.0, shine), 0.0, 1.0);    // a lit pane takes less of the light round it: its own, right before it, would double it
+	ALBEDO = c.rgb * (1.0 - 0.16 * wet) * COLOR.r * tint * under_clouds(flat_px(w)) * (1.0 - 0.6 * lamp);
+	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + zone_dots(flat_px(w), floor(UV * vec2(textureSize(atlas, 0)))) * COLOR.r) + hot(pane(c.rgb) * UV2.y * shine);
 	if (veins > 0.5) {
 		vec2 px = floor(flat_px(w) + vec2(0.0, w.y * 32.0));    // up along the pillar
 		EMISSION += vein_light(px, TIME) * vein_of(c.rgb) * 0.22;

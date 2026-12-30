@@ -699,6 +699,8 @@ class Landed:
 	## 2-3 R73: burning grounds the holy burst put out; R75: corruption pools it cleared.
 	var doused: int = 0
 	var cleansed: int = 0
+	## The rock the ground slam struck (Collection.boon); its edits are in `edits` too.
+	var quake: Mining.Result
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -754,12 +756,20 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			p.skills.on_heal_done(p.class_id(), r.healed)
 			Collection.deed(p, &"heal", r.healed)
 			arena.heal_threat(p.get_instance_id(), t, r.healed, party)
+			if Collection.boon(p):
+				r.doused = arena.douse_fires(t.sim_position, Config.COLLECTION_DOUSE_PX, p.get_instance_id())
+				r.cleansed = arena.cleanse_pools(t.sim_position, Config.COLLECTION_DOUSE_PX, p.get_instance_id())
 			arena.add_burst(Arena.BurstKind.HEAL, t.sim_position, Config.SKILL_HEAL_SHOW_RADIUS_PX, t.get_instance_id(),
 				p.get_instance_id())
 		GROUND_SLAM:
 			r.hits = arena.slam(p, num_f(GROUND_SLAM, "radius_px"), Prayer.zeal_damage(class_damage(p, num_i(GROUND_SLAM, "damage")), p),
 				num_f(GROUND_SLAM, "push_px"))
 			r.wore = wear_class_weapon(p)
+			if Collection.boon(p) and not (arena.boss != null and arena.boss.room != null and arena.boss.room.holds(p.sim_position)):  # his fight opens no wall of the boss's room
+				r.quake = Mining.quake(p.data, p.sim_position, Config.COLLECTION_QUAKE_PX, p.class_id(), p.inventory)
+				r.edits.append_array(r.quake.edits)
+				if not r.quake.broken.is_empty():
+					p.skills.on_mined(p.class_id(), r.quake.broken.size())
 		CRUSHING_BLOW, HEAVY_STRIKE, SWEEP:
 			# M9b: a melee arc along the aim the action started with (the sword, the pickaxe, the sickle); never mines or harvests.
 			var kinds: Dictionary[StringName, int] = {CRUSHING_BLOW: Arena.BurstKind.CRUSH, HEAVY_STRIKE: Arena.BurstKind.HEAVY,

@@ -2242,6 +2242,18 @@ func _note_lantern_how() -> void:
 		hud.note(NamesKo.LANTERN_HOW, Config.NOTE_GOAL_MS)
 
 
+## The first time the ground breathes in the local player's sight (Breath), once a game: what it is, and what stills it.
+var _breath_noted: bool = false
+
+
+func _note_breath() -> void:
+	var a: Arena = arena_here() if not _breath_noted and current_map == Config.MAP_DUNGEON2 else null
+	if a == null or not a.pools.any(func(pool: Arena.Fire) -> bool: return pool.rising() and Breath.in_view(a, player, pool.pos)):
+		return
+	_breath_noted = true
+	hud.note(NamesKo.GROUND_BREATHES, Config.NOTE_GOAL_MS)
+
+
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
 ## surface opened or received (its data is new) gets them anew; in a session the host takes what is handed over (VillagerTalk.Visit.alone off). They block nothing.
 func step_folk() -> void:
@@ -2498,7 +2510,7 @@ func _say_arrows() -> void:
 	if c == null or hud == null or _ticks_run % Config.COLLECTION_LOOK_TICKS != 0 or player.class_id() != Config.COLLECTION_CLASS or not c.arrows_dimmed():
 		return
 	c.told_dimmed()
-	hud.note(NamesKo.arrows_dimmed(c.counted_for(&"class")), Config.NOTE_GOAL_MS)
+	hud.note(NamesKo.arrows_dimmed(c.page_count(Config.COLLECTION_CLASS)), Config.NOTE_GOAL_MS)
 
 
 ## What the closed room round this machine's player is (Shelter), for the HUD's sign, told of the first time in a session: a shelter, and what
@@ -3784,6 +3796,16 @@ static func open_maps(surface: WorldData, world_at: Callable) -> Array[WorldData
 func _note_entry(id: StringName, at: int) -> void:
 	if hud != null:
 		hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), at, Collection.total()])
+		var page: String = Collection.row_of(id)["page"]
+		var col: Collection = world_collection()
+		var now: Dictionary[StringName, int] = {}  # what may have been lit by it: a class being tried lights nothing
+		if Collection.number_of(id) < Collection.total():
+			now = {&"all": at, &"world": at}
+			if Config.CLASSES.has(page) and col != null:
+				now[StringName(page)] = col.page_count(page)
+		for which: StringName in now:
+			if now[which] == Collection.needed_for(which) and not hud.noting(NamesKo.benefit_lit(which)):
+				hud.note(NamesKo.benefit_lit(which), Config.NOTE_GOAL_MS)
 
 
 ## Player `p` gets the snare's click on this machine's herd.
@@ -4218,6 +4240,7 @@ func _guide_tick() -> void:
 		_mark_the_day()
 	_note_loaded_bag()
 	_note_lantern_how()
+	_note_breath()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
@@ -6617,9 +6640,11 @@ func skill_impact(p: Player, id: StringName) -> void:
 		elif Config.THIEF_SKILLS.has(id):
 			p._refuse_skill(p.action_skill_slot, id, r.why)  # whom it was for is gone, or out of its reach
 		return
+	current_world().apply_edits(r.edits)
 	for e: EditLog.WorldEdit in r.edits:
-		current_world().apply_edit(e)
 		_log_edit(e)
+	if r.quake != null and CliOptions.lines():
+		print("EVENSONG_MINE slam %s" % r.quake.describe())
 	skills_landed += 1
 	print("EVENSONG_SKILL land who=%s skill=%s taunted=%d hits=%d healed=%d%s damage=%d spent=%d warded=%d shots=%d%s%s cooldown=%d res=%d" % [
 		p.name, id, r.taunted, r.hits, r.healed, " to=%s" % r.target.name if r.target != null else "", r.damage, r.spent,
@@ -7050,10 +7075,14 @@ func farm_impact(p: Player, item: StringName, target: Vector2i) -> void:
 	var farm: Farm = farms[current_map]
 	if item == Farming.HOE:
 		_apply_farm(farm, farm.till(p.sim_position, target), "till", target, p)
-	elif item == Farming.WATERING_CAN:
-		_apply_farm(farm, farm.water(p.sim_position, target), "water", target, p)
-	else:
-		_apply_farm(farm, farm.harvest(p.sim_position, p.class_id(), p.inventory, target), "harvest", target, p)
+		return
+	var what: String = "water" if item == Farming.WATERING_CAN else "harvest"
+	var r: Farm.Result = farm.tend(what, p, p.sim_position, target)
+	_apply_farm(farm, r, what, target, p)
+	for c: Vector2i in Farming.beside(p, target) if r.ok() else [] as Array[Vector2i]:
+		var too: Farm.Result = farm.tend(what, p, Farm.next_to(c), c)
+		if too.ok():
+			_apply_farm(farm, too, what, c, p)
 
 
 func _apply_farm(farm: Farm, r: Farm.Result, what: String, cell: Vector2i, p: Player) -> void:
@@ -7748,6 +7777,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_near_creature(near_kind, near_pct)  # M11b
 	if options.test_collection >= 0:
 		put_test_collection(options.test_collection, options.test_collection_kills)  # M11b
+	if not options.test_collection_page.is_empty() and world_collection() != null:
+		world_collection().put_test_page(options.test_collection_page)
 	if options.test_altar_tier >= 0 and world_progress() != null:
 		world_progress().altar_tier = options.test_altar_tier  # M12a: the light and the picture follow
 		world.altar_tier_changed()

@@ -601,6 +601,8 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		hurts = Thief.skill_damage(who, id, Skills.signature_cost(class_id), held if with_it else null)
 		most = Thief.skill_damage(who, id, Skills.resource_cap(class_id), held if with_it else null)
 	c.line(NamesKo.skill_does(id, hurts, most))
+	if (id == Skills.HEAL or id == Skills.GROUND_SLAM) and Collection.boon(who):
+		c.line(NamesKo.benefit(StringName(class_id)), UiText.GOLD)
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
 	if slot == Skills.Slot.SIGNATURE:

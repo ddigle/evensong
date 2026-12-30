@@ -248,13 +248,14 @@ class GroundTrack:
 	## As the host's arena has it after tick `t` (a pool starts at age 1 and counts to one more: Arena.add_pool).
 	func at(t: int) -> Arena.Fire:
 		var g: Arena.Fire = Arena.Fire.new()
-		var pool: int = 1 if sub == NetProtocol.Ground.POOL else 0
+		var pool: int = 1 if sub != NetProtocol.Ground.FIRE else 0
 		g.id = id
 		g.pos = pos
 		g.radius = radius
 		g.born = tick
 		g.age = t - tick + 1 + pool
 		g.ticks = ticks + pool
+		g.rise = Config.BREATH_RISE_TICKS if sub == NetProtocol.Ground.BREATH else 0
 		return g
 
 ## One received heretic state at a host tick (its timed state's start as a whole host tick).
@@ -841,7 +842,7 @@ func _note_pools() -> void:
 	data.pools.clear()
 	for id: int in grounds:
 		var g: GroundTrack = grounds[id]
-		if g.sub == NetProtocol.Ground.POOL and g.end_tick < 0 and not g.over(floori(_t_fresh)):
+		if g.sub != NetProtocol.Ground.FIRE and g.end_tick < 0 and not g.over(floori(_t_fresh)):
 			data.pools.append(Vector3(g.pos.x, g.pos.y, g.radius))
 
 

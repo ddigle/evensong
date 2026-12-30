@@ -23,6 +23,7 @@ const HEAL_BELOW: int = 70
 const DASH_CHANCE: float = 0.7
 const DASH_PX: float = Config.DASH_SPEED * Config.DASH_TICKS / Config.NET_TICK_RATE
 const LATE: int = 8  # a blow this near (ticks) is dashed through
+const CARE_TICKS: int = 100  # about one attack of the leader's to the next
 const LIFT_TICKS: int = 30  # nobody is lifted with a blow so near
 const BREATH: int = 4  # between a blow of his own that lands and the dash after it
 const WALK_OFF_TICKS: int = 12  # a hound's leap or a bolt is walked out of in about so long
@@ -45,6 +46,8 @@ class Threat:
 	extends RefCounted
 	enum Shape { CIRCLE, LINE, ARC }
 	var key: int = 0
+	## The attack it is a part of (0: its key's), for whether he minds it.
+	var act: int = 0
 	var left: int = 0
 	var cost: float = 0.0
 	var shape: Shape = Shape.CIRCLE
@@ -130,6 +133,12 @@ static func table(fights: Array[Fight]) -> String:
 var drinks: bool = true
 var casts: bool = true
 var dodges: bool = true
+## Between a novice (0) and an ordinary hand (1): of the attacks he could see coming the share he minds, drawn once for each attack (minds), and of
+## his time (by CARE_TICKS) the share in which he keeps the distance and holds his blows as the ordinary hand does (cares).
+var minds: float = 1.0
+var cares: float = 1.0
+var _minded: Dictionary[int, bool] = {}
+var _minding: RandomNumberGenerator = RandomNumberGenerator.new()  # its own: his dash rolls stay those of the ordinary hand
 var react: int = REACT
 ## Whom he goes for before the others when it is not far (null: nobody), and where he waits for who does not come till `seeks_from` (tick), before he
 ## goes looking (INF: nowhere).
@@ -198,6 +207,7 @@ func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_se
 	casts = HANDS[hand].has("casts")
 	dodges = HANDS[hand].has("dodges")
 	_rng.seed = hash([world_seed, p.class_id()])
+	_minding.seed = hash([world_seed, p.class_id(), "minds"])
 	_weapon = p.inventory.selected_stack().id
 	_blow = Combat.attack_of(p, _weapon)
 	_potions_at_first = p.inventory.count_of(&"potion_healing")
@@ -223,8 +233,8 @@ static func flags(c: String, args: PackedStringArray) -> CliOptions:
 	return out
 
 
-## The iron set's weapon alone, and what is worn of it alone.
-const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron"}
+## The iron set's weapon alone, what is worn of it alone, and the weapon with one piece worn.
+const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron", "iron-top": "iron", "iron-hat": "iron"}
 
 
 ## `p` in `gear` ("basic": his first weapon and nothing on; of Config.READY_GEAR, HALF_GEAR) with that weapon in his hand and so many of each in his hotbar ("" if it all fits, else what is wrong).
@@ -233,10 +243,11 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 	if gear != "basic":
 		var whole: String = HALF_GEAR.get(gear, gear)
 		Main.ready_kit(p, whole)
-	if gear == "iron-weapon":
+	if gear in ["iron-weapon", "iron-hat"]:
 		inv.armor = null
+	if gear in ["iron-weapon", "iron-top"]:
 		inv.worn.fill(null)
-	elif gear == "iron-armour":  # nor in the bag: a skill takes the best there
+	if gear == "iron-armour":  # nor in the bag: a skill takes the best there
 		for i: int in inv.size():
 			if inv.stack_at(i) != null and inv.stack_at(i).id != Combat.class_weapon(p.class_id()) and Gear.base(inv.stack_at(i).id) == Combat.class_weapon(p.class_id()):
 				inv.remove(i, 1)
@@ -303,7 +314,7 @@ func over(won: bool, lost: bool) -> bool:
 func _act() -> void:
 	_foe = _pick()
 	_down_one = _to_lift()
-	var threats: Array[Threat] = _threats()
+	var threats: Array[Threat] = _heeded()
 	var sees: bool = _has_foe() and _sees()
 	var dir: Vector2i = _best_dir(threats, sees)
 	var mouse: Vector2 = _aim() if _has_foe() else _p.sim_position
@@ -441,7 +452,7 @@ func _want() -> float:
 
 ## Whether he backs off when it is nearer than that.
 func _keeps_off() -> bool:
-	return dodges and not _melee()
+	return _careful() and not _melee()
 
 
 ## How far its body reaches out toward a blow (px).
@@ -565,7 +576,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 			if not _melee() and sees:
 				cost += 6.0 if not Combat.line_clear(_p.data, Combat.body_point(at), Combat.body_point(goal)) else 0.0
 				for h: HereticSim in _a.heretics:
-					cost += maxf(CROWD_PX - h.pos.distance_to(at), 0.0) * 0.12 if dodges and h.alive() else 0.0
+					cost += maxf(CROWD_PX - h.pos.distance_to(at), 0.0) * 0.12 if _careful() and h.alive() else 0.0
 			if cost < best_cost:
 				best_cost = cost
 				best = d
@@ -692,9 +703,28 @@ func _threats() -> Array[Threat]:
 			var key: int = _aimed.get(b.shooter, -1 - b.id * 2)
 			out.append(_shot(key, 0, b.damage, b.pos, b.dir, b.left * b.speed * TICK, b.speed))
 	for f: Arena.Flask in _a.bombs:
-		out.append(_circle(-2 - f.id * 2, ceili(f.pos.distance_to(f.target) / (Config.THROW_SPEED * TICK)), f.grade * 3.0,
-			f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px")))
+		var t: Threat = _circle(-2 - f.id * 2, ceili(f.pos.distance_to(f.target) / (Config.THROW_SPEED * TICK)), f.grade * 3.0,
+			f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"))
+		t.act = _aimed.get(f.owner_id, 0)
+		out.append(t)
 	return out
+
+
+## Those of them he minds.
+func _heeded() -> Array[Threat]:
+	var all: Array[Threat] = _threats()
+	return all if minds >= 1.0 else all.filter(func(t: Threat) -> bool: return _drawn(t.act if t.act != 0 else t.key, minds))
+
+
+func _drawn(what: int, share: float) -> bool:
+	if not _minded.has(what):
+		_minded[what] = _minding.randf() < share
+	return _minded[what]
+
+
+## Whether he keeps the distance and holds his blows now.
+func _careful() -> bool:
+	return dodges and (cares >= 1.0 or _drawn(9000000000000 + _tick / CARE_TICKS, cares))
 
 
 ## Whether what goes by `key` has been there to see for `react` ticks (a second leap or charge is a new one).
@@ -823,7 +853,7 @@ func _worth(id: StringName, sees: bool) -> bool:
 			var slip: Skills.Prepared = Skills.Prepared.new()
 			if sees:
 				Thief.pick(_p, _aim(), slip)
-			return sees and slip.ok() and _safe(slip.throw_to, _threats())
+			return sees and slip.ok() and _safe(slip.throw_to, _heeded())
 		Thief.FINISHER:  # with most of his run, or on whom it fells: that gives the run back
 			return sees and far <= Skills.num_f(id, "reach_px") - 3.0 + _body() and (_p.skills.resource >= FINISH_FROM or _falls_to(Thief.skill_damage(_p, id, _p.skills.resource), Skills.num_f(id, "reach_px")))
 		&"star_rain":

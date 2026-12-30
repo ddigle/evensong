@@ -27,6 +27,7 @@ void vertex() {
 	here.z = near.z / near.w * here.w;
 	POSITION = here;
 }
+// Whole lines are where it hurts, all along them; what is dotted (the way of what is thrown, over one's head) only tells.
 void fragment() {
 	int kind = int(c_.x + 0.5);
 	float fill = c_.y;
@@ -55,8 +56,7 @@ void fragment() {
 			float in_ = step(0.0, u) * step(u, L);
 			float done = step(u, fill * L);
 			if (kind == 0) {
-				float dash = step(mod(u, 14.0), 8.0);
-				line = in_ * step(v, 1.05) * max(done, dash * 0.62);
+				line = in_ * step(v, 1.05) * max(done, 0.62);
 				line = max(line, in_ * done * step(v, 2.1) * 0.45);
 				float tip = abs(u - fill * L) + v;    // the running head
 				line = max(line, step(tip, 5.0));
@@ -78,7 +78,11 @@ void fragment() {
 		} else if (kind == 7) {
 			float u = (dot(q, dir) + k_.b * 0.5) * 32.0;
 			float v = abs(dot(q, vec2(-dir.y, dir.x))) * 32.0;
-			line = step(0.0, u) * step(u, k_.b * 32.0) * step(v, 1.05) * step(mod(u - fill * 40.0, 10.0), 3.0) * 0.8;
+			float in_ = step(0.0, u) * step(u, k_.b * 32.0);
+			vec2 bead = vec2(mod(u - fill * 48.0, 14.0) - 7.0, v);
+			float far = max(abs(bead.x), bead.y);
+			line = in_ * step(far, 2.6);
+			dark = in_ * step(far, 3.7) * 0.75;
 		} else if (kind == 5) {
 			float r = length(q) * 32.0;
 			float R = c_.z * 32.0;
