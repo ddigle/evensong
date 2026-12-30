@@ -3068,6 +3068,8 @@ const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
 ## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).
 const NOTE_GOAL_MS: int = 10000
+## PROVISIONAL (docs/design/life-first.md "첫 엿새", 2): a note that can wait is said after this many ticks without a fight and with nothing else to read.
+const NOTE_CALM_TICKS: int = 90
 ## PROVISIONAL (docs/design/combat.md "싸움의 기록"): how long the record of a won fight stays in the top middle.
 const RECORD_MS: int = 12000
 ## PROVISIONAL (2-1a): the held item's name shows above the hotbar this long after the selection changes.
@@ -3121,6 +3123,7 @@ const OWN_HIT_TICKS: int = 6
 ## numbers and sparks land up to FEEL_SCATTER_PX off so several on one target do not stack.
 const NUMBER_MS: int = 700
 const NUMBER_RISE_PX: float = 14.0
+const NUMBER_SINK_PX: float = 7.0    # one under the feet: nothing is in its way there, and it stays near him
 const NUMBER_FADE_SHARE: float = 0.35
 ## PROVISIONAL (read blind by three, 12-30): what the same one loses again within NUMBER_JOIN_MS is added to the number that is still up (his flurry's four
 ## cuts, nine players on one foe; one player's ordinary blows are 400 ms apart at the least), which stays NUMBER_STAYS_MS more (it fades only when no

@@ -1202,6 +1202,7 @@ const HITS: Dictionary[String, Element.Hit] = {"cleave": Element.Hit.BLOW, "slam
 func _hurt_player(p: Player, amount: int, what: String, from: Vector2 = Vector2.INF) -> bool:
 	var how: Element.Hit = HITS.get(what, Element.Hit.NONE)
 	var ev: int = p.take_hit(amount, true, false, how, from)
+	p.struck_by(StringName(what), ev)
 	if ev & PlayerSim.HURT:
 		count("player_hits")
 		count("player_hits_" + what)

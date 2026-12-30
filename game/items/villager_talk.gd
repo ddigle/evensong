@@ -189,6 +189,16 @@ class Visit:
 		_seen = now
 		_looked = true
 
+	## What the farmer said the last time he handed over and had nothing to water ("": he watered then). Not saved.
+	var _idle: String = ""
+
+	## Whether his favour's words `words` are the same again: then he just gives his thanks.
+	func idle_again(words: String) -> bool:
+		var again: bool = words == _idle and not words.is_empty()
+		_idle = words if VillageFavour.is_idle(words) else ""
+		return again
+
+
 	## `id` has told its favour today: the next talk with it that day has it once more.
 	func told_favour(id: StringName, p: WorldProgress) -> void:
 		_tells[id] = p.day

@@ -380,6 +380,13 @@ static func entry(id: StringName) -> String:
 	return ENTRIES.get(id, String(id))
 
 
+## The note of entries `ids`, new in the collection, which has `at` with them: of several the first by name, "컬렉션 · 첫 정예 외 둘 (5/84)".
+static func entries_new(ids: Array[StringName], at: int) -> String:
+	var more: int = ids.size() - 1
+	var what: String = entry(ids[0]) + (" 외 " + (PEOPLE[more - 1] if more <= PEOPLE.size() else str(more)) if more > 0 else "")
+	return "컬렉션 · %s (%d/%d)" % [what, at, Collection.total()]
+
+
 ## 2-3: how the collection entry of Config row `row` is registered.
 static func entry_how(row: Dictionary) -> String:
 	var how: String = row["how"]
@@ -485,6 +492,9 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
 	PROMPT_SHRINE_ARM: SHRINE_STOPS, PROMPT_ASH_SHRINE_ARM: ASH_SHRINE_STOPS,
 }
+## Those of them that wait for the end of a fight and till the rest is read: what a shrine does he can read by it later; the pillars' warns him of the
+## fight he is in.
+const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS]
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
@@ -493,6 +503,7 @@ const HINTS: Dictionary[String, String] = {
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
 	"rename": "클릭: 다음 이름으로",
 	"stow": "{drop}: 같은 것 넣기", "pad_stow": "{pad_pin}: 같은 것 넣기", "stow_short": "{drop}: 넣기", "pad_stow_short": "{pad_pin}: 넣기",
+	"fill": "{drop}: 쓴 것 채우기", "pad_fill": "{pad_pin}: 쓴 것 채우기", "fill_short": "{drop}: 채우기", "pad_fill_short": "{pad_pin}: 채우기",
 	"suit": "{hand}: 갈아입기", "suit_short": "{hand}: 입기",
 	"stay": "우클릭: 가방에 남겨 두기", "unstay": "우클릭: 남겨 두지 않기", "pad_stay": "{pad_mark}: 가방에 남겨 두기", "pad_unstay": "{pad_mark}: 남겨 두지 않기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
@@ -948,6 +959,12 @@ static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
 
 ## 2-3: over the down bars (playtest: guide: with the seconds left), over the respawn countdown.
 const DOWN: String = "쓰러졌습니다 · %d초"
+## PROVISIONAL (docs/design/combat.md): what put him down (Player.felled_by: a foe's kind, Arena._burn's key, BossFight._hurt_player's `what`), before DOWN.
+const FELLED_BY: Dictionary[StringName, String] = {
+	&"knife": "칼에", &"crossbow": "석궁에", &"flagellant": "돌진에", &"hound": "이빨에", &"root": "뿌리의 침에",
+	&"fire_hits": "불에", &"pool_hits": "오염 웅덩이에", &"burst_hits": "터진 몸에",
+	&"cleave": "휘두르기에", &"bolt": "불 화살에", &"burn": "솟는 불에", &"scatter": "떨어진 오염에", &"cross": "빛줄기에", &"slam": "내려침에",
+	&"debris": "기둥 잔해에", &"roof": "무너진 천장에"}
 const DEAD: String = "제단에서 깨어나기까지"
 const DEAD_WAITS: String = "누군가 제단을 들고 있습니다 · 제단이 놓이면 깨어납니다"  # loop 12-24: the time is up, no altar to wake at
 
@@ -1602,6 +1619,8 @@ const THIEF_RUN_BROKEN: String = "연계 끊김"
 const THIEF_SHED: String = "허물이 맞음"
 ## Dashed through a blow (Feel.near_miss).
 const NEAR_MISS: String = "비켰다"
+## His hat kept on what he was at (Feel.hat_held).
+const HAT_HELD: String = "버텼다"
 const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
 ## line would run over the effects' words).
@@ -1807,6 +1826,11 @@ static func skill(id: StringName) -> String:
 const DASH_REFUSED: String = "스태미나 부족"
 
 
+## The line over the down bars: `by` = Player.felled_by.
+static func down(by: StringName, seconds: int) -> String:
+	return (FELLED_BY[by] + " " if FELLED_BY.has(by) else "") + DOWN % seconds
+
+
 ## The HUD's words for a skill key of class `class_id` refused for `why` (never the English log string).
 static func skill_refusal(why: String, class_id: String) -> String:
 	if why == Skills.WHY_RESOURCE:
@@ -1914,6 +1938,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Storage.WHY_HOME: "제단 빛 안이나 마을 안의 빈 풀밭에 놓으세요", Storage.WHY_PAVED: "길과 집에는 못 놓습니다 · 마을 안의 빈 풀밭에 놓으세요",
 	Storage.WHY_NOTHING_ALIKE: "가방에 창고와 같은 재료가 없습니다", Storage.WHY_ALIKE_FULL: "같은 것이 든 창고가 가득 찼습니다",
 	Storage.WHY_LEFT: "같은 것은 모두 남겨 두기로 했습니다", Storage.WHY_STAYS_ANYWAY: "한 번에 넣을 때 늘 남는 물건입니다",
+	Loadout.WHY_HAS: "늘 챙기던 만큼 이미 지녔습니다", Loadout.WHY_NONE: "창고에 남은 것이 없습니다", Loadout.WHY_NOT_ALONG: "챙겨 다니는 것이 아닙니다",
 	Suit.WHY_NOTHING: "창고의 물건이 방금 바뀌었습니다 · 다시 누르세요", Suit.WHY_FOES: "적이 쫓는 동안에는 갈아입을 수 없습니다",
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
@@ -2120,6 +2145,22 @@ static func stowed(m: Storage.Stowed) -> String:
 			parts.append("%s %d" % [item(id), m.items[id]])
 	var more: int = m.items.size() - parts.size()
 	return "넣음: " + " · ".join(parts) + (" 외 %d가지" % more if more > 0 else "") + (" (곁 창고에도)" if m.beside else "") + (" · 일부 남음" if m.full else "")
+
+
+## What came out of the chests to take along (Loadout.fill): the first two by name (one where something is short still), then the first of what is short.
+static func filled(m: Loadout.Filled) -> String:
+	var parts: PackedStringArray = []
+	for id: StringName in m.items:
+		if parts.size() < (2 if m.short.is_empty() else 1):
+			parts.append("%s %d" % [item(id), m.items[id]])
+	var more: int = m.items.size() - parts.size()
+	return "채움: " + " · ".join(parts) + (" 외 %d가지" % more if more > 0 else "") + ("" if m.short.is_empty() else " · 가방이 가득 참" if m.full else " · " + short_still(m.short))
+
+
+## What he takes along and neither he nor the chests have, `short`: the first by name.
+static func short_still(short: Dictionary[StringName, int]) -> String:
+	var id: StringName = short.keys()[0]
+	return "모자람: %s %d" % [item(id), short[id]] + (" 외 %d가지" % (short.size() - 1) if short.size() > 1 else "")
 
 
 ## What a Shift+click makes now (Crafting.batch): on a row of its own, or (`tight`) the one row for both keys.
@@ -2602,25 +2643,25 @@ const VILLAGER_THANKS: Dictionary[StringName, Array] = {
 ## rain, by day, and from dusk on. PROVISIONAL words, all of them.
 const VILLAGER_HELLOS: Dictionary[StringName, Dictionary] = {
 	&"farmer": {
-		&"asks": ["마침 잘 오셨어요! 부탁드릴 게 하나 있는데요.", "안녕하세요! 바쁘지 않으시면 저 좀 도와주실래요?"],
+		&"asks": ["마침 잘 오셨어요! 부탁드릴 게 하나 있는데요.", "안녕하세요! 바쁘지 않으시면 저 좀 도와주실래요?", "안 그래도 찾아뵈려던 참이에요. 부탁이 있어서요."],
 		&"rain": ["비 맞으셨네요! 이쪽으로 오세요."],
 		&"day": ["안녕하세요! 오늘도 부지런하시네요."],
 		&"late": ["이제 들어오세요? 고생하셨어요."],
 	},
 	&"innkeeper": {
-		&"asks": ["어머, 오셨네요! 부탁 하나만 들어주실래요?", "어서 오세요! 안 그래도 찾고 있었어요."],
+		&"asks": ["어머, 오셨네요! 부탁 하나만 들어주실래요?", "어서 오세요! 안 그래도 찾고 있었어요.", "어머, 마침 잘됐네요. 부탁 좀 드려도 될까요?"],
 		&"rain": ["어머, 다 젖으셨네요! 어서 오세요."],
 		&"day": ["어서 오세요! 잘 주무셨어요?"],
 		&"late": ["어서 오세요. 오늘도 무사히 오셨네요."],
 	},
 	&"smith": {
-		&"asks": ["거기, 잠깐만요. 부탁할 일이 있습니다.", "오셨습니까. 일손이 하나 필요하던 참입니다."],
+		&"asks": ["거기, 잠깐만요. 부탁할 일이 있습니다.", "오셨습니까. 일손이 하나 필요하던 참입니다.", "바쁘십니까? 부탁이 하나 있습니다만."],
 		&"rain": ["비가 옵니다. 쇠붙이는 닦아 두십시오."],
 		&"day": ["오셨습니까. 다친 데는 없으시지요?"],
 		&"late": ["늦으셨군요. 살펴 다니십시오."],
 	},
 	&"miller": {
-		&"asks": ["아, 여기예요! 부탁이 하나 있습니다.", "반갑습니다! 잠깐 시간 좀 내 주시겠어요?"],
+		&"asks": ["아, 여기예요! 부탁이 하나 있습니다.", "반갑습니다! 잠깐 시간 좀 내 주시겠어요?", "지나가시는 길이세요? 부탁 하나만 드릴게요."],
 		&"rain": ["비가 오네요. 밀가루가 젖지 않아야 할 텐데요."],
 		&"day": ["반갑습니다! 오늘 바람은 어떻던가요?"],
 		&"late": ["반갑습니다. 저녁 바람이 좋지요?"],
@@ -2628,12 +2669,12 @@ const VILLAGER_HELLOS: Dictionary[StringName, Dictionary] = {
 }
 
 
-## What each says to a player who comes near with all that it asked for (VillagerHello). PROVISIONAL words, all of them.
-const VILLAGER_BROUGHT: Dictionary[StringName, String] = {
-	&"farmer": "벌써 다 모아 오셨어요? 고생하셨어요!",
-	&"innkeeper": "어머, 부탁드린 걸 다 구해 오셨네요!",
-	&"smith": "부탁한 것을 다 가져오셨군요. 이리 주십시오.",
-	&"miller": "아, 다 모아 오셨군요! 기다리고 있었습니다.",
+## What each says to a player who comes near with all that it asked for (VillagerHello), another each day. PROVISIONAL words, all of them.
+const VILLAGER_BROUGHT: Dictionary[StringName, Array] = {
+	&"farmer": ["벌써 다 모아 오셨어요? 고생하셨어요!", "어, 그거 제가 부탁드린 거지요? 이리 주세요!", "다 구해 오셨네요! 여기저기 다니셨겠어요."],
+	&"innkeeper": ["어머, 부탁드린 걸 다 구해 오셨네요!", "벌써요? 이렇게 빨리 오실 줄은 몰랐어요!", "가방을 보니 알겠어요. 다 구해 오셨지요?"],
+	&"smith": ["부탁한 것을 다 가져오셨군요. 이리 주십시오.", "빠르십니다. 마침 그게 있어야 할 참이었습니다.", "수고하셨습니다. 어디, 한번 보겠습니다."],
+	&"miller": ["아, 다 모아 오셨군요! 기다리고 있었습니다.", "오, 그겁니다! 딱 필요하던 참이에요.", "벌써 다 구하셨어요? 발이 참 빠르십니다."],
 }
 
 
@@ -2643,6 +2684,11 @@ static func villager_hello(id: StringName, asks: bool, phase: int, sky: int, day
 	var when: StringName = &"asks" if asks else (&"rain" if sky == Weather.Kind.RAIN else (&"day" if phase == DayClock.Phase.DAY else &"late"))
 	var lines: Array = all.get(when, [""])
 	return lines[posmod(day, lines.size())]
+
+
+static func villager_brought(id: StringName, day: int) -> String:
+	var all: Array = VILLAGER_BROUGHT.get(id, [""])
+	return all[posmod(day, all.size())]
 
 
 static func villager(id: StringName) -> String:

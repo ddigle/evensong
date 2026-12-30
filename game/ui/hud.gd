@@ -152,9 +152,12 @@ const SKILL_TEXT_REFUSED: Color = Color(0.9, 0.5, 0.38)
 ## PROVISIONAL (playtest 12-11, IMPL): px between a skill's card and the line over the skill row.
 const SKILL_CARD_GAP: int = 2
 ## PROVISIONAL (playtest 12-11, night-12): a skill kept from use by its meter (R) or by the weapon in hand (2) shows its icon at SKILL_DIM_ALPHA
-## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS.
+## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS. Any
+## other whose cooldown ends has a fainter one, on the slot's own edge and half as long (docs/design/combat.md): there are five of theirs to one of R's.
 const SKILL_DIM_ALPHA: float = 0.4
 const SKILL_READY_FLASH_MS: int = 600
+const SKILL_BACK_FLASH_MS: int = 300
+static var skill_back: Color = Color(SELECT, 0.6)
 ## IMPL: how long the meter shows the run a blow broke (Thief), fading.
 const RUN_BROKE_MS: int = 700
 ## PROVISIONAL (by eye): what a thief's next blade would add to the run, soon after a dash.
@@ -274,9 +277,9 @@ var boss_exposed: bool = false
 var boss_saint: bool = false
 var boss_warded: bool = false
 var _shown: String = ""
-## Playtest 12-11 (night-12): whether R was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
-var _r_ready_was: int = -1
-var _r_flash_until: int = 0
+## Playtest 12-11 (night-12): whether each skill was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
+var _ready_was: Array[int] = [-1, -1, -1, -1]
+var _flash_until: Array[int] = [0, 0, 0, 0]
 ## A thief's run as it was at the last look, the last one a blow broke and how long the bar still shows what is gone (skills_key).
 var _run_breaks: int = 0
 var _run_broke: int = 0
@@ -352,6 +355,7 @@ var _snd_had: bool = false
 var friend_marks: FriendMarks
 var shrine_name: PlaceName
 var shot_marks: ShotMarks
+var low_hp: LowHp
 
 
 func _init() -> void:
@@ -370,6 +374,9 @@ func _init() -> void:
 	shot_marks = ShotMarks.new()
 	add_child(shot_marks)
 	move_child(shot_marks, 1)  # over a downed friend's lamp at the same place
+	low_hp = LowHp.new()
+	add_child(low_hp)
+	move_child(low_hp, 0)  # under all of it
 	crafting = CraftingPanel.new()
 	add_child(crafting)
 	crafting.pin_requested.connect(pin_row)
@@ -430,6 +437,7 @@ func bind_player(p: Player) -> void:
 		if player.dash_refused.is_connected(_on_dash_refused):
 			player.dash_refused.disconnect(_on_dash_refused)
 	player = p
+	low_hp.player = p
 	_breathless_until = 0
 	_skill_text = ""
 	if p != null:
@@ -460,19 +468,20 @@ func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
 	_say_refused(NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else ""))
 
 
-func _say_refused(text: String) -> void:
-	Sfx.refuse()
+func _say_refused(text: String, knock: bool = true) -> void:
+	if knock:
+		Sfx.refuse()
 	_skill_text = text
 	_skill_text_refused = true
 	_skill_text_until = Time.get_ticks_msec() + SKILL_REFUSED_MS
 
 
-## Space without the stamina for it: the same line, and a frame round the stamina bar as long as it.
+## Space without the stamina for it: the same line, and a frame round the stamina bar as long as it. It knocks once while they stand: Space is hammered.
 var _breathless_until: int = 0
 
 
 func _on_dash_refused() -> void:
-	_say_refused(NamesKo.DASH_REFUSED)
+	_say_refused(NamesKo.DASH_REFUSED, Time.get_ticks_msec() >= _breathless_until)
 	_breathless_until = _skill_text_until
 
 
@@ -614,7 +623,8 @@ func later(by: int) -> void:
 	_skill_text_until += by
 	if _refused_until != 0:
 		_refused_until += by
-	_r_flash_until += by
+	for slot: int in _flash_until.size():
+		_flash_until[slot] += by
 	_husk_struck_until += by
 	for kind: int in _effect_since:
 		_effect_since[kind] += by
@@ -705,7 +715,8 @@ func show_prompt(key: String, words: String = "") -> void:
 	prompt = PackedStringArray() if key.is_empty() and words.is_empty() else PackedStringArray([key, words])
 	if prompt != was:
 		rev += 1  # R85 (perf [8])
-	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]):
+	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]) \
+			and not (NamesKo.PROMPT_NOTES_WAIT.has(NamesKo.PROMPT_NOTES[words]) and (fighting or not _kept_back.is_empty() or not quiet())):
 		_prompt_told[NamesKo.PROMPT_NOTES[words]] = true
 		note(NamesKo.PROMPT_NOTES[words])  # quality 12-11: what the short prompt leaves out, once
 
@@ -751,14 +762,23 @@ func noting(text: String) -> bool:
 	return _note_texts.has(text)
 
 
+## The same, or one kept back is to.
+func notes_or_will(text: String) -> bool:
+	return noting(text) or _kept_back.any(func(kept: Array) -> bool: return _words_of(kept) == text)
+
+
 ## Whether nothing is said now and no boss is fought: no note stands, and the last fight's record has been read (record_now is empty behind a panel too, when
 ## it has not).
 func quiet() -> bool:
 	return _note_texts.is_empty() and boss_ratio < 0.0 and (_record.is_empty() or _record_until > 0 and Time.get_ticks_msec() >= _record_until)
 
 
-## Notes that ask nothing of him now, the oldest first: [what gives its words (note_while), the sound heard with it (&"" = none)].
+## Notes that ask nothing of him now, the oldest first: [what gives its words (note_while), the sound heard with it (&"" = none), how long it stays].
 var _kept_back: Array[Array] = []
+## Whether he is in a fight, or was till just now (calm): what can wait is kept back then. A warning and what he is to do now never are.
+var fighting: bool = false
+var _since_fight: int = Config.NOTE_CALM_TICKS  # ticks
+var _calm: int = 0  # ticks without a fight and with nothing to read
 
 
 ## A goal's note for when the rest has been read (quiet): what comes with a big moment and asks nothing of him. One at a time.
@@ -768,8 +788,8 @@ func note_later(text: String, heard: StringName = &"") -> void:
 
 ## The same of what may be over before it is said: `says` gives its words as they are now, and "" as soon as there is no more need to tell him (it is asked
 ## every tick till then).
-func note_while(says: Callable, heard: StringName = &"") -> void:
-	_kept_back.append([says, heard])
+func note_while(says: Callable, heard: StringName = &"", ms: int = Config.NOTE_GOAL_MS) -> void:
+	_kept_back.append([says, heard, ms])
 
 
 ## Whether what `says` gives still waits to be said.
@@ -782,16 +802,25 @@ func _words_of(kept: Array) -> String:
 	return says.call()
 
 
-## Says the next of them, if it may be said now, to who is up (Main._guide_tick).
-func say_kept_back() -> void:
+## Once a tick (Main._guide_tick), `foes`: a foe that is after somebody is near. What was kept back is said once that is over: one at a time, each after a pause.
+func calm(foes: bool) -> void:
+	_since_fight = 0 if foes or boss_ratio >= 0.0 else _since_fight + 1
+	fighting = _since_fight < Config.NOTE_CALM_TICKS  # what the last blow brings (an entry is counted a tick later) is of the fight
+	_calm = 0 if _since_fight == 0 or not quiet() else _calm + 1
+	say_kept_back(_calm >= Config.NOTE_CALM_TICKS)
+
+
+## Says the next of them, if it `may` be said now, to who is up; those there is no need of any more go either way.
+func say_kept_back(may: bool = true) -> void:
 	if _kept_back.is_empty() or player == null or not is_instance_valid(player) or not player.vitals.alive():
 		return
 	_kept_back = _kept_back.filter(func(kept: Array) -> bool: return not _words_of(kept).is_empty())
-	if _kept_back.is_empty() or not quiet():
+	if _kept_back.is_empty() or not may or fighting or not quiet():
 		return
 	var next: Array = _kept_back.pop_front()
 	var heard: StringName = next[1]
-	note(_words_of(next), Config.NOTE_GOAL_MS)
+	var ms: int = next[2]
+	note(_words_of(next), ms)
 	if not heard.is_empty():
 		Sfx.ui(heard)
 
@@ -2022,20 +2051,26 @@ static func prompt_words_at(view: Vector2i) -> Vector2i:
 
 
 ## M9a: what the skill row shows now (redrawn when it changes): per slot its veil height and refusal mark, the resource. Playtest 12-11
-## (night-12): and whether each is dim, and R's flash, which starts here when R is ready and was not the last time.
+## (night-12): and whether each is dim, and its flash, which starts here when it is ready and was not the last time.
 func skills_key() -> String:
 	if player == null or not is_instance_valid(player) or not player.skills_on:
 		return ""
 	var now: int = Time.get_ticks_msec()
-	var ready: int = 1 if Skills.can_spend_signature(player) and player.skills.cooldown(Skills.Slot.SIGNATURE) <= 0 else 0
-	if ready == 1 and _r_ready_was == 0:
-		_r_flash_until = now + SKILL_READY_FLASH_MS
-	_r_ready_was = ready
+	var flashes: String = ""
+	for slot: int in SkillState.SLOT_COUNT:
+		var ready: int = 1 if player.skills.cooldown(slot) <= 0 \
+			and (Skills.can_spend_signature(player) if slot == Skills.Slot.SIGNATURE else not Skills.slot_skill(player, slot).is_empty()) else 0
+		if ready == 1 and _ready_was[slot] == 0:
+			_flash_until[slot] = now + (SKILL_READY_FLASH_MS if slot == Skills.Slot.SIGNATURE else SKILL_BACK_FLASH_MS)
+		elif ready == 0:
+			_flash_until[slot] = 0  # used at once: it is not ready any more
+		_ready_was[slot] = ready
+		flashes += "f" if now < _flash_until[slot] else "-"
 	if player.skills.breaks != _run_breaks:
 		_run_breaks = player.skills.breaks
 		_run_broke = player.skills.broke
 		_run_broke_until = now + RUN_BROKE_MS if _run_broke >= Config.THIEF_RUN_TOLD else 0
-	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
+	var parts: PackedStringArray = [player.class_id(), Skills.slot_skill(player, Skills.Slot.CHOICE), str(Skills.resource_of(player)), flashes]
 	if now < _run_broke_until:
 		parts.append(str(now / 50))
 	if player.skills.sheds != _husks_struck:
@@ -2254,8 +2289,11 @@ func _draw_skill_row() -> void:
 			var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))
 			canvas.draw_rect(Rect2(veil), SKILL_VEIL)
 			canvas.draw_rect(Rect2(Vector2(veil.position.x, veil.end.y - 1), Vector2(veil.size.x, 1)), SKILL_SWEEP)
-		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
-			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
+		if Time.get_ticks_msec() < _flash_until[slot]:
+			if slot == Skills.Slot.SIGNATURE:
+				_frame(r.grow(1), SELECT)  # playtest 12-11: it has come ready
+			else:
+				_frame(r, skill_back)
 		if slot == _skill_waiting:
 			_frame(r, SELECT)  # its key is taken: it goes when the action playing is over
 		_draw_key_small(o, skill_key_small(skill_key_name(slot)))
@@ -2767,6 +2805,8 @@ func _draw_vitals() -> void:
 	var v: Vitals = player.vitals
 	var view: Vector2i = view_size()
 	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
+	if v.life == Vitals.Life.ALIVE and v.hp <= LowHp.AT:
+		_frame(Rect2i(BAR_AT, HP_BAR).grow(1), SKILL_TEXT_REFUSED)
 	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
 	if Time.get_ticks_msec() < _breathless_until:
 		_frame(Rect2i(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR).grow(1), SKILL_TEXT_REFUSED)
@@ -2790,7 +2830,7 @@ func _draw_vitals() -> void:
 		var help: String = down_help()
 		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
 		var top: int = DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0)  # the notes stand under it (notes_at)
-		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)
+		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.down(player.felled_by, down_seconds(v)), UiText.INK, 1)
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
 		var risen: float = maxf(float(v.revive_ticks) / Config.REVIVE_TICKS, raising)

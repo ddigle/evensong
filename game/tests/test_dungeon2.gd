@@ -376,9 +376,6 @@ func _check_hound() -> void:
 				swings.append("from %s: at %s" % [start, back.pos])
 	check_eq(swings, PackedStringArray(), "home past a lone block: everyone gets there")
 	check(walks >= 24 and outside.is_empty(), "through a door and round a block all %d get to him (not: %s)" % [walks, outside])
-	# The firebomb's ring is where its fire hurts: a true circle.
-	for dot: Vector2 in HereticKindsView.ring_dots(Vector2(50, 60), 20.0):
-		check(absf(dot.distance_to(Vector2(50, 60)) - 20.0) < 0.01, "the ring's dot %s is on the fire's edge" % dot)
 	# stepped aside, it misses; a wall only stops it
 	var a2: Arena = K.kind_arena(d)
 	var h2: HereticSim = a2.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.HOUND)

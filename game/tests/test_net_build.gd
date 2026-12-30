@@ -70,6 +70,8 @@ func run() -> Array[String]:
 	await _check_chest_flow()
 	await _check_stow_requests()
 	await _check_stow_flow()
+	await _check_fill_requests()
+	await _check_fill_flow()
 	await _check_suit_requests()
 	await _check_suit_flow()
 	await _check_craft_from_chest()
@@ -1889,6 +1891,155 @@ func _check_stow_flow() -> void:
 	press(r, null, b, asked)
 	_tick(r, 12)
 	check(mb.player.inventory.slots[bag + 1] == null and mb.player.inventory.slots[bag + 5] != null and mb.player.inventory.slots[bag + 5].count == 3, "planks picked up on the way of the request: they stay (%s)" % mb.player.inventory.describe())
+	_free_rig(r)
+
+
+## The same key with nothing to put away: `n` of `id` are to be on him, `slot` the hotbar slot it had (Main._ask_fill's request).
+static func fill_req(c: Vector2i, id: StringName, n: int, slot: int = NetProtocol.NO_SLOT) -> NetProtocol.InputFrame:
+	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.FILL, slot, n)
+	f.map = Config.MAP_SURFACE
+	f.cell = c
+	f.item_index = ItemDB.index_of(id)
+	return f
+
+
+static func filled(m: NetMember) -> int:
+	return m.ops_done.get("fill", 0)
+
+
+## FILL, straight into the host: so much that he has as many as he asked for, of what one takes along alone; every refusal leaves bag and chests as they were.
+func _check_fill_requests() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	var c: Client = await _join_quiet(r, 101, "miner", feet_in(CHEST_FEET))
+	var m: NetMember = hm(r, c)
+	var inv: Inventory = m.player.inventory
+	var key: Vector2i = CHEST_AT + Vector2i(-1, 0)
+	data.put_placeable(Rect2i(key, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	var there: Array[ItemStack] = data.chest_at(key).slots
+	var potion: StringName = &"potion_healing"
+	var good: int = ItemDB.Grade.COMMON
+	there[3] = ItemStack.new(potion, 9, good)
+	there[4] = ItemStack.new(&"ingot_silver", 9, 0)
+	there[5] = ItemStack.new(&"meat", 9, 0)
+	inv.clear()
+	inv.slots[2] = ItemStack.new(potion, 2, good)
+	for row: Array in [["enough on him", potion, 2, CHEST_AT, CHEST_FEET, Loadout.WHY_HAS], ["silver", &"ingot_silver", 5, CHEST_AT, CHEST_FEET, Loadout.WHY_NOT_ALONG],
+			["raw meat", &"meat", 5, CHEST_AT, CHEST_FEET, Loadout.WHY_NOT_ALONG], ["no torch there", &"torch", 5, CHEST_AT, CHEST_FEET, Loadout.WHY_NONE],
+			["no chest there", potion, 5, CHEST_AT + Vector2i(0, -1), CHEST_FEET, Storage.WHY_NO_CHEST], ["too far", potion, 5, CHEST_AT, CHEST_FEET + Vector2i(0, -2), Storage.WHY_REACH],
+			["a full bag", potion, 99, CHEST_AT, CHEST_FEET, Storage.WHY_FULL]]:
+		var id: StringName = row[1]
+		var n: int = row[2]
+		var at: Vector2i = row[3]
+		var from: Vector2i = row[4]
+		var why: String = row[5]
+		if why == Storage.WHY_FULL:
+			for i: int in inv.size():
+				inv.slots[i] = ItemStack.new(&"sword_t1", 1, 0)
+			inv.slots[2] = ItemStack.new(potion, Config.STACK_POTION, good)
+		var was: String = inv.describe()
+		var held: String = _chest_text(data, key)
+		var had: int = m.refused(why)
+		m.player.teleport(feet_in(from))
+		refill(m)
+		m.inventory_dirty = false
+		run_one(r, m, fill_req(at, id, n))
+		check(m.refused(why) == had + 1 and inv.describe() == was and _chest_text(data, key) == held and m.inventory_dirty, "%s: refused (%s), nothing moved, answered" % [row[0], m.ops_refused])
+	m.player.teleport(feet_in(CHEST_FEET))
+	inv.clear()
+	inv.slots[2] = ItemStack.new(potion, 2, good)
+	var log: int = r.s.log_for(Config.MAP_SURFACE).size()
+	refill(m)
+	run_one(r, m, fill_req(CHEST_AT, potion, 5, 0))
+	run_one(r, m, fill_req(CHEST_AT, potion, 5, 0))
+	check(inv.count_of(potion) == 5 and there[3].count == 6, "five on him; asked twice: no more than that (%s, %s)" % [inv.describe(), _chest_text(data, key)])
+	check(inv.slots[0] != null and inv.slots[0].count == 3 and inv.slots[2].count == 2, "in the slot he named, which was empty")
+	check_eq([r.s.log_for(Config.MAP_SURFACE).size() - log, filled(m)], [1, 1], "one chest slot changed: one edit, one done")
+	inv.slots[0] = ItemStack.new(&"torch", 1, 0)
+	run_one(r, m, fill_req(CHEST_AT, potion, 7, 0))
+	check(inv.slots[0].id == &"torch" and inv.slots[2].count == 7, "something else in it by then: it stays, they go beside their like")
+	var rate_before: int = m.refused("rate")
+	refill(m)
+	for i: int in Config.NET_OP_BURST + 3:
+		m.player.begin_tick()
+		r.host.run_frame(m, fill_req(CHEST_AT, potion, 1))
+	check_eq(m.refused("rate") - rate_before, 3, "past the burst: rate")
+	_free_rig(r)
+
+
+## Over the link, two at one chest: both ask in one tick for the same potions, of which there are enough for one and a half.
+func _check_fill_flow() -> void:
+	var r: Rig = _rig("paladin")
+	r.delay = 3
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	var near: Vector2i = CHEST_AT + Vector2i(-1, 0)
+	data.put_placeable(Rect2i(near, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	r.s.local.player.teleport(feet_in(Vector2i(58, 47)))
+	var a: Client = _join(r, 101, "miner", feet_in(CHEST_FEET + Vector2i(-1, 0)), false)
+	var b: Client = _join(r, 102, "archer", feet_in(CHEST_FEET), false)
+	var ma: NetMember = hm(r, a)
+	var mb: NetMember = hm(r, b)
+	var potion: StringName = &"potion_healing"
+	var good: int = ItemDB.Grade.COMMON
+	for m: NetMember in [ma, mb] as Array[NetMember]:
+		m.player.inventory.clear()
+		m.inventory_dirty = true
+	_fill(r, near, [ItemStack.new(potion, 6, good), ItemStack.new(&"torch", 5, 0)] as Array[ItemStack])
+	_tick(r, 12)
+	check(worlds_agree(r) and _chest_text(b.surface.data, near).contains("potion_healing x6"), "setup: both see the chest")
+	for n: int in [4, 5, 6] as Array[int]:  # of six: one has his four, the other two; of the last one; of none
+		if n == 5:
+			r.host.apply_world_edit(EditLog.WorldEdit.chest_slot(near, 0, ItemStack.new(potion, 1, good)))
+			_tick(r, 8)
+		a.action = suit_press(fill_req(near, potion, n, 1))
+		b.action = suit_press(fill_req(near, potion, n, 1))
+		var for_a: NetProtocol.InputFrame = a.action.op
+		var for_b: NetProtocol.InputFrame = b.action.op
+		r.clients.reverse()
+		_tick(r)
+		r.clients.reverse()
+		a.action = null
+		b.action = null
+		check(a.s.swap_waits(for_a) and b.s.swap_waits(for_b), "both wait for the answer")
+		_tick(r, 12)
+		check(not a.s.swap_waits(for_a) and not b.s.swap_waits(for_b), "both have it a round trip later")
+		if n == 4:
+			check_eq([ma.player.inventory.count_of(potion), mb.player.inventory.count_of(potion), data.chests[near].slots[0]], [4, 2, null], "the first has his four, the second the two that are left")
+		elif n == 5:
+			check_eq([ma.player.inventory.count_of(potion), mb.player.inventory.count_of(potion), data.chests[near].slots[0], ma.refused(Loadout.WHY_NONE), mb.refused(Loadout.WHY_NONE)],
+				[5, 2, null, 0, 1], "the last potion, both in one tick: one has it, the other is refused, seven in all")
+		else:
+			check_eq([ma.player.inventory.count_of(potion), mb.player.inventory.count_of(potion), ma.refused(Loadout.WHY_NONE), mb.refused(Loadout.WHY_NONE)], [5, 2, 1, 2], "none left: both refused, seven in all still")
+		check(worlds_agree(r) and a.s.local.player.inventory.describe() == ma.player.inventory.describe() and b.s.local.player.inventory.describe() == mb.player.inventory.describe(),
+			"every machine has the same chest, and each its own bag")
+	check(ma.player.inventory.slots[1] != null and ma.player.inventory.slots[1].count == 5, "in the slot he named")
+	# Several things of one press, one request each.
+	for f: NetProtocol.InputFrame in [fill_req(near, &"torch", 3), fill_req(near, potion, 4)] as Array[NetProtocol.InputFrame]:
+		b.s.queue_op(f)
+	r.host.apply_world_edit(EditLog.WorldEdit.chest_slot(near, 0, ItemStack.new(potion, 9, good)))
+	_tick(r, 16)
+	check(mb.player.inventory.count_of(&"torch") == 3 and mb.player.inventory.count_of(potion) == 4 and worlds_agree(r), "torches and potions of one press (%s)" % mb.player.inventory.describe())
+	# More things than the host takes at once: they wait their turn here, none is refused for coming too fast.
+	var six: Array[StringName] = [&"potion_buff", &"holy_water", &"snare", &"roast_meat", &"mushroom_soup", &"dust_fire"]
+	var asked: Array[NetProtocol.InputFrame] = []
+	for i: int in six.size():
+		r.host.apply_world_edit(EditLog.WorldEdit.chest_slot(near, 2 + i, ItemStack.new(six[i], 5, ItemDB.normalize_grade(six[i], -1))))
+	_tick(r, 60)
+	var done: int = filled(mb)
+	for id: StringName in six:
+		asked.append(fill_req(near, id, 2))
+		b.s.queue_op(asked[-1])
+	_tick(r, 2)
+	check(asked.any(b.s.swap_waits), "they are on their way")
+	for i: int in 90:
+		if not asked.any(b.s.swap_waits):
+			break
+		b.s.local_budget = mini(b.s.local_budget + 1, NetMember.OP_BUDGET_MAX)  # (as NetSession's own tick, which the rig does not run)
+		_tick(r)
+	check(filled(mb) - done == 6 and mb.refused("rate") == 0 and six.all(func(id: StringName) -> bool: return b.s.local.player.inventory.count_of(id) == 2),
+		"six things of one press: all here when none waits any more (%s, %s)" % [b.s.local.player.inventory.describe(), mb.ops_refused])
 	_free_rig(r)
 
 
