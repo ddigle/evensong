@@ -179,9 +179,15 @@ class BossPlayer:
 			return 46.0 if _melee() else 110.0  # it comes after him, off its pool
 		return 38.0 if _backs_off() else super()
 
-	## A fighter out of reach of what it is about to start.
+	## A fighter out of reach of what it is about to start. One who is out of it already and did not mind this blow waits for it too: he does not walk
+	## back into it (the ordinary hand minds them all, and is kept out by the blow itself).
 	func _backs_off() -> bool:
-		return _at_leader() and _melee() and _careful() and _soon()
+		return _at_leader() and _melee() and _careful() and (_soon() or minds < 1.0 and _out_of_it())
+
+	func _out_of_it() -> bool:
+		var blow: BossSim.Attack = _own_blow()
+		return _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == blow and _f.sim.state_ticks <= BossSim.strike_tick(blow) \
+			and _f.sim.pos.distance_to(_p.sim_position) > BossSim.attack_num(blow, "radius_px" if _f.saint() else "reach_px")
 
 	func _keeps_off() -> bool:
 		return super() or _backs_off() or _careful() and _at_leader() and _f.warded() and _f.sim.state != BossSim.State.ATTACK
