@@ -11,7 +11,7 @@ extends RefCounted
 ## stroked (VillageBeasts), on this machine only too. GRINDSTONE, PINWHEEL: the smith's and the miller's new things (VillageTales): the first the
 ## host's to give in a session (SessionHost._hone), the second on this machine only. TABLE: the innkeeper's, likewise (Main.read_table). TOMB:
 ## the second dungeon's tomb, shut (Tomb.press) or empty (Tomb.renew): in a session the host's, asked for as a pick up.
-enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE, PINWHEEL, TOMB, TABLE }
+enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE, PINWHEEL, TOMB, TABLE, LAMP }
 ## What F does at a villager's new thing (VillageTales.PRESSED), by whose it is.
 const THINGS: Dictionary[StringName, Does] = {&"smith": Does.GRINDSTONE, &"miller": Does.PINWHEEL, &"innkeeper": Does.TABLE}
 
@@ -19,9 +19,10 @@ const THINGS: Dictionary[StringName, Does] = {&"smith": Does.GRINDSTONE, &"mille
 ## F by player `p` on tile `c` (its target tile, so in reach): a way to another map, the merchant, a chest, a door, a crafting station (R82), the tomb,
 ## something to pick up (R82 night-1: on `c`, else on the player's own feet tile, take_cell), R92 one of the people of `folk` (this machine's;
 ## null: none shown; before them the villagers' things, on `things`: the tiles of those shown, and whose), the paladin's channel (not aimed at the altar: that F is
-## the altar's), one of `beasts` or the `hare` to stroke, else nothing.
+## the altar's), one of `beasts` or the `hare` to stroke, else nothing. On the evening of the `lamps` one that is out comes before the people: they stand about
+## then, and it has to be lit by night.
 static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: VillageBeasts = null, things: Dictionary[Vector2i, StringName] = {},
-		hare: LostHare = null) -> Does:
+		hare: LostHare = null, lamps: LampEvening = null) -> Does:
 	var d: WorldData = p.data
 	if d == null:
 		return Does.NOTHING
@@ -47,6 +48,8 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 	if things.has(c) and d.map_id == Config.MAP_SURFACE and not p.carrying_altar and p.prayer_role == Prayer.Role.NONE \
 			and not AltarMove.is_altar_cell(d, c):  # in the river village its tile is open: the altar may stand on it
 		return THINGS[things[c]]
+	if lamp(p, c, lamps) >= 0:
+		return Does.LAMP
 	if not villager(p, c, folk).is_empty():
 		return Does.VILLAGER
 	if p.purify_on and not p.carrying_altar and not AltarMove.is_altar_cell(d, c) \
@@ -77,6 +80,15 @@ static func villager(p: Player, c: Vector2i, folk: VillagerFolk) -> StringName:
 			or AltarMove.is_altar_cell(d, c):
 		return &""
 	return folk.near(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]), not Prayer.in_circle(d, p.sim_position))
+
+
+## Which of the village's `lamps` F by player `p` aimed at tile `c` lights (-1: none), by villager()'s rule.
+static func lamp(p: Player, c: Vector2i, lamps: LampEvening) -> int:
+	var d: WorldData = p.data
+	if lamps == null or lamps.wanted().is_empty() or d == null or d.map_id != Config.MAP_SURFACE or p.carrying_altar or p.prayer_role != Prayer.Role.NONE \
+			or AltarMove.is_altar_cell(d, c):
+		return -1
+	return lamps.near(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]))
 
 
 ## Which of `beasts` F by player `p` aimed at tile `c` strokes (null: none): one that stands beside him on the side he looks to, by villager()'s rule.

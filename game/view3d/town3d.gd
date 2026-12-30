@@ -45,8 +45,14 @@ const BOAT: String = "yard_boat"
 ## The old scarecrow stands in the wheat ("of"), a mesh of its own, so near to the farmer's VillageTales.RIVER_AT (its nodes' numbers are new ones in each scene).
 const WHEAT: String = "yard_wheat"
 const SCARECROW_NEAR: float = 0.05
+## So near to LampEvening.RIVER_AT is the light of that lamp (units).
+const POST_NEAR: float = 0.1
 ## What burns: a shader's file.
 const FIRES: PackedStringArray = ["flame.gdshader", "glow.gdshader"]
+## The lamps' halos, one square each in few meshes; and the dark box before a lamp's glass that is out: a little larger than that (units; by eye).
+const HALOS: String = "halos.gdshader"
+const GLASS: Vector3 = Vector3(0.255, 0.30, 0.255)
+const GLASS_OUT: Color = Color(0.075, 0.065, 0.08)
 ## How often it looks whether a plot has gone up (seconds), and how long that takes to see (as VillageView's).
 const LOOK_EVERY: float = 0.5
 const RISE_SEC: float = 1.6
@@ -76,6 +82,7 @@ class Piece:
 	var lamp: OmniLight3D
 	var bright: float = 0.0  # its strength without its flicker
 	var lit: bool = true  # by the hour
+	var burns: float = 1.0  # one of the village's lamps, on their evening (show_lamps)
 	var stands: bool = true
 	var home: float = 0.0
 	var come: float = 1.0  # how far it has come up
@@ -105,6 +112,12 @@ var _mats: Array[ShaderMaterial] = []
 var _forge: Array[ShaderMaterial] = []
 var _tones_of_fire: Dictionary[ShaderMaterial, Vector3] = {}
 var _lamps: Array[Piece] = []
+## The village's own lamps by LampEvening's numbers, how bright they burn beside the hour's own (empty: as ever), the halos' materials, and what stands dark
+## before the glass of one that is out.
+var _posts: Array[Array] = []
+var _burning: PackedFloat32Array = []
+var _halos: Array[ShaderMaterial] = []
+var _dark: Array[MeshInstance3D] = []
 var _hull: Array[Piece] = []  # the boat's
 var _rising: Array[Piece] = []
 var _far: Array[Node3D] = []  # the wood behind the village
@@ -187,6 +200,7 @@ func setup(data: WorldData) -> void:
 		pieces.append(p)
 		if p.lamp != null:
 			_lamps.append(p)
+			_know_post(p)
 		var g: GeometryInstance3D = n as GeometryInstance3D
 		if n.has_meta(&"far"):
 			_far.append(n)
@@ -198,6 +212,8 @@ func setup(data: WorldData) -> void:
 		var m: ShaderMaterial = g.material_override as ShaderMaterial
 		if m != null and m.shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u["name"] == "away"):
 			_far_mats.append(m)
+		if m != null and m.shader.resource_path.get_file() == HALOS:
+			_halos.append(m)
 		if m != null and m.has_meta(&"hours"):
 			_mats.append(m)
 			var by: Dictionary = m.get_meta(&"hours")
@@ -269,6 +285,7 @@ func _piece(n: Node3D) -> Piece:
 	if n.has_meta(&"hours"):
 		p.hours = n.get_meta(&"hours")
 	p.lamp = n as OmniLight3D
+	p.bright = p.lamp.light_energy if p.lamp != null else 0.0
 	if of == WHEAT and n is MeshInstance3D and Vector2(n.position.x, n.position.z).distance_to(VillageTales.RIVER_AT[&"farmer"]) < SCARECROW_NEAR:
 		scarecrow = p
 	var g: GeometryInstance3D = n as GeometryInstance3D
@@ -392,19 +409,25 @@ func set_hour(v: float) -> void:
 		for what: String in by:
 			w.set_shader_parameter(what, _now(by, what))
 	for p: Piece in pieces:
-		for what: String in p.hours:
-			if what == "visible":
-				p.lit = _now(p.hours, what)
-				_show(p)
-			else:
-				p.node.set(what, _now(p.hours, what))
-		if p.lamp != null:
-			p.bright = p.lamp.light_energy
+		_to_hour(p)
 	for w: ShaderMaterial in _forge:
 		_tones_of_fire[w] = w.get_shader_parameter(&"lit_tone")
 	tones.mix(from, to, share)
 	if _corners != null:
 		_shade_corners()
+
+
+func _to_hour(p: Piece) -> void:
+	for what: String in p.hours:
+		if what == "visible":
+			p.lit = _now(p.hours, what)
+			_show(p)
+		else:
+			p.node.set(what, _now(p.hours, what))
+	if p.lamp != null:
+		if p.hours.has("light_energy"):  # else what it has now is no strength of its own: it flickers, or is out
+			p.bright = p.lamp.light_energy
+		p.lamp.light_energy = p.bright * _share(p)  # this very frame is drawn with it (View3D: follow comes before)
 
 
 ## Whether the hour's picture glows (View3D: the cheap one never does).
@@ -563,7 +586,7 @@ func follow(delta: float) -> void:
 	for p: Piece in _lamps:
 		if p.node.visible:
 			var ph: float = p.node.position.x * 3.1 + p.node.position.z
-			p.lamp.light_energy = p.bright * (1.0 + 0.045 * sin(_clock * 5.1 + ph) + 0.03 * sin(_clock * 9.7 + ph * 2.0)) * (_altar_lit if p.altar else 1.0)
+			p.lamp.light_energy = p.bright * (1.0 + 0.045 * sin(_clock * 5.1 + ph) + 0.03 * sin(_clock * 9.7 + ph * 2.0)) * _share(p)
 	for p: Piece in _hull:
 		p.node.position.y = p.home + 0.018 * sin(1.3 * _clock)
 		p.node.rotation = Vector3(0.030 * sin(1.1 * _clock), 0.02 * sin(0.37 * _clock), 0.014 * sin(1.57 * _clock + 1.0))
@@ -573,6 +596,60 @@ func follow(delta: float) -> void:
 		p.node.position.y = p.home - RISE_FROM * pow(1.0 - p.come, 1.6)
 		if p.come == 1.0:
 			_rising.remove_at(i)
+
+
+## How much of its own light `p` gives now.
+func _share(p: Piece) -> float:
+	return p.burns * (maxf(_altar_lit, 0.0) if p.altar else 1.0)
+
+
+## Which of LampEvening's lamps `p` is the light of, by where it stands.
+func _know_post(p: Piece) -> void:
+	_posts.resize(LampEvening.RIVER_AT.size())
+	for i: int in _posts.size():
+		if not p.altar and Vector2(p.node.position.x, p.node.position.z).distance_to(LampEvening.RIVER_AT[i]) < POST_NEAR:
+			_posts[i].append(p)
+
+
+## How bright each of the village's lamps burns beside its own light at this hour (LampEvening.bright; empty: all as ever): its light, its halo, and what stands
+## dark before its glass.
+func show_lamps(bright: PackedFloat32Array) -> void:
+	if bright == _burning:
+		return
+	_burning = bright
+	var less: Array[Vector4] = []
+	for i: int in _posts.size():
+		var burns: float = bright[i] if i < bright.size() else 1.0
+		var at: Vector3 = Vector3.ZERO
+		for p: Piece in _posts[i]:
+			p.burns = burns
+			at = p.node.position
+		less.append(Vector4(at.x, at.y, at.z, 1.0 - burns))
+		while _dark.size() <= i:
+			_dark.append(null)
+		var out: bool = burns <= 0.0 and not _posts[i].is_empty()
+		if out and _dark[i] == null:
+			_dark[i] = _dark_glass(at)
+		if _dark[i] != null:
+			_dark[i].visible = out
+	for m: ShaderMaterial in _halos:
+		m.set_shader_parameter(&"lamps", less)
+
+
+func _dark_glass(at: Vector3) -> MeshInstance3D:
+	var box: BoxMesh = BoxMesh.new()
+	box.size = GLASS
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = GLASS_OUT
+	box.material = m
+	var n: MeshInstance3D = MeshInstance3D.new()
+	n.name = &"LampOut"
+	n.mesh = box
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.position = at
+	add_child(n)
+	return n
 
 
 ## How bright the forge's fire is: the bellows go slowly, the flames quickly.
