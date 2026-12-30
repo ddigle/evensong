@@ -11,6 +11,7 @@ func run() -> Array[String]:
 		_check_days(village)
 	_check_none()
 	_check_sixth()
+	_check_ahead()
 	_check_ring()
 	_check_birds()
 	await _check_told()
@@ -84,11 +85,11 @@ func _check_none() -> void:
 		var cells: Array[Vector2i] = WorldItems.gatherable_cells(d).filter(func(c: Vector2i) -> bool: return WorldItems.gatherable_at(d, c) == id)
 		for i: int in left:
 			d.set_value(WorldData.Layer.VEGETATION, cells[i], 0)
-		left = 1
+		left = 1  # of the mushrooms one: that is no pair
 	var noon: Array[EditLog.WorldEdit] = NoonFlock.grows(d, AT - 1, AT)
 	var ids: Array = noon.map(func(e: EditLog.WorldEdit) -> StringName: return WorldItems.gatherable_for(e.value))
 	ids.sort()
-	check_eq(ids, [&"mushroom_a", &"wild_healing", &"wild_healing"], "what he picked that morning, and no more")
+	check_eq(ids, [&"wild_healing", &"wild_healing"], "what he picked that morning, and no more; the one mushroom waits for the dawn")
 	if noon.is_empty():
 		return
 	var seen: Array[Vector2] = [Morning.middle_px(noon[0].cell)]
@@ -99,7 +100,7 @@ func _check_none() -> void:
 
 
 ## Who picks the fields bare every morning and never goes there: from the second such day on he finds as many as before (○ the lead, as the balance measured it):
-## yesterday's stand there yet. Who picks one family alone, or one herb, loses none at all: too few would wait, so none do.
+## yesterday's stand there yet. So does who picks one family alone, or one herb.
 func _check_sixth() -> void:
 	for only: StringName in [&"wild", &"mushroom_", &"wild_healing"] as Array[StringName]:
 		var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, Village.Kind.OAK)
@@ -109,7 +110,7 @@ func _check_sixth() -> void:
 			_put(d, WildGrowth.edits(d, day))
 			var his: Array[Vector2i] = WorldItems.gatherable_cells(d).filter(func(c: Vector2i) -> bool:
 				return String(WorldItems.gatherable_at(d, c)).begins_with(only) and Config.GATHER_ON_GRASS.has(WorldItems.gatherable_at(d, c)))
-			check(day == 4 or his.size() == 6, "who picks %s only, the morning of day %d: %d" % [only, day, his.size()])
+			check(day == 4 or his.size() == (4 if day == 5 else 6), "who picks %s only, the morning of day %d: %d" % [only, day, his.size()])
 			for c: Vector2i in his:
 				d.set_value(WorldData.Layer.VEGETATION, c, 0)
 			_put(d, NoonFlock.grows(d, AT - 1, AT))
@@ -123,6 +124,40 @@ func _check_sixth() -> void:
 			for c: Vector2i in WorldItems.gatherable_cells(d):
 				d.set_value(WorldData.Layer.VEGETATION, c, 0)
 			_put(d, NoonFlock.grows(d, AT - 1, AT))
+
+
+## What would not come at midday the morning does not keep back: one herb short, or a ring of mushrooms over what the fields have. The herbs come all the same, by
+## themselves, and the entrance's own do not count for the fields' once its shrine is broken.
+func _check_ahead() -> void:
+	var d: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, Village.Kind.OAK)
+	d.progress = WorldProgress.new()
+	d.progress.day = 7
+	var herbs: Array[Vector2i] = WorldItems.gatherable_cells(d).filter(func(c: Vector2i) -> bool: return WildGrowth.family(WorldItems.gatherable_at(d, c)) == &"wild")
+	d.set_value(WorldData.Layer.VEGETATION, herbs[0], 0)
+	check_eq(WildGrowth.count_of(WildGrowth.edits(d, 7), &"wild"), 1, "one herb is short: it is there in the morning")
+	for c: Vector2i in herbs:
+		d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	for off: Vector2i in WildGrowth.RING:
+		d.set_value(WorldData.Layer.VEGETATION, Vector2i(20, 20) + off, WorldItems.value_of(&"mushroom_a"))
+	var dawn: Array[EditLog.WorldEdit] = WildGrowth.edits(d, 7)
+	check_eq(WildGrowth.count_of(dawn, &"wild"), 4, "bare of herbs: two of the six wait")
+	_put(d, dawn)
+	var noon: Array[EditLog.WorldEdit] = NoonFlock.grows(d, AT - 1, AT)
+	check_eq([WildGrowth.count_of(noon, &"wild"), WildGrowth.count_of(noon, &"mushroom")], [2, 0], "the ring stands: herbs alone")
+	_put(d, noon)
+	check_eq(NoonFlock.there(d, 7).size(), 2, "and that is a place for the flock")
+	for e: EditLog.WorldEdit in noon:
+		d.set_value(e.layer, e.cell, 0)
+	for c: Vector2i in herbs.slice(0, 17):
+		d.set_value(WorldData.Layer.VEGETATION, c, WorldItems.value_of(&"wild_healing"))  # 4 + 17 of 24, the entrance's three among them
+	var by: Rect2i = SurfaceGen.entrance_rect(d)
+	var own: int = 0
+	for c: Vector2i in [Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(-2, 0)] as Array[Vector2i]:
+		own += 1
+		d.set_value(WorldData.Layer.VEGETATION, by.position + c, WorldItems.value_of(&"wild_healing"))
+	check_eq(own, 3, "setup: the entrance's own")
+	check_eq([WildGrowth.count_of(NoonFlock.grows(d, AT - 1, AT), &"wild"), WildGrowth.count_of(NoonFlock.grows(d, AT - 1, AT, [], true), &"wild")], [0, 2],
+		"they are none of the fields'")
 
 
 ## A ring of mushrooms with its herbs is not taken for it, wherever it stands.

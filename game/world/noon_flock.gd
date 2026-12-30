@@ -3,9 +3,9 @@ extends RefCounted
 ## The sparrows of midday (docs/design/life-first.md, "막히는 곳" 4, ○): from day FROM_DAY on a share of what the morning would bring back to the fields (KEPT) waits
 ## till midday and comes up then in one place, and a flock comes down on it (Wild3D): something to go and see when the morning's things are done. By count, the
 ## day's things came within three minutes of the dawn, and the five after them were empty.
-## Counted anew at midday (WildGrowth.short): what he picked that morning makes room, there is never more than a new world has, and with too little to come up
-## (LEAST) neither herbs nor sparrows are there: a flock on bare grass would be a walk for nothing. The morning looks ahead for that (WildGrowth.edits): when there
-## would be too few, it keeps none back.
+## Counted anew at midday (WildGrowth.short): what he picked that morning makes room, there is never more than a new world has, and with no two of a family to
+## come up (PAIR) neither herbs nor sparrows are there: a flock on bare grass would be a walk for nothing. The morning looks ahead for that (WildGrowth.edits):
+## of a family that would not come it keeps none back. One family is enough: a ring of mushrooms nobody picks leaves the fields too many for days.
 ## Pure, from the map, the day and the clock: nothing is saved and nothing new sent. The host puts it down edit by edit (`grows`); the flock and its word are each
 ## machine's own, off the map (`there`).
 
@@ -15,10 +15,10 @@ const FROM_DAY: int = 5
 const AT: int = 270 * 60
 const UNTIL: int = Config.DAY_TICKS - Config.DUSK_TICKS
 const KEPT: Dictionary[StringName, int] = {&"wild": 2, &"mushroom": 2}
-## The fewest that make a place of it (what a flock comes down on: Wild3D.PLOTS).
-const LEAST: int = 3
+## The fewest of a family that come: by two of it the place is known again (`there`).
+const PAIR: int = 2
 ## PROVISIONAL (by eye): where they stand about its middle, how many middles are tried, and how far from the altar it is (tiles). The two of a family stand as
-## no two in a ring of mushrooms do (WildGrowth.RING, RING_HEART): it is by such a pair that the place is known again (`there`).
+## no two in a ring of mushrooms do (WildGrowth.RING, RING_HEART).
 const PLACE: Dictionary[StringName, Array] = {&"wild": [Vector2i(-1, 0), Vector2i(1, 1)], &"mushroom": [Vector2i(0, -1), Vector2i(0, 1)]}
 const TRIES: int = 600
 const NEAR: float = 16.0
@@ -34,14 +34,24 @@ static func kept(kin: StringName, day: int) -> int:
 	return KEPT.get(kin, 0) if day >= FROM_DAY else 0
 
 
+## Those of `gone` (what the fields lack of family `kin`) one of which may come up at midday, with room for `room` of the family. Empty: fewer than two would.
+static func of_family(kin: StringName, gone: Array, room: int) -> Array[StringName]:
+	var out: Array[StringName] = []
+	out.assign(gone.filter(func(id: StringName) -> bool: return Config.GATHER_ON_GRASS.has(id)))
+	var most: int = KEPT.get(kin, 0)
+	if mini(mini(most, out.size()), room) < PAIR:
+		out.clear()
+	return out
+
+
 ## Whether tick `ticks` of the day is one it is there on.
 static func is_time(ticks: int) -> bool:
 	return ticks >= AT and ticks < UNTIL
 
 
 ## What comes up on surface `data` as its clock goes from tick `was` to `now` of a day: nothing but at midday. `bodies`: the feet (px) of who is up there: none
-## of them sees it come (WildGrowth.spot_ok).
-static func grows(data: WorldData, was: int, now: int, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
+## of them sees it come (WildGrowth.spot_ok). `quiet`: the first entrance has herbs of its own, which are none of the fields' (WildGrowth.edits).
+static func grows(data: WorldData, was: int, now: int, bodies: Array[Vector2] = [], quiet: bool = false) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if was >= AT or now < AT or data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area() or data.progress == null \
 			or data.progress.day < FROM_DAY:
@@ -50,13 +60,13 @@ static func grows(data: WorldData, was: int, now: int, bodies: Array[Vector2] = 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash([data.world_seed, day, Config.WILD_SALT, "noon", "what"])
 	var grown: Dictionary[Vector2i, StringName] = {}  # by its place about the middle
-	var short: WildGrowth.Short = WildGrowth.short(data)
+	var short: WildGrowth.Short = WildGrowth.short(data, quiet)
 	for kin: StringName in KEPT:
-		var some: Array = short.missing[kin].filter(func(id: StringName) -> bool: return Config.GATHER_ON_GRASS.has(id))
-		for n: int in mini(mini(KEPT[kin], some.size()), short.whole[kin] - short.stands[kin]):
+		var some: Array[StringName] = of_family(kin, short.missing[kin], short.whole[kin] - short.stands[kin])
+		for n: int in mini(KEPT[kin], some.size()):
 			var by: Vector2i = PLACE[kin][n]
 			grown[by] = some.pop_at(rng.randi_range(0, some.size() - 1))
-	if grown.size() < LEAST:
+	if grown.is_empty():
 		return out
 	var zone: SafeZone = SafeZone.for_world(data)
 	for middle: Vector2i in _middles(data, day):
