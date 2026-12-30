@@ -266,6 +266,7 @@ func _check_word() -> void:
 		var says: String = visit.talk(who, p, bag, DayClock.Phase.DAY).text
 		check(says == NamesKo.deer_tomorrow(RigData.Dir.NORTH) and says.contains("북쪽"), "tier %d: then this: %s" % [tier, says])
 		check_eq(visit.tells_of_deer(who, p), "", "once")
+		check(SpeechBubble.lines_of(says).size() <= 4, "in four short lines")
 
 
 func _check_main() -> void:
