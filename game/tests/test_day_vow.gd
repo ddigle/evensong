@@ -258,9 +258,9 @@ func _check_bench() -> void:
 	check_eq([main.vow.taken, main.vow.world, main.vow.begun], [row.vow, main.world_name, false], "taken")
 	check_eq(inv.slots.map(func(s: ItemStack) -> String: return "" if s == null else "%s %d" % [s.id, s.count]), bag, "nothing goes in and nothing comes out")
 	check(_said(main, NamesKo.day_now(row.vow, "paladin", [])) and _said(main, "다시 걸 수 있습니다"), "said: %s" % str(main.hud._note_texts))
-	check(panel.recipes.has(row) and panel.card(main.player).says(NamesKo.refusal(Crafting.WHY_DAY_HELD, "recipe")), "its row stays and says so")
+	check(panel.recipes.has(row) and panel.card(main.player).says(NamesKo.refusal(Crafting.WHY_VOW_HELD, "recipe")), "its row stays and says so")
 	main.craft_row(panel.recipes.find(row))
-	check(main.vow.taken == row.vow and main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_DAY_HELD, "recipe"), "pressed again: refused")
+	check(main.vow.taken == row.vow and main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_VOW_HELD, "recipe"), "pressed again: refused")
 	# A boss's goes over it, and it never over a boss's, another world's too.
 	p.defeat_boss()
 	check(_day_rows(main).size() == 1 and panel.vows.has(&"few_wounds"), "held, a boss's may be taken")
