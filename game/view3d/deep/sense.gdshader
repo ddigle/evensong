@@ -1,10 +1,10 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, shadows_disabled, cull_disabled, fog_disabled;
 // Ore the earth dust shows (DeepStars), seen through the rock: UV2.x = 1 a star that faces the camera, 0 the corners of its tile, on the ground.
-// COLOR = the ore's; INSTANCE_CUSTOM.x = where in its beat it is.
+// COLOR = the ore's; INSTANCE_CUSTOM.x = where in its beat it is, y = 1: it lies buried (half of the beat small), z = 1: a crystal.
 global uniform vec3 hero;
 uniform float left = 1.0;    // how much of it is there: it goes out at the end
-const float BLOCKS = 9.0;    // the star's quad across, in the figures' px (1 / 16 tile)
+const float BLOCKS = 13.0;    // the star's quad across, in the figures' px (1 / 16 tile)
 const float UP = 0.12;
 varying flat float star;
 varying flat float arms;
@@ -15,7 +15,7 @@ void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz + vec3(0.0, UP, 0.0);
 	star = UV2.x;
 	tone = COLOR.rgb;
-	arms = fract(TIME / 0.8 + INSTANCE_CUSTOM.x) < 0.25 ? 1.0 : 3.0;
+	arms = fract(TIME / 0.8 + INSTANCE_CUSTOM.x) < (INSTANCE_CUSTOM.y > 0.5 ? 0.5 : 0.25) ? 1.0 : 3.0 + 2.0 * INSTANCE_CUSTOM.z;
 	vec2 off = abs((VIEW_MATRIX * vec4(at, 1.0)).xy - (VIEW_MATRIX * vec4(hero, 1.0)).xy);
 	there = left * (at.z < hero.z && off.x < 0.6 && off.y < 0.8 ? 0.3 : 1.0);    // behind who plays here, not over him
 	if (star > 0.5) {
@@ -28,7 +28,7 @@ void vertex() {
 
 void fragment() {
 	if (star > 0.5) {
-		vec2 q = abs(floor(UV * BLOCKS) - 4.0);
+		vec2 q = abs(floor(UV * BLOCKS) - 6.0);
 		float far = q.x + q.y;
 		float arm = min(q.x, q.y);
 		bool lit = arm < 0.5 && far <= arms || far <= 1.0;

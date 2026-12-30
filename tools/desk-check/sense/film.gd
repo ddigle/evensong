@@ -4,7 +4,7 @@ extends SceneTree
 ##   script|film.gd|--map=new --seed=8 --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon
 ##   script|film.gd|--map=new --seed=8 --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon2
 ##   script|film.gd|--seed=8 --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon
-## Pictures: OUT/sense_<new | old><map>_<north | south>.png, and of the first a second one 0.3 s later.
+## Pictures: OUT/sense_<new | old><map>_<north | south>.png, and each again 0.3 s later (_b).
 var _main: Main
 
 
