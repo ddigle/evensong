@@ -1268,6 +1268,52 @@ func first_key_lines() -> Array[Array]:
 	return first_keys.lines()
 
 
+## How the hotbar is turned, for the same (null: nothing, or he has turned it).
+var turn_hint: TurnHint = null
+
+
+## The hotbar was turned by its keys (Main.select_hotbar).
+func turned() -> void:
+	if turn_hint == null:
+		return
+	turn_hint.turned()
+	if turn_hint.over():
+		turn_hint = null
+	_redraw_soon()
+
+
+## Where that stands: left of the hotbar, and of the armour slot while it shows. No area: not now (one thing or none to pick, the bag or a window open, down).
+func turn_hint_rect() -> Rect2i:
+	if turn_hint == null or inventory == null or open or player == null or not is_instance_valid(player) or player.vitals.life != Vitals.Life.ALIVE \
+			or range(inventory.hotbar_size).filter(func(i: int) -> bool: return inventory.stack_at(i) != null).size() < 2:
+		return Rect2i()
+	var beside: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size()) if Gear.frailest(inventory) != null else slot_origin(0, inventory.hotbar_size, view_size())
+	var its: Vector2i = TurnHint.size()
+	return Rect2i(beside - Vector2i(its.x + TURN_HINT_GAP, (its.y - SLOT) / 2), its)
+
+
+const TURN_HINT_GAP: int = 4
+
+
+func _draw_turn_hint() -> void:
+	var r: Rect2i = turn_hint_rect()
+	if not r.has_area():
+		return
+	var keys: PackedStringArray = TurnHint.keys()
+	var x: int = r.position.x + 1
+	for key: String in keys:
+		var plate: Rect2i = Rect2i(x, r.position.y + 1, UiText.width(key) + 2, r.size.y - 2)
+		_draw_key_plate(plate, key)
+		x = plate.end.x + TurnHint.KEY_GAP
+	if not keys.is_empty():
+		return
+	for y: int in TurnHint.MAP.size():
+		for i: int in TurnHint.MAP[y].length():
+			var ch: String = TurnHint.MAP[y][i]
+			if TurnHint.COLOURS.has(ch):
+				canvas.draw_rect(Rect2(Vector2(r.position + Vector2i(i, y)), Vector2.ONE), TurnHint.COLOURS[ch])
+
+
 func _watch_first_keys() -> void:
 	if first_keys == null or player == null or not is_instance_valid(player):
 		return
@@ -2303,6 +2349,7 @@ func _draw_hud() -> void:
 			ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or Gear.frailest(inventory) != null:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
+	_draw_turn_hint()
 
 
 ## What slot `i` of the bag is drawn with: what it holds, but for what is still on its way there (MadeView).

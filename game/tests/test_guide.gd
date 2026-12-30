@@ -74,6 +74,43 @@ func _check_first_keys() -> void:
 	check(keys.over() and keys.lines().is_empty(), "all three done: nothing more to say")
 
 
+## How the hotbar is turned: from the second thing in it, beside it and clear of the armour slot, till he has done it a few times.
+func _check_turn_hint(main: Main) -> void:
+	var h: Hud = main.hud
+	var inv: Inventory = main.player.inventory
+	var held: Array[ItemStack] = inv.slots.duplicate()
+	var was: int = inv.selected
+	h.turn_hint = TurnHint.new()
+	inv.clear()
+	check(not h.turn_hint_rect().has_area(), "nothing to pick: not told")
+	Main.give_start_weapon(main.player)
+	check(not h.turn_hint_rect().has_area(), "nor with the weapon alone")
+	inv.slots[0] = ItemStack.new(&"log", 1, ItemDB.Grade.NONE)
+	var at: Rect2i = h.turn_hint_rect()
+	var bar: Rect2i = Rect2i(Hud.slot_origin(0, inv.hotbar_size, h.view_size()), Vector2i(Hud.SLOT, Hud.SLOT))
+	check(at.has_area() and at.end.x < bar.position.x and at.position.y >= bar.position.y and at.end.y <= bar.end.y, "two: left of the first slot, no higher (%s, %s)" % [at, bar])
+	check(TurnHint.keys().is_empty(), "the wheel turns it: the mouse is drawn")
+	Pad.on = true
+	var pad_at: Rect2i = h.turn_hint_rect()
+	check_eq(TurnHint.keys(), PackedStringArray([Pad.label_of(TurnHint.PREV), Pad.label_of(TurnHint.NEXT)]), "a controller: its two buttons")
+	check(pad_at.position.x > 0 and pad_at.end.x < bar.position.x, "and they fit there (%s)" % pad_at)
+	Pad.on = false
+	h.set_open(true)
+	check(not h.turn_hint_rect().has_area(), "not beside the open bag, where the armour slot is")
+	h.set_open(false)
+	main.player.vitals.life = Vitals.Life.DOWN
+	check(not h.turn_hint_rect().has_area(), "nor while he is down")
+	main.player.vitals.life = Vitals.Life.ALIVE
+	for i: int in TurnHint.TURNS:
+		check(h.turn_hint_rect().has_area(), "still told before turn %d" % (i + 1))
+		main.select_hotbar(1)
+	check(h.turn_hint == null and not h.turn_hint_rect().has_area(), "turned %d times: known" % TurnHint.TURNS)
+	main.select_hotbar(-1)
+	inv.slots.assign(held)
+	inv.select(was)
+	inv.changed.emit()
+
+
 ## start-1: the steps from the bag, the counts the recipes'.
 func _check_next_step() -> void:
 	var craft: String = GameSettings.action_label(&"craft_hand")
@@ -857,6 +894,7 @@ func _check_main() -> void:
 	check_eq(p.inventory.selected, Config.START_WEAPON_SLOT, "offline: the new player holds its weapon")
 	await _check_next_step_line(main)
 	_check_recipe_note(main)
+	_check_turn_hint(main)
 	_check_down_words(main)
 	_check_death_words(main)
 	_check_evening(main)
