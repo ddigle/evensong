@@ -277,6 +277,11 @@ func _check_main() -> void:
 	for i: int in 60:
 		main.step_fawn()
 	check(main.fawn.home and h.deer.trusts and main.hud._note_texts.has(NamesKo.FAWN_HOME), "and as it is with them: %s" % [main.hud._note_texts])
+	main.player.teleport(main.fawn._at + Vector2(16.0, 0.0))
+	for i: int in 60:
+		main.step_fawn()
+		main._name_one()
+	check(main.fawn.me.shown == 1.0 and not main.fawn.me.tag.visible, "it has no name over it there")
 	var was: NetSession.Role = main.net.role
 	main.net.role = NetSession.Role.HOST
 	main.step_fawn()

@@ -90,6 +90,11 @@ func clear() -> void:
 	_hit.clear()
 
 
+## Player `by` (node instance id) left this map: whom he hit here no star of his falls on any more, as his own machine has it (NetCombat.reset).
+func forget(by: int) -> void:
+	_hit.erase(by)
+
+
 ## The player with node instance id `by` hit `what`: kept only for an archer who can call a star on it.
 func note(by: int, what: Object) -> void:
 	var p: Player = Creatures.player_of(by)

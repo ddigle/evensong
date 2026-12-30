@@ -727,6 +727,15 @@ func _check_skills() -> void:
 		check(SfxEars.ZONES.has(kind), "zone %d has its sound" % kind)
 	for kind: StringName in Config.HERETIC_KINDS:
 		check(SfxEars.WARN.has(kind), "%s has a warning" % kind)
+	var ours: Array[StringName] = []
+	for made: Dictionary in [SfxEars.CASTS, SfxEars.CAST_STARTS, SfxEars.CAST_ENDS, SfxEars.STRIKES, SfxEars.ZONES, SfxEars.SKILL_SHOTS] as Array[Dictionary]:
+		ours.append_array(made.values())
+	for kind: Arena.BurstKind in [Arena.BurstKind.TAUNT, Arena.BurstKind.SLAM, Arena.BurstKind.HEAL, Arena.BurstKind.OATH, Arena.BurstKind.HOLY, Arena.BurstKind.RAIN,
+			Arena.BurstKind.ROCKS, Arena.BurstKind.CRUSH, Arena.BurstKind.HEAVY, Arena.BurstKind.SWEEP] as Array[Arena.BurstKind]:
+		ours.append(SfxEars.BURSTS[kind])
+	for foes: StringName in SfxEars.WARN.values() + SfxEars.BOSS_WARN.values():
+		for skill: StringName in ours:
+			check(not Array(SfxTable.files(foes)).any(func(f: String) -> bool: return SfxTable.files(skill).has(f)), "%s warns: it is no sound of %s, a player's skill" % [foes, skill])
 	view.get_parent().queue_free()
 
 

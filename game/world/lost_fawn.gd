@@ -174,6 +174,11 @@ func _goes_along(data: WorldData, theirs: Array[CreatureSim], feet: Vector2, pla
 	_show(true, goes, feet)
 
 
+## With them it has no name over it: he stands in the midst of them then.
+func _show(there: bool, goes: bool, feet: Vector2) -> void:
+	super(there, goes, Vector2.INF if home else feet)
+
+
 ## They are gone, or go: after them, the way they leave by.
 func _sets_off(data: WorldData, deer: DeerHerd) -> void:
 	_leaves = true
