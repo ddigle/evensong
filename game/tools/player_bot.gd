@@ -151,6 +151,9 @@ var seeks_from: int = 0
 var taunts: String = "never"
 ## He cuts what is left of every blow of his that has landed with a dash (as long as his stamina lasts).
 var cancels: bool = false
+## So does he, but only once the swing is over.
+var after: bool = false
+var _swung: bool = false
 ## The one skill he casts (&"": all he has).
 var only: StringName = &""
 ## Those he leaves alone.
@@ -335,7 +338,10 @@ func _act() -> void:
 		if out != Vector2i.ZERO and (t.left <= LATE or not t.hurts(_p.sim_position + Vector2(out).normalized() * DASH_PX)):
 			dash = true
 			dir = out
-	if cancels and not dash and ready and _p.action_anim >= 0 and lands_in <= 0 and _has_foe() and _cut_dir(threats) != Vector2i.ZERO:
+	_swung = _swung or _p.action_anim >= 0
+	var landed: bool = _p.action_anim < 0 and _swung if after else _p.action_anim >= 0 and lands_in <= 0
+	if cancels and not dash and ready and landed and _has_foe() and _cut_dir(threats) != Vector2i.ZERO:
+		_swung = false
 		dash = true
 		dir = _cut_dir(threats)
 	fight.dashes += int(dash)
