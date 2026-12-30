@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_check_in_turn()
 	_check_in_peace()
 	_check_night_again()
+	_check_past_the_light()
 	_check_round_the_village()
 	_check_by_a_fence()
 	_check_search_dropped()
@@ -386,6 +387,39 @@ func _check_night_again() -> void:
 	for t: int in Config.HERETIC_RETARGET_TICKS + 2:
 		a.step(ps)
 	check(h.has_target, "by night one that was to leave goes for whom it sees")
+
+
+## Somebody stands in the altar's light all morning, in plain sight of one that leaves: it does not stay by the light's edge to watch him; and one that was
+## after him as he went in waits there no longer than ever, then leaves too.
+func _check_past_the_light() -> void:
+	for after: bool in [false, true]:
+		var a: Arena = _arena(1, "day")
+		a.spawning = false
+		var ps: Array[Player] = _player(a)
+		var h: HereticSim = null
+		for i: int in 64:  # just outside the light, he just inside
+			var way: Vector2 = Vector2.from_angle(TAU * i / 64.0)
+			var out: Vector2 = a.safe.center + way * (a.safe.radius + 24.0)
+			ps[0].sim_position = a.safe.center + way * (a.safe.radius - 12.0)
+			if a.stands_ok(out, [] as Array[Player]) and Movement.can_stand(a.data, ps[0].sim_position) and a.in_light(ps[0].sim_position) \
+					and Combat.line_clear(a.data, Combat.body_point(out), Combat.body_point(ps[0].sim_position)):
+				h = a.spawn_heretic(out, HereticSim.KNIFE)
+				break
+		if h == null:
+			fail("nowhere by the light")
+			return
+		h.sent_off = true
+		if after:
+			h.has_target = true
+			h.target_id = ps[0].get_instance_id()
+		var watched: int = 0
+		var from: Vector2 = h.pos
+		for t: int in 60 * 20:
+			a.step(ps)
+			h.sent_off = true  # the count is not looked at here
+			watched += int(h.state == HereticSim.State.EDGE)
+		check(watched <= (a.edge_wait_ticks() if after else 0) and (watched > 0) == after, "after him %s: %d ticks at the light's edge" % [after, watched])
+		check(h.going_off and h.pos.distance_to(from) > 200.0, "after him %s: it has left (%.0f px)" % [after, h.pos.distance_to(from)])
 
 
 ## `n` more, by the map's corner.
