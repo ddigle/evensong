@@ -70,6 +70,8 @@ func run() -> Array[String]:
 	await _check_chest_flow()
 	await _check_stow_requests()
 	await _check_stow_flow()
+	await _check_suit_requests()
+	await _check_suit_flow()
 	await _check_craft_from_chest()
 	await _check_craft_from_two()
 	await _check_gear_flow()
@@ -1887,6 +1889,139 @@ func _check_stow_flow() -> void:
 	press(r, null, b, asked)
 	_tick(r, 12)
 	check(mb.player.inventory.slots[bag + 1] == null and mb.player.inventory.slots[bag + 5] != null and mb.player.inventory.slots[bag + 5].count == 3, "planks picked up on the way of the request: they stay (%s)" % mb.player.inventory.describe())
+	_free_rig(r)
+
+
+static func suit_req(c: Vector2i, places: int, slots: int) -> NetProtocol.InputFrame:
+	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.SUIT, places, slots)
+	f.map = Config.MAP_SURFACE
+	f.cell = c
+	return f
+
+
+static func suit_press(f: NetProtocol.InputFrame) -> NetBot.Action:
+	var a: NetBot.Action = NetBot.Action.new()
+	a.op = f
+	return a
+
+
+static func suited(m: NetMember) -> int:
+	return m.ops_done.get("suit", 0)
+
+
+static func _piece(id: StringName, durability: int) -> ItemStack:
+	var s: ItemStack = ItemStack.new(id, 1, 0)
+	s.durability = durability
+	return s
+
+
+## SUIT, straight into the host: what may be worn where is his to say; every refusal leaves the member and the chest as they were and is answered.
+func _check_suit_requests() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	var c: Client = await _join_quiet(r, 101, "miner", feet_in(CHEST_FEET))
+	var m: NetMember = hm(r, c)
+	var p: Player = m.player
+	var inv: Inventory = p.inventory
+	var key: Vector2i = CHEST_AT + Vector2i(-1, 0)
+	data.put_placeable(Rect2i(key, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	inv.clear()
+	var own: StringName = StringName("%s_t1" % Combat.class_weapon("miner"))
+	inv.slots[1] = _piece(own, 20)
+	inv.put_on(Gear.PART_TOP, _piece(&"armor_t2", 90))
+	var there: Array[ItemStack] = data.chest_at(key).slots
+	there[2] = _piece(StringName("%s_t2" % Combat.class_weapon("miner")), 70)
+	there[4] = _piece(&"armor_t1", 33)
+	there[6] = _piece(&"sword_t1", 44)
+	var was: String = inv.describe()
+	var held: String = _chest_text(data, key)
+	var both: int = 2 | 4 << 4
+	for row: Array in [["down", SessionHost.WHY_DOWN], ["with the altar", AltarMove.WHY_CARRYING], ["a foe after somebody near", Suit.WHY_FOES], ["no chest there", Storage.WHY_NO_CHEST],
+			["too far", Storage.WHY_REACH], ["another class's sword", Suit.WHY_NOTHING]]:
+		var why: String = row[1]
+		var f: NetProtocol.InputFrame = suit_req(CHEST_AT, 0b11, both)
+		var life: Vitals.Life = p.vitals.life
+		match why:
+			SessionHost.WHY_DOWN:
+				p.vitals.life = Vitals.Life.DOWN
+			AltarMove.WHY_CARRYING:
+				p.carrying_altar = true
+			Suit.WHY_FOES:
+				p.meal.foes = true
+			Storage.WHY_NO_CHEST:
+				f.cell += Vector2i(0, -1)
+			Storage.WHY_REACH:
+				p.teleport(feet_in(CHEST_FEET + Vector2i(0, -2)))
+			Suit.WHY_NOTHING:
+				f = suit_req(CHEST_AT, 0b1, 6)
+		refill(m)
+		m.inventory_dirty = false
+		r.host._suit(m, f)
+		check(m.refused(why) == 1 and m.inventory_dirty and inv.describe() == was and _chest_text(data, key) == held, "%s: refused (%s), nothing changed, and answered" % [row[0], m.ops_refused])
+		p.vitals.life = life
+		p.carrying_altar = false
+		p.meal.foes = false
+		p.teleport(feet_in(CHEST_FEET))
+	var log: int = r.s.log_for(Config.MAP_SURFACE).size()
+	refill(m)
+	run_one(r, m, suit_req(CHEST_AT, 0b11, both))
+	check(suited(m) == 1 and inv.slots[1].durability == 70 and inv.armor.durability == 33 and there[2].id == own and there[2].durability == 20 and there[4].id == &"armor_t2",
+		"both changed, each as worn as it was (%s, %s)" % [Gear.describe_worn(inv), _chest_text(data, key)])
+	check_eq(r.s.log_for(Config.MAP_SURFACE).size() - log, 2, "an edit for each slot")
+	refill(m)
+	run_one(r, m, suit_req(CHEST_AT, 0b11, both))
+	check(inv.describe() == was and _chest_text(data, key) == held, "once more: as it was")
+	_free_rig(r)
+
+
+## Over the link: a guest's key, there and back; every machine has the same chest and he the bag his host has. A foe after him near: refused, and the wait ends.
+func _check_suit_flow() -> void:
+	var r: Rig = _rig("paladin")
+	r.delay = 3
+	await await_frames(1)
+	var data: WorldData = r.surface.data
+	var key: Vector2i = CHEST_AT + Vector2i(-1, 0)
+	data.put_placeable(Rect2i(key, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	r.s.local.player.teleport(feet_in(Vector2i(58, 47)))
+	var a: Client = _join(r, 101, "miner", feet_in(CHEST_FEET + Vector2i(-1, 0)), false)
+	var b: Client = _join(r, 102, "archer", feet_in(CHEST_FEET), false)
+	var m: NetMember = hm(r, b)
+	m.player.inventory.clear()
+	m.player.inventory.slots[3] = _piece(&"bow_t2", 100)
+	m.player.inventory.put_on(Gear.PART_TOP, _piece(&"armor_t2", 91))
+	m.inventory_dirty = true
+	var full: Array[ItemStack] = []
+	full.resize(Config.CHEST_SLOTS)
+	full[7] = _piece(&"bow_t1", 0)
+	full[8] = _piece(&"armor_t1", 12)
+	full[9] = _piece(&"hat_t1", 55)
+	_fill(r, key, full)
+	_tick(r, 12)
+	var suit: Suit = Suit.new()
+	for place: int in 3:
+		suit.remember("w", 0, key, place, full[7 + place].id, 7 + place)
+	var chest: WorldData.Chest = b.surface.data.chests[key]
+	var ask: NetProtocol.InputFrame = suit_req(key, suit.mask(chest), suit.words(suit.mask(chest)))
+	var before: String = m.player.inventory.describe()
+	var held: String = _chest_text(data, key)
+	check(ask.slot == 0b111 and worlds_agree(r), "setup: he sees the three pieces there")
+	for round: int in 2:
+		press(r, null, b, suit_press(ask))
+		check(b.s.swap_waits(ask), "he waits for the answer")
+		_tick(r, 12)
+		var mine: Inventory = b.s.local.player.inventory
+		check(not b.s.swap_waits(ask) and suited(m) == round + 1, "answered")
+		check(mine.describe() == m.player.inventory.describe() and Gear.describe_worn(mine) == Gear.describe_worn(m.player.inventory) and worlds_agree(r), "his bag is his host's, the chest everyone's")
+		if round == 0:
+			check(mine.slots[3].id == &"bow_t1" and mine.slots[3].broken() and mine.armor.durability == 12 and mine.piece(Gear.PART_HAT).durability == 55
+				and a.surface.data.chests[key].slots[8].durability == 91 and a.surface.data.chests[key].slots[9] == null, "all three on; the friend sees his silver there, and the hat's slot empty")
+	check(m.player.inventory.describe() == before and _chest_text(data, key) == held, "and back, the hat off again")
+	m.player.meal.foes = true
+	m.player.meal._looks_in = 1000
+	press(r, null, b, suit_press(ask))
+	_tick(r, 12)
+	check(m.refused(Suit.WHY_FOES) == 1 and not b.s.swap_waits(ask) and m.player.inventory.describe() == before, "a foe after him: refused, and he waits no more")
 	_free_rig(r)
 
 

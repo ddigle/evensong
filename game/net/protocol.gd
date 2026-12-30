@@ -48,6 +48,9 @@ extends RefCounted
 ##                 STOW    u8 map, s16 x, s16 y (a tile of the chest), u16 slots (bit i: the bag's slot i past the hotbar; not 0)
 ##                         v29: the key that puts the bag's materials beside their like (Storage.stow_at). What is to stay in the bag is
 ##                         the sender's own: its slots are not named, and the host is told of nothing else
+##                 SUIT    u8 map, s16 x, s16 y (a tile of the chest), u8 places (bit 0 the weapon, bit i + 1 the part i of Gear.PARTS; not 0),
+##                         u32 slots (4 bits for each place from the lowest: the chest slot it changes with; 0 for one not asked)
+##                         v29: the key that changes the gear he has on for the set he last put in that chest (Suit.change_at)
 ##                 BUY     u8 map, s16 x, s16 y (the merchant's tile as the sender has it), u8 offer (its index in
 ##                         Shop.offers(): one of it)                                M8b: a click on an entry of the open shop panel
 ##                 SELL    u8 map, s16 x, s16 y (the merchant's tile), u8 inventory slot, u8 whole (0 = one, 1 = the whole
@@ -450,17 +453,18 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; a host without --test-choice takes none, SessionHost.run_frame). HAND (a villager's
 ## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked on).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
-	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW }
+	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW, SUIT }
 const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel",
 	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose",
-	"hand", "swap", "stow"]
+	"hand", "swap", "stow", "suit"]
 ## Field bytes per op (after the frame index and the op byte). M4b: USE + the aim byte.
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
 ## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice), HAND 3 (its map, the villager, the day's low byte).
 ## v29: ARMOR 2 (what, value). SWAP 2: the slot of the bag past the hotbar (InputFrame.slot) and the hotbar slot in the sender's hand
 ## (InputFrame.count) that change places (Inventory.swap_with_hand). STOW 7: a chest's tile and the slots of the bag to put away (InputFrame.count).
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2, 7]
+## SUIT 10: a chest's tile, the places to change (InputFrame.slot, Suit.mask) and the chest slot of each (InputFrame.count, Suit.words).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2, 7, 10]
 ## M8b: a SELL request's whole byte.
 const SELL_ONE: int = 0
 const SELL_WHOLE: int = 1
@@ -908,6 +912,8 @@ class InputFrame:
 				return "swap slot=%d hand=%d" % [slot, count]
 			Op.STOW:
 				return "stow map=%d at=%d,%d slots=%04x" % [map, cell.x, cell.y, count]
+			Op.SUIT:
+				return "suit map=%d at=%d,%d places=%02x slots=%07x" % [map, cell.x, cell.y, slot, count]
 			Op.CHEST:
 				return "chest map=%d at=%d,%d %s%s slot=%d" % [map, cell.x, cell.y, "take" if chest_take else "store", " half" if chest_half else "",
 					slot]
@@ -1504,7 +1510,7 @@ static func op_has_map(op: int) -> bool:
 	return op == Op.USE or op == Op.PICKUP or op == Op.DROP or op == Op.TRAVEL or op == Op.THROW or op == Op.CRAFT \
 		or op == Op.CHANNEL or op == Op.ALTAR_LIFT or op == Op.ALTAR_PLACE or op == Op.DEMOLISH or op == Op.DOOR \
 		or op == Op.CHEST or op == Op.BUY or op == Op.SELL or op == Op.SKILL or op == Op.PRAY or op == Op.ANSWER \
-		or op == Op.CAPTURE or op == Op.CHOOSE or op == Op.HAND or op == Op.STOW
+		or op == Op.CAPTURE or op == Op.CHOOSE or op == Op.HAND or op == Op.STOW or op == Op.SUIT
 
 
 static func valid_map(map: int) -> bool:
@@ -1660,6 +1666,11 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_s16(at, f.cell.x)
 			out.encode_s16(at + 2, f.cell.y)
 			out.encode_u16(at + 4, f.count & Storage.EVERY_SLOT)
+		Op.SUIT:
+			out.encode_s16(at, f.cell.x)
+			out.encode_s16(at + 2, f.cell.y)
+			out.encode_u8(at + 4, f.slot & 0xFF)
+			out.encode_u32(at + 5, f.count & 0xFFFFFFFF)
 
 
 ## The op's fields at `at` into `f`; false when a field is out of range (map, slots, item, grade).
@@ -1779,6 +1790,11 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
 			f.count = bytes.decode_u16(at + 4)
 			return f.count != 0 and f.count >> (Config.INVENTORY_SLOTS - Config.HOTBAR_SLOTS) == 0
+		Op.SUIT:
+			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
+			f.slot = bytes.decode_u8(at + 4)
+			f.count = bytes.decode_u32(at + 5)
+			return f.slot != 0 and f.slot >> Suit.places() == 0 and f.count >> (Suit.places() * Suit.SLOT_BITS) == 0
 	return false
 
 

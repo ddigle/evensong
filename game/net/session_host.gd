@@ -873,6 +873,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_chest(m, frame)
 	elif frame.op == NetProtocol.Op.STOW:
 		_stow(m, frame)  # v29
+	elif frame.op == NetProtocol.Op.SUIT:
+		_suit(m, frame)  # v29
 	elif frame.op == NetProtocol.Op.BUY:
 		_buy(m, frame)  # M8b
 	elif frame.op == NetProtocol.Op.SELL:
@@ -1590,8 +1592,8 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 ## client sending a refused request every frame cannot flood the host log; the counters see them all.
 func _refuse_op(m: NetMember, frame: NetProtocol.InputFrame, why: String) -> void:
 	var n: int = m.count_refused(why)
-	if frame.op in [NetProtocol.Op.SELECT, NetProtocol.Op.SWAP, NetProtocol.Op.STOW] and m.gate != null:
-		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps), a STOW's too
+	if frame.op in [NetProtocol.Op.SELECT, NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT] and m.gate != null:
+		m.inventory_dirty = true  # v29: a SWAP's sender waits for one (SessionClient.swaps), a STOW's and a SUIT's too
 	if n <= Config.NET_REFUSAL_LOG_FIRST or n % Config.NET_REFUSAL_LOG_EVERY == 0:
 		s.log_event("request_refused", "slot=%d %s: %s n=%d" % [m.slot, frame.describe_op(), why, n])
 
@@ -3216,6 +3218,30 @@ func _stow(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	_changed = true
 	s.log_event("chest", "slot=%d map=%d stow items=%s full=%s edits=%d at=%d,%d" % [m.slot, m.map_id, done.items, done.full, done.edits.size(),
 		frame.cell.x, frame.cell.y])
+
+
+## SUIT (the change key in the open chest panel): request rate, the armour click's own refusals (_armor), no foe about that is after somebody, then
+## Suit.change_at on the member's map with the class he plays here: which slots is his to say, whether what lies in them can be worn is not.
+func _suit(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	if not m.take_op():
+		_refuse_op(m, frame, "rate")
+		return
+	var why: String = Suit.refusal(p)
+	if why.is_empty():
+		var done: Suit.Changed = Suit.change_at(p.data, p.sim_position, p.inventory, p.class_id(), frame.cell, frame.slot, frame.count)
+		why = done.why
+		if done.ok():
+			for e: EditLog.WorldEdit in done.edits:
+				apply_world_edit(e, m.map_id, true)
+			chest_moves += 1
+			m.count_done("suit")
+			m.inventory_dirty = true
+			_changed = true
+			s.log_event("chest", "slot=%d map=%d suit off=%s worn=%s edits=%d at=%d,%d" % [m.slot, m.map_id, done.off.values(), Gear.describe_worn(p.inventory),
+				done.edits.size(), frame.cell.x, frame.cell.y])
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
 
 
 ## The forest of map `map` (made when missing, or when the map got other data); null for a map this session has none of.

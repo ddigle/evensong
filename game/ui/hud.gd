@@ -845,10 +845,10 @@ func _watch_wear() -> void:
 		var n: PackedInt32Array = now.get(plain, PackedInt32Array([0, 0, 0, 0]))
 		n[0] += 1
 		n[1] += int(s.broken())
-		n[2] += int(_low(s))
+		n[2] += int(low(s))
 		n[3] += int(not Element.of(s.id).is_empty())
 		now[plain] = n
-	if _wear_bag == inventory:
+	if _wear_bag == inventory and not wear_quiet:
 		var broke: int = 0
 		var low: int = 0
 		var lost: bool = false  # an element with it
@@ -875,8 +875,17 @@ func _watch_wear() -> void:
 	_wear_seen = now
 
 
+## A whole set is changed at a chest (Main.chest_suit): how worn the bag's gear is after it is no news. In a session while the host is asked, too.
+var wear_quiet: bool = false
+
+
+func quiet_wear(asked: bool = false) -> void:
+	wear_quiet = asked
+	_wear_bag = null
+
+
 ## Whether `s` is at its last quarter or broken (draw_durability's rust).
-static func _low(s: ItemStack) -> bool:
+static func low(s: ItemStack) -> bool:
 	return s != null and s.max_durability() > 0 and s.durability * 4 <= s.max_durability()
 
 
@@ -1020,7 +1029,7 @@ func _draw_pin() -> void:
 
 ## Whether the slot of `s` is lit now by the blink of its wear (_watch_wear).
 func _blinks(s: ItemStack) -> bool:
-	return _low(s) and _wear_flash.has(Element.plain(s.id)) and _blink_step(Element.plain(s.id)) % 2 == 1
+	return low(s) and _wear_flash.has(Element.plain(s.id)) and _blink_step(Element.plain(s.id)) % 2 == 1
 
 
 ## Which step the blink of plain item `id` is at (every one's: the sum, for the redraw's key): down from an odd one, lit, to 0, over.

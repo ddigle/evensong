@@ -340,6 +340,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
+		"hand": GameSettings.action_label(&"craft_hand"),
 		"pad_pin": Pad.label(Pad.PIN), "pad_mark": Pad.label(Pad.MARK),
 		"skill_1": GameSettings.action_label(&"skill_1"),  # playtest 12-11: the herbalist's throw on the potions' cards
 	}
@@ -480,6 +481,7 @@ const HINTS: Dictionary[String, String] = {
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
 	"rename": "클릭: 다음 이름으로",
 	"stow": "{drop}: 같은 것 넣기", "pad_stow": "{pad_pin}: 같은 것 넣기", "stow_short": "{drop}: 넣기", "pad_stow_short": "{pad_pin}: 넣기",
+	"suit": "{hand}: 갈아입기", "suit_short": "{hand}: 입기",
 	"stay": "우클릭: 가방에 남겨 두기", "unstay": "우클릭: 남겨 두지 않기", "pad_stay": "{pad_mark}: 가방에 남겨 두기", "pad_unstay": "{pad_mark}: 남겨 두지 않기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
 }
@@ -602,6 +604,10 @@ static func recipe(r: Crafting.Recipe) -> String:
 	return item(r.output, r.out_grade) + (" ×%d" % r.out_count if r.out_count > 1 else "")
 
 
+## IMPL (px): the widest a row of the circle may be with its panel clear of the bag grid (tests/test_text.gd); a wider one goes without its spaces.
+const ENCHANT_ROW_W: int = 74
+
+
 ## 2-3: the same short enough for the crafting panel's rows (the icons say the rest: a count). Quality 12-11: a repair's row names the kind of
 ## thing it repairs, its item's last word ("곡괭이 수리"; the anvil's rows all read "수리" before): the tier shows in the row's worn icon and
 ## the card names it whole ("은 곡괭이 수리"), which on the row (up to 68 px) would push the anvil's panel over the bag grid (tests/test_text.gd).
@@ -617,9 +623,9 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 		return words[words.size() - 1] + " " + REPAIR
 	if r.moves():
 		return MOVE_ROW % ELEMENTS[Element.of(r.output)]
-	if r.enchants():  # R89: the same, "검 · 불"
-		var piece: PackedStringArray = item(r.inputs[0].item).split(" ", false)
-		return piece[piece.size() - 1] + " · " + ELEMENTS[Element.of(r.output)]
+	if r.enchants():  # R89: "은 검 · 불", with its tier: the bag may hold an iron one too, and both rows stand there
+		var whole: String = item(r.inputs[0].item) + " · " + ELEMENTS[Element.of(r.output)]
+		return whole if UiText.width(whole) <= ENCHANT_ROW_W else whole.replace(" · ", "·")
 	return item(r.output, r.out_grade)
 
 
@@ -1590,6 +1596,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Storage.WHY_HOME: "제단 빛 안이나 마을 안의 빈 풀밭에 놓으세요", Storage.WHY_PAVED: "길과 집에는 못 놓습니다 · 마을 안의 빈 풀밭에 놓으세요",
 	Storage.WHY_NOTHING_ALIKE: "가방에 창고와 같은 재료가 없습니다", Storage.WHY_ALIKE_FULL: "같은 것이 든 창고가 가득 찼습니다",
 	Storage.WHY_LEFT: "같은 것은 모두 남겨 두기로 했습니다", Storage.WHY_STAYS_ANYWAY: "한 번에 넣을 때 늘 남는 물건입니다",
+	Suit.WHY_NOTHING: "창고의 물건이 방금 바뀌었습니다 · 다시 누르세요", Suit.WHY_FOES: "적이 쫓는 동안에는 갈아입을 수 없습니다",
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
@@ -1775,6 +1782,13 @@ static func hammered(id: StringName) -> String:
 
 static func tempered(left: int) -> String:
 	return "%d번은 안 닳음" % left
+
+
+## The other set in the chest (Suit): how worn it is, what a plain one is good for, and the note once it is on. PROVISIONAL words.
+const SUIT_LOW: String = "닳음"
+const SUIT_BROKEN: String = "부서짐"
+const SUIT_PLAIN: String = "소박한 다짐에 입을 철 한 벌"
+const SUIT_DONE: String = "창고의 한 벌로 갈아입었습니다"
 
 
 ## What went into the chests at once (Storage.stow): the first two by name (one where both of the rest are to be said), whether a chest beside the open one took some, and whether some stayed.

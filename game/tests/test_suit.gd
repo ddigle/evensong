@@ -1,0 +1,334 @@
+extends "res://tests/base_test.gd"
+## docs/design/gear-late.md: the other set of gear changed whole at the chest (Suit, Main.chest_suit). The rule (every piece in its place, nothing made or
+## lost, twice = as before), the window's line and key, a session's guest (the host's part played here; the host's own is test_net_build's), the file.
+
+const LIT: Vector2i = Vector2i(63, 51)
+const WORLD: String = "w1"
+
+
+func run() -> Array[String]:
+	_check_places()
+	_check_change()
+	_check_memory()
+	_check_file()
+	await _check_main()
+	return failures
+
+
+static func gear(id: StringName, durability: int = -1) -> ItemStack:
+	var s: ItemStack = ItemStack.new(id, 1, 0)
+	if durability >= 0:
+		s.durability = durability
+	return s
+
+
+## All of `inv` and `chest`, sorted: what a change may not alter.
+static func all_told(inv: Inventory, chest: WorldData.Chest) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for s: ItemStack in Gear.all_of(inv) + chest.slots:
+		if s != null:
+			out.append("%s x%d %d %d %d" % [s.id, s.count, s.durability, s.tempered, s.grade])
+	out.sort()
+	return out
+
+
+func _check_places() -> void:
+	for class_id: String in Config.CLASS_WEAPONS.keys() + [Thief.ID]:
+		ItemDB.set_trial(class_id == Thief.ID)
+		var own: StringName = Combat.class_weapon(class_id)
+		var mine: int = 0
+		for id: StringName in ItemDB.ids():
+			var place: int = Suit.place_of(id, class_id)
+			var def: ItemDB.ItemDef = ItemDB.get_def(id)
+			var want: int = -1
+			if def.is_armor() and def.durability > 0:
+				want = def.part + 1
+			elif def.durability > 0 and def.base == own:
+				want = 0
+				mine += 1
+			if place != want:
+				check(false, "%s for the %s: place %d, not %d" % [id, class_id, want, place])
+		check(mine >= 2 and Suit.place_of(own, class_id) == -1, "%s: %d weapons of its own, the first one is none" % [class_id, mine])
+	ItemDB.set_trial(false)
+
+
+func _check_change() -> void:
+	var inv: Inventory = Inventory.new()
+	var chest: WorldData.Chest = WorldData.Chest.new(Config.CHEST_SLOTS)
+	inv.slots[0] = gear(&"pickaxe")
+	inv.slots[2] = gear(&"sword_t2", 0)  # broken: it is the one to be changed all the same
+	inv.slots[9] = gear(&"sword_t1", 5)
+	inv.select(0)
+	inv.put_on(Gear.PART_TOP, gear(&"armor_t2", 50))
+	inv.slots[4] = ItemStack.new(&"stone_a", 30, 0)
+	chest.slots[1] = ItemStack.new(&"stone_a", 9, 0)
+	chest.slots[3] = gear(&"sword_t1_fire", 77)
+	chest.slots[3].tempered = 3
+	chest.slots[5] = gear(&"armor_t1", 60)
+	chest.slots[7] = gear(&"hat_t1", 40)
+	var all: PackedStringArray = all_told(inv, chest)
+	var was: String = inv.describe() + chest.describe()
+	var where: int = 3 | 5 << 4 | 7 << 8
+	var c: Suit.Changed = Suit.change(chest, inv, "paladin", 0b111, where)
+	check(c.ok() and c.off == ({0: &"sword_t2", 1: &"armor_t2", 2: &""} as Dictionary[int, StringName]), "the weapon, the top, and a hat where none was: %s" % c.off)
+	check(inv.slots[2].id == &"sword_t1_fire" and inv.slots[2].durability == 77 and inv.slots[2].tempered == 3 and inv.armor.durability == 60
+		and inv.piece(Gear.PART_HAT).id == &"hat_t1" and inv.selected == 0, "each where the other was, as worn as it is, the pickaxe still in hand")
+	check(chest.slots[3].id == &"sword_t2" and chest.slots[3].broken() and chest.slots[5].id == &"armor_t2" and chest.slots[7] == null and chest.slots[1].count == 9,
+		"and in the chest likewise: %s" % chest.describe())
+	check_eq(all_told(inv, chest), all, "nothing made, nothing lost")
+	check(inv.has_seen(&"sword_t1_fire") and inv.has_seen(&"hat_t1"), "had, as any other thing")
+	c = Suit.change(chest, inv, "paladin", 0b111, where)
+	check(c.ok() and inv.describe() + chest.describe() == was, "once more: as it was")
+	# What a changed or a spoiled sender may name: a slot with another thing, one slot for two places, a part nothing is worn on for an empty slot.
+	for row: Array in [["stones for a sword", 0b1, 1], ["an armour for a hat", 0b100, 5 << 8], ["an empty slot for a hat not worn", 0b100, 9 << 8], ["another class's sword", 0b1, 3], ["no place", 0, where]]:
+		var asked: int = row[1]
+		var at: int = row[2]
+		c = Suit.change(chest, inv, "archer" if str(row[0]).begins_with("another") else "paladin", asked, at)
+		check(c.why == Suit.WHY_NOTHING and inv.describe() + chest.describe() == was, "%s: nothing changes (%s)" % [row[0], c.why])
+	c = Suit.change(chest, inv, "paladin", 0b11, 3 | 3 << 4)
+	check(c.ok() and c.off.size() == 1 and all_told(inv, chest) == all, "one slot for two places: the first has it (%s)" % c.off)
+	Suit.change(chest, inv, "paladin", 0b1, 3)
+	# No weapon to give for the one in the chest: it wants a free slot, the one in hand if that is empty; none: nothing at all changes.
+	inv.slots[2] = null
+	inv.slots[9] = null
+	inv.select(6)
+	c = Suit.change(chest, inv, "paladin", 0b11, where)
+	check(c.ok() and inv.slots[6].id == &"sword_t1_fire" and chest.slots[3] == null and c.off[0] == &"", "a weapon for none: into the empty hand")
+	c = Suit.change(chest, inv, "paladin", 0b11, where)
+	check(c.ok() and inv.slots[6] == null and chest.slots[3].id == &"sword_t1_fire" and chest.slots[3].tempered == 3, "and back into its slot")
+	for i: int in inv.size():
+		if inv.slots[i] == null:
+			inv.slots[i] = ItemStack.new(&"planks", 1, 0)
+	was = inv.describe() + chest.describe()
+	c = Suit.change(chest, inv, "paladin", 0b11, where)
+	check(c.why == Suit.WHY_FULL and inv.describe() + chest.describe() == was, "a full bag: refused, the armour stays too")
+
+
+func _check_memory() -> void:
+	var chest: WorldData.Chest = WorldData.Chest.new(Config.CHEST_SLOTS)
+	var s: Suit = Suit.new()
+	check(s.is_empty() and s.pieces(chest).is_empty() and s.mask(chest) == 0, "nothing put away: no set")
+	chest.slots[2] = gear(&"sword_t1")
+	chest.slots[4] = gear(&"hat_t1")
+	s.remember(WORLD, 0, Vector2i(3, 4), 0, &"sword_t1", 2)
+	s.remember(WORLD, 0, Vector2i(3, 4), 2, &"hat_t1", 4)
+	s.remember(WORLD, 0, Vector2i(3, 4), 1, &"", 5)
+	check(s.mask(chest) == 0b111 and s.words(0b111) == (2 | 5 << 4 | 4 << 8) and s.words(0b100) == 4 << 8 and s.pieces(chest).keys() == [0, 2], "three places, two with something: %x" % s.words(0b111))
+	chest.slots[4] = gear(&"hat_t2")
+	chest.slots[5] = ItemStack.new(&"stone_a", 1, 0)
+	check(s.mask(chest) == 0b1 and s.ids.size() == 3, "another hat there, stones where the armour was to go: not asked for, not forgotten yet")
+	s.prune(chest)
+	check_eq(s.ids, {0: &"sword_t1"} as Dictionary[int, StringName], "forgotten")
+	s.remember(WORLD, 0, Vector2i(3, 4), 2, &"hat_t2", 2)
+	check(not s.ids.has(0) and s.slots[2] == 2, "one slot holds one thing: the later")
+	s.remember(WORLD, 0, Vector2i(9, 9), 1, &"armor_t1", 0)
+	check(s.ids.size() == 1 and s.is_at(WORLD, 0, Vector2i(9, 9)) and not s.is_at("w2", 0, Vector2i(9, 9)) and not s.is_at(WORLD, 1, Vector2i(9, 9)), "another chest: a new set, there alone")
+	chest.slots[0] = null
+	s.remember(WORLD, 0, Vector2i(9, 9), 1, &"", 0)
+	check_eq(s.mask(chest), 0, "only what would be taken off: no set to change into")
+
+
+func _check_file() -> void:
+	var c: CharacterSave.Sheet = CharacterSave.Sheet.new()
+	c.name = "abc"
+	c.class_id = "paladin"
+	check(not CharacterSave.encode(c).get_string_from_ascii().contains("suit"), "no set: no word of it in the file")
+	c.suit.remember("guest-1f", 0, Vector2i(60, 50), 0, &"sword_t1_fire", 15)
+	c.suit.remember("guest-1f", 0, Vector2i(60, 50), 1, &"an_item_of_later", 0)
+	c.suit.remember("guest-1f", 0, Vector2i(60, 50), 2, &"", 3)
+	var bytes: PackedByteArray = CharacterSave.encode(c)
+	var r: CharacterSave.Result = CharacterSave.read(bytes)
+	check(r.ok() and r.fitted.is_empty() and r.character.suit.ids == c.suit.ids and r.character.suit.slots == c.suit.slots and r.character.suit.is_at("guest-1f", 0, Vector2i(60, 50))
+		and not r.character.kept.has("suit"), "written and read back whole (%s, %s)" % [r.error, r.fitted])
+	c.suit = Suit.new()
+	c.kept = {"suit": {"world": "old"}}
+	check(not CharacterSave.encode(c).get_string_from_ascii().contains("suit"), "never carried beside its own")
+	for bad: Variant in [[], "x", 3, {"at": {}}, {"world": "w", "map": 0, "x": 1, "y": 1}, {"world": "a/b", "map": 0, "x": 1, "y": 1, "at": {}}, {"world": "w", "map": 99, "x": 1, "y": 1, "at": {}},
+			{"world": "w", "map": 0, "x": 1, "y": 1, "at": {"weapon": ["sword_t1", 16], "hat": "no", "armor": ["A B", 1], "gloves": ["", 2.5]}}]:
+		var root: Dictionary = JSON.parse_string(bytes.get_string_from_ascii())
+		root["suit"] = bad
+		r = CharacterSave.read(JSON.stringify(root).to_ascii_buffer())
+		check(r.ok() and r.character.suit.is_empty() and r.fitted.size() == 1, "%s: no set, a note, no refusal (%s)" % [str(bad).left(60), r.fitted])
+
+
+func _check_main() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	var p: Player = main.player
+	p.local_input = false
+	main.arenas[Config.MAP_SURFACE].spawning = false
+	var data: WorldData = main.world.data
+	for at: Vector2i in [LIT, LIT + Vector2i(-5, 0)] as Array[Vector2i]:
+		data.put_placeable(Rect2i(at + Vector2i(-1, 0), Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	p.teleport(Arena.spawn_feet(LIT + Vector2i(0, 1)))
+	var rect: Rect2i = data.footprint_at(LIT)
+	var inv: Inventory = p.inventory
+	inv.clear()
+	inv.slots[1] = gear(&"sword_t1", 30)
+	inv.slots[8] = gear(&"hat_t1")
+	inv.slots[9] = gear(&"armor_t1")
+	inv.slots[10] = gear(&"bow_t1")
+	inv.slots[11] = ItemStack.new(&"stone_a", 4, 0)
+	inv.slots[2] = gear(&"sword_t2")
+	inv.put_on(Gear.PART_TOP, gear(&"armor_t2"))
+	inv.put_on(Gear.PART_HAT, gear(&"hat_t2", 0))
+	main.open_chest(rect)
+	var panel: ChestPanel = main.hud.chest
+	if not check(main.chest_open() and p.class_id() == "paladin", "setup: a paladin at the chest"):
+		return
+	var top: int = panel.panel_rect().position.y
+	var first: Vector2i = panel.slot_origin(0)
+	main.chest_store(10)
+	main.chest_store(11)
+	check(panel.suit_pieces().is_empty() and panel.suit_height() == 0 and panel.panel_rect().position.y == top, "a bow and stones: no set of his, no line")
+	var before: String = inv.describe()
+	main._chest_input(_action(&"craft_hand"))
+	check(inv.describe() == before and main.hud._note_texts.is_empty() and main.chest_open(), "the key does nothing then")
+	for slot: int in [1, 8, 9]:
+		main.chest_store(slot)
+	check_eq(panel.suit_pieces().keys(), [0, 1, 2], "the sword, the armour and the hat put away: the set")
+	check(panel.slot_origin(0) == first and panel.panel_rect().position.y == top - panel.suit_height() and panel.suit_height() > Hud.SLOT and panel.panel_rect().position.y >= 0,
+		"a line more: the slots stay where they were, the window is inside the view (%s)" % panel.panel_rect())
+	check_eq([panel.suit_wear(), panel.suit_told()], [NamesKo.SUIT_LOW, NamesKo.hint("suit")], "the sword is at its last quarter: said before the key is pressed")
+	panel.chest.slots[panel.suit.slots[2]].durability = 0
+	check_eq(panel.suit_wear(), NamesKo.SUIT_BROKEN, "a broken hat comes before it")
+	panel.chest.slots[panel.suit.slots[2]].durability = panel.chest.slots[panel.suit.slots[2]].max_durability()
+	await await_frames(2)
+	# A foe is after him: not now.
+	var all: PackedStringArray = all_told(inv, panel.chest)
+	before = inv.describe()
+	p.meal.foes = true
+	main.chest_suit()
+	check(inv.describe() == before and _said(main, Suit.WHY_FOES), "a foe near that is after somebody: not now, and why (%s)" % main.hud._note_texts)
+	p.meal.foes = false
+	main.hud._note_texts.clear()
+	main.hud._wear_flash.clear()
+	main._chest_input(_action(&"craft_hand"))
+	await await_frames(3)
+	check(inv.slots[2].id == &"sword_t1" and inv.armor.id == &"armor_t1" and inv.piece(Gear.PART_HAT).id == &"hat_t1" and main.chest_open(), "the key: all three on (%s)" % Gear.describe_worn(inv))
+	check_eq(all_told(inv, panel.chest), all, "nothing made, nothing lost")
+	check(main.hud._note_texts.has(NamesKo.SUIT_DONE) and main.hud._wear_flash.is_empty() and not main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "one word of it; the worn sword is no news (%s)" % main.hud._note_texts)
+	check_eq([panel.suit_pieces().size(), panel.suit_wear()], [3, NamesKo.SUIT_BROKEN], "the silver set lies there now, its hat broken")
+	main.chest_suit()
+	check_eq(inv.describe(), before, "once more: as it was")
+	# Two of one kind, the one in the chest broken: it did not break just now.
+	var iron: ItemStack = panel.chest.slots[panel.suit.slots[1]]
+	panel.chest.slots[panel.suit.slots[1]] = gear(&"armor_t2", 0)
+	panel.suit.ids[1] = &"armor_t2"
+	await await_frames(2)
+	main.hud._note_texts.clear()
+	for broken: bool in [true, false]:
+		main.chest_suit()
+		await await_frames(2)
+		check(inv.armor.broken() == broken and main.hud._wear_flash.is_empty() and not main.hud._note_texts.has(NamesKo.gear_broke(&"armor_t2", false)), "a broken one of the same kind put on: no news of a break (%s)" % main.hud._note_texts)
+	panel.chest.slots[panel.suit.slots[1]] = iron
+	panel.suit.ids[1] = &"armor_t1"
+	# The vow that wants iron alone: one line more, for an iron set alone.
+	panel.plain_wanted = true
+	var tall: int = panel.suit_height()
+	main.chest_suit()
+	check(tall == Hud.SLOT + 3 + UiText.LINE and panel.suit_height() == Hud.SLOT + 3, "the iron set is for the plain vow, the silver one is not")
+	check(UiText.width(NamesKo.SUIT_PLAIN) <= panel.panel_rect().size.x - 2 * ChestPanel.PAD - 4 and panel.panel_rect_for(Vector2i(480, 270)).position.y >= 2 * UiText.LINE, "it fits, and the tallest window ends well under the top (%s)" % panel.panel_rect_for(Vector2i(480, 270)))
+	panel.plain_wanted = false
+	main.chest_suit()
+	var bound: Dictionary = Pad.binds.duplicate()
+	Pad.on = true
+	check(panel.suit_pieces().size() == 3 and panel.suit_told().begins_with(Pad.label_of(&"craft_hand")), "with a controller: its button (%s)" % panel.suit_told())
+	Pad.binds[&"craft_hand"] = Pad.PIN
+	check(panel.suit_pieces().is_empty(), "one that stows there: no line for a button that does another thing")
+	Pad.binds[&"craft_hand"] = bound[&"craft_hand"]
+	Pad.on = false
+	check(not main._plain_wanted(), "before the saint fell nobody asks for it")
+	# Shut and opened again; what somebody took is forgotten; another chest has its own.
+	main.close_chest()
+	main.open_chest(rect)
+	check_eq(panel.suit_pieces().size(), 3, "it is still there")
+	main.close_chest()
+	panel.chest = null
+	var chest: WorldData.Chest = data.chest_at(rect.position)
+	var hat: int = panel.suit.slots[2]
+	var taken: ItemStack = chest.slots[hat]
+	chest.slots[hat] = null
+	main.open_chest(rect)
+	check(panel.suit_pieces().keys() == [0, 1] and not panel.suit.ids.has(2), "the hat is gone: a set of two")
+	main.chest_suit()
+	check(inv.piece(Gear.PART_HAT).id == &"hat_t2" and inv.armor.id == &"armor_t1", "the hat he wears stays on")
+	main.chest_suit()
+	chest.slots[hat] = taken
+	await _check_asked(main)
+	main.close_chest()
+	var beside: Rect2i = data.footprint_at(LIT + Vector2i(-5, 0))
+	p.teleport(Arena.spawn_feet(LIT + Vector2i(-5, 1)))
+	main.open_chest(beside)
+	check(panel.is_open() and panel.suit_pieces().is_empty() and panel.suit.ids.size() == 2, "the other chest shows none, and nothing is forgotten")
+	main.close_chest()
+
+
+## This machine a guest, the host's part played here (Suit.change_at): one request, the line and the bag as they are till the answer, then what truly was.
+func _check_asked(main: Main) -> void:
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var panel: ChestPanel = main.hud.chest
+	var before: String = inv.describe()
+	for case: String in ["done", "back", "refused"]:
+		main.net.role = NetSession.Role.CLIENT
+		main.net.local_ops.clear()
+		main.hud._note_texts.clear()
+		main.hud._refused = ""
+		var held: String = inv.describe()
+		var line: Array = panel.suit_pieces().values()
+		main.chest_suit()
+		main.chest_suit()
+		if not check(main.net.local_ops.size() == 1 and inv.describe() == held, "%s: one request however often the key is pressed, nothing changed yet" % case):
+			break
+		var f: NetProtocol.InputFrame = main.net.local_ops[0]
+		check_eq([f.op, f.map, f.cell, f.slot], [NetProtocol.Op.SUIT, main.current_map, panel.rect.position, 0b11], "the chest and the two places: %s" % f.describe_op())
+		if case != "refused":
+			var c: Suit.Changed = Suit.change_at(main.world.data, p.sim_position, inv, p.class_id(), f.cell, f.slot, f.count)
+			check_eq([c.why, c.edits.size()], ["", 2], "%s: the host's part, an edit for each slot" % case)
+		main._await_suit()
+		check(main.hud._note_texts.is_empty() and main._suit_asked != null and panel.suit_pieces().values() == line, "%s: no word before the answer, the line as it was" % case)
+		main.net.role = NetSession.Role.OFFLINE  # nobody at the other end: its frames want one
+		await await_frames(2)
+		main.net.local_ops.clear()  # answered (over a link: test_net_build)
+		main._await_suit()
+		await await_frames(2)
+		check(main._suit_asked == null and panel.suit_asked.is_empty() and panel.suit_pieces().size() == 2, "%s: the set that lies there now" % case)
+		if case == "refused":
+			check(inv.describe() == held and _said(main, Suit.WHY_NOTHING), "refused: said so (%s)" % main.hud._note_texts)
+		else:
+			check(main.hud._note_texts.has(NamesKo.SUIT_DONE) and main.hud._note_texts.size() == 1, "%s: said once, no word of worn gear (%s)" % [case, main.hud._note_texts])
+			check(inv.armor.id == (&"armor_t1" if case == "done" else &"armor_t2") and panel.suit.ids[1] == (&"armor_t2" if case == "done" else &"armor_t1"), "%s: and remembered the other way round" % case)
+	# Two of one kind, the one in the chest broken: the bag changes a frame or two before the answer is read, and it is no news then either.
+	var top: int = panel.suit.slots[1]
+	var iron: ItemStack = panel.chest.slots[top]
+	panel.chest.slots[top] = gear(&"armor_t2", 0)
+	panel.suit.ids[1] = &"armor_t2"
+	main.hud._note_texts.clear()
+	for broken: bool in [true, false]:
+		main.net.role = NetSession.Role.CLIENT
+		main.chest_suit()
+		var f: NetProtocol.InputFrame = main.net.local_ops[0]
+		Suit.change_at(main.world.data, p.sim_position, inv, p.class_id(), f.cell, f.slot, f.count)
+		main.net.role = NetSession.Role.OFFLINE
+		await await_frames(2)
+		main.net.local_ops.clear()
+		main._await_suit()
+		await await_frames(2)
+		check(inv.armor.broken() == broken and not main.hud.wear_quiet and main.hud._wear_flash.is_empty() and not main.hud._note_texts.has(NamesKo.gear_broke(&"armor_t2", false)),
+			"a broken one of the same kind: no news of a break (%s)" % main.hud._note_texts)
+	panel.chest.slots[top] = iron
+	panel.suit.ids[1] = &"armor_t1"
+	check_eq(inv.describe(), before, "(the bag as it was)")
+
+
+static func _said(main: Main, why: String) -> bool:
+	return main.hud._note_texts.has(NamesKo.refusal(why)) or main.hud.refused_now() == NamesKo.refusal(why)
+
+
+static func _action(id: StringName) -> InputEventAction:
+	var e: InputEventAction = InputEventAction.new()
+	e.action = id
+	e.pressed = true
+	return e
