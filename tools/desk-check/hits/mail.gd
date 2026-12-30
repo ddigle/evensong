@@ -4,6 +4,9 @@ extends "struck.gd"
 ## Pictures: OUT/<tag>_<none|iron|rare|silver|broken>_<w|e|n|s>_<ticks since>.png, <tag>_oath_e_4.png (silver under his oath), <tag>_pair_e.png (a foe on either side)
 
 const WEARS: Dictionary[String, StringName] = {"none": &"", "iron": &"armor_t1", "rare": &"armor_rare", "silver": &"armor_t2", "broken": &"armor_t2"}
+## With --elements (guard.txt), instead: what takes more off the blow has its element's colour (Player.guarded), what does not has the piece's.
+const GUARDS: Dictionary[String, StringName] = {"earth": &"armor_t1_earth", "ice": &"armor_t1_ice", "ice_silver": &"armor_t2_ice", "earth_shot": &"armor_t1_earth"}
+const SHOTS: Array[String] = ["ice", "ice_silver", "earth_shot"]
 
 
 func _go() -> void:
@@ -25,6 +28,15 @@ func _go() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--tag="):
 			tag = arg.get_slice("=", 1) + "_"
+	if "--elements" in OS.get_cmdline_user_args():
+		for wears: String in GUARDS:
+			for age: int in [1, 4, 9]:
+				p.inventory.armor = ItemStack.new(GUARDS[wears], 1, 0)
+				_how = Element.Hit.SHOT if wears in SHOTS else Element.Hit.BLOW
+				await _struck(p, spot, "e", age, false, false, "%s%s_%d" % [tag, wears, age])
+		print("MAIL done")
+		quit()
+		return
 	for wears: String in WEARS:
 		for way: String in ["e", "n", "s"] if wears in ["iron", "silver"] else ["e"]:
 			for age: int in [1, 4, 9] if way == "e" else [4]:
