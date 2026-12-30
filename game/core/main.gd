@@ -2887,8 +2887,8 @@ func talk_to(id: StringName) -> void:
 func _thanked(id: StringName, r: VillagerTalk.Reply, favour: String) -> void:
 	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d favour=%s" % [id, r.gave.item, r.gave.count, r.gave.reward, favour])
 	if folk != null and current_map == Config.MAP_SURFACE:
-		var idle: bool = id == &"farmer" and visit.idle_again(favour)
-		folk.say(id, r.text if favour.is_empty() or idle or r.ends else favour)
+		var same: bool = not r.ends and visit.same_again(id, VillageFavour.lasting(id, favour, world.data))
+		folk.say(id, r.text if favour.is_empty() or same or r.ends else favour)
 		_hand_over(id, r.gave)
 	if not favour.is_empty() and VillageFavour.is_told(id):
 		visit.told_favour(id, world_progress())

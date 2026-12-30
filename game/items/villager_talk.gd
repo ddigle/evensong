@@ -189,13 +189,13 @@ class Visit:
 		_seen = now
 		_looked = true
 
-	## What the farmer said the last time he handed over and had nothing to water ("": he watered then). Not saved.
-	var _idle: String = ""
+	## What each told the last time it was handed something, as VillageFavour.lasting has it ("": what is another day's each time). Not saved.
+	var _told_last: Dictionary[StringName, String] = {}
 
-	## Whether his favour's words `words` are the same again: then he just gives his thanks.
-	func idle_again(words: String) -> bool:
-		var again: bool = words == _idle and not words.is_empty()
-		_idle = words if VillageFavour.is_idle(words) else ""
+	## Whether what `id` tells in return, `lasting`, is the same again: then it just gives its thanks.
+	func same_again(id: StringName, lasting: String) -> bool:
+		var again: bool = not lasting.is_empty() and lasting == _told_last.get(id, "")
+		_told_last[id] = lasting
 		return again
 
 
