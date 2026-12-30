@@ -1,7 +1,7 @@
 class_name FirstDeed
 extends RefCounted
 ## docs/design/gear-late.md "철 무기의 이름": what is done for the first time with the iron weapon of one's own class gives a name (Config.FIRST_NAMES) that this
-## weapon goes by from then on, and the silver one after it (Vow.goes_by). Five things that are in the world anyway: an ambush beaten, the chapel's prayer
+## weapon goes by from then on, and the silver one after it (Vow.goes_by). Five things that are in the world anyway: the first dungeon's ambush beaten, the chapel's prayer
 ## broken off, the procession's priest felled, the last small shrine broken, the leader felled. Nothing is taken for it and nothing asked beforehand; what
 ## counts is the weapon he has as it ends (WornPanel.weapon). What was done before does not count, done again it does. Alone only so far. The collection
 ## counts how often a thing is done, whatever with; this only that it was done in iron once.
@@ -40,7 +40,7 @@ func forget() -> void:
 static func count(id: StringName, a: Arena) -> int:
 	match id:
 		AMBUSH:
-			return a.ambush.beaten if a.ambush != null else -1
+			return a.ambush.beaten if a.ambush != null and a.map_id == Config.MAP_DUNGEON else -1  # the second dungeon's is the day's vow's
 		CHAPEL:
 			return a.chapel.broken if a.chapel != null else -1
 		LEADER:
