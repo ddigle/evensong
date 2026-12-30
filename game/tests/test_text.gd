@@ -208,6 +208,12 @@ func _check_words() -> void:
 			var what: String = label.trim_suffix(" " + NamesKo.REPAIR)
 			check(label.ends_with(" " + NamesKo.REPAIR) and not what.is_empty() and NamesKo.item(r.repair).ends_with(what)
 				and NamesKo.recipe(r).begins_with(NamesKo.item(r.repair)), "the repair row %s names what it repairs: '%s'" % [r.id, label])
+	var bench: Dictionary[String, StringName] = {}
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.RELIC):
+		var label: String = NamesKo.recipe_label(r)
+		check(r.day or not bench.has(label), "the relic bench's row '%s' is one thing's alone (%s, %s)" % [label, r.id, bench.get(label, &"")])
+		check(r.vow.is_empty() or r.day or label.ends_with("다짐") and not label.contains(NamesKo.VOWS[r.vow]), "a vow's row says that it is one and what it asks, not what it gives: '%s'" % label)
+		bench[label] = r.id
 	var enchants: Dictionary[String, StringName] = {}
 	for r: Crafting.Recipe in Crafting.recipes():
 		if r.enchants() and not r.moves():
