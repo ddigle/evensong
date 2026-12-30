@@ -6,10 +6,11 @@ uniform vec3 pale : source_color = vec3(1.0, 0.86, 0.93);
 uniform vec3 ring : source_color = vec3(1.0, 0.95, 0.85);
 uniform vec3 prayer : source_color = vec3(1.0, 0.74, 0.28);
 uniform float burn = 1.45;
-// Over the light of the skills' pictures (lit 0..1, CastFx.lit) a sign hides this much of it, or its tint would drown in five players' gold; on bare
-// stones it is as thin as ever.
+// Over the light of the skills' pictures (lit 0..1, CastFx.lit) a sign hides this much of it, or its tint would drown in five players' gold; of bare
+// stones `bare`, which takes much from a floor in warm lamplight (the tint drowned there too) and next to nothing from one in the shade. Never both.
 uniform float lit = 0.0;
 uniform float hides = 0.92;    // PROVISIONAL (by eye)
+uniform float bare = 0.45;    // PROVISIONAL (by eye: desk-check crowd/faint.gd)
 varying flat vec4 c_;
 varying flat vec4 k_;
 varying flat vec3 from_;
@@ -128,7 +129,8 @@ void fragment() {
 			vec3 c = mix(tone * mix(0.85, burn, line), pale * 1.5, max(hot * step(0.5, line), step(0.95, line) * 0.22));
 			float thick = (a > 0.02 ? mix(a, max(a, 0.62), hot * step(0.05, veil) * step(line, 0.1)) : dark) * k_.a;
 			ALBEDO = mix(vec3(0.02, 0.0, 0.01), c, step(0.02, a)) * thick;
-			ALPHA = max(thick, step(0.05, veil) * lit * hides * k_.a);
+			// a line's own tint is wider than what it hits: on bare stones it stays a tint
+			ALPHA = max(thick, step(0.05, veil) * mix(kind == 0 ? 0.0 : bare, hides, lit) * k_.a);
 		}
 	}
 }
