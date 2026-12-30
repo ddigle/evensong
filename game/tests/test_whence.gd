@@ -162,6 +162,15 @@ func _check_main() -> void:
 		inv.add(&"ingot_iron", 1)
 		check(not str(panel.card(main.player).blocks).contains("철광석"), "enough: nothing of it (%s)" % str(panel.card(main.player).blocks))
 	main.close_crafting()
+	var had: Array = []
+	for role: NetSession.Role in [NetSession.Role.CLIENT, NetSession.Role.HOST] as Array[NetSession.Role]:
+		main.net.role = role
+		var here: Whence = main._whence()
+		main.current_map = Config.MAP_DUNGEON
+		had.append([here.shop != null, here.clock_known, main._whence().shop != null])
+		main.current_map = Merchant.MAP
+	main.net.role = NetSession.Role.OFFLINE
+	check_eq(had, [[true, false, false], [true, true, true]], "a guest: his stock but not when, and nothing of him from below; the host both")
 	var tile: Vector2i = Merchant.tile_of(main.world.data)
 	check(tile != Walls.NO_CELL and main._whence().shop != null, "setup: the merchant is there")
 	main.world.data.set_value(WorldData.Layer.PLACEABLE, tile, 0)

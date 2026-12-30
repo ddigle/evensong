@@ -5235,7 +5235,8 @@ func _whence() -> Whence:
 	var w: Whence = Whence.new()
 	w.class_id = player.class_id()
 	w.progress = world_progress()
-	w.shop = world_shop() if shop_on and world != null and Merchant.tile_of(world.data) != Walls.NO_CELL else null
+	if shop_on and world != null and Merchant.tile_of(world.data) != Walls.NO_CELL and not (_guest() and current_map != Merchant.MAP):
+		w.shop = world_shop()  # not a guest's who is away from him: that is as it was when he left
 	w.world = world_collection()
 	w.clock_known = not _guest()
 	w.digger = _digger_about()
