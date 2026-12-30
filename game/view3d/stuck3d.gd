@@ -16,8 +16,8 @@ const MOST: int = 24
 ## PROVISIONAL (by eye): how light they are beside one that flies, which shines by itself; a foe's darker still, from the moment it stands.
 const MINE: float = 0.85
 const FOES: float = 0.5
-## The player's own in the ground, that has no dark line round it to stand out by (stuck.gdshader).
-const MINE_DOWN: float = 1.0
+## The player's own in the ground, that has less of a dark line round it to stand out by (stuck.gdshader). By eye on the old floors and the drawn ones.
+const MINE_DOWN: float = 1.35
 ## How far (px) from its picture's middle toward its point it shows, in a wall and in the ground: the rest is inside. In the ground none of the point is
 ## seen: what was left of it made a hammer or a bone of the arrow.
 const IN_WALL: float = 3.0
