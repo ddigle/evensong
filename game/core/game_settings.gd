@@ -10,6 +10,8 @@ extends RefCounted
 ## (F3-F9) and Esc (the pause menu) are fixed.
 ## R101: [screen] low = true draws the 3D picture cheaper (View3D.low) for a machine it is too much for. (An older file's [art] set, the picture set
 ## from before R67, is not read: there is one set.)
+## [screen] shake = 50 or 0: the camera shakes half as much, or never (PlayerCamera.shake_share); without it as it is meant to. The foes' own
+## shudder, the held pose and the sounds stay.
 ## [play] aim_skills = true: 스킬 키를 누르고 있으면 겨눔 (SkillAim); without it a skill goes at the press.
 ## R91 (사람이 정함): [screen] mode = "full" or "window", what the player picked; a file without it: the full screen where the default window
 ## with its title bar does not fit the monitor (1080p: the picture would be 3x, not the 4x of ● R31), else the window (apply_window).
@@ -21,6 +23,8 @@ const VOLUME_DEFAULT: int = 100
 ## `screen`: what the player picked ("" = nothing yet).
 const SCREEN_FULL: String = "full"
 const SCREEN_WINDOW: String = "window"
+## `shake` (%): what the panel's button goes through.
+const SHAKES: Array[int] = [100, 50, 0]
 ## 2-4 (PROVISIONAL): how many joined addresses are remembered.
 const ADDRESSES_MAX: int = 4
 
@@ -47,6 +51,7 @@ const SHORT_KEYS: Dictionary[Key, String] = {
 var master: int = VOLUME_DEFAULT
 var sfx: int = VOLUME_DEFAULT
 var low: bool = false
+var shake: int = SHAKES[0]
 ## SkillAim.on: a skill's key shows where it goes while it is down, and lets it go when it comes up.
 var aim_skills: bool = false
 var addresses: PackedStringArray = []
@@ -98,6 +103,8 @@ static func load_from(p: String, aside: bool = true) -> GameSettings:
 	s.master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))
 	s.sfx = _pct(cfg.get_value("volume", "sfx", VOLUME_DEFAULT))
 	s.low = s.low or str(cfg.get_value("screen", "low", false)) == "true"
+	var shaken: int = _pct(cfg.get_value("screen", "shake", SHAKES[0]))
+	s.shake = shaken if SHAKES.has(shaken) else SHAKES[0]
 	s.aim_skills = str(cfg.get_value("play", "aim_skills", false)) == "true"
 	var mode: String = str(cfg.get_value("screen", "mode", ""))
 	if mode == SCREEN_FULL or mode == SCREEN_WINDOW:
@@ -175,6 +182,8 @@ func save() -> bool:
 	cfg.set_value("volume", "sfx", sfx)
 	if low:
 		cfg.set_value("screen", "low", true)
+	if shake != SHAKES[0]:
+		cfg.set_value("screen", "shake", shake)
 	if aim_skills:
 		cfg.set_value("play", "aim_skills", true)
 	if not screen.is_empty():
@@ -198,6 +207,7 @@ func apply() -> void:
 	_set_volume(&"Master", master)
 	_set_volume(SFX_BUS, sfx)
 	View3D.low = low
+	PlayerCamera.shake_share = shake / 100.0
 	SkillAim.on = aim_skills
 	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
 	# from move_left; use_item on the wheel takes the notch from the hotbar).
