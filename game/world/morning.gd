@@ -78,13 +78,19 @@ static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[S
 	if ring != WildGrowth.NO_RING:
 		out.ring_at = middle_px(ring)
 		mushrooms -= WildGrowth.RING.size()
+	var by_way: int = sprung.get(BY_ENTRANCE, 0)
 	var old: Vector2i = WildGrowth.ring_there(data, day - 1)
-	var heart: int = 0 if old == WildGrowth.NO_RING else WildGrowth.RING_HEART.filter(func(off: Vector2i) -> bool: return WildGrowth.HEART_OF.has(
-			WorldItems.gatherable_for(data.get_value(WorldData.Layer.VEGETATION, old + off)))).size()
-	if heart > 0:
-		out.kept_at = middle_px(old + WildGrowth.RING_HEART[0])
-		herbs -= heart
-	if sprung.get(BY_ENTRANCE, 0) >= WildGrowth.ENTRANCE_HERBS:
+	if old != WildGrowth.NO_RING:
+		for off: Vector2i in WildGrowth.RING_HEART:
+			var value: int = data.get_value(WorldData.Layer.VEGETATION, old + off)
+			if not WildGrowth.HEART_OF.has(WorldItems.gatherable_for(value)):
+				continue
+			out.kept_at = middle_px(old + WildGrowth.RING_HEART[0])
+			if WildGrowth.is_by_entrance(data, old + off, value):
+				by_way -= 1
+			else:
+				herbs -= 1
+	if by_way >= WildGrowth.ENTRANCE_HERBS:
 		out.herbs_at = by_entrance_px(data)
 	out.grown = told(WildGrowth.rained_on(data.world_seed, day - 1), maxi(herbs, 0), maxi(mushrooms, 0), stones, data.progress.marked_yesterday(WorldProgress.MARK_LAMPS))
 	out.tales = new_tales(data, stood)
