@@ -547,7 +547,15 @@ const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"
 const VOW_SHARE_NEAR: String = "여럿이면 더 어렵고 제 몫 절반도 채웁니다"  # as short as VOW_SHARE_SHORT, whose rows it takes
 ## What would break it if he went in now: in the row's card, and said as he takes it, comes to the dungeon and to the room.
 const VOW_HOLDS: String = "지금 어김: {held}"
+const VOW_MORE: String = "{held} 외 {n}개"
 const VOW_WOULD_BREAK: String = "이대로 깨우면 다짐이 깨집니다 · {held}"
+const DAY_WOULD_BREAK: String = "이대로 싸우면 오늘의 차림이 깨집니다 · {held}"
+const VOW_LEAVE: String = "{held} 두고 가세요"
+## How many pieces of gear to leave behind are named before the rest is only counted.
+const VOW_NAMED: int = 3
+## Last on the card of a thing marked in the bag (Hud.vow_mark): it breaks the vow by being on him, or by being used in the fight.
+const VOW_CARRIED: String = "다짐: 지니고 들어가면 깨집니다"
+const VOW_USED: String = "다짐: 이 싸움에서 쓰면 깨집니다"
 ## The vow of the day (DayVow), every word PROVISIONAL: what is asked of whom (Config.DAY_VOWS' "boss"), the same short, and what became of it.
 const DAY_ROW: String = "오늘의 차림"
 const DAY_FIGHTS: Dictionary[StringName, String] = {Config.DAY_AMBUSH: "타락한 던전의 매복 이기기", Config.DAY_PACK: "타락한 던전을 도는 무리의 대장 잡기"}
@@ -676,12 +684,34 @@ static func vow_held(id: StringName, class_id: String) -> String:
 	return "%s · %s · %s" % [VOWS.get(id, ""), vow_asks(id, class_id), VOW_LATER]
 
 
-## What Vow.holding found: the piece, or what works on and how long.
+## What Vow.holding found: the piece (without its element: the row is short) and how many more there are, or what works on and how long.
 static func held(what: Array) -> String:
 	var id: StringName = what[0]
 	var ticks: int = what[1]
-	var name: String = effect(EffectMarks.Kind.BUFF) if id == &"buff" else item(id)
-	return "%s %s" % [name, span(ticks)] if ticks > 0 else name
+	var name: String = effect(EffectMarks.Kind.BUFF) if id == &"buff" else item(Element.plain(id))
+	return "%s %s" % [name, span(ticks)] if ticks > 0 else name if what.size() <= 2 else VOW_MORE.format({"held": name, "n": what.size() / 2 - 1})
+
+
+## The same as he can still do something about it: every piece to leave behind, those alike together and whatever their element (whose name has the
+## dot in it that parts the note); of more than VOW_NAMED kinds two, and how many more pieces.
+static func would_break(what: Array, day: bool = false) -> String:
+	var how: String = DAY_WOULD_BREAK if day else VOW_WOULD_BREAK
+	var ticks: int = what[1]
+	if ticks > 0:
+		return how.format({"held": held(what)})
+	var many: Dictionary[String, int] = {}
+	for i: int in range(0, what.size(), 2):
+		var id: StringName = what[i]
+		var name: String = item(Element.plain(id))
+		many[name] = many.get(name, 0) + 1
+	var names: PackedStringArray = []
+	var left: int = what.size() / 2
+	for name: String in many:
+		if many.size() <= VOW_NAMED or names.size() < VOW_NAMED - 1:
+			names.append(name if many[name] == 1 else "%s %d개" % [name, many[name]])
+			left -= many[name]
+	var all: String = ", ".join(names) if left == 0 else VOW_MORE.format({"held": ", ".join(names), "n": left})
+	return how.format({"held": VOW_LEAVE.format({"held": josa(all, "을", "를")})})
 
 
 ## Why vow `id` was broken (Vow.missed's words, "drank", "held", "fell", "reset") in fight `r` (null: it is gone), `what` held.

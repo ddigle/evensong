@@ -336,6 +336,12 @@ static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
 		c.leave_out([text])
 
 
+## Card `c` of stack `s` ends with `line`, for which its own words make room (BAG_MAX_H).
+static func end_with(c: Content, line: String, s: ItemStack, inv: Inventory, who: Player) -> void:
+	c.line(line, BAD)
+	_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+
+
 static func _better(by: int) -> Color:
 	return UiText.GOLD if by > 0 else BAD if by < 0 else UiText.DIM
 

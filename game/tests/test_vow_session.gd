@@ -308,7 +308,7 @@ func _check_absent() -> void:
 func _check_saint() -> void:
 	var share: int = Vow.share(NIGHT, 2)
 	check(share == BossSim.hp_of(BossSim.SAINT, 2) / 4 and share != Vow.share(FEW, 2), "a part of the saint")
-	var told: String = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held([&"armor_t2", 0])})
+	var told: String = NamesKo.would_break([&"armor_t2", 0])
 	for row: Array in [[NIGHT, "", ""], [NIGHT, "late", "ticks"], [DRY, "", ""], [DRY, "bottle", "drank"], [DRY, "before", ""], [DRY, "buff", "held"], [DRY, "mate", ""], [IRON, "", ""],
 			[IRON, "silver", "held"], [IRON, "put away", ""], [IRON, "bottle", ""], [IRON, "picked up", "held"]]:
 		var id: StringName = row[0]

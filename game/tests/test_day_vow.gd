@@ -198,7 +198,7 @@ func _day_rows(main: Main) -> Array[Crafting.Recipe]:
 
 
 ## Turns the days till the row is that of `id`, and takes it.
-func _take(main: Main, id: StringName) -> bool:
+func _take(main: Main, id: StringName, hushed: bool = true) -> bool:
 	if main.current_map != Config.MAP_SURFACE:
 		main.travel(Config.MAP_SURFACE)
 	for i: int in Config.DAY_VOWS.size():
@@ -206,7 +206,8 @@ func _take(main: Main, id: StringName) -> bool:
 		if rows.size() == 1 and rows[0].vow == id:
 			main.craft_row(main.hud.crafting.recipes.find(rows[0]))
 			main.close_crafting()
-			main.hud._note_texts.clear()
+			if hushed:
+				main.hud._note_texts.clear()
 			return check(main.vow.taken == id and not main.vow.begun, "setup: %s is taken" % id)
 		main.close_crafting()
 		main.world_progress().day += Config.DAY_EVERY
@@ -243,6 +244,18 @@ func _check_bench() -> void:
 		var rows: Array[Crafting.Recipe] = _day_rows(main)
 		check(rows.size() == 1 and Vow.number(rows[0].vow, "iron", "paladin") == 0, "no iron coat: none in iron")
 		p.day += Config.DAY_EVERY
+
+	# Taken in silver: what to leave behind for one in iron; nothing of the drink that works now for one without (it is over by then).
+	inv.put_on(Gear.PART_TOP, _gear(&"armor_t1"))
+	main.player.vitals.buff_ticks = 120
+	for id: StringName in [&"ambush_in_iron", &"pack_dry"] as Array[StringName]:
+		main.hud._note_texts.clear()
+		if check(_take(main, id, false), "setup: %s taken" % id):
+			check_eq(_said(main, "오늘의 차림이 깨집니다 · 은 검을 두고 가세요"), id == &"ambush_in_iron", "%s: what to leave is said as he takes it (%s)" % [id, main.hud._note_texts])
+			check(not _said(main, NamesKo.held([&"buff", 120])), "%s: and of the drink nothing" % id)
+		main.vow.drop()
+	main.player.vitals.buff_ticks = 0
+	inv.put_on(Gear.PART_TOP, null)
 
 	# Taken: nothing goes, it is said, and the row says it is held.
 	var row: Crafting.Recipe = _day_rows(main)[0]

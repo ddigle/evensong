@@ -43,7 +43,7 @@ extends Node
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
 ##            _held taken, the same card says what it asks; _row taken, the bench again: its own row says so;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_told", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_told", "marks", "marks_b", "marks_c", "marks_card", "marks_fight", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -88,8 +88,11 @@ func set_up() -> void:
 	match what:
 		"vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_held", "vow_row":
 			_call_with_a_vow()
-		"vow_saint", "vow_told":
+		"vow_saint", "vow_told", "marks_fight":
 			_call_the_saint()
+		"marks", "marks_b", "marks_c", "marks_card":
+			Hud.breaks_look = maxi(["marks", "marks_b", "marks_c"].find(what), 0)
+			_marked_bag()
 		"vow_names":
 			main.vow.names.assign(Config.VOWS.keys())
 			p.inventory.slots[p.inventory.selected] = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
@@ -421,6 +424,33 @@ func _call_with_a_vow() -> void:
 	main.camera.follow()
 
 
+## The vow of iron alone held, silver on him and in his bag beside what it lets him have, some of it to stay in the bag (its ribbon): at an open chest with
+## nothing in hand, so that no card says it; or (marks_card) the bag alone, on the silver armour's card.
+func _marked_bag() -> void:
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	main.vow.take(&"remembers_iron", main._vow_world())
+	inv.slots.fill(null)
+	var things: Array[StringName] = [&"sword_t1", &"pickaxe_t2", &"potion_healing", &"torch", &"", &"hide_fine", &"sword_t2", &"hat_t1", &"ingot_silver", &"armor_t2", &"pickaxe_t1", &"planks", &"armor_rare"]
+	for i: int in things.size():
+		if not things[i].is_empty():
+			inv.slots[i] = ItemStack.new(things[i], 1 if ItemStack.new(things[i], 1, 0).max_durability() > 0 else 6, 0)
+	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0))
+	inv.select(things.find(&""))
+	if what == "marks_card":
+		inv.select(0)
+		main.hud.set_open(true)
+		return
+	var here: Array[Rect2i] = _chests_by_the_anvil()
+	if here.is_empty():
+		return
+	p.teleport(_under(here[0]))
+	main.camera.follow()
+	main.open_chest(here[0])
+	for item: StringName in [&"hide_fine", &"planks"] as Array[StringName]:
+		main.hud.chest.toggle_stay(item)
+
+
 ## The saint dead once, at the relic bench in silver with the vow of iron alone; _told: taken, on the way to his room.
 func _call_the_saint() -> void:
 	var p: Player = main.player
@@ -429,13 +459,22 @@ func _call_the_saint() -> void:
 		return
 	main.arenas[Config.MAP_DUNGEON2].boss.sim.state = BossSim.State.DEAD
 	p.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
+	for item: StringName in ([&"potion_healing", &"mushroom_soup", &"holy_water"] if what == "marks_fight" else [&"sword_t2", &"pickaxe_t2"]) as Array[StringName]:
+		p.inventory.add(item, 1)
 	p.inventory.add(ItemDB.MONEY, 200)
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(main.current_world().data, p.sim_position, Crafting.RELIC)
 	if at == null:
 		return
 	main.open_crafting(at)
-	main.hud.crafting.selected = maxi(main.hud.crafting.recipes.find(Crafting.recipe(&"remembers_iron")), 0)
+	main.hud.crafting.selected = maxi(main.hud.crafting.recipes.find(Crafting.recipe(&"dry_flask" if what == "marks_fight" else &"remembers_iron")), 0)
 	main.hud.crafting.queue_redraw()
+	if what == "marks_fight":
+		main.craft_row(main.hud.crafting.selected)
+		main.close_crafting()
+		main.arenas[Config.MAP_DUNGEON2].boss.frozen = true
+		main.travel(Config.MAP_DUNGEON2)
+		p.teleport(main.arenas[Config.MAP_DUNGEON2].boss.sim.home + Vector2(0, 40))
+		main.camera.follow()
 	if what == "vow_told":
 		main.craft_row(main.hud.crafting.selected)
 		main.close_crafting()
@@ -480,7 +519,9 @@ func _moment() -> void:
 	elif what == "vow_told":
 		main.player.teleport(Arena.spawn_feet(Main.outside_door(main.boss_fight().room, main.current_world().data)))
 		main.camera.follow()
-	elif what.begins_with("vow_") and what not in ["vow_saint", "vow_row"]:
+	elif what == "marks_card":
+		_hover(&"armor_t2")
+	elif what == "marks_fight" or what.begins_with("vow_") and what not in ["vow_saint", "vow_row"]:
 		_in_the_fight()
 	elif what == "sell":  # now: the card leaves a slot when the offer picked changes
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))

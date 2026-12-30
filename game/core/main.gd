@@ -3536,6 +3536,8 @@ func _take_day(r: Crafting.Recipe) -> void:
 	_day_from = -1
 	print("EVENSONG_VOW taken %s day=%d" % [r.vow, world_progress().day])
 	hud.note(NamesKo.DAY_TAKEN % NamesKo.day_now(r.vow, player.class_id(), []), Config.NOTE_GOAL_MS)
+	if Vow.number(r.vow, "iron", player.class_id()) > 0:
+		_tell_vow()  # a drink's working is over by the time he is down there
 	hud.crafting.vows = _vows_open()
 
 
@@ -3779,6 +3781,7 @@ var _firsts: FirstDeed = FirstDeed.new()
 
 func _watch_firsts() -> void:
 	hud.held_vow = vow.taken if not vow.taken.is_empty() and vow.world == _vow_world() and not Vow.boss_of(vow.taken).is_empty() else &""
+	hud.mark_vow(&"" if Vow.of_day(hud.held_vow) and _in_session() else hud.held_vow, vow.begun)  # that one nobody watches in a session (_watch_day_vow)
 	if _in_session():
 		_firsts.forget()
 		if _firsts.stopped(player.sim_position, arena_here(), _ticks_run):
@@ -3895,7 +3898,7 @@ var _vow_bottles: int = 0
 ## Says what the player has now that would break his vow, if anything.
 func _tell_vow() -> void:
 	var what: Array = Vow.holding(vow.taken, player)
-	var text: String = NamesKo.VOW_WOULD_BREAK.format({"held": NamesKo.held(what)}) if not what.is_empty() else ""
+	var text: String = NamesKo.would_break(what, Vow.of_day(vow.taken)) if not what.is_empty() else ""
 	if not text.is_empty() and not hud.noting(text):
 		hud.note(text, Config.NOTE_GOAL_MS)
 
@@ -7087,7 +7090,7 @@ func unequip_armor(part: int = -1) -> void:
 	if player == null or not player.gear_on:
 		return
 	if part < 0:
-		var on: ItemStack = Gear.frailest(player.inventory)
+		var on: ItemStack = hud.slot_piece() if hud != null else Gear.frailest(player.inventory)
 		part = Gear.part_of(on.id) if on != null else Gear.PART_TOP
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, part))  # M7c; format-29: the part to take off
