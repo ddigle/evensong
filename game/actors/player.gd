@@ -1198,15 +1198,15 @@ func _process(_delta: float) -> void:
 	update_draw(Engine.get_physics_interpolation_fraction())
 
 
-## R84: this (another) player's name over its head, shown when `near` (HeadName).
-func show_head_name(name_text: String, near: bool) -> void:
+## R84: this (another) player's name over its head, shown when `near` (HeadName). Over the one at this machine: a word to him, in its own `ink`, whole.
+func show_head_name(name_text: String, near: bool, ink: Color = UiText.INK) -> void:
 	if head_name == null:
 		if name_text.is_empty() or not near:
 			return
 		head_name = HeadName.new()
 		head_name.rest_on(not effect_marks.shown.is_empty(), carrying_altar, prayer_mark.kind != PrayerMark.Kind.NONE)
 		add_child(head_name)
-	head_name.show_name(name_text, near)
+	head_name.show_name(name_text, near, ink)
 
 
 ## Start of a simulation tick (every physics tick, before anything steps this player; code that

@@ -866,6 +866,7 @@ func _check_telegraphs_and_debris() -> void:
 		var mismatched: int = 0
 		var bolts_checked: int = 0
 		var circles_checked: int = 0
+		var signs: Vector2i = Vector2i.ZERO  # feet that lie under a sign on the host, and where a client's own word (FirstDodge) says otherwise
 		var length: int = BossSim.attack_length(kind) + (BossSim.attack_int(kind, "telegraph") + BossSim.attack_int(kind, "show_ticks") \
 			if kind == BossSim.Attack.BURN else 40)
 		for k: int in length:
@@ -883,6 +884,9 @@ func _check_telegraphs_and_debris() -> void:
 						for j: int in mini(mb.volley_dirs.size(), hb.volley_dirs.size()):
 							if absf(angle_difference(mb.volley_dirs[j].angle(), hb.volley_dirs[j].angle())) > ANGLE_BOUND:
 								mismatched += 1
+				for m: NetMember in [r.s.local, hm(r, pal), hm(r, arch)]:
+					var under: bool = FirstDodge.lies_under(f, m.player.sim_position)
+					signs += Vector2i(int(under), int(under != FirstDodge.lies_under(mf, m.player.sim_position)))
 				if mf.bolts.size() != f.bolts.size():
 					mismatched += 1
 				else:
@@ -902,6 +906,7 @@ func _check_telegraphs_and_debris() -> void:
 			_tick(r)
 		check_eq(mismatched, 0, "%s from tick %d: both clients drew the host's telegraph, bolts and circles every tick (%d bolt and %d circle samples)" % [
 			name, start, bolts_checked, circles_checked])
+		check(signs.x > 0 and signs.y == 0, "%s: who lies under its sign is the same on a client (%d under, %d otherwise)" % [name, signs.x, signs.y])
 		for c3: Client in clients:
 			var ticks: Array = c3.s.client.combat.boss.attack_ticks.get(name, [])
 			check(ticks.has(start), "peer %d: the %s's start event at the host's tick %d" % [c3.peer, name, start])
