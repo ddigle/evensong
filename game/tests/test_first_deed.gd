@@ -122,7 +122,7 @@ func _check_words() -> void:
 				row._weapon = ItemStack.new(item, 1, 0)
 				check(row.called(row._weapon).begins_with(NamesKo.VOWS[id]) and UiText.width(row.called(row._weapon)) <= WornPanel.NAME_ROOM, "%s in its row" % row.called(row._weapon))
 				check(UiText.width(NamesKo.FIRST_NAMED.format({"weapon": NamesKo.item_of_deed(item, 0, id, class_id)})) <= Hud.note_room(Vector2i(480, 270)), "%s: said in one line" % item)
-		# The card in the bag and in hand, with everything it may have to say: the next deed stands on it.
+		# The card of the one in his hand: the next deed stands on it. Set beside another in his hand it may go, but only after the third blow's line.
 		var bag: Inventory = p.inventory
 		for id: StringName in Config.FIRST_NAMES:
 			for worn: bool in [false, true]:
@@ -132,6 +132,11 @@ func _check_words() -> void:
 					if worn:
 						bag.slots[0].durability = bag.slots[0].max_durability() / 2
 					bag.slots[1] = ItemStack.new(rival, 1, 0) if not rival.is_empty() else null
+					bag.selected = 1
+					var beside: InfoCard.Content = InfoCard.of_gear(bag.slots[0], bag, p, [] as Array[WorldData.Chest], id)
+					check(beside.says(NamesKo.FIRST_NEXT.format({"asks": NamesKo.vow_asks(id, class_id)})) or not beside.says(InfoCard.third_line(bag.slots[0], p)),
+						"%s %s, %s in hand: the third blow's line goes before %s" % [iron, "worn" if worn else "whole", rival, id])
+					bag.selected = 0
 					var card: InfoCard.Content = InfoCard.of_gear(bag.slots[0], bag, p, [] as Array[WorldData.Chest], id)
 					check(card.says(NamesKo.FIRST_NEXT.format({"asks": NamesKo.vow_asks(id, class_id)})), "%s %s beside %s: its card tells of %s" % [iron, "worn" if worn else "whole", rival, id])
 					check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BAG_MAX_H - 2 * UiText.LINE, "%s: and is no taller than it may be" % iron)
