@@ -4122,6 +4122,19 @@ func _call_procession() -> void:
 		_on_told(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE)
 
 
+## The first time a roaming pack is within hearing (Roamers.growls), once a game.
+var _pack_noted: bool = false
+
+
+func _note_pack() -> void:
+	var a: Arena = arena_here() if not _pack_noted and current_map == Config.MAP_DUNGEON2 else null
+	if a == null or not a.heretics.any(func(h: HereticSim) -> bool:
+			return Roamers.growls(h) and h.pos.distance_to(player.sim_position) * Config.ROAM_CARRY < Sfx.REACH_PX):
+		return
+	_pack_noted = true
+	hud.note(NamesKo.PACK_ROAMS, Config.NOTE_GOAL_MS)
+
+
 ## What a procession came to: said on any map.
 func _note_procession() -> void:
 	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
@@ -4286,6 +4299,7 @@ func _guide_tick() -> void:
 	_watch_tomb()
 	_watch_tomb_vow(tomb_was)
 	_note_procession()
+	_note_pack()
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
 		_mark_the_day()
 	_note_loaded_bag()
@@ -4598,7 +4612,7 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
 	if errand != null:
 		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
-	return NamesKo.next_leader(errand.way if errand != null else "")
+	return NamesKo.next_leader(errand.way if errand != null else "", errand.deep if errand != null else "")
 
 
 ## The better weapon of class `class_id` that bag `inv` never had any of (&"": it had one, or a better one still).
@@ -4759,6 +4773,8 @@ class Errand:
 	## Whether he is on the surface, and on which side of him the dungeon's way in lies there (NamesKo.COMPASS; "": it is on his screen).
 	var up: bool = true
 	var way: String = ""
+	## Down in the first dungeon: on which side of him its leader's room lies ("": he has been in it).
+	var deep: String = ""
 	## What the line asks for that the merchant has (&"": nothing of his), and whether it can be done without him or without it.
 	var wants: StringName = &""
 	var others: bool = false
@@ -4837,6 +4853,8 @@ func _errand() -> Errand:
 	e.shop = world_shop()  # a guest down there: as it was when he left
 	if e.up:
 		e.way = _way_down()
+	elif current_map == Config.MAP_DUNGEON:
+		e.deep = _way_to_leader()
 	if _fell_ores.is_empty():
 		_fell_looked = -ERRAND_LOOK_TICKS
 		return e
@@ -4890,7 +4908,29 @@ func _way_down() -> String:
 	var way: Vector2 = Vector2(_way_in.get_center()) - player.sim_position / Config.TILE
 	if absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z:
 		return ""
-	return NamesKo.COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), NamesKo.COMPASS.size())]
+	return NamesKo.COMPASS[Procession.compass(way)]
+
+
+## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
+## screen is not enough: from 13 tiles off he sees one more dark room, and nobody in it.
+var _leader_seen: bool = false
+var _leader_side: int = -1
+## PROVISIONAL: a side once told stays till the room lies this far (radians) past its edge, or a winding way would change the word at every bend.
+const SIDE_KEPT: float = 0.15
+
+
+## On which side of the player the leader's room lies ("": he has been in it, or there is none). Neither how far nor which room: he is to look for it.
+func _way_to_leader() -> String:
+	var f: BossFight = boss_fight()
+	if _leader_seen or f == null or f.room == null or not f.room.has_room():
+		return ""
+	if f.room.holds(player.sim_position):
+		_leader_seen = true
+		return ""
+	var way: Vector2 = Vector2(f.room.home_tile) + Vector2(0.5, 0.5) - player.sim_position / Config.TILE
+	if _leader_side < 0 or absf(angle_difference(_leader_side * PI / 4.0, way.angle())) > PI / 8.0 + SIDE_KEPT:
+		_leader_side = Procession.compass(way)
+	return NamesKo.COMPASS[_leader_side]
 
 
 ## The player is up again: the bag he dropped (_bag_map), if ore he had before is gone with it. An older one with ore is kept in mind till then.

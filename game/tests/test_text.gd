@@ -517,6 +517,7 @@ func _check_milestone_fits() -> void:
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.SEAL_HERE)
 	lines.append(NamesKo.CALL_EACH)
+	lines.append(NamesKo.PACK_ROAMS)
 	for n: int in range(2, 10):
 		lines.append(NamesKo.boss_grown(false, n, 1.0 + 0.8 * (n - 1)))
 		lines.append(NamesKo.boss_grown(true, n, 1.0 + 0.8 * (n - 1)))

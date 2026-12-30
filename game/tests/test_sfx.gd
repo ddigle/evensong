@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	_check_shown()
 	_check_bag()
 	_check_kinds()
+	_check_pack()
 	_check_shield()
 	_check_skills()
 	_check_zones()
@@ -580,6 +581,23 @@ func _check_kinds() -> void:
 	pv.sync(party)
 	check_eq(count(&"slam"), 0, "what happened on a hidden map")
 	pv.get_parent().queue_free()
+
+
+## An elite hound on its way growls now and then (Roamers.growls), and is heard from farther off than it is.
+func _check_pack() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 20))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(8, 10)), HereticSim.HOUND, true)
+	var none: Array[Player] = []
+	var view: CombatView = view_on(a, none)
+	h.pace = Config.ROAM_PACE
+	h.march = PackedVector2Array([C.feet(Vector2i(50, 10))])
+	watch(a, view, none, 2 * Config.ROAM_GROWL_TICKS)
+	check_eq(count(&"hound_growl"), 2, "a walking elite hound growls every %d ticks" % Config.ROAM_GROWL_TICKS)
+	h.march.clear()
+	watch(a, view, none, 2 * Config.ROAM_GROWL_TICKS)
+	check_eq(count(&"hound_growl"), 2, "standing it is silent")
+	view.get_parent().queue_free()
 
 
 ## A priest's shield: a blow it holds, the one that breaks it, the piercing arrow, running out, a poison's tick.

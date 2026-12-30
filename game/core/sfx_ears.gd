@@ -66,11 +66,14 @@ class Foe:
 	var shield_ticks: int = 0
 	var flash: int = 0
 	var hp: int = 0
+	var clock: int = 0
 
 
 ## perf [9]: what _new keeps, by kind and id packed into one int (_key): one to one, no text made per thing per tick.
 enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS, CAST, CAST_END, CAST_START, CAST_BROKEN, BREATH }
 
+## An elite hound on its way (Roamers.growls) growls so much lower than one about to leap.
+const ROAM_LOWER: float = -5.0
 ## The ground's breath (Breath) is a bloated one's swelling, so much lower.
 const BREATH_LOWER: float = -6.0
 const TOLLS_KEPT: int = 8  # more than a cast has: its id and a toll make one key
@@ -194,6 +197,8 @@ func _hear_foes(a: Arena, play: bool) -> void:
 				_hear_shield(h, was)
 			elif h.shield > 0 and h.shield == was.shield and h.hp == was.hp and h.flash_ticks > was.flash:
 				Sfx.play(&"shield_hit", h.pos)  # a client's copy knows only that a shield is up: the blow it held shows in the flash
+			if Roamers.growls(h) and (h.clock + h.id) / Config.ROAM_GROWL_TICKS != (was.clock + h.id) / Config.ROAM_GROWL_TICKS:
+				Sfx.carried(&"hound_growl", h.pos, ROAM_LOWER, Config.ROAM_CARRY)
 		var f: Foe = was if was != null else Foe.new()  # perf [9]: the last look's, filled again (read above first)
 		f.state = h.state
 		f.ticks = h.state_ticks
@@ -202,6 +207,7 @@ func _hear_foes(a: Arena, play: bool) -> void:
 		f.shield_ticks = h.shield_ticks
 		f.flash = h.flash_ticks
 		f.hp = h.hp
+		f.clock = h.clock
 		now[h.id] = f
 	_foes_now = _foes
 	_foes = now

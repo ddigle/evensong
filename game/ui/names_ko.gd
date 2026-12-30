@@ -820,6 +820,7 @@ const HINT_HERBS: String = "들에서 줍기 · {key} 한 번 쓸 만큼 · 없�
 ## {where}, {side}: up on the surface with the way in off the screen, on which side of him the first dungeon is (Main.Errand.way).
 const IN_THE_DEEP: String = "던전 깊은 곳"
 const DUNGEON_WAY: String = "{way} 던전"
+const DEEP_WAY: String = "{way} 깊은 곳"  # down there, till he has been in the leader's room (Main.Errand.deep)
 ## Before it, to who never had one of his class's better weapons.
 const NEXT_WEAPON: String = "{item} 마련하기 · 모루나 상인에게서"
 const NEXT_WEAPON_BOUGHT: String = "{item} 마련하기 · 상인에게서"
@@ -1154,9 +1155,10 @@ static func next_weapon(weapon: StringName, bought: bool = false) -> String:
 	return (NEXT_WEAPON_BOUGHT if bought else NEXT_WEAPON).format({"item": item(weapon)})
 
 
-## The leader's line. `way`: as next_anvil's.
-static func next_leader(way: String = "") -> String:
-	return NEXT_LEADER.format({"where": IN_THE_DEEP if way.is_empty() else DUNGEON_WAY.format({"way": way})})
+## The leader's line. `way`: as next_anvil's; `deep`: down there, the side his room lies on.
+static func next_leader(way: String = "", deep: String = "") -> String:
+	return NEXT_LEADER.format({"where": DUNGEON_WAY.format({"way": way}) if not way.is_empty() else DEEP_WAY.format({"way": deep}) if not deep.is_empty() \
+		else IN_THE_DEEP})
 
 
 static func next_herbs(have: int, need: int) -> String:
@@ -1355,6 +1357,8 @@ const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
+## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
+const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
 ## The rock was struck for the first time near the buried room (BuriedRoom; 임시 글).
 const WALL_RINGS: String = "벽 안쪽이 울립니다"
 ## The first breath of the second dungeon's ground in view (Breath; 임시 글).

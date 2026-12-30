@@ -20,6 +20,8 @@ class Picks:
 	var door: Vector2i = Vector2i(0, 1)
 	## The second dungeon's rooms a tomb may lie in (Tomb), the best first.
 	var tombs: Array[Rect2i] = []
+	## The second dungeon's rooms a roaming pack walks between (Roamers).
+	var roams: Array[Rect2i] = []
 	## The first dungeon's places for the elite of the day (DayMark), the roomiest first, and the arrival's tile.
 	var marks: Array[Vector2i] = []
 	var arrival: Vector2i = Vector2i.ZERO
@@ -48,6 +50,11 @@ static func chapel_door(world_seed: int, size: Vector2i, map: int) -> Vector2i:
 ## The floors of dungeon `map`'s rooms that may hold the tomb, the best first (more than one: players may have built in the first).
 static func tombs(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
 	return of(world_seed, size, map).tombs.duplicate()
+
+
+## The rooms of dungeon `map` a roaming pack walks between (Roamers).
+static func roams(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]:
+	return of(world_seed, size, map).roams.duplicate()
 
 
 ## The tiles of dungeon `map` the elite of the day may stand on (DayMark), and the arrival's.
@@ -104,6 +111,7 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 		out.ambushes.append(BossRoom.walk_of(gen.rooms[at]))
 	if map == Config.MAP_DUNGEON2:
 		out.tombs = _tombs(gen, rows.slice(most))
+		out.roams = _joined(gen, rows, from_arrival, by, boss)
 	if map == Config.MAP_DUNGEON:
 		out.marks = _marks(data, map, boss, out, from_arrival, by.elite_from)
 		_bury(data, boss, out, from_arrival, by.spawn_from)
@@ -197,6 +205,32 @@ static func _boss_sees(data: WorldData, map: int, boss: Rect2i, c: Vector2i) -> 
 	var sight: float = Config.BOSS2["sight_px"] if map == Config.MAP_DUNGEON2 else Config.BOSS["sight_px"]
 	var feet: Vector2 = Arena.spawn_feet(c)
 	return feet.distance_to(home) <= sight and Combat.line_clear(data, Combat.body_point(home), Combat.body_point(feet))
+
+
+## Of the rooms in `rows` the most that are joined by deep ground (● R70: an elite leads the pack) outside the boss's room: where a roaming pack walks
+## (Roamers). None: it has no two such (41 of 800 worlds).
+static func _joined(gen: DungeonGen.Layout, rows: Array[Array], from_arrival: Dictionary[Vector2i, int], by: DungeonSet, boss: Rect2i) -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	var left: Array[Rect2i] = []
+	for row: Array in rows:
+		var room: int = row[3]
+		left.append(BossRoom.walk_of(gen.rooms[room]))
+	while not left.is_empty():
+		var seen: Dictionary[Vector2i, bool] = {left[0].get_center(): true}
+		var queue: Array[Vector2i] = [left[0].get_center()]
+		var i: int = 0
+		while i < queue.size():
+			for step: Vector2i in DungeonGen.STEPS:
+				var n: Vector2i = queue[i] + step
+				if not seen.has(n) and from_arrival.get(n, -1) >= by.elite_from and not boss.has_point(n):
+					seen[n] = true
+					queue.append(n)
+			i += 1
+		var group: Array[Rect2i] = left.filter(func(r: Rect2i) -> bool: return seen.has(r.get_center()))
+		left = left.filter(func(r: Rect2i) -> bool: return not group.has(r))
+		if group.size() > maxi(out.size(), 1):
+			out = group
+	return out
 
 
 ## Of the rooms the ambushes left (`rows`: _pick's): those deep enough for an elite (● R70), in which one can walk round a tomb first, then dead ends,
