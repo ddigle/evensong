@@ -2,6 +2,7 @@ extends "res://tests/base_test.gd"
 ## The damage numbers (Feel.Number): what comes very fast on the same one adds up in one number, what comes slower gets its own, and no two
 ## numbers come to rest on each other.
 
+const C := preload("res://tests/test_combat.gd")
 const AT: Vector2 = Vector2(400, 400)
 
 var _feel: Feel
@@ -20,6 +21,7 @@ func run() -> Array[String]:
 	_check_heads()
 	_check_whose()
 	_check_guest()
+	_check_falls()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -78,6 +80,61 @@ func _check_guest() -> void:
 		nc._t_fresh = 110.0
 		check_eq(nc._hurt_by(AT + Vector2(20, 0)), row[3], str(row[4]))
 		check_eq(nc._hurt_by(AT + Vector2(80, 0)), -1, "%s, far from it" % row[4])
+
+
+## One struck down slides away from the blow over open ground (the picture only), and one that nobody struck, that grows there or that bursts does not.
+func _check_falls() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	var p: Player = Player.new()
+	p.sim_position = AT
+	var me: int = p.get_instance_id()
+	for up: int in 2:  # where its feet are, over the line between two tiles
+		C.wall(d, Aim.cell_of(AT + Vector2(-40, 0)) - Vector2i(0, up))
+	var beside: float = float(Aim.cell_of(AT + Vector2(-40, 0)).x + 1) * Config.TILE + Config.FEET_HALF_WIDTH + 3.0  # its feet, 3 px off the wall
+	for row: Array in [["east of him", AT + Vector2(24, 0), HereticSim.KNIFE, "", Vector2.RIGHT * Fall.px], ["south of him", AT + Vector2(0, 24), HereticSim.KNIFE, "", Vector2.DOWN * Fall.px],
+			["3 px off a wall", Vector2(beside, AT.y), HereticSim.KNIFE, "", Vector2.LEFT * 3.0], ["a root", AT + Vector2(24, 0), HereticSim.ROOT, "", Vector2.ZERO],
+			["one that bursts", AT + Vector2(24, 0), HereticSim.BLOATED, "", Vector2.ZERO], ["by poison", AT + Vector2(24, 0), HereticSim.KNIFE, "poison", Vector2.ZERO],
+			["from above", AT + Vector2(24, 0), HereticSim.KNIFE, "rocks", Vector2.LEFT * Fall.px], ["dead when first seen", AT + Vector2(24, 0), HereticSim.KNIFE, "late", Vector2.ZERO]]:
+		var at: Vector2 = row[1]
+		var kind: StringName = row[2]
+		var why: String = row[3]
+		var goes: Vector2 = row[4]
+		var h: HereticSim = a.spawn_heretic(at, kind)
+		var up: Vector2 = Vector2(0.0, Heretic.ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else Vector2.ZERO
+		h.hp = 1
+		var view: Heretic = Heretic.new()
+		view.data = d
+		add_node(view)
+		if why != "late":
+			view.show_sim(h)
+		match why:
+			"poison":
+				a.poison_heretic(h, 3, 600, me)
+				while h.alive():
+					a.step([])
+			"rocks":
+				a._land_strike(a.add_strike(Arena.StrikeKind.ROCKS, at + Vector2(12, 0), 30.0, 0, 9, 0, me))
+			_:
+				a.hit_heretic(h, 9, me)
+		var fell: Vector2 = h.pos
+		view.show_sim(h)
+		check_eq(view.position + up, fell.round(), "%s: it falls where it was struck" % row[0])
+		var most: float = 0.0
+		for t: int in Config.HITSTOP_TICKS + Fall.TICKS:
+			h.state_ticks = t + 1
+			view.show_sim(h)
+			most = maxf(most, (view.position + up).distance_to(fell))
+		check((view.position + up).distance_to((fell + goes).round()) < 0.6, "%s: then goes %s (%s)" % [row[0], goes, view.position + up - fell])
+		check(most <= Fall.px + 1.0 and most < Config.TILE, "%s: never a tile" % row[0])
+		check_eq(h.pos, fell, "%s: in the rules it lies where it fell" % row[0])
+		view.get_parent().remove_child(view)
+		view.free()
+		a.heretics.clear()
+	check_eq(Fall.way(AT, -1, Vector2.INF, RigData.Dir.WEST), Vector2.RIGHT, "not told who: backwards")
+	p.free()
 
 
 ## The live numbers, the oldest first.

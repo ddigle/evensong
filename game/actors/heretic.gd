@@ -101,6 +101,9 @@ var _hitstop: int = 0
 ## View only: how far the corpse has fallen to ash (Cards3D shows it), over its last ASH_TICKS. PROVISIONAL (by eye).
 const ASH_TICKS: int = 36
 var ash: float = 0.0
+## Fall: the ground under it (its feet's way as it falls), and how far it slides in all.
+var data: WorldData
+var _falls: Vector2 = Vector2.ZERO
 ## The sim's animation (HereticSim.Anim) at the last show: FixtureView.fade_trees reads it (awake or not), and tests.
 var anim: int = HereticSim.Anim.IDLE
 ## The way it faced at the last show (RigData.Dir): Embers3D hangs its coal there (a hound's red is on its head: rig.scale.x).
@@ -209,12 +212,18 @@ func show_sim(h: HereticSim) -> void:
 		elif lost > 0:
 			Sfx.play(&"hit", h.pos)
 		if lost > 0:
-			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost), Feel.BODY_UP, _number_up(), false, false,
+			var poison: bool = Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)
+			if not h.alive() and not poison and h.kind not in Fall.STAYS:
+				var way: Vector2 = Fall.way(h.pos, h.hurt_by, h.hurt_from, h.facing)
+				_falls = Fall.reach(data, h.pos, way)
+				Fall.shed(self, h.pos, way, true)
+			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), poison, Feel.BODY_UP, _number_up(), false, false,
 				Element.Foe.HERETIC, h.hurt_by, h.hurt_how)
 	elif _snd_id != h.id:
 		_left = waits_left(h)  # a pack that waits does not look all one way
 		_left_x = h.pos.x
 		_hitstop = 0
+		_falls = Vector2.ZERO
 		_lift = -1.0
 	_show_torch(h.torch and h.alive())
 	_snd_id = h.id
@@ -225,7 +234,8 @@ func show_sim(h: HereticSim) -> void:
 	rig.position = Feel.jitter(_hitstop) + sort_up + recoil(h)  # R85: the crossbow's kick
 	kind_sign.position = sort_up
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
-	var feet: Vector2 = h.pos.round() - sort_up
+	var slid: Vector2 = Vector2.ZERO if h.alive() or _falls == Vector2.ZERO else Fall.gone(_falls, h.state_ticks)
+	var feet: Vector2 = (h.pos + slid).round() - sort_up
 	anim = h.anim()
 	facing = h.facing
 	var row: int = RigData.sheet_row(h.facing)
