@@ -2971,6 +2971,8 @@ static func safe_radius_px_at(tier: int) -> float:
 const NOTE_MS: int = 4000
 ## IMPL (R83): the top tier's closing line (NamesKo.ALTAR_TOP) stays longer.
 const ALTAR_TOP_NOTE_MS: int = 8000
+## PROVISIONAL (docs/design/life-days.md "알림"): the morning's first word, 30 letters read in 4.3 s at 8 a second.
+const DAWN_NOTE_MS: int = 5000
 const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
 ## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).

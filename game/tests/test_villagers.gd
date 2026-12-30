@@ -1750,9 +1750,7 @@ func _check_main() -> void:
 	main.step_day()
 	check(progress.day == 2 and progress.served.is_empty(), "the next morning a new day: asked again")
 	# WildGrowth: and what was picked grows again, a part of it, and the morning's note says so
-	main._ticks_run += Main.DAWN_WORD_TICKS
-	main._note_morning()
-	var ring: int = WildGrowth.RING.size() if "\n".join(main.hud._note_texts).contains("둥글게") else 0
+	var ring: int = WildGrowth.RING.size() if main.hud._kept_back.any(func(kept: Array) -> bool: return main.hud._words_of(kept).contains("둥글게")) else 0
 	check_eq(ring > 0, Weather.kind_of(data.world_seed, 2, 0) == Weather.Kind.FOG, "a morning in fog: a ring of mushrooms, and a note of it")
 	check_between(WorldItems.gatherable_cells(data).size() - ring, 15, 25, "the morning's herbs, mushrooms and stones")
 	check("\n".join(main.hud._note_texts).contains(NamesKo.DAWN + " · "), "told of: %s" % [main.hud._note_texts])

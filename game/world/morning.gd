@@ -3,7 +3,7 @@ extends RefCounted
 ## What the dawn of a new day brings on the surface (docs/design/life.md): what grows wild again (WildGrowth), the seed by the farmer's scarecrow and
 ## the things a villager's tale puts up (VillageTales). One rule for the world played alone (Main.step_day) and a session's host
 ## (SessionHost._step_day): `break_on` puts it down edit by edit, since each part looks at the map the one before left. A session's guest gets those
-## edits like any other and reads the rest off the map (`look`). The words are the caller's (Main._note_morning).
+## edits like any other and reads the rest off the map (`look`). The words are the caller's (Main._note_daylight, _note_ring).
 
 ## The healing herbs by the first dungeon's entrance among what a guest counts (SessionClient.sprung).
 const BY_ENTRANCE: StringName = &"entrance"

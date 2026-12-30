@@ -385,8 +385,6 @@ var _morning_look: bool = false
 var _herbs_at: Vector2 = Vector2.INF  # herbs came up by the first dungeon's entrance (Morning.herbs_at): told of once a run
 var _herbs_told: bool = false
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
-var _road_due: bool = false  # and the road's word of that morning is yet to be said
-var _word_at: int = 0  # the next word of the morning waits for this tick (_note_morning)
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
 var beasts: VillageBeasts
@@ -747,7 +745,7 @@ func _physics_process(delta: float) -> void:
 		_note_errands()
 		_look_for_pot()
 	step_dance()
-	_note_morning()
+	_note_ring()
 	_look_for_shelter()
 	_say_arrows()
 	step_beasts()
@@ -2124,7 +2122,7 @@ func _break_day(stood: Array[StringName]) -> void:
 	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open()))
 
 
-## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_daylight and _note_morning.
+## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_daylight and _note_ring.
 func take_morning(m: Morning) -> void:
 	for line: String in m.says:
 		print(line)
@@ -2135,7 +2133,6 @@ func take_morning(m: Morning) -> void:
 		_herbs_at = m.herbs_at
 	_tales_new = m.tales
 	_ring_due = false
-	_road_due = false
 
 
 ## A session's guest: a moment after a dawn, when the host's edits of that morning are here, the morning's note, and what else it brought read off the
@@ -2158,17 +2155,16 @@ func _look_for_morning() -> void:
 		_morning_waits -= 1
 		if _morning_waits == 0:
 			var up: bool = current_map == Config.MAP_SURFACE
-			hud.note(NamesKo.dawn(Morning.look(world.data, _morning_stood, net.client.sprung).grown if up else NamesKo.Grown.NONE))
-			_word_at = _ticks_run + DAWN_WORD_TICKS
+			hud.note(NamesKo.dawn(Morning.look(world.data, _morning_stood, net.client.sprung).grown if up else NamesKo.Grown.NONE), Config.DAWN_NOTE_MS)
 			_morning_look = true
 	if _morning_look and current_map == Config.MAP_SURFACE and player != null and player.data == world.data:
 		_morning_look = false
 		var by_entrance: Dictionary[StringName, int] = {Morning.BY_ENTRANCE: net.client.sprung.get(Morning.BY_ENTRANCE, 0)}
 		take_morning(Morning.look(world.data, _morning_stood, by_entrance))
 		_ring_due = true
-		_road_due = true
 		net.client.sprung.clear()
-		_note_morning()
+		_note_ring()
+		_note_road_morning()
 
 
 ## The day the pilgrims' road goes by (-1: none): the sky's, and with --test-road (alone) the world's own, for a screenshot too.
@@ -2262,37 +2258,28 @@ func _note_road(all: Array[PilgrimRoad.Post], day: int) -> void:
 		print("EVENSONG_ROAD day=%d lamps=%d night=%s" % [day, _road_lit.values().count(true), Pilgrim.Night.keys()[pilgrim.night]])
 
 
-## The morning of a day the pilgrim is due: how many lamps are wanted, and which way. Whether there was something to say.
-func _note_road_morning() -> bool:
+## The morning of a day the pilgrim is due: how many lamps are wanted, and which way; and to who never had one, where a lamp is made. After the dawn's own.
+func _note_road_morning() -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land == null or land.data == null or player == null or not PilgrimRoad.comes(_road_day()):
-		return false
+		return
 	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(land.data)
 	if all.is_empty():
 		if PilgrimRoad.too_short(land.data):
-			hud.note(NamesKo.ROAD_SHORT, Config.NOTE_GOAL_MS)
-			return true
-		return false
+			hud.note_later(NamesKo.ROAD_SHORT)
+		return
 	var left: Array[PilgrimRoad.Post] = PilgrimRoad.wanted(all)
-	var way: Vector2 = Villagers.feet(left[0].at) - (player.sim_position if player.data == land.data else land.data.altar_center_px()) if not left.is_empty() \
-		else Vector2.ZERO
 	var known: bool = not PilgrimRoad.followed(all, _road_day()).is_empty()
-	hud.note(NamesKo.road_wants(way, left.size(), known), Config.NOTE_GOAL_MS)
-	_lantern_how_at = _ticks_run + LANTERN_HOW_TICKS if not left.is_empty() and not known and not player.inventory.has_seen(&"lantern") else 0
-	return true
-
-
-## PROVISIONAL (not in the docs): the word where a lamp is made comes this long after the morning's of the road, as that goes (as MORNING_WORD_TICKS).
-const LANTERN_HOW_TICKS: int = Config.NOTE_GOAL_MS * 60 / 1000
-var _lantern_how_at: int = 0
+	hud.note_while(func() -> String:
+		var way: Vector2 = Villagers.feet(left[0].at) - (player.sim_position if player.data == land.data else land.data.altar_center_px()) if not left.is_empty() \
+			else Vector2.ZERO
+		return NamesKo.road_wants(way, left.size(), known))
+	if not left.is_empty() and not known:
+		_note_lantern_how()
 
 
 func _note_lantern_how() -> void:
-	if _lantern_how_at <= 0 or _ticks_run < _lantern_how_at:
-		return
-	_lantern_how_at = 0
-	if not player.inventory.has_seen(&"lantern"):
-		hud.note(NamesKo.LANTERN_HOW, Config.NOTE_GOAL_MS)
+	hud.note_while(func() -> String: return NamesKo.LANTERN_HOW if not player.inventory.has_seen(&"lantern") else "")
 
 
 ## The first time the ground breathes in the local player's sight (Breath), once a game: what it is, and what stills it.
@@ -3090,84 +3077,53 @@ func _note_daylight(was: int, now: int) -> void:
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		if net != null and net.role == NetSession.Role.CLIENT:
 			return  # what came up is on its way: _look_for_morning says it
-		hud.note(NamesKo.dawn(_grown))
-		_word_at = _ticks_run + DAWN_WORD_TICKS
+		hud.note(NamesKo.dawn(_grown), Config.DAWN_NOTE_MS)
 		if arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].procession != null:
 			arenas[Config.MAP_SURFACE].procession.night_over()
 		_grown = NamesKo.Grown.NONE
 		_ring_due = true
-		_road_due = true
-		_note_morning()
-
-
-## PROVISIONAL (life-days.md "알림"): from one word of a morning to the next, as long as each stands (the dawn's own, the others): one that brings a lot is
-## told of one thing after the other.
-const DAWN_WORD_TICKS: int = Config.NOTE_MS * 60 / 1000
-const MORNING_WORD_TICKS: int = Config.NOTE_GOAL_MS * 60 / 1000
+		_note_ring()
+		_note_road_morning()
 
 
 ## IMPL: who has been this near (px) to what a morning brought has seen it.
 const MORNING_SEEN_PX: float = 2.0 * Config.TILE
 
 
-## The next word of this morning, after the dawn's own: what it brought (_note_ring), then the road's.
-func _note_morning() -> void:
-	if hud == null:
-		return
-	_drop_old_news()
-	if _ticks_run < _word_at:
-		return
-	if _note_ring():
-		_word_at = _ticks_run + MORNING_WORD_TICKS
-	elif _road_due:
-		_road_due = false
-		if _note_road_morning():
-			_word_at = _ticks_run + MORNING_WORD_TICKS
-
-
-## What the morning brought that is no news any more goes unsaid: it is picked bare, or he has been there while its word waited.
-func _drop_old_news() -> void:
-	if not _ring_due or player == null or world == null or player.data != world.data:
-		return
-	if _ring_at.is_finite() and _old_news(Morning.left_round(world.data, _ring_at, 3, WildGrowth.RING_OF)):
-		_ring_at = Vector2.INF
-	if _kept_at.is_finite() and _old_news(Morning.left_round(world.data, _kept_at, 2, WildGrowth.HEART_OF)):
-		_kept_at = Vector2.INF
-	if _herbs_at.is_finite() and _old_news(WildGrowth.entrance_herbs(world.data)):
-		_herbs_at = Vector2.INF
-	for id: StringName in _tales_new.keys():
-		if _old_news([Aim.feet_cell(_tales_new[id])]):
-			_tales_new.erase(id)
-
-
-func _old_news(cells: Array[Vector2i]) -> bool:
-	return cells.is_empty() or _ticks_run < _word_at and cells.any(func(c: Vector2i) -> bool:
-		return Morning.middle_px(c).distance_to(player.sim_position) <= MORNING_SEEN_PX)
-
-
-## Tells of one thing this morning brought, and whether there was one: its ring of mushrooms, the one herbs came up in, the herbs by the entrance and what a
-## tale brought (VillageTales), with the way it lies from where he is now. Each once, on the surface (who spent the morning below hears of them as he comes up).
-func _note_ring() -> bool:
+## This morning's ring of mushrooms, the one herbs came up in, the herbs by the entrance and what a tale brought (VillageTales): each has its word once, on the
+## surface (who spent the morning below hears of them as he comes up), one at a time as the rest has been read (_tell_of).
+func _note_ring() -> void:
 	if not _ring_due or hud == null or player == null or world == null or player.data != world.data:
-		return false
-	var says: String = ""
+		return
+	var land: WorldData = world.data
 	if _ring_at.is_finite():
-		says = NamesKo.ring_grew(_ring_at - player.sim_position)
-		_ring_at = Vector2.INF
-	elif _kept_at.is_finite():
-		says = NamesKo.ring_kept(_kept_at - player.sim_position)
-		_kept_at = Vector2.INF
-	elif _herbs_at.is_finite():
-		says = NamesKo.entrance_herbs(_herbs_at - player.sim_position)
-		_herbs_at = Vector2.INF
+		_tell_of(_ring_at, Morning.left_round.bind(land, _ring_at, 3, WildGrowth.RING_OF), NamesKo.ring_grew)
+	if _kept_at.is_finite():
+		_tell_of(_kept_at, Morning.left_round.bind(land, _kept_at, 2, WildGrowth.HEART_OF), NamesKo.ring_kept)
+	if _herbs_at.is_finite():
+		_tell_of(_herbs_at, WildGrowth.entrance_herbs.bind(land), NamesKo.entrance_herbs)
 		_herbs_told = true
-	elif not _tales_new.is_empty():
-		var id: StringName = _tales_new.keys()[0]
-		says = NamesKo.tale_new(id, _tales_new[id] - player.sim_position)
-		_tales_new.erase(id)
-	if not says.is_empty():
-		hud.note(says, Config.NOTE_GOAL_MS)
-	return not says.is_empty()
+	for id: StringName in _tales_new:
+		var foot: Array[Vector2i] = [Aim.feet_cell(_tales_new[id])]
+		_tell_of(_tales_new[id], func() -> Array[Vector2i]: return foot, func(way: Vector2) -> String: return NamesKo.tale_new(id, way))
+	_tales_new.clear()
+	_ring_at = Vector2.INF
+	_kept_at = Vector2.INF
+	_herbs_at = Vector2.INF
+
+
+## Has `words` said of what lies at `at` (px) when the rest has been read (Hud.note_while), with the way there from where he is by then (below: from where he
+## went down). Not once nothing of it is left (`left`: its tiles), or he has been at one of them.
+func _tell_of(at: Vector2, left: Callable, words: Callable) -> void:
+	var land: WorldData = player.data
+	var way: Array[Vector2] = [at - player.sim_position]
+	hud.note_while(func() -> String:
+		if player.data == land:
+			var cells: Array[Vector2i] = left.call()
+			if cells.is_empty() or cells.any(func(c: Vector2i) -> bool: return Morning.middle_px(c).distance_to(player.sim_position) <= MORNING_SEEN_PX):
+				return ""
+			way[0] = at - player.sim_position
+		return words.call(way[0]))
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -4786,7 +4742,6 @@ func _guide_tick() -> void:
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
 		_mark_the_day()
 	_note_loaded_bag()
-	_note_lantern_how()
 	_note_breath()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0

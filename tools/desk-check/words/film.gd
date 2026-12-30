@@ -39,7 +39,7 @@ func _go() -> void:
 	await _shot("short")
 	_main.close_shop()
 	_main.hud._note_until.fill(1)
-	_main._lantern_how_at = 1
+	_main._note_lantern_how()
 	await _wait(30)
 	await _shot("lamp")
 	inv.seen[Crafting.ANVIL] = true
