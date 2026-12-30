@@ -431,7 +431,7 @@ extends RefCounted
 ## The blows (docs/design/combat.md "세션에 붙이는 차례", 조각 3). A BURST's kind byte keeps its kind in the low six bits: bit 7 (BURST_BLOW) is a basic
 ## attack's third blow, bit 6 (BURST_WALLED) what a skill threw against a wall, neither a skill cast there (both at once refuse it). Two more shot
 ## events: 26 = NEAR_MISS, player `owner` dashed through a blow (u8 slot, u32 tick: 6 B); 27 = FIGHT, a leader fell, what one of those there did in
-## the fight (u8 the boss as WorldProgress counts them, u8 slot, u8 1 = it had been called back, u8 the most players there, u32 its ticks, then u32 a
+## the fight (u8 the boss as WorldProgress counts them, 255 = the root in the tomb (FightRecord.TOMB), u8 slot, u8 1 = it had been called back, u8 the most players there, u32 its ticks, then u32 a
 ## number of FightRecord.Did: 9 B + 4 each).
 ## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
 ## owner's inventory message, done or refused (SessionHost._swap).
@@ -725,11 +725,13 @@ const SHOT_EVENTS_MAX: int = 255
 ## CAME_TO_NOTHING: for the machine of the one whose slot is the number: what he began did nothing where it was to work; the "tile" is why
 ## (SessionHost.LATE_WHYS) and the slot of the skill it was plus one (0: a bottle, a dust). PACK_HOWLS (Roamers): said to who is near the leader, its tile.
 ## HAULER_* (Hauler): the tile is his.
+## PACK_DEN: its leader fell; the middle of the room it came from (each reads the way there from where he is: Main._on_told). DEN_QUIET: that one was
+## purified; how many are left.
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT,
 	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE,
 	PROCESSION_COMES, PROCESSION_PRAYS, PROCESSION_STOPPED, PROCESSION_DONE, PROCESSION_NONE, DAY_MARK_FELL,
-	CAME_TO_NOTHING, PACK_HOWLS, HAULER_RUNS, HAULER_CAUGHT, HAULER_GONE }
+	CAME_TO_NOTHING, PACK_HOWLS, HAULER_RUNS, HAULER_CAUGHT, HAULER_GONE, PACK_DEN, DEN_QUIET }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
@@ -3487,7 +3489,7 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			e.ticks = bytes.decode_u32(at + 5)
 			for k: int in FightRecord.DID_COUNT:
 				e.row.append(bytes.decode_s32(at + FIGHT_ROW_AT + 4 * k))
-			if e.sub >= WorldProgress.BOSSES or e.owner >= Config.MAX_PLAYERS or e.flags > 1 or e.count < 1 or e.count > Config.MAX_PLAYERS \
+			if e.sub >= WorldProgress.BOSSES and e.sub != FightRecord.TOMB or e.owner >= Config.MAX_PLAYERS or e.flags > 1 or e.count < 1 or e.count > Config.MAX_PLAYERS \
 					or Array(e.row).any(func(n: int) -> bool: return n < 0):
 				return s
 			at += FIGHT_SIZE

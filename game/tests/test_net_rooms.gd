@@ -4,7 +4,7 @@ extends "res://tests/test_net_combat.gd"
 ##   - a guest on the middle of an ambush room springs it on the host; everyone on that map is told once, nobody elsewhere; the wave is the bigger one
 ##     of three players and stands on the guest's machine as it is; its end is told; who joins between is not told what was
 ##   - the tomb: a guest's F asks the host, his friends hear who, any second one opens it; its packs are of the players there; won, it is empty and its
-##     reward lies on every machine
+##     reward lies on every machine; each in its room hears what he did there since it was opened, and what half a part of it was
 ##   - the first dungeon's runner: the "!" stands over him on a guest's machine while he runs; how he set out and ended is told to all on the map
 ##   - who carries the load of the day there: the host has him come, a guest who finds him sees the load and the mark, all on that map are told, nobody
 ##     elsewhere; the dust as he digs; once a day for all together; killed, his three ores lie on every machine
@@ -17,6 +17,8 @@ var _host_told: Array[Array] = []
 var _told: Dictionary[int, Array] = {}
 ## A world whose first dungeon has a way for who carries the load (not each has).
 const HAULER_SEED: int = 2
+## What each heard he did at the tomb (NetSession.tomb_won).
+var _did: Dictionary[int, Array] = {}
 
 
 func run() -> Array[String]:
@@ -146,10 +148,15 @@ func _check_tomb() -> void:
 		return
 	var one: Client = _join(r, 411, "paladin")
 	var two: Client = _join(r, 412, "archer")
-	for c: Client in [one, two] as Array[Client]:
+	var out: Client = _join(r, 413, "cleric")
+	for c: Client in [one, two, out] as Array[Client]:
 		_listen(c)
+		_did[c.peer] = []
+		c.s.tomb_won.connect(func(rec: FightRecord) -> void: _did[c.peer].append(rec))
+		c.s.fight_won.connect(func(_rec: FightRecord, _saint: bool) -> void: _did[c.peer].append(null))
 	for m: NetMember in r.s.members.values() as Array[NetMember]:
-		r.host.move_to_map(m, Config.MAP_DUNGEON2)
+		if m != hm(r, out):
+			r.host.move_to_map(m, Config.MAP_DUNGEON2)
 	_tick(r, 8)
 	var t: Tomb = a.tomb
 	var before: Vector2i = Vector2i(t.rect.position.x + 1, t.rect.end.y)
@@ -189,6 +196,18 @@ func _check_tomb() -> void:
 				if h.alive():
 					a.hit_heretic(h, 9999, hm(r, two).player.get_instance_id())
 	_tick(r, 4)
+	var rec: FightRecord = t.record
+	var pid: int = hm(r, two).player.get_instance_id()
+	check(_did[411].size() == 1 and _did[412].size() == 1 and _did[413].is_empty(), "those in its room hear once what they did, the one upstairs nothing (%s)" % [_did])
+	if _did[411].size() == 1 and _did[412].size() == 1:
+		for c: Client in [one, two] as Array[Client]:
+			var heard: FightRecord = _did[c.peer][0]
+			var own: int = c.s.local.player.get_instance_id()
+			var at_host: int = hm(r, c).player.get_instance_id()
+			for what: int in FightRecord.DID_COUNT:
+				check_eq(heard.of(own, what), rec.of(at_host, what), "%d: %s as the host has it" % [c.peer, FightRecord.Did.keys()[what]])
+			check_eq([heard.people, heard.ticks, Vow.missed(&"unburied", heard, own, "miner") == "share"], [3, rec.ticks, c == one], "%d: who gave nothing did not do his part" % c.peer)
+		check(rec.given(pid) > 0 and rec.of(pid, FightRecord.PART) == rec.given(pid) / 6, "half a part of three")
 	check_eq(most, Config.TOMB_PACK * 3, "a pack is three players'")
 	var won: Array = [NetProtocol.Note.TOMB_WON, t.rect.position, 0, Config.MAP_DUNGEON2]
 	check(_told[411] == [warned, opened, won] and _told[412] == [warned, opened, won] and _host_told == [warned, opened, won], "won: all hear it (%s)" % [_told])
@@ -217,6 +236,7 @@ func _check_tomb() -> void:
 	_tick(r, Tomb.SURE_FROM_TICKS + 2)
 	_press(r, two, cell + Vector2i(1, 0))
 	check(t.is_open(a) and _host_told.size() == 5, "warned and opened as before")
+	check(t.record != rec and t.record.given(pid) == 0, "and counted anew")
 	_free_rig(r)
 	rig_tomb = false
 	rig_dungeon2 = false

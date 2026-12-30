@@ -40,7 +40,6 @@ SHADERS = {  # game file: (source, what it is)
     "dust.gdshader": ("things/dust.gdshader", "Motes in the light of a lamp or over sick ground (DeepAir). UV2 = seed, sort (0 dust, 1 spore)."),
     "far.gdshader": ("all/far.gdshader", "Dark teeth of rock at the near edge of a wide dungeon's floors (DeepTeeth)."),
     "warn.gdshader": ("all/warn.gdshader", "What a fight writes on a wide dungeon's floor (DeepWarn). INSTANCE_CUSTOM = shape (DeepWarn.Shape), filled 0..1, size, second size; COLOR = way (rg), length, strength."),
-    "foot.gdshader": ("all/foot.gdshader", "The dark under a pair of feet in a wide dungeon (DeepFeet), in whole dots."),
 }
 INCLUDES = {"dots.gdshaderinc": "rock/dots.gdshaderinc", "fire.gdshaderinc": "all/fire.gdshaderinc"}
 BY_HAND = ["plan/grid.gd", "rock/part.gd", "floor/part.gd", "things/part.gd", "all/part.gd", "all/hours.json", "all/mk.py", "rock/atlas.json"]

@@ -167,7 +167,7 @@ func first_pick() -> int:
 			return i
 	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion)
 		for i: int in recipes.size():
-			if recipes[i].day:
+			if recipes[i].day or recipes[i].tomb:
 				continue  # it costs nothing, so it always could: it waits to be looked for
 			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
 					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests)):
