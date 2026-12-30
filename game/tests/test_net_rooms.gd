@@ -6,6 +6,8 @@ extends "res://tests/test_net_combat.gd"
 ##   - the tomb: a guest's F asks the host, his friends hear who, any second one opens it; its packs are of the players there; won, it is empty and its
 ##     reward lies on every machine; each in its room hears what he did there since it was opened, and what half a part of it was
 ##   - the first dungeon's runner: the "!" stands over him on a guest's machine while he runs; how he set out and ended is told to all on the map
+##   - who carries the load of the day there: the host has him come, a guest who finds him sees the load and the mark, all on that map are told, nobody
+##     elsewhere; the dust as he digs; once a day for all together; killed, his three ores lie on every machine
 ##   - the first dungeon's chapel: the priest's ring closes and his halo fills on a guest's machine as on the host's, one who comes later sees it as far as
 ##     it is, and everybody on the map is told as it is seen and as it ends
 ##   - a word's bytes; one this build does not know is passed over alone; one told everywhere
@@ -13,6 +15,8 @@ extends "res://tests/test_net_combat.gd"
 ## What each machine was told: [note, tile, number, map].
 var _host_told: Array[Array] = []
 var _told: Dictionary[int, Array] = {}
+## A world whose first dungeon has a way for who carries the load (not each has).
+const HAULER_SEED: int = 2
 ## What each heard he did at the tomb (NetSession.tomb_won).
 var _did: Dictionary[int, Array] = {}
 
@@ -22,6 +26,7 @@ func run() -> Array[String]:
 	await _check_ambush()
 	await _check_tomb()
 	await _check_runner()
+	await _check_hauler()
 	await _check_chapel()
 	return failures
 
@@ -277,6 +282,96 @@ func _check_runner() -> void:
 	_tick(r, 8)
 	check(_told[421] == [runs, [NetProtocol.Note.RUNNER_CAUGHT, runs[1], 0, Config.MAP_DUNGEON]], "caught: told (%s)" % [_told])
 	_free_rig(r)
+
+
+func _check_hauler() -> void:
+	_host_told.clear()
+	_told.clear()
+	rig_seed = HAULER_SEED
+	var r: Rig = _rig("paladin", true)
+	rig_seed = SEED
+	r.s.told.connect(func(note: int, cell: Vector2i, n: int, map: int) -> void: _host_told.append([note, cell, n, map]))
+	await await_frames(1)
+	var a: Arena = r.host.arenas[Config.MAP_DUNGEON]
+	var day: WorldProgress = r.host.world_progress()
+	check(Hauler._known.has(Vector3i(a.data.world_seed, a.data.size.x, a.data.size.y)), "his ways are known before anybody comes down")
+	var guest: Client = _join(r, 441, "archer")
+	var up: Client = _join(r, 442, "cleric")
+	_listen(guest)
+	_listen(up)
+	for m: NetMember in [r.s.local, hm(r, guest)] as Array[NetMember]:
+		r.host.move_to_map(m, Config.MAP_DUNGEON)
+	_tick(r, 8)
+	var h: Hauler = a.hauler
+	check(h != null and h.progress == day, "the host gives him its world's day")
+	var door: Vector2 = DungeonGen.arrival_point(a.data)
+	for kills: bool in [false, true]:
+		_host_told.clear()
+		_told[441].clear()
+		var stand: Vector2 = h.stand_for_test(a, day)
+		if not check(stand != Vector2.ZERO, "setup: a way in this dungeon"):
+			break
+		_only_him(a)
+		var him: HereticSim = h.him
+		_tick(r, 8)
+		var sent: NetProtocol.EnemyState = _last_of(guest, him.id)
+		check(sent != null and sent.laden and not sent.taunted, "a guest sees his load, and no mark while he waits")
+		hm(r, guest).player.teleport(stand.move_toward(him.pos, 2.0 * Config.TILE))
+		for i: int in 120:
+			if h.does == Hauler.Does.RUNS:
+				break
+			_only_him(a)
+			_tick(r)
+		_tick(r, 4)
+		var runs: Array = [NetProtocol.Note.HAULER_RUNS, Aim.feet_cell(Arena.spawn_feet(h.way.start)), 0, Config.MAP_DUNGEON]
+		check(h.does == Hauler.Does.RUNS and _host_told == [runs] and _told[441] == [runs] and _told[442].is_empty(), "found by the guest: all in the dungeon are told, nobody else (%s, %s)" % [_host_told, _told])
+		sent = _last_of(guest, him.id)
+		check(sent != null and sent.laden and sent.taunted and sent.walking, "he runs with it, the mark over him")
+		var track: NetCombat.FoeTrack = guest.s.client.combat.foes[him.id]
+		var now: NetCombat.FoeSnap = track.snaps.back()
+		var drawn: HereticSim = NetCombat.sample_foe(track, now.tick, now.tick)
+		check(drawn.laden and drawn.taunted(), "and is drawn so")
+		hm(r, guest).player.teleport(door)
+		var end: Array = []
+		if kills:
+			a.hit_heretic(him, 9999, hm(r, guest).player.get_instance_id())
+			_tick(r, 8)
+			end = [NetProtocol.Note.HAULER_CAUGHT, Aim.feet_cell(him.pos), 0, Config.MAP_DUNGEON]
+			var lies: int = 0
+			for drop: WorldData.Drop in guest.dungeon.data.drops.values():
+				lies += drop.count if drop.item == &"ore_iron" and drop.pos.distance_to(him.pos) < 4.0 * Config.TILE else 0
+			check_eq(lies, 3, "three ores for all of them, on the guest's machine too")
+			sent = _last_of(guest, him.id)
+			check(sent != null and sent.state == HereticSim.State.DEAD and not sent.laden, "the guest sees him dead, without it")
+		else:
+			var dust: int = guest.s.client.combat.bursts_seen.get("ROOT_DUG", 0)
+			for i: int in 60 * 60:
+				if h.him == null:
+					break
+				_only_him(a)
+				_tick(r)
+			_tick(r, 8)
+			end = [NetProtocol.Note.HAULER_GONE, h.way.end, 0, Config.MAP_DUNGEON]
+			var flew: int = guest.s.client.combat.bursts_seen.get("ROOT_DUG", 0)
+			check_eq(flew - dust, ceili(float(Config.HAULER_DIGS_TICKS) / Config.HAULER_DUST_TICKS), "the guest sees the dust fly")
+			check(guest.s.client.combat.foes[him.id].gone_at >= 0 if guest.s.client.combat.foes.has(him.id) else true, "and him gone")
+		check(_host_told == [runs, end] and _told[441] == [runs, end] and _told[442].is_empty(), "how it ended is told the same (%s, %s)" % [_host_told, _told])
+		check(h.him == null and day.marked(WorldProgress.MARK_LADEN), "once a day for all of them")
+	_free_rig(r)
+
+
+## Nobody else on `a`, and nobody comes.
+static func _only_him(a: Arena) -> void:
+	a.spawn_timer = 1
+	a.heretics.assign(a.heretics.filter(func(h: HereticSim) -> bool: return h.laden))
+
+
+## The last a guest was sent of heretic `id` (null: nothing).
+static func _last_of(c: Client, id: int) -> NetProtocol.EnemyState:
+	if not c.s.client.combat.foes.has(id):
+		return null
+	var snap: NetCombat.FoeSnap = c.s.client.combat.foes[id].snaps.back()
+	return snap.e
 
 
 func _check_chapel() -> void:
