@@ -227,16 +227,30 @@ class Visit:
 		return before
 
 
+	## The first of `lines` he has not heard, else the one he heard longest ago ("": there is none).
+	func _freshest(lines: PackedStringArray) -> String:
+		var line: String = "" if lines.is_empty() else lines[0]
+		for other: String in lines:
+			if _heard.get(other, 0) < _heard.get(line, 0):
+				line = other
+		return line
+
+
+	## `id`'s thanks for what it asked for, as it says them now (Main._thanked): in the same order as its remarks.
+	func thanks(id: StringName) -> String:
+		var all: Array = NamesKo.VILLAGER_THANKS.get(id, [])
+		var line: String = _freshest(PackedStringArray(all))
+		hears(line)
+		return line
+
+
 	## The remark `id` makes now ("": none): tonight's dance first, once that day; else the first of those true now that he has not heard, else the one he heard
 	## longest ago.
 	func remark(id: StringName, p: WorldProgress, phase: int, sky: int = Weather.Kind.CLEAR) -> String:
 		var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, p, data, sky, feast)
 		if fits.is_empty():
 			return ""
-		var line: String = fits[0]
-		for other: String in fits:
-			if _heard.get(other, 0) < _heard.get(line, 0):
-				line = other
+		var line: String = _freshest(fits)
 		if feast and _danced.get(id, -1) != _day(p):
 			_danced[id] = _day(p)
 			var plain: PackedStringArray = VillagerTalk.lines_for(id, phase, p, data, sky)
@@ -479,13 +493,14 @@ static func knows(id: StringName) -> bool:
 	return IDS.has(id)
 
 
-## What `id` says as it has just been given request `r` in the world of `p`, and what it gave besides the silver.
+## What `id` gave besides the silver as it has just been given request `r` in the world of `p`, and what it says as its tale ends with that; else it is for
+## whoever shows it to choose its thanks (Visit.thanks: they count as heard).
 static func given(id: StringName, r: Request, p: WorldProgress) -> Reply:
 	var out: Reply = Reply.new()
 	out.gave = r
 	out.ends = p.tale(id) == VillageTales.ENDS and NamesKo.VILLAGER_TALES.has(id)
 	out.gifts = VillageTales.gifts(id, p.tale(id))
-	out.text = NamesKo.villager_tale(id, VillageTales.ENDS) if out.ends else NamesKo.villager_thanks(id, p.day)
+	out.text = NamesKo.villager_tale(id, VillageTales.ENDS) if out.ends else ""
 	return out
 
 
