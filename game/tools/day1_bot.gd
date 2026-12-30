@@ -28,6 +28,7 @@ const GLANCE_TICKS: int = 90  # then he looks again whether what he wants has co
 const BAG_TRIES: int = 3
 const DRINK_BELOW: int = 50
 const TRAIL_TICKS: int = 10 * TPS
+const FLAGS: Dictionary[String, Array] = {"--day1-eyes": ["new", "knows"], "--day1-to": ["dungeon", "weapon", "leader", "night", "end"]}
 
 var _probe: Probe
 
@@ -37,6 +38,11 @@ func _initialize() -> void:
 	_probe.tree = self
 	for arg: String in OS.get_cmdline_user_args():
 		var value: String = arg.get_slice("=", 1)
+		var known: Array = PlayerBot.HANDS.keys() if arg.get_slice("=", 0) == "--day1-hand" else FLAGS.get(arg.get_slice("=", 0), [value])
+		if not known.has(value) or arg.begins_with("--day1-minutes") and not value.is_valid_int():
+			push_error("day1_bot: %s is not one of %s" % [arg, ", ".join(known)])
+			quit(2)
+			return
 		match arg.get_slice("=", 0):
 			"--day1-eyes":
 				_probe.knows = value == "knows"
@@ -275,7 +281,7 @@ class Day:
 		if main.current_map != _was_map:
 			if main.current_map == Config.MAP_DUNGEON:
 				_say("note", "down in the dungeon, at %s" % step_id)
-				if to == "dungeon" or to == "weapon" and step_id in ["leader", "potions"]:
+				if to == "dungeon" or to == "weapon" and step_id in ["leader", "potions", "herbs"]:
 					finish("down")
 			_was_map = main.current_map
 		var f: BossFight = main.boss_fight() if to in ["leader", "night"] and not over and main.current_map == Config.MAP_DUNGEON else null
@@ -290,7 +296,8 @@ class Day:
 				["bench", NamesKo.NEXT_BENCH], ["put bench", NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN, NamesKo.NEXT_PLACE_BENCH_GREEN],
 				["iron", NamesKo.NEXT_ANVIL, NamesKo.NEXT_ANVIL_MINER, NamesKo.NEXT_ANVIL_BOUGHT], ["saw", NamesKo.NEXT_INPUT_PLANKS],
 				["make anvil", NamesKo.NEXT_MAKE_ANVIL], ["put anvil", NamesKo.NEXT_PLACE, NamesKo.NEXT_PLACE_OPEN, NamesKo.NEXT_PLACE_GREEN],
-				["weapon", NamesKo.NEXT_WEAPON, NamesKo.NEXT_WEAPON_BOUGHT], ["leader", NamesKo.NEXT_LEADER], ["potions", NamesKo.NEXT_LEADER_POTIONS]]:
+				["weapon", NamesKo.NEXT_WEAPON, NamesKo.NEXT_WEAPON_BOUGHT], ["leader", NamesKo.NEXT_LEADER], ["potions", NamesKo.NEXT_LEADER_POTIONS],
+				["herbs", NamesKo.NEXT_HERBS]]:
 			var id: String = row[0]
 			for template: String in row.slice(1):
 				if _fits(words, template):
@@ -407,6 +414,8 @@ class Day:
 				var short: int = Main.LEADER_POTIONS - main.player.inventory.count_of(&"potion_healing")
 				return _go_down() if main.current_map == Config.MAP_DUNGEON or main.world_shop() != null and main.world_shop().left_of(&"potion_healing") == 0 \
 					else _buy(&"potion_healing", short)
+			"herbs":
+				return _pick_up(func(id: StringName) -> bool: return id == Config.HERBALIST_MATERIAL_ITEM, "herbs")
 			"leader":
 				return _go_down()
 		return ""
@@ -619,6 +628,8 @@ class Day:
 			keep = 99
 		elif s.id == &"potion_healing":
 			keep = 99
+		elif s.id == Config.HERBALIST_MATERIAL_ITEM and (step_id == "herbs" or total.has("herbs")):  # he was told to gather them
+			keep = Main.herbs_for(main.player.class_id())
 		if Config.STONES.has(s.id):  # any stone will do: those of the slots before this one first
 			for j: int in i:
 				keep -= inv.stack_at(j).count if inv.stack_at(j) != null and Config.STONES.has(inv.stack_at(j).id) else 0
