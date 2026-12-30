@@ -1191,7 +1191,7 @@ func _say_shut_out() -> void:
 ## 2-3: F held past a tap on the altar that will not lift it: says why (a prayer under way, the class).
 func _say_lift_refused() -> void:
 	if player.carrying_altar or player.prayer_role != Prayer.Role.NONE or player.data == null \
-			or not AltarMove.is_altar_cell(player.data, player.aim_cell):
+			or not AltarMove.is_altar_cell(player.data, player.aim_cell) or _downed_beside(player):  # the hold raises the one down there
 		return
 	var pr: Prayer = shown_prayer()
 	say_refused(pr.lift_refusal() if pr != null and pr.data == player.data and pr.blocks_lift() else AltarMove.pickup_refusal(player.data,
@@ -1657,7 +1657,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var what: String = "가방"
 			if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
-				var plant: StringName = WorldItems.gatherable_at(d, cell)
+				var plant: StringName = WorldItems.plant_to_take(d, p.class_id(), p.inventory, cell)
 				if plant.is_empty():
 					var drop: WorldData.Drop = WorldItems.drop_to_take(d, p.inventory, cell)
 					what = NamesKo.item(drop.item, drop.grade)
@@ -1690,7 +1690,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 		var pr: Prayer = shown_prayer()
 		var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
 		if tap == "start" and not Prayer.zeal_blocks(p):
-			return PackedStringArray([f, "기도 시작"])
+			var faith: int = p.skills.resource
+			return PackedStringArray([f, NamesKo.PROMPT_PRAY if faith >= Config.PRAYER_FAITH_COST
+				else NamesKo.PROMPT_PRAY_SHORT.format({"have": faith, "need": Config.PRAYER_FAITH_COST})])
 		if tap == "meditate" and not Prayer.zeal_blocks_meditation(p):
 			return PackedStringArray([f, "묵상"])
 		if tap == "join" and pr.phase == Prayer.Phase.GATHER and not Prayer.zeal_blocks(p):  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
@@ -5583,7 +5585,7 @@ func _show_build_ghost() -> void:
 		return
 	var w: GameWorld = current_world()
 	var cell: Vector2i = player.aim_cell
-	if not piece.is_empty() and Building.built_at(w.data, cell)[0] == piece:
+	if not piece.is_empty() and Building.built_at(w.data, cell) == [piece, cell]:  # not on the face below a wall: the next one goes there
 		build_ghost.hide_ghost()  # playtest (craft-12): the piece just built there is not hidden under a red ghost
 		return
 	var key: Array = [cell, piece, station, w.revision, st.count, player.inventory.count_of(piece), _ghost_ticks / GHOST_RECHECK_TICKS,
@@ -6112,6 +6114,8 @@ func _check_crafting() -> void:
 			or not Merchant.still_at(current_world().data, player.sim_position, hud.shop.tile)):
 		close_shop()  # M8a: down, another map, the merchant gone or out of reach
 		print("EVENSONG_SHOP closed: not at the merchant")
+	if hud.open and not player.vitals.alive():
+		hud.set_open(false)  # the bag lay over what F does now (prompt_for: give up, wake at the altar)
 	if hud.pinned != null and _ticks_run % PIN_LOOK_TICKS == 0:
 		hud.pin_chests = Crafting.stores(hud.pinned, _craft_chests(hud.pin_station))
 	if not crafting_open():
@@ -7617,7 +7621,7 @@ func place_altar(p: Player, cell: Vector2i) -> String:
 	if w == null or not p.carrying_altar:
 		return AltarMove.WHY_NO_ALTAR
 	var rect: Rect2i = AltarMove.place_rect(p.sim_position, cell)
-	var why: String = AltarMove.place_refusal(w.data, rect, altar_bodies(w.map_id), heretics_on(w.map_id))
+	var why: String = AltarMove.place_refusal(w.data, rect, altar_bodies(w.map_id), heretics_on(w.map_id), p.sim_position)
 	if not why.is_empty():
 		print("EVENSONG_ALTAR place refused at=%d,%d who=%s: %s" % [rect.position.x, rect.position.y, p.name, why])
 		if p == player:
