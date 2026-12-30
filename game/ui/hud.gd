@@ -1472,7 +1472,7 @@ func card_now() -> InfoCard.Content:
 				c.line(chest.stay_hint(stack), UiText.DIM)
 			return c
 	if stack != null:
-		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests, next_deed)  # none but at a station
+		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests, next_for(stack))  # none but at a station
 		if slot >= inventory.hotbar_size:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
@@ -1487,13 +1487,13 @@ func card_now() -> InfoCard.Content:
 	if not worn.part_at(hover_point).is_empty():
 		return worn.part_card(worn.part_at(hover_point))
 	if Rect2(worn.named()).has_point(hover_point):
-		return InfoCard.of_names(vow, worn._weapon, player.class_id(), next_deed)
+		return InfoCard.of_names(vow, worn._weapon, player.class_id(), worn.next_deed, held_vow)
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "move", "raise", "call"])
 	if shop.is_open():
 		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who(), shop.day), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
-	return InfoCard.of_gear(held, inventory, _who(), [] as Array[WorldData.Chest], next_deed) if held != null else null
+	return InfoCard.of_gear(held, inventory, _who(), [] as Array[WorldData.Chest], next_for(held)) if held != null else null
 
 
 ## What the weapon or thing taken in hand is called over the hotbar.
@@ -1541,7 +1541,8 @@ func _refresh_worn() -> void:
 		worn.hide_panel()
 		return
 	worn.vow = vow
-	worn.next_deed = next_deed
+	worn.next_deed = next_for(WornPanel.weapon(player))
+	worn.held_vow = held_vow
 	# Wide key names lift it (skill_text_lift): what a death wears is left out then, whatever is on, or it would come and go with the gear.
 	worn.show_for(player, worn_at(inventory.hotbar_size, view_size()), skill_text_lift(inventory.hotbar_size, view_size()) == 0)
 
@@ -1638,8 +1639,16 @@ func boss_key() -> String:
 var vow_line: String = ""
 ## The deeds the player's silver weapon may go by (Main's own), the one it goes by said when it comes into the hand.
 var vow: Vow = Vow.new()
-## The deed in iron to tell of next on that weapon's card (FirstDeed.next; Main's, &"": none).
+## The deed in iron to tell of next on that weapon's card (FirstDeed.next; Main's, &"": none), and the silver one's (Main._next_silver).
 var next_deed: StringName = &""
+var next_silver: StringName = &""
+## The vow he holds in this world (Main's, &"": none).
+var held_vow: StringName = &""
+
+
+## What gives weapon `s` its next name (&"": nothing, or it is no weapon of his).
+func next_for(s: ItemStack) -> StringName:
+	return &"" if s == null or player == null else next_deed if Vow.is_iron(s.id, player.class_id()) else next_silver if Vow.is_silver(s.id, player.class_id()) else &""
 
 
 ## M12a: the boss bar (Main, every tick offline): `ratio` of its HP (< 0 = hide it), its phase and whether it is exposed;

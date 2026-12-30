@@ -205,11 +205,15 @@ static func holding(id: StringName, p: Player) -> Array:
 ## Whether `item` may go by the name of deed `id` in the hands of `class_id`: his own silver weapon by any, his iron one by what is done in iron
 ## (Config.FIRST_NAMES); whatever element is on them.
 static func names_it(item: StringName, class_id: String, id: StringName) -> bool:
-	return not item.is_empty() and (Element.plain(item) == silver(class_id) or Config.FIRST_NAMES.has(id) and is_iron(item, class_id))
+	return not item.is_empty() and (is_silver(item, class_id) or Config.FIRST_NAMES.has(id) and is_iron(item, class_id))
 
 
 static func is_iron(item: StringName, class_id: String) -> bool:
 	return Element.plain(item) == StringName(String(Combat.class_weapon(class_id)) + "_t1")
+
+
+static func is_silver(item: StringName, class_id: String) -> bool:
+	return Element.plain(item) == silver(class_id)
 
 
 static func silver(class_id: String) -> StringName:
