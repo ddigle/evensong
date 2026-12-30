@@ -238,6 +238,9 @@ func _check_broken() -> void:
 		check(h.alive() and not h.keeper and h.stun_ticks >= Config.WATCH_LOST_TICKS - 2, "stunned, and keeps nothing (%d)" % h.stun_ticks)
 	_step(2 * Config.WATCH_GAP_TICKS)
 	check_eq(_a.heretics.size(), 2, "the third does not come")
+	_step(Config.WATCH_LOST_TICKS)
+	for h: HereticSim in two:
+		check(h.stun_ticks == 0, "and it passes (%d)" % h.stun_ticks)
 	# broken at one blow: nobody
 	_set_up()
 	_a.damage_ash_shrine(_i, 1000)
