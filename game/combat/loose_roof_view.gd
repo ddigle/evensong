@@ -1,7 +1,8 @@
 class_name LooseRoofView
 extends RefCounted
 ## What lies on the floor where the roof is loose (LooseRoof), before anything falls: the shade of what hangs there, stones that came down, and the little heap
-## under the dust that still trickles (that is the 3D picture's, Crumbs3D). PROVISIONAL (by eye), drawn by code.
+## under the dust that still trickles (that is the 3D picture's, Crumbs3D). While it comes down, the leader's falling pillar is drawn, its own circle and
+## stones; then rubble lies there until it hangs anew. PROVISIONAL (by eye), drawn by code.
 
 const HALF: int = 34  # px: the picture reaches so far from its middle
 const SHADE: Color = Color(0.04, 0.03, 0.05)
@@ -14,6 +15,8 @@ const STONE: Array[Color] = [Color8(0x4a, 0x42, 0x3d), Color8(0x83, 0x78, 0x6b),
 const BIG: int = 5
 const SMALL: int = 13
 const HEAP: Vector2 = Vector2(9.0, 5.5)
+const RUBBLE_BIG: int = 11
+const RUBBLE_HEAP: Vector2 = Vector2(17.0, 11.0)
 
 
 ## The places of the map `d` (none but in the first dungeon).
@@ -28,23 +31,72 @@ static func sites(d: WorldData) -> Array[Vector2i]:
 static func lay(on: Node2D, d: WorldData) -> void:
 	for c: Vector2i in sites(d):
 		var s: Sprite2D = Sprite2D.new()
-		s.texture = ImageTexture.create_from_image(picture(c, DungeonSet.of(d.size) == DungeonSet.WIDE))
+		var linear: bool = DungeonSet.of(d.size) == DungeonSet.WIDE
+		var both: Image = Image.create_empty(HALF * 4, HALF * 2, false, Image.FORMAT_RGBA8)
+		both.blit_rect(picture(c, linear), Rect2i(0, 0, HALF * 2, HALF * 2), Vector2i.ZERO)
+		both.blit_rect(picture(c, linear, true), Rect2i(0, 0, HALF * 2, HALF * 2), Vector2i(HALF * 2, 0))
+		s.texture = ImageTexture.create_from_image(both)
+		s.region_enabled = true
+		s.region_rect = Rect2(0, 0, HALF * 2, HALF * 2)
 		s.position = LooseRoof.middle(c)
 		s.light_mask = Config.LIGHT_LAYER_WORLD
 		s.set_meta(&"site", c)
 		on.add_child(s)
 
 
-## Something may have been built on one.
-static func look(on: Node2D, d: WorldData) -> void:
+## Something may have been built on one, or it came down (`roof`; null: nothing ever does).
+static func look(on: Node2D, d: WorldData, roof: LooseRoof) -> void:
 	for s: Node in on.get_children():
 		if s is Sprite2D:
 			var c: Vector2i = s.get_meta(&"site")
 			(s as Sprite2D).visible = LooseRoof.bare(d, c)
+			(s as Sprite2D).region_rect.position.x = HALF * 2.0 if roof != null and roof.age(c) >= Config.ROOF_WARN_TICKS else 0.0
+
+
+## The falls of which more is to be seen than the rubble.
+static func moving(roof: LooseRoof) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if roof != null:
+		for site: Vector2i in roof.falls:
+			if roof.age(site) < Config.ROOF_WARN_TICKS + BossFight.DEBRIS_SHOW_TICKS:
+				out.append(site)
+	return out
+
+
+## The fall at `site` as one of the leader's pillars coming down there: what draws those draws it.
+static func _as_pillar(site: Vector2i, left: int) -> BossFight.Pillar:
+	var p: BossFight.Pillar = BossFight.Pillar.new()
+	p.tile = site
+	p.falling = ceili(left * Config.BOSS_PILLARS["telegraph_ticks"] / Config.ROOF_WARN_TICKS)
+	p.fall_radius = LooseRoof.radius_px()
+	return p
+
+
+## On the floor: the circle it comes down on (`warns`: nobody else draws the warnings), then the dust rolling out of it.
+static func draw_falls(ci: CanvasItem, roof: LooseRoof, warns: bool) -> void:
+	for site: Vector2i in moving(roof):
+		var left: int = roof.left(site)
+		if left > 0 and warns:
+			ci.draw_circle(LooseRoof.middle(site), LooseRoof.radius_px(), BossFightView.FALL_VEIL)
+			LeaderArt.warn_fall(ci, _as_pillar(site, left))
+		elif left == 0:
+			var d: BossFight.Debris = BossFight.Debris.new()
+			d.pos = LooseRoof.middle(site)
+			d.radius = LooseRoof.radius_px()
+			d.age = roof.age(site) - Config.ROOF_WARN_TICKS
+			LeaderArt.draw_debris(ci, d)
+
+
+## Over the figures: the stones on their way.
+static func draw_stones(ci: CanvasItem, roof: LooseRoof) -> void:
+	for site: Vector2i in moving(roof):
+		if roof.left(site) > 0:
+			LeaderArt.draw_rocks(ci, _as_pillar(site, roof.left(site)), roof.age(site))
 
 
 ## `linear`: for a floor that mixes its drawings in as light (laid.gdshader, the wide dungeon's), where the same alpha darkens far less.
-static func picture(site: Vector2i, linear: bool) -> Image:
+## `fallen`: after it came down, the rubble.
+static func picture(site: Vector2i, linear: bool, fallen: bool = false) -> Image:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash([site.x, site.y, 991])
 	var img: Image = Image.create_empty(HALF * 2, HALF * 2, false, Image.FORMAT_RGBA8)
@@ -54,17 +106,18 @@ static func picture(site: Vector2i, linear: bool) -> Image:
 			var at: Vector2 = Vector2(x + 0.5 - HALF, y + 0.5 - HALF)
 			var a: float = at.angle()
 			var edge: float = 25.0 * (1.0 + 0.13 * sin(a * 3.0 + turn) + 0.09 * sin(a * 5.0 - turn * 2.0))
-			if at.length() < edge:
+			if at.length() < edge and not fallen:
 				img.set_pixel(x, y, Color(SHADE, _dark(SHADE_IN if at.length() < edge - 6.0 else SHADE_OUT, linear)))
-			var heap: float = (at / HEAP).length() + 0.16 * sin(a * 4.0 + turn)
+			var heap: float = (at / (RUBBLE_HEAP if fallen else HEAP)).length() + 0.16 * sin(a * 4.0 + turn)
 			if heap < 1.0:
-				img.set_pixel(x, y, DUST[2 if heap < 0.42 and at.y < 1.0 else 1 if heap < 0.78 else 0])
+				img.set_pixel(x, y, DUST[2 if heap < 0.42 and at.y < 1.0 and not fallen else 1 if heap < 0.78 else 0])
 			elif heap < 2.6 and rng.randf() < 0.3 * (2.6 - heap) / 1.6:
 				img.set_pixel(x, y, DUST[0])
-	for i: int in BIG + SMALL:
-		var big: bool = i < BIG
+	var bigs: int = RUBBLE_BIG if fallen else BIG
+	for i: int in bigs + SMALL:
+		var big: bool = i < bigs
 		var way: float = turn + (TAU * i / BIG + rng.randf_range(-0.4, 0.4) if big else rng.randf() * TAU)
-		_stone(img, Vector2.from_angle(way) * (rng.randf_range(15.0, 25.0) if big else rng.randf_range(10.0, HALF - 4.0)),
+		_stone(img, Vector2.from_angle(way) * (rng.randf_range(4.0 if fallen else 15.0, 22.0 if fallen else 25.0) if big else rng.randf_range(10.0, HALF - 4.0)),
 			rng.randi_range(5, 8) if big else rng.randi_range(2, 3), Color(FOOT, _dark(FOOT.a, linear)), rng)
 	return img
 

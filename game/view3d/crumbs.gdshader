@@ -9,6 +9,11 @@ const float FALL = 0.85;
 const float PUFF = 0.9;
 const float EVERY = 3.1;
 const float ASIDE = 0.62;
+uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Flat3D.signs, as drip.gdshader has it: dust never hides a warning
+uniform vec2 flat_at;
+uniform vec2 flat_size = vec2(1.0);
+global uniform float ground_depth;    // Ground3D.A
+varying vec2 behind;    // px of the floor one sees it before
 varying float show;
 varying flat float tone;
 
@@ -43,11 +48,13 @@ void vertex() {
 		show = (k < 1.0 ? smoothstep(0.12, 0.66, k) : 1.0) * step(0.0, k) * step(b, 1.0);
 	}
 	VERTEX = mid + (INV_VIEW_MATRIX[0].xyz * UV.x * size.x + INV_VIEW_MATRIX[1].xyz * UV.y * size.y) * step(0.01, show) / 16.0;    // an instance never turns
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	behind = (at.xz - INV_VIEW_MATRIX[2].xz * at.y / INV_VIEW_MATRIX[2].y) * vec2(16.0, 16.0 * ground_depth);
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
 void fragment() {
 	ALBEDO = mix(vec3(0.5, 0.43, 0.32), vec3(1.0, 0.91, 0.7), tone);    // the rock's own, lit by the lamps alone: what shines by itself is a spark or a spell
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	ALPHA = show;
+	ALPHA = show * (1.0 - textureLod(signs, (floor(behind) + 0.5 - flat_at) / flat_size, 0.0).a);
 }

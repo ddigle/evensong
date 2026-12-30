@@ -4,7 +4,7 @@ extends MultiMeshInstance3D
 ## (crumbs.gdshader moves it by TIME). What already lies there is the ground's (LooseRoofView).
 
 ## How many of each kind the shader knows: the thread's grains, those of the two beside it, the puff's, stones.
-const GRAINS: Array[int] = [34, 12, 12, 10, 2]
+const GRAINS: Array[int] = [22, 9, 9, 10, 3]
 
 static var _shape: ArrayMesh
 
@@ -31,11 +31,16 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 	follow()
 
 
-## Something may have been built there.
-func follow() -> void:
+## Something may have been built there, or it came down (`roof`; null: nothing ever does).
+func follow(roof: LooseRoof = null, flat: Flat3D = null) -> void:
+	if flat != null:
+		var m: ShaderMaterial = _shape.surface_get_material(0)
+		m.set_shader_parameter(&"signs", flat.signs.get_texture())
+		m.set_shader_parameter(&"flat_at", flat.corner)
+		m.set_shader_parameter(&"flat_size", Vector2(flat.size))
 	var n: int = 0
 	for c: Vector2i in sites:
-		if LooseRoof.bare(_data, c):
+		if LooseRoof.bare(_data, c) and (roof == null or roof.age(c) < 0):  # while it comes down the stones and their circle tell it
 			multimesh.set_instance_transform(n, Transform3D(Basis.IDENTITY, _ground.at(LooseRoof.middle(c), 0.0)))
 			multimesh.set_instance_custom_data(n, Color(absi(hash(c)) % 1000 / 1000.0, 0.0, 0.0))
 			n += 1

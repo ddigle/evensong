@@ -58,6 +58,8 @@ var entities: Node2D
 var ground: Node2D
 ## The burning ground's pictures under their glow (shaded, the ground's light).
 var ground_lit: Node2D
+## Over the figures: what comes down out of the loose roof (LooseRoof).
+var above: Node2D
 var bolts: Dictionary[int, Node2D] = {}
 var bombs: Dictionary[int, Node2D] = {}
 var spits: Dictionary[int, Node2D] = {}
@@ -66,6 +68,7 @@ var fire_lights: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the `_clock` they started at.
 var splashes: Dictionary[Node2D, int] = {}
 var _drawn_any: bool = false
+var _fell: bool = false
 ## perf [4]: what the burning ground, the pools and the bombs' rings showed at the last redraw (_ground_key).
 var _drawn_key: Array = []
 ## Playtest dungeon2-9: how far each pool is darkened (by its id; 1 = a corrupted body stands in it).
@@ -93,6 +96,13 @@ func setup(p_arena: Arena, p_entities: Node2D, p_ground: Node2D) -> void:
 	ground.light_mask = Config.LIGHT_LAYER_ACTORS
 	ground.draw.connect(_draw_ground)
 	p_ground.add_child(ground)
+	if arena.roof != null and entities.get_parent() != null:
+		above = Node2D.new()
+		above.name = &"RoofAbove"
+		above.material = FixtureView.unshaded_material()
+		above.z_index = 1
+		above.draw.connect(func() -> void: LooseRoofView.draw_stones(above, arena.roof))
+		entities.get_parent().add_child(above)
 
 
 func clear() -> void:
@@ -117,13 +127,16 @@ func clear() -> void:
 	if ground_lit != null and is_instance_valid(ground_lit):
 		_free(ground_lit)
 	ground_lit = null
+	if above != null and is_instance_valid(above):
+		_free(above)
+	above = null
 
 
 func sync() -> void:
 	if arena == null:
 		return
 	_clock = arena.now if arena.now > 0 else _clock + 1
-	LooseRoofView.look(ground_lit, arena.data)
+	LooseRoofView.look(ground_lit, arena.data, arena.roof)
 	if ground != null and ground.is_visible_in_tree():
 		_shown = weakref(self)
 	var seen: Dictionary[int, bool] = {}
@@ -169,7 +182,15 @@ func sync() -> void:
 		elif h.kind == HereticSim.PRIEST and h.state_ticks >= h.telegraph():
 			_sound(&"priest_cast", key, h.pos)
 	_step_pool_dim()  # playtest dungeon2-9
-	var any: bool = prayer_ring() > 0.0 or ShrineWard.any(arena)
+	var roofs: Array[Vector2i] = LooseRoofView.moving(arena.roof)
+	var falls: bool = not roofs.is_empty()
+	for site: Vector2i in roofs:
+		var down: bool = arena.roof.left(site) == 0
+		_sound(&"pillar_land" if down else &"pillar_fall", "roof%d%s" % [arena.roof.id(site), down], LooseRoof.middle(site))
+	if above != null and (falls or _fell):
+		above.queue_redraw()
+	_fell = falls
+	var any: bool = prayer_ring() > 0.0 or ShrineWard.any(arena) or falls
 	for h: HereticSim in arena.heretics:
 		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0
 	var key: Array = _ground_key()  # perf [4]: the fires, pools and bombs redraw only when what they show changes
@@ -416,6 +437,8 @@ func _draw_ground() -> void:
 		_draw_pool_art(ground, pool, true)
 	if ShrineWard.any(arena):
 		ShrineWard.draw_rings(ground, arena)
+	if arena.roof != null:
+		LooseRoofView.draw_falls(ground, arena.roof, not DeepWarn.tells)
 	if DeepWarn.tells:
 		return  # R112: a wide dungeon's picture draws the warnings below itself
 	var prayer: float = prayer_ring()

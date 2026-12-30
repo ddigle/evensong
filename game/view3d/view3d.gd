@@ -1288,7 +1288,7 @@ func _follow(delta: float) -> void:
 			relics.follow()
 			drips.follow(flat)
 		if crumbs != null:
-			crumbs.follow()
+			crumbs.follow(fight.roof if fight != null else null, flat)
 	if decor != null:
 		decor.hold(rite.held)
 		decor.follow(middle, shows)
