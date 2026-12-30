@@ -2258,6 +2258,14 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"rockfall": "마우스 자리에 바위가 떨어져 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
 	&"healing_mist": "마우스 자리에 {duration_ticks} 동안 안개를 남겨 나와 동료를 {interval_beat}마다 {heal_hp} 치유합니다.",
 }
+## Whom it answers best (● gameplay-design §8, one kind for every class: Config.TAUNT_PULLS_KEEPERS and the ones below it), the line under what it does.
+## The holy burst and the sweep say it in their own.
+const SKILL_ANSWERS: Dictionary[StringName, String] = {
+	&"taunt": "쏘거나 던지는 적도 물러서지 않고 다가옵니다.",
+	&"piercing_arrow": "사제의 보호막은 한 번에 깨지고 피해도 다 들어갑니다.",
+	&"potion_throw": "독에 걸린 적에게는 사제의 기도가 듣지 않습니다.",
+	&"rockfall": "돌진하는 이단은 {wall_stun} 기절합니다.",
+}
 ## The same for the choice skills.
 const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"judgement": "마우스 자리에 빛의 검이 떨어져 피해 {damage}, 적을 밀치고 {taunt_ticks} 동안 나에게 끌어옵니다. 벽에 부딪히면 더 다칩니다.",
@@ -2344,17 +2352,25 @@ static func skill_does(id: StringName, damage: int = -1, most: int = -1) -> Stri
 	return text.format(f)
 
 
+static func skill_answers(id: StringName) -> String:
+	var line: String = SKILL_ANSWERS.get(id, "")
+	return line.format({"wall_stun": _beat(roundi(HereticSim.kind_num(HereticSim.FLAGELLANT, "wall_stun")))})
+
+
 ## What skill `id` that stuns, slows or pushes does of that to a leader (BossFight.stun, slow; Config.BOSS_PUSHABLE: both are alike), one line ("" = it does
 ## none of it, or is a choice skill, whose card has no room for it).
 const ON_BOSS: String = "우두머리는 %s."
 const ON_BOSS_STUN: String = "%s만 기절합니다"
 const ON_BOSS_SLOW: String = "%s 동안 %d%%만 느려집니다"
 const ON_BOSS_PUSH: String = "밀리지 않습니다"
+const ON_BOSS_TAUNT: String = "나를 치며 동료까지 노리지 못합니다"  # BossFight._aside
 
 
 static func skill_on_boss(id: StringName) -> String:
 	if not SKILL_INFO.has(id):
 		return ""
+	if id == Skills.TAUNT:
+		return ON_BOSS % ON_BOSS_TAUNT
 	var said: String = SKILL_INFO[id]
 	var stun_share: float = Config.BOSS["stun_pct"] / 100.0
 	var slow_share: float = Config.BOSS["slow_pct"] / 100.0
