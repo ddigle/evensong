@@ -144,6 +144,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = PlayerBot.flags(order[0], PackedStringArray(["--world=PartyBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear",
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_party_bot_%d" % OS.get_process_id())]))
+	main.save_flags.test_thief = party.has(Thief.ID)  # whoever of them is the first
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
 	await process_frame
