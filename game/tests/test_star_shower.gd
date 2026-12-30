@@ -10,6 +10,7 @@ func run() -> Array[String]:
 	_check_start()
 	_check_words()
 	await _check_main()
+	await _check_picture()
 	return failures
 
 
@@ -176,3 +177,38 @@ func _check_main() -> void:
 	main._feast_wait = 0
 	main.step_folk()
 	check(not main.visit.stars_tonight, "not on the next")
+
+
+## Its picture: five of them, each seen to land; gone with the map as he goes below, and there again as he comes up.
+func _check_picture() -> void:
+	Village.new_kind = Village.Kind.RIVER
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	main.day_clock.pinned = false
+	main.put_test_shower(1)
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(3)
+	if not check(View3D.live == view and view.shower.is_empty(), "drawn; none yet"):
+		return
+	var clock: Callable = func(to: int) -> void:
+		main.day_clock.set_ticks(to - 1)
+		main.step_day()
+		main._show_daylight()
+	for n: int in StarShower.MANY:
+		for back: int in [FallingStar.FALL_TICKS - 1, 100, 0]:
+			clock.call(StarShower.tick_of(n) - back)
+			await await_frames(2)
+			check(view.shower.size() == StarShower.MANY and view.shower[n]._trail.visible == (back > 0) and view.shower[n]._beam.visible == (back == 0),
+				"star %d, %d ticks before it lands" % [n, back])
+		check_eq(view.shower[n].landed, 1, "star %d lands" % n)
+	main.travel(Config.MAP_DUNGEON)
+	await await_frames(4)
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(4)
+	check(view.shower.size() == StarShower.MANY and view.shower.all(func(s: Star3D) -> bool: return is_instance_valid(s) and s._beam.visible), "he went below and came up: their beams stand")
+	main.queue_free()
+	await await_frames(2)
+	Village.new_kind = Village.Kind.NONE

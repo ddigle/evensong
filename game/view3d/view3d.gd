@@ -684,6 +684,7 @@ func _stop(for_good: bool = false) -> void:
 	decor = null
 	weather = null
 	star = null
+	shower.clear()
 	feast = null
 	wild = null
 	town = null

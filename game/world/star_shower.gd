@@ -15,7 +15,9 @@ const GAP: int = 7 * 60
 const APART: int = 14
 const FIRST_FAR: float = 0.3
 const TRIES: int = 600
-## IMPL: after so many cloudy nights there is none (12 nights did for 200 seeds).
+## The sky stays clear so long after the last (ticks): those that lie there are to be seen.
+const CLEAR_AFTER: int = 60 * 60
+## IMPL: after so many cloudy nights there is none (12 did for 200 seeds).
 const NIGHTS: int = 60
 
 ## The last answer of night_of and the seed it was for: it is asked every tick.
@@ -40,9 +42,9 @@ static func night_of(world_seed: int) -> int:
 	return _night
 
 
-## From when the first is seen till the last has landed.
+## From dusk on, as the farmer said, till CLEAR_AFTER the last.
 static func _is_clear(world_seed: int, night: int) -> bool:
-	for t: int in range(FIRST - FallingStar.FALL_TICKS, tick_of(MANY - 1) + 60, 60):
+	for t: int in range(Config.DAY_TICKS - Config.DUSK_TICKS, tick_of(MANY - 1) + CLEAR_AFTER, 60):
 		var w: Weather = Weather.at(world_seed, night, t)
 		if w.rain > 0.0 or w.fog > 0.0:
 			return false

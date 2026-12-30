@@ -2910,7 +2910,7 @@ func _star_on(data: WorldData, c: Vector2i) -> FallingStar:
 
 
 ## The night many fall (StarShower): one note that grows by each one's side as it falls, then how many lie there still and where the nearest is, as they are
-## all down, as one is taken and as he comes up to it. A session has none yet.
+## all down, as one is taken and as he comes up from below. A session has none yet.
 func _note_shower(data: WorldData) -> void:
 	if _in_session() and not shower.stars.is_empty():
 		shower = StarShower.new()
@@ -7967,7 +7967,6 @@ func put_test_shower(secs: int) -> void:
 	world_progress().day = StarShower.night_of(land.data.world_seed)
 	if secs > 0:
 		day_clock.set_ticks(StarShower.tick_of(0) - FallingStar.FALL_TICKS - secs * Config.NET_TICK_RATE)
-	print("EVENSONG_TEST_SHOWER day=%d tick=%d" % [world_progress().day, day_clock.ticks])
 
 
 ## Screenshot / test flags (core/cli_options.gd).
@@ -8048,6 +8047,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_road(options.test_road)
 	if options.test_shower >= 0 and world_progress() != null:
 		put_test_shower(options.test_shower)
+		print("EVENSONG_TEST_SHOWER day=%d tick=%d" % [world_progress().day, day_clock.ticks])
 	put_test_boss(options)  # M12a
 	put_test_room(options)
 	if not options.test_fields.is_empty():

@@ -148,7 +148,8 @@ extends RefCounted
 ##   --test-collection=<class>           that class's page full, its benefit lit
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
-##   --test-shower[=<0..60>]      the day of the world's many stars (StarShower), so many seconds before the first is seen (5; 0: in its morning); alone
+##   --test-shower[=<0..60>[:<0..1>]]   the day of the world's many stars (StarShower), so many seconds before the first is seen (5; 0: in its morning), and
+##                                how far out in the picture that one sets out (Star3D.SETS_OUT); alone
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none), and the hare below
 ##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
 ##   --test-hero-light=<0..9>     the most lamplight a player's picture takes, and a heretic's above ground (View3D.HERO_MOST, in a wide dungeon DEEP_MOST; 0: all there is)
@@ -361,6 +362,7 @@ var test_collection_page: String = ""
 var test_road: int = -1
 ## --test-shower: the seconds before it (-1: no).
 var test_shower: int = -1
+var test_shower_out: float = -1.0
 ## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
 var test_night_glow: float = -1.0
 ## --test-bits (below 0: Debris3D.TAKEN_LIGHT), and its size.
@@ -917,10 +919,13 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				else:
 					o.test_road = value.to_int()
 			"test-shower":
-				if not value.is_empty() and (not value.is_valid_int() or value.to_int() < 0 or value.to_int() > 60):
-					o.errors.append("%s: expected --test-shower[=<0..60>]" % raw)
+				var of: PackedStringArray = (value if not value.is_empty() else "5").split(":")
+				if of.size() > 2 or not of[0].is_valid_int() or of[0].to_int() < 0 or of[0].to_int() > 60 \
+						or of.size() == 2 and (not of[1].is_valid_float() or of[1].to_float() < 0.0 or of[1].to_float() > 1.0):
+					o.errors.append("%s: expected --test-shower[=<0..60>[:<0..1>]]" % raw)
 				else:
-					o.test_shower = 5 if value.is_empty() else value.to_int()
+					o.test_shower = of[0].to_int()
+					o.test_shower_out = of[1].to_float() if of.size() == 2 else -1.0
 			"test-start-hp":
 				for part: String in value.split(",", false):
 					var kv: PackedStringArray = part.split(":")

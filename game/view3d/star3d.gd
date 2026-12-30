@@ -127,4 +127,5 @@ static func _start(end: Vector3, me: Vector3) -> Vector3:
 static func within(look: MapCam, view: Vector2, end: Vector3, me: Vector3) -> Vector3:
 	var way: Vector2 = Vector2(end.x - me.x, end.z - me.z)
 	var dir: Vector2 = way.normalized() if way.length() > 0.5 else Vector2(0.8, 0.6)
-	return me + look.over(view, Vector2(-dir.x, dir.y) * SETS_OUT, OVER)
+	var out: float = CliOptions.current().test_shower_out
+	return me + look.over(view, Vector2(-dir.x, dir.y) * (out if out >= 0.0 else SETS_OUT), OVER)

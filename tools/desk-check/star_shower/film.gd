@@ -4,6 +4,7 @@ extends SceneTree
 ## For list.txt:
 ##   script|film.gd|--map=new --seed=8 --test-shower=5 --test-no-spawns --test-no-creatures
 ##   script|film.gd|--map=new --seed=8 --test-shower=0 --test-no-spawns --test-no-creatures
+##   (--test-shower=5:0.4: the first sets out nearer the picture's middle)
 ## Pictures: OUT/star_<first_a | first_b | first_c | second | third | lands | all | lies | taken | farmer>.png
 var _out: String = ""
 var _blind: bool = false
@@ -43,6 +44,7 @@ func _the_farmer() -> void:
 
 
 func _the_night() -> void:
+	_main.put_test_shower(2)  # again: the clock went on while the game came up
 	_main.player.teleport(Arena.spawn_feet(_main.world.data.altar_rect.end + Vector2i(1, 1)))
 	var up: int = StarShower.tick_of(0) - FallingStar.FALL_TICKS
 	await _till(up + 12)
