@@ -602,13 +602,13 @@ func add_dungeon(generate: bool = true, map: int = Config.MAP_DUNGEON) -> void:
 	if not generate:
 		w.lighting.set_evening(not CliOptions.current().no_evening)
 	move_child(w, world.get_index() + 1)
-	w.wall_rang.connect(_on_wall_rang.bind(w), CONNECT_DEFERRED)
+	w.wall_rang.connect(_on_wall_rang.bind(w))
 	worlds[map] = w
 
 
-## The first blow near the room in the rock of world `w` (BuriedRoom), its middle at `at`: unless that same blow opened it.
+## The first blow near the room in the rock of world `w` (BuriedRoom), its middle at `at`.
 func _on_wall_rang(at: Vector2, w: GameWorld) -> void:
-	if hud == null or player == null or w != current_world() or not BuriedRoom.sealed(w.data) or player.sim_position.distance_to(at) > BuriedRoom.RINGS_FAR:
+	if hud == null or player == null or w != current_world() or player.sim_position.distance_to(at) > BuriedRoom.RINGS_FAR:
 		return
 	Sfx.play(&"rocks_call", at, BuriedRoom.RINGS_LOWER)
 	hud.note(NamesKo.WALL_RINGS, Config.NOTE_GOAL_MS)
