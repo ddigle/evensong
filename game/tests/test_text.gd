@@ -469,6 +469,11 @@ func _check_fits() -> void:
 		var wide: int = CraftingPanel.width_for(n) + CraftingPanel.NAME_GAP + CraftingPanel.names_width(rows) + CraftingPanel.NAME_PAD_RIGHT
 		var grid_end: int = VIEW.x - Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x
 		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
+		for id: String in NamesKo.CLASSES:  # and with whose a row is behind its name: clear of it still, or every row stands above it
+			var more: int = wide + CraftingPanel.names_width(rows, id) - CraftingPanel.names_width(rows)
+			check(VIEW.x - CraftingPanel.MARGIN - more >= grid_end or CraftingPanel.rows_fit(VIEW, rows.size(), more) >= rows.size(),
+				"%s's panel for %s (%d px wide, %d rows) is clear of the grid (it ends at %d)" % [kind, id, more, rows.size(), grid_end])
+			check(VIEW.x - CraftingPanel.MARGIN - more >= InfoCard.WIDTH + 2 * InfoCard.MARGIN, "%s's panel for %s leaves room for its card" % [kind, id])
 	var shop_inside: int = Config.HOTBAR_SLOTS * Hud.SLOT + (Config.HOTBAR_SLOTS - 1) * Hud.GAP - 2 * 3  # the shop panel's, 3 px in from its padding
 	check(UiText.width(ShopPanel.BUYS_TOO) <= shop_inside, "the merchant's line that he buys fits his panel: %d px" % UiText.width(ShopPanel.BUYS_TOO))
 	var dearest: int = Shop.offers().map(func(o: Shop.Offer) -> int: return str(o.price).length()).max()
@@ -684,6 +689,12 @@ const CARD_TELLS: Dictionary[StringName, Array] = {
 func _check_cards_tell() -> void:
 	check_eq([NamesKo.skill_on_boss(&"rockfall"), NamesKo.skill_on_boss(&"sweep"), NamesKo.skill_on_boss(&"ground_slam")],
 		["우두머리는 0.4초만 기절합니다.", "우두머리는 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
+	# Each class's answer to one kind of heretic (gameplay-design §8) is on one of its cards.
+	for row: Array in [["paladin", "쏘거나 던지는"], ["archer", "보호막은 한 번에"], ["cleric", "불과 오염 웅덩이"], ["miner", "돌진할 때 맞으면 1.7초 기절"], ["herbalist", "사제의 치유와 보호막"]]:
+		var cards: String = ""
+		for slot: int in [Skills.Slot.IDENTITY, Skills.Slot.WEAPON, Skills.Slot.SIGNATURE]:
+			cards += str(InfoCard.of_skill(str(row[0]), slot).blocks)
+		check(cards.contains(str(row[1])), "the %s's cards say whom they answer: %s" % row)
 	for key: String in ["stun_pct", "slow_pct"]:
 		check_eq(Config.BOSS[key], Config.BOSS2[key], "the same of either leader (%s): one line does for both" % key)
 	var infos: Dictionary[StringName, String] = NamesKo.SKILL_INFO.duplicate()
@@ -693,7 +704,7 @@ func _check_cards_tell() -> void:
 		for key: String in CARD_TELLS.get(id, ["?"]):
 			check(infos[id].contains("{%s}" % key), "%s's card tells its %s: %s" % [id, key, infos[id]])
 		check(not NamesKo.skill_does(id).contains("{"), "%s's card has every number: %s" % [id, NamesKo.skill_does(id)])
-		var told: bool = NamesKo.SKILL_INFO.has(id) and (infos[id].contains("{stun_ticks}") or infos[id].contains("{slow_ticks}") or Skills.num_f(id, "push_px") > 0.0)
+		var told: bool = id == &"taunt" or NamesKo.SKILL_INFO.has(id) and (infos[id].contains("{stun_ticks}") or infos[id].contains("{slow_ticks}") or Skills.num_f(id, "push_px") > 0.0)
 		check_eq(not NamesKo.skill_on_boss(id).is_empty(), told, "%s's card says what a leader has of its stun, slow or push: '%s'" % [id, NamesKo.skill_on_boss(id)])
 		var rests: String = NamesKo.skill_rests(id)
 		check(rests.is_empty() == (Skills.cooldown_ticks(id) <= 0), "%s tells how long it rests" % id)

@@ -14,6 +14,8 @@ const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_
 const SIZE: Vector2 = Vector2(300, 236)
 ## A key's button (its name fits: GameSettings.label).
 const KEY_WIDTH: int = 56
+## Over the list of keys. "누르고 새로 누르기", dim, was read as a setting that is off, and the button beside it as its value (art.md).
+const KEYS: String = "조작 키 (아래 칸을 눌러 바꾸기)"
 ## What the button says, for each of GameSettings.SHAKES.
 const SHAKE_NAMES: Array[String] = ["그대로", "절반", "끔"]
 
@@ -64,7 +66,7 @@ func _init(p_settings: GameSettings) -> void:
 	_low.focus_neighbor_bottom = _low.get_path_to(_shake)  # it stands at the other end of its row
 	var list_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(list_row)
-	var list_label: Label = MenuTheme.label("누르고 새로 누르기", UiText.DIM)
+	var list_label: Label = MenuTheme.label(KEYS)
 	list_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_row.add_child(list_label)
 	_list = MenuTheme.button("", _toggle_list, 120)
