@@ -10,6 +10,7 @@ const SWORD: PackedStringArray = [
 const SWORD_HUES: Dictionary = {"g": Color(0.86, 0.6, 0.2, 0.5), "G": Color(1.0, 0.82, 0.4, 0.8), "k": Color(0.42, 0.26, 0.16, 0.0), "K": Color(0.55, 0.36, 0.2, 0.0),
 	"R": Color(1.0, 0.95, 0.8, 1.6), "b": Color(0.72, 0.76, 0.84, 0.5), "w": Color(1.0, 0.97, 0.88, 1.2)}
 const LEAF: Vector3 = Vector3(0.65, 1.3, 0.45)
+const NIGHT: Vector3 = Vector3(0.8, 0.65, 1.55)  ## PROVISIONAL (by eye): the forest's, the green being what heals
 ## PROVISIONAL (by eye): the herd: its kinds, how far behind the first (units), how far off the line (a share of the half width) and how big.
 const HERD: Array[Array] = [[&"silver_stag", 0.0, 0.0, 1.5], [&"deer", 1.2, -0.75, 1.15], [&"deer", 1.6, 0.7, 1.15], [&"lamp_fox", 0.7, 0.35, 1.1],
 	[&"hare", 0.9, -0.4, 1.2]]
@@ -53,6 +54,8 @@ const COIL_THICK: float = 0.1
 const COIL_LEADER: float = 1.9
 ## PROVISIONAL (IMPL): in a session the word that a foe is slowed comes after the forest has come up: so long it is waited for (ticks).
 const ROOTS_WAIT: int = 40
+const THORNS: int = 9  ## PROVISIONAL (by eye), and so are they
+const SPLINTER: Color = Color(0.45, 0.31, 0.18)
 const BARK: Color = Color(0.34, 0.25, 0.16, 0.0)
 const SPROUT: Color = Color(0.5, 0.78, 0.26, 0.5)
 
@@ -69,12 +72,14 @@ var dark: float = 0.0
 var _dark_to: float = 0.0
 var _shows: Dictionary[int, Show] = {}
 var _coils: Array[Coil] = []
-var _of: Arena  # the arena `_coils` are in
+var _of: Arena  # the arena `_coils` and `_mends` are in
+var _mends: Dictionary[int, GPUParticles3D] = {}  # a blessing's pluses, by its zone's id
 var _warm: bool = false
 var _aims: Array[MeshInstance3D] = []
 var _no_fight: ChoiceCasts = ChoiceCasts.new(null)  # a session: Main has no arena there
 static var _sword: ArrayMesh
 static var _spires: Array[ArrayMesh] = []
+static var _teeth: Array[ArrayMesh] = []  # the forest's
 static var _coil: ArrayMesh
 
 
@@ -89,10 +94,12 @@ func ready_all() -> void:
 		_sword = voxels(SWORD, SWORD_HUES, 2.0, true)
 		for i: int in SPIRES:
 			_spires.append(spire(1.0, 0.2, Color(0.3, 0.23, 0.2, 0.0), Color(0.84, 0.73, 0.59, 0.0), i + 1))
+			_teeth.append(spire(1.0, 0.17, BARK, Color(0.74, 0.56, 0.34, 0.0), i + 11))
 	var at: Vector2 = Vector2.ZERO if View3D.live == null else View3D.live.main.player.position
 	var one: Array[Node3D] = [mark(Mark.CIRCLE, at, 0.1, Vector3.ZERO), beam(Beam.PILLAR, over(at), Vector2(0.1, 0.1), Vector3.ZERO),
 		solid(_sword, over(at, -1.0), 0.02), solid(_spires[0], over(at, -1.0), 0.02), bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1}),
-		bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1, "solid": true, "box": Vector3.ONE * 0.1})]
+		bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1, "solid": true, "box": Vector3.ONE * 0.1}), mend(at, 0.1)]
+	one[-1].position.y -= 1.5
 	for r: Array in HERD:
 		var kind: StringName = r[0]
 		if one.all(func(n: Node3D) -> bool: return (n as GeometryInstance3D).material_override != _ghost(kind)):
@@ -114,6 +121,9 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 		for c: Coil in _coils:
 			c.node.queue_free()
 		_coils.clear()
+		for p: GPUParticles3D in _mends.values():
+			p.queue_free()
+		_mends.clear()
 		_of = a
 	var on: Dictionary[int, bool] = {}
 	if a != null:
@@ -121,6 +131,7 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			on[c.id] = true
 			_go(c, a)
 	_hold_on()
+	_bless(a)
 	share_light()
 	crowded(a.casts.list if a != null else [] as Array[ChoiceCasts.Cast], [BEAM, MARK, DOME, ROSE_FLOOR, SOLID], delta)
 	for id: int in _shows.keys():
@@ -128,6 +139,23 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			_shows[id].root.queue_free()  # over, or gone before its time (another map, a fight that ended)
 			_shows.erase(id)
 			_dark_to = 0.0
+
+
+## A blessing heals all the while and its picture had no plus (the heal's and the mist's have): they rise out of it, wherever it goes.
+func _bless(a: Arena) -> void:
+	var on: Dictionary[int, bool] = {}
+	if a != null and plain() != Look.OLD:
+		for z: Arena.Zone in a.zones:
+			if z.kind != Arena.ZoneKind.BLESSING:
+				continue
+			on[z.id] = true
+			if not _mends.has(z.id):
+				_mends[z.id] = mend(z.pos, z.radius * PX)
+			_mends[z.id].position = over(z.pos, 0.2)
+	for id: int in _mends.keys():
+		if not on.has(id):
+			still(_mends[id])
+			_mends.erase(id)
 
 
 ## Shows where the skill player `p` holds back would come down with the cursor at `mouse` (SkillAim): nothing when he holds none. `a`: his map's
@@ -322,7 +350,7 @@ func _rocks_stand(c: ChoiceCasts.Cast, s: Show) -> void:
 
 ## The beasts of the wood as lights, out of the air behind him: the first of them is over each spot when the rules' blow falls there.
 func _run_out(c: ChoiceCasts.Cast) -> void:
-	shock(c.from, 2.0, SILVER, 0.5)
+	shock(c.from, 2.0, SILVER, 0.5, true)
 	bits(over(c.from, 0.3), 30, Color(0.8, 2.0, 1.6), 0.9, {"box": Vector3(1.4, 0.3, 1.0), "g": 1.0, "slow": 0.2, "fast": 1.2, "burst": 0.3})
 	for r: Array in HERD:
 		var kind: StringName = r[0]
@@ -405,7 +433,7 @@ func _sprout(c: ChoiceCasts.Cast) -> void:
 	var at: Vector2 = c.spots[0]
 	var wide: float = c.radius * PX
 	var sec: float = float(c.delay) / Config.NET_TICK_RATE
-	var ring: MeshInstance3D = mark(Mark.CIRCLE, at, wide, LEAF)
+	var ring: MeshInstance3D = mark(Mark.CIRCLE, at, wide, _wood_hue())
 	ring.set_instance_shader_parameter(&"points", 5.0)
 	run(ring, &"grow", 0.0, 1.0, sec * 0.8)
 	run(ring, &"there", 1.0, 0.0, 0.6, sec + 0.4)
@@ -421,7 +449,7 @@ func _bloom_out(c: ChoiceCasts.Cast, s: Show, a: Arena) -> void:
 	var at: Vector2 = c.spots[0]
 	var wide: float = c.radius * PX
 	_shake(at, SHAKE_LAST)
-	shock(at, wide * 1.1, LEAF * 1.3, 0.45)
+	shock(at, wide * 1.1, _wood_hue() * 1.3, 0.45)
 	var tree: MeshInstance3D = _tree(over(at))
 	ease_to(tree, ^"scale", Vector3.ONE * TREE_BIG, 0.22, Tween.TRANS_BACK)
 	ease_to(tree, ^"rotation:y", 0.8, 0.9)
@@ -429,9 +457,13 @@ func _bloom_out(c: ChoiceCasts.Cast, s: Show, a: Arena) -> void:
 	shrink.tween_interval(TREE_STAYS)
 	shrink.tween_property(tree, ^"scale", Vector3.ONE * 0.02, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	shrink.tween_callback(tree.queue_free)
-	var glow: Glow = lamp(over(at, 2.0) + Vector3(0, 0, 1.2), Color(0.7, 1.0, 0.5), 6.0, 7.0)
+	var glow: Glow = lamp(over(at, 2.0) + Vector3(0, 0, 1.2), Color(0.7, 1.0, 0.5) if _wood_hue() == LEAF else Color(0.75, 0.66, 1.0), 6.0, 7.0)
 	ease_to(glow, ^"bright", 0.0, 1.2, Tween.TRANS_QUAD)
 	drop(glow, 1.25)
+	_roots_out(c, s, a)
+	if plain() != Look.OLD:
+		_thorns(at, wide)
+		return
 	for i: int in 3:
 		var many: int = 5 + i * 4
 		for j: int in many:
@@ -441,7 +473,26 @@ func _bloom_out(c: ChoiceCasts.Cast, s: Show, a: Arena) -> void:
 			ease_to(f, ^"scale", Vector3.ONE * rng.randf_range(0.7, 1.0), 0.3, Tween.TRANS_BACK)
 			melt(f, 0.5, 0.8 + rng.randf() * 0.3)
 	bits(over(at, 2.6), 70, Color(1.9, 1.1, 1.25), 1.5, {"box": Vector3(1.2, 0.8, 0.9), "slow": 0.6, "fast": 3.0, "spread": 180.0, "g": -2.0, "size": 1.8, "damp": 1.0})
-	_roots_out(c, s, a)
+
+
+static func _wood_hue() -> Vector3:
+	return NIGHT if plain() == Look.RULE else LEAF
+
+
+## Teeth of root break out all round the tree, leaning outward, and the ground and splinters fly.
+func _thorns(at: Vector2, wide: float) -> void:
+	cracked(at, wide, _wood_hue() * 1.2, 0.5)
+	for i: int in THORNS:
+		var a: float = TAU * (i + rng.randf() * 0.5) / THORNS
+		var high: float = rng.randf_range(0.8, 1.35)
+		var foot: Vector3 = over(beside(at, Vector2(cos(a), sin(a) / Ground3D.A) * wide * rng.randf_range(0.5, 0.75)))
+		var n: MeshInstance3D = solid(_teeth[i % _teeth.size()], foot + Vector3(0.0, -high, 0.0), high)
+		n.rotation = Vector3(sin(a) * 0.45, 0.0, -cos(a) * 0.45)
+		look(n, 0.0, _wood_hue() * 0.3)
+		ease_to(n, ^"position:y", foot.y - 0.06, 0.12, Tween.TRANS_BACK)
+		melt(n, 0.3, 0.7 + rng.randf() * 0.2)
+	bits(over(at, 0.4), 40, SPLINTER, 0.8, {"box": Vector3(1.0, 0.2, 1.0), "slow": 3.0, "fast": 8.0, "spread": 70.0, "g": -14.0, "size": 2.4, "solid": true})
+	dust(over(at, 0.1), 16, Vector3(wide * 0.7, 0.05, wide * 0.7))
 
 
 ## Its roots go to everyone it met that is slowed by now, once each.

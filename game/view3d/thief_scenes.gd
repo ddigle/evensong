@@ -133,7 +133,7 @@ static func _stands_at(c: ChoiceCasts.Cast, i: int) -> Vector2:
 ## It leaves him.
 func chain_out(c: ChoiceCasts.Cast, s: Show) -> void:
 	s.yoke = shade(_pose(_leg(c, 0), ThiefArt.RAISED), c.from, SILVER * 1.1)
-	shock(c.from, 0.9, SILVER, 0.3)
+	shock(c.from, 0.9, SILVER, 0.3, true)
 	bits(over(c.from, 0.6), 16, Color(0.8, 2.0, 1.6), 0.5, {"box": Vector3(0.4, 0.6, 0.2), "g": 0.0, "slow": 0.3, "fast": 1.6})
 
 
@@ -229,7 +229,7 @@ func _flung(at: Vector2, a: Arena) -> void:
 	_fade(n, 1.0, 0.0, HUSK_FALLS * 0.6, HUSK_FALLS * 0.4)
 	drop(n, HUSK_FALLS + 0.05)
 	bits(over(at, CHEST), 34, Color(1.1, 2.2, 2.6), 0.6, {"box": Vector3(0.4, 0.6, 0.2), "dir": Vector3(away.x, 0.5, away.y), "slow": 1.5, "fast": 5.5, "spread": 60.0})
-	shock(at, Skills.num_f(Thief.HUSK, "near_px") * PX, PALE * 1.4, 0.4)
+	shock(at, Skills.num_f(Thief.HUSK, "near_px") * PX, PALE * 1.4, 0.4, true)
 	lamp(over(at, 1.0), Color(0.6, 0.9, 1.0), 6.0, 4.5, 0.35)
 	_shake(at, SHAKE_SMALL)
 

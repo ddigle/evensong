@@ -294,7 +294,10 @@ func bell_tolls(c: ChoiceCasts.Cast, s: Show) -> void:
 	ease_to(s.glow, ^"bright", 0.0 if last else 2.4, 0.6)
 	bits(s.yoke.position + Vector3(0.0, -2.4, 0.4), 24, Color(2.6, 1.8, 0.7), 1.0, {"box": Vector3(0.7, 0.1, 0.5), "dir": Vector3.DOWN, "slow": 0.5, "fast": 4.0,
 		"spread": 80.0, "g": -2.0})
-	_flowers_of_light(at, wide * (0.35 + 0.27 * i), (6 + i * 3) / (2 if View3D.cheap() else 1))
+	if plain() == Look.OLD:
+		_flowers_of_light(at, wide * (0.35 + 0.27 * i), (6 + i * 3) / (2 if View3D.cheap() else 1))
+	else:
+		cracked(at, wide, GOLD * 1.2, 0.35)
 	if not last:
 		return
 	var rise: Tween = s.yoke.create_tween()
@@ -363,11 +366,15 @@ func window_opens(c: ChoiceCasts.Cast, s: Show) -> void:
 	s.glow = lamp(over(at, 2.0), Color(1.0, 0.72, 0.62), 0.0, 6.5)
 	ease_to(s.glow, ^"bright", 3.0, 0.5)
 	bits(over(c.from, 1.4), 20, Color(2.4, 1.8, 0.8), 0.7, {"slow": 1.0, "fast": 5.0, "spread": 40.0, "g": 0.0})
+	if plain() != Look.OLD:
+		s.mending = mend(at, c.radius * PX)
 
 
 func window_breaks(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[0]
 	var mid: Vector3 = s.blade.position
+	if s.mending != null:
+		still(s.mending)
 	_shake(at, SHAKE_GREAT)
 	s.blade.set_instance_shader_parameter(&"there", 1.0)
 	run(s.blade, &"flare", 1.0, 3.2, 0.1)
@@ -476,7 +483,7 @@ func caps_up(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[0]
 	var wide: float = c.radius * PX
 	_shake(at, SHAKE_MIDDLE)
-	shock(at, wide * 1.08, TEAL * 1.5, 0.5)
+	shock(at, wide * 1.08, TEAL * 1.5, 0.5, true)
 	for i: int in CAPS.size():
 		var k: float = CAPS[i].z
 		var n: MeshInstance3D = solid(cap_mesh(), over(beside(at, Vector2(CAPS[i].x, CAPS[i].y / Ground3D.A) * wide * 0.9), -0.05), 0.02)
