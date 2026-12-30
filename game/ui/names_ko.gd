@@ -147,6 +147,8 @@ const ENTRIES: Dictionary[StringName, String] = {
 	&"miner_dig": "채굴 육백 칸", &"miner_iron": "철 여덟 칸", &"miner_slam": "땅 울리기 서른",
 	&"cleric_heal": "치유 삼백", &"cleric_pray": "기도 사흘", &"cleric_burst": "성광 폭발 서른",
 	&"herbalist_gather": "약초 서른 포기", &"herbalist_brew": "약제 열 병", &"herbalist_throw": "투척 스물",
+	&"crops_reaped": "작물 스무 칸", &"elite_down": "첫 정예", &"shrine_broken": "무너진 사당", &"favours_done": "부탁 다섯 번",
+	&"star_found": "별똥별", &"dishes_made": "음식 셋", &"called_down": "다시 부른 보스",
 	&"thief_run": "연계 다섯 번", &"thief_behind": "파고들기 서른", &"thief_finish": "마무리 열",
 }
 const PAGE_ALL: String = "공용"
@@ -193,6 +195,13 @@ const DEEDS: Dictionary[StringName, String] = {
 	&"gather": "{herbalist}가 약초를 {need}포기 거둡니다. 밭의 것도 들의 것도 됩니다.",
 	&"brew": "{herbalist}가 약제를 {need}병 만듭니다.",
 	&"throw": "{herbalist}가 던진 약제로 적이나 동료를 {need}번 맞힙니다. 적은 저마다 한 번만, 동료는 맞을 때마다 셉니다.",
+	&"reap": "밭에서 익은 작물을 {need}칸 거둡니다.",
+	&"elite_down": "정예 이단 하나가 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
+	&"shrine": "이단의 제단이나 이단 사당 하나를 부숩니다. 이미 부순 것도 칩니다.",
+	&"favour": "주민의 부탁을 {need}번 들어줍니다. 지금까지 들어준 것도 셉니다.",
+	&"star": "밤에 떨어진 별똥별을 찾아 줍습니다.",
+	&"cook": "작업대에서 음식을 {need}개 만듭니다.",
+	&"called": "다시 부른 보스 하나를 쓰러뜨립니다.",
 	&"run": "{thief}가 연계를 {run_most}까지 {need}번 채웁니다. 다 쓰거나 끊긴 뒤에 다시 채워야 셉니다.",
 	&"behind": "{thief}가 파고들기로 적 {need}명을 등 뒤에서 벱니다. 같은 적은 한 번만 셉니다.",
 	&"finish": "{thief}가 마무리 일격으로 적 {need}명을 쓰러뜨립니다.",

@@ -1615,6 +1615,8 @@ func _die(by: int) -> void:
 	relics_given.clear()
 	relics_dropped.clear()
 	if called:
+		if Collection.of(data) != null:
+			Collection.of(data).did("", &"called")
 		called = false
 		_give_call_reward(here)
 		if progress != null:

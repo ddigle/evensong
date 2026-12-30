@@ -155,10 +155,15 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
-## The picture of an entry's row: the icon its `pic` names, the creature's east standing picture (cropped) or the item's icon.
+## The picture of an entry's row: the first of the sheet `img`, the icon its `pic` names, the creature's east standing picture (cropped) or the item's icon.
 static func picture_of(row: Dictionary) -> Image:
 	var what: StringName = row["what"]
 	var how: String = row["how"]
+	if row.has("img"):
+		var path: String = row["img"]
+		var sheet: Image = LightGen.to_rgba8((load(path) as Texture2D).get_image())
+		var first: Image = sheet.get_region(Rect2i(0, 0, 32, 32))
+		return first.get_region(first.get_used_rect())
 	if row.has("pic"):
 		var pic: StringName = row["pic"]
 		return LightGen.to_rgba8((ItemIcons.texture_for(pic) if ItemDB.has(pic) else SkillIcons.texture_for(pic)).get_image())

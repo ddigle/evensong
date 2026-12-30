@@ -76,6 +76,10 @@ func _check_landing() -> void:
 			s.forget()
 			check(s.at == c, "who saw it lie there knows it, whatever way he went")
 			check(s.lies(d, t) == c and late.at.x < 0 and late.lies(d, t + 50) == c, "then it does, for one who comes later too")
+			var got: WorldItems.Outcome = WorldItems.pickup(d, Villagers.feet(c), "miner", Inventory.new(), c)
+			check(got.ok() and s.took(d, got), "taken: it is the star that was taken (%s)" % got.why)
+			got.gathered = true
+			check(not s.took(d, got), "a flower on that tile is not")
 			for drop: WorldData.Drop in d.drops.values():
 				check(drop.count >= 2 and drop.count <= 3 and Element.CRYSTALS.has(drop.item), "two or three crystals: %d %s" % [drop.count, drop.item])
 				items[drop.item] = true
