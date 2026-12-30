@@ -205,7 +205,7 @@ func show_sim(b: BossSim) -> void:
 	if _snd_hp >= 0 and b.hp < _snd_hp and is_visible_in_tree():
 		Sfx.play(hit_event(b), b.pos)  # 2-1a (Sfx)
 		_hitstop = Feel.foe_hit(self, b.pos, _snd_hp - b.hp, not b.alive(), Feel.poison_tick(_snd_poisoned or b.poisoned(),
-			_snd_hp - b.hp), FEEL_BODY_UP, FEEL_HEAD_UP, true, b.ward_ticks > 0, Element.Foe.BOSS, b.hurt_by, b.hurt_how)
+			_snd_hp - b.hp, b.own("exposed_damage_pct") if exposed or b.exposed() else 100.0), FEEL_BODY_UP, FEEL_HEAD_UP, true, b.ward_ticks > 0, Element.Foe.BOSS, b.hurt_by, b.hurt_how)
 	_snd_hp = b.hp
 	_snd_poisoned = b.poisoned()
 	rig.position = Feel.jitter(_hitstop)

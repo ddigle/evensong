@@ -1384,7 +1384,7 @@ const GROUND_BREATHES: String = "땅이 숨을 쉽니다. 정화한 자리는 �
 const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
 	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,
 	NetProtocol.Note.RUNNER_RUNS: RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT: RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME: RUNNER_CAME,
-	NetProtocol.Note.MEAL_REFUSED: REFUSED_ANY,
+	NetProtocol.Note.MEAL_REFUSED: REFUSED_ANY, NetProtocol.Note.CAME_TO_NOTHING: REFUSED_ANY,
 	NetProtocol.Note.CALL_STANDS: CALL_STANDS, NetProtocol.Note.CALL_PAID: CALL_PAID, NetProtocol.Note.CALL_REFUSED: CALL_REFUSED,
 	NetProtocol.Note.CALL_WON: CALL_WON, NetProtocol.Note.CALL_SHARE_LEFT: CALL_SHARE_LEFT,
 	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE,
@@ -1976,6 +1976,29 @@ static func skill_does(id: StringName, damage: int = -1, most: int = -1) -> Stri
 	if damage >= 0:
 		f["damage"] = damage
 	return text.format(f)
+
+
+## What skill `id` that stuns, slows or pushes does of that to a leader (BossFight.stun, slow; Config.BOSS_PUSHABLE: both are alike), one line ("" = it does
+## none of it, or is a choice skill, whose card has no room for it).
+const ON_BOSS: String = "우두머리는 %s."
+const ON_BOSS_STUN: String = "%s만 기절합니다"
+const ON_BOSS_SLOW: String = "%s 동안 %d%%만 느려집니다"
+const ON_BOSS_PUSH: String = "밀리지 않습니다"
+
+
+static func skill_on_boss(id: StringName) -> String:
+	if not SKILL_INFO.has(id):
+		return ""
+	var said: String = SKILL_INFO[id]
+	var stun_share: float = Config.BOSS["stun_pct"] / 100.0
+	var slow_share: float = Config.BOSS["slow_pct"] / 100.0
+	if said.contains("{stun_ticks}"):
+		return ON_BOSS % ON_BOSS_STUN % _beat(roundi(Skills.num_i(id, "stun_ticks") * stun_share))
+	if said.contains("{slow_ticks}"):
+		return ON_BOSS % ON_BOSS_SLOW % [_beat(roundi(Skills.num_i(id, "slow_ticks") * slow_share)), roundi(Skills.num_i(id, "slow_pct") * slow_share)]
+	if Skills.num_f(id, "push_px") > 0.0 and not Config.BOSS_PUSHABLE:
+		return ON_BOSS % ON_BOSS_PUSH
+	return ""
 
 
 ## The last line of skill `id`'s card: how long it rests, and how far it reaches where its own line does not say ("" for one that never rests).

@@ -1300,8 +1300,7 @@ func _draw_text() -> void:
 		if not refused_now().is_empty() and skill_slot_at(hover_point) < 0:  # playtest 12-11: under a skill's card the card has it
 			var fade: float = clampf(float(_refused_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			var at: Vector2i = refused_at(inventory.hotbar_size, view)
-			var wide: int = UiText.width(_refused) + 2 * REFUSED_PAD
-			canvas.draw_rect(Rect2(at.x - wide / 2, at.y - PLATE_UP, wide, UiText.LINE + 1), Color(FILL, REFUSED_PLATE * fade))
+			canvas.draw_rect(Rect2(refused_plate(_refused, inventory.hotbar_size, view)), Color(FILL, REFUSED_PLATE * fade))
 			UiText.draw(canvas, at, _refused, Color(SKILL_TEXT_REFUSED, fade), 1)
 		elif now < _held_until and not _held_name.is_empty():
 			var a: float = clampf(float(_held_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
@@ -1372,6 +1371,13 @@ static func key_tag(key: String) -> String:
 ## 2-3: the top middle of the refused key's line.
 static func refused_at(hotbar: int, view: Vector2i) -> Vector2i:
 	return Vector2i(view.x / 2, slot_origin(0, hotbar, view).y - UiText.LINE - 3 - REFUSED_RAISE)
+
+
+## The dark plate under it when it says `text`.
+static func refused_plate(text: String, hotbar: int, view: Vector2i) -> Rect2i:
+	var at: Vector2i = refused_at(hotbar, view)
+	var wide: int = UiText.width(text) + 2 * REFUSED_PAD
+	return Rect2i(at.x - wide / 2, at.y - PLATE_UP, wide, UiText.LINE + 1)
 
 
 # --- 2-3: the card -----------------------------------------------------------------------------------------------------------
@@ -1543,7 +1549,7 @@ func _draw_skill_text(view: Vector2i, now: int) -> void:
 	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
 	var a: float = clampf(float(_skill_text_until - now) / SKILL_TEXT_FADE_MS, 0.0, 1.0)
 	var c: Color = SKILL_TEXT_REFUSED if _skill_text_refused else UiText.GOLD
-	UiText.draw(canvas, skill_text_left(_skill_text, hotbar, view), _skill_text, Color(c, a))
+	UiText.draw(canvas, skill_text_left(_skill_text, hotbar, view, "" if open else refused_now()), _skill_text, Color(c, a))
 
 
 ## 2-3: the top middle of the skill row's line (its bottom SKILL_TEXT_GAP px over the resource bar's frame).
@@ -1553,10 +1559,15 @@ static func skill_text_at(hotbar: int, view: Vector2i) -> Vector2i:
 
 
 ## Quality 12-11: the top-left of the skill row's line `text`: centred over the row (skill_text_at), but never left of its first slot, where the
-## prompt over the hotbar (prompt_rect) ends on nearly the same rows.
-static func skill_text_left(text: String, hotbar: int, view: Vector2i) -> Vector2i:
-	var at: Vector2i = skill_text_at(hotbar, view)
-	return Vector2i(maxi(at.x - UiText.width(text) / 2, skill_slot_origin(0, hotbar, view).x), at.y - skill_text_lift(hotbar, view))
+## prompt over the hotbar (prompt_rect) ends on nearly the same rows. Lifted by wide key names it is on the rows of a refused key's line: over a long
+## `refused` that would run into it.
+static func skill_text_left(text: String, hotbar: int, view: Vector2i, refused: String = "") -> Vector2i:
+	var mid: Vector2i = skill_text_at(hotbar, view)
+	var at: Vector2i = Vector2i(maxi(mid.x - UiText.width(text) / 2, skill_slot_origin(0, hotbar, view).x), mid.y - skill_text_lift(hotbar, view))
+	var plate: Rect2i = refused_plate(refused, hotbar, view) if not refused.is_empty() else Rect2i()
+	if plate.intersects(Rect2i(at, Vector2i(UiText.width(text), UiText.LINE))):
+		at.y = plate.position.y - UiText.LINE
+	return at
 
 
 ## M10a: what the prayer's HUD shows now (redrawn when it changes): the zeal's time-left bar, the turn prompt and its bar.
