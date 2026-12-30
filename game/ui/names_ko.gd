@@ -1107,6 +1107,7 @@ const LAMPS_TONIGHT: String = "오늘은 마을의 등을 손으로 켜는 날�
 ## The same once the villagers go out too (LampHelp), and what the nearest says on the evening after which they will. PROVISIONAL words.
 const LAMPS_TOGETHER: String = "오늘은 등을 켜는 날이에요. 저녁에 저희도 하나씩 켜러 나갈게요. 나머지를 부탁드려도 될까요?"
 const LAMPS_PROMISE: String = "늘 혼자 도셨지요. 다음부터는 저희도 하나씩 켤게요."
+const LAMPS_PROMISE_ALL: String = "늘 여러분끼리 도셨지요. 다음부터는 저희도 하나씩 켤게요."
 ## A star falls (FallingStar), `way` (px) from the player.
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
 const POT_HANGS: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇, 곁에 {item}"

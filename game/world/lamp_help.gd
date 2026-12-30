@@ -5,7 +5,8 @@ extends RefCounted
 ## LEFT at least are nobody's: the village alone never lights them all. Not in the rain, nor with the altar off its place: then they go home, as ever.
 ## Worked out once as the evening begins, from the map, the day and the villagers' plans alone (Villagers): when each lamp burns goes by the clock, whatever
 ## this machine shows of them. How many evenings: a number by its name (KEY) among the villagers' favours (WorldProgress.tales, as LostHare's).
-## Alone only so far: a session's guests have no word of it (LampEvening.alone).
+## In a session the host tells its guests that they go (`goes`, NetProtocol.WORLD_HELP); who goes to which lamp each machine works out alike, and that a lamp
+## burns is the host's word there too (LampEvening).
 
 const KEY: StringName = &"lamps"
 ## PROVISIONAL (AFTER and LEFT ○, the others by eye): the evenings it takes; the lamps left to the players; when the first sets out after the evening's begin,
@@ -38,6 +39,20 @@ class Errand:
 ## All of them were lit today: one evening more.
 static func count(p: WorldProgress) -> void:
 	p.tales[KEY] = mini(p.tale(KEY) + 1, WorldProgress.TALE_MAX)
+
+
+## Whether they go by today, as a session's host tells it (`p` its own): on the very evening that was the last it took they do not yet, and who comes to it late
+## is not to see them out.
+static func goes(p: WorldProgress) -> bool:
+	return p != null and (p.tale(KEY) > AFTER or p.tale(KEY) == AFTER and not p.marked(WorldProgress.MARK_LAMPS))
+
+
+## A guest's copy `p` of the progress, as the host said (`goes`).
+static func follow(p: WorldProgress, going: bool) -> void:
+	if going:
+		p.tales[KEY] = AFTER
+	else:
+		p.tales.erase(KEY)
 
 
 ## Whether the villagers of surface `data` go out to the lamps on the evening of day `day`, that being one of LampEvening's.
