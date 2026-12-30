@@ -229,6 +229,8 @@ class Outcome:
 	var edits: Array[EditLog.WorldEdit] = []
 	## How many of the inputs came out of storage chests (chests_near).
 	var stored: int = 0
+	## What was made first for it (Chain), one by one.
+	var steps: Array[Recipe] = []
 	## A boss's call: the first payment, which has it stand up again (WorldProgress.pay_call).
 	var first: bool = false
 	## The very piece of gear made or mended (Hammer), null for anything else.
@@ -963,8 +965,112 @@ static func parts(inv: Inventory, i: Ingredient, chests: Array[WorldData.Chest] 
 ## and the room for the output after the inputs are out. M7a: a repair needs a worn one of its item (no room needed).
 ## M12a: an upgrade needs `progress` (the world's) at the tier it raises from (no room needed: no item out). 2-3: one that cleanses also the
 ## altar standing on `surface` (the surface's data). `chests`: what the bag lacks may come from them (chests_near); the output goes into the bag.
+## What is short but can be made here first is not (Chain).
 static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null,
 		chests: Array[WorldData.Chest] = []) -> String:
+	var why: String = _refusal(r, class_id, inv, progress, surface, chests)
+	return _chain(r, class_id, inv, progress, surface, chests).why if why == WHY_MISSING else why
+
+
+## What is made first, at the same station and in the same go, for a recipe that is short of it: a bar for the sword, of the ore in the bag; a plank for
+## the door, of a log (docs/design/gear.md 발굴 "광석을 들고 바로"). `why`: why it may not be made that way either ("" = it may).
+class Chain:
+	extends RefCounted
+	var steps: Array[Recipe] = []
+	var why: String = ""
+
+
+## What is made first for `r` now (Chain.steps), one by one: none when nothing is short, or when `r` could not be made then.
+static func steps(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null,
+		chests: Array[WorldData.Chest] = []) -> Array[Recipe]:
+	if _refusal(r, class_id, inv, progress, surface, chests) != WHY_MISSING:
+		return []
+	var c: Chain = _chain(r, class_id, inv, progress, surface, chests)
+	return c.steps if c.why.is_empty() else [] as Array[Recipe]
+
+
+## The recipe for what `i` of `r` is made of, where that is one thing alone and made at the station `r` is made at (null: there is none).
+static func made_here(r: Recipe, i: Ingredient) -> Recipe:
+	if i.stays or r.is_upgrade() or r.sets_fight():
+		return null
+	for by: Recipe in recipes_for(r.station):
+		if by.output == i.item and by.inputs.size() == 1 and not by.is_repair() and not by.enchants():
+			return by
+	return null
+
+
+## How often `by` (made_here) is made for what `inv` and `chests` lack of `i`.
+static func times_first(by: Recipe, i: Ingredient, inv: Inventory, chests: Array[WorldData.Chest]) -> int:
+	return ceili(float(i.count - have_input(inv, i, chests)) / by.out_count)
+
+
+## How many things `inv` and `chests` lack for `r`: of an input that can be made here first (made_here), of what that is made of. By the counts alone: neither
+## the class nor the room.
+static func lacks(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> int:
+	chests = stores(r, chests)
+	var n: int = 0
+	for i: Ingredient in short_of(r, inv, chests):
+		var by: Recipe = made_here(r, i)
+		if by == null or not unlocked(by, inv):  # a friend gave him the bars, he never held the ore: not known yet
+			n += i.count - have_input(inv, i, chests)
+		else:
+			n += maxi(times_first(by, i, inv, chests) * by.inputs[0].count - have_input(inv, by.inputs[0], chests), 0)
+	return n
+
+
+static func enough(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> bool:
+	return lacks(r, inv, chests) == 0
+
+
+## Whether `r`, which may be made now, would take what `other` (the recipe kept on the screen) then lacks.
+static func takes_from(r: Recipe, other: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null,
+		chests: Array[WorldData.Chest] = []) -> bool:
+	if other == null or r == other or r.is_upgrade() or r.sets_fight():
+		return false
+	var bag: Inventory = copy_of(inv)
+	var boxes: Array[WorldData.Chest] = _copies(chests)
+	for by: Recipe in steps(r, class_id, inv, progress, surface, chests):
+		_make(by, bag, boxes)
+	if r.is_repair() or r.enchants():
+		_take_inputs(r, bag, boxes)
+	else:
+		_make(r, bag, boxes)
+	return lacks(other, bag, boxes) > lacks(other, inv, chests)
+
+
+## Tried on copies, for `r` that is short of something.
+static func _chain(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData, chests: Array[WorldData.Chest]) -> Chain:
+	var c: Chain = Chain.new()
+	if not enough(r, inv, chests):
+		c.why = WHY_MISSING
+		return c
+	chests = stores(r, chests)
+	var bag: Inventory = copy_of(inv)
+	var boxes: Array[WorldData.Chest] = _copies(chests)
+	for i: Ingredient in short_of(r, inv, chests):
+		var by: Recipe = made_here(r, i)
+		for n: int in times_first(by, i, inv, chests):
+			c.why = _refusal(by, class_id, bag, progress, surface, boxes)
+			if not c.why.is_empty():
+				return c
+			_make(by, bag, boxes)
+			c.steps.append(by)
+	c.why = _refusal(r, class_id, bag, progress, surface, boxes)
+	return c
+
+
+static func _copies(chests: Array[WorldData.Chest]) -> Array[WorldData.Chest]:
+	var out: Array[WorldData.Chest] = []
+	for chest: WorldData.Chest in chests:
+		var box: WorldData.Chest = WorldData.Chest.new(chest.slots.size())
+		for i: int in chest.slots.size():
+			box.slots[i] = chest.slots[i].copy() if chest.slots[i] != null else null
+		out.append(box)
+	return out
+
+
+## Of what is there as it is.
+static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData, chests: Array[WorldData.Chest]) -> String:
 	if r == null:
 		return WHY_BAD_RECIPE
 	chests = stores(r, chests)
@@ -1045,6 +1151,9 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	o.why = refusal(r, class_id, inv, progress, surface, chests)
 	if not o.ok():
 		return o
+	o.steps = steps(r, class_id, inv, progress, surface, chests)
+	for by: Recipe in o.steps:
+		o.stored += _make(by, inv, stores(r, chests))
 	if not r.call.is_empty():
 		if progress.fight_for(r.call) == null:  # a guest's: his host has it (no refusal to him), here nothing would stand up for the money
 			o.why = WHY_NO_CALL
@@ -1068,7 +1177,7 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		return o
 	if r.is_repair():
 		var target: ItemStack = Gear.most_worn(inv, r.repair)
-		o.stored = _take_inputs(r, inv, chests)
+		o.stored += _take_inputs(r, inv, chests)
 		target.durability = target.max_durability()
 		inv.changed.emit()
 		o.item = target.id
@@ -1078,7 +1187,7 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		return o
 	if r.enchants():
 		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
-		o.stored = _take_inputs(r, inv, chests)
+		o.stored += _take_inputs(r, inv, chests)
 		var old: ItemStack = Gear.to_enchant(inv, r.inputs[1].items()) if r.moves() else null
 		piece.id = r.output  # where it is and as worn as it is
 		if old != null:
@@ -1088,10 +1197,8 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		o.item = r.output
 		o.count = 1
 		return o
-	o.stored = _take_inputs(r, inv, chests)
 	var had: Array[ItemStack] = Gear.all_of(inv)
-	var left: int = inv.add(r.output, r.out_count, r.out_grade)
-	assert(left == 0, "refusal() checked the room")
+	o.stored += _make(r, inv, chests)
 	for s: ItemStack in inv.slots:
 		if s != null and s.max_durability() > 0 and not had.has(s):
 			o.piece = s
@@ -1103,6 +1210,14 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	if surface != null and surface.collection != null and Meal.is_dish(r.output):
 		surface.collection.did(class_id, &"cook", r.out_count)
 	return o
+
+
+## `r`'s inputs for its output, checked before. Returns how many of them came out of `chests`.
+static func _make(r: Recipe, inv: Inventory, chests: Array[WorldData.Chest]) -> int:
+	var stored: int = _take_inputs(r, inv, chests)
+	var left: int = inv.add(r.output, r.out_count, r.out_grade)
+	assert(left == 0, "refusal() checked the room")
+	return stored
 
 
 ## Takes `r`'s inputs (checked before): each from the stacks `plan` names, read anew here. Returns how many came out of `chests`. `trial`: what
@@ -1137,10 +1252,10 @@ class Batch:
 
 
 ## Whether a Shift+click goes on to make `r` once more (Main.craft_many), its first one made of inputs of their own grade (`exact`, exact_inputs):
-## while it may be made, and not on to the finer ones.
+## while it may be made of what is there as it is (what has to be made first is for one, Chain), and not on to the finer ones.
 static func goes_on(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData, chests: Array[WorldData.Chest],
 		exact: bool) -> bool:
-	return refusal(r, class_id, inv, progress, surface, chests).is_empty() and (not exact or exact_inputs(inv, r, chests))
+	return _refusal(r, class_id, inv, progress, surface, chests).is_empty() and (not exact or exact_inputs(inv, r, chests))
 
 
 ## The Shift+click on `r` tried on copies.
@@ -1150,17 +1265,12 @@ static func batch(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	if not makes_many(r) or not refusal(r, class_id, inv, progress, surface, chests).is_empty():
 		return b
 	var bag: Inventory = copy_of(inv)
-	var boxes: Array[WorldData.Chest] = []
-	for chest: WorldData.Chest in chests:
-		var box: WorldData.Chest = WorldData.Chest.new(chest.slots.size())
-		for i: int in chest.slots.size():
-			box.slots[i] = chest.slots[i].copy() if chest.slots[i] != null else null
-		boxes.append(box)
+	var boxes: Array[WorldData.Chest] = _copies(chests)
 	var exact: bool = exact_inputs(bag, r, boxes)
 	while b.times == 0 or b.times < Config.CRAFT_MANY and goes_on(r, class_id, bag, progress, surface, boxes, exact):
 		craft(r, class_id, bag, progress, surface, boxes)
 		b.times += 1
-	b.spares = b.times < Config.CRAFT_MANY and refusal(r, class_id, bag, progress, surface, boxes).is_empty()
+	b.spares = b.times < Config.CRAFT_MANY and _refusal(r, class_id, bag, progress, surface, boxes).is_empty()
 	return b
 
 

@@ -320,6 +320,17 @@ static func _low(s: ItemStack) -> bool:
 	return s.durability * 4 <= s.max_durability()
 
 
+## That a recipe takes what `pinned`, the one kept on the screen, is then short of: in one row.
+static func pin_takes(pinned: Crafting.Recipe) -> String:
+	var text: String = NamesKo.pin_takes(pinned)
+	return text if UiText.width(text) <= row_width() else NamesKo.PIN_TAKES_SHORT
+
+
+## `texts` go off a recipe's card in turn while it is taller than it may be.
+static func make_room(c: Content, texts: PackedStringArray) -> void:
+	_fit(c, BESIDE_MAX_H, texts)
+
+
 ## Leaves lines of `texts` out of `c` in turn until it is no taller than `most`.
 static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
 	if height_of(c, rows_of(c).size()) > most:
@@ -519,6 +530,18 @@ static func _material(inv: Inventory, i: Crafting.Ingredient, chests: Array[Worl
 	return PackedStringArray([whole]) if UiText.width(whole) <= row_width() else PackedStringArray([text, from])
 
 
+## What `steps` (Crafting.steps), made first for a recipe, take of the bag and of `chests`: a line for each kind.
+static func _chain_lines(steps: Array[Crafting.Recipe], inv: Inventory, chests: Array[WorldData.Chest]) -> PackedStringArray:
+	var times: Dictionary[Crafting.Recipe, int] = {}
+	for by: Crafting.Recipe in steps:
+		times[by] = times.get(by, 0) + 1
+	var out: PackedStringArray = []
+	for by: Crafting.Recipe in times:
+		var takes: Crafting.Ingredient = Crafting.input_of(by.inputs[0], times[by])
+		out.append(NamesKo.chain(by, times[by], Crafting.have_input(inv, takes, chests) - takes.count, Crafting.from_chests(inv, takes, chests)))
+	return out
+
+
 ## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
 ## it may not be made now or which keys make it (`many`: and that a Shift+click makes several, where that works). Gear: what it would change
 ## (compare; `who`: as of_skill's). `batch`: how many times that would be now, said in place of the most it may be; `sums`: the materials as all
@@ -542,11 +565,14 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var change: Array = _recipe_change(r, inv, who)
 	if not change.is_empty():
 		c.blocks.append(change)
+	var steps: Array[Crafting.Recipe] = Crafting.steps(r, class_id, inv, progress, surface, chests)
 	var block: Array = []
 	for one: Crafting.Ingredient in r.inputs:
 		var i: Crafting.Ingredient = Crafting.input_of(one, batch.times) if sums and batch != null else one
 		var have: int = Crafting.have_input(inv, i, chests)
-		var color: Color = UiText.INK if have >= i.count else BAD
+		if have == 0 and not steps.is_empty() and Crafting.made_here(r, one) != null:
+			continue  # all of it is made first: its line below says how many
+		var color: Color = UiText.INK if have >= i.count or not steps.is_empty() else BAD
 		var says: PackedStringArray = _material(inv, i, chests)
 		block.append([says[0], color])
 		if says.size() > 1:
@@ -555,6 +581,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			block = []
 	if block.size() > 0:
 		c.blocks.append(block)
+	for text: String in _chain_lines(steps, inv, chests):
+		c.line(text)
 	var why: String = Crafting.refusal(r, class_id, inv, progress, surface, chests)
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
@@ -594,7 +622,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			c.blocks.insert(at, [[text, extra[1]]])
 			if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 				c.blocks.remove_at(at)
-	if many and why.is_empty() and Crafting.makes_many(r):
+	if many and why.is_empty() and Crafting.makes_many(r) and steps.is_empty():
 		c.line(NamesKo.hint("craft_many") if batch == null else NamesKo.batch(batch), UiText.DIM)
 		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # no row left: both in the last one, the keys unsaid
 			c.blocks.pop_back()

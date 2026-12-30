@@ -2181,6 +2181,27 @@ static func from_chests(n: int) -> String:
 	return "창고에서 %d" % n
 
 
+## What is made first for a recipe (Crafting.Chain), before he presses it: how much of what goes for how much, and what is left of it.
+const CHAIN: String = "{raw} {n}→{made} {m} · {left}개 남음"
+const CHAIN_STORED: String = " (창고에서 {k}개)"
+const CHAIN_NONE: String = "만들지 못했습니다 · 재료는 그대로입니다"  # in a session, the host having made none
+
+
+static func chain(by: Crafting.Recipe, times: int, left: int, stored: int) -> String:
+	var raw: Crafting.Ingredient = by.inputs[0]
+	return (CHAIN + (CHAIN_STORED if stored > 0 else "")).format({"raw": ingredient(raw), "n": times * raw.count, "made": item(by.output),
+		"m": times * by.out_count, "left": left, "k": stored})
+
+
+## On the card of a recipe that would use up what the one kept on the screen takes.
+const PIN_TAKES: String = "고정한 {item} 몫을 씁니다"
+const PIN_TAKES_SHORT: String = "고정해 둔 것의 몫을 씁니다"  # where its name is too wide for the card
+
+
+static func pin_takes(pinned: Crafting.Recipe) -> String:
+	return PIN_TAKES.format({"item": recipe_label(pinned)})
+
+
 ## The recipe kept on the screen (Hud.pin_line): what is still short, or where it is made; the note when the last of it came.
 static func pin_short(r: Crafting.Recipe, inv: Inventory, chests: Array[WorldData.Chest] = []) -> String:
 	var parts: PackedStringArray = []
