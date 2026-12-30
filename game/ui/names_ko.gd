@@ -579,6 +579,8 @@ const FIRST_NEXT: String = "다음 이름: {asks}"
 const FIRST_MADE: String = "이 무기로 처음 해낸 일이 이름이 됩니다 · {asks}"
 const FIRST_NAMED: String = "처음 해낸 일이 이름이 됐습니다 · {weapon}"
 const DEED_OTHERS: String = "다른 이름: %s"
+const OTHER_NAMED: String = "{who} 님이 이름을 얻었습니다 · {weapon}"
+const OTHERS_NAMED: String = "{who} 님 등 {n}명이 이름을 얻었습니다 · 일시정지 창에 있습니다"
 const VOW_KEPT: String = "다짐을 지켰습니다 · 은 무기의 새 이름: {weapon}"
 
 
@@ -1215,15 +1217,39 @@ static func room_left(name: String, class_id: String) -> String:
 
 
 ## The pause menu's line for a player in the room: its name and class ("fern · 아처"; the class alone without a name), "(나)" for this machine's.
-static func room_line(name: String, class_id: String, me: bool) -> String:
-	var shown: String = cut_to(name, ROOM_NAME_MAX_W)  # R85
-	var line: String = class_name_of(class_id) if name.is_empty() else "%s · %s" % [shown, class_name_of(class_id)]
-	return line + (" (나)" if me else "")
+## By what name of deeds `deed` it goes comes last, without the metal: the name is the character's, whatever weapon he has now (Vow).
+static func room_line(name: String, class_id: String, me: bool, deed: StringName = &"") -> String:
+	var rest: String = class_name_of(class_id)
+	if VOWS.has(deed):
+		rest += " · %s %s" % [VOWS[deed], item(Combat.class_weapon(class_id))]
+	if me:
+		rest += " (나)"
+	if name.is_empty():
+		return rest
+	rest = " · " + rest
+	return cut_to(name, mini(ROOM_NAME_MAX_W, ROOM_LINE_MAX_W - UiText.width(rest))) + rest  # R85
+
+
+## Others in the room gained a name of deeds: `of` has [character's name, class, name of deeds] of each. One line, however many they are.
+static func others_named(of: Array) -> String:
+	if of.is_empty():
+		return ""
+	var first: Array = of[0]
+	var name: String = first[0]
+	var class_id: String = first[1]
+	var deed: StringName = first[2]
+	var who: String = friend_name(name, class_id)
+	if of.size() > 1:
+		return OTHERS_NAMED.format({"who": who, "n": of.size()})
+	var weapon: StringName = Vow.iron(class_id) if Config.FIRST_NAMES.has(deed) else Vow.silver(class_id)
+	return OTHER_NAMED.format({"who": who, "weapon": item_of_deed(weapon, 0, deed, class_id)})
 
 
 ## R85 (사람이 정함: the room's list checked with three and more): a name in the pause menu's room list is cut to this width (px, UiText;
 ## 12 Hangul syllables) so nine long names stay beside the buttons on the 480 px screen (a 32-syllable one made a 384 px line).
 const ROOM_NAME_MAX_W: int = 120
+## And the whole line to this one: with a name of deeds behind it a long name has less.
+const ROOM_LINE_MAX_W: int = 216
 const CUT_MARK: String = "…"
 
 

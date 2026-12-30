@@ -738,6 +738,11 @@ func note_while(says: Callable, heard: StringName = &"") -> void:
 	_kept_back.append([says, heard])
 
 
+## Whether what `says` gives still waits to be said.
+func keeps(says: Callable) -> bool:
+	return _kept_back.any(func(kept: Array) -> bool: return kept[0] == says)
+
+
 func _words_of(kept: Array) -> String:
 	var says: Callable = kept[0]
 	return says.call()
