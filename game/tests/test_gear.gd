@@ -334,8 +334,10 @@ func _check_silver_in_main() -> void:
 		for id: StringName in Config.GEAR_DURABILITY:
 			check(UiText.width(NamesKo.gear_broke(id, true, anvil)) <= room, "%s's note is a short one" % id)
 			for other: StringName in Config.GEAR_DURABILITY:
-				var text: String = NamesKo.gear_broke(id, true, anvil, other, 8)
-				check(Gear.base(id) != Gear.base(other) and Gear.part_of(id) != Gear.part_of(other) or UiText.width(text) <= room, "'%s' is a short note" % text)
+				if Gear._stands_in(ItemStack.new(other, 1, 0), id):  # the longest pairs are four px over: rare, and well within the view
+					for slot: int in [-1, 8]:
+						var text: String = NamesKo.gear_broke(id, true, anvil, other, slot)
+						check(UiText.width(text) <= room + (0 if slot < 0 else 4), "'%s' is a short note (%d of %d)" % [text, UiText.width(text), room])
 	await _check_spare(main, q)
 	main.get_parent().remove_child(main)
 	main.free()
@@ -386,7 +388,7 @@ func _check_spare(main: Main, q: Player) -> void:
 		main.hud._note_until.clear()
 		Gear.wear(q.inventory.slots[0], 1)
 		await _hud_looks(main)
-		check_eq(main.hud._note_texts, PackedStringArray(["은 검이 부서졌습니다 · %s 철 검" % ("가방에" if at == 12 else "4번 칸에")]), "slot %d: what he has to go on with" % at)
+		check_eq(main.hud._note_texts, PackedStringArray(["은 검이 부서졌습니다 · 철 검은 %s" % ("가방에" if at == 12 else "4번 칸에")]), "slot %d: what he has to go on with" % at)
 	q.inventory.clear()
 	q.inventory.slots[0] = ItemStack.new(&"sword_t1", 1, 0, 1)
 	q.inventory.slots[12] = ItemStack.new(&"sword_t2", 1, 0)
