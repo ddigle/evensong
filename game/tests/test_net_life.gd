@@ -17,7 +17,7 @@ const DawnDriver: GDScript = preload("res://tests/fixtures/dawn_driver.gd")
 ## The day stands still so long before its end till both are there, and from then on the bots go a few steps and wait (ticks).
 const BEFORE_DAWN: int = 180
 ## They stay till the second word of the morning (Main.MORNING_WORD_TICKS after the first).
-const DAWN_BOTS: PackedStringArray = ["walkto:67,49;wait:1020", "walkto:58,49;walkto:60,49;wait:1020"]
+const DAWN_BOTS: PackedStringArray = ["walkto:67,49;wait:1260", "walkto:58,49;walkto:60,49;wait:1260"]
 const WAIT_SEC: int = 90
 const AT: int = Feast.FROM - 60
 const LAG: int = 80

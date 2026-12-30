@@ -29,6 +29,8 @@ func _go() -> void:
 	below.put_placeable(DungeonGen.shrine_rect(below), WorldData.PLACEABLE_SHRINE_BROKEN)
 	_main.day_clock.set_ticks(DayClock.cycle() - 5)
 	await _wait(30)
+	while _main._herbs_at.is_finite():  # another of the morning's words may go before it (Main._note_morning)
+		await physics_frame
 	await _shot("told")
 	_main.day_clock.set_ticks(3 * 60 * 60)
 	_main.player.teleport(DungeonGen.arrival_below(SurfaceGen.entrance_rect(_main.world.data)) + Vector2(0.0, 2.0 * Config.TILE))

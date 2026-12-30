@@ -3,7 +3,7 @@ extends RefCounted
 ## What the dawn of a new day brings on the surface (docs/design/life.md): what grows wild again (WildGrowth), the seed by the farmer's scarecrow and
 ## the things a villager's tale puts up (VillageTales). One rule for the world played alone (Main.step_day) and a session's host
 ## (SessionHost._step_day): `break_on` puts it down edit by edit, since each part looks at the map the one before left. A session's guest gets those
-## edits like any other and reads the rest off the map (`look`). The words are the caller's (Main._note_morning, _note_ring).
+## edits like any other and reads the rest off the map (`look`). The words are the caller's (Main._note_morning).
 
 ## The healing herbs by the first dungeon's entrance among what a guest counts (SessionClient.sprung).
 const BY_ENTRANCE: StringName = &"entrance"
@@ -122,6 +122,17 @@ static func by_entrance_px(data: WorldData) -> Vector2:
 
 static func middle_px(c: Vector2i) -> Vector2:
 	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+
+
+## The tiles up to `r` round `at` (px) where one of `kinds` still grows.
+static func left_round(data: WorldData, at: Vector2, r: int, kinds: Array[StringName]) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var middle: Vector2i = Vector2i((at / Config.TILE).floor())
+	for y: int in range(middle.y - r, middle.y + r + 1):
+		for x: int in range(middle.x - r, middle.x + r + 1):
+			if data.in_bounds(Vector2i(x, y)) and kinds.has(WorldItems.gatherable_at(data, Vector2i(x, y))):
+				out.append(Vector2i(x, y))
+	return out
 
 
 static func _put_all(edits: Array[EditLog.WorldEdit], put: Callable) -> void:

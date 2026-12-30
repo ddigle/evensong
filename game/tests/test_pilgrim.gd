@@ -499,6 +499,9 @@ func _check_main() -> void:
 	main.day_clock.set_ticks(DayClock.cycle() - 1)
 	main._show_daylight()
 	main.step_day()
+	while main._road_due:  # the morning's words come one by one, the road's last
+		main._ticks_run += Main.MORNING_WORD_TICKS
+		main._note_morning()
 	check("\n".join(main.hud._note_texts).contains("등불 기둥 3개를 세워"), "the third morning: he is due: %s" % [main.hud._note_texts])
 	main._note_lantern_how()
 	check(not main.hud._note_texts.has(NamesKo.LANTERN_HOW), "how a lamp is made: not with it")

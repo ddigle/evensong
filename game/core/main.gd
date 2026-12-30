@@ -2136,7 +2136,6 @@ func take_morning(m: Morning) -> void:
 	_tales_new = m.tales
 	_ring_due = false
 	_road_due = false
-	_word_at = 0
 
 
 ## A session's guest: a moment after a dawn, when the host's edits of that morning are here, the morning's note, and what else it brought read off the
@@ -2160,6 +2159,7 @@ func _look_for_morning() -> void:
 		if _morning_waits == 0:
 			var up: bool = current_map == Config.MAP_SURFACE
 			hud.note(NamesKo.dawn(Morning.look(world.data, _morning_stood, net.client.sprung).grown if up else NamesKo.Grown.NONE))
+			_word_at = _ticks_run + DAWN_WORD_TICKS
 			_morning_look = true
 	if _morning_look and current_map == Config.MAP_SURFACE and player != null and player.data == world.data:
 		_morning_look = false
@@ -3079,6 +3079,7 @@ func _note_daylight(was: int, now: int) -> void:
 		if net != null and net.role == NetSession.Role.CLIENT:
 			return  # what came up is on its way: _look_for_morning says it
 		hud.note(NamesKo.dawn(_grown))
+		_word_at = _ticks_run + DAWN_WORD_TICKS
 		if arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].procession != null:
 			arenas[Config.MAP_SURFACE].procession.night_over()
 		_grown = NamesKo.Grown.NONE
@@ -3087,13 +3088,22 @@ func _note_daylight(was: int, now: int) -> void:
 		_note_morning()
 
 
-## PROVISIONAL (life-days.md "알림"): from one word of a morning to the next, as long as each stands: one that brings a lot is told of one thing after the other.
+## PROVISIONAL (life-days.md "알림"): from one word of a morning to the next, as long as each stands (the dawn's own, the others): one that brings a lot is
+## told of one thing after the other.
+const DAWN_WORD_TICKS: int = Config.NOTE_MS * 60 / 1000
 const MORNING_WORD_TICKS: int = Config.NOTE_GOAL_MS * 60 / 1000
 
 
-## The next word of this morning, the first with the dawn's own: what it brought (_note_ring), then the road's.
+## IMPL: who has been this near (px) to what a morning brought has seen it.
+const MORNING_SEEN_PX: float = 2.0 * Config.TILE
+
+
+## The next word of this morning, after the dawn's own: what it brought (_note_ring), then the road's.
 func _note_morning() -> void:
-	if hud == null or _ticks_run < _word_at:
+	if hud == null:
+		return
+	_drop_old_news()
+	if _ticks_run < _word_at:
 		return
 	if _note_ring():
 		_word_at = _ticks_run + MORNING_WORD_TICKS
@@ -3101,6 +3111,26 @@ func _note_morning() -> void:
 		_road_due = false
 		if _note_road_morning():
 			_word_at = _ticks_run + MORNING_WORD_TICKS
+
+
+## What the morning brought that is no news any more goes unsaid: it is picked bare, or he has been there while its word waited.
+func _drop_old_news() -> void:
+	if not _ring_due or player == null or world == null or player.data != world.data:
+		return
+	if _ring_at.is_finite() and _old_news(Morning.left_round(world.data, _ring_at, 3, WildGrowth.RING_OF)):
+		_ring_at = Vector2.INF
+	if _kept_at.is_finite() and _old_news(Morning.left_round(world.data, _kept_at, 2, WildGrowth.HEART_OF)):
+		_kept_at = Vector2.INF
+	if _herbs_at.is_finite() and _old_news(WildGrowth.entrance_herbs(world.data)):
+		_herbs_at = Vector2.INF
+	for id: StringName in _tales_new.keys():
+		if _old_news([Aim.feet_cell(_tales_new[id])]):
+			_tales_new.erase(id)
+
+
+func _old_news(cells: Array[Vector2i]) -> bool:
+	return cells.is_empty() or _ticks_run < _word_at and cells.any(func(c: Vector2i) -> bool:
+		return Morning.middle_px(c).distance_to(player.sim_position) <= MORNING_SEEN_PX)
 
 
 ## Tells of one thing this morning brought, and whether there was one: its ring of mushrooms, the one herbs came up in, the herbs by the entrance and what a
