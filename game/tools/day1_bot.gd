@@ -2,11 +2,11 @@ extends SceneTree
 ## The first day of someone who does what the next step's line says and nothing else, in the real game (scenes/main.tscn) from a new world: how many minutes
 ## each step takes, how far he walks for it, and where he stops. He is given nothing, healed by nobody, and reads the very line the HUD shows.
 ##   godot --headless --fixed-fps 60 --path game --script res://tools/day1_bot.gd -- --world=Day1 --no-save --bot=wait:1 --class=<class> --seed=<n>
-##         [--map=new] [--day1-eyes=new|knows] [--day1-hand=novice] [--day1-minutes=45] [--day1-to=dungeon|weapon|leader|night]
+##         [--map=new] [--day1-eyes=new|knows] [--day1-hand=novice] [--day1-minutes=45] [--day1-to=dungeon|weapon|leader|night|end]
 ## --day1-eyes: "new" goes only to what he has had on his screen, and looks about for the rest (where the most new ground comes into view for the way); "knows" has the whole
 ##   map in his head. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
 ##   it lies. --day1-to: he is done when he has first stood in the first dungeon / has the weapon the line asks for and goes down / is before the leader /
-##   is before the leader or the first night has come, wherever he is.
+##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes, against the leader too.
 ## One world a run (the game reads the same command line). Lines: "EVENSONG_DAY1 step" at each new line of the HUD, "stuck" for every STUCK_TICKS on one,
 ## "note" for what happened to him, and "done" with the whole. What it cannot say: he reads, thinks and opens panels in no time, knows
 ## what sells and for how much, makes out whatever is on his screen (behind a house, by night), and does no more than he is told: a person takes longer. He
@@ -129,6 +129,7 @@ class Day:
 	var _was_alive: bool = true
 	var _was_map: int = -1
 	var _was_phase: int = 0
+	var _had_rows: int = 0
 	var _aims: Vector2i = Vector2i(-1, -1)
 	var _tries: int = 0
 
@@ -267,6 +268,10 @@ class Day:
 					Vector2(feet_cell()).distance_to(Vector2(main.worlds[Config.MAP_SURFACE].data.altar_rect.get_center())) if main.current_map == Config.MAP_SURFACE else -1.0, falls_down])
 				finish("night")
 				return
+		var book: Collection = Collection.of(main.worlds[Config.MAP_SURFACE].data)
+		if book != null and book.count() != _had_rows:
+			_had_rows = book.count()
+			_say("note", "collection %d: %s" % [_had_rows, ",".join(Config.COLLECTION_ENTRIES.map(func(row: Dictionary) -> StringName: return row["id"]).filter(book.has))])
 		if main.current_map != _was_map:
 			if main.current_map == Config.MAP_DUNGEON:
 				_say("note", "down in the dungeon, at %s" % step_id)
