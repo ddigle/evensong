@@ -925,6 +925,7 @@ func _check_tour() -> void:
 	for ev: StringName in SfxTable.EVENTS:
 		check(tour.sfx.played.has(ev), "the tour plays %s" % ev)
 	check_eq(tour.sfx.played.get(&"lamp_lit", 0), SfxScene.LAMP_STEPS.size(), "the lamps up their scale")
+	check_eq(tour.sfx.played.get(&"hammer_hit", 0), SfxScene.HAMMER_STEPS.size(), "and the blows at the anvil up theirs")
 	check_between(guard * 0.1, 60.0, 215.0, "and takes three minutes and a half at most")
 	tour.go(3)
 	tour.mark()
