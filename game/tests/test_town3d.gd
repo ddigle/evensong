@@ -77,6 +77,9 @@ func _check_files() -> void:
 
 
 func _check_mixed() -> void:
+	var by: Dictionary = {"rim": [Vector3.ONE, Vector3.ONE, Vector3.ONE], "late": [0.0, 0.4, 0.9]}
+	Town3D._moonlit(by)
+	check(by == {"rim": [Vector3.ONE, Vector3.ONE, Town3D.MOON["rim"]], "late": [0.0, 0.4, 0.9]}, "the moon lights the edges of leaves, and only at night")
 	var t: Town3D = Town3D.new()
 	t.from = 0
 	t.to = 1
