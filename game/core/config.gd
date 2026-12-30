@@ -1214,11 +1214,14 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 		"range_px": THROW_RANGE_PX, "radius_px": 32.0, "duration_ticks": 5 * 60, "interval_ticks": 30, "heal_hp": 4},
 }
 ## PROVISIONAL (○ docs/design/combat.md §3, slot 3): the skills a class can put into the choice slot, the first one first. Apart from SKILL_KITS
-## and SKILLS: which one it is belongs to the player (SkillState.choice), and none of them goes over the wire yet, so a session's slot stays
-## locked (Skills.slot_skill); offline --test-choice opens them until the collection does.
+## and SKILLS: which one it is belongs to the player (SkillState.choice). Alone the collection opens them (CHOICE_OPENS); a session's slot stays locked
+## (Skills.slot_skill) but where the host has --test-choice, which opens them all.
 ## A saved world keeps the pick by its row's "number" (1 to 3 within its class, 0 = none), not by its place here: once given it never changes.
 const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"bulwark", &"judgement"], "archer": [&"spirit_herd", &"star_rain"],
 	"cleric": [&"evening_bell", &"rose_window"], "miner": [&"upheaval", &"bright_vein"], "herbalist": [&"moon_caps", &"night_forest"]}
+## ● docs/design/spine.md 3 (R113): with so many rows of his class's page registered in a world its first, second and third choice skill are his there
+## (Skills.choices_open). A page has five rows and a class two of these skills so far.
+const CHOICE_OPENS: PackedInt32Array = [3, 5, 7]
 ## Their numbers, SKILLS' way. All of them: the damage takes the best weapon of the class in the bag, costs no meter, meets each foe once a cast;
 ## a foe left alive is pushed `push_px`, and `stun_ticks` cut off its wind-up (ChoiceCasts).
 const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {
@@ -1630,11 +1633,11 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"called_down", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"called", "count": 1, "pic": BOSS_RELIC},
 	{"id": &"paladin_cleanse", "page": "paladin", "tier": 2, "unit": "achievement", "how": "deed", "what": &"cleanse", "count": 12, "pic": &"guardian_oath",
 		"left": &"corruption"},
-	{"id": &"paladin_corrupted", "page": "paladin", "tier": 2, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3, "pic": &"judgement",
+	{"id": &"paladin_corrupted", "page": "paladin", "tier": 2, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3, "pic": &"sword_t2",
 		"at": MAP_DUNGEON2},
 	{"id": &"miner_pillar", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"pillar", "count": 3, "pic": &"rockfall"},
-	{"id": &"miner_root", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"root", "count": 10, "pic": &"upheaval", "at": MAP_DUNGEON2},
-	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 30, "pic": &"evening_bell"},
+	{"id": &"miner_root", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"root", "count": 10, "pic": &"pickaxe_t2", "at": MAP_DUNGEON2},
+	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 30, "pic": &"holy_water"},
 	{"id": &"cleric_deep_heal", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"heal", "count": 500, "pic": &"blessing",
 		"at": MAP_DUNGEON2},
 	{"id": &"herbalist_reap", "page": "herbalist", "tier": 2, "unit": "resource", "how": "deed", "what": &"reap", "count": 40, "pic": &"seed_healing"},
@@ -2223,6 +2226,27 @@ const RUNNER_TICKS: int = 20 * 60
 const RUNNER_THERE_PX: float = 2.0 * TILE
 ## PROVISIONAL: a player so near where he set out (about half a screen) is of that fight, and hears of him.
 const RUNNER_HEARD_PX: float = 16.0 * TILE
+## PROVISIONAL (docs/design/foes.md "달아나는 자"; by bots, game/tools/hauler_bot.gd): who carries the load of the day (Hauler). His room is HAULER_WAY_TILES of
+## walking from where he stands, HAULER_WAY_LEAST at least, one of up to HAULER_WAYS in turn. He sees people HAULER_SEES_PX off (a knife: HERETIC_SIGHT_PX), needs
+## HAULER_STARTS_TICKS to shoulder it, runs at HAULER_SPEED (a player: WALK_SPEED) round them by HAULER_ROUND_PX, looking for the way over HAULER_LOOK_TILES tiles,
+## HAULER_LOOK_STEP a tick; who is before him within HAULER_STOPPED_PX stops him; at its end he digs for
+## HAULER_DIGS_TICKS, dust flying every HAULER_DUST_TICKS, and turns on who comes within HAULER_FOUND_PX; left alone in a fight for HAULER_LEFT_TICKS he is gone. ○ (총괄, 12-30): three iron ores
+## and nothing else. Alone in iron, 120 chases each on the wide dungeon: who dashes after him catches him 66% of the time (58 to 75 by class), who only walks 8%.
+const HAULER_WAY_TILES: int = 45
+const HAULER_WAY_LEAST: int = 20
+const HAULER_WAYS: int = 3
+const HAULER_SEES_PX: float = 9.0 * TILE
+const HAULER_STARTS_TICKS: int = 24
+const HAULER_SPEED: float = 110.0
+const HAULER_ROUND_PX: float = 4.0 * TILE
+const HAULER_LOOK_TILES: int = 6000
+const HAULER_LOOK_STEP: int = 300
+const HAULER_STOPPED_PX: float = 26.0
+const HAULER_DIGS_TICKS: int = 60
+const HAULER_DUST_TICKS: int = 15
+const HAULER_FOUND_PX: float = 3.0 * TILE
+const HAULER_LEFT_TICKS: int = 5 * 60
+const HAULER_DROPS: Array = [[&"ore_iron", 3]]
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]

@@ -914,6 +914,7 @@ func _check_main() -> void:
 	check_eq(main.hud._note_texts.count(NamesKo.PACK_HOWLS), 1, "near him: told")
 	a.told.emit(NetProtocol.Note.PACK_DEN, here + Vector2i(-30, 0), 0)
 	check(main.hud._note_texts.has(NamesKo.PACK_DEN.format({"at": "서쪽 30칸"})), "its den: the way there and how far, from him (%s)" % [main.hud._note_texts])
+	check(not main.hud._note_texts.has(NamesKo.PACK_HOWLS), "and it is not said any longer that it howls")
 	a.told.emit(NetProtocol.Note.DEN_QUIET, here, 2)
 	check(main.hud._note_texts.has(NamesKo.DEN_QUIET.format({"n": 2})), "one purified: how many are left")
 	a.told.emit(NetProtocol.Note.DEN_QUIET, here, 0)

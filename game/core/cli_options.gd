@@ -122,8 +122,8 @@ extends RefCounted
 ## combat.md §3 (offline and a host):
 ##   --test-choice[=dark]         key 3 has the skill the class chose in this world, or with none chosen its first choice skill (the collection
 ##                                panel, K, changes it, and what is chosen there is saved with the world); dark: the light goes down for a
-##                                moment before the big blow lands (to compare). Without the flag key 3 stays locked and the world's chosen
-##                                skills are neither read nor written (Main.choice_plays), whatever the world's file holds. In a session
+##                                moment before the big blow lands (to compare). Without the flag the class's page of the collection opens
+##                                them alone (Main._look_door), and in a session key 3 stays locked (Main.choice_plays). There
 ##                                the host's flag counts for everyone (NetSession.choice_on), also for a client that lost its host and
 ##                                plays on alone; a client's own flag does nothing
 ##   --test-thief                 play the thief (Thief), alone: nothing is saved, the screen says so all the while, and the flags that open or join a
@@ -208,9 +208,10 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
-##   --test-room=<ambush|ambush2|buried|chapel|mark|procession|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
+##   --test-room=<ambush|ambush2|buried|chapel|hauler|mark|procession|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
 ##                                or before the second one's tomb, or in sight of the first one's chapel, those in it gathered, or (with --time=night) where the procession comes by,
 ##                                or beside the last one of a fight, who runs for help, or in sight of the elite of the day (whether anybody asks for it or not),
+##                                or in sight of who carries the load of the day,
 ##                                or before the ore with the buried room behind it
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
@@ -471,7 +472,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel", "procession", "runner", "tomb", "mark", "buried"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel", "procession", "runner", "tomb", "mark", "buried", "hauler"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.
