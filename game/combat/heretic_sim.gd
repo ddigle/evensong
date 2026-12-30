@@ -124,6 +124,9 @@ var prayer: int = 0
 var devout: bool = false
 ## It runs for help and minds nobody on its way (Runner); it ran or was called once (both not saved).
 var errand: bool = false
+## It carries the load of the day (Hauler), and runs with it (both not saved: neither is he).
+var laden: bool = false
+var flees: bool = false
 var called: bool = false
 ## It attacks again sooner (its kind's fierce_cooldown): one of an ambush in the second dungeon, or of a pack whose leader has howled. Not saved.
 var fierce: bool = false
