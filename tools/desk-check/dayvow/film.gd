@@ -73,7 +73,7 @@ func _go() -> void:
 		_main.travel(Config.MAP_DUNGEON2)
 	_main.travel(Config.MAP_SURFACE)
 	p.teleport(home)
-	_main.world_progress().day += 1
+	_main.world_progress().day += Config.DAY_EVERY
 	inv.slots[1] = ItemStack.new(&"sword_t2", 1, 0)
 	if a.roamers.stops.size() > 1 and await _take(PACK, false):
 		_main.travel(Config.MAP_DUNGEON2)
@@ -107,7 +107,7 @@ func _take(id: StringName, shown: bool) -> bool:
 				await _shot("taken", 20)
 			return true
 		_main.close_crafting()
-		_main.world_progress().day += 1
+		_main.world_progress().day += Config.DAY_EVERY
 	print("DAY: %s has no day here" % id)
 	quit()
 	return false

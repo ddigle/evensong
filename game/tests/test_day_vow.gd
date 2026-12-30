@@ -63,13 +63,14 @@ func _check_pick() -> void:
 	var any: Callable = func(_id: StringName) -> bool: return true
 	for s: int in [1, 77, 12345]:
 		var seen: Array[StringName] = []
-		for day: int in range(1, 2 * ids.size() + 1):
-			seen.append(DayVow.pick(s, day, any))
-			check_eq(DayVow.pick(s, day, any), seen[-1], "seed %d day %d: the same all day" % [s, day])
+		for turn: int in range(1, 2 * ids.size() + 1):
+			seen.append(DayVow.pick(s, turn * Config.DAY_EVERY, any))
+			for day: int in Config.DAY_EVERY:
+				check_eq(DayVow.pick(s, turn * Config.DAY_EVERY + day, any), seen[-1], "seed %d turn %d: the same all its days" % [s, turn])
 		for i: int in seen.size() - 1:
-			check(seen[i] != seen[i + 1], "seed %d: not the same two days running" % s)
+			check(seen[i] != seen[i + 1], "seed %d: not the same twice running" % s)
 		check(ids.all(func(id: StringName) -> bool: return seen.count(id) == 2), "seed %d: each has its turn" % s)
-		var other: StringName = DayVow.pick(s, 3, func(id: StringName) -> bool: return id != seen[2])
+		var other: StringName = DayVow.pick(s, 3 * Config.DAY_EVERY, func(id: StringName) -> bool: return id != seen[2])
 		check(other != seen[2] and not other.is_empty(), "seed %d: one he cannot keep: another" % s)
 		check(DayVow.pick(s, 3, func(_id: StringName) -> bool: return false).is_empty(), "seed %d: none he can keep: none" % s)
 	# A row taken out of the days stays in the table: only no day is its own any more.
@@ -77,7 +78,7 @@ func _check_pick() -> void:
 	table[DRY_PACK]["off"] = 1
 	var left: Array[StringName] = DayVow.offered(table)
 	check(left.size() == ids.size() - 1 and not left.has(DRY_PACK) and DayVow.offered().size() == ids.filter(func(id: StringName) -> bool: return not Config.DAY_VOWS[id].has("off")).size(), "one off: the others are offered")
-	var days: Array = range(1, 2 * left.size() + 1).map(func(day: int) -> StringName: return DayVow.pick(77, day, any, left))
+	var days: Array = range(1, 2 * left.size() + 1).map(func(turn: int) -> StringName: return DayVow.pick(77, turn * Config.DAY_EVERY, any, left))
 	check(left.all(func(id: StringName) -> bool: return days.count(id) == 2), "and each of them has its turn: %s" % [days])
 	check(DayVow.pick(77, 1, any, [] as Array[StringName]).is_empty(), "all off: none")
 
@@ -129,13 +130,15 @@ func _check_file() -> void:
 		check(not c.vow.keep_day("home", i + 1), "day %d: no name yet" % (i + 1))
 	check_eq([c.vow.days, c.vow.next_name(), c.vow.shown()], [4, 5, &""], "four of five")
 	check(c.vow.keep_day("home", 9) and c.vow.shown() == Config.DAY_NAMES[5] and c.vow.next_name() == 12, "the fifth, days between them or not: a name")
-	check(c.vow.done_on("home", 9) and not c.vow.done_on("home", 10) and not c.vow.done_on("away", 9), "done that day, in that world")
+	check(c.vow.done_lately("home", 9) and c.vow.done_lately("home", 9 + Config.DAY_EVERY - 1) and not c.vow.done_lately("home", 9 + Config.DAY_EVERY) and not c.vow.done_lately("away", 9), "done for so many days, in that world")
+	check(not c.vow.done_lately("home", 9 - Config.DAY_EVERY), "a world put back to days before: no longer")
 	# The most a file may hold, of days and of names: one more leaves it one that opens.
 	var full: Vow = Vow.new()
 	full.days = CharacterSave.FIT_MAX
 	for i: int in CharacterSave.GIFTS_MAX:
 		full.names.append(StringName("later_%d" % i))
-	full.keep_day("home", 1)
+	full.keep_day("home", WorldProgress.DAY_MAX)
+	check(full.day_done == CharacterSave.FIT_MAX, "a day no file may hold")
 	full.take(&"few_wounds", "home")
 	full.keep()
 	check(full.days == CharacterSave.FIT_MAX and full.names.size() == CharacterSave.GIFTS_MAX and full.taken.is_empty(), "no more than the file may hold: %d days, %d names" % [full.days, full.names.size()])
@@ -206,7 +209,7 @@ func _take(main: Main, id: StringName) -> bool:
 			main.hud._note_texts.clear()
 			return check(main.vow.taken == id and not main.vow.begun, "setup: %s is taken" % id)
 		main.close_crafting()
-		main.world_progress().day += 1
+		main.world_progress().day += Config.DAY_EVERY
 	return check(false, "setup: %s has its day" % id)
 
 
@@ -230,7 +233,7 @@ func _check_bench() -> void:
 		if check(rows.size() == 1 and main.hud.crafting.recipes[-1] == rows[0], "day %d: one row, the last" % p.day):
 			seen.append(rows[0].vow)
 			check_eq(_day_rows(main)[0], rows[0], "day %d: looked at again it is the same" % p.day)
-		p.day += 1
+		p.day += Config.DAY_EVERY
 	seen.sort()
 	var ids: Array = Config.DAY_VOWS.keys()
 	ids.sort()
@@ -239,7 +242,7 @@ func _check_bench() -> void:
 	for i: int in Config.DAY_VOWS.size():
 		var rows: Array[Crafting.Recipe] = _day_rows(main)
 		check(rows.size() == 1 and Vow.number(rows[0].vow, "iron", "paladin") == 0, "no iron coat: none in iron")
-		p.day += 1
+		p.day += Config.DAY_EVERY
 
 	# Taken: nothing goes, it is said, and the row says it is held.
 	var row: Crafting.Recipe = _day_rows(main)[0]
@@ -289,14 +292,17 @@ func _check_bench() -> void:
 	# Done today, here.
 	main.vow.keep_day(main.world_name, p.day)
 	check(_day_rows(main).is_empty(), "done: no more today")
-	p.day += 1
+	p.day += Config.DAY_EVERY - 1
+	check(_day_rows(main).is_empty(), "nor till its days are over, and nothing stands in its place")
+	p.day -= Config.DAY_EVERY - 1
+	p.day += Config.DAY_EVERY
 	check_eq(_day_rows(main).size(), 1, "tomorrow there is another")
 	# Every ambush room rests: its days have a pack.
 	for place: Ambush.Place in main.arenas[Config.MAP_DUNGEON2].ambush.places:
 		place.rest = 60
 	for i: int in Config.DAY_VOWS.size():
 		check(_day_rows(main).all(func(r: Crafting.Recipe) -> bool: return Vow.boss_of(r.vow) == Config.DAY_PACK), "no ambush to be had: none asked for")
-		p.day += 1
+		p.day += Config.DAY_EVERY
 	# Held, the rooms at rest: it is still its row that is shown.
 	main.vow.drop()
 	for place: Ambush.Place in main.arenas[Config.MAP_DUNGEON2].ambush.places:
@@ -392,7 +398,7 @@ func _check_ambush() -> void:
 	var kept: ItemStack = inv.slots[worn]
 	for how: String in ["held", "drank", "fell", "gone", "closed"]:
 		inv.slots[worn] = kept
-		main.world_progress().day += 1
+		main.world_progress().day += Config.DAY_EVERY
 		if not _take(main, DRY_AMBUSH if how == "drank" else IRON_AMBUSH):
 			break
 		var day: int = main.world_progress().day
@@ -427,7 +433,7 @@ func _check_ambush() -> void:
 
 	# The last ones could not get in: neither won nor broken. A bag with no room; the fifth, its name.
 	inv.slots[worn] = kept
-	main.world_progress().day += 1
+	main.world_progress().day += Config.DAY_EVERY
 	main.vow.days = 4
 	if _take(main, IRON_AMBUSH):
 		inv.slots[worn] = null
@@ -511,7 +517,7 @@ func _check_pack() -> void:
 	check(main.vow.taken.is_empty() and main.vow.days == 1 and p.inventory.count_of(&"crystal_ice") == ice + 1, "won")
 	# Struck down before any of them saw him: won all the same, and not in what it forbids.
 	for drinks: bool in [false, true]:
-		main.world_progress().day += 1
+		main.world_progress().day += Config.DAY_EVERY
 		p.vitals.buff_ticks = 0
 		if not _take(main, DRY_PACK):
 			break
@@ -538,7 +544,7 @@ func _take_here(main: Main, id: StringName) -> void:
 func _turn_to(main: Main, id: StringName) -> void:
 	for i: int in Config.DAY_VOWS.size():
 		if main._day_vow() != id:
-			main.world_progress().day += 1
+			main.world_progress().day += Config.DAY_EVERY
 
 
 ## A fight begun before the vow was taken counts for nothing, whatever becomes of it, and not a word is said of it; the next one does.
@@ -569,7 +575,7 @@ func _check_begun_before() -> void:
 		check(main.vow.begun, "broken %s: the next one counts" % broken)
 		_beat(main)
 		check(main.vow.taken.is_empty() and main.vow.days == int(broken) + 1, "broken %s: and is won" % broken)
-		main.world_progress().day += 1
+		main.world_progress().day += Config.DAY_EVERY
 	# Another of the day's in place of the one whose fight is on: that fight is not the new one's.
 	_turn_to(main, DRY_AMBUSH)
 	_take_here(main, DRY_AMBUSH)
@@ -585,7 +591,7 @@ func _check_begun_before() -> void:
 	# The pack: hurt, short of one, or whole though after him already, as he takes it.
 	var tick: Array[Player] = [p]
 	for how: String in ["hurt", "short", "whole"]:
-		main.world_progress().day += 1
+		main.world_progress().day += Config.DAY_EVERY
 		var r: Roamers = _pack(main)
 		var days: int = main.vow.days
 		var lead: HereticSim = r.lead
@@ -635,7 +641,7 @@ func _check_open_bench() -> void:
 	if not _take(main, DRY_PACK):
 		_quit(main)
 		return
-	main.world_progress().day += 1  # the next day's is another
+	main.world_progress().day += Config.DAY_EVERY  # the next day's is another
 	var r: Roamers = _pack(main)
 	r.lead.has_target = true
 	main._watch_day_vow()
@@ -648,9 +654,9 @@ func _check_open_bench() -> void:
 	main._take_day(rows[0])
 	check(main.vow.taken.is_empty(), "nor does that row give another")
 	# A dawn over the open bench: yesterday's row brings up today's.
-	main.world_progress().day += 1
+	main.world_progress().day += Config.DAY_EVERY
 	rows = _day_rows(main)
-	main.world_progress().day += 1
+	main.world_progress().day += Config.DAY_EVERY
 	main.craft_row(main.hud.crafting.recipes.find(rows[0]))
 	var now: Array[Crafting.Recipe] = main.hud.crafting.recipes.filter(func(x: Crafting.Recipe) -> bool: return x.day)
 	check(main.vow.taken.is_empty() and now.size() == 1 and now[0] != rows[0], "yesterday's row pressed after the dawn: today's is there instead")
