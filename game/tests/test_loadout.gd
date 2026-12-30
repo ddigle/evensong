@@ -220,10 +220,12 @@ func _check_main() -> void:
 	panel.chest.slots[0] = some(&"stone_a", 1)
 	panel.chest.slots[1] = some(HEAL, 9, COMMON)
 	check(not main._fills_now() and panel.told(false) == NamesKo.hint("stow"), "stones to put away: the key does that")
+	check_eq(panel.told_colour(), UiText.INK, "and is said brightly")
 	main._chest_input(_action(&"drop"))
 	check(inv.slots[8] == null and inv.count_of(HEAL) == 0, "one press: the stones in, nothing out")
 	check(main._fills_now() and panel.told(true) == NamesKo.hint("fill") and UiText.width(NamesKo.hint("fill")) <= panel.told_room(), "and now the header says the other: '%s', %d of %d px" % [panel.told(true),
 		UiText.width(NamesKo.hint("fill")), panel.told_room()])
+	check_eq(panel.told_colour(true), UiText.GOLD, "in gold")
 	main._chest_input(_action(&"drop"))
 	check(inv.count_of(HEAL) == 0, "a second press on its heels: nothing yet")
 	main._stowed_ms = Time.get_ticks_msec() - Main.FILL_AFTER_MS
@@ -238,6 +240,7 @@ func _check_main() -> void:
 	inv.slots[9] = some(TORCH, 4)
 	main.chest_stow()
 	check(main.hud._note_texts.has(NamesKo.refusal(Loadout.WHY_HAS)), "all of it on him: said so (%s)" % main.hud._note_texts)
+	check_eq(panel.told_colour(), UiText.DIM, "nothing goes either way: the header is dim")
 	inv.slots[10] = some(&"planks", 4)
 	main.chest_stow()
 	check(main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_NOTHING_ALIKE)), "materials on him with no like there: that is what he meant")
