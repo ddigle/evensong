@@ -1,5 +1,5 @@
 extends SceneTree
-## The leader's three attacks as somebody who meets him for the first time sees them: is it seen that something comes, where it is dangerous, and when it lands?
+## The leader's three attacks (and with --boss2 the saint's) as somebody who meets him for the first time sees them: is it seen that something comes, where it is dangerous, and when it lands?
 ## One player with his first things stands where the blow would hit him, on each of the leader's four sides, and the picture is taken AT these ticks of the warning
 ## (it takes a person some 20 ticks to do what he sees, so of the swing's 36 the first two or three pictures are what he acts on), and once with the leader only standing there.
 ## The whole screen as it is, with what the HUD says. A line of list.txt per attack (--test-boss-attack); "swing": the player's own weapon is under way when it begins.
@@ -7,10 +7,12 @@ extends SceneTree
 ## "axes" is where on the picture one goes who goes 40 px east and 40 px south of the player; "signs" what DeepWarn draws on the ground, shape and fill.
 
 const AT: Dictionary[int, Array] = {BossSim.Attack.CLEAVE: [4, 11, 18, 26, 33], BossSim.Attack.VOLLEY: [4, 11, 21, 30, 39],
-	BossSim.Attack.BURN: [4, 11, 30, 44, 57]}
+	BossSim.Attack.BURN: [4, 11, 30, 44, 57], BossSim.Attack.SCATTER: [4, 13, 27, 39, 51], BossSim.Attack.CROSS: [4, 12, 24, 35, 45],
+	BossSim.Attack.SLAM: [4, 12, 24, 35, 45]}
 const SIDES: Dictionary[String, Vector2] = {"south": Vector2(0, 1), "east": Vector2(1, 0), "north": Vector2(0, -1), "west": Vector2(-1, 0)}
 ## How far from him the player stands (px).
-const FAR: Dictionary[int, float] = {BossSim.Attack.CLEAVE: 27.0, BossSim.Attack.VOLLEY: 64.0, BossSim.Attack.BURN: 52.0}
+const FAR: Dictionary[int, float] = {BossSim.Attack.CLEAVE: 27.0, BossSim.Attack.VOLLEY: 64.0, BossSim.Attack.BURN: 52.0,
+	BossSim.Attack.SCATTER: 60.0, BossSim.Attack.CROSS: 64.0, BossSim.Attack.SLAM: 32.0}
 
 ## Ticks from the player's click to the leader's beginning.
 const SWUNG: int = 5
@@ -38,8 +40,9 @@ func _go() -> void:
 		_log = FileAccess.open("%s/%s_%s.txt" % [OS.get_environment("OUT"), _of, kind], FileAccess.WRITE)
 	var p: Player = _main.player
 	await _film(f, p, attack, kind)
-	for name: String in _kept:
-		_kept[name].save_png("%s/%s.png" % [OS.get_environment("OUT"), name])
+	var names: Array = _kept.keys()
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int) -> void:
+		_kept[names[i]].save_png("%s/%s.png" % [OS.get_environment("OUT"), names[i]]), names.size()))
 	print("LEADER done")
 	quit()
 
@@ -78,6 +81,7 @@ static func _age(f: BossFight) -> int:
 func _stand(f: BossFight, p: Player, off: Vector2, ticks: int) -> void:
 	f.bolts.clear()
 	f.circles.clear()
+	f.beams.clear()
 	f.sim.state = BossSim.State.CHASE
 	for i: int in ticks:
 		_keep(f, p)
