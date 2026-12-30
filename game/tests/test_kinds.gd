@@ -514,6 +514,19 @@ func _check_flagellant() -> void:
 		h3.cooldown = 0
 		ticks(a3, still, 1)
 		check(h3.telegraphing(), "and crouches from there")
+	# So a whole fight against one who stands still: hardly ever on his very place between two charges.
+	var a5: Arena = kind_arena(d)
+	var stands: Array[Player] = [player(d, "paladin", C.feet(Vector2i(20, 10)))]
+	var h5: HereticSim = a5.spawn_heretic(stands[0].sim_position + Vector2(-90, 10), k)
+	var rests: int = 0
+	var over: int = 0
+	for t: int in 1200:
+		stands[0].vitals.hp = Config.PLAYER_HP_MAX
+		ticks(a5, stands, 1)
+		if h5.cooldown > 0:
+			rests += 1
+			over += int(h5.pos.distance_to(stands[0].sim_position) < 4.0)
+	check(stat(a5, "charge_hits") >= 5 and rests > 400 and over * 100 <= rests, "resting it is off his place (%d of %d ticks nearer than 4 px, %s)" % [over, rests, a5.stats])
 	# On his very place with a wall behind it, whichever way it looks: along the wall, out from under him.
 	for facing: int in RigData.Dir.values():
 		var a4: Arena = kind_arena(d)
