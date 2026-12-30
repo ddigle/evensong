@@ -311,6 +311,17 @@ func _check_hound() -> void:
 		for hc: HereticSim in ac.heretics:
 			came += 1 if hc.pos.distance_to(inside[0].sim_position) <= hc.num("charge_range_px") + 2.0 else 0
 	check_eq(came, 12, "into a corridor: the whole pack comes up to the player")
+	# Its side is in the wall there: it waits beside him, never on his very place.
+	var near: float = INF
+	for i: int in 3:
+		var an: Arena = K.kind_arena(dc)
+		var tight: Array[Player] = [player(dc, "paladin", C.feet(Vector2i(20, 9 + i % 2)))]
+		for k: int in 3:
+			an.spawn_heretic(tight[0].sim_position + Vector2(k * 2.0 - 2.0, 0.0), HereticSim.HOUND).cooldown = 100000
+		K.ticks(an, tight, 120)
+		for hn: HereticSim in an.heretics:
+			near = minf(near, hn.pos.distance_to(tight[0].sim_position))
+	check(near >= Config.HERETIC_REST_NEAR_PX, "in a corridor a waiting hound stands beside him (%.1f px)" % near)
 	# He stands flush with the corridor's south wall: who comes from the room is on his line within half a pixel, not caught on the corner.
 	var stuck: PackedStringArray = []
 	for kind: StringName in [HereticSim.KNIFE, HereticSim.HOUND, HereticSim.FLAGELLANT, HereticSim.BLOATED] as Array[StringName]:
