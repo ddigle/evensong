@@ -15,6 +15,7 @@ const BARE_BOTTOM: int = -31
 
 var text: String = ""
 var _full: String = ""  # the name as given (`text` is it cut)
+var _ink: Color = UiText.INK
 
 
 func _init() -> void:
@@ -25,12 +26,13 @@ func _init() -> void:
 	visible = false
 
 
-## Shows `name_text` (hidden when empty or not `near`), cut to MAX_W.
-func show_name(name_text: String, near: bool) -> void:
+## Shows `name_text` (hidden when empty or not `near`), cut to MAX_W; in another ink it is no name but the game's own word, and is whole.
+func show_name(name_text: String, near: bool, ink: Color = UiText.INK) -> void:
 	var on: bool = near and not name_text.is_empty()
-	if name_text != _full:
+	if name_text != _full or ink != _ink:
 		_full = name_text
-		text = NamesKo.cut_to(name_text, MAX_W)
+		_ink = ink
+		text = NamesKo.cut_to(name_text, MAX_W) if ink == UiText.INK else name_text
 		queue_redraw()
 	visible = on
 
@@ -65,4 +67,7 @@ func rest_on(marks: bool, altar: bool, prays: bool = false) -> void:
 
 
 func _draw() -> void:
-	UiText.draw(self, Vector2i(0, TOP_Y), text, UiText.INK, 1)
+	if _ink != UiText.INK:  # a word of the game's own lies on the notes' plate: whoever stands behind him is as bright as it
+		var w: int = UiText.width(text) + 2 * Hud.NOTE_PAD
+		draw_rect(Rect2(-w / 2, TOP_Y - 1, w, UiText.LINE + 1), Color(Hud.FILL, Hud.REFUSED_PLATE))
+	UiText.draw(self, Vector2i(0, TOP_Y), text, _ink, 1)

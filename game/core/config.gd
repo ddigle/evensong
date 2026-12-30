@@ -1775,8 +1775,6 @@ const VOWS: Dictionary[StringName, Dictionary] = {
 	&"short_night": {"boss": CALL_SAINT, "ticks": 100 * 60},
 	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 2},
 	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3}}
-## The vows a session has too (○ docs/design/gear-late.md): the host counts nobody's bottles yet (Player.bottles_used).
-const VOWS_IN_SESSION: Array[StringName] = [&"few_wounds", &"stepped_aside"]
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50
@@ -2093,6 +2091,9 @@ const RUNNER_HEARD_PX: float = 16.0 * TILE
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]
 const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
+## PROVISIONAL (docs/design/gear.md 9): one in so many of the first dungeon's elites leaves an iron ore too, as the second's leave silver. The fewest that keep
+## a sword's repairs under a quarter of what the fights there pay (a paladin of ordinary hand: 5.8 iron and 150 coins a hundred foes).
+const ELITE_IRON_ONE_IN: int = 5
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
 ## HERETIC_NIGHT_FACTOR times HERETIC_CAP_SURFACE and its spawn tries come HERETIC_NIGHT_FACTOR times as often; HERETIC_NIGHT_FREE_PCT percent of
 ## them are put down away from the ash zones: on any standable tile outside the light between HERETIC_SPAWN_MIN_PLAYER_PX and
