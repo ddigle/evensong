@@ -622,7 +622,7 @@ class Watch:
 			_served.clear()
 			var has: PackedStringArray = []
 			for row: Array in [["pilgrim", PilgrimRoad.comes(_day)], ["march", Procession.comes(seed_is, _day)], ["dance", Feast.on(seed_is, _day) and Feast.has_room(main.world.data)],
-					["lamps", LampEvening.awaits(main.world.data, _day)], ["mark", main.visit.mark != null], ["deer", DeerHerd.comes_on(_day)]]:
+					["lamps", LampEvening.awaits(main.world.data, _day)], ["mark", DayMark.asked(main.world.data, p) != null], ["deer", DeerHerd.comes_on(_day)]]:
 				var is_on: bool = row[1]
 				if is_on:
 					has.append(str(row[0]))
