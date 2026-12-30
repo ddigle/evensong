@@ -3,6 +3,8 @@ extends "film.gd"
 ## these the blow comes, the moment stands still, and is taken with each strength of the dark under the sign (warn.gdshader bare) and without the signs.
 ## With --fills instead: the same sign just begun, half full and about to land. In the ambush's room (no boss) it is the run and the flask, each alone, then three
 ## of them over one another, each as far on as SCENES says, and beside a lamp that a crystal colours.
+## With --over (a boss's room): the same three over one another and over the boss's own, under everybody's skills and once without; and what drawing them costs
+## (COST: the picture's time on the card and its draw calls, with the signs, with no dark under them, and without them).
 ## Pictures (the middle of the screen, AREA): OUT/faint_<fight>_<plain|skills|fire|ice|earth>_<ticks>_<bare in %|none>.png
 ## (with --fills <fight>_fills_<ticks>; the pack's, pack or pack2: run_<filled in %>, flask_<...>, three_<a|b|c>, three_a_<fire|ice>)
 ## Words: OUT/crowd_<class>_<fight>.txt, "FAINT <fight>_<case>_<ticks> <x>,<y>,<sign>,<1: filled by now> ...": places in each of the signs, in the pictures'
@@ -14,6 +16,7 @@ const AREA: Rect2i = Rect2i(360, 150, 1200, 760)
 const COLOURED: Dictionary[String, StringName] = {"fire": &"crystal_fire", "ice": &"crystal_ice", "earth": &"crystal_earth"}
 const LAMP_AT: Vector2 = Vector2(-26, 34)  ## from the middle of the fight (px): beside the local player
 const STEP: int = 4
+const LIT_AGE: int = 34  ## how long the danger has lasted when everybody's light is there (ticks)
 const FILLS: Array[float] = [0.15, 0.5, 0.93]
 ## The run and the two flasks, how far on each is (0..1 of its own warning).
 const SCENES: Dictionary[String, Vector3] = {"three_a": Vector3(0.93, 0.5, 0.15), "three_b": Vector3(0.1, 0.93, 0.6), "three_c": Vector3(0.5, 0.15, 0.93)}
@@ -47,6 +50,11 @@ func _round(round: String, middle: Vector2) -> void:
 			await process_frame
 	if _boss() == null:
 		await _pack(middle)
+		return
+	if OS.get_cmdline_user_args().has("--over"):
+		for name: String in SCENES:
+			await _coming("%s_%s_lit" % [_fight, name], middle, _three(name), true, true)
+		await _coming("%s_three_b" % _fight, middle, _three("three_b"), true)
 		return
 	if OS.get_cmdline_user_args().has("--fills"):
 		var full: int = _boss().circles[0].telegraph if _fight == "burn" else BossSim.strike_tick(_boss().test_attack)
@@ -88,15 +96,18 @@ static func _three(name: String) -> Array[Coming]:
 	return [_run(f.x), _flask(f.y), Coming.new(&"firebomb", Vector2(66, 54), Vector2(-20, 18), f.z)]
 
 
-## Each of `all` begins so long before the picture that it is then as far on as it says; till then it stands in its place.
-func _coming(name: String, middle: Vector2, all: Array[Coming]) -> void:
+## Each of `all` begins so long before the picture that it is then as far on as it says; till then it stands in its place. `boss`: his blow comes with them,
+## LIT_AGE ticks old in the picture; `lit`: under everybody's R and 3.
+func _coming(name: String, middle: Vector2, all: Array[Coming], boss: bool = false, lit: bool = false) -> void:
 	var a: Arena = _main.arenas[_main.current_map]
 	a.heretics.clear()
 	a.bombs.clear()
 	a.pools.clear()
 	a.splashes.clear()
 	for p: Player in _all:
-		p.teleport(_near(p, middle + (Vector2.ZERO if p == _all[0] else Vector2(-110, 40))))
+		p.teleport(_near(p, middle + (STANDS[p.class_id()] if boss else Vector2.ZERO if p == _all[0] else Vector2(-110, 40))))
+		if lit:
+			_ready_to_press(p)
 	var me: Vector2 = _all[0].sim_position
 	var last: int = 90  # till a lamp has its colour
 	for c: Coming in all:
@@ -121,8 +132,19 @@ func _coming(name: String, middle: Vector2, all: Array[Coming]) -> void:
 				a._start_attack(c.foe, me + c.at - c.spot)
 		await physics_frame
 		_keep()
+		if boss and age == last - LIT_AGE:
+			_danger(a)
+		if lit:
+			for p: Player in _all:
+				_press(p, age - last + LIT_AGE + DANGER_AT, a, middle)
 	await _take(name, a, [0, 75])
+	if boss:
+		await _cost(name)
 	a.heretics.clear()
+	_let_go()
+	for i: int in 200 if lit else 0:
+		await physics_frame
+		_keep()
 
 
 func _tidy(lamp: Vector2i) -> void:
@@ -152,18 +174,21 @@ func _danger(a: Arena) -> void:
 	super(a)
 
 
+func _ready_to_press(p: Player) -> void:
+	p.skills.choice = Skills.choices(p.class_id())[0]
+	p.skills.resource = 100
+	for slot: int in 4:
+		p.skills.start_cooldown(slot, 0)
+	_due[p] = [Skills.Slot.SIGNATURE, Skills.Slot.CHOICE] as Array[int]
+
+
 func _case(name: String, middle: Vector2, ages: PackedInt32Array, tries: PackedInt32Array) -> void:
 	var a: Arena = _main.arenas[_main.current_map]
 	for p: Player in _all:
 		p.teleport(_near(p, middle + STANDS[p.class_id()]))
-		p.skills.choice = Skills.choices(p.class_id())[0]
-		p.skills.resource = 100
-		for slot: int in 4:
-			p.skills.start_cooldown(slot, 0)
-		var due: Array[int] = []
-		if name == "skills":
-			due = [Skills.Slot.SIGNATURE, Skills.Slot.CHOICE]
-		_due[p] = due
+		_ready_to_press(p)
+		if name != "skills":
+			_due[p] = [] as Array[int]
 	for i: int in 100:  # what was there before is over, and a lamp has its colour
 		await physics_frame
 		_keep()
@@ -203,10 +228,36 @@ func _take(name: String, a: Arena, tries: PackedInt32Array) -> void:
 	_say("FAINT_AT %s lit %.2f image %s scale %s" % [name, look.get_shader_parameter(&"lit"), root.get_texture().get_size(), root.get_final_transform().get_scale()])
 	for t: int in tries:
 		look.set_shader_parameter(&"bare", t / 100.0)
+		if look.next_pass != null:
+			(look.next_pass as ShaderMaterial).set_shader_parameter(&"bare", t / 100.0)
 		await _still("faint_%s_%d" % [name, t])
 	signs_drawn.visible = false
 	await _still("faint_%s_none" % name)
 	signs_drawn.visible = true
+	paused = false
+
+
+func _cost(name: String) -> void:
+	if View3D.live.delve == null:
+		return
+	paused = true
+	var drawn: DeepWarn = View3D.live.delve.warn
+	var under: Material = drawn.material_override.next_pass
+	var view: RID = root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(view, true)
+	for how: String in ["whole", "no_dark", "none", "whole", "no_dark", "none"] as Array[String]:
+		drawn.visible = how != "none"
+		drawn.material_override.next_pass = under if how == "whole" else null
+		for i: int in 10:
+			await process_frame
+		var gpu: float = 0.0
+		for i: int in 60:
+			await process_frame
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(view) / 60.0
+		_say("COST %s %s signs=%d gpu=%.3f ms draws=%d" % [name, how, drawn.multimesh.visible_instance_count, gpu,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+	drawn.visible = true
+	drawn.material_override.next_pass = under
 	paused = false
 
 

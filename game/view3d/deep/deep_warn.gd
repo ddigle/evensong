@@ -23,6 +23,8 @@ const FLASH_SIZE: Vector2 = Vector2(0.16, 0.26)
 ## While the picture shown has these signs: HereticKindsView, BossFightView and SaintView leave theirs out.
 static var tells: bool = false
 
+var under: ShaderMaterial  ## the dark under all the signs, laid before their light
+
 
 func _init() -> void:
 	name = &"DeepWarn"
@@ -37,8 +39,11 @@ func _init() -> void:
 	multimesh.instance_count = MOST
 	multimesh.visible_instance_count = 0
 	var look: ShaderMaterial = DeepLook.material("warn")
-	look.render_priority = 2
+	look.render_priority = 3
 	material_override = look
+	under = DeepLook.material("warn_under")
+	under.render_priority = 2
+	look.next_pass = under
 
 
 ## The map's size (units): the signs are anywhere on it.
@@ -49,7 +54,8 @@ func setup(size: Vector2) -> void:
 ## `a`: the fight on the map shown (null: none); `me`: the feet of the player at this machine (INF: nobody); `lit`: whether the light of the skills'
 ## pictures lies about (CastFx.lit): the signs hide more of it than of the bare stones.
 func follow(a: Arena, me: Vector2, lit: float = 0.0) -> void:
-	(material_override as ShaderMaterial).set_shader_parameter(&"lit", lit)
+	for part: ShaderMaterial in [material_override, under] as Array[ShaderMaterial]:
+		part.set_shader_parameter(&"lit", lit)
 	var all: Array[DeepSign] = []
 	if a != null:
 		all = signs(a)

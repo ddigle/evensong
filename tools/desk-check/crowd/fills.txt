@@ -2,3 +2,5 @@ script|faint.gd|--class=paladin --test-ally=cleric --test-no-spawns --test-no-cr
 script|faint.gd|--class=paladin --test-ally=cleric --test-no-spawns --test-no-creatures --map=new --test-room=ambush2
 script|faint.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=cleave --fills
 script|faint.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=slam --fills
+script|faint.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=burn --over
+script|faint.gd|--class=paladin --test-ally=archer,cleric,miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --boss2=0,4 --test-boss-attack=slam --over
