@@ -599,6 +599,28 @@ func _check_crowd(main: Main, view: View3D) -> void:
 	view.set_process(true)
 
 
+## By night above ground his own faint light reaches farther with a torch in his hand, and stronger, with no other lamp; by day there is none of it.
+func _check_torch_held(main: Main, view: View3D) -> void:
+	var l: Lighting = view.world.lighting
+	var was: Array = [l.evening_on, l.daylight_shown, main.player.torch_glow]
+	var lamps: int = view.find_children("*", "OmniLight3D", true, false).size()
+	l.evening_on = true
+	for hour: float in [1.0, 0.0]:
+		l.daylight_shown = hour
+		var seen: Array[Vector2] = []
+		for held: float in [0.0, 1.0]:
+			main.player.torch_glow = held
+			view._process(0.0)
+			view._process(0.0)
+			seen.append(Vector2(view.near_lamp.omni_range, view.near_lamp.light_energy if view.near_lamp.visible else 0.0))
+		check(seen[1].x > seen[0].x * 1.2 and (seen[1].y > seen[0].y * 1.3 if hour > 0.0 else seen[1].y == 0.0), "hour %.0f: a torch in his hand (%s, bare %s)" % [hour, seen[1], seen[0]])
+	check(view.find_children("*", "OmniLight3D", true, false).size() <= lamps, "no lamp more")
+	l.evening_on = was[0]
+	l.daylight_shown = was[1]
+	main.player.torch_glow = was[2]
+	view._process(0.0)
+
+
 ## Every 3D light there is a lamp of the map (View3D's own, the town's, a wide dungeon's) or one of DEEDS: a new one that is neither would not count.
 func _check_grouped(view: View3D) -> void:
 	var lost: PackedStringArray = []
@@ -1801,6 +1823,7 @@ func _check_game() -> void:
 	await await_frames(2)
 	check(View3D.live == view, "on again")
 	_check_grouped(view)
+	_check_torch_held(main, view)
 	view._calm_folk()
 	check(view._deeds.is_empty() and _calm_of(view.cards._of[main.player]) == 1.0 and view.light_on(main.player.position).x < 1.0,
 		"by day above ground nothing of him is taken (%s)" % view.light_on(main.player.position))

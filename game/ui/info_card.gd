@@ -463,9 +463,7 @@ static func of_bare(part: StringName, inv: Inventory) -> Content:
 	var c: Content = Content.new(NamesKo.PARTS[part] + " 칸")
 	c.line(NamesKo.PART_EMPTY)
 	var has: bool = inv.slots.any(func(s: ItemStack) -> bool: return s != null and Gear.part_of(s.id) == Gear.PARTS.find(part))
-	c.line(NamesKo.PART_WEAR if has else NamesKo.PART_MAKE, keys(has))
-	if has:
-		c.line(NamesKo.WEAR_FROM_BAG + " " + NamesKo.hint("wear"), keys())
+	c.line(NamesKo.part_wear(part) if has else NamesKo.part_make(part), keys(has))
 	return c
 
 
@@ -625,7 +623,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		_fit(c, BESIDE_MAX_H, [rest])
 	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
 	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
-	# the saint's relic: where it comes from.
+	# the saint's relic: where it comes from. Not a build piece's: what it takes to put up and how to take it down were read as said of this window.
 	# What is short is red already: where it is to be had instead, unless that is too long for what stands there.
 	var short: String = NamesKo.refusal(why, "recipe")
 	var from: String = ""
@@ -637,7 +635,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.reword(says, short)
 	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and not r.sets_fight():
-		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) else NamesKo.item_note(r.output), UiText.DIM]]
+		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) or Building.PIECES.has(r.output) else NamesKo.item_note(r.output), UiText.DIM]]
 	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	if not extras.is_empty():

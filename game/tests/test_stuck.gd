@@ -17,6 +17,7 @@ var _none: Array[Player] = []
 func run() -> Array[String]:
 	_check_walls()
 	_check_ground()
+	_check_standing()
 	_check_not()
 	_check_foes()
 	_check_many()
@@ -98,9 +99,35 @@ func _check_ground() -> void:
 		var s: Stuck3D.Arrow = _s.arrows[0]
 		check(s.at.distance_to(Combat.body_point(_p.sim_position)) > Combat.attack_for(&"bow").reach, "%s: where its way was over" % way)
 		_s.follow(_a, null, Stuck3D.FALLS)
-		var column: int = roundi(_s.arrows[0].look.r)
+		var column: int = roundi(_s.arrows[0].look.r - Stuck3D.STANDS)
+		check(column >= 0 and column < ShotArt.DIRS and column == posmod(roundi(Stuck3D.lies(s, 1.0) / TAU * ShotArt.DIRS), ShotArt.DIRS), "%s: with the ground's picture, that it fell to (%d)" % [way, column])
 		check(sin(TAU * column / ShotArt.DIRS) > 0.5, "%s: it points down (column %d)" % [way, column])
 		check(signf(roundf(way.x)) * cos(TAU * column / ShotArt.DIRS) >= -0.01 and (absf(way.x) < 0.1 or cos(TAU * column / ShotArt.DIRS) * way.x > 0.0), "%s: and on the way it came" % way)
+
+
+## Its own picture for the ground, whichever way it points: whole within its cell, on the slope its fall ends at, never upright.
+func _check_standing() -> void:
+	var im: Image = Stuck3D.standing().get_image()
+	var side: int = int(Stuck3D.SIDE)
+	for k: int in ShotArt.DIRS:
+		var points: Vector2 = Stuck3D._leans(Vector2.from_angle(TAU * k / ShotArt.DIRS))
+		var foot: Vector2i = Vector2i.ONE * (side / 2) + Vector2i((Vector2.from_angle(TAU * k / ShotArt.DIRS) * Stuck3D.BACK).round())
+		var up: Vector2i = foot - Vector2i((points / maxf(absf(points.x), absf(points.y)) * 6.0).round())
+		check(absf(points.x) > 0.4 and Stuck3D._leans(points).is_equal_approx(points), "column %d: it leans, and by as much when asked again" % k)
+		for row: int in 2:
+			var feathers: int = 0
+			var cut: bool = false
+			for y: int in side:
+				for x: int in side:
+					var c: Color = im.get_pixel(k * side + x, row * side + y)
+					if c.a < 1.0:
+						continue
+					cut = cut or mini(x, y) == 0 or maxi(x, y) == side - 1
+					if c in (Stuck3D.FEATHERS_FOE if row == 1 else Stuck3D.FEATHERS):
+						feathers += 1
+			check(not cut and feathers == 12, "column %d, row %d: three pairs of barbs, whole in its cell (%d)" % [k, row, feathers])
+			for at: Vector2i in [foot, up] as Array[Vector2i]:
+				check(im.get_pixel(k * side + at.x, row * side + at.y).is_equal_approx(Stuck3D.WOOD[0]), "column %d, row %d: its shaft at %s" % [k, row, at])
 
 
 ## What it hit has it no more, nor what no arrow stands in; a bolt of light leaves nothing.
@@ -142,6 +169,11 @@ func _check_foes() -> void:
 	if check(_s.arrows.size() == 1 and _s.arrows[0].foes, "a crossbow's bolt stays in the wall too (%s)" % b.stopped_by):
 		var its: Color = _s.arrows[0].look
 		check(its.r == Stuck3D.ENEMY and its.b == Stuck3D.FOES and Stuck3D.FOES < Stuck3D.MINE and Stuck3D.MINE < 1.0, "darker than the player's, and both than what flies")
+	_setup()
+	_s.ended(_p.sim_position, Vector2.DOWN, "spent", true)
+	_s.follow(_a, null, Stuck3D.FALLS)
+	if check(_s.arrows.size() == 1, "and in the ground"):
+		check(roundi(_s.arrows[0].look.r - Stuck3D.STANDS) / ShotArt.DIRS == 1, "with the red feathers")
 
 
 func _check_many() -> void:

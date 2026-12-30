@@ -253,8 +253,12 @@ func _check_words() -> void:
 	# playtest2 base-4: every build piece's card says what it costs outside the light (Building.cost_at takes it for each of them).
 	for piece: StringName in Building.PIECES:
 		var flat: bool = piece == Building.LANTERN and Config.LANTERN_COST_FLAT  # R82 (p2-base-q3): the lantern's is 1 everywhere
-		check(NamesKo.item_note(piece).contains("제단 빛 밖에서도 1개" if flat else "제단 빛 밖에서는 %d개가 듭니다" % Config.BUILD_COST_OUTSIDE_LIGHT),
+		var note: String = NamesKo.item_note(piece)
+		check(note.contains("제단 빛 밖에서도 1개") if flat else note.contains("제단 빛 밖에 ") and note.contains(" %d개가 듭니다" % Config.BUILD_COST_OUTSIDE_LIGHT),  # of putting it up, not of making it
 			"%s's card says the cost outside the light: %s" % [piece, NamesKo.item_note(piece)])
+		for r: Crafting.Recipe in Crafting.recipes():
+			if r.output == piece:
+				check(not InfoCard.of_recipe(r, "paladin", Inventory.new(), null).says(note), "%s: not where it is made, beside what making it takes" % piece)
 	check(NamesKo.item_note(&"stone_wall").ends_with("%s: %s" % [GameSettings.action_label(&"demolish"), labels[&"demolish"]])
 		and NamesKo.refusal(Building.WHY_NOT_BUILT).begins_with(labels[&"demolish"]), "the key that takes a piece down")
 	var wood: Crafting.Ingredient = Crafting.Ingredient.new(&"planks", 1)

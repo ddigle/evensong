@@ -13,8 +13,9 @@ func run() -> Array[String]:
 	_check_sheet()
 	for number: int in BuriedRoom.RELICS.values():
 		check(DeepFloor.RELICS.has(number), "picture %d of the buried room is something here" % number)
+	_check_last_dug()
 	if not DeepLook.is_there():
-		check(true, "no art here: nothing of it is asked")
+		check(true, "no art here: nothing else of it is asked")
 		return failures
 	_check_files()
 	for map: int in MAPS:
@@ -383,6 +384,14 @@ func _check_own(main: Main, view: View3D, map: int) -> void:
 	TorchLight.set_body_light(me.body_light, true)
 	burn.call()
 	check(lamps.own.omni_range > DeepLamps.OWN_REACH * 1.5, "map %d: a fire armour's reaches farther (%.1f)" % [map, lamps.own.omni_range])
+	var fire: float = lamps.own.omni_range
+	TorchLight.set_body_light(me.body_light, false, 1.0)
+	burn.call()
+	var held: float = lamps.own.omni_range
+	check(held > DeepLamps.OWN_REACH * 1.3 and held < fire and held < DeepLamps.REACHES.y, "map %d: a torch's in his hand less far, and less than one on the ground (%.1f, %.1f, %.1f)" % [map, held, fire, DeepLamps.REACHES.y])
+	TorchLight.set_body_light(me.body_light, false, 0.5)
+	burn.call()
+	check(lamps.own.omni_range > DeepLamps.OWN_REACH * 1.1 and lamps.own.omni_range < held * 0.9, "map %d: half up, half the way (%.1f)" % [map, lamps.own.omni_range])
 	TorchLight.set_body_light(me.body_light, false)
 	me.body_light.enabled = false
 	burn.call()
@@ -463,6 +472,27 @@ func _check_buried() -> void:
 		d.set_value(layer, pot, 0)
 		_dig(work)
 		check(_lying(work).has(pot) and _points(work, 1) == _points(again, 1), "and there again without it")
+
+
+## Whichever of its rock goes last, all that lies there shows: by the plan alone, which needs no art.
+func _check_last_dug() -> void:
+	for s: int in [1, 2] as Array[int]:
+		var made: WorldData = _dungeon(Config.MAP_DUNGEON, s)
+		var at: Rect2i = BuriedRoom.site(made)
+		if not check(at.has_area(), "setup: seed %d has the room" % s):
+			continue
+		var relics: Dictionary[Vector2i, int] = BuriedRoom.relics(made)
+		for last: Vector2i in BuriedRoom.cells(at):
+			var d: WorldData = _dungeon(Config.MAP_DUNGEON, s)
+			var plan: DeepPlan = DeepPlan.new(d, null, DeepPlan.Buried.of(d))
+			for go: bool in [false, true] as Array[bool]:
+				for c: Vector2i in BuriedRoom.cells(at):
+					if (c == last) == go:
+						d.set_value(WorldData.Layer.WALL, c, 0)
+				for c: Vector2i in plan.changed():
+					plan.take(c)
+				plan.opened()
+			check(relics.keys().all(func(c: Vector2i) -> bool: return plan.lies(c.x, c.y) == relics[c]), "seed %d: all of it with %s dug last" % [s, last])
 
 
 static func _dig(w: DeepWork) -> void:

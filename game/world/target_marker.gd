@@ -6,10 +6,11 @@ extends Node2D
 ## lines). Main puts it between the ground and the y-sorted entities, so characters cover it.
 ## Shown while the player aims and the tile is on the map (IMPL); while a body action plays it marks
 ## the action's tile (Player.action_cell), which the mouse no longer moves.
-## A torch to be thrown (TorchThrow): the tile it goes to, with a dot in its middle; where it may not go, all of it in the build ghost's red.
+## A torch to be thrown (TorchThrow): the tile it goes to, with a dot in its middle; where it may not go, all of it red (REFUSED).
 
 const GOLD: Color = Color8(0xf4, 0xc9, 0x5d)   # brief §4 faith
 const EDGE: Color = Color8(0x1a, 0x17, 0x14)   # brief §4 base (ash black)
+const REFUSED: Color = Color8(0xc8, 0x46, 0x34)  ## lighter than BuildGhost.RED: thin lines of that are lost on a dungeon's dark brick
 ## Bracket arm length in px (corner pixel included).
 const ARM: int = 4
 enum Look { AIM, THROW, REFUSED }
@@ -91,4 +92,4 @@ func _draw() -> void:
 
 
 static func color_of(p_look: Look) -> Color:
-	return BuildGhost.RED if p_look == Look.REFUSED else GOLD
+	return REFUSED if p_look == Look.REFUSED else GOLD

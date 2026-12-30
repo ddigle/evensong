@@ -54,7 +54,7 @@ const OUT_SEC: float = 0.3  ## IMPL: how long one takes to come up and to die do
 var lamps: Array[Lamp] = []
 var others: Array[Lamp] = []
 var own: OmniLight3D
-var own_wide: float = 1.0  ## a fire armour's reaches so much farther (TorchLight.set_body_light)
+var own_wide: float = 1.0  ## a fire armour's or a torch's in his hand reaches so much farther (TorchLight.set_body_light)
 var own_on: bool = true  ## the dead carry none
 var _own_much: float = 1.0
 var shining: int = 0

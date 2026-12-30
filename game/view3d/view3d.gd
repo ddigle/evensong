@@ -21,6 +21,9 @@ const HALO_BEFORE: float = 0.6
 const LAMP_WAVE: float = 40.0
 const LAMP_UP_PX: float = 14.0
 const LAMP_GAIN: float = 2.6
+## near_lamp's reach, and with a torch in his hand (one on the ground: 7.1); how much stronger it is then. PROVISIONAL.
+const NEAR_REACH: Vector2 = Vector2(5.0, 6.6)
+const NEAR_HELD: float = 1.8
 const LAMP_COLOUR: Color = Color(1.0, 0.72, 0.4)
 const ZONE_GAIN: float = 0.62
 const POND_RIM: float = 2.0
@@ -1116,12 +1119,16 @@ func _build_lights() -> void:
 	altar_lamp.shadow_enabled = true
 	altar_lamp.shadow_blur = 1.4
 	altar_lamp.shadow_caster_mask = 1 | CARRIER  # not the altar's own (Solids3D puts it on layer 2)
-	near_lamp = _omni(5.0, Color(1.0, 0.85, 0.66))
+	near_lamp = _omni(NEAR_REACH.x, Color(1.0, 0.85, 0.66))
 	if cave != null:
 		sun.visible = false
 		sun.shadow_enabled = false
 	if delve != null:
 		delve.look.air_into(env, sun)
+
+
+static func near_energy(hour: float) -> float:
+	return maxf(hour - 0.3, 0.0) * 1.1
 
 
 func _omni(reach: float, c: Color) -> OmniLight3D:
@@ -1362,6 +1369,10 @@ func _follow(delta: float) -> void:
 		_leaves.visible = town == null or not town.has_in_it(foot)
 	_flies.position = foot + Vector3(0, 0.9, 0)
 	_light(delta)
+	if cave == null:  # below, his own light is the wider one (Player.body_light)
+		var held: float = (cards.hero as Player).torch_glow
+		near_lamp.omni_range = lerpf(NEAR_REACH.x, NEAR_REACH.y, held)
+		near_lamp.light_energy = near_energy(_hour) * lerpf(1.0, NEAR_HELD, held)
 	if wild != null:
 		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta, look.corners(view_px))
 	if star != null:
@@ -1706,7 +1717,7 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 	lift = 1.0
 	_mist = 0.0  # below ground too, whatever the hour was above
 	near_lamp.visible = v > 0.3
-	near_lamp.light_energy = maxf(v - 0.3, 0.0) * 1.1
+	near_lamp.light_energy = near_energy(v)
 	RenderingServer.global_shader_parameter_set(&"clouds", 0.0 if cave != null or town != null else lerpf(CLOUDS, 0.0, minf(v * 1.6, 1.0)))
 	if delve != null:
 		RenderingServer.global_shader_parameter_set(&"shine", DeepLook.SHINE)
