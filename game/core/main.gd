@@ -4058,6 +4058,7 @@ func _note_loaded_bag() -> void:
 		hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
 		_fell_map = _bag_map
 		_fell_cell = _bag_cell
+		_fell_looked = -ERRAND_LOOK_TICKS
 		_fell_ores = FELL_ORES.duplicate()  # what is in it is seen when it is asked (_fell_with): a loaded world is this machine's own
 	_bag_map = -1
 
@@ -4122,10 +4123,11 @@ func _update_next_step() -> void:
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
+	_sent_down = errand != null and errand.goes
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
 	else:
-		hud.show_next_step(step[1], step[0], errand.hint() if errand != null else "")
+		hud.show_next_step(step[1], step[0], _errand_hint(errand) if errand != null else "")
 
 
 ## Whether another player of this game is the miner, whoever sees him.
@@ -4289,13 +4291,15 @@ static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[Strin
 	match tier1_stage(inv, progress, met, relic_stored, gone):
 		Tier1.ANVIL:
 			var line: String = station_step(Crafting.ANVIL, inv, miner, stores, digger, errand)
-			if errand == null or not errand.must_wait():
+			var ahead: bool = errand != null and not progress.boss_defeated and inv.count_of(Config.BOSS_RELIC) == 0 and not relic_stored
+			if not ahead or not (errand.must_wait() or errand.sent and not errand.up):
 				return PackedStringArray(["", line])
-			if weapon.is_empty():
+			if weapon.is_empty() or errand.sent and not errand.up:  # once down there for him he is not called back when the iron is
+				errand.goes = true
 				return PackedStringArray(["", leader_step(inv, there, errand)])
 			var ore: StringName = errand.wants
 			errand.ask(weapon, false)  # the merchant's needs no anvil: he has minutes to wait for the iron
-			if not errand.must_wait():
+			if not errand.wants.is_empty() and not errand.must_wait():
 				return PackedStringArray(["", NamesKo.next_weapon(weapon, true)])
 			errand.ask(ore, false)
 			return PackedStringArray(["", line])
@@ -4447,7 +4451,8 @@ static func station_step(what: StringName, inv: Inventory, miner: bool, stores: 
 ## machine knows them now (_errand); and where the first dungeon is, for the line itself.
 class Errand:
 	extends RefCounted
-	## In the bag; and what the merchant gives today for the fields' things in it (sells_for), for a tree's logs (0: no axe) and for one herb.
+	## In the bag; and what the merchant gives today for the fields' things in it (sells_for), for a tree's logs (0: no axe) and for one herb. Those
+	## four and `back_in` are looked up for the row alone (Main._errand_hint).
 	var money: int = 0
 	var goods: int = 0
 	var tree: int = 0
@@ -4463,9 +4468,12 @@ class Errand:
 	## What the line asks for that the merchant has (&"": nothing of his), and whether it can be done without him or without it.
 	var wants: StringName = &""
 	var others: bool = false
+	## The leader before the anvil, while its iron is out: he was sent before (`sent`), and is now (`goes`).
+	var sent: bool = false
+	var goes: bool = false
 
 	func ask(id: StringName, p_others: bool) -> void:
-		wants = id
+		wants = id if Shop.offer_of(id) != null else &""
 		others = p_others
 
 	func sold_out() -> bool:
@@ -4511,28 +4519,65 @@ var _way_in: Rect2i = Rect2i()
 var _way_in_of: WorldData = null
 
 
+## IMPL: what is in the bags, his own and the one he dropped, is looked through so often for the row (this runs every tick).
+const ERRAND_LOOK_TICKS: int = 30
+var _sent_down: bool = false
+var _fell_said: Dictionary[StringName, String] = {}
+var _fell_looked: int = -ERRAND_LOOK_TICKS
+var _fell_from: int = -1
+var _worth: Vector3i = Vector3i.ZERO
+var _worth_with: int = -1
+var _worth_looked: int = -ERRAND_LOOK_TICKS
+
+
 func _errand() -> Errand:
 	var e: Errand = Errand.new()
-	var inv: Inventory = player.inventory
-	var guest: bool = _in_session() and net.role == NetSession.Role.CLIENT
 	e.up = player.data.map_id == Config.MAP_SURFACE
-	e.money = Shop.money_in(inv)
-	e.goods = sells_for(inv, sale_day())
-	if Shop.still_buys(&"log", sale_day()) > 0 and range(inv.size()).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == Forest.AXE):
-		e.tree = Config.TREE_LOGS * Shop.pays_for(&"log")
-	if Shop.still_buys(&"wild_healing", sale_day()) > 0:
-		e.herb = Shop.pays_for(&"wild_healing")
-	e.shop = world_shop() if e.up or not guest else null  # a guest down there does not hear of the surface's trade
-	if e.shop != null and not guest:
-		var ticks: int = e.shop.back_in(world_collection())
-		e.back_in = ceili(ticks / (60.0 * Config.NET_TICK_RATE)) if ticks >= 0 else -1
+	e.sent = _sent_down
+	e.shop = world_shop()  # a guest down there: as it was when he left
 	if e.up:
 		e.way = _way_down()
-	for ore: StringName in FELL_ORES:
-		if _fell_with(ore, guest):
-			var side: String = e.way + " " if not e.way.is_empty() and _fell_map == Config.MAP_DUNGEON else ""
-			e.fell[ore] = side + bag_place(player.sim_position, player.data.map_id, _fell_map, _fell_cell)
+	if _fell_ores.is_empty():
+		_fell_looked = -ERRAND_LOOK_TICKS
+		return e
+	if _ticks_run - _fell_looked >= ERRAND_LOOK_TICKS or _fell_from != player.data.map_id:
+		_fell_looked = _ticks_run
+		_fell_from = player.data.map_id
+		_fell_said = {}
+		for ore: StringName in FELL_ORES:
+			if _fell_with(ore, _guest()):
+				var side: String = e.way + " " if not e.way.is_empty() and _fell_map == Config.MAP_DUNGEON else ""
+				_fell_said[ore] = side + bag_place(player.sim_position, player.data.map_id, _fell_map, _fell_cell)
+	e.fell = _fell_said
 	return e
+
+
+func _guest() -> bool:
+	return _in_session() and net.role == NetSession.Role.CLIENT
+
+
+## The row under the line for `e`, after the line has asked: the money and what would bring more, or when the stock is back.
+func _errand_hint(e: Errand) -> String:
+	if e.wants.is_empty():
+		return ""
+	if e.sold_out():
+		if e.must_wait() and not _guest():
+			var ticks: int = e.shop.back_in(world_collection())
+			e.back_in = ceili(ticks / (60.0 * Config.NET_TICK_RATE)) if ticks >= 0 else -1
+	elif e.up:
+		var inv: Inventory = player.inventory
+		e.money = Shop.money_in(inv)
+		if e.money < Shop.price_of(e.wants):
+			if _ticks_run - _worth_looked >= ERRAND_LOOK_TICKS or _worth_with != e.money:
+				_worth_looked = _ticks_run
+				_worth_with = e.money
+				_worth = Vector3i(sells_for(inv, sale_day()), 0, mini(Shop.pays_for(&"wild_healing"), Shop.still_buys(&"wild_healing", sale_day())))
+				if range(inv.size()).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == Forest.AXE):
+					_worth.y = mini(Config.TREE_LOGS * Shop.pays_for(&"log"), Shop.still_buys(&"log", sale_day()))
+			e.goods = _worth.x
+			e.tree = _worth.y
+			e.herb = _worth.z
+	return e.hint()
 
 
 ## On which side of the player the first dungeon's way in lies ("": on his screen, or there is none).
@@ -4556,6 +4601,7 @@ func _mind_bag() -> void:
 	if not gone.is_empty():
 		_fell_map = _bag_map
 		_fell_cell = _bag_cell
+		_fell_looked = -ERRAND_LOOK_TICKS
 		_fell_ores = gone
 
 

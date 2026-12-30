@@ -288,7 +288,7 @@ func _check_hints() -> void:
 	e.back_in = 7
 	check(e.must_wait() and e.hint() == NamesKo.hint_back_in(7) and e.hint().contains("7분 뒤"), "sold out: when it comes back (%s)" % e.hint())
 	e.back_in = -1
-	check(e.hint().contains(NamesKo.HINT_BACK_SOON), "a guest: soon (%s)" % e.hint())
+	check(e.hint().contains(NamesKo.HINT_BACK_LATER), "a guest: later (%s)" % e.hint())
 	e.ask(&"ore_iron", true)
 	check(not e.must_wait() and e.hint() == NamesKo.HINT_OUT, "someone digs it: his are gone")
 	e.fell[&"ore_iron"] = NamesKo.bag_where(5, 134, Config.MAP_SURFACE)
@@ -300,6 +300,8 @@ func _check_hints() -> void:
 	e.money = 99
 	e.ask(&"potion_healing", true)
 	check_eq(e.hint(), NamesKo.HINT_POTIONS_OUT, "no potions left: go without")
+	e.ask(&"dagger_t1", true)
+	check(e.wants.is_empty() and e.hint().is_empty(), "the thief's blades he never had: not sold out")
 	var widest: Array[String] = [NamesKo.HINT_POTIONS_OUT, NamesKo.HINT_OUT, NamesKo.hint_back_in(10), NamesKo.hint_back_in(-1),
 		NamesKo.HINT_FELL.format({"where": "북서쪽 " + NamesKo.bag_where(-1, 0, Config.MAP_DUNGEON)}), NamesKo.HINT_FELL.format({"where": NamesKo.bag_where(5, 134, 0)})]
 	for id: StringName in [&"ore_iron", &"armor_t1"] as Array[StringName]:
@@ -361,7 +363,25 @@ func _check_sold_out() -> void:
 	check_eq([goal.call(&"bow_t1", true, e), e.wants], [NamesKo.next_anvil(0, 2), &"ore_iron"], "someone digs: no waiting")
 	e.shop.stock[&"bow_t1"] = 0
 	check_eq([goal.call(&"bow_t1", false, e), e.hint()], [NamesKo.next_anvil(0, 2, false, false), NamesKo.hint_back_in(4)], "his bow sold too: when")
+	# Him dead, or his relic already had: nobody is sent to him.
+	e.sent = true
+	e.goes = false
+	fresh.boss_defeated = true
+	check_eq([goal.call(&"", false, e), e.hint(), e.goes], [NamesKo.next_anvil(0, 2, false, false), NamesKo.hint_back_in(4), false], "the leader dead: the anvil, and when")
+	e.up = false
+	check_eq(goal.call(&"", false, e), NamesKo.next_anvil(0, 2, false, false), "down there too")
+	fresh.boss_defeated = false
+	inv.add(Config.BOSS_RELIC, 1)
+	check_eq(goal.call(&"", false, e), NamesKo.next_anvil(0, 2, false, false), "his relic in the bag")
+	inv.remove(inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == Config.BOSS_RELIC), 1)
+	check_eq(Main.tier1_step(inv, fresh, bench, false, false, true, [] as Array[StringName], none, false, &"", false, e)[1], NamesKo.next_anvil(0, 2, false, false), "or in a chest")
+	# Sent down for him, the iron comes back: he goes on till he is up again.
 	e.shop.stock[&"ore_iron"] = 1
+	check_eq([goal.call(&"", false, e), e.goes], [NamesKo.next_leader(Main.LEADER_POTIONS), true], "down there for him: him still")
+	e.sent = false
+	check_eq(goal.call(&"", false, e), NamesKo.next_anvil(0, 2, false, false), "down there for something else: the anvil")
+	e.sent = true
+	e.up = true
 	check_eq([goal.call(&"bow_t1", false, e), e.wants], [NamesKo.next_anvil(0, 2, false, false), &"ore_iron"], "the iron is back: the anvil")
 	# The relic bench's copper, for who has no pickaxe.
 	e.shop.stock[&"ore_copper"] = 0
@@ -623,6 +643,7 @@ func _check_live_hint(main: Main) -> void:
 	var shop: Shop = main.world_shop()
 	var stood: Vector2 = p.sim_position
 	check(shop != null, "setup: a merchant")
+	var had: Array[ItemStack] = _copied(bag)
 	bag.add(ItemDB.MONEY, 12)
 	PM.step_main(main, 1)
 	check_eq(hud.next_hint, NamesKo.HINT_BUY.format({"price": 10, "money": 12}), "iron, and the money for it")
@@ -634,25 +655,50 @@ func _check_live_hint(main: Main) -> void:
 		p.sim_position = way_in + off * Config.TILE
 		check_eq(main._way_down(), row[1], "the way in from %s" % off)
 	p.sim_position = stood
-	# He falls with four, two of which stay in the bag he drops, and the merchant has none.
-	bag.add(&"ore_iron", 4)
-	main._update_next_step()
-	main._bag_map = Config.MAP_SURFACE
-	main._bag_cell = Aim.feet_cell(stood) + Vector2i(-9, 0)
-	bag.remove(bag.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"ore_iron"), 3)
+	# He dies with two, one of which goes with the bag he drops, and the merchant has none.
 	var ground: WorldData = main.world.data
-	var drop: WorldData.Drop = WorldData.Drop.new(ground.new_drop_id(), &"ore_iron", 3, ItemDB.Grade.COMMON, main._bag_cell * Config.TILE + Vector2i(8, 8))
-	ground.drops[drop.id] = drop
-	main._update_next_step()  # up again, his bag not yet spoken of: what he held before is still in mind
-	main._mind_bag()
-	main._bag_map = -1
+	bag.add(&"ore_iron", 2)
+	PM.step_main(main, 1)
 	shop.stock[&"ore_iron"] = 0
 	ground.chests.clear()
+	p.take_hit(Config.PLAYER_HP_MAX * 2)
+	tick_player(main, p, Config.GIVE_UP_HOLD_TICKS, true)
+	var spot: Vector2i = main._bag_cell
+	main._update_next_step()  # dead: what he held before is still in mind
+	tick_player(main, p, Config.RESPAWN_TICKS)
+	check(p.vitals.alive() and bag.count_of(&"ore_iron") == 1 and main._bag_map == -1, "setup: up again, one of the two gone")
 	PM.step_main(main, Main.STATIONS_LOOK_TICKS)
-	check_eq([hud.next_step[1], hud.next_hint], [NamesKo.next_anvil(1, 2, false, false), NamesKo.HINT_FELL.format({"where": "서쪽 9칸"})], "sold out: the bag")
-	ground.drops.erase(drop.id)
-	PM.step_main(main, 1)
+	var there: Callable = func() -> String:
+		return NamesKo.HINT_FELL.format({"where": Main.bag_place(p.sim_position, Config.MAP_SURFACE, Config.MAP_SURFACE, spot)})
+	check_eq([hud.next_step[1], hud.next_hint], [NamesKo.next_anvil(1, 2, false, false), there.call()], "sold out: the bag")
+	# In a session the respawn is seen by his life alone (_watch_respawn); a loaded character's bag is asked about once.
+	var forget: Callable = func() -> void:
+		main._fell_ores = []
+		main._fell_map = -1
+		main._bag_map = Config.MAP_SURFACE
+		main._bag_cell = spot
+		main._update_next_step()
+	forget.call()
+	check(not hud.next_hint.contains("가방에"), "setup: forgotten (%s)" % hud.next_hint)
+	main._ores_held[&"ore_iron"] = 2
+	main._life_seen = Vitals.Life.DEAD
+	main._watch_respawn()
+	main._update_next_step()
+	check_eq([main._fell_ores, hud.next_hint], [[&"ore_iron"] as Array[StringName], there.call()], "in a session: the bag")
+	forget.call()
+	main._bag_note_due = true
+	main._note_loaded_bag()
+	main._update_next_step()
+	check_eq(hud.next_hint, there.call(), "loaded with a bag lying there")
+	for id: int in ground.drops.keys():
+		if ground.drops[id].pos / Config.TILE == spot:
+			ground.drops.erase(id)
+	ground.put_placeable(Rect2i(spot, Vector2i.ONE), WorldData.PLACEABLE_NONE)
+	PM.step_main(main, Main.ERRAND_LOOK_TICKS + 1)
 	check(main._fell_ores.is_empty() and not hud.next_hint.contains("가방에"), "taken: no more word of it (%s, %s)" % [hud.next_step, hud.next_hint])
+	bag.slots = had
+	had = _copied(bag)
+	_check_sent_down(main)
 	# A guest sees only his own map: of a bag in the dungeon he believes what he knew, and down there he does not hear of the merchant's stock.
 	main._fell_map = Config.MAP_DUNGEON
 	main._fell_ores = [&"ore_iron"]
@@ -661,14 +707,81 @@ func _check_live_hint(main: Main) -> void:
 	main._fell_ores = [&"ore_iron"]
 	var told: Main.Errand = main._errand()
 	check(told.fell.has(&"ore_iron"), "a guest's errand has the bag down there")
-	check(told.back_in == -1 and told.shop == shop and not told.way.is_empty() == not main._way_down().is_empty(), "a guest: his stock, not when it comes back")
+	check(told.shop == shop and not told.way.is_empty() == not main._way_down().is_empty(), "his merchant and his way")
 	main.net.role = NetSession.Role.OFFLINE
-	check_eq(main._errand().back_in, ceili(shop.back_in(main.world_collection()) / 3600.0), "alone: in so many minutes")
+	main._fell_ores = []
 	shop.refill()
+	# What the merchant still pays for logs today, when that is less than a tree's.
+	var short: Main.Errand = Main.Errand.new()
+	short.shop = shop
+	short.ask(&"ore_iron", false)
 	for i: int in bag.size():
-		if bag.stack_at(i) != null and bag.stack_at(i).id in [&"ore_iron", ItemDB.MONEY]:
+		if bag.stack_at(i) != null and (bag.stack_at(i).id == &"log" or bag.stack_at(i).def().kind == ItemDB.Kind.GATHERABLE):
 			bag.slots[i] = null
+	var day: WorldProgress = main.sale_day()
+	var spent: Dictionary[StringName, int] = day.bought.duplicate()
+	day.bought[Shop.lane_of(&"log")] = Shop.day_money(day) - 2
+	main._worth_looked = -Main.ERRAND_LOOK_TICKS
+	bag.add(Forest.AXE, 1)
+	check(main._errand_hint(short).contains(NamesKo.HOW_TREE.format({"n": 2})), "two of a tree's eight: %s" % short.hint())
+	day.bought = spent
+	bag.slots = had
 	PM.step_main(main, 1)
+
+
+static func _copied(bag: Inventory) -> Array[ItemStack]:
+	var out: Array[ItemStack] = []
+	out.assign(bag.slots.map(func(s: ItemStack) -> ItemStack: return s.copy() if s != null else null))
+	return out
+
+
+## The merchant's iron is out: when it comes back, as a host knows and a guest does not; with his weapon got, the leader, and down there he is not called
+## back, a guest neither, whose merchant is as he left him.
+func _check_sent_down(main: Main) -> void:
+	var hud: Hud = main.hud
+	var p: Player = main.player
+	var bag: Inventory = p.inventory
+	var shop: Shop = main.world_shop()
+	var progress: WorldProgress = WorldProgress.of(main.world.data)
+	var weapon: StringName = Main.weapon_wanted(bag, p.class_id())
+	var line: Callable = func(role: NetSession.Role = NetSession.Role.OFFLINE) -> Array:
+		main.net.role = role
+		main._update_next_step()
+		main.net.role = NetSession.Role.OFFLINE
+		return [hud.next_step[1], hud.next_hint]
+	var had: Array[ItemStack] = _copied(bag)
+	for id: StringName in [Config.MINED_ROCK_ITEM, &"planks"] as Array[StringName]:
+		bag.add(id, Main.station_input(Crafting.ANVIL, id).count)
+	bag.add(&"potion_healing", Main.LEADER_POTIONS)
+	var anvil: String = NamesKo.next_anvil(0, 2, false, false)
+	var minutes: String = NamesKo.hint_back_in(ceili(shop.back_in(main.world_collection()) / 3600.0))
+	check(not weapon.is_empty() and Shop.offer_of(weapon) != null and shop.left_of(&"ore_iron") == 0 and minutes.contains("분 뒤"), "setup: iron out, his weapon sold (%s)" % minutes)
+	check_eq(line.call()[0], NamesKo.next_weapon(weapon, true), "the weapon first")
+	shop.stock[weapon] = 0
+	check_eq([line.call(), line.call(NetSession.Role.HOST), line.call(NetSession.Role.CLIENT)], [[anvil, minutes], [anvil, minutes], [anvil, NamesKo.hint_back_in(-1)]],
+		"that out too: alone and as a host in so many minutes, a guest not when")
+	bag.seen[weapon] = true
+	var leader: String = NamesKo.next_leader(Main.LEADER_POTIONS, main._way_down())
+	check_eq([line.call()[0], main._sent_down], [leader, true], "his weapon had: the leader")
+	check(main.travel(Config.MAP_DUNGEON), "setup: down")
+	leader = NamesKo.next_leader(Main.LEADER_POTIONS)
+	check_eq([line.call()[0], line.call(NetSession.Role.CLIENT)[0]], [leader, leader], "down there")
+	main._sent_down = false
+	check_eq(line.call(NetSession.Role.CLIENT)[0], leader, "a guest who was not sent: the merchant as he left him")
+	shop.stock[&"ore_iron"] = 3
+	check_eq([line.call(NetSession.Role.CLIENT)[0], line.call()[0]], [leader, leader], "the iron comes back while they are there: him still")
+	progress.boss_defeated = true
+	check_eq(line.call()[0], anvil, "he is dead: the anvil")
+	progress.boss_defeated = false
+	check(main.travel(Config.MAP_SURFACE), "setup: up")
+	main._sent_down = true
+	check_eq(line.call()[0], anvil, "up again, and iron to be had: the anvil")
+	shop.stock[&"ore_iron"] = 0
+	progress.boss_defeated = true
+	check_eq(line.call(), [anvil, minutes], "he is dead and the iron out: when it is back")
+	progress.boss_defeated = false
+	bag.seen.erase(weapon)
+	bag.slots = had
 
 
 static func clear_notes(main: Main) -> void:

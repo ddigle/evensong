@@ -749,7 +749,7 @@ const HOW_WITHOUT: String = "없이 가도 됩니다"
 const HINT_POTIONS_OUT: String = "상인의 물약이 다 팔렸습니다 · 없이 가도 됩니다"
 const HINT_OUT: String = "상인의 것은 다 팔렸습니다"  # there is another way to it
 const HINT_BACK_IN: String = "다 팔렸습니다 · 상인에게 {when} 다시 들어옵니다"
-const HINT_BACK_SOON: String = "곧"  # a guest: the merchant's clock is the host's
+const HINT_BACK_LATER: String = "나중에"  # a guest: the merchant's clock is the host's
 const HINT_FELL: String = "떨어뜨린 가방에 있습니다 · {where}"
 ## Up again from a fall at the leader's: the one thing he went in without (Main.lacks), the potions first (docs/design/balance.md: they help the most).
 const LACKS_POTIONS: String = "회복 물약 셋이면 훨씬 오래 버팁니다 · 상인에게 {price}닢씩"
@@ -1051,7 +1051,7 @@ static func next_leader(potions: int, way: String = "") -> String:
 
 ## `minutes` till the merchant has it again (-1: not known here).
 static func hint_back_in(minutes: int) -> String:
-	return HINT_BACK_IN.format({"when": "%d분 뒤" % minutes if minutes >= 0 else HINT_BACK_SOON})
+	return HINT_BACK_IN.format({"when": "%d분 뒤" % minutes if minutes >= 0 else HINT_BACK_LATER})
 
 
 static func hold_out(lack: StringName) -> String:
