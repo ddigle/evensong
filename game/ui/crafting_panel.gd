@@ -53,8 +53,8 @@ const ARCHER_MARK: Array = [".1.", "111", ".1.", ".1.", "1.1"]   # M11b: the arc
 ## IMPL: a chest, lid and lock (5x4), at an input slot's top right (_chest_mark).
 const CHEST_MARK: Array = ["11111", "11.11", ".....", "11111"]
 const CHEST_W: int = 5
-## A name tag on a string's hole (9x7) over the lower right of what a vow's row brings back (_vow_tag): what is kept there gives a weapon its name, and the
-## plain call's row has the same picture without it. "k" outline, "i" ivory, "s" its shaded edge, "w" writing.
+## A name tag (9x7) hung on the lower right corner of what a vow's row brings back, most of it outside the slot (_vow_tag): what is kept there gives a
+## weapon its name, and the plain call's row has the same picture without it. "k" outline, "i" ivory, "s" its shaded edge, "w" writing.
 const VOW_TAG: Array = ["..kkkkkkk", ".kiiiiiik", "kiiiiiiik", "kikiwwwik", "kiiiiiiik", ".kssssssk", "..kkkkkkk"]
 const VOW_TAG_INKS: Dictionary[String, Color] = {"k": Color8(0x1a, 0x17, 0x14), "i": Color8(0xef, 0xe3, 0xc6), "s": Color8(0xc9, 0xb0, 0x82), "w": Color8(0x5c, 0x3a, 0x22)}
 const MARK_OK: Color = Color8(0xf4, 0xc9, 0x5d)           # §4 faith gold
@@ -543,7 +543,7 @@ func _chest_mark(o: Vector2i) -> void:
 
 ## On the output slot at `o`: this row is a vow's.
 func _vow_tag(o: Vector2i) -> void:
-	var at: Vector2i = o + Vector2i(Hud.SLOT - 9, Hud.SLOT - 8)
+	var at: Vector2i = o + Vector2i(Hud.SLOT - 4, Hud.SLOT - 7)
 	for y: int in VOW_TAG.size():
 		var row: String = VOW_TAG[y]
 		for x: int in row.length():
