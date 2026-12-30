@@ -84,6 +84,16 @@ static func generate2(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) ->
 	return build(world_seed, size, Config.MAP_DUNGEON2)[0]
 
 
+## build's, made once for all who look at a dungeon as generated (its quiet rooms, its boss's, the hare's, the hauler's ways): theirs to read, not to change.
+static func as_made(world_seed: int, size: Vector2i, map: int) -> Array:
+	var key: Vector4i = Vector4i(world_seed, size.x, size.y, map)
+	if not _made.has(key):
+		if _made.keys().any(func(k: Vector4i) -> bool: return k.x != world_seed):
+			_made.clear()  # one world at a time
+		_made[key] = build(world_seed, size, map)
+	return _made[key]
+
+
 ## [WorldData, Layout]. 2-3: `map`: which dungeon (the class comment). R112: `size` also says by which numbers it is laid out (DungeonSet.of).
 static func build(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE, map: int = Config.MAP_DUNGEON) -> Array:
 	var second: bool = map == Config.MAP_DUNGEON2
@@ -122,6 +132,7 @@ static func boss2_room(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) -
 
 
 static var _boss_rooms: Dictionary[Vector3i, Rect2i] = {}
+static var _made: Dictionary[Vector4i, Array] = {}
 
 
 ## 2-3: the room kept for boss 2: the first room placed (so nothing is in its way).

@@ -64,7 +64,7 @@ class Layout:
 
 ## The boss room of world seed `world_seed` (its dungeon, of `size`, generated again here: the rooms as generated).
 static func for_seed(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE) -> Layout:
-	var built: Array = DungeonGen.build(world_seed, size)
+	var built: Array = DungeonGen.as_made(world_seed, size, Config.MAP_DUNGEON)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
 	return choose(data, gen, world_seed)
@@ -113,7 +113,7 @@ static func choose(data: WorldData, gen: DungeonGen.Layout, world_seed: int) -> 
 ## its home tile nor its pillars, so a saved pillar keeps its number).
 static func for_saint(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) -> Layout:
 	var out: Layout = Layout.new()
-	var built: Array = DungeonGen.build(world_seed, size, Config.MAP_DUNGEON2)
+	var built: Array = DungeonGen.as_made(world_seed, size, Config.MAP_DUNGEON2)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
 	if gen.boss_room < 0:
