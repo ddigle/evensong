@@ -13,7 +13,8 @@ extends RefCounted
 ##   - the channel: F with nothing to pick up on the target tile starts it (○ §1 "F … 정화 시작") while a corrupted tile
 ##     lies within Config.PURIFY_START_REACH_TILES of the feet tile; it runs Config.PURIFY_CHANNEL_TICKS standing (the
 ##     shared simulation, actors/player_sim.gd: moving, dashing, a use, a hit or going down break it) and then purifies
-##     every corrupted tile within Config.PURIFY_RADIUS_TILES of the feet tile (a disc of tile centres);
+##     every corrupted tile within Config.PURIFY_RADIUS_TILES of the feet tile (a disc of tile centres), further beside a
+##     source that was stopped (channel_reach);
 ##   - what purified ground becomes: grass at once (FLOOR ash -> grass, CORRUPTION -> 0; the grass <-> ash tiles of the
 ##     corruption v05 set draw the zone's new edge). The ash going away is only shown (world/purify_view.gd: an ash
 ##     smear and a gold flash for a moment), never stored. What lies on a purified tile (the ash-side gatherables) stays.
@@ -79,11 +80,30 @@ static func holy_water_area(c: Vector2i) -> Array[Vector2i]:
 	return out
 
 
+## Whether a source of the spread that spreads no more (CorruptionSpread: a small heretic shrine that was broken, the second entrance once the saint is
+## dead) lies within Config.PURIFY_SEAL_NEAR_TILES (Chebyshev) of tile `c`. Read off the map, so a guest's machine says the same as the host's. Not the
+## first entrance: what stops that one stands in the dungeon, which a guest on the surface may not have.
+static func stopped_source(data: WorldData, c: Vector2i) -> bool:
+	var r: int = Config.PURIFY_SEAL_NEAR_TILES
+	for y: int in range(c.y - r, c.y + r + 1):
+		for x: int in range(c.x - r, c.x + r + 1):
+			if not data.in_bounds(Vector2i(x, y)):
+				continue
+			var p: int = data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y))
+			if p == WorldData.PLACEABLE_ASH_SHRINE_BROKEN or (p == WorldData.PLACEABLE_ENTRANCE2 and WorldProgress.boss2_dead(data)):
+				return true
+	return false
+
+
+## How far (tiles) a channel around tile `centre` reaches.
+static func channel_reach(data: WorldData, centre: Vector2i) -> int:
+	return Config.PURIFY_SEAL_RADIUS_TILES if stopped_source(data, centre) else Config.PURIFY_RADIUS_TILES
+
+
 ## The tiles a finished channel reaches around its centre tile: every tile whose centre lies within
-## Config.PURIFY_RADIUS_TILES tiles of the centre tile's centre, row by row.
-static func channel_area(centre: Vector2i) -> Array[Vector2i]:
+## `r` (channel_reach) tiles of the centre tile's centre, row by row.
+static func channel_area(centre: Vector2i, r: int = Config.PURIFY_RADIUS_TILES) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var r: int = Config.PURIFY_RADIUS_TILES
 	for y: int in range(centre.y - r, centre.y + r + 1):
 		for x: int in range(centre.x - r, centre.x + r + 1):
 			var d: Vector2i = Vector2i(x, y) - centre
@@ -183,7 +203,7 @@ static func channel_refusal(data: WorldData, class_id: String, feet: Vector2) ->
 ## A channel completed around tile `centre`: the corrupted tiles of its area and their edits (none left: refused,
 ## WHY_CLEARED: another player or holy water may have purified them meanwhile).
 static func channel_done(data: WorldData, centre: Vector2i) -> Result:
-	var area: Array[Vector2i] = channel_area(centre)
+	var area: Array[Vector2i] = channel_area(centre, channel_reach(data, centre))
 	var cells: Array[Vector2i] = corrupted_in(data, area)
 	if cells.is_empty() and not pools_on(data, area):
 		return Result.refused(WHY_CLEARED)

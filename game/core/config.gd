@@ -707,6 +707,10 @@ const PURIFY_START_REACH_TILES: int = 1
 ## dashing, using an item, a hit and going down break it (nothing purified).
 const PURIFY_CHANNEL_TICKS: int = 3 * 60
 const PURIFY_RADIUS_TILES: int = 3
+## PROVISIONAL (● gameplay-design §3.0 R11, the paladin's "원천 봉인", "반경 확장"; docs/design/foes.md 안 6 ○): begun at most SEAL_NEAR tiles from a
+## source that was stopped (Purify.stopped_source) the channel reaches this far. Counted, 36 shrines just broken: 116 tiles instead of 29.
+const PURIFY_SEAL_RADIUS_TILES: int = 7
+const PURIFY_SEAL_NEAR_TILES: int = 3
 ## PROVISIONAL (not in docs; no channel pose exists): the channel shows this body action, looped (a placeholder).
 const PURIFY_ANIM: int = RigData.Anim.MAGIC
 ## PROVISIONAL (○ game-concept §9.3 "제단 … 위치 자유, 이동 자유" ●; how is not in the docs): holding F this many ticks aimed
