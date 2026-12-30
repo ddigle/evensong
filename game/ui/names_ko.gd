@@ -80,7 +80,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"lantern": ["세워 두면 둘레를 밝힙니다. 혼자서는 적을 막지 못합니다.", "제단 빛 밖에서도 1개로 세웁니다."],  # and LANTERN_ROAD
 	&"wild_healing": ["회복 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다. {herbalist}의 스킬에도 듭니다."],
 	&"wild_buff": ["기운 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다."],
-	&"wild_poison": ["독 물약의 재료입니다.", "독 물약은 {herbalist}만 만듭니다."],
+	&"wild_poison": ["독 물약의 재료입니다.", "들에서 캡니다. 독 물약은 {herbalist}만 만듭니다."],
 	&"herb_clump": ["흔한 풀입니다.", "아직 쓰는 곳이 없습니다."],
 	&"mushroom_a": ["들에 나는 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
 	&"mushroom_b": ["갓이 두툼한 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
@@ -121,7 +121,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"mushroom_soup": ["먹으면 {soup_time} 동안 {soup_every}마다 체력이 1씩 찹니다.", "적이 쫓을 때는 못 먹습니다. 맞으면 {meal_wait} 쉬고, 쉼터에서는 두 배로 찹니다. 반이 지나면 또 먹어 다시 {soup_time}으로 늘립니다."],
 	&"pot_stew": ["먹으면 둘레 {stew}칸 안의 모두가 버섯 수프를 먹은 것이 됩니다.", "적이 쫓을 때와 맞은 뒤 {meal_wait} 동안은 못 먹습니다. 혼자라면 버섯 수프로 충분합니다."],
 	&"snare": ["지친 희귀 생물을 산 채로 잡습니다.", "{archer}만 씁니다. 체력이 {cap}% 아래여야 잡힙니다."],
-	&"rare_essence": ["희귀 갑옷에 꼭 드는 재료입니다.", "희귀 생물을 올가미로 잡으면 나옵니다."],
+	&"rare_essence": ["희귀 갑옷에 꼭 드는 재료입니다.", "{archer}가 희귀 생물을 올가미로 잡으면 나옵니다."],
 	&"boss_relic": ["성물 제작대에서 제단을 1단계로 올립니다.", "이단의 지도자가 남깁니다. 죽어도 잃지 않습니다."],
 	&"saint_relic": ["제단을 2단계로 올리는 성유물입니다.", "타락한 성자가 남깁니다. 죽어도 잃지 않습니다."],
 	# ● R79: the silver gear.
@@ -1028,7 +1028,8 @@ const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how
 const HOW_PRICE: String = "상인에게 {price}닢씩"
 const HINT_POTIONS_OUT: String = "상인의 물약이 다 팔렸습니다 · 없이 가도 됩니다"
 const HINT_OUT: String = "상인의 것은 다 팔렸습니다"  # there is another way to it
-const HINT_BACK_IN: String = "다 팔렸습니다 · 상인에게 {when} 다시 들어옵니다"
+const HINT_BACK_IN: String = "다 팔렸습니다 · " + BACK_IN
+const BACK_IN: String = "상인에게 {when} 다시 들어옵니다"
 const HINT_BACK_LATER: String = "나중에"  # a guest: the merchant's clock is the host's
 const HINT_FELL: String = "떨어뜨린 가방에 있습니다 · {where}"
 ## Up again from a fall at the leader's: the one thing he went in without (Main.lacks), the potions first (docs/design/balance.md: they help the most).
@@ -1478,7 +1479,35 @@ static func _mist() -> Dictionary:
 
 ## `minutes` till the merchant has it again (-1: not known here).
 static func hint_back_in(minutes: int) -> String:
-	return HINT_BACK_IN.format({"when": "%d분 뒤" % minutes if minutes >= 0 else HINT_BACK_LATER})
+	return HINT_BACK_IN.format({"when": back_when(minutes)})
+
+
+static func back_when(minutes: int) -> String:
+	return "%d분 뒤" % minutes if minutes >= 0 else HINT_BACK_LATER
+
+
+## The way down that opens with the altar's first raise (Whence.By.SEALED).
+const WHENCE_SEALED: String = "타락한 던전 · 먼저 제단을 {tier}단계로"
+
+
+## Where input `i`, which a recipe is short of, is to be had (Whence).
+static func whence(i: Crafting.Ingredient, by: Whence.By, minutes: int) -> String:
+	var how: String = comes_from(i.item)
+	match by:
+		Whence.By.MERCHANT:
+			how = ore_bought(i.item)
+		Whence.By.MERCHANT_LATER:
+			how = BACK_IN.format({"when": back_when(minutes)})
+		Whence.By.SEALED:
+			how = WHENCE_SEALED.format({"tier": Config.ENTRANCE2_TIER})
+	return "%s: %s" % [ingredient(i), how] if not how.is_empty() else ""
+
+
+## The sentence of material `id`'s own card that says where it comes from: its note's first, a meadow mushroom's own words.
+static func comes_from(id: StringName) -> String:
+	var text: String = item_does(id) if Config.MUSHROOMS.has(id) else item_note(id)
+	var at: int = text.find(". ")
+	return text.substr(0, at + 1) if at >= 0 else text
 
 
 static func hold_out(lack: StringName) -> String:

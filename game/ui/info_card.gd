@@ -545,9 +545,10 @@ static func _chain_lines(steps: Array[Crafting.Recipe], inv: Inventory, chests: 
 ## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
 ## it may not be made now or which keys make it (`many`: and that a Shift+click makes several, where that works). Gear: what it would change
 ## (compare; `who`: as of_skill's). `batch`: how many times that would be now, said in place of the most it may be; `sums`: the materials as all
-## of them together take.
+## of them together take. `whence`: where what is short is to be had (null: it is said to be short).
 static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null,
-		who: Player = null, chests: Array[WorldData.Chest] = [], many: bool = false, batch: Crafting.Batch = null, sums: bool = false) -> Content:
+		who: Player = null, chests: Array[WorldData.Chest] = [], many: bool = false, batch: Crafting.Batch = null, sums: bool = false,
+		whence: Whence = null) -> Content:
 	chests = Crafting.stores(r, chests)
 	if batch != null and batch.times == 0:
 		batch = null
@@ -608,10 +609,19 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
 	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
 	# the saint's relic: where it comes from.
+	# What is short is red already: where it is to be had instead, unless that is too long for what stands there.
+	var short: String = NamesKo.refusal(why, "recipe")
+	var from: String = ""
+	for says: String in whence.says(r, inv, chests) if whence != null and why == Crafting.WHY_MISSING else PackedStringArray():
+		c.reword(short, says)
+		if height_of(c, rows_of(c).size()) <= BESIDE_MAX_H:
+			from = says
+			break
+		c.reword(says, short)
 	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and not r.sets_fight():
 		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) else NamesKo.item_note(r.output), UiText.DIM]]
-	elif r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
+	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	if not extras.is_empty():
 		var at: int = c.blocks.size() - 1
