@@ -121,6 +121,12 @@ func _check_states() -> void:
 	for t: int in [0, 11, 12, 36, 47, 48]:
 		b.clock = t
 		expect(v, b, BossSim.Anim.IDLE, (t / HereticSim.IDLE_FRAME_TICKS) % 4, "asleep at %d" % t)
+	var sv: SaintView = SaintView.new()  # the saint faces us, asleep or not: one who comes in has woken it
+	_nodes.append(sv)
+	var saint: BossSim = boss(BossSim.State.SLEEP)
+	saint.id = BossSim.SAINT
+	sv.show_sim(saint)
+	check_eq(Rect2i(sv.body.region_rect).position.y, 0, "the saint asleep: its first row")
 	b.state = BossSim.State.CHASE
 	b.clock = 25
 	expect(v, b, BossSim.Anim.IDLE, 2, "awake, standing")
