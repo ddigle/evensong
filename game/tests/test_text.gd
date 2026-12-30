@@ -463,6 +463,11 @@ func _check_fits() -> void:
 		var wide: int = CraftingPanel.width_for(n) + CraftingPanel.NAME_GAP + CraftingPanel.names_width(rows) + CraftingPanel.NAME_PAD_RIGHT
 		var grid_end: int = VIEW.x - Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x
 		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
+		for id: String in NamesKo.CLASSES:  # and with whose a row is behind its name: clear of it still, or every row stands above it
+			var more: int = wide + CraftingPanel.names_width(rows, id) - CraftingPanel.names_width(rows)
+			check(VIEW.x - CraftingPanel.MARGIN - more >= grid_end or CraftingPanel.rows_fit(VIEW, rows.size(), more) >= rows.size(),
+				"%s's panel for %s (%d px wide, %d rows) is clear of the grid (it ends at %d)" % [kind, id, more, rows.size(), grid_end])
+			check(VIEW.x - CraftingPanel.MARGIN - more >= InfoCard.WIDTH + 2 * InfoCard.MARGIN, "%s's panel for %s leaves room for its card" % [kind, id])
 	var shop_inside: int = Config.HOTBAR_SLOTS * Hud.SLOT + (Config.HOTBAR_SLOTS - 1) * Hud.GAP - 2 * 3  # the shop panel's, 3 px in from its padding
 	check(UiText.width(ShopPanel.BUYS_TOO) <= shop_inside, "the merchant's line that he buys fits his panel: %d px" % UiText.width(ShopPanel.BUYS_TOO))
 	var dearest: int = Shop.offers().map(func(o: Shop.Offer) -> int: return str(o.price).length()).max()
