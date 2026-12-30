@@ -2487,6 +2487,8 @@ func _step_hello(here: bool) -> void:
 	var tonight: String = visit.tells_of_stars(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_lamps(id, p)
+	if tonight.is_empty():
+		tonight = visit.tells_of_new_rare(id, p)
 	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if tonight.is_empty() else tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
@@ -8296,7 +8298,8 @@ func put_test_near_creature(kind: StringName, pct: int) -> void:
 	combat_views[Config.MAP_SURFACE].sync_creatures()
 
 
-## --test-tracks: the local player stands by this morning's tracks (RareTracks), of a `kind` (&"": the day's): the world holds the others already.
+## --test-tracks: the local player stands by this morning's tracks (RareTracks), of a `kind` (&"": the day's): the world holds the others already, and
+## its altar is at the tier that kind comes at.
 func put_test_tracks(kind: StringName) -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land == null or land.data.collection == null:
@@ -8304,6 +8307,10 @@ func put_test_tracks(kind: StringName) -> void:
 	for k: StringName in RareTracks.ENTRIES:
 		if not kind.is_empty() and k != kind:
 			land.data.collection.register(RareTracks.ENTRIES[k])
+	if not kind.is_empty() and Creatures.tier_of(kind) > WorldProgress.tier_of(land.data):
+		land.data.progress.altar_tier = Creatures.tier_of(kind)
+		land.altar_tier_changed()
+		_sync_surface_arena()
 	var prints: Array[RareTracks.Print] = RareTracks.prints(land.data, maxi(sky_day(), 0))
 	if prints.is_empty():
 		print("EVENSONG_TEST_TRACKS none")

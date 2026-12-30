@@ -880,6 +880,9 @@ func _check_second_tier() -> void:
 	var row: Dictionary = Collection.row_of(&"miner_root")
 	check(Collection.shut(row, 0) and not Collection.shut(row, Config.ENTRANCE2_TIER) and not Collection.shut(Collection.row_of(&"miner_pillar"), 0), "shut until the altar opens it")
 	check(InfoCard.of_entry(row, c, 0).blocks.size() < InfoCard.of_entry(row, c, 1).blocks.size(), "its card: the name, and that it is shut")
+	for id: StringName in [&"take_silver_stag", &"take_ash_owl"] as Array[StringName]:
+		check(Collection.shut(Collection.row_of(id), 0) and not Collection.shut(Collection.row_of(id), 1), "%s: a creature that does not come yet" % id)
+	check(not Collection.shut(Collection.row_of(&"take_lamp_fox"), 0) and not Collection.shut(Collection.row_of(&"hunt_deer"), 0), "the others do")
 
 
 ## Everybody's page: whoever does it, and what the world itself shows was done.
@@ -1299,6 +1302,12 @@ func _check_loop() -> void:
 	check_eq(inv.count_of(Capture.SNARE), 4, "loop: four snares")
 	check_eq(inv.count_of(&"hide_fine"), 1, "loop: two whole hides went (no worn one)")
 	# The three rare creatures, wounded by real arrows from close by, then the snare.
+	w.data.progress.altar_tier = 1  # the stag and the owl come, with him far off
+	p.teleport(Vector2(0.0 if w.data.rare_zone.center.x > w.data.size.x / 2 else w.data.size.x * Config.TILE - 1.0, w.data.rare_zone.center_px().y))
+	herd.spawning = true
+	for t5: int in 2 * Config.CREATURE_SPAWN_RETRY_TICKS:
+		main.step_creatures()
+	herd.spawning = false
 	for kind2: StringName in [&"lamp_fox", &"silver_stag", &"ash_owl"]:
 		var r: CreatureSim = null
 		for c2: CreatureSim in herd.list:

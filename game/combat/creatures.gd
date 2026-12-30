@@ -108,7 +108,7 @@ func setup(p_data: WorldData, world_seed: int, p_spawning: bool = true) -> void:
 	for kind: StringName in Config.CREATURES:
 		if spawns_now(kind):
 			for i: int in cap_of(kind):
-				if try_spawn(kind, [] as Array[Player]) == null:
+				if try_spawn(comes_as(kind), [] as Array[Player]) == null:
 					_wait(kind, Config.CREATURE_SPAWN_RETRY_TICKS)
 
 
@@ -125,6 +125,31 @@ static func mirror(p_data: WorldData) -> Creatures:
 ## Whether kind `kind` spawns by itself here: the prey anywhere, the rare ones where the world has its zone (M11b).
 func spawns_now(kind: StringName) -> bool:
 	return not is_rare(kind) or data.rare_zone != null
+
+
+## Who comes to a place of kind `kind` at the altar's tier: that kind, or before its tier the one that stands in for it.
+func comes_as(kind: StringName) -> StringName:
+	return who_comes(kind, WorldProgress.tier_of(data))
+
+
+static func who_comes(kind: StringName, tier: int) -> StringName:
+	return kind if tier_of(kind) <= tier else Config.CREATURE_STAND_IN
+
+
+## How many of `kind` may live now: its cap, and for the one that stands in the places of those that do not come yet and are not there from before.
+func most_of(kind: StringName) -> int:
+	var n: int = cap_of(kind)
+	if kind == Config.CREATURE_STAND_IN:
+		for k: StringName in Config.CREATURES:
+			if comes_as(k) != k:
+				n += maxi(cap_of(k) - alive_count(k), 0)
+	return n
+
+
+## The altar tier from which `kind` comes by itself.
+static func tier_of(kind: StringName) -> int:
+	var tier: int = Config.CREATURES[kind]["tier"]
+	return tier
 
 
 static func is_rare(kind: StringName) -> bool:
@@ -429,7 +454,40 @@ func _wait(kind: StringName, ticks: int) -> void:
 	waiting.append(r)
 
 
+## The place of `c`, just gone, waits its kind's `respawn_ticks`: its own, or that of a kind it stood in for (none of that kind there or awaited).
+func _leaves(c: CreatureSim) -> void:
+	var place: StringName = c.kind
+	if c.kind == Config.CREATURE_STAND_IN and _awaited(c.kind) >= cap_of(c.kind):
+		for k: StringName in Config.CREATURES:
+			if tier_of(k) > 0 and alive_count(k) + _awaited(k) < cap_of(k):
+				place = k
+				break
+	var ticks: int = Config.CREATURES[place]["respawn_ticks"]
+	_wait(place, ticks)
+
+
+func _awaited(kind: StringName) -> int:
+	return waiting.filter(func(r: Respawn) -> bool: return r.kind == kind).size()
+
+
+## The altar went up: a kind that comes from now on takes back its place from one that stood in for it, once nobody of `players` could see that.
+func _take_back(players: Array[Player]) -> void:
+	for kind: StringName in Config.CREATURES:
+		if tier_of(kind) == 0 or comes_as(kind) != kind or not spawns_now(kind) or alive_count(kind) + _awaited(kind) >= cap_of(kind):
+			continue
+		if alive_count(Config.CREATURE_STAND_IN) + _awaited(Config.CREATURE_STAND_IN) > cap_of(Config.CREATURE_STAND_IN):
+			var i: int = list.find_custom(func(c: CreatureSim) -> bool:
+				return c.kind == Config.CREATURE_STAND_IN and c.alive() and c.hold_ticks == 0 \
+					and players.all(func(p: Player) -> bool: return p.sim_position.distance_to(c.pos) >= Config.CREATURE_GIVES_WAY_PX))
+			if i < 0:
+				continue
+			list.remove_at(i)
+		_wait(kind, 0)
+
+
 func _step_respawns(players: Array[Player]) -> void:
+	if clock % Config.CREATURE_SPAWN_RETRY_TICKS == 0:
+		_take_back(players)
 	if waiting.is_empty():
 		return
 	var still: Array[Respawn] = []
@@ -437,9 +495,10 @@ func _step_respawns(players: Array[Player]) -> void:
 		if r.due > clock:
 			still.append(r)
 			continue
-		if alive_count(r.kind) >= cap_of(r.kind) or not spawns_now(r.kind):
+		var kind: StringName = comes_as(r.kind)
+		if alive_count(kind) >= most_of(kind) or not spawns_now(kind):
 			continue  # a test put one down meanwhile: the place is taken (M11b: a rare kind with no zone to come back to)
-		if try_spawn(r.kind, players) == null:
+		if try_spawn(kind, players) == null:
 			r.due = clock + Config.CREATURE_SPAWN_RETRY_TICKS
 			still.append(r)
 	waiting = still
@@ -453,7 +512,7 @@ static func cap_of(kind: StringName) -> int:
 ## One spawn try for `kind`: below its cap, random tiles until one whose feet point (Arena.spawn_feet) passes spawn_ok. Returns the
 ## creature or null. M11b: a rare kind's tiles are the rare zone's, and it stays there.
 func try_spawn(kind: StringName, players: Array[Player]) -> CreatureSim:
-	if alive_count(kind) >= cap_of(kind):
+	if alive_count(kind) >= most_of(kind):
 		return null
 	var rare: bool = is_rare(kind)
 	if rare and data.rare_zone == null:
@@ -598,7 +657,7 @@ func capture(c: CreatureSim) -> void:
 	c.hold_ticks = 0
 	list.erase(c)
 	count("captured")
-	_wait(c.kind, c.num_i("respawn_ticks"))
+	_leaves(c)
 	var col: Collection = Collection.of(data)
 	if col != null:
 		col.note_capture(c.kind)
@@ -788,7 +847,7 @@ func _die(c: CreatureSim, by: int) -> void:
 	_put_drops(k)
 	kills.append(k)
 	count("killed")
-	_wait(c.kind, c.num_i("respawn_ticks"))
+	_leaves(c)
 	var col: Collection = Collection.of(data)
 	if col != null:
 		col.note_kill(c.kind)

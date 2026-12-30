@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	_check_last_resort()
 	_check_geometry()
 	_check_spawns()
+	_check_tiers()
 	_check_stays_inside()
 	_check_light_on_zone()
 	_check_test_creatures()
@@ -193,7 +194,7 @@ func _check_geometry() -> void:
 func _check_spawns() -> void:
 	for s: int in 8:
 		var seed_id: int = s + 1
-		var d: WorldData = SurfaceGen.generate(seed_id)
+		var d: WorldData = _at_tier(SurfaceGen.generate(seed_id), 1)
 		var h: Creatures = Creatures.new()
 		h.setup(d, seed_id)
 		if not check(d.rare_zone != null, "seed %d: the herd placed the zone" % seed_id):
@@ -259,6 +260,7 @@ func _check_spawns() -> void:
 	# Dead, then back: only after its time, inside the zone. Hit by an archer, as nobody else may.
 	var d4: WorldData = SurfaceGen.generate(3)
 	var h4: Creatures = Creatures.new()
+	_at_tier(d4, 1)
 	h4.setup(d4, 3)
 	var fox: CreatureSim = rare_of(h4, &"lamp_fox")
 	var hunter: Player = player(d4, "archer", d4.altar_center_px())
@@ -277,6 +279,73 @@ func _check_spawns() -> void:
 			back = c3
 	if check(back != null, "back on its tick"):
 		check(d4.rare_zone.holds(back.pos, Config.RARE_SPAWN_INSET_PX) and back.bound, "back inside the zone, bound")
+
+
+static func _at_tier(d: WorldData, tier: int) -> WorldData:
+	d.progress = WorldProgress.new()
+	d.progress.altar_tier = tier
+	return d
+
+
+static func _alive(h: Creatures) -> Dictionary[StringName, int]:
+	var out: Dictionary[StringName, int] = {}
+	for kind: StringName in RARE:
+		if h.alive_count(kind) > 0:
+			out[kind] = h.alive_count(kind)
+	return out
+
+
+## Config.CREATURES `tier`: before the altar's first tier the lamp fox stands in for the stag and the owl, in as many places and as long between two; from it
+## on they come, each for one that stood in for it, with nobody by.
+func _check_tiers() -> void:
+	var none: Array[Player] = []
+	var second: int = Config.CREATURE_SPAWN_RETRY_TICKS
+	var foxes: Dictionary[StringName, int] = {&"lamp_fox": 3}
+	var each: Dictionary[StringName, int] = {&"lamp_fox": 1, &"silver_stag": 1, &"ash_owl": 1}
+	var d: WorldData = _at_tier(SurfaceGen.generate(3), 0)
+	var h: Creatures = Creatures.new()
+	h.setup(d, 3)
+	check_eq(_alive(h), foxes, "tier 0: three foxes")
+	check(h.list.filter(func(c: CreatureSim) -> bool: return c.rare()).all(func(c: CreatureSim) -> bool: return c.bound and d.rare_zone.holds(c.pos)), "in the zone, all of them")
+	check_eq(h.try_spawn(&"lamp_fox", none), null, "and no fourth")
+	for i: int in 3:
+		h.capture(rare_of(h, &"lamp_fox"))
+	var waits: Dictionary[StringName, int] = {}
+	for r: Creatures.Respawn in h.waiting:
+		waits[r.kind] = r.due - h.clock
+	check_eq(waits, {&"lamp_fox": 8 * 3600, &"silver_stag": 10 * 3600, &"ash_owl": 8 * 3600} as Dictionary[StringName, int], "all taken: each place waits as long as its own kind does")
+	h.clock += 8 * 3600
+	h.step(none)
+	check_eq(_alive(h), {&"lamp_fox": 2} as Dictionary[StringName, int], "eight minutes on: two foxes")
+
+	d.progress.altar_tier = 1  # the third place still waits: it is the stag's
+	var by: Player = player(d, "archer", d.rare_zone.center_px())
+	for t: int in 3 * second:
+		h.step([by] as Array[Player])
+	check_eq(_alive(h), {&"lamp_fox": 2} as Dictionary[StringName, int], "the altar is raised, somebody is by: no fox goes before his eyes")
+	by.teleport(Vector2(d.rare_zone.center_px().x + (1.0 if d.rare_zone.center.x < d.size.x / 2 else -1.0) * (Config.CREATURE_GIVES_WAY_PX + 200.0), d.rare_zone.center_px().y))
+	for t: int in 2 * second:
+		h.step([by] as Array[Player])
+	check_eq(_alive(h), {&"lamp_fox": 1, &"ash_owl": 1} as Dictionary[StringName, int], "he is far off: the owl has its place, the fox its own")
+	h.clock += 2 * 3600
+	h.step(none)
+	check_eq(_alive(h), each, "and the stag as its time is up")
+	for t: int in 3 * second:
+		h.step(none)
+	check(_alive(h) == each and h.waiting.is_empty(), "so it stays")
+
+	# An older world: one of each from before, the altar not raised yet.
+	d = _at_tier(SurfaceGen.generate(3), 1)
+	h = Creatures.new()
+	h.setup(d, 3)
+	d.progress.altar_tier = 0
+	for t: int in 3 * second:
+		h.step(none)
+	check_eq(_alive(h), each, "who was there stays")
+	h.capture(rare_of(h, &"silver_stag"))
+	h.clock += 10 * 3600
+	h.step(none)
+	check_eq(_alive(h), {&"lamp_fox": 2, &"ash_owl": 1} as Dictionary[StringName, int], "and one taken leaves its place to a fox")
 
 
 ## A long chase on a generated map: every rare creature, every tick, inside the zone. Also the wander, the flee into the rim, the push.
@@ -498,7 +567,7 @@ func _check_main() -> void:
 	var kinds: int = 0
 	for kind: StringName in RARE:
 		kinds += herd.alive_count(kind)
-	check_eq(kinds, 3, "main: the three rare creatures")
+	check_eq(kinds, 3, "main: three rare creatures")
 	# --test-at-zone and friends parse.
 	var o: CliOptions = CliOptions.parse(PackedStringArray(["--test-at-zone=2,-3", "--test-near-creature=ash_owl:25", "--test-collection=4,7"]))
 	check(o.errors.is_empty(), "main: the flags parse")

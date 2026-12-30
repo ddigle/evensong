@@ -196,6 +196,8 @@ const ENTRY_HOW: Dictionary[String, String] = {
 ## And a "deed" row, by its `what`. PROVISIONAL words.
 ## An entry of a place nobody can go to yet (Collection.shut).
 const ENTRY_SHUT: String = "아직 열리지 않은 곳의 일입니다"
+## And of a creature that comes from an altar tier on. PROVISIONAL words.
+const ENTRY_NOT_YET: String = "제단이 {tier}단계가 되면 들에 나타납니다"
 ## By what is done, or a row's own by its id.
 const DEEDS: Dictionary[StringName, String] = {
 	&"paladin_corrupted": "타락한 던전에서 {paladin}이 때리거나 도발한 정예 {need}명이 쓰러집니다. 누가 쓰러뜨려도 됩니다.",
@@ -1031,6 +1033,8 @@ const SHOWER_FALLS: String = "별이 쏟아집니다 · {ways}"
 const SHOWER_LEFT: String = "떨어진 별이 {n}개 남았습니다 · 가까운 별은 {way}"
 const SHOWER_DONE: String = "떨어진 별을 모두 찾았습니다"
 const SHOWER_TONIGHT: String = "오늘 밤에는 하늘이 맑겠어요. 별이 많이 떨어질 것 같으니 한번 올려다보세요."
+## The farmer's word on the rare kinds the altar's light brought (VillagerTalk.Visit.tells_of_new_rare). PROVISIONAL words.
+const NEW_RARE: String = "못 보던 발자국이 보여요. {beasts} 같아요. 아침에 따라가 보세요."
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
 const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
@@ -1080,6 +1084,15 @@ static func beast(kind: StringName) -> String:
 
 static func beast_came(kind: StringName) -> String:
 	return BEAST_CAME.format({"beast": josa(beast(kind), "이", "가")})
+
+
+static func entry_shut(row: Dictionary) -> String:
+	var what: StringName = row["what"]
+	return ENTRY_NOT_YET.format({"tier": Creatures.tier_of(what)}) if row["unit"] == "creature" else ENTRY_SHUT
+
+
+static func new_rare(kinds: Array[StringName]) -> String:
+	return NEW_RARE.format({"beasts": "하고 ".join(kinds.map(beast))})
 
 
 static func dawn(grown: Grown) -> String:
