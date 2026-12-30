@@ -2271,6 +2271,32 @@ static func skill_cost_x(cost: int, cap: int, w: int) -> int:
 	return clampi(ceili(float(cost) * w / maxi(cap, 1)) - 1, 0, w - 1)
 
 
+## The way from the mark of `class_id`'s signature cost on the bar (the herbalist's: under the last herb it takes) to the signature's slot: down, along
+## between the bar and the slots, and into the slot's edge. The mark alone said to nobody whose it was (judges: docs/design/art.md). Empty: no cost.
+static func skill_cost_way(class_id: String, hotbar: int, view: Vector2i) -> Array[Rect2i]:
+	var cost: int = Skills.signature_cost(class_id)
+	if cost <= 0:
+		return []
+	var bar: Rect2i = skill_bar_rect(hotbar, view)
+	var slot: Vector2i = skill_slot_origin(Skills.Slot.SIGNATURE, hotbar, view)
+	var cap: int = Skills.resource_cap(class_id)
+	var from: Vector2i = bar.position + (Vector2i(skill_cost_x(cost, cap, bar.size.x), 0) if cap > 0
+		else Vector2i((cost - 1) * (SKILL_PIP.x + SKILL_PIP_GAP) + SKILL_PIP.x / 2, bar.size.y))
+	var to: int = slot.x + SLOT / 2
+	return [Rect2i(from, Vector2i(1, slot.y - 1 - from.y)), Rect2i(mini(from.x, to), slot.y - 2, absi(to - from.x) + 1, 1), Rect2i(to, slot.y - 2, 1, 3)]
+
+
+## It: ivory, and gold once the signature can be paid.
+func _draw_cost_way(class_id: String, hotbar: int, view: Vector2i) -> void:
+	var way: Array[Rect2i] = skill_cost_way(class_id, hotbar, view)
+	if way.is_empty():
+		return
+	canvas.draw_rect(Rect2(way[0].grow_individual(1, 0, 1, 0)), FRAME_DARK)
+	canvas.draw_rect(Rect2(way[1].grow(1)), FRAME_DARK)
+	for part: Rect2i in way:
+		canvas.draw_rect(Rect2(part), SELECT if Skills.can_spend_signature(player) else SKILL_COST_MARK)
+
+
 ## M9a: the skill row (see the class comment).
 func _draw_skill_row() -> void:
 	if player == null or not is_instance_valid(player) or not player.skills_on:
@@ -2326,10 +2352,7 @@ func _draw_skill_row() -> void:
 			var at: int = ceili(float(player.skills.resource) / cap * bar.size.x)
 			var next: int = mini(ceili(float(player.skills.resource + Thief.next_adds(player.skills)) / cap * bar.size.x), bar.size.x)
 			canvas.draw_rect(Rect2(bar.position.x + at, bar.position.y, next - at, bar.size.y), Color(colour, NEXT_ALPHA))
-		if Skills.signature_cost(class_id) <= 0:
-			return
-		var cx: int = skill_cost_x(Skills.signature_cost(class_id), cap, bar.size.x)
-		canvas.draw_rect(Rect2(Vector2(bar.position.x + cx, bar.position.y), Vector2(1, bar.size.y)), SKILL_COST_MARK)
+		_draw_cost_way(class_id, hotbar, view)
 		return
 	# The herbalist: one pip per healing herb carried (the bar's frame, the pips lit from the left).
 	canvas.draw_rect(Rect2(bar.grow(1)), FRAME_DARK)
@@ -2337,6 +2360,7 @@ func _draw_skill_row() -> void:
 	for i: int in skill_pips(hotbar, view):
 		var at: Vector2 = Vector2(bar.position.x + i * (SKILL_PIP.x + SKILL_PIP_GAP), bar.position.y)
 		canvas.draw_rect(Rect2(at, Vector2(SKILL_PIP)), colour if i < have else FILL)
+	_draw_cost_way(class_id, hotbar, view)
 
 
 ## The key `text` of the skill slot at `o` on a cap over the slot's lower edge ("": it stands above the slot, _draw_key_plate). In the corner and bare, as it

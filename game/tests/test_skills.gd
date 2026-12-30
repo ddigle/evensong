@@ -1309,6 +1309,12 @@ func _check_hud_rules() -> void:
 	check_eq(Hud.skill_pips(Config.HOTBAR_SLOTS, Vector2i(480, 270)), 12, "twelve herb pips fit")
 	check_eq(Hud.skill_cost_x(50, 100, 76), 37, "the cost tick where a meter of 50 ends")
 	check_eq(Hud.skill_cost_x(30, 100, 76), 22, "the archer's minimum")
+	var r_slot: Rect2i = Rect2i(Hud.skill_slot_origin(Skills.Slot.SIGNATURE, Config.HOTBAR_SLOTS, Vector2i(480, 270)), Vector2i(Hud.SLOT, Hud.SLOT))
+	for class_id: String in Config.SKILL_SIGNATURE_COST:
+		var way: Array[Rect2i] = Hud.skill_cost_way(class_id, Config.HOTBAR_SLOTS, Vector2i(480, 270))
+		check(way.size() == 3 and way[0].intersects(way[1]) and way[1].intersects(way[2]) and way[2].intersects(r_slot) and not way[1].intersects(r_slot),
+			"%s: the way from the cost's mark goes to R's slot" % class_id)
+	check(Hud.skill_cost_way("nobody", Config.HOTBAR_SLOTS, Vector2i(480, 270)).is_empty(), "no cost, no way")
 	var d: WorldData = open_world()
 	var p: Player = player(d, "paladin", Arena.spawn_feet(Vector2i(10, 10)))
 	var full: int = Skills.cooldown_ticks(Skills.TAUNT)
