@@ -10,6 +10,9 @@ const ROAD: StringName = &"road"
 const SHELTER: StringName = &"shelter"
 const RING: StringName = &"ring"
 const RIPE: StringName = &"ripe"
+## The hare (LostHare): it lives in the village, or it ran down into the first dungeon and nobody brought it back yet.
+const HARE: StringName = LostHare.KEY
+const HARE_GONE: StringName = &"hare_gone"
 ## PROVISIONAL: from so many plots on it is worth a word.
 const RIPE_PLOTS: int = 3
 ## What comes again and again is news each time; anything else once.
@@ -30,7 +33,8 @@ func look(data: WorldData) -> Array[StringName]:
 	if data == null:
 		return []
 	var known: bool = knows(data)
-	var key: Array = _rooms_key(data) + [hash(data.layers[WorldData.Layer.VEGETATION]), data.collection.bits() if data.collection != null else 0, known and _shelter]
+	var key: Array = _rooms_key(data) + [hash(data.layers[WorldData.Layer.VEGETATION]), data.collection.bits() if data.collection != null else 0, known and _shelter,
+		_hare(data)]
 	if key != _key:
 		_key = key
 		_saw = _all(data, known and _shelter)
@@ -79,6 +83,8 @@ static func _all(data: WorldData, shelter: bool) -> Array[StringName]:
 	if data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area():
 		return out
 	out.append_array(VillageBeasts.living(data.collection))
+	if not _hare(data).is_empty():
+		out.append(_hare(data))
 	if has_road(data):
 		out.append(ROAD)
 	if shelter:
@@ -88,6 +94,12 @@ static func _all(data: WorldData, shelter: bool) -> Array[StringName]:
 	if ripe(data) >= RIPE_PLOTS:
 		out.append(RIPE)
 	return out
+
+
+static func _hare(data: WorldData) -> StringName:
+	if LostHare.lives(data.progress):
+		return HARE
+	return HARE_GONE if data.progress != null and data.progress.day >= LostHare.FROM_DAY else &""
 
 
 static func has_road(data: WorldData) -> bool:

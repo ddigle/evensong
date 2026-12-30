@@ -29,6 +29,9 @@ const LOW_BAR_Y: int = 6
 ## PROVISIONAL (reckoned, to be picked from pictures): how much of its own colours a heretic gives off at night and in a dungeon. The dark elites' middle
 ## tone is a night's ground's, so that they melted into it. 0: none, as it was (--test-night-glow).
 const OWN_LIGHT: float = 1.0
+## PROVISIONAL (reckoned, to be picked from pictures): and a beast in a dungeon (the hare, LostHare: one is to see it from the door), so many times a
+## heretic's; beside a torch it was a stain on the floor. Above ground none, as it was.
+const BEAST_BELOW: float = 1.2
 const PLANT_SWAY: float = 0.05
 ## How a solid stands: on the ground, on the ground against a wall's face (a way out), or up on the face (a wall torch).
 enum {ON_GROUND, ON_FOOT_OF_WALL, ON_WALL}
@@ -330,6 +333,8 @@ func _dress(n: Node2D) -> void:
 		c.mesh.set_instance_shader_parameter(&"rim", RIM)
 	if n is Heretic:
 		c.mesh.set_instance_shader_parameter(&"own", own_light(deep != null))
+	elif n is CreatureView and (deep != null or cave != null):
+		c.mesh.set_instance_shader_parameter(&"own", own_light(true) * BEAST_BELOW)
 	_give_body(c)
 	_alive.append(c)
 

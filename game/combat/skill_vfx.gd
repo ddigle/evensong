@@ -15,7 +15,8 @@ const CORRUPTED: Array[StringName] = [&"pool_clear", &"pool_clear_big", &"burst"
 const SHEETS: Dictionary[StringName, Array] = {
 	&"taunt": [6, 136, 136, 64], &"taunt_wide": [6, 232, 232, 112], &"slam": [6, 88, 88, 40], &"heal": [6, 32, 36, 10],
 	&"oath": [6, 146, 146, 64], &"holy": [6, 60, 60, 24], &"rain_land": [6, 74, 74, 32], &"rocks_land": [6, 68, 68, 28],
-	&"rocks_land_ground": [6, 68, 68, 28],
+	&"rocks_land_ground": [6, 68, 68, 28], &"taunt_ground": [6, 136, 136, 64], &"taunt_wide_ground": [6, 232, 232, 112],
+	&"slam_ground": [6, 88, 88, 40], &"oath_ground": [6, 146, 146, 64], &"holy_ground": [6, 60, 60, 24], &"rain_land_ground": [6, 74, 74, 32],
 	&"crush": [6, 64, 64, 28], &"heavy": [6, 62, 62, 24], &"heavy_ground": [6, 36, 26, 24], &"sweep": [6, 64, 64, 26], &"shield_break": [6, 44, 44, 10],
 	&"fire_out": [6, 56, 52, 20], &"daze": [6, 36, 32, 10], &"stun_stars": [8, 28, 16, 0],
 	&"rain_warn": [8, 84, 84, 32], &"rocks_warn": [8, 76, 76, 28], &"blessing": [8, 140, 140, 64], &"mist": [8, 76, 76, 32],
@@ -30,10 +31,13 @@ const BURSTS: Dictionary[int, Array] = {
 	Arena.BurstKind.DAZE: [&"daze"], Arena.BurstKind.POOL_CLEAN: [&"pool_clear", &"pool_clear_big"],
 	Arena.BurstKind.BODY_BURST: [&"burst"], Arena.BurstKind.ROOT_DUG: [&"root_dug"],
 }
-## A burst that splits the ground: [its ground strip, how far along the aim the blow lands (px, as drawn)]. CombatView shows that strip on the
-## ground layer, under everybody and never turned, and sorts the burst itself by where it lands (a blow struck north is behind the striker). The rockfall's ring lies there too: over the
-## people it was the first thing seen in a crowded fight and was taken for a foe's fire.
-const GROUND: Dictionary[int, Array] = {Arena.BurstKind.HEAVY: [&"heavy_ground", 15.0], Arena.BurstKind.ROCKS: [&"rocks_land_ground", 0.0]}
+## Strip -> [what of it is on the ground, a strip of its own; how far along the aim the blow lands (px, as drawn)]. CombatView shows that one on the
+## ground layer, under everybody and never turned, and sorts the burst itself by where it lands (a blow struck north is behind the striker). The split
+## ground, and every ring: it lies as the rules' circle does, as far from the middle north as east. Upright on a new map's low camera (MapCam.LAND) it
+## stood over ground twice as far off as the blow reaches; and over the people the rockfall's was taken for a foe's fire.
+const GROUND: Dictionary[StringName, Array] = {&"heavy": [&"heavy_ground", 15.0], &"rocks_land": [&"rocks_land_ground", 0.0],
+	&"taunt": [&"taunt_ground", 0.0], &"taunt_wide": [&"taunt_wide_ground", 0.0], &"slam": [&"slam_ground", 0.0], &"oath": [&"oath_ground", 0.0],
+	&"holy": [&"holy_ground", 0.0], &"rain_land": [&"rain_land_ground", 0.0]}
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_warn", Arena.StrikeKind.ROCKS: &"rocks_warn"}
 const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}
 ## IMPL: how far over the feet (px) a burst's cell is centred: the heal's pluses and the shield's shards on the body's middle

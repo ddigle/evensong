@@ -250,8 +250,8 @@ static func _there(what: StringName, maps: Array[WorldData]) -> int:
 			n += d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_SHRINE_BROKEN)
 			n += d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
 		if what == &"favour" and d.map_id == Config.MAP_SURFACE and d.progress != null:
-			for id: StringName in d.progress.tales:
-				n += d.progress.tales[id]
+			for id: StringName in VillagerTalk.IDS:  # not all of `tales`: the hare has its cell there (LostHare)
+				n += d.progress.tale(id)
 	return n
 
 

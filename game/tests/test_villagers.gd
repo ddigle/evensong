@@ -745,7 +745,8 @@ func _room(d: WorldData, at: Vector2i) -> void:
 
 ## They speak of the new at once, of the old once a day, never the same twice a day; requests and remarks go on as they were.
 func _check_notices() -> void:
-	var deeds: Array[StringName] = VillageBeasts.KINDS + ([VillageDeeds.ROAD, VillageDeeds.SHELTER, VillageDeeds.RING, VillageDeeds.RIPE] as Array[StringName])
+	var deeds: Array[StringName] = VillageBeasts.KINDS + ([VillageDeeds.ROAD, VillageDeeds.SHELTER, VillageDeeds.RING, VillageDeeds.RIPE,
+		VillageDeeds.HARE, VillageDeeds.HARE_GONE] as Array[StringName])
 	var spoken: Dictionary[StringName, bool] = {}
 	var texts: Dictionary[String, StringName] = {}
 	for id: StringName in VillagerTalk.IDS:
