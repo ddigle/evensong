@@ -1013,6 +1013,7 @@ const LEADER_EARTH: String = "땅을 입힌 무기는 지도자에게 더 셉니
 const LACKS_DODGE: String = "땅의 표시가 다 차면 맞습니다 · 그 전에 {dash} 벗어나세요"
 ## Over his own head, the first time one lies under him (FirstDodge). PROVISIONAL words.
 const GET_OUT: String = "{key} 벗어나세요"
+const FRIEND_SKILL: String = "동료의 스킬에는 다치지 않습니다"  # FriendSkill, the first time one comes down on him
 const NEXT_RELIC_STORED: String = "창고의 성유물을 꺼내 성물 제작대로"
 const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"

@@ -1271,6 +1271,7 @@ func _check_late_join_skills() -> void:
 	check(t < 90, "a mist and an arrow rain under way on the host (%d strikes, %d zones)" % [arena.strikes.size(), arena.zones.size()])
 	var late: Client = _join(r, 103, CLERIC, Arena.spawn_feet(south_of_altar(r, 1)))
 	var nc: NetCombat = late.s.client.combat
+	nc.bodies[hm(r, ar).slot] = hm(r, ar).player.get_instance_id()  # as SessionClient names them before it draws
 	nc.sample(float(r.s.tick), 0.0, {} as Dictionary[int, Vector2])
 	var zone_ok: bool = false
 	for z: Arena.Zone in nc.arena.zones:
@@ -1282,6 +1283,7 @@ func _check_late_join_skills() -> void:
 		for hs: Arena.Strike in arena.strikes:
 			if hs.id == s.id and hs.age == s.age and hs.delay == s.delay:
 				strike_ok = true
+				check_eq(s.owner_id, hm(r, ar).player.get_instance_id(), "and it is the archer's (FriendSkill)")
 	check(zone_ok, "the late joiner draws the mist at the host's age (%d zones there)" % nc.arena.zones.size())
 	check(strike_ok, "and the arrow rain on its way at the host's age (%d strikes there)" % nc.arena.strikes.size())
 	check(nc.marks_seen["stunned"].has(h.id), "its welcome keyframe has the heretic stunned")
