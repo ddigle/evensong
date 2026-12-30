@@ -986,7 +986,9 @@ static func steps(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	if _refusal(r, class_id, inv, progress, surface, chests) != WHY_MISSING:
 		return []
 	var c: Chain = _chain(r, class_id, inv, progress, surface, chests)
-	return c.steps if c.why.is_empty() else [] as Array[Recipe]
+	if not c.why.is_empty():
+		return []
+	return c.steps
 
 
 ## The recipe for what `i` of `r` is made of, where that is one thing alone and made at the station `r` is made at (null: there is none).

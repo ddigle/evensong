@@ -96,6 +96,17 @@ func _check_all_or_nothing() -> void:
 			full.slots[i] = ItemStack.new(&"axe", 1, 0)
 	var held: String = text_of(full)
 	check(Crafting.craft(sword, "paladin", full).why == Crafting.WHY_NO_ROOM and text_of(full) == held, "a full bag: nothing spent, and that is why")
+	# One slot free: four planks go into it, the door takes three, and has no slot itself.
+	var by_planks: Crafting.Recipe = Crafting.recipe(&"door")
+	var tight: Inventory = bag_for(by_planks, 0, 3)
+	tight.add(&"stone_a", 5)
+	var free: int = tight.slots.find(null)
+	for i: int in tight.size():
+		if tight.slots[i] == null and i != free:
+			tight.slots[i] = ItemStack.new(&"axe", 1, 0)
+	var kept: String = text_of(tight)
+	check(Crafting.enough(by_planks, tight) and Crafting.steps(by_planks, "paladin", tight).is_empty(), "setup: enough for a door, and no step of it offered")
+	check(Crafting.craft(by_planks, "paladin", tight).why == Crafting.WHY_NO_ROOM and text_of(tight) == kept, "no room for what it is all for: no log cut")
 	# Never held a bar: the sword is not known yet.
 	var new_here: Inventory = Inventory.new()
 	new_here.add(&"ore_iron", 5)
@@ -134,6 +145,8 @@ func _check_whose() -> void:
 		inv.add(&"ore_copper", 1)
 		check_eq(Crafting.takes_from(sword, armor, "paladin", inv), row[1], "%d ore for a sword and an armour" % iron)
 		check(not Crafting.takes_from(bar, armor, "paladin", inv) and not Crafting.takes_from(sword, sword, "paladin", inv) and not Crafting.takes_from(sword, null, "paladin", inv), "nor its own bar, itself, or none")
+	var none: Inventory = bag_for(sword)
+	check(Crafting.lacks(Crafting.recipe(&"hat_t2"), none) > 0 and not Crafting.takes_from(sword, Crafting.recipe(&"hat_t2"), "paladin", none), "one short of silver loses nothing by the iron")
 
 
 func _check_cards() -> void:
@@ -216,6 +229,8 @@ func _check_main() -> void:
 	check(main.hud.pinned == sword and main.hud.pin_needs().is_empty(), "kept: the ore is all it takes")
 	await _hud_looks(main)
 	main.set_physics_process(false)
+	OS.delay_msec(SfxTable.gap_ms(&"craft_anvil") + 5)
+	var clangs: int = Sfx._live.played.get(&"craft_anvil", 0)
 	# Pressed three times, Shift with it: one sword, the rest are for its hammer.
 	main.craft_row(panel.recipes.find(sword))
 	check(main.hud.made.first_ms > 0.0, "the first blow")
@@ -244,6 +259,7 @@ func _check_main() -> void:
 	for i: int in 60:
 		await main.get_tree().physics_frame
 	check(main._pieces(SWORD) == 1 and main.hud.made.first_ms == 0.0, "and one it stays")
+	check_eq(Sfx._live.played.get(&"craft_anvil", 0), clangs + 2, "the anvil rang twice")
 	main.close_crafting()
 
 
