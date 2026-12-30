@@ -646,8 +646,8 @@ static func of_empty_station(kind: StringName) -> Content:
 
 
 ## The merchant's offer `index`: the item, its price and stock, why it may not be bought now. `restock`: his restock period in ticks. Gear: what
-## it would change (compare; `who`: as of_skill's).
-static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: Player = null) -> Content:
+## it would change (compare; `who`: as of_skill's). `day`: ShopPanel.day.
+static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: Player = null, day: WorldProgress = null) -> Content:
 	var o: Shop.Offer = Shop.offer_at(index)
 	if o == null:
 		return null
@@ -664,7 +664,7 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	c.blocks.append([["값 은화 %d" % o.price, UiText.GOLD if Shop.money_in(inv) >= o.price else BAD],
 		["남은 수 %d" % left, UiText.INK if left > 0 else BAD]])
 	c.line("%s마다 다시 채웁니다" % NamesKo.span(restock) if restock > 0 else "", UiText.DIM)
-	var why: String = shop.buy_refusal(inv, index)
+	var why: String = shop.buy_refusal(inv, index, day)
 	if why.is_empty():
 		c.line(NamesKo.hint("buy"), UiText.DIM)
 	else:

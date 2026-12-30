@@ -38,6 +38,7 @@ const HOLY: int = 2
 const TORCH: int = 3
 const ORE: int = 4
 const SWORD: int = 5
+const SILVER: int = 17
 
 
 func run() -> Array[String]:
@@ -350,6 +351,12 @@ func _check_shop_requests() -> void:
 	refill(m)
 	run_one(r, m, buy_req(-1))
 	check_eq(m.refused(Shop.WHY_NOT_SOLD), 2, "an offer that does not exist (past the last, -1): %s" % Shop.WHY_NOT_SOLD)
+	var progress: WorldProgress = data.progress
+	data.progress = WorldProgress.new()
+	refill(m)
+	run_one(r, m, buy_req(SILVER))
+	check(m.refused(Shop.WHY_NOT_SOLD) == 3 and inv.count_of(&"ore_silver") == 0, "● R113: silver ore, the saint alive in the host's world: refused")
+	data.progress = progress
 	give(m, &"sword", 1)
 	refill(m)
 	run_one(r, m, sell_req(slot_of(inv, &"sword"), false, MERCHANT, inv))
@@ -364,6 +371,15 @@ func _check_shop_requests() -> void:
 	check_eq(m.refused(WorldItems.WHY_BAD_SLOT), 2, "a slot that does not exist (99, -1): %s" % WorldItems.WHY_BAD_SLOT)
 	check(money_of(m) == 100 and data.shop.stock_bytes() == stock0 and r.s.log_for(Config.MAP_SURFACE).size() == edits0,
 		"none of it changed the money, the stock or the world")
+	data.progress = WorldProgress.new()
+	data.progress.defeat_boss2()
+	refill(m)
+	run_one(r, m, buy_req(SILVER))
+	check(inv.count_of(&"ore_silver") == 1 and money_of(m) == 70 and data.shop.left_at(SILVER) == 2, "● R113: the saint dead: sold")
+	data.shop.set_left(SILVER, 3)
+	inv.remove(slot_of(inv, &"ore_silver"), 1)
+	give(m, ItemDB.MONEY, 30)
+	data.progress = progress
 	# Counts ride nowhere: a forged frame's count is ignored, one at a time.
 	var neg: NetProtocol.InputFrame = buy_req(POTION)
 	neg.count = -5
@@ -399,7 +415,7 @@ func _check_shop_requests() -> void:
 	run_one(r, m, graded)
 	check(m.refused(SessionHost.WHY_SLOT_CHANGED) == 2 and inv.count_of(&"stone_a") == 29,
 		"naming the right item at another grade: refused too")
-	check_eq(shop_edits_since(r, edits0), 2, "a shop stock edit for each buy, none for the sale or the refusals")
+	check_eq(shop_edits_since(r, edits0), 3, "a shop stock edit for each buy, none for the sale or the refusals")
 	# From the dungeon, and aimed at another map.
 	r.host.move_to_map(m, Config.MAP_DUNGEON)
 	refill(m)
@@ -436,7 +452,7 @@ func _check_shop_requests() -> void:
 	w[NetProtocol.INPUT_HEADER + 2 + 7] = 200
 	check(not NetProtocol.decode_inputs(w).ok, "an offer of 200 never reaches run_frame (the decoder refuses the packet)")
 	var rated: int = r.host.shop_refusals.get("rate", 0)
-	check(rated == 10 - Config.NET_OP_BURST and r.host.buys == 2 + Config.NET_OP_BURST + (1 if Config.SHOP_WHILE_CARRYING else 0)
+	check(rated == 10 - Config.NET_OP_BURST and r.host.buys == 3 + Config.NET_OP_BURST + (1 if Config.SHOP_WHILE_CARRYING else 0)
 		and r.host.sales == 1, "the host counted it all (%s, %d buys, %d sales)" % [r.host.shop_refusals, r.host.buys, r.host.sales])
 	# M8 review: run_frame's own refusals of a BUY / SELL (wrong map, down) count among the shop's refusals too.
 	var wrong_map: int = r.host.shop_refusals.get(WorldItems.WHY_WRONG_MAP, 0)

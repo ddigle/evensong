@@ -118,6 +118,21 @@ static func offer_of(item: StringName) -> Offer:
 	return null
 
 
+## Whether he has `item` to sell yet in the world of progress `day` (Config.SHOP_AFTER_SAINT: the saint dead; null: a world without one).
+static func sells_now(item: StringName, day: WorldProgress) -> bool:
+	return not Config.SHOP_AFTER_SAINT.has(item) or day != null and day.boss2_defeated
+
+
+## How many of the offers he shows in the world of progress `day`, from the first: those he does not have yet are the last (sells_now).
+static func shown(day: WorldProgress) -> int:
+	var n: int = 0
+	for o: Offer in offers():
+		if not sells_now(o.item, day):
+			break
+		n += 1
+	return n
+
+
 ## What the merchant charges for one `item` (-1: he does not sell it).
 static func price_of(item: StringName) -> int:
 	var o: Offer = offer_of(item)
@@ -219,11 +234,11 @@ func back_in(world: Collection = null) -> int:
 	return maxi((world.restock_ticks(restock_ticks) if world != null else restock_ticks) - clock, 0) if restock_ticks > 0 else -1
 
 
-## Why `inv` may not buy one of offer `index` now ("" = it may): an offer, in stock, the price in hand, room for it once the
-## price is out.
-func buy_refusal(inv: Inventory, index: int) -> String:
+## Why `inv` may not buy one of offer `index` now ("" = it may): an offer, one he has yet in the world of progress `day`, in stock, the price
+## in hand, room for it once the price is out.
+func buy_refusal(inv: Inventory, index: int, day: WorldProgress = null) -> String:
 	var o: Offer = offer_at(index)
-	if o == null:
+	if o == null or not sells_now(o.item, day):
 		return WHY_NOT_SOLD
 	if left_of(o.item) <= 0:
 		return WHY_SOLD_OUT
@@ -238,9 +253,9 @@ func buy_refusal(inv: Inventory, index: int) -> String:
 
 ## Buys one of offer `index` into `inv`, all or nothing (buy_refusal first): the price leaves, the item comes in (its full
 ## durability, the shop's grade), the stock goes down by one.
-func buy(inv: Inventory, index: int) -> Deal:
+func buy(inv: Inventory, index: int, day: WorldProgress = null) -> Deal:
 	var o: Offer = offer_at(index)
-	var why: String = buy_refusal(inv, index)
+	var why: String = buy_refusal(inv, index, day)
 	if not why.is_empty():
 		return Deal.refused(why, o.item if o != null else &"")
 	take_money(inv, o.price)
