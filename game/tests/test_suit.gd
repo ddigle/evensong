@@ -235,11 +235,31 @@ func _check_main() -> void:
 	var bound: Dictionary = Pad.binds.duplicate()
 	Pad.on = true
 	check(panel.suit_pieces().size() == 3 and panel.suit_told().begins_with(Pad.label_of(&"craft_hand")), "with a controller: its button (%s)" % panel.suit_told())
+	var worn: String = Gear.describe_worn(inv)
+	for times: int in 2:
+		var push: InputEventJoypadButton = InputEventJoypadButton.new()
+		push.button_index = JOY_BUTTON_RIGHT_STICK
+		for down: bool in [true, false]:
+			push = push.duplicate()
+			push.pressed = down
+			Input.parse_input_event(push)
+			Input.flush_buffered_events()
+		await await_frames(1)
+		check(main.chest_open() and (Gear.describe_worn(inv) == worn) == (times == 1), "the right stick pressed: changed, and back (%s)" % Gear.describe_worn(inv))
 	Pad.binds[&"craft_hand"] = Pad.PIN
 	check(panel.suit_pieces().is_empty(), "one that stows there: no line for a button that does another thing")
 	Pad.binds[&"craft_hand"] = bound[&"craft_hand"]
 	Pad.on = false
 	check(not main._plain_wanted(), "before the saint fell nobody asks for it")
+	main.world_progress().defeat_boss2()
+	check(main._plain_wanted(), "the saint fell: his vow wants iron")
+	main.vow.take(&"dry_flask", main._vow_world())
+	check(not main._plain_wanted() and main.vow.taken == &"dry_flask", "another of his is taken: not this one, and looking lets go of nothing")
+	main.vow.take(&"remembers_iron", main._vow_world())
+	check(main._plain_wanted(), "taken: now it is wanted")
+	main.vow.keep()
+	check(not main._plain_wanted(), "kept: no more")
+	main.vow.names.clear()
 	# Shut and opened again; what somebody took is forgotten; another chest has its own.
 	main.close_chest()
 	main.open_chest(rect)
@@ -257,6 +277,7 @@ func _check_main() -> void:
 	main.chest_suit()
 	chest.slots[hat] = taken
 	await _check_asked(main)
+	_check_stored(main)
 	main.close_chest()
 	var beside: Rect2i = data.footprint_at(LIT + Vector2i(-5, 0))
 	p.teleport(Arena.spawn_feet(LIT + Vector2i(-5, 1)))
@@ -320,7 +341,65 @@ func _check_asked(main: Main) -> void:
 			"a broken one of the same kind: no news of a break (%s)" % main.hud._note_texts)
 	panel.chest.slots[top] = iron
 	panel.suit.ids[1] = &"armor_t1"
+	# Refused, with a place that has nothing on either side: that is no change.
+	var hat: ItemStack = inv.put_on(Gear.PART_HAT, null)
+	var free: int = panel.chest.slots.find(null)
+	panel.suit.remember(panel.world, panel.map, panel.rect.position, Gear.PART_HAT + 1, &"", free)
+	main.net.role = NetSession.Role.CLIENT
+	main.hud._note_texts.clear()
+	main.chest_suit()
+	check_eq(main.net.local_ops[0].slot, 0b111, "asked for with it")
+	main.net.local_ops.clear()
+	main._await_suit()
+	check(_said(main, Suit.WHY_NOTHING) and not main.hud._note_texts.has(NamesKo.SUIT_DONE), "refused is refused (%s)" % main.hud._note_texts)
+	main.net.role = NetSession.Role.OFFLINE
+	panel.suit.forget(Gear.PART_HAT + 1)
+	inv.put_on(Gear.PART_HAT, hat)
 	check_eq(inv.describe(), before, "(the bag as it was)")
+
+
+## A guest puts three pieces away faster than the host answers (his part played here): each is remembered where it truly went, the window shut or not.
+func _check_stored(main: Main) -> void:
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var panel: ChestPanel = main.hud.chest
+	var had: Array[ItemStack] = Storage.copy_slots(panel.chest)
+	var bag: Array[ItemStack] = inv.slots.duplicate()
+	var kept: Suit = panel.suit
+	panel.suit = Suit.new()
+	panel.chest.slots.fill(null)
+	panel.chest.slots[1] = gear(&"hat_t1", 60)  # another's, of the same kind
+	inv.slots[8] = gear(&"sword_t1", 61)
+	inv.slots[9] = gear(&"armor_t1", 62)
+	inv.slots[10] = gear(&"hat_t1", 63)
+	inv.slots[11] = gear(&"hat_t2", 64)
+	main.net.role = NetSession.Role.CLIENT
+	main.net.local_ops.clear()
+	for slot: int in [8, 9, 10]:
+		main.chest_store(slot)
+	main._find_put_away()
+	check(main.net.local_ops.size() == 3 and panel.suit.is_empty() and panel.suit_pieces().is_empty(), "asked for, nothing there yet: nothing remembered")
+	panel.chest.slots[0] = ItemStack.new(&"stone_a", 1, 0)  # a friend was first at the slot they would have gone to
+	for i: int in 3:
+		var f: NetProtocol.InputFrame = main.net.local_ops[i]
+		check(Storage.transfer(main.world.data, p.sim_position, inv, f.cell, false, f.slot).ok(), "the host's part")
+		if i == 1:
+			main._find_put_away()
+			check_eq(panel.suit.slots, {0: 2, 1: 3} as Dictionary[int, int], "two came: they are remembered")
+	main._find_put_away()
+	check(panel.suit.slots == ({0: 2, 1: 3, 2: 4} as Dictionary[int, int]) and panel.suit_pieces()[2].durability == 63 and main._put_away.is_empty(), "all three, each in its own slot, the other's hat not taken for his: %s" % panel.suit.slots)
+	main.net.local_ops.clear()
+	main.chest_store(11)
+	for t: int in Config.NET_SWAP_WAIT_TICKS:
+		main._find_put_away()
+	check(main._put_away.is_empty() and panel.suit.ids[2] == &"hat_t1", "one that never got there: given up, the old one stays")
+	main.net.local_ops.clear()
+	main.net.role = NetSession.Role.OFFLINE
+	panel.suit = kept
+	for i: int in had.size():
+		panel.chest.slots[i] = had[i]
+	for i: int in bag.size():
+		inv.slots[i] = bag[i]
 
 
 static func _said(main: Main, why: String) -> bool:

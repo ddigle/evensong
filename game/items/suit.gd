@@ -77,6 +77,27 @@ func is_at(p_world: String, p_map: int, p_cell: Vector2i) -> bool:
 	return not is_empty() and world == p_world and map == p_map and cell == p_cell
 
 
+## A piece put into a chest by hand in a session, of which only the host can say where it went: his edits show it in a slot it did not lie in before.
+class Stored:
+	extends RefCounted
+	var place: int = 0
+	var piece: ItemStack = null
+	var world: String = ""
+	var map: int = 0
+	var cell: Vector2i = Vector2i.ZERO
+	var chest: WorldData.Chest = null
+	var before: Array[ItemStack] = []
+	## Ticks it is still looked for: a request that was refused or lost brings nothing.
+	var left: int = Config.NET_SWAP_WAIT_TICKS
+
+	## The slot it lies in (-1: not there yet).
+	func slot() -> int:
+		for i: int in chest.slots.size():
+			if Storage.same_stack(chest.slots[i], piece) and not Storage.same_stack(before[i], piece):
+				return i
+		return -1
+
+
 ## Item `id` lies in slot `slot` of the chest at `p_cell` for `place`. In another chest than the last a new set begins: there is one, the last put away.
 func remember(p_world: String, p_map: int, p_cell: Vector2i, place: int, id: StringName, slot: int) -> void:
 	if not is_at(p_world, p_map, p_cell):

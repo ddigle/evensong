@@ -5952,6 +5952,7 @@ func close_crafting() -> void:
 func _check_crafting() -> void:
 	_await_blow()
 	_await_stow()
+	_find_put_away()
 	_await_suit()
 	if collection_open() and not player.vitals.alive():
 		close_collection()  # M11b
@@ -6403,14 +6404,37 @@ func chest_store(slot: int, half: bool = false) -> void:
 		return
 	var s: ItemStack = player.inventory.stack_at(slot)
 	var place: int = Suit.place_of(s.id, player.class_id()) if s != null else -1
-	var to: int = hud.chest.chest.slots.find(null)  # where a piece of gear goes (Storage.put_in)
-	if place >= 0 and to >= 0:
-		hud.chest.suit.remember(hud.chest.world, hud.chest.map, hud.chest.rect.position, place, s.id, to)  # in a session too: another's there first is another's (Suit.stands)
+	if place >= 0:
+		var put: Suit.Stored = Suit.Stored.new()
+		put.place = place
+		put.piece = s.copy()
+		put.world = hud.chest.world
+		put.map = hud.chest.map
+		put.cell = hud.chest.rect.position
+		put.chest = hud.chest.chest
+		put.before = Storage.copy_slots(put.chest)
+		_put_away.append(put)
 	if _in_session():
 		_chest_request(false, slot, half)
 		return
 	var m: Storage.Moved = Storage.store(hud.chest.chest, player.inventory, slot, half)
+	_find_put_away()
 	_log_chest("store", m)
+
+
+## The pieces of gear put into a chest and not seen there yet: offline at once, in a session once the host's edits show them, the window open or not.
+var _put_away: Array[Suit.Stored] = []
+
+
+func _find_put_away() -> void:
+	for put: Suit.Stored in _put_away.duplicate():
+		put.left -= 1
+		var slot: int = put.slot()
+		if slot >= 0:
+			hud.chest.suit.remember(put.world, put.map, put.cell, put.place, put.piece.id, slot)
+			hud.chest.queue_redraw()
+		if slot >= 0 or put.left <= 0 or not _in_session():
+			_put_away.erase(put)
 
 
 ## A click on chest slot `slot` while it is open: take that stack (as much as fits). M7c: a CHEST request in a session.
@@ -6550,10 +6574,14 @@ func _await_suit() -> void:
 	hud.quiet_wear()
 	hud.chest.suit_asked = {}
 	var off: Dictionary[int, StringName] = {}
+	var alike: bool = true  # the very same on both sides: nothing tells, and nothing is lost by it
 	for place: int in _suit_on:
+		if Storage.same_stack(_suit_on[place], _suit_off[place]):
+			continue
+		alike = false
 		if Storage.same_stack(Suit.worn(player.inventory, player.class_id(), place), _suit_on[place]):
 			off[place] = _suit_off[place].id if _suit_off[place] != null else &""
-	if not off.is_empty():
+	if alike or not off.is_empty():
 		_suited(off)
 	elif chest_open():
 		var why: String = Suit.refusal(player)
@@ -6572,11 +6600,13 @@ func _suited(off: Dictionary[int, StringName]) -> void:
 	print("EVENSONG_CHEST suit off=%s worn=%s" % [off.values(), Gear.describe_worn(player.inventory)])
 
 
-## Whether a set of nothing but iron is wanted: the vow that asks for it (Config.VOWS' "iron") is taken here, or may be.
+## Whether a set of nothing but iron is wanted: the vow that asks for it (Config.VOWS' "iron") is taken here, or none is and it may be. Only looks: a vow
+## that is over is let go of at the bench (_vows_open).
 func _plain_wanted() -> bool:
+	var taken: StringName = vow.taken if vow.world == _vow_world() else &""
 	for id: StringName in Config.VOWS:
-		if Vow.number(id, "iron", player.class_id()) > 0 and (vow.taken == id and vow.world == _vow_world()
-				or _vows_open().has(id) and world_progress() != null and world_progress().can_call(Vow.boss_of(id))):
+		if Vow.number(id, "iron", player.class_id()) > 0 and (taken == id
+				or taken.is_empty() and not vow.names.has(id) and world_progress() != null and world_progress().can_call(Vow.boss_of(id))):
 			return true
 	return false
 
