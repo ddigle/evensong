@@ -76,6 +76,7 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	a.spawn_timer = 1  # nobody but the wave
 	bot.stay = Arena.spawn_feet(a.ambush.places[0].floor.position if corner else a.ambush.places[0].floor.get_center())
 	bot.seeks_from = LOOKS_FROM
+	bot.fight.note = "blows=%d" % bot.player().blows_taken
 
 
 func won(a: Arena) -> bool:

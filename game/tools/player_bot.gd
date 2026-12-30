@@ -236,7 +236,7 @@ static func flags(c: String, args: PackedStringArray) -> CliOptions:
 
 
 ## The iron set's weapon alone, what is worn of it alone, and the weapon with one piece worn.
-const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron", "iron-top": "iron", "iron-hat": "iron"}
+const HALF_GEAR: Dictionary[String, String] = {"iron-weapon": "iron", "iron-armour": "iron", "iron-top": "iron", "iron-hat": "iron", "silver-weapon": "silver"}
 
 
 ## `p` in `gear` ("basic": his first weapon and nothing on; of Config.READY_GEAR, HALF_GEAR) with that weapon in his hand and so many of each in his hotbar ("" if it all fits, else what is wrong).
@@ -245,9 +245,9 @@ static func dress(p: Player, gear: String, carried: Dictionary[StringName, int])
 	if gear != "basic":
 		var whole: String = HALF_GEAR.get(gear, gear)
 		Main.ready_kit(p, whole)
-	if gear in ["iron-weapon", "iron-hat"]:
+	if gear in ["iron-weapon", "silver-weapon", "iron-hat"]:
 		inv.armor = null
-	if gear in ["iron-weapon", "iron-top"]:
+	if gear in ["iron-weapon", "silver-weapon", "iron-top"]:
 		inv.worn.fill(null)
 	if gear == "iron-armour":  # nor in the bag: a skill takes the best there
 		for i: int in inv.size():
