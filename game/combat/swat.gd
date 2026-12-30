@@ -1,7 +1,8 @@
 class_name Swat
 extends RefCounted
-## A plain swing knocks a crossbow's bolt or a root's spit out of the air: what is in its arc as it lands, or comes into it in the `ticks` after, falls there
-## and hurts nobody. Not the leader's bolts, no flask, and nothing for whoever shoots (● R61: a boss's blows are its own). The arena holds one (Arena.swat).
+## A plain swing knocks a crossbow's bolt out of the air: what is in its arc as it lands, or comes into it in the `ticks` after, falls there and hurts nobody.
+## Not a root's spit (nobody has measured it), nor the leader's bolts (● R61: a boss's blows are its own), nor a flask, and no skill does it. The arena holds one
+## (Arena.swat).
 
 ## PROVISIONAL (○ docs/design/combat.md; bots, 12-31): how far a bolt has flown before a swing takes it.
 const FLOWN_PX: float = 24.0

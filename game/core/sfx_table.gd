@@ -126,7 +126,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"pillar_crack": [-20.0, 2, 2, "rpg_stones_03,rpg_stones_01", "기둥에 금이 감", -2.0],
 	&"pillar_fall": [-18.0, 1, 2, "stone_door", "기둥이 기울어짐 (예고)"],
 	&"pillar_land": [-15.5, 1, 2, "explosionCrunch_003", "기둥이 떨어짐"],
-	&"swat": [-20.0, 2, 1, "wm_metal_hit_04", "휘두른 무기가 날아오는 화살을 쳐 냄", 5.0],
+	&"swat": [-20.0, 2, 1, "sfx1_metal_10", "휘두른 무기가 날아오는 화살을 쳐 냄", 7.0],
 	&"clink": [-26.0, 2, 1, "wm_metal_hit_04,wm_hammer_02", "기둥을 못 깨는 무기"],
 	&"saint_phase": [-16.0, 1, 2, "rsp_shade9", "보스 2: 2단계", -3.0],
 	&"saint_death": [-15.5, 1, 2, "ghost_moan_01", "보스 2: 죽음"],

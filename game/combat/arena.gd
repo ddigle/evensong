@@ -4754,7 +4754,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(b.pos):
 			_stop_bolt(b, "light")
 			return
-		var by: Player = swat.takes(data, b)
+		var by: Player = null if b in spits else swat.takes(data, b)
 		if by != null:
 			_stop_bolt(b, "struck")
 			by.show_swat(b.pos)

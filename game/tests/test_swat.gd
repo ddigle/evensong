@@ -62,6 +62,7 @@ func _ticks(way: Vector2, item: StringName = &"sword") -> PackedInt32Array:
 
 
 func _check_when() -> void:
+	check(Arena.new().swat.ticks < 0, "no arena has it by itself: Main turns it on, a session's host does not")
 	_setup()
 	check(_fly(_bolt(Vector2.LEFT, 80.0), -1, Vector2.RIGHT) == "player" and _p.vitals.hp < 100, "without a swing it hits him")
 	check(_fly(_bolt(Vector2.LEFT, 80.0), 20, Vector2.RIGHT) == "struck" and _p.vitals.hp == 100, "one in time takes it and he is not hurt")
@@ -104,7 +105,7 @@ func _check_which() -> void:
 			_a.player_attack(_p, &"sword", Combat.aim_code(Vector2.RIGHT), _all)
 		_a.spits = _a._step_bolts(_a.spits, _all)
 		_a.swat.step()
-	check(b.stopped_by == "struck", "a root's spit as well (%s)" % b.stopped_by)
+	check(b.stopped_by == "player", "not a root's spit (%s)" % b.stopped_by)
 	_a.swat.swung(_p, Vector2.RIGHT, Combat.attack_for(&"sword"))
 	var first: BossFight.Bolt = _bolt(Vector2.LEFT, 40.0)
 	first.pos = _p.sim_position + Vector2(16.0, 0.0)
