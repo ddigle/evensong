@@ -413,7 +413,7 @@ func _draw_ground() -> void:
 	for pool: Arena.Fire in arena.pools:  # R75
 		_draw_pool_art(ground, pool, true)
 	if ShrineWard.any(arena):
-		ShrineWard.draw_ties(ground, arena, _clock)
+		ShrineWard.draw_rings(ground, arena)
 	if DeepWarn.tells:
 		return  # R112: a wide dungeon's picture draws the warnings below itself
 	var prayer: float = prayer_ring()

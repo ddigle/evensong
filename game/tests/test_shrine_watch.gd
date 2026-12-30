@@ -371,12 +371,17 @@ func _check_saved() -> void:
 
 
 func _check_shown() -> void:
+	check(ShrineWard.tint(false, false, 7) == Color.WHITE and ShrineWard.tint(false, true, 7) == Player.HIT_FLASH, "nobody keeps it: stone, and a hit's flash")
+	for clock: int in ShrineWard.PULSE_TICKS:
+		var glow: Color = ShrineWard.tint(true, false, clock)
+		check(glow.b > 1.8 and glow.g < 1.0 and glow.r < glow.b, "kept: it shines violet, at every tick (%s)" % glow)
+	check(ShrineWard.tint(true, true, 7) == ShrineWard.STRUCK, "a blow on it is another flash")
 	_set_up(true)
 	var c: Vector2i = _s.rect.position
 	check(not ShrineWard.any(_a) and ShrineWard.keepers(_a, c) == 0, "nothing to show")
 	_a.damage_ash_shrine(_i, 1)
 	_step(Config.WATCH_FIRST_TICKS + 2 * Config.WATCH_GAP_TICKS)
-	check(ShrineWard.any(_a), "ties to draw")
+	check(ShrineWard.any(_a), "rings to draw")
 	for left: int in [3, 2, 1] as Array[int]:
 		check_eq(ShrineWard.keepers(_a, c), left, "a ring for each up")
 		_fell(_up()[0])
@@ -393,6 +398,33 @@ func _check_shown() -> void:
 	check(ShrineWatch.kept_by(_a.spread, h) == _s, "by another he keeps his own")
 	_s.hp = 0
 	check(ShrineWatch.kept_by(_a.spread, h) == null, "it stands no more: nobody's, not the other's")
+	_check_ties()
+
+
+## The 3D picture's ties: one from each keeper up to the top of his own shrine, and none left over.
+func _check_ties() -> void:
+	_set_up(true)
+	var ward: Ward3D = Ward3D.new()
+	ward.setup(Ground3D.new())
+	ward.follow(null)
+	ward.follow(_a)
+	check_eq(ward.shown(), 0, "nobody keeps it: no tie")
+	_a.damage_ash_shrine(_i, 1)
+	_step(Config.WATCH_FIRST_TICKS + 2 * Config.WATCH_GAP_TICKS)
+	for left: int in [3, 2, 1] as Array[int]:
+		ward.follow(_a)
+		check_eq(ward.shown(), left, "a tie for each up")
+		for n: int in left:
+			var m: ShaderMaterial = (ward.get_child(n) as MeshInstance3D).material_override
+			var head: Vector3 = m.get_shader_parameter(&"head")
+			var back: Vector3 = m.get_shader_parameter(&"back")
+			var at: Vector2 = Ground3D.px_of(head + back)
+			check(Rect2(Vector2(_s.rect.position * Config.TILE), Vector2(Config.TILE, Config.TILE)).grow(1.0).has_point(Ground3D.px_of(head)), "from its shrine")
+			check(at.distance_to(_up()[n].pos) < 0.1 and head.y > (head + back).y and (head + back).y > 0.5, "from its top down to his chest")
+		_fell(_up()[0])
+	ward.follow(_a)
+	check_eq(ward.shown(), 0, "none up: none")
+	ward.free()
 
 
 ## A blow on a kept shrine sounds as one on a shield.

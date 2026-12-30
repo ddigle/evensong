@@ -169,6 +169,7 @@ var relics: Relics3D  # null on the surface, and where `delve` is not
 var drips: Drips3D  # null on the surface and with `delve`
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
+var ward: Ward3D  # as the star
 var shower: Array[Star3D] = []  # on the night many fall (StarShower)
 var road: Road3D  # as well
 var feast: Feast3D  # likewise
@@ -459,6 +460,9 @@ func _start() -> void:
 		star = Star3D.new()
 		add_child(star)
 		star.setup(ground, rite)
+		ward = Ward3D.new()
+		add_child(ward)
+		ward.setup(ground)
 		road = Road3D.new()
 		add_child(road)
 		road.setup(ground)
@@ -694,6 +698,7 @@ func _stop(for_good: bool = false) -> void:
 	decor = null
 	weather = null
 	star = null
+	ward = null
 	shower.clear()
 	feast = null
 	wild = null
@@ -1347,6 +1352,8 @@ func _follow(delta: float) -> void:
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
 		_follow_shower(middle, view_px)
+	if ward != null:
+		ward.follow(HereticKindsView.shown_arena())
 	if road != null:
 		road.follow(main.road_wanted + main.lamps_out)
 		for foot_px: Vector2 in main.lamp_evening.waves:

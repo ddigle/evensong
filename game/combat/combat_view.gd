@@ -661,7 +661,7 @@ func _shrine_node(rect: Rect2i) -> Node2D:
 
 
 ## 2-3: the corruption spread's small shrines (Arena.spread, offline on the surface): a hurt standing one shows a short HP bar over it and
-## the hit flash, and its cracked picture at half its HP or less (FixtureView.show_ash_shrine_cracked); a kept one a ring for each keeper (ShrineWard).
+## the hit flash, and its cracked picture at half its HP or less (FixtureView.show_ash_shrine_cracked); a kept one glows (ShrineWard).
 func _sync_ash_shrines() -> void:
 	var seen: Dictionary[Vector2i, bool] = {}
 	var sp: CorruptionSpread = arena.spread if arena.spread != null and arena.spread.data == arena.data else null
@@ -671,7 +671,7 @@ func _sync_ash_shrines() -> void:
 			var c: Vector2i = s.rect.position
 			var node: Node2D = _ash_shrine_node(c)
 			if node != null:
-				node.modulate = Player.HIT_FLASH if s.flash > 0 else Color.WHITE
+				node.modulate = ShrineWard.tint(ShrineWard.keepers(arena, c) > 0, s.flash > 0, Engine.get_physics_frames())  # Arena.now stands still offline
 				FixtureView.show_ash_shrine_cracked(node, s.hp * 2 <= Config.ASH_SHRINE_HP)
 			if s.hp >= Config.ASH_SHRINE_HP:
 				continue
@@ -686,10 +686,8 @@ func _sync_ash_shrines() -> void:
 				entities.add_child(bar)
 				ash_bars[c] = bar
 			var ratio: float = float(s.hp) / Config.ASH_SHRINE_HP
-			var kept: int = ShrineWard.keepers(arena, c)
-			if bar.get_meta(&"ratio", -1.0) != ratio or bar.get_meta(&"kept", 0) != kept:
+			if bar.get_meta(&"ratio", -1.0) != ratio:
 				bar.set_meta(&"ratio", ratio)
-				bar.set_meta(&"kept", kept)
 				bar.queue_redraw()
 	for c2: Vector2i in ash_bars.keys():
 		if not seen.has(c2):
@@ -704,8 +702,6 @@ func _ash_shrine_node(c: Vector2i) -> Node2D:
 func _draw_ash_bar(bar: Node2D) -> void:
 	var w: int = ASH_BAR_WIDTH
 	var ratio: float = bar.get_meta(&"ratio", 1.0)
-	var kept: int = bar.get_meta(&"kept", 0)
-	ShrineWard.draw_rings(bar, kept)
 	var left: Vector2 = Vector2(-w / 2 - 1, ASH_BAR_Y - 1)
 	HpBar.paint(bar, left, Vector2i(w, 2), ceili(ratio * w), HpBar.FOE)
 

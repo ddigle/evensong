@@ -762,9 +762,8 @@ func _check_kept_shrine() -> void:
 		check(there.size() == 1 and ShrineWard.any(seen), "guest %d sees who keeps it (%d)" % [c.peer, there.size()])
 		check_eq(ShrineWard.keepers(seen, cell), 1, "and which one")
 		c.s.client.combat_view.sync([] as Array[Player])
-		var bar: Node2D = c.s.client.combat_view.ash_bars.get(cell, null)
-		var rings: int = bar.get_meta(&"kept", 0) if bar != null else 0
-		check_eq(rings, 1, "its ring shows")
+		var stone: Node2D = c.s.client.combat_view._ash_shrine_node(cell)
+		check(stone != null and stone.modulate.b > 1.5, "its body glows")
 	_free_rig(r)
 
 

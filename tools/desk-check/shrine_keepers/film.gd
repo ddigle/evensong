@@ -77,7 +77,8 @@ static func _beside(a: Arena, at: Vector2, off: float) -> Vector2:
 
 
 func _tick(p: Player) -> void:
-	p.vitals.hp = Config.PLAYER_HP_MAX
+	if p.vitals.hp < Config.PLAYER_HP_MAX / 2:
+		p.vitals.hp = Config.PLAYER_HP_MAX  # seldom: it shows as healing
 	await physics_frame
 
 
