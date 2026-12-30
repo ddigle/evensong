@@ -2,11 +2,11 @@ extends SceneTree
 ## The first day of someone who does what the next step's line says and nothing else, in the real game (scenes/main.tscn) from a new world: how many minutes
 ## each step takes, how far he walks for it, and where he stops. He is given nothing, healed by nobody, and reads the very line the HUD shows.
 ##   godot --headless --fixed-fps 60 --path game --script res://tools/day1_bot.gd -- --world=Day1 --no-save --bot=wait:1 --class=<class> --seed=<n>
-##         [--map=new] [--day1-eyes=new|knows] [--day1-hand=novice] [--day1-minutes=45] [--day1-to=dungeon|weapon|leader|night]
+##         [--map=new] [--day1-eyes=new|knows] [--day1-hand=novice] [--day1-minutes=45] [--day1-to=dungeon|weapon|leader|night|end]
 ## --day1-eyes: "new" goes only to what he has had on his screen, and looks about for the rest (where the most new ground comes into view for the way); "knows" has the whole
 ##   map in his head. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
 ##   it lies. --day1-to: he is done when he has first stood in the first dungeon / has the weapon the line asks for and goes down / is before the leader /
-##   is before the leader or the first night has come, wherever he is.
+##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader, and stands still once he has seen all the floor there is).
 ## One world a run (the game reads the same command line). Lines: "EVENSONG_DAY1 step" at each new line of the HUD, "stuck" for every STUCK_TICKS on one,
 ## "note" for what happened to him, and "done" with the whole. What it cannot say: he reads, thinks and opens panels in no time, knows
 ## what sells and for how much, makes out whatever is on his screen (behind a house, by night), and does no more than he is told: a person takes longer. He
@@ -28,6 +28,7 @@ const GLANCE_TICKS: int = 90  # then he looks again whether what he wants has co
 const BAG_TRIES: int = 3
 const DRINK_BELOW: int = 50
 const TRAIL_TICKS: int = 10 * TPS
+const FLAGS: Dictionary[String, Array] = {"--day1-eyes": ["new", "knows"], "--day1-to": ["dungeon", "weapon", "leader", "night", "end"]}
 
 var _probe: Probe
 
@@ -37,6 +38,11 @@ func _initialize() -> void:
 	_probe.tree = self
 	for arg: String in OS.get_cmdline_user_args():
 		var value: String = arg.get_slice("=", 1)
+		var known: Array = PlayerBot.HANDS.keys() if arg.get_slice("=", 0) == "--day1-hand" else FLAGS.get(arg.get_slice("=", 0), [value])
+		if not known.has(value) or arg.begins_with("--day1-minutes") and not value.is_valid_int():
+			push_error("day1_bot: %s is not one of %s" % [arg, ", ".join(known)])
+			quit(2)
+			return
 		match arg.get_slice("=", 0):
 			"--day1-eyes":
 				_probe.knows = value == "knows"
@@ -129,6 +135,7 @@ class Day:
 	var _was_alive: bool = true
 	var _was_map: int = -1
 	var _was_phase: int = 0
+	var _had_rows: int = 0
 	var _aims: Vector2i = Vector2i(-1, -1)
 	var _tries: int = 0
 
@@ -267,10 +274,14 @@ class Day:
 					Vector2(feet_cell()).distance_to(Vector2(main.worlds[Config.MAP_SURFACE].data.altar_rect.get_center())) if main.current_map == Config.MAP_SURFACE else -1.0, falls_down])
 				finish("night")
 				return
+		var book: Collection = Collection.of(main.worlds[Config.MAP_SURFACE].data)
+		if book != null and book.count() != _had_rows:
+			_had_rows = book.count()
+			_say("note", "collection %d: %s" % [_had_rows, ",".join(Config.COLLECTION_ENTRIES.map(func(row: Dictionary) -> StringName: return row["id"]).filter(book.has))])
 		if main.current_map != _was_map:
 			if main.current_map == Config.MAP_DUNGEON:
 				_say("note", "down in the dungeon, at %s" % step_id)
-				if to == "dungeon" or to == "weapon" and step_id in ["leader", "potions"]:
+				if to == "dungeon" or to == "weapon" and step_id in ["leader", "potions", "herbs"]:
 					finish("down")
 			_was_map = main.current_map
 		var f: BossFight = main.boss_fight() if to in ["leader", "night"] and not over and main.current_map == Config.MAP_DUNGEON else null
@@ -285,11 +296,11 @@ class Day:
 				["bench", NamesKo.NEXT_BENCH], ["put bench", NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN, NamesKo.NEXT_PLACE_BENCH_GREEN],
 				["iron", NamesKo.NEXT_ANVIL, NamesKo.NEXT_ANVIL_MINER, NamesKo.NEXT_ANVIL_BOUGHT], ["saw", NamesKo.NEXT_INPUT_PLANKS],
 				["make anvil", NamesKo.NEXT_MAKE_ANVIL], ["put anvil", NamesKo.NEXT_PLACE, NamesKo.NEXT_PLACE_OPEN, NamesKo.NEXT_PLACE_GREEN],
-				["weapon", NamesKo.NEXT_WEAPON, NamesKo.NEXT_WEAPON_BOUGHT], ["leader", NamesKo.NEXT_LEADER], ["potions", NamesKo.NEXT_LEADER_POTIONS]]:
+				["weapon", NamesKo.NEXT_WEAPON, NamesKo.NEXT_WEAPON_BOUGHT], ["leader", NamesKo.NEXT_LEADER], ["herbs", NamesKo.NEXT_HERBS]]:
 			var id: String = row[0]
 			for template: String in row.slice(1):
 				if _fits(words, template):
-					return id
+					return "potions" if id == "leader" and _fits(main.hud.next_hint, NamesKo.HINT_POTIONS) else id
 		if _fits(words, NamesKo.NEXT_INPUT):
 			return "anvil logs" if words.contains(NamesKo.item(&"log")) else "anvil stones"
 		return "?"
@@ -402,6 +413,8 @@ class Day:
 				var short: int = Main.LEADER_POTIONS - main.player.inventory.count_of(&"potion_healing")
 				return _go_down() if main.current_map == Config.MAP_DUNGEON or main.world_shop() != null and main.world_shop().left_of(&"potion_healing") == 0 \
 					else _buy(&"potion_healing", short)
+			"herbs":
+				return _pick_up(func(id: StringName) -> bool: return id == Config.HERBALIST_MATERIAL_ITEM, "herbs")
 			"leader":
 				return _go_down()
 		return ""
@@ -614,6 +627,8 @@ class Day:
 			keep = 99
 		elif s.id == &"potion_healing":
 			keep = 99
+		elif s.id == Config.HERBALIST_MATERIAL_ITEM and (step_id == "herbs" or total.has("herbs")):  # he was told to gather them
+			keep = Main.herbs_for(main.player.class_id())
 		if Config.STONES.has(s.id):  # any stone will do: those of the slots before this one first
 			for j: int in i:
 				keep -= inv.stack_at(j).count if inv.stack_at(j) != null and Config.STONES.has(inv.stack_at(j).id) else 0

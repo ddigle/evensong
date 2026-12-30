@@ -390,6 +390,8 @@ var _beasts_data: WorldData
 var _tracks: Array[RareTracks.Print] = []  # this morning's (step_tracks), and what they were laid for
 var _tracks_for: Array = []
 var _beasts_met: bool = false  # they were stepped once: whoever comes from then on is new
+## The hare of the first dungeon, or of the village it was brought to (step_hare).
+var hare: LostHare = LostHare.new()
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
@@ -439,7 +441,7 @@ func _ready() -> void:
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
-	View3D.low = pause_menu.settings.low  # R101: a game started by flags too
+	View3D.low = pause_menu.settings.cheap()  # R101: a game started by flags too
 	add_child(Pad.new(self))  # R89: the controller
 	pause_menu.resumed.connect(hud.canvas.queue_redraw)  # the skill row shows the keys picked in 설정
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
@@ -449,6 +451,7 @@ func _ready() -> void:
 		var picture: View3D = View3D.new(self)  # R96, R101: the game's picture
 		add_child(picture)
 		hud.friend_marks.eye = picture.on_screen
+		hud.shrine_name.eye = picture.on_screen
 		hud.shot_marks.eye = picture.on_screen
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
@@ -691,6 +694,8 @@ func travel(to: int) -> bool:
 		say_refused(AltarMove.WHY_CARRYING, "travel")
 		return false
 	var from: int = current_map
+	var led: bool = from == Config.MAP_DUNGEON and to == Config.MAP_SURFACE and world_progress() != null and hare.is_out()
+	var with_him: bool = led and hare.goes_up(player.sim_position)
 	_show_map(to)
 	var w: GameWorld = worlds[to]
 	player.get_parent().remove_child(player)
@@ -701,6 +706,8 @@ func travel(to: int) -> bool:
 	print("EVENSONG_MAP travel to=%s feet=%d,%d" % [Config.MAP_NAMES[to], roundi(player.sim_position.x),
 		roundi(player.sim_position.y)])
 	_note_dark(to)  # playtest: guide
+	if led:
+		_hare_after_stairs(with_him)
 	return true
 
 
@@ -733,6 +740,7 @@ func _physics_process(delta: float) -> void:
 	_look_for_shelter()
 	_say_arrows()
 	step_beasts()
+	step_hare()
 	_name_one()
 	step_tracks()
 	NamesKo.road_on = _in_session() or arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].road_on
@@ -1300,7 +1308,14 @@ func pick_up() -> bool:
 		return true
 	if does == FKey.Does.BEAST:
 		var stroked: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
-		beasts.stroke(stroked)
+		if stroked != null:
+			beasts.stroke(stroked)
+		else:
+			stroked = hare.me
+			var sat: bool = not hare.is_out()
+			hare.stroke(maxi(sky_day(), 0))
+			if sat and hare.is_out() and hud != null:
+				hud.note(NamesKo.HARE_COMES, Config.NOTE_GOAL_MS)
 		Sfx.play(&"stroke", stroked.sim.pos)  # by day what glows on it hardly shows
 		return true
 	if does == FKey.Does.TOMB:
@@ -1435,7 +1450,7 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	var things: Dictionary[Vector2i, StringName] = {}
 	if world != null and world.village != null:
 		things = world.village.tale_tiles
-	return FKey.press(p, cell, folk, beasts, things)
+	return FKey.press(p, cell, folk, beasts, things, hare)
 
 
 ## F at the smith's new grindstone (VillageTales.hone): what is in hand does not wear for its next uses, as after the blow at the anvil. Once a day, in a
@@ -2447,6 +2462,8 @@ func _name_one() -> void:
 		tags.append(pilgrim.view.tag)
 	if beasts != null:
 		tags.append_array(beasts.tags())
+	if hare.me != null and is_instance_valid(hare.me.tag):
+		tags.append(hare.me.tag)
 	var best: HeadName = _f_name()
 	if best != null:
 		HeadName.only(tags, best)
@@ -2465,6 +2482,8 @@ func _f_name() -> HeadName:
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var who: StringName = FKey.villager(player, cell, folk)
 	var creature: VillageBeasts.Beast = FKey.beast(player, cell, beasts)
+	if creature == null and FKey.strokes_hare(player, cell, hare):
+		creature = hare.me
 	var does: FKey.Does = FKey.Does.NOTHING if who.is_empty() and creature == null else _pressed(player, cell)
 	if revive_wins(player, does):
 		_f_left = 0
@@ -2575,6 +2594,38 @@ func step_beasts() -> void:
 		if _beasts_met and hud != null:
 			hud.note(NamesKo.beast_came(k), Config.NOTE_GOAL_MS)
 	_beasts_met = true
+
+
+## One tick of the hare (LostHare) on the map this machine shows: below while it is to be brought up, by the farmer's garden from then on.
+func step_hare() -> void:
+	var w: GameWorld = current_world()
+	var p: WorldProgress = world_progress()
+	if w == null or w.data == null or not w.visible or p == null:
+		hare.rest()
+		return
+	var feet: Vector2 = player.sim_position if player.data == w.data and player.vitals.alive() else Vector2.INF
+	if LostHare.lives(p):
+		if w.data.map_id == Config.MAP_SURFACE:
+			hare.at_home(w.entities, w.data, feet)
+		else:
+			hare.rest()
+	elif w.data.map_id == Config.MAP_DUNGEON and not _in_session() and (p.day >= LostHare.FROM_DAY or CliOptions.current().test_hare == "below"):
+		var a: Arena = arenas.get(Config.MAP_DUNGEON)
+		if hare.below(w.entities, w.data, feet, Meal.foes_by(player, a)) and hud != null:
+			hud.note(NamesKo.HARE_LOST, Config.NOTE_GOAL_MS)
+	else:
+		hare.rest()
+
+
+## He took the stairs from the first dungeon, the hare with him (LostHare.goes_up) or not.
+func _hare_after_stairs(with_him: bool) -> void:
+	if with_him:
+		LostHare.settle(world_progress())
+		hare.runs_home(world.entities, world.data, player.sim_position)
+		print("EVENSONG_HARE lives in the village at %s" % LostHare.den(world.data))
+	if hud != null:
+		var came: String = NamesKo.HARE_CAME if Village.kind_of(world.data) != Village.Kind.NONE else NamesKo.HARE_CAME_BARE
+		hud.note(came if with_him else NamesKo.HARE_LEFT, Config.NOTE_GOAL_MS)
 
 
 ## When it rains on the surface today: the whole day while --weather=rain holds it.
@@ -2858,9 +2909,9 @@ func _note_daylight(was: int, now: int) -> void:
 			hud.note(NamesKo.DUSK_SAFE)
 			match now:
 				DayClock.Phase.DUSK:
-					hud.note(NamesKo.DUSK_FIRST)
+					hud.warn(NamesKo.DUSK_FIRST)
 				DayClock.Phase.NIGHT:
-					hud.note(NamesKo.NIGHT_JOINED)
+					hud.warn(NamesKo.NIGHT_JOINED)
 				_:
 					hud.note(NamesKo.DAWN_JOINED)  # loop 12-24: the gameplay night lasts to the morning
 			_first_dusk_said = true
@@ -2869,9 +2920,9 @@ func _note_daylight(was: int, now: int) -> void:
 		# once a run too: a session's client keeps no world age (world_ticks stays 0 there), so it would say it every evening
 		if world_ticks < DayClock.cycle() and not _first_dusk_said:
 			hud.note(NamesKo.DUSK_SAFE)
-			hud.note(NamesKo.DUSK_FIRST)  # the newest stands on top
+			hud.warn(NamesKo.DUSK_FIRST)  # the newest stands on top
 		else:
-			hud.note(NamesKo.DUSK)
+			hud.warn(NamesKo.DUSK)
 		_first_dusk_said = true
 		_call_procession()
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
@@ -2972,7 +3023,7 @@ func _note_spread(cells: Array[Vector2i]) -> void:
 			continue
 		if zone.radius > 0.0 and ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center) <= near_px:
 			_spread_noted = true
-			hud.note("오염이 제단 빛 가까이 번져 옵니다")
+			hud.warn("오염이 제단 빛 가까이 번져 옵니다")
 			print("EVENSONG_SPREAD near the light at=%d,%d" % [c.x, c.y])
 			return
 
@@ -4120,6 +4171,19 @@ func _call_procession() -> void:
 		_on_told(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE)
 
 
+## The first time a roaming pack is within hearing (Roamers.growls), once a game.
+var _pack_noted: bool = false
+
+
+func _note_pack() -> void:
+	var a: Arena = arena_here() if not _pack_noted and current_map == Config.MAP_DUNGEON2 else null
+	if a == null or not a.heretics.any(func(h: HereticSim) -> bool:
+			return Roamers.growls(h) and h.pos.distance_to(player.sim_position) * Config.ROAM_CARRY < Sfx.REACH_PX):
+		return
+	_pack_noted = true
+	hud.note(NamesKo.PACK_ROAMS, Config.NOTE_GOAL_MS)
+
+
 ## What a procession came to: said on any map.
 func _note_procession() -> void:
 	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
@@ -4169,7 +4233,11 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
-	hud.note(NamesKo.told(note, n, map, friend), Config.NOTE_GOAL_MS)
+	var words: String = NamesKo.told(note, n, map, friend)
+	if NamesKo.TOLD_WARNS.has(note):
+		hud.warn(words, Config.NOTE_GOAL_MS)
+	else:
+		hud.note(words, Config.NOTE_GOAL_MS)
 	if _in_session() and note in [NetProtocol.Note.CALL_STANDS, NetProtocol.Note.CALL_PAID] and net.local != null and net.local.slot == n:
 		_call_paid(map)
 	elif _in_session() and note == NetProtocol.Note.CALL_WON:
@@ -4208,11 +4276,16 @@ var _named_elite: int = -1
 func _update_trick_names() -> void:
 	var a: Arena = arena_here()
 	var v: CombatView = _combat_view_of(current_map) if net.client == null else net.client.combat_view
-	if a == null or v == null or not is_instance_valid(v) or not a.tricks_on:
+	if a == null or v == null or not is_instance_valid(v):
 		return
+	var praying: HereticSim = HereticKindsView.at_prayer(a)
+	if praying != null and praying.pos.distance_to(player.sim_position) > Config.RUNNER_HEARD_PX:
+		praying = null
 	var best: int = -1
 	var least: float = INF
 	for h: HereticSim in a.heretics:
+		if not a.tricks_on or praying != null:
+			break  # a priest at prayer alone is named: his flock stands close about him
 		if not h.elite or not h.alive() or (h.devout if net.client == null else h.torch):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
 			continue
 		var off: float = h.pos.distance_to(player.sim_position)
@@ -4225,9 +4298,46 @@ func _update_trick_names() -> void:
 			best = h.id
 	_named_elite = best
 	for h: HereticSim in a.heretics:
-		var node: Heretic = v.heretics.get(h.id, null) if h.elite else null
-		if node != null:
+		var node: Heretic = v.heretics.get(h.id, null)
+		if h == praying and node != null:
+			var tells: bool = a.tricks_on and h.elite and not (h.devout if net.client == null else h.torch)
+			node.show_trick(NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
+		elif node != null and (h.elite or node.trick_name != null):
 			node.show_trick(NamesKo.trick(h), h.id == best)
+
+
+## PROVISIONAL (by eye): a heretics' shrine that stands so near (tiles) has its name over it, so high over its near edge (px), looked for every so many ticks.
+const SHRINE_NAME_TILES: int = 7
+const SHRINE_HIGH: Dictionary[int, float] = {WorldData.PLACEABLE_SHRINE: 62.0, WorldData.PLACEABLE_ASH_SHRINE: 24.0}
+const SHRINE_LOOK_TICKS: int = 10
+
+
+## Whoever may break one is told which thing it is before the mouse is on it (_aimed_prompt says the rest).
+func _name_shrine() -> void:
+	if _ticks_run % SHRINE_LOOK_TICKS != 0:
+		return
+	var at: Rect2i = shrine_near(player.data, Vector2i((player.sim_position / Config.TILE).floor()), SHRINE_NAME_TILES) \
+		if _spread_runs() and player.vitals.alive() else Rect2i()
+	var words: String = ""
+	var high: float = 0.0
+	if at.has_area():
+		var kind: int = player.data.get_value(WorldData.Layer.PLACEABLE, at.position)
+		words = NamesKo.SHRINE_NAMES[kind]
+		high = SHRINE_HIGH[kind]
+	hud.shrine_name.show_over(words, at, high)
+
+
+## The cells of the heretics' shrine that stands nearest to `c` in `d`, its middle within `reach` tiles (none: no area).
+static func shrine_near(d: WorldData, c: Vector2i, reach: int) -> Rect2i:
+	var best: Rect2i = Rect2i()
+	var least: float = float(reach)
+	for kind: int in SHRINE_HIGH:
+		for all: Rect2i in d.footprints(kind):
+			var far: float = (Vector2(all.position) + Vector2(all.size) / 2.0).distance_to(Vector2(c) + Vector2(0.5, 0.5))
+			if far <= least:
+				least = far
+				best = all
+	return best
 
 
 func _guide_tick() -> void:
@@ -4238,6 +4348,7 @@ func _guide_tick() -> void:
 	_watch_tomb()
 	_watch_tomb_vow(tomb_was)
 	_note_procession()
+	_note_pack()
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
 		_mark_the_day()
 	_note_loaded_bag()
@@ -4253,6 +4364,7 @@ func _guide_tick() -> void:
 	_check_rare_zone()
 	_note_friends_down()
 	_note_shots()
+	_name_shrine()
 
 
 ## Whether the local player's bag still lies where it fell, as far as this machine knows (another may have taken it up).
@@ -4549,7 +4661,7 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
 	if errand != null:
 		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
-	return NamesKo.next_leader(potions, errand.way if errand != null else "")
+	return NamesKo.next_leader(errand.way if errand != null else "", errand.deep if errand != null else "")
 
 
 ## The better weapon of class `class_id` that bag `inv` never had any of (&"": it had one, or a better one still).
@@ -4710,6 +4822,8 @@ class Errand:
 	## Whether he is on the surface, and on which side of him the dungeon's way in lies there (NamesKo.COMPASS; "": it is on his screen).
 	var up: bool = true
 	var way: String = ""
+	## Down in the first dungeon: on which side of him its leader's room lies ("": he has been in it).
+	var deep: String = ""
 	## What the line asks for that the merchant has (&"": nothing of his), and whether it can be done without him or without it.
 	var wants: StringName = &""
 	var others: bool = false
@@ -4751,6 +4865,8 @@ class Errand:
 			how = NamesKo.HOW_WITHOUT
 		elif not others and tree + herb > 0:
 			how = NamesKo.HOW_TREE.format({"n": tree}) if tree > 0 else NamesKo.HOW_HERB.format({"n": herb})
+		if potion:
+			return NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": price}) if how.is_empty() else how})
 		return (NamesKo.HINT_BUY if how.is_empty() else NamesKo.HINT_SHORT).format({"price": price, "money": money, "how": how})
 
 
@@ -4786,6 +4902,8 @@ func _errand() -> Errand:
 	e.shop = world_shop()  # a guest down there: as it was when he left
 	if e.up:
 		e.way = _way_down()
+	elif current_map == Config.MAP_DUNGEON:
+		e.deep = _way_to_leader()
 	if _fell_ores.is_empty():
 		_fell_looked = -ERRAND_LOOK_TICKS
 		return e
@@ -4839,7 +4957,29 @@ func _way_down() -> String:
 	var way: Vector2 = Vector2(_way_in.get_center()) - player.sim_position / Config.TILE
 	if absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z:
 		return ""
-	return NamesKo.COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), NamesKo.COMPASS.size())]
+	return NamesKo.COMPASS[Procession.compass(way)]
+
+
+## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
+## screen is not enough: from 13 tiles off he sees one more dark room, and nobody in it.
+var _leader_seen: bool = false
+var _leader_side: int = -1
+## PROVISIONAL: a side once told stays till the room lies this far (radians) past its edge, or a winding way would change the word at every bend.
+const SIDE_KEPT: float = 0.15
+
+
+## On which side of the player the leader's room lies ("": he has been in it, or there is none). Neither how far nor which room: he is to look for it.
+func _way_to_leader() -> String:
+	var f: BossFight = boss_fight()
+	if _leader_seen or f == null or f.room == null or not f.room.has_room():
+		return ""
+	if f.room.holds(player.sim_position):
+		_leader_seen = true
+		return ""
+	var way: Vector2 = Vector2(f.room.home_tile) + Vector2(0.5, 0.5) - player.sim_position / Config.TILE
+	if _leader_side < 0 or absf(angle_difference(_leader_side * PI / 4.0, way.angle())) > PI / 8.0 + SIDE_KEPT:
+		_leader_side = Procession.compass(way)
+	return NamesKo.COMPASS[_leader_side]
 
 
 ## The player is up again: the bag he dropped (_bag_map), if ore he had before is gone with it. An older one with ore is kept in mind till then.
@@ -5152,7 +5292,7 @@ func _note_friends_down() -> void:
 		if o.vitals.life == Vitals.Life.DOWN and player.vitals.alive():  # down yourself: nobody to go to
 			hud.friend_marks.friends.append(o)
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
-			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive(), Skills.raises_afar(player)))  # down yourself: only who fell
+			hud.warn(NamesKo.friend_down(o.class_id(), player.vitals.alive(), Skills.raises_afar(player)))  # down yourself: only who fell
 	_lives_seen = now
 
 
@@ -7801,6 +7941,25 @@ func put_test_greet(by_it: bool) -> void:
 	print("EVENSONG_TEST_GREET no place")
 
 
+## --test-hare: the local player beside the hare (LostHare), in the first dungeon's room it sits in, whatever the day, or `home`, in the village it lives in.
+func put_test_hare(home: bool) -> void:
+	if _in_session() or world_progress() == null:
+		return
+	if home:
+		LostHare.settle(world_progress())
+	elif current_map != Config.MAP_DUNGEON:
+		travel(Config.MAP_DUNGEON)
+	step_hare()
+	if hare.seat.is_finite():
+		for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP] as Array[Vector2]:  # below it he would hide it
+			if Movement.can_stand(current_world().data, hare.seat + way * 1.3 * Config.TILE):
+				player.teleport(hare.seat + way * 1.3 * Config.TILE)
+				player.aim_sector = Aim.sector(-way)
+				camera.follow()
+				break
+	print("EVENSONG_TEST_HARE home=%s seat=%s at=%s" % [home, Aim.feet_cell(hare.seat) if hare.seat.is_finite() else "none", Aim.feet_cell(player.sim_position)])
+
+
 ## M11b: --test-collection: the first `n` entries (table order) registered, `kills` kills counted.
 func put_test_collection(n: int, kills: int) -> void:
 	var col: Collection = world_collection()
@@ -7983,6 +8142,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_tracks(options.test_tracks_of)
 	if not options.test_greet.is_empty():
 		put_test_greet(options.test_greet == "stroke")
+	if not options.test_hare.is_empty():
+		put_test_hare(options.test_hare == "home")
 	if not options.test_hello.is_empty():
 		put_test_hello(options.test_hello)
 	if not options.test_favour.is_empty():

@@ -160,7 +160,7 @@ const ENTRIES: Dictionary[StringName, String] = {
 }
 const PAGE_ALL: String = "공용"
 ## The captured creatures that live in the altar's light (VillageBeasts).
-const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미"}
+const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미", &"hare": "토끼"}
 const STROKE: String = "쓰다듬기"
 ## F at the smith's new grindstone (VillageTales): with what is in hand, and when it has nothing to do for that. PROVISIONAL words.
 const HONE: String = "손질하기 · {item}"
@@ -180,6 +180,12 @@ const BOARD_PAYS: String = "은화 {money}닢"
 const BOARD_HOW: String = "찾아가서 건네주세요"
 const BOARD_POT: String = "저녁에 냄비가 걸립니다"
 const BEAST_CAME: String = "{beast} 제단 빛 안에 와서 삽니다"
+## The hare in the first dungeon (LostHare): it comes after him, falls behind, was left there, came up with him. PROVISIONAL words.
+const HARE_COMES: String = "토끼가 따라옵니다 · 걸음이 느리니 계단까지 함께 가세요"
+const HARE_LOST: String = "토끼가 뒤처져서 기다립니다"
+const HARE_LEFT: String = "토끼를 두고 왔습니다 · 던전의 그 자리에서 기다립니다"
+const HARE_CAME: String = "토끼가 마을로 뛰어갑니다 · 농부의 밭 곁에 삽니다"
+const HARE_CAME_BARE: String = "토끼가 제단 쪽으로 뛰어갑니다 · 그 곁에 삽니다"
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
 	"hunt": "들에서 한 마리를 사냥합니다. 누가 잡아도 됩니다.",
@@ -450,6 +456,8 @@ const PROMPT_CHEST: String = "창고"
 ## Beside it while the chest aimed at holds nothing (Hud._draw_peek).
 const CHEST_EMPTY: String = "비어 있음"
 const PROMPT_PILLAR: String = "기둥 무너뜨리기"
+## Their names over them, near (Main._name_shrine).
+const SHRINE_NAMES: Dictionary[int, String] = {WorldData.PLACEABLE_SHRINE: "이단의 제단", WorldData.PLACEABLE_ASH_SHRINE: "이단 사당"}
 const PROMPT_SHRINE: String = "이단의 제단 부수기"
 const PROMPT_ASH_SHRINE: String = "이단 사당 부수기"
 ## With something in hand whose click does not strike (it would drink the potion).
@@ -584,6 +592,11 @@ static func item_of_deed(id: StringName, grade: int, vow: StringName, class_id: 
 	return "%s %s" % [VOWS[vow], item(id, grade)] if VOWS.has(vow) and Vow.names_it(id, class_id) else item(id, grade)
 
 
+
+
+## A priest at prayer: who he is comes first, for the warning says to strike "the priest" (`trick`: his name else, "" if he has none).
+static func at_prayer(trick_name: String) -> String:
+	return PRIEST if trick_name.is_empty() else "%s · %s" % [PRIEST, trick_name]
 
 
 ## Elite `h`'s trick.
@@ -812,14 +825,14 @@ const NEXT_PLACE_OPEN: String = "{what} 들고 곁의 빈 땅을 클릭해 놓�
 const NEXT_PLACE_GREEN: String = "{what} 들고 광장 남쪽 풀밭을 클릭해 놓기"
 const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
-const NEXT_LEADER: String = "{where}의 이단의 지도자 쓰러뜨리기"
-const NEXT_LEADER_POTIONS: String = "{where}의 지도자 쓰러뜨리기 · 회복 물약 {have}/{need}"  # as wide as the line may be. PROVISIONAL, as the next six
+const NEXT_LEADER: String = "{where}의 이단의 지도자 쓰러뜨리기"  # PROVISIONAL, as the next six
 ## Before him, to a herbalist: what his mist is made of, and the row under it. PROVISIONAL words.
 const NEXT_HERBS: String = "{mist}에 쓸 {herb} 모으기 · {have}/{need}"
 const HINT_HERBS: String = "들에서 줍기 · {key} 한 번 쓸 만큼 · 없이 가도 됩니다"
 ## {where}, {side}: up on the surface with the way in off the screen, on which side of him the first dungeon is (Main.Errand.way).
 const IN_THE_DEEP: String = "던전 깊은 곳"
 const DUNGEON_WAY: String = "{way} 던전"
+const DEEP_WAY: String = "{way} 깊은 곳"  # down there, till he has been in the leader's room (Main.Errand.deep)
 ## Before it, to who never had one of his class's better weapons.
 const NEXT_WEAPON: String = "{item} 마련하기 · 모루나 상인에게서"
 const NEXT_WEAPON_BOUGHT: String = "{item} 마련하기 · 상인에게서"
@@ -831,6 +844,9 @@ const HOW_BAG: String = "가방에 팔 것 {n}닢"
 const HOW_TREE: String = "나무 한 그루에 {n}닢"
 const HOW_HERB: String = "약초를 팔면 하나 {n}닢"
 const HOW_WITHOUT: String = "없이 가도 됩니다"
+## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
+const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
+const HOW_PRICE: String = "상인에게 {price}닢씩"
 const HINT_POTIONS_OUT: String = "상인의 물약이 다 팔렸습니다 · 없이 가도 됩니다"
 const HINT_OUT: String = "상인의 것은 다 팔렸습니다"  # there is another way to it
 const HINT_BACK_IN: String = "다 팔렸습니다 · 상인에게 {when} 다시 들어옵니다"
@@ -1148,10 +1164,10 @@ static func next_weapon(weapon: StringName, bought: bool = false) -> String:
 	return (NEXT_WEAPON_BOUGHT if bought else NEXT_WEAPON).format({"item": item(weapon)})
 
 
-## The leader's line, with the potions while bag `inv` holds fewer than do. `way`: as next_anvil's.
-static func next_leader(potions: int, way: String = "") -> String:
-	return (NEXT_LEADER if potions >= Main.LEADER_POTIONS else NEXT_LEADER_POTIONS).format({"have": potions, "need": Main.LEADER_POTIONS,
-		"where": IN_THE_DEEP if way.is_empty() else DUNGEON_WAY.format({"way": way})})
+## The leader's line. `way`: as next_anvil's; `deep`: down there, the side his room lies on.
+static func next_leader(way: String = "", deep: String = "") -> String:
+	return NEXT_LEADER.format({"where": DUNGEON_WAY.format({"way": way}) if not way.is_empty() else DEEP_WAY.format({"way": deep}) if not deep.is_empty() \
+		else IN_THE_DEEP})
 
 
 static func next_herbs(have: int, need: int) -> String:
@@ -1322,6 +1338,7 @@ const PROCESSION_STOPPED: String = "이단의 행렬이 멈췄습니다 · 땅�
 const PROCESSION_DONE: String = "기도가 끝나 제단의 {way} 땅이 오염됐습니다 · 정화로 되돌립니다"
 const PROCESSION_NONE: String = "이단의 행렬은 오지 않았습니다"
 ## The chapel (Chapel; 임시 글).
+const PRIEST: String = "사제"
 const CHAPEL_SEEN: String = "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요"
 const CHAPEL_BROKEN: String = "기도가 끊겨 남은 이단들이 비틀거립니다"
 const CHAPEL_DONE: String = "기도가 끝나 이단들이 보호막을 둘렀습니다"
@@ -1349,6 +1366,8 @@ const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
+## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
+const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
 ## The rock was struck for the first time near the buried room (BuriedRoom; 임시 글).
 const WALL_RINGS: String = "벽 안쪽이 울립니다"
 ## The first breath of the second dungeon's ground in view (Breath; 임시 글).
@@ -1364,6 +1383,9 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.PROCESSION_COMES: PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS: PROCESSION_PRAYS,
 	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE,
 	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL}
+## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
+const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
+	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS]
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}
@@ -2058,12 +2080,15 @@ const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
 		["순례길에 등불이 섰던데요. 멀리서도 길이 보이니 마음이 놓입니다.", &"road"],
 		["풀밭에 버섯이 둥글게 돋았더군요. 안개 낀 아침에나 보는 거예요.", &"ring"],
 		["익은 작물이 밭에 남아 있던데요. 이제 거두셔도 됩니다.", &"ripe"],
+		["밭에 오던 토끼 한 마리가 던전으로 뛰어 들어갔어요. 겁이 많아서 혼자서는 못 나올 텐데요.", &"hare_gone"],
+		["토끼가 돌아왔더군요. 밭 곁에 앉아서 제가 일하는 걸 빤히 봅니다.", &"hare"],
 	],
 	&"innkeeper": [
 		["등불 여우가 밤새 꼬리를 밝히고 있어요. 등불 하나는 덜 걸어도 되겠어요.", &"lamp_fox"],
 		["재 올빼미는 낮에 졸고 밤에만 눈을 떠요. 새벽까지 깨어 있는 손님이 하나 늘었네요.", &"ash_owl"],
 		["순례자가 등불을 보고 찾아온다지요. 따뜻한 물이라도 데워 둘까 봐요.", &"road"],
 		["바깥에 벽을 두르고 불을 켠 방이 생겼다면서요? 그 정도면 여관이지요.", &"shelter"],
+		["밭 곁의 토끼 보셨어요? 쓰다듬어 주면 한 바퀴를 뛰어요.", &"hare"],
 	],
 	&"smith": [
 		["순례길에 등불 기둥을 세우셨더군요. 이제 손이 제법 여무셨습니다.", &"road"],

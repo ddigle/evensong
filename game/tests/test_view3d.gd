@@ -1116,6 +1116,7 @@ func _check_game() -> void:
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
 	check(View3D.live == null and view._curtain.visible, "before its first frame the picture is dark")
+	check(view._curtain.layer > main.hud.layer and view._curtain.layer < PauseMenu.LAYER, "the HUD too, the pause menu not")
 	await await_frames(3)
 	if not check(View3D.live == view and view.cam.is_current() and not view._curtain.visible, "then it draws"):
 		return

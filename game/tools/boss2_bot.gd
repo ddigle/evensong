@@ -177,6 +177,8 @@ class BossPlayer:
 			return 16.0
 		if _foe == null and _f.warded() and _f.sim.state != BossSim.State.ATTACK:
 			return 46.0 if _melee() else 110.0  # it comes after him, off its pool
+		if minds < 1.0 and _f.saint() and _backs_off() and _out_of_it():
+			return BossSim.attack_num(_own_blow(), "radius_px") + 6.0  # 38 is inside the slam
 		return 38.0 if _backs_off() else super()
 
 	## A fighter out of reach of what it is about to start. One who is out of it already and did not mind this blow waits for it too: he does not walk

@@ -21,6 +21,9 @@ func _ready() -> void:
 			printerr("EVENSONG_CLI error: %s" % message)
 		get_tree().quit(2)
 		return
+	if get_tree().get_script() == null:  # a --script (the test runner, a tool) reads its own flags
+		for line: String in left_out(options):
+			printerr(line)
 	SurfaceGen.test_perturb = options.test_perturb_generator  # before the scene generates its world
 	if options.no_village:
 		Village.new_kind = Village.Kind.NONE  # before the scene generates its world
@@ -55,6 +58,14 @@ func _ready() -> void:
 		_apply_scale(fitting_scale(DisplayServer.screen_get_usable_rect().size))
 	if not options.screenshot.is_empty():
 		_take_screenshot.call_deferred(options.screenshot, options.frames)
+
+
+## A line for each argument the game does nothing with (a --nosave for --no-save saved all the same, without a word). The start goes on.
+static func left_out(o: CliOptions) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for raw: String in o.unknown:
+		out.append("EVENSONG_CLI unknown, left out: %s" % raw)
+	return out
 
 
 ## M13a: --list-worlds / --list-characters: one EVENSONG_SAVE line per saved world / character in the saves' folder (each file read and

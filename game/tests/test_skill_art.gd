@@ -80,6 +80,54 @@ func _check_vfx_files() -> void:
 		"a one-shot runs its frames over its span, the last held")
 	check(SkillVfx.loop_frame(&"mist", SkillVfx.LOOP_FRAME_TICKS * 9) == 1, "a loop wraps")
 	_check_cut()
+	_check_rings()
+
+
+## How far from the middle (whole px) the px of strip `sheet` lie, in all its frames, at least `share` of whose circle is full.
+static func _full(sheet: StringName, share: float) -> PackedInt32Array:
+	var img: Image = SkillVfx.texture(sheet).get_image()
+	if img.is_compressed():
+		img.decompress()
+	var wide: int = img.get_width() / SkillVfx.frames(sheet)
+	var middle: Vector2 = Vector2(wide - 1, img.get_height() - 1) / 2.0
+	var out: PackedInt32Array = []
+	for f: int in SkillVfx.frames(sheet):
+		var all: Dictionary[int, Vector2i] = {}
+		for y: int in img.get_height():
+			for x: int in wide:
+				var far: int = int((Vector2(x, y) - middle).length())
+				var seen: bool = img.get_pixel(f * wide + x, y).get_luminance() * img.get_pixel(f * wide + x, y).a > 0.2
+				all[far] = all.get(far, Vector2i.ZERO) + Vector2i(int(seen), 1)
+		for far: int in all:
+			if far <= middle.x and all[far].x >= share * all[far].y and not out.has(far):
+				out.append(far)
+	return out
+
+
+## The rings of the players' skills lie on the ground, none stands, and each runs out to where its skill reaches.
+func _check_rings() -> void:
+	var reach: Dictionary[StringName, float] = {&"taunt": Skills.num_f(Skills.TAUNT, "radius_px"), &"taunt_wide": Skills.num_f(Skills.TAUNT, "pull_radius_px"),
+		&"slam": Skills.num_f(Skills.GROUND_SLAM, "radius_px"), &"oath": Skills.num_f(Skills.GUARDIAN_OATH, "radius_px"),
+		&"holy": Skills.num_f(Skills.HOLY_BURST, "radius_px"), &"rain_land": Skills.num_f(Skills.ARROW_RAIN, "radius_px"),
+		&"rocks_land": Skills.num_f(Skills.ROCKFALL, "radius_px")}
+	for sheet: StringName in reach:
+		var ground: StringName = SkillVfx.GROUND[sheet][0]
+		var lying: PackedInt32Array = _full(ground, 0.5)
+		var far: int = 0
+		for r: int in lying:
+			far = maxi(far, r)
+		check(absf(far - reach[sheet]) <= 2.0, "%s: its ring runs out to %d px, the skill reaches %d" % [ground, far, int(reach[sheet])])
+		check_eq(SkillVfx.drawn_radius(ground), SkillVfx.drawn_radius(sheet), "%s: scaled with the rest of it" % ground)
+		for r: int in _full(sheet, 0.5):
+			check(r < 12, "%s: no ring stands (%d px from the middle)" % [sheet, r])  # the holy burst's flash is a ball of light, 12 px wide
+	var before: Dictionary[StringName, StringName] = {&"rain_warn": Skills.ARROW_RAIN, &"rocks_warn": Skills.ROCKFALL, &"blessing": Skills.BLESSING,
+		&"mist": Skills.HEALING_MIST}
+	for sheet: StringName in before:
+		var widest: int = 0
+		var wide: float = Skills.num_f(before[sheet], "radius_px")
+		for r: int in _full(sheet, 0.5):
+			widest = maxi(widest, r)
+		check(absf(widest - wide) <= 2.0, "%s: %d px, the skill reaches %d" % [sheet, widest, int(wide)])
 
 
 ## The sickle's third blow borrows the sweep's strip, and shows of it what its swing strikes.
@@ -138,12 +186,20 @@ func _check_view() -> void:
 		var sp: Sprite2D = view.bursts[b.id].get_node(^"Sprite") as Sprite2D
 		var sheet: StringName = SkillVfx.burst_sheet(kind, b.radius)
 		if kind == Arena.BurstKind.CAPTURE:
-			check(sp.texture is ImageTexture and not sp.centered, "burst %d (the snare's catch): its code ring" % kind)
+			var code: Node2D = view.burst_grounds[b.id]
+			var drawn: Sprite2D = code.get_node(^"Sprite") as Sprite2D
+			check(sp.texture == null and drawn.texture is ImageTexture and not drawn.centered and code.get_parent() == view.ground and code.position == b.pos,
+				"burst %d (the snare's catch): its code ring, on the ground" % kind)
 			continue
 		check(sp.texture == SkillVfx.texture(sheet) and sp.hframes == SkillVfx.frames(sheet) and sp.frame == 0 and sp.centered,
 			"burst %d: its strip %s from frame 0" % [kind, sheet])
 		check_eq(view.bursts[b.id].position + sp.position, b.pos + Vector2(0, -SkillVfx.burst_lift(kind)), "burst %d: centred on its point (lifted %d)" % [kind, SkillVfx.burst_lift(kind)])
-		check(view.burst_grounds.has(b.id) == SkillVfx.GROUND.has(kind), "burst %d: a ground part only if it splits the ground" % kind)
+		check(view.burst_grounds.has(b.id) == SkillVfx.GROUND.has(sheet), "burst %d: a ground part only if it has one" % kind)
+		if SkillVfx.GROUND.has(sheet):
+			var part: Sprite2D = view.burst_grounds[b.id].get_node(^"Sprite") as Sprite2D
+			var lies: StringName = SkillVfx.GROUND[sheet][0]
+			check(view.burst_grounds[b.id].get_parent() == view.ground and part.texture == SkillVfx.texture(lies) and part.scale == sp.scale
+				and view.burst_grounds[b.id].position == view.bursts[b.id].position, "burst %d: under everybody, where it sorts, as large" % kind)
 		check(is_equal_approx(sp.rotation, PI / 2.0) == CombatView.is_arc(kind), "burst %d: turned to its aim only if an arc" % kind)
 	var band: Sprite2D = view.bursts[swing.id].get_node(^"Sprite") as Sprite2D
 	check(band.texture == SkillVfx.cut(&"sweep", 120.0) and band.hframes == SkillVfx.frames(&"sweep"), "a swing's band: the strip cut to it")

@@ -182,12 +182,7 @@ func _check_tier1_steps() -> void:
 	for i: int in inv.size():
 		if inv.stack_at(i) != null and inv.stack_at(i).id != &"stone_a":
 			inv.slots[i] = null
-	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.next_leader(0)]), "an anvil seen: the leader, and what potions he has for him")
-	var drinks: Inventory = Crafting.copy_of(inv)
-	drinks.add(&"potion_healing", Main.LEADER_POTIONS - 1, ItemDB.Grade.COMMON)
-	check(Main.next_step(drinks, true, progress)[1].ends_with("%d/%d" % [Main.LEADER_POTIONS - 1, Main.LEADER_POTIONS]), "counted")
-	drinks.add(&"potion_healing", 1, ItemDB.Grade.FINE)
-	check_eq(Main.next_step(drinks, true, progress)[1], NamesKo.next_leader(Main.LEADER_POTIONS), "enough, of any grade: the leader alone")
+	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.next_leader()]), "an anvil seen: the leader")
 	_check_weapon_step(inv, progress)
 	progress.boss_defeated = true
 	check(Main.next_step(inv, true, progress).is_empty(), "the leader down, his relic not in this bag (another's): nothing")
@@ -235,7 +230,7 @@ func _check_tier1_steps() -> void:
 	var rich: Inventory = Inventory.new()
 	rich.seen = old_hand.seen.duplicate()
 	rich.add(&"sword_t2", 1)
-	check_eq(Main.next_step(rich, true, young, [], false, false, false, false, none), PackedStringArray(["", NamesKo.next_leader(0)]), "with silver gear: past the stations (R91)")
+	check_eq(Main.next_step(rich, true, young, [], false, false, false, false, none), PackedStringArray(["", NamesKo.next_leader()]), "with silver gear: past the stations (R91)")
 	rich.add(Config.BOSS_RELIC, 1)
 	check(Main.next_step(rich, true, young, [], false, false, false, false, none)[1].contains(NamesKo.stones()) or Main.next_step(rich, true, young, [], false, false, false, false, none)[1].contains("돌"),
 		"till the relic is his: then the stations are to be made")
@@ -275,7 +270,8 @@ func _check_hints() -> void:
 	for row: Array in [[&"ore_iron", false, 10, 0, NamesKo.HINT_BUY.format({"price": 10, "money": 10})],
 			[&"ore_iron", false, 4, 6, "하나 10닢 · 가진 돈 4닢 · 가방에 팔 것 6닢"], [&"ore_iron", false, 4, 5, "하나 10닢 · 가진 돈 4닢 · 나무 한 그루에 8닢"],
 			[&"ore_iron", true, 4, 5, NamesKo.HINT_BUY.format({"price": 10, "money": 4})], [&"sword_t1", true, 25, 5, "하나 30닢 · 가진 돈 25닢 · 가방에 팔 것 5닢"],
-			[&"potion_healing", true, 0, 3, "하나 12닢 · 가진 돈 0닢 · 없이 가도 됩니다"], [&"potion_healing", true, 40, 0, "상인에게 하나 12닢 · 가진 돈 40닢"]]:
+			[&"potion_healing", true, 0, 3, "물약은 셋쯤 챙기면 든든합니다 · 없이 가도 됩니다"], [&"potion_healing", true, 4, 9, "물약은 셋쯤 챙기면 든든합니다 · 가방에 팔 것 9닢"],
+			[&"potion_healing", true, 40, 0, "물약은 셋쯤 챙기면 든든합니다 · 상인에게 12닢씩"]]:
 		var id: StringName = row[0]
 		var others: bool = row[1]
 		e.money = row[2]
@@ -311,7 +307,7 @@ func _check_hints() -> void:
 	check_eq(e.hint(), NamesKo.HINT_POTIONS_OUT, "no potions left: go without")
 	e.ask(&"dagger_t1", true)
 	check(e.wants.is_empty() and e.hint().is_empty(), "the thief's blades he never had: not sold out")
-	var widest: Array[String] = [NamesKo.HINT_POTIONS_OUT, NamesKo.HINT_OUT, NamesKo.hint_back_in(10), NamesKo.hint_back_in(-1),
+	var widest: Array[String] = [NamesKo.HINT_POTIONS_OUT, NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": Shop.price_of(&"potion_healing")})}), NamesKo.HINT_OUT, NamesKo.hint_back_in(10), NamesKo.hint_back_in(-1),
 		NamesKo.HINT_FELL.format({"where": "북서쪽 " + NamesKo.bag_where(-1, 0, Config.MAP_DUNGEON)}), NamesKo.HINT_FELL.format({"where": NamesKo.bag_where(5, 134, 0)})]
 	for id: StringName in [&"ore_iron", &"armor_t1"] as Array[StringName]:
 		var price: int = Shop.price_of(id)
@@ -366,9 +362,9 @@ func _check_sold_out() -> void:
 	var goal: Callable = func(weapon: StringName, digger: bool, shut: Main.Errand) -> String:
 		return Main.tier1_step(inv, fresh, bench, false, false, false, [] as Array[StringName], none, digger, weapon, false, shut)[1]
 	check_eq([goal.call(&"bow_t1", false, e), e.hint()], [NamesKo.next_weapon(&"bow_t1", true), "상인에게 하나 24닢 · 가진 돈 24닢"], "the merchant's bow meanwhile")
-	check_eq([goal.call(&"", false, e), e.wants], [NamesKo.next_leader(0), &"potion_healing"], "with it: the leader")
+	check_eq([goal.call(&"", false, e), e.wants], [NamesKo.next_leader(), &"potion_healing"], "with it: the leader")
 	inv.add(&"potion_healing", Main.LEADER_POTIONS)
-	check_eq([goal.call(&"", false, e), e.hint()], [NamesKo.next_leader(Main.LEADER_POTIONS), ""], "and his three potions: nothing left to buy, no word of the iron")
+	check_eq([goal.call(&"", false, e), e.hint()], [NamesKo.next_leader(), ""], "and his three potions: nothing left to buy, no word of the iron")
 	check_eq([goal.call(&"bow_t1", true, e), e.wants], [NamesKo.next_anvil(0, 2), &"ore_iron"], "someone digs: no waiting")
 	e.shop.stock[&"bow_t1"] = 0
 	check_eq([goal.call(&"bow_t1", false, e), e.hint()], [NamesKo.next_anvil(0, 2, false, false), NamesKo.hint_back_in(4)], "his bow sold too: when")
@@ -386,7 +382,7 @@ func _check_sold_out() -> void:
 	check_eq(Main.tier1_step(inv, fresh, bench, false, false, true, [] as Array[StringName], none, false, &"", false, e)[1], NamesKo.next_anvil(0, 2, false, false), "or in a chest")
 	# Sent down for him, the iron comes back: he goes on till he is up again.
 	e.shop.stock[&"ore_iron"] = 1
-	check_eq([goal.call(&"", false, e), e.goes], [NamesKo.next_leader(Main.LEADER_POTIONS), true], "down there for him: him still")
+	check_eq([goal.call(&"", false, e), e.goes], [NamesKo.next_leader(), true], "down there for him: him still")
 	e.sent = false
 	check_eq(goal.call(&"", false, e), NamesKo.next_anvil(0, 2, false, false), "down there for something else: the anvil")
 	e.sent = true
@@ -537,6 +533,12 @@ func _check_weapon_step(inv: Inventory, progress: WorldProgress) -> void:
 	var bag: Inventory = Inventory.new()
 	bag.add(&"potion_healing", Main.LEADER_POTIONS - 1)
 	check_eq(Main.lacks(bag), &"potion_healing", "potions first")
+	var asks: Main.Errand = Main.Errand.new()
+	check_eq([Main.leader_step(bag, false, asks), asks.wants], [NamesKo.next_leader(), &"potion_healing"], "two potions: the line does not count them, the row under it speaks of them")
+	check_eq([Main.leader_step(bag, true, asks), asks.wants], [NamesKo.next_leader(), &""], "in his room: no word of them")
+	bag.add(&"potion_healing", 1, ItemDB.Grade.FINE)
+	check_eq([Main.leader_step(bag, false, asks), asks.wants], [NamesKo.next_leader(), &""], "three, of any grade: no word of them")
+	bag.remove(bag.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"potion_healing" and s.grade == ItemDB.Grade.FINE), 1)
 	check(Main.LEADER_POTIONS == 3 and Shop.price_of(&"potion_healing") > 0 and NamesKo.hold_out(&"potion_healing").contains("셋이면"), "as many as it says, and sold")
 	bag.add(&"potion_healing", 1)
 	check_eq(Main.lacks(bag), &"armor_t1", "then armour")
@@ -554,17 +556,17 @@ func _check_herbs(bag: Inventory) -> void:
 	check_eq(Main.lacks(bag, Main.LEADER_HERBS), herb, "after a fall: the herbs before nothing")
 	var e: Main.Errand = Main.Errand.new()
 	var none: Inventory = Inventory.new()
-	check_eq(Main.leader_step(none, false, e), NamesKo.next_leader(0), "another class: the leader")
+	check_eq(Main.leader_step(none, false, e), NamesKo.next_leader(), "another class: the leader")
 	e.herbs = Main.LEADER_HERBS
 	bag.add(herb, Main.LEADER_HERBS - 1, ItemDB.Grade.FINE)
 	check_eq([Main.leader_step(bag, false, e), e.wants, e.tells], [NamesKo.next_herbs(2, 3), &"", NamesKo.hint_herbs()], "two of any grade: one more")
-	check_eq(Main.leader_step(bag, true, e), NamesKo.next_leader(Main.LEADER_POTIONS), "in his room: no more of it")
+	check_eq(Main.leader_step(bag, true, e), NamesKo.next_leader(), "in his room: no more of it")
 	e.up = false
-	check_eq(Main.leader_step(bag, false, e), NamesKo.next_leader(Main.LEADER_POTIONS), "nor down where none grow")
+	check_eq(Main.leader_step(bag, false, e), NamesKo.next_leader(), "nor down where none grow")
 	e.up = true
 	e.tells = ""
 	bag.add(herb, 1)
-	check_eq([Main.leader_step(bag, false, e), e.tells], [NamesKo.next_leader(Main.LEADER_POTIONS), ""], "three: the leader")
+	check_eq([Main.leader_step(bag, false, e), e.tells], [NamesKo.next_leader(), ""], "three: the leader")
 	check_eq(Main.lacks(bag, Main.LEADER_HERBS), &"", "and nothing lacks")
 	none.add(herb, Main.LEADER_HERBS + 1)
 	check(Main.sells_for(none, null, Main.LEADER_HERBS) == Shop.pays_for(herb) and Main.sells_for(none) > Main.sells_for(none, null, Main.LEADER_HERBS), "short of money for a potion he is not told to sell them")
@@ -602,7 +604,7 @@ func _check_words_fit() -> void:
 			NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 2, 2), NamesKo.next_place(&"relic_bench", true),
 			NamesKo.NEXT_PLACE_BENCH_GREEN, NamesKo.next_place(&"relic_bench", true, true),
 			NamesKo.next_place(&"relic_bench", false), NamesKo.NEXT_RELIC_LIES, NamesKo.NEXT_RELIC_LIES_FULL, NamesKo.NEXT_RELIC_STORED, NamesKo.next_enter2(Vector2i(-9, 9)), NamesKo.NEXT_SAINT,
-			NamesKo.next_anvil(10, 10), NamesKo.next_leader(3), NamesKo.next_leader(2), NamesKo.next_leader(3, "북서쪽"), NamesKo.next_leader(2, "북서쪽"), NamesKo.next_anvil(10, 10, true, true, "북서쪽"), NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
+			NamesKo.next_anvil(10, 10), NamesKo.next_leader(), NamesKo.next_leader("북서쪽"), NamesKo.next_leader("", "북서쪽"), NamesKo.next_anvil(10, 10, true, true, "북서쪽"), NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
 			"the next step '%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
 
@@ -613,14 +615,37 @@ func _check_leader_met(main: Main) -> void:
 	var stood: Vector2 = p.sim_position
 	var room: BossRoom.Layout = main.boss_fight().room
 	clear_notes(main)
+	# Till he has been in the room the line says on which side it lies, and no more; near an edge between two sides it keeps to the one it told.
+	var home: Vector2 = room.home_feet()
+	var met: bool = main._leader_met
+	main._leader_met = true  # or the line speaks of a weapon first
+	main._leader_seen = false
+	main._leader_side = -1
+	for row: Array in [[Vector2(30, 0), "서쪽"], [Vector2(30, 14), "서쪽"], [Vector2(30, 20), "북서쪽"], [Vector2(30, 14), "북서쪽"], [Vector2(0, 20), "북쪽"]]:
+		var off: Vector2 = row[0]
+		var side: String = row[1]
+		p.sim_position = home + off * Config.TILE
+		main._update_next_step()
+		check_eq(main.hud.next_step[1], NamesKo.next_leader("", side), "the room from %s" % off)
+	check(main.hud.next_step[1].begins_with("북쪽 깊은 곳"), "as words: %s" % main.hud.next_step[1])
+	p.sim_position = home + Vector2(13, 0) * Config.TILE  # its corner on his screen, he not in it
+	main._update_next_step()
+	check(not room.holds(p.sim_position) and main.hud.next_step[1] == NamesKo.next_leader("", "서쪽"), "before its door: still told")
+	p.sim_position = Arena.spawn_feet(room.doors[0])
+	main._update_next_step()
+	p.sim_position = home + Vector2(30, 0) * Config.TILE
+	main._update_next_step()
+	check_eq(main.hud.next_step[1], NamesKo.next_leader(), "once in its door: he knows the way")
+	main._leader_met = met
 	p.sim_position = room.floor_px().get_center()
 	main._watch_leader()
 	main._update_next_step()
-	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader(Main.LEADER_POTIONS)]), "in his room: the leader, no potions counted")
+	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader()]), "in his room: the leader")
+	check_eq(main.hud.next_hint, "", "no word of potions")
 	p.sim_position = stood
 	main._ticks_run += Main.LEADER_FALL_TICKS + 1
 	main._update_next_step()
-	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader(0)]), "away from it: counted again")
+	check_eq(main.hud.next_step, PackedStringArray(["", NamesKo.next_leader()]), "away from it: counted again")
 	main._ticks_run -= Main.LEADER_FALL_TICKS + 1
 	main._watch_leader()
 	p.vitals.life = Vitals.Life.DOWN
@@ -906,10 +931,11 @@ func _check_sent_down(main: Main) -> void:
 	check_eq([line.call(), line.call(NetSession.Role.HOST), line.call(NetSession.Role.CLIENT)], [[anvil, minutes], [anvil, minutes], [anvil, NamesKo.hint_back_in(-1)]],
 		"that out too: alone and as a host in so many minutes, a guest not when")
 	bag.seen[weapon] = true
-	var leader: String = NamesKo.next_leader(Main.LEADER_POTIONS, main._way_down())
+	var leader: String = NamesKo.next_leader(main._way_down())
 	check_eq([line.call()[0], main._sent_down], [leader, true], "his weapon had: the leader")
 	check(main.travel(Config.MAP_DUNGEON), "setup: down")
-	leader = NamesKo.next_leader(Main.LEADER_POTIONS)
+	main._leader_seen = true  # the side is _check_leader_met's
+	leader = NamesKo.next_leader()
 	check_eq([line.call()[0], line.call(NetSession.Role.CLIENT)[0]], [leader, leader], "down there")
 	main._sent_down = false
 	check_eq(line.call(NetSession.Role.CLIENT)[0], leader, "a guest who was not sent: the merchant as he left him")
@@ -963,15 +989,32 @@ func _check_next_step_line(main: Main) -> void:
 	var left: int = hud._record_until - Time.get_ticks_msec()
 	check(hud.record_now().size() == 3 and left > Config.RECORD_MS - 1000 and left <= Config.RECORD_MS, "up again: all its time from now (%d)" % left)
 	hud._record_until = 1
-	# A note that reaches the middle pushes the line under it; a short one does not.
+	# The line stays where it is, whatever is said: the notes stand under it.
 	clear_notes(main)
 	var w: int = 120
 	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "no note: at the top")
-	hud.note("짧음")
-	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "a short note in the corner: still at the top")
 	hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
-	var at: Vector2i = hud.next_step_at(w)
-	check(at.y >= Hud.NEXT_STEP_TOP + UiText.LINE, "a long note on the first row: under it (%d)" % at.y)
+	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "a long note: still at the top")
+	var line_end: int = Hud.NEXT_STEP_TOP - Hud.PLATE_UP + hud.next_step_rows() * (UiText.LINE + 1)
+	check(Hud.note_plate(hud.notes_at(), "가", false).position.y > line_end, "the note clear under its plate")
+	var step: PackedStringArray = hud.next_step
+	hud.next_step = PackedStringArray()
+	check_eq(hud.notes_at().y, Hud.NEXT_STEP_TOP, "no line: the note at the top")
+	hud.next_step = step
+	# A warning goes by its own colours till it goes; the same words said again as a note are one.
+	hud.warn(NamesKo.DUSK)
+	hud.note("짧음")
+	check_eq([hud._note_warns.keys(), hud._note_texts[1]], [[NamesKo.DUSK], NamesKo.DUSK], "it is a note too")
+	hud._note_until[1] = 1
+	hud._text_key()
+	hud.note("또")
+	check(hud._note_warns.is_empty(), "gone with it")
+	for n: int in NamesKo.TOLD_WARNS:
+		check(NamesKo.TOLD.has(n), "a warning with words")
+	# In the dark before a map is there its time stands still.
+	var till: PackedInt64Array = hud._note_until.duplicate()
+	hud.later(250)
+	check_eq(hud._note_until[0] - till[0], 250, "what is said in the dark waits")
 	clear_notes(main)
 	# Off the surface it hides; a workbench made and put down ends it for good.
 	main.travel(Config.MAP_DUNGEON)

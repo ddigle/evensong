@@ -19,8 +19,9 @@ const THINGS: Dictionary[StringName, Does] = {&"smith": Does.GRINDSTONE, &"mille
 ## F by player `p` on tile `c` (its target tile, so in reach): a way to another map, the merchant, a chest, a door, a crafting station (R82), the tomb,
 ## something to pick up (R82 night-1: on `c`, else on the player's own feet tile, take_cell), R92 one of the people of `folk` (this machine's;
 ## null: none shown; before them the villagers' things, on `things`: the tiles of those shown, and whose), the paladin's channel (not aimed at the altar: that F is
-## the altar's), one of `beasts` to stroke, else nothing.
-static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: VillageBeasts = null, things: Dictionary[Vector2i, StringName] = {}) -> Does:
+## the altar's), one of `beasts` or the `hare` to stroke, else nothing.
+static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: VillageBeasts = null, things: Dictionary[Vector2i, StringName] = {},
+		hare: LostHare = null) -> Does:
 	var d: WorldData = p.data
 	if d == null:
 		return Does.NOTHING
@@ -51,7 +52,7 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 	if p.purify_on and not p.carrying_altar and not AltarMove.is_altar_cell(d, c) \
 			and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
 		return Does.CHANNEL
-	if beast(p, c, beasts) != null:
+	if beast(p, c, beasts) != null or strokes_hare(p, c, hare):
 		return Does.BEAST
 	return Does.OUTSIDE if lies != WorldItems.WHY_NOTHING and not Prayer.in_circle(d, p.sim_position) else Does.NOTHING
 
@@ -85,3 +86,11 @@ static func beast(p: Player, c: Vector2i, beasts: VillageBeasts) -> VillageBeast
 			or AltarMove.is_altar_cell(d, c) or Prayer.in_circle(d, p.sim_position):
 		return null
 	return beasts.near(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]))
+
+
+## Whether F by player `p` aimed at tile `c` strokes the `hare` (LostHare; null: none), in the first dungeon or in the village, by beast()'s rule.
+static func strokes_hare(p: Player, c: Vector2i, hare: LostHare) -> bool:
+	var d: WorldData = p.data
+	if hare == null or d == null or p.carrying_altar or p.prayer_role != Prayer.Role.NONE or AltarMove.is_altar_cell(d, c) or Prayer.in_circle(d, p.sim_position):
+		return false
+	return hare.near(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]))
