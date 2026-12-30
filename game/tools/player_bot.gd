@@ -37,7 +37,7 @@ const WAY_TICKS: int = 20
 const WAY_TILES: int = 900
 const WAY_KEPT_TICKS: int = 100  # to one who stays where he is he looks for a new way so much later
 const NO_WAY_TICKS: int = 10 * Config.NET_TICK_RATE  # so long he leaves one no way leads to for the others
-const BERTH_PX: float = 4.0  # so much farther than it takes to wake one that sleeps he goes round it
+const BERTHS_PX: PackedFloat32Array = [16.0, 4.0]  # so much farther than it takes to wake one that sleeps he goes round it, where there is the room
 const HUNG_TICKS: int = 45  # so long on one spot on his way round something: he hangs on a corner
 const NOTHING_TICKS: int = 4 * Config.NET_TICK_RATE  # so long he strikes at one who loses nothing before he goes nearer
 const AHEAD_PX: float = 14.0  # so far before his feet he looks for burning ground on his way
@@ -477,12 +477,12 @@ func _body() -> float:
 func _way_there(to: Vector2i) -> PackedVector2Array:
 	var there: Callable = func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to
 	var f: BossFight = _a.boss
-	if f != null and f.sim != null and f.sim.state == BossSim.State.SLEEP and f.wakes_within < INF:
+	for berth: float in BERTHS_PX if f != null and f.sim != null and f.sim.state == BossSim.State.SLEEP and f.wakes_within < INF else PackedFloat32Array():
 		var shut: Array[Vector2i] = []
 		for y: int in range(f.room.walk.position.y, f.room.walk.end.y):
 			for x: int in range(f.room.walk.position.x, f.room.walk.end.x):
 				var c: Vector2i = Vector2i(x, y)
-				if Arena.spawn_feet(c).distance_to(f.sim.pos) < f.wakes_within + BERTH_PX and not _p.data.blockers.has(c):
+				if Arena.spawn_feet(c).distance_to(f.sim.pos) < f.wakes_within + berth and not _p.data.blockers.has(c):
 					_p.data.blockers[c] = true
 					shut.append(c)
 		var by: PackedVector2Array = Movement.way_to(_p.data, _p.sim_position, there, way_tiles)
