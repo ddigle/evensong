@@ -114,6 +114,7 @@ class Card:
 	var low: bool = false  # a heretic's: his bar is under his feet (_put_bar)
 	var row: float = 0.0  # too: how far his bar is from its place, for another's is there (_part_bars; px, down: more), and on its way to there
 	var row_now: float = 0.0
+	var bar_was: int = 0  # his Heretic.bar_y when that was reckoned
 	var calm: float = 1.0  # too: a heretic's (View3D._calm_foes)
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 	## A player's: how much of each lamp with a shadow falls on it (View3D.light_on, by its _lamps; x, on its way to y), and where it was then.
@@ -822,6 +823,9 @@ func _part_bars(delta: float) -> void:
 		if over > 0.0:
 			taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, own - over, Heretic.BAR_SIZE.x + 2, over - 2.0))
 		c.row = y - own
+		if not c.low and c.row_now != 0.0 and c.row_now != INF:    # the bar goes on from where it is seen, though his arm goes up or down
+			c.row_now += c.bar_was - h.bar_y()
+		c.bar_was = h.bar_y()
 		c.row_now = c.row if c.row_now == INF else move_toward(c.row_now, c.row, delta * BAR_GLIDE * maxf(1.0, absf(c.row - c.row_now) / BAR_ROW))
 		var by: float = _whole(Vector2(0.0, c.row_now)).y
 		var at: float = own + by - c.loft_at.y if c.low or by > 0.0 else float(h.bar_y())
