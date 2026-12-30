@@ -114,18 +114,6 @@ func _is_like(data: WorldData, d: WorldData.Drop) -> bool:
 	return d.item == crystal(data.world_seed, day) and d.count == many(data.world_seed, day)
 
 
-## Where what night `night`'s star left still lies the day after, out in the dark ((-1, -1): taken, or none came).
-static func left(data: WorldData, night: int) -> Vector2i:
-	if night < 0 or tick_of(data.world_seed, night) < 0:
-		return Vector2i(-1, -1)
-	var light: SafeZone = SafeZone.for_world(data)
-	for id: int in data.drops:
-		var d: WorldData.Drop = data.drops[id]
-		if d.item == crystal(data.world_seed, night) and d.count == many(data.world_seed, night) and not light.is_in_safe_zone(Vector2(d.pos)):
-			return d.cell()
-	return Vector2i(-1, -1)
-
-
 ## The tick of day `day` it lands at (-1: none that night).
 static func tick_of(world_seed: int, night: int) -> int:
 	if int(Weather.chance(world_seed, night, 0, "star") * 100.0) >= CHANCE:

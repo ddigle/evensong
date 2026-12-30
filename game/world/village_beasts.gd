@@ -276,7 +276,7 @@ func _set_out(b: Beast, data: WorldData, zone: SafeZone, ticks: int) -> void:
 	if to.x < 0:
 		return
 	b.goal = goal
-	b.run = _straight(data, back, to, from)
+	b.run = _straight(data, back, to, from, true)
 	b.next = mini(1, b.run.size() - 1)
 	b.greets_at = from
 	b.follows = 0
@@ -297,6 +297,7 @@ func _lead(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int, feet:
 		b.done = true
 	p.pos = b.greets_at
 	p.walking = false  # whatever its stroll has it do now
+	p.flits = false
 	if b.done:
 		b.goal = null
 		b.met = true
@@ -319,6 +320,7 @@ func _lead(b: Beast, p: Pose, data: WorldData, zone: SafeZone, ticks: int, feet:
 	b.waited = 0
 	p.facing = RigData.facing_toward(b.greets_at, b.run[b.next])
 	p.walking = true
+	p.flits = true  # so fast its walking feet would slide
 	b.greets_at = b.greets_at.move_toward(b.run[b.next], LEAD_SPEED / Config.NET_TICK_RATE)
 	p.pos = b.greets_at
 	if p.pos == b.run[b.next]:
@@ -546,8 +548,9 @@ static func _edge_way(data: WorldData, zone: SafeZone, back: Dictionary[Vector2i
 	return []
 
 
-## The way `back` leads from `to` to its start, the other way round, its first stop `home` and its corners cut wherever one can go straight.
-static func _straight(data: WorldData, back: Dictionary[Vector2i, Vector2i], to: Vector2i, home: Vector2) -> PackedVector2Array:
+## The way `back` leads from `to` to its start, the other way round, its first stop `home` and its corners cut wherever one can go straight (`him`: a player
+## behind it too, who is broader than its feet).
+static func _straight(data: WorldData, back: Dictionary[Vector2i, Vector2i], to: Vector2i, home: Vector2, him: bool = false) -> PackedVector2Array:
 	var all: PackedVector2Array = [Villagers.feet(to)]
 	var c: Vector2i = to
 	while back[c] != c:
@@ -559,7 +562,7 @@ static func _straight(data: WorldData, back: Dictionary[Vector2i, Vector2i], to:
 	var i: int = 0
 	while i < all.size() - 1:
 		var j: int = i + 1
-		while j + 1 < all.size() and _is_leg(data, all[i], all[j + 1]):
+		while j + 1 < all.size() and _is_leg(data, all[i], all[j + 1]) and (not him or _takes_him(data, all[i], all[j + 1])):
 			j += 1
 		out.append(all[j])
 		i = j
@@ -570,6 +573,15 @@ static func _straight(data: WorldData, back: Dictionary[Vector2i, Vector2i], to:
 static func _is_leg(data: WorldData, a: Vector2, b: Vector2) -> bool:
 	var middle: Vector2 = data.altar_center_px()
 	return Geometry2D.get_closest_point_to_segment(middle, a, b).distance_to(middle) > Config.PRAYER_CIRCLE_RADIUS_PX and is_way(data, a, b)
+
+
+## Whether a player's feet fit all along the straight way from `a` to `b`.
+static func _takes_him(data: WorldData, a: Vector2, b: Vector2) -> bool:
+	var steps: int = maxi(ceili(a.distance_to(b) / 2.0), 1)
+	for i: int in steps + 1:
+		if not Movement.can_stand(data, a.lerp(b, float(i) / steps)):
+			return false
+	return true
 
 
 static func _is_open_way(data: WorldData, stops: PackedVector2Array) -> bool:

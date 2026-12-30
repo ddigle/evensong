@@ -2,7 +2,7 @@ extends "res://tests/base_test.gd"
 ## The lamp fox leads who strokes it in the morning to the light's edge, on the side of what the day has out there (world/fox_way.gd,
 ## VillageBeasts._lead): what it picks, how it walks before him, where it looks, and when it does not.
 
-const DAY: int = 1
+const DAY: int = 2  # the first day has no fog
 const FROM: int = 100
 
 var _t: int = 0
@@ -15,7 +15,9 @@ func run() -> Array[String]:
 			for world_seed: int in [1, 2, 3]:
 				some += 1 if _check_leads(_world(world_seed, kind, tier), "village %d seed %d tier %d" % [kind, world_seed, tier]) else 0
 		check(some >= 11, "tier %d: all worlds but one at the most have tracks to lead to (%d)" % [tier, some])
-	_check_picks()
+	var fog: WorldData = _fog_world()
+	if check(fog != null and _check_leads(fog, "a ring far out"), "it leads to a ring"):
+		_check_picks(fog)
 	_check_waits()
 	_check_not()
 	return failures
@@ -75,6 +77,10 @@ func _check_leads(d: WorldData, here: String) -> bool:
 	all.stroke(fox)
 	_step(all, d, feet, VillageBeasts.STROKE_TICKS)
 	check(fox.goal != null and fox.sim.pos == seat and fox.follows == 0, "%s: first it minds him" % here)
+	var hung: int = 0
+	for i: int in range(2, fox.run.size()):  # from the first stop on: its seat may lie closer to a wall
+		hung += 0 if VillageBeasts._takes_him(d, fox.run[i - 1], fox.run[i]) else 1
+	check(hung == 0, "%s: a player fits all along its way (%d legs)" % [here, hung])
 	var bad: int = 0
 	var behind: float = 0.0
 	var ticks: int = 0
@@ -110,40 +116,28 @@ func _check_leads(d: WorldData, here: String) -> bool:
 	return true
 
 
-## The star's crystals before a ring, a ring before the tracks; gone when they are taken; the tracks go with the morning.
-func _check_picks() -> void:
-	var world_seed: int = 0
-	var day: int = 0
-	for s: int in range(1, 200):  # a morning in fog after a night with a star
-		for n: int in range(2, 12):
-			if day == 0 and FallingStar.tick_of(s, n - 1) >= 0 and Weather.kind_of(s, n, 0) == Weather.Kind.FOG:
-				world_seed = s
-				day = n
-	if not check(day > 0, "a star, and fog the morning after"):
-		return
-	var d: WorldData = _world(world_seed)
-	check_eq(FoxWay.pick(d, day, FROM).kind, FoxWay.Kind.TRACKS, "the tracks, with nothing else")
-	check(FoxWay.pick(d, day, RareTracks.LIE_TICKS) == null, "they are gone: nothing")
-	var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(d, day)
-	for e: EditLog.WorldEdit in ring:
-		EditLog.apply_to_data(d, e)
-	if check(not ring.is_empty(), "a ring that morning"):
-		var g: FoxWay.Goal = FoxWay.pick(d, day, FROM)
-		check(g.kind == FoxWay.Kind.RING and Vector2i((g.at / Config.TILE).floor()) == WildGrowth.ring_there(d, day), "the ring before the tracks, its middle")
-		check_eq(FoxWay.pick(d, day + 1, FROM).kind, FoxWay.Kind.RING, "yesterday's too: it has herbs in it")
-	var star: Vector2i = FallingStar.spot(d, day - 1)
-	var put: WorldData.Drop = WorldData.Drop.new(d.new_drop_id(), FallingStar.crystal(world_seed, day - 1), FallingStar.many(world_seed, day - 1), ItemDB.Grade.NONE,
-		star * Config.TILE + Vector2i(Config.TILE, Config.TILE) / 2)
-	EditLog.apply_to_data(d, EditLog.WorldEdit.drop_put(put))
-	var best: FoxWay.Goal = FoxWay.pick(d, day, FROM)
-	check(best.kind == FoxWay.Kind.STAR and Vector2i((best.at / Config.TILE).floor()) == star, "last night's star before all")
-	d.drops.clear()
-	check(FoxWay.pick(d, day, FROM).kind != FoxWay.Kind.STAR, "taken: no more")
-	for e: EditLog.WorldEdit in ring:
-		d.set_value(WorldData.Layer.VEGETATION, e.cell, 0)
-	for k: StringName in VillageBeasts.KINDS:
-		d.collection.note_capture(k)
-	check(FoxWay.pick(d, day, FROM) == null, "the ring picked and all taken: nothing")
+## One with a ring of mushrooms on the morning of DAY (null: none).
+func _fog_world() -> WorldData:
+	for world_seed: int in range(1, 60):
+		if Weather.kind_of(world_seed, DAY, 0) == Weather.Kind.FOG:
+			var d: WorldData = _world(world_seed, Village.Kind.OAK, Config.ALTAR_TIER_MAX)
+			for e: EditLog.WorldEdit in WildGrowth.ring(d, DAY):
+				EditLog.apply_to_data(d, e)
+			if WildGrowth.ring_there(d, DAY) != WildGrowth.NO_RING:
+				return d
+	return null
+
+
+## A ring before the tracks, today's or yesterday's; the tracks once it is picked, and they go with the morning.
+func _check_picks(d: WorldData) -> void:
+	var ring: Vector2i = WildGrowth.ring_there(d, DAY)
+	var g: FoxWay.Goal = FoxWay.pick(d, DAY, FROM)
+	check(not RareTracks.prints(d, DAY).is_empty(), "tracks too that morning")
+	check(g.kind == FoxWay.Kind.RING and Vector2i((g.at / Config.TILE).floor()) == ring, "the ring before the tracks, its middle")
+	check_eq(FoxWay.pick(d, DAY + 1, FROM).kind, FoxWay.Kind.RING, "yesterday's too: it has herbs in it")
+	d.set_value(WorldData.Layer.VEGETATION, ring + WildGrowth.RING[0], 0)
+	check_eq(FoxWay.pick(d, DAY, FROM).kind, FoxWay.Kind.TRACKS, "one of them picked: the tracks")
+	check(FoxWay.pick(d, DAY, RareTracks.LIE_TICKS) == null, "they are gone: nothing")
 
 
 ## One where the thing lies more than sixteen tiles from its seat (null: none).
