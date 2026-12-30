@@ -797,11 +797,13 @@ func _check_choice_door() -> void:
 	for n: int in 5:
 		if n == 4:
 			a.player.teleport(home + Vector2(0.0, 40.0 * Config.TILE))
+		a.hud._note_texts.clear()  # read: which of four makes room for a fifth goes by the clock (Hud._note_to_drop)
+		a.hud._note_until.clear()
 		col.register(Collection.id_at(rows[n]))
 		_step(a, 1)
 		check_eq([a.player.skills.door, a.player.skills.choice, col.chosen_at(paladin)], [int(n >= 2) + int(n >= 4), Skills.BULWARK if n >= 2 else &"", int(n >= 2)],
 			"%d rows: how many are open, what is on key 3, what the world keeps" % (n + 1))
-		check(a.hud.noting(first) == (n >= 2) and not a.hud.noting(second), "%d rows: the first told of" % (n + 1))
+		check(a.hud.noting(first) == (n == 2) and not a.hud.noting(second), "%d rows: the first told of, once" % (n + 1))
 		if n == 3:
 			a.toggle_collection()
 			check_eq([a.hud.choice.waits(0), a.hud.choice.waits(1), a.hud.choice.next()], [0, 1, Skills.JUDGEMENT], "the second is one row off")
