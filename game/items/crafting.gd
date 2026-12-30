@@ -835,6 +835,10 @@ static func from_chests(inv: Inventory, i: Ingredient, chests: Array[WorldData.C
 ## R83: whether every input of `r` is met at its own grade (no finer one standing in: Ingredient.or_finer).
 static func exact_inputs(inv: Inventory, r: Recipe, chests: Array[WorldData.Chest] = []) -> bool:
 	for i: Ingredient in r.inputs:
+		if i.stays:  # a piece to put an element on: the one that is worn does too, and it is of no grade
+			if have_input(inv, i) < i.count:
+				return false
+			continue
 		var n: int = 0
 		for id: StringName in i.items():
 			n += have(inv, id, i.grade)

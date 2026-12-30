@@ -178,6 +178,65 @@ func _check_enchant() -> void:
 	check_eq(_enchants(bag({&"crystal_fire": 5})), 0, "and no rows")
 
 
+## A bare piece that is worn is what the circle opens on, not the dust of the crystal it takes.
+func _check_worn_first(main: Main, station: Crafting.StationAt) -> void:
+	var inv: Inventory = main.player.inventory
+	var kept: Array[ItemStack] = inv.slots.duplicate()
+	var on: ItemStack = inv.armor
+	inv.clear()
+	inv.add(&"armor_t1", 1)
+	inv.armor = inv.stack_at(0)
+	inv.slots[0] = null
+	inv.add(&"crystal_ice", Crafting.recipe(&"armor_t1_ice").inputs[1].count)
+	check(Crafting.exact_inputs(inv, Crafting.recipe(&"armor_t1_ice")) and not Crafting.exact_inputs(inv, Crafting.recipe(&"armor_t1_fire")), "the piece on counts, a crystal that is not there does not")
+	main.open_crafting(station)
+	check_eq(main.hud.crafting.selected_recipe().id, &"armor_t1_ice", "opens on the armour's row")
+	main.close_crafting()
+	inv.armor = null
+	check(not Crafting.exact_inputs(inv, Crafting.recipe(&"armor_t1_ice")), "nor the piece that is not there")
+	inv.clear()
+	for i: int in kept.size():
+		inv.slots[i] = kept[i]
+	inv.armor = on
+
+
+## A mouse at rest on a skill's or the armour's slot, and the keys: the card is the row's they pick, beside its panel. Once the pause is over it is
+## where the mouse is by then.
+func _check_card_of_keys(main: Main, station: Crafting.StationAt) -> void:
+	var hud: Hud = main.hud
+	var view: Vector2i = hud.view_size()
+	var bar: int = main.player.inventory.hotbar_size
+	var skill: Vector2 = Vector2(Hud.skill_slot_origin(0, bar, view)) + Vector2(5, 5)
+	for at: Vector2 in [skill, Vector2(Hud.armor_slot_origin(bar, view)) + Vector2(5, 5)] as Array[Vector2]:
+		main.open_crafting(station)
+		hud._refresh_card()
+		hud.hover_at(at)
+		hud._refresh_card()
+		var row: InfoCard.Content = hud.crafting.card(main.player)
+		check(hud.card_now().title != row.title, "setup: the slot's card (%s)" % hud.card_now().title)
+		hud.crafting.move_selection(1)
+		hud._refresh_card()
+		row = hud.crafting.card(main.player)
+		check(hud.card_now().title == row.title and hud.card.visible and hud.card.rect.end.x <= hud.crafting.panel_rect().position.x, "a key: the row's card, beside the panel (%s)" % row.title)
+		main.close_crafting()
+	main.toggle_collection()
+	hud.hover_at(Hud.NOWHERE)
+	hud._refresh_card()
+	var beside: Rect2i = hud.card.rect
+	hud.hover_at(skill)
+	hud._refresh_card()
+	check(hud.card.visible and beside.has_area() and hud.card.rect == beside, "over the collection: its entry's card stands where it does without the mouse (%s, %s)" % [hud.card.rect, beside])
+	main.close_collection()
+	hud.hover_at(skill)
+	hud.notification(Node.NOTIFICATION_PAUSED)
+	hud.notification(Node.NOTIFICATION_UNPAUSED)
+	check(hud.hover_point != skill and hud.hover_point != Hud.NOWHERE, "after the menu: where the mouse is now (%s)" % hud.hover_point)
+	hud.hover_at(Hud.NOWHERE)
+	hud.notification(Node.NOTIFICATION_PAUSED)
+	hud.notification(Node.NOTIFICATION_UNPAUSED)
+	check(hud.hover_point == Hud.NOWHERE, "and nowhere if it was the keys'")
+
+
 ## The enchant rows the circle shows for bag `inv` (its other rows: the dusts, test_dust).
 static func _enchants(inv: Inventory) -> int:
 	return Crafting.shown_recipes(Crafting.CIRCLE, inv).filter(func(r: Crafting.Recipe) -> bool: return r.enchants()).size()
@@ -433,6 +492,8 @@ func _check_main() -> void:
 		main.hud.crafting.click_at(Rect2(main.hud.crafting.row_rect(fire)).get_center())
 		check_eq(p.inventory.count_of(&"sword_t1_fire"), 1, "fire's row is below: fire again")
 		main.close_crafting()
+		_check_worn_first(main, station)
+		_check_card_of_keys(main, station)
 	var slot: int = 0
 	while slot < p.inventory.size() and (p.inventory.stack_at(slot) == null or p.inventory.stack_at(slot).id != &"sword_t1_fire"):
 		slot += 1

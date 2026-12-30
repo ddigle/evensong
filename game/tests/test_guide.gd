@@ -245,6 +245,15 @@ func _check_tier1_steps() -> void:
 	old_hand.add(Config.BOSS_RELIC, 1)
 	check(Main.next_step(old_hand, true, young, [Crafting.WORKBENCH, Crafting.ANVIL], false, false, false, false, [Crafting.RELIC] as Array[StringName])[1] != NamesKo.NEXT_RAISE,
 		"the relic in the bag and no relic bench: its materials, not the raise")
+	# With the relic, and a relic bench that stands: a workbench or an anvil too many in the bag can wait. Without that bench they cannot.
+	var many: Inventory = Inventory.new()
+	many.add(Config.BOSS_RELIC, 1)
+	for id: StringName in [Crafting.WORKBENCH, Crafting.ANVIL]:
+		many.add(id, 1)
+		check_eq(Main.next_step(many, true, young, [Crafting.RELIC])[1], NamesKo.NEXT_RAISE, "%s too many: the raise all the same" % id)
+	check_eq(Main.next_step(many, true, young, [])[1], NamesKo.NEXT_PLACE_BENCH, "no relic bench yet: the workbench is put down")
+	many.add(&"relic_bench", 1)
+	check_eq(Main.next_step(many, true, young, [Crafting.RELIC])[1], NamesKo.next_place(&"relic_bench", true), "the relic bench taken up again: that one is")
 	progress.raise_altar()
 	check(Main.next_step(inv, true, progress).is_empty(), "tier 1: over (the second entrance's note leads on)")
 	# A workbench in the bag still says to put it down first.
@@ -815,6 +824,33 @@ static func _copied(bag: Inventory) -> Array[ItemStack]:
 	return out
 
 
+## The leader's relic in the bag of one who never made a station: those that stand here, whoever put them down, are not to be made again.
+func _check_others_stations(main: Main) -> void:
+	var bag: Inventory = main.player.inventory
+	var had: Array[ItemStack] = _copied(bag)
+	var seen: Dictionary = bag.seen.duplicate()
+	var met: Array[StringName] = main._next_met.duplicate()
+	var bench_at: Vector2i = Vector2i(6, 2)
+	bag.clear()
+	bag.seen.clear()
+	main._next_met.clear()
+	main.world.data.set_value(WorldData.Layer.PLACEABLE, bench_at, WorldData.PLACEABLE_WORKBENCH)
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	PM.step_main(main, 1)
+	check(main._standing.has(Crafting.WORKBENCH) and main._standing.has(Crafting.ANVIL) and main._next_met.is_empty(), "setup: both stand, and a newcomer is told of the first things (%s)" % main.hud.next_step)
+	bag.add(Config.BOSS_RELIC, 1)
+	PM.step_main(main, 1)
+	check(main.hud.next_step.size() == 2 and main.hud.next_step[1].contains(NamesKo.item(&"relic_bench")), "with the relic: on to the relic bench (%s)" % main.hud.next_step)
+	main.world.data.set_value(WorldData.Layer.PLACEABLE, bench_at, WorldData.PLACEABLE_NONE)
+	bag.clear()
+	for i: int in had.size():
+		bag.slots[i] = had[i]
+	bag.seen.assign(seen)
+	main._next_met.assign(met)
+	main._gone_at = -Main.STATIONS_LOOK_TICKS
+	PM.step_main(main, 1)
+
+
 ## The merchant's iron is out: when it comes back, as a host knows and a guest does not; with his weapon got, the leader, and down there he is not called
 ## back, a guest neither, whose merchant is as he left him.
 func _check_sent_down(main: Main) -> void:
@@ -985,6 +1021,7 @@ func _check_next_step_line(main: Main) -> void:
 		"an anvil put down: a better weapon, in the dungeon too")
 	_check_leader_met(main)
 	_check_first_dodge(main)
+	_check_others_stations(main)
 	# loop 12-23: the leader's relic on the ground (the bag was full) is said once, and stays the line until it is taken up.
 	clear_notes(main)
 	var full: Inventory = main.player.inventory

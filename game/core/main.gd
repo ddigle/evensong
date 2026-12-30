@@ -4255,10 +4255,6 @@ func _update_next_step() -> void:
 		var progress: WorldProgress = WorldProgress.of(player.data)
 		errand = _errand()
 		var gone: Array[StringName] = _stations_gone()
-		if has_silver_gear(inv):
-			for kind: StringName in _standing:
-				if not _next_met.has(kind):
-					_next_met.append(kind)  # past the steps that lead to them, he is not told to make what stands here
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
@@ -4268,6 +4264,10 @@ func _update_next_step() -> void:
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
 			var stored: bool = _relic_stored(inv, progress, Config.BOSS_RELIC)
+			if has_silver_gear(inv) or inv.count_of(Config.BOSS_RELIC) > 0 or stored:
+				for kind: StringName in _standing:
+					if not _next_met.has(kind):
+						_next_met.append(kind)  # past the steps that lead to them, he is not told to make what stands here
 			var met: Array[StringName] = _next_met
 			if _relic_stands and not met.has(Crafting.RELIC):  # another's (or another character's) does as well as his own, while it stands
 				met = _next_met.duplicate()
@@ -4301,7 +4301,7 @@ func _digger_about() -> bool:
 ## `village`: the world has its start village (the stones lie outside it).
 ## playtest2 dungeon1-2: `progress` (the world's; null: over at the bench, as before) carries it on to the tier-1 raise (tier1_step); `met`:
 ## the station kinds the local player has stood at (one there counts as made).
-## loop 12-23: an anvil or a relic bench made and still in the bag is put down first; `miner`: the local player is one (its iron is its own to
+## loop 12-23: an anvil or a relic bench made and still in the bag is put down first (not with the leader's relic to be used at a relic bench that stands); `miner`: the local player is one (its iron is its own to
 ## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics). `wide` (R92): the oak village, with real trees and
 ## open ground of its own (its stones still lie outside). `relic_stored`: the leader's relic is in a storage chest. `gone`: the
 ## station kinds that do not stand in this world, whatever the character once held in another (_stations_gone). `stores`: what the stations take
@@ -4316,11 +4316,12 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
 		return relic_step(inv)  # first of all, a spare station in the bag or a newcomer without one: what lies on the ground may be swept (R81)
-	if inv.count_of(Crafting.WORKBENCH) > 0:
+	var raising: bool = (inv.count_of(Config.BOSS_RELIC) > 0 or relic_stored) and met.has(Crafting.RELIC)  # a spare workbench or anvil can wait
+	if inv.count_of(Crafting.WORKBENCH) > 0 and not raising:
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH_GREEN if green else NamesKo.NEXT_PLACE_BENCH if village and not wide else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met, gone, relic_stored):
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
-			if progress != null and inv.count_of(what) > 0:
+			if progress != null and inv.count_of(what) > 0 and not (raising and what == Crafting.ANVIL):
 				return PackedStringArray(["", NamesKo.next_place(what, village and not wide, green)])
 		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone, stores, digger, weapon, there, errand)
 	var craft: String = GameSettings.action_label(&"craft_hand")

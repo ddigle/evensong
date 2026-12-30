@@ -549,6 +549,8 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_UNPAUSED and _paused_at >= 0:
 		var by: int = Time.get_ticks_msec() - _paused_at
 		_paused_at = -1
+		if hover_point != NOWHERE and not Pad.on:
+			hover_point = canvas.get_local_mouse_position()  # it has moved over the menu, and this heard nothing of it
 		for i: int in _note_until.size():
 			_note_until[i] += by
 		_held_until += by
@@ -1437,8 +1439,7 @@ func _refresh_card() -> void:
 	var picked: Vector2i = Vector2i(crafting.selected, shop.selected)
 	if picked != _selected_seen:
 		_selected_seen = picked
-		if hovered_slot() >= 0:
-			hover_point = NOWHERE
+		hover_point = NOWHERE  # whatever slot lies under a mouse that rests: the row's card, not the skill's or the armour's
 	var c: InfoCard.Content = card_now()
 	if _subject(c) != _refused_on:
 		_refused_until = 0
@@ -1453,7 +1454,7 @@ func _refresh_card() -> void:
 		return
 	var view: Vector2i = view_size()
 	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
-	if skill_slot_at(hover_point) >= 0:
+	if skill_slot_at(hover_point) >= 0 and not collection.is_open():  # there the card is the entry's
 		# playtest 12-11: a skill's card stands over the skill row (its line too), its right edge at the view's margin
 		var x: int = mini(skill_slot_origin(0, hotbar, view).x, view.x - InfoCard.MARGIN - InfoCard.WIDTH)
 		card.show_content(c, Vector2i(x, skill_text_at(hotbar, view).y - skill_text_lift(hotbar, view) - SKILL_CARD_GAP), false)
