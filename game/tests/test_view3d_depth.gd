@@ -269,6 +269,33 @@ func _check_mouse(main: Main, view: View3D) -> void:
 	check_eq(Aim.feet_cell(view.ground_under(view.cam.unproject_position(face))), c + Vector2i.DOWN, "the foot of its face the tile below")
 
 
+## The blade of a blow (SkillVfx.BLADES) goes round the striker's waist on a board that leans as it is asked to, whichever way he strikes; what is no blade,
+## and all of it at 90 degrees, faces the camera round his feet.
+func _check_blade(view: View3D, px: float) -> void:
+	var cards: Cards3D = view.cards
+	var at: Vector2 = view.main.player.position
+	var burst: Node2D = Node2D.new()
+	burst.position = at
+	var as_now: Transform2D = cards.over(burst, 0.0, 90.0)
+	check_eq(cards.over(burst, 0.0, 0.0), as_now, "no blade: as it was")
+	burst.set_meta(CombatView.BLADE, true)
+	check_eq(cards.over(burst, 0.0, 90.0), as_now, "upright: as it was")
+	if cards.letter == 0.0:
+		check_eq(cards.over(burst, 0.0, 0.0), as_now, "an old map's: as it was")
+		burst.free()
+		return
+	var waist: Vector3 = view.ground.at(at, SkillVfx.WAIST_PX / MapCam.now.rise)
+	for seen: float in [0.0, 40.0] as Array[float]:
+		var lean: float = maxf(deg_to_rad(seen) - MapCam.now.angle, 0.0)
+		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2(1, 1).normalized()] as Array[Vector2]:
+			var end: Vector2 = way * 28.0
+			var there: Vector3 = waist + Vector3(end.x, -end.y * sin(lean), end.y * cos(lean) / Ground3D.A) * Ground3D.PX
+			var shown: Vector2 = view.cam.unproject_position(_paper(cards, cards.over(burst, 0.0, seen) * (at + end)))
+			check(view.cam.unproject_position(there).distance_to(shown) < 1.5 * px, "a blade met at %d degrees ends where its board does, struck to %s (%.1f px off)"
+				% [seen, way, view.cam.unproject_position(there).distance_to(shown) / px])
+	burst.free()
+
+
 ## What is written over the picture stands over whom it is for, in its own shape; what a card has under its foot is as near as the ground there.
 func _check_written(main: Main, view: View3D) -> void:
 	var cards: Cards3D = view.cards
@@ -283,6 +310,7 @@ func _check_written(main: Main, view: View3D) -> void:
 	var a: Vector2 = view.cam.unproject_position(_paper(cards, at + Vector2(10, 0))) - view.cam.unproject_position(_paper(cards, at - Vector2(10, 0)))
 	var b: Vector2 = view.cam.unproject_position(_paper(cards, at + Vector2(0, 10))) - view.cam.unproject_position(_paper(cards, at - Vector2(0, 10)))
 	check(absf(a.x / b.y - 1.0) < 0.05, "a letter is as high as it is drawn (%.3f)" % (a.x / b.y))
+	_check_blade(view, px)
 	var speaker: Node2D = Node2D.new()
 	var bubble: SpeechBubble = SpeechBubble.new()
 	bubble.position.y = -34.0

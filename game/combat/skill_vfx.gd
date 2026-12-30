@@ -9,7 +9,7 @@ extends RefCounted
 const DIR: String = "res://art/fable/skills/vfx/"
 ## R75: the second dungeon's strips lie with the corrupted's sheets (assets/concept/03-pixel/fable-corrupted/vfx).
 const CORRUPTED_DIR: String = HereticArt.CORRUPTED_DIR + "vfx/"
-const CORRUPTED: Array[StringName] = [&"pool_clear", &"pool_clear_big", &"burst", &"root_dug"]
+const CORRUPTED: Array[StringName] = [&"pool_clear", &"pool_clear_big", &"burst", &"burst_ground", &"root_dug"]
 ## Strip name -> [frames, cell w, cell h, the radius drawn (px)]. A cell is drawn at 1x unless the skill's radius is more than
 ## SCALE_SLACK_PX off the drawn one (then scaled by the ratio, e.g. a changed Config radius before a new strip is made).
 const SHEETS: Dictionary[StringName, Array] = {
@@ -20,7 +20,7 @@ const SHEETS: Dictionary[StringName, Array] = {
 	&"crush": [6, 64, 64, 28], &"heavy": [6, 62, 62, 24], &"heavy_ground": [6, 36, 26, 24], &"sweep": [6, 64, 64, 26], &"shield_break": [6, 44, 44, 10],
 	&"fire_out": [6, 56, 52, 20], &"daze": [6, 36, 32, 10], &"stun_stars": [8, 28, 16, 0],
 	&"rain_warn": [8, 84, 84, 32], &"rocks_warn": [8, 76, 76, 28], &"blessing": [8, 140, 140, 64], &"mist": [8, 76, 76, 32],
-	&"pool_clear": [8, 56, 56, 20], &"pool_clear_big": [8, 84, 80, 34], &"burst": [8, 92, 86, 32], &"root_dug": [6, 48, 52, 16],
+	&"pool_clear": [8, 56, 56, 20], &"pool_clear_big": [8, 84, 80, 34], &"burst": [8, 92, 86, 32], &"burst_ground": [8, 68, 68, 32], &"root_dug": [6, 48, 52, 16],
 }
 ## Arena.BurstKind -> its strips (the one drawn nearest the burst's radius is used: the taunt's 64 or, with the kinds, 112).
 const BURSTS: Dictionary[int, Array] = {
@@ -37,7 +37,14 @@ const BURSTS: Dictionary[int, Array] = {
 ## stood over ground twice as far off as the blow reaches; and over the people the rockfall's was taken for a foe's fire.
 const GROUND: Dictionary[StringName, Array] = {&"heavy": [&"heavy_ground", 15.0], &"rocks_land": [&"rocks_land_ground", 0.0],
 	&"taunt": [&"taunt_ground", 0.0], &"taunt_wide": [&"taunt_wide_ground", 0.0], &"slam": [&"slam_ground", 0.0], &"oath": [&"oath_ground", 0.0],
-	&"holy": [&"holy_ground", 0.0], &"rain_land": [&"rain_land_ground", 0.0]}
+	&"holy": [&"holy_ground", 0.0], &"rain_land": [&"rain_land_ground", 0.0], &"burst": [&"burst_ground", 0.0]}
+## Strip -> how many of its frames, from the first, are the blade itself, which goes round him level, at his waist. Cards3D leans that picture back till the
+## look meets it at ARC_SEEN degrees: 90 is upright, facing the camera; the camera's own (MapCam) or less is level. The heavy blow's others are the star and
+## the stones where it lands: they stand.
+const BLADES: Dictionary[StringName, int] = {&"crush": 6, &"sweep": 6, &"heavy": 1}
+## PROVISIONAL (being chosen by eye: 90, 40, 0; --test-arc).
+const ARC_SEEN: float = 90.0
+const WAIST_PX: float = 12.0
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_warn", Arena.StrikeKind.ROCKS: &"rocks_warn"}
 const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}
 ## IMPL: how far over the feet (px) a burst's cell is centred: the heal's pluses and the shield's shards on the body's middle
@@ -93,6 +100,16 @@ static func frames(sheet: StringName) -> int:
 	var row: Array = SHEETS[sheet]
 	var n: int = row[0]
 	return n
+
+
+## Whether frame `frame` of strip `sheet` is a blade on its way round.
+static func is_blade(sheet: StringName, frame: int) -> bool:
+	return frame < BLADES.get(sheet, 0)
+
+
+static func arc_seen() -> float:
+	var asked: float = CliOptions.current().test_arc
+	return asked if asked >= 0.0 else ARC_SEEN
 
 
 ## The strip for burst kind `kind` reaching `radius` (&"" = none: draw the rings).

@@ -120,6 +120,8 @@ func _check_calm(main: Main, view: View3D) -> void:
 	view._lamps.erase(-1)
 	lamp.free()
 	options.test_hero_light = was
+	var arc: CliOptions = CliOptions.parse(PackedStringArray(["--test-arc=40"]))
+	check(arc.errors.is_empty() and arc.test_arc == 40.0 and not CliOptions.parse(PackedStringArray(["--test-arc=91"])).errors.is_empty(), "--test-arc")
 	var asked: CliOptions = CliOptions.parse(PackedStringArray(["--test-hero-light=3.1"]))
 	check(asked.errors.is_empty() and asked.test_hero_light == 3.1 and not CliOptions.parse(PackedStringArray(["--test-hero-light=x"])).errors.is_empty(), "--test-hero-light")
 

@@ -629,10 +629,9 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 	for k: int in mini(_plain.size(), 40):
 		_turn = (_turn + 1) % _plain.size()
 		_show_plain(_plain[_turn])
+	var seen: float = SkillVfx.arc_seen()
 	for c: Card in _over:
-		var by: Vector2 = -up_of(c.node.position, c.high)
-		var big: float = as_there(c.node.position) if c.high == 0.0 else 1.0  # a burst and a splash cover ground, a bar does not
-		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(Vector2(big, 0.0), Vector2(0.0, big), by + c.node.position * (1.0 - big)))
+		RenderingServer.canvas_item_set_transform(c.loft, over(c.node, c.high, seen))
 	if embers != null:
 		embers.begin()
 	_sheer_was = _sheer
@@ -896,6 +895,26 @@ func _lens() -> float:
 ## How many px of the upper picture a px of the ground at `at` is wide.
 func as_there(at: Vector2) -> float:
 	return _lens() * Ground3D.PX / _deep(ground.at(at)) / letter if letter > 0.0 else 1.0
+
+
+## The transform on the upper picture of what hangs over all, `n`'s (OVERLAYS: `high`), a blade leant back to be met at `seen` degrees.
+func over(n: Node2D, high: float, seen: float) -> Transform2D:
+	if letter > 0.0 and seen < 90.0 and n.get_meta(CombatView.BLADE, false):
+		return laid(n.position, seen)
+	var big: float = as_there(n.position) if high == 0.0 else 1.0  # a burst and a splash cover ground, a bar does not
+	return Transform2D(Vector2(big, 0.0), Vector2(0.0, big), n.position * (1.0 - big) - up_of(n.position, high))
+
+
+## What is drawn round the feet at `at`, on a board through his waist that leans up from level till the middle of the picture's look meets it at `seen` degrees
+## (SkillVfx.BLADES): the canvas item's transform. As high as the board is seen there: he stands below the middle, and is looked at more steeply.
+func laid(at: Vector2, seen: float) -> Transform2D:
+	var waist: Vector3 = ground.at(at, SkillVfx.WAIST_PX / MapCam.now.rise)
+	var lean: float = maxf(deg_to_rad(seen) - MapCam.now.angle, 0.0)
+	var half: float = 16.0  # px of the board, to its near and its far side
+	var down: Vector3 = Vector3(0.0, -sin(lean), cos(lean) / Ground3D.A) * half * Ground3D.PX
+	var high: float = (written(waist + down) - written(waist - down)).y / (half * 2.0)
+	var wide: float = as_there(at)
+	return Transform2D(Vector2(wide, 0.0), Vector2(0.0, high), _whole(written(waist)) - at * Vector2(wide, high))
 
 
 ## `p` of the upper picture where a drawn px begins.
