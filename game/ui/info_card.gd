@@ -530,15 +530,24 @@ static func _material(inv: Inventory, i: Crafting.Ingredient, chests: Array[Worl
 	return PackedStringArray([whole]) if UiText.width(whole) <= row_width() else PackedStringArray([text, from])
 
 
-## What `steps` (Crafting.steps), made first for a recipe, take of the bag and of `chests`: a line for each kind.
+## What `steps` (Crafting.steps), made first for a recipe, take of the bag and of `chests`: a line for each kind, one for how many of them all come out of the
+## chests, and one for what is left of each.
 static func _chain_lines(steps: Array[Crafting.Recipe], inv: Inventory, chests: Array[WorldData.Chest]) -> PackedStringArray:
 	var times: Dictionary[Crafting.Recipe, int] = {}
 	for by: Crafting.Recipe in steps:
 		times[by] = times.get(by, 0) + 1
 	var out: PackedStringArray = []
+	var left: PackedStringArray = []
+	var stored: int = 0
 	for by: Crafting.Recipe in times:
 		var takes: Crafting.Ingredient = Crafting.input_of(by.inputs[0], times[by])
-		out.append(NamesKo.chain(by, times[by], Crafting.have_input(inv, takes, chests) - takes.count, Crafting.from_chests(inv, takes, chests)))
+		out.append(NamesKo.chain(by, times[by]))
+		left.append("%s %d" % [NamesKo.ingredient(takes), Crafting.have_input(inv, takes, chests) - takes.count])
+		stored += Crafting.from_chests(inv, takes, chests)
+	if stored > 0:
+		out.append(NamesKo.CHAIN_STORED % stored)
+	if not left.is_empty():
+		out.append(NamesKo.CHAIN_LEFT % " · ".join(left))
 	return out
 
 
