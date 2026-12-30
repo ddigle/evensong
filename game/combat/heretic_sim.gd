@@ -57,9 +57,11 @@ var aside: int = 0
 ## The way out of a raised altar's light round what stands in the straight one (Arena._walk_out_of_light), looked for once each time.
 var way_out: PackedVector2Array = []
 var way_sought: bool = false
-## Ticks a hound of the night has been on its way off by day, after nobody (Arena._walk_off; not saved), and its search for the way.
-var off_ticks: int = 0
+## By day (not saved): whether a hound of the night is on its way off, after nobody (Arena._walk_off), its search for the way, and whether the last one
+## found none.
+var going_off: bool = false
 var way_off: Movement.Search = null
+var shut_in: bool = false
 var home: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
 var state: int = State.IDLE

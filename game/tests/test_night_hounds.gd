@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	_check_day()
 	_check_walks_off()
 	_check_shut_in()
+	_check_in_turn()
 	_check_by_a_fence()
 	_check_search_dropped()
 	_check_others_stay()
@@ -136,15 +137,15 @@ func _check_day() -> void:
 	var ps: Array[Player] = _player(a)
 	ps[0].sim_position = Vector2(300, 300)
 	var near: HereticSim = a.spawn_heretic(Vector2(360, 300), HereticSim.HOUND)
-	var far: HereticSim = a.spawn_heretic(Vector2(1200, 900), HereticSim.HOUND)
-	var after: HereticSim = a.spawn_heretic(Vector2(1240, 900), HereticSim.HOUND)
+	var far: HereticSim = a.spawn_heretic(Vector2(1300, 900), HereticSim.HOUND)
+	var after: HereticSim = a.spawn_heretic(Vector2(1340, 900), HereticSim.HOUND)
 	after.has_target = true
-	var knife: HereticSim = a.spawn_heretic(Vector2(1200, 940))
+	var knife: HereticSim = a.spawn_heretic(Vector2(1300, 940))
 	check_eq(a.leave_by_day(ps), 1, "by day one hound goes")
 	check(a.heretics.has(near) and a.heretics.has(after) and a.heretics.has(knife) and not a.heretics.has(far), "the one nobody sees; under the cap no other")
 	for i: int in a.cap():
-		a.spawn_heretic(Vector2(1200 + 8 * i, 1000))
-	a.spawn_heretic(Vector2(1100, 900), HereticSim.HOUND)
+		a.spawn_heretic(Vector2(1300 + 8 * i, 1000))
+	a.spawn_heretic(Vector2(1300, 860), HereticSim.HOUND)
 	a.leave_by_day(ps)
 	check_eq(a.alive_heretics(), a.cap(), "with too many the others go down to the cap, no farther")
 
@@ -202,51 +203,81 @@ func _check_walks_off() -> void:
 		for t: int in 900:
 			r.step(by)
 			by[0].vitals.hp = Config.PLAYER_HP_MAX
-			if it.pos.distance_to(by[0].sim_position) > Config.HERETIC_DAY_LEAVE_PX:
+			if not Arena._in_picture(it.pos, r._pictures(by)):
 				break
 		went += 1
-		stayed += int(it.pos.distance_to(by[0].sim_position) <= Config.HERETIC_DAY_LEAVE_PX)
+		stayed += int(Arena._in_picture(it.pos, r._pictures(by)))
 	check(went > 20 and stayed == 0, "round the light: %d of %d stayed" % [stayed, went])
 	var b: Arena = _arena(1, "day")
 	var one: Array[Player] = _player(b)
 	one[0].sim_position = b.safe.center + Vector2(0, 40)
 	var h: HereticSim = b.spawn_heretic(Arena.spawn_feet(_free_at(b, 200.0)), HereticSim.HOUND)
-	for t: int in 40:
+	for t: int in 200:
 		b.step(one)
+		if not h.march.is_empty():
+			break
+	b.step(one)
 	check(h.walking and not h.march.is_empty(), "it is on its way")
 	one[0].sim_position = h.pos + Vector2(0, 60)
 	b.hit_heretic(h, 1, one[0].get_instance_id())
 	for t: int in 60:
 		one[0].vitals.hp = Config.PLAYER_HP_MAX
 		b.step(one)
-	check(h.has_target and h.march.is_empty() and h.off_ticks == 0, "struck, it is after him")
+	check(h.has_target and h.march.is_empty() and not h.going_off, "struck, it is after him")
 	one[0].sim_position = b.safe.center + Vector2(0, 40)
 	for t: int in 1500:
 		b.step(one)
 	check(not b.heretics.has(h), "and once he is home it goes")
 
 
-## Shut in there is no way off: it leaves after a time, but never where a player's picture may show it, the far corners of the slanted one too.
+## Shut in there is no way off: it leaves once no player's picture may show it, the far corners of the slanted one in a wide window too.
 func _check_shut_in() -> void:
-	var d: WorldData = C.open_world(Vector2i(80, 60))
+	var d: WorldData = C.open_world(Vector2i(160, 140))
 	d.map_id = Config.MAP_SURFACE
 	var a: Arena = K.kind_arena(d)
 	a.day = K.pinned("day")
 	var ps: Array[Player] = _player(a)
-	for y: int in range(28, 33):
-		for x: int in range(38, 43):
-			if x in [38, 42] or y in [28, 32]:
+	for y: int in range(68, 73):
+		for x: int in range(78, 83):
+			if x in [78, 82] or y in [68, 72]:
 				d.set_value(WorldData.Layer.WALL, Vector2i(x, y), Walls.pack(Walls.KIND_STONE, 0))
-	var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(40, 30)), HereticSim.HOUND)
-	for row: Array in [[Vector2(0, -150), 0, 0], [Vector2(-250, 0), 0, 0], [Vector2(0, 280), 0, 0], [Vector2(-340, 200), 0, 0], [Vector2(370, 0), 0, 0], [Vector2(0, -170), 0, 1],
-			[Vector2(-380, 0), 1, 1], [Vector2(0, 295), 1, 1]]:
+	var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(80, 70)), HereticSim.HOUND)
+	for row: Array in [[Vector2(-630, 0), 0], [Vector2(-600, 530), 0], [Vector2(0, 530), 0], [Vector2(0, -360), 0], [Vector2(0, -380), 1], [Vector2(-650, 0), 1], [Vector2(0, 550), 1]]:
 		var off: Vector2 = row[0]
 		ps[0].sim_position = h.pos + off
-		for late: bool in [false, true]:
-			a.heretics = [h] as Array[HereticSim]
-			h.has_target = false
-			h.off_ticks = Config.HOUND_OFF_TICKS - (0 if late else 1)
-			check_eq(a.leave_by_day(ps), row[2 if late else 1], "shut in, a player %s from it, late: %s" % [off, late])
+		a.heretics = [h] as Array[HereticSim]
+		h.has_target = false
+		check_eq(a.leave_by_day(ps), row[1], "shut in, a player %s from it" % off)
+	for kind: Village.Kind in [Village.Kind.OAK, Village.Kind.RIVER]:  # a new map's camera looks farther north
+		var land: Arena = K.game_arena(SurfaceGen.generate(1, Config.MAP_SIZE, kind), K.pinned("day"))
+		ps[0].sim_position = Vector2(1024, 900)
+		check_eq(Arena._in_picture(ps[0].sim_position - Vector2(0, 600), land._pictures(ps)), kind == Village.Kind.RIVER, "600 px north, village %d" % kind)
+
+
+## One looks for its way off at a time; and one shut in, which looks in vain again and again, does not keep another from its turn.
+func _check_in_turn() -> void:
+	var d: WorldData = C.open_world(Vector2i(160, 140))
+	d.map_id = Config.MAP_SURFACE
+	var a: Arena = K.kind_arena(d)
+	a.day = K.pinned("day")
+	var ps: Array[Player] = _player(a)
+	ps[0].sim_position = Arena.spawn_feet(Vector2i(80, 70))
+	for i: int in 30:
+		for c: Vector2i in [Vector2i(66 + i, 56), Vector2i(66 + i, 85), Vector2i(66, 56 + i), Vector2i(95, 56 + i)]:
+			d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0))
+	var shut: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(80, 70)), HereticSim.HOUND)
+	var free: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(100, 70)), HereticSim.HOUND)
+	free.clock = shut.clock + shut.id - free.id  # both their turns are on the same tick
+	var at_once: int = 0
+	for t: int in 300:
+		for h: HereticSim in [shut, free]:
+			h.clock += 1
+			if free.march.is_empty():
+				a._walk_off(h, ps)
+		at_once = maxi(at_once, int(shut.way_off != null) + int(free.way_off != null))
+	check(shut.march.is_empty() and shut.shut_in, "shut in it finds none")
+	check(not free.march.is_empty() and not free.shut_in, "the other has its turn and finds one")
+	check_eq(at_once, 1, "one looks at a time")
 
 
 ## A hound that stands across a fence from the middle of its tile takes its first step from its feet (it walked at the fence for good); the last gets
@@ -259,7 +290,7 @@ func _check_by_a_fence() -> void:
 		var ps: Array[Player] = _player(a)
 		ps[0].sim_position = a.safe.center + (at - a.safe.center).limit_length(a.safe.radius - 24.0)
 		var h: HereticSim = a.spawn_heretic(at, HereticSim.HOUND)
-		check(at.distance_to(ps[0].sim_position) < Config.HERETIC_DAY_LEAVE_PX, "near enough to stay")
+		check(Arena._in_picture(at, a._pictures(ps)), "near enough to stay")
 		for t: int in 600:
 			a.step(ps)
 		check(not a.heretics.has(h), "seed %d: it stood at %s and is still at %s" % [int(row.x), at, h.pos])
@@ -273,7 +304,7 @@ func _check_search_dropped() -> void:
 	var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(_free_at(a, 200.0)), HereticSim.HOUND)
 	for t: int in 40:
 		a.step(ps)
-	check(h.off_ticks > 0, "on its way off")
+	check(h.going_off, "on its way off")
 	ps[0].sim_position = h.pos + Vector2(20, 0)
 	for t: int in 60:
 		h.way_off = Movement.Search.new(h.pos, func(_feet: Vector2) -> bool: return false, 1 << 30)  # one that is not done yet
@@ -294,7 +325,7 @@ func _check_others_stay() -> void:
 		var h: HereticSim = a.spawn_heretic(Arena.spawn_feet(_free_at(a, 200.0)), kind)
 		for t: int in 40:
 			a.step(ps)
-		check_eq(h.off_ticks > 0, row[2], "%s, %s: sent off" % [kind, hour])
+		check_eq(h.going_off, row[2], "%s, %s: sent off" % [kind, hour])
 
 
 func _hounds(a: Arena) -> Array[HereticSim]:
