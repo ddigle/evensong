@@ -269,11 +269,8 @@ static func _all_over(px: int) -> Array:
 		var out: Array = []
 		for one: ParticleProcessMaterial in [_hops, _dust] as Array[ParticleProcessMaterial]:
 			var m: ParticleProcessMaterial = one.duplicate() as ParticleProcessMaterial
-			m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
-			m.emission_ring_axis = Vector3.UP
-			m.emission_ring_height = 0.05
-			m.emission_ring_radius = px * Ground3D.PX
-			m.emission_ring_inner_radius = m.emission_ring_radius * 0.3
+			var wide: float = px * Ground3D.PX * 0.75
+			m.emission_box_extents = Vector3(wide, 0.05, wide)  # a box, as theirs is: a ring is a shader of its own, which would be made in the middle of a fight
 			out.append(m)
 		_round[px] = out
 	return _round[px]

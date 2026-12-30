@@ -937,7 +937,8 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			b.pulse = b.kind == Arena.BurstKind.HEAL and _on_beat(b)
 			bursts[e.id] = b
 			if b.owner == local_slot and OWN_BURSTS.has(b.kind):
-				_own_blows.append(OwnBlow.new(b.tick, b.pos, b.radius + OWN_BLOW_PX, OWN_BURSTS[b.kind], b.pos))
+				var basic: bool = b.after == NetProtocol.BURST_BLOW  # a basic blow's third that borrows a skill's picture (ThirdHit)
+				_own_blows.append(OwnBlow.new(b.tick, b.pos, b.radius + OWN_BLOW_PX, HereticSim.Struck.AFAR if basic else OWN_BURSTS[b.kind], Vector2.INF if basic else b.pos))
 			var name: String = Arena.BurstKind.keys()[e.sub]
 			var n: int = bursts_seen.get(name, 0)
 			bursts_seen[name] = n + 1

@@ -82,13 +82,21 @@ func _check_weights() -> void:
 			check(light[i] <= heavy[i], "%s to %s: %s, %s" % [row[0], row[1], light, heavy])
 		check(light[2] < heavy[2] and light[0] < heavy[0] and heavy[4] < Config.TILE, "the foe shudders longer, the ground too")
 	check_eq(Config.BLOW_WEIGHTS.size(), HereticSim.Struck.size(), "every kind of blow weighs something")
+	var most: Array[float] = []
+	most.assign(Config.BLOW_WEIGHTS[HereticSim.Struck.CAST])
+	for how: HereticSim.Struck in [HereticSim.Struck.BY_HAND, HereticSim.Struck.HAND_SKILL] as Array[HereticSim.Struck]:
+		var one: Array[float] = []
+		one.assign(Config.BLOW_WEIGHTS[how])
+		for i: int in [0, 1, 2, 4] as Array[int]:  # all but the pose, which only the hands hold
+			check(one[i] < most[i], "by hand (%d) less than a choice skill (%d)" % [how, i])
 
 
 ## A guest's machine knows a loss for his own by where and when his own came down.
 func _check_guest() -> void:
 	var nc: NetCombat = NetCombat.new()
 	nc.local_slot = 1
-	for row: Array in [[1, Arena.BurstKind.HOLY, 100, HereticSim.Struck.AFAR_SKILL, "his own light"], [1, Arena.BurstKind.ROCKS, 100, HereticSim.Struck.SIGNATURE, "his own rocks"], [2, Arena.BurstKind.HOLY, 100, -1, "another's"], [1, Arena.BurstKind.TAUNT, 100, -1, "no blow"],
+	for row: Array in [[1, Arena.BurstKind.HOLY, 100, HereticSim.Struck.AFAR_SKILL, "his own light"], [1, Arena.BurstKind.ROCKS, 100, HereticSim.Struck.SIGNATURE, "his own rocks"],
+			[1, Arena.BurstKind.RAIN, 100, HereticSim.Struck.AFAR, "his third arrow, which borrows the rain's picture", NetProtocol.BURST_BLOW], [2, Arena.BurstKind.HOLY, 100, -1, "another's"], [1, Arena.BurstKind.TAUNT, 100, -1, "no blow"],
 			[1, Arena.BurstKind.ROCKS, 80, -1, "one long past"], [1, Arena.BurstKind.ROCKS, 130, -1, "one to come"]]:
 		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
 		e.kind = NetProtocol.ShotEvent.Kind.BURST
@@ -97,6 +105,7 @@ func _check_guest() -> void:
 		e.tick = row[2]
 		e.pos = AT
 		e.radius = 24.0
+		e.flags = row[5] if row.size() > 5 else 0
 		nc._own_blows.clear()
 		nc._on_skill_event(e)
 		nc._t_draw = 102.0

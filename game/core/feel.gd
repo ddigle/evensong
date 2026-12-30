@@ -160,7 +160,7 @@ static func own_blow(me: Player, feet: Vector2, up: int, by: int, how: HereticSi
 		return how
 	if not me.struck_within(Config.OWN_HIT_TICKS) or me.sim_position.distance_to(feet) > Config.OWN_HIT_REACH_PX + (up - BODY_UP):
 		return -1
-	return HereticSim.Struck.BY_HAND if me.action_skill.is_empty() else HereticSim.Struck.HAND_SKILL
+	return HereticSim.Struck.BY_HAND if me.action_skill.is_empty() or me.action_skill == Thief.FLURRY else HereticSim.Struck.HAND_SKILL
 
 
 ## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.
