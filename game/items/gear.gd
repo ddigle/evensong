@@ -424,16 +424,16 @@ static func rival(inv: Inventory, stack: ItemStack, class_id: String = "") -> It
 
 
 ## The weapon of `kind` the holder of `inv` fights with: the one in hand; with another thing in hand and `kind` their class's, the one X takes (the
-## hotbar's first: Main.weapon_slot). Null: none.
-static func _fights_with(inv: Inventory, kind: StringName, class_id: String) -> ItemStack:
+## hotbar's first: Main.weapon_slot). Null: none. `but`: as if that one were not there.
+static func _fights_with(inv: Inventory, kind: StringName, class_id: String, but: ItemStack = null) -> ItemStack:
 	var hand: ItemStack = inv.stack_at(inv.selected)
-	if hand != null and base(hand.id) == kind:
+	if hand != null and hand != but and base(hand.id) == kind:
 		return hand
 	if kind != Combat.class_weapon(class_id):
 		return null
 	for i: int in inv.hotbar_size:
 		var s: ItemStack = inv.stack_at(i)
-		if s != null and base(s.id) == kind:
+		if s != null and s != but and base(s.id) == kind:
 			return s
 	return null
 
@@ -448,13 +448,60 @@ static func betters(inv: Inventory, stack: ItemStack, class_id: String) -> bool:
 	if is_armor(stack.id):
 		if inv.piece(part_of(stack.id)) == stack:
 			return false
-		return defence_of(stack) > defence_of(mine) or defence_of(stack) == defence_of(mine) and has_trait(stack) and not has_trait(mine)
+		return _outdoes(stack, mine)
 	var kind: StringName = base(stack.id)
 	if kind != Combat.class_weapon(class_id):
 		return false
 	if mine == null:
 		return not stack.broken() and stack != _fights_with(inv, kind, class_id)
+	return _outdoes(stack, mine)
+
+
+static func _outdoes(stack: ItemStack, mine: ItemStack) -> bool:
+	if is_armor(stack.id):
+		return defence_of(stack) > defence_of(mine) or defence_of(stack) == defence_of(mine) and has_trait(stack) and not has_trait(mine)
 	return attack_damage(stack, 100) > attack_damage(mine, 100)
+
+
+## What a player of `class_id` had on or fought with before `piece` came into `inv`: a new weapon may lie before the old one on the hotbar, and be the one X
+## takes already.
+static func before(inv: Inventory, piece: ItemStack, class_id: String) -> ItemStack:
+	if is_armor(piece.id):
+		return inv.piece(part_of(piece.id))
+	return _fights_with(inv, base(piece.id), class_id, piece)
+
+
+## Whether `piece`, fresh from the anvil, is to be put on or into the hand at once (Main._take_up): it does more for a player of `class_id` than what he had
+## (before) and he loses nothing by it. What he has stays when it has an element or an inscription `piece` has not, and under a vow (`vow`: the one he fights
+## under), which `piece` must not break either. A name it goes by is no reason: the better one goes by it too (Vow.names_it).
+static func to_take_up(inv: Inventory, piece: ItemStack, class_id: String, vow: StringName = &"") -> bool:
+	if Vow.breaks_worn(vow, class_id, piece) or Vow.breaks_carried(vow, class_id, piece) or not is_armor(piece.id) and base(piece.id) != Combat.class_weapon(class_id):
+		return false
+	var old: ItemStack = before(inv, piece, class_id)
+	if old != null:
+		return _outdoes(piece, old) and vow.is_empty() \
+			and (Element.of(old.id).is_empty() or Element.of(old.id) == Element.of(piece.id)) and old.inscription() in [0, piece.inscription()]
+	return is_armor(piece.id) or not inv.slots.any(func(s: ItemStack) -> bool:
+		return s != null and s != piece and base(s.id) == base(piece.id) and not _outdoes(piece, s))
+
+
+## The changes of place (a slot of the bag, one of the hotbar: Inventory.swap_with_hand, a session's SWAP) that bring weapon `piece` of `inv` to where the
+## one he fights with is and that one into the bag; with none, to the hotbar's first empty slot. Empty: there is no room for it, or nothing to do.
+static func hand_steps(inv: Inventory, piece: ItemStack, class_id: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var from: int = inv.slots.find(piece)
+	var old: ItemStack = before(inv, piece, class_id)
+	var to: int = inv.slots.find(old) if old != null else inv.slots.find(null)
+	if from < 0 or to < 0 or to >= inv.hotbar_size or old == null and from < inv.hotbar_size:
+		return out
+	if from >= inv.hotbar_size:
+		out.append(Vector2i(from, to))
+		return out
+	var spare: int = inv.slots.find(null, inv.hotbar_size)  # both on the hotbar: by way of the bag, where the old one stays
+	if spare >= 0:
+		out.append(Vector2i(spare, from))
+		out.append(Vector2i(spare, to))
+	return out
 
 
 ## Whether piece `worn` does something beside its defence now (a top: steady_piece, dash_cost; a hat: firm_hands).

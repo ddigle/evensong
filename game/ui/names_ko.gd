@@ -2122,6 +2122,14 @@ static func first_silver(id: StringName) -> String:
 	return "첫 은 장비: %s" % item(id)
 
 
+## What he just made is on him, or in the place of his weapon (Main._take_up): in hand, or `slot` of the hotbar (from 0; -1: in hand).
+static func taken_up(id: StringName, slot: int = -1) -> String:
+	if slot >= 0:
+		return "만든 %s %d번 칸에 놓았습니다" % [josa(item(id), "을", "를"), slot + 1]
+	var how: String = "들었습니다" if not Gear.is_armor(id) else "썼습니다" if Gear.part_of(id) == Gear.PART_HAT else "입었습니다"
+	return "만든 %s 바로 %s" % [josa(item(id), "을", "를"), how]
+
+
 static func hammered(id: StringName) -> String:
 	return "%s: 앞으로 %d번은 닳지 않습니다." % [item(id), Config.HAMMER_KEEPS]
 

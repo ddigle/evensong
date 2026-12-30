@@ -236,6 +236,11 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var next_id: int = 1
 ## Counters for logs and tests.
 var stats: Dictionary[String, int] = {}
+## Config.BOSS_ASIDE: when (fight ticks) it last went for whom (node instance ids), whom the blow under way is aimed at, and at which of the blow's ticks a
+## circle comes up under another (-1: at none).
+var _minded: Dictionary[int, int] = {}
+var _aimed_at: int = 0
+var _aside_at: int = -1
 ## What happened since Main last took them (it prints them as EVENSONG_BOSS lines).
 var events: PackedStringArray = []
 ## World edits waiting for the arena to return (a relic that did not fit, lying at its player's feet).
@@ -731,6 +736,7 @@ func wake(players: Array[Player]) -> void:
 	sim.recover = sim.own_i("recover_ticks") / 2
 	sim.empty_ticks = 0
 	record = FightRecord.new()
+	_minded.clear()
 	count("woke")
 	note("woke players=%d hp=%d" % [sim.woke_with, sim.hp_max])
 
@@ -798,6 +804,8 @@ func _step_awake(players: Array[Player]) -> void:
 		return
 	if b.state == BossSim.State.ATTACK:
 		b.walking = false
+		if b.state_ticks == _aside_at:
+			_aside(players)
 		if b.attack != BossSim.Attack.BURN and b.state_ticks == BossSim.strike_tick(b.attack):
 			_strike(players)
 		if b.state_ticks >= BossSim.attack_length(b.attack):
@@ -936,20 +944,15 @@ func begin_attack(a: int, t: Player, players: Array[Player]) -> void:
 	var placed: Array[Circle] = []
 	if a == BossSim.Attack.BURN:
 		for q: Player in burn_targets(players):
-			var c: Circle = Circle.new()
-			c.id = _new_id()
-			c.pos = q.sim_position
-			c.radius = BossSim.attack_num(a, "radius_px")
-			c.telegraph = BossSim.attack_int(a, "telegraph")
-			c.damage = BossSim.attack_int(a, "damage")
-			c.show = BossSim.attack_int(a, "show_ticks")
-			c.born = _now()
-			circles.append(c)
-			placed.append(c)
+			placed.append(_circle_at(a, q.sim_position))
+			_minded[q.get_instance_id()] = b.fight_ticks
 	if a == BossSim.Attack.SCATTER:
 		placed = _place_scatter(t, players)  # 2-3; 2-4c: its circles go on the wire like the burn's
 	elif a == BossSim.Attack.CROSS:
 		_aim_cross()
+	_minded[t.get_instance_id()] = b.fight_ticks
+	_aimed_at = t.get_instance_id()
+	_aside_at = _aside_tick(a)
 	_wire(attack_event())  # M12c: its telegraph's numbers, then the circles it put down
 	for c2: Circle in placed:
 		_wire(circle_event(c2))
@@ -987,6 +990,7 @@ func _place_scatter(t: Player, players: Array[Player]) -> Array[Circle]:
 	var spots: Array[Vector2] = []
 	for q: Player in targets_by_threat(players, n):
 		spots.append(q.sim_position)
+		_minded[q.get_instance_id()] = sim.fight_ticks
 	var gap: float = BossSim.attack_num(a, "gap_px")
 	var floor_px: Rect2 = room.floor_px()
 	for i: int in SCATTER_TRIES:
@@ -1003,19 +1007,62 @@ func _place_scatter(t: Player, players: Array[Player]) -> Array[Circle]:
 			spots.append(at)
 	var out: Array[Circle] = []
 	for at: Vector2 in spots:
-		var c: Circle = Circle.new()
-		c.id = _new_id()
-		c.pos = at
-		c.radius = BossSim.attack_num(a, "radius_px")
-		c.telegraph = BossSim.attack_int(a, "telegraph")
-		c.damage = BossSim.attack_int(a, "damage")
-		c.born = _now()
-		c.pool = true
+		var c: Circle = _circle_at(a, at)
 		c.call = for_call
-		circles.append(c)
 		out.append(c)
 	count("scatter_circles", spots.size())
 	return out
+
+
+## A circle of attack `a` (the leader's burn, the saint's scatter: that leaves a pool) comes up at `at`.
+func _circle_at(a: int, at: Vector2) -> Circle:
+	var c: Circle = Circle.new()
+	c.id = _new_id()
+	c.pos = at
+	c.radius = BossSim.attack_num(a, "radius_px")
+	c.telegraph = BossSim.attack_int(a, "telegraph")
+	c.damage = BossSim.attack_int(a, "damage")
+	c.pool = a == BossSim.Attack.SCATTER
+	c.show = 0 if c.pool else BossSim.attack_int(a, "show_ticks")
+	c.born = _now()
+	circles.append(c)
+	return c
+
+
+# --- the others ----------------------------------------------------------------------------------------------------------------
+
+## Whose circles come up under the others (Config.BOSS_ASIDE).
+func _aside_attack() -> int:
+	return BossSim.Attack.SCATTER if saint() else BossSim.Attack.BURN
+
+
+## The tick of attack `a` at which they do, so that they go off Config.BOSS_ASIDE apart_ticks after its blow (-1: an attack of circles, under as many as it can).
+func _aside_tick(a: int) -> int:
+	if a == _aside_attack():
+		return -1
+	return maxi(BossSim.strike_tick(a) + Config.BOSS_ASIDE["apart_ticks"] - BossSim.attack_int(_aside_attack(), "telegraph"), 1)
+
+
+## A blow aimed at one is under way: a circle comes up under another, the one it has not gone for the longest (then the nearer). Not under somebody lifting a
+## friend, nor while a paladin's taunt has the whole of its mind, nor before the saint's call has come (● R79: the scatter's first).
+func _aside(players: Array[Player]) -> void:
+	if sim.phase < Config.BOSS_ASIDE["from_phase"] or sim.taunted() or call_waits():
+		return
+	var up: int = 0
+	var others: Array[Player] = []
+	for p: Player in players:
+		if can_target(p):
+			up += 1
+			if p.get_instance_id() != _aimed_at and not p.reviving:
+				others.append(p)
+	others.sort_custom(func(x: Player, y: Player) -> bool:
+		var tx: int = _minded.get(x.get_instance_id(), -1)
+		var ty: int = _minded.get(y.get_instance_id(), -1)
+		return tx < ty if tx != ty else x.sim_position.distance_squared_to(sim.pos) < y.sim_position.distance_squared_to(sim.pos))
+	for q: Player in others.slice(0, 2 if up >= Config.BOSS_ASIDE["two_from"] else 1):
+		_minded[q.get_instance_id()] = sim.fight_ticks
+		_wire(circle_event(_circle_at(_aside_attack(), q.sim_position)))
+		count("asides")
 
 
 ## 2-3: the cross's four beams from its body point, + the first time of a fight and x the next, in turn.

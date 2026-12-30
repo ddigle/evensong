@@ -6353,7 +6353,8 @@ func chop_impact(p: Player, item: StringName, target: Vector2i) -> void:
 		print("EVENSONG_TREE chop at=%d,%d hits=%d/%d" % [target.x, target.y, r.hits, Config.TREE_CHOP_HITS])
 
 
-## The build ghost (offline): the selected piece on the target tile while the local player aims, gold where it may go.
+## The build ghost: the selected piece on the target tile as long as it is in the hand (not only while the mouse moves: that is where a click puts it),
+## gold where it may go.
 ## The answer is worked out again when the tile, the piece, the world or the pieces held change, and every
 ## GHOST_RECHECK_TICKS (bodies move).
 const GHOST_RECHECK_TICKS: int = 10
@@ -6370,7 +6371,7 @@ func _show_build_ghost() -> void:
 	var station: int = WorldItems.placeable_in(player.inventory, player.inventory.selected) if piece.is_empty() else WorldData.PLACEABLE_NONE
 	if not WorldItems.FOOTPRINT_OF.has(station):
 		station = WorldData.PLACEABLE_NONE
-	if (piece.is_empty() and station == WorldData.PLACEABLE_NONE) or not player.aim_active or not player.vitals.alive() \
+	if (piece.is_empty() and station == WorldData.PLACEABLE_NONE) or not player.vitals.alive() \
 			or player.carrying_altar or player.ui_locked or player.action_anim >= 0:
 		build_ghost.hide_ghost()
 		return
@@ -6886,6 +6887,7 @@ func close_crafting() -> void:
 func _check_crafting() -> void:
 	_await_blow()
 	_watch_made()
+	_watch_up()
 	_await_stow()
 	_await_fill()
 	_find_put_away()
@@ -6961,6 +6963,7 @@ func craft_row(i: int) -> void:
 			_say_move(r)
 			_await_made(r, first)
 		return
+	var up: bool = _goes_up(r)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
 	if o.ok() and Hammer.heats(r):
 		hud.crafting.hammer = Hammer.new(r, o.piece)
@@ -6979,6 +6982,8 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
 		_say_made(r, first, _station_feet())
 		_say_move(r)
+		if up:
+			_up_next(r.output, hud.crafting.station)
 	else:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
 		say_refused(o.why, "recipe")
@@ -6990,15 +6995,18 @@ func craft_row(i: int) -> void:
 var _made_asked: Crafting.Recipe = null
 var _made_first: bool = false
 var _made_had: int = 0
+var _made_up: Crafting.StationAt = null  # the station, when it is to go on him (_goes_up)
 var _made_at: Vector2 = Vector2.ZERO
 var _made_waits: int = 0
 
 
 ## In a session: `r` was asked for, `first` the first silver. While one is waited for the next has no moment of its own.
 func _await_made(r: Crafting.Recipe, first: bool) -> void:
-	if _made_asked != null or not first and not _names_wait(r):
+	var up: bool = _goes_up(r)
+	if _made_asked != null or not first and not _names_wait(r) and not up:
 		return
 	_made_asked = r
+	_made_up = hud.crafting.station if up else null
 	_made_first = first
 	_made_had = _pieces(r.output)
 	_made_at = _station_feet()
@@ -7013,8 +7021,101 @@ func _watch_made() -> void:
 	if _pieces(r.output) > _made_had:
 		_made_asked = null
 		_say_made(r, _made_first, _made_at)
+		if _made_up != null:
+			_up_next(r.output, _made_up)
 	elif _ticks_run >= _made_waits or not _in_session():
 		_made_asked = null
+
+
+## IMPL: so long after gear was made it goes on (ticks): once it has flown to its slot (MadeView.FLY_MS) and the anvil has rung.
+const UP_AFTER_TICKS: int = 26
+## Gear just made (item -> the tick it goes on at), the station it was made at, and what a session's host was asked to put on and was not seen on him yet
+## (item -> till when).
+var _up_soon: Dictionary[StringName, int] = {}
+var _up_from: Crafting.StationAt = null
+var _up_asked: Dictionary[StringName, int] = {}
+var _up_slot: int = 0  # the weapon's place on the hotbar
+var _up_told: Dictionary[StringName, bool] = {}  # Hud.tells_of it, as it was asked for: by the time it is on him the HUD has looked
+
+
+## Whether what `r` is about to make is to go on him (Gear.to_take_up). Not when one alike lies in his bag: he left that one there, or it is for a friend.
+func _goes_up(r: Crafting.Recipe) -> bool:
+	if r.is_repair() or r.enchants() or Gear.max_durability(r.output) == 0:
+		return false
+	for s: ItemStack in player.inventory.slots:
+		if s != null and Element.plain(s.id) == r.output and not s.broken():
+			return false
+	return _to_take_up(ItemStack.new(r.output, 1, r.out_grade))
+
+
+func _to_take_up(piece: ItemStack) -> bool:
+	return Gear.to_take_up(player.inventory, piece, player.class_id(), hud.held_vow)
+
+
+func _up_next(id: StringName, from: Crafting.StationAt) -> void:
+	_up_soon[id] = _ticks_run + UP_AFTER_TICKS
+	_up_from = from
+
+
+## Gear he just made goes on, or to where the weapon he fights with is, when it is better (Gear.to_take_up): what was there goes into the bag. Once: struck,
+## gone from the station, in the middle of a blow by then, or with no room, it stays in the bag.
+func _watch_up() -> void:
+	if player.vitals.struck():
+		_up_soon.clear()
+	for id: StringName in _up_soon.keys():
+		if _ticks_run >= _up_soon[id]:
+			_up_soon.erase(id)
+			_take_up(id)
+	for id: StringName in _up_asked.keys():
+		if _is_up(id):
+			_up_asked.erase(id)
+			_say_up(id)
+		elif _ticks_run >= _up_asked[id] or not _in_session():
+			_up_asked.erase(id)
+
+
+## In a session by the requests a click makes (ARMOR, SWAP), for a piece this machine's bag has.
+func _take_up(id: StringName) -> void:
+	var inv: Inventory = player.inventory
+	var piece: ItemStack = null
+	for s: ItemStack in inv.slots:
+		if s != null and s.id == id and (piece == null or s.durability > piece.durability):
+			piece = s
+	if piece == null or not player.gear_on or not player.vitals.alive() or _in_fight(player) or player.to_sim().busy_next() or player.carrying_altar \
+			or player.prayer_role != Prayer.Role.NONE or not Crafting.still_at(current_world().data, player.sim_position, _up_from) or not _to_take_up(piece):
+		return
+	_up_told[id] = hud.tells_of(id)
+	if Gear.is_armor(id):
+		equip_armor(inv.slots.find(piece), true)
+	else:
+		var steps: Array[Vector2i] = Gear.hand_steps(inv, piece, player.class_id())
+		if steps.is_empty():
+			return
+		player.clear_input_buffer()
+		_up_slot = steps[-1].y
+		for step: Vector2i in steps:
+			if _in_session():
+				net.queue_op(request(NetProtocol.Op.SWAP, step.x, step.y))
+			else:
+				inv.swap_with_hand(step.x, step.y)
+	if _in_session():
+		_up_asked[id] = _ticks_run + BLOW_WAIT_TICKS
+	elif _is_up(id):
+		_say_up(id)
+
+
+func _is_up(id: StringName) -> bool:
+	var inv: Inventory = player.inventory
+	var on: ItemStack = inv.piece(Gear.part_of(id)) if Gear.is_armor(id) else inv.stack_at(_up_slot)
+	return on != null and on.id == id
+
+
+func _say_up(id: StringName) -> void:
+	print("EVENSONG_GEAR taken up item=%s" % id)
+	if not Gear.is_armor(id):
+		Sfx.ui(&"equip")  # what he puts on the bag tells of (Hud._sounds)
+	if not _up_told[id]:
+		hud.note(NamesKo.taken_up(id, -1 if Gear.is_armor(id) or _up_slot == player.inventory.selected else _up_slot))
 
 
 ## How many of gear `item` he has, what is worn included.

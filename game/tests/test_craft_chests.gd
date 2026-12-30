@@ -359,11 +359,11 @@ func _check_main() -> void:
 	# Made: out of the chest, the panel open, and kept no more.
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(main.current_world().data, main.player.sim_position, Crafting.ANVIL)
 	main.open_crafting(at)
-	var had: int = inv.count_of(r.output)
+	var had: int = main._pieces(r.output)  # what he made goes on (Main._watch_up)
 	stored = in_chest(store, i.item)
 	main.craft_row(panel.recipes.find(r))
 	await _looks()
-	check_eq(inv.count_of(r.output), had + 1, "made")
+	check_eq(main._pieces(r.output), had + 1, "made")
 	check(inv.count_of(i.item) == 0 and in_chest(store, i.item) == stored - (i.count - held), "the bag's first, then the chest's")
 	check(main.hud.pinned == null, "and no longer kept")
 	# A sword mended with the chest's iron alone, by the panel's row: it leaves the chest, and the metal is hot.
@@ -721,9 +721,9 @@ func _check_main_many() -> void:
 	var armor: Crafting.Recipe = Crafting.recipe(&"armor_t2")
 	for i: Crafting.Ingredient in armor.inputs:
 		inv.add(i.item, 2 * i.count, maxi(i.grade, 0))
-	had = inv.count_of(armor.output)
+	had = main._pieces(armor.output)
 	main.craft_many(panel.recipes.find(armor))
-	check_eq(inv.count_of(armor.output), had + 1, "an armour: one")
+	check_eq(main._pieces(armor.output), had + 1, "an armour: one")
 	# A bag filling up on the way: what fits, and the ore of the rest stays.
 	inv.clear()
 	inv.add(ore.item, 5 * ore.count)

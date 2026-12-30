@@ -18,7 +18,8 @@ const NetCombatTest := preload("res://tests/test_net_combat.gd")
 ## threat, the debris without: with those three as they were it is the old one).
 ## Then ● spine.md 7: +80% HP a player, its HP growing for one who comes while it fights, the seconds in the killed line; was
 ## df9246fda44ce3d4f383ddb0067f9387 (the same with those three turned back, checked).
-const LEADER_GOLDEN: String = "54e3bb0caaee08620b3253b8d048632d"
+## Then a circle under the other of the two in its second half (Config.BOSS_ASIDE); was 54e3bb0caaee08620b3253b8d048632d (the same without it, checked).
+const LEADER_GOLDEN: String = "b9f85223fb9055499a215e87df17e9d2"
 ## A format 4 world of the build before this piece (seed 7, tier 1, silver mined, tunnels dug into the saint's room, a hurt bloated one).
 const FIXTURE_V4: String = "res://tests/fixtures/saves/r77_world.evw"
 const SCATTER: int = BossSim.Attack.SCATTER
@@ -1319,15 +1320,25 @@ func _check_view() -> void:
 	host.move_child(pools_layer, entities.get_index())
 	v.sync()
 	check(v.ground.get_index() > pools_layer.get_index() and v.ground.get_index() < entities.get_index(), "its warnings lie over the pools, under the figures")
+	check(v._dust.get_index() < v._fills.get_index() and v._dust.show_behind_parent and v._fills.show_behind_parent,
+		"a breaking pillar's dust, over it what fills a circle up, over that the rings")
 	for what: int in BossSim.SAINT_ATTACKS:
 		attack(a, what, p, party, 0)
+		var most: int = 0
 		for t: int in 90:
 			B.run_world(a, party, 1)
 			a.boss.sim.recover = 9999
 			v.sync()
+			var full: Array[Vector3] = BossFightView.fills(a.boss)
+			most = maxi(most, full.size())
+			if v._fills.visible == full.is_empty():
+				fail("%s tick %d: %d circles fill up, and the picture says otherwise" % [BossSim.ATTACK_NAMES[what], t, full.size()])
+				break
 			if v.boss.body.texture == null or not Rect2(Vector2.ZERO, v.boss.body.texture.get_size()).encloses(v.boss.body.region_rect):
 				fail("%s tick %d: no picture" % [BossSim.ATTACK_NAMES[what], t])
 				break
+		check(most == 0 if what == BossSim.Attack.CROSS else most == 1 if what == BossSim.Attack.SLAM else most > 1,
+			"%s: %d circles fill up" % [BossSim.ATTACK_NAMES[what], most])
 	a.boss.sim.pos = a.pools[0].pos
 	a.boss.hit(20, p.get_instance_id())
 	v.sync()
