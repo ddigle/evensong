@@ -419,6 +419,17 @@ func _check_stow_asked(main: Main, slot: int) -> void:
 		main._await_stow()
 		var said: bool = main.hud.refused_now() == NamesKo.refusal(Storage.WHY_ALIKE_FULL) or main.hud._note_texts.has(NamesKo.refusal(Storage.WHY_ALIKE_FULL))
 		check_eq([main.hud._note_texts.has("넣음: %s 4 · 일부 남음" % stone), said, main._stow_asked], [case == "part", case == "none", null], "%s: told as it went (%s)" % [case, main.hud._note_texts])
+	# The host is lost before he answers: nothing to wait for, and no word of why nothing went.
+	main.hud._note_texts.clear()
+	main.hud._refused = ""
+	p.inventory.slots[slot] = ItemStack.new(&"stone_a", 9, 0)
+	main.chest_stow()
+	check(main._stow_asked != null, "setup: asked")
+	main.net.role = NetSession.Role.OFFLINE
+	main._await_stow()
+	check(main._stow_asked == null and main.hud._note_texts.is_empty() and main.hud._refused.is_empty(), "the host is lost: over, without a word (%s)" % main.hud._note_texts)
+	main.net.role = NetSession.Role.CLIENT
+	main.net.local_ops.clear()
 	# What cannot go is said without asking the host.
 	main.hud.chest.stays = [&"stone_a"]
 	main.chest_stow()

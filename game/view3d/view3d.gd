@@ -15,6 +15,10 @@ extends Node3D
 
 ## PROVISIONAL (the trial the user approved, prototypes/hd2d-spike on feat/hd2d-spike): the lights and the air by the hour.
 const LOOK_UP_PX: float = 8.0
+## IMPL: so far before a lamp's middle its halo hangs, that its own case does not hide it (units).
+const HALO_BEFORE: float = 0.6
+## How far the ring of one of the village's lamps runs that was lit by hand (px; by eye).
+const LAMP_WAVE: float = 40.0
 const LAMP_UP_PX: float = 14.0
 const LAMP_GAIN: float = 2.6
 const LAMP_COLOUR: Color = Color(1.0, 0.72, 0.4)
@@ -165,6 +169,7 @@ var relics: Relics3D  # null on the surface, and where `delve` is not
 var drips: Drips3D  # null on the surface and with `delve`
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
+var shower: Array[Star3D] = []  # on the night many fall (StarShower)
 var road: Road3D  # as well
 var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
@@ -683,6 +688,7 @@ func _stop(for_good: bool = false) -> void:
 	decor = null
 	weather = null
 	star = null
+	shower.clear()
 	feast = null
 	wild = null
 	town = null
@@ -1312,6 +1318,7 @@ func _follow(delta: float) -> void:
 	if delve != null:
 		DeepLook.depth_into(env, cam, dist)
 	if town != null:
+		town.show_lamps(main.lamp_evening.bright())
 		town.follow(delta)
 		town.depth_into(env, cam, dist, _mist)
 		town.seen_from(foot, delta)
@@ -1327,8 +1334,17 @@ func _follow(delta: float) -> void:
 		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta, look.corners(view_px))
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
+		_follow_shower(middle, view_px)
 	if road != null:
-		road.follow(main.road_wanted)
+		road.follow(main.road_wanted + main.lamps_out)
+		for foot_px: Vector2 in main.lamp_evening.waves:
+			rite.wave(foot_px, LAMP_WAVE, 1.0, Road3D.HUE, 0.0)
+		main.lamp_evening.waves.clear()
+		var lamps: Array[PointLight2D] = world.village.lamps()  # none in the river village: Town3D has its own
+		for i: int in mini(lamps.size(), main.lamp_evening.posts.size()):
+			var head: Vector3 = solids.lifts.get(lamps[i], Vector3.ZERO)
+			road.halo(i, head + (cam.position - head).normalized() * HALO_BEFORE,
+				0.0 if main.lamp_evening.out.has(i) or not lamps[i].visible else 1.0 - smoothstep(Road3D.HALO_TILL, 1.0, _hour))
 	if feast != null:
 		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta, main.along.rounds)
 	if weather != null:
@@ -1476,6 +1492,21 @@ func _mark_lamps() -> void:
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = _mark_color(look)
 	for i: int in range(n, _marks.size()):
 		_marks[i].visible = false
+
+
+## The many stars of one night (Main.shower), each by its own Star3D: the first sets out in the picture.
+func _follow_shower(me: Vector2, view_px: Vector2) -> void:
+	var stars: Array[FallingStar] = main.shower.stars
+	while shower.size() > stars.size():
+		shower[-1].queue_free()
+		shower.pop_back()
+	while shower.size() < stars.size():
+		var s: Star3D = Star3D.new()
+		add_child(s)
+		s.setup(ground, rite)
+		shower.append(s)
+	for i: int in stars.size():
+		shower[i].follow(world.data, stars[i], main.day_clock.ticks, me, view_px if i == 0 else Vector2.ZERO)
 
 
 ## Every player's card takes no more than HERO_MOST of what the lamps give (what stands or hangs there, the way in, the altar, his own light), but all of

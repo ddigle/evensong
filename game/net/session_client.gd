@@ -212,6 +212,7 @@ var crept: Array[Vector2i] = []
 var crept_tiles: int = 0
 ## 2-4a: the surface's seed-made ash zones (SurfaceGen.ash_zones_of: each surface the host sends is asked for them; made once a session).
 var _ash_centres: Array[Vector3i] = []
+var _ash_first: Dictionary[Vector2i, bool] = {}
 ## 2-4a: the small shrines' HP when the host was lost (NetCombat.ash_hp: Main._go_offline_combat plays on with them).
 var ash_hp: Dictionary[Vector2i, int] = {}
 ## M13 review (begin_leave): leaving (a LEAVE request queued or sent), its frame's seq (0 = not numbered yet), ticks since it began, and
@@ -220,8 +221,8 @@ var leaving: bool = false
 var leave_seq: int = 0
 var leave_ticks: int = 0
 var leave_end: String = ""
-## The SWAP and STOW requests sent and the tick each went, until the host's inventory message that acknowledges it comes (done or refused, there is
-## one: SessionHost._swap, _stow, _refuse_op) or Config.NET_SWAP_WAIT_TICKS passed (its frame was lost for good).
+## The SWAP, STOW and SUIT requests sent and the tick each went, until the host's inventory message that acknowledges it comes (done or refused, there is
+## one: SessionHost._swap, _stow, _suit, _refuse_op) or Config.NET_SWAP_WAIT_TICKS passed (its frame was lost for good).
 var swaps: Dictionary[NetProtocol.InputFrame, int] = {}
 
 var _last_state_tick: int = -1
@@ -345,6 +346,8 @@ func on_welcome(payload: PackedByteArray) -> void:
 	s.generator_hash = made.content_hash()
 	_ash_centres = made.ash_centres  # 2-4a
 	data.ash_centres = _ash_centres
+	_ash_first = made.ash_first
+	data.ash_first = _ash_first
 	host_generator_hash = w.generator_md5.hex_encode()
 	generator_match = s.generator_hash == host_generator_hash
 	QuietRooms.marks(data.world_seed, DungeonSet.under(data).sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)  # now, unseen: a moment's work (DayMark.asked)
@@ -450,6 +453,7 @@ func on_map_entry(payload: PackedByteArray) -> void:
 	if e.map == Config.MAP_SURFACE:
 		w.show_rare_zone()
 		data.ash_centres = _ash_centres  # 2-4a
+		data.ash_first = _ash_first
 		if w.lighting != null:
 			w.lighting.daylight_shown = -1.0  # its torches are new ones: shown the hour again (Main._show_daylight)
 	s.edit_logs.erase(old)
@@ -831,7 +835,7 @@ func _count_bottles(had: Dictionary[StringName, int]) -> void:
 			s.local.player.bottles_used += 1
 
 
-## Whether SWAP or STOW request `f` was sent and is not answered yet (NetSession.swap_waits).
+## Whether SWAP, STOW or SUIT request `f` was sent and is not answered yet (NetSession.swap_waits).
 func swap_waits(f: NetProtocol.InputFrame) -> bool:
 	for asked: NetProtocol.InputFrame in swaps:
 		if asked.same_request(f) and s.tick - swaps[asked] < Config.NET_SWAP_WAIT_TICKS:
@@ -1001,7 +1005,7 @@ func tick(action: NetBot.Action) -> void:
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
-	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW]:
+	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT]:
 		swaps[frame] = s.tick
 	_show_predicted(true)
 	_feel_dust(me, f)

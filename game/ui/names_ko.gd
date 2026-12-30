@@ -346,6 +346,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
+		"hand": GameSettings.action_label(&"craft_hand"),
 		"pad_pin": Pad.label(Pad.PIN), "pad_mark": Pad.label(Pad.MARK),
 		"skill_1": GameSettings.action_label(&"skill_1"),  # playtest 12-11: the herbalist's throw on the potions' cards
 	}
@@ -488,6 +489,7 @@ const HINTS: Dictionary[String, String] = {
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
 	"rename": "클릭: 다음 이름으로",
 	"stow": "{drop}: 같은 것 넣기", "pad_stow": "{pad_pin}: 같은 것 넣기", "stow_short": "{drop}: 넣기", "pad_stow_short": "{pad_pin}: 넣기",
+	"suit": "{hand}: 갈아입기", "suit_short": "{hand}: 입기",
 	"stay": "우클릭: 가방에 남겨 두기", "unstay": "우클릭: 남겨 두지 않기", "pad_stay": "{pad_mark}: 가방에 남겨 두기", "pad_unstay": "{pad_mark}: 남겨 두지 않기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
 }
@@ -620,6 +622,10 @@ static func recipe(r: Crafting.Recipe) -> String:
 	return item(r.output, r.out_grade) + (" ×%d" % r.out_count if r.out_count > 1 else "")
 
 
+## IMPL (px): the widest a row of the circle may be with its panel clear of the bag grid (tests/test_text.gd); a wider one goes without its spaces.
+const ENCHANT_ROW_W: int = 74
+
+
 ## 2-3: the same short enough for the crafting panel's rows (the icons say the rest: a count). Quality 12-11: a repair's row names the kind of
 ## thing it repairs, its item's last word ("곡괭이 수리"; the anvil's rows all read "수리" before): the tier shows in the row's worn icon and
 ## the card names it whole ("은 곡괭이 수리"), which on the row (up to 68 px) would push the anvil's panel over the bag grid (tests/test_text.gd).
@@ -635,9 +641,9 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 		return words[words.size() - 1] + " " + REPAIR
 	if r.moves():
 		return MOVE_ROW % ELEMENTS[Element.of(r.output)]
-	if r.enchants():  # R89: the same, "검 · 불"
-		var piece: PackedStringArray = item(r.inputs[0].item).split(" ", false)
-		return piece[piece.size() - 1] + " · " + ELEMENTS[Element.of(r.output)]
+	if r.enchants():  # R89: "은 검 · 불", with its tier: the bag may hold an iron one too, and both rows stand there
+		var whole: String = item(r.inputs[0].item) + " · " + ELEMENTS[Element.of(r.output)]
+		return whole if UiText.width(whole) <= ENCHANT_ROW_W else whole.replace(" · ", "·")
 	return item(r.output, r.out_grade)
 
 
@@ -889,13 +895,15 @@ const DUSK_SAFE: String = "제단 빛 안은 안전합니다"
 const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"
 ## The morning's note, by what grew again outside (WildGrowth).
-enum Grown { NONE, SOME, AFTER_RAIN, STONES }
+enum Grown { NONE, SOME, AFTER_RAIN, STONES, AFTER_LAMPS }
 const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 돋았습니다", " · 비를 맞고 들에 버섯이 무성합니다",
-	" · 들에 돌이 다시 드러났습니다"]
+	" · 들에 돌이 다시 드러났습니다", " · 등을 모두 켠 다음 날이라 들에 약초와 버섯이 두 배로 돋았습니다"]
 ## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
+## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
+const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입구 둘레에 약초가 돋습니다 · {way}"
 ## What a villager's tale brought this morning (VillageTales).
 const TALE_NEW: Dictionary[StringName, String] = {
 	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
@@ -926,10 +934,21 @@ const PILGRIM_TALES: Array[String] = [
 	"걷다 보면 등불보다 등불을 세운 사람이 궁금해집니다.",
 ]
 const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.", "제단 빛은 따뜻하군요.", "길에서는 말할 사람이 없어서요."]
+## The evening the village's lamps are lit by hand (LampEvening), PROVISIONAL words: F at one, as it begins and as each is lit, the last, and the farmer that day.
+const LIGHT_LAMP: String = "등 켜기"
+const LAMPS_OUT: String = "마을의 등을 켜는 저녁입니다 · 어두워지기 전에 모두 켜 주세요 {lit}/{all}"
+const LAMPS_LIT: String = "마을의 등을 켰습니다 {lit}/{all}"
+const LAMPS_ALL: String = "마을의 등을 모두 켰습니다 · 내일 아침 들에 약초와 버섯이 두 배로 돋습니다"
+const LAMPS_TONIGHT: String = "오늘은 마을의 등을 손으로 켜는 날이에요. 해가 질 때 같이 켜 주시겠어요?"
 ## A star falls (FallingStar), `way` (px) from the player.
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
 const POT_HANGS: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇, 곁에 {item}"
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
+## The night many fall (StarShower), PROVISIONAL words: as each falls, with the ways so far; what lies there still; the farmer that day, at his first word.
+const SHOWER_FALLS: String = "별이 쏟아집니다 · {ways}"
+const SHOWER_LEFT: String = "떨어진 별이 {n}개 남았습니다 · 가까운 별은 {way}"
+const SHOWER_DONE: String = "떨어진 별을 모두 찾았습니다"
+const SHOWER_TONIGHT: String = "오늘 밤에는 하늘이 맑겠어요. 별이 많이 떨어질 것 같으니 한번 올려다보세요."
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
 const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
@@ -1015,12 +1034,40 @@ static func tale_new(id: StringName, way: Vector2) -> String:
 	return TALE_NEW[id].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
+static func entrance_herbs(way: Vector2) -> String:
+	return ENTRANCE_HERBS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
 static func ring_kept(way: Vector2) -> String:
 	return RING_KEPT.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func star_falls(way: Vector2) -> String:
-	return STAR_FALLS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return STAR_FALLS.format({"way": _compass(way)})
+
+
+## The many of a night so far, `ways` (px from the player) in the order they fell: each side once.
+static func shower_falls(ways: Array) -> String:
+	var said: PackedStringArray = []
+	for way: Vector2 in ways:
+		if not said.has(_compass(way)):
+			said.append(_compass(way))
+	return SHOWER_FALLS.format({"ways": ", ".join(said)})
+
+
+## The village's lamps on their evening: `lit` of `all`; `first`: it only begins, or he only comes up to it.
+static func lamps(lit: int, all: int, first: bool) -> String:
+	if lit >= all:
+		return LAMPS_ALL
+	return (LAMPS_OUT if first else LAMPS_LIT).format({"lit": lit, "all": all})
+
+
+static func shower_left(n: int, way: Vector2) -> String:
+	return SHOWER_LEFT.format({"n": n, "way": _compass(way)}) if n > 0 else SHOWER_DONE
+
+
+static func _compass(way: Vector2) -> String:
+	return COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]
 
 
 ## The respawned player's bag: `way` of COMPASS and `tiles` away on the same map (way < 0: on map `map`; tiles 0: right there).
@@ -1620,6 +1667,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Storage.WHY_HOME: "제단 빛 안이나 마을 안의 빈 풀밭에 놓으세요", Storage.WHY_PAVED: "길과 집에는 못 놓습니다 · 마을 안의 빈 풀밭에 놓으세요",
 	Storage.WHY_NOTHING_ALIKE: "가방에 창고와 같은 재료가 없습니다", Storage.WHY_ALIKE_FULL: "같은 것이 든 창고가 가득 찼습니다",
 	Storage.WHY_LEFT: "같은 것은 모두 남겨 두기로 했습니다", Storage.WHY_STAYS_ANYWAY: "한 번에 넣을 때 늘 남는 물건입니다",
+	Suit.WHY_NOTHING: "창고의 물건이 방금 바뀌었습니다 · 다시 누르세요", Suit.WHY_FOES: "적이 쫓는 동안에는 갈아입을 수 없습니다",
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
@@ -1805,6 +1853,13 @@ static func hammered(id: StringName) -> String:
 
 static func tempered(left: int) -> String:
 	return "%d번은 안 닳음" % left
+
+
+## The other set in the chest (Suit): how worn it is, what a plain one is good for, and the note once it is on. PROVISIONAL words.
+const SUIT_LOW: String = "닳음"
+const SUIT_BROKEN: String = "부서짐"
+const SUIT_PLAIN: String = "소박한 다짐에 입을 철 한 벌"
+const SUIT_DONE: String = "창고의 한 벌로 갈아입었습니다"
 
 
 ## What went into the chests at once (Storage.stow): the first two by name (one where both of the rest are to be said), whether a chest beside the open one took some, and whether some stayed.

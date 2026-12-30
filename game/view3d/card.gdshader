@@ -18,6 +18,7 @@ instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it h
 instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // the red of the coal he carries at night (Embers3D): where on his picture (px of the cell), how much
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
+uniform float fine_from = 1e6;    // from this px of the sheet on: the river village's own plants (FieldPlants), in its own colours
 instance uniform float fore : instance_index(9) = 0.0;    // this much nearer in depth alone: who stands behind a boss who is seen through (Cards3D.before_boss)
 const int FEET = 16;    // Decor3D.FEET
 uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
@@ -37,20 +38,23 @@ void vertex() {
 		if (INSTANCE_CUSTOM.y > 0.0) {
 			float k = clamp((now - INSTANCE_CUSTOM.y) / 0.5, 0.0, 1.0);
 			VERTEX.y *= k * (1.0 + 0.9 * (1.0 - k) * k);    // a little over its height, and back
+			VERTEX.x *= INSTANCE_CUSTOM.x < fine_from ? 1.0 : smoothstep(0.0, 0.5, k);    // a wide clump: no flat streak on the ground first
 		}
 		vec2 here = at.xz + flat_origin / vec2(16.0, 16.0 * ground_depth);
+		bool fine = INSTANCE_CUSTOM.x >= fine_from;    // a clump, wider than a tuft: it gives way from farther off, and lower, so that who stands in a bed keeps his feet
 		float lean = 0.0;
 		float low = 0.0;
 		for (int i = 0; i < feet_n; i++) {
 			vec2 back = feet[i].zw - feet[i].xy;
 			float t = clamp(dot(here - feet[i].xy, back) / max(dot(back, back), 1e-4), 0.0, 1.0);
 			vec2 off = here - feet[i].xy - back * t;
-			float n = (1.0 - smoothstep(0.2, 1.0, length(off * vec2(1.0, 0.8)))) * (1.0 - t * min(length(back), 1.0));
+			float n = (1.0 - smoothstep(0.2, 1.0, length(off * (fine ? vec2(0.62, 0.55) : vec2(1.0, 0.8))))) * (1.0 - t * min(length(back), 1.0));
 			lean += n * clamp(off.x / 0.3, -1.0, 1.0);    // through upright, so that no blade jumps across
 			low = max(low, n);
 		}
-		VERTEX.x += clamp(lean, -1.0, 1.0) * VERTEX.y * 0.6;
-		VERTEX.y *= 1.0 - 0.5 * low;
+		VERTEX.x += clamp(lean, -1.0, 1.0) * VERTEX.y * (fine ? 0.25 : 0.6);
+		VERTEX.y *= 1.0 - (fine ? 0.75 : 0.5) * low;
+		VERTEX.x *= fine ? 1.0 - 0.65 * low : 1.0;    // smaller, not flat: pressed flowers lay round his feet like plates
 	}
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -80,7 +84,7 @@ void fragment() {
 		}
 		c.rgb = mix(c.rgb, vec3(0.19, 0.17, 0.17), smoothstep(0.35, 0.0, last - gone) * min(gone * 6.0, 1.0));
 	}
-	if (many) {
+	if (many && box.x < fine_from) {
 		c.rgb = leafy(c.rgb);
 	}
 	if (!FRONT_FACING) {

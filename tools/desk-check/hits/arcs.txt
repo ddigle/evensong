@@ -1,0 +1,8 @@
+script|arcs.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=skill_2 --far=22
+script|arcs.gd|--class=miner --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=skill_2 --far=20 --burst=no
+script|arcs.gd|--class=herbalist --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=skill_2 --far=20 --burst=no
+script|arcs.gd|--class=herbalist --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=basic --far=18 --burst=no
+script|arcs.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --time=night --tag=night --blow=skill_2 --far=22
+script|arcs.gd|--class=miner --test-no-spawns --test-no-creatures --map=new --time=night --tag=night --blow=skill_2 --far=20 --burst=no
+script|arcs.gd|--class=herbalist --test-no-spawns --test-no-creatures --map=new --time=night --tag=night --blow=skill_2 --far=20 --burst=no
+script|arcs.gd|--class=herbalist --test-no-spawns --test-no-creatures --map=new --time=night --tag=night --blow=basic --far=18 --burst=no

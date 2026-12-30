@@ -1,0 +1,4 @@
+script|held.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=basic --far=20
+script|held.gd|--class=archer --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=basic --far=80
+script|held.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --time=night --tag=night --blow=basic --far=20
+script|held.gd|--class=archer --test-no-spawns --test-no-creatures --map=new --time=night --tag=night --blow=basic --far=80

@@ -148,11 +148,15 @@ extends RefCounted
 ##   --test-collection=<class>           that class's page full, its benefit lit
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
+##   --test-shower[=<0..60>[:<0..1>]]   the day of the world's many stars (StarShower), so many seconds before the first is seen (5; 0: in its morning), and
+##                                how far out in the picture that one sets out (Star3D.SETS_OUT); alone
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none), and the hare below
 ##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
 ##   --test-hero-light=<0..9>     the most lamplight a player's picture takes, and a heretic's above ground (View3D.HERO_MOST, in a wide dungeon DEEP_MOST; 0: all there is)
 ##   --test-words=<1..20>        how many px of a 1080 px high window a px of names, speech, bars and numbers takes on a new map, as it is and not
 ##                                made whole (MapCam.letter; without it 4.6, to the next whole one of the drawn picture)
+##   --test-arc=<0..90>           from how high the look meets the blade of the paladin's, the miner's and the herbalist's blows (degrees, SkillVfx.ARC_SEEN;
+##                                90: upright, facing the camera; the camera's own angle or less: level)
 ## M12a (offline; screenshots and tests):
 ##   --test-boss[=<dx>,<dy>]      start in the dungeon at the boss's room: on the tile just outside its first doorway (next to the arena,
 ##                                nothing wakes), or with dx,dy on the room's tile that far from the boss's home (inside: it wakes);
@@ -358,6 +362,9 @@ var test_collection_kills: int = 0
 ## Its page full, its benefit lit ("": no).
 var test_collection_page: String = ""
 var test_road: int = -1
+## --test-shower: the seconds before it (-1: no).
+var test_shower: int = -1
+var test_shower_out: float = -1.0
 ## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
 var test_night_glow: float = -1.0
 ## --test-bits (below 0: Debris3D.TAKEN_LIGHT), and its size.
@@ -367,6 +374,8 @@ var test_bits_size: float = 1.0
 var test_hero_light: float = -1.0
 ## --test-words (0: MapCam.LETTER, made whole).
 var test_words: float = 0.0
+## --test-arc (below 0: SkillVfx.ARC_SEEN).
+var test_arc: float = -1.0
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
 ## (0 = off), --test-boss-attack ("" = off), --test-pillar-hits (pillar index from 0 -> hits), --test-altar-tier (-1 = off).
 var test_boss: bool = false
@@ -908,11 +917,24 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-words=<1..20>" % raw)
 				else:
 					o.test_words = value.to_float()
+			"test-arc":
+				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 90.0:
+					o.errors.append("%s: expected --test-arc=<0..90>" % raw)
+				else:
+					o.test_arc = value.to_float()
 			"test-road":
 				if not value.is_valid_int() or value.to_int() < 0 or value.to_int() > 20:
 					o.errors.append("%s: expected --test-road=<0..20>" % raw)
 				else:
 					o.test_road = value.to_int()
+			"test-shower":
+				var of: PackedStringArray = (value if not value.is_empty() else "5").split(":")
+				if of.size() > 2 or not of[0].is_valid_int() or of[0].to_int() < 0 or of[0].to_int() > 60 \
+						or of.size() == 2 and (not of[1].is_valid_float() or of[1].to_float() < 0.0 or of[1].to_float() > 1.0):
+					o.errors.append("%s: expected --test-shower[=<0..60>[:<0..1>]]" % raw)
+				else:
+					o.test_shower = of[0].to_int()
+					o.test_shower_out = of[1].to_float() if of.size() == 2 else -1.0
 			"test-start-hp":
 				for part: String in value.split(",", false):
 					var kv: PackedStringArray = part.split(":")
