@@ -535,6 +535,7 @@ func _ready() -> void:
 		net.loaded = loaded
 		net.day = day_clock  # 2-4a: the one clock this machine's light, HUD and arenas read
 		net.pilgrim = pilgrim
+		net.lamps = lamp_evening
 		if loaded != null:
 			world_ticks = loaded.ticks  # M13 review: the world's age goes on (offline: _apply_loaded)
 		while not session_flags.test_join_when.is_empty() and not FileAccess.file_exists(session_flags.test_join_when):
@@ -1740,7 +1741,7 @@ func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 	var d: WorldData = p.data
 	var click: String = GameSettings.action_label(&"use_item")
 	var fight: BossFight = boss_fight()
-	if fight != null and fight.data == d:
+	if fight != null and fight.data == d and not fight.defeated():
 		var i: int = fight.pillar_at(c)
 		var st: ItemStack = p.inventory.selected_stack()
 		if i >= 0 and fight.pillars[i].whole() and st != null and BossFight.miner_blow(p, st.id):
@@ -2342,7 +2343,7 @@ func step_folk() -> void:
 		folk.rain_at(_rains_today())
 		if visit != null:
 			visit.today = sky_day()
-			visit.lamps_tonight = not _in_session() and day_clock.ticks < LampEvening.UNTIL and LampEvening.awaits(world.data, visit.today)
+			visit.lamps_tonight = day_clock.ticks < LampEvening.UNTIL and LampEvening.awaits(world.data, visit.today)
 			visit.stars_tonight = not _in_session() and visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
 				and day_clock.ticks < Config.DAY_TICKS
 			visit.mind(world_progress())
@@ -2409,26 +2410,43 @@ var _lamps_said: int = -1  # the day he was told on
 func step_lamps() -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	var data: WorldData = land.data if land != null else null
-	lamp_evening.step(data, -1 if _in_session() else sky_day(), day_clock.ticks)
+	if not net.is_host():  # the session's is stepped there (SessionHost._step_day)
+		var told: int = net.client.lamps_on(sky_day()) if net.role == NetSession.Role.CLIENT and net.client != null else LampEvening.OWN
+		lamp_evening.step(data, sky_day(), day_clock.ticks, told)
 	lamps_out.clear()
 	if data == null:
 		return
 	if land.village != null and land.village.show_lamps(lamp_evening.bright()):
 		land.lighting.again()
 	if not land.visible:
+		lamp_evening.seen()  # he is below: he is not told
 		return
+	_tell_lamps()
 	for i: int in lamp_evening.wanted():
 		lamps_out.append(Aim.feet_cell(lamp_evening.posts[i].foot))
-	if hud != null and lamp_evening.total > 0 and day_clock.ticks < LampEvening.UNTIL and _lamps_said != sky_day():
+	if hud != null and not lamp_evening.waiting.is_empty() and day_clock.ticks < LampEvening.UNTIL and _lamps_said != sky_day():
 		_lamps_said = sky_day()
 		hud.recount(&"lamps", NamesKo.lamps(lamp_evening.lit(), lamp_evening.total, true), true, Config.NOTE_GOAL_MS)  # no count yet, which would go first (Hud)
 
 
-## F beside a lamp of the village that is out, on their evening.
+## F beside a lamp of the village that is out, on their evening. In a session the host is asked, and everybody sees it burn once it does.
 func _light_lamp(i: int) -> void:
-	var last: bool = lamp_evening.light(i)
+	if _in_session():
+		net.queue_op(request(NetProtocol.Op.LAMP, i))
+		return
+	lamp_evening.light(i)
+	_tell_lamps()
+
+
+## The lamps lit by hand since the last look, whoever lit them: heard where they stand, counted, and with the last the villagers hop.
+func _tell_lamps() -> void:
+	if lamp_evening.fresh.is_empty():
+		return
+	var last: bool = lamp_evening.waiting.is_empty()
 	var steps: PackedInt32Array = SfxScene.LAMP_STEPS
-	Sfx.play(&"lamp_lit", lamp_evening.posts[i].foot, steps[(steps.size() - 1) * lamp_evening.lit() / lamp_evening.total])
+	for i: int in lamp_evening.fresh:
+		Sfx.play(&"lamp_lit", lamp_evening.posts[i].foot, steps[(steps.size() - 1) * lamp_evening.lit() / maxi(lamp_evening.total, 1)])
+	lamp_evening.fresh.clear()
 	if hud != null:
 		hud.recount(&"lamps", NamesKo.lamps(lamp_evening.lit(), lamp_evening.total, false), last, Config.NOTE_GOAL_MS)
 	if last and folk != null:
@@ -3321,7 +3339,7 @@ func _log_boss(a: Arena) -> void:
 		if e.begins_with("reset") or e.begins_with("killed") or e.begins_with("woke"):
 			_pillar_said = false
 		# (dungeon1-12): the first pillar a miner cracks or breaks in a fight says what its fall does.
-		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said:
+		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said and not a.boss.defeated():
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
 	_watch_vow(a.boss)
@@ -3857,7 +3875,7 @@ func _watch_boss(f: BossFight) -> void:
 		hud.note(NamesKo.boss_reset(f.saint()))
 	if asleep:
 		_watched_hurt = false
-	if not _pillar_said and pillars.size() == _watched_pillars.size():
+	if not dead and not _pillar_said and pillars.size() == _watched_pillars.size():
 		for i: int in pillars.size():
 			if pillars[i].x > _watched_pillars[i].x or pillars[i].y > _watched_pillars[i].y:
 				_pillar_said = true

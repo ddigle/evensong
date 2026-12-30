@@ -765,6 +765,11 @@ func pilgrim_from(p_day: int) -> int:
 	return hour.set_out if hour != null and hour.day == p_day else 0
 
 
+## The evening of lamps of day `p_day` as the host told of it (0: none; LampEvening.word).
+func lamps_on(p_day: int) -> int:
+	return hour.lamps if hour != null and hour.day == p_day else 0
+
+
 ## The day it is at the host's tick `now` when message `told` said the hour at its own tick (a clock that stands still brings none).
 static func day_at(told: NetProtocol.WorldState, now: int) -> int:
 	var gone: int = 0 if told.pinned else now - told.tick
@@ -1081,6 +1086,7 @@ func _combat_on(map: int, w: GameWorld) -> void:
 	if combat == null:
 		combat = NetCombat.new()
 	combat.reset(map, w.data)
+	Feel.guess = combat.struck_from
 	_keep_calls()  # format-29
 	combat.local_slot = s.local.slot if s.local != null else -1
 	if combat_view != null and is_instance_valid(combat_view):
@@ -1104,6 +1110,7 @@ func drop_combat() -> void:
 		combat.clear_pools()  # 2-4a: the pools went with them, and the shrines stand as they were
 		ash_hp = combat.ash_hp
 	combat = null
+	Feel.guess = Callable()
 
 
 ## IMPL: the tick the combat was last drawn at, and the most ticks one drawing counts after a long stall.

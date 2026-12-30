@@ -86,13 +86,15 @@ func _check_night_wander() -> void:
 
 
 func _check_day_leaving() -> void:
-	var d: WorldData = _open(Vector2i(80, 60))
+	var d: WorldData = _open(Vector2i(160, 60))
 	var a: Arena = _arena(d, "day")
 	var p: Player = _player(d, "paladin", Vector2(100, 100))
 	var near: HereticSim = a.spawn_heretic(Vector2(160, 100))
-	var elite: HereticSim = a.spawn_heretic(Vector2(700, 100), HereticSim.KNIFE, true)
+	# held at the map's edge, his picture ends 1280 px from it in the widest window
+	var edge: HereticSim = a.spawn_heretic(Vector2(1270, 100), HereticSim.KNIFE, true)
+	var elite: HereticSim = a.spawn_heretic(Vector2(1290, 100), HereticSim.KNIFE, true)
 	for i: int in a.cap() + 2:
-		a.spawn_heretic(Vector2(600 + 8 * i, 800))
+		a.spawn_heretic(Vector2(1400 + 8 * i, 800))
 	var over: int = a.alive_heretics() - a.cap()
 	var gone: int = a.leave_by_day([p] as Array[Player])
 	check_eq(gone, over, "by day the night's extra ones leave down to the cap")
@@ -100,7 +102,7 @@ func _check_day_leaving() -> void:
 	var ids: Array[int] = []
 	for h: HereticSim in a.heretics:
 		ids.append(h.id)
-	check(ids.has(near.id), "not one near a player (it would vanish on screen)")
+	check(ids.has(near.id) and ids.has(edge.id), "not one a player's picture may show (it would vanish on screen)")
 	check(not ids.has(elite.id), "an elite goes first")
 	var night: Arena = _arena(_open(Vector2i(80, 60)), "night")
 	for i: int in night.cap() + 2:

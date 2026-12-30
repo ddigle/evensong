@@ -2203,9 +2203,6 @@ const HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX: float = 320.0
 ## night (Arena._wander): to spots HERETIC_NIGHT_WANDER_PX [min, max] from its home, a leg every HERETIC_NIGHT_WANDER_LEG_TICKS, walking the first
 ## HERETIC_NIGHT_WANDER_WALK_TICKS of it at HERETIC_NIGHT_WANDER_SPEED_PCT of its speed.
 const HERETIC_NIGHT_WANDER_PX: Array[float] = [32.0, 64.0]
-## PROVISIONAL (R83, the human picked the 12-11 report's dawn retreat): by day the surface's heretics past its cap with no target leave once
-## this far from every player (past the half screen's 240 px wide; Arena.leave_by_day).
-const HERETIC_DAY_LEAVE_PX: float = 288.0
 ## IMPL (R83, night-4 "화면 쪽 페이드인만"): a surface heretic's picture fades in this long when it comes (CombatView._fade_in).
 const HERETIC_FADE_IN_SEC: float = 0.8
 const HERETIC_NIGHT_WANDER_LEG_TICKS: int = 5 * 60
@@ -2215,11 +2212,6 @@ const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
 ## (docs/design/foes.md §6): one spawn in NIGHT_PACK_ONE_IN is a pack, none of it an elite, only with room for all of it under the cap; it stands
 ## for as many spawns, so the tries after it stay out and the night has no more of them than before (Arena._night_pack).
 const NIGHT_PACK_ONE_IN: int = 11
-## PROVISIONAL (R116 by day, docs/design/foes.md §6): a hound of the night that has been HOUND_OFF_TICKS on its way off and is still near (shut in, say)
-## leaves all the same. None leaves in anybody's picture: HOUND_PICTURE about the feet, to the sides the slanted camera's far corners (346 px off, 201 to
-## the north: MapCam) and a little more, to the north HERETIC_DAY_LEAVE_PX.
-const HOUND_OFF_TICKS: int = 30 * 60
-const HOUND_PICTURE: Rect2 = Rect2(-376.0, -HERETIC_DAY_LEAVE_PX, 752.0, HERETIC_DAY_LEAVE_PX + 160.0)
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
