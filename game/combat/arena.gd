@@ -976,7 +976,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			roamers.step(self, players)
 		if mark != null:
 			mark.step(self, players)
-		if watch != null and _spreading():
+		if watch != null:
 			watch.step(self, players)
 		if procession != null:
 			edits.append_array(procession.step(self, players))
@@ -2340,7 +2340,7 @@ func _off_wall(p: Player, aim: int, reach: float) -> int:
 	while wall <= ceili(reach) and not Combat.stops(data, Aim.cell_of(from + dir * wall), from + dir * wall, from + dir * wall):
 		wall += 1
 	var c: Vector2i = Aim.cell_of(from + dir * wall)
-	if wall > ceili(reach) or shrine_rect().has_point(c) or _spreading() and spread.shrine_at(c) >= 0 or boss != null and boss.pillar_at(c) >= 0:
+	if wall > ceili(reach) or shrine_rect().has_point(c) or spreading() and spread.shrine_at(c) >= 0 or boss != null and boss.pillar_at(c) >= 0:
 		return aim
 	for px: int in ceili(reach) + 1:
 		var feet: Vector2 = _figure_at(from + dir * px)
@@ -3061,7 +3061,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		for cc: Vector2i in cells:
 			if rect.has_area() and rect.has_point(cc):
 				why = "shrine"
-			elif _spreading() and spread.shrine_at(cc) >= 0:
+			elif spreading() and spread.shrine_at(cc) >= 0:
 				why = "shrine"  # 2-3: a small heretic shrine (before blocks_line: it blocks like a wall)
 				ash = spread.shrine_at(cc)
 			elif boss != null and boss.pillar_at(cc) >= 0:
@@ -3199,7 +3199,7 @@ func foe_snapshot_events(tick: int) -> Array[NetProtocol.ShotEvent]:
 		out.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.SPIT))
 	for f: Flask in bombs:
 		out.append(NetProtocol.foe_bomb_of(f))
-	if _spreading():
+	if spreading():
 		for i: int in spread.standing_shrines():
 			if spread.sources[i].hp < Config.ASH_SHRINE_HP:
 				out.append(NetProtocol.ash_shrine_of(spread.sources[i], tick))
@@ -3215,7 +3215,9 @@ func damage_shrine(amount: int) -> Array[EditLog.WorldEdit]:
 	var rect: Rect2i = shrine_rect()
 	if not rect.has_area() or shrine_hp <= 0:
 		return edits
-	shrine_hp = maxi(shrine_hp - amount, 0)
+	shrine_hp = maxi(shrine_hp - (watch.through(rect, amount) if watch != null else amount), 0)
+	if watch != null:
+		watch.struck(self, rect)
 	shrine_flash = Config.HIT_FLASH_TICKS
 	count("shrine_hits")
 	if shrine_hp > 0:
@@ -3228,19 +3230,19 @@ func damage_shrine(amount: int) -> Array[EditLog.WorldEdit]:
 
 
 ## 2-3: this map has the corruption spread's shrines to hit (`spread` on this map's data).
-func _spreading() -> bool:
+func spreading() -> bool:
 	return spread != null and spread.data == data
 
 
 ## 2-3: damage on the spread's standing shrine `i` (CorruptionSpread.damage: at 0 its tile becomes PLACEABLE_ASH_SHRINE_BROKEN, the edits).
 func damage_ash_shrine(i: int, amount: int) -> Array[EditLog.WorldEdit]:
-	if not _spreading():
+	if not spreading():
 		return [] as Array[EditLog.WorldEdit]
 	var before: int = spread.stat("shrine_hits")
-	var edits: Array[EditLog.WorldEdit] = spread.damage(i, watch.through(i, amount) if watch != null else amount)
+	var edits: Array[EditLog.WorldEdit] = spread.damage(i, watch.through(spread.sources[i].rect, amount) if watch != null else amount)
 	if spread.stat("shrine_hits") > before:
 		if watch != null:
-			watch.struck(self, i)
+			watch.struck(self, spread.sources[i].rect)
 		count("ash_shrine_hits")
 		if logging and edits.is_empty():
 			shot_events.append(NetProtocol.ash_shrine_of(spread.sources[i], now))  # 2-4a: still standing (its break goes out as the edits)
@@ -3254,7 +3256,7 @@ func damage_ash_shrine(i: int, amount: int) -> Array[EditLog.WorldEdit]:
 func _melee_ash_shrines(from: Vector2, dir: Vector2, reach: float, arc_deg: float, amount: int,
 		marked: Vector2i = Walls.NO_CELL) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
-	if not _spreading():
+	if not spreading():
 		return edits
 	for i: int in spread.standing_shrines():
 		if Combat.melee_hits_rect(data, from, dir, spread.sources[i].rect, reach, arc_deg, marked):
@@ -3741,7 +3743,10 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			if dist <= h.num("charge_range_px") and h.cooldown == 0:
 				_start_attack(h, d)
 				return
-			_move_toward(h, t.sim_position)
+			if h.cooldown == 0 or dist > Config.HERETIC_ATTACK_RANGE_PX:
+				_move_toward(h, t.sim_position)
+			else:
+				_rest_beside(h, t)
 		HereticSim.PRIEST:
 			h.facing = RigData.facing_toward(h.pos, t.sim_position)
 			if h.cooldown > 0 and h.trick and not h.spent and _fallen_near(h) != null:
@@ -3768,8 +3773,11 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			var there: bool = h.pos.distance_to(side) <= heretic_speed(h) * Config.NET_TICK
 			# In a corridor its side is often in the wall: straight in then, or it would line up beside the opening and stay out.
 			var open: bool = Movement.can_stand(data, side) and Combat.line_clear(data, Combat.body_point(t.sim_position), Combat.body_point(side))
-			if (there or not open or not _move_toward(h, side)) and dist > h.num("charge_range_px"):
-				_move_toward(h, t.sim_position)
+			if there or not open or not _move_toward(h, side):
+				if dist > h.num("charge_range_px"):
+					_move_toward(h, t.sim_position)
+				else:
+					_rest_beside(h, t)
 			if not h.walking:
 				h.facing = RigData.facing_toward(h.pos, t.sim_position)
 		HereticSim.BLOATED:  # R75
@@ -3987,6 +3995,18 @@ func _back_off(h: HereticSim, t: Player) -> bool:
 	h.nearest_yet = had[2]
 	h.aside = had[3]
 	return false
+
+
+## One whose blow rests, near its target `t`: not on his very place (Config.HERETIC_REST_NEAR_PX), but where the knife would stand.
+func _rest_beside(h: HereticSim, t: Player) -> void:
+	h.facing = RigData.facing_toward(h.pos, t.sim_position)
+	if h.pos.distance_to(t.sim_position) >= Config.HERETIC_REST_NEAR_PX or _back_off(h, t):
+		return
+	for side: float in [1.0, -1.0] as Array[float]:  # a wall behind it: along that wall
+		var by: Vector2 = t.sim_position + Vector2(PlayerSim.facing_vector(h.facing)).orthogonal() * side * Config.HERETIC_ATTACK_RANGE_PX
+		if Movement.can_stand(data, by) and _move_toward(h, by):
+			h.facing = RigData.facing_toward(h.pos, t.sim_position)
+			return
 
 
 ## Named elites: one tick of the knife's leap back from its slash (it faces on; a wall and the light stop it).

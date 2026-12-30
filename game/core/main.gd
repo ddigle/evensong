@@ -1141,7 +1141,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 		return
 	var h: Hammer = hud.crafting.hammer
 	if f.op == NetProtocol.Op.CRAFT and not f.blow and h != null and h.recipe == Crafting.recipe_at(f.recipe):
-		h.ticks = 0  # the repair went out only now: the host counts from this frame
+		h.ticks = 0  # it went out only now: the host counts from this frame
 	if f.op == NetProtocol.Op.CHANNEL and _downed_beside(player):
 		return  # as _on_purify_refused
 	var a: RequestHint.Around = RequestHint.Around.new()
@@ -1727,7 +1727,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if AltarMove.is_altar_cell(d, cell) and not (at != null and at.data == d and at.blocks_lift()):
 		return PackedStringArray([f + " 길게", "제단 들기"])
 	if does == FKey.Does.CHANNEL:
-		return PackedStringArray([f, NamesKo.PROMPT_PURIFY_WIDE if Purify.stopped_source(d, Purify.channel_centre(p.sim_position)) else "정화"])
+		var by: Vector2i = Purify.channel_centre(p.sim_position)
+		return PackedStringArray([f, NamesKo.PROMPT_PURIFY_WIDE if Purify.stopped_source(d, by) else NamesKo.PROMPT_PURIFY_GROUND if Purify.by_shrine(d, by) else "정화"])
 	var aimed: PackedStringArray = _aimed_prompt(p, cell)  # playtest: a click's meaning where F has none
 	if not aimed.is_empty():
 		return aimed
@@ -3587,25 +3588,27 @@ func _next_silver() -> StringName:
 	for id: StringName in Config.VOWS:
 		if not vow.names.has(id) and (_tomb_may_open() if Vow.boss_of(id) == Config.TOMB_ROOT else p.can_call(Vow.boss_of(id))):
 			return id
-	return Config.DAY_NAMES.get(vow.next_name(), &"") if not _in_session() and p.altar_tier >= Config.ENTRANCE2_TIER else &""
+	return Config.DAY_NAMES.get(vow.next_name(), &"") if p.altar_tier >= Config.ENTRANCE2_TIER else &""
 
 
-## The vow of the day to be taken here now (DayVow; &"" = none): once in Config.DAY_EVERY days in a world, alone, from the second dungeon's opening on, and never in place of a
+## The vow of the day to be taken here now (DayVow; &"" = none): once in Config.DAY_EVERY days in a world, from the second dungeon's opening on, and never in place of a
 ## boss's (the tomb's costs nothing: that gives way), whatever world that was paid in (nor for a guest who lost his host: he never had the second dungeon). The one he holds here counts as one he can keep: its row does not go from under it. Broken, it may be taken again.
 func _day_vow() -> StringName:
 	var p: WorldProgress = world_progress()
 	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
-	if _in_session() or p == null or below == null or below.data == null or p.altar_tier < Config.ENTRANCE2_TIER or vow.done_lately(_vow_world(), p.day) \
+	var known: bool = below != null and below.data != null  # not to a guest who was not down there yet
+	if p == null or not (known or net.role == NetSession.Role.CLIENT) or p.altar_tier < Config.ENTRANCE2_TIER or vow.done_lately(_vow_world(), p.day) \
 			or not (vow.taken.is_empty() or Vow.of_day(vow.taken) or Vow.boss_of(vow.taken) == Config.TOMB_ROOT):
 		return &""
 	var away: Suit = hud.chest.suit
 	var in_it: WorldData.Chest = worlds[away.map].data.chest_at(away.cell) \
 		if away.world == _vow_world() and worlds.has(away.map) and worlds[away.map].data != null else null
 	var gear: Array[ItemStack] = DayVow.owned(player.inventory, hud.crafting.chests, away, in_it)
-	var there: Arena = arenas.get(Config.MAP_DUNGEON2)
+	var there: Arena = arenas.get(Config.MAP_DUNGEON2) if not _in_session() else null
 	var held: StringName = vow.taken if vow.world == _vow_world() else &""
-	return DayVow.pick(below.data.world_seed, p.day, func(id: StringName) -> bool:
-		return id == held or DayVow.suits(id, player.class_id(), gear) and DayVow.is_there(id, below.data, there))
+	return DayVow.pick(world.data.world_seed, p.day, func(id: StringName) -> bool:
+		return id == held or DayVow.suits(id, player.class_id(), gear) and (DayVow.is_there(id, below.data, there) if known
+			else DayVow.has_rooms(id, world.data.world_seed, DungeonSet.under(world.data).sizes[Config.MAP_DUNGEON2])))
 
 
 ## The day's vow of row `r` is taken, in place of an older one of these; not by a row left over from before a dawn or a win with the bench open. No fight
@@ -3628,6 +3631,8 @@ func _take_day(r: Crafting.Recipe) -> void:
 		_tell_vow()  # a drink's working is over by the time he is down there
 	if Vow.number(r.vow, "bare", player.class_id()) > 0:
 		hud.note(NamesKo.DAY_BARE_TAKEN, Config.NOTE_GOAL_MS)
+	if _in_session():
+		hud.note(NamesKo.DAY_TAKEN_TOGETHER, Config.NOTE_GOAL_MS)
 	hud.crafting.vows = _vows_open()
 
 
@@ -3764,23 +3769,39 @@ func _on_tomb_won(r: FightRecord) -> void:
 var _day_on: bool = false
 var _day_ends: int = -1
 var _day_from: int = -1
+## Those fights as this machine is told of them in a session, whatever he holds; and whether it was one at the last look.
+var _day_fights: DayFights = DayFights.new()
+var _day_shared: bool = false
 
 
 ## Each tick, after _watch_tomb_vow, whose line it takes: the vow of the day (DayVow), in the second dungeon. Nothing counts till its fight begins. From then
 ## on it is one fight till it ends, though they lose him and find him again; one that ends otherwise than won (they were kept out, or walled in) is none.
 ## Nor is one that began with armour on where none may be worn, and he is told: he is right to wear it down to there. While a pack is only after him
 ## he may still take it off; once it is hurt the next one counts.
-## An ambush sprung or a pack hurt before he took the vow, or in a session, is not looked at, and nothing is said of it. One that can never be kept any more
-## (DayVow.hopeless: he cleansed the packs' last den) is let go of without a word: it was not broken, and the bench has another.
+## An ambush sprung or a pack hurt before he took the vow, or in a session before he came near, is not looked at, and nothing is said of it. One that can
+## never be kept any more (DayVow.hopeless: the packs' last den is cleansed) is let go of without a word: it was not broken, and the bench has another.
 func _watch_day_vow() -> void:
-	if not Vow.of_day(vow.taken) or _in_session() or vow.world != world_name:
+	var shared: bool = _in_session()
+	if shared:
+		_day_fights.look(arena_here() if current_map == Config.MAP_DUNGEON2 else null, player.sim_position, _ticks_run)
+	if shared != _day_shared:  # the game was opened to others, or they left: the numbers are others now, and the fight under way is none
+		_day_shared = shared
+		_day_on = false
+		_day_ends = -1
+		_day_from = -1
+		vow.begun = vow.begun and not Vow.of_day(vow.taken)
+	if not Vow.of_day(vow.taken) or vow.world != _vow_world():
 		_day_on = false
 		_day_ends = -1
 		_day_from = -1
 		return
-	var a: Arena = arenas.get(Config.MAP_DUNGEON2)
+	var there: Arena = arenas.get(Config.MAP_DUNGEON2)
+	var a: DayFights = _day_fights if shared else DayFights.of(there)
+	if shared and current_map == Config.MAP_DUNGEON2 and Vow.boss_of(vow.taken) == Config.DAY_AMBUSH:
+		_day_fights.find_rooms(current_world().data, _ticks_run)
 	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
-	if _ticks_run % DAY_MARK_LOOK_TICKS == 0 and not vow.begun and below != null and below.data != null and DayVow.hopeless(vow.taken, below.data, a):
+	var knows: bool = not shared or current_map == Config.MAP_DUNGEON2  # whether a pack is about
+	if _ticks_run % DAY_MARK_LOOK_TICKS == 0 and knows and not vow.begun and below != null and below.data != null and DayVow.hopeless(vow.taken, below.data, a):
 		print("EVENSONG_VOW let go %s" % vow.taken)
 		vow.drop()
 		_vow_unsaved = true
@@ -3790,6 +3811,8 @@ func _watch_day_vow() -> void:
 		_day_from = DayVow.first(vow.taken, a)
 	if current_map != Config.MAP_DUNGEON2:
 		a = null
+		if shared:
+			_day_from = -1  # told of no fight there, it counts from none again
 	if a == null or not _day_on and vow.begun:  # out of it, or the game was closed in it
 		_day_ends = -1
 		_day_on = false
@@ -3886,7 +3909,7 @@ var _firsts: FirstDeed = FirstDeed.new()
 
 func _watch_firsts() -> void:
 	hud.held_vow = vow.taken if not vow.taken.is_empty() and vow.world == _vow_world() and not Vow.boss_of(vow.taken).is_empty() else &""
-	hud.mark_vow(&"" if Vow.of_day(hud.held_vow) and _in_session() else hud.held_vow, vow.begun)  # that one nobody watches in a session (_watch_day_vow)
+	hud.mark_vow(hud.held_vow, vow.begun)
 	if _in_session():
 		_firsts.forget()
 		if _firsts.stopped(player.sim_position, arena_here(), _ticks_run):
@@ -3924,14 +3947,15 @@ func _done_first(id: StringName) -> void:
 	_look_for_next()
 
 
-## The vow of the day `id` was kept: what it gives goes into the bag, or to his feet if that is full, and with it into the files.
+## The vow of the day `id` was kept: what it gives goes into the bag, or to his feet if that is full, and with it into the files. In a session it gives
+## nothing: the bags are the host's to fill, who knows of nobody's vow.
 func _day_kept(id: StringName) -> void:
 	var gives: StringName = Vow.gives(id)
 	var named: bool = vow.keep_day(_vow_world(), world_progress().day)
 	_vow_unsaved = true
 	print("EVENSONG_VOW kept %s day=%d days=%d" % [id, vow.day_done, vow.days])
 	Sfx.later(VOW_HEARD_AFTER[Config.TOMB_ROOT], &"vow_kept")
-	var down: bool = player.inventory.add(gives, 1) > 0
+	var down: bool = not _in_session() and player.inventory.add(gives, 1) > 0
 	if down:
 		var at: Vector2i = Aim.feet_cell(player.sim_position) * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 		var e: EditLog.WorldEdit = EditLog.WorldEdit.drop_put(WorldData.Drop.new(current_world().data.new_drop_id(), gives, 1, ItemDB.normalize_grade(gives), at))
@@ -3939,7 +3963,7 @@ func _day_kept(id: StringName) -> void:
 		_log_edit(e)
 	if named:
 		hud.note(NamesKo.VOW_KEPT.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
-	hud.note(NamesKo.day_kept(id, down), Config.NOTE_GOAL_MS)
+	hud.note(NamesKo.DAY_KEPT_TOGETHER.format({"n": vow.days}) if _in_session() else NamesKo.day_kept(id, down), Config.NOTE_GOAL_MS)
 	_look_at_vows()
 
 
@@ -4692,6 +4716,7 @@ func _note_broken(placeable: int) -> void:
 			hud.note(NamesKo.SEAL_HERE)
 	elif not _spread_entrance_noted:
 		_spread_entrance_noted = true
+		hud.unsay(NamesKo.ALTAR_CRIES)
 		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
 
 
@@ -4861,6 +4886,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		var id: StringName = _firsts.hear(note, cell, map, player.sim_position, arena_here(), _ticks_run)
 		if not id.is_empty():
 			_done_first(id)
+		_day_fights.hear(note, cell, map, player.sim_position, arena_here(), _ticks_run)
 	var near: bool = cell != Walls.NO_CELL and player.sim_position.distance_to(WayMap.middle_of(cell)) <= Config.RUNNER_HEARD_PX
 	if note == NetProtocol.Note.RUNNER_RUNS:
 		_runner_ours = near
@@ -5377,6 +5403,7 @@ var _leader_told: Dictionary[StringName, bool] = {}
 ## What he lacks who had the potions and dashed out of no sign: before any armour (docs/design/balance.md: who never dodges loses with all of it).
 const LACK_DODGE: StringName = &"dodge"
 var first_dodge: FirstDodge = FirstDodge.new()
+var friend_skill: FriendSkill = FriendSkill.new()
 
 
 ## Up again from a fall at the first dungeon's leader, he is told of one thing that would have helped, of each once.
@@ -5384,7 +5411,11 @@ func _watch_leader() -> void:
 	var progress: WorldProgress = world_progress()
 	var f: BossFight = boss_fight() if current_map == Config.MAP_DUNGEON and progress != null and not progress.boss_defeated else null
 	first_dodge.step(f, player)
-	player.show_head_name(NamesKo.get_out() if first_dodge.shown else "", first_dodge.shown, UiText.GOLD)
+	friend_skill.step(arena_here(), player, first_dodge.shown)
+	if friend_skill.shown:
+		player.show_head_name(NamesKo.FRIEND_SKILL, true, UiText.DIM)
+	else:
+		player.show_head_name(NamesKo.get_out() if first_dodge.shown else "", first_dodge.shown, UiText.GOLD)
 	if progress == null or progress.boss_defeated:
 		return
 	if not _earth_told and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \
@@ -6850,12 +6881,11 @@ func craft_row(i: int) -> void:
 		_strike(hud.crafting.hammer)
 		return
 	hud.crafting.hammer = null  # another row pressed
-	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	if _in_session() and not r.vow.is_empty() and world_progress() != null and world_progress().vow_held == r.vow:
 		say_refused(Crafting.WHY_VOW_HELD, "recipe")  # his own to know: the host hears of the call alone
 		return
-	if _in_session() and not r.tomb:
+	if _in_session() and not (r.tomb or r.day):
 		if not r.call.is_empty():
 			if _call_asked != null and _ticks_run - _call_asked_at <= Config.NET_SWAP_WAIT_TICKS:
 				return  # the last one's answer first: a second would be paid for and take its place, and neither vow be taken
@@ -6864,15 +6894,16 @@ func craft_row(i: int) -> void:
 		net.queue_op(craft_request(Crafting.index_of(r.id if r.vow.is_empty() else r.call)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		var goes: bool = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty()
-		if piece != null and goes:
+		if goes and Hammer.heats(r):  # one made is not in the bag yet: as it will be
+			var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else ItemStack.new(r.output, 1, r.out_grade)
 			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
 		if goes:
 			_say_move(r)
 			_await_made(r, first)
 		return
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
-	if o.ok() and piece != null:
-		hud.crafting.hammer = Hammer.new(r, piece)
+	if o.ok() and Hammer.heats(r):
+		hud.crafting.hammer = Hammer.new(r, o.piece)
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
 	elif o.ok() and not r.call.is_empty():
@@ -7522,7 +7553,7 @@ func _suited(off: Dictionary[int, StringName]) -> void:
 func _plain_wanted() -> bool:
 	var taken: StringName = vow.taken if vow.world == _vow_world() else &""
 	if Vow.of_day(taken):
-		if Vow.number(taken, "iron", player.class_id()) > 0 and not _in_session():
+		if Vow.number(taken, "iron", player.class_id()) > 0:
 			return true
 		taken = &""  # it gives way to a boss's
 	for id: StringName in Config.VOWS:

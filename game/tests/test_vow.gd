@@ -252,7 +252,7 @@ func _check_seen() -> void:
 	main.vow.names.append(TOMB)
 	check_eq(main._next_silver(), Config.DAY_NAMES[5], "then the day's, so many times")
 	main.net.role = NetSession.Role.HOST
-	check(main._next_silver().is_empty(), "which are for one alone")
+	check_eq(main._next_silver(), Config.DAY_NAMES[5], "which a session counts too")
 	main.net.role = NetSession.Role.OFFLINE
 	main.vow.days = 12
 	check(main._next_silver().is_empty(), "all of those: none till the saint is beaten")

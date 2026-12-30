@@ -39,8 +39,8 @@ func run() -> Array[String]:
 	return failures
 
 
-## playtest2 menus-5b: a rebound skill key shows its whole name (it was cut to three letters over the icon), right-aligned in the slot's
-## bottom-right corner on a 1 px dark plate inside the slot; cut only when it is wider than the slot's inside.
+## A skill slot's key: on a small cap over the slot's lower edge, or (in Korean, or longer) on one above the slot, whole; cut only when it is wider than
+## SKILL_KEY_OUT_MAX_W.
 func _check_skill_keys() -> void:
 	for row: Array in [["Tab", "Tab을", "Tab으로"], ["Ctrl", "Ctrl을", "Ctrl로"], ["Home", "Home을", "Home으로"], ["PgDn", "PgDn을", "PgDn으로"],
 			["Shift", "Shift를", "Shift로"], ["F", "F를", "F로"], ["L", "L을", "L로"]]:
@@ -57,39 +57,42 @@ func _check_skill_keys() -> void:
 			check(label.begins_with(shown) and UiText.width(shown) <= Hud.SKILL_KEY_OUT_MAX_W and shown.length() >= 1,
 				"the key '%s' (%d px) cut to the widest plate: '%s'" % [label, w, shown])
 		var plate: Rect2i = Hud.skill_key_plate(o, shown)
-		if UiText.width(shown) <= Hud.SKILL_KEY_MAX_W:
-			check(slot.encloses(plate) and plate.end.x == slot.end.x and plate.end.y == slot.end.y
-				and plate.size.x == UiText.width(shown) + 2, "the key '%s': its plate in the slot's bottom-right corner (%s)" % [label, plate])
-		else:
-			check(plate.end.y == Hud.skill_bar_rect(Config.HOTBAR_SLOTS, VIEW).position.y - 1 - (Hud.skill_slot_origin(0, Config.HOTBAR_SLOTS, VIEW).y - slot.position.y) and absi(plate.get_center().x - slot.get_center().x) <= 1 and plate.size.x == UiText.width(shown) + 2,
-				"R84: the key '%s': its plate above the slot and the resource bar over it, centred (%s)" % [label, plate])
-	for wide: String in ["Caps", "PgUp", "PgDn", "Tab", "숫4"]:
+		check(plate.end.y == Hud.skill_bar_rect(Config.HOTBAR_SLOTS, VIEW).position.y - 1 - (Hud.skill_slot_origin(0, Config.HOTBAR_SLOTS, VIEW).y - slot.position.y) and absi(plate.get_center().x - slot.get_center().x) <= 1 and plate.size.x == UiText.width(shown) + 2,
+			"R84: the key '%s': its plate above the slot and the resource bar over it, centred (%s)" % [label, plate])
+	for small: Array in [["1", "1"], ["R", "R"], ["q", "Q"], ["[", ""], ["LB", "LB"], ["Tab", "TAB"], ["Caps", "CAPS"], ["PgUp", "PGUP"], ["Shift", ""], ["숫4", ""], ["휠", ""], ["?", ""]]:
+		var label: String = small[0]
+		check_eq(Hud.skill_key_small(label), str(small[1]), "the key '%s' on a small cap" % label)
+	var last: Rect2i = Rect2i()
+	for at: int in 4:
+		var cap: Rect2i = Hud.skill_key_cap(Hud.skill_slot_origin(at, Config.HOTBAR_SLOTS, VIEW), "PGUP").grow(1)
+		check(not cap.intersects(last) and cap.end.y <= VIEW.y and cap.position.y > VIEW.y - Hud.BOTTOM - Hud.SLOT / 2, "small caps side by side, whole in the picture and over the slot's lower half (%s)" % cap)
+		last = cap
+	for wide: String in ["Shift", "Space", "숫4"]:
 		check_eq(Hud.skill_key_text(wide), wide, "R84: '%s' whole (%d px)" % [wide, UiText.width(wide)])
-	# Review (12-12): what a slot draws for a key the player changed is that whole name (not its first three letters); a default key draws its
-	# digit or R, no name.
+	# Review (12-12): what a slot draws for a key the player changed is that whole name (not its first three letters).
 	var kp1: InputEventKey = InputEventKey.new()
 	kp1.physical_keycode = KEY_KP_1
 	var bracket: InputEventKey = InputEventKey.new()
 	bracket.physical_keycode = KEY_BRACKETLEFT
 	var wheel: InputEventMouseButton = InputEventMouseButton.new()
 	wheel.button_index = MOUSE_BUTTON_MIDDLE
-	var tab: InputEventKey = InputEventKey.new()
-	tab.physical_keycode = KEY_TAB
+	var shift: InputEventKey = InputEventKey.new()
+	shift.physical_keycode = KEY_SHIFT
 	var rebound: GameSettings = GameSettings.new()
 	rebound.bind(&"skill_1", kp1)
 	rebound.bind(&"skill_2", bracket)
 	rebound.bind(&"skill_3", wheel)
-	check_eq([Hud.skill_key_shown(0), Hud.skill_key_shown(1), Hud.skill_key_shown(2), Hud.skill_key_shown(3)], ["", "", "", ""],
-		"setup: the default keys draw no name (their digits and R)")
+	check_eq([Hud.skill_key_shown(0), Hud.skill_key_shown(1), Hud.skill_key_shown(2), Hud.skill_key_shown(3)], ["1", "2", "3", "R"],
+		"setup: the default keys")
 	rebound.apply()
-	check_eq([Hud.skill_key_shown(0), Hud.skill_key_shown(1), Hud.skill_key_shown(2), Hud.skill_key_shown(3)], ["숫1", "[", "휠", ""],
-		"the slots draw the changed keys' whole names, the default R none")
-	rebound.bind(&"skill_signature", tab)  # R84: Tab is wider than the slot's inside: whole, above the slot
+	check_eq([Hud.skill_key_shown(0), Hud.skill_key_shown(1), Hud.skill_key_shown(2), Hud.skill_key_shown(3)], ["숫1", "[", "휠", "R"],
+		"the slots draw the changed keys' whole names")
+	rebound.bind(&"skill_signature", shift)  # R84: too long for a small cap: whole, above the slot
 	rebound.apply()
 	var r_key: String = Hud.skill_key_shown(3)
-	check_eq(r_key, "Tab", "R on Tab draws its whole name")
+	check_eq(r_key, "Shift", "R on Shift draws its whole name")
 	# Three wide names side by side: none runs into another nor into the resource bar, and the row's words stand over them all.
-	for row: Array in [[&"skill_1", KEY_PAGEUP], [&"skill_2", KEY_PAGEDOWN], [&"skill_3", KEY_CAPSLOCK]]:
+	for row: Array in [[&"skill_1", KEY_SHIFT], [&"skill_2", KEY_SPACE], [&"skill_3", KEY_ENTER]]:
 		var action: StringName = row[0]
 		var code: Key = row[1]
 		var key_ev: InputEventKey = InputEventKey.new()
@@ -99,7 +102,7 @@ func _check_skill_keys() -> void:
 	var plates: Array[Rect2i] = Hud.skill_key_plates(Config.HOTBAR_SLOTS, VIEW)
 	var bar_top: Rect2i = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, VIEW).grow(1)
 	for i: int in plates.size():
-		check(plates[i].has_area() and not plates[i].intersects(bar_top) and (i == 0 or not plates[i].intersects(plates[i - 1])),
+		check(plates[i].has_area() and not plates[i].intersects(bar_top) and (i == 0 or not plates[i].intersects(plates[i - 1].grow(1))),
 			"the plate of slot %d (%s) is clear of the bar and of its neighbour" % [i, plates[i]])
 		check(Hud.skill_text_left("집중 100 필요", Config.HOTBAR_SLOTS, VIEW).y + UiText.LINE <= plates[i].position.y, "the words stand over it")
 	# A long refusal reaches as far as that line, on the rows wide names lift it to: it goes over the refusal's plate.
@@ -116,14 +119,17 @@ func _check_skill_keys() -> void:
 		rebound.bind(&"skill_1" if side == 8 else &"skill_2", thumb)
 	rebound.apply()
 	check_eq([Hud.skill_key_shown(0), Hud.skill_key_shown(1)], ["마8", "마9"], "the thumb buttons keep their numbers")
+	for row: Array in [[KEY_HOME, false], [KEY_HOMEPAGE, true]]:
+		var code: Key = row[0]
+		var home: InputEventKey = InputEventKey.new()
+		home.physical_keycode = code
+		rebound.bind(&"skill_3", home)
+		rebound.apply()
+		check_eq(Hud.skill_key_plates(Config.HOTBAR_SLOTS, VIEW)[2].has_area(), row[1], "'%s': one whose name is cut is on no small cap (it would be another key's)" % Hud.skill_key_name(2))
 	GameSettings.new().apply()  # the project's keys again
-	check_eq(Hud.skill_key_shown(0), "", "the default key again: its digit, no name")
-	# Review (12-12): the plate goes under the cooldown veil (the veil darkens it and its sweep line crosses it: the plate had covered most of
-	# the veil's lower rows), the default digits over it as before.
-	var layers: Array[Hud.SkillLayer] = Hud.SKILL_LAYERS
-	check(layers.find(Hud.SkillLayer.ICON) == 0 and layers.find(Hud.SkillLayer.KEY_PLATE) < layers.find(Hud.SkillLayer.VEIL)
-		and layers.find(Hud.SkillLayer.VEIL) < layers.find(Hud.SkillLayer.KEY_DIGITS) and layers.size() == Hud.SkillLayer.size(),
-		"a slot draws its icon, the key's plate, the veil, the digits, in that order: %s" % [layers])
+	check_eq(Hud.skill_key_shown(0), "1", "the default key again")
+	for plate: Rect2i in Hud.skill_key_plates(Config.HOTBAR_SLOTS, VIEW):
+		check(not plate.has_area(), "none of the default keys stands above its slot")
 
 
 ## Review (12-12): a key is shown in [ ] in the prompt and the next step's line, a bracket key ('[', ']', '] 길게') in < > ('[]] 묵상' read as

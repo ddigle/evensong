@@ -431,6 +431,7 @@ func _check_shown() -> void:
 	check(bag.count_of(&"sword_t1") == 1 and _said(main, made) == 1, "made: told that what he does first with it is its name: %s" % [main.hud._note_texts])
 	main.vow.names.assign([A])
 	main.hud._note_texts.clear()
+	main.hud.crafting.hammer = null  # the first has cooled
 	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(&"sword_t1")))
 	check(bag.count_of(&"sword_t1") == 2 and not Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains(NamesKo.FIRST_MADE.get_slice("{", 0))), "with a name already: not again")
 	main.close_crafting()

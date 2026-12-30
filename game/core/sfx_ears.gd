@@ -253,10 +253,10 @@ func _hear_shots(a: Arena, play: bool) -> void:
 	_spits = spits
 
 
-## A blow on the heretics' shrine or on a small one in the ash (a kept one as on a priest's shield; breaking is a world edit: edit_event).
+## A blow on the heretics' altar or on a small shrine in the ash (a kept one as on a priest's shield; breaking is a world edit: edit_event).
 func _hear_shrines(a: Arena, play: bool) -> void:
 	if play and a.shrine_hp < _shrine_hp and a.shrine_hp > 0 and a.shrine_rect().has_area():
-		Sfx.play(&"shrine_hit", FixtureView.foot_of(a.shrine_rect()))
+		Sfx.play(&"shield_hit" if ShrineWard.keepers(a, a.shrine_rect().position) > 0 else &"shrine_hit", FixtureView.foot_of(a.shrine_rect()))
 	_shrine_hp = a.shrine_hp
 	if a.spread == null or a.spread.data != a.data:
 		return

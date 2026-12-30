@@ -307,7 +307,7 @@ func _check_bench() -> void:
 			p.boss2_defeated = beaten  # then he may be called with the vow that asks for iron
 			check_eq(main._plain_wanted(), id == IRON_PACK or p.can_call(Config.CALL_SAINT), "%s held, the saint beaten %s: whether the chest speaks of a plain set" % [id, beaten])
 			main.net.role = NetSession.Role.HOST
-			check_eq(main._plain_wanted(), p.can_call(Config.CALL_SAINT), "%s, the saint beaten %s, in a session: the day's does not count there" % [id, beaten])
+			check_eq(main._plain_wanted(), id == IRON_PACK or p.can_call(Config.CALL_SAINT), "%s, the saint beaten %s, in a session too" % [id, beaten])
 			main.net.role = NetSession.Role.OFFLINE
 	p.boss2_defeated = called
 	main.vow.taken = row.vow
@@ -673,7 +673,7 @@ func _check_pack() -> void:
 	var r: Roamers = _pack(main)
 	p.teleport(DungeonGen.arrival_point(a.data))
 	main._watch_day_vow()
-	var hears: bool = DayVow.near(DRY_PACK, a, p.sim_position, 0)
+	var hears: bool = DayVow.near(DRY_PACK, DayFights.of(a), p.sim_position, 0)
 	check(not main.vow.begun and main.hud.tomb_line.is_empty() != hears, "nobody has seen him: not begun")
 	r.lead.pos = p.sim_position + Vector2(200, 0)
 	main._watch_day_vow()

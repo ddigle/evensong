@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	await _check_fire_put_out()
 	await _check_newcomer()
 	await _check_kept_shrine()
+	await _check_kept_altar()
 	await _check_wounded_comes_in()
 	await _check_hour_and_creeping()
 	await _check_colours()
@@ -764,6 +765,53 @@ func _check_kept_shrine() -> void:
 		c.s.client.combat_view.sync([] as Array[Player])
 		var stone: Node2D = c.s.client.combat_view._ash_shrine_node(cell)
 		check(stone != null and stone.modulate.b > 1.5, "its body glows")
+	_free_rig(r)
+
+
+## The same of the heretics' altar in the first dungeon; and once it is broken nobody keeps it on the guest's machine either.
+func _check_kept_altar() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var a: Arena = r.host.arenas[Config.MAP_DUNGEON]
+	check(a.watch != null, "a session's first dungeon has them")
+	a.spawning = true
+	var at: Rect2i = a.shrine_rect()
+	var stand: Vector2 = Arena.spawn_feet(Vector2i(at.position.x + 1, at.end.y))
+	var c: Client = _join(r, 101, ARCHER)
+	for m: NetMember in [r.s.local, hm(r, c)] as Array[NetMember]:
+		r.host.move_to_map(m, Config.MAP_DUNGEON)
+		m.player.teleport(stand)
+	_tick(r, 20)
+	var told: Array = []
+	c.s.told.connect(func(note: int, cell: Vector2i, _n: int, map: int) -> void: told.append([note, cell, map]))
+	a.damage_shrine(10)
+	var calm: Callable = func() -> void:
+		a.spawn_timer = -10
+		for p: Player in r.host.players_on(Config.MAP_DUNGEON):
+			p.vitals.hp = Config.PLAYER_HP_MAX
+	var t: int = tick_until(r, func() -> bool:
+		calm.call()
+		return a.heretics.filter(func(h: HereticSim) -> bool: return h.keeper).size() == Config.WATCH_ALTAR.size(), 600)
+	check(t < 600, "all of them rise on the host")
+	for k: int in r.delay + 20:
+		calm.call()
+		_tick(r)
+	check(told.has([NetProtocol.Note.SHRINE_CRIES, at.position, Config.MAP_DUNGEON]), "a guest is told (%s)" % [told])
+	var seen: Arena = seen_now(r, c)
+	check_eq(ShrineWatch.stones(seen), [at] as Array[Rect2i], "his altar stands")
+	check_eq(ShrineWard.keepers(seen, at.position), Config.WATCH_ALTAR.size(), "he sees who keep it")
+	c.s.client.combat_view.sync([] as Array[Player])
+	var stone: Node2D = c.s.client.combat_view._shrine_node(at)
+	check(stone != null and stone.modulate.b > 1.5, "its body glows")
+	for h: HereticSim in a.heretics:
+		a.hit_heretic(h, 9999, r.s.local.player.get_instance_id())
+	for k: int in r.delay + 20:
+		calm.call()
+		_tick(r)
+	seen = seen_now(r, c)
+	check(not ShrineWard.any(seen), "they fell: nobody keeps it")
+	c.s.client.combat_view.sync([] as Array[Player])
+	check(stone.modulate == Color.WHITE, "and it is stone again")
 	_free_rig(r)
 
 

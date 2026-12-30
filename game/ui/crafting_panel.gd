@@ -233,6 +233,11 @@ func batch_now() -> Crafting.Batch:
 	return _batch
 
 
+## The day's vow in a session stands for the silver weapon, which gets the names: it gives no crystal there.
+func _icon_of(r: Crafting.Recipe) -> StringName:
+	return Vow.silver(class_id) if r.day and shared else r.icon()
+
+
 ## 2-3: what the card says: the selected recipe, or that none is known yet. `who`: the player (InfoCard.of_recipe). While Shift is held it is of
 ## the batch: how many times, and the materials of all of them; a controller, whose X makes it with nothing held, is told the times alone.
 ## `quiet`: X is not the recipe's now (Hud._by_the_pad).
@@ -249,11 +254,18 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	if r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
 		c.line(NamesKo.hammer_then(), UiText.DIM)
+	elif Hammer.heats(r) and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
+		c.line(NamesKo.HAMMER_AFTER_MADE, UiText.DIM)
+		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
+			c.blocks.pop_back()  # what it is comes first: the metal says it when it is made
 	if r.day and deeds.next_name() > 0:
 		c.line(NamesKo.day_count(deeds), UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
 			c.blocks.pop_back()
-	if not r.vow.is_empty() and shared:
+	if r.day and shared:
+		c.icon = _icon_of(r)
+		c.reword(NamesKo.recipe_does(r, class_id), NamesKo.DAY_DOES_TOGETHER.format({"asks": NamesKo.vow_asks(r.vow, class_id)}))
+	elif not r.vow.is_empty() and shared:
 		var does: String = NamesKo.recipe_does(r, class_id)
 		var says: String = does
 		var full: String = NamesKo.VOW_SHARE_NEAR if Vow.number(r.vow, "near", class_id) > 0 else NamesKo.VOW_SHARE
@@ -443,7 +455,7 @@ func _draw() -> void:
 		if not in_view(i):
 			continue
 		var r: Crafting.Recipe = recipes[i]
-		var made: StringName = r.icon()
+		var made: StringName = _icon_of(r)
 		if r.is_repair():
 			# M7a: the worn item (its bar as it is) and the material -> the item at full durability.
 			var worn: ItemStack = Gear.most_worn(inventory, r.repair)

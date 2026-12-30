@@ -39,6 +39,15 @@ func _check_down_alone() -> void:
 	Vitals.hurry_alone([a, b] as Array[Player])
 	check_eq(a.vitals.life_ticks, Config.DOWN_TICKS - Config.DOWN_TICKS_ALONE, "nobody up: %d s left" % (Config.DOWN_TICKS_ALONE / 60))
 	check_eq(b.vitals.life_ticks, Config.DOWN_TICKS - Config.DOWN_TICKS_ALONE, "for both of them")
+	# a client's prediction takes it for the host's doing, and no other difference
+	var mine: Vitals = b.vitals.copy()
+	mine.life_ticks = 200
+	check(Prediction.alone_event(mine, b.vitals), "shortened: the host's")
+	mine.stamina -= 1
+	check(not Prediction.alone_event(mine, b.vitals), "with anything else out of step it is not")
+	mine.stamina += 1
+	b.vitals.life_ticks = 201
+	check(not Prediction.alone_event(mine, b.vitals), "nor is a wait out of step")
 	a.vitals.life_ticks = Config.DOWN_TICKS - 5
 	Vitals.hurry_alone([a] as Array[Player])
 	check_eq(a.vitals.life_ticks, Config.DOWN_TICKS - 5, "never sets a wait back")

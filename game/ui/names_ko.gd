@@ -478,6 +478,8 @@ const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오�
 ## To a paladin, as a small shrine falls (Purify.stopped_source; 임시).
 const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게 걷힙니다"
 const PROMPT_PURIFY_WIDE: String = "넓게 정화"
+## Beside a small shrine that stands (Purify.by_shrine): it is the ground that F clears.
+const PROMPT_PURIFY_GROUND: String = "땅 정화"
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
@@ -572,6 +574,10 @@ const DAY_BARE_TAKEN: String = "싸움이 시작되기 전에 벗고, 이길 때
 const DAY_BARE_STILL: String = "벗을 것: {held}"
 const DAY_BARE_DRESSED: String = "입은 채 시작한 싸움은 세지 않습니다 · 오늘의 차림은 그대로"
 const DAY_DOES: String = "{asks}. 해내면 {gives}."
+## In a session (DayFights): on its row's card in place of what it gives, as he takes it, and as it is kept.
+const DAY_DOES_TOGETHER: String = "{asks}. 세션에서는 날만 셉니다."
+const DAY_TAKEN_TOGETHER: String = "시작부터 끝까지 곁에 있으면 저마다 셉니다 · 세션에서는 결정이 없습니다"
+const DAY_KEPT_TOGETHER: String = "오늘의 차림을 해냈습니다 · 해낸 날 {n}"
 const DAY_COUNT: String = "해낸 날 {n} · {next}번에 새 이름"
 const DAY_TAKEN: String = "%s · 깨져도 다시 걸 수 있습니다"
 const DAY_BROKEN: String = "오늘의 차림이 깨졌습니다 · {why}"
@@ -1013,6 +1019,7 @@ const LEADER_EARTH: String = "땅을 입힌 무기는 지도자에게 더 셉니
 const LACKS_DODGE: String = "땅의 표시가 다 차면 맞습니다 · 그 전에 {dash} 벗어나세요"
 ## Over his own head, the first time one lies under him (FirstDodge). PROVISIONAL words.
 const GET_OUT: String = "{key} 벗어나세요"
+const FRIEND_SKILL: String = "동료의 스킬에는 다치지 않습니다"  # FriendSkill, the first time one comes down on him
 const NEXT_RELIC_STORED: String = "창고의 성유물을 꺼내 성물 제작대로"
 const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
@@ -1281,6 +1288,8 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 	var words: String = TOLD_FRIEND[note] if not friend.is_empty() and TOLD_FRIEND.has(note) else TOLD[note]
 	if note == NetProtocol.Note.DEN_QUIET and n == 0:
 		words = DENS_QUIET
+	elif note == NetProtocol.Note.SHRINE_CRIES and map == Config.MAP_DUNGEON:
+		words = ALTAR_CRIES
 	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
 		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())], "n": n,
 		"at": bag_where(posmod(n, COMPASS.size()), n / COMPASS.size(), map)})
@@ -1635,8 +1644,10 @@ const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
-## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
+## A shrine was struck: who keep it rise (ShrineWatch; 임시 글); the heretics' altar in the first dungeon.
 const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
+const ALTAR_CRIES: String = "제단이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
+## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
 const PACK_HOWLS: String = "대장이 울부짖습니다 · 뒤에서 무리가 더 옵니다"
 ## It fell: the way to the room its pack came from; one of those rooms purified, and the last of them (Roamers; 임시 글).
 const PACK_DEN: String = "무리의 굴: {at} · 그 방의 바닥을 정화하면 다시 나오지 않습니다"
@@ -2062,6 +2073,9 @@ const NEVER_WEARS: String = "닳지 않음"
 ## (Short calls in the plain form on purpose, the smith's own voice; the card and the note speak as every other does.)
 const HAMMER_NOW: String = "한 번 더!"
 const HAMMER_MENDED: String = "놓쳐도 다 고쳐졌습니다."
+const HAMMER_MADE: String = "놓쳐도 다 만들어졌습니다."
+## On a new piece's card before it: one row, for a piece of gear leaves room for no more. What it gives the note says.
+const HAMMER_AFTER_MADE: String = "만든 뒤 밝을 때 한 번 더!"
 const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
 }
