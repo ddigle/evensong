@@ -615,7 +615,7 @@ func _check_leader_met(main: Main) -> void:
 	var stood: Vector2 = p.sim_position
 	var room: BossRoom.Layout = main.boss_fight().room
 	clear_notes(main)
-	# Till he has seen the room the line says on which side it lies, and no more; near an edge between two sides it keeps to the one it told.
+	# Till he has been in the room the line says on which side it lies, and no more; near an edge between two sides it keeps to the one it told.
 	var home: Vector2 = room.home_feet()
 	var met: bool = main._leader_met
 	main._leader_met = true  # or the line speaks of a weapon first
@@ -628,11 +628,14 @@ func _check_leader_met(main: Main) -> void:
 		main._update_next_step()
 		check_eq(main.hud.next_step[1], NamesKo.next_leader("", side), "the room from %s" % off)
 	check(main.hud.next_step[1].begins_with("북쪽 깊은 곳"), "as words: %s" % main.hud.next_step[1])
-	p.sim_position = home + Vector2(0, 5) * Config.TILE
+	p.sim_position = home + Vector2(13, 0) * Config.TILE  # its corner on his screen, he not in it
+	main._update_next_step()
+	check(not room.holds(p.sim_position) and main.hud.next_step[1] == NamesKo.next_leader("", "서쪽"), "before its door: still told")
+	p.sim_position = Arena.spawn_feet(room.doors[0])
 	main._update_next_step()
 	p.sim_position = home + Vector2(30, 0) * Config.TILE
 	main._update_next_step()
-	check_eq(main.hud.next_step[1], NamesKo.next_leader(), "seen once: he knows the way")
+	check_eq(main.hud.next_step[1], NamesKo.next_leader(), "once in its door: he knows the way")
 	main._leader_met = met
 	p.sim_position = room.floor_px().get_center()
 	main._watch_leader()
