@@ -1775,6 +1775,10 @@ func _check_main() -> void:
 	check(not main.build_ghost.visible, "aimed at the wall just built with a wall in hand: no ghost over it")
 	_aim(main, p, Vector2i(64, 51))
 	check(main.build_ghost.visible, "aimed at the next tile: the ghost again")
+	p.teleport(on(Vector2i(65, 52)))
+	_aim(main, p, Vector2i(66, 52))
+	check(Walls.is_face(data, Vector2i(66, 52)) and main.build_ghost.visible, "aimed at the tile below that wall: the ghost of the next one south")
+	p.teleport(on(Vector2i(65, 51)))
 	# The door east of it: F opens and closes it.
 	p.inventory.select(1)
 	p.teleport(on(Vector2i(68, 52)))

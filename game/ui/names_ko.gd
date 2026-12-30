@@ -857,6 +857,9 @@ const DOWN_LIGHT: String = "빛이 끝나면 일어납니다"
 const DOWN_REVIVE: String = "소생"
 const DOWN_GIVE_UP: String = "포기"
 const DOWN_WAKE: String = "제단에서 깨어나기"
+## A cleric in the circle with somebody to pray with; the second while the faith does not reach (F would be refused). PROVISIONAL words.
+const PROMPT_PRAY: String = "기도 시작"
+const PROMPT_PRAY_SHORT: String = "기도 시작 · 신앙 {have}/{need}"
 ## Under the respawn countdown when a bag fell (● gameplay-design §2.6).
 const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨렸습니다"
 ## The surface's evening (the world's first one says what the night does, in two notes), and the morning.
