@@ -22,6 +22,9 @@ func _go() -> void:
 	_main = current_scene
 	_main.hud.set_process_input(false)  # the desktop's own mouse is not his
 	await _wait(60)
+	if Straw.foot(_main.world.data) == Vector2.INF:
+		print("FILM this build has not the village's art: the farmer's new scarecrow is put there")
+		_main.world.data.progress.tales[&"farmer"] = VillageTales.ENDS
 	var north: Vector2 = Straw.foot(_main.world.data) + Vector2(0, -30)
 	for id: StringName in KINDS:
 		await _use(String(Gear.base(id)), id, north, Vector2(0, 24))

@@ -28,9 +28,11 @@ var _flown: Dictionary[int, Arena.Shot] = {}
 var _told: Dictionary[int, bool] = {}
 
 
-## Its foot in `data` (world px); INF: none there.
+## Its foot in `data` (world px); INF: none there, or none to see: the river village's old one is in its scene, which a build may be without (Town3D.is_drawn).
 static func foot(data: WorldData) -> Vector2:
 	if data == null or data.map_id != Config.MAP_SURFACE or VillageTales.tiles(data, &"farmer").is_empty():
+		return Vector2.INF
+	if Village.kind_of(data) == Village.Kind.RIVER and not Town3D.is_drawn(Village.Kind.RIVER) and not VillageTales.stands(data.progress, &"farmer"):
 		return Vector2.INF
 	return VillageTales.foot(data, &"farmer")
 

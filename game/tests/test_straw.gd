@@ -19,6 +19,7 @@ func run() -> Array[String]:
 func _village(kind: int) -> WorldData:
 	var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, kind)
 	d.progress = WorldProgress.new()
+	d.progress.tales[&"farmer"] = VillageTales.ENDS  # his new one stands: with the river village's art and without
 	return d
 
 
@@ -34,6 +35,9 @@ func _check_places() -> void:
 					near = minf(near, Vector2(x, y).length())
 		check(at != Vector2.INF and near <= Combat.attack_for(&"sickle").reach + Straw.GIRTH_PX, "village %d: the shortest weapon reaches it (%.0f px)" % [kind, near])
 	check_eq(Straw.foot(_village(Village.Kind.FRONT)), Vector2.INF, "the old front village has none")
+	var bare: WorldData = _village(Village.Kind.RIVER)
+	bare.progress.tales.clear()
+	check_eq(Straw.foot(bare) != Vector2.INF, Town3D.is_drawn(Village.Kind.RIVER), "the river village's old one: only in a build that shows it")
 	var below: WorldData = C.open_world(Vector2i(40, 20))
 	below.map_id = Config.MAP_DUNGEON
 	check_eq([Straw.foot(below), Straw.foot(null)], [Vector2.INF, Vector2.INF], "nor has a dungeon")
@@ -140,7 +144,7 @@ func _check_guest() -> void:
 				nc.shots[3] = t
 				if kind == Village.Kind.RIVER:
 					var steps: int = 1
-					while not Straw._walled(d, t.raw(steps), t.dir):
+					while steps < t.life and not Straw._walled(d, t.raw(steps), t.dir):
 						steps += 1
 					t.ended(100 + steps, t.raw(steps), "wall")
 				var straw: Straw = Straw.new()
@@ -239,9 +243,18 @@ func _check_game() -> void:
 	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-no-spawns", "--test-no-creatures", "--time=9000"])))
 	await await_frames(3)
 	var p: Player = main.player
+	main.world.data.progress.tales[&"farmer"] = VillageTales.ENDS
 	var at: Vector2 = Straw.foot(main.world.data)
 	var north: Vector2 = at + Vector2(0, -30)
-	check(Movement.can_stand(main.world.data, north), "he can stand north of it")
+	if check(at != Vector2.INF and Movement.can_stand(main.world.data, north), "he can stand north of it"):
+		await _check_uses(main, at, north)
+	main.get_parent().remove_child(main)
+	main.free()
+	Village.new_kind = was
+
+
+func _check_uses(main: Main, at: Vector2, north: Vector2) -> void:
+	var p: Player = main.player
 	for id: StringName in KINDS:
 		await _use(main, id, north, Vector2(0, 24))
 		check_eq(_numbers(), [str(Straw.worth(p, id))], "%s: one number, its own damage" % id)
@@ -271,9 +284,6 @@ func _check_game() -> void:
 					a.heretics.append(foe))
 			check_eq(_numbers().size(), 0 if tiles < Straw.FOES_TILES else 1, "%s: a living foe %d tiles off" % [id, tiles])
 	a.heretics.erase(foe)
-	main.get_parent().remove_child(main)
-	main.free()
-	Village.new_kind = was
 
 
 ## He uses `id` once from `feet` toward `way`, and what he let go is gone after it.
