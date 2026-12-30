@@ -63,6 +63,8 @@ func tile(x: int, y: int) -> void:
 				_torch(x, y)
 			elif not plan.dug(x, y):
 				_under_wall(x, y)
+			elif plan.relics.has(c + Vector2i(0, 1)) and plan.lies(x, y + 1) == DeepFloor.POT:
+				lot.put(&"pots2", Vector3(x + 0.5, 0.0, y + 0.2))
 		DeepPlan.Kind.OPEN:
 			var grave: int = grave_at(plan, c)
 			if grave >= 0:

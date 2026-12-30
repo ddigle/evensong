@@ -41,6 +41,8 @@ var first_lamps: Array[Vector2i] = []
 var spots: DeepSpots
 ## Of the first dungeon: what lies on its floor (a picture's number, DecorView.pick_cave), its grave slabs (which look), what is in its faces.
 var litter: Dictionary[Vector2i, int] = {}
+## The same of the room nobody sees (BuriedRoom.relics): it shows once all of it lies open.
+var relics: Dictionary[Vector2i, int] = {}
 var graves: Dictionary[Vector2i, int] = {}
 var in_face: Dictionary[Vector2i, int] = {}
 ## The rock tiles that carry a lamp now.
@@ -52,9 +54,10 @@ var _sick: PackedByteArray
 var _seen: Array[PackedByteArray] = []  # the world's layers (WATCHED) as they were at the last changed()
 
 
-## `lair`: where the boss is (null: nowhere).
-func _init(p_data: WorldData, lair: BossRoom.Layout) -> void:
+## `lair`: where the boss is (null: nowhere); `p_relics`: BuriedRoom's. Neither is asked for here: this may be on another thread (Deep3D.made).
+func _init(p_data: WorldData, lair: BossRoom.Layout, p_relics: Dictionary[Vector2i, int]) -> void:
 	data = p_data
+	relics = p_relics
 	size = data.size
 	second = data.map_id == Config.MAP_DUNGEON2
 	var built: Array = DungeonGen.build(data.world_seed, size, data.map_id)
@@ -155,6 +158,16 @@ func kind(x: int, y: int) -> Kind:
 	if _rock[y * size.x + x] != 0:
 		return Kind.ROCK
 	return Kind.FOOT if rock(x, y - 1) else Kind.OPEN
+
+
+## What lies on tile (x, y) of the first dungeon's floor: a picture's number, else -1.
+func lies(x: int, y: int) -> int:
+	if kind(x, y) != Kind.OPEN:
+		return -1
+	var c: Vector2i = Vector2i(x, y)
+	if relics.has(c) and relics.keys().all(func(r: Vector2i) -> bool: return kind(r.x, r.y) == Kind.OPEN):
+		return relics[c]
+	return litter.get(c, -1)
 
 
 ## Floor when the dungeon was made.

@@ -11,6 +11,8 @@ func run() -> Array[String]:
 	_check_only_here()
 	_check_card_light()
 	_check_sheet()
+	for number: int in BuriedRoom.RELICS.values():
+		check(DeepFloor.RELICS.has(number), "picture %d of the buried room is something here" % number)
 	if not DeepLook.is_there():
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -25,6 +27,7 @@ func run() -> Array[String]:
 		_check_spots(s)
 	for map: int in MAPS:
 		await _check_shown(map)
+	_check_buried()
 	await _check_ahead()
 	return failures
 
@@ -40,7 +43,7 @@ static func _lair(map: int, s: int) -> BossRoom.Layout:
 
 
 static func _work(map: int, s: int, d: WorldData) -> DeepWork:
-	return Deep3D.made(d, _lair(map, s), Deep3D.relief_of(d), DeepWork.THREADS, true)
+	return Deep3D.made(d, _lair(map, s), BuriedRoom.relics(d), Deep3D.relief_of(d), DeepWork.THREADS, true)
 
 
 func _check_only_here() -> void:
@@ -227,6 +230,11 @@ func _check_crests(map: int) -> void:
 	check_eq(hidden, 0, "map %d: ore on a crest behind higher rock" % map)
 
 
+## In a function of its own: the engine keeps what an expression passed through until the function it is in ends.
+static func _plan_of(w: DeepWork) -> WeakRef:
+	return weakref(w.plan)
+
+
 ## A session's guest knows the boss's room from the snapshot (BossFight.Site): its picture is the host's.
 func _check_guest(map: int) -> void:
 	var s: int = SEEDS[1]
@@ -237,10 +245,10 @@ func _check_guest(map: int) -> void:
 	site.home = mine.home_tile
 	site.pillars = mine.pillars.duplicate()
 	d.boss_site = site
-	var theirs: DeepWork = Deep3D.made(d, Deep3D.lair_of(d), Deep3D.relief_of(d), DeepWork.THREADS, true)
+	var theirs: DeepWork = Deep3D.made(d, Deep3D.lair_of(d), BuriedRoom.relics(d), Deep3D.relief_of(d), DeepWork.THREADS, true)
 	check(theirs.plan.boss_room >= 0, "map %d: a guest knows the boss's room" % map)
 	check_eq(_sum(theirs), _sum(_work(map, s, d)), "map %d: a guest's picture is the host's" % map)
-	var held: WeakRef = weakref(theirs.plan)
+	var held: WeakRef = _plan_of(theirs)
 	theirs = null
 	check(held.get_ref() == null, "map %d: a picture nobody looks at goes" % map)
 
@@ -279,7 +287,7 @@ func _check_shown(map: int) -> void:
 	await await_frames(3)
 	check(view.delve == delve and DeepWarn.tells, "map %d: kept for the next time" % map)
 	check(delve.plan.dug(at.x, at.y) and delve.at_rest(), "map %d: with the new hole" % map)
-	var fresh: DeepWork = Deep3D.made(delve.data, Deep3D.lair_of(delve.data), Deep3D.relief_of(delve.data), DeepWork.THREADS, true)
+	var fresh: DeepWork = Deep3D.made(delve.data, Deep3D.lair_of(delve.data), BuriedRoom.relics(delve.data), Deep3D.relief_of(delve.data), DeepWork.THREADS, true)
 	check(_sum(fresh) == _sum(delve.work), "map %d: as if built anew" % map)
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
@@ -416,6 +424,41 @@ func _check_over(main: Main, view: View3D) -> void:
 
 
 ## Who comes near a way down finds the dungeon built, with what was dug there since it began; who hurries down waits only for the rest of it.
+## What lies in the buried room (BuriedRoom) shows once the last of its rock is gone, and on its floor nothing else.
+func _check_buried() -> void:
+	var d: WorldData = _dungeon(Config.MAP_DUNGEON, 8)
+	var relics: Dictionary[Vector2i, int] = BuriedRoom.relics(d)
+	if not check(not relics.is_empty(), "setup: this seed has a buried room"):
+		return
+	var work: DeepWork = _work(Config.MAP_DUNGEON, 8, d)
+	var room: Array[Vector2i] = BuriedRoom.cells(BuriedRoom.site(d))
+	var shown: Callable = func() -> Dictionary[Vector2i, int]:
+		var out: Dictionary[Vector2i, int] = {}
+		for c: Vector2i in room:
+			if work.plan.lies(c.x, c.y) >= 0:
+				out[c] = work.plan.lies(c.x, c.y)
+		return out
+	check_eq(shown.call(), {}, "nothing in the rock")
+	var last: Vector2i = relics.keys()[0]
+	for c: Vector2i in room:
+		if c != last:
+			d.set_value(WorldData.Layer.WALL, c, 0)
+	work.begin(work.plan.changed())
+	work.finish()
+	check_eq(shown.call(), {}, "nothing while some of it stands")
+	d.set_value(WorldData.Layer.WALL, last, 0)
+	work.begin(work.plan.changed())
+	work.finish()
+	check_eq(shown.call(), relics, "all of it once it is open")
+	var floor: DeepFloor = DeepFloor.new(work.plan, work.ground)
+	floor.lay(BuriedRoom.site(d))
+	var with: int = floor.bag.at.size()
+	work.plan.relics = {}
+	floor = DeepFloor.new(work.plan, work.ground)
+	floor.lay(BuriedRoom.site(d))
+	check(with > floor.bag.at.size(), "and it is laid out")
+
+
 func _check_ahead() -> void:
 	Village.new_kind = Village.Kind.RIVER
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
@@ -448,7 +491,7 @@ func _check_ahead() -> void:
 	main.travel(Config.MAP_DUNGEON)
 	await await_frames(3)
 	check(view.delve == made and view._delve_kept == null, "that one is shown")
-	var fresh: DeepWork = Deep3D.made(under.data, Deep3D.lair_of(under.data), Deep3D.relief_of(under.data), DeepWork.THREADS, true)
+	var fresh: DeepWork = Deep3D.made(under.data, Deep3D.lair_of(under.data), BuriedRoom.relics(under.data), Deep3D.relief_of(under.data), DeepWork.THREADS, true)
 	check(made.plan.dug(at.x, at.y) and _sum(fresh) == _sum(made.work), "as if built anew, with the hole")
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)

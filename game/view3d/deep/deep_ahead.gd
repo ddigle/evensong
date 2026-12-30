@@ -49,7 +49,7 @@ func _init(d: WorldData) -> void:
 	if DisplayServer.get_name() != "headless":
 		for f: String in _files:
 			ResourceLoader.load_threaded_request(f)
-	_thread.start(Deep3D.made.bind(data, Deep3D.lair_of(d), Deep3D.relief_of(data), THREADS, false))
+	_thread.start(Deep3D.made.bind(data, Deep3D.lair_of(d), BuriedRoom.relics(d), Deep3D.relief_of(data), THREADS, false))
 
 
 ## Once a frame: the picture when it is whole, else null.
