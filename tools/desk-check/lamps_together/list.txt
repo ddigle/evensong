@@ -1,0 +1,2 @@
+script|film.gd|--test-no-spawns --test-no-creatures --tag=oak
+script|film.gd|--map=new --test-no-spawns --test-no-creatures --tag=river

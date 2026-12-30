@@ -1045,6 +1045,7 @@ func _check_enemy_kind_byte() -> void:
 		other.kind = HereticSim.KINDS[(i + 1) % HereticSim.KINDS.size()]
 		other.hp = 1
 		check(not one.same_as(other), "%s: another kind is another record" % one.kind)
+	_check_load(kind_at, marks_at)
 	var knife: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
 	knife.hp = 1
 	var plain: PackedByteArray = NetProtocol.encode_enemies(1, Config.MAP_SURFACE, 0, [knife] as Array[NetProtocol.EnemyState])
@@ -1152,6 +1153,37 @@ func _check_enemy_tricks() -> void:
 		var value: Variant = one.get(field)
 		one.set(field, not value if value is bool else value + 1)
 		check(not one.same_as(NetProtocol.enemy_of(root, 500)), "another %s is another record" % field)
+
+
+## The load of the day is the kind byte's highest bit: a knife's, up and no elite; on any other the batch is refused.
+func _check_load(kind_at: int, marks_at: int) -> void:
+	var h: HereticSim = HereticSim.new()
+	h.make(HereticSim.KNIFE, false)
+	h.hp = 1  # every kind may have it
+	var bare: PackedByteArray = _sent(h)
+	h.laden = true
+	var bytes: PackedByteArray = _sent(h)
+	check_eq([bytes.size(), bytes[kind_at], bytes[marks_at]], [bare.size(), 0x80 | HereticSim.KINDS.find(HereticSim.KNIFE), 0], "his load is bit 7 of the kind's byte, nothing more is sent")
+	var back: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
+	check(back.ok and back.enemies[0].laden and back.enemies[0].kind == HereticSim.KNIFE and back.enemies[0].same_as(NetProtocol.enemy_of(h, 500)), "there and back")
+	check(not back.enemies[0].same_as(NetProtocol.decode_enemies(bare).enemies[0]), "without it it is another record")
+	h.flees = true
+	check_eq(_sent(h)[marks_at], NetProtocol.MARK_TAUNTED, "running with it he has the mark of the taunted")
+	for i: int in 128:
+		var other: PackedByteArray = bytes.duplicate()
+		other[kind_at] = 0x80 | i
+		check(NetProtocol.decode_enemies(other).ok == (i == HereticSim.KINDS.find(HereticSim.KNIFE)), "a load on kind %d" % i)
+		other[kind_at] = i
+		check(NetProtocol.decode_enemies(other).ok == (i < HereticSim.KINDS.size()), "kind %d without one" % i)
+	bytes[marks_at] = NetProtocol.MARK_ELITE
+	check(not NetProtocol.decode_enemies(bytes).ok, "a load on an elite")
+	h.state = HereticSim.State.DEAD
+	h.hp = 0
+	var fell: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(_sent(h))
+	check(fell.ok and not fell.enemies[0].laden and not fell.enemies[0].taunted, "dead he has none, nor the mark")
+	var dead: PackedByteArray = _sent(h)
+	dead[kind_at] = 0x80
+	check(not NetProtocol.decode_enemies(dead).ok, "a load on a dead one")
 
 
 ## Heretic `h` alone in a batch at tick 500.

@@ -2350,7 +2350,9 @@ func step_folk() -> void:
 		folk.rain_at(_rains_today())
 		if visit != null:
 			visit.today = sky_day()
-			visit.lamps_tonight = day_clock.ticks < LampEvening.UNTIL and LampEvening.awaits(world.data, visit.today)
+			visit.lamps_together = not _in_session() and LampEvening.awaits(world.data, visit.today) and LampHelp.comes(world.data, visit.today)
+			# no word of it once they are out themselves
+			visit.lamps_tonight = day_clock.ticks < (LampEvening.FROM if visit.lamps_together else LampEvening.UNTIL) and LampEvening.awaits(world.data, visit.today)
 			visit.stars_tonight = visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
 				and day_clock.ticks < Config.DAY_TICKS
 			visit.deer_tomorrow = DeerHerd.side_of(world.data.world_seed, visit.today + 1) if visit.today >= 0 and DeerHerd.comes_on(visit.today + 1) else -1
@@ -2359,6 +2361,7 @@ func step_folk() -> void:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
 	if visit != null:
 		visit.step()
+	folk.light(lamp_evening.errands)
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	_step_hello(here)
 	_step_table(here)
@@ -2430,6 +2433,7 @@ var _lamps_said: int = -1  # the day he was told on
 func step_lamps() -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	var data: WorldData = land.data if land != null else null
+	lamp_evening.alone = not _in_session()
 	if not net.is_host():  # the session's is stepped there (SessionHost._step_day)
 		var told: int = net.client.lamps_on(sky_day()) if net.role == NetSession.Role.CLIENT and net.client != null else LampEvening.OWN
 		lamp_evening.step(data, sky_day(), day_clock.ticks, told)
@@ -2466,12 +2470,19 @@ func _tell_lamps() -> void:
 	var steps: PackedInt32Array = SfxScene.LAMP_STEPS
 	for i: int in lamp_evening.fresh:
 		Sfx.play(&"lamp_lit", lamp_evening.posts[i].foot, steps[(steps.size() - 1) * lamp_evening.lit() / maxi(lamp_evening.total, 1)])
+		if folk != null and lamp_evening.by.has(i):
+			folk.hop(lamp_evening.by[i])
 	lamp_evening.fresh.clear()
 	if hud != null:
 		hud.recount(&"lamps", NamesKo.lamps(lamp_evening.lit(), lamp_evening.total, false), last, Config.NOTE_GOAL_MS)
 	if last and folk != null:
 		for n: int in VillagerTalk.IDS.size():
 			folk.hop(VillagerTalk.IDS[n], n * 6)
+		if visit != null and not _in_session() and world_progress().tale(LampHelp.KEY) == LampHelp.AFTER:
+			visit.lamps_promised = true
+			var by: StringName = folk.near(player.sim_position, Vector2.ZERO, true, Config.VILLAGER_WELCOME_HELLO_PX)
+			if not by.is_empty():  # else whoever he meets next (Visit.tells_of_promise): most lamps stand far from where they are by then
+				folk.say(by, visit.tells_of_promise())
 
 
 var evening_pot: EveningPot = EveningPot.new()
@@ -2505,6 +2516,8 @@ func _step_hello(here: bool) -> void:
 	var tonight: String = visit.tells_of_stars(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_lamps(id, p)
+	if tonight.is_empty():
+		tonight = visit.tells_of_promise()
 	if tonight.is_empty():
 		tonight = visit.tells_of_new_rare(id, p)
 	if tonight.is_empty():
@@ -2934,7 +2947,7 @@ func _mark_the_day() -> void:
 		if here != null:
 			here.give(a, _day_mark, p)
 			here.take_fallen()  # alone nobody has to be told: he did it himself
-	if a != null and a.hauler != null:
+	if a != null and a.hauler != null and net.role != NetSession.Role.HOST:
 		a.hauler.give(p if net.role == NetSession.Role.OFFLINE else null)
 	if visit == null:
 		return
@@ -4837,8 +4850,12 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		var off: Vector2 = WayMap.middle_of(cell) - player.sim_position
 		n = Procession.compass(off) + NamesKo.COMPASS.size() * roundi(off.length() / Config.TILE)
 	if note in [NetProtocol.Note.HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE]:
-		hud.unsay(NamesKo.HAULER_RUNS)
+		hud.unsay(_hauler_words)
 	var words: String = NamesKo.told(note, n, map, friend)
+	if note == NetProtocol.Note.HAULER_RUNS:
+		if not near:  # a friend found him: which way that is
+			words = NamesKo.HAULER_FAR.format({"at": bag_place(player.sim_position, map, map, cell)})
+		_hauler_words = words
 	if NamesKo.TOLD_WARNS.has(note):
 		hud.warn(words, Config.NOTE_GOAL_MS)
 	else:
@@ -4874,6 +4891,8 @@ var _tomb_sure: int = 0
 var _runner_ours: bool = false
 ## The same of the chapel's prayer; who came near only later is told the rest too.
 var _prayer_ours: bool = false
+## What was said as he who carries the load ran (Hauler): it is not said any longer once that is over.
+var _hauler_words: String = ""
 
 
 ## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each

@@ -28,6 +28,8 @@ var _rains: Array[Vector2i] = []
 var _first: bool = false
 var _player: Vector2 = Vector2.ZERO
 var _waits: int = Config.VILLAGER_WELCOME_LAST
+## Who goes to a lamp this evening (LampHelp).
+var _errands: Array[LampHelp.Errand] = []
 ## What each showed last (null: nothing yet) and the clock then.
 var _last: Array[Villagers.Spot] = []
 var _ticks: int = 0
@@ -68,6 +70,7 @@ func clear() -> void:
 	holds.clear()
 	_hails.clear()
 	_rains = []
+	_errands = []
 	_first = false
 	_waits = Config.VILLAGER_WELCOME_LAST
 
@@ -104,6 +107,13 @@ func rain_at(rains: Array[Vector2i]) -> void:
 		_plan_all()
 
 
+## Who goes to a lamp this evening (LampEvening.errands): asked every tick, new plans only when it changes.
+func light(errands: Array[LampHelp.Errand]) -> void:
+	if errands != _errands:
+		_errands = errands.duplicate()
+		_plan_all()
+
+
 ## Whether today is a new world's first (`on`), whose player came into it at `player` (world px) and is waited for till tick `until` (VillagerHello.waits):
 ## asked every tick, new plans only when it changes.
 func first_day(on: bool, player: Vector2, until: int = Config.VILLAGER_WELCOME_LAST) -> void:
@@ -133,6 +143,9 @@ func _plan_all() -> void:
 			if _first and plans[i].group.is_empty():
 				Villagers.welcome(plans[i], _entries[i], _player, _waits)
 			Villagers.keep_dry(plans[i], _entries[i], _rains, i)
+			for e: LampHelp.Errand in _errands:
+				if e.id == plans[i].id:
+					Villagers.light(plans[i], _entries[i], e)
 			continue
 		var away: Dictionary = Villagers.away_entry(_entries[i], _altar)
 		plans[i] = Villagers.plan(away, _home.position, Config.NET_TICK_RATE, true) if not away.is_empty() else null
@@ -238,7 +251,7 @@ func say(id: StringName, text: String) -> void:
 
 
 ## Who may say hello (VillagerHello) to a player at `player_feet` (world px): the nearest in its reach of those `may` allows that is wholly there, sees him
-## and does not dance, run or have enough of waiting for him; &"" for nobody, and while anybody speaks.
+## and does not dance, run, see to a lamp or have enough of waiting for him; &"" for nobody, and while anybody speaks.
 func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName:
 	var best: StringName = &""
 	var least: float = INF
@@ -250,7 +263,7 @@ func greeter(data: WorldData, player_feet: Vector2, may: Callable) -> StringName
 			continue
 		var s: Villagers.Spot = _last[i]
 		var far: float = v.position.distance_to(player_feet)
-		var free: bool = s != null and s.shown >= 1.0 and not s.dances and s.pace <= 1.0 and not holds[i].tired
+		var free: bool = s != null and s.shown >= 1.0 and not s.dances and not s.busy and s.pace <= 1.0 and not holds[i].tired
 		if far <= minf(least, _hello_px(i)) and free and may.call(v.id) and Combat.ground_clear(data, v.position, player_feet):
 			least = far
 			best = v.id

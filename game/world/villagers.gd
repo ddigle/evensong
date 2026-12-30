@@ -21,6 +21,8 @@ extends RefCounted
 ## world as the day begins, till a while after he has spoken to it (VillagerHello.waits), and walks from there into its day, which is as ever from then on. So that morning alone the
 ## machines of a session may have it at two places: each waits for its own player.
 ##
+## light: an evening on which it goes to one of the village's lamps first (LampHelp) and from there to the altar. Nobody holds it up on that way.
+##
 ## Hold is this machine's own picture on top: a villager its player stands by stops and turns to it. It does so by showing an earlier moment
 ## of the same plan (a lag that grows while it is held and is made up after), so it never leaves its way and never jumps.
 
@@ -51,6 +53,8 @@ class Spot:
 	## In the ring round the altar (Feast), and how high off the ground (px).
 	var dances: bool = false
 	var hop: float = 0.0
+	## On its way to a lamp, or at it (LampHelp).
+	var busy: bool = false
 
 
 ## One stretch of the day: from tick `from` (to the next leg's) along `path` (one point: it stands there).
@@ -67,6 +71,7 @@ class Leg:
 	## Its part in the dance: how fast it goes beside a walk.
 	var dances: bool = false
 	var pace: float = 1.0
+	var busy: bool = false
 
 	func length() -> float:
 		return marks[marks.size() - 1]
@@ -100,6 +105,7 @@ class Plan:
 		var leg: Leg = legs[lo]
 		var s: Spot = Spot.new()
 		s.outdoors = leg.outdoors
+		s.busy = leg.busy
 		var done: int = t - leg.from
 		var gone: float = done * speed * leg.pace
 		if leg.path.size() > 1 and gone < leg.length():
@@ -295,6 +301,34 @@ static func welcome(p: Plan, entry: Dictionary, player: Vector2, until: int) -> 
 	_back_into(p, legs, _ground(entry), at, 0, until)
 
 
+## Puts errand `e` (LampHelp) into `p`, the plan of `entry`: from where it is then to the lamp, there till the lamp has burnt a while, and on into its evening.
+## Fills in when it is there, and returns the tick it stands in its evening's place again.
+static func light(p: Plan, entry: Dictionary, e: LampHelp.Errand) -> int:
+	var points: PackedVector2Array = path(e.cells)
+	points[0] = p.at(e.from).pos
+	var way: Leg = _along(points)
+	e.there = e.from + _ticks(way, p.speed)
+	e.at = e.there + LampHelp.REACHES_UP
+	e.until = e.at + LampHelp.LOOKS_AT_IT
+	var legs: Array[Leg] = p.legs
+	p.legs = legs.filter(func(l: Leg) -> bool: return l.from < e.from)
+	if way.length() > 0.0:
+		_go(p, e.from, way)
+		p.legs[p.legs.size() - 1].busy = true
+	var at: Vector2 = points[points.size() - 1]
+	_stand(p, e.there, at, RigData.facing_toward(at, e.foot), false)
+	p.legs[p.legs.size() - 1].busy = true
+	var ground: Dictionary[Vector2i, bool] = _ground(entry)
+	for c: Vector2i in e.cells:
+		ground[c] = true
+	var many: int = p.legs.size()
+	_back_into(p, legs, ground, at, e.from, e.until)
+	for i: int in range(many, p.legs.size()):
+		if p.legs[i].path.size() == 1:
+			return p.legs[i].from
+	return DayClock.cycle()
+
+
 ## The cells the one of `entry` knows its way on.
 static func _ground(entry: Dictionary) -> Dictionary[Vector2i, bool]:
 	var ground: Dictionary[Vector2i, bool] = {_cell(entry["door"]): true}
@@ -468,6 +502,10 @@ class Hold:
 		var due: Spot = p.at(ticks)
 		if due.walking and due.pace > 1.0 and not due.dances:
 			tired = true  # the rain has come: it runs, and is not held on the way, nor for what it is behind
+		if due.busy:
+			tired = true  # nor on its way to a lamp, which burns when its plan says: it makes haste, and is there by then
+			lag = maxi(lag - 2 * maxi(moved, 0), 0) if due.walking else 0
+			s = p.at(ticks - lag)
 		if by and not tired:
 			if s.walking:
 				lag += maxi(moved, 0)

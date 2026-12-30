@@ -174,7 +174,7 @@ void fragment() {
 		float edge = smoothstep(0.30, 0.92, dot(normalize(ball - INV_VIEW_MATRIX[2].xyz * 0.45), town_sun)) * smoothstep(0.35, 0.85, t.r) * mix(0.25, 1.0, cu.w);
 		edge *= smoothstep(0.15 + 0.35 * lobed * (1.0 - evening), 0.45 + 0.40 * lobed * (1.0 - evening), lit);    // yellow light on a leaf in the hollow made it olive brown
 		edge *= mix(1.0, smoothstep(mix(0.25, -0.35, lobed), mix(0.65, 0.95, lobed), high) * mix(1.7, mix(4.2, 2.1, lobed), green), night);    // by moonlight only the topmost leaves
-		EMISSION += mix(ramp(0.95, row), vec3(0.50, 0.42, 0.08), 0.45 * green) * rim * edge * mix(vec3(0.55, 0.50, 0.55), vec3(1.0), green);
+		EMISSION += mix(ramp(0.95, row), mix(vec3(0.50, 0.42, 0.08), vec3(0.20, 0.62, 0.62), night), 0.45 * green) * rim * edge * mix(vec3(0.55, 0.50, 0.55), vec3(1.0), green);
 		EMISSION *= mass_c;
 		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(ball + vec3(0.0, 1.2, 0.0)), 0.0)).xyz);
 		LIGHT_VERTEX = (VIEW_MATRIX * vec4(wp + ball * push, 1.0)).xyz;
