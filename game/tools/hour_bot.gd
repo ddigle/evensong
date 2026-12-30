@@ -6,7 +6,9 @@ extends "res://tools/fight_bot.gd"
 ## Its lines end with the wear of his weapon (a point a swing or a skill of it, hit or miss) and of each piece he wears (a point a hit), without what a fall costs, how many fell,
 ## how many of those were elites and how many of them left iron, how often he fell and what he drank (no more than his potions a life: what he lost, `taken`, is the cost of a foe), and
 ## what the deeds of his class's page of the collection came to (deeds=row:count of it, @ the second it was full, where the count ends). --taunts: a paladin
-## taunts whenever he can and somebody is near (left to himself he never does, alone). --no-pack: the second dungeon without its roaming pack (packs= how many came).
+## taunts whenever he can and somebody is near (left to himself he never does, alone). --no-pack: the second dungeon without its roaming pack (packs= how many
+## came): others take its places, so the difference is that between the pack and them. Not an hour's: a full deed's count (its second is the number), and the
+## herbalist's throws and poisoned, which end with the bottles brought (--poison; a fall fills the healing ones only): count those by the bottle.
 
 const PLACES: Dictionary[String, int] = {"dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "night": Config.MAP_SURFACE}
 const WAY_FAR: int = 20000  # the largest map is 12,288 tiles: short of them he finds no way from end to end, and stands there
