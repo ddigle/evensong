@@ -65,6 +65,9 @@ func _check_names() -> void:
 			v.turn(silver, class_id)
 			seen.append(v.goes_by(silver, class_id))
 		check_eq(seen, [FEW, L, A] as Array[StringName], "turned on the silver one: each has its turn")
+		v.names.assign([FEW, L, A])
+		v.turn(iron, class_id)
+		check_eq([v.goes_by(iron, class_id), v.names], [L, [FEW, A, L] as Array[StringName]], "%s: a vow's name in front is not the iron one's to turn" % class_id)
 		check(v.goes_by(&"planks", class_id).is_empty() and v.goes_by(Combat.class_weapon(class_id), class_id).is_empty(), "nothing else goes by one")
 	ItemDB.set_trial(false)
 	check(not Vow.is_iron(&"sword_t1", "archer"), "not another class's")
@@ -95,6 +98,7 @@ func _check_words() -> void:
 		var silver: StringName = Vow.silver(class_id)
 		var p: Player = Player.new()
 		p.setup(WorldData.new(), class_id, Vector2.ZERO)
+		p.third_on = true  # the longest its card gets
 		var row: WornPanel = WornPanel.new()
 		row.visible = true
 		row._who = p
@@ -213,6 +217,13 @@ func _check_dungeon() -> void:
 	main._physics_process(TICK)
 	check(main.vow.names.is_empty(), "who shut them out has beaten nobody")
 	a.ambush.shut_out = 0
+	# What the arena has only from later on had not been at nought before: nothing was done.
+	var chapel: Chapel = a.chapel
+	a.chapel = null
+	main._physics_process(TICK)
+	a.chapel = chapel
+	main._physics_process(TICK)
+	check(main.vow.names.is_empty(), "a chapel come to be known is none broken off")
 
 	# The chapel: prayed to the end it is nothing; the priest dead before that it is.
 	a.heretics.clear()
@@ -303,6 +314,12 @@ func _check_surface() -> void:
 	main._physics_process(TICK)
 	check(main.vow.names.is_empty() and a.procession.beaten == 0, "their night over: nothing")
 	a.heretics.clear()
+	_go(main, "procession", &"sword_t1")
+	main._physics_process(TICK)
+	a.heretics.clear()
+	main._physics_process(TICK)
+	main._physics_process(TICK)
+	check(a.procession.priest == null and a.procession.beaten == 0 and main.vow.names.is_empty(), "the priest gone from the map alive: nothing")
 	_go(main, "procession", &"sword_t1")
 	main._physics_process(TICK)
 	var priest: HereticSim = a.procession.priest
