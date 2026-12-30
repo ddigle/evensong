@@ -858,8 +858,10 @@ func _check_reset() -> void:
 	check(a.boss.sim.awake(), "awake")
 	a.boss.hit(a.boss.sim.hp_max / 2 + 10, p.get_instance_id())
 	check_eq(a.heretics.size(), 2, "phase 2's heretics")
+	d.collection = Collection.new()
 	for i: int in BossFight.Pillar.hits_per_state() * 3:
 		a.boss.blow(0, p.get_instance_id(), true)
+	check_eq(d.collection.progress_of(&"miner_pillar"), 1, "counted for the miner's page")
 	run_world(a, party, roundi(Config.BOSS_PILLARS["telegraph_ticks"]) + 1)
 	check(a.boss.pillars[0].fallen, "a pillar broke")
 	check(not d.blockers.has(pillars[0]), "its rubble does not block")

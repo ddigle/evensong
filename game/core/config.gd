@@ -1581,7 +1581,8 @@ const STACK_SNARE: int = 20
 ## item for the first time; "kills" = `count` creatures of any kind killed, by anyone (a capture is no kill); "deed" = `count` times what players of
 ## the row's class did (Collection.did: `what`). `page`: whose page it is on ("": everybody's) and `tier`: the altar's tier it is meant for
 ## (docs/design/life.md 1 and 3). `pic`: the item's or the skill's icon it shows (else that of `what`). `left`: what the world may run out of
-## (Collection.settle: a world with none left has the row, whatever was counted).
+## (Collection.settle: a world with none left has the row, whatever was counted). `at`: the only map where it is counted; it lies behind the altar's
+## tier `tier` - 1 (Collection.shut). Each class has one such of its second tier's two, a trip or two long: the fifth row lights its benefit.
 ## The rows' numbers are what files and messages hold: new ones go at the end.
 const COLLECTION_ENTRIES: Array = [
 	{"id": &"hunt_hare", "page": "", "tier": 1, "unit": "creature", "how": "hunt", "what": &"hare", "count": 1},
@@ -1614,6 +1615,18 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"star_found", "page": "", "tier": 1, "unit": "resource", "how": "deed", "what": &"star", "count": 1, "pic": &"crystal_fire"},
 	{"id": &"dishes_made", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"cook", "count": 3, "pic": &"mushroom_soup"},
 	{"id": &"called_down", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"called", "count": 1, "pic": BOSS_RELIC},
+	{"id": &"paladin_cleanse", "page": "paladin", "tier": 2, "unit": "achievement", "how": "deed", "what": &"cleanse", "count": 12, "pic": &"guardian_oath",
+		"left": &"corruption"},
+	{"id": &"paladin_corrupted", "page": "paladin", "tier": 2, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3, "pic": &"judgement",
+		"at": MAP_DUNGEON2},
+	{"id": &"miner_pillar", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"pillar", "count": 3, "pic": &"rockfall"},
+	{"id": &"miner_root", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"root", "count": 10, "pic": &"upheaval", "at": MAP_DUNGEON2},
+	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 15, "pic": &"evening_bell"},
+	{"id": &"cleric_deep_heal", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"heal", "count": 500, "pic": &"blessing",
+		"at": MAP_DUNGEON2},
+	{"id": &"herbalist_reap", "page": "herbalist", "tier": 2, "unit": "resource", "how": "deed", "what": &"reap", "count": 40, "pic": &"seed_healing"},
+	{"id": &"herbalist_poison", "page": "herbalist", "tier": 2, "unit": "achievement", "how": "deed", "what": &"venom", "count": 10, "pic": &"potion_poison",
+		"at": MAP_DUNGEON2},
 ]
 ## Rows of a class that is only being tried (the thief, --test-thief): "deed" rows like the table's, numbered from Collection.TEST_ROWS_AT on, so
 ## that they never take a number of the table's. They count for no benefit. PROVISIONAL (○ docs/design/combat.md "시프"): his first three.
