@@ -3280,7 +3280,11 @@ func _flock_words(day: int) -> String:
 	var cells: Array[Vector2i] = NoonFlock.there(world.data, day)
 	if cells.is_empty() or Morning.middle_px(cells[0]).distance_to(player.sim_position) <= DEER_SEEN_PX:
 		return ""
-	return NamesKo.flock_down(Morning.middle_px(cells[0]) - player.sim_position)
+	var has: Callable = func(kin: StringName) -> bool:
+		return cells.any(func(c: Vector2i) -> bool: return WildGrowth.family(WorldItems.gatherable_at(world.data, c)) == kin)
+	var herbs: bool = has.call(&"wild")
+	var mushrooms: bool = has.call(&"mushroom")
+	return NamesKo.flock_down(Morning.middle_px(cells[0]) - player.sim_position, herbs, mushrooms)
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
