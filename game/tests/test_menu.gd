@@ -237,7 +237,7 @@ func _check_settings() -> void:
 	_click(panel.find_child("Close", true, false) as Control)
 	check(panel._waiting.is_empty() and closes[0] == 1, "a click on 닫기 while picking: no pick, the panel closes")
 	check(GameSettings.label(back.event_for(&"move_up")) == "W" and GameSettings.label(back.event_for(&"use_item")) == "좌클릭",
-		"and 위로 keeps W, 쓰기·공격 its left click")
+		"and 위로 keeps W, 공격·사용 its left click")
 	panel._pick(&"move_up")
 	_click(panel._rows[&"move_up"])
 	check(panel._waiting.is_empty() and GameSettings.label(back.event_for(&"move_up")) == "좌클릭",
@@ -327,9 +327,9 @@ func _check_settings() -> void:
 	DirAccess.remove_absolute(path + ".odd")
 	check(panel._aim.find_valid_focus_neighbor(SIDE_BOTTOM) == panel._list and panel._list.find_valid_focus_neighbor(SIDE_TOP) == panel._aim, "and on, and back")
 	# docs/design/combat.md "겨누어 보기": a skill goes at the press till the player picks the other.
-	check(panel._aim.text == "끔" and not SkillAim.on and not GameSettings.load_from(path).aim_skills, "no pick: a skill goes at the press")
+	check(panel._aim.text == "누르자마자" and not SkillAim.on and not GameSettings.load_from(path).aim_skills, "no pick: a skill goes at the press")
 	(panel.find_child("Aim", true, false) as Button).pressed.emit()
-	check(panel._aim.text == "켬" and SkillAim.on and GameSettings.load_from(path).aim_skills, "a press: aimed while the key is down, at once and written")
+	check(panel._aim.text == "겨누다 뗄 때" and SkillAim.on and GameSettings.load_from(path).aim_skills, "a press: aimed while the key is down, at once and written")
 	(panel.find_child("Aim", true, false) as Button).pressed.emit()
 	check(not SkillAim.on and not GameSettings.load_from(path).aim_skills, "again: as it was")
 	for said: Variant in ["yes", 1, "TRUE", "", true] as Array[Variant]:

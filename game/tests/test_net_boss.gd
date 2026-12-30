@@ -737,6 +737,16 @@ func _check_rest_is_quiet() -> void:
 	check(mf.sim.state == BossSim.State.SLEEP and mf.sim.pos == f.sim.home and mf.room.room == f.room.room, "rest: asleep at home in the room")
 	check(looks(mf) == "0".repeat(f.pillars.size()) and c.dungeon.data.blockers == r.dungeon.data.blockers,
 		"rest: the pillars whole, blocking as the host's (%s)" % looks(mf))
+	# In its room, past where one wakes it: it sleeps on, on every machine. The host goes up to it: it is up for him who stays where he was too.
+	hm(r, c).player.teleport(f.sim.home + Vector2(-f.wakes_within - 8, 0))
+	_tick(r, 30)
+	check(f.room.holds(hm(r, c).player.sim_position) and f.sim.state == BossSim.State.SLEEP and _mirror(r, c).sim.state == BossSim.State.SLEEP,
+		"rest: the client in its room, it sleeps on")
+	f.frozen = true
+	r.s.local.player.teleport(f.sim.home + Vector2(f.wakes_within - 4, 0))
+	_tick(r, 6)
+	check(f.sim.awake() and f.sim.woke_with == 2, "rest: the host near it: up, for the two of them")
+	check(_mirror(r, c).sim.awake(), "rest: up on the client's machine as well (%s)" % BossSim.STATE_NAMES[_mirror(r, c).sim.state])
 	_free_rig(r)
 
 
