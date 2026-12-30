@@ -201,7 +201,8 @@ var tier_changes: int = 0
 var hour: NetProtocol.WorldState = null
 ## The hour message whose day's cells are in the progress (_run_day; null: none yet).
 var _day_from: NetProtocol.WorldState = null
-## How much came up wild on the surface since Main last looked (Morning.look), by family: only a morning's edits put any there.
+## How much came up wild on the surface since Main last looked (Morning.look), by family, the healing herbs by the first dungeon's entrance apart
+## (Morning.BY_ENTRANCE): only a morning's edits put any there.
 var sprung: Dictionary[StringName, int] = {}
 ## The hour message the clock last ran from (null: none yet) and the clock it showed then (unwrapped: _run_clock's hold).
 var _clock_hour: NetProtocol.WorldState = null
@@ -212,6 +213,7 @@ var crept: Array[Vector2i] = []
 var crept_tiles: int = 0
 ## 2-4a: the surface's seed-made ash zones (SurfaceGen.ash_zones_of: each surface the host sends is asked for them; made once a session).
 var _ash_centres: Array[Vector3i] = []
+var _ash_first: Dictionary[Vector2i, bool] = {}
 ## 2-4a: the small shrines' HP when the host was lost (NetCombat.ash_hp: Main._go_offline_combat plays on with them).
 var ash_hp: Dictionary[Vector2i, int] = {}
 ## M13 review (begin_leave): leaving (a LEAVE request queued or sent), its frame's seq (0 = not numbered yet), ticks since it began, and
@@ -220,8 +222,8 @@ var leaving: bool = false
 var leave_seq: int = 0
 var leave_ticks: int = 0
 var leave_end: String = ""
-## The SWAP and STOW requests sent and the tick each went, until the host's inventory message that acknowledges it comes (done or refused, there is
-## one: SessionHost._swap, _stow, _refuse_op) or Config.NET_SWAP_WAIT_TICKS passed (its frame was lost for good).
+## The SWAP, STOW and SUIT requests sent and the tick each went, until the host's inventory message that acknowledges it comes (done or refused, there is
+## one: SessionHost._swap, _stow, _suit, _refuse_op) or Config.NET_SWAP_WAIT_TICKS passed (its frame was lost for good).
 var swaps: Dictionary[NetProtocol.InputFrame, int] = {}
 
 var _last_state_tick: int = -1
@@ -345,6 +347,8 @@ func on_welcome(payload: PackedByteArray) -> void:
 	s.generator_hash = made.content_hash()
 	_ash_centres = made.ash_centres  # 2-4a
 	data.ash_centres = _ash_centres
+	_ash_first = made.ash_first
+	data.ash_first = _ash_first
 	host_generator_hash = w.generator_md5.hex_encode()
 	generator_match = s.generator_hash == host_generator_hash
 	QuietRooms.marks(data.world_seed, DungeonSet.under(data).sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)  # now, unseen: a moment's work (DayMark.asked)
@@ -450,6 +454,7 @@ func on_map_entry(payload: PackedByteArray) -> void:
 	if e.map == Config.MAP_SURFACE:
 		w.show_rare_zone()
 		data.ash_centres = _ash_centres  # 2-4a
+		data.ash_first = _ash_first
 		if w.lighting != null:
 			w.lighting.daylight_shown = -1.0  # its torches are new ones: shown the hour again (Main._show_daylight)
 	s.edit_logs.erase(old)
@@ -674,6 +679,8 @@ func on_edit(payload: PackedByteArray) -> void:
 		if map == Config.MAP_SURFACE and edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.VEGETATION \
 				and not WorldItems.gatherable_for(edit.value).is_empty():
 			var kin: StringName = WildGrowth.family(WorldItems.gatherable_for(edit.value))
+			if WildGrowth.is_by_entrance(w.data, edit.cell, edit.value):
+				kin = Morning.BY_ENTRANCE
 			sprung[kin] = sprung.get(kin, 0) + 1
 		if creeps:
 			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)
@@ -761,6 +768,11 @@ func pilgrim_from(p_day: int) -> int:
 	return hour.set_out if hour != null and hour.day == p_day else 0
 
 
+## The evening of lamps of day `p_day` as the host told of it (0: none; LampEvening.word).
+func lamps_on(p_day: int) -> int:
+	return hour.lamps if hour != null and hour.day == p_day else 0
+
+
 ## The day it is at the host's tick `now` when message `told` said the hour at its own tick (a clock that stands still brings none).
 static func day_at(told: NetProtocol.WorldState, now: int) -> int:
 	var gone: int = 0 if told.pinned else now - told.tick
@@ -831,7 +843,7 @@ func _count_bottles(had: Dictionary[StringName, int]) -> void:
 			s.local.player.bottles_used += 1
 
 
-## Whether SWAP or STOW request `f` was sent and is not answered yet (NetSession.swap_waits).
+## Whether SWAP, STOW or SUIT request `f` was sent and is not answered yet (NetSession.swap_waits).
 func swap_waits(f: NetProtocol.InputFrame) -> bool:
 	for asked: NetProtocol.InputFrame in swaps:
 		if asked.same_request(f) and s.tick - swaps[asked] < Config.NET_SWAP_WAIT_TICKS:
@@ -1001,7 +1013,7 @@ func tick(action: NetBot.Action) -> void:
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
-	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW]:
+	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT]:
 		swaps[frame] = s.tick
 	_show_predicted(true)
 	_feel_dust(me, f)
@@ -1077,6 +1089,7 @@ func _combat_on(map: int, w: GameWorld) -> void:
 	if combat == null:
 		combat = NetCombat.new()
 	combat.reset(map, w.data)
+	Feel.guess = combat.struck_from
 	_keep_calls()  # format-29
 	combat.local_slot = s.local.slot if s.local != null else -1
 	if combat_view != null and is_instance_valid(combat_view):
@@ -1100,6 +1113,7 @@ func drop_combat() -> void:
 		combat.clear_pools()  # 2-4a: the pools went with them, and the shrines stand as they were
 		ash_hp = combat.ash_hp
 	combat = null
+	Feel.guess = Callable()
 
 
 ## IMPL: the tick the combat was last drawn at, and the most ticks one drawing counts after a long stall.
@@ -1302,6 +1316,10 @@ func _keep_tales(c: NetProtocol.WorldState) -> void:
 			progress.tales[VillagerTalk.IDS[i]] = c.tale_at(i)
 		else:
 			progress.tales.erase(VillagerTalk.IDS[i])
+	if c.hare:
+		progress.tales[LostHare.KEY] = 1
+	else:
+		progress.tales.erase(LostHare.KEY)
 
 
 ## format-29: the mirror fight of the map this client is on was called back or not as the host's last world message says (`hour`). After a

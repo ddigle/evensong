@@ -8,7 +8,8 @@ extends Node2D
 ##
 ## Mouse: a click on a chest slot asks to take that stack (take_requested), a click on an inventory slot (the HUD's grid,
 ## Hud.slot_origin) asks to store it (store_requested); Main moves it (Storage.take / store: as much as fits). Keys (Main):
-## Tab, Esc or F close it; the put-down key stows the bag's materials beside their like (Main.chest_stow).
+## Tab, Esc or F close it; the put-down key stows the bag's materials beside their like (Main.chest_stow). While the set of gear the player last
+## put into this chest lies in it (Suit), a line under the header shows it, with the key that changes into it (Main.chest_suit).
 
 ## R83 (together-8): `half` = a Shift-click, half the stack.
 signal store_requested(slot: int, half: bool)
@@ -32,6 +33,14 @@ var needs: Callable
 ## The chest's footprint and map (Main closes the panel when it is gone or out of reach: Storage.still_at).
 var rect: Rect2i = Rect2i()
 var map: int = Config.MAP_SURFACE
+## The world the chest is in, as the character's file names it (Main._vow_world).
+var world: String = ""
+## The player's other set, wherever it lies (CharacterSave.Sheet.suit).
+var suit: Suit = Suit.new()
+## What the line shows while a session's host is asked for the change (Main.chest_suit): the slots and the bag change a frame or two apart, and the line would jump.
+var suit_asked: Dictionary[int, ItemStack] = {}
+## A plain set is wanted for a vow (Main._plain_wanted): the line says so of one with nothing better than iron in it.
+var plain_wanted: bool = false
 ## The items that are to stay in the bag when it does (Storage.stow), by name, in the order they were marked: every stack of them, whatever slot
 ## it lies in. The character's (CharacterSave.Sheet.stays), names of a later build's items among them.
 var stays: Array[StringName] = []
@@ -61,6 +70,48 @@ func close() -> void:
 	rect = Rect2i()
 
 
+## The pieces of the player's other set that lie in this chest, by place (Suit); none: no line. Nor with a controller whose button for it does something else.
+func suit_pieces() -> Dictionary[int, ItemStack]:
+	if not suit_asked.is_empty():
+		return suit_asked
+	if chest == null or not suit.is_at(world, map, rect.position) or Pad.on and not Pad.can_suit():
+		return {}
+	return suit.pieces(chest)
+
+
+## The px that line takes under the header: the slots stay where they are, the window is taller by it.
+func suit_height() -> int:
+	if suit_pieces().is_empty():
+		return 0
+	return Hud.SLOT + 3 + (UiText.LINE if suit_plain() else 0)
+
+
+## Whether the set in the chest is the one for the vow that wants plain gear: a weapon and a coat at least, for a lone iron hat is no set to fight in.
+func suit_plain() -> bool:
+	if not plain_wanted:
+		return false
+	var there: Dictionary[int, ItemStack] = suit_pieces()
+	return there.has(Suit.WEAPON) and there.has(Gear.PART_TOP + 1) and there.values().all(func(s: ItemStack) -> bool: return Gear.tier(s.id) < 2)
+
+
+## What the line says of how worn the set is ("": nothing to say): at its last quarter or broken, as the bag's blink has it.
+func suit_wear() -> String:
+	var out: String = ""
+	for s: ItemStack in suit_pieces().values():
+		if s.broken():
+			return NamesKo.SUIT_BROKEN
+		if Hud.low(s):
+			out = NamesKo.SUIT_LOW
+	return out
+
+
+## The key and what it does, in fewer words where the line has no room for more.
+func suit_told() -> String:
+	var n: int = suit_pieces().size()
+	var room: int = panel_rect().size.x - 2 * PAD - n * (Hud.SLOT + 1) - 4 - (UiText.width(suit_wear()) + 6 if not suit_wear().is_empty() else 0)
+	return NamesKo.hint("suit") if UiText.width(NamesKo.hint("suit")) <= room else NamesKo.hint("suit_short")
+
+
 ## Columns per row (the hotbar's width).
 func columns() -> int:
 	return inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
@@ -75,7 +126,7 @@ func panel_rect_for(view: Vector2i) -> Rect2i:
 	var inv_size: int = inventory.size() if inventory != null else Config.INVENTORY_SLOTS
 	var top_inv: Vector2i = Hud.slot_origin(inv_size - 1, cols, view)
 	var w: int = cols * Hud.SLOT + (cols - 1) * Hud.GAP + 2 * PAD
-	var h: int = PAD + HEADER + rows * Hud.SLOT + (rows - 1) * Hud.GAP + PAD
+	var h: int = PAD + HEADER + suit_height() + rows * Hud.SLOT + (rows - 1) * Hud.GAP + PAD
 	var left: int = Hud.slot_origin(0, cols, view).x - PAD
 	return Rect2i(left, top_inv.y - GAP_ABOVE - h, w, h)
 
@@ -88,7 +139,7 @@ func panel_rect() -> Rect2i:
 func slot_origin(i: int) -> Vector2i:
 	var p: Rect2i = panel_rect()
 	var cols: int = columns()
-	return p.position + Vector2i(PAD + (i % cols) * (Hud.SLOT + Hud.GAP), PAD + HEADER + (i / cols) * (Hud.SLOT + Hud.GAP))
+	return p.position + Vector2i(PAD + (i % cols) * (Hud.SLOT + Hud.GAP), PAD + HEADER + suit_height() + (i / cols) * (Hud.SLOT + Hud.GAP))
 
 
 ## 2-3: how many of its slots hold something.
@@ -210,6 +261,7 @@ func _draw() -> void:
 	UiText.draw(self, text_at + Vector2i(UiText.width(TITLE) + 6, 0), told(), UiText.DIM)
 	UiText.draw(self, Vector2i(p.end.x - PAD - 2, text_at.y), "%d/%d" % [taken(), chest.slots.size()], UiText.INK, 2)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
+	_draw_suit(p.position + Vector2i(PAD, PAD + HEADER))
 	var marked: Array[int] = needed()
 	for i: int in chest.slots.size():
 		_slot(slot_origin(i), chest.slots[i])
@@ -217,6 +269,23 @@ func _draw() -> void:
 			ShopPanel.draw_better(self, slot_origin(i))
 		if marked.has(i):
 			Hud.draw_needed(self, slot_origin(i))
+
+
+## The line of the other set from `at` on: the key, how worn it is, the pieces at the right end as they lie in their slots.
+func _draw_suit(at: Vector2i) -> void:
+	var there: Array[ItemStack] = []
+	there.assign(suit_pieces().values())
+	if there.is_empty():
+		return
+	var w: int = panel_rect().size.x - 2 * PAD
+	UiText.draw(self, at + Vector2i(2, 3), suit_told(), UiText.GOLD)
+	if not suit_wear().is_empty():
+		UiText.draw(self, at + Vector2i(2 + UiText.width(suit_told()) + 6, 3), suit_wear(), InfoCard.BAD)
+	for i: int in there.size():
+		_slot(at + Vector2i(w - (there.size() - i) * (Hud.SLOT + 1) + 1, 0), there[i])
+	if suit_plain():
+		UiText.draw(self, at + Vector2i(2, Hud.SLOT + 1), NamesKo.SUIT_PLAIN, UiText.DIM)
+	draw_rect(Rect2(at.x, at.y + suit_height() - 2, w, 1), Hud.SELECT_INNER)
 
 
 ## Whether chest slot `i` has gear better than the player's own (the merchant's green arrow, ShopPanel.better's rule).

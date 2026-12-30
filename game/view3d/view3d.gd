@@ -15,6 +15,10 @@ extends Node3D
 
 ## PROVISIONAL (the trial the user approved, prototypes/hd2d-spike on feat/hd2d-spike): the lights and the air by the hour.
 const LOOK_UP_PX: float = 8.0
+## IMPL: so far before a lamp's middle its halo hangs, that its own case does not hide it (units).
+const HALO_BEFORE: float = 0.6
+## How far the ring of one of the village's lamps runs that was lit by hand (px; by eye).
+const LAMP_WAVE: float = 40.0
 const LAMP_UP_PX: float = 14.0
 const LAMP_GAIN: float = 2.6
 const LAMP_COLOUR: Color = Color(1.0, 0.72, 0.4)
@@ -165,6 +169,7 @@ var relics: Relics3D  # null on the surface, and where `delve` is not
 var drips: Drips3D  # null on the surface and with `delve`
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
+var shower: Array[Star3D] = []  # on the night many fall (StarShower)
 var road: Road3D  # as well
 var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
@@ -475,7 +480,7 @@ func _start() -> void:
 	cam.make_current()
 	hold_sharp()  # the 3D picture at the window's own size, the HUD as before; first, for the lens measures it
 	_lens_layer = CanvasLayer.new()
-	_lens_layer.layer = -1  # over the 3D picture, under the HUD
+	_lens_layer.layer = -2  # over the 3D picture, under what is said and the HUD
 	add_child(_lens_layer)
 	lens = Lens3D.new()
 	_lens_layer.add_child(lens)
@@ -489,6 +494,11 @@ func _start() -> void:
 	_lens_layer.add_child(_dusk)
 	if town != null:
 		town.finish(_lens_layer, env)
+	cards.speech = CanvasLayer.new()
+	cards.speech.layer = -1
+	cards.voice = Node2D.new()
+	cards.speech.add_child(cards.voice)
+	add_child(cards.speech)
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	_off = Vector2.INF
@@ -683,6 +693,7 @@ func _stop(for_good: bool = false) -> void:
 	decor = null
 	weather = null
 	star = null
+	shower.clear()
 	feast = null
 	wild = null
 	town = null
@@ -1277,6 +1288,12 @@ func _follow(delta: float) -> void:
 	cards.eye = foot + Vector3(0, _high + up.y, up.z) + look.back() * dist
 	if look.share > 0.0:
 		_stand_over(look, view_px.y)
+	cards.window = get_viewport().get_visible_rect().size
+	cards.screen = Lens3D.picture_px(get_viewport()).y / cards.window.y
+	cards.said = 1.0 if look.share == 0.0 else look.letter(cards.window.y * cards.screen) / cards.screen
+	cards.speech.scale = Vector2.ONE / cards.screen
+	cards.voice.scale = Vector2.ONE * cards.said * cards.screen
+	cards.speech.visible = not _dusk.visible
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
@@ -1312,6 +1329,7 @@ func _follow(delta: float) -> void:
 	if delve != null:
 		DeepLook.depth_into(env, cam, dist)
 	if town != null:
+		town.show_lamps(main.lamp_evening.bright())
 		town.follow(delta)
 		town.depth_into(env, cam, dist, _mist)
 		town.seen_from(foot, delta)
@@ -1327,8 +1345,17 @@ func _follow(delta: float) -> void:
 		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta, look.corners(view_px))
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
+		_follow_shower(middle, view_px)
 	if road != null:
-		road.follow(main.road_wanted)
+		road.follow(main.road_wanted + main.lamps_out)
+		for foot_px: Vector2 in main.lamp_evening.waves:
+			rite.wave(foot_px, LAMP_WAVE, 1.0, Road3D.HUE, 0.0)
+		main.lamp_evening.waves.clear()
+		var lamps: Array[PointLight2D] = world.village.lamps()  # none in the river village: Town3D has its own
+		for i: int in mini(lamps.size(), main.lamp_evening.posts.size()):
+			var head: Vector3 = solids.lifts.get(lamps[i], Vector3.ZERO)
+			road.halo(i, head + (cam.position - head).normalized() * HALO_BEFORE,
+				0.0 if main.lamp_evening.out.has(i) or not lamps[i].visible else 1.0 - smoothstep(Road3D.HALO_TILL, 1.0, _hour))
 	if feast != null:
 		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta, main.along.rounds)
 	if weather != null:
@@ -1476,6 +1503,21 @@ func _mark_lamps() -> void:
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = _mark_color(look)
 	for i: int in range(n, _marks.size()):
 		_marks[i].visible = false
+
+
+## The many stars of one night (Main.shower), each by its own Star3D: the first sets out in the picture.
+func _follow_shower(me: Vector2, view_px: Vector2) -> void:
+	var stars: Array[FallingStar] = main.shower.stars
+	while shower.size() > stars.size():
+		shower[-1].queue_free()
+		shower.pop_back()
+	while shower.size() < stars.size():
+		var s: Star3D = Star3D.new()
+		add_child(s)
+		s.setup(ground, rite)
+		shower.append(s)
+	for i: int in stars.size():
+		shower[i].follow(world.data, stars[i], main.day_clock.ticks, me, view_px if i == 0 else Vector2.ZERO)
 
 
 ## Every player's card takes no more than HERO_MOST of what the lamps give (what stands or hangs there, the way in, the altar, his own light), but all of
@@ -1793,19 +1835,8 @@ func _stand_over(look: MapCam, high: float) -> void:
 		_over.material_override = _over_far if blurred else _over_plain
 
 
-## What the window shows of the upper picture (Flat3D.ABOVE: names, speech), in px. An old map's lies flat at the player's height: as wide as at its row
-## `row`, for the camera sees less across the nearer it looks.
-func seen_px(row: float) -> Rect2:
-	if cards.letter > 0.0:
-		return Rect2(cards.paper.position, cards.paper.size / cards.letter)
-	var s: Vector2 = get_viewport().get_visible_rect().size
-	var edge: Array[Vector2] = []
-	for at: Vector2 in [Vector2.ZERO, Vector2(0.0, s.y), Vector2(s.x, 0.0), s] as Array[Vector2]:
-		var dir: Vector3 = cam.project_ray_normal(at) if cam != null and cam.is_inside_tree() else Vector3.ZERO
-		if dir.y >= -0.01:
-			return Rect2(flat.above_corner, Vector2(flat.size))
-		var from: Vector3 = _eye(at)
-		edge.append(cards.written(from + dir * (from.y - cards.floor_at) / -dir.y))
-	var down: float = clampf(inverse_lerp(edge[0].y, edge[1].y, row), 0.0, 1.0)
-	var left: float = lerpf(edge[0].x, edge[1].x, down)
-	return Rect2(left, edge[0].y, lerpf(edge[2].x, edge[3].x, down) - left, edge[1].y - edge[0].y)
+## Where in the window something may be said (Cards3D.shown's px): not under the HUD's line at the top, nor its hotbar and the key's line over that.
+func seen_px() -> Rect2:
+	var top: float = main.hud.step_end() if main.hud != null else 0
+	var foot: float = Hud.prompt_rect("", "", 1, Vector2i(cards.window)).position.y
+	return Rect2(Vector2(0.0, top) / cards.said, Vector2(cards.window.x, foot - top) / cards.said)

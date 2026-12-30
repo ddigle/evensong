@@ -40,6 +40,17 @@ const SPARK_FOE: Color = Color.WHITE
 ## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
 const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
 const SPARK_NEAR_MISS: Color = Color(0.72, 0.86, 1.0)
+## A priest's shield took all of a blow (foe_held): SHARDS, bits of the picture of one that breaks (shield_break_f01: whole, then what is left of them), fly off
+## its ring, HELD_RIM_PX from the middle of the body, and lie in a light of its violet. PROVISIONAL (by eye): how far, how wide apart (radians) and how long;
+## fewer than fly off one that breaks (seven, to 14 px).
+const SHARD: Texture2D = preload("res://art/fable/skills/vfx/shield_break_f01.png")
+const SHARDS: Array[Array] = [[Rect2(121, 19, 4, 3), Rect2(168, 20, 3, 3)], [Rect2(116, 10, 3, 3), Rect2(139, 15, 3, 1)], [Rect2(97, 28, 3, 3), Rect2(140, 30, 1, 3)]]
+const HELD_LIGHT: Color = Color8(0xb4, 0x93, 0xcf)
+const HELD_LIGHT_SIZE: float = 0.5
+const HELD_RIM_PX: float = 7.0
+const HELD_FLY_PX: float = 9.0
+const HELD_SPREAD: float = 0.8
+const HELD_MS: int = 260
 ## PROVISIONAL (by eye, the desktop 12-30): how far over that number a broken run's word starts: over what he has just cut out of the foe beside him too.
 const RUN_UP: int = 28
 const HAMMER_SPARKS: int = 4
@@ -60,8 +71,27 @@ const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
 const SPARK_BURN: Color = Color(1.0, 0.62, 0.22)
 const BURN_SCALE: float = 0.5
 const BURN_UP: int = 3
-## Quality 12-11 (art review 9): a player's hurt spark (its first frames a filled 14 px disc) and a chip are drawn at this scale; the spark
-## this far to one side of the body's middle (either side), so it does not cover the torso. PROVISIONAL (by eye).
+## A blow on a player: of STAR's rays only those on the side it came from (STRUCK: by which of the eight ways that is, what is kept of a frame), in SPARK_HURT,
+## so far that way from BODY_UP (STRUCK_OFF) that they stand clear of him: he flashes as red as they are. Nothing struck him from a side: the whole star, over the
+## middle. The paladin's oath took part of it: the cross of its own picture (oath_f01, OATH_FRAMES of it) stands there instead, OATH_PX off. PROVISIONAL (by eye).
+const STRUCK: Dictionary[Vector2i, Rect2] = {
+	Vector2i(1, 0): Rect2(15, 0, 11, 27), Vector2i(1, 1): Rect2(11, 11, 15, 16), Vector2i(0, 1): Rect2(0, 16, 26, 11), Vector2i(-1, 1): Rect2(0, 11, 16, 16),
+	Vector2i(-1, 0): Rect2(0, 0, 11, 27), Vector2i(-1, -1): Rect2(0, 0, 16, 17), Vector2i(0, -1): Rect2(0, 0, 26, 12), Vector2i(1, -1): Rect2(11, 0, 15, 17),
+	Vector2i.ZERO: Rect2(0, 0, 26, 27),
+}
+const STRUCK_OFF: Vector2 = Vector2(9, 12)
+const OATH: Texture2D = preload("res://art/fable/skills/vfx/oath_f01.png")
+const OATH_FRAMES: PackedInt32Array = [1, 1, 2]
+const OATH_CELL: Rect2 = Rect2(60, 60, 26, 26)
+const OATH_ORIGIN: Vector2 = Vector2(13, 13)
+const OATH_PX: float = 11.0
+const OATH_LIGHT: Color = Color8(0xf4, 0xd2, 0x7a)
+## How a blow on the local player shakes: as Config.SHAKE_HURT when it takes HURT_MIDDLE (a knife's without armour), by the root of what it takes, no less
+## and no more than these; however many land, no more than the heaviest. PROVISIONAL (by hand).
+const HURT_MIDDLE: float = 12.0
+const HURT_SHAKES: Vector2 = Vector2(0.35, 0.65)
+## Quality 12-11 (art review 9): a chip's spark (its first frames a filled 14 px disc) is drawn at this scale and stands this far to one side, so it does not
+## cover the torso of who struck. PROVISIONAL (by eye).
 const HURT_SCALE: float = 0.5
 const HURT_SIDE_PX: float = 9.0
 ## IMPL (quality 12-11, by_pulse): an arena that stepped burning ground within this many physics frames runs the pulses on this machine (a
@@ -77,6 +107,8 @@ const OVER_HEAD_PX: int = 2
 const FOE_HEAD_UP: int = 36
 
 static var _live: Feel = null
+## Where who struck a player with feet at that place is, for a guest's machine, which nobody tells (NetCombat.struck_from).
+static var guess: Callable
 
 ## How many times each event happened (one EVENSONG_FEEL line when the node leaves: the record that the effects fired).
 var played: Dictionary[StringName, int] = {}
@@ -149,6 +181,20 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 			PlayerCamera.raise_trauma(shakes)
 		return Config.HITSTOP_TICKS if boss else weighs[2]  # a leader's warnings are read off his body
 	return Config.HITSTOP_TICKS
+
+
+## A shield took all of a blow on the heretic with feet at `feet`: shards fly off the shield's ring `toward` (length 1) whoever struck, and the pose of the local
+## player whose blow by hand it was holds for half as long as one that bites. No number, no shake.
+static func foe_held(host: CanvasItem, feet: Vector2, toward: Vector2, by: int, how: HereticSim.Struck) -> void:
+	if not shown(host):
+		return
+	_live._count(&"foe_held")
+	_live._shards(feet, toward)
+	var me: Player = local_player()
+	var own: int = own_blow(me, feet, BODY_UP, by, how)
+	if own >= 0:
+		var holds: int = Config.BLOW_WEIGHTS[own][3]
+		me.hold_pose(holds / 2)
 
 
 ## Whether a blow on the foe at `feet` was the local player `me`'s: its HereticSim.Struck, or -1. `by` and `how`: HereticSim's hurt_by and hurt_how. Not
@@ -231,11 +277,25 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_BURN, BURN_SCALE, p.sim_position)
 	else:
 		_live._count(&"player_hurt")
-		# Quality 12-11: half size beside the body, not a disc over it.
-		var side: float = HURT_SIDE_PX if _live._rng.randi() % 2 == 0 else -HURT_SIDE_PX
-		_live._spark(p.sim_position + Vector2(side, -BODY_UP), SPARK_HURT, HURT_SCALE, p.sim_position)
-	if me:
-		PlayerCamera.add_trauma(Config.SHAKE_DOWNED if downed else Config.SHAKE_HURT)
+		var from: Vector2 = p.struck_from
+		if from == Vector2.INF and guess.is_valid():
+			from = guess.call(p.sim_position)
+		_live._struck(p.sim_position, side_of(from, p.sim_position), p.skills_on and p.skills.warded())
+	if me and downed:
+		PlayerCamera.add_trauma(Config.SHAKE_DOWNED)
+	elif me:
+		PlayerCamera.add_trauma(hurt_shake(before - hp), HURT_SHAKES.y)
+
+
+static func hurt_shake(lost: int) -> float:
+	return clampf(Config.SHAKE_HURT * sqrt(lost / HURT_MIDDLE), HURT_SHAKES.x, HURT_SHAKES.y)
+
+
+## Which of the eight ways `from` lies from somebody with feet at `feet`; ZERO: nowhere (INF: nothing struck him from a side; or right where he is).
+static func side_of(from: Vector2, feet: Vector2) -> Vector2i:
+	if from == Vector2.INF or from.distance_to(feet) < 1.0:
+		return Vector2i.ZERO
+	return Vector2i(Vector2.from_angle(roundf((from - feet).angle() / (PI / 4.0)) * PI / 4.0).snapped(Vector2.ONE))
 
 
 ## Player `p` dashed through a blow (Player.near_miss): a pale spark where they were, and a word.
@@ -291,9 +351,9 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 
 
 ## A loss of `amount` HP on a foe poisoned now or at the last look is taken for its poison tick (PROVISIONAL: no client sees
-## which; a blow that small on a poisoned foe passes for one too).
-static func poison_tick(poisoned: bool, amount: int) -> bool:
-	return poisoned and amount <= Config.POISON_DAMAGE[Config.POISON_DAMAGE.size() - 1]
+## which; a blow that small on a poisoned foe passes for one too). `pct`: what it takes of every hit now (a leader under a pillar's debris: more).
+static func poison_tick(poisoned: bool, amount: int, pct: float = 100.0) -> bool:
+	return poisoned and amount <= ceili(Config.POISON_DAMAGE[Config.POISON_DAMAGE.size() - 1] * pct / 100.0)
 
 
 ## What the miner's falling rocks sound like, lower (semitones). PROVISIONAL (nobody has heard it).
@@ -386,6 +446,36 @@ func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2
 	return s
 
 
+func _struck(feet: Vector2, side: Vector2i, oath: bool) -> void:
+	if not _room():
+		return
+	var s: Struck = Struck.new()
+	s.oath = oath
+	s.side = side
+	s.feet = feet
+	s.start = (feet - Vector2(0, BODY_UP) + (Vector2(side).normalized() * OATH_PX if oath else Vector2(side) * STRUCK_OFF)).round()
+	add_child(s)
+	s._process(0.0)
+	if glow.is_valid():
+		glow.call(feet, float(BODY_UP), OATH_LIGHT if oath else SPARK_HURT, HURT_SCALE)
+
+
+func _shards(feet: Vector2, toward: Vector2) -> void:
+	if not _room():
+		return
+	var way: Vector2 = toward if toward != Vector2.ZERO else Vector2.UP
+	for i: int in SHARDS.size():
+		var s: Shard = Shard.new()
+		s.look.assign(SHARDS[i])
+		s.feet = feet
+		s.way = way.rotated((i - 1) * HELD_SPREAD)
+		s.start = feet - Vector2(0, BODY_UP) + s.way * HELD_RIM_PX
+		add_child(s)
+		s._process(0.0)
+	if glow.is_valid():
+		glow.call(feet, float(BODY_UP), HELD_LIGHT, HELD_LIGHT_SIZE)
+
+
 ## `whose` HP changed by `amount`: added to its number of that tone that is still taking more (Number.takes), else a new one.
 func _number(whose: CanvasItem, feet: Vector2, up: int, amount: int, tone: int) -> void:
 	for c: Node in get_children():
@@ -472,6 +562,67 @@ class Spark:
 			frame = f
 			var left: float = 1.0 - float(age) / (Feel.SPARK_FRAMES * Feel.SPARK_FRAME_MS)
 			position = start + (fly * (1.0 - left * left)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
+
+
+## A blow on a player (STRUCK, OATH).
+class Struck:
+	extends Sprite2D
+
+	var oath: bool = false
+	var side: Vector2i = Vector2i.ZERO
+	var feet: Vector2 = Vector2.ZERO
+	var start: Vector2 = Vector2.ZERO
+	var _born: int = Time.get_ticks_msec()
+
+	func _init() -> void:
+		region_enabled = true
+		centered = false
+		use_parent_material = true
+
+	func _process(_delta: float) -> void:
+		var f: int = (Time.get_ticks_msec() - _born) / Feel.SPARK_FRAME_MS
+		if f >= (Feel.OATH_FRAMES.size() if oath else Feel.SPARK_FRAMES):
+			queue_free()
+			return
+		if oath:
+			texture = Feel.OATH
+			region_rect = Rect2(Feel.OATH_CELL.position + Vector2(Feel.OATH.get_height() * Feel.OATH_FRAMES[f], 0), Feel.OATH_CELL.size)
+			offset = -Feel.OATH_ORIGIN
+		else:
+			var keep: Rect2 = Feel.STRUCK[side]
+			var cell: Vector2 = Feel.STAR.get_size() / Vector2(Feel.SPARK_GRID)
+			texture = Feel.STAR
+			modulate = Feel.SPARK_HURT
+			region_rect = Rect2(cell * Vector2(f % Feel.SPARK_GRID.x, f / Feel.SPARK_GRID.x) + keep.position, keep.size)
+			offset = keep.position - Feel.SPARK_ORIGIN
+		position = start - (get_parent() as Feel).raised(feet, feet.y - start.y)
+
+
+## A bit off a shield that held (SHARDS): fast at first, half of it gone halfway.
+class Shard:
+	extends Sprite2D
+
+	var look: Array[Rect2] = []
+	var feet: Vector2 = Vector2.ZERO
+	var start: Vector2 = Vector2.ZERO
+	var way: Vector2 = Vector2.ZERO
+	var _born: int = Time.get_ticks_msec()
+
+	func _init() -> void:
+		texture = Feel.SHARD
+		region_enabled = true
+		centered = false
+		use_parent_material = true
+
+	func _process(_delta: float) -> void:
+		var gone: float = float(Time.get_ticks_msec() - _born) / Feel.HELD_MS
+		if gone >= 1.0:
+			queue_free()
+			return
+		region_rect = look[0 if gone < 0.5 else 1]
+		offset = -(region_rect.size / 2.0).floor()  # whole pixels
+		var left: float = 1.0 - gone
+		position = (start + way * Feel.HELD_FLY_PX * (1.0 - left * left)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
 
 
 ## One damage number, or a word (Galmuri9, UiText): rises easing out, fades at the end, goes.

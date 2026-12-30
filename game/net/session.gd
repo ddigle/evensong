@@ -222,6 +222,8 @@ var loaded: WorldSave.Saved = null
 var day: DayClock = null
 ## The surface's pilgrim (Pilgrim), set by Main as the clock is: the host walks him (SessionHost._step_day), and each machine draws its own.
 var pilgrim: Pilgrim = Pilgrim.new()
+## The evening the village's lamps are lit by hand, set by Main as the pilgrim is: the host's own is the session's (SessionHost._step_day, _lamp).
+var lamps: LampEvening = LampEvening.new()
 ## Playtest together-7 (v21): every player's character name by slot ("" = none; the host's own included). The host fills it from each joiner's
 ## sign message, a client from the roster messages.
 var names: Dictionary[int, String] = {}
@@ -371,8 +373,8 @@ func queue_op(op_frame: NetProtocol.InputFrame) -> void:
 
 
 ## Whether SWAP request `f` is under way already: waiting for a frame here, or sent and not answered yet (SessionClient.swaps). A swap
-## undoes itself, so a second click on the slot before the first is seen done would put everything back. A STOW likewise: once it waits no more the
-## bag here is as the host left it (Main._await_stow).
+## undoes itself, so a second click on the slot before the first is seen done would put everything back. A STOW and a SUIT likewise: once it waits no more the
+## bag here is as the host left it (Main._await_stow, _await_suit).
 func swap_waits(f: NetProtocol.InputFrame) -> bool:
 	if local_ops.any(func(q: NetProtocol.InputFrame) -> bool: return q.same_request(f)):
 		return true

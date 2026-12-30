@@ -382,6 +382,8 @@ var _stood_seen: Array[StringName] = []
 var _morning_stood: Array[StringName] = []
 var _morning_waits: int = 0
 var _morning_look: bool = false
+var _herbs_at: Vector2 = Vector2.INF  # herbs came up by the first dungeon's entrance (Morning.herbs_at): told of once a run
+var _herbs_told: bool = false
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -411,6 +413,10 @@ var _along_said: int = -1
 var _feast_wait: int = 0  # steps till the next look, at once after the surface was away
 ## The night's falling star (view3d/star3d.gd draws it).
 var star: FallingStar = FallingStar.new()
+## The many of one night of a world played alone, each that was told of with the way it fell, and how many lay there as that was last told (-1: not yet).
+var shower: StarShower = StarShower.new()
+var _shower_ways: Dictionary[FallingStar, Vector2] = {}
+var _shower_left: int = -1
 ## 2-3 (offline; 2-4a: a session's is its host's, SessionHost.spread): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
 ## tick of play on either map (step_spread, like the farms); setup_spread puts the ash zones' small shrines down when the surface has none
 ## (a new world, a world saved before them). The surface's arena hits its shrines (Arena.spread). Whether the HUD said the corruption is
@@ -529,6 +535,7 @@ func _ready() -> void:
 		net.loaded = loaded
 		net.day = day_clock  # 2-4a: the one clock this machine's light, HUD and arenas read
 		net.pilgrim = pilgrim
+		net.lamps = lamp_evening
 		if loaded != null:
 			world_ticks = loaded.ticks  # M13 review: the world's age goes on (offline: _apply_loaded)
 		while not session_flags.test_join_when.is_empty() and not FileAccess.file_exists(session_flags.test_join_when):
@@ -573,6 +580,7 @@ func _ready() -> void:
 	_character_live = true
 	_show_daylight()  # 2-3: the first frame at the clock's hour
 	_note_backup()
+	_begin_afresh()
 	_write_new()  # M13a: a world or character made now is written at once
 
 
@@ -730,6 +738,7 @@ func _physics_process(delta: float) -> void:
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	step_road()
+	step_lamps()
 	_note_thanks()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
 	if _ticks_run % ERRAND_TICKS == 0:
@@ -988,6 +997,7 @@ func _bind(p: Player) -> void:
 			hud.pin_saved(Crafting.recipe(character.pinned))
 		if character != null:
 			hud.chest.stays = character.stays.duplicate()
+			hud.chest.suit = character.suit.copy()
 			vow = character.vow.copy()
 		hud.vow = vow
 	marker.player = p
@@ -1132,6 +1142,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.prayer = shown_prayer()
 	a.progress = world_progress()
 	a.surface = _altar_ground()
+	a.fight = arena_here()
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
 	if (f.op == NetProtocol.Op.PICKUP and r[0].is_empty()) or (f.op == NetProtocol.Op.DROP and not r[0].is_empty()):
 		_halves_until = 0  # _half_sent: what it counted on does not come, or more lies in the bag again
@@ -1143,6 +1154,15 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 			hud.refuse(here)
 			return
 	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
+
+
+## In a session: the local player's bottle, dust or (`slot` >= 0) skill did nothing where it was to work, and why (SessionHost._say_late; "": a reason this
+## build does not know).
+func _say_came_to_nothing(why: String, slot: int) -> void:
+	if slot >= 0 and slot < SkillState.SLOT_COUNT:
+		player._refuse_skill(slot, Skills.slot_skill(player, slot), why if not why.is_empty() else NamesKo.REFUSED_ANY)
+	else:
+		say_refused_text(NamesKo.REFUSED_ANY if why.is_empty() else NamesKo.refusal(why, "", Village.has_green(Village.kind_of(player.data))))
 
 
 ## The surface, for the upgrade that needs the altar standing on it (Crafting.refusal). A guest in a dungeon hears nothing of the surface: his copy
@@ -1191,7 +1211,7 @@ func _say_shut_out() -> void:
 ## 2-3: F held past a tap on the altar that will not lift it: says why (a prayer under way, the class).
 func _say_lift_refused() -> void:
 	if player.carrying_altar or player.prayer_role != Prayer.Role.NONE or player.data == null \
-			or not AltarMove.is_altar_cell(player.data, player.aim_cell):
+			or not AltarMove.is_altar_cell(player.data, player.aim_cell) or _downed_beside(player):  # the hold raises the one down there
 		return
 	var pr: Prayer = shown_prayer()
 	say_refused(pr.lift_refusal() if pr != null and pr.data == player.data and pr.blocks_lift() else AltarMove.pickup_refusal(player.data,
@@ -1329,6 +1349,9 @@ func pick_up() -> bool:
 	if does == FKey.Does.TABLE:
 		read_table()
 		return true
+	if does == FKey.Does.LAMP:
+		_light_lamp(FKey.lamp(player, cell, lamp_evening))
+		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
 	if _in_session():
@@ -1362,10 +1385,10 @@ func pick_up() -> bool:
 			# (that F is the altar's: holding it lifts the altar, PROVISIONAL README "M5b 키").
 			player.request_channel()
 			return true
-	var fell: bool = current_map == Config.MAP_SURFACE and star.lies(data, day_clock.ticks) == cell
+	var fell: FallingStar = _star_on(data, cell)
 	var o: WorldItems.Outcome = WorldItems.pickup(data, player.sim_position, player.class_id(), player.inventory, cell)
 	_apply_offline(o, "pickup", cell)
-	if fell and star.took(data, o):
+	if fell != null and fell.took(data, o):
 		Collection.deed(player, &"star")
 	if o.ok() and o.gathered and farming_on:
 		var left: EditLog.WorldEdit = Farming.seeds_left_edit(data, o.item, seed_from_wild(player.inventory, o.item), cell)
@@ -1449,7 +1472,7 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	var things: Dictionary[Vector2i, StringName] = {}
 	if world != null and world.village != null:
 		things = world.village.tale_tiles
-	return FKey.press(p, cell, folk, beasts, things, hare)
+	return FKey.press(p, cell, folk, beasts, things, hare, lamp_evening)
 
 
 ## F at the smith's new grindstone (VillageTales.hone): what is in hand does not wear for its next uses, as after the blow at the anvil. Once a day, in a
@@ -1657,7 +1680,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var what: String = "가방"
 			if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
-				var plant: StringName = WorldItems.gatherable_at(d, cell)
+				var plant: StringName = WorldItems.plant_to_take(d, p.class_id(), p.inventory, cell)
 				if plant.is_empty():
 					var drop: WorldData.Drop = WorldItems.drop_to_take(d, p.inventory, cell)
 					what = NamesKo.item(drop.item, drop.grade)
@@ -1676,6 +1699,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, NamesKo.PINWHEEL])
 		FKey.Does.TABLE:
 			return PackedStringArray([f, NamesKo.TABLE_SHUT if _reads_table else NamesKo.TABLE])
+		FKey.Does.LAMP:
+			return PackedStringArray([f, NamesKo.LIGHT_LAMP])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	var at: Prayer = shown_prayer()
@@ -1690,7 +1715,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 		var pr: Prayer = shown_prayer()
 		var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
 		if tap == "start" and not Prayer.zeal_blocks(p):
-			return PackedStringArray([f, "기도 시작"])
+			var faith: int = p.skills.resource
+			return PackedStringArray([f, NamesKo.PROMPT_PRAY if faith >= Config.PRAYER_FAITH_COST
+				else NamesKo.PROMPT_PRAY_SHORT.format({"have": faith, "need": Config.PRAYER_FAITH_COST})])
 		if tap == "meditate" and not Prayer.zeal_blocks_meditation(p):
 			return PackedStringArray([f, "묵상"])
 		if tap == "join" and pr.phase == Prayer.Phase.GATHER and not Prayer.zeal_blocks(p):  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
@@ -1715,7 +1742,7 @@ func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 	var d: WorldData = p.data
 	var click: String = GameSettings.action_label(&"use_item")
 	var fight: BossFight = boss_fight()
-	if fight != null and fight.data == d:
+	if fight != null and fight.data == d and not fight.defeated():
 		var i: int = fight.pillar_at(c)
 		var st: ItemStack = p.inventory.selected_stack()
 		if i >= 0 and fight.pillars[i].whole() and st != null and BossFight.miner_blow(p, st.id):
@@ -1875,7 +1902,8 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		dust_impact(player, item, target)  # R89
 		return
 	var w: GameWorld = current_world()
-	if farming_on and (item == Farming.HOE or item == Farming.WATERING_CAN or Farming.is_harvest_swing(w.data, item, target)):
+	var fight: Arena = arenas[current_map] if ensure_combat(current_map) else null
+	if farming_on and (item == Farming.HOE or item == Farming.WATERING_CAN or Arena.harvests(fight, player, item, target, player.action_aim)):
 		farm_impact(player, item, target)  # M5a: the sickle aimed at a crop harvests instead of attacking
 		return
 	if Gear.base(item) == Forest.AXE:
@@ -2065,8 +2093,9 @@ func step_day() -> void:
 			hud.shop.queue_redraw()  # his money for the day is whole again
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land != null and land.data != null:
-		star.follow(land.data, sky_day(), day_clock.ticks)
-		for e: EditLog.WorldEdit in star.landing(land.data, day_clock.ticks):
+		star.follow(land.data, _star_day(land.data), day_clock.ticks)
+		shower.follow(land.data, sky_day(), day_clock.ticks)
+		for e: EditLog.WorldEdit in star.landing(land.data, day_clock.ticks) + shower.landing(land.data, day_clock.ticks):
 			land.apply_edit(e)
 		pilgrim.follow(land.data, _road_day(), day_clock.ticks)  # whichever map is shown
 		for e: EditLog.WorldEdit in pilgrim.gift(land.data, day_clock.ticks):
@@ -2086,10 +2115,11 @@ func _break_day(stood: Array[StringName]) -> void:
 	for p: Player in players_on(Config.MAP_SURFACE):
 		bodies.append(p.sim_position)
 	var farm: Farm = farms.get(Config.MAP_SURFACE)
-	take_morning(Morning.break_on(land.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
+	var put: Callable = func(e: EditLog.WorldEdit) -> void:
 		land.apply_edit(e)
 		if farm != null and e.kind == EditLog.Kind.CELL:
-			farm.sync_cell(e.cell)))
+			farm.sync_cell(e.cell)
+	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open()))
 
 
 ## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_morning and _note_ring.
@@ -2099,6 +2129,8 @@ func take_morning(m: Morning) -> void:
 	_grown = m.grown
 	_ring_at = m.ring_at
 	_kept_at = m.kept_at
+	if m.herbs_at.is_finite() and not _herbs_told:
+		_herbs_at = m.herbs_at
 	_tales_new = m.tales
 	_ring_due = false
 
@@ -2127,7 +2159,8 @@ func _look_for_morning() -> void:
 			_morning_look = true
 	if _morning_look and current_map == Config.MAP_SURFACE and player != null and player.data == world.data:
 		_morning_look = false
-		take_morning(Morning.look(world.data, _morning_stood, {}))
+		var by_entrance: Dictionary[StringName, int] = {Morning.BY_ENTRANCE: net.client.sprung.get(Morning.BY_ENTRANCE, 0)}
+		take_morning(Morning.look(world.data, _morning_stood, by_entrance))
 		_ring_due = true
 		net.client.sprung.clear()
 		_note_ring()
@@ -2312,6 +2345,9 @@ func step_folk() -> void:
 		folk.rain_at(_rains_today())
 		if visit != null:
 			visit.today = sky_day()
+			visit.lamps_tonight = day_clock.ticks < LampEvening.UNTIL and LampEvening.awaits(world.data, visit.today)
+			visit.stars_tonight = visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
+				and day_clock.ticks < Config.DAY_TICKS
 			visit.mind(world_progress())
 		for id: StringName in VillageTales.THINGS:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
@@ -2366,6 +2402,60 @@ func _look_for_pot() -> void:
 		print("EVENSONG_POT day=%d ticks=%d" % [p.day, day_clock.ticks])
 
 
+## The evening the village's lamps are lit by hand (LampEvening), and the tiles of those that are out, for whoever shows them (View3D). Every tick, whichever
+## map is shown: its hour goes on. Who is below then hears nothing, and is told once as he comes up while there is time.
+var lamp_evening: LampEvening = LampEvening.new()
+var lamps_out: Array[Vector2i] = []
+var _lamps_said: int = -1  # the day he was told on
+
+
+func step_lamps() -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	var data: WorldData = land.data if land != null else null
+	if not net.is_host():  # the session's is stepped there (SessionHost._step_day)
+		var told: int = net.client.lamps_on(sky_day()) if net.role == NetSession.Role.CLIENT and net.client != null else LampEvening.OWN
+		lamp_evening.step(data, sky_day(), day_clock.ticks, told)
+	lamps_out.clear()
+	if data == null:
+		return
+	if land.village != null and land.village.show_lamps(lamp_evening.bright()):
+		land.lighting.again()
+	if not land.visible:
+		lamp_evening.seen()  # he is below: he is not told
+		return
+	_tell_lamps()
+	for i: int in lamp_evening.wanted():
+		lamps_out.append(Aim.feet_cell(lamp_evening.posts[i].foot))
+	if hud != null and not lamp_evening.waiting.is_empty() and day_clock.ticks < LampEvening.UNTIL and _lamps_said != sky_day():
+		_lamps_said = sky_day()
+		hud.recount(&"lamps", NamesKo.lamps(lamp_evening.lit(), lamp_evening.total, true), true, Config.NOTE_GOAL_MS)  # no count yet, which would go first (Hud)
+
+
+## F beside a lamp of the village that is out, on their evening. In a session the host is asked, and everybody sees it burn once it does.
+func _light_lamp(i: int) -> void:
+	if _in_session():
+		net.queue_op(request(NetProtocol.Op.LAMP, i))
+		return
+	lamp_evening.light(i)
+	_tell_lamps()
+
+
+## The lamps lit by hand since the last look, whoever lit them: heard where they stand, counted, and with the last the villagers hop.
+func _tell_lamps() -> void:
+	if lamp_evening.fresh.is_empty():
+		return
+	var last: bool = lamp_evening.waiting.is_empty()
+	var steps: PackedInt32Array = SfxScene.LAMP_STEPS
+	for i: int in lamp_evening.fresh:
+		Sfx.play(&"lamp_lit", lamp_evening.posts[i].foot, steps[(steps.size() - 1) * lamp_evening.lit() / maxi(lamp_evening.total, 1)])
+	lamp_evening.fresh.clear()
+	if hud != null:
+		hud.recount(&"lamps", NamesKo.lamps(lamp_evening.lit(), lamp_evening.total, false), last, Config.NOTE_GOAL_MS)
+	if last and folk != null:
+		for n: int in VillagerTalk.IDS.size():
+			folk.hop(VillagerTalk.IDS[n], n * 6)
+
+
 var evening_pot: EveningPot = EveningPot.new()
 var _pot_in: WorldProgress = null  # the world whose days these are: when everybody was seen served, and the pot hung
 var _pot_served: int = 0
@@ -2394,14 +2484,17 @@ func _step_hello(here: bool) -> void:
 		print("EVENSONG_VILLAGE brought id=%s" % id)
 		return
 	var asks: bool = visit.open_request(id, p) != null  # not told yet: who talked to it today is greeted no more
-	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today))
+	var tonight: String = visit.tells_of_stars(id, p)
+	if tonight.is_empty():
+		tonight = visit.tells_of_lamps(id, p)
+	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if tonight.is_empty() else tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
-## Whether player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop).
+## Whether the local player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop, Arena.harvests).
 func _at_arms(p: Player) -> bool:
 	var blow: bool = p.action_anim >= 0 and (not p.action_skill.is_empty() or Combat.attack_for(p.action_item) != null) \
-		and not Farming.is_harvest_swing(p.data, p.action_item, p.action_cell)
+		and not Arena.harvests(arena_here(), p, p.action_item, p.action_cell, p.action_aim)
 	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or blow
 
 
@@ -2587,7 +2680,9 @@ func step_beasts() -> void:
 	var here: bool = player.data == world.data and player.vitals.alive()
 	if _at_arms(player):
 		beasts.let_go()
-	beasts.lead_day = -1 if _in_session() else sky_day()
+	beasts.lead_day = sky_day()
+	beasts.sky.star = star
+	beasts.sky.shower = shower
 	for k: StringName in beasts.step(world.entities, world.data, maxi(sky_day(), 0), day_clock.ticks, player.sim_position if here else Vector2.INF,
 			_ticks_run if day_clock.pinned else -1):
 		if _beasts_met and hud != null:
@@ -2873,16 +2968,65 @@ func _note_star() -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if w == null or w.data == null:
 		return
+	if net.is_host() and net.host != null:
+		shower = net.host.shower  # where they really land
 	if _in_session() and current_map != Config.MAP_SURFACE:
 		star.forget()
+		if not net.is_host():
+			shower.forget()
+		_shower_ways.clear()
+		_shower_left = -1
 		return
-	star.follow(w.data, sky_day(), day_clock.ticks)
+	star.follow(w.data, _star_day(w.data), day_clock.ticks)
+	if not net.is_host():
+		shower.follow(w.data, sky_day(), day_clock.ticks)
+	_note_shower(w.data)
 	if star.at.x < 0 or star.day == _star_said or not star.falls(day_clock.ticks) or hud == null or current_map != Config.MAP_SURFACE or player == null:
 		return
 	_star_said = star.day
 	Sfx.ui(&"star_falls")
 	hud.note(NamesKo.star_falls(Vector2(star.at * Config.TILE) - player.sim_position), Config.NOTE_GOAL_MS)
 	print("EVENSONG_STAR at=%d,%d item=%s" % [star.at.x, star.at.y, FallingStar.crystal(w.data.world_seed, star.day)])
+
+
+## The day the night's one star goes by: the sky's, but none on the night many fall.
+func _star_day(data: WorldData) -> int:
+	return StarShower.other_day(data.world_seed, sky_day())
+
+
+## What fell from the sky on tile `c` of map `data` and lies there still (null: nothing did).
+func _star_on(data: WorldData, c: Vector2i) -> FallingStar:
+	if current_map != Config.MAP_SURFACE:
+		return null
+	return star if star.lies(data, day_clock.ticks) == c else shower.on(data, c, day_clock.ticks)
+
+
+## The night many fall (StarShower): one note that grows by each one's side as it falls, then how many lie there still and where the nearest is, as they are
+## all down, as one is taken and as he comes up from below. A guest counts once the last has had the time to reach him.
+func _note_shower(data: WorldData) -> void:
+	if shower.stars.is_empty() or hud == null or player == null or current_map != Config.MAP_SURFACE:
+		_shower_ways.clear()
+		_shower_left = -1
+		return
+	for s: FallingStar in shower.stars:
+		if s.at.x < 0 or not s.falls(day_clock.ticks) or _shower_ways.has(s):
+			continue
+		_shower_ways[s] = Villagers.feet(s.at) - player.sim_position
+		Sfx.ui(&"star_falls")
+		hud.recount(&"shower", NamesKo.shower_falls(_shower_ways.values()), false, StarShower.NOTE_MS)
+		print("EVENSONG_STAR many=%d at=%d,%d item=%s" % [_shower_ways.size(), s.at.x, s.at.y, s.what(data)])
+	if not shower.is_over(day_clock.ticks - (FallingStar.LATE if net.role == NetSession.Role.CLIENT else 0)):
+		return
+	var left: Array[Vector2i] = shower.left(data, day_clock.ticks)
+	if left.size() == _shower_left or left.is_empty() and _shower_left < 0:
+		return
+	_shower_left = left.size()
+	var way: Vector2 = Vector2.INF
+	for c: Vector2i in left:
+		var to: Vector2 = Villagers.feet(c) - player.sim_position
+		way = to if to.length() < way.length() else way
+	hud.recount(&"shower", NamesKo.shower_left(left.size(), way), left.is_empty(), StarShower.NOTE_MS)
+	print("EVENSONG_STAR left=%d" % left.size())
 
 
 ## The first rain of a game says what it does for the fields; every change is logged.
@@ -2938,18 +3082,22 @@ func _note_daylight(was: int, now: int) -> void:
 
 ## This morning's ring of mushrooms, the one herbs came up in and what a tale brought (VillageTales), and which way each lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
 func _note_ring() -> void:
-	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() and _tales_new.is_empty() or hud == null or player == null or world == null \
+	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() and not _herbs_at.is_finite() and _tales_new.is_empty() or hud == null or player == null or world == null \
 			or player.data != world.data:
 		return
 	if _ring_at.is_finite():
 		hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
 	if _kept_at.is_finite():
 		hud.note(NamesKo.ring_kept(_kept_at - player.sim_position), Config.NOTE_GOAL_MS)
+	if _herbs_at.is_finite():
+		hud.note(NamesKo.entrance_herbs(_herbs_at - player.sim_position), Config.NOTE_GOAL_MS)
+		_herbs_told = true
 	for id: StringName in _tales_new:
 		hud.note(NamesKo.tale_new(id, _tales_new[id] - player.sim_position), Config.NOTE_GOAL_MS)
 	_tales_new.clear()
 	_ring_at = Vector2.INF
 	_kept_at = Vector2.INF
+	_herbs_at = Vector2.INF
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -3198,7 +3346,7 @@ func _log_boss(a: Arena) -> void:
 		if e.begins_with("reset") or e.begins_with("killed") or e.begins_with("woke"):
 			_pillar_said = false
 		# (dungeon1-12): the first pillar a miner cracks or breaks in a fight says what its fall does.
-		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said:
+		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said and not a.boss.defeated():
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
 	_watch_vow(a.boss)
@@ -3225,7 +3373,7 @@ var _vow_stands: bool = false
 
 ## The vow held on a boss of this world who is called no more is over (he fell in a session, or in a build that only carried the key); so is the tomb's.
 func _forget_stale_vow() -> void:
-	if Vow.boss_of(vow.taken).is_empty() or vow.world != _vow_world():
+	if Vow.boss_of(vow.taken).is_empty() or Vow.of_day(vow.taken) or vow.world != _vow_world():
 		return
 	if Vow.boss_of(vow.taken) == Config.TOMB_ROOT:
 		if world_progress() != null and world_progress().tomb_spent():
@@ -3244,10 +3392,13 @@ func _forget_stale_vow() -> void:
 		vow.drop()
 
 
-## The player's silver weapon goes by the next of its names, in a session too: it is only his own to see. The next save keeps it.
+## The player's weapon goes by the next of its names, in a session too: it is only his own to see. The next save keeps it.
 func turn_name() -> void:
-	vow.turn()
-	print("EVENSONG_VOW named %s of %d" % [vow.shown(), vow.known().size()])
+	var s: ItemStack = WornPanel.weapon(player)
+	if s == null:
+		return
+	vow.turn(s.id, player.class_id())
+	print("EVENSONG_VOW named %s of %d" % [vow.goes_by(s.id, player.class_id()), vow.of_item(s.id, player.class_id()).size()])
 
 
 ## The vows that may be taken with a call here: those not yet done. The tomb's: alone, while the tomb is empty, and its row stays after it was taken.
@@ -3255,14 +3406,54 @@ func _vows_open() -> Array[StringName]:
 	var out: Array[StringName] = []
 	_forget_stale_vow()
 	var other: StringName = Vow.boss_of(vow.taken) if vow.world == _vow_world() else &""  # one vow at a time: another boss's waits for that fight
-	if _in_session() and other == Config.TOMB_ROOT:
-		other = &""  # nobody can keep it or let it go here: the bosses' may be taken over it
+	if _in_session() and other == Config.TOMB_ROOT or Vow.of_day(vow.taken):
+		other = &""  # nobody can keep it or let it go here: the bosses' may be taken over it; over the day's, always
 	var tomb: bool = not _in_session() and (other == Config.TOMB_ROOT or world_progress() != null and world_progress().tomb_spent())
 	for id: StringName in Config.VOWS:
 		var of: StringName = Vow.boss_of(id)
 		if not vow.names.has(id) and (other.is_empty() or of == other) and (of != Config.TOMB_ROOT or tomb):
 			out.append(id)
+	var today: StringName = _day_vow()
+	if not today.is_empty():
+		out.append(today)
+	if world_progress() != null:
+		world_progress().day_held = vow.taken if vow.world == _vow_world() else &""
 	return out
+
+
+## The vow of the day to be taken here now (DayVow; &"" = none): once in Config.DAY_EVERY days in a world, alone, from the second dungeon's opening on, and never in place of a
+## boss's, whatever world that was paid in (nor for a guest who lost his host: he never had the second dungeon). The one he holds here counts as one he can keep: its row does not go from under it. Broken, it may be taken again.
+func _day_vow() -> StringName:
+	var p: WorldProgress = world_progress()
+	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
+	if _in_session() or p == null or below == null or below.data == null or p.altar_tier < Config.ENTRANCE2_TIER or vow.done_lately(_vow_world(), p.day) \
+			or not (vow.taken.is_empty() or Vow.of_day(vow.taken)):
+		return &""
+	var away: Suit = hud.chest.suit
+	var in_it: WorldData.Chest = worlds[away.map].data.chest_at(away.cell) \
+		if away.world == _vow_world() and worlds.has(away.map) and worlds[away.map].data != null else null
+	var gear: Array[ItemStack] = DayVow.owned(player.inventory, hud.crafting.chests, away, in_it)
+	var there: Arena = arenas.get(Config.MAP_DUNGEON2)
+	var held: StringName = vow.taken if vow.world == _vow_world() else &""
+	return DayVow.pick(below.data.world_seed, p.day, func(id: StringName) -> bool:
+		return id == held or DayVow.suits(id, player.class_id(), gear) and DayVow.is_there(id, below.data, there))
+
+
+## The day's vow of row `r` is taken, in place of an older one of these; not by a row left over from before a dawn or a win with the bench open. No fight
+## that was begun by now counts for it (DayVow.first).
+func _take_day(r: Crafting.Recipe) -> void:
+	if r.vow != _day_vow():
+		hud.crafting.vows = _vows_open()
+		return
+	vow.take(r.vow, _vow_world())
+	_vow_unsaved = true
+	_vow_told = 0
+	_day_on = false
+	_day_ends = -1
+	_day_from = -1
+	print("EVENSONG_VOW taken %s day=%d" % [r.vow, world_progress().day])
+	hud.note(NamesKo.DAY_TAKEN % NamesKo.day_now(r.vow, player.class_id(), []), Config.NOTE_GOAL_MS)
+	hud.crafting.vows = _vows_open()
 
 
 ## A boss was called back by `r`, with a vow or without: an older one on this boss here is over; one held from another world gives way only to a new one.
@@ -3273,6 +3464,8 @@ func _take_vow(r: Crafting.Recipe) -> void:
 		return
 	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == Config.TOMB_ROOT and not r.tomb:
 		hud.note(NamesKo.VOW_LET_GO_TOMB)
+	if Vow.of_day(vow.taken) and vow.world == _vow_world():
+		hud.note(NamesKo.DAY_LET_GO)
 	vow.take(r.vow, _vow_world())
 	_vow_stands = true
 	print("EVENSONG_VOW taken %s" % r.vow)
@@ -3347,6 +3540,172 @@ func _watch_tomb_vow(was: int) -> void:
 			return
 	if here:
 		hud.tomb_line = NamesKo.vow_now(vow.taken, r, player.get_instance_id(), player.class_id())
+
+
+## Whether the fight of the day's vow is under way, how many of its kind had ended before it (DayVow.ends; -1: not on its map), and the number of the first
+## that counts (DayVow.first; -1: to be looked up).
+var _day_on: bool = false
+var _day_ends: int = -1
+var _day_from: int = -1
+
+
+## Each tick, after _watch_tomb_vow, whose line it takes: the vow of the day (DayVow), in the second dungeon. Nothing counts till its fight begins. From then
+## on it is one fight till it ends, though they lose him and find him again; one that ends otherwise than won (they were kept out, or walled in) is none.
+## An ambush sprung or a pack hurt before he took the vow, or in a session, is not looked at, and nothing is said of it.
+func _watch_day_vow() -> void:
+	if not Vow.of_day(vow.taken) or _in_session() or vow.world != world_name:
+		_day_on = false
+		_day_ends = -1
+		_day_from = -1
+		return
+	var a: Arena = arenas.get(Config.MAP_DUNGEON2)
+	if _day_from < 0:
+		_day_from = DayVow.first(vow.taken, a)
+	if current_map != Config.MAP_DUNGEON2:
+		a = null
+	if a == null or not _day_on and vow.begun:  # out of it, or the game was closed in it
+		_day_ends = -1
+		_day_on = false
+		if vow.begun:
+			_vow_broken("gone", null)
+		return
+	var id: StringName = vow.taken
+	var what: Array = _vow_held()
+	if _day_ends < 0:
+		_day_ends = DayVow.ends(id, a)
+	if _vow_told == 0:
+		_vow_told = 1
+		hud.note(NamesKo.day_now(id, player.class_id(), what), Config.NOTE_GOAL_MS)
+	if not _day_on:
+		var counts: bool = DayVow.number(id, a) >= _day_from
+		var on: bool = counts and DayVow.fought(id, a)
+		if on or not counts or not DayVow.won(id, a, _day_ends):  # else one begun and won since the last look
+			_day_ends = DayVow.ends(id, a)
+			if not on and DayVow.near(id, a, player.sim_position, _day_from):
+				hud.tomb_line = NamesKo.day_now(id, player.class_id(), what)
+			if not on:
+				return
+		_day_on = true
+		vow.begun = true
+		_vow_unsaved = true
+		_vow_bottles = player.bottles_used
+	var why: String = _vow_broken_by(null, what)
+	var won: bool = DayVow.won(id, a, _day_ends)
+	if why.is_empty() and not won and not DayVow.over(id, a):
+		hud.tomb_line = NamesKo.day_now(id, player.class_id(), what)
+		return
+	_day_on = false
+	_day_ends = DayVow.ends(id, a)
+	if not why.is_empty():
+		_vow_broken(why, null, what, VOW_HEARD_AFTER[Config.TOMB_ROOT] if won else 0.0)
+	elif won:
+		_day_kept(id)
+	else:
+		vow.begun = false
+		_vow_unsaved = true
+		hud.note(NamesKo.DAY_UNDECIDED, Config.NOTE_GOAL_MS)
+
+
+## Offline, as the game starts: who comes with empty hands into the world made now (Afresh) is told that his days count, and has what a new character starts
+## with. A run of his in another world is over by it; one in a world of this name, deleted since, was over already.
+func _begin_afresh() -> void:
+	if loaded != null or world_name.is_empty() or character == null or hud == null or player == null or _in_session():
+		return
+	if vow.afresh == world_name:
+		vow.afresh = ""
+		_vow_unsaved = true
+	if not Afresh.knows(character) or not Afresh.empty(character):
+		return
+	vow.afresh = world_name
+	_vow_unsaved = true
+	if player.inventory.count_of(Combat.class_weapon(player.class_id())) == 0:
+		give_start_weapon(player, true)
+	give_start_torches(player)
+	print("EVENSONG_AFRESH begun world=%s fewest=%d" % [world_name, vow.fewest])
+	hud.note(NamesKo.afresh_begun(), Config.NOTE_GOAL_MS)
+
+
+## That run, every tick: over in a session or in another world; done when the boss falls, on whatever day of the world it is.
+func _watch_afresh() -> void:
+	if vow.afresh.is_empty():
+		return
+	var why: String = NamesKo.AFRESH_SESSION if _in_session() else NamesKo.AFRESH_ELSEWHERE if vow.afresh != world_name else ""
+	if not why.is_empty():
+		vow.afresh = ""
+		_vow_unsaved = true
+		print("EVENSONG_AFRESH over")
+		hud.note(NamesKo.AFRESH_OVER.format({"why": why}), Config.NOTE_GOAL_MS)
+		return
+	var progress: WorldProgress = world_progress()
+	if progress == null or not Afresh.fell(progress):
+		return
+	var before: int = vow.fewest
+	var named: bool = vow.done_afresh(progress.day)
+	_vow_unsaved = true
+	print("EVENSONG_AFRESH done days=%d before=%d" % [progress.day, before])
+	Sfx.later(VOW_HEARD_AFTER[Config.AFRESH_BOSS], &"vow_kept")
+	if named:
+		hud.note(NamesKo.AFRESH_NAMED.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
+	hud.note(NamesKo.afresh_done(progress.day, before), Config.NOTE_GOAL_MS)
+
+
+## What he does for the first time in iron (FirstDeed), alone only so far; and the one of them his weapon's card tells of, looked for anew now and then.
+var _firsts: FirstDeed = FirstDeed.new()
+
+
+func _watch_firsts() -> void:
+	if _in_session():
+		_firsts.forget()
+		hud.next_deed = &""
+		return
+	for id: StringName in _firsts.done(arenas):
+		_done_first(id)
+	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
+		_look_for_next()
+
+
+func _look_for_next() -> void:
+	var a: Arena = arenas.get(Config.MAP_SURFACE)
+	hud.next_deed = FirstDeed.next(vow.names, current_map, FirstDeed.tonight(a, sky_day(), day_clock.phase() != DayClock.Phase.DAY), FirstDeed.shrines(a))
+
+
+## Deed `id` is done: a name, if the weapon he has now is his iron one (broken or not) and he has not got it yet.
+func _done_first(id: StringName) -> void:
+	var s: ItemStack = WornPanel.weapon(player)
+	if s == null or not Vow.is_iron(s.id, player.class_id()) or not vow.done_first(id):
+		return
+	_vow_unsaved = true
+	print("EVENSONG_VOW first %s" % id)
+	var after: float = VOW_HEARD_AFTER[Config.CALL_LEADER if id == FirstDeed.LEADER else Config.TOMB_ROOT]
+	Sfx.later(after, &"vow_kept")
+	hud.note(NamesKo.FIRST_NAMED.format({"weapon": NamesKo.item_of_deed(Element.plain(s.id), s.grade, id, player.class_id())}), Config.NOTE_GOAL_MS)
+	_look_for_next()
+
+
+## The vow of the day `id` was kept: what it gives goes into the bag, or to his feet if that is full, and with it into the files.
+func _day_kept(id: StringName) -> void:
+	var gives: StringName = Vow.gives(id)
+	var named: bool = vow.keep_day(_vow_world(), world_progress().day)
+	_vow_unsaved = true
+	print("EVENSONG_VOW kept %s day=%d days=%d" % [id, vow.day_done, vow.days])
+	Sfx.later(VOW_HEARD_AFTER[Config.TOMB_ROOT], &"vow_kept")
+	var down: bool = player.inventory.add(gives, 1) > 0
+	if down:
+		var at: Vector2i = Aim.feet_cell(player.sim_position) * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
+		var e: EditLog.WorldEdit = EditLog.WorldEdit.drop_put(WorldData.Drop.new(current_world().data.new_drop_id(), gives, 1, ItemDB.normalize_grade(gives), at))
+		current_world().apply_edit(e)
+		_log_edit(e)
+	if named:
+		hud.note(NamesKo.VOW_KEPT.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
+	hud.note(NamesKo.day_kept(id, down), Config.NOTE_GOAL_MS)
+	_look_at_vows()
+
+
+## The vow he held is over: with the bench open its rows are looked at anew.
+func _look_at_vows() -> void:
+	if crafting_open():
+		hud.crafting.vows = _vows_open()
+		hud.crafting.refresh()
 
 
 ## A session's _watch_vow, of the fight on this machine's map (`f`; null: none. A guest's is a shadow of the host's, without its record: his line says what
@@ -3472,6 +3831,7 @@ func _vow_broken(why: String, r: FightRecord, what: Array = [], after: float = 0
 	else:
 		Sfx.ui(&"vow_broken")
 	vow.drop()
+	_look_at_vows()
 
 
 ## PROVISIONAL: whether the vow was kept is heard so long after its boss fell (sec), whose own sound is over by then.
@@ -3601,7 +3961,7 @@ func _watch_boss(f: BossFight) -> void:
 		hud.note(NamesKo.boss_reset(f.saint()))
 	if asleep:
 		_watched_hurt = false
-	if not _pillar_said and pillars.size() == _watched_pillars.size():
+	if not dead and not _pillar_said and pillars.size() == _watched_pillars.size():
 		for i: int in pillars.size():
 			if pillars[i].x > _watched_pillars[i].x or pillars[i].y > _watched_pillars[i].y:
 				_pillar_said = true
@@ -4223,6 +4583,10 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			if net.local != null and net.local.slot == n:
 				say_refused_text(NamesKo.TOLD[note] if cell.x >= Meal.WHYS.size() else NamesKo.refusal(Meal.WHYS[cell.x], "drink"))
 			return
+		NetProtocol.Note.CAME_TO_NOTHING:
+			if net.local != null and net.local.slot == n:
+				_say_came_to_nothing(SessionHost.LATE_WHYS[cell.x] if cell.x < SessionHost.LATE_WHYS.size() else "", cell.y - 1)
+			return
 		NetProtocol.Note.CALL_REFUSED:
 			if net.local != null and net.local.slot == n and not net.is_host() and cell.x < Crafting.CALL_WHYS.size():  # the host foresaw his (_on_request_made)
 				say_refused(Crafting.CALL_WHYS[cell.x], "recipe")
@@ -4346,6 +4710,9 @@ func _guide_tick() -> void:
 	var tomb_was: int = _tomb_was
 	_watch_tomb()
 	_watch_tomb_vow(tomb_was)
+	_watch_day_vow()
+	_watch_afresh()
+	_watch_firsts()
 	_note_procession()
 	_note_pack()
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
@@ -4700,6 +5067,10 @@ func _watch_leader() -> void:
 	player.show_head_name(NamesKo.get_out() if first_dodge.shown else "", first_dodge.shown, UiText.GOLD)
 	if progress == null or progress.boss_defeated:
 		return
+	if not _earth_told and f != null and f.room != null and (f.sim == null or not f.sim.awake()) \
+			and f.room.floor_px().grow(Config.VOW_TELL_TILES * Config.TILE).has_point(player.sim_position) and wants_earth(player.inventory, player.class_id()):
+		_earth_told = true
+		hud.note(NamesKo.LEADER_EARTH, Config.NOTE_GOAL_MS)
 	if player.vitals.alive():
 		if f != null and f.room != null and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
@@ -4715,6 +5086,17 @@ func _watch_leader() -> void:
 				hud.note(NamesKo.hold_out(_leader_lack), Config.NOTE_GOAL_MS)
 	elif _ticks_run <= _leader_until:
 		_leader_fell = true
+
+
+## Whether he was told, at the door of the first leader, that earth hurts him more (Config.ELEMENT_EARTH_BOSS_PCT): once each time the world is opened.
+var _earth_told: bool = false
+
+
+## Whether a weapon of `class_id` in `inv` could have an element and none of them has earth.
+static func wants_earth(inv: Inventory, class_id: String) -> bool:
+	var mine: Array[ItemStack] = Gear.all_of(inv).filter(func(s: ItemStack) -> bool:
+		return s != null and Gear.base(s.id) == Combat.class_weapon(class_id) and Gear.tier(s.id) >= 1)
+	return not mine.is_empty() and not mine.any(func(s: ItemStack) -> bool: return Element.of(s.id) == Element.EARTH)
 
 
 ## What bag `inv` wants the most for the leader: the potions, then armour (&"": it has both).
@@ -5583,7 +5965,7 @@ func _show_build_ghost() -> void:
 		return
 	var w: GameWorld = current_world()
 	var cell: Vector2i = player.aim_cell
-	if not piece.is_empty() and Building.built_at(w.data, cell)[0] == piece:
+	if not piece.is_empty() and Building.built_at(w.data, cell) == [piece, cell]:  # not on the face below a wall: the next one goes there
 		build_ghost.hide_ghost()  # playtest (craft-12): the piece just built there is not hidden under a red ghost
 		return
 	var key: Array = [cell, piece, station, w.revision, st.count, player.inventory.count_of(piece), _ghost_ticks / GHOST_RECHECK_TICKS,
@@ -6035,8 +6417,9 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.shared = _in_session()
 	if world_progress() != null:
 		world_progress().keep_tomb(worlds[Config.MAP_DUNGEON2].data if worlds.has(Config.MAP_DUNGEON2) and not _in_session() else null)
-	hud.crafting.vows = _vows_open()
 	hud.crafting.chests = _craft_chests(at)
+	hud.crafting.vows = _vows_open()
+	hud.crafting.deeds = vow
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
 		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
@@ -6091,6 +6474,8 @@ func close_crafting() -> void:
 func _check_crafting() -> void:
 	_await_blow()
 	_await_stow()
+	_find_put_away()
+	_await_suit()
 	if collection_open() and not player.vitals.alive():
 		close_collection()  # M11b
 		print("EVENSONG_COLLECTION closed: down")
@@ -6112,6 +6497,8 @@ func _check_crafting() -> void:
 			or not Merchant.still_at(current_world().data, player.sim_position, hud.shop.tile)):
 		close_shop()  # M8a: down, another map, the merchant gone or out of reach
 		print("EVENSONG_SHOP closed: not at the merchant")
+	if hud.open and not player.vitals.alive():
+		hud.set_open(false)  # the bag lay over what F does now (prompt_for: give up, wake at the altar)
 	if hud.pinned != null and _ticks_run % PIN_LOOK_TICKS == 0:
 		hud.pin_chests = Crafting.stores(hud.pinned, _craft_chests(hud.pin_station))
 	if not crafting_open():
@@ -6175,10 +6562,15 @@ func craft_row(i: int) -> void:
 			hud.note(NamesKo.TOMB_RENEWED, Config.NOTE_GOAL_MS)
 			Sfx.ui(&"tomb_open")
 		_take_vow(r)
+	elif o.ok() and r.day:
+		_take_day(r)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
 		if first:
 			_first_silver(o.item)
+		if Vow.is_iron(o.item, player.class_id()) and vow.goes_by(o.item, player.class_id()).is_empty() and not r.is_repair() and not r.enchants():
+			_look_for_next()
+			hud.note(NamesKo.FIRST_MADE.format({"asks": NamesKo.vow_asks(hud.next_deed, player.class_id())}), Config.NOTE_GOAL_MS)
 		_say_move(r)
 	else:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
@@ -6514,7 +6906,11 @@ func open_chest(rect: Rect2i) -> void:
 	if chest == null:
 		return
 	hud.chest.class_id = player.class_id()
+	hud.chest.world = _vow_world()
+	hud.chest.plain_wanted = _plain_wanted()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
+	if hud.chest.suit.is_at(hud.chest.world, current_map, rect.position):
+		hud.chest.suit.prune(chest)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -6535,11 +6931,41 @@ func close_chest() -> void:
 func chest_store(slot: int, half: bool = false) -> void:
 	if not chest_open():
 		return
+	var s: ItemStack = player.inventory.stack_at(slot)
+	var place: int = Suit.place_of(s.id, player.class_id()) if s != null else -1
+	if place >= 0:
+		var put: Suit.Stored = Suit.Stored.new()
+		put.place = place
+		put.piece = s.copy()
+		put.world = hud.chest.world
+		put.map = hud.chest.map
+		put.cell = hud.chest.rect.position
+		put.chest = hud.chest.chest
+		put.before = Storage.copy_slots(put.chest)
+		_put_away.append(put)
 	if _in_session():
 		_chest_request(false, slot, half)
 		return
 	var m: Storage.Moved = Storage.store(hud.chest.chest, player.inventory, slot, half)
+	_find_put_away()
 	_log_chest("store", m)
+
+
+## The pieces of gear put into a chest and not seen there yet: offline at once, in a session once the host's edits show them, the window open or not.
+var _put_away: Array[Suit.Stored] = []
+
+
+func _find_put_away() -> void:
+	for put: Suit.Stored in _put_away.duplicate():
+		put.left -= 1
+		var slot: int = put.slot()
+		if slot >= 0:
+			if hud.chest.suit.is_at(put.world, put.map, put.cell):
+				hud.chest.suit.prune(put.chest, slot)
+			hud.chest.suit.remember(put.world, put.map, put.cell, put.place, put.piece.id, slot)
+			hud.chest.queue_redraw()
+		if slot >= 0 or put.left <= 0 or not _in_session():
+			_put_away.erase(put)
 
 
 ## A click on chest slot `slot` while it is open: take that stack (as much as fits). M7c: a CHEST request in a session.
@@ -6615,10 +7041,123 @@ func _chest_input(event: InputEvent) -> void:
 		close_chest()
 	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the slots
 		chest_stow()
+	elif event.is_action_pressed(&"craft_hand"):
+		chest_suit()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+
+
+## The gear he has on for the set he last put into the open chest, and back (Suit); nothing where the window shows none. In a session the host does it (a
+## SUIT request, SessionHost._suit); it is said once the bag shows it (_await_suit).
+func chest_suit() -> void:
+	if not chest_open() or _suit_asked != null or hud.chest.suit_pieces().is_empty():
+		return
+	var panel: ChestPanel = hud.chest
+	var places: int = panel.suit.mask(panel.chest)
+	var why: String = Suit.refusal(player)
+	if not why.is_empty():
+		print("EVENSONG_CHEST suit refused: %s" % why)
+		_say_at_chest(why)
+		return
+	if _in_session():
+		var f: NetProtocol.InputFrame = request(NetProtocol.Op.SUIT, places, panel.suit.words(places))
+		f.map = current_map
+		f.cell = panel.rect.position
+		net.queue_op(f)
+		_suit_asked = f
+		hud.quiet_wear(true)
+		_suit_off = {}
+		_suit_on = {}
+		_suit_hold = -1
+		for place: int in Suit.places():
+			if places & (1 << place):
+				_suit_on[place] = _copy_of(panel.chest.slots[panel.suit.slots[place]])
+				if place == Suit.WEAPON:
+					_suit_hold = Suit.weapon_slot(player.inventory, player.class_id(), _suit_on[place])
+				_suit_off[place] = _copy_of(_suit_worn(place))
+		panel.suit_asked = panel.suit_pieces().duplicate()
+		print("EVENSONG_CHEST suit request places=%02x" % places)
+		return
+	var done: Suit.Changed = Suit.change(panel.chest, player.inventory, player.class_id(), places, panel.suit.words(places))
+	if done.ok():
+		_suited(done.off)
+	else:
+		print("EVENSONG_CHEST suit refused: %s" % done.why)
+		_say_at_chest(done.why)
+
+
+## The SUIT asked of a session's host and not answered yet (null: none), and by place what he had on then and what lay in the chest for it (null: nothing).
+var _suit_asked: NetProtocol.InputFrame = null
+var _suit_off: Dictionary[int, ItemStack] = {}
+var _suit_on: Dictionary[int, ItemStack] = {}
+var _suit_hold: int = -1  # the slot of the bag with the weapon to be changed (-1: he has none)
+
+
+## What he has on at `place`: of the weapons in his bag the one the request is about.
+func _suit_worn(place: int) -> ItemStack:
+	if place == Suit.WEAPON and _suit_hold >= 0:
+		return player.inventory.stack_at(_suit_hold)
+	return Suit.worn(player.inventory, player.class_id(), place)
+
+
+static func _copy_of(s: ItemStack) -> ItemStack:
+	return s.copy() if s != null else null
+
+
+## In a session: once the last SUIT is answered (as _await_stow), what he has on now says what was changed, and that is remembered. The session over before
+## that, no answer comes: he has on what he has, and is told of a change alone.
+func _await_suit() -> void:
+	if _suit_asked == null:
+		return
+	if _in_session() and net.swap_waits(_suit_asked):
+		return
+	_suit_asked = null
+	hud.quiet_wear()
+	hud.chest.suit_asked = {}
+	var off: Dictionary[int, StringName] = {}
+	var alike: bool = true  # the very same on both sides: nothing tells, and nothing is lost by it
+	for place: int in _suit_on:
+		if Storage.same_stack(_suit_on[place], _suit_off[place]):
+			continue
+		alike = false
+		var now: ItemStack = _suit_worn(place)
+		var was: StringName = _suit_off[place].id if _suit_off[place] != null else &""
+		if Storage.same_stack(now, _suit_on[place]) or (now.id if now != null else &"") != was:  # the second: another such piece lay there by then
+			off[place] = was
+	if alike and _in_session() or not off.is_empty():
+		_suited(off)
+	elif chest_open() and _in_session():
+		var why: String = Suit.refusal(player)
+		if why.is_empty():  # a guest is not told whom a foe is after
+			var near: bool = heretics_on(current_map).any(func(at: Vector2) -> bool: return at.distance_to(player.sim_position) <= Config.MEAL_FOE_TILES * Config.TILE)
+			why = Suit.WHY_FOES if near else Suit.WHY_NOTHING
+		_say_at_chest(why)
+
+
+## The other set is on, and what was worn (`off`, by place) lies in the chest.
+func _suited(off: Dictionary[int, StringName]) -> void:
+	hud.chest.suit.turned(off)
+	hud.quiet_wear()
+	hud.chest.queue_redraw()
+	hud.note(NamesKo.SUIT_DONE)
+	print("EVENSONG_CHEST suit off=%s worn=%s" % [off.values(), Gear.describe_worn(player.inventory)])
+
+
+## Whether a set of nothing but iron is wanted: the vow that asks for it (Config.VOWS' "iron", or the day's, alone) is taken here, or no boss's is and it
+## may be. Only looks: a vow that is over is let go of at the bench (_vows_open).
+func _plain_wanted() -> bool:
+	var taken: StringName = vow.taken if vow.world == _vow_world() else &""
+	if Vow.of_day(taken):
+		if Vow.number(taken, "iron", player.class_id()) > 0 and not _in_session():
+			return true
+		taken = &""  # it gives way to a boss's
+	for id: StringName in Config.VOWS:
+		if Vow.number(id, "iron", player.class_id()) > 0 and (taken == id
+				or taken.is_empty() and not vow.names.has(id) and world_progress() != null and world_progress().can_call(Vow.boss_of(id))):
+			return true
+	return false
 
 
 ## The bag's materials into the open chest and those about it, each beside its like (Storage.stow). In a session the host does it (a STOW request
@@ -6668,7 +7207,7 @@ func _past_the_hotbar(m: Storage.Stowed) -> Dictionary[StringName, int]:
 ## In a session: once the last STOW is answered (NetSession.swap_waits: the host sends the bag whether anything went or not, or it is given up), says
 ## what truly left the bag. Less than was asked (a friend was first at the chest): some stayed. Nothing at all: why, by the chests as they are now.
 func _await_stow() -> void:
-	if _stow_asked == null or net.swap_waits(_stow_asked):
+	if _stow_asked == null or _in_session() and net.swap_waits(_stow_asked):
 		return
 	_stow_asked = null
 	var now: Dictionary[StringName, int] = _past_the_hotbar(_stow_look)
@@ -6691,7 +7230,10 @@ func _await_stow() -> void:
 
 ## Says why nothing of `m` went.
 func _say_not_stowed(m: Storage.Stowed) -> void:
-	var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_NOTHING_ALIKE
+	_say_at_chest(Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_NOTHING_ALIKE)
+
+
+func _say_at_chest(why: String) -> void:
 	if hud.card_now() != null:
 		say_refused(why)
 	else:
@@ -6810,10 +7352,7 @@ func skill_impact(p: Player, id: StringName) -> void:
 	var r: Skills.Landed = Skills.land(p, id, arena, players_on(current_map))
 	if not r.ok():
 		print("EVENSONG_SKILL fizzled who=%s skill=%s: %s" % [p.name, id, r.why])
-		if r.why == Skills.WHY_NO_MARK:
-			p._refuse_skill(Skills.Slot.CHOICE, id, r.why)  # the last of them died while the bow was drawn
-		elif Config.THIEF_SKILLS.has(id):
-			p._refuse_skill(p.action_skill_slot, id, r.why)  # whom it was for is gone, or out of its reach
+		p._refuse_skill(Skills.slot_in_use(p, id), id, r.why)  # whom it was for fell or is whole again, the meter fell short ...
 		return
 	current_world().apply_edits(r.edits)
 	for e: EditLog.WorldEdit in r.edits:
@@ -6866,7 +7405,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE, FKey.Does.PINWHEEL, FKey.Does.TABLE] and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER, FKey.Does.BEAST, FKey.Does.GRINDSTONE, FKey.Does.PINWHEEL, FKey.Does.TABLE, FKey.Does.LAMP] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
@@ -7617,7 +8156,7 @@ func place_altar(p: Player, cell: Vector2i) -> String:
 	if w == null or not p.carrying_altar:
 		return AltarMove.WHY_NO_ALTAR
 	var rect: Rect2i = AltarMove.place_rect(p.sim_position, cell)
-	var why: String = AltarMove.place_refusal(w.data, rect, altar_bodies(w.map_id), heretics_on(w.map_id))
+	var why: String = AltarMove.place_refusal(w.data, rect, altar_bodies(w.map_id), heretics_on(w.map_id), p.sim_position)
 	if not why.is_empty():
 		print("EVENSONG_ALTAR place refused at=%d,%d who=%s: %s" % [rect.position.x, rect.position.y, p.name, why])
 		if p == player:
@@ -7903,6 +8442,16 @@ func put_test_road(n: int) -> void:
 		camera.follow()
 
 
+## --test-shower: the day of the world's many stars, `secs` before the first is seen (0: that day's morning, for the farmer's word).
+func put_test_shower(secs: int) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land.data == null:
+		return
+	world_progress().day = StarShower.night_of(land.data.world_seed)
+	if secs > 0:
+		day_clock.set_ticks(StarShower.tick_of(0) - FallingStar.FALL_TICKS - secs * Config.NET_TICK_RATE)
+
+
 ## Screenshot / test flags (core/cli_options.gd).
 ## M11a: --test-creature: `entries` = [kind, n] rows beside the local player on the surface, on a ring of Config.CREATURE_TEST_RING_PX from
 ## its feet (a turn divided among them, the nearest spot on the line toward the player that can_walk and Movement allow; none: left out).
@@ -7979,6 +8528,9 @@ func _apply_test_options(options: CliOptions) -> void:
 		_sync_surface_arena()  # M12b
 	if options.test_road >= 0 and world_progress() != null:
 		put_test_road(options.test_road)
+	if options.test_shower >= 0 and world_progress() != null:
+		put_test_shower(options.test_shower)
+		print("EVENSONG_TEST_SHOWER day=%d tick=%d" % [world_progress().day, day_clock.ticks])
 	put_test_boss(options)  # M12a
 	put_test_room(options)
 	if not options.test_fields.is_empty():
@@ -8094,14 +8646,14 @@ func put_test_sown() -> void:
 			return
 
 
-## --test-scarecrow, --test-grindstone, --test-pinwheel, --test-long-table: the morning after the seventh favour of the farmer, the smith, the miller or the innkeeper (`id`; VillageTales): his
+## --test-scarecrow, --test-grindstone, --test-pinwheel, --test-long-table: the morning after the favour that brings it (VillageTales.gives) of the farmer, the smith, the miller or the innkeeper (`id`; VillageTales): his
 ## new thing, what comes with it and the note, the local player before it.
 func put_test_tale(id: StringName) -> void:
 	if player.data != world.data or world_progress() == null or not VillageTales.foot(world.data, id).is_finite():
 		print("EVENSONG_TEST_TALE no village here")
 		return
 	raise_village(true)
-	world_progress().tales[id] = VillageTales.GIVES
+	world_progress().tales[id] = VillageTales.gives(id)
 	world_progress().served.erase(id)
 	var before: Array[StringName] = VillageTales.standing(world_progress())
 	before.erase(id)
@@ -8769,10 +9321,12 @@ func _character_part(why: String) -> SaveStore.Part:
 	if hud != null and _pin_restored:
 		character.pinned = hud.pinned.id if hud.pinned != null else &""
 		character.stays = hud.chest.stays.duplicate()  # the panel's likewise
+		character.suit = hud.chest.suit.copy()
 		character.vow = vow.copy()
 	elif before != null:
 		character.pinned = before.pinned
 		character.stays = before.stays.duplicate()
+		character.suit = before.suit.copy()
 		character.vow = before.vow.copy()
 	if before != null:
 		character.gifts = before.gifts.duplicate()

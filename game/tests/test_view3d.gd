@@ -120,6 +120,8 @@ func _check_calm(main: Main, view: View3D) -> void:
 	view._lamps.erase(-1)
 	lamp.free()
 	options.test_hero_light = was
+	var arc: CliOptions = CliOptions.parse(PackedStringArray(["--test-arc=40"]))
+	check(arc.errors.is_empty() and arc.test_arc == 40.0 and not CliOptions.parse(PackedStringArray(["--test-arc=91"])).errors.is_empty(), "--test-arc")
 	var asked: CliOptions = CliOptions.parse(PackedStringArray(["--test-hero-light=3.1"]))
 	check(asked.errors.is_empty() and asked.test_hero_light == 3.1 and not CliOptions.parse(PackedStringArray(["--test-hero-light=x"])).errors.is_empty(), "--test-hero-light")
 
@@ -596,6 +598,7 @@ func _check_props(main: Main, view: View3D) -> void:
 		stand += int(s.texture != lies)
 	check(wrong.is_empty() and stand > 100 and _flowers(view) == stand, "%d flowers and tufts stand, the leaves lie (%d)" % [stand, _flowers(view)])
 	_check_drifts(view, d)
+	_check_clumps(view)
 	var one: Vector2i = Walls.NO_CELL
 	for tile: Vector2i in world.decor.sprites:
 		if world.decor.sprites[tile].texture != lies:
@@ -659,6 +662,66 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 			check(view.decor._growing(c / DecorView.SQUARE) == foot, "and its undergrowth stays")
 			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE))
 			break
+
+
+## The river village's own plants on its open land (FieldPlants): flowers tell of healed land, a bed is of two colours at most, no more is drawn than of
+## the old meadow. By the tile, the map and its seed alone. Their pictures are not here: stand-ins of one px.
+func _check_clumps(view: View3D) -> void:
+	var d: WorldData = SurfaceGen.generate(8, Config.MAP_SIZE, Village.Kind.RIVER)
+	check(d.ash_first.size() > 100 and d.ash_first.keys().all(func(c: Vector2i) -> bool: return Purify.is_corrupted(d, c)), "the first ash is known (%d tiles)" % d.ash_first.size())
+	var village: Rect2i = Village.rect(d)
+	var light: SafeZone = SafeZone.for_world(d)
+	var beside: Vector2i = Vector2i(village.get_center().x, village.position.y - 1)
+	var ash: Vector2i = d.ash_first.keys()[0]
+	check_eq(FieldPlants.bloom(d, ash, village, light), 1.0, "healed land")
+	check_eq(FieldPlants.bloom(d, Vector2i(beside.x, 1), village, light), 0.0, "plain land")
+	check_between(FieldPlants.bloom(d, beside, village, light), 0.1, 0.5, "a little of it by the village")
+	check_eq(FieldPlants.bloom(d, beside, village, SafeZone.new((Vector2(beside) + Vector2(0.5, 0.5)) * Config.TILE, 20.0)), 1.0, "in the altar's light")
+	var n: PackedInt32Array = [0, 0, 0]
+	var petals: PackedInt32Array = [0, 0]
+	var wrong: int = 0
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			n[2] += Decor3D.cards_at(c).size()
+			for healed: int in 2:
+				var clumps: Array[Vector3i] = FieldPlants.on(c, INF, healed)
+				n[healed] += clumps.size()
+				var colours: Vector2i = FieldPlants._colours(c, healed)
+				for e: Vector3i in clumps:
+					var kind: int = e.x / FieldPlants.IN_ROW
+					if kind >= FieldPlants.Kind.WHITE and kind < FieldPlants.Kind.TUFT:
+						petals[healed] += 1
+						wrong += int(not kind in [colours.x, colours.y, colours.x + FieldPlants.ONE] or healed == 1 and kind in [FieldPlants.Kind.RED, FieldPlants.Kind.ONE_RED])
+	check(petals[0] * 8 < n[0] and petals[1] * 2 > n[1], "flowers: %d of %d clumps on plain land, %d of %d on healed" % [petals[0], n[0], petals[1], n[1]])
+	check_eq(wrong, 0, "one bed, two colours at most, no red on healed land")
+	check(n[0] <= n[2], "%d clumps on plain land, %d cards of the old meadow" % [n[0], n[2]])
+	var w: GameWorld = view.world
+	var had: Array[Array] = FieldPlants._at
+	var row: Array[Rect2i] = [Rect2i(0, 0, 1, 1)]
+	FieldPlants._at = []
+	for i: int in FieldPlants.Kind.size():
+		FieldPlants._at.append(row)
+	var grown: Array[Decor3D] = []
+	for i: int in 2:  # the second as a world opened again: nothing remembered
+		var m: Decor3D = Decor3D.new()
+		m.setup(w.decor, view.ground, view.cards)
+		m._fine = true
+		m.follow(view.main.player.position)
+		m.finish()
+		grown.append(m)
+	var same: bool = grown[0]._all.size() == grown[1]._all.size()
+	for k: Vector2i in grown[0]._all:
+		same = same and grown[0]._all[k].multimesh.instance_count == grown[1]._all[k].multimesh.instance_count and grown[0].drifts[k] == grown[1].drifts[k]
+	check(same and not grown[0]._all.is_empty(), "the same clumps in a world opened again")
+	var was: Rect2i = w.data.altar_rect
+	w.data.altar_rect.position += Vector2i(6, 0)
+	grown[0]._see_light()
+	check(not grown[0]._due.is_empty() and grown[0]._due.size() < grown[0]._all.size(), "a moved altar: where its light was and is, it grows again (%d squares)" % grown[0]._due.size())
+	w.data.altar_rect = was
+	for m: Decor3D in grown:
+		m.free()
+	FieldPlants._at = had
 
 
 ## The pond's jetty: whoever walks on it stands on its planks, and the way up to them has no step. What a figure draws under its foot is taken as
@@ -1408,21 +1471,36 @@ func _check_game() -> void:
 		var shown: Vector2 = view.cam.unproject_position(Vector3(written.x * Ground3D.PX, view.cards.floor_at, written.y / Ground3D.A * Ground3D.PX))
 		var px: float = view.get_viewport().get_visible_rect().size.y / main.camera.get_viewport_rect().size.y * main.camera.zoom.y
 		check(head.distance_to(shown) < 1.5 * px, "a number stays over the head %s off (%.1f px away)" % [away, head.distance_to(shown) / px])
-	# a bubble stays in the window wherever its speaker stands
+	# a bubble stays in the window over the hotbar wherever its speaker stands, on its own layer over the lens, by the window's px
 	var speaker: Node2D = Node2D.new()
 	var bubble: SpeechBubble = SpeechBubble.new()
 	bubble.position.y = -34.0
 	speaker.add_child(bubble)
 	view.world.entities.add_child(speaker)
 	bubble.lines = SpeechBubble.lines_of("안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요.")
+	var speech: CanvasLayer = view.cards.speech
+	check(speech.layer > (view.lens.get_parent() as CanvasLayer).layer and speech.layer < main.hud.layer, "speech lies over the lens, under the HUD")
 	var window: Rect2 = view.get_viewport().get_visible_rect()
+	window = window.grow_individual(0.0, -main.hud.step_end(), 0.0, Hud.prompt_rect("F", "말하기", 9, Vector2i(window.size)).position.y - window.size.y)
 	for part: Vector2 in [Vector2(0.97, 0.5), Vector2(0.95, 0.93), Vector2(0.05, 0.93), Vector2(0.03, 0.75), Vector2(0.5, 0.12), Vector2(0.97, 0.1)] as Array[Vector2]:
-		speaker.position = view.ground_under(window.size * part)
+		speaker.position = view.ground_under(view.get_viewport().get_visible_rect().size * part)
 		var said: Rect2i = SpeechBubble.box(SpeechBubble.size_of(bubble.lines), Vector2i.ZERO, bubble._screen())
-		for corner: Vector2i in [said.position, said.end, Vector2i(said.end.x, said.position.y), Vector2i(said.position.x, said.end.y)] as Array[Vector2i]:
-			var p: Vector2 = bubble.shown_at() + Vector2(corner)
-			var on: Vector2 = view.cam.unproject_position(Vector3(p.x * Ground3D.PX, view.cards.floor_at, p.y / Ground3D.A * Ground3D.PX))
-			check(window.has_point(on), "a bubble of someone at %s of the window lies in it (%s of %s)" % [part, on, window.size])
+		var on: Rect2 = Rect2(bubble.shown_at() + Vector2(said.position), said.size)
+		check(window.encloses(on), "a bubble of someone at %s of the window lies in it (%s of %s)" % [part, on, window.size])
+		var head: Vector2 = view.cam.unproject_position(view.ground.at(speaker.position, Cards3D.head() / MapCam.now.rise))
+		check(head.distance_to(bubble.shown_at() + Vector2(0.0, 34.0 - Cards3D.head())) < 1.5, "%s: and is held to the head as it is seen (%s)" % [part, head])
+	speaker.position = view.ground_under(view.get_viewport().get_visible_rect().size * Vector2(0.4, 0.1))
+	bubble.say("안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요.")
+	bubble._process(0.0)
+	var feet: Vector2 = view.cam.unproject_position(view.ground.at(speaker.position))
+	check(bubble.shown_at().y + bubble.place().position.y >= feet.y and bubble.shown_at().y + bubble.place().position.y < feet.y + 8.0, "up there it stands under the feet (%s, %s)" % [bubble.shown_at() + Vector2(bubble.place().position), feet])
+	speaker.position = main.player.position + Vector2(40, -20)
+	bubble.say("안녕하세요.")
+	await await_frames(2)
+	check(view.cards._of.has(speaker) and view.cards._of[speaker].says == bubble, "the bubble hangs on that layer")
+	var drawn: Vector2 = view.cards.voice.position / view.cards.voice.scale + bubble.position
+	check(drawn.distance_to(bubble.shown_at()) < 1.0, "and is drawn where it is reckoned to be (%s, %s)" % [drawn, bubble.shown_at()])
+	check(view.cards.voice.position == view.cards.voice.position.round() and speech.offset == Vector2.ZERO and is_equal_approx(speech.scale.x * view.cards.screen, 1.0), "on whole px of the screen")
 	speaker.free()
 	raise.free()  # its layer was set: leaving must not trip over it
 	fire.free()

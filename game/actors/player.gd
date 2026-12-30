@@ -299,6 +299,8 @@ var blows_taken: int = 0
 ## player's as they leave the bag the host sends (SessionClient._count_bottles).
 var bottles_used: int = 0
 var ward_saved: int = 0
+## Where who strikes him now stands (the ground there), only while the blow is dealt (take_hit): the picture's alone (Feel.player_hp). INF: from no side.
+var struck_from: Vector2 = Vector2.INF
 var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
@@ -867,11 +869,14 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_slot = frame.skill_slot if not frame.skill.is_empty() else -1
 		action_skill_target = frame.skill_target if not frame.skill.is_empty() else 0
 		action_capture = frame.capture_id  # M11b
+		if skills_on and action_skill_slot == Skills.Slot.SIGNATURE:
+			skills.hold(class_id(), _lands_at(action_item))
 	elif action_anim < 0:
 		action_skill = &""
 		action_skill_slot = -1
 		action_skill_target = 0
 		action_capture = 0
+		skills.end_hold(false)
 	Thief.step(self)
 	if events & PlayerSim.DASHED:
 		Thief.dashed(self)
@@ -893,6 +898,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		if not action_skill.is_empty():
 			skill_started.emit(action_skill_slot, action_skill)
 	if action_anim >= 0 and action_tick == _lands_at(action_item):
+		skills.end_hold(true)
 		action_impact.emit(action_item, action_anim, action_cell)
 	if events & PlayerSim.CHANNEL_STARTED:
 		channel_started.emit(channel_cell)
@@ -995,7 +1001,8 @@ func load_sim(st: PlayerSim) -> void:
 ## defence, with or without armour on. 2-3 (● R79): `pool` = a corruption pool's pulse: who wears the silver armour takes it without flinching
 ## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`). R89: `how` it comes, for the armour's element (Element.guard). A hat holds against
 ## some of them the same way (Gear.firm_against).
-func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Element.Hit = Element.Hit.NONE) -> int:
+## `from`: struck_from.
+func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Element.Hit = Element.Hit.NONE, from: Vector2 = Vector2.INF) -> int:
 	if armored and skills_on and Thief.sheds(self, pool):  # armoured: a foe's, all of them
 		Feel.shed(self)
 		return PlayerSim.SHED
@@ -1026,7 +1033,9 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		skills.on_hurt(class_id(), hp_before - vitals.hp)  # M9a: the paladin's conviction grows with the damage taken
 		if class_id() == Thief.ID and vitals.hp < hp_before and not Arena.pulsing and Thief.broken(skills) >= Config.THIEF_RUN_TOLD:
 			Feel.run_broken(self)
+	struck_from = from
 	_sync_view()
+	struck_from = Vector2.INF
 	if was_channel and channel_tick == 0:
 		channel_broken.emit("down" if events & PlayerSim.DOWNED else "hit")  # M5b
 	if skills_on and not cut_skill.is_empty() and action_anim < 0 and events & PlayerSim.DOWNED == 0:

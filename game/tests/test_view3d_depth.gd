@@ -269,6 +269,33 @@ func _check_mouse(main: Main, view: View3D) -> void:
 	check_eq(Aim.feet_cell(view.ground_under(view.cam.unproject_position(face))), c + Vector2i.DOWN, "the foot of its face the tile below")
 
 
+## The blade of a blow (SkillVfx.BLADES) goes round the striker's waist on a board that leans as it is asked to, whichever way he strikes; what is no blade,
+## and all of it at 90 degrees, faces the camera round his feet.
+func _check_blade(view: View3D, px: float) -> void:
+	var cards: Cards3D = view.cards
+	var at: Vector2 = view.main.player.position
+	var burst: Node2D = Node2D.new()
+	burst.position = at
+	var as_now: Transform2D = cards.over(burst, 0.0, 90.0)
+	check_eq(cards.over(burst, 0.0, 0.0), as_now, "no blade: as it was")
+	burst.set_meta(CombatView.BLADE, true)
+	check_eq(cards.over(burst, 0.0, 90.0), as_now, "upright: as it was")
+	if cards.letter == 0.0:
+		check_eq(cards.over(burst, 0.0, 0.0), as_now, "an old map's: as it was")
+		burst.free()
+		return
+	var waist: Vector3 = view.ground.at(at, SkillVfx.WAIST_PX / MapCam.now.rise)
+	for seen: float in [0.0, 40.0] as Array[float]:
+		var lean: float = maxf(deg_to_rad(seen) - MapCam.now.angle, 0.0)
+		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2(1, 1).normalized()] as Array[Vector2]:
+			var end: Vector2 = way * 28.0
+			var there: Vector3 = waist + Vector3(end.x, -end.y * sin(lean), end.y * cos(lean) / Ground3D.A) * Ground3D.PX
+			var shown: Vector2 = view.cam.unproject_position(_paper(cards, cards.over(burst, 0.0, seen) * (at + end)))
+			check(view.cam.unproject_position(there).distance_to(shown) < 1.5 * px, "a blade met at %d degrees ends where its board does, struck to %s (%.1f px off)"
+				% [seen, way, view.cam.unproject_position(there).distance_to(shown) / px])
+	burst.free()
+
+
 ## What is written over the picture stands over whom it is for, in its own shape; what a card has under its foot is as near as the ground there.
 func _check_written(main: Main, view: View3D) -> void:
 	var cards: Cards3D = view.cards
@@ -283,6 +310,7 @@ func _check_written(main: Main, view: View3D) -> void:
 	var a: Vector2 = view.cam.unproject_position(_paper(cards, at + Vector2(10, 0))) - view.cam.unproject_position(_paper(cards, at - Vector2(10, 0)))
 	var b: Vector2 = view.cam.unproject_position(_paper(cards, at + Vector2(0, 10))) - view.cam.unproject_position(_paper(cards, at - Vector2(0, 10)))
 	check(absf(a.x / b.y - 1.0) < 0.05, "a letter is as high as it is drawn (%.3f)" % (a.x / b.y))
+	_check_blade(view, px)
 	var speaker: Node2D = Node2D.new()
 	var bubble: SpeechBubble = SpeechBubble.new()
 	bubble.position.y = -34.0
@@ -294,8 +322,9 @@ func _check_written(main: Main, view: View3D) -> void:
 		speaker.position = view.ground_under(window.size * part)
 		var said: Rect2i = SpeechBubble.box(SpeechBubble.size_of(bubble.lines), Vector2i.ZERO, bubble._screen())
 		for corner: Vector2i in [said.position, said.end] as Array[Vector2i]:
-			var on: Vector2 = view.cam.unproject_position(_paper(cards, bubble.shown_at() + Vector2(corner)))
+			var on: Vector2 = _said(view, bubble.shown_at() + Vector2(corner))
 			check(window.has_point(on), "a bubble of someone at %s of the window lies in it (%s of %s)" % [part, on, window.size])
+			check(on.y >= main.hud.step_end() and on.y <= Hud.prompt_rect("", "", 1, Vector2i(window.size)).position.y, "%s: and clear of the HUD (%s)" % [part, on])
 	# what is said to him by someone south of him stands beside him, by the window's own px
 	var foot_at: Vector2 = view.cam.unproject_position(view.ground.at(cards.hero_at))
 	var top_at: Vector2 = view.cam.unproject_position(view.ground.at(cards.hero_at, 32.0 / MapCam.now.rise))
@@ -305,8 +334,8 @@ func _check_written(main: Main, view: View3D) -> void:
 		bubble.say("안녕하세요.")  # short: this window is as high as it is wide
 		bubble._process(0.0)
 		var stood: Rect2i = bubble.place()
-		var from: Vector2 = view.cam.unproject_position(_paper(cards, bubble.shown_at() + Vector2(stood.position)))
-		var to: Vector2 = view.cam.unproject_position(_paper(cards, bubble.shown_at() + Vector2(stood.end)))
+		var from: Vector2 = _said(view, bubble.shown_at() + Vector2(stood.position))
+		var to: Vector2 = _said(view, bubble.shown_at() + Vector2(stood.end))
 		check(not Rect2(from, to - from).intersects(him), "someone %s off leaves the player's figure clear (%s, %s)" % [off, Rect2(from, to - from), him])
 		check(window.encloses(Rect2(from, to - from)), "%s off: and stays in the window" % off)
 		check_eq(bubble._by != 0.0, off.y > 0.0, "%s off: aside only where it would hide him" % off)
@@ -437,6 +466,11 @@ func _fires_at(altar: Altar, view: View3D) -> PackedVector3Array:
 	for f: SolidStage.Seen in altar.fires:
 		out.append(view.solids.shown[f].position - view.solids.shown[altar.seen].position)
 	return out
+
+
+## Where in the window `p` of what is said is seen (Cards3D.shown).
+static func _said(view: View3D, p: Vector2) -> Vector2:
+	return p * view.cards.said
 
 
 ## Px `p` of the upper picture, in 3D.

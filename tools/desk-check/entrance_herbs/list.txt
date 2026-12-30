@@ -1,0 +1,2 @@
+script|film.gd|--map=new --seed=8 --test-no-spawns --test-no-creatures --tag=eight
+script|film.gd|--map=new --seed=3 --test-no-spawns --test-no-creatures --tag=three

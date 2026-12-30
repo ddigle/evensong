@@ -22,6 +22,8 @@ func run() -> Array[String]:
 	_check_whose()
 	_check_guest()
 	_check_falls()
+	_check_held()
+	_check_struck()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -76,6 +78,10 @@ func _check_whose() -> void:
 		check_eq(cam.felt(), Config.SHAKE_OWN_KILL * share, "and of what many have in all")
 	PlayerCamera.shake_share = 1.0
 	_check_weights()
+	var most: int = Config.POISON_DAMAGE[-1]
+	var under: float = Config.BOSS["exposed_damage_pct"]
+	check(Feel.poison_tick(true, most) and not Feel.poison_tick(true, most + 1), "the strongest poison's loss is taken for its tick, a greater one is a blow's")
+	check(Feel.poison_tick(true, ceili(most * under / 100.0), under) and not Feel.poison_tick(false, 1, under), "on a leader the debris laid open: that much more")
 	cam.get_parent().remove_child(cam)
 	cam.free()
 
@@ -181,6 +187,82 @@ func _check_falls() -> void:
 		view.free()
 		a.heretics.clear()
 	check_eq(Fall.way(AT, -1, Vector2.INF, RigData.Dir.WEST), Vector2.RIGHT, "not told who: backwards")
+	p.free()
+
+
+## A blow a priest's shield took all of does not look like one that hurt: the shield flashes and not the body, shards fly off its ring on the striker's side, his pose
+## held for half as long, no number and no shake. One that gets through the rest of it looks as ever.
+func _check_held() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	var p: Player = Player.new()
+	p.sim_position = AT
+	var me: int = p.get_instance_id()
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	var picture: Image = Feel.SHARD.get_image()
+	for bit: Array in Feel.SHARDS:
+		for look: Rect2 in bit:
+			var px: int = 0
+			for y: int in range(int(look.position.y), int(look.end.y)):
+				for x: int in range(int(look.position.x), int(look.end.x)):
+					var c: Color = picture.get_pixel(x, y)
+					px += 1 if c.a > 0.0 else 0
+					check(c.a == 0.0 or c.b > c.r and c.b > c.g, "a shard is violet through and through (%d, %d: %s)" % [x, y, c])
+			check(px >= 3, "and there is something of it at %s (%d px)" % [look, px])
+	for row: Array in [["his sword", Vector2(24, 0), me, HereticSim.Struck.BY_HAND, 2, Vector2.LEFT], ["his skill", Vector2(0, 24), me, HereticSim.Struck.HAND_SKILL, 3, Vector2.UP],
+			["his arrow", Vector2(-90, 0), me, HereticSim.Struck.AFAR, 0, Vector2.RIGHT], ["another's blow", Vector2(24, 0), me + 1, HereticSim.Struck.BY_HAND, 0, Vector2.INF]]:
+		var off_him: Vector2 = row[1]
+		var by: int = row[2]
+		var h: HereticSim = a.spawn_heretic(AT + off_him, HereticSim.KNIFE)
+		h.shield = 16
+		h.shield_ticks = 600
+		var view: Heretic = add_node(Heretic.new()) as Heretic
+		view.data = d
+		view.show_sim(h)
+		_clear()
+		_feel._frame = -1
+		p._hold = 0
+		cam.trauma = 0.0
+		cam.raised = 0.0
+		a.striking = row[3]
+		a.hit_heretic(h, 10, by)
+		view.show_sim(h)
+		check(h.hp == h.max_hp() and h.shield == 6, "%s: the shield takes it" % row[0])
+		check(view.body.modulate == Color.WHITE and view.shield_fx.modulate == Heretic.SHIELD_FLASH, "%s: the shield flashes, not who is in it" % row[0])
+		check(_numbers().is_empty() and cam.felt() == 0.0 and view.rig.position == Vector2.ZERO, "%s: no number, no shake, it stands still" % row[0])
+		check_eq(p._hold, row[4], "%s: ticks his pose holds" % row[0])
+		var side: Vector2 = row[5]
+		var middle: Vector2 = h.pos - Vector2(0, Feel.BODY_UP)
+		check(_feel.get_child_count() == Feel.SHARDS.size() and _feel.get_children().all(func(n: Node) -> bool: return n is Feel.Shard), "%s: a few shards" % row[0])
+		for n: Node in _feel.get_children():
+			var bit: Feel.Shard = n as Feel.Shard
+			check(is_equal_approx(bit.start.distance_to(middle), Feel.HELD_RIM_PX) and (side == Vector2.INF or (bit.start - middle).dot(side) > 0.0),
+				"%s: off the ring on his side of it (%s)" % [row[0], bit.start - middle])
+			var from: Vector2 = bit.position
+			bit._born -= Feel.HELD_MS / 2
+			bit._process(0.0)
+			check((bit.position - from).dot(bit.way) > Feel.HELD_FLY_PX / 2.0, "%s: they fly off it" % row[0])
+			bit._born -= Feel.HELD_MS
+			bit._process(0.0)
+			check(bit.is_queued_for_deletion(), "%s: and are gone" % row[0])
+		for t: int in Config.HIT_FLASH_TICKS:
+			h.flash_ticks -= 1
+			view.show_sim(h)
+		check(view.shield_fx.modulate == Color.WHITE and _feel.played[&"foe_held"] > 0, "%s: then as before" % row[0])
+		a.hit_heretic(h, 10, by)
+		view.show_sim(h)
+		check(view.body.modulate == Player.HIT_FLASH and _numbers().size() == 1, "%s: the next breaks it and gets through: it is hurt" % row[0])
+		_owned_nodes.erase(view)
+		view.get_parent().remove_child(view)
+		view.free()
+		a.heretics.clear()
+	_clear()
+	_owned_nodes.erase(cam)
+	cam.get_parent().remove_child(cam)
+	cam.free()
 	p.free()
 
 
@@ -342,3 +424,97 @@ func _check_heads() -> void:
 			view.get_parent().remove_child(view)
 			view.free()
 			_clear()
+
+
+## A blow on a player: the mark is on the side it came from, over the middle where nothing says which; it shakes by what it took and many never add up; of one his
+## oath took part of its cross is seen, and he is hurt all the same.
+func _check_struck() -> void:
+	var star: Image = Feel.STAR.get_image()
+	var cell: Vector2i = star.get_size() / Feel.SPARK_GRID
+	for side: Vector2i in Feel.STRUCK:
+		var keep: Rect2i = Rect2i(Feel.STRUCK[side])
+		check(Rect2i(Vector2i.ZERO, cell).encloses(keep), "%s: within one frame of the star" % side)
+		for f: int in Feel.SPARK_FRAMES:
+			var px: int = 0
+			for y: int in range(keep.position.y, keep.end.y):
+				for x: int in range(keep.position.x, keep.end.x):
+					px += int(star.get_pixelv(Vector2i(f % Feel.SPARK_GRID.x, f / Feel.SPARK_GRID.x) * cell + Vector2i(x, y)).a > 0.0)
+			check(px >= 4, "%s, frame %d: something of it is there (%d px)" % [side, f, px])
+	var cross: Rect2i = Feel.OATH.get_image().get_region(Rect2i(Rect2(Feel.OATH_CELL.position + Vector2(Feel.OATH.get_height() * Feel.OATH_FRAMES[0], 0),
+		Feel.OATH_CELL.size))).get_used_rect()
+	check(cross.size.x >= 16 and Vector2(cross.get_center()).distance_to(Feel.OATH_ORIGIN) <= 1.5, "the oath's cross, on its middle (%s)" % cross)
+	for class_id: String in Config.CLASSES:  # he flashes as red as the rays are: over him they are not seen
+		var sheet: Image = (load("res://art/fable/body_f02_%s_hurt.png" % class_id) as Texture2D).get_image()
+		for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var keep: Rect2i = Rect2i(Feel.STRUCK[side])
+			var all: int = 0
+			var over: int = 0
+			for y: int in range(keep.position.y, keep.end.y):
+				for x: int in range(keep.position.x, keep.end.x):
+					if star.get_pixel(x, y).a == 0.0:
+						continue
+					all += 1
+					var at: Vector2i = Vector2i(Vector2(x, y) - Feel.SPARK_ORIGIN + Vector2(side) * Feel.STRUCK_OFF) - Vector2i(0, Feel.BODY_UP) + RigData.FRAME_ORIGIN
+					for frame: int in sheet.get_width() / 32 * RigData.ROWS if Rect2i(0, 0, 32, 32).has_point(at) else 0:
+						if sheet.get_pixelv(at + Vector2i(frame % (sheet.get_width() / 32), frame / (sheet.get_width() / 32)) * 32).a > 0.0:
+							over += 1
+							break
+			check(over * 3 <= all, "%s, struck from %s: clear of the body (%d of %d px over it)" % [class_id, side, over, all])
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(d, "paladin", AT)
+	p.skills_on = true
+	add_node(p)
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	var middle: Vector2 = AT - Vector2(0, Feel.BODY_UP)
+	var hit: Callable = func(amount: int, from: Vector2) -> Feel.Struck:
+		for n: Node in _feel.get_children():
+			_feel.remove_child(n)
+			n.free()
+		_feel._frame = -1
+		p.vitals.reset()
+		p._sync_view()
+		cam.trauma = 0.0
+		p.take_hit(amount, true, false, Element.Hit.BLOW, from)
+		var marks: Array[Node] = _feel.get_children().filter(func(n: Node) -> bool: return n is Feel.Struck)
+		return marks[0] as Feel.Struck if marks.size() == 1 else null
+	for oath: bool in [false, true]:
+		p.skills.ward_pct = 50 if oath else 0
+		p.skills.ward_ticks = 100 if oath else 0
+		for k: int in 16:
+			var way: Vector2 = Vector2.from_angle(k * TAU / 16.0 + 0.05)
+			var m: Feel.Struck = hit.call(12, AT + way * 24.0)
+			var what: String = "%d of 16 round%s" % [k, ", under his oath" if oath else ""]
+			if not check(m != null and m.oath == oath, "%s: one mark" % what):
+				continue
+			check(Vector2(m.side).normalized().dot(way) > cos(PI / 8.0) - 0.05 and (m.start - middle).normalized().dot(way) > 0.85, "%s: where it came from (%s, %s)" % [what,
+				m.side, m.start - middle])
+			check(p.vitals.flash_ticks > 0 and p.vitals.hp == Config.PLAYER_HP_MAX - (6 if oath else 12), "%s: and his body is hurt" % what)
+			check(p.struck_from == Vector2.INF, "%s: told for that blow alone" % what)
+		var none: Feel.Struck = hit.call(12, Vector2.INF)
+		check(none != null and none.side == Vector2i.ZERO and none.start == middle, "from no side: over the middle")
+	p.skills.ward_ticks = 0
+	p.skills.ward_pct = 0
+	Feel.guess = func(_feet: Vector2) -> Vector2: return Vector2.INF
+	var untold: Feel.Struck = hit.call(12, Vector2.INF)
+	check(untold != null and untold.side == Vector2i.ZERO, "a guest's machine that cannot tell: the same")
+	Feel.guess = func(feet: Vector2) -> Vector2: return feet + Vector2(-20, 0)
+	var guessed: Feel.Struck = hit.call(12, Vector2.INF)
+	check(guessed != null and guessed.side == Vector2i.LEFT, "one that can: from there")
+	Feel.guess = Callable()
+	var shakes: Array[float] = []
+	for amount: int in [3, 7, 12, 22, 60]:
+		hit.call(amount, AT)
+		shakes.append(cam.trauma)
+	check(shakes[0] == Feel.HURT_SHAKES.x and shakes[0] < shakes[1] and shakes[1] < shakes[2] and is_equal_approx(shakes[2], Config.SHAKE_HURT) and shakes[2] < shakes[3]
+		and shakes[3] <= shakes[4] and shakes[4] == Feel.HURT_SHAKES.y, "the more it takes the more it shakes, a knife's as ever, between two ends (%s)" % [shakes])
+	hit.call(9, AT)
+	for i: int in 6:
+		p.vitals.invuln_ticks = 0
+		p.take_hit(9, true, false, Element.Hit.BLOW, AT + Vector2(20, 0))
+	check(cam.trauma <= Feel.HURT_SHAKES.y, "six at once shake no more than one heavy (%.2f)" % cam.trauma)
+	for n: Node in [p, cam]:
+		n.get_parent().remove_child(n)
+		n.free()

@@ -48,6 +48,10 @@ extends RefCounted
 ##                 STOW    u8 map, s16 x, s16 y (a tile of the chest), u16 slots (bit i: the bag's slot i past the hotbar; not 0)
 ##                         v29: the key that puts the bag's materials beside their like (Storage.stow_at). What is to stay in the bag is
 ##                         the sender's own: its slots are not named, and the host is told of nothing else
+##                 SUIT    u8 map, s16 x, s16 y (a tile of the chest), u8 places (bit 0 the weapon, bit i + 1 the part i of Gear.PARTS; not 0),
+##                         u32 slots (4 bits for each place from the lowest: the chest slot it changes with; 0 for one not asked),
+##                         u8 bare (a bit for each place, as in places: that slot is empty as the sender sees it, and what is worn there goes in)
+##                         v29: the key that changes the gear he has on for the set he last put in that chest (Suit.change_at)
 ##                 BUY     u8 map, s16 x, s16 y (the merchant's tile as the sender has it), u8 offer (its index in
 ##                         Shop.offers(): one of it)                                M8b: a click on an entry of the open shop panel
 ##                 SELL    u8 map, s16 x, s16 y (the merchant's tile), u8 inventory slot, u8 whole (0 = one, 1 = the whole
@@ -224,7 +228,7 @@ extends RefCounted
 ##               M12c (v14): the world message: the collection's 6 B + u8 the altar's tier (0..Config.ALTAR_TIER_MAX) + u8 the boss
 ##               defeated (0 / 1): WORLD_SIZE 8 B, absolute, sent when either changed (the same RPC, `_rpc_tally`).
 ##               format-29 (v29): the collection has a message of its own again (`_rpc_world_rows`, encode_rows) and the world message is
-##               without it, with three bosses' cells before its clock and the day's cells after it (WORLD_SIZE_MIN 32 B and what its
+##               without it, with three bosses' cells before its clock and the day's cells after it (WORLD_SIZE_MIN 34 B and what its
 ##               two lists hold): the history list below, "29".
 ## Enemy batch, M12c (v14): on the map with the boss's room (Config.MAP_DUNGEON) while the boss is not at rest (awake, or its death frames
 ##               playing) a boss block follows the heretics (BOSS_SIZE 17 B; its size tells; a batch without one says it rests: asleep at
@@ -381,7 +385,7 @@ extends RefCounted
 ## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
 ## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
 ## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
-## had any: no 0 at the end), u16 the pilgrim road (WorldProgress.road: four roads of four bits), u16 the tick this night's pilgrim set out at: WORLD_SIZE_MIN 32 B + 2 n + m (nine of
+## had any: no 0 at the end), u16 the pilgrim road (WorldProgress.road: four roads of four bits), u16 the tick this night's pilgrim set out at, u16 the village's lamps to be lit by hand (LampEvening.word) and the hare's bit (WORLD_HARE): WORLD_SIZE_MIN 34 B + 2 n + m (nine of
 ## them the bosses' cells before the clock, below; the road was one byte, two roads, until the fourth road). The day's marks are the host's alone
 ## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its end, a count past what it holds, a day
 ## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
@@ -450,17 +454,22 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; a host without --test-choice takes none, SessionHost.run_frame). HAND (a villager's
 ## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked on).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
-	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW }
+	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW, SUIT, LAMP }
 const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel",
 	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose",
-	"hand", "swap", "stow"]
+	"hand", "swap", "stow", "suit", "lamp"]
 ## Field bytes per op (after the frame index and the op byte). M4b: USE + the aim byte.
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
 ## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice), HAND 3 (its map, the villager, the day's low byte).
 ## v29: ARMOR 2 (what, value). SWAP 2: the slot of the bag past the hotbar (InputFrame.slot) and the hotbar slot in the sender's hand
 ## (InputFrame.count) that change places (Inventory.swap_with_hand). STOW 7: a chest's tile and the slots of the bag to put away (InputFrame.count).
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2, 7]
+## SUIT 11: a chest's tile, the places to change (InputFrame.slot, Suit.mask) and the chest slot of each, seen empty or not (InputFrame.count, Suit.words).
+## LAMP 2: its map, the lamp of the village to light (InputFrame.slot, LampEvening).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2, 7, 11, 2]
+## A SUIT's InputFrame.count: the chest slots, Suit.SLOT_BITS for each of its seven places, and from this bit on one for each slot seen empty.
+const SUIT_BARE_AT: int = 28
+const SUIT_SLOTS: int = (1 << SUIT_BARE_AT) - 1
 ## M8b: a SELL request's whole byte.
 const SELL_ONE: int = 0
 const SELL_WHOLE: int = 1
@@ -646,10 +655,14 @@ const WORLD_LANES_AT: int = WORLD_SERVED_AT + 2
 ## format-29: the road's bytes near the message's end (a u16: WorldProgress.ROADS roads of four bits), and the least message: the two
 ## counts, the road and its pilgrim after WORLD_LANES_AT.
 const WORLD_ROAD_SIZE: int = 2
-## And after it the last two: the tick of the day (u16) this night's pilgrim set out at, 0 = he does not come (Pilgrim.set_out). No value refuses the
+## And after it two: the tick of the day (u16) this night's pilgrim set out at, 0 = he does not come (Pilgrim.set_out). No value refuses the
 ## message: one past the day's end is read as a way walked to its end (Pilgrim.follow).
 const WORLD_PILGRIM_SIZE: int = 2
-const WORLD_TAIL_SIZE: int = WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE
+## And the last two: the evening the village's lamps are lit by hand (u16: LampEvening.word), and by the bit above it (WORLD_HARE) whether the hare lives in the
+## village (LostHare.lives). No value refuses the message: a guest reads the bits he knows.
+const WORLD_LAMPS_SIZE: int = 2
+const WORLD_HARE: int = 1 << 14
+const WORLD_TAIL_SIZE: int = WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE + WORLD_LAMPS_SIZE
 const WORLD_SIZE_MIN: int = WORLD_LANES_AT + 2 + WORLD_TAIL_SIZE
 ## format-29: the last day a world message names (the world file's FOLK has the same end, and WorldProgress.pass_time stays on it).
 const WORLD_DAY_MAX: int = WorldProgress.DAY_MAX
@@ -704,10 +717,13 @@ const SHOT_EVENTS_MAX: int = 255
 ## CHAPEL_*'s tile is the priest's: said to who was near as it began, or is now. PROCESSION_*: told on every map; the number is which way from the altar
 ## (NamesKo.COMPASS), the tile where he prays (COMES, NONE: none). DAY_MARK_FELL: told on every map; the number is the day (DayMark.day_byte), the tile
 ## where it fell; none for who comes to the surface later on that day: nothing is said, the villagers send nobody there any more.
+## CAME_TO_NOTHING: for the machine of the one whose slot is the number: what he began did nothing where it was to work; the "tile" is why
+## (SessionHost.LATE_WHYS) and the slot of the skill it was plus one (0: a bottle, a dust).
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT,
 	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE,
-	PROCESSION_COMES, PROCESSION_PRAYS, PROCESSION_STOPPED, PROCESSION_DONE, PROCESSION_NONE, DAY_MARK_FELL }
+	PROCESSION_COMES, PROCESSION_PRAYS, PROCESSION_STOPPED, PROCESSION_DONE, PROCESSION_NONE, DAY_MARK_FELL,
+	CAME_TO_NOTHING }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
@@ -908,6 +924,10 @@ class InputFrame:
 				return "swap slot=%d hand=%d" % [slot, count]
 			Op.STOW:
 				return "stow map=%d at=%d,%d slots=%04x" % [map, cell.x, cell.y, count]
+			Op.SUIT:
+				return "suit map=%d at=%d,%d places=%02x slots=%07x bare=%02x" % [map, cell.x, cell.y, slot, count & SUIT_SLOTS, count >> SUIT_BARE_AT]
+			Op.LAMP:
+				return "lamp map=%d lamp=%d" % [map, slot]
 			Op.CHEST:
 				return "chest map=%d at=%d,%d %s%s slot=%d" % [map, cell.x, cell.y, "take" if chest_take else "store", " half" if chest_half else "",
 					slot]
@@ -1268,6 +1288,10 @@ class WorldState:
 	var road: int = 0
 	## When this night's pilgrim set out (the day's tick, 0: he does not come).
 	var set_out: int = 0
+	## The day's evening of lamps (LampEvening.word; 0: none).
+	var lamps: int = 0
+	## The hare lives in the village (LostHare).
+	var hare: bool = false
 
 	## How many favours villager `i` of VillagerTalk.IDS has had.
 	func tale_at(i: int) -> int:
@@ -1504,7 +1528,7 @@ static func op_has_map(op: int) -> bool:
 	return op == Op.USE or op == Op.PICKUP or op == Op.DROP or op == Op.TRAVEL or op == Op.THROW or op == Op.CRAFT \
 		or op == Op.CHANNEL or op == Op.ALTAR_LIFT or op == Op.ALTAR_PLACE or op == Op.DEMOLISH or op == Op.DOOR \
 		or op == Op.CHEST or op == Op.BUY or op == Op.SELL or op == Op.SKILL or op == Op.PRAY or op == Op.ANSWER \
-		or op == Op.CAPTURE or op == Op.CHOOSE or op == Op.HAND or op == Op.STOW
+		or op == Op.CAPTURE or op == Op.CHOOSE or op == Op.HAND or op == Op.STOW or op == Op.SUIT or op == Op.LAMP
 
 
 static func valid_map(map: int) -> bool:
@@ -1660,6 +1684,14 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_s16(at, f.cell.x)
 			out.encode_s16(at + 2, f.cell.y)
 			out.encode_u16(at + 4, f.count & Storage.EVERY_SLOT)
+		Op.SUIT:
+			out.encode_s16(at, f.cell.x)
+			out.encode_s16(at + 2, f.cell.y)
+			out.encode_u8(at + 4, f.slot & 0xFF)
+			out.encode_u32(at + 5, f.count & SUIT_SLOTS)
+			out.encode_u8(at + 9, f.count >> SUIT_BARE_AT & 0xFF)
+		Op.LAMP:
+			out.encode_u8(at, clampi(f.slot, 0, 255))
 
 
 ## The op's fields at `at` into `f`; false when a field is out of range (map, slots, item, grade).
@@ -1763,6 +1795,9 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			return f.slot < Config.HOTBAR_SLOTS and f.capture_id != 0  # ids count from 1; a stale one is the host's to refuse
 		Op.LEAVE:
 			return true  # M13 review: no fields
+		Op.LAMP:
+			f.slot = bytes.decode_u8(at)  # v29: whether it is still to be lit is the host's to say
+			return f.slot < LampEvening.MOST
 		Op.CHOOSE:
 			f.slot = bytes.decode_u8(at)  # v29: whether the sender's class has that choice is the host's to say
 			return f.slot <= Collection.CHOICE_MAX
@@ -1779,6 +1814,11 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
 			f.count = bytes.decode_u16(at + 4)
 			return f.count != 0 and f.count >> (Config.INVENTORY_SLOTS - Config.HOTBAR_SLOTS) == 0
+		Op.SUIT:
+			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
+			f.slot = bytes.decode_u8(at + 4)
+			f.count = bytes.decode_u32(at + 5) | bytes.decode_u8(at + 9) << SUIT_BARE_AT
+			return f.slot != 0 and f.slot >> Suit.places() == 0 and bytes.decode_u32(at + 5) <= SUIT_SLOTS and bytes.decode_u8(at + 9) >> Suit.places() == 0
 	return false
 
 
@@ -4188,7 +4228,7 @@ static func lane_list(progress: WorldProgress) -> PackedInt32Array:
 ## 2-4a: the surface's clock `day` as it stands after host tick `tick`. format-29: and the day's cells (null = the first day, nobody served,
 ## no favours, no road), the lanes' money up to the last that has any (lane_list). format-29: `called` the bosses that lie called back (bit i:
 ## WorldProgress.BOSS_*; the sender's fights know, not the progress), and beside each the classes that paid for its call.
-static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int, set_out: int = 0) -> PackedByteArray:
+static func encode_world(progress: WorldProgress, tick: int, day: DayClock, called: int, set_out: int = 0, lamps: int = 0) -> PackedByteArray:
 	var tales: PackedByteArray = tale_list(progress)
 	var lanes: PackedInt32Array = lane_list(progress)
 	var out: PackedByteArray = PackedByteArray()
@@ -4216,6 +4256,7 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 	at += 1 + tales.size()
 	out.encode_u16(at, progress.road if progress != null else 0)
 	out.encode_u16(at + WORLD_ROAD_SIZE, clampi(set_out, 0, 0xFFFF))
+	out.encode_u16(at + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE, (lamps & (WORLD_HARE - 1)) | (WORLD_HARE if LostHare.lives(progress) else 0))
 	return out
 
 
@@ -4263,6 +4304,9 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	w.tales = bytes.slice(at, at + villagers)
 	w.road = bytes.decode_u16(at + villagers)
 	w.set_out = bytes.decode_u16(at + villagers + WORLD_ROAD_SIZE)
+	var last: int = bytes.decode_u16(at + villagers + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE)
+	w.lamps = last & (WORLD_HARE - 1)
+	w.hare = (last & WORLD_HARE) != 0
 	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT | DEFEATED_THIRD)) == 0 and cells \
 		and w.clock < DayClock.cycle() \
 		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \

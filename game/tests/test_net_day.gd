@@ -213,11 +213,11 @@ func _check_grindstone() -> void:
 	_tick(r, 2 * r.delay + 4)
 	_ask(r, m, _stone())
 	check(m.refused(WorldItems.WHY_REACH) == 1 and m.player.inventory.stack_at(0).tempered == 0, "no favour done: no new grindstone")
-	p.tales[&"smith"] = VillageTales.GIVES
+	p.tales[&"smith"] = VillageTales.gives(&"smith")
 	p.serve(&"smith")
-	p.tales[&"smith"] = VillageTales.GIVES
+	p.tales[&"smith"] = VillageTales.gives(&"smith")
 	_ask(r, m, _stone())
-	check_eq(m.refused(WorldItems.WHY_REACH), 2, "the day of the seventh: not yet")
+	check_eq(m.refused(WorldItems.WHY_REACH), 2, "the day of the favour that brings it: not yet")
 	p.served.clear()
 	m.player.teleport(before + Vector2(0, 5 * Config.TILE))
 	_ask(r, m, _stone())
@@ -420,11 +420,68 @@ func _check_dishes() -> void:
 	_tick(r, 2 * r.delay + 4)
 	check_eq(says, [Vector2i(Meal.WHYS.find(Meal.WHY_FOES), m.slot)] as Array[Vector2i], "he tries to eat: the host tells him why not, once")
 	c.s.told.disconnect(hears)
+	_check_late(r, c, m)
 	m.player.take_hit(Config.PLAYER_HP_MAX)
 	_tick(r, 2 * r.delay + 6)
 	check(m.player.meal.soup == 0 and me.meal.soup == 0 and me.meal.roast == 0, "down: over, on his machine too")
 	check_eq(c.s.client.bad_tally + c.s.bad_messages, 0, "no message was refused")
 	_free_rig(r)
+
+
+## What a guest began and what did nothing where it was to work (SessionHost._say_late): his machine is told why, and of which skill.
+func _check_late(r: Rig, c: Client, m: NetMember) -> void:
+	var p: Player = m.player
+	var says: Array[Array] = []
+	var hears: Callable = func(note: int, cell: Vector2i, n: int, _map: int) -> void:
+		if note == NetProtocol.Note.CAME_TO_NOTHING:
+			says.append([SessionHost.LATE_WHYS[cell.x] if cell.x < SessionHost.LATE_WHYS.size() else "", cell.y - 1, n])
+	c.s.told.connect(hears)
+	_tick(r, 60)
+	p.inventory.clear()
+	p.inventory.add(&"potion_healing", 1, ItemDB.Grade.COMMON)
+	p.vitals.hp = 40
+	var drink: NetProtocol.InputFrame = Main.request(NetProtocol.Op.USE, slot_of(p.inventory, &"potion_healing"))
+	drink.map = m.map_id
+	drink.cell = Aim.feet_cell(p.sim_position) + Vector2i.DOWN
+	r.host.run_frame(m, drink)
+	check(p.action_anim == Config.DRINK_ANIM, "setup: he drinks (%s)" % m.ops_refused)
+	p.vitals.hp = Config.PLAYER_HP_MAX  # another healed him meanwhile
+	_tick(r, 60 + 2 * r.delay)
+	check(says == [[Potions.WHY_FULL_HP, -1, m.slot]] and p.inventory.count_of(&"potion_healing") == 1, "a drink no longer needed: told why, the bottle kept (%s)" % [says])
+	says.clear()
+	p.action_cell = Aim.feet_cell(p.sim_position) + Vector2i.DOWN
+	r.host._pour(m)
+	p.action_item = Dust.ICE
+	r.host._dust(m)
+	p.action_item = Skills.ARROW_RAIN
+	p.skills.resource = 0
+	r.host._skill_impact(m)
+	_tick(r, 2 * r.delay + 4)
+	check_eq(says, [[Purify.WHY_NOTHING, -1, m.slot], [Dust.WHY_NO_WATER, -1, m.slot], [Skills.WHY_RESOURCE, Skills.Slot.SIGNATURE, m.slot]],
+		"the holy water where another was first, a dust, a skill whose meter fell short")
+	# A skill that did not even begin: on his screen the meter was enough, on the way here it faded.
+	_tick(r, 60)
+	says.clear()
+	var asks: NetProtocol.InputFrame = NetProtocol.InputFrame.new()
+	asks.op = NetProtocol.Op.SKILL
+	asks.map = m.map_id
+	asks.skill_slot = Skills.Slot.SIGNATURE
+	asks.cell = Aim.feet_cell(p.sim_position) + Vector2i.DOWN
+	asks.cursor = p.sim_position + Vector2(0, 16)
+	p.skills.start_cooldown(Skills.Slot.SIGNATURE, 0)
+	p.skills.resource = Config.SKILL_SIGNATURE_COST["archer"] - 1
+	for i: int in 2:
+		r.host._skill(m, asks)
+	_tick(r, 2 * r.delay + 4)
+	check_eq(says, [[Skills.WHY_RESOURCE, Skills.Slot.SIGNATURE, m.slot]], "a signature a point short here: told once (%s)" % [m.ops_refused])
+	says.clear()
+	p.skills.resource = Config.SKILL_SIGNATURE_COST["archer"]
+	p.skills.start_cooldown(Skills.Slot.SIGNATURE, 60)
+	r.host._skill(m, asks)
+	_tick(r, 2 * r.delay + 4)
+	check_eq(says, [], "one that rests: his own screen says so")
+	p.vitals.hp = 40
+	c.s.told.disconnect(hears)
 
 
 ## The guest `c` eats dish `id` of his bag, to its end.

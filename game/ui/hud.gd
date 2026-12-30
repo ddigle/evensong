@@ -493,7 +493,8 @@ func show_next_step(words: String, key: String = "", hint: String = "") -> void:
 		_redraw_soon()
 
 
-## How the vow on the tomb's root stands (Main._watch_tomb_vow; NamesKo.vow_now; "" = none, or he is not in its room). No boss's bar is there to stand
+## How the vow on the tomb's root stands (Main._watch_tomb_vow; NamesKo.vow_now; "" = none, or he is not in its room), or the day's at its fight
+## (Main._watch_day_vow). No boss's bar is there to stand
 ## under (vow_line): it has the next step's place, which waits meanwhile.
 var tomb_line: String = ""
 
@@ -538,7 +539,7 @@ func next_step_rows() -> int:
 
 
 ## The first line clear under the next step, or under the vow on the tomb, which has its place.
-func _step_end() -> int:
+func step_end() -> int:
 	if tomb_line_shown():
 		return NEXT_STEP_TOP + UiText.LINE + 2
 	return NEXT_STEP_TOP + (next_step_rows() * (UiText.LINE + 1) + 1 if next_step_shown() else 0)
@@ -737,8 +738,8 @@ func _note_to_drop() -> int:
 	return out
 
 
-## A note that counts `what`: in place of its last one while that shows, whatever it said, without another sound. `last`: a new note, heard again.
-func recount(what: StringName, text: String, last: bool = false) -> void:
+## A note that counts `what`: in place of its last one while that shows, whatever it said, without another sound. `last`: a new note, heard again. It stays `ms` from now.
+func recount(what: StringName, text: String, last: bool = false, ms: int = Config.NOTE_MS) -> void:
 	var i: int = _note_texts.find(_counted[what]) if _counted.has(what) else -1
 	_counted[what] = text
 	if last:
@@ -746,14 +747,17 @@ func recount(what: StringName, text: String, last: bool = false) -> void:
 	else:
 		_under_way[what] = true
 	if i >= 0 and not last:
+		_note_long.erase(_note_texts[i])
 		_note_texts[i] = text
-		_note_until[i] = Time.get_ticks_msec() + Config.NOTE_MS
+		if ms != Config.NOTE_MS:
+			_note_long[text] = ms
+		_note_until[i] = Time.get_ticks_msec() + ms
 		_redraw_soon()
 		return
 	if i >= 0:
 		_note_texts.remove_at(i)
 		_note_until.remove_at(i)
-	note(text)
+	note(text, ms)
 
 
 ## The record of the fight just won (NamesKo.fight_record), its lines in the top middle for Config.RECORD_MS from when they are first seen: who won it
@@ -859,10 +863,10 @@ func _watch_wear() -> void:
 		var n: PackedInt32Array = now.get(plain, PackedInt32Array([0, 0, 0, 0]))
 		n[0] += 1
 		n[1] += int(s.broken())
-		n[2] += int(_low(s))
+		n[2] += int(low(s))
 		n[3] += int(not Element.of(s.id).is_empty())
 		now[plain] = n
-	if _wear_bag == inventory:
+	if _wear_bag == inventory and not wear_quiet:
 		var broke: int = 0
 		var low: int = 0
 		var lost: bool = false  # an element with it
@@ -889,8 +893,17 @@ func _watch_wear() -> void:
 	_wear_seen = now
 
 
+## A whole set is changed at a chest (Main.chest_suit): how worn the bag's gear is after it is no news. In a session while the host is asked, too.
+var wear_quiet: bool = false
+
+
+func quiet_wear(asked: bool = false) -> void:
+	wear_quiet = asked
+	_wear_bag = null
+
+
 ## Whether `s` is at its last quarter or broken (draw_durability's rust).
-static func _low(s: ItemStack) -> bool:
+static func low(s: ItemStack) -> bool:
 	return s != null and s.max_durability() > 0 and s.durability * 4 <= s.max_durability()
 
 
@@ -1011,7 +1024,7 @@ func pin_line() -> PackedStringArray:
 
 ## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step.
 func pin_at(w: int) -> Vector2i:
-	return Vector2i((view_size().x - w) / 2, _step_end())
+	return Vector2i((view_size().x - w) / 2, step_end())
 
 
 func _draw_pin() -> void:
@@ -1028,7 +1041,7 @@ func _draw_pin() -> void:
 
 ## Whether the slot of `s` is lit now by the blink of its wear (_watch_wear).
 func _blinks(s: ItemStack) -> bool:
-	return _low(s) and _wear_flash.has(Element.plain(s.id)) and _blink_step(Element.plain(s.id)) % 2 == 1
+	return low(s) and _wear_flash.has(Element.plain(s.id)) and _blink_step(Element.plain(s.id)) % 2 == 1
 
 
 ## Which step the blink of plain item `id` is at (every one's: the sum, for the redraw's key): down from an odd one, lit, to 0, over.
@@ -1074,7 +1087,7 @@ func _text_key() -> String:
 		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
 		if held != _held_key:
 			if not _held_key.is_empty():  # not on the first look: the name shows on a change
-				_held_name = NamesKo.item_of_deed(s.id, s.grade, vow.shown(), player.class_id() if player != null else "") if s != null else ""
+				_held_name = _name_held(s)
 				_held_until = now + Config.HELD_NAME_MS
 			_held_key = held
 	_sounds()
@@ -1168,9 +1181,11 @@ func notes_at() -> Vector2i:
 		# Playtest 12-11: in a boss fight they stand under its name and bar (a pillar's or the saint's pool's note would cover them), and
 		# while the local player is down or dead under the bars and the count at the top middle.
 		var y: int = BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER + (UiText.LINE + 1 if not vow_line.is_empty() else 0) if boss_fill(boss_ratio) >= 0 \
-			else _step_end() + (UiText.LINE + 2 if not pin_line().is_empty() else 0)
+			else step_end() + (UiText.LINE + 2 if not pin_line().is_empty() else 0)
 		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
 			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
+		if not prayer_lamps.is_empty():  # under the nine lamps, the turn's arrow and its words, whether it is his turn or not
+			y = maxi(y, prompt_words_at(view_size()).y + UiText.LINE + NOTES_UNDER + PLATE_UP)
 		return Vector2i(view_size().x - 4, y)
 	var at: Vector2i = Vector2i(4, effect_icon_at(mini(_effect_since.size() + signs().size(), maxi(_effect_since.size(), SIGN_ROWS))).y)
 	var rows: PackedStringArray = note_rows()[0]
@@ -1289,8 +1304,7 @@ func _draw_text() -> void:
 		if not refused_now().is_empty() and skill_slot_at(hover_point) < 0:  # playtest 12-11: under a skill's card the card has it
 			var fade: float = clampf(float(_refused_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			var at: Vector2i = refused_at(inventory.hotbar_size, view)
-			var wide: int = UiText.width(_refused) + 2 * REFUSED_PAD
-			canvas.draw_rect(Rect2(at.x - wide / 2, at.y - PLATE_UP, wide, UiText.LINE + 1), Color(FILL, REFUSED_PLATE * fade))
+			canvas.draw_rect(Rect2(refused_plate(_refused, inventory.hotbar_size, view)), Color(FILL, REFUSED_PLATE * fade))
 			UiText.draw(canvas, at, _refused, Color(SKILL_TEXT_REFUSED, fade), 1)
 		elif now < _held_until and not _held_name.is_empty():
 			var a: float = clampf(float(_held_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
@@ -1363,6 +1377,13 @@ static func refused_at(hotbar: int, view: Vector2i) -> Vector2i:
 	return Vector2i(view.x / 2, slot_origin(0, hotbar, view).y - UiText.LINE - 3 - REFUSED_RAISE)
 
 
+## The dark plate under it when it says `text`.
+static func refused_plate(text: String, hotbar: int, view: Vector2i) -> Rect2i:
+	var at: Vector2i = refused_at(hotbar, view)
+	var wide: int = UiText.width(text) + 2 * REFUSED_PAD
+	return Rect2i(at.x - wide / 2, at.y - PLATE_UP, wide, UiText.LINE + 1)
+
+
 # --- 2-3: the card -----------------------------------------------------------------------------------------------------------
 
 ## The mouse is at `point` (view px): the slot under it is what the card tells of. (A selection moved by a key takes the card back.)
@@ -1411,7 +1432,7 @@ func card_now() -> InfoCard.Content:
 				c.line(chest.stay_hint(stack), UiText.DIM)
 			return c
 	if stack != null:
-		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests)  # none but at a station
+		var c2: InfoCard.Content = InfoCard.of_gear(stack, inventory, _who(), crafting.chests, next_deed)  # none but at a station
 		if slot >= inventory.hotbar_size:
 			c2.line(NamesKo.hint("swap"), UiText.DIM)
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
@@ -1426,13 +1447,19 @@ func card_now() -> InfoCard.Content:
 	if not worn.part_at(hover_point).is_empty():
 		return worn.part_card(worn.part_at(hover_point))
 	if Rect2(worn.named()).has_point(hover_point):
-		return InfoCard.of_names(vow, worn._weapon, player.class_id())
+		return InfoCard.of_names(vow, worn._weapon, player.class_id(), next_deed)
 	if crafting.is_open():
 		return _by_the_pad(crafting.card(_who(), Pad.on and slot >= 0), slot, ["craft", "craft_many", "craft_or_many", "repair", "enchant", "move", "raise", "call"])
 	if shop.is_open():
 		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock, _who(), shop.day), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
-	return InfoCard.of_gear(held, inventory, _who()) if held != null else null
+	return InfoCard.of_gear(held, inventory, _who(), [] as Array[WorldData.Chest], next_deed) if held != null else null
+
+
+## What the weapon or thing taken in hand is called over the hotbar.
+func _name_held(s: ItemStack) -> String:
+	var class_id: String = player.class_id() if player != null else ""
+	return NamesKo.item_of_deed(s.id, s.grade, vow.goes_by(s.id, class_id), class_id) if s != null else ""
 
 
 ## The player the HUD is of (null: none now).
@@ -1474,6 +1501,7 @@ func _refresh_worn() -> void:
 		worn.hide_panel()
 		return
 	worn.vow = vow
+	worn.next_deed = next_deed
 	# Wide key names lift it (skill_text_lift): what a death wears is left out then, whatever is on, or it would come and go with the gear.
 	worn.show_for(player, worn_at(inventory.hotbar_size, view_size()), skill_text_lift(inventory.hotbar_size, view_size()) == 0)
 
@@ -1532,7 +1560,7 @@ func _draw_skill_text(view: Vector2i, now: int) -> void:
 	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
 	var a: float = clampf(float(_skill_text_until - now) / SKILL_TEXT_FADE_MS, 0.0, 1.0)
 	var c: Color = SKILL_TEXT_REFUSED if _skill_text_refused else UiText.GOLD
-	UiText.draw(canvas, skill_text_left(_skill_text, hotbar, view), _skill_text, Color(c, a))
+	UiText.draw(canvas, skill_text_left(_skill_text, hotbar, view, "" if open else refused_now()), _skill_text, Color(c, a))
 
 
 ## 2-3: the top middle of the skill row's line (its bottom SKILL_TEXT_GAP px over the resource bar's frame).
@@ -1542,10 +1570,15 @@ static func skill_text_at(hotbar: int, view: Vector2i) -> Vector2i:
 
 
 ## Quality 12-11: the top-left of the skill row's line `text`: centred over the row (skill_text_at), but never left of its first slot, where the
-## prompt over the hotbar (prompt_rect) ends on nearly the same rows.
-static func skill_text_left(text: String, hotbar: int, view: Vector2i) -> Vector2i:
-	var at: Vector2i = skill_text_at(hotbar, view)
-	return Vector2i(maxi(at.x - UiText.width(text) / 2, skill_slot_origin(0, hotbar, view).x), at.y - skill_text_lift(hotbar, view))
+## prompt over the hotbar (prompt_rect) ends on nearly the same rows. Lifted by wide key names it is on the rows of a refused key's line: over a long
+## `refused` that would run into it.
+static func skill_text_left(text: String, hotbar: int, view: Vector2i, refused: String = "") -> Vector2i:
+	var mid: Vector2i = skill_text_at(hotbar, view)
+	var at: Vector2i = Vector2i(maxi(mid.x - UiText.width(text) / 2, skill_slot_origin(0, hotbar, view).x), mid.y - skill_text_lift(hotbar, view))
+	var plate: Rect2i = refused_plate(refused, hotbar, view) if not refused.is_empty() else Rect2i()
+	if plate.intersects(Rect2i(at, Vector2i(UiText.width(text), UiText.LINE))):
+		at.y = plate.position.y - UiText.LINE
+	return at
 
 
 ## M10a: what the prayer's HUD shows now (redrawn when it changes): the zeal's time-left bar, the turn prompt and its bar.
@@ -1565,6 +1598,8 @@ func boss_key() -> String:
 var vow_line: String = ""
 ## The deeds the player's silver weapon may go by (Main's own), the one it goes by said when it comes into the hand.
 var vow: Vow = Vow.new()
+## The deed in iron to tell of next on that weapon's card (FirstDeed.next; Main's, &"": none).
+var next_deed: StringName = &""
 
 
 ## M12a: the boss bar (Main, every tick offline): `ratio` of its HP (< 0 = hide it), its phase and whether it is exposed;

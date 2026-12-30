@@ -156,6 +156,12 @@ func _check_cards() -> void:
 	var panel: CraftingPanel = _main.hud.crafting
 	var was: String = panel.class_id
 	var full: int = 0
+	var tier: int = _main.world_progress().altar_tier
+	_main.world_progress().altar_tier = Config.ENTRANCE2_TIER
+	_p.inventory.slots[7] = ItemStack.new(&"sword_t2", 1, 0)
+	check(_main._day_vow().is_empty() and not panel.vows.any(Vow.of_day), "the day's: alone only")
+	_p.inventory.slots[7] = null
+	_main.world_progress().altar_tier = tier
 	for class_id: String in Config.CLASS_WEAPONS.keys() + [Thief.ID]:
 		panel.class_id = class_id
 		for id: StringName in Config.VOWS:
@@ -174,8 +180,9 @@ func _check_cards() -> void:
 				check(tall <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others (%d)" % [what, tall])
 				var holds: bool = said.contains(NamesKo.VOW_HOLDS.format({"held": NamesKo.held([&"armor_t2", 0])}))
 				check_eq(holds, id == IRON and i == 3, "%s: what he breaks it with now" % what)
-				check(said.contains(NamesKo.vow_asks(id, class_id)) and (holds or said.contains(NamesKo.VOW_SHARE) or said.contains(NamesKo.VOW_SHARE_SHORT)),
+				check(said.contains(NamesKo.vow_asks(id, class_id)) and (holds or said.contains(NamesKo.VOW_SHARE) or said.contains(NamesKo.VOW_SHARE_SHORT) or id == ASIDE),
 					"%s: its card says what it asks: %s" % [what, said])
+				check_eq(said.contains(NamesKo.VOW_SHARE_NEAR), id == ASIDE, "%s: harder with others, said of the dashes only: %s" % [what, said])
 				full += int(said.contains(NamesKo.VOW_SHARE))
 	check(full > 0, "the whole of it where there is room (%d)" % full)
 	note("the whole sentence on %d cards" % full)

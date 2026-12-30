@@ -12,6 +12,9 @@ func run() -> Array[String]:
 	_check_sown_waits()
 	_check_open_land()
 	_check_rain()
+	_check_entrance()
+	_check_kept_by_entrance()
+	await _check_entrance_told()
 	await _check_ring_told()
 	await _check_kept_told()
 	await _check_guest_told()
@@ -174,6 +177,68 @@ func _check_rain() -> void:
 
 
 ## Who spent the foggy morning below hears of the ring as he comes up, once.
+## Round the first dungeon's entrance, once its shrine is broken: three healing herbs, made up each morning, near it, on clean grass; the fields have theirs besides.
+func _check_entrance() -> void:
+	for kind: Village.Kind in [Village.Kind.RIVER, Village.Kind.OAK] as Array[Village.Kind]:
+		for world_seed: int in [1, 2, 3]:
+			var d: WorldData = SurfaceGen.generate(world_seed, Config.MAP_SIZE, kind)
+			for c: Vector2i in WildGrowth.entrance_herbs(d):
+				d.set_value(WorldData.Layer.VEGETATION, c, 0)
+			var way: Rect2i = SurfaceGen.entrance_rect(d)
+			var first: Array[EditLog.WorldEdit] = WildGrowth.by_entrance(d, 5)
+			check(first.size() == WildGrowth.ENTRANCE_HERBS and first.all(func(e: EditLog.WorldEdit) -> bool:
+				return way.grow(WildGrowth.ENTRANCE_REACH[0]).has_point(e.cell) and e.value == WorldItems.value_of(&"wild_healing") and d.terrain_at(e.cell) == Terrain.GRASS),
+				"seed %d: three near it" % world_seed)
+			check(WildGrowth.by_entrance(d, 5, [Villagers.feet(way.end)] as Array[Vector2]).is_empty(), "none while somebody would see them come")
+			_apply(d, first)
+			check(WildGrowth.by_entrance(d, 6).is_empty(), "all there: no more")
+			d.set_value(WorldData.Layer.VEGETATION, first[1].cell, 0)
+			check_eq(WildGrowth.by_entrance(d, 6).size(), 1, "one picked: one comes")
+			_strip(d)
+			_apply(d, first)
+			check_eq(WildGrowth.count_of(WildGrowth.edits(d, 5, false, [], true), &"wild"), 6, "the fields' own herbs come back beside them")
+			# the ash as far as it reached before the shrine broke
+			for y: int in range(way.position.y - 4, way.end.y + 4):
+				for x: int in range(way.position.x - 4, way.end.x + 4):
+					d.set_value(WorldData.Layer.VEGETATION, Vector2i(x, y), 0)
+					d.set_value(WorldData.Layer.CORRUPTION, Vector2i(x, y), CorruptionSpread.ENTRANCE_ZONE)
+					if not way.has_point(Vector2i(x, y)):
+						d.set_value(WorldData.Layer.FLOOR, Vector2i(x, y), Terrain.ASH)
+			var out: Array[EditLog.WorldEdit] = WildGrowth.by_entrance(d, 7)
+			check(not out.is_empty() and out.all(func(e: EditLog.WorldEdit) -> bool: return not way.grow(4).has_point(e.cell) and d.terrain_at(e.cell) == Terrain.GRASS), "ash round it: beyond that")
+
+
+func _says_herbs(main: Main) -> bool:
+	return "\n".join(main.hud._note_texts).contains("던전 입구 둘레에 약초가")
+
+
+func _check_entrance_told() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	main.day_clock.pinned = false
+	var d: WorldData = main.world.data
+	for c: Vector2i in WildGrowth.entrance_herbs(d):
+		d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	var dawn: Callable = func() -> void:
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.day_clock.set_ticks(DayClock.cycle() - 1)
+		main._show_daylight()
+		main.step_day()
+	check(main.spread != null and main.spread.entrance_open(), "the shrine stands")
+	dawn.call()
+	check(WildGrowth.entrance_herbs(d).is_empty() and not _says_herbs(main), "nothing comes while it does")
+	var below: WorldData = main.spread.dungeon
+	below.put_placeable(DungeonGen.shrine_rect(below), WorldData.PLACEABLE_SHRINE_BROKEN)
+	dawn.call()
+	check(WildGrowth.entrance_herbs(d).size() == WildGrowth.ENTRANCE_HERBS and _says_herbs(main), "the morning after it broke: three, and he is told: %s" % [main.hud._note_texts])
+	d.set_value(WorldData.Layer.VEGETATION, WildGrowth.entrance_herbs(d)[0], 0)
+	dawn.call()
+	check(WildGrowth.entrance_herbs(d).size() == WildGrowth.ENTRANCE_HERBS and not _says_herbs(main), "one picked comes back; told of once")
+
+
 func _check_ring_told() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
@@ -414,6 +479,35 @@ func _check_kept_told() -> void:
 	await await_frames(1)
 
 
+## The herbs in yesterday's ring come up by the first dungeon's entrance: a guest (Morning.look) takes them neither for the entrance's own, three as they are,
+## nor off the fields' count.
+func _check_kept_by_entrance() -> void:
+	var met: int = 0
+	for world_seed: int in range(1, 9):
+		var whole: WorldData = _world(world_seed)
+		for day: int in range(2, 400):
+			if met >= 3:
+				break
+			var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(whole, day)
+			if ring.is_empty() or not SurfaceGen.entrance_rect(whole).grow(WildGrowth.ENTRANCE_REACH[-1]).has_point(ring[0].cell):
+				continue
+			var d: WorldData = _world(world_seed)
+			_apply(d, ring)
+			var herbs: Array[EditLog.WorldEdit] = WildGrowth.kept(d, day + 1)
+			var by: int = herbs.filter(func(e: EditLog.WorldEdit) -> bool: return WildGrowth.is_by_entrance(d, e.cell, e.value)).size()
+			if by < WildGrowth.ENTRANCE_HERBS:
+				continue
+			met += 1
+			_apply(d, herbs)
+			d.progress = WorldProgress.new()
+			d.progress.day = day + 1
+			var m: Morning = Morning.look(d, [], {Morning.BY_ENTRANCE: by, &"wild": 1})
+			check(not m.herbs_at.is_finite() and m.kept_at.is_finite(), "seed %d, day %d: the ring's, not the entrance's" % [world_seed, day])
+			check(m.grown != NamesKo.Grown.NONE, "and the one of the fields is not taken for the ring's")
+			check(Morning.look(d, [], {Morning.BY_ENTRANCE: by + 3}).herbs_at.is_finite(), "three more: its own")
+	check(met > 0, "setup: a ring of healing herbs by the entrance")
+
+
 ## A session's guest (Main._look_for_morning): the word of a morning a moment after it, and what it brought once he is on the surface.
 func _check_guest_told() -> void:
 	Village.new_kind = Village.Kind.OAK
@@ -470,6 +564,14 @@ func _check_guest_told() -> void:
 	main.current_map = Config.MAP_SURFACE
 	main._look_for_morning()
 	check_eq(main.hud._note_texts.count(tale), 1, "up again two mornings on: the farmer's scarecrow: %s" % [main.hud._note_texts])
+	# herbs by the first dungeon's entrance: told of on the first morning that brings all of them
+	for day: int in [foggy + 3, foggy + 4, foggy + 5] as Array[int]:
+		main.hud._note_texts.clear()
+		p.begin_day(day)
+		main.net.client.hour.day = day
+		main.net.client.sprung = {Morning.BY_ENTRANCE: WildGrowth.ENTRANCE_HERBS - int(day == foggy + 3)}
+		wait.call()
+		check_eq(_says_herbs(main), day == foggy + 4, "the herbs by the entrance, day %d: %s" % [day, main.hud._note_texts])
 	main.net.role = NetSession.Role.OFFLINE
 	main.net.client = null
 	main.queue_free()

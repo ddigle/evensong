@@ -28,7 +28,7 @@ func run() -> Array[String]:
 	return failures
 
 
-## The row that brings the tomb's root back with a vow is for one alone: asked for it all the same, a host takes no crystal, even of an empty tomb it could shut.
+## The row that brings the tomb's root back with a vow is for one alone, and so are the day's vows: asked for it all the same, a host takes no crystal, even of an empty tomb it could shut.
 func _check_no_tomb() -> void:
 	var r: Rig = _bench_rig([PALADIN], Config.CALL_SAINT)
 	var pal: NetMember = hm(r, r.clients[0])
@@ -42,6 +42,9 @@ func _check_no_tomb() -> void:
 	check(r.host.world_progress().tomb_spent() and Crafting.refusal(Crafting.recipe(&"unburied"), PALADIN, pal.player.inventory, r.host.world_progress()).is_empty(), "setup: only the session is in the way")
 	_pays(r, [r.clients[0]], Crafting.index_of(&"unburied"))
 	check_eq([pal.player.inventory.count_of(&"crystal_ice"), pal.refused(Crafting.WHY_BAD_RECIPE) > 0, Tomb.spent_at(d, at.position)], [9, true, true], "refused, and all as it was")
+	var before: int = pal.refused(Crafting.WHY_BAD_RECIPE)
+	_pays(r, [r.clients[0]], Crafting.index_of(&"pack_dry"))
+	check(pal.refused(Crafting.WHY_BAD_RECIPE) > before, "the day's vow: refused")
 	_free_rig(r)
 
 

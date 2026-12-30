@@ -536,10 +536,15 @@ func _check_light_and_walls() -> void:
 	var three: Array[Player] = [p3]
 	ticks(a3, three, 5)
 	a3.safe = SafeZone.new(p3.sim_position + Vector2(58, 0), 60.0)
+	var from: Vector2 = h3.pos
+	var warned: float = HereticKindsView.reach(a3, from, h3.attack_dir, h3.num("charge_px"), true)
 	var near: float = INF
+	var farthest: float = 0.0
 	for t: int in h3.telegraph() + 40:
 		ticks(a3, three, 1)
 		near = minf(near, h3.pos.distance_to(p3.sim_position))
+		farthest = maxf(farthest, h3.pos.distance_to(from) if h3.state == HereticSim.State.ATTACK else 0.0)
+	check(absf(warned - farthest) <= HereticKindsView.REACH_STEP_PX + 1.0 and warned < h3.num("charge_px") - 8.0, "its marks end where it does (%.1f, %.1f px)" % [warned, farthest])
 	check(stat(a3, "charge_lit") == 1 and near <= h3.num("hit_radius_px"), "the charge stops at the light, the player in its reach (%.1f px)" % near)
 	check(stat(a3, "charge_hits") == 0 and p3.vitals.hp == Config.PLAYER_HP_MAX, "and hurts nobody inside it (%s)" % a3.stats)
 	# A wall between a swelling body and the player.
@@ -986,17 +991,13 @@ func _check_view() -> void:
 	var word: Feel.Number = feel.get_child(-1) as Feel.Number
 	var passed: int = feel.played.get(&"near_miss", 0)
 	check(passed == 1 and word != null and word.text == NamesKo.NEAR_MISS, "a blow dashed through: a spark and a word")
-	# Quality 12-11 (art review 9): the spark half size beside the body, not over it.
+	# Nothing says who struck: the whole star over the middle, the same every time (it chose a side by lot).
 	feel._frame = -1  # as on a new frame (the effects this one started would leave no room)
 	p.vitals.hp -= 1
 	Feel.player_hp(p, p.vitals.hp + 1, false, false)
-	var spark: Feel.Spark = null
-	for n: Node in feel.get_children():
-		if n is Feel.Spark:
-			spark = n as Feel.Spark
-	var dx: float = spark.position.x - p.sim_position.x if spark != null else INF
-	check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE)
-		and absf(dx) >= Feel.HURT_SIDE_PX - Config.FEEL_SCATTER_PX * Feel.HURT_SCALE - 1.0, "half size, beside the body (%.0f)" % dx)
+	var mark: Feel.Struck = feel.get_child(-1) as Feel.Struck
+	check(mark != null and mark.side == Vector2i.ZERO and not mark.oath and mark.start == (p.sim_position - Vector2(0, Feel.BODY_UP)).round()
+		and mark.region_rect.size == Feel.STAR.get_size() / Vector2(Feel.SPARK_GRID), "from no side: the whole star over the middle")
 	view.clear()
 	check(view.kinds_view == null, "cleared")
 

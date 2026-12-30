@@ -102,6 +102,14 @@ func _check_skill_keys() -> void:
 		check(plates[i].has_area() and not plates[i].intersects(bar_top) and (i == 0 or not plates[i].intersects(plates[i - 1])),
 			"the plate of slot %d (%s) is clear of the bar and of its neighbour" % [i, plates[i]])
 		check(Hud.skill_text_left("집중 100 필요", Config.HOTBAR_SLOTS, VIEW).y + UiText.LINE <= plates[i].position.y, "the words stand over it")
+	# A long refusal reaches as far as that line, on the rows wide names lift it to: it goes over the refusal's plate.
+	var long: String = "가".repeat(40)
+	var line: String = NamesKo.skill(&"guardian_oath")
+	var lifted: Rect2i = Rect2i(Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW), Vector2i(UiText.width(line), UiText.LINE))
+	check(lifted.intersects(Hud.refused_plate(long, Config.HOTBAR_SLOTS, VIEW)), "setup: they would run into each other")
+	var moved: Rect2i = Rect2i(Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW, long), lifted.size)
+	check(not moved.intersects(Hud.refused_plate(long, Config.HOTBAR_SLOTS, VIEW)) and moved.position.y < lifted.position.y, "it stands over it: %s" % moved)
+	check_eq(Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW, "가"), lifted.position, "a short one leaves it where it was")
 	for side: int in [8, 9]:
 		var thumb: InputEventMouseButton = InputEventMouseButton.new()
 		thumb.button_index = side as MouseButton
@@ -194,6 +202,13 @@ func _check_words() -> void:
 			var what: String = label.trim_suffix(" " + NamesKo.REPAIR)
 			check(label.ends_with(" " + NamesKo.REPAIR) and not what.is_empty() and NamesKo.item(r.repair).ends_with(what)
 				and NamesKo.recipe(r).begins_with(NamesKo.item(r.repair)), "the repair row %s names what it repairs: '%s'" % [r.id, label])
+	var enchants: Dictionary[String, StringName] = {}
+	for r: Crafting.Recipe in Crafting.recipes():
+		if r.enchants() and not r.moves():
+			var label: String = NamesKo.recipe_label(r)
+			check(not enchants.has(label), "the circle's row '%s' is one thing's alone (%s, %s)" % [label, r.id, enchants.get(label, &"")])
+			check(label.begins_with(NamesKo.item(r.inputs[0].item)) and label.ends_with(NamesKo.ELEMENTS[Element.of(r.output)]), "it says what goes in and what goes on: '%s'" % label)
+			enchants[label] = r.id
 	for id: String in Config.CLASS_WEAPONS:
 		check(NamesKo.CLASSES.has(id), "the class %s has a name" % id)
 		# Playtest 12-11: what it does, two lines beside its figure in the 300 px new-character panel (its left column: 208 px).
@@ -652,6 +667,10 @@ const CARD_TELLS: Dictionary[StringName, Array] = {
 
 
 func _check_cards_tell() -> void:
+	check_eq([NamesKo.skill_on_boss(&"rockfall"), NamesKo.skill_on_boss(&"sweep"), NamesKo.skill_on_boss(&"ground_slam")],
+		["우두머리는 0.4초만 기절합니다.", "우두머리는 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
+	for key: String in ["stun_pct", "slow_pct"]:
+		check_eq(Config.BOSS[key], Config.BOSS2[key], "the same of either leader (%s): one line does for both" % key)
 	var infos: Dictionary[StringName, String] = NamesKo.SKILL_INFO.duplicate()
 	infos.merge(NamesKo.CHOICE_INFO)
 	check_eq(infos.size(), CARD_TELLS.size(), "every skill's card is looked over")
@@ -659,6 +678,8 @@ func _check_cards_tell() -> void:
 		for key: String in CARD_TELLS.get(id, ["?"]):
 			check(infos[id].contains("{%s}" % key), "%s's card tells its %s: %s" % [id, key, infos[id]])
 		check(not NamesKo.skill_does(id).contains("{"), "%s's card has every number: %s" % [id, NamesKo.skill_does(id)])
+		var told: bool = NamesKo.SKILL_INFO.has(id) and (infos[id].contains("{stun_ticks}") or infos[id].contains("{slow_ticks}") or Skills.num_f(id, "push_px") > 0.0)
+		check_eq(not NamesKo.skill_on_boss(id).is_empty(), told, "%s's card says what a leader has of its stun, slow or push: '%s'" % [id, NamesKo.skill_on_boss(id)])
 		var rests: String = NamesKo.skill_rests(id)
 		check(rests.is_empty() == (Skills.cooldown_ticks(id) <= 0), "%s tells how long it rests" % id)
 		var far: float = Skills.num_f(id, "range_px")
@@ -1414,9 +1435,40 @@ func _check_shut_out(main: Main) -> void:
 			check_eq(shown, PackedStringArray([click, NamesKo.PROMPT_PILLAR]), "a miner with a pickaxe at a whole pillar")
 		else:
 			check(shown.is_empty() or shown[1] != NamesKo.PROMPT_PILLAR, "a paladin at it: no pillar words (%s)" % [shown])
+	_check_dead_boss_pillars(main, fight, miner, reach)
 	p.inventory.clear()
 	p.action_anim = -1
 	main.travel(Config.MAP_SURFACE)
+
+
+## The boss dead, the pillars still standing fall on nobody: nothing says that they would.
+func _check_dead_boss_pillars(main: Main, fight: BossFight, miner: Player, reach: float) -> void:
+	for alive: bool in [true, false]:
+		if not alive:
+			fight.sim.hp = 0
+			fight.sim.state = BossSim.State.DEAD
+		miner.action_item = &"bow"
+		fight.pillars[0].refused_ticks = Config.PILLAR_REFUSED_SHOW_TICKS
+		check_eq(RequestHint.shut_out(miner, null, fight, reach)[1], "pillar" if alive else "", "a miner's bow at a pillar, its boss alive: %s" % alive)
+		var shown: PackedStringArray = main.prompt_for(miner)
+		check_eq(not shown.is_empty() and shown[1] == NamesKo.PROMPT_PILLAR, alive, "his pickaxe's words")
+		for offline: bool in [true, false]:
+			fight.set_pillar_hits(1, BossFight.Pillar.hits_per_state() - 1)  # the next blow cracks it
+			fight.take_events()
+			main._watch_boss(fight)
+			main._pillar_said = false
+			main.hud._note_texts.clear()
+			main.hud._note_until.clear()
+			fight.blow(1, miner.get_instance_id(), true)
+			if offline:
+				main._log_boss(main.arenas[Config.MAP_DUNGEON])
+			else:
+				main._watch_boss(fight)
+			check_eq(main.hud._note_texts.has(NamesKo.PILLAR_DEBRIS), alive, "what its fall does, offline: %s" % offline)
+	fight.reset("test")
+	fight.take_events()
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
 
 
 ## The nearest tile west or south of `from` with nothing on it nor on the tile south of it.
@@ -1538,6 +1590,18 @@ func _check_request_hints() -> void:
 		"a guest's pickaxe on iron: the iron line")
 	check_eq(_hint(digger, down_here, NetProtocol.Op.USE, 0, Vector2i(3, 2), RigData.Anim.PICKAXE)[0], "", "on rock: it breaks")
 	check_eq(_hint(digger, down_here, NetProtocol.Op.USE, 0, Vector2i(0, 4), RigData.Anim.PICKAXE)[0], Mining.WHY_TOO_HARD, "on bedrock: too hard")
+	# The one before that wall is who he points at: his blow lands, and nothing is said of the wall.
+	down_here.fight = Arena.new()
+	down_here.fight.setup(cave, 1)
+	down_here.fight.spawning = false
+	digger.teleport(M._feet(Vector2i(4, 4)))
+	down_here.fight.spawn_heretic(M._feet(Vector2i(3, 4)))
+	for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT] as Array[Vector2]:
+		var swing: NetProtocol.InputFrame = Main.request(NetProtocol.Op.USE, 0)
+		swing.cell = Vector2i(2, 4)
+		swing.anim = RigData.Anim.PICKAXE
+		swing.aim = Combat.aim_code(way)
+		check_eq(RequestHint.refused(digger, swing, down_here)[0], "" if way == Vector2.LEFT else Mining.WHY_IRON, "someone before the iron, aimed %s" % way)
 
 
 func _hint(p: Player, around: RequestHint.Around, op: int, slot: int, cell: Vector2i, anim: int = -1) -> Array:

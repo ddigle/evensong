@@ -44,9 +44,15 @@ extends RefCounted
 ##   optional "stays": ["<item id>", ...]  (what is to stay in the bag when the chest's key puts its like away, ChestPanel.stays; written only while
 ##   there is one. Added after version 2 was fixed, so the number is the same: a build without it carries the key as it is. A name this
 ##   build has no item for is kept and written back, without a note; what cannot be an item's name is left out with one, never a refusal)
-##   optional "deeds": {"names": ["<vow>", ...], "taken": {"vow": "<vow>", "world": "<world name>", "begun": <true|false>}}  (Vow: the deeds
-##   his silver weapon goes by, the last one shown, and the one a boss was called back with; written only when there is something. A name this
+##   optional "deeds": {"names": ["<vow>", ...], "taken": {"vow": "<vow>", "world": "<world name>", "begun": <true|false>},
+##   "days": n, "today": {"world": "<world name>", "day": n}, "afresh": {"world": "<world name>"}, "fewest": n}  (Vow: the deeds
+##   his silver weapon goes by, the last one shown, and the one a boss was called back with; the vows of the day done in all, and where and on which day the last; the world he
+##   began in with empty hands, and the fewest days that ever took him, 1 up; written only when there is something. A name this
 ##   build has no vow for is kept and written back; what cannot be a name is left out with a note, never a refusal. Added like "stays")
+##   optional "suit": {"world": "<world name>", "map": n, "x": n, "y": n, "at": {"weapon": ["<item id>", <chest slot>], "<part>": [...]}}  (Suit: the
+##   chest the player's other set lies in and what of it in which slot, "" where nothing was worn; written only while there is one. The chest is asked
+##   whether it still has it: a build that only carried the key may have changed what lies there. What does not read is left out with a note, never a
+##   refusal. Added like "stays")
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
 ## A missing "grade" is the item's default, a missing "durability" full, a missing "selected" 0, fewer than 24 slots the rest empty.
 ## An unknown id in "seen" is skipped.
@@ -68,7 +74,7 @@ const KEY_TEMPERED: String = "tempered"
 const KEY_ELEMENT: String = "element"
 ## format-29: the keys of the file's object this build reads or writes. Any other is kept and written back (Sheet.kept).
 const KEYS: PackedStringArray = ["format", "version", "name", "class", "saved", "selected", "slots", "armor", "seen", "colors", "bag", "hp",
-	"place", "worn", "hide_hat", "pinned", "gifts", "stays", "deeds"]
+	"place", "worn", "hide_hat", "pinned", "gifts", "stays", "deeds", "suit"]
 ## format-29: the most text (JSON on one line, ASCII) the kept keys may be together. PROVISIONAL (docs/design/format.md: a record per
 ## boss and a mark per bag slot are a few hundred bytes; the file's own most is about 10 KB of Config.CHARACTER_FILE_MAX_BYTES).
 const KEPT_MAX_BYTES: int = 8192
@@ -113,6 +119,8 @@ class Sheet:
 	var pinned: StringName = &""
 	## What is to stay in the bag (ChestPanel.stays), by item name, as marked. The screen's too.
 	var stays: Array[StringName] = []
+	## The set of gear he last put into a chest (the screen's too, ChestPanel.suit).
+	var suit: Suit = Suit.new()
 	## The deeds of his silver weapon, and the vow he is under (Main's).
 	var vow: Vow = Vow.new()
 	## format-29: the once-only gifts it has had, by name, as the file wrote them (give_hat).
@@ -273,11 +281,24 @@ static func encode(c: Sheet) -> PackedByteArray:
 		root["pinned"] = String(c.pinned)  # format-29
 	if not c.stays.is_empty():
 		root["stays"] = c.stays.slice(0, STAYS_MAX).map(func(id: StringName) -> String: return String(id))
+	if not c.suit.is_empty() and not c.suit.world.is_empty():
+		var at: Dictionary = {}
+		for place: int in c.suit.ids:
+			at[String(Suit.place_name(place))] = [String(c.suit.ids[place]), c.suit.slots[place]]
+		root["suit"] = {"world": c.suit.world, "map": c.suit.map, "x": c.suit.cell.x, "y": c.suit.cell.y, "at": at}
 	var deeds: Dictionary = {}
 	if not c.vow.names.is_empty():
 		deeds["names"] = c.vow.names.map(func(id: StringName) -> String: return String(id))
 	if not c.vow.taken.is_empty() and not c.vow.world.is_empty():
 		deeds["taken"] = {"vow": String(c.vow.taken), "world": c.vow.world, "begun": c.vow.begun}
+	if c.vow.days > 0:
+		deeds["days"] = c.vow.days
+	if not c.vow.day_world.is_empty():
+		deeds["today"] = {"world": c.vow.day_world, "day": c.vow.day_done}
+	if not c.vow.afresh.is_empty():
+		deeds["afresh"] = {"world": c.vow.afresh}
+	if c.vow.fewest > 0:
+		deeds["fewest"] = c.vow.fewest
 	if not deeds.is_empty():
 		root["deeds"] = deeds
 	if not c.bag_world.is_empty() and c.bag_map >= 0:
@@ -437,7 +458,7 @@ static func _read_root(bytes: PackedByteArray, root: Dictionary) -> String:
 	return ""
 
 
-## Character file `bytes` without the place and the bag it has in world `world` and the vow taken there (Vow), all else as it is written there (another build's words too);
+## Character file `bytes` without the place and the bag it has in world `world`, the vow taken there and the day's last kept there (Vow), all else as it is written there (another build's words too);
 ## empty: it has none there, or it is no character file.
 static func without_world(bytes: PackedByteArray, world: String) -> PackedByteArray:
 	var root: Dictionary = {}
@@ -446,7 +467,9 @@ static func without_world(bytes: PackedByteArray, world: String) -> PackedByteAr
 	var deeds: Dictionary = root["deeds"] if typeof(root.get("deeds")) == TYPE_DICTIONARY else {}
 	var had: bool = _erase_of(root, "place", world)
 	had = _erase_of(root, "bag", world) or had
-	if _erase_of(deeds, "taken", world):
+	var held: bool = _erase_of(deeds, "taken", world)
+	held = _erase_of(deeds, "afresh", world) or held
+	if _erase_of(deeds, "today", world) or held:
 		had = true
 		if deeds.is_empty():
 			root.erase("deeds")
@@ -638,6 +661,7 @@ static func _read_v2(root: Dictionary, c: Sheet, fitted: PackedStringArray) -> S
 				c.class_id])
 	c.stays = _read_stays(root.get("stays", []), fitted)
 	c.vow = _read_deeds(root.get("deeds", {}), fitted)
+	c.suit = _read_suit(root.get("suit", {}), fitted)
 	var gifts_v: Variant = root.get("gifts", [])
 	if typeof(gifts_v) != TYPE_ARRAY:
 		return "gifts is not a list"
@@ -674,6 +698,35 @@ static func _read_stays(v: Variant, fitted: PackedStringArray) -> Array[StringNa
 	return out
 
 
+## "suit" (see the top): what of it reads.
+static func _read_suit(v: Variant, fitted: PackedStringArray) -> Suit:
+	var out: Suit = Suit.new()
+	var suit: Dictionary = v if typeof(v) == TYPE_DICTIONARY else {"at": null}
+	if suit.is_empty():
+		return out
+	var at_v: Variant = suit.get("at", null)
+	if typeof(suit.get("world", null)) != TYPE_STRING or not SaveStore.name_refusal(str(suit["world"])).is_empty() or typeof(at_v) != TYPE_DICTIONARY \
+			or not _whole(suit.get("map", null), 0, Config.MAP_NAMES.size() - 1) or not _whole(suit.get("x", null), 0, 1 << 16) \
+			or not _whole(suit.get("y", null), 0, 1 << 16):
+		fitted.append("suit names no chest: no set is remembered")
+		return out
+	var at: Dictionary = at_v
+	var dropped: int = 0
+	for place: int in Suit.places():
+		if not at.has(String(Suit.place_name(place))):
+			continue
+		var pair_v: Variant = at[String(Suit.place_name(place))]
+		var pair: Array = pair_v if typeof(pair_v) == TYPE_ARRAY else []
+		if pair.size() == 2 and typeof(pair[0]) == TYPE_STRING and (str(pair[0]).is_empty() or gift_name(str(pair[0]))) \
+				and _whole(pair[1], 0, Config.CHEST_SLOTS - 1) and not out.slots.values().has(_int(pair[1])):
+			out.remember(str(suit["world"]), _int(suit["map"]), Vector2i(_int(suit["x"]), _int(suit["y"])), place, StringName(str(pair[0])), _int(pair[1]))
+		else:
+			dropped += 1
+	if dropped > 0:
+		fitted.append("suit: %d places left out (no item's name and slot of a chest)" % dropped)
+	return out
+
+
 ## "deeds" (see the top): what of it reads.
 static func _read_deeds(v: Variant, fitted: PackedStringArray) -> Vow:
 	var out: Vow = Vow.new()
@@ -695,6 +748,29 @@ static func _read_deeds(v: Variant, fitted: PackedStringArray) -> Vow:
 		if gift_name(str(t.get("vow", ""))) and SaveStore.name_refusal(str(t.get("world", ""))).is_empty() and typeof(t.get("begun", false)) == TYPE_BOOL:
 			out.take(StringName(str(t["vow"])), str(t["world"]))
 			out.begun = t.get("begun", false)
+		else:
+			dropped += 1
+	if deeds.has("days"):
+		if _whole(deeds["days"], 0, FIT_MAX):
+			out.days = _int(deeds["days"])
+		else:
+			dropped += 1
+	if deeds.has("today"):
+		var last: Dictionary = deeds["today"] if typeof(deeds["today"]) == TYPE_DICTIONARY else {}
+		if SaveStore.name_refusal(str(last.get("world", ""))).is_empty() and _whole(last.get("day"), 0, FIT_MAX):
+			out.day_world = str(last["world"])
+			out.day_done = _int(last["day"])
+		else:
+			dropped += 1
+	if deeds.has("afresh"):
+		var run: Dictionary = deeds["afresh"] if typeof(deeds["afresh"]) == TYPE_DICTIONARY else {}
+		if SaveStore.name_refusal(str(run.get("world", ""))).is_empty():
+			out.afresh = str(run["world"])
+		else:
+			dropped += 1
+	if deeds.has("fewest"):
+		if _whole(deeds["fewest"], 1, FIT_MAX):
+			out.fewest = _int(deeds["fewest"])
 		else:
 			dropped += 1
 	if dropped > 0:

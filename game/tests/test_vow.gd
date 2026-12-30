@@ -27,7 +27,7 @@ func run() -> Array[String]:
 
 
 func _check_table() -> void:
-	var all: Array[Crafting.Recipe] = Crafting.recipes()
+	var all: Array[Crafting.Recipe] = Crafting.recipes().slice(0, -Config.DAY_VOWS.size())  # the day's last of all: test_day_vow
 	var first: int = all.size() - Config.VOWS.size() - all.filter(func(r: Crafting.Recipe) -> bool: return r.moves()).size()
 	for i: int in all.size():
 		var after: bool = i >= first + Config.VOWS.size()
@@ -69,10 +69,10 @@ func _check_rules() -> void:
 	for class_id: String in _classes():
 		ItemDB.set_trial(class_id == Thief.ID)  # his blades are in his own game's table only
 		var silver: StringName = Vow.silver(class_id)
-		check(ItemDB.has(silver) and Vow.names_it(silver, class_id) and Vow.names_it(StringName(String(silver) + "_fire"), class_id), "%s: his silver one, an element on it or not" % class_id)
+		check(ItemDB.has(silver) and Vow.names_it(silver, class_id, FEW) and Vow.names_it(StringName(String(silver) + "_fire"), class_id, FEW), "%s: his silver one, an element on it or not" % class_id)
 		for other: StringName in [StringName(String(Combat.class_weapon(class_id)) + "_t1"), &"armor_t2", &"hat_t2", &"planks", &""] as Array[StringName]:
-			check(not Vow.names_it(other, class_id), "%s: not %s" % [class_id, other])
-	check(not Vow.names_it(&"sword_t2", "archer"), "not another class's")
+			check(not Vow.names_it(other, class_id, FEW), "%s: not %s" % [class_id, other])
+	check(not Vow.names_it(&"sword_t2", "archer", FEW), "not another class's")
 	ItemDB.set_trial(false)
 
 
@@ -95,6 +95,8 @@ func _check_words() -> void:
 			var card: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(id), class_id, Inventory.new(), null)
 			check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others" % id)
 		check(not NamesKo.VOWS[id].ends_with("은"), "%s 은 검: not the same sound twice" % NamesKo.VOWS[id])
+	for id: StringName in Config.DAY_NAMES.values():
+		check(not NamesKo.VOWS[id].ends_with("은") and NamesKo.vow_asks(id, "paladin").contains(str(Config.DAY_NAMES.find_key(id))), "%s: a name, and for how many days" % id)
 	check_eq(NamesKo.item_of_deed(&"sword_t2", 0, FEW, "paladin"), NamesKo.VOWS[FEW] + " " + NamesKo.item(&"sword_t2", 0), "the silver sword by its deed")
 	check_eq(NamesKo.item_of_deed(&"sword_t2", 0, &"of_later", "paladin"), NamesKo.item(&"sword_t2", 0), "one this build has no word for: the sword's own name")
 
@@ -136,12 +138,12 @@ func _check_named() -> void:
 	var seen: Array[StringName] = []
 	for i: int in 3:
 		seen.append(v.shown())
-		v.turn()
+		v.turn(&"sword_t2", "paladin")
 	check_eq([seen, v.names.size(), v.names.has(&"of_later")], [[ASIDE, FEW, ASIDE] as Array[StringName], 4, true], "each has its turn, a later build's stay")
 	for class_id: String in _classes():
 		ItemDB.set_trial(class_id == Thief.ID)
 		for item: StringName in [Vow.silver(class_id), StringName(String(Vow.silver(class_id)) + "_earth")] as Array[StringName]:
-			for id: StringName in Config.VOWS:
+			for id: StringName in Config.VOWS.keys() + Config.DAY_NAMES.values():
 				var row: WornPanel = WornPanel.new()
 				var p: Player = Player.new()
 				p.setup(WorldData.new(), class_id, Vector2.ZERO)
@@ -652,6 +654,8 @@ func _check_tomb() -> void:
 	p.blows_taken += 5
 	main._physics_process(TICK)
 	check_eq(main.hud.tomb_line, NamesKo.vow_now(TOMB, FightRecord.new(), 0, "paladin"), "in its room, still shut: it holds, none counted")
+	check(main.hud.tomb_line.ends_with(NamesKo.VOW_ROOM) and not NamesKo.vow_now(FEW, FightRecord.new(), 0, "paladin").contains(NamesKo.VOW_ROOM), "and says that leaving breaks it, which no boss's does")
+	check(main.hud.tomb_line_at().x > 100 and UiText.width(main.hud.tomb_line) < 280, "(it fits between the corners: %d px)" % UiText.width(main.hud.tomb_line))
 	p.teleport(Vector2(t.floor.position * Config.TILE) - Vector2(0, 9 * Config.TILE))
 	main._physics_process(TICK)
 	check(main.hud.tomb_line.is_empty() and main.vow.taken == TOMB, "out again before it is opened: no line, and it holds")

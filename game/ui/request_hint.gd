@@ -26,6 +26,7 @@ class Around:
 	var party: Array[Player] = []  ## The players on this map, the local one too.
 	var prayer: Prayer = null
 	var progress: WorldProgress = null
+	var fight: Arena = null  ## The arena of this map as this machine has it (null: none), for whom a blow points at.
 	var surface: WorldData = null  ## The altar's map (the upgrade needs the altar standing on it).
 
 
@@ -68,7 +69,7 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 		NetProtocol.Op.CHEST:
 			why = _chest(p, f)
 		NetProtocol.Op.ALTAR_PLACE:
-			why = AltarMove.place_refusal(p.data, AltarMove.place_rect(p.sim_position, f.cell), around.bodies, around.heretics)
+			why = AltarMove.place_refusal(p.data, AltarMove.place_rect(p.sim_position, f.cell), around.bodies, around.heretics, p.sim_position)
 		NetProtocol.Op.PRAY:
 			why = _pray(p, around)
 		NetProtocol.Op.CHANNEL:
@@ -114,7 +115,7 @@ static func shut_out(p: Player, herd: Creatures, fight: BossFight, reach: float)
 				return PackedStringArray([Capture.WHY_NOT_ARCHER, "hunt"])
 	# A miner whose own blow counts on a pillar hears nothing of a mark someone else's left there.
 	var counts: bool = BossFight.miner_blow(p, &"" if Skills.is_skill(p.action_item) else p.action_item)
-	if fight != null and fight.data == p.data and not counts:
+	if fight != null and fight.data == p.data and not counts and not fight.defeated():
 		for q: BossFight.Pillar in fight.pillars:
 			if q.refused_ticks > 0 and q.centre().distance_to(p.sim_position) <= near:
 				return PackedStringArray([WHY_PILLAR, "pillar"])
@@ -147,10 +148,11 @@ static func _use(p: Player, f: NetProtocol.InputFrame, around: Around) -> String
 		return Farming.till_refusal(p.data, p.sim_position, f.cell)
 	if st.id == Farming.WATERING_CAN:
 		return Farming.water_refusal(p.data, p.sim_position, f.cell)
-	if Farming.is_harvest_swing(p.data, st.id, f.cell):
+	if Arena.harvests(around.fight, p, st.id, f.cell, f.aim):
 		return Farming.harvest_refusal(p.data, p.sim_position, f.cell)
 	if Combat.is_mining_swing(p.data, st.id, f.cell) \
-			and Walls.hardness(p.data, Walls.owner_of(p.data, f.cell)) > Mining.hardness_cap(p.class_id()):
+			and Walls.hardness(p.data, Walls.owner_of(p.data, f.cell)) > Mining.hardness_cap(p.class_id()) \
+			and (around.fight == null or not around.fight.pick_points_at(p, st.id, f.aim)):
 		return Mining.too_hard(p.data, Walls.owner_of(p.data, f.cell))  # playtest2 dungeon1-3: iron names the merchant
 	return ""
 
@@ -160,7 +162,7 @@ static func _pickup(p: Player, c: Vector2i) -> String:
 	var why: String = WorldItems.pickup_check(p.data, p.sim_position, c)
 	if not why.is_empty():
 		return "" if why == WorldItems.WHY_NOTHING and (Tomb.sealed_at(p.data, c) or Tomb.spent_at(p.data, c)) else why
-	var plant: StringName = WorldItems.gatherable_at(p.data, c)
+	var plant: StringName = WorldItems.plant_to_take(p.data, p.class_id(), p.inventory, c)
 	if p.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG and not plant.is_empty():
 		return "" if p.inventory.room_for(plant, WorldItems.pick_grade(plant, p.class_id())) > 0 else WorldItems.WHY_FULL
 	var d: WorldData.Drop = WorldItems.drop_to_take(p.data, p.inventory, c)

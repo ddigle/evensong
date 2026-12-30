@@ -113,10 +113,14 @@ static func slot_feet(rect: Rect2i, data: WorldData = null) -> Array[Vector2]:
 
 ## Why the altar may not go down on footprint `rect` ("" = it may), with `bodies` = the players' feet (the carrier's
 ## too) and the live creatures' (M11 review), and `heretics` = the live heretics' feet on the map. See the class comment for the list.
-static func place_refusal(data: WorldData, rect: Rect2i, bodies: Array[Vector2] = [], heretics: Array[Vector2] = []) -> String:
+## `own`: the carrier's feet, one of `bodies`: when they alone are in the way it is WorldItems.WHY_SELF, as for a workbench.
+static func place_refusal(data: WorldData, rect: Rect2i, bodies: Array[Vector2] = [], heretics: Array[Vector2] = [], own: Vector2 = Vector2.INF) -> String:
 	if data.map_id != Config.MAP_SURFACE:
 		return WHY_SURFACE
-	return _refusal(data, rect, bodies, heretics, WorldItems.reserved_feet(data), Merchant.tile_of(data))
+	var why: String = _refusal(data, rect, bodies, heretics, WorldItems.reserved_feet(data), Merchant.tile_of(data))
+	if why == WorldItems.WHY_BODY and own.is_finite() and not covers_a_body(rect, bodies.filter(func(b: Vector2) -> bool: return b != own)):
+		return WorldItems.WHY_SELF
+	return why
 
 
 ## Whether footprint `rect` lies on any of `feet` (place_refusal's WHY_BODY test alone).
