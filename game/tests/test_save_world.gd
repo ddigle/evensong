@@ -1466,8 +1466,8 @@ const FIXTURES: String = "res://tests/fixtures/saves"
 const RIVER_NOTE: String = "surface: the river village laid out as it is now"
 
 
-## ● R116: how many goods the merchant had when the committed files were written (all but 7/36a01b03); his three crystals came after them, at
-## the end of Config.SHOP_SELLS. A file that names more, written later, reads with no note of him.
+## ● R116: how many goods the merchant had when the committed files were written (all but 7/36a01b03, 17); his three crystals and
+## the silver ore came after them, at the end of Config.SHOP_SELLS.
 const OLD_GOODS: int = 14
 
 
@@ -2653,9 +2653,9 @@ func _check_lift_refusals(bytes: PackedByteArray) -> void:
 				"this build's surface under the number %d, %d slots a chest: refused whole (%s %s)" % [v, 255 if lying else slots, got.error, " ".join(got.fitted)])
 	# review (N1): that refusal leans on five facts of this build's tables, not on a rule of the lift: walked the old way, this build's
 	# bytes have to come out as something the strict decoder refuses. Each fact is pinned here, so that tuning one says so and the refusals
-	# above are looked at again: the shop has 17 offers (● R116: 14 before his crystals; the refusals stayed as they were), a piece is tempered 10 times at the most (fewer than the offers), what wears does
+	# above are looked at again: the shop has 18 offers (14 before his crystals, 17 before the silver ore; the refusals stayed as they were), a piece is tempered 10 times at the most (fewer than the offers), what wears does
 	# not stack, item 0 neither wears nor has a grade, a boss site has eight pillars at the most.
-	check_eq(Shop.offers().size(), 17, "review: the shop's 17 offers")
+	check_eq(Shop.offers().size(), 18, "review: the shop's 18 offers")
 	check(Config.HAMMER_KEEPS == 10 and Config.HAMMER_KEEPS < Shop.offers().size(), "review: a piece is tempered 10 times at the most, fewer than the shop's offers (%d)" % Config.HAMMER_KEEPS)
 	var stacking: PackedStringArray = []
 	for i: int in ItemDB.count():

@@ -1029,6 +1029,7 @@ const MERCHANT_BLOCKS: bool = true
 ## than its materials (the armour's 2 iron + 1 copper: 2 x 10 + 8 < 30). ● R116: a few element crystals, for the wizard's part, at the end. PROVISIONAL
 ## (docs/design/gear.md 5): one of each a restock and 20 apiece, so an enchant (ELEMENT_CRYSTALS of one element) is two of his restocks and 40, a
 ## holy water's price: dearer than a gather, which gives an iron ore tile's crystal one time in four and an elite's always. He buys none back.
+## ● docs/design/spine.md (R113): silver ore, 3 a restock for 30, at the end and once the saint is dead (SHOP_AFTER_SAINT). He buys none back either.
 const SHOP_SELLS: Array = [
 	[&"potion_healing", 12, 3],
 	[&"potion_buff", 12, 3],
@@ -1047,7 +1048,11 @@ const SHOP_SELLS: Array = [
 	[&"crystal_fire", 20, 1],
 	[&"crystal_ice", 20, 1],
 	[&"crystal_earth", 20, 1],
+	[&"ore_silver", 30, 3],
 ]
+## ● docs/design/spine.md (R113 "성자를 잡은 뒤"): of SHOP_SELLS, what he has only in a world whose corrupted saint is dead (Shop.sells_now). Until then
+## his panel does not show it, so these are the table's last rows (tests/test_shop.gd).
+const SHOP_AFTER_SAINT: Array[StringName] = [&"ore_silver"]
 ## PROVISIONAL (● R11 "성능 상한" read as no high grade): the grade the shop's graded items (the potions) come in: COMMON
 ## (ItemDB.Grade.COMMON = 1).
 const SHOP_GRADE: int = 1
@@ -1583,7 +1588,8 @@ const STACK_SNARE: int = 20
 ## (docs/design/life.md 1 and 3). `pic`: the item's or the skill's icon it shows (else that of `what`). `left`: what the world may run out of
 ## (Collection.settle: a world with none left has the row, whatever was counted). `at`: the only map where it is counted; it lies behind the altar's
 ## tier `tier` - 1 (Collection.shut). Each class has one such of its second tier's two, a trip or two long: the fifth row lights its benefit.
-## The rows' numbers are what files and messages hold: new ones go at the end.
+## The rows' numbers are what files and messages hold: new ones go at the end. Counted for two of them: a channel beside a broken shrine takes 116 tiles
+## (PURIFY_SEAL_RADIUS_TILES), a holy burst three of the pools of one breath of the saint's (Breath): no row is to be full after one or two of those.
 const COLLECTION_ENTRIES: Array = [
 	{"id": &"hunt_hare", "page": "", "tier": 1, "unit": "creature", "how": "hunt", "what": &"hare", "count": 1},
 	{"id": &"hunt_deer", "page": "", "tier": 1, "unit": "creature", "how": "hunt", "what": &"deer", "count": 1},
@@ -1593,7 +1599,7 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"first_hide_fine", "page": "archer", "tier": 1, "unit": "resource", "how": "item", "what": &"hide_fine", "count": 1},
 	{"id": &"first_rare_essence", "page": "archer", "tier": 1, "unit": "achievement", "how": "deed", "what": &"capture", "count": 3, "pic": &"snare"},
 	{"id": &"hunted_ten", "page": "", "tier": 1, "unit": "achievement", "how": "kills", "what": &"", "count": 10, "pic": &"meat"},
-	{"id": &"paladin_purify", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"purify", "count": 100, "pic": &"holy_water",
+	{"id": &"paladin_purify", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"purify", "count": 200, "pic": &"holy_water",
 		"left": &"corruption"},
 	{"id": &"paladin_taunt", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"taunt", "count": 30, "pic": &"taunt"},
 	{"id": &"paladin_elite", "page": "paladin", "tier": 1, "unit": "achievement", "how": "deed", "what": &"elite", "count": 3, "pic": &"sword_t1"},
@@ -1621,7 +1627,7 @@ const COLLECTION_ENTRIES: Array = [
 		"at": MAP_DUNGEON2},
 	{"id": &"miner_pillar", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"pillar", "count": 3, "pic": &"rockfall"},
 	{"id": &"miner_root", "page": "miner", "tier": 2, "unit": "achievement", "how": "deed", "what": &"root", "count": 10, "pic": &"upheaval", "at": MAP_DUNGEON2},
-	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 15, "pic": &"evening_bell"},
+	{"id": &"cleric_douse", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"douse", "count": 30, "pic": &"evening_bell"},
 	{"id": &"cleric_deep_heal", "page": "cleric", "tier": 2, "unit": "achievement", "how": "deed", "what": &"heal", "count": 500, "pic": &"blessing",
 		"at": MAP_DUNGEON2},
 	{"id": &"herbalist_reap", "page": "herbalist", "tier": 2, "unit": "resource", "how": "deed", "what": &"reap", "count": 40, "pic": &"seed_healing"},
@@ -2952,10 +2958,6 @@ const SHAKE_HURT: float = 0.5
 const SHAKE_DOWNED: float = 0.8
 const SHAKE_OWN_HIT: float = 0.35
 const SHAKE_OWN_KILL: float = 0.5
-## PROVISIONAL (12-30): its own from afar (an arrow, a bolt of light, what falls on a place): the strongest alone, never their sum. The
-## picture moves a px either way (SHAKE_MAX_PX), for less long.
-const SHAKE_FAR_HIT: float = 0.15
-const SHAKE_FAR_KILL: float = 0.2
 const SHAKE_BOSS_DEATH: float = 1.0
 const SHAKE_CHIP: float = 0.25
 const SHAKE_CAVE_IN: float = 1.0
@@ -2963,8 +2965,17 @@ const SHAKE_NEAR_PX: float = 240.0
 ## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes and (its own hit) the local player's pose holds
 ## for this many view syncs (one a tick: about 67 ms).
 const HITSTOP_TICKS: int = 4
-## PROVISIONAL (12-30): and one it hit from afar shakes this long, the first of it twice as wide: there the foe tells it, no pose is held.
-const HITSTOP_FAR_TICKS: int = 8
+## PROVISIONAL (12-30): what a blow of the player's own weighs, by HereticSim.Struck: the shake as it hits and as it kills; for how many ticks the foe
+## shudders, and his pose holds (0: his hands are elsewhere, the foe alone tells it); how far one it kills slides (px, Fall). Under a trauma of 0.4 every shake
+## is a px either way (SHAKE_MAX_PX): it is the length that tells them apart. A basic blow, then keys 1 and 2, R, and the choice skill the heaviest (its picture
+## shakes the ground besides, CastFx). Of several foes in one tick the strongest alone, but by hand (those that hold his pose) up to what a kill shakes.
+const BLOW_WEIGHTS: Dictionary[HereticSim.Struck, Array] = {
+	HereticSim.Struck.BY_HAND: [SHAKE_OWN_HIT, SHAKE_OWN_KILL, 4, 4, 10.0],
+	HereticSim.Struck.AFAR: [0.15, 0.2, 8, 0, 10.0],
+	HereticSim.Struck.HAND_SKILL: [0.4, 0.52, 8, 6, 12.0],
+	HereticSim.Struck.AFAR_SKILL: [0.22, 0.27, 10, 0, 12.0],
+	HereticSim.Struck.SIGNATURE: [0.4, 0.5, 12, 0, 14.0],
+	HereticSim.Struck.CAST: [0.45, 0.55, 14, 0, 15.0]}
 ## PROVISIONAL (2-1a): "its own hit" (no client learns who hit whom): the foe is within OWN_HIT_REACH_PX of the local
 ## player whose swing landed at most OWN_HIT_TICKS ago.
 const OWN_HIT_REACH_PX: float = 40.0

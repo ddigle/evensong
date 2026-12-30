@@ -215,7 +215,7 @@ func show_sim(h: HereticSim) -> void:
 			var poison: bool = Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)
 			if not h.alive() and not poison and h.kind not in Fall.STAYS:
 				var way: Vector2 = Fall.way(h.pos, h.hurt_by, h.hurt_from, h.facing)
-				_falls = Fall.reach(data, h.pos, way)
+				_falls = Fall.reach(data, h.pos, way, h.hurt_how)
 				Fall.shed(self, h.pos, way, true)
 			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), poison, Feel.BODY_UP, _number_up(), false, false,
 				Element.Foe.HERETIC, h.hurt_by, h.hurt_how)

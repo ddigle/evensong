@@ -5733,16 +5733,16 @@ func shop_buy(index: int) -> void:
 	if index < 0 or index >= Shop.offers().size():
 		print("EVENSONG_SHOP buy ignored: no entry %d" % index)
 		return
-	hud.shop.selected = clampi(index, 0, ShopPanel.entries() - 1)
+	hud.shop.selected = clampi(index, 0, hud.shop.entries() - 1)
 	if _in_session():
-		var hint: String = hud.shop.shop.buy_refusal(player.inventory, index) if hud.shop.shop != null else ""
+		var hint: String = hud.shop.shop.buy_refusal(player.inventory, index, sale_day()) if hud.shop.shop != null else ""
 		if not hint.is_empty():
 			hud.shop.flash(hint, index, -1)
 			say_refused(hint)
 			_say_what_sells(hint)
 		_shop_request(NetProtocol.Op.BUY, index, false, hint)
 		return
-	var d: Shop.Deal = shop.buy(player.inventory, index)
+	var d: Shop.Deal = shop.buy(player.inventory, index, sale_day())
 	if d.ok():
 		print("EVENSONG_SHOP buy item=%s grade=%s price=%d left=%d money=%d" % [d.item, ItemDB.GRADE_NAMES[d.grade], d.money,
 			d.left, Shop.money_in(player.inventory)])
@@ -6059,8 +6059,11 @@ func craft_row(i: int) -> void:
 			_call_asked_at = _ticks_run
 		net.queue_op(craft_request(Crafting.index_of(r.id if r.vow.is_empty() else r.call)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
-		if piece != null and Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty():
+		var goes: bool = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty()
+		if piece != null and goes:
 			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
+		if goes:
+			_say_move(r)
 		return
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
@@ -6086,6 +6089,7 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
 		if first:
 			_first_silver(o.item)
+		_say_move(r)
 	else:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
 		say_refused(o.why, "recipe")
@@ -6143,6 +6147,14 @@ func _await_blow() -> void:
 func _station_feet() -> Vector2:
 	var rect: Rect2i = hud.crafting.station.rect
 	return Vector2(rect.position * Config.TILE) + Vector2(rect.size * Config.TILE) * Vector2(0.5, 1.0)
+
+
+## `r` makes, or made, a better piece than one of his with an element on it: that the circle can move it over (Crafting.move_to), which only stands on
+## a row there.
+func _say_move(r: Crafting.Recipe) -> void:
+	var move: Crafting.Recipe = Crafting.move_to(r.output, player.inventory) if not r.enchants() and not r.is_repair() else null
+	if move != null:
+		hud.note(NamesKo.move_note(move), Config.NOTE_GOAL_MS)
 
 
 ## The first silver gear made (Gear.first_silver): the anvil rings, a bell after it, and sparks all about. View only, offline only as the hammer.

@@ -4,7 +4,7 @@ extends Node2D
 ## HUD's canvas layer (ui/hud.gd) above the open inventory grid, like the chest panel (ui/chest_panel.gd): PLACEHOLDER, no UI
 ## art. 2-3 text: what the selected or hovered thing is, its price, stock and why it is refused is the HUD's card (ui/info_card.gd).
 ##   - Header: his name; the money the player holds and its icon at the right; a gold underline.
-##   - Buy entries (Config.SHOP_SELLS order, COLUMNS a row): the item in a slot with its stock left (bottom right, always, rust
+##   - Buy entries (Config.SHOP_SELLS order, COLUMNS a row; what he has yet, Shop.shown): the item in a slot with its stock left (bottom right, always, rust
 ##     when sold out and the icon dimmed), then a small coin and its price (ivory, rust when the player's money is short). The
 ##     keyboard's entry has a gold frame.
 ##     A small green arrow up on the frame at the left: better than the gear the player fights with or wears, and for their class.
@@ -64,7 +64,7 @@ var selected: int = 0
 var restock: int = Config.SHOP_RESTOCK_TICKS
 ## The player's class (Main), for the mark of an offer better than their own gear (Gear.betters).
 var class_id: String = ""
-## The progress of the world whose day it is (Main.sale_day; null: he buys without an end).
+## The progress of the world whose day it is (Main.sale_day; null: he buys without an end), and what he has yet hangs on.
 var day: WorldProgress = null
 ## As ChestPanel's.
 var needs: Callable
@@ -103,12 +103,12 @@ func close() -> void:
 	_clear_flash()
 
 
-## How many buy entries there are (Shop.offers()).
-static func entries() -> int:
-	return Shop.offers().size()
+## How many buy entries there are (Shop.shown).
+func entries() -> int:
+	return Shop.shown(day)
 
 
-static func rows() -> int:
+func rows() -> int:
 	return ceili(float(entries()) / COLUMNS)
 
 
@@ -257,7 +257,7 @@ func _draw() -> void:
 	UiText.draw(self, p.position + Vector2i(PAD + 3, PAD + HEADER + 1), BUYS_TOO, UiText.DIM)
 	var all: Array[Shop.Offer] = Shop.offers()
 	var marked: Array[int] = needed()
-	for i: int in all.size():
+	for i: int in entries():
 		_entry(i, all[i], money, marked.has(i))
 	_sell_marks()
 
@@ -293,7 +293,7 @@ func needed() -> Array[int]:
 	if needs.is_valid():
 		var short: Array[Crafting.Ingredient] = needs.call()
 		var all: Array[Shop.Offer] = Shop.offers()
-		for i: int in all.size():
+		for i: int in entries():
 			if shop.left_of(all[i].item) > 0 and Crafting.does_any(ItemStack.new(all[i].item, 1, all[i].grade), short):
 				out.append(i)
 	return out

@@ -2,11 +2,11 @@ class_name Fall
 extends RefCounted
 ## View only: a foe struck down slides a little from the blow that did it (the rules move only one that lives: Arena.knock_heretic). Its body in the
 ## rules, what it drops and what it warns of stay where it fell; only its picture goes, over the ground it could have stood on. Told apart by
-## HereticSim's hurt_by and hurt_from; a guest's machine is not told them, so a body may lie up to PX elsewhere there.
+## HereticSim's hurt_by and hurt_from; a guest's machine is not told them, so a body may lie some px elsewhere there.
 
-## PROVISIONAL (by eye): how far it slides (px: less than the tile what it drops lies on), after how many ticks (Config.HITSTOP_TICKS: first the blow
-## is felt) and for how many (it lies still before its death's frames are over).
-static var px: float = 10.0
+## PROVISIONAL (by eye): it slides as far as the blow weighs (Config.BLOW_WEIGHTS: less than the tile what it drops lies on; times `much`, for the pictures
+## to choose by), after Config.HITSTOP_TICKS (first the blow is felt) and for so many ticks (it lies still before its death's frames are over).
+static var much: float = 1.0
 const TICKS: int = 12
 ## What does not: grown into the ground, or about to burst where it stands.
 const STAYS: Array[StringName] = [HereticSim.ROOT, HereticSim.BLOATED]
@@ -24,9 +24,10 @@ static func way(at: Vector2, by: int, from: Vector2, facing: int) -> Vector2:
 	return off.normalized() if off.length() >= 1.0 else -Vector2(PlayerSim.facing_vector(facing)).normalized()
 
 
-## How far from `at` it goes that way in all: to where its feet could not stand (Movement.can_stand), `px` at most.
-static func reach(data: WorldData, at: Vector2, dir: Vector2) -> Vector2:
+## How far from `at` it goes that way in all: to where its feet could not stand (Movement.can_stand), as far as one struck `how` does at most.
+static func reach(data: WorldData, at: Vector2, dir: Vector2, how: HereticSim.Struck) -> Vector2:
 	var gone: float = 0.0
+	var px: float = Config.BLOW_WEIGHTS[how][4] * much
 	while data != null and dir != Vector2.ZERO and gone < px and Movement.can_stand(data, at + dir * minf(gone + 1.0, px)):
 		gone = minf(gone + 1.0, px)
 	return dir * gone
