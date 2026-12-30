@@ -2,11 +2,12 @@ extends "res://tests/test_net_session.gd"
 ## M12c: the boss, the cracked pillars, the relic and the altar's tier in real sessions (separate processes over localhost ENet, like
 ## tests/test_net_session.gd, whose helpers and checks this file uses; tests/test_net_boss.gd runs the one-process checks). Seed 1, heretic
 ## spawns off, creatures off.
-##   leader  host (miner) + c1 (paladin) go down the entrance and walk into the boss's room (bot walkpath): it wakes for two, its HP set low
-##           (--test-boss-hp) and its first pillar one blow from breaking (--test-pillar-hits). The miner breaks the pillar and steps out of
-##           its fall circle; both fight the boss with its own attacks until it dies (and the heretics it called). Every attack the host
-##           started is drawn on c1 from the host's tick, the debris lands there on the host's tick, both get one relic, the world's flag on
-##           both. A late c2 (cleric) joins then and walks into the room: the boss lies dead and the pillars are as the host's.
+##   leader  host (miner) + c1 (paladin) go down the entrance and walk into the boss's room (bot walkpath): it sleeps on (Config.BOSS wake_px)
+##           till the miner walks up to it, and wakes for two, its HP set low (--test-boss-hp) and its first pillar one blow from breaking
+##           (--test-pillar-hits). It comes after the miner, who breaks the pillar and steps out of its fall circle: the debris meets it.
+##           Both fight the boss with its own attacks until it dies (and the heretics it called). Every attack the host started is drawn on
+##           c1 from the host's tick, the debris lands there on the host's tick, both get one relic, the world's flag on both. A late c2
+##           (cleric) joins then and walks into the room: the boss lies dead and the pillars are as the host's.
 ##   altar   host (cleric) places a relic bench by the altar; c1 (paladin, a relic) crafts the altar upgrade at it (the crafting panel: a
 ##           CRAFT); c2 (archer) watches. Every machine draws the raised altar and the 9-tile light from the host's tier; a late c3 (miner) has them
 ##           on its welcome.
@@ -21,12 +22,20 @@ const FIGHT_HOST_MAX_BPS: float = 4000.0
 const PILLAR: String = "49,39"
 const BELOW_PILLAR: String = "49,40"
 const CLEAR_OF_IT: String = "52,41"
+## Two tiles from its home: there it wakes; and in its room, but not near enough for that.
+const BESIDE_IT: String = "50,38"
+const FAR_FROM_IT: String = "52,34"
+## Below where the debris meets it. The bot goes to so many px from the middle of its figure (BossFight.aim_point) and strikes that way: from below, and no
+## nearer, its feet are still in front of him; nearer he stands past them and strikes over it.
+const SOUTH_OF_IT: String = "51,41"
+const REACH: String = "26"
 const LEADER_HOST_FLAGS: Array[String] = ["--test-boss-hp=300", "--test-pillar-hits=1:8"]
-const LEADER_HOST: String = ("select:8;" + DOWN + "waitmap:2,dungeon;wait:30;walkpath:" + BELOW_PILLAR + ";aimat:" + PILLAR + ";use:1;wait:4;" +
-	"aim:off;walkpath:" + CLEAR_OF_IT + ";mark:broke;aimboss;bossfight:1500,14;waitboss:dead,1800;aim:off;mark:dead;fight:900,0,14;aim:off;" +
-	"waitmap:3,dungeon,3000;wait:420")
-const LEADER_C1: String = ("select:8;" + DOWN + "waitmap:2,dungeon;wait:60;walkpath:54,39;aimboss;bossfight:1800,14;waitboss:dead,1800;" +
-	"aim:off;fight:900,0,14;aim:off;mark:done;wait:240")
+const LEADER_HOST: String = ("select:8;" + DOWN + "waitmap:2,dungeon;wait:30;walkpath:" + BESIDE_IT + ";waitboss:awake,300;walkpath:" + BELOW_PILLAR +
+	";aimat:" + PILLAR + ";use:1;wait:4;aim:off;walkpath:" + CLEAR_OF_IT + ";mark:broke;aimboss;bossfight:1500," + REACH + ";waitboss:dead,1800;aim:off;" +
+	"mark:dead;fight:900,0,14;aim:off;waitmap:3,dungeon,3000;wait:420")
+## The paladin lets the miner lead it to the pillar first.
+const LEADER_C1: String = ("select:8;" + DOWN + "waitmap:2,dungeon;wait:60;walkpath:" + FAR_FROM_IT + ";waitboss:awake,1800;wait:140;walkpath:" + SOUTH_OF_IT +
+	";aimboss;bossfight:1800," + REACH + ";waitboss:dead,1800;aim:off;fight:900,0,14;aim:off;mark:done;wait:240")
 const LEADER_C2: String = DOWN + "waitmap:3,dungeon;walkpath:51,36;wait:120;mark:seen;wait:60"
 
 const ALTAR_HOST_GIVE: String = "--give=relic_bench"
@@ -113,7 +122,8 @@ func _session_leader() -> void:
 	check(_line_with(lines, "host boss woke players=2 hp=%d" % BossSim.hp_for(2)).length() > 0, "leader: it woke for the two (x1.8 HP)")
 	var broke: String = _line_with(lines, "host boss pillar 0 broken at=49,39")
 	var debris: String = _line_with(lines, "host boss debris pillar=0 ")
-	check(broke.length() > 0 and debris.length() > 0, "leader: the miner broke the first pillar and its debris fell (%s)" % debris)
+	check(broke.length() > 0 and debris.contains(" boss=true "), "leader: the miner broke the first pillar and its debris fell on it (%s)" % debris)
+	check(_first_line(lines, "host boss woke") < _first_line(lines, "host boss pillar 0 broken"), "leader: it was awake by then")
 	var killed: String = _line_with(lines, "host boss killed by=")
 	check(killed.contains("players=2"), "leader: killed with two on the map (%s)" % killed)
 	check_eq(_count_lines(lines, "host relic slot="), 2, "leader: two relic lines")

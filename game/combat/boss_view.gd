@@ -11,6 +11,7 @@ extends Node2D
 ##     the ring of fire read in the dark dungeon; and the orange point light (Config.BOSS_FIRE_LIGHT_*, HERETIC_FIRE_LIGHT_COLOR) on the
 ##     brazier of the frame shown (the centroid of its strong mask pixels, mirrored west, no higher than LeaderArt.LIGHT_UP_PX unless he faces
 ##     north; kept where it was on a frame without fire)
+##   - asleep: fire and light burn low (Config.BOSS_FIRE_ASLEEP, _step_fire)
 ##   - dead: the lying frames' brazier still shows its flame pixels unshaded, and its embers keep a faint light (_show_light)
 ##   - the ground shadow (SHADOW_SIZE: the new robe's hem; ember-tinted while exposed), the hit flash on the body and its fire, the effect
 ##     marks (stun, slow, taunt, poison) MARKS_GAP rows over the tallest picture
@@ -58,6 +59,8 @@ var frame: int = 0
 var exposed: bool = false
 ## The flame of the frame shown, from the feet (mirrored west).
 var fire_at: Vector2 = Vector2.ZERO
+## How much of its fire burns (Config.BOSS_FIRE_ASLEEP .. 1; below 0: not seen yet).
+var fire: float = -1.0
 
 
 func _init() -> void:
@@ -211,13 +214,16 @@ func show_sim(b: BossSim) -> void:
 	rig.position = Feel.jitter(_hitstop)
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	position = b.pos.round()
-	var row: int = RigData.sheet_row(b.facing)
-	var mirror: float = -1.0 if RigData.is_mirrored(b.facing) else 1.0
+	# Asleep the leader has his back to us, at his prayers like those of the chapel: he turns round as he wakes.
+	var facing: int = RigData.Dir.NORTH if b.state == BossSim.State.SLEEP and b.id == BossSim.LEADER else b.facing
+	var row: int = RigData.sheet_row(facing)
+	var mirror: float = -1.0 if RigData.is_mirrored(facing) else 1.0
 	rig.scale = Vector2(mirror, 1.0)
 	_show_picture(b, row, mirror)
 	var alive: bool = b.alive()
 	body.modulate = Player.HIT_FLASH if b.flash_ticks > 0 and alive else Color.WHITE
-	glow.modulate = body.modulate
+	_step_fire(b)
+	glow.modulate = Color(body.modulate * fire, body.modulate.a)
 	_show_light(b)
 	if exposed != b.exposed():
 		exposed = b.exposed()
@@ -236,13 +242,20 @@ func show_sim(b: BossSim) -> void:
 	marks.show_kinds(kinds)
 
 
+## Its fire goes down as it sleeps, and flares up as it wakes; the first look finds it as it is.
+func _step_fire(b: BossSim) -> void:
+	var to: float = Config.BOSS_FIRE_ASLEEP if b.state == BossSim.State.SLEEP else 1.0
+	var over: int = Config.BOSS_FIRE_SINK_TICKS if to < fire else Config.BOSS_FIRE_RISE_TICKS
+	fire = move_toward(fire, to, (1.0 - Config.BOSS_FIRE_ASLEEP) * CombatView.steps / over) if fire >= 0.0 else to
+
+
 ## The light: dead, the leader's sinks with him over the death frames to the embers of the fallen brazier
 ## (LeaderArt.DEAD_LIGHT_ENERGY), so what is left of him can be seen. The saint does its own (SaintView.show_sim).
 func _show_light(b: BossSim) -> void:
 	light.visible = b.alive()
 	if b.id == BossSim.LEADER:
 		var sunk: float = clampf(float(b.state_ticks) / (Config.HERETIC_DEATH_FRAME_TICKS * BossSim.FRAME_COUNTS[BossSim.Anim.DEATH]), 0.0, 1.0)
-		light.energy = Config.BOSS_FIRE_LIGHT_ENERGY if b.alive() else lerpf(Config.BOSS_FIRE_LIGHT_ENERGY, LeaderArt.DEAD_LIGHT_ENERGY, sunk)
+		light.energy = Config.BOSS_FIRE_LIGHT_ENERGY * fire if b.alive() else lerpf(Config.BOSS_FIRE_LIGHT_ENERGY, LeaderArt.DEAD_LIGHT_ENERGY, sunk)
 		light.visible = true
 	light.enabled = light.visible
 

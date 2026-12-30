@@ -479,8 +479,7 @@ func _check_fits() -> void:
 	var dearest: int = Shop.offers().map(func(o: Shop.Offer) -> int: return str(o.price).length()).max()
 	check(Hud.SLOT + 2 + ShopPanel.COIN_SIZE + 4 * dearest <= ShopPanel.ENTRY_W and ShopPanel.COIN.size() == ShopPanel.COIN_SIZE, "the dearest price beside its coin fits its entry")
 	for which: StringName in Collection.benefits():
-		var need: int = Collection.needed_for(which)
-		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.counted_text(which, need)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
+		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.waits_text(which, 0)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
 			"the benefit %s fits its line" % which)
 	for saint: bool in [false, true]:
 		for exposed: bool in [false, true]:
@@ -494,7 +493,7 @@ func _check_fits() -> void:
 			NamesKo.F_CROP, NamesKo.ALTAR_LIFTED]:
 		widest = _wider(widest, said)
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
-			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY]:
 		var line: int = UiText.width(Hud.key_tag(GameSettings.action_label(&"use_item"))) + Config.PROMPT_KEY_GAP + UiText.width(words)
 		check(line <= VIEW.x - 2 * InfoCard.MARGIN, "the prompt '%s' fits its line: %d px" % [words, line])
 	for why: String in NamesKo.REFUSALS:
@@ -606,7 +605,7 @@ func _check_prompt_row() -> void:
 	var rows: Array[PackedStringArray] = [[f + " 길게", NamesKo.DOWN_WAKE], [f + " 길게", NamesKo.DOWN_GIVE_UP],
 		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, NamesKo.way_prompt(Config.MAP_DUNGEON2, Config.INVENTORY_SLOTS + 1)]]
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
-			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY, NamesKo.PROMPT_PURIFY]:
 		rows.append(PackedStringArray([click, words]))
 	rows.append(PackedStringArray(["", NamesKo.crop_grows(110 * 60, 50 * 60)]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
@@ -852,6 +851,25 @@ func _check_hud() -> void:
 	var tall: Rect2i = CraftingPanel.panel_rect_for(VIEW, anvil_rows.size(), 3)
 	check(tall.end.y <= bar_frame, "the anvil's %d rows end over the skill row's bar: %d <= %d" % [anvil_rows.size(), tall.end.y, bar_frame])
 	check(CraftingPanel.rows_fit(VIEW, anvil_rows.size()) < anvil_rows.size(), "not all of them fit at 480x270")
+	# The station's name and the word at the header's right end stay apart ("작업대G:" read as one), in every window, by the keyboard and by a controller.
+	var tightest: int = 1000
+	for kind: StringName in NamesKo.STATIONS:
+		var here: Crafting.StationAt = Crafting.StationAt.new()
+		here.kind = kind
+		here.rect = anvil.rect
+		cp.open_for(here, p.inventory, "miner")
+		var wide: PackedInt32Array = []
+		for pad: bool in [false, true]:
+			Pad.on = pad
+			wide.append(cp.panel_rect().size.x)
+			for what: String in ["pad_pin", "pad_unpin"] if pad else ["pin", "unpin"]:
+				var room: int = cp.head_room(NamesKo.hint(what))
+				tightest = mini(tightest, room)
+				check(room >= 8, "'%s' and '%s' stand %d px apart" % [NamesKo.station(kind), NamesKo.hint(what), room])
+			check(cp.panel_rect().position.x >= InfoCard.WIDTH + 2 * InfoCard.MARGIN, "%s's window leaves room for its card" % kind)
+		Pad.on = false
+		check(absi(wide[1] - wide[0]) <= 4, "%s's window is as wide with a controller: %s" % [kind, wide])
+	note("a window's name and its key's word: %d px apart at the least" % tightest)
 	cp.open_for(anvil, p.inventory, "miner")
 	cp.recipes.clear()
 	while cp.recipes.size() <= CraftingPanel.rows_fit(view):  # this test's view may be taller: the list made longer than it

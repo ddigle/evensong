@@ -325,7 +325,7 @@ func _slot(o: Vector2i, stack: ItemStack) -> void:
 	if stack.grade == ItemDB.Grade.FINE:
 		draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), Hud.FINE_MARK)
 	if stack.count > 1:
-		_number(stack.count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
+		Hud.draw_digits(self, stack.count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
 	if stack.worn():
 		Hud.draw_durability(self, o, stack.durability, stack.max_durability())
 
@@ -335,20 +335,3 @@ func _frame(r: Rect2i, color: Color) -> void:
 	draw_rect(Rect2(r.position.x, r.end.y - 1, r.size.x, 1), color)
 	draw_rect(Rect2(r.position.x, r.position.y + 1, 1, r.size.y - 2), color)
 	draw_rect(Rect2(r.end.x - 1, r.position.y + 1, 1, r.size.y - 2), color)
-
-
-## The HUD's right-aligned 3x5 number with its shadow.
-func _number(n: int, bottom_right: Vector2i) -> void:
-	var text: String = str(n)
-	var x: int = bottom_right.x - (text.length() * 4 - 1) + 1
-	var y: int = bottom_right.y - 5 + 1
-	for ch: String in text:
-		var rows: Array = Hud.DIGITS[ch.to_int()]
-		for pass_i: int in 2:
-			var shift: int = 1 if pass_i == 0 else 0
-			var c: Color = Hud.FRAME_DARK if pass_i == 0 else Hud.DIGIT
-			for dy: int in 5:
-				for dx: int in 3:
-					if str(rows[dy])[dx] == "1":
-						draw_rect(Rect2(Vector2(x + dx + shift, y + dy + shift), Vector2.ONE), c)
-		x += 4

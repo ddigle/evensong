@@ -38,6 +38,7 @@ const WAY_TICKS: int = 20
 const WAY_TILES: int = 900
 const WAY_KEPT_TICKS: int = 100  # to one who stays where he is he looks for a new way so much later
 const NO_WAY_TICKS: int = 10 * Config.NET_TICK_RATE  # so long he leaves one no way leads to for the others
+const BERTHS_PX: PackedFloat32Array = [16.0, 4.0]  # so much farther than it takes to wake one that sleeps he goes round it, where there is the room
 const HUNG_TICKS: int = 45  # so long on one spot on his way round something: he hangs on a corner
 const NOTHING_TICKS: int = 4 * Config.NET_TICK_RATE  # so long he strikes at one who loses nothing before he goes nearer
 const AHEAD_PX: float = 14.0  # so far before his feet he looks for burning ground on his way
@@ -531,6 +532,26 @@ func _body() -> float:
 	return 0.0
 
 
+## The way to tile `to`: with a berth round a boss that sleeps on while one goes by (BossFight.wakes_within), when there is one.
+func _way_there(to: Vector2i) -> PackedVector2Array:
+	var there: Callable = func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to
+	var f: BossFight = _a.boss
+	for berth: float in BERTHS_PX if f != null and f.sim != null and f.sim.state == BossSim.State.SLEEP and f.wakes_within < INF else PackedFloat32Array():
+		var shut: Array[Vector2i] = []
+		for y: int in range(f.room.walk.position.y, f.room.walk.end.y):
+			for x: int in range(f.room.walk.position.x, f.room.walk.end.x):
+				var c: Vector2i = Vector2i(x, y)
+				if Arena.spawn_feet(c).distance_to(f.sim.pos) < f.wakes_within + berth and not _p.data.blockers.has(c):
+					_p.data.blockers[c] = true
+					shut.append(c)
+		var by: PackedVector2Array = Movement.way_to(_p.data, _p.sim_position, there, way_tiles)
+		for c: Vector2i in shut:
+			_p.data.blockers.erase(c)
+		if not by.is_empty():
+			return by
+	return Movement.way_to(_p.data, _p.sim_position, there, way_tiles)
+
+
 ## Whether a blow at it would meet nothing on the way.
 func _sees() -> bool:
 	return _clear(_feet())
@@ -611,7 +632,7 @@ func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 		var to: Vector2i = Aim.feet_cell(goal)
 		if _way.is_empty() or _tick >= _way_again and (to != _way_to or _tick >= _way_again + WAY_KEPT_TICKS) or _tick - _was_at > HUNG_TICKS:
 			_way_to = to
-			_way = Movement.way_to(_p.data, _p.sim_position, func(feet: Vector2) -> bool: return Aim.feet_cell(feet) == to, way_tiles)
+			_way = _way_there(to)
 			_way_again = _tick + WAY_TICKS
 			if _way.is_empty() and _foe != null and not lifts and not waits:
 				_no_way[_foe.id] = _tick + NO_WAY_TICKS

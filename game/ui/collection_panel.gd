@@ -9,12 +9,13 @@ extends Node2D
 ##   - Header: its name, the page's, entries registered / all of the page's, a gold underline.
 ##   - One cell per row of the page (Config.COLLECTION_ENTRIES): what its `pic` names (an item's or a skill's icon), else the creature (CreatureView.icon: its east standing picture,
 ##     cropped to what is drawn), the first picture of a sheet (`img`) or the item (ItemIcons) once registered,
-##     its dark silhouette until then (a "deed" entry's picture, darker), and a corner dot for its unit (생물 copper, 자원 ivory, 업적 gold). One that takes several
-##     has a pip for each, or (more than PIPS_MAX) a bar.
+##     its dark silhouette until then (a "deed" entry's picture, darker). One that takes several has a pip for each, or (more than PIPS_MAX) a bar.
+##     Its unit (생물, 자원, 업적) is on its card.
 ##   - 2-3: the selected entry (the mouse over it, or the move keys) has a gold frame; what it is, how it is registered and how far it is is
 ##     the HUD's card beside the panel (ui/info_card.gd).
-##   - One line per benefit (class, all, world): its mark, what it gives (NamesKo.benefit) and whose entries / needed; lit, framed like
-##     a registered cell, at its count; dimmed before that.
+##   - One line per benefit (class, all, world): its mark, what it gives (NamesKo.benefit) and that it is held; before that a lock, as the choice's rows under it have,
+##     and how many entries of which page it waits for. Over them, on a page that leaves a row of cells empty, what is
+##     counted there (NamesKo.BENEFITS_FOR): three who saw it first did not know of what "4개 더" was.
 ## What it shows is read from the Collection (the world's); it redraws when that changes.
 
 const PAD: int = 4
@@ -28,7 +29,6 @@ const BENEFIT_GAP: int = 3
 const BENEFIT_H: int = 18
 const TITLE: String = "컬렉션"
 const MARGIN: int = 4
-const DOT: int = 2
 const PIP: int = 2
 const PIP_GAP: int = 2
 const PIPS_A_ROW: int = 5
@@ -41,8 +41,7 @@ const SILHOUETTE: Color = Color8(0x3f, 0x37, 0x30)
 ## What takes many times is no secret: its picture shows, darker until it is done.
 const NOT_YET: Color = Color(0.55, 0.52, 0.5)
 const CELL_DARK: Color = Color8(0x1a, 0x17, 0x14)
-const VEIL: Color = Color(0.102, 0.090, 0.078, 0.72)
-## A tab that is not the page shown: lighter than VEIL, for it is not locked.
+## A tab that is not the page shown.
 const TAB_VEIL: Color = Color(0.102, 0.090, 0.078, 0.4)
 const UNIT_COLOURS: Dictionary[String, Color] = {"creature": Color8(0xc0, 0x6a, 0x2e), "resource": Color8(0xef, 0xe3, 0xc6),
 	"achievement": Color8(0xf4, 0xc9, 0x5d)}
@@ -267,6 +266,15 @@ static func benefit_rect(j: int, view: Vector2i) -> Rect2i:
 	return Rect2i(p.position.x + PAD + TAB + TAB_GAP, p.end.y - PAD - from_end, p.size.x - 2 * PAD - TAB - TAB_GAP, BENEFIT_H)
 
 
+## Whether page `id` leaves the last row of cells empty, for the benefits' heading, and where that goes: over the first line, by its left end.
+static func has_heading(id: String) -> bool:
+	return Collection.page_rows(id).size() <= (rows() - 1) * COLUMNS
+
+
+static func heading_at(view: Vector2i) -> Vector2i:
+	return benefit_rect(0, view).position + Vector2i(1, -UiText.LINE - 2)
+
+
 func _view() -> Vector2i:
 	return Vector2i(get_viewport_rect().size)
 
@@ -286,6 +294,8 @@ func _draw() -> void:
 	var shown: PackedInt32Array = Collection.page_rows(page)
 	for i: int in shown.size():
 		_cell(i, Collection.row_at(shown[i]), view)
+	if has_heading(page):
+		UiText.draw(self, heading_at(view), NamesKo.BENEFITS_FOR, UiText.INK)
 	for j: int in BENEFIT_LINES:
 		_benefit(j, view)
 
@@ -327,8 +337,6 @@ func _cell(i: int, row: Dictionary, view: Vector2i) -> void:
 		_frame(r.grow(1), Hud.SELECT)
 	if shut:
 		return
-	var unit: String = row["unit"]
-	draw_rect(Rect2(Vector2(r.position + Vector2i(2, 2)), Vector2(DOT, DOT)), UNIT_COLOURS[unit])
 	var need: int = row["count"]
 	var have: int = collection.progress_of(id)
 	if need > PIPS_MAX:
@@ -346,26 +354,24 @@ func shown_benefits() -> Array[StringName]:
 	return [StringName(whose if Config.CLASSES.has(whose) else Config.COLLECTION_CLASS), &"all", &"world"]
 
 
-## "아처 2/5": whose entries benefit `which` counts, and how many of those it needs.
-static func counted_text(which: StringName, have: int) -> String:
-	return "%s %d/%d" % [NamesKo.page(String(which)) if Config.CLASSES.has(String(which)) else NamesKo.PAGES_TOGETHER, have, Collection.needed_for(which)]
+## "아처 3개 더": how many more entries, and whose, benefit `which` waits for with `have` of them; "받음" once it is lit.
+static func waits_text(which: StringName, have: int) -> String:
+	var n: int = Collection.needed_for(which) - have
+	return NamesKo.BENEFIT_WAITS.format({"page": NamesKo.page(String(which)) if Config.CLASSES.has(String(which)) else NamesKo.PAGES_TOGETHER, "n": n}) \
+		if n > 0 else NamesKo.BENEFIT_HELD
 
 
-## Benefit line `j`: its mark, what it gives, whose entries / needed; lit and framed like a registered cell at its count (the brighter frame is
-## the selected one's alone), dim before.
+## Benefit line `j`: its mark, what it gives and that he has it, framed like a registered cell (the brighter frame is the selected one's alone); dim and
+## with a lock before, and what it waits for.
 func _benefit(j: int, view: Vector2i) -> void:
 	var r: Rect2i = benefit_rect(j, view)
 	var which: StringName = shown_benefits()[j]
 	var lit: bool = collection.benefit(which)
 	draw_rect(Rect2(r), Hud.FILL if lit else CELL_DARK)
 	_frame(r, Hud.SELECT_INNER if lit else Hud.FRAME_DARK)
-	var at: Vector2i = r.position + Vector2i(2, 1)
-	draw_texture(mark_texture(which), Vector2(at))
-	if not lit:
-		draw_rect(Rect2(Vector2(at), Vector2(16, 16)), VEIL)
-	var need: int = Collection.needed_for(which)
+	draw_texture(mark_texture(which) if lit else SkillIcons.lock_texture(), Vector2(r.position + Vector2i(2, 1)))
 	UiText.draw(self, r.position + Vector2i(21, 3), NamesKo.benefit(which), UiText.INK if lit else UiText.DIM)
-	UiText.draw(self, Vector2i(r.end.x - 3, r.position.y + 3), counted_text(which, mini(collection.counted_for(which), need)),
+	UiText.draw(self, Vector2i(r.end.x - 3, r.position.y + 3), waits_text(which, collection.counted_for(which)),
 		UiText.GOLD if lit else UiText.DIM, 2)
 
 

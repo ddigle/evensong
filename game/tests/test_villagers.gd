@@ -515,6 +515,11 @@ func _check_view() -> void:
 	check(not SpeechBubble.no_room(Vector2i(148, 44), Vector2i(340, top - SpeechBubble.SLIP), screen) and SpeechBubble.no_room(Vector2i(148, 44), Vector2i(340, top - SpeechBubble.SLIP - 1), screen),
 		"over the head, as long as the top pushes it down over the hat only")
 	check_eq(SpeechBubble.box(Vector2i(148, 44), Vector2i(340, top - 20), screen, 27).position, Vector2i(340 - 74, top - 20 + 27 + SpeechBubble.POINT), "else under the feet")
+	# beside a panel the notes go under what is said, those of them that lie on it or not
+	var rows: PackedStringArray = ["새 제작법 · 널빤지", "은화 12닢을 받았습니다", "해가 집니다"]
+	for low: Array in [[Rect2i(200, 40, 148, 44), 40], [Rect2i(60, 40, 148, 44), 87], [Rect2i(30, 70, 148, 44), 117], [Rect2i(60, 90, 148, 44), 40], [Rect2i(60, 2, 148, 34), 40]]:
+		var speech: Rect2i = low[0]
+		check_eq(Hud.clear_of(Vector2i(4, 40), rows, speech), low[1], "notes beside a bubble at %s" % speech)
 	# beside the local player's figure: the shorter way, the other at the screen's edge, and no change of sides for a step past the middle
 	var said_at: Rect2i = Rect2i(266, 152, 148, 44)
 	var him: Rect2i = Rect2i(330, 160, 30, 40)

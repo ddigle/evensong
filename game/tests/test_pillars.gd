@@ -98,6 +98,7 @@ static func fight_on(d: WorldData, room: BossRoom.Layout) -> Arena:
 	a.threat_on = true
 	a.boss = BossFight.new()
 	a.boss.setup_with(a, room, 1)
+	a.boss.wakes_within = INF  # as test_boss.gd
 	return a
 
 

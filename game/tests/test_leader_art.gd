@@ -43,6 +43,7 @@ func run() -> Array[String]:
 	_check_sweep()
 	await _check_view()
 	_check_ends()
+	_check_ember()
 	return failures
 
 
@@ -352,6 +353,37 @@ func _check_view() -> void:
 	check(v.boss.light.enabled, "the fallen brazier's embers give a little light")
 	check(v.boss.light.energy < Config.BOSS_FIRE_LIGHT_ENERGY * 0.6 and v.boss.light.position.y > -12.0, "faint, on the ground")
 	v.clear()
+
+
+## Asleep its fire, the saint's halo too, burns low: up at once as it wakes, down slowly as it lies down again; the body stays as it is.
+func _check_ember() -> void:
+	for saint: bool in [false, true]:
+		var b: BossSim = BossSim.new()
+		if saint:
+			b.id = BossSim.SAINT
+		b.hp_max = 100
+		b.hp = 100
+		var v: BossView = SaintView.new() if saint else BossView.new()
+		var full: float = Config.SAINT_LIGHT_ENERGY if saint else Config.BOSS_FIRE_LIGHT_ENERGY
+		var low: float = Config.BOSS_FIRE_ASLEEP
+		check(low <= 0.5, "less than half of it")
+		CombatView.steps = 1
+		b.state = BossSim.State.SLEEP
+		v.show_sim(b)
+		check(is_equal_approx(v.light.energy, full * low) and is_equal_approx(v.glow.modulate.r, low) and v.glow.modulate.a == 1.0 and v.body.modulate == Color.WHITE,
+			"asleep at the first look: embers (%.2f)" % v.light.energy)
+		b.state = BossSim.State.CHASE
+		for t: int in Config.BOSS_FIRE_RISE_TICKS:
+			v.show_sim(b)
+		check(is_equal_approx(v.light.energy, full) and v.glow.modulate.is_equal_approx(Color.WHITE), "awake it is up within %d ticks" % Config.BOSS_FIRE_RISE_TICKS)
+		b.state = BossSim.State.SLEEP
+		for t: int in Config.BOSS_FIRE_SINK_TICKS / 2:
+			v.show_sim(b)
+		check(absf(v.light.energy - full * (1.0 + low) / 2.0) < 0.02, "half a second after it lay down it is halfway")
+		for t: int in Config.BOSS_FIRE_SINK_TICKS / 2 + 1:
+			v.show_sim(b)
+		check(is_equal_approx(v.light.energy, full * low), "then embers again")
+		v.free()
 
 
 ## A bolt's end as the view shows it: [how it ended, whether it only goes out], on the host's fight and on a session's mirror.
