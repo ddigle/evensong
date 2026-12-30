@@ -673,8 +673,7 @@ func _sync_ash_shrines() -> void:
 			if node != null:
 				node.modulate = Player.HIT_FLASH if s.flash > 0 else Color.WHITE
 				FixtureView.show_ash_shrine_cracked(node, s.hp * 2 <= Config.ASH_SHRINE_HP)
-			var kept: int = ShrineWard.keepers(arena, c)
-			if s.hp >= Config.ASH_SHRINE_HP and kept == 0:
+			if s.hp >= Config.ASH_SHRINE_HP:
 				continue
 			seen[c] = true
 			var bar: Node2D = ash_bars.get(c, null)
@@ -687,6 +686,7 @@ func _sync_ash_shrines() -> void:
 				entities.add_child(bar)
 				ash_bars[c] = bar
 			var ratio: float = float(s.hp) / Config.ASH_SHRINE_HP
+			var kept: int = ShrineWard.keepers(arena, c)
 			if bar.get_meta(&"ratio", -1.0) != ratio or bar.get_meta(&"kept", 0) != kept:
 				bar.set_meta(&"ratio", ratio)
 				bar.set_meta(&"kept", kept)
@@ -706,8 +706,6 @@ func _draw_ash_bar(bar: Node2D) -> void:
 	var ratio: float = bar.get_meta(&"ratio", 1.0)
 	var kept: int = bar.get_meta(&"kept", 0)
 	ShrineWard.draw_rings(bar, kept)
-	if ratio >= 1.0:
-		return
 	var left: Vector2 = Vector2(-w / 2 - 1, ASH_BAR_Y - 1)
 	HpBar.paint(bar, left, Vector2i(w, 2), ceili(ratio * w), HpBar.FOE)
 
