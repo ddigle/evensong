@@ -151,7 +151,7 @@ func _check_help(d: WorldData, here: String) -> void:
 	d.progress.tales[LampHelp.KEY] = LampHelp.AFTER - 1
 	check(LampHelp.errands(d, dry, posts).is_empty(), "%s: not yet" % here)
 	d.progress.tales[LampHelp.KEY] = LampHelp.AFTER
-	var e: LampEvening = LampEvening.new()
+	var e: LampEvening = _alone()
 	e.step(d, dry, LampEvening.FROM)
 	var many: int = e.out.size()
 	var lamps: Array = e.errands.map(func(x: LampHelp.Errand) -> int: return x.lamp)
@@ -179,7 +179,7 @@ func _check_help(d: WorldData, here: String) -> void:
 	for t: int in range(LampEvening.FROM + 1, LampEvening.UNTIL):
 		e.step(d, dry, t)
 	check(e.lit() == lamps.size() and e.fresh == lamps and e.by.size() == lamps.size() and not d.progress.marked(WorldProgress.MARK_LAMPS), "%s: nobody else came: theirs burn, no more" % here)
-	var late: LampEvening = LampEvening.new()
+	var late: LampEvening = _alone()
 	late.step(d, dry, LampEvening.UNTIL - 300)
 	check(late.lit() == lamps.size() and late.total == many and late.fresh.is_empty(), "%s: taken up late: theirs burn already, no news" % here)
 	for i: int in late.waiting.duplicate() as Array[int]:
@@ -193,10 +193,9 @@ func _check_no_help() -> void:
 	var dry: int = _dry(3)
 	check(LampHelp.comes(d, dry) and LampEvening.due(3, DAY) and not LampHelp.comes(d, DAY), "not in the rain")
 	var e: LampEvening = LampEvening.new()
-	e.alone = false
 	e.step(d, dry, LampEvening.FROM)
 	check(e.out.size() == 6 and e.errands.is_empty(), "not in a session")
-	e = LampEvening.new()
+	e = _alone()
 	e.step(d, dry, LampEvening.FROM)
 	var first: LampHelp.Errand = e.errands[0]
 	e.light(first.lamp)
@@ -206,6 +205,19 @@ func _check_no_help() -> void:
 	for t: int in range(first.at + 1, LampEvening.UNTIL):
 		e.step(d, dry, t)
 	check(e.lit() == 1 and e.errands.is_empty() and not LampHelp.comes(d, dry), "the altar taken elsewhere: they went home")
+	d.altar_rect.position -= Vector2i(3, 0)
+	e = _alone()
+	e.step(d, dry, LampEvening.FROM)
+	e.alone = false
+	for t: int in range(LampEvening.FROM + 1, LampEvening.UNTIL):
+		e.step(d, dry, t)
+	check(e.errands.is_empty() and e.by.is_empty(), "nor on, once it is one")
+
+
+static func _alone() -> LampEvening:
+	var e: LampEvening = LampEvening.new()
+	e.alone = true
+	return e
 
 
 ## The village's pictures: the villager stands by its lamp as that burns though the player stood in its way, and hops; and the evening after which they come.

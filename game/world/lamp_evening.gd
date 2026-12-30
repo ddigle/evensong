@@ -59,10 +59,10 @@ var total: int = 0
 var fresh: Array[int] = []
 ## Where one was lit by hand and no picture has shown it yet (px; View3D).
 var waves: Array[Vector2] = []
-## The villagers who go out to them this evening, and by which of them a lamp was lit. `alone`: not in a session, where they do not yet.
+## The villagers who go out to them this evening, and by which of them a lamp was lit. `alone`: this is no session, where they do not yet (Main says so).
 var errands: Array[LampHelp.Errand] = []
 var by: Dictionary[int, StringName] = {}
-var alone: bool = true
+var alone: bool = false
 var _day: int = -1
 var _data: WorldData
 var _clock: int = 0
@@ -184,7 +184,7 @@ func _send(ticks: int) -> void:
 func _help(ticks: int) -> void:
 	if errands.is_empty():
 		return
-	if not LampHelp.at_home(_data):
+	if not alone or not LampHelp.at_home(_data):
 		errands.clear()
 		return
 	for e: LampHelp.Errand in errands:

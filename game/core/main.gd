@@ -2429,9 +2429,9 @@ var _lamps_said: int = -1  # the day he was told on
 func step_lamps() -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	var data: WorldData = land.data if land != null else null
+	lamp_evening.alone = not _in_session()
 	if not net.is_host():  # the session's is stepped there (SessionHost._step_day)
 		var told: int = net.client.lamps_on(sky_day()) if net.role == NetSession.Role.CLIENT and net.client != null else LampEvening.OWN
-		lamp_evening.alone = not _in_session()
 		lamp_evening.step(data, sky_day(), day_clock.ticks, told)
 	lamps_out.clear()
 	if data == null:
