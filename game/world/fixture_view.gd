@@ -161,6 +161,11 @@ var debris: Dictionary[Vector2i, Sprite2D] = {}
 var arrival_lights: Array[PointLight2D] = []
 ## Playtest craft-13: the village lamp post's light (null without the village).
 var lamp_light: PointLight2D = null
+## CrystalLight: the placed lamps a crystal colours (tile -> its drop's id), and those whose light is changing (tile -> 0..1, from the colour and
+## the share of it that they had).
+var tinted: Dictionary[Vector2i, int] = {}
+var _tinting: Dictionary[Vector2i, float] = {}
+var _tint_from: Dictionary[Vector2i, Color] = {}
 var _flames: Array[Sprite2D] = []
 ## R84: whether the second entrance was last drawn cleansed (_process redraws it when the saint's death changes it).
 var _entrance2_clean: bool = false
@@ -209,7 +214,10 @@ func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: No
 	var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
 	for i: int in grid.size():
 		if TILE_FIXTURES.has(grid[i]):
-			update_cell(Vector2i(i % data.size.x, i / data.size.x))
+			_draw_cell(Vector2i(i % data.size.x, i / data.size.x))
+	for c: Vector2i in light_nodes:
+		_tint(c)
+	_step_tints(CrystalLight.SEC)  # a world that opens with them has them from the start
 
 
 func clear() -> void:
@@ -229,6 +237,9 @@ func clear() -> void:
 		lamp_light = null
 	nodes.clear()
 	light_nodes.clear()
+	tinted.clear()
+	_tinting.clear()
+	_tint_from.clear()
 	debris.clear()
 	_flames.clear()
 	_glints.clear()
@@ -241,6 +252,70 @@ func clear() -> void:
 ## Shows what the data has on torch tile `c` now (a placed torch or a wall torch, or nothing). M4a: a
 ## death bag tile the same way; a shrine tile redraws the shrine (standing or broken).
 func update_cell(c: Vector2i) -> void:
+	_draw_cell(c)
+	for near: Vector2i in CrystalLight.around(c):  # a lamp there now, or a bag over a crystal beside one
+		_tint(near)
+
+
+## A drop came, went or changed (GameWorld): the lamps its crystal colours, or did.
+func update_drop(id: int) -> void:
+	for c: Vector2i in tinted.keys():
+		if tinted[c] == id:
+			_tint(c)
+	if data.drops.has(id) and CrystalLight.shines(data, data.drops[id]):
+		for c: Vector2i in CrystalLight.around(data.drops[id].cell()):
+			_tint(c)
+
+
+## The light on tile `c` turns to the colour the world's data gives it now (CrystalLight), if it has not.
+func _tint(c: Vector2i) -> void:
+	if not light_nodes.has(c) or not CrystalLight.is_lamp(data, c):
+		tinted.erase(c)
+		_tinting.erase(c)
+		_tint_from.erase(c)
+		return
+	var d: WorldData.Drop = CrystalLight.of_lamp(data, c)
+	var l: PointLight2D = light_nodes[c]
+	var to: Color = Config.TORCH_LIGHT_COLOR if d == null else CrystalLight.light(data, d.item)
+	var now: Color = l.get_meta(&"turns_to", Config.TORCH_LIGHT_COLOR)
+	if d == null:
+		tinted.erase(c)
+	else:
+		tinted[c] = d.id
+	if to != now:
+		l.set_meta(&"turns_to", to)
+		_colour_flame(c, &"" if d == null else d.item)
+		_tint_from[c] = Color(l.color, HearthLight.own_share(l))
+		_tinting[c] = 0.0
+
+
+## The flame and the pane of the lamp on tile `c` in the hue of crystal `item` (&"": their own).
+func _colour_flame(c: Vector2i, item: StringName) -> void:
+	var n: Node2D = nodes[c]
+	n.set_meta(CrystalLight.GLASS, item)
+	var f: Sprite2D = n.get_node_or_null(^"Flame") as Sprite2D
+	if f != null:
+		f.texture = CrystalLight.flame(FLAME, item)
+	var g: Sprite2D = n.get_node_or_null(^"Glow") as Sprite2D
+	if g != null:
+		g.texture = CrystalLight.flame(post_glow_texture(), item)
+
+
+## `delta` more of every change of colour. The share is how much of its colour the 3D view keeps where its lamps have one of theirs.
+func _step_tints(delta: float) -> void:
+	for c: Vector2i in _tinting.keys():
+		_tinting[c] = minf(_tinting[c] + delta / CrystalLight.SEC, 1.0)
+		var l: PointLight2D = light_nodes[c]
+		var to: Color = l.get_meta(&"turns_to", Config.TORCH_LIGHT_COLOR)
+		var now: Color = _tint_from[c].lerp(Color(to, float(tinted.has(c))), smoothstep(0.0, 1.0, _tinting[c]))
+		l.color = Color(now, 1.0)
+		l.set_meta(HearthLight.OWN_COLOUR, now.a)
+		if _tinting[c] >= 1.0:
+			_tinting.erase(c)
+			_tint_from.erase(c)
+
+
+func _draw_cell(c: Vector2i) -> void:
 	var p: int = data.get_value(WorldData.Layer.PLACEABLE, c)
 	if p == WorldData.PLACEABLE_SHRINE or p == WorldData.PLACEABLE_SHRINE_BROKEN or _shrine_anchor_of(c) != Walls.NO_CELL:
 		_add_shrines()
@@ -265,6 +340,8 @@ func update_cell(c: Vector2i) -> void:
 		if light_nodes.has(c):
 			_free(light_nodes[c])
 			light_nodes.erase(c)
+			_tinting.erase(c)
+			_tint_from.erase(c)
 	match p:
 		WorldData.PLACEABLE_TORCH:
 			_add_torch(c)
@@ -379,11 +456,15 @@ static func furniture_texture(p: int) -> Texture2D:
 	return FABLE_FURNITURE[p]
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if data != null and entrance2_cleansed(data) != _entrance2_clean:
 		refresh_entrance2()  # R84: the saint died (or a loaded world says it did); a hidden map too (verify reads it)
 	if entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree():
+		if not _tinting.is_empty():
+			_step_tints(CrystalLight.SEC)  # nobody sees it change
 		return  # perf [11]: a hidden map's flames, glints and shakes wait (all by the wall clock: right again on the frame it shows)
+	if not _tinting.is_empty():
+		_step_tints(delta)
 	var now: int = Time.get_ticks_msec()
 	var t: int = now / FLAME_FRAME_MS
 	for f: Sprite2D in _flames:

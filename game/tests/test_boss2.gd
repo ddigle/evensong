@@ -1372,10 +1372,18 @@ func _check_behind(v: BossFightView, a: Arena, p: Player) -> void:
 			v.sync()
 		check(is_equal_approx(v.boss.rig.modulate.a, VillageView.BEHIND_ALPHA), "%s behind %s: see-through (%.2f)" % [who.class_id(),
 			v.boss.name, v.boss.rig.modulate.a])
+		# on the edge of it nothing flickers: what does not begin there goes on there
+		var edge: Vector2 = Vector2(a.boss.sim.own("hit_radius_px") + BossFightView.BEHIND_GROW_PX + 2.0, -24.0)
+		who.teleport(a.boss.sim.pos + edge)
+		v.sync()
+		check(is_equal_approx(v.boss.rig.modulate.a, VillageView.BEHIND_ALPHA), "%s two px out: still see-through" % who.class_id())
 		who.teleport(a.boss.sim.pos + Vector2(0, 24.0))
 		for t: int in 10:
 			v.sync()
 		check_eq(v.boss.rig.modulate.a, 1.0, "%s in front of it: whole again" % who.class_id())
+		who.teleport(a.boss.sim.pos + edge)
+		v.sync()
+		check_eq(v.boss.rig.modulate.a, 1.0, "%s there from outside: not yet" % who.class_id())
 		who.teleport(a.boss.sim.pos + Vector2(40, -10))
 		v.sync()
 		check_eq(v.boss.rig.modulate.a, 1.0, "%s beside it: whole" % who.class_id())

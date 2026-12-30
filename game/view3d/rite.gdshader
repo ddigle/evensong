@@ -10,6 +10,7 @@ instance uniform float turn = 0.0;
 instance uniform float wave = 0.0;    // 0 the rite's circle, 1 the wave that runs out when it is done
 instance uniform float flash = 0.0;    // the wave: how much all its ground lights up at first
 instance uniform vec3 hue = vec3(1.5, 1.05, 0.42);
+const float WRITTEN = 56.0;    // the letters, the rings and the space between are as wide as in a circle of this reach: a wider one has more letters, no larger ones
 varying vec3 at;
 
 float hash2(vec2 p) {
@@ -29,15 +30,18 @@ void fragment() {
 	float a = 0.0;
 	if (wave < 0.5) {
 		float done = step(round_, grow);
-		a = step(abs(r - 0.97), one) * (0.25 + 0.75 * done);
-		a = max(a, step(abs(r - 0.78), one * 0.8) * 0.6 * done);
-		float c = fract(round_ + turn) * 20.0;    // letters between the rings
-		vec2 g = vec2(floor(fract(c) * 7.0), floor((r - 0.8) / 0.15 * 6.0));
+		float wide = min(reach, WRITTEN);
+		float in_ = 1.0 - (reach - length(p)) / wide;    // r, by that measure from the edge
+		one = 0.7 / wide;
+		a = step(abs(in_ - 0.97), one) * (0.25 + 0.75 * done);
+		a = max(a, step(abs(in_ - 0.78), one * 0.8) * 0.6 * done);
+		float c = fract(round_ + turn) * round(20.0 * reach / wide);    // letters between the rings
+		vec2 g = vec2(floor(fract(c) * 7.0), floor((in_ - 0.8) / 0.15 * 6.0));
 		float ink = step(0.5, hash2(vec2(min(g.x, 6.0 - g.x), g.y) + floor(c) * 7.7)) * step(1.0, min(g.x, 6.0 - g.x)) * step(0.0, g.y) * step(g.y, 5.0);
 		a = max(a, ink * done);
-		float ray = step(0.5, fract((round_ - turn) * 12.0)) * step(0.3, r) * step(r, 0.3 + 0.42 * grow);
+		float ray = step(0.5, fract((round_ - turn) * 12.0)) * step(0.3, r) * step(r, mix(0.3, 1.0 - 0.28 * wide / reach, grow));
 		a = max(a, 0.45 * ray);
-		a = max(a, 0.14 * grow * step(r, 0.97));
+		a = max(a, 0.14 * grow * step(in_, 0.97));
 	} else {
 		float n = hash2(vec2(floor(round_ * 90.0), 3.0)) * 0.5 + hash2(vec2(floor(round_ * 260.0), 9.0)) * 0.5;
 		a = step(r, grow) * smoothstep(grow - 0.2 - 0.25 * n, grow, r);

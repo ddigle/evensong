@@ -189,6 +189,29 @@ func _check_tomb() -> void:
 	check(_told[411] == [warned, opened, won] and _told[412] == [warned, opened, won] and _host_told == [warned, opened, won], "won: all hear it (%s)" % [_told])
 	check(one.dungeon2.data.get_value(WorldData.Layer.PLACEABLE, t.rect.position) == WorldData.PLACEABLE_TOMB_EMPTY
 		and a.data.drops.size() >= drops + Config.TOMB_REWARD.size() and one.dungeon2.data.content_hash() == a.data.content_hash(), "empty, its reward on every machine")
+	# Crystals bring its root back: his who asks, of the host's bag of him; who has too few changes nothing.
+	for id: int in a.data.drops.keys():
+		r.host.apply_world_edit(EditLog.WorldEdit.drop_remove(id), Config.MAP_DUNGEON2)
+	var bag: Inventory = hm(r, one).player.inventory
+	for id: StringName in Element.CRYSTALS:
+		bag.add(id, 2)
+	hm(r, two).player.inventory.add(&"crystal_ice", 4)
+	hm(r, one).inventory_dirty = true
+	hm(r, two).inventory_dirty = true
+	_tick(r, 4)
+	_press(r, two, cell + Vector2i(1, 0))
+	check(Tomb.spent_at(a.data, cell) and hm(r, two).player.inventory.count_of(&"crystal_ice") == 4, "four: nothing")
+	_press(r, one, cell)
+	check(Tomb.sealed_at(a.data, cell) and Tomb.sealed_at(one.dungeon2.data, cell) and Tomb.sealed_at(two.dungeon2.data, cell) and one.dungeon2.data.content_hash() == a.data.content_hash(),
+		"six: shut again, on every machine")
+	var mine: Inventory = one.s.local.player.inventory
+	check_eq([bag.count_of(&"crystal_fire"), bag.count_of(&"crystal_ice"), bag.count_of(&"crystal_earth"), mine.count_of(&"crystal_earth"), mine.count_of(&"crystal_fire")], [0, 0, 1, 1, 0], "five of his, and he sees it")
+	check(_host_told == [warned, opened, won] and t.sure == 0 and not t.is_open(a), "nobody is told but by the map, and it waits to be opened")
+	_tick(r, Tomb.SURE_FROM_TICKS + 2)
+	_press(r, one, cell)
+	_tick(r, Tomb.SURE_FROM_TICKS + 2)
+	_press(r, two, cell + Vector2i(1, 0))
+	check(t.is_open(a) and _host_told.size() == 5, "warned and opened as before")
 	_free_rig(r)
 	rig_tomb = false
 	rig_dungeon2 = false

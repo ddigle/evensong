@@ -323,6 +323,29 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 	a.heretics.assign(had)
 
 
+## A placed lamp's light takes a crystal's colour and gives it back (CrystalLight), and so does its pane.
+func _check_lamplight(main: Main, view: View3D) -> void:
+	var w: GameWorld = main.world
+	var c: Vector2i = Vector2i(main.player.position / Config.TILE) + Vector2i(-5, 0)
+	var had: int = w.data.get_value(WorldData.Layer.PLACEABLE, c)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN))
+	var l: PointLight2D = w.fixtures.light_nodes[c]
+	var drop: WorldData.Drop = WorldData.Drop.new(w.data.new_drop_id(), &"crystal_ice", 1, 0, (c + Vector2i.DOWN) * Config.TILE + Vector2i(8, 8))
+	for put: bool in [false, true, false] as Array[bool]:
+		if put:
+			w.apply_edit(EditLog.WorldEdit.drop_put(drop))
+		elif w.data.drops.has(drop.id):
+			w.apply_edit(EditLog.WorldEdit.drop_remove(drop.id))
+		w.fixtures._step_tints(CrystalLight.SEC)
+		view._process(1.0 / 60.0)
+		view._lamp(l, Vector3.ZERO)
+		var want: Color = CrystalLight.light(w.data, &"crystal_ice") if put else View3D.LAMP_COLOUR
+		check(view._lamps[l.get_instance_id()].light_color.is_equal_approx(want), "the lamp shines %s with%s a crystal by it" % [want, "" if put else "out"])
+		var glass: Vector3 = view.cards._of[w.fixtures.nodes[c]].body.get_instance_shader_parameter(&"glass") if w.fixtures.nodes[c].has_meta(CrystalLight.GLASS) else Vector3.ZERO
+		check_eq(glass != Vector3.ZERO, put, "and its pane")
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, had))
+
+
 ## At night a procession's torch is a lamp to whoever stands by it: no more than HERO_MOST of all of them for him who bears it and for
 ## the player. By day it gives nothing, and takes nothing of him.
 func _check_torches(main: Main, view: View3D) -> void:
@@ -881,7 +904,7 @@ func _check_rite(view: View3D) -> void:
 	check(view.rite.held.is_empty(), "once")
 	check_eq(view.rite.waves, 2, "nor when the ring has come")
 	var wide: Array[Vector2i] = []
-	for x: int in Rite3D.WIDEST * 2 + 1:
+	for x: int in Rite3D.RAISED_FROM + 1:
 		wide.append(c + Vector2i(x, 0))
 	pv.flash(wide)
 	view.rite.follow()
@@ -891,6 +914,11 @@ func _check_rite(view: View3D) -> void:
 	pv.show_channels([PurifyView.Channel.new(c, 60)] as Array[PurifyView.Channel])
 	view.rite.follow()
 	check(view.rite.circles.size() == 1 and view.rite.circles[0].visible, "a circle round who channels")
+	check_eq(view.rite.circles[0].get_instance_shader_parameter(&"reach"), 3.5 * Config.TILE, "as wide as it cleanses")
+	pv.show_channels([PurifyView.Channel.new(c, 0, Config.PURIFY_SEAL_RADIUS_TILES)] as Array[PurifyView.Channel])
+	view.rite.follow()
+	check_eq(view.rite.circles[0].get_instance_shader_parameter(&"reach"), 7.5 * Config.TILE, "beside a stopped source")
+	check_eq(view.rite.circles[0].get_instance_shader_parameter(&"grow"), 0.0, "before it is begun: its rim alone")
 	pv.clear()
 	view.rite.follow()
 	check(not view.rite.circles[0].visible, "gone with the channel")
@@ -1111,6 +1139,7 @@ func _check_game() -> void:
 	_check_coal(main, view)
 	_check_low_bar(main, view)
 	_check_torches(main, view)
+	_check_lamplight(main, view)
 	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
 	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
 		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE
@@ -1810,6 +1839,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	check(changed.is_empty() and world.lighting.visible, "left: dungeon %d is flat as it was (%s)" % [map, ", ".join(changed)])
 	view.set_process(true)
 	await await_frames(2)
+	await _check_before_boss(main, view, map)  # last: it wakes
 
 
 ## R100: what lies on the first dungeon's floor and in its faces: a solid for each picture, on its tile; it follows a strike and a torch.
@@ -2324,6 +2354,41 @@ func _check_glints(main: Main, view: View3D) -> void:
 	view.glints.follow(1.0)
 	if Feel._live != null:
 		check(Feel._live.glow == Callable(view.glints, &"flash") and Feel._live.healed.is_valid(), "the sparks tell the 3D view")
+
+
+## Whoever stands behind a boss that is see-through for it is drawn before it, in the order they stand in, but not through a pillar.
+func _check_before_boss(main: Main, view: View3D, map: int) -> void:
+	var fight: BossFight = main.arenas[map].boss
+	var b: Vector2 = fight.sim.home
+	var d: WorldData = view.world.data
+	var a_px: float = Ground3D.PX / cos(MapCam.now.angle)
+	var near: float = Cards3D.before_boss(b - Vector2(0, 10), b, d) - 10.0 * a_px  # over the boss's own depth
+	var far: float = Cards3D.before_boss(b - Vector2(6, 40), b, d) - 40.0 * a_px
+	check(near > far and far > 0.0, "map %d: both before the boss, the nearer one before the other (%.3f, %.3f)" % [map, near, far])
+	check(Cards3D.before_boss(b - Vector2(0, Cards3D.SHEER_REACH.y), b, d) > Cards3D.SHEER_REACH.y * a_px, "as far as it hides anybody")
+	for off: Vector2 in [Vector2(0, 0), Vector2(0, 6), Vector2(60, -20), Vector2(0, -90)] as Array[Vector2]:
+		check_eq(Cards3D.before_boss(b + off, b, d), 0.0, "map %d: %s of it he is where he stands" % [map, off])
+	var pillar: Vector2i = Vector2i(((b - Vector2(0, 24)) / Config.TILE).floor())
+	d.blockers[pillar] = true
+	check_eq(Cards3D.before_boss(b - Vector2(0, 44), b, d), 0.0, "not through a pillar between")
+	d.blockers.erase(pillar)
+	# in the picture
+	var p: Player = main.player
+	var was: Vector2 = p.sim_position
+	p.teleport(b - Vector2(0, 24))
+	await await_frames(24)
+	var boss: Cards3D.Card = null
+	for c: Cards3D.Card in view.cards._alive:
+		if c.node is BossView:
+			boss = c
+	if check(boss != null, "map %d: the boss has its card" % map):
+		check(boss.there < 0.5 and _card_of(view, p).fore > 0.3 and boss.fore == 0.0, "map %d: behind it he is drawn before it, seen through (%.2f, %.2f)" % [map, boss.there, _card_of(view, p).fore])
+	p.teleport(b + Vector2(0, 40))
+	await await_frames(24)
+	if boss != null:
+		check(boss.there == 1.0 and _card_of(view, p).fore == 0.0, "map %d: south of it nothing is moved" % map)
+	p.teleport(was)
+	await await_frames(2)
 
 
 ## A boss's end is shown once, to those who saw it stand: not for one already dead when the map or its fight came.

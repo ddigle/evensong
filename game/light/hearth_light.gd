@@ -12,13 +12,17 @@ const UP_TICKS: int = 50
 const OUT_TICKS: int = 20
 const BREATH_TICKS: int = 260
 const BREATH: float = 0.07
-## Set on a light whose colour the 3D view keeps on the surface too, where the lamps have one of theirs (View3D._lamp).
+## Set on a light whose colour the 3D view keeps on the surface too, where the lamps have one of theirs (View3D._lamp): how much of it, 0..1.
 const OWN_COLOUR: StringName = &"own_colour"
 
 var light: PointLight2D
 ## How far it is up (0..1).
 var lit: float = 0.0
 var _clock: int = 0
+
+
+static func own_share(of: PointLight2D) -> float:
+	return of.get_meta(OWN_COLOUR, 0.0)
 
 
 ## One tick: on a shelter whose light stands at `at` (px; INF: he rests in none), among the lamps of `parent`. `share`: the lamps' by the hour
@@ -42,7 +46,7 @@ func step(parent: Node, at: Vector2, share: float = 1.0) -> void:
 		light = TorchLight.make(RADIUS_PX, 0.0, at)
 		light.name = &"HearthLight"
 		light.color = COLOUR
-		light.set_meta(OWN_COLOUR, true)
+		light.set_meta(OWN_COLOUR, 1.0)
 		light.texture = TorchLight.soft_texture_for(RADIUS_PX)
 		parent.add_child(light)
 	var own: float = ENERGY * smoothstep(0.0, 1.0, lit) * (1.0 + BREATH * sin(TAU * _clock / BREATH_TICKS))

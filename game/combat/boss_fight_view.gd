@@ -35,6 +35,8 @@ const PILLAR_SORT_PX: int = 1
 ## PROVISIONAL (quality 12-11, by eye): how far round the boss's box a player's middle still counts as behind it (someone_behind; its arms and
 ## robe reach a little past the hit box).
 const BEHIND_GROW_PX: float = 4.0
+## IMPL: and this much farther out, sideways and south, once he is behind it: on the edge nothing flickers.
+const BEHIND_KEEP_PX: float = 4.0
 
 
 ## Where a bolt that is gone was, the syncs since, and whether it only goes out (nothing stopped it: its range was over, or he died).
@@ -58,6 +60,7 @@ var looks: PackedInt32Array = PackedInt32Array()
 ## The syncs so far (the loops' clock), where each bolt was first seen, the bolts of the last sync, and the bursts of those that are gone.
 var ticks: int = 0
 var bolts_from: Dictionary[int, Vector2] = {}
+var _hides: bool = false  # someone_behind(), at the last sync
 var bolts_at: Dictionary[int, BossFight.Bolt] = {}
 var bursts: Array[Burst] = []
 ## perf [4]: the layers are redrawn only while something on them moves, once after, and when a pillar's look changes; what the
@@ -162,7 +165,8 @@ func sync() -> void:
 		if ground.get_parent() == entities.get_parent() and ground.get_index() < at - 1:
 			ground.get_parent().move_child(ground, at - 1)  # over the pools (CombatView's ground layer, made later): its warnings cross them
 	boss.show_sim(fight.sim)
-	VillageView.fade(boss.rig, someone_behind(), CombatView.steps)  # quality 12-11
+	_hides = someone_behind()
+	VillageView.fade(boss.rig, _hides, CombatView.steps)  # quality 12-11
 	_sync_bursts()
 	if entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree():
 		bursts.clear()  # review (12-12): CombatView's catch-up of a map coming back: what burst out of sight is not played late
@@ -252,7 +256,8 @@ static func reach_on(data: WorldData, cells: Array, from: Vector2, dir: Vector2,
 ## Quality 12-11: a player (this machine's or a friend) stands behind the living boss's figure: north of its feet, his middle in its box
 ## (VillageView.covers; the box is its hit box, Config.BOSS / BOSS2 hit_radius_px and hit_height_px: the picture's body width and tallest
 ## frame, grown BEHIND_GROW_PX). Its body and fire then fade as a village building does (sync: VillageView.fade on the rig; its marks and
-## shadow stay), so he is not lost behind it fighting from its north side.
+## shadow stay), so he is not lost behind it fighting from its north side;
+## the 3D view draws whoever is there before it meanwhile (Cards3D.before_boss).
 func someone_behind() -> bool:
 	var b: BossSim = fight.sim
 	if not b.alive() or entities == null:
@@ -260,9 +265,10 @@ func someone_behind() -> bool:
 	var r: float = b.own("hit_radius_px")
 	var h: float = b.own("hit_height_px")
 	var box: Rect2 = Rect2(b.pos - Vector2(r, h), Vector2(2.0 * r, h))
+	var more: float = BEHIND_KEEP_PX if _hides else 0.0
 	for n: Node in entities.get_children():
 		var p: Player = n as Player
-		if p != null and p.visible and p.character.visible and VillageView.covers(box, b.pos.y, p.sim_position, BEHIND_GROW_PX):
+		if p != null and p.visible and p.character.visible and VillageView.covers(box, b.pos.y + more, p.sim_position, BEHIND_GROW_PX + more):
 			return true
 	return false
 
