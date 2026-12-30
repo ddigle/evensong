@@ -100,6 +100,9 @@ class Ground:
 
 	func way(from: Vector2i, to: Vector2i) -> PackedVector2Array:
 		var out: PackedVector2Array = []
+		for off: Vector2i in Creatures.STEPS:
+			if not open(from) and open(from + off):
+				from += off
 		if open(from) and open(to):
 			for c: Vector2i in grid.get_id_path(from, to):
 				out.append(Villagers.feet(c))
@@ -124,6 +127,7 @@ var at: Vector2 = Vector2.INF
 var ran: Vector2 = Vector2.INF
 
 var _ground: Ground
+var _light: SafeZone  # what the ground was laid out by
 var _way: PackedVector2Array = []
 var _trail: PackedVector2Array = []
 var _stops: Array[Vector2i] = []
@@ -218,6 +222,7 @@ func _enter(h: Creatures, players: Array[Player]) -> void:
 	if from == NOWHERE or not _set_out(h.data, from, side, 0):
 		return
 	at = Villagers.feet(from)
+	_light = h.safe
 	for i: int in MANY:
 		var spot: Vector2 = _spot(h, null)
 		var c: CreatureSim = h.spawn(KIND, spot)
@@ -297,6 +302,10 @@ func _lead(h: Creatures, mine: Array[CreatureSim], on: bool) -> void:
 			_ground = null  # what was built meanwhile counts from here on
 		_way.clear()
 		return
+	if h.safe != _light:  # the altar went up, or elsewhere
+		_light = h.safe
+		_ground = null
+		_goal = -1
 	if not _is_laid(h.data):
 		return
 	if _run_apart:
@@ -309,12 +318,18 @@ func _lead(h: Creatures, mine: Array[CreatureSim], on: bool) -> void:
 		return
 	var here: Vector2i = Aim.feet_cell(at)
 	var leg: int = leg_at(ticks)
-	if _stops.is_empty() and not _set_out(h.data, here, side_of(h.data.world_seed, day), leg):
-		return
+	if _stops.is_empty():
+		_wait -= 1
+		if _wait > 0:
+			return
+		if not _set_out(h.data, here, side_of(h.data.world_seed, day), leg):
+			_wait = 60
+			return
 	if leg != _goal:
 		_goal = leg
 		_way = _ground.way(here, _stops[leg])
 		_trail = [at]
+		_ground = null  # by the next time what was built meanwhile counts
 	if _way.is_empty() or mine.filter(func(c: CreatureSim) -> bool: return c.pos.distance_to(at) <= LAG_PX).size() * 2 < mine.size():
 		return
 	var left: float = PACE / Config.NET_TICK_RATE

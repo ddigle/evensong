@@ -1,0 +1,218 @@
+extends "res://tests/base_test.gd"
+## The deer that cross the fields together (world/deer_herd.gd): on which days and from where, that they get over and are gone by the dusk, that one frightened
+## takes the others along, that who is shut in breaks out, that a world saved with them has them again, and what is told of them.
+
+var _nodes: Array[Player] = []
+
+
+func run() -> Array[String]:
+	_check_days()
+	_check_crossing(Village.Kind.OAK, 3, 14)
+	_check_crossing(Village.Kind.RIVER, 5, 21)
+	_check_fright()
+	_check_shut_in()
+	_check_kill()
+	_check_saved()
+	_check_nobody_tells()
+	await _check_main()
+	for p: Player in _nodes:
+		p.free()
+	return failures
+
+
+func _check_days() -> void:
+	check_eq(range(1, 36).filter(func(d: int) -> bool: return DeerHerd.comes_on(d)), [14, 21, 28, 35], "every seventh day from the fourteenth on")
+	for s: int in range(1, 41):
+		for d: int in [14, 21, 28, 35]:
+			check(DeerHerd.side_of(s, d) != DeerHerd.side_of(s, d + 7), "seed %d day %d: another side than the last time" % [s, d])
+	check(DeerHerd.leg_at(0) == 0 and DeerHerd.leg_at(DeerHerd.LAST_LEG - 1) == DeerHerd.GROUNDS and DeerHerd.leg_at(DeerHerd.UNTIL) == DeerHerd.GROUNDS + 1,
+		"from where they came in, by so many places, to where they leave")
+
+
+func _world(kind: Village.Kind, s: int) -> Creatures:
+	var d: WorldData = SurfaceGen.generate(s, Config.MAP_SIZE, kind)
+	d.progress = WorldProgress.new()
+	d.progress.altar_tier = 1
+	var h: Creatures = Creatures.new()
+	h.setup(d, s)
+	return h
+
+
+func _player(h: Creatures, at: Vector2) -> Player:
+	var p: Player = Player.new()
+	p.setup(h.data, "paladin", at)
+	_nodes.append(p)
+	return p
+
+
+## Ticks `from` to `to` of the day `day`; how many of the herd stood where they may not, or on one spot.
+func _pass(h: Creatures, day: int, from: int, to: int, players: Array[Player]) -> int:
+	var bad: int = 0
+	for t: int in range(from, to):
+		h.deer.tell(day, t)
+		h.step(players)
+		if t % 60 == 0:
+			for c: CreatureSim in DeerHerd.members(h):
+				bad += 0 if Movement.can_stand(h.data, c.pos) and h.can_walk(c.pos) else 1
+	return bad
+
+
+## With somebody by the altar all day long.
+func _check_crossing(kind: Village.Kind, s: int, day: int) -> void:
+	var what: String = "%s seed %d day %d" % [Village.Kind.keys()[kind], s, day]
+	var h: Creatures = _world(kind, s)
+	var me: Player = _player(h, h.data.altar_center_px() + Vector2(0.0, 40.0))
+	var bad: int = _pass(h, day - 1, 0, 600, [me])
+	check(DeerHerd.members(h).is_empty(), "%s: none the day before" % what)
+	bad += _pass(h, day, 0, 60, [me])
+	var mine: Array[CreatureSim] = DeerHerd.members(h)
+	if not check_eq(mine.size(), DeerHerd.MANY, "%s: they are there at dawn" % what):
+		return
+	check(mine.all(func(c: CreatureSim) -> bool: return not DeerHerd._seen(c.pos, [me], h.data, 0.0)), "%s: where nobody saw them come" % what)
+	check_eq(h.alive_count(&"deer"), Creatures.cap_of(&"deer"), "%s: the fields have their own besides" % what)
+	var from: Vector2 = h.deer.at
+	bad += _pass(h, day, 60, DeerHerd.UNTIL - 60, [me])
+	mine = DeerHerd.members(h)
+	check(mine.size() == DeerHerd.MANY and mine.all(func(c: CreatureSim) -> bool: return c.pos.distance_to(h.deer.at) <= DeerHerd.LAG_PX + Config.TILE),
+		"%s: all of them together at the end of the day" % what)
+	check(from.distance_to(h.deer.at) > 40.0 * Config.TILE, "%s: over the map: %s to %s" % [what, from, h.deer.at])
+	bad += _pass(h, day, DeerHerd.UNTIL - 60, DeerHerd.UNTIL + 1200, [me])
+	check(DeerHerd.members(h).is_empty(), "%s: gone by the dusk" % what)
+	check_eq(bad, 0, "%s: never in the light, in a wall or on corrupted ground" % what)
+	check(h.waiting.is_empty(), "%s: nobody is to come in their place" % what)
+
+
+## A herd about its first meadow, everybody far off.
+func _there(s: int) -> Creatures:
+	var h: Creatures = _world(Village.Kind.OAK, s)
+	h.list.clear()
+	_pass(h, 14, 0, 60, [_player(h, h.data.altar_center_px())])
+	return h
+
+
+static func _where(mine: Array[CreatureSim]) -> PackedVector2Array:
+	var out: PackedVector2Array = []
+	for c: CreatureSim in mine:
+		out.append(c.pos)
+	return out
+
+
+func _check_fright() -> void:
+	var h: Creatures = _there(3)
+	var mine: Array[CreatureSim] = DeerHerd.members(h)
+	var first: CreatureSim = mine[0]
+	var was: PackedVector2Array = _where(mine)
+	var from: Vector2 = first.pos - (h.data.altar_center_px() - first.pos).normalized() * 50.0
+	var me: Player = _player(h, from)
+	h.deer.tell(14, 60)
+	h.step([me])
+	check(mine.all(func(c: CreatureSim) -> bool: return c.state == CreatureSim.State.FLEE), "one sees him: all of them run")
+	check(h.deer.ran.is_finite(), "to be heard once")
+	h.deer.ran = Vector2.INF
+	_pass(h, 14, 61, 110, [me])
+	var one: Vector2 = first.pos - was[0]
+	for i: int in mine.size():
+		check((mine[i].pos - was[i]).normalized().dot(one.normalized()) > 0.5, "the same way: %s and %s" % [mine[i].pos - was[i], one])
+	check(not h.deer.ran.is_finite(), "and not again for each of them")
+	me.sim_position = h.data.altar_center_px()
+	_pass(h, 14, 110, 1200, [me])
+	check(mine.all(func(c: CreatureSim) -> bool: return c.pos.distance_to(h.deer.at) <= DeerHerd.ROAM_PX + 2.0 * Config.TILE), "left alone they are together again")
+	var out: CreatureSim = mine[0]
+	h.rest(out)
+	me.sim_position = out.pos + Vector2(DeerHerd.WARY_PX - 4.0, 0.0)
+	_pass(h, 14, 1200, 1201, [me])
+	check_eq(out.state, CreatureSim.State.FLEE, "out of breath one still does not let him come near")
+
+
+## In a cell with one side open, and him in that: it stands a while, then goes by him.
+func _check_shut_in() -> void:
+	var h: Creatures = _there(3)
+	var c: CreatureSim = DeerHerd.members(h)[0]
+	h.list = [c]
+	var cell: Vector2i = Aim.feet_cell(c.pos)
+	for x: int in range(-1, 5):
+		for y: int in [-1, 1] as Array[int]:
+			h.data.set_value(WorldData.Layer.PLACEABLE, cell + Vector2i(x, y), WorldData.PLACEABLE_TREE)
+	h.data.set_value(WorldData.Layer.PLACEABLE, cell + Vector2i(-1, 0), WorldData.PLACEABLE_TREE)
+	c.pos = Villagers.feet(cell)
+	var me: Player = _player(h, c.pos + Vector2(30.0, 0.0))
+	h.bolt(c, me.sim_position)
+	var stood: int = 0
+	while c.pos.distance_to(Villagers.feet(cell)) < 16.0 and stood < 400:
+		stood += 1
+		h.deer.flee(h, c, me)
+	check_between(stood, DeerHerd.SHUT_TICKS, DeerHerd.SHUT_TICKS + 40, "driven into a corner it stands so long")
+	check(c.pos.x > Villagers.feet(cell).x + 10.0, "and then goes by him: %s from %s" % [c.pos, Villagers.feet(cell)])
+
+
+func _check_kill() -> void:
+	var h: Creatures = _there(5)
+	var mine: Array[CreatureSim] = DeerHerd.members(h)
+	var me: Player = _player(h, mine[0].pos + Vector2(20.0, 0.0))
+	check(h.hit(mine[0], 999, me.get_instance_id()), "one is killed")
+	check_eq(h.edits.size(), Creatures.drops_for(&"deer", "paladin").size(), "it leaves what a deer leaves")
+	check(h.waiting.is_empty(), "nobody comes in its place")
+	check(mine.slice(1).all(func(c: CreatureSim) -> bool: return c.state == CreatureSim.State.FLEE), "the others run")
+	for c: CreatureSim in mine.slice(1):
+		h.hit(c, 999, me.get_instance_id())
+	_pass(h, 14, 60, 600, [me])
+	check(DeerHerd.members(h).is_empty(), "with the last of them they are gone for the day")
+
+
+func _check_saved() -> void:
+	var h: Creatures = _there(3)
+	var me: Player = _player(h, h.data.altar_center_px())
+	_pass(h, 14, 60, 9000, [me])
+	var s: WorldSave.Saved = WorldSave.Saved.new()
+	s.maps[Config.MAP_SURFACE] = h.data
+	check_eq(WorldSave._read_herd(WorldSave._herd_bytes(h), s), "", "the file takes them as it takes the others")
+	var again: Creatures = Creatures.new()
+	again.setup(h.data, 3)
+	WorldSave.apply_herd(again, s.herd)
+	check_eq(DeerHerd.members(again).size(), DeerHerd.MANY, "loaded: they are there")
+	_pass(again, 14, 9000, 9001, [me])
+	check(again.deer.at.distance_to(h.deer.at) < 1.0, "about the same place")
+	_pass(again, 14, 9001, DeerHerd.UNTIL + 600, [me])
+	check(DeerHerd.members(again).is_empty(), "and they go on their way and leave")
+
+
+## A session's host tells no day: none come, and those of the world he loaded go once nobody sees them.
+func _check_nobody_tells() -> void:
+	var h: Creatures = _there(3)
+	var mine: Array[CreatureSim] = DeerHerd.members(h)
+	h.deer = DeerHerd.new()
+	var by: Player = _player(h, mine[0].pos)
+	by.vitals.hp = 0
+	h.step([by])
+	check_eq(DeerHerd.members(h).size(), DeerHerd.MANY, "not before his eyes")
+	by.sim_position = h.data.altar_center_px()
+	h.step([by])
+	check(DeerHerd.members(h).is_empty(), "but once he is elsewhere")
+	for i: int in 200:
+		h.step([by])
+	check(DeerHerd.members(h).is_empty(), "and none come")
+
+
+func _check_main() -> void:
+	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	main.ensure_combat(Config.MAP_SURFACE)
+	var h: Creatures = main.arenas[Config.MAP_SURFACE].herd
+	h.spawning = true
+	main.day_clock.pinned = false
+	main.world_progress().day = 14
+	main.day_clock.set_ticks(10)
+	for i: int in 60:
+		main.step_creatures()
+	check_eq(DeerHerd.members(h).size(), DeerHerd.MANY, "played alone they come")
+	check_eq(_told(main), [NamesKo.deer_pass(h.deer.at - main.player.sim_position)], "he is told once, and where")
+	main.player.teleport(h.deer.at)
+	check(_told(main).is_empty(), "not once he has them before him")
+
+
+## What waits to be said of them (Hud.note_while), as it is now.
+static func _told(main: Main) -> Array:
+	return main.hud._kept_back.map(main.hud._words_of).filter(func(t: String) -> bool: return t.contains("사슴 떼"))
