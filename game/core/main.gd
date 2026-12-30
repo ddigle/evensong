@@ -3894,6 +3894,7 @@ func _on_respawn_due(p: Player) -> void:
 			hud.dead_bag = false
 			if _bag_map >= 0:
 				hud.note(bag_words(p.sim_position, _bag_map, _bag_cell))  # playtest night-6
+		_mind_bag()
 		_bag_map = -1
 	print("EVENSONG_DEATH respawn who=%s feet=%d,%d" % [p.name, roundi(p.sim_position.x), roundi(p.sim_position.y)])
 
@@ -4112,6 +4113,10 @@ func _note_loaded_bag() -> void:
 	_bag_note_due = false
 	if _bag_lies() and player.vitals.alive():
 		hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
+		_fell_map = _bag_map
+		_fell_cell = _bag_cell
+		_fell_looked = -ERRAND_LOOK_TICKS
+		_fell_ores = FELL_ORES.duplicate()  # what is in it is seen when it is asked (_fell_with): a loaded world is this machine's own
 	_bag_map = -1
 
 
@@ -4138,13 +4143,18 @@ func nobody_to_raise(p: Player) -> bool:
 func _update_next_step() -> void:
 	var inv: Inventory = player.inventory
 	_note_new_hand_recipes(inv)
+	if player.vitals.alive() and _bag_map < 0:
+		for ore: StringName in FELL_ORES:
+			_ores_held[ore] = inv.count_of(ore)
 	var step: PackedStringArray = PackedStringArray()
+	var errand: Errand = null
 	var map: int = player.data.map_id
 	if not _next_done and (map == Config.MAP_SURFACE or map == Config.MAP_DUNGEON or map == Config.MAP_DUNGEON2):
 		var at: Crafting.StationAt = Crafting.station_near(player.data, player.sim_position)
 		if at != null and not _next_met.has(at.kind):
 			_next_met.append(at.kind)  # a station stood at counts as made (a session: another's)
 		var progress: WorldProgress = WorldProgress.of(player.data)
+		errand = _errand()
 		var gone: Array[StringName] = _stations_gone()
 		if has_silver_gear(inv):
 			for kind: StringName in _standing:
@@ -4154,7 +4164,7 @@ func _update_next_step() -> void:
 			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
 				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)), _station_chests,
-				Village.has_green(Village.kind_of(player.data)), _digger_about())  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
+				Village.has_green(Village.kind_of(player.data)), _digger_about(), errand)  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
@@ -4166,14 +4176,15 @@ func _update_next_step() -> void:
 			step = next_step(inv, Village.present(player.data), progress, met, player.class_id() == Mining.MINER_CLASS, lies,
 				Village.has_open_ground(Village.kind_of(player.data)), stored, gone, _station_chests, Village.has_green(Village.kind_of(player.data)), _digger_about(),
 				&"" if _leader_met else weapon_wanted(inv, player.class_id()),
-				map == Config.MAP_DUNGEON and _ticks_run <= _leader_until)
+				map == Config.MAP_DUNGEON and _ticks_run <= _leader_until, errand)
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
+	_sent_down = errand != null and errand.goes
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
 	else:
-		hud.show_next_step(step[1], step[0])
+		hud.show_next_step(step[1], step[0], _errand_hint(errand) if errand != null else "")
 
 
 ## Whether another player of this game is the miner, whoever sees him.
@@ -4201,7 +4212,7 @@ func _digger_about() -> bool:
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = [],
 		miner: bool = false, relic_lies: bool = false, wide: bool = false, relic_stored: bool = false,
 		gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {}, green: bool = false, digger: bool = true,
-		weapon: StringName = &"", there: bool = false) -> PackedStringArray:
+		weapon: StringName = &"", there: bool = false, errand: Errand = null) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
@@ -4212,7 +4223,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village and not wide, green)])
-		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone, stores, digger, weapon, there)
+		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone, stores, digger, weapon, there, errand)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
 	var logs: int = count_any(inv, bench)
@@ -4293,7 +4304,7 @@ static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int, store
 ## as next_step's; `gone`: _not_standing; `crowded`: a village without open ground of its own (NamesKo.next_place); `green`: as next_step's.
 static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: Vector2i = Vector2i.ZERO, relic_lies: bool = false,
 		relic_stored: bool = false, gone: Array[StringName] = [], miner: bool = false, crowded: bool = false,
-		stores: Dictionary[StringName, Array] = {}, green: bool = false, digger: bool = true) -> PackedStringArray:
+		stores: Dictionary[StringName, Array] = {}, green: bool = false, digger: bool = true, errand: Errand = null) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier2_stage(inv, progress, map, relic_stored):
@@ -4307,7 +4318,7 @@ static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: V
 					return PackedStringArray(["", NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), crowded, green)])
 				if gone.has(Crafting.ANVIL) and inv.count_of(Crafting.ANVIL) > 0:
 					return PackedStringArray(["", NamesKo.next_place(Crafting.ANVIL, crowded, green)])
-				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger)])
+				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger, errand)])
 			return PackedStringArray(["", NamesKo.NEXT_RAISE2 if inv.count_of(Config.SAINT_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
 
@@ -4331,20 +4342,43 @@ static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[Stri
 ## The line for tier1_stage as next_step's [key, words] (empty: none).
 static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[StringName] = [], miner: bool = false,
 		relic_lies: bool = false, relic_stored: bool = false, gone: Array[StringName] = [], stores: Dictionary[StringName, Array] = {},
-		digger: bool = true, weapon: StringName = &"", there: bool = false) -> PackedStringArray:
+		digger: bool = true, weapon: StringName = &"", there: bool = false, errand: Errand = null) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier1_stage(inv, progress, met, relic_stored, gone):
 		Tier1.ANVIL:
-			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner, stores, digger)])
+			var line: String = station_step(Crafting.ANVIL, inv, miner, stores, digger, errand)
+			var ahead: bool = errand != null and not progress.boss_defeated and inv.count_of(Config.BOSS_RELIC) == 0 and not relic_stored
+			if not ahead or not (errand.must_wait() or errand.sent and not errand.up):
+				return PackedStringArray(["", line])
+			if weapon.is_empty() or errand.sent and not errand.up:  # once down there for him he is not called back when the iron is
+				errand.goes = true
+				return PackedStringArray(["", leader_step(inv, there, errand)])
+			var ore: StringName = errand.wants
+			errand.ask(weapon, false)  # the merchant's needs no anvil: he has minutes to wait for the iron
+			if not errand.wants.is_empty() and not errand.must_wait():
+				return PackedStringArray(["", NamesKo.next_weapon(weapon, true)])
+			errand.ask(ore, false)
+			return PackedStringArray(["", line])
 		Tier1.LEADER:
-			var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
-			return PackedStringArray(["", NamesKo.next_leader(potions) if weapon.is_empty() else NamesKo.next_weapon(weapon)])
+			if not weapon.is_empty():
+				if errand != null:
+					errand.ask(weapon, true)
+				return PackedStringArray(["", NamesKo.next_weapon(weapon)])
+			return PackedStringArray(["", leader_step(inv, there, errand)])
 		Tier1.RELIC_BENCH:
-			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger)])
+			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner, stores, digger, errand)])
 		Tier1.RAISE:
 			return PackedStringArray(["", NamesKo.NEXT_RAISE if inv.count_of(Config.BOSS_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
+
+
+## To the first dungeon's leader (`there`: in his room), with the potions for him; none to be had, or not the money, he goes without (Errand.hint).
+static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
+	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
+	if errand != null:
+		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
+	return NamesKo.next_leader(potions, errand.way if errand != null else "")
 
 
 ## The better weapon of class `class_id` that bag `inv` never had any of (&"": it had one, or a better one still).
@@ -4424,7 +4458,11 @@ static func _planks_a_log() -> int:
 ## its ingot is smelted from), else make it. A recipe whose inputs were never in the bag has no row at its bench (Crafting.shown_recipes), so
 ## the line is the one place that names them. Each is counted with the chests (`stores`) of the station that uses it up: the ore where it is smelted.
 ## `digger`: as next_step's. Who has no pickaxe is sent to the merchant for the copper too.
-static func station_step(what: StringName, inv: Inventory, miner: bool, stores: Dictionary[StringName, Array] = {}, digger: bool = true) -> String:
+## What the merchant alone has and has no more of (`errand`, which is told what is asked for) waits while the rest is seen to.
+static func station_step(what: StringName, inv: Inventory, miner: bool, stores: Dictionary[StringName, Array] = {}, digger: bool = true,
+		errand: Errand = null) -> String:
+	var waits: String = ""
+	var waits_for: StringName = &""
 	for id: StringName in [&"ore_iron", &"ingot_copper", &"ingot_iron", Config.MINED_ROCK_ITEM, &"planks"] as Array[StringName]:
 		var ing: Crafting.Ingredient = station_input(what, id, false)
 		var have: int = count_with(stores, what, inv, ing) if ing != null else 0
@@ -4432,16 +4470,34 @@ static func station_step(what: StringName, inv: Inventory, miner: bool, stores: 
 			continue
 		var smelted: Crafting.Ingredient = station_input(id, &"ore_copper" if id == &"ingot_copper" else &"ore_iron", false)
 		if what == Crafting.ANVIL and id == &"ore_iron":
-			return NamesKo.next_anvil(have, ing.count, miner, digger)
+			var line: String = NamesKo.next_anvil(have, ing.count, miner, digger, errand.way if errand != null else "")
+			if errand != null and not miner:
+				errand.ask(id, digger)
+				if errand.must_wait():
+					waits = line
+					waits_for = id
+					errand.wants = &""
+					continue
+			return line
 		if smelted != null:
 			var ore: int = count_with(stores, id, inv, smelted)
 			var short: int = (ing.count - have) * smelted.count
 			if ore >= short:
 				return NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, what, NamesKo.item(id), have, ing.count)
 			var from: String = NamesKo.ORE_IRON_MINER if miner else NamesKo.ORE_IRON if digger else NamesKo.ore_bought(&"ore_iron")
+			var bought: StringName = &"ore_iron" if not miner and not digger else &""
 			if id == &"ingot_copper":
 				from = NamesKo.ORE_ANYONE if Mining.has_pick(inv) else NamesKo.ore_bought(&"ore_copper")
-			return NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, what, NamesKo.ingredient(smelted), ore, short, from)
+				bought = &"" if Mining.has_pick(inv) else &"ore_copper"
+			var line: String = NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, what, NamesKo.ingredient(smelted), ore, short, from)
+			if errand != null and not bought.is_empty():
+				errand.ask(bought, false)
+				if errand.must_wait():
+					waits = line
+					waits_for = bought
+					errand.wants = &""
+					continue
+			return line
 		var log: Crafting.Ingredient = station_input(id, &"log", false)
 		if id == &"planks" and log != null:
 			var logs: int = ceili(float(ing.count - have) / _log_makes) * log.count
@@ -4449,7 +4505,180 @@ static func station_step(what: StringName, inv: Inventory, miner: bool, stores: 
 			if cut < logs:
 				return NamesKo.next_input(NamesKo.NEXT_INPUT, what, NamesKo.ingredient(log), cut, logs)
 		return NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS if id == &"planks" else NamesKo.NEXT_INPUT, what, NamesKo.ingredient(ing), have, ing.count)
+	if not waits.is_empty():
+		errand.ask(waits_for, false)
+		return waits
 	return NamesKo.NEXT_MAKE_ANVIL if what == Crafting.ANVIL else NamesKo.NEXT_RELIC_BENCH
+
+
+## What the row under the next step's line says of the thing it asks for: the money, the merchant's stock and the bag it was dropped with, as this
+## machine knows them now (_errand); and where the first dungeon is, for the line itself.
+class Errand:
+	extends RefCounted
+	## In the bag; and what the merchant gives today for the fields' things in it (sells_for), for a tree's logs (0: no axe) and for one herb. Those
+	## four and `back_in` are looked up for the row alone (Main._errand_hint).
+	var money: int = 0
+	var goods: int = 0
+	var tree: int = 0
+	var herb: int = 0
+	## His stock (null: not known here, taken as full) and the minutes till it comes back (-1: not known).
+	var shop: Shop = null
+	var back_in: int = -1
+	## Ore in the bag the player dropped: where that lies.
+	var fell: Dictionary[StringName, String] = {}
+	## Whether he is on the surface, and on which side of him the dungeon's way in lies there (NamesKo.COMPASS; "": it is on his screen).
+	var up: bool = true
+	var way: String = ""
+	## What the line asks for that the merchant has (&"": nothing of his), and whether it can be done without him or without it.
+	var wants: StringName = &""
+	var others: bool = false
+	## The leader before the anvil, while its iron is out: he was sent before (`sent`), and is now (`goes`).
+	var sent: bool = false
+	var goes: bool = false
+
+	func ask(id: StringName, p_others: bool) -> void:
+		wants = id if Shop.offer_of(id) != null else &""
+		others = p_others
+
+	func sold_out() -> bool:
+		return shop != null and not wants.is_empty() and shop.left_of(wants) <= 0
+
+	## There is nothing to do for it now.
+	func must_wait() -> bool:
+		return sold_out() and not others and not fell.has(wants)
+
+	func hint() -> String:
+		var potion: bool = wants == &"potion_healing"
+		if wants.is_empty() or not up and not fell.has(wants):
+			return ""
+		if sold_out():
+			if fell.has(wants):
+				return NamesKo.HINT_FELL.format({"where": fell[wants]})
+			return NamesKo.HINT_POTIONS_OUT if potion else NamesKo.HINT_OUT if others else NamesKo.hint_back_in(back_in)
+		if not up:
+			return ""
+		var price: int = Shop.price_of(wants)
+		var how: String = ""
+		if money >= price:
+			pass
+		elif money + goods >= price:
+			how = NamesKo.HOW_BAG.format({"n": goods})
+		elif potion:
+			how = NamesKo.HOW_WITHOUT
+		elif not others and tree + herb > 0:
+			how = NamesKo.HOW_TREE.format({"n": tree}) if tree > 0 else NamesKo.HOW_HERB.format({"n": herb})
+		return (NamesKo.HINT_BUY if how.is_empty() else NamesKo.HINT_SHORT).format({"price": price, "money": money, "how": how})
+
+
+## The ores the merchant is the only one to have for who does not dig.
+const FELL_ORES: Array[StringName] = [&"ore_iron", &"ore_copper"]
+## The bag the player last dropped with such ore in it (map -1: none), which, and what of them he had when last seen on his feet.
+var _fell_map: int = -1
+var _fell_cell: Vector2i = Vector2i.ZERO
+var _fell_ores: Array[StringName] = []
+var _ores_held: Dictionary[StringName, int] = {}
+## PROVISIONAL (not in the docs): what the screen shows of the surface round him (tiles): so far to either side, north and south.
+const ON_SCREEN: Vector3i = Vector3i(14, 12, 6)
+var _way_in: Rect2i = Rect2i()
+var _way_in_of: WorldData = null
+
+
+## IMPL: what is in the bags, his own and the one he dropped, is looked through so often for the row (this runs every tick).
+const ERRAND_LOOK_TICKS: int = 30
+var _sent_down: bool = false
+var _fell_said: Dictionary[StringName, String] = {}
+var _fell_looked: int = -ERRAND_LOOK_TICKS
+var _fell_from: int = -1
+var _worth: Vector3i = Vector3i.ZERO
+var _worth_with: int = -1
+var _worth_looked: int = -ERRAND_LOOK_TICKS
+
+
+func _errand() -> Errand:
+	var e: Errand = Errand.new()
+	e.up = player.data.map_id == Config.MAP_SURFACE
+	e.sent = _sent_down
+	e.shop = world_shop()  # a guest down there: as it was when he left
+	if e.up:
+		e.way = _way_down()
+	if _fell_ores.is_empty():
+		_fell_looked = -ERRAND_LOOK_TICKS
+		return e
+	if _ticks_run - _fell_looked >= ERRAND_LOOK_TICKS or _fell_from != player.data.map_id:
+		_fell_looked = _ticks_run
+		_fell_from = player.data.map_id
+		_fell_said = {}
+		for ore: StringName in FELL_ORES:
+			if _fell_with(ore, _guest()):
+				var side: String = e.way + " " if not e.way.is_empty() and _fell_map == Config.MAP_DUNGEON else ""
+				_fell_said[ore] = side + bag_place(player.sim_position, player.data.map_id, _fell_map, _fell_cell)
+	e.fell = _fell_said
+	return e
+
+
+func _guest() -> bool:
+	return _in_session() and net.role == NetSession.Role.CLIENT
+
+
+## The row under the line for `e`, after the line has asked: the money and what would bring more, or when the stock is back.
+func _errand_hint(e: Errand) -> String:
+	if e.wants.is_empty():
+		return ""
+	if e.sold_out():
+		if e.must_wait() and not _guest():
+			var ticks: int = e.shop.back_in(world_collection())
+			e.back_in = ceili(ticks / (60.0 * Config.NET_TICK_RATE)) if ticks >= 0 else -1
+	elif e.up:
+		var inv: Inventory = player.inventory
+		e.money = Shop.money_in(inv)
+		if e.money < Shop.price_of(e.wants):
+			if _ticks_run - _worth_looked >= ERRAND_LOOK_TICKS or _worth_with != e.money:
+				_worth_looked = _ticks_run
+				_worth_with = e.money
+				_worth = Vector3i(sells_for(inv, sale_day()), 0, mini(Shop.pays_for(&"wild_healing"), Shop.still_buys(&"wild_healing", sale_day())))
+				if range(inv.size()).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == Forest.AXE):
+					_worth.y = mini(Config.TREE_LOGS * Shop.pays_for(&"log"), Shop.still_buys(&"log", sale_day()))
+			e.goods = _worth.x
+			e.tree = _worth.y
+			e.herb = _worth.z
+	return e.hint()
+
+
+## On which side of the player the first dungeon's way in lies ("": on his screen, or there is none).
+func _way_down() -> String:
+	if _way_in_of != player.data:
+		_way_in_of = player.data
+		_way_in = SurfaceGen.entrance_rect(player.data)
+	if not _way_in.has_area():
+		return ""
+	var way: Vector2 = Vector2(_way_in.get_center()) - player.sim_position / Config.TILE
+	if absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z:
+		return ""
+	return NamesKo.COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), NamesKo.COMPASS.size())]
+
+
+## The player is up again: the bag he dropped (_bag_map), if ore he had before is gone with it. An older one with ore is kept in mind till then.
+func _mind_bag() -> void:
+	if _bag_map < 0:
+		return
+	var gone: Array[StringName] = FELL_ORES.filter(func(ore: StringName) -> bool: return _ores_held.get(ore, 0) > player.inventory.count_of(ore))
+	if not gone.is_empty():
+		_fell_map = _bag_map
+		_fell_cell = _bag_cell
+		_fell_looked = -ERRAND_LOOK_TICKS
+		_fell_ores = gone
+
+
+## Whether ore `ore` still lies in that bag. A `guest` sees only the map he is on: of another he believes what he knew last.
+func _fell_with(ore: StringName, guest: bool) -> bool:
+	if _fell_map < 0 or not _fell_ores.has(ore):
+		return false
+	var there: GameWorld = worlds.get(_fell_map, null)
+	var d: WorldData = player.data if _fell_map == player.data.map_id else there.data if there != null and not guest else null
+	if d != null and not d.drops.values().any(func(drop: WorldData.Drop) -> bool: return drop.item == ore and drop.pos / Config.TILE == _fell_cell):
+		_fell_ores.erase(ore)
+		return false
+	return true
 
 
 ## loop 12-23: whether boss relic `relic`, which the bag does not hold, lies on the ground of a map this machine has (a session: the one it is
@@ -4695,6 +4924,14 @@ static func bag_words(feet: Vector2, map: int, cell: Vector2i) -> String:
 	var d: Vector2 = Vector2(cell) * Config.TILE + Vector2.ONE * (Config.TILE / 2.0) - feet
 	var way: int = posmod(roundi(d.angle() / (PI / 4.0)), NamesKo.COMPASS.size())
 	return NamesKo.bag_dropped(way, roundi(d.length() / Config.TILE))
+
+
+## The same in the next step's line, for a player on map `here`.
+static func bag_place(feet: Vector2, here: int, map: int, cell: Vector2i) -> String:
+	if map != here:
+		return NamesKo.bag_where(-1, 0, map)
+	var d: Vector2 = (Vector2(cell) + Vector2.ONE / 2.0) * Config.TILE - feet
+	return NamesKo.bag_where(posmod(roundi(d.angle() / (PI / 4.0)), NamesKo.COMPASS.size()), roundi(d.length() / Config.TILE), map)
 
 
 ## playtest dungeon1-1: a dungeon reached the first time with no torch in the bag says it is dark and who sells them (once a map).
@@ -5232,6 +5469,22 @@ static func best_to_sell(inv: Inventory, day: WorldProgress = null) -> StringNam
 		if brings > most:
 			most = brings
 			out = s.id
+	return out
+
+
+## What he gives today for all of that together (best_to_sell's things).
+static func sells_for(inv: Inventory, day: WorldProgress = null) -> int:
+	var lanes: Dictionary[StringName, int] = {}
+	var out: int = 0
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
+			continue
+		var lane: StringName = Shop.lane_of(s.id)
+		var taken: int = lanes.get(lane, 0)
+		var brings: int = mini(Shop.pays_for(s.id) * s.count, maxi(Shop.still_buys(s.id, day) - taken, 0))
+		lanes[lane] = taken + brings
+		out += brings
 	return out
 
 
@@ -6949,6 +7202,7 @@ func _watch_respawn() -> void:
 		if _bag_map >= 0 and (net.client != null and _bag_map != current_map or _bag_lies()):  # a client knows only its own map as it is now
 			hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
 			print("EVENSONG_DEATH bag said map=%d at=%d,%d" % [_bag_map, _bag_cell.x, _bag_cell.y])
+		_mind_bag()
 		_bag_map = -1
 	_life_seen = life
 

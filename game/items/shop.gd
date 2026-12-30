@@ -214,6 +214,11 @@ func step(world: Collection = null) -> bool:
 	return true
 
 
+## How many ticks from now the stock comes back (-1: never), `world` as step's.
+func back_in(world: Collection = null) -> int:
+	return maxi((world.restock_ticks(restock_ticks) if world != null else restock_ticks) - clock, 0) if restock_ticks > 0 else -1
+
+
 ## Why `inv` may not buy one of offer `index` now ("" = it may): an offer, in stock, the price in hand, room for it once the
 ## price is out.
 func buy_refusal(inv: Inventory, index: int) -> String:
