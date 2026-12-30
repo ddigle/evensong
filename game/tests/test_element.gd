@@ -268,6 +268,23 @@ func _check_move_shown(main: Main, station: Crafting.StationAt) -> void:
 	check_eq(inv.count_of(&"sword_t2"), 1, "setup: a silver sword at the anvil")
 	var told: String = NamesKo.move_note(move(&"sword_t2", SwordT1, Element.ICE))
 	check(main.hud._note_texts.has(told) and told == "마법진에서 철 검의 얼음 원소를 은 검으로 옮길 수 있습니다", "a silver sword made: where its element can go (%s)" % told)
+	# In a session the note comes with the request; what is not there to make asks and says nothing.
+	for silver: int in [10, 0]:
+		inv.clear()
+		inv.add(&"sword_t1_ice", 1)
+		inv.note_seen(&"ingot_silver")
+		if silver > 0:
+			inv.add(&"ingot_silver", silver)
+		inv.add(&"planks", 4)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.open_crafting(anvil)
+		main.net.role = NetSession.Role.CLIENT
+		main.craft_row(panel.recipes.find(Crafting.recipe(&"sword_t2")))
+		main.net.role = NetSession.Role.OFFLINE
+		main.net.local_ops.clear()
+		main.close_crafting()
+		check(main.hud._note_texts.has(told) == (silver > 0) and inv.count_of(&"sword_t2") == 0, "asked of the host with %d silver: told so only if it can be made" % silver)
 	inv.clear()
 	for i: int in kept.size():
 		inv.slots[i] = kept[i]
