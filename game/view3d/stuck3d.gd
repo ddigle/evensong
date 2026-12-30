@@ -16,7 +16,7 @@ const MOST: int = 24
 ## PROVISIONAL (by eye): how light they are beside one that flies, which shines by itself; a foe's darker still, from the moment it stands.
 const MINE: float = 0.85
 const FOES: float = 0.5
-## The player's own in the ground, that has less of a dark line round it to stand out by (stuck.gdshader). By eye on the old floors and the drawn ones.
+## The player's own in the ground, that has less of a dark line round it to stand out by (DARK, FAINT). By eye on the old floors and the drawn ones.
 const MINE_DOWN: float = 1.35
 ## How far (px) from its picture's middle toward its point it shows in a wall: the rest is inside.
 const IN_WALL: float = 3.0
@@ -238,13 +238,14 @@ func _free(at: Vector2) -> bool:
 	return _data.in_bounds(c) and not Movement.is_blocked(_data, c)
 
 
-## How `s` lies in the picture (radians, clockwise from the right) `k` (0..1) of the way from its flight to where it stands: along the way it flew, or pointing down.
+## How `s` lies in the picture (radians, clockwise from the right) `k` (0..1) of the way from its flight to where it stands: along the way it flew, or pointing down,
+## as steep as standing() has it, so that the last of its fall is what then stands there.
 static func lies(s: Arrow, k: float) -> float:
 	var flew: float = Ground3D.lies_at(s.way)
 	if s.cell != NONE:
 		return flew
 	var seen: Vector2 = Ground3D.on_screen(s.way) * cos(DOWN) + Vector2(0.0, sin(DOWN) * cos(MapCam.now.angle) / MapCam.now.rise)
-	return lerp_angle(flew, seen.angle(), k)
+	return lerp_angle(flew, _leans(seen).angle(), k)
 
 
 func _lay() -> void:
@@ -281,10 +282,10 @@ static func standing() -> ImageTexture:
 	var side: int = int(SIDE)
 	var im: Image = Image.create_empty(side * ShotArt.DIRS, side * 2, false, Image.FORMAT_RGBA8)
 	for k: int in ShotArt.DIRS:
-		var out: Vector2 = -Vector2.from_angle(TAU * k / ShotArt.DIRS)  # of the ground
-		var foot: Vector2i = Vector2i.ONE * (side / 2) - Vector2i((out * BACK).round())
+		var out: Vector2 = -_leans(Vector2.from_angle(TAU * k / ShotArt.DIRS))  # of the ground, as drawn
+		var foot: Vector2i = Vector2i.ONE * (side / 2) + Vector2i((Vector2.from_angle(TAU * k / ShotArt.DIRS) * BACK).round())  # as _lay puts it
 		var flat: bool = absf(out.x) > absf(out.y)
-		var lean: int = 0 if minf(absf(out.x), absf(out.y)) < 0.75 * maxf(absf(out.x), absf(out.y)) else 1
+		var lean: int = 1 if is_equal_approx(absf(out.x), absf(out.y)) else 0
 		var of: Vector4i = LEANS[lean]
 		var dots: Dictionary[Vector2i, int] = {}  # 0, 1: WOOD; 2, 3: the feathers. As if it leant left and stood steep (_turned)
 		for i: int in [of.y, of.z, of.w] as Array[int]:
@@ -313,6 +314,13 @@ static func standing() -> ImageTexture:
 			_dot(im, k, d, WOOD[c] if c < 2 else FEATHERS[c - 2], WOOD[c] if c < 2 else FEATHERS_FOE[c - 2])
 	_standing = ImageTexture.create_from_image(im)
 	return _standing
+
+
+## The way one in the ground that points `way` in the picture is drawn: two dots for one, or one for one (LEANS), and never straight up or down.
+static func _leans(way: Vector2) -> Vector2:
+	var w: Vector2 = way.abs()
+	var by: Vector2 = Vector2.ONE if minf(w.x, w.y) >= 0.75 * maxf(w.x, w.y) else Vector2(2.0, 1.0) if w.x > w.y else Vector2(1.0, 2.0)
+	return (by * Vector2(-1.0 if way.x < 0.0 else 1.0, -1.0 if way.y < 0.0 else 1.0)).normalized()
 
 
 ## Dot `i` of a shaft that leans left by LEANS[`lean`], from where it goes in.
