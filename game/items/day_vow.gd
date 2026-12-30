@@ -47,13 +47,18 @@ static func suits(id: StringName, class_id: String, gear: Array[ItemStack]) -> b
 
 
 ## Whether the fight of vow `id` is to be had in second dungeon `d` (`a`: its arena, null: nobody was there yet): its ambush rooms may all be at rest,
-## and a few worlds have no rooms for a pack.
+## and where every den of the packs is cleansed none comes any more (Roamers.may_come; a few worlds have no rooms for one).
 static func is_there(id: StringName, d: WorldData, a: Arena) -> bool:
 	if Vow.boss_of(id) == Config.DAY_PACK:
-		return Config.ROAM and QuietRooms.roams(d.world_seed, d.size, d.map_id).size() > 1
+		return Roamers.may_come(d)
 	if a != null and a.ambush != null:
 		return a.ambush.places.any(func(p: Ambush.Place) -> bool: return p.rest <= 0)
 	return not QuietRooms.ambushes(d.world_seed, d.size, d.map_id).is_empty()
+
+
+## Whether vow `id`, taken, can never be kept in `d` any more: a pack's, with none about and none to come. Not an ambush's: its rooms rest for a while only.
+static func hopeless(id: StringName, d: WorldData, a: Arena) -> bool:
+	return Vow.boss_of(id) == Config.DAY_PACK and over(id, a) and not Roamers.may_come(d)
 
 
 ## Whether the player at `at` is near enough to that fight to be told what he took: a few steps from a room that can be sprung, or a pack is heard (one that
@@ -95,6 +100,8 @@ static func fought(id: StringName, a: Arena) -> bool:
 
 ## Nothing of it is left to fight: the ambush over, the pack's leader gone. They may lose him meanwhile, and find him again: it is still the same fight.
 static func over(id: StringName, a: Arena) -> bool:
+	if a == null:
+		return true
 	if Vow.boss_of(id) == Config.DAY_AMBUSH:
 		return a.ambush == null or not a.ambush.on
 	return a.roamers == null or a.roamers.lead == null
