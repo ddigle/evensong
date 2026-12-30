@@ -21,11 +21,15 @@ func run() -> Array[String]:
 	_check_sink_back()
 	_check_broken()
 	_check_no_ground()
+	_check_ground()
 	_check_far()
 	_check_two()
 	_check_full()
+	_check_by_day()
+	_check_emptied()
 	_check_saved()
 	_check_shown()
+	_check_heard()
 	await _check_said()
 	return failures
 
@@ -189,6 +193,18 @@ func _check_sink_back() -> void:
 	post.rest = 2
 	_step(5)
 	check(post.rest == 0 and _up() == ([h] as Array[HereticSim]), "somebody about: he stays")
+	_a.damage_ash_shrine(_i, 0)
+	_a.watch.struck(_a, _i)
+	check(_heard.size() == 1 and post.waiting.is_empty(), "and while he is up it does not cry, however long it is")
+	_p.teleport(_a.data.altar_center_px())
+	h.has_target = true
+	check(not ShrineWatch._left(post, [_p] as Array[Player], _s), "nor does he sink back while he is after somebody")
+	h.has_target = false
+	check(ShrineWatch._left(post, [_p] as Array[Player], _s), "he is after nobody")
+	var was: Vector2 = h.pos
+	h.pos = _p.sim_position + Vector2(40, 0)
+	check(not ShrineWatch._left(post, [_p] as Array[Player], _s), "or while somebody is by him, wherever that is")
+	h.pos = was
 	_p.teleport(_a.data.altar_center_px())
 	check(_p.sim_position.distance_to(_s.centre_px()) > Config.WATCH_LEFT_PX, "off")
 	post.rest = 50
@@ -239,6 +255,25 @@ func _check_no_ground() -> void:
 	check(_a.heretics.is_empty() and _a.watch.posts[_i].waiting.is_empty(), "all purified round it: nobody can rise")
 
 
+## Where one rises: on what is still corrupted, near who is there but not at his feet, nor on another.
+func _check_ground() -> void:
+	_set_up(false, 1.5 * Config.TILE)
+	var all: Array[Player] = [_p]
+	var c: Vector2i = ShrineWatch.ground(_a, all, _s, _p)
+	if not check(c != Walls.NO_CELL, "there is some"):
+		return
+	var first: Vector2 = Arena.spawn_feet(c)
+	check(first.distance_to(_p.sim_position) >= Config.WATCH_OFF_PX, "off who stands by the shrine (%.0f px)" % first.distance_to(_p.sim_position))
+	var h: HereticSim = _a.spawn_heretic(first, HereticSim.KNIFE)
+	var next: Vector2 = Arena.spawn_feet(ShrineWatch.ground(_a, all, _s, _p))
+	check(next.distance_to(first) >= 1.5 * Config.TILE, "the next elsewhere (%.0f px)" % next.distance_to(first))
+	_fell(h)
+	check_eq(ShrineWatch.ground(_a, all, _s, _p), c, "a dead one is in nobody's way")
+	_p.teleport(_ground_at(10.0 * Config.TILE))
+	var near: Vector2 = Arena.spawn_feet(ShrineWatch.ground(_a, all, _s, _p))
+	check(near.distance_to(_p.sim_position) < _s.centre_px().distance_to(_p.sim_position), "on his side of it")
+
+
 ## Who strikes it from afar has them at him; who has gone is not followed.
 func _check_far() -> void:
 	_set_up(false, 12.0 * Config.TILE)
@@ -284,6 +319,35 @@ func _check_full() -> void:
 	check_eq(_a.alive_heretics(), _a.cap(), "and are not counted")
 
 
+## The night's extra ones leave by day; a keeper is none of them, though he stands farthest off.
+func _check_by_day() -> void:
+	_set_up()
+	_a.day = DayClock.new()
+	_a.day.pin("day")
+	_a.damage_ash_shrine(_i, 1)
+	_step(Config.WATCH_FIRST_TICKS)
+	var keeper: HereticSim = _up()[0]
+	keeper.has_target = false
+	keeper.state = HereticSim.State.IDLE
+	var size: Vector2 = Vector2(_a.data.size) * Config.TILE
+	_p.sim_position = Vector2(100.0 if _s.centre_px().x > size.x / 2.0 else size.x - 100.0, 100.0 if _s.centre_px().y > size.y / 2.0 else size.y - 100.0)
+	var toward: Vector2 = keeper.pos.move_toward(_p.sim_position, 4.0 * Config.TILE)
+	for i: int in _a.cap() + 2:
+		_a.spawn_heretic(toward, HereticSim.KNIFE)
+	_a.leave_by_day([_p] as Array[Player])
+	check(_a.heretics.has(keeper) and _a.alive_heretics() == _a.cap(), "two of the land leave, he does not (%d left)" % _a.alive_heretics())
+
+
+## Everybody left the surface: who has not risen yet does not, who has stands where he is.
+func _check_emptied() -> void:
+	_set_up(true)
+	_a.damage_ash_shrine(_i, 1)
+	_step(Config.WATCH_FIRST_TICKS)
+	_a.on_emptied()
+	_step(3 * Config.WATCH_GAP_TICKS)
+	check_eq(_up().size(), 1, "back again he finds the one")
+
+
 func _check_saved() -> void:
 	_set_up()
 	_a.spawn_heretic(_s.centre_px() + Vector2(0, 200), HereticSim.KNIFE)
@@ -314,6 +378,23 @@ func _check_shown() -> void:
 	_step(Config.WATCH_FIRST_TICKS)
 	for i: int in _a.spread.standing_shrines():
 		check_eq(ShrineWard.keepers(_a, _a.spread.sources[i].rect.position), 1 if i == _i else 0, "shrine %d" % i)
+
+
+## A blow on a kept shrine sounds as one on a shield.
+func _check_heard() -> void:
+	_set_up()
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true
+	var ears: SfxEars = SfxEars.new()
+	ears._hear_shrines(_a, false)
+	_a.damage_ash_shrine(_i, 1)
+	ears._hear_shrines(_a, true)
+	check(sfx.played.has(&"shrine_hit") and not sfx.played.has(&"shield_hit"), "nobody keeps it: stone (%s)" % [sfx.played])
+	_step(Config.WATCH_FIRST_TICKS)
+	sfx.played.clear()
+	_a.damage_ash_shrine(_i, 2)
+	ears._hear_shrines(_a, true)
+	check(sfx.played.has(&"shield_hit") and not sfx.played.has(&"shrine_hit"), "kept: a shield (%s)" % [sfx.played])
 
 
 func _check_said() -> void:
