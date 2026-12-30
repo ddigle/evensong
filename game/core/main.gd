@@ -6807,10 +6807,13 @@ func chest_suit() -> void:
 		hud.quiet_wear(true)
 		_suit_off = {}
 		_suit_on = {}
+		_suit_hold = -1
 		for place: int in Suit.places():
 			if places & (1 << place):
-				_suit_off[place] = _copy_of(Suit.worn(player.inventory, player.class_id(), place))
 				_suit_on[place] = _copy_of(panel.chest.slots[panel.suit.slots[place]])
+				if place == Suit.WEAPON:
+					_suit_hold = Suit.weapon_slot(player.inventory, player.class_id(), _suit_on[place])
+				_suit_off[place] = _copy_of(_suit_worn(place))
 		panel.suit_asked = panel.suit_pieces().duplicate()
 		print("EVENSONG_CHEST suit request places=%02x" % places)
 		return
@@ -6826,6 +6829,14 @@ func chest_suit() -> void:
 var _suit_asked: NetProtocol.InputFrame = null
 var _suit_off: Dictionary[int, ItemStack] = {}
 var _suit_on: Dictionary[int, ItemStack] = {}
+var _suit_hold: int = -1  # the slot of the bag with the weapon to be changed (-1: he has none)
+
+
+## What he has on at `place`: of the weapons in his bag the one the request is about.
+func _suit_worn(place: int) -> ItemStack:
+	if place == Suit.WEAPON and _suit_hold >= 0:
+		return player.inventory.stack_at(_suit_hold)
+	return Suit.worn(player.inventory, player.class_id(), place)
 
 
 static func _copy_of(s: ItemStack) -> ItemStack:
@@ -6848,7 +6859,7 @@ func _await_suit() -> void:
 		if Storage.same_stack(_suit_on[place], _suit_off[place]):
 			continue
 		alike = false
-		var now: ItemStack = Suit.worn(player.inventory, player.class_id(), place)
+		var now: ItemStack = _suit_worn(place)
 		var was: StringName = _suit_off[place].id if _suit_off[place] != null else &""
 		if Storage.same_stack(now, _suit_on[place]) or (now.id if now != null else &"") != was:  # the second: another such piece lay there by then
 			off[place] = was
