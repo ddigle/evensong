@@ -35,6 +35,7 @@ func run() -> Array[String]:
 	await _check_pair()
 	await _check_collection_carry()
 	await _check_choice_kept()
+	await _check_choice_door()
 	await _check_foes_carried()
 	await _check_character_kept()
 	await _check_hat_given()
@@ -77,6 +78,11 @@ func _quit(main: Main) -> void:
 static func _step(main: Main, n: int) -> void:
 	for i: int in n:
 		main._physics_process(TICK)
+
+
+## Whether `text` is said, or waits to be (Hud.note_later).
+static func _told(main: Main, text: String) -> bool:
+	return main.hud.noting(text) or main.hud._kept_back.any(func(n: Array) -> bool: return n[0] == text)
 
 
 func _world_file(name: String) -> String:
@@ -778,9 +784,81 @@ func _check_collection_carry() -> void:
 	check(fresh.ok() and fresh.maps[Config.MAP_SURFACE].collection.count() == 1, "the world file holds that one entry")
 
 
-## format-29: the skill a class chose for key 3 is the world's (its collection's cell, Main.keep_choice), and it plays only in a run with
-## --test-choice. Chosen, saved and opened again with the flag it is in the slot; opened without the flag the slot is empty, key 3 locked,
-## nothing can be chosen and the cell stays in the file as it was. Each class of a world has its own; none chosen is 0 in the file; what the
+## ● R113 (docs/design/spine.md 3): alone, three rows of his class's page put the first choice skill on key 3, five let him choose the second, and each is
+## told of once in a world's life. In a session the page opens nothing.
+func _check_choice_door() -> void:
+	var paladin: int = Config.CLASSES.find("paladin")
+	var first: String = NamesKo.choice_opened(Skills.BULWARK)
+	var second: String = NamesKo.choice_more(Skills.JUDGEMENT)
+	var a: Main = await _open(["--world=door", "--character=pal", "--class=paladin"])
+	var col: Collection = a.world_collection()
+	var rows: PackedInt32Array = Collection.page_rows("paladin")
+	var home: Vector2 = a.player.sim_position
+	for n: int in 5:
+		if n == 4:
+			a.player.teleport(home + Vector2(0.0, 40.0 * Config.TILE))
+		a.hud._note_texts.clear()  # read: which of four makes room for a fifth goes by the clock (Hud._note_to_drop)
+		a.hud._note_until.clear()
+		col.register(Collection.id_at(rows[n]))
+		_step(a, 1)
+		check_eq([a.player.skills.door, a.player.skills.choice, col.chosen_at(paladin)], [int(n >= 2) + int(n >= 4), Skills.BULWARK if n >= 2 else &"", int(n >= 2)],
+			"%d rows: how many are open, what is on key 3, what the world keeps" % (n + 1))
+		check(a.hud.noting(first) == (n == 2) and not a.hud.noting(second), "%d rows: the first told of, once" % (n + 1))
+		if n == 3:
+			a.toggle_collection()
+			check_eq([a.hud.choice.waits(0), a.hud.choice.waits(1), a.hud.choice.next()], [0, 1, Skills.JUDGEMENT], "the second is one row off")
+			a.choose_skill(Skills.JUDGEMENT)
+			check_eq([Skills.choose_refusal(a.player, Skills.JUDGEMENT, true), a.player.skills.choice], [Skills.WHY_SHUT, Skills.BULWARK], "and may not be chosen yet")
+			a.close_collection()
+	_step(a, Config.COLLECTION_LOOK_TICKS)
+	check(not a.arenas[Config.MAP_SURFACE].in_light(a.player.sim_position) and not _told(a, second), "out of the altar's light the second is not told of yet")
+	a.player.teleport(home)
+	_step(a, Config.COLLECTION_LOOK_TICKS)
+	check(not a.hud.noting(second) and _told(a, second), "in it, where he can choose it, it is, once the rest has been read")
+	a.hud._note_texts.clear()
+	a.hud._note_until.clear()
+	_step(a, 1)
+	check(a.hud.noting(second), "that is now")
+	a.toggle_collection()
+	a.choose_skill(Skills.JUDGEMENT)
+	a.close_collection()
+	check_eq([a.player.skills.choice, col.chosen_at(paladin)], [Skills.JUDGEMENT, 2], "five rows: he takes the second")
+	check(a.travel(Config.MAP_DUNGEON), "setup: down the stairs")
+	_step(a, Config.COLLECTION_LOOK_TICKS)
+	check_eq([Skills.slot_skill(a.player, Skills.Slot.CHOICE), a.player.skills.door, Skills.refusal(a.player, Skills.Slot.CHOICE)], [Skills.JUDGEMENT, 2, ""], "key 3 has it in the dungeon")
+	a.player.vitals.life = Vitals.Life.DEAD
+	a._on_respawn_due(a.player)
+	_step(a, Config.COLLECTION_LOOK_TICKS)
+	check_eq([a.current_map, a.player.vitals.life, Skills.slot_skill(a.player, Skills.Slot.CHOICE), a.player.skills.door], [Config.MAP_SURFACE, Vitals.Life.ALIVE, Skills.JUDGEMENT, 2],
+		"and when he is back from the dead")
+	_quit(a)
+	var b: Main = await _open(["--world=door", "--character=pal"])
+	_step(b, 1 + Config.COLLECTION_LOOK_TICKS)
+	check_eq([b.player.skills.choice, _told(b, first), _told(b, second)], [Skills.JUDGEMENT, false, false], "opened again: what he chose, and nothing told twice")
+	# a session: the page opens nothing, and whoever goes on alone from one plays on as its room was
+	b.net.role = NetSession.Role.HOST
+	b.player.skills.door = -1
+	b._look_door()
+	check(b.player.skills.door == -1 and not b.choice_plays(), "in a room without the flag there is no door")
+	b.net.role = NetSession.Role.OFFLINE
+	b._was_room = true
+	b._look_door()
+	check(b.player.skills.door == -1 and not b.choice_plays(), "nor alone after it")
+	b._was_room = false
+	# a world from before the door: its page is full, nothing chosen
+	b.world_collection().choose(paladin, 0)
+	_quit(b)
+	for again: bool in [false, true] as Array[bool]:
+		var c: Main = await _open(["--world=door", "--character=pal"])
+		_step(c, 1 + Config.COLLECTION_LOOK_TICKS)
+		check_eq([c.player.skills.choice, c.world_collection().chosen_at(paladin), _told(c, first), _told(c, second)],
+			[Skills.BULWARK, 1, not again, not again], "an old world with five rows, opened%s" % (" again" if again else ""))
+		_quit(c)
+
+
+## format-29: the skill a class chose for key 3 is the world's (its collection's cell, Main.keep_choice), and where the class's page has opened none
+## (_check_choice_door) it plays only in a run with --test-choice. Chosen, saved and opened again with the flag it is in the slot; opened without the
+## flag the slot is empty, key 3 locked, nothing can be chosen and the cell stays in the file as it was. Each class of a world has its own; none chosen is 0 in the file; what the
 ## flag puts in by itself is in the slot only and the world's bytes stay what they were; a cell whose number the class has not opens as
 ## none, with the file's note; in a session nothing is filled or kept.
 func _check_choice_kept() -> void:
@@ -816,15 +894,18 @@ func _check_choice_kept() -> void:
 	check(kept.ok() and kept.fitted.is_empty() and kept.maps[Config.MAP_SURFACE].collection.chosen_at(paladin) == 2
 		and kept.maps[Config.MAP_SURFACE].collection.chosen().count(0) == Collection.CLASSES - 1, "quitting wrote it: the paladin's cell 2, every other 0")
 	var cells: PackedByteArray = kept.maps[Config.MAP_SURFACE].collection.chosen()
-	# Opened again without the flag: the choice skills are not in this run. The slot is empty all the while, key 3 locked, the panel has no
-	# choice, nothing can be chosen, and the world's cell goes through the play, a save and the quit as the file had it.
+	# Opened again without the flag: his page has opened none. The slot is empty all the while, key 3 locked, the panel shows both shut,
+	# nothing can be chosen, and the world's cell goes through the play, a save and the quit as the file had it.
 	var b: Main = await _open(["--world=chosen", "--character=pal"])
+	_step(b, 1)
 	var slots: Array = [b.player.skills.choice]
 	check_eq([b.choice_on, b.player.skills.choice, Skills.slot_skill(b.player, Skills.Slot.CHOICE), Skills.refusal(b.player, Skills.Slot.CHOICE)],
-		[false, &"", &"", Skills.WHY_LOCKED], "opened again without --test-choice: nothing in the slot, key 3 locked")
+		[false, &"", &"", Skills.WHY_SHUT], "opened again without --test-choice: nothing in the slot, key 3 locked")
 	check_eq(b.world_collection().chosen(), cells, "the world still has the paladin's judgement")
 	b.toggle_collection()
-	check(b.hud.collection.is_open() and not b.hud.choice.visible, "the collection opens without the choice panel")
+	check_eq([b.hud.choice.visible, b.hud.choice.waits(0), b.hud.choice.waits(1)], [true, 3, 5], "the panel says how far his page is")
+	b.choose_skill(Skills.BULWARK)
+	check_eq(b.player.skills.choice, &"", "a click on a shut one changes nothing")
 	b.close_collection()
 	revision = b.world_collection().revision
 	for id: StringName in [Skills.BULWARK, Skills.JUDGEMENT, &""]:
