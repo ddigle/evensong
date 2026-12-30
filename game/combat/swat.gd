@@ -3,6 +3,14 @@ extends RefCounted
 ## A plain swing knocks a crossbow's bolt or a root's spit out of the air: what is in its arc as it lands, or comes into it in the `ticks` after, falls there
 ## and hurts nobody. Not the leader's bolts, no flask, and nothing for whoever shoots (● R61: a boss's blows are its own). The arena holds one (Arena.swat).
 
+## PROVISIONAL (○ docs/design/combat.md; bots, 12-31): how far a bolt has flown before a swing takes it.
+const FLOWN_PX: float = 24.0
+## PROVISIONAL (the same): how long after a swing has landed it still takes what comes into its arc: a sword's then has about 13 ticks for a bolt that
+## flies at who swings it.
+const TICKS: int = 6
+## Off to the side it goes, from the way back (radians), one this way and the next the other.
+const ASIDE: float = 0.9
+
 
 class Swing:
 	extends RefCounted
@@ -14,7 +22,7 @@ class Swing:
 
 
 ## How long after it lands a swing still takes what comes (-1: no swing takes anything).
-var ticks: int = -1
+var ticks: int = -1  # Main.ensure_combat; a session's has none yet
 var _swings: Array[Swing] = []
 
 
@@ -39,11 +47,16 @@ func step() -> void:
 			_swings.remove_at(i)
 
 
-## Whose swing takes what flies at `at` (a shot's place on the ground); null: nobody's.
-func takes(data: WorldData, at: Vector2) -> Player:
+## Whose swing takes `b`, where it is now; null: nobody's. Not one that has only just been let go (FLOWN_PX): whoever stands before a crossbow and strikes
+## at him would take most of what he shoots without a thought.
+func takes(data: WorldData, b: BossFight.Bolt) -> Player:
+	if _swings.is_empty() or b.pos.distance_squared_to(b.origin) < FLOWN_PX * FLOWN_PX:
+		return null
+	var at: Vector2 = b.pos
 	for s: Swing in _swings:
 		if is_instance_valid(s.p) and s.p.vitals.alive():
 			var from: Vector2 = Combat.body_point(s.p.sim_position)
 			if Combat.in_arc(from, s.dir, at, s.reach, s.arc_deg) and Combat.line_clear(data, from, at):
+				b.knocked = from.direction_to(at).rotated(ASIDE if b.id % 2 == 0 else -ASIDE)
 				return s.p
 	return null

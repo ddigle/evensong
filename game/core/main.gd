@@ -2035,6 +2035,7 @@ func ensure_combat(id: int) -> bool:
 	if a.hauler != null:
 		Hauler.ways(w.data.world_seed, w.data.size)  # while the world opens: 70 ms, up to 100, on the wide one
 	a.third.on = true
+	a.swat.ticks = Swat.TICKS
 	a.road_on = true
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)

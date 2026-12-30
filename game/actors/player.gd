@@ -1117,6 +1117,13 @@ func near_miss() -> bool:
 	return true
 
 
+## His swing knocked a bolt out of the air at `at` (Swat): what it looks and sounds like.
+func show_swat(at: Vector2) -> void:
+	if is_visible_in_tree():
+		Sfx.play(&"swat", at)
+	Feel.swatted(self, at)
+
+
 ## What it looks and sounds like (a session's client: at the host's word).
 func show_near_miss() -> void:
 	if is_visible_in_tree():  # the host of a guest on another map hears nothing from there

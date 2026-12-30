@@ -113,6 +113,8 @@ class Bolt:
 	var done: bool = false
 	## "", "wall", "player", "spent", "quiet" (the fight ended or reset).
 	var stopped_by: String = ""
+	## Which way it goes that a swing knocked out of the air (Swat; "struck").
+	var knocked: Vector2 = Vector2.ZERO
 	## Players it passed while they dodged (node instance ids: a dash through it).
 	var dodged: Dictionary[int, bool] = {}
 	## M12c: the tick it was let go, where from and its direction's angle (a late client gets it as a let-go event).
