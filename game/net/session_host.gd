@@ -1507,14 +1507,16 @@ func _select_waits() -> bool:
 	return false
 
 
-## F on the tomb, shut (Main._press_tomb offline).
+## F on the tomb, shut, or empty once its guest's own screen has asked him (Main._press_tomb offline).
 func _press_tomb(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var a: Arena = arenas.get(m.map_id, null)
 	if a == null or a.tomb == null or not WorldItems.in_pick_reach(m.player.sim_position, frame.cell):
 		_refuse_op(m, frame, WorldItems.WHY_REACH)
 		return
-	for e: EditLog.WorldEdit in a.tomb.press(a, m.player):
+	var spent: bool = Tomb.spent_at(a.data, a.tomb.rect.position)
+	for e: EditLog.WorldEdit in a.tomb.renew(a, m.player) if spent else a.tomb.press(a, m.player):
 		apply_world_edit(e, m.map_id)
+	m.inventory_dirty = m.inventory_dirty or spent
 	_changed = true
 	m.count_done("tomb")
 
@@ -1540,10 +1542,13 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var o: WorldItems.Outcome = null
 	match frame.op:
 		NetProtocol.Op.PICKUP:
-			if Tomb.sealed_at(p.data, frame.cell):
+			if Tomb.sealed_at(p.data, frame.cell) or Tomb.spent_at(p.data, frame.cell):
 				_press_tomb(m, frame)
 				return
+			var fell: bool = m.map_id == Config.MAP_SURFACE and star.lies(p.data, day.ticks) == frame.cell
 			o = WorldItems.pickup(p.data, p.sim_position, m.class_id, p.inventory, frame.cell)
+			if fell and star.took(p.data, o):
+				Collection.deed(p, &"star")
 		NetProtocol.Op.DROP:
 			# R83 (together-8): the G key, anyone's (R81 keeps the drops and the edit log bounded, so a client's loop of drops no longer grows them)
 			var slot: int = frame.slot if frame.slot >= 0 else p.inventory.selected
@@ -1718,7 +1723,7 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 ## aimed at an altar tile (Main.pick_up's rule: that F is the altar's).
 static func wants_channel(p: Player, c: Vector2i) -> bool:
 	return p.data != null and p.purify_on and not p.carrying_altar and p.channel_tick == 0 and p.vitals.alive() \
-		and not AltarMove.is_altar_cell(p.data, c) and not Tomb.sealed_at(p.data, c) \
+		and not AltarMove.is_altar_cell(p.data, c) and not Tomb.sealed_at(p.data, c) and not Tomb.spent_at(p.data, c) \
 		and WorldItems.pickup_check(p.data, p.sim_position, c) in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] \
 		and Purify.channel_refusal(p.data, p.class_id(), p.sim_position).is_empty()
 
@@ -2779,6 +2784,7 @@ func _purified(m: NetMember, r: Purify.Result, what: String, cell: Vector2i) -> 
 		w.purify_view.flash(r.cells)
 	purified += r.cells.size()
 	Collection.deed(m.player, &"purify", r.cells.size())
+	Collection.deed(m.player, &"cleanse")
 	var spawn_tiles: int = -1
 	var pools: int = 0
 	var a: Arena = arenas.get(m.map_id, null)

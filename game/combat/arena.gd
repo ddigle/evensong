@@ -1792,6 +1792,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 		h.state = HereticSim.State.DEAD
 		h.state_ticks = 0
 		h.walking = false
+		_fell_poisoned(h)
 		_end_poison(h)  # M6-fix: a heretic killed while poisoned is no longer poisoned
 		h.end_skill_effects()  # M9b
 		h.killer = by
@@ -1843,6 +1844,12 @@ func _tick_poison(h: HereticSim) -> void:
 		_end_poison(h)
 
 
+## `h` fell with poison in it: its thrower's deed, whoever struck last.
+static func _fell_poisoned(h: HereticSim) -> void:
+	if h.poison_ticks > 0:
+		Collection.deed_by(h.poison_by, &"venom", 1, h)
+
+
 static func _end_poison(h: HereticSim) -> void:
 	h.poison_ticks = 0
 	h.poison_damage = 0
@@ -1874,6 +1881,7 @@ func _poison_damage(h: HereticSim, amount: int) -> void:
 		h.killer = h.poison_by
 		count("killed")
 		count("poison_kills")
+		_fell_poisoned(h)
 		_on_killed(h)  # 2-3
 
 
@@ -4110,6 +4118,7 @@ func _clear_pools(gone: Callable, owner: int) -> int:
 		_sync_pools()
 		count("pools_cleansed", n)
 		_did(owner, FightRecord.Did.POOLS, n)
+		Collection.deed_by(owner, &"douse", n)
 	return n
 
 
@@ -4125,6 +4134,7 @@ func dig_roots(p: Player, item: StringName, target: Vector2i) -> int:
 				or not Combat.line_clear(data, Combat.body_point(p.sim_position), Combat.body_point(h.pos)):
 			continue
 		add_burst(BurstKind.ROOT_DUG, h.pos, float(Config.TILE), 0, p.get_instance_id())
+		Collection.deed(p, &"root", 1, h)
 		hit_heretic(h, h.num_i("dig_damage"), p.get_instance_id())
 		n += 1
 	count("roots_dug", n)
@@ -4135,6 +4145,8 @@ func dig_roots(p: Player, item: StringName, target: Vector2i) -> int:
 func _on_killed(h: HereticSim) -> void:
 	for by: int in h.met:
 		Collection.deed_by(by, &"elite", 1, h)
+	if h.elite and Collection.of(data) != null:
+		Collection.of(data).did("", &"elite_down")
 	_drop_elite_reward(h)
 	if h.trick and h.kind == HereticSim.HOUND:
 		for o: HereticSim in heretics:
@@ -4431,6 +4443,7 @@ func douse_fires(at: Vector2, radius: float, owner: int = 0) -> int:
 			left.append(fire)
 	fires = left
 	count("fires_doused", n)
+	Collection.deed_by(owner, &"douse", n)
 	return n
 
 

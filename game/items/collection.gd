@@ -169,14 +169,15 @@ func note_capture(kind: StringName) -> void:
 	did(Config.HUNTER_CLASS, &"capture")
 
 
-## A player of `class_id` did `what` (a "deed" row's), `n` times. `foe` (an instance id, 0: none): each counts once for a row.
-func did(class_id: String, what: StringName, n: int = 1, foe: int = 0) -> void:
+## A player of `class_id` ("": nobody in particular) did `what` (a "deed" row's: of his class's page or everybody's), `n` times. `foe` (an instance id, 0: none): each counts once for a row.
+## `map`: where; a row of one map (`at`) counts only there.
+func did(class_id: String, what: StringName, n: int = 1, foe: int = 0, map: int = -1) -> void:
 	if not counts_here or n <= 0:
 		return
 	for i: int in all_rows():
 		var row: Dictionary = row_at(i)
 		var id: StringName = row["id"]
-		if row["how"] != "deed" or row["page"] != class_id or row["what"] != what or has(id):
+		if row["how"] != "deed" or row["page"] not in [class_id, ""] or row["what"] != what or row.get("at", map) != map or has(id):
 			continue
 		if foe != 0:
 			var met: Dictionary = _met.get_or_add(i, {})
@@ -190,11 +191,17 @@ func did(class_id: String, what: StringName, n: int = 1, foe: int = 0) -> void:
 			register(id)
 
 
+## Whether what row `row` asks for lies where nobody can go yet, with the altar at tier `altar`.
+static func shut(row: Dictionary, altar: int) -> bool:
+	var tier: int = row["tier"]
+	return row.has("at") and altar < tier - 1
+
+
 ## `did`, by player `p` in the world he is in (null, or no collection there: nothing).
 static func deed(p: Player, what: StringName, n: int = 1, foe: Object = null) -> void:
 	var c: Collection = of(p.data) if p != null else null
 	if c != null:
-		c.did(p.class_id(), what, n, foe.get_instance_id() if foe != null else 0)
+		c.did(p.class_id(), what, n, foe.get_instance_id() if foe != null else 0, p.data.map_id)
 
 
 ## `foe` counts as another one from here on: a boss called back (BossFight.call_back).
@@ -209,17 +216,42 @@ static func deed_by(by: int, what: StringName, n: int = 1, foe: Object = null) -
 
 
 ## The rows of what a world runs out of (`left`): with none left in the maps one can go to (`maps`; null: not made yet, so nobody knows) they are
-## full, whatever was counted. So a world where all of it was done before there was such a row is not without it for ever.
+## full, whatever was counted. So a world where all of it was done before there was such a row is not without it for ever. And those the world itself
+## tells of (`there`) have what it tells.
 func settle(maps: Array[WorldData]) -> void:
 	if not counts_here:
 		return
 	for i: int in total():
 		var row: Dictionary = row_at(i)
-		if not row.has("left") or has(id_at(i)):
+		if has(id_at(i)):
+			continue
+		if row.has("there"):
+			var deed_done: StringName = row["what"]
+			var seen: int = _there(deed_done, maps)
+			if seen >= _need(i):
+				_enter(id_at(i))
+			elif seen > _counts[i]:
+				put_count(i, seen)
+		if not row.has("left"):
 			continue
 		var what: StringName = row["left"]
 		if none_left(what, maps):
 			register(id_at(i))
+
+
+## How much of `what` the world shows was done, whenever and by whomever: heretics' altars and shrines in ruins, favours the villagers had.
+static func _there(what: StringName, maps: Array[WorldData]) -> int:
+	var n: int = 0
+	for d: WorldData in maps:
+		if d == null:
+			continue
+		if what == &"shrine":
+			n += d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_SHRINE_BROKEN)
+			n += d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+		if what == &"favour" and d.map_id == Config.MAP_SURFACE and d.progress != null:
+			for id: StringName in d.progress.tales:
+				n += d.progress.tales[id]
+	return n
 
 
 static func none_left(what: StringName, maps: Array[WorldData]) -> bool:

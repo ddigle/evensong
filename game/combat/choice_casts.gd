@@ -497,6 +497,7 @@ func _on_heretic(c: Cast, at: Vector2, h: HereticSim) -> void:
 	if digs:
 		a.add_burst(Arena.BurstKind.ROOT_DUG, h.pos, float(Config.TILE), 0, c.owner_id)
 		a.count("roots_dug")
+		Collection.deed_by(c.owner_id, &"root", 1, h)
 	var leaves: bool = h.state == HereticSim.State.RETURN  # the taunt's rule: one that walks home does not turn
 	a.hit_heretic(h, maxi(h.num_i("dig_damage"), c.damage) if digs else c.damage, c.owner_id)
 	if not h.alive():

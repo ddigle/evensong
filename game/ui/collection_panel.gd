@@ -8,7 +8,7 @@ extends Node2D
 ##     side, each with the class's weapon, or with the move keys past the first or the last cell.
 ##   - Header: its name, the page's, entries registered / all of the page's, a gold underline.
 ##   - One cell per row of the page (Config.COLLECTION_ENTRIES): what its `pic` names (an item's or a skill's icon), else the creature (CreatureView.icon: its east standing picture,
-##     cropped to what is drawn; M11 creature art made the cell CELL 40 px, from 30, so the silver stag's 37 x 36 fits) or the item (ItemIcons) once registered,
+##     cropped to what is drawn), the first picture of a sheet (`img`) or the item (ItemIcons) once registered,
 ##     its dark silhouette until then (a "deed" entry's picture, darker), and a corner dot for its unit (생물 copper, 자원 ivory, 업적 gold). One that takes several
 ##     has a pip for each, or (more than PIPS_MAX) a bar.
 ##   - 2-3: the selected entry (the mouse over it, or the move keys) has a gold frame; what it is, how it is registered and how far it is is
@@ -19,9 +19,10 @@ extends Node2D
 
 const PAD: int = 4
 const HEADER: int = 16
-const COLUMNS: int = 4
-## IMPL (M11 creature art, from 30): a cell holds the largest creature picture (the silver stag's east standing one, 37 x 36) inside its frame.
-const CELL: int = 40
+const COLUMNS: int = 5
+## IMPL: five across, so that everybody's ten take two rows and the choice's panel has its place under this one (ChoicePanel.rect_for), and a cell that holds
+## the largest picture (the silver stag's east standing one, 22 x 31) inside its frame, so that the panel stays clear of the player.
+const CELL: int = 36
 const CELL_GAP: int = 2
 const BENEFIT_GAP: int = 3
 const BENEFIT_H: int = 18
@@ -58,6 +59,8 @@ var collection: Collection
 ## The page it shows ("": everybody's) and whose it opened for.
 var page: String = ""
 var mine: String = ""
+## The altar's tier as it was opened.
+var altar: int = 0
 ## 2-3: the entry of the page the card tells of.
 var selected: int = 0
 var _seen: int = -1
@@ -72,8 +75,9 @@ func is_open() -> bool:
 	return visible
 
 
-func open_for(c: Collection, class_id: String = "") -> void:
+func open_for(c: Collection, class_id: String = "", altar_tier: int = Config.ALTAR_TIER_MAX) -> void:
 	collection = c
+	altar = altar_tier
 	mine = class_id
 	turn_to(mine if pages().has(mine) else "")
 	_seen = c.revision
@@ -155,10 +159,15 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
-## The picture of an entry's row: the icon its `pic` names, the creature's east standing picture (cropped) or the item's icon.
+## The picture of an entry's row: the first of the sheet `img`, the icon its `pic` names, the creature's east standing picture (cropped) or the item's icon.
 static func picture_of(row: Dictionary) -> Image:
 	var what: StringName = row["what"]
 	var how: String = row["how"]
+	if row.has("img"):
+		var path: String = row["img"]
+		var sheet: Image = LightGen.to_rgba8((load(path) as Texture2D).get_image())
+		var first: Image = sheet.get_region(Rect2i(0, 0, 32, 32))
+		return first.get_region(first.get_used_rect())
 	if row.has("pic"):
 		var pic: StringName = row["pic"]
 		return LightGen.to_rgba8((ItemIcons.texture_for(pic) if ItemDB.has(pic) else SkillIcons.texture_for(pic)).get_image())
@@ -309,9 +318,14 @@ func _cell(i: int, row: Dictionary, view: Vector2i) -> void:
 	var done: bool = collection.has(id)
 	draw_rect(Rect2(r), Hud.FILL if done else CELL_DARK)
 	_frame(r, Hud.SELECT_INNER if done else Hud.FRAME_DARK)
-	var plain: bool = done or row["how"] in ["deed", "kills"]
+	var shut: bool = not done and Collection.shut(row, altar)
+	var plain: bool = done or row["how"] in ["deed", "kills"] and not row.has("img") and not shut
 	var tex: ImageTexture = picture_texture(row) if plain else shadow_texture(row)
 	draw_texture(tex, Vector2(picture_at(i, Vector2i(tex.get_size()), view)), Color.WHITE if done or not plain else NOT_YET)
+	if i == selected:
+		_frame(r.grow(1), Hud.SELECT)
+	if shut:
+		return
 	var unit: String = row["unit"]
 	draw_rect(Rect2(Vector2(r.position + Vector2i(2, 2)), Vector2(DOT, DOT)), UNIT_COLOURS[unit])
 	var need: int = row["count"]
@@ -323,8 +337,6 @@ func _cell(i: int, row: Dictionary, view: Vector2i) -> void:
 	elif need > 1:
 		for k: int in need:
 			draw_rect(Rect2(pip_rect(i, k, need, view)), Hud.SELECT if k < have else Hud.FRAME)
-	if i == selected:
-		_frame(r.grow(1), Hud.SELECT)
 
 
 ## "아처 2/5": whose entries benefit `which` counts, and how many of those it needs.

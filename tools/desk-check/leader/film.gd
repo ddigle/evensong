@@ -53,11 +53,11 @@ func _film(f: BossFight, p: Player, attack: int, kind: String) -> void:
 		_keep(f, p)
 		await process_frame
 	for side: String in SIDES:
-		await _stand(f, p, SIDES[side] * FAR[attack], 40)
+		await _stand(f, p, SIDES[side] * _far(attack), 40)
 		await _shot("none%s_%s" % [kind, side], f, p)
 	for swing: bool in [false, true] if attack == BossSim.Attack.CLEAVE else [false]:
 		for side: String in SIDES:
-			await _stand(f, p, SIDES[side] * FAR[attack], 90)
+			await _stand(f, p, SIDES[side] * _far(attack), 90)
 			if swing:
 				p.test_aim = f.sim.pos - p.sim_position
 				Input.action_press(&"use_item")
@@ -70,6 +70,10 @@ func _film(f: BossFight, p: Player, attack: int, kind: String) -> void:
 					_whole(f, p)
 					await physics_frame
 				await _shot("%s%s_%s_%02d" % [kind, "swing" if swing else "", side, tick], f, p)
+
+
+func _far(attack: int) -> float:
+	return FAR[attack]
 
 
 ## How long the warning has been there, by the fight's own count (a picture holds the game up a tick).

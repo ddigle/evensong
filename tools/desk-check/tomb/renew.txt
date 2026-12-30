@@ -1,0 +1,1 @@
+script|renew.gd|--class=paladin --test-room=tomb --test-no-creatures --weather=clear --test-no-spawns

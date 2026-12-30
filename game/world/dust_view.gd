@@ -157,8 +157,11 @@ func _draw_stars() -> void:
 			_draw_star(c, posmod(sense_left / 12 + c.x * 3 + c.y * 5, 4) != 0, ORE_COLORS[ore])
 	for c: Vector2i in buried:
 		if Walls.is_wall(data, c):  # they glow as one, the crystal in its own colour and with longer rays
-			var crystal: bool = Element.CRYSTALS.has(buried[c])
-			_draw_star(c, posmod(sense_left / 24, 2) == 0, Star3D.HUES[buried[c]] if crystal else ORE_COLORS[Walls.ORE_IRON], crystal)
+			_draw_star(c, posmod(sense_left / 24, 2) == 0, buried_colour(c), Element.CRYSTALS.has(buried[c]))
+
+
+func buried_colour(c: Vector2i) -> Color:
+	return Star3D.HUES.get(buried[c], ORE_COLORS[Walls.ORE_IRON])
 
 
 func _draw_star(c: Vector2i, big: bool, colour: Color, rays: bool = false) -> void:

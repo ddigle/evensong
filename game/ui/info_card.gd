@@ -720,10 +720,13 @@ static func of_table(v: VillagerTalk.Visit, p: WorldProgress, inv: Inventory) ->
 	return c
 
 
-## A collection entry (Config.COLLECTION_ENTRIES row): how it is registered, how far it is.
-static func of_entry(row: Dictionary, col: Collection) -> Content:
+## A collection entry (Config.COLLECTION_ENTRIES row): how it is registered, how far it is. One nobody can come at yet, with the altar at tier `altar`: its name.
+static func of_entry(row: Dictionary, col: Collection, altar: int = Config.ALTAR_TIER_MAX) -> Content:
 	var id: StringName = row["id"]
 	var c: Content = Content.new(NamesKo.entry(id))
+	if Collection.shut(row, altar) and not col.has(id):
+		c.line(NamesKo.ENTRY_SHUT, UiText.DIM)
+		return c
 	c.line(NamesKo.entry_how(row))
 	var need: int = row["count"]
 	var unit: String = row["unit"]
