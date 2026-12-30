@@ -152,10 +152,12 @@ const SKILL_TEXT_REFUSED: Color = Color(0.9, 0.5, 0.38)
 ## PROVISIONAL (playtest 12-11, IMPL): px between a skill's card and the line over the skill row.
 const SKILL_CARD_GAP: int = 2
 ## PROVISIONAL (playtest 12-11, night-12): a skill kept from use by its meter (R) or by the weapon in hand (2) shows its icon at SKILL_DIM_ALPHA
-## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS, and so
-## has any other whose cooldown ends (docs/design/combat.md).
+## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS. Any
+## other whose cooldown ends has a fainter one, on the slot's own edge and half as long (docs/design/combat.md): there are five of theirs to one of R's.
 const SKILL_DIM_ALPHA: float = 0.4
 const SKILL_READY_FLASH_MS: int = 600
+const SKILL_BACK_FLASH_MS: int = 300
+static var skill_back: Color = Color(SELECT, 0.6)
 ## IMPL: how long the meter shows the run a blow broke (Thief), fading.
 const RUN_BROKE_MS: int = 700
 ## PROVISIONAL (by eye): what a thief's next blade would add to the run, soon after a dash.
@@ -2040,7 +2042,7 @@ func skills_key() -> String:
 		var ready: int = 1 if player.skills.cooldown(slot) <= 0 \
 			and (Skills.can_spend_signature(player) if slot == Skills.Slot.SIGNATURE else not Skills.slot_skill(player, slot).is_empty()) else 0
 		if ready == 1 and _ready_was[slot] == 0:
-			_flash_until[slot] = now + SKILL_READY_FLASH_MS
+			_flash_until[slot] = now + (SKILL_READY_FLASH_MS if slot == Skills.Slot.SIGNATURE else SKILL_BACK_FLASH_MS)
 		elif ready == 0:
 			_flash_until[slot] = 0  # used at once: it is not ready any more
 		_ready_was[slot] = ready
@@ -2269,7 +2271,10 @@ func _draw_skill_row() -> void:
 			canvas.draw_rect(Rect2(veil), SKILL_VEIL)
 			canvas.draw_rect(Rect2(Vector2(veil.position.x, veil.end.y - 1), Vector2(veil.size.x, 1)), SKILL_SWEEP)
 		if Time.get_ticks_msec() < _flash_until[slot]:
-			_frame(r.grow(1), SELECT)  # playtest 12-11: it has come ready
+			if slot == Skills.Slot.SIGNATURE:
+				_frame(r.grow(1), SELECT)  # playtest 12-11: it has come ready
+			else:
+				_frame(r, skill_back)
 		if slot == _skill_waiting:
 			_frame(r, SELECT)  # its key is taken: it goes when the action playing is over
 		_draw_key_small(o, skill_key_small(skill_key_name(slot)))

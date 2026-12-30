@@ -1345,6 +1345,7 @@ func _check_hud_rules() -> void:
 		p.skills.start_cooldown(slot, 0)
 		var lit: String = hud.skills_key()
 		check(not before and hud._flash_until[slot] > Time.get_ticks_msec(), "slot %d: its cooldown over, it flashes" % slot)
+		check((hud._flash_until[slot] - Time.get_ticks_msec() > Hud.SKILL_BACK_FLASH_MS) == (slot == Skills.Slot.SIGNATURE), "slot %d: R's the longest" % slot)
 		hud._flash_until[slot] = 0
 		check(hud.skills_key() != lit and hud._flash_until[slot] == 0, "slot %d: once" % slot)
 		hud._flash_until[slot] = Time.get_ticks_msec() + 9999
