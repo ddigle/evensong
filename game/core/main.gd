@@ -4463,7 +4463,12 @@ static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[Strin
 
 
 ## To the first dungeon's leader (`there`: in his room), with the potions for him; none to be had, or not the money, he goes without (Errand.hint).
+## A herbalist first picks what his mist is made of (Errand.herbs), while he is up where it grows.
 static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
+	if errand != null and errand.up and not there and inv.count_of(Config.HERBALIST_MATERIAL_ITEM) < errand.herbs:
+		errand.ask(&"", true)
+		errand.tells = NamesKo.hint_herbs()
+		return NamesKo.next_herbs(inv.count_of(Config.HERBALIST_MATERIAL_ITEM), errand.herbs)
 	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
 	if errand != null:
 		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
@@ -4482,6 +4487,10 @@ static func weapon_wanted(inv: Inventory, class_id: String) -> StringName:
 ## PROVISIONAL (docs/design/balance.md, the leader against each first gear: three help more than the weapon or the armour): the healing potions to
 ## go to the leader with.
 const LEADER_POTIONS: int = 3
+## PROVISIONAL (the balance session's runs, 2026-12-30, on the leader still to come: a herbalist with iron and three potions won 18 of 60, with three
+## healing herbs besides 29, with six 40): the healing herbs a herbalist goes to him with, one of his mists. Not two: a new world has eight in all
+## (Config.GATHER_ON_GRASS), three to six of them within fifty tiles of the altar.
+const LEADER_HERBS: int = 3
 ## This sitting: whether he was in the leader's room, till when a fall is that fight's (_ticks_run), what he went in without, whether a fall there
 ## is still to be spoken of, and of what it was.
 const LEADER_FALL_TICKS: int = 10 * 60  # PROVISIONAL (not in the docs): pushed out of the room, or run from it
@@ -4506,7 +4515,7 @@ func _watch_leader() -> void:
 	if player.vitals.alive():
 		if f != null and f.room != null and f.room.holds(player.sim_position):
 			if _ticks_run > _leader_until:
-				_leader_lack = lacks(player.inventory)
+				_leader_lack = lacks(player.inventory, herbs_for(player.class_id()))
 			_leader_met = true
 			_leader_until = _ticks_run + LEADER_FALL_TICKS
 		elif _leader_fell and current_map == Config.MAP_SURFACE:
@@ -4521,10 +4530,16 @@ func _watch_leader() -> void:
 
 
 ## What bag `inv` wants the most for the leader: the potions, then armour (&"": it has both).
-static func lacks(inv: Inventory) -> StringName:
+static func lacks(inv: Inventory, herbs: int = 0) -> StringName:
 	if inv.count_of(&"potion_healing") < LEADER_POTIONS:
 		return &"potion_healing"
+	if inv.count_of(Config.HERBALIST_MATERIAL_ITEM) < herbs:
+		return Config.HERBALIST_MATERIAL_ITEM
 	return &"armor_t1" if inv.armor == null else &""
+
+
+static func herbs_for(class_id: String) -> int:
+	return LEADER_HERBS if class_id == Farming.HERB_CLASS else 0
 
 
 ## loop 12-23: the boss's relic lies on the ground, its winner's bag being full.
@@ -4624,6 +4639,9 @@ class Errand:
 	## The leader before the anvil, while its iron is out: he was sent before (`sent`), and is now (`goes`).
 	var sent: bool = false
 	var goes: bool = false
+	## The healing herbs he is to go to the leader with (herbs_for), and what the row says of a thing that is not bought.
+	var herbs: int = 0
+	var tells: String = ""
 
 	func ask(id: StringName, p_others: bool) -> void:
 		wants = id if Shop.offer_of(id) != null else &""
@@ -4687,6 +4705,7 @@ func _errand() -> Errand:
 	var e: Errand = Errand.new()
 	e.up = player.data.map_id == Config.MAP_SURFACE
 	e.sent = _sent_down
+	e.herbs = herbs_for(player.class_id())
 	e.shop = world_shop()  # a guest down there: as it was when he left
 	if e.up:
 		e.way = _way_down()
@@ -4712,7 +4731,7 @@ func _guest() -> bool:
 ## The row under the line for `e`, after the line has asked: the money and what would bring more, or when the stock is back.
 func _errand_hint(e: Errand) -> String:
 	if e.wants.is_empty():
-		return ""
+		return e.tells
 	if e.sold_out():
 		if e.must_wait() and not _guest():
 			var ticks: int = e.shop.back_in(world_collection())
@@ -4724,7 +4743,7 @@ func _errand_hint(e: Errand) -> String:
 			if _ticks_run - _worth_looked >= ERRAND_LOOK_TICKS or _worth_with != e.money:
 				_worth_looked = _ticks_run
 				_worth_with = e.money
-				_worth = Vector3i(sells_for(inv, sale_day()), 0, mini(Shop.pays_for(&"wild_healing"), Shop.still_buys(&"wild_healing", sale_day())))
+				_worth = Vector3i(sells_for(inv, sale_day(), e.herbs if e.wants == &"potion_healing" else 0), 0, mini(Shop.pays_for(&"wild_healing"), Shop.still_buys(&"wild_healing", sale_day())))
 				if range(inv.size()).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == Forest.AXE):
 					_worth.y = mini(Config.TREE_LOGS * Shop.pays_for(&"log"), Shop.still_buys(&"log", sale_day()))
 			e.goods = _worth.x
@@ -5561,8 +5580,8 @@ static func best_to_sell(inv: Inventory, day: WorldProgress = null) -> StringNam
 	return out
 
 
-## What he gives today for all of that together (best_to_sell's things).
-static func sells_for(inv: Inventory, day: WorldProgress = null) -> int:
+## What he gives today for all of that together (best_to_sell's things), but for `herbs` healing herbs he is to keep.
+static func sells_for(inv: Inventory, day: WorldProgress = null, herbs: int = 0) -> int:
 	var lanes: Dictionary[StringName, int] = {}
 	var out: int = 0
 	for i: int in inv.size():
@@ -5571,7 +5590,9 @@ static func sells_for(inv: Inventory, day: WorldProgress = null) -> int:
 			continue
 		var lane: StringName = Shop.lane_of(s.id)
 		var taken: int = lanes.get(lane, 0)
-		var brings: int = mini(Shop.pays_for(s.id) * s.count, maxi(Shop.still_buys(s.id, day) - taken, 0))
+		var kept: int = mini(herbs, s.count) if s.id == Config.HERBALIST_MATERIAL_ITEM else 0
+		herbs -= kept
+		var brings: int = mini(Shop.pays_for(s.id) * (s.count - kept), maxi(Shop.still_buys(s.id, day) - taken, 0))
 		lanes[lane] = taken + brings
 		out += brings
 	return out
