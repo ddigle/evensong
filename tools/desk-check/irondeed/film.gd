@@ -48,6 +48,8 @@ func _go() -> void:
 				there[h.id] = there.get(h.id, 0) + 1
 				if there[h.id] > 90:
 					a.hit_heretic(h, 999, _main.player.get_instance_id())
+	await _wait(4)
+	_quiet()  # his name waits till what came with the deed has been read
 	await _shot("named", 60, _notes)
 	_quiet()
 	_main.hud.set_open(true)

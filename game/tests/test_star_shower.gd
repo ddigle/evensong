@@ -194,6 +194,8 @@ func _check_guest(main: Main) -> void:
 	main._feast_wait = 0
 	main.step_folk()
 	check(main.visit.stars_tonight, "the farmer has a word for it to a guest too")
+	main.step_beasts()
+	check_eq(main.beasts.lead_day, StarShower.night_of(d.world_seed), "and his fox leads, his owl watches")
 	main.shower.forget()
 	var first: String = _says_at(main, StarShower.tick_of(0) - 50)
 	check(main.shower.stars.size() == StarShower.MANY and first.begins_with("별이 쏟아집니다 · "), "the first falls: %s" % first)

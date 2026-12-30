@@ -30,6 +30,9 @@ func run() -> Array[String]:
 	_check_late()
 	_check_drawn_off()
 	_check_end()
+	_check_howl()
+	_check_howl_cut()
+	_check_howl_shelter()
 	_check_held()
 	_check_ambush()
 	_check_tomb()
@@ -87,6 +90,16 @@ func _pack(s: int, wide: bool, far: int = 0, ambushes: bool = false) -> Arena:
 		a.step(ps)
 	_him = ps[0]
 	return a
+
+
+## How near each other the nearest two of the pack are.
+static func _closest(r: Roamers) -> float:
+	var pack: Array[HereticSim] = _all(r)
+	var out: float = INF
+	for i: int in pack.size():
+		for j: int in i:
+			out = minf(out, pack[i].pos.distance_to(pack[j].pos))
+	return out
 
 
 static func _all(r: Roamers) -> Array[HereticSim]:
@@ -178,7 +191,7 @@ func _check_walk(s: int, wide: bool) -> void:
 		for h: HereticSim in [r.lead] + r.others:
 			near = mini(near, from[Aim.feet_cell(h.pos)])
 			inside = inside or a.boss.room.holds(h.pos)
-		var close: float = minf(r.others[0].pos.distance_to(r.others[1].pos), minf(r.lead.pos.distance_to(r.others[0].pos), r.lead.pos.distance_to(r.others[1].pos)))
+		var close: float = _closest(r)
 		if r.lead.walking:
 			walked += 1
 			on_top += int(close < 1.5 * Config.TILE)
@@ -191,8 +204,8 @@ func _check_walk(s: int, wide: bool) -> void:
 	check(r.legs >= 2 and been.size() >= 2, "%s: it goes from room to room (%d ways, %d rooms)" % [what, r.legs, been.size()])
 	check(left, "%s: it knows where it came from" % what)
 	check(near >= _set_of(wide).elite_from - 1 and not inside, "%s: never off the deep ground (%d) nor in the saint's room" % [what, near])
-	check(far < 10.0 * Config.TILE, "%s: together (%.0f px)" % [what, far])
-	check(on_top * 20 <= walked and stood >= Config.ROAM_APART_PX - 1.0, "%s: three look like three: on top of each other %d of %d ticks of the way, %.0f px apart where they stand" % [what, on_top, walked, stood])
+	check(far < (3.0 * Config.ROAM_PACK + 4.0) * Config.TILE, "%s: together (%.0f px)" % [what, far])
+	check(on_top * 20 <= walked and stood >= Config.ROAM_APART_PX - 2.0, "%s: they look like as many as they are: on top of each other %d of %d ticks of the way, %.0f px apart where they stand" % [what, on_top, walked, stood])
 	check(fast * 60.0 <= 80.0 * Config.ROAM_PACE * 1.05, "%s: at a walk (%.0f px/s)" % [what, fast * 60.0])
 
 
@@ -324,6 +337,28 @@ func _check_pick() -> void:
 	check_eq(r._pick(a, true), 0, "but from ground that is not theirs back to where they were")
 
 
+## The leader howls at somebody in a closed shelter, a tunnel as long as the pack needs to come up at its other end: nobody does. Without its lamp it is none, and
+## they do.
+func _check_howl_shelter() -> void:
+	for lit: bool in [false, true]:
+		var a: Arena = _arena(5, true)
+		var hut: Rect2i = Rect2i(Vector2i(4, 4), Vector2i(20, 4))
+		if a.data.size.x - a.boss.room.home_tile.x > a.boss.room.home_tile.x:  # far from the saint: near his room is no shelter
+			hut.position.x = a.data.size.x - 24
+		for c: Vector2i in BuriedRoom.cells(hut):
+			var side: bool = c.y == hut.position.y or c.y == hut.end.y - 1 or c.x == hut.position.x or c.x == hut.end.x - 1  # under a wall lies its face: 18 tiles to walk
+			a.data.set_value(WorldData.Layer.WALL, c, (Walls.KIND_DOOR if c == hut.position + Vector2i(2, 3) else Walls.KIND_STONE) if side else 0)
+			a.data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN if lit and c == hut.position + Vector2i(18, 2) else WorldData.PLACEABLE_NONE)
+		var in_it: Vector2i = hut.position + Vector2i(1, 2)
+		var p: Player = _player(a.data, Arena.spawn_feet(in_it))
+		var r: Roamers = a.roamers
+		r.lead = a.spawn_heretic(DungeonGen.arrival_point(a.data), HereticSim.HOUND, true)
+		r.lead.target_id = p.get_instance_id()
+		r._call_in = 1
+		r._howl(a, [p] as Array[Player], r.lead)
+		check(Shelter.holds(a.data, in_it) == lit and r._call_in == 0 and r.called.is_empty() == lit, "a shelter %s: %d come" % [Shelter.look(a.data, in_it), r.called.size()])
+
+
 ## Not into a closed shelter: none comes up in it, none goes there.
 func _check_shelter() -> void:
 	var a: Arena = _arena(5, true)
@@ -382,13 +417,13 @@ func _check_fight() -> void:
 		a.step(ps)
 		if r.legs == legs and r.lead.walking and not r.lead.has_target:
 			walked += 1
-			on_top += int(minf(r.others[0].pos.distance_to(r.others[1].pos), minf(r.lead.pos.distance_to(r.others[0].pos), r.lead.pos.distance_to(r.others[1].pos))) < 1.5 * Config.TILE)
+			on_top += int(_closest(r) < 1.5 * Config.TILE)
 	check(walked > 60 and on_top * 2 < walked, "one behind the other again (on top of each other %d of %d ticks)" % [on_top, walked])
 	check(r.legs > legs and r.lead.state == HereticSim.State.IDLE, "he is gone: they walk on (%d ways)" % (r.legs - legs))
 	check(r.others.all(func(h: HereticSim) -> bool: return h.pos.distance_to(r.lead.pos) < 10.0 * Config.TILE), "together again")
 
 
-## Whoever comes upon them as they set out has all three on him, the one too that has yet to set out and sees nothing from where it stands (world 8).
+## Whoever comes upon them as they set out has all of them on him, the one too that has yet to set out and sees nothing from where it stands (world 8).
 func _check_late() -> void:
 	var a: Arena = _arena(8, true)
 	var p: Player = _player(a.data, DungeonGen.arrival_point(a.data))
@@ -407,14 +442,14 @@ func _check_late() -> void:
 		_alone(a)
 		a.step(ps)
 		p.vitals.hp = Config.PLAYER_HP_MAX
-		for i: int in 3:
+		for i: int in was.size():
 			var h: HereticSim = _all(r)[i]
 			var from: Vector2 = was[i]
 			if not h.has_target and not h.march.is_empty():
 				ran = maxf(ran, h.pos.distance_to(from) * Config.NET_TICK_RATE)
 			if h.state == HereticSim.State.ATTACK:
 				struck[h.id] = true
-	check_eq(struck.size(), 3, "all three strike")
+	check_eq(struck.size(), 1 + Config.ROAM_PACK, "all of them strike")
 	check(ran > 75.0, "who comes to a fight runs (%.0f px/s)" % ran)
 
 
@@ -480,7 +515,7 @@ func _check_end() -> void:
 	r.others[0].state = HereticSim.State.DEAD
 	_alone(a)
 	a.step(ps)
-	check(r.lead != null and r.others.size() == 1, "one of the others dead: they go on")
+	check(r.lead != null and r.others.size() == Config.ROAM_PACK - 1, "one of the others dead: they go on")
 	r.lead.hp = 0
 	r.lead.state = HereticSim.State.DEAD
 	a.step(ps)
@@ -490,6 +525,106 @@ func _check_end() -> void:
 	r.wait = 2
 	a.elite_rest = 0
 	check(_till_pack(a, ps) <= 20 * Roamers.LOOK_TICKS and r.packs == 2, "the next one")
+
+
+## A pack that has just seen him (the first of `ps`; the rest stand by the stairs): nothing else on the map, all that was said since in `told`.
+func _seen(people: int, ps: Array[Player], told: Array) -> Arena:
+	var a: Arena = _pack(5, true, 9)
+	ps.append(_him)
+	for i: int in people - 1:
+		ps.append(_player(a.data, DungeonGen.arrival_point(a.data)))
+	a.told.connect(func(note: int, cell: Vector2i, _n: int) -> void: told.append([note, cell]))
+	_him.teleport(a.roamers.lead.march[4])
+	for t: int in 240:
+		_alone(a)
+		a.step(ps)
+		if _all(a.roamers).any(func(h: HereticSim) -> bool: return h.has_target):
+			break
+	return a
+
+
+## Once it has seen somebody the leader howls: said with its tile, and the pack is fierce at once; a second later ROAM_CALLED hounds more, by the number of players,
+## come up where he does not see them, two tiles apart, and after him. Once in a pack's life. With the leader dead nobody is fierce any more.
+func _check_howl() -> void:
+	for people: int in [1, 3]:
+		var told: Array = []
+		var ps: Array[Player] = []
+		var a: Arena = _seen(people, ps, told)
+		var r: Roamers = a.roamers
+		var said: Array = told.filter(func(row: Array) -> bool: return row[0] == NetProtocol.Note.PACK_HOWLS)
+		if not check(said.size() <= 1 and _all(r).any(func(h: HereticSim) -> bool: return h.has_target), "setup: seen"):
+			return
+		_him.vitals.hp = Config.PLAYER_HP_MAX
+		_alone(a)
+		a.step(ps)
+		said = told.filter(func(row: Array) -> bool: return row[0] == NetProtocol.Note.PACK_HOWLS)
+		var where: Vector2i = said[0][1] if not said.is_empty() else Walls.NO_CELL
+		check(said.size() == 1 and BossRoom.cheb(where, Aim.feet_cell(r.lead.pos)) <= 1, "%d there: it howls, and where is said (%s)" % [people, said])
+		check(_all(r).all(func(h: HereticSim) -> bool: return h.fierce and h.crowd) and r.lead.cooldown_ticks() < r.lead.num_i("cooldown"), "all of them fierce: sooner at it again")
+		var waited: int = 0
+		while r.called.is_empty() and waited < 300:
+			_him.vitals.hp = Config.PLAYER_HP_MAX
+			a.spawn_timer = 0
+			a.step(ps)
+			waited += 1
+		check(absi(waited - Config.ROAM_CALL_TICKS) <= 2, "they come a second later (%d ticks)" % waited)
+		check_eq(r.called.size(), Config.ROAM_CALLED * a.people_pct() / 100, "%d there: so many" % people)
+		var ways: Array[Vector2i] = Ambush._ways_in(a, ps, Rect2i(Aim.feet_cell(_him.sim_position), Vector2i.ONE), Aim.feet_cell(_him.sim_position), Config.AMBUSH_SIDES)
+		var off: float = 0.0
+		for c: Vector2i in ways:
+			off += Arena.spawn_feet(c).distance_to(r.lead.pos) / ways.size()
+		var theirs: float = 0.0
+		for h: HereticSim in r.called:
+			theirs += h.pos.distance_to(r.lead.pos) / r.called.size()
+		check(theirs > off + 8.0, "from the ways farthest from the pack (%.0f px off it, all ways %.0f)" % [theirs, off])
+		check(r.called.all(func(h: HereticSim) -> bool: return h.astray or h.march.size() > 1 or h.has_target), "by the ways there are, not straight at the walls")
+		for h: HereticSim in r.called:
+			check(h.alert_by == _him.get_instance_id() and h.alert_ticks > 0, "they know whom")
+			check(h.kind == HereticSim.HOUND and not h.elite and not h.bearer and h.fierce and h.crowd, "hounds like any, but fierce")
+			check(h.pos.distance_to(_him.sim_position) >= Config.HERETIC_SPAWN_MIN_PLAYER_PX - 8.0
+				and not Combat.line_clear(a.data, Combat.body_point(_him.sim_position), Combat.body_point(h.pos)), "out of his sight")
+			check(r.called.all(func(o: HereticSim) -> bool: return o == h or o.pos.distance_to(h.pos) >= 1.5 * Config.TILE), "not on top of each other")
+		var came: Array[HereticSim] = r.called.duplicate()
+		var after: Dictionary[int, bool] = {}
+		for t: int in 10 * 60:
+			_him.vitals.hp = Config.PLAYER_HP_MAX
+			a.spawn_timer = 0
+			a.step(ps)
+			for h: HereticSim in came:
+				if h.has_target:
+					after[h.id] = true
+		check(after.size() == came.size(), "all of them find him (%d of %d)" % [after.size(), came.size()])
+		check(r.called == came and told.filter(func(row: Array) -> bool: return row[0] == NetProtocol.Note.PACK_HOWLS).size() == 1, "and no more for as long as the pack lives")
+		r.lead.hp = 0
+		r.lead.state = HereticSim.State.DEAD
+		a.step(ps)
+		check(r.lead == null and r.called.is_empty() and came.all(func(h: HereticSim) -> bool: return h.alive() and not h.fierce and h.crowd), "the leader dead: they stay, no fiercer than any, and still take turns")
+		check_eq(r._call_in, -1, "the next pack's leader howls again")
+
+
+## The leader dead before that second is over: nobody comes. Nobody to come to (he fell): they wait for the next they see.
+func _check_howl_cut() -> void:
+	for cut: bool in [true, false]:
+		var ps: Array[Player] = []
+		var a: Arena = _seen(1, ps, [])
+		var r: Roamers = a.roamers
+		_him.vitals.hp = Config.PLAYER_HP_MAX
+		a.step(ps)
+		check(r._call_in > 0 and r.called.is_empty(), "setup: howled")
+		var before: int = a.heretics.size()
+		if cut:
+			r.lead.hp = 0
+			r.lead.state = HereticSim.State.DEAD
+		else:
+			_him.vitals.life = Vitals.Life.DEAD
+		for t: int in 3 * Config.ROAM_CALL_TICKS:
+			a.spawn_timer = 0
+			a.step(ps)
+		if not cut:
+			r._call_in = 1
+			r._howl(a, [] as Array[Player], r.lead)
+			check(r._call_in == 1 and r.called.is_empty(), "nobody left on the map: it waits")
+		check(a.stat("roamers_called") == 0 and a.heretics.size() <= before, "%s: nobody comes" % ["the leader dead in time" if cut else "he has fallen"])
 
 
 ## Nobody sets out during an ambush, or while the saint is awake; the stay goes on, not the fight.
@@ -653,3 +788,9 @@ func _check_main() -> void:
 	main.hud._note_until.clear()
 	main._guide_tick()
 	check(not main.hud._note_texts.has(NamesKo.PACK_ROAMS), "once")
+	main.hud._note_texts.clear()
+	var here: Vector2i = Aim.feet_cell(main.player.sim_position)
+	a.told.emit(NetProtocol.Note.PACK_HOWLS, here + Vector2i(ceili(Config.RUNNER_HEARD_PX / Config.TILE) + 1, 0), 0)
+	check(not main.hud._note_texts.has(NamesKo.PACK_HOWLS), "a howl far from him: not told")
+	a.told.emit(NetProtocol.Note.PACK_HOWLS, here + Vector2i(4, 0), 0)
+	check_eq(main.hud._note_texts.count(NamesKo.PACK_HOWLS), 1, "near him: told")

@@ -236,6 +236,8 @@ func run() -> Array[String]:
 	await _check_leave_still_connected()
 	await _check_select_through_dropout()
 	await _check_two_fight_one()
+	await _check_hand_known()
+	await _check_dug()
 	await _check_arrow_kill()
 	await _check_revives()
 	await _check_death_bag()
@@ -929,6 +931,133 @@ func _drawn_foe(r: Rig, c: Client, id: int, fallback: Vector2) -> Vector2:
 		if hh.id == id:
 			return hh.pos
 	return fallback
+
+
+## What a guest strikes by hand he knows for his own, and from where, however long the way and however unevenly his frames come (`bunch`: that many ticks' at once); what
+## the host strikes beside him he does not.
+func _check_hand_known() -> void:
+	for row: Array in [[0, 1], [3, 1], [8, 1], [3, 10]]:
+		var delay: int = row[0]
+		var bunch: int = row[1]
+		var r: Rig = _rig("paladin")
+		r.delay = delay
+		await await_frames(1)
+		var f: Vector2 = spot(r)
+		var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+		var c: Client = _join(r, 101, "miner", f)
+		var his: HereticSim = arena.spawn_heretic(f + Vector2(-16, 0))
+		var hosts: HereticSim = arena.spawn_heretic(f + Vector2(26, 0))
+		var at: Vector2 = f + Vector2(44, 0)
+		r.s.local.player.teleport(at)
+		var had: Dictionary[int, int] = {his.id: his.hp, hosts.id: hosts.hp}
+		var told: Dictionary[int, PackedInt32Array] = {his.id: [], hosts.id: []}
+		for t: int in 260:
+			for h: HereticSim in [his, hosts] as Array[HereticSim]:
+				h.hp = maxi(h.hp, 1)
+				h.cooldown = 60  # they stand and take it
+				h.pos = f + Vector2(-16 if h == his else 26, 0)
+			c.action = swing_at(his.pos)
+			if t % 130 == 100:
+				c.action.skill_slot = Skills.Slot.WEAPON
+			r.action = swing_at(hosts.pos)
+			_tick(r)
+			for u: Array in r.up:
+				var due: int = u[0]
+				u[0] = ceili(due / float(bunch)) * bunch
+			var nc: NetCombat = c.s.client.combat
+			var me: Player = c.s.local.player
+			nc.bodies[nc.local_slot] = me.get_instance_id()  # as every frame does (SessionClient)
+			nc.sample(float(r.s.tick - r.delay), SessionClient.interp_delay_ticks())
+			for d: HereticSim in nc.arena.heretics:
+				if d.hp < had[d.id]:
+					told[d.id].append(d.hurt_how if d.hurt_by == me.get_instance_id() else -1)
+					if d.hurt_by == me.get_instance_id():
+						check(d.hurt_from.distance_to(me.sim_position) < 4.0, "delay %d: from where he stands (%s)" % [delay, d.hurt_from - me.sim_position])
+				had[d.id] = d.hp
+		var mine: PackedInt32Array = told[his.id]
+		check(mine.size() >= 3 and not mine.has(-1) and mine.has(HereticSim.Struck.BY_HAND) and mine.has(HereticSim.Struck.HAND_SKILL),
+			"delay %d/%d: each blow of his by hand is his (%s)" % [delay, bunch, mine])
+		var other: PackedInt32Array = told[hosts.id]
+		check(other.size() >= 2 and other.count(-1) == other.size(), "delay %d/%d: none of the host's beside him is (%s)" % [delay, bunch, other])
+		if bunch == 1:
+			check_prediction("by hand / delay %d" % delay, c)
+		_free_rig(r)
+
+
+## The walls a guest's pickaxe strikes he knows for his as they take it, however long the way (SessionClient.dug); the ones the host strikes he does not.
+func _check_dug() -> void:
+	for delay: int in [0, 3, 8]:
+		var r: Rig = _rig("paladin")
+		r.delay = delay
+		await await_frames(1)
+		var f: Vector2 = spot(r)
+		var c: Client = _join(r, 101, "miner", f)
+		r.s.local.player.teleport(f + Vector2(48, 0))
+		var at: Vector2i = Aim.feet_cell(f)
+		var walls: Array[Vector2i] = [at + Vector2i(-1, 0), at + Vector2i(-1, 1), at + Vector2i(4, 0)]  # two his, one the host's
+		for w: Vector2i in walls:
+			r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, w, Walls.pack(Walls.KIND_ROCK, 0)), Config.MAP_SURFACE)
+		_tick(r, delay * 2 + 6)
+		var was: Dictionary[Vector2i, int] = {}
+		for w: Vector2i in walls:
+			was[w] = c.surface.data.get_value(WorldData.Layer.WALL, w)
+		check(was.values().count(Walls.pack(Walls.KIND_ROCK, 0)) == walls.size(), "delay %d: three rocks stand" % delay)
+		var told: Array[Array] = [[], [], []]
+		var bag: Inventory = r.s.local.player.inventory
+		bag.add(&"pickaxe", 1)
+		var pick: int = -1
+		for k: int in Config.HOTBAR_SLOTS:
+			pick = k if bag.stack_at(k) != null and bag.stack_at(k).id == &"pickaxe" else pick
+		bag.select(pick)
+		c.action = swing_at(Vector2(walls[0] * Config.TILE) + Vector2(8, 8))
+		r.action = swing_at(Vector2(walls[2] * Config.TILE) + Vector2(8, 8))
+		for t: int in 150:
+			_tick(r)
+			for i: int in walls.size():
+				var now: int = c.surface.data.get_value(WorldData.Layer.WALL, walls[i])
+				if now != was[walls[i]]:
+					was[walls[i]] = now
+					told[i].append(c.s.client.dug(walls[i]))
+		check(told[0].size() >= 1 and told[1].size() >= 1 and not told[0].has(false) and not told[1].has(false), "delay %d: what his swings struck is his (%s)" % [delay, told])
+		check(told[2].size() >= 1 and not told[2].has(true), "delay %d: what the host's struck is not (%s)" % [delay, told[2]])
+		_free_rig(r)
+	for boon: bool in [true, false] as Array[bool]:
+		await _check_slam_dug(boon)
+
+
+## So with the rock round a miner's ground slam, which it strikes only with his page's benefit (Collection.boon).
+func _check_slam_dug(boon: bool) -> void:
+	var r: Rig = _rig("paladin")
+	r.delay = 8
+	await await_frames(1)
+	var c: Client = _join(r, 101, "miner", spot(r))
+	var at: Vector2i = Aim.feet_cell(spot(r))
+	var walls: Array[Vector2i] = [at + Vector2i(-2, 0), at + Vector2i(2, 0)]
+	for w: Vector2i in walls:
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, w, Walls.pack(Walls.KIND_ROCK, 0)), Config.MAP_SURFACE)
+	for d: WorldData in [r.surface.data, c.surface.data] as Array[WorldData]:
+		if d.collection == null:
+			d.collection = Collection.new()
+		for i: int in Collection.page_rows("miner") if boon else PackedInt32Array():
+			d.collection.register(Collection.id_at(i))
+	_tick(r, 24)
+	check_eq(Collection.boon(c.s.local.player), boon, "slam: whether the guest has the benefit")
+	var act: NetBot.Action = NetBot.Action.new()
+	act.mouse = spot(r) + Vector2(0, 40)
+	act.aiming = true
+	act.skill = true  # key 1
+	c.action = act
+	_tick(r)
+	c.action = NetBot.Action.new()
+	var told: Array[bool] = []
+	for t: int in 90:
+		var was: Array[int] = [c.surface.data.get_value(WorldData.Layer.WALL, walls[0]), c.surface.data.get_value(WorldData.Layer.WALL, walls[1])]
+		_tick(r)
+		for i: int in walls.size():
+			if c.surface.data.get_value(WorldData.Layer.WALL, walls[i]) != was[i]:
+				told.append(c.s.client.dug(walls[i]))
+	check_eq(told, [true, true] as Array[bool] if boon else [] as Array[bool], "slam: the rock it struck is his, without the benefit it strikes none")
+	_free_rig(r)
 
 
 ## A client's arrows alone kill a heretic: every hit is its own, the shot events reach it (let go, stopped

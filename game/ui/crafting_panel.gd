@@ -83,8 +83,6 @@ var chests: Array[WorldData.Chest] = []
 var pinned: Crafting.Recipe = null
 ## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
 var hammer: Hammer = null
-## Whether a Shift+click makes several (Main.open_crafting: not in a session), so the cards tell of it.
-var many: bool = false
 ## Whether others may fight along (Main.open_crafting: in a session): a vow's card says what it asks then.
 var shared: bool = false
 ## The vows a boss may be called back with now (Vow; Main._vows_open: none already done): a row each, under the plain call's.
@@ -246,8 +244,8 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 		return InfoCard.of_hammer(hammer)
 	if r == null:
 		return InfoCard.of_empty_station(station.kind)
-	var b: Crafting.Batch = batch_now() if many and not quiet and (Pad.on or Input.is_key_pressed(KEY_SHIFT)) else null
-	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests, many, b, not Pad.on)
+	var b: Crafting.Batch = batch_now() if not quiet and (Pad.on or Input.is_key_pressed(KEY_SHIFT)) else null
+	var c: InfoCard.Content = InfoCard.of_recipe(r, class_id, inventory, progress, surface, who, chests, true, b, not Pad.on)
 	if r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
 		c.line(NamesKo.hammer_then(), UiText.DIM)

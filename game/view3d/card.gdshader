@@ -20,6 +20,7 @@ uniform bool many = false;    // a MultiMesh: each has its cell in its custom da
 uniform float now = 0.0;    // Decor3D's clock
 uniform float fine_from = 1e6;    // from this px of the sheet on: the river village's own plants (FieldPlants), in its own colours
 instance uniform float fore : instance_index(9) = 0.0;    // this much nearer in depth alone: who stands behind a boss who is seen through (Cards3D.before_boss)
+const float BEHIND = 0.1;    // PROVISIONAL (measured): the shadow map has it so far (units) behind itself, on the side away from the light: its own shadow lay on it as a net
 const int FEET = 16;    // Decor3D.FEET
 uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
 uniform int feet_n = 0;
@@ -58,6 +59,11 @@ void vertex() {
 	}
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	if (IN_SHADOW_PASS && !many) {    // off its own plane and not along the light, which by day runs along it: a dot of the map's breadth is enough then
+		vec3 face = normalize(MODEL_MATRIX[2].xyz);
+		vec3 lit = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : INV_VIEW_MATRIX[3].xyz - at;
+		v.xyz -= mat3(VIEW_MATRIX) * face * BEHIND * clamp(dot(lit, face) * 20.0, -1.0, 1.0);
+	}
 	vec4 p = PROJECTION_MATRIX * v;
 	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (IN_SHADOW_PASS ? 0.0 : 0.5 + down + fore), 1.0);
 	p.z = q.z / q.w * p.w;

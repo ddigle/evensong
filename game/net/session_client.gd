@@ -389,6 +389,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	prayer_net.welcomed_at = w.tick  # M10-fix: older events of this slot are its former player's
 	clock.observe(w.tick, Interpolation.RemoteClock.now_ticks())
 	_last_state_tick = w.tick
+	_swings_told = w.tick
 	skills_copy_tick = w.tick  # M9c: the own skill state's copy starts at the welcome's host tick
 	_heard(w.tick)
 	s.active = true
@@ -906,6 +907,7 @@ func _apply_states(payload: PackedByteArray) -> void:
 			if prediction.reconcile(st) >= 0.0:
 				_show_predicted(false)
 				_hear_cut(st)
+				_tell_swings(batch.tick, st.ack)
 			if prediction.vitals_corrections > off:
 				s.log_event("vitals_correction", prediction.last_vitals_mismatch)
 			if st.map == s.local.map_id and s.local.player.carrying_altar != st.carrying:
@@ -960,8 +962,52 @@ func _show_predicted(tick: bool) -> void:
 	var st: PlayerSim = prediction.sim
 	me.show_state(st.pos, st.facing, st.walking, tick, st.action, st.action_tick, st.vit, st.channel_tick)
 	me.action_cell = st.action_cell
+	me.action_aim = st.action_aim
 	me.channel_cell = st.channel_cell
 	me.refresh_aim()
+
+
+## This player's swings by hand that came down here, by their frames, until the host has handled those as far as this machine knows; and the host tick
+## of the last state that told how far it had.
+var _swings: Dictionary[int, NetCombat.OwnBlow] = {}
+var _swings_told: int = 0
+## The walls his pickaxe or his slam came down on, by tile: when (this machine's ticks). PROVISIONAL: what falls there within DUG_TICKS fell to him.
+var _dug: Dictionary[Vector2i, int] = {}
+const DUG_TICKS: int = 60
+
+
+func _note_swing(me: Player, frame: NetProtocol.InputFrame) -> void:
+	if frame == null or me.action_anim < 0 or me.action_tick != Player.impact_tick_of(me.action_item, me.action_anim):
+		return
+	if Skills.is_skill(me.action_item):
+		if me.action_item == Skills.GROUND_SLAM and Collection.boon(me):
+			for c: Vector2i in Mining.quaked(me.data, me.sim_position, Config.COLLECTION_QUAKE_PX):
+				_dug[c] = s.tick
+		return
+	if me.action_anim == RigData.Anim.PICKAXE:
+		for c: Vector2i in Mining.struck(me.data, me.sim_position, me.class_id(), me.action_cell):
+			_dug[c] = s.tick
+	var a: Combat.Attack = Combat.attack_of(me, me.action_item)
+	if a != null and a.kind == Combat.Kind.MELEE:
+		_swings[frame.seq] = NetCombat.OwnBlow.by_hand(me.sim_position, Combat.aim_vector(me.action_aim), a)
+
+
+## Whether the wall at tile `c`, which takes a blow now, was struck by this player.
+func dug(c: Vector2i) -> bool:
+	var at: int = _dug.get(c, -DUG_TICKS - 1)
+	return s.tick - at <= DUG_TICKS
+
+
+## The host had handled this player's frames up to `ack` at its tick `tick`: when it saw his swings come down (he acts: a frame a tick. Frames that came late run several in one:
+## a swing the state before did not know came down after it).
+func _tell_swings(tick: int, ack: int) -> void:
+	for seq: int in _swings.keys():
+		if seq > ack:
+			continue
+		if combat != null:
+			combat.struck_by_hand(_swings[seq], maxi(tick - (ack - seq), _swings_told + 1))
+		_swings.erase(seq)
+	_swings_told = tick
 
 
 ## R89: the earth dust shows its ore on the machine of the one who uses it (Main._on_action_impact): the predicted action's effect frame, once.
@@ -1017,6 +1063,7 @@ func tick(action: NetBot.Action) -> void:
 		swaps[frame] = s.tick
 	_show_predicted(true)
 	_feel_dust(me, f)
+	_note_swing(me, frame)
 	if prediction.step_events & PlayerSim.CHANNEL_DONE:
 		me.channel_done.emit(prediction.sim.channel_cell)  # before the host's edits come: Main says so when nothing is left to cleanse here
 	if f.op != NetProtocol.Op.NONE:
@@ -1089,7 +1136,10 @@ func _combat_on(map: int, w: GameWorld) -> void:
 	if combat == null:
 		combat = NetCombat.new()
 	combat.reset(map, w.data)
+	_swings.clear()
+	_dug.clear()
 	Feel.guess = combat.struck_from
+	Feel.digs = dug
 	_keep_calls()  # format-29
 	combat.local_slot = s.local.slot if s.local != null else -1
 	if combat_view != null and is_instance_valid(combat_view):
@@ -1114,6 +1164,7 @@ func drop_combat() -> void:
 		ash_hp = combat.ash_hp
 	combat = null
 	Feel.guess = Callable()
+	Feel.digs = Callable()
 
 
 ## IMPL: the tick the combat was last drawn at, and the most ticks one drawing counts after a long stall.
@@ -1316,6 +1367,10 @@ func _keep_tales(c: NetProtocol.WorldState) -> void:
 			progress.tales[VillagerTalk.IDS[i]] = c.tale_at(i)
 		else:
 			progress.tales.erase(VillagerTalk.IDS[i])
+	if c.hare:
+		progress.tales[LostHare.KEY] = 1
+	else:
+		progress.tales.erase(LostHare.KEY)
 
 
 ## format-29: the mirror fight of the map this client is on was called back or not as the host's last world message says (`hour`). After a

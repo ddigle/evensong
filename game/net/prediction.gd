@@ -239,8 +239,10 @@ func reconcile(state: NetProtocol.PlayerState) -> float:
 			vitals_corrections += 1
 			last_vitals_mismatch = "ack %d: predicted %s flash %d / host %s flash %d" % [state.ack, predicted.vit.describe(),
 				predicted.vit.flash_ticks, host.vit.describe(), host.vit.flash_ticks]
-	# The target tile is not replicated: keep the predicted one for the same action.
-	host.action_cell = predicted.action_cell if predicted.action == host.action else sim.action_cell
+	# The target tile and the aim are not replicated: keep the predicted ones for the same action.
+	var aimed: PlayerSim = predicted if predicted.action == host.action else sim
+	host.action_cell = aimed.action_cell
+	host.action_aim = aimed.action_aim
 	max_error_px = maxf(max_error_px, error)
 	base_seq = state.ack
 	base = host
@@ -289,6 +291,7 @@ func switch_map(p_data: WorldData, p_map: int, state: NetProtocol.PlayerState) -
 	switches += 1
 	var host: PlayerSim = _sim_of(state)
 	host.action_cell = sim.action_cell
+	host.action_aim = sim.action_aim
 	base_seq = maxi(base_seq, state.ack)
 	base = host
 	while not pending.is_empty() and pending[0].frame.seq <= state.ack:

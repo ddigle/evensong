@@ -74,6 +74,8 @@ enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS, CAST, 
 
 ## An elite hound on its way (Roamers.growls) growls so much lower than one about to leap.
 const ROAM_LOWER: float = -5.0
+## Its howl once it has seen somebody (Main._on_told, Note.PACK_HOWLS) so much higher.
+const HOWL_HIGHER: float = 4.0
 ## The ground's breath (Breath) is a bloated one's swelling, so much lower.
 const BREATH_LOWER: float = -6.0
 const TOLLS_KEPT: int = 8  # more than a cast has: its id and a toll make one key

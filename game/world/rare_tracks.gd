@@ -31,13 +31,14 @@ class Print:
 	var way: Vector2 = Vector2.DOWN
 
 
-## Whose tracks lie there on day `day` (&"": nobody's, all are in the collection): those missing in turn, a day each.
+## Whose tracks lie there on day `day` (&"": nobody's, all are in the collection): those missing in turn, a day each. One that does not come at this
+## altar's tier yet: those of who stands in for it (Creatures.who_comes), which are as good to follow.
 static func kind_of(data: WorldData, day: int) -> StringName:
 	var missing: Array[StringName] = []
 	for k: StringName in ENTRIES:
 		if data.collection == null or not data.collection.has(ENTRIES[k]):
 			missing.append(k)
-	return missing[posmod(day, missing.size())] if not missing.is_empty() else &""
+	return Creatures.who_comes(missing[posmod(day, missing.size())], WorldProgress.tier_of(data)) if not missing.is_empty() else &""
 
 
 ## How plain they are at tick `ticks` of the day (0..1).

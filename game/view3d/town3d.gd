@@ -23,10 +23,13 @@ const STEPS: float = 48.0
 const BLUR: float = 0.22
 const FAR: Vector2 = Vector2(10.16, 7.90)
 const NEAR: Vector2 = Vector2(4.40, 2.94)
-## PROVISIONAL (by eye): the wood behind the village goes as the player comes near the edge (units from the altar's middle, to the north), for behind it the land is
-## open; and so many units outside the village's other sides.
-const AWAY: Vector2 = Vector2(-13.5, -17.5)
-const AWAY_PAST: float = 2.0
+## PROVISIONAL (by eye): the wood behind the village goes once the player is so near the edge (units from the altar's middle, to the north), for behind it the
+## land is open, or outside the village's other sides: within so long (seconds), wherever he then stands (half gone it was dots hanging in the haze). It is
+## back once he is so far on the inner side again (units). The line lies between the third and the fourth row from the north one can stand on: before the fall
+## the wood is the picture's background.
+const AWAY: float = -14.3
+const AWAY_SEC: float = 0.5
+const AWAY_BACK: float = 1.0
 ## PROVISIONAL (by eye): past the village's north edge the wood along it, on the village's own land, goes too (far.gdshaderinc's `north`), within so long
 ## (seconds); it is back once he is so far inside the edge again (units), so that a walk along it does not make it flicker.
 const NORTH_SEC: float = 0.3
@@ -35,9 +38,9 @@ const NORTH_BACK: float = 1.0
 const LEAF: Vector3 = Vector3(0.25, 0.98, 0.74)
 const DAWN: Color = Color(0.80, 0.76, 0.84)
 ## So much more of the light do people, beasts and things take by day (card.gdshader's folk_lift), and no more than they get at dusk and at night: the day's sun
-## and sky are weighed for the village's own shaders, and white cloth had 0.6 of its paint in the sun, 0.4 under a tree. PROVISIONAL: chosen blind by three,
-## 12-30, of 1 to 1.7 (in the sun 1.7 begins to bleach).
-const DAY_LIFT: float = 1.5
+## and sky are weighed for the village's own shaders, and white cloth had 0.6 of its paint in the sun, 0.4 under a tree. PROVISIONAL: as bright as what three
+## chose blind on 12-30, which was 1.5 with a card's own shadow on it (card.gdshader's BEHIND): without that shadow 1.3 is, over nine places in sun and shade.
+const DAY_LIFT: float = 1.3
 ## The things of their own way (metadata "of").
 const ALTAR: String = "altar_altar"
 const FORGE: String = "build_ev_forge"
@@ -122,7 +125,8 @@ var _hull: Array[Piece] = []  # the boat's
 var _rising: Array[Piece] = []
 var _far: Array[Node3D] = []  # the wood behind the village
 var _far_mats: Array[ShaderMaterial] = []
-var _away: float = -1.0
+var _is_away: bool = false
+var _away: float = -1.0  # -1: not looked at yet, then there is nothing to fade
 var _past_north: bool = false
 var _north: float = -1.0  # -1: not looked at yet, then there is nothing to fade
 var _altar_at: Rect2i = Rect2i()
@@ -363,9 +367,12 @@ func seen_from(at: Vector3, delta: float) -> void:
 		_north = goal if _north < 0.0 else move_toward(_north, goal, delta / NORTH_SEC)
 		for m: ShaderMaterial in _far_mats:
 			m.set_shader_parameter(&"north", _north)
-	var k: float = snappedf(maxf(smoothstep(AWAY.x, AWAY.y, p.y), smoothstep(0.0, AWAY_PAST, out)), 1.0 / STEPS)
-	if k == _away:
+	var back: float = AWAY_BACK if _is_away and _away >= 0.0 else 0.0
+	_is_away = p.y < AWAY + back or out > -back
+	goal = 1.0 if _is_away else 0.0
+	if _away == goal:
 		return
+	var k: float = goal if _away < 0.0 else move_toward(_away, goal, delta / AWAY_SEC)
 	_away = k
 	for n: Node3D in _far:
 		n.visible = k < 1.0

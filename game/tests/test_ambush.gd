@@ -17,6 +17,13 @@ func run() -> Array[String]:
 	_check_shut_in()
 	_check_shut_out()
 	_check_gaps()
+	_check_sides()
+	_check_roots()
+	_check_behind_tomb()
+	_check_fierce()
+	_check_turns()
+	_check_turns_of_two()
+	_check_shelter()
 	_check_past()
 	_check_left_or_awake()
 	_check_unseen()
@@ -124,6 +131,8 @@ func _check_wave() -> void:
 	check_eq(Ambush.wave(Config.MAP_DUNGEON, 100).size(), 3, "three for one player")
 	check_eq(Ambush.wave(Config.MAP_DUNGEON, 175).size(), 5, "five for four")
 	check_eq(Ambush.wave(Config.MAP_DUNGEON, 175)[-1], &"flagellant", "the elite's kind last")
+	var one: Array[StringName] = Ambush.wave(Config.MAP_DUNGEON2, 100)
+	check(one.size() == 2 * Config.AMBUSH_TOGETHER[Config.MAP_DUNGEON2] and one[-1] == HereticSim.BLOATED, "the second dungeon's for one player: twice as many as come at a time (%d)" % one.size())
 
 
 func _check_sprung(map: int, size: Vector2i) -> void:
@@ -152,6 +161,7 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 	var many: int = Ambush.wave(map, 100).size()
 	var came: Array[int] = []
 	var elites: int = 0
+	var roots: int = 0
 	var last: HereticSim = null
 	var reached: Dictionary[int, bool] = {}
 	for t: int in 30 * 60:
@@ -161,7 +171,12 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 			if not came.has(h.id):
 				came.append(h.id)
 				elites += 1 if h.elite else 0
-				check(not room.has_point(Aim.feet_cell(h.pos)) and h.pos.distance_to(p.sim_position) >= Config.HERETIC_SPAWN_MIN_PLAYER_PX - 8.0, "%s: from outside" % where)
+				if h.rooted():
+					roots += 1
+					check(room.has_point(Aim.feet_cell(h.pos)) and Purify.is_corrupted(d, Aim.feet_cell(h.pos)) and h.pos.distance_to(p.sim_position) >= Config.AMBUSH_ROOT_OFF_PX
+						and h.cooldown > 0, "%s: a root in the room itself, on corrupted ground and off him, and not shooting at once" % where)
+				else:
+					check(not room.has_point(Aim.feet_cell(h.pos)) and h.pos.distance_to(p.sim_position) >= Config.HERETIC_SPAWN_MIN_PLAYER_PX - 8.0, "%s: from outside" % where)
 				if came.size() == many:
 					check(h.elite == deep and h.bearer == not deep, "%s: the last is the elite, or bears a crystal (deep: %s)" % [where, deep])
 					last = h
@@ -170,6 +185,7 @@ func _check_sprung(map: int, size: Vector2i) -> void:
 		if came.size() >= many and reached.size() >= many:
 			break
 	check(came.size() == many and elites == (1 if deep else 0) and reached.size() == many, "%s: all come, all find him (%d, %d elites, %d there)" % [where, came.size(), elites, reached.size()])
+	check(roots == 0 or map == Config.MAP_DUNGEON2, "%s: roots in the second dungeon's alone (%d)" % [where, roots])
 	check(a.elite_rest > 0, "%s: the elites rest after it" % where)
 	if last != null:
 		_check_drop(a, last, where)
@@ -236,8 +252,8 @@ func _check_shut_out() -> void:
 		check(a.ambush.beaten == 1 and a.elite_rest == 0, "shut out, whoever came fallen: over, the elites not rested")
 
 
-## One comes AMBUSH_WARN_TICKS after it is sprung and the others AMBUSH_GAP_TICKS apart; with nobody left to chase they stand in the room, round
-## its middle, each on a tile of its own.
+## One comes AMBUSH_WARN_TICKS after it is sprung and the others AMBUSH_GAP_TICKS apart (in the second dungeon AMBUSH_TOGETHER at a time, AMBUSH_GAPS apart); with
+## nobody left to chase they stand in the room, round its middle, each on a tile of its own.
 func _check_gaps() -> void:
 	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
 		var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, DungeonSet.OLD.sizes[map], map)[0]
@@ -250,19 +266,210 @@ func _check_gaps() -> void:
 		var at: Array[int] = []
 		var due: Array[int] = []
 		for i: int in Ambush.wave(map, 100).size():
-			due.append(Config.AMBUSH_WARN_TICKS + i * Config.AMBUSH_GAP_TICKS)
+			due.append(Config.AMBUSH_WARN_TICKS + (i * Config.AMBUSH_GAP_TICKS if map == Config.MAP_DUNGEON else i / Config.AMBUSH_TOGETHER[map] * Config.AMBUSH_GAPS[map]))
 		for t: int in range(1, 60 * 60):
 			a.spawn_timer = 0
 			K.ticks(a, ps, 1)
-			if a.ambush.came.size() > at.size():
+			while a.ambush.came.size() > at.size():
 				at.append(t)
 		check_eq(at, due, "map %d: when they come" % map)
 		var tiles: Dictionary[Vector2i, bool] = {}
-		for h: HereticSim in a.heretics:
+		var walkers: Array[HereticSim] = a.heretics.filter(func(h: HereticSim) -> bool: return not h.rooted())
+		for h: HereticSim in walkers:
 			var c: Vector2i = Aim.feet_cell(h.pos)
 			check(room.has_point(c) and BossRoom.cheb(c, room.get_center()) <= 2 and not h.walking, "map %d: %s stands by the middle (%s)" % [map, h.kind, c])
 			tiles[c] = true
-		check_eq(tiles.size(), due.size(), "map %d: each on its own tile" % map)
+		check(tiles.size() == walkers.size() and walkers.size() > 2, "map %d: each on its own tile (%d of %d)" % [map, tiles.size(), walkers.size()])
+
+
+## Those who come together come from every side there is: the first from one of the nearest places, each next from the one farthest from all before it.
+func _check_sides() -> void:
+	var ways: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(9, 0), Vector2i(10, 0), Vector2i(5, 6)]
+	var taken: Array[Vector2i] = [ways[1]]
+	for i: int in 2:
+		taken.append(Ambush._far_from(taken, ways))
+	check_eq(taken, [Vector2i(1, 0), Vector2i(10, 0), Vector2i(5, 6)] as Array[Vector2i], "the farthest from all of them each time")
+
+
+## An ambush room with no way in but through the sealed tomb's (the wide world 2), where nothing comes up: they come from beyond that.
+func _check_behind_tomb() -> void:
+	var d: WorldData = DungeonGen.build(2, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2)[0]
+	var a: Arena = _arena(d)
+	var rooms: Array[Rect2i] = QuietRooms.tombs(2, d.size, d.map_id)
+	var at: Rect2i = Tomb.spot(d, rooms, [])
+	for e: EditLog.WorldEdit in Tomb.edits(at, WorldData.PLACEABLE_TOMB_SEALED):
+		EditLog.apply_to_data(d, e)
+	a.tomb = Tomb.new()
+	a.tomb.setup(at, rooms)
+	var may: Callable = func(c: Vector2i) -> bool: return Ambush._may_come(a, [] as Array[Player], Arena.spawn_feet(c))
+	var there_is: Tomb = a.tomb
+	check(not BuriedRoom.cells(there_is.floor).any(may), "nobody comes up in the tomb's room")
+	a.tomb = null
+	check(BuriedRoom.cells(there_is.floor).any(may), "setup: with no tomb in it they would")
+	a.tomb = there_is
+	var shut: int = 0
+	for place: Ambush.Place in a.ambush.places:
+		var middle: Vector2i = place.floor.get_center()
+		var ps: Array[Player] = [_player(d, Arena.spawn_feet(middle))]
+		var ways: Array[Vector2i] = Ambush._ways_in(a, ps, place.floor, middle, Config.AMBUSH_SIDES)
+		check(ways.size() >= Config.AMBUSH_ABREAST and not ways.any(func(c: Vector2i) -> bool: return a.tomb.keeps(d, c)), "a way in to %s, not out of the tomb's room (%d)" % [place.floor, ways.size()])
+		var steps: Dictionary[Vector2i, int] = _steps_out(d, place.floor, middle)
+		if not ways.all(func(c: Vector2i) -> bool: return steps.get(c, 99) > Config.AMBUSH_FROM_TILES[1]):
+			continue
+		shut += 1
+		K.ticks(a, ps, 1 + Config.AMBUSH_WARN_TICKS)
+		var walkers: Array[HereticSim] = a.ambush.came.filter(func(h: HereticSim) -> bool: return not h.rooted())
+		var there: Dictionary[int, bool] = {}
+		for t: int in 20 * 60:
+			ps[0].vitals.hp = Config.PLAYER_HP_MAX
+			ps[0].sim_position = Arena.spawn_feet(middle)
+			K.ticks(a, ps, 1)
+			for h: HereticSim in walkers:
+				if h.has_target:
+					there[h.id] = true
+		check(walkers.size() > 1 and there.size() == walkers.size(), "through it they come (%d of %d)" % [there.size(), walkers.size()])
+	check_eq(shut, 1, "setup: one of them lies behind the tomb")
+
+
+## What makes a fierce hound worse is how soon it is at it again, never a shorter warning: it crouches as long as any (Config.HERETIC_KINDS telegraph) each time,
+## and stands as long where its leap ended.
+func _check_fierce() -> void:
+	var warned: Array[int] = [99999, 99999]  # the shortest
+	var stood: Array[int] = [99999, 99999]
+	var leaps: Array[int] = [0, 0]
+	for fierce: int in 2:
+		var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, DungeonSet.OLD.sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2)[0]
+		var a: Arena = _arena(d)
+		a.ambush = null
+		var at: Vector2 = Arena.spawn_feet(QuietRooms.ambushes(d.world_seed, d.size, d.map_id)[0].get_center())
+		var p: Player = _player(d, at)
+		var h: HereticSim = a.spawn_heretic(at + Vector2(40.0, 0.0), HereticSim.HOUND)
+		h.fierce = fierce == 1
+		var crouch: int = 0
+		var rest: int = 0
+		for t: int in 30 * 60:
+			a.spawn_timer = 0
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			p.sim_position = at
+			K.ticks(a, [p] as Array[Player], 1)
+			if h.state == HereticSim.State.ATTACK and not h.charging():
+				crouch += 1
+			elif crouch > 0:
+				warned[fierce] = mini(warned[fierce], crouch)
+				leaps[fierce] += 1
+				crouch = 0
+			if h.rest_left() > 0:
+				rest += 1
+			elif rest > 0:
+				stood[fierce] = mini(stood[fierce], rest)
+				rest = 0
+	var due: int = Config.HERETIC_KINDS[HereticSim.HOUND]["telegraph"]
+	check(leaps[0] > 5 and warned[0] >= due and warned[1] == warned[0], "it warns as long as any: at least %d and %d ticks of %d" % [warned[0], warned[1], due])
+	check_eq(stood[1], stood[0], "and stands as long after its leap")
+	check(leaps[1] * 10 >= leaps[0] * 12, "but is at it again sooner: %d leaps for %d" % [leaps[1], leaps[0]])
+
+
+## The turns are each player's own: two with five hounds each are warned by more than one alone would be.
+func _check_turns_of_two() -> void:
+	var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2)[0]
+	var a: Arena = _arena(d)
+	var ps: Array[Player] = []
+	for i: int in 2:
+		var at: Vector2 = Arena.spawn_feet(a.ambush.places[i].floor.get_center())
+		ps.append(_player(d, at))
+		for k: int in 5:
+			a.spawn_heretic(at + Vector2(44.0, 0.0).rotated(TAU * k / 5.0), HereticSim.HOUND).crowd = true
+	a.ambush = null
+	var most: int = 0
+	for t: int in 10 * 60:
+		a.spawn_timer = 0
+		for p: Player in ps:
+			p.vitals.hp = Config.PLAYER_HP_MAX
+		K.ticks(a, ps, 1)
+		most = maxi(most, a.heretics.filter(func(h: HereticSim) -> bool: return h.state == HereticSim.State.ATTACK and h.state_ticks <= h.telegraph()).size())
+	check(most > Config.CROWD_AT_ONCE and most <= 2 * Config.CROWD_AT_ONCE, "two players: %d warn at once" % most)
+
+
+## No root comes up in a closed shelter somebody built in the room.
+func _check_shelter() -> void:
+	var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2)[0]
+	var a: Arena = _arena(d)
+	var middle: Vector2i = a.ambush.places[0].floor.get_center()
+	var hut: Rect2i = Rect2i(middle - Vector2i(3, 3), Vector2i(7, 7))
+	for c: Vector2i in BuriedRoom.cells(hut):
+		var side: bool = not hut.grow(-1).has_point(c)
+		d.set_value(WorldData.Layer.WALL, c, (Walls.KIND_DOOR if c == middle + Vector2i(0, 3) else Walls.KIND_STONE) if side else 0)
+		d.set_value(WorldData.Layer.CORRUPTION, c, 255)
+	var none: Array[Player] = []
+	for lit: bool in [false, true]:
+		d.set_value(WorldData.Layer.PLACEABLE, middle + Vector2i(2, -1), WorldData.PLACEABLE_LANTERN if lit else WorldData.PLACEABLE_NONE)
+		check(Shelter.holds(d, middle) == lit, "setup: a shelter %s" % lit)
+		check_eq(Ambush._root_ground(a, none, hut.grow(-1)) == Walls.NO_CELL, lit, "a shelter %s: no root" % lit)
+
+
+## Of a crowd no more than CROWD_AT_ONCE warn one player at a time, hounds and roots together, and each gets its turn; hounds like any do not wait for
+## each other.
+func _check_turns() -> void:
+	for crowd: bool in [true, false]:
+		var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2)[0]
+		var a: Arena = _arena(d)
+		var room: Rect2i = a.ambush.places[0].floor
+		a.ambush = null
+		var at: Vector2 = Arena.spawn_feet(room.get_center())
+		var p: Player = _player(d, at)
+		for i: int in 7:
+			var h: HereticSim = a.spawn_heretic(at + Vector2(44.0 if i < 5 else 60.0, 0.0).rotated(TAU * i / 7.0), HereticSim.HOUND if i < 5 else HereticSim.ROOT)
+			h.crowd = crowd
+		var most: int = 0
+		var struck: Dictionary[int, bool] = {}
+		for t: int in 20 * 60:
+			a.spawn_timer = 0
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			p.sim_position = at
+			K.ticks(a, [p] as Array[Player], 1)
+			var warn: int = 0
+			for h: HereticSim in a.heretics:
+				if h.state == HereticSim.State.ATTACK and h.state_ticks <= h.telegraph():
+					warn += 1
+					struck[h.id] = true
+			most = maxi(most, warn)
+		check((most == Config.CROWD_AT_ONCE) if crowd else (most > Config.CROWD_AT_ONCE), "a crowd %s: at most %d warn at once" % [crowd, most])
+		check_eq(struck.size(), 7, "a crowd %s: each has its turn" % crowd)
+
+
+## A root comes up on corrupted ground alone, off every player and two tiles from the next root; with none such (the floor purified: the way to make the room
+## easier) a hound comes in its place from outside, and nothing of the wave is lost.
+func _check_roots() -> void:
+	for clean: bool in [false, true]:
+		var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2)[0]
+		var a: Arena = _arena(d)
+		var room: Rect2i = a.ambush.places[0].floor
+		if clean:
+			for i: int in room.get_area():
+				d.set_value(WorldData.Layer.CORRUPTION, room.position + Vector2i(i % room.size.x, i / room.size.x), 0)
+		var ps: Array[Player] = [_player(d, Arena.spawn_feet(room.get_center()))]
+		K.ticks(a, ps, 1 + Config.AMBUSH_WARN_TICKS)
+		var roots: Array[HereticSim] = a.ambush.came.filter(func(h: HereticSim) -> bool: return h.rooted())
+		check(a.ambush.came.size() == Config.AMBUSH_TOGETHER[d.map_id] and roots.is_empty() == clean, "purified %s: %d come, %d roots" % [clean, a.ambush.came.size(), roots.size()])
+		check(a.ambush.came.all(func(h: HereticSim) -> bool: return h.fierce and h.crowd), "all of them fierce, and a crowd")
+		var walkers: Array[HereticSim] = a.ambush.came.filter(func(h: HereticSim) -> bool: return not h.rooted())
+		for h: HereticSim in walkers:
+			check(walkers.all(func(o: HereticSim) -> bool: return o == h or o.pos.distance_to(h.pos) >= 2.0 * Config.TILE), "they come in apart from each other")
+		for h: HereticSim in roots:
+			check(roots.all(func(o: HereticSim) -> bool: return o == h or o.pos.distance_to(h.pos) >= 2.0 * Config.TILE), "off each other")
+		if clean:
+			continue
+		var b: Arena = _arena(d)
+		var best: Vector2i = Ambush._root_ground(b, [] as Array[Player], room)
+		var on_it: Vector2i = Ambush._root_ground(b, [_player(d, Arena.spawn_feet(best))] as Array[Player], room)
+		check(best != Walls.NO_CELL and on_it != best and (on_it == Walls.NO_CELL or Arena.spawn_feet(on_it).distance_to(Arena.spawn_feet(best)) >= Config.AMBUSH_ROOT_OFF_PX), "not where somebody stands")
+		var many: int = 0
+		while best != Walls.NO_CELL and many < 99:
+			b.spawn_heretic(Arena.spawn_feet(best), HereticSim.ROOT)
+			many += 1
+			best = Ambush._root_ground(b, [] as Array[Player], room)
+		check(many > 1 and many < 99 and b.heretics.all(func(h: HereticSim) -> bool: return b.heretics.all(func(o: HereticSim) -> bool: return o == h or o.pos.distance_to(h.pos) >= 2.0 * Config.TILE)),
+			"the room full of roots two tiles apart, no more come up (%d)" % many)
 
 
 ## Whoever stands outside the room, on their way or beyond it, is not walked past: each strikes him (their leash is not measured from the room,
@@ -293,6 +500,8 @@ func _check_past() -> void:
 			p.sim_position = at
 			K.ticks(a, ps, 1)
 			for h: HereticSim in a.ambush.came:
+				if h.rooted():
+					continue
 				if h.state == HereticSim.State.RETURN:
 					turned[h.id] = true
 				if not since.has(h.id):
@@ -306,8 +515,9 @@ func _check_past() -> void:
 				if by.has(h.id) and not struck.has(h.id) and t - by[h.id] > 120:
 					passed[h.id] = true
 		var many: int = Ambush.wave(map, 100).size()
-		check(a.ambush.came.size() == many and struck.size() == many and passed.is_empty() and turned.is_empty() and slowest <= 15 * 60,
-			"map %d, at %s: %d of %d strike, %d went by, %d turned back, the slowest after %d ticks" % [map, row[3], struck.size(), many, passed.size(), turned.size(), slowest])
+		var stuck: int = a.ambush.came.filter(func(h: HereticSim) -> bool: return h.rooted()).size()  # in the room, where they came up
+		check(a.ambush.came.size() == many and struck.size() == many - stuck and passed.is_empty() and turned.is_empty() and slowest <= (15 if map == Config.MAP_DUNGEON else 20) * 60,
+			"map %d, at %s: %d of %d strike, %d went by, %d turned back, the slowest after %d ticks" % [map, row[3], struck.size(), many - stuck, passed.size(), turned.size(), slowest])
 
 
 ## The map's last player leaves: who had not come does not. With the boss awake none is sprung.
@@ -662,9 +872,9 @@ func _check_sought_in_vain() -> void:
 	var none: Array[Player] = []
 	var p: Player = _player(d, Arena.spawn_feet(room.get_center()))
 	var ps: Array[Player] = [p]
-	K.ticks(a, ps, Config.AMBUSH_WARN_TICKS + Config.AMBUSH_GAP_TICKS + 2)
-	var h: HereticSim = a.ambush.came[1] if a.ambush.came.size() == 2 else null  # the first one's place is the middle itself
-	if not check(h != null and h.march_by == room.get_center() and h.post == a.ambush._place_of(a, room, 1) and h.post != h.march_by, "it knows the wave's middle and its own place"):
+	K.ticks(a, ps, Config.AMBUSH_WARN_TICKS + 2)
+	var h: HereticSim = a.ambush.came[2] if a.ambush.came.size() > 2 else null  # the first one's place is the middle itself, the second is a root
+	if not check(h != null and h.march_by == room.get_center() and h.post == a.ambush._place_of(a, room, 2) and h.post != h.march_by, "it knows the wave's middle and its own place"):
 		return
 	a.heretics = [h]
 	for struck: bool in [false, true]:

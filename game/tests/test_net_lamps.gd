@@ -3,7 +3,7 @@ extends "res://tests/test_net_day.gd"
 ## for all who play, two at one lamp, who comes late and who leaves, night, the next morning, and the host's file. What each machine shows and says of it is
 ## tests/test_lamp_evening.gd's.
 
-const DAY: int = LampEvening.FROM_DAY
+var _day: int = 0  # the first such evening of the rig's world
 
 
 func run() -> Array[String]:
@@ -40,7 +40,8 @@ func _evening() -> Rig:
 	var p: WorldProgress = r.host.world_progress()
 	p.altar_tier = 2
 	p.day_tier = 2
-	p.day = DAY
+	_day = LampEvening.next(r.surface.data.world_seed)
+	p.day = _day
 	for tier: int in 3:
 		for e: EditLog.WorldEdit in Village.raise_edits(r.surface.data, tier):
 			r.host.apply_world_edit(e, Config.MAP_SURFACE, true)
@@ -81,7 +82,11 @@ func _check_together() -> void:
 	_go(r, 30, all)
 	check(its.total == 9 and its.out.size() == 9, "nine lamps are out")
 	check(on_a.out == its.out and on_a.total == 9 and on_b.out == its.out and on_a.fresh.is_empty(), "on the guests' too: %s" % [on_a.out])
-	check(LampEvening.awaits(a.surface.data, DAY), "and the farmer has a word for it there")
+	check(LampEvening.awaits(a.surface.data, _day), "and the farmer has a word for it there")
+	var days: Array[Array] = []
+	for d: WorldData in [r.surface.data, a.surface.data] as Array[WorldData]:
+		days.append(range(1, 60).filter(func(day: int) -> bool: return LampEvening.due(d.world_seed, day)))
+	check(days[0] == days[1] and days[0].size() >= 7, "and the same days, those put off for a procession too: %s" % [days[1]])
 
 	# through the whole line: he presses F, his picture waits for the host
 	var ma: NetMember = hm(r, a)
@@ -148,7 +153,7 @@ func _check_together() -> void:
 	_go(r, 2 * r.delay + 8, all)
 	for c: Client in all:
 		var seen: LampEvening = all[c]
-		check(seen.waiting.is_empty() and seen.fresh.has(8) and not LampEvening.awaits(c.surface.data, DAY), "the guest knows it was the last")
+		check(seen.waiting.is_empty() and seen.fresh.has(8) and not LampEvening.awaits(c.surface.data, _day), "the guest knows it was the last")
 		c.s.client.sprung.clear()
 
 	# the morning
@@ -245,7 +250,7 @@ func _check_file() -> void:
 	var on_g: LampEvening = LampEvening.new()
 	_go(r, 2 * r.delay + 8, {g: on_g})
 	check(r.s.lamps.out.is_empty() and on_g.posts.is_empty(), "open again that evening: they burn")
-	check(not LampEvening.awaits(g.surface.data, DAY), "and the guest knows they were all lit")
+	check(not LampEvening.awaits(g.surface.data, _day), "and the guest knows they were all lit")
 	var m: Morning = _dawn(r)
 	var stand: Array[Vector2] = []  # nothing grows before anybody's eyes, so he who is alone is given the same
 	for p: Player in r.host.players_on(Config.MAP_SURFACE):

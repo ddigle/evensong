@@ -35,7 +35,7 @@ func _go() -> void:
 	_main.world_progress().altar_tier = _tier
 	for e: EditLog.WorldEdit in Village.raise_edits(d, _tier):
 		_main.world.apply_edit(e)
-	_main.world_progress().day = LampEvening.FROM_DAY
+	_main.world_progress().day = LampEvening.next(_main.world.data.world_seed)
 	await _wait(150)  # the houses come up
 	_main.day_clock.set_ticks(LampEvening.FROM - 2)
 	await _wait(30)
@@ -65,7 +65,7 @@ func _go() -> void:
 	_main.player.teleport(DungeonGen.arrival_below(Rect2i(d.altar_rect.position, d.altar_rect.size)) + Vector2(0.0, 2.0 * Config.TILE))
 	await _wait(90)
 	await _shot("altar")
-	_main.world_progress().day = LampEvening.FROM_DAY + LampEvening.EVERY
+	_main.world_progress().day = LampEvening.next(_main.world.data.world_seed, _main.world_progress().day + 1)
 	_main.world_progress().marks = 0
 	_main.day_clock.set_ticks(LampEvening.UNTIL - 60)
 	await _wait(50)

@@ -192,10 +192,11 @@ func did(class_id: String, what: StringName, n: int = 1, foe: int = 0, map: int 
 			register(id)
 
 
-## Whether what row `row` asks for lies where nobody can go yet, with the altar at tier `altar`.
+## Whether what row `row` asks for lies where nobody can go yet, or is a creature that does not come yet, with the altar at tier `altar`.
 static func shut(row: Dictionary, altar: int) -> bool:
 	var tier: int = row["tier"]
-	return row.has("at") and altar < tier - 1
+	var what: StringName = row["what"]
+	return row.has("at") and altar < tier - 1 or row["unit"] == "creature" and Creatures.tier_of(what) > altar
 
 
 ## `did`, by player `p` in the world he is in (null, or no collection there: nothing).

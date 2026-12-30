@@ -745,7 +745,7 @@ static func of_entry(row: Dictionary, col: Collection, altar: int = Config.ALTAR
 	var id: StringName = row["id"]
 	var c: Content = Content.new(NamesKo.entry(id))
 	if Collection.shut(row, altar) and not col.has(id):
-		c.line(NamesKo.ENTRY_SHUT, UiText.DIM)
+		c.line(NamesKo.entry_shut(row), UiText.DIM)
 		return c
 	c.line(NamesKo.entry_how(row))
 	var need: int = row["count"]

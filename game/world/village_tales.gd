@@ -11,6 +11,8 @@ extends RefCounted
 const BEGINS: int = 3
 const GIVES: int = 7
 const ENDS: int = 12
+## So many favours later than GIVES comes what one gives the village: the innkeeper and the smith move in on one day, and each has a morning of his own.
+const LATER: Dictionary[StringName, int] = {&"smith": 1}
 ## PROVISIONAL: what each gives as its tale ends, in the hand-over itself (VillagerTalk.hand_over: no room for it, no hand-over). Whoever is not here has
 ## no end yet, and his number waits before it (most): the world that is there first misses nothing.
 const GIFTS: Dictionary[StringName, Array] = {
@@ -67,12 +69,17 @@ static func most(id: StringName) -> int:
 	return WorldProgress.TALE_MAX if GIFTS.has(id) else ENDS - 1
 
 
+## The favour that brings what the village has of `id`.
+static func gives(id: StringName) -> int:
+	return GIVES + LATER.get(id, 0)
+
+
 ## Whether what the village has of `id` stands: from the dawn after the favour that brings it.
 static func stands(p: WorldProgress, id: StringName) -> bool:
-	return p != null and p.tale(id) >= GIVES and not (p.tale(id) == GIVES and p.served.has(id))
+	return p != null and p.tale(id) >= gives(id) and not (p.tale(id) == gives(id) and p.served.has(id))
 
 
-## The part of `id`'s tale it has to tell now (BEGINS, GIVES; 0: none). The end is told as the last thing is handed over.
+## The part of `id`'s tale it has to tell now (BEGINS, GIVES, whichever favour that takes; 0: none). The end is told as the last thing is handed over.
 static func chapter(p: WorldProgress, id: StringName) -> int:
 	if p == null or p.tale(id) < BEGINS or p.tale(id) >= ENDS:
 		return 0

@@ -1,0 +1,6 @@
+script|film.gd|--shot-name=day --map=new --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day
+script|film.gd|--shot-name=dusk --map=new --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=dusk
+script|film.gd|--shot-name=dungeon --map=new --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon
+script|film.gd|--shot-name=old_day --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day
+script|film.gd|--shot-name=old_night --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=night
+script|film.gd|--shot-name=old_dungeon --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon

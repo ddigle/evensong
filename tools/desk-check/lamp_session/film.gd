@@ -34,7 +34,7 @@ func _go() -> void:
 	if _who == "host":
 		_main.raise_village(true)
 		await _wait(30)
-		_main.world_progress().day = LampEvening.FROM_DAY
+		_main.world_progress().day = LampEvening.next(_main.world.data.world_seed)
 		_main.world_progress().revision += 1
 		_main.day_clock.set_ticks(LampEvening.FROM - 60)
 		_main.net.host._phase_sent = -1

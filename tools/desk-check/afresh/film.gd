@@ -1,8 +1,8 @@
 extends SceneTree
 ## Films a run begun with empty hands (docs/design/gear-late.md, "빈손으로 다시"): the menu's new world for one who beat the saint, never and once before; what
-## is said as it begins, the gear window's day, the saint fallen on the fourth, and the names' card. For list.txt:
+## is said as it begins, the gear window's day, the saint fallen on the fourth (his relic and the record, then the days, then the name) and the names' card. For list.txt:
 ##   script|film.gd|--title --map=new
-## Pictures: OUT/afresh_<menu | menu_again | begun | bag | done | card>.png. The character and the world are files of its own, in a folder it makes and deletes.
+## Pictures: OUT/afresh_<menu | menu_again | begun | bag | fell | done | named | card>.png. The character and the world are files of its own, in a folder it makes and deletes.
 
 var _out: String = OS.get_environment("OUT")
 var _blind: bool = DisplayServer.get_name() == "headless" or _out.is_empty()  # then only the course is run
@@ -45,7 +45,20 @@ func _go() -> void:
 	main.hud.set_open(false)
 	main.world_progress().day = 4
 	main.world_progress().defeat_boss2()
-	await _shot("done", 60, func() -> String: return str(main.hud._note_texts))
+	main.hud.note(NamesKo.SAINT_FELL)  # what his fight says, gives and shows
+	main.player.inventory.add(Config.SAINT_RELIC, 1)
+	var won: FightRecord = FightRecord.new()
+	won.ticks = 95 * 60
+	main.hud.show_record(NamesKo.fight_record(won, true, main.player.get_instance_id(), "paladin", 0))
+	await _shot("fell", 60, func() -> String: return "%s, %s" % [main.hud._note_texts, main.hud.record_now()])
+	var ends: Dictionary[String, String] = {"done": NamesKo.afresh_done(4, 12), "named": NamesKo.AFRESH_NAMED.get_slice("{", 0)}
+	for what: String in ends:
+		var says: String = ends[what]
+		for t: int in 20 * 60:
+			await physics_frame
+			if "\n".join(main.hud._note_texts).contains(says):
+				break
+		await _shot(what, 30, func() -> String: return "%s, %s" % [main.hud._note_texts, main.hud.record_now()])
 	main.player.inventory.slots[Config.START_WEAPON_SLOT] = ItemStack.new(&"sword_t2", 1, 0)
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()

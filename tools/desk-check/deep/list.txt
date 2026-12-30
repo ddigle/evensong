@@ -1,0 +1,2 @@
+script|film.gd|--seed=3 --class=paladin --map=new --test-no-spawns --test-no-creatures --test-room=ambush2 --film=ambush
+script|film.gd|--seed=5 --class=archer --map=new --test-no-spawns --test-no-creatures --film=pack
