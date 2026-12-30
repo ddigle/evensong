@@ -977,6 +977,25 @@ func _check_oath() -> void:
 		ticks(p2, Skills.impact_tick(Skills.GUARDIAN_OATH))
 		check(_landed.ok() and p2.skills.warded() and p2.skills.resource == 0, "just enough at the press is enough at the frame (beat %d: %s)" % [beat, _landed.why])
 		ticks(p2, 60)
+	# Begun and given up (a dash cuts it) again and again: it fades as another's who does nothing.
+	p2.skills = SkillState.new()
+	p2.skills.resource = 100
+	p2.skills.since_hurt = Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS
+	var idle: SkillState = p2.skills.copy()
+	var begun: int = 0
+	for t: int in 1200:
+		if p2.action_anim < 0 and p2.vitals.dash_cooldown <= 0 and p2.vitals.stamina >= Config.DASH_STAMINA:
+			begun += int(press(p2, Skills.Slot.SIGNATURE, aim_at(p2, Vector2.RIGHT)).skill == Skills.GUARDIAN_OATH)
+		elif p2.action_anim >= 0 and p2.action_tick == Skills.impact_tick(Skills.GUARDIAN_OATH) - 2:
+			var away: NetProtocol.InputFrame = NetProtocol.InputFrame.new()
+			away.dash = true
+			away.dir = Vector2i(1, 0) if begun % 2 == 0 else Vector2i(-1, 0)
+			tick(p2, away)
+		else:
+			tick(p2)
+		idle.tick("paladin", false, true)
+	check(begun > 5 and not p2.skills.warded() and absi(p2.skills.resource - idle.resource) <= 1,
+		"%d oaths begun and given up: %d conviction left, of one who stood by %d" % [begun, p2.skills.resource, idle.resource])
 
 
 # --- the arrow rain --------------------------------------------------------------------------------------------

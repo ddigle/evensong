@@ -874,6 +874,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_slot = -1
 		action_skill_target = 0
 		action_capture = 0
+		skills.end_hold(false)
 	Thief.step(self)
 	if events & PlayerSim.DASHED:
 		Thief.dashed(self)
@@ -895,6 +896,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		if not action_skill.is_empty():
 			skill_started.emit(action_skill_slot, action_skill)
 	if action_anim >= 0 and action_tick == _lands_at(action_item):
+		skills.end_hold(true)
 		action_impact.emit(action_item, action_anim, action_cell)
 	if events & PlayerSim.CHANNEL_STARTED:
 		channel_started.emit(channel_cell)

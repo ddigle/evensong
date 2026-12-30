@@ -32,6 +32,9 @@ var resource: int = 0
 ## Paladin: ticks since he last took damage (counts up to the decay delay) and the decay rhythm. A thief: since a blade of his last met somebody.
 var since_hurt: int = 0
 var decay_tick: int = 0
+## Paladin: the ticks his signature under way has kept the conviction so far (hold; -1: none is), and the two above as they were when it began.
+var _held: int = -1
+var _held_from: Vector2i = Vector2i.ZERO
 ## Thief: which blade of the pair his next swing is (0, 1: Thief.second).
 var blade: int = 0
 ## Thief: this run was full already (Thief.grow).
@@ -74,6 +77,8 @@ func copy() -> SkillState:
 	c.resource = resource
 	c.since_hurt = since_hurt
 	c.decay_tick = decay_tick
+	c._held = _held
+	c._held_from = _held_from
 	c.blade = blade
 	c.filled = filled
 	c.dashed = dashed
@@ -167,14 +172,8 @@ func tick(class_id: String, moving: bool, alive: bool) -> void:
 		return
 	match class_id:
 		"paladin":
-			if since_hurt < Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS:
-				since_hurt += 1
-				decay_tick = 0
-			elif resource > 0:
-				decay_tick += 1
-				if decay_tick >= Config.PALADIN_CONVICTION_DECAY_TICKS:
-					decay_tick = 0
-					resource -= 1
+			_held += int(_held >= 0)
+			_fade()
 		"archer":
 			if moving != was_moving:
 				was_moving = moving
@@ -192,9 +191,37 @@ func tick(class_id: String, moving: bool, alive: bool) -> void:
 ## The player of `class_id` begins a signature that lands in `ticks`: the paladin's conviction does not fade till then (one of exactly what it costs was
 ## gone by the time the oath was said).
 func hold(class_id: String, ticks: int) -> void:
+	end_hold(false)
 	if class_id == "paladin":
+		_held = 0
+		_held_from = Vector2i(since_hurt, decay_tick)
 		since_hurt = mini(since_hurt, maxi(Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS - ticks, 0))
 		decay_tick = 0
+
+
+## That signature `landed`, or was given up (a dash): then the conviction faded all the while, as if it had never begun, or one begun and given up again
+## and again would keep it for good.
+func end_hold(landed: bool) -> void:
+	var ticks: int = _held
+	_held = -1
+	if ticks < 0 or landed:
+		return
+	since_hurt = _held_from.x
+	decay_tick = _held_from.y
+	for i: int in ticks:
+		_fade()
+
+
+## One tick of the paladin's conviction: no blow taken for a while, it fades.
+func _fade() -> void:
+	if since_hurt < Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS:
+		since_hurt += 1
+		decay_tick = 0
+	elif resource > 0:
+		decay_tick += 1
+		if decay_tick >= Config.PALADIN_CONVICTION_DECAY_TICKS:
+			decay_tick = 0
+			resource -= 1
 
 
 ## Adds `n` to the class meter, not past its cap (Skills.resource_cap). Returns what was added.
@@ -220,6 +247,7 @@ func spend(n: int) -> bool:
 func on_hurt(class_id: String, amount: int) -> int:
 	if class_id != "paladin" or amount <= 0:
 		return 0
+	_held = -1
 	since_hurt = 0
 	decay_tick = 0
 	return gain(class_id, amount * Config.PALADIN_CONVICTION_PER_HP)
@@ -264,6 +292,7 @@ func on_pick_hit(class_id: String, foes: int) -> int:
 func on_death() -> void:
 	if Config.SKILL_RESOURCE_LOST_ON_DEATH:
 		resource = 0
+	_held = -1
 	since_hurt = 0
 	decay_tick = 0
 	focus_tick = 0
