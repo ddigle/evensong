@@ -367,9 +367,11 @@ static func death_drop(data: WorldData, feet: Vector2, inv: Inventory, rule: int
 
 
 ## R81 (사람이 정함, "오래된 것부터 지움"): the ids of up to `n` drops on the map, oldest (least id) first, that may go to make
-## room: no relic (the boss never comes back) and none lying in a death bag (on a PLACEABLE_BAG tile); none in `taken`.
+## room: no relic (the boss never comes back) and none lying in a death bag (on a PLACEABLE_BAG tile); none in `taken`. The crystals somebody laid by a
+## lamp for their colour (CrystalLight.by_lamp) come after all the others, however old: that lamp would lose it without a word.
 static func oldest_plain_drops(data: WorldData, n: int, taken: Dictionary[int, bool] = {}) -> Array[int]:
 	var ids: Array[int] = []
+	var by_lamps: Array[int] = []
 	if n <= 0:
 		return ids
 	for id: int in data.drops:
@@ -378,8 +380,13 @@ static func oldest_plain_drops(data: WorldData, n: int, taken: Dictionary[int, b
 			continue
 		if data.get_value(WorldData.Layer.PLACEABLE, d.pos / Config.TILE) == WorldData.PLACEABLE_BAG:
 			continue
-		ids.append(id)
+		if CrystalLight.by_lamp(data, d):
+			by_lamps.append(id)
+		else:
+			ids.append(id)
 	ids.sort()
+	by_lamps.sort()
+	ids.append_array(by_lamps)
 	return ids.slice(0, n)
 
 
