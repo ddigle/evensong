@@ -2144,18 +2144,17 @@ func _draw_key_plate(plate: Rect2i, text: String) -> void:
 	UiText.draw(canvas, Vector2i(plate.end.x - 1, plate.end.y - 1 - UiText.ASCENT), text, UiText.INK, 2)
 
 
-## M9a: a skill slot's default key (1 2 3 in the HUD's digits, R in SkillIcons.R_GLYPH) with its shadow, bottom-right at `bottom_right`.
+## M9a: a skill slot's default key (1 2 3 in the HUD's digits, R in SkillIcons.R_GLYPH), bottom-right at `bottom_right`, with a dark edge all round:
+## the icons reach under it, and on a pale one (a castle, a stag, spikes of rock) a shadow on two sides left no 3 to read (PROVISIONAL, combat.md).
 func _draw_key_digits(slot: int, bottom_right: Vector2i) -> void:
 	var rows: Array = DIGITS[slot + 1] if slot < Skills.Slot.SIGNATURE else SkillIcons.R_GLYPH
-	var x: int = bottom_right.x - 2
-	var y: int = bottom_right.y - 4
-	for pass_i: int in 2:
-		var color: Color = FRAME_DARK if pass_i == 0 else DIGIT
-		var shift: int = 1 if pass_i == 0 else 0
+	var at: Vector2 = Vector2(bottom_right - Vector2i(2, 4))
+	for edge: bool in [true, false] as Array[bool]:
 		for dy: int in 5:
 			for dx: int in 3:
 				if str(rows[dy])[dx] == "1":
-					canvas.draw_rect(Rect2(Vector2(x + dx + shift, y + dy + shift), Vector2.ONE), color)
+					var dot: Rect2 = Rect2(at + Vector2(dx, dy), Vector2.ONE)
+					canvas.draw_rect(dot.grow(1.0) if edge else dot, FRAME_DARK if edge else DIGIT)
 
 
 ## playtest2 menus-5b: the widest a rebound key's name may be on its plate inside the slot (the slot's width less the plate's 1 px margins).
