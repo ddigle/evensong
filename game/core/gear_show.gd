@@ -41,8 +41,9 @@ extends Node
 ##            iron armour kept, at the merchant's: the ore of both its bars
 ##   vow      the relic bench on the leader's call with a vow; _many its card as in a session; _fight the fight with how it stands under his bar, _broken the moment it breaks,
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
+##            _held taken, the same card says what it asks; _row taken, the bench again: its own row says so;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_saint", "vow_told", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_told", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -85,7 +86,7 @@ func set_up() -> void:
 	p.teleport(p.sim_position + Vector2(Config.TILE, 0))  # from the bench to the anvil (Altar2Start.set_up)
 	main.camera.follow()
 	match what:
-		"vow", "vow_many", "vow_fight", "vow_broken", "vow_kept":
+		"vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_held", "vow_row":
 			_call_with_a_vow()
 		"vow_saint", "vow_told":
 			_call_the_saint()
@@ -405,7 +406,14 @@ func _call_with_a_vow() -> void:
 	if what in ["vow", "vow_many"]:
 		return
 	main.craft_row(main.hud.crafting.selected)
+	if what == "vow_row":
+		return
 	main.close_crafting()
+	if what == "vow_held":
+		main.vow.names.assign([&"first_ambush", &"first_leader"])
+		p.inventory.slots[p.inventory.selected] = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
+		main.hud.set_open(true)
+		return
 	f.frozen = true  # he does what the picture says, not what he would
 	p.inventory.slots[p.inventory.selected] = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
 	main.travel(Config.MAP_DUNGEON)
@@ -467,12 +475,12 @@ func _process(_delta: float) -> void:
 func _moment() -> void:
 	if _blade != null:
 		Gear.wear(_blade, 1)
-	if what == "vow_names":
+	if what == "vow_names" or what == "vow_held":
 		main.hud.hover_at(Vector2(main.hud.worn.named().get_center()))
 	elif what == "vow_told":
 		main.player.teleport(Arena.spawn_feet(Main.outside_door(main.boss_fight().room, main.current_world().data)))
 		main.camera.follow()
-	elif what.begins_with("vow_") and what != "vow_saint":
+	elif what.begins_with("vow_") and what not in ["vow_saint", "vow_row"]:
 		_in_the_fight()
 	elif what == "sell":  # now: the card leaves a slot when the offer picked changes
 		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))

@@ -446,26 +446,36 @@ static func of_bare(part: StringName, inv: Inventory) -> Content:
 	return c
 
 
-## The weapon's row in the worn gear's panel: the deed `weapon` goes by, what that was, the one to be done next in iron (`next`: FirstDeed.next, on the iron
-## one), and the other names it may have.
-static func of_names(vow: Vow, weapon: ItemStack, class_id: String, next: StringName = &"") -> Content:
+## The weapon's row in the worn gear's panel: the vow he holds here (`held`, whatever he has in hand, no weapon too), the deed `weapon` goes by, what that was,
+## what gives it its next name (`next`: Hud.next_for), and the other names it may have.
+static func of_names(vow: Vow, weapon: ItemStack, class_id: String, next: StringName = &"", held: StringName = &"") -> Content:
+	if weapon == null:
+		var bare: Content = Content.new(NamesKo.WORN_NO_WEAPON)
+		bare.line(NamesKo.vow_on(held, class_id) if not held.is_empty() else "", UiText.GOLD)
+		return bare
 	var by: StringName = vow.goes_by(weapon.id, class_id)
 	var c: Content = Content.new(NamesKo.item_of_deed(Element.plain(weapon.id), weapon.grade, by, class_id), weapon.id)
 	if not by.is_empty():
 		c.line((NamesKo.FIRST_DONE if Config.FIRST_NAMES.has(by) else NamesKo.DEED_DONE).format({"asks": NamesKo.vow_asks(by, class_id)}))
 	if Config.AFRESH_NAMES.has(by) and vow.fewest > 0:
 		c.line(NamesKo.AFRESH_FEWEST.format({"n": vow.fewest}))
+	c.line(NamesKo.vow_on(held, class_id) if not held.is_empty() else "", UiText.GOLD)
 	c.line(next_name(weapon.id, class_id, next))
 	var others: Array = vow.of_item(weapon.id, class_id).filter(func(id: StringName) -> bool: return id != by).map(func(id: StringName) -> String: return NamesKo.VOWS[id])
 	if not others.is_empty():
 		c.line(NamesKo.DEED_OTHERS % ", ".join(others), UiText.DIM)
 		c.line(NamesKo.hint("rename"), UiText.DIM)
+		if height_of(c, rows_of(c).size()) > BAG_MAX_H:  # most of them there are, and a vow held: how many
+			c.reword(NamesKo.DEED_OTHERS % ", ".join(others), NamesKo.DEED_OTHERS % ("%d가지" % others.size()))
 	return c
 
 
-## On `class_id`'s iron weapon: what done with it gives it its next name (`next`: FirstDeed.next; "" on anything else).
+## On `class_id`'s iron weapon: what done with it gives it its next name (`next`: FirstDeed.next); on his silver one the next vow (Main._next_silver); "" on
+## anything else.
 static func next_name(item: StringName, class_id: String, next: StringName) -> String:
-	return NamesKo.FIRST_NEXT.format({"asks": NamesKo.vow_asks(next, class_id)}) if not next.is_empty() and Vow.is_iron(item, class_id) else ""
+	if next.is_empty() or not (Vow.is_iron(item, class_id) if Config.FIRST_NAMES.has(next) else Vow.is_silver(item, class_id)):
+		return ""
+	return NamesKo.next_name(next, class_id)
 
 
 ## The slot beside the hotbar: the worn piece it shows (Gear.frailest), or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).

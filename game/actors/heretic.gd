@@ -64,11 +64,14 @@ const FABLE_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 30, HereticSi
 const STAND_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 22, HereticSim.CROSSBOW: 20, HereticSim.FIREBOMB: 24,
 	HereticSim.FLAGELLANT: 20, HereticSim.PRIEST: 21, HereticSim.HOUND: 27, HereticSim.BLOATED: 24, HereticSim.ROOT: 25}
 const LIFT_PX: float = 2.0
-## The load of the day's laden one (HereticSim.laden; docs/design/foes.md "달아나는 자"): a sack on its back, its middle so far from the feet by facing
+## The load of the day's laden one (HereticSim.laden; docs/design/foes.md "달아나는 자"): a basket of ore on its back (its cell: LOAD_FRAME; made by
+## assets/concept/03-pixel/fable-heretics/src/load.py), its middle so far from the feet by facing
 ## (looking west: the rig turned round), before the body only when that looks away; and how far over the feet bar and marks sit then. PROVISIONAL (by eye).
-const LOAD_AT: Dictionary[int, Vector2] = {RigData.Dir.SOUTH: Vector2(0, -20), RigData.Dir.EAST: Vector2(-9, -17), RigData.Dir.WEST: Vector2(-9, -17),
-	RigData.Dir.NORTH: Vector2(0, -17)}
-const LOAD_TOP: int = 33
+const LOAD: Texture2D = preload("res://art/enemies/heretic_load_f01.png")
+const LOAD_AT: Dictionary[int, Vector2] = {RigData.Dir.SOUTH: Vector2(0, -19), RigData.Dir.EAST: Vector2(-7, -13), RigData.Dir.WEST: Vector2(-7, -13),
+	RigData.Dir.NORTH: Vector2(0, -12)}
+const LOAD_FRAME: Dictionary[int, int] = {RigData.Dir.SOUTH: 0, RigData.Dir.EAST: 1, RigData.Dir.WEST: 1, RigData.Dir.NORTH: 0}
+const LOAD_TOP: int = 27
 
 var rig: Node2D
 var body: Sprite2D
@@ -377,11 +380,13 @@ func _show_load(h: HereticSim) -> void:
 			return
 		carried = Sprite2D.new()
 		carried.name = &"Load"
-		carried.texture = FixtureView.FABLE_SACK
+		carried.texture = LOAD
+		carried.hframes = 2
 		carried.light_mask = Config.LIGHT_LAYER_ACTORS
 		rig.add_child(carried)
 	carried.visible = on
 	if on:
+		carried.frame = LOAD_FRAME[h.facing]
 		carried.position = LOAD_AT[h.facing] - Vector2(0, fable_column % 2 if h.anim() == HereticSim.Anim.WALK else 0)
 		carried.modulate = body.modulate
 		rig.move_child(carried, -1 if h.facing == RigData.Dir.NORTH else 0)
