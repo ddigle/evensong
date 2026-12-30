@@ -707,7 +707,7 @@ func _draw_peek(at: Rect2i, view: Vector2i) -> void:
 		if tex != null:
 			canvas.draw_texture(tex, Vector2(o))
 		if peek[id] > 1:
-			_draw_number(peek[id], o + Vector2i(SLOT - 4, SLOT - 4))
+			draw_digits(canvas, peek[id], o + Vector2i(SLOT - 4, SLOT - 4))
 		o.x += PEEK_STEP
 
 
@@ -2839,7 +2839,7 @@ func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:
 	if stack.grade == ItemDB.Grade.FINE:
 		canvas.draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), FINE_MARK)
 	if stack.count > 1:
-		_draw_number(stack.count, o + Vector2i(SLOT - 3, SLOT - 3))
+		draw_digits(canvas, stack.count, o + Vector2i(SLOT - 3, SLOT - 3))
 	if stack.worn():
 		draw_durability(canvas, o, stack.durability, stack.max_durability())  # M7a
 	else:
@@ -2967,19 +2967,20 @@ func _frame(r: Rect2i, color: Color) -> void:
 	canvas.draw_rect(Rect2(r.end.x - 1, r.position.y + 1, 1, r.size.y - 2), color)
 
 
-## Draws `n` right-aligned so its bottom-right pixel is at `bottom_right`, with a dark shadow.
-func _draw_number(n: int, bottom_right: Vector2i) -> void:
+## `n` in the 3x5 digits of `color` on `on`, right-aligned, its bottom-right pixel at `bottom_right`; with `edge` a dark edge all round. A shadow to the
+## lower right alone left the digits' gaps to a pale picture under them: a 44 on mushrooms was read as 49, a 48 on ore as 98 (docs/design/art.md).
+static func draw_digits(on: CanvasItem, n: int, bottom_right: Vector2i, color: Color = DIGIT, edge: bool = true) -> void:
 	var text: String = str(n)
-	var x: int = bottom_right.x - (text.length() * 4 - 1) + 1
-	var y: int = bottom_right.y - 5 + 1
-	for ch: String in text:
-		var rows: Array = DIGITS[ch.to_int()]
+	var from: Vector2i = bottom_right - Vector2i(text.length() * 4 - 2, 4)
+	var lit: Array[Vector2] = []
+	for i: int in text.length():
+		var rows: Array = DIGITS[text[i].to_int()]
 		for dy: int in 5:
 			for dx: int in 3:
 				if str(rows[dy])[dx] == "1":
-					canvas.draw_rect(Rect2(Vector2(x + dx + 1, y + dy + 1), Vector2.ONE), FRAME_DARK)
-		for dy: int in 5:
-			for dx: int in 3:
-				if str(rows[dy])[dx] == "1":
-					canvas.draw_rect(Rect2(Vector2(x + dx, y + dy), Vector2.ONE), DIGIT)
-		x += 4
+					lit.append(Vector2(from + Vector2i(4 * i + dx, dy)))
+	if edge:
+		for px: Vector2 in lit:
+			on.draw_rect(Rect2(px - Vector2.ONE, Vector2(3, 3)), FRAME_DARK)
+	for px: Vector2 in lit:
+		on.draw_rect(Rect2(px, Vector2.ONE), color)

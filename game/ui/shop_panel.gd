@@ -325,12 +325,12 @@ func _entry(i: int, o: Shop.Offer, money: int, marked: bool) -> void:
 		draw_better(self, o_slot)
 	if marked:
 		Hud.draw_needed(self, o_slot)
-	_number(left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT, true)
+	Hud.draw_digits(self, left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT, true)
 	var coin: Vector2i = coin_at(i)
 	var left_of_it: float = 1.0 if money >= o.price else SHORT_OF
 	_map(COIN, coin, COIN_COLORS, left_of_it)
 	var digits: String = str(o.price)
-	_number(o.price, coin + Vector2i(COIN_SIZE + 1 + 4 * digits.length() - 2, COIN_SIZE - 2), Color(Hud.DIGIT, left_of_it), false)
+	Hud.draw_digits(self, o.price, coin + Vector2i(COIN_SIZE + 1 + 4 * digits.length() - 2, COIN_SIZE - 2), Color(Hud.DIGIT, left_of_it), false)
 	if i == selected:
 		_frame(r.grow(1), Hud.SELECT)
 	if refused and refused_why == Shop.WHY_MONEY:
@@ -354,14 +354,14 @@ func _sell_marks() -> void:
 			var each: int = Shop.pays_for_stack(st)
 			var buys: bool = each > 0 and Shop.still_buys(st.id, day) > 0
 			if buys:
-				_number(each, o + Vector2i(Hud.SLOT - 3, 6), Hud.SELECT, true)
+				Hud.draw_digits(self, each, o + Vector2i(Hud.SLOT - 3, 6), Hud.SELECT, true)
 			else:
 				draw_rect(Rect2(sq.grow(-1)), VEIL)
 				if arrows.has(slot):
 					for at: Vector2i in better_px(o).keys().filter(func(q: Vector2i) -> bool: return not sq.grow(-1).has_point(q)):
 						draw_rect(Rect2(Vector2(at), Vector2.ONE), VEIL)  # the arrow (Hud's) stands out of its slot: dimmed as one
 			if each > 0 and not buys:
-				_number(each, o + Vector2i(Hud.SLOT - 3, 6), UiText.DIM, true)
+				Hud.draw_digits(self, each, o + Vector2i(Hud.SLOT - 3, 6), UiText.DIM, true)
 		if flash_slot == slot and flash_left > 0:
 			_frame(sq, REFUSE)
 			_strike(sq.grow(-2))
@@ -388,23 +388,3 @@ func _frame(r: Rect2i, color: Color) -> void:
 	draw_rect(Rect2(r.position.x, r.end.y - 1, r.size.x, 1), color)
 	draw_rect(Rect2(r.position.x, r.position.y + 1, 1, r.size.y - 2), color)
 	draw_rect(Rect2(r.end.x - 1, r.position.y + 1, 1, r.size.y - 2), color)
-
-
-## The HUD's right-aligned 3x5 number in `color` (its bottom-right lit pixel at `bottom_right`), with the dark shadow when
-## `shadow`.
-func _number(n: int, bottom_right: Vector2i, color: Color, shadow: bool) -> void:
-	var text: String = str(n)
-	var x: int = bottom_right.x - (text.length() * 4 - 1) + 1
-	var y: int = bottom_right.y - 5 + 1
-	for ch: String in text:
-		var digit_rows: Array = Hud.DIGITS[ch.to_int()]
-		for pass_i: int in 2:
-			if pass_i == 0 and not shadow:
-				continue
-			var shift: int = 1 if pass_i == 0 else 0
-			var c: Color = Hud.FRAME_DARK if pass_i == 0 else color
-			for dy: int in 5:
-				for dx: int in 3:
-					if str(digit_rows[dy])[dx] == "1":
-						draw_rect(Rect2(Vector2(x + dx + shift, y + dy + shift), Vector2.ONE), c)
-		x += 4
