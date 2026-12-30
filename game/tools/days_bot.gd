@@ -114,7 +114,10 @@ class Newcomer:
 		_aims = Vector2i(-1, -1)
 		if not main.player.vitals.alive() or main.player.vitals.hp <= DRINK_BELOW and _slot(&"potion_healing") > 0:
 			return super()
-		var out: String = _follow() if follows else ""
+		var out: String = _out_of_corner()
+		if not out.is_empty():
+			return out
+		out = _follow() if follows else ""
 		if not out.is_empty():
 			return out
 		out = _back_for_it()
@@ -134,6 +137,27 @@ class Newcomer:
 		if out.is_empty():
 			return _go_down() if step_id != "weapon" else ""
 		return out
+
+	## A blow or the beast he runs after can take him into the open part of a tile a house fills in part (Movement, BLOCK_FINE), where walkpath
+	## makes for the tile's own middle and never gets there: he walks straight out to the nearest tile that is free, whichever way of the eight has one.
+	func _out_of_corner() -> String:
+		var d: WorldData = data()
+		if standable(d, feet_cell()):
+			return ""
+		act = "out of a corner"
+		var best: String = ""
+		var least: int = 60
+		for i: int in 9:
+			@warning_ignore("integer_division")
+			var way: Vector2i = Vector2i(i % 3 - 1, i / 3 - 1)
+			var at: Vector2 = main.player.sim_position
+			for n: int in range(1, least) if way != Vector2i.ZERO else [] as Array:
+				at = Movement.step(d, at, way, 1.0 / Config.NET_TICK_RATE)
+				if standable(d, Aim.feet_cell(at)):
+					least = n
+					best = "move:%d,%d,%d" % [way.x, way.y, n + 3]
+					break
+		return best if not best.is_empty() else "move:%d,%d,20" % [rng.randi_range(-1, 1), rng.randi_range(-1, 1)]
 
 	const TRIP: int = 4 * 3600
 	var _down_at: int = -1
