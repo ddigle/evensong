@@ -11,15 +11,17 @@ uniform float burn = 1.45;
 uniform float lit = 0.0;
 uniform float hides = 0.92;    // PROVISIONAL (by eye)
 uniform float bare = 0.75;    // PROVISIONAL (measured: desk-check crowd/faint.gd)
-// The tint takes the floor's own drawing (DeepLook.under_signs): the dark leaves so little of it that a wide sign was one flat colour. All the signs alike,
-// and none of it in the dark, which is laid only once and has to be the same whoever comes first.
+// The tint of a wide sign takes the floor's own drawing (DeepLook.under_signs): the dark leaves so little of it that such a sign was one flat colour. None of it
+// in the dark, which is laid only once and has to be the same whoever comes first; and none in a small sign, where a dark joint under the part that is full
+// made it look like the part that is not (DeepWarn.STONES_FROM).
 uniform sampler2D paint : source_color, filter_nearest, repeat_enable;
 uniform sampler2D shape : filter_nearest, repeat_enable;
 uniform sampler2D ask : filter_linear, repeat_disable;
 uniform vec2 size = vec2(64.0, 48.0);
 uniform float paving = 0.17;    // how light the paving is on the whole
 uniform float pools = 0.0;
-uniform float grain = 0.0;    // 0 none .. 1 as the stones are; none about to land, when all of it is to light up
+uniform float grain = 0.8;    // 0 none .. 1 as the stones are; none about to land, when all of it is to light up. PROVISIONAL (by eye and measured: crowd/grain.txt)
+uniform float wide = 2.1;    // how wide a sign has to be for it (units)
 varying flat vec4 c_;
 varying flat vec4 k_;
 varying flat vec3 from_;
@@ -143,7 +145,7 @@ void fragment() {
 			// a line's own tint is wider than what it hits: on bare stones it stays a tint
 			float gone = step(0.05, veil) * mix(kind == 0 ? 0.0 : bare, hides, lit) * k_.a;
 #ifndef UNDER
-			if (grain > 0.0 && line < 0.1) {
+			if (grain > 0.0 && c_.z >= wide && line < 0.1) {
 				ivec2 i = ivec2(mod(d, 768.0));
 				float up = dot(texelFetch(shape, i, 0).rg * 2.0 - 1.0, vec2(-0.55, -0.83));    // ground.gdshader's drawn light
 				float stone = dot(texelFetch(paint, i, 0).rgb, vec3(0.3, 0.6, 0.1)) * (1.0 + clamp(up, 0.0, 0.8) * 1.1 - clamp(-up, 0.0, 0.8) * 0.6);

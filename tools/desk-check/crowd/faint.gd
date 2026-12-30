@@ -5,13 +5,13 @@ extends "film.gd"
 ## of them over one another, each as far on as SCENES says, and beside a lamp that a crystal colours.
 ## With --over (a boss's room): the same three over one another and over the boss's own, once without skills and then under everybody's; and what drawing them costs
 ## (COST: the picture's time on the card and its draw calls, with the signs, with no dark under them, and without them).
-## With --grain besides any of these: not the dark is tried but how much of the stones' drawing the tint takes (warn.gdshader grain), GRAIN; their pictures end
-## in _g<in %>, and COST tells it apart.
+## With --grain besides any of these: not the dark is tried but how much of the stones' drawing a wide sign's tint takes (warn.gdshader grain), GRAIN; their
+## pictures end in _g<in %>, and COST tells it apart.
 ## Pictures (the middle of the screen, AREA): OUT/faint_<fight>_<plain|skills|fire|ice|earth>_<ticks>_<bare in %|none>.png
 ## (with --fills <fight>_fills_<ticks>; the pack's, pack or pack2: run_<filled in %>, flask_<...>, three_<a|b|c>, three_a_<fire|ice>)
 ## Words: OUT/crowd_<class>_<fight><_fills|_over>.txt, "FAINT <fight>_<case>_<ticks> <x>,<y>,<sign>,<1: filled by now> ...": places in each of the signs, in the pictures'
 ## pixels. FAINT_FILLS: how full each is; COMING: when each of the pack's lands.
-## In a build without the new dungeon's pictures (they are not in the repository) the signs lie on another floor: what is measured there says nothing of it.
+## In a build without the new dungeon's pictures (they are not in the repository) the signs lie on another floor and none is taken: FAINT_NONE says so.
 
 const AGES: PackedInt32Array = [12, 24]
 const BARE: PackedInt32Array = [0, 60, 75, 85]
@@ -229,7 +229,8 @@ func _take(name: String, a: Arena, tries: PackedInt32Array) -> void:
 					var s: Vector2i = Vector2i(_ground_px(Vector2(x, y))) - AREA.position
 					line += " %d,%d,%d,%d" % [s.x, s.y, i, int(_is_full(signs[i], Vector2(x, y)))]
 	_say(line)
-	if View3D.live.delve == null:  # no picture of a wide dungeon in this build
+	if View3D.live.delve == null:
+		_say("FAINT_NONE %s: no picture taken. This build is without the wide dungeon's pictures (art/deep)" % name)
 		return
 	paused = true
 	var signs_drawn: DeepWarn = View3D.live.delve.warn
@@ -269,7 +270,7 @@ func _cost(name: String) -> void:
 	for how: String in ways + ways:
 		drawn.visible = how != "none"
 		drawn.material_override.next_pass = under if how in ["whole", "grain"] else null
-		(drawn.material_override as ShaderMaterial).set_shader_parameter(&"grain", 1.0 if how == "grain" else null)
+		(drawn.material_override as ShaderMaterial).set_shader_parameter(&"grain", 1.0 if how == "grain" else 0.0 if _grains() else null)
 		for i: int in 10:
 			await process_frame
 		var gpu: float = 0.0
