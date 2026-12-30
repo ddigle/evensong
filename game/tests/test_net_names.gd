@@ -1,12 +1,12 @@
 extends "res://tests/test_net_combat.gd"
 ## docs/design/gear-late.md "철 무기의 이름" in a session, in one process (the rig of tests/test_net_combat.gd): the words the host sends as it is, and each
 ## machine judging of its own player by its own picture (FirstDeed.hear, stopped, shrines_on), as Main does. One guest is near as it ends and one on the same
-## map is not, and is told all the same: only who is near has done it, the host's own player too. What Main makes of it: tests/test_first_deed.gd.
+## map is not, and is told all the same: only who is near has done it, the host's own player too, and nobody on another map or come after it. What Main makes of it: tests/test_first_deed.gd.
 
-const NEAR: int = 0
-const FAR: int = 1
-const HOST: int = 2
-const BELOW: int = 3
+const HOST: int = 0
+const NEAR: int = 1
+const FAR: int = 2
+const AWAY: int = 3  ## on another map
 
 
 ## A machine: what Main keeps of the names.
@@ -28,18 +28,32 @@ func run() -> Array[String]:
 	return failures
 
 
+## A guest is listened to from before its welcome on.
+func _tick(r: Rig, n: int = 1) -> void:
+	for c: Client in r.clients:
+		if not _all.any(func(m: Machine) -> bool: return m.c == c):
+			_machine(r, c)
+	super(r, n)
+
+
 func _machine(r: Rig, c: Client) -> void:
 	var m: Machine = Machine.new()
 	m.c = c
 	m.s = c.s if c != null else r.s
 	m.s.told.connect(func(note: int, cell: Vector2i, _n: int, map: int) -> void:
 		m.heard.append(note)
+		if m.s.local == null:
+			return
 		var id: StringName = m.firsts.hear(note, cell, map, m.s.local.player.sim_position, _arena(r, m), r.s.tick)
 		if not id.is_empty():
 			m.got.append(id))
 	m.s.shrine_broken.connect(func(placeable: int) -> void:
 		if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN and FirstDeed.shrines_on(m.s.world.data) == 0:
 			m.got.append(FirstDeed.SHRINES))
+	m.s.fight_won.connect(func(_rec: FightRecord, saint: bool) -> void:
+		m.heard.append(WON)
+		if not saint and FirstDeed.won(m.s.bots.boss_here(), m.s.local.player.sim_position):
+			m.got.append(FirstDeed.LEADER))
 	_all.append(m)
 
 
@@ -88,10 +102,10 @@ func _check_dungeon() -> void:
 	await await_frames(1)
 	_all.clear()
 	var a: Arena = r.host.arenas[Config.MAP_DUNGEON]
-	var near: Client = _join(r, 451, "archer")
+	_machine(r, null)
+	var near: Client = _join(r, 451, "paladin")
 	var far: Client = _join(r, 452, "cleric")
-	for c: Client in [near, far, null] as Array[Client]:
-		_machine(r, c)
+	_join(r, 453, "archer")
 	for m: NetMember in [hm(r, near), hm(r, far), r.s.local] as Array[NetMember]:
 		r.host.move_to_map(m, Config.MAP_DUNGEON)
 	_go(r, 8)
@@ -129,6 +143,26 @@ func _check_dungeon() -> void:
 		a.ambush.on = true
 		_go(r, 12)
 		_check_who(NetProtocol.Note.AMBUSH_BEATEN, A, [NEAR, FAR, HOST], ([NEAR] if shut else [NEAR, HOST]), "the ambush%s" % (", kept out" if shut else ""))
+
+	# The leader, by the guest's own blow; how far off he fell is told by each guest's shadow of him.
+	var f: BossFight = r.host.boss_fight()
+	f.frozen = true
+	a.heretics.clear()
+	_place(r, NEAR, f.sim.pos + Vector2(-16, 0))
+	_place(r, HOST, f.sim.pos + Vector2(20, 40))
+	_place(r, FAR, door)
+	_go(r, 12)
+	_forget()
+	f.sim.hp = 1
+	for t: int in 120:
+		if not f.sim.alive():
+			break
+		near.action = swing_at(f.aim_point())
+		_go(r, 1)
+	near.action = null
+	_go(r, 12)
+	check(not f.sim.alive() and _off(FAR, f.sim.pos) > FirstDeed.NEAR_PX, "setup: he fell, far from the way in")
+	_check_who(WON, L, [HOST, NEAR, FAR], [HOST, NEAR], "the leader")
 	_free_rig(r)
 
 
@@ -139,11 +173,10 @@ func _check_surface() -> void:
 	await await_frames(1)
 	_all.clear()
 	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
-	var near: Client = _join(r, 461, "archer")
-	var far: Client = _join(r, 462, "cleric")
+	_machine(r, null)
+	_join(r, 461, "archer")
+	_join(r, 462, "cleric")
 	var below: Client = _join(r, 463, "miner")
-	for c: Client in [near, far, null, below] as Array[Client]:
-		_machine(r, c)
 	r.host.move_to_map(hm(r, below), Config.MAP_DUNGEON)
 	_go(r, 8)
 
@@ -174,7 +207,7 @@ func _check_surface() -> void:
 			r.host.day.set_ticks(DayClock.cycle() - 1)
 		_go(r, FirstDeed.PRIEST_LATE_TICKS + 20)
 		check_eq(priest.alive(), not falls, "setup: he %s" % ("fell" if falls else "lives"))
-		_check_who(NetProtocol.Note.PROCESSION_STOPPED, P, [NEAR, FAR, HOST, BELOW], ([NEAR, HOST] if falls else []), "the procession, %s" % ("he fell" if falls else "day came"))
+		_check_who(NetProtocol.Note.PROCESSION_STOPPED, P, [NEAR, FAR, HOST, AWAY], ([NEAR, HOST] if falls else []), "the procession, %s" % ("he fell" if falls else "day came"))
 
 	# The small shrines: the last one, for all on the surface wherever they are, and nobody below.
 	a.heretics.clear()
@@ -188,11 +221,22 @@ func _check_surface() -> void:
 		_go(r, 4)
 		var last: bool = n == stand.size() - 1
 		for i: int in _all.size():
-			check_eq(_all[i].got, ([S] if last and i != BELOW else []) as Array[StringName], "shrine %d of %d: machine %d" % [n + 1, stand.size(), i])
+			check_eq(_all[i].got, ([S] if last and i != AWAY else []) as Array[StringName], "shrine %d of %d: machine %d" % [n + 1, stand.size(), i])
+	# Who comes up after it, and who comes into such a world, has not.
+	_forget()
+	r.host.move_to_map(hm(r, below), Config.MAP_SURFACE)
+	_go(r, 8)
+	_join(r, 464, "archer")
+	_go(r, 8)
+	check(_all.size() == 5 and FirstDeed.shrines_on(_all[4].s.world.data) == 0 and _all[AWAY].s.local_map() == Config.MAP_SURFACE, "setup: one has come up, one in; no shrine stands")
+	for m: Machine in _all:
+		check_eq(m.got, [] as Array[StringName], "after the last shrine: nobody else")
 	_free_rig(r)
 
 
+const WON: int = -1  ## heard: a leader's fight won
 const A: StringName = FirstDeed.AMBUSH
+const L: StringName = FirstDeed.LEADER
 const C: StringName = FirstDeed.CHAPEL
 const P: StringName = FirstDeed.PROCESSION
 const S: StringName = FirstDeed.SHRINES

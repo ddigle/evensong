@@ -3660,6 +3660,7 @@ func _watch_firsts() -> void:
 		if _firsts.stopped(player.sim_position, arena_here(), _ticks_run):
 			_done_first(FirstDeed.PROCESSION)
 	else:
+		_firsts.called = false
 		for id: StringName in _firsts.done(arenas):
 			_done_first(id)
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
@@ -3875,8 +3876,7 @@ func _vow_over(why: String, r: FightRecord, what: Array, after: float) -> void:
 func _on_fight_won(r: FightRecord, saint: bool) -> void:
 	if player != null and hud != null:
 		_vow_won(r, saint)
-		var f: BossFight = boss_fight() if _in_session() and not saint else null
-		if f != null and f.sim != null and f.sim.pos.distance_to(player.sim_position) <= FirstDeed.NEAR_PX:
+		if _in_session() and not saint and FirstDeed.won(boss_fight(), player.sim_position):
 			_done_first(FirstDeed.LEADER)
 	if player != null and hud != null:
 		hud.show_record(NamesKo.fight_record(r, saint, player.get_instance_id(), player.class_id(), r.remember(saint, player.class_id())))

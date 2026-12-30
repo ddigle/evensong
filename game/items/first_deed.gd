@@ -104,6 +104,11 @@ static func priest_lies(a: Arena, feet: Vector2) -> bool:
 	return a != null and a.heretics.any(func(h: HereticSim) -> bool: return h.kind == HereticSim.PRIEST and h.torch and not h.alive() and h.pos.distance_to(feet) <= NEAR_PX)
 
 
+## Whether leader's fight `f`, just won, is his who stands at `feet` (a guest's is a shadow of the host's).
+static func won(f: BossFight, feet: Vector2) -> bool:
+	return f != null and f.sim != null and f.sim.pos.distance_to(feet) <= NEAR_PX
+
+
 ## The small shrines still standing on surface `data`, off its tiles: a guest's machine has no more of them.
 static func shrines_on(data: WorldData) -> int:
 	return data.layers[WorldData.Layer.PLACEABLE].count(WorldData.PLACEABLE_ASH_SHRINE) if data != null else 0
