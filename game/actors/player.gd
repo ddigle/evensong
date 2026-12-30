@@ -384,6 +384,7 @@ func class_id() -> String:
 
 func _physics_process(delta: float) -> void:
 	begin_tick()
+	_step_torch_glow()
 	if local_input and data != null:
 		if controls:
 			throws_far = TorchThrow.wanted()
@@ -1468,6 +1469,29 @@ static func draw_position(from: Vector2, to: Vector2, fraction: float) -> Vector
 	return from.lerp(to, clampf(fraction, 0.0, 1.0)).round()
 
 
+## How much of the light of a torch in his hand there is by now (0..1): what he sees himself, no rule's.
+var torch_glow: float = 0.0
+var _torch_gone: bool = false  # it left his hand with the throw under way
+
+
+func _step_torch_glow() -> void:
+	_torch_gone = _torch_gone and action_anim >= 0
+	var there: bool = controls and not _torch_gone and vitals.alive() and not carrying_altar and held_id() == TorchThrow.TORCH
+	torch_glow = move_toward(torch_glow, float(there), 1.0 / Config.HELD_TORCH_LIGHT_TICKS)
+	_light_body()
+
+
+## The torch he threw is in the air, its light with it (TorchThrow.Flight): his hand has none till the throw is over.
+func torch_left() -> void:
+	torch_glow = 0.0
+	_torch_gone = true
+	_light_body()
+
+
+func _light_body() -> void:
+	TorchLight.set_body_light(body_light, controls and gear_on and Element.glows(inventory), torch_glow)  # R89: seen by himself, on the host too
+
+
 func _sync_view() -> void:
 	_near_missed = _near_missed and vitals.dashing()
 	position = sim_position.round()
@@ -1480,7 +1504,7 @@ func _sync_view() -> void:
 		character.walking = walking
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
-	TorchLight.set_body_light(body_light, controls and gear_on and Element.glows(inventory))  # R89: seen by himself, on the host too
+	_light_body()
 	body_light.enabled = data != null and data.map_id != Config.MAP_SURFACE and vitals.life != Vitals.Life.DEAD
 	var kinds: Array[int] = EffectMarks.kinds_of(vitals)  # M6a
 	if skills_on and skills.warded() and vitals.life != Vitals.Life.DEAD:

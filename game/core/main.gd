@@ -6275,6 +6275,7 @@ func _throw_torch(cell: Vector2i) -> void:
 	land_torch()
 	torch_out = TorchThrow.Flight.new(current_world(), Combat.body_point(player.sim_position), cell)
 	torches_thrown += 1
+	player.torch_left()
 
 
 func _step_torch() -> void:

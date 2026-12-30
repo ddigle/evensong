@@ -74,14 +74,24 @@ static func body_light() -> PointLight2D:
 	return l
 
 
-## R89: `l` (body_light's) as it is, or a fire armour's: wider, and on the ground too.
-static func set_body_light(l: PointLight2D, fire: bool) -> void:
-	var tex: Texture2D = texture_for(Config.ELEMENT_FIRE_LIGHT_RADIUS_PX if fire else Config.BODY_LIGHT_RADIUS_PX)
+## R89: `l` (body_light's) as it is, or a fire armour's: wider, and on the ground too. `torch`: 0..1 of what a torch in his hand makes of it; the wider of
+## the two is the one there is.
+static func set_body_light(l: PointLight2D, fire: bool, torch: float = 0.0) -> void:
+	var least: Vector2 = Vector2(Config.ELEMENT_FIRE_LIGHT_RADIUS_PX, Config.ELEMENT_FIRE_LIGHT_ENERGY) if fire \
+			else Vector2(Config.BODY_LIGHT_RADIUS_PX, Config.BODY_LIGHT_ENERGY)
+	var much: Vector2 = Vector2(Config.BODY_LIGHT_RADIUS_PX, Config.BODY_LIGHT_ENERGY).lerp(
+		Vector2(Config.HELD_TORCH_LIGHT_RADIUS_PX, Config.HELD_TORCH_LIGHT_ENERGY), torch).max(least)
+	var drawn: int = maxi(int(least.x), Config.HELD_TORCH_LIGHT_RADIUS_PX if torch > 0.0 else 0)
+	var tex: Texture2D = texture_for(drawn)
+	var part: float = (much.x + 1.0) / (drawn + 1.0)
+	if l.texture == tex and is_equal_approx(l.texture_scale, part):
+		return
+	l.texture_scale = part
+	l.energy = much.y
 	if l.texture == tex:
 		return
 	l.texture = tex
-	l.energy = Config.ELEMENT_FIRE_LIGHT_ENERGY if fire else Config.BODY_LIGHT_ENERGY
-	l.range_item_cull_mask = Config.LIGHT_LAYER_ACTORS | (Config.LIGHT_LAYER_WORLD if fire else 0)
+	l.range_item_cull_mask = Config.LIGHT_LAYER_ACTORS | (Config.LIGHT_LAYER_WORLD if fire or torch > 0.0 else 0)
 
 
 ## R83 (dungeon1-1): a small light on something burning or shining in flight (a fire on the ground, a flask, the holy light's bolt).
