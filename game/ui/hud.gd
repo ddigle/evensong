@@ -352,6 +352,7 @@ var _snd_had: bool = false
 var friend_marks: FriendMarks
 var shrine_name: PlaceName
 var shot_marks: ShotMarks
+var low_hp: LowHp
 
 
 func _init() -> void:
@@ -370,6 +371,9 @@ func _init() -> void:
 	shot_marks = ShotMarks.new()
 	add_child(shot_marks)
 	move_child(shot_marks, 1)  # over a downed friend's lamp at the same place
+	low_hp = LowHp.new()
+	add_child(low_hp)
+	move_child(low_hp, 0)  # under all of it
 	crafting = CraftingPanel.new()
 	add_child(crafting)
 	crafting.pin_requested.connect(pin_row)
@@ -430,6 +434,7 @@ func bind_player(p: Player) -> void:
 		if player.dash_refused.is_connected(_on_dash_refused):
 			player.dash_refused.disconnect(_on_dash_refused)
 	player = p
+	low_hp.player = p
 	_breathless_until = 0
 	_skill_text = ""
 	if p != null:
@@ -2768,6 +2773,8 @@ func _draw_vitals() -> void:
 	var v: Vitals = player.vitals
 	var view: Vector2i = view_size()
 	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
+	if v.life == Vitals.Life.ALIVE and v.hp <= LowHp.AT:
+		_frame(Rect2i(BAR_AT, HP_BAR).grow(1), SKILL_TEXT_REFUSED)
 	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
 	if Time.get_ticks_msec() < _breathless_until:
 		_frame(Rect2i(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR).grow(1), SKILL_TEXT_REFUSED)
