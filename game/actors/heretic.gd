@@ -194,6 +194,11 @@ func _marks_y() -> int:
 	return bar_y() - 2 - (PrayerHalo.HEIGHT if halo != null and halo.visible else 0)
 
 
+## How far over the bar's place the marks reach that stand there now (px; 0: none).
+func marks_over_bar() -> int:
+	return 0 if marks.shown.is_empty() else bar_y() - _marks_y() + EffectMarks.FABLE_SIZE
+
+
 ## The lower edge of what stands over the marks.
 func _name_y() -> int:
 	return _marks_y() - (0 if marks.shown.is_empty() else EffectMarks.FABLE_SIZE + EffectMarks.GAP)
@@ -202,7 +207,7 @@ func _name_y() -> int:
 ## How far over its sim's feet its damage number starts: over all that stands over its head now (a root's picture is put higher than its feet).
 func _number_up() -> int:
 	var named: bool = trick_name != null and trick_name.visible
-	return Feel.OVER_HEAD_PX - _name_y() + (UiText.LINE if named else 0) + (int(ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else 0)
+	return Feel.OVER_HEAD_PX - _name_y() + ceili(bar_up) + (UiText.LINE if named else 0) + (int(ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else 0)
 
 
 ## Named elites: `name_text` over its head while `near` (Main); in Hud.WARN_INK he is the one to be struck.
@@ -497,6 +502,8 @@ static func recoil(h: HereticSim) -> Vector2:
 	return (-h.attack_dir.normalized() * RECOIL_PX[since / RECOIL_STEP_TICKS]).round()
 
 
+## How far the bar and the name are drawn over their place, for another foe's are there (Cards3D._part_bars; px).
+var bar_up: float = 0.0
 ## How far the bar's place is on its way from STAND_TOPS to FABLE_TOPS (px; below 0: not shown yet).
 var _lift: float = -1.0
 
@@ -524,6 +531,11 @@ func bar_y() -> int:
 func rest_y() -> int:
 	var loaded: bool = carried != null and carried.visible
 	return _over(maxf(_top(STAND_TOPS, kind), LOAD_TOP if loaded else 0))
+
+
+## The highest it goes: over its raised arm.
+func raised_y() -> int:
+	return mini(rest_y(), _over(_top(FABLE_TOPS, kind)))
 
 
 ## The bar's place over a figure `top` px high.

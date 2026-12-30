@@ -8,7 +8,7 @@ extends "res://tools/fight_bot.gd"
 ## from where he comes down to the room of the ambush, with all that lives there (the saint asleep): won, he stands in it, whoever is still
 ## after him. He fights whom he sees and goes on; one run in three meets nobody (met=-1.0).
 
-const WAY_FAR: int = 8000
+const WAY_FAR: int = 20000  # the largest map is 12,288 tiles: short of them he finds no way from end to end, and stands there
 
 var walk: bool = false
 var _ticks: int = 0

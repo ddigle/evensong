@@ -1,0 +1,3 @@
+script|film.gd|--class=paladin --test-ally=archer,cleric --test-choice --test-no-spawns --test-no-creatures --map=new --weather=clear --time=day --tag=day
+script|film.gd|--class=paladin --test-ally=miner,herbalist --test-choice --test-no-spawns --test-no-creatures --map=new --weather=clear --time=day --tag=day
+script|film.gd|--class=archer --test-ally=paladin,miner --test-choice --test-no-spawns --test-no-creatures --map=new --test-room=ambush --tag=dark
