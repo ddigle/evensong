@@ -1,0 +1,2 @@
+script|film.gd|--map=new --seed=8 --test-altar-tier=1 --test-no-spawns --tag=river
+script|film.gd|--seed=5 --village=oak --test-altar-tier=1 --test-no-spawns --tag=oak
