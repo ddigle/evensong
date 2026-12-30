@@ -183,6 +183,7 @@ static func _fill_zone(data: WorldData, noise: FastNoiseLite, c: Vector2i, radiu
 				continue
 			if data.set_terrain(cell, Terrain.ASH):
 				data.set_value(WorldData.Layer.CORRUPTION, cell, zone_id)
+				data.ash_first[cell] = true
 
 
 ## Whether a gatherable may lie on cell `c` of ground `terrain` (step 4 of the class comment).
@@ -490,7 +491,9 @@ static func ash_shrine_spot_ok(data: WorldData, c: Vector2i, keep_clear: Diction
 ## purified, or its altar moved, since) and kept there (neither saved nor hashed: WorldRules asks twice).
 static func ash_zones_of(data: WorldData) -> Array[Vector3i]:
 	if data.ash_centres.is_empty():
-		data.ash_centres = _zones_again(data)
+		var made: WorldData = _made_again(data)
+		data.ash_centres = made.ash_centres
+		data.ash_first = made.ash_first
 	return data.ash_centres
 
 
@@ -498,14 +501,14 @@ static func ash_zones_of(data: WorldData) -> Array[Vector3i]:
 ## differ only when one of its middles lies by the village, and then the world's own ash says which rule made it. Land that spread for long
 ## may match the other rule's ash as well (5 of the 109 such worlds of seeds 1-1200, after 600 spread ticks) and gets that rule's middles:
 ## harmless, for a world that spread has its shrines, and each feeds the same zone by either (the file keeps it too: WorldSave.apply_spread).
-static func _zones_again(data: WorldData) -> Array[Vector3i]:
+static func _made_again(data: WorldData) -> WorldData:
 	var village: int = Village.kind_of(data)
 	var before: WorldData = generate(data.world_seed, data.size, village, true)
 	for z: Vector3i in before.ash_centres:
 		if Village.near(data, Vector2i(z.x, z.y), VILLAGE_ASH_MARGIN):
 			var now: WorldData = generate(data.world_seed, data.size, village)
-			return before.ash_centres if _same_ash(data, before) > _same_ash(data, now) else now.ash_centres
-	return before.ash_centres
+			return before if _same_ash(data, before) > _same_ash(data, now) else now
+	return before
 
 
 ## The tiles that carry the same ash zone in `a` and `b`.

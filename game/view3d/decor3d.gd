@@ -6,6 +6,7 @@ extends Node3D
 ## R107 (view only, no node and no data of its own): past the village the meadow grows in drifts, so that one field does not look like the next:
 ## tall grass that sways, one kind of flower together, ferns and grass at the foot of the trees, and bare turf between (cards_at).
 ## On the corrupted land stand dead grass, thorns and now and then a rib (ash_at).
+## Round the river village clumps of its own plants stand in the place of these (FieldPlants).
 
 const SWAY: float = 0.07
 ## How long a frame may spend on squares that changed (usec): a spread's tick changes seven, each 3 to 5 ms in one piece.
@@ -50,6 +51,8 @@ class Job:
 	var near: Dictionary[Vector2i, float]
 	var bed: Dictionary[Vector2i, Array]
 	var first: bool
+	var village: Rect2i
+	var light: SafeZone
 	var grown: int = 0
 	var cards: PackedFloat32Array = []  # as MultiMesh.buffer: three rows of the transform, then the custom data
 
@@ -76,6 +79,8 @@ var _clock: float = 1.0
 var drifts: Dictionary[Vector2i, int] = {}  # by square: how many of its cards are cards_at's and ash_at's
 static var _kinds: Dictionary[Texture2D, int] = {}
 static var _mat: ShaderMaterial
+var _fine: bool = false  # FieldPlants grow here
+var _lit: Vector3 = Vector3.ZERO  # the altar's light they were grown by: its middle (world px) and radius
 
 
 func _init() -> void:
@@ -86,6 +91,7 @@ func setup(p_view: DecorView, p_ground: Ground3D, cards: Cards3D) -> void:
 	view = p_view
 	_data = view.data
 	ground = p_ground
+	_fine = FieldPlants.is_drawn(_data)
 	if _mat != null:
 		return
 	var all: Array[Texture2D] = DecorView.textures()
@@ -99,8 +105,9 @@ func setup(p_view: DecorView, p_ground: Ground3D, cards: Cards3D) -> void:
 		sheet.blit_rect(one, Rect2i(Vector2i.ZERO, one.get_size()), Vector2i(i * CELL, 0))
 		if not LIES.has(i):
 			_kinds[all[i]] = i
-	_mat = cards.material(ImageTexture.create_from_image(sheet), SWAY)
+	_mat = cards.material(ImageTexture.create_from_image(FieldPlants.after(sheet)), SWAY)
 	_mat.set_shader_parameter(&"many", true)
+	_mat.set_shader_parameter(&"fine_from", float(sheet.get_width()))
 
 
 ## Whether it is the meadow of `w`.
@@ -130,6 +137,8 @@ func leave() -> void:
 
 ## `at`: the middle of the picture (world px): what is near it comes first. `size`: how much it shows (world px).
 func follow(at: Vector2, size: Vector2 = Vector2(480, 270)) -> void:
+	if _fine:
+		_see_light()
 	if view.revision != _rev:
 		for k: Vector2i in view.changed:
 			if view.changed[k] > _rev and not _due.has(k):
@@ -176,6 +185,20 @@ func _nearest(here: Vector2i) -> Vector2i:
 	return k
 
 
+## The altar's light reaches elsewhere now (raised, moved): what it left and what it fell on is grown again.
+func _see_light() -> void:
+	var zone: SafeZone = SafeZone.for_world(_data)
+	var now: Vector3 = Vector3(zone.center.x, zone.center.y, zone.radius)
+	if now == _lit:
+		return
+	for disc: Vector3 in [_lit, now] as Array[Vector3]:
+		var side: float = DecorView.SQUARE * Config.TILE
+		for k: Vector2i in _all:
+			if Rect2(Vector2(k) * side, Vector2(side, side)).grow(disc.z).has_point(Vector2(disc.x, disc.y)) and not _due.has(k):
+				_due.append(k)
+	_lit = now
+
+
 static func _off(k: Vector2i, here: Vector2i) -> int:
 	return (k * DecorView.SQUARE + Vector2i.ONE * (DecorView.SQUARE / 2)).distance_squared_to(here)
 
@@ -213,7 +236,11 @@ func _begin(k: Vector2i) -> Job:
 	j.k = k
 	j.y = k.y * DecorView.SQUARE
 	j.near = _growing(k)
-	j.bed = _bed(k)
+	if _fine:
+		j.village = Village.rect(_data)
+		j.light = SafeZone.for_world(_data)
+	else:
+		j.bed = _bed(k)
 	j.first = _behind or not _all.has(k)  # nobody saw it change
 	return j
 
@@ -225,7 +252,12 @@ func _row(j: Job) -> bool:
 		var trunk: float = j.near.get(c, INF)
 		var born: float = _birth(c, j.first)
 		var grown: Array[Vector3i] = []
-		if trunk >= 0.0 and (trunk <= TREE_REACH or j.bed.has(c)) and may_grow(view.data, c):
+		var healed: float = FieldPlants.bloom(view.data, c, j.village, j.light) if _fine else 0.0
+		if _fine and trunk >= 0.0 and may_grow(view.data, c):
+			for e: Vector3i in FieldPlants.on(c, trunk, healed):
+				j.grown += 1
+				_add_clump(j, e.x, ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z)), born)
+		elif not _fine and trunk >= 0.0 and (trunk <= TREE_REACH or j.bed.has(c)) and may_grow(view.data, c):
 			grown.assign(cards_at(c, trunk) if trunk <= TREE_REACH else j.bed[c])
 		elif trunk >= 0.0 and may_wither(view.data, c):
 			grown = ash_at(c)
@@ -241,6 +273,9 @@ func _row(j: Job) -> bool:
 		s.visibility_layer = Flat3D.NOWHERE if stands else 1
 		if stands and not Walls.is_built(view.data, c + Vector2i.UP):  # under a wall's face (Walls3D.foot_of) nothing shows
 			var size: Vector2 = s.texture.get_size()
+			if _fine:
+				_add_clump(j, FieldPlants.instead(_kinds[s.texture], c, trunk, healed), ground.rest(s.position + size * Vector2(0.5, 1.0)), born)
+				continue
 			j.add(Vector3(size.x, size.y / MapCam.now.rise, CELL) * Ground3D.PX, ground.rest(s.position + size * Vector2(0.5, 1.0)),
 				Color(_kinds[s.texture] * CELL, born, size.x, size.y))
 	j.y += 1
@@ -262,6 +297,11 @@ func _row(j: Job) -> bool:
 	if mm.instance_count > 0:
 		mm.buffer = j.cards
 	return true
+
+
+static func _add_clump(j: Job, e: int, foot: Vector3, born: float) -> void:
+	var at: Rect2i = FieldPlants.cell_of(e)
+	j.add(Vector3(at.size.x, at.size.y / MapCam.now.rise, 1.0) * FieldPlants.DOT, foot, Color(at.position.x, born, at.size.x, at.size.y))
 
 
 ## When what stands on tile `c` comes up (_clock), 0 for what was there all along. `first`: its square was not shown before, or changed unseen.
@@ -348,7 +388,7 @@ static func cards_at(c: Vector2i, trunk: float = INF) -> Array[Vector3i]:
 	if shade:
 		many = maxf(many, 3.0 - trunk)
 	var blooms: bool = flower >= FLOWER_FROM and flower - FLOWER_FROM > grass - GRASS_FROM
-	var bed: Vector2 = (Vector2(c).rotated(0.6) + Vector2(_smooth(Vector2(c) / 5.0, 3), _smooth(Vector2(c) / 5.0, 4)) * 9.0) / BED_TILES
+	var bed: Vector2 = (Vector2(c).rotated(0.6) + Vector2(smooth(Vector2(c) / 5.0, 3), smooth(Vector2(c) / 5.0, 4)) * 9.0) / BED_TILES
 	var kind: int = DRIFT_FLOWERS[int(WangTable.hash01(floori(bed.x) + 905, floori(bed.y) + 383) * DRIFT_FLOWERS.size())]
 	for i: int in mini(int(many + WangTable.hash01(c.x + 211, c.y + 89)), MOST):
 		var h: float = WangTable.hash01(c.x * 7 + i * 131, c.y * 13 + i * 17)
@@ -376,10 +416,10 @@ static func ash_at(c: Vector2i) -> Array[Vector3i]:
 ## Smooth noise over the map, 0..1; `field`: another one. Turned against the tiles and roughened, so that no edge of a drift runs along the grid.
 static func drift(c: Vector2i, field: int) -> float:
 	var p: Vector2 = Vector2(c).rotated(0.6) / DRIFT_TILES
-	return _smooth(p, field) * 0.76 + _smooth(p * 3.1, field + 7) * 0.24
+	return smooth(p, field) * 0.76 + smooth(p * 3.1, field + 7) * 0.24
 
 
-static func _smooth(p: Vector2, field: int) -> float:
+static func smooth(p: Vector2, field: int) -> float:
 	var a: Vector2i = Vector2i(p.floor())
 	var f: Vector2 = p - Vector2(a)
 	f = f * f * (Vector2(3.0, 3.0) - 2.0 * f)
