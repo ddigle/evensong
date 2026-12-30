@@ -4763,6 +4763,10 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
+	if note == NetProtocol.Note.PACK_DEN:  # the way and how far, from him; its leader fell: it howls no more
+		hud.unsay(NamesKo.PACK_HOWLS)
+		var off: Vector2 = WayMap.middle_of(cell) - player.sim_position
+		n = Procession.compass(off) + NamesKo.COMPASS.size() * roundi(off.length() / Config.TILE)
 	if note in [NetProtocol.Note.HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE]:
 		hud.unsay(NamesKo.HAULER_RUNS)
 	var words: String = NamesKo.told(note, n, map, friend)

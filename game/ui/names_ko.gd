@@ -1198,8 +1198,11 @@ static func room_joined(name: String, class_id: String) -> String:
 ## What word `note` of map `map` with number `n` reads here; `friend`: whose doing it was (friend_name), "" for one's own.
 static func told(note: int, n: int, map: int, friend: String = "") -> String:
 	var words: String = TOLD_FRIEND[note] if not friend.is_empty() and TOLD_FRIEND.has(note) else TOLD[note]
+	if note == NetProtocol.Note.DEN_QUIET and n == 0:
+		words = DENS_QUIET
 	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
-		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())]})
+		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())], "n": n,
+		"at": bag_where(posmod(n, COMPASS.size()), n / COMPASS.size(), map)})
 
 
 ## Of the empty tomb: what `n` crystals do and which go (`due`: Element.spare; {}: he has only `have`).
@@ -1552,6 +1555,10 @@ const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
 ## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
 const PACK_HOWLS: String = "대장이 울부짖습니다 · 뒤에서 무리가 더 옵니다"
+## It fell: the way to the room its pack came from; one of those rooms purified, and the last of them (Roamers; 임시 글).
+const PACK_DEN: String = "무리의 굴: {at} · 그 방의 바닥을 정화하면 다시 나오지 않습니다"
+const DEN_QUIET: String = "무리의 굴이 조용해졌습니다 · 남은 굴 {n}곳"
+const DENS_QUIET: String = "마지막 굴이 영영 조용해졌습니다 · 이제 무리는 오지 않습니다"
 ## The rock was struck for the first time near the buried room (BuriedRoom; 임시 글).
 const WALL_RINGS: String = "벽 안쪽이 울립니다"
 ## The first breath of the second dungeon's ground in view (Breath; 임시 글).
@@ -1567,7 +1574,8 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.PROCESSION_COMES: PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS: PROCESSION_PRAYS,
 	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE,
 	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS,
-	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE}
+	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE,
+	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET}
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
