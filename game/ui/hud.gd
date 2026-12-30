@@ -959,6 +959,11 @@ func _watch_armor() -> void:
 	_armor_worn = now
 
 
+## Whether the next look (_watch_armor) says what armour `id`, put on since the last, does: that he has it on needs no word of its own then (Main._take_up).
+func tells_of(id: StringName) -> bool:
+	return Gear.is_armor(id) and Gear.has_trait(ItemStack.new(id, 1, 0)) and not _armor_worn.has(Element.plain(id)) and not _armor_told.has(Element.plain(id))
+
+
 ## A piece of gear came down to its last quarter (the bar's rust) or broke since the last look: its sound, its slot blinks, a short note (in a
 ## fight nobody reads), and for the break a spark (Feel.gear_broke). By the bag alone, offline and in a session: more of an item low or broken
 ## while there are as many of it (one taken out of a chest worn is no news). Not at the first look at a bag.
@@ -2805,8 +2810,6 @@ func _draw_vitals() -> void:
 	var v: Vitals = player.vitals
 	var view: Vector2i = view_size()
 	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
-	if v.life == Vitals.Life.ALIVE and v.hp <= LowHp.AT:
-		_frame(Rect2i(BAR_AT, HP_BAR).grow(1), SKILL_TEXT_REFUSED)
 	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
 	if Time.get_ticks_msec() < _breathless_until:
 		_frame(Rect2i(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR).grow(1), SKILL_TEXT_REFUSED)

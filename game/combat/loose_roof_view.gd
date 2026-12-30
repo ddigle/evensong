@@ -81,7 +81,7 @@ static func draw_falls(ci: CanvasItem, roof: LooseRoof, warns: bool) -> void:
 	for site: Vector2i in moving(roof):
 		var left: int = roof.left(site)
 		if left > 0 and warns:
-			ci.draw_circle(LooseRoof.middle(site), LooseRoof.radius_px(), BossFightView.FALL_VEIL)
+			LeaderArt.fall_dust(ci, _as_pillar(site, left))
 			LeaderArt.warn_fall(ci, _as_pillar(site, left))
 		elif left == 0:
 			var d: BossFight.Debris = BossFight.Debris.new()

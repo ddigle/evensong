@@ -83,6 +83,7 @@ func _compare(a: Arena, signs: Array[DeepSign], ticks: int, what: String) -> voi
 
 
 func _check_shapes() -> void:
+	_check_fills()
 	var beam: DeepSign = DeepSign.lane(Vector2.ZERO, Vector2.RIGHT, 40.0, 8.0, 0.5)
 	var body: DeepSign = DeepSign.run(Vector2.ZERO, Vector2.RIGHT, 40.0, 8.0, 0.5)
 	check(beam.covers(Vector2(39, 7)) and not beam.covers(Vector2(41, 0)) and not beam.covers(Vector2(-1, 0)), "a beam's lane ends square")
@@ -127,6 +128,20 @@ func _check_flat(a: Arena, what: StringName) -> void:
 	if check(there.size() == 1 and here.size() == 1, "%s: one circle in either picture (%s)" % [what, there]):
 		check(there[0].is_equal_approx(Vector4(here[0].at.x, here[0].at.y, here[0].wide, here[0].fill)) and there[0].w > 0.0,
 			"%s: the same in both (%s; %s %s %s)" % [what, there[0], here[0].at, here[0].wide, here[0].fill])
+
+
+## What fills the circles up: each view's own, and those of the others that reach them, are counted together.
+func _check_fills() -> void:
+	var ground: Node2D = Node2D.new()
+	add_node(ground)
+	var f: WarnFills = WarnFills.under(ground)
+	var mat: ShaderMaterial = f.material
+	f.fill([Vector3(100, 100, 20), Vector3(110, 100, 8)], [Vector3(130, 100, 20), Vector3(400, 100, 20)])
+	check(f.visible and f.show_behind_parent, "drawn under the rings")
+	check_eq([mat.get_shader_parameter(&"others"), mat.get_shader_parameter(&"count")], [1, 3], "the far one is left out")
+	check(f._box.encloses(Rect2(80, 80, 40, 40)), "all of the largest is in the picture (%s)" % f._box)
+	f.fill([] as Array[Vector3], [Vector3(130, 100, 20)])
+	check(not f.visible, "none of its own: nothing drawn")
 
 
 ## Its picture is drawn again on every tick on which a circle fills.

@@ -156,9 +156,8 @@ static func grow_for(fx: StringName, radius: float) -> float:
 	return 1.0 if drawn <= 0.0 or absf(radius - drawn) <= SkillVfx.SCALE_SLACK_PX else radius / drawn
 
 
-## A warned circle: what fills it (full: it hits), two rings on its edge, the ring of the fill.
-static func warn_circle(ci: CanvasItem, at: Vector2, radius: float, share: float, fill: Color, outer: Color, inner: Color) -> void:
-	ci.draw_circle(at, radius * share, fill)
+## A warned circle: two rings on its edge, the ring of what fills it (full: it hits; BossFightView.fills).
+static func warn_circle(ci: CanvasItem, at: Vector2, radius: float, share: float, outer: Color, inner: Color) -> void:
 	BossFightView._ring(ci, at, radius, outer, EDGE_STEP_PX)
 	BossFightView._ring(ci, at, radius - 1.0, inner, EDGE_STEP_PX)
 	BossFightView._ring(ci, at, radius * share, inner, EDGE_STEP_PX)
@@ -261,16 +260,22 @@ static func lane_start(b: BossSim) -> Vector2:
 static func draw_circle(ci: CanvasItem, c: BossFight.Circle) -> void:
 	if not c.erupted:
 		var share: float = clampf(float(c.age) / maxi(c.telegraph, 1), 0.0, 1.0)
-		warn_circle(ci, c.pos, c.radius, share, SaintView.FILL, BossFightView.ORANGE, BossFightView.SCARLET)
+		warn_circle(ci, c.pos, c.radius, share, BossFightView.ORANGE, BossFightView.SCARLET)
 		draw_fx(ci, EMBERS, int(share * frames(EMBERS)), c.pos, grow_for(EMBERS, c.radius))
 		return
 	draw_fx(ci, ERUPT, (c.age - c.telegraph) * frames(ERUPT) / maxi(c.show, 1), c.pos, grow_for(ERUPT, c.radius))
 
 
-## A breaking pillar's fall circle filling up with dust, and the stones' shadows coming together on it.
+## The dust a breaking pillar's fall circle fills up with.
+static func fall_dust(ci: CanvasItem, p: BossFight.Pillar) -> void:
+	ci.draw_circle(p.centre(), p.fall_radius, BossFightView.FALL_VEIL)
+	ci.draw_circle(p.centre(), p.fall_radius * (1.0 - fall_left(p)), DUST_FILL)
+
+
+## That circle's rings, and the stones' shadows coming together on it.
 static func warn_fall(ci: CanvasItem, p: BossFight.Pillar) -> void:
 	var left: float = fall_left(p)
-	warn_circle(ci, p.centre(), p.fall_radius, 1.0 - left, DUST_FILL, BossFightView.DUST, BossFightView.DUST_DARK)
+	warn_circle(ci, p.centre(), p.fall_radius, 1.0 - left, BossFightView.DUST, BossFightView.DUST_DARK)
 	for i: int in BossFightView.PEBBLES.size():
 		var w: float = roundf((7.0 - 2.0 * (i % 3)) * (1.0 - 0.6 * left))
 		ci.draw_rect(Rect2((rock_place(p, i) - Vector2(w / 2.0, 1.0)).floor(), Vector2(w, 2.0)), ROCK_SHADOW)
