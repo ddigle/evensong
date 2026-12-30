@@ -5,7 +5,7 @@ extends "film.gd"
 ## Words: OUT/crowd_<class>_<fight>.txt, "FAINT <fight>_<case>_<ticks> <x>,<y>,<sign> ...": places in each of the signs, in the pictures' pixels.
 
 const AGES: PackedInt32Array = [12, 24]
-const BARE: PackedInt32Array = [0, 30, 45, 60]
+const BARE: PackedInt32Array = [0, 60, 75, 85]
 const AREA: Rect2i = Rect2i(360, 150, 1200, 760)
 const COLOURED: Dictionary[String, StringName] = {"fire": &"crystal_fire", "ice": &"crystal_ice", "earth": &"crystal_earth"}
 const LAMP_AT: Vector2 = Vector2(-26, 34)  ## from the middle of the fight (px): beside the local player
@@ -16,17 +16,18 @@ func _round(round: String, middle: Vector2) -> void:
 	if round != "quiet":
 		return
 	_main.hud.visible = false
+	_main.first_dodge.knows = true  # no word over the head
 	if View3D.live == null:  # without a screen: the course, and where things would be
 		_main.add_child(View3D.new(_main))
 		while View3D.live == null:
 			await process_frame
 	await _case("plain", middle, AGES, BARE)
-	await _case("skills", middle, [AGES[-1]], [0, 45, 60])
+	await _case("skills", middle, [AGES[-1], 34], [0, 75])
 	if _fight in ["cleave", "slam"]:
 		for name: String in COLOURED:
 			var c: Vector2i = _lamp(middle + LAMP_AT)
 			_drop(COLOURED[name], c + Vector2i.LEFT)
-			await _case(name, middle, [AGES[-1]], [0, 45])
+			await _case(name, middle, [AGES[-1]], [0, 75])
 			var w: GameWorld = _main.current_world()
 			w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_NONE))
 			for id: int in w.data.drop_ids():

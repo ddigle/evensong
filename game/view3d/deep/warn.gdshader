@@ -10,7 +10,7 @@ uniform float burn = 1.45;
 // stones `bare`, which takes much from a floor in warm lamplight (the tint drowned there too) and next to nothing from one in the shade. Never both.
 uniform float lit = 0.0;
 uniform float hides = 0.92;    // PROVISIONAL (by eye)
-uniform float bare = 0.45;    // PROVISIONAL (by eye: desk-check crowd/faint.gd)
+uniform float bare = 0.75;    // PROVISIONAL (measured: desk-check crowd/faint.gd)
 varying flat vec4 c_;
 varying flat vec4 k_;
 varying flat vec3 from_;
