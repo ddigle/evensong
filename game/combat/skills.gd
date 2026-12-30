@@ -185,7 +185,8 @@ static func at_point(id: StringName) -> bool:
 	return POINT_SKILLS.has(id) or Config.CHOICE_ROWS.has(id) and num_f(id, "range_px") > 0.0 and id != STAR_RAIN
 
 
-## Why player `p` may not put choice skill `id` into slot 3 now ("" = it may): his page has not opened it (shut). `in_light`: it stands in the altar's light. A running cooldown
+## Why player `p` may not put choice skill `id` into slot 3 now ("" = it may): his page has not opened it (shut). `in_light`: it stands in the
+## altar's light. A running cooldown
 ## refuses it too: the slot's, whichever skill started it, and it keeps the change out of a fight.
 static func choose_refusal(p: Player, id: StringName, in_light: bool) -> String:
 	if not choices(p.class_id()).has(id):

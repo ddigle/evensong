@@ -2084,7 +2084,7 @@ const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 const CHOICE_ROW_NONE: String = "아직 없음"
 ## A choice skill his page has not opened yet (Config.CHOICE_OPENS), on the locked slot's card and on its own. PROVISIONAL words, as the two below.
 const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 {need}줄을 채우면 열립니다 · 지금 {have}/{need}"
-## The slot has opened (`more`: with a second one to choose), and later a further skill.
+## The slot has opened with its first skill, and later a further one to choose.
 const CHOICE_OPENED: String = "{three} 키에 새 스킬이 생겼습니다 · {skill}"
 const CHOICE_MORE: String = "{three} 키의 스킬을 하나 더 고를 수 있습니다 · {skill} · 제단 빛 안에서 컬렉션({key})"
 

@@ -1,8 +1,8 @@
 class_name ChoicePanel
 extends Control
 ## docs/design/combat.md §3: which of the class's two choice skills key 3 is. Open under the collection panel with it (Main, K): a row a skill, the
-## one that is in lit with a gold frame, one the class's page has not opened yet dim, with how far that is. A click on the other or key 3 changes it, in the altar's light (Skills.choose_refusal). View only: Main
-## decides (`chosen`).
+## one that is in lit with a gold frame, one the class's page has not opened yet dim, with how far that is.
+## A click on the other or key 3 changes it, in the altar's light (Skills.choose_refusal). View only: Main decides (`chosen`).
 
 signal chosen(id: StringName)
 
