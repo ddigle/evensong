@@ -3,9 +3,10 @@ extends "res://tools/fight_bot.gd"
 ##   godot --headless --path game --script res://tools/roam_bot.gd -- --maps=new (and fight_bot.gd's flags)
 ## he comes down and goes to the pack once it is there: won, its leader is dead. Nobody else is about and the saint does not breathe. A world without a pack
 ## stops the run (the old dungeon has none). A line ends with the blows he took, when somebody first saw him or was hurt (seconds; -1: never) and how many
-## are left; and
+## are left (its seconds hold the way there: the fight is from met on); and
 ##   ... -- --walk --maps=new
-## from where he comes down to the room of the ambush, with all that lives there (the saint asleep): won, he stands in it. He fights whom he sees and goes on.
+## from where he comes down to the room of the ambush, with all that lives there (the saint asleep): won, he stands in it, whoever is still
+## after him. He fights whom he sees and goes on; one run in three meets nobody (met=-1.0).
 
 const WAY_FAR: int = 8000
 

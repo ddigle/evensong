@@ -26,6 +26,7 @@ const LATE: int = 8  # a blow this near (ticks) is dashed through
 const CARE_TICKS: int = 100  # about one attack of the leader's to the next
 const LIFT_TICKS: int = 30  # nobody is lifted with a blow so near
 const BREATH: int = 4  # between a blow of his own that lands and the dash after it
+const AFTER_TICKS: int = 12  # so long after a swing that landed the hand of --cancels=after still dashes for it
 const WALK_OFF_TICKS: int = 12  # a hound's leap or a bolt is walked out of in about so long
 const FAR_PX: float = 84.0  # where who shoots wants to stand
 const CROWD_PX: float = 60.0  # and nobody nearer than this
@@ -151,9 +152,9 @@ var seeks_from: int = 0
 var taunts: String = "never"
 ## He cuts what is left of every blow of his that has landed with a dash (as long as his stamina lasts).
 var cancels: bool = false
-## So does he, but only once the swing is over.
+## So does he, but only once the swing is over (AFTER_TICKS after it at most; none for one that was cut off before it landed).
 var after: bool = false
-var _swung: bool = false
+var _landed_at: int = -AFTER_TICKS
 ## The one skill he casts (&"": all he has).
 var only: StringName = &""
 ## Those he leaves alone.
@@ -338,10 +339,11 @@ func _act() -> void:
 		if out != Vector2i.ZERO and (t.left <= LATE or not t.hurts(_p.sim_position + Vector2(out).normalized() * DASH_PX)):
 			dash = true
 			dir = out
-	_swung = _swung or _p.action_anim >= 0
-	var landed: bool = _p.action_anim < 0 and _swung if after else _p.action_anim >= 0 and lands_in <= 0
+	if _p.action_anim >= 0:
+		_landed_at = _tick if lands_in <= 0 else -AFTER_TICKS
+	var landed: bool = _p.action_anim < 0 and _tick - _landed_at < AFTER_TICKS if after else _p.action_anim >= 0 and lands_in <= 0
 	if cancels and not dash and ready and landed and _has_foe() and _cut_dir(threats) != Vector2i.ZERO:
-		_swung = false
+		_landed_at = -AFTER_TICKS
 		dash = true
 		dir = _cut_dir(threats)
 	fight.dashes += int(dash)
@@ -863,7 +865,7 @@ func _worth(id: StringName, sees: bool) -> bool:
 			var slip: Skills.Prepared = Skills.Prepared.new()
 			if sees:
 				Thief.pick(_p, _aim(), slip)
-			return sees and slip.ok() and _safe(slip.throw_to, _heeded())
+			return sees and slip.ok() and _may_stand(slip.throw_to) and _safe(slip.throw_to, _heeded())
 		Thief.FINISHER:  # with most of his run, or on whom it fells: that gives the run back
 			return sees and far <= Skills.num_f(id, "reach_px") - 3.0 + _body() and (_p.skills.resource >= FINISH_FROM or _falls_to(Thief.skill_damage(_p, id, _p.skills.resource), Skills.num_f(id, "reach_px")))
 		&"star_rain":

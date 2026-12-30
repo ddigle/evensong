@@ -2,7 +2,7 @@ extends "res://tools/fight_bot.gd"
 ## The ambush rooms (Ambush, Config.AMBUSH). Two things to count again after a change:
 ##   godot --headless --path game --script res://tools/ambush_bot.gd -- [--dungeon=1|2] [--wait=middle|corner] (and fight_bot.gd's flags)
 ## one player alone who springs it and for the first half minute waits in the middle or in the corner for whom he does not see, then goes looking.
-## Won: the wave is beaten; and
+## Won: the wave is beaten (with --maps=new none comes in seed 2, no way into its first room, and there the roaming pack does: leave it out); and
 ##   ... -- --sweep [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody who only stands there while a wave of each comes (the middle, the room's corners, 0 to 5 tiles outside it, far off): who was within 24 px of him
 ## and had not struck two seconds later, who saw and lost him PACED times and more with no blow between, and who still walks,
