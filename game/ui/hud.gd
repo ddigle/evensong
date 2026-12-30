@@ -1284,9 +1284,9 @@ var turn_hint: TurnHint = null:
 		_redraw_soon()
 
 
-## The hotbar was turned by its keys (Main.select_hotbar).
+## The hotbar was turned by its keys (Main.select_hotbar). Counted while this is told: a list scrolled in a shop turns it too, unseen.
 func turned() -> void:
-	if turn_hint == null:
+	if not turn_hint_rect().has_area():
 		return
 	turn_hint.turned()
 	if turn_hint.over():
@@ -1294,7 +1294,7 @@ func turned() -> void:
 
 
 ## Where that stands: left of the hotbar, and of the armour slot while it shows. No area: not now (one thing or none to pick, the bag open,
-## a window whose list the wheel scrolls, down).
+## a window that reaches down there, down).
 func turn_hint_rect() -> Rect2i:
 	if turn_hint == null or inventory == null or open or _panel_top_right() or player == null or not is_instance_valid(player) or player.vitals.life != Vitals.Life.ALIVE \
 			or range(inventory.hotbar_size).filter(func(i: int) -> bool: return inventory.stack_at(i) != null).size() < 2:
@@ -1311,19 +1311,19 @@ func _draw_turn_hint() -> void:
 	var r: Rect2i = turn_hint_rect()
 	if not r.has_area():
 		return
-	var keys: PackedStringArray = TurnHint.keys()
+	var drawn: Array[String] = TurnHint.picture()
+	for y: int in drawn.size():
+		for i: int in drawn[y].length():
+			var ch: String = drawn[y][i]
+			if TurnHint.COLOURS.has(ch):
+				canvas.draw_rect(Rect2(Vector2(r.position + Vector2i(i, y)), Vector2.ONE), TurnHint.COLOURS[ch])
+	if not drawn.is_empty():
+		return
 	var x: int = r.position.x + 1
-	for key: String in keys:
+	for key: String in TurnHint.keys():
 		var plate: Rect2i = Rect2i(x, r.position.y + 1, UiText.width(key) + 2, r.size.y - 2)
 		_draw_key_plate(plate, key)
 		x = plate.end.x + TurnHint.KEY_GAP
-	if not keys.is_empty():
-		return
-	for y: int in TurnHint.MAP.size():
-		for i: int in TurnHint.MAP[y].length():
-			var ch: String = TurnHint.MAP[y][i]
-			if TurnHint.COLOURS.has(ch):
-				canvas.draw_rect(Rect2(Vector2(r.position + Vector2i(i, y)), Vector2.ONE), TurnHint.COLOURS[ch])
 
 
 func _watch_first_keys() -> void:

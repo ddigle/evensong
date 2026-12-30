@@ -30,8 +30,10 @@ func _go() -> void:
 		_main.player.inventory.add(id, bag[id])
 	await _shot("two")
 	Pad.on = true
+	_main.hud.relabel()
 	await _shot("pad")
 	Pad.on = false
+	_main.hud.relabel()
 	var plate: ItemStack = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.COMMON)
 	plate.durability = 1
 	_main.player.inventory.armor = plate
