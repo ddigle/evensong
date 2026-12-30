@@ -22,10 +22,9 @@ extends RefCounted
 ## classes (Config.CLASSES) grow at their ends only, since a row and a class are written as their numbers (tests/test_collection.gd pins
 ## today's names and order). A row's count says how far it has come and nothing else: the registered bit is what counts (thresholds may be
 ## tuned without a registered row going out). A class's chosen skill is the number of one of its choice
-## skills (Skills.choice_numbered: 1..CHOICE_MAX, 0 = none): a lone game started with --test-choice keeps what its player chose for key 3 here
-## (Main.keep_choice) and fills the slot from it (Main._fill_choice). Without the flag the cell is neither read nor written and stays as the
-## file had it (Main.choice_plays: how the choice skills come into the game is not decided yet). In a session the host's flag counts and only
-## the host sets one (SessionHost._choose, at a CHOOSE request).
+## skills (Skills.choice_numbered: 1..CHOICE_MAX, 0 = none): a lone game keeps what its player chose for key 3 here (Main.keep_choice), fills the slot
+## from it (Main._fill_choice) and writes the first one as the class's page opens it (Main._look_door). In a session it is neither read nor written
+## but where the host has --test-choice, and there only the host sets one (SessionHost._choose, at a CHOOSE request).
 const ROWS: int = 128
 const BITS_BYTES: int = ROWS / 8
 const COUNT_MAX: int = 0xFFFF

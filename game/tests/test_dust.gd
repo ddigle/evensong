@@ -113,6 +113,13 @@ func _check_ice(w: GameWorld) -> void:
 	put(d, anchor, anchor_was)
 	check_eq(WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_TORCH, b + Vector2i(1, 0)).is_empty(), false, "nothing is put down on it")
 	check(w.fixtures.verify()["mismatches"] == 0 and w.dust_view.plates.size() == r.cells.size(), "drawn, a plate a tile")
+	var ends: int = 0
+	for c: Vector2i in w.dust_view.plates:
+		var open: Vector4 = (w.dust_view.plates[c].material as ShaderMaterial).get_shader_parameter(&"open")
+		for i: int in 4:
+			var beside: int = at(d, c + ([Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT] as Array[Vector2i])[i])
+			ends += int((open[i] == 1.0) != (beside == WorldData.PLACEABLE_VILLAGE_WATER))
+	check_eq(ends, 0, "broken off where the water goes on, whichever tile froze last")
 	# Someone on the far tile of the ice when the time is up: none of the patch goes.
 	var on_ice: Array[Vector2] = [Arena.spawn_feet(b + Vector2i(2, 0))]
 	var gone: int = 0

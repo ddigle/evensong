@@ -446,26 +446,36 @@ static func of_bare(part: StringName, inv: Inventory) -> Content:
 	return c
 
 
-## The weapon's row in the worn gear's panel: the deed `weapon` goes by, what that was, the one to be done next in iron (`next`: FirstDeed.next, on the iron
-## one), and the other names it may have.
-static func of_names(vow: Vow, weapon: ItemStack, class_id: String, next: StringName = &"") -> Content:
+## The weapon's row in the worn gear's panel: the vow he holds here (`held`, whatever he has in hand, no weapon too), the deed `weapon` goes by, what that was,
+## what gives it its next name (`next`: Hud.next_for), and the other names it may have.
+static func of_names(vow: Vow, weapon: ItemStack, class_id: String, next: StringName = &"", held: StringName = &"") -> Content:
+	if weapon == null:
+		var bare: Content = Content.new(NamesKo.WORN_NO_WEAPON)
+		bare.line(NamesKo.vow_on(held, class_id) if not held.is_empty() else "", UiText.GOLD)
+		return bare
 	var by: StringName = vow.goes_by(weapon.id, class_id)
 	var c: Content = Content.new(NamesKo.item_of_deed(Element.plain(weapon.id), weapon.grade, by, class_id), weapon.id)
 	if not by.is_empty():
 		c.line((NamesKo.FIRST_DONE if Config.FIRST_NAMES.has(by) else NamesKo.DEED_DONE).format({"asks": NamesKo.vow_asks(by, class_id)}))
 	if Config.AFRESH_NAMES.has(by) and vow.fewest > 0:
 		c.line(NamesKo.AFRESH_FEWEST.format({"n": vow.fewest}))
+	c.line(NamesKo.vow_on(held, class_id) if not held.is_empty() else "", UiText.GOLD)
 	c.line(next_name(weapon.id, class_id, next))
 	var others: Array = vow.of_item(weapon.id, class_id).filter(func(id: StringName) -> bool: return id != by).map(func(id: StringName) -> String: return NamesKo.VOWS[id])
 	if not others.is_empty():
 		c.line(NamesKo.DEED_OTHERS % ", ".join(others), UiText.DIM)
 		c.line(NamesKo.hint("rename"), UiText.DIM)
+		if height_of(c, rows_of(c).size()) > BAG_MAX_H:  # most of them there are, and a vow held: how many
+			c.reword(NamesKo.DEED_OTHERS % ", ".join(others), NamesKo.DEED_OTHERS % ("%d가지" % others.size()))
 	return c
 
 
-## On `class_id`'s iron weapon: what done with it gives it its next name (`next`: FirstDeed.next; "" on anything else).
+## On `class_id`'s iron weapon: what done with it gives it its next name (`next`: FirstDeed.next); on his silver one the next vow (Main._next_silver); "" on
+## anything else.
 static func next_name(item: StringName, class_id: String, next: StringName) -> String:
-	return NamesKo.FIRST_NEXT.format({"asks": NamesKo.vow_asks(next, class_id)}) if not next.is_empty() and Vow.is_iron(item, class_id) else ""
+	if next.is_empty() or not (Vow.is_iron(item, class_id) if Config.FIRST_NAMES.has(next) else Vow.is_silver(item, class_id)):
+		return ""
+	return NamesKo.next_name(next, class_id)
 
 
 ## The slot beside the hotbar: the worn piece it shows (Gear.frailest), or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
@@ -532,8 +542,6 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		var have: int = Crafting.have_input(inv, i, chests)
 		var color: Color = UiText.INK if have >= i.count else BAD
 		var says: PackedStringArray = _material(inv, i, chests)
-		if i.spares and have >= i.count:
-			says[0] = NamesKo.CRYSTALS_GO % NamesKo.crystals(Element.spare(inv, i.count))  # which go, as the tomb itself says
 		block.append([says[0], color])
 		if says.size() > 1:
 			c.blocks.append(block)
@@ -550,7 +558,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if r.moves() and why.is_empty():
 		c.line(NamesKo.move_costs(r))
 	if why.is_empty():
-		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "bury" if r.tomb else "day" if r.day else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
+		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "day" if r.tomb or r.day else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
@@ -589,7 +597,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 
 ## Playtest 12-11 (start-9): the skill slot `slot` (Skills.Slot) of class `class_id`: the skill's name and icon, what it does
 ## (NamesKo.skill_does), the weapon it needs (slot 2), what the signature spends and how its meter fills, the cooldown. The choice slot
-## (● R42: none in the slice) says so. `held`: the stack in hand (a weapon skill's damage is with that weapon, Skills.weapon_damage's rule). `who`:
+## with nothing in it says what opens it (SkillState.door), or that this game has none. `held`: the stack in hand (a weapon skill's damage is with that weapon, Skills.weapon_damage's rule). `who`:
 ## the player (the archer's arrows with the collection's benefit, Collection.arrow_damage; null: without).
 static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: Player = null) -> Content:
 	if slot == Skills.Slot.CHOICE and who != null and not Skills.slot_skill(who, slot).is_empty():
@@ -597,7 +605,10 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 	if slot == Skills.Slot.CHOICE:
 		var none: Content = Content.new(NamesKo.SKILL_CHOICE)
 		none.picture = SkillIcons.lock_texture()
-		none.line(NamesKo.SKILL_CHOICE_NONE, UiText.DIM)
+		if who != null and who.skills.door >= 0:
+			none.line(NamesKo.choice_shut(class_id, Collection.of(who.data).page_count(class_id) if Collection.of(who.data) != null else 0, Config.CHOICE_OPENS[0]))
+		else:
+			none.line(NamesKo.SKILL_CHOICE_NONE, UiText.DIM)
 		return none
 	var id: StringName = Skills.kit_skill(class_id, slot)
 	var c: Content = Content.new(NamesKo.skill(id))
@@ -650,6 +661,9 @@ static func of_choice(id: StringName, who: Player) -> Content:
 	else:
 		c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
 	c.line(NamesKo.skill_rests(id), UiText.DIM)
+	if Skills.shut(who, id):
+		var page: Collection = Collection.of(who.data)
+		c.line(NamesKo.choice_shut(who.class_id(), page.page_count(who.class_id()) if page != null else 0, Config.CHOICE_OPENS[Skills.choices(who.class_id()).find(id)]), UiText.GOLD)
 	return c
 
 

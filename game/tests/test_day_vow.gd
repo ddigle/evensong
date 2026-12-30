@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	await _check_begun_before()
 	await _check_open_bench()
 	await _check_no_dungeon()
+	await _check_dens()
 	SaveWorldTest._remove_dir(_dir)
 	return failures
 
@@ -258,9 +259,9 @@ func _check_bench() -> void:
 	check_eq([main.vow.taken, main.vow.world, main.vow.begun], [row.vow, main.world_name, false], "taken")
 	check_eq(inv.slots.map(func(s: ItemStack) -> String: return "" if s == null else "%s %d" % [s.id, s.count]), bag, "nothing goes in and nothing comes out")
 	check(_said(main, NamesKo.day_now(row.vow, "paladin", [])) and _said(main, "다시 걸 수 있습니다"), "said: %s" % str(main.hud._note_texts))
-	check(panel.recipes.has(row) and panel.card(main.player).says(NamesKo.refusal(Crafting.WHY_DAY_HELD, "recipe")), "its row stays and says so")
+	check(panel.recipes.has(row) and panel.card(main.player).says(NamesKo.refusal(Crafting.WHY_VOW_HELD, "recipe")), "its row stays and says so")
 	main.craft_row(panel.recipes.find(row))
-	check(main.vow.taken == row.vow and main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_DAY_HELD, "recipe"), "pressed again: refused")
+	check(main.vow.taken == row.vow and main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_VOW_HELD, "recipe"), "pressed again: refused")
 	# A boss's goes over it, and it never over a boss's, another world's too.
 	p.defeat_boss()
 	check(_day_rows(main).size() == 1 and panel.vows.has(&"few_wounds"), "held, a boss's may be taken")
@@ -284,11 +285,19 @@ func _check_bench() -> void:
 	check(_day_rows(main).is_empty(), "a boss's is held: the day's has no row")
 	main.vow.world = "elsewhere"
 	check(_day_rows(main).is_empty(), "nor when that was paid for in another world")
+	main.vow.take(&"unburied", main.world_name)
+	main.hud._note_texts.clear()
+	check_eq(_day_rows(main).size(), 1, "the tomb's was not paid for: the day's may be taken in its place")
+	var today: StringName = _day_rows(main)[0].vow
+	main.craft_row(panel.recipes.find(Crafting.recipe(today)))
+	check(main.vow.taken == today and _said(main, NamesKo.VOW_LET_GO_TOMB), "and he is told: %s" % str(main.hud._note_texts))
+	main._take_vow(Crafting.recipe(&"unburied"))
+	check(main.vow.taken == &"unburied" and _said(main, NamesKo.DAY_LET_GO), "and the other way about")
 	main.vow.drop()
 	check_eq(_day_rows(main).size(), 1, "it is over: the day's again")
 	inv.clear()
 	inv.add(&"sword_t2", 1)
-	check(_day_rows(main).size() == 1 and panel.recipes.size() > 1 and not panel.selected_recipe().day, "no money for a call: the window does not open on the one row that costs nothing")
+	check(_day_rows(main).size() == 1 and panel.recipes.size() > 1 and not panel.selected_recipe().day and not panel.selected_recipe().tomb, "no money for a call: the window does not open on a row that costs nothing")
 	# Done today, here.
 	main.vow.keep_day(main.world_name, p.day)
 	check(_day_rows(main).is_empty(), "done: no more today")
@@ -467,6 +476,7 @@ func _pack(main: Main) -> Roamers:
 	for i: int in Config.ROAM_PACK:
 		r.others.append(a.spawn_heretic(Arena.spawn_feet(r.stops[0].get_center() + Vector2i(i + 1, 0)), HereticSim.HOUND, false))
 	r.packs += 1
+	r.den = Roamers.dens(a.data, r.stops)[0] if Roamers.may_come(a.data) else Rect2i()
 	return r
 
 
@@ -510,11 +520,13 @@ func _check_pack() -> void:
 	check(main.vow.begun, "another: begun again")
 	var ice: int = p.inventory.count_of(&"crystal_ice")
 	var packs: int = r.beaten
+	main.hud._note_texts.clear()
 	a.hit_heretic(r.lead, 9999)
 	r.step(a, [p] as Array[Player])
 	check(r.beaten == packs + 1 and r.lead == null, "the leader fell: one beaten")
 	main._watch_day_vow()
 	check(main.vow.taken.is_empty() and main.vow.days == 1 and p.inventory.count_of(&"crystal_ice") == ice + 1, "won")
+	check(_said(main, "무리의 굴:") and _said(main, "오늘의 차림을 해냈습니다"), "where they come from and what he did, both still to be read: %s" % [main.hud._note_texts])
 	# Struck down before any of them saw him: won all the same, and not in what it forbids.
 	for drinks: bool in [false, true]:
 		main.world_progress().day += Config.DAY_EVERY
@@ -528,6 +540,60 @@ func _check_pack() -> void:
 		r.step(a, [p] as Array[Player])
 		main._watch_day_vow()
 		check_eq([main.vow.taken, main.vow.days], [&"", 2], "at one blow, %s" % ("a drink working: broken" if drinks else "won"))
+	_quit(main)
+
+
+## The packs' dens cleansed one after another: the last of them gone, their vow is no row any more, and one held goes without a word once no pack is about.
+func _check_dens() -> void:
+	var main: Main = await _open("Dens")
+	main.player.inventory.add(&"sword_t2", 1)
+	var d: WorldData = main.worlds[Config.MAP_DUNGEON2].data
+	var dens: Array[Rect2i] = Roamers.dens(d, QuietRooms.roams(d.world_seed, d.size, d.map_id))  # not the tomb's room
+	if not check(dens.size() > 1 and Roamers.may_come(d), "setup: dens") or not _take(main, DRY_PACK):
+		_quit(main)
+		return
+	var half_a_second: Callable = func() -> void:
+		for i: int in Main.DAY_MARK_LOOK_TICKS:
+			main._ticks_run += 1
+			main._watch_day_vow()
+	var r: Roamers = _pack(main)
+	for i: int in dens.size():
+		half_a_second.call()
+		check(main.vow.taken == DRY_PACK and Roamers.may_come(d), "%d of %d cleansed: still his" % [i, dens.size()])
+		for y: int in range(dens[i].position.y, dens[i].end.y):
+			for x: int in range(dens[i].position.x, dens[i].end.x):
+				d.set_value(WorldData.Layer.CORRUPTION, Vector2i(x, y), 0)
+	check(not Roamers.may_come(d), "setup: all cleansed")
+	main.hud._note_texts.clear()
+	half_a_second.call()
+	check(main.vow.taken == DRY_PACK, "one is about still: he may win it")
+	r.lead = null
+	r.others.clear()
+	main.vow.begun = false
+	main._day_on = false
+	main._vow_unsaved = false
+	half_a_second.call()
+	check(main.vow.taken.is_empty() and main._vow_unsaved, "none about, none to come: let go of")
+	check(main.hud._note_texts.is_empty() and main.vow.days == 0, "without a word, and it is no day of his (%s)" % [main.hud._note_texts])
+	for i: int in Config.DAY_VOWS.size():
+		check(_day_rows(main).all(func(row: Crafting.Recipe) -> bool: return Vow.boss_of(row.vow) == Config.DAY_AMBUSH), "no pack is asked for here any more")
+		main.world_progress().day += Config.DAY_EVERY
+	# Nor is an ambush's let go of while its rooms rest.
+	if _take(main, DRY_AMBUSH):
+		for place: Ambush.Place in main.arenas[Config.MAP_DUNGEON2].ambush.places:
+			place.rest = 60
+		half_a_second.call()
+		check(main.vow.taken == DRY_AMBUSH, "an ambush's waits for its rooms")
+	# Held from yesterday, nobody below yet since the game was opened.
+	main.vow.take(DRY_PACK, main.world_name)
+	main.travel(Config.MAP_SURFACE)
+	main.arenas.erase(Config.MAP_DUNGEON2)
+	half_a_second.call()
+	check(main.vow.taken.is_empty(), "known before he goes down")
+	main.vow.take(DRY_PACK, "elsewhere")
+	half_a_second.call()
+	check_eq(main.vow.taken, DRY_PACK, "another world's is that world's")
+	main.vow.drop()
 	_quit(main)
 
 
@@ -617,7 +683,8 @@ func _check_begun_before() -> void:
 		a.hit_heretic(lead, 9999)
 		r.step(a, tick)
 		main._watch_day_vow()
-		check_eq([main.vow.days, main.hud._note_texts.is_empty()], [days + int(how == "whole"), how != "whole"], "%s: whether it was kept, and a word (%s)" % [how, main.hud._note_texts])
+		var words: Array = Array(main.hud._note_texts).filter(func(t: String) -> bool: return not t.begins_with("무리의 굴:"))  # that is said whatever he took
+		check_eq([main.vow.days, words.is_empty()], [days + int(how == "whole"), how != "whole"], "%s: whether it was kept, and a word (%s)" % [how, main.hud._note_texts])
 		if how == "whole":
 			break
 		r = _pack(main)

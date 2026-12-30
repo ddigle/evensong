@@ -18,6 +18,19 @@ const CROWD_BITS: float = 0.42
 const CROWD_LAMPS: float = 0.4
 const CROWD_SEC: float = 0.25
 
+## PROVISIONAL (○, by eye): what strikes is sharp, and what heals lets pluses rise. The blows of key 3 and the thief's: their rings break into shards, with
+## no flower and no light that floats (1, 2 and R keep their strips: they were read right as they are). All that heals: while it does, green pluses rise
+## out of its place, and nothing else has a plus or that green.
+const PLUS: PackedStringArray = ["..kkk..", "..kgk..", "kkkgkkk", "kgggggk", "kkkgkkk", "..kgk..", "..kkk.."]
+const PLUS_HUES: Dictionary = {"g": Color(0.74, 1.0, 0.5), "k": Color(0.1, 0.24, 0.1)}
+## PROVISIONAL (by eye): how many of them there are at once in a place one unit in radius, and at the most; how long one rises (s).
+const PLUSES: float = 4.0
+const PLUSES_MOST: int = 16
+const PLUS_RISES: float = 1.4
+const PLUS_ENDS: float = 0.2  # so long before a blow in the same place the last is gone: a plus among shards says both
+## --test-cast-look: the pictures as they were, the rule with the forest's old green, the rule.
+enum Look { OLD, GREEN, RULE }
+
 enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL, AIM }
 enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW }
 
@@ -42,6 +55,7 @@ class Show:
 	var glow: Glow
 	var rocks: Array[MeshInstance3D] = []
 	var yoke: Node3D
+	var mending: GPUParticles3D
 	## What has struck it and was shown.
 	var seen: int = 0
 	## night_forest: whom its roots went round (instance ids).
@@ -169,11 +183,32 @@ func mark(kind: Mark, at: Vector2, reach: float, hue: Vector3) -> MeshInstance3D
 	return n
 
 
-func shock(at: Vector2, reach: float, hue: Vector3, sec: float = 0.55) -> void:
+static func plain() -> Look:
+	var asked: int = CliOptions.current().test_cast_look
+	return asked as Look if asked >= 0 else Look.RULE
+
+
+## A ring that runs out from `at`: a blow's, in shards. `whole`: nothing is struck by it.
+func shock(at: Vector2, reach: float, hue: Vector3, sec: float = 0.55, whole: bool = false) -> void:
 	var n: MeshInstance3D = mark(Mark.SHOCK, at, reach, hue)
+	n.set_instance_shader_parameter(&"points", 0.0 if whole or plain() == Look.OLD else maxf(2.0 * roundf(PI * reach), 8.0))
 	run(n, &"grow", 0.05, 1.0, sec)
 	run(n, &"there", 1.0, 0.0, sec * 0.6, sec * 0.4)
 	drop(n, sec + 0.05)
+
+
+## The ground splits as wide as a blow.
+func cracked(at: Vector2, reach: float, hue: Vector3, stays: float) -> void:
+	var n: MeshInstance3D = mark(Mark.CRACKS, at, reach, hue)
+	run(n, &"grow", 0.2, 1.0, 0.2)
+	run(n, &"there", 1.0, 0.0, 0.4, stays)
+	drop(n, stays + 0.45)
+
+
+## Pluses rise out of the ground round `at` till they are told to stop (still).
+func mend(at: Vector2, reach: float) -> GPUParticles3D:
+	return bits(over(at, 0.2), clampi(roundi(PLUSES * reach), 2, PLUSES_MOST), Color(1.3, 1.3, 1.3), PLUS_RISES, {"stay": true, "burst": 0.0, "g": 0.0, "slow": 0.6,
+		"fast": 1.1, "spread": 4.0, "box": Vector3(reach * 0.62, 0.05, reach * 0.62 / Ground3D.A), "vary": 0.0, "plus": true})
 
 
 ## One unit across: "ground" lies, "foot" stands on its place, "middle" stands round it, "ball" is a unit in radius.
@@ -231,7 +266,7 @@ func bits(at: Vector3, n: int, hue: Color, life: float, o: Dictionary = {}) -> G
 	var way: Vector3 = o.get("dir", Vector3.UP)
 	way = way.snappedf(0.25)  # so that there are not endlessly many
 	p.process_material = _flight(hue, way, o)
-	p.draw_pass_1 = _cube(_num(o, "size", 1.6), o.has("solid"))
+	p.draw_pass_1 = _plus() if o.has("plus") else _cube(_num(o, "size", 1.6), o.has("solid"))
 	p.position = at
 	put(p)
 	if p.one_shot:
@@ -268,8 +303,8 @@ static func _flight(hue: Color, way: Vector3, o: Dictionary) -> ParticleProcessM
 	m.damping_max = _num(o, "damp", 0.0)
 	m.radial_accel_min = _num(o, "radial", 0.0)
 	m.radial_accel_max = _num(o, "radial", 0.0)
-	m.scale_min = 0.6
-	m.scale_max = 1.5
+	m.scale_min = 0.9 if o.has("plus") else 0.6  # a small one is no plus any more
+	m.scale_max = 1.3 if o.has("plus") else 1.5
 	m.scale_curve = _fades
 	m.color = hue
 	m.hue_variation_min = -_num(o, "vary", 0.02)
@@ -286,6 +321,14 @@ static func _cube(px: float, lit: bool) -> Mesh:
 		b.material = _bit_mat(lit)
 		_sheets[key] = b
 	return _sheets[key]
+
+
+static func _plus() -> Mesh:
+	if not _sheets.has("plus"):
+		var m: ArrayMesh = voxels(PLUS, PLUS_HUES, 1.0)
+		m.surface_set_material(0, _bit_mat(false))
+		_sheets["plus"] = m
+	return _sheets["plus"]
 
 
 static func _bit_mat(lit: bool) -> StandardMaterial3D:
@@ -460,10 +503,12 @@ static func vine(pts: PackedVector3Array, thick: float, low: Color, tip: Color) 
 	return m.done()
 
 
-## No more of them; what flies ends its way.
-func still(p: GPUParticles3D) -> void:
+## No more of them; what flies ends its way, all of it within `sec` (0: in its own time).
+func still(p: GPUParticles3D, sec: float = 0.0) -> void:
 	p.emitting = false
-	drop(p, p.lifetime + 0.1)
+	if sec > 0.0:
+		p.speed_scale = p.lifetime / sec
+	drop(p, sec if sec > 0.0 else p.lifetime + 0.1)
 
 
 ## Where the 3D view has world px `at`, `up` units over the ground.

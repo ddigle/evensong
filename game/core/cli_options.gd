@@ -122,8 +122,8 @@ extends RefCounted
 ## combat.md §3 (offline and a host):
 ##   --test-choice[=dark]         key 3 has the skill the class chose in this world, or with none chosen its first choice skill (the collection
 ##                                panel, K, changes it, and what is chosen there is saved with the world); dark: the light goes down for a
-##                                moment before the big blow lands (to compare). Without the flag key 3 stays locked and the world's chosen
-##                                skills are neither read nor written (Main.choice_plays), whatever the world's file holds. In a session
+##                                moment before the big blow lands (to compare). Without the flag the class's page of the collection opens
+##                                them alone (Main._look_door), and in a session key 3 stays locked (Main.choice_plays). There
 ##                                the host's flag counts for everyone (NetSession.choice_on), also for a client that lost its host and
 ##                                plays on alone; a client's own flag does nothing
 ##   --test-thief                 play the thief (Thief), alone: nothing is saved, the screen says so all the while, and the flags that open or join a
@@ -155,6 +155,7 @@ extends RefCounted
 ##   --test-hero-light=<0..9>     the most lamplight a player's picture takes, and a heretic's above ground (View3D.HERO_MOST, in a wide dungeon DEEP_MOST; 0: all there is)
 ##   --test-words=<1..20>        how many px of a 1080 px high window a px of names, speech, bars and numbers takes on a new map, as it is and not
 ##                                made whole (MapCam.letter; without it 4.6, to the next whole one of the drawn picture)
+##   --test-cast-look=<0..2>      the skills' pictures as they were (0), after the rule with the forest still green (1), after the rule (2: the default; CastFx.Look)
 ##   --test-arc=<0..90>           from how high the look meets the blade of the paladin's, the miner's and the herbalist's blows (degrees, SkillVfx.ARC_SEEN;
 ##                                90: upright, facing the camera; the camera's own angle or less: level)
 ## M12a (offline; screenshots and tests):
@@ -208,9 +209,10 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
-##   --test-room=<ambush|ambush2|buried|chapel|mark|procession|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
+##   --test-room=<ambush|ambush2|buried|chapel|hauler|mark|procession|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
 ##                                or before the second one's tomb, or in sight of the first one's chapel, those in it gathered, or (with --time=night) where the procession comes by,
 ##                                or beside the last one of a fight, who runs for help, or in sight of the elite of the day (whether anybody asks for it or not),
+##                                or in sight of who carries the load of the day,
 ##                                or before the ore with the buried room behind it
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
@@ -374,6 +376,8 @@ var test_bits_size: float = 1.0
 var test_hero_light: float = -1.0
 ## --test-words (0: MapCam.LETTER, made whole).
 var test_words: float = 0.0
+## --test-cast-look (below 0: CastFx.Look.RULE).
+var test_cast_look: int = -1
 ## --test-arc (below 0: SkillVfx.ARC_SEEN).
 var test_arc: float = -1.0
 ## M12a: --test-boss (false: off; test_boss_at: null = outside the first doorway, else the offset from the home tile), --test-boss-hp
@@ -471,7 +475,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel", "procession", "runner", "tomb", "mark", "buried"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel", "procession", "runner", "tomb", "mark", "buried", "hauler"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.
@@ -917,6 +921,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-words=<1..20>" % raw)
 				else:
 					o.test_words = value.to_float()
+			"test-cast-look":
+				if not value.is_valid_int() or value.to_int() < 0 or value.to_int() > 2:
+					o.errors.append("%s: expected --test-cast-look=<0..2>" % raw)
+				else:
+					o.test_cast_look = value.to_int()
 			"test-arc":
 				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 90.0:
 					o.errors.append("%s: expected --test-arc=<0..90>" % raw)

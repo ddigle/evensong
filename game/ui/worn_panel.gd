@@ -30,8 +30,9 @@ var _seen: String = ""
 var _worn: Dictionary[StringName, ItemStack] = {}
 ## The deeds the weapon may go by (Hud.vow).
 var vow: Vow = Vow.new()
-## The deed in iron to tell of next (Hud.next_deed).
+## What gives the weapon in the row its next name (Hud.next_for), and the vow he holds here (Hud.held_vow).
 var next_deed: StringName = &""
+var held_vow: StringName = &""
 ## --test-gear=slots...: parts there are no slots for yet (worn_of's place), what each would add to the defence, and the look.
 var test_worn: Dictionary[StringName, ItemStack] = {}
 var test_defence: Dictionary[StringName, int] = {}
@@ -114,9 +115,13 @@ func slots() -> Array[Rect2i]:
 	return out
 
 
-## The weapon's row, where it goes by a deed's name or may have its first yet (no area: neither): its card tells which there are, a click takes the next.
+## The weapon's row, where it goes by a deed's name or may have its first yet, or a vow is held (no area: none of these): its card tells of them, a click takes
+## the next name.
 func named() -> Rect2i:
-	if not visible or _weapon == null or goes_by(_weapon).is_empty() and (next_deed.is_empty() or not Vow.is_iron(_weapon.id, _who.class_id())):
+	if not visible or _who == null:
+		return Rect2i()
+	var tells: bool = not held_vow.is_empty() or _weapon != null and (not goes_by(_weapon).is_empty() or not InfoCard.next_name(_weapon.id, _who.class_id(), next_deed).is_empty())
+	if not tells:
 		return Rect2i()
 	return Rect2i(rect.position + Vector2i(PAD - 1, PAD + HEADER - 1), Vector2i(WIDTH - 2 * PAD + 2, PIECE))
 

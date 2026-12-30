@@ -41,6 +41,44 @@ static func _clear_notes(main: Main) -> void:
 	main.hud._note_until.clear()
 
 
+## Others gain a name of deeds (NetSession.deeds_told), the room full: one line however many they are, once nothing else is said.
+func _check_others_named(main: Main, classes: PackedStringArray) -> void:
+	for id: StringName in NamesKo.VOWS:
+		for class_id: String in Config.CLASSES:
+			var one: String = NamesKo.others_named([["가".repeat(Config.SAVE_NAME_MAX), class_id, id]])
+			check(UiText.width(one) <= Hud.note_room(Vector2i(480, 270)), "%s: one line (%d of %d)" % [one, UiText.width(one), Hud.note_room(Vector2i(480, 270))])
+	var most: String = NamesKo.others_named([["가".repeat(Config.SAVE_NAME_MAX), "herbalist", &"few_wounds"], [], [], [], [], [], [], []])
+	check(UiText.width(most) <= Hud.note_room(Vector2i(480, 270)), "%s: one line" % most)
+	var names: Dictionary[int, String] = main.net.names
+	main.net.names = {1: "안나", 2: "bob"}
+	main.hud._kept_back.clear()
+	_clear_notes(main)
+	main.hud.note("다른 말")
+	main._on_deeds_told([] as Array[int])
+	check(main.hud._kept_back.is_empty(), "only the list changed: nothing to say")
+	main._on_deeds_told([1] as Array[int])
+	main._on_deeds_told([2, 3] as Array[int])
+	main._on_deeds_told([1] as Array[int])
+	main.hud.say_kept_back()
+	check_eq(main.hud._note_texts, PackedStringArray(["다른 말"]), "not over what is being said")
+	check_eq(main.hud._kept_back.size(), 1, "and one line waits, not one each")
+	_clear_notes(main)
+	main.hud.say_kept_back()
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.OTHERS_NAMED.format({"who": "안나", "n": 3})]), "three of them, in one line")
+	_clear_notes(main)
+	main._on_deeds_told([2] as Array[int])
+	main.hud.say_kept_back()
+	check_eq(main.hud._note_texts, PackedStringArray(["bob 님이 이름을 얻었습니다 · 지도자를 꺾은 %s" % NamesKo.item(Vow.iron(classes[2]))]), "the next one alone, those before him said")
+	_clear_notes(main)
+	main._on_deeds_told([1] as Array[int])
+	var role: NetSession.Role = main.net.role
+	main.net.role = NetSession.Role.OFFLINE
+	main.hud.say_kept_back()
+	check(main.hud._note_texts.is_empty() and main.hud._kept_back.is_empty(), "the room is closed: nobody is told of any more")
+	main.net.role = role
+	main.net.names = names
+
+
 ## The name over an elite near a guest is the one of its two tricks the host's record says, as alone (Main._update_trick_names).
 func _check_named(main: Main, p: Player) -> void:
 	main.net.client._combat_on(Config.MAP_SURFACE, main.world)
@@ -382,6 +420,7 @@ func _check_room(main: Main, p: Player) -> void:
 		o.class_id = classes[slot]
 		main.net.members[slot] = o
 		main.net.names[slot] = char(0x61 + slot).repeat(Config.SAVE_NAME_MAX)
+		main.net.deeds[slot] = &"first_leader"
 	var view: Vector2 = Vector2(Config.VIEW_SIZE)
 	var options: CliOptions = main.net.options
 	main.net.options = CliOptions.new()
@@ -394,6 +433,7 @@ func _check_room(main: Main, p: Player) -> void:
 		main.pause_menu.close()
 	main.net.role = NetSession.Role.CLIENT
 	main.net.options = options
+	_check_others_named(main, classes)
 	# Another's name hangs over its head, not over the empty ground once it is dead.
 	var friend: NetMember = NetMember.new()
 	friend.player = add_node(Player.new()) as Player

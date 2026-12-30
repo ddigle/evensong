@@ -134,9 +134,11 @@ extends RefCounted
 ##               look does not change during a session
 ## Sign          client -> host (v21, reliable, sent just before its hello by every client, with its style): u8 length (0..Config.SAVE_NAME_MAX)
 ##               + the character's name (SaveStore's rule: a-z 0-9 _ -; 0 = none, a game without --character). The host keeps it for the hello;
-##               one that does not read is no name, never a refusal. A name does not change during a session
-## Roster        host -> clients (v21, reliable): u8 count + per player u8 slot, then its name in the sign's form. Everyone's names each time: to
-##               a joiner just after its welcome, to the others just before its joined (the name is there when the joined comes)
+##               one that does not read is no name, never a refusal. A name does not change during a session. Then u8 the name of deeds it
+##               goes by (Vow.shown; DEEDS), bit 7 (DEED_NEW) just gained. Sent again as that one changes: then the host reads this byte alone
+## Roster        host -> clients (v21, reliable): u8 count + per player u8 slot, then its name and its name of deeds in the sign's form. Everyone's each time: to
+##               a joiner just after its welcome, to the others just before its joined (the name is there when the joined comes), neither with a DEED_NEW;
+##               and to all a little after somebody's name of deeds changed, with one for each who just gained his (SessionHost._step_deeds)
 ## Stash         host -> one client (v21, reliable, as it dies): where its death bag fell: u8 map (255 = no bag fell: then 0, 0), u16 x, u16 y
 ##               its tile (inside that map). STASH_SIZE 5 B
 ## World chunk   u32 index + at most NET_SNAPSHOT_CHUNK_BYTES of the packed world (net/world_snapshot.gd),
@@ -428,10 +430,11 @@ extends RefCounted
 ## The blows (docs/design/combat.md "세션에 붙이는 차례", 조각 3). A BURST's kind byte keeps its kind in the low six bits: bit 7 (BURST_BLOW) is a basic
 ## attack's third blow, bit 6 (BURST_WALLED) what a skill threw against a wall, neither a skill cast there (both at once refuse it). Two more shot
 ## events: 26 = NEAR_MISS, player `owner` dashed through a blow (u8 slot, u32 tick: 6 B); 27 = FIGHT, a leader fell, what one of those there did in
-## the fight (u8 the boss as WorldProgress counts them, u8 slot, u8 1 = it had been called back, u8 the most players there, u32 its ticks, then u32 a
+## the fight (u8 the boss as WorldProgress counts them, 255 = the root in the tomb (FightRecord.TOMB), u8 slot, u8 1 = it had been called back, u8 the most players there, u32 its ticks, then u32 a
 ## number of FightRecord.Did: 9 B + 4 each).
 ## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
 ## owner's inventory message, done or refused (SessionHost._swap).
+## The names of deeds: the sign and, for each player, the roster end in one byte more (deed_byte), and a client signs again as its own changes.
 const VERSION: int = 29
 
 const CH_CONTROL: int = 0
@@ -719,11 +722,15 @@ const SHOT_EVENTS_MAX: int = 255
 ## where it fell; none for who comes to the surface later on that day: nothing is said, the villagers send nobody there any more.
 ## CAME_TO_NOTHING: for the machine of the one whose slot is the number: what he began did nothing where it was to work; the "tile" is why
 ## (SessionHost.LATE_WHYS) and the slot of the skill it was plus one (0: a bottle, a dust). PACK_HOWLS (Roamers): said to who is near the leader, its tile.
+## PACK_DEN: its leader fell; the middle of the room it came from (each reads the way there from where he is: Main._on_told). DEN_QUIET: that one was
+## purified; how many are left.
+## HAULER_*: alone only, no host says it yet; the tile is his.
+## DEER_PASS (DeerHerd): told to those on the surface as they come in, and to who comes there while they cross: the tile they are at.
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT,
 	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE,
 	PROCESSION_COMES, PROCESSION_PRAYS, PROCESSION_STOPPED, PROCESSION_DONE, PROCESSION_NONE, DAY_MARK_FELL,
-	CAME_TO_NOTHING, PACK_HOWLS }
+	CAME_TO_NOTHING, PACK_HOWLS, HAULER_RUNS, HAULER_CAUGHT, HAULER_GONE, PACK_DEN, DEN_QUIET, DEER_PASS }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
@@ -2094,10 +2101,33 @@ static func _read_name(bytes: PackedByteArray, at: int) -> Array:
 const NAME_MAX_BYTES: int = 3 * Config.SAVE_NAME_MAX
 
 
-## The sign message: a joiner's character name, just before its hello.
-static func encode_sign(name: String) -> PackedByteArray:
+## The names of deeds a character may go by (Vow.known), as the sign and the roster carry them: the place here + 1 (0 = none). A new one goes at the end.
+const DEEDS: Array[StringName] = [&"few_wounds", &"stepped_aside", &"short_night", &"dry_flask", &"remembers_iron", &"unburied", &"worn_in", &"unchanging",
+	&"empty_handed", &"unstopped", &"first_ambush", &"first_chapel", &"first_leader", &"first_procession", &"first_shrines"]
+## Bit 7 of that byte: it was gained just now, and not chosen or brought along.
+const DEED_NEW: int = 0x80
+
+
+static func deed_byte(id: StringName, fresh: bool = false) -> int:
+	var at: int = DEEDS.find(id)
+	return 0 if at < 0 else (at + 1) | (DEED_NEW if fresh else 0)
+
+
+## The name of deeds of byte `b` (&"" = none, or one this build does not know).
+static func deed_of(b: int) -> StringName:
+	var at: int = (b & ~DEED_NEW) - 1
+	return DEEDS[at] if at >= 0 and at < DEEDS.size() else &""
+
+
+static func deed_is_new(b: int) -> bool:
+	return b >= DEED_NEW and not deed_of(b).is_empty()
+
+
+## The sign message: a joiner's character name, just before its hello, and by what name of deeds it goes (deed_byte).
+static func encode_sign(name: String, deed: int = 0) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	_append_name(out, name)
+	out.append(deed)
 	return out
 
 
@@ -2105,11 +2135,17 @@ static func encode_sign(name: String) -> PackedByteArray:
 static func decode_sign(bytes: PackedByteArray) -> String:
 	var r: Array = _read_name(bytes, 0)
 	var used: int = r[1]
-	return r[0] if used == bytes.size() else ""
+	return r[0] if used >= 0 and used + 1 == bytes.size() else ""
 
 
-## The roster message: every player's name by slot ("" = none).
-static func encode_roster(names: Dictionary[int, String]) -> PackedByteArray:
+## The deed_byte of a sign message (-1 when it does not read).
+static func sign_deed(bytes: PackedByteArray) -> int:
+	var used: int = _read_name(bytes, 0)[1]
+	return bytes[used] if used >= 0 and used + 1 == bytes.size() else -1
+
+
+## The roster message: every player's name by slot ("" = none), and the name of deeds it goes by; those of `fresh` gained theirs just now.
+static func encode_roster(names: Dictionary[int, String], deeds: Dictionary[int, StringName] = {}, fresh: Array[int] = []) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	var slots: Array[int] = []
 	slots.assign(names.keys())
@@ -2118,6 +2154,8 @@ static func encode_roster(names: Dictionary[int, String]) -> PackedByteArray:
 	for slot: int in slots:
 		out.append(slot)
 		_append_name(out, names[slot])
+		var deed: StringName = deeds.get(slot, &"")
+		out.append(deed_byte(deed, fresh.has(slot)))
 	return out
 
 
@@ -2125,9 +2163,11 @@ class RosterMsg:
 	extends RefCounted
 	var ok: bool = false
 	var names: Dictionary[int, String] = {}
+	var deeds: Dictionary[int, StringName] = {}
+	var fresh: Array[int] = []
 
 
-## Every slot in range (Config.MAX_PLAYERS), once, every name readable, no byte left over.
+## Every slot in range (Config.MAX_PLAYERS), once, every name readable, no byte left over. A name of deeds this build does not know is none.
 static func decode_roster(bytes: PackedByteArray) -> RosterMsg:
 	var m: RosterMsg = RosterMsg.new()
 	if bytes.is_empty() or bytes[0] > Config.MAX_PLAYERS:
@@ -2141,10 +2181,14 @@ static func decode_roster(bytes: PackedByteArray) -> RosterMsg:
 			return m
 		var r: Array = _read_name(bytes, at + 1)
 		var used: int = r[1]
-		if used < 0:
+		if used < 0 or at + 1 + used >= bytes.size():
 			return m
 		m.names[slot] = r[0]
-		at += 1 + used
+		var deed: int = bytes[at + 1 + used]
+		m.deeds[slot] = deed_of(deed)
+		if deed_is_new(deed):
+			m.fresh.append(slot)
+		at += 2 + used
 	m.ok = at == bytes.size()
 	return m
 
@@ -3433,7 +3477,7 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			e.ticks = bytes.decode_u32(at + 5)
 			for k: int in FightRecord.DID_COUNT:
 				e.row.append(bytes.decode_s32(at + FIGHT_ROW_AT + 4 * k))
-			if e.sub >= WorldProgress.BOSSES or e.owner >= Config.MAX_PLAYERS or e.flags > 1 or e.count < 1 or e.count > Config.MAX_PLAYERS \
+			if e.sub >= WorldProgress.BOSSES and e.sub != FightRecord.TOMB or e.owner >= Config.MAX_PLAYERS or e.flags > 1 or e.count < 1 or e.count > Config.MAX_PLAYERS \
 					or Array(e.row).any(func(n: int) -> bool: return n < 0):
 				return s
 			at += FIGHT_SIZE

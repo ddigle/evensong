@@ -1333,6 +1333,10 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				check(main.crafting_open() and main.hud.crafting.selected_recipe().vow == &"few_wounds" and main.hud.card_now() != null, "vow: its row's card")
 			"vow_names":
 				check(main.hud.card_now() != null and main.hud.card_now().says(NamesKo.hint("rename")), "vow_names: the card of the weapon's row")
+			"vow_held":
+				check(main.hud.card_now() != null and main.hud.card_now().says(NamesKo.vow_on(&"few_wounds", "paladin")), "vow_held: what he took, in the same card")
+			"vow_row":
+				check(main.crafting_open() and main.hud.crafting.selected_recipe().vow == &"few_wounds" and main.hud.card_now().says(NamesKo.refusal(Crafting.WHY_VOW_HELD, "recipe")), "vow_row: its row says it is taken")
 			"vow_saint":
 				check(main.crafting_open() and main.hud.card_now().says(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(Vow.holding(&"remembers_iron", main.player))})), "vow_saint: what breaks it, in the card")
 			"vow_told":
@@ -1610,7 +1614,9 @@ func _check_worn_panel(main: Main) -> void:
 	hud.crafting.visible = false
 	# Key 3's choice (ui/choice_panel.gd) opens under the collection's panel, which the worn gear's gives way to; closed, it is back.
 	var choice_was: bool = main.choice_on
-	main.choice_on = true
+	var door_was: int = p.skills.door
+	main.choice_on = true  # --test-choice
+	p.skills.door = -1
 	main.toggle_collection()
 	await _hud_looks(main)
 	check(hud.choice.visible and hud.collection.is_open() and not hud.worn.visible, "the collection and key 3's choice open: gone")
@@ -1632,6 +1638,7 @@ func _check_worn_panel(main: Main) -> void:
 	await _hud_looks(main)
 	check(not hud.choice.visible and hud.worn.visible, "both closed: back, and the choice is not under it")
 	main.choice_on = choice_was
+	p.skills.door = door_was
 	hud._refresh_worn()
 	var over: Vector2 = Vector2(hud.worn.rect.get_center())
 	check(hud.over_bag(over), "a click on it is no use of what is in hand")

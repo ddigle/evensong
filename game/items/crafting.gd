@@ -99,10 +99,8 @@ const WHY_CALL_PAID: String = "this class has paid for the boss already"
 const WHY_CALL_AWAKE: String = "the boss is awake"
 const WHY_ROOM_TAKEN: String = "someone is in the boss's room"
 const WHY_ROOM_BUILT: String = "something is built where the boss or a pillar stands"
-## The tomb is not empty: its root waits, or is fought.
-const WHY_ROOT_WAITS: String = "the tomb is shut or fought over"
-## The day's vow is taken already.
-const WHY_DAY_HELD: String = "today's vow is taken"
+## The vow of that row, the tomb's or the day's, is taken already.
+const WHY_VOW_HELD: String = "that vow is taken"
 ## Why a call is refused that a guest cannot see for itself, in the order a word of its host names them (NetProtocol.Note.CALL_REFUSED: append only).
 const CALL_WHYS: Array[String] = [WHY_ROOM_TAKEN, WHY_ROOM_BUILT, WHY_CALL_AWAKE, WHY_CALLED, WHY_CALL_PAID]
 const WHY_TIER_LOW: String = "the altar is below this relic's tier"
@@ -122,8 +120,6 @@ class Ingredient:
 	var or_finer: bool = false
 	## R89: an enchant's gear: the worn piece does too, and it is not taken: it stays where it is, changed (Recipe.enchants).
 	var stays: bool = false
-	## Of the crystals the kind the bag has most of first, as at the tomb itself (Element.spare).
-	var spares: bool = false
 
 	func _init(p_item: StringName, p_count: int, p_grade: int = -1) -> void:
 		item = p_item
@@ -170,9 +166,9 @@ class Recipe:
 	var call: StringName = &""
 	## The vow it is called back with (Vow; &"" = none). The panel shows such a row only where Main lets it be taken (CraftingPanel.vows).
 	var vow: StringName = &""
-	## It brings the root of the empty tomb back, as crystals do at the tomb itself (Tomb.renew), with `vow` on the fight. It outputs no item.
+	## It only takes `vow`, the one on the tomb's root: nothing goes in (whoever finds the tomb empty shuts it there: Tomb.renew) and no item comes out.
 	var tomb: bool = false
-	## It only takes `vow`, one of the day's (DayVow): nothing goes in and no item comes out.
+	## The same with one of the day's (DayVow).
 	var day: bool = false
 
 	## It makes no item, but sets a fight: a boss's call, the tomb's root, the vow of the day.
@@ -228,8 +224,7 @@ class Outcome:
 	var item: StringName = &""
 	var count: int = 0
 	var grade: int = 0
-	## 2-3 (Recipe.cleanses): the surface's corrupted tiles that go clean with the raise, and the edits that clean them (Recipe.tomb: those that shut
-	## the tomb again, on its own map).
+	## 2-3 (Recipe.cleanses): the surface's corrupted tiles that go clean with the raise, and the edits that clean them.
 	var cleansed: Array[Vector2i] = []
 	var edits: Array[EditLog.WorldEdit] = []
 	## How many of the inputs came out of storage chests (chests_near).
@@ -312,8 +307,7 @@ static func _build_chain() -> void:
 				i.or_finer = true
 	for vow: StringName in Config.VOWS:  # after everything: a CRAFT index keeps its meaning
 		if Vow.boss_of(vow) == Config.TOMB_ROOT:
-			_add_rows([["relic", Config.TOMB_ROOT, 1, [[Element.CRYSTALS, Config.TOMB_CRYSTALS]]]])
-			_recipes[-1].inputs[0].spares = true
+			_add_rows([["relic", Config.TOMB_ROOT, 1, []]])
 			_recipes[-1].tomb = true
 			_recipes[-1].vow = vow
 			_recipes[-1].id = vow
@@ -860,11 +854,6 @@ static func plan(inv: Inventory, i: Ingredient, chests: Array[WorldData.Chest] =
 	if i.stays:
 		return out
 	var bag: Array[WorldData.Chest] = [null]
-	if i.spares:
-		var due: Dictionary[StringName, int] = Element.spare(inv, i.count)
-		for id: StringName in due:
-			_plan_from(out, bag, inv, Ingredient.new(id, due[id]), due[id], false)
-		return out
 	var need: int = i.count
 	for finer: bool in [false, true]:
 		if finer and not i.or_finer:
@@ -979,14 +968,13 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	chests = stores(r, chests)
 	if r.is_repair() and not Gear.repair_on:
 		return WHY_NO_REPAIR  # M7-fix: Config.GEAR_REPAIR_AT_ANVIL off
+	if not r.vow.is_empty() and progress != null and progress.vow_held == r.vow:
+		return WHY_VOW_HELD  # a boss's too, whose call was paid with it: of the rows of that call only this one is his
 	if not r.call.is_empty():
 		var no: String = progress.call_refusal(r.call, class_id) if progress != null else WHY_NO_CALL
 		return no if not no.is_empty() else (WHY_MISSING if have_input(inv, r.inputs[0]) < r.inputs[0].count else "")
-	if r.tomb:
-		var shut: bool = progress == null or not progress.tomb_spent()
-		return WHY_ROOT_WAITS if shut else WHY_MISSING if have_input(inv, r.inputs[0]) < r.inputs[0].count else ""
-	if r.day:
-		return WHY_DAY_HELD if progress != null and progress.day_held == r.vow else ""
+	if r.tomb or r.day:
+		return ""
 	if not unlocked(r, inv):
 		return WHY_LOCKED
 	if not r.allows(class_id):
@@ -1064,14 +1052,8 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		o.item = r.call
 		o.count = 1
 		return o
-	if r.tomb:
-		_take_inputs(r, inv)
-		o.edits = Tomb.edits(progress.tomb_at, WorldData.PLACEABLE_TOMB_SEALED)
-		o.item = r.output
-		o.count = 1
-		return o
-	if r.day:
-		return o  # taken (Main._take_day): nothing goes in or comes out
+	if r.tomb or r.day:
+		return o  # taken (Main._take_vow, _take_day): nothing goes in or comes out
 	chests = stores(r, chests)
 	if r.is_upgrade():
 		_take_inputs(r, inv)

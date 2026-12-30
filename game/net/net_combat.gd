@@ -567,6 +567,8 @@ var foe_hp: Dictionary[int, Array] = {}
 var creatures: Dictionary[int, CreatureTrack] = {}
 var creature_tick: int = -1
 var creature_last: NetProtocol.CreatureBatch
+## Where deer took fright together (DeerHerd) since Main last asked (px; INF: nowhere): one sound for all of them.
+var deer_ran: Vector2 = Vector2.INF
 var creature_batches: int = 0
 var creature_keyframes: int = 0
 var creature_stale: int = 0
@@ -618,6 +620,8 @@ var _own_blows: Array[OwnBlow] = []
 var _boss_hp: int = -1
 ## This player's numbers of a fight just won (a FIGHT event), until SessionClient takes it.
 var won: NetProtocol.ShotEvent = null
+## The same of the fight at the tomb (FightRecord.TOMB).
+var won_tomb: NetProtocol.ShotEvent = null
 var _t_fresh: float = 0.0
 ## IMPL (struck_from): a blow on a player is looked for among those of so many ticks before the word of what it took came (and as many after: the batches do
 ## not come in step), so much farther than it reaches; two from sides farther apart than this (radians) tell nothing.
@@ -1018,7 +1022,9 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			_near.append(Vector2i(e.owner, e.tick))
 		NetProtocol.ShotEvent.Kind.FIGHT:
 			_count_skill_event("fight")
-			if e.owner == local_slot:
+			if e.owner == local_slot and e.sub == FightRecord.TOMB:
+				won_tomb = e
+			elif e.owner == local_slot:
 				won = e
 		NetProtocol.ShotEvent.Kind.WARD:
 			_count_skill_event("ward")
@@ -1080,6 +1086,7 @@ func on_creatures(b: NetProtocol.CreatureBatch, keyframe: bool) -> bool:
 	else:
 		creature_batches += 1
 	var seen: Dictionary[int, bool] = {}
+	var ran: Array[Vector2] = []
 	for e: NetProtocol.CreatureState in b.creatures:
 		seen[e.id] = true
 		var tr: CreatureTrack = creatures.get(e.id, null)
@@ -1088,6 +1095,8 @@ func on_creatures(b: NetProtocol.CreatureBatch, keyframe: bool) -> bool:
 			tr.id = e.id
 			creatures[e.id] = tr
 		tr.gone_at = -1
+		if e.kind == DeerHerd.KIND and e.state == CreatureSim.State.FLEE and not tr.snaps.is_empty() and tr.snaps[-1].e.state != e.state:
+			ran.append(e.pos)
 		var s: CreatureSnap = CreatureSnap.new()
 		s.tick = b.tick
 		s.e = e
@@ -1105,6 +1114,8 @@ func on_creatures(b: NetProtocol.CreatureBatch, keyframe: bool) -> bool:
 	for id: int in creatures:
 		if not seen.has(id) and creatures[id].gone_at < 0:
 			creatures[id].gone_at = b.tick
+	if ran.size() > 1:  # a deer of the fields runs by itself
+		deer_ran = ran[0]
 	return true
 
 

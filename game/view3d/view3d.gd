@@ -1373,14 +1373,12 @@ func _follow(delta: float) -> void:
 func _shine(feet: Vector3, delta: float) -> void:
 	var folk: Array[Vector3] = []
 	folk.assign(cards.walkers().values().map(func(p: Vector2) -> Vector3: return ground.at(p)))
-	var large: Array[Vector3] = []
-	large.assign(cards.bosses().map(func(p: Vector2) -> Vector3: return ground.at(p)))
 	delve.burn(world.lighting.torches, cards, ground, delta)
 	var axis: Vector3 = -cam.basis.z  # to where it meets the ground
 	var things: Array[Vector3] = []
 	if delve.behind_arch().has_area():
 		things.assign(cards.things_in(delve.behind_arch()).map(func(p: Vector2) -> Vector3: return ground.at(p)))
-	delve.shine(cam.position + axis * (cam.position.y / maxf(-axis.y, 0.05)), feet, folk, large, things, cheap())
+	delve.shine(cam.position + axis * (cam.position.y / maxf(-axis.y, 0.05)), feet, folk, things, cheap())
 	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF, casts.lit)
 	delve.stars.follow(world.dust_view, world.data)
 
