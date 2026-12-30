@@ -160,7 +160,7 @@ const ENTRIES: Dictionary[StringName, String] = {
 }
 const PAGE_ALL: String = "공용"
 ## The captured creatures that live in the altar's light (VillageBeasts).
-const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미", &"hare": "토끼"}
+const BEASTS: Dictionary[StringName, String] = {&"lamp_fox": "등불 여우", &"silver_stag": "은빛 사슴", &"ash_owl": "재 올빼미", &"hare": "토끼", &"fawn": "새끼 사슴"}
 const STROKE: String = "쓰다듬기"
 ## F at the smith's new grindstone (VillageTales): with what is in hand, and when it has nothing to do for that. PROVISIONAL words.
 const HONE: String = "손질하기 · {item}"
@@ -1038,6 +1038,13 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## Deer cross the fields today (DeerHerd). PROVISIONAL words.
 const DEER_PASS: String = "사슴 떼가 {way} 들을 지나갑니다 · 해 질 녘이면 떠납니다"
+## A young one stayed behind (LostFawn): as it does, as he strokes it and it comes, as it waits for him, as it is with them again, as they are gone before
+## that. PROVISIONAL words.
+const FAWN_STAYED: String = "사슴 떼가 옮겨 간 자리에 새끼 하나가 남았습니다 · {way} 들"
+const FAWN_COMES: String = "새끼 사슴이 따라옵니다 · 떼가 보이는 데까지 함께 가세요"
+const FAWN_WAITS: String = "새끼 사슴이 멈춰서 기다립니다"
+const FAWN_HOME: String = "새끼 사슴이 떼에 돌아갔습니다 · 오늘 이 떼는 다가가도 놀라지 않습니다"
+const FAWN_GOES_ON: String = "사슴 떼가 들을 떠납니다 · 새끼 사슴이 그 뒤를 따라갑니다"
 ## A villager's word the day before (VillagerTalk.Visit.tells_of_deer). PROVISIONAL words.
 const DEER_TOMORROW: String = "밤새 {way}에서 사슴 우는 소리가 났어요. 내일 해가 뜨면 떼가 그쪽 들로 들어오겠네요."
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
@@ -1191,6 +1198,10 @@ static func deer_tomorrow(side: int) -> String:
 
 static func deer_pass(way: Vector2) -> String:
 	return DEER_PASS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+static func fawn_stayed(way: Vector2) -> String:
+	return FAWN_STAYED.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func tale_new(id: StringName, way: Vector2) -> String:
