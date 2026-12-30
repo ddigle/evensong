@@ -4,7 +4,8 @@ extends RefCounted
 ## on all sides of the altar and far from each other, each with one crystal, so that whoever watches has to choose which to run for first. That morning the
 ## farmer says so. The night and the crystals follow from the world's seed, the tiles from that and from how the world is as the first begins to fall
 ## (`spots`); so nothing is stored, and one who loads the game that night has the tiles worked out anew. Each is a FallingStar, and that night has no
-## other. Of one who plays alone so far: Main follows it, a session's host does not.
+## other. In a session nothing is sent of it but the crystals as they land (SessionHost._step_day): each machine works out the night for itself, a guest on his
+## copy of the world. Where that was behind, he sees no beam over a crystal, and it is his all the same for the picking up.
 
 ## PROVISIONAL, all of these: the first night it may be, how many fall, when in the night the first lands and how long after it the next (ticks).
 const FROM_DAY: int = 9
@@ -53,6 +54,11 @@ static func _is_clear(world_seed: int, night: int) -> bool:
 	return true
 
 
+## The day the night's one star (FallingStar) goes by in world `world_seed` on day `today`: none on the night many fall.
+static func other_day(world_seed: int, today: int) -> int:
+	return -1 if today >= 0 and night_of(world_seed) == today else today
+
+
 ## The tick of the day star `n` lands at.
 static func tick_of(n: int) -> int:
 	return FIRST + n * GAP
@@ -84,6 +90,13 @@ func follow(data: WorldData, p_day: int, ticks: int) -> void:
 	var at: Array[Vector2i] = spots(data)
 	for n: int in MANY:
 		stars[n].place(data, at[n], ticks)
+
+
+## As FallingStar.forget, for a guest who goes below: up again, he looks for their places on the world as it is by then.
+func forget() -> void:
+	day = -1
+	stars.clear()
+	_placed = false
 
 
 ## What lands at `ticks`.

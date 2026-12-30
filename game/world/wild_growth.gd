@@ -100,6 +100,12 @@ static func entrance_herbs(data: WorldData) -> Array[Vector2i]:
 	return out
 
 
+## Whether `value` put on tile `c` is one of those.
+static func is_by_entrance(data: WorldData, c: Vector2i, value: int) -> bool:
+	var way: Rect2i = SurfaceGen.entrance_rect(data)
+	return value == WorldItems.value_of(HEART_OF[0]) and way.has_area() and way.grow(ENTRANCE_REACH[-1]).has_point(c)
+
+
 ## What grows by the first dungeon's entrance on the morning of day `day`, its heretic shrine broken: healing herbs, up to ENTRANCE_HERBS there, on clean grass.
 static func by_entrance(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
