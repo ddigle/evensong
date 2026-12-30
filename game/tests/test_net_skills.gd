@@ -806,7 +806,8 @@ func _check_day_cells() -> void:
 	_free_rig(r)
 
 
-## v29: no host takes a choice yet. A world whose classes chose while it was played alone is hosted with those cells as they are; nobody's
+## v29: no host takes a choice yet. A world whose classes chose while it was played alone, their pages full (● R113 opens key 3 alone: Main._look_door),
+## is hosted with those cells as they are; nobody's
 ## key 3 holds a skill there; a CHOOSE, the host's own or a client's, whatever it names and however its sender stands, is refused as key 3 is
 ## and changes nothing; the cooldown every skills message carries for that slot is 0.
 func _check_choose_refused() -> void:
@@ -816,6 +817,9 @@ func _check_choose_refused() -> void:
 	var paladin: int = Config.CLASSES.find(PALADIN)
 	var archer: int = Config.CLASSES.find(ARCHER)
 	check(col != null and col.choose(paladin, 2) and col.choose(archer, 1), "setup: the world's paladin and archer chose their skills, alone")
+	for page: String in [PALADIN, ARCHER] as Array[String]:
+		col.put_test_page(page)
+		check_eq(Skills.choices_open(page, col), 2, "setup: the %s's page has opened both" % page)
 	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
 	var ac: Client = _join(r, 101, ARCHER, base + Vector2(-60, 0))
 	var am: NetMember = hm(r, ac)
@@ -824,6 +828,7 @@ func _check_choose_refused() -> void:
 	check(ac.s.client.collection.chosen() == cells and cells[paladin] == 2 and cells[archer] == 1, "the client has the world's chosen skills")
 	check_eq([r.s.local.player.skills.choice, am.player.skills.choice, ac.s.local.player.skills.choice], [&"", &"", &""],
 		"and nobody's key 3 holds one: the host's player, its player of the client, the client's own")
+	check_eq([r.s.local.player.skills.door, am.player.skills.door, ac.s.local.player.skills.door], [-1, -1, -1], "nor does a page open anything here")
 	# Whatever stands in the slot on the host, key 3 starts nothing and the slot never rests: the client's player there, and the host's own
 	# with the very skill its class chose in this world.
 	var locked: int = 0
