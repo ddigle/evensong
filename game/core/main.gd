@@ -382,6 +382,8 @@ var _stood_seen: Array[StringName] = []
 var _morning_stood: Array[StringName] = []
 var _morning_waits: int = 0
 var _morning_look: bool = false
+var _herbs_at: Vector2 = Vector2.INF  # herbs came up by the first dungeon's entrance (Morning.herbs_at): told of once a run
+var _herbs_told: bool = false
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -411,6 +413,10 @@ var _along_said: int = -1
 var _feast_wait: int = 0  # steps till the next look, at once after the surface was away
 ## The night's falling star (view3d/star3d.gd draws it).
 var star: FallingStar = FallingStar.new()
+## The many of one night of a world played alone, each that was told of with the way it fell, and how many lay there as that was last told (-1: not yet).
+var shower: StarShower = StarShower.new()
+var _shower_ways: Dictionary[FallingStar, Vector2] = {}
+var _shower_left: int = -1
 ## 2-3 (offline; 2-4a: a session's is its host's, SessionHost.spread): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
 ## tick of play on either map (step_spread, like the farms); setup_spread puts the ash zones' small shrines down when the surface has none
 ## (a new world, a world saved before them). The surface's arena hits its shrines (Arena.spread). Whether the HUD said the corruption is
@@ -1133,6 +1139,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.prayer = shown_prayer()
 	a.progress = world_progress()
 	a.surface = _altar_ground()
+	a.fight = arena_here()
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
 	if (f.op == NetProtocol.Op.PICKUP and r[0].is_empty()) or (f.op == NetProtocol.Op.DROP and not r[0].is_empty()):
 		_halves_until = 0  # _half_sent: what it counted on does not come, or more lies in the bag again
@@ -1144,6 +1151,15 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 			hud.refuse(here)
 			return
 	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
+
+
+## In a session: the local player's bottle, dust or (`slot` >= 0) skill did nothing where it was to work, and why (SessionHost._say_late; "": a reason this
+## build does not know).
+func _say_came_to_nothing(why: String, slot: int) -> void:
+	if slot >= 0 and slot < SkillState.SLOT_COUNT:
+		player._refuse_skill(slot, Skills.slot_skill(player, slot), why if not why.is_empty() else NamesKo.REFUSED_ANY)
+	else:
+		say_refused_text(NamesKo.REFUSED_ANY if why.is_empty() else NamesKo.refusal(why, "", Village.has_green(Village.kind_of(player.data))))
 
 
 ## The surface, for the upgrade that needs the altar standing on it (Crafting.refusal). A guest in a dungeon hears nothing of the surface: his copy
@@ -1192,7 +1208,7 @@ func _say_shut_out() -> void:
 ## 2-3: F held past a tap on the altar that will not lift it: says why (a prayer under way, the class).
 func _say_lift_refused() -> void:
 	if player.carrying_altar or player.prayer_role != Prayer.Role.NONE or player.data == null \
-			or not AltarMove.is_altar_cell(player.data, player.aim_cell):
+			or not AltarMove.is_altar_cell(player.data, player.aim_cell) or _downed_beside(player):  # the hold raises the one down there
 		return
 	var pr: Prayer = shown_prayer()
 	say_refused(pr.lift_refusal() if pr != null and pr.data == player.data and pr.blocks_lift() else AltarMove.pickup_refusal(player.data,
@@ -1363,10 +1379,10 @@ func pick_up() -> bool:
 			# (that F is the altar's: holding it lifts the altar, PROVISIONAL README "M5b 키").
 			player.request_channel()
 			return true
-	var fell: bool = current_map == Config.MAP_SURFACE and star.lies(data, day_clock.ticks) == cell
+	var fell: FallingStar = _star_on(data, cell)
 	var o: WorldItems.Outcome = WorldItems.pickup(data, player.sim_position, player.class_id(), player.inventory, cell)
 	_apply_offline(o, "pickup", cell)
-	if fell and star.took(data, o):
+	if fell != null and fell.took(data, o):
 		Collection.deed(player, &"star")
 	if o.ok() and o.gathered and farming_on:
 		var left: EditLog.WorldEdit = Farming.seeds_left_edit(data, o.item, seed_from_wild(player.inventory, o.item), cell)
@@ -1658,7 +1674,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var what: String = "가방"
 			if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
-				var plant: StringName = WorldItems.gatherable_at(d, cell)
+				var plant: StringName = WorldItems.plant_to_take(d, p.class_id(), p.inventory, cell)
 				if plant.is_empty():
 					var drop: WorldData.Drop = WorldItems.drop_to_take(d, p.inventory, cell)
 					what = NamesKo.item(drop.item, drop.grade)
@@ -1691,7 +1707,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 		var pr: Prayer = shown_prayer()
 		var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
 		if tap == "start" and not Prayer.zeal_blocks(p):
-			return PackedStringArray([f, "기도 시작"])
+			var faith: int = p.skills.resource
+			return PackedStringArray([f, NamesKo.PROMPT_PRAY if faith >= Config.PRAYER_FAITH_COST
+				else NamesKo.PROMPT_PRAY_SHORT.format({"have": faith, "need": Config.PRAYER_FAITH_COST})])
 		if tap == "meditate" and not Prayer.zeal_blocks_meditation(p):
 			return PackedStringArray([f, "묵상"])
 		if tap == "join" and pr.phase == Prayer.Phase.GATHER and not Prayer.zeal_blocks(p):  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
@@ -1876,7 +1894,8 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		dust_impact(player, item, target)  # R89
 		return
 	var w: GameWorld = current_world()
-	if farming_on and (item == Farming.HOE or item == Farming.WATERING_CAN or Farming.is_harvest_swing(w.data, item, target)):
+	var fight: Arena = arenas[current_map] if ensure_combat(current_map) else null
+	if farming_on and (item == Farming.HOE or item == Farming.WATERING_CAN or Arena.harvests(fight, player, item, target, player.action_aim)):
 		farm_impact(player, item, target)  # M5a: the sickle aimed at a crop harvests instead of attacking
 		return
 	if Gear.base(item) == Forest.AXE:
@@ -2066,8 +2085,9 @@ func step_day() -> void:
 			hud.shop.queue_redraw()  # his money for the day is whole again
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land != null and land.data != null:
-		star.follow(land.data, sky_day(), day_clock.ticks)
-		for e: EditLog.WorldEdit in star.landing(land.data, day_clock.ticks):
+		star.follow(land.data, _star_day(land.data), day_clock.ticks)
+		shower.follow(land.data, sky_day(), day_clock.ticks)
+		for e: EditLog.WorldEdit in star.landing(land.data, day_clock.ticks) + shower.landing(land.data, day_clock.ticks):
 			land.apply_edit(e)
 		pilgrim.follow(land.data, _road_day(), day_clock.ticks)  # whichever map is shown
 		for e: EditLog.WorldEdit in pilgrim.gift(land.data, day_clock.ticks):
@@ -2087,10 +2107,11 @@ func _break_day(stood: Array[StringName]) -> void:
 	for p: Player in players_on(Config.MAP_SURFACE):
 		bodies.append(p.sim_position)
 	var farm: Farm = farms.get(Config.MAP_SURFACE)
-	take_morning(Morning.break_on(land.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
+	var put: Callable = func(e: EditLog.WorldEdit) -> void:
 		land.apply_edit(e)
 		if farm != null and e.kind == EditLog.Kind.CELL:
-			farm.sync_cell(e.cell)))
+			farm.sync_cell(e.cell)
+	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open()))
 
 
 ## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_morning and _note_ring.
@@ -2100,6 +2121,8 @@ func take_morning(m: Morning) -> void:
 	_grown = m.grown
 	_ring_at = m.ring_at
 	_kept_at = m.kept_at
+	if m.herbs_at.is_finite() and not _herbs_told:
+		_herbs_at = m.herbs_at
 	_tales_new = m.tales
 	_ring_due = false
 
@@ -2313,6 +2336,8 @@ func step_folk() -> void:
 		folk.rain_at(_rains_today())
 		if visit != null:
 			visit.today = sky_day()
+			visit.stars_tonight = not _in_session() and visit.today >= 0 and StarShower.night_of(world.data.world_seed) == visit.today \
+				and day_clock.ticks < Config.DAY_TICKS
 			visit.mind(world_progress())
 		for id: StringName in VillageTales.THINGS:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
@@ -2395,14 +2420,15 @@ func _step_hello(here: bool) -> void:
 		print("EVENSONG_VILLAGE brought id=%s" % id)
 		return
 	var asks: bool = visit.open_request(id, p) != null  # not told yet: who talked to it today is greeted no more
-	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today))
+	var stars: String = visit.tells_of_stars(id, p)
+	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if stars.is_empty() else stars)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
-## Whether player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop).
+## Whether the local player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop, Arena.harvests).
 func _at_arms(p: Player) -> bool:
 	var blow: bool = p.action_anim >= 0 and (not p.action_skill.is_empty() or Combat.attack_for(p.action_item) != null) \
-		and not Farming.is_harvest_swing(p.data, p.action_item, p.action_cell)
+		and not Arena.harvests(arena_here(), p, p.action_item, p.action_cell, p.action_aim)
 	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or blow
 
 
@@ -2877,13 +2903,57 @@ func _note_star() -> void:
 	if _in_session() and current_map != Config.MAP_SURFACE:
 		star.forget()
 		return
-	star.follow(w.data, sky_day(), day_clock.ticks)
+	star.follow(w.data, _star_day(w.data), day_clock.ticks)
+	_note_shower(w.data)
 	if star.at.x < 0 or star.day == _star_said or not star.falls(day_clock.ticks) or hud == null or current_map != Config.MAP_SURFACE or player == null:
 		return
 	_star_said = star.day
 	Sfx.ui(&"star_falls")
 	hud.note(NamesKo.star_falls(Vector2(star.at * Config.TILE) - player.sim_position), Config.NOTE_GOAL_MS)
 	print("EVENSONG_STAR at=%d,%d item=%s" % [star.at.x, star.at.y, FallingStar.crystal(w.data.world_seed, star.day)])
+
+
+## The day the night's one star goes by: the sky's, but none on the night many fall.
+func _star_day(data: WorldData) -> int:
+	var today: int = sky_day()
+	return -1 if not _in_session() and today >= 0 and StarShower.night_of(data.world_seed) == today else today
+
+
+## What fell from the sky on tile `c` of map `data` and lies there still (null: nothing did).
+func _star_on(data: WorldData, c: Vector2i) -> FallingStar:
+	if current_map != Config.MAP_SURFACE:
+		return null
+	return star if star.lies(data, day_clock.ticks) == c else shower.on(data, c, day_clock.ticks)
+
+
+## The night many fall (StarShower): one note that grows by each one's side as it falls, then how many lie there still and where the nearest is, as they are
+## all down, as one is taken and as he comes up from below. A session has none yet.
+func _note_shower(data: WorldData) -> void:
+	if _in_session() and not shower.stars.is_empty():
+		shower = StarShower.new()
+	if shower.stars.is_empty() or hud == null or player == null or current_map != Config.MAP_SURFACE:
+		_shower_ways.clear()
+		_shower_left = -1
+		return
+	for s: FallingStar in shower.stars:
+		if s.at.x < 0 or not s.falls(day_clock.ticks) or _shower_ways.has(s):
+			continue
+		_shower_ways[s] = Villagers.feet(s.at) - player.sim_position
+		Sfx.ui(&"star_falls")
+		hud.recount(&"shower", NamesKo.shower_falls(_shower_ways.values()), false, StarShower.NOTE_MS)
+		print("EVENSONG_STAR many=%d at=%d,%d item=%s" % [_shower_ways.size(), s.at.x, s.at.y, s.what(data)])
+	if not shower.is_over(day_clock.ticks):
+		return
+	var left: Array[Vector2i] = shower.left(data, day_clock.ticks)
+	if left.size() == _shower_left or left.is_empty() and _shower_left < 0:
+		return
+	_shower_left = left.size()
+	var way: Vector2 = Vector2.INF
+	for c: Vector2i in left:
+		var to: Vector2 = Villagers.feet(c) - player.sim_position
+		way = to if to.length() < way.length() else way
+	hud.recount(&"shower", NamesKo.shower_left(left.size(), way), left.is_empty(), StarShower.NOTE_MS)
+	print("EVENSONG_STAR left=%d" % left.size())
 
 
 ## The first rain of a game says what it does for the fields; every change is logged.
@@ -2939,18 +3009,22 @@ func _note_daylight(was: int, now: int) -> void:
 
 ## This morning's ring of mushrooms, the one herbs came up in and what a tale brought (VillageTales), and which way each lies from him: told of once, on the surface (who spent the morning below hears of it as he comes up).
 func _note_ring() -> void:
-	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() and _tales_new.is_empty() or hud == null or player == null or world == null \
+	if not _ring_due or not _ring_at.is_finite() and not _kept_at.is_finite() and not _herbs_at.is_finite() and _tales_new.is_empty() or hud == null or player == null or world == null \
 			or player.data != world.data:
 		return
 	if _ring_at.is_finite():
 		hud.note(NamesKo.ring_grew(_ring_at - player.sim_position), Config.NOTE_GOAL_MS)
 	if _kept_at.is_finite():
 		hud.note(NamesKo.ring_kept(_kept_at - player.sim_position), Config.NOTE_GOAL_MS)
+	if _herbs_at.is_finite():
+		hud.note(NamesKo.entrance_herbs(_herbs_at - player.sim_position), Config.NOTE_GOAL_MS)
+		_herbs_told = true
 	for id: StringName in _tales_new:
 		hud.note(NamesKo.tale_new(id, _tales_new[id] - player.sim_position), Config.NOTE_GOAL_MS)
 	_tales_new.clear()
 	_ring_at = Vector2.INF
 	_kept_at = Vector2.INF
+	_herbs_at = Vector2.INF
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -4223,6 +4297,10 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		NetProtocol.Note.MEAL_REFUSED:
 			if net.local != null and net.local.slot == n:
 				say_refused_text(NamesKo.TOLD[note] if cell.x >= Meal.WHYS.size() else NamesKo.refusal(Meal.WHYS[cell.x], "drink"))
+			return
+		NetProtocol.Note.CAME_TO_NOTHING:
+			if net.local != null and net.local.slot == n:
+				_say_came_to_nothing(SessionHost.LATE_WHYS[cell.x] if cell.x < SessionHost.LATE_WHYS.size() else "", cell.y - 1)
 			return
 		NetProtocol.Note.CALL_REFUSED:
 			if net.local != null and net.local.slot == n and not net.is_host() and cell.x < Crafting.CALL_WHYS.size():  # the host foresaw his (_on_request_made)
@@ -5584,7 +5662,7 @@ func _show_build_ghost() -> void:
 		return
 	var w: GameWorld = current_world()
 	var cell: Vector2i = player.aim_cell
-	if not piece.is_empty() and Building.built_at(w.data, cell)[0] == piece:
+	if not piece.is_empty() and Building.built_at(w.data, cell) == [piece, cell]:  # not on the face below a wall: the next one goes there
 		build_ghost.hide_ghost()  # playtest (craft-12): the piece just built there is not hidden under a red ghost
 		return
 	var key: Array = [cell, piece, station, w.revision, st.count, player.inventory.count_of(piece), _ghost_ticks / GHOST_RECHECK_TICKS,
@@ -6115,6 +6193,8 @@ func _check_crafting() -> void:
 			or not Merchant.still_at(current_world().data, player.sim_position, hud.shop.tile)):
 		close_shop()  # M8a: down, another map, the merchant gone or out of reach
 		print("EVENSONG_SHOP closed: not at the merchant")
+	if hud.open and not player.vitals.alive():
+		hud.set_open(false)  # the bag lay over what F does now (prompt_for: give up, wake at the altar)
 	if hud.pinned != null and _ticks_run % PIN_LOOK_TICKS == 0:
 		hud.pin_chests = Crafting.stores(hud.pinned, _craft_chests(hud.pin_station))
 	if not crafting_open():
@@ -6948,10 +7028,7 @@ func skill_impact(p: Player, id: StringName) -> void:
 	var r: Skills.Landed = Skills.land(p, id, arena, players_on(current_map))
 	if not r.ok():
 		print("EVENSONG_SKILL fizzled who=%s skill=%s: %s" % [p.name, id, r.why])
-		if r.why == Skills.WHY_NO_MARK:
-			p._refuse_skill(Skills.Slot.CHOICE, id, r.why)  # the last of them died while the bow was drawn
-		elif Config.THIEF_SKILLS.has(id):
-			p._refuse_skill(p.action_skill_slot, id, r.why)  # whom it was for is gone, or out of its reach
+		p._refuse_skill(Skills.slot_in_use(p, id), id, r.why)  # whom it was for fell or is whole again, the meter fell short ...
 		return
 	current_world().apply_edits(r.edits)
 	for e: EditLog.WorldEdit in r.edits:
@@ -7755,7 +7832,7 @@ func place_altar(p: Player, cell: Vector2i) -> String:
 	if w == null or not p.carrying_altar:
 		return AltarMove.WHY_NO_ALTAR
 	var rect: Rect2i = AltarMove.place_rect(p.sim_position, cell)
-	var why: String = AltarMove.place_refusal(w.data, rect, altar_bodies(w.map_id), heretics_on(w.map_id))
+	var why: String = AltarMove.place_refusal(w.data, rect, altar_bodies(w.map_id), heretics_on(w.map_id), p.sim_position)
 	if not why.is_empty():
 		print("EVENSONG_ALTAR place refused at=%d,%d who=%s: %s" % [rect.position.x, rect.position.y, p.name, why])
 		if p == player:
@@ -8041,6 +8118,16 @@ func put_test_road(n: int) -> void:
 		camera.follow()
 
 
+## --test-shower: the day of the world's many stars, `secs` before the first is seen (0: that day's morning, for the farmer's word).
+func put_test_shower(secs: int) -> void:
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land == null or land.data == null:
+		return
+	world_progress().day = StarShower.night_of(land.data.world_seed)
+	if secs > 0:
+		day_clock.set_ticks(StarShower.tick_of(0) - FallingStar.FALL_TICKS - secs * Config.NET_TICK_RATE)
+
+
 ## Screenshot / test flags (core/cli_options.gd).
 ## M11a: --test-creature: `entries` = [kind, n] rows beside the local player on the surface, on a ring of Config.CREATURE_TEST_RING_PX from
 ## its feet (a turn divided among them, the nearest spot on the line toward the player that can_walk and Movement allow; none: left out).
@@ -8117,6 +8204,9 @@ func _apply_test_options(options: CliOptions) -> void:
 		_sync_surface_arena()  # M12b
 	if options.test_road >= 0 and world_progress() != null:
 		put_test_road(options.test_road)
+	if options.test_shower >= 0 and world_progress() != null:
+		put_test_shower(options.test_shower)
+		print("EVENSONG_TEST_SHOWER day=%d tick=%d" % [world_progress().day, day_clock.ticks])
 	put_test_boss(options)  # M12a
 	put_test_room(options)
 	if not options.test_fields.is_empty():

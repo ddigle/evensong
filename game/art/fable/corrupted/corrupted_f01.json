@@ -274,6 +274,22 @@
    ],
    "layer": "ground"
   },
+  "burst_ground": {
+   "file": "vfx/burst_ground_f01.png",
+   "frame": [
+    68,
+    68
+   ],
+   "frames": 8,
+   "loop": false,
+   "fps": 20,
+   "radius": 32,
+   "anchor": [
+    34,
+    34
+   ],
+   "layer": "ground"
+  },
   "burst": {
    "file": "vfx/burst_f01.png",
    "frame": [

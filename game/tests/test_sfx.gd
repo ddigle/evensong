@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_voices()
 	_check_settle()
 	_check_edits()
+	_check_purify()
 	_check_actions()
 	_check_shown()
 	_check_bag()
@@ -369,7 +370,7 @@ func _check_edits() -> void:
 	check_eq(edit_of(d, piece, c, WorldData.PLACEABLE_ASH_SHRINE), &"", "the generator's shrine: silent")
 	check_eq(edit_of(d, piece, c, WorldData.PLACEABLE_ASH_SHRINE_BROKEN), &"shrine_break", "a shrine breaks")
 	check_eq(edit_of(d, WorldData.Layer.CORRUPTION, c, 1), &"", "the corruption creeps: silent")
-	check_eq(edit_of(d, WorldData.Layer.CORRUPTION, c, 0), &"purify", "purified")
+	check_eq(edit_of(d, WorldData.Layer.CORRUPTION, c, 0), &"", "purified: heard as it brightens (_check_purify)")
 	var dry: Farming.Field = Farming.Field.new(1, 0, false)
 	check_eq(edit_of(d, field, c, dry.value()), &"plant", "a seed goes in")
 	check_eq(edit_of(d, field, c, Farming.Field.new(1, 0, true).value()), &"", "watered: the can's own sound")
@@ -382,6 +383,29 @@ func _check_edits() -> void:
 	check_eq(SfxEars.edit_event(d, dropped, 0), &"drop", "an item falls to the ground")
 	check_eq(SfxEars.edit_event(d, dropped, 1), &"", "the rest of one picked up: it lay there")
 	check_eq(SfxEars.edit_event(d, EditLog.WorldEdit.drop_remove(dropped.drop_id), 0), &"", "picked up: the bag's sound")
+
+
+## Purified ground is heard as it brightens: at once, a raised altar's as its ring of light comes by; cleared away it is silent.
+func _check_purify() -> void:
+	var view: PurifyView = PurifyView.new()
+	add_node(view)
+	view.auto_tick = false
+	forget()
+	view.flash([Vector2i(1, 0), Vector2i(2, 0)] as Array[Vector2i])
+	view.advance(1)
+	check_eq(count(&"purify"), 1, "two tiles at one moment: one sound")
+	forget()
+	view.flash([Vector2i(1, 1)] as Array[Vector2i])
+	view.wait_for(func(_c: Vector2i) -> int: return 20, 0)
+	view.advance(20)
+	check_eq(count(&"purify"), 0, "it waits for the ring: nothing yet")
+	view.advance(1)
+	check_eq(count(&"purify"), 1, "the ring is there: heard")
+	forget()
+	view.flash([Vector2i(1, 2)] as Array[Vector2i])
+	view.wait_for(func(_c: Vector2i) -> int: return 20, 0)
+	view.clear()
+	check(count(&"purify") == 0 and view.flashes.is_empty(), "another map: gone, unheard")
 
 
 func _check_actions() -> void:
@@ -1136,15 +1160,40 @@ func _check_main_refusals(main: Main, s: Sfx, altar: Rect2i) -> void:
 	check_eq(_asked(main, s, NetProtocol.Op.USE, c, RigData.Anim.HOE), 0, "a hoe against it: the swing is heard, no knock")
 	check(not main.hud.refused_now().is_empty(), "and the HUD says why")
 	d.set_value(WorldData.Layer.WALL, c, 0)
+	# the sickle at a crop that is not ripe: field work, refused; with a heretic on it a blow, and nothing is said against it
+	var floor_was: int = d.get_value(WorldData.Layer.FLOOR, c)
+	d.set_value(WorldData.Layer.FLOOR, c, Terrain.SOIL)
+	d.set_value(WorldData.Layer.VEGETATION, c, Farming.Field.new(Farming.KIND_BUFF, 0).value())
+	p.inventory.slots.fill(null)
+	p.inventory.add(Farming.SICKLE, 1)
+	var fight: Arena = main.arena_here()
+	var foes: Array[HereticSim] = fight.heretics.duplicate()
+	fight.heretics.clear()
+	p.action_anim = RigData.Anim.SICKLE
+	p.action_item = Farming.SICKLE
+	p.action_cell = c
+	p.action_aim = Combat.aim_code(Arena.spawn_feet(c) - p.sim_position)
+	for stands: bool in [false, true]:
+		if stands:
+			fight.spawn_heretic(Arena.spawn_feet(c))
+		main.hud.clear_refusal()
+		_asked(main, s, NetProtocol.Op.USE, c, RigData.Anim.SICKLE, p.action_aim)
+		check_eq(main.hud.refused_now().is_empty(), stands, "the sickle at a young crop, a heretic on it: %s ('%s')" % [stands, main.hud.refused_now()])
+		check_eq(main._at_arms(p), stands, "and he is at arms: %s" % stands)
+	p.action_anim = -1
+	fight.heretics.assign(foes)
+	d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	d.set_value(WorldData.Layer.FLOOR, c, floor_was)
 	p.inventory.slots.assign(held)
 
 
-## The knocks of the local player's request `op` on tile `c` in a session.
-func _asked(main: Main, s: Sfx, op: int, c: Vector2i, anim: int = -1) -> int:
+## The knocks of the local player's request `op` on tile `c` in a session, aimed along `aim`.
+func _asked(main: Main, s: Sfx, op: int, c: Vector2i, anim: int = -1, aim: int = 0) -> int:
 	s.clock_ms += 1000
 	forget()
 	var f: NetProtocol.InputFrame = Main.request(op)
 	f.cell = c
 	f.anim = anim
+	f.aim = aim
 	main._on_request_made(f)
 	return count(&"refuse")

@@ -291,9 +291,9 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 
 
 ## A loss of `amount` HP on a foe poisoned now or at the last look is taken for its poison tick (PROVISIONAL: no client sees
-## which; a blow that small on a poisoned foe passes for one too).
-static func poison_tick(poisoned: bool, amount: int) -> bool:
-	return poisoned and amount <= Config.POISON_DAMAGE[Config.POISON_DAMAGE.size() - 1]
+## which; a blow that small on a poisoned foe passes for one too). `pct`: what it takes of every hit now (a leader under a pillar's debris: more).
+static func poison_tick(poisoned: bool, amount: int, pct: float = 100.0) -> bool:
+	return poisoned and amount <= ceili(Config.POISON_DAMAGE[Config.POISON_DAMAGE.size() - 1] * pct / 100.0)
 
 
 ## What the miner's falling rocks sound like, lower (semitones). PROVISIONAL (nobody has heard it).

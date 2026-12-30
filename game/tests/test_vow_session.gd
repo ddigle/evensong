@@ -174,8 +174,9 @@ func _check_cards() -> void:
 				check(tall <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others (%d)" % [what, tall])
 				var holds: bool = said.contains(NamesKo.VOW_HOLDS.format({"held": NamesKo.held([&"armor_t2", 0])}))
 				check_eq(holds, id == IRON and i == 3, "%s: what he breaks it with now" % what)
-				check(said.contains(NamesKo.vow_asks(id, class_id)) and (holds or said.contains(NamesKo.VOW_SHARE) or said.contains(NamesKo.VOW_SHARE_SHORT)),
+				check(said.contains(NamesKo.vow_asks(id, class_id)) and (holds or said.contains(NamesKo.VOW_SHARE) or said.contains(NamesKo.VOW_SHARE_SHORT) or id == ASIDE),
 					"%s: its card says what it asks: %s" % [what, said])
+				check_eq(said.contains(NamesKo.VOW_SHARE_NEAR), id == ASIDE, "%s: harder with others, said of the dashes only: %s" % [what, said])
 				full += int(said.contains(NamesKo.VOW_SHARE))
 	check(full > 0, "the whole of it where there is room (%d)" % full)
 	note("the whole sentence on %d cards" % full)

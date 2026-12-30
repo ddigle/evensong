@@ -1,0 +1,1 @@
+script|film.gd|--map=new --seed=8 --time=night --class=cleric --test-ally=paladin,archer --test-pray=c,c --test-resource=12 --test-no-spawns --test-no-creatures

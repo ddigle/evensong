@@ -966,6 +966,50 @@ func _check_oath() -> void:
 	ticks(p2, Skills.impact_tick(Skills.GUARDIAN_OATH))
 	check(_landed.why == Skills.WHY_RESOURCE and not p2.skills.warded() and p2.skills.resource == Skills.signature_cost("paladin") - 1
 		and p2.skills.cooldown(Skills.Slot.SIGNATURE) == 0, "too little at its frame: it fizzles, nothing spent, no cooldown")
+	# Exactly enough, out of a fight, whenever in the fading's rhythm: it does not fade under his hands.
+	ticks(p2, 60)
+	for beat: int in [0, Config.PALADIN_CONVICTION_DECAY_TICKS / 2, Config.PALADIN_CONVICTION_DECAY_TICKS - 1]:
+		p2.skills = SkillState.new()
+		p2.skills.resource = Skills.signature_cost("paladin")
+		p2.skills.since_hurt = Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS
+		p2.skills.decay_tick = beat
+		press(p2, Skills.Slot.SIGNATURE, aim_at(p2, Vector2.RIGHT))
+		ticks(p2, Skills.impact_tick(Skills.GUARDIAN_OATH))
+		check(_landed.ok() and p2.skills.warded() and p2.skills.resource == 0, "just enough at the press is enough at the frame (beat %d: %s)" % [beat, _landed.why])
+		ticks(p2, 60)
+	# Begun and given up (a dash cuts it) again and again: it fades as another's who does nothing.
+	p2.skills = SkillState.new()
+	p2.skills.resource = 100
+	p2.skills.since_hurt = Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS
+	var idle: SkillState = p2.skills.copy()
+	var begun: int = 0
+	for t: int in 1200:
+		if p2.action_anim < 0 and p2.vitals.dash_cooldown <= 0 and p2.vitals.stamina >= Config.DASH_STAMINA:
+			begun += int(press(p2, Skills.Slot.SIGNATURE, aim_at(p2, Vector2.RIGHT)).skill == Skills.GUARDIAN_OATH)
+		elif p2.action_anim >= 0 and p2.action_tick == Skills.impact_tick(Skills.GUARDIAN_OATH) - 2:
+			var away: NetProtocol.InputFrame = NetProtocol.InputFrame.new()
+			away.dash = true
+			away.dir = Vector2i(1, 0) if begun % 2 == 0 else Vector2i(-1, 0)
+			tick(p2, away)
+		else:
+			tick(p2)
+		idle.tick("paladin", false, true)
+	check(begun > 5 and not p2.skills.warded() and absi(p2.skills.resource - idle.resource) <= 1,
+		"%d oaths begun and given up: %d conviction left, of one who stood by %d" % [begun, p2.skills.resource, idle.resource])
+	# Struck out of it: the wait before it fades is the blow's own, not the one from before he began.
+	var cut: SkillState = SkillState.new()
+	cut.resource = 60
+	cut.since_hurt = Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS
+	cut.hold("paladin", 30)
+	for t: int in 10:
+		cut.tick("paladin", false, true)
+	cut.on_hurt("paladin", 1)
+	var left_him: int = cut.resource
+	cut.end_hold(false)
+	check_eq(cut.since_hurt, 0, "struck as he spoke the oath: it waits from the blow")
+	for t: int in Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS:
+		cut.tick("paladin", false, true)
+	check_eq(cut.resource, left_him, "and none of it is gone till then")
 
 
 # --- the arrow rain --------------------------------------------------------------------------------------------

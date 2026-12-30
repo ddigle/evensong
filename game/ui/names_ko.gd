@@ -532,8 +532,11 @@ const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니
 	"absent": "처음부터 끝까지 싸우지 않았습니다", "share": "제 몫 {given}/{share}"}
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해, 치유, 막은 피해로 제 몫의 절반을 채웁니다"
+const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
 const VOW_LATER: String = "결과는 이긴 뒤에"
 const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
+## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
+const VOW_SHARE_NEAR: String = "여럿이면 더 어렵고 제 몫 절반도 채웁니다"  # as short as VOW_SHARE_SHORT, whose rows it takes
 ## What would break it if he went in now: in the row's card, and said as he takes it, comes to the dungeon and to the room.
 const VOW_HOLDS: String = "지금 어김: {held}"
 const VOW_WOULD_BREAK: String = "이대로 깨우면 다짐이 깨집니다 · {held}"
@@ -564,6 +567,8 @@ static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) 
 	var ticks: int = Vow.number(id, "ticks", class_id)
 	if ticks > 0:
 		parts.append("%d초" % ceili(maxi(ticks - r.ticks, 0) / float(Config.NET_TICK_RATE)))
+	if Vow.boss_of(id) == Config.TOMB_ROOT:
+		parts.append(VOW_ROOM)
 	return " · ".join(parts)
 
 
@@ -877,6 +882,9 @@ const DOWN_LIGHT: String = "빛이 끝나면 일어납니다"
 const DOWN_REVIVE: String = "소생"
 const DOWN_GIVE_UP: String = "포기"
 const DOWN_WAKE: String = "제단에서 깨어나기"
+## A cleric in the circle with somebody to pray with; the second while the faith does not reach (F would be refused). PROVISIONAL words.
+const PROMPT_PRAY: String = "기도 시작"
+const PROMPT_PRAY_SHORT: String = "기도 시작 · 신앙 {have}/{need}"
 ## Under the respawn countdown when a bag fell (● gameplay-design §2.6).
 const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨렸습니다"
 ## The surface's evening (the world's first one says what the night does, in two notes), and the morning.
@@ -894,6 +902,8 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
+## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
+const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입구 둘레에 약초가 돋습니다 · {way}"
 ## What a villager's tale brought this morning (VillageTales).
 const TALE_NEW: Dictionary[StringName, String] = {
 	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
@@ -928,6 +938,11 @@ const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.",
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
 const POT_HANGS: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇, 곁에 {item}"
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
+## The night many fall (StarShower), PROVISIONAL words: as each falls, with the ways so far; what lies there still; the farmer that day, at his first word.
+const SHOWER_FALLS: String = "별이 쏟아집니다 · {ways}"
+const SHOWER_LEFT: String = "떨어진 별이 {n}개 남았습니다 · 가까운 별은 {way}"
+const SHOWER_DONE: String = "떨어진 별을 모두 찾았습니다"
+const SHOWER_TONIGHT: String = "오늘 밤에는 하늘이 맑겠어요. 별이 많이 떨어질 것 같으니 한번 올려다보세요."
 const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
 ## What a dancer says to who went round with them (DanceAlong). PROVISIONAL words.
 const FEAST_ALONG: Dictionary[StringName, String] = {&"farmer": "한 바퀴 다 도셨네요! 발이 아주 가벼우세요.",
@@ -1013,12 +1028,33 @@ static func tale_new(id: StringName, way: Vector2) -> String:
 	return TALE_NEW[id].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
+static func entrance_herbs(way: Vector2) -> String:
+	return ENTRANCE_HERBS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
 static func ring_kept(way: Vector2) -> String:
 	return RING_KEPT.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func star_falls(way: Vector2) -> String:
-	return STAR_FALLS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return STAR_FALLS.format({"way": _compass(way)})
+
+
+## The many of a night so far, `ways` (px from the player) in the order they fell: each side once.
+static func shower_falls(ways: Array) -> String:
+	var said: PackedStringArray = []
+	for way: Vector2 in ways:
+		if not said.has(_compass(way)):
+			said.append(_compass(way))
+	return SHOWER_FALLS.format({"ways": ", ".join(said)})
+
+
+static func shower_left(n: int, way: Vector2) -> String:
+	return SHOWER_LEFT.format({"n": n, "way": _compass(way)}) if n > 0 else SHOWER_DONE
+
+
+static func _compass(way: Vector2) -> String:
+	return COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]
 
 
 ## The respawned player's bag: `way` of COMPASS and `tiles` away on the same map (way < 0: on map `map`; tiles 0: right there).
@@ -1376,7 +1412,7 @@ const GROUND_BREATHES: String = "땅이 숨을 쉽니다. 정화한 자리는 �
 const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
 	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,
 	NetProtocol.Note.RUNNER_RUNS: RUNNER_RUNS, NetProtocol.Note.RUNNER_CAUGHT: RUNNER_CAUGHT, NetProtocol.Note.RUNNER_CAME: RUNNER_CAME,
-	NetProtocol.Note.MEAL_REFUSED: REFUSED_ANY,
+	NetProtocol.Note.MEAL_REFUSED: REFUSED_ANY, NetProtocol.Note.CAME_TO_NOTHING: REFUSED_ANY,
 	NetProtocol.Note.CALL_STANDS: CALL_STANDS, NetProtocol.Note.CALL_PAID: CALL_PAID, NetProtocol.Note.CALL_REFUSED: CALL_REFUSED,
 	NetProtocol.Note.CALL_WON: CALL_WON, NetProtocol.Note.CALL_SHARE_LEFT: CALL_SHARE_LEFT,
 	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE,
@@ -1968,6 +2004,29 @@ static func skill_does(id: StringName, damage: int = -1, most: int = -1) -> Stri
 	if damage >= 0:
 		f["damage"] = damage
 	return text.format(f)
+
+
+## What skill `id` that stuns, slows or pushes does of that to a leader (BossFight.stun, slow; Config.BOSS_PUSHABLE: both are alike), one line ("" = it does
+## none of it, or is a choice skill, whose card has no room for it).
+const ON_BOSS: String = "우두머리는 %s."
+const ON_BOSS_STUN: String = "%s만 기절합니다"
+const ON_BOSS_SLOW: String = "%s 동안 %d%%만 느려집니다"
+const ON_BOSS_PUSH: String = "밀리지 않습니다"
+
+
+static func skill_on_boss(id: StringName) -> String:
+	if not SKILL_INFO.has(id):
+		return ""
+	var said: String = SKILL_INFO[id]
+	var stun_share: float = Config.BOSS["stun_pct"] / 100.0
+	var slow_share: float = Config.BOSS["slow_pct"] / 100.0
+	if said.contains("{stun_ticks}"):
+		return ON_BOSS % ON_BOSS_STUN % _beat(roundi(Skills.num_i(id, "stun_ticks") * stun_share))
+	if said.contains("{slow_ticks}"):
+		return ON_BOSS % ON_BOSS_SLOW % [_beat(roundi(Skills.num_i(id, "slow_ticks") * slow_share)), roundi(Skills.num_i(id, "slow_pct") * slow_share)]
+	if Skills.num_f(id, "push_px") > 0.0 and not Config.BOSS_PUSHABLE:
+		return ON_BOSS % ON_BOSS_PUSH
+	return ""
 
 
 ## The last line of skill `id`'s card: how long it rests, and how far it reaches where its own line does not say ("" for one that never rests).

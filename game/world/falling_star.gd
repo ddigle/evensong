@@ -24,9 +24,44 @@ const LATE: int = 60
 var day: int = -1
 var tick: int = -1
 var at: Vector2i = Vector2i(-1, -1)
+## One of many of a night (StarShower, one_of): the crystal it leaves, one of them; &"": the night's own, and as many as follow from the seed.
+var item: StringName = &""
 var _looked: bool = false  # its tile was looked for
 var _seen: bool = false  # what it left was there
 var _before: Dictionary[int, bool] = {}  # the drops like it that lay there before it came
+
+
+## One of the many that fall on day `p_day`: at tick `p_tick`, with one crystal `p_item`. Where, `place` says.
+static func one_of(p_day: int, p_tick: int, p_item: StringName) -> FallingStar:
+	var s: FallingStar = FallingStar.new()
+	s.day = p_day
+	s.tick = p_tick
+	s.item = p_item
+	return s
+
+
+## It lands (or did, before the game was loaded) on tile `c`: at `ticks` none like it that lies there already is it, unless it has landed.
+func place(data: WorldData, c: Vector2i, ticks: int) -> void:
+	at = c
+	_looked = true
+	_before.clear()
+	if ticks <= tick:
+		_mind_before(data)
+
+
+func _mind_before(data: WorldData) -> void:
+	for id: int in data.drops:
+		if _is_like(data, data.drops[id]):
+			_before[id] = true
+
+
+## The crystal it leaves, and how many.
+func what(data: WorldData) -> StringName:
+	return item if not item.is_empty() else crystal(data.world_seed, day)
+
+
+func how_many(data: WorldData) -> int:
+	return 1 if not item.is_empty() else many(data.world_seed, day)
 
 
 ## One tick: day `p_day` (-1: the clock tells none) stands at `ticks`. A star that begins to fall gets its tile.
@@ -41,9 +76,7 @@ func follow(data: WorldData, p_day: int, ticks: int) -> void:
 	if not _looked and falls(ticks) and data.drops.size() < Config.MAX_DROPS:
 		_looked = true
 		at = spot(data, day)
-		for id: int in data.drops:
-			if _is_like(data, data.drops[id]):
-				_before[id] = true
+		_mind_before(data)
 
 
 ## A guest below ground hears nothing of what is built above: what he took for its tile there is no use up here
@@ -77,7 +110,7 @@ func landing(data: WorldData, ticks: int) -> Array[EditLog.WorldEdit]:
 					c = at + Vector2i(x, y)
 	if not _lands_on(data, c):
 		return out
-	out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), crystal(data.world_seed, day), many(data.world_seed, day),
+	out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), what(data), how_many(data),
 		ItemDB.Grade.NONE, c * Config.TILE + Vector2i(Config.TILE, Config.TILE) / 2)))
 	return out
 
@@ -87,7 +120,7 @@ static func _lands_on(data: WorldData, c: Vector2i) -> bool:
 
 
 ## Where what it left lies, once it has landed ((-1, -1): taken, or it never came): by its tile, and for whoever came later or took another tile for it,
-## by what it is, out in the dark.
+## by what it is, out in the dark (not one of many: a single crystal may be anybody's).
 func lies(data: WorldData, ticks: int) -> Vector2i:
 	if tick < 0 or ticks < tick:
 		return Vector2i(-1, -1)
@@ -100,18 +133,18 @@ func lies(data: WorldData, ticks: int) -> Vector2i:
 			_seen = true
 			return d.cell()
 		other = d.cell()
-	if _seen or other.x < 0 or at.x >= 0 and ticks - tick < LATE or SafeZone.for_world(data).is_in_safe_zone(Vector2(other * Config.TILE) + Vector2(8, 8)):
+	if _seen or other.x < 0 or not item.is_empty() or at.x >= 0 and ticks - tick < LATE or SafeZone.for_world(data).is_in_safe_zone(Vector2(other * Config.TILE) + Vector2(8, 8)):
 		return Vector2i(-1, -1)
 	return other
 
 
 ## Whether a pickup on the tile it lies on that came to `o` had what it left (not a flower that stood there).
 func took(data: WorldData, o: WorldItems.Outcome) -> bool:
-	return o.ok() and not o.gathered and o.item == crystal(data.world_seed, day)
+	return o.ok() and not o.gathered and o.item == what(data)
 
 
 func _is_like(data: WorldData, d: WorldData.Drop) -> bool:
-	return d.item == crystal(data.world_seed, day) and d.count == many(data.world_seed, day)
+	return d.item == what(data) and d.count == how_many(data)
 
 
 ## The tick of day `day` it lands at (-1: none that night).
@@ -135,13 +168,18 @@ static func spot(data: WorldData, night: int) -> Vector2i:
 		var a: float = Weather.chance(data.world_seed, night, i, "angle") * TAU
 		var far: float = lerpf(least, FARTHEST, Weather.chance(data.world_seed, night, i, "far"))
 		var c: Vector2i = altar + Vector2i((Vector2.from_angle(a) * far).round())
-		if not Rect2i(Vector2i.ZERO, data.size).grow(-FROM_EDGE).has_point(c) or not DecorView.free_grass(data, c) or Purify.is_corrupted(data, c):
+		if not is_open(data, c):
 			continue
 		if walk.is_empty():
-			walk = _walkable(data, altar + Vector2i(0, data.altar_rect.size.y))
+			walk = walkable(data, altar + Vector2i(0, data.altar_rect.size.y))
 		if walk[c.y * data.size.x + c.x] == 1:
 			return c
 	return Vector2i(-1, -1)
+
+
+## Whether one may land on tile `c`: free grass, clean, not by the map's edge.
+static func is_open(data: WorldData, c: Vector2i) -> bool:
+	return Rect2i(Vector2i.ZERO, data.size).grow(-FROM_EDGE).has_point(c) and DecorView.free_grass(data, c) and not Purify.is_corrupted(data, c)
 
 
 ## How many crystals.
@@ -154,7 +192,7 @@ static func crystal(world_seed: int, night: int) -> StringName:
 
 
 ## The tiles one can walk to from `start`, a shut door no bar: 1 each.
-static func _walkable(data: WorldData, start: Vector2i) -> PackedByteArray:
+static func walkable(data: WorldData, start: Vector2i) -> PackedByteArray:
 	var grid: PackedByteArray = data.blocked_grid()
 	var walls: PackedByteArray = data.layers[WorldData.Layer.WALL]
 	var w: int = data.size.x
