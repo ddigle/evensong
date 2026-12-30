@@ -290,6 +290,7 @@ var _husk_struck_until: int = 0
 var trial: String = ""
 ## Review: whether each skill slot was dim when the row was last looked at (skills_key reads skill_dim once a look; _draw uses these).
 var _skill_dims: Array[bool] = []
+var _skill_waiting: int = -1  # Player.waiting_skill
 ## 2-1a (game-concept §14, text in UiText): what a key does here now (Main.show_prompt: [key, words]; empty = nothing), drawn
 ## above the hotbar; the held item's name for a moment after the selection or the held item changes; notes at the top right.
 var prompt: PackedStringArray = PackedStringArray()
@@ -1983,6 +1984,8 @@ func skills_key() -> String:
 		_husk_struck_until = now + RUN_BROKE_MS
 	parts.append("husk%d%s" % [player.skills.husk, "!" if now < _husk_struck_until else ""])
 	_skill_dims.resize(SkillState.SLOT_COUNT)
+	_skill_waiting = player.waiting_skill()
+	parts.append(str(_skill_waiting))
 	for slot: int in SkillState.SLOT_COUNT:
 		_skill_dims[slot] = skill_dim(player, slot)
 		parts.append("%d/%d/%d" % [skill_veil_rows(player, slot), 1 if player.skills.shows_refusal(slot) else 0, 1 if _skill_dims[slot] else 0])
@@ -2192,6 +2195,8 @@ func _draw_skill_row() -> void:
 						_draw_key_digits(slot, o + Vector2i(SLOT - 3, SLOT - 3))
 		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
 			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
+		if slot == _skill_waiting:
+			_frame(r, SELECT)  # its key is taken: it goes when the action playing is over
 	var plates: Array[Rect2i] = skill_key_plates(hotbar, view)
 	for slot: int in plates.size():
 		if plates[slot].has_area():
