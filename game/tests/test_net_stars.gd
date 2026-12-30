@@ -177,13 +177,14 @@ func _check_guides() -> void:
 		o.star = r.host.star if of_host else FallingStar.new()
 		o.shower = StarShower.new()
 		eyes.append(o)
-	var sights: Array = []
+	var sights: PackedVector2Array = []
+	var lands_of: Array[WorldData] = [d, a.surface.data]
 	for left: int in [30, -20, -60] as Array[int]:
 		while r.host.day.ticks < lands - left:
 			_tick(r)
 			eyes[1].star.follow(a.surface.data, StarShower.other_day(d.world_seed, its.day), r.host.day.ticks)
 			for i: int in 2:
-				eyes[i].sight([d, a.surface.data][i] as WorldData, night, r.host.day.ticks)
+				eyes[i].sight(lands_of[i], night, r.host.day.ticks)
 		if left == -60:
 			_takes(r, r.s.local, r.host.star.at)
 			_tick(r, 2 * r.delay + 8)
