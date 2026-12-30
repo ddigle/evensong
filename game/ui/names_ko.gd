@@ -2200,7 +2200,16 @@ static func tempered(left: int) -> String:
 const SUIT_LOW: String = "닳음"
 const SUIT_BROKEN: String = "부서짐"
 const SUIT_PLAIN: String = "소박한 다짐에 입을 철 한 벌"
+## The coat of a set in the chest and what it alone does (COMPARE_STEADY, COMPARE_DASH: the cards' words); a broken one does nothing.
+const SUIT_COAT: String = "{coat}: {does}"
 const SUIT_DONE: String = "창고의 한 벌로 갈아입었습니다"
+static func suit_coat(coat: ItemStack) -> String:
+	var name: String = item(Element.plain(coat.id))
+	if Gear.steady_piece(coat):
+		return SUIT_COAT.format({"coat": name, "does": COMPARE_STEADY})
+	if Gear.dash_cost(coat) < Config.DASH_STAMINA:
+		return SUIT_COAT.format({"coat": name, "does": "%s %d→%d" % [COMPARE_DASH, Config.DASH_STAMINA, Gear.dash_cost(coat)]})
+	return name
 
 
 ## What went into the chests at once (Storage.stow): the first two by name (one where both of the rest are to be said), whether a chest beside the open one took some, and whether some stayed.

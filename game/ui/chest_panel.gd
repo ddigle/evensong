@@ -43,6 +43,8 @@ var map: int = Config.MAP_SURFACE
 var world: String = ""
 ## The player's other set, wherever it lies (CharacterSave.Sheet.suit).
 var suit: Suit = Suit.new()
+## The set that is on after the key where several coats lie in this chest (Suit.in_turn); null: the one he put away here (`suit`), if any.
+var turn: Suit = null
 ## What the line shows while a session's host is asked for the change (Main.chest_suit): the slots and the bag change a frame or two apart, and the line would jump.
 var suit_asked: Dictionary[int, ItemStack] = {}
 ## A plain set is wanted for a vow (Main._plain_wanted): the line says so of one with nothing better than iron in it.
@@ -76,20 +78,35 @@ func close() -> void:
 	rect = Rect2i()
 
 
-## The pieces of the player's other set that lie in this chest, by place (Suit); none: no line. Nor with a controller whose button for it does something else.
+## The set the key changes into (null: none here).
+func next_suit() -> Suit:
+	if turn != null:
+		return turn
+	return suit if suit.is_at(world, map, rect.position) else null
+
+
+## Its pieces, by place (Suit); none: no line. Nor with a controller whose button for it does something else.
 func suit_pieces() -> Dictionary[int, ItemStack]:
 	if not suit_asked.is_empty():
 		return suit_asked
-	if chest == null or not suit.is_at(world, map, rect.position) or Pad.on and not Pad.can_suit():
+	if chest == null or next_suit() == null or Pad.on and not Pad.can_suit():
 		return {}
-	return suit.pieces(chest)
+	return next_suit().pieces(chest)
 
 
 ## The px that line takes under the header: the slots stay where they are, the window is taller by it.
 func suit_height() -> int:
 	if suit_pieces().is_empty():
 		return 0
-	return Hud.SLOT + 3 + (UiText.LINE if suit_plain() else 0)
+	return Hud.SLOT + 3 + (UiText.LINE if not suit_says().is_empty() else 0)
+
+
+## The words under the line ("": no coat in it, no words): that it is for the vow that wants plain gear, else its coat and what that one alone does.
+func suit_says() -> String:
+	if suit_plain():
+		return NamesKo.SUIT_PLAIN
+	var coat: ItemStack = suit_pieces().get(Gear.PART_TOP + 1, null)
+	return NamesKo.suit_coat(coat) if coat != null else ""
 
 
 ## Whether the set in the chest is the one for the vow that wants plain gear: a weapon and a coat at least, for a lone iron hat is no set to fight in.
@@ -291,8 +308,7 @@ func _draw_suit(at: Vector2i) -> void:
 		UiText.draw(self, at + Vector2i(2 + UiText.width(suit_told()) + 6, 3), suit_wear(), InfoCard.BAD)
 	for i: int in there.size():
 		_slot(at + Vector2i(w - (there.size() - i) * (Hud.SLOT + 1) + 1, 0), there[i])
-	if suit_plain():
-		UiText.draw(self, at + Vector2i(2, Hud.SLOT + 1), NamesKo.SUIT_PLAIN, UiText.DIM)
+	UiText.draw(self, at + Vector2i(2, Hud.SLOT + 1), suit_says(), UiText.DIM)
 	draw_rect(Rect2(at.x, at.y + suit_height() - 2, w, 1), Hud.SELECT_INNER)
 
 

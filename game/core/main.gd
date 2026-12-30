@@ -3614,7 +3614,7 @@ func _day_vow() -> StringName:
 	var away: Suit = hud.chest.suit
 	var in_it: WorldData.Chest = worlds[away.map].data.chest_at(away.cell) \
 		if away.world == _vow_world() and worlds.has(away.map) and worlds[away.map].data != null else null
-	var gear: Array[ItemStack] = DayVow.owned(player.inventory, hud.crafting.chests, away, in_it)
+	var gear: Array[ItemStack] = DayVow.owned(player.inventory, hud.crafting.chests, away, in_it, not _in_session())
 	var there: Arena = arenas.get(Config.MAP_DUNGEON2) if not _in_session() else null
 	var held: StringName = vow.taken if vow.world == _vow_world() else &""
 	return DayVow.pick(world.data.world_seed, p.day, func(id: StringName) -> bool:
@@ -7540,6 +7540,7 @@ func open_chest(rect: Rect2i) -> void:
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	if hud.chest.suit.is_at(hud.chest.world, current_map, rect.position):
 		hud.chest.suit.prune(chest)
+	_line_up(hud.chest.plain_wanted)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -7595,6 +7596,17 @@ func _find_put_away() -> void:
 			hud.chest.queue_redraw()
 		if slot >= 0 or put.left <= 0 or not _in_session():
 			_put_away.erase(put)
+			_line_up()
+
+
+## What the open chest's key changes into next, where there is more than one coat to choose (Suit.in_turn). Not in a session: others' gear lies in the chest too.
+## `plain`: iron first.
+func _line_up(plain: bool = false) -> void:
+	var panel: ChestPanel = hud.chest
+	panel.turn = null
+	if chest_open() and not _in_session():
+		panel.turn = Suit.in_turn(panel.chest, player.inventory, player.class_id(), panel.suit if panel.suit.is_at(panel.world, panel.map, panel.rect.position) else null, plain)
+	panel.queue_redraw()
 
 
 ## A click on chest slot `slot` while it is open: take that stack (as much as fits). M7c: a CHEST request in a session.
@@ -7605,6 +7617,7 @@ func chest_take(slot: int, half: bool = false) -> void:
 		_chest_request(true, slot, half)
 		return
 	var m: Storage.Moved = Storage.take(hud.chest.chest, player.inventory, slot, half)
+	_line_up()
 	_log_chest("take", m)
 
 
@@ -7684,7 +7697,7 @@ func chest_suit() -> void:
 	if not chest_open() or _suit_asked != null or hud.chest.suit_pieces().is_empty():
 		return
 	var panel: ChestPanel = hud.chest
-	var places: int = panel.suit.mask(panel.chest)
+	var places: int = panel.next_suit().mask(panel.chest)
 	var why: String = Suit.refusal(player)
 	if not why.is_empty():
 		print("EVENSONG_CHEST suit refused: %s" % why)
@@ -7709,9 +7722,16 @@ func chest_suit() -> void:
 		panel.suit_asked = panel.suit_pieces().duplicate()
 		print("EVENSONG_CHEST suit request places=%02x" % places)
 		return
-	var done: Suit.Changed = Suit.change(panel.chest, player.inventory, player.class_id(), places, panel.suit.words(places))
+	var set_there: Suit = panel.next_suit()
+	var done: Suit.Changed = Suit.change(panel.chest, player.inventory, player.class_id(), places, set_there.words(places))
 	if done.ok():
+		if set_there == panel.turn:  # what comes off now is what is remembered of this chest
+			set_there.world = panel.world
+			set_there.map = panel.map
+			set_there.cell = panel.rect.position
+			panel.suit = set_there
 		_suited(done.off)
+		_line_up()
 	else:
 		print("EVENSONG_CHEST suit refused: %s" % done.why)
 		_say_at_chest(done.why)

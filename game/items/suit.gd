@@ -152,6 +152,59 @@ func prune(chest: WorldData.Chest, but: int = -1) -> void:
 		slots.clear()
 
 
+## What is changed into next where two sorts of coat or more lie in `chest` besides the one he wears: the coats go round (by tier, then ItemDB's order; two of a
+## sort are one, the least worn), each with the weapon and the hat that go with it, of those there and on him: an iron coat's are iron, any other's the best. What fits
+## as well stays on him; of two that lie there the one he took off last (`last`: what he put away there, or null). Null: fewer coats, and `last` is all there is to
+## change into, unless its own coat is gone and another lies there. For one who plays alone: here the whole chest is his. `plain`: an iron coat first, if he wears another.
+static func in_turn(chest: WorldData.Chest, inv: Inventory, class_id: String, last: Suit = null, plain: bool = false) -> Suit:
+	const COAT: int = Gear.PART_TOP + 1
+	var on: ItemStack = worn(inv, class_id, COAT)
+	var coats: Dictionary[StringName, int] = {}  # by item: the slot of the least worn
+	for i: int in chest.slots.size():
+		var s: ItemStack = chest.slots[i]
+		if s == null or place_of(s.id, class_id) != COAT or on != null and s.id == on.id:
+			continue
+		if not coats.has(s.id) or s.durability > chest.slots[coats[s.id]].durability:
+			coats[s.id] = i
+	if coats.size() < 2 and (coats.is_empty() or last == null or last.stands(chest, COAT)):
+		return null
+	var order: Array[StringName] = coats.keys()
+	order.sort_custom(func(a: StringName, b: StringName) -> bool: return _rank(a) < _rank(b))
+	var coat: StringName = order[0]
+	if on != null and not (plain and Gear.tier(on.id) >= 2 and Gear.tier(order[0]) < 2):
+		for id: StringName in order:
+			if _rank(id) > _rank(on.id):
+				coat = id
+				break
+	var out: Suit = Suit.new()
+	out.ids[COAT] = coat
+	out.slots[COAT] = coats[coat]
+	var iron: bool = Gear.tier(coat) < 2
+	for place: int in places():
+		if place == COAT:
+			continue
+		var best: int = _goes(worn(inv, class_id, place), iron)
+		var lay: int = last.slots[place] if last != null and last.stands(chest, place) else -1
+		for i: int in ([lay] if lay >= 0 else []) + range(chest.slots.size()):
+			var s: ItemStack = chest.slots[i]
+			if s != null and place_of(s.id, class_id) == place and _goes(s, iron) > best:
+				best = _goes(s, iron)
+				out.ids[place] = s.id
+				out.slots[place] = i
+	return out
+
+
+static func _rank(id: StringName) -> int:
+	return Gear.tier(id) * ItemDB.ids().size() + ItemDB.ids().find(id)
+
+
+## How well `s` goes with an iron coat, or with a better one: its tier first with iron (a vow may ask for nothing else), that it is whole first with any other.
+static func _goes(s: ItemStack, iron: bool) -> int:
+	if s == null:
+		return -1
+	return int(Gear.tier(s.id) < 2) * 2 + int(not s.broken()) if iron else int(not s.broken()) * 10 + Gear.tier(s.id)
+
+
 ## The places a change asks for, as a request has them (NetProtocol.Op.SUIT): a bit for each. 0: no set there.
 func mask(chest: WorldData.Chest) -> int:
 	var out: int = 0
