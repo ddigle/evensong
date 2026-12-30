@@ -1039,6 +1039,11 @@ func _check_panel_layout() -> void:
 		check(p.encloses(b), "benefit %d inside the panel" % j)
 		check(b.position.y >= CollectionPanel.cell_rect(kills, view).end.y, "benefit %d under the cells" % j)
 		check(b.size.x >= 28, "room for the mark and its count")
+	var heading: Rect2i = Rect2i(CollectionPanel.heading_at(view), Vector2i(UiText.width(NamesKo.BENEFITS_FOR), UiText.LINE))
+	check(p.encloses(heading) and not heading.intersects(CollectionPanel.benefit_rect(0, view)), "what the benefits are for stands over them")
+	for id: String in [""] + Array(Config.CLASSES):
+		check_eq(CollectionPanel.has_heading(id), not range(Collection.page_rows(id).size()).any(func(i: int) -> bool: return CollectionPanel.cell_rect(i, view).intersects(heading)),
+			"page %s: only where no cell is" % id)
 	for which: StringName in Collection.benefits():
 		check(CollectionPanel.mark_texture(which).get_size() == Vector2(16, 16), "%s's mark" % which)
 		var need: int = Collection.needed_for(which)

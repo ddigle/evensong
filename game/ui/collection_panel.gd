@@ -14,7 +14,8 @@ extends Node2D
 ##   - 2-3: the selected entry (the mouse over it, or the move keys) has a gold frame; what it is, how it is registered and how far it is is
 ##     the HUD's card beside the panel (ui/info_card.gd).
 ##   - One line per benefit (class, all, world): its mark, what it gives (NamesKo.benefit) and that it is held; before that a lock, as the choice's rows under it have,
-##     and how many entries of which page it waits for.
+##     and how many entries of which page it waits for. Over them, on a page that leaves a row of cells empty, what is
+##     counted there (NamesKo.BENEFITS_FOR): three who saw it first did not know of what "4개 더" was.
 ## What it shows is read from the Collection (the world's); it redraws when that changes.
 
 const PAD: int = 4
@@ -265,6 +266,15 @@ static func benefit_rect(j: int, view: Vector2i) -> Rect2i:
 	return Rect2i(p.position.x + PAD + TAB + TAB_GAP, p.end.y - PAD - from_end, p.size.x - 2 * PAD - TAB - TAB_GAP, BENEFIT_H)
 
 
+## Whether page `id` leaves the last row of cells empty, for the benefits' heading, and where that goes: over the first line, by its left end.
+static func has_heading(id: String) -> bool:
+	return Collection.page_rows(id).size() <= (rows() - 1) * COLUMNS
+
+
+static func heading_at(view: Vector2i) -> Vector2i:
+	return benefit_rect(0, view).position + Vector2i(1, -UiText.LINE - 2)
+
+
 func _view() -> Vector2i:
 	return Vector2i(get_viewport_rect().size)
 
@@ -284,6 +294,8 @@ func _draw() -> void:
 	var shown: PackedInt32Array = Collection.page_rows(page)
 	for i: int in shown.size():
 		_cell(i, Collection.row_at(shown[i]), view)
+	if has_heading(page):
+		UiText.draw(self, heading_at(view), NamesKo.BENEFITS_FOR, UiText.INK)
 	for j: int in BENEFIT_LINES:
 		_benefit(j, view)
 
