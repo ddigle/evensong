@@ -22,7 +22,7 @@ extends CanvasLayer
 ## M8a: the merchant's shop panel (`shop`, ui/shop_panel.gd) that Main opens with F at the merchant.
 ## M9a (PLACEHOLDERS drawn in code, offline: only for a player with `skills_on`; a session draws none until M9c): the skill row
 ## right of the hotbar (SKILL_GAP apart): the slots 1 2 3 R (slot frames like the hotbar's, the skill's icon (SkillIcons), the key
-## in the bottom-right corner like a stack count; a cooling slot is veiled from the top by the share of its cooldown left with a
+## on a cap over its lower edge; a cooling slot is veiled from the top by the share of its cooldown left with a
 ## gold sweep line at the veil's edge; the choice slot 3 is locked (dark, a lock: not in the slice); a named skill not built
 ## yet (M9b) shows a dim diamond; 2-3: a skill's name or why its key was refused shows as a line of text over the row, in place of
 ## M9a's red frame), and above it the class
@@ -168,10 +168,6 @@ const RESOURCE_COLOURS: Dictionary[String, Color] = {
 }
 ## The inner area a cooldown veil covers (inside the slot's two frames: 14 x 14 at (2, 2)).
 const SKILL_INNER: Rect2i = Rect2i(2, 2, 14, 14)
-## Review (12-12): what a skill slot draws over its frames, bottom first. A rebound key's plate and name go under the cooldown veil (the veil
-## darkens them and its sweep line crosses them: the plate covers most of the veil's lower rows), the default 1 2 3 R digits over it.
-enum SkillLayer { ICON, KEY_PLATE, VEIL, KEY_DIGITS }
-const SKILL_LAYERS: Array[SkillLayer] = [SkillLayer.ICON, SkillLayer.KEY_PLATE, SkillLayer.VEIL, SkillLayer.KEY_DIGITS]
 ## M10a (IMPL): the turn prompt at the top centre (PrayerMark.prompt_texture, its top PROMPT_TOP px
 ## from the top) and its draining window bar (PROMPT_BAR, PROMPT_BAR_GAP under the prompt; faith gold over the HUD fill).
 const PROMPT_TOP: int = 32  # playtest 12-11: under the lamps grid moved down (was 26)
@@ -332,6 +328,8 @@ var _relic_told: Dictionary[StringName, bool] = {}
 var altar_tier: int = 0
 ## A relic bench is there already (Main._guide_tick): how to make one is not told.
 var relic_bench: bool = false
+## There is an anvil somewhere, or in his bag (Main._stations_gone): what breaks can be mended without making one.
+var anvil: bool = true
 ## Quality 12-11: the prompts whose note (NamesKo.PROMPT_NOTES) was said in this game.
 var _prompt_told: Dictionary[String, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
@@ -947,7 +945,7 @@ func _watch_wear() -> void:
 			lost = lost or (broken_now > 0 and n[3] < was[3])
 			last = plain
 		if broke + low > 0:  # several at once (a death): one line, one sound, one shake
-			note(NamesKo.gear_worn(broke, low, lost) if broke + low > 1 else NamesKo.gear_broke(last, lost) if broke > 0 else NamesKo.gear_low(last))
+			note(NamesKo.gear_worn(broke, low, lost, anvil) if broke + low > 1 else NamesKo.gear_broke(last, lost, anvil) if broke > 0 else NamesKo.gear_low(last))
 			Sfx.ui(&"gear_break" if broke > 0 else &"gear_low")
 			if broke > 0:
 				Feel.gear_broke(player)
@@ -2231,29 +2229,19 @@ func _draw_skill_row() -> void:
 		canvas.draw_rect(Rect2(r), SKILL_LOCKED_FILL if locked else FILL)
 		_frame(r, FRAME_DARK)  # 2-3: a refusal is the line over the row now (_draw_skill_text), not a red frame
 		_frame(r.grow(-1), FRAME)
-		var key: String = skill_key_shown(slot)
-		for layer: SkillLayer in SKILL_LAYERS:
-			match layer:
-				SkillLayer.ICON:
-					var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(skill)
-					canvas.draw_texture(tex, Vector2(o + Vector2i(1, 1)),
-						Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
-				SkillLayer.KEY_PLATE:
-					if not key.is_empty() and not skill_key_wide(key):
-						_draw_key_plate(skill_key_plate(o, key), key)
-				SkillLayer.VEIL:
-					var rows: int = skill_veil_rows(player, slot)
-					if rows > 0:
-						var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))
-						canvas.draw_rect(Rect2(veil), SKILL_VEIL)
-						canvas.draw_rect(Rect2(Vector2(veil.position.x, veil.end.y - 1), Vector2(veil.size.x, 1)), SKILL_SWEEP)
-				SkillLayer.KEY_DIGITS:
-					if key.is_empty():
-						_draw_key_digits(slot, o + Vector2i(SLOT - 3, SLOT - 3))
+		var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(skill)
+		canvas.draw_texture(tex, Vector2(o + Vector2i(1, 1)),
+			Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
+		var rows: int = skill_veil_rows(player, slot)
+		if rows > 0:
+			var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))
+			canvas.draw_rect(Rect2(veil), SKILL_VEIL)
+			canvas.draw_rect(Rect2(Vector2(veil.position.x, veil.end.y - 1), Vector2(veil.size.x, 1)), SKILL_SWEEP)
 		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
 			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
 		if slot == _skill_waiting:
 			_frame(r, SELECT)  # its key is taken: it goes when the action playing is over
+		_draw_key_small(o, skill_key_small(skill_key_name(slot)))
 	var plates: Array[Rect2i] = skill_key_plates(hotbar, view)
 	for slot: int in plates.size():
 		if plates[slot].has_area():
@@ -2291,46 +2279,61 @@ func _draw_skill_row() -> void:
 		canvas.draw_rect(Rect2(at, Vector2(SKILL_PIP)), colour if i < have else FILL)
 
 
-## 2-2: a key the player changed shows its name in the font instead of its digit. playtest2 menus-5b: the whole name (it was cut to three
-## letters, over the icon), right-aligned in the bottom-right corner of the slot at `o` on a 1 px dark plate (skill_key_plate), cut only when
-## wider than the slot's inside (`text`: skill_key_shown).
+## The key `text` of the skill slot at `o` on a cap over the slot's lower edge ("": it stands above the slot, _draw_key_plate). In the corner and bare, as it
+## was, it was a stack's count to who saw it first: "one fire arrow left".
+func _draw_key_small(o: Vector2i, text: String) -> void:
+	if text.is_empty():
+		return
+	var cap: Rect2i = skill_key_cap(o, text)
+	_draw_key_cap(cap)
+	for i: int in text.length():
+		for k: int in 15:
+			if _key_dot(text[i], k):
+				canvas.draw_rect(Rect2(Vector2(cap.position + Vector2i(1 + 4 * i + k % 3, 1 + k / 3)), Vector2.ONE), FRAME_DARK)
+
+
+static func _key_dot(sign_: String, k: int) -> bool:
+	return str(DIGITS[sign_.to_int()][k / 3])[k % 3] == "1" if sign_.is_valid_int() else SkillIcons.KEY_GLYPHS[sign_][k] == "1"
+
+
+## 2-2: the whole name (playtest2 menus-5b) of a key that does not go on a cap, over the slot.
 func _draw_key_plate(plate: Rect2i, text: String) -> void:
-	canvas.draw_rect(Rect2(plate), FRAME_DARK)
-	UiText.draw(canvas, Vector2i(plate.end.x - 1, plate.end.y - 1 - UiText.ASCENT), text, UiText.INK, 2)
+	_draw_key_cap(plate)
+	canvas.draw_string(UiText.FONT, Vector2(plate.position.x + 1, plate.end.y - 1), Pad.words(text), HORIZONTAL_ALIGNMENT_LEFT, -1, UiText.SIZE, FRAME_DARK)
 
 
-## M9a: a skill slot's default key (1 2 3 in the HUD's digits, R in SkillIcons.R_GLYPH), bottom-right at `bottom_right`, with a dark edge all round:
-## the icons reach under it, and on a pale one (a castle, a stag, spikes of rock) a shadow on two sides left no 3 to read (PROVISIONAL, combat.md).
-func _draw_key_digits(slot: int, bottom_right: Vector2i) -> void:
-	var rows: Array = DIGITS[slot + 1] if slot < Skills.Slot.SIGNATURE else SkillIcons.R_GLYPH
-	var at: Vector2 = Vector2(bottom_right - Vector2i(2, 4))
-	for edge: bool in [true, false] as Array[bool]:
-		for dy: int in 5:
-			for dx: int in 3:
-				if str(rows[dy])[dx] == "1":
-					var dot: Rect2 = Rect2(at + Vector2(dx, dy), Vector2.ONE)
-					canvas.draw_rect(dot.grow(1.0) if edge else dot, FRAME_DARK if edge else DIGIT)
+## A key as it lies on a keyboard: pale, its near side darker, a dark edge round it.
+func _draw_key_cap(cap: Rect2i) -> void:
+	canvas.draw_rect(Rect2(cap.grow(1)), FRAME_DARK)
+	canvas.draw_rect(Rect2(cap), DIGIT)
+	canvas.draw_rect(Rect2(cap.position.x, cap.end.y - 1, cap.size.x, 1), KEY_SIDE)
 
 
-## playtest2 menus-5b: the widest a rebound key's name may be on its plate inside the slot (the slot's width less the plate's 1 px margins).
-const SKILL_KEY_MAX_W: int = SLOT - 2
-## R84 (사람이 정함: names were cut, 숫4 -> 숫, Caps -> Ca, PgUp and PgDn both Pg): a wider name sits whole on a plate above the slot, centred
-## on it and over the resource bar, up to this wide; only a name wider than that is cut. Two such side by side would run into each other: the
-## second stands a row higher (skill_key_plates).
-const SKILL_KEY_OUT_MAX_W: int = SLOT + 2 * SKILL_GAP - 2
-## The plate's rows above the baseline (Galmuri9's tallest glyphs, 9 px, and a 1 px margin).
-const SKILL_KEY_PLATE_UP: int = 10
+## How high a small cap is, how far it hangs out under its slot (px; the dark edge comes on top: BOTTOM), and how many letters go on one: two such
+## side by side are a px apart. PROVISIONAL (judges; by eye).
+const KEY_CAP_H: int = 7
+const KEY_HANGS: int = 2
+const KEY_LETTERS: int = 4
+const KEY_SIDE: Color = Color8(0xa8, 0x98, 0x7c)
+## R84 (사람이 정함: names were cut, 숫4 -> 숫, Caps -> Ca, PgUp and PgDn both Pg): a name that goes on no small cap (in Korean, or longer) stands whole on one
+## above the slot, centred on it and over the resource bar, up to this wide; only a name wider than that is cut. Two such side by side would run into each
+## other: the second stands a row higher (skill_key_plates).
+const SKILL_KEY_OUT_MAX_W: int = SLOT + 2 * SKILL_GAP    # Space, the widest common one, is 29
+## The plate's rows above the baseline (Galmuri9's tallest glyphs, 9 px, and 2 px margin).
+const SKILL_KEY_PLATE_UP: int = 11
 
 
-## The name skill slot `slot` draws on its plate: its key's (GameSettings.action_label) through skill_key_text, or "" while the key is the
-## default one (its digit or R is drawn instead).
+## The name of skill slot `slot`'s key (GameSettings.action_label), whole: the names that begin alike keep what tells them apart (마우스 8 and 9, the cross's four).
+static func skill_key_name(slot: int) -> String:
+	return GameSettings.action_label(SKILL_ACTIONS[slot]).replace("마우스 ", "마").replace("십자", "")
+
+
+## It as it is shown.
 static func skill_key_shown(slot: int) -> String:
-	var label: String = GameSettings.action_label(SKILL_ACTIONS[slot])
-	# the names that begin alike keep what tells them apart: 마우스 8 and 9, the cross's four
-	return "" if label == Skills.SLOT_KEYS[slot] else skill_key_text(label.replace("마우스 ", "마").replace("십자", ""))
+	return skill_key_text(skill_key_name(slot))
 
 
-## The rebound key's name as the slot shows it: whole, or (R84) its longest start that fits SKILL_KEY_OUT_MAX_W.
+## The key's name whole, or (R84) its longest start that fits SKILL_KEY_OUT_MAX_W.
 static func skill_key_text(label: String) -> String:
 	var n: int = label.length()
 	while n > 1 and UiText.width(label.left(n)) > SKILL_KEY_OUT_MAX_W:
@@ -2338,30 +2341,39 @@ static func skill_key_text(label: String) -> String:
 	return label.left(n)
 
 
-## The dark plate under the key's name `text` in the slot at `o`: 1 px round it, its right and bottom edges the slot's (the baseline one px up
-## from the slot's bottom edge, so the text sits on the slot's inside).
-## R84: a name wider than the slot's inside sits on a plate above the slot, centred on it, over the resource bar's frame (the bar went through it).
+## What stands on the small cap for the key `text` (its whole name: HomePage cut would be Home, another key): it in capitals, or "" when it does not go on one.
+static func skill_key_small(text: String) -> String:
+	var small: String = text.to_upper()
+	if small.length() > KEY_LETTERS:
+		return ""
+	for sign_: String in small:
+		if not sign_.is_valid_int() and not SkillIcons.KEY_GLYPHS.has(sign_):
+			return ""
+	return small
+
+
+## The small cap with `small` of the slot at `o`: over the middle of the slot's lower edge.
+static func skill_key_cap(o: Vector2i, small: String) -> Rect2i:
+	var w: int = 4 * small.length() + 1
+	return Rect2i(o + Vector2i((SLOT - w) / 2, SLOT + KEY_HANGS - KEY_CAP_H), Vector2i(w, KEY_CAP_H))
+
+
+## The cap for the key's name `text` over the slot at `o`: over the resource bar's frame (the bar went through it).
 static func skill_key_plate(o: Vector2i, text: String) -> Rect2i:
-	var w: int = UiText.width(text) + 2
-	var h: int = SKILL_KEY_PLATE_UP + 1
-	if w - 2 > SKILL_KEY_MAX_W:
-		return Rect2i(o + Vector2i((SLOT - w) / 2, -h - SKILL_BAR_GAP - SKILL_BAR_H - 2), Vector2i(w, h))
-	return Rect2i(o + Vector2i(SLOT - w, SLOT - h), Vector2i(w, h))
+	var at: Vector2i = Vector2i(UiText.width(text) + 2, SKILL_KEY_PLATE_UP + 1)
+	return Rect2i(o + Vector2i((SLOT - at.x) / 2, -at.y - SKILL_BAR_GAP - SKILL_BAR_H - 2), at)
 
 
-static func skill_key_wide(text: String) -> bool:
-	return UiText.width(text) > SKILL_KEY_MAX_W
-
-
-## The plates over the skill row by slot (no area: that slot's name fits inside it, or its key is the default one): one that would run into the
-## one before it stands a row higher.
+## Those over the skill row by slot (no area: that slot's is a small one): one that would run into the one before it stands a row higher.
 static func skill_key_plates(hotbar: int, view: Vector2i) -> Array[Rect2i]:
 	var out: Array[Rect2i] = []
 	for slot: int in SkillState.SLOT_COUNT:
 		var text: String = skill_key_shown(slot)
-		var plate: Rect2i = skill_key_plate(skill_slot_origin(slot, hotbar, view), text) if skill_key_wide(text) else Rect2i()
-		if plate.has_area() and slot > 0 and out[slot - 1].intersects(plate):
-			plate.position.y -= plate.size.y
+		var plate: Rect2i = Rect2i()
+		if not text.is_empty() and skill_key_small(skill_key_name(slot)).is_empty():
+			plate = skill_key_plate(skill_slot_origin(slot, hotbar, view), text)
+		if plate.has_area() and slot > 0 and out[slot - 1].has_area() and out[slot - 1].grow(1).intersects(plate):
+			plate.position.y -= plate.size.y + 1    # their dark edges one line
 		out.append(plate)
 	return out
 

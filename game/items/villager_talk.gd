@@ -99,6 +99,7 @@ class Visit:
 	var among_others: bool = false
 	var _lamps_go: int = -1  # a session's guest: whether they do, as he knew last (-1: not yet)
 	var _lamps_told: int = -1
+	const LAMPS: StringName = &"lamps"
 	## The side deer cross the fields from tomorrow (DeerHerd.side_of; -1: none do): the innkeeper has a word for it, or the farmer until she lives here.
 	var deer_tomorrow: int = -1
 	var _deer_told: int = -1
@@ -344,6 +345,17 @@ class Visit:
 		if lamps_together:
 			lamps_promised = false
 		return NamesKo.LAMPS_TOGETHER if lamps_together else NamesKo.LAMPS_TONIGHT
+
+
+	## What the village has for him on this day that nobody has told him of yet: LAMPS (at dusk though he knows, until they are lit), else who asks for something
+	## and can be found (`outside`: id -> bool); &"" for nothing. For the row under the next step's line (Main._row_under).
+	func calls(p: WorldProgress, outside: Callable, dusk: bool) -> StringName:
+		if lamps_tonight and (dusk or _lamps_told != _day(p)):
+			return LAMPS
+		for id: StringName in IDS:
+			if not told(id, p) and open_request(id, p) != null and outside.call(id):
+				return id
+		return &""
 
 
 	## What whoever he meets first says of their going out from the next such evening on, once ("": nothing).

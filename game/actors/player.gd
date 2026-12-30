@@ -212,6 +212,7 @@ var _buffer_skill: int = 0
 var _buffer_skill_key: int = -1
 var _buffer_skill_slot: int = -1
 const BUFFER_KEY_1: int = -2
+var _reeled: bool = false  # staggered when the last frame was made
 ## A press of the use button that was not for the held item: the HUD took it (take_use, read by the next make_frame), and the button is
 ## still down from it or from a click with the altar carried (no repeat until it is let go: the click that puts the altar down swings nothing).
 var _press_taken: bool = false
@@ -668,15 +669,19 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	_press_taken = false
 	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
 	# as pressed, so a refusal still shows).
-	if ui_locked or carrying_altar or prayer_role == Prayer.Role.PRAYING or not vitals.alive() or vitals.staggered():
+	var reels: bool = vitals.staggered()
+	if reels and not _reeled:
+		clear_input_buffer()  # what he pressed before the blow is gone; what he presses reeling from it waits till he stands
+	_reeled = reels
+	if ui_locked or carrying_altar or prayer_role == Prayer.Role.PRAYING or not vitals.alive():
 		clear_input_buffer()
 	else:
-		var act_ready: bool = not vitals.dashing() and not mid_action()
+		var act_ready: bool = not vitals.dashing() and not mid_action() and not reels
 		var hold: int = maxi(Config.INPUT_BUFFER_TICKS, 1)  # 1 = goes through at once (no buffer)
-		if dash:
+		if dash and (not reels or vitals.hurt_ticks <= Config.REEL_DASH_TICKS):
 			_buffer_dash = hold
-		dash = _buffer_fires(_buffer_dash, _dash_ready())
-		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 0)
+		dash = not (reels and _buffer_dash == 1) and _buffer_fires(_buffer_dash, _dash_ready() and not reels)
+		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 1 if reels and _buffer_dash > 0 else 0)
 		if use_pressed:
 			_buffer_use = hold
 			_buffer_use_slot = inventory.selected
@@ -690,7 +695,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
 			_buffer_skill = 0  # nor was that throw for this potion
 		var skill_waits: bool = _buffer_skill == 1 and _skill_waits()
-		if skill_waits and dash:
+		if dash and _buffer_skill == 1:
 			_buffer_skill = 0  # he gets away instead
 			skill_waits = false
 		var skill_fires: bool = not skill_waits and _buffer_fires(_buffer_skill, act_ready and not dash)
@@ -699,7 +704,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_buffer_skill = 0 if skill_fires else 1 if skill_waits else maxi(_buffer_skill - 1, 0)
 		# The dash wins a tick (PlayerSim), a skill key too: the click waits it out (a key refused starts nothing, so the click goes next).
 		var drink_waits: bool = _buffer_use == 1 and _drink_waits()
-		if drink_waits and dash:
+		if dash and _buffer_use == 1:
 			_buffer_use = 0
 			drink_waits = false
 		use_pressed = not drink_waits and _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires)
@@ -1218,18 +1223,19 @@ func clear_input_buffer() -> void:
 	_buffer_skill_key = -1
 
 
-## Whether nothing but the action playing keeps the skill key in the buffer from starting: then it waits till that is over, however long, for with
-## the attack held down a key came out in one of four presses only (12 ticks of a sword's 48). What is refused for another reason says so in time.
+## Whether nothing but the action playing (or a blow he reels from) keeps the skill key in the buffer from starting: then it waits till that is over,
+## however long, for with the attack held down a key came out in one of four presses only (12 ticks of a sword's 48). What is refused for another
+## reason says so in time.
 func _skill_waits() -> bool:
 	var slot: int = _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
-	return skills_on and _buffer_skill > 0 and mid_action() and action_skill_slot != slot and Skills.not_ready(self, slot).is_empty() \
+	return skills_on and _buffer_skill > 0 and (mid_action() or vitals.staggered()) and action_skill_slot != slot and Skills.not_ready(self, slot).is_empty() \
 		and Skills.refusal(self, slot) in ["", Skills.WHY_BUSY]
 
 
 ## The same of a click with something to drink in hand. A weapon's does not wait: who clicks for each blow would strike once more after his last.
 func _drink_waits() -> bool:
 	var held: ItemStack = inventory.selected_stack()
-	return potions_on and mid_action() and held != null and Potions.is_drink(held.id) \
+	return potions_on and (mid_action() or vitals.staggered()) and held != null and Potions.is_drink(held.id) \
 		and Potions.drink_refusal(held.id, held.grade, vitals, meal).is_empty()
 
 
