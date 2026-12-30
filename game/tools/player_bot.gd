@@ -144,6 +144,8 @@ var react: int = REACT
 ## goes looking (INF: nowhere).
 var first: HereticSim = null
 var stay: Vector2 = Vector2.INF
+## Tiles he does not walk or dash out of (no area: anywhere).
+var within: Rect2i = Rect2i()
 var seeks_from: int = 0
 ## When a paladin taunts: "never", "ready" (as soon as it is and somebody is near) or "guard" (when somebody near is after another).
 var taunts: String = "never"
@@ -466,6 +468,8 @@ func _sees() -> bool:
 
 
 func _may_stand(at: Vector2) -> bool:
+	if within.has_area() and within.has_point(Aim.feet_cell(_p.sim_position)) and not within.has_point(Aim.feet_cell(at)):
+		return false
 	return Movement.can_stand(_p.data, at)
 
 
