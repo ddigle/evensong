@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	_check_open_land()
 	_check_rain()
 	_check_entrance()
+	_check_kept_by_entrance()
 	await _check_entrance_told()
 	await _check_ring_told()
 	await _check_kept_told()
@@ -478,6 +479,35 @@ func _check_kept_told() -> void:
 	await await_frames(1)
 
 
+## The herbs in yesterday's ring come up by the first dungeon's entrance: a guest (Morning.look) takes them neither for the entrance's own, three as they are,
+## nor off the fields' count.
+func _check_kept_by_entrance() -> void:
+	var met: int = 0
+	for world_seed: int in range(1, 9):
+		var whole: WorldData = _world(world_seed)
+		for day: int in range(2, 400):
+			if met >= 3:
+				break
+			var ring: Array[EditLog.WorldEdit] = WildGrowth.ring(whole, day)
+			if ring.is_empty() or not SurfaceGen.entrance_rect(whole).grow(WildGrowth.ENTRANCE_REACH[-1]).has_point(ring[0].cell):
+				continue
+			var d: WorldData = _world(world_seed)
+			_apply(d, ring)
+			var herbs: Array[EditLog.WorldEdit] = WildGrowth.kept(d, day + 1)
+			var by: int = herbs.filter(func(e: EditLog.WorldEdit) -> bool: return WildGrowth.is_by_entrance(d, e.cell, e.value)).size()
+			if by < WildGrowth.ENTRANCE_HERBS:
+				continue
+			met += 1
+			_apply(d, herbs)
+			d.progress = WorldProgress.new()
+			d.progress.day = day + 1
+			var m: Morning = Morning.look(d, [], {Morning.BY_ENTRANCE: by, &"wild": 1})
+			check(not m.herbs_at.is_finite() and m.kept_at.is_finite(), "seed %d, day %d: the ring's, not the entrance's" % [world_seed, day])
+			check(m.grown != NamesKo.Grown.NONE, "and the one of the fields is not taken for the ring's")
+			check(Morning.look(d, [], {Morning.BY_ENTRANCE: by + 3}).herbs_at.is_finite(), "three more: its own")
+	check(met > 0, "setup: a ring of healing herbs by the entrance")
+
+
 ## A session's guest (Main._look_for_morning): the word of a morning a moment after it, and what it brought once he is on the surface.
 func _check_guest_told() -> void:
 	Village.new_kind = Village.Kind.OAK
@@ -534,6 +564,14 @@ func _check_guest_told() -> void:
 	main.current_map = Config.MAP_SURFACE
 	main._look_for_morning()
 	check_eq(main.hud._note_texts.count(tale), 1, "up again two mornings on: the farmer's scarecrow: %s" % [main.hud._note_texts])
+	# herbs by the first dungeon's entrance: told of on the first morning that brings all of them
+	for day: int in [foggy + 3, foggy + 4, foggy + 5] as Array[int]:
+		main.hud._note_texts.clear()
+		p.begin_day(day)
+		main.net.client.hour.day = day
+		main.net.client.sprung = {Morning.BY_ENTRANCE: WildGrowth.ENTRANCE_HERBS - int(day == foggy + 3)}
+		wait.call()
+		check_eq(_says_herbs(main), day == foggy + 4, "the herbs by the entrance, day %d: %s" % [day, main.hud._note_texts])
 	main.net.role = NetSession.Role.OFFLINE
 	main.net.client = null
 	main.queue_free()

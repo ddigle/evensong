@@ -58,7 +58,7 @@ func _go() -> void:
 			for v: VillagerView in folk:
 				_measure(v, low)
 				if not low:
-					Feel._live._number(v.position + Vector2(26.0, 0.0), 30, "128", 0)
+					Feel._live._number(v, v.position + Vector2(26.0, 0.0), 30, 128, 0)
 			await _wait(6)
 			await _shot("under" if low else "over")
 		for at: Array in [["foot", Vector2(0.5, 0.97)], ["left", Vector2(0.02, 0.6)], ["right", Vector2(0.98, 0.95)]] as Array[Array]:
@@ -71,8 +71,9 @@ func _go() -> void:
 			await _wait(30)
 			var b: SpeechBubble = folk[0].bubble
 			var box: Rect2 = Rect2(b.place())
-			var from: Vector2 = _on_screen(b.shown_at() + box.position)
-			var to: Vector2 = _on_screen(b.shown_at() + box.end)
+			var big: float = _view.cards.said * _view.cards.screen  # what is said has a layer of its own
+			var from: Vector2 = (b.shown_at() + box.position) * big
+			var to: Vector2 = (b.shown_at() + box.end) * big
 			print("FILM letters_%s_%s: bubble %.0f,%.0f to %.0f,%.0f of %dx%d in=%s" % [_name, what, from.x, from.y, to.x, to.y, size.x, size.y, Rect2(Vector2.ZERO, size).encloses(Rect2(from, to - from))])
 			await _shot(what)
 			folk[0].bubble.hush()
