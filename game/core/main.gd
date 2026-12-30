@@ -2208,6 +2208,7 @@ func step_folk() -> void:
 		return  # hidden, or the host's hour is not here yet (_show_daylight)
 	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
 	folk.altar_at(world.data.altar_rect)
+	folk.first_day(_first_morning(), world.spawn_point(0), hello.waits)
 	var stand: Array[StringName] = world.village.standing_plots()
 	_feast_wait -= 1
 	if _feast_wait < 0:
@@ -2274,6 +2275,12 @@ var evening_pot: EveningPot = EveningPot.new()
 var _pot_in: WorldProgress = null  # the world whose days these are: when everybody was seen served, and the pot hung
 var _pot_served: int = 0
 var _pot_hung: int = 0
+
+
+## Whether today is the first day of a new world. A file from before the days were counted says so too: its altar is raised by then.
+func _first_morning() -> bool:
+	var p: WorldProgress = world_progress()
+	return sky_day() == 1 and p != null and p.day_tier == 0
 
 
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
@@ -2543,6 +2550,7 @@ func _favour_words(id: StringName, watered: int = 0) -> String:
 ## session by asking the host.
 func talk_to(id: StringName) -> void:
 	hello.met(id, visit.today)
+	hello.spoken(day_clock.ticks)
 	if _asked != null:
 		return  # what was handed over is on its way: the answer first
 	if hud != null:

@@ -442,7 +442,7 @@ static func request(id: StringName, world_seed: int, day: int, tier: int) -> Req
 	var rows: Array[Array] = rows_at(id, tier)
 	if rows.is_empty():
 		return null
-	var row: Array = _turn_of(id, rows, _first_turn(id, world_seed) + day)
+	var row: Array = _row_on(id, rows, _first_turn(id, world_seed) + day, day, tier)
 	var least: int = row[2]
 	var most: int = row[3]
 	var each: int = row[4]
@@ -451,6 +451,20 @@ static func request(id: StringName, world_seed: int, day: int, tier: int) -> Req
 	r.count = least + _mix("%d %s %d" % [world_seed, id, day]) % (most - least + 1)
 	r.reward = r.count * each
 	return r
+
+
+## `id`'s row on day `day`, whose turn is `turn`: a new world's first day has Config.VILLAGER_FIRST_REQUEST's, and the second another than that, than
+## the one the first passed over (a world raised by its first day had it) and than the third's.
+static func _row_on(id: StringName, rows: Array[Array], turn: int, day: int, tier: int) -> Array:
+	var row: Array = _turn_of(id, rows, turn)
+	var first: StringName = Config.VILLAGER_FIRST_REQUEST.get(id, &"")
+	if first.is_empty() or day > 2 or day == 1 and tier > 0 or day == 2 and row[0] != first:
+		return row
+	var others: Array[Array] = [_turn_of(id, rows, turn - 1), _turn_of(id, rows, turn + 1)]
+	for r: Array in rows:
+		if (r[0] == first) == (day == 1) and (day == 1 or not others.has(r)):
+			return r
+	return row
 
 
 static func _first_turn(id: StringName, world_seed: int) -> int:
