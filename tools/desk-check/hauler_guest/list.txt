@@ -1,0 +1,2 @@
+script|film.gd|--host=24668 --net-start=1 --class=paladin --map=new --seed=3 --test-no-creatures --time=day --bot=wait:99999
+script|film2.gd|--join=127.0.0.1:24668 --class=archer --net-lag=80 --bot=wait:99999
