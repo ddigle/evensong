@@ -460,19 +460,20 @@ func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
 	_say_refused(NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else ""))
 
 
-func _say_refused(text: String) -> void:
-	Sfx.refuse()
+func _say_refused(text: String, knock: bool = true) -> void:
+	if knock:
+		Sfx.refuse()
 	_skill_text = text
 	_skill_text_refused = true
 	_skill_text_until = Time.get_ticks_msec() + SKILL_REFUSED_MS
 
 
-## Space without the stamina for it: the same line, and a frame round the stamina bar as long as it.
+## Space without the stamina for it: the same line, and a frame round the stamina bar as long as it. It knocks once while they stand: Space is hammered.
 var _breathless_until: int = 0
 
 
 func _on_dash_refused() -> void:
-	_say_refused(NamesKo.DASH_REFUSED)
+	_say_refused(NamesKo.DASH_REFUSED, Time.get_ticks_msec() >= _breathless_until)
 	_breathless_until = _skill_text_until
 
 
