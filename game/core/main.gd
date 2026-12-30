@@ -1347,8 +1347,11 @@ func pick_up() -> bool:
 			# (that F is the altar's: holding it lifts the altar, PROVISIONAL README "M5b 키").
 			player.request_channel()
 			return true
+	var fell: bool = current_map == Config.MAP_SURFACE and star.lies(data, day_clock.ticks) == cell
 	var o: WorldItems.Outcome = WorldItems.pickup(data, player.sim_position, player.class_id(), player.inventory, cell)
 	_apply_offline(o, "pickup", cell)
+	if fell and star.took(data, o):
+		Collection.deed(player, &"star")
 	if o.ok() and o.gathered and farming_on:
 		var left: EditLog.WorldEdit = Farming.seeds_left_edit(data, o.item, seed_from_wild(player.inventory, o.item), cell)
 		if left != null:
@@ -1664,7 +1667,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if AltarMove.is_altar_cell(d, cell) and not (at != null and at.data == d and at.blocks_lift()):
 		return PackedStringArray([f + " 길게", "제단 들기"])
 	if does == FKey.Does.CHANNEL:
-		return PackedStringArray([f, "정화"])
+		return PackedStringArray([f, NamesKo.PROMPT_PURIFY_WIDE if Purify.stopped_source(d, Purify.channel_centre(p.sim_position)) else "정화"])
 	var aimed: PackedStringArray = _aimed_prompt(p, cell)  # playtest: a click's meaning where F has none
 	if not aimed.is_empty():
 		return aimed
@@ -3948,6 +3951,8 @@ func _note_broken(placeable: int) -> void:
 		return
 	if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
+		if player != null and player.class_id() == Purify.PALADIN:
+			hud.note(NamesKo.SEAL_HERE)
 	elif not _spread_entrance_noted:
 		_spread_entrance_noted = true
 		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
@@ -7498,7 +7503,8 @@ func _on_altar_moved() -> void:
 		settle_merchant(world)  # M8a: the merchant goes beside the altar's new place (the same rule)
 
 
-## The channels under way on the shown map, for its PurifyView (one per channelling player).
+## The channels under way on the shown map, for its PurifyView (one per channelling player). Beside a stopped source also how far the own player's
+## would reach, while he stands where F begins one.
 func _show_purify() -> void:
 	var w: GameWorld = current_world()
 	if w == null or w.purify_view == null:
@@ -7506,7 +7512,11 @@ func _show_purify() -> void:
 	var list: Array[PurifyView.Channel] = []
 	for q: Player in players_on(current_map):
 		if q.channel_tick > 0:
-			list.append(PurifyView.Channel.new(q.channel_cell, q.channel_tick))
+			list.append(PurifyView.Channel.new(q.channel_cell, q.channel_tick, Purify.channel_reach(w.data, q.channel_cell)))
+	if player != null and player.data == w.data and player.class_id() == Purify.PALADIN and player.channel_tick == 0 and not player.walking \
+			and player.vitals.life == Vitals.Life.ALIVE and Purify.stopped_source(w.data, Purify.channel_centre(player.sim_position)) \
+			and _pressed(player, Aim.target_cell(player.sim_position, player.aim_sector)) == FKey.Does.CHANNEL:
+		list.append(PurifyView.Channel.new(Purify.channel_centre(player.sim_position), 0, Config.PURIFY_SEAL_RADIUS_TILES))
 	if not list.is_empty() or not w.purify_view.channels.is_empty():
 		w.purify_view.show_channels(list)
 

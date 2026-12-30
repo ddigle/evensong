@@ -1045,6 +1045,8 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 	o.grade = r.out_grade
 	if surface != null and surface.collection != null and Potions.is_potion(r.output):
 		surface.collection.did(class_id, &"brew", r.out_count)
+	if surface != null and surface.collection != null and Meal.is_dish(r.output):
+		surface.collection.did(class_id, &"cook", r.out_count)
 	return o
 
 

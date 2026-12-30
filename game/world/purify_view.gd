@@ -38,15 +38,18 @@ class Flash:
 	var waited: bool = false  # wait_for
 
 
-## A channel under way: its centre tile and ticks so far (PlayerSim.channel_tick).
+## A channel under way: its centre tile, ticks so far (PlayerSim.channel_tick; 0: not begun, only how far it would reach is shown) and how far it
+## reaches (tiles, Purify.channel_reach).
 class Channel:
 	extends RefCounted
 	var centre: Vector2i
 	var ticks: int = 0
+	var reach: int = Config.PURIFY_RADIUS_TILES
 
-	func _init(p_centre: Vector2i = Vector2i.ZERO, p_ticks: int = 0) -> void:
+	func _init(p_centre: Vector2i = Vector2i.ZERO, p_ticks: int = 0, p_reach: int = Config.PURIFY_RADIUS_TILES) -> void:
 		centre = p_centre
 		ticks = p_ticks
+		reach = p_reach
 
 
 var auto_tick: bool = true
@@ -85,8 +88,12 @@ class GlowDraw:
 		for ch: PurifyView.Channel in view.channels:
 			if not view.drawn:
 				break
-			var pts: Array[Vector2i] = PurifyView.mote_points(ch.centre)
+			var pts: Array[Vector2i] = PurifyView.mote_points(ch.centre, ch.reach)
 			var lit: int = PurifyView.motes_lit(ch.ticks)
+			if ch.ticks == 0:
+				for at: Vector2i in pts:
+					draw_rect(Rect2(Vector2(at), Vector2.ONE), PurifyView.GOLD)
+				continue
 			for i: int in lit:
 				draw_rect(Rect2(Vector2(pts[i]), Vector2(PurifyView.MOTE, PurifyView.MOTE)), PurifyView.GOLD)
 				draw_rect(Rect2(Vector2(pts[i]), Vector2.ONE), PurifyView.IVORY)
@@ -259,11 +266,11 @@ static func flash_pixels(age: int) -> Array[Vector2i]:
 
 
 ## The top-left world pixels of the channel's motes around tile `centre`: Config.PURIFY_MOTES on a circle of
-## (Config.PURIFY_RADIUS_TILES + 0.5) tiles around the tile's centre, the first at the top, clockwise.
-static func mote_points(centre: Vector2i) -> Array[Vector2i]:
+## (`reach` + 0.5) tiles around the tile's centre, the first at the top, clockwise.
+static func mote_points(centre: Vector2i, reach: int = Config.PURIFY_RADIUS_TILES) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var c: Vector2 = (Vector2(centre) + Vector2(0.5, 0.5)) * Config.TILE
-	var r: float = (Config.PURIFY_RADIUS_TILES + 0.5) * Config.TILE
+	var r: float = (reach + 0.5) * Config.TILE
 	for i: int in Config.PURIFY_MOTES:
 		var a: float = TAU * i / Config.PURIFY_MOTES - PI / 2.0
 		out.append(Vector2i((c + Vector2(cos(a), sin(a)) * r).round()) - Vector2i(MOTE / 2, MOTE / 2))

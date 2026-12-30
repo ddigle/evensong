@@ -505,6 +505,6 @@ func _check_main() -> void:
 	check_eq(o.test_at_zone, Vector2i(2, -3), "main: --test-at-zone")
 	check_eq(o.test_near_creature, [&"ash_owl", 25], "main: --test-near-creature")
 	check(o.test_collection == 4 and o.test_collection_kills == 7, "main: --test-collection")
-	for bad: String in ["--test-at-zone=1", "--test-near-creature=hare", "--test-near-creature=bat:5", "--test-near-creature=hare:0", "--test-collection=21",
+	for bad: String in ["--test-at-zone=1", "--test-near-creature=hare", "--test-near-creature=bat:5", "--test-near-creature=hare:0", "--test-collection=%d" % (Collection.total() + 1),
 			"--test-collection=-1", "--test-collection=1,x"]:
 		check(not CliOptions.parse(PackedStringArray([bad])).errors.is_empty(), "main: %s refused" % bad)

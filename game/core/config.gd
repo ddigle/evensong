@@ -707,6 +707,10 @@ const PURIFY_START_REACH_TILES: int = 1
 ## dashing, using an item, a hit and going down break it (nothing purified).
 const PURIFY_CHANNEL_TICKS: int = 3 * 60
 const PURIFY_RADIUS_TILES: int = 3
+## PROVISIONAL (● gameplay-design §3.0 R11, the paladin's "원천 봉인", "반경 확장"; docs/design/foes.md 안 6 ○): begun at most SEAL_NEAR tiles from a
+## source that was stopped (Purify.stopped_source) the channel reaches this far. Counted, 36 shrines just broken: 116 tiles instead of 29.
+const PURIFY_SEAL_RADIUS_TILES: int = 7
+const PURIFY_SEAL_NEAR_TILES: int = 3
 ## PROVISIONAL (not in docs; no channel pose exists): the channel shows this body action, looped (a placeholder).
 const PURIFY_ANIM: int = RigData.Anim.MAGIC
 ## PROVISIONAL (○ game-concept §9.3 "제단 … 위치 자유, 이동 자유" ●; how is not in the docs): holding F this many ticks aimed
@@ -1601,6 +1605,15 @@ const COLLECTION_ENTRIES: Array = [
 	{"id": &"herbalist_gather", "page": "herbalist", "tier": 1, "unit": "resource", "how": "deed", "what": &"gather", "count": 30, "pic": &"wild_healing"},
 	{"id": &"herbalist_brew", "page": "herbalist", "tier": 1, "unit": "achievement", "how": "deed", "what": &"brew", "count": 10, "pic": &"potion_healing"},
 	{"id": &"herbalist_throw", "page": "herbalist", "tier": 1, "unit": "achievement", "how": "deed", "what": &"throw", "count": 20, "pic": &"potion_throw"},
+	{"id": &"crops_reaped", "page": "", "tier": 1, "unit": "resource", "how": "deed", "what": &"reap", "count": 20, "pic": &"sickle"},
+	{"id": &"elite_down", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"elite_down", "count": 1,
+		"img": "res://art/enemies/heretic_knife_f01_idle_elite.png"},
+	{"id": &"shrine_broken", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"shrine", "count": 1,
+		"img": "res://art/env/ash_shrine_f01.png", "there": true},
+	{"id": &"favours_done", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"favour", "count": 5, "pic": &"money", "there": true},
+	{"id": &"star_found", "page": "", "tier": 1, "unit": "resource", "how": "deed", "what": &"star", "count": 1, "pic": &"crystal_fire"},
+	{"id": &"dishes_made", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"cook", "count": 3, "pic": &"mushroom_soup"},
+	{"id": &"called_down", "page": "", "tier": 1, "unit": "achievement", "how": "deed", "what": &"called", "count": 1, "pic": BOSS_RELIC},
 ]
 ## Rows of a class that is only being tried (the thief, --test-thief): "deed" rows like the table's, numbered from Collection.TEST_ROWS_AT on, so
 ## that they never take a number of the table's. They count for no benefit. PROVISIONAL (○ docs/design/combat.md "시프"): his first three.

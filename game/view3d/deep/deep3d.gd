@@ -40,6 +40,7 @@ var work: DeepWork
 var lamps: DeepLamps
 var feet: DeepFeet
 var warn: DeepWarn
+var stars: DeepStars
 var _mats: Dictionary[StringName, ShaderMaterial] = {}
 var _squares: Dictionary[Vector2i, Dictionary] = {}  # by DeepLot's square: what it is made of -> its node
 var _wide: Dictionary[StringName, MeshInstance3D] = {}  # DeepAir's meshes, the teeth
@@ -125,6 +126,9 @@ func _people() -> void:
 	warn = DeepWarn.new()
 	add_child(warn)
 	warn.setup(Vector2(data.size))
+	stars = DeepStars.new()
+	add_child(stars)
+	stars.setup(Vector2(data.size))
 
 
 ## Whether it is whole, and may be kept for the next time somebody goes down (View3D).

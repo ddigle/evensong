@@ -4135,6 +4135,8 @@ func dig_roots(p: Player, item: StringName, target: Vector2i) -> int:
 func _on_killed(h: HereticSim) -> void:
 	for by: int in h.met:
 		Collection.deed_by(by, &"elite", 1, h)
+	if h.elite and Collection.of(data) != null:
+		Collection.of(data).did("", &"elite_down")
 	_drop_elite_reward(h)
 	if h.trick and h.kind == HereticSim.HOUND:
 		for o: HereticSim in heretics:
