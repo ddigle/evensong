@@ -68,6 +68,9 @@ var bursts: Array[Burst] = []
 ## perf [4]: the layers are redrawn only while something on them moves, once after, and when a pillar's look changes; what the
 ## last sync asked for (tests read the counts).
 var _ground_moving: bool = false
+var _fills: WarnFills
+## The dust of breaking pillars' falls, under the fills: a warning is seen through it.
+var _dust: Node2D
 var _above_moving: bool = false
 var ground_redraws: int = 0
 var above_redraws: int = 0
@@ -91,6 +94,13 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 	ground.name = &"BossGround"
 	ground.material = FixtureView.unshaded_material()
 	ground.draw.connect(_draw_ground)
+	_dust = Node2D.new()
+	_dust.name = &"Dust"
+	_dust.show_behind_parent = true
+	_dust.use_parent_material = true
+	_dust.draw.connect(_draw_dust)
+	ground.add_child(_dust)
+	_fills = WarnFills.under(ground)
 	var parent: Node = entities.get_parent()
 	if parent != null:
 		parent.add_child(ground)
@@ -150,6 +160,8 @@ func clear() -> void:
 	boss = null
 	_free(ground)
 	ground = null
+	_dust = null
+	_fills = null
 	_free(above)
 	above = null
 
@@ -194,8 +206,10 @@ func sync() -> void:
 	var moving: bool = ground_moving()
 	if moving or _ground_moving or looked:
 		ground.queue_redraw()
+		_dust.queue_redraw()
 		ground_redraws += 1
 	_ground_moving = moving
+	_fills.fill(fills(fight))
 	var moving_above: bool = above_moving()
 	if moving_above or _above_moving or looked:
 		above.queue_redraw()
@@ -322,12 +336,19 @@ func _sync_rises() -> void:
 
 # --- the ground layer ---------------------------------------------------------------------------------------------------
 
+func _draw_dust() -> void:
+	if fight == null or DeepWarn.tells:
+		return
+	for p: BossFight.Pillar in fight.pillars:
+		if p.falling >= 0 and not p.fallen:
+			LeaderArt.fall_dust(_dust, p)
+
+
 func _draw_ground() -> void:
 	if fight == null or fight.sim == null:
 		return
 	for p: BossFight.Pillar in fight.pillars:
 		if p.falling >= 0 and not p.fallen and not DeepWarn.tells:
-			ground.draw_circle(p.centre(), p.fall_radius, FALL_VEIL)
 			LeaderArt.warn_fall(ground, p)
 	for d: BossFight.Debris in fight.debris:
 		LeaderArt.draw_debris(ground, d)
@@ -363,7 +384,21 @@ func _draw_bursts(ci: CanvasItem, behind: bool) -> void:
 			LeaderArt.draw_burst(ci, b.pos + (Vector2.ZERO if behind else moved(b.pos, Config.SHOT_DRAW_LIFT_PX)), b.age, b.out)
 
 
-## A saint's pool coming (its fill: SaintView.draw_ground): before it lands its ring and an inner ring growing to it, a cross on its middle; landed, a ring of flame tongues.
+## How far his circles on the ground are full (WarnFills): the pools and fires coming, the slam. None where a wide dungeon's picture draws the warnings (DeepWarn).
+static func fills(f: BossFight) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	if f == null or f.sim == null or DeepWarn.tells:
+		return out
+	for c: BossFight.Circle in f.circles:
+		if not c.erupted:
+			out.append(Vector3(c.pos.x, c.pos.y, c.radius * clampf(float(c.age) / maxi(c.telegraph, 1), 0.0, 1.0)))
+	var b: BossSim = f.sim
+	if SaintView.slams(b):
+		out.append(Vector3(b.pos.x, b.pos.y, BossSim.attack_num(b.attack, "radius_px") * float(b.state_ticks) / BossSim.strike_tick(b.attack)))
+	return out
+
+
+## A saint's pool coming (its fill: fills): before it lands its ring and an inner ring growing to it, a cross on its middle; landed, a ring of flame tongues.
 func _circle(c: BossFight.Circle) -> void:
 	if not c.erupted:
 		_ring(ground, c.pos, c.radius, ORANGE, 2.0)
