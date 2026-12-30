@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded;
 #include "cam.gdshaderinc"
+#include "far.gdshaderinc"
 uniform sampler2D lit : filter_linear, repeat_disable;
 uniform sampler2D ground : filter_linear, repeat_disable;
 uniform vec4 box;    // x0, z0, width, depth: units
@@ -22,7 +23,7 @@ void fragment() {
 	p = (dot_ + 0.5) / 32.0;
 	vec2 uv = (p - box.xy) / box.zw;
 	float o = texture(lit, uv).r;
-	o = mix(1.0, o, on_land(p, 3.0));
+	o = mix(1.0, o, on_land(p, 3.0) * grove_shade(p.y));
 	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { o = 1.0; }
 	ALBEDO = vec3(0.0);
 	float grain = fract(52.9829189 * fract(dot(mod(dot_, 1024.0), vec2(0.06711056, 0.00583715))));
