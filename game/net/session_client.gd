@@ -353,6 +353,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	host_generator_hash = w.generator_md5.hex_encode()
 	generator_match = s.generator_hash == host_generator_hash
 	QuietRooms.marks(data.world_seed, DungeonSet.under(data).sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)  # now, unseen: a moment's work (DayMark.asked)
+	QuietRooms.of(data.world_seed, DungeonSet.under(data).sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2)  # and 40 ms (DayVow.has_rooms, DayFights.find_rooms)
 	for info: NetProtocol.PlayerInfo in w.players:
 		var m: NetMember = _member_of(info)
 		_came_in(m, info.state)
