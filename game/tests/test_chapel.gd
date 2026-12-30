@@ -549,6 +549,8 @@ func _check_main() -> void:
 	check(is_equal_approx(rings[0].wide, a.chapel.ring_px()) and a.chapel.ring_px() > Config.TILE / 2.0 and a.chapel.ring_px() <= Config.CHAPEL_RING_PX, "the ring closes (%.1f px)" % a.chapel.ring_px())
 	check(rings.size() == 1 and rings[0].fill == 1.0 and DeepSign.ring(Vector2.ZERO, 10.0).fill == 0.0, "its ring is the gold one, not the player's")
 	_check_halo(main, a)
+	_check_named(main, a)
+	_check_shrine_name(main, a)
 	# held still by --test-no-spawns they pray on all the same; and a world without a chapel says so
 	a.spawning = false
 	var so_far: int = a.chapel.prayed
@@ -558,6 +560,54 @@ func _check_main() -> void:
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=chapel"])))
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## At prayer he is "the priest" first, in the colours of the warning that speaks of him, however far off he is seen; his flock goes unnamed meanwhile.
+func _check_named(main: Main, a: Arena) -> void:
+	var priest: HereticSim = a.chapel.priest
+	var heretics: Dictionary = main._combat_view_of(main.current_map).heretics
+	var node: Heretic = heretics[priest.id]
+	var stood: Vector2 = main.player.sim_position
+	for way: float in [2.0 * Config.TILE, Config.RUNNER_HEARD_PX - 1.0]:
+		main.player.sim_position = priest.pos + Vector2(way, 0.0)
+		main._update_trick_names()
+		check(node.trick_name.visible and node.trick_name.text.begins_with(NamesKo.PRIEST) and node.trick_name._ink == Hud.WARN_INK, "%.0f px off: %s" % [way, node.trick_name.text])
+	check_eq(node.trick_name.text, NamesKo.at_prayer(NamesKo.trick(priest) if priest.elite and a.tricks_on else ""), "his trick after it, if he has one")
+	for h: HereticSim in a.chapel.flock:
+		var other: Heretic = heretics[h.id]
+		check(other.trick_name == null or not other.trick_name.visible, "nobody else's name")
+	var had: int = a.chapel.prayed
+	a.chapel.prayed = -1
+	main._update_trick_names()
+	check(not node.trick_name.visible or node.trick_name.text == NamesKo.trick(priest) and node.trick_name._ink == UiText.INK, "the prayer over: his trick alone, if near")
+	a.chapel.prayed = had
+	main.player.sim_position = stood
+
+
+## The heretics' shrine says what it is to whoever is near while it stands and the corruption spreads.
+func _check_shrine_name(main: Main, a: Arena) -> void:
+	var stood: Vector2 = main.player.sim_position
+	var shrine: Rect2i = a.shrine_rect()
+	var tag: PlaceName = main.hud.shrine_name
+	var was: Callable = tag.eye
+	tag.eye = func(p: Vector2) -> Vector2: return p
+	main._ticks_run -= main._ticks_run % Main.SHRINE_LOOK_TICKS
+	check_eq(Main.shrine_near(a.data, shrine.end, 3), shrine, "found from its corner")
+	check(not Main.shrine_near(a.data, shrine.end + Vector2i(9, 9), 3).has_area(), "not from far off")
+	main.player.sim_position = Vector2(shrine.end + Vector2i(1, 1)) * Config.TILE
+	main._name_shrine()
+	check(tag.visible == main._spread_runs() and (not tag.visible or tag.text == NamesKo.SHRINE_NAMES[WorldData.PLACEABLE_SHRINE]), "near: its name")
+	check(main._spread_runs(), "setup: the corruption spreads")
+	a.data.put_placeable(shrine, WorldData.PLACEABLE_SHRINE_BROKEN)
+	main._name_shrine()
+	check(not tag.visible, "broken: none")
+	a.data.put_placeable(shrine, WorldData.PLACEABLE_SHRINE)
+	main._name_shrine()
+	main.player.sim_position = Vector2(shrine.end + Vector2i(20, 0)) * Config.TILE
+	main._name_shrine()
+	check(not tag.visible, "gone from it: none")
+	tag.eye = was
+	main.player.sim_position = stood
 
 
 ## The halo over the priest at prayer, the bar under it and his marks and his trick's name over it, on a wide dungeon too; the prayer done, all of them go down.

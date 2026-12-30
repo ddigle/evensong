@@ -346,6 +346,7 @@ var _snd_had: bool = false
 
 ## R107: where a friend who is down lies, past the picture's edge.
 var friend_marks: FriendMarks
+var shrine_name: PlaceName
 var shot_marks: ShotMarks
 
 
@@ -358,6 +359,9 @@ func _init() -> void:
 	canvas.draw.connect(_draw_hud)
 	friend_marks = FriendMarks.new()
 	add_child(friend_marks)
+	shrine_name = PlaceName.new()
+	add_child(shrine_name)
+	move_child(shrine_name, 0)
 	move_child(friend_marks, 0)  # under every word
 	shot_marks = ShotMarks.new()
 	add_child(shot_marks)
