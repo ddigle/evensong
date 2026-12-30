@@ -70,6 +70,7 @@ const CLASS_GEAR_SKILLS: Array[StringName] = [&"piercing_arrow", &"ground_slam",
 
 ## Why a skill key was refused (logs, tests; the HUD shows a mark, it has no font).
 const WHY_LOCKED: String = "the choice slot is not in the slice"
+const WHY_SHUT: String = "the class's page has not opened it yet"
 const WHY_NO_LIGHT: String = "not in the altar's light"
 const WHY_LATER: String = "not built yet"
 const WHY_NO_SKILL: String = "no skill in that slot"
@@ -130,6 +131,23 @@ static func choices(class_id: String) -> Array[StringName]:
 	return out
 
 
+## How many of them, the first ones, the world of collection `c` has opened to that class (● R113, Config.CHOICE_OPENS): by the rows of its own page.
+## None for a class no world keeps a chosen skill of (the thief).
+static func choices_open(class_id: String, c: Collection) -> int:
+	if c == null or not Config.CLASSES.has(class_id):
+		return 0
+	var rows: int = c.page_count(class_id)
+	var n: int = 0
+	for need: int in Config.CHOICE_OPENS:
+		n += int(rows >= need)
+	return mini(n, choices(class_id).size())
+
+
+## Whether choice skill `id` of player `p`'s class still waits for more rows of its page (SkillState.door).
+static func shut(p: Player, id: StringName) -> bool:
+	return p.skills.door >= 0 and choices(p.class_id()).find(id) >= p.skills.door
+
+
 ## The choice skill of `class_id` with number `n` (its row's "number"); &"": none of this build's.
 static func choice_numbered(class_id: String, n: int) -> StringName:
 	for id: StringName in choices(class_id):
@@ -167,11 +185,13 @@ static func at_point(id: StringName) -> bool:
 	return POINT_SKILLS.has(id) or Config.CHOICE_ROWS.has(id) and num_f(id, "range_px") > 0.0 and id != STAR_RAIN
 
 
-## Why player `p` may not put choice skill `id` into slot 3 now ("" = it may). `in_light`: it stands in the altar's light. A running cooldown
+## Why player `p` may not put choice skill `id` into slot 3 now ("" = it may): his page has not opened it (shut). `in_light`: it stands in the altar's light. A running cooldown
 ## refuses it too: the slot's, whichever skill started it, and it keeps the change out of a fight.
 static func choose_refusal(p: Player, id: StringName, in_light: bool) -> String:
 	if not choices(p.class_id()).has(id):
 		return WHY_NO_SKILL
+	if shut(p, id):
+		return WHY_SHUT
 	if not in_light:
 		return WHY_NO_LIGHT
 	return WHY_COOLDOWN if p.skills.cooldown(Slot.CHOICE) > 0 else ""
@@ -317,7 +337,7 @@ static func spend_signature(p: Player) -> int:
 ## passes a SKILL request's slot, the one its sender's machine had selected, NetProtocol SKILL).
 static func refusal(p: Player, slot: int, hotbar_slot: int = -1) -> String:
 	if slot == Slot.CHOICE and slot_skill(p, slot).is_empty():
-		return WHY_LOCKED
+		return WHY_LOCKED if p.skills.door < 0 else WHY_SHUT
 	var class_id: String = p.class_id()
 	if slot == Slot.WEAPON:
 		var held: ItemStack = held_stack(p, hotbar_slot)

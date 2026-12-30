@@ -1635,7 +1635,7 @@ const CHOICE_SKILLS: Dictionary[StringName, String] = {&"judgement": "심판의 
 ## share a string with a Skills one, full hp and no arena, are the Skills keys). Skills.WHY_RESOURCE names the class meter (RESOURCES:
 ## the meters' ○ names in gameplay-design §2.2 R42, the herbalist's herbs).
 const SKILL_REFUSALS: Dictionary[String, String] = {
-	Skills.WHY_LOCKED: "잠긴 칸", Skills.WHY_NO_LIGHT: "제단 빛 안에서 바꿉니다", Skills.WHY_NO_MARK: "먼저 적을 맞히세요", Skills.WHY_LATER: "아직 없음", Skills.WHY_NO_SKILL: "스킬 없음", Skills.WHY_NO_WEAPON: "무기를 손에 드세요",
+	Skills.WHY_LOCKED: "잠긴 칸", Skills.WHY_SHUT: "컬렉션을 더 채우면 열립니다", Skills.WHY_NO_LIGHT: "제단 빛 안에서 바꿉니다", Skills.WHY_NO_MARK: "먼저 적을 맞히세요", Skills.WHY_LATER: "아직 없음", Skills.WHY_NO_SKILL: "스킬 없음", Skills.WHY_NO_WEAPON: "무기를 손에 드세요",
 	Skills.WHY_DOWN: "쓰러짐", Skills.WHY_DEAD: "죽음", Skills.WHY_CARRYING: "제단을 든 채", Skills.WHY_PANEL: "창이 열림",
 	Skills.WHY_BUSY: "동작 중", Skills.WHY_COOLDOWN: "재사용 대기", Skills.WHY_NO_ALLY: "마우스를 나나 동료에게 대세요",
 	Skills.WHY_ALLY_FAR: "동료가 너무 멈", Skills.WHY_ALLY_DOWN: "쓰러진 동료에게는 쓸 수 없음",
@@ -2070,7 +2070,7 @@ const RESOURCE_HOW: Dictionary[String, String] = {
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
 ## A skill card's other lines: what the signature spends (the meter, the herbalist's herbs, the archer's all), the cooldown, the weapon slot,
-## the locked choice slot (● R42: no choice skill in the slice).
+## the choice slot where a game has none of its skills (a session).
 const SKILL_SPENDS: String = "%s %d만큼 씁니다"
 const SKILL_SPENDS_HERBS: String = "회복 약초 %d개를 씁니다"
 const SKILL_SPENDS_ALL: String = "집중을 모두 씁니다 (%d 이상)"
@@ -2082,6 +2082,23 @@ const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 ## The panel that chooses it: a row with nothing in it yet, and where it is changed.
 const CHOICE_ROW_NONE: String = "아직 없음"
+## A choice skill his page has not opened yet (Config.CHOICE_OPENS), on the locked slot's card and on its own. PROVISIONAL words, as the two below.
+const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 {need}줄을 채우면 열립니다 · 지금 {have}/{need}"
+## The slot has opened (`more`: with a second one to choose), and later a further skill.
+const CHOICE_OPENED: String = "{three} 키에 새 스킬이 생겼습니다 · {skill}"
+const CHOICE_MORE: String = "{three} 키의 스킬을 하나 더 고를 수 있습니다 · {skill} · 제단 빛 안에서 컬렉션({key})"
+
+
+static func choice_shut(class_id: String, have: int, need: int) -> String:
+	return CHOICE_SHUT.format({"key": GameSettings.action_label(&"collection"), "page": page(class_id), "have": have, "need": need})
+
+
+static func choice_opened(id: StringName) -> String:
+	return CHOICE_OPENED.format({"three": GameSettings.action_label(&"skill_3"), "skill": skill(id)})
+
+
+static func choice_more(id: StringName) -> String:
+	return CHOICE_MORE.format({"three": GameSettings.action_label(&"skill_3"), "skill": skill(id), "key": GameSettings.action_label(&"collection")})
 
 
 ## What skill `id` does (its SKILL_INFO line with its numbers; "" for an unknown one). `damage` (>= 0): what it does with the weapon carried;

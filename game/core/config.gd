@@ -1214,11 +1214,14 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 		"range_px": THROW_RANGE_PX, "radius_px": 32.0, "duration_ticks": 5 * 60, "interval_ticks": 30, "heal_hp": 4},
 }
 ## PROVISIONAL (○ docs/design/combat.md §3, slot 3): the skills a class can put into the choice slot, the first one first. Apart from SKILL_KITS
-## and SKILLS: which one it is belongs to the player (SkillState.choice), and none of them goes over the wire yet, so a session's slot stays
-## locked (Skills.slot_skill); offline --test-choice opens them until the collection does.
+## and SKILLS: which one it is belongs to the player (SkillState.choice). Alone the collection opens them (CHOICE_OPENS); a session's slot stays locked
+## (Skills.slot_skill) but where the host has --test-choice, which opens them all.
 ## A saved world keeps the pick by its row's "number" (1 to 3 within its class, 0 = none), not by its place here: once given it never changes.
 const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"bulwark", &"judgement"], "archer": [&"spirit_herd", &"star_rain"],
 	"cleric": [&"evening_bell", &"rose_window"], "miner": [&"upheaval", &"bright_vein"], "herbalist": [&"moon_caps", &"night_forest"]}
+## ● docs/design/spine.md 3 (R113): with so many rows of his class's page registered in a world its first, second and third choice skill are his there
+## (Skills.choices_open). A page has five rows and a class two of these skills so far.
+const CHOICE_OPENS: PackedInt32Array = [3, 5, 7]
 ## Their numbers, SKILLS' way. All of them: the damage takes the best weapon of the class in the bag, costs no meter, meets each foe once a cast;
 ## a foe left alive is pushed `push_px`, and `stun_ticks` cut off its wind-up (ChoiceCasts).
 const CHOICE_ROWS: Dictionary[StringName, Dictionary] = {

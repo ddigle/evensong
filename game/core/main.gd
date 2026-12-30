@@ -242,8 +242,10 @@ var skills_landed: int = 0
 ## something else); the test allies' prayer scripts (--test-pray: ally node id -> letters) and the turns of theirs begun so far.
 var prayer: Prayer
 var prayer_on: bool = false
-## Key 3 holds a choice skill (offline, --test-choice; docs/design/combat.md §3).
+## Every choice skill is open to key 3 (offline, --test-choice; docs/design/combat.md §3). Without it the class's page opens them (_look_door).
 var choice_on: bool = false
+## This game went on alone from a session: key 3 stays as that room had it (choice_on).
+var _was_room: bool = false
 var prayer_view: PrayerView
 ## Playtest 12-11 (_say_prayer): the prayer as its words were last said here: which Prayer, the number whose gather was said, the result
 ## said, and whether the local player was in it and was its cleric at the last look while it ran.
@@ -4194,6 +4196,8 @@ func note_collection() -> void:
 		_note_entry(fresh[i], col.count_with(fresh, i))
 	for which: StringName in col.take_lit():
 		print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, col.counted_for(which)])
+	if not fresh.is_empty() or player != null and is_instance_valid(player) and player.skills.door < 0 or world_ticks % Config.COLLECTION_LOOK_TICKS == 0:
+		_look_door()
 
 
 ## The maps one can go to now (null: that world is not here): the surface `surface`, the dungeon, the second one once it opens.
@@ -4324,12 +4328,38 @@ func choose_skill(id: StringName) -> void:
 	print("EVENSONG_CHOICE %s%s" % [id, " refused: " + why if not why.is_empty() else ""])
 
 
-## Whether key 3's choice skills are in this game: with --test-choice, in a session the host's (NetSession.choice_on). Without the flag nothing
-## of them is: the slot is not filled, nothing is chosen, and what a world's file holds as chosen stays there untouched (how they come into the
-## game is not decided yet). Alone the slot is filled where the flag is read and where he chooses; in a session both sides fill it
-## (SessionHost._fill_choice, SessionClient._fill_choice), and a client that lost its host plays on with them.
+## Whether key 3's choice skills are in this game: alone always (● R113: his class's page opens them, SkillState.door), in a session where the host
+## has --test-choice (NetSession.choice_on): there both sides fill the slot (SessionHost._fill_choice, SessionClient._fill_choice). A session
+## without the flag has none of them, and what the world's file holds as chosen stays there untouched. A client that lost its host plays on as
+## that room was.
 func choice_plays() -> bool:
-	return net.choice_on if _in_session() else choice_on
+	if _in_session():
+		return net.choice_on
+	return choice_on or player != null and player.skills.door >= 0
+
+
+## ● R113 (docs/design/spine.md 3): how many choice skills the page of the player's class has opened in this world, alone (Skills.choices_open). The
+## first to open goes into his slot by itself, is kept as chosen, and is told of; so is each after it, for him to choose. A world whose page was that
+## far before there was a door has nothing chosen yet (0) and is told once, when it is opened.
+func _look_door() -> void:
+	if _in_session() or choice_on or _was_room or player == null or not Config.CLASSES.has(player.class_id()):
+		return
+	var col: Collection = world_collection()
+	var was: int = player.skills.door
+	var now: int = Skills.choices_open(player.class_id(), col)
+	if now == was:
+		return
+	player.skills.door = now
+	var can: Array[StringName] = Skills.choices(player.class_id())
+	var cell: int = Config.CLASSES.find(player.class_id())
+	var first: bool = now > 0 and col.chosen_at(cell) == 0
+	if first:
+		col.choose(cell, Skills.num_i(can[0], "number"))
+	_fill_choice(player)
+	for i: int in range(0 if first else was if was >= 0 else now, now):  # opened again as it was: nothing new to tell
+		print("EVENSONG_CHOICE open %s rows=%d" % [can[i], col.page_count(player.class_id())])
+		if hud != null:
+			hud.note(NamesKo.choice_opened(can[i]) if i == 0 else NamesKo.choice_more(can[i]), Config.NOTE_GOAL_MS)
 
 
 ## The fight on the map shown here, whoever runs it: Main alone, the host, a client's mirror (null: none here).
@@ -4350,9 +4380,9 @@ func _on_choice_filled(_id: StringName) -> void:
 
 ## format-29: choice skill `id` of player `p`'s class (&"": none) is what that class has chosen in this world: the world's collection keeps it
 ## (Collection.choose: a cell a class, saved with the world at its next save) and his slot 3 is read back from there (_fill_choice). Returns
-## whether the cell or the slot changed. Only where the choice skills play (choice_plays): elsewhere false, and nothing changes.
+## whether the cell or the slot changed. Only where the choice skills play (choice_plays) and `id` is open: elsewhere false, and nothing changes.
 func keep_choice(p: Player, id: StringName) -> bool:
-	if _in_session() or not choice_on or not (id.is_empty() or Skills.choices(p.class_id()).has(id)):
+	if _in_session() or not choice_on and p.skills.door <= 0 or not (id.is_empty() or Skills.choices(p.class_id()).has(id) and not Skills.shut(p, id)):
 		return false
 	var was: StringName = p.skills.choice
 	var col: Collection = world_collection()
@@ -4363,20 +4393,22 @@ func keep_choice(p: Player, id: StringName) -> bool:
 	return kept or p.skills.choice != was
 
 
-## format-29: the choice skill player `p`'s class has chosen in this world (the collection's cell; &"": none), whether or not it plays here
-## (_fill_choice puts it into his slot only with --test-choice).
+## format-29: the choice skill player `p`'s class has chosen in this world (the collection's cell; &"": none), whether or not it plays here.
 func kept_choice(p: Player) -> StringName:
 	var col: Collection = world_collection()
 	return Skills.choice_numbered(p.class_id(), col.chosen_at(Config.CLASSES.find(p.class_id()))) if col != null else &""
 
 
-## Player `p`'s slot 3 where the choice skills play (choice_plays: alone, with --test-choice): the skill his class has chosen in this world
-## (kept_choice), or with none chosen the first choice skill of his class, in his slot only (the flag by itself writes nothing a save keeps).
-## Elsewhere his slot is left as it is (a run without the flag: empty, and the world's cell as the file had it; a session: Skills.slot_skill).
+## Player `p`'s slot 3, alone, where a choice skill is open to him: the skill his class has chosen in this world (kept_choice), or with none chosen, or one
+## that is not open yet (chosen with --test-choice), the first of his class, in his slot only. Elsewhere his slot is left as it is (nothing open:
+## empty, and the world's cell as the file had it; a session: Skills.slot_skill).
 func _fill_choice(p: Player) -> void:
-	if _in_session() or not choice_on:
+	if _in_session() or not choice_on and p.skills.door <= 0:
 		return
 	var kept: StringName = kept_choice(p)
+	if Skills.shut(p, kept):
+		p.skills.choice = &""
+		kept = &""
 	if not kept.is_empty() or not Skills.choices(p.class_id()).has(p.skills.choice):
 		p.skills.choice = Skills.choice_of(p.class_id(), Skills.num_i(kept, "number"))
 
@@ -5741,6 +5773,7 @@ func _go_offline_combat() -> void:
 	# M9a: and the skill kit. M9c: the meter and the cooldowns go on from the host's last skills message (offline from now on).
 	player.skills_clock_external = false
 	choice_on = net.choice_on
+	_was_room = true
 	_fill_choice(player)
 	player.party_provider = _local_party  # audit 1211 #50: the session's reads NetMember.map_id, which nothing moves offline
 	_connect_skills(player)
@@ -8594,6 +8627,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		hud.note(NamesKo.THIEF_START, Config.NOTE_GOAL_MS)
 	if options.test_choice:
 		choice_on = true
+		player.skills.door = -1
 		_fill_choice(player)
 	if options.test_resource >= 0:
 		player.skills.resource = clampi(options.test_resource, 0, Skills.resource_cap(player.class_id()))  # M9b
