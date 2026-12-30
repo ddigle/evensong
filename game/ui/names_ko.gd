@@ -2167,10 +2167,18 @@ const HAMMER_NOW: String = "한 번 더!"
 const HAMMER_MENDED: String = "놓쳐도 다 고쳐졌습니다."
 const HAMMER_MADE: String = "놓쳐도 다 만들어졌습니다."
 ## On a new piece's card before it: one row, for a piece of gear leaves room for no more. How much it gives the note says.
-const HAMMER_AFTER_MADE: String = "빛나는 줄을 또 누르면 덜 닳음"  # with what it gives: "once more!" alone was read as the press that makes it; and with what shines
+## With what it gives, and to what: "once more!" alone was read as the press that makes it, "덜 닳음" left them to guess what wears less.
+const HAMMER_AFTER_MADE: String = "빛나면 또 눌러 {it} 덜 닳게"
 const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
 }
+
+
+## Of new piece `id`, by its short name where that leaves it one row of a card `wide` px wide.
+static func hammer_after(id: StringName, wide: int) -> String:
+	var it: String = "모자" if Gear.part_of(id) == Gear.PART_HAT else "갑옷" if Gear.is_armor(id) else item(Gear.base(id))
+	var text: String = HAMMER_AFTER_MADE.format({"it": josa(it, "을", "를")})
+	return text if UiText.width(text) <= wide else HAMMER_AFTER_MADE.format({"it": "새것을"})
 
 
 ## On the repair's card before it: what the blow is for and when. While the metal brightens there is no time to read it (HAMMER_FROM_TICKS).

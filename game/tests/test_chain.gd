@@ -201,7 +201,11 @@ func _check_cards() -> void:
 		var one: Dictionary[StringName, int] = {id: 199}
 		check_eq(NamesKo.chain_left(one, wide), "쓰고 남는 %s 199" % NamesKo.item(id), "of one")
 		check(UiText.width(NamesKo.chain_left(one, wide)) <= wide, "%s: on one row" % id)
-	check(UiText.width(NamesKo.HAMMER_AFTER_MADE) <= wide, "the blow's word: on one row")
+	for r: Crafting.Recipe in Crafting.recipes():
+		if Hammer.heats(r):
+			check(UiText.width(NamesKo.hammer_after(r.output, wide)) <= wide, "%s: the blow's word on one row" % r.id)
+	check_eq([&"sword_t2", &"armor_rare", &"hat_t1", &"pickaxe_t1"].map(func(id: StringName) -> String: return NamesKo.hammer_after(id, wide)),
+		["빛나면 또 눌러 검을 덜 닳게", "빛나면 또 눌러 갑옷을 덜 닳게", "빛나면 또 눌러 모자를 덜 닳게", "빛나면 또 눌러 새것을 덜 닳게"], "of what it is")
 	var sword: Crafting.Recipe = Crafting.recipe(SWORD)
 	var panel: CraftingPanel = CraftingPanel.new()
 	panel.class_id = "paladin"

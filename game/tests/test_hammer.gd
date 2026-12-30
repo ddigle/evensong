@@ -258,7 +258,7 @@ func _check_new(main: Main, at: Crafting.StationAt) -> void:
 			inv.add(i.item, 3 * i.count, i.grade)
 		main.open_crafting(at)
 		panel.selected = panel.recipes.find(r)
-		if panel.card(main.player).says(NamesKo.HAMMER_AFTER_MADE):
+		if panel.card(main.player).says(NamesKo.hammer_after(r.output, InfoCard.row_width())):
 			told.append(r.id)
 		inv.add(r.output, 1)
 		var older: ItemStack = inv.slots[inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == r.output)]
