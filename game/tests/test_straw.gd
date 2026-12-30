@@ -1,0 +1,317 @@
+extends "res://tests/base_test.gd"
+## Trying a weapon on the farmer's scarecrow (combat/straw.gd, docs/design/gear.md "시험 베기").
+
+const C := preload("res://tests/test_combat.gd")
+const KINDS: Array[StringName] = [&"sword_t2", &"pickaxe_t1", &"sickle_t1", &"bow_t1", &"holy_light_t1"]
+
+
+func run() -> Array[String]:
+	_check_places()
+	_check_worth()
+	_check_work()
+	_check_guest()
+	_check_flown_by()
+	_check_anew()
+	await _check_game()
+	return failures
+
+
+func _village(kind: int) -> WorldData:
+	var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, kind)
+	d.progress = WorldProgress.new()
+	d.progress.tales[&"farmer"] = VillageTales.ENDS  # his new one stands: with the river village's art and without
+	return d
+
+
+## Each village's that has one: from some place to stand every weapon used by hand reaches it.
+func _check_places() -> void:
+	for kind: int in [Village.Kind.RIVER, Village.Kind.OAK, Village.Kind.NEAR] as Array[int]:
+		var d: WorldData = _village(kind)
+		var at: Vector2 = Straw.foot(d)
+		var near: float = INF
+		for y: int in range(-48, 49, 2):
+			for x: int in range(-48, 49, 2):
+				if Movement.can_stand(d, at + Vector2(x, y)):
+					near = minf(near, Vector2(x, y).length())
+		check(at != Vector2.INF and near <= Combat.attack_for(&"sickle").reach + Straw.GIRTH_PX, "village %d: the shortest weapon reaches it (%.0f px)" % [kind, near])
+	check_eq(Straw.foot(_village(Village.Kind.FRONT)), Vector2.INF, "the old front village has none")
+	var bare: WorldData = _village(Village.Kind.RIVER)
+	bare.progress.tales.clear()
+	check_eq(Straw.foot(bare) != Vector2.INF, Town3D.is_drawn(Village.Kind.RIVER), "the river village's old one: only in a build that shows it")
+	var below: WorldData = C.open_world(Vector2i(40, 20))
+	below.map_id = Config.MAP_DUNGEON
+	check_eq([Straw.foot(below), Straw.foot(null)], [Vector2.INF, Vector2.INF], "nor has a dungeon")
+
+
+func _holds(class_id: String, piece: ItemStack) -> Player:
+	var p: Player = Player.new()
+	p.local_input = false
+	p.gear_on = true
+	p.setup(C.open_world(Vector2i(40, 20)), class_id, Vector2(160, 160))
+	p.inventory.slots[p.inventory.selected] = piece
+	add_node(p)
+	return p
+
+
+## The number is the weapon's own.
+func _check_worth() -> void:
+	var broken: ItemStack = ItemStack.new(&"sword_t2", 1, 0)
+	broken.durability = 0
+	var plain: int = Combat.attack_for(&"sword").damage
+	for row: Array in [[&"sword", null, plain], [&"sword_t1", null, plain * Config.GEAR_DAMAGE_PCT[&"sword_t1"] / 100], [&"sword_t2", null, plain * Config.GEAR_DAMAGE_PCT[&"sword_t2"] / 100],
+			[&"sword_t2_fire", null, plain * Config.GEAR_DAMAGE_PCT[&"sword_t2"] / 100], [&"sword_t2", broken, plain], [&"torch", null, 0], [&"axe", null, 0]] as Array[Array]:
+		var id: StringName = row[0]
+		var piece: ItemStack = row[1]
+		var p: Player = _holds("paladin", piece if piece != null else ItemStack.new(id, 1, 0))
+		var own: int = row[2]
+		check_eq(Straw.worth(p, id), own, "%s%s: its own damage, no element's" % [id, " broken" if piece != null else ""])
+		if id == &"sword_t1":
+			p.skills.zeal_ticks = 600
+			p.skills.zeal_pct = 20
+			check_eq(Straw.worth(p, id), Prayer.zeal_damage(own, p), "a prayer's zeal is on every foe, so here")
+			check(Straw.worth(p, id) > own, "(it is more)")
+
+
+## The sickle on a crop and the pickaxe at a wall do their own work.
+func _check_work() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var c: Vector2i = Vector2i(11, 10)
+	for row: Array in [[&"sickle_t1", WorldData.Layer.VEGETATION, Farming.Field.new(Farming.KIND_HEALING, Farming.RIPE_STAGE).value(), "a crop"],
+			[&"pickaxe_t1", WorldData.Layer.WALL, Walls.pack(Walls.KIND_ROCK, 0), "a wall"]] as Array[Array]:
+		var id: StringName = row[0]
+		var layer: int = row[1]
+		var there: int = row[2]
+		var p: Player = _holds("paladin", ItemStack.new(id, 1, 0))
+		p.action_item = id
+		p.action_cell = c
+		p.action_aim = Combat.aim_code(Vector2.RIGHT)
+		var at: Vector2 = p.sim_position + Vector2(24, 0)
+		check(Straw.reaches(d, p, at), "%s reaches it" % id)
+		d.set_value(layer, c, there)
+		check(not Straw.reaches(d, p, at), "%s at %s: its work" % [id, row[3]])
+		d.set_value(layer, c, 0)
+		p.action_item = Skills.PIERCING_ARROW  # a skill's action goes under the skill's own name
+		check(not Straw.reaches(d, p, at) and not Straw._lets_go_at_it(d, p, at), "a skill of his: nothing")
+
+
+## A guest's machine knows which of the shots is his own.
+func _check_guest() -> void:
+	var nc: NetCombat = NetCombat.new()
+	nc.reset(Config.MAP_SURFACE, C.open_world(Vector2i(40, 20)))
+	nc.local_slot = 1
+	nc.bodies = {1: 11, 2: 22}
+	for slot: int in [1, 2]:
+		var t: NetCombat.ShotTrack = NetCombat.ShotTrack.new()
+		t.id = slot
+		t.owner = slot
+		t.item = &"bow"
+		t.tick = 100
+		t.origin = Vector2(160, 100 + 20 * slot)
+		t.speed = 240.0
+		t.life = 60
+		nc.shots[slot] = t
+	nc.sample(104.0, 0.0)
+	var whose: PackedStringArray = []
+	for s: Arena.Shot in nc.arena.shots:
+		whose.append("%d of %d" % [s.id, s.owner_id])
+	check_eq(",".join(whose), "1 of 11,2 of 22", "each with its owner")
+	# And told on his machine: one that flies by (the oak village), one the wheat stops (the river village), looked at every tick or every third.
+	var feel: Feel = add_node(Feel.new()) as Feel
+	for kind: int in [Village.Kind.OAK, Village.Kind.RIVER] as Array[int]:
+		for every: int in [1, 3] as Array[int]:
+			for owner: int in [1, 2] as Array[int]:
+				var d: WorldData = _village(kind)
+				var at: Vector2 = Straw.foot(d)
+				var p: Player = Player.new()
+				p.local_input = false
+				p.setup(d, "archer", at + Vector2(0, -80))
+				p.inventory.slots[p.inventory.selected] = ItemStack.new(&"bow_t1", 1, 0)
+				add_node(p)
+				nc = NetCombat.new()
+				nc.reset(Config.MAP_SURFACE, d)
+				nc.local_slot = 1
+				nc.bodies = {1: p.get_instance_id(), 2: 22}
+				var a: Combat.Attack = Combat.attack_for(&"bow_t1")
+				var t: NetCombat.ShotTrack = NetCombat.ShotTrack.new()
+				t.id = 3
+				t.owner = owner
+				t.item = &"bow_t1"
+				t.tick = 100
+				t.origin = Combat.body_point(at + Vector2(0, -70))
+				t.dir = Vector2.DOWN
+				t.speed = a.speed
+				t.life = a.life_ticks()
+				nc.shots[3] = t
+				if kind == Village.Kind.RIVER:
+					var steps: int = 1
+					while steps < t.life and not Straw._walled(d, t.raw(steps), t.dir):
+						steps += 1
+					t.ended(100 + steps, t.raw(steps), "wall")
+				var straw: Straw = Straw.new()
+				feel.played.clear()
+				for now: int in range(100, 160, every):
+					nc.sample(now, 0.0)
+					feel._frame = -1
+					straw.look(nc.arena, p)
+				check_eq(feel.played.get(&"straw", 0), 1 if owner == 1 else 0, "village %d, a look every %d ticks, the arrow of %d" % [kind, every, owner])
+				p.get_parent().remove_child(p)
+				p.free()
+	feel.get_parent().remove_child(feel)
+	feel.free()
+
+
+## Where nothing shuts its place (the oak village) a shot flies by it: told as it does, once, his own and basic ones alone.
+func _check_flown_by() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var d: WorldData = _village(Village.Kind.OAK)
+	var at: Vector2 = Straw.foot(d)
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(d, "archer", at + Vector2(0, 60))
+	p.inventory.slots[p.inventory.selected] = ItemStack.new(&"bow_t1", 1, 0)
+	add_node(p)
+	var a: Arena = Arena.new()
+	a.setup(d, 5)
+	var straw: Straw = Straw.new()
+	for row: Array in [[&"bow_t1", p.get_instance_id(), 1, "his arrow"], [&"bow_t1", 77, 0, "another's"], [Skills.PIERCING_ARROW, p.get_instance_id(), 0, "a skill's"]] as Array[Array]:
+		feel.played.clear()
+		for i: int in 20:
+			var s: Arena.Shot = Arena.Shot.new()  # a new object every frame, as a guest has them
+			s.id = 5
+			s.item = row[0]
+			s.owner_id = row[1]
+			s.dir = Vector2.UP
+			s.origin = at + Vector2(0, 50)
+			s.pos = s.origin + s.dir * 5.0 * i
+			a.shots.assign([s])
+			feel._frame = -1
+			straw.look(a, p)
+		a.shots.clear()
+		straw.look(a, p)
+		check_eq(feel.played.get(&"straw", 0), row[2], "%s, over it and away" % row[3])
+	# In the river village's wheat it ends right before it: told when it is gone; one let go there was told as it was let go (_lets_go_at_it).
+	var river: WorldData = _village(Village.Kind.RIVER)
+	var shut: Arena = Arena.new()
+	shut.setup(river, 5)
+	at = Straw.foot(river)
+	for from: int in [70, 30] as Array[int]:
+		feel.played.clear()
+		for i: int in 2:
+			var s: Arena.Shot = Arena.Shot.new()
+			s.id = 6
+			s.item = &"bow_t1"
+			s.owner_id = p.get_instance_id()
+			s.dir = Vector2.DOWN
+			s.origin = Combat.body_point(at + Vector2(0, -from))
+			s.pos = Combat.body_point(at + Vector2(0, -30))
+			shut.shots.assign([s])
+			feel._frame = -1
+			straw.look(shut, p)
+		check_eq(feel.played.get(&"straw", 0), 0, "let go %d px north, still flying: nothing yet" % from)
+		shut.shots.clear()
+		straw.look(shut, p)
+		check_eq(feel.played.get(&"straw", 0), 1 if from == 70 else 0, "let go %d px north of it and gone" % from)
+	for n: Node in [p, feel]:
+		n.get_parent().remove_child(n)
+		n.free()
+
+
+## A view set up anew remembers none of the shots of the arena before: its shots count from the start again.
+func _check_anew() -> void:
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var view: CombatView = CombatView.new()
+	root.add_child(view)
+	var a: Arena = Arena.new()
+	a.setup(C.open_world(Vector2i(40, 20)), 5)
+	view.setup(a, root)
+	var was: Straw = view.straw
+	view.setup(a, root)
+	check(view.straw != was, "a new one with the view")
+	view.clear()
+	root.get_parent().remove_child(root)
+	root.free()
+
+
+## The game itself, in a new map's village: he stands north of the wheat and uses what he holds.
+func _check_game() -> void:
+	var was: int = Village.new_kind
+	Village.new_kind = Village.Kind.RIVER
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--test-no-spawns", "--test-no-creatures"]))
+	add_node(main)
+	await await_frames(2)
+	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-no-spawns", "--test-no-creatures", "--time=9000"])))
+	await await_frames(3)
+	var p: Player = main.player
+	main.world.data.progress.tales[&"farmer"] = VillageTales.ENDS
+	var at: Vector2 = Straw.foot(main.world.data)
+	var north: Vector2 = at + Vector2(0, -30)
+	if check(at != Vector2.INF and Movement.can_stand(main.world.data, north), "he can stand north of it"):
+		await _check_uses(main, at, north)
+	main.get_parent().remove_child(main)
+	main.free()
+	Village.new_kind = was
+
+
+func _check_uses(main: Main, at: Vector2, north: Vector2) -> void:
+	var p: Player = main.player
+	for id: StringName in KINDS:
+		await _use(main, id, north, Vector2(0, 24))
+		check_eq(_numbers(), [str(Straw.worth(p, id))], "%s: one number, its own damage" % id)
+		check_eq([Feel._live.played.get(&"straw", 0), Feel._live.played.get(&"foe_hit", 0)], [1, 0], "%s: told once, and no foe was struck" % id)
+	await _use(main, &"sword_t2", north, Vector2(0, -24))
+	check_eq(_numbers(), [], "his back to it: nothing")
+	await _use(main, &"sword_t2", north + Vector2(0, -16), Vector2(0, 24))
+	check_eq(_numbers(), [], "a tile farther off: nothing")
+	for id: StringName in [&"bow_t1", &"holy_light_t1"] as Array[StringName]:
+		for tiles: int in [1, 2] as Array[int]:  # three off there is a fence
+			await _use(main, id, north + Vector2(0, -Config.TILE * tiles), Vector2(0, 60))
+			check_eq(_numbers(), [str(Straw.worth(p, id))], "%s from %d tiles farther: the wheat stops it right before the scarecrow: told once" % [id, tiles])
+	var south: Vector2 = at
+	while not Movement.can_stand(main.world.data, south):
+		south.y += 4.0
+	await _use(main, &"bow_t1", south + Vector2(0, 8), Vector2(0, -24))
+	check_eq(_numbers(), [], "an arrow from the south ends in the wheat, far from it")
+	var a: Arena = main.arenas[Config.MAP_SURFACE]
+	var foe: HereticSim = HereticSim.new()
+	foe.id = 901
+	for id: StringName in [&"sword_t2", &"bow_t1"] as Array[StringName]:
+		for tiles: int in [Straw.FOES_TILES - 1, Straw.FOES_TILES + 3] as Array[int]:
+			await _use(main, id, north, Vector2(0, 24), func() -> void:  # held there: it would come, or go from the light
+				foe.hp = 1000
+				foe.pos = north + Vector2(-Config.TILE * tiles, 0)
+				if not a.heretics.has(foe):
+					a.heretics.append(foe))
+			check_eq(_numbers().size(), 0 if tiles < Straw.FOES_TILES else 1, "%s: a living foe %d tiles off" % [id, tiles])
+	a.heretics.erase(foe)
+
+
+## He uses `id` once from `feet` toward `way`, and what he let go is gone after it.
+func _use(main: Main, id: StringName, feet: Vector2, way: Vector2, each: Callable = func() -> void: pass) -> void:
+	var p: Player = main.player
+	p.inventory.slots[p.inventory.selected] = ItemStack.new(id, 1, 0)
+	p.inventory.changed.emit()
+	p.teleport(feet)
+	p.test_aim = way
+	main.camera.follow()
+	for i: int in 40:
+		await tree.physics_frame
+	for n: Node in Feel._live.get_children():
+		n.free()
+	Feel._live.played.clear()
+	Input.action_press(&"use_item")
+	for i: int in 4:
+		each.call()
+		await tree.physics_frame
+	Input.action_release(&"use_item")
+	for i: int in 70:  # the bow lets go late
+		each.call()
+		await tree.physics_frame
+		if not _numbers().is_empty():
+			for k: int in 8:  # told once, however long the landing is a fresh one
+				await tree.physics_frame
+			break
+
+
+func _numbers() -> Array:
+	return Feel._live.get_children().filter(func(n: Node) -> bool: return n is Feel.Number).map(func(n: Node) -> String: return (n as Feel.Number).text)

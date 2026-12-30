@@ -1215,6 +1215,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		s.origin = tr.origin  # 2-3: its frames step with the way flown (ShotArt.shot)
 		s.pos = p
 		s.item = tr.item
+		s.owner_id = bodies.get(tr.owner, 0)  # whose it is, for his own picture (Straw)
 		s.pierce = tr.pierce  # M9c
 		s.stopped_by = tr.why
 		tr.drawn = s
