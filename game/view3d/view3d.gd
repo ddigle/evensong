@@ -17,6 +17,7 @@ extends Node3D
 const LOOK_UP_PX: float = 8.0
 const LAMP_UP_PX: float = 14.0
 const LAMP_GAIN: float = 2.6
+const LAMP_COLOUR: Color = Color(1.0, 0.72, 0.4)
 const ZONE_GAIN: float = 0.62
 const POND_RIM: float = 2.0
 ## The water's height (units).
@@ -1597,7 +1598,7 @@ func _dies(l: OmniLight3D) -> bool:
 func _lamp(from: PointLight2D, at: Vector3) -> void:
 	var id: int = from.get_instance_id()
 	if not _lamps.has(id):
-		_lamps[id] = _omni(1.0, Color(1.0, 0.72, 0.4))
+		_lamps[id] = _omni(1.0, LAMP_COLOUR)
 		_lamps[id].visible = false
 	var l: OmniLight3D = _lamps[id]
 	if not is_on(from):
@@ -1605,8 +1606,7 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 		return
 	l.visible = true
 	l.remove_meta(&"most")
-	if cave != null or from.has_meta(HearthLight.OWN_COLOUR):
-		l.light_color = from.color
+	l.light_color = LAMP_COLOUR.lerp(from.color, 1.0 if cave != null else HearthLight.own_share(from))
 	l.position = at
 	l.omni_range = from.texture.get_width() * from.texture_scale / 2.0 * Ground3D.PX * 1.4
 	l.light_energy = from.energy * (CAVE_LAMP_GAIN if cave != null else LAMP_GAIN) * minf(_hour * 2.0, 1.0)

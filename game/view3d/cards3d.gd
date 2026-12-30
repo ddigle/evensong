@@ -445,6 +445,12 @@ func _show_body(c: Card) -> void:
 			c.body.position = deep.body_at(key, Vector2i((c.node.position / Config.TILE).floor()))
 	var m: Color = c.of.modulate * c.node.modulate  # a hit's flash is on the one (pillars) or the other (shrines)
 	c.body.set_instance_shader_parameter(&"tint", Vector3(m.r, m.g, m.b))
+	if c.node.has_meta(CrystalLight.GLASS):
+		var item: StringName = c.node.get_meta(CrystalLight.GLASS)
+		var g: Color = CrystalLight.hue(item).srgb_to_linear()
+		var hot: Color = CrystalLight.core(item).srgb_to_linear()
+		c.body.set_instance_shader_parameter(&"glass", Vector3(g.r, g.g, g.b))
+		c.body.set_instance_shader_parameter(&"core", Vector3(hot.r, hot.g, hot.b))
 
 
 ## What turns on body `key` of `c` (WHEELS; none on most).
