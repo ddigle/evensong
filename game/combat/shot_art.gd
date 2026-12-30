@@ -46,9 +46,9 @@ static func cell(name: String, side: int, column: int, row: int) -> AtlasTexture
 	return _cells[key]
 
 
-## A direction's column.
+## The column of who flies along `dir`: as the picture shows the way.
 static func column_of(dir: Vector2) -> int:
-	return posmod(roundi(dir.angle() / TAU * DIRS), DIRS)
+	return posmod(roundi(Ground3D.lies_at(dir) / TAU * DIRS), DIRS)
 
 
 ## Which sheet shot `s` is drawn from.

@@ -74,6 +74,67 @@ func _check_first_keys() -> void:
 	check(keys.over() and keys.lines().is_empty(), "all three done: nothing more to say")
 
 
+## How the hotbar is turned: from the second thing in it, beside it and clear of the armour slot, till he has done it a few times.
+func _check_turn_hint(main: Main) -> void:
+	var h: Hud = main.hud
+	var inv: Inventory = main.player.inventory
+	var held: Array[ItemStack] = inv.slots.duplicate()
+	var was: int = inv.selected
+	var drawn: int = h.rev
+	h.turn_hint = TurnHint.new()
+	check(h.rev > drawn, "told: drawn anew")
+	inv.clear()
+	check(not h.turn_hint_rect().has_area(), "nothing to pick: not told")
+	Main.give_start_weapon(main.player)
+	check(not h.turn_hint_rect().has_area(), "nor with the weapon alone")
+	inv.slots[0] = ItemStack.new(&"log", 1, ItemDB.Grade.NONE)
+	var at: Rect2i = h.turn_hint_rect()
+	var bar: Rect2i = Rect2i(Hud.slot_origin(0, inv.hotbar_size, h.view_size()), Vector2i(Hud.SLOT, Hud.SLOT))
+	check(at.has_area() and at.end.x < bar.position.x and at.position.y >= bar.position.y and at.end.y <= bar.end.y, "two: left of the first slot, no higher (%s, %s)" % [at, bar])
+	check_eq(TurnHint.picture(), TurnHint.MOUSE, "the wheel turns it: the mouse is drawn")
+	Pad.on = true
+	check_eq(TurnHint.picture(), TurnHint.CROSS, "a controller: its cross")
+	var binds: Dictionary[StringName, String] = Pad.binds.duplicate()
+	Pad.binds[TurnHint.NEXT] = "b:12"
+	var pad_at: Rect2i = h.turn_hint_rect()
+	check(TurnHint.picture().is_empty() and TurnHint.keys() == PackedStringArray([Pad.label_of(TurnHint.PREV), Pad.label_of(TurnHint.NEXT)]), "turned by others: they are named")
+	check(pad_at.position.x > 0 and pad_at.end.x < bar.position.x, "and they fit there (%s)" % pad_at)
+	Pad.binds = binds
+	Pad.on = false
+	var up: Array[InputEvent] = InputMap.action_get_events(TurnHint.PREV)
+	InputMap.action_erase_events(TurnHint.PREV)
+	check(TurnHint.picture().is_empty(), "the wheel's one way does something else: the keys are named")
+	for e: InputEvent in up:
+		InputMap.action_add_event(TurnHint.PREV, e)
+	var plate: ItemStack = inv.armor
+	inv.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.COMMON)
+	check(h.turn_hint_rect().end.x < Hud.armor_slot_origin(inv.hotbar_size, h.view_size()).x, "left of the armour slot too, while it shows")
+	inv.armor = plate
+	h.set_open(true)
+	check(not h.turn_hint_rect().has_area(), "not beside the open bag, where the armour slot is")
+	for i: int in TurnHint.TURNS:
+		main.select_hotbar(1)
+	check(h.turn_hint != null, "turned unseen: not counted")
+	h.set_open(false)
+	h.collection.visible = true
+	check(h.collection.is_open() and not h.turn_hint_rect().has_area(), "nor under the collection window")
+	h.collection.visible = false
+	main.toggle_hand()
+	check(h.crafting.is_open() and not h.turn_hint_rect().has_area(), "nor beside the crafting window, whose list the wheel scrolls")
+	main.toggle_hand()
+	main.player.vitals.life = Vitals.Life.DOWN
+	check(not h.turn_hint_rect().has_area(), "nor while he is down")
+	main.player.vitals.life = Vitals.Life.ALIVE
+	for i: int in TurnHint.TURNS:
+		check(h.turn_hint_rect().has_area(), "still told before turn %d" % (i + 1))
+		main.select_hotbar(1)
+	check(h.turn_hint == null and not h.turn_hint_rect().has_area(), "turned %d times: known" % TurnHint.TURNS)
+	main.select_hotbar(-1)
+	inv.slots.assign(held)
+	inv.select(was)
+	inv.changed.emit()
+
+
 ## start-1: the steps from the bag, the counts the recipes'.
 func _check_next_step() -> void:
 	var craft: String = GameSettings.action_label(&"craft_hand")
@@ -857,6 +918,7 @@ func _check_main() -> void:
 	check_eq(p.inventory.selected, Config.START_WEAPON_SLOT, "offline: the new player holds its weapon")
 	await _check_next_step_line(main)
 	_check_recipe_note(main)
+	_check_turn_hint(main)
 	_check_down_words(main)
 	_check_death_words(main)
 	_check_evening(main)
