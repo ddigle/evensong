@@ -298,9 +298,16 @@ func _check_main() -> void:
 	main.net.role = NetSession.Role.CLIENT
 	main._mark_the_day()
 	check(main.visit.mark != null and main.visit.mark.cell == spot.cell and main.visit.mark.day == p.day, "a guest, who has no dungeon of his own: told of the same one")
+	for id: StringName in VillagerTalk.IDS:
+		main.visit._told[id] = p.day
 	main._on_told(NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(p.day), Config.MAP_DUNGEON)
 	main._mark_the_day()
-	check(main.visit.mark == null and not main.hud._note_texts.has(NamesKo.DAY_MARK_FELL), "until the host says it is no more: not sent there, without a word")
+	check(main.visit.mark == null and not main.hud._note_texts.has(NamesKo.DAY_MARK_FELL), "until the host says it is no more: not sent there, without a word though he was asked")
+	main._day_mark_of = -1  # as in a Main just made: the host's note comes right after its world, before the first look
+	main._on_told(NetProtocol.Note.DAY_MARK_FELL, Walls.NO_CELL, DayMark.day_byte(p.day), Config.MAP_DUNGEON)
+	main._mark_the_day()
+	check(main._day_mark_gone == DayMark.day_byte(p.day) and main._day_mark != null and main.visit.mark == null, "nor who comes after it fell and is told before anything else")
+	main.visit._told.clear()
 	d.world_seed = s + 1
 	main._mark_the_day()
 	check(main._day_mark == null or main._day_mark != spot and main._day_mark_gone == -1, "another host's world: worked out anew")
@@ -324,7 +331,13 @@ func _check_main() -> void:
 	main._mark_the_day()
 	check(main.visit.mark == null, "left alone without the dungeon: nobody is sent there")
 	main.arenas[Config.MAP_DUNGEON] = under
+	main._day_mark_gone = DayMark.day_byte(p.day)
 	main._mark_the_day()
+	check(main.visit.mark == null and p.marked(WorldProgress.MARK_ELITE), "alone with it on the day it fell in the session: none stands up again")
+	p.marks = 0
+	main._day_mark_gone = DayMark.day_byte(p.day - 1)
+	main._mark_the_day()
+	check(main.visit.mark != null and not p.marked(WorldProgress.MARK_ELITE), "that was yesterday: today's is to come")
 	spot = main.visit.mark
 	main.travel(Config.MAP_DUNGEON)
 	main._physics_process(1.0 / 60.0)
@@ -333,11 +346,16 @@ func _check_main() -> void:
 	check(a.mark != null and a.mark.spot == spot and main.arenas[Config.MAP_SURFACE].mark == null, "and the first dungeon has it")
 	check(DungeonSet.under(main.world.data).sizes[Config.MAP_DUNGEON] == a.data.size and s == a.data.world_seed, "worked out for the dungeon there is")
 	a.mark._stand(a, [] as Array[Player])
+	for id: StringName in VillagerTalk.IDS:
+		main.visit._told[id] = p.day
 	a.hit_heretic(a.mark.foe, 100000)
 	main._physics_process(1.0 / 60.0)
 	main._mark_the_day()
+	check(not main.hud._note_texts.has(NamesKo.DAY_MARK_FELL) and a.mark.take_fallen() == Walls.NO_CELL, "alone he needs no word that it fell, and none is left for later")
+	main.visit._told.clear()
 	check(main.visit.mark == null and a.mark.gone() and main._day_mark == spot, "fallen: nobody is sent there any more")
-	check(not main.hud._note_texts.has(NamesKo.DAY_MARK_FELL), "who was told of none hears nothing of it")
+	main._on_told(NetProtocol.Note.DAY_MARK_FELL, Vector2i(3, 3), DayMark.day_byte(p.day), Config.MAP_DUNGEON)
+	check(not main.hud._note_texts.has(NamesKo.DAY_MARK_FELL), "in a session who was told of none hears nothing of it")
 	for id: StringName in VillagerTalk.IDS:
 		main.visit._told[id] = p.day
 	main._on_told(NetProtocol.Note.DAY_MARK_FELL, Vector2i(3, 3), DayMark.day_byte(p.day), Config.MAP_DUNGEON)

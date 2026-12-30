@@ -11,10 +11,12 @@ func run() -> Array[String]:
 	var r: Rig = _rig("paladin", true)
 	await await_frames(1)
 	var a: Arena = r.host.arenas[Config.MAP_DUNGEON]
+	_check_unasked(r, a)
 	NewWorldsTest.put(r.surface.data, Village.raise_edits(r.surface.data, 1))  # the smith and the innkeeper live there
 	if check(a.mark != null and VillagerTalk.lives(r.surface.data, &"smith"), "the host's first dungeon has it, and a village asks"):
 		_check_stands(r, a)
 		_check_falls(r, a)
+		_check_dawn(r, a)
 		_check_opened(r, a)
 	_free_rig(r)
 	return failures
@@ -35,8 +37,39 @@ func _next_asked(r: Rig) -> WorldProgress:
 	return p
 
 
+## A day on which somebody would ask for a crystal, whose house does not stand yet.
+func _check_unasked(r: Rig, a: Arena) -> void:
+	var p: WorldProgress = r.host.world_progress()
+	var began: int = p.day
+	var s: int = r.surface.data.world_seed
+	while VillagerTalk.crystals_asked(s, p.day) == VillagerTalk.crystals_asked(s, p.day - 1):
+		p.day += 1
+	a.elite_rest = 0
+	_tick(r, 2 * Config.NET_TICK_RATE)
+	check(a.mark.spot == null and a.mark.foe == null, "nobody lives there who asks for one: none stands")
+	p.day = began
+
+
+## It falls, and the day breaks before anybody is told: the word is of the day it stood on, and the new day's is to be found.
+func _check_dawn(r: Rig, a: Arena) -> void:
+	if not check(a.mark.foe != null, "setup: one stands"):
+		return
+	_told[453].clear()
+	var stood: int = a.mark.foe_day
+	a.hit_heretic(a.mark.foe, 100000)
+	_next_asked(r)
+	_tick(r, 8)
+	var days: Array = _told[453].map(func(word: Array) -> int: return word[2])
+	check(r.host.world_progress().day != stood and days == [DayMark.day_byte(stood)], "fallen at dawn: told of yesterday's (%s)" % [_told[453]])
+	a.elite_rest = 0
+	_tick(r, 2 * Config.NET_TICK_RATE)
+	check(a.mark.foe != null, "and today's stands")
+
+
 func _check_stands(r: Rig, a: Arena) -> void:
+	QuietRooms._known.clear()
 	_listen(_join(r, 451, "archer"))
+	check(not QuietRooms._known.is_empty(), "a guest has the places worked out as he comes in, not at the first look")
 	var below: Client = _join(r, 452, "cleric")
 	_listen(below)
 	r.host.move_to_map(hm(r, below), Config.MAP_DUNGEON)

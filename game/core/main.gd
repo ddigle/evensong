@@ -2656,10 +2656,9 @@ func _mark_the_day() -> void:
 	var under: Dictionary[int, Arena] = net.host.arenas if net.host != null else arenas
 	var a: Arena = under.get(Config.MAP_DUNGEON, null)
 	var here: DayMark = a.mark if a != null and net.role != NetSession.Role.CLIENT else null
-	if _day_mark_of != world.data.world_seed:
-		_day_mark_of = world.data.world_seed
-		_day_mark = null
-		_day_mark_gone = -1
+	_know_mark_world()
+	if net.role == NetSession.Role.OFFLINE and here != null and _day_mark_gone == DayMark.day_byte(p.day):
+		p.mark(WorldProgress.MARK_ELITE)  # a guest who plays on alone: it fell in the session, and no other stands up today
 	if net.role != NetSession.Role.HOST:
 		if here == null and not _in_session():
 			_day_mark = null
@@ -2667,15 +2666,22 @@ func _mark_the_day() -> void:
 			_day_mark = DayMark.asked(world.data, p)
 		if here != null:
 			here.give(a, _day_mark, p)
-			var fell: Vector2i = here.take_fallen()
-			if fell != Walls.NO_CELL:
-				_on_told(NetProtocol.Note.DAY_MARK_FELL, fell, DayMark.day_byte(here.foe_day), Config.MAP_DUNGEON)
+			here.take_fallen()  # alone nobody has to be told: he did it himself
 	if visit == null:
 		return
 	if net.role == NetSession.Role.CLIENT:
 		visit.mark = _day_mark if _day_mark_gone != DayMark.day_byte(p.day) else null
 	else:
 		visit.mark = here.spot if here != null and here.to_be_found() else null
+
+
+## What is known of it is of the world there is now: the host's note on it can come before its day was ever worked out here.
+func _know_mark_world() -> void:
+	if _day_mark_of == world.data.world_seed:
+		return
+	_day_mark_of = world.data.world_seed
+	_day_mark = null
+	_day_mark_gone = -1
 
 
 ## IMPL: how often that is looked at.
@@ -3938,6 +3944,7 @@ func _note_procession() -> void:
 ## (Arena.told), the host's in a session (NetSession.told).
 func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 	if note == NetProtocol.Note.DAY_MARK_FELL:
+		_know_mark_world()
 		_day_mark_gone = n
 		if cell == Walls.NO_CELL or visit == null or not visit.told_crystal(world_progress()):
 			return
