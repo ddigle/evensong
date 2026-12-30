@@ -337,6 +337,7 @@ var _collection_told: Collection = Collection.new()
 ## M12c: the progress revision last sent in the world message, the boss kills whose relics went out (2-4c: by map), upgrades done, boss
 ## log lines.
 var _progress_sent: int = -1
+var _lamps_sent: int = 0  # the evening of lamps (LampEvening.word), as the world message said it last
 var _set_out_sent: int = 0  # when tonight's pilgrim set out, as the world message said it last
 var _boss_kills_seen: Dictionary[int, int] = {}
 var upgrades: int = 0
@@ -362,6 +363,8 @@ var _calls_sent: int = 0
 var spread: CorruptionSpread = null
 ## The night's falling star: this machine puts down what it leaves.
 var star: FallingStar = FallingStar.new()
+## And on the night many fall, all of them (Main shows its own player the same).
+var shower: StarShower = StarShower.new()
 var kinds_seen: Dictionary[String, int] = {}
 var _kind_ids: Dictionary[Vector2i, bool] = {}
 var fx_seen: Dictionary[String, int] = {}
@@ -888,6 +891,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 			_hone(m, frame)
 		else:
 			_hand(m, frame)
+	elif frame.op == NetProtocol.Op.LAMP:
+		_lamp(m, frame)
 	elif frame.op == NetProtocol.Op.CAPTURE:
 		_capture(m, frame)  # M11c
 	elif frame.op == NetProtocol.Op.USE and WorldItems.placeable_in(p.inventory, frame.slot) != WorldData.PLACEABLE_NONE:
@@ -1400,7 +1405,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, "rate")
 		return
 	var r: Crafting.Recipe = Crafting.recipe_at(frame.recipe)
-	if r == null or r.tomb:  # a vow on the tomb is for one alone so far: no panel in a session shows its row
+	if r == null or r.tomb or r.day:  # a vow on the tomb, and the day's, are for one alone so far: no panel in a session shows their rows
 		_refuse_op(m, frame, Crafting.WHY_BAD_RECIPE)
 		return
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, r.station)
@@ -1504,6 +1509,28 @@ func _hone(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	s.log_event("honed", "slot=%d item=%s day=%d" % [m.slot, piece.id, world_progress().day])
 
 
+## F at one of the village's lamps on the evening they are lit by hand. One that burns by now (another was first, or night has begun and they come on by
+## themselves) is no refusal: whoever asked sees it burn.
+func _lamp(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	var why: String = ""
+	if not m.take_op():
+		why = "rate"
+	elif p.carrying_altar:
+		why = AltarMove.WHY_CARRYING  # as alone (FKey.lamp)
+	elif not s.lamps.reaches(p.data, p.sim_position, frame.slot):
+		why = WorldItems.WHY_REACH
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
+		return
+	if not s.lamps.wanted().has(frame.slot):
+		return
+	if s.lamps.light(frame.slot):
+		_changed = true  # the day's mark goes into the world's file
+	m.count_done("lamp")
+	s.log_event("lamp", "slot=%d lamp=%d lit=%d/%d day=%d" % [m.slot, frame.slot, s.lamps.lit(), s.lamps.total, world_progress().day])
+
+
 ## The one more blow on repair `r` (Hammer), which its sender's machine judged a hit: the piece does not wear for its next Config.HAMMER_KEEPS uses,
 ## if `m` did that repair last, the ticks since then allow it and it still has the piece. One blow a repair; it never makes, spends or mends.
 func _strike(m: NetMember, frame: NetProtocol.InputFrame, r: Crafting.Recipe) -> void:
@@ -1570,9 +1597,9 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 			if Tomb.sealed_at(p.data, frame.cell) or Tomb.spent_at(p.data, frame.cell):
 				_press_tomb(m, frame)
 				return
-			var fell: bool = m.map_id == Config.MAP_SURFACE and star.lies(p.data, day.ticks) == frame.cell
+			var fell: FallingStar = _star_on(p.data, m.map_id, frame.cell)
 			o = WorldItems.pickup(p.data, p.sim_position, m.class_id, p.inventory, frame.cell)
-			if fell and star.took(p.data, o):
+			if fell != null and fell.took(p.data, o):
 				Collection.deed(p, &"star")
 		NetProtocol.Op.DROP:
 			# R83 (together-8): the G key, anyone's (R81 keeps the drops and the edit log bounded, so a client's loop of drops no longer grows them)
@@ -2488,9 +2515,11 @@ func _step_day() -> void:
 			tell(Procession.NOTES[e], walk.told_at(e), Procession.compass(walk.place - sa.data.altar_center_px()), Config.MAP_SURFACE, true)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if w != null and w.data != null and not s.bots.finishing:
-		star.follow(w.data, s.sky_day(), day.ticks)
-		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks):
+		star.follow(w.data, StarShower.other_day(w.data.world_seed, s.sky_day()), day.ticks)
+		shower.follow(w.data, s.sky_day(), day.ticks)
+		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks) + shower.landing(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
+		s.lamps.step(w.data, s.sky_day(), day.ticks)
 		s.pilgrim.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in s.pilgrim.gift(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
@@ -2499,6 +2528,13 @@ func _step_day() -> void:
 			apply_world_edit(e, Config.MAP_SURFACE)
 			s.log_event("pot", "day=%d item=%s" % [w.data.progress.day, e.drop.item])
 		EveningPot.feed(w.data, day.ticks, players_on(Config.MAP_SURFACE))
+
+
+## What fell from the sky on tile `c` of map `map` and lies there still (null: nothing did; as Main._star_on alone).
+func _star_on(data: WorldData, map: int, c: Vector2i) -> FallingStar:
+	if map != Config.MAP_SURFACE:
+		return null
+	return star if star.lies(data, day.ticks) == c else shower.on(data, c, day.ticks)
 
 
 ## The elite of the day for the first dungeon's arena (DayMark, as Main._mark_the_day alone), and everybody told as it falls.
@@ -2527,7 +2563,7 @@ func _break_day(stood: Array[StringName]) -> void:
 	var m: Morning = Morning.break_on(w.data, stood, bodies, func(e: EditLog.WorldEdit) -> void:
 		apply_world_edit(e, Config.MAP_SURFACE, true)
 		if e.kind == EditLog.Kind.CELL:
-			farm.sync_cell(e.cell))
+			farm.sync_cell(e.cell), spread != null and not spread.entrance_open())
 	var last: int = s.log_for(Config.MAP_SURFACE).size()
 	s.log_event("morning", "edits=%d index=%d world=%s" % [last - before, last - 1, s.edit_hash_text(w.data)])
 	s.day_broke.emit(m)
@@ -3887,15 +3923,12 @@ func _holder_slot(id: int) -> int:
 	return slot if m != null and m.player.get_instance_id() == id else NetProtocol.NO_SLOT
 
 
-## Those of `all` that a player whose feet are at `feet` on a map of `area` can see (Config.NET_CREATURE_VIEW_PX, a box round what the 3D camera shows;
-## `deep`: so many times as far north and south: the map's camera, MapCam.told).
-## M11 review: at the map's edge the camera stops and the player walks on past the middle of the screen: the box stops there too.
+## Those of `all` that a player whose feet are at `feet` on a map of `area` can see (PlayerCamera.widest).
 static func in_view(all: Array[NetProtocol.CreatureState], feet: Vector2, area: Rect2, deep: float = 1.0) -> Array[NetProtocol.CreatureState]:
-	var box: Vector2 = Config.NET_CREATURE_VIEW_PX * Vector2(1.0, deep)
-	var centre: Vector2 = PlayerCamera.clamp_center(feet - Vector2(0.0, Config.NET_CREATURE_VIEW_NORTH_PX * deep), area, box * 2.0)
+	var box: Rect2 = PlayerCamera.widest(feet, area, deep)
 	var out: Array[NetProtocol.CreatureState] = []
 	for e: NetProtocol.CreatureState in all:
-		if absf(e.pos.x - centre.x) <= box.x and absf(e.pos.y - centre.y) <= box.y:
+		if e.pos == e.pos.clamp(box.position, box.end):
 			out.append(e)
 	return out
 
@@ -3962,12 +3995,14 @@ func _send_world() -> void:
 	var progress: WorldProgress = world_progress()
 	var progress_rev: int = progress.revision if progress != null else -1
 	var calls: int = called_bits()
-	if progress_rev != _progress_sent or day.phase() != _phase_sent or calls != _calls_sent or s.pilgrim.set_out() != _set_out_sent:
+	if progress_rev != _progress_sent or day.phase() != _phase_sent or calls != _calls_sent or s.pilgrim.set_out() != _set_out_sent \
+			or s.lamps.word() != _lamps_sent:
 		_progress_sent = progress_rev
 		_phase_sent = day.phase()
 		_calls_sent = calls
 		_set_out_sent = s.pilgrim.set_out()
-		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day, calls, _set_out_sent)
+		_lamps_sent = s.lamps.word()
+		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day, calls, _set_out_sent, _lamps_sent)
 		for peer: int in remote_peers():
 			s.send_tally(peer, payload)
 	_send_collection()
@@ -4002,7 +4037,7 @@ func _send_collection() -> void:
 func send_collection_snapshot(peer: int) -> void:
 	if collection() == null and world_progress() == null:
 		return
-	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day, called_bits(), s.pilgrim.set_out()))
+	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day, called_bits(), s.pilgrim.set_out(), s.lamps.word()))
 	if collection() != null:
 		s.send_world_rows(peer, NetProtocol.encode_rows(collection(), Collection.all_rows()))
 		collection_msgs_sent += 1

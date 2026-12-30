@@ -764,9 +764,9 @@ static func edge_wait_ticks() -> int:
 
 
 ## R83 (the human picked the 12-11 report's "새벽에 이단 물러남": the night's extra heretics and elites stayed all day): by day on the surface,
-## while more than the day's cap are up, those with no target farther than HERETIC_DAY_LEAVE_PX from every player leave (removed: out of
-## sight), the elites first, then the farthest, down to the cap; the night's hounds (R116) all of them, and they walk that far off by themselves
-## (_walk_off; one that found no way in Config.HOUND_OFF_TICKS leaves nearer too), out of everyone's picture. Arena.step runs it once a spawn interval.
+## while more than the day's cap are up, those with no target that nobody's picture may show (_pictures) leave (are removed), the elites first,
+## then the farthest, down to the cap; the night's hounds (R116) all of them. The hounds, and as many of the others as are too many still, walk
+## out of the pictures by themselves (_walk_off). Arena.step runs it once a spawn interval.
 ## Returns how many left.
 func leave_by_day(players: Array[Player]) -> int:
 	if map_id != Config.MAP_SURFACE or day == null or night_now() or players.is_empty():
@@ -774,49 +774,77 @@ func leave_by_day(players: Array[Player]) -> int:
 	var over: int = alive_heretics() - cap()
 	var ids: Array[int] = []
 	var away: Array[Array] = []  # [rank, id]: the elites first, then the farthest
+	var seen: Array[Array] = []  # the same of those in a picture, who is on his way already before all
+	var hounds: int = 0  # on their way, still in one
+	var shown: Array[Rect2] = _pictures(players)
 	for h: HereticSim in heretics:
 		if not h.alive() or h.has_target or h.state not in [HereticSim.State.IDLE, HereticSim.State.RETURN]:
+			continue
+		var in_sight: bool = _in_picture(h.pos, shown)
+		if h.kind == HereticSim.HOUND:
+			if in_sight:
+				hounds += 1
+			else:
+				ids.append(h.id)
 			continue
 		var near: float = INF
 		for p: Player in players:
 			near = minf(near, p.sim_position.distance_to(h.pos))
-		if h.kind == HereticSim.HOUND:
-			if (near > Config.HERETIC_DAY_LEAVE_PX or h.off_ticks >= Config.HOUND_OFF_TICKS) and not _in_picture(h.pos, players):
-				ids.append(h.id)
-		elif near > Config.HERETIC_DAY_LEAVE_PX:
-			away.append([near + (100000.0 if h.elite else 0.0), h.id])
+		var rank: float = near + (100000.0 if h.elite else 0.0)
+		if in_sight:
+			seen.append([rank + (1000000.0 if h.sent_off else 0.0), h.id])
+		else:
+			away.append([rank, h.id])
 	away.sort_custom(_ranked_first)
+	seen.sort_custom(_ranked_first)
 	for row: Array in away.slice(0, maxi(over - ids.size(), 0)):
 		var id: int = row[1]
 		ids.append(id)
 	var gone: int = remove_heretics(ids)
 	if gone > 0:
 		count("left_by_day", gone)
+	var sent: Array = seen.slice(0, maxi(over - gone - hounds, 0)).map(func(row: Array) -> int: return row[1])
+	for h: HereticSim in heretics:
+		_send_off(h, sent.has(h.id))
 	return gone
 
 
-## ● R116 "밤의 지상": whether the day sends `h` off, a hound the night left (leave_by_day's other conditions).
+## `h` is one of too many by day, or no more (another left): then it turns back.
+static func _send_off(h: HereticSim, on: bool) -> void:
+	if h.sent_off and not on and h.going_off:
+		_no_way_off(h)
+	h.sent_off = on
+
+
+static func _no_way_off(h: HereticSim) -> void:
+	h.going_off = false
+	h.way_off = null
+	h.march.clear()
+
+
+## Whether the day sends `h` off: a hound the night left (● R116 "밤의 지상"), or one of too many (leave_by_day's other conditions).
 func _day_sends_off(h: HereticSim) -> bool:
-	return h.kind == HereticSim.HOUND and map_id == Config.MAP_SURFACE and day != null and not night_now()
+	return (h.kind == HereticSim.HOUND or h.sent_off) and map_id == Config.MAP_SURFACE and day != null and not night_now()
 
 
-## One tick of a hound by day that is after nobody: on the shortest way to where nobody is within HERETIC_DAY_LEAVE_PX nor has it in his picture, never
-## through the light; the search for it takes some ticks. It does not look for prey otherwise than ever: whoever comes in its sight, or strikes it,
-## has it after him, and after that it goes again.
+## Whether `h`, one of too many that is after nobody, leaves `p` be: it goes for nobody anew but who strikes, poisons or taunts it. (A hound of the
+## night goes for whom it sees.)
+func _goes_in_peace(h: HereticSim, p: Player) -> bool:
+	return h.sent_off and not h.has_target and _day_sends_off(h) and not (h.alert_ticks > 0 and h.alert_by == p.get_instance_id()) and not h.taunted()
+
+
+## One tick of one the day sends off that is after nobody: on the shortest way to where nobody's picture may show it, never through the light (nor, as
+## the lands are, through the village from without); the search for it takes some ticks, and one looks at a time (many people may see the whole map: each
+## would look over all of it). A hound goes for whoever comes in its sight, any for who strikes it (_goes_in_peace), and after that it goes again.
 func _walk_off(h: HereticSim, players: Array[Player]) -> void:
 	_set_state(h, HereticSim.State.IDLE)
-	h.off_ticks += 1
-	if h.march.is_empty() and h.way_off == null and (h.clock + h.id) % HOUND_OFF_LOOK_TICKS == 0:
-		var far: float = Config.HERETIC_DAY_LEAVE_PX + Config.TILE
-		var shown: Rect2 = Config.HOUND_PICTURE.grow(Config.TILE)
-		var stand: PackedVector2Array = []  # where they are now: the search goes on over some ticks
-		for p: Player in players:
-			stand.append(p.sim_position)
-		var clear_of_all: Callable = func(feet: Vector2) -> bool:
-			for at: Vector2 in stand:
-				if feet.distance_to(at) <= far or shown.has_point(feet - at):
-					return false
-			return true
+	if not h.going_off:
+		h.march.clear()  # wherever the night sent it
+	h.going_off = true
+	if h.march.is_empty() and h.way_off == null and (h.clock + h.id) % (HOUND_OFF_SHUT_TICKS if h.shut_in else HOUND_OFF_LOOK_TICKS) == 0 \
+			and not heretics.any(func(o: HereticSim) -> bool: return o.way_off != null):
+		var shown: Array[Rect2] = _pictures(players, Config.TILE)  # as they are now: the search goes on over some ticks
+		var clear_of_all: Callable = func(feet: Vector2) -> bool: return not _in_picture(feet, shown)
 		if clear_of_all.call(h.pos):
 			return
 		var light: SafeZone = safe  # what it asks holds neither the arena nor a player: they may be gone before it is done
@@ -827,13 +855,22 @@ func _walk_off(h: HereticSim, players: Array[Player]) -> void:
 	if h.way_off != null and h.way_off.grow(data, HOUND_OFF_STEP_TILES):
 		h.march = h.way_off.way
 		h.way_off = null
+		h.shut_in = h.march.is_empty()
 	if not h.march.is_empty():
 		_march(h)
 
 
-## Whether some player's picture shows `at` (Config.HOUND_PICTURE).
-static func _in_picture(at: Vector2, players: Array[Player]) -> bool:
-	return players.any(func(p: Player) -> bool: return Config.HOUND_PICTURE.has_point(at - p.sim_position))
+## What the picture of each of `players` may show of this map (PlayerCamera.widest) and `more` px round it.
+func _pictures(players: Array[Player], more: float = 0.0) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var deep: float = MapCam.of(data).told()
+	for p: Player in players:
+		out.append(PlayerCamera.widest(p.sim_position, Rect2(Vector2.ZERO, data.size * Config.TILE), deep).grow(more))
+	return out
+
+
+static func _in_picture(at: Vector2, shown: Array[Rect2]) -> bool:
+	return shown.any(func(box: Rect2) -> bool: return box.has_point(at))
 
 
 static func _ranked_first(a: Array, b: Array) -> bool:
@@ -1374,10 +1411,8 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		return
 	h.has_target = true
 	h.watch_ticks = 0
-	if h.off_ticks > 0:
-		h.off_ticks = 0
-		h.way_off = null
-		h.march.clear()  # from here it looks for a new way off
+	if h.going_off:
+		_no_way_off(h)  # from here it looks for a new one
 	if not lost:
 		h.stirred = h.blind_ticks > 0 and not h.march.is_empty()
 	h.blind_ticks = 0  # hit, it looked: it is after him now, not on its way
@@ -1466,7 +1501,7 @@ func pick_target(h: HereticSim, players: Array[Player]) -> Player:
 
 
 func can_target(h: HereticSim, p: Player) -> bool:
-	if not p.vitals.alive() or not _in_sight(h, p):
+	if not p.vitals.alive() or not _in_sight(h, p) or _goes_in_peace(h, p):
 		return false
 	return Config.HERETIC_ENTERS_LIGHT or not in_light(p.sim_position)
 
@@ -1722,9 +1757,10 @@ func _go_home(h: HereticSim) -> void:
 ## PROVISIONAL (no doc): how long it is stuck before it looks for a way round, and how many tiles it looks over (the widest light is about 450).
 const LIT_SEEK_TICKS: int = 20
 const LIT_SEEK_TILES: int = 1500
-## IMPL (_walk_off): how often a hound of the night looks for its way off by day, and over how many tiles (a circle of 19 round a player is 1130).
+## IMPL (_walk_off): how often one looks for its way off by day (one that found none: the others go first), and over how many tiles.
 const HOUND_OFF_LOOK_TICKS: int = 30
-const HOUND_OFF_SEEK_TILES: int = 2500
+const HOUND_OFF_SHUT_TICKS: int = 600
+const HOUND_OFF_SEEK_TILES: int = 12288  # a whole surface: a picture may be half of it
 const HOUND_OFF_STEP_TILES: int = 50  # a tick: half a millisecond
 
 
@@ -1791,11 +1827,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 		return
 	casts.note(by, h)
 	if by != 0:
-		h.alert_by = by  # R84: it notices who hit it, from farther than it sees
-		h.alert_ticks = Config.HERETIC_ALERT_TICKS
-		h.look_now = true  # R85
-		if h.elite:
-			h.met[by] = true
+		_noticed(h, by)
 	amount = _shielded(h, amount)  # 2-3: a priest's shield takes it first
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	h.hurt_by = by
@@ -1837,6 +1869,16 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 	_sink(h)
 
 
+## R84: `h` notices who hit it or poisoned it (`by`, the player's node instance id), from farther than it sees, and looks at once (R85). An elite is among
+## those he fought.
+func _noticed(h: HereticSim, by: int) -> void:
+	h.alert_by = by
+	h.alert_ticks = Config.HERETIC_ALERT_TICKS
+	h.look_now = true
+	if h.elite:
+		h.met[by] = true
+
+
 ## M6a: poison on heretic `h` (a splash of the poison potion): `damage` every Config.POISON_INTERVAL_TICKS for
 ## `ticks` (the first one an interval later). One already poisoned keeps the longer time and the larger damage
 ## (Config.EFFECT_REFRESH_KEEPS_STRONGER) and takes the new thrower as the one a death counts for. `by`: the
@@ -1852,6 +1894,8 @@ func poison_heretic(h: HereticSim, damage: int, ticks: int, by: int = 0) -> bool
 		h.poison_ticks = ticks
 		h.poison_timer = Config.POISON_INTERVAL_TICKS
 	h.poison_by = by
+	if by != 0:
+		_noticed(h, by)
 	count("poisoned")
 	return true
 
@@ -2093,10 +2137,11 @@ func in_splash(at: Vector2, feet: Vector2) -> bool:
 
 
 ## The heretic a shot at ground point `point` hits (Combat.shot_hits_body: the drawn shot inside its
-## drawn figure; M4-fix, was a radius around the feet box), the first in the list, or null.
-func heretic_at(point: Vector2, but: int = 0) -> HereticSim:
+## drawn figure; M4-fix, was a radius around the feet box), the first in the list, or null. `flies`: a real shot, not a pointer: it gets at none
+## across a thin fence (_gets_at).
+func heretic_at(point: Vector2, but: int = 0, flies: bool = false) -> HereticSim:
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.shot_hits_body(point, h.pos) and h.get_instance_id() != but:
+		if h.alive() and Combat.shot_hits_body(point, h.pos) and h.get_instance_id() != but and (not flies or _gets_at(point, h.pos)):
 			return h
 	return null
 
@@ -2107,12 +2152,18 @@ func hunted() -> Array[CreatureSim]:
 
 
 ## M11a: the creature a shot at ground point `point` hits (Creatures.shot_hits: inside its kind's drawn box), the first in the list,
-## or null.
-func creature_at(point: Vector2, but: int = 0) -> CreatureSim:
+## or null. `flies`: heretic_at's.
+func creature_at(point: Vector2, but: int = 0, flies: bool = false) -> CreatureSim:
 	for c: CreatureSim in hunted():
-		if c.alive() and Creatures.shot_hits(point, c) and c.get_instance_id() != but:
+		if c.alive() and Creatures.shot_hits(point, c) and c.get_instance_id() != but and (not flies or _gets_at(point, c.pos)):
 			return c
 	return null
+
+
+## Whether a shot at ground point `point` gets at whoever stands at `feet`: a drawn figure is taller than a village's thin fence is deep
+## (WorldData.fine), so its box reaches over one that stops the shot, and sight and every other blow (whole tiles keep them farther apart).
+func _gets_at(point: Vector2, feet: Vector2) -> bool:
+	return data.fine.is_empty() or Combat.line_clear(data, point, Combat.body_point(feet))
 
 
 ## M11b: whether a blow by the player with node instance id `by` may touch creature `c` (Creatures.shut_out: a rare one is the archer's
@@ -3019,13 +3070,13 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if s.pierce:
 			# M9a: the piercing arrow hits every heretic its drawn point is inside, each once, and flies on.
 			for ph: HereticSim in heretics:
-				if ph.alive() and not s.pierced.has(ph.id) and Combat.shot_hits_body(s.pos, ph.pos):
+				if ph.alive() and not s.pierced.has(ph.id) and Combat.shot_hits_body(s.pos, ph.pos) and _gets_at(s.pos, ph.pos):
 					s.pierced[ph.id] = true
 					pierce_shield(ph)  # 2-3 R73: the piercing arrow goes through a priest's shield and breaks it
 					hit_heretic(ph, s.damage, s.owner_id)
 					count("pierce_hits")
 			for pc: CreatureSim in hunted():  # M11a: a creature too, each once
-				if pc.alive() and not s.pierced.has(-pc.id) and Creatures.shot_hits(s.pos, pc):
+				if pc.alive() and not s.pierced.has(-pc.id) and Creatures.shot_hits(s.pos, pc) and _gets_at(s.pos, pc.pos):
 					s.pierced[-pc.id] = true
 					hit_creature(pc, arrow_on(pc, s.damage), s.owner_id)
 					count("pierce_hits")
@@ -3034,7 +3085,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 				boss.hit(s.damage, s.owner_id)
 				count("pierce_hits")
 			continue
-		var h: HereticSim = heretic_at(s.pos, s.through)
+		var h: HereticSim = heretic_at(s.pos, s.through, true)
 		if h != null:
 			hit_heretic(h, Element.blow(s.damage, s.element, Element.Foe.HERETIC), s.owner_id)
 			if not Skills.ALL.has(s.item):
@@ -3043,7 +3094,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 					continue
 			_stop(s, "heretic")
 			return edits
-		var cr: CreatureSim = creature_at(s.pos, s.through)  # M11a
+		var cr: CreatureSim = creature_at(s.pos, s.through, true)  # M11a
 		if cr != null:
 			var deals: int = Element.blow(s.plain if cr.rare() and s.plain > 0 else s.damage, s.element, Element.foe_of(cr))
 			hit_creature(cr, arrow_on(cr, deals) if s.kind == Combat.Kind.ARROW else deals, s.owner_id)
@@ -4618,7 +4669,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			return
 		for p: Player in players:
 			var pid: int = p.get_instance_id()
-			if not p.vitals.alive() or b.dodged.has(pid) or not Combat.shot_hits_body(b.pos, p.sim_position):
+			if not p.vitals.alive() or b.dodged.has(pid) or not Combat.shot_hits_body(b.pos, p.sim_position) or not _gets_at(b.pos, p.sim_position):
 				continue
 			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 				continue  # 2-3 review: a player inside the light is safe from a bolt still outside it (like the knife, the charge, the fire)

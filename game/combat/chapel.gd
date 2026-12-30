@@ -15,6 +15,8 @@ var flock: Array[HereticSim] = []
 ## Ticks of the prayer so far (0: not seen yet; -1: over, broken off or done).
 var prayed: int = 0
 var rest: int = 0
+## How many prayers were broken off here by the priest's death (FirstDeed).
+var broken: int = 0
 var _fell: bool = false
 ## The priests a saved world was read with that an earlier flock's may be (elite, or with the crystal): nobody rests for one who has not fallen, and the
 ## file's rest may be over, so his death starts it here too, or saving and opening would bring the next at once. Looked for once, at the first step.
@@ -65,6 +67,7 @@ func step(a: Arena, players: Array[Player]) -> void:
 		if not priest.alive():
 			prayed = -1
 			_wake()
+			broken += 1
 			_tell(a, NetProtocol.Note.CHAPEL_BROKEN)
 			for h: HereticSim in flock:
 				a.stun_heretic(h, Config.CHAPEL_LOST_TICKS)

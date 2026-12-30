@@ -201,7 +201,8 @@ var tier_changes: int = 0
 var hour: NetProtocol.WorldState = null
 ## The hour message whose day's cells are in the progress (_run_day; null: none yet).
 var _day_from: NetProtocol.WorldState = null
-## How much came up wild on the surface since Main last looked (Morning.look), by family: only a morning's edits put any there.
+## How much came up wild on the surface since Main last looked (Morning.look), by family, the healing herbs by the first dungeon's entrance apart
+## (Morning.BY_ENTRANCE): only a morning's edits put any there.
 var sprung: Dictionary[StringName, int] = {}
 ## The hour message the clock last ran from (null: none yet) and the clock it showed then (unwrapped: _run_clock's hold).
 var _clock_hour: NetProtocol.WorldState = null
@@ -678,6 +679,8 @@ func on_edit(payload: PackedByteArray) -> void:
 		if map == Config.MAP_SURFACE and edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.VEGETATION \
 				and not WorldItems.gatherable_for(edit.value).is_empty():
 			var kin: StringName = WildGrowth.family(WorldItems.gatherable_for(edit.value))
+			if WildGrowth.is_by_entrance(w.data, edit.cell, edit.value):
+				kin = Morning.BY_ENTRANCE
 			sprung[kin] = sprung.get(kin, 0) + 1
 		if creeps:
 			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)
@@ -763,6 +766,11 @@ func _run_day() -> void:
 ## When the pilgrim of day `p_day` set out, as the host told it (0: he has not; Pilgrim.follow).
 func pilgrim_from(p_day: int) -> int:
 	return hour.set_out if hour != null and hour.day == p_day else 0
+
+
+## The evening of lamps of day `p_day` as the host told of it (0: none; LampEvening.word).
+func lamps_on(p_day: int) -> int:
+	return hour.lamps if hour != null and hour.day == p_day else 0
 
 
 ## The day it is at the host's tick `now` when message `told` said the hour at its own tick (a clock that stands still brings none).
@@ -1338,6 +1346,10 @@ func _keep_tales(c: NetProtocol.WorldState) -> void:
 			progress.tales[VillagerTalk.IDS[i]] = c.tale_at(i)
 		else:
 			progress.tales.erase(VillagerTalk.IDS[i])
+	if c.hare:
+		progress.tales[LostHare.KEY] = 1
+	else:
+		progress.tales.erase(LostHare.KEY)
 
 
 ## format-29: the mirror fight of the map this client is on was called back or not as the host's last world message says (`hour`). After a

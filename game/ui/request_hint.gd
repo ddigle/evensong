@@ -115,7 +115,7 @@ static func shut_out(p: Player, herd: Creatures, fight: BossFight, reach: float)
 				return PackedStringArray([Capture.WHY_NOT_ARCHER, "hunt"])
 	# A miner whose own blow counts on a pillar hears nothing of a mark someone else's left there.
 	var counts: bool = BossFight.miner_blow(p, &"" if Skills.is_skill(p.action_item) else p.action_item)
-	if fight != null and fight.data == p.data and not counts:
+	if fight != null and fight.data == p.data and not counts and not fight.defeated():
 		for q: BossFight.Pillar in fight.pillars:
 			if q.refused_ticks > 0 and q.centre().distance_to(p.sim_position) <= near:
 				return PackedStringArray([WHY_PILLAR, "pillar"])

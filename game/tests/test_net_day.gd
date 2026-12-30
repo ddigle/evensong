@@ -213,11 +213,11 @@ func _check_grindstone() -> void:
 	_tick(r, 2 * r.delay + 4)
 	_ask(r, m, _stone())
 	check(m.refused(WorldItems.WHY_REACH) == 1 and m.player.inventory.stack_at(0).tempered == 0, "no favour done: no new grindstone")
-	p.tales[&"smith"] = VillageTales.GIVES
+	p.tales[&"smith"] = VillageTales.gives(&"smith")
 	p.serve(&"smith")
-	p.tales[&"smith"] = VillageTales.GIVES
+	p.tales[&"smith"] = VillageTales.gives(&"smith")
 	_ask(r, m, _stone())
-	check_eq(m.refused(WorldItems.WHY_REACH), 2, "the day of the seventh: not yet")
+	check_eq(m.refused(WorldItems.WHY_REACH), 2, "the day of the favour that brings it: not yet")
 	p.served.clear()
 	m.player.teleport(before + Vector2(0, 5 * Config.TILE))
 	_ask(r, m, _stone())

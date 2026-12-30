@@ -2,13 +2,12 @@ extends "res://tests/base_test.gd"
 ## The evening the village's lamps are lit by hand (world/lamp_evening.gd): which days, which lamps, what F does, what is left for the night, what the next
 ## morning brings, and that the pictures burn as they are told. The river village's own picture is not in the repository: its nodes are the desktop's to check.
 
-const DAY: int = LampEvening.FROM_DAY
+const DAY: int = LampEvening.FROM_DAY  # neither a pilgrim's nor a procession's in the worlds here (seeds 1 and 3)
 const KINDS: Array[Village.Kind] = [Village.Kind.OAK, Village.Kind.RIVER]
 
 
 func run() -> Array[String]:
-	var on: Array = range(1, 30).filter(LampEvening.due)
-	check_eq(on, [6, 13, 20, 27], "every seventh day from the sixth on")
+	_check_days()
 	for kind: Village.Kind in KINDS:
 		for tier: int in 3:
 			_check_evening(_world(kind, tier), "village %d tier %d" % [kind, tier], 3 * (tier + 1))
@@ -17,6 +16,21 @@ func run() -> Array[String]:
 	_check_town()
 	await _check_main()
 	return failures
+
+
+## Every seventh day from the sixth on, each put off by itself to the next that is neither a pilgrim's nor a procession's.
+func _check_days() -> void:
+	for world_seed: int in range(1, 31):
+		var on: Array = range(1, 60).filter(func(day: int) -> bool: return LampEvening.due(world_seed, day))
+		var want: Array[int] = []
+		for week: int in 8:
+			var day: int = LampEvening.FROM_DAY + week * LampEvening.EVERY
+			while PilgrimRoad.comes(day) or Procession.comes(world_seed, day):
+				day += 1
+			want.append(day)
+		check_eq(on, want.filter(func(day: int) -> bool: return day < 60), "seed %d: the days" % world_seed)
+	check(Procession.comes(1, 13) and not LampEvening.due(1, 13) and LampEvening.due(1, 14) and LampEvening.due(1, 21), "seed 1: the thirteenth is a procession's, so the fourteenth")
+	check(Procession.comes(5, 6) and PilgrimRoad.comes(7) and LampEvening.next(5) == 8 and LampEvening.next(5, 9) == 13, "seed 5: from the sixth to the eighth, and the next on the thirteenth")
 
 
 static func _world(kind: Village.Kind, tier: int = 0) -> WorldData:
@@ -75,7 +89,7 @@ func _check_none() -> void:
 	e.step(d, DAY + 1, LampEvening.FROM)
 	check(e.out.is_empty() and not LampEvening.awaits(d, DAY + 1), "another day: they come on by themselves")
 	e.step(d, -1, LampEvening.FROM)
-	check(e.out.is_empty(), "no day that counts (a session): nothing")
+	check(e.out.is_empty(), "no day that counts (a clock that stands still): nothing")
 	var plain: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, Village.Kind.NONE)
 	check(not LampEvening.awaits(plain, DAY), "no village, no such evening")
 	e.step(d, DAY, LampEvening.UNTIL - 10)
@@ -233,6 +247,56 @@ func _check_main() -> void:
 	check(main.hud._note_texts.has(NamesKo.dawn(NamesKo.Grown.AFTER_LAMPS)), "the morning says so: %s" % [main.hud._note_texts])
 	hour.call(LampEvening.FROM + 60)
 	check(main.lamp_evening.out.is_empty() and lights[0].energy > 0.0, "the next evening is as ever")
+	for day: int in [13, 14] as Array[int]:  # the seventh day is a procession's
+		main.world_progress().day = day
+		main.world_progress().marks = 0
+		hour.call(LampEvening.FROM - 600)
+		main._feast_wait = 0
+		main.step_folk()
+		check_eq(main.visit.lamps_tonight, day == 14, "day %d: whether the farmer has a word for it" % day)
+		hour.call(LampEvening.FROM + 5)
+		check_eq(main.lamp_evening.out.is_empty(), day != 14, "and whether they are out")
+	_check_guest(main)
+
+
+## The same machine as a session's guest, whom the host tells which are still to be lit (LampEvening.word): F asks, and what he sees and hears comes with the
+## host's word, whoever lit it; below he is told nothing. The host's side and the way between: tests/test_net_lamps.gd.
+func _check_guest(main: Main) -> void:
+	var p: WorldProgress = main.world_progress()
+	main.net.role = NetSession.Role.CLIENT
+	main.net.world = main.world
+	main.net.day = main.day_clock
+	main.net.client = SessionClient.new(main.net)
+	main.net.client.hour = NetProtocol.WorldState.new()
+	p.day = LampEvening.next(main.world.data.world_seed, p.day + 1)  # one he was not told of yet
+	p.marks = 0
+	main.net.client.hour.day = p.day
+	var says: Callable = func(bits: int, t: int) -> String:
+		main.net.client.hour.lamps = bits
+		main.day_clock.set_ticks(t)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main.step_lamps()
+		return _said(main)
+	const THREE: int = 3 << LampEvening.COUNT_AT
+	check_eq(says.call(0, LampEvening.FROM + 5), "", "a guest: the host has not said so yet")
+	check(main.lamps_out.is_empty() and LampEvening.awaits(main.world.data, p.day), "they burn")
+	check_eq(says.call(THREE | 0b110, LampEvening.FROM + 9), NamesKo.lamps(1, 3, true), "he came as one was lit: told how it stands")
+	check_eq(main.lamps_out.size(), 2, "and shown which")
+	main._light_lamp(1)
+	check(main.lamp_evening.out == [1, 2] and main.net.local_ops.size() == 1 and main.net.local_ops[0].op == NetProtocol.Op.LAMP and main.net.local_ops[0].slot == 1, "his F asks the host")
+	check_eq(says.call(THREE | 0b100, LampEvening.FROM + 20), NamesKo.lamps(2, 3, false), "one is lit, by whomever: counted")
+	check(main.lamp_evening.waves.size() == 1 and main.lamp_evening.fresh.is_empty(), "with its ring")
+	main._show_map(Config.MAP_DUNGEON)
+	check_eq(says.call(THREE | LampEvening.ALL_LIT, LampEvening.FROM + 30), "", "below: he is not told")
+	check(main.lamp_evening.waves.is_empty() and p.marked(WorldProgress.MARK_LAMPS) and not LampEvening.awaits(main.world.data, p.day), "but knows it was the last")
+	main._show_map(Config.MAP_SURFACE)
+	check_eq(says.call(THREE | LampEvening.ALL_LIT, LampEvening.FROM + 40), "", "up again: nothing is left to do, and nothing said")
+	main.net.local_ops.clear()
+	main.net.client = null
+	main.net.world = null
+	main.net.day = null
+	main.net.role = NetSession.Role.OFFLINE
 
 
 ## The oak village in the 3D view: the one lamp that was lit, number `i`, has a halo before its head; none has by night.

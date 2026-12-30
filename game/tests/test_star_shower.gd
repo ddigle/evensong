@@ -178,6 +178,52 @@ func _check_main() -> void:
 	main._feast_wait = 0
 	main.step_folk()
 	check(not main.visit.stars_tonight, "not on the next")
+	await _check_guest(main)
+
+
+## The same machine as a session's guest: he works the night out for himself, is told as one alone is, and what falls while he is below is no news to him.
+## The host's side: tests/test_net_stars.gd.
+func _check_guest(main: Main) -> void:
+	var d: WorldData = main.world.data
+	main.net.role = NetSession.Role.CLIENT
+	main.net.world = main.world
+	main.net.day = main.day_clock
+	main.net.client = SessionClient.new(main.net)
+	main.net.client.hour = NetProtocol.WorldState.new()
+	main.world_progress().day = StarShower.night_of(d.world_seed)
+	main._feast_wait = 0
+	main.step_folk()
+	check(main.visit.stars_tonight, "the farmer has a word for it to a guest too")
+	main.step_beasts()
+	check_eq(main.beasts.lead_day, StarShower.night_of(d.world_seed), "and his fox leads, his owl watches")
+	main.shower.forget()
+	var first: String = _says_at(main, StarShower.tick_of(0) - 50)
+	check(main.shower.stars.size() == StarShower.MANY and first.begins_with("별이 쏟아집니다 · "), "the first falls: %s" % first)
+	main._show_map(Config.MAP_DUNGEON)
+	check(_says_at(main, StarShower.tick_of(1) - 50) == "" and main.shower.stars.is_empty(), "below: nothing")
+	main._show_map(Config.MAP_SURFACE)
+	var third: String = _says_at(main, StarShower.tick_of(2) - 50)
+	check(third.begins_with("별이 쏟아집니다 · ") and not third.contains(","), "up again: told of the one that falls now: %s" % third)
+	for n: int in 4:  # the last is on its way to him yet
+		var e: EditLog.WorldEdit = EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), StarShower.crystal(d.world_seed, n), 1, ItemDB.Grade.NONE,
+			main.shower.stars[n].at * Config.TILE + Vector2i(8, 8)))
+		EditLog.apply_to_data(d, e)
+	var end: int = StarShower.tick_of(StarShower.MANY - 1)
+	check(not _says_at(main, end + 5).contains("남았습니다"), "the last has just landed there: no count yet")
+	check(_says_at(main, end + FallingStar.LATE + 1).contains("4개"), "then so many as there are")
+	main.net.client = null
+	main.net.world = null
+	main.net.day = null
+	main.net.role = NetSession.Role.OFFLINE
+
+
+## What the notes of `main` say of stars as its clock comes to `t`.
+static func _says_at(main: Main, t: int) -> String:
+	main.day_clock.set_ticks(t)
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	main._show_daylight()
+	return "\n".join(Array(main.hud._note_texts).filter(func(x: String) -> bool: return x.contains("별")))
 
 
 ## Its picture: five of them, each seen to land; gone with the map as he goes below, and there again as he comes up.

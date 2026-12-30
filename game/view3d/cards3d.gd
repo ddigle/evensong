@@ -84,6 +84,7 @@ class Card:
 	var lofted: Array = []
 	var loft_at: Vector2 = Vector2.INF
 	var high: float = 0.0  # how far over the feet those are (px)
+	var says: SpeechBubble  # the one of them that hangs on `speech`
 	## What stands there is a solid (Cards3D.bodies): its mesh, the sprite it stands for. The card has only the rest: flames, marks.
 	var body: MeshInstance3D
 	var of: Sprite2D
@@ -137,6 +138,14 @@ var row: float = 0.0
 ## map's, it lies) and where: its corner (world px) and its size (drawn px).
 var letter: float = 0.0
 var paper: Rect2 = Rect2()
+## What is said is written on this layer of the window instead, over the lens, which smeared it toward the top and the bottom: the window (its own px), how many
+## of its px a px of what is said takes, and how many of the screen's one of its own. The layer has the screen's px and stays; `voice` in it goes with the one who
+## speaks: a layer's own offset is taken up to whole px of the window (snap_2d_transforms_to_pixel), and what is said would jump along beside him.
+var speech: CanvasLayer
+var voice: Node2D
+var window: Vector2 = Vector2.ONE
+var said: float = 1.0
+var screen: float = 1.0
 ## Where the camera stands (units; zero: not known yet).
 var eye: Vector3 = Vector3.ZERO
 ## NEAR, for the window as it is.
@@ -288,6 +297,7 @@ func _far(c: Card, back: bool) -> void:
 		RenderingServer.free_rid(c.loft)
 		c.loft = RID()
 	c.lofted.clear()
+	c.says = null
 	c.kids = -1
 
 
@@ -665,6 +675,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.loft.is_valid():
 			c.loft_at = _whole(at - up_of(at, c.high if letter == 0.0 or not _named_low(n) else 0.0))
 			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at))
+			if is_instance_valid(c.says) and c.says.visible:  # one speaks at a time (SpeechBubble.say)
+				voice.position = ((shown(at, c.high) + Vector2(0.0, c.high)) * said * screen).round()
 		var there: float = _thin(n)
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
@@ -833,7 +845,8 @@ func _raise_words(c: Card) -> void:
 			if not c.loft.is_valid():
 				c.loft = _new_loft()
 			var item: CanvasItem = n as CanvasItem
-			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), c.loft)
+			c.says = n as SpeechBubble if n is SpeechBubble else c.says
+			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), voice.get_canvas_item() if n == c.says else c.loft)
 			c.lofted.append(n as Node2D)
 	c.high = -(c.node as Heretic).rest_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else head()
 
@@ -877,9 +890,14 @@ func stand(drawn: Vector2, big: float) -> void:
 
 ## Where on the drawn picture (px) the camera sees `w`.
 func _drawn(w: Vector3) -> Vector2:
+	return _drawn_on(w, paper.size)
+
+
+## The same on a picture of it `size` px large.
+func _drawn_on(w: Vector3, size: Vector2) -> Vector2:
 	var to: Vector3 = w - eye
 	var up: Vector3 = Vector3(0, cos(MapCam.now.angle), -sin(MapCam.now.angle))
-	return paper.size / 2.0 + Vector2(to.x, -to.dot(up)) * _lens() / _deep(w)
+	return size / 2.0 + Vector2(to.x, -to.dot(up)) * _lens(size.y) / _deep(w)
 
 
 ## How far before the camera `w` is.
@@ -887,9 +905,9 @@ func _deep(w: Vector3) -> float:
 	return maxf((w - eye).dot(Vector3(0, -sin(MapCam.now.angle), -cos(MapCam.now.angle))), 0.1)
 
 
-## How many drawn px a unit takes one unit before the camera.
-func _lens() -> float:
-	return paper.size.y / 2.0 / tan(deg_to_rad(MapCam.now.fov / 2.0))
+## How many px a unit takes one unit before the camera, on a picture `high` of them high.
+func _lens(high: float = paper.size.y) -> float:
+	return high / 2.0 / tan(deg_to_rad(MapCam.now.fov / 2.0))
 
 
 ## How many px of the upper picture a px of the ground at `at` is wide.
@@ -984,6 +1002,11 @@ func up_of(at: Vector2, high: float = 0.0) -> Vector2:
 		return Vector2(0.0, roundf((at.y - row) * (1.0 - 1.0 / MapCam.now.per_letter()) + (ground.height(at) - floor_at) / Ground3D.PX * cos(MapCam.now.angle)))
 	var seen: Vector2 = written(eye + (there - eye) * (eye.y - floor_at) / (eye.y - there.y))
 	return (at - Vector2(0.0, high) - seen).round()
+
+
+## Where what is `high` px over the feet at `at` is seen, in the px of what is said (`speech`); the camera's shake does not move it, as it does not the HUD.
+func shown(at: Vector2, high: float) -> Vector2:
+	return _drawn_on(ground.at(at, high / MapCam.now.rise), window) / said
 
 
 func _corner(c: Card) -> Vector2i:

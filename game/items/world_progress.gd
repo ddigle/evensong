@@ -287,6 +287,11 @@ func _killed(id: StringName) -> bool:
 	return boss2_defeated if id == Config.CALL_SAINT else boss_defeated
 
 
+## The vow of the day this machine's player has taken here (DayVow; &"" = none), for the row's word at the relic bench (Main._vows_open). His own, not
+## the world's: not saved, not sent.
+var day_held: StringName = &""
+
+
 ## The tomb is the one on `d` (null: none to ask of).
 func keep_tomb(d: WorldData) -> void:
 	tomb_at = Tomb.on(d) if d != null else Rect2i()
