@@ -44,7 +44,7 @@ extends RefCounted
 ## effect. The effects are part of the Vitals (the effects block): a buff or a poison running down is stepped
 ## alike here and on the host (its walking speed, its poison ticks), but one put on (a drink's effect frame, a
 ## splash; or one made longer or stronger) is the host's event (effect_event), like a hit, and so is a heal. So is what a blow dashed through
-## gives back (near_miss_event).
+## gives back (near_miss_event), and the wait of one down with nobody left to raise them, made shorter (alone_event).
 ##
 ## M5c: the paladin's purification channel is predicted like an action (a CHANNEL frame starts it, PlayerSim runs it, every
 ## frame of it is recorded: the host's clock of it; a state carries its ticks and a mismatch is an action correction);
@@ -219,7 +219,7 @@ func reconcile(state: NetProtocol.PlayerState) -> float:
 	# when its timers ran ahead of the prediction's (README "M6b 예측", known issues).
 	var event: bool = predicted.vit.hp != host.vit.hp or predicted.vit.life != host.vit.life \
 		or predicted.vit.revive_ticks != host.vit.revive_ticks or effect_event(predicted.vit, host.vit) \
-		or near_miss_event(predicted.vit, host.vit)
+		or near_miss_event(predicted.vit, host.vit) or alone_event(predicted.vit, host.vit)
 	if event:
 		if error > 0.0 or predicted.facing != state.facing or predicted.action != state.action \
 				or predicted.action_tick != state.action_tick or predicted.channel_tick != state.channel \
@@ -279,6 +279,16 @@ static func near_miss_event(pred: Vitals, host: Vitals) -> bool:
 		return false
 	var without: Vitals = host.copy()
 	without.stamina = pred.stamina
+	return without.same_wire(pred)
+
+
+## Nobody is up on the map any more to raise this player, who is down: the host made the wait shorter (Vitals.hurry_alone), and nothing else differs.
+static func alone_event(pred: Vitals, host: Vitals) -> bool:
+	var from: int = Config.DOWN_TICKS - Config.DOWN_TICKS_ALONE
+	if host.life != Vitals.Life.DOWN or pred.life_ticks >= from or host.life_ticks < from:
+		return false
+	var without: Vitals = host.copy()
+	without.life_ticks = pred.life_ticks
 	return without.same_wire(pred)
 
 

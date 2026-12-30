@@ -197,13 +197,21 @@ static func breaks_used(id: StringName, class_id: String, s: ItemStack) -> bool:
 	return s != null and number(id, "dry", class_id) > 0 and (Potions.is_drink(s.id) or Purify.is_holy_water(s.id))
 
 
-## What `p` has now that vow `id` forbids, its boss awake or about to wake: every silver or rare piece on him or in his bag
-## ([item, 0, item, 0]), or what still works of a drink or a meal (&"buff", Meal's dish) and for how many ticks; empty: nothing. What he uses in the
+## Whether it does by being worn in the fight ("bare": armour of any part, a broken piece too), wherever it is now.
+static func breaks_worn(id: StringName, class_id: String, s: ItemStack) -> bool:
+	return s != null and number(id, "bare", class_id) > 0 and Gear.part_of(s.id) >= 0
+
+
+## What `p` has now that vow `id` forbids, its boss awake or about to wake: every silver or rare piece on him or in his bag, or every piece he
+## wears ([item, 0, item, 0]), or what still works of a drink or a meal (&"buff", Meal's dish) and for how many ticks; empty: nothing. What he uses in the
 ## fight is counted (Player.bottles_used).
 static func holding(id: StringName, p: Player) -> Array:
 	var out: Array = []
 	for s: ItemStack in Gear.all_of(p.inventory):
 		if breaks_carried(id, p.class_id(), s):
+			out.append_array([s.id, 0])
+	for s: ItemStack in Gear.wearing(p.inventory):
+		if breaks_worn(id, p.class_id(), s):
 			out.append_array([s.id, 0])
 	if not out.is_empty():
 		return out

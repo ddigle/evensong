@@ -30,6 +30,7 @@ func run() -> Array[String]:
 	_check_saved()
 	_check_shown()
 	_check_heard()
+	_check_altar()
 	await _check_said()
 	return failures
 
@@ -72,8 +73,8 @@ func _step(ticks: int) -> void:
 		SpreadTest.put(_a.data, _a.step([_p] as Array[Player]))
 
 
-func _up() -> Array[HereticSim]:
-	return _a.heretics.filter(func(h: HereticSim) -> bool: return h.alive() and h.keeper)
+func _up(a: Arena = _a) -> Array[HereticSim]:
+	return a.heretics.filter(func(h: HereticSim) -> bool: return h.alive() and h.keeper)
 
 
 func _fell(h: HereticSim) -> void:
@@ -82,16 +83,25 @@ func _fell(h: HereticSim) -> void:
 	h.state_ticks = 0
 
 
+## Who come on the surface `sp` is on, with so many people there.
+func _wave(sp: CorruptionSpread, people: int) -> Array[StringName]:
+	var a: Arena = Arena.new()
+	a.setup(sp.data, SEED)
+	a.spread = sp
+	a.people = people
+	return ShrineWatch.wave(a)
+
+
 func _check_wave() -> void:
 	var sp: CorruptionSpread = SpreadTest.spread_on(SEED)
 	check(sp.standing_shrines().size() >= 3, "shrines to break")
 	var all: Array[StringName] = Config.WATCH
-	check_eq(ShrineWatch.wave(sp, 100), all.slice(0, 1), "one at a world's first shrine")
-	check_eq(ShrineWatch.wave(sp, 200), [all[0], all[1]] as Array[StringName], "two for five people")
+	check_eq(_wave(sp, 1), all.slice(0, 1), "one at a world's first shrine")
+	check_eq(_wave(sp, 5), [all[0], all[1]] as Array[StringName], "two for five people")
 	sp.sources[sp.standing_shrines()[0]].hp = 0
-	check_eq(ShrineWatch.wave(sp, 100), all, "all of them once one is broken")
-	check_eq(ShrineWatch.wave(sp, 150).size(), all.size() * 3 / 2, "more for three")
-	check_eq(ShrineWatch.wave(sp, 200), all + all, "twice as many for five")
+	check_eq(_wave(sp, 1), all, "all of them once one is broken")
+	check_eq(_wave(sp, 3).size(), all.size() * 3 / 2, "more for three")
+	check_eq(_wave(sp, 5), all + all, "twice as many for five")
 	for kind: StringName in all:
 		check(HereticSim.KINDS.has(kind) and kind != HereticSim.ROOT, "%s walks" % kind)
 
@@ -186,7 +196,7 @@ func _check_sink_back() -> void:
 	_set_up()
 	_a.damage_ash_shrine(_i, 10)
 	_step(Config.WATCH_FIRST_TICKS + 5)
-	var post: ShrineWatch.Post = _a.watch.posts[_i]
+	var post: ShrineWatch.Post = _a.watch.posts[_s.rect.position]
 	var h: HereticSim = _up()[0]
 	_p.teleport(_ground_at(Config.WATCH_LEFT_PX - 2.0 * Config.TILE))
 	_step(15 * 60)
@@ -194,20 +204,20 @@ func _check_sink_back() -> void:
 	_step(5)
 	check(post.rest == 0 and _up() == ([h] as Array[HereticSim]), "somebody about: he stays")
 	_a.damage_ash_shrine(_i, 0)
-	_a.watch.struck(_a, _i)
+	_a.watch.struck(_a, _s.rect)
 	check(_heard.size() == 1 and post.waiting.is_empty(), "and while he is up it does not cry, however long it is")
 	_p.teleport(_a.data.altar_center_px())
 	h.has_target = true
-	check(not ShrineWatch._left(post, [_p] as Array[Player], _s), "nor does he sink back while he is after somebody")
+	check(not ShrineWatch._left(post, [_p] as Array[Player]), "nor does he sink back while he is after somebody")
 	h.has_target = false
-	check(ShrineWatch._left(post, [_p] as Array[Player], _s), "he is after nobody")
+	check(ShrineWatch._left(post, [_p] as Array[Player]), "he is after nobody")
 	var was: Vector2 = h.pos
 	h.pos = _p.sim_position + Vector2(40, 0)
-	check(not ShrineWatch._left(post, [_p] as Array[Player], _s), "or while somebody is by him, wherever that is")
+	check(not ShrineWatch._left(post, [_p] as Array[Player]), "or while somebody is by him, wherever that is")
 	h.pos = was
 	_p.sim_position = _s.centre_px()
 	h.pos = _a.data.altar_center_px()
-	check(not ShrineWatch._left(post, [_p] as Array[Player], _s), "or by the shrine, wherever he is")
+	check(not ShrineWatch._left(post, [_p] as Array[Player]), "or by the shrine, wherever he is")
 	h.pos = was
 	_p.teleport(_a.data.altar_center_px())
 	check(_p.sim_position.distance_to(_s.centre_px()) > Config.WATCH_LEFT_PX, "off")
@@ -259,25 +269,25 @@ func _check_no_ground() -> void:
 				_a.data.set_value(WorldData.Layer.FLOOR, t, Terrain.GRASS)
 	_a.damage_ash_shrine(_i, 1)
 	_step(Config.WATCH_FIRST_TICKS + (Config.WATCH_MISSES + 2) * Config.WATCH_GAP_TICKS)
-	check(_a.heretics.is_empty() and _a.watch.posts[_i].waiting.is_empty(), "all purified round it: nobody can rise")
+	check(_a.heretics.is_empty() and _a.watch.posts[_s.rect.position].waiting.is_empty(), "all purified round it: nobody can rise")
 
 
 ## Where one rises: on what is still corrupted, near who is there but not at his feet, nor on another.
 func _check_ground() -> void:
 	_set_up(false, 1.5 * Config.TILE)
 	var all: Array[Player] = [_p]
-	var c: Vector2i = ShrineWatch.ground(_a, all, _s, _p)
+	var c: Vector2i = ShrineWatch.ground(_a, all, _s.rect, _p)
 	if not check(c != Walls.NO_CELL, "there is some"):
 		return
 	var first: Vector2 = Arena.spawn_feet(c)
 	check(first.distance_to(_p.sim_position) >= Config.WATCH_OFF_PX, "off who stands by the shrine (%.0f px)" % first.distance_to(_p.sim_position))
 	var h: HereticSim = _a.spawn_heretic(first, HereticSim.KNIFE)
-	var next: Vector2 = Arena.spawn_feet(ShrineWatch.ground(_a, all, _s, _p))
+	var next: Vector2 = Arena.spawn_feet(ShrineWatch.ground(_a, all, _s.rect, _p))
 	check(next.distance_to(first) >= 1.5 * Config.TILE, "the next elsewhere (%.0f px)" % next.distance_to(first))
 	_fell(h)
-	check_eq(ShrineWatch.ground(_a, all, _s, _p), c, "a dead one is in nobody's way")
+	check_eq(ShrineWatch.ground(_a, all, _s.rect, _p), c, "a dead one is in nobody's way")
 	_p.teleport(_ground_at(10.0 * Config.TILE))
-	var near: Vector2 = Arena.spawn_feet(ShrineWatch.ground(_a, all, _s, _p))
+	var near: Vector2 = Arena.spawn_feet(ShrineWatch.ground(_a, all, _s.rect, _p))
 	check(near.distance_to(_p.sim_position) < _s.centre_px().distance_to(_p.sim_position), "on his side of it")
 
 
@@ -295,7 +305,7 @@ func _check_far() -> void:
 	_a.damage_ash_shrine(_i, 1)
 	_p.teleport(_a.data.altar_center_px())
 	_step(Config.WATCH_FIRST_TICKS + 5)
-	check(_a.heretics.is_empty() and _a.watch.posts[_i].waiting.is_empty(), "gone before they come: none comes")
+	check(_a.heretics.is_empty() and _a.watch.posts[_s.rect.position].waiting.is_empty(), "gone before they come: none comes")
 
 
 func _check_two() -> void:
@@ -370,6 +380,81 @@ func _check_saved() -> void:
 	check_eq(_heard.size(), 2, "read again it cries at the next blow, struck before or not")
 
 
+## The heretics' altar in the first dungeon, old and wide: the same, all of them at once, out of plain floor.
+func _check_altar() -> void:
+	for set_: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE] as Array[DungeonSet]:
+		var d: WorldData = DungeonGen.generate(SEED, set_.sizes[Config.MAP_DUNGEON])
+		var a: Arena = Arena.new()
+		a.setup(d, SEED)
+		WorldRules.setup_arena(a, DayClock.new(), null, CliOptions.new())
+		check(a.watch != null, "the dungeon's arena has them")
+		a.runner = Runner.new()
+		var cries: Array[Vector2i] = []
+		a.told.connect(func(note: int, cell: Vector2i, _n: int) -> void:
+			if note == NetProtocol.Note.SHRINE_CRIES:
+				cries.append(cell))
+		var at: Rect2i = a.shrine_rect()
+		var p: Player = Player.new()
+		p.setup(d, "paladin", Arena.spawn_feet(Vector2i(at.position.x + 1, at.end.y)))
+		var run: Callable = func(ticks: int) -> void:
+			for t: int in ticks:
+				a.spawn_timer = -10
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				a.step([p] as Array[Player])
+		run.call(1)
+		check_eq(ShrineWatch.stones(a), [at] as Array[Rect2i], "the altar is the one there")
+		a.damage_shrine(10)
+		check_eq(cries, [at.position] as Array[Vector2i], "it cries")
+		check_eq(a.shrine_hp, Config.SHRINE_HP - 10, "the first blow is whole")
+		run.call(Config.WATCH_FIRST_TICKS + (Config.WATCH_ALTAR.size() + 1) * Config.WATCH_GAP_TICKS)
+		var there: Array[HereticSim] = _up(a)
+		check_eq(there.map(func(h: HereticSim) -> StringName: return h.kind), Array(Config.WATCH_ALTAR), "all of them, of a world's first altar too")
+		check(a.alive_heretics() == 0, "they take nobody's place")
+		for h: HereticSim in there:
+			check(ShrineWatch.kept_by(a, h) == at and not h.elite, "he keeps the altar")
+			check(h.home.distance_to(ShrineWatch.middle(at)) <= (Config.WATCH_FAR + 3) * Config.TILE and Movement.can_stand(d, h.home), "he rose by it")
+		check_eq(ShrineWard.keepers(a, at.position), there.size(), "as many are shown")
+		var ward: Ward3D = Ward3D.new()
+		ward.setup(Ground3D.new())
+		ward.follow(a)
+		check_eq(ward.shown(), there.size(), "each is tied to it")
+		var end: Vector3 = ((ward.get_child(0) as MeshInstance3D).material_override as ShaderMaterial).get_shader_parameter(&"head")
+		check(Rect2(at.position * Config.TILE, at.size * Config.TILE).grow(1.0).has_point(Ground3D.px_of(end)) and end.y > 2.0, "on the altar, high over his head (%s)" % end)
+		ward.free()
+		a.damage_shrine(10)
+		check_eq(a.shrine_hp, Config.SHRINE_HP - 15, "half of a blow")
+		# the last one of them up, a plain knife, does not run for help: the altar would stay hard while he is gone
+		there.sort_custom(func(m: HereticSim, n: HereticSim) -> bool: return m.kind != HereticSim.KNIFE and n.kind == HereticSim.KNIFE)
+		var other: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(at.position.x + 1, at.position.y - 1)), HereticSim.KNIFE)
+		other.pos = there[0].pos
+		for h: HereticSim in there.slice(0, -1):
+			_fell(h)
+		a.runner._now = 1
+		for h: HereticSim in there.slice(0, -1):
+			a.runner._fallen[h.id] = [1, there[-1].pos]
+		a.runner._fallen[-7] = [1, there[-1].pos]  # and one who was about anyway
+		there[-1].has_target = true
+		check(there[-1].kind == HereticSim.KNIFE and a.runner._left(a) == null, "he does not run for help")
+		there[-1].keeper = false
+		check(a.runner._left(a) == there[-1], "another would")
+		there[-1].keeper = true
+		there[-1].has_target = false
+		check(not Runner._can_be_called(there[-1]) and Runner._can_be_called(other), "nor is he called away")
+		var before: Dictionary[Vector2i, int] = {}
+		for c: Vector2i in [Vector2i(-1, 0), Vector2i(3, 0), Vector2i(0, -1), Vector2i(1, -1), Vector2i(2, -1)] as Array[Vector2i]:
+			before[at.position + c] = d.get_value(WorldData.Layer.WALL, at.position + c)
+			d.set_value(WorldData.Layer.WALL, at.position + c, Walls.pack(Walls.KIND_STONE, 0))
+		check(ShrineWatch.ground(a, [p] as Array[Player], at, p) != Walls.NO_CELL, "walled in at its back: still ground before it")
+		for c: Vector2i in before:
+			d.set_value(WorldData.Layer.WALL, c, before[c])
+		SpreadTest.put(d, a.damage_shrine(9999))
+		check(a.shrine_hp > 0 or ShrineWatch.stones(a).is_empty(), "broken: none stands")
+		run.call(1)
+		check(_up(a).is_empty() and there[-1].stun_ticks > 0, "broken: the last one is stunned")
+		check(not ShrineWard.any(a), "and nothing is shown")
+		p.free()
+
+
 func _check_shown() -> void:
 	check(ShrineWard.tint(false, false, 7) == Color.WHITE and ShrineWard.tint(false, true, 7) == Player.HIT_FLASH, "nobody keeps it: stone, and a hit's flash")
 	for clock: int in ShrineWard.PULSE_TICKS:
@@ -395,9 +480,9 @@ func _check_shown() -> void:
 	var h: HereticSim = _up()[0]
 	var other: CorruptionSpread.Source = _a.spread.sources[_a.spread.standing_shrines().filter(func(i: int) -> bool: return i != _i)[0]]
 	h.pos = other.centre_px() + Vector2(0, 40)
-	check(ShrineWatch.kept_by(_a.spread, h) == _s, "by another he keeps his own")
+	check(ShrineWatch.kept_by(_a, h) == _s.rect, "by another he keeps his own")
 	_s.hp = 0
-	check(ShrineWatch.kept_by(_a.spread, h) == null, "it stands no more: nobody's, not the other's")
+	check(not ShrineWatch.kept_by(_a, h).has_area(), "it stands no more: nobody's, not the other's")
 	_check_ties()
 
 
@@ -459,5 +544,9 @@ func _check_said() -> void:
 	check_eq(main.hud._note_texts.count(NamesKo.SHRINE_CRIES), 1, "near him: told")
 	main._note_broken(WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
 	check(not main.hud.noting(NamesKo.SHRINE_CRIES), "it is broken: not said any longer")
+	main._on_told(NetProtocol.Note.SHRINE_CRIES, here + Vector2i(4, 0), 0, Config.MAP_DUNGEON)
+	check(main.hud.noting(NamesKo.ALTAR_CRIES) and not main.hud.noting(NamesKo.SHRINE_CRIES), "the altar is no small shrine")
+	main._note_broken(WorldData.PLACEABLE_SHRINE_BROKEN)
+	check(not main.hud.noting(NamesKo.ALTAR_CRIES), "broken: nor that")
 	var a: Arena = main.arenas[Config.MAP_SURFACE]
 	check(a.watch != null and a.spread != null, "the offline game's surface has them")

@@ -524,7 +524,8 @@ func _check_world_codec() -> void:
 		check(NetProtocol.decode_world(any).set_out == cell, "and the tick the pilgrim set out at (%d), a day's or none" % cell)
 		any.encode_u16(any.size() - NetProtocol.WORLD_LAMPS_SIZE, cell)
 		any_read = NetProtocol.decode_world(any)
-		check(any_read.ok and any_read.lamps == cell & 0x3FFF and any_read.hare == (cell & 0x4000 != 0), "and the lamps', with the hare's bit above them (%x)" % cell)
+		check(any_read.ok and any_read.lamps == cell & 0x3FFF and any_read.hare == (cell & 0x4000 != 0) and any_read.help == (cell & 0x8000 != 0),
+			"and the lamps', with the hare's bit and the villagers' above them (%x)" % cell)
 	# Its values: a day that is none, a day's tier past the altar's, a villager the table has not (a served bit, a favour), a list ending in 0.
 	for d: int in [0, NetProtocol.WORLD_DAY_MAX + 1, 0xFFFFFFFF]:
 		var no_day: PackedByteArray = lived.duplicate()

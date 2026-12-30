@@ -10,6 +10,8 @@ extends "res://tests/test_net_combat.gd"
 ##     elsewhere; the dust as he digs; once a day for all together; killed, his three ores lie on every machine
 ##   - the first dungeon's chapel: the priest's ring closes and his halo fills on a guest's machine as on the host's, one who comes later sees it as far as
 ##     it is, and everybody on the map is told as it is seen and as it ends
+##   - the fights of the day's vows (DayFights), of the second dungeon's own: to a guest and to the host who are by the pack and in the ambush room they
+##     begin, end and count, to one far off they do not
 ##   - a word's bytes; one this build does not know is passed over alone; one told everywhere
 
 ## What each machine was told: [note, tile, number, map].
@@ -24,6 +26,7 @@ var _did: Dictionary[int, Array] = {}
 func run() -> Array[String]:
 	_check_note()
 	await _check_ambush()
+	await _check_day_fights()
 	await _check_tomb()
 	await _check_runner()
 	await _check_hauler()
@@ -120,6 +123,123 @@ func _check_ambush() -> void:
 	_tick(r, 4)
 	var all: Array = [NetProtocol.Note.AMBUSHED, Walls.NO_CELL, 7, Config.MAP_DUNGEON]
 	check(_host_told == [sprung, beaten, all] and _told[401] == [sprung, beaten, all] and _told[402] == [beaten, all], "told everywhere: on every map, once")
+	_free_rig(r)
+
+
+## What each machine makes of a pack and an ambush of the second dungeon as they really come, on the wire: `near` and the host stand by, `far` at the stairs.
+func _check_day_fights() -> void:
+	rig_dungeon2 = true
+	rig_seed = 7  # a world with rooms for a pack
+	var r: Rig = _rig("paladin", true)
+	await await_frames(1)
+	var a: Arena = r.host.arenas[Config.MAP_DUNGEON2]
+	var near: Client = _join(r, 421, "archer")
+	var far: Client = _join(r, 422, "cleric")
+	var ticks: Array[int] = [0]
+	var fights: Array[DayFights] = [DayFights.new(), DayFights.new(), DayFights.new()]
+	var sessions: Array[NetSession] = [r.s, near.s, far.s]
+	var here: Callable = func(i: int) -> Arena: return a if i == 0 else sessions[i].client.combat.arena
+	for i: int in 3:
+		sessions[i].told.connect(func(note: int, cell: Vector2i, _n: int, map: int) -> void:
+			var its: Arena = here.call(i)
+			fights[i].hear(note, cell, map, sessions[i].local.player.sim_position, its, ticks[0]))
+	for m: NetMember in r.s.members.values() as Array[NetMember]:
+		r.host.move_to_map(m, Config.MAP_DUNGEON2)
+	_tick(r, 8)
+	var on: Callable = func(n: int) -> void:
+		for t: int in n:
+			for m: NetMember in r.s.members.values() as Array[NetMember]:
+				m.player.vitals.hp = Config.PLAYER_HP_MAX
+			_tick(r)
+			ticks[0] += 1
+			for i: int in 3:
+				if i > 0:  # as each of his frames does
+					sessions[i].client.combat.sample(float(r.s.tick), SessionClient.interp_delay_ticks())
+				var its: Arena = here.call(i)
+				fights[i].look(its, sessions[i].local.player.sim_position, ticks[0])
+	var stairs: Vector2 = DungeonGen.arrival_point(a.data)
+	for m: NetMember in r.s.members.values() as Array[NetMember]:
+		m.player.teleport(stairs)
+	a.roamers.wait = 1
+	a.elite_rest = 0
+	for t: int in 40 * 60:
+		if a.roamers.lead != null and a.roamers.lead.walking:
+			break
+		on.call(1)
+	var lead: HereticSim = a.roamers.lead
+	if check(lead != null, "setup: a pack comes"):
+		on.call(20)
+		check(fights.all(func(f: DayFights) -> bool: return f.packs == 0 and f.about and f.heard_at.distance_to(lead.pos) < 2.0 * Config.TILE), "it walks, far from all: heard where it is, and nobody's")
+		for m: NetMember in [r.s.local, hm(r, near)] as Array[NetMember]:
+			m.player.teleport(lead.pos + Vector2(6, 0))
+		on.call(30)
+		check_eq(fights.map(func(f: DayFights) -> Array: return [f.packs, f.pack, f.chasing]), [[1, true, true], [1, true, true], [0, false, false]], "it sees them: theirs, and not his who is far off")
+		a.hit_heretic(lead, 1, hm(r, near).player.get_instance_id())
+		on.call(20)
+		check_eq(fights.map(func(f: DayFights) -> Array: return [f.whole, f.fell]), [[false, 0], [false, 0], [false, 0]], "hurt")
+		a.hit_heretic(lead, 9999, hm(r, near).player.get_instance_id())
+		on.call(30)
+		check_eq(fights.map(func(f: DayFights) -> Array: return [f.packs, f.fell, f.pack]), [[1, 1, false], [1, 1, false], [0, 0, false]], "it falls, to those who were by")
+	# The next one, on another visit, struck where it stands from out of its sight: it is hurt before it howls.
+	a.heretics.clear()
+	for m: NetMember in r.s.members.values() as Array[NetMember]:
+		m.player.teleport(stairs)
+	on.call(30)
+	for i: int in 3:
+		fights[i] = DayFights.new()
+	a.roamers.wait = 1
+	a.elite_rest = 0
+	for t: int in 40 * 60:
+		if a.roamers.lead != null:
+			break
+		on.call(1)
+	lead = a.roamers.lead
+	if check(lead != null and not lead.walking, "setup: another pack, standing"):
+		var from: Vector2 = Vector2.INF  # where a bow reaches it and it sees nobody
+		for y: int in range(-14, 15):
+			for x: int in range(-14, 15):
+				var c: Vector2i = Aim.feet_cell(lead.pos) + Vector2i(x, y)
+				var feet: Vector2 = Arena.spawn_feet(c)
+				var off: float = feet.distance_to(lead.pos)
+				if from == Vector2.INF and off > 10.0 * Config.TILE and off < 14.0 * Config.TILE and a.data.in_bounds(c) and Movement.can_stand(a.data, feet) \
+						and Combat.line_clear(a.data, Combat.body_point(lead.pos), Combat.body_point(feet)):
+					from = feet
+		check(from != Vector2.INF, "setup: a place to shoot from")
+		for m: NetMember in [r.s.local, hm(r, near)] as Array[NetMember]:
+			m.player.teleport(from)
+		on.call(10)
+		check(not lead.walking and not lead.has_target and fights.all(func(f: DayFights) -> bool: return f.packs == 0), "setup: it stands and has seen nobody")
+		a.hit_heretic(lead, 1, hm(r, near).player.get_instance_id())
+		on.call(60)
+		check(a.roamers._call_in >= 0, "it saw who struck it, and howled")
+		a.hit_heretic(lead, 9999, hm(r, near).player.get_instance_id())
+		on.call(30)
+		check_eq(fights.map(func(f: DayFights) -> Array: return [f.packs, f.fell, f.pack]), [[1, 1, false], [1, 1, false], [0, 0, false]], "struck first: theirs all the same")
+	a.heretics.clear()
+	on.call(30)
+	var room: Rect2i = a.ambush.places[0].floor
+	for f: DayFights in fights:
+		f.find_rooms(a.data, ticks[0])
+	check_eq(fights.map(func(f: DayFights) -> int: return f.rooms.size()), [2, 2, 2], "both its rooms may be sprung")
+	for m: NetMember in [r.s.local, hm(r, near)] as Array[NetMember]:
+		m.player.teleport(Arena.spawn_feet(room.position))
+	on.call(20)  # the guest's machine is told where he is now
+	hm(r, near).player.teleport(Arena.spawn_feet(room.get_center()))
+	a.elite_rest = 0
+	on.call(10)
+	for f: DayFights in fights:
+		f.find_rooms(a.data, ticks[0])
+	check_eq(fights.map(func(f: DayFights) -> Array: return [f.sprung, f.on, f.rooms.size()]), [[1, true, 1], [1, true, 1], [0, false, 1]], "sprung: theirs, and that room rests to all three")
+	for t: int in 60 * 60:
+		if a.ambush.beaten > 0:
+			break
+		on.call(1)
+		for h: HereticSim in a.ambush.came:
+			if h.alive():
+				a.hit_heretic(h, 9999, hm(r, near).player.get_instance_id())
+	on.call(10)
+	check_eq(fights.map(func(f: DayFights) -> Array: return [f.beaten, f.on]), [[1, false], [1, false], [0, false]], "won, to those who were by")
+	rig_seed = SEED
 	_free_rig(r)
 
 

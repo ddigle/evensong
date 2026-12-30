@@ -127,7 +127,7 @@ var errand: bool = false
 ## It carries the load of the day (Hauler), and runs with it (both not saved: neither is he).
 var laden: bool = false
 var flees: bool = false
-## It keeps a small shrine of the surface (ShrineWatch; not saved), on this tile (ShrineWatch.kept_by; NO_CELL: not asked yet).
+## It keeps a shrine (ShrineWatch; not saved), the one that begins on this tile (ShrineWatch.kept_by; NO_CELL: not asked yet).
 var keeper: bool = false
 var keeps: Vector2i = Walls.NO_CELL
 var called: bool = false
