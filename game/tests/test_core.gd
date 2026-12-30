@@ -29,6 +29,7 @@ const FIXTURES: Dictionary[String, String] = {
 	"case_push_error.gd": "FAIL",
 	"case_runtime_error.gd": "FAIL",
 	"case_timeout.gd": "FAIL",
+	"case_timeout_wakes.gd": "FAIL",
 }
 const SKIP_DIRS: PackedStringArray = ["res://.godot", "res://build", "res://shots"]
 ## How long a runner child may take (the fixtures need about 3 s) before it is killed.
@@ -368,7 +369,8 @@ func _check_runner_fixtures() -> void:
 			if line.begins_with("%s %s " % [want, file]):
 				hit = true
 		check(hit, "fixture %s: expected %s" % [file, want])
-	check_has(text, "EVENSONG_TESTS done: 2 passed, 9 failed", "runner summary")
+	check_has(text, "EVENSONG_TESTS done: 2 passed, 10 failed", "runner summary")
+	check(not text.contains("EVENSONG_FIXTURE woke"), "a file past its time does not go on after its nodes are freed")
 	check_has(text, "left ParkedNode (Node) under the root", "a node left under the root is named")
 	check(not text.contains("fixture: error from a node left under the root"),
 		"the runner freed the left node before it could log into case_pass.gd")

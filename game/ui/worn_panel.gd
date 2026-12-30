@@ -199,9 +199,10 @@ static func rows(p: Player) -> Array[Array]:
 	var out: Array[Array] = []
 	var shared: int = Collection.defence_bonus(p.data)
 	out.append([NamesKo.worn_sum(Gear.defence(inv), shared), UiText.INK])
-	out.append([_hit(NamesKo.WORN_KNIFE, &"knife", inv, shared, Element.Hit.BLOW), UiText.INK])
-	if UiText.width(NamesKo.WORN_STRUCK + str(out[-1][0])) <= WIDTH - 2 * PAD - InfoCard.RIM:
-		out[-1][0] = NamesKo.WORN_STRUCK + str(out[-1][0])
+	var knife: String = _hit(NamesKo.WORN_STRUCK.format({"of": NamesKo.WORN_KNIFE}), &"knife", inv, shared, Element.Hit.BLOW)
+	if UiText.width(knife) > WIDTH - 2 * PAD - InfoCard.RIM:
+		knife = _hit(NamesKo.WORN_KNIFE, &"knife", inv, shared, Element.Hit.BLOW)
+	out.append([knife, UiText.INK])
 	if Element.guard(inv, Element.Hit.SHOT) != Element.guard(inv, Element.Hit.BLOW):
 		out.append([_hit(NamesKo.WORN_SHOT, &"crossbow", inv, shared, Element.Hit.SHOT), UiText.INK])
 	return out

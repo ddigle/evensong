@@ -1183,6 +1183,8 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 ## - arrow_rain (아처 화살비): a volley on the cursor point (Skills.reach_point, `range_px`) that lands `delay_ticks` later (a
 ##   warning ring shows meanwhile) on every heretic within `radius_px` with nothing blocking: `damage` plus
 ##   `damage_per_focus_pct` percent of the focus spent (all of it, at least SKILL_SIGNATURE_COST: 30 -> 10, 100 -> 22).
+##   PROVISIONAL (○ combat.md "늦게 떨어지는 R"): it and the rockfall come down 0.8 s after the press, as what the key 3 calls down does. At 1.3 s
+##   two in three, aimed right at a foe who walks, met nobody. No sooner than SKILL_FALL_TICKS: they are to be seen falling.
 ## - blessing (성직자 축복): a ring of `radius_px` around the cleric that follows him for `duration_ticks` and heals every player
 ##   up inside it `heal_hp` every `interval_ticks` (the first an interval after it lands; 8 x 5 = 40). It ends when he is down,
 ##   dead or gone. Its heals are threat for him (the M9a heal rule) but grow no faith (they would refill what it spent).
@@ -1214,11 +1216,11 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"guardian_oath": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "ward_pct": 50,
 		"ward_ticks": 8 * 60},
 	&"arrow_rain": {"cooldown": 15 * 60, "anim": RigData.Anim.BOW, "impact": 6, "range_px": 160.0, "radius_px": 32.0,
-		"delay_ticks": 45, "damage": 6, "damage_per_focus_pct": 16},
+		"delay_ticks": 15, "damage": 6, "damage_per_focus_pct": 16},
 	&"blessing": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "duration_ticks": 4 * 60,
 		"interval_ticks": 30, "heal_hp": 5},
 	&"rockfall": {"cooldown": 15 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "range_px": 128.0, "radius_px": 28.0,
-		"delay_ticks": 60, "damage": 24, "stun_ticks": 60},
+		"delay_ticks": 30, "damage": 24, "stun_ticks": 60},
 	&"healing_mist": {"cooldown": 15 * 60, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME,
 		"range_px": THROW_RANGE_PX, "radius_px": 32.0, "duration_ticks": 5 * 60, "interval_ticks": 30, "heal_hp": 4},
 }
@@ -2014,8 +2016,8 @@ const HERETIC_TRICKS: Dictionary[StringName, Dictionary] = {
 ## - PIERCE_BREAKS_SHIELD (archer → the priest's shield): the piercing arrow breaks a heretic's shield whole and all its damage reaches the HP.
 ## - HOLY_DOUSES_FIRE (cleric → firebomb): the holy burst puts out every burning ground whose circle meets its own, nothing blocking between.
 ## - ROCKS_DAZE_CHARGE (miner → flagellant): a flagellant the rockfall hits in its attack is stunned its kind's wall_stun (as when it runs into
-##   a wall) instead of the rocks' stun; ROCKS_DAZE_IN_CROUCH counts its crouch too ("돌진 중": the rocks fall a second after the cast and a
-##   charge lasts under one, so only the run would be near unhittable).
+##   a wall) instead of the rocks' stun; ROCKS_DAZE_IN_CROUCH counts its crouch too ("돌진 중": the rocks fall 0.8 s after the press, so
+##   who presses as he sees it crouch meets the run, and who presses before that the crouch).
 ## - POISON_BLOCKS_PRIEST (herbalist → the priest's heal): a poisoned heretic is never chosen for a priest's heal or shield, and a cast whose
 ##   heretic got poisoned meanwhile fizzles.
 const TAUNT_PULLS_KEEPERS: bool = true

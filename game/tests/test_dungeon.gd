@@ -1110,3 +1110,4 @@ static func _press(action: StringName) -> void:
 	up.action = action
 	up.pressed = false
 	Input.parse_input_event(up)
+	Input.flush_buffered_events()  # now, not at the next frame: after a slow one several physics ticks run before that
