@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_file()
 	await _check_main()
+	await _check_asked()
 	return failures
 
 
@@ -250,6 +251,95 @@ func _check_main() -> void:
 	panel.loadout = Loadout.new()
 	main.chest_stow()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Storage.WHY_NOTHING_ALIKE), "never down yet: the key as ever")
+	main.close_chest()
+
+
+## In a session (this machine a guest's, the host's part played here): the key sends one FILL for each thing the chests have, the bag stays as it is till
+## the answers, and the note says what truly came.
+func _check_asked() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	var p: Player = main.player
+	p.local_input = false
+	main.set_physics_process(false)
+	var data: WorldData = main.world.data
+	data.put_placeable(Rect2i(LIT + Vector2i(-1, 0), Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	var inv: Inventory = p.inventory
+	var panel: ChestPanel = main.hud.chest
+	inv.clear()
+	inv.slots[1] = some(HEAL, 3, COMMON)
+	inv.slots[9] = some(TORCH, 4)
+	inv.slots[2] = some(WATER, 1)
+	main.net.role = NetSession.Role.CLIENT
+	main._on_local_map_changed(Config.MAP_DUNGEON)
+	check(panel.loadout.wanted() == ({HEAL: 3, WATER: 1, TORCH: 4} as Dictionary[StringName, int]), "the host lets him down: what he has then (%s)" % panel.loadout.wanted())
+	main._on_local_map_changed(Config.MAP_DUNGEON2)
+	main._on_local_map_changed(Config.MAP_SURFACE)
+	check(panel.loadout.trips.size() == 1, "on from there and up again: no trip")
+	p.teleport(Arena.spawn_feet(LIT + Vector2i(0, 1)))
+	main.open_chest(data.footprint_at(LIT))
+	if not check(main.chest_open(), "setup: at the chest"):
+		return
+	# What went in is answered: a press on its heels asks for nothing, one after that does.
+	inv.clear()
+	inv.slots[inv.hotbar_size] = some(&"stone_a", 5)
+	panel.chest.slots[0] = some(HEAL, 9, COMMON)
+	panel.chest.slots[2] = some(&"stone_a", 1)
+	main._stowed_ms = -Main.FILL_AFTER_MS
+	main.chest_stow()
+	check(main.net.local_ops.size() == 1 and main.net.local_ops[0].op == NetProtocol.Op.STOW, "stones to put away: that is asked first")
+	Storage.stow_at(data, p.sim_position, inv, main.net.local_ops[0].cell, main.net.local_ops[0].count)
+	main.net.local_ops.clear()
+	main._await_stow()
+	main.chest_stow()
+	check(main._fills_now() and main.net.local_ops.is_empty(), "the answer is here: a press on its heels takes nothing out")
+	main._stowed_ms = Time.get_ticks_msec() - Main.FILL_AFTER_MS
+	main.chest_stow()
+	check(main.net.local_ops.size() == 1 and main.net.local_ops[0].op == NetProtocol.Op.FILL, "pressed anew: asked")
+	main.net.local_ops.clear()
+	main._await_fill()
+	for case: String in ["all", "part", "none", "lost", "gone"]:
+		inv.clear()
+		inv.slots[1] = some(HEAL, 1, COMMON)
+		panel.chest.slots.fill(null)
+		panel.chest.slots[0] = some(HEAL, 9, COMMON)
+		panel.chest.slots[1] = some(TORCH, 9)
+		main.net.local_ops.clear()
+		main.hud._note_texts.clear()
+		main.hud._refused = ""
+		var had: String = inv.describe()
+		check(main._fills_now(), "%s: the header names the key" % case)
+		main.chest_stow()
+		main.chest_stow()
+		var ops: Array[NetProtocol.InputFrame] = main.net.local_ops.duplicate()
+		if not check(ops.size() == 2 and inv.describe() == had, "%s: a request for each thing, however often the key is pressed, nothing moved yet" % case):
+			return
+		check_eq([ops[0].op, ops[0].map, ops[0].cell, ItemDB.id_at(ops[0].item_index), ops[0].count, ops[0].slot], [NetProtocol.Op.FILL, main.current_map, panel.rect.position, HEAL, 3, 1],
+			"three potions on him, slot 1: %s" % ops[0].describe_op())
+		check_eq([ItemDB.id_at(ops[1].item_index), ops[1].count, ops[1].slot], [TORCH, 4, NetProtocol.NO_SLOT if inv.hotbar_size <= 9 else 9], "four torches: %s" % ops[1].describe_op())
+		main._await_fill()
+		check(main.hud._note_texts.is_empty() and main._fill_asked.size() == 2, "%s: no word before the answers" % case)
+		if case in ["part", "none"]:  # a friend was first
+			panel.chest.slots[0] = some(HEAL, 1, COMMON) if case == "part" else null
+			panel.chest.slots[1] = null
+		if case in ["all", "part", "none"]:
+			for f: NetProtocol.InputFrame in ops:
+				Loadout.fill_at(data, p.sim_position, inv, f.cell, ItemDB.id_at(f.item_index), f.count, f.slot)
+		main.net.local_ops.pop_front()
+		main._await_fill()
+		check(main.hud._note_texts.is_empty(), "%s: one of them still on its way" % case)
+		main.net.local_ops.clear()
+		if case == "gone":
+			main.net.role = NetSession.Role.OFFLINE
+		main._await_fill()
+		var texts: Dictionary[String, String] = {"all": "채움: %s 2 외 1가지 · 모자람: %s 1" % [NamesKo.item(HEAL), NamesKo.item(WATER)],
+			"part": "채움: %s 1 · 모자람: %s 1 외 2가지" % [NamesKo.item(HEAL), NamesKo.item(HEAL)], "none": NamesKo.short_still(panel.loadout.short_of(inv))}
+		if texts.has(case):
+			check(main.hud._note_texts.has(texts[case]), "%s: told as it went: '%s' (%s)" % [case, texts[case], main.hud._note_texts])
+		check(main._fill_asked.is_empty() and (case != "gone" or main.hud._note_texts.is_empty()), "%s: nothing waits any more (%s)" % [case, main.hud._note_texts])
+	main.net.role = NetSession.Role.OFFLINE
+	main.net.local_ops.clear()
 	main.close_chest()
 
 

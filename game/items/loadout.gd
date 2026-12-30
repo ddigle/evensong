@@ -13,6 +13,9 @@ const RAW: Array[StringName] = [&"meat"]
 const TRIPS: int = 3
 ## Why nothing comes out (Main.chest_stow).
 const WHY_HAS: String = "as much on him as ever"
+## Why a session's host gives nothing (fill_at): it is none of the things one takes along; no chest there has it.
+const WHY_NOT_ALONG: String = "not a thing to take along"
+const WHY_NONE: String = "none of it in the chests"
 ## IMPL: what a file may say: so many of one thing, so many things of one trip.
 const MOST: int = 999
 const ITEMS_MAX: int = 32
@@ -23,12 +26,15 @@ const NO_SLOT: int = -1
 var trips: Array[Dictionary] = []
 
 
-## What fill did: how many of which item came out, what he is short of still, and whether some stayed in the chest for want of room.
+## What fill did: how many of which item came out, what he is short of still, and whether some stayed in the chest for want of room. For a session's host
+## (fill_at): an edit for each chest slot that changed, and why nothing came out.
 class Filled:
 	extends RefCounted
 	var items: Dictionary[StringName, int] = {}
 	var short: Dictionary[StringName, int] = {}
 	var full: bool = false
+	var edits: Array[EditLog.WorldEdit] = []
+	var why: String = ""
 
 
 static func counts(id: StringName) -> bool:
@@ -106,32 +112,71 @@ func fill(inv: Inventory, chests: Array[WorldData.Chest]) -> Filled:
 	var done: Filled = Filled.new()
 	done.short = short_of(inv)
 	for id: StringName in done.short.keys():
-		var has: int = -1
-		for i: int in inv.size():
-			if has < 0 and inv.stack_at(i) != null and inv.stack_at(i).id == id:
-				has = inv.stack_at(i).grade
-		var grades: Array[int] = [ItemDB.Grade.FINE, ItemDB.Grade.COMMON, ItemDB.Grade.NONE]
-		if has >= 0:
-			grades.erase(has)
-			grades.push_front(has)
-		for grade: int in grades:
-			for chest: WorldData.Chest in chests:
-				for k: int in chest.slots.size():
-					var s: ItemStack = chest.slots[k]
-					if s == null or not s.same_kind(id, grade) or not done.short.has(id):
-						continue
-					var n: int = _give(inv, s, done.short[id], slot_of(id))
-					done.full = done.full or n < mini(s.count, done.short[id])
-					if n == 0:
-						continue
-					done.items[id] = done.items.get(id, 0) + n
-					done.short[id] -= n
-					if done.short[id] == 0:
-						done.short.erase(id)
-					s.count -= n
-					if s.count == 0:
-						chest.slots[k] = null
+		_take(inv, chests, id, slot_of(id), done)
 	return done
+
+
+## What fill would do, with nothing moved: a session's player asks its host for what this finds (Main.chest_stow).
+func look(inv: Inventory, chests: Array[WorldData.Chest]) -> Filled:
+	return fill(Storage.bag_twin(inv), Storage.twins(chests))
+
+
+## A FILL request (the host): Storage.stow_at's checks of the chest and the reach, then so much of `id` out of it and those about it that `inv` holds `n`
+## of it. How many he takes along is his to say; whether they lie there and he has room for them is not.
+static func fill_at(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2i, id: StringName, n: int, slot: int) -> Filled:
+	var done: Filled = Filled.new()
+	if data == null or not data.in_bounds(c) or data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_CHEST:
+		done.why = Storage.WHY_NO_CHEST
+	elif not Storage.still_at(data, feet, data.footprint_at(c)):
+		done.why = Storage.WHY_REACH
+	elif not counts(id):
+		done.why = WHY_NOT_ALONG
+	elif inv.count_of(id) >= n:
+		done.why = WHY_HAS
+	if not done.why.is_empty():
+		return done
+	var chests: Array[WorldData.Chest] = Crafting.chests_about(data, data.footprint_at(c))
+	var before: Array[Array] = []
+	for chest: WorldData.Chest in chests:
+		before.append(Storage.copy_slots(chest))
+	done.short[id] = n - inv.count_of(id)
+	_take(inv, chests, id, slot, done)
+	if done.items.is_empty():
+		done.why = Storage.WHY_FULL if done.full else WHY_NONE
+	for i: int in chests.size():
+		var was: Array[ItemStack] = before[i]
+		var key: Vector2i = data.chests.find_key(chests[i])
+		done.edits.append_array(Storage.slot_edits(key, was, chests[i]))
+	return done
+
+
+## What `done` says `inv` is short of `id`, out of `chests` as far as they have it, and into `done`.
+static func _take(inv: Inventory, chests: Array[WorldData.Chest], id: StringName, slot: int, done: Filled) -> void:
+	var has: int = -1
+	for i: int in inv.size():
+		if has < 0 and inv.stack_at(i) != null and inv.stack_at(i).id == id:
+			has = inv.stack_at(i).grade
+	var grades: Array[int] = [ItemDB.Grade.FINE, ItemDB.Grade.COMMON, ItemDB.Grade.NONE]
+	if has >= 0:
+		grades.erase(has)
+		grades.push_front(has)
+	for grade: int in grades:
+		for chest: WorldData.Chest in chests:
+			for k: int in chest.slots.size():
+				var s: ItemStack = chest.slots[k]
+				if s == null or not s.same_kind(id, grade) or not done.short.has(id):
+					continue
+				var n: int = _give(inv, s, done.short[id], slot)
+				done.full = done.full or n < mini(s.count, done.short[id])
+				if n == 0:
+					continue
+				done.items[id] = done.items.get(id, 0) + n
+				done.short[id] -= n
+				if done.short[id] == 0:
+					done.short.erase(id)
+				s.count -= n
+				if s.count == 0:
+					chest.slots[k] = null
 
 
 ## Up to `most` of `s` into `inv`, `slot` first while it is empty. Returns how many went in.

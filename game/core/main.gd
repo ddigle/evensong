@@ -1068,9 +1068,12 @@ func _on_local_player_ready(p: Player) -> void:
 
 ## M3b: the session put the local player on map `map_id`: show it, the camera and the marker with it.
 func _on_local_map_changed(map_id: int) -> void:
+	var leaves: bool = current_map == Config.MAP_SURFACE and map_id != Config.MAP_SURFACE
 	_show_map(map_id)
 	if player == null:
 		return
+	if leaves:
+		hud.chest.loadout.went_down(player.inventory)
 	_follow(player)
 	marker.refresh()
 	print("EVENSONG_MAP travel to=%s feet=%d,%d" % [Config.MAP_NAMES[map_id], roundi(player.sim_position.x),
@@ -6862,6 +6865,7 @@ func _check_crafting() -> void:
 	_await_blow()
 	_watch_made()
 	_await_stow()
+	_await_fill()
 	_find_put_away()
 	_await_suit()
 	if collection_open() and not player.vitals.alive():
@@ -7612,13 +7616,13 @@ func _plain_wanted() -> bool:
 ## The bag's materials into the open chest and those about it, each beside its like (Storage.stow). In a session the host does it (a STOW request
 ## that names the slots, SessionHost._stow); why nothing goes is said here at once, what went once the bag shows it (_await_stow).
 func chest_stow() -> void:
-	if not chest_open() or _stow_asked != null:
+	if not chest_open() or _stow_asked != null or not _fill_asked.is_empty():
 		return
 	var about: Array[WorldData.Chest] = Crafting.chests_about(current_world().data, hud.chest.rect)
 	var m: Storage.Stowed = Storage.stow_look(player.inventory, about, hud.chest.stays) if _in_session() \
 		else Storage.stow(player.inventory, about, hud.chest.stays)
 	if m.items.is_empty():
-		if _in_session() or not _chest_fill(m, about):
+		if not _chest_fill(m, about):
 			_say_not_stowed(m)
 		return
 	if _in_session():
@@ -7641,9 +7645,9 @@ const FILL_AFTER_MS: int = 600
 var _stowed_ms: int = -FILL_AFTER_MS
 
 
-## Whether the chest's key takes out what he is short of (Loadout) as things are: alone, with nothing in the bag for it to put away.
+## Whether the chest's key takes out what he is short of (Loadout) as things are: with nothing in the bag for it to put away.
 func _fills_now() -> bool:
-	if not chest_open() or _in_session():
+	if not chest_open():
 		return false
 	var about: Array[WorldData.Chest] = Crafting.chests_about(current_world().data, hud.chest.rect)
 	return hud.chest.loadout.can_fill(player.inventory, about) and Storage.stow_look(player.inventory, about, hud.chest.stays).items.is_empty()
@@ -7655,6 +7659,9 @@ func _chest_fill(m: Storage.Stowed, about: Array[WorldData.Chest]) -> bool:
 	var loadout: Loadout = hud.chest.loadout
 	if loadout.can_fill(player.inventory, about):
 		if Time.get_ticks_msec() - _stowed_ms >= FILL_AFTER_MS:
+			if _in_session():
+				_ask_fill(loadout, about)
+				return true
 			var done: Loadout.Filled = loadout.fill(player.inventory, about)
 			print("EVENSONG_CHEST filled %s short=%s full=%s" % [done.items, done.short, done.full])
 			hud.note(NamesKo.filled(done))
@@ -7663,14 +7670,62 @@ func _chest_fill(m: Storage.Stowed, about: Array[WorldData.Chest]) -> bool:
 	if m.full or m.left or loadout.wanted().is_empty() or range(player.inventory.hotbar_size, player.inventory.size()).any(
 			func(i: int) -> bool: return Storage.stowable(player.inventory.stack_at(i))):
 		return false
-	var short: Dictionary[StringName, int] = loadout.short_of(player.inventory)
+	_say_not_filled(about)
+	return true
+
+
+## Says why nothing came out of the chests `about` that he takes along.
+func _say_not_filled(about: Array[WorldData.Chest]) -> void:
+	var short: Dictionary[StringName, int] = hud.chest.loadout.short_of(player.inventory)
 	if short.is_empty():
 		_say_at_chest(Loadout.WHY_HAS)
 	elif about.any(func(c: WorldData.Chest) -> bool: return c.slots.any(func(s: ItemStack) -> bool: return s != null and short.has(s.id))):
 		_say_at_chest(Storage.WHY_FULL)
 	else:
 		hud.note(NamesKo.short_still(short))
-	return true
+
+
+## The FILLs asked of a session's host and not all answered yet, what this machine thought they would bring (Loadout.look), and how many of each he had.
+var _fill_asked: Array[NetProtocol.InputFrame] = []
+var _fill_look: Loadout.Filled = null
+var _fill_had: Dictionary[StringName, int] = {}
+
+
+## In a session: a request for each thing the chests `about` have for him.
+func _ask_fill(loadout: Loadout, about: Array[WorldData.Chest]) -> void:
+	_fill_look = loadout.look(player.inventory, about)
+	_fill_had = {}
+	var want: Dictionary[StringName, int] = loadout.wanted()
+	for id: StringName in _fill_look.items:
+		var slot: int = loadout.slot_of(id)
+		var f: NetProtocol.InputFrame = request(NetProtocol.Op.FILL, slot if slot != Loadout.NO_SLOT else NetProtocol.NO_SLOT, want[id])
+		f.item_index = ItemDB.index_of(id)
+		f.map = current_map
+		f.cell = hud.chest.rect.position
+		_fill_had[id] = player.inventory.count_of(id)
+		net.queue_op(f)
+		_fill_asked.append(f)
+	print("EVENSONG_CHEST fill request %s" % _fill_look.items)
+
+
+## In a session: once the last FILL is answered (as _await_stow), says what truly came: a friend may have been first at the chest.
+func _await_fill() -> void:
+	if _fill_asked.is_empty() or _in_session() and _fill_asked.any(net.swap_waits):
+		return
+	_fill_asked.clear()
+	var came: Loadout.Filled = Loadout.Filled.new()
+	came.full = _fill_look.full
+	came.short = hud.chest.loadout.short_of(player.inventory)
+	for id: StringName in _fill_look.items:
+		var n: int = clampi(player.inventory.count_of(id) - _fill_had[id], 0, _fill_look.items[id])
+		if n > 0:
+			came.items[id] = n
+	hud.chest.queue_redraw()
+	if not came.items.is_empty():
+		print("EVENSONG_CHEST filled %s short=%s full=%s" % [came.items, came.short, came.full])
+		hud.note(NamesKo.filled(came))
+	elif chest_open() and _in_session():
+		_say_not_filled(Crafting.chests_about(current_world().data, hud.chest.rect))
 
 
 ## The STOW asked of a session's host and not answered yet (null: none), what this machine thought it would do (Storage.stow_look), and how much of
@@ -7710,6 +7765,7 @@ func _await_stow() -> void:
 	if not went.items.is_empty():
 		print("EVENSONG_CHEST stowed %s full=%s" % [went.items, went.full])
 		hud.note(NamesKo.stowed(went))
+		_stowed_ms = Time.get_ticks_msec()
 	elif chest_open():
 		var look: Storage.Stowed = Storage.stow_look(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect), hud.chest.stays)
 		if look.items.is_empty():

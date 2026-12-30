@@ -1926,7 +1926,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Storage.WHY_HOME: "제단 빛 안이나 마을 안의 빈 풀밭에 놓으세요", Storage.WHY_PAVED: "길과 집에는 못 놓습니다 · 마을 안의 빈 풀밭에 놓으세요",
 	Storage.WHY_NOTHING_ALIKE: "가방에 창고와 같은 재료가 없습니다", Storage.WHY_ALIKE_FULL: "같은 것이 든 창고가 가득 찼습니다",
 	Storage.WHY_LEFT: "같은 것은 모두 남겨 두기로 했습니다", Storage.WHY_STAYS_ANYWAY: "한 번에 넣을 때 늘 남는 물건입니다",
-	Loadout.WHY_HAS: "늘 챙기던 만큼 이미 지녔습니다",
+	Loadout.WHY_HAS: "늘 챙기던 만큼 이미 지녔습니다", Loadout.WHY_NONE: "창고에 남은 것이 없습니다", Loadout.WHY_NOT_ALONG: "챙겨 다니는 것이 아닙니다",
 	Suit.WHY_NOTHING: "창고의 물건이 방금 바뀌었습니다 · 다시 누르세요", Suit.WHY_FOES: "적이 쫓는 동안에는 갈아입을 수 없습니다",
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
