@@ -69,15 +69,15 @@ static func tonight(a: Arena, day: int, dark: bool) -> bool:
 	return a.procession.source >= 0 or not dark and Procession.comes(a.data.world_seed, day)
 
 
-## The one of those not yet done to tell of, for one on map `map`: on the surface what may be over tomorrow comes first, then the shrines, but for the last
-## one while no procession was stopped yet (without a shrine none ever comes); else what waits in the first dungeon, the leader last. &"": all done, or what
-## is left cannot be done in this world any more.
+## The one of those not yet done to tell of, for one on map `map`: on the surface what may be over tomorrow comes first, then the shrines, but not
+## before a procession was stopped (without a shrine none ever comes: who did as he was told would lose the other name); else what waits in the first dungeon,
+## the leader last. &"": all done, or what is left cannot be done in this world any more.
 static func next(names: Array[StringName], map: int, coming: bool, standing: int) -> StringName:
 	var rows: Array[StringName] = []
 	if map == Config.MAP_SURFACE:
 		if coming:
 			rows.append(PROCESSION)
-		if standing > 1 or standing == 1 and names.has(PROCESSION):
+		if standing > 0 and names.has(PROCESSION):
 			rows.append(SHRINES)
 	rows.append_array([AMBUSH, CHAPEL, LEADER])
 	if standing > 0:

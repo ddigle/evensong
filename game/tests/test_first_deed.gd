@@ -77,9 +77,17 @@ func _check_next() -> void:
 	var none: Array[StringName] = []
 	var up: int = Config.MAP_SURFACE
 	var down: int = Config.MAP_DUNGEON
-	check_eq([FirstDeed.next(none, up, true, 3), FirstDeed.next(none, up, false, 3), FirstDeed.next(none, up, false, 0)], [P, S, A], "above: the procession tonight, else the shrines, else below")
+	check_eq([FirstDeed.next(none, up, true, 3), FirstDeed.next(none, up, false, 3), FirstDeed.next(none, up, false, 0)], [P, A, A], "above: the procession tonight, else what is below")
 	check_eq([FirstDeed.next(none, down, true, 3), FirstDeed.next([A], down, true, 3), FirstDeed.next([A, C], down, true, 3)], [A, C, L], "below: what waits there, the leader last")
-	check_eq([FirstDeed.next(none, up, false, 1), FirstDeed.next([P], up, false, 1)], [A, S], "the last shrine only when a procession was stopped: none comes without one")
+	check_eq([FirstDeed.next([P], up, false, 3), FirstDeed.next([P], up, false, 1), FirstDeed.next([P], up, true, 3)], [S, S, S], "the shrines once a procession was stopped, however many stand")
+	for some: int in [1, 2, 3]:
+		for map: int in [up, down]:
+			var told: Array[StringName] = []
+			while not FirstDeed.next(told, map, false, some).is_empty():
+				told.append(FirstDeed.next(told, map, false, some))
+			check(told.size() == 5 and told.find(P) < told.find(S), "%d stand: who does as the card says loses none: %s" % [some, told])
+	for told: Array[StringName] in [none, [A] as Array[StringName], [A, C] as Array[StringName], [A, C, L] as Array[StringName]] as Array[Array]:
+		check(FirstDeed.next(told, up, false, 0) not in [P, S], "he broke them all first: the procession is not told of any more")
 	check_eq([FirstDeed.next([A, C, L], up, false, 1), FirstDeed.next([A, C, L], down, false, 2)], [P, P], "nothing else left: the procession, whenever it comes")
 	check_eq([FirstDeed.next([A, C, L], up, false, 0), FirstDeed.next([A, C, L, P], down, false, 0)], [&"", &""], "without a shrine neither can be done here any more")
 	check_eq([FirstDeed.next(Config.FIRST_NAMES, up, true, 3), FirstDeed.next([A, C, L, P], down, false, 2)], [&"", S], "all done: none; one left: that")
