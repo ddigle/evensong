@@ -32,6 +32,14 @@ static func frame(node: CanvasItem, at: Vector2, size: Vector2i) -> void:
 	node.draw_rect(Rect2(at + Vector2(0, 1), Vector2(size.x, size.y - 2)), OUTLINE)
 
 
+## The box's edge over again in `color` (a friend near the end: CombatView.friend_beat).
+static func edge(node: CanvasItem, at: Vector2, size: Vector2i, color: Color) -> void:
+	for y: int in [0, size.y - 1]:
+		node.draw_rect(Rect2(at + Vector2(1, y), Vector2(size.x - 2, 1)), color)
+	for x: int in [0, size.x - 1]:
+		node.draw_rect(Rect2(at + Vector2(x, 1), Vector2(1, size.y - 2)), color)
+
+
 ## A fill of `size` px: its top row lit.
 static func fill_rows(node: CanvasItem, at: Vector2, size: Vector2i, ramp: Array[Color]) -> void:
 	if size.x <= 0:
