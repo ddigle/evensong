@@ -504,6 +504,28 @@ static func hand_steps(inv: Inventory, piece: ItemStack, class_id: String) -> Ar
 	return out
 
 
+## The best of what lies in `inv` to go on with now that piece `id` (with an element or not) broke in the hand or on the body of a player of `class_id`: the same
+## weapon, or armour of the same part, that is not broken and wears at all (the first ones do no more than a broken one), and does not break `vow`, the one he
+## fights under. Null: none, or what he has in hand or on is a whole one.
+static func spare(inv: Inventory, id: StringName, class_id: String, vow: StringName = &"") -> ItemStack:
+	var on: ItemStack = inv.piece(part_of(id)) if is_armor(id) else inv.stack_at(inv.selected)
+	if _stands_in(on, id):
+		return null
+	var best: ItemStack = null
+	for s: ItemStack in inv.slots:
+		if not _stands_in(s, id) or Vow.breaks_carried(vow, class_id, s) or Vow.breaks_worn(vow, class_id, s):
+			continue
+		if best == null or _outdoes(s, best) or not _outdoes(best, s) and s.durability > best.durability:
+			best = s
+	return best
+
+
+static func _stands_in(s: ItemStack, id: StringName) -> bool:
+	if s == null or s.max_durability() <= 0 or s.broken():
+		return false
+	return part_of(s.id) == part_of(id) and (is_armor(id) or base(s.id) == base(id))
+
+
 ## Whether piece `worn` does something beside its defence now (a top: steady_piece, dash_cost; a hat: firm_hands).
 static func has_trait(worn: ItemStack) -> bool:
 	return steady_piece(worn) or dash_cost(worn) < Config.DASH_STAMINA or firm_hands(worn)

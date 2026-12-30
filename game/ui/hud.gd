@@ -969,6 +969,15 @@ func tells_of(id: StringName) -> bool:
 	return Gear.is_armor(id) and Gear.has_trait(ItemStack.new(id, 1, 0)) and not _armor_worn.has(Element.plain(id)) and not _armor_told.has(Element.plain(id))
 
 
+## Piece `id` broke: what he has to go on with (Gear.spare), else where to mend it.
+func _broke_word(id: StringName, lost_element: bool) -> String:
+	var spare: ItemStack = Gear.spare(inventory, id, player.class_id() if player != null else "", held_vow)
+	if spare == null:
+		return NamesKo.gear_broke(id, lost_element, anvil)
+	var slot: int = inventory.slots.find(spare)
+	return NamesKo.gear_broke(id, lost_element, anvil, spare.id, slot if slot < inventory.hotbar_size else -1)
+
+
 ## A piece of gear came down to its last quarter (the bar's rust) or broke since the last look: its sound, its slot blinks, a short note (in a
 ## fight nobody reads), and for the break a spark (Feel.gear_broke). By the bag alone, offline and in a session: more of an item low or broken
 ## while there are as many of it (one taken out of a chest worn is no news). Not at the first look at a bag.
@@ -1001,7 +1010,7 @@ func _watch_wear() -> void:
 			lost = lost or (broken_now > 0 and n[3] < was[3])
 			last = plain
 		if broke + low > 0:  # several at once (a death): one line, one sound, one shake
-			note(NamesKo.gear_worn(broke, low, lost, anvil) if broke + low > 1 else NamesKo.gear_broke(last, lost, anvil) if broke > 0 else NamesKo.gear_low(last))
+			note(NamesKo.gear_worn(broke, low, lost, anvil) if broke + low > 1 else _broke_word(last, lost) if broke > 0 else NamesKo.gear_low(last))
 			Sfx.ui(&"gear_break" if broke > 0 else &"gear_low")
 			if broke > 0:
 				Feel.gear_broke(player)
@@ -1266,6 +1275,55 @@ func first_key_lines() -> Array[Array]:
 	if first_keys == null or not _top_middle_free() or not signs().is_empty() or not effect_kinds(player).is_empty():
 		return []
 	return first_keys.lines()
+
+
+## How the hotbar is turned, for the same (null: nothing, or he has turned it).
+var turn_hint: TurnHint = null:
+	set(value):
+		turn_hint = value
+		_redraw_soon()
+
+
+## The hotbar was turned by its keys (Main.select_hotbar). Counted while this is told: a list scrolled in a shop turns it too, unseen.
+func turned() -> void:
+	if not turn_hint_rect().has_area():
+		return
+	turn_hint.turned()
+	if turn_hint.over():
+		turn_hint = null
+
+
+## Where that stands: left of the hotbar, and of the armour slot while it shows. No area: not now (one thing or none to pick, the bag open,
+## a window that reaches down there, down).
+func turn_hint_rect() -> Rect2i:
+	if turn_hint == null or inventory == null or open or _panel_top_right() or player == null or not is_instance_valid(player) or player.vitals.life != Vitals.Life.ALIVE \
+			or range(inventory.hotbar_size).filter(func(i: int) -> bool: return inventory.stack_at(i) != null).size() < 2:
+		return Rect2i()
+	var beside: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size()) if Gear.frailest(inventory) != null else slot_origin(0, inventory.hotbar_size, view_size())
+	var its: Vector2i = TurnHint.size()
+	return Rect2i(beside - Vector2i(its.x + TURN_HINT_GAP, (its.y - SLOT) / 2), its)
+
+
+const TURN_HINT_GAP: int = 4
+
+
+func _draw_turn_hint() -> void:
+	var r: Rect2i = turn_hint_rect()
+	if not r.has_area():
+		return
+	var drawn: Array[String] = TurnHint.picture()
+	for y: int in drawn.size():
+		for i: int in drawn[y].length():
+			var ch: String = drawn[y][i]
+			if TurnHint.COLOURS.has(ch):
+				canvas.draw_rect(Rect2(Vector2(r.position + Vector2i(i, y)), Vector2.ONE), TurnHint.COLOURS[ch])
+	if not drawn.is_empty():
+		return
+	var x: int = r.position.x + 1
+	for key: String in TurnHint.keys():
+		var plate: Rect2i = Rect2i(x, r.position.y + 1, UiText.width(key) + 2, r.size.y - 2)
+		_draw_key_plate(plate, key)
+		x = plate.end.x + TurnHint.KEY_GAP
 
 
 func _watch_first_keys() -> void:
@@ -2303,6 +2361,7 @@ func _draw_hud() -> void:
 			ShopPanel.draw_better(canvas, slot_origin(i, inventory.hotbar_size, view))
 	if open or Gear.frailest(inventory) != null:
 		_draw_armor_slot(armor_slot_origin(inventory.hotbar_size, view))
+	_draw_turn_hint()
 
 
 ## What slot `i` of the bag is drawn with: what it holds, but for what is still on its way there (MadeView).

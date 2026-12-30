@@ -1,7 +1,7 @@
 class_name ItemIcons
 extends RefCounted
 ## Inventory icons. 2-3 (● R70): every item has a picture, FABLE_DIR + "<id>_f01.png" (16x16, assets/concept/05-ui/fable-icons,
-## src/build.py --copy): the mushrooms and stones but mushroom_d are their world pictures (art/fable/item_*) byte for byte, the tier-1 weapons their base's
+## src/build.py --copy): the mushrooms and stones but mushroom_d and stone_a are their world pictures (art/fable/item_*) byte for byte, the tier-1 weapons their base's
 ## icon with its wood turned iron, its iron brighter and a gold tier mark. R89: gear with an element on it is its plain item's with a stone.
 ## The altar upgrades' rows and the tomb vow's (ROWS: no item) have a file of the same kind. The other pictures that are no item (the rows that call a boss back;
 ## M11b: the collection panel's benefit marks, image_from_map) are PLACEHOLDERS drawn here from 16x16 character maps (MAPS): the brief §4

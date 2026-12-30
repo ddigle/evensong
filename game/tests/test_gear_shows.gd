@@ -9,7 +9,7 @@ func run() -> Array[String]:
 
 
 ## The pictures that turn on where he, the anvil, the chests and the merchant stand; the others are drawn over the same place as "compare".
-const PLACED: PackedStringArray = ["compare", "hint", "door", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell"]
+const PLACED: PackedStringArray = ["compare", "hint", "door", "door_bottle", "chest", "many", "batch", "stow", "beside", "mend", "peek", "shop", "sell"]
 
 
 ## The anvil's pictures are there on --map=new too: its village takes the stations on its green (Village.has_green), and a chest beside them (before
@@ -32,14 +32,14 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 			main.set_physics_process(false)  # a blow is gone HAMMER_REST_TICKS later, which a busy machine runs in three drawn frames
 		await await_frames(GearShow.AFTER + 3)
 		for i: int in 60:  # he is told by the steps, of which a frame drawn may have none
-			if (what != "vow_told" or main._vow_told == 2) and (what not in ["low", "broke"] or not main.hud._wear_flash.is_empty()):
+			if (what != "vow_told" or main._vow_told == 2) and (what not in ["low", "broke", "broke_spare"] or not main.hud._wear_flash.is_empty()):
 				break
 			await tree.physics_frame
 		var d: WorldData = main.world.data
 		check(Movement.can_stand(d, main.player.sim_position), "%s: he stands where he can" % what)
 		if Village.new_kind == Village.Kind.RIVER:
 			check(Village.kind_of(d) == Village.Kind.RIVER, "%s: the new map" % what)
-			if what != "door":
+			if not what.begins_with("door"):
 				check(Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)), "%s: in its village" % what)
 		check_eq(d.footprints(WorldData.PLACEABLE_CHEST).size(), 2 if what == "beside" else 1 if what in ["chest", "batch", "stow", "stow_left", "refill", "refilled", "mend", "peek", "makes_chest", "better_chest", "find", "find_chest", "marks"] else 0, "%s: its chests, none left over" % what)
 		match what:
@@ -140,6 +140,13 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				mine.stack_at(mine.selected).durability = mine.stack_at(mine.selected).max_durability()
 				await _hud_looks(main)
 				check(main.hud.prompt[1] == "제작 · 모루 · 고칠 것 1", "hint: one mended: %s" % main.hud.prompt)
+			"door_bottle":
+				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "던전으로 · 회복 물약 없음", "door_bottle: the potion first: %s" % main.hud.prompt)
+				main.hud.held_vow = &"dry_flask"
+				check(main.prompt_for(main.player)[1] == "던전으로 · 고칠 것 2", "door_bottle: under a vow to drink nothing: not a word of it (%s)" % main.prompt_for(main.player))
+				main.hud.held_vow = &""
+				main.player.inventory.add(&"potion_healing", 1)
+				check(main.prompt_for(main.player)[1] == "던전으로 · 고칠 것 2", "door_bottle: with one on him: as ever")
 			"door":
 				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "던전으로 · 고칠 것 2", "door: the way down counts both: %s" % main.hud.prompt)
 				var worn_down: Inventory = main.player.inventory
@@ -180,6 +187,8 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				check(main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "low: the note is there (%s)" % main.hud._note_texts)
 			"broke":
 				check(main.hud._note_texts.has(NamesKo.gear_broke(&"sword_t1", true, false)), "broke: the note is there (%s)" % main.hud._note_texts)
+			"broke_spare":
+				check(main.hud._note_texts.has("은 검이 부서졌습니다 · 철 검은 가방에"), "broke_spare: the note names it (%s)" % main.hud._note_texts)
 			"compare":
 				check(main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "compare: the anvil on the silver armour")
 				main.hud.hover_at(Hud.NOWHERE)

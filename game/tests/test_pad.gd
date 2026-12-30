@@ -301,6 +301,22 @@ func _check_main() -> void:
 		check_eq(Aim.sector(p.mouse_world() - Combat.aim_origin(p.sim_position)), i, "and the blow (%s)" % to)
 	stick(true, Vector2(1.0, 0.0))
 	check_eq(Combat.aim_code(p.mouse_world() - Combat.aim_origin(p.sim_position)), 0, "with the weapon in hand the blow goes exactly the stick's way")
+	# On every map's picture, however deep its ground: the way it is seen to go is the stick's; as far over the ground each way; the tile the stick's.
+	var cam: MapCam = MapCam.now
+	for look: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.CAVE] as Array[MapCam]:
+		MapCam.now = look
+		var off: float = 0.0
+		for i: int in 32:
+			var push: Vector2 = Vector2.from_angle(TAU * i / 32.0)
+			stick(true, push)
+			var over: Vector2 = p.mouse_world() - Combat.aim_origin(p.sim_position)
+			off = maxf(off, absf(rad_to_deg(Ground3D.on_screen(over).angle_to(push))))
+			check(absf(over.length() - Pad.AIM_FAR_PX) < 0.01, "a full tilt goes as far each way (%d: %s)" % [i, over])
+			if i % 4 == 0:
+				p.make_frame(Vector2i.ZERO, p.mouse_world(), true, false, false)
+				check_eq(p.aim_cell, Aim.feet_cell(p.sim_position) + Aim.SECTOR_OFFSETS[i / 4], "and the tile is the stick's (%d)" % i)
+		check(off < 0.1, "tilt %.1f: the blow is seen to go the stick's way (%.2f degrees off)" % [look.tilt, off])
+	MapCam.now = cam
 	stick(true, Vector2.ZERO)
 	# So with another class's weapon (the merchant sells the bow to anybody).
 	Pad._aim = Vector2.ZERO
