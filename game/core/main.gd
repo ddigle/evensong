@@ -5230,6 +5230,18 @@ func _row_under(e: Errand) -> String:
 	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else NamesKo.HINT_ASKS.format({"who": NamesKo.villager(_village_calls)})
 
 
+## Where what is short comes from, for the local player now (Whence).
+func _whence() -> Whence:
+	var w: Whence = Whence.new()
+	w.class_id = player.class_id()
+	w.progress = world_progress()
+	w.shop = world_shop() if shop_on and world != null and Merchant.tile_of(world.data) != Walls.NO_CELL else null
+	w.world = world_collection()
+	w.clock_known = not _guest()
+	w.digger = _digger_about()
+	return w
+
+
 ## Whether another player of this game is the miner, whoever sees him.
 func _digger_about() -> bool:
 	if not _in_session():
@@ -6829,6 +6841,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.chests = _craft_chests(at)
 	hud.crafting.vows = _vows_open()
 	hud.crafting.deeds = vow
+	hud.crafting.whence = _whence()
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
 		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
