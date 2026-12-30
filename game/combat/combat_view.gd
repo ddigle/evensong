@@ -350,6 +350,8 @@ func _sync_bursts() -> void:
 			entities.add_child(n)
 			bursts[b.id] = n
 			Glints3D.burst(entities, b.pos, b.kind, b.radius, b.blow)
+			if View3D.live != null and View3D.live.debris != null and Feel.shown(entities):
+				View3D.live.debris.land(b)
 		n.position = b.pos.round()
 		var sprite: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		var sheet: StringName = SkillVfx.burst_sheet(b.kind, b.radius)

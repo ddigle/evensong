@@ -489,7 +489,7 @@ func _check_melee() -> void:
 	check_eq(swings, ceili(float(Config.HERETIC_HP) / Combat.attack_for(&"sword").damage), "sword swings to kill a heretic")
 	check_eq(foe.state, HereticSim.State.DEAD, "dead")
 	arena3._land_strike(rocks)
-	check(foe.hurt_how == HereticSim.Struck.BY_HAND and by.hurt_by == s.get_instance_id() and by.hurt_how == HereticSim.Struck.AFAR,
+	check(foe.hurt_how == HereticSim.Struck.BY_HAND and by.hurt_by == s.get_instance_id() and by.hurt_how == HereticSim.Struck.SIGNATURE,
 		"struck by hand, and one his rocks fell on as he swung from afar (HereticSim.hurt_how)")
 	arena3.heretics.erase(by)
 	check_eq(arena3.stats.get("killed", 0), 1, "counted")

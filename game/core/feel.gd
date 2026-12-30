@@ -14,11 +14,9 @@ extends Node2D
 ## shown map makes any (shown(): hidden maps still sync). Whose blow it was stands on the foe (HereticSim.hurt_by); a guest's machine is not
 ## told: there his own swing is guessed (the foe is within Config.OWN_HIT_REACH_PX of him and it landed at most Config.OWN_HIT_TICKS ago,
 ## PROVISIONAL), and his arrows and what he brings down on a place are known by where they went (NetCombat).
-##   - his own blow from afar shakes the camera less and holds no pose of his: the foe it met shakes longer.
+##   - what his own blow weighs goes by how he struck (Config.BLOW_WEIGHTS): from afar no pose of his is held, the foe it met shakes longer.
 
 enum Tone { FOE, HURT, HEAL, POISON, WARDED }
-## A choice skill's own picture shakes the ground (CastFx._shake).
-enum Whose { OTHERS, BY_HAND, FROM_AFAR, BY_CAST }
 
 const SPARK: Texture2D = preload("res://art/vfx/hit_spark.png")
 ## PROVISIONAL (chosen blind by three, 12-30): one of full size lies on the body it is at, so it is a star with little in its middle: the other's
@@ -127,8 +125,8 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		return 0
 	_live._count(&"boss_hit" if boss else &"foe_hit")
 	var me: Player = local_player()
-	var whose: Whose = whose_blow(me, feet, up, by, how)
-	var mine: bool = whose != Whose.OTHERS
+	var own: int = own_blow(me, feet, up, by, how)
+	var mine: bool = own >= 0
 	var foe: Element.Foe = Element.Foe.BOSS if boss else kind
 	_live._spark(feet - Vector2(0, up), spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE, 1.0, feet)
 	_live._number(host, feet, head, amount, Tone.WARDED if warded else Tone.FOE)
@@ -137,31 +135,32 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	var far: float = me.sim_position.distance_to(feet)
 	if boss and killed and far <= Config.SHAKE_NEAR_PX:
 		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)
-	elif whose == Whose.BY_HAND:
-		_live._count(&"own_hit")
-		me.hold_pose()
-		PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL if killed else Config.SHAKE_OWN_HIT)
 	elif mine:
-		_live._count(&"own_far")
-		if whose == Whose.FROM_AFAR:
-			PlayerCamera.raise_trauma(Config.SHAKE_FAR_KILL if killed else Config.SHAKE_FAR_HIT)
-		return Config.HITSTOP_TICKS if boss else Config.HITSTOP_FAR_TICKS  # a leader's warnings are read off his body
+		var weighs: Array = Config.BLOW_WEIGHTS[own]
+		var kills: float = weighs[1]
+		var shakes: float = kills if killed else weighs[0]
+		var holds: int = weighs[3]
+		if holds > 0:
+			_live._count(&"own_hit")
+			me.hold_pose(holds)
+			PlayerCamera.add_trauma(shakes, kills)
+		else:
+			_live._count(&"own_far")
+			PlayerCamera.raise_trauma(shakes)
+		return Config.HITSTOP_TICKS if boss else weighs[2]  # a leader's warnings are read off his body
 	return Config.HITSTOP_TICKS
 
 
-## Whose a blow on the foe at `feet` was, for the local player `me`; `by` and `how`: HereticSim's hurt_by and hurt_how. Not told
-## (`by` < 0), one that stands by him as he strikes with what he holds is his.
-static func whose_blow(me: Player, feet: Vector2, up: int, by: int, how: HereticSim.Struck) -> Whose:
+## Whether a blow on the foe at `feet` was the local player `me`'s: its HereticSim.Struck, or -1. `by` and `how`: HereticSim's hurt_by and hurt_how. Not
+## told (`by` < 0), one that stands by him as he strikes with what he holds is his.
+static func own_blow(me: Player, feet: Vector2, up: int, by: int, how: HereticSim.Struck) -> int:
 	if me == null or by >= 0 and by != me.get_instance_id():
-		return Whose.OTHERS
-	if by < 0:
-		return Whose.BY_HAND if me.struck_within(Config.OWN_HIT_TICKS) and me.sim_position.distance_to(feet) <= Config.OWN_HIT_REACH_PX + (up - BODY_UP) else Whose.OTHERS
-	match how:
-		HereticSim.Struck.BY_HAND:
-			return Whose.BY_HAND
-		HereticSim.Struck.CAST:
-			return Whose.BY_CAST
-	return Whose.FROM_AFAR
+		return -1
+	if by >= 0:
+		return how
+	if not me.struck_within(Config.OWN_HIT_TICKS) or me.sim_position.distance_to(feet) > Config.OWN_HIT_REACH_PX + (up - BODY_UP):
+		return -1
+	return HereticSim.Struck.BY_HAND if me.action_skill.is_empty() else HereticSim.Struck.HAND_SKILL
 
 
 ## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.

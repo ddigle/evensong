@@ -2952,10 +2952,6 @@ const SHAKE_HURT: float = 0.5
 const SHAKE_DOWNED: float = 0.8
 const SHAKE_OWN_HIT: float = 0.35
 const SHAKE_OWN_KILL: float = 0.5
-## PROVISIONAL (12-30): its own from afar (an arrow, a bolt of light, what falls on a place): the strongest alone, never their sum. The
-## picture moves a px either way (SHAKE_MAX_PX), for less long.
-const SHAKE_FAR_HIT: float = 0.15
-const SHAKE_FAR_KILL: float = 0.2
 const SHAKE_BOSS_DEATH: float = 1.0
 const SHAKE_CHIP: float = 0.25
 const SHAKE_CAVE_IN: float = 1.0
@@ -2963,8 +2959,17 @@ const SHAKE_NEAR_PX: float = 240.0
 ## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes and (its own hit) the local player's pose holds
 ## for this many view syncs (one a tick: about 67 ms).
 const HITSTOP_TICKS: int = 4
-## PROVISIONAL (12-30): and one it hit from afar shakes this long, the first of it twice as wide: there the foe tells it, no pose is held.
-const HITSTOP_FAR_TICKS: int = 8
+## PROVISIONAL (12-30): what a blow of the player's own weighs, by HereticSim.Struck: the shake as it hits and as it kills; for how many ticks the foe
+## shudders, and his pose holds (0: his hands are elsewhere, the foe alone tells it); how far one it kills slides (px, Fall). Under a trauma of 0.4 every shake
+## is a px either way (SHAKE_MAX_PX): it is the length that tells them apart. A basic blow, then keys 1 and 2, R, and the choice skill the heaviest (its picture
+## shakes the ground besides, CastFx). Of several foes in one tick the strongest alone, but by hand (those that hold his pose) up to what a kill shakes.
+const BLOW_WEIGHTS: Dictionary[HereticSim.Struck, Array] = {
+	HereticSim.Struck.BY_HAND: [SHAKE_OWN_HIT, SHAKE_OWN_KILL, 4, 4, 10.0],
+	HereticSim.Struck.AFAR: [0.15, 0.2, 8, 0, 10.0],
+	HereticSim.Struck.HAND_SKILL: [0.42, 0.55, 8, 6, 12.0],
+	HereticSim.Struck.AFAR_SKILL: [0.22, 0.27, 10, 0, 12.0],
+	HereticSim.Struck.SIGNATURE: [0.3, 0.35, 12, 0, 14.0],
+	HereticSim.Struck.CAST: [0.35, 0.4, 14, 0, 15.0]}
 ## PROVISIONAL (2-1a): "its own hit" (no client learns who hit whom): the foe is within OWN_HIT_REACH_PX of the local
 ## player whose swing landed at most OWN_HIT_TICKS ago.
 const OWN_HIT_REACH_PX: float = 40.0

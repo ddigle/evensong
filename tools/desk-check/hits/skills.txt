@@ -1,0 +1,6 @@
+script|film.gd|--class=miner --test-no-spawns --test-no-creatures --map=new --blow=skill_1 --far=24 --foes=3 --only=hit
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --blow=skill_2 --far=22 --only=hit
+script|film.gd|--class=herbalist --test-no-spawns --test-no-creatures --map=new --blow=skill_2 --far=18 --side=90 --foes=3 --only=hit
+script|film.gd|--class=miner --test-no-spawns --test-no-creatures --map=new --blow=skill_signature --far=70 --foes=3 --only=hit
+script|film.gd|--class=archer --test-no-spawns --test-no-creatures --map=new --blow=skill_signature --far=90 --foes=3 --only=hit
+script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --cost=ground
