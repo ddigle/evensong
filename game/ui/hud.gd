@@ -717,6 +717,33 @@ func noting(text: String) -> bool:
 	return _note_texts.has(text)
 
 
+## Whether nothing is said now and no boss is fought: no note stands, and the last fight's record has been read (record_now is empty behind a panel too, when
+## it has not).
+func quiet() -> bool:
+	return _note_texts.is_empty() and boss_ratio < 0.0 and (_record.is_empty() or _record_until > 0 and Time.get_ticks_msec() >= _record_until)
+
+
+## Notes that ask nothing of him now, the oldest first: [text, the sound heard with it (&"" = none)].
+var _kept_back: Array[Array] = []
+
+
+## A goal's note for when the rest has been read (quiet): what comes with a big moment and asks nothing of him. One at a time.
+func note_later(text: String, heard: StringName = &"") -> void:
+	_kept_back.append([text, heard])
+
+
+## Says the next of them, if it may be said now, to who is up (Main._guide_tick).
+func say_kept_back() -> void:
+	if _kept_back.is_empty() or not quiet() or player == null or not is_instance_valid(player) or not player.vitals.alive():
+		return
+	var next: Array = _kept_back.pop_front()
+	var text: String = next[0]
+	var heard: StringName = next[1]
+	note(text, Config.NOTE_GOAL_MS)
+	if not heard.is_empty():
+		Sfx.ui(heard)
+
+
 ## Which note makes room for a new one: one that still counts (recount: the next one picked up says it again), else any; of those the one with the
 ## least of its own time left: a goal's note just said outlasts a short one nearly read, a short one just said outlasts a goal's read long since.
 ## The older of two alike.
