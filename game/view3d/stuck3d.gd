@@ -56,6 +56,7 @@ var _data: WorldData
 var _arena: Arena
 var _shots: Dictionary[int, Arena.Shot] = {}
 var _bolts: Dictionary[int, BossFight.Bolt] = {}
+var _charging: Dictionary[int, Vector2] = {}  # which way
 var _clock: float = 0.0
 var _stood: int = 0
 
@@ -93,6 +94,7 @@ func follow(a: Arena, flat: Flat3D, delta: float) -> void:
 		_arena = a
 		_shots.clear()
 		_bolts.clear()
+		_charging.clear()
 	if a != null:
 		var shots: Dictionary[int, Arena.Shot] = {}
 		for s: Arena.Shot in a.shots:
@@ -117,6 +119,8 @@ func follow(a: Arena, flat: Flat3D, delta: float) -> void:
 			if b.stopped_by == "light" and debris != null and a.safe != null:
 				debris.stopped_by_light(b.pos, Config.SHOT_DRAW_LIFT_PX, a.safe.center)
 		_bolts = bolts
+		if debris != null:
+			_charges(a)
 	arrows = arrows.filter(func(s: Arrow) -> bool: return _clock - s.born < stay_of(s) and (s.cell == NONE or _holds(s.cell)))
 	visible = not arrows.is_empty()
 	if not visible:
@@ -185,6 +189,18 @@ func _strikes(s: Arrow, at: Vector2) -> bool:
 		if Combat.blocks_line(_data, c):
 			return false
 	return false
+
+
+## A charge that the altar's light ended goes to shards there as a bolt does.
+func _charges(a: Arena) -> void:
+	for h: HereticSim in a.heretics:
+		if h.charging():
+			_charging[h.id] = h.attack_dir
+		elif _charging.has(h.id):
+			if a.light_before(h, _charging[h.id]):
+				var out: Vector2 = (h.pos - a.safe.center).normalized()
+				debris.stopped_by_light(a.safe.center + out * a.safe.radius, Config.SHOT_DRAW_LIFT_PX, a.safe.center)
+			_charging.erase(h.id)
 
 
 static func stay_of(s: Arrow) -> float:

@@ -67,6 +67,7 @@ class Foe:
 	var flash: int = 0
 	var hp: int = 0
 	var clock: int = 0
+	var charge: Vector2 = Vector2.ZERO  # which way it charges
 
 
 ## perf [9]: what _new keeps, by kind and id packed into one int (_key): one to one, no text made per thing per tick.
@@ -194,6 +195,8 @@ func _hear_foes(a: Arena, play: bool) -> void:
 				if _passed(from, h.state_ticks, h.telegraph()) \
 						or (h.again() and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):
 					Sfx.play(&"knife_swing", h.pos)
+			if was.charge != Vector2.ZERO and not h.charging() and a.light_before(h, was.charge) and View3D.pictured(h.pos):
+				Sfx.play(&"light_stops", h.pos)
 			if h.burst_in > 0 and was.burst_in == 0:
 				Sfx.play(&"swell", h.pos)  # R75: a killed bloated one's body swells before it bursts
 			if h.shield < was.shield:
@@ -211,6 +214,7 @@ func _hear_foes(a: Arena, play: bool) -> void:
 		f.flash = h.flash_ticks
 		f.hp = h.hp
 		f.clock = h.clock
+		f.charge = h.attack_dir if h.charging() else Vector2.ZERO
 		now[h.id] = f
 	_foes_now = _foes
 	_foes = now

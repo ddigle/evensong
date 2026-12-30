@@ -2,6 +2,7 @@ extends "stops.gd"
 ## What is seen where the altar's light stops a crossbow's bolt, at night: three of them shoot at the player who stands in it. For edge.txt; OUT/stuck_<map>_<what>.png:
 ##   edge_one: seven moments of one place in a row, 3 ticks apart (the shards go along the light's edge, to both sides, not back)
 ##   edge_all: the whole picture a few ticks after the bolts of all three got there at once: the most there can be
+##   edge_charge: seven moments of a flagellant whose charge the light ends
 ##   edge_night_1 .. 6: the whole picture every 10 ticks while each shoots as often as in play
 ## In play they aim at nobody who stands in it (Arena.can_target): there it is a bolt let go at one who then steps in, or at a friend behind him.
 const BACK: float = 44.0  # px: so far within the edge he stands, and so far beyond it they do
@@ -52,6 +53,7 @@ func _course(_f: BossFight) -> void:
 		if not all and rows.has("one"):
 			rows["one"].save_png("%s/stuck_%s_edge_one.png" % [OS.get_environment("OUT"), _tag])
 		await _wait(60)
+	await _charge(a, foes[1])
 	var every: int = roundi(HereticSim.kind_num(HereticSim.CROSSBOW, "telegraph") + HereticSim.kind_num(HereticSim.CROSSBOW, "cooldown") + HereticSim.kind_num(HereticSim.CROSSBOW, "recover"))
 	for t: int in every * 2 + 60:
 		for i: int in 3:
@@ -64,6 +66,31 @@ func _course(_f: BossFight) -> void:
 			var whole: Image = await _look()
 			if whole != null:
 				whole.save_png("%s/stuck_%s_edge_night_%d.png" % [OS.get_environment("OUT"), _tag, n])
+
+
+func _charge(a: Arena, from: HereticSim) -> void:
+	var h: HereticSim = a.spawn_heretic(from.pos, HereticSim.FLAGELLANT)
+	from.pos += (from.pos - a.safe.center).normalized() * 40.0
+	h.attack_dir = (a.safe.center - h.pos).normalized()
+	h.facing = RigData.facing_toward(h.pos, a.safe.center)
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = h.telegraph()
+	for t: int in 60:
+		await physics_frame
+		if h.state_ticks > h.telegraph() and a.safe.center.distance_to(h.pos) - a.safe.radius < 14.0:
+			break
+	var rows: Dictionary[String, Image] = {}
+	var bits: int = 0
+	var at: Vector2 = a.safe.center + (h.pos - a.safe.center).normalized() * a.safe.radius
+	for i: int in MOMENTS:
+		_put(rows, "charge", await _look(), at, i)
+		bits = maxi(bits, View3D.live.debris.get_child_count())
+		await _wait(STEP)
+	_say("charge: %d burst, it stands %.0f px from the light" % [bits, a.safe.center.distance_to(h.pos) - a.safe.radius])
+	if rows.has("charge"):
+		rows["charge"].save_png("%s/stuck_%s_edge_charge.png" % [OS.get_environment("OUT"), _tag])
+	a.heretics.erase(h)
+	await _wait(60)
 
 
 func _round(light: SafeZone, angle: float, out: float) -> Vector2:
