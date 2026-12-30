@@ -1488,6 +1488,7 @@ func _draw_text() -> void:
 		var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
 		if prompt.size() == 2:
 			var x: int = prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view).position.x
+			canvas.draw_rect(Rect2(prompt_plate(prompt[0], prompt[1], inventory.hotbar_size, view)), Color(FILL, REFUSED_PLATE))
 			if not prompt[0].is_empty():
 				UiText.draw(canvas, Vector2i(x, y), key_tag(prompt[0]), UiText.GOLD)
 			UiText.draw(canvas, Vector2i(x + _key_width(prompt[0]), y), prompt[1])
@@ -1550,6 +1551,12 @@ func _draw_hold_bar() -> void:
 static func prompt_rect(key: String, words: String, hotbar: int, view: Vector2i) -> Rect2i:
 	var w: int = _key_width(key) + UiText.width(words)
 	return Rect2i((view.x - w) / 2, slot_origin(0, hotbar, view).y - UiText.LINE - 3, w, UiText.LINE)
+
+
+## The dark plate under it, as a note's: over the ground, a shrine or a fire the words alone were hard to read.
+static func prompt_plate(key: String, words: String, hotbar: int, view: Vector2i) -> Rect2i:
+	var r: Rect2i = prompt_rect(key, words, hotbar, view)
+	return Rect2i(r.position.x - NOTE_PAD, r.position.y - PLATE_UP, r.size.x + 2 * NOTE_PAD, UiText.LINE + 1)
 
 
 ## How far the words stand from the line's left: past the key and its gap (0 without a key).
