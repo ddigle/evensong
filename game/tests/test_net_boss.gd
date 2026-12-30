@@ -52,6 +52,7 @@ func run() -> Array[String]:
 	_check_relics_at_a_leave()  # M12c-fix
 	_check_relics_at_travel()  # M12c-fix
 	_check_death_since()  # M12c-fix
+	_check_struck_at()
 	return failures
 
 
@@ -1559,3 +1560,31 @@ func _check_death_since() -> void:
 	check(o != null and o.since == 0xFFFF, "since: a death that started on tick 65536 goes as 65535, not 0 (%d)" % (o.since if o != null else -1))
 	var o2: NetProtocol.BossState = NetProtocol.boss_of(a.boss, 70000)
 	check(o2 != null and o2.since == (70000 - 4) & 0xFFFF, "since: any other start as it is")
+
+
+## Who struck a player, on a client (NetCombat.struck_from): the leader's own blows as they land, from where he began them, as far as they get; a blow cut short, one that
+## is over, his fire on the ground: not he.
+func _check_struck_at() -> void:
+	var net: NetBoss = NetBoss.new(BossFight.new())
+	var home: Vector2 = Vector2(300, 200)
+	for row: Array in [[BossSim.Attack.CLEAVE, "reach_px"], [BossSim.Attack.SLAM, "radius_px"], [BossSim.Attack.CROSS, "length_px"]]:
+		var attack: int = row[0]
+		var reach: float = BossSim.attack_num(attack, str(row[1]))
+		var t: NetBoss.AttackTrack = NetBoss.AttackTrack.new()
+		t.tick = 1000
+		t.attack = attack
+		t.pos = home
+		net.attacks = [t] as Array[NetBoss.AttackTrack]
+		var lands: int = 1000 + BossSim.strike_tick(attack)
+		var name: String = BossSim.ATTACK_NAMES[attack]
+		var near: Vector2 = home + Vector2(reach - 4.0, 0)
+		check_eq(net.struck_at(near, lands + 3), [home] as Array[Vector2], "%s: as it lands" % name)
+		check_eq(net.struck_at(home + Vector2(reach + 20.0, 0), lands + 3), [] as Array[Vector2], "%s: out of its reach" % name)
+		check_eq(net.struck_at(near, lands - 20), [] as Array[Vector2], "%s: not yet" % name)
+		check_eq(net.struck_at(near, lands + 40), [] as Array[Vector2], "%s: long over" % name)
+		t.stop = lands - 5
+		check_eq(net.struck_at(near, lands + 3), [] as Array[Vector2], "%s: cut short" % name)
+	for attack: int in [BossSim.Attack.VOLLEY, BossSim.Attack.BURN, BossSim.Attack.SCATTER]:
+		net.attacks[0].attack = attack
+		net.attacks[0].stop = -1
+		check_eq(net.struck_at(home, 1000 + BossSim.strike_tick(attack)), [] as Array[Vector2], "%s: from no side" % BossSim.ATTACK_NAMES[attack])
