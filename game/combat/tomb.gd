@@ -21,6 +21,9 @@ var floor: Rect2i = Rect2i()
 var sure: int = 0
 var root: HereticSim = null
 var pack: Array[HereticSim] = []
+## What each did since it was opened, in its room (has_in), till it is opened again; null: not opened since this map was read. For the vow on it (Main._watch_tomb_vow):
+## the fight itself goes by nothing in it.
+var record: FightRecord = null
 ## Whether it was looked who of an earlier look at this fight is still there.
 var _looked: bool = false
 ## The packs still to come, and the ticks to the next.
@@ -96,6 +99,23 @@ func is_open(a: Arena) -> bool:
 	return a.data.get_value(WorldData.Layer.PLACEABLE, rect.position) == WorldData.PLACEABLE_TOMB_OPEN
 
 
+## Whether `p` is in its room, the doorway too.
+func has_in(p: Player) -> bool:
+	return floor.grow(1).has_point(Aim.feet_cell(p.sim_position))
+
+
+## For the record: `by` took `n` HP off `h`, if that is one of its own.
+func hurt(h: HereticSim, by: int, n: int) -> void:
+	if record != null and floor.has_point(Aim.feet_cell(h.home)):
+		record.add(by, FightRecord.Did.DAMAGE, n)
+
+
+## The same of what else `by` did, while he is in its room.
+func did(by: int, what: FightRecord.Did, n: int) -> void:
+	if record != null and record.has_here(by):
+		record.add(by, what, n)
+
+
 ## Whether nobody else's enemy comes up on tile `c`: in its room, until it is empty.
 func keeps(d: WorldData, c: Vector2i) -> bool:
 	return floor.has_point(c) and d.get_value(WorldData.Layer.PLACEABLE, rect.position) != WorldData.PLACEABLE_TOMB_EMPTY
@@ -117,6 +137,7 @@ func press(a: Arena, who: Player) -> Array[EditLog.WorldEdit]:
 		return []
 	emptied()
 	_looked = true
+	record = FightRecord.new()
 	a.told.emit(NetProtocol.Note.TOMB_OPENED, rect.position, 0)
 	return edits(rect, WorldData.PLACEABLE_TOMB_OPEN)
 
@@ -134,10 +155,12 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	sure = maxi(sure - 1, 0)
 	if not is_open(a):
 		return []
+	if record != null:
+		record.step(players.filter(has_in))
 	if not _looked:
 		_left_here(a)
 	if root != null and not root.alive():
-		return _won(a)
+		return _won(a, players.filter(has_in))
 	var here: Array[Player] = _here(players)
 	if here.is_empty():
 		return []
@@ -287,8 +310,8 @@ static func _apart(from: Array[Vector2], c: Vector2i) -> bool:
 
 
 ## Its root is dead: empty, and the reward on the floor before it, both in one go (so no file has one without the other). While the ground holds no
-## more it waits.
-func _won(a: Arena) -> Array[EditLog.WorldEdit]:
+## more it waits. `inside`: who is in its room then; each hears what he did (a client by a FIGHT event).
+func _won(a: Arena, inside: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if a.data.drops.size() + a.drops_due.size() + Config.TOMB_REWARD.size() > Config.MAX_DROPS:
 		return []
 	var out: Array[EditLog.WorldEdit] = edits(rect, WorldData.PLACEABLE_TOMB_EMPTY)
@@ -304,6 +327,13 @@ func _won(a: Arena) -> Array[EditLog.WorldEdit]:
 		out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(serial, item, n, ItemDB.normalize_grade(item), centre)))
 	emptied()
 	a.told.emit(NetProtocol.Note.TOMB_WON, rect.position, 0)
+	if record != null:
+		record.finish(inside, false)
+		record.part_out(inside)
+		for p: Player in inside:
+			var slot: int = a.slot_of(p.get_instance_id())
+			if a.logging and slot != NetProtocol.NO_SLOT:
+				a.shot_events.append(record.event(p.get_instance_id(), slot, FightRecord.TOMB))
 	a.count("tombs_won")
 	return out
 

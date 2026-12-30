@@ -1245,6 +1245,9 @@ func on_shots(payload: PackedByteArray) -> void:
 	if combat.won != null and s.local != null:
 		s.fight_won.emit(FightRecord.told(combat.won, s.local.player.get_instance_id()), combat.won.sub == WorldProgress.BOSS_SAINT)
 	combat.won = null
+	if combat.won_tomb != null and s.local != null:
+		s.tomb_won.emit(FightRecord.told(combat.won_tomb, s.local.player.get_instance_id()))
+	combat.won_tomb = null
 	for note: NetProtocol.ShotEvent in combat.told:
 		s.told.emit(note.sub, note.cell, note.count, note.id)
 	combat.told.clear()
