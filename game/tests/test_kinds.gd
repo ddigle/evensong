@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_check_effects_on_kinds()
 	_check_elites()
 	_check_elite_drops_at_cap()
+	_check_elite_iron()
 	await _check_drop_left_behind()
 	_check_logging()
 	_check_view()
@@ -694,6 +695,43 @@ func _check_elite_drops_at_cap() -> void:
 		"cap: the idle hand-over (take_drops_due) keeps it too (%d drops, %d lost)" % [d.drops.size(), stat(a, "drops_lost")])
 
 
+## One in ELITE_IRON_ONE_IN of the first dungeon's elites leaves an iron ore beside its money and crystal; none above ground, none of the second
+## dungeon's (they have silver), and no ordinary one with a crystal on it.
+func _check_elite_iron() -> void:
+	var none: Array[Player] = []
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_SURFACE, Config.MAP_DUNGEON2] as Array[int]:
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		d.map_id = map
+		var a: Arena = kind_arena(d)
+		var iron: int = 0
+		var with_it: Dictionary[StringName, int] = {}
+		var rows: int = 0
+		const KILLS: int = 400
+		for i: int in KILLS:
+			var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 5)), HereticSim.HOUND if map == Config.MAP_DUNGEON2 else HereticSim.PRIEST, true)
+			a.hit_heretic(h, 999)
+			var left: Array[EditLog.WorldEdit] = a.step(none)
+			rows = maxi(rows, left.size())
+			var has: bool = left.any(func(e: EditLog.WorldEdit) -> bool: return e.drop.item == &"ore_iron" and e.drop.count == 1)
+			iron += int(has)
+			for e: EditLog.WorldEdit in left:
+				check(absi(e.drop.pos.x / Config.TILE - 12) <= 1, "within reach of where it fell")
+				if has and Element.CRYSTALS.has(e.drop.item):
+					with_it[e.drop.item] = with_it.get(e.drop.item, 0) + 1
+			a.heretics.clear()
+		check_eq(iron, a.stat("elite_iron"), "counted")
+		if map == Config.MAP_DUNGEON:
+			check(absi(iron - KILLS / Config.ELITE_IRON_ONE_IN) <= 24 and with_it.size() == 3 and rows == 3, "one in %d: %d of %d, with every element %s" % [Config.ELITE_IRON_ONE_IN, iron, KILLS, with_it])
+			var bearer: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 5)), HereticSim.KNIFE)
+			bearer.bearer = true
+			for i: int in 40:
+				a._drop_elite_reward(bearer)
+			check(a.drops_due.size() == 40 and a.stat("elite_iron") == iron, "an ordinary one with a crystal: that alone")
+			a.drops_due.clear()
+		else:
+			check_eq(iron, 0, "map %d: none" % map)
+
+
 ## One stone lying on the map (another writer's drop), at the next free tile.
 static func _put_drop(d: WorldData) -> void:
 	var n: int = d.drops.size()
@@ -718,9 +756,11 @@ func _check_drop_left_behind() -> void:
 	var before: int = a.data.drops.size()
 	a.hit_heretic(rich, 999)
 	var left: int = Config.HERETIC_ELITE_DROPS.size()
-	check(a.take_drops_due().size() == left and a.take_drops_due().is_empty(), "take_drops_due hands a kill's drops over once")
+	check(a.take_drops_due().size() == left + a.stat("elite_iron") and a.take_drops_due().is_empty(), "take_drops_due hands a kill's drops over once")
 	var second: HereticSim = a.spawn_heretic(main.player.sim_position, HereticSim.PRIEST, true)
+	var irons: int = a.stat("elite_iron")
 	a.hit_heretic(second, 999)
+	left += a.stat("elite_iron") - irons
 	main.travel(Config.MAP_SURFACE)
 	main._physics_process(1.0 / 60.0)
 	check(not a.occupied and a.data.drops.size() == before + left, "an elite killed as the player left still drops (%d)" % (a.data.drops.size() - before))

@@ -89,7 +89,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"stone_veined": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
 	&"stone_mould": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
 	&"ore_copper": ["모루에서 구리 주괴가 됩니다.", "곡괭이로 던전 벽에서 캡니다. 상인도 조금 팝니다."],
-	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팝니다."],
+	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팔고, 그곳의 정예도 가끔 떨굽니다."],
 	&"ore_silver": ["은 장비를 만들 은이 들어 있습니다.", "타락한 던전의 벽에서 캡니다."],
 	&"ingot_copper": ["장비와 성물 제작대에 드는 주괴입니다.", "모루에서 구리 광석을 녹입니다."],
 	&"ingot_iron": ["장비와 창고 상자에 드는 주괴입니다.", "모루에서 철광석을 녹입니다."],
@@ -204,6 +204,9 @@ const PAGES_TOGETHER: String = "전체"
 const BENEFITS: Dictionary[StringName, String] = {
 	&"class": "{archer} 화살 피해 +{arrow}%", &"all": "모두의 방어 +{all_defence}", &"world": "상인이 {restock_fast}마다 채움",
 }
+
+## An archer who opens a world his arrows were stronger in (Collection.arrows_dimmed).
+const ARROWS_DIMMED: String = "화살 피해 +{arrow}%는 이제 {page} 쪽의 {need}줄을 채우면 켜집니다 · 지금 {have}/{need}"
 
 const GRADE_FINE: String = "상급"
 
@@ -355,6 +358,11 @@ const CLASSES: Dictionary[String, String] = {
 
 static func class_name_of(id: String) -> String:
 	return THIEF if id == Thief.ID else CLASSES.get(id, id)
+
+
+static func arrows_dimmed(have: int) -> String:
+	return ARROWS_DIMMED.format({"arrow": Config.COLLECTION_ARROW_PCT, "page": page(Config.COLLECTION_CLASS), "have": have,
+		"need": Config.COLLECTION_BENEFITS[&"class"]})
 
 
 ## The collection's page `page`: a class's, or everybody's ("").
@@ -1181,6 +1189,8 @@ const PROCESSION_NONE: String = "이단의 행렬은 오지 않았습니다"
 const CHAPEL_SEEN: String = "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요"
 const CHAPEL_BROKEN: String = "기도가 끊겨 남은 이단들이 비틀거립니다"
 const CHAPEL_DONE: String = "기도가 끝나 이단들이 보호막을 둘렀습니다"
+## The elite of the day has fallen (DayMark; 임시 글), to who was told of it.
+const DAY_MARK_FELL: String = "결정을 지녔다던 자가 쓰러졌습니다"
 ## The last one of a fight runs for help (Runner; 임시 글).
 const RUNNER_RUNS: String = "하나가 알리러 뛰어갑니다 · 닿기 전에 쓰러뜨리세요"
 const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
@@ -1206,7 +1216,8 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.CALL_WON: CALL_WON, NetProtocol.Note.CALL_SHARE_LEFT: CALL_SHARE_LEFT,
 	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE,
 	NetProtocol.Note.PROCESSION_COMES: PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS: PROCESSION_PRAYS,
-	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE}
+	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE,
+	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL}
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}

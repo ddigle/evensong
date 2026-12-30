@@ -6,7 +6,8 @@ extends "film.gd"
 ## Words: OUT/often_<--tag>.txt, a line for each foe of each moment ("!": he is about to strike): how alike his pixels are, 1 (the same but for the light on him) to 0 and less (nothing of him
 ## left), and how much of him is another colour, in the whole picture and with each part alone. Pictures: OUT/often_<tag>_<n>_<whole|clean>.png of every KEEPs moment.
 ## Read against the pictures: not to be made out below 0.5 alike or above 0.5 another colour (a teal cap over a grey foe is all over him at 0.51), half of him at
-## 0.25; under 0.2 he is all there. 2026-12-30: 3% of the near foes without a choice skill, 8% with, and of those about to strike 2 of 62.
+## 0.25; under 0.2 he is all there. 2026-12-30: 3% of the near foes without a choice skill, 8% with, and of those about to strike 2 of 62;
+## in the wide dungeon's own picture (a build that has its art, game/art/deep) 4%, 10% and 2 of 63.
 ## The allies stand where film.gd puts them, for they have nobody to walk them: a fight of people is looser. The lines are in often.txt.
 
 const EVERY: int = 53

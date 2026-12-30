@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	await _check_restart()
 	await _check_resume_place()
 	await _check_carry()
+	await _check_old_arrows()
 	await _check_several()
 	await _check_no_save()
 	await _check_autosave_and_key()
@@ -291,6 +292,24 @@ func _check_resume_place() -> void:
 	check(c.loaded == null and c.current_map == Config.MAP_SURFACE, "a new world of that name: by the altar (map %d)" % c.current_map)
 	check(not c._bag_note_due, "and no word of a bag it never held")
 	_quit(c)
+
+
+## A world from before the classes had their pages (three rows with no count): its archer is told once that his arrows ask for more now, and not when
+## he comes back to it; one of another class is not.
+func _check_old_arrows() -> void:
+	var a: Main = await _open(["--world=bow", "--character=bowman", "--class=archer"])
+	for i: int in [0, 1, 6] as Array[int]:
+		a.world_collection().register(Collection.id_at(i))
+		a.world_collection().put_count(i, 0)
+	_quit(a)
+	var said: String = NamesKo.arrows_dimmed(1)
+	var told: Array[int] = []
+	for who: String in ["digger", "bowman", "bowman"] as Array[String]:
+		var b: Main = await _open(["--world=bow", "--character=%s" % who] + (["--class=miner"] if who == "digger" else []))
+		_step(b, 2 * Config.COLLECTION_LOOK_TICKS + 1)
+		told.append(b.hud._note_texts.count(said))
+		_quit(b)
+	check_eq(told, [0, 1, 0] as Array[int], "the miner not, the archer once, and not the next time")
 
 
 func _check_carry() -> void:
