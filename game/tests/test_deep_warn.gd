@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_lines()
 	_check_boss()
 	_check_quiet()
+	_check_breath()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -240,6 +241,27 @@ func _check_bomb() -> void:
 			was = from + (at - from).normalized() * Config.THROW_RANGE_PX
 		other += int(Arena.bomb_spot(from, at) != was)
 	check_eq(other, 0, "flasks that come down elsewhere")
+
+
+## The ground's breath (Breath): its circle fills up as any other's, and once the pool lies there the sign is gone.
+func _check_breath() -> void:
+	var made: Array = _kind(HereticSim.KNIFE)
+	var a: Arena = made[0]
+	a.heretics.clear()
+	a.pools.clear()
+	var at: Vector2 = Vector2(400.0, 300.0)
+	a.add_pool(at + Vector2(60.0, 0.0), 22.0, 300, 30, 4)
+	a.add_pool(at, Config.BREATH_POOL_PX, Config.BREATH_LIES_TICKS, Config.BREATH_INTERVAL_TICKS, Config.BREATH_DAMAGE, false, Config.BREATH_RISE_TICKS)
+	var fill: float = 0.0
+	for t: int in Config.BREATH_RISE_TICKS - 1:
+		var signs: Array[DeepSign] = DeepWarn.signs(a)
+		if not check(signs.size() == 1 and signs[0].at == at and signs[0].covers(at + Vector2(Config.BREATH_POOL_PX - EDGE_PX, 0.0))
+				and not signs[0].covers(at + Vector2(Config.BREATH_POOL_PX + EDGE_PX, 0.0)) and signs[0].fill > fill, "a breath's circle on tick %d" % t):
+			return
+		fill = signs[0].fill
+		a._step_kind_fx([] as Array[Player])
+	a._step_kind_fx([] as Array[Player])
+	check(a.pools.size() == 2 and DeepWarn.signs(a).is_empty(), "the pool lies: no sign")
 
 
 func _check_quiet() -> void:

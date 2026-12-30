@@ -516,6 +516,20 @@ func _check_kinds() -> void:
 			check(got.has(ev), "%s: %s is heard (%s)" % [kind, ev, got])
 		check(got.find(acts[kind][0]) < got.find(acts[kind][1]), "%s: the warning comes first" % kind)
 		view.get_parent().queue_free()
+	# the ground's breath: once for all its pools, a bloated one's pool lies down unheard here
+	var db: WorldData = C.open_world(Vector2i(40, 20))
+	var ab: Arena = K.kind_arena(db)
+	var pb: Player = player(db, "paladin", C.feet(Vector2i(12, 10)))
+	var one: Array[Player] = [pb]
+	var bv: CombatView = view_on(ab, one)
+	ab.add_pool(pb.sim_position + Vector2(40, 0), 22.0, 300, 30, 1)
+	watch(ab, bv, one, 2)
+	check_eq(count(&"swell"), 0, "a pool that lies at once")
+	for i: int in 3:
+		ab.add_pool(pb.sim_position + Vector2(40, 40 * i), Config.BREATH_POOL_PX, 300, 30, 1, false, Config.BREATH_RISE_TICKS)
+	watch(ab, bv, one, Config.BREATH_RISE_TICKS + 60)
+	check_eq(count(&"swell"), 1, "the ground's breath is heard once: %s" % [heard()])
+	bv.get_parent().queue_free()
 	# the priest works on another heretic
 	var dp: WorldData = C.open_world(Vector2i(40, 20))
 	var ap: Arena = K.kind_arena(dp)

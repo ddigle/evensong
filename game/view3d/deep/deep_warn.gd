@@ -88,6 +88,9 @@ static func signs(a: Arena) -> Array[DeepSign]:
 			out.append(s)
 		if h.telegraphing():
 			_heretic(out, a, h)
+	for pool: Arena.Fire in a.pools:
+		if pool.rising():
+			out.append(DeepSign.circle(pool.pos, pool.radius, pool.risen()))
 	if a.boss != null and a.boss.sim != null:
 		_boss(out, a.boss)
 	if a.chapel != null and a.chapel.ring_px() > 0.0:
