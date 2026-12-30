@@ -3650,22 +3650,31 @@ func _watch_afresh() -> void:
 		hud.note_later(NamesKo.AFRESH_NAMED.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}))
 
 
-## What he does for the first time in iron (FirstDeed), alone only so far; and the one of them his weapon's card tells of, looked for anew now and then.
+## What he does for the first time in iron (FirstDeed); and the one of them his weapon's card tells of, looked for anew now and then.
 var _firsts: FirstDeed = FirstDeed.new()
 
 
 func _watch_firsts() -> void:
 	if _in_session():
 		_firsts.forget()
-		hud.next_deed = &""
-		return
-	for id: StringName in _firsts.done(arenas):
-		_done_first(id)
+		if _firsts.stopped(player.sim_position, arena_here(), _ticks_run):
+			_done_first(FirstDeed.PROCESSION)
+	else:
+		for id: StringName in _firsts.done(arenas):
+			_done_first(id)
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
 		_look_for_next()
 
 
 func _look_for_next() -> void:
+	if _in_session():
+		var land: GameWorld = _live_world(Config.MAP_SURFACE)
+		if land == null or land.data == null:
+			return
+		var left: int = FirstDeed.shrines_on(land.data)
+		var comes: bool = _firsts.called if day_clock.phase() != DayClock.Phase.DAY else Procession.comes(land.data.world_seed, sky_day())
+		hud.next_deed = FirstDeed.next(vow.names, current_map, comes and left > 0, left)
+		return
 	var a: Arena = arenas.get(Config.MAP_SURFACE)
 	hud.next_deed = FirstDeed.next(vow.names, current_map, FirstDeed.tonight(a, sky_day(), day_clock.phase() != DayClock.Phase.DAY), FirstDeed.shrines(a))
 
@@ -3866,6 +3875,9 @@ func _vow_over(why: String, r: FightRecord, what: Array, after: float) -> void:
 func _on_fight_won(r: FightRecord, saint: bool) -> void:
 	if player != null and hud != null:
 		_vow_won(r, saint)
+		var f: BossFight = boss_fight() if _in_session() and not saint else null
+		if f != null and f.sim != null and f.sim.pos.distance_to(player.sim_position) <= FirstDeed.NEAR_PX:
+			_done_first(FirstDeed.LEADER)
 	if player != null and hud != null:
 		hud.show_record(NamesKo.fight_record(r, saint, player.get_instance_id(), player.class_id(), r.remember(saint, player.class_id())))
 
@@ -4395,6 +4407,8 @@ func _note_broken(placeable: int) -> void:
 		return
 	if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
+		if _in_session() and player != null and player.data == world.data and FirstDeed.shrines_on(world.data) == 0:
+			_done_first(FirstDeed.SHRINES)
 		if player != null and player.class_id() == Purify.PALADIN:
 			hud.note(NamesKo.SEAL_HERE)
 	elif not _spread_entrance_noted:
@@ -4561,6 +4575,10 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			return
 	if hud == null or player == null:
 		return
+	if _in_session():
+		var id: StringName = _firsts.hear(note, cell, map, player.sim_position, arena_here(), _ticks_run)
+		if not id.is_empty():
+			_done_first(id)
 	var near: bool = cell != Walls.NO_CELL and player.sim_position.distance_to(WayMap.middle_of(cell)) <= Config.RUNNER_HEARD_PX
 	if note == NetProtocol.Note.RUNNER_RUNS:
 		_runner_ours = near
