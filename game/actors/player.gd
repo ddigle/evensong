@@ -994,7 +994,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 		return PlayerSim.SHED
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
-	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy()))
+	var steady: bool = gear_on and (pool and Gear.steady(inventory) or Gear.firm_against(inventory, how, hands_busy())) \
+			or was_channel and Collection.boon(self)
 	var saved: int = 0
 	if armored and gear_on:
 		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data) + Element.guard(inventory, how))
