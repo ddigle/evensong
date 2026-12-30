@@ -243,7 +243,7 @@ func _check_host_throws() -> void:
 
 ## In the air when the world is written, when its thrower leaves, when something takes its tile: no torch is lost, none is made.
 func _check_landing() -> void:
-	for how: String in ["saved", "taken", "taken_left"] as Array[String]:
+	for how: String in ["saved", "taken", "taken_left", "taken_other"] as Array[String]:
 		var r: Rig = _rig("miner")
 		await await_frames(1)
 		var c: Client = _join(r, 101, "paladin", _feet(south_of_altar(r, 14)), false)
@@ -265,13 +265,18 @@ func _check_landing() -> void:
 		if how == "taken_left":
 			c.ticking = false
 			r.host.on_peer_disconnected(101)
+		if how == "taken_other":
+			r.host.torches[0].by = r.s.local.player.get_instance_id()  # his slot has another player by now
 		r.host.land_torches()
 		check(r.host.torches.is_empty(), "%s: none is in the air" % how)
 		var lies: int = 0
 		for id: int in r.surface.data.drops:
 			lies += r.surface.data.drops[id].count if r.surface.data.drops[id].item == TORCH else 0
 		check_eq([_torches_on(r.surface.data) - stood, lies, p.inventory.count_of(TORCH) if how != "taken_left" else -1],
-			{"saved": [1, 0, had - 1], "taken": [0, 0, had], "taken_left": [0, 1, -1]}[how], "%s: it stands, he has it back, or it lies there" % how)
+			{"saved": [1, 0, had - 1], "taken": [0, 0, had], "taken_left": [0, 1, -1], "taken_other": [0, 1, had - 1]}[how], "%s: it stands, he has it back, or it lies there" % how)
+		if how == "taken":
+			_tick(r, 20)
+			check_eq(c.s.local.player.inventory.count_of(TORCH), had, "and his own screen has it back in the bag")
 		_free_rig(r)
 
 
