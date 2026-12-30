@@ -1828,15 +1828,19 @@ const VOWS: Dictionary[StringName, Dictionary] = {
 ## The vows of the day (DayVow; ○ docs/design/gear-late.md, "오늘의 차림"): a fight of the second dungeon ("boss": the ambush, or the roaming pack till its
 ## leader is dead) and what to win it in, as VOWS says it; "gives": the crystal it gives, once in DAY_EVERY days. The days go down this table a row at a time, from a
 ## row the world's seed picks: rows side by side differ in the fight. A fight or a gear that turns out too easy or hopeless gets "off": 1 (DayVow.offered)
-## and stays: who holds it can still keep it, and the ids are in the character files. PROVISIONAL, all of it. Measured (balance, 100 fights a kind):
-## an ordinary hand wins every one of them, in the plainest gear too, so these are a small errand and no trial.
+## and stays, last: who holds it can still keep it, and the ids are in the character files. "bare": no armour and no hat on in the fight; what lies in the bag
+## is his. PROVISIONAL, all of it. Measured (balance, 100 fights a kind, alone): an ordinary hand wins 98 to 100 of them in any of these gears, so they are
+## a small errand and no trial. To go without a bottle cost him nothing (HP lost 17 -> 19 at the ambush, 19 -> 20 with the pack), so it is off; bare it is twice
+## as much (37, 43), and a beginner wins 45 to 52 (a miner 1 and 4 of 20): the card says so (NamesKo.DAY_BARE_WARNS).
 const DAY_AMBUSH: StringName = &"day_ambush"
 const DAY_PACK: StringName = &"day_pack"
 const DAY_VOWS: Dictionary[StringName, Dictionary] = {
 	&"ambush_in_iron": {"boss": DAY_AMBUSH, "iron": 1, "gives": &"crystal_fire"},
-	&"pack_dry": {"boss": DAY_PACK, "dry": 1, "gives": &"crystal_ice"},
-	&"ambush_dry": {"boss": DAY_AMBUSH, "dry": 1, "gives": &"crystal_earth"},
-	&"pack_in_iron": {"boss": DAY_PACK, "iron": 1, "gives": &"crystal_fire"}}
+	&"pack_bare": {"boss": DAY_PACK, "bare": 1, "gives": &"crystal_ice"},
+	&"ambush_bare": {"boss": DAY_AMBUSH, "bare": 1, "gives": &"crystal_earth"},
+	&"pack_in_iron": {"boss": DAY_PACK, "iron": 1, "gives": &"crystal_fire"},
+	&"ambush_dry": {"boss": DAY_AMBUSH, "dry": 1, "gives": &"crystal_earth", "off": 1},
+	&"pack_dry": {"boss": DAY_PACK, "dry": 1, "gives": &"crystal_ice", "off": 1}}
 ## PROVISIONAL (○ 총괄): days from one that was kept to the next, in one world; the table goes on a row every so many too. Every day, a crystal that is always
 ## won was half again what an hour gives by itself; 1 = a day, once these fights are harder.
 const DAY_EVERY: int = 2

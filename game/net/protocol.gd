@@ -666,9 +666,10 @@ const WORLD_ROAD_SIZE: int = 2
 ## message: one past the day's end is read as a way walked to its end (Pilgrim.follow).
 const WORLD_PILGRIM_SIZE: int = 2
 ## And the last two: the evening the village's lamps are lit by hand (u16: LampEvening.word), and by the bit above it (WORLD_HARE) whether the hare lives in the
-## village (LostHare.lives). No value refuses the message: a guest reads the bits he knows.
+## village (LostHare.lives), by the last (WORLD_HELP) whether the villagers go out to the lamps too (LampHelp.goes). No value refuses the message.
 const WORLD_LAMPS_SIZE: int = 2
 const WORLD_HARE: int = 1 << 14
+const WORLD_HELP: int = 1 << 15
 const WORLD_TAIL_SIZE: int = WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE + WORLD_LAMPS_SIZE
 const WORLD_SIZE_MIN: int = WORLD_LANES_AT + 2 + WORLD_TAIL_SIZE
 ## format-29: the last day a world message names (the world file's FOLK has the same end, and WorldProgress.pass_time stays on it).
@@ -1319,6 +1320,8 @@ class WorldState:
 	var lamps: int = 0
 	## The hare lives in the village (LostHare).
 	var hare: bool = false
+	## The villagers go out to the lamps (LampHelp).
+	var help: bool = false
 
 	## How many favours villager `i` of VillagerTalk.IDS has had.
 	func tale_at(i: int) -> int:
@@ -4320,7 +4323,8 @@ static func encode_world(progress: WorldProgress, tick: int, day: DayClock, call
 	at += 1 + tales.size()
 	out.encode_u16(at, progress.road if progress != null else 0)
 	out.encode_u16(at + WORLD_ROAD_SIZE, clampi(set_out, 0, 0xFFFF))
-	out.encode_u16(at + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE, (lamps & (WORLD_HARE - 1)) | (WORLD_HARE if LostHare.lives(progress) else 0))
+	out.encode_u16(at + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE, (lamps & (WORLD_HARE - 1)) | (WORLD_HARE if LostHare.lives(progress) else 0)
+		| (WORLD_HELP if LampHelp.goes(progress) else 0))
 	return out
 
 
@@ -4371,6 +4375,7 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var last: int = bytes.decode_u16(at + villagers + WORLD_ROAD_SIZE + WORLD_PILGRIM_SIZE)
 	w.lamps = last & (WORLD_HARE - 1)
 	w.hare = (last & WORLD_HARE) != 0
+	w.help = (last & WORLD_HELP) != 0
 	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT | DEFEATED_THIRD)) == 0 and cells \
 		and w.clock < DayClock.cycle() \
 		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \

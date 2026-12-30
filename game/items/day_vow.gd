@@ -34,12 +34,14 @@ static func owned(inv: Inventory, chests: Array[WorldData.Chest], suit: Suit = n
 	return out.filter(func(s: ItemStack) -> bool: return s != null and Gear.max_durability(s.id) > 0)
 
 
-## Whether vow `id` is one for a player of `class_id` who has `gear` (owned): from his silver weapon on, for without one the iron is his best; and in iron
-## only with a weapon and a coat of it that are whole.
+## Whether vow `id` is one for a player of `class_id` who has `gear` (owned): from his silver weapon on, for without one the iron is his best; in iron
+## only with a weapon and a coat of it that are whole; and bare only with armour that is whole to take off: who has none goes so every day.
 static func suits(id: StringName, class_id: String, gear: Array[ItemStack]) -> bool:
 	var weapon: Callable = func(s: ItemStack) -> bool: return Gear.base(s.id) == Combat.class_weapon(class_id)
 	if not gear.any(func(s: ItemStack) -> bool: return weapon.call(s) and Gear.tier(s.id) >= 2):
 		return false
+	if Vow.number(id, "bare", class_id) > 0:
+		return gear.any(func(s: ItemStack) -> bool: return Gear.part_of(s.id) >= 0 and not s.broken())
 	if Vow.number(id, "iron", class_id) == 0:
 		return true
 	var iron: Array[ItemStack] = gear.filter(func(s: ItemStack) -> bool: return Gear.tier(s.id) == 1 and not s.broken())
