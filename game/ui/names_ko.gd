@@ -984,6 +984,8 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 	" · 들에 돌이 다시 드러났습니다", " · 등을 모두 켠 다음 날이라 들에 약초와 버섯이 두 배로 돋았습니다"]
 ## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
+## Deer cross the fields today (DeerHerd). PROVISIONAL words.
+const DEER_PASS: String = "사슴 떼가 {way} 들을 지나갑니다 · 해 질 녘이면 떠납니다"
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
 ## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
@@ -1123,6 +1125,10 @@ static func pilgrim_line(visit: int, said: int) -> String:
 
 static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
+static func deer_pass(way: Vector2) -> String:
+	return DEER_PASS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func tale_new(id: StringName, way: Vector2) -> String:

@@ -71,6 +71,8 @@ var waiting: Array[Respawn] = []
 var next_id: int = 1
 ## Game ticks stepped.
 var clock: int = 0
+## The deer that come by together some days (world/deer_herd.gd): in `list` like the others.
+var deer: DeerHerd = DeerHerd.new()
 ## Natural spawning on / off (--test-no-creatures, tests); spawn() still puts one down.
 var spawning: bool = true
 ## The world edits of kills since the caller last took them (step() hands them over), and what happened (the caller clears it).
@@ -101,6 +103,7 @@ func setup(p_data: WorldData, world_seed: int, p_spawning: bool = true) -> void:
 	refusals.clear()
 	next_id = 1
 	clock = 0
+	deer = DeerHerd.new()
 	if data.map_id == Config.MAP_SURFACE and data.rare_zone == null:
 		data.rare_zone = RareZone.place(data, world_seed)  # M11b: also with spawning off (the picture shows it)
 	if not spawning:
@@ -166,11 +169,11 @@ func count(key: String, n: int = 1) -> void:
 	stats[key] = stat(key) + n
 
 
-## How many of `kind` live (every kind for &"").
+## How many of `kind` live (every kind for &""): those of its own places, not a herd that comes by.
 func alive_count(kind: StringName = &"") -> int:
 	var n: int = 0
 	for c: CreatureSim in list:
-		if c.alive() and (kind.is_empty() or c.kind == kind):
+		if c.alive() and (kind.is_empty() or c.kind == kind and not c.of_herd()):
 			n += 1
 	return n
 
@@ -195,7 +198,8 @@ func step(players: Array[Player], empty_stride: int = 1) -> Array[EditLog.WorldE
 	# R85 (사람이 정함: 빈 맵의 동물 무리 덜 돌림): with nobody on the surface the creatures take one step in `empty_stride`
 	# (nobody sees them; their respawns below still run on the game clock every tick, and each one's clock stays the host tick: a client
 	# draws its frames by it).
-	if players.is_empty() and clock % maxi(empty_stride, 1) != 0:
+	var moves: bool = not players.is_empty() or clock % maxi(empty_stride, 1) == 0
+	if not moves:
 		for c: CreatureSim in list:
 			c.clock += 1
 	else:
@@ -206,6 +210,7 @@ func step(players: Array[Player], empty_stride: int = 1) -> Array[EditLog.WorldE
 			if not c.finished():
 				staying.append(c)
 		list = staying
+	deer.step(self, players, moves)
 	if spawning:
 		_step_respawns(players)
 	return take_edits()
@@ -251,21 +256,28 @@ func _step_one(c: CreatureSim, awake: Array[Player]) -> void:
 	var near: Player = _nearest_alarm(c, awake)
 	match c.state:
 		CreatureSim.State.FLEE:
-			if near != null:
-				c.flee_from = near.sim_position
-			_step_flee(c)
+			if c.of_herd():
+				deer.flee(self, c, near)
+			else:
+				if near != null:
+					c.flee_from = near.sim_position
+				_step_flee(c)
 			if c.state_ticks >= c.num_i("flee_ticks"):
 				_set_state(c, CreatureSim.State.REST)
 			return
 		CreatureSim.State.REST:
-			if c.state_ticks >= c.num_i("rest_ticks"):
+			if c.of_herd() and near != null and near.sim_position.distance_to(c.pos) <= DeerHerd.WARY_PX:
+				bolt(c, near.sim_position)
+			elif c.state_ticks >= c.num_i("rest_ticks"):
 				_begin_idle(c)
 			return
 	if near != null:
 		bolt(c, near.sim_position)
 		_step_flee(c)
 		return
-	if c.state == CreatureSim.State.WANDER:
+	if c.of_herd():
+		deer.move(self, c)
+	elif c.state == CreatureSim.State.WANDER:
 		_step_wander(c)
 	elif c.state_ticks >= c.idle_ticks:
 		_begin_wander(c)
@@ -320,13 +332,15 @@ func bolt(c: CreatureSim, from: Vector2) -> void:
 	c.moved = Vector2.ZERO
 	_set_state(c, CreatureSim.State.FLEE)
 	count("bolts")
+	if c.of_herd():
+		deer.startle(self, c, from)
 
 
-func _step_flee(c: CreatureSim) -> void:
+func _step_flee(c: CreatureSim, turns: Array[int] = FLEE_TURNS) -> bool:
 	var away: Vector2 = c.pos - c.flee_from
 	if away.length_squared() < 0.0001:
 		away = Vector2(PlayerSim.facing_vector(c.facing))
-	_walk(c, away, c.num_f("flee_speed"), FLEE_TURNS)
+	return _walk(c, away, c.num_f("flee_speed"), turns)
 
 
 ## One step along `dir` (the nearest of the eight ways, then the tries `turns` around it) at `speed`, by the player's collision
@@ -424,7 +438,7 @@ static func dir_of(v: Vector2) -> int:
 
 ## M11b: creature `c`'s feet may be at `feet` as far as the rare zone goes: one that is not bound to it may be anywhere.
 func _stays_in_zone(feet: Vector2, c: CreatureSim) -> bool:
-	return c == null or not c.bound or data.rare_zone == null or data.rare_zone.holds(feet)
+	return c == null or not c.bound or c.of_herd() or data.rare_zone == null or data.rare_zone.holds(feet)
 
 
 ## A creature's feet may be at `feet` as far as the world's zones go: its box wholly outside the light and on no corrupted tile. M11b:
@@ -456,6 +470,8 @@ func _wait(kind: StringName, ticks: int) -> void:
 
 ## The place of `c`, just gone, waits its kind's `respawn_ticks`: its own, or that of a kind it stood in for (none of that kind there or awaited).
 func _leaves(c: CreatureSim) -> void:
+	if c.of_herd():
+		return  # it had no place here
 	var place: StringName = c.kind
 	if c.kind == Config.CREATURE_STAND_IN and _awaited(c.kind) >= cap_of(c.kind):
 		for k: StringName in Config.CREATURES:
@@ -756,10 +772,12 @@ func hit(c: CreatureSim, amount: int, by: int) -> bool:
 	c.hurt_by = by
 	c.flash_ticks = Config.HIT_FLASH_TICKS
 	count("hits")
+	var p: Player = _player_of(by)
 	if c.hp == 0:
 		_die(c, by)
+		if c.of_herd() and p != null:
+			deer.startle(self, c, p.sim_position)
 		return true
-	var p: Player = _player_of(by)
 	bolt(c, p.sim_position if p != null else c.pos)
 	return false
 

@@ -384,6 +384,7 @@ var _morning_waits: int = 0
 var _morning_look: bool = false
 var _herbs_at: Vector2 = Vector2.INF  # herbs came up by the first dungeon's entrance (Morning.herbs_at): told of once a run
 var _herbs_told: bool = false
+var _deer_told: int = -1  # the day he was told of the deer (DeerHerd)
 var _ring_due: bool = false  # a morning has come since: they are told of as soon as he is on the surface
 var _star_said: int = -1
 ## The captured creatures that live in the altar's light, on this machine's surface (step_beasts), and the data they were made for.
@@ -3088,6 +3089,8 @@ func _note_daylight(was: int, now: int) -> void:
 
 ## IMPL: who has been this near (px) to what a morning brought has seen it.
 const MORNING_SEEN_PX: float = 2.0 * Config.TILE
+## IMPL: and to the deer (DeerHerd): they are in his picture.
+const DEER_SEEN_PX: float = 10.0 * Config.TILE
 
 
 ## This morning's ring of mushrooms, the one herbs came up in, the herbs by the entrance and what a tale brought (VillageTales): each has its word once, on the
@@ -3278,8 +3281,10 @@ func step_creatures() -> void:
 	if herd == null:
 		return
 	var w: GameWorld = worlds[Config.MAP_SURFACE]
+	herd.deer.tell(sky_day(), day_clock.ticks)
 	for e: EditLog.WorldEdit in herd.step(players_on(Config.MAP_SURFACE), Config.HERD_EMPTY_STRIDE):  # R85
 		w.apply_edit(e)
+	_note_deer(herd, w.data)
 	for k: Creatures.Kill in herd.kills if CliOptions.lines() else []:  # perf [17]
 		print("EVENSONG_HUNT killed kind=%s by=%s at=%d,%d drops=%s" % [k.kind, k.who if not k.who.is_empty() else "?", k.at.x, k.at.y,
 			Creatures.describe_drops(k.drops)])
@@ -3289,6 +3294,26 @@ func step_creatures() -> void:
 	herd.refusals.clear()
 	note_collection()  # M11b
 	combat_views[Config.MAP_SURFACE].sync_creatures()
+
+
+## The deer that cross the fields today (DeerHerd): told of once, when the morning's other notes have been read, unless he is by them already or they are gone
+## by then; and one sound for all that run together.
+func _note_deer(herd: Creatures, land: WorldData) -> void:
+	var deer: DeerHerd = herd.deer
+	if deer.ran.is_finite():
+		if current_map == Config.MAP_SURFACE:
+			Sfx.play(&"deer_run", deer.ran)
+		deer.ran = Vector2.INF
+	if _deer_told == deer.day or not deer.at.is_finite() or deer.ticks >= DeerHerd.LAST_LEG or hud == null or player == null or player.data != land:
+		return
+	_deer_told = deer.day
+	var way: Array[Vector2] = [deer.at - player.sim_position]
+	hud.note_while(func() -> String:
+		if not deer.at.is_finite():
+			return ""
+		if player.data == land:
+			way[0] = deer.at - player.sim_position
+		return NamesKo.deer_pass(way[0]) if way[0].length() > DEER_SEEN_PX else "")
 
 
 # --- M11b: the rare zone's snare and the world's collection (offline; M11c: a session's are the host's) -------------------------------
