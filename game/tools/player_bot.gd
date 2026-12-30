@@ -503,8 +503,8 @@ func _pick() -> HereticSim:
 	if first != null and first.alive() and first.pos.distance_to(_p.sim_position) < FIRST_PX:
 		return first
 	if roams and _foe != null and _foe.alive() and _no_way.get(_foe.id, 0) <= _tick:
-		var far_off: float = _foe.pos.distance_to(_p.sim_position)  # only for a nearer one: two far ones seen through gaps in the walls had him walk to and fro for good
-		if not _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _no_way.get(h.id, 0) <= _tick and h.pos.distance_to(_p.sim_position) <= far_off and _clear(h.pos)):
+		var far_off: float = _foe.pos.distance_to(_p.sim_position)  # only for a nearer one, or one who is after somebody: two far ones seen through gaps in the walls had him walk to and fro for good
+		if not _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _no_way.get(h.id, 0) <= _tick and (h.has_target or h.pos.distance_to(_p.sim_position) <= far_off) and _clear(h.pos)):
 			return _foe
 	var best: HereticSim = null
 	var least: float = INF

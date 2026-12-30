@@ -242,7 +242,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			t.given.append("%s:%d" % [bot.fight.class_id, a.boss.record.given(bot.player().get_instance_id()) * 100 * bots.size() / a.boss.sim.hp_max])
 			t.asked.append("%s:%d/%d/%d" % [bot.fight.class_id, a.boss.record.of(bot.player().get_instance_id(), FightRecord.Did.BLOWS),
 				a.boss.record.of(bot.player().get_instance_id(), FightRecord.Did.NEAR), bot.player().bottles_used])
-		if at == "tomb" and a.tomb.record != null:
+		if at == "tomb" and t.result == "won":  # the parts are given out with the win
 			var id: int = bot.player().get_instance_id()
 			t.given.append("%s:%d" % [bot.fight.class_id, a.tomb.record.given(id) * Config.VOW_SHARE_PCT / maxi(a.tomb.record.of(id, FightRecord.PART), 1)])
 			t.asked.append("%s:%d/%s" % [bot.fight.class_id, a.tomb.record.of(id, FightRecord.Did.BLOWS), "down" if not bot.player().vitals.alive() else "left" if out.has(bot.player()) \

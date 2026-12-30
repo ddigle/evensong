@@ -2,7 +2,9 @@ extends "res://tools/hauler_bot.gd"
 ## The one who carries the load of the day (hauler_bot.gd) and several who go after him together, from the dungeon's stairs:
 ##   godot --headless --path game --script res://tools/hauler_crew_bot.gd -- --classes=paladin,archer[,...] (hauler_bot.gd's flags) [--ahead=middle|room]
 ## --classes: who they are, all of them in every chase. --ahead: the last of them already waits half way along his way, or where it ends, and goes after him
-## once he sees him. A line a chase: caught, gone, or down when all of them are; how often he turned, and where he was then (% of his way).
+## once he sees him, or once he has turned on somebody. A line a chase: won (caught) or not (gone=1: he got away; noway=1: that world has no way for him; else
+## all of them are down); turnedat: where he first turned (% of his way); all_taken, falls: what all of them lost, and how often one fell. The rest of the line is
+## the first one's. Of fight_bot.gd's flags it heeds --hands, --gears, --seeds, --potions, --poison, --herbs, --react and --minds. Who falls is out, as in party_bot.gd.
 
 const PartyBot = preload("res://tools/party_bot.gd")
 
@@ -56,6 +58,14 @@ func _chase(hand: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 		var ally: Player = PartyBot.joined(main, c)
 		ally.action_impact.connect(PartyBot.lands.bind(main, a, ally))
 		players.append(ally)
+	var door: Vector2 = main.player.sim_position
+	for i: int in range(1, players.size()):
+		players[i].teleport(_by(a, door, i) if _by(a, door, i) != Vector2.INF else door)
+	for p: Player in players:
+		for c: Dictionary in p.respawn_due.get_connections():  # nobody comes back at the altar: the map would go with him
+			var back: Callable = c["callable"]
+			p.respawn_due.disconnect(back)
+	crew = players
 	var why: String = ""
 	for p: Player in players:
 		if why.is_empty():
@@ -63,12 +73,13 @@ func _chase(hand: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 				Config.HERBALIST_MATERIAL_ITEM: herbs if p.class_id() == Potions.HERB_CLASS else 0})
 	if why.is_empty():
 		why = set_up(a, main.player, world_seed)
-	var door: Vector2 = main.player.sim_position
+	var falls: Array[int] = [0]
 	var bots: Array[Chaser] = []
 	for i: int in players.size():
 		var p: Player = players[i]
 		p.vitals.hp = Config.PLAYER_HP_MAX
 		p.vitals.stamina = Config.STAMINA_MAX
+		p.hurt.connect(func(_amount: int, down: bool) -> void: falls[0] += int(down))
 		var at: Vector2 = _by(a, door, i)
 		var bot: Chaser = player(main, a, p, hand, gear, world_seed) as Chaser
 		if i > 0 and i == players.size() - 1 and not ahead.is_empty() and a.hauler.way != null:
@@ -86,26 +97,28 @@ func _chase(hand: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 		_wrong("%s seed %d: %s" % [gear, world_seed, why])
 		return null
 	var turned_at: String = ""
+	var got: int = 0
 	for t: int in max_seconds * Config.NET_TICK_RATE:
-		if players[0].vitals.alive():
-			each_tick(a, bots[0])  # what hauler_bot.gd writes of him
+		var him: HereticSim = a.hauler.him
+		if him != null and a.hauler.way != null and a.hauler.does != Hauler.Does.FIGHTS:
+			var start: Vector2 = Arena.spawn_feet(a.hauler.way.start)
+			got = maxi(got, roundi(100.0 * start.distance_to(him.pos) / maxf(start.distance_to(Arena.spawn_feet(a.hauler.way.end)), 1.0)))
 		for bot: Chaser in bots:
-			bot.him = a.hauler.him
+			bot.him = him
 			bot.way_tiles = 20000
-			if a.hauler.him != null and a.hauler.him.flees and bot.seeks_from > t and bot._clear(a.hauler.him.pos) and bot.player().sim_position.distance_to(a.hauler.him.pos) < Config.HAULER_SEES_PX:
+			if him != null and bot.seeks_from > t and (a.hauler.does == Hauler.Does.FIGHTS or him.flees and bot._clear(him.pos) and bot.player().sim_position.distance_to(him.pos) < Config.HAULER_SEES_PX):
 				bot.seeks_from = 0
 				bot.stay = Vector2.INF
 			bot.play()
 		for e: EditLog.WorldEdit in a.step(main.players_on(map())):
 			main.current_world().apply_edit(e)
 		if a.stat("haulers_turned") > 0 and turned_at.is_empty():
-			turned_at = str(_far)
+			turned_at = str(got)
 		if bots[0].over(won(a), _no_way or a.stat("haulers_gone") > 0 or players.all(func(p: Player) -> bool: return not p.vitals.alive())):
 			break
-	if players[0].vitals.alive():
-		each_tick(a, bots[0])
 	var fight: PlayerBot.Fight = bots[0].fight
-	fight.note += " turnedat=%s downs=%d noway=%d gone=%d" % [turned_at, players.filter(func(p: Player) -> bool: return not p.vitals.alive()).size(), int(_no_way), a.stat("haulers_gone")]
+	fight.note = "got=%d turnedat=%s noway=%d gone=%d falls=%d all_taken=%d" % [got, turned_at, int(_no_way), a.stat("haulers_gone"), falls[0],
+		bots.reduce(func(sum: int, bot: Chaser) -> int: return sum + bot.fight.taken, 0)]
 	root.remove_child(main)
 	main.free()
 	return fight
