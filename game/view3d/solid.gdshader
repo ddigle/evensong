@@ -14,8 +14,6 @@ instance uniform float veins = 0.0;    // 1: its violet parts are the second dun
 instance uniform vec3 glass = vec3(0.0);    // a crystal's colour in the lamp's pane (CrystalLight; linear); none: its own
 instance uniform vec3 core = vec3(1.0);     // and in the hottest of it
 
-const float PALER = 0.15;    // PROVISIONAL (by eye): how pale it gets as it grows brighter
-
 // What shines in its own colour, or in the crystal's: as bright, and as pale.
 vec3 pane(vec3 c) {
 	float most = max(c.r, max(c.g, c.b));
@@ -23,8 +21,10 @@ vec3 pane(vec3 c) {
 	return glass == vec3(0.0) ? c : most * mix(core, glass, hue);
 }
 
-// What is brighter than the screen can show keeps its hue: cut off channel by channel, a warm yellow turned to lemon, and the river village's table of colours made
-// that lime. Its strongest channel stays, for the bloom.
+const float PALER = 0.35;    // PROVISIONAL (by eye): how pale it gets as it grows brighter
+
+// What is brighter than the screen can show keeps its hue, where it would be cut off channel by channel: a warm yellow turned to lemon, a blue to white. Its
+// strongest channel stays, for the bloom.
 vec3 hot(vec3 c) {
 	float most = max(c.r, max(c.g, c.b));
 	if (most <= 1.0) {
@@ -40,10 +40,10 @@ void vertex() {
 
 void fragment() {
 	vec4 c = crisp(atlas, UV);
-	c.rgb = leafy(c.rgb);
+	c.rgb = UV2.y > 0.0 ? c.rgb : leafy(c.rgb);    // a lamp's yellow pane is no leaf
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float lamp = clamp(UV2.y * smoothstep(0.35, 1.0, shine), 0.0, 1.0);    // a pane with its lamp lit takes little of the light round it: its own, right before it, would double it
-	ALBEDO = c.rgb * (1.0 - 0.16 * wet) * COLOR.r * tint * under_clouds(flat_px(w)) * (1.0 - 0.9 * lamp);
+	float lamp = clamp(UV2.y * smoothstep(0.35, 1.0, shine), 0.0, 1.0);    // a lit pane takes less of the light round it: its own, right before it, would double it
+	ALBEDO = c.rgb * (1.0 - 0.16 * wet) * COLOR.r * tint * under_clouds(flat_px(w)) * (1.0 - 0.6 * lamp);
 	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + zone_dots(flat_px(w), floor(UV * vec2(textureSize(atlas, 0)))) * COLOR.r) + hot(pane(c.rgb) * UV2.y * shine);
 	if (veins > 0.5) {
 		vec2 px = floor(flat_px(w) + vec2(0.0, w.y * 32.0));    // up along the pillar
