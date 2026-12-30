@@ -1621,13 +1621,20 @@ func _refuse_op(m: NetMember, frame: NetProtocol.InputFrame, why: String) -> voi
 		s.log_event("request_refused", "slot=%d %s: %s n=%d" % [m.slot, frame.describe_op(), why, n])
 
 
+## Whether member `m` was not told `why` within Config.NET_REFUSAL_SAY_TICKS (a client may ask every frame): he is now.
+func _first_told(m: NetMember, why: String) -> bool:
+	if m.refusal_told == why and s.tick - m.refusal_told_tick < Config.NET_REFUSAL_SAY_TICKS:
+		return false
+	m.refusal_told = why
+	m.refusal_told_tick = s.tick
+	return true
+
+
 ## Why the call of the boss on map `of` was refused, to client `m` alone (the host foresees his own: Main._on_request_made): once in
 ## Config.NET_REFUSAL_SAY_TICKS for the same reason. The log has it from _refuse_op.
 func _say_refused(m: NetMember, why: String, of: int) -> void:
-	if m == s.local or (m.refusal_told == why and s.tick - m.refusal_told_tick < Config.NET_REFUSAL_SAY_TICKS) or not peers_on(m.map_id).has(m.peer_id):
+	if m == s.local or not peers_on(m.map_id).has(m.peer_id) or not _first_told(m, why):
 		return
-	m.refusal_told = why
-	m.refusal_told_tick = s.tick
 	var e: NetProtocol.ShotEvent = _note_event(NetProtocol.Note.CALL_REFUSED, Vector2i(Crafting.CALL_WHYS.find(why), 0), m.slot, of)
 	s.send_shots(m.peer_id, NetProtocol.encode_shots(m.map_id, [e] as Array[NetProtocol.ShotEvent]))
 	shot_messages_sent += 1
@@ -3558,6 +3565,8 @@ func _skill(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_pick_hint(frame))
 	if not prep.ok():
 		_refuse_op(m, frame, prep.why)
+		if m != s.local and LATE_WHYS.has(prep.why) and _first_told(m, prep.why):  # a meter that faded on the way here, an ally healed: his screen had let him
+			_say_late(m, prep.why, frame.skill_slot)
 		return
 	frame.anim = RigData.Anim.THROW if prep.id == Skills.POTION_THROW else Skills.anim(prep.id)
 	frame.item = prep.item if prep.id == Skills.POTION_THROW else prep.id
