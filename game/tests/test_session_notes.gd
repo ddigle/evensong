@@ -233,7 +233,9 @@ func _check_call(main: Main, p: Player) -> void:
 	check(main.hud.refused_now().is_empty(), "another's bottle that did nothing: nothing")
 	said.call(NetProtocol.Note.CAME_TO_NOTHING, 1, Vector2i(full, 0))
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Potions.WHY_FULL_HP), "his own: why")
-	said.call(NetProtocol.Note.CAME_TO_NOTHING, 1, Vector2i(250, 0))
+	check(SessionHost.late_number("a new one") == SessionHost.LATE_UNKNOWN and SessionHost.LATE_WHYS.size() < SessionHost.LATE_UNKNOWN,
+		"one the host has no number for has none that a later build could give another")
+	said.call(NetProtocol.Note.CAME_TO_NOTHING, 1, Vector2i(SessionHost.LATE_UNKNOWN, 0))
 	check_eq(main.hud.refused_now(), NamesKo.REFUSED_ANY, "a reason of a later build: the plain words")
 	main.hud.clear_refusal()
 	said.call(NetProtocol.Note.CAME_TO_NOTHING, 1, Vector2i(SessionHost.LATE_WHYS.find(Skills.WHY_RESOURCE), Skills.Slot.SIGNATURE + 1))

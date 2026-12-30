@@ -2394,10 +2394,10 @@ func _step_hello(here: bool) -> void:
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
-## Whether player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop).
+## Whether the local player `p` is being hit, or in the middle of a weapon's blow or a skill (not of the field's work: the sickle on a crop, Arena.harvests).
 func _at_arms(p: Player) -> bool:
 	var blow: bool = p.action_anim >= 0 and (not p.action_skill.is_empty() or Combat.attack_for(p.action_item) != null) \
-		and not Farming.is_harvest_swing(p.data, p.action_item, p.action_cell)
+		and not Arena.harvests(arena_here(), p, p.action_item, p.action_cell, p.action_aim)
 	return p.vitals.hurt_ticks > 0 or p.vitals.flash_ticks > 0 or blow
 
 

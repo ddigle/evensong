@@ -1250,13 +1250,19 @@ func _say_meal(m: NetMember, item: StringName, why: String) -> bool:
 const LATE_WHYS: Array[String] = [Skills.WHY_RESOURCE, Skills.WHY_FULL_HP, Skills.WHY_NO_ALLY, Skills.WHY_NO_MARK, Skills.WHY_NO_FOE, Skills.WHY_NO_ROOM,
 	Skills.WHY_NONE_IN_REACH, Potions.WHY_STRONGER, Potions.WHY_GONE, Purify.WHY_NOTHING, Purify.WHY_GONE, WorldItems.WHY_REACH, Dust.WHY_NO_WATER,
 	Dust.WHY_NO_TREE, Dust.WHY_GONE]
+## The number of a reason that is not among them: none of theirs, however many they become.
+const LATE_UNKNOWN: int = 255
+
+
+static func late_number(why: String) -> int:
+	var n: int = LATE_WHYS.find(why)
+	return n if n >= 0 else LATE_UNKNOWN
 
 
 ## What member `m` began (a bottle, a dust, or the skill of `slot`) did nothing: another was first, its HP filled up on the way ... It was let begin, so
 ## its own machine has to be told why.
 func _say_late(m: NetMember, why: String, slot: int = -1) -> void:
-	var n: int = LATE_WHYS.find(why)
-	tell(NetProtocol.Note.CAME_TO_NOTHING, Vector2i(n if n >= 0 else LATE_WHYS.size(), slot + 1), m.slot, m.map_id)
+	tell(NetProtocol.Note.CAME_TO_NOTHING, Vector2i(late_number(why), slot + 1), m.slot, m.map_id)
 
 
 ## M6b: THROW (the skill key 1): the selected potion, the thrower's class (Potions.throw_refusal), in reach (the

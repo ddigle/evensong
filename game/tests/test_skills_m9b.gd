@@ -996,6 +996,20 @@ func _check_oath() -> void:
 		idle.tick("paladin", false, true)
 	check(begun > 5 and not p2.skills.warded() and absi(p2.skills.resource - idle.resource) <= 1,
 		"%d oaths begun and given up: %d conviction left, of one who stood by %d" % [begun, p2.skills.resource, idle.resource])
+	# Struck out of it: the wait before it fades is the blow's own, not the one from before he began.
+	var cut: SkillState = SkillState.new()
+	cut.resource = 60
+	cut.since_hurt = Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS
+	cut.hold("paladin", 30)
+	for t: int in 10:
+		cut.tick("paladin", false, true)
+	cut.on_hurt("paladin", 1)
+	var left_him: int = cut.resource
+	cut.end_hold(false)
+	check_eq(cut.since_hurt, 0, "struck as he spoke the oath: it waits from the blow")
+	for t: int in Config.PALADIN_CONVICTION_DECAY_DELAY_TICKS:
+		cut.tick("paladin", false, true)
+	check_eq(cut.resource, left_him, "and none of it is gone till then")
 
 
 # --- the arrow rain --------------------------------------------------------------------------------------------
