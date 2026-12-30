@@ -6,7 +6,7 @@ extends SceneTree
 ## --day1-eyes: "new" goes only to what he has had on his screen, and looks about for the rest (where the most new ground comes into view for the way); "knows" has the whole
 ##   map in his head. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
 ##   it lies. --day1-to: he is done when he has first stood in the first dungeon / has the weapon the line asks for and goes down / is before the leader /
-##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes, against the leader too.
+##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader, and stands still once he has seen all the floor there is).
 ## One world a run (the game reads the same command line). Lines: "EVENSONG_DAY1 step" at each new line of the HUD, "stuck" for every STUCK_TICKS on one,
 ## "note" for what happened to him, and "done" with the whole. What it cannot say: he reads, thinks and opens panels in no time, knows
 ## what sells and for how much, makes out whatever is on his screen (behind a house, by night), and does no more than he is told: a person takes longer. He
