@@ -152,7 +152,9 @@ func _check_many() -> void:
 	check_eq(_s.arrows.size(), Stuck3D.MOST, "no more than so many")
 	check_eq(_s.multimesh.visible_instance_count, Stuck3D.MOST, "all drawn at once")
 	check(is_equal_approx(_s.arrows[0].from.x, _p.sim_position.x + 5), "the oldest went")
-	_s.follow(_a, null, Stuck3D.stays - Stuck3D.FADE)
+	var stay: float = Stuck3D.stay_of(_s.arrows[0])
+	check(stay < Stuck3D.stays, "in the ground not as long as in a wall")
+	_s.follow(_a, null, stay - Stuck3D.FADE)
 	var last: Color = _s.arrows[0].look
 	check(last.g < 1.0 and last.g > 0.0, "the last second it fades (%.2f)" % last.g)
 	_s.follow(_a, null, Stuck3D.FADE + 1.0)
