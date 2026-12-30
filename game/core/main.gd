@@ -2487,6 +2487,8 @@ func _step_hello(here: bool) -> void:
 	var tonight: String = visit.tells_of_stars(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_lamps(id, p)
+	if tonight.is_empty():
+		tonight = visit.tells_of_new_rare(id, p)
 	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if tonight.is_empty() else tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
@@ -3643,10 +3645,9 @@ func _watch_afresh() -> void:
 	var named: bool = vow.done_afresh(progress.day)
 	_vow_unsaved = true
 	print("EVENSONG_AFRESH done days=%d before=%d" % [progress.day, before])
-	Sfx.later(VOW_HEARD_AFTER[Config.AFRESH_BOSS], &"vow_kept")
+	hud.note_later(NamesKo.afresh_done(progress.day, before), &"vow_kept")  # his fall, his relic and the record of the fight come first
 	if named:
-		hud.note(NamesKo.AFRESH_NAMED.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}), Config.NOTE_GOAL_MS)
-	hud.note(NamesKo.afresh_done(progress.day, before), Config.NOTE_GOAL_MS)
+		hud.note_later(NamesKo.AFRESH_NAMED.format({"weapon": NamesKo.item_of_deed(Vow.silver(player.class_id()), 0, vow.shown(), player.class_id())}))
 
 
 ## What he does for the first time in iron (FirstDeed), alone only so far; and the one of them his weapon's card tells of, looked for anew now and then.
@@ -3676,9 +3677,7 @@ func _done_first(id: StringName) -> void:
 		return
 	_vow_unsaved = true
 	print("EVENSONG_VOW first %s" % id)
-	var after: float = VOW_HEARD_AFTER[Config.CALL_LEADER if id == FirstDeed.LEADER else Config.TOMB_ROOT]
-	Sfx.later(after, &"vow_kept")
-	hud.note(NamesKo.FIRST_NAMED.format({"weapon": NamesKo.item_of_deed(Element.plain(s.id), s.grade, id, player.class_id())}), Config.NOTE_GOAL_MS)
+	hud.note_later(NamesKo.FIRST_NAMED.format({"weapon": NamesKo.item_of_deed(Element.plain(s.id), s.grade, id, player.class_id())}), &"vow_kept")
 	_look_for_next()
 
 
@@ -4706,6 +4705,7 @@ static func shrine_near(d: WorldData, c: Vector2i, reach: int) -> Rect2i:
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
+	hud.say_kept_back()
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	var tomb_was: int = _tomb_was
 	_watch_tomb()
@@ -6686,15 +6686,20 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 
 
 ## 2-3 (● R75): the tier that opens the second entrance says where it opened, from where the altar stands (carried: where it stood).
-## Playtest 12-11 (dungeon1-8): and what waits there, as the newest note and for Config.NOTE_GOAL_MS. In a session too (2-4b opens it there;
+## The next step's line says it in the same words from now on: no note then, unless that line has nothing of it (who is down in the first dungeon as another
+## of the session raises it) or a vow's has its place.
+## Playtest 12-11 (dungeon1-8): and what waits there, for Config.NOTE_GOAL_MS, when the raise's own note has been read. In a session too (2-4b opens it there;
 ## a client's world keeps where the altar last stood as the edits come).
 func _note_entrance2(tier: int) -> void:
 	if tier != Config.ENTRANCE2_TIER or world == null or world.data == null:
 		return
 	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
 	if way2.has_area():
-		hud.note(NamesKo.ENTRANCE2_HOLDS, Config.NOTE_GOAL_MS)
-		hud.note(NamesKo.entrance2_open(_entrance2_way()), Config.NOTE_GOAL_MS)
+		if player != null and player.data != null:
+			_update_next_step()
+		if hud.next_step != PackedStringArray(["", NamesKo.next_enter2(_entrance2_way())]) or not hud.tomb_line.is_empty():
+			hud.note(NamesKo.entrance2_open(_entrance2_way()), Config.NOTE_GOAL_MS)
+		hud.note_later(NamesKo.ENTRANCE2_HOLDS)
 
 
 ## M6b: a CRAFT request (the map is set when it is put on a frame, SessionHost.attach_local_op).
@@ -8296,7 +8301,14 @@ func put_test_near_creature(kind: StringName, pct: int) -> void:
 	combat_views[Config.MAP_SURFACE].sync_creatures()
 
 
-## --test-tracks: the local player stands by this morning's tracks (RareTracks), of a `kind` (&"": the day's): the world holds the others already.
+func _settle_herd() -> void:
+	var herd: Creatures = arenas[Config.MAP_SURFACE].herd if arenas.has(Config.MAP_SURFACE) else null
+	if herd != null:
+		herd.settle()
+
+
+## --test-tracks: the local player stands by this morning's tracks (RareTracks), of a `kind` (&"": the day's): the world holds the others already, and
+## its altar is at the tier that kind comes at.
 func put_test_tracks(kind: StringName) -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
 	if land == null or land.data.collection == null:
@@ -8304,6 +8316,11 @@ func put_test_tracks(kind: StringName) -> void:
 	for k: StringName in RareTracks.ENTRIES:
 		if not kind.is_empty() and k != kind:
 			land.data.collection.register(RareTracks.ENTRIES[k])
+	if not kind.is_empty() and Creatures.tier_of(kind) > WorldProgress.tier_of(land.data):
+		land.data.progress.altar_tier = Creatures.tier_of(kind)
+		land.altar_tier_changed()
+		_sync_surface_arena()
+		_settle_herd()
 	var prints: Array[RareTracks.Print] = RareTracks.prints(land.data, maxi(sky_day(), 0))
 	if prints.is_empty():
 		print("EVENSONG_TEST_TRACKS none")
@@ -8526,6 +8543,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		world_progress().altar_tier = options.test_altar_tier  # M12a: the light and the picture follow
 		world.altar_tier_changed()
 		_sync_surface_arena()  # M12b
+		_settle_herd()
 	if options.test_road >= 0 and world_progress() != null:
 		put_test_road(options.test_road)
 	if options.test_shower >= 0 and world_progress() != null:
