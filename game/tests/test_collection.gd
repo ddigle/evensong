@@ -927,7 +927,7 @@ func _check_panel_layout() -> void:
 	var hotbar_top: int = Hud.slot_origin(0, Config.HOTBAR_SLOTS, view).y
 	check(p.end.y < hotbar_top, "above the hotbar")
 	check(not p.has_point(view / 2) and not p.has_point(view / 2 - Vector2i(0, 24)), "clear of the player in the view's middle (nothing pauses behind it)")
-	check_eq(CollectionPanel.rows(), 3, "three rows")
+	check_eq(CollectionPanel.rows(), 2, "two rows: everybody's ten")
 	var seen: Array[Rect2i] = []
 	var rows: Array = Config.COLLECTION_ENTRIES
 	for j: int in Config.CLASSES.size() + 2:  # with a class being tried
@@ -1088,11 +1088,17 @@ func _check_panel() -> void:
 	check_eq([panel.page, panel.selected], ["miner", 2], "left of the first cell: the page before, its last one")
 	press(main, &"move_right")
 	press(main, &"move_down")
-	check_eq([panel.page, panel.selected], ["archer", 4], "and back; down stays on the page")
+	check_eq([panel.page, panel.selected], ["archer", 0], "and back; with no row below, down stays")
+	for i: int in 4:
+		press(main, &"move_right")
+	check_eq([panel.page, panel.selected], ["archer", 4], "to its last")
 	press(main, &"move_right")
 	check_eq([panel.page, panel.selected], ["cleric", 0], "right of the last cell: the page after")
 	var tab: Vector2 = CollectionPanel.tab_rect(0, main.hud.view_size()).get_center()
 	check(main.hud.pad_targets().size() == 3 + 6 and panel.click_at(tab) and panel.page == "" and not panel.click_at(Vector2.ZERO), "a tab's click, everybody's")
+	press(main, &"move_right")
+	press(main, &"move_down")
+	check_eq([panel.page, panel.selected, panel.selected_row()["id"]], ["", 6, &"favours_done"], "down: the one below")
 	check(p.ui_locked, "the player stands")
 	check(not main.hud.open, "no inventory with it")
 	# The input gate: move keys, a use and a skill key do nothing; the game goes on.

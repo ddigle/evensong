@@ -8,7 +8,7 @@ extends Node2D
 ##     side, each with the class's weapon, or with the move keys past the first or the last cell.
 ##   - Header: its name, the page's, entries registered / all of the page's, a gold underline.
 ##   - One cell per row of the page (Config.COLLECTION_ENTRIES): what its `pic` names (an item's or a skill's icon), else the creature (CreatureView.icon: its east standing picture,
-##     cropped to what is drawn; M11 creature art made the cell CELL 40 px, from 30, so the silver stag's 37 x 36 fits) or the item (ItemIcons) once registered,
+##     cropped to what is drawn), the first picture of a sheet (`img`) or the item (ItemIcons) once registered,
 ##     its dark silhouette until then (a "deed" entry's picture, darker), and a corner dot for its unit (생물 copper, 자원 ivory, 업적 gold). One that takes several
 ##     has a pip for each, or (more than PIPS_MAX) a bar.
 ##   - 2-3: the selected entry (the mouse over it, or the move keys) has a gold frame; what it is, how it is registered and how far it is is
@@ -19,9 +19,10 @@ extends Node2D
 
 const PAD: int = 4
 const HEADER: int = 16
-const COLUMNS: int = 4
-## IMPL (M11 creature art, from 30): a cell holds the largest creature picture (the silver stag's east standing one, 37 x 36) inside its frame.
-const CELL: int = 40
+const COLUMNS: int = 5
+## IMPL: five across, so that everybody's ten take two rows and the choice's panel has its place under this one (ChoicePanel.rect_for), and a cell that holds
+## the largest picture (the silver stag's east standing one, 22 x 31) inside its frame, so that the panel stays clear of the player.
+const CELL: int = 36
 const CELL_GAP: int = 2
 const BENEFIT_GAP: int = 3
 const BENEFIT_H: int = 18
