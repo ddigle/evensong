@@ -949,22 +949,24 @@ func _check_lines() -> void:
 		var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false)
 		for talks: int in 3:
 			visit.talk(id, null, null, DayClock.Phase.DAY)
-		check_eq(visit.talk(id, null, null, DayClock.Phase.DAY, Weather.Kind.RAIN).text, VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0, null, Weather.Kind.RAIN),
+		check_eq(visit.talk(id, null, null, DayClock.Phase.DAY, Weather.Kind.RAIN).text, NamesKo.villager_line(VillagerTalk.lines_for(id, DayClock.Phase.DAY, null, null, Weather.Kind.RAIN)[0]),
 			"%s speaks of the rain as it comes, however many talks before" % id)
+		# every one that is true now before any is made again, day after day, and then the one heard longest ago; a request in between takes no turn
 		var bag: Inventory = Inventory.new()
 		var p2: WorldProgress = _progress(1)
 		var home: VillagerTalk.Visit = VillagerTalk.Visit.new(1)
-		for talks: int in 8:
-			home.talk(id, p2, bag, DayClock.Phase.DAY)
-		for day: int in 2:
-			p2.day += day
-			var first: String = ""
-			for talks: int in 3:
-				var said: String = home.talk(id, p2, bag, DayClock.Phase.DAY, Weather.Kind.RAIN).text
-				if first.is_empty() and VillagerTalk.lines_for(id, DayClock.Phase.DAY, p2, null, Weather.Kind.RAIN).has(said):
-					first = said
-			check_eq(first, VillagerTalk.remark(id, DayClock.Phase.DAY, p2, 0, null, Weather.Kind.RAIN), "%s, rain on day %d after many talks" % [id, day])
-		check(VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0) != VillagerTalk.remark(id, DayClock.Phase.DAY, null, 1), "%s does not repeat itself at once" % id)
+		var all: PackedStringArray = VillagerTalk.lines_for(id, DayClock.Phase.DAY, p2)
+		var said: PackedStringArray = []
+		while said.size() < all.size() * 2:
+			p2.day += 1
+			for talks: int in 4:
+				var r: VillagerTalk.Request = home.open_request(id, p2)
+				var text: String = home.talk(id, p2, bag, DayClock.Phase.DAY).text
+				if r == null or text != home.asks(id, r):
+					said.append(text)
+		var once: PackedStringArray = said.slice(0, all.size())
+		check(Array(all).all(func(line: String) -> bool: return once.has(NamesKo.villager_line(line))), "%s: each of its %d remarks before one comes again" % [id, all.size()])
+		check_eq(said.slice(all.size(), all.size() * 2), once, "%s: then they come in the same order" % id)
 	# the farmer's two hints of what a morning brings: each under its own sky, in a session too
 	for hint: Array in [["하루 그냥 둬 보세요", Weather.Kind.FOG], ["심지도 않은 싹", Weather.Kind.WIND]] as Array[Array]:
 		var part: String = hint[0]

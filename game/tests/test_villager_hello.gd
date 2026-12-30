@@ -411,6 +411,24 @@ func _check_main() -> void:
 	var phase: int = main.day_clock.phase()
 	check_eq(step.call(many), NamesKo.villager_hello(&"farmer", true, phase, 0, main.visit.today).replace(" ", ""), "there is a request")
 	check(not main.visit.told(&"farmer", p) and main.visit.open_request(&"farmer", p) != null, "which F still tells")
+	# the same call another time: a remark in its place by day while the row under the next step's line names him; F tells the request at once either way
+	var his: SpeechBubble = main.folk.views[0].bubble
+	var call: String = NamesKo.villager_hello(&"farmer", true, phase, 0, main.visit.today)
+	for row: Array in [["the row names another", &"smith", 9000, true], ["no row", &"", 9000, true], ["it names him", &"farmer", 9000, false], ["at dusk", &"farmer", Config.DAY_TICKS - 100, true]]:
+		var who: StringName = row[1]
+		var at: int = row[2]
+		var called: bool = row[3]
+		main.day_clock.set_ticks(at)
+		main.hello._met.clear()
+		main.visit._told.clear()
+		main.hud.show_next_step("" if who.is_empty() else "다음 할 일", "", Main.asks_row(who))
+		main.put_test_hello(&"farmer")
+		his.words = ""
+		step.call(many)
+		check(not his.words.is_empty() and (his.words == call) == called, "%s: %s" % [row[0], his.words])
+		main.talk_to(&"farmer")
+		check(main.visit.told(&"farmer", p) and his.words == main.visit.asks(&"farmer", main.visit.open_request(&"farmer", p)), "%s: then what he asks for, at one press" % row[0])
+	main.day_clock.set_ticks(9000)
 	p.day += 1
 	main._feast_wait = 0
 	main.step_folk()

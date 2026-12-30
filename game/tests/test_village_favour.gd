@@ -143,7 +143,10 @@ func _check_same(main: Main, its: VillagerView) -> void:
 		main._thanked(&"innkeeper", r, tip)
 		check_eq(its.bubble.lines, SpeechBubble.lines_of(tip if row[2] else r.text), "%s: %s" % [row[0], "told" if row[2] else "its thanks"])
 		main.talk_to(&"innkeeper")
-		check_eq(its.bubble.lines, SpeechBubble.lines_of(tip), "%s: asked again, told in any case" % row[0])
+		if not row[2]:
+			check(its.bubble.words != tip and its.bubble.words != r.text and not its.bubble.words.is_empty(), "%s: talked to again, another word first: %s" % [row[0], its.bubble.words])
+			main.talk_to(&"innkeeper")
+		check_eq(its.bubble.words, tip, "%s: asked again, told in any case" % row[0])
 	p.day = day
 
 
