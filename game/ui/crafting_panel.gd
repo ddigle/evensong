@@ -269,9 +269,11 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 		var does: String = NamesKo.recipe_does(r, class_id)
 		var says: String = does
 		var full: String = NamesKo.VOW_SHARE_NEAR if Vow.number(r.vow, "near", class_id) > 0 else NamesKo.VOW_SHARE
-		for more: String in [" %s." % full, " %s." % NamesKo.VOW_SHARE_SHORT, ""] as Array[String]:
-			c.reword(says, does + more)
-			says = does + more
+		var brief: String = does if r.tomb else NamesKo.vow_does_short(r, class_id)
+		for words: String in ["%s %s." % [does, full], "%s %s." % [brief, full], "%s %s." % [does, NamesKo.VOW_SHARE_SHORT],
+				"%s %s." % [brief, NamesKo.VOW_SHARE_SHORT], does] as Array[String]:
+			c.reword(says, words)
+			says = words
 			if InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H:
 				break
 	return c
@@ -469,6 +471,8 @@ func _draw() -> void:
 				if mends_from_chest(r, id):
 					_chest_mark(input_slot(i, 1 + j))
 		else:
+			if r.inputs.is_empty():
+				UiText.draw(self, input_slot(i, 0) + Vector2i(1, 3), NamesKo.VOW_FREE, UiText.DIM)
 			for j: int in r.inputs.size():
 				var ing: Crafting.Ingredient = r.inputs[j]
 				var piece: ItemStack = Gear.to_enchant(inventory, ing.items()) if ing.stays else null  # R89: as worn as it is

@@ -284,7 +284,7 @@ func _check_bench() -> void:
 		panel.recipes[panel.selected] = Crafting.recipe(id)
 		var card: InfoCard.Content = panel.card(main.player)
 		var bare: bool = Vow.number(id, "bare", "paladin") > 0
-		check_eq([card.says(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(Vow.holding(IRON_AMBUSH, main.player))})), card.says(NamesKo.DAY_BARE_WARNS), card.says(NamesKo.DAY_BARE_BREAKS)], [not bare, bare, bare],
+		check_eq([card.says(NamesKo.vow_holds(Vow.holding(IRON_AMBUSH, main.player))), card.says(NamesKo.DAY_BARE_WARNS), card.says(NamesKo.DAY_BARE_BREAKS)], [not bare, bare, bare],
 			"%s: what breaks it now, or what it costs; not what he wears at the bench" % id)
 		check(card.says(NamesKo.recipe_does(Crafting.recipe(id), "paladin")) and card.says(NamesKo.day_count(main.vow)) != bare and InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: with all of it, it is no taller than a card may be" % id)
 		panel.recipes[panel.selected] = row
@@ -540,10 +540,10 @@ func _check_bare() -> void:
 	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
 	main.travel(Config.MAP_DUNGEON2)
 	main._watch_day_vow()
-	check(_said(main, "벗을 것: 은 갑옷 외 1개"), "told as he comes down, a broken hat with it: %s" % [main.hud._note_texts])
+	check(_said(main, "벗을 것: 은 갑옷 등 2개"), "told as he comes down, a broken hat with it: %s" % [main.hud._note_texts])
 	p.teleport(Arena.spawn_feet(a.ambush.places[0].floor.position))
 	main._watch_day_vow()
-	check(main.hud.tomb_line.contains("벗을 것: 은 갑옷 외 1개"), "and by the room (%s)" % main.hud.tomb_line)
+	check(main.hud.tomb_line.contains("벗을 것: 은 갑옷 등 2개"), "and by the room (%s)" % main.hud.tomb_line)
 
 	# Its marks: on what he wears till the fight, on all armour in the bag in it; and no armour is better for him, in the bag or a chest.
 	main._watch_firsts()
@@ -677,7 +677,7 @@ func _check_pack() -> void:
 	check(not main.vow.begun and main.hud.tomb_line.is_empty() != hears, "nobody has seen him: not begun")
 	r.lead.pos = p.sim_position + Vector2(200, 0)
 	main._watch_day_vow()
-	check(main.hud.tomb_line.contains("지금 어김"), "it is heard: the line, and the drink that still works (%s)" % main.hud.tomb_line)
+	check(main.hud.tomb_line.contains("기다릴 것"), "it is heard: the line, and the drink that still works (%s)" % main.hud.tomb_line)
 	p.vitals.buff_ticks = 0
 	r.others[0].has_target = true
 	main._watch_day_vow()

@@ -563,7 +563,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.line(NamesKo.DAY_BARE_WARNS, BAD)
 		c.line(NamesKo.DAY_BARE_BREAKS)
 	elif not held.is_empty():
-		c.line(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(held)}), BAD)
+		c.line(NamesKo.vow_holds(held), BAD)
 	if r.moves() and why.is_empty():
 		c.line(NamesKo.move_costs(r))
 	if why.is_empty():

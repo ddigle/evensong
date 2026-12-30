@@ -529,32 +529,35 @@ const VOWS: Dictionary[StringName, String] = {&"few_wounds": "온전한", &"step
 	&"dry_flask": "목마른", &"remembers_iron": "소박한", &"unburied": "살아 나온", &"worn_in": "길든", &"unchanging": "변함없는", &"empty_handed": "빈손의", &"unstopped": "거침없는",
 	&"first_ambush": "매복을 이긴", &"first_chapel": "기도를 끊은", &"first_leader": "지도자를 꺾은", &"first_procession": "행렬을 막은", &"first_shrines": "사당을 허문"}
 const VOW_ASKS: Dictionary[StringName, String] = {
-	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "{seconds}초 안에, 아슬아슬하게 {near}번 비키고 이기기",
+	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "아슬아슬 {near}번 피하고 {seconds}초 안에 이기기",
 	&"short_night": "{seconds}초 안에 이기기", &"dry_flask": "병과 음식 없이, {blows}번까지만 맞고 이기기", &"remembers_iron": "철 장비만 지니고, {blows}번까지만 맞고 이기기",
 	&"unburied": "방을 나서지 않고, {blows}번까지만 맞고 이기기", &"worn_in": "오늘의 차림을 {days}번 해내기", &"unchanging": "오늘의 차림을 {days}번 해내기",
 	&"empty_handed": "빈손으로 새 월드에서 {boss} 이기기", &"unstopped": "빈손으로 새 월드에서 {most}일 안에 {boss} 이기기",
 	&"first_ambush": "던전의 매복 이기기", &"first_chapel": "던전의 기도 끊기", &"first_leader": "이단의 지도자 꺾기", &"first_procession": "행렬의 사제 잡기", &"first_shrines": "사당 모두 부수기"}
 ## Its row at the relic bench: what it asks, for the pictures and the prices there are alike (the name it gives is on the card). PROVISIONAL words; no numbers,
 ## which are each class's own.
-const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다짐", &"stepped_aside": "비키기 다짐", &"short_night": "빨리 잡기 다짐",
+const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다짐", &"stepped_aside": "피하기 다짐", &"short_night": "빨리 잡기 다짐",
 	&"dry_flask": "물약 끊기 다짐", &"remembers_iron": "철 장비 다짐"}
-const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
+const VOW_DOES: String = "{asks}. 지키면 {weapon} 이름에 '{name}'{is} 붙습니다."  # a name for the one he has, and no other weapon
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 다시 못 겁니다"
-## The tomb's: its root by the name the F at the tomb gives it (TOMB_OFFER), and all of it from when on it counts, and where; in the room with the tomb open or
+const VOW_DOES_SHORT: String = "{asks}. 지키면 '{name}' 이름이 붙습니다."  # in a session, whose card has more to ask (VOW_SHARE_SHORT)
+## In the row of a vow that takes nothing, where the others show what they take.
+const VOW_FREE: String = "무료"
+## The tomb's: by the word the prompt at the tomb has (PROMPT_TOMB), and all of it from when on it counts, and where; in the room with the tomb open or
 ## empty, the vow not begun, the last. Let go for another.
-const VOW_ROW_TOMB: String = "마른 뿌리 다짐"
-const VOW_DOES_TOMB: String = "{asks}. 타락한 던전의 무덤이 열릴 때부터 셉니다. 지키면 이름이 {weapon}."
+const VOW_ROW_TOMB: String = "무덤 싸움 다짐"
+const VOW_DOES_TOMB: String = "{asks}. 타락한 던전의 무덤이 열릴 때부터 셉니다. 지키면 {weapon} 이름에 '{name}'{is} 붙습니다."
 const VOW_TAKEN_TOMB: String = "다짐: {asks} · 무덤이 열릴 때부터 셉니다"
 const VOW_TOMB_COST: String = "무덤이 비어 있습니다 · 그 앞에서 결정 {n}개를 묻어야 다시 열립니다"  # as it is taken
-const VOW_TOMB_NEXT: String = "마른 뿌리 다짐 · 무덤이 다시 열릴 때부터 셉니다"
-const VOW_LET_GO_TOMB: String = "마른 뿌리 다짐은 풀렸습니다"
+const VOW_TOMB_NEXT: String = VOW_ROW_TOMB + " · 무덤이 다시 열릴 때부터 셉니다"
+const VOW_LET_GO_TOMB: String = VOW_ROW_TOMB + "은 풀렸습니다"
 const VOW_ON: String = "건 다짐: {asks}"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
-const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "비킨 수 {near_now}/{near}",
+const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "피한 수 {near_now}/{near}",
 	"drank": "병이나 음식을 썼습니다", "held": "{held}", "worn": "{worn} 입었습니다", "fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다", "left": "무덤의 방을 나섰습니다", "gone": "싸우다 던전을 나섰습니다",
 	"absent": "처음부터 끝까지 싸우지 않았습니다", "share": "제 몫 {given}/{share}"}
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
-const VOW_SHARE: String = "여럿이면 피해, 치유, 막은 피해로 제 몫의 절반을 채웁니다"
+const VOW_SHARE: String = "여럿이면 피해·치유·막기로 제 몫 절반을 채웁니다"
 const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
 const VOW_BLOWS: String = "%d번까지만 맞기"
 const VOW_LATER: String = "결과는 이긴 뒤에"
@@ -562,8 +565,9 @@ const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"
 ## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
 const VOW_SHARE_NEAR: String = "여럿이면 더 어렵고 제 몫 절반도 채웁니다"  # as short as VOW_SHARE_SHORT, whose rows it takes
 ## What would break it if he went in now: in the row's card, and said as he takes it, comes to the dungeon and to the room.
-const VOW_HOLDS: String = "지금 어김: {held}"
-const VOW_MORE: String = "{held} 외 {n}개"
+const VOW_HOLDS: String = "지니면 깨짐: {held}"
+const VOW_HOLDS_WORKS: String = "기다릴 것: {held}"  # a drink or a meal that still works
+const VOW_MORE: String = "{held} 등 {n}개"  # of all of them, those named too
 const VOW_WOULD_BREAK: String = "이대로 깨우면 다짐이 깨집니다 · {held}"
 const DAY_WOULD_BREAK: String = "이대로 싸우면 오늘의 차림이 깨집니다 · {held}"
 const VOW_LEAVE: String = "{held} 두고 가세요"
@@ -675,7 +679,7 @@ static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) 
 		parts.append("맞은 수 %d/%d" % [r.of(who, FightRecord.Did.BLOWS), blows])
 	var near: int = Vow.number(id, "near", class_id)
 	if near > 0:
-		parts.append("비킨 수 %d/%d" % [r.of(who, FightRecord.Did.NEAR), near])
+		parts.append("피한 수 %d/%d" % [r.of(who, FightRecord.Did.NEAR), near])
 	if Vow.number(id, "dry", class_id) > 0:
 		parts.append("쓴 것 없음")
 	if Vow.number(id, "iron", class_id) > 0:
@@ -697,8 +701,10 @@ static func _day_how(id: StringName, class_id: String) -> String:
 
 ## The line of the day's vow `id` near its fight and in it: where, and in what; or what he has that breaks it (`what`: Vow.holding's).
 static func day_now(id: StringName, class_id: String, what: Array) -> String:
-	var breaks: String = DAY_BARE_STILL if Vow.number(id, "bare", class_id) > 0 else VOW_HOLDS
-	return " · ".join([DAY_ROW, DAY_PLACES[Vow.boss_of(id)], _day_how(id, class_id) if what.is_empty() else breaks.format({"held": held(what)})])
+	var says: String = _day_how(id, class_id)
+	if not what.is_empty():
+		says = DAY_BARE_STILL.format({"held": held(what)}) if Vow.number(id, "bare", class_id) > 0 else vow_holds(what)
+	return " · ".join([DAY_ROW, DAY_PLACES[Vow.boss_of(id)], says])
 
 
 static func day_count(of: Vow) -> String:
@@ -722,7 +728,13 @@ static func held(what: Array) -> String:
 	var id: StringName = what[0]
 	var ticks: int = what[1]
 	var name: String = effect(EffectMarks.Kind.BUFF) if id == &"buff" else item(Element.plain(id))
-	return "%s %s" % [name, span(ticks)] if ticks > 0 else name if what.size() <= 2 else VOW_MORE.format({"held": name, "n": what.size() / 2 - 1})
+	return "%s %s" % [name, span(ticks)] if ticks > 0 else name if what.size() <= 2 else VOW_MORE.format({"held": name, "n": what.size() / 2})
+
+
+## The same with what is to be done about it before the fight.
+static func vow_holds(what: Array) -> String:
+	var ticks: int = what[1]
+	return (VOW_HOLDS_WORKS if ticks > 0 else VOW_HOLDS).format({"held": held(what)})
 
 
 ## The same as he can still do something about it: every piece to leave behind, those alike together and whatever their element (whose name has the
@@ -743,7 +755,7 @@ static func would_break(what: Array, day: bool = false) -> String:
 		if many.size() <= VOW_NAMED or names.size() < VOW_NAMED - 1:
 			names.append(name if many[name] == 1 else "%s %d개" % [name, many[name]])
 			left -= many[name]
-	var all: String = ", ".join(names) if left == 0 else VOW_MORE.format({"held": ", ".join(names), "n": left})
+	var all: String = ", ".join(names) if left == 0 else VOW_MORE.format({"held": ", ".join(names), "n": what.size() / 2})
 	return how.format({"held": VOW_LEAVE.format({"held": josa(all, "을", "를")})})
 
 
@@ -866,12 +878,18 @@ static func _final_of(text: String) -> int:
 	return LETTER_FINALS.get(text, 0) if text.length() == 1 and LETTER_FINALS.has(text) else READ_FINALS.get(text[-1], 0)
 
 
+## recipe_does of a boss's vow in fewer words.
+static func vow_does_short(r: Crafting.Recipe, class_id: String) -> String:
+	return VOW_DOES_SHORT.format({"asks": vow_asks(r.vow, class_id), "name": VOWS[r.vow]})
+
+
 ## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
 static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 	if r.day:
 		return DAY_DOES.format({"asks": vow_asks(r.vow, class_id), "gives": item(r.icon())})
 	if not r.vow.is_empty():
-		return (VOW_DOES_TOMB if r.tomb else VOW_DOES).format({"asks": vow_asks(r.vow, class_id), "weapon": item_of_deed(Vow.silver(class_id), 0, r.vow, class_id)})
+		return (VOW_DOES_TOMB if r.tomb else VOW_DOES).format({"asks": vow_asks(r.vow, class_id), "weapon": item(Vow.silver(class_id)), "name": VOWS[r.vow],
+			"is": josa(VOWS[r.vow], "이", "가").trim_prefix(VOWS[r.vow])})
 	if not r.call.is_empty():
 		var ore: StringName = Config.BOSS_CALL_REWARD[r.call][0][0]
 		var n: int = Config.BOSS_CALL_REWARD[r.call][0][1]
