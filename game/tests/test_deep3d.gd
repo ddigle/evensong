@@ -267,6 +267,7 @@ func _check_shown(map: int) -> void:
 	_check_over(main, view)
 	await _check_calm(main, view, map)
 	_check_hit(delve)
+	_check_stars(main, view, delve)
 	await _check_edit(main, delve)
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
@@ -467,6 +468,37 @@ func _check_ahead() -> void:
 	main.queue_free()
 	await await_frames(2)
 	Village.new_kind = Village.Kind.NONE
+
+
+## What the earth dust shows: a star for each ore, none for what is mined meanwhile, and none when the time is up. (Where they stand: tools/desk-check/sense;
+## without a window a MultiMesh does not say.)
+func _check_stars(main: Main, view: View3D, delve: Deep3D) -> void:
+	var w: GameWorld = main.current_world()
+	var ores: Array[Vector2i] = []
+	for i: int in w.data.layers[WorldData.Layer.ORE].size():
+		var c: Vector2i = Vector2i(i % w.data.size.x, i / w.data.size.x)
+		if ores.size() < 3 and Walls.is_wall(w.data, c) and Walls.ore_at(w.data, c) != Walls.ORE_NONE:
+			ores.append(c)
+	if not check_eq(ores.size(), 3, "setup: three ores"):
+		return
+	view._shine(Vector3.ZERO, 0.0)
+	check(not delve.stars.visible, "no star before anything is sensed")
+	var none: Vector2i = Vector2i(main.player.sim_position / Config.TILE)
+	w.dust_view.sense([ores[0], none, ores[1], ores[2]] as Array[Vector2i])
+	view._shine(Vector3.ZERO, 0.0)
+	check(delve.stars.visible and delve.stars.cells.keys() == ores and delve.stars.multimesh.visible_instance_count == 3, "a star for each ore, none where there is none")
+	var had: int = w.data.get_value(WorldData.Layer.ORE, ores[1])
+	w.data.set_value(WorldData.Layer.ORE, ores[1], 0)
+	view._shine(Vector3.ZERO, 0.0)
+	check(delve.stars.cells.keys() == [ores[0], ores[2]] and delve.stars.multimesh.visible_instance_count == 2, "one mined meanwhile goes out")
+	w.data.set_value(WorldData.Layer.ORE, ores[1], had)
+	w.dust_view.sense([] as Array[Vector2i], {ores[0]: &"ore_iron", ores[1]: &"crystal_ice", none: &"crystal_fire"} as Dictionary[Vector2i, StringName])
+	view._shine(Vector3.ZERO, 0.0)
+	check_eq(delve.stars.cells, {ores[0]: DustView.ORE_COLORS[Walls.ORE_IRON], ores[1]: Star3D.HUES[&"crystal_ice"]}, "what lies buried, in the crystal's hue; not in the open")
+	w.dust_view.sense_left = 0
+	view._shine(Vector3.ZERO, 0.0)
+	check(not delve.stars.visible, "the time is up")
+	w.dust_view.sense([] as Array[Vector2i])
 
 
 ## From the camera's side: a floor is found on the floor, a face on the strip under it, a rock's top on the rock.
