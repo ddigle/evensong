@@ -234,6 +234,8 @@ func _check_guest() -> void:
 	_a.now = 5000
 	_a.shake(LooseRoof.middle(SITE), 10.0, _ps[0].get_instance_id())
 	check_eq(_a.shot_events.size(), 1, "the host tells of it once, as it begins")
+	var got: NetProtocol.ShotEvent = _told(_a.shot_events).events[0]
+	check_eq([got.sub, got.owner, got.tick, got.pos, int(got.radius), got.ticks], [NetProtocol.STRIKE_ROOF, NetProtocol.NO_SLOT, 5000, LooseRoof.middle(SITE), 32, DOWN], "whole")
 	var there: NetCombat = _guest()
 	there.on_shots(_told(_a.shot_events))
 	there.sample(5010.0, 0.0)
