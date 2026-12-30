@@ -20,6 +20,7 @@ PAL = {
     "ash_owl": {"O": "#19100f", "n": "#2e2834", "d": "#4a4250", "m": "#6e6670", "l": "#958e8c", "p": "#c4bcac", "Y": "#ffe08a", "y": "#f2a033",
                 "z": "#a8702a", "a": "#d8953a"},
 }
+COAT = {"fawn": "deer"}  # whose colours it has
 # the letters that glow (the _glow sheets): only these pixels, and a soft halo of the kind's halo colour round them
 GLOW = {"lamp_fox": "yYLI", "silver_stag": "Gg", "ash_owl": "Yy"}
 
@@ -275,6 +276,87 @@ OmmOOOmO..
 .OmmmmmmmO
 .ObmmmmccO
 .ObmmbOOO.
+""")
+
+# ==================================================================== the fawn (14 px tall, the deer's cell and colours: a head as big as its body, white spots)
+FAWN_S_HEAD = half("""
+OOO...
+OmcOOO
+.Ocmmm
+..OmOm
+..OmOm
+..Omml
+...OlO
+...OcC
+""")
+FAWN_S_BODY = half("""
+..OmcC
+..ObcC
+..Obbc
+""")
+FAWN_N_HEAD = half("""
+OOO...
+ObmOOO
+.Obmmm
+..Ommm
+..Obmm
+...Obm
+""")
+FAWN_N_BODY = half("""
+...Omm
+..OmCm
+..OCmm
+..OmmC
+..ObCC
+..ObbC
+""")
+FAWN_N_TURN = grid("""
+.OO.....
+OmcO.OO.
+OmccOmO.
+.OmmmmO.
+.OmmOmmO
+.OmmOmmk
+.ObmmccO
+""")
+FAWN_E_HEAD = grid("""
+.OO.....
+OmcO.OO.
+OmccOmO.
+.OmmmmO.
+.OmmOmmO
+.OmmOmmk
+.OmmmccO
+..OccOO.
+""")
+FAWN_E_BODY = grid("""
+.OO.........
+OCCOOOOOOmm.
+OCCmCmmCmmmc
+.OOmmCmmCmmc
+..ObmmmmmmcO
+..ObbcccbbO.
+""")
+FAWN_E_LOW = grid("""
+.OO.........
+OCCOOOOOOOO.
+OCCmCmmCmmmO
+.OOmmCmmCmmm
+..ObmmmmmmmO
+..ObbcccbbO.
+""")
+
+FAWN_E_GRAZE = grid("""
+.OOO.......
+.mmmO......
+.CmmOO.....
+.mmOmcO.OO.
+.mmOmccOmO.
+.cmmmmmmmO.
+..cmmmmOmmO
+...cmmmOmmk
+....OmmmccO
+.....OccOO.
 """)
 
 # ==================================================================== the lamp fox (20 px to the lamp's top, 15 to the ears; cell 40 x 24)
