@@ -533,6 +533,35 @@ func _check_weapon_step(inv: Inventory, progress: WorldProgress) -> void:
 	check_eq(Main.lacks(bag), &"armor_t1", "then armour")
 	bag.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
 	check_eq(Main.lacks(bag), &"", "with both: nothing")
+	_check_herbs(bag)
+
+
+## A herbalist goes to the leader with what two of his mists take: the line, up where the herbs grow; and the word after a fall. `bag`: potions and armour.
+func _check_herbs(bag: Inventory) -> void:
+	var herb: StringName = Config.HERBALIST_MATERIAL_ITEM
+	check(Main.LEADER_HERBS == Skills.signature_cost("herbalist") and Main.LEADER_HERBS * 2 < Config.GATHER_ON_GRASS[herb], "one mist, as the words say, and less than half of what a new world has")
+	for c: String in Config.CLASSES:
+		check_eq(Main.herbs_for(c), Main.LEADER_HERBS if c == "herbalist" else 0, "%s's herbs" % c)
+	check_eq(Main.lacks(bag, Main.LEADER_HERBS), herb, "after a fall: the herbs before nothing")
+	var e: Main.Errand = Main.Errand.new()
+	var none: Inventory = Inventory.new()
+	check_eq(Main.leader_step(none, false, e), NamesKo.next_leader(0), "another class: the leader")
+	e.herbs = Main.LEADER_HERBS
+	bag.add(herb, Main.LEADER_HERBS - 1, ItemDB.Grade.FINE)
+	check_eq([Main.leader_step(bag, false, e), e.wants, e.tells], [NamesKo.next_herbs(2, 3), &"", NamesKo.hint_herbs()], "two of any grade: one more")
+	check_eq(Main.leader_step(bag, true, e), NamesKo.next_leader(Main.LEADER_POTIONS), "in his room: no more of it")
+	e.up = false
+	check_eq(Main.leader_step(bag, false, e), NamesKo.next_leader(Main.LEADER_POTIONS), "nor down where none grow")
+	e.up = true
+	e.tells = ""
+	bag.add(herb, 1)
+	check_eq([Main.leader_step(bag, false, e), e.tells], [NamesKo.next_leader(Main.LEADER_POTIONS), ""], "three: the leader")
+	check_eq(Main.lacks(bag, Main.LEADER_HERBS), &"", "and nothing lacks")
+	none.add(herb, Main.LEADER_HERBS + 1)
+	check(Main.sells_for(none, null, Main.LEADER_HERBS) == Shop.pays_for(herb) and Main.sells_for(none) > Main.sells_for(none, null, Main.LEADER_HERBS), "short of money for a potion he is not told to sell them")
+	check(NamesKo.next_herbs(2, 3).contains(NamesKo.skill(Skills.HEALING_MIST)), "the line names what takes them")
+	for words: String in [NamesKo.next_herbs(2, 3), NamesKo.hint_herbs(), NamesKo.hold_out(herb)]:
+		check(not words.contains("{") and UiText.width(words) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' fits (%d px)" % [words, UiText.width(words)])
 
 
 static func station_makes(item: StringName) -> bool:

@@ -779,6 +779,9 @@ const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
 const NEXT_LEADER: String = "{where}의 이단의 지도자 쓰러뜨리기"
 const NEXT_LEADER_POTIONS: String = "{where}의 지도자 쓰러뜨리기 · 회복 물약 {have}/{need}"  # as wide as the line may be. PROVISIONAL, as the next six
+## Before him, to a herbalist: what his mist is made of, and the row under it. PROVISIONAL words.
+const NEXT_HERBS: String = "{mist}에 쓸 {herb} 모으기 · {have}/{need}"
+const HINT_HERBS: String = "들에서 줍기 · {key} 한 번 쓸 만큼 · 없이 가도 됩니다"
 ## {where}, {side}: up on the surface with the way in off the screen, on which side of him the first dungeon is (Main.Errand.way).
 const IN_THE_DEEP: String = "던전 깊은 곳"
 const DUNGEON_WAY: String = "{way} 던전"
@@ -800,6 +803,7 @@ const HINT_BACK_LATER: String = "나중에"  # a guest: the merchant's clock is 
 const HINT_FELL: String = "떨어뜨린 가방에 있습니다 · {where}"
 ## Up again from a fall at the leader's: the one thing he went in without (Main.lacks), the potions first (docs/design/balance.md: they help the most).
 const LACKS_POTIONS: String = "회복 물약 셋이면 훨씬 오래 버팁니다 · 상인에게 {price}닢씩"
+const LACKS_HERBS: String = "{herb} {need}개면 {key} {mist}를 한 번 씁니다"
 const LACKS_ARMOR: String = "철 갑옷을 입으면 덜 아픕니다 · 모루나 상인에게서"
 const LACKS_DODGE: String = "땅의 표시가 다 차면 맞습니다 · 그 전에 {dash} 벗어나세요"
 ## Over his own head, the first time one lies under him (FirstDodge). PROVISIONAL words.
@@ -1110,6 +1114,19 @@ static func next_leader(potions: int, way: String = "") -> String:
 		"where": IN_THE_DEEP if way.is_empty() else DUNGEON_WAY.format({"way": way})})
 
 
+static func next_herbs(have: int, need: int) -> String:
+	return NEXT_HERBS.format(_mist()).format({"have": have, "need": need})
+
+
+static func hint_herbs() -> String:
+	return HINT_HERBS.format(_mist())
+
+
+static func _mist() -> Dictionary:
+	return {"mist": skill(Skills.HEALING_MIST), "herb": item(Config.HERBALIST_MATERIAL_ITEM),
+		"key": GameSettings.action_label(&"skill_signature")}
+
+
 ## `minutes` till the merchant has it again (-1: not known here).
 static func hint_back_in(minutes: int) -> String:
 	return HINT_BACK_IN.format({"when": "%d분 뒤" % minutes if minutes >= 0 else HINT_BACK_LATER})
@@ -1118,6 +1135,8 @@ static func hint_back_in(minutes: int) -> String:
 static func hold_out(lack: StringName) -> String:
 	if lack == Main.LACK_DODGE:
 		return LACKS_DODGE.format({"dash": with_key(GameSettings.action_label(&"dash"))})
+	if lack == Config.HERBALIST_MATERIAL_ITEM:
+		return LACKS_HERBS.format(_mist()).format({"need": Main.LEADER_HERBS})
 	return LACKS_ARMOR if lack == &"armor_t1" else LACKS_POTIONS.format({"price": Shop.price_of(lack)})
 
 
