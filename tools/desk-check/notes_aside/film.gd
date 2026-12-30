@@ -46,7 +46,7 @@ func _go() -> void:
 	await _shot("after", his)
 	main.close_crafting()
 	await _wait(5)
-	if not await _find(his, 300, 480):
+	if not await _find(his, 260, 480):
 		print("FILM aside: no place to stand where the words come up at the top right")
 	main.toggle_hand()
 	await _wait(20)
@@ -66,7 +66,7 @@ func _find(his: VillagerView, from: int, to: int) -> bool:
 			his.bubble.say(NamesKo.VILLAGER_THANKS[&"innkeeper"][0])
 			await _wait(3)
 			var b: Rect2i = his.bubble.on_screen()
-			if b.position.y < 34 and b.position.x >= from and b.position.x < to:
+			if b.position.y < (34 if from == 0 else 70) and b.position.x >= from and b.position.x < to:
 				return true
 	return false
 

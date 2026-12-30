@@ -41,9 +41,10 @@ var _new: bool = true
 var serial: int = 0
 ## Whether it stands under the feet: settled as it is said, and over the head after all if the screen's foot comes up to there.
 var _under: bool = false
-## What the HUD had open at the right as it was folded (Hud.beside, its px), and whether it keeps to the screen left of that.
+## What the HUD had open at the right as it was folded (Hud.beside, its px), and whether it keeps to the screen left of that or below it.
 var _beside: Rect2i = Rect2i()
 var _west: bool = false
+var _low: bool = false
 
 
 func _init() -> void:
@@ -126,10 +127,11 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## Its words in lines, for the room there is: as ever, but where that lies behind what is open at the right, folded to the screen left of it, or under the
-## feet of somebody who stands below it.
+## Its words in lines, for the room there is: as ever, but where that lies behind what is open at the right, folded to the screen left of it, or for
+## somebody who stands behind it or below it, under his feet and that.
 func _fold() -> void:
 	_west = false
+	_low = false
 	_under = false
 	lines = lines_of(words)
 	if not _beside.has_area():
@@ -144,9 +146,9 @@ func _fold() -> void:
 		_west = true
 		_under = false
 		lines = lines_of(words, mini(room, Config.BUBBLE_TEXT_W))
-	elif not _under:
+	elif taken.end.y + POINT + size_of(lines).y <= screen.end.y - Config.BUBBLE_MARGIN_PX:
+		_low = true
 		_under = true
-		_under = not _box(screen).intersects(taken)
 
 
 ## What is open at the right, in this node's space.
@@ -224,7 +226,7 @@ func _him() -> Rect2i:
 
 
 func _box(screen: Rect2i) -> Rect2i:
-	return box(size_of(lines), Vector2i.ZERO, screen, _feet() if _under else 0)
+	return box(size_of(lines), Vector2i.ZERO, screen, (maxi(_feet(), _taken().end.y) if _low else _feet()) if _under else 0)
 
 
 ## How far under the head the speaker's feet are seen (px).
