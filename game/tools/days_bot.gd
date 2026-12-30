@@ -6,16 +6,24 @@ extends SceneTree
 ## villager each morning, does what they ask for, lights the pilgrim's lamps and is home for the dusk. --days=<n>: six take 15 to 40 minutes.
 ## --days-raise=<d>: he cannot win the leader's fight, so on the evening of day d the leader is dead and the altar goes up by the game's own craft
 ## (Probe.raise); the days after it are the second week's.
+## --days-mends: he minds his things as a person does (Newcomer._things): mends at the anvil before he goes down what is half worn, comes up with a
+## broken weapon, wears the iron coat and hat, and picks up the silver an elite drops. Without it he never mends: his first iron weapon breaks on the first or
+## second day and the wear and the silver in his log mean nothing. --days-hand=<0..1>: how often he sees a blow coming and how much he cares (PlayerBot.minds,
+## cares; 0.5 unless said, 1 is the ordinary hand of fight_bot.gd).
 ## What he cannot do: the leader, the second dungeon, silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
+## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd).
 const Day1 = preload("res://tools/day1_bot.gd")
 const Soak = preload("res://tools/soak.gd")
 const PlayerBot = preload("res://tools/player_bot.gd")
+const PurseLog = preload("res://tools/purse_log.gd")
 
 var who: String = "line"
 var days: int = 6
 var seed_said: int = 0
 var raise_on: int = 0
+var mends: bool = false
+var hand_is: float = 0.5
 
 
 func _initialize() -> void:
@@ -27,6 +35,10 @@ func _initialize() -> void:
 				days = arg.get_slice("=", 1).to_int()
 			"--days-raise":
 				raise_on = arg.get_slice("=", 1).to_int()
+			"--days-mends":
+				mends = true
+			"--days-hand":
+				hand_is = clampf(arg.get_slice("=", 1).to_float(), 0.0, 1.0)
 			"--seed":
 				seed_said = arg.get_slice("=", 1).to_int()
 	change_scene_to_file("res://scenes/main.tscn")
@@ -76,6 +88,8 @@ class Probe:
 			var w: String = t.get("who")
 			day.cares = w == "cares"
 			day.follows = w == "row"
+			day.mends = t.get("mends")
+			day.hand_is = t.get("hand_is")
 			watch.main = m
 			return
 		if day.over:
@@ -90,6 +104,7 @@ class Probe:
 		if watch.ticks >= n * DayClock.cycle():
 			day.finish("end")
 			watch.say("end", "")
+			watch.purse.close(watch.main)
 			tree.quit(0)
 
 
@@ -97,6 +112,8 @@ class Newcomer:
 	extends Day1.Day
 	var cares: bool = false
 	var follows: bool = false  # the line and the row under it, and nothing else
+	var mends: bool = false
+	var hand_is: float = 0.5
 	var _lamps_day: int = -1
 	var _read_at: int = -1  # the map he last read the line on
 	var _talked: Dictionary[String, int] = {}
@@ -106,8 +123,8 @@ class Newcomer:
 		var had: PlayerBot = fighter
 		var on: bool = super()
 		if fighter != null and fighter != had:
-			fighter.minds = 0.5
-			fighter.cares = 0.5
+			fighter.minds = hand_is
+			fighter.cares = hand_is
 		return on
 
 	func _decide() -> String:
@@ -123,6 +140,10 @@ class Newcomer:
 		out = _back_for_it()
 		if not out.is_empty():
 			return out
+		if mends:
+			out = _on_the_way()
+			if not out.is_empty():
+				return out
 		if cares and main.current_map == Config.MAP_SURFACE and main.player.inventory.free_slots() <= 2 and _clock() < Config.DAY_TICKS and _once("sells", 6):
 			out = _sells()
 			if not out.is_empty():
@@ -158,6 +179,115 @@ class Newcomer:
 					best = "move:%d,%d,%d" % [way.x, way.y, n + 3]
 					break
 		return best if not best.is_empty() else "move:%d,%d,20" % [rng.randi_range(-1, 1), rng.randi_range(-1, 1)]
+
+	# --- his things (--days-mends)
+
+	const ORE_OF: Dictionary[StringName, StringName] = {&"ingot_iron": &"ore_iron", &"ingot_copper": &"ore_copper"}
+	const CLOTHES: Array[StringName] = [&"armor_t1", &"hat_t1"]
+	const FELL_WAY: int = 20  # so many steps he goes for what lies there
+	const MEND_TRIES: int = 6  # a day, each piece: the ore, the money for it and the anvil are a walk each
+	var _fell_tries: Dictionary[int, int] = {}
+
+	func _go_down() -> String:
+		var out: String = _things() if mends and main.current_map == Config.MAP_SURFACE else ""
+		return out if not out.is_empty() else super()
+
+	## Wherever he is: what fell from an elite, the clothes in his bag, and up again with a broken weapon while there is iron to mend it with.
+	func _on_the_way() -> String:
+		var near: Dictionary[Vector2i, int] = reachable()
+		var d: WorldData = data()
+		for id: int in d.drops:
+			var fell: WorldData.Drop = d.drops[id]
+			if not (fell.item == ItemDB.MONEY or Element.CRYSTALS.has(fell.item) or ORE_OF.values().has(fell.item)) or not _saw(fell.cell()) \
+					or _fell_tries.get(id, 0) >= 3:
+				continue
+			var to: Array[Array] = approaches([fell.cell()] as Array[Vector2i], 1, near)
+			if to.is_empty() or _far(to[0], near) > FELL_WAY:
+				continue
+			_fell_tries[id] = _fell_tries.get(id, 0) + 1
+			act = "takes what fell"
+			return "%s;pick;wait:6" % _walk(to[0])
+		var inv: Inventory = main.player.inventory
+		for id: StringName in CLOTHES:
+			if inv.piece(Gear.part_of(id)) == null and inv.count_of(id) > 0 and _once("wears %s" % id, 3):
+				act = "puts it on"
+				return "%suse:2;wait:10" % _hand(id)
+		if main.current_map != Config.MAP_SURFACE:
+			var weapon: ItemStack = _his_iron()
+			if weapon != null and weapon.broken() and _talked.get(_mend_key(weapon), 0) < MEND_TRIES and _has_or_gets(_mend_row(weapon)):
+				return _up()
+		return ""
+
+	## Before he goes down: what is half worn (Gear.REPAIR_WORTH_PCT, what the anvil's prompt counts) is mended, and he earns the iron for it if he must; the coat
+	## and the hat only when he has the money over.
+	func _things() -> String:
+		var inv: Inventory = main.player.inventory
+		var his: Array[ItemStack] = Gear.wearing(inv)
+		if _his_iron() != null:
+			his.push_front(_his_iron())
+		for s: ItemStack in his:
+			if s.worn() and s.durability * 100 <= s.max_durability() * Gear.REPAIR_WORTH_PCT and _once(_mend_key(s).get_slice(" ", 1), MEND_TRIES):
+				var out: String = _anvil(_mend_row(s), true)
+				if not out.is_empty():
+					return out
+		if _his_iron() == null:
+			return ""
+		for id: StringName in CLOTHES:
+			if inv.piece(Gear.part_of(id)) != null or inv.count_of(id) > 0 or not _once("gets-%s" % id, MEND_TRIES):
+				continue
+			var out: String = _anvil(Crafting.recipe(id), false)
+			if out.is_empty() and Shop.offer_of(id) != null and _left(id) > 0 and Shop.price_of(id) <= Shop.money_in(inv):
+				out = _buy(id, 1)
+			if not out.is_empty():
+				return out
+		return ""
+
+	## The iron weapon of his class, whole or broken (null: he has none yet).
+	func _his_iron() -> ItemStack:
+		var inv: Inventory = main.player.inventory
+		for i: int in inv.size():
+			var s: ItemStack = inv.stack_at(i)
+			if s != null and s.max_durability() > 0 and Gear.base(s.id) == Combat.class_weapon(main.player.class_id()):
+				return s
+		return null
+
+	func _mend_row(s: ItemStack) -> Crafting.Recipe:
+		return Crafting.recipe(StringName("repair_%s" % s.id))
+
+	## As _once keeps it: "<day> mends-<item>".
+	func _mend_key(s: ItemStack) -> String:
+		return "%d mends-%s" % [main.world_progress().day, s.id]
+
+	func _left(id: StringName) -> int:
+		return main.world_shop().left_of(id) if main.world_shop() != null else 0
+
+	## Whether what `row` takes is in his bag or to be bought today.
+	func _has_or_gets(row: Crafting.Recipe) -> bool:
+		var inv: Inventory = main.player.inventory
+		return row != null and row.inputs.all(func(ing: Crafting.Ingredient) -> bool:
+			var ore: StringName = ORE_OF.get(ing.item, &"")
+			return inv.count_of(ing.item) + (inv.count_of(ore) + _left(ore) if not ore.is_empty() else 0) >= ing.count)
+
+	## `row` at the anvil, what it takes smelted first and the ore he lacks from the merchant. "": not to be had today, or (without `earns`) not for his money.
+	func _anvil(row: Crafting.Recipe, earns: bool) -> String:
+		if not data().layers[WorldData.Layer.PLACEABLE].has(WorldData.PLACEABLE_ANVIL) or not _has_or_gets(row):
+			return ""
+		var inv: Inventory = main.player.inventory
+		var rows: Array[StringName] = []
+		var buys: Dictionary[StringName, int] = {}
+		var price: int = 0
+		for ing: Crafting.Ingredient in row.inputs:
+			var short: int = maxi(ing.count - inv.count_of(ing.item), 0)
+			if short > 0:
+				var ore: StringName = ORE_OF[ing.item]
+				if short > inv.count_of(ore):
+					buys[ore] = short - inv.count_of(ore)
+					price += buys[ore] * Shop.price_of(ore)
+				rows.append_array(_times(ing.item, short))
+		for ore: StringName in buys:  # one kind a walk
+			return _buy(ore, buys[ore]) if earns or price <= Shop.money_in(inv) else ""
+		rows.append(row.id)
+		return _at_station(WorldData.PLACEABLE_ANVIL, rows)
 
 	const TRIP: int = 4 * 3600
 	var _down_at: int = -1
@@ -532,6 +662,7 @@ class Watch:
 	var had: Dictionary[String, bool] = {}
 	var act: String = ""
 	var room: int = 99
+	var purse: PurseLog = PurseLog.new()
 	var fast: bool = OS.get_cmdline_args().has("--fixed-fps")
 
 	func _ready() -> void:
@@ -564,6 +695,7 @@ class Watch:
 			say("start", "class=%s seed=%d clock=%d fast=%s" % [main.player.class_id(), main.world.data.world_seed, main.day_clock.ticks, fast])
 		_at = now
 		ticks += 1
+		purse.step(main)
 		_notes()
 		_talk()
 		var g: String = " / ".join(main.hud.next_step) if main.hud.next_step_shown() else ""

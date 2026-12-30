@@ -36,6 +36,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"channel": [-25.0, 2, 1, "magical_3", "성기사 정화 기도"],
 	&"hit": [-21.0, 5, 1,
 		"impactPunch_medium_000,impactPunch_medium_001,impactPunch_medium_002,impactPunch_medium_003,impactPunch_medium_004", "적이 맞음"],
+	&"blow_iron": [-29.0, 1, 0, "wm_hammer_02", "때림: 철 무기 (맞는 소리 위에)", -8.0],
+	&"blow_silver": [-29.0, 1, 0, "wm_metal_hit_04", "때림: 은 무기 (맞는 소리 위에)", 4.0],
 	&"hurt": [-18.5, 3, 2, "impactPunch_heavy_000,impactPunch_heavy_001,impactPunch_heavy_002,impactPunch_heavy_003,impactPunch_heavy_004",
 		"플레이어가 맞음"],
 	&"mail_iron": [-25.0, 1, 0, "rsp_armor_light", "맞음: 철 갑옷이 막아 냄", -2.0],

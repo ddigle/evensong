@@ -134,6 +134,7 @@ func _check_suits() -> void:
 	away.remember("w", 0, Vector2i.ZERO, Gear.PART_TOP + 1, &"armor_t1", 5)
 	var names: Callable = func(has: Array[ItemStack]) -> Array: return has.map(func(s: ItemStack) -> StringName: return s.id)
 	check_eq(names.call(DayVow.owned(inv, [by_it], away, far)), [&"sword_t2", &"hat_t2", &"sword_t1", &"armor_t1"], "all he can put on, and no more of that chest than his")
+	check_eq(names.call(DayVow.owned(inv, [by_it], away, far, true)), [&"sword_t2", &"hat_t2", &"sword_t1", &"armor_t1", &"armor_rare"], "alone all of that chest is his")
 	check_eq(DayVow.owned(inv, [by_it, far], away, far).size(), 5, "a chest by the bench: all of it, once")
 	far.slots[5] = null
 	check_eq(names.call(DayVow.owned(inv, [], away, far)), [&"sword_t2", &"hat_t2"], "gone from there: not his to put on")
