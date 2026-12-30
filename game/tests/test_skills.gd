@@ -162,7 +162,13 @@ func _check_tables() -> void:
 	check_eq(Player.impact_tick_of(Skills.HEAL, RigData.Anim.MAGIC), 3 * Config.ACTION_FRAME_TICKS, "a skill's impact tick")
 	check_eq(Player.impact_tick_of(&"potion_healing", RigData.Anim.THROW), Potions.impact_tick(RigData.Anim.THROW),
 		"a potion's impact tick unchanged")
-	check_eq(SkillIcons.R_GLYPH.size(), 5, "the R glyph has 5 rows")
+	var seen: Dictionary[String, String] = {}
+	for digit: int in Hud.DIGITS.size():
+		seen["".join(PackedStringArray(Array(Hud.DIGITS[digit])))] = str(digit)
+	for sign_: String in SkillIcons.KEY_GLYPHS:
+		var dots: String = SkillIcons.KEY_GLYPHS[sign_]
+		check(dots.length() == 15 and dots.count("0") + dots.count("1") == 15 and not seen.has(dots), "the key '%s': 3x5 dots of its own (as %s)" % [sign_, seen.get(dots, "none")])
+		seen[dots] = sign_
 	var keys: Dictionary[String, int] = {"skill_1": KEY_1, "skill_2": KEY_2, "skill_3": KEY_3, "skill_signature": KEY_R}
 	for action: String in keys:
 		var found: bool = false
@@ -346,7 +352,7 @@ func _check_refusals() -> void:
 	# Staggered.
 	p.take_hit(5)
 	check(p.vitals.staggered(), "setup: staggered")
-	_refused(p, Skills.Slot.IDENTITY, Skills.WHY_BUSY, "staggered")
+	_held(p, Skills.Slot.IDENTITY, "staggered")
 	for t4: int in 60:
 		tick(p)
 	# Carrying the altar.

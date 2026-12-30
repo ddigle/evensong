@@ -291,9 +291,16 @@ func _check_silver_in_main() -> void:
 	Gear.wear(blade, 5)
 	await _hud_looks(main)
 	check_eq(main.hud._note_texts.size(), 1, "said once")
+	var anvil_near: bool = main.current_world().data.layers[WorldData.Layer.PLACEABLE].has(WorldData.PLACEABLE_ANVIL)
+	check(not anvil_near and q.inventory.count_of(&"anvil") == 0, "setup: no anvil in this world")
+	main._ticks_run += Main.STATIONS_LOOK_TICKS + 1
+	main._stations_gone()
 	Gear.wear(blade, 25)
 	await _hud_looks(main)
-	check_eq(main.hud._note_texts[0], NamesKo.gear_broke(&"sword_t1", true), "it broke, the fire with it")
+	check_eq(main.hud._note_texts[0], "철 검이 원소와 함께 부서졌습니다 · 모루를 만들어 고치세요", "it broke, the fire with it, and there is no anvil anywhere yet")
+	q.inventory.add(&"anvil", 1)
+	main._ticks_run += Main.STATIONS_LOOK_TICKS + 1
+	main._stations_gone()
 	blade.durability = 120
 	await _hud_looks(main)
 	q.inventory.add_stack(ItemStack.new(&"sword_t1", 1, 0, 0))
@@ -303,7 +310,7 @@ func _check_silver_in_main() -> void:
 	await _hud_looks(main)
 	Gear.wear_armor(q.inventory)
 	await _hud_looks(main)
-	check_eq(main.hud._note_texts.slice(0, 2), PackedStringArray([NamesKo.gear_broke(&"armor_t2", false), NamesKo.gear_low(&"armor_t2")]), "the worn armour too")
+	check_eq(main.hud._note_texts.slice(0, 2), PackedStringArray(["은 갑옷이 부서졌습니다 · 모루에서 고치세요", NamesKo.gear_low(&"armor_t2")]), "the worn armour too, and an anvil he has")
 	# Several at once, as a death leaves them: one line.
 	var before: int = main.hud._note_texts.size()
 	for row: Array in [[&"pickaxe_t1", 40], [&"bow_t1", 45], [&"sickle_t1", 20]]:
@@ -322,10 +329,12 @@ func _check_silver_in_main() -> void:
 	await _hud_looks(main)
 	check(before > 0 and three.size() == 3, "three more in the bag")
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.gear_worn(1, 2, false)]), "one broke and two are about to: one line")
-	for text: String in [NamesKo.gear_worn(9, 9, true), NamesKo.gear_worn(9, 0, true), NamesKo.gear_worn(0, 9, false)]:
-		check(UiText.width(text) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "'%s' is a short note" % text)
-	for id: StringName in Config.GEAR_DURABILITY:
-		check(UiText.width(NamesKo.gear_broke(id, true)) <= UiText.width(NamesKo.STEADY_ARMOR_NOTE), "%s's note is a short one" % id)
+	for anvil: bool in [true, false] as Array[bool]:  # with none yet it may be a longer one: it is said early on, and seldom
+		var room: int = UiText.width(NamesKo.STEADY_ARMOR_NOTE) if anvil else Hud.note_room(Vector2i(480, 270))
+		for text: String in [NamesKo.gear_worn(9, 9, true, anvil), NamesKo.gear_worn(9, 0, true, anvil), NamesKo.gear_worn(0, 9, false, anvil)]:
+			check(UiText.width(text) <= room, "'%s' is a short note" % text)
+		for id: StringName in Config.GEAR_DURABILITY:
+			check(UiText.width(NamesKo.gear_broke(id, true, anvil)) <= room, "%s's note is a short one" % id)
 	main.get_parent().remove_child(main)
 	main.free()
 
@@ -1458,7 +1467,7 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 			"low":
 				check(main.hud._note_texts.has(NamesKo.gear_low(&"sword_t1")), "low: the note is there (%s)" % main.hud._note_texts)
 			"broke":
-				check(main.hud._note_texts.has(NamesKo.gear_broke(&"sword_t1", true)), "broke: the note is there (%s)" % main.hud._note_texts)
+				check(main.hud._note_texts.has(NamesKo.gear_broke(&"sword_t1", true, false)), "broke: the note is there (%s)" % main.hud._note_texts)
 			"compare":
 				check(main.crafting_open() and main.hud.crafting.selected_recipe().output == &"armor_t2", "compare: the anvil on the silver armour")
 				main.hud.hover_at(Hud.NOWHERE)
@@ -1675,7 +1684,7 @@ func _check_worn_panel(main: Main) -> void:
 	for wide: bool in [false, true]:
 		if wide:
 			var rebound: GameSettings = GameSettings.new()
-			for row: Array in [[&"skill_1", KEY_PAGEUP], [&"skill_2", KEY_PAGEDOWN], [&"skill_3", KEY_CAPSLOCK], [&"skill_signature", KEY_PAGEUP]]:
+			for row: Array in [[&"skill_1", KEY_SHIFT], [&"skill_2", KEY_SPACE], [&"skill_3", KEY_ENTER], [&"skill_signature", KEY_SHIFT]]:
 				var action: StringName = row[0]
 				var code: Key = row[1]
 				var key_ev: InputEventKey = InputEventKey.new()

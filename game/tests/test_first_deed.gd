@@ -432,6 +432,16 @@ func _check_shown() -> void:
 	main.open_crafting(at)
 	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(&"sword_t1")))
 	check(bag.count_of(&"sword_t1") == 1 and _said(main, made) == 1, "made: told that what he does first with it is its name: %s" % [main.hud._note_texts])
+	for day: int in [0, 0, 1, 1] as Array[int]:
+		main.world_progress().day += day
+		bag.add(&"ingot_iron", 2)
+		bag.add(&"planks", 1)
+		bag.slots[bag.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"sword_t1")] = null
+		main.hud._note_texts.clear()
+		main.hud.crafting.hammer = null
+		main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(&"sword_t1")))
+		check(bag.count_of(&"sword_t1") == 1 and _said(main, made) == day, "another, %d days on: told once a day: %s" % [day, main.hud._note_texts])
+	main.world_progress().day += 1
 	main.vow.names.assign([A])
 	main.hud._note_texts.clear()
 	main.hud.crafting.hammer = null  # the first has cooled
