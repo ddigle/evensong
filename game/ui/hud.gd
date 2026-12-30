@@ -2253,7 +2253,7 @@ func _draw_skill_row() -> void:
 		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
 			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
 		if slot == _skill_waiting:
-			_frame(r, SELECT)  # its key is taken: it goes when the action playing is over
+			_frame(r, SELECT)  # its key is taken: it goes as soon as it can
 	var plates: Array[Rect2i] = skill_key_plates(hotbar, view)
 	for slot: int in plates.size():
 		if plates[slot].has_area():

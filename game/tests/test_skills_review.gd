@@ -188,6 +188,77 @@ func _check_input_buffer() -> void:
 	_check_buffered_for_then()
 	_check_waits_out()
 	_check_reeling()
+	_check_cooled_soon()
+
+
+## A skill's key pressed less than Config.INPUT_BUFFER_TICKS before its cooldown is over (or before it could follow what he is doing) goes on the tick it
+## is; with more left it is refused as ever.
+func _check_cooled_soon() -> void:
+	const S: int = Skills.Slot.WEAPON
+	var p: Player = _mk(_open_world(), "paladin", Vector2(160, 160))
+	p.inventory.add(&"sword", 1)
+	p.gear_on = false
+	var swing: int = PlayerSim.action_ticks(RigData.Anim.SWORD)
+	var why: PackedStringArray = []
+	p.skill_refused.connect(func(_slot: int, _id: StringName, w: String) -> void: why.append(w))
+	# Each row: how far into a swing he is (-1: he stands), the ticks of the cooldown left, those till the skill begins (-1: refused).
+	const SOON: int = Config.INPUT_BUFFER_TICKS - 1
+	for row: Array in [[-1, 1, 1], [-1, 5, 5], [-1, SOON, SOON], [-1, SOON + 1, -1], [-1, 60, -1], [10, 1, swing - 11], [10, 30, swing - 11],
+			[10, swing - 11, swing - 11], [10, swing, swing], [10, swing + 1, -1], [10, 200, -1]]:
+		var at: int = row[0]
+		var left: int = row[1]
+		var goes: int = row[2]
+		var label: String = "%s, %d ticks of the cooldown left" % ["standing" if at < 0 else "%d ticks into a swing" % at, left]
+		p.clear_input_buffer()
+		for i: int in 120:
+			_stand(p)
+		p.skills.cooldowns.fill(0)
+		if at >= 0:
+			_click(p)
+			for i: int in at:
+				_stand(p)
+			check_eq(p.action_tick, at, "setup: %s" % label)
+		p.skills.start_cooldown(S, left)
+		why.clear()
+		_key(p, S, p.sim_position + Vector2(20, 0))
+		check_eq(p.waiting_skill(), S if goes > 1 else -1, "%s: the HUD's mark" % label)
+		var began: int = -1
+		for i: int in swing + 40:
+			if _stand_buffered(p) & PlayerSim.STARTED:
+				began = i + 1
+				break
+		check_eq(began, goes, label)
+		check_eq(why.size(), 0 if goes >= 0 else 1, "%s: what is said (%s)" % [label, why])
+	# The attack held down all the while: the next swing makes way for those few ticks.
+	for left: int in [swing - 5, swing + 5]:
+		p.clear_input_buffer()
+		for i: int in 120:
+			_stand(p)
+		p.skills.cooldowns.fill(0)
+		var aim: Vector2 = p.sim_position + Vector2(20, 0)
+		p.begin_tick()
+		p.step_frame(p.make_frame(Vector2i.ZERO, aim, true, true, true), 1.0 / 60.0)
+		p.skills.start_cooldown(S, left)
+		p.begin_tick()
+		p.step_frame(p.make_frame(Vector2i.ZERO, aim, true, false, true, false, false, false, S), 1.0 / 60.0)
+		var ticks: int = 1
+		var looks: bool = true
+		while p.action_skill.is_empty() and ticks < 3 * swing:
+			p.begin_tick()
+			var f: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, aim, false, false, true)
+			looks = looks and f.look >= 0
+			p.step_frame(f, 1.0 / 60.0)
+			ticks += 1
+		check(looks, "and he faces the mouse all the while")
+		check_eq(ticks, maxi(swing, left + 1), "the attack held, %d ticks of the cooldown left: the skill goes before the next swing" % left)
+	p.clear_input_buffer()
+	for i: int in 120:
+		_stand(p)
+	p.skills.start_cooldown(Skills.Slot.SIGNATURE, 5)
+	p.skills.resource = 0
+	why.clear()
+	_key(p, Skills.Slot.SIGNATURE, p.sim_position)
+	check(p.waiting_skill() == -1 and why.size() == 1, "R without the meter for it waits for no cooldown (%s)" % [why])
 
 
 ## Space, a skill's key and a drink pressed at any tick of a stagger start on the tick it is over; what was pressed before the blow does not.

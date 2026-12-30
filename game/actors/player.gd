@@ -694,20 +694,24 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		elif _buffer_skill_key == BUFFER_KEY_1 and _buffer_skill_slot != inventory.selected \
 				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
 			_buffer_skill = 0  # nor was that throw for this potion
-		var skill_waits: bool = _buffer_skill == 1 and _skill_waits()
+		var skill_waits: bool = _skill_waits()
 		if dash and _buffer_skill == 1:
 			_buffer_skill = 0  # he gets away instead
 			skill_waits = false
 		var skill_fires: bool = not skill_waits and _buffer_fires(_buffer_skill, act_ready and not dash)
 		skill = skill_fires and _buffer_skill_key == BUFFER_KEY_1
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
-		_buffer_skill = 0 if skill_fires else 1 if skill_waits else maxi(_buffer_skill - 1, 0)
+		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 1 if skill_waits else 0)
 		# The dash wins a tick (PlayerSim), a skill key too: the click waits it out (a key refused starts nothing, so the click goes next).
 		var drink_waits: bool = _buffer_use == 1 and _drink_waits()
 		if dash and _buffer_use == 1:
 			_buffer_use = 0
 			drink_waits = false
-		use_pressed = not drink_waits and _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires)
+		# Nor does one start in the last ticks of the cooldown a key waits for: the skill would wait for the whole of it too.
+		var makes_way: bool = skill_waits and act_ready
+		aiming = aiming or use_held  # (he keeps facing the mouse)
+		use_held = use_held and not makes_way
+		use_pressed = not drink_waits and _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires and not makes_way)
 		_buffer_use = 0 if use_pressed else 1 if drink_waits else maxi(_buffer_use - 1, 0)
 	f.dash = dash
 	# F still held from before going down (a revive, the altar's lift) is no give-up: that takes a new press.
@@ -1224,12 +1228,24 @@ func clear_input_buffer() -> void:
 
 
 ## Whether nothing but the action playing (or a blow he reels from) keeps the skill key in the buffer from starting: then it waits till that is over,
-## however long, for with the attack held down a key came out in one of four presses only (12 ticks of a sword's 48). What is refused for another
-## reason says so in time.
+## however long, for with the attack held down a key came out in one of four presses only (12 ticks of a sword's 48). So it does for the last ticks of
+## its cooldown (ready_soon). What is refused for another reason says so in time.
 func _skill_waits() -> bool:
 	var slot: int = _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
-	return skills_on and _buffer_skill > 0 and (mid_action() or vitals.staggered()) and action_skill_slot != slot and Skills.not_ready(self, slot).is_empty() \
-		and Skills.refusal(self, slot) in ["", Skills.WHY_BUSY]
+	return skills_on and _buffer_skill > 0 and (_busy_left() > 0 or skills.cooldown(slot) > 0) and action_skill_slot != slot and ready_soon(slot) \
+		and Skills.refusal(self, slot) in ["", Skills.WHY_BUSY, Skills.WHY_COOLDOWN]
+
+
+## The ticks till the action playing, or the blow he reels from, lets him begin another.
+func _busy_left() -> int:
+	if vitals.staggered():
+		return vitals.hurt_ticks
+	return ceili(float(action_ticks(action_anim) - action_tick) / pace()) - 1 if mid_action() else 0
+
+
+## Whether skill slot `slot` can be paid for and its cooldown is over by the time he could begin it, or less than Config.INPUT_BUFFER_TICKS later.
+func ready_soon(slot: int) -> bool:
+	return skills.cooldown(slot) < _busy_left() + maxi(Config.INPUT_BUFFER_TICKS, 1) and (slot != Skills.Slot.SIGNATURE or Skills.can_spend_signature(self))
 
 
 ## The same of a click with something to drink in hand. A weapon's does not wait: who clicks for each blow would strike once more after his last.
@@ -1239,7 +1255,7 @@ func _drink_waits() -> bool:
 		and Potions.drink_refusal(held.id, held.grade, vitals, meal).is_empty()
 
 
-## The skill slot whose key was pressed and goes as soon as the action playing is over (-1: none), for the HUD.
+## The skill slot whose key was pressed and goes as soon as it can (_skill_waits; -1: none), for the HUD.
 func waiting_skill() -> int:
 	if not _skill_waits():
 		return -1
