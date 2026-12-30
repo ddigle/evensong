@@ -2263,11 +2263,11 @@ const WATCH_LOST_TICKS: int = 3 * 60
 const WATCH_REST_TICKS: int = 5 * 60 * 60
 ## PROVISIONAL (docs/design/foes.md "금 간 천장", ○ 총괄, 12-30): the first dungeon's roof is loose at up to ROOF_PLACES bends and crossings (LooseRoof), with at
 ## least ROOF_FLOOR_LEAST of the 25 tiles round it floor, so many tiles off the rooms something happens in, from each other and from where the elite of the day
-## may stand (counted, 60 seeds: one at least in every old dungeon, two in every wide one).
+## may stand (counted, 40 seeds: one to three in every dungeon, mostly two in the old and three in the wide). ROOF_APART: no two in one view.
 const ROOF_PLACES: int = 3
 const ROOF_FLOOR_LEAST: int = 15
 const ROOF_OFF_ROOMS: int = 2
-const ROOF_APART: int = 8
+const ROOF_APART: int = 14
 const ROOF_OFF_MARKS: int = 5
 ## PROVISIONAL: what the last of an ambush leaves where no elite may come.
 const BEARER_DROPS: Array = [[ANY_CRYSTAL, 1]]

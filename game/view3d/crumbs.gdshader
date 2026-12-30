@@ -23,15 +23,15 @@ void vertex() {
 		float k = fract(TIME / FALL + UV2.x + odd * 0.06);
 		float side = kind < 0.5 ? 0.0 : (kind < 1.5 ? -1.0 : 1.0);
 		mid = vec3(side * ASIDE * (0.8 + 0.4 * own) + (odd - 0.5) * (0.05 + 0.16 * k), HIGH * (1.0 - k * k) + 0.12, side * 0.3 * (own - 0.5) + 0.05);
-		size = vec2(odd > 0.7 ? 2.0 : 1.0, 1.0 + floor(3.0 * k));
-		show = smoothstep(0.0, 0.3, k) * (kind < 0.5 ? 0.95 : 0.85 * smoothstep(0.1, 0.4, sin(TIME * 0.8 + own * 6.283 + side * 1.9)));
+		size = kind < 0.5 ? vec2(odd > 0.6 ? 3.0 : 2.0, 2.0 + floor(4.0 * k)) : vec2(odd > 0.7 ? 2.0 : 1.0, 1.0 + floor(3.0 * k));
+		show = smoothstep(0.12, 0.66, k) * (kind < 0.5 ? 1.0 : smoothstep(0.1, 0.4, sin(TIME * 0.8 + own * 6.283 + side * 1.9)));    // no roof is drawn: it comes out of the dark
 	} else if (kind < 3.5) {
 		float k = fract(TIME / PUFF + UV2.x);
 		float a = odd * 6.283;
 		mid = vec3(cos(a), 0.0, sin(a)) * (0.18 + 0.55 * k);
 		mid.y = 0.12 + 0.3 * k;
 		size = vec2(2.0 + floor(2.0 * k));
-		show = 0.5 * (1.0 - k) * smoothstep(0.0, 0.15, k);
+		show = 0.6 * (1.0 - k) * smoothstep(0.0, 0.15, k);
 	} else {
 		float since = mod(TIME + own * EVERY + UV2.x * 1.3, EVERY) - 0.55;    // s since it met the floor
 		float k = (since + 0.55) / 0.55;
@@ -39,15 +39,15 @@ void vertex() {
 		mid = k < 1.0 ? vec3(0.35 - 0.5 * UV2.x, HIGH * (1.0 - k * k), 0.1) : vec3(0.35 - 0.5 * UV2.x + 0.3 * b, 1.3 * b * (1.0 - b), 0.1);
 		mid.y += 0.1;
 		size = vec2(3.0, 3.0);
-		tone = 0.25;
-		show = step(0.0, k) * step(b, 1.0);
+		tone = 0.1;
+		show = (k < 1.0 ? smoothstep(0.12, 0.66, k) : 1.0) * step(0.0, k) * step(b, 1.0);
 	}
 	VERTEX = mid + (INV_VIEW_MATRIX[0].xyz * UV.x * size.x + INV_VIEW_MATRIX[1].xyz * UV.y * size.y) * step(0.01, show) / 16.0;    // an instance never turns
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
 void fragment() {
-	ALBEDO = mix(vec3(0.4, 0.36, 0.31), vec3(0.8, 0.74, 0.65), tone);    // the rock's own, lit by the lamps alone: what shines by itself is a spark or a spell
+	ALBEDO = mix(vec3(0.5, 0.43, 0.32), vec3(1.0, 0.91, 0.7), tone);    // the rock's own, lit by the lamps alone: what shines by itself is a spark or a spell
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ALPHA = show;
 }
