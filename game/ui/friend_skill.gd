@@ -3,7 +3,7 @@ extends RefCounted
 ## The first time a friend's skill is about to strike where the player at this machine stands, a word over his own head says that it does him no harm.
 ## Eight who were shown the pictures without a word all left the forest a friend had called, and all four who were asked about it the bell
 ## (docs/design/combat.md): what is seen says that it strikes, not whose it is. Said once in a sitting, for SHOWN_TICKS in all; a foe's sign under him
-## hushes it, for there he has to go. The screen's only: read from the fight as it is, which a session's guest has too; nothing is saved.
+## or a loose roof over him hushes it, for there he has to go. The screen's only: read from the fight as it is, which a session's guest has too; nothing is saved.
 
 ## PROVISIONAL (○, to be read once): how long it is shown in all (ticks).
 const SHOWN_TICKS: int = 3 * 60
@@ -40,6 +40,6 @@ static func _friends(owner_id: int, me: int) -> bool:
 	return owner_id != 0 and owner_id != me
 
 
-## Whether a foe's sign lies under feet at `feet`.
+## Whether a foe's sign lies under feet at `feet`, or a friend's skill may bring the roof down on them.
 static func threatened(a: Arena, feet: Vector2) -> bool:
-	return DeepWarn.signs(a).any(func(s: DeepSign) -> bool: return s.covers(feet))
+	return a.roof != null and a.roof.looms(feet) or DeepWarn.signs(a).any(func(s: DeepSign) -> bool: return s.covers(feet))

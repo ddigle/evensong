@@ -300,10 +300,15 @@ class Day:
 			var id: String = row[0]
 			for template: String in row.slice(1):
 				if _fits(words, template):
-					return "potions" if id == "leader" and _fits(main.hud.next_hint, NamesKo.HINT_POTIONS) else id
+					return "potions" if id == "leader" and _potions_first(main.hud.next_hint) else id
 		if _fits(words, NamesKo.NEXT_INPUT):
 			return "anvil logs" if words.contains(NamesKo.item(&"log")) else "anvil stones"
 		return "?"
+
+	## Whether the row under the leader's line sends him for potions: it says so, or what the village has for him today stands where it would (Main._row_under).
+	func _potions_first(row: String) -> bool:
+		return _fits(row, NamesKo.HINT_POTIONS) or (_fits(row, NamesKo.HINT_ASKS) or _fits(row, NamesKo.HINT_LAMPS)) \
+			and main.player.inventory.count_of(&"potion_healing") < Main.LEADER_POTIONS
 
 	## Whether `words` are `template` filled in.
 	static func _fits(words: String, template: String) -> bool:
