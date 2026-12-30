@@ -1199,6 +1199,7 @@ func start_action(anim: int, item: StringName = &"") -> void:
 	action_cell = aim_cell
 	facing = Aim.facing(aim_point - sim_position, facing)
 	walking = false
+	_torch_gone = false  # a throw begun in the tick the last one ended
 	_sync_view()
 	action_started.emit(item, anim, action_cell)
 

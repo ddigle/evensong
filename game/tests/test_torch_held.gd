@@ -88,6 +88,16 @@ func _check_hand() -> void:
 		p._step_torch_glow()
 	check(is_equal_approx(_reach(p.body_light), bare), "till it is his own again")
 	_hold(p, TorchThrow.TORCH)
+	p.start_action(RigData.Anim.THROW, TorchThrow.TORCH)
+	p.torch_left()
+	for i: int in 20:
+		p._step_torch_glow()
+	check_eq(p.torch_glow, 0.0, "thrown: none while the throw goes on")
+	p.start_action(RigData.Anim.THROW, TorchThrow.TORCH)
+	for i: int in 20:
+		p._step_torch_glow()
+	check_eq(p.torch_glow, 1.0, "and one thrown straight after it burns in his hand first")
+	p.action_anim = -1
 	for row: Array in [["carrying the altar", func() -> void: p.carrying_altar = true, func() -> void: p.carrying_altar = false],
 			["down", func() -> void: p.vitals.life = Vitals.Life.DOWN, func() -> void: p.vitals.life = Vitals.Life.ALIVE],
 			["another's, as this machine sees him", func() -> void: p.controls = false, func() -> void: p.controls = true]]:

@@ -2,8 +2,8 @@ extends SceneTree
 ## What a torch in his hand lights (Player.torch_glow), on one spot far from every fire, in a dungeon and above ground by night; by day only the red mark of a
 ## tile that takes no thrown torch (TargetMarker.REFUSED), on the grass.
 ##   script|held.gd|--start-map=dungeon --class=paladin --test-no-spawns --test-no-creatures
-## Pictures: OUT/held_<dungeon | dungeon2 | night>_<sword | half | torch | fire>.png: a sword in his hand, a torch 6 ticks after it is taken out, a torch, and the
-## sword again in a fire armour (below ground only: above it lights nothing); OUT/torch_red_day.png.
+## Pictures: OUT/held_<dungeon | dungeon2 | night>_<sword | half | torch | ground | fire>.png: a sword in his hand, a torch 6 ticks after it is taken out, a torch,
+## the sword with a torch on the ground beside him, and the sword in a fire armour (below ground only: above it lights nothing); OUT/torch_red_day.png.
 const CLEAR: int = 4  ## so many tiles round him are free to walk on, or fewer where there is no such spot
 
 var _out: String = ""
@@ -54,10 +54,15 @@ func _go() -> void:
 	await _wait(30)
 	print("FILM glow=%.2f reach=%.0f" % [p.torch_glow, p.body_light.texture.get_width() * p.body_light.texture_scale / 2.0])
 	await _shot("held_%s_torch" % named)
+	_hold(&"sword")
+	var beside: Vector2i = at + Vector2i(1, 0)
+	_main.current_world().apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, beside, WorldData.PLACEABLE_TORCH))
+	await _wait(60)
+	await _shot("held_%s_ground" % named)
+	_main.current_world().apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, beside, WorldData.PLACEABLE_NONE))
 	if below:
-		_hold(&"sword")
 		p.inventory.wear(ItemStack.new(&"armor_t1_fire", 1, 0))
-		await _wait(30)
+		await _wait(60)
 		print("FILM fire armour: reach=%.0f" % (p.body_light.texture.get_width() * p.body_light.texture_scale / 2.0))
 		await _shot("held_%s_fire" % named)
 	quit()
