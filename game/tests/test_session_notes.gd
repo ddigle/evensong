@@ -598,7 +598,9 @@ func _check_calm(main: Main) -> void:
 		return Array(Array(hud._note_texts), TYPE_STRING, &"", null)
 	var none: Array[String] = []
 	calms.call(1, true)
-	main._note_entry(&"take_lamp_fox", 3)
+	calms.call(2)
+	main._note_entry(&"take_lamp_fox", 3)  # the last blow's: counted a tick after nobody is left
+	calms.call(1, true)
 	hud.note_later("이름")
 	main._note_entry(&"take_ash_owl", 4)
 	hud.show_prompt("F", NamesKo.PROMPT_SHRINE)
