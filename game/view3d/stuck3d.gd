@@ -8,6 +8,8 @@ extends MultiMeshInstance3D
 
 ## PROVISIONAL (to be seen: 4 and 8): how long one stays, the last of it fading (seconds). Static, for the films.
 static var stays: float = 8.0
+## Of that, one in the ground: it looks like one to pick up (eight of eight asked said so, however it was drawn), and is gone before many go for it.
+const GROUND: float = 0.5
 const FADE: float = 1.0
 ## The most at once: then the oldest goes. PROVISIONAL.
 const MOST: int = 24
@@ -115,7 +117,7 @@ func follow(a: Arena, flat: Flat3D, delta: float) -> void:
 			if b.stopped_by == "light" and debris != null and a.safe != null:
 				debris.stopped_by_light(b.pos, Config.SHOT_DRAW_LIFT_PX, a.safe.center)
 		_bolts = bolts
-	arrows = arrows.filter(func(s: Arrow) -> bool: return _clock - s.born < stays and (s.cell == NONE or _holds(s.cell)))
+	arrows = arrows.filter(func(s: Arrow) -> bool: return _clock - s.born < stay_of(s) and (s.cell == NONE or _holds(s.cell)))
 	visible = not arrows.is_empty()
 	if not visible:
 		return
@@ -185,6 +187,10 @@ func _strikes(s: Arrow, at: Vector2) -> bool:
 	return false
 
 
+static func stay_of(s: Arrow) -> float:
+	return stays * (GROUND if s.cell == NONE else 1.0)
+
+
 func _holds(c: Vector2i) -> bool:
 	if not _data.in_bounds(c):
 		return false
@@ -224,7 +230,7 @@ func _lay() -> void:
 		var turn: Basis = Basis(Vector3.BACK, -angle) if s.foes else Basis.IDENTITY
 		var where: Vector3 = _ground.at(at, high * up) + Vector3(-back.x, back.y * up, 0.0) * Ground3D.PX
 		s.place = Transform3D(Basis.from_scale(Vector3(1.0, up, 1.0)) * turn, where)
-		s.look = Color(ENEMY if s.foes else float(column), clampf((stays - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE if inside > IN_GROUND else MINE_DOWN, inside)
+		s.look = Color(ENEMY if s.foes else float(column), clampf((stay_of(s) - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE if inside > IN_GROUND else MINE_DOWN, inside)
 		multimesh.set_instance_transform(i, s.place)
 		multimesh.set_instance_custom_data(i, s.look)
 	multimesh.visible_instance_count = arrows.size()
