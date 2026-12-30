@@ -420,7 +420,9 @@ func _check_bare(main: Main) -> void:
 		for i: int in first.size():
 			inv.slots[9 + i] = gear(first[i])
 			main.chest_store(9 + i)
+		main.hud._note_texts.clear()
 		main.chest_suit()
+		check_eq(main.hud._note_texts.has(NamesKo.SUIT_DONE), how == "he took all of it", "%s: with nothing on before, nothing is said to lie there (%s)" % [how, main.hud._note_texts])
 		check(Suit.worn(inv, "paladin", 0).id == &"sword_t1" and inv.armor.id == &"armor_t1" and inv.piece(Gear.PART_HAT).id == &"hat_t1", "%s: all on" % how)
 		for i: int in panel.chest.slots.size():
 			panel.chest.slots[i] = null
@@ -645,7 +647,7 @@ func _check_asked(main: Main) -> void:
 	check_eq(main.net.local_ops[0].slot, 0b111, "asked for with it")
 	main.net.local_ops.clear()
 	main._await_suit()
-	check(_said(main, Suit.WHY_NOTHING) and not main.hud._note_texts.has(NamesKo.SUIT_DONE_LEFT), "refused is refused (%s)" % main.hud._note_texts)
+	check(_said(main, Suit.WHY_NOTHING) and not main.hud._note_texts.has(NamesKo.SUIT_DONE_LEFT) and not main.hud._note_texts.has(NamesKo.SUIT_DONE), "refused is refused (%s)" % main.hud._note_texts)
 	main.net.role = NetSession.Role.OFFLINE
 	panel.suit.forget(Gear.PART_HAT + 1)
 	inv.put_on(Gear.PART_HAT, hat)
