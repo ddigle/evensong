@@ -1675,7 +1675,7 @@ func _check_worn_panel(main: Main) -> void:
 	for wide: bool in [false, true]:
 		if wide:
 			var rebound: GameSettings = GameSettings.new()
-			for row: Array in [[&"skill_1", KEY_PAGEUP], [&"skill_2", KEY_PAGEDOWN], [&"skill_3", KEY_CAPSLOCK], [&"skill_signature", KEY_PAGEUP]]:
+			for row: Array in [[&"skill_1", KEY_SHIFT], [&"skill_2", KEY_SPACE], [&"skill_3", KEY_ENTER], [&"skill_signature", KEY_SHIFT]]:
 				var action: StringName = row[0]
 				var code: Key = row[1]
 				var key_ev: InputEventKey = InputEventKey.new()
