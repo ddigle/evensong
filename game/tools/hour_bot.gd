@@ -12,10 +12,11 @@ extends "res://tools/fight_bot.gd"
 ## and the rest never felled him, or open: neither): others take its places, so the difference is that between the pack and them. Not an hour's: a full deed's count (its second is the number), and the
 ## herbalist's throws and poisoned, which end with the bottles brought (--poison; a fall fills the healing ones only): count those by the bottle.
 ## --hears: what he does while a pack growls within hearing and is not after him yet (its leader as it walks, every 4 s: SfxEars; the screen says so only the
-## first time): leaves = he goes where it does not see, farther from it, and fights only who comes; drinks = a potion at HEARD_DRINKS rather than at 50. Without
+## first time): leaves = he goes round it to a place it does not see, AWAY_PX farther from it than he is, stays there till it is quiet or
+## comes near, and fights only who comes at him; drinks = a potion at HEARD_DRINKS rather than at 50. Without
 ## it he goes on as if he heard nothing. ~ in met= is how long before a pack saw him he
 ## first and last heard it (seconds; ~-: he did not), hear= how many packs he heard, the seconds he kept away from one and the bottles he drank at more than 50.
-## He leaves only once nobody is before him, so hear= says how much of it there was.
+## Whoever is after him he fights first.
 ## --no-roof: the first dungeon without its loose roof (roof= how often it fell, on how many foes, on him). He keeps from under it and never lures anybody there.
 
 const PLACES: Dictionary[String, int] = {"dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "night": Config.MAP_SURFACE}
@@ -45,7 +46,8 @@ var _beaten: int = 0
 const HEARD_TICKS: int = 8 * 60
 const LOOKS_AGAIN: int = 2 * 60
 const HEARD_DRINKS: int = 75
-const AWAY_PX: float = 12.0 * Config.TILE
+const AWAY_PX: float = 10.0 * Config.TILE
+const NEAR_PX: float = 12.0 * Config.TILE
 var _heard: Dictionary[int, Vector2i] = {}  # by the pack's number: the ticks of its first growl he heard and of the last
 var _early: int = 0
 var _hp_was: int = 0
@@ -231,13 +233,18 @@ func _hear(a: Arena, bot: PlayerBot, packs: Array[int]) -> void:
 	if not minds_it:
 		bot.stay = Vector2.INF
 		bot.seeks_from = 0
+		bot.hides = false
 		return
 	bot.seeks_from = 1 << 30
-	if bot.stay == Vector2.INF or _ticks % LOOKS_AGAIN == 0:
-		var far: float = maxf(lead.pos.distance_to(_player.sim_position), AWAY_PX)
-		var way: PackedVector2Array = Movement.way_to(_player.data, _player.sim_position, func(feet: Vector2) -> bool:
-			return feet.distance_to(lead.pos) >= far and not Combat.line_clear(_player.data, Combat.body_point(lead.pos), Combat.body_point(feet)), 3000)
-		bot.stay = way[-1] if not way.is_empty() else _player.sim_position
+	bot.hides = true
+	var hidden: Callable = func(feet: Vector2) -> bool: return not Combat.line_clear(_player.data, Combat.body_point(lead.pos), Combat.body_point(feet))
+	if bot.stay != Vector2.INF and (_ticks % LOOKS_AGAIN != 0 or bot.stay.distance_to(lead.pos) > NEAR_PX and hidden.call(bot.stay)):
+		return
+	var from: float = lead.pos.distance_to(_player.sim_position)
+	var far: float = minf(from + AWAY_PX, Sfx.REACH_PX / Config.ROAM_CARRY)
+	var way: PackedVector2Array = Movement.way_to(_player.data, _player.sim_position, func(feet: Vector2) -> bool: return feet.distance_to(lead.pos) >= far and hidden.call(feet), 4000,
+		func(feet: Vector2) -> bool: return feet.distance_to(lead.pos) > minf(from - Config.TILE, NEAR_PX))
+	bot.stay = way[-1] if not way.is_empty() else _player.sim_position
 
 
 ## Pack `n` is through with him so: the first time he falls amid it counts, be its leader dead or not.

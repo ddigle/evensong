@@ -92,6 +92,9 @@ func _chase(hand: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 		bot.react = react
 		bot.minds = minds
 		bot.cares = minds
+		bot.closes = closes
+		bot.leads = leads
+		bot.taunts = "ready" if taunts else "never"
 		bots.append(bot)
 	if not why.is_empty():
 		_wrong("%s seed %d: %s" % [gear, world_seed, why])

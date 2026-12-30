@@ -1,6 +1,6 @@
 extends RefCounted
 ## What a day costs in gear, for a bot that lives whole days (days_bot.gd): step(main) once a tick, close(main) when it is over. A line as each new day dawns:
-##   EVENSONG_PURSE day=<the day that ends> ticks=<of it> fight=<ticks with an enemy up and about near him: Breath.in_fight> felled=<n> wear=<item>:<points by use>,...
+##   EVENSONG_PURSE day=<the day that ends> ticks=<of it> fight=<ticks with an enemy up and about near him, or the leader up> felled=<n> wear=<item>:<points by use>,...
 ##       fall=<item>:<points the falls cost>,... mends=<item>:<repairs>,... broke=<item>:<n>,... held=<item>:<n of what the merchant would buy, gear left out>,... money=<silver he has>
 ## What came in is in the game's own lines: EVENSONG_SHOP sell, EVENSONG_VILLAGE request, EVENSONG_ITEMS pickup (silver picked up may be his own bag's).
 
@@ -25,7 +25,7 @@ func step(main: Main) -> void:
 	_day = main.world_progress().day
 	_ticks += 1
 	var a: Arena = main.arena_here()
-	_fight += int(a != null and p.vitals.alive() and Breath.in_fight(a, p))
+	_fight += int(a != null and p.vitals.alive() and (Breath.in_fight(a, p) or a.boss != null and a.boss.fighting()))
 	var fell: bool = _alive and not p.vitals.alive()
 	_alive = p.vitals.alive()
 	_felled += int(fell)
@@ -34,7 +34,9 @@ func step(main: Main) -> void:
 		now[s] = s.durability
 		var d: int = _was.get(s, s.durability) - s.durability
 		if d > 0:
-			_add(_wear if _alive else _fall, s.id, d)
+			var by_fall: int = mini(d, Gear.death_wear_points(s.id)) if fell else 0  # the blow that felled him wore it too
+			_add(_fall, s.id, by_fall)
+			_add(_wear, s.id, d - by_fall)
 			if s.durability <= 0:
 				_add(_broke, s.id, 1)
 		elif d < 0:
