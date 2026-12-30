@@ -211,8 +211,10 @@ func show_sim(b: BossSim) -> void:
 	rig.position = Feel.jitter(_hitstop)
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	position = b.pos.round()
-	var row: int = RigData.sheet_row(b.facing)
-	var mirror: float = -1.0 if RigData.is_mirrored(b.facing) else 1.0
+	# Asleep the leader has his back to us, at his prayers like those of the chapel: he turns round as he wakes.
+	var facing: int = RigData.Dir.NORTH if b.state == BossSim.State.SLEEP and b.id == BossSim.LEADER else b.facing
+	var row: int = RigData.sheet_row(facing)
+	var mirror: float = -1.0 if RigData.is_mirrored(facing) else 1.0
 	rig.scale = Vector2(mirror, 1.0)
 	_show_picture(b, row, mirror)
 	var alive: bool = b.alive()
