@@ -6,6 +6,7 @@ const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const TICK: float = 1.0 / 60.0
 const FEW: StringName = &"few_wounds"
 const ASIDE: StringName = &"stepped_aside"
+const TOMB: StringName = &"unburied"
 
 var _dir: String = ""
 
@@ -20,6 +21,7 @@ func run() -> Array[String]:
 	await _check_named()
 	await _check_played()
 	await _check_saint()
+	await _check_tomb()
 	SaveWorldTest._remove_dir(_dir)
 	return failures
 
@@ -31,6 +33,11 @@ func _check_table() -> void:
 		check_eq(all[i].vow.is_empty(), i < first, "row %d (%s): the vows' come after every other, whose index a CRAFT sends" % [i, all[i].id])
 	for id: StringName in Config.VOWS:
 		var r: Crafting.Recipe = Crafting.recipe(id)
+		if Vow.boss_of(id) == Config.TOMB_ROOT:
+			check(r.vow == id and r.tomb and r.call.is_empty() and r.station == Crafting.RELIC, "%s: the tomb's" % id)
+			check_eq([r.inputs.size(), r.inputs[0].items(), r.inputs[0].count], [1, Element.CRYSTALS, Config.TOMB_CRYSTALS], "%s: at the tomb's own price" % id)
+			check(not Crafting.pinnable(r, "paladin") and not Crafting.makes_many(r) and NamesKo.VOWS.has(id) and NamesKo.VOW_ASKS.has(id), "%s: its words" % id)
+			continue
 		var plain: Crafting.Recipe = Crafting.recipe(Vow.boss_of(id))
 		check(r != null and r.vow == id and r.call == plain.id and r.station == plain.station, "%s: calls its boss" % id)
 		check_eq([r.inputs.size(), r.inputs[0].item, r.inputs[0].count], [1, plain.inputs[0].item, plain.inputs[0].count], "%s: at the plain call's price" % id)
@@ -79,12 +86,14 @@ func _check_words() -> void:
 				check(not text.is_empty() and not text.contains("{") and not text.contains(" 0"), "%s: %s" % [id, text])
 			for why: String in NamesKo.VOW_WHY:
 				check(not NamesKo.vow_broken(id, why, r, 1, class_id).contains("{"), "%s broken: %s" % [id, NamesKo.vow_broken(id, why, r, 1, class_id)])
-			check(UiText.width(NamesKo.VOW_TAKEN.format({"asks": NamesKo.vow_asks(id, class_id)})) <= 480 - 12, "%s: said on one line" % id)
+			var taken: String = NamesKo.VOW_TAKEN_TOMB if Vow.boss_of(id) == Config.TOMB_ROOT else NamesKo.VOW_TAKEN
+			check(UiText.width(taken.format({"asks": NamesKo.vow_asks(id, class_id)})) <= Hud.note_room(Vector2i(480, 270)), "%s: said on one line" % id)
 			for said: String in [line, NamesKo.VOW_TAKEN, NamesKo.VOW_KEPT, NamesKo.VOW_BROKEN, NamesKo.recipe_does(Crafting.recipe(id), class_id)] as Array[String]:
 				for at: int in said.length():
 					check(UiText.FONT.has_char(said.unicode_at(at)), "a sign the font has: %s" % said[at])
 			var card: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(id), class_id, Inventory.new(), null)
 			check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others" % id)
+		check(not NamesKo.VOWS[id].ends_with("은"), "%s 은 검: not the same sound twice" % NamesKo.VOWS[id])
 	check_eq(NamesKo.item_of_deed(&"sword_t2", 0, FEW, "paladin"), NamesKo.VOWS[FEW] + " " + NamesKo.item(&"sword_t2", 0), "the silver sword by its deed")
 	check_eq(NamesKo.item_of_deed(&"sword_t2", 0, &"of_later", "paladin"), NamesKo.item(&"sword_t2", 0), "one this build has no word for: the sword's own name")
 
@@ -103,6 +112,13 @@ func _check_file() -> void:
 	var v: Vow = back.character.vow
 	check_eq([v.names, v.taken, v.world, v.begun], [c.vow.names, ASIDE, "home", true], "as it was written, a later build's among them")
 	check(v.shown() == FEW and not back.character.kept.has("deeds"), "the last one this build knows is shown")
+	# The world it was taken in is deleted: a new one of its name is no place for it. What was done stays his.
+	check(CharacterSave.without_world(CharacterSave.encode(c), "other").is_empty(), "another world deleted: the file is as it was")
+	var less: CharacterSave.Result = CharacterSave.read(CharacterSave.without_world(CharacterSave.encode(c), "home"))
+	check(less.ok() and less.fitted.is_empty() and less.character.vow.taken.is_empty() and less.character.vow.names == c.vow.names, "its world deleted: the vow goes with it (%s)" % [less.fitted])
+	c.vow.names.clear()
+	check(not CharacterSave.without_world(CharacterSave.encode(c), "home").get_string_from_ascii().contains("deeds"), "with nothing done: no word of it is left")
+	c.vow.names = [&"of_later", FEW, &"of_later_too"] as Array[StringName]
 	var root: Dictionary = JSON.parse_string(CharacterSave.encode(c).get_string_from_ascii())
 	for row: Array in [[3, 0], [{"names": "few_wounds"}, 0], [{"names": [FEW, 4, "Few", FEW, ""]}, 1], [{"names": [FEW], "taken": 7}, 1],
 			[{"names": [FEW], "taken": {"vow": ASIDE}}, 1], [{"taken": {"vow": ASIDE, "world": "home", "begun": "yes"}}, 0], [{"taken": {"vow": "", "world": "home"}}, 0]]:
@@ -393,7 +409,7 @@ func _check_played() -> void:
 	main.close_crafting()
 	var role: NetSession.Role = main.net.role
 	main.net.role = NetSession.Role.CLIENT
-	check_eq(main._vows_open(), Config.VOWS.keys(), "in a session too")
+	check_eq(main._vows_open(), Config.VOWS.keys().filter(func(v: StringName) -> bool: return v != TOMB), "in a session too")
 	main.net.role = role
 	_call(main, Config.CALL_LEADER)
 	check(f.called and main.vow.taken.is_empty(), "called without one")
@@ -515,4 +531,239 @@ func _check_played() -> void:
 	f.hit(f.sim.hp, p.get_instance_id())
 	main._log_boss(main.arenas[Config.MAP_DUNGEON])
 	check(main.vow.names.is_empty() and main.vow.taken.is_empty(), "a blow too many in the tick he falls: broken")
+	_quit(main)
+
+
+## Before the tomb of the second dungeon, looking at it.
+func _at_tomb(main: Main) -> Tomb:
+	if main.current_map != Config.MAP_DUNGEON2:
+		main.travel(Config.MAP_DUNGEON2)
+	var t: Tomb = main.arenas[Config.MAP_DUNGEON2].tomb
+	main.player.teleport(Arena.spawn_feet(Vector2i(t.rect.position.x + 1, t.rect.end.y)))
+	main.player.aim_sector = Aim.SECTOR_OFFSETS.find(Vector2i(0, -1))
+	main._physics_process(TICK)
+	return t
+
+
+func _set_tomb(main: Main, to: int) -> void:
+	var w: GameWorld = main.worlds[Config.MAP_DUNGEON2]
+	w.apply_edits(Tomb.edits(Tomb.on(w.data), to))
+
+
+func _tomb_is(main: Main) -> int:
+	var d: WorldData = main.worlds[Config.MAP_DUNGEON2].data
+	return d.get_value(WorldData.Layer.PLACEABLE, Tomb.on(d).position)
+
+
+## The relic bench's row pressed on the surface, with just the crystals it takes; `at` = the empty tomb first.
+func _bury(main: Main) -> void:
+	_set_tomb(main, WorldData.PLACEABLE_TOMB_EMPTY)
+	if main.current_map != Config.MAP_SURFACE:
+		main.travel(Config.MAP_SURFACE)
+	main.player.inventory.add(&"crystal_ice", Config.TOMB_CRYSTALS)
+	main.open_crafting(_bench())
+	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(TOMB)))
+	main.close_crafting()
+	main.hud._note_texts.clear()
+
+
+## F twice at the shut tomb.
+func _open_tomb(main: Main) -> void:
+	_at_tomb(main)
+	main.pick_up()
+	for i: int in Tomb.SURE_FROM_TICKS + 1:
+		main._physics_process(TICK)
+	main.pick_up()
+	main._physics_process(TICK)
+	check_eq(_tomb_is(main), WorldData.PLACEABLE_TOMB_OPEN, "setup: the tomb is opened")
+
+
+## The root dies: the tomb's next look finds it empty.
+func _win_tomb(main: Main) -> void:
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	if a.tomb.root == null:
+		a.tomb.root = a.spawn_heretic(Arena.spawn_feet(a.tomb.floor.position), HereticSim.ROOT, true)
+	a.hit_heretic(a.tomb.root, 9999)
+	for i: int in 2:
+		main._physics_process(TICK)
+
+
+## The tomb's: the bench's row does what F does at the tomb, nothing counts till the tomb is opened, and what breaks it, keeps it and leaves it alone.
+func _check_tomb() -> void:
+	var main: Main = await _open()
+	main.ensure_combat(Config.MAP_DUNGEON2)
+	main.vow = Vow.new()
+	main.hud.vow = main.vow
+	var row: Crafting.Recipe = Crafting.recipe(TOMB)
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var panel: CraftingPanel = main.hud.crafting
+	var most: int = Vow.number(TOMB, "blows", "paladin")
+	main.world_progress().defeat_boss()
+	inv.clear()
+	inv.add(&"crystal_ice", 1)
+	inv.add(&"crystal_earth", 3)
+	for state: int in [WorldData.PLACEABLE_TOMB_SEALED, WorldData.PLACEABLE_TOMB_OPEN, WorldData.PLACEABLE_TOMB_EMPTY]:
+		_set_tomb(main, state)
+		main.open_crafting(_bench())
+		check_eq(panel.recipes.has(row), state == WorldData.PLACEABLE_TOMB_EMPTY, "tomb %d: a row only while it is empty" % state)
+		main.close_crafting()
+	check(NamesKo.recipe_label(row).contains("마른 뿌리") and NamesKo.recipe(row).contains("마른 뿌리") and NamesKo.TOMB_OFFER.contains("마른 뿌리"), "one word for it at both places")
+	check(NamesKo.recipe_does(row, "paladin").contains("무덤이 열릴 때부터") and not NamesKo.used_at(&"crystal_ice").contains(NamesKo.station(Crafting.RELIC)), "its card says from when; a crystal's says nothing of it")
+	main.open_crafting(_bench())
+	panel.selected = panel.recipes.find(row)
+	main.craft_row(panel.selected)
+	check(inv.count_of(&"crystal_earth") == 3 and main.vow.taken.is_empty() and main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_MISSING, "recipe"), "four crystals: refused")
+	inv.add(&"crystal_earth", 3)
+	var due: Dictionary[StringName, int] = Element.spare(inv, Config.TOMB_CRYSTALS)
+	check(panel.card(p).says(NamesKo.CRYSTALS_GO % NamesKo.crystals(due)), "the card says which go: %s" % str(panel.card(p).blocks))
+	check(panel.recipes.any(func(r: Crafting.Recipe) -> bool: return r.vow == FEW), "setup: the leader's vows are there")
+	main.hud._note_texts.clear()
+	main.craft_row(panel.selected)
+	check_eq([inv.count_of(&"crystal_fire"), inv.count_of(&"crystal_ice"), inv.count_of(&"crystal_earth")], [0, 1, 1], "gone: those the tomb itself takes (%s)" % str(due))
+	check_eq([_tomb_is(main), main.vow.taken, main.vow.world, main.vow.begun], [WorldData.PLACEABLE_TOMB_SEALED, TOMB, main.world_name, false], "shut again, with the vow")
+	check(_said(main, NamesKo.TOMB_RENEWED) and _said(main, "무덤이 열릴 때부터 셉니다"), "both said: %s" % str(main.hud._note_texts))
+	check(panel.recipes.has(row) and not panel.recipes.any(func(r: Crafting.Recipe) -> bool: return r.vow == FEW), "its row stays, another boss's vows go")
+	inv.add(&"crystal_ice", 9)
+	main.craft_row(panel.recipes.find(row))
+	check(inv.count_of(&"crystal_ice") == 10 and main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_ROOT_WAITS, "recipe"), "pressed again: nothing more goes")
+	main.close_crafting()
+	inv.clear()
+
+	# On his way: hit, on the surface and below, and a called leader falls to him meanwhile.
+	p.blows_taken += 5
+	main._physics_process(TICK)
+	check(main.vow.taken == TOMB and main.hud.tomb_line.is_empty(), "hit on the surface: it holds")
+	var leader: BossFight = main.arenas[Config.MAP_DUNGEON].boss
+	leader.sim.state = BossSim.State.DEAD
+	main.world_progress().pay_call(Config.CALL_LEADER, "paladin")
+	main.travel(Config.MAP_DUNGEON)
+	p.teleport(leader.sim.home + Vector2(0, 60))
+	_wake(main, leader)
+	leader.record.add(p.get_instance_id(), FightRecord.Did.BLOWS, 9)
+	main._physics_process(TICK)
+	leader.hit(leader.sim.hp, p.get_instance_id())
+	main._physics_process(TICK)
+	main._vow_unfought(Config.MAP_DUNGEON)
+	check(leader.defeated() and main.vow.taken == TOMB and not main.vow.begun and main.vow.names.is_empty(), "a boss's fight is not its fight")
+	main.hud.show_record(PackedStringArray())
+	var t: Tomb = _at_tomb(main)
+	p.blows_taken += 5
+	main._physics_process(TICK)
+	check_eq(main.hud.tomb_line, NamesKo.vow_now(TOMB, FightRecord.new(), 0, "paladin"), "in its room, still shut: it holds, none counted")
+	p.teleport(Vector2(t.floor.position * Config.TILE) - Vector2(0, 9 * Config.TILE))
+	main._physics_process(TICK)
+	check(main.hud.tomb_line.is_empty() and main.vow.taken == TOMB, "out again before it is opened: no line, and it holds")
+
+	# Opened: the line in the next step's place, and the blow too many.
+	_open_tomb(main)
+	check(main.vow.begun and main._tomb_fight != null, "it has begun")
+	main.hud.show_next_step("다음 할 일")
+	check(main.hud.tomb_line_shown() and not main.hud.next_step_shown() and main.hud.tomb_line_at().y == Hud.NEXT_STEP_TOP, "its line stands where the next step did")
+	var drawn: String = main.hud.boss_key()
+	p.blows_taken += most
+	main._physics_process(TICK)
+	check(main.vow.taken == TOMB and main.hud.tomb_line.contains("%d/%d" % [most, most]), "the last it allows: %s" % main.hud.tomb_line)
+	check(main.hud.boss_key() != drawn, "and the new number is drawn at once")
+	p.teleport(Vector2((t.floor.position + Vector2i(1, -1)) * Config.TILE) + Vector2(8, 12))
+	main._physics_process(TICK)
+	check_eq(main.vow.taken, TOMB, "in its doorway: still there")
+	p.blows_taken += 1
+	main._physics_process(TICK)
+	main.hud.show_next_step("다음 할 일")
+	check(main.vow.taken.is_empty() and main.hud.tomb_line.is_empty() and main.hud.next_step_shown() and _said(main, "%d번째로 맞았습니다" % (most + 1)), "one more: broken, and why: %s" % str(main.hud._note_texts))
+	check_eq(_tomb_is(main), WorldData.PLACEABLE_TOMB_OPEN, "the fight goes on")
+	_at_tomb(main)
+	_win_tomb(main)
+	check(_tomb_is(main) == WorldData.PLACEABLE_TOMB_EMPTY and main.vow.names.is_empty(), "won after that: no name")
+
+	# Left, fallen, and closed in the middle of it; opened while others were here, and won by them.
+	for how: String in ["left", "fell", "map", "closed", "opened", "won"]:
+		_bury(main)
+		check_eq([main.vow.taken, _tomb_is(main)], [TOMB, WorldData.PLACEABLE_TOMB_SEALED], "%s: setup" % how)
+		if how == "opened" or how == "won":
+			_set_tomb(main, WorldData.PLACEABLE_TOMB_OPEN if how == "opened" else WorldData.PLACEABLE_TOMB_EMPTY)
+			t = _at_tomb(main)
+		else:
+			_open_tomb(main)
+			check_eq([main.vow.taken, main.vow.begun], [TOMB, true], "%s: setup, begun" % how)
+		if how == "left":
+			p.teleport(Vector2(t.floor.position * Config.TILE) - Vector2(0, 9 * Config.TILE))
+			main._physics_process(TICK)
+		elif how == "fell":
+			var life: Vitals.Life = p.vitals.life
+			p.vitals.life = Vitals.Life.DOWN
+			main._watch_tomb_vow(WorldData.PLACEABLE_TOMB_OPEN)
+			p.vitals.life = life
+		elif how == "map":
+			main.travel(Config.MAP_SURFACE)
+			main._physics_process(TICK)
+		elif how == "closed":
+			main._join_save()
+			main.vow = Vow.new()
+			main._quit_saved = true  # closed by force: only what the fight's first tick wrote
+			_quit(main)
+			main = await _open()
+			main.ensure_combat(Config.MAP_DUNGEON2)
+			p = main.player
+			inv = p.inventory
+			check_eq([main.vow.taken, main.vow.begun, _tomb_is(main)], [TOMB, true, WorldData.PLACEABLE_TOMB_OPEN], "closed: opened again, it had begun")
+			main._physics_process(TICK)
+		check(main.vow.taken.is_empty() and main.vow.names.is_empty() and main._tomb_fight == null, "%s: over" % how)
+		var others: bool = how == "opened" or how == "won"
+		check(_said(main, NamesKo.VOW_LET_GO) == others and _said(main, NamesKo.VOW_WHY["fell" if how == "fell" else "left"]) != others, "%s: said why: %s" % [how, str(main.hud._note_texts)])
+
+	# Won by others, and no way down since: the bench knows it.
+	_bury(main)
+	_set_tomb(main, WorldData.PLACEABLE_TOMB_EMPTY)
+	main.open_crafting(_bench())
+	check(main.vow.taken.is_empty() and main._vows_open().has(TOMB) and _said(main, NamesKo.VOW_LET_GO), "the bench forgets it, says so, and may give it anew")
+	main.close_crafting()
+
+	# A leader's vow is not the tomb's.
+	main.world_progress().pay_call(Config.CALL_LEADER, "paladin")
+	main.vow.take(FEW, main.world_name)
+	main.open_crafting(_bench())
+	check(not main.hud.crafting.recipes.has(row), "one vow at a time")
+	main.close_crafting()
+	_set_tomb(main, WorldData.PLACEABLE_TOMB_SEALED)
+	_open_tomb(main)
+	p.blows_taken += 9
+	main._physics_process(TICK)
+	check(main.vow.taken == FEW and not main.vow.begun and main.hud.tomb_line.is_empty(), "nor counted at the tomb")
+	_win_tomb(main)
+	check(main.vow.taken == FEW and main.vow.names.is_empty(), "nor kept there")
+	main.vow.drop()
+
+	# A blow too many in the tick the root falls; then kept, with the last it allows in that tick.
+	for over: int in [1, 0]:
+		_bury(main)
+		_open_tomb(main)
+		p.blows_taken += most + over
+		_win_tomb(main)
+		check_eq([main.vow.taken, main.vow.names], [&"", ([] if over == 1 else [TOMB]) as Array[StringName]], "%d over in the last tick" % over)
+	check(_said(main, NamesKo.item_of_deed(&"sword_t2", 0, TOMB, "paladin")), "its name is said: %s" % str(main.hud._note_texts))
+	for i: int in 3:
+		main._physics_process(TICK)
+	main._join_save()
+	main.vow = Vow.new()
+	main._quit_saved = true
+	_quit(main)
+	main = await _open()
+	check_eq(main.vow.names, [TOMB] as Array[StringName], "and was written at once")
+	main.open_crafting(_bench())
+	check(main.world_progress().tomb_spent() and not main.hud.crafting.recipes.has(row), "done: no row more")
+	main.close_crafting()
+	# In a session its row is not there, whatever the tomb.
+	main.vow = Vow.new()
+	var role: NetSession.Role = main.net.role
+	main.net.role = NetSession.Role.HOST
+	main.open_crafting(_bench())
+	check(not main._vows_open().has(TOMB) and not main.world_progress().tomb_spent(), "in a session: none")
+	main.vow.take(TOMB, main.world_name)
+	check(main._vows_open().has(FEW) and not main._vows_open().has(TOMB), "nor while it is held: the bosses' are there, for nobody can keep it here")
+	main._take_vow(Crafting.recipe(FEW))
+	check(main.vow.taken == FEW and _said(main, NamesKo.VOW_LET_GO_TOMB), "one of them taken: the tomb's is let go, and he is told")
+	main.close_crafting()
+	main.net.role = role
 	_quit(main)

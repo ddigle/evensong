@@ -1800,13 +1800,15 @@ const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 ## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
 ## the time only keeps him from dashing about a leader he does not strike. The saint's: 60 fights a class, the thief too, by a bot that walks round his
 ## pools: the time is the fastest third's in silver; without a bottle, or in iron, the blows are what is hard (each half second in burning ground is
-## one): the number nearest one fight in three, 28 to 42 % of them.
+## one): the number nearest one fight in three, 28 to 42 % of them. The tomb's (its "boss" TOMB_ROOT, the fight from the tomb's opening on): the number
+## nearest one fight in three of 17 a class, in silver (24 to 41 %; the archer's 12, one more would be 53).
 const VOWS: Dictionary[StringName, Dictionary] = {
 	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
 	&"stepped_aside": {"boss": CALL_LEADER, "near": 5, "ticks": 90 * 60},
 	&"short_night": {"boss": CALL_SAINT, "ticks": 100 * 60},
 	&"dry_flask": {"boss": CALL_SAINT, "dry": 1, "blows": 2},
-	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3}}
+	&"remembers_iron": {"boss": CALL_SAINT, "iron": 1, "blows": 3},
+	&"unburied": {"boss": TOMB_ROOT, "blows": 2}}
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50
@@ -1816,7 +1818,8 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}},
 	&"short_night": {"cleric": {"ticks": 88 * 60}, "miner": {"ticks": 98 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 98 * 60}},
 	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
-	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}}}
+	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}},
+	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 3}}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -2060,6 +2063,8 @@ const TOMB_REWARD: Array = [[&"ore_silver", 4], [ANY_CRYSTAL, 1], [ANY_CRYSTAL, 
 ## PROVISIONAL (○ docs/design/gear-late.md, 빈 무덤): the crystals that bring an empty one back (Tomb.renew): two more than come out of it, the reward's and
 ## its elite root's.
 const TOMB_CRYSTALS: int = 5
+## The tomb's root, brought back at the relic bench with a vow on the fight for it (VOWS, Crafting.Recipe.tomb).
+const TOMB_ROOT: StringName = &"tomb_root"
 const TOMB_LIGHT_RADIUS_PX: int = 40
 const TOMB_LIGHT_ENERGY: float = 0.6
 ## PROVISIONAL (○ docs/design/foes.md, 다음 발굴): the saint's breath (Breath) in the second dungeon while it sleeps: the first BREATH_FIRST_TICKS after somebody
