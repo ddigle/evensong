@@ -13,6 +13,8 @@ const BURIED_NEAR: int = 4
 
 class Picks:
 	extends RefCounted
+	## The floor of the room the first dungeon's altar stands in, for those who keep it alone (ShrineWatch).
+	var altar: Rect2i = Rect2i()
 	var ambushes: Array[Rect2i] = []
 	## The first dungeon's room farthest from its boss (no area: none).
 	var chapel: Rect2i = Rect2i()
@@ -41,6 +43,11 @@ static func ambushes(world_seed: int, size: Vector2i, map: int) -> Array[Rect2i]
 ## The floor of dungeon `map`'s chapel (Chapel).
 static func chapel(world_seed: int, size: Vector2i, map: int) -> Rect2i:
 	return of(world_seed, size, map).chapel
+
+
+## The floor of the room dungeon `map`'s altar stands in.
+static func altar(world_seed: int, size: Vector2i, map: int) -> Rect2i:
+	return of(world_seed, size, map).altar
 
 
 static func chapel_door(world_seed: int, size: Vector2i, map: int) -> Vector2i:
@@ -101,6 +108,8 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 		rows.append([0 if is_deep else 1, 0 if dead_end else 1, posmod(hash([world_seed, map, i]), 1000) if dead_end else -way, i])
 	rows.sort()
 	var out: Picks = Picks.new()
+	if gen.shrine_room >= 0:
+		out.altar = BossRoom.walk_of(gen.rooms[gen.shrine_room])
 	if map == Config.MAP_DUNGEON and rows.size() > 1:
 		rows = rows.filter(func(row: Array) -> bool: return row[3] != far)
 		out.chapel = BossRoom.walk_of(gen.rooms[far])

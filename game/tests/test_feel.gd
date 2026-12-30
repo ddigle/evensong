@@ -574,6 +574,9 @@ func _check_struck() -> void:
 		check(none != null and none.side == Vector2i.ZERO and none.start == middle, "from no side: over the middle")
 	p.skills.ward_ticks = 0
 	p.skills.ward_pct = 0
+	cam.global_position = AT
+	cam.force_update_scroll()
+	_check_mail(p, hit)
 	Feel.guess = func(_feet: Vector2) -> Vector2: return Vector2.INF
 	var untold: Feel.Struck = hit.call(12, Vector2.INF)
 	check(untold != null and untold.side == Vector2i.ZERO, "a guest's machine that cannot tell: the same")
@@ -595,3 +598,110 @@ func _check_struck() -> void:
 	for n: Node in [p, cam]:
 		n.get_parent().remove_child(n)
 		n.free()
+
+
+## Feel.MAIL: what he wears is heard and seen to take its part of a blow, only while it does; and only on himself. `hit`: a blow of so much from there.
+func _check_mail(p: Player, hit: Callable) -> void:
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true
+	var bag: Inventory = p.inventory
+	p.gear_on = true
+	var struck: Callable = func(top: StringName, hat: StringName) -> void:
+		bag.armor = _whole(top)
+		bag.put_on(Gear.PART_HAT, _whole(hat))
+		sfx.played.clear()
+		sfx._last.clear()
+		hit.call(12, AT + Vector2(24, 0))
+	var middle: Vector2 = AT - Vector2(0, Feel.BODY_UP)
+	struck.call(&"", &"")
+	check(_mail_heard(sfx).is_empty() and _bits().is_empty(), "nothing on: the blow alone")
+	for row: Array in [[&"armor_t1", &"", &"mail_iron"], [&"armor_t1", &"hat_t2", &"mail_iron"], [&"", &"hat_t1", &"mail_iron"], [&"armor_rare", &"hat_t1", &"mail_hide"],
+			[&"armor_t2", &"hat_t1", &"mail_silver"], [&"armor_t2_fire", &"", &"mail_silver"], [&"", &"hat_t2", &"mail_silver"]] as Array[Array]:
+		var what: String = "%s and %s" % [row[0], row[1]]
+		struck.call(row[0], row[1])
+		check_eq(_mail_heard(sfx), [row[2]] as Array[StringName], what)
+		check_eq(_bits().size(), 2, "%s: two bits" % what)
+		for n: Node in _bits():
+			var s: Feel.Shard = n as Feel.Shard
+			check(s.modulate == Feel.MAIL_COLOURS[row[2]] and s.texture == Feel.STAR, "%s: in its colour" % what)
+	bag.armor = _whole(&"armor_t1")
+	bag.put_on(Gear.PART_HAT, null)
+	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2(1, 1), Vector2(-1, 1), Vector2.INF] as Array[Vector2]:
+		hit.call(12, AT + way * 24.0 if way != Vector2.INF else way)
+		var at: Array[Node] = _bits()
+		var numbers: Array[Node] = _feel.get_children().filter(func(n: Node) -> bool: return n is Feel.Number)
+		check(at.size() == 2 and not numbers.is_empty() and at.all(func(n: Node) -> bool: return n.get_index() < numbers[0].get_index()), "struck from %s: under the numbers" % way)
+		for n: Node in at:
+			var off: Vector2 = (n as Feel.Shard).start - middle
+			check(off.y < 0.0 and (n as Feel.Shard).way.y < 0.0 and (way == Vector2.INF or way.x == 0.0 or signf(off.x) == signf(way.x)), "struck from %s: up, and on that side (%s)" % [way, off])
+	sfx.played.clear()
+	hit.call(0, AT + Vector2(24, 0))
+	check(_mail_heard(sfx).is_empty() and _bits().is_empty(), "a blow that took nothing: nothing")
+	sfx._last.clear()
+	p.vitals.reset()
+	p._sync_view()
+	for ms: int in [1000, 1000, 1040, 1100, 1600]:
+		sfx.clock_ms = ms
+		p.vitals.invuln_ticks = 0
+		p.vitals.hurt_ticks = 0
+		p._sync_view()  # else it looks like a poison's tick
+		p.take_hit(5, true, false, Element.Hit.BLOW, AT + Vector2(24, 0))
+	check_eq(sfx.played.get(&"mail_iron", 0), 2, "four within a tenth of a second and one after: heard twice")
+	sfx.clock_ms = -1
+	var cam: PlayerCamera = PlayerCamera.live()
+	cam.target = null
+	struck.call(&"armor_t1", &"")
+	check(_mail_heard(sfx).is_empty() and _bits().is_empty(), "another's armour: nothing here")
+	cam.target = p
+	sfx.played.clear()
+	sfx._last.clear()
+	p.vitals.poison_ticks = 100
+	Feel.player_hp(p, p.vitals.hp + 2, true, false)
+	check(_mail_heard(sfx).is_empty(), "a poison's tick: nothing")
+	p.vitals.poison_ticks = 0
+	Arena.pulsing = true
+	Arena.ground_frame = Engine.get_physics_frames()
+	Feel.player_hp(p, p.vitals.hp + 2, false, false)
+	Arena.pulsing = false
+	Arena.ground_frame = -100
+	check(_mail_heard(sfx).is_empty(), "a pool's or a fire's pulse: nothing")
+	p.vitals.reset()
+	for id: StringName in Config.ARMOR_DEFENCE:
+		check(Feel.MAIL.has(id) and Feel.MAIL_COLOURS.has(Feel.MAIL[id]), "%s has its sound and its colour" % id)
+	bag.armor = _whole(&"armor_t2")
+	bag.armor.durability = 1
+	sfx.played.clear()
+	hit.call(12, AT + Vector2(24, 0))
+	check(bag.armor.broken() and _mail_heard(sfx).is_empty() and _bits().is_empty(), "the blow that breaks it, and with it broken: the blow alone")
+	bag.armor = _whole(&"armor_t1")
+	p.vitals.reset()
+	p.vitals.hp = 5
+	p._sync_view()
+	sfx.played.clear()
+	p.take_hit(60, true, false, Element.Hit.BLOW, AT + Vector2(24, 0))
+	check(p.vitals.life != Vitals.Life.ALIVE and _mail_heard(sfx).is_empty(), "the one that fells him: his fall alone")
+	p.vitals.reset()
+	p.gear_on = false
+	struck.call(&"armor_t1", &"")
+	check(_mail_heard(sfx).is_empty(), "where gear counts for nothing: nothing")
+	p.gear_on = true
+	bag.armor = null
+	bag.put_on(Gear.PART_HAT, null)
+	sfx.get_parent().remove_child(sfx)
+	sfx.free()
+
+
+func _mail_heard(sfx: Sfx) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for ev: StringName in sfx.played:
+		if ev in Feel.MAIL.values():
+			out.append(ev)
+	return out
+
+
+func _bits() -> Array[Node]:
+	return _feel.get_children().filter(func(n: Node) -> bool: return n is Feel.Shard)
+
+
+static func _whole(id: StringName) -> ItemStack:
+	return ItemStack.new(id, 1, 0, Gear.max_durability(id)) if not id.is_empty() else null

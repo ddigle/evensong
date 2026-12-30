@@ -1010,6 +1010,7 @@ func _bind(p: Player) -> void:
 		if character != null:
 			hud.chest.stays = character.stays.duplicate()
 			hud.chest.suit = character.suit.copy()
+			hud.chest.loadout = character.loadout.copy()
 			vow = character.vow.copy()
 		hud.vow = vow
 	marker.player = p
@@ -1376,7 +1377,11 @@ func pick_up() -> bool:
 	match does:
 		FKey.Does.TRAVEL:
 			var to: int = WorldItems.portal_destination(data, cell)
-			if not travel(to) and not _map_here(to) and hud != null:
+			var leaves: bool = current_map == Config.MAP_SURFACE
+			var went: bool = travel(to)
+			if went and leaves:
+				hud.chest.loadout.went_down(player.inventory)
+			if not went and not _map_here(to) and hud != null:
 				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the map (2-4b: dungeon 2's world is there, empty)
 			return true  # refused (and logged) for a map never received; F on a way is never a pick up
 		FKey.Does.SEALED:
@@ -2347,6 +2352,7 @@ func step_folk() -> void:
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		feast = false
 		_feast_wait = 0
+		_village_calls = &""
 		_step_table(false)
 		return  # hidden, or the host's hour is not here yet (_show_daylight)
 	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
@@ -2370,6 +2376,7 @@ func step_folk() -> void:
 				and day_clock.ticks < Config.DAY_TICKS
 			visit.deer_tomorrow = DeerHerd.side_of(world.data.world_seed, visit.today + 1) if visit.today >= 0 and DeerHerd.comes_on(visit.today + 1) else -1
 			visit.mind(world_progress())
+		_village_calls = visit.calls(world_progress(), folk.outside, day_clock.phase() == DayClock.Phase.DUSK) if visit != null and not _first_morning() else &""
 		for id: StringName in VillageTales.THINGS:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
 	if visit != null:
@@ -4349,6 +4356,11 @@ func put_test_room(options: CliOptions) -> void:
 			player.teleport(stand)
 			camera.follow()
 		return
+	if options.test_room == "roof" and a.roof != null:
+		ready_kit(player)
+		player.teleport(a.roof.stand_for_test(a))
+		camera.follow()
+		return
 	if map != Config.MAP_SURFACE and (a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty()):
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
@@ -5173,7 +5185,24 @@ func _update_next_step() -> void:
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
 	else:
-		hud.show_next_step(step[1], step[0], _errand_hint(errand) if errand != null else "")
+		hud.show_next_step(step[1], step[0], _row_under(errand) if errand != null else "")
+
+
+## What the village has for him today (VillagerTalk.Visit.calls; looked for with the feast): from a new world's second day on, the first has enough to say.
+var _village_calls: StringName = &""
+
+
+## The row under the line: what `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
+## mere advice (Errand.advises), till he has heard of it there (docs/design/life-first.md, ○): the line itself never leads to the village. By the dungeon's
+## way in the advice comes first again: what he goes down with is settled there.
+func _row_under(e: Errand) -> String:
+	var says: String = _errand_hint(e)
+	if not e.up or not e.advises() or _village_calls.is_empty() or e.way.is_empty() and not says.is_empty():
+		return says
+	var arena: Arena = arena_here()
+	if arena == null or Breath.in_fight(arena, player):
+		return says
+	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else NamesKo.HINT_ASKS.format({"who": NamesKo.villager(_village_calls)})
 
 
 ## Whether another player of this game is the miner, whoever sees him.
@@ -5570,6 +5599,10 @@ class Errand:
 		wants = id if Shop.offer_of(id) != null else &""
 		others = p_others
 
+	## The row has nothing to say, or what he can go without: the potions and the herbs for the leader.
+	func advises() -> bool:
+		return wants.is_empty() or wants == &"potion_healing"
+
 	func sold_out() -> bool:
 		return shop != null and not wants.is_empty() and shop.left_of(wants) <= 0
 
@@ -5803,6 +5836,7 @@ func _stations_gone() -> Array[StringName]:
 	_surface_known = above
 	if above:
 		hud.relic_bench = not now.has(Crafting.RELIC)  # in a session's dungeon: as it was up there
+		hud.anvil = not now.has(Crafting.ANVIL)
 	_standing = []
 	for value: int in Crafting.STATION_OF:
 		if maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):
@@ -6962,8 +6996,18 @@ func _pieces(item: StringName) -> int:
 	return Gear.all_of(player.inventory).filter(func(s: ItemStack) -> bool: return s != null and s.id == item).size()
 
 
-## Whether `r` makes the iron weapon of his class while it has no name yet: that there are names to be had is said then.
+## The day each iron weapon's names were last told of (_say_made).
+var _names_said: Dictionary[StringName, int] = {}
+
+
+func _today() -> int:
+	return world_progress().day if world_progress() != null else 0
+
+
+## Whether `r` makes the iron weapon of his class while it has no name yet: that there are names to be had is said then, once a day however many he makes.
 func _names_wait(r: Crafting.Recipe) -> bool:
+	if _names_said.get(r.output, -1) == _today():
+		return false
 	return Vow.is_iron(r.output, player.class_id()) and vow.goes_by(r.output, player.class_id()).is_empty() and not r.is_repair() and not r.enchants()
 
 
@@ -6972,6 +7016,7 @@ func _say_made(r: Crafting.Recipe, first: bool, at: Vector2) -> void:
 	if first:
 		_first_silver(r.output, at)
 	if _names_wait(r):
+		_names_said[r.output] = _today()
 		_look_for_next()
 		hud.note(NamesKo.FIRST_MADE.format({"asks": NamesKo.vow_asks(hud.next_deed, player.class_id())}), Config.NOTE_GOAL_MS)
 
@@ -7310,6 +7355,7 @@ func open_chest(rect: Rect2i) -> void:
 		return
 	hud.chest.class_id = player.class_id()
 	hud.chest.world = _vow_world()
+	hud.chest.fills = _fills_now
 	hud.chest.plain_wanted = _plain_wanted()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	if hud.chest.suit.is_at(hud.chest.world, current_map, rect.position):
@@ -7572,7 +7618,8 @@ func chest_stow() -> void:
 	var m: Storage.Stowed = Storage.stow_look(player.inventory, about, hud.chest.stays) if _in_session() \
 		else Storage.stow(player.inventory, about, hud.chest.stays)
 	if m.items.is_empty():
-		_say_not_stowed(m)
+		if _in_session() or not _chest_fill(m, about):
+			_say_not_stowed(m)
 		return
 	if _in_session():
 		var f: NetProtocol.InputFrame = request(NetProtocol.Op.STOW, 0, Storage.stow_mask(player.inventory, hud.chest.stays))
@@ -7586,6 +7633,44 @@ func chest_stow() -> void:
 		return
 	print("EVENSONG_CHEST stowed %s full=%s" % [m.items, m.full])
 	hud.note(NamesKo.stowed(m))
+	_stowed_ms = Time.get_ticks_msec()
+
+
+## PROVISIONAL: so long after it put something away the key takes nothing out (ms): who drums on it is not to get back what he did not ask for.
+const FILL_AFTER_MS: int = 600
+var _stowed_ms: int = -FILL_AFTER_MS
+
+
+## Whether the chest's key takes out what he is short of (Loadout) as things are: alone, with nothing in the bag for it to put away.
+func _fills_now() -> bool:
+	if not chest_open() or _in_session():
+		return false
+	var about: Array[WorldData.Chest] = Crafting.chests_about(current_world().data, hud.chest.rect)
+	return hud.chest.loadout.can_fill(player.inventory, about) and Storage.stow_look(player.inventory, about, hud.chest.stays).items.is_empty()
+
+
+## The chest's key, with nothing to put away (`m`: what stow found): takes out of the chests `about` what he is short of for the dungeon, or says why not.
+## False: this is not what he meant, who has materials on him that have no like there.
+func _chest_fill(m: Storage.Stowed, about: Array[WorldData.Chest]) -> bool:
+	var loadout: Loadout = hud.chest.loadout
+	if loadout.can_fill(player.inventory, about):
+		if Time.get_ticks_msec() - _stowed_ms >= FILL_AFTER_MS:
+			var done: Loadout.Filled = loadout.fill(player.inventory, about)
+			print("EVENSONG_CHEST filled %s short=%s full=%s" % [done.items, done.short, done.full])
+			hud.note(NamesKo.filled(done))
+			hud.chest.queue_redraw()
+		return true
+	if m.full or m.left or loadout.wanted().is_empty() or range(player.inventory.hotbar_size, player.inventory.size()).any(
+			func(i: int) -> bool: return Storage.stowable(player.inventory.stack_at(i))):
+		return false
+	var short: Dictionary[StringName, int] = loadout.short_of(player.inventory)
+	if short.is_empty():
+		_say_at_chest(Loadout.WHY_HAS)
+	elif about.any(func(c: WorldData.Chest) -> bool: return c.slots.any(func(s: ItemStack) -> bool: return s != null and short.has(s.id))):
+		_say_at_chest(Storage.WHY_FULL)
+	else:
+		hud.note(NamesKo.short_still(short))
+	return true
 
 
 ## The STOW asked of a session's host and not answered yet (null: none), what this machine thought it would do (Storage.stow_look), and how much of
@@ -9764,11 +9849,13 @@ func _character_part(why: String) -> SaveStore.Part:
 		character.pinned = hud.pinned.id if hud.pinned != null else &""
 		character.stays = hud.chest.stays.duplicate()  # the panel's likewise
 		character.suit = hud.chest.suit.copy()
+		character.loadout = hud.chest.loadout.copy()
 		character.vow = vow.copy()
 	elif before != null:
 		character.pinned = before.pinned
 		character.stays = before.stays.duplicate()
 		character.suit = before.suit.copy()
+		character.loadout = before.loadout.copy()
 		character.vow = before.vow.copy()
 	if before != null:
 		character.gifts = before.gifts.duplicate()

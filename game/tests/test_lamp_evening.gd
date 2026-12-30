@@ -328,8 +328,18 @@ func _check_main() -> void:
 		main._show_daylight()
 		main.step_lamps()
 		main._show_daylight()
-	hour.call(LampEvening.FROM - 600)
+	hour.call(9000)
 	main.visit.today = DAY
+	var row: Callable = func() -> String:
+		main._feast_wait = 0
+		main.step_folk()
+		return main._row_under(main._errand())
+	check_eq(row.call(), NamesKo.HINT_LAMPS, "the row under the line has it from the morning on, before any request")
+	main.visit._lamps_told = DAY
+	check_eq(row.call(), NamesKo.HINT_ASKS.format({"who": NamesKo.villager(&"farmer")}), "his request once he said it")
+	hour.call(LampEvening.FROM - 600)
+	check_eq(row.call(), NamesKo.HINT_LAMPS, "but at dusk again")
+	main.visit._lamps_told = -1
 	main._feast_wait = 0
 	main.step_folk()
 	check(main.visit.lamps_tonight, "by day the farmer has a word for it")

@@ -53,6 +53,9 @@ extends RefCounted
 ##   chest the player's other set lies in and what of it in which slot, "" where nothing was worn; written only while there is one. The chest is asked
 ##   whether it still has it: a build that only carried the key may have changed what lies there. What does not read is left out with a note, never a
 ##   refusal. Added like "stays")
+##   optional "loadout": [{"<item id>": [n, <hotbar slot, -1: none>], ...}, ...]  (Loadout: what of the things that are used up he had on him the last times
+##   he went down into a dungeon, the last one first; written only while there is one. What does not read is left out with a note, never a refusal; a name
+##   this build has no item for is kept. Added like "stays")
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
 ## A missing "grade" is the item's default, a missing "durability" full, a missing "selected" 0, fewer than 24 slots the rest empty.
 ## An unknown id in "seen" is skipped.
@@ -74,7 +77,7 @@ const KEY_TEMPERED: String = "tempered"
 const KEY_ELEMENT: String = "element"
 ## format-29: the keys of the file's object this build reads or writes. Any other is kept and written back (Sheet.kept).
 const KEYS: PackedStringArray = ["format", "version", "name", "class", "saved", "selected", "slots", "armor", "seen", "colors", "bag", "hp",
-	"place", "worn", "hide_hat", "pinned", "gifts", "stays", "deeds", "suit"]
+	"place", "worn", "hide_hat", "pinned", "gifts", "stays", "deeds", "suit", "loadout"]
 ## format-29: the most text (JSON on one line, ASCII) the kept keys may be together. PROVISIONAL (docs/design/format.md: a record per
 ## boss and a mark per bag slot are a few hundred bytes; the file's own most is about 10 KB of Config.CHARACTER_FILE_MAX_BYTES).
 const KEPT_MAX_BYTES: int = 8192
@@ -121,6 +124,8 @@ class Sheet:
 	var stays: Array[StringName] = []
 	## The set of gear he last put into a chest (the screen's too, ChestPanel.suit).
 	var suit: Suit = Suit.new()
+	## What he takes along into a dungeon (the screen's too, ChestPanel.loadout).
+	var loadout: Loadout = Loadout.new()
 	## The deeds of his silver weapon, and the vow he is under (Main's).
 	var vow: Vow = Vow.new()
 	## format-29: the once-only gifts it has had, by name, as the file wrote them (give_hat).
@@ -286,6 +291,13 @@ static func encode(c: Sheet) -> PackedByteArray:
 		for place: int in c.suit.ids:
 			at[String(Suit.place_name(place))] = [String(c.suit.ids[place]), c.suit.slots[place]]
 		root["suit"] = {"world": c.suit.world, "map": c.suit.map, "x": c.suit.cell.x, "y": c.suit.cell.y, "at": at}
+	if not c.loadout.trips.is_empty():
+		root["loadout"] = c.loadout.trips.map(func(trip: Dictionary) -> Dictionary:
+			var out: Dictionary = {}
+			for id: StringName in trip:
+				var had: Vector2i = trip[id]
+				out[String(id)] = [had.x, had.y]
+			return out)
 	var deeds: Dictionary = {}
 	if not c.vow.names.is_empty():
 		deeds["names"] = c.vow.names.map(func(id: StringName) -> String: return String(id))
@@ -662,6 +674,7 @@ static func _read_v2(root: Dictionary, c: Sheet, fitted: PackedStringArray) -> S
 	c.stays = _read_stays(root.get("stays", []), fitted)
 	c.vow = _read_deeds(root.get("deeds", {}), fitted)
 	c.suit = _read_suit(root.get("suit", {}), fitted)
+	c.loadout = _read_loadout(root.get("loadout", []), fitted)
 	var gifts_v: Variant = root.get("gifts", [])
 	if typeof(gifts_v) != TYPE_ARRAY:
 		return "gifts is not a list"
@@ -724,6 +737,31 @@ static func _read_suit(v: Variant, fitted: PackedStringArray) -> Suit:
 			dropped += 1
 	if dropped > 0:
 		fitted.append("suit: %d places left out (no item's name and slot of a chest)" % dropped)
+	return out
+
+
+## "loadout" (see the top): what of it reads.
+static func _read_loadout(v: Variant, fitted: PackedStringArray) -> Loadout:
+	var out: Loadout = Loadout.new()
+	var list: Array = v if typeof(v) == TYPE_ARRAY else [v]
+	var dropped: int = 0
+	for trip_v: Variant in list:
+		var trip: Dictionary = trip_v if typeof(trip_v) == TYPE_DICTIONARY else {}
+		var fit: Dictionary[StringName, Vector2i] = {}
+		for name: Variant in trip:
+			var pair_v: Variant = trip[name]
+			var pair: Array = pair_v if typeof(pair_v) == TYPE_ARRAY else []
+			if gift_name(str(name)) and pair.size() == 2 and _whole(pair[0], 1, Loadout.MOST) and _whole(pair[1], Loadout.NO_SLOT, Config.HOTBAR_SLOTS - 1) \
+					and fit.size() < Loadout.ITEMS_MAX:
+				fit[StringName(str(name))] = Vector2i(_int(pair[0]), _int(pair[1]))
+			else:
+				dropped += 1
+		if fit.is_empty() or out.trips.size() >= Loadout.TRIPS:
+			dropped += 1
+		else:
+			out.trips.append(fit)
+	if dropped > 0:
+		fitted.append("loadout: %d entries left out (no item's name, number and slot, or past the last %d trips)" % [dropped, Loadout.TRIPS])
 	return out
 
 

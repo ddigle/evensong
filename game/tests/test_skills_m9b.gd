@@ -403,7 +403,7 @@ func _check_cooldowns() -> void:
 			fill(p)
 			var got: Array[String] = refusals(p)
 			press(p, slot, mouse)
-			check(_last(got) == "%d:%s" % [slot, Skills.WHY_COOLDOWN] and p.action_anim == -1, "%s: a tick early: cooling down" % id)
+			check(got.is_empty() and p.action_anim == -1, "%s: a tick early: it waits for that tick" % id)
 			press(p, slot, mouse)
 			check_eq(p.action_skill, id, "%s: ready again exactly its cooldown after it landed" % id)
 
@@ -436,10 +436,10 @@ func _check_refusals() -> void:
 		check(got.size() == seen and p._buffer_skill > 0, "2-1b: key %s mid-swing: held in the input buffer, not refused yet" % Skills.SLOT_KEYS[slot])
 		p.clear_input_buffer()
 		ticks(p, 60)
-		p.skills.start_cooldown(slot, 5)
+		p.skills.start_cooldown(slot, 50)
 		press(p, slot, mouse)
 		check(_last(got) == "%d:%s" % [slot, Skills.WHY_COOLDOWN], "key %s cooling down" % Skills.SLOT_KEYS[slot])
-		ticks(p, 5)
+		ticks(p, 50)
 	check(p.skills.resource == 100 and p.skills.cooldowns == PackedInt32Array([0, 0, 0, 0]), "nothing spent by the refusals")
 	p.take_hit(Config.PLAYER_HP_MAX)
 	for slot2: int in [Skills.Slot.WEAPON, Skills.Slot.SIGNATURE]:

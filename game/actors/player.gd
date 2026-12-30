@@ -119,6 +119,8 @@ signal gear_refused(what: String, why: String)
 ## M9a: a skill key of slot `slot` (Skills.Slot) was refused (`why`: Skills.WHY_* or a throw's Potions.WHY_*; nothing spent) /
 ## started skill `id`'s action.
 signal skill_refused(slot: int, id: StringName, why: String)
+## Space was pressed and the stamina for a dash does not come back in time for it (the HUD says so: his eyes are not on the bar).
+signal dash_refused
 signal skill_started(slot: int, id: StringName)
 ## M10a: a use, a drink, a throw or a dash pressed while praying (nothing starts; `what` for the log).
 signal prayer_refused(what: String)
@@ -680,6 +682,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		var hold: int = maxi(Config.INPUT_BUFFER_TICKS, 1)  # 1 = goes through at once (no buffer)
 		if dash and (not reels or vitals.hurt_ticks <= Config.REEL_DASH_TICKS):
 			_buffer_dash = hold
+			if _breath_in() > maxi(hold, vitals.hurt_ticks + 1):
+				dash_refused.emit()
 		dash = not (reels and _buffer_dash == 1) and _buffer_fires(_buffer_dash, _dash_ready() and not reels)
 		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 1 if reels and _buffer_dash > 0 else 0)
 		if use_pressed:
@@ -694,20 +698,24 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		elif _buffer_skill_key == BUFFER_KEY_1 and _buffer_skill_slot != inventory.selected \
 				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
 			_buffer_skill = 0  # nor was that throw for this potion
-		var skill_waits: bool = _buffer_skill == 1 and _skill_waits()
+		var skill_waits: bool = _skill_waits()
 		if dash and _buffer_skill == 1:
 			_buffer_skill = 0  # he gets away instead
 			skill_waits = false
 		var skill_fires: bool = not skill_waits and _buffer_fires(_buffer_skill, act_ready and not dash)
 		skill = skill_fires and _buffer_skill_key == BUFFER_KEY_1
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
-		_buffer_skill = 0 if skill_fires else 1 if skill_waits else maxi(_buffer_skill - 1, 0)
+		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 1 if skill_waits else 0)
 		# The dash wins a tick (PlayerSim), a skill key too: the click waits it out (a key refused starts nothing, so the click goes next).
 		var drink_waits: bool = _buffer_use == 1 and _drink_waits()
 		if dash and _buffer_use == 1:
 			_buffer_use = 0
 			drink_waits = false
-		use_pressed = not drink_waits and _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires)
+		# Nor does one start in the last ticks of the cooldown a key waits for: the skill would wait for the whole of it too.
+		var makes_way: bool = skill_waits and act_ready
+		aiming = aiming or use_held  # (he keeps facing the mouse)
+		use_held = use_held and not makes_way
+		use_pressed = not drink_waits and _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires and not makes_way)
 		_buffer_use = 0 if use_pressed else 1 if drink_waits else maxi(_buffer_use - 1, 0)
 	f.dash = dash
 	# F still held from before going down (a revive, the altar's lift) is no give-up: that takes a new press.
@@ -1057,6 +1065,9 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	if events == 0:
 		return 0
 	blows_taken += 1
+	_dealt = amount
+	if events & PlayerSim.DOWNED:
+		felled_by = &""
 	ward_saved += saved
 	if armored and gear_on:
 		Gear.wear_armor(inventory)
@@ -1224,12 +1235,24 @@ func clear_input_buffer() -> void:
 
 
 ## Whether nothing but the action playing (or a blow he reels from) keeps the skill key in the buffer from starting: then it waits till that is over,
-## however long, for with the attack held down a key came out in one of four presses only (12 ticks of a sword's 48). What is refused for another
-## reason says so in time.
+## however long, for with the attack held down a key came out in one of four presses only (12 ticks of a sword's 48). So it does for the last ticks of
+## its cooldown (ready_soon). What is refused for another reason says so in time.
 func _skill_waits() -> bool:
 	var slot: int = _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
-	return skills_on and _buffer_skill > 0 and (mid_action() or vitals.staggered()) and action_skill_slot != slot and Skills.not_ready(self, slot).is_empty() \
-		and Skills.refusal(self, slot) in ["", Skills.WHY_BUSY]
+	return skills_on and _buffer_skill > 0 and (_busy_left() > 0 or skills.cooldown(slot) > 0) and action_skill_slot != slot and ready_soon(slot) \
+		and Skills.refusal(self, slot) in ["", Skills.WHY_BUSY, Skills.WHY_COOLDOWN]
+
+
+## The ticks till the action playing, or the blow he reels from, lets him begin another.
+func _busy_left() -> int:
+	if vitals.staggered():
+		return vitals.hurt_ticks
+	return ceili(float(action_ticks(action_anim) - action_tick) / pace()) - 1 if mid_action() else 0
+
+
+## Whether skill slot `slot` can be paid for and its cooldown is over by the time he could begin it, or less than Config.INPUT_BUFFER_TICKS later.
+func ready_soon(slot: int) -> bool:
+	return skills.cooldown(slot) < _busy_left() + maxi(Config.INPUT_BUFFER_TICKS, 1) and (slot != Skills.Slot.SIGNATURE or Skills.can_spend_signature(self))
 
 
 ## The same of a click with something to drink in hand. A weapon's does not wait: who clicks for each blow would strike once more after his last.
@@ -1239,7 +1262,7 @@ func _drink_waits() -> bool:
 		and Potions.drink_refusal(held.id, held.grade, vitals, meal).is_empty()
 
 
-## The skill slot whose key was pressed and goes as soon as the action playing is over (-1: none), for the HUD.
+## The skill slot whose key was pressed and goes as soon as it can (_skill_waits; -1: none), for the HUD.
 func waiting_skill() -> int:
 	if not _skill_waits():
 		return -1
@@ -1254,6 +1277,12 @@ func dash_cost() -> int:
 func _dash_ready() -> bool:
 	return not vitals.dashing() and not Thief.bound(self) and vitals.dash_cooldown <= 1 and vitals.stamina >= dash_cost() and (not mid_action()
 		or Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK)
+
+
+## The ticks till he has the stamina for a dash (0: he has it).
+func _breath_in() -> int:
+	var short: int = dash_cost() - vitals.stamina
+	return vitals.stamina_wait + short * Config.STAMINA_REGEN_TICKS - vitals.regen_tick if short > 0 else 0
 
 
 ## Whether the dash pressed now (`dash`) or waiting in the buffer starts in this tick's frame (SkillAim asks before make_frame).
@@ -1281,11 +1310,52 @@ func show_head_name(name_text: String, near: bool, ink: Color = UiText.INK) -> v
 	head_name.show_name(name_text, near, ink)
 
 
+## What put him down last (struck_by, NamesKo.FELLED_BY; &"": not known, as on a guest's machine).
+var felled_by: StringName = &""
+## PROVISIONAL (docs/design/combat.md): what took the most in so many ticks before he fell is what put him down, not the last scratch.
+const FELLED_TICKS: int = 3 * 60
+var _blows: Array[Blow] = []  # of the last FELLED_TICKS, the oldest first
+var _dealt: int = 0  # by the last take_hit that landed
+var _clock: int = 0
+
+
+class Blow:
+	extends RefCounted
+	var what: StringName
+	var amount: int
+	var at: int
+
+	func _init(p_what: StringName, p_amount: int, p_at: int) -> void:
+		what = p_what
+		amount = p_amount
+		at = p_at
+
+
+## Whoever struck him says with `what` (NamesKo.FELLED_BY), once take_hit is back with `ev`.
+func struck_by(what: StringName, ev: int) -> void:
+	if ev & PlayerSim.HURT == 0:
+		return
+	while not _blows.is_empty() and _clock - _blows[0].at > FELLED_TICKS:
+		_blows.pop_front()
+	_blows.append(Blow.new(what, _dealt, _clock))
+	if ev & PlayerSim.DOWNED == 0:
+		return
+	var of: Dictionary[StringName, int] = {}
+	for b: Blow in _blows:
+		of[b.what] = of.get(b.what, 0) + b.amount
+	felled_by = what
+	for k: StringName in of:
+		if of[k] > of[felled_by]:
+			felled_by = k
+	_blows.clear()
+
+
 ## Start of a simulation tick (every physics tick, before anything steps this player; code that
 ## drives a player outside the tree calls it itself). Whatever moves the player during the tick is
 ## drawn from here.
 func begin_tick() -> void:
 	tick_from = sim_position
+	_clock += 1
 
 
 ## One simulation tick with an 8-way input (-1/0/1 per axis) and nothing else (the M1 frame: no

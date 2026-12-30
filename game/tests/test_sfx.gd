@@ -970,6 +970,14 @@ func _check_main() -> void:
 	s.clock_ms += 1000
 	p.potion_refused.emit("drink", "no")
 	check_eq(count(&"refuse"), 2, "a refused potion too")
+	for i: int in 6:
+		s.clock_ms += 1000
+		p.dash_refused.emit()
+	check_eq(count(&"refuse"), 3, "Space hammered without the stamina: one knock while the line stands")
+	main.hud._breathless_until = 0
+	s.clock_ms += 1000
+	p.dash_refused.emit()
+	check_eq(count(&"refuse"), 4, "and one more once it is gone")
 	# another map; awake at the altar after a death (the view is still far from there)
 	forget()
 	scene._map = Config.MAP_DUNGEON

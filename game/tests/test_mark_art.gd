@@ -128,6 +128,14 @@ func _check_friend_bars() -> void:
 		check_eq(CombatView.friend_fill(30), ceili(0.3 * CombatView.FRIEND_BAR_SIZE.x), "filled as far as its HP")
 		check(bar.material != null, "unshaded, read at night")
 		check(CombatView.friend_bar_y() - 1 >= EffectMarks.FABLE_BOTTOM, "under the effect marks' row")
+		check_eq([CombatView.friend_beat(30, 0), CombatView.friend_beat(30, LowHp.BEAT_MS - 1), CombatView.friend_beat(1, LowHp.BEAT_MS), CombatView.friend_beat(31, 0)],
+			[CombatView.FRIEND_BEATS, 1, CombatView.FRIEND_BEATS, 0], "its edge beats from LowHp.AT down, never quite out; not above")
+		var beats: int = bar.get_meta(&"beat", 0)
+		check(beats > 0, "so does this one's")
+		hurt.vitals.hp = 60
+		view.sync(players)
+		beats = bar.get_meta(&"beat", 0)
+		check_eq(beats, 0, "no more with 60")
 	hurt.vitals.hp = Config.PLAYER_HP_MAX
 	view.sync(players)
 	check(hurt.get_node_or_null(^"FriendBar") == null, "gone once healed to full")
