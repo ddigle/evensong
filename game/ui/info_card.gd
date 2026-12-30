@@ -534,8 +534,10 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var held: Array = Vow.holding(r.vow, who) if not r.vow.is_empty() and who != null and why.is_empty() else []
 	if not held.is_empty():
 		c.line(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(held)}), BAD)
+	if r.moves() and why.is_empty():
+		c.line(NamesKo.move_costs(r))
 	if why.is_empty():
-		c.line(NamesKo.hint("repair" if r.is_repair() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "bury" if r.tomb else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
+		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "bury" if r.tomb else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:

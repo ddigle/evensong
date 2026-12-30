@@ -65,6 +65,16 @@ func _check_whose() -> void:
 	for i: int in 3:
 		PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT, Config.SHAKE_OWN_KILL)
 	check_eq(cam.trauma, Config.SHAKE_OWN_KILL, "three in one swing as much as one killed, no more")
+	for share: float in [0.5, 0.0] as Array[float]:  # GameSettings.shake
+		PlayerCamera.shake_share = share
+		cam.trauma = 0.0
+		cam.raised = 0.0
+		PlayerCamera.raise_trauma(0.4)
+		check_eq(cam.felt(), 0.4 * share, "%.1f of the shake a hit from afar has" % share)
+		for i: int in 5:
+			PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT, Config.SHAKE_OWN_KILL)
+		check_eq(cam.felt(), Config.SHAKE_OWN_KILL * share, "and of what many have in all")
+	PlayerCamera.shake_share = 1.0
 	_check_weights()
 	var most: int = Config.POISON_DAMAGE[-1]
 	var under: float = Config.BOSS["exposed_damage_pct"]
