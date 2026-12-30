@@ -1467,7 +1467,6 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if frame.blow:
 		_strike(m, frame, r)
 		return
-	var mended: ItemStack = Gear.most_worn(p.inventory, r.repair) if r.is_repair() else null
 	# M12c: the world's progress (the altar upgrade raises its tier: the relic held, below the slice's maximum, all or nothing).
 	var chests: Array[WorldData.Chest] = Crafting.chests_near(p.data, at)
 	var before: Array[Array] = []
@@ -1487,7 +1486,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		var key: Vector2i = p.data.chests.find_key(chests[i])
 		for e: EditLog.WorldEdit in Storage.slot_edits(key, was, chests[i]):
 			apply_world_edit(e, m.map_id)
-	m.hot = mended  # another thing made: the metal of the last repair is left, as alone
+	m.hot = o.piece if Hammer.heats(r) else null  # another thing made: the last one's metal is left, as alone
 	m.hot_recipe = r
 	m.hot_at = s.tick
 	m.count_done("craft")
@@ -1583,8 +1582,8 @@ func _lamp(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	s.log_event("lamp", "slot=%d lamp=%d lit=%d/%d day=%d" % [m.slot, frame.slot, s.lamps.lit(), s.lamps.total, world_progress().day])
 
 
-## The one more blow on repair `r` (Hammer), which its sender's machine judged a hit: the piece does not wear for its next Config.HAMMER_KEEPS uses,
-## if `m` did that repair last, the ticks since then allow it and it still has the piece. One blow a repair; it never makes, spends or mends.
+## The one more blow on what `r` mended or made (Hammer), which its sender's machine judged a hit: the piece does not wear for its next Config.HAMMER_KEEPS uses,
+## if `m` did that last, the ticks since then allow it and it still has the piece. One blow each; it never makes, spends or mends.
 func _strike(m: NetMember, frame: NetProtocol.InputFrame, r: Crafting.Recipe) -> void:
 	var piece: ItemStack = m.hot
 	var since: int = s.tick - m.hot_at

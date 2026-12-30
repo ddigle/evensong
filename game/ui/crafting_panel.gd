@@ -254,6 +254,10 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	if r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
 		c.line(NamesKo.hammer_then(), UiText.DIM)
+	elif Hammer.heats(r) and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
+		c.line(NamesKo.HAMMER_AFTER_MADE, UiText.DIM)
+		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
+			c.blocks.pop_back()  # what it is comes first: the metal says it when it is made
 	if r.day and deeds.next_name() > 0:
 		c.line(NamesKo.day_count(deeds), UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:

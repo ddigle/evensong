@@ -1141,7 +1141,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 		return
 	var h: Hammer = hud.crafting.hammer
 	if f.op == NetProtocol.Op.CRAFT and not f.blow and h != null and h.recipe == Crafting.recipe_at(f.recipe):
-		h.ticks = 0  # the repair went out only now: the host counts from this frame
+		h.ticks = 0  # it went out only now: the host counts from this frame
 	if f.op == NetProtocol.Op.CHANNEL and _downed_beside(player):
 		return  # as _on_purify_refused
 	var a: RequestHint.Around = RequestHint.Around.new()
@@ -6886,7 +6886,6 @@ func craft_row(i: int) -> void:
 		_strike(hud.crafting.hammer)
 		return
 	hud.crafting.hammer = null  # another row pressed
-	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	if _in_session() and not r.vow.is_empty() and world_progress() != null and world_progress().vow_held == r.vow:
 		say_refused(Crafting.WHY_VOW_HELD, "recipe")  # his own to know: the host hears of the call alone
@@ -6900,15 +6899,16 @@ func craft_row(i: int) -> void:
 		net.queue_op(craft_request(Crafting.index_of(r.id if r.vow.is_empty() else r.call)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		var goes: bool = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests).is_empty()
-		if piece != null and goes:
+		if goes and Hammer.heats(r):  # one made is not in the bag yet: as it will be
+			var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else ItemStack.new(r.output, 1, r.out_grade)
 			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
 		if goes:
 			_say_move(r)
 			_await_made(r, first)
 		return
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
-	if o.ok() and piece != null:
-		hud.crafting.hammer = Hammer.new(r, piece)
+	if o.ok() and Hammer.heats(r):
+		hud.crafting.hammer = Hammer.new(r, o.piece)
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
 	elif o.ok() and not r.call.is_empty():

@@ -451,6 +451,7 @@ func _check_main() -> void:
 		var ask: NetProtocol.InputFrame = Main.craft_request(Crafting.index_of(r.id))
 		main._recount_chests()
 		panel.selected = panel.recipes.find(r)
+		panel.hammer = null  # the last one made has cooled
 		check_eq(RequestHint.refused(main.player, ask, RequestHint.Around.new())[0], Crafting.WHY_MISSING, "the chest empty: told at once it is missing")
 		check(not panel.card(main.player).says(NamesKo.hint("craft")), "and the card does not say to press")
 		for k: int in full.size():
