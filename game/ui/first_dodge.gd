@@ -1,35 +1,35 @@
 class_name FirstDodge
 extends RefCounted
-## The first time a sign of the leader's lies under the player at this machine and he has got out of none yet, a word over his own head says how
-## (docs/design/combat.md: nothing told what the signs on the ground mean, and the dash's line, FirstKeys, goes with the first dash). Once a sitting.
+## The first time a sign of the leader's lies under the player at this machine, a word over his own head says how to get out of it
+## (docs/design/combat.md: nothing told what the signs on the ground mean, and the dash's line, FirstKeys, goes with the first dash). It goes when he
+## is out, and comes back with the next one under him till he has dashed out of one or has seen it for SHOWN_TICKS in all: who only walks on is out of a
+## third of the first signs (a ring is where he was) and has learned nothing by it.
 ## The screen's only: read from the fight as it is, which a session's guest has too; nothing is saved.
 
-## PROVISIONAL: how long it stays if he does not get out (ticks; a note's time): through the leader's next attack.
+## PROVISIONAL: how long it is shown in all, in one sitting (ticks; a note's time): who stands still sees it through the leader's next attack.
 const SHOWN_TICKS: int = 4 * 60
 
-## He got out of a sign's ground before it landed, or dashed while it lay under him: he knows.
+## He dashed while one lay under him.
 var knows: bool = false
-## Ticks it is still shown.
-var left: int = 0
-var _told: bool = false
+var shown: bool = false
+var _left: int = SHOWN_TICKS
 var _under: bool = false
 
 
 ## A tick of fight `f` (null: none here) with player `p`.
 func step(f: BossFight, p: Player) -> void:
-	left = maxi(left - 1, 0)
-	if knows or f == null or f.sim == null or f.saint() or not p.vitals.alive():
+	if f == null or f.sim == null or f.saint() or not p.vitals.alive():
 		_under = false
-		left = 0
+		shown = false
 		return
 	var under: bool = lies_under(f, p.sim_position)
-	if under and p.vitals.dashing() or _under and not under and warns(f):
+	if under and p.vitals.dashing():
 		knows = true
-		left = 0
-	elif under and not _told:
-		_told = true
-		left = SHOWN_TICKS
+	var walked_out: bool = _under and not under and warns(f)
 	_under = under
+	shown = not knows and _left > 0 and (under or shown and not walked_out)
+	if shown:
+		_left -= 1
 
 
 ## Whether an attack of `f` is still only drawn on the ground.

@@ -1,5 +1,5 @@
 extends "film.gd"
-## The word over the head of who has got out of nothing yet (FirstDodge), from the leader's first sign under him till it goes, and what he is told up again
+## The word over the head of who has dashed out of nothing yet (FirstDodge), from the leader's first sign under him on, and what he is told up again
 ## on the surface after a fall there. Pictures: OUT/word_<ticks since the sign began>.png (the blow lands at 36), word_out.png (he has stepped out of the
 ## next one), word_note.png.
 

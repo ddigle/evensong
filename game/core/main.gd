@@ -4320,7 +4320,7 @@ var _leader_until: int = -1
 var _leader_lack: StringName = &""
 var _leader_fell: bool = false
 var _leader_told: Dictionary[StringName, bool] = {}
-## What he lacks who had the potions and got out of nothing: before any armour (docs/design/balance.md: who never dodges loses with all of it).
+## What he lacks who had the potions and dashed out of no sign: before any armour (docs/design/balance.md: who never dodges loses with all of it).
 const LACK_DODGE: StringName = &"dodge"
 var first_dodge: FirstDodge = FirstDodge.new()
 
@@ -4330,7 +4330,7 @@ func _watch_leader() -> void:
 	var progress: WorldProgress = world_progress()
 	var f: BossFight = boss_fight() if current_map == Config.MAP_DUNGEON and progress != null and not progress.boss_defeated else null
 	first_dodge.step(f, player)
-	player.show_head_name(NamesKo.get_out() if first_dodge.left > 0 else "", first_dodge.left > 0, UiText.GOLD)
+	player.show_head_name(NamesKo.get_out() if first_dodge.shown else "", first_dodge.shown, UiText.GOLD)
 	if progress == null or progress.boss_defeated:
 		return
 	if player.vitals.alive():
