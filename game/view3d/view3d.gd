@@ -367,6 +367,7 @@ func _start() -> void:
 	add_child(walls)
 	walls.setup(world.builds, ground)
 	cards = Cards3D.new()
+	cards.data = _data
 	add_child(cards)
 	ghost = Ghost3D.new()
 	add_child(ghost)

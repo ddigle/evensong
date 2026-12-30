@@ -1815,6 +1815,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	check(changed.is_empty() and world.lighting.visible, "left: dungeon %d is flat as it was (%s)" % [map, ", ".join(changed)])
 	view.set_process(true)
 	await await_frames(2)
+	await _check_before_boss(main, view, map)  # last: it wakes
 
 
 ## R100: what lies on the first dungeon's floor and in its faces: a solid for each picture, on its tile; it follows a strike and a torch.
@@ -2329,6 +2330,41 @@ func _check_glints(main: Main, view: View3D) -> void:
 	view.glints.follow(1.0)
 	if Feel._live != null:
 		check(Feel._live.glow == Callable(view.glints, &"flash") and Feel._live.healed.is_valid(), "the sparks tell the 3D view")
+
+
+## Whoever stands behind a boss that is see-through for it is drawn before it, in the order they stand in, but not through a pillar.
+func _check_before_boss(main: Main, view: View3D, map: int) -> void:
+	var fight: BossFight = main.arenas[map].boss
+	var b: Vector2 = fight.sim.home
+	var d: WorldData = view.world.data
+	var a_px: float = Ground3D.PX / cos(MapCam.now.angle)
+	var near: float = Cards3D.before_boss(b - Vector2(0, 10), b, d) - 10.0 * a_px  # over the boss's own depth
+	var far: float = Cards3D.before_boss(b - Vector2(6, 40), b, d) - 40.0 * a_px
+	check(near > far and far > 0.0, "map %d: both before the boss, the nearer one before the other (%.3f, %.3f)" % [map, near, far])
+	check(Cards3D.before_boss(b - Vector2(0, Cards3D.SHEER_REACH.y), b, d) > Cards3D.SHEER_REACH.y * a_px, "as far as it hides anybody")
+	for off: Vector2 in [Vector2(0, 0), Vector2(0, 6), Vector2(60, -20), Vector2(0, -90)] as Array[Vector2]:
+		check_eq(Cards3D.before_boss(b + off, b, d), 0.0, "map %d: %s of it he is where he stands" % [map, off])
+	var pillar: Vector2i = Vector2i(((b - Vector2(0, 24)) / Config.TILE).floor())
+	d.blockers[pillar] = true
+	check_eq(Cards3D.before_boss(b - Vector2(0, 44), b, d), 0.0, "not through a pillar between")
+	d.blockers.erase(pillar)
+	# in the picture
+	var p: Player = main.player
+	var was: Vector2 = p.sim_position
+	p.teleport(b - Vector2(0, 24))
+	await await_frames(24)
+	var boss: Cards3D.Card = null
+	for c: Cards3D.Card in view.cards._alive:
+		if c.node is BossView:
+			boss = c
+	if check(boss != null, "map %d: the boss has its card" % map):
+		check(boss.there < 0.5 and _card_of(view, p).fore > 0.3 and boss.fore == 0.0, "map %d: behind it he is drawn before it, seen through (%.2f, %.2f)" % [map, boss.there, _card_of(view, p).fore])
+	p.teleport(b + Vector2(0, 40))
+	await await_frames(24)
+	if boss != null:
+		check(boss.there == 1.0 and _card_of(view, p).fore == 0.0, "map %d: south of it nothing is moved" % map)
+	p.teleport(was)
+	await await_frames(2)
 
 
 ## A boss's end is shown once, to those who saw it stand: not for one already dead when the map or its fight came.
