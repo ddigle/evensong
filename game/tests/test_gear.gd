@@ -1606,9 +1606,9 @@ func _check_wear_click(main: Main) -> void:
 	check(main.hud.card_now().says(from) and UiText.width(from) <= InfoCard.row_width(), "the empty armour slot tells of it on one line: %s" % from)
 	main.hud.hover_at(second)
 	check(main.hud.card_now().says(NamesKo.hint("wear")) and main.hud.card_now().says(NamesKo.hint("swap")), "armour in the bag tells of both clicks")
-	main.hud.chest.visible = true
+	main.hud.chest.open_for(WorldData.Chest.new(), Rect2i(), main.current_map, inv)
 	check(not main.hud.card_now().says(NamesKo.hint("wear")), "beside a chest it does not")
-	main.hud.chest.visible = false
+	main.hud.chest.close()
 	inv.armor = ItemStack.new(&"armor_t2", 1, 0, 0)
 	p.prayer_role = Prayer.Role.PRAYING
 	main.wear_slot(14)

@@ -639,6 +639,46 @@ static func _wider(a: String, b: String) -> String:
 	return b if UiText.width(b) > UiText.width(a) else a
 
 
+## The line that says what a press does is ivory while it would, dim while it would do nothing (InfoCard.keys).
+func _check_keys(hud: Hud, bag: Inventory) -> void:
+	var view: Vector2i = hud.view_size()
+	var wear: String = NamesKo.WEAR_FROM_BAG + " " + NamesKo.hint("wear")
+	check_eq(_ink(hud.card_now(), wear), UiText.DIM, "nothing in the bag to wear: dim")
+	var kept: Array[ItemStack] = bag.slots.duplicate()
+	bag.slots[bag.slots.size() - 1] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	check_eq(_ink(hud.card_now(), wear), UiText.INK, "an armour in it: ivory")
+	var chest: WorldData.Chest = WorldData.Chest.new()
+	hud.chest.open_for(chest, Rect2i(0, 0, 2, 1), 0, bag)
+	hud.hover_at(Vector2(Hud.slot_origin(1, bag.hotbar_size, view)) + Vector2(5, 5))
+	check_eq(_ink(hud.card_now(), NamesKo.hint("store")), UiText.INK, "room in the chest")
+	for i: int in chest.slots.size():
+		chest.slots[i] = ItemStack.new(&"sword", 1, ItemDB.Grade.NONE)
+	check_eq(_ink(hud.card_now(), NamesKo.hint("store")), UiText.DIM, "none left in it")
+	var at: Vector2 = Vector2.ZERO
+	while hud.chest.chest_slot_at(at) < 0 and at.y < view.y:
+		at = at + Vector2(8, 0) if at.x < view.x else Vector2(0, at.y + 8)
+	hud.hover_at(at)
+	check_eq(_ink(hud.card_now(), NamesKo.hint("take")), UiText.INK, "room in the bag")
+	for i: int in bag.slots.size():
+		bag.slots[i] = ItemStack.new(&"stone_a", ItemStack.new(&"stone_a", 1, ItemDB.Grade.NONE).max_count(), ItemDB.Grade.NONE)
+	check_eq(_ink(hud.card_now(), NamesKo.hint("take")), UiText.DIM, "none left in it")
+	hud.chest.close()
+	check_eq(_ink(InfoCard.of_sale(bag.slots[0], bag), NamesKo.hint("sell")), UiText.DIM, "no cell free for his silver: one stone is not sold")
+	bag.slots[1] = null
+	check_eq(_ink(InfoCard.of_sale(bag.slots[0], bag), NamesKo.hint("sell")), UiText.INK, "a free cell: sold")
+	for i: int in bag.slots.size():
+		bag.slots[i] = kept[i]
+
+
+## The colour card `c` says `text` in (clear: it does not say it).
+static func _ink(c: InfoCard.Content, text: String) -> Color:
+	for block: Array in c.blocks:
+		for seg: Array in block:
+			if seg[0] == text:
+				return seg[1]
+	return Color.TRANSPARENT
+
+
 ## Review (12-12), playtest2 dungeon1-4: a segment of a flowed row wider than a whole row on its own (a long ingredient) folds onto rows of its
 ## own, its last piece flowing on with the next segment; every row fits with its rim.
 func _check_card_fold() -> void:
@@ -787,6 +827,7 @@ func _check_hud() -> void:
 	p.inventory.slots[0] = potions
 	hud.hover_at(Vector2(Hud.armor_slot_origin(p.inventory.hotbar_size, view)) + Vector2(5, 5))
 	check_eq(hud.card_now().title, InfoCard.of_armor(null).title, "and of the empty armour slot")
+	_check_keys(hud, p.inventory)
 	# A refusal: one line, the card's last while a panel is open.
 	var full: String = NamesKo.refusal(WorldItems.WHY_FULL)
 	hud.refuse(full)
