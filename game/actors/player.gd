@@ -119,6 +119,8 @@ signal gear_refused(what: String, why: String)
 ## M9a: a skill key of slot `slot` (Skills.Slot) was refused (`why`: Skills.WHY_* or a throw's Potions.WHY_*; nothing spent) /
 ## started skill `id`'s action.
 signal skill_refused(slot: int, id: StringName, why: String)
+## Space was pressed and the stamina for a dash does not come back in time for it (the HUD says so: his eyes are not on the bar).
+signal dash_refused
 signal skill_started(slot: int, id: StringName)
 ## M10a: a use, a drink, a throw or a dash pressed while praying (nothing starts; `what` for the log).
 signal prayer_refused(what: String)
@@ -680,6 +682,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		var hold: int = maxi(Config.INPUT_BUFFER_TICKS, 1)  # 1 = goes through at once (no buffer)
 		if dash and (not reels or vitals.hurt_ticks <= Config.REEL_DASH_TICKS):
 			_buffer_dash = hold
+			if _breath_in() > maxi(hold, vitals.hurt_ticks + 1):
+				dash_refused.emit()
 		dash = not (reels and _buffer_dash == 1) and _buffer_fires(_buffer_dash, _dash_ready() and not reels)
 		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 1 if reels and _buffer_dash > 0 else 0)
 		if use_pressed:
@@ -1270,6 +1274,12 @@ func dash_cost() -> int:
 func _dash_ready() -> bool:
 	return not vitals.dashing() and not Thief.bound(self) and vitals.dash_cooldown <= 1 and vitals.stamina >= dash_cost() and (not mid_action()
 		or Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK)
+
+
+## The ticks till he has the stamina for a dash (0: he has it).
+func _breath_in() -> int:
+	var short: int = dash_cost() - vitals.stamina
+	return vitals.stamina_wait + short * Config.STAMINA_REGEN_TICKS - vitals.regen_tick if short > 0 else 0
 
 
 ## Whether the dash pressed now (`dash`) or waiting in the buffer starts in this tick's frame (SkillAim asks before make_frame).

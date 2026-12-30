@@ -1803,6 +1803,10 @@ static func skill(id: StringName) -> String:
 	return SKILLS.get(id, CHOICE_SKILLS.get(id, THIEF_SKILLS.get(id, String(id))))
 
 
+## PROVISIONAL (docs/design/combat.md): Space without the stamina for a dash, as skill_refusal says it of a class's meter.
+const DASH_REFUSED: String = "스태미나 부족"
+
+
 ## The HUD's words for a skill key of class `class_id` refused for `why` (never the English log string).
 static func skill_refusal(why: String, class_id: String) -> String:
 	if why == Skills.WHY_RESOURCE:
