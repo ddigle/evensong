@@ -127,6 +127,11 @@ func _check_room_names() -> void:
 	check(line.contains(NamesKo.CUT_MARK) and UiText.width(NamesKo.cut_to(long, NamesKo.ROOM_NAME_MAX_W)) <= NamesKo.ROOM_NAME_MAX_W,
 		"a long name is cut in the room list (%s)" % line)
 	check(NamesKo.room_line("안나", "herbalist", false) == "안나 · " + NamesKo.class_name_of("herbalist"), "a short one is whole")
+	for id: StringName in NamesKo.VOWS:
+		for class_id: String in Config.CLASSES:
+			var whole: String = NamesKo.room_line(long, class_id, true, id)
+			check(UiText.width(whole) <= NamesKo.ROOM_LINE_MAX_W and whole.contains(NamesKo.VOWS[id]) and whole.find(NamesKo.CUT_MARK) >= 4, "with a name of deeds: %s (%d)" % [whole, UiText.width(whole)])
+	check_eq(NamesKo.room_line("안나", "archer", false, &"few_wounds"), "안나 · 아처 · 온전한 활", "a short one is whole then too")
 
 
 func _check_herd_stride() -> void:
