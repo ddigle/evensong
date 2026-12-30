@@ -480,10 +480,31 @@ func show_next_step(words: String, key: String = "", hint: String = "") -> void:
 		_redraw_soon()
 
 
+## How the vow on the tomb's root stands (Main._watch_tomb_vow; NamesKo.vow_now; "" = none, or he is not in its room). No boss's bar is there to stand
+## under (vow_line): it has the next step's place, which waits meanwhile.
+var tomb_line: String = ""
+
+
+func tomb_line_shown() -> bool:
+	return not tomb_line.is_empty() and _top_middle_free()
+
+
+func tomb_line_at() -> Vector2i:
+	return next_step_at(UiText.width(tomb_line))
+
+
+func _draw_tomb_line() -> void:
+	if not tomb_line_shown():
+		return
+	var at: Vector2i = tomb_line_at()
+	canvas.draw_rect(Rect2(note_plate(at, tomb_line, true)), Color(FILL, REFUSED_PLATE))
+	UiText.draw(canvas, at, tomb_line, UiText.GOLD)
+
+
 ## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps, or a won fight's record (the top middle is theirs), nor
 ## while the local player is down or dead.
 func next_step_shown() -> bool:
-	return not next_step.is_empty() and _top_middle_free()
+	return not next_step.is_empty() and tomb_line.is_empty() and _top_middle_free()
 
 
 func _top_middle_free() -> bool:
@@ -972,6 +993,8 @@ func pin_line() -> PackedStringArray:
 ## The top-left of the kept recipe's line `w` px wide: the top middle, under the next step and the notes.
 func pin_at(w: int) -> Vector2i:
 	var y: int = NEXT_STEP_TOP
+	if tomb_line_shown():
+		y = tomb_line_at().y + UiText.LINE + 2
 	if next_step_shown():
 		y = next_step_at(_next_step_width()).y + next_step_rows() * (UiText.LINE + 1) + 1
 	var x: int = (view_size().x - w) / 2
@@ -1502,7 +1525,7 @@ func prayer_key() -> String:
 
 ## M12a: what the boss bar shows (redrawn when it changes).
 func boss_key() -> String:
-	return "%d/%d/%s/%s/%s/%s" % [boss_fill(boss_ratio), boss_phase, boss_exposed, boss_saint, boss_warded, vow_line]
+	return "%d/%d/%s/%s/%s/%s" % [boss_fill(boss_ratio), boss_phase, boss_exposed, boss_saint, boss_warded, vow_line + tomb_line]
 
 
 ## Under the bar: how the vow taken with the call stands (NamesKo.vow_now; "" = none, or broken).
@@ -1873,6 +1896,7 @@ func _draw_hud() -> void:
 	_draw_prayer_lamps()  # M10-fix
 	_draw_boss_bar()  # M12a
 	_draw_next_step()  # playtest: guide
+	_draw_tomb_line()
 	_draw_pin()
 	_draw_first_keys()
 	_draw_text()  # 2-1a

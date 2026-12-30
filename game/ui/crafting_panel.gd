@@ -136,6 +136,7 @@ func refresh() -> void:
 				now.append(r)
 				if not r.call.is_empty():
 					now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.call == r.call and vows.has(v.vow)))
+		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.tomb and vows.has(v.vow)))
 	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
 		# The element that was on the piece can be put on again now: its row goes to the end, not above the one just pressed.
 		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))

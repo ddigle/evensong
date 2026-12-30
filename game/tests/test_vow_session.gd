@@ -159,6 +159,9 @@ func _check_cards() -> void:
 	for class_id: String in Config.CLASS_WEAPONS.keys() + [Thief.ID]:
 		panel.class_id = class_id
 		for id: StringName in Config.VOWS:
+			if Vow.boss_of(id) == Config.TOMB_ROOT:
+				check(not panel.recipes.has(Crafting.recipe(id)), "%s: alone only" % id)
+				continue
 			check(UiText.width(NamesKo.vow_held(id, class_id)) <= 480 - 12, "%s, %s: on one line" % [id, class_id])
 			for i: int in 4:
 				_p.inventory.slots[9] = ItemStack.new(&"armor_t2", 1, 0) if i & 1 else null
