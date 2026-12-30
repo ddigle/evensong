@@ -79,7 +79,10 @@ func _go() -> void:
 		_main.travel(Config.MAP_DUNGEON2)
 		var stop: Vector2i = a.roamers.stops[0].get_center()
 		a.roamers.lead = a.spawn_heretic(Arena.spawn_feet(stop), HereticSim.HOUND, true)
-		a.roamers.others = [a.spawn_heretic(Arena.spawn_feet(stop + Vector2i(2, 0)), HereticSim.HOUND, false)] as Array[HereticSim]
+		a.roamers.others = [a.spawn_heretic(Arena.spawn_feet(stop + Vector2i(2, 0)), HereticSim.HOUND, false),
+			a.spawn_heretic(Arena.spawn_feet(stop + Vector2i(-2, 0)), HereticSim.HOUND, false)] as Array[HereticSim]
+		a.roamers.packs += 1
+		inv.slots[1] = null  # they see him at once: with silver on him it would be over
 		p.teleport(Arena.spawn_feet(stop + Vector2i(0, 4)))
 		_main.camera.follow()
 		await _shot("pack", 30)
