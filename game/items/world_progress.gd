@@ -62,10 +62,6 @@ var road: int = 0
 ## The fights a dead boss can be called back to, by its call (Config.CALL_LEADER, CALL_SAINT): offline Main's and a host's (keep_fight). Held
 ## weakly: the arenas own them.
 var fights: Dictionary[StringName, WeakRef] = {}
-## Where the second dungeon's tomb lies, and that map (keep_tomb: weakly, as the fights): what the relic bench asks of it. None in a session, whose
-## bench brings no root back.
-var tomb_at: Rect2i = Rect2i()
-var _tomb_ground: WeakRef = null
 ## A guest's, which has no fights: the bosses called back, as the host's last world message says (bit i: BOSS_LEADER, BOSS_SAINT; -1: no host).
 var heard_calls: int = -1
 ## Calls made and called bosses killed since the world was opened (Main saves the world when it moves).
@@ -289,24 +285,9 @@ func _killed(id: StringName) -> bool:
 	return boss2_defeated if id == Config.CALL_SAINT else boss_defeated
 
 
-## The vow of the day this machine's player has taken here (DayVow; &"" = none), for the row's word at the relic bench (Main._vows_open). His own, not
-## the world's: not saved, not sent.
-var day_held: StringName = &""
-
-
-## The tomb is the one on `d` (null: none to ask of).
-func keep_tomb(d: WorldData) -> void:
-	tomb_at = Tomb.on(d) if d != null else Rect2i()
-	_tomb_ground = weakref(d) if tomb_at.has_area() else null
-
-
-## Whether it lies there won and empty (Tomb.spent_at).
-func tomb_spent() -> bool:
-	var ground: Variant = _tomb_ground.get_ref() if _tomb_ground != null else null
-	if not ground is WorldData:
-		return false
-	var d: WorldData = ground
-	return Tomb.spent_at(d, tomb_at.position)
+## The vow this machine's player has taken here (Vow; &"" = none), for the word of its row at the relic bench (Main._vows_open). His own, not the world's:
+## not saved, not sent.
+var vow_held: StringName = &""
 
 
 func keep_fight(f: BossFight) -> void:

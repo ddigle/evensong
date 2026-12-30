@@ -533,6 +533,8 @@ func _check_milestone_fits() -> void:
 	lines.append(NamesKo.SEAL_HERE)
 	lines.append(NamesKo.CALL_EACH)
 	lines.append(NamesKo.PACK_ROAMS)
+	for turn: int in NamesKo.COMPASS.size():
+		lines.append(NamesKo.told(NetProtocol.Note.PACK_DEN, turn + 99 * NamesKo.COMPASS.size(), Config.MAP_DUNGEON2))
 	for n: int in range(2, 10):
 		lines.append(NamesKo.boss_grown(false, n, 1.0 + 0.8 * (n - 1)))
 		lines.append(NamesKo.boss_grown(true, n, 1.0 + 0.8 * (n - 1)))

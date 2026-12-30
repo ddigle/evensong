@@ -130,6 +130,17 @@ func _check_rings() -> void:
 		for r: int in _full(sheet, 0.5):
 			widest = maxi(widest, r)
 		check(absf(widest - wide) <= 2.0, "%s: %d px, the skill reaches %d" % [sheet, widest, int(wide)])
+	var mist: Image = SkillVfx.texture(&"mist").get_image()
+	var shown: Array[Color] = []
+	for y: int in mist.get_height():
+		for x: int in mist.get_width():
+			var c: Color = mist.get_pixel(x, y)
+			if c.a > 0.0 and not shown.has(c):
+				shown.append(c)
+	check(shown.size() == 2 and shown.all(func(c: Color) -> bool: return c.g > c.r and c.g > c.b), "the mist's ring is green, nothing red in it: %s" % [shown])
+	CliOptions.current().test_cast_look = 0
+	check(SkillVfx.texture(&"mist").resource_path == SkillVfx.path(&"mist"), "--test-cast-look=0: as it was drawn")
+	CliOptions.current().test_cast_look = -1
 
 
 ## The sickle's third blow borrows the sweep's strip, and shows of it what its swing strikes.

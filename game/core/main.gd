@@ -518,6 +518,7 @@ func _ready() -> void:
 		net.choice_filled.connect(_on_choice_filled)
 		net.told.connect(_on_told)
 		net.fight_won.connect(_on_fight_won)
+		net.tomb_won.connect(_on_tomb_won)
 		net.death_bag.connect(_on_death_bag)  # playtest night-6 (v21): where the local player's bag fell
 		_connect_shop_panel()
 		if loaded != null:
@@ -1463,6 +1464,8 @@ func _watch_tomb() -> void:
 	if player.data != _tomb_of:
 		_tomb_of = player.data
 		_tomb_offer = 0
+		_tomb_on = false
+		_tomb_place = null
 		_tomb_rect = Tomb.on(player.data) if player.data.map_id == Config.MAP_DUNGEON2 else Rect2i()
 		_tomb_was = WorldData.PLACEABLE_NONE
 	if not _tomb_rect.has_area():
@@ -3472,13 +3475,10 @@ func _vow_world() -> String:
 var _vow_stands: bool = false
 
 
-## The vow held on a boss of this world who is called no more is over (he fell in a session, or in a build that only carried the key); so is the tomb's.
+## The vow held on a boss of this world who is called no more is over (he fell in a session, or in a build that only carried the key). The tomb's waits for
+## its next opening.
 func _forget_stale_vow() -> void:
-	if Vow.boss_of(vow.taken).is_empty() or Vow.of_day(vow.taken) or vow.world != _vow_world():
-		return
-	if Vow.boss_of(vow.taken) == Config.TOMB_ROOT:
-		if world_progress() != null and world_progress().tomb_spent():
-			_let_go_of_tomb()
+	if Vow.boss_of(vow.taken) in [&"", Config.TOMB_ROOT] or Vow.of_day(vow.taken) or vow.world != _vow_world():
 		return
 	if net.role == NetSession.Role.CLIENT:
 		var heard: int = world_progress().heard_calls if world_progress() != null else -1
@@ -3502,14 +3502,18 @@ func turn_name() -> void:
 	print("EVENSONG_VOW named %s of %d" % [vow.goes_by(s.id, player.class_id()), vow.of_item(s.id, player.class_id()).size()])
 
 
-## The vows that may be taken with a call here: those not yet done. The tomb's: alone, while the tomb is empty, and its row stays after it was taken.
+## The vows that may be taken here: those not yet done. The tomb's goes with no call: from the second dungeon's opening on, where that has a tomb (a client
+## has not seen it yet), whatever became of it, never in place of a boss's, and its row stays after it was taken.
 func _vows_open() -> Array[StringName]:
 	var out: Array[StringName] = []
 	_forget_stale_vow()
 	var other: StringName = Vow.boss_of(vow.taken) if vow.world == _vow_world() else &""  # one vow at a time: another boss's waits for that fight
-	if _in_session() and other == Config.TOMB_ROOT or Vow.of_day(vow.taken):
-		other = &""  # nobody can keep it or let it go here: the bosses' may be taken over it; over the day's, always
-	var tomb: bool = not _in_session() and (other == Config.TOMB_ROOT or world_progress() != null and world_progress().tomb_spent())
+	if other == Config.TOMB_ROOT or Vow.of_day(vow.taken):
+		other = &""  # neither was paid for: another may be taken in its place
+	var unpaid: bool = vow.taken.is_empty() or Vow.boss_of(vow.taken) == Config.TOMB_ROOT or Vow.of_day(vow.taken)  # no boss's, whatever world that was paid in
+	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
+	var tomb: bool = unpaid and world_progress() != null and world_progress().altar_tier >= Config.ENTRANCE2_TIER \
+		and (net.role == NetSession.Role.CLIENT or below != null and below.data != null and Tomb.on(below.data).has_area())
 	for id: StringName in Config.VOWS:
 		var of: StringName = Vow.boss_of(id)
 		if not vow.names.has(id) and (other.is_empty() or of == other) and (of != Config.TOMB_ROOT or tomb):
@@ -3518,17 +3522,17 @@ func _vows_open() -> Array[StringName]:
 	if not today.is_empty():
 		out.append(today)
 	if world_progress() != null:
-		world_progress().day_held = vow.taken if vow.world == _vow_world() else &""
+		world_progress().vow_held = vow.taken if vow.world == _vow_world() else &""
 	return out
 
 
 ## The vow of the day to be taken here now (DayVow; &"" = none): once in Config.DAY_EVERY days in a world, alone, from the second dungeon's opening on, and never in place of a
-## boss's, whatever world that was paid in (nor for a guest who lost his host: he never had the second dungeon). The one he holds here counts as one he can keep: its row does not go from under it. Broken, it may be taken again.
+## boss's (the tomb's costs nothing: that gives way), whatever world that was paid in (nor for a guest who lost his host: he never had the second dungeon). The one he holds here counts as one he can keep: its row does not go from under it. Broken, it may be taken again.
 func _day_vow() -> StringName:
 	var p: WorldProgress = world_progress()
 	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
 	if _in_session() or p == null or below == null or below.data == null or p.altar_tier < Config.ENTRANCE2_TIER or vow.done_lately(_vow_world(), p.day) \
-			or not (vow.taken.is_empty() or Vow.of_day(vow.taken)):
+			or not (vow.taken.is_empty() or Vow.of_day(vow.taken) or Vow.boss_of(vow.taken) == Config.TOMB_ROOT):
 		return &""
 	var away: Suit = hud.chest.suit
 	var in_it: WorldData.Chest = worlds[away.map].data.chest_at(away.cell) \
@@ -3546,6 +3550,8 @@ func _take_day(r: Crafting.Recipe) -> void:
 	if r.vow != _day_vow():
 		hud.crafting.vows = _vows_open()
 		return
+	if Vow.boss_of(vow.taken) == Config.TOMB_ROOT and vow.world == _vow_world():
+		hud.note(NamesKo.VOW_LET_GO_TOMB)
 	vow.take(r.vow, _vow_world())
 	_vow_unsaved = true
 	_vow_told = 0
@@ -3557,7 +3563,8 @@ func _take_day(r: Crafting.Recipe) -> void:
 	hud.crafting.vows = _vows_open()
 
 
-## A boss was called back by `r`, with a vow or without: an older one on this boss here is over; one held from another world gives way only to a new one.
+## A boss was called back by `r`, with a vow or without: an older one on this boss here is over; one held from another world gives way only to a new one. Or
+## `r` is the tomb's, whose vow goes with no call and which no host is asked for.
 func _take_vow(r: Crafting.Recipe) -> void:
 	if vow.world == _vow_world() and Vow.boss_of(vow.taken) == r.call:
 		vow.drop()
@@ -3569,7 +3576,10 @@ func _take_vow(r: Crafting.Recipe) -> void:
 		hud.note(NamesKo.DAY_LET_GO)
 	vow.take(r.vow, _vow_world())
 	_vow_stands = true
+	_vow_unsaved = _vow_unsaved or r.tomb
 	print("EVENSONG_VOW taken %s" % r.vow)
+	if r.tomb and _tomb_spent():
+		hud.note(NamesKo.VOW_TOMB_COST.format({"n": Config.TOMB_CRYSTALS}), Config.NOTE_GOAL_MS)
 	if _in_session():
 		hud.note(NamesKo.VOW_SHARE, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
 	hud.note((NamesKo.VOW_TAKEN_TOMB if r.tomb else NamesKo.VOW_TAKEN).format({"asks": NamesKo.vow_asks(r.vow, player.class_id())}), Config.NOTE_GOAL_MS)
@@ -3577,6 +3587,15 @@ func _take_vow(r: Crafting.Recipe) -> void:
 		hud.crafting.vows = _vows_open()  # one at a time: the others' rows go
 	_vow_told = 0
 	_tell_vow()
+
+
+## Whether the second dungeon's tomb lies there won and empty, as far as this machine has that map (a client only while he is on it).
+func _tomb_spent() -> bool:
+	var below: GameWorld = worlds.get(Config.MAP_DUNGEON2)
+	if net.role == NetSession.Role.CLIENT or below == null or below.data == null:
+		return false
+	var at: Rect2i = Tomb.on(below.data)
+	return at.has_area() and Tomb.spent_at(below.data, at.position)
 
 
 ## The call asked of a session's host last, with its vow or without (craft_row; null: none waits). The host is asked for the plain call: the vow is this
@@ -3597,50 +3616,79 @@ func _call_paid(map: int) -> void:
 var _vow_here: bool = false
 
 
-## The fight at the tomb while his vow on it holds, from the tomb's opening on (null: none).
-var _tomb_fight: FightRecord = null
+## Whether the fight at the tomb counts for his vow on it: seen from the tomb's opening on, on this map since. The tomb with its room, for whether he is in it
+## (Tomb.has_in; null: not looked for on this map yet).
+var _tomb_on: bool = false
+var _tomb_place: Tomb = null
 
 
-## The vow on a tomb that was opened while others played here: gone, and said why.
-func _let_go_of_tomb() -> void:
-	vow.drop()
-	_vow_unsaved = true
-	hud.note(NamesKo.VOW_LET_GO, Config.NOTE_GOAL_MS)
+func _in_tomb_room() -> bool:
+	if not _tomb_rect.has_area():
+		return false
+	if _tomb_place == null:
+		_tomb_place = Tomb.new()
+		_tomb_place.setup(_tomb_rect, QuietRooms.tombs(player.data.world_seed, player.data.size, player.data.map_id))
+	return _tomb_place.has_in(player)
 
 
-## Each tick, after _watch_tomb (`was`: what the tomb was before it): the vow taken as the tomb's root was brought back (Crafting.Recipe.tomb). Wherever he
-## walks before he opens it nothing is counted; from then on the fight is his room's, its doorway too, until the root is dead. Offline alone.
+## Each tick, after _watch_tomb (`was`: what the tomb was before it): the vow on the tomb's root (Crafting.Recipe.tomb), alone and in a session. It waits for the
+## tomb to be opened, by whomever, while he is in its room; one opened without him is none of it. From then on the fight is his room's, its doorway too, until
+## the root is dead. What he did is in the tomb's own record (Tomb.record); a client has none: his line says what is asked, and the numbers come with the win.
 func _watch_tomb_vow(was: int) -> void:
 	hud.tomb_line = ""
-	if Vow.boss_of(vow.taken) != Config.TOMB_ROOT or _in_session() or vow.world != world_name:
-		_tomb_fight = null
+	if Vow.boss_of(vow.taken) != Config.TOMB_ROOT or vow.world != _vow_world():
+		_tomb_on = false
 		return
-	var here: bool = _tomb_rect.has_area() and arenas.has(current_map) and arenas[current_map].tomb != null \
-		and arenas[current_map].tomb.floor.grow(1).has_point(Aim.feet_cell(player.sim_position))
-	if _tomb_fight == null:
-		if not vow.begun and here and was == WorldData.PLACEABLE_TOMB_SEALED and _tomb_was == WorldData.PLACEABLE_TOMB_OPEN:
-			_tomb_fight = FightRecord.new()
-			vow.begun = true
-			_vow_unsaved = true
-		elif vow.begun:  # left in the middle of it
-			_vow_broken("left", null)
-			return
-		elif _tomb_was != WorldData.PLACEABLE_TOMB_SEALED and _tomb_was != WorldData.PLACEABLE_NONE:  # opened while others played here
-			_let_go_of_tomb()
-			return
-	var r: FightRecord = _tomb_fight if _tomb_fight != null else FightRecord.new()
-	if _tomb_fight != null:
-		r.step([player] as Array[Player])
-		var what: Array = _vow_held()
-		var why: String = _vow_broken_by(r, what)
-		if why.is_empty() and not here:
-			why = "left"
-		if not why.is_empty() or _tomb_was == WorldData.PLACEABLE_TOMB_EMPTY:
-			_tomb_fight = null
-			_vow_over(why, r, what, VOW_HEARD_AFTER[Config.TOMB_ROOT] if _tomb_was == WorldData.PLACEABLE_TOMB_EMPTY else 0.0)
-			return
-	if here:
-		hud.tomb_line = NamesKo.vow_now(vow.taken, r, player.get_instance_id(), player.class_id())
+	var inside: bool = _in_tomb_room()
+	if not vow.begun and inside and was == WorldData.PLACEABLE_TOMB_SEALED and _tomb_was == WorldData.PLACEABLE_TOMB_OPEN:
+		vow.begun = true
+		_vow_unsaved = true
+		_tomb_on = true
+	if not vow.begun:
+		if inside:
+			hud.tomb_line = NamesKo.vow_now(vow.taken, FightRecord.new(), player.get_instance_id(), player.class_id()) \
+				if _tomb_was == WorldData.PLACEABLE_TOMB_SEALED else NamesKo.VOW_TOMB_NEXT
+		return
+	if not _tomb_on:  # left in the middle of it
+		_vow_broken("left", null)
+		return
+	var there: Arena = arena_here() if net.role != NetSession.Role.CLIENT else null
+	var r: FightRecord = there.tomb.record if there != null and there.tomb != null else null
+	if _tomb_was == WorldData.PLACEABLE_TOMB_EMPTY:
+		if r != null:
+			_on_tomb_won(r)
+		return  # a client: till his host's word (_on_tomb_won, _tomb_unfought)
+	var what: Array = _vow_held()
+	var why: String = _vow_broken_by(r, what)
+	if why.is_empty() and not inside:
+		why = "left"
+	if not why.is_empty():
+		_tomb_on = false
+		_vow_broken(why, r, what)
+	else:
+		hud.tomb_line = NamesKo.vow_now(vow.taken, r, player.get_instance_id(), player.class_id()) if r != null \
+			else NamesKo.vow_held(vow.taken, player.class_id())
+
+
+## A client's: the root fell, and no numbers of his came with that word (they stand before it: SessionClient.on_shots): his host did not have him in the room.
+func _tomb_unfought() -> void:
+	if _tomb_on and Vow.boss_of(vow.taken) == Config.TOMB_ROOT:
+		_tomb_on = false
+		hud.tomb_line = ""
+		_vow_broken("absent", null)
+
+
+## The tomb's root fell with him in its room: `r`, whole now, says whether his vow on it was kept.
+func _on_tomb_won(r: FightRecord) -> void:
+	if not _tomb_on or player == null or hud == null or Vow.boss_of(vow.taken) != Config.TOMB_ROOT:
+		return
+	_tomb_on = false
+	var what: Array = _vow_held()
+	var why: String = _vow_broken_by(r, what)
+	if why.is_empty():
+		why = Vow.missed(vow.taken, r, player.get_instance_id(), player.class_id())
+	hud.tomb_line = ""
+	_vow_over(why, r, what, VOW_HEARD_AFTER[Config.TOMB_ROOT])
 
 
 ## Whether the fight of the day's vow is under way, how many of its kind had ended before it (DayVow.ends; -1: not on its map), and the number of the first
@@ -4759,6 +4807,10 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
+	if note == NetProtocol.Note.PACK_DEN:  # the way and how far, from him; its leader fell: it howls no more
+		hud.unsay(NamesKo.PACK_HOWLS)
+		var off: Vector2 = WayMap.middle_of(cell) - player.sim_position
+		n = Procession.compass(off) + NamesKo.COMPASS.size() * roundi(off.length() / Config.TILE)
 	if note in [NetProtocol.Note.HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE]:
 		hud.unsay(NamesKo.HAULER_RUNS)
 	var words: String = NamesKo.told(note, n, map, friend)
@@ -4770,6 +4822,8 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		_call_paid(map)
 	elif _in_session() and note == NetProtocol.Note.CALL_WON:
 		_vow_unfought(map)
+	elif net.role == NetSession.Role.CLIENT and note == NetProtocol.Note.TOMB_WON:
+		_tomb_unfought()
 	if note in [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED]:
 		Sfx.play(&"knife_ready", player.sim_position)
 	elif note == NetProtocol.Note.TOMB_OPENED and map == current_map:
@@ -6584,8 +6638,6 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.progress = world_progress()
 	hud.crafting.surface = _altar_ground()
 	hud.crafting.shared = _in_session()
-	if world_progress() != null:
-		world_progress().keep_tomb(worlds[Config.MAP_DUNGEON2].data if worlds.has(Config.MAP_DUNGEON2) and not _in_session() else null)
 	hud.crafting.chests = _craft_chests(at)
 	hud.crafting.vows = _vows_open()
 	hud.crafting.deeds = vow
@@ -6703,7 +6755,7 @@ func craft_row(i: int) -> void:
 	hud.crafting.hammer = null  # another row pressed
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
 	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
-	if _in_session():
+	if _in_session() and not r.tomb:
 		if not r.call.is_empty():
 			if _call_asked != null and _ticks_run - _call_asked_at <= Config.NET_SWAP_WAIT_TICKS:
 				return  # the last one's answer first: a second would be paid for and take its place, and neither vow be taken
@@ -6729,13 +6781,6 @@ func craft_row(i: int) -> void:
 			Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON)
 		_take_vow(r)
 	elif o.ok() and r.tomb:
-		print("EVENSONG_CRAFT tomb shut again by=%s" % r.id)
-		worlds[Config.MAP_DUNGEON2].apply_edits(o.edits)
-		if arenas.has(Config.MAP_DUNGEON2):
-			arenas[Config.MAP_DUNGEON2].count("tombs_renewed")
-		if current_map != Config.MAP_DUNGEON2:  # there he sees and hears it (_watch_tomb)
-			hud.note(NamesKo.TOMB_RENEWED, Config.NOTE_GOAL_MS)
-			Sfx.ui(&"tomb_open")
 		_take_vow(r)
 	elif o.ok() and r.day:
 		_take_day(r)
