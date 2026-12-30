@@ -180,12 +180,39 @@ func _check_told() -> void:
 
 func _check_cards() -> void:
 	var said: int = 0
-	for class_id: String in Config.CLASSES:
+	# Its stuff in the bag, plenty of it (the line wraps), out of the chest, and the same with the controller (the batch's sums).
+	for way: Array in [[false, 0, false], [false, 12, false], [true, 0, false], [true, 12, false], [false, 0, true], [true, 12, true]]:
+		var boxed: bool = way[0]
+		var spare: int = way[1]
+		var pad: bool = way[2]
+		said += _check_cards_of(boxed, spare, pad)
+	for r: Crafting.Recipe in Crafting.recipes():
+		check(UiText.width(InfoCard.pin_takes(r)) <= InfoCard.row_width(), "%s kept: one row" % r.id)
+	check(said > 50, "setup: said of the kept one %d times" % said)
+	check(NamesKo.chain(Crafting.recipe(&"ingot_iron"), 2, 3, 0) == "철광석 2→철 주괴 2 · 3개 남음" and NamesKo.chain(Crafting.recipe(&"planks"), 2, 0, 1).ends_with("0개 남음 (창고에서 1개)"),
+		"in words: %s" % NamesKo.chain(Crafting.recipe(&"planks"), 2, 0, 1))
+
+
+## How many of them said that they take what the kept one needs.
+func _check_cards_of(boxed: bool, spare: int, pad: bool) -> int:
+	var said: int = 0
+	var was: bool = Pad.on
+	Pad.on = pad
+	for class_id: String in ["paladin", "archer"] as Array[String]:
 		for r: Crafting.Recipe in Crafting.recipes():
 			for had: int in [0, 1]:
 				for pinned: StringName in [&"", &"armor_t1", &"armor_t2", &"storage_chest"] as Array[StringName]:
-					var inv: Inventory = bag_for(r, had, 0)
-					var steps: Array[Crafting.Recipe] = Crafting.steps(r, class_id, inv, WorldProgress.new())
+					var inv: Inventory = bag_for(r, had, spare)
+					var chests: Array[WorldData.Chest] = []
+					if boxed:
+						chests.append(WorldData.Chest.new())
+						for i: Crafting.Ingredient in r.inputs:
+							var from: Crafting.Recipe = Crafting.made_here(r, i)
+							for k: int in inv.size():
+								if from != null and inv.slots[k] != null and inv.slots[k].id == from.inputs[0].item:
+									Storage.put_in(chests[0].slots, inv.slots[k], inv.slots[k].count)
+									inv.slots[k] = null
+					var steps: Array[Crafting.Recipe] = Crafting.steps(r, class_id, inv, WorldProgress.new(), null, chests)
 					if steps.is_empty() or r.id == pinned:
 						continue
 					var panel: CraftingPanel = CraftingPanel.new()
@@ -193,24 +220,22 @@ func _check_cards() -> void:
 					panel.station.kind = r.station
 					panel.class_id = class_id
 					panel.inventory = inv
+					panel.chests = chests
 					panel.progress = WorldProgress.new()
 					panel.recipes = [r] as Array[Crafting.Recipe]
 					panel.pinned = Crafting.recipe(pinned) if not pinned.is_empty() else null
 					var card: InfoCard.Content = panel.card()
-					var what: String = "%s, %s, %d there, %s kept" % [class_id, r.id, had, pinned]
+					var what: String = "%s, %s, %d there, %s kept, chest %s, %d over, pad %s" % [class_id, r.id, had, pinned, boxed, spare, pad]
 					check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: no taller than a card (%d: %s)" % [what, InfoCard.height_of(card, InfoCard.rows_of(card).size()), card.blocks])
 					for by: Crafting.Recipe in steps:
 						var n: int = steps.count(by)
-						check(card.says(NamesKo.chain(by, n, inv.count_of(by.inputs[0].item) - n * by.inputs[0].count, 0)), "%s: what goes, for how much, and what is left (%s)" % [what, card.blocks])
-					var takes: bool = panel.pinned != null and Crafting.takes_from(r, panel.pinned, class_id, inv, panel.progress)
+						check(card.says(NamesKo.chain(by, n, Crafting.have_input(inv, by.inputs[0], chests) - n * by.inputs[0].count, n * by.inputs[0].count if boxed else 0)), "%s: what goes, for how much, and what is left (%s)" % [what, card.blocks])
+					var takes: bool = panel.pinned != null and Crafting.takes_from(r, panel.pinned, class_id, inv, panel.progress, null, chests)
 					check_eq(panel.pinned != null and card.says(InfoCard.pin_takes(panel.pinned)), takes, "%s: that it is the kept one's" % what)
 					said += int(takes)
 					panel.free()
-	for r: Crafting.Recipe in Crafting.recipes():
-		check(UiText.width(InfoCard.pin_takes(r)) <= InfoCard.row_width(), "%s kept: one row" % r.id)
-	check(said > 50, "setup: said of the kept one %d times" % said)
-	check(NamesKo.chain(Crafting.recipe(&"ingot_iron"), 2, 3, 0) == "철광석 2→철 주괴 2 · 3개 남음" and NamesKo.chain(Crafting.recipe(&"planks"), 2, 0, 1).ends_with("0개 남음 (창고에서 1개)"),
-		"in words: %s" % NamesKo.chain(Crafting.recipe(&"planks"), 2, 0, 1))
+	Pad.on = was
+	return said
 
 
 ## Two blows: what is made first at once, the thing itself after it.
@@ -283,12 +308,30 @@ func _check_main() -> void:
 		main.hud._refused = ""
 		main._watch_chain()
 		check(main._chain_asked == null and main.hud._refused == ("" if came else NamesKo.CHAIN_NONE), "told: %s" % main.hud._refused)
+	# A door onto the one he has is seen to have come, and the hammer's press waits for nothing.
+	var door: Crafting.Recipe = Crafting.recipe(&"door")
+	inv.add(&"door", 1)
+	var doors: int = main._made_of(door)
+	inv.add(&"door", 1)
+	check_eq(main._made_of(door), doors + 1, "a second door counts")
+	panel.hammer = Hammer.new(sword, ItemStack.new(SWORD, 1, 0))
+	panel.hammer.ticks = Config.HAMMER_FROM_TICKS + 4
+	main.craft_row(panel.recipes.find(sword))
+	check(main._chain_asked == null, "a guest's blow: no chain asked for")
 	main.net.role = NetSession.Role.OFFLINE
 	main.set_physics_process(true)
 	for i: int in 60:
 		await main.get_tree().physics_frame
 	check(main._pieces(SWORD) == 1 and main.hud.made.first_ms == 0.0, "and one it stays")
 	check_eq(Sfx._live.played.get(&"craft_anvil", 0), clangs + 2, "the anvil rang twice")
+	# The hammer's own press, ore enough for another in the bag: a blow, and nothing made first for it.
+	var held: int = Gear.all_of(inv).find_custom(func(s: ItemStack) -> bool: return s != null and s.id == SWORD)
+	panel.hammer = Hammer.new(sword, Gear.all_of(inv)[held])
+	panel.hammer.ticks = Config.HAMMER_FROM_TICKS + 4
+	var ore: int = inv.count_of(&"ore_iron")
+	check(not Crafting.steps(sword, "paladin", inv).is_empty(), "setup: another could be made")
+	main.craft_row(panel.recipes.find(sword))
+	check(main.hud.made.first_ms == 0.0 and main._pieces(SWORD) == 1 and inv.count_of(&"ore_iron") == ore, "the hammer's press is a blow alone")
 	main.close_crafting()
 
 

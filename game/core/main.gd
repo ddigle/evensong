@@ -7056,11 +7056,12 @@ func _watch_chain() -> void:
 
 ## How much there is of what `r` makes; of what it mends, how whole it is.
 func _made_of(r: Crafting.Recipe) -> int:
-	if not r.is_repair():
-		return _pieces(r.output)
 	var n: int = 0
 	for s: ItemStack in Gear.all_of(player.inventory):
-		n += s.durability if s != null and Element.plain(s.id) == r.repair else 0
+		if s != null and r.is_repair():
+			n += s.durability if Element.plain(s.id) == r.repair else 0
+		elif s != null and s.id == r.output:
+			n += s.count  # a second door goes onto the first
 	return n
 
 
