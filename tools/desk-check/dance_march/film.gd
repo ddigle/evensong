@@ -4,7 +4,8 @@ extends SceneTree
 ##   script|film.gd|--seed=8 --test-altar-tier=2 --test-no-creatures --weather=clear --tag=oak
 ##   script|film.gd|--map=new --seed=8 --test-altar-tier=2 --test-no-creatures --weather=clear --tag=river
 ## Both by themselves, at their own pace, from dusk on: only the day is chosen (the first from the eleventh on that has both), and nobody else spawns.
-## Pictures: OUT/<oak | river>_<near: they come by the village's edge | prays: the priest at prayer | dance: by the altar, the middle of a turn, while he does>.png.
+## Pictures: OUT/<oak | river>_<near: they are on the last few tiles of their way | prays: the priest at prayer | dance: by the altar, the middle of a turn, while he does>.png.
+## They never come by the dance itself: on 236 such evenings (40 seeds, both villages) he prayed 22 to 46 tiles off the altar, so no picture has both.
 ## The FILM lines say how far off the priest is from the altar and whether the villagers dance yet.
 const NEAR_TILES: float = 7.0
 var _out: String = ""
