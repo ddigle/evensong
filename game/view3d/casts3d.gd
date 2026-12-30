@@ -38,6 +38,9 @@ const ROCKS_FLASH: int = 7
 const AIM_FOE_PX: float = 10.0  # under a marked foe
 const AIM_DEEPER_PX: float = 1.5  # the thief's chain: under each so much larger than under the one before
 const AIM_HUE: Vector3 = Vector3(0.75, 0.8, 0.9)
+## PROVISIONAL (○, by eye): whose place is shown to him who cast it from the press on, not only from when it is on its way (0.6 s and 0.3 s later).
+const FROM_PRESS: Array[StringName] = [Skills.ARROW_RAIN, Skills.ROCKFALL]
+const FROM_PRESS_LATE: int = 20  # IMPL: so many ticks a session's client waits for the host's word of it
 ## PROVISIONAL (by eye): the herd: where the light of it begins and ends along the line (px before him, past the last spot, over how many), the
 ## height and length of a leap (units, px), px a frame of its run.
 const HERD_IN: float = 24.0
@@ -76,6 +79,9 @@ var _of: Arena  # the arena `_coils` and `_mends` are in
 var _mends: Dictionary[int, GPUParticles3D] = {}  # the pluses of what heals on the ground, by the zone's id
 var _warm: bool = false
 var _aims: Array[MeshInstance3D] = []
+var _came: bool = false  # what he pressed has its own ring now
+## For a picture without it (tools/desk-check).
+static var from_press: bool = true
 var _no_fight: ChoiceCasts = ChoiceCasts.new(null)  # a session: Main has no arena there
 static var _sword: ArrayMesh
 static var _spires: Array[ArrayMesh] = []
@@ -156,15 +162,33 @@ func _mend_zones(a: Arena) -> void:
 			_mends.erase(id)
 
 
-## Shows where the skill player `p` holds back would come down with the cursor at `mouse` (SkillAim): nothing when he holds none. `a`: his map's
-## fight, in a session the host's or this machine's mirror (Main.arena_here; null: none there).
+## Whether the skill player `p` is casting has a place that is shown till its own ring is there (FROM_PRESS).
+func _on_its_way(p: Player, a: Arena) -> bool:
+	if not from_press or not FROM_PRESS.has(p.action_skill) or p.action_anim < 0:
+		_came = false
+		return false
+	if p.action_tick < Skills.impact_tick(p.action_skill):
+		_came = false
+		return true
+	_came = _came or a == null or not a.casts.mirror or p.action_tick > Skills.impact_tick(p.action_skill) + FROM_PRESS_LATE \
+		or a.strikes.any(func(s: Arena.Strike) -> bool: return s.pos.distance_to(p.action_target) < 2.0)
+	return not _came
+
+
+## Shows where the skill player `p` holds back would come down with the cursor at `mouse` (SkillAim), or where the one he pressed will (FROM_PRESS):
+## nothing when there is none. `a`: his map's fight, in a session the host's or this machine's mirror (Main.arena_here; null: none there).
 func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
-	var id: StringName = p.aim.skill(p) if p != null and is_instance_valid(p) and p.data != null and (a == null or p.data == a.data) else &""
-	var c: ChoiceCasts.Cast = null if id.is_empty() else (_no_fight if a == null else a.casts).plan(id, p, Skills.point_for(p, id, mouse))
+	var here: bool = p != null and is_instance_valid(p) and p.data != null and (a == null or p.data == a.data)
+	var id: StringName = p.aim.skill(p) if here else &""
+	var at: Vector2 = Vector2.ZERO if id.is_empty() else Skills.point_for(p, id, mouse)
+	if here and id.is_empty() and _on_its_way(p, a):
+		id = p.action_skill
+		at = p.action_target
+	var c: ChoiceCasts.Cast = null if id.is_empty() else (_no_fight if a == null else a.casts).plan(id, p, at)
 	var ends: PackedVector2Array = [] if c == null else c.spots
 	var strip: bool = c != null and c.dir != Vector2.ZERO
 	var many: int = mini(ends.size(), 1) if strip or c != null and c.marks.is_empty() else ends.size()  # the bell tolls thrice in one place
-	while _aims.size() < many or SkillAim.on and _aims.is_empty():
+	while _aims.size() < many or _aims.is_empty() and (SkillAim.on or here and FROM_PRESS.has(Skills.kit_skill(p.class_id(), Skills.Slot.SIGNATURE))):
 		home = null
 		_aims.append(mark(Mark.AIM, Vector2.ZERO, 1.0, AIM_HUE))
 	for i: int in _aims.size():
