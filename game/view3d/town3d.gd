@@ -25,8 +25,9 @@ const FAR: Vector2 = Vector2(10.16, 7.90)
 const NEAR: Vector2 = Vector2(4.40, 2.94)
 ## PROVISIONAL (by eye): the wood behind the village goes once the player is so near the edge (units from the altar's middle, to the north), for behind it the
 ## land is open, or outside the village's other sides: within so long (seconds), wherever he then stands (half gone it was dots hanging in the haze). It is
-## back once he is so far on the inner side again (units).
-const AWAY: float = -13.5
+## back once he is so far on the inner side again (units). The line lies between the third and the fourth row from the north one can stand on: before the fall
+## the wood is the picture's background.
+const AWAY: float = -14.3
 const AWAY_SEC: float = 0.5
 const AWAY_BACK: float = 1.0
 ## PROVISIONAL (by eye): past the village's north edge the wood along it, on the village's own land, goes too (far.gdshaderinc's `north`), within so long
