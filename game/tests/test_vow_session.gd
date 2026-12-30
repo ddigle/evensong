@@ -145,6 +145,11 @@ func _check_asked() -> void:
 	_main.close_crafting()
 	_main._watch_firsts()
 	check_eq(_main.hud.held_vow, FEW, "and his gear window knows it, by the host's world")
+	# What breaks one is marked in a session as well, but not for the day's, which nobody looks at there (Main._watch_day_vow).
+	for id: StringName in [IRON, &"ambush_in_iron"] as Array[StringName]:
+		_main.vow.take(id, _main._vow_world())
+		_main._watch_firsts()
+		check_eq(_main.hud.vow_mark(ItemStack.new(&"armor_t2", 1, 0)), NamesKo.VOW_CARRIED if id == IRON else "", "%s: silver, in a session" % id)
 	_main.vow.drop()
 	_takes(ASIDE)
 	_main.vow.drop()
