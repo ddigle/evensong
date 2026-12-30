@@ -579,6 +579,8 @@ const FIRST_NEXT: String = "다음 이름: {asks}"
 const FIRST_MADE: String = "이 무기로 처음 해낸 일이 이름이 됩니다 · {asks}"
 const FIRST_NAMED: String = "처음 해낸 일이 이름이 됐습니다 · {weapon}"
 const DEED_OTHERS: String = "다른 이름: %s"
+const OTHER_NAMED: String = "{who} 님이 이름을 얻었습니다 · {weapon}"
+const OTHERS_NAMED: String = "{who} 님 등 {n}명이 이름을 얻었습니다 · 일시정지 창에 있습니다"
 const VOW_KEPT: String = "다짐을 지켰습니다 · 은 무기의 새 이름: {weapon}"
 
 
@@ -1221,15 +1223,39 @@ static func room_left(name: String, class_id: String) -> String:
 
 
 ## The pause menu's line for a player in the room: its name and class ("fern · 아처"; the class alone without a name), "(나)" for this machine's.
-static func room_line(name: String, class_id: String, me: bool) -> String:
-	var shown: String = cut_to(name, ROOM_NAME_MAX_W)  # R85
-	var line: String = class_name_of(class_id) if name.is_empty() else "%s · %s" % [shown, class_name_of(class_id)]
-	return line + (" (나)" if me else "")
+## By what name of deeds `deed` it goes comes last, without the metal: the name is the character's, whatever weapon he has now (Vow).
+static func room_line(name: String, class_id: String, me: bool, deed: StringName = &"") -> String:
+	var rest: String = class_name_of(class_id)
+	if VOWS.has(deed):
+		rest += " · %s %s" % [VOWS[deed], item(Combat.class_weapon(class_id))]
+	if me:
+		rest += " (나)"
+	if name.is_empty():
+		return rest
+	rest = " · " + rest
+	return cut_to(name, mini(ROOM_NAME_MAX_W, ROOM_LINE_MAX_W - UiText.width(rest))) + rest  # R85
+
+
+## Others in the room gained a name of deeds: `of` has [character's name, class, name of deeds] of each. One line, however many they are.
+static func others_named(of: Array) -> String:
+	if of.is_empty():
+		return ""
+	var first: Array = of[0]
+	var name: String = first[0]
+	var class_id: String = first[1]
+	var deed: StringName = first[2]
+	var who: String = friend_name(name, class_id)
+	if of.size() > 1:
+		return OTHERS_NAMED.format({"who": who, "n": of.size()})
+	var weapon: StringName = Vow.iron(class_id) if Config.FIRST_NAMES.has(deed) else Vow.silver(class_id)
+	return OTHER_NAMED.format({"who": who, "weapon": item_of_deed(weapon, 0, deed, class_id)})
 
 
 ## R85 (사람이 정함: the room's list checked with three and more): a name in the pause menu's room list is cut to this width (px, UiText;
 ## 12 Hangul syllables) so nine long names stay beside the buttons on the 480 px screen (a 32-syllable one made a 384 px line).
 const ROOM_NAME_MAX_W: int = 120
+## And the whole line to this one: with a name of deeds behind it a long name has less.
+const ROOM_LINE_MAX_W: int = 216
 const CUT_MARK: String = "…"
 
 
@@ -1498,6 +1524,10 @@ const DAY_MARK_FELL: String = "결정을 지녔다던 자가 쓰러졌습니다"
 const RUNNER_RUNS: String = "하나가 알리러 뛰어갑니다 · 닿기 전에 쓰러뜨리세요"
 const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
 const RUNNER_CAME: String = "불려 온 이단들이 이쪽으로 옵니다"
+## Who carries the day's load through the first dungeon (Hauler; 임시 글).
+const HAULER_RUNS: String = "짐을 진 자가 달아납니다 · 땅을 파고 숨기 전에 잡으세요"
+const HAULER_CAUGHT: String = "짐이 바닥에 쏟아졌습니다"
+const HAULER_GONE: String = "짐을 진 자를 놓쳤습니다 · 날이 바뀌면 다시 지나갑니다"
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
 const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 열면 이길 때까지 닫히지 않습니다"
@@ -1534,11 +1564,12 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE,
 	NetProtocol.Note.PROCESSION_COMES: PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS: PROCESSION_PRAYS,
 	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE,
-	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS}
+	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS,
+	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE}
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
-	NetProtocol.Note.PACK_HOWLS]
+	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS]
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}

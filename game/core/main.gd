@@ -512,6 +512,7 @@ func _ready() -> void:
 		net.day_broke.connect(take_morning)
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
+		net.deeds_told.connect(_on_deeds_told)
 		net.collection_grew.connect(_note_entry)  # loop 12-24
 		net.choice_filled.connect(_on_choice_filled)
 		net.told.connect(_on_told)
@@ -2006,6 +2007,8 @@ func ensure_combat(id: int) -> bool:
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
 	a.told.connect(_on_told.bind(id))
+	if a.hauler != null:
+		Hauler.ways(w.data.world_seed, w.data.size)  # while the world opens: 70 ms, up to 100, on the wide one
 	a.third.on = true
 	a.road_on = true
 	if BossSim.who_on(id) != &"":
@@ -2923,6 +2926,8 @@ func _mark_the_day() -> void:
 		if here != null:
 			here.give(a, _day_mark, p)
 			here.take_fallen()  # alone nobody has to be told: he did it himself
+	if a != null and a.hauler != null:
+		a.hauler.give(p if net.role == NetSession.Role.OFFLINE else null)
 	if visit == null:
 		return
 	if net.role == NetSession.Role.CLIENT:
@@ -4136,6 +4141,13 @@ func put_test_room(options: CliOptions) -> void:
 			player.teleport(a.mark.stand_for_test(a, today, p))
 			camera.follow()
 		return
+	if options.test_room == "hauler":
+		var stand: Vector2 = a.hauler.stand_for_test(a, world_progress())
+		if stand != Vector2.ZERO:
+			ready_kit(player)
+			player.teleport(stand)
+			camera.follow()
+		return
 	if map != Config.MAP_SURFACE and (a.chapel == null if options.test_room == "chapel" else a.ambush == null or a.ambush.places.is_empty()):
 		push_warning("--test-room: this world's dungeon has no such room")
 		return
@@ -4703,6 +4715,8 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
+	if note in [NetProtocol.Note.HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE]:
+		hud.unsay(NamesKo.HAULER_RUNS)
 	var words: String = NamesKo.told(note, n, map, friend)
 	if NamesKo.TOLD_WARNS.has(note):
 		hud.warn(words, Config.NOTE_GOAL_MS)
@@ -4827,6 +4841,8 @@ func _guide_tick() -> void:
 	_note_pack()
 	if _ticks_run % DAY_MARK_LOOK_TICKS == 0:
 		_mark_the_day()
+		if _in_session():
+			net.tell_deeds(vow)
 	_note_loaded_bag()
 	_note_breath()
 	_watch_leader()
@@ -8238,6 +8254,31 @@ func _on_room_changed(joined: bool, name: String, class_id: String) -> void:
 		hud.note(NamesKo.room_joined(name, class_id) if joined else NamesKo.room_left(name, class_id))
 	if pause_menu != null and pause_menu.is_open():
 		pause_menu.refresh_room()
+
+
+## Who gained a name of deeds and is still to be told of, by slot: [the character's name, class, name of deeds].
+var _others_named: Dictionary[int, Array] = {}
+
+
+## The others' names of deeds (NetSession.deeds_told): the pause menu's list shows them; those of `fresh` were gained just now, which is said in one line for
+## all of them, when nothing else is (Hud.note_while): who won together gains together.
+func _on_deeds_told(fresh: Array[int]) -> void:
+	if pause_menu != null and pause_menu.is_open():
+		pause_menu.refresh_room()
+	if hud == null or fresh.is_empty():
+		return
+	var waits: bool = hud.keeps(_words_of_others)
+	if not waits:
+		_others_named.clear()
+	for slot: int in fresh:
+		_others_named[slot] = [net.names.get(slot, ""), net.members[slot].class_id, net.deeds.get(slot, &"")]
+		print("EVENSONG_ROOM named slot=%d deed=%s" % [slot, net.deeds.get(slot, &"")])
+	if not waits:
+		hud.note_while(_words_of_others)
+
+
+func _words_of_others() -> String:
+	return NamesKo.others_named(_others_named.values()) if _in_session() else ""
 
 
 ## Playtest night-6 in a session (v21, NetSession.death_bag): the local player died and its bag fell on map `map` at `cell` (map -1: none fell),
