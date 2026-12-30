@@ -1,0 +1,5 @@
+shot|leader|--map=new --seed=9 --time=9000 --class=paladin --test-gear=vow --test-altar-tier=2 --test-no-creatures --weather=clear
+shot|leader_many|--map=new --seed=9 --time=9000 --class=paladin --test-gear=vow_many --test-altar-tier=2 --test-no-creatures --weather=clear
+shot|leader_miner|--map=new --seed=9 --time=9000 --class=miner --test-gear=vow --test-altar-tier=2 --test-no-creatures --weather=clear
+shot|saint|--map=new --seed=9 --time=9000 --class=paladin --test-gear=vow_saint --test-altar-tier=2 --test-no-creatures --weather=clear
+shot|tomb|--map=new --seed=9 --time=9000 --class=paladin --test-gear=vow_tomb --test-altar-tier=2 --test-no-creatures --weather=clear

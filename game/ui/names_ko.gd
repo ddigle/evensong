@@ -547,9 +547,10 @@ const VOW_ASKS: Dictionary[StringName, String] = {
 const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다짐", &"stepped_aside": "피하기 다짐", &"short_night": "빨리 잡기 다짐",
 	&"dry_flask": "물약 끊기 다짐", &"remembers_iron": "철 장비 다짐"}
 const VOW_DOES: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙습니다."  # a name for the one he has: no other weapon, and none stronger
-const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 다시 못 겁니다"
+const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 이름만 못 얻습니다"  # no second try with this call, and nothing else is lost
 const VOW_DOES_SHORT: String = "{asks}. 지키면 '{name}' 이름만 붙습니다."  # in a session, whose card has more to ask (VOW_SHARE_SHORT)
-const VOW_STILL: String = "깨져도 이기면 보상은 그대로입니다"  # where the card has the room (CraftingPanel._vow_words)
+const VOW_DOES_STILL: String = "{asks}. 지키면 {weapon}에 '{name}' 이름만 붙고, 못 지켜도 보상은 그대로입니다."  # where the card has the room (InfoCard.vow_words)
+const VOW_DOES_SHORT_STILL: String = "{asks}. 지키면 '{name}' 이름만 붙고, 못 지켜도 보상은 그대로입니다."
 ## In the row of a vow that takes nothing, where the others show what they take.
 const VOW_FREE: String = "무료"
 ## The tomb's: by the word the prompt at the tomb has (PROMPT_TOMB), and all of it from when on it counts, and where; in the room with the tomb open or
@@ -785,6 +786,8 @@ static func trick(h: HereticSim) -> String:
 
 ## 2-3: what recipe `r` makes, as a title ("횃불 ×4", "철 검 수리").
 static func recipe(r: Crafting.Recipe) -> String:
+	if not r.call.is_empty() and not r.vow.is_empty():
+		return "%s · %s" % [BOSS_NAMES[r.call].get_slice(" ", 1), VOW_ROWS[r.vow]]  # its row's name: the card is that row's
 	if not r.call.is_empty():
 		return BOSS_NAMES[r.call] + " 다시 부르기"
 	if r.tomb:
@@ -878,9 +881,9 @@ static func _final_of(text: String) -> int:
 	return LETTER_FINALS.get(text, 0) if text.length() == 1 and LETTER_FINALS.has(text) else READ_FINALS.get(text[-1], 0)
 
 
-## recipe_does of a boss's vow in fewer words.
-static func vow_does_short(r: Crafting.Recipe, class_id: String) -> String:
-	return VOW_DOES_SHORT.format({"asks": vow_asks(r.vow, class_id), "name": VOWS[r.vow]})
+## recipe_does of a boss's vow in `words`: the fewest (VOW_DOES_SHORT), or with what a broken one costs too (the two _STILL).
+static func vow_does(words: String, r: Crafting.Recipe, class_id: String) -> String:
+	return words.format({"asks": vow_asks(r.vow, class_id), "weapon": item(Vow.silver(class_id)), "name": VOWS[r.vow]})
 
 
 ## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
@@ -888,7 +891,7 @@ static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 	if r.day:
 		return DAY_DOES.format({"asks": vow_asks(r.vow, class_id), "gives": item(r.icon())})
 	if not r.vow.is_empty():
-		return (VOW_DOES_TOMB if r.tomb else VOW_DOES).format({"asks": vow_asks(r.vow, class_id), "weapon": item(Vow.silver(class_id)), "name": VOWS[r.vow]})
+		return vow_does(VOW_DOES_TOMB if r.tomb else VOW_DOES, r, class_id)
 	if not r.call.is_empty():
 		var ore: StringName = Config.BOSS_CALL_REWARD[r.call][0][0]
 		var n: int = Config.BOSS_CALL_REWARD[r.call][0][1]

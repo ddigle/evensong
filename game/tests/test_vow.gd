@@ -89,7 +89,7 @@ func _check_words() -> void:
 				check(not text.is_empty() and not text.contains("{") and not text.contains(" 0"), "%s: %s" % [id, text])
 			# A name and no more, for the weapon he has and never another: whose and which.
 			var put_on: String = "%s에 '%s' 이름만 붙습니다" % [NamesKo.item(Vow.silver(class_id)), NamesKo.VOWS[id]]
-			check(NamesKo.recipe_does(Crafting.recipe(id), class_id).contains(put_on) and NamesKo.vow_does_short(Crafting.recipe(id), class_id).contains("'%s' 이름만 붙" % NamesKo.VOWS[id]), "%s: %s" % [id, put_on])
+			check(NamesKo.recipe_does(Crafting.recipe(id), class_id).contains(put_on) and NamesKo.vow_does(NamesKo.VOW_DOES_SHORT, Crafting.recipe(id), class_id).contains("'%s' 이름만 붙" % NamesKo.VOWS[id]), "%s: %s" % [id, put_on])
 			for why: String in NamesKo.VOW_WHY:
 				check(not NamesKo.vow_broken(id, why, r, 1, class_id).contains("{"), "%s broken: %s" % [id, NamesKo.vow_broken(id, why, r, 1, class_id)])
 			var taken: String = NamesKo.VOW_TAKEN_TOMB if Vow.boss_of(id) == Config.TOMB_ROOT else NamesKo.VOW_TAKEN
@@ -98,6 +98,7 @@ func _check_words() -> void:
 				for at: int in said.length():
 					check(UiText.FONT.has_char(said.unicode_at(at)), "a sign the font has: %s" % said[at])
 			var card: InfoCard.Content = InfoCard.of_recipe(Crafting.recipe(id), class_id, Inventory.new(), null)
+			check(card.title.ends_with(NamesKo.recipe_label(Crafting.recipe(id))), "%s: the card goes by its row's name: %s" % [id, card.title])
 			check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card is no taller than the others" % id)
 		check(not NamesKo.VOWS[id].ends_with("은"), "%s 은 검: not the same sound twice" % NamesKo.VOWS[id])
 	for id: StringName in Config.DAY_NAMES.values():

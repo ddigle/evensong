@@ -1348,6 +1348,8 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				check(main.hud.card_now() != null and main.hud.card_now().says(NamesKo.vow_on(&"few_wounds", "paladin")), "vow_held: what he took, in the same card")
 			"vow_row":
 				check(main.crafting_open() and main.hud.crafting.selected_recipe().vow == &"few_wounds" and main.hud.card_now().says(NamesKo.refusal(Crafting.WHY_VOW_HELD, "recipe")), "vow_row: its row says it is taken")
+			"vow_tomb":
+				check(main.crafting_open() and main.hud.card_now().title == NamesKo.VOW_ROW_TOMB, "vow_tomb: its card at the bench")
 			"vow_saint":
 				check(main.crafting_open() and main.hud.card_now().says(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(Vow.holding(&"remembers_iron", main.player))})), "vow_saint: what breaks it, in the card")
 			"vow_told":
