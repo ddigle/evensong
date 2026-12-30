@@ -1,14 +1,14 @@
 extends SceneTree
 ## What one blow of the player's looks like at the moment it lands: a knife heretic stands before him, he strikes once, and the picture is taken two ticks before
-## the foe loses HP, as it does, and two, four and six ticks after (one struck down: till it lies). Each picture is of a blow of its own (taking one takes
+## the foe loses HP, as it does, and two, four, six and ten ticks after (one struck down: till it lies). Each picture is of a blow of its own (taking one takes
 ## longer than a tick).
 ## --blow=basic|skill_1|skill_2|skill_3|skill_signature, --far=<px between them>, --foes=<how many, side by side>, --side=<degrees: 0 it stands east of him,
-## 90 south>; the class by the game's flags, its choice skill by --choice=<id>. --only=kill|hit. To choose by eye: --slide=<px> (Fall), --bits=<n> (Debris3D).
-## --cost: no pictures; a foe falls every third tick for some seconds, more than four players bring down, in turn without and with what flies off them: the
-## picture's time on the graphics card and the frame's, each the middle one and the 99th of a hundred.
+## 90 south>; the class by the game's flags, its choice skill by --choice=<id>. --only=kill|hit. To choose by eye: --slide=<px of a basic blow> (Fall), --bits=<n> (Debris3D).
+## --cost: no pictures; a foe falls every third tick for some seconds, more than four players bring down, in turn without and with what flies off them
+## (--cost=ground: a skill lands every sixth tick, with what it strikes out of the ground): the picture's time on the graphics card and the frame's, each the middle one and the 99th of a hundred.
 ## Pictures: OUT/<class>_<blow>_<hit|kill>_<ticks since it lost HP>.png; words on stdout: when it came, how the camera shook, where on the picture the foe is.
 
-const AT: PackedInt32Array = [-2, 0, 2, 4, 6]
+const AT: PackedInt32Array = [-2, 0, 2, 4, 6, 10]
 const FALLS: PackedInt32Array = [-2, 0, 2, 4, 6, 8, 10, 16]
 const WAIT: int = 260
 
@@ -18,7 +18,7 @@ var _far: float = 90.0
 var _foes: int = 1
 var _way: Vector2 = Vector2.RIGHT
 var _only: String = ""
-var _cost: bool = false
+var _cost: String = ""
 var _choice: StringName = &""
 
 
@@ -37,11 +37,11 @@ func _initialize() -> void:
 			"--choice":
 				_choice = StringName(value)
 			"--cost":
-				_cost = true
+				_cost = value
 			"--only":
 				_only = value
 			"--slide":
-				Fall.px = value.to_float()
+				Fall.much = value.to_float() / 10.0  # what a basic blow does
 			"--bits":
 				Debris3D.shed_bits = value.to_int()
 	change_scene_to_file("res://scenes/main.tscn")
@@ -63,9 +63,9 @@ func _go() -> void:
 	for i: int in 200:
 		p.teleport(spot)
 		await physics_frame
-	if _cost:
+	if not _cost.is_empty():
 		await _measure(p, spot)
-	for kill: bool in ([] if _cost else [false, true]) as Array[bool]:
+	for kill: bool in ([] if not _cost.is_empty() else [false, true]) as Array[bool]:
 		if _only == ("hit" if kill else "kill"):
 			continue
 		var lands: int = await _strike(p, spot, kill, -1, "")
@@ -81,10 +81,13 @@ func _go() -> void:
 func _measure(p: Player, spot: Vector2) -> void:
 	var a: Arena = _main.arenas[_main.current_map]
 	var most: int = Debris3D.shed_most
+	var lands: int = Debris3D.lands_most
+	var ground: bool = _cost == "ground"
 	var view: RID = root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(view, true)
 	for turn: int in 6:
 		Debris3D.shed_most = most if turn % 2 == 1 else 0
+		Debris3D.lands_most = lands if turn % 2 == 1 else 0
 		var card: Array[float] = []
 		var frame: Array[float] = []
 		var bodies: int = 0
@@ -93,7 +96,13 @@ func _measure(p: Player, spot: Vector2) -> void:
 		var tick: int = Engine.get_physics_frames()
 		var end: int = tick + 420
 		while Engine.get_physics_frames() < end:
-			if Engine.get_physics_frames() - tick >= 3:
+			if ground and Engine.get_physics_frames() - tick >= 6:
+				tick = Engine.get_physics_frames()
+				var kinds: Array = Debris3D.LANDS.keys()
+				bodies += 1
+				var kind: int = kinds[bodies % kinds.size()]
+				a.add_burst(kind, spot + Vector2.from_angle(bodies * 2.4) * 50.0, 36.0)
+			elif not ground and Engine.get_physics_frames() - tick >= 3:
 				tick = Engine.get_physics_frames()
 				var h: HereticSim = a.spawn_heretic(spot + Vector2.from_angle(bodies * 2.4) * (24.0 + 8.0 * (bodies % 5)), HereticSim.KNIFE)
 				h.stun_ticks = 600
@@ -119,6 +128,7 @@ func _measure(p: Player, spot: Vector2) -> void:
 		for i: int in 60:
 			await physics_frame
 	Debris3D.shed_most = most
+	Debris3D.lands_most = lands
 
 
 ## One blow; the picture `name` at tick `at` from the press (-1: none). The tick at which the first foe lost HP, -1 never.
@@ -157,7 +167,7 @@ func _strike(p: Player, spot: Vector2, kill: bool, at: int, name: String) -> int
 		if lost < 0 and foes[0].hp < had:
 			lost = t
 			if at < 0:
-				print("HITS %s %s %s lands %d ticks after the press, trauma %.2f" % [p.class_id(), _blow, "kill" if kill else "hit", t, PlayerCamera.live().trauma])
+				print("HITS %s %s %s lands %d ticks after the press, trauma %.2f" % [p.class_id(), _blow, "kill" if kill else "hit", t, PlayerCamera.live().felt()])
 				return t
 		if t == at:
 			await _shot(name, foes[0], p, lost, t)
@@ -181,7 +191,7 @@ func _still(foes: Array[HereticSim], spot: Vector2) -> void:
 func _shot(name: String, h: HereticSim, p: Player, lost: int, t: int) -> void:
 	var view: CombatView = _main.combat_views.get(_main.current_map, null)
 	var drawn: Heretic = view.heretics.get(h.id, null) if view != null else null
-	print("HITS SHOT %s tick=%d lost_at=%d hp=%d trauma=%.2f shake=%s foe=%s me=%s slid=%s bursts=%d" % [name, t, lost, h.hp, PlayerCamera.live().trauma, PlayerCamera.shake_now(), _at(h.pos),
+	print("HITS SHOT %s tick=%d lost_at=%d hp=%d trauma=%.2f shake=%s foe=%s me=%s slid=%s bursts=%d" % [name, t, lost, h.hp, PlayerCamera.live().felt(), PlayerCamera.shake_now(), _at(h.pos),
 		_at(p.sim_position), drawn.position - h.pos.round() if drawn != null else Vector2.ZERO, View3D.live.debris.get_child_count() if View3D.live != null and View3D.live.debris != null else -1])
 	if DisplayServer.get_name() == "headless" or OS.get_environment("OUT").is_empty():
 		return

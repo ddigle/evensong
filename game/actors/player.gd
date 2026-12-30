@@ -406,9 +406,9 @@ func mouse_used() -> bool:
 	return test_aim == null and _mouse_moved_msec > -1000000
 
 
-## 2-1a (Feel): its own hit landed: the pose holds for Config.HITSTOP_TICKS syncs.
-func hold_pose() -> void:
-	_hold = Config.HITSTOP_TICKS
+## 2-1a (Feel): its own hit landed: the pose holds for `ticks` syncs.
+func hold_pose(ticks: int = Config.HITSTOP_TICKS) -> void:
+	_hold = maxi(_hold, ticks)
 
 
 ## 2-1a (Feel): its action's landing frame (impact_tick_of; Config.ACTION_FRAME_TICKS x 2 with an empty hand) came at most `ticks` ago: by the

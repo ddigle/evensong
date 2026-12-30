@@ -889,6 +889,24 @@ func _check_shed(view: View3D) -> void:
 		for j: int in view.debris._sheds.size():
 			view.debris._sheds[j].x = -1  # as other frames
 	check_eq(view.debris.get_child_count(), before + 2 * Debris3D.shed_most, "and so many in a time")
+	before = view.debris.get_child_count()
+	for kind: int in Debris3D.LANDS.keys() + [Arena.BurstKind.TAUNT, Arena.BurstKind.HOLY]:
+		view.debris._lands.clear()
+		var b: Arena.Burst = Arena.Burst.new()
+		b.kind = kind
+		b.pos = view.main.player.position
+		b.radius = 32.0
+		view.debris.land(b)
+		b.blow = true  # a basic blow's that borrows its picture
+		view.debris.land(b)
+	check_eq(view.debris.get_child_count(), before + 2 * Debris3D.LANDS.size(), "a skill that strikes the ground throws earth and dust, one of light nothing")
+	for i: int in 9:
+		var one: Arena.Burst = Arena.Burst.new()
+		one.kind = Arena.BurstKind.SLAM
+		one.pos = view.main.player.position
+		one.radius = 40.0
+		view.debris.land(one)
+	check_eq(view.debris._lands.size(), Debris3D.lands_most, "and of nine at once so many")
 
 
 

@@ -19,6 +19,8 @@ var lead_on: bool = true
 var panel_open: bool = false
 ## 2-1a: the shake's trauma (0..1) and the offset it gives now (whole px).
 var trauma: float = 0.0
+## The part of it that is never added to another (raise_trauma): the stronger of the two shakes.
+var raised: float = 0.0
 var shake: Vector2 = Vector2.ZERO
 var _lead: Vector2 = Vector2.ZERO
 var _by_map: bool = false  # `zoom` is the map's
@@ -127,18 +129,23 @@ static func live() -> PlayerCamera:
 	return _live if _live != null and is_instance_valid(_live) else null
 
 
-## 2-1a: adds `amount` to the live camera's trauma (at most 1).
-static func add_trauma(amount: float) -> void:
+## 2-1a: adds `amount` to the live camera's trauma, up to `most`.
+static func add_trauma(amount: float, most: float = 1.0) -> void:
 	var c: PlayerCamera = live()
 	if c != null:
-		c.trauma = minf(c.trauma + amount, 1.0)
+		c.trauma = maxf(c.trauma, minf(c.trauma + amount, most))
 
 
-## The same, but no more than `amount` in all: of several things at once the strongest alone shakes.
+## The same for what is not added to anything: of several such at once, and of them and the rest, the strongest alone shakes.
 static func raise_trauma(amount: float) -> void:
 	var c: PlayerCamera = live()
 	if c != null:
-		c.trauma = maxf(c.trauma, minf(amount, 1.0))
+		c.raised = maxf(c.raised, minf(amount, 1.0))
+
+
+## How much it shakes now (0..1).
+func felt() -> float:
+	return maxf(trauma, raised)
 
 
 ## 2-1a: the live camera's shake offset now (Player.mouse_world takes it out of the aim).
@@ -165,13 +172,15 @@ func _step(delta: float) -> void:
 		want = lead_of(get_global_mouse_position() - get_screen_center_position() - Vector2(0.0, MapCam.now.below(get_viewport_rect().size.y / zoom.y)))
 	_lead = _lead.lerp(want * _deep(), 1.0 - exp(-Config.CAMERA_LEAD_RATE * delta))
 	trauma = maxf(trauma - Config.SHAKE_DECAY_PER_SEC * delta, 0.0)
-	if trauma <= 0.0:
+	raised = maxf(raised - Config.SHAKE_DECAY_PER_SEC * delta, 0.0)
+	var much: float = felt()
+	if much <= 0.0:
 		shake = Vector2.ZERO
 		return
 	var now: int = Time.get_ticks_msec()
 	if now >= _shake_next_ms:
 		_shake_next_ms = now + Config.SHAKE_STEP_MS
-		var a: float = maxf(Config.SHAKE_MAX_PX * trauma * trauma, 1.0)
+		var a: float = maxf(Config.SHAKE_MAX_PX * much * much, 1.0)
 		shake = Vector2(_rng.randf_range(-a, a), _rng.randf_range(-a, a)).round()
 		if shake == Vector2.ZERO:
 			shake.x = 1.0 if _rng.randi() % 2 == 0 else -1.0  # every step moves at least 1 px while there is trauma
