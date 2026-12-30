@@ -256,12 +256,12 @@ class BossPlayer:
 		if not dodges:
 			return out
 		for c: BossFight.Circle in _f.circles:
-			if not c.erupted and _seen(4000000000000 + c.id):
+			if not c.erupted and _seen(4000000000000 + c.id, c.pos):
 				var laid: Threat = _circle(4000000000000 + c.id, c.left(), c.damage, c.pos, c.radius)
 				laid.act = 4500000000000 + _tick - c.age  # those laid together are one attack
 				out.append(laid)
 		for b: BossFight.Beam in _f.beams:
-			if not b.struck and _seen(5000000000000 + b.id):
+			if not b.struck and _seen(5000000000000 + b.id, b.from):
 				var t: Threat = _circle(5000000000000 + b.id, b.telegraph - b.age, 20.0, b.from + Vector2(0.0, Config.FEET_HEIGHT / 2.0), 0.0)
 				t.act = 5500000000000 + _tick - b.age
 				t.shape = Threat.Shape.LINE
@@ -270,23 +270,23 @@ class BossPlayer:
 				t.half = b.half_width + 2.0
 				out.append(t)
 		for i: int in _f.pillars.size():
-			if _f.pillars[i].falling >= 0:
+			if _f.pillars[i].falling >= 0 and (not eyes.is_valid() or _seen(6500000000000 + i, _f.pillars[i].centre())):
 				out.append(_circle(6000000000000 + i, _f.pillars[i].falling, 20.0, _f.pillars[i].centre(), _f.pillars[i].fall_radius))
 		if _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == BossSim.Attack.VOLLEY:  # its lanes
 			var to_go: int = BossSim.strike_tick(BossSim.Attack.VOLLEY) - _f.sim.state_ticks
 			if to_go > 0:
 				_volley = 7000000000000 + _tick - _f.sim.state_ticks
-			if to_go > 0 and _seen(_volley):
+			if to_go > 0 and _seen(_volley, _f.sim.pos):
 				for dir: Vector2 in _f.sim.volley_dirs:
 					out.append(_shot(_volley, to_go, BossSim.attack_num(BossSim.Attack.VOLLEY, "damage"), Combat.body_point(_f.sim.pos), dir,
 						BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px"), BossSim.attack_num(BossSim.Attack.VOLLEY, "speed")))
 		for q: BossFight.Bolt in _f.bolts:
-			if not q.done:
+			if not q.done and (not eyes.is_valid() or _since.has(_volley) or _seen(7500000000000 + q.id, q.pos)):
 				out.append(_shot(_volley, 0, q.damage, q.pos, q.dir, q.left * q.speed * TICK, q.speed))
 		var blow: BossSim.Attack = _own_blow()
 		var left: int = BossSim.strike_tick(blow) - _f.sim.state_ticks
 		var key: int = 8000000000000 + _tick - _f.sim.state_ticks
-		if _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == blow and left >= 0 and _seen(key):
+		if _f.sim.state == BossSim.State.ATTACK and _f.sim.attack == blow and left >= 0 and _seen(key, _f.sim.pos):
 			out.append(_circle(key, left, 24.0, _f.sim.pos, BossSim.attack_num(blow, "radius_px") if _f.saint() else BossSim.attack_num(blow, "reach_px")))
 		return out
 

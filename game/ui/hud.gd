@@ -26,8 +26,8 @@ extends CanvasLayer
 ## gold sweep line at the veil's edge; the choice slot 3 is locked (dark, a lock: not in the slice); a named skill not built
 ## yet (M9b) shows a dim diamond; 2-3: a skill's name or why its key was refused shows as a line of text over the row, in place of
 ## M9a's red frame), and above it the class
-## resource: a bar in the class's colour with an ivory tick where the signature's cost is, or (the herbalist, whose material is
-## items) one pip per healing herb carried.
+## resource: a bar in the class's colour, or (the herbalist, whose material is items) one pip per healing herb carried, and from where the
+## signature's cost is on it a line to the signature's slot (skill_cost_way).
 ## M10a (PLACEHOLDERS drawn in code): the zeal's icon (EffectMarks.Kind.ZEAL) and time-left bar after the other effects', and the
 ## local player's turn prompt while its turn's window is open (Main: show_prayer_prompt): the arrow's key
 ## (PrayerMark.prompt_texture) at the top centre and the window bar draining under it.
@@ -128,8 +128,8 @@ const ARMOR_GAP: int = 6
 const ARMOR_EMPTY: Color = Color(1.0, 1.0, 1.0, 0.28)
 ## M9a (IMPL): the skill row's gap from the hotbar, the icon's place in a slot, the resource bar's height and its gap above the
 ## slots (from the bar's frame to the slots), the herbalist's pips, and the colours: the cooldown veil (translucent ash black),
-## the sweep line (faith gold), the locked slot's fill (ash black), the signature cost tick (faith
-## ivory) and each class meter (paladin conviction faith gold, archer focus buff amber, cleric faith ivory, miner endurance
+## the sweep line (faith gold), the locked slot's fill (ash black), the mark of the signature's cost
+## and its line (faith ivory; faith gold once it can be paid) and each class meter (paladin conviction faith gold, archer focus buff amber, cleric faith ivory, miner endurance
 ## copper, the herbalist's herbs healing red).
 const SKILL_GAP: int = 6
 const SKILL_BAR_H: int = 2
@@ -340,6 +340,7 @@ var _prompt_told: Dictionary[String, bool] = {}
 var _snd_items: Dictionary[StringName, int] = {}
 ## What is worn off all the gear of that bag.
 var _snd_gone: int = 0
+var _snd_second: StringName = &""  # what waits for the first blow to be over (_bag_sounds)
 ## What each of its slots holds, as a number (the item's and how many): where what came lies (_show_made).
 const SLOT_KEY: int = 1 << 20
 var _snd_slots: PackedInt64Array = []
@@ -398,6 +399,7 @@ func _init() -> void:
 	made = MadeView.new()
 	add_child(made)
 	made.landed.connect(_redraw_soon)
+	made.struck.connect(_strike_second)
 
 
 func _ready() -> void:
@@ -1074,6 +1076,9 @@ func _pin_look() -> Vector2i:
 			out.x += int(inventory.piece(part) != null and inventory.piece(part).id == pinned.output)
 	for i: Crafting.Ingredient in pinned.inputs:
 		out.y += Crafting.have_input(inventory, i, pin_chests)
+		var by: Crafting.Recipe = Crafting.made_here(pinned, i)
+		if by != null:  # and of what it is made of in the same go: the ore alone goes then
+			out.y += Crafting.have_input(inventory, by.inputs[0], pin_chests)
 	return out
 
 
@@ -1082,7 +1087,7 @@ func _pin_look() -> Vector2i:
 func pin_needs(at: WorldData.Chest = null) -> Array[Crafting.Ingredient]:
 	if at != null and pin_chests.has(at):
 		return []
-	var short: Array[Crafting.Ingredient] = Crafting.short_of(pinned, inventory, pin_chests)
+	var short: Array[Crafting.Ingredient] = Crafting.held_up_by(pinned, inventory, pin_chests)
 	return short + Crafting.ores_of(short, inventory, pin_chests)
 
 
@@ -1120,8 +1125,7 @@ static func draw_breaks(ci: CanvasItem, o: Vector2i) -> void:
 
 
 func _pin_full() -> bool:
-	return pinned != null and inventory != null and pinned.inputs.all(
-		func(i: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, i, pin_chests) >= i.count)
+	return pinned != null and inventory != null and Crafting.enough(pinned, inventory, pin_chests)
 
 
 ## The kept recipe goes once it is made: more of its item and less of what it takes at one look, whatever is open by then (a session's answer
@@ -1406,11 +1410,11 @@ func _sounds() -> void:
 			Sfx.ui(&"equip")
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
-			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+			_bag_sounds(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
 			if crafting.is_open():
 				_show_made(items, slots, on)
 		elif gone < _snd_gone and crafting.is_open():  # mended out of a chest alone: nothing left the bag
-			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind))
+			_bag_sounds(Sfx.bag_event(_snd_items, items, crafting.station.kind))
 	bag_paid = false
 	_snd_bag = inventory
 	_snd_had = _snd_had or not items.is_empty() or not on.is_empty()
@@ -1419,6 +1423,32 @@ func _sounds() -> void:
 	_snd_items = items
 	_snd_slots = slots
 	_snd_gone = gone
+
+
+## The sound of what was made waits for the one of what was made first for it (made_first).
+func _bag_sounds(ev: StringName) -> void:
+	if crafting.is_open() and made.first_ms > 0.0:
+		_snd_second = ev
+	else:
+		Sfx.ui(ev)
+
+
+func _strike_second() -> void:
+	if not _snd_second.is_empty():
+		Sfx.ui(_snd_second)
+	_snd_second = &""
+
+
+## `r` was pressed and `steps` are made for it in the same go (Crafting.steps): they sound and light up in its row at once, itself a moment later.
+func made_first(r: Crafting.Recipe, steps: Array[Crafting.Recipe]) -> void:
+	var row: int = crafting.recipes.find(r)
+	if steps.is_empty() or not crafting.is_open() or not crafting.in_view(row):
+		return
+	var blow: StringName = Sfx.CRAFT_EVENTS.get(r.station, &"")
+	Sfx.ui(blow)
+	for j: int in r.inputs.size():
+		if steps.any(func(by: Crafting.Recipe) -> bool: return by.output == r.inputs[j].item):
+			made.show_first(r.station, r.inputs[j].item, crafting.input_slot(row, j + int(r.is_repair())))
 
 
 ## What the bag has more of since the last look, now `items` (item -> count) in `slots` (what each holds, as a number) and `on` him, was made at the open
@@ -2266,9 +2296,33 @@ static func skill_pips(hotbar: int, view: Vector2i) -> int:
 	return (skill_bar_rect(hotbar, view).size.x + SKILL_PIP_GAP) / (SKILL_PIP.x + SKILL_PIP_GAP)
 
 
-## M9a: the x (from the bar's left) of the ivory tick marking the signature's cost on a bar `w` px wide for a meter of `cap`.
+## M9a: the x (from the bar's left) of the mark of the signature's cost on a bar `w` px wide for a meter of `cap`.
 static func skill_cost_x(cost: int, cap: int, w: int) -> int:
 	return clampi(ceili(float(cost) * w / maxi(cap, 1)) - 1, 0, w - 1)
+
+
+## The way from the mark of `class_id`'s signature cost on the bar (the herbalist's: under the last herb it takes) to the signature's slot: down, along
+## between the bar and the slots, and into the slot's edge. The mark alone said to nobody whose it was (judges: docs/design/art.md). Empty: no cost.
+static func skill_cost_way(class_id: String, hotbar: int, view: Vector2i) -> Array[Rect2i]:
+	var cost: int = Skills.signature_cost(class_id)
+	if cost <= 0:
+		return []
+	var bar: Rect2i = skill_bar_rect(hotbar, view)
+	var slot: Vector2i = skill_slot_origin(Skills.Slot.SIGNATURE, hotbar, view)
+	var cap: int = Skills.resource_cap(class_id)
+	var from: Vector2i = bar.position + (Vector2i(skill_cost_x(cost, cap, bar.size.x), 0) if cap > 0
+		else Vector2i((cost - 1) * (SKILL_PIP.x + SKILL_PIP_GAP) + SKILL_PIP.x / 2, bar.size.y))
+	var to: int = slot.x + SLOT / 2
+	return [Rect2i(from, Vector2i(1, slot.y - 1 - from.y)), Rect2i(mini(from.x, to), slot.y - 2, absi(to - from.x) + 1, 1), Rect2i(to, slot.y - 2, 1, 3)]
+
+
+## It: ivory, and gold once the signature can be paid. Its dark bed is drawn before the slots (_draw_skill_row): R's flash goes over that.
+func _draw_cost_way(way: Array[Rect2i]) -> void:
+	if way.is_empty():
+		return
+	canvas.draw_rect(Rect2(way[0].grow_individual(1, 0, 1, 0)), FRAME_DARK)
+	for part: Rect2i in way:
+		canvas.draw_rect(Rect2(part), SELECT if Skills.can_spend_signature(player) else SKILL_COST_MARK)
 
 
 ## M9a: the skill row (see the class comment).
@@ -2278,6 +2332,9 @@ func _draw_skill_row() -> void:
 	var view: Vector2i = view_size()
 	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
 	var class_id: String = player.class_id()
+	var way: Array[Rect2i] = skill_cost_way(class_id, hotbar, view)
+	if not way.is_empty():
+		canvas.draw_rect(Rect2(way[1].grow_individual(1, 0, 1, 1)), FRAME_DARK)  # over it lies the bar's own frame, and a thief's husk round that
 	for slot: int in SkillState.SLOT_COUNT:
 		var o: Vector2i = skill_slot_origin(slot, hotbar, view)
 		var r: Rect2i = Rect2i(o, Vector2i(SLOT, SLOT))
@@ -2288,7 +2345,7 @@ func _draw_skill_row() -> void:
 		_frame(r.grow(-1), FRAME)
 		var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(skill)
 		canvas.draw_texture(tex, Vector2(o + Vector2i(1, 1)),
-			Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
+			Color(1, 1, 1, SKILL_DIM_ALPHA) if locked or (slot < _skill_dims.size() and _skill_dims[slot]) else Color.WHITE)  # playtest 12-11
 		var rows: int = skill_veil_rows(player, slot)
 		if rows > 0:
 			var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))
@@ -2301,10 +2358,11 @@ func _draw_skill_row() -> void:
 				_frame(r, skill_back)
 		if slot == _skill_waiting:
 			_frame(r, SELECT)  # its key is taken: it goes when the action playing is over
-		_draw_key_small(o, skill_key_small(skill_key_name(slot)))
+		if not locked:  # bright and with its key a lock was a skill that looks like one (judges: docs/design/art.md)
+			_draw_key_small(o, skill_key_small(skill_key_name(slot)))
 	var plates: Array[Rect2i] = skill_key_plates(hotbar, view)
 	for slot: int in plates.size():
-		if plates[slot].has_area():
+		if plates[slot].has_area() and not Skills.slot_skill(player, slot).is_empty():
 			_draw_key_plate(plates[slot], skill_key_shown(slot))
 	var bar: Rect2i = skill_bar_rect(hotbar, view)
 	var colour: Color = RESOURCE_COLOURS.get(class_id, SKILL_COST_MARK)
@@ -2326,10 +2384,7 @@ func _draw_skill_row() -> void:
 			var at: int = ceili(float(player.skills.resource) / cap * bar.size.x)
 			var next: int = mini(ceili(float(player.skills.resource + Thief.next_adds(player.skills)) / cap * bar.size.x), bar.size.x)
 			canvas.draw_rect(Rect2(bar.position.x + at, bar.position.y, next - at, bar.size.y), Color(colour, NEXT_ALPHA))
-		if Skills.signature_cost(class_id) <= 0:
-			return
-		var cx: int = skill_cost_x(Skills.signature_cost(class_id), cap, bar.size.x)
-		canvas.draw_rect(Rect2(Vector2(bar.position.x + cx, bar.position.y), Vector2(1, bar.size.y)), SKILL_COST_MARK)
+		_draw_cost_way(way)
 		return
 	# The herbalist: one pip per healing herb carried (the bar's frame, the pips lit from the left).
 	canvas.draw_rect(Rect2(bar.grow(1)), FRAME_DARK)
@@ -2337,6 +2392,7 @@ func _draw_skill_row() -> void:
 	for i: int in skill_pips(hotbar, view):
 		var at: Vector2 = Vector2(bar.position.x + i * (SKILL_PIP.x + SKILL_PIP_GAP), bar.position.y)
 		canvas.draw_rect(Rect2(at, Vector2(SKILL_PIP)), colour if i < have else FILL)
+	_draw_cost_way(way)
 
 
 ## The key `text` of the skill slot at `o` on a cap over the slot's lower edge ("": it stands above the slot, _draw_key_plate). In the corner and bare, as it
