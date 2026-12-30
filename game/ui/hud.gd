@@ -452,8 +452,9 @@ const DOWN_BOSS_DROP: int = 6
 const REVIVE_GAP: int = 3
 ## PROVISIONAL (playtest night-6): the bag's line this far under the respawn countdown's digits.
 const DEAD_BAG_GAP: int = 6
-## The next step (Main, every tick): [key, words] ([] = none).
+## The next step (Main, every tick): [key, words] ([] = none), and the dim row under it ("" = none).
 var next_step: PackedStringArray = PackedStringArray()
+var next_hint: String = ""
 var _next_step_key: String = ""
 ## Main, while the local player is down: nobody else on its map (no one could come).
 var down_alone: bool = false
@@ -468,11 +469,12 @@ var dead_bag: bool = false
 var dead_waits: bool = false
 
 
-## playtest start-1: the first hour's next step `words` (key `key` before it, "" = none; empty words hide it). Redraws when it, or whether it
-## shows, changes.
-func show_next_step(words: String, key: String = "") -> void:
+## playtest start-1: the first hour's next step `words` (key `key` before it, "" = none; empty words hide it), `hint` under it. Redraws when it, or
+## whether it shows, changes.
+func show_next_step(words: String, key: String = "", hint: String = "") -> void:
 	next_step = PackedStringArray() if words.is_empty() else PackedStringArray([key, words])
-	var k: String = "%s|%s" % [" ".join(next_step), next_step_shown()]
+	next_hint = "" if words.is_empty() else hint
+	var k: String = "%s|%s|%s" % [" ".join(next_step), next_hint, next_step_shown()]
 	if k != _next_step_key:
 		_next_step_key = k
 		_redraw_soon()
@@ -495,7 +497,11 @@ func _top_middle_free() -> bool:
 ## The top-left of the next step's line `w` px wide: the top middle, or under a note that would run into it.
 func next_step_at(w: int) -> Vector2i:
 	var x: int = (view_size().x - w) / 2
-	return Vector2i(x, below_notes(x - NEXT_STEP_PAD, w + 2 * NEXT_STEP_PAD, NEXT_STEP_TOP, UiText.LINE + 1))
+	return Vector2i(x, below_notes(x - NEXT_STEP_PAD, w + 2 * NEXT_STEP_PAD, NEXT_STEP_TOP, next_step_rows() * (UiText.LINE + 1)))
+
+
+func next_step_rows() -> int:
+	return 1 if next_hint.is_empty() else 2
 
 
 ## The top (`y` or lower) where a box `w` x `h` px from `x` across clears the notes in the top right (right-aligned, the newest first, one row
@@ -513,7 +519,7 @@ func below_notes(x: int, w: int, y: int, h: int) -> int:
 
 func _next_step_width() -> int:
 	var key: String = "" if next_step[0].is_empty() else key_tag(next_step[0])
-	return UiText.width(key) + (0 if key.is_empty() else Config.PROMPT_KEY_GAP) + UiText.width(next_step[1])
+	return maxi(UiText.width(key) + (0 if key.is_empty() else Config.PROMPT_KEY_GAP) + UiText.width(next_step[1]), UiText.width(next_hint))
 
 
 func _draw_next_step() -> void:
@@ -523,9 +529,11 @@ func _draw_next_step() -> void:
 	var gap: int = 0 if key.is_empty() else Config.PROMPT_KEY_GAP
 	var w: int = _next_step_width()
 	var at: Vector2i = next_step_at(w)
-	canvas.draw_rect(Rect2(at.x - NEXT_STEP_PAD, at.y - 1, w + 2 * NEXT_STEP_PAD, UiText.LINE + 1), Color(FILL, REFUSED_PLATE))
-	UiText.draw(canvas, at, key, UiText.GOLD)
-	UiText.draw(canvas, at + Vector2i(UiText.width(key) + gap, 0), next_step[1])
+	canvas.draw_rect(Rect2(at.x - NEXT_STEP_PAD, at.y - 1, w + 2 * NEXT_STEP_PAD, next_step_rows() * (UiText.LINE + 1)), Color(FILL, REFUSED_PLATE))
+	var x: int = at.x + (w - UiText.width(key) - gap - UiText.width(next_step[1])) / 2
+	UiText.draw(canvas, Vector2i(x, at.y), key, UiText.GOLD)
+	UiText.draw(canvas, Vector2i(x + UiText.width(key) + gap, at.y), next_step[1])
+	UiText.draw(canvas, at + Vector2i((w - UiText.width(next_hint)) / 2, UiText.LINE + 1), next_hint, UiText.DIM)
 
 
 func show_time(phase: int) -> void:
@@ -965,7 +973,7 @@ func pin_line() -> PackedStringArray:
 func pin_at(w: int) -> Vector2i:
 	var y: int = NEXT_STEP_TOP
 	if next_step_shown():
-		y = next_step_at(_next_step_width()).y + UiText.LINE + 2
+		y = next_step_at(_next_step_width()).y + next_step_rows() * (UiText.LINE + 1) + 1
 	var x: int = (view_size().x - w) / 2
 	return Vector2i(x, below_notes(x - NEXT_STEP_PAD, w + 2 * NEXT_STEP_PAD, y, UiText.LINE + 1))
 
