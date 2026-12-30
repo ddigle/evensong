@@ -166,6 +166,8 @@ var boss_site: BossFight.Site = null
 ## 2-3: the ash zones' middle tiles as SurfaceGen picked them (x, y = the tile, z = the zone id; where the small shrines go, SurfaceGen.
 ## ash_shrine_spots). Only on data SurfaceGen just made: not in a layer, the content hash, a snapshot or a file.
 var ash_centres: Array[Vector3i] = []
+## The tiles of that first ash, wherever ash_centres is known: where it is gone, the land was healed (FieldPlants; view only).
+var ash_first: Dictionary[Vector2i, bool] = {}
 ## 2-3 (offline; Arena keeps it): the corruption pools on this map now (x, y = the middle in px at feet level, z = the radius), so the purify
 ## rules see one under or beside the feet (Purify.pool_near). Gone after a few seconds: not in a layer, the content hash, a snapshot or a file.
 var pools: Array[Vector3] = []
