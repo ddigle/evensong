@@ -644,6 +644,7 @@ func _process(_delta: float) -> void:
 		if player != null and is_instance_valid(player) and player.vitals.life == Vitals.Life.DOWN and ask_alone.is_valid():
 			down_alone = ask_alone.call(player)
 		_watch_first_keys()
+		_keep_off_speech()
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
 			+ "|%d|%s|%s|%s|%d" % [time_phase, effects_key(), signs(), first_key_lines(), _blink_step()]
 		if key != _shown:
@@ -1323,7 +1324,41 @@ func notes_at() -> Vector2i:
 	for text: String in rows:
 		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) + NOTE_PAD >= card.rect.position.x:
 			at.y = maxi(at.y, card.rect.end.y + 2)
+	at.y = maxi(at.y, _under_speech)
 	return at
+
+
+## Beside a panel: the row the notes went down to, clear of what somebody says in the world under them (0: their own place). They stay there till they are
+## gone or the panel is closed: a note half read does not jump back up as the bubble goes.
+var _under_speech: int = 0
+var _speech_seen: Vector3i = Vector3i.ZERO  # for which bubble, line of it and how many notes that was settled
+
+
+## Settled once for each line said and each note that comes, not as the bubble slides. With no room under it before the prompt's line they stay where they are.
+func _keep_off_speech() -> void:
+	if not _panel_top_right() or _note_texts.is_empty():
+		_under_speech = 0
+		_speech_seen = Vector3i.ZERO
+		return
+	var says: SpeechBubble = SpeechBubble.speaking(player.get_parent()) if player != null and is_instance_valid(player) else null
+	if says == null:
+		return
+	var seen: Vector3i = Vector3i(says.get_instance_id() & 0x7FFFFFFF, says.serial, _note_texts.size())
+	if seen == _speech_seen:
+		return
+	_speech_seen = seen
+	var rows: PackedStringArray = note_rows()[0]
+	var y: int = clear_of(notes_at(), rows, says.on_screen())
+	if y + rows.size() * (UiText.LINE + 1) <= prompt_rect("", "", 1, view_size()).position.y:
+		_under_speech = y
+
+
+## The row under `speech` for notes of `rows` that begin at `at` (their left end), `at`'s own where none of them lies on it.
+static func clear_of(at: Vector2i, rows: PackedStringArray, speech: Rect2i) -> int:
+	for i: int in rows.size():
+		if note_plate(at + Vector2i(0, i * (UiText.LINE + 1)), rows[i], true).intersects(speech):
+			return maxi(at.y, speech.end.y + PLATE_UP + 1)
+	return at.y
 
 
 ## The notes' lines as they are drawn and which note each is of. A long one goes on in the next row: beside a panel in the top right corner before
