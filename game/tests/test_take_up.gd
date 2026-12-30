@@ -31,7 +31,7 @@ func _check_rule() -> void:
 	bag.wear(piece(IRON, 0))
 	bag.slots[9] = piece(IRON)
 	check(Gear.to_take_up(bag, bag.slots[9], "paladin"), "the like of a broken one")
-	# What he has stays: an inscription the new one has not, a vow he fights under, a name.
+	# What he has stays: an inscription the new one has not, a vow he fights under.
 	bag.armor.rune = 1
 	check(not Gear.to_take_up(bag, bag.slots[9], "paladin"), "cut into the old one")
 	bag.armor.rune = 0
@@ -45,11 +45,6 @@ func _check_rule() -> void:
 	bag.slots[0] = piece(&"sword_t1")
 	bag.slots[9] = piece(&"sword_t2")
 	check(Gear.to_take_up(bag, bag.slots[9], "paladin") and not Gear.to_take_up(bag, bag.slots[9], "miner"), "his class's weapon alone")
-	check(not Gear.to_take_up(bag, bag.slots[9], "paladin", &"", true), "the old one goes by a name: it stays")
-	bag.clear()
-	bag.wear(piece(IRON))
-	bag.slots[9] = piece(SILVER)
-	check(Gear.to_take_up(bag, bag.slots[9], "paladin", &"", true), "an armour goes by none")
 	_check_no_loss()
 
 
@@ -178,25 +173,21 @@ func _check_main() -> void:
 	main.close_crafting()
 	# Not then, or not better: it stays in the bag, and nothing comes after.
 	var home: Vector2 = main.player.sim_position
-	for case: String in ["down", "hit", "in a blow", "gone from the anvil", "taken out of the bag", "worse", "one there already", "a name", "the day's: bare", "a vow of iron", "a vow"]:
-		var weapon: bool = case == "a name"
-		var id: StringName = &"sword_t2" if weapon else SILVER if case == "a vow of iron" or case == "a vow" else IRON
+	for case: String in ["down", "hit", "in a blow", "gone from the anvil", "taken out of the bag", "worse", "one there already", "the day's: bare", "a vow of iron", "a vow"]:
+		var id: StringName = SILVER if case == "a vow of iron" or case == "a vow" else IRON
 		main.vow.taken = {"the day's: bare": &"pack_bare", "a vow of iron": &"remembers_iron", "a vow": &"few_wounds"}.get(case, &"")
 		main.vow.world = main._vow_world()
 		main._watch_firsts()  # as every step does
 		inv.clear()
 		inv.put_on(Gear.PART_HAT, null)
 		inv.put_on(Gear.PART_TOP, piece(SILVER) if case == "worse" else piece(IRON) if case == "a vow" else null)
-		main.vow.names.assign([FirstDeed.AMBUSH] if weapon else [])
-		if weapon:
-			inv.slots[2] = piece(&"sword_t1")
 		if case == "one there already":
 			inv.slots[12] = piece(IRON)
 		for i: Crafting.Ingredient in Crafting.recipe(id).inputs:
 			inv.add(i.item, i.count)
 		main.open_crafting(at)
 		_makes(main, id)
-		check_eq(main._up_soon.has(id), case not in ["worse", "one there already", "a name", "the day's: bare", "a vow of iron", "a vow"], "%s: to go on, or not" % case)
+		check_eq(main._up_soon.has(id), case not in ["worse", "one there already", "the day's: bare", "a vow of iron", "a vow"], "%s: to go on, or not" % case)
 		_ticks(main, 2)
 		if case == "hit":
 			main.player.vitals.invuln_ticks = Config.HURT_INVULN_TICKS
@@ -217,13 +208,27 @@ func _check_main() -> void:
 		main.player.action_anim = -1
 		main.player.teleport(home)
 		_ticks(main, 2 * Main.UP_AFTER_TICKS)
-		var on: ItemStack = inv.slots[2] if weapon else inv.armor
-		check_eq(on.id if on != null else &"", {"worse": SILVER, "a name": &"sword_t1", "a vow": IRON}.get(case, &""), "%s: what he had" % case)
+		check_eq(inv.armor.id if inv.armor != null else &"", {"worse": SILVER, "a vow": IRON}.get(case, &""), "%s: what he had" % case)
 		check_eq([inv.count_of(id), main._up_soon.size()], [{"taken out of the bag": 0, "one there already": 2}.get(case, 1), 0], "%s: in the bag" % case)
 		main.close_crafting()
-	main.vow.names.clear()
 	main.vow.taken = &""
 	main._watch_firsts()
+	# An iron sword that goes by a name: the silver one takes its place and goes by it too.
+	inv.clear()
+	inv.slots[2] = piece(&"sword_t1")
+	inv.select(2)
+	main.vow.names.assign([FirstDeed.AMBUSH])
+	for i: Crafting.Ingredient in Crafting.recipe(&"sword_t2").inputs:
+		inv.add(i.item, i.count)
+	main.open_crafting(at)
+	_makes(main, &"sword_t2")
+	_ticks(main, Main.UP_AFTER_TICKS)
+	check(inv.slots[2].id == &"sword_t2" and inv.count_of(&"sword_t1") == 1, "a named one: silver all the same (%s)" % inv.describe())
+	check_eq([main.vow.goes_by(&"sword_t2", "paladin"), main.hud._name_held(inv.slots[2])],
+		[FirstDeed.AMBUSH, NamesKo.item_of_deed(&"sword_t2", 0, FirstDeed.AMBUSH, "paladin")], "and it goes by the name")
+	check(main.hud._name_held(inv.slots[2]) != NamesKo.item(&"sword_t2"), "setup: which is another than its own")
+	main.close_crafting()
+	main.vow.names.clear()
 	# Two alike in a row: the first goes on, once.
 	inv.clear()
 	inv.put_on(Gear.PART_TOP, null)

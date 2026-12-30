@@ -472,14 +472,14 @@ static func before(inv: Inventory, piece: ItemStack, class_id: String) -> ItemSt
 
 
 ## Whether `piece`, fresh from the anvil, is to be put on or into the hand at once (Main._take_up): it does more for a player of `class_id` than what he had
-## (before) and he loses nothing by it. What he has stays when it has an element or an inscription `piece` has not, when it goes by a name (`named`), and
-## under a vow (`vow`: the one he fights under), which `piece` must not break either.
-static func to_take_up(inv: Inventory, piece: ItemStack, class_id: String, vow: StringName = &"", named: bool = false) -> bool:
+## (before) and he loses nothing by it. What he has stays when it has an element or an inscription `piece` has not, and under a vow (`vow`: the one he fights
+## under), which `piece` must not break either. A name it goes by is no reason: the better one goes by it too (Vow.names_it).
+static func to_take_up(inv: Inventory, piece: ItemStack, class_id: String, vow: StringName = &"") -> bool:
 	if Vow.breaks_worn(vow, class_id, piece) or Vow.breaks_carried(vow, class_id, piece) or not is_armor(piece.id) and base(piece.id) != Combat.class_weapon(class_id):
 		return false
 	var old: ItemStack = before(inv, piece, class_id)
 	if old != null:
-		return _outdoes(piece, old) and vow.is_empty() and not (named and not is_armor(old.id)) \
+		return _outdoes(piece, old) and vow.is_empty() \
 			and (Element.of(old.id).is_empty() or Element.of(old.id) == Element.of(piece.id)) and old.inscription() in [0, piece.inscription()]
 	return is_armor(piece.id) or not inv.slots.any(func(s: ItemStack) -> bool:
 		return s != null and s != piece and base(s.id) == base(piece.id) and not _outdoes(piece, s))

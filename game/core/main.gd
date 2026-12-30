@@ -7048,8 +7048,7 @@ func _goes_up(r: Crafting.Recipe) -> bool:
 
 
 func _to_take_up(piece: ItemStack) -> bool:
-	var old: ItemStack = Gear.before(player.inventory, piece, player.class_id())
-	return Gear.to_take_up(player.inventory, piece, player.class_id(), hud.held_vow, old != null and not vow.goes_by(old.id, player.class_id()).is_empty())
+	return Gear.to_take_up(player.inventory, piece, player.class_id(), hud.held_vow)
 
 
 func _up_next(id: StringName, from: Crafting.StationAt) -> void:
