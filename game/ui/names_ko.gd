@@ -936,9 +936,9 @@ const DUSK_SAFE: String = "제단 빛 안은 안전합니다"
 const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"
 ## The morning's note, by what grew again outside (WildGrowth).
-enum Grown { NONE, SOME, AFTER_RAIN, STONES }
+enum Grown { NONE, SOME, AFTER_RAIN, STONES, AFTER_LAMPS }
 const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 돋았습니다", " · 비를 맞고 들에 버섯이 무성합니다",
-	" · 들에 돌이 다시 드러났습니다"]
+	" · 들에 돌이 다시 드러났습니다", " · 등을 모두 켠 다음 날이라 들에 약초와 버섯이 두 배로 돋았습니다"]
 ## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
@@ -975,6 +975,12 @@ const PILGRIM_TALES: Array[String] = [
 	"걷다 보면 등불보다 등불을 세운 사람이 궁금해집니다.",
 ]
 const PILGRIM_LINES: Array[String] = ["아침까지만 곁에 있겠습니다.", "제단 빛은 따뜻하군요.", "길에서는 말할 사람이 없어서요."]
+## The evening the village's lamps are lit by hand (LampEvening), PROVISIONAL words: F at one, as it begins and as each is lit, the last, and the farmer that day.
+const LIGHT_LAMP: String = "등 켜기"
+const LAMPS_OUT: String = "마을의 등을 켜는 저녁입니다 · 어두워지기 전에 모두 켜 주세요 {lit}/{all}"
+const LAMPS_LIT: String = "마을의 등을 켰습니다 {lit}/{all}"
+const LAMPS_ALL: String = "마을의 등을 모두 켰습니다 · 내일 아침 들에 약초와 버섯이 두 배로 돋습니다"
+const LAMPS_TONIGHT: String = "오늘은 마을의 등을 손으로 켜는 날이에요. 해가 질 때 같이 켜 주시겠어요?"
 ## A star falls (FallingStar), `way` (px) from the player.
 const POT_TONIGHT: String = "오늘의 부탁을 모두 들어주었습니다 · 저녁에 제단 앞에 냄비가 걸립니다"
 const POT_HANGS: String = "제단 앞에 냄비가 걸렸습니다 · 다가서면 수프 한 그릇, 곁에 {item}"
@@ -1088,6 +1094,13 @@ static func shower_falls(ways: Array) -> String:
 		if not said.has(_compass(way)):
 			said.append(_compass(way))
 	return SHOWER_FALLS.format({"ways": ", ".join(said)})
+
+
+## The village's lamps on their evening: `lit` of `all`; `first`: it only begins, or he only comes up to it.
+static func lamps(lit: int, all: int, first: bool) -> String:
+	if lit >= all:
+		return LAMPS_ALL
+	return (LAMPS_OUT if first else LAMPS_LIT).format({"lit": lit, "all": all})
 
 
 static func shower_left(n: int, way: Vector2) -> String:
