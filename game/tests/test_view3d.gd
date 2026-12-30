@@ -881,7 +881,7 @@ func _check_rite(view: View3D) -> void:
 	check(view.rite.held.is_empty(), "once")
 	check_eq(view.rite.waves, 2, "nor when the ring has come")
 	var wide: Array[Vector2i] = []
-	for x: int in Rite3D.WIDEST * 2 + 1:
+	for x: int in Rite3D.RAISED_FROM + 1:
 		wide.append(c + Vector2i(x, 0))
 	pv.flash(wide)
 	view.rite.follow()
@@ -891,6 +891,11 @@ func _check_rite(view: View3D) -> void:
 	pv.show_channels([PurifyView.Channel.new(c, 60)] as Array[PurifyView.Channel])
 	view.rite.follow()
 	check(view.rite.circles.size() == 1 and view.rite.circles[0].visible, "a circle round who channels")
+	check_eq(view.rite.circles[0].get_instance_shader_parameter(&"reach"), 3.5 * Config.TILE, "as wide as it cleanses")
+	pv.show_channels([PurifyView.Channel.new(c, 0, Config.PURIFY_SEAL_RADIUS_TILES)] as Array[PurifyView.Channel])
+	view.rite.follow()
+	check_eq(view.rite.circles[0].get_instance_shader_parameter(&"reach"), 7.5 * Config.TILE, "beside a stopped source")
+	check_eq(view.rite.circles[0].get_instance_shader_parameter(&"grow"), 0.0, "before it is begun: its rim alone")
 	pv.clear()
 	view.rite.follow()
 	check(not view.rite.circles[0].visible, "gone with the channel")
