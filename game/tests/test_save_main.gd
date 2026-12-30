@@ -1128,6 +1128,7 @@ func _check_character_kept() -> void:
 	check(not fresh.has("stays"), "nothing said to stay: no word of it in the file")
 	var later: Dictionary = {"records": {"leader": [1200, 4294967295]}, "keep": [3, 17]}
 	fresh["stays"] = ["stone_a", "an_item_of_later", "planks"]  # the second: one this build has no item for
+	fresh["suit"] = {"world": "kept", "map": 0, "x": 60, "y": 50, "at": {"weapon": ["sword_t1", 4], "armor": ["", 9]}}
 	fresh["worn"] = {"hat": {"item": "hat_t2", "count": 1, "durability": 31, "rune": 7}}
 	fresh["hide_hat"] = true
 	fresh["pinned"] = String(pin.id)
@@ -1149,12 +1150,15 @@ func _check_character_kept() -> void:
 	var mid: CharacterSave.Result = CharacterSave.load_from(path)
 	if check(mid.ok() and mid.fitted.is_empty(), "the file it wrote reads with nothing fitted: %s %s" % [mid.error, mid.fitted]):
 		check_eq(mid.character.stays, [&"stone_a", &"an_item_of_later", &"planks"] as Array[StringName], "what is to stay in the bag too, a later build's item among it")
+		check(mid.character.suit.is_at("kept", 0, Vector2i(60, 50)) and mid.character.suit.slots == ({0: 4, 1: 9} as Dictionary[int, int]) and mid.character.suit.ids[1] == &"", "and the set in the chest")
 		check_eq([mid.character.pinned, mid.character.hide_hat, mid.character.gifts, mid.character.kept, mid.character.worn[0].durability if mid.character.worn[0] != null else -1],
 			[pin.id, true, PackedStringArray(["hat", "spring_2"]), later, 31], "and holds all of it: the recipe, the hidden hat, the gifts, the later build's keys, the worn hat")
 	# The screen lets the recipe go, the hat is shown and taken off: the next file says so, and still carries what is not this build's to change.
 	b.hud.pin_saved(null)
 	check(b.hud.chest.stays.has(&"planks"), "opened: the panel knows what is to stay")
 	b.hud.toggle_stay(&"stone_a")
+	check_eq(b.hud.chest.suit.ids, {0: &"sword_t1", 1: &""} as Dictionary[int, StringName], "and which set lies in a chest")
+	b.hud.chest.suit.remember("kept", 0, Vector2i(60, 50), 2, &"hat_t1", 3)
 	inv.set_hide_hat(false)
 	check_eq(Gear.unequip(inv, Gear.PART_HAT), "", "the hat taken off")
 	_quit(b)
@@ -1165,6 +1169,7 @@ func _check_character_kept() -> void:
 			[&"", false, false, true, 1], "no recipe kept (no \"pinned\" in the file), the hat shown, nothing on the head, the piece in the bag")
 		check_eq([end.character.gifts, end.character.kept], [PackedStringArray(["hat", "spring_2"]), later], "the gifts and the later build's keys as they were")
 		check_eq(end.character.stays, [&"an_item_of_later", &"planks"] as Array[StringName], "the stones no longer to stay, the later build's item still")
+		check_eq(end.character.suit.slots, {0: 4, 1: 9, 2: 3} as Dictionary[int, int], "the hat put away since is of the set")
 		check(end_text.contains("4294967295") and not end_text.contains("4294967295."), "its whole number still whole")
 	# A third run that touches nothing: the file's own text again (but its time).
 	var c: Main = await _open(["--world=kept", "--character=keeper"])

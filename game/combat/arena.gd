@@ -1797,15 +1797,14 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 		if h.elite:
 			h.met[by] = true
 	amount = _shielded(h, amount)  # 2-3: a priest's shield takes it first
-	if amount <= 0:
-		h.flash_ticks = Config.HIT_FLASH_TICKS
-		return  # all of it: no damage, no stagger
-	add_threat(h, by, damage_threat(by, mini(amount, h.hp)))  # M9a (threat_on): what it loses, not what a shield took
-	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	h.hurt_by = by
 	h.hurt_how = striking
 	h.hurt_from = striking_from
+	if amount <= 0:
+		return  # all of it: no damage, no stagger (shown: Feel.foe_held)
+	add_threat(h, by, damage_threat(by, mini(amount, h.hp)))  # M9a (threat_on): what it loses, not what a shield took
+	h.hp = maxi(h.hp - amount, 0)
 	count("heretic_hits")
 	if logging:
 		var r: Hit = Hit.new()

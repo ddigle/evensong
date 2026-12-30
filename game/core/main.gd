@@ -994,6 +994,7 @@ func _bind(p: Player) -> void:
 			hud.pin_saved(Crafting.recipe(character.pinned))
 		if character != null:
 			hud.chest.stays = character.stays.duplicate()
+			hud.chest.suit = character.suit.copy()
 			vow = character.vow.copy()
 		hud.vow = vow
 	marker.player = p
@@ -6171,6 +6172,8 @@ func close_crafting() -> void:
 func _check_crafting() -> void:
 	_await_blow()
 	_await_stow()
+	_find_put_away()
+	_await_suit()
 	if collection_open() and not player.vitals.alive():
 		close_collection()  # M11b
 		print("EVENSONG_COLLECTION closed: down")
@@ -6596,7 +6599,11 @@ func open_chest(rect: Rect2i) -> void:
 	if chest == null:
 		return
 	hud.chest.class_id = player.class_id()
+	hud.chest.world = _vow_world()
+	hud.chest.plain_wanted = _plain_wanted()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
+	if hud.chest.suit.is_at(hud.chest.world, current_map, rect.position):
+		hud.chest.suit.prune(chest)
 	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -6617,11 +6624,41 @@ func close_chest() -> void:
 func chest_store(slot: int, half: bool = false) -> void:
 	if not chest_open():
 		return
+	var s: ItemStack = player.inventory.stack_at(slot)
+	var place: int = Suit.place_of(s.id, player.class_id()) if s != null else -1
+	if place >= 0:
+		var put: Suit.Stored = Suit.Stored.new()
+		put.place = place
+		put.piece = s.copy()
+		put.world = hud.chest.world
+		put.map = hud.chest.map
+		put.cell = hud.chest.rect.position
+		put.chest = hud.chest.chest
+		put.before = Storage.copy_slots(put.chest)
+		_put_away.append(put)
 	if _in_session():
 		_chest_request(false, slot, half)
 		return
 	var m: Storage.Moved = Storage.store(hud.chest.chest, player.inventory, slot, half)
+	_find_put_away()
 	_log_chest("store", m)
+
+
+## The pieces of gear put into a chest and not seen there yet: offline at once, in a session once the host's edits show them, the window open or not.
+var _put_away: Array[Suit.Stored] = []
+
+
+func _find_put_away() -> void:
+	for put: Suit.Stored in _put_away.duplicate():
+		put.left -= 1
+		var slot: int = put.slot()
+		if slot >= 0:
+			if hud.chest.suit.is_at(put.world, put.map, put.cell):
+				hud.chest.suit.prune(put.chest, slot)
+			hud.chest.suit.remember(put.world, put.map, put.cell, put.place, put.piece.id, slot)
+			hud.chest.queue_redraw()
+		if slot >= 0 or put.left <= 0 or not _in_session():
+			_put_away.erase(put)
 
 
 ## A click on chest slot `slot` while it is open: take that stack (as much as fits). M7c: a CHEST request in a session.
@@ -6697,10 +6734,108 @@ func _chest_input(event: InputEvent) -> void:
 		close_chest()
 	elif event.is_action_pressed(&"drop") and not event is InputEventJoypadButton:  # a pad's is its cross, which walks the slots
 		chest_stow()
+	elif event.is_action_pressed(&"craft_hand"):
+		chest_suit()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+
+
+## The gear he has on for the set he last put into the open chest, and back (Suit); nothing where the window shows none. In a session the host does it (a
+## SUIT request, SessionHost._suit); it is said once the bag shows it (_await_suit).
+func chest_suit() -> void:
+	if not chest_open() or _suit_asked != null or hud.chest.suit_pieces().is_empty():
+		return
+	var panel: ChestPanel = hud.chest
+	var places: int = panel.suit.mask(panel.chest)
+	var why: String = Suit.refusal(player)
+	if not why.is_empty():
+		print("EVENSONG_CHEST suit refused: %s" % why)
+		_say_at_chest(why)
+		return
+	if _in_session():
+		var f: NetProtocol.InputFrame = request(NetProtocol.Op.SUIT, places, panel.suit.words(places))
+		f.map = current_map
+		f.cell = panel.rect.position
+		net.queue_op(f)
+		_suit_asked = f
+		hud.quiet_wear(true)
+		_suit_off = {}
+		_suit_on = {}
+		for place: int in Suit.places():
+			if places & (1 << place):
+				_suit_off[place] = _copy_of(Suit.worn(player.inventory, player.class_id(), place))
+				_suit_on[place] = _copy_of(panel.chest.slots[panel.suit.slots[place]])
+		panel.suit_asked = panel.suit_pieces().duplicate()
+		print("EVENSONG_CHEST suit request places=%02x" % places)
+		return
+	var done: Suit.Changed = Suit.change(panel.chest, player.inventory, player.class_id(), places, panel.suit.words(places))
+	if done.ok():
+		_suited(done.off)
+	else:
+		print("EVENSONG_CHEST suit refused: %s" % done.why)
+		_say_at_chest(done.why)
+
+
+## The SUIT asked of a session's host and not answered yet (null: none), and by place what he had on then and what lay in the chest for it (null: nothing).
+var _suit_asked: NetProtocol.InputFrame = null
+var _suit_off: Dictionary[int, ItemStack] = {}
+var _suit_on: Dictionary[int, ItemStack] = {}
+
+
+static func _copy_of(s: ItemStack) -> ItemStack:
+	return s.copy() if s != null else null
+
+
+## In a session: once the last SUIT is answered (as _await_stow), what he has on now says what was changed, and that is remembered. The session over before
+## that, no answer comes: he has on what he has, and is told of a change alone.
+func _await_suit() -> void:
+	if _suit_asked == null:
+		return
+	if _in_session() and net.swap_waits(_suit_asked):
+		return
+	_suit_asked = null
+	hud.quiet_wear()
+	hud.chest.suit_asked = {}
+	var off: Dictionary[int, StringName] = {}
+	var alike: bool = true  # the very same on both sides: nothing tells, and nothing is lost by it
+	for place: int in _suit_on:
+		if Storage.same_stack(_suit_on[place], _suit_off[place]):
+			continue
+		alike = false
+		var now: ItemStack = Suit.worn(player.inventory, player.class_id(), place)
+		var was: StringName = _suit_off[place].id if _suit_off[place] != null else &""
+		if Storage.same_stack(now, _suit_on[place]) or (now.id if now != null else &"") != was:  # the second: another such piece lay there by then
+			off[place] = was
+	if alike and _in_session() or not off.is_empty():
+		_suited(off)
+	elif chest_open() and _in_session():
+		var why: String = Suit.refusal(player)
+		if why.is_empty():  # a guest is not told whom a foe is after
+			var near: bool = heretics_on(current_map).any(func(at: Vector2) -> bool: return at.distance_to(player.sim_position) <= Config.MEAL_FOE_TILES * Config.TILE)
+			why = Suit.WHY_FOES if near else Suit.WHY_NOTHING
+		_say_at_chest(why)
+
+
+## The other set is on, and what was worn (`off`, by place) lies in the chest.
+func _suited(off: Dictionary[int, StringName]) -> void:
+	hud.chest.suit.turned(off)
+	hud.quiet_wear()
+	hud.chest.queue_redraw()
+	hud.note(NamesKo.SUIT_DONE)
+	print("EVENSONG_CHEST suit off=%s worn=%s" % [off.values(), Gear.describe_worn(player.inventory)])
+
+
+## Whether a set of nothing but iron is wanted: the vow that asks for it (Config.VOWS' "iron") is taken here, or none is and it may be. Only looks: a vow
+## that is over is let go of at the bench (_vows_open).
+func _plain_wanted() -> bool:
+	var taken: StringName = vow.taken if vow.world == _vow_world() else &""
+	for id: StringName in Config.VOWS:
+		if Vow.number(id, "iron", player.class_id()) > 0 and (taken == id
+				or taken.is_empty() and not vow.names.has(id) and world_progress() != null and world_progress().can_call(Vow.boss_of(id))):
+			return true
+	return false
 
 
 ## The bag's materials into the open chest and those about it, each beside its like (Storage.stow). In a session the host does it (a STOW request
@@ -6750,7 +6885,7 @@ func _past_the_hotbar(m: Storage.Stowed) -> Dictionary[StringName, int]:
 ## In a session: once the last STOW is answered (NetSession.swap_waits: the host sends the bag whether anything went or not, or it is given up), says
 ## what truly left the bag. Less than was asked (a friend was first at the chest): some stayed. Nothing at all: why, by the chests as they are now.
 func _await_stow() -> void:
-	if _stow_asked == null or net.swap_waits(_stow_asked):
+	if _stow_asked == null or _in_session() and net.swap_waits(_stow_asked):
 		return
 	_stow_asked = null
 	var now: Dictionary[StringName, int] = _past_the_hotbar(_stow_look)
@@ -6773,7 +6908,10 @@ func _await_stow() -> void:
 
 ## Says why nothing of `m` went.
 func _say_not_stowed(m: Storage.Stowed) -> void:
-	var why: String = Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_NOTHING_ALIKE
+	_say_at_chest(Storage.WHY_ALIKE_FULL if m.full else Storage.WHY_LEFT if m.left else Storage.WHY_NOTHING_ALIKE)
+
+
+func _say_at_chest(why: String) -> void:
 	if hud.card_now() != null:
 		say_refused(why)
 	else:
@@ -8861,10 +8999,12 @@ func _character_part(why: String) -> SaveStore.Part:
 	if hud != null and _pin_restored:
 		character.pinned = hud.pinned.id if hud.pinned != null else &""
 		character.stays = hud.chest.stays.duplicate()  # the panel's likewise
+		character.suit = hud.chest.suit.copy()
 		character.vow = vow.copy()
 	elif before != null:
 		character.pinned = before.pinned
 		character.stays = before.stays.duplicate()
+		character.suit = before.suit.copy()
 		character.vow = before.vow.copy()
 	if before != null:
 		character.gifts = before.gifts.duplicate()

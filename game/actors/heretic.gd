@@ -47,6 +47,8 @@ const SIGN_GOLD: Color = Color8(0xf4, 0xc9, 0x5d)
 const SIGN_BONE: Color = Color8(0xef, 0xe3, 0xc6)
 ## 2-3 IMPL: the shield's and the heal's pictures sit centred this far over the feet (the body's middle; an elite's ×ELITE_SCALE).
 const FX_LIFT_PX: float = 12.0
+## A shield that took all of a blow flashes for the body in it, that felt nothing. PROVISIONAL (by eye): near white, on the ring's own violet.
+const SHIELD_FLASH: Color = Color(1.45, 1.45, 1.45)
 ## Playtest p2-dungeon2-3: a root the saint calls rises on a player's feet (a scatter pool is centred on him) and tied with him in the y-sort,
 ## drawn over him whole. A root's node sorts this far above its feet (its picture and its sign moved back down onto them), so a
 ## player standing on them draws in front. PROVISIONAL (by eye, the verifier's "about 4"): one a few px farther north is behind it as before.
@@ -98,6 +100,9 @@ var _snd_alive: bool = true
 ## 2-1a (Feel): poisoned at the last look, and the syncs left of the hit pause's shake.
 var _snd_poisoned: bool = false
 var _hitstop: int = 0
+## The flash (HereticSim.flash_ticks) at the last look, and whether it is of a blow a shield took all of.
+var _snd_flash: int = 0
+var _held: bool = false
 ## View only: how far the corpse has fallen to ash (Cards3D shows it), over its last ASH_TICKS. PROVISIONAL (by eye).
 const ASH_TICKS: int = 36
 var ash: float = 0.0
@@ -219,10 +224,15 @@ func show_sim(h: HereticSim) -> void:
 				Fall.shed(self, h.pos, way, true)
 			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), poison, Feel.BODY_UP, _number_up(), false, false,
 				Element.Foe.HERETIC, h.hurt_by, h.hurt_how)
+			_held = false
+		elif lost == 0 and h.alive() and h.flash_ticks > _snd_flash:
+			_held = true
+			Feel.foe_held(self, h.pos, -Fall.way(h.pos, h.hurt_by, h.hurt_from, h.facing), h.hurt_by, h.hurt_how)
 	elif _snd_id != h.id:
 		_left = waits_left(h)  # a pack that waits does not look all one way
 		_left_x = h.pos.x
 		_hitstop = 0
+		_held = false
 		_falls = Vector2.ZERO
 		_lift = -1.0
 	_show_torch(h.torch and h.alive())
@@ -230,6 +240,8 @@ func show_sim(h: HereticSim) -> void:
 	_snd_hp = h.hp
 	_snd_alive = h.alive()
 	_snd_poisoned = h.poisoned()
+	_snd_flash = h.flash_ticks
+	_held = _held and h.flash_ticks > 0
 	var sort_up: Vector2 = Vector2(0.0, ROOT_SORT_UP_PX) if h.kind == HereticSim.ROOT else Vector2.ZERO  # playtest p2-dungeon2-3
 	rig.position = Feel.jitter(_hitstop) + sort_up + recoil(h)  # R85: the crossbow's kick
 	kind_sign.position = sort_up
@@ -246,7 +258,7 @@ func show_sim(h: HereticSim) -> void:
 	var pose: Array = HereticArt.pose(h)
 	var lifted: bool = _lift_bar(h)
 	var mirrored: bool = _looks_left(h)
-	var key: int = row | (1 if mirrored else 0) << 2 | (1 if h.flash_ticks > 0 else 0) << 3 \
+	var key: int = row | (1 if mirrored else 0) << 2 | (1 if h.flash_ticks > 0 and not _held else 0) << 3 \
 		| (1 if h.alive() else 0) << 4 | mask << 5 | (1 if fx_on else 0) << 9 | (1 if h.elite else 0) << 10 | (1 if h.spent else 0) << 11
 	if not fx_on and not lifted and key == _shown_key and feet == _shown_feet and h.hp == _shown_hp and h.kind == _shown_kind and pose == _shown_pose \
 			and h.swell() == _shown_swell:
@@ -338,7 +350,7 @@ func _show_body(h: HereticSim, row: int, p: Array) -> void:
 		body.texture = sheet
 	body.region_rect = Rect2(HereticArt.cell_rect(cell, row, fable_column))
 	body.position = Vector2(HereticArt.cell_offset(cell))
-	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 else (Color.WHITE if own else KIND_TINT.get(h.kind, Color.WHITE))
+	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else (Color.WHITE if own else KIND_TINT.get(h.kind, Color.WHITE))
 	var g: Texture2D = HereticArt.glow(file, HereticArt.text(r, "emissive"))
 	spent = h.spent
 	glow.visible = g != null and not spent
@@ -366,6 +378,7 @@ func _show_effects(h: HereticSim) -> void:
 	shielded = h.shielded()
 	var lift: float = (ELITE_SCALE if h.elite else 1.0) * FX_LIFT_PX
 	_show_fx(shield_fx, "shield", shielded, h.clock, lift)
+	shield_fx.modulate = SHIELD_FLASH if _held else Color.WHITE
 	_show_fx(heal_fx, "heal", h.alive() and h.heal_ticks > 0, h.clock, lift)
 
 
