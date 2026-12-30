@@ -371,7 +371,7 @@ func _init() -> void:
 	crafting.pin_requested.connect(pin_row)
 	chest = ChestPanel.new()
 	chest.needs = pin_needs
-	chest.vow_mark = vow_mark
+	chest.vow_against = vow_against
 	add_child(chest)
 	shop = ShopPanel.new()
 	shop.needs = pin_needs
@@ -1699,8 +1699,15 @@ func mark_vow(id: StringName, fight: bool) -> void:
 func vow_mark(s: ItemStack) -> String:
 	if _marked.is_empty() or _who() == null:
 		return ""
+	if Vow.breaks_worn(_marked, player.class_id(), s):
+		return NamesKo.VOW_WEAR if _marked_fight else NamesKo.VOW_STRIP if Gear.wearing(inventory).has(s) else ""
 	return NamesKo.VOW_CARRIED if Vow.breaks_carried(_marked, player.class_id(), s) \
 		else NamesKo.VOW_USED if _marked_fight and Vow.breaks_used(_marked, player.class_id(), s) else ""
+
+
+## Whether `s`, his or in a chest, is no better gear for him while the vow stands: what is marked, and armour not to be worn in its fight.
+func vow_against(s: ItemStack) -> bool:
+	return not vow_mark(s).is_empty() or not _marked.is_empty() and _who() != null and Vow.breaks_worn(_marked, player.class_id(), s)
 
 
 ## The worn piece the slot beside the hotbar shows, and a click there takes off: of those that break his vow, else of all, the one with the least left.
@@ -2111,7 +2118,7 @@ static func trial_rect(words: String, view: Vector2i) -> Rect2i:
 func better_slots() -> Array[int]:
 	if not open or inventory == null or player == null or not is_instance_valid(player):
 		return []
-	return Gear.bettering(inventory, player.class_id()).filter(func(i: int) -> bool: return vow_mark(inventory.stack_at(i)).is_empty())
+	return Gear.bettering(inventory, player.class_id()).filter(func(i: int) -> bool: return not vow_against(inventory.stack_at(i)))
 
 
 ## M7a: top-left of the armour slot (left of the hotbar's first slot, ARMOR_GAP apart).

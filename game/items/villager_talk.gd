@@ -95,6 +95,9 @@ class Visit:
 	var lamps_together: bool = false
 	## They said nothing yet of their going out from the next such evening on: whoever he meets first does.
 	var lamps_promised: bool = false
+	## This is a session.
+	var among_others: bool = false
+	var _lamps_go: int = -1  # a session's guest: whether they do, as he knew last (-1: not yet)
 	var _lamps_told: int = -1
 	## The side deer cross the fields from tomorrow (DeerHerd.side_of; -1: none do): the innkeeper has a word for it, or the farmer until she lives here.
 	var deer_tomorrow: int = -1
@@ -348,7 +351,15 @@ class Visit:
 		if not lamps_promised:
 			return ""
 		lamps_promised = false
-		return NamesKo.LAMPS_PROMISE
+		return NamesKo.LAMPS_PROMISE_ALL if among_others else NamesKo.LAMPS_PROMISE
+
+
+	## A session's guest, now and then: `p` is his copy of the progress. The host has told him since that they go out: whoever he meets first says so to him too.
+	func hears_of_lamps(p: WorldProgress) -> void:
+		var go: int = 1 if p.tale(LampHelp.KEY) >= LampHelp.AFTER else 0
+		if go == 1 and _lamps_go == 0:
+			lamps_promised = true
+		_lamps_go = go
 
 
 	## What `id` says of tomorrow's deer, once that day, as the others are said ("": nothing). Not the farmer's where there is somebody else: that day is
