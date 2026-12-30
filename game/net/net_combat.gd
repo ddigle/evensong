@@ -193,6 +193,7 @@ class FoeShotTrack:
 	var end_tick: int = -1
 	var end_pos: Vector2 = Vector2.ZERO
 	var stopped: bool = false
+	var why: String = ""  # Bolt.stopped_by
 
 	func setup(e: NetProtocol.ShotEvent) -> void:
 		sub = e.sub
@@ -221,10 +222,12 @@ class FoeShotTrack:
 		if end_tick >= 0 and t >= end_tick:
 			bolt.pos = end_pos
 			bolt.done = stopped
+			bolt.stopped_by = why
 			return false
 		if sim.done and i >= path.size() - 1:
 			bolt.pos = sim.pos
 			bolt.done = true
+			bolt.stopped_by = sim.stopped_by
 			return false
 		bolt.pos = path[i].lerp(end_pos if end_tick == tick + i + 1 else path[i + 1], t - floorf(t))
 		return true
@@ -477,7 +480,7 @@ class ShotTrack:
 	var life: int = 0
 	var end_tick: int = -1
 	var end_pos: Vector2 = Vector2.ZERO
-	## 2-3 (SfxEars): what stopped it (Arena.Shot.stopped_by) and the shot last drawn for it, which is told too.
+	## 2-3 (SfxEars, Stuck3D): what stopped it (Arena.Shot.stopped_by) and the shot last drawn for it, which is told too, and where.
 	var why: String = ""
 	var drawn: Arena.Shot
 
@@ -487,6 +490,7 @@ class ShotTrack:
 		why = p_why
 		if drawn != null:
 			drawn.stopped_by = why
+			drawn.pos = at
 
 	## Where the shot is at host tick `t` (after tick t's step, like the host's), or Vector2.INF when it is
 	## not in the air then (not let go yet, or stopped).
@@ -872,7 +876,8 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 			if foe_shots.has(e.id):
 				foe_shots[e.id].end_tick = e.tick
 				foe_shots[e.id].end_pos = e.pos
-				foe_shots[e.id].stopped = NetProtocol.FOE_BOLT_STOPS[e.why] != "gone"
+				foe_shots[e.id].why = NetProtocol.FOE_BOLT_STOPS[e.why]
+				foe_shots[e.id].stopped = foe_shots[e.id].why != "gone"
 				if NetProtocol.FOE_BOLT_STOPS[e.why] == "player":
 					stopped_at_player(e, foe_shots[e.id].bolt.dir)
 			if NetProtocol.FOE_BOLT_STOPS[e.why] == "bulwark":
@@ -1196,6 +1201,8 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		var tr: ShotTrack = shots[id]
 		var t: float = t_fresh if tr.owner == local_slot else t_draw
 		if tr.over(t):
+			if tr.drawn != null and tr.why.is_empty():
+				tr.drawn.stopped_by = "spent"  # its range was over before its stop came
 			shots.erase(id)
 			continue
 		var p: Vector2 = tr.pos_at(t)

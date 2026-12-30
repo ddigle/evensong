@@ -179,6 +179,7 @@ var wild: Wild3D  # null in a dungeon
 var rite: Rite3D
 var fall: Fall3D
 var glints: Glints3D
+var stuck: Stuck3D
 var takes: Takes3D
 var grows: Grows3D
 var casts: Casts3D
@@ -454,6 +455,9 @@ func _start() -> void:
 	glints = Glints3D.new()
 	add_child(glints)
 	glints.setup(ground, func() -> float: return _hour)
+	stuck = Stuck3D.new()
+	add_child(stuck)
+	stuck.setup(world.data, ground)
 	casts = Casts3D.new()
 	add_child(casts)
 	casts.setup(ground)
@@ -689,6 +693,7 @@ func _stop(for_good: bool = false) -> void:
 	rite = null
 	fall = null
 	glints = null
+	stuck = null
 	takes = null
 	grows = null
 	casts = null
@@ -1268,6 +1273,7 @@ func _follow(delta: float) -> void:
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
 	var fight: Arena = main.arena_here()
+	stuck.follow(fight, flat, delta)
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
