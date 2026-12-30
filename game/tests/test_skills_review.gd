@@ -186,6 +186,78 @@ func _check_input_buffer() -> void:
 			break
 	check(dashed, "Space late in the cooldown dashes as it ends")
 	_check_buffered_for_then()
+	_check_waits_out()
+
+
+## A skill's key that only the action playing keeps from starting waits till that is over, whenever it was pressed; what is refused for another reason
+## says so after the buffer's ticks, a dash drops it, and a click waits only with a drink in hand.
+func _check_waits_out() -> void:
+	var p: Player = _mk(_open_world(), "paladin", Vector2(160, 160))
+	p.inventory.add(&"sword", 1)
+	p.inventory.add(HEALING, 9)
+	p.gear_on = false
+	var swing: int = PlayerSim.action_ticks(RigData.Anim.SWORD)
+	var why: PackedStringArray = []
+	p.skill_refused.connect(func(_slot: int, _id: StringName, w: String) -> void: why.append(w))
+	var begin: Callable = func(at: int) -> void:
+		p.clear_input_buffer()
+		for i: int in 120:
+			_stand(p)
+		p.skills.cooldowns.fill(0)
+		p.vitals.stamina = Config.STAMINA_MAX
+		p.vitals.hp = 50
+		p.inventory.select(0)
+		why.clear()
+		_click(p)
+		for i: int in at:
+			_stand(p)
+	var goes: Callable = func() -> int:  # ticks till something starts (-1: nothing)
+		for i: int in swing + 40:
+			if _stand_buffered(p) & PlayerSim.STARTED:
+				return i
+		return -1
+	for at: int in [0, 1, 10, 20, swing - 14, swing - 3]:
+		begin.call(at)
+		check(p.action_anim == RigData.Anim.SWORD and p.action_tick == at, "setup: %d ticks into the swing" % at)
+		_key(p, Skills.Slot.WEAPON, p.sim_position + Vector2(20, 0))
+		check_eq(p.waiting_skill(), Skills.Slot.WEAPON, "pressed %d ticks in: the HUD marks the slot" % at)
+		check_eq(goes.call(), swing - at - 2, "pressed %d ticks in: it starts on the tick after the swing" % at)
+		check(p.action_skill == Skills.CRUSHING_BLOW and why.is_empty() and p.waiting_skill() == -1, "pressed %d ticks in: the blow, nothing refused" % at)
+	begin.call(5)
+	_key(p, Skills.Slot.WEAPON, p.sim_position + Vector2(20, 0))
+	for i: int in swing:
+		_stand_buffered(p)
+	_key(p, Skills.Slot.WEAPON, p.sim_position + Vector2(20, 0))
+	check(p.action_skill == Skills.CRUSHING_BLOW and p.waiting_skill() == -1, "the same key once more while its own skill plays waits for nothing")
+	begin.call(5)
+	p.skills.start_cooldown(Skills.Slot.WEAPON, 400)
+	_key(p, Skills.Slot.WEAPON, p.sim_position + Vector2(20, 0))
+	check_eq(p.waiting_skill(), -1, "on its cooldown: no mark")
+	for i: int in Config.INPUT_BUFFER_TICKS:
+		_stand_buffered(p)
+	check(why.size() == 1 and p.action_skill.is_empty(), "and refused after the buffer's ticks, not at the swing's end (%s)" % [why])
+	begin.call(5)
+	_key(p, Skills.Slot.WEAPON, p.sim_position + Vector2(20, 0))
+	for i: int in Config.INPUT_BUFFER_TICKS + 3:
+		_stand_buffered(p)
+	p.begin_tick()
+	p.step_frame(p.make_frame(Vector2i(1, 0), p.sim_position + Vector2(20, 0), true, false, false, true), 1.0 / 60.0)
+	check(p.vitals.dashing(), "Space: he dashes")
+	check_eq(goes.call(), -1, "and the key that waited is gone")
+	check(why.is_empty(), "without a word")
+	begin.call(5)
+	p.inventory.select(1)
+	_click(p)
+	check_eq(goes.call(), swing - 5 - 2, "a click with a potion in hand waits too")
+	check(p.action_item == HEALING, "and he drinks")
+	begin.call(5)
+	p.vitals.hp = Config.PLAYER_HP_MAX
+	p.inventory.select(1)
+	_click(p)
+	check_eq(goes.call(), -1 if not Config.DRINK_AT_FULL_HP else swing - 7, "hale, he does not")
+	begin.call(5)
+	_click(p)
+	check_eq(goes.call(), -1, "nor does a click with the sword wait")
 
 
 ## A held press was for what the player held, where it stood: switching the hotbar or changing maps before it starts drops it (no potion

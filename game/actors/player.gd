@@ -303,12 +303,14 @@ var struck_from: Vector2 = Vector2.INF
 var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
-## 2-1a (Feel): the stagger the effects last saw (a blow restarts it, a poison tick does not), the syncs left of the pose
-## held by the hit pause (hold_pose) and the action frame it holds.
+## 2-1a (Feel): the stagger the effects last saw (a blow restarts it, a poison tick does not), and the hit pause (hold_pose, shown_tick): the syncs
+## its pose still has to stay, the action's tick at which it was struck, the one at which its frame would have gone, and the one at which it went (-1: none).
 var _snd_hurt: int = 0
 var _snd_invuln: int = 0
 var _hold: int = 0
-var _held_frame: int = -1
+var _hold_from: int = -1
+var _hold_to: int = -1
+var _hold_gone: int = -1
 ## How a thief's action under way is drawn (ThiefArt.PLAYS; &"": as it is). View only.
 var _plays: StringName = &""
 ## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
@@ -406,9 +408,33 @@ func mouse_used() -> bool:
 	return test_aim == null and _mouse_moved_msec > -1000000
 
 
-## 2-1a (Feel): its own hit landed: the pose holds for `ticks` syncs.
+## 2-1a (Feel): its own hit landed: the frame of the pose that is shown now stays `ticks` syncs longer than it would have. (From the blow on they would
+## not be seen: a frame lasts Config.ACTION_FRAME_TICKS as it is.) A flurry's blows leave no time for it.
 func hold_pose(ticks: int = Config.HITSTOP_TICKS) -> void:
 	_hold = maxi(_hold, ticks)
+	if action_anim >= 0 and _hold_to < 0 and heard_item() != Thief.FLURRY:
+		_hold_from = action_tick
+		_hold_to = (action_frame() + 1) * Config.ACTION_FRAME_TICKS
+
+
+## The tick of the action under way that its picture shows, once a sync: its own, but for a pose that is held. What comes after that goes by the
+## faster and ends with the action, which knows nothing of it.
+func _shown_tick() -> int:
+	if _hold_to < 0 or action_tick < _hold_to:
+		return action_tick
+	if _hold > 0:
+		return _hold_to - 1
+	if _hold_gone < 0:
+		_hold_gone = action_tick
+	var last: int = action_ticks(action_anim)
+	return _hold_to + (action_tick - _hold_gone) * (last - _hold_to) / maxi(last - _hold_gone, 1)
+
+
+func _let_go() -> void:
+	_hold = 0 if _hold_to >= 0 else _hold
+	_hold_from = -1
+	_hold_to = -1
+	_hold_gone = -1
 
 
 ## 2-1a (Feel): its action's landing frame (impact_tick_of; Config.ACTION_FRAME_TICKS x 2 with an empty hand) came at most `ticks` ago: by the
@@ -663,13 +689,21 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		elif _buffer_skill_key == BUFFER_KEY_1 and _buffer_skill_slot != inventory.selected \
 				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
 			_buffer_skill = 0  # nor was that throw for this potion
-		var skill_fires: bool = _buffer_fires(_buffer_skill, act_ready and not dash)
+		var skill_waits: bool = _buffer_skill == 1 and _skill_waits()
+		if skill_waits and dash:
+			_buffer_skill = 0  # he gets away instead
+			skill_waits = false
+		var skill_fires: bool = not skill_waits and _buffer_fires(_buffer_skill, act_ready and not dash)
 		skill = skill_fires and _buffer_skill_key == BUFFER_KEY_1
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
-		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 0)
+		_buffer_skill = 0 if skill_fires else 1 if skill_waits else maxi(_buffer_skill - 1, 0)
 		# The dash wins a tick (PlayerSim), a skill key too: the click waits it out (a key refused starts nothing, so the click goes next).
-		use_pressed = _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires)
-		_buffer_use = 0 if use_pressed else maxi(_buffer_use - 1, 0)
+		var drink_waits: bool = _buffer_use == 1 and _drink_waits()
+		if drink_waits and dash:
+			_buffer_use = 0
+			drink_waits = false
+		use_pressed = not drink_waits and _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires)
+		_buffer_use = 0 if use_pressed else 1 if drink_waits else maxi(_buffer_use - 1, 0)
 	f.dash = dash
 	# F still held from before going down (a revive, the altar's lift) is no give-up: that takes a new press.
 	if vitals.life != Vitals.Life.DOWN:
@@ -1184,6 +1218,28 @@ func clear_input_buffer() -> void:
 	_buffer_skill_key = -1
 
 
+## Whether nothing but the action playing keeps the skill key in the buffer from starting: then it waits till that is over, however long, for with
+## the attack held down a key came out in one of four presses only (12 ticks of a sword's 48). What is refused for another reason says so in time.
+func _skill_waits() -> bool:
+	var slot: int = _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
+	return skills_on and _buffer_skill > 0 and mid_action() and action_skill_slot != slot and Skills.not_ready(self, slot).is_empty() \
+		and Skills.refusal(self, slot) in ["", Skills.WHY_BUSY]
+
+
+## The same of a click with something to drink in hand. A weapon's does not wait: who clicks for each blow would strike once more after his last.
+func _drink_waits() -> bool:
+	var held: ItemStack = inventory.selected_stack()
+	return potions_on and mid_action() and held != null and Potions.is_drink(held.id) \
+		and Potions.drink_refusal(held.id, held.grade, vitals, meal).is_empty()
+
+
+## The skill slot whose key was pressed and goes as soon as the action playing is over (-1: none), for the HUD.
+func waiting_skill() -> int:
+	if not _skill_waits():
+		return -1
+	return _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
+
+
 ## What a dash takes of this player now: by the armour worn (Gear.dash_cost), never sent (the host and a client's prediction each read their bag).
 func dash_cost() -> int:
 	return Gear.dash_cost(inventory.armor) if gear_on else Config.DASH_STAMINA
@@ -1330,8 +1386,9 @@ func _sync_view() -> void:
 		character.show_action(RigData.Anim.HURT, mini((Config.HURT_TICKS - vitals.hurt_ticks) / Config.HURT_FRAME_TICKS,
 			RigData.frame_count(RigData.Anim.HURT) - 1))
 	elif action_anim >= 0:
-		var f: int = _held_frame if _hold > 0 and _held_frame >= 0 else action_frame()  # 2-1a: the hit pause
-		_held_frame = f
+		if action_tick < _hold_from:  # another one
+			_let_go()
+		var f: int = _shown_tick() / Config.ACTION_FRAME_TICKS
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
 		if _plays.is_empty():
 			character.show_action(action_anim, f)
@@ -1343,8 +1400,9 @@ func _sync_view() -> void:
 	else:
 		character.end_action()
 	if action_anim < 0:
-		_held_frame = -1
-	_hold = maxi(_hold - 1, 0)
+		_let_go()
+	if _hold_to < 0 or action_tick >= _hold_to:
+		_hold = maxi(_hold - 1, 0)
 	altar_mark.visible = carrying_altar  # M5b
 	altar_mark.raise(not kinds.is_empty())  # 2-3: else it sits on the head
 	if head_name != null:

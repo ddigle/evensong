@@ -748,6 +748,90 @@ func _check_first_dodge(main: Main) -> void:
 	main.current_map = map
 
 
+## What a friend calls down on him the first time is said to do him no harm (FriendSkill); not his own, not where a foe's sign lies too.
+func _check_friend_skill(main: Main) -> void:
+	var p: Player = main.player
+	var stood: Vector2 = p.sim_position
+	var map: int = main.current_map
+	main.current_map = Config.MAP_DUNGEON
+	var a: Arena = main.arena_here()
+	var keep: Array = [a.strikes, a.casts.list, a.bombs]
+	var friend: Player = Player.new()
+	add_node(friend)
+	var him: int = friend.get_instance_id()
+	var here: Vector2 = main.boss_fight().room.floor_px().get_center()
+	p.sim_position = here
+	var clear: Callable = func() -> void:
+		a.strikes = [] as Array[Arena.Strike]
+		a.casts.list = [] as Array[ChoiceCasts.Cast]
+		a.bombs = [] as Array[Arena.Flask]
+		main.friend_skill = FriendSkill.new()
+		main._watch_leader()
+	clear.call()
+	check(not _says_friend(main), "nothing comes down: no word")
+	a.add_strike(Arena.StrikeKind.ROCKS, here, 28.0, 45, 10, 0, p.get_instance_id())
+	check(not _says_friend(main), "his own rocks: no word")
+	a.add_strike(Arena.StrikeKind.ROCKS, here + Vector2(60, 0), 28.0, 45, 10, 0, him)
+	check(not _says_friend(main), "a friend's beside him: no word")
+	a.add_strike(Arena.StrikeKind.ARROWS, here + Vector2(20, 0), 28.0, 45, 10, 0, him)
+	check(_says_friend(main), "a friend's on him: the word")
+	a.strikes.clear()
+	p.sim_position = here + Vector2(0, 60)
+	check(_says_friend(main), "it landed, he went: it stays to be read")
+	for i: int in FriendSkill.SHOWN_TICKS:
+		main._watch_leader()
+	check(not _word_over(p), "till it was there for a while")
+	p.sim_position = here
+	a.add_strike(Arena.StrikeKind.ARROWS, here, 28.0, 45, 10, 0, him)
+	check(not _says_friend(main), "once is enough")
+	for class_id: String in Config.CHOICE_SKILLS:
+		for id: StringName in Config.CHOICE_SKILLS[class_id]:
+			clear.call()
+			friend.sim_position = here
+			var c: ChoiceCasts.Cast = ChoiceCasts.Cast.new()
+			c.skill = id
+			c.owner_id = him
+			c.from = here
+			c.dir = Vector2.RIGHT if ChoiceCasts.runs(id) else Vector2.ZERO
+			c.spots = [here]
+			ChoiceCasts._measure(c)
+			a.casts.list.append(c)
+			check_eq(_says_friend(main), id != Skills.BULWARK, "%s of a friend's: the word, but for the shelter" % id)
+			main.friend_skill = FriendSkill.new()
+			c.done = c.spots.size()
+			check(not _says_friend(main), "%s: it has come down before he came" % id)
+	clear.call()
+	a.add_strike(Arena.StrikeKind.ROCKS, here, 28.0, 45, 10, 0, him)
+	check(_says_friend(main), "the word again")
+	var bomb: Arena.Flask = Arena.Flask.new()
+	bomb.origin = here + Vector2(80, 0)
+	bomb.target = here
+	a.bombs.append(bomb)
+	check(not _says_friend(main), "a foe's fire comes there too: hushed")
+	a.bombs.clear()
+	check(_says_friend(main), "and back when it is gone")
+	main.first_dodge.shown = false
+	p.vitals.hp = 0
+	p.vitals.life = Vitals.Life.DEAD
+	check(not _says_friend(main), "nobody to tell")
+	p.vitals.life = Vitals.Life.ALIVE
+	p.vitals.hp = Config.PLAYER_HP_MAX
+	check(UiText.width(NamesKo.FRIEND_SKILL) <= VIEW.x / 2, "it fits over a head")
+	clear.call()
+	a.strikes = keep[0]
+	a.casts.list = keep[1]
+	a.bombs = keep[2]
+	friend.queue_free()
+	p.sim_position = stood
+	main.current_map = map
+	main._watch_leader()
+
+
+static func _says_friend(main: Main) -> bool:
+	main._watch_leader()
+	return _word_over(main.player) and main.player.head_name.text == NamesKo.FRIEND_SKILL
+
+
 static func _word_over(p: Player) -> bool:
 	return p.head_name != null and p.head_name.visible
 
@@ -1093,6 +1177,7 @@ func _check_next_step_line(main: Main) -> void:
 		"an anvil put down: a better weapon, in the dungeon too")
 	_check_leader_met(main)
 	_check_first_dodge(main)
+	_check_friend_skill(main)
 	_check_others_stations(main)
 	# loop 12-23: the leader's relic on the ground (the bag was full) is said once, and stays the line until it is taken up.
 	clear_notes(main)

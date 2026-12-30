@@ -285,7 +285,8 @@ const NEAR_MISS_STUN_TICKS: int = 40
 ## 0 = at any time; -1 = never (the M4 rule: no dash during an action).
 const DASH_CANCEL_FROM_TICK: int = 0
 ## PROVISIONAL (2-1b input buffer, game-concept §14; not in the docs): a click, Space or a skill key pressed while it cannot start yet
-## (an action playing, the dash's cooldown) is kept this many ticks and starts on the first tick it can. 0 = off.
+## (an action playing, the dash's cooldown) is kept this many ticks and starts on the first tick it can. 0 = off. A skill's key and a click with a
+## drink in hand that only wait for the action playing are kept till it is over (Player._skill_waits); a dash drops them.
 const INPUT_BUFFER_TICKS: int = 12
 ## PROVISIONAL (2-1b knockback, user 2026-12-03: enemies only, a little; ○ gameplay-design §2.4): a player's basic weapon hit (a swing,
 ## an arrow or bolt, not a skill) pushes a heretic or a creature still alive this many px away (walls and the light stop it, as the
@@ -3071,11 +3072,11 @@ const SHAKE_BOSS_DEATH: float = 1.0
 const SHAKE_CHIP: float = 0.25
 const SHAKE_CAVE_IN: float = 1.0
 const SHAKE_NEAR_PX: float = 240.0
-## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes and (its own hit) the local player's pose holds
-## for this many view syncs (one a tick: about 67 ms).
+## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes for this many view syncs (one a tick: about 67 ms), and (its own hit) the
+## frame of the local player's blow stays so many longer than it would (Player.hold_pose).
 const HITSTOP_TICKS: int = 4
 ## PROVISIONAL (12-30): what a blow of the player's own weighs, by HereticSim.Struck: the shake as it hits and as it kills; for how many ticks the foe
-## shudders, and his pose holds (0: his hands are elsewhere, the foe alone tells it); how far one it kills slides (px, Fall). Under a trauma of 0.4 every shake
+## shudders, and his pose holds on (0: his hands are elsewhere, the foe alone tells it); how far one it kills slides (px, Fall). Under a trauma of 0.4 every shake
 ## is a px either way (SHAKE_MAX_PX): it is the length that tells them apart. A basic blow, then keys 1 and 2, R, and the choice skill the heaviest (its picture
 ## shakes the ground besides, CastFx). Of several foes in one tick the strongest alone, but by hand (those that hold his pose) up to what a kill shakes.
 const BLOW_WEIGHTS: Dictionary[HereticSim.Struck, Array] = {
