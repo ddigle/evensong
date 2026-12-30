@@ -1635,13 +1635,18 @@ const COLLECTION_TEST_ENTRIES: Array = [
 const COLLECTION_LOOK_TICKS: int = 60
 const NET_COLLECTION_COUNT_TICKS: int = 60
 ## PROVISIONAL (game-concept §4 ● scopes 특정 클래스 / 전체 클래스 / 월드; thresholds and effects are not in the docs): how many entries light each
-## of the three benefits (of every page for the last two). &"class": of COLLECTION_CLASS's own page (docs/design/spine.md 41: five); its arrows (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
-## rounded to nearest, at least 1. &"all": +COLLECTION_DEFENCE armour defence for everyone, also with no armour on, where Gear.after_armor
+## of the three benefits (of every page for the last two). &"class": of each class's own page (docs/design/spine.md 41: five), what NamesKo.CLASS_BENEFITS
+## says (docs/design/life.md 3; Collection.boon): the arrows of COLLECTION_CLASS (basic attacks and its skills) deal COLLECTION_ARROW_PCT percent more,
+## rounded to nearest, at least 1; no blow breaks the paladin's purification but the one that fells him; the miner's ground slam strikes the rock within
+## COLLECTION_QUAKE_PX of his feet as his pickaxe does; the cleric's heal puts out the fires and pools within COLLECTION_DOUSE_PX of whom it heals; the
+## herbalist's watering can and sickle reach the tiles left and right of the one they are for. &"all": +COLLECTION_DEFENCE armour defence for everyone, also with no armour on, where Gear.after_armor
 ## applies defence. &"world": the merchant restocks every COLLECTION_RESTOCK_TICKS of game time, not SHOP_RESTOCK_TICKS (the clock already
 ## running is kept, so one past the new time restocks on the next tick); Collection.world_benefit is what M12 can read.
 const COLLECTION_BENEFITS: Dictionary[StringName, int] = {&"class": 5, &"all": 5, &"world": 8}
 const COLLECTION_CLASS: String = "archer"
 const COLLECTION_ARROW_PCT: int = 10
+const COLLECTION_QUAKE_PX: float = 40.0
+const COLLECTION_DOUSE_PX: float = 24.0
 const COLLECTION_DEFENCE: int = 1
 const COLLECTION_RESTOCK_TICKS: int = 7 * 60 * 60
 ## PROVISIONAL (○ gameplay-design §3.4 "아처 전용 도구(올가미·덫)"; ● game-concept §4 the rare material is required for specific gear; recipes are

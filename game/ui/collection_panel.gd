@@ -47,8 +47,9 @@ const TAB_VEIL: Color = Color(0.102, 0.090, 0.078, 0.4)
 const UNIT_COLOURS: Dictionary[String, Color] = {"creature": Color8(0xc0, 0x6a, 0x2e), "resource": Color8(0xef, 0xe3, 0xc6),
 	"achievement": Color8(0xf4, 0xc9, 0x5d)}
 ## The benefits, left to right, and their marks' pictures (ItemIcons.MAPS).
-const BENEFITS: Array[StringName] = [&"class", &"all", &"world"]
-const BENEFIT_MAPS: Dictionary[StringName, StringName] = {&"class": &"benefit_class", &"all": &"benefit_all", &"world": &"benefit_world"}
+const BENEFIT_LINES: int = 3
+## The marks drawn for them; another class's is its weapon.
+const BENEFIT_MAPS: Dictionary[StringName, StringName] = {&"archer": &"benefit_class", &"all": &"benefit_all", &"world": &"benefit_world"}
 
 ## The pictures and silhouettes per entry id.
 static var _pictures: Dictionary[String, ImageTexture] = {}
@@ -200,8 +201,8 @@ static func shadow_texture(row: Dictionary) -> ImageTexture:
 	return _shadows[key]
 
 
-static func mark_texture(which: StringName) -> ImageTexture:
-	return _mark(BENEFIT_MAPS[which])
+static func mark_texture(which: StringName) -> Texture2D:
+	return _mark(BENEFIT_MAPS[which]) if BENEFIT_MAPS.has(which) else ItemIcons.texture_for(Config.CLASS_WEAPONS[String(which)])
 
 
 static func _mark(map: StringName) -> ImageTexture:
@@ -222,7 +223,7 @@ static func rows() -> int:
 ## game goes on behind it).
 static func panel_rect_for(view: Vector2i) -> Rect2i:
 	var w: int = 2 * PAD + TAB + TAB_GAP + COLUMNS * CELL + (COLUMNS - 1) * CELL_GAP
-	var h: int = PAD + HEADER + rows() * CELL + (rows() - 1) * CELL_GAP + BENEFIT_GAP + BENEFITS.size() * (BENEFIT_H + CELL_GAP) - CELL_GAP + PAD
+	var h: int = PAD + HEADER + rows() * CELL + (rows() - 1) * CELL_GAP + BENEFIT_GAP + BENEFIT_LINES * (BENEFIT_H + CELL_GAP) - CELL_GAP + PAD
 	return Rect2i(view.x - w - MARGIN, MARGIN, w, h)
 
 
@@ -262,7 +263,7 @@ static func pip_rect(i: int, k: int, need: int, view: Vector2i) -> Rect2i:
 ## Benefit `j`'s rect (2-3: one under the other across the panel's inside, under the cells).
 static func benefit_rect(j: int, view: Vector2i) -> Rect2i:
 	var p: Rect2i = panel_rect_for(view)
-	var from_end: int = (BENEFITS.size() - j) * (BENEFIT_H + CELL_GAP) - CELL_GAP
+	var from_end: int = (BENEFIT_LINES - j) * (BENEFIT_H + CELL_GAP) - CELL_GAP
 	return Rect2i(p.position.x + PAD + TAB + TAB_GAP, p.end.y - PAD - from_end, p.size.x - 2 * PAD - TAB - TAB_GAP, BENEFIT_H)
 
 
@@ -285,7 +286,7 @@ func _draw() -> void:
 	var shown: PackedInt32Array = Collection.page_rows(page)
 	for i: int in shown.size():
 		_cell(i, Collection.row_at(shown[i]), view)
-	for j: int in BENEFITS.size():
+	for j: int in BENEFIT_LINES:
 		_benefit(j, view)
 
 
@@ -339,16 +340,22 @@ func _cell(i: int, row: Dictionary, view: Vector2i) -> void:
 			draw_rect(Rect2(pip_rect(i, k, need, view)), Hud.SELECT if k < have else Hud.FRAME)
 
 
+## The benefits' lines: the class's of the page shown (of everybody's: of who looks; a class being tried has none: the archer's), then everybody's two.
+func shown_benefits() -> Array[StringName]:
+	var whose: String = mine if page.is_empty() else page
+	return [StringName(whose if Config.CLASSES.has(whose) else Config.COLLECTION_CLASS), &"all", &"world"]
+
+
 ## "아처 2/5": whose entries benefit `which` counts, and how many of those it needs.
 static func counted_text(which: StringName, have: int) -> String:
-	return "%s %d/%d" % [NamesKo.page(Config.COLLECTION_CLASS) if which == &"class" else NamesKo.PAGES_TOGETHER, have, Config.COLLECTION_BENEFITS[which]]
+	return "%s %d/%d" % [NamesKo.page(String(which)) if Config.CLASSES.has(String(which)) else NamesKo.PAGES_TOGETHER, have, Collection.needed_for(which)]
 
 
 ## Benefit line `j`: its mark, what it gives, whose entries / needed; lit and framed like a registered cell at its count (the brighter frame is
 ## the selected one's alone), dim before.
 func _benefit(j: int, view: Vector2i) -> void:
 	var r: Rect2i = benefit_rect(j, view)
-	var which: StringName = BENEFITS[j]
+	var which: StringName = shown_benefits()[j]
 	var lit: bool = collection.benefit(which)
 	draw_rect(Rect2(r), Hud.FILL if lit else CELL_DARK)
 	_frame(r, Hud.SELECT_INNER if lit else Hud.FRAME_DARK)
@@ -356,7 +363,7 @@ func _benefit(j: int, view: Vector2i) -> void:
 	draw_texture(mark_texture(which), Vector2(at))
 	if not lit:
 		draw_rect(Rect2(Vector2(at), Vector2(16, 16)), VEIL)
-	var need: int = Config.COLLECTION_BENEFITS[which]
+	var need: int = Collection.needed_for(which)
 	UiText.draw(self, r.position + Vector2i(21, 3), NamesKo.benefit(which), UiText.INK if lit else UiText.DIM)
 	UiText.draw(self, Vector2i(r.end.x - 3, r.position.y + 3), counted_text(which, mini(collection.counted_for(which), need)),
 		UiText.GOLD if lit else UiText.DIM, 2)

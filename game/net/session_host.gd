@@ -2631,15 +2631,23 @@ func _farm_impact(m: NetMember, item: StringName) -> void:
 		r = f.till(p.sim_position, p.action_cell)
 	elif item == Farming.WATERING_CAN:
 		what = "water"
-		r = f.water(p.sim_position, p.action_cell)
-	else:
-		r = f.harvest(p.sim_position, m.class_id, p.inventory, p.action_cell)
+	if r == null:
+		r = f.tend(what, p, p.sim_position, p.action_cell)
 	if not r.ok():
 		var n: int = m.swings_missed.get(r.why, 0)
 		m.swings_missed[r.why] = n + 1
 		s.log_event("farm_refused", "slot=%d map=%d what=%s at=%d,%d class=%s: %s" % [m.slot, m.map_id, what, p.action_cell.x,
 			p.action_cell.y, m.class_id, r.why])
 		return
+	_farmed(m, r, what, p.action_cell)
+	for c: Vector2i in Farming.beside(p, p.action_cell) if what != "till" else [] as Array[Vector2i]:
+		var too: Farm.Result = f.tend(what, p, Farm.next_to(c), c)
+		if too.ok():
+			_farmed(m, too, what, c)
+
+
+## What member `m` did (`what`) to tile `c` of its map's farm came to `r`.
+func _farmed(m: NetMember, r: Farm.Result, what: String, c: Vector2i) -> void:
 	for e: EditLog.WorldEdit in r.edits:
 		apply_world_edit(e, m.map_id)
 	m.count_done(what)
@@ -2649,8 +2657,8 @@ func _farm_impact(m: NetMember, item: StringName) -> void:
 		m.inventory_dirty = true
 		extra = " item=%s count=%d grade=%s seeds=%d dropped=%d lost=%d" % [r.item, r.count, ItemDB.GRADE_NAMES[r.grade],
 			r.seeds, r.dropped, r.lost]
-	s.log_event("farm", "slot=%d map=%d what=%s at=%d,%d class=%s%s field=%s" % [m.slot, m.map_id, what, p.action_cell.x,
-		p.action_cell.y, m.class_id, extra, _field_name(p.data, p.action_cell)])
+	s.log_event("farm", "slot=%d map=%d what=%s at=%d,%d class=%s%s field=%s" % [m.slot, m.map_id, what, c.x,
+		c.y, m.class_id, extra, _field_name(m.player.data, c)])
 
 
 ## A tile's field for the logs ("soil", "none", or the crop: "healing,stage=2,wet").
@@ -3553,11 +3561,18 @@ func _skill_impact(m: NetMember) -> void:
 		m.count_combat("skills_fizzled")
 		s.log_event("skill_fizzled", "slot=%d map=%d skill=%s: %s" % [m.slot, m.map_id, id, r.why])
 		return
+	var cave: CaveView = s.world_of(m.map_id).cave if r.quake != null else null
+	if cave != null:
+		cave.begin_batch()  # as _mine's
 	for e: EditLog.WorldEdit in r.edits:
 		apply_world_edit(e, m.map_id)
 		_changed = true
-	if r.wore or (m.class_id == "herbalist" and r.spent > 0):
+	if cave != null:
+		cave.end_batch()
+	if r.wore or (m.class_id == "herbalist" and r.spent > 0) or r.quake != null and not r.quake.gained.is_empty():
 		m.inventory_dirty = true
+	if r.quake != null:
+		s.log_event("mine", "slot=%d map=%d slam %s" % [m.slot, m.map_id, r.quake.describe()])
 	var landed: int = skills_landed.get(String(id), 0)
 	skills_landed[String(id)] = landed + 1
 	m.count_combat("skills")
@@ -3656,6 +3671,8 @@ func _setup_test_creatures() -> void:
 		herd.put_resting(kind, feet + Vector2(Config.CAPTURE_TEST_NEAR_PX, 0.0), pct)
 	if s.options.test_collection >= 0 and collection() != null:
 		collection().put_test(s.options.test_collection, s.options.test_collection_kills)
+	if not s.options.test_collection_page.is_empty() and collection() != null:
+		collection().put_test_page(s.options.test_collection_page)
 
 
 ## M11c, test only (bot "creature"): a creature on a tile of the surface now, out of breath at the given percent when it has one.
