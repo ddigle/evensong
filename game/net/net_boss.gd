@@ -147,6 +147,8 @@ const RISE_SLOT: int = 8
 const RISE_SLOTS: int = 4
 const STRIKE_SLOT: int = 12
 const RISES_KEPT: int = 16
+## What says how far each of the blows struck_at tells of gets (Config.BOSS, BOSS2).
+const STRUCK_REACH: Dictionary[int, String] = {BossSim.Attack.CLEAVE: "reach_px", BossSim.Attack.SLAM: "radius_px", BossSim.Attack.CROSS: "length_px"}
 ## The newest body taken and its host tick.
 var last: NetProtocol.BossState = null
 var last_tick: int = -1
@@ -190,6 +192,19 @@ func _init(p_fight: BossFight) -> void:
 static func bolt_life() -> int:
 	return ceili(BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px") / BossSim.attack_num(BossSim.Attack.VOLLEY, "speed")
 		* Config.NET_TICK_RATE)
+
+
+## From where its blows of just now came to a player with feet at `feet` (NetCombat.struck_from): the leader's own three and a bolt of his. Not what burns or
+## falls on a place.
+func struck_at(feet: Vector2, t_fresh: float) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for a: AttackTrack in attacks:
+		var reach: String = STRUCK_REACH.get(a.attack, "")
+		var struck: int = a.tick + BossSim.strike_tick(a.attack)
+		if not reach.is_empty() and absf(t_fresh - struck) <= NetCombat.STRUCK_TICKS and (a.stop < 0 or a.stop > struck) \
+				and a.pos.distance_to(feet) <= BossSim.attack_num(a.attack, reach) + NetCombat.STRUCK_SLACK_PX:
+			out.append(a.pos)
+	return out
 
 
 ## The boss block of a batch at host tick `tick` (one older than the newest is skipped by NetCombat already).
