@@ -2519,6 +2519,13 @@ func _first_morning() -> bool:
 	return sky_day() == 1 and p != null and p.day_tier == 0
 
 
+## Whether villager `id`, whose call he has heard before, may say something of the day in its place: by day, with the altar standing, and while the row under the
+## next step's line tells him that this one asks for something. F has the request first either way.
+func _may_remark(id: StringName) -> bool:
+	return day_clock.phase() == DayClock.Phase.DAY and world.data.altar_rect.has_area() and hud != null and hud.next_step_shown() \
+		and hud.next_hint == NamesKo.HINT_ASKS.format({"who": NamesKo.villager(id)})
+
+
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
 func _step_hello(here: bool) -> void:
 	if visit == null:
@@ -2544,7 +2551,11 @@ func _step_hello(here: bool) -> void:
 		tonight = visit.tells_of_new_rare(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_deer(id, p)
-	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if tonight.is_empty() else tonight)
+	if tonight.is_empty():
+		tonight = NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today)
+		if asks and visit.hears(tonight) and _may_remark(id):
+			tonight = visit.remark(id, p, day_clock.phase(), weather().kind())
+	folk.hail(id, tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
@@ -2886,12 +2897,13 @@ func talk_to(id: StringName) -> void:
 ## Villager `id` has what it asked for and says so: `r`, or its favour's words `favour` (VillageFavour, "": none).
 func _thanked(id: StringName, r: VillagerTalk.Reply, favour: String) -> void:
 	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d favour=%s" % [id, r.gave.item, r.gave.count, r.gave.reward, favour])
+	var same: bool = false
 	if folk != null and current_map == Config.MAP_SURFACE:
-		var same: bool = not r.ends and visit.same_again(id, VillageFavour.lasting(id, favour, world.data))
+		same = not r.ends and visit.same_again(id, VillageFavour.lasting(id, favour, world.data))
 		folk.say(id, r.text if favour.is_empty() or same or r.ends else favour)
 		_hand_over(id, r.gave)
 	if not favour.is_empty() and VillageFavour.is_told(id):
-		visit.told_favour(id, world_progress())
+		visit.told_favour(id, world_progress(), same)
 	if hud != null:
 		hud.bag_paid = true
 		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))

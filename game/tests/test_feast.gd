@@ -171,8 +171,10 @@ func _check_words() -> void:
 	for i: int in 5:
 		visit.talk(&"smith", null, null, DayClock.Phase.DAY)
 	visit.feast = true
-	check_eq(visit.talk(&"smith", null, null, DayClock.Phase.DAY).text, VillagerTalk.remark(&"smith", DayClock.Phase.DAY, null, 0, null, Weather.Kind.CLEAR, true),
+	check_eq(visit.talk(&"smith", null, null, DayClock.Phase.DAY).text, NamesKo.villager_line(VillagerTalk.lines_for(&"smith", DayClock.Phase.DAY, null, null, Weather.Kind.CLEAR, true)[0]),
 		"after many talks too")
+	visit.today = 9  # another dance: told of again, though he has heard it
+	check_eq(visit.remark(&"smith", null, DayClock.Phase.DAY), NamesKo.villager_line(VillagerTalk.lines_for(&"smith", DayClock.Phase.DAY, null, null, Weather.Kind.CLEAR, true)[0]), "and at the next one")
 
 
 ## The merchant finds his place off the ring, though his usual one is taken.
