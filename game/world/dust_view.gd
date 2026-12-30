@@ -21,6 +21,8 @@ var revision: int = 0
 var stars: Node2D
 var sensed: Array[Vector2i] = []
 var sense_left: int = 0
+## Of a room in the rock (BuriedRoom.sensed): what lies there.
+var buried: Dictionary[Vector2i, StringName] = {}
 static var _ice: Dictionary[Vector2i, Texture2D] = {}
 static var _ice_size: Vector3i = Vector3i.ZERO  # the map's size and which village it holds
 
@@ -40,6 +42,7 @@ func setup(p_data: WorldData, p_village: VillageView, p_purify: PurifyView) -> v
 	village = p_village
 	purify = p_purify
 	sensed.clear()
+	buried.clear()
 	sense_left = 0
 	stars.queue_redraw()
 	for c: Vector2i in plates.keys():
@@ -128,9 +131,10 @@ static func ice_image(d: WorldData, c: Vector2i, wet: Callable, origin: Vector2i
 	return img
 
 
-## The ore on `cells` shows from now for Config.SENSE_TICKS.
-func sense(cells: Array[Vector2i]) -> void:
+## The ore on `cells` shows from now for Config.SENSE_TICKS, and what lies buried (`p_buried`).
+func sense(cells: Array[Vector2i], p_buried: Dictionary[Vector2i, StringName] = {}) -> void:
 	sensed = cells
+	buried = p_buried
 	sense_left = Config.SENSE_TICKS
 	stars.queue_redraw()
 
@@ -141,6 +145,7 @@ func _physics_process(_delta: float) -> void:
 	sense_left -= 1
 	if sense_left == 0:
 		sensed.clear()
+		buried.clear()
 	if sense_left % 6 == 0:
 		stars.queue_redraw()
 
@@ -148,13 +153,23 @@ func _physics_process(_delta: float) -> void:
 func _draw_stars() -> void:
 	for c: Vector2i in sensed:
 		var ore: int = Walls.ore_at(data, c)
-		if ore == Walls.ORE_NONE:
-			continue  # mined meanwhile
-		var big: bool = posmod(sense_left / 12 + c.x * 3 + c.y * 5, 4) != 0
-		var at: Vector2 = Vector2(c * Config.TILE) + Vector2(5, 5)
-		for y: int in STAR.size():
-			for x: int in STAR[y].length():
-				var core: bool = absi(x - 2) + absi(y - 2) <= 1
-				if STAR[y][x] == "." or (not big and not core):
-					continue
-				stars.draw_rect(Rect2(at + Vector2(x, y), Vector2.ONE), ICE_LIGHT if x == 2 and y == 2 else ORE_COLORS[ore])
+		if ore != Walls.ORE_NONE:  # else mined meanwhile
+			_draw_star(c, posmod(sense_left / 12 + c.x * 3 + c.y * 5, 4) != 0, ORE_COLORS[ore])
+	for c: Vector2i in buried:
+		if Walls.is_wall(data, c):  # they glow as one, the crystal in its own colour and with longer rays
+			var crystal: bool = Element.CRYSTALS.has(buried[c])
+			_draw_star(c, posmod(sense_left / 24, 2) == 0, Star3D.HUES[buried[c]] if crystal else ORE_COLORS[Walls.ORE_IRON], crystal)
+
+
+func _draw_star(c: Vector2i, big: bool, colour: Color, rays: bool = false) -> void:
+	var at: Vector2 = Vector2(c * Config.TILE) + Vector2(5, 5)
+	for y: int in STAR.size():
+		for x: int in STAR[y].length():
+			var core: bool = absi(x - 2) + absi(y - 2) <= 1
+			if STAR[y][x] == "." or (not big and not core):
+				continue
+			stars.draw_rect(Rect2(at + Vector2(x, y), Vector2.ONE), ICE_LIGHT if x == 2 and y == 2 else colour)
+	if rays and big:
+		for d: Vector2 in [Vector2(-4, 0), Vector2(4, 0), Vector2(0, -4), Vector2(0, 4)] as Array[Vector2]:
+			for i: int in 2:
+				stars.draw_rect(Rect2(at + Vector2(2, 2) + d - d.sign() * i, Vector2.ONE), colour)

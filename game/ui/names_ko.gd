@@ -89,7 +89,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"stone_veined": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
 	&"stone_mould": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
 	&"ore_copper": ["모루에서 구리 주괴가 됩니다.", "곡괭이로 던전 벽에서 캡니다. 상인도 조금 팝니다."],
-	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팝니다."],
+	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팔고, 그곳의 정예도 가끔 떨굽니다."],
 	&"ore_silver": ["은 장비를 만들 은이 들어 있습니다.", "타락한 던전의 벽에서 캡니다."],
 	&"ingot_copper": ["장비와 성물 제작대에 드는 주괴입니다.", "모루에서 구리 광석을 녹입니다."],
 	&"ingot_iron": ["장비와 창고 상자에 드는 주괴입니다.", "모루에서 철광석을 녹입니다."],
@@ -724,7 +724,7 @@ const NEXT_PLACE_BENCH_GREEN: String = "작업대를 손에 들고 광장 남쪽
 ## loop 12-23: what the anvil and the relic bench still lack, one input at a time (Main.station_step: {what} = the station, {of} = the input),
 ## then where they are made, then put down like the workbench (NEXT_PLACE).
 const NEXT_ANVIL: String = "모루 만들기 · 철광석 {have}/{need} · 광부나 상인에게서"
-const NEXT_ANVIL_MINER: String = "모루 만들기 · 던전 벽에서 철광석 {have}/{need}"
+const NEXT_ANVIL_MINER: String = "모루 만들기 · {side}던전 벽에서 철광석 {have}/{need}"
 const NEXT_ANVIL_BOUGHT: String = "모루 만들기 · 철광석 {have}/{need} · {from}"  # no miner about
 const NEXT_INPUT: String = "{what} 재료 · {of} {have}/{need}"
 const NEXT_INPUT_ORE: String = "{what} 재료 · {of} {have}/{need} · {from}"
@@ -740,13 +740,33 @@ const NEXT_PLACE_OPEN: String = "{what} 들고 곁의 빈 땅을 클릭해 놓�
 const NEXT_PLACE_GREEN: String = "{what} 들고 광장 남쪽 풀밭을 클릭해 놓기"
 const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
-const NEXT_LEADER: String = "던전 깊은 곳의 이단의 지도자 쓰러뜨리기"
-const NEXT_LEADER_POTIONS: String = "던전 깊은 곳의 지도자 쓰러뜨리기 · 회복 물약 {have}/{need}"  # as wide as the line may be. PROVISIONAL, as the next four
+const NEXT_LEADER: String = "{where}의 이단의 지도자 쓰러뜨리기"
+const NEXT_LEADER_POTIONS: String = "{where}의 지도자 쓰러뜨리기 · 회복 물약 {have}/{need}"  # as wide as the line may be. PROVISIONAL, as the next six
+## {where}, {side}: up on the surface with the way in off the screen, on which side of him the first dungeon is (Main.Errand.way).
+const IN_THE_DEEP: String = "던전 깊은 곳"
+const DUNGEON_WAY: String = "{way} 던전"
 ## Before it, to who never had one of his class's better weapons.
 const NEXT_WEAPON: String = "{item} 마련하기 · 모루나 상인에게서"
+const NEXT_WEAPON_BOUGHT: String = "{item} 마련하기 · 상인에게서"
+## The row under the line, dim: what the thing it asks for costs, his money, and what brings the rest; or that the merchant has none left
+## (Main.Errand.hint). PROVISIONAL words, all of them.
+const HINT_BUY: String = "상인에게 하나 {price}닢 · 가진 돈 {money}닢"
+const HINT_SHORT: String = "하나 {price}닢 · 가진 돈 {money}닢 · {how}"
+const HOW_BAG: String = "가방에 팔 것 {n}닢"
+const HOW_TREE: String = "나무 한 그루에 {n}닢"
+const HOW_HERB: String = "약초를 팔면 하나 {n}닢"
+const HOW_WITHOUT: String = "없이 가도 됩니다"
+const HINT_POTIONS_OUT: String = "상인의 물약이 다 팔렸습니다 · 없이 가도 됩니다"
+const HINT_OUT: String = "상인의 것은 다 팔렸습니다"  # there is another way to it
+const HINT_BACK_IN: String = "다 팔렸습니다 · 상인에게 {when} 다시 들어옵니다"
+const HINT_BACK_LATER: String = "나중에"  # a guest: the merchant's clock is the host's
+const HINT_FELL: String = "떨어뜨린 가방에 있습니다 · {where}"
 ## Up again from a fall at the leader's: the one thing he went in without (Main.lacks), the potions first (docs/design/balance.md: they help the most).
 const LACKS_POTIONS: String = "회복 물약 셋이면 훨씬 오래 버팁니다 · 상인에게 {price}닢씩"
 const LACKS_ARMOR: String = "철 갑옷을 입으면 덜 아픕니다 · 모루나 상인에게서"
+const LACKS_DODGE: String = "땅의 표시가 다 차면 맞습니다 · 그 전에 {dash} 벗어나세요"
+## Over his own head, the first time one lies under him (FirstDodge). PROVISIONAL words.
+const GET_OUT: String = "{key} 벗어나세요"
 const NEXT_RELIC_STORED: String = "창고의 성유물을 꺼내 성물 제작대로"
 const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
@@ -845,7 +865,7 @@ const RARE_ZONE: String = "희귀 생물 구역 · 희귀 생물은 {archer}만 
 ## Eight ways from east, clockwise on the screen (y grows south).
 const COMPASS: PackedStringArray = ["동쪽", "남동쪽", "남쪽", "남서쪽", "서쪽", "북서쪽", "북쪽", "북동쪽"]
 ## Where a bag on another map than the respawn's lies.
-const BAG_MAPS: Dictionary[int, String] = {Config.MAP_DUNGEON: "던전 안", Config.MAP_DUNGEON2: "타락한 던전 안"}
+const BAG_MAPS: Dictionary[int, String] = {Config.MAP_SURFACE: "지상", Config.MAP_DUNGEON: "던전 안", Config.MAP_DUNGEON2: "타락한 던전 안"}
 const BAG_NEAR: String = "바로 곁"
 
 
@@ -911,8 +931,11 @@ static func star_falls(way: Vector2) -> String:
 
 ## The respawned player's bag: `way` of COMPASS and `tiles` away on the same map (way < 0: on map `map`; tiles 0: right there).
 static func bag_dropped(way: int, tiles: int, map: int = Config.MAP_SURFACE) -> String:
-	var where: String = BAG_MAPS.get(map, "") if way < 0 else (BAG_NEAR if tiles <= 1 else "%s %d칸" % [COMPASS[way % COMPASS.size()], tiles])
-	return "떨어뜨린 가방 · %s · %s 되찾습니다" % [where, with_key(GameSettings.action_label(&"interact"))]
+	return "떨어뜨린 가방 · %s · %s 되찾습니다" % [bag_where(way, tiles, map), with_key(GameSettings.action_label(&"interact"))]
+
+
+static func bag_where(way: int, tiles: int, map: int) -> String:
+	return BAG_MAPS.get(map, "") if way < 0 else (BAG_NEAR if tiles <= 1 else "%s %d칸" % [COMPASS[way % COMPASS.size()], tiles])
 
 
 ## Playtest together-7 (v21): a player in the room: its character's name, else its class (a game without a named character).
@@ -1019,24 +1042,39 @@ static func next_step(text: String, have: int = 0, need: int = 0) -> String:
 	return text.format({"have": have, "need": need})
 
 
-## `digger`: another player is the miner (else the merchant alone has iron for who is none).
-static func next_anvil(have: int, need: int, miner: bool = false, digger: bool = true) -> String:
-	if not miner and not digger:
+## `digger`: another player is the miner (else the merchant alone has iron for who is none). `way`: the dungeon's side of him (COMPASS; "": not said).
+static func next_anvil(have: int, need: int, miner: bool = false, digger: bool = true, way: String = "") -> String:
+	if miner:
+		return NEXT_ANVIL_MINER.format({"have": have, "need": need, "side": way + " " if not way.is_empty() else ""})
+	if not digger:
 		return NEXT_ANVIL_BOUGHT.format({"have": have, "need": need, "from": ore_bought(&"ore_iron")})
-	return next_step(NEXT_ANVIL_MINER if miner else NEXT_ANVIL, have, need)
+	return next_step(NEXT_ANVIL, have, need)
 
 
-static func next_weapon(weapon: StringName) -> String:
-	return NEXT_WEAPON.format({"item": item(weapon)})
+## `bought`: before the anvil stands.
+static func next_weapon(weapon: StringName, bought: bool = false) -> String:
+	return (NEXT_WEAPON_BOUGHT if bought else NEXT_WEAPON).format({"item": item(weapon)})
 
 
-## The leader's line, with the potions while bag `inv` holds fewer than do.
-static func next_leader(potions: int) -> String:
-	return NEXT_LEADER if potions >= Main.LEADER_POTIONS else next_step(NEXT_LEADER_POTIONS, potions, Main.LEADER_POTIONS)
+## The leader's line, with the potions while bag `inv` holds fewer than do. `way`: as next_anvil's.
+static func next_leader(potions: int, way: String = "") -> String:
+	return (NEXT_LEADER if potions >= Main.LEADER_POTIONS else NEXT_LEADER_POTIONS).format({"have": potions, "need": Main.LEADER_POTIONS,
+		"where": IN_THE_DEEP if way.is_empty() else DUNGEON_WAY.format({"way": way})})
+
+
+## `minutes` till the merchant has it again (-1: not known here).
+static func hint_back_in(minutes: int) -> String:
+	return HINT_BACK_IN.format({"when": "%d분 뒤" % minutes if minutes >= 0 else HINT_BACK_LATER})
 
 
 static func hold_out(lack: StringName) -> String:
+	if lack == Main.LACK_DODGE:
+		return LACKS_DODGE.format({"dash": with_key(GameSettings.action_label(&"dash"))})
 	return LACKS_ARMOR if lack == &"armor_t1" else LACKS_POTIONS.format({"price": Shop.price_of(lack)})
+
+
+static func get_out() -> String:
+	return GET_OUT.format({"key": Hud.key_tag(GameSettings.action_label(&"dash"))})
 
 
 static func ore_bought(ore: StringName) -> String:
@@ -1180,6 +1218,8 @@ const PROCESSION_NONE: String = "이단의 행렬은 오지 않았습니다"
 const CHAPEL_SEEN: String = "이단들이 등을 돌리고 기도합니다 · 끝나기 전에 사제를 쓰러뜨리세요"
 const CHAPEL_BROKEN: String = "기도가 끊겨 남은 이단들이 비틀거립니다"
 const CHAPEL_DONE: String = "기도가 끝나 이단들이 보호막을 둘렀습니다"
+## The elite of the day has fallen (DayMark; 임시 글), to who was told of it.
+const DAY_MARK_FELL: String = "결정을 지녔다던 자가 쓰러졌습니다"
 ## The last one of a fight runs for help (Runner; 임시 글).
 const RUNNER_RUNS: String = "하나가 알리러 뛰어갑니다 · 닿기 전에 쓰러뜨리세요"
 const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
@@ -1196,6 +1236,8 @@ const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
+## The rock was struck for the first time near the buried room (BuriedRoom; 임시 글).
+const WALL_RINGS: String = "벽 안쪽이 울립니다"
 ## What an arena has said to those on its map (Arena.told).
 const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetProtocol.Note.AMBUSH_BEATEN: AMBUSH_BEATEN,
 	NetProtocol.Note.TOMB_WARNED: TOMB_WARNED, NetProtocol.Note.TOMB_OPENED: TOMB_OPENED, NetProtocol.Note.TOMB_WON: TOMB_WON,
@@ -1205,7 +1247,8 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.CALL_WON: CALL_WON, NetProtocol.Note.CALL_SHARE_LEFT: CALL_SHARE_LEFT,
 	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE,
 	NetProtocol.Note.PROCESSION_COMES: PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS: PROCESSION_PRAYS,
-	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE}
+	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE,
+	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL}
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}
