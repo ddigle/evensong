@@ -702,6 +702,25 @@ func _check_worn_codec() -> void:
 			"%s: its bytes, and whether it is a request" % tf.describe_op())
 		check(not tp.ok or (tp.frames[0].same_request(tf) and tp.frames[0].count == slots and tp.frames[0].cell == tf.cell and tp.frames[0].map == tf.map
 			and not tp.frames[0].same_request(Main.request(NetProtocol.Op.STOW, 0, slots))), "%s round trips, and another chest is another request" % tf.describe_op())
+	# The SUIT request: a tile of the chest, a bit for each place of the body to change (none is no request), four bits for the chest slot of each, a bit for each seen empty.
+	check_eq([NetProtocol.Op.SUIT, NetProtocol.OP_SIZES[NetProtocol.Op.SUIT], NetProtocol.op_has_map(NetProtocol.Op.SUIT), Suit.places(), Config.CHEST_SLOTS], [27, 11, true, 7, 1 << Suit.SLOT_BITS],
+		"SUIT: request 27, 11 B with its map; seven places, sixteen slots")
+	check(NetProtocol.SUIT_BARE_AT == Suit.places() * Suit.SLOT_BITS and Suit.bare(0) == 1 << NetProtocol.SUIT_BARE_AT, "a slot seen empty: its bit over the slots")
+	for row: Array in [[0b1, 0x3, true], [0b111, 0xF50, true], [0x7F, 0xFFFFFFF, true], [0b110, 0x20 | Suit.bare(2), true], [0x7F, 0x7FFFFFFFF, true],
+			[0, 0x3, false], [0x80, 0x3, false], [0b1, 0x3 | Suit.bare(7), false]]:
+		var places: int = row[0]
+		var slot_words: int = row[1]
+		var uf: NetProtocol.InputFrame = Main.request(NetProtocol.Op.SUIT, places, slot_words)
+		uf.seq = 10
+		uf.map = Config.MAP_DUNGEON
+		uf.cell = Vector2i(-2, 300)
+		var ub: PackedByteArray = NetProtocol.encode_inputs([uf] as Array[NetProtocol.InputFrame])
+		var up: NetProtocol.InputPacket = NetProtocol.decode_inputs(ub)
+		check_eq([ub.slice(ub.size() - 12, ub.size() - 5), ub.decode_u32(ub.size() - 5), ub[-1], up.ok],
+			[PackedByteArray([27, Config.MAP_DUNGEON, 0xFE, 0xFF, 0x2C, 1, uf.slot]), uf.count & 0xFFFFFFF, uf.count >> 28, row[2]],
+			"%s: its bytes, and whether it is a request" % uf.describe_op())
+		check(not up.ok or (up.frames[0].same_request(uf) and up.frames[0].slot == uf.slot and up.frames[0].count == uf.count and up.frames[0].cell == uf.cell and up.frames[0].map == uf.map
+			and not up.frames[0].same_request(Main.request(NetProtocol.Op.SUIT, uf.slot, uf.count))), "%s round trips, and another chest is another request" % uf.describe_op())
 	var other: NetProtocol.InputFrame = Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_HAT)
 	check(not other.same_request(Main.request(NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, Gear.PART_TOP)), "the part tells two requests to take off apart")
 	for row: Vector2i in [Vector2i(Config.INVENTORY_SLOTS, 0), Vector2i(100, 0), Vector2i(253, 0), Vector2i(0, 1), Vector2i(Config.INVENTORY_SLOTS - 1, 255),

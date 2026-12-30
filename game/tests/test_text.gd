@@ -202,6 +202,13 @@ func _check_words() -> void:
 			var what: String = label.trim_suffix(" " + NamesKo.REPAIR)
 			check(label.ends_with(" " + NamesKo.REPAIR) and not what.is_empty() and NamesKo.item(r.repair).ends_with(what)
 				and NamesKo.recipe(r).begins_with(NamesKo.item(r.repair)), "the repair row %s names what it repairs: '%s'" % [r.id, label])
+	var enchants: Dictionary[String, StringName] = {}
+	for r: Crafting.Recipe in Crafting.recipes():
+		if r.enchants() and not r.moves():
+			var label: String = NamesKo.recipe_label(r)
+			check(not enchants.has(label), "the circle's row '%s' is one thing's alone (%s, %s)" % [label, r.id, enchants.get(label, &"")])
+			check(label.begins_with(NamesKo.item(r.inputs[0].item)) and label.ends_with(NamesKo.ELEMENTS[Element.of(r.output)]), "it says what goes in and what goes on: '%s'" % label)
+			enchants[label] = r.id
 	for id: String in Config.CLASS_WEAPONS:
 		check(NamesKo.CLASSES.has(id), "the class %s has a name" % id)
 		# Playtest 12-11: what it does, two lines beside its figure in the 300 px new-character panel (its left column: 208 px).

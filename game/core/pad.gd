@@ -514,6 +514,11 @@ static func can_pin() -> bool:
 	return binds.get(&"toggle_inventory", "") != PIN and binds.get(&"craft_hand", "") != PIN
 
 
+## Whether the button of the hand crafting changes the set of gear in the open chest (Main.chest_suit): not one that does another thing there.
+static func can_suit() -> bool:
+	return not binds.get(&"craft_hand", "") in [PIN, MARK]
+
+
 ## Likewise in the open chest, where it stows (Main.chest_stow).
 static func can_stow() -> bool:
 	return binds.get(&"toggle_inventory", "") != PIN
