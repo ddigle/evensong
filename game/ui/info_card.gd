@@ -13,6 +13,7 @@ const MARGIN: int = 4
 ## Between two words of a flowed row (the ingredients).
 const SEGMENT_GAP: int = 8
 const BAD: Color = Color(0.9, 0.5, 0.38)    # the HUD's refusal rust (Hud.SKILL_TEXT_REFUSED)
+const KEYS: Color = UiText.INK  # what a press does here and now: dim, as what an item is, it read as a press that does not work yet
 ## PROVISIONAL (playtest 12-11, craft-7): the tallest a recipe's card grows with its item's own lines (beside the crafting panel it ends over the
 ## player's head in the view's middle at 480x270: tests/test_text.gd HEAD_Y 107, less MARGIN).
 const BESIDE_MAX_H: int = 103
@@ -459,7 +460,7 @@ static func of_bare(part: StringName, inv: Inventory) -> Content:
 	var has: bool = inv.slots.any(func(s: ItemStack) -> bool: return s != null and Gear.part_of(s.id) == Gear.PARTS.find(part))
 	c.line(NamesKo.PART_WEAR if has else NamesKo.PART_MAKE, UiText.DIM)
 	if has:
-		c.line(NamesKo.WEAR_FROM_BAG + " " + NamesKo.hint("wear"), UiText.DIM)
+		c.line(NamesKo.WEAR_FROM_BAG + " " + NamesKo.hint("wear"), KEYS)
 	return c
 
 
@@ -481,7 +482,7 @@ static func of_names(vow: Vow, weapon: ItemStack, class_id: String, next: String
 	var others: Array = vow.of_item(weapon.id, class_id).filter(func(id: StringName) -> bool: return id != by).map(func(id: StringName) -> String: return NamesKo.VOWS[id])
 	if not others.is_empty():
 		c.line(NamesKo.DEED_OTHERS % ", ".join(others), UiText.DIM)
-		c.line(NamesKo.hint("rename"), UiText.DIM)
+		c.line(NamesKo.hint("rename"), KEYS)
 		if height_of(c, rows_of(c).size()) > BAG_MAX_H:  # most of them there are, and a vow held: how many
 			c.reword(NamesKo.DEED_OTHERS % ", ".join(others), NamesKo.DEED_OTHERS % ("%d가지" % others.size()))
 	return c
@@ -502,7 +503,7 @@ static func of_armor(worn: ItemStack, from: String = "", inv: Inventory = null, 
 		c.line("입은 것이 없습니다.")
 		c.line("입을 것을 손에 들고 클릭하면 입습니다.", UiText.DIM)
 		if not from.is_empty():
-			c.line(from + " " + NamesKo.hint("wear"), UiText.DIM)
+			c.line(from + " " + NamesKo.hint("wear"), KEYS)
 		return c
 	var c2: Content = of_stack(worn)
 	c2.reword(NamesKo.item_note(worn.id), note_of(worn, inv, chests))
@@ -597,7 +598,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if r.moves() and why.is_empty():
 		c.line(NamesKo.move_costs(r))
 	if why.is_empty():
-		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "day" if r.tomb or r.day else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
+		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "day" if r.tomb or r.day else ("raise" if r.is_upgrade() else "craft")), KEYS)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
@@ -634,7 +635,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
 				c.blocks.remove_at(at)
 	if many and why.is_empty() and Crafting.makes_many(r) and steps.is_empty():
-		c.line(NamesKo.hint("craft_many") if batch == null else NamesKo.batch(batch), UiText.DIM)
+		c.line(NamesKo.hint("craft_many") if batch == null else NamesKo.batch(batch), KEYS)
 		if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:  # no row left: both in the last one, the keys unsaid
 			c.blocks.pop_back()
 			c.reword(NamesKo.hint("craft"), NamesKo.hint("craft_or_many") if batch == null else NamesKo.batch(batch, not (sums and batch.spares)))  # Shift held: why it leaves off before what one click does
@@ -746,7 +747,7 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	c.line("남은 수는 %s마다 찹니다" % NamesKo.span(restock) if restock > 0 else "", UiText.DIM)
 	var why: String = shop.buy_refusal(inv, index, day)
 	if why.is_empty():
-		c.line(NamesKo.hint("buy"), UiText.DIM)
+		c.line(NamesKo.hint("buy"), KEYS)
 	else:
 		c.line(NamesKo.refusal(why), BAD)
 	_fit(c, BAG_MAX_H, [NamesKo.item_note(o.item), with_hat(piece, inv)])
@@ -775,7 +776,7 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day
 		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], [("모두 %d" if n == s.count else "%d개에 %%d" % n) % (each * n), UiText.GOLD]])
 	if day != null:
 		c.line(NamesKo.still_buys(Shop.lane_of(s.id), still), UiText.DIM)
-	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), UiText.DIM)
+	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), KEYS)
 	_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 	return c
 
