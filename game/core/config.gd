@@ -2248,14 +2248,13 @@ const HAULER_FOUND_PX: float = 3.0 * TILE
 const HAULER_LEFT_TICKS: int = 5 * 60
 const HAULER_DROPS: Array = [[&"ore_iron", 3]]
 ## PROVISIONAL (docs/design/foes.md "사당을 지키는 자들"; by bots, game/tools/shrine_bot.gd): who keep a small shrine of the surface (ShrineWatch), in the order they
-## rise, WATCH_FIRST_TICKS after the first blow and then WATCH_GAP_TICKS apart, on corrupted ground WATCH_NEAR to WATCH_FAR tiles from it and WATCH_OFF_PX off everybody.
+## rise, WATCH_FIRST_TICKS after the first blow and then WATCH_GAP_TICKS apart, on corrupted ground within WATCH_FAR tiles of it and WATCH_OFF_PX off everybody.
 ## One at the first shrine of a world, all of them after it; more for more people (HERETIC_PER_PLAYER_PCT). While one is up it takes WATCH_PCT percent of a blow. ○ (총괄,
 ## 12-30). Broken, they are stunned for WATCH_LOST_TICKS. No ground for one WATCH_MISSES times, or nobody within WATCH_LEFT_PX: no more come.
 const WATCH: Array[StringName] = [&"knife", &"crossbow", &"knife"]
 const WATCH_PCT: int = 50
 const WATCH_FIRST_TICKS: int = 45
 const WATCH_GAP_TICKS: int = 90
-const WATCH_NEAR: int = 3
 const WATCH_FAR: int = 6
 const WATCH_OFF_PX: float = 3.0 * TILE
 const WATCH_LEFT_PX: float = 18.0 * TILE

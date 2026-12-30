@@ -113,7 +113,7 @@ func _check_first() -> void:
 	check(h.kind == Config.WATCH[0] and not h.elite, "the first of the row, no elite")
 	check(Purify.is_corrupted(_a.data, c), "out of the corrupted ground")
 	var off: Vector2i = (c - _s.rect.position).abs()
-	check(off.x + off.y >= Config.WATCH_NEAR and maxi(off.x, off.y) <= Config.WATCH_FAR, "%s from it" % off)
+	check(off.x + off.y >= 1 and maxi(off.x, off.y) <= Config.WATCH_FAR, "%s from it" % off)
 	check(h.home.distance_to(_p.sim_position) >= Config.WATCH_OFF_PX, "not under his feet")
 	check(_a.bursts.any(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.ROOT_DUG), "the ground breaks open")
 	_step(5)
@@ -205,6 +205,10 @@ func _check_sink_back() -> void:
 	h.pos = _p.sim_position + Vector2(40, 0)
 	check(not ShrineWatch._left(post, [_p] as Array[Player], _s), "or while somebody is by him, wherever that is")
 	h.pos = was
+	_p.sim_position = _s.centre_px()
+	h.pos = _a.data.altar_center_px()
+	check(not ShrineWatch._left(post, [_p] as Array[Player], _s), "or by the shrine, wherever he is")
+	h.pos = was
 	_p.teleport(_a.data.altar_center_px())
 	check(_p.sim_position.distance_to(_s.centre_px()) > Config.WATCH_LEFT_PX, "off")
 	post.rest = 50
@@ -276,10 +280,11 @@ func _check_ground() -> void:
 
 ## Who strikes it from afar has them at him; who has gone is not followed.
 func _check_far() -> void:
-	_set_up(false, 12.0 * Config.TILE)
+	_set_up(false, 17.0 * Config.TILE)
 	_a.damage_ash_shrine(_i, 1)
 	_step(Config.WATCH_FIRST_TICKS + 5)
-	check(_up().size() == 1 and _up()[0].has_target, "from twelve tiles off: he comes and knows who it was")
+	check(_up().size() == 1 and _up()[0].has_target, "from seventeen tiles off: he comes and knows who it was")
+	check(_up()[0].pos.distance_to(_p.sim_position) > Config.HERETIC_SIGHT_PX, "whom he does not see (%.0f px)" % _up()[0].pos.distance_to(_p.sim_position))
 	var was: float = _up()[0].pos.distance_to(_p.sim_position)
 	_step(60)
 	check(_up()[0].pos.distance_to(_p.sim_position) < was - Config.TILE, "and goes at him")

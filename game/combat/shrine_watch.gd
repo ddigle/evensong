@@ -107,7 +107,7 @@ func _rise(a: Arena, players: Array[Player], p: Post, s: CorruptionSpread.Source
 	a.add_burst(Arena.BurstKind.ROOT_DUG, h.pos, float(Config.TILE))
 
 
-## Where the next one rises: corrupted ground WATCH_NEAR to WATCH_FAR tiles of walking from the shrine, off every player and the others, the nearest to `by`
+## Where the next one rises: corrupted ground within WATCH_FAR tiles of walking from the shrine, off every player and the others, the nearest to `by`
 ## (NO_CELL: none; whoever purified it all, or walled it in, has none come).
 static func ground(a: Arena, players: Array[Player], s: CorruptionSpread.Source, by: Player) -> Vector2i:
 	var steps: Dictionary[Vector2i, int] = {s.rect.position: 0}
@@ -119,7 +119,7 @@ static func ground(a: Arena, players: Array[Player], s: CorruptionSpread.Source,
 		var c: Vector2i = queue[k]
 		k += 1
 		var feet: Vector2 = Arena.spawn_feet(c)
-		if steps[c] >= Config.WATCH_NEAR and Purify.is_corrupted(a.data, c) and a.stands_ok(feet, []) and feet.distance_to(by.sim_position) < least \
+		if Purify.is_corrupted(a.data, c) and a.stands_ok(feet, []) and feet.distance_to(by.sim_position) < least \
 				and players.all(func(p: Player) -> bool: return p.sim_position.distance_to(feet) >= Config.WATCH_OFF_PX) \
 				and not a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and h.pos.distance_to(feet) < 1.5 * Config.TILE):
 			least = feet.distance_to(by.sim_position)
