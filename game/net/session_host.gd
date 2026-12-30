@@ -337,6 +337,7 @@ var _collection_told: Collection = Collection.new()
 ## M12c: the progress revision last sent in the world message, the boss kills whose relics went out (2-4c: by map), upgrades done, boss
 ## log lines.
 var _progress_sent: int = -1
+var _lamps_sent: int = 0  # the evening of lamps (LampEvening.word), as the world message said it last
 var _set_out_sent: int = 0  # when tonight's pilgrim set out, as the world message said it last
 var _boss_kills_seen: Dictionary[int, int] = {}
 var upgrades: int = 0
@@ -888,6 +889,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 			_hone(m, frame)
 		else:
 			_hand(m, frame)
+	elif frame.op == NetProtocol.Op.LAMP:
+		_lamp(m, frame)
 	elif frame.op == NetProtocol.Op.CAPTURE:
 		_capture(m, frame)  # M11c
 	elif frame.op == NetProtocol.Op.USE and WorldItems.placeable_in(p.inventory, frame.slot) != WorldData.PLACEABLE_NONE:
@@ -1502,6 +1505,28 @@ func _hone(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	m.inventory_dirty = true
 	_changed = true
 	s.log_event("honed", "slot=%d item=%s day=%d" % [m.slot, piece.id, world_progress().day])
+
+
+## F at one of the village's lamps on the evening they are lit by hand. One that burns by now (another was first, or night has begun and they come on by
+## themselves) is no refusal: whoever asked sees it burn.
+func _lamp(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	var why: String = ""
+	if not m.take_op():
+		why = "rate"
+	elif p.carrying_altar:
+		why = AltarMove.WHY_CARRYING  # as alone (FKey.lamp)
+	elif not s.lamps.reaches(p.data, p.sim_position, frame.slot):
+		why = WorldItems.WHY_REACH
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
+		return
+	if not s.lamps.wanted().has(frame.slot):
+		return
+	if s.lamps.light(frame.slot):
+		_changed = true  # the day's mark goes into the world's file
+	m.count_done("lamp")
+	s.log_event("lamp", "slot=%d lamp=%d lit=%d/%d day=%d" % [m.slot, frame.slot, s.lamps.lit(), s.lamps.total, world_progress().day])
 
 
 ## The one more blow on repair `r` (Hammer), which its sender's machine judged a hit: the piece does not wear for its next Config.HAMMER_KEEPS uses,
@@ -2491,6 +2516,7 @@ func _step_day() -> void:
 		star.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
+		s.lamps.step(w.data, s.sky_day(), day.ticks)
 		s.pilgrim.follow(w.data, s.sky_day(), day.ticks)
 		for e: EditLog.WorldEdit in s.pilgrim.gift(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
@@ -3959,12 +3985,14 @@ func _send_world() -> void:
 	var progress: WorldProgress = world_progress()
 	var progress_rev: int = progress.revision if progress != null else -1
 	var calls: int = called_bits()
-	if progress_rev != _progress_sent or day.phase() != _phase_sent or calls != _calls_sent or s.pilgrim.set_out() != _set_out_sent:
+	if progress_rev != _progress_sent or day.phase() != _phase_sent or calls != _calls_sent or s.pilgrim.set_out() != _set_out_sent \
+			or s.lamps.word() != _lamps_sent:
 		_progress_sent = progress_rev
 		_phase_sent = day.phase()
 		_calls_sent = calls
 		_set_out_sent = s.pilgrim.set_out()
-		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day, calls, _set_out_sent)
+		_lamps_sent = s.lamps.word()
+		var payload: PackedByteArray = NetProtocol.encode_world(progress, s.tick, day, calls, _set_out_sent, _lamps_sent)
 		for peer: int in remote_peers():
 			s.send_tally(peer, payload)
 	_send_collection()
@@ -3999,7 +4027,7 @@ func _send_collection() -> void:
 func send_collection_snapshot(peer: int) -> void:
 	if collection() == null and world_progress() == null:
 		return
-	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day, called_bits(), s.pilgrim.set_out()))
+	s.send_tally(peer, NetProtocol.encode_world(world_progress(), s.tick, day, called_bits(), s.pilgrim.set_out(), s.lamps.word()))
 	if collection() != null:
 		s.send_world_rows(peer, NetProtocol.encode_rows(collection(), Collection.all_rows()))
 		collection_msgs_sent += 1

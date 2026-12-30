@@ -765,6 +765,11 @@ func pilgrim_from(p_day: int) -> int:
 	return hour.set_out if hour != null and hour.day == p_day else 0
 
 
+## The evening of lamps of day `p_day` as the host told of it (0: none; LampEvening.word).
+func lamps_on(p_day: int) -> int:
+	return hour.lamps if hour != null and hour.day == p_day else 0
+
+
 ## The day it is at the host's tick `now` when message `told` said the hour at its own tick (a clock that stands still brings none).
 static func day_at(told: NetProtocol.WorldState, now: int) -> int:
 	var gone: int = 0 if told.pinned else now - told.tick
