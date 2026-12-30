@@ -34,6 +34,8 @@ var vow_against: Callable = func(_s: ItemStack) -> bool: return false
 ## What he takes along into a dungeon (CharacterSave.Sheet.loadout), and whether the put-down key takes what he is short of it out now (Main._fills_now).
 var loadout: Loadout = Loadout.new()
 var fills: Callable = func() -> bool: return false
+## Whether that key would put anything away now (Main._stows_now).
+var stows: Callable = func() -> bool: return false
 ## What the recipe kept on the screen is still short of (Hud.pin_needs): the slots that have some are marked.
 var needs: Callable
 ## The chest's footprint and map (Main closes the panel when it is gone or out of reach: Storage.still_at).
@@ -184,6 +186,14 @@ func told(fill: bool = false) -> String:
 	return SHARED
 
 
+## The colour told() is said in: gold for what he is short of, else a key's as on the cards (InfoCard.keys).
+func told_colour(fill: bool = false) -> Color:
+	if told(fill) == SHARED:
+		return UiText.DIM
+	var goes: bool = stows.call()
+	return UiText.GOLD if fill else InfoCard.keys(goes)
+
+
 ## The px between the name and the count of the slots, a gap at either end.
 func told_room() -> int:
 	var n: int = chest.slots.size() if chest != null else Config.CHEST_SLOTS
@@ -283,7 +293,7 @@ func _draw() -> void:
 	var text_at: Vector2i = header_icon_at() + Vector2i(Hud.SLOT + 2, 1)
 	UiText.draw(self, text_at, TITLE, UiText.GOLD)
 	var fill: bool = fills.call()
-	UiText.draw(self, text_at + Vector2i(UiText.width(TITLE) + 6, 0), told(fill), UiText.GOLD if fill else UiText.DIM)
+	UiText.draw(self, text_at + Vector2i(UiText.width(TITLE) + 6, 0), told(fill), told_colour(fill))
 	UiText.draw(self, Vector2i(p.end.x - PAD - 2, text_at.y), "%d/%d" % [taken(), chest.slots.size()], UiText.INK, 2)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	_draw_suit(p.position + Vector2i(PAD, PAD + HEADER))

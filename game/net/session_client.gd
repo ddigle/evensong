@@ -966,6 +966,8 @@ func _select_again(frame: NetProtocol.InputFrame) -> void:
 func _show_predicted(tick: bool) -> void:
 	var me: Player = s.local.player
 	var st: PlayerSim = prediction.sim
+	if st.vit.alive() and not me.vitals.alive():
+		me.felled_by = &""  # up again: the next fall may be seen before what it was by is heard (on_shots)
 	me.show_state(st.pos, st.facing, st.walking, tick, st.action, st.action_tick, st.vit, st.channel_tick)
 	me.action_cell = st.action_cell
 	me.action_aim = st.action_aim
@@ -1255,6 +1257,10 @@ func on_shots(payload: PackedByteArray) -> void:
 		s.tomb_won.emit(FightRecord.told(combat.won_tomb, s.local.player.get_instance_id()))
 	combat.won_tomb = null
 	for note: NetProtocol.ShotEvent in combat.told:
+		if note.sub == NetProtocol.Note.FELLED:
+			if s.local != null and s.local.slot == note.count:
+				s.local.player.felled_by = SessionHost.felled_name(note.cell.x)
+			continue
 		s.told.emit(note.sub, note.cell, note.count, note.id)
 	combat.told.clear()
 

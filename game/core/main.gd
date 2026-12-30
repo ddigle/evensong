@@ -1269,6 +1269,7 @@ static func give_requests(item_index: int, count: int, grade: int) -> Array[NetP
 ## Q / E: the hotbar slot left / right (wrapping).
 func select_hotbar(step: int) -> void:
 	_select_slot(posmod(player.inventory.selected + step, player.inventory.hotbar_size))
+	hud.turned()
 
 
 ## 2-1b (gameplay-design §1 ●, R58): X = the weapon <-> the last other thing held. Holding something else it goes to the weapon
@@ -1689,7 +1690,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			var to: int = WorldItems.portal_destination(d, cell)
 			if not worlds.has(to) or (not _in_session() and worlds[to].data == null):  # audit #51: in a session the host sends it on the way
 				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on (2-4b: a map it never got)
-			return PackedStringArray([f, NamesKo.way_prompt(to, Gear.to_repair(p.inventory))])
+			var dry: bool = Vow.number(hud.held_vow, "dry", p.class_id()) > 0  # he means to go without
+			return PackedStringArray([f, NamesKo.way_prompt(to, Gear.to_repair(p.inventory), &"" if dry else hud.chest.loadout.out_of(p.inventory))])
 		FKey.Does.SEALED:
 			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
 		FKey.Does.SHOP:
@@ -2519,6 +2521,13 @@ func _first_morning() -> bool:
 	return sky_day() == 1 and p != null and p.day_tier == 0
 
 
+## Whether villager `id`, whose call he has heard before, may say something of the day in its place: by day, with the altar standing, and while the row under the
+## next step's line tells him that this one asks for something. F has the request first either way.
+func _may_remark(id: StringName) -> bool:
+	return day_clock.phase() == DayClock.Phase.DAY and world.data.altar_rect.has_area() and hud != null and hud.next_step_shown() \
+		and hud.next_hint == asks_row(id)
+
+
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
 func _step_hello(here: bool) -> void:
 	if visit == null:
@@ -2544,7 +2553,11 @@ func _step_hello(here: bool) -> void:
 		tonight = visit.tells_of_new_rare(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_deer(id, p)
-	folk.hail(id, NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today) if tonight.is_empty() else tonight)
+	if tonight.is_empty():
+		tonight = NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today)
+		if asks and visit.hears(tonight) and _may_remark(id):
+			tonight = visit.remark(id, p, day_clock.phase(), weather().kind())
+	folk.hail(id, tonight)
 	print("EVENSONG_VILLAGE hello id=%s asks=%s" % [id, asks])
 
 
@@ -2886,12 +2899,13 @@ func talk_to(id: StringName) -> void:
 ## Villager `id` has what it asked for and says so: `r`, or its favour's words `favour` (VillageFavour, "": none).
 func _thanked(id: StringName, r: VillagerTalk.Reply, favour: String) -> void:
 	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d favour=%s" % [id, r.gave.item, r.gave.count, r.gave.reward, favour])
+	var same: bool = false
 	if folk != null and current_map == Config.MAP_SURFACE:
-		var same: bool = not r.ends and visit.same_again(id, VillageFavour.lasting(id, favour, world.data))
+		same = not r.ends and visit.same_again(id, VillageFavour.lasting(id, favour, world.data))
 		folk.say(id, r.text if favour.is_empty() or same or r.ends else favour)
 		_hand_over(id, r.gave)
 	if not favour.is_empty() and VillageFavour.is_told(id):
-		visit.told_favour(id, world_progress())
+		visit.told_favour(id, world_progress(), same)
 	if hud != null:
 		hud.bag_paid = true
 		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))
@@ -5228,7 +5242,12 @@ func _row_under(e: Errand) -> String:
 	var arena: Arena = arena_here()
 	if arena == null or Breath.in_fight(arena, player):
 		return says
-	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else NamesKo.HINT_ASKS.format({"who": NamesKo.villager(_village_calls)})
+	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
+
+
+## That row when it is villager `id` who asks for something (_may_remark looks for it).
+static func asks_row(id: StringName) -> String:
+	return NamesKo.HINT_ASKS.format({"who": NamesKo.villager(id)})
 
 
 ## Where what is short comes from, for the local player now (Whence).
@@ -7536,6 +7555,7 @@ func open_chest(rect: Rect2i) -> void:
 	hud.chest.class_id = player.class_id()
 	hud.chest.world = _vow_world()
 	hud.chest.fills = _fills_now
+	hud.chest.stows = _stows_now
 	hud.chest.plain_wanted = _plain_wanted()
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
 	if hud.chest.suit.is_at(hud.chest.world, current_map, rect.position):
@@ -7790,7 +7810,7 @@ func _suited(off: Dictionary[int, StringName]) -> void:
 	hud.chest.suit.turned(off)
 	hud.quiet_wear()
 	hud.chest.queue_redraw()
-	hud.note(NamesKo.SUIT_DONE)
+	hud.note(NamesKo.SUIT_DONE_LEFT if off.values().any(func(id: StringName) -> bool: return not id.is_empty()) else NamesKo.SUIT_DONE)
 	print("EVENSONG_CHEST suit off=%s worn=%s" % [off.values(), Gear.describe_worn(player.inventory)])
 
 
@@ -7847,6 +7867,11 @@ func _fills_now() -> bool:
 		return false
 	var about: Array[WorldData.Chest] = Crafting.chests_about(current_world().data, hud.chest.rect)
 	return hud.chest.loadout.can_fill(player.inventory, about) and Storage.stow_look(player.inventory, about, hud.chest.stays).items.is_empty()
+
+
+## Whether the open chest's key would put anything of the bag away.
+func _stows_now() -> bool:
+	return chest_open() and not Storage.stow_look(player.inventory, Crafting.chests_about(current_world().data, hud.chest.rect), hud.chest.stays).items.is_empty()
 
 
 ## The chest's key, with nothing to put away (`m`: what stow found): takes out of the chests `about` what he is short of for the dungeon, or says why not.
@@ -9923,6 +9948,7 @@ func _write_new() -> void:
 func _tell_keys() -> void:
 	if hud != null and CliOptions.current().bot.is_empty():
 		hud.first_keys = FirstKeys.new()
+		hud.turn_hint = TurnHint.new()
 
 
 ## The world or the character opened from its backup because its file is broken: the player is told (the last save's progress is missing).

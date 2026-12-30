@@ -1326,6 +1326,25 @@ func _say_late(m: NetMember, why: String, slot: int = -1) -> void:
 	tell(NetProtocol.Note.CAME_TO_NOTHING, Vector2i(late_number(why), slot + 1), m.slot, m.map_id)
 
 
+## What puts a player down (Player.felled_by), by its number in a FELLED note: only ever added to, at the end.
+const FELLED_WHYS: Array[StringName] = [&"knife", &"crossbow", &"flagellant", &"hound", &"root", &"fire_hits", &"pool_hits", &"burst_hits",
+	&"cleave", &"bolt", &"burn", &"scatter", &"cross", &"slam", &"debris", &"roof"]
+
+
+## By what, of the number in a FELLED note (&"": a later build's).
+static func felled_name(number: int) -> StringName:
+	return FELLED_WHYS[number] if number >= 0 and number < FELLED_WHYS.size() else &""
+
+
+## Member `m` went down: its own machine is told by what, which only the arenas here know. This machine's own player has it from them.
+func _say_felled(m: NetMember) -> void:
+	var why: int = FELLED_WHYS.find(m.player.felled_by)
+	if m == s.local or why < 0:
+		return
+	s.log_event("felled", "map=%d slot=%d by=%s" % [m.map_id, m.slot, m.player.felled_by])
+	arenas[m.map_id].shot_events.append(_note_event(NetProtocol.Note.FELLED, Vector2i(why, 0), m.slot, m.map_id))
+
+
 ## M6b: THROW (the skill key 1): the selected potion, the thrower's class (Potions.throw_refusal), in reach (the
 ## target tile sets the facing), not busy. The point thrown at rides on the frame (Player.action_target); the
 ## arena clamps it to Config.THROW_RANGE_PX from where the host has the thrower when it leaves the hand.
@@ -2280,7 +2299,11 @@ func _step_arenas() -> void:
 		var a: Arena = arenas[map]
 		if not players.is_empty():
 			var were: int = a.people
+			var up: Array[Player] = players.filter(func(p: Player) -> bool: return p.vitals.alive())
 			var edits: Array[EditLog.WorldEdit] = a.step(players)
+			for p: Player in up:
+				if p.vitals.life == Vitals.Life.DOWN:
+					_say_felled(member_of(p.get_instance_id()))
 			if a.people != were:
 				s.log_event("people", "map=%d players=%d cap=%d interval=%d" % [map, a.people, a.cap(), a.spawn_interval()])
 			if a.attacks_started > 0:
