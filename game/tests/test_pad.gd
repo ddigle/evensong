@@ -125,7 +125,7 @@ func _check_words() -> void:
 	for t: String in texts:
 		var said: String = Pad.words(t.format(NamesKo.facts()))
 		n += 1 if said != t.format(NamesKo.facts()) else 0
-		for word: String in ["클릭", "마우스", "Enter", "Shift"]:
+		for word: String in ["클릭", "마우스", "가리킨", "Enter", "Shift"]:
 			if said.contains(word) and left.size() < 8:
 				left.append(said)
 	check(n > 15 and left.is_empty(), "with the controller in hand no text names the mouse (%d changed): %s" % [n, "\n".join(left)])
