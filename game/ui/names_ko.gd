@@ -415,6 +415,14 @@ static func class_name_of(id: String) -> String:
 	return THIEF if id == Thief.ID else CLASSES.get(id, id)
 
 
+## Whose a recipe is, for one who may never make it.
+static func whose(ids: PackedStringArray) -> String:
+	var names: PackedStringArray = []
+	for id: String in ids:
+		names.append(class_name_of(id))
+	return "·".join(names)
+
+
 static func arrows_dimmed(have: int) -> String:
 	return ARROWS_DIMMED.format({"arrow": Config.COLLECTION_ARROW_PCT, "page": page(Config.COLLECTION_CLASS), "have": have,
 		"need": Config.COLLECTION_BENEFITS[&"class"]})
