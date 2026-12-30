@@ -86,6 +86,7 @@ func setup(p_arena: Arena, p_entities: Node2D, p_ground: Node2D) -> void:
 	ground_lit.light_mask = Config.LIGHT_LAYER_WORLD
 	ground_lit.draw.connect(_draw_ground_lit)
 	p_ground.add_child(ground_lit)
+	LooseRoofView.lay(ground_lit, arena.data)
 	ground = Node2D.new()
 	ground.name = &"HereticKindsGround"
 	ground.material = FixtureView.unshaded_material()
@@ -122,6 +123,7 @@ func sync() -> void:
 	if arena == null:
 		return
 	_clock = arena.now if arena.now > 0 else _clock + 1
+	LooseRoofView.look(ground_lit, arena.data)
 	if ground != null and ground.is_visible_in_tree():
 		_shown = weakref(self)
 	var seen: Dictionary[int, bool] = {}
