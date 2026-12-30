@@ -23,7 +23,7 @@ const FIGURE: float = 51.0 / 32.0
 const RELICS: Dictionary[int, Array] = {
 	10: [[&"skull", Vector2.ZERO, 0]], POT: [], 6: [[&"scraps", Vector2.ZERO, 0]],
 	4: [[&"ashes", Vector2.ZERO, 0], [&"stone_a", Vector2(-0.38, 0.1), 1], [&"stone_b", Vector2(0.38, -0.12), 2], [&"stone_b", Vector2(0.12, 0.28), 3]],
-	3: [[&"rubble_b", Vector2.ZERO, 0], [&"stone_a", Vector2(-0.62, 0.4), 2]], 0: [[&"pebbles_a", Vector2.ZERO, 0]]}
+	3: [[&"rubble_b", Vector2.ZERO, 0], [&"stone_a", Vector2(0.1, 0.62), 2]], 0: [[&"pebbles_a", Vector2.ZERO, 0]]}
 const POT: int = 9  ## it stands against the wall (DeepThings)
 const RELIC_SIZE: float = 2.0
 const TO_THE_WALL: float = -0.62
@@ -70,7 +70,7 @@ func lay(area: Rect2i) -> void:
 	for y: int in range(area.position.y, area.end.y):
 		for x: int in range(area.position.x, area.end.x):
 			var it: int = _plan.lies(x, y)
-			if _plan.relics.has(Vector2i(x, y)) and it >= 0:
+			if _plan.is_relic(Vector2i(x, y)):
 				_relic(it, x, y)
 			elif it >= 0:
 				_put(LITTER[it], Vector2(x + 0.5, y + 0.5), x + 31, y)
