@@ -1,15 +1,15 @@
 extends RefCounted
 ## --views of fight_bot.gd: a line for every blow that hurt him, with whether he had whoever dealt it on his screen when that attack began, in three pictures at
-## once: "now" the map's own camera (MapCam, a 16:9 window), "near" the same drawn closer (NEAR_TILES of ground from side to side at his feet), "turned" the
-## ground turned by 45 degrees, TURNED tiles wide and deep on the screen, his feet at FEET of its height from the top. A foe is where its feet are; what hides
+## once: "now" the map's own camera (MapCam, a 16:9 window), "near" a steeper and closer one along the world's axes (NEAR), "turned" one that looks at the ground
+## turned by 45 degrees, the screen's right the world's south-east (TURNED). A foe is where its feet are; what hides
 ## behind a wall, the mouse that pulls the camera and the map's edge are left out, so this says what the picture covers, not what one notices.
 ##   EVENSONG_VIEW what=<Player.struck_by> hp=<lost> lead=<ticks from the attack's start to the blow> from=<x,y> at=<x,y> now=<begun>/<foe>/<any> near=... turned=...
 ## begun: 1 = it was in the picture as the attack began; foe: for how many of those ticks it was; any: it, its shot or its circle on the ground. from: where it stood
 ## then, at: where it stands as the blow lands (tiles off him). lead=-1: nobody's attack was found for it (a pool, burning ground long after, debris).
 
-const NEAR_TILES: float = 15.0
-const TURNED: Vector2 = Vector2(15.0, 17.0)
-const FEET: float = 0.58
+## What the two cameras thought of show from his feet: tiles to either side, up and down the screen (their perspective, 6 degrees, is left out).
+const NEAR: Vector3 = Vector3(7.1, 8.8, 5.5)
+const TURNED: Vector3 = Vector3(7.5, 10.8, 6.5)
 const VIEWS: PackedStringArray = ["now", "near", "turned"]
 
 
@@ -52,22 +52,21 @@ func _init(a: Arena, p: Player) -> void:
 	var far: Vector2 = cam._corner(view, 1.0, 0.0) / Config.TILE
 	var near: Vector2 = cam._corner(view, -1.0, 0.0) / Config.TILE
 	var now: PackedVector2Array = [Vector2(-far.x, far.y), far, near, Vector2(-near.x, near.y)]
-	var wide: float = 2.0 * remap(0.0, far.y, near.y, far.x, near.x)
-	var closer: PackedVector2Array = []
-	for at: Vector2 in now:
-		closer.append(at * NEAR_TILES / wide)
-	var turned: PackedVector2Array = []
-	for at: Vector2 in [Vector2(-0.5, -FEET), Vector2(0.5, -FEET), Vector2(0.5, 1.0 - FEET), Vector2(-0.5, 1.0 - FEET)]:
-		turned.append((at * TURNED).rotated(PI / 4.0))
-	_shapes = [now, closer, turned]
+	_shapes = [now, _box(NEAR, 0.0), _box(TURNED, PI / 4.0)]
 	p.hurt.connect(func(amount: int, _down: bool) -> void: _hurts.append(amount))
+
+
+func _box(size: Vector3, turn: float) -> PackedVector2Array:
+	var out: PackedVector2Array = []
+	for at: Vector2 in [Vector2(-size.x, -size.y), Vector2(size.x, -size.y), Vector2(size.x, size.z), Vector2(-size.x, size.z)]:
+		out.append(at.rotated(turn))
+	return out
 
 
 ## What the pictures cover, for a line at the start.
 func covers() -> String:
 	var wide: float = remap(0.0, _shapes[0][0].y, _shapes[0][2].y, _shapes[0][1].x, _shapes[0][2].x)
-	return "now: %.1f tiles to either side, %.1f up, %.1f down; near: %.1f, %.1f, %.1f" % [wide, -_shapes[0][0].y, _shapes[0][2].y, NEAR_TILES / 2.0,
-		-_shapes[1][0].y, _shapes[1][2].y]
+	return "now: %.1f tiles to either side, %.1f up, %.1f down; near: %s; turned: %s" % [wide, -_shapes[0][0].y, _shapes[0][2].y, NEAR, TURNED]
 
 
 func _off(at: Vector2) -> Vector2:
