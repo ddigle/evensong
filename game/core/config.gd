@@ -1029,6 +1029,7 @@ const MERCHANT_BLOCKS: bool = true
 ## than its materials (the armour's 2 iron + 1 copper: 2 x 10 + 8 < 30). ● R116: a few element crystals, for the wizard's part, at the end. PROVISIONAL
 ## (docs/design/gear.md 5): one of each a restock and 20 apiece, so an enchant (ELEMENT_CRYSTALS of one element) is two of his restocks and 40, a
 ## holy water's price: dearer than a gather, which gives an iron ore tile's crystal one time in four and an elite's always. He buys none back.
+## ● docs/design/spine.md (R113): silver ore, 3 a restock for 30, at the end and once the saint is dead (SHOP_AFTER_SAINT). He buys none back either.
 const SHOP_SELLS: Array = [
 	[&"potion_healing", 12, 3],
 	[&"potion_buff", 12, 3],
@@ -1047,7 +1048,11 @@ const SHOP_SELLS: Array = [
 	[&"crystal_fire", 20, 1],
 	[&"crystal_ice", 20, 1],
 	[&"crystal_earth", 20, 1],
+	[&"ore_silver", 30, 3],
 ]
+## ● docs/design/spine.md (R113 "성자를 잡은 뒤"): of SHOP_SELLS, what he has only in a world whose corrupted saint is dead (Shop.sells_now). Until then
+## his panel does not show it, so these are the table's last rows (tests/test_shop.gd).
+const SHOP_AFTER_SAINT: Array[StringName] = [&"ore_silver"]
 ## PROVISIONAL (● R11 "성능 상한" read as no high grade): the grade the shop's graded items (the potions) come in: COMMON
 ## (ItemDB.Grade.COMMON = 1).
 const SHOP_GRADE: int = 1

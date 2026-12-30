@@ -5683,16 +5683,16 @@ func shop_buy(index: int) -> void:
 	if index < 0 or index >= Shop.offers().size():
 		print("EVENSONG_SHOP buy ignored: no entry %d" % index)
 		return
-	hud.shop.selected = clampi(index, 0, ShopPanel.entries() - 1)
+	hud.shop.selected = clampi(index, 0, hud.shop.entries() - 1)
 	if _in_session():
-		var hint: String = hud.shop.shop.buy_refusal(player.inventory, index) if hud.shop.shop != null else ""
+		var hint: String = hud.shop.shop.buy_refusal(player.inventory, index, sale_day()) if hud.shop.shop != null else ""
 		if not hint.is_empty():
 			hud.shop.flash(hint, index, -1)
 			say_refused(hint)
 			_say_what_sells(hint)
 		_shop_request(NetProtocol.Op.BUY, index, false, hint)
 		return
-	var d: Shop.Deal = shop.buy(player.inventory, index)
+	var d: Shop.Deal = shop.buy(player.inventory, index, sale_day())
 	if d.ok():
 		print("EVENSONG_SHOP buy item=%s grade=%s price=%d left=%d money=%d" % [d.item, ItemDB.GRADE_NAMES[d.grade], d.money,
 			d.left, Shop.money_in(player.inventory)])

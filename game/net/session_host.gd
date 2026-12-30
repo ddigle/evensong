@@ -3396,7 +3396,7 @@ func _buy(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var why: String = _shop_refusal(m, frame)
 	var d: Shop.Deal = null
 	if why.is_empty():
-		d = shop().buy(m.player.inventory, frame.slot)
+		d = shop().buy(m.player.inventory, frame.slot, world_progress())
 		why = d.why
 	if not why.is_empty():
 		_refuse_shop(m, frame, why)

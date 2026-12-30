@@ -796,6 +796,20 @@ func _check_main() -> void:
 	check(panel.refused_why == Shop.WHY_NOT_BOUGHT and panel.flash_slot == weapon and p.inventory.stack_at(weapon) != null,
 		"the start weapon: 상인이 사지 않는 것 (flashed on its slot)")
 	check(not panel.click_at(Vector2(panel.panel_rect().position) - Vector2(5, 5)), "a click elsewhere: nothing")
+	# ● R113: his silver ore comes with the saint's death, under an open panel too, which stays as tall as it was.
+	var silver: int = Shop.offers().size() - 1
+	var over: Vector2 = Vector2(panel.entry_rect(silver).position + Vector2i(9, 9))
+	var stood: Rect2i = panel.panel_rect()
+	check(Shop.offer_at(silver).item == &"ore_silver" and panel.entries() == silver and not panel.click_at(over), "the saint alive: no silver ore, nothing where it will be")
+	main.shop_buy(silver)
+	check(panel.refused_why == Shop.WHY_NOT_SOLD and p.inventory.count_of(&"ore_silver") == 0 and panel.selected < silver, "asked for all the same (a script): refused")
+	main.world_progress().defeat_boss2()
+	main._physics_process(TICK)
+	check(panel.entries() == silver + 1 and panel.panel_rect() == stood, "the saint dead: there it is, in his last row")
+	check(panel.click_at(over) and p.inventory.count_of(&"ore_silver") == 1 and Shop.money_in(p.inventory) == 8, "bought for 30")
+	p.inventory.add(ItemDB.MONEY, 30)
+	var says: String = str(main.hud.card_now().blocks)
+	check(panel.selected == silver and says.contains("값 은화 30") and says.contains(NamesKo.hint("buy")), "its card: the price, and that a click buys it (%s)" % says)
 	# The keyboard: move to the torch, Enter buys it.
 	panel.selected = 0
 	main._shop_input(_action_event(&"move_right"))
