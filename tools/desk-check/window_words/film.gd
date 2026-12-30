@@ -3,7 +3,8 @@ extends SceneTree
 ## controller in hand; the settings with a skill's aiming on too.
 ## For list.txt:
 ##   script|film.gd|--map=new --seed=8 --class=paladin --time=day --weather=clear --test-no-spawns
-## Pictures: OUT/shop.png, settings.png, settings_aim.png, craft.png, craft_pinned.png, pinned.png (that window shut), and each with _pad.
+## Pictures: OUT/shop.png, settings.png, settings_aim.png, craft.png, craft_pinned.png, pinned.png (that window shut), and each with _pad;
+## chest.png and chest_nothing.png: a chest's, with something for its key to put away and with nothing.
 var _main: Main
 
 
@@ -65,6 +66,18 @@ func _go() -> void:
 		await _wait(6)
 		await _shot("pinned" + end)
 		_main.hud._pin(null)
+		await _wait(6)
+	Pad.on = false
+	var chest: WorldData.Chest = WorldData.Chest.new()
+	chest.slots[0] = ItemStack.new(&"log", 2, ItemDB.Grade.NONE)
+	for goes: bool in [true, false]:  # told here: no chest stands there for the game to ask
+		_main.hud.chest.stows = func() -> bool: return goes
+		_main.hud.chest.open_for(chest, at.rect, _main.current_map, p.inventory)
+		_main.hud.set_open(true)
+		await _wait(12)
+		await _shot("chest" if goes else "chest_nothing")
+		_main.hud.chest.close()
+		_main.hud.set_open(false)
 		await _wait(6)
 	quit()
 

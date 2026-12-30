@@ -97,6 +97,17 @@ func short_of(inv: Inventory) -> Dictionary[StringName, int]:
 	return out
 
 
+## The healing potion he takes along as a rule, and not one of the kind on him (empty: he has some, or takes none): said before he goes down.
+func out_of(inv: Inventory) -> StringName:
+	if inv.slots.any(func(s: ItemStack) -> bool: return s != null and Potions.effect_of(s.id) == Potions.Effect.HEAL):
+		return &""
+	var want: Dictionary[StringName, int] = wanted()
+	for id: StringName in want:
+		if want[id] > 0 and Potions.effect_of(id) == Potions.Effect.HEAL:
+			return id
+	return &""
+
+
 ## Whether `chests` hold any of what he is short of that he has room for.
 func can_fill(inv: Inventory, chests: Array[WorldData.Chest]) -> bool:
 	for id: StringName in short_of(inv):

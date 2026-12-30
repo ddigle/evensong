@@ -1449,10 +1449,13 @@ static func station_prompt(kind: StringName, repairs: int = 0) -> String:
 	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (to_mend(repairs) if kind == Crafting.ANVIL else "")
 
 
-## The way to map `to`. `repairs`: as station_prompt's, told before a dungeon: gear is mended up here (docs/design/gear.md, ○). It holds nobody back.
-static func way_prompt(to: int, repairs: int = 0) -> String:
+## The way to map `to`. `repairs`: as station_prompt's, told before a dungeon: gear is mended up here (docs/design/gear.md, ○). `bottle`: the healing potion he
+## takes along as a rule and has none of (Loadout.out_of; empty: he has), said in place of them: both would reach into the skill row. It holds nobody back.
+static func way_prompt(to: int, repairs: int = 0, bottle: StringName = &"") -> String:
 	if to == Config.MAP_SURFACE:
 		return "지상으로"
+	if not bottle.is_empty():
+		return "%s · %s 없음" % ["타락한 던전" if to == Config.MAP_DUNGEON2 else "던전으로", item(bottle)]
 	return ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로") + to_mend(repairs)
 
 
@@ -1751,7 +1754,8 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS,
 	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE,
 	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET,
-	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES}
+	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES,
+	NetProtocol.Note.FELLED: "쓰러졌습니다"}  # never shown: down() says it
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
@@ -2167,7 +2171,8 @@ const HAMMER_NOW: String = "한 번 더!"
 const HAMMER_MENDED: String = "놓쳐도 다 고쳐졌습니다."
 const HAMMER_MADE: String = "놓쳐도 다 만들어졌습니다."
 ## On a new piece's card before it: one row, for a piece of gear leaves room for no more. How much it gives the note says.
-const HAMMER_AFTER_MADE: String = "빛나는 줄을 또 누르면 덜 닳음"  # with what it gives: "once more!" alone was read as the press that makes it; and with what shines
+## With what it gives: "once more!" alone was read as the press that makes it. The card is of the piece that wears less: its name in the row read worse.
+const HAMMER_AFTER_MADE: String = "빛날 때 또 누르면 덜 닳음"
 const HAMMER_ENDS: Dictionary[Hammer.Blow, String] = {
 	Hammer.Blow.EARLY: "빨랐다", Hammer.Blow.HIT: "딱 맞았다!", Hammer.Blow.LATE: "늦었다",
 }
@@ -2205,6 +2210,7 @@ const SUIT_PLAIN: String = "소박한 다짐에 입을 철 한 벌"
 ## The coat of a set in the chest and what it alone does (COMPARE_STEADY, COMPARE_DASH: the cards' words); a broken one does nothing.
 const SUIT_COAT: String = "{coat}: {does}"
 const SUIT_DONE: String = "창고의 한 벌로 갈아입었습니다"
+const SUIT_DONE_LEFT: String = SUIT_DONE + " · 벗은 것은 이 창고에"  # where he took something off for it
 static func suit_coat(coat: ItemStack) -> String:
 	var name: String = item(Element.plain(coat.id))
 	if Gear.steady_piece(coat):
@@ -2310,8 +2316,13 @@ static func gear_low(id: StringName) -> String:
 	return josa(item(Element.plain(id)), "이", "가") + " 곧 부서집니다"
 
 
-static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true) -> String:
-	return josa(item(Element.plain(id)), "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + _mend_it(anvil)
+## `spare`: what he has to go on with (Gear.spare; empty: nothing), said in place of the anvil: in his bag, or in slot `slot` of the hotbar (from 0).
+## Where it is comes last: with its name last they could not tell whether it was in his hand already.
+static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true, spare: StringName = &"", slot: int = -1) -> String:
+	var then: String = _mend_it(anvil)
+	if not spare.is_empty():
+		then = " · %s %s" % [josa(item(Element.plain(spare)), "은", "는"), "가방에" if slot < 0 else "%d번 칸에" % (slot + 1)]
+	return josa(item(Element.plain(id)), "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + then
 
 
 ## Several at once: how many `broke`, how many are `low`, whether an element went with them.

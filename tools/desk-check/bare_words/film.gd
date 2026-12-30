@@ -49,6 +49,7 @@ func _go() -> void:
 		for what: String in says:
 			_main.process_mode = Node.PROCESS_MODE_DISABLED
 			says[what].call()
+			_main._show_prompt()  # stopped, it does not take down what F did a moment ago
 			h.canvas.queue_redraw()
 			for i: int in 3:
 				await process_frame
