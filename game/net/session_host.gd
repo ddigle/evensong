@@ -1400,7 +1400,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, "rate")
 		return
 	var r: Crafting.Recipe = Crafting.recipe_at(frame.recipe)
-	if r == null or r.tomb:  # a vow on the tomb is for one alone so far: no panel in a session shows its row
+	if r == null or r.tomb or r.day:  # a vow on the tomb, and the day's, are for one alone so far: no panel in a session shows their rows
 		_refuse_op(m, frame, Crafting.WHY_BAD_RECIPE)
 		return
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, r.station)

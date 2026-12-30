@@ -1,0 +1,493 @@
+extends "res://tests/base_test.gd"
+## docs/design/gear-late.md "오늘의 차림" (DayVow): which is the day's and for whom, its row at the relic bench, the two fights followed from their beginning to
+## their end (Main._watch_day_vow), what it gives and when, and the character's file.
+
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+const TICK: float = 1.0 / 60.0
+const IRON_AMBUSH: StringName = &"ambush_in_iron"
+const DRY_AMBUSH: StringName = &"ambush_dry"
+const IRON_PACK: StringName = &"pack_in_iron"
+const DRY_PACK: StringName = &"pack_dry"
+
+var _dir: String = ""
+
+
+func run() -> Array[String]:
+	_dir = OS.get_temp_dir().path_join("evensong_test_day_vow_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(_dir)
+	_check_table()
+	_check_pick()
+	_check_suits()
+	_check_file()
+	await _check_bench()
+	await _check_ambush()
+	await _check_pack()
+	SaveWorldTest._remove_dir(_dir)
+	return failures
+
+
+func _classes() -> Array[String]:
+	var out: Array[String] = [Thief.ID]
+	out.append_array(Config.CLASS_WEAPONS.keys())
+	return out
+
+
+func _check_table() -> void:
+	var ids: Array = Config.DAY_VOWS.keys()
+	var all: Array[Crafting.Recipe] = Crafting.recipes()
+	check_eq(all.slice(-ids.size()).map(func(r: Crafting.Recipe) -> StringName: return r.id), ids, "their rows come after every other, whose index a CRAFT sends")
+	var inv: Inventory = Inventory.new()
+	for id: StringName in ids:
+		var r: Crafting.Recipe = Crafting.recipe(id)
+		check(r.day and r.vow == id and r.station == Crafting.RELIC and r.inputs.is_empty() and not ItemDB.has(r.output) and r.sets_fight(), "%s: a row that takes nothing and makes nothing" % id)
+		check(Element.CRYSTALS.has(r.icon()) and r.icon() == Vow.gives(id) and ItemIcons.texture_for(r.icon()) != null, "%s: shown by what it gives" % id)
+		check(not Crafting.pinnable(r, "paladin") and not Crafting.makes_many(r) and Crafting.refusal(r, "paladin", inv).is_empty() and Crafting.stores(r, [WorldData.Chest.new(1)]).is_empty(), "%s: not pinned, not several, never short of anything" % id)
+		check([Config.DAY_AMBUSH, Config.DAY_PACK].has(Vow.boss_of(id)) and Vow.of_day(id) and not Config.VOWS.has(id), "%s: a fight of the second dungeon's" % id)
+		check((Vow.number(id, "iron", "paladin") > 0) != (Vow.number(id, "dry", "paladin") > 0), "%s: one thing asked" % id)
+		var next: StringName = ids[(ids.find(id) + 1) % ids.size()]
+		check(Vow.boss_of(next) != Vow.boss_of(id), "%s: the next day's is another fight" % id)
+		for class_id: String in _classes():
+			ItemDB.set_trial(class_id == Thief.ID)
+			var card: InfoCard.Content = InfoCard.of_recipe(r, class_id, inv, null)
+			check(card.says(NamesKo.recipe_does(r, class_id)) and InfoCard.height_of(card, InfoCard.rows_of(card).size()) + 2 * UiText.LINE <= InfoCard.BESIDE_MAX_H, "%s for the %s: its card has room for what he holds and has done" % [id, class_id])
+		ItemDB.set_trial(false)
+	check(Crafting.shown_recipes(Crafting.RELIC, inv).all(func(r: Crafting.Recipe) -> bool: return not r.day), "none is shown but by the panel's own word")
+	check(Vow.number(&"of_later", "iron", "paladin") == 0 and Vow.boss_of(&"of_later").is_empty() and Vow.gives(&"few_wounds").is_empty(), "nothing of one that is none")
+
+
+func _check_pick() -> void:
+	var ids: Array = Config.DAY_VOWS.keys()
+	var any: Callable = func(_id: StringName) -> bool: return true
+	for s: int in [1, 77, 12345]:
+		var seen: Array[StringName] = []
+		for day: int in range(1, 2 * ids.size() + 1):
+			seen.append(DayVow.pick(s, day, any))
+			check_eq(DayVow.pick(s, day, any), seen[-1], "seed %d day %d: the same all day" % [s, day])
+		for i: int in seen.size() - 1:
+			check(seen[i] != seen[i + 1], "seed %d: not the same two days running" % s)
+		check(ids.all(func(id: StringName) -> bool: return seen.count(id) == 2), "seed %d: each has its turn" % s)
+		var other: StringName = DayVow.pick(s, 3, func(id: StringName) -> bool: return id != seen[2])
+		check(other != seen[2] and not other.is_empty(), "seed %d: one he cannot keep: another" % s)
+		check(DayVow.pick(s, 3, func(_id: StringName) -> bool: return false).is_empty(), "seed %d: none he can keep: none" % s)
+
+
+static func _gear(id: StringName, durability: int = -1) -> ItemStack:
+	var s: ItemStack = ItemStack.new(id, 1, 0)
+	if durability >= 0:
+		s.durability = durability
+	return s
+
+
+func _check_suits() -> void:
+	for class_id: String in _classes():
+		ItemDB.set_trial(class_id == Thief.ID)
+		var iron: ItemStack = _gear(StringName(String(Combat.class_weapon(class_id)) + "_t1"))
+		var silver: ItemStack = _gear(StringName(String(Vow.silver(class_id)) + "_fire"))
+		var coat: ItemStack = _gear(&"armor_t1_earth")
+		for row: Array in [[[], false, false], [[iron, coat], false, false], [[silver], true, false], [[silver, iron], true, false], [[silver, coat], true, false],
+				[[silver, iron, coat], true, true], [[silver, iron, _gear(&"armor_t1", 0)], true, false], [[silver, iron, _gear(&"armor_t2"), _gear(&"hat_t1")], true, false]]:
+			var some: Array = row[0]
+			var has: Array[ItemStack] = []
+			has.assign(some)
+			check_eq([DayVow.suits(DRY_AMBUSH, class_id, has), DayVow.suits(IRON_PACK, class_id, has)], [row[1], row[2]], "%s with %s" % [class_id, has.map(func(s: ItemStack) -> StringName: return s.id)])
+		ItemDB.set_trial(false)
+	# Wherever it lies within reach: in the bag, on him, in a chest by the bench, in the chest of the set he put away, there still.
+	var inv: Inventory = Inventory.new()
+	inv.slots[3] = _gear(&"sword_t2")
+	inv.slots[4] = ItemStack.new(&"stone_a", 5, 0)
+	inv.put_on(Gear.PART_HAT, _gear(&"hat_t2"))
+	var by_it: WorldData.Chest = WorldData.Chest.new(Config.CHEST_SLOTS)
+	by_it.slots[0] = _gear(&"sword_t1")
+	var far: WorldData.Chest = WorldData.Chest.new(Config.CHEST_SLOTS)
+	far.slots[5] = _gear(&"armor_t1")
+	far.slots[6] = _gear(&"armor_rare")
+	var away: Suit = Suit.new()
+	away.remember("w", 0, Vector2i.ZERO, Gear.PART_TOP + 1, &"armor_t1", 5)
+	var names: Callable = func(has: Array[ItemStack]) -> Array: return has.map(func(s: ItemStack) -> StringName: return s.id)
+	check_eq(names.call(DayVow.owned(inv, [by_it], away, far)), [&"sword_t2", &"hat_t2", &"sword_t1", &"armor_t1"], "all he can put on, and no more of that chest than his")
+	check_eq(DayVow.owned(inv, [by_it, far], away, far).size(), 5, "a chest by the bench: all of it, once")
+	far.slots[5] = null
+	check_eq(names.call(DayVow.owned(inv, [], away, far)), [&"sword_t2", &"hat_t2"], "gone from there: not his to put on")
+
+
+func _check_file() -> void:
+	var c: CharacterSave.Sheet = CharacterSave.Sheet.new()
+	c.name = "Vower"
+	c.class_id = "paladin"
+	for i: int in 4:
+		check(not c.vow.keep_day("home", i + 1), "day %d: no name yet" % (i + 1))
+	check_eq([c.vow.days, c.vow.next_name(), c.vow.shown()], [4, 5, &""], "four of five")
+	check(c.vow.keep_day("home", 9) and c.vow.shown() == Config.DAY_NAMES[5] and c.vow.next_name() == 12, "the fifth, days between them or not: a name")
+	check(c.vow.done_on("home", 9) and not c.vow.done_on("home", 10) and not c.vow.done_on("away", 9), "done that day, in that world")
+	c.vow.take(DRY_PACK, "home")
+	var back: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(c))
+	if not check(back.ok() and back.fitted.is_empty(), "it opens: %s %s" % [back.error, back.fitted]):
+		return
+	for v: Vow in [back.character.vow, c.vow.copy()] as Array[Vow]:
+		check_eq([v.names, v.taken, v.days, v.day_world, v.day_done], [c.vow.names, DRY_PACK, 5, "home", 9], "as it was")
+	check(CharacterSave.without_world(CharacterSave.encode(c), "other").is_empty(), "another world deleted: the file is as it was")
+	var less: CharacterSave.Result = CharacterSave.read(CharacterSave.without_world(CharacterSave.encode(c), "home"))
+	check(less.ok() and less.character.vow.days == 5 and less.character.vow.day_world.is_empty() and less.character.vow.taken.is_empty(), "its world deleted: a new one of its name has its own day, the days done stay")
+	c.vow.drop()
+	less = CharacterSave.read(CharacterSave.without_world(CharacterSave.encode(c), "home"))
+	check(less.ok() and less.character.vow.day_world.is_empty() and less.character.vow.names.size() == 1, "with none held too")
+	var root: Dictionary = JSON.parse_string(CharacterSave.encode(c).get_string_from_ascii())
+	for row: Array in [[{"days": -1}, 0], [{"days": "five"}, 0], [{"days": 3, "today": 4}, 3], [{"days": 3, "today": {"world": "home"}}, 3], [{"days": 3, "today": {"day": 4}}, 3], [{"days": 2, "today": {"world": "../x", "day": 4}}, 2]]:
+		root["deeds"] = row[0]
+		var got: CharacterSave.Result = CharacterSave.read(JSON.stringify(root).to_ascii_buffer())
+		if check(got.ok(), "deeds %s: opened (%s)" % [row[0], got.error]):
+			check_eq([got.character.vow.days, got.character.vow.day_world, got.fitted.is_empty()], [row[1], "", false], "deeds %s: what reads of it, and a note" % [row[0]])
+
+
+func _open(name: String) -> Main:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=" + name, "--character=Dresser", "--class=paladin", "--test-no-spawns", "--seed=7"]))  # a world with a pack (DungeonSet.WIDE)
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(1)
+	main.player.local_input = false
+	main.ensure_combat(Config.MAP_DUNGEON2)
+	main.vow = Vow.new()
+	main.hud.vow = main.vow
+	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
+	main.player.inventory.clear()
+	for part: int in Gear.PARTS.size():
+		main.player.inventory.put_on(part, null)
+	return main
+
+
+func _quit(main: Main) -> void:
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+func _said(main: Main, text: String) -> bool:
+	return Array(main.hud._note_texts).any(func(t: String) -> bool: return t.contains(text))
+
+
+func _day_rows(main: Main) -> Array[Crafting.Recipe]:
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.RELIC
+	main.open_crafting(at)
+	return main.hud.crafting.recipes.filter(func(r: Crafting.Recipe) -> bool: return r.day)
+
+
+## Turns the days till the row is that of `id`, and takes it.
+func _take(main: Main, id: StringName) -> bool:
+	if main.current_map != Config.MAP_SURFACE:
+		main.travel(Config.MAP_SURFACE)
+	for i: int in Config.DAY_VOWS.size():
+		var rows: Array[Crafting.Recipe] = _day_rows(main)
+		if rows.size() == 1 and rows[0].vow == id:
+			main.craft_row(main.hud.crafting.recipes.find(rows[0]))
+			main.close_crafting()
+			main.hud._note_texts.clear()
+			return check(main.vow.taken == id and not main.vow.begun, "setup: %s is taken" % id)
+		main.close_crafting()
+		main.world_progress().day += 1
+	return check(false, "setup: %s has its day" % id)
+
+
+func _check_bench() -> void:
+	var main: Main = await _open("Bench")
+	var inv: Inventory = main.player.inventory
+	var p: WorldProgress = main.world_progress()
+	p.altar_tier = 0
+	inv.add(&"sword_t2", 1)
+	check(_day_rows(main).is_empty(), "the second dungeon is shut: none")
+	p.altar_tier = Config.ENTRANCE2_TIER
+	inv.clear()
+	inv.add(&"sword_t1", 1)
+	inv.put_on(Gear.PART_TOP, _gear(&"armor_t1"))
+	check(_day_rows(main).is_empty(), "iron is his best: none")
+	inv.add(&"sword_t2", 1)
+	inv.add(ItemDB.MONEY, 80)
+	var seen: Array[StringName] = []
+	for i: int in Config.DAY_VOWS.size():
+		var rows: Array[Crafting.Recipe] = _day_rows(main)
+		if check(rows.size() == 1 and main.hud.crafting.recipes[-1] == rows[0], "day %d: one row, the last" % p.day):
+			seen.append(rows[0].vow)
+			check_eq(_day_rows(main)[0], rows[0], "day %d: looked at again it is the same" % p.day)
+		p.day += 1
+	seen.sort()
+	var ids: Array = Config.DAY_VOWS.keys()
+	ids.sort()
+	check_eq(seen, ids, "every one has its day")
+	inv.put_on(Gear.PART_TOP, null)
+	for i: int in Config.DAY_VOWS.size():
+		var rows: Array[Crafting.Recipe] = _day_rows(main)
+		check(rows.size() == 1 and Vow.number(rows[0].vow, "iron", "paladin") == 0, "no iron coat: none in iron")
+		p.day += 1
+
+	# Taken: nothing goes, it is said, and the row says it is held.
+	var row: Crafting.Recipe = _day_rows(main)[0]
+	var panel: CraftingPanel = main.hud.crafting
+	panel.selected = panel.recipes.find(row)
+	check(panel.card(main.player).says(NamesKo.day_count(main.vow)) and panel.card(main.player).says(NamesKo.hint("day")), "its card: how many days, and what a click does")
+	main.player.vitals.buff_ticks = 120
+	check(panel.card(main.player).says(NamesKo.VOW_HOLDS.format({"held": NamesKo.held([&"buff", 120])})), "and what breaks it now")
+	check(InfoCard.height_of(panel.card(main.player), InfoCard.rows_of(panel.card(main.player)).size()) <= InfoCard.BESIDE_MAX_H, "with all of it, it is no taller than a card may be")
+	main.player.vitals.buff_ticks = 0
+	var bag: Array = inv.slots.map(func(s: ItemStack) -> String: return "" if s == null else "%s %d" % [s.id, s.count])
+	main.craft_row(panel.selected)
+	check_eq([main.vow.taken, main.vow.world, main.vow.begun], [row.vow, main.world_name, false], "taken")
+	check_eq(inv.slots.map(func(s: ItemStack) -> String: return "" if s == null else "%s %d" % [s.id, s.count]), bag, "nothing goes in and nothing comes out")
+	check(_said(main, NamesKo.day_now(row.vow, "paladin", [])) and _said(main, "다시 걸 수 있습니다"), "said: %s" % str(main.hud._note_texts))
+	check(panel.recipes.has(row) and panel.card(main.player).says(NamesKo.refusal(Crafting.WHY_DAY_HELD, "recipe")), "its row stays and says so")
+	main.craft_row(panel.recipes.find(row))
+	check(main.vow.taken == row.vow and main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_DAY_HELD, "recipe"), "pressed again: refused")
+	# A boss's goes over it, and it never over a boss's, another world's too.
+	p.defeat_boss()
+	check(_day_rows(main).size() == 1 and panel.vows.has(&"few_wounds"), "held, a boss's may be taken")
+	check_eq(main._plain_wanted(), Vow.number(main.vow.taken, "iron", "paladin") > 0, "the chest's word on the plain set goes by the one he holds")
+	main.vow.taken = IRON_PACK
+	check(main._plain_wanted(), "one in iron: it is wanted")
+	main.vow.taken = row.vow
+	main.arenas.erase(Config.MAP_DUNGEON)
+	main.ensure_combat(Config.MAP_DUNGEON)
+	main.arenas[Config.MAP_DUNGEON].boss.sim.state = BossSim.State.DEAD
+	_day_rows(main)
+	main.craft_row(panel.recipes.find(Crafting.recipe(&"few_wounds")))
+	check(main.vow.taken == &"few_wounds" and _said(main, NamesKo.DAY_LET_GO), "taken, and the day's let go of: %s" % str(main.hud._note_texts))
+	check(_day_rows(main).is_empty(), "a boss's is held: the day's has no row")
+	main.vow.world = "elsewhere"
+	check(_day_rows(main).is_empty(), "nor when that was paid for in another world")
+	main.vow.drop()
+	check_eq(_day_rows(main).size(), 1, "it is over: the day's again")
+	inv.clear()
+	inv.add(&"sword_t2", 1)
+	check(_day_rows(main).size() == 1 and panel.recipes.size() > 1 and not panel.selected_recipe().day, "no money for a call: the window does not open on the one row that costs nothing")
+	# Done today, here.
+	main.vow.keep_day(main.world_name, p.day)
+	check(_day_rows(main).is_empty(), "done: no more today")
+	p.day += 1
+	check_eq(_day_rows(main).size(), 1, "tomorrow there is another")
+	# Every ambush room rests: its days have a pack.
+	for place: Ambush.Place in main.arenas[Config.MAP_DUNGEON2].ambush.places:
+		place.rest = 60
+	for i: int in Config.DAY_VOWS.size():
+		check(_day_rows(main).all(func(r: Crafting.Recipe) -> bool: return Vow.boss_of(r.vow) == Config.DAY_PACK), "no ambush to be had: none asked for")
+		p.day += 1
+	# Held, the rooms at rest: it is still its row that is shown.
+	main.vow.drop()
+	for place: Ambush.Place in main.arenas[Config.MAP_DUNGEON2].ambush.places:
+		place.rest = 0
+	if _take(main, DRY_AMBUSH):
+		for place: Ambush.Place in main.arenas[Config.MAP_DUNGEON2].ambush.places:
+			place.rest = 60
+		check_eq(_day_rows(main).map(func(r: Crafting.Recipe) -> StringName: return r.vow), [DRY_AMBUSH], "the one he holds stays the day's")
+	_quit(main)
+
+
+## He steps on the middle of an ambush room that may be sprung.
+func _spring(main: Main) -> Ambush:
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	if main.current_map != Config.MAP_DUNGEON2:
+		main.travel(Config.MAP_DUNGEON2)
+	a.elite_rest = 0
+	a.spawning = true
+	for place: Ambush.Place in a.ambush.places:
+		place.rest = 0
+	main.player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
+	main.camera.follow()
+	for i: int in 4:
+		main._physics_process(TICK)
+	return a.ambush
+
+
+## All of it comes, one after the other, and falls as it comes.
+func _beat(main: Main) -> void:
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	for i: int in 40:
+		a.ambush.next_in = mini(a.ambush.next_in, 1)
+		for h: HereticSim in a.heretics.duplicate():
+			a.hit_heretic(h, 9999)
+		main._physics_process(TICK)
+		if not a.ambush.on:
+			main._physics_process(TICK)  # his vow is looked at before the arena's step
+			return
+	check(false, "setup: the ambush is over")
+
+
+func _check_ambush() -> void:
+	var main: Main = await _open("Ambush")
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	inv.add(&"sword_t2", 1)
+	inv.add(&"sword_t1", 1)
+	inv.put_on(Gear.PART_TOP, _gear(&"armor_t1"))
+	if not _take(main, IRON_AMBUSH):
+		_quit(main)
+		return
+	# On the way: told once as he comes down, a line only near a room that can be sprung, and what breaks it now in it.
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	var room: Rect2i = a.ambush.places[0].floor
+	main.travel(Config.MAP_DUNGEON2)
+	main._watch_day_vow()
+	var silver: Array = [&"sword_t2", 0]
+	check(_said(main, NamesKo.day_now(IRON_AMBUSH, "paladin", silver)) and NamesKo.day_now(IRON_AMBUSH, "paladin", silver).contains(NamesKo.item(&"sword_t2")), "told as he comes down, with the silver he has: %s" % str(main.hud._note_texts))
+	check(main.hud.tomb_line.is_empty(), "and no line by the stairs")
+	main.hud._note_texts.clear()
+	p.teleport(Arena.spawn_feet(room.position))
+	main._watch_day_vow()
+	check(main.hud.tomb_line == NamesKo.day_now(IRON_AMBUSH, "paladin", silver) and main.hud._note_texts.is_empty(), "at the room: its line, and not told twice")
+	inv.slots[inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"sword_t2")] = null
+	main._watch_day_vow()
+	check(main.hud.tomb_line == NamesKo.day_now(IRON_AMBUSH, "paladin", []) and main.hud.tomb_line.contains(NamesKo.DAY_IRON), "put away: what it asks (%s)" % main.hud.tomb_line)
+	check(UiText.width(main.hud.tomb_line) < 280, "it fits between the corners")
+	for place: Ambush.Place in a.ambush.places:
+		place.rest = 60
+	main.hud.tomb_line = ""
+	main._watch_day_vow()
+	check(main.hud.tomb_line.is_empty() and not main.vow.begun, "a room at rest: none")
+
+	# Won: what it gives, once.
+	var fire: int = inv.count_of(&"crystal_fire")
+	_spring(main)
+	check(a.ambush.on and main.vow.begun and main._day_on and not main.hud.tomb_line.is_empty(), "sprung: it has begun")
+	_beat(main)
+	check_eq([main.vow.taken, main.vow.days, main.vow.day_world, main.vow.day_done], [&"", 1, main.world_name, main.world_progress().day], "won: done today")
+	check(inv.count_of(&"crystal_fire") == fire + 1 and _said(main, NamesKo.day_kept(IRON_AMBUSH, false)), "its crystal (%s)" % str(main.hud._note_texts))
+	main._join_save(false)
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(SaveStore.new(_dir).character_path("Dresser"))
+	var file: CharacterSave.Result = CharacterSave.read(bytes)
+	check(file.ok() and file.character.vow.days == 1 and bytes.get_string_from_ascii().count("crystal_fire") > 0, "in the file at once, with its crystal: closing the game gives no second one (%s)" % file.error)
+	check(main.hud.tomb_line.is_empty() and main.vow.names.is_empty(), "no line any more, no name yet")
+	_spring(main)
+	_beat(main)
+	check(inv.count_of(&"crystal_fire") == fire + 1 and main.vow.days == 1, "another ambush gives nothing more")
+
+	# What breaks it, and that it may be taken again on the same day.
+	inv.add(&"sword_t2", 1)
+	var worn: int = inv.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"sword_t2")
+	var kept: ItemStack = inv.slots[worn]
+	for how: String in ["held", "drank", "fell", "gone", "closed"]:
+		inv.slots[worn] = kept
+		main.world_progress().day += 1
+		if not _take(main, DRY_AMBUSH if how == "drank" else IRON_AMBUSH):
+			break
+		var day: int = main.world_progress().day
+		inv.slots[worn] = null
+		p.bottles_used += 1  # on his way: none of the fight's
+		main._watch_day_vow()
+		_spring(main)
+		check(main.vow.begun and main._day_on, "%s: setup, begun" % how)
+		main.hud._note_texts.clear()
+		match how:
+			"held":
+				inv.slots[worn] = kept
+			"drank":
+				p.bottles_used += 1
+			"fell":
+				p.vitals.life = Vitals.Life.DOWN
+			"gone":
+				main.travel(Config.MAP_SURFACE)
+			"closed":
+				main._day_on = false  # opened again from the file: only "begun" is in it
+		main._watch_day_vow()
+		p.vitals.life = Vitals.Life.ALIVE
+		var why: String = NamesKo.VOW_WHY["gone" if how == "closed" else how].format({"held": NamesKo.held([&"sword_t2", 0])})
+		check(main.vow.taken.is_empty() and main.vow.days == 1 and _said(main, NamesKo.DAY_BROKEN.format({"why": why})), "%s: broken, and why: %s" % [how, str(main.hud._note_texts)])
+		inv.slots[worn] = kept
+		a.heretics.clear()
+		a.ambush.emptied()
+		for place: Ambush.Place in a.ambush.places:
+			place.rest = 0
+		check(_take(main, DRY_AMBUSH if how == "drank" else IRON_AMBUSH) and main.world_progress().day == day, "%s: taken again the same day" % how)
+		main.vow.drop()
+
+	# The last ones could not get in: neither won nor broken. A bag with no room; the fifth, its name.
+	inv.slots[worn] = kept
+	main.world_progress().day += 1
+	main.vow.days = 4
+	if _take(main, IRON_AMBUSH):
+		inv.slots[worn] = null
+		_spring(main)
+		a.ambush.waiting.clear()
+		a.ambush.shut_out = Config.AMBUSH_SHUT_OUT
+		for i: int in 2:
+			main._physics_process(TICK)
+		check(main.vow.taken == IRON_AMBUSH and not main.vow.begun and main.vow.days == 4 and _said(main, NamesKo.DAY_UNDECIDED), "kept out: it does not count, and holds (%s)" % str(main.hud._note_texts))
+		for i: int in inv.size():
+			if inv.slots[i] == null or inv.slots[i].id == &"crystal_fire":
+				inv.slots[i] = ItemStack.new(&"pickaxe_t1", 1, 0)
+		var lay: int = a.data.drops.size()
+		_spring(main)
+		_beat(main)
+		var fires: Array = a.data.drops.values().filter(func(d: WorldData.Drop) -> bool: return d.item == &"crystal_fire" and d.cell() == Aim.feet_cell(p.sim_position))
+		check(main.vow.days == 5 and fires.size() == 1 and a.data.drops.size() > lay and _said(main, NamesKo.day_kept(IRON_AMBUSH, true)), "no room: at his feet (%s)" % str(main.hud._note_texts))
+		check(main.vow.shown() == Config.DAY_NAMES[5] and _said(main, NamesKo.VOWS[Config.DAY_NAMES[5]]), "the fifth: a name")
+	_quit(main)
+
+
+## A pack of two stands in the second dungeon, far from him; nobody moves but by the test.
+func _pack(main: Main) -> Roamers:
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	if main.current_map != Config.MAP_DUNGEON2:
+		main.travel(Config.MAP_DUNGEON2)
+	var r: Roamers = a.roamers
+	a.heretics.clear()
+	r.lead = a.spawn_heretic(Arena.spawn_feet(r.stops[0].get_center()), HereticSim.HOUND, true)
+	r.others = [a.spawn_heretic(Arena.spawn_feet(r.stops[0].get_center() + Vector2i.RIGHT), HereticSim.HOUND, false)] as Array[HereticSim]
+	return r
+
+
+func _check_pack() -> void:
+	var main: Main = await _open("Pack")
+	var p: Player = main.player
+	p.inventory.add(&"sword_t2", 1)
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	if not check(a.roamers.stops.size() > 1, "setup: this world has a pack") or not _take(main, DRY_PACK):
+		_quit(main)
+		return
+	p.vitals.buff_ticks = 600
+	var r: Roamers = _pack(main)
+	p.teleport(DungeonGen.arrival_point(a.data))
+	main._watch_day_vow()
+	var hears: bool = DayVow.near(DRY_PACK, a, p.sim_position)
+	check(not main.vow.begun and main.hud.tomb_line.is_empty() != hears, "nobody has seen him: not begun")
+	r.lead.pos = p.sim_position + Vector2(200, 0)
+	main._watch_day_vow()
+	check(main.hud.tomb_line.contains("지금 어김"), "it is heard: the line, and the drink that still works (%s)" % main.hud.tomb_line)
+	p.vitals.buff_ticks = 0
+	r.others[0].has_target = true
+	main._watch_day_vow()
+	check(main.vow.begun and main._day_on, "one of them is after him: begun")
+	r.others[0].has_target = false
+	for i: int in 3:
+		main._watch_day_vow()
+	check(main._day_on and main.vow.taken == DRY_PACK and not main.hud.tomb_line.is_empty(), "they lost him: still the same fight")
+	p.vitals.buff_ticks = 60
+	main._watch_day_vow()
+	check_eq(main.vow.taken, DRY_PACK, "what works on him is not what he drank")
+	p.vitals.buff_ticks = 0
+	# Given up (walled in): no end of it. The next one's leader falls, the other alive.
+	r._over()
+	main.hud._note_texts.clear()
+	main._watch_day_vow()
+	check(main.vow.taken == DRY_PACK and not main.vow.begun and _said(main, NamesKo.DAY_UNDECIDED), "a pack no more: neither won nor broken")
+	r = _pack(main)
+	r.lead.has_target = true
+	main._watch_day_vow()
+	check(main.vow.begun, "another: begun again")
+	var ice: int = p.inventory.count_of(&"crystal_ice")
+	var packs: int = r.beaten
+	a.hit_heretic(r.lead, 9999)
+	r.step(a, [p] as Array[Player])
+	check(r.beaten == packs + 1 and r.lead == null, "the leader fell: one beaten")
+	main._watch_day_vow()
+	check(main.vow.taken.is_empty() and main.vow.days == 1 and p.inventory.count_of(&"crystal_ice") == ice + 1, "won")
+	# Struck down before any of them saw him: won all the same, and not in what it forbids.
+	for drinks: bool in [false, true]:
+		main.world_progress().day += 1
+		p.vitals.buff_ticks = 0
+		if not _take(main, DRY_PACK):
+			break
+		r = _pack(main)
+		main._watch_day_vow()
+		p.vitals.buff_ticks = 60 if drinks else 0
+		a.hit_heretic(r.lead, 9999)
+		r.step(a, [p] as Array[Player])
+		main._watch_day_vow()
+		check_eq([main.vow.taken, main.vow.days], [&"", 2], "at one blow, %s" % ("a drink working: broken" if drinks else "won"))
+	_quit(main)

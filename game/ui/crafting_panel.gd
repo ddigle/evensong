@@ -89,6 +89,8 @@ var many: bool = false
 var shared: bool = false
 ## The vows a boss may be called back with now (Vow; Main._vows_open: none already done): a row each, under the plain call's.
 var vows: Array[StringName] = []
+## Whose vows they are (the day's card says how many he has done).
+var deeds: Vow = Vow.new()
 var recipes: Array[Crafting.Recipe] = []
 var selected: int = 0
 ## M7a: the first row in view (rows scroll when more than rows_fit()).
@@ -140,7 +142,7 @@ func refresh() -> void:
 				now.append(r)
 				if not r.call.is_empty():
 					now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.call == r.call and vows.has(v.vow)))
-		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.tomb and vows.has(v.vow)))
+		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return (v.tomb or v.day) and vows.has(v.vow)))
 	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
 		# The element that was on the piece can be put on again now: its row goes to the end, not above the one just pressed.
 		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))
@@ -167,6 +169,8 @@ func first_pick() -> int:
 			return i
 	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion)
 		for i: int in recipes.size():
+			if recipes[i].day:
+				continue  # it costs nothing, so it always could: it waits to be looked for
 			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
 					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests)):
 				return i
@@ -247,6 +251,10 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 	if r.is_repair() and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty():
 		c.leave_out([NamesKo.recipe_does(r)])  # the durability's numbers say it
 		c.line(NamesKo.hammer_then(), UiText.DIM)
+	if r.day and deeds.next_name() > 0:
+		c.line(NamesKo.day_count(deeds), UiText.DIM)
+		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
+			c.blocks.pop_back()
 	if not r.vow.is_empty() and shared:
 		var does: String = NamesKo.recipe_does(r, class_id)
 		var says: String = does
@@ -437,7 +445,7 @@ func _draw() -> void:
 		if not in_view(i):
 			continue
 		var r: Crafting.Recipe = recipes[i]
-		var made: StringName = r.output
+		var made: StringName = r.icon()
 		if r.is_repair():
 			# M7a: the worn item (its bar as it is) and the material -> the item at full durability.
 			var worn: ItemStack = Gear.most_worn(inventory, r.repair)

@@ -493,7 +493,8 @@ func show_next_step(words: String, key: String = "", hint: String = "") -> void:
 		_redraw_soon()
 
 
-## How the vow on the tomb's root stands (Main._watch_tomb_vow; NamesKo.vow_now; "" = none, or he is not in its room). No boss's bar is there to stand
+## How the vow on the tomb's root stands (Main._watch_tomb_vow; NamesKo.vow_now; "" = none, or he is not in its room), or the day's at its fight
+## (Main._watch_day_vow). No boss's bar is there to stand
 ## under (vow_line): it has the next step's place, which waits meanwhile.
 var tomb_line: String = ""
 
