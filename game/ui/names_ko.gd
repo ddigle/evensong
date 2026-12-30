@@ -1611,7 +1611,7 @@ const THIEF_ITEM_INFO: Dictionary[StringName, Array] = {
 	&"dagger_t1": ["피해가 {base}의 {t1}%입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 	&"dagger_t2": ["피해가 {base}의 두 배입니다.", "시프의 무기 스킬에 쓰입니다. 모루에서 고칩니다."],
 }
-const THIEF_SPENDS: String = "연계를 모두 씁니다 (%d 이상)"
+const THIEF_SPENDS: String = "연계 %d부터 쓸 수 있고 모두 씁니다"
 const THIEF_RUN_NAME: String = "연계"
 const THIEF_RUN: String = "연계 · 맞히면 +{blade}(대시 뒤 +{dash}). {most}이면 피해 +{pct}%, 맞으면 0"
 const THIEF_RUN_BROKEN: String = "연계 끊김"
@@ -2242,9 +2242,9 @@ const THIRD_HITS: Dictionary[StringName, String] = {
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},
 ## {heal_hp}, ... as they are, a *_ticks one as a span ({stun_ticks} = "1초"), a *_px one in tiles ({radius_px} = "4칸").
 const SKILL_INFO: Dictionary[StringName, String] = {
-	&"taunt": "둘레 {pull_radius_px}의 적을 {taunt_ticks} 동안 나에게 끌어옵니다.",
+	&"taunt": "둘레 {pull_radius_px}의 적이 {taunt_ticks} 동안 나만 노리고 다가옵니다.",
 	&"piercing_arrow": "적을 꿰뚫는 화살을 쏩니다. 맞는 적마다 피해 {damage}.",
-	&"heal": "마우스에 가장 가까운 동료나 나를 {heal_hp} 치유합니다.",
+	&"heal": "마우스로 가리킨 동료를 {heal_hp} 치유합니다. 가리킨 동료가 없으면 나를 치유합니다.",
 	&"ground_slam": "둘레의 적을 밀쳐 내고 피해 {damage}. 벽에 부딪히면 더 다칩니다.",
 	&"potion_throw": "손에 든 물약을 던집니다. 회복·기운 물약은 마우스 가까운 동료가 받습니다.",
 	&"crushing_blow": "앞을 내려쳐 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
@@ -2253,7 +2253,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"heavy_strike": "앞을 세게 내리찍어 피해 {damage}.",
 	&"sweep": "둘레를 넓게 베어 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다. 뛰어드는 개는 넘어집니다.",
 	&"guardian_oath": "나와 둘레 {radius_px}의 동료가 {ward_ticks} 동안 받는 피해가 {ward_pct}% 줄어듭니다.",
-	&"arrow_rain": "마우스 자리에 화살비를 내려 피해 {damage}~{damage_most}. 쓴 집중이 많을수록 셉니다.",
+	&"arrow_rain": "마우스 자리에 화살비를 내려 피해 {damage}~{damage_most}. 쓴 집중이 많을수록 피해가 큽니다.",
 	&"blessing": "{duration_ticks} 동안 나를 따르는 빛이 나와 둘레 {radius_px}의 동료를 {interval_beat}마다 {heal_hp} 치유합니다.",
 	&"rockfall": "마우스 자리에 바위가 떨어져 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
 	&"healing_mist": "마우스 자리에 {duration_ticks} 동안 안개를 남겨 나와 동료를 {interval_beat}마다 {heal_hp} 치유합니다.",
@@ -2261,40 +2261,40 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 ## Whom it answers best (● gameplay-design §8, one kind for every class: Config.TAUNT_PULLS_KEEPERS and the ones below it), the line under what it does.
 ## The holy burst and the sweep say it in their own.
 const SKILL_ANSWERS: Dictionary[StringName, String] = {
-	&"taunt": "쏘거나 던지는 적도 물러서지 않고 다가옵니다.",
-	&"piercing_arrow": "사제의 보호막은 한 번에 깨지고 피해도 다 들어갑니다.",
-	&"potion_throw": "독에 걸린 적에게는 사제의 기도가 듣지 않습니다.",
-	&"rockfall": "돌진하는 이단은 {wall_stun} 기절합니다.",
+	&"taunt": "쏘거나 던지는 적도 물러서지 않습니다.",
+	&"piercing_arrow": "적이 두른 보호막은 한 번에 깨지고 피해도 다 들어갑니다.",
+	&"potion_throw": "중독된 적은 사제의 치유와 보호막을 받지 못합니다.",
+	&"rockfall": "채찍 든 적이 돌진할 때 맞으면 {wall_stun} 기절합니다.",
 }
 ## The same for the choice skills.
 const CHOICE_INFO: Dictionary[StringName, String] = {
-	&"judgement": "마우스 자리에 빛의 검이 떨어져 피해 {damage}, 적을 밀치고 {taunt_ticks} 동안 나에게 끌어옵니다. 벽에 부딪히면 더 다칩니다.",
-	&"upheaval": "앞으로 {reach_px}까지 바위가 솟아 밀치고 피해 {damage}. 벽에 부딪히면 더 다칩니다. 뿌리를 뽑고, {cover_ticks} 동안 화살과 침을 막습니다.",
+	&"judgement": "마우스 자리에 빛의 검이 떨어져 적을 밀치고 피해 {damage}. 벽에 부딪히면 더 다칩니다. 적은 {taunt_ticks} 동안 나만 노립니다.",
+	&"upheaval": "앞 {reach_px}에 바위가 솟아 적을 밀치고 피해 {damage}. 벽에 부딪히면 더 다칩니다. 뿌리 아가리를 뽑고 화살·침을 {cover_ticks} 막습니다.",
 	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다. 벽에 부딪히면 더 다칩니다.",
 	&"night_forest": "마우스 자리에 숲이 돋아 피해 {damage}, 뿌리가 감긴 적은 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
-	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}으로 드는 화살·침·불덩이를 막고, 끝나면 밀쳐 피해 {damage}. 벽에 부딪히면 더 다칩니다.",
-	&"star_rain": "{marks_ticks} 안에 내가 맞힌 적 {most}까지, {range_px} 안의 벽에 가리지 않은 적마다 별이 하나씩 떨어져 피해 {damage}.",
-	&"evening_bell": "둘레 {radius_px}의 적에게 종이 {tolls}번 울려 밀치고 피해 {damage}씩. 벽에 부딪히면 더 다칩니다. 안의 불과 오염 웅덩이가 꺼집니다.",
-	&"rose_window": "마우스 자리의 빛이 {delay_ticks} 동안 나와 동료를 {heal_every}마다 {heal_hp} 치유하고, 끝나면 쓰러진 하나를 일으키고 피해 {damage}.",
-	&"bright_vein": "둘레 {radius_px}의 적에게 피해 {damage}, 하나에 지구력 {endurance}({endurance_max}까지) 찹니다.",
-	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 사제의 기도가 끊깁니다.",
+	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}에 오는 화살·침·불덩이를 막고, 끝나면 적을 밀치고 피해 {damage}. 벽이나 나무에 부딪히면 더 다칩니다.",
+	&"star_rain": "지난 {marks_ticks} 동안 맞힌 적마다 별이 하나씩(모두 {most}개까지) 떨어져 피해 {damage}. {range_px} 안에서 벽에 안 가린 적만 맞습니다.",
+	&"evening_bell": "둘레 {radius_px}에 종이 {tolls}번 울려 불과 오염 웅덩이를 끄고, 적을 밀치며 피해 {damage}씩. 벽에 부딪히면 더 다칩니다.",
+	&"rose_window": "{delay_ticks} 동안 빛 속의 나와 동료를 {heal_every}마다 {heal_hp} 치유합니다. 끝날 때 쓰러진 동료 하나를 일으키고 적에게 피해 {damage}.",
+	&"bright_vein": "둘레 {radius_px}의 적에게 피해 {damage}, 맞은 적 하나마다 지구력이 {endurance}씩(한 번에 {endurance_max}까지) 찹니다.",
+	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 적 사제의 기도도 끊습니다.",
 }
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
 ## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.
 const RESOURCE_HOW: Dictionary[String, String] = {
-	"paladin": "신념 · 받은 피해만큼, 도발하면 하나에 {pull}({most}까지) 찹니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
-	"cleric": "신앙 · 치유한 체력만큼, 성광 폭발로도 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per}, 곡괭이로 적을 치면 {blow} 찹니다",
+	"paladin": "신념 · 맞으면 받은 피해만큼 차고, 도발하면 적 하나마다 {pull}(한 번에 {most}까지) 찹니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
+	"cleric": "신앙 · 치유한 체력만큼 차고, 성광 폭발로 적을 맞혀도 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per}, 곡괭이로 적을 치면 {blow} 찹니다",
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
 ## A skill card's other lines: what the signature spends (the meter, the herbalist's herbs, the archer's all), the cooldown, the weapon slot,
 ## the choice slot where a game has none of its skills (a session).
 const SKILL_SPENDS: String = "%s %d만큼 씁니다"
 const SKILL_SPENDS_HERBS: String = "회복 약초 %d개를 씁니다"
-const SKILL_SPENDS_ALL: String = "집중을 모두 씁니다 (%d 이상)"
+const SKILL_SPENDS_ALL: String = "집중 %d부터 쓸 수 있고 모두 씁니다"
 const SKILL_COOLDOWN: String = "재사용 %s"
 ## After it, for a skill put down where the mouse is or on somebody there: how far off that may be.
 const SKILL_REACHES: String = " · %d칸까지"
-const SKILL_NEEDS_WEAPON: String = "%s 손에 들면 씁니다"
+const SKILL_NEEDS_WEAPON: String = "%s 들고 있어야 씁니다"
 const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 ## The panel that chooses it: a row with nothing in it yet, and where it is changed.
@@ -2363,14 +2363,14 @@ const ON_BOSS: String = "우두머리는 %s."
 const ON_BOSS_STUN: String = "%s만 기절합니다"
 const ON_BOSS_SLOW: String = "%s 동안 %d%%만 느려집니다"
 const ON_BOSS_PUSH: String = "밀리지 않습니다"
-const ON_BOSS_TAUNT: String = "나를 치며 동료까지 노리지 못합니다"  # BossFight._aside
+const ON_BOSS_TAUNT: String = "우두머리도 나만 노립니다."  # BossFight._aside
 
 
 static func skill_on_boss(id: StringName) -> String:
 	if not SKILL_INFO.has(id):
 		return ""
 	if id == Skills.TAUNT:
-		return ON_BOSS % ON_BOSS_TAUNT
+		return ON_BOSS_TAUNT
 	var said: String = SKILL_INFO[id]
 	var stun_share: float = Config.BOSS["stun_pct"] / 100.0
 	var slow_share: float = Config.BOSS["slow_pct"] / 100.0
