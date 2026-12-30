@@ -12,9 +12,11 @@ extends SceneTree
 ## cares; 0.5 unless said, 1 is the ordinary hand of fight_bot.gd).
 ## What he cannot do: the leader, the second dungeon, silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
+## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd).
 const Day1 = preload("res://tools/day1_bot.gd")
 const Soak = preload("res://tools/soak.gd")
 const PlayerBot = preload("res://tools/player_bot.gd")
+const PurseLog = preload("res://tools/purse_log.gd")
 
 var who: String = "line"
 var days: int = 6
@@ -102,6 +104,7 @@ class Probe:
 		if watch.ticks >= n * DayClock.cycle():
 			day.finish("end")
 			watch.say("end", "")
+			watch.purse.close(watch.main)
 			tree.quit(0)
 
 
@@ -659,6 +662,7 @@ class Watch:
 	var had: Dictionary[String, bool] = {}
 	var act: String = ""
 	var room: int = 99
+	var purse: PurseLog = PurseLog.new()
 	var fast: bool = OS.get_cmdline_args().has("--fixed-fps")
 
 	func _ready() -> void:
@@ -691,6 +695,7 @@ class Watch:
 			say("start", "class=%s seed=%d clock=%d fast=%s" % [main.player.class_id(), main.world.data.world_seed, main.day_clock.ticks, fast])
 		_at = now
 		ticks += 1
+		purse.step(main)
 		_notes()
 		_talk()
 		var g: String = " / ".join(main.hud.next_step) if main.hud.next_step_shown() else ""
