@@ -462,6 +462,7 @@ func lay(ground: Ground3D, flat: Flat3D) -> void:
 	if not known:
 		laid = ShaderMaterial.new()
 		laid.shader = View3D.shader("res://view3d/town/laid.gdshader")
+		laid.render_priority = -1  # on the ground itself: under the feet's shade (FootShade3D) and all else one looks through
 		laid.set_shader_parameter(&"rim_lies", Village.layout_of(_data).land.water + Vector2.ONE * VillageLand.RIM_UP)
 	laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	laid.set_shader_parameter(&"signs", flat.signs.get_texture())

@@ -418,6 +418,7 @@ func lay(flat: Flat3D) -> void:
 	if not again:
 		_laid = ShaderMaterial.new()
 		_laid.shader = View3D.shader("res://view3d/town/laid.gdshader")
+		_laid.render_priority = -1  # as the village's (Town3D)
 		_laid.set_shader_parameter(&"nearer", NEARER)
 	_laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	_laid.set_shader_parameter(&"signs", flat.signs.get_texture())

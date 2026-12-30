@@ -714,7 +714,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 				View3D.live.debris.ash(at)
 			c.gone = ash
 			c.mesh.set_instance_shader_parameter(&"gone", ash)
-		if c.walks != null and c.mesh.visible:
+		if c.walks != null and c.mesh.visible and c.walks.is_visible_in_tree():  # a dead player's body is gone, his card is not
 			_shade(c, at, there * (1.0 - ash), delta)
 	if embers != null:
 		embers.end()
@@ -726,12 +726,16 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	var b: Sprite2D = c.walks
 	if c.node is BossView:  # its picture's own was a black disc here; the tint that says it is exposed stays
 		(c.node as BossView).shadow.visible = (c.node as BossView).exposed
-	var now: Array = [b.texture, b.region_rect, b.frame, b.flip_h, b.global_scale.x]
+	var now: Array = [b.texture, b.region_rect, b.frame, b.global_transform.x.x, b.global_position - c.node.global_position]
 	if now != c.step:
-		c.step = now
-		c.feet = FootShade3D.under(c.node, b)
-	var to: Vector4 = Vector4(c.feet.x, -maxf(c.feet.z, 0.0), c.feet.y, 1.0 if c.feet.y > 0.0 else 0.0)
-	if c.feet.z > FootShade3D.AIR_PX:
+		var feet: Vector3 = FootShade3D.under(c.node, b)
+		if feet != FootShade3D.UNKNOWN:
+			c.step = now
+			c.feet = feet
+		elif c.step.is_empty():
+			return
+	var to: Vector4 = Vector4(c.feet.x, -c.feet.z, c.feet.y, 1.0 if c.feet.y > 0.0 else 0.0)
+	if c.feet.z > FootShade3D.AIR_PX and not FootShade3D.fallen(c.node):
 		to = Vector4(c.feet.x, 0.0, c.feet.y * FootShade3D.AIR_WIDER, FootShade3D.AIR)
 	c.shade = to if c.shade.x == INF else c.shade.lerp(to, 1.0 - exp(-delta * FootShade3D.FOLLOW))
 	var on: Vector2 = at + Vector2(c.shade.x, c.shade.y)
