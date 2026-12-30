@@ -971,14 +971,26 @@ func _show_predicted(tick: bool) -> void:
 ## of the last state that told how far it had.
 var _swings: Dictionary[int, NetCombat.OwnBlow] = {}
 var _swings_told: int = 0
+## The walls his pickaxe came down on, by tile: when (this machine's ticks). PROVISIONAL: what falls there within DUG_TICKS fell to him.
+var _dug: Dictionary[Vector2i, int] = {}
+const DUG_TICKS: int = 60
 
 
 func _note_swing(me: Player, frame: NetProtocol.InputFrame) -> void:
 	if frame == null or me.action_anim < 0 or not me.action_skill.is_empty() or me.action_tick != Player.impact_tick_of(me.action_item, me.action_anim):
 		return
+	if me.action_anim == RigData.Anim.PICKAXE:
+		for c: Vector2i in Mining.struck(me.data, me.sim_position, me.class_id(), me.action_cell):
+			_dug[c] = s.tick
 	var a: Combat.Attack = Combat.attack_of(me, me.action_item)
 	if a != null and a.kind == Combat.Kind.MELEE:
 		_swings[frame.seq] = NetCombat.OwnBlow.by_hand(me.sim_position, Combat.aim_vector(me.action_aim), a)
+
+
+## Whether the wall at tile `c`, which takes a blow now, was struck by this player.
+func dug(c: Vector2i) -> bool:
+	var at: int = _dug.get(c, -DUG_TICKS - 1)
+	return s.tick - at <= DUG_TICKS
 
 
 ## The host had handled this player's frames up to `ack` at its tick `tick`: when it saw his swings come down (he acts: a frame a tick. Frames that came late run several in one:
@@ -1120,7 +1132,9 @@ func _combat_on(map: int, w: GameWorld) -> void:
 		combat = NetCombat.new()
 	combat.reset(map, w.data)
 	_swings.clear()
+	_dug.clear()
 	Feel.guess = combat.struck_from
+	Feel.digs = dug
 	_keep_calls()  # format-29
 	combat.local_slot = s.local.slot if s.local != null else -1
 	if combat_view != null and is_instance_valid(combat_view):
@@ -1145,6 +1159,7 @@ func drop_combat() -> void:
 		ash_hp = combat.ash_hp
 	combat = null
 	Feel.guess = Callable()
+	Feel.digs = Callable()
 
 
 ## IMPL: the tick the combat was last drawn at, and the most ticks one drawing counts after a long stall.

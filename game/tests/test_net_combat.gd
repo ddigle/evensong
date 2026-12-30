@@ -237,6 +237,7 @@ func run() -> Array[String]:
 	await _check_select_through_dropout()
 	await _check_two_fight_one()
 	await _check_hand_known()
+	await _check_dug()
 	await _check_arrow_kill()
 	await _check_revives()
 	await _check_death_bag()
@@ -980,6 +981,45 @@ func _check_hand_known() -> void:
 		check(other.size() >= 2 and other.count(-1) == other.size(), "delay %d/%d: none of the host's beside him is (%s)" % [delay, bunch, other])
 		if bunch == 1:
 			check_prediction("by hand / delay %d" % delay, c)
+		_free_rig(r)
+
+
+## The walls a guest's pickaxe strikes he knows for his as they take it, however long the way (SessionClient.dug); the ones the host strikes he does not.
+func _check_dug() -> void:
+	for delay: int in [0, 3, 8]:
+		var r: Rig = _rig("paladin")
+		r.delay = delay
+		await await_frames(1)
+		var f: Vector2 = spot(r)
+		var c: Client = _join(r, 101, "miner", f)
+		r.s.local.player.teleport(f + Vector2(48, 0))
+		var at: Vector2i = Aim.feet_cell(f)
+		var walls: Array[Vector2i] = [at + Vector2i(-1, 0), at + Vector2i(-1, 1), at + Vector2i(4, 0)]  # two his, one the host's
+		for w: Vector2i in walls:
+			r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, w, Walls.pack(Walls.KIND_ROCK, 0)), Config.MAP_SURFACE)
+		_tick(r, delay * 2 + 6)
+		var was: Dictionary[Vector2i, int] = {}
+		for w: Vector2i in walls:
+			was[w] = c.surface.data.get_value(WorldData.Layer.WALL, w)
+		check(was.values().count(Walls.pack(Walls.KIND_ROCK, 0)) == walls.size(), "delay %d: three rocks stand" % delay)
+		var told: Array[Array] = [[], [], []]
+		var bag: Inventory = r.s.local.player.inventory
+		bag.add(&"pickaxe", 1)
+		var pick: int = -1
+		for k: int in Config.HOTBAR_SLOTS:
+			pick = k if bag.stack_at(k) != null and bag.stack_at(k).id == &"pickaxe" else pick
+		bag.select(pick)
+		c.action = swing_at(Vector2(walls[0] * Config.TILE) + Vector2(8, 8))
+		r.action = swing_at(Vector2(walls[2] * Config.TILE) + Vector2(8, 8))
+		for t: int in 150:
+			_tick(r)
+			for i: int in walls.size():
+				var now: int = c.surface.data.get_value(WorldData.Layer.WALL, walls[i])
+				if now != was[walls[i]]:
+					was[walls[i]] = now
+					told[i].append(c.s.client.dug(walls[i]))
+		check(told[0].size() >= 1 and told[1].size() >= 1 and not told[0].has(false) and not told[1].has(false), "delay %d: what his swings struck is his (%s)" % [delay, told])
+		check(told[2].size() >= 1 and not told[2].has(true), "delay %d: what the host's struck is not (%s)" % [delay, told[2]])
 		_free_rig(r)
 
 

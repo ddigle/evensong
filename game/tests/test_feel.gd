@@ -268,6 +268,22 @@ func _check_held() -> void:
 		view.get_parent().remove_child(view)
 		view.free()
 		a.heretics.clear()
+	# A wall that takes a blow: his when he just swung beside it; a guest's machine asks whether his swing struck it. A tree's chip comes with the swing itself.
+	var ground: Node2D = add_node(Node2D.new()) as Node2D
+	var stone: Vector2i = Vector2i(p.sim_position / Config.TILE) + Vector2i(1, 0)
+	for row: Array in [[false, 1, stone, false, true], [false, 18, stone, false, false], [true, 18, stone, false, true], [true, 1, stone + Vector2i(0, 1), false, false], [true, 1, stone, true, true],
+			[true, 18, stone, true, false]]:
+		var at: Vector2i = row[2]
+		var wood: bool = row[3]
+		Feel.digs = Callable()
+		if row[0]:
+			Feel.digs = func(c: Vector2i) -> bool: return c == stone
+		p._land_age = row[1]
+		_feel._chip_frame = -1
+		_feel.played.erase(&"own_chip")
+		Feel.chip(ground, at, wood)
+		check_eq(_feel.played.has(&"own_chip"), row[4], "his own chip (a guest's machine %s, %d ticks after his swing, wood %s, his %s)" % [row[0], row[1], wood, at == stone])
+	Feel.digs = Callable()
 	_clear()
 	_owned_nodes.erase(cam)
 	cam.get_parent().remove_child(cam)
