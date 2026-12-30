@@ -258,9 +258,9 @@ func _check_bench() -> void:
 	check_eq([main.vow.taken, main.vow.world, main.vow.begun], [row.vow, main.world_name, false], "taken")
 	check_eq(inv.slots.map(func(s: ItemStack) -> String: return "" if s == null else "%s %d" % [s.id, s.count]), bag, "nothing goes in and nothing comes out")
 	check(_said(main, NamesKo.day_now(row.vow, "paladin", [])) and _said(main, "다시 걸 수 있습니다"), "said: %s" % str(main.hud._note_texts))
-	check(panel.recipes.has(row) and panel.card(main.player).says(NamesKo.refusal(Crafting.WHY_DAY_HELD, "recipe")), "its row stays and says so")
+	check(panel.recipes.has(row) and panel.card(main.player).says(NamesKo.refusal(Crafting.WHY_VOW_HELD, "recipe")), "its row stays and says so")
 	main.craft_row(panel.recipes.find(row))
-	check(main.vow.taken == row.vow and main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_DAY_HELD, "recipe"), "pressed again: refused")
+	check(main.vow.taken == row.vow and main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_VOW_HELD, "recipe"), "pressed again: refused")
 	# A boss's goes over it, and it never over a boss's, another world's too.
 	p.defeat_boss()
 	check(_day_rows(main).size() == 1 and panel.vows.has(&"few_wounds"), "held, a boss's may be taken")
@@ -284,11 +284,19 @@ func _check_bench() -> void:
 	check(_day_rows(main).is_empty(), "a boss's is held: the day's has no row")
 	main.vow.world = "elsewhere"
 	check(_day_rows(main).is_empty(), "nor when that was paid for in another world")
+	main.vow.take(&"unburied", main.world_name)
+	main.hud._note_texts.clear()
+	check_eq(_day_rows(main).size(), 1, "the tomb's was not paid for: the day's may be taken in its place")
+	var today: StringName = _day_rows(main)[0].vow
+	main.craft_row(panel.recipes.find(Crafting.recipe(today)))
+	check(main.vow.taken == today and _said(main, NamesKo.VOW_LET_GO_TOMB), "and he is told: %s" % str(main.hud._note_texts))
+	main._take_vow(Crafting.recipe(&"unburied"))
+	check(main.vow.taken == &"unburied" and _said(main, NamesKo.DAY_LET_GO), "and the other way about")
 	main.vow.drop()
 	check_eq(_day_rows(main).size(), 1, "it is over: the day's again")
 	inv.clear()
 	inv.add(&"sword_t2", 1)
-	check(_day_rows(main).size() == 1 and panel.recipes.size() > 1 and not panel.selected_recipe().day, "no money for a call: the window does not open on the one row that costs nothing")
+	check(_day_rows(main).size() == 1 and panel.recipes.size() > 1 and not panel.selected_recipe().day and not panel.selected_recipe().tomb, "no money for a call: the window does not open on a row that costs nothing")
 	# Done today, here.
 	main.vow.keep_day(main.world_name, p.day)
 	check(_day_rows(main).is_empty(), "done: no more today")

@@ -10,7 +10,7 @@ instance uniform float reach = 3.0;    // units (16 px)
 instance uniform float grow = 1.0;     // 0..1
 instance uniform float there = 1.0;
 instance uniform float turn = 0.0;
-instance uniform float points = 9.0;   // of the star
+instance uniform float points = 9.0;   // of the star; of a shock ring, the shards it breaks into (0: it is whole)
 instance uniform int kind = 0;         // 0 a magic circle, 1 a shock ring, 2 cracks, 3 a pool of light, 4 a sun wheel, 5 the place a skill is aimed at
 instance uniform vec2 along = vec2(0.0);    // from its one end to the other (units of the flat map): a strip as wide as its reach, round `mid`
 instance uniform float cut = 1000.0;    // of a strip: how far past `mid` it goes, along that
@@ -71,6 +71,16 @@ void fragment() {
 			a = max(a, rays * 0.8);
 		}
 		a = max(a, 0.16 * step(r, 0.97) * grow);
+	} else if (kind == 1 && points > 0.5) {
+		// Spearheads flying outward, no two alike and none touching the next: even teeth, or a whole ring torn at its edge, were a flower.
+		float k = ang / 6.28318 * points;
+		float c = floor(k);
+		float beside = abs(k - c - 0.5 - 0.3 * (hash2(vec2(c, 2.0)) - 0.5)) * 2.0;
+		float size = (0.22 + 0.42 * pow(hash2(vec2(c, 5.0)), 1.5)) * (0.6 + 0.4 * grow) * grow;
+		float tip = grow * (1.0 - 0.14 * hash2(vec2(c, 8.0)) * mod(c, 2.0));    // every other one goes all the way
+		float t = (tip - r) / max(size, 0.001);
+		float wide = 0.78 * (t < 0.62 ? t / 0.62 : (1.0 - t) / 0.38);
+		a = step(0.0, t) * step(t, 1.0) * step(beside, wide) * (1.15 - 0.55 * clamp(t, 0.0, 1.0));
 	} else if (kind == 1) {
 		float n = hash2(vec2(floor(ang * 14.0), 3.0)) * 0.5 + hash2(vec2(floor(ang * 41.0), 9.0)) * 0.5;
 		float edge = grow;
