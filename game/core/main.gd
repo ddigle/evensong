@@ -1276,8 +1276,7 @@ func select_hotbar(step: int) -> void:
 ## (remembering that slot); holding the weapon it goes back to the remembered slot. Nothing to swap to: nothing happens.
 func swap_hotbar() -> void:
 	var inv: Inventory = player.inventory
-	if inv.selected != weapon_slot(inv, player.class_id()) and inv.selected_stack() != null:
-		_last_tool_slot = inv.selected
+	_mark_tool()
 	var to: int = swap_slot(inv, player.class_id(), _last_tool_slot)
 	if to >= 0:
 		_select_slot(to)
@@ -1296,30 +1295,41 @@ static func swap_slot(inv: Inventory, class_id: String, last_tool: int) -> int:
 	return last_tool
 
 
-## 2-1b: the hotbar slot of the class weapon (any tier, Gear.base), else of the first weapon (Combat.attack_for); -1 = none.
+## 2-1b: what he holds is what X goes back to, unless it is the weapon X goes to or the broken one that is whole in place of.
+func _mark_tool() -> void:
+	var inv: Inventory = player.inventory
+	var held: ItemStack = inv.selected_stack()
+	var weapon: ItemStack = inv.stack_at(weapon_slot(inv, player.class_id()))
+	if held != null and held != weapon and not (held.broken() and weapon != null and not weapon.broken() and Gear.base(held.id) == Gear.base(weapon.id)):
+		_last_tool_slot = inv.selected
+
+
+## 2-1b: the hotbar slot of the class weapon (any tier, Gear.base; a whole one before a broken one), else of the first weapon (Combat.attack_for); -1 = none.
 static func weapon_slot(inv: Inventory, class_id: String) -> int:
 	var own: StringName = Combat.class_weapon(class_id)
 	var first: int = -1
+	var broken: int = -1
 	for i: int in inv.hotbar_size:
 		var st: ItemStack = inv.stack_at(i)
 		if st == null or Combat.attack_for(st.id) == null:
 			continue
 		if not own.is_empty() and Gear.base(st.id) == own:
-			return i
+			if not st.broken():
+				return i
+			if broken < 0:
+				broken = i
 		if first < 0:
 			first = i
-	return first
+	return broken if broken >= 0 else first
 
 
 func _select_slot(slot: int) -> void:
-	var inv: Inventory = player.inventory
-	if inv.selected != weapon_slot(inv, player.class_id()) and inv.selected_stack() != null:
-		_last_tool_slot = inv.selected  # 2-1b: what X goes back to
+	_mark_tool()
 	Sfx.ui(&"select")  # 2-1a
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.SELECT, slot))
 	else:
-		inv.select(slot)
+		player.inventory.select(slot)
 
 
 ## F: pick up what lies on the target tile (offline: at once; in a session: a request). M4a: not while
