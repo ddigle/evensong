@@ -198,6 +198,7 @@ func _check_main() -> void:
 	main.travel(Config.MAP_SURFACE)
 	p.teleport(DungeonGen.arrival_below(SurfaceGen.entrance_rect(data)))
 	p.test_aim = Vector2(0, -16)
+	p.aim_sector = Aim.Sector.NORTH  # (local_input is off: no tick takes test_aim up)
 	for i: int in 2:
 		await p.get_tree().physics_frame
 	main.pick_up()
