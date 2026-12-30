@@ -1,7 +1,6 @@
 class_name Tomb
 extends RefCounted
-## The second dungeon's sealed tomb (docs/design/foes.md, 발굴 5; QuietRooms.tombs; Config.TOMB_*): shut until somebody presses F on it twice, once a
-## world. Then its candles go out and packs of hounds come up round it, inside its room, with the last of them an elite root; that one dead, the tomb is
+## The second dungeon's sealed tomb (docs/design/foes.md, 발굴 5; QuietRooms.tombs; Config.TOMB_*): shut until somebody presses F on it twice. Then its candles go out and packs of hounds come up round it, inside its room, with the last of them an elite root; that one dead, the tomb is
 ## empty and its reward lies before it. Whatever hounds are left are ordinary ones. Stepped by its arena while someone is on the map.
 ## All that is saved of it is what the map says (WorldData.PLACEABLE_TOMB_*): open means its root has not been killed yet. So the fight goes on by one
 ## rule after a file was read and after its players fell and came back (_left_here): the root and the hounds in the room are the tomb's (nobody
@@ -44,6 +43,11 @@ static func on(d: WorldData) -> Rect2i:
 
 static func sealed_at(d: WorldData, c: Vector2i) -> bool:
 	return d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TOMB_SEALED
+
+
+## Won and empty: crystals bring its root back (renew).
+static func spent_at(d: WorldData, c: Vector2i) -> bool:
+	return d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TOMB_EMPTY
 
 
 static func edits(at: Rect2i, value: int) -> Array[EditLog.WorldEdit]:
@@ -113,6 +117,17 @@ func press(a: Arena, who: Player) -> Array[EditLog.WorldEdit]:
 	_looked = true
 	a.told.emit(NetProtocol.Note.TOMB_OPENED, rect.position, 0)
 	return edits(rect, WorldData.PLACEABLE_TOMB_OPEN)
+
+
+## The empty one, by `who`, whose own screen asked him first (Main._offer_tomb): Config.TOMB_CRYSTALS of his crystals, and it is shut as it was found, to
+## be opened again (the edits; none: he has not so many, or it is not empty). The map says no more of it than before, so its reward is the same each time.
+func renew(a: Arena, who: Player) -> Array[EditLog.WorldEdit]:
+	if not spent_at(a.data, rect.position) or not Element.spend(who.inventory, Config.TOMB_CRYSTALS):
+		return []
+	emptied()
+	sure = 0
+	a.count("tombs_renewed")
+	return edits(rect, WorldData.PLACEABLE_TOMB_SEALED)
 
 
 func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
