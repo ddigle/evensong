@@ -323,8 +323,9 @@ class FoeTrack:
 	var slip: FoeSlip = null
 	## perf [10]: the heretic NetCombat.sample draws for it, filled again in place every frame (null: not drawn yet).
 	var sim: HereticSim = null
-	## The HP it was drawn with last.
+	## The HP and the ticks of its flash it was drawn with last.
 	var hp_drawn: int = -1
+	var flash_drawn: int = 0
 
 	## Batch state `s` is its newest.
 	func add(s: FoeSnap) -> void:
@@ -1128,12 +1129,13 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 			foes.erase(id)
 		elif h != null:
 			foes[id].drawn = h.pos
-			if h.hp < foes[id].hp_drawn:
+			if h.hp < foes[id].hp_drawn or h.flash_ticks > foes[id].flash_drawn:  # hurt, or a shield held it
 				var o: OwnBlow = _own_blow(h.pos)
 				h.hurt_by = bodies.get(local_slot, -1) if o != null else -1
 				h.hurt_how = o.how if o != null else HereticSim.Struck.AFAR
 				h.hurt_from = o.from if o != null else Vector2.INF
 			foes[id].hp_drawn = h.hp
+			foes[id].flash_drawn = h.flash_ticks
 			arena.heretics.append(h)
 	if not _by_id(arena.heretics):
 		arena.heretics.sort_custom(func(a: HereticSim, b: HereticSim) -> bool: return a.id < b.id)
