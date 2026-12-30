@@ -2041,6 +2041,26 @@ const MARCH_LAST_TILES: int = 100
 ## A map nobody has asked for so long is dropped.
 const MARCH_MAP_REST_TICKS: int = 600
 const AMBUSH_CLOSE_PX: float = 2.0 * TILE
+## PROVISIONAL (○ docs/design/foes.md, 다음 발굴): the second dungeon's roaming pack (Roamers): an elite hound and ROAM_PACK more, the first ROAM_FIRST_TICKS
+## after somebody came down (before anything else, or the cap is full and none ever comes to who kills nothing), the next ROAM_REST_TICKS after the leader
+## fell, at least ROAM_FAR_PX from everybody. They walk at ROAM_PACE of a hound's speed (80 px/s; a player walks 72) and stand ROAM_STANDS_TICKS in each room.
+## The leader growls every ROAM_GROWL_TICKS as it goes, heard as if ROAM_CARRY of the way off (Sfx.REACH_PX 360: so out to 600 px, where the screen shows 240
+## aside and 135 up). The search for a way takes ROAM_STEP_TILES a tick.
+const ROAM: bool = true
+const ROAM_FIRST_TICKS: int = 6 * 60
+const ROAM_REST_TICKS: int = 3 * 60 * 60
+const ROAM_PACK: int = 2
+const ROAM_FAR_PX: float = 288.0
+const ROAM_PACE: float = 0.55
+const ROAM_STANDS_TICKS: int = 4 * 60
+const ROAM_GROWL_TICKS: int = 4 * 60
+const ROAM_CARRY: float = 0.6
+const ROAM_STRAY_PX: float = 5.0 * TILE
+## So far behind the one before it each of the others walks, and so far from each other they stand (a hound is two tiles long).
+const ROAM_APART_TILES: int = 3
+const ROAM_APART_PX: float = 2.5 * TILE
+const ROAM_SEEK_TILES: int = 6000
+const ROAM_STEP_TILES: int = 250
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 5): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
 ## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (TOMB_PER_PLAYER_PCT
 ## percent more for each of the others, TOMB_PLAYERS_MAX at most) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
