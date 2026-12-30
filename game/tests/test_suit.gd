@@ -96,6 +96,33 @@ func _check_change() -> void:
 	check(c.ok() and c.off.size() == 1 and all_told(inv, chest) == all, "one empty slot for two that are worn: the first goes there, none is lost (%s)" % c.off)
 	Suit.change(chest, inv, "paladin", 0b10, 9 << 4)
 	inv.put_on(Gear.PART_HAT, null)
+	# Two silver ones and the iron one: whichever is in his hand, twice is as it was.
+	var had: Array[ItemStack] = [inv.slots[2], inv.slots[9], inv.slots[5], chest.slots[3]]
+	inv.slots[2] = gear(&"sword_t2", 11)
+	inv.slots[5] = gear(&"sword_t2", 22)
+	inv.slots[9] = null
+	chest.slots[3] = gear(&"sword_t1", 33)
+	was = inv.describe() + chest.describe()
+	for hands: Array in [[5, 0], [5, 2], [2, 5], [2, 0], [0, 5], [5, 5]]:
+		var first_hand: int = hands[0]
+		var then: int = hands[1]
+		inv.select(first_hand)
+		c = Suit.change(chest, inv, "paladin", 0b1, 3)
+		var changed: int = first_hand if first_hand > 0 else 2
+		check(c.ok() and inv.slots[changed].id == &"sword_t1" and chest.slots[3].durability == (11 if changed == 2 else 22), "slot %d in hand: that one, or the first" % first_hand)
+		inv.select(then)
+		c = Suit.change(chest, inv, "paladin", 0b1, 3)
+		inv.select(0)
+		check(c.ok() and inv.describe() + chest.describe() == was, "slot %d in hand, then %d: as it was (%s)" % [first_hand, then, inv.describe()])
+	chest.slots[3] = gear(&"sword_t2", 44)
+	inv.select(5)
+	c = Suit.change(chest, inv, "paladin", 0b1, 3)
+	check(c.ok() and inv.slots[5].durability == 44 and chest.slots[3].durability == 22, "none but silver ones: the one in hand")
+	inv.slots[2] = had[0]
+	inv.slots[9] = had[1]
+	inv.slots[5] = had[2]
+	chest.slots[3] = had[3]
+	inv.select(0)
 	# No weapon to give for the one in the chest: it wants a free slot, the one in hand if that is empty; none: nothing at all changes.
 	inv.slots[2] = null
 	inv.slots[9] = null
@@ -247,8 +274,13 @@ func _check_main() -> void:
 	main.chest_suit()
 	check(tall == Hud.SLOT + 3 + UiText.LINE and panel.suit_height() == Hud.SLOT + 3, "the iron set is for the plain vow, the silver one is not")
 	check(UiText.width(NamesKo.SUIT_PLAIN) <= panel.panel_rect().size.x - 2 * ChestPanel.PAD - 4 and panel.panel_rect_for(Vector2i(480, 270)).position.y >= 2 * UiText.LINE, "it fits, and the tallest window ends well under the top (%s)" % panel.panel_rect_for(Vector2i(480, 270)))
-	panel.plain_wanted = false
 	main.chest_suit()
+	for place: int in [0, 1, 2]:
+		var kept: ItemStack = panel.chest.slots[panel.suit.slots[place]]
+		panel.chest.slots[panel.suit.slots[place]] = null
+		check(panel.suit_pieces().size() == 2 and panel.suit_plain() == (place == 2), "without the %s: %s" % [Suit.place_name(place), "the line stays" if place == 2 else "no set to fight in"])
+		panel.chest.slots[panel.suit.slots[place]] = kept
+	panel.plain_wanted = false
 	var bound: Dictionary = Pad.binds.duplicate()
 	Pad.on = true
 	check(panel.suit_pieces().size() == 3 and panel.suit_told().begins_with(Pad.label_of(&"craft_hand")), "with a controller: its button (%s)" % panel.suit_told())
@@ -301,6 +333,7 @@ func _check_main() -> void:
 	main.open_chest(beside)
 	check(panel.is_open() and panel.suit_pieces().is_empty() and panel.suit.ids.size() == 2, "the other chest shows none, and nothing is forgotten")
 	_check_bare(main)
+	await _check_two_asked(main)
 	main.close_chest()
 
 
@@ -347,6 +380,33 @@ func _answered(main: Main) -> void:
 	main.net.role = NetSession.Role.OFFLINE
 	main.set_physics_process(true)
 	await await_frames(2)
+
+
+## Two silver swords, the iron one put on for the second of them, and another thing in hand by the time the host's word comes.
+func _check_two_asked(main: Main) -> void:
+	var inv: Inventory = main.player.inventory
+	var panel: ChestPanel = main.hud.chest
+	inv.clear()
+	for part: int in Gear.PARTS.size():
+		inv.put_on(part, null)
+	for i: int in panel.chest.slots.size():
+		panel.chest.slots[i] = null
+	inv.slots[2] = gear(&"sword_t2", 11)
+	inv.slots[5] = gear(&"sword_t2", 22)
+	inv.slots[9] = gear(&"sword_t1", 33)
+	main.chest_store(9)
+	var was: String = inv.describe()
+	inv.select(5)
+	for back: bool in [false, true]:
+		main.net.role = NetSession.Role.CLIENT
+		main.net.local_ops.clear()
+		main.chest_suit()
+		var f: NetProtocol.InputFrame = main.net.local_ops[0]
+		Suit.change_at(main.world.data, main.player.sim_position, inv, "paladin", f.cell, f.slot, f.count)
+		inv.select(0)
+		await _answered(main)
+		check(panel.suit.ids[0] == (&"sword_t1" if back else &"sword_t2") and panel.suit_pieces().size() == 1 and (inv.describe() == was) == back,
+			"a guest with two silver swords, %s (%s, %s)" % ["and back" if back else "the second of them changed", panel.suit.ids, inv.describe()])
 
 
 ## This machine a guest, the host's part played here (Suit.change_at): one request, the line and the bag as they are till the answer, then what truly was.
