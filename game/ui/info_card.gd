@@ -258,7 +258,7 @@ static func third_line(s: ItemStack, who: Player) -> String:
 ## Beside the panel while the metal of a repair is hot (Hammer).
 static func of_hammer(h: Hammer) -> Content:
 	var c: Content = Content.new(NamesKo.recipe(h.recipe), h.piece.id)
-	c.line(NamesKo.HAMMER_MENDED)
+	c.line(NamesKo.HAMMER_MENDED if h.recipe.is_repair() else NamesKo.HAMMER_MADE)
 	return c
 
 
