@@ -3,12 +3,14 @@ extends RefCounted
 ## Inventory icons. 2-3 (● R70): every item has a picture, FABLE_DIR + "<id>_f01.png" (16x16, assets/concept/05-ui/fable-icons,
 ## src/build.py --copy): the mushrooms and stones but mushroom_d are their world pictures (art/fable/item_*) byte for byte, the tier-1 weapons their base's
 ## icon with its wood turned iron, its iron brighter and a gold tier mark. R89: gear with an element on it is its plain item's with a stone.
-## The pictures that are no item (M12a: the altar upgrades' rows; M11b: the collection panel's benefit marks, image_from_map) are
-## PLACEHOLDERS drawn here from 16x16 character maps (MAPS): the brief §4 palette's ash black outline and faith golds, the warm iron greys and
-## copper of the 04-env items, no cool greys.
+## The altar upgrades' rows (ROWS: no item) have a file of the same kind. The other pictures that are no item (the rows that call a boss back;
+## M11b: the collection panel's benefit marks, image_from_map) are PLACEHOLDERS drawn here from 16x16 character maps (MAPS): the brief §4
+## palette's ash black outline and faith golds, the warm iron greys and copper of the 04-env items, no cool greys.
 
 const SIZE: int = 16
 const FABLE_DIR: String = "res://art/fable/icons/"
+## Rows of the crafting window that make no item but have a picture file: the altar with its lamps, what it gets, and an arrow up.
+const ROWS: Array[StringName] = [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2]
 ## Map characters -> colour (brief §4 base / faith rows, 04-env iron and copper item colours).
 const PALETTE: Dictionary[String, Color] = {
 	"k": Color8(0x1a, 0x17, 0x14),  # outline (§4 base)
@@ -44,26 +46,6 @@ const PALETTE: Dictionary[String, Color] = {
 ## Plain Arrays on purpose: in Godot 4.7.2 a const Dictionary[..., PackedStringArray] built from
 ## array literals reads back garbage (24 empty strings) and crashed image_from_map (measured, M2a).
 const MAPS: Dictionary[StringName, Array] = {
-	# M12a: the relic bench's altar upgrade row (no item: the world's altar goes up a tier, Crafting; PLACEHOLDER: the altar with its
-	# lamps and a gold arrow up).
-	&"altar_upgrade": [
-		".......gg.......",
-		"......gggg......",
-		".....gg..gg.....",
-		".......gg.......",
-		"..kkkkkkkkkkkk..",
-		"..khhhhhhhhhhk..",
-		"..khgmhgmhgmhk..",
-		"..khmmhmmhmmhk..",
-		"..khgmhgmhgmhk..",
-		"..khmmhmmhmmhk..",
-		"..kmmmmmmmmmmk..",
-		".kkkkkkkkkkkkkk.",
-		".kgssssssssssgk.",
-		".kgsssssssssskk.",
-		".kkkkkkkkkkkkkk.",
-		"................",
-	],
 	# The relic bench's rows that call a dead boss back (no item; PLACEHOLDER: the leader's hood with two burning eyes, the saint's broken halo).
 	&"call_leader": [
 		"................",
@@ -99,25 +81,6 @@ const MAPS: Dictionary[StringName, Array] = {
 		"....kssmmssk....",
 		"...kssYssYssk...",
 		"...kkkkkkkkkk...",
-		"................",
-	],
-	# 2-3: the second upgrade's row (PLACEHOLDER: the altar with two gold arrows up).
-	&"altar_upgrade2": [
-		"...gg......gg...",
-		"..gggg....gggg..",
-		".gg..gg..gg..gg.",
-		"...gg......gg...",
-		"..kkkkkkkkkkkk..",
-		"..khhhhhhhhhhk..",
-		"..khgmhgmhgmhk..",
-		"..khmmhmmhmmhk..",
-		"..khgmhgmhgmhk..",
-		"..khmmhmmhmmhk..",
-		"..kmmmmmmmmmmk..",
-		".kkkkkkkkkkkkkk.",
-		".kgssssssssssgk.",
-		".kgsssssssssskk.",
-		".kkkkkkkkkkkkkk.",
 		"................",
 	],
 	# M11b: the three benefit marks of the collection panel (no item): the archer's arrow, everyone's shield, the world's lamp.
@@ -184,13 +147,13 @@ static func fable_path(id: StringName) -> String:
 	return FABLE_DIR + "%s_f01.png" % id
 
 
-## Icon of an item, or a code picture that is no item (MAPS); null for an unknown one.
+## Icon of an item or of a row that makes none (ROWS, MAPS); null for an unknown one.
 static func texture_for(id: StringName) -> Texture2D:
 	if not Element.of(id).is_empty():
 		return _element_texture(id)
 	if not _cache.has(id):
 		var tex: Texture2D = null
-		if ItemDB.has(id):
+		if ItemDB.has(id) or ROWS.has(id):
 			var path: String = fable_path(id)
 			tex = load(path) as Texture2D if ResourceLoader.exists(path) else null
 		elif MAPS.has(id):
