@@ -346,6 +346,7 @@ func _check_session(role: NetSession.Role) -> void:
 	check(panel.hammer == null, "%s: no iron, nothing hot" % who)
 	_run(main, m, role)
 	check_eq(main.hud.refused_now().is_empty(), false, "%s: and it is told why" % who)
+	_check_made(main, m, s, role, who)
 	main.net.role = NetSession.Role.OFFLINE
 	main.get_parent().remove_child(main)
 	main.free()
@@ -360,6 +361,40 @@ func _wait(main: Main, s: NetSession, n: int) -> void:
 		s.tick += 1
 		main._ticks_run += 1
 		main._check_crafting()
+
+
+## What is said of a first piece (the first silver's bell and sparks, what gives the iron weapon a name) comes with the piece, not with the press: never of
+## one the host did not make, nor of the next one.
+func _check_made(main: Main, m: NetMember, s: NetSession, role: NetSession.Role, who: String) -> void:
+	var bag: Inventory = m.player.inventory
+	var said: Callable = func() -> int: return Array(main.hud._note_texts).filter(func(t: String) -> bool: return t == NamesKo.first_silver(&"armor_t2") or t.contains(NamesKo.FIRST_MADE.get_slice("{", 0))).size()
+	main.vow.names.clear()
+	for id: StringName in [&"sword_t1", &"armor_t2"] as Array[StringName]:
+		var r: Crafting.Recipe = Crafting.recipe(id)
+		for how: String in ["made", "again", "made late", "refused", "none to make it of"]:
+			if how != "again":
+				bag.clear()
+			for i: Crafting.Ingredient in r.inputs:
+				if how != "none to make it of":
+					bag.add(i.item, i.count)
+			_answer(main, m, role)
+			main.hud._note_texts.clear()
+			main.hud._note_until.clear()
+			main.vow.names.assign([FirstDeed.AMBUSH] if how == "again" else [])
+			main.craft_row(main.hud.crafting.recipes.find(r))
+			_wait(main, s, Main.BLOW_WAIT_TICKS / 2 if how == "made late" else 2)
+			check_eq(said.call(), 0, "%s, %s %s: nothing before the host's answer" % [who, id, how])
+			if how == "refused":  # what it is made of is gone by the time the host has the request
+				bag.clear()
+				check_eq([_run(main, m, role), bag.count_of(id)], [1, 0], "%s, %s: the host is asked and makes none" % [who, id])
+				_wait(main, s, Main.BLOW_WAIT_TICKS)
+				bag.add(id, 1)  # and one comes to him later, by another way
+			_run(main, m, role)
+			_wait(main, s, 1)
+			check_eq(said.call(), int(how.begins_with("made")), "%s, %s %s: %s" % [who, id, how, main.hud._note_texts])
+			check_eq(bag.count_of(id), {"made": 1, "again": 2, "made late": 1, "refused": 1}.get(how, 0), "%s, %s %s: what the host made" % [who, id, how])
+			_wait(main, s, Config.HAMMER_REST_TICKS)
+			check_eq(said.call(), int(how.begins_with("made")), "%s, %s %s: once" % [who, id, how])
 
 
 ## What waits here goes out (NetSession.request_made) and the host runs it; a guest's bag is then what the host sends. How many requests went.

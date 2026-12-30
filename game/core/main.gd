@@ -6517,6 +6517,7 @@ func close_crafting() -> void:
 ## 12-12: and the collection), which hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
 func _check_crafting() -> void:
 	_await_blow()
+	_watch_made()
 	_await_stow()
 	_find_put_away()
 	_await_suit()
@@ -6572,6 +6573,7 @@ func craft_row(i: int) -> void:
 		return
 	hud.crafting.hammer = null  # another row pressed
 	var piece: ItemStack = Gear.most_worn(player.inventory, r.repair) if r.is_repair() else null
+	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	if _in_session():
 		if not r.call.is_empty():
 			if _call_asked != null and _ticks_run - _call_asked_at <= Config.NET_SWAP_WAIT_TICKS:
@@ -6585,8 +6587,8 @@ func craft_row(i: int) -> void:
 			hud.crafting.hammer = Hammer.new(r, piece)  # hot from the request on: the blow's comes as much later at the host
 		if goes:
 			_say_move(r)
+			_await_made(r, first)
 		return
-	var first: bool = not r.is_repair() and not r.enchants() and Gear.first_silver(player.inventory, r.output)
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface, hud.crafting.chests)
 	if o.ok() and piece != null:
 		hud.crafting.hammer = Hammer.new(r, piece)
@@ -6610,16 +6612,63 @@ func craft_row(i: int) -> void:
 		_take_day(r)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored])
-		if first:
-			_first_silver(o.item)
-		if Vow.is_iron(o.item, player.class_id()) and vow.goes_by(o.item, player.class_id()).is_empty() and not r.is_repair() and not r.enchants():
-			_look_for_next()
-			hud.note(NamesKo.FIRST_MADE.format({"asks": NamesKo.vow_asks(hud.next_deed, player.class_id())}), Config.NOTE_GOAL_MS)
+		_say_made(r, first, _station_feet())
 		_say_move(r)
 	else:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
 		say_refused(o.why, "recipe")
 	hud.crafting.refresh()
+
+
+## What a session's host was asked to make that there is something to say of once the bag has it (_await_made; null: none waits), whether it is the first
+## silver, how many of it there were, where the station stands, and till when it is waited for.
+var _made_asked: Crafting.Recipe = null
+var _made_first: bool = false
+var _made_had: int = 0
+var _made_at: Vector2 = Vector2.ZERO
+var _made_waits: int = 0
+
+
+## In a session: `r` was asked for, `first` the first silver. While one is waited for the next has no moment of its own.
+func _await_made(r: Crafting.Recipe, first: bool) -> void:
+	if _made_asked != null or not first and not _names_wait(r):
+		return
+	_made_asked = r
+	_made_first = first
+	_made_had = _pieces(r.output)
+	_made_at = _station_feet()
+	_made_waits = _ticks_run + BLOW_WAIT_TICKS
+
+
+## The bag has it: said now, the panel open or not. A host that made none says why itself, and this nothing.
+func _watch_made() -> void:
+	if _made_asked == null:
+		return
+	var r: Crafting.Recipe = _made_asked
+	if _pieces(r.output) > _made_had:
+		_made_asked = null
+		_say_made(r, _made_first, _made_at)
+	elif _ticks_run >= _made_waits or not _in_session():
+		_made_asked = null
+
+
+## How many of gear `item` he has, what is worn included.
+func _pieces(item: StringName) -> int:
+	return Gear.all_of(player.inventory).filter(func(s: ItemStack) -> bool: return s != null and s.id == item).size()
+
+
+## Whether `r` makes the iron weapon of his class while it has no name yet: that there are names to be had is said then.
+func _names_wait(r: Crafting.Recipe) -> bool:
+	return Vow.is_iron(r.output, player.class_id()) and vow.goes_by(r.output, player.class_id()).is_empty() and not r.is_repair() and not r.enchants()
+
+
+## `r` was made at a station that stands at `at`, `first` the first silver.
+func _say_made(r: Crafting.Recipe, first: bool, at: Vector2) -> void:
+	if first:
+		_first_silver(r.output, at)
+	if _names_wait(r):
+		_look_for_next()
+		hud.note(NamesKo.FIRST_MADE.format({"asks": NamesKo.vow_asks(hud.next_deed, player.class_id())}), Config.NOTE_GOAL_MS)
 
 
 ## IMPL: the bell comes this long after the blow (_first_silver).
@@ -6683,12 +6732,12 @@ func _say_move(r: Crafting.Recipe) -> void:
 		hud.note(NamesKo.move_note(move), Config.NOTE_GOAL_MS)
 
 
-## The first silver gear made (Gear.first_silver): the anvil rings, a bell after it, and sparks all about. View only, offline only as the hammer.
-func _first_silver(item: StringName) -> void:
+## The first silver gear made (Gear.first_silver) at a station that stands at `at`: the anvil rings, a bell after it, and sparks all about. View only.
+func _first_silver(item: StringName, at: Vector2) -> void:
 	print("EVENSONG_CRAFT first silver item=%s" % item)
 	Sfx.ui(&"hammer_hit")
 	Sfx.later(FIRST_BELL_SEC, &"gear_first")
-	Feel.first_silver(player, _station_feet())
+	Feel.first_silver(player, at)
 	hud.note(NamesKo.first_silver(item))
 
 
