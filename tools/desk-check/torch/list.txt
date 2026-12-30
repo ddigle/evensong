@@ -1,1 +1,5 @@
 script|film.gd|--start-map=dungeon --class=paladin --test-no-spawns --test-no-creatures
+script|held.gd|--start-map=dungeon --class=paladin --test-no-spawns --test-no-creatures
+script|held.gd|--start-map=dungeon2 --class=paladin --test-no-spawns --test-no-creatures
+script|held.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=night
+script|held.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=day
