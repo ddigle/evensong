@@ -176,10 +176,12 @@ func _check_upheaval() -> void:
 	var every: int = Skills.num_i(Skills.UPHEAVAL, "step_ticks")
 	cast(p, a, party, p.sim_position + Vector2(200, 0), every + 1)
 	check(first.hp < first.max_hp() and last.hp == last.max_hp(), "the near one first, the far one not yet")
+	check(first.hurt_by == p.get_instance_id() and first.hurt_how == HereticSim.Struck.BY_HAND, "and by the pickaxe itself (HereticSim.hurt_how)")
 	for i: int in every * 6:
 		a.step(party)
 	var dmg: int = Skills.class_damage(p, Skills.num_i(Skills.UPHEAVAL, "damage"))
 	check(first.max_hp() - first.hp == dmg and last.max_hp() - last.hp == dmg, "each once, though the rocks' circles overlap")
+	check_eq(last.hurt_how, HereticSim.Struck.CAST, "the far one by the rocks")
 	check(ends[0].max_hp() - ends[0].hp == dmg and ends[1].hp == ends[1].max_hp(), "to its far end and no px past it")
 	check(last.pos.x > p.sim_position.x + 98.0, "pushed on along the line")
 	check_eq(root_hp - root.hp, mini(root.num_i("dig_damage"), root_hp), "the root is dug out")

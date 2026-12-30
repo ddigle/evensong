@@ -387,7 +387,8 @@ func _check_actions() -> void:
 	check_eq(Sfx.action_event(RigData.Anim.SWORD, &"sword"), &"sword", "a sword")
 	check_eq(Sfx.action_event(RigData.Anim.SWORD), &"sword", "another machine's player (its item unknown here)")
 	check_eq(Sfx.action_event(RigData.Anim.WATERING, &"watering_can"), &"water", "the watering can")
-	check_eq(Sfx.action_event(RigData.Anim.PICKAXE, Mining.PICKAXE, false), &"swing", "a pickaxe at nothing")
+	check_eq(Sfx.action_event(RigData.Anim.PICKAXE, Mining.PICKAXE, false), &"pickaxe_swing", "a pickaxe at no wall: a weapon's swing")
+	check_eq(Sfx.action_event(RigData.Anim.AXE, Forest.AXE, false), &"swing", "an axe at nothing")
 	check_eq(Sfx.action_event(RigData.Anim.AXE, Forest.AXE, true), &"axe", "an axe at a tree")
 	check_eq(Sfx.action_event(RigData.Anim.MAGIC, &"potion_healing"), &"drink", "a potion drunk")
 	check_eq(Sfx.action_event(RigData.Anim.MAGIC, Purify.HOLY_WATER), &"pour", "holy water")
@@ -407,7 +408,7 @@ func _check_shown() -> void:
 	var p: Player = player(d, "archer", Arena.spawn_feet(Vector2i(20, 20)))
 	add_node(p)
 	var rows: Array[Array] = [[&"bow", RigData.Anim.BOW, &"bow", 6 * Config.ACTION_FRAME_TICKS, false],
-		[&"pickaxe", RigData.Anim.PICKAXE, &"swing", Mining.impact_tick(), false], [&"pickaxe", RigData.Anim.PICKAXE, &"pickaxe", Mining.impact_tick(), true]]
+		[&"pickaxe", RigData.Anim.PICKAXE, &"pickaxe_swing", Mining.impact_tick(), false], [&"pickaxe", RigData.Anim.PICKAXE, &"pickaxe", Mining.impact_tick(), true]]
 	p.held_from_state = true
 	for row: Array in rows:
 		var held: StringName = row[0]
@@ -423,7 +424,8 @@ func _check_shown() -> void:
 		for t: int in 48:
 			p.show_state(p.sim_position, RigData.Dir.EAST, false, false, anim, t)
 			at_tick = t if count(ev) > 0 and at_tick < 0 else at_tick
-		check(at_tick == at and _sfx.played.size() == 1, "%s of another machine's player, rock %s: heard at %d, as it lands at %d (%s)" % [ev, rock,
+		var drawn: int = 1 if anim == RigData.Anim.BOW else 0  # the string, as it begins
+		check(at_tick == at and _sfx.played.size() == 1 + drawn and count(&"bow_draw") == drawn, "%s of another machine's player, rock %s: heard at %d, as it lands at %d (%s)" % [ev, rock,
 			at_tick, at, heard()])
 	var nc: NetCombat = NetCombat.new()
 	var b: NetCombat.BurstTrack = NetCombat.BurstTrack.new()
@@ -869,7 +871,7 @@ func _check_tour() -> void:
 	for ev: StringName in SfxTable.EVENTS:
 		check(tour.sfx.played.has(ev), "the tour plays %s" % ev)
 	check_eq(tour.sfx.played.get(&"lamp_lit", 0), SfxScene.LAMP_STEPS.size(), "the lamps up their scale")
-	check_between(guard * 0.1, 60.0, 200.0, "and takes two or three minutes")
+	check_between(guard * 0.1, 60.0, 215.0, "and takes three minutes and a half at most")
 	tour.go(3)
 	tour.mark()
 	check_eq(tour.marked, [tour.events[3]] as Array[StringName], "a marked event is kept for the end's list")

@@ -2952,6 +2952,10 @@ const SHAKE_HURT: float = 0.5
 const SHAKE_DOWNED: float = 0.8
 const SHAKE_OWN_HIT: float = 0.35
 const SHAKE_OWN_KILL: float = 0.5
+## PROVISIONAL (12-30): its own from afar (an arrow, a bolt of light, what falls on a place): the strongest alone, never their sum. The
+## picture moves a px either way (SHAKE_MAX_PX), for less long.
+const SHAKE_FAR_HIT: float = 0.15
+const SHAKE_FAR_KILL: float = 0.2
 const SHAKE_BOSS_DEATH: float = 1.0
 const SHAKE_CHIP: float = 0.25
 const SHAKE_CAVE_IN: float = 1.0
@@ -2959,6 +2963,8 @@ const SHAKE_NEAR_PX: float = 240.0
 ## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes and (its own hit) the local player's pose holds
 ## for this many view syncs (one a tick: about 67 ms).
 const HITSTOP_TICKS: int = 4
+## PROVISIONAL (12-30): and one it hit from afar shakes this long, the first of it twice as wide: there the foe tells it, no pose is held.
+const HITSTOP_FAR_TICKS: int = 8
 ## PROVISIONAL (2-1a): "its own hit" (no client learns who hit whom): the foe is within OWN_HIT_REACH_PX of the local
 ## player whose swing landed at most OWN_HIT_TICKS ago.
 const OWN_HIT_REACH_PX: float = 40.0

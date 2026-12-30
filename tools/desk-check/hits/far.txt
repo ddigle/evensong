@@ -1,0 +1,3 @@
+script|film.gd|--class=archer --test-no-spawns --test-no-creatures --map=new --blow=basic --far=90
+script|film.gd|--class=cleric --test-no-spawns --test-no-creatures --map=new --blow=basic --far=80
+script|film.gd|--class=archer --test-no-spawns --test-no-creatures --map=new --blow=skill_signature --far=90 --foes=5
