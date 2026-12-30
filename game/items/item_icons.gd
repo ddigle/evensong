@@ -11,6 +11,8 @@ const SIZE: int = 16
 const FABLE_DIR: String = "res://art/fable/icons/"
 ## Rows of the crafting window that make no item but have a picture file: the altar with its lamps, what it gets, and an arrow up.
 const ROWS: Array[StringName] = [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2]
+## PLACEHOLDER for the row that brings the tomb's root back (Config.TOMB_ROOT): the seal in the middle of the shut tomb's own picture.
+const TOMB_SEAL: Rect2 = Rect2(24, 18, SIZE, SIZE)
 ## Map characters -> colour (brief §4 base / faith rows, 04-env iron and copper item colours).
 const PALETTE: Dictionary[String, Color] = {
 	"k": Color8(0x1a, 0x17, 0x14),  # outline (§4 base)
@@ -156,6 +158,11 @@ static func texture_for(id: StringName) -> Texture2D:
 		if ItemDB.has(id) or ROWS.has(id):
 			var path: String = fable_path(id)
 			tex = load(path) as Texture2D if ResourceLoader.exists(path) else null
+		elif id == Config.TOMB_ROOT:
+			var seal: AtlasTexture = AtlasTexture.new()
+			seal.atlas = FixtureView.TOMB_SEALED
+			seal.region = TOMB_SEAL
+			tex = seal
 		elif MAPS.has(id):
 			tex = ImageTexture.create_from_image(image_from_map(id))
 		if tex == null:

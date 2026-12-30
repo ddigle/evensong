@@ -182,9 +182,10 @@ func _check_merchant() -> void:
 		for e: EditLog.WorldEdit in Merchant.settle_edits(d):
 			EditLog.apply_to_data(d, e)
 		check(Merchant.tile_of(d) != Walls.NO_CELL and Feast.has_room(d), "village %d: he stands off the ring" % kind)
-		var usual: Vector2 = (Vector2(Merchant.preferred_tile(d)) + Vector2(0.5, 0.5)) * Config.TILE
+		var stands: Vector2i = Merchant.tile_of(d)
+		var usual: Vector2 = (Vector2(stands) + Vector2(0.5, 0.5)) * Config.TILE
 		var to: Vector2i = Merchant.target(d, [usual], [usual])
-		check(to != Merchant.preferred_tile(d) and not Feast.tiles(d).has(to), "village %d, somebody on his place: he goes to %s, not on the ring" % [kind, to])
+		check(to != stands and not Feast.tiles(d).has(to), "village %d, somebody on his place: he goes to %s, not on the ring" % [kind, to])
 
 
 ## In the game: told once, seen at once when the surface comes up, F in the prayer's circle is the prayer's.

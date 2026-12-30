@@ -519,6 +519,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		var have: int = Crafting.have_input(inv, i, chests)
 		var color: Color = UiText.INK if have >= i.count else BAD
 		var says: PackedStringArray = _material(inv, i, chests)
+		if i.spares and have >= i.count:
+			says[0] = NamesKo.CRYSTALS_GO % NamesKo.crystals(Element.spare(inv, i.count))  # which go, as the tomb itself says
 		block.append([says[0], color])
 		if says.size() > 1:
 			c.blocks.append(block)
@@ -533,7 +535,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if not held.is_empty():
 		c.line(NamesKo.VOW_HOLDS.format({"held": NamesKo.held(held)}), BAD)
 	if why.is_empty():
-		c.line(NamesKo.hint("repair" if r.is_repair() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
+		c.line(NamesKo.hint("repair" if r.is_repair() else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "bury" if r.tomb else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
@@ -547,7 +549,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
 	# the saint's relic: where it comes from.
 	var extras: Array[Array] = []
-	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and r.call.is_empty():
+	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and r.call.is_empty() and not r.tomb:
 		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) else NamesKo.item_note(r.output), UiText.DIM]]
 	elif r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
@@ -599,6 +601,8 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		hurts = Thief.skill_damage(who, id, Skills.signature_cost(class_id), held if with_it else null)
 		most = Thief.skill_damage(who, id, Skills.resource_cap(class_id), held if with_it else null)
 	c.line(NamesKo.skill_does(id, hurts, most))
+	if (id == Skills.HEAL or id == Skills.GROUND_SLAM) and Collection.boon(who):
+		c.line(NamesKo.benefit(StringName(class_id)), UiText.GOLD)
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
 	if slot == Skills.Slot.SIGNATURE:

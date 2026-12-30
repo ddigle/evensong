@@ -143,6 +143,11 @@ var torch: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
 var clock: int = 0
 var flash_ticks: int = 0
+## View only, in no rule (Feel): whose blow took HP from it last (node instance id; 0: nobody's blow, a poison's too; -1: not told, on another
+## machine than the host's), and how it was struck (Arena.striking).
+enum Struck { BY_HAND, AFAR, CAST }
+var hurt_by: int = -1
+var hurt_how: Struck = Struck.AFAR
 ## 2-3: its kind (Config.HERETIC_KINDS) and whether it is an elite (saved; 2-4a: and sent, the enemy batch's marks byte).
 var kind: StringName = KNIFE
 var elite: bool = false
