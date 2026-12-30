@@ -3624,6 +3624,8 @@ func _take_day(r: Crafting.Recipe) -> void:
 	hud.note(NamesKo.DAY_TAKEN % NamesKo.day_now(r.vow, player.class_id(), []), Config.NOTE_GOAL_MS)
 	if Vow.number(r.vow, "iron", player.class_id()) > 0:
 		_tell_vow()  # a drink's working is over by the time he is down there
+	if Vow.number(r.vow, "bare", player.class_id()) > 0:
+		hud.note(NamesKo.DAY_BARE_TAKEN, Config.NOTE_GOAL_MS)
 	hud.crafting.vows = _vows_open()
 
 
@@ -3764,6 +3766,8 @@ var _day_from: int = -1
 
 ## Each tick, after _watch_tomb_vow, whose line it takes: the vow of the day (DayVow), in the second dungeon. Nothing counts till its fight begins. From then
 ## on it is one fight till it ends, though they lose him and find him again; one that ends otherwise than won (they were kept out, or walled in) is none.
+## Nor is one that began with armour on where none may be worn, and he is told: he is right to wear it down to there. While a pack is only after him
+## he may still take it off; once it is hurt the next one counts.
 ## An ambush sprung or a pack hurt before he took the vow, or in a session, is not looked at, and nothing is said of it. One that can never be kept any more
 ## (DayVow.hopeless: he cleansed the packs' last den) is let go of without a word: it was not broken, and the bench has another.
 func _watch_day_vow() -> void:
@@ -3798,9 +3802,14 @@ func _watch_day_vow() -> void:
 		_vow_told = 1
 		hud.note(NamesKo.day_now(id, player.class_id(), what), Config.NOTE_GOAL_MS)
 	if not _day_on:
+		var dressed: bool = not what.is_empty() and Vow.number(id, "bare", player.class_id()) > 0
+		var next: int = DayVow.first(id, a)
+		if dressed and DayVow.number(id, a) >= _day_from and next > DayVow.number(id, a) and (DayVow.fought(id, a) or DayVow.won(id, a, _day_ends)):
+			_day_from = next
+			hud.note(NamesKo.DAY_BARE_DRESSED, Config.NOTE_GOAL_MS)
 		var counts: bool = DayVow.number(id, a) >= _day_from
-		var on: bool = counts and DayVow.fought(id, a)
-		if on or not counts or not DayVow.won(id, a, _day_ends):  # else one begun and won since the last look
+		var on: bool = counts and DayVow.fought(id, a) and not dressed
+		if on or not counts or dressed or not DayVow.won(id, a, _day_ends):  # else one begun and won since the last look
 			_day_ends = DayVow.ends(id, a)
 			if not on and DayVow.near(id, a, player.sim_position, _day_from):
 				hud.tomb_line = NamesKo.day_now(id, player.class_id(), what)
@@ -4050,7 +4059,7 @@ func _vow_broken_by(r: FightRecord, what: Array) -> String:
 	if Vow.number(vow.taken, "dry", player.class_id()) > 0 and player.bottles_used > _vow_bottles:
 		return "drank"
 	if not what.is_empty():
-		return "held"
+		return "worn" if Vow.number(vow.taken, "bare", player.class_id()) > 0 else "held"
 	return Vow.broken(vow.taken, r, player.get_instance_id(), player.class_id()) if r != null else ""
 
 
