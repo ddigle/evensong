@@ -1320,15 +1320,25 @@ func _check_view() -> void:
 	host.move_child(pools_layer, entities.get_index())
 	v.sync()
 	check(v.ground.get_index() > pools_layer.get_index() and v.ground.get_index() < entities.get_index(), "its warnings lie over the pools, under the figures")
+	check(v._dust.get_index() < v._fills.get_index() and v._dust.show_behind_parent and v._fills.show_behind_parent,
+		"a breaking pillar's dust, over it what fills a circle up, over that the rings")
 	for what: int in BossSim.SAINT_ATTACKS:
 		attack(a, what, p, party, 0)
+		var most: int = 0
 		for t: int in 90:
 			B.run_world(a, party, 1)
 			a.boss.sim.recover = 9999
 			v.sync()
+			var full: Array[Vector3] = BossFightView.fills(a.boss)
+			most = maxi(most, full.size())
+			if v._fills.visible == full.is_empty():
+				fail("%s tick %d: %d circles fill up, and the picture says otherwise" % [BossSim.ATTACK_NAMES[what], t, full.size()])
+				break
 			if v.boss.body.texture == null or not Rect2(Vector2.ZERO, v.boss.body.texture.get_size()).encloses(v.boss.body.region_rect):
 				fail("%s tick %d: no picture" % [BossSim.ATTACK_NAMES[what], t])
 				break
+		check(most == 0 if what == BossSim.Attack.CROSS else most == 1 if what == BossSim.Attack.SLAM else most > 1,
+			"%s: %d circles fill up" % [BossSim.ATTACK_NAMES[what], most])
 	a.boss.sim.pos = a.pools[0].pos
 	a.boss.hit(20, p.get_instance_id())
 	v.sync()

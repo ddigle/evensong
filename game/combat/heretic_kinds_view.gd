@@ -66,6 +66,7 @@ var _drawn_any: bool = false
 var _fell: bool = false
 ## perf [4]: what the burning ground, the pools and the warnings' circles showed at the last redraw (_ground_key).
 var _drawn_key: Array = []
+var _fills: WarnFills
 ## Playtest dungeon2-9: how far each pool is darkened (by its id; 1 = a corrupted body stands in it).
 var pool_dim: Dictionary[int, float] = {}
 ## Sounds: what was seen last sync (a bolt / flask / charge / cast new since then plays once).
@@ -90,6 +91,7 @@ func setup(p_arena: Arena, p_entities: Node2D, p_ground: Node2D) -> void:
 	ground.material = FixtureView.unshaded_material()
 	ground.light_mask = Config.LIGHT_LAYER_ACTORS
 	ground.draw.connect(_draw_ground)
+	_fills = WarnFills.under(ground)
 	p_ground.add_child(ground)
 	if arena.roof != null and entities.get_parent() != null:
 		above = Node2D.new()
@@ -119,6 +121,7 @@ func clear() -> void:
 	if ground != null and is_instance_valid(ground):
 		_free(ground)
 	ground = null
+	_fills = null
 	if ground_lit != null and is_instance_valid(ground_lit):
 		_free(ground_lit)
 	ground_lit = null
@@ -194,6 +197,7 @@ func sync() -> void:
 		ground_lit.queue_redraw()
 	_drawn_any = any
 	_drawn_key = key
+	_fills.fill(full(arena), BossFightView.fills(arena.boss))
 	var stale: Array[String] = []
 	for k: String in _heard:
 		if not _heard[k]:
@@ -423,11 +427,6 @@ func _draw_burn(node: Node2D, fire: Arena.Fire, tex: Texture2D) -> void:
 func _draw_ground() -> void:
 	var burn: Dictionary = HereticArt.fx_row("burn")
 	var burn_glow: Texture2D = HereticArt.glow(HereticArt.text(burn, "file"), HereticArt.text(burn, "emissive"))
-	var circles: Array[Vector4] = []
-	if not DeepWarn.tells:
-		circles = reaches(arena)
-	for c: Vector4 in circles:    # under what burns there already, and under every ring
-		ground.draw_circle(Vector2(c.x, c.y), c.z * c.w, BossFightView.FILL)
 	for fire: Arena.Fire in arena.fires:
 		_draw_burn(ground, fire, burn_glow)
 		if _under_feet(fire):
@@ -447,7 +446,7 @@ func _draw_ground() -> void:
 		BossFightView._ring(ground, by, prayer + 1.0, AIM_EDGE, 1.0)
 		BossFightView._ring(ground, by, prayer, PRAYER, 1.0)
 		BossFightView._ring(ground, by, prayer - 1.0, PRAYER, 1.0)
-	for c: Vector4 in circles:
+	for c: Vector4 in reaches(arena):
 		var at: Vector2 = Vector2(c.x, c.y)
 		if c.z * c.w > 2.0:
 			BossFightView._ring(ground, at, c.z * c.w, BossFightView.SCARLET, 2.0)
@@ -533,6 +532,15 @@ static func reaches(a: Arena) -> Array[Vector4]:
 		if h.kind == HereticSim.FIREBOMB and h.telegraphing() and not h.ring:
 			var at: Vector2 = Arena.bomb_spot(h.pos, h.attack_at)
 			out.append(Vector4(at.x, at.y, h.num("fire_radius_px"), DeepWarn.until_it_burns(h.pos.distance_to(at), float(h.state_ticks) / maxi(h.telegraph(), 1), 0.0)))
+	return out
+
+
+## How far they are full (WarnFills): under what burns there already, and under every ring.
+static func full(a: Arena) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	if not DeepWarn.tells:
+		for c: Vector4 in reaches(a):
+			out.append(Vector3(c.x, c.y, c.z * c.w))
 	return out
 
 
