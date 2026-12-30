@@ -534,7 +534,10 @@ const VOW_ASKS: Dictionary[StringName, String] = {
 	&"unburied": "방을 나서지 않고, {blows}번까지만 맞고 이기기", &"worn_in": "오늘의 차림을 {days}번 해내기", &"unchanging": "오늘의 차림을 {days}번 해내기",
 	&"empty_handed": "빈손으로 새 월드에서 {boss} 이기기", &"unstopped": "빈손으로 새 월드에서 {most}일 안에 {boss} 이기기",
 	&"first_ambush": "던전의 매복 이기기", &"first_chapel": "던전의 기도 끊기", &"first_leader": "이단의 지도자 꺾기", &"first_procession": "행렬의 사제 잡기", &"first_shrines": "사당 모두 부수기"}
-const VOW_ROW: String = "다짐 · %s"
+## Its row at the relic bench: what it asks, for the pictures and the prices there are alike (the name it gives is on the card). PROVISIONAL words; no numbers,
+## which are each class's own.
+const VOW_ROWS: Dictionary[StringName, String] = {&"few_wounds": "덜 맞기 다짐", &"stepped_aside": "비키기 다짐", &"short_night": "빨리 잡기 다짐",
+	&"dry_flask": "물약 끊기 다짐", &"remembers_iron": "철 장비 다짐"}
 const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 다시 못 겁니다"
 ## The tomb's: its root by the name the F at the tomb gives it (TOMB_OFFER), and all of it from when on it counts, and where; in the room with the tomb open or
@@ -794,7 +797,7 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 	if r.day:
 		return DAY_ROW
 	if not r.vow.is_empty():
-		return VOW_ROW_TOMB if r.tomb else VOW_ROW % VOWS[r.vow]
+		return VOW_ROW_TOMB if r.tomb else VOW_ROWS[r.vow]
 	if not r.call.is_empty():
 		return BOSS_NAMES[r.call].get_slice(" ", 1) + " 부르기"
 	if r.is_upgrade():
