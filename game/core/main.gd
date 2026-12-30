@@ -6353,7 +6353,8 @@ func chop_impact(p: Player, item: StringName, target: Vector2i) -> void:
 		print("EVENSONG_TREE chop at=%d,%d hits=%d/%d" % [target.x, target.y, r.hits, Config.TREE_CHOP_HITS])
 
 
-## The build ghost (offline): the selected piece on the target tile while the local player aims, gold where it may go.
+## The build ghost: the selected piece on the target tile as long as it is in the hand (not only while the mouse moves: that is where a click puts it),
+## gold where it may go.
 ## The answer is worked out again when the tile, the piece, the world or the pieces held change, and every
 ## GHOST_RECHECK_TICKS (bodies move).
 const GHOST_RECHECK_TICKS: int = 10
@@ -6370,7 +6371,7 @@ func _show_build_ghost() -> void:
 	var station: int = WorldItems.placeable_in(player.inventory, player.inventory.selected) if piece.is_empty() else WorldData.PLACEABLE_NONE
 	if not WorldItems.FOOTPRINT_OF.has(station):
 		station = WorldData.PLACEABLE_NONE
-	if (piece.is_empty() and station == WorldData.PLACEABLE_NONE) or not player.aim_active or not player.vitals.alive() \
+	if (piece.is_empty() and station == WorldData.PLACEABLE_NONE) or not player.vitals.alive() \
 			or player.carrying_altar or player.ui_locked or player.action_anim >= 0:
 		build_ghost.hide_ghost()
 		return
