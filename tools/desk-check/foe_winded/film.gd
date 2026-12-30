@@ -1,7 +1,8 @@
 extends SceneTree
 ## A crossbow, a firebomb and a priest with somebody at their heels (Config.HERETIC_BACK_OFF_TICKS): is it seen that one is out of breath, and is it not taken
-## for a blow it took or for a stun? Each steps back, stands out of breath, then the same one is struck, and stunned, to lay beside it. For list.txt.
-## Pictures: OUT/<kind>_<back | winded | struck | stunned>_<ticks>.png; words: a FILM line for each.
+## for a blow it took or for a stun? Each steps back, stands out of breath, then the same one is struck, and stunned, to lay beside it. The lines are in
+## list.txt: in the first dungeon, and at night outside, where one meets them most.
+## Pictures: OUT/<dungeon | night>_<kind>_<back | winded | struck | stunned>_<ticks>.png; words: a FILM line for each.
 
 const KINDS: Array[StringName] = [HereticSim.CROSSBOW, HereticSim.FIREBOMB, HereticSim.PRIEST]
 const WINDED: PackedInt32Array = [3, 9, 15, 21, 27, 33]
@@ -78,23 +79,35 @@ func _heels(h: HereticSim) -> void:
 	await physics_frame
 
 
+## The open dark floor nearest to where he came in.
 func _open() -> Vector2:
 	var d: WorldData = _arena.data
+	var best: Vector2 = Vector2.INF
+	var from: Vector2 = _main.player.sim_position
 	for y: int in range(ROOM.y, d.size.y - ROOM.y):
 		for x: int in range(ROOM.x, d.size.x - ROOM.x):
-			var free: bool = true
-			for dy: int in range(-ROOM.y, ROOM.y + 1):
-				for dx: int in range(-ROOM.x, ROOM.x + 1):
-					var feet: Vector2 = Arena.spawn_feet(Vector2i(x + dx, y + dy))
-					free = free and Movement.can_stand(d, feet) and not _arena.in_light(feet)
-			if free and (_main.boss_fight() == null or not _main.boss_fight().room.holds(Arena.spawn_feet(Vector2i(x, y)))):
-				return Arena.spawn_feet(Vector2i(x, y))
-	push_error("no open dark floor in this dungeon")
-	quit(1)
-	return _main.player.sim_position
+			var at: Vector2 = Arena.spawn_feet(Vector2i(x, y))
+			if at.distance_to(from) < best.distance_to(from) and _free(d, Vector2i(x, y)):
+				best = at
+	if best == Vector2.INF:
+		push_error("no open dark floor here")
+		quit(1)
+	return best
+
+
+func _free(d: WorldData, middle: Vector2i) -> bool:
+	if _main.boss_fight() != null and _main.boss_fight().room.holds(Arena.spawn_feet(middle)):
+		return false
+	for dy: int in range(-ROOM.y, ROOM.y + 1):
+		for dx: int in range(-ROOM.x, ROOM.x + 1):
+			var feet: Vector2 = Arena.spawn_feet(middle + Vector2i(dx, dy))
+			if not Movement.can_stand(d, feet) or _arena.in_light(feet):
+				return false
+	return true
 
 
 func _shot(name: String, h: HereticSim) -> void:
+	name = ("night_" if _arena.data.map_id == Config.MAP_SURFACE else "dungeon_") + name
 	print("FILM %s winded=%d state=%d pose=%s" % [name, h.winded, h.state, HereticArt.pose(h)])
 	if _blind:
 		return

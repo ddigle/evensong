@@ -1,1 +1,2 @@
 script|film.gd|--class=paladin --seed=3 --test-no-spawns --test-no-creatures --start-map=dungeon
+script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --weather=clear --time=night
