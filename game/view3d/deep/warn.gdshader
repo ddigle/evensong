@@ -56,7 +56,7 @@ void fragment() {
 			float in_ = step(0.0, u) * step(u, L);
 			float done = step(u, fill * L);
 			if (kind == 0) {
-				line = in_ * step(v, 1.05) * max(done, 0.62);
+				line = in_ * step(v, 1.05) * max(done, 0.80);
 				line = max(line, in_ * done * step(v, 2.1) * 0.45);
 				float tip = abs(u - fill * L) + v;    // the running head
 				line = max(line, step(tip, 5.0));
@@ -70,8 +70,8 @@ void fragment() {
 				float body = in_ * step(v, w);
 				float edge = body * step(w - 1.6, v) + step(v, w) * step(abs(u - L), 1.0) * (1.0 - round_);
 				float arrow = step(mod(u + v * 0.9, 18.0), 4.0) * step(v, w - 3.0) * body;
-				line = max(edge * mix(0.75, 1.0, done), arrow * mix(0.30, 0.95, done));
-				veil = body * mix(0.14, 0.36, done);
+				line = max(edge, arrow * mix(0.52, 0.95, done));    // the edge whole from the first tick: a far half that was fainter read as safe
+				veil = body * mix(0.22, 0.40, done);
 				glow = in_ * exp(-max(v - w, 0.0) / 6.0) * mix(0.35, 1.0, done);
 				dark = in_ * step(w, v) * step(v, w + 1.2) * 0.5;
 			}
@@ -116,7 +116,7 @@ void fragment() {
 				float n = abs(fract(t / 6.2831853 * c_.w) - 0.5) * 6.2831853 * r / c_.w;
 				line = max(line, step(n, 1.6) * step(Rd, r) * step(r, Rd + 6.0));
 			}
-			veil = body * mix(0.13, 0.42, done) * mix(0.75, 1.0, odd);
+			veil = body * mix(0.21, 0.42, done) * mix(0.75, 1.0, odd);
 			glow = exp(-max(r - Rd, 0.0) / 7.0) * sec * mix(0.55, 1.0, fill);
 			dark = max(step(abs(r - Rd - 0.8), 0.9), 0.0) * sec * 0.5;
 		}
