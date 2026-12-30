@@ -2,13 +2,15 @@ extends SceneTree
 ## A party of player_bot.gd's players in one arena of the real game offline (nothing goes over a wire, nothing is written): an ambush of the first dungeon,
 ## its leader, the saint of the second or its sealed tomb. Its foes are as many and as strong as for that many people (Arena.step counts them).
 ##   godot --headless --path game --script res://tools/party_bot.gd -- [--at=ambush|leader|saint|tomb] [--party=paladin,archer,cleric,miner] [--gear=iron] [--hand=ordinary]
-##         [--seeds=1,2,3] [--taunts=never,ready,guard] [--react=20] [--potions=3] [--poison=0] [--herbs=0] [--max-seconds=300] [--minds=1.0]
+##         [--seeds=1,2,3] [--taunts=never,ready,guard] [--react=20] [--potions=3] [--poison=0] [--herbs=0] [--max-seconds=300] [--minds=1.0] [--stays]
 ## A line a fight, for every habit of the paladin with his taunt ("ready": as soon as it is and somebody is near; "guard": when somebody it reaches is after
 ## another), and a table. Lost: all of them are down at once. What it counts of the taunts (docs/design/combat.md, "떼어 내기"):
 ##   taunts   how often he taunted, peels: how often at least one it reached was after another who is up, peeled / boss: how many of them were heretics / the leader
 ##   open     of the fight's time, the share with the taunt ready and somebody it reaches after another
 ##   from     of the conviction he gathered, how much came from taunts
 ## and against a boss, at the line's end, how much of his part each gave (given) and what the vows count (vows: blows/dashed through/bottles).
+## At the tomb the same of its own vow (Vow &"unburied"): given: percent of an even part of all that was given; vows: blows / what broke it ("": kept; left: out of
+## the room and its doorway, down). --stays: they keep to the room, as whoever has the vow does (tomb_bot.gd).
 ## --minds: fight_bot.gd's, for all of them (0 a novice, 1 the ordinary hand). --gear: iron-weapon too.
 ## A herbalist has the weapon's skill alone without --poison or --herbs. Who is not lifted in 30 s is out. They do not talk, nor share out who takes whom: people do better.
 
@@ -28,6 +30,7 @@ var poison: int = 0
 var herbs: int = 0
 var max_seconds: int = 300
 var minds: float = 1.0
+var stays: bool = false
 
 
 class Tally:
@@ -72,6 +75,8 @@ func _initialize() -> void:
 				potions = value.to_int()
 			"--poison":
 				poison = value.to_int()
+			"--stays":
+				stays = true
 			"--herbs":
 				herbs = value.to_int()
 			"--max-seconds":
@@ -191,6 +196,8 @@ func _fight(habit: String, world_seed: int) -> Tally:
 		if a.boss == null:
 			bot.stay = p.sim_position
 			bot.seeks_from = 30 * Config.NET_TICK_RATE if at == "ambush" else 0
+			if at == "tomb" and stays:
+				bot.within = a.tomb.floor.grow(1)
 		p.hurt.connect(func(_amount: int, down: bool) -> void: t.downs += int(down))
 		for c: Dictionary in p.respawn_due.get_connections():  # who is not lifted in time is out of this fight: nobody comes back at the altar
 			var back: Callable = c["callable"]
@@ -202,6 +209,7 @@ func _fight(habit: String, world_seed: int) -> Tally:
 		for e: EditLog.WorldEdit in a.tomb.press(a, players[0]):
 			main.current_world().apply_edit(e)
 	var woke: int = 0
+	var out: Dictionary[Player, bool] = {}  # who left the tomb's room
 	var had: int = 0
 	for tick: int in max_seconds * Config.NET_TICK_RATE:
 		if at == "ambush":
@@ -212,6 +220,10 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			main.current_world().apply_edit(e)
 		if a.boss != null and not a.boss.sim.awake() and a.boss.sim.alive():
 			woke = tick + 1
+		if at == "tomb":
+			for p: Player in players:
+				if not a.tomb.floor.grow(1).has_point(Aim.feet_cell(p.sim_position)):
+					out[p] = true
 		if paladin != null:
 			var p: Player = paladin.player()
 			t.gained += maxi(p.skills.resource - had, 0)
@@ -230,6 +242,11 @@ func _fight(habit: String, world_seed: int) -> Tally:
 			t.given.append("%s:%d" % [bot.fight.class_id, a.boss.record.given(bot.player().get_instance_id()) * 100 * bots.size() / a.boss.sim.hp_max])
 			t.asked.append("%s:%d/%d/%d" % [bot.fight.class_id, a.boss.record.of(bot.player().get_instance_id(), FightRecord.Did.BLOWS),
 				a.boss.record.of(bot.player().get_instance_id(), FightRecord.Did.NEAR), bot.player().bottles_used])
+		if at == "tomb" and a.tomb.record != null:
+			var id: int = bot.player().get_instance_id()
+			t.given.append("%s:%d" % [bot.fight.class_id, a.tomb.record.given(id) * Config.VOW_SHARE_PCT / maxi(a.tomb.record.of(id, FightRecord.PART), 1)])
+			t.asked.append("%s:%d/%s" % [bot.fight.class_id, a.tomb.record.of(id, FightRecord.Did.BLOWS), "down" if not bot.player().vitals.alive() else "left" if out.has(bot.player()) \
+				else Vow.missed(&"unburied", a.tomb.record, id, bot.fight.class_id)])
 	root.remove_child(main)
 	main.free()
 	return t
