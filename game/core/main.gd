@@ -2398,8 +2398,20 @@ func _look_for_pot() -> void:
 			hud.note(NamesKo.POT_TONIGHT, Config.NOTE_GOAL_MS)
 	if hung and _pot_hung != p.day:
 		_pot_hung = p.day
-		hud.note(NamesKo.pot_hangs(EveningPot.crystal(land.data.world_seed, p.day)), Config.NOTE_GOAL_MS)
+		hud.note_while(_pot_words.bind(p.day))  # the procession of that dusk comes first
 		print("EVENSONG_POT day=%d ticks=%d" % [p.day, day_clock.ticks])
+
+
+## What is said of the pot of day `day`: nothing once it is gone, he had his soup or stands by it.
+func _pot_words(day: int) -> String:
+	var p: WorldProgress = world_progress()
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if p == null or land == null or land.data == null or p.day != day or not EveningPot.hangs(land.data, day_clock.ticks) or player.meal.potted == day:
+		return ""
+	var c: Vector2i = EveningPot.places(land.data)[0]
+	if player.data == land.data and c != EveningPot.NOWHERE and player.sim_position.distance_to(Villagers.feet(c)) <= EveningPot.REACH:
+		return ""
+	return NamesKo.pot_hangs(EveningPot.crystal(land.data.world_seed, day))
 
 
 ## The evening the village's lamps are lit by hand (LampEvening), and the tiles of those that are out, for whoever shows them (View3D). Every tick, whichever

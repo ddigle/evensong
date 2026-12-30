@@ -1,0 +1,4 @@
+script|film.gd|--map=new --seed=93 --test-altar-tier=1 --tag=march
+script|film.gd|--map=new --seed=52 --test-altar-tier=1 --tag=lamps
+script|film.gd|--map=new --seed=3 --test-altar-tier=1 --tag=plain_march
+script|film.gd|--map=new --seed=12 --test-altar-tier=1 --tag=plain_lamps
