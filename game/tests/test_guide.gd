@@ -1265,12 +1265,13 @@ func _check_evening(main: Main) -> void:
 	main._show_daylight()
 	clear_notes(main)
 	main.step_day()
-	var morning: PackedStringArray = shown(main)
-	if Weather.kind_of(main.world.data.world_seed, 2, 0) == Weather.Kind.FOG:
-		check(morning.size() == 2 and morning[0].contains("둥글게"), "in fog: a ring of mushrooms too (WildGrowth.ring): %s" % morning)
-		morning.remove_at(0)
-	check_eq(morning, PackedStringArray([NamesKo.DAWN]), "the morning")
+	check_eq(shown(main), PackedStringArray([NamesKo.DAWN]), "the morning: its own line alone")
 	clear_notes(main)
+	if Weather.kind_of(main.world.data.world_seed, 2, 0) == Weather.Kind.FOG:
+		main.hud.say_kept_back()
+		check(shown(main).size() == 1 and shown(main)[0].contains("둥글게"), "in fog, once that is read: a ring of mushrooms (WildGrowth.ring): %s" % shown(main))
+		clear_notes(main)
+	main.hud._kept_back.clear()
 	main.world_ticks = DayClock.cycle() + 100
 	main.day_clock.set_ticks(Config.DAY_TICKS - Config.DUSK_TICKS - 1)
 	main._show_daylight()
