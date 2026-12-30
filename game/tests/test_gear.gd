@@ -1317,6 +1317,10 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 		if what.begins_with("hammer"):
 			main.set_physics_process(false)  # a blow is gone HAMMER_REST_TICKS later, which a busy machine runs in three drawn frames
 		await await_frames(GearShow.AFTER + 3)
+		for i: int in 60:  # he is told by the steps, of which a frame drawn may have none
+			if what != "vow_told" or main._vow_told == 2:
+				break
+			await tree.physics_frame
 		var d: WorldData = main.world.data
 		check(Movement.can_stand(d, main.player.sim_position), "%s: he stands where he can" % what)
 		if Village.new_kind == Village.Kind.RIVER:

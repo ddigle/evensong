@@ -530,7 +530,7 @@ func _check_many() -> void:
 		check(InfoCard.height_of(c, InfoCard.rows_of(c).size()) <= InfoCard.BESIDE_MAX_H, "%s: %d px" % [r.id, InfoCard.height_of(c, InfoCard.rows_of(c).size())])
 		if (c.says(NamesKo.hint("craft_many")) and c.says(NamesKo.hint("craft")) or c.says(NamesKo.hint("craft_or_many"))) != Crafting.makes_many(r):
 			untold.append(r.id)
-		check(not InfoCard.of_recipe(r, who, inv, null).says(NamesKo.hint("craft_many")), "%s: nothing of it in a session" % r.id)
+		check(not InfoCard.of_recipe(r, who, inv, null).says(NamesKo.hint("craft_many")), "%s: nothing of it where it is not asked for" % r.id)
 		var bare: InfoCard.Content = InfoCard.of_recipe(r, who, knowing(r), null, null, null, [], true)
 		check(not bare.says(NamesKo.hint("craft_many")) and not bare.says(NamesKo.hint("craft_or_many")), "%s: nor when it cannot be made" % r.id)
 	check(untold.is_empty(), "the cards with no room for it: %s" % ", ".join(untold))
@@ -645,7 +645,10 @@ func _check_main_many() -> void:
 	main.net.role = NetSession.Role.CLIENT
 	main.net.local_ops.clear()
 	panel.click_at(at, true)
-	check(main.net.local_ops.size() == 1 and inv.count_of(ore.item) == 3 * ore.count, "in a session: one request")
+	check(main.net.local_ops.size() == 3 and inv.count_of(ore.item) == 3 * ore.count, "in a session: the three are asked for, and the host makes them")
+	main.net.local_ops.clear()
+	panel.click_at(at)
+	check_eq(main.net.local_ops.size(), 1, "a plain click there: one")
 	main.net.local_ops.clear()
 	main.net.role = NetSession.Role.OFFLINE
 	panel.click_at(at)
@@ -677,7 +680,7 @@ func _check_main_many() -> void:
 	main.net.role = NetSession.Role.CLIENT
 	main.open_crafting(panel.station)
 	panel.selected = panel.recipes.find(r)
-	check(main.hud.card_now().says(one_line), "in a session Shift does nothing")
+	check(main.hud.card_now().says("Shift+클릭: 4번"), "in a session the same")
 	main.net.role = NetSession.Role.OFFLINE
 	main.open_crafting(panel.station)
 	panel.selected = panel.recipes.find(r)
@@ -695,7 +698,8 @@ func _check_main_many() -> void:
 	main.net.role = NetSession.Role.CLIENT
 	var anvil_at: Crafting.StationAt = panel.station
 	main.open_crafting(anvil_at)
-	check(not _tells_many(main.hud.card_now()), "nor in a session")
+	panel.selected = panel.recipes.find(r)
+	check(_tells_many(main.hud.card_now()), "told of in a session too")
 	main.net.role = NetSession.Role.OFFLINE
 	main.open_crafting(anvil_at)
 	panel.selected = panel.recipes.find(r)

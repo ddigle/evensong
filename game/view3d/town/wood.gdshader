@@ -50,8 +50,7 @@ void fragment() {
 	if (leaf) {
 		float left = smoothstep(-0.55, 0.45, dot(nw, normalize(vec3(-0.8, 0.45, 0.35))));    // painted: the side away from the light is blue and dark
 		vec3 c = n.rgb * mix(vec3(0.42, 0.62, 0.86), vec3(1.25, 1.18, 0.9), left) * crease * UV2.y;
-		float top = smoothstep(0.62, 0.98, left) * smoothstep(0.14, 0.30, dot(n.rgb, vec3(0.3, 0.6, 0.1)));
-		c = mix(c, mix(vec3(0.010, 0.022, 0.055), vec3(0.055, 0.085, 0.165), top) * crease, night);    // by night blue-black, the moon on the needles of the left boughs
+		c = mix(c, n.rgb * mix(vec3(0.07, 0.18, 0.38), vec3(0.40, 0.62, 0.62), left * left) * crease * UV2.y, night);    // by night dark teal like the leaves beside them, needle by needle, the moon on the left boughs
 		ALBEDO = c;
 		AO = 0.85;
 		EMISSION = c * fill * vec3(0.3, 0.7, 0.5) + c * moon * 1.6 + c * night * 0.55;
