@@ -12,8 +12,7 @@ extends Node2D
 ##     jitter()) and, on its own hit, the local player's pose holds as long (Player.hold_pose).
 ## The effects are this node's children in world px, above the maps and unshaded (they read in the dark); only a view on the
 ## shown map makes any (shown(): hidden maps still sync). Whose blow it was stands on the foe (HereticSim.hurt_by); a guest's machine is not
-## told: there his own swing is guessed (the foe is within Config.OWN_HIT_REACH_PX of him and it landed at most Config.OWN_HIT_TICKS ago,
-## PROVISIONAL), and his arrows and what he brings down on a place are known by where they went (NetCombat).
+## told, and knows his own by where and when they came down (NetCombat.OwnBlow).
 ##   - what his own blow weighs goes by how he struck (Config.BLOW_WEIGHTS): from afar no pose of his is held, the foe it met shakes longer.
 
 enum Tone { FOE, HURT, HEAL, POISON, WARDED }
@@ -157,7 +156,7 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		return 0
 	_live._count(&"boss_hit" if boss else &"foe_hit")
 	var me: Player = local_player()
-	var own: int = own_blow(me, feet, up, by, how)
+	var own: int = own_blow(me, by, how)
 	var mine: bool = own >= 0
 	var foe: Element.Foe = Element.Foe.BOSS if boss else kind
 	_live._spark(feet - Vector2(0, up), spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE, 1.0, feet)
@@ -174,7 +173,7 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		var holds: int = weighs[3]
 		if holds > 0:
 			_live._count(&"own_hit")
-			me.hold_pose(holds)
+			_hold(me, holds)
 			PlayerCamera.add_trauma(shakes, kills)
 		else:
 			_live._count(&"own_far")
@@ -191,22 +190,21 @@ static func foe_held(host: CanvasItem, feet: Vector2, toward: Vector2, by: int, 
 	_live._count(&"foe_held")
 	_live._shards(feet, toward)
 	var me: Player = local_player()
-	var own: int = own_blow(me, feet, BODY_UP, by, how)
+	var own: int = own_blow(me, by, how)
 	if own >= 0:
 		var holds: int = Config.BLOW_WEIGHTS[own][3]
-		me.hold_pose(holds / 2)
+		_hold(me, holds / 2)
 
 
-## Whether a blow on the foe at `feet` was the local player `me`'s: its HereticSim.Struck, or -1. `by` and `how`: HereticSim's hurt_by and hurt_how. Not
-## told (`by` < 0), one that stands by him as he strikes with what he holds is his.
-static func own_blow(me: Player, feet: Vector2, up: int, by: int, how: HereticSim.Struck) -> int:
-	if me == null or by >= 0 and by != me.get_instance_id():
-		return -1
-	if by >= 0:
-		return how
-	if not me.struck_within(Config.OWN_HIT_TICKS) or me.sim_position.distance_to(feet) > Config.OWN_HIT_REACH_PX + (up - BODY_UP):
-		return -1
-	return HereticSim.Struck.BY_HAND if me.action_skill.is_empty() or me.action_skill == Thief.FLURRY else HereticSim.Struck.HAND_SKILL
+## Whether a blow was the local player `me`'s: its HereticSim.Struck, or -1. `by` and `how`: HereticSim's hurt_by and hurt_how.
+static func own_blow(me: Player, by: int, how: HereticSim.Struck) -> int:
+	return how if me != null and by == me.get_instance_id() else -1
+
+
+## His pose holds as what he struck shudders; a guest sees what it did a round trip later, and his does only while his swing is fresh.
+static func _hold(me: Player, ticks: int) -> void:
+	if not guess.is_valid() or me.landed_within(Config.OWN_HIT_TICKS):
+		me.hold_pose(ticks)
 
 
 ## Player `p`'s gear broke (Hud._watch_wear): a spark at its body and a short shake, for itself only.

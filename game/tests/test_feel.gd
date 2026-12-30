@@ -30,25 +30,25 @@ func run() -> Array[String]:
 	return failures
 
 
-## Whose a blow was: what stands on the foe before what is guessed; and what is struck by hand is felt otherwise than what is hit from afar.
+## Whose a blow was, and how he struck: what stands on the foe. His pose holds for it; a guest's while his swing is fresh.
 func _check_whose() -> void:
 	var p: Player = Player.new()
-	p.sim_position = AT
 	var me: int = p.get_instance_id()
-	var near: Vector2 = AT + Vector2(20, 0)
-	var far: Vector2 = AT + Vector2(90, 0)
-	for row: Array in [[RigData.Anim.SWORD, 60, far, me, HereticSim.Struck.BY_HAND, "his sword", HereticSim.Struck.BY_HAND], [RigData.Anim.SWORD, 2, near, -1, HereticSim.Struck.BY_HAND, "a sword beside it, on a guest's machine"],
-			[RigData.Anim.SWORD, 2, near, me + 1, -1, "another's blow as he swings"], [RigData.Anim.SWORD, 2, near, 0, -1, "nobody's blow"],
-			[RigData.Anim.SWORD, 60, near, -1, -1, "long after his swing"], [RigData.Anim.BOW, 2, near, me, HereticSim.Struck.AFAR, "his arrow, however near"],
-			[RigData.Anim.BOW, 20, far, me, HereticSim.Struck.AFAR, "his arrow"], [RigData.Anim.PICKAXE, 59, far, me, HereticSim.Struck.AFAR, "his rocks from above"], [RigData.Anim.PICKAXE, 2, near, me, HereticSim.Struck.AFAR, "and as he swings beside them"],
-			[RigData.Anim.MAGIC, 20, far, -1, -1, "a guest's machine that knows of none of his there"]]:
-		p._land_anim = row[0]
-		p._land_age = row[1]
-		var feet: Vector2 = row[2]
-		var by: int = row[3]
-		var how: HereticSim.Struck = row[6] if row.size() > 6 else HereticSim.Struck.AFAR
-		check_eq(Feel.own_blow(p, feet, Feel.BODY_UP, by, how), row[4], str(row[5]))
-	check_eq(Feel.own_blow(p, near, Feel.BODY_UP, me, HereticSim.Struck.CAST), HereticSim.Struck.CAST, "a choice skill's")
+	for how: HereticSim.Struck in HereticSim.Struck.values() as Array[HereticSim.Struck]:
+		check_eq(Feel.own_blow(p, me, how), how, "his own, %d" % how)
+		for by: int in [me + 1, 0, -1]:
+			check_eq(Feel.own_blow(p, by, how), -1, "another's, nobody's, one a guest's machine knows nothing of (%d)" % by)
+	check_eq(Feel.own_blow(null, me, HereticSim.Struck.BY_HAND), -1, "nobody here")
+	for row: Array in [[0, 4], [Config.OWN_HIT_TICKS, 4], [Config.OWN_HIT_TICKS + 1, 0], [18, 0]]:
+		p._land_age = row[0]
+		for guest: bool in [false, true]:
+			Feel.guess = func(_feet: Vector2) -> Vector2: return Vector2.INF
+			if not guest:
+				Feel.guess = Callable()
+			p._hold = 0
+			Feel._hold(p, 4)
+			check_eq(p._hold, row[1] if guest else 4, "his pose, %d ticks after his swing came down (a guest: %s)" % [p._land_age, guest])
+	Feel.guess = Callable()
 	p.free()
 	check(Feel.jitter(Config.HITSTOP_TICKS + 1).length() == 2.0 and Feel.jitter(Config.HITSTOP_TICKS).length() == 1.0 and Feel.jitter(0) == Vector2.ZERO, "wide, then narrow, then still")
 	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
@@ -113,7 +113,8 @@ func _check_guest() -> void:
 	nc.local_slot = 1
 	for row: Array in [[1, Arena.BurstKind.HOLY, 100, HereticSim.Struck.AFAR_SKILL, "his own light"], [1, Arena.BurstKind.ROCKS, 100, HereticSim.Struck.SIGNATURE, "his own rocks"],
 			[1, Arena.BurstKind.RAIN, 100, HereticSim.Struck.AFAR, "his third arrow, which borrows the rain's picture", NetProtocol.BURST_BLOW], [2, Arena.BurstKind.HOLY, 100, -1, "another's"], [1, Arena.BurstKind.TAUNT, 100, -1, "no blow"],
-			[1, Arena.BurstKind.ROCKS, 80, -1, "one long past"], [1, Arena.BurstKind.ROCKS, 130, -1, "one to come"]]:
+			[1, Arena.BurstKind.SWEEP, 100, HereticSim.Struck.HAND_SKILL, "his sweep"], [1, Arena.BurstKind.CRUSH, 100, HereticSim.Struck.AFAR, "his third blow, which borrows the crush's", NetProtocol.BURST_BLOW],
+			[1, Arena.BurstKind.ROCKS, 98, -1, "one the state before told of"], [1, Arena.BurstKind.ROCKS, 104, -1, "one the next will tell of"]]:
 		var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
 		e.kind = NetProtocol.ShotEvent.Kind.BURST
 		e.owner = row[0]
@@ -124,11 +125,19 @@ func _check_guest() -> void:
 		e.flags = row[5] if row.size() > 5 else 0
 		nc._own_blows.clear()
 		nc._on_skill_event(e)
-		nc._t_draw = 102.0
-		nc._t_fresh = 110.0
-		var o: NetCombat.OwnBlow = nc._own_blow(AT + Vector2(20, 0))
+		var o: NetCombat.OwnBlow = nc._own_blow(AT + Vector2(20, 0), 99, 102)
 		check_eq(-1 if o == null else int(o.how), row[3], str(row[4]))
-		check(nc._own_blow(AT + Vector2(80, 0)) == null, "%s, far from it" % row[4])
+		check(nc._own_blow(AT + Vector2(80, 0), 99, 102) == null, "%s, far from it" % row[4])
+	nc._own_blows.clear()
+	nc.struck_by_hand(NetCombat.OwnBlow.by_hand(AT, Vector2.RIGHT, Combat.attack_for(&"sword")), 100)
+	var reach: float = Combat.attack_for(&"sword").reach
+	for row: Array in [[Vector2(reach, 0), 99, true, "at the end of his sword"], [Vector2(reach + 12.0, 0), 99, true, "pushed on by it"], [Vector2(-3, 0), 99, true, "right where he is"],
+			[Vector2(-reach, 0), 99, false, "behind him"], [Vector2(reach * 2.0 + 15.0, 0), 99, false, "far out of its reach"], [Vector2(reach, 0), 101, false, "one struck later"]]:
+		var off: Vector2 = row[0]
+		var since: int = row[1]
+		var o: NetCombat.OwnBlow = nc._own_blow(AT + off, since, since + 3)
+		check_eq(o != null, row[2], "by hand: %s" % row[3])
+		check(o == null or o.how == HereticSim.Struck.BY_HAND and o.from == AT, "%s: from where he stood" % row[3])
 
 
 func _slide(how: HereticSim.Struck = HereticSim.Struck.AFAR) -> float:

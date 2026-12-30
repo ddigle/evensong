@@ -46,6 +46,7 @@ func run() -> Array[String]:
 	await _check_capture_cut_off()
 	await _check_two_archers()
 	await _check_full_inventory()
+	await _check_whose_blow()
 	await _check_killing_blow()
 	await _check_rare_refused()
 	await _check_view_and_quiet()
@@ -1011,6 +1012,38 @@ static func _drop_word(data: WorldData) -> String:
 	for id: int in data.drop_ids():
 		out.append("%s x%d" % [data.drops[id].item, data.drops[id].count])
 	return ", ".join(out)
+
+
+## A guest's machine knows the beast he struck by hand for his, and not the one the host struck.
+func _check_whose_blow() -> void:
+	var r: Rig = _rig(PALADIN)
+	r.delay = 3
+	await await_frames(1)
+	var herd: Creatures = r.host.herd_on(Config.MAP_SURFACE)
+	var f: Vector2 = spot(r)
+	r.s.local.player.teleport(f + Vector2(0, 200))
+	var c: Client = _join(r, 101, PALADIN, f)
+	var his: CreatureSim = herd.spawn(DEER, f + Vector2(16, 0))
+	var other: CreatureSim = herd.spawn(DEER, f + Vector2(-16, 0))
+	var nc: NetCombat = c.s.client.combat
+	var had: Dictionary[int, int] = {his.id: his.hp, other.id: other.hp}
+	var told: Dictionary[int, PackedInt32Array] = {his.id: [], other.id: []}
+	for t: int in 90:
+		c.action = swing_at(f + Vector2(16, 0)) if t < 30 else null
+		if t == 20:
+			r.host.arenas[Config.MAP_SURFACE].hit_creature(other, 1, r.s.local.player.get_instance_id())
+		if told[his.id].is_empty():
+			his.pos = f + Vector2(16, 0)
+		_tick(r)
+		nc.bodies[nc.local_slot] = c.s.local.player.get_instance_id()  # as every frame does (SessionClient)
+		nc.sample(float(r.s.tick - r.delay), SessionClient.interp_delay_ticks())
+		for d: CreatureSim in nc.arena.herd.list:
+			if d.hp < had.get(d.id, 0):
+				told[d.id].append(d.hurt_how if d.hurt_by == c.s.local.player.get_instance_id() else -1)
+				had[d.id] = d.hp
+	check(told[his.id].size() >= 1 and told[his.id][0] == HereticSim.Struck.BY_HAND, "his blow on the deer is his (%s)" % told[his.id])
+	check_eq(told[other.id], PackedInt32Array([-1]), "the host's on the other is not")
+	_free_rig(r)
 
 
 func _check_killing_blow() -> void:
