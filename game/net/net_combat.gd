@@ -1326,7 +1326,8 @@ func _own_blow(feet: Vector2, since: int, state: int, wide: float = 0.0, high: f
 			there = Combat.in_arc(o.at, o.dir, feet.move_toward(o.at + o.dir * minf(o.at.distance_to(feet), o.reach - 1.0), OWN_HAND_PX + wide), o.reach, o.arc_deg)
 		else:
 			var off: Vector2 = o.at - Combat.body_point(feet)
-			there = Vector2(maxf(absf(off.x) - wide, 0.0), off.y - clampf(off.y, -high, 0.0)).length() <= o.reach
+			var up: float = off.dot(Combat.lifted(1.0))
+			there = Vector2(maxf(absf(off.cross(Combat.lifted(1.0))) - wide, 0.0), up - clampf(up, 0.0, high)).length() <= o.reach
 		if there and (best == null or Config.BLOW_WEIGHTS[o.how][0] > Config.BLOW_WEIGHTS[best.how][0]):
 			best = o
 	return best

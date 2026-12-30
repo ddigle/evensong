@@ -235,21 +235,26 @@ const DEEDS: Dictionary[StringName, String] = {
 ## What the units of the entries are called, and what the benefits that count every page's say before their numbers.
 const UNITS: Dictionary[String, String] = {"creature": "생물", "resource": "자원", "achievement": "업적"}
 const PAGES_TOGETHER: String = "전체"
+## A benefit's line at its end: how many entries of which page it still waits for, and that it is his.
+const BENEFIT_WAITS: String = "{page} {n}개 더"
+## Over those lines: what is counted.
+const BENEFITS_FOR: String = "그림을 채우면 받는 것"
+const BENEFIT_HELD: String = "받음"
 ## 2-3: what each benefit (Collection.benefits) gives, as one line of the panel, and as it is lit. PROVISIONAL words.
 const BENEFITS: Dictionary[StringName, String] = {
-	&"archer": "화살 피해 +{arrow}%", &"paladin": "맞아도 정화가 안 끊김", &"miner": "땅 울리기가 바위도 깎음",
-	&"cleric": "치유가 불·웅덩이도 끔", &"herbalist": "물뿌리개와 낫이 세 칸",
-	&"all": "모두의 방어 +{all_defence}", &"world": "상인이 {restock_fast}마다 채움",
+	&"archer": "화살 피해 +{arrow}%", &"paladin": "맞아도 정화 안 끊김", &"miner": "땅 울리기가 바위도 깸",
+	&"cleric": "치유로 불·웅덩이 끔", &"herbalist": "물뿌리개·낫이 세 칸",
+	&"all": "모두의 방어 +{all_defence}", &"world": "상인 물건 빨리 보충",
 }
 const BENEFITS_LIT: Dictionary[StringName, String] = {
 	&"archer": "{archer} · 이제 화살 피해가 {arrow}% 늘었습니다", &"paladin": "{paladin} · 이제 맞아도 정화가 끊기지 않습니다",
-	&"miner": "{miner} · 이제 땅 울리기가 둘레의 바위도 깎습니다", &"cleric": "{cleric} · 이제 치유가 발밑의 불과 웅덩이도 끕니다",
+	&"miner": "{miner} · 이제 땅 울리기가 둘레의 바위도 깹니다", &"cleric": "{cleric} · 이제 치유가 발밑의 불과 웅덩이도 끕니다",
 	&"herbalist": "{herbalist} · 이제 물뿌리개와 낫이 세 칸에 닿습니다",
 	&"all": "컬렉션 · 이제 모두의 방어가 {all_defence} 늘었습니다", &"world": "컬렉션 · 이제 상인이 {restock_fast}마다 물건을 채웁니다",
 }
 
 ## An archer who opens a world his arrows were stronger in (Collection.arrows_dimmed).
-const ARROWS_DIMMED: String = "화살 피해 +{arrow}%는 이제 {page} 쪽의 그림 {need}칸을 채우면 켜집니다 · 지금 {have}칸"
+const ARROWS_DIMMED: String = "화살 피해 +{arrow}%는 이제 {page} 쪽의 그림 {need}개를 채우면 켜집니다 · 지금 {have}개"
 
 const GRADE_FINE: String = "상급"
 
@@ -493,8 +498,8 @@ const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오�
 ## To a paladin, as a small shrine falls (Purify.stopped_source; 임시).
 const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게 걷힙니다"
 const PROMPT_PURIFY_WIDE: String = "넓게 정화"
-## Beside a small shrine that stands (Purify.by_shrine): it is the ground that F clears.
-const PROMPT_PURIFY_GROUND: String = "땅 정화"
+## Everywhere else. It names the ground: "정화" alone, a shrine in sight, read as something done to the shrine.
+const PROMPT_PURIFY: String = "오염된 땅 정화"
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
@@ -506,7 +511,7 @@ const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS]
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
-	"pin": "{drop}: 화면에 두기", "unpin": "{drop}: 화면에서 빼기", "pad_pin": "{pad_pin}: 화면에 두기", "pad_unpin": "{pad_pin}: 화면에서 빼기",
+	"pin": "{drop}: 재료 메모", "unpin": "{drop}: 메모 끄기", "pad_pin": "{pad_pin}: 재료 메모", "pad_unpin": "{pad_pin}: 메모 끄기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
 	"rename": "클릭: 다음 이름으로",
@@ -2335,7 +2340,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 const SKILL_ANSWERS: Dictionary[StringName, String] = {
 	&"taunt": "쏘거나 던지는 적도 물러서지 않습니다.",
 	&"piercing_arrow": "적이 두른 보호막은 한 번에 깨지고 피해도 다 들어갑니다.",
-	&"potion_throw": "중독된 적은 사제의 치유와 보호막을 받지 못합니다.",
+	&"potion_throw": "중독된 적은 적 사제의 치유와 보호막을 받지 못합니다.",
 	&"rockfall": "채찍 든 적이 돌진할 때 맞으면 {wall_stun} 기절합니다.",
 }
 ## The same for the choice skills.
@@ -2345,9 +2350,9 @@ const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다. 벽에 부딪히면 더 다칩니다.",
 	&"night_forest": "마우스 자리에 숲이 돋아 피해 {damage}, 뿌리가 감긴 적은 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
 	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}에 오는 화살·침·불덩이를 막고, 끝나면 적을 밀치고 피해 {damage}. 벽이나 나무에 부딪히면 더 다칩니다.",
-	&"star_rain": "지난 {marks_ticks} 동안 맞힌 적마다 별이 하나씩(모두 {most}개까지) 떨어져 피해 {damage}. {range_px} 안에서 벽에 안 가린 적만 맞습니다.",
+	&"star_rain": "지난 {marks_ticks} 동안 맞힌 적에게 별이 하나씩(모두 {most}개까지) 떨어져 피해 {damage}. {range_px} 안에서 벽에 안 가린 적만 맞습니다.",
 	&"evening_bell": "둘레 {radius_px}에 종이 {tolls}번 울려 불과 오염 웅덩이를 끄고, 적을 밀치며 피해 {damage}씩. 벽에 부딪히면 더 다칩니다.",
-	&"rose_window": "{delay_ticks} 동안 빛 속의 나와 동료를 {heal_every}마다 {heal_hp} 치유합니다. 끝날 때 쓰러진 동료 하나를 일으키고 적에게 피해 {damage}.",
+	&"rose_window": "마우스 자리의 빛이 {heal_every}마다 나와 동료를 {heal_hp} 치유하고, {delay_ticks} 뒤 꺼질 때 쓰러진 동료 하나를 일으키며 적에게 피해 {damage}.",
 	&"bright_vein": "둘레 {radius_px}의 적에게 피해 {damage}, 맞은 적 하나마다 지구력이 {endurance}씩(한 번에 {endurance_max}까지) 찹니다.",
 	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 적 사제의 기도도 끊습니다.",
 }
@@ -2374,9 +2379,9 @@ const CHOICE_ROW_NONE: String = "아직 없음"
 ## At the end of a row of the choice panel: the one key 3 is, one it can be, one that still waits for so many cells of the page. PROVISIONAL words.
 const CHOICE_ROW_WORN: String = "{three} 키에 있음"
 const CHOICE_ROW_OPEN: String = "제단 빛 안에서 바꾸기"
-const CHOICE_ROW_WAITS: String = "{n}칸 더 채우기"
+const CHOICE_ROW_WAITS: String = "그림 {n}개 더 채우기"
 ## A choice skill his page has not opened yet (Config.CHOICE_OPENS), on the locked slot's card and on its own. PROVISIONAL words, as the two below.
-const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 그림 {need}칸을 채우면 열립니다 · 지금 {have}칸"
+const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 그림 {need}개를 채우면 열립니다 · 지금 {have}개"
 ## The slot has opened with its first skill, and later a further one to choose, told in the altar's light, where he can.
 const CHOICE_OPENED: String = "{three} 키에 새 스킬이 생겼습니다 · {skill}"
 const CHOICE_MORE: String = "{three} 키의 스킬을 바꿀 수 있습니다 · {skill} · 컬렉션({key})에서 고르기"

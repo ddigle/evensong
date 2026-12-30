@@ -794,7 +794,7 @@ func _check_main_holds() -> void:
 			break
 	p.teleport(feet_in(ash))
 	p.aim_sector = Aim.Sector.SOUTH
-	check_eq(main.prompt_for(p)[1], "정화", "by the ash: the channel")
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_PURIFY, "by the ash: the channel")
 	var fallen: Player = main.add_ally("miner", true)
 	fallen.teleport(p.sim_position)
 	check_eq(main.prompt_for(p)[1], "소생", "a friend down there: the revive")

@@ -323,6 +323,11 @@ func _check_card_light() -> void:
 	l.done(DeepLamps.OUT_SEC)
 	l.follow(Vector3.ZERO, Vector3.ZERO, paint, false)
 	check(l.on_card(chest).y > 0.2, "beside a boss (%s)" % l.on_card(chest))
+	var awake: Vector2 = Vector2(l.others[0].force, l.others[0].reach)
+	l.begin()
+	l.of_boss(flat, Vector3(1.0, 0.0, 0.5), 0.3)
+	l.done(0.0)
+	check(Vector2(l.others[0].force, l.others[0].reach).is_equal_approx(awake * Vector2(0.3, 1.0)), "asleep it burns lower at once, and reaches as far (%s)" % awake)
 	flat.free()
 	l.queue_free()
 

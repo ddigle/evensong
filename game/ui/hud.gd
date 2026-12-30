@@ -644,6 +644,7 @@ func _process(_delta: float) -> void:
 		if player != null and is_instance_valid(player) and player.vitals.life == Vitals.Life.DOWN and ask_alone.is_valid():
 			down_alone = ask_alone.call(player)
 		_watch_first_keys()
+		_keep_off_speech()
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
 			+ "|%d|%s|%s|%s|%d" % [time_phase, effects_key(), signs(), first_key_lines(), _blink_step()]
 		if key != _shown:
@@ -707,7 +708,7 @@ func _draw_peek(at: Rect2i, view: Vector2i) -> void:
 		if tex != null:
 			canvas.draw_texture(tex, Vector2(o))
 		if peek[id] > 1:
-			_draw_number(peek[id], o + Vector2i(SLOT - 4, SLOT - 4))
+			draw_digits(canvas, peek[id], o + Vector2i(SLOT - 4, SLOT - 4))
 		o.x += PEEK_STEP
 
 
@@ -1323,7 +1324,41 @@ func notes_at() -> Vector2i:
 	for text: String in rows:
 		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) + NOTE_PAD >= card.rect.position.x:
 			at.y = maxi(at.y, card.rect.end.y + 2)
+	at.y = maxi(at.y, _under_speech)
 	return at
+
+
+## Beside a panel: the row the notes went down to, clear of what somebody says in the world under them (0: their own place). They stay there till they are
+## gone or the panel is closed: a note half read does not jump back up as the bubble goes.
+var _under_speech: int = 0
+var _speech_seen: Vector3i = Vector3i.ZERO  # for which bubble, line of it and how many notes that was settled
+
+
+## Settled once for each line said and each note that comes, not as the bubble slides. With no room under it before the prompt's line they stay where they are.
+func _keep_off_speech() -> void:
+	if not _panel_top_right() or _note_texts.is_empty():
+		_under_speech = 0
+		_speech_seen = Vector3i.ZERO
+		return
+	var says: SpeechBubble = SpeechBubble.speaking(player.get_parent()) if player != null and is_instance_valid(player) else null
+	if says == null:
+		return
+	var seen: Vector3i = Vector3i(says.get_instance_id() & 0x7FFFFFFF, says.serial, _note_texts.size())
+	if seen == _speech_seen:
+		return
+	_speech_seen = seen
+	var rows: PackedStringArray = note_rows()[0]
+	var y: int = clear_of(notes_at(), rows, says.on_screen())
+	if y + rows.size() * (UiText.LINE + 1) <= prompt_rect("", "", 1, view_size()).position.y:
+		_under_speech = y
+
+
+## The row under `speech` for notes of `rows` that begin at `at` (their left end), `at`'s own where none of them lies on it.
+static func clear_of(at: Vector2i, rows: PackedStringArray, speech: Rect2i) -> int:
+	for i: int in rows.size():
+		if note_plate(at + Vector2i(0, i * (UiText.LINE + 1)), rows[i], true).intersects(speech):
+			return maxi(at.y, speech.end.y + PLATE_UP + 1)
+	return at.y
 
 
 ## The notes' lines as they are drawn and which note each is of. A long one goes on in the next row: beside a panel in the top right corner before
@@ -2839,7 +2874,7 @@ func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:
 	if stack.grade == ItemDB.Grade.FINE:
 		canvas.draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), FINE_MARK)
 	if stack.count > 1:
-		_draw_number(stack.count, o + Vector2i(SLOT - 3, SLOT - 3))
+		draw_digits(canvas, stack.count, o + Vector2i(SLOT - 3, SLOT - 3))
 	if stack.worn():
 		draw_durability(canvas, o, stack.durability, stack.max_durability())  # M7a
 	else:
@@ -2967,19 +3002,20 @@ func _frame(r: Rect2i, color: Color) -> void:
 	canvas.draw_rect(Rect2(r.end.x - 1, r.position.y + 1, 1, r.size.y - 2), color)
 
 
-## Draws `n` right-aligned so its bottom-right pixel is at `bottom_right`, with a dark shadow.
-func _draw_number(n: int, bottom_right: Vector2i) -> void:
+## `n` in the 3x5 digits of `color` on `on`, right-aligned, its bottom-right pixel at `bottom_right`; with `edge` a dark edge all round. A shadow to the
+## lower right alone left the digits' gaps to a pale picture under them: a 44 on mushrooms was read as 49, a 48 on ore as 98 (docs/design/art.md).
+static func draw_digits(on: CanvasItem, n: int, bottom_right: Vector2i, color: Color = DIGIT, edge: bool = true) -> void:
 	var text: String = str(n)
-	var x: int = bottom_right.x - (text.length() * 4 - 1) + 1
-	var y: int = bottom_right.y - 5 + 1
-	for ch: String in text:
-		var rows: Array = DIGITS[ch.to_int()]
+	var from: Vector2i = bottom_right - Vector2i(text.length() * 4 - 2, 4)
+	var lit: Array[Vector2] = []
+	for i: int in text.length():
+		var rows: Array = DIGITS[text[i].to_int()]
 		for dy: int in 5:
 			for dx: int in 3:
 				if str(rows[dy])[dx] == "1":
-					canvas.draw_rect(Rect2(Vector2(x + dx + 1, y + dy + 1), Vector2.ONE), FRAME_DARK)
-		for dy: int in 5:
-			for dx: int in 3:
-				if str(rows[dy])[dx] == "1":
-					canvas.draw_rect(Rect2(Vector2(x + dx, y + dy), Vector2.ONE), DIGIT)
-		x += 4
+					lit.append(Vector2(from + Vector2i(4 * i + dx, dy)))
+	if edge:
+		for px: Vector2 in lit:
+			on.draw_rect(Rect2(px - Vector2.ONE, Vector2(3, 3)), FRAME_DARK)
+	for px: Vector2 in lit:
+		on.draw_rect(Rect2(px, Vector2.ONE), color)

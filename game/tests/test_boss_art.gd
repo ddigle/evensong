@@ -110,7 +110,8 @@ func expect(v: BossView, b: BossSim, a: int, f: int, what: String) -> void:
 	check_eq(v.anim, a, "%s: the %s sheet" % [what, BossSim.ANIM_NAMES[a]])
 	check_eq(v.frame, f, "%s: frame %d" % [what, f])
 	check(v.body.texture == BossView.sheet(a), "%s: drawn from the %s sheet" % [what, BossSim.ANIM_NAMES[a]])
-	check_eq(Rect2i(v.body.region_rect), BossView.frame_rect(a, RigData.sheet_row(b.facing), f), "%s: its cell" % what)
+	var asleep: bool = b.state == BossSim.State.SLEEP  # his back to us
+	check_eq(Rect2i(v.body.region_rect), BossView.frame_rect(a, RigData.Dir.NORTH if asleep else RigData.sheet_row(b.facing), f), "%s: its cell" % what)
 
 
 func _check_states() -> void:
@@ -120,6 +121,12 @@ func _check_states() -> void:
 	for t: int in [0, 11, 12, 36, 47, 48]:
 		b.clock = t
 		expect(v, b, BossSim.Anim.IDLE, (t / HereticSim.IDLE_FRAME_TICKS) % 4, "asleep at %d" % t)
+	var sv: SaintView = SaintView.new()  # the saint faces us, asleep or not: one who comes in has woken it
+	_nodes.append(sv)
+	var saint: BossSim = boss(BossSim.State.SLEEP)
+	saint.id = BossSim.SAINT
+	sv.show_sim(saint)
+	check_eq(Rect2i(sv.body.region_rect).position.y, 0, "the saint asleep: its first row")
 	b.state = BossSim.State.CHASE
 	b.clock = 25
 	expect(v, b, BossSim.Anim.IDLE, 2, "awake, standing")

@@ -258,6 +258,8 @@ var players_now: Callable = Callable()
 var away: Callable = Callable()
 ## Test hooks (--test-boss-hp, --test-boss-attack; tests): its HP when it wakes (0 = its max) and the only attack it uses (NONE = drawn).
 var test_hp: int = 0
+## How near its feet one wakes it, in its room (Config.BOSS wake_px). INF: anywhere in there (the saint, and one that is put up to be fought: --test-boss).
+var wakes_within: float = INF
 ## Dead before, called back at the relic bench (call_back) and not killed since.
 var called: bool = false
 ## The last kill's: whether it was a called one's; what it put into whose bag (instance ids; a called one's reward, a first kill's relic), and the classes
@@ -333,6 +335,7 @@ func setup_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> voi
 	sim.id = id
 	sim.home = room.home_feet()
 	sim.pos = sim.home
+	wakes_within = sim.own("wake_px")
 	sim.hp_max = sim.own_hp_for(1)
 	sim.hp = sim.hp_max
 	if (WorldProgress.boss2_dead(data) if saint() else WorldProgress.boss_dead(data)) and not Config.BOSS_RESPAWNS:
@@ -691,7 +694,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	match sim.state:
 		BossSim.State.SLEEP:
 			for p: Player in players:
-				if p.vitals.alive() and room.holds(p.sim_position):
+				if p.vitals.alive() and room.holds(p.sim_position) and p.sim_position.distance_to(sim.pos) < wakes_within:
 					wake(players)
 					break
 		BossSim.State.DEAD:
@@ -722,7 +725,13 @@ func on_emptied() -> void:
 	_quiet()
 
 
-## It wakes (a living player came into its room, or a blow landed): its max HP from the players on its map now.
+## Whether tile `c` is floor of the room of one that sleeps on while people go by (wakes_within): nobody else comes up there till it wakes (Arena.kept_quiet).
+## Whoever passed met them there, and the fight with them woke it.
+func sleeps_at(c: Vector2i) -> bool:
+	return sim != null and sim.state == BossSim.State.SLEEP and wakes_within < INF and room.walk.has_point(c)
+
+
+## It wakes (a living player came near it, wakes_within, or a blow landed): its max HP from the players on its map now.
 func wake(players: Array[Player]) -> void:
 	if sim == null or sim.state != BossSim.State.SLEEP:
 		return
@@ -1412,7 +1421,7 @@ func in_circle(at: Vector2, radius: float) -> bool:
 
 ## The aim point of its figure (bots, tests): the middle of its box.
 func aim_point() -> Vector2:
-	return sim.pos - Vector2(0.0, sim.own("hit_height_px") / 2.0) if sim != null else Vector2.ZERO
+	return sim.pos + Combat.lifted(sim.own("hit_height_px") / 2.0) if sim != null else Vector2.ZERO
 
 
 ## A skill's stun (Config.BOSS stun_pct of it, at least 1 tick), then Config.BOSS stun_immune_ticks with no stun: refused while that runs
@@ -2123,6 +2132,8 @@ func blow(i: int, by: int, miner: bool) -> bool:
 		note("pillar %d refused by=%s: miner only" % [i, Creatures.class_of(by) if by != 0 else "?"])
 		_wire(pillar_event(i, NetProtocol.PILLAR_REFUSED))  # M12c: the refused mark on every machine
 		return false
+	if wakes_within < INF:
+		wake(_players_here())  # nobody cuts them ready beside it while it sleeps
 	var before: int = p.look()
 	p.hits += 1
 	p.flash_ticks = Config.HIT_FLASH_TICKS
