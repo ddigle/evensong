@@ -2286,8 +2286,12 @@ static func gear_low(id: StringName) -> String:
 	return josa(item(Element.plain(id)), "이", "가") + " 곧 부서집니다"
 
 
-static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true) -> String:
-	return josa(item(Element.plain(id)), "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + _mend_it(anvil)
+## `spare`: what he has to go on with (Gear.spare; empty: nothing), said in place of the anvil: in his bag, or in slot `slot` of the hotbar (from 0).
+static func gear_broke(id: StringName, lost_element: bool, anvil: bool = true, spare: StringName = &"", slot: int = -1) -> String:
+	var then: String = _mend_it(anvil)
+	if not spare.is_empty():
+		then = " · %s %s" % ["가방에" if slot < 0 else "%d번 칸에" % (slot + 1), item(Element.plain(spare))]
+	return josa(item(Element.plain(id)), "이", "가") + (" 원소와 함께 부서졌습니다" if lost_element else " 부서졌습니다") + then
 
 
 ## Several at once: how many `broke`, how many are `low`, whether an element went with them.
