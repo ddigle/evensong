@@ -1601,10 +1601,12 @@ func _watched_in_light(h: HereticSim, players: Array[Player]) -> Player:
 	return null
 
 
-## For the record of the fight with a leader that is on here (BossFight.record).
+## For the record of the fight with a leader that is on here (BossFight.record), and of the one at the tomb (Tomb.record).
 func _did(by: int, what: FightRecord.Did, n: int = 1) -> void:
 	if boss != null and boss.sim != null and boss.sim.awake():
 		boss._did(by, what, n)
+	if tomb != null:
+		tomb.did(by, what, n)
 
 
 ## A blow reached player `p` and did not land: whether they dashed through it, the first in this dash (Config.NEAR_MISS_*). Judged where the
@@ -1842,6 +1844,8 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 	if amount <= 0:
 		return  # all of it: no damage, no stagger (shown: Feel.foe_held)
 	add_threat(h, by, damage_threat(by, mini(amount, h.hp)))  # M9a (threat_on): what it loses, not what a shield took
+	if tomb != null:
+		tomb.hurt(h, by, mini(amount, h.hp))
 	h.hp = maxi(h.hp - amount, 0)
 	count("heretic_hits")
 	if logging:
@@ -1937,6 +1941,8 @@ func _poison_damage(h: HereticSim, amount: int) -> void:
 	if amount <= 0:
 		return
 	add_threat(h, h.poison_by, damage_threat(h.poison_by, mini(amount, h.hp)))  # M9a (threat_on): the thrower's
+	if tomb != null:
+		tomb.hurt(h, h.poison_by, mini(amount, h.hp))
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	h.hurt_by = 0

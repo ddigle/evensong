@@ -430,7 +430,7 @@ extends RefCounted
 ## The blows (docs/design/combat.md "세션에 붙이는 차례", 조각 3). A BURST's kind byte keeps its kind in the low six bits: bit 7 (BURST_BLOW) is a basic
 ## attack's third blow, bit 6 (BURST_WALLED) what a skill threw against a wall, neither a skill cast there (both at once refuse it). Two more shot
 ## events: 26 = NEAR_MISS, player `owner` dashed through a blow (u8 slot, u32 tick: 6 B); 27 = FIGHT, a leader fell, what one of those there did in
-## the fight (u8 the boss as WorldProgress counts them, u8 slot, u8 1 = it had been called back, u8 the most players there, u32 its ticks, then u32 a
+## the fight (u8 the boss as WorldProgress counts them, 255 = the root in the tomb (FightRecord.TOMB), u8 slot, u8 1 = it had been called back, u8 the most players there, u32 its ticks, then u32 a
 ## number of FightRecord.Did: 9 B + 4 each).
 ## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
 ## owner's inventory message, done or refused (SessionHost._swap).
@@ -3474,7 +3474,7 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			e.ticks = bytes.decode_u32(at + 5)
 			for k: int in FightRecord.DID_COUNT:
 				e.row.append(bytes.decode_s32(at + FIGHT_ROW_AT + 4 * k))
-			if e.sub >= WorldProgress.BOSSES or e.owner >= Config.MAX_PLAYERS or e.flags > 1 or e.count < 1 or e.count > Config.MAX_PLAYERS \
+			if e.sub >= WorldProgress.BOSSES and e.sub != FightRecord.TOMB or e.owner >= Config.MAX_PLAYERS or e.flags > 1 or e.count < 1 or e.count > Config.MAX_PLAYERS \
 					or Array(e.row).any(func(n: int) -> bool: return n < 0):
 				return s
 			at += FIGHT_SIZE

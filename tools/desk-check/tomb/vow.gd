@@ -1,6 +1,6 @@
 extends SceneTree
 ## Films the vow on the tomb's root (docs/design/gear-late.md, "결정이 갈 곳"): its row at the relic bench and what the card says, the words as it is taken on
-## the surface, its line in the tomb's room before the tomb is opened, in the fight, broken by one blow too many, and kept. For vow.txt:
+## the surface, for nothing, its line in the tomb's room before the tomb is opened, in the fight, broken by one blow too many, and kept. For vow.txt:
 ##   script|vow.gd|--class=paladin --test-gear=vow --test-no-creatures --weather=clear --test-no-spawns
 ## Pictures: OUT/vow_<row | taken | room | fight | broken | kept>.png
 const VOW: StringName = &"unburied"
@@ -30,12 +30,11 @@ func _go() -> void:
 	p.inventory.slots[p.inventory.selected] = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
 	var at: Vector2 = p.sim_position
 	for how: String in ["broken", "kept"]:
-		_main.worlds[Config.MAP_DUNGEON2].apply_edits(Tomb.edits(t.rect, WorldData.PLACEABLE_TOMB_EMPTY))
+		_main.worlds[Config.MAP_DUNGEON2].apply_edits(Tomb.edits(t.rect, WorldData.PLACEABLE_TOMB_SEALED))
+		_main.world_progress().altar_tier = Config.ENTRANCE2_TIER
 		if _main.current_map != Config.MAP_SURFACE:
 			_main.travel(Config.MAP_SURFACE)
 			p.teleport(at)
-		p.inventory.add(&"crystal_fire", 2)
-		p.inventory.add(&"crystal_earth", 4)
 		_main.open_crafting(bench)
 		_main.hud.crafting.selected = maxi(_main.hud.crafting.recipes.find(Crafting.recipe(VOW)), 0)
 		_main.hud.crafting.queue_redraw()

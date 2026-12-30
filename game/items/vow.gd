@@ -137,7 +137,7 @@ static func of_day(id: StringName) -> bool:
 	return Config.DAY_VOWS.has(id)
 
 
-## The boss vow `id` is for (Config.CALL_LEADER, CALL_SAINT; TOMB_ROOT: no boss, the tomb's; DAY_AMBUSH, DAY_PACK: the day's; &"" = this build has no such vow).
+## The boss vow `id` is for (Config.CALL_LEADER, CALL_SAINT; TOMB_ROOT: no boss, the tomb's, taken with no call and for nothing, on its next opening; DAY_AMBUSH, DAY_PACK: the day's; &"" = this build has no such vow).
 static func boss_of(id: StringName) -> StringName:
 	return _row(id).get("boss", &"")
 
@@ -174,7 +174,12 @@ static func missed(id: StringName, r: FightRecord, who: int, class_id: String) -
 	var why: String = broken(id, r, who, class_id)
 	if why.is_empty() and r.of(who, FightRecord.Did.NEAR) < number(id, "near", class_id):
 		return "near"
-	return "share" if why.is_empty() and r.given(who) < share(id, r.people) else why
+	return "share" if why.is_empty() and r.given(who) < part(id, r, who) else why
+
+
+## The least `who` had to give to fight `r` of vow `id`: at the tomb what the record says of it (FightRecord.PART), else by the boss's HP (share).
+static func part(id: StringName, r: FightRecord, who: int) -> int:
+	return r.of(who, FightRecord.PART) if boss_of(id) == Config.TOMB_ROOT else share(id, r.people)
 
 
 ## The least each of `people` who fought vow `id`'s boss together must have given (FightRecord.given); 0 for one alone, who did it all.

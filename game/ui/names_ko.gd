@@ -485,7 +485,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "bury": "클릭 · {f} · Enter: 묻기", "day": "클릭 · {f} · Enter: 걸기",
+	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
 	"pin": "{drop}: 화면에 두기", "unpin": "{drop}: 화면에서 빼기", "pad_pin": "{pad_pin}: 화면에 두기", "pad_unpin": "{pad_pin}: 화면에서 빼기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -524,12 +524,13 @@ const VOW_ASKS: Dictionary[StringName, String] = {
 const VOW_ROW: String = "다짐 · %s"
 const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 다시 못 겁니다"
-## The tomb's: its row and card say what the F at the tomb does (TOMB_OFFER) in the same words, and all of it from when on it counts.
+## The tomb's: its root by the name the F at the tomb gives it (TOMB_OFFER), and all of it from when on it counts, and where; in the room with the tomb open or
+## empty, the vow not begun, the last. Let go for another.
 const VOW_ROW_TOMB: String = "마른 뿌리 다짐"
-const VOW_DOES_TOMB: String = "{asks}. 무덤이 열릴 때부터 셉니다. 지키면 이름이 {weapon}."
+const VOW_DOES_TOMB: String = "{asks}. 타락한 던전의 무덤이 열릴 때부터 셉니다. 지키면 이름이 {weapon}."
 const VOW_TAKEN_TOMB: String = "다짐: {asks} · 무덤이 열릴 때부터 셉니다"
-## The vow at the tomb is his who plays alone: let go once the tomb was opened with others here, or for another boss's.
-const VOW_LET_GO: String = "여럿이 있을 때 무덤이 열려 다짐이 풀렸습니다"
+const VOW_TOMB_COST: String = "무덤이 비어 있습니다 · 그 앞에서 결정 {n}개를 묻어야 다시 열립니다"  # as it is taken
+const VOW_TOMB_NEXT: String = "마른 뿌리 다짐 · 무덤이 다시 열릴 때부터 셉니다"
 const VOW_LET_GO_TOMB: String = "마른 뿌리 다짐은 풀렸습니다"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
 const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "비킨 수 {near_now}/{near}",
@@ -538,6 +539,7 @@ const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해, 치유, 막은 피해로 제 몫의 절반을 채웁니다"
 const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
+const VOW_BLOWS: String = "%d번까지만 맞기"
 const VOW_LATER: String = "결과는 이긴 뒤에"
 const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
 ## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
@@ -651,8 +653,10 @@ static func day_kept(id: StringName, down: bool) -> String:
 	return (DAY_KEPT_FULL if down else DAY_KEPT).format({"gives": item(Vow.gives(id))})
 
 
-## The same for a guest, who hears the numbers only with the win: what it asks.
+## The same for a guest, who hears the numbers only with the win: what it asks. The tomb's without its name: its line stands between the screen's corners.
 static func vow_held(id: StringName, class_id: String) -> String:
+	if Vow.boss_of(id) == Config.TOMB_ROOT:
+		return " · ".join([VOW_BLOWS % Vow.number(id, "blows", class_id), VOW_ROOM, VOW_LATER])
 	return "%s · %s · %s" % [VOWS.get(id, ""), vow_asks(id, class_id), VOW_LATER]
 
 
@@ -668,7 +672,7 @@ static func held(what: Array) -> String:
 static func vow_broken(id: StringName, why: String, r: FightRecord, who: int, class_id: String, what: Array = []) -> String:
 	return (DAY_BROKEN if Vow.of_day(id) else VOW_BROKEN).format({"why": VOW_WHY[why].format({"held": held(what) if not what.is_empty() else "", "n": Vow.number(id, "blows", class_id) + 1, "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE, "near_now": r.of(who, FightRecord.Did.NEAR) if r != null else 0,
-		"given": r.given(who) if r != null else 0, "share": Vow.share(id, r.people) if r != null else 0})})
+		"given": r.given(who) if r != null else 0, "share": Vow.part(id, r, who) if r != null else 0})})
 
 
 ## Item `id` as deed `vow` names it in the hands of `class_id` (&"" = none, or one this build has no word for: the item's own name).
@@ -693,7 +697,7 @@ static func recipe(r: Crafting.Recipe) -> String:
 	if not r.call.is_empty():
 		return BOSS_NAMES[r.call] + " 다시 부르기"
 	if r.tomb:
-		return TOMB_RENEW
+		return VOW_ROW_TOMB
 	if r.day:
 		return DAY_ROW
 	if r.is_upgrade():
@@ -1539,8 +1543,6 @@ const TOMB_WON: String = "뿌리가 말라 무덤이 비었습니다 · 무덤 �
 const PROMPT_TOMB_EMPTY: Array[String] = ["빈 무덤", "결정 묻기"]
 const TOMB_OFFER: String = "결정 {n}개를 묻으면 마른 뿌리가 되살아납니다 · {which}"
 const TOMB_SHORT: String = "빈 무덤입니다 · 결정 {n}개를 묻으면 뿌리가 되살아납니다 ({have}/{n})"
-const TOMB_RENEW: String = "마른 뿌리 되살리기"
-const CRYSTALS_GO: String = "결정: %s"
 const TOMB_RENEWED: String = "마른 뿌리가 되살아나 무덤이 다시 닫혔습니다"
 const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
@@ -1772,7 +1774,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Crafting.WHY_TIER_MAX: "제단이 이미 가장 높은 단계입니다", Crafting.WHY_NO_ALTAR: "올릴 제단이 없습니다",
 	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단의 지도자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",
-	Crafting.WHY_ALTAR_CARRIED: "제단을 내려놓은 다음 올리세요", Crafting.WHY_ROOT_WAITS: "마른 뿌리가 이미 기다립니다", Crafting.WHY_DAY_HELD: "이미 걸었습니다",
+	Crafting.WHY_ALTAR_CARRIED: "제단을 내려놓은 다음 올리세요", Crafting.WHY_VOW_HELD: "이미 걸었습니다",
 	# The fields.
 	Farming.WHY_NO_GROUND: "밭으로 만들 수 없는 땅입니다", Farming.WHY_TILLED: "이미 갈아 둔 땅입니다", Farming.WHY_DARK: "제단 빛 안에서만 됩니다",
 	Farming.WHY_ASH_NEAR: "오염이 너무 가깝습니다 · 먼저 정화하세요", Farming.WHY_NOT_TILLED: "먼저 괭이로 땅을 가세요",
