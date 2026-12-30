@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_heretics()
 	_check_ground()
 	_check_leaders()
+	_check_felled()
 	for p: Told in _all:
 		p.free()
 	return failures
@@ -84,3 +85,61 @@ func _check_leaders() -> void:
 			a.boss.wake([p] as Array[Player])
 			a.boss.begin_attack(attack, p, [p] as Array[Player])
 			check_eq(_side(a, p, 200), Vector2i.ZERO if attack == BossSim.Attack.BURN else side, "%s from %s" % [BossSim.ATTACK_NAMES[attack], side])
+
+
+## What put him down (Player.felled_by), by everything that can; each has its word and the line fits over the down bars.
+func _check_felled() -> void:
+	var seen: Array[StringName] = []
+	for kind: StringName in [HereticSim.KNIFE, HereticSim.FLAGELLANT, HereticSim.HOUND, HereticSim.CROSSBOW, HereticSim.BLOATED, HereticSim.ROOT, &"fire_hits", &"pool_hits"]:
+		var d: WorldData = C.open_world(Vector2i(40, 30))
+		var a: Arena = Kinds.kind_arena(d)
+		var p: Told = _told(d, C.feet(Vector2i(20, 15)))
+		if kind in [&"fire_hits", &"pool_hits"]:
+			a._lay_fire(p.sim_position, 4)
+			if kind == &"pool_hits":
+				a.pools.append(a.fires.pop_back())
+		else:
+			a.spawn_heretic(p.sim_position + Vector2(22.0 if kind in [HereticSim.KNIFE, HereticSim.BLOATED] else 60.0, 0), kind)
+		seen.append(_felled(a, p))
+		check_eq(seen[-1], &"burst_hits" if kind == HereticSim.BLOATED else kind, "put down by a %s" % kind)
+	for attack: int in [BossSim.Attack.CLEAVE, BossSim.Attack.SLAM, BossSim.Attack.VOLLEY, BossSim.Attack.BURN]:
+		var a: Arena = Boss.fight_on(Boss.open_dungeon(), Boss.test_room())
+		var p: Told = _told(a.data, Boss.near_home(a, Vector2(-28, 0)))
+		a.boss.wake([p] as Array[Player])
+		a.boss.begin_attack(attack, p, [p] as Array[Player])
+		seen.append(_felled(a, p))
+		check_eq(String(seen[-1]), {BossSim.Attack.CLEAVE: "cleave", BossSim.Attack.SLAM: "slam", BossSim.Attack.VOLLEY: "bolt", BossSim.Attack.BURN: "burn"}[attack],
+			"put down by the leader's %s" % BossSim.ATTACK_NAMES[attack])
+	for what: StringName in seen:
+		check(NamesKo.FELLED_BY.has(what), "a word for %s" % what)
+	var help: int = maxi(UiText.width(NamesKo.down_line(true)), UiText.width(NamesKo.down_line(false)))
+	for what: StringName in NamesKo.FELLED_BY:
+		var line: String = NamesKo.down(what, 30)
+		check(line.ends_with(NamesKo.DOWN % 30) and UiText.width(line) <= help, "'%s' is no wider than the help under it (%d of %d px)" % [line, UiText.width(line), help])
+	check_eq(NamesKo.down(&"", 30), NamesKo.DOWN % 30, "not known (a guest's machine): as it was")
+	# Not the last scratch: what took the most in the last Player.FELLED_TICKS. The last blow of two that took as much.
+	for c: Array in [[60, 10, &"knife"], [60, Player.FELLED_TICKS + 20, &"pool_hits"], [4, 10, &"pool_hits"]]:
+		var most: int = c[0]
+		var gap: int = c[1]
+		var by: StringName = c[2]
+		var p: Told = _told(C.open_world(Vector2i(40, 30)), C.feet(Vector2i(20, 15)))
+		p.struck_by(&"knife", p.take_hit(most))
+		for t: int in gap:
+			p.begin_tick()
+		p.vitals.hp = 1
+		p.vitals.invuln_ticks = 0
+		p.struck_by(&"pool_hits", p.take_hit(4, false, true))
+		check(p.vitals.life == Vitals.Life.DOWN, "setup: down")
+		check_eq(p.felled_by, by, "a knife's %d, %d ticks later a pool's 4" % [most, gap])
+
+
+## Steps till he is down with 1 HP left at most; what put him down.
+func _felled(a: Arena, p: Told, most: int = 400) -> StringName:
+	p.vitals.hp = 1
+	for t: int in most:
+		p.begin_tick()
+		p.step_frame(NetProtocol.InputFrame.new(), C.TICK)
+		a.step([p] as Array[Player])
+		if p.vitals.life == Vitals.Life.DOWN:
+			return p.felled_by
+	return &"never"

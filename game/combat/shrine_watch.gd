@@ -24,6 +24,9 @@ class Post:
 
 ## By where the shrine's rect begins.
 var posts: Dictionary[Vector2i, Post] = {}
+## The altar's room (no area: on the surface). Nobody else comes up in it while the altar stands (Arena.kept_quiet): whoever strikes it is to meet those who
+## keep it, not also two who stood about.
+var floor: Rect2i = Rect2i()
 
 
 ## The shrines of `a`'s map that stand: the surface's small ones, or the first dungeon's altar.
@@ -35,6 +38,11 @@ static func stones(a: Arena) -> Array[Rect2i]:
 	elif a.shrine_hp_now() > 0:
 		out.append(a.shrine_rect())
 	return out
+
+
+## Whether nobody but those who keep it comes up on tile `c` of `a`'s map.
+func holds(a: Arena, c: Vector2i) -> bool:
+	return floor.has_point(c) and a.shrine_hp_now() > 0
 
 
 static func middle(at: Rect2i) -> Vector2:

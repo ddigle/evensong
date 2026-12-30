@@ -352,6 +352,7 @@ var _snd_had: bool = false
 var friend_marks: FriendMarks
 var shrine_name: PlaceName
 var shot_marks: ShotMarks
+var low_hp: LowHp
 
 
 func _init() -> void:
@@ -370,6 +371,9 @@ func _init() -> void:
 	shot_marks = ShotMarks.new()
 	add_child(shot_marks)
 	move_child(shot_marks, 1)  # over a downed friend's lamp at the same place
+	low_hp = LowHp.new()
+	add_child(low_hp)
+	move_child(low_hp, 0)  # under all of it
 	crafting = CraftingPanel.new()
 	add_child(crafting)
 	crafting.pin_requested.connect(pin_row)
@@ -430,6 +434,7 @@ func bind_player(p: Player) -> void:
 		if player.dash_refused.is_connected(_on_dash_refused):
 			player.dash_refused.disconnect(_on_dash_refused)
 	player = p
+	low_hp.player = p
 	_breathless_until = 0
 	_skill_text = ""
 	if p != null:
@@ -460,19 +465,20 @@ func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
 	_say_refused(NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else ""))
 
 
-func _say_refused(text: String) -> void:
-	Sfx.refuse()
+func _say_refused(text: String, knock: bool = true) -> void:
+	if knock:
+		Sfx.refuse()
 	_skill_text = text
 	_skill_text_refused = true
 	_skill_text_until = Time.get_ticks_msec() + SKILL_REFUSED_MS
 
 
-## Space without the stamina for it: the same line, and a frame round the stamina bar as long as it.
+## Space without the stamina for it: the same line, and a frame round the stamina bar as long as it. It knocks once while they stand: Space is hammered.
 var _breathless_until: int = 0
 
 
 func _on_dash_refused() -> void:
-	_say_refused(NamesKo.DASH_REFUSED)
+	_say_refused(NamesKo.DASH_REFUSED, Time.get_ticks_msec() >= _breathless_until)
 	_breathless_until = _skill_text_until
 
 
@@ -2767,6 +2773,8 @@ func _draw_vitals() -> void:
 	var v: Vitals = player.vitals
 	var view: Vector2i = view_size()
 	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
+	if v.life == Vitals.Life.ALIVE and v.hp <= LowHp.AT:
+		_frame(Rect2i(BAR_AT, HP_BAR).grow(1), SKILL_TEXT_REFUSED)
 	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
 	if Time.get_ticks_msec() < _breathless_until:
 		_frame(Rect2i(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR).grow(1), SKILL_TEXT_REFUSED)
@@ -2790,7 +2798,7 @@ func _draw_vitals() -> void:
 		var help: String = down_help()
 		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
 		var top: int = DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0)  # the notes stand under it (notes_at)
-		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)
+		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.down(player.felled_by, down_seconds(v)), UiText.INK, 1)
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
 		var risen: float = maxf(float(v.revive_ticks) / Config.REVIVE_TICKS, raising)
