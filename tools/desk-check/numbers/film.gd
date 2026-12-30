@@ -1,6 +1,7 @@
 extends SceneTree
 ## A foe right before the player has his bar under his feet, and his damage number starts under that and sinks. For list.txt.
-## warned: such a blow on the floor's warnings (a flask's circle round the player, a flagellant's run through it), without numbers too. mix_<0 to 2>: a pack
+## The same where his bar is over his head, but his number would go up over the player's face.
+## warned: such a blow on the floor's warnings (a flask's circle round the player, a flagellant's run through it), without numbers too. mix_<0 to 3>: a pack
 ## round the player, every one of them struck at once for another amount, so numbers go up and down in one picture; which number is whose is in the words.
 ## --shot-name=<new | old | cave>_<warned | mix>: one line is closed after 90 s.
 ## Pictures: OUT/<new | old | cave>_<scene>_<none | was | now>_<ms after the blow>.png; "was": each number over his head, as before.
@@ -9,7 +10,8 @@ const CELL: Vector2i = Vector2i(60, 74)
 const MIXES: Array[Array] = [
 	[[&"knife", 0, 20, 21], [&"knife", 34, 4, 14], [&"flagellant", -34, 10, 30], [&"knife", 4, -26, 9]],
 	[[&"knife", -8, 18, 14], [&"flagellant", 10, 30, 21], [&"knife", 42, -8, 9], [&"knife", -40, -4, 30]],
-	[[&"hound", 0, 16, 9], [&"knife", 26, 20, 30], [&"knife", -28, 18, 21], [&"knife", -6, -30, 14], [&"flagellant", 46, -14, 17]]]
+	[[&"hound", 0, 16, 9], [&"knife", 26, 20, 30], [&"knife", -28, 18, 21], [&"knife", -6, -30, 14], [&"flagellant", 46, -14, 17]],
+	[[&"knife", -4, 22, 21], [&"knife", 5, 9, 14], [&"flagellant", 38, 6, 30], [&"knife", -38, -6, 9]]]
 const LEFT: Array[float] = [0.55, 0.8, 0.35, 0.7, 0.9]
 const AGES: PackedInt32Array = [130, 420]
 
@@ -67,7 +69,7 @@ func _scene(what: String, pack: Array, ways: Array) -> void:
 		for i: int in foes.size():
 			var h: HereticSim = foes[i]
 			h.pos = where[i]
-			h.facing = Aim.Sector.NORTH if where[i].y > at.y else Aim.Sector.SOUTH
+			h.facing = RigData.Dir.NORTH if where[i].y > at.y else RigData.Dir.SOUTH
 			h.state = HereticSim.State.CHASE
 			h.cooldown = 600
 			if what == "warned" and i > 0:

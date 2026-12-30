@@ -351,7 +351,12 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 	check(node.bar.position.y > 0.0, "and stays there when he is shown anew")
 	for off: Vector2 in [Vector2(0, -6), Vector2(24, 2), Vector2(0, 28)] as Array[Vector2]:
 		_bars_at(main, view, one, [off])
-		check(not card.low and node.bar.position.y == node.bar_y() and node._number_up() > 0, "over his head where he does not hide the player, the number too (%s)" % off)
+		check(not card.low and node.bar.position.y == node.bar_y(), "over his head where he does not hide the player (%s)" % off)
+	for off: Vector2 in [Vector2(0, -6), Vector2(24, 2), Vector2(0, 28), Vector2(0, 60)] as Array[Vector2]:
+		_bars_at(main, view, one, [off])
+		var top: float = off.y - node.number_over() - Config.NUMBER_RISE_PX    # where its baseline ends, over the player's feet
+		var on_face: bool = off.y > 0.0 and absf(off.x) < Cards3D.BAR_ASIDE and top - Config.NUMBER_LINE_PX < -Cards3D.CHIN
+		check_eq(node._number_up() < 0, on_face, "a number that would go up over his face goes down, any other up (%s)" % off)
 	var cam: MapCam = MapCam.now
 	for look: MapCam in [MapCam.LAND, MapCam.CAVE] as Array[MapCam]:    # the lower the camera looks, the farther he hides him
 		MapCam.now = look
@@ -366,9 +371,10 @@ func _check_low_bar(main: Main, view: View3D) -> void:
 	var at: Array[float] = _bars_at(main, view, foes, places)
 	check(absf(minf(at[1], at[2]) - at[0] - Cards3D.BAR_ROW) < 0.01 and absf(maxf(at[1], at[2]) - at[0] - 2.0 * Cards3D.BAR_ROW) < 0.01,
 		"those behind him have a row each under his, not on him (%s)" % [at])
-	var lowest: int = 1 if at[1] > at[2] else 2
-	var third: Heretic = main.combat_views[main.current_map].heretics[foes[lowest].id]
-	check(absf(third.bar_under - Cards3D.BAR_UNDER - (view.cards._of[third] as Cards3D.Card).row) < 0.01 and (view.cards._of[third] as Cards3D.Card).row > 0.0, "a number starts under its own foe's row")
+	for i: int in 3:
+		var low: Heretic = main.combat_views[main.current_map].heretics[foes[i].id]
+		var from: float = _feet_of(view, view.cards._of[low]) - low._number_up() - UiText.LINE
+		check(from >= maxf(at[1], at[2]) + Heretic.BAR_SIZE.y, "the number of each starts under all three rows (%s, %.1f)" % [at, from])
 	check(absf(absf(at[3] - at[4]) - Cards3D.BAR_ROW) < 0.01, "two on one place have theirs over each other (%s)" % [at])
 	places[0].x = 12.0
 	at = _bars_at(main, view, foes, places)
