@@ -7,7 +7,7 @@ extends "film.gd"
 ## (COST: the picture's time on the card and its draw calls, with the signs, with no dark under them, and without them).
 ## Pictures (the middle of the screen, AREA): OUT/faint_<fight>_<plain|skills|fire|ice|earth>_<ticks>_<bare in %|none>.png
 ## (with --fills <fight>_fills_<ticks>; the pack's, pack or pack2: run_<filled in %>, flask_<...>, three_<a|b|c>, three_a_<fire|ice>)
-## Words: OUT/crowd_<class>_<fight>.txt, "FAINT <fight>_<case>_<ticks> <x>,<y>,<sign>,<1: filled by now> ...": places in each of the signs, in the pictures'
+## Words: OUT/crowd_<class>_<fight><_fills|_over>.txt, "FAINT <fight>_<case>_<ticks> <x>,<y>,<sign>,<1: filled by now> ...": places in each of the signs, in the pictures'
 ## pixels. FAINT_FILLS: how full each is; COMING: when each of the pack's lands.
 
 const AGES: PackedInt32Array = [12, 24]
@@ -68,6 +68,11 @@ func _round(round: String, middle: Vector2) -> void:
 			_drop(COLOURED[name], c + Vector2i.LEFT)
 			await _case(name, middle, [AGES[-1]], [0, 75])
 			_tidy(c)
+
+
+func _course() -> String:
+	var flags: PackedStringArray = OS.get_cmdline_user_args()
+	return "_over" if flags.has("--over") else "_fills" if flags.has("--fills") else ""
 
 
 func _pack(middle: Vector2) -> void:

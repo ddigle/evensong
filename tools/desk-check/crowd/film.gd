@@ -64,7 +64,7 @@ func _go() -> void:
 	_all = [_main.player]
 	_all.append_array(_main.allies)
 	if not OS.get_environment("OUT").is_empty():
-		_log = FileAccess.open("%s/crowd_%s_%s.txt" % [OS.get_environment("OUT"), _all[0].class_id(), _fight], FileAccess.WRITE)
+		_log = FileAccess.open("%s/crowd_%s_%s%s.txt" % [OS.get_environment("OUT"), _all[0].class_id(), _fight, _course()], FileAccess.WRITE)
 	SkillAim.on = false
 	var middle: Vector2 = _main.player.sim_position if f == null else f.room.home_tile * float(Config.TILE)
 	for p: Player in _all:
@@ -80,6 +80,11 @@ func _go() -> void:
 			_shots[path].save_png(path)
 		_shots.clear()
 	quit()
+
+
+## What sets one course of this script's from another of the same fight, in its words' file.
+func _course() -> String:
+	return ""
 
 
 ## The boss fought here, null in the pack's fight.
