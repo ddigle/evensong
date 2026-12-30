@@ -1611,6 +1611,7 @@ const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
 ## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
+const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
 const PACK_HOWLS: String = "대장이 울부짖습니다 · 뒤에서 무리가 더 옵니다"
 ## It fell: the way to the room its pack came from; one of those rooms purified, and the last of them (Roamers; 임시 글).
 const PACK_DEN: String = "무리의 굴: {at} · 그 방의 바닥을 정화하면 다시 나오지 않습니다"
@@ -1633,11 +1634,11 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS,
 	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE,
 	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET,
-	NetProtocol.Note.DEER_PASS: DEER_PASS}
+	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES}
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
-	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS]
+	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS, NetProtocol.Note.SHRINE_CRIES]
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}

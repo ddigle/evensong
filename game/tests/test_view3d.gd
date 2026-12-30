@@ -1228,6 +1228,20 @@ func _check_game() -> void:
 	var floor_of: Array = View3D._floors[Config.MAP_SURFACE][0]
 	check(floor_of.has(Village.Kind.OAK), "the kept floor is this village's (the near one lies on the same tiles, with other hills)")
 	check(not world.lighting.visible and view.cards.count().x > 300 and view.cards.count().z > 0, "the flat lights rest, the cards stand (%s)" % view.cards.count())
+	# who keeps a small shrine is tied to it (Ward3D), of the fight that is shown
+	var fight: Arena = main.arena_here()
+	var up: Array[int] = fight.spread.standing_shrines()
+	if check(not up.is_empty() and view.ward.shown() == 0, "setup: a small shrine stands, nobody keeps one"):
+		var keeper: HereticSim = HereticSim.new()
+		keeper.hp = 1
+		keeper.keeper = true
+		keeper.pos = fight.spread.sources[up[0]].centre_px() + Vector2(40, 0)
+		fight.heretics.append(keeper)
+		await await_frames(2)
+		check_eq(view.ward.shown(), 1, "he is tied to it")
+		fight.heretics.erase(keeper)
+		await await_frames(2)
+		check_eq(view.ward.shown(), 0, "gone: no tie")
 	# the mouse: the ground at the middle of the picture is where the camera looks
 	var middle: Vector2 = view.cam.unproject_position(view.ground.at(main.player.position))
 	check(view.ground_under(middle).distance_to(main.player.position) < 1.5, "the ground under the player's feet is found there (%s, %s)" % [
