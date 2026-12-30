@@ -1646,7 +1646,7 @@ func _show_prompt() -> void:
 	if k.is_empty():
 		hud.show_prompt("")
 	else:
-		hud.show_prompt(k[0], k[1])
+		hud.show_prompt(k[0], NamesKo.PROMPT_IN_RING[k[1]] if NamesKo.PROMPT_IN_RING.has(k[1]) and _tells_reach() else k[1])
 	hud.peeking = not k.is_empty() and k[1] == NamesKo.PROMPT_CHEST
 	if hud.peeking:
 		hud.peek = peek_for(player, hud.pin_needs)
@@ -9033,17 +9033,22 @@ func _show_purify() -> void:
 	for q: Player in players_on(current_map):
 		if q.channel_tick > 0:
 			list.append(PurifyView.Channel.new(q.channel_cell, q.channel_tick, Purify.channel_reach(w.data, q.channel_cell)))
-	if player != null and player.data == w.data and _tells_reach():
+	if player != null and player.data == w.data and _offers_purify() and _tells_reach():
 		var at: Vector2i = Purify.channel_centre(player.sim_position)
 		list.append(PurifyView.Channel.new(at, 0, Purify.channel_reach(w.data, at)))
 	if not list.is_empty() or not w.purify_view.channels.is_empty():
 		w.purify_view.show_channels(list)
 
 
-## While F's words offer the purification (_show_prompt) and it would begin: not in the middle of a walk, a swing or a flinch. Nor in a fight or while
-## the ground breathes, where the circles on it are the blows to come.
+## Whether F's words offer the purification (_show_prompt).
+func _offers_purify() -> bool:
+	return hud.prompt.size() == 2 and (NamesKo.PROMPT_IN_RING.has(hud.prompt[1]) or NamesKo.PROMPT_IN_RING.values().has(hud.prompt[1]))
+
+
+## Whether how far it would reach is told, by a ring and by F's words: only when it would begin, not in the middle of a walk, a swing or a flinch. Nor in
+## a fight or while the ground breathes, where the circles on it are the blows to come.
 func _tells_reach() -> bool:
-	if hud.prompt.size() != 2 or not hud.prompt[1] in [NamesKo.PROMPT_PURIFY, NamesKo.PROMPT_PURIFY_WIDE] or hud.fighting:
+	if hud.fighting:
 		return false
 	if player.vitals.life != Vitals.Life.ALIVE or player.channel_tick > 0 or player.walking or not player.channel_wait(Vector2i.ZERO).is_empty():
 		return false

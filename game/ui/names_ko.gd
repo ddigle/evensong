@@ -500,6 +500,8 @@ const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게
 const PROMPT_PURIFY_WIDE: String = "넓게 정화"
 ## Everywhere else. It names the ground: "정화" alone, a shrine in sight, read as something done to the shrine.
 const PROMPT_PURIFY: String = "오염된 땅 정화"
+## The same while the ring on the ground shows how far (Main._tells_reach): alone, nothing said that the ring was F's.
+const PROMPT_IN_RING: Dictionary[String, String] = {PROMPT_PURIFY: "원 안의 오염된 땅 정화", PROMPT_PURIFY_WIDE: "원 안을 넓게 정화"}
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
