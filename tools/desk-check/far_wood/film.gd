@@ -1,5 +1,5 @@
 extends SceneTree
-## The wood behind the river village as one walks north out of it: standing still every tile and a half, then its going and its coming back, a picture every 6 ticks.
+## The wood behind the river village as one walks north out of it: standing still on every tile, then its going and its coming back, a picture every 6 ticks.
 var _out: String = OS.get_environment("OUT")
 var m: Main
 
