@@ -561,12 +561,44 @@ func _check_marks() -> void:
 	hud.set_open(true)
 	hud._refresh_worn()
 	check_eq([hud.worn.marked(inv.piece(Gear.PART_HAT)), hud.worn.marked(inv.piece(Gear.PART_TOP))], [NamesKo.VOW_CARRIED, ""], "and in the worn gear's panel")
+	# Nothing that breaks it is shown as better gear, here or in a chest; with no vow it is.
+	inv.slots[0] = ItemStack.new(&"sword_t1", 1, 0)
+	inv.slots[10] = ItemStack.new(&"sword_t2", 1, 0)
+	inv.slots[11] = ItemStack.new(&"armor_t1", 1, 0)
+	inv.select(0)
+	var coat: ItemStack = inv.piece(Gear.PART_TOP)
+	inv.put_on(Gear.PART_TOP, null)
+	var box: ChestPanel = hud.chest
+	var was: WorldData.Chest = box.chest
+	box.chest = WorldData.Chest.new()
+	box.chest.slots.assign([ItemStack.new(&"sword_t2", 1, 0), ItemStack.new(&"armor_t1", 1, 0)])
+	box.inventory = inv
+	box.class_id = "paladin"
+	check_eq([hud.better_slots(), box.better(0), box.better(1)], [[11] as Array[int], false, true], "in the vow: the iron coat only")
+	main.vow.drop()
+	main._watch_firsts()
+	check_eq([hud.better_slots(), box.better(0), box.better(1)], [[10, 11] as Array[int], true, true], "without: the silver sword too")
+	main.vow.take(IRON, world)
+	main._watch_firsts()
+	box.chest = was
+	inv.slots[10] = null
+	inv.slots[11] = null
+	inv.put_on(Gear.PART_TOP, coat)
 	var at: Vector2 = Vector2(Hud.armor_slot_origin(inv.hotbar_size, hud.view_size())) + Vector2(5, 5)
 	hud.hover_at(at)
 	check(hud.card_now().icon == &"hat_t2" and _last(hud.card_now()) == NamesKo.VOW_CARRIED, "its card, and why")
+	# The top that this hides is told of all the same as it comes to its last quarter, and as it breaks.
+	var top: ItemStack = inv.piece(Gear.PART_TOP)
+	top.durability = top.max_durability() / 4 + 1
+	hud._watch_wear()
+	for left: int in [top.max_durability() / 4, 0]:
+		hud._note_texts.clear()
+		top.durability = left
+		hud._watch_wear()
+		check(hud.slot_piece().id == &"hat_t2" and _said(main, NamesKo.gear_low(&"armor_t1") if left > 0 else NamesKo.gear_broke(&"armor_t1", false)), "the hidden top at %d is told of: %s" % [left, hud._note_texts])
 	hud._part_clicked(at)
 	check(inv.piece(Gear.PART_HAT) == null and inv.count_of(&"hat_t2") == 1, "a click takes the hat off")
-	check_eq(hud.slot_piece().id, &"armor_t1", "then the top as before")
+	check(hud.slot_piece() == top and hud.card_now().icon == &"armor_t1" and not hud.card_now().says(NamesKo.VOW_CARRIED), "at once the worn top is there again, as before")
 	main.vow.drop()
 	main._watch_firsts()
 	inv.put_on(Gear.PART_HAT, ItemStack.new(&"hat_t2", 1, 0))

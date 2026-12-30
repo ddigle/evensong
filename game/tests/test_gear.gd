@@ -1327,7 +1327,7 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 			check(Village.kind_of(d) == Village.Kind.RIVER, "%s: the new map" % what)
 			if what != "door":
 				check(Village.rect(d).has_point(Aim.feet_cell(main.player.sim_position)), "%s: in its village" % what)
-		check_eq(d.footprints(WorldData.PLACEABLE_CHEST).size(), 2 if what == "beside" else 1 if what in ["chest", "batch", "stow", "stow_left", "mend", "peek", "makes_chest", "better_chest", "find", "find_chest", "marks", "marks_b", "marks_c"] else 0, "%s: its chests, none left over" % what)
+		check_eq(d.footprints(WorldData.PLACEABLE_CHEST).size(), 2 if what == "beside" else 1 if what in ["chest", "batch", "stow", "stow_left", "mend", "peek", "makes_chest", "better_chest", "find", "find_chest", "marks"] else 0, "%s: its chests, none left over" % what)
 		match what:
 			"vow":
 				check(main.crafting_open() and main.hud.crafting.selected_recipe().vow == &"few_wounds" and main.hud.card_now() != null, "vow: its row's card")
@@ -1342,7 +1342,7 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 			"vow_told":
 				check(main.vow.taken == &"remembers_iron" and main._vow_told == 2 and not main.boss_fight().sim.awake() and Array(main.hud._note_texts).filter(func(t: String) -> bool: return t.contains("이대로 깨우면")).size() == 1,
 					"vow_told: at his room, he asleep, and told")
-			"marks", "marks_b", "marks_c":
+			"marks":
 				var bag: Inventory = main.player.inventory
 				var seen: Array[bool] = [false, false]
 				for s: ItemStack in bag.slots:
@@ -1351,12 +1351,12 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 						seen[0] = seen[0] or not main.hud.vow_mark(s).is_empty()
 						seen[1] = seen[1] or main.hud.chest.ribboned(s)
 				check(main.chest_open() and seen == [true, true] and main.hud.card_now() == null and main.hud.slot_piece().id == &"hat_t2", "%s: both kinds on one screen, no card, the silver hat in its slot" % what)
-				Hud.breaks_look = 0
 			"marks_card":
 				check(main.hud.card_now().icon == &"armor_t2" and main.hud.card_now().says(NamesKo.VOW_CARRIED), "marks_card: why, on its card")
 			"marks_fight":
-				var bottle: int = main.player.inventory.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"potion_healing")
-				check(main.boss_fight().sim.awake() and main.vow.begun and main.hud.vow_mark(main.player.inventory.stack_at(bottle)) == NamesKo.VOW_USED, "marks_fight: the bottles, as he is awake")
+				var bar: Array[ItemStack] = main.player.inventory.slots.slice(0, main.player.inventory.hotbar_size)
+				check(main.boss_fight().sim.awake() and main.vow.begun, "marks_fight: he is awake")
+				check_eq(bar.filter(func(s: ItemStack) -> bool: return main.hud.vow_mark(s) == NamesKo.VOW_USED).map(func(s: ItemStack) -> StringName: return s.id), Array(GearShow.BOTTLES), "marks_fight: the bottle, the soup and the holy water, on the hotbar")
 			"vow_fight", "vow_broken":
 				check(main.boss_fight().sim.awake() and main.hud.vow_line.is_empty() == (what == "vow_broken"), "%s: the line under his bar (%s)" % [what, main.hud.vow_line])
 			"vow_kept":

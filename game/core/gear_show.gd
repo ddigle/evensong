@@ -43,7 +43,7 @@ extends Node
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
 ##            _held taken, the same card says what it asks; _row taken, the bench again: its own row says so;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_told", "marks", "marks_b", "marks_c", "marks_card", "marks_fight", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "first", "chest", "many", "batch", "stow", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -51,6 +51,8 @@ const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", 
 const HATS: Dictionary[String, StringName] = {"hat_iron": &"hat_t1", "hat_silver": &"hat_t2", "hat_ice": &"hat_t1_ice", "hat_earth": &"hat_t2_earth"}
 ## Those with the controller on a part's slot: the hat's, or the last one's (the cloak's, empty).
 const PADS: PackedStringArray = ["slots_pad", "slots_pad_empty", "slots_named_pad"]
+## What he would drink, eat or pour in marks_fight, on the hotbar.
+const BOTTLES: Array[StringName] = [&"potion_healing", &"mushroom_soup", &"holy_water"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL (first).
@@ -90,8 +92,7 @@ func set_up() -> void:
 			_call_with_a_vow()
 		"vow_saint", "vow_told", "marks_fight":
 			_call_the_saint()
-		"marks", "marks_b", "marks_c", "marks_card":
-			Hud.breaks_look = maxi(["marks", "marks_b", "marks_c"].find(what), 0)
+		"marks", "marks_card":
 			_marked_bag()
 		"vow_names":
 			main.vow.names.assign(Config.VOWS.keys())
@@ -459,8 +460,12 @@ func _call_the_saint() -> void:
 		return
 	main.arenas[Config.MAP_DUNGEON2].boss.sim.state = BossSim.State.DEAD
 	p.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
-	for item: StringName in ([&"potion_healing", &"mushroom_soup", &"holy_water"] if what == "marks_fight" else [&"sword_t2", &"pickaxe_t2"]) as Array[StringName]:
-		p.inventory.add(item, 1)
+	if what == "marks_fight":  # where he sees them in it
+		for i: int in 3:
+			p.inventory.slots[i + 1] = ItemStack.new(BOTTLES[i], 3, 0)
+	else:
+		p.inventory.add(&"sword_t2", 1)
+		p.inventory.add(&"pickaxe_t2", 1)
 	p.inventory.add(ItemDB.MONEY, 200)
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(main.current_world().data, p.sim_position, Crafting.RELIC)
 	if at == null:

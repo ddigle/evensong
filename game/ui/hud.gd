@@ -371,6 +371,7 @@ func _init() -> void:
 	crafting.pin_requested.connect(pin_row)
 	chest = ChestPanel.new()
 	chest.needs = pin_needs
+	chest.vow_mark = vow_mark
 	add_child(chest)
 	shop = ShopPanel.new()
 	shop.needs = pin_needs
@@ -1046,36 +1047,18 @@ static func draw_ribbon(ci: CanvasItem, o: Vector2i) -> void:
 				ci.draw_rect(Rect2(Vector2(o + Vector2i(SLOT - 1 - row.length() + x, y)), Vector2.ONE), RIBBON_COLORS[row[x]])
 
 
-## The marks tried for a thing that breaks his vow (px in a slot, from the top left of BREAKS_AT): a cross, a barred ring, and the ring with the icon under
-## it darkened (BREAKS_VEIL). PROVISIONAL: one of them stays, whichever says it to those who never saw it.
-const BREAKS: Array[Array] = [
-	["krrk.krrk", "krrrkrrrk", ".krrrrrk.", "..krrrk..", ".krrrrrk.", "krrrkrrrk", "krrk.krrk"],
-	["..kkkkk..", ".krrrrrk.", "krrkkrrrk", "krkkrrkrk", "krkrrkkrk", "krrrkkrrk", ".krrrrrk.", "..kkkkk.."],
-	["..kkkkk..", ".krrrrrk.", "krrkkrrrk", "krkkrrkrk", "krkrrkkrk", "krrrkkrrk", ".krrrrrk.", "..kkkkk.."]]
-const BREAKS_AT: Vector2i = Vector2i(8, 1)
+## PROVISIONAL (px): the cross on a thing that breaks his vow, in the corner and over the frame as the ribbon is, for the shoulder of an armour is under it.
+const BREAKS: Array[String] = ["krk.krk", "krrkrrk", ".krrrk.", ".krrrk.", "krrkrrk", "krk.krk"]
 const BREAKS_COLORS: Dictionary[String, Color] = {"k": FRAME_DARK, "r": Color8(0xf0, 0x6a, 0x4c)}
-const BREAKS_VEIL: Color = Color(FRAME_DARK, 0.35)
-static var breaks_look: int = 0
 
 
-## The mark on the slot at `o` of `ci` whose stack breaks his vow (vow_mark).
+## The cross on the slot at `o` of `ci` whose stack breaks his vow (vow_mark): no ribbon is ever on gear or a bottle (Storage.stowable).
 static func draw_breaks(ci: CanvasItem, o: Vector2i) -> void:
-	if breaks_look == 2:
-		ci.draw_rect(Rect2(Vector2(o + Vector2i.ONE), Vector2(SLOT - 2, SLOT - 2)), BREAKS_VEIL)
-	var px: Dictionary[Vector2i, Color] = breaks_px(o)
-	for at: Vector2i in px:
-		ci.draw_rect(Rect2(Vector2(at), Vector2.ONE), px[at])
-
-
-## The px of it.
-static func breaks_px(o: Vector2i) -> Dictionary[Vector2i, Color]:
-	var out: Dictionary[Vector2i, Color] = {}
-	for y: int in BREAKS[breaks_look].size():
-		var row: String = BREAKS[breaks_look][y]
+	for y: int in BREAKS.size():
+		var row: String = BREAKS[y]
 		for x: int in row.length():
 			if BREAKS_COLORS.has(row[x]):
-				out[o + BREAKS_AT + Vector2i(x, y)] = BREAKS_COLORS[row[x]]
-	return out
+				ci.draw_rect(Rect2(Vector2(o + Vector2i(SLOT - row.length() + x, y)), Vector2.ONE), BREAKS_COLORS[row[x]])
 
 
 func _pin_full() -> bool:
@@ -2123,12 +2106,12 @@ static func trial_rect(words: String, view: Vector2i) -> Rect2i:
 	return Rect2i(0, view.y - UiText.LINE - 1, UiText.width(words) + 2 * NOTE_PAD, UiText.LINE + 1)
 
 
-## The open bag's slots with gear better than what the player wears or fights with (the merchant's green arrow). None while it is shut: the hotbar is
-## looked at in a fight.
+## The open bag's slots with gear better than what the player wears or fights with (the merchant's green arrow), but for what breaks his vow. None while
+## it is shut: the hotbar is looked at in a fight.
 func better_slots() -> Array[int]:
 	if not open or inventory == null or player == null or not is_instance_valid(player):
 		return []
-	return Gear.bettering(inventory, player.class_id())
+	return Gear.bettering(inventory, player.class_id()).filter(func(i: int) -> bool: return vow_mark(inventory.stack_at(i)).is_empty())
 
 
 ## M7a: top-left of the armour slot (left of the hotbar's first slot, ARMOR_GAP apart).
