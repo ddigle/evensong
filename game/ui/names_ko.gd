@@ -249,7 +249,7 @@ const BENEFITS_LIT: Dictionary[StringName, String] = {
 }
 
 ## An archer who opens a world his arrows were stronger in (Collection.arrows_dimmed).
-const ARROWS_DIMMED: String = "화살 피해 +{arrow}%는 이제 {page} 쪽의 {need}줄을 채우면 켜집니다 · 지금 {have}/{need}"
+const ARROWS_DIMMED: String = "화살 피해 +{arrow}%는 이제 {page} 쪽의 그림 {need}칸을 채우면 켜집니다 · 지금 {have}칸"
 
 const GRADE_FINE: String = "상급"
 
@@ -485,7 +485,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "bury": "클릭 · {f} · Enter: 묻기", "day": "클릭 · {f} · Enter: 걸기",
+	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
 	"pin": "{drop}: 화면에 두기", "unpin": "{drop}: 화면에서 빼기", "pad_pin": "{pad_pin}: 화면에 두기", "pad_unpin": "{pad_pin}: 화면에서 빼기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -524,12 +524,13 @@ const VOW_ASKS: Dictionary[StringName, String] = {
 const VOW_ROW: String = "다짐 · %s"
 const VOW_DOES: String = "{asks}. 지키면 이름이 {weapon}."
 const VOW_TAKEN: String = "다짐: {asks} · 깨지면 이번에는 다시 못 겁니다"
-## The tomb's: its row and card say what the F at the tomb does (TOMB_OFFER) in the same words, and all of it from when on it counts.
+## The tomb's: its root by the name the F at the tomb gives it (TOMB_OFFER), and all of it from when on it counts, and where; in the room with the tomb open or
+## empty, the vow not begun, the last. Let go for another.
 const VOW_ROW_TOMB: String = "마른 뿌리 다짐"
-const VOW_DOES_TOMB: String = "{asks}. 무덤이 열릴 때부터 셉니다. 지키면 이름이 {weapon}."
+const VOW_DOES_TOMB: String = "{asks}. 타락한 던전의 무덤이 열릴 때부터 셉니다. 지키면 이름이 {weapon}."
 const VOW_TAKEN_TOMB: String = "다짐: {asks} · 무덤이 열릴 때부터 셉니다"
-## The vow at the tomb is his who plays alone: let go once the tomb was opened with others here, or for another boss's.
-const VOW_LET_GO: String = "여럿이 있을 때 무덤이 열려 다짐이 풀렸습니다"
+const VOW_TOMB_COST: String = "무덤이 비어 있습니다 · 그 앞에서 결정 {n}개를 묻어야 다시 열립니다"  # as it is taken
+const VOW_TOMB_NEXT: String = "마른 뿌리 다짐 · 무덤이 다시 열릴 때부터 셉니다"
 const VOW_LET_GO_TOMB: String = "마른 뿌리 다짐은 풀렸습니다"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
 const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "비킨 수 {near_now}/{near}",
@@ -538,6 +539,7 @@ const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해, 치유, 막은 피해로 제 몫의 절반을 채웁니다"
 const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
+const VOW_BLOWS: String = "%d번까지만 맞기"
 const VOW_LATER: String = "결과는 이긴 뒤에"
 const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
 ## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
@@ -579,6 +581,8 @@ const FIRST_NEXT: String = "다음 이름: {asks}"
 const FIRST_MADE: String = "이 무기로 처음 해낸 일이 이름이 됩니다 · {asks}"
 const FIRST_NAMED: String = "처음 해낸 일이 이름이 됐습니다 · {weapon}"
 const DEED_OTHERS: String = "다른 이름: %s"
+const OTHER_NAMED: String = "{who} 님이 이름을 얻었습니다 · {weapon}"
+const OTHERS_NAMED: String = "{who} 님 등 {n}명이 이름을 얻었습니다 · 일시정지 창에 있습니다"
 const VOW_KEPT: String = "다짐을 지켰습니다 · 은 무기의 새 이름: {weapon}"
 
 
@@ -649,8 +653,10 @@ static func day_kept(id: StringName, down: bool) -> String:
 	return (DAY_KEPT_FULL if down else DAY_KEPT).format({"gives": item(Vow.gives(id))})
 
 
-## The same for a guest, who hears the numbers only with the win: what it asks.
+## The same for a guest, who hears the numbers only with the win: what it asks. The tomb's without its name: its line stands between the screen's corners.
 static func vow_held(id: StringName, class_id: String) -> String:
+	if Vow.boss_of(id) == Config.TOMB_ROOT:
+		return " · ".join([VOW_BLOWS % Vow.number(id, "blows", class_id), VOW_ROOM, VOW_LATER])
 	return "%s · %s · %s" % [VOWS.get(id, ""), vow_asks(id, class_id), VOW_LATER]
 
 
@@ -666,7 +672,7 @@ static func held(what: Array) -> String:
 static func vow_broken(id: StringName, why: String, r: FightRecord, who: int, class_id: String, what: Array = []) -> String:
 	return (DAY_BROKEN if Vow.of_day(id) else VOW_BROKEN).format({"why": VOW_WHY[why].format({"held": held(what) if not what.is_empty() else "", "n": Vow.number(id, "blows", class_id) + 1, "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE, "near_now": r.of(who, FightRecord.Did.NEAR) if r != null else 0,
-		"given": r.given(who) if r != null else 0, "share": Vow.share(id, r.people) if r != null else 0})})
+		"given": r.given(who) if r != null else 0, "share": Vow.part(id, r, who) if r != null else 0})})
 
 
 ## Item `id` as deed `vow` names it in the hands of `class_id` (&"" = none, or one this build has no word for: the item's own name).
@@ -691,7 +697,7 @@ static func recipe(r: Crafting.Recipe) -> String:
 	if not r.call.is_empty():
 		return BOSS_NAMES[r.call] + " 다시 부르기"
 	if r.tomb:
-		return TOMB_RENEW
+		return VOW_ROW_TOMB
 	if r.day:
 		return DAY_ROW
 	if r.is_upgrade():
@@ -984,6 +990,8 @@ const DAWN_GROWN: Array[String] = ["", " · 들에 약초와 버섯이 다시 �
 	" · 들에 돌이 다시 드러났습니다", " · 등을 모두 켠 다음 날이라 들에 약초와 버섯이 두 배로 돋았습니다"]
 ## A morning of fog brought a ring of mushrooms (WildGrowth.ring), `way` (px) from the player.
 const RING_GREW: String = "안개 낀 아침, {way} 들에 버섯이 둥글게 돋았습니다"
+## Deer cross the fields today (DeerHerd). PROVISIONAL words.
+const DEER_PASS: String = "사슴 떼가 {way} 들을 지나갑니다 · 해 질 녘이면 떠납니다"
 ## Herbs came up in one that was left whole a day (WildGrowth.kept).
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
 ## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
@@ -1125,6 +1133,10 @@ static func ring_grew(way: Vector2) -> String:
 	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
+static func deer_pass(way: Vector2) -> String:
+	return DEER_PASS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+
+
 static func tale_new(id: StringName, way: Vector2) -> String:
 	return TALE_NEW[id].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
@@ -1186,8 +1198,11 @@ static func room_joined(name: String, class_id: String) -> String:
 ## What word `note` of map `map` with number `n` reads here; `friend`: whose doing it was (friend_name), "" for one's own.
 static func told(note: int, n: int, map: int, friend: String = "") -> String:
 	var words: String = TOLD_FRIEND[note] if not friend.is_empty() and TOLD_FRIEND.has(note) else TOLD[note]
+	if note == NetProtocol.Note.DEN_QUIET and n == 0:
+		words = DENS_QUIET
 	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
-		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())]})
+		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())], "n": n,
+		"at": bag_where(posmod(n, COMPASS.size()), n / COMPASS.size(), map)})
 
 
 ## Of the empty tomb: what `n` crystals do and which go (`due`: Element.spare; {}: he has only `have`).
@@ -1215,15 +1230,39 @@ static func room_left(name: String, class_id: String) -> String:
 
 
 ## The pause menu's line for a player in the room: its name and class ("fern · 아처"; the class alone without a name), "(나)" for this machine's.
-static func room_line(name: String, class_id: String, me: bool) -> String:
-	var shown: String = cut_to(name, ROOM_NAME_MAX_W)  # R85
-	var line: String = class_name_of(class_id) if name.is_empty() else "%s · %s" % [shown, class_name_of(class_id)]
-	return line + (" (나)" if me else "")
+## By what name of deeds `deed` it goes comes last, without the metal: the name is the character's, whatever weapon he has now (Vow).
+static func room_line(name: String, class_id: String, me: bool, deed: StringName = &"") -> String:
+	var rest: String = class_name_of(class_id)
+	if VOWS.has(deed):
+		rest += " · %s %s" % [VOWS[deed], item(Combat.class_weapon(class_id))]
+	if me:
+		rest += " (나)"
+	if name.is_empty():
+		return rest
+	rest = " · " + rest
+	return cut_to(name, mini(ROOM_NAME_MAX_W, ROOM_LINE_MAX_W - UiText.width(rest))) + rest  # R85
+
+
+## Others in the room gained a name of deeds: `of` has [character's name, class, name of deeds] of each. One line, however many they are.
+static func others_named(of: Array) -> String:
+	if of.is_empty():
+		return ""
+	var first: Array = of[0]
+	var name: String = first[0]
+	var class_id: String = first[1]
+	var deed: StringName = first[2]
+	var who: String = friend_name(name, class_id)
+	if of.size() > 1:
+		return OTHERS_NAMED.format({"who": who, "n": of.size()})
+	var weapon: StringName = Vow.iron(class_id) if Config.FIRST_NAMES.has(deed) else Vow.silver(class_id)
+	return OTHER_NAMED.format({"who": who, "weapon": item_of_deed(weapon, 0, deed, class_id)})
 
 
 ## R85 (사람이 정함: the room's list checked with three and more): a name in the pause menu's room list is cut to this width (px, UiText;
 ## 12 Hangul syllables) so nine long names stay beside the buttons on the 480 px screen (a 32-syllable one made a 384 px line).
 const ROOM_NAME_MAX_W: int = 120
+## And the whole line to this one: with a name of deeds behind it a long name has less.
+const ROOM_LINE_MAX_W: int = 216
 const CUT_MARK: String = "…"
 
 
@@ -1492,6 +1531,10 @@ const DAY_MARK_FELL: String = "결정을 지녔다던 자가 쓰러졌습니다"
 const RUNNER_RUNS: String = "하나가 알리러 뛰어갑니다 · 닿기 전에 쓰러뜨리세요"
 const RUNNER_CAUGHT: String = "아무도 부르지 못했습니다"
 const RUNNER_CAME: String = "불려 온 이단들이 이쪽으로 옵니다"
+## Who carries the day's load through the first dungeon (Hauler; 임시 글).
+const HAULER_RUNS: String = "짐을 진 자가 달아납니다 · 땅을 파고 숨기 전에 잡으세요"
+const HAULER_CAUGHT: String = "짐이 바닥에 쏟아졌습니다"
+const HAULER_GONE: String = "짐을 진 자를 놓쳤습니다 · 날이 바뀌면 다시 지나갑니다"
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
 const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 열면 이길 때까지 닫히지 않습니다"
@@ -1503,8 +1546,6 @@ const TOMB_WON: String = "뿌리가 말라 무덤이 비었습니다 · 무덤 �
 const PROMPT_TOMB_EMPTY: Array[String] = ["빈 무덤", "결정 묻기"]
 const TOMB_OFFER: String = "결정 {n}개를 묻으면 마른 뿌리가 되살아납니다 · {which}"
 const TOMB_SHORT: String = "빈 무덤입니다 · 결정 {n}개를 묻으면 뿌리가 되살아납니다 ({have}/{n})"
-const TOMB_RENEW: String = "마른 뿌리 되살리기"
-const CRYSTALS_GO: String = "결정: %s"
 const TOMB_RENEWED: String = "마른 뿌리가 되살아나 무덤이 다시 닫혔습니다"
 const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
@@ -1514,6 +1555,10 @@ const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
 ## The leader of such a pack has seen somebody and howls (Roamers; 임시 글).
 const PACK_HOWLS: String = "대장이 울부짖습니다 · 뒤에서 무리가 더 옵니다"
+## It fell: the way to the room its pack came from; one of those rooms purified, and the last of them (Roamers; 임시 글).
+const PACK_DEN: String = "무리의 굴: {at} · 그 방의 바닥을 정화하면 다시 나오지 않습니다"
+const DEN_QUIET: String = "무리의 굴이 조용해졌습니다 · 남은 굴 {n}곳"
+const DENS_QUIET: String = "마지막 굴이 영영 조용해졌습니다 · 이제 무리는 오지 않습니다"
 ## The rock was struck for the first time near the buried room (BuriedRoom; 임시 글).
 const WALL_RINGS: String = "벽 안쪽이 울립니다"
 ## The first breath of the second dungeon's ground in view (Breath; 임시 글).
@@ -1528,11 +1573,13 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.CHAPEL_SEEN: CHAPEL_SEEN, NetProtocol.Note.CHAPEL_BROKEN: CHAPEL_BROKEN, NetProtocol.Note.CHAPEL_DONE: CHAPEL_DONE,
 	NetProtocol.Note.PROCESSION_COMES: PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS: PROCESSION_PRAYS,
 	NetProtocol.Note.PROCESSION_STOPPED: PROCESSION_STOPPED, NetProtocol.Note.PROCESSION_DONE: PROCESSION_DONE, NetProtocol.Note.PROCESSION_NONE: PROCESSION_NONE,
-	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS}
+	NetProtocol.Note.DAY_MARK_FELL: DAY_MARK_FELL, NetProtocol.Note.PACK_HOWLS: PACK_HOWLS,
+	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE,
+	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET}
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
-	NetProtocol.Note.PACK_HOWLS]
+	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS]
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}
@@ -1638,7 +1685,7 @@ const CHOICE_SKILLS: Dictionary[StringName, String] = {&"judgement": "심판의 
 ## share a string with a Skills one, full hp and no arena, are the Skills keys). Skills.WHY_RESOURCE names the class meter (RESOURCES:
 ## the meters' ○ names in gameplay-design §2.2 R42, the herbalist's herbs).
 const SKILL_REFUSALS: Dictionary[String, String] = {
-	Skills.WHY_LOCKED: "잠긴 칸", Skills.WHY_NO_LIGHT: "제단 빛 안에서 바꿉니다", Skills.WHY_NO_MARK: "먼저 적을 맞히세요", Skills.WHY_LATER: "아직 없음", Skills.WHY_NO_SKILL: "스킬 없음", Skills.WHY_NO_WEAPON: "무기를 손에 드세요",
+	Skills.WHY_LOCKED: "잠긴 칸", Skills.WHY_SHUT: "컬렉션을 더 채우면 열립니다", Skills.WHY_NO_LIGHT: "제단 빛 안에서 바꿉니다", Skills.WHY_NO_MARK: "먼저 적을 맞히세요", Skills.WHY_LATER: "아직 없음", Skills.WHY_NO_SKILL: "스킬 없음", Skills.WHY_NO_WEAPON: "무기를 손에 드세요",
 	Skills.WHY_DOWN: "쓰러짐", Skills.WHY_DEAD: "죽음", Skills.WHY_CARRYING: "제단을 든 채", Skills.WHY_PANEL: "창이 열림",
 	Skills.WHY_BUSY: "동작 중", Skills.WHY_COOLDOWN: "재사용 대기", Skills.WHY_NO_ALLY: "마우스를 나나 동료에게 대세요",
 	Skills.WHY_ALLY_FAR: "동료가 너무 멈", Skills.WHY_ALLY_DOWN: "쓰러진 동료에게는 쓸 수 없음",
@@ -1735,7 +1782,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Crafting.WHY_TIER_MAX: "제단이 이미 가장 높은 단계입니다", Crafting.WHY_NO_ALTAR: "올릴 제단이 없습니다",
 	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단의 지도자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",
-	Crafting.WHY_ALTAR_CARRIED: "제단을 내려놓은 다음 올리세요", Crafting.WHY_ROOT_WAITS: "마른 뿌리가 이미 기다립니다", Crafting.WHY_DAY_HELD: "이미 걸었습니다",
+	Crafting.WHY_ALTAR_CARRIED: "제단을 내려놓은 다음 올리세요", Crafting.WHY_VOW_HELD: "이미 걸었습니다",
 	# The fields.
 	Farming.WHY_NO_GROUND: "밭으로 만들 수 없는 땅입니다", Farming.WHY_TILLED: "이미 갈아 둔 땅입니다", Farming.WHY_DARK: "제단 빛 안에서만 됩니다",
 	Farming.WHY_ASH_NEAR: "오염이 너무 가깝습니다 · 먼저 정화하세요", Farming.WHY_NOT_TILLED: "먼저 괭이로 땅을 가세요",
@@ -2073,7 +2120,7 @@ const RESOURCE_HOW: Dictionary[String, String] = {
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
 ## A skill card's other lines: what the signature spends (the meter, the herbalist's herbs, the archer's all), the cooldown, the weapon slot,
-## the locked choice slot (● R42: no choice skill in the slice).
+## the choice slot where a game has none of its skills (a session).
 const SKILL_SPENDS: String = "%s %d만큼 씁니다"
 const SKILL_SPENDS_HERBS: String = "회복 약초 %d개를 씁니다"
 const SKILL_SPENDS_ALL: String = "집중을 모두 씁니다 (%d 이상)"
@@ -2085,6 +2132,27 @@ const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 ## The panel that chooses it: a row with nothing in it yet, and where it is changed.
 const CHOICE_ROW_NONE: String = "아직 없음"
+## At the end of a row of the choice panel: the one key 3 is, one it can be, one that still waits for so many cells of the page. PROVISIONAL words.
+const CHOICE_ROW_WORN: String = "{three} 키에 있음"
+const CHOICE_ROW_OPEN: String = "제단 빛 안에서 바꾸기"
+const CHOICE_ROW_WAITS: String = "{n}칸 더 채우기"
+## A choice skill his page has not opened yet (Config.CHOICE_OPENS), on the locked slot's card and on its own. PROVISIONAL words, as the two below.
+const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 그림 {need}칸을 채우면 열립니다 · 지금 {have}칸"
+## The slot has opened with its first skill, and later a further one to choose, told in the altar's light, where he can.
+const CHOICE_OPENED: String = "{three} 키에 새 스킬이 생겼습니다 · {skill}"
+const CHOICE_MORE: String = "{three} 키의 스킬을 바꿀 수 있습니다 · {skill} · 컬렉션({key})에서 고르기"
+
+
+static func choice_shut(class_id: String, have: int, need: int) -> String:
+	return CHOICE_SHUT.format({"key": GameSettings.action_label(&"collection"), "page": page(class_id), "have": have, "need": need})
+
+
+static func choice_opened(id: StringName) -> String:
+	return CHOICE_OPENED.format({"three": GameSettings.action_label(&"skill_3"), "skill": skill(id)})
+
+
+static func choice_more(id: StringName) -> String:
+	return CHOICE_MORE.format({"three": GameSettings.action_label(&"skill_3"), "skill": skill(id), "key": GameSettings.action_label(&"collection")})
 
 
 ## What skill `id` does (its SKILL_INFO line with its numbers; "" for an unknown one). `damage` (>= 0): what it does with the weapon carried;

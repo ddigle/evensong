@@ -243,7 +243,8 @@ func on_opened() -> void:
 		s.send_sheet(sheet)
 		s.log_event("character", "name=%s %s sheet_bytes=%d" % [s.character.name, s.character.describe(), sheet.size()])
 	s.send_style(NetProtocol.encode_style(s.local_look()))  # 2-4a: before the hello too
-	s.send_sign(NetProtocol.encode_sign(s.options.character_name))  # v21: the character's name ("" none), before the hello too
+	s.know_deeds()
+	s.send_sign(NetProtocol.encode_sign(s.options.character_name, NetProtocol.deed_byte(s.own_deed)))  # v21: the character's name ("" none), before the hello too
 	s.send_hello(NetProtocol.encode_hello(NetProtocol.class_index(s.local_class())))
 
 
@@ -594,10 +595,13 @@ func on_roster(payload: PackedByteArray) -> void:
 		s.bad_messages += 1
 		return
 	s.names = r.names
+	s.deeds = r.deeds
 	var parts: PackedStringArray = []
 	for slot: int in s.names:
 		parts.append("%d:%s" % [slot, s.names[slot]])
 	s.log_event("roster", "names=%s" % ",".join(parts))
+	if s.active:
+		s.say_deeds(r.fresh)
 
 
 ## Playtest night-6 (v21): where this player's death bag fell (as it died; Main's dead screen and respawn note). One that does not read is
@@ -637,6 +641,7 @@ func on_left(payload: PackedByteArray) -> void:
 	var name: String = s.names.get(payload[0], "")
 	s.remove_member(payload[0])
 	s.names.erase(payload[0])
+	s.deeds.erase(payload[0])
 	if combat != null:
 		combat.forget_player(payload[0])  # M9 review: its ward and what followed it go with it
 	prayer_net.forget(payload[0])  # M10b: its zeal and its meditation
@@ -1245,6 +1250,9 @@ func on_shots(payload: PackedByteArray) -> void:
 	if combat.won != null and s.local != null:
 		s.fight_won.emit(FightRecord.told(combat.won, s.local.player.get_instance_id()), combat.won.sub == WorldProgress.BOSS_SAINT)
 	combat.won = null
+	if combat.won_tomb != null and s.local != null:
+		s.tomb_won.emit(FightRecord.told(combat.won_tomb, s.local.player.get_instance_id()))
+	combat.won_tomb = null
 	for note: NetProtocol.ShotEvent in combat.told:
 		s.told.emit(note.sub, note.cell, note.count, note.id)
 	combat.told.clear()

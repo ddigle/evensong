@@ -212,7 +212,8 @@ static func room_rows(s: NetSession) -> PackedStringArray:
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
 		var name: String = s.names.get(slot, "")
-		out.append(NamesKo.room_line(name, m.class_id, m == s.local))
+		var deed: StringName = s.deeds.get(slot, &"")
+		out.append(NamesKo.room_line(name, m.class_id, m == s.local, deed))
 	return out
 
 

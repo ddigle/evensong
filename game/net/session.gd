@@ -144,6 +144,8 @@ signal bot_close
 ## Playtest together-7 (v21): a player came into the room or left it (`joined`), its character's name ("" = none) and class: the host as it
 ## admits one and as one disconnects, a client from the joined and left messages after its welcome (never for the players already there).
 signal room_changed(joined: bool, name: String, class_id: String)
+## The names of deeds the others go by were told anew (deeds); the players of `fresh` have just gained theirs.
+signal deeds_told(fresh: Array[int])
 ## Playtest night-6 (v21): where the local player's death bag fell as it died (map -1 = none fell): the host's own from its death, a client's
 ## from the stash message.
 signal death_bag(map: int, cell: Vector2i)
@@ -154,6 +156,8 @@ signal collection_grew(id: StringName, at: int)
 signal choice_filled(id: StringName)
 ## A leader fell where this machine's player is: what they did in the fight (FightRecord).
 signal fight_won(record: FightRecord, saint: bool)
+## A client's: the tomb's root fell where he is, and what he did since it was opened (the host has that itself: Tomb.record).
+signal tomb_won(record: FightRecord)
 ## Words for this machine's player (NetProtocol.Note, Arena.told): of map `map`, not always the one the player is on.
 signal told(note: int, cell: Vector2i, n: int, map: int)
 
@@ -227,6 +231,10 @@ var lamps: LampEvening = LampEvening.new()
 ## Playtest together-7 (v21): every player's character name by slot ("" = none; the host's own included). The host fills it from each joiner's
 ## sign message, a client from the roster messages.
 var names: Dictionary[int, String] = {}
+## The name of deeds each goes by (Vow.shown), by slot, as `names`; and of this machine's own character the one it told of last, with all it had then.
+var deeds: Dictionary[int, StringName] = {}
+var own_deed: StringName = &""
+var _own_deeds: Array[StringName] = []
 
 ## The flows (net/session_host.gd, net/session_client.gd, net/session_bots.gd). host or client is
 ## null for the other role.
@@ -528,7 +536,7 @@ func _rpc_style(payload: PackedByteArray) -> void:
 		host.on_style(multiplayer.get_remote_sender_id(), payload)
 
 
-## Host (v21): a joiner's character name, just before its hello (NetProtocol sign). Named so it sorts after `_rpc_refused` (see `_rpc_vespers`).
+## Host (v21): a joiner's character name, just before its hello, and later its name of deeds (NetProtocol sign). Named so it sorts after `_rpc_refused` (see `_rpc_vespers`).
 @rpc("any_peer", "call_remote", "reliable", 0)
 func _rpc_sign(payload: PackedByteArray) -> void:
 	if role == Role.HOST:
@@ -738,6 +746,36 @@ func send_sign(payload: PackedByteArray) -> void:
 
 func send_roster(peer: int, payload: PackedByteArray) -> void:
 	_rpc_roster.rpc_id(peer, payload)
+
+
+## What the character brings along is no news.
+func know_deeds() -> void:
+	if character != null:
+		own_deed = character.vow.shown()
+		_own_deeds = character.vow.names.duplicate()
+
+
+## The deeds of this machine's own player as they are now (Main, now and then): the others are told as another name of them is shown, and whether it was
+## gained since the last look.
+func tell_deeds(vow: Vow) -> void:
+	if not active or local == null:
+		return
+	var shown: StringName = vow.shown()
+	var b: int = NetProtocol.deed_byte(shown, not _own_deeds.has(shown))
+	if _own_deeds.size() != vow.names.size():
+		_own_deeds = vow.names.duplicate()
+	if shown == own_deed:
+		return
+	own_deed = shown
+	if role == Role.HOST:
+		host.on_deed(local.slot, b)
+	else:
+		send_sign(NetProtocol.encode_sign(options.character_name, b))
+
+
+## This machine's own player hears of his own from his own machine.
+func say_deeds(fresh: Array[int]) -> void:
+	deeds_told.emit(fresh.filter(func(slot: int) -> bool: return members.has(slot) and members[slot] != local))
 
 
 func send_stash(peer: int, payload: PackedByteArray) -> void:

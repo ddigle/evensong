@@ -195,6 +195,19 @@ static func glow_pairs() -> Array[PackedStringArray]:
 	return pairs
 
 
+## Every sheet of the kinds `of`, plain and elite, with its glow, read now (CombatView.setup: none on the frame it is first drawn).
+static func warm(of: Array) -> void:
+	for kind: StringName in of:
+		var kinds: Dictionary = manifest().get("kinds", {})
+		var k: Dictionary = kinds.get(String(kind), {})
+		var anims: Dictionary = k.get("anims", {})
+		for anim: String in anims:
+			var row: Dictionary = anims[anim]
+			for elite: bool in [false, true]:
+				texture(file_of(row, elite))
+				glow(file_of(row, elite), text(row, "emissive"))
+
+
 ## The sheet file of `row` for an elite or not.
 static func file_of(row: Dictionary, elite: bool) -> String:
 	var f: String = text(row, "elite") if elite else ""

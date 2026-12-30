@@ -321,6 +321,8 @@ var procession: Procession = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
 ## The last one of a fight, who runs for help (the first dungeon; null: none do).
 var runner: Runner = null
+## The first dungeon's (WorldRules.setup_arena): who carries a load there once a day; he comes only where a day is given him (Hauler.give).
+var hauler: Hauler = null
 var _way_maps: Dictionary[Vector2i, WayMap] = {}
 ## Named elites (Config.HERETIC_TRICKS): half the elites have the other trick, and all show its name near (Main).
 var tricks_on: bool = false
@@ -882,8 +884,8 @@ static func _ranked_first(a: Array, b: Array) -> bool:
 func alive_heretics() -> int:
 	var n: int = 0
 	for h: HereticSim in heretics:
-		if h.alive() and not (h.praying and chapel != null) and not (mark != null and h == mark.foe):
-			n += 1  # those at prayer in their room and the elite of the day leave the rest of the dungeon as it was
+		if h.alive() and not (h.praying and chapel != null) and not (mark != null and h == mark.foe) and not h.laden:
+			n += 1  # those at prayer in their room, the elite of the day and who carries the load leave the rest of the dungeon as it was
 	return n
 
 
@@ -978,6 +980,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 				procession.priest.prayer = maxi(procession.prayed, 1) if procession.priest.praying else 0
 		if runner != null:
 			runner.step(self)
+		if hauler != null:
+			hauler.step(self, players)
 	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):
 		chapel.step(self, players)
 		if chapel.priest != null:
@@ -1116,6 +1120,8 @@ func on_emptied() -> void:
 		ambush.emptied()
 	if roamers != null:
 		roamers.emptied()
+	if hauler != null:
+		hauler.emptied(self)
 	if tomb != null:
 		tomb.emptied()
 	for h: HereticSim in heretics:
@@ -1595,10 +1601,12 @@ func _watched_in_light(h: HereticSim, players: Array[Player]) -> Player:
 	return null
 
 
-## For the record of the fight with a leader that is on here (BossFight.record).
+## For the record of the fight with a leader that is on here (BossFight.record), and of the one at the tomb (Tomb.record).
 func _did(by: int, what: FightRecord.Did, n: int = 1) -> void:
 	if boss != null and boss.sim != null and boss.sim.awake():
 		boss._did(by, what, n)
+	if tomb != null:
+		tomb.did(by, what, n)
 
 
 ## A blow reached player `p` and did not land: whether they dashed through it, the first in this dash (Config.NEAR_MISS_*). Judged where the
@@ -1836,6 +1844,8 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 	if amount <= 0:
 		return  # all of it: no damage, no stagger (shown: Feel.foe_held)
 	add_threat(h, by, damage_threat(by, mini(amount, h.hp)))  # M9a (threat_on): what it loses, not what a shield took
+	if tomb != null:
+		tomb.hurt(h, by, mini(amount, h.hp))
 	h.hp = maxi(h.hp - amount, 0)
 	count("heretic_hits")
 	if logging:
@@ -1931,6 +1941,8 @@ func _poison_damage(h: HereticSim, amount: int) -> void:
 	if amount <= 0:
 		return
 	add_threat(h, h.poison_by, damage_threat(h.poison_by, mini(amount, h.hp)))  # M9a (threat_on): the thrower's
+	if tomb != null:
+		tomb.hurt(h, h.poison_by, mini(amount, h.hp))
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	h.hurt_by = 0
@@ -4771,14 +4783,14 @@ static func iron_on(serial: int) -> bool:
 ## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits (audit #19: fitted to the cap again then,
 ## _fit_drops_due). An ordinary heretic drops nothing.
 func _drop_elite_reward(h: HereticSim) -> void:
-	if not kinds_on or not (h.elite or h.bearer):
+	if not kinds_on or not (h.elite or h.bearer or h.laden):
 		return
-	count("elite_kills" if h.elite else "bearer_kills")
+	count("elite_kills" if h.elite else "bearer_kills" if h.bearer else "laden_kills")
 	var c: Vector2i = WorldItems.bag_cell(data, h.pos)
 	if c == Walls.NO_CELL:
 		c = Aim.feet_cell(h.pos)
 	var centre: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
-	var rows: Array = Config.BEARER_DROPS if not h.elite else (Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS)  # R75
+	var rows: Array = Config.HAULER_DROPS if h.laden else Config.BEARER_DROPS if not h.elite else (Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS)  # R75
 	if h.elite and not h.corrupted() and data.map_id == Config.MAP_DUNGEON and iron_on(data.new_drop_id()):
 		rows = rows + [[&"ore_iron", 1]]
 		count("elite_iron")

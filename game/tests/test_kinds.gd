@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_logging()
 	_check_view()
 	_check_kind_art()
+	_check_read_ahead()
 	_check_kept_views()
 	_check_hound_turns()
 	for n: Node in _nodes:
@@ -1009,6 +1010,31 @@ static func posed(k: StringName, is_elite: bool, st: int, t: int) -> HereticSim:
 	h.state = st
 	h.state_ticks = t
 	return h
+
+
+## The sheets of those who live in a dungeon are read as its view is made, not as the first of them is drawn.
+func _check_read_ahead() -> void:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var d: WorldData = C.open_world()
+		d.map_id = map
+		var a: Arena = kind_arena(d)
+		var on: Node2D = Node2D.new()
+		add_node(on)
+		var view: CombatView = CombatView.new()
+		on.add_child(view)
+		HereticArt._textures.clear()
+		HereticArt._glows.clear()
+		view.setup(a, on)
+		var sheets: int = HereticArt._textures.size()
+		var glows: int = HereticArt._glows.size()
+		check(sheets >= 30, "map %d: %d sheets read ahead" % [map, sheets])
+		for i: int in 60:
+			var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(5 + i % 20, 5)), a.roll_kind(i), i % 2 == 0)
+			for anim: String in ["idle", "walk", "hurt", "death", HereticArt.ATTACK_ANIM[h.kind]]:
+				var row: Dictionary = HereticArt.anim_row(h.kind, anim)
+				HereticArt.texture(HereticArt.file_of(row, h.elite))
+				HereticArt.glow(HereticArt.file_of(row, h.elite), HereticArt.text(row, "emissive"))
+		check_eq([HereticArt._textures.size(), HereticArt._glows.size()], [sheets, glows], "map %d: none is left to read when they come" % map)
 
 
 ## The knife heretic's eye colour in its f01 sheets (RGB): two px from the south, one from the east, none from the north.
