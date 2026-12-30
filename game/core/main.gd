@@ -5803,6 +5803,7 @@ func _stations_gone() -> Array[StringName]:
 	_surface_known = above
 	if above:
 		hud.relic_bench = not now.has(Crafting.RELIC)  # in a session's dungeon: as it was up there
+		hud.anvil = not now.has(Crafting.ANVIL)
 	_standing = []
 	for value: int in Crafting.STATION_OF:
 		if maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):

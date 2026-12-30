@@ -330,6 +330,8 @@ var _relic_told: Dictionary[StringName, bool] = {}
 var altar_tier: int = 0
 ## A relic bench is there already (Main._guide_tick): how to make one is not told.
 var relic_bench: bool = false
+## There is an anvil somewhere, or in his bag (Main._stations_gone): what breaks can be mended without making one.
+var anvil: bool = true
 ## Quality 12-11: the prompts whose note (NamesKo.PROMPT_NOTES) was said in this game.
 var _prompt_told: Dictionary[String, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
@@ -939,7 +941,7 @@ func _watch_wear() -> void:
 			lost = lost or (broken_now > 0 and n[3] < was[3])
 			last = plain
 		if broke + low > 0:  # several at once (a death): one line, one sound, one shake
-			note(NamesKo.gear_worn(broke, low, lost) if broke + low > 1 else NamesKo.gear_broke(last, lost) if broke > 0 else NamesKo.gear_low(last))
+			note(NamesKo.gear_worn(broke, low, lost, anvil) if broke + low > 1 else NamesKo.gear_broke(last, lost, anvil) if broke > 0 else NamesKo.gear_low(last))
 			Sfx.ui(&"gear_break" if broke > 0 else &"gear_low")
 			if broke > 0:
 				Feel.gear_broke(player)
