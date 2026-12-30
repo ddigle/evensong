@@ -1830,7 +1830,7 @@ static func skill_text_left(text: String, hotbar: int, view: Vector2i, refused: 
 	var mid: Vector2i = skill_text_at(hotbar, view)
 	var at: Vector2i = Vector2i(maxi(mid.x - UiText.width(text) / 2, skill_slot_origin(0, hotbar, view).x + NOTE_PAD), mid.y - skill_text_lift(hotbar, view))
 	var plate: Rect2i = refused_plate(refused, hotbar, view) if not refused.is_empty() else Rect2i()
-	if plate.intersects(Rect2i(at, Vector2i(UiText.width(text), UiText.LINE))):
+	if plate.intersects(note_plate(at, text, true)):
 		at.y = plate.position.y - UiText.LINE
 	return at
 
@@ -2004,9 +2004,9 @@ static func lamps_rect(view: Vector2i) -> Rect2i:
 
 
 ## M10-fix: the lamps' grid (see prayer_lamps). Playtest 12-11: on an ash plate in a dim ivory frame; under it, while another's turn is
-## open, whose it is.
+## open, whose it is. Not over a downed or dead player's lines.
 func _draw_prayer_lamps() -> void:
-	if prayer_lamps.is_empty():
+	if prayer_lamps.is_empty() or player != null and is_instance_valid(player) and not player.vitals.alive():
 		return
 	var view: Vector2i = view_size()
 	var plate: Rect2i = lamps_rect(view)

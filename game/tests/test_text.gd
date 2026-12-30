@@ -951,12 +951,13 @@ func _check_notes(hud: Hud) -> void:
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
 	hud.player.vitals.life = Vitals.Life.DOWN
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
-	for risen: bool in [false, true]:
-		for gives_up: bool in [false, true]:
-			var y: int = Hud.down_help_y(Hud.DOWN_TOP, risen, gives_up)
-			var block: Rect2i = Hud.down_plate(Hud.DOWN_TOP, UiText.width(NamesKo.DOWN_ALONE), y, view)
-			check(block.position.x >= 0 and block.end.x <= view.x and block.end.y <= Hud.centre_stack_end() and block.position.y > Hud.NEXT_STEP_TOP,
-				"its plate (revived %s, giving up %s): in the view and over the notes: %s" % [risen, gives_up, block])
+	for boss: bool in [false, true]:
+		var top: int = Hud.DOWN_TOP + (Hud.DOWN_BOSS_DROP if boss else 0)
+		for risen: bool in [false, true]:
+			for gives_up: bool in [false, true]:
+				var block: Rect2i = Hud.down_plate(top, UiText.width(NamesKo.DOWN_ALONE), Hud.down_help_y(top, risen, gives_up), view)
+				check(Rect2i(Vector2i.ZERO, view).encloses(block) and block.end.y <= Hud.centre_stack_end(boss) and (not boss or block.position.y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y),
+					"its plate (boss %s, revived %s, giving up %s): under the boss bar, over the notes: %s" % [boss, risen, gives_up, block])
 	var named: int = UiText.LINE + 2 + Hud.DOWN_BAR.y + 3 + Hud.REVIVE_GAP + Hud.DOWN_BAR.y / 2 - 5  # the top of the revive bar's name
 	check(Hud.down_help_y(0, true, false) >= named + UiText.LINE, "the help line clear of the revive bar's name")
 	hud.player.vitals.life = Vitals.Life.DEAD
