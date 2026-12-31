@@ -1,6 +1,8 @@
 extends "res://tests/base_test.gd"
 ## The captured creatures that live in the altar's light (world/village_beasts.gd): who, where, when, and that nothing in the world meets them.
 
+const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
+
 
 func run() -> Array[String]:
 	_check_living()
@@ -8,6 +10,7 @@ func run() -> Array[String]:
 		for tier: int in [0, 2]:
 			_check_day(world_seed, tier)
 	_check_seats()
+	_check_seen()
 	_check_habits()
 	_check_built()
 	_check_stroked()
@@ -591,6 +594,30 @@ func _check_seats() -> void:
 					for j: int in i:
 						check(maxi(absi(at[i].x - at[j].x), absi(at[i].y - at[j].y)) >= VillageBeasts.SEATS_APART, "apart, " + here)
 				check(not WorldItems.reserved_feet(d).any(func(f: Vector2) -> bool: return at.has(Aim.feet_cell(f))), "off the players' places, " + here)
+
+
+## The river village: where a house or a crown hides them in the picture none sits or stops (Village.Layout.hidden), its houses raised; and that list is of the
+## layout as it is now.
+func _check_seen() -> void:
+	var l: Village.Layout = Village.layout(Village.Kind.RIVER)
+	var made: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(l.art + "hidden.json"))
+	check(str(made["layout"]) == FileAccess.get_md5(l.art + "layout.json"),
+		"the river village's layout.json has changed: make hidden.json again (tools/village/hidden.gd, its first lines say how)")
+	for world_seed: int in [1, 3, 7, 8]:
+		var d: WorldData = _world(world_seed, 0, Village.Kind.RIVER)
+		for tier: int in Config.ALTAR_TIER_RADIUS_TILES.size():
+			d.progress.altar_tier = tier
+			NewWorldsTest.put(d, Village.raise_edits(d, tier))
+			var zone: SafeZone = SafeZone.for_world(d)
+			var at: Array[Vector2i] = VillageBeasts.seats(d, zone)
+			for i: int in 3:
+				var here: String = "seed %d tier %d: the %s at %s" % [world_seed, tier, VillageBeasts.KINDS[i], at[i]]
+				check(at[i].x >= 0 and not Village.hidden(d, at[i]), "seen where it sits, " + here)
+				var s: VillageBeasts.Stroll = VillageBeasts.stroll_of(VillageBeasts.KINDS[i], d, zone, at[i], 1, 2)
+				check(s != null, "it has where to stroll, " + here)
+				if s != null:
+					for stop: Vector2 in s.stops:
+						check(not Village.hidden(d, Aim.feet_cell(stop)), "seen where it stops, " + here)
 
 
 ## Somebody carries the altar when it first comes (a capture then, or a guest who has just come in).
