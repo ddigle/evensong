@@ -1,2 +1,4 @@
 script|film.gd|--host=24692 --net-start=1 --map=new --class=paladin --test-no-spawns --test-no-creatures --bot=wait:99999
 script|film2.gd|--join=127.0.0.1:24692 --class=archer --bot=wait:99999
+script|count.gd|--host=24693 --net-start=1 --map=new --time=9000 --weather=clear --class=paladin --test-no-spawns --test-no-creatures --bot=wait:99999
+script|count2.gd|--join=127.0.0.1:24693 --class=archer --bot=wait:99999

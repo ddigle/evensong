@@ -158,6 +158,8 @@ signal collection_grew(id: StringName, at: int)
 signal choice_filled(id: StringName)
 ## The page of the local player's class has opened its choice skills from number `from` up to number `to` (0: the first) to key 3 in the host's world.
 signal choices_opened(from: int, to: int)
+## Client: an elite of `kind` fell that the local player fought (the host's word): his character counts it.
+signal elite_counted(kind: StringName)
 ## A leader fell where this machine's player is: what they did in the fight (FightRecord).
 signal fight_won(record: FightRecord, saint: bool)
 ## A client's: the tomb's root fell where he is, and what he did since it was opened (the host has that itself: Tomb.record).
@@ -711,6 +713,14 @@ func _rpc_worn(payload: PackedByteArray) -> void:
 		client.on_worn(payload)
 
 
+## Client (v29): an elite this player fought fell (NetProtocol.encode_your_elite), to him alone. Its name sorts after `_rpc_worn`, so no older
+## RPC's number moved (tests/test_net.gd RPC_V28).
+@rpc("authority", "call_remote", "reliable", 0)
+func _rpc_your_elite(payload: PackedByteArray) -> void:
+	if role == Role.CLIENT:
+		client.on_your_elite(payload)
+
+
 @rpc("authority", "call_remote", "reliable", 0)
 func _rpc_go() -> void:
 	if role == Role.CLIENT:
@@ -871,6 +881,10 @@ func send_world_rows(peer: int, payload: PackedByteArray) -> void:
 
 func send_worn(peer: int, payload: PackedByteArray) -> void:
 	_rpc_worn.rpc_id(peer, payload)
+
+
+func send_your_elite(peer: int, payload: PackedByteArray) -> void:
+	_rpc_your_elite.rpc_id(peer, payload)
 
 
 func send_go(peer: int) -> void:

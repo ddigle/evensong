@@ -918,7 +918,8 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 
 
 ## 2-4a: an event of the heretics' things (NetProtocol "the heretics' events"), counted by name: its track. One already known (a newcomer's
-## snapshot and the same tick's live event) just sets the same track again; an end of something never heard of says nothing.
+## snapshot and the same tick's live event) just sets the same track again, but a bolt's goes on from there (FoeShotTrack.turn: it began to go slowly, or ceased
+## to); an end of something never heard of says nothing.
 func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 	var event: String = e.foe_name()
 	var n: int = fx_seen.get(event, 0)
