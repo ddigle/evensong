@@ -73,10 +73,9 @@ func _look(main: Main) -> void:
 		_day = p.day
 		print("DAWN day %d" % _day)
 	var now: PackedStringArray = main.hud._note_texts.duplicate()
-	var fresh: int = 0  # the newest stand first
-	while now.slice(fresh) != _notes.slice(0, now.size() - fresh):
-		fresh += 1
-	for i: int in fresh:
+	for i: int in now.size():  # by the words, not the row: a full screen drops a note from between two others (Hud._note_to_drop)
+		if now.find(now[i]) != i or now.count(now[i]) <= _notes.count(now[i]):
+			continue
 		var what: String = _kind(now[i])
 		if not what.is_empty():
 			print("DAWN told %s" % what)
