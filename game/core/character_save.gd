@@ -56,6 +56,8 @@ extends RefCounted
 ##   optional "loadout": [{"<item id>": [n, <hotbar slot, -1: none>], ...}, ...]  (Loadout: what of the things that are used up he had on him the last times
 ##   he went down into a dungeon, the last one first; written only while there is one. What does not read is left out with a note, never a refusal; a name
 ##   this build has no item for is kept. Added like "stays")
+##   optional "gleams": ["<vow>", ...]  (Vow.gleams: the names of "deeds" he had silver put into at the anvil; written only while there is one. Beside "deeds" and not in it:
+##   a build without the key carries it, but writes "deeds" anew. A name this build has none for is kept. What cannot be a name is left out with a note, never a refusal)
 ##   optional "talents": {"<kind>": n, ...}  (Talents: how many elites of each kind of the second dungeon he felled, 1 up; written only once there is one. A kind
 ##   this build does not know is kept; what does not read is left out with a note, never a refusal. Added like "stays". What is cut into a piece is its "rune")
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
@@ -79,7 +81,7 @@ const KEY_TEMPERED: String = "tempered"
 const KEY_ELEMENT: String = "element"
 ## format-29: the keys of the file's object this build reads or writes. Any other is kept and written back (Sheet.kept).
 const KEYS: PackedStringArray = ["format", "version", "name", "class", "saved", "selected", "slots", "armor", "seen", "colors", "bag", "hp",
-	"place", "worn", "hide_hat", "pinned", "gifts", "stays", "deeds", "suit", "loadout", "talents"]
+	"place", "worn", "hide_hat", "pinned", "gifts", "stays", "deeds", "suit", "loadout", "talents", "gleams"]
 ## format-29: the most text (JSON on one line, ASCII) the kept keys may be together. PROVISIONAL (docs/design/format.md: a record per
 ## boss and a mark per bag slot are a few hundred bytes; the file's own most is about 10 KB of Config.CHARACTER_FILE_MAX_BYTES).
 const KEPT_MAX_BYTES: int = 8192
@@ -317,6 +319,8 @@ static func encode(c: Sheet) -> PackedByteArray:
 		deeds["fewest"] = c.vow.fewest
 	if not deeds.is_empty():
 		root["deeds"] = deeds
+	if not c.vow.gleams.is_empty():
+		root["gleams"] = c.vow.gleams.map(func(id: StringName) -> String: return String(id))
 	if not c.talents.felled.is_empty():
 		var felled: Dictionary = {}
 		for kind: StringName in c.talents.felled:
@@ -682,6 +686,7 @@ static func _read_v2(root: Dictionary, c: Sheet, fitted: PackedStringArray) -> S
 				c.class_id])
 	c.stays = _read_stays(root.get("stays", []), fitted)
 	c.vow = _read_deeds(root.get("deeds", {}), fitted)
+	c.vow.gleams = _read_gleams(root.get("gleams", []), fitted)
 	c.talents = _read_talents(root.get("talents", {}), fitted)
 	c.suit = _read_suit(root.get("suit", {}), fitted)
 	c.loadout = _read_loadout(root.get("loadout", []), fitted)
@@ -772,6 +777,24 @@ static func _read_loadout(v: Variant, fitted: PackedStringArray) -> Loadout:
 			out.trips.append(fit)
 	if dropped > 0:
 		fitted.append("loadout: %d entries left out (no item's name, number and slot, or past the last %d trips)" % [dropped, Loadout.TRIPS])
+	return out
+
+
+## "gleams" (see the top): what of it reads.
+static func _read_gleams(v: Variant, fitted: PackedStringArray) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if typeof(v) != TYPE_ARRAY:
+		fitted.append("gleams is not a list: none")
+		return out
+	var list: Array = v
+	var dropped: int = 0
+	for name: Variant in list:
+		if typeof(name) != TYPE_STRING or not gift_name(str(name)) or out.size() >= GIFTS_MAX:
+			dropped += 1
+		elif not out.has(StringName(str(name))):
+			out.append(StringName(str(name)))
+	if dropped > 0:
+		fitted.append("gleams: %d entries left out" % dropped)
 	return out
 
 

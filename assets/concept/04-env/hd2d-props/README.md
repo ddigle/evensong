@@ -10,5 +10,6 @@
 - 주민의 이야기줄: `scarecrow`, `long_table`, `grindstone`, `pinwheel`과 그 날개 `pinwheel_sails`(`src/tales.py`). 날개는 기둥의 `HUB`를 축으로 게임이 돌리게 따로 뒀다(`WHEELS`: 돌려도 모양이 변하지 않게 높이를 늘리지 않고 밑면도 남긴다. 기둥은 늘어나니 축의 높이는 `HUB`의 1.17배다).
 - 봉인된 무덤: `tomb_sealed`, `tomb_open`(`src/tomb.py`). 켜진 초의 자리는 `CANDLES`, 그 불꽃은 모델에 들어 있다.
 - 저녁 냄비: `evening_pot`(`src/pot.py`). 세발 걸이, 쇠냄비, 장작과 잉걸이 모델이고, 불꽃은 따로 `game/art/env/evening_pot_fire_f01.png`(13×8 다섯 장, 네 장이 돌고 다섯째는 잉걸, 횃불의 네 색)다. 불꽃 장의 왼쪽 위는 냄비 그림의 (18, 34). 글자로 찍은 원본이 `FIRE`다.
-- 이 셋은 한 타일에 32도트로 새겨 반으로 줄인다(`FINE`). `HUB`와 `CANDLES`, 냄비의 `FLAMES`도 그 도트로 적혀 있다. 원래 그림이 없던 것이라 평평한 그림(`game/art/env/<이름>_f01.png`)도 모델에서 뽑는다. 냄비는 아직 게임이 부르는 곳이 없다.
+- 앞서 간 순례자의 짐: `pilgrim_load`(`src/pilgrim.py`). 끈을 다 묶어 세워 둔 등짐, 위에 얹은 담요 말이, 짐에 기댄 지팡이와 거기 묶은 수건, 짐 옆에 건 호리병. 벽이 아니라 짐에 기대므로 어느 벽 곁에나 놓는다. 쓰러진 자리의 자루(`sack`)와 달리 열린 곳도 반짝임도 없다.
+- 주민의 것, 무덤, 냄비, 짐은 한 타일에 32도트로 새겨 반으로 줄인다(`FINE`). `HUB`와 `CANDLES`, 냄비의 `FLAMES`도 그 도트로 적혀 있다. 원래 그림이 없던 것이라 평평한 그림(`game/art/env/<이름>_f01.png`)도 모델에서 뽑는다. 냄비는 아직 게임이 부르는 곳이 없다.
 - 굽기는 `../hd2d-dungeon/src/bake.py`의 `write`를 쓴다. 높이도 거기서 1.17배로 늘린다(`TALL`). 불꽃은 게임의 불꽃 그림이고, 그 깊이(`FLAME`, `FLAMES`의 Y, 냄비의 것은 그 반)만 `Cards3D.FIRE_AT`에 옮겨 적었다.

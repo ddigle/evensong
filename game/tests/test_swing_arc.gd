@@ -1,0 +1,161 @@
+extends "res://tests/base_test.gd"
+## The band a tall figure's blow leaves in the air (SwingArc): when it is seen and when not, that it goes the way he strikes from the hand he strikes with to the
+## other side, comes to where the tool's end belongs, and lies wholly on his card.
+
+const C := preload("res://tests/test_combat.gd")
+const TALL := preload("res://tests/test_tall.gd")
+const HERE: Vector2i = Vector2i(10, 10)
+const ANIMS: Dictionary[StringName, int] = {&"sword": RigData.Anim.SWORD, &"sickle": RigData.Anim.SICKLE, &"pickaxe": RigData.Anim.PICKAXE}
+const ENDS: Dictionary[StringName, float] = {&"sword": 80.0, &"sickle": 64.0}  # dots: docs/design/combat-motion.md §8
+const WHOSE: Dictionary[StringName, String] = {&"sword": "paladin", &"sickle": "herbalist", &"pickaxe": "miner"}
+
+
+func run() -> Array[String]:
+	var kept: Dictionary[String, TallSheet] = TallSheet._known
+	TallSheet._known = {}
+	for class_id: String in Config.CLASSES:
+		TallSheet._known[Thief.look(class_id)] = TALL.whole()
+	_check_shape()
+	_check_when()
+	_check_friend()
+	TallSheet._known = kept
+	return failures
+
+
+## All of it in every way: on the card, no farther than its end belongs and about there, and ahead of him.
+func _check_shape() -> void:
+	var foot: Vector2 = Vector2(Cards3D.SMALL_FOOT) * MapCam.DOTS_PX
+	var card: Rect2 = Rect2(-foot, Vector2(Cards3D.TALL))
+	for with: StringName in ANIMS:
+		for way: int in 8:
+			var left: bool = way in SwingArc.LEFT[WHOSE[with]]
+			var ahead: Vector2 = Vector2.from_angle(way * PI / 4.0)
+			var middle: Array[Vector2] = []
+			var far: float = 0.0
+			for n: int in SwingArc.STEPS.size():
+				var all: PackedVector2Array = SwingArc.band(with, way, left, n, 0) + SwingArc.band(with, way, left, n, 1)
+				var sum: Vector2 = Vector2.ZERO
+				for at: Vector2 in all:
+					if not (at.is_finite() and card.has_point(at)):
+						check(false, "%s, way %d, step %d: off his card (%s)" % [with, way, n, at])
+						break
+					sum += at / all.size()
+					if with != &"pickaxe":
+						far = maxf(far, (Vector2(at.x, (at.y + SwingArc.HIGH) / MapCam.MA.sine)).length())
+				middle.append(sum)
+			if with == &"pickaxe":
+				check(middle[2].y > middle[0].y + 8.0, "%s, way %d: it comes down (%s)" % [with, way, middle])
+				if absf(ahead.x) > 0.1:
+					check(middle[2].x * ahead.x > middle[0].x * ahead.x and middle[2].x * ahead.x > 30.0, "%s, way %d: before him (%s)" % [with, way, middle])
+				continue
+			check(absf(far - ENDS[with]) < 0.5, "%s, way %d: to where its end belongs (%.1f dots)" % [with, way, far])
+			var ground: Array[Vector2] = []
+			for m: Vector2 in middle:
+				ground.append(Vector2(m.x, (m.y + SwingArc.HIGH) / MapCam.MA.sine))
+			check(ground.all(func(g: Vector2) -> bool: return g.dot(ahead) > 0.0), "%s, way %d: before him (%s)" % [with, way, ground])
+			# from above, y down: clockwise goes from his left to his right
+			check((ahead.angle_to(ground[2]) > ahead.angle_to(ground[0])) == left, "%s, way %d: from the %s hand's side to the other" % [with, way, "left" if left else "right"])
+	check(SwingArc.band(&"sword", 0, false, 2, 0).is_empty() and not SwingArc.band(&"sword", 0, false, 2, 1).is_empty(), "the last of it is all in the paler tone")
+	var pale: Array[Color] = SwingArc.TONES + SwingArc.SILVER
+	check(pale.all(func(c: Color) -> bool: return c.a == 1.0 and c.s < 0.15), "whole dots, and no colour of anything else's (TalentLight)")
+	check(SwingArc.SILVER[0].v > SwingArc.TONES[0].v and SwingArc.SILVER[1].v > SwingArc.TONES[1].v, "silver is brighter")
+
+
+func _hand(with: StringName, tall: bool = true, class_id: String = "") -> Player:
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(C.open_world(Vector2i(30, 20)), WHOSE[with] if class_id.is_empty() else class_id, C.feet(HERE))
+	add_node(p)
+	p.character.be_tall(tall)
+	_begin(p, with)
+	return p
+
+
+func _begin(p: Player, with: StringName, skill: StringName = &"") -> void:
+	p.action_item = with
+	p.action_skill = skill
+	p.action_anim = ANIMS[Gear.base(Element.plain(with))] if ANIMS.has(Gear.base(Element.plain(with))) else RigData.Anim.SWORD
+	p.action_tick = 0
+	p.action_aim = Combat.aim_code(Vector2.RIGHT)
+	p.facing = RigData.Dir.EAST
+
+
+func _end(p: Player) -> void:
+	p.get_parent().remove_child(p)
+	p.free()
+
+
+## The ticks of his blow at which it is seen (all of its action, one look a tick).
+func _seen(p: Player) -> Array[int]:
+	var out: Array[int] = []
+	for t: int in Player.action_ticks(p.action_anim):
+		p.action_tick = t
+		p._sync_view()
+		if p.swing_arc.visible:
+			out.append(t)
+	p.action_anim = -1
+	p._sync_view()
+	check(not p.swing_arc.visible, "the blow is over: gone")
+	return out
+
+
+func _check_when() -> void:
+	var lasts: int = SwingArc.STEP_TICKS * SwingArc.STEPS.size()
+	for with: StringName in ANIMS:
+		var p: Player = _hand(with)
+		if not check(p.character.tall != null, "setup: a tall one"):
+			_end(p)
+			return
+		var land: int = Player.impact_tick_of(with, p.action_anim)
+		check_eq(_seen(p), range(land, land + lasts), "%s: from the tick it lands on" % with)
+		_begin(p, with)
+		p.action_tick = land
+		p.vitals.hurt_ticks = 5
+		p._sync_view()
+		check(not p.swing_arc.visible, "%s: struck down with it: gone" % with)
+		p.vitals.hurt_ticks = 0
+		p.character.side = Aim.Sector.EAST
+		p._sync_view()
+		check(p.swing_arc.visible and p.swing_arc.step == 0 and not p.swing_arc.show_behind_parent, "%s: again, and before him" % with)
+		for way: int in 8:
+			p.character.side = way
+			p.swing_arc.follow(p)
+			check_eq([p.swing_arc.side, p.swing_arc.show_behind_parent], [way, way in [Aim.Sector.NORTH_WEST, Aim.Sector.NORTH, Aim.Sector.NORTH_EAST]],
+				"%s, way %d: behind him where he strikes away from the eye" % [with, way])
+		var tier: StringName = StringName(String(with) + "_t2")
+		for id: StringName in [with, tier] as Array[StringName]:
+			_begin(p, id)
+			p.action_tick = land
+			p._sync_view()
+			check(p.swing_arc.visible and p.swing_arc._bright == (id == tier), "%s: silver's own tones" % id)
+		p.character.be_tall(false)
+		_begin(p, with)
+		check_eq(_seen(p), [] as Array[int], "%s: the small body has its own" % with)
+		_end(p)
+	var q: Player = _hand(&"sword")
+	for row: Array in [[&"sword", &"crushing_blow", "a skill that shows its own blade"], [&"torch", &"", "no weapon"], [&"pickaxe", &"", "another class's"], [&"", &"", "nothing in his hand"]]:
+		var item: StringName = row[0]
+		var skill: StringName = row[1]
+		_begin(q, item, skill)
+		check_eq(_seen(q), [] as Array[int], "%s: none" % row[2])
+	_end(q)
+	for class_id: String in ["archer", "cleric"]:
+		var o: Player = _hand(&"sword", true, class_id)
+		check_eq(_seen(o), [] as Array[int], "%s with a sword: none" % class_id)
+		_end(o)
+
+
+## A friend's, of whom a state tells: what he holds and what he does, never where he aims.
+func _check_friend() -> void:
+	var p: Player = _hand(&"sickle")
+	p.held_from_state = true
+	p._shown_item = &"sickle_t1"
+	p.action_item = &""
+	var land: int = Player.impact_tick_of(&"sickle", p.action_anim)
+	var seen: Array[int] = _seen(p)
+	check(seen.size() == SwingArc.STEP_TICKS * SwingArc.STEPS.size() and seen[0] == land, "a friend's blow: seen too (%s)" % [seen])
+	_begin(p, &"sickle")
+	p.action_item = &""
+	p.shown_casts = true
+	check_eq(_seen(p), [] as Array[int], "a friend's skill: none")
+	_end(p)

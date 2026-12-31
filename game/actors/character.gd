@@ -52,6 +52,8 @@ var tick: int = -1
 var land: int = -1
 ## And whether it drinks: that plays the action of a cast (Config.DRINK_ANIM).
 var drinks: bool = false
+## And what it has in its hand (TallActs.held).
+var wields: StringName = TallSheet.BASIC
 var signature: RigData.Signature
 ## 2-2: BodyColors preset indices (set_colors).
 var hair_color: int = 0
