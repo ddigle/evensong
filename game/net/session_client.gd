@@ -1097,6 +1097,7 @@ func tick(action: NetBot.Action) -> void:
 	SessionHost.attach_local_op(s, me, f, action)
 	if f.op != NetProtocol.Op.NONE:
 		s.request_made.emit(f)  # 2-3
+	me.tell_draw(f)
 	var frame: NetProtocol.InputFrame = prediction.step_frame(f, me.dash_cost())
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:

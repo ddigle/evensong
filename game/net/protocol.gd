@@ -55,6 +55,8 @@ extends RefCounted
 ##                 FILL    u8 map, s16 x, s16 y (a tile of the chest), u8 the hotbar slot it had (255 none), u8 item index, u16 how many of it (1..999)
 ##                         the sender is to have on him when it is done: a thing he takes along into a dungeon (Loadout.fill_at). One request for each
 ##                         v29: the same key with nothing to put away. What lies there and what fits is the host's to count
+##                 AIM     u8 aim (Combat.aim_code): where the arrow on the sender's string goes from this frame on   v29: while the bow is drawn
+##                         (DrawAim). With none there, or in its last ticks, the host lets it be
 ##                 BUY     u8 map, s16 x, s16 y (the merchant's tile as the sender has it), u8 offer (its index in
 ##                         Shop.offers(): one of it)                                M8b: a click on an entry of the open shop panel
 ##                 SELL    u8 map, s16 x, s16 y (the merchant's tile), u8 inventory slot, u8 whole (0 = one, 1 = the whole
@@ -466,10 +468,10 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; the host judges it, SessionHost._choose). HAND (a villager's
 ## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked on).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
-	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW, SUIT, LAMP, FILL }
+	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW, SUIT, LAMP, FILL, AIM }
 const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel",
 	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose",
-	"hand", "swap", "stow", "suit", "lamp", "fill"]
+	"hand", "swap", "stow", "suit", "lamp", "fill", "aim"]
 ## Field bytes per op (after the frame index and the op byte). M4b: USE + the aim byte.
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
@@ -479,8 +481,8 @@ const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", 
 ## (InputFrame.count) that change places (Inventory.swap_with_hand). STOW 7: a chest's tile and the slots of the bag to put away (InputFrame.count).
 ## SUIT 11: a chest's tile, the places to change (InputFrame.slot, Suit.mask) and the chest slot of each, seen empty or not (InputFrame.count, Suit.words).
 ## LAMP 2: its map, the lamp of the village to light (InputFrame.slot, LampEvening). FILL 9: a chest's tile, the hotbar slot (InputFrame.slot, NO_SLOT none),
-## the item (item_index) and how many of it are to be on him (InputFrame.count).
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2, 7, 11, 2, 9]
+## the item (item_index) and how many of it are to be on him (InputFrame.count). AIM 1: where the arrow on his string goes now (InputFrame.aim, DrawAim.turns).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2, 7, 11, 2, 9, 1]
 ## A SUIT's InputFrame.count: the chest slots, Suit.SLOT_BITS for each of its seven places, and from this bit on one for each slot seen empty.
 const SUIT_BARE_AT: int = 28
 const SUIT_SLOTS: int = (1 << SUIT_BARE_AT) - 1
@@ -898,7 +900,7 @@ class InputFrame:
 		return o != null and op == o.op and slot == o.slot and cell == o.cell and count == o.count \
 			and item_index == o.item_index and grade == o.grade and (map == o.map or not NetProtocol.op_has_map(op)) \
 			and (op != Op.THROW or (NetProtocol.wire_point(cursor) == NetProtocol.wire_point(o.cursor) and pick == o.pick)) \
-			and (op != Op.CRAFT or recipe == o.recipe and blow == o.blow) and (op != Op.HAND or thing == o.thing) \
+			and (op != Op.CRAFT or recipe == o.recipe and blow == o.blow) and (op != Op.AIM or aim == o.aim) and (op != Op.HAND or thing == o.thing) \
 			and (op != Op.CHEST or chest_take == o.chest_take and chest_half == o.chest_half) and (op != Op.DEMOLISH or piece == o.piece) \
 			and (op != Op.SELL or sell_all == o.sell_all)
 
@@ -964,6 +966,8 @@ class InputFrame:
 				return "suit map=%d at=%d,%d places=%02x slots=%07x bare=%02x" % [map, cell.x, cell.y, slot, count & SUIT_SLOTS, count >> SUIT_BARE_AT]
 			Op.LAMP:
 				return "lamp map=%d lamp=%d" % [map, slot]
+			Op.AIM:
+				return "aim %d" % aim
 			Op.CHEST:
 				return "chest map=%d at=%d,%d %s%s slot=%d" % [map, cell.x, cell.y, "take" if chest_take else "store", " half" if chest_half else "",
 					slot]
@@ -1758,6 +1762,8 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_u8(at + 4, clampi(f.slot, 0, NO_SLOT))
 			out.encode_u8(at + 5, clampi(f.item_index, 0, 255))
 			out.encode_u16(at + 6, clampi(f.count, 0, 0xFFFF))
+		Op.AIM:
+			out.encode_u8(at, clampi(f.aim, 0, Combat.AIM_STEPS - 1))
 
 
 ## The op's fields at `at` into `f`; false when a field is out of range (map, slots, item, grade).
@@ -1886,6 +1892,9 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.item_index = bytes.decode_u8(at + 5)
 			f.count = bytes.decode_u16(at + 6)
 			return (f.slot < Config.HOTBAR_SLOTS or f.slot == NO_SLOT) and f.item_index < ItemDB.count() and f.count >= 1 and f.count <= Loadout.MOST
+		Op.AIM:
+			f.aim = bytes.decode_u8(at)
+			return true
 		Op.SUIT:
 			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
 			f.slot = bytes.decode_u8(at + 4)
