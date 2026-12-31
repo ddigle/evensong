@@ -1783,8 +1783,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
-			var what: String = "가방"
-			if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
+			var on: int = d.get_value(WorldData.Layer.PLACEABLE, cell)
+			var what: String = NamesKo.FIND_LOAD if on == WorldData.PLACEABLE_LOAD else "가방"
+			if on not in WorldData.BAGS:
 				var plant: StringName = WorldItems.plant_to_take(d, p.class_id(), p.inventory, cell)
 				if plant.is_empty():
 					var drop: WorldData.Drop = WorldItems.drop_to_take(d, p.inventory, cell)
