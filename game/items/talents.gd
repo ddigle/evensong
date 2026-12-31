@@ -1,0 +1,119 @@
+class_name Talents
+extends RefCounted
+## docs/design/gear-late.md "가" (● R124: the elites' marks): three elites of a kind of the second dungeon felled, and that kind's two tricks are open to the
+## character: at the anvil one of the two is cut into a piece of silver gear (Crafting.Recipe.rune; the hound's into the weapon, the bloated one's into the
+## armour). It is the piece's own from then on (ItemStack.rune, which the bag, the chest and the character file carry): it stays through a break and does
+## nothing while broken; another cut in takes its place. No damage and no defence, and nothing on a boss himself.
+##
+## This object is one character's: how many of each kind he felled (the character file's "talents"). A player whose `Player.talents` is null has none of the
+## rules: a session's (Main sets it offline only), so there a piece keeps its mark and it does nothing.
+
+## What ItemStack.rune says. Two to a kind of KINDS, in its order, each named after the trick it is (NamesKo.TRICKS, the kind's first and its other). The files
+## carry these numbers: append only. The next two are the root's, for the hat: no rule yet.
+enum { NONE, FANGS, LEADER, WIDE, SCATTERED }
+const KINDS: Array[StringName] = [HereticSim.HOUND, HereticSim.BLOATED, HereticSim.ROOT]
+## The part of the gear a kind's are cut into (Gear.PARTS; -1: the weapon).
+const PART_OF: Array[int] = [-1, Gear.PART_TOP, Gear.PART_HAT]
+## The last number this build has a rule for.
+const LAST: int = SCATTERED
+
+## The elites felled, by kind. A kind this build does not know is kept.
+var felled: Dictionary[StringName, int] = {}
+## The kinds felled since Main last looked (Main._watch_talents), in turn.
+var news: Array[StringName] = []
+## Ticks in which the next blow has FANGS' bite (slip).
+var slipped: int = 0
+
+
+static func kind_of(rune: int) -> StringName:
+	return KINDS[(rune - 1) / 2] if rune > NONE and rune <= LAST else &""
+
+
+## Whether `rune` may be on `item` and has a rule: silver gear of its kind's part.
+static func fits(item: StringName, rune: int) -> bool:
+	return rune > NONE and rune <= LAST and Gear.is_silver(item) and Gear.part_of(item) == PART_OF[(rune - 1) / 2]
+
+
+## The one that works on `stack` now (NONE while it is broken).
+static func working(stack: ItemStack) -> int:
+	return stack.rune if stack != null and not stack.broken() and fits(stack.id, stack.rune) else NONE
+
+
+## Whether `p` wears `rune` and it works where he is.
+static func wears(p: Player, rune: int) -> bool:
+	return p.talents != null and p.gear_on and Gear.wearing(p.inventory).any(func(s: ItemStack) -> bool: return working(s) == rune)
+
+
+## Whether this build has rules for `kind`'s two.
+static func known(kind: StringName) -> bool:
+	return KINDS.has(kind) and KINDS.find(kind) * 2 < LAST
+
+
+func count(kind: StringName) -> void:
+	var had: int = felled.get(kind, 0)
+	felled[kind] = mini(had + 1, CharacterSave.FIT_MAX)
+	news.append(kind)
+
+
+func open(rune: int) -> bool:
+	return felled.get(kind_of(rune), 0) >= Config.TALENT_ELITES
+
+
+func copy() -> Talents:
+	var t: Talents = Talents.new()
+	t.felled = felled.duplicate()
+	return t
+
+
+func step() -> void:
+	slipped = maxi(slipped - 1, 0)
+
+
+## A foe's blow passed through its dashing player (Player.take_hit).
+func slip() -> void:
+	slipped = Config.TALENT_SLIP_TICKS
+
+
+## What of the weapon's `rune` goes with a basic attack let go now: FANGS only after a slip.
+func with_blow(rune: int) -> int:
+	return NONE if rune == FANGS and slipped == 0 else rune
+
+
+## Heretic `h` was killed in `a` (Arena._on_killed): an elite counts for everybody who fought it, and killed by a blow with LEADER (Arena.striking_rune) the
+## ordinary foes that see it fall cower, each once in its life.
+static func fell(a: Arena, h: HereticSim) -> void:
+	if h.elite and KINDS.has(h.kind):
+		for by: int in h.met:
+			var p: Player = instance_from_id(by) as Player
+			if p != null and p.talents != null:
+				p.talents.count(h.kind)
+	if a.striking_rune != LEADER:
+		return
+	for o: HereticSim in a.heretics:
+		if o != h and o.alive() and not o.elite and not o.cowed and o.pos.distance_to(h.pos) <= Config.TALENT_COWER_PX \
+				and Combat.line_clear(a.data, Combat.body_point(h.pos), Combat.body_point(o.pos)) and a.stun_heretic(o, Config.TALENT_COWER_TICKS):
+			o.cowed = true
+			a.count("talent_cowed")
+
+
+## A blow of FANGS on heretic `h`, still alive: an ordinary one stands still, whatever it was at. Whether it does.
+static func bites(a: Arena, h: HereticSim) -> bool:
+	if a.striking_rune != FANGS or h.elite or not a.stun_heretic(h, Config.TALENT_FANGS_TICKS):
+		return false
+	a.count("talent_bitten")
+	return true
+
+
+## How far heretic `h` sees `p`: less far in a corruption pool with SCATTERED on.
+static func sight(a: Arena, h: HereticSim, p: Player) -> float:
+	return h.sight() * (Config.TALENT_HIDDEN_PCT / 100.0 if not a.pools.is_empty() and p.talents != null and wears(p, SCATTERED) and a.pools.any(func(pool: Arena.Fire) -> bool: return _in(pool, p))
+		else 1.0)
+
+
+## How many ticks more corruption pool `pool` loses in this one: with WIDE on somebody who stands in it.
+static func dries(pool: Arena.Fire, players: Array[Player]) -> int:
+	return Config.TALENT_DRIES if players.any(func(p: Player) -> bool: return p.talents != null and _in(pool, p) and wears(p, WIDE)) else 0
+
+
+static func _in(pool: Arena.Fire, p: Player) -> bool:
+	return not pool.rising() and p.vitals.alive() and p.sim_position.distance_to(pool.pos) <= pool.radius
