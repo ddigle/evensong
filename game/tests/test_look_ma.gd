@@ -110,11 +110,11 @@ func _check_windows() -> void:
 	MapCam.window = was
 
 
-## Till the game has had `ticks` and what they changed is drawn: a drawn frame may have no tick in it, and beside a quick machine's other tests three in a row had none.
-func _a_while(ticks: int) -> void:
-	for i: int in ticks + 1:  # the signal comes before the tick
+## Till the game has had `times` ticks and has then been drawn as often: a drawn frame may have no tick in it (three in a row had none), and one may have them all.
+func _a_while(times: int) -> void:
+	for i: int in times + 1:  # the signal comes before the tick
 		await tree.physics_frame
-	await await_frames(1)
+	await await_frames(times)
 
 
 func _check_game(turned: bool) -> void:
