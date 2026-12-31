@@ -189,7 +189,7 @@ func _check_settings() -> void:
 	check_eq(GameSettings.load_from(torn).sfx, 55, "the file gone (cut off while it was put in place): the one before it")
 	# loop 12-23: a file from before an action had its key (R83: drop took G): the player's choice stays and no key does two things.
 	for row: Array in [[{"dash": "key:71"}, "dash", "drop", "Space"], [{"dash": "key:71", "interact": "key:32"}, "dash", "drop", "F"],
-			[{"interact": "key:71", "dash": "key:71"}, "dash", "drop", "Space"]]:
+			[{"interact": "key:71", "dash": "key:71"}, "dash", "drop", "Space"], [{"dash": "key:52"}, "dash", "drink_heal", "Space"]]:
 		var kept: Dictionary = row[0]
 		var cfg: ConfigFile = ConfigFile.new()
 		for action: String in kept:
