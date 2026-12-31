@@ -388,6 +388,38 @@ func _check_guests_light(delay: int) -> void:
 		_swings_at(r, pal, h.pos)
 		check(h.alive() and h.hp < h.max_hp(), "setup: his blow met it")
 		check(h.by_talent == not late and me.talents.bitten - bit == int(not late), "%s, late %s: the host bit %s, his light flew off %d times" % [label, late, h.by_talent, me.talents.bitten - bit])
+	# A line that is not even: the most of the last few counts, and the oldest is forgotten. And where he is on no map, there is none.
+	var cl: SessionClient = pal.s.client
+	cl._leads.clear()
+	for i: int in SessionClient.LEADS + 1:
+		cl._made = {1000 + i: 500}
+		cl._tell_lead(500 + (9 if i == 0 else 4 if i == 1 else 2), 1000 + i)
+		check_eq(cl._lead, 9 if i < SessionClient.LEADS else 4, label + ": by the slowest of the last few")
+	_slips(r, pal)
+	var here: NetCombat = cl.combat
+	check(me.talents.slipped > 0, "setup: he has it")
+	cl.combat = null
+	cl._count_slip(me, null)
+	cl.combat = here
+	check_eq(me.talents.slipped, 0, label + ": between two maps he has none")
+	cl._count_slip(me, null)
+	var known: Array[int] = cl._leads.duplicate()
+	cl._leads.clear()
+	check(me.talents.slipped > 0, "setup: back on it he has")
+	cl._count_slip(me, null)
+	check_eq(me.talents.slipped, 0, label + ": nor before the host has told of anything he did")
+	cl._leads = known
+	here.slipped_at = -1
+	# A heavier blow of his on the same foe does not hide the one that bit.
+	here.bit_slip = -1
+	here._own_blows.clear()
+	for heavy: bool in [false, true]:
+		var o: NetCombat.OwnBlow = NetCombat.OwnBlow.new(700.0, me.sim_position, 20.0, HereticSim.Struck.CAST if heavy else HereticSim.Struck.BY_HAND)
+		o.slip = -1 if heavy else 650
+		here._own_blows.append(o)
+	check(here._own_blow(me.sim_position, 699, 701) != null and here.bit_slip == 650, label + ": it is seen beside a heavier one")
+	here._own_blows.clear()
+	here.bit_slip = -1
 	# The archer's goes as the arrow is let go, whoever it meets.
 	var her: Player = archer.s.local.player
 	_slips(r, archer)

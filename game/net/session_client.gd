@@ -1017,16 +1017,22 @@ func _note_swing(me: Player, frame: NetProtocol.InputFrame) -> void:
 
 
 ## docs/design/gear-late.md "가": the ticks his next blow bites yet (Talents.slipped; the light before his hand), as the host will have it when it comes to
-## what he does now: the host says when a blow passed through him (NEAR_MISS), and his frame of this tick reaches it `_lead` ticks from now by its clock. So
-## no light is left that would not bite; it goes out early by what lies between two states at most. A swing takes it once it is seen to have met somebody.
+## what he does now: the host says when a blow passed through him (NEAR_MISS), and his frame of this tick is handled at its tick `s.tick + _lead`, the most of
+## the last LEADS its states told. So on an even line no light is left that would not bite; it goes out a few ticks early. A swing takes it once it is seen to
+## have met somebody.
+const LEADS: int = 6
 var _lead: int = 0
+var _leads: Array[int] = []
 var _made: Dictionary[int, int] = {}  # his frames the host has not told of yet, by number: this machine's tick
 
 
 func _count_slip(me: Player, frame: NetProtocol.InputFrame) -> void:
 	if frame != null:
 		_made[frame.seq] = s.tick
-	if me.talents == null or combat == null:
+	if me.talents == null:
+		return
+	if combat == null or _leads.is_empty():  # nothing he did has been told of yet: how far the host is ahead is not known
+		me.talents.slipped = 0
 		return
 	if combat.slipped_at >= 0 and combat.bit_slip == combat.slipped_at:
 		_spend_slip(me)
@@ -1040,7 +1046,9 @@ func _spend_slip(me: Player) -> void:
 
 func _tell_lead(tick: int, ack: int) -> void:
 	if _made.has(ack):
-		_lead = tick - _made[ack]
+		_leads.append(tick - _made[ack])
+		_leads = _leads.slice(-LEADS)
+		_lead = _leads.max()
 	for seq: int in _made.keys():
 		if seq <= ack:
 			_made.erase(seq)

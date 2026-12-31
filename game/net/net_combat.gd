@@ -1437,10 +1437,10 @@ func _own_blow(feet: Vector2, since: int, state: int, wide: float = 0.0, high: f
 			var off: Vector2 = o.at - Combat.body_point(feet)
 			var up: float = off.dot(Combat.lifted(1.0))
 			there = Vector2(maxf(absf(off.cross(Combat.lifted(1.0))) - wide, 0.0), up - clampf(up, 0.0, high)).length() <= o.reach
+		if there:
+			bit_slip = maxi(bit_slip, o.slip)  # a heavier one of his that came down with it does not hide it
 		if there and (best == null or Config.BLOW_WEIGHTS[o.how][0] > Config.BLOW_WEIGHTS[best.how][0]):
 			best = o
-	if best != null and best.slip >= 0:
-		bit_slip = best.slip
 	return best
 
 
