@@ -1,0 +1,126 @@
+extends "res://tests/base_test.gd"
+## NewMap: the one word that says what a game gets where nobody says, on both its sides whichever of them is the usual one (tests/run_all.gd --usual=<old|new>
+## runs everything on one). What the flags name; the seed of a start without one; the figure in the character maker; the tomb's vow; and that a world
+## saved before keeps its map and what goes with it: the oak village its look, a river village the usual look of a new map.
+
+const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+const TallTest := preload("res://tests/test_tall.gd")
+const WORLD_SEED: int = 3
+const TOMB: StringName = &"unburied"
+
+
+func run() -> Array[String]:
+	var was: bool = NewMap.usual
+	var kind: int = Village.new_kind
+	_check_said()
+	_check_seed()
+	_check_tomb()
+	await _check_maker()
+	await _check_saved()
+	NewMap.usual = was
+	Village.new_kind = kind
+	return failures
+
+
+static func _flags(said: Array) -> CliOptions:
+	return CliOptions.parse(PackedStringArray(said))
+
+
+func _check_said() -> void:
+	var named: Array[int] = []
+	for said: Array in [[], ["--seed=3"], ["--map=old"], ["--map=new"], ["--no-village"], ["--village=near"], ["--map=old", "--look=old"]] as Array[Array]:
+		var o: CliOptions = _flags(said)
+		check(o.errors.is_empty(), "%s: %s" % [said, o.errors])
+		named.append(NewMap.named(o))
+	check_eq(named, [-1, -1, Village.Kind.OAK, Village.Kind.RIVER, Village.Kind.NONE, Village.Kind.NEAR, Village.Kind.OAK], "the village the flags name; none where they name none")
+	for usual: bool in [false, true] as Array[bool]:
+		NewMap.usual = usual
+		var turned: Array[bool] = []
+		for said: Array in [[[], []], [["--look=ma"], []], [["--look=old"], []], [[], ["--look=ma"]], [[], ["--look=old"]], [["--look=old"], ["--look=ma"]]] as Array[Array]:
+			var first: Array = said[0]
+			var then: Array = said[1]
+			turned.append(NewMap.turned([_flags(first), _flags(then)] as Array[CliOptions]))
+		check_eq(turned, [usual, true, false, true, false, false], "the usual look is %s; the first that says something counts" % ["the turned one" if usual else "the old one"])
+
+
+func _check_seed() -> void:
+	var picks: QuietRooms.Picks = QuietRooms.of(NewMap.SEED, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)
+	check(picks.chapel.has_area() and picks.altar.has_area() and picks.buried.has_area() and not picks.ambushes.is_empty(), "the new maps' seed has all the rooms there are")
+	for usual: bool in [false, true] as Array[bool]:
+		NewMap.usual = usual
+		check_eq([_flags([]).world_seed, _flags(["--seed=7"]).world_seed], [NewMap.SEED if usual else Config.DEFAULT_SEED, 7], "the seed of a start without one, and with one")
+
+
+func _check_tomb() -> void:
+	NewMap.usual = false
+	var old: Dictionary[Vector2i, int] = {}
+	var classes: PackedStringArray = Config.CLASSES + PackedStringArray([Thief.ID])
+	for usual: bool in [false, true] as Array[bool]:
+		NewMap.usual = usual
+		for i: int in classes.size():
+			var id: String = classes[i]
+			for pack: int in Config.TOMB_TURNS.size():
+				var r: FightRecord = FightRecord.new()
+				r.pack = pack
+				var most: int = Vow.blows(TOMB, id, r)
+				if not usual:
+					old[Vector2i(i, pack)] = most
+					continue
+				var own: Dictionary = NewMap.TOMB_BLOWS.get(pack, {})
+				var first: Dictionary = NewMap.TOMB_BLOWS.get(0, {}) if not Config.TOMB_VOW_BLOWS.has(pack) else {}  # who has no number of his own with it has the first's
+				check_eq(most, own.get(id, first.get(id, old[Vector2i(i, pack)])), "%s, pack %d: the new maps' number, or the old one's where none was measured" % [id, pack])
+
+
+## The figure he will be in the world he would begin: his tall one only on a new map in the turned look, and only if his class has one.
+func _check_maker() -> void:
+	var kept: Dictionary[String, TallSheet] = TallSheet._known
+	TallSheet._known = {"paladin": TallTest.whole(), "archer": null}
+	for row: Array in [[Village.Kind.RIVER, true, true], [Village.Kind.OAK, true, false], [Village.Kind.RIVER, false, false]] as Array[Array]:
+		Village.new_kind = row[0]
+		NewMap.usual = row[1]
+		var t: TitleMenu = TitleMenu.new()
+		t.options_override = _flags(["--title", "--no-save"])
+		add_node(t)
+		await await_frames(1)
+		var seen: Array[bool] = []
+		for id: String in ["paladin", "archer", "paladin"] as Array[String]:
+			t.set_new_class(id)
+			seen.append(t._preview.tall != null)
+		check_eq(seen, [row[2], false, row[2]], "%s: his tall figure, and the small body of a class that has none" % [row])
+		t.get_parent().remove_child(t)
+		t.free()
+	TallSheet._known = kept
+
+
+func _check_saved() -> void:
+	var dir: String = OS.get_temp_dir().path_join("evensong_test_new_map_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	var store: SaveStore = SaveStore.new(dir)
+	for name: String in ["Oak", "River"] as Array[String]:
+		var by: DungeonSet = DungeonSet.WIDE if name == "River" else DungeonSet.OLD
+		var maps: Dictionary[int, WorldData] = {
+			Config.MAP_SURFACE: NewWorldsTest.new_world(WORLD_SEED, Village.Kind.RIVER if name == "River" else Village.Kind.OAK),
+			Config.MAP_DUNGEON: DungeonGen.generate(WORLD_SEED, by.sizes[Config.MAP_DUNGEON])}
+		SaveWorldTest._write(store.world_path(name), WorldSave.capture(SaveWorldTest.Rig.on_maps(maps, WORLD_SEED).live()))
+	for row: Array in [
+			["Oak", true, [], MapCam.OLD, MapCam.OLD], ["River", true, [], MapCam.MA, MapCam.MA], ["River", true, ["--look=old"], MapCam.LAND, MapCam.CAVE],
+			["River", false, [], MapCam.LAND, MapCam.CAVE], ["Oak", false, ["--look=ma"], MapCam.OLD, MapCam.OLD]] as Array[Array]:
+		var name: String = row[0]
+		NewMap.usual = row[1]
+		Village.new_kind = Village.Kind.RIVER if NewMap.usual else Village.Kind.OAK
+		var said: Array = row[2]
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		main.save_flags = _flags(["--save-dir=" + dir, "--world=" + name, "--test-no-spawns", "--no-save"] + said)
+		add_node(main)
+		main.set_physics_process(false)
+		await await_frames(1)
+		var what: String = "%s, new maps %s, %s" % [name, "usual" if NewMap.usual else "not usual", said]
+		check(main.loaded != null and Village.kind_of(main.world.data) == (Village.Kind.RIVER if name == "River" else Village.Kind.OAK), "%s: opened with its own village" % what)
+		check_eq(main.worlds[Config.MAP_DUNGEON].data.size, (DungeonSet.WIDE if name == "River" else DungeonSet.OLD).sizes[Config.MAP_DUNGEON], "%s: and its own dungeon" % what)
+		var above: MapCam = row[3]
+		var below: MapCam = row[4]
+		check(MapCam.of(main.world.data) == above and MapCam.of(main.worlds[Config.MAP_DUNGEON].data) == below, "%s: seen as it should be" % what)
+		main.get_parent().remove_child(main)
+		main.free()
+	MapCam.asked = false
+	SaveWorldTest._remove_dir(dir)

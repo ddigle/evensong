@@ -177,6 +177,8 @@ static func _row(id: StringName) -> Dictionary:
 ## Number `what` of vow `id` for a player of `class_id` ("blows": the most taken, "near": the fewest dashed through, "ticks": the longest it may last; 0 = it
 ## asks nothing of that kind).
 static func number(id: StringName, what: String, class_id: String) -> int:
+	if what == "blows" and boss_of(id) == Config.TOMB_ROOT and NewMap.tomb_blows(class_id, 0) > 0:
+		return NewMap.tomb_blows(class_id, 0)
 	var own: Dictionary = Config.VOW_CLASS.get(id, {})
 	var mine: Dictionary = own.get(class_id, {})
 	return mine.get(what, _row(id).get(what, 0))
@@ -184,6 +186,8 @@ static func number(id: StringName, what: String, class_id: String) -> int:
 
 ## The most blows vow `id` leaves one of `class_id` in fight `r` (null: any): the tomb's by who is in it (Config.TOMB_VOW_BLOWS).
 static func blows(id: StringName, class_id: String, r: FightRecord = null) -> int:
+	if r != null and boss_of(id) == Config.TOMB_ROOT and NewMap.tomb_blows(class_id, r.pack) > 0:
+		return NewMap.tomb_blows(class_id, r.pack)
 	if r != null and boss_of(id) == Config.TOMB_ROOT and Config.TOMB_VOW_BLOWS.has(r.pack):
 		var own: Dictionary = Config.TOMB_VOW_BLOWS[r.pack]
 		return own.get(class_id, own[""])

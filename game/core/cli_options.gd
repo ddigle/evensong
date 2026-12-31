@@ -7,7 +7,7 @@ extends RefCounted
 ##   --join=<address>[:<port>]    join a session
 ##   --class=<name>               local player class: paladin | miner | archer | cleric | herbalist
 ##                                (default Config.DEFAULT_CLASS)
-##   --seed=<n>                   world seed (default Config.DEFAULT_SEED)
+##   --seed=<n>                   world seed (default NewMap.start_seed)
 ##   --screenshot=<file.png>      save the root viewport after --frames frames, then quit
 ##   --frames=<n>                 frames to wait before the screenshot (default 10)
 ##   --scale=<n>                  window size = 480x270 x n (ignored with --headless)
@@ -17,8 +17,10 @@ extends RefCounted
 ##   --no-evening                 start with the evening darkness and the altar light off (F4 toggles)
 ##   --no-village                 a new world is the plain surface, without its start village (tests, bots: Village.new_kind)
 ##   --village=<none|front|oak|near>  R106: the start village a new world gets (a saved world keeps its own)
-##   --map=<old|new>              R110, on trial: new = a new world gets the village laid out anew (Village.Kind.RIVER; a saved world keeps its own)
-##   --look=ma                    R124: a new map (--map=new, or a saved river village) seen with its ground turned by 45 degrees (MapCam.MA); a game alone
+##   --map=<old|new>              R110, on trial: new = a new world gets the village laid out anew (Village.Kind.RIVER; a saved world keeps its own); old = the
+##                                oak village (without either: NewMap.USUAL)
+##   --look=<old|ma>              R124: ma = a new map (--map=new, or a saved river village) seen with its ground turned by 45 degrees (MapCam.MA); a game alone.
+##                                old = as it lies (without either: NewMap.USUAL)
 ##   --low                        R101: the 3D picture drawn cheaper (the settings' 화질 "가볍게")
 ##   --dummies                    offline: the other classes stand on the next spawn slots (tests, screenshots; R92: a plain start has none)
 ##   --sfx-tour[=<event>,...]     2-3: instead of the game, every sound effect (or those named) one after another by name (core/sfx_tour.gd)
@@ -257,7 +259,7 @@ var join: bool = false
 var port: int = Config.DEFAULT_PORT
 var join_address: String = ""
 var class_id: String = ""
-var world_seed: int = Config.DEFAULT_SEED
+var world_seed: int = NewMap.start_seed()
 var screenshot: String = ""
 var frames: int = DEFAULT_FRAMES
 var scale: int = 0
@@ -266,8 +268,9 @@ var no_evening: bool = false
 var no_village: bool = false
 ## R106: the kind a new world's start village is (Village.KIND_NAMES; -1: the usual one).
 var village: int = -1
-## R110: --map=new.
+## R110: --map=new, --map=old (neither: NewMap).
 var map_new: bool = false
+var map_old: bool = false
 var low: bool = false
 var dummies: bool = false
 var sfx_tour: bool = false
@@ -558,6 +561,7 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 			"map":
 				if value in ["old", "new"]:
 					o.map_new = value == "new"
+					o.map_old = value == "old"
 				else:
 					o.errors.append("%s: old or new" % raw)
 			"low":
@@ -942,8 +946,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				else:
 					o.test_hero_light = value.to_float()
 			"look":
-				if value != "ma":
-					o.errors.append("%s: expected --look=ma" % raw)
+				if value not in ["old", "ma"]:
+					o.errors.append("%s: old or ma" % raw)
 				else:
 					o.look = value
 			"test-words":

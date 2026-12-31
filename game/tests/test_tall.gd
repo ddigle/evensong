@@ -619,7 +619,7 @@ func _check_world() -> void:
 		TallSheet._known[OTHER] = null
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--class=" + WHO, "--test-no-spawns", "--test-no-creatures"]
-			+ (["--look=ma"] if turned else [])))
+			+ ["--look=ma" if turned else "--look=old"]))
 		add_node(main)
 		await await_frames(2)
 		main.add_ally(OTHER, false)

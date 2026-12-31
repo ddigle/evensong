@@ -501,7 +501,7 @@ func _ready() -> void:
 	world.altar_raised.connect(_on_altar_raised)  # 2-3: here or, in a session, by anyone
 	worlds[Config.MAP_SURFACE] = world
 	var session_flags: CliOptions = save_flags if save_flags != null else options  # 2-4: --host / --join from the process or the start menu
-	MapCam.asked = not (session_flags.host or session_flags.join) and "ma" in [session_flags.look, options.look]
+	MapCam.asked = not (session_flags.host or session_flags.join) and NewMap.turned([session_flags, options] as Array[CliOptions])
 	if session_flags.host or session_flags.join:
 		if from_title and session_flags.join:
 			add_child(JoinCover.new(self))  # 2-4: "접속 중…" until the host lets this player in
@@ -10869,6 +10869,7 @@ func _tick_progress_saves() -> void:
 func _exit_tree() -> void:
 	if MapCam.asked:
 		MapCam.asked = false
+		Combat.look_from(null)
 		MapCam.now = MapCam.OLD
 	_join_save(false)  # perf [13]: an autosave under way is finished before anything quits
 	if _started and not _quit_saved:

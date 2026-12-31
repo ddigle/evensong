@@ -892,6 +892,7 @@ func set_new_class(id: String) -> void:
 	_class_role.text = Pad.words(info[0])
 	_class_only.text = Pad.words(info[1])
 	_preview.class_id = id
+	_preview.be_tall(NewMap.shows_tall(id, options_override if options_override != null else CliOptions.current()))
 	_show_colors()
 
 
