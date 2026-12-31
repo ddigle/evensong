@@ -1,0 +1,5 @@
+script|film.gd|--class=paladin --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|film.gd|--class=archer --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|film.gd|--class=cleric --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|film.gd|--class=miner --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|film.gd|--class=herbalist --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
