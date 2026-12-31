@@ -16,8 +16,13 @@ extends RefCounted
 
 ## Playtest night-9 (● §9: the counters need a line to read). PROVISIONAL (by eye): the aim line and the charge arrow run as far as the bolt or
 ## the charge would (its kind's bolt_range_px / charge_px, stopped by the first tile that stops it, the bolt by the light too): 2 px dots
-## every *_DOT_PX with a dark 1 px edge, turning AIM_HOT in the telegraph's last AIM_HOT_TICKS. The charge's dots start CHARGE_START_PX out.
-const AIM_DOT_PX: float = 6.0
+## with a dark 1 px edge, turning AIM_HOT in the telegraph's last AIM_HOT_TICKS. The charge's dots, every CHARGE_DOT_PX, start CHARGE_START_PX out.
+## The aim line's, every AIM_STEP_PX from AIM_START_PX on, each draw a tail of AIM_TAIL_PX after them and run AIM_RUN_PX a tick to where the bolt will go: of
+## dots that stood still nobody could tell from which end of the line it comes (six AIs who saw it the first time: 4 of 6 ways right, by guessing; with the tail 6 of 6).
+const AIM_START_PX: float = 12.0
+const AIM_STEP_PX: float = 14.0
+const AIM_TAIL_PX: int = 7
+const AIM_RUN_PX: float = 0.8
 const CHARGE_DOT_PX: float = 6.0
 const CHARGE_START_PX: float = 10.0
 const AIM_HOT_TICKS: int = 12
@@ -514,10 +519,22 @@ func _aim_line(h: HereticSim, dir: Vector2) -> void:
 	var off: Vector2 = BossFightView.line_off()
 	var length: float = reach(arena, start, dir, h.num("bolt_range_px"), false)
 	var c: Color = AIM_HOT if _hot(h) else AIM
-	var d: float = AIM_DOT_PX * 2.0
+	for d: float in aim_dots(length, h.state_ticks):
+		var at: Vector2 = start + dir * d + off
+		ground.draw_line(at - dir * (AIM_TAIL_PX + 1.0), at, Color(AIM_EDGE, 0.5), 2.0)
+		for k: int in range(2, AIM_TAIL_PX + 1):
+			ground.draw_rect(Rect2((at - dir * k).round(), Vector2.ONE), Color(c, 1.0 - 0.1 * k))
+		_dot(at, c)
+
+
+## How far from who shoots the dots of its line `length` px long are, `ticks` after it began to aim.
+static func aim_dots(length: float, ticks: int) -> PackedFloat64Array:
+	var out: PackedFloat64Array = []
+	var d: float = AIM_START_PX + fposmod(ticks * AIM_RUN_PX, AIM_STEP_PX)
 	while d <= length:
-		_dot(start + dir * d + off, c)
-		d += AIM_DOT_PX
+		out.append(d)
+		d += AIM_STEP_PX
+	return out
 
 
 ## A 2 px dot centred on `at` with its dark edge.

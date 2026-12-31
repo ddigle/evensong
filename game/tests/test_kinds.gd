@@ -394,6 +394,11 @@ func _check_crossbow() -> void:
 	for y: int in range(7, 14):
 		C.wall(d2, Vector2i(13, y))
 	var to_wall: float = HereticKindsView.reach(a2, start, h2.attack_dir, h2.num("bolt_range_px"), false)
+	for t: int in 40:
+		var now: PackedFloat64Array = HereticKindsView.aim_dots(100.0, t)
+		var then: PackedFloat64Array = HereticKindsView.aim_dots(100.0, t + 1)
+		check(now.size() >= 6 and now[0] >= HereticKindsView.AIM_START_PX and now[-1] <= 100.0, "tick %d: the line's dots are on it (%s)" % [t, now])
+		check(is_equal_approx(then[0], now[0] + HereticKindsView.AIM_RUN_PX) or is_equal_approx(then[1], now[0] + HereticKindsView.AIM_RUN_PX), "tick %d: and run away from who shoots" % t)
 	check(to_wall < 13 * Config.TILE - start.x and to_wall >= 13 * Config.TILE - start.x - HereticKindsView.REACH_STEP_PX,
 		"and stops at the wall the bolt will stop at (%.0f px)" % to_wall)
 	ticks(a2, two, 60)
