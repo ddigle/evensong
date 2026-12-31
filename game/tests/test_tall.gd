@@ -716,6 +716,59 @@ func _check_falls() -> void:
 	_end(c)
 
 
+## What a tall figure throws leaves the hand he throws with, a bottle and a torch, and comes down where the rules have it; another's as before.
+func _check_thrown(main: Main, solid: View3D, p: Player, ally: Player) -> void:
+	p.character.show_action(RigData.Anim.THROW, 3)
+	p.character.tall.show_now()
+	var origin: Vector2 = Combat.body_point(p.sim_position)
+	var feet: Vector2 = MapCam.now.in_picture(origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
+	var hand: Vector2 = CombatView.hand(WHO, p.character.side) * TallSheet.DOT
+	var from: Vector2 = CombatView.thrown_aside(p, origin)
+	check((feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + from).is_equal_approx(hand), "way %d: from his hand (%s)" % [p.character.side, from])
+	check_eq([CombatView.thrown_aside(ally, origin), CombatView.thrown_aside(null, origin)], [Vector2.ZERO, Vector2.ZERO], "a small body's and nobody's: as before")
+	var side: int = p.character.side
+	for way: int in 8:
+		p.character.side = way
+		var at: Vector2 = feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + CombatView.thrown_aside(p, origin)
+		check(absf(at.x) > 4.0 and (at.x > 0.0) == (way in [0, 1, 2, 6, 7]) and at.y < -6.0 and at.y > -21.0, "way %d: out on that side, between his belt and his head (%s)" % [way, at])
+	p.character.side = side
+	check(CombatView.hand(OTHER, Aim.Sector.NORTH).x < 0.0, "the cleric alone throws up the picture with the right hand")
+	var a: Arena = main.arenas[main.current_map]
+	var view: CombatView = main.combat_views[main.current_map]
+	for far: float in [90.0, 24.0]:
+		for who: Player in [p, ally] as Array[Player]:
+			var f: Arena.Flask = a.throw_potion(who, &"potion_poison", 0, origin + Vector2(far, 0.0))
+			for k: float in [0.0, 0.5, 1.0]:
+				f.pos = f.origin.lerp(f.target, k)
+				view.sync([p, ally])
+				var bottle: Sprite2D = view.flasks[f.id].get_node(^"Sprite")
+				var off: Vector2 = bottle.position - Vector2(CombatView.flask_offset(k))
+				var left: float = 0.0 if who == ally else maxf(1.0 - k * far / minf(CombatView.SHOT_EASE_PX, far), 0.0)
+				check(off.distance_to(from * left) < 1.0, "%.0f px, at %.1f of it: %s off its line" % [far, k, off])
+				solid.stuck.follow(a, null, 1.0 / 60.0, view)  # who draws it here, dot by dot
+				var drawn: Array[Stuck3D.Arrow] = solid.stuck.flying.filter(func(s: Stuck3D.Arrow) -> bool: return s.picture >= Stuck3D.FLASKS and s.picture < Stuck3D.BOMBS)
+				if check_eq(drawn.size(), 1, "one bottle"):
+					var there: Vector2 = MapCam.now.in_picture(drawn[0].at - f.pos) - Vector2(0.0, drawn[0].high - CombatView.flask_lift(k))
+					check(there.distance_to(from * left) < 0.01 and not bottle.visible, "and so it is drawn (%s)" % there)
+			a.flasks.clear()
+			view.sync([p, ally])
+	var there: Vector2i = Aim.cell_of(origin + Vector2(64, 0))
+	var torch: TorchThrow.Flight = TorchThrow.Flight.new(main.current_world(), origin, there, 0, from)
+	var plain: TorchThrow.Flight = TorchThrow.Flight.new(main.current_world(), origin, there)
+	for tick: int in 60:
+		var off: Vector2 = (torch.node.get_node(^"Sprite") as Sprite2D).position - (plain.node.get_node(^"Sprite") as Sprite2D).position
+		if tick == 0:
+			check(off.distance_to(from) < 1.0, "a torch too (%s)" % off)
+		plain.step()
+		if torch.step():
+			check_eq((torch.node.get_node(^"Sprite") as Sprite2D).position, (plain.node.get_node(^"Sprite") as Sprite2D).position, "and it stands where it did")
+			break
+	torch.gone()
+	plain.gone()
+	check(main._threw_from(Combat.body_point(ally.sim_position) + Vector2(5, 0)) == ally and main._threw_from(origin + Vector2(500, 0)) == null, "whose a torch is that another threw: who stands there")
+	p.character.end_action()
+
+
 func _check_world() -> void:
 	for turned: bool in [true, false]:
 		TallSheet._known[WHO] = whole()
@@ -857,6 +910,7 @@ func _check_turned(main: Main, view: View3D) -> void:
 	shot.owner_id = ally.get_instance_id()
 	check(CombatView._aside(shot, [p, ally]) == Vector2.ZERO, "and his friend's, close by, does not leave it")
 	p.character.end_action()
+	_check_thrown(main, view, p, ally)
 	_check_told(ally)
 	TallSheet._known[WHO] = whole()
 	p.character.be_tall(false)
