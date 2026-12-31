@@ -60,11 +60,15 @@ func _at(name: String, c: Vector2i, from: Vector2) -> void:
 			await physics_frame
 			if h.telegraphing() and h.telegraph() - h.state_ticks <= 8:
 				break
+		var both: Array[Image] = []  # written only then: that takes longer than the line lies there
 		for was: bool in [false, true] as Array[bool]:
 			_before = was
 			await process_frame
-			await _shot("%s_%s_%s" % [name, "line" if kind == HereticSim.CROSSBOW else "ring", "before" if was else "now"])
+			await RenderingServer.frame_post_draw
+			both.append(root.get_texture().get_image())
 		_before = false
+		for i: int in 2:
+			both[i].save_png("%s/%s_%s_%s.png" % [OS.get_environment("OUT"), name, "line" if kind == HereticSim.CROSSBOW else "ring", ["now", "before"][i]])
 		arena.heretics.erase(h)
 		await _wait(150)
 		p.teleport(at)
@@ -102,11 +106,6 @@ func _shaded() -> Vector3i:
 					least = sum
 					best = Vector3i(o.x + x, o.y + y, way)
 	return best
-
-
-func _shot(what: String) -> void:
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/%s.png" % [OS.get_environment("OUT"), what])
 
 
 func _wait(n: int) -> void:
