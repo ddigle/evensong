@@ -5504,6 +5504,7 @@ func _guide_tick() -> void:
 		return
 	var arena: Arena = arena_here()
 	hud.calm(arena != null and Breath.in_fight(arena, player))
+	hud.watch_dry(current_map != Config.MAP_SURFACE or day_clock.night())
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	var tomb_was: int = _tomb_was
 	_watch_tomb()
