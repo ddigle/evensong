@@ -15,7 +15,7 @@ const PLACES: Dictionary[String, int] = {"surface": Config.MAP_SURFACE, "dungeon
 var places: PackedStringArray = PackedStringArray(PLACES.keys())
 var players: PackedStringArray = ["1", "2", "3", "4", "5"]
 var seeds: PackedStringArray = ["1", "2", "3", "4", "5", "6", "7", "8"]
-var maps: String = "new" if NewMap.usual else "old"
+var maps: String = "new" if Village.new_kind == Village.Kind.RIVER else "old"
 var tier: int = 0
 var rest_sec: int = Config.HERETIC_ELITE_REST_TICKS / 60
 var rest_pct: int = 0

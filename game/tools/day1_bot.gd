@@ -2,9 +2,10 @@ extends SceneTree
 ## The first day of someone who does what the next step's line says and nothing else, in the real game (scenes/main.tscn) from a new world: how many minutes
 ## each step takes, how far he walks for it, and where he stops. He is given nothing, healed by nobody, and reads the very line the HUD shows.
 ##   godot --headless --fixed-fps 60 --path game --script res://tools/day1_bot.gd -- --world=Day1 --no-save --bot=wait:1 --class=<class> --seed=<n>
-##         [--map=new] [--day1-eyes=new|knows] [--day1-hand=novice] [--day1-minutes=45] [--day1-to=dungeon|weapon|leader|night|end]
+##         [--map=new] [--day1-eyes=new|knows] [--day1-way=said|near|known] [--day1-hand=novice] [--day1-minutes=45] [--day1-to=dungeon|weapon|leader|night|end]
 ## --day1-eyes: "new" goes only to what he has had on his screen, and looks about for the rest (where the most new ground comes into view for the way); "knows" has the whole
-##   map in his head. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
+##   map in his head. --day1-way: how he looks for the leader down there: "said" on the side the line names first, "near" for the nearest floor he has not
+##   seen (the tables of before 2027), "known" straight to his room. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
 ##   it lies. --day1-to: he is done when he has first stood in the first dungeon / has the weapon the line asks for and goes down / is before the leader /
 ##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader, and stands still once he has seen all the floor there is).
 ## One world a run (the game reads the same command line). Lines: "EVENSONG_DAY1 step" at each new line of the HUD, "stuck" for every STUCK_TICKS on one,
@@ -29,7 +30,7 @@ const GLANCE_TICKS: int = 90  # then he looks again whether what he wants has co
 const BAG_TRIES: int = 3
 const DRINK_BELOW: int = 50
 const TRAIL_TICKS: int = 10 * TPS
-const FLAGS: Dictionary[String, Array] = {"--day1-eyes": ["new", "knows"], "--day1-to": ["dungeon", "weapon", "leader", "night", "end"]}
+const FLAGS: Dictionary[String, Array] = {"--day1-eyes": ["new", "knows"], "--day1-way": ["said", "near", "known"], "--day1-to": ["dungeon", "weapon", "leader", "night", "end"]}
 
 var _probe: Probe
 
@@ -47,6 +48,8 @@ func _initialize() -> void:
 		match arg.get_slice("=", 0):
 			"--day1-eyes":
 				_probe.knows = value == "knows"
+			"--day1-way":
+				_probe.way = value
 			"--day1-hand":
 				_probe.hand = value
 			"--day1-minutes":
@@ -63,6 +66,7 @@ class Probe:
 	extends Node
 	var tree: SceneTree
 	var knows: bool = false
+	var way: String = "said"
 	var hand: String = "novice"
 	var minutes: int = 45
 	var to: String = "dungeon"
@@ -79,11 +83,12 @@ class Probe:
 				return
 			day = Day.new(m, "surface", seed_said)
 			day.knows = knows
+			day.way = way
 			day.to = to
 			day.hand = hand
 			var d: WorldData = m.current_world().data
-			print("EVENSONG_DAY1 start class=%s seed=%d world=%s village=%s look=%s size=%s money=%d bag=%s" % [m.player.class_id(), d.world_seed, d.content_hash().left(10),
-				Village.Kind.keys()[Village.kind_of(d)] if Village.present(d) else "none", "ma" if MapCam.of(d).turns != 0 else "old", d.size, Shop.money_in(m.player.inventory), day.bag()])
+			print("EVENSONG_DAY1 start class=%s seed=%d world=%s village=%s look=%s way=%s size=%s money=%d bag=%s" % [m.player.class_id(), d.world_seed, d.content_hash().left(10),
+				Village.Kind.keys()[Village.kind_of(d)] if Village.present(d) else "none", "ma" if MapCam.of(d).turns != 0 else "old", way, d.size, Shop.money_in(m.player.inventory), day.bag()])
 			if d.world_seed != seed_said:
 				push_error("day1: the world is of seed %d" % d.world_seed)
 			return
@@ -107,6 +112,7 @@ class Day:
 	## So long in all (ticks; the days' bot: at a time) he looks for a herbalist's three healing herbs, for which the line asks before the leader (Main.leader_step), and goes down without.
 	const HERBS_FOR: int = 2 * 60 * TPS
 	var knows: bool = false
+	var way: String = "said"
 	var to: String = "dungeon"
 	var hand: String = "novice"
 	var over: bool = false
@@ -488,11 +494,23 @@ class Day:
 				most = worth
 				best = c
 		if best.x < 0:
-			for c: Vector2i in near:
-				if not _saw(c):
-					best = c
-					break
+			best = _nearest_new(near)
 		return "walkpath:%d,%d,%d" % [best.x, best.y, GLANCE_TICKS] if best.x >= 0 else ""
+
+	## The nearest floor he has not seen. After the leader (`way`): a step towards the side the line names makes up for a step of the way, or it is his room.
+	func _nearest_new(near: Dictionary[Vector2i, int]) -> Vector2i:
+		var f: BossFight = main.boss_fight() if step_id == "leader" and main.current_map == Config.MAP_DUNGEON else null
+		var known: bool = (knows or way == "known") and f != null and f.room != null
+		var said: bool = way == "said" and f != null and main._leader_side >= 0 and not main._leader_seen
+		var side: Vector2 = Vector2.from_angle(main._leader_side * PI / 4.0) if said else Vector2.ZERO
+		var best: Vector2i = Vector2i(-1, -1)
+		var least: float = INF
+		for c: Vector2i in near:
+			var cost: float = near[c] - side.dot(Vector2(c - feet_cell()))
+			if cost < least and (f.room.holds(feet_at(c)) if known else not _saw(c)):
+				least = cost
+				best = c
+		return best
 
 	func _walk(plan: Array, limit: int = 1800) -> String:
 		var n: Vector2i = plan[0]
