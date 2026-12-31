@@ -3158,6 +3158,7 @@ func _mark_the_day() -> void:
 			here.take_fallen()  # alone nobody has to be told: he did it himself
 	if a != null and a.hauler != null and net.role != NetSession.Role.HOST:
 		a.hauler.give(p if net.role == NetSession.Role.OFFLINE else null)
+		a.first_visit.give(p if net.role == NetSession.Role.OFFLINE else null)
 	if visit == null:
 		return
 	if net.role == NetSession.Role.CLIENT:
