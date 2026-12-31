@@ -799,9 +799,9 @@ static func _has_room(data: WorldData, zone: SafeZone, c: Vector2i) -> bool:
 	return ways >= WAYS_OPEN
 
 
-## Whether a beast may stand on tile `c`: in the light, nothing on it, no field, and not hidden behind a house.
+## Whether a beast may stand on tile `c`: in the light, nothing on it, no field, and not hidden behind a house or, in the river village, a crown.
 static func is_free(data: WorldData, zone: SafeZone, c: Vector2i) -> bool:
-	return data.in_bounds(c) and zone.is_in_safe_zone(Villagers.feet(c)) and _open(data, c) and not Village.covered(data, c)
+	return data.in_bounds(c) and zone.is_in_safe_zone(Villagers.feet(c)) and _open(data, c) and not Village.covered(data, c) and not Village.hidden(data, c)
 
 
 static func _open(data: WorldData, c: Vector2i) -> bool:

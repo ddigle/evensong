@@ -72,6 +72,9 @@ class Layout:
 	## The open cells where a standing figure is a quarter or more behind a piece drawn in front of it (under the oak, behind the chapel and
 	## the houses; up to 3 cells outside the village too).
 	var covered: Dictionary[Vector2i, bool] = {}
+	## The river village's: the open cells where a small animal is hidden by two fifths or more behind a house, a stall or a crown, as either camera has it
+	## (hidden.json, which tools/village/hidden.gd makes of the scene). For what is only seen (VillageBeasts); the rules ask `covered`.
+	var hidden: Dictionary[Vector2i, bool] = {}
 	## The cells that go back to VILLAGE_FLOOR when what stood on them leaves (the floor and the altar's spot).
 	var under: Dictionary[Vector2i, bool] = {}
 	## The cells of `solid` (false) and `water` (true).
@@ -149,6 +152,10 @@ static func layout(kind: int) -> Layout:
 	l.trees = _vecs(d.get("trees", []))
 	for c: Vector2i in _vecs(d.get("covered", [])):
 		l.covered[c] = true
+	if kind == Kind.RIVER:
+		var by_look: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(l.art + "hidden.json"))
+		for c: Vector2i in _vecs(by_look["cells"]):
+			l.hidden[c] = true
 	for c: Vector2i in l.floor_cells:
 		l.under[c] = true
 	for y: int in Config.ALTAR_FOOTPRINT.y:
@@ -336,6 +343,12 @@ static func near(data: WorldData, c: Vector2i, margin: int = 0) -> bool:
 static func covered(data: WorldData, c: Vector2i) -> bool:
 	var kind: int = kind_of(data)
 	return kind != Kind.NONE and layout(kind).covered.has(c - origin_for(data.size, kind))
+
+
+## Whether what stands on cell `c` is hidden in the picture (Layout.hidden).
+static func hidden(data: WorldData, c: Vector2i) -> bool:
+	var kind: int = kind_of(data)
+	return kind != Kind.NONE and layout(kind).hidden.has(c - origin_for(data.size, kind))
 
 
 ## The altar's footprint on its village spot (every village's altar has the same place on the map).
