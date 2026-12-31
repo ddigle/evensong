@@ -840,6 +840,7 @@ func _welcome_for(st: Stream) -> NetProtocol.Welcome:
 	w.world_md5 = st.snapshot.world_md5
 	w.generator_md5 = s.generator_hash.hex_decode()
 	w.choice_on = s.choice_on
+	w.turned = MapCam.of(s.world_of(Config.MAP_SURFACE).data).turns != 0
 	w.dungeon_gen = WorldSave.DUNGEON_GEN  # format-29: the world's (a file that names another is not opened: WorldSave._read_dungeon_gen)
 	for slot: int in s.slots():
 		w.players.append(s.members[slot].info())

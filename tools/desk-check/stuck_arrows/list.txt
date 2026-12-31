@@ -1,6 +1,6 @@
 script|film.gd|--map=new --seed=8 --class=archer --start-map=dungeon --test-no-spawns --test-no-creatures
-script|film.gd|--seed=8 --class=archer --start-map=dungeon --test-no-spawns --test-no-creatures
+script|film.gd|--map=old --seed=8 --class=archer --start-map=dungeon --test-no-spawns --test-no-creatures
 script|film.gd|--map=new --seed=8 --class=archer --test-no-spawns --test-no-creatures
 script|film.gd|--map=new --class=archer --test-no-spawns --test-no-creatures --test-boss=0,4 --test-boss-attack=cleave
-script|film.gd|--class=archer --test-no-spawns --test-no-creatures --test-boss=0,4 --test-boss-attack=cleave
+script|film.gd|--map=old --class=archer --test-no-spawns --test-no-creatures --test-boss=0,4 --test-boss-attack=cleave
 script|film.gd|--map=new --class=archer --test-no-spawns --test-no-creatures --boss2=0,4 --test-boss-attack=slam
