@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films who puts out the lamps of the pilgrims' road (Snuffer) in a session, on the host's screen and on a guest's at the same time (list.txt: two lines that
 ## start together): what is said by the second way down on a day with heretics below (MixedDay), then his ring by the first lamp, the lamp dark, the first lamp lit again while he stands by the second (he turns, a "!" over him), the fight, and
-## that he goes on once both are gone. Pictures: OUT/<host | guest>_<n>_<what>.png, written at the end; the words say what each machine has of him.
+## that he walks back to the one lit again once both are gone. Pictures: OUT/<host | guest>_<n>_<what>.png, written at the end; the words say what each machine has of him.
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
