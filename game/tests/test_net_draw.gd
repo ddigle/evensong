@@ -8,6 +8,7 @@ const LATE: int = 12  # ticks one way: 200 ms
 func run() -> Array[String]:
 	_check_codec()
 	await _check_draws()
+	await _check_skills()
 	await _check_busy()
 	await _check_untaken()
 	await _check_host()
@@ -133,6 +134,45 @@ func _check_draws() -> void:
 				shows[0] = first.y
 		check_eq(turns[1], turns[0], what + "and another sees each of his turns")
 		_free_rig(r)
+
+
+## The two skills that are an arrow on the string go with it too.
+func _check_skills() -> void:
+	for slot: int in [Skills.Slot.IDENTITY, Skills.Slot.WEAPON]:
+		var r: Rig = _rig("paladin")
+		r.delay = LATE
+		await await_frames(1)
+		var c: Client = _join(r, 101, "archer", Arena.spawn_feet(south_of_altar(r, 6)), false)
+		_archer(hm(r, c))
+		_tick(r, 60)
+		var mine: Player = c.s.local.player
+		mine.drawing.follow = DrawAim.Follow.HELD
+		var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+		var before: Array[int] = [c.s.client.prediction.facing_corrections, c.s.client.prediction.action_corrections]
+		var plays: StringName = &""
+		var rests: int = -1
+		for t: int in 90:
+			var a: NetBot.Action = _mouse(mine.sim_position, t * 1.5, false)
+			a.skill = t == 0 and slot == Skills.Slot.IDENTITY
+			a.skill_slot = slot if t == 0 and slot != Skills.Slot.IDENTITY else -1
+			press(r, null, c, a)
+			if mine.action_anim >= 0:
+				plays = mine.action_item
+				if mine.action_tick == _lands(mine) - DrawAim.HELD_TICKS:
+					rests = Combat.aim_code(a.mouse - Combat.aim_origin(mine.sim_position))
+			if not arena.shots.is_empty():
+				break
+		check(plays in DrawAim.SKILLS_TOO and rests > 8, "setup: he plays %s, and his mouse goes on" % plays)
+		var middle: Vector2 = Vector2.ZERO
+		for shot: Arena.Shot in arena.shots:
+			middle += shot.dir
+		check_eq([mine.action_aim, Combat.aim_code(middle)], [rests, rests], "%s goes for where his mouse came to rest" % plays)
+		check_eq([c.s.client.prediction.facing_corrections, c.s.client.prediction.action_corrections], before, "%s: foreseen" % plays)
+		_free_rig(r)
+
+
+static func _lands(p: Player) -> int:
+	return Player.impact_tick_of(p.action_item, p.action_anim)
 
 
 ## A frame carries one request: with another in the very tick it comes to rest, his arrow goes for where the mouse was the tick before.
