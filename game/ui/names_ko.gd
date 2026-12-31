@@ -1207,6 +1207,8 @@ const PLOT_WAITS_FOR: Dictionary[StringName, String] = {
 	&"bag": "{what} 터에 떨어진 가방이 있습니다 · 집으면 지어집니다 · {way}",
 	&"altar": "제단이 {what} 터에 너무 가깝습니다 · 제단을 옮겨 주세요 · {way}",
 	&"wall": "벽이나 문이 {what} 터를 가립니다 · 헐어 주세요 · {way}"}
+## A house rose where things lay (Main._note_moved).
+const DROPS_MOVED: String = "집터에 떨어져 있던 물건은 집 옆으로 옮겨 두었습니다"
 const PLOTS: Dictionary[StringName, String] = {&"inn": "여관", &"smithy": "대장간", &"mill": "풍차", &"house_w": "집", &"house_e": "집",
 	&"lamps1": "등불", &"lamps2": "등불"}
 ## The rare zone entered the first time (● game-concept §4: its rare creatures are the archer's).

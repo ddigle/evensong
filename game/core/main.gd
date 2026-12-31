@@ -2420,6 +2420,7 @@ func step_folk() -> void:
 	_step_table(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+		_note_moved()
 
 
 ## IMPL: how often the bag is looked at for what the villagers asked for (ticks).
@@ -2909,6 +2910,13 @@ func _note_waiting_plots() -> void:
 			var at: Vector2i = Village.origin_of(world.data) + Village.layout_of(world.data).plot(due[0]).cells[0]
 			words = NamesKo.plot_waits_for(due[0], Village.in_the_way(world.data, due[0]), Morning.middle_px(at) - player.sim_position)
 		hud.note(words, Config.NOTE_GOAL_MS)
+
+
+## What lay where a house stands now was laid beside it, perhaps out of his sight: he is told, on every machine that saw the edits.
+func _note_moved() -> void:
+	if hud != null and world.drops_moved:
+		world.drops_moved = false
+		hud.note(NamesKo.DROPS_MOVED, Config.NOTE_GOAL_MS)
 
 
 ## What `id` does in return for its request (VillageFavour), alone: the farmer's watering is done here; the words, "" for none.

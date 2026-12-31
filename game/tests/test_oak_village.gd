@@ -248,6 +248,25 @@ func _check_waits() -> void:
 		if heap.drops[id].count != 2 or not walk.has(at) or Village.keeps_clear(heap, at):
 			lost.append("%s walk=%s clear=%s" % [at - Village.origin_of(heap), walk.has(at), Village.keeps_clear(heap, at)])
 	check(lay > 30 and heap.drops.size() == lay and lost.is_empty(), "and the %d things lie beside them, on no plot nor way (%s)" % [lay, lost])
+	# Nowhere to lay it: it stays, and so does the plot as it is.
+	var shut: WorldData = oak()
+	var ground: Array[Vector2i] = Village.layout_of(shut).plot(&"smithy").cells
+	var ring: Dictionary[Vector2i, int] = {}
+	for at: Vector2i in ground:
+		for y: int in range(-1, 2):
+			for x: int in range(-1, 2):
+				var by: Vector2i = Village.origin_of(shut) + at + Vector2i(x, y)
+				if not ground.has(at + Vector2i(x, y)) and not ring.has(by):
+					ring[by] = shut.get_value(WorldData.Layer.PLACEABLE, by)
+					shut.set_value(WorldData.Layer.PLACEABLE, by, WorldData.PLACEABLE_VILLAGE)
+	var lone: WorldData.Drop = WorldData.Drop.new(shut.new_drop_id(), &"stone_a", 1, 0, (Village.origin_of(shut) + ground[0]) * Config.TILE + Vector2i(8, 8))
+	EditLog.apply_to_data(shut, EditLog.WorldEdit.drop_put(lone))
+	NewWorldsTest.put(shut, Village.raise_edits(shut, 1))
+	check(not Village.raised(shut, &"smithy") and shut.drops[lone.id].same_as(lone), "no ground about to lay it on: it stays, the smithy waits")
+	for by: Vector2i in ring:
+		shut.set_value(WorldData.Layer.PLACEABLE, by, ring[by])
+	NewWorldsTest.put(shut, Village.raise_edits(shut, 1))
+	check(Village.raised(shut, &"smithy") and shut.drops.size() == 1 and not shut.drops[lone.id].same_as(lone), "ground again: it is laid there")
 	NewWorldsTest.put(d, Village.raise_edits(d, 1, on))
 	for p: int in [WorldData.PLACEABLE_BAG, WorldData.PLACEABLE_MERCHANT, WorldData.PLACEABLE_ALTAR]:
 		d.set_value(WorldData.Layer.PLACEABLE, c, p)
@@ -568,8 +587,11 @@ func _check_main() -> void:
 			main._physics_process(1.0 / 60.0)
 		check_eq(main.hud._note_texts.count(why), 1, "and again the next day: a neighbour is missing")
 		main.player.teleport(home)
-		for i: int in Village.RAISE_RETRY_TICKS + 1:
+		var at: Vector2i = cell_of(d, &"smithy")
+		main.world.apply_edit(EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), &"stone_a", 1, 0, at * Config.TILE + Vector2i(8, 8))))
+		for i: int in Village.RAISE_RETRY_TICKS * 2 + 1:
 			main._physics_process(1.0 / 60.0)
+		check_eq(main.hud._note_texts.count(NamesKo.DROPS_MOVED), 1, "a stone lay there: he is told where it went, once")
 		check_eq(standing(d), TIER_PLOTS[1], "a second after he left it stands too")
 		check(Merchant.tile_of(d) != Walls.NO_CELL and Merchant.reachable(d, Merchant.tile_of(d)), "the merchant is there and reached")
 	main.queue_free()
