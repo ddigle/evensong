@@ -484,8 +484,10 @@ func _check_fits() -> void:
 	var dearest: int = Shop.offers().map(func(o: Shop.Offer) -> int: return str(o.price).length()).max()
 	check(Hud.SLOT + 2 + ShopPanel.COIN_SIZE + 4 * dearest <= ShopPanel.ENTRY_W and ShopPanel.COIN.size() == ShopPanel.COIN_SIZE, "the dearest price beside its coin fits its entry")
 	for which: StringName in Collection.benefits():
-		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.waits_text(which, 0)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
-			"the benefit %s fits its line" % which)
+		for on: String in ["", String(which)]:
+			var apart: int = CollectionPanel.benefit_rect(0, VIEW).size.x - CollectionPanel.BENEFIT_TEXT_X - CollectionPanel.BENEFIT_END \
+				- UiText.width(NamesKo.benefit(which)) - UiText.width(CollectionPanel.waits_text(which, 0, on))
+			check(apart >= CollectionPanel.BENEFIT_APART, "what the benefit %s gives and what it waits for stand apart on page '%s': %d px" % [which, on, apart])
 	for saint: bool in [false, true]:
 		for exposed: bool in [false, true]:
 			for warded: bool in [false, true]:
@@ -547,6 +549,8 @@ func _check_milestone_fits() -> void:
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN, NamesKo.GROUND_BREATHES]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
+	for by: Array in NamesKo.AMBUSHED_BY.values():
+		lines.append_array(PackedStringArray(by))
 	for note: int in NetProtocol.Note.values():
 		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
 			for i: int in Config.CLASSES.size():
@@ -1001,11 +1005,14 @@ func _check_notes(hud: Hud) -> void:
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
 	hud.player.vitals.life = Vitals.Life.DOWN
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
+	var widest: int = UiText.width(NamesKo.down_line(false))
+	for by: StringName in NamesKo.FELLED_BY:
+		widest = maxi(widest, UiText.width(NamesKo.down(by, 30)))
 	for boss: bool in [false, true]:
 		var top: int = Hud.DOWN_TOP + (Hud.DOWN_BOSS_DROP if boss else 0)
 		for risen: bool in [false, true]:
 			for gives_up: bool in [false, true]:
-				var block: Rect2i = Hud.down_plate(top, UiText.width(NamesKo.DOWN_ALONE), Hud.down_help_y(top, risen, gives_up), view)
+				var block: Rect2i = Hud.down_plate(top, widest, Hud.down_help_y(top, risen, gives_up), view)
 				check(Rect2i(Vector2i.ZERO, view).encloses(block) and block.end.y <= Hud.centre_stack_end(boss) and (not boss or block.position.y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y),
 					"its plate (boss %s, revived %s, giving up %s): under the boss bar, over the notes: %s" % [boss, risen, gives_up, block])
 	var named: int = UiText.LINE + 2 + Hud.DOWN_BAR.y + 3 + Hud.REVIVE_GAP + Hud.DOWN_BAR.y / 2 - 5  # the top of the revive bar's name

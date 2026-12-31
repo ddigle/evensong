@@ -7,7 +7,7 @@ extends RefCounted
 ## It keeps its own copy of the tiles, for the picture is built on another thread (DeepWork): changed() and take() bring what is new over between two jobs.
 ##
 ## How high the rock stands is told here too (high()): it climbs one course of stone a tile behind a floor, along the camera's look, so that no rock
-## ever hides the floor to the north of it by more than its first stones.
+## ever hides the floor to the north of it by more than its first stones (with the ground turned: to the west and the north-west of it too).
 
 enum Kind {OPEN, FOOT, ROCK, BED}  ## a floor to walk on, the strip under a face (nobody stands there), rock, bedrock
 
@@ -23,6 +23,8 @@ enum News {NONE, LITTLE, ROCK}
 const WATCHED: Array[int] = [WorldData.Layer.WALL, WorldData.Layer.ORE, WorldData.Layer.PLACEABLE, WorldData.Layer.CORRUPTION, WorldData.Layer.FLOOR_PIECE]
 
 var data: WorldData
+## Its map is looked at with the ground turned. Asked once, of the map: this is read on other threads, where MapCam.now may be another map's.
+var turned: bool = false
 var second: bool = false
 var size: Vector2i
 var rooms: Array[Rect2i] = []
@@ -73,6 +75,7 @@ class Buried:
 ## `lair`: where the boss is (null: nowhere). Neither that nor the buried room is asked for here: this may be on another thread (Deep3D.made).
 func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 	data = p_data
+	turned = MapCam.of(data).turns != 0
 	buried = p_buried
 	size = data.size
 	second = data.map_id == Config.MAP_DUNGEON2
@@ -259,7 +262,23 @@ func high(x: int, y: int) -> Vector2:
 		n = MOST
 	while n < MOST and rock(x, y - 1 - n):
 		n += 1
-	return Vector2(FIRST + n * COURSE if n > 0 else LOW, FIRST + (mini(n + 1, MOST) + _more(x, y)) * COURSE)
+	var out: Vector2 = Vector2(FIRST + n * COURSE if n > 0 else LOW, FIRST + (mini(n + 1, MOST) + _more(x, y)) * COURSE)
+	if not turned or by_the_arch(x, y):
+		return out
+	# seen from the south-east, a room's east wall stands between it and who looks too, and so does what lies past its corner
+	var w: int = steps_to_floor(x, y, Vector2i(-1, 0), MOST)
+	var past: int = steps_to_floor(x, y, Vector2i(-1, -1), MOST)
+	if past < n:
+		w = mini(w, past)
+	return out if w == MOST else out.min(Vector2.ONE * (FIRST + w * COURSE if w > 0 else LOW))
+
+
+## So many tiles of rock lie between rock (x, y) and the nearest floor that `way`, `most` at most.
+func steps_to_floor(x: int, y: int, way: Vector2i, most: int) -> int:
+	var n: int = 0
+	while n < most and rock(x + way.x * (n + 1), y + way.y * (n + 1)):
+		n += 1
+	return n
 
 
 ## A hewn wall with a floor before it and deep rock behind it stands a course higher, in one long level piece that begins two or three tiles from each

@@ -1,14 +1,16 @@
 class_name ChoicePanel
 extends Control
-## docs/design/combat.md §3: which of the class's two choice skills key 3 is. Open under the collection panel with it (Main, K): a row a skill, the
-## one that is in lit with a gold frame, one the class's page has not opened yet dim; each says at its end how it stands (says). The mouse's has a pale frame.
-## A click on the other or key 3 changes it, in the altar's light (Skills.choose_refusal). View only: Main decides (`chosen`).
+## docs/design/combat.md §3: which of the class's two choice skills key 3 is. Open under the collection panel with it (Main, K): over them what they
+## are, then a row a skill, the one that is in lit with a gold frame, one the class's page has not opened yet dim; each says at its end how it stands
+## (says). The mouse's has a pale frame. A click on the other or key 3 changes it, in the altar's light (Skills.choose_refusal). View only: Main
+## decides (`chosen`).
 
 signal chosen(id: StringName)
 
 ## IMPL layout (view px): over the skill row, the collection panel's width.
 const ROWS: int = 2
 const PAD: int = 3
+const HEAD_H: int = 13
 const ROW_H: int = 20
 const GAP: int = 2
 const SAID_MS: int = 2500
@@ -84,12 +86,12 @@ func say(text: String) -> void:
 
 static func rect_for(view: Vector2i) -> Rect2i:
 	var over: Rect2i = CollectionPanel.panel_rect_for(view)
-	return Rect2i(over.position.x, over.end.y + 2, over.size.x, 2 * PAD + ROWS * ROW_H + (ROWS - 1) * GAP)
+	return Rect2i(over.position.x, over.end.y + 2, over.size.x, 2 * PAD + HEAD_H + ROWS * ROW_H + (ROWS - 1) * GAP)
 
 
 static func row_rect(i: int, view: Vector2i) -> Rect2i:
 	var p: Rect2i = rect_for(view)
-	return Rect2i(p.position + Vector2i(PAD, PAD + i * (ROW_H + GAP)), Vector2i(p.size.x - 2 * PAD, ROW_H))
+	return Rect2i(p.position + Vector2i(PAD, PAD + HEAD_H + i * (ROW_H + GAP)), Vector2i(p.size.x - 2 * PAD, ROW_H))
 
 
 func _view() -> Vector2i:
@@ -132,6 +134,7 @@ func _draw() -> void:
 	draw_rect(Rect2(p), Hud.FILL)
 	_frame(p, Hud.FRAME_DARK)
 	_frame(p.grow(-1), Hud.FRAME)
+	UiText.draw(self, p.position + Vector2i(PAD + 1, PAD - 1), NamesKo.choice_head(), UiText.GOLD)
 	var said: String = _said if Time.get_ticks_msec() < _said_until else ""
 	for i: int in ids.size():
 		var id: StringName = ids[i]

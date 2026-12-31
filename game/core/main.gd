@@ -369,6 +369,7 @@ var road_wanted: Array[Vector2i] = []
 var _road_places: Array = []  # the places those are for
 var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp stood by each when last looked
 var _road_out: Dictionary[Vector2i, bool] = {}  # those whose lamp was put out by then (R124)
+var lamp_night: LampNight = LampNight.new()
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _thanked_in: WorldProgress = null  # the world whose pilgrim's thanks were last seen, those (WorldProgress.road), and the day of one still to be told of
 var _thanked_for: int = 0
@@ -496,6 +497,7 @@ func _ready() -> void:
 	world.altar_raised.connect(_on_altar_raised)  # 2-3: here or, in a session, by anyone
 	worlds[Config.MAP_SURFACE] = world
 	var session_flags: CliOptions = save_flags if save_flags != null else options  # 2-4: --host / --join from the process or the start menu
+	MapCam.asked = not (session_flags.host or session_flags.join) and "ma" in [session_flags.look, options.look]
 	if session_flags.host or session_flags.join:
 		if from_title and session_flags.join:
 			add_child(JoinCover.new(self))  # 2-4: "접속 중…" until the host lets this player in
@@ -577,6 +579,7 @@ func _ready() -> void:
 	else:
 		add_dungeon()
 	Combat.look_from(world.data)
+	_look_through()
 	_add_dungeon2()
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
 	var start_class: String = character.class_id if character != null else flags.class_id
@@ -645,6 +648,12 @@ func _on_wall_rang(at: Vector2, w: GameWorld) -> void:
 
 
 ## The world the local player is on.
+## With --look=ma and no picture (headless) the keys and the words go by the map's camera all the same; else that is View3D's (_start).
+func _look_through() -> void:
+	if MapCam.asked and View3D.live == null and DisplayServer.get_name() == "headless":
+		MapCam.now = MapCam.of(current_world().data)
+
+
 func current_world() -> GameWorld:
 	var w: GameWorld = worlds.get(current_map, world)
 	return w
@@ -665,6 +674,7 @@ func _show_map(to: int) -> void:
 		shown.catch_up(players_on(to))  # perf [2]: what its view skipped while hidden, drawn before it shows (its sounds only remember)
 	worlds[to].visible = true
 	current_map = to
+	_look_through()
 	_hearth_at = Vector2.INF  # the room he rested in is on the other map: looked for anew
 	var w: GameWorld = worlds[to]
 	if marker.get_parent() != w:
@@ -936,6 +946,7 @@ func spawn(local_class: String) -> void:
 	player.name = &"LocalPlayer"
 	player.controls = true
 	player.potions_on = true  # M6a: offline only until M6b
+	player.heal_key_on = true
 	player.farming_on = true  # M5a (M5c: a session's local player too, _on_local_player_ready)
 	player.purify_on = true  # M5b (M5c: likewise)
 	player.gear_on = true  # M7a (M7c: a session's local player too)
@@ -1052,6 +1063,7 @@ func _bind(p: Player) -> void:
 func _on_local_player_ready(p: Player) -> void:
 	player = p
 	p.potions_on = true  # M6b: drinking and throwing in sessions (the host decides the effect)
+	p.heal_key_on = true
 	p.farming_on = true  # M5c: farming, purifying and carrying the altar in sessions (the host decides the result)
 	p.purify_on = true
 	p.gear_on = true  # M7c: the armour click is an ARMOR request (the host puts it on, wears it, sends its durability)
@@ -1864,20 +1876,30 @@ var _halves_until: int = 0
 ## R83 (together-8): G puts the held stack down on the aimed tile (it was the debug F7), Shift+G half of it (rounded up), so a friend can be
 ## handed part of one.
 func drop_selected(half: bool = false) -> void:
-	if not player.vitals.alive():
+	drop_slot(player.inventory.selected, half)
+
+
+## Whether the bag is open and no window with it.
+func bag_alone() -> bool:
+	return hud != null and hud.open and not crafting_open() and not chest_open() and not shop_open() and not collection_open()
+
+
+## The same of slot `slot` of the bag (a controller's, Pad.MARK).
+func drop_slot(slot: int, half: bool = false) -> void:
+	if slot < 0 or not player.vitals.alive():
 		return
-	var held: ItemStack = player.inventory.stack_at(player.inventory.selected)
+	var held: ItemStack = player.inventory.stack_at(slot)
 	var count: int = Storage.half_of(held.count) if half and held != null else 0
 	if _in_session():
 		if count > 0:
 			count = _half_sent(held)
 			if count == 0:
 				return
-		net.queue_op(request(NetProtocol.Op.DROP, player.inventory.selected, count))
+		net.queue_op(request(NetProtocol.Op.DROP, slot, count))
 		return
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	_apply_offline(WorldItems.drop(current_world().data, player.sim_position, player.inventory,
-		player.inventory.selected, count, cell), "drop", cell)
+		slot, count, cell), "drop", cell)
 
 
 ## A session's Shift+G: a request names how many, and the bag here changes only with the host's answer. Pressed again before that, half of what
@@ -2201,6 +2223,9 @@ func _break_day(stood: Array[StringName]) -> void:
 	for p: Player in players_on(Config.MAP_SURFACE):
 		bodies.append(p.sim_position)
 	var farm: Farm = farms.get(Config.MAP_SURFACE)
+	if visit != null:
+		visit.night_end = lamp_night.ends(land.data)
+		visit.night_told_on = sky_day()
 	var put: Callable = func(e: EditLog.WorldEdit) -> void:
 		land.apply_edit(e)
 		if farm != null and e.kind == EditLog.Kind.CELL:
@@ -2293,6 +2318,9 @@ func step_road() -> void:
 			if c.x >= 0:
 				road_wanted.append(c)
 	_note_road(all, day)
+	var a: Arena = arenas.get(Config.MAP_SURFACE, null)
+	if a != null and a.snuffer != null and day_clock.ticks >= Config.DAY_TICKS:
+		lamp_night.look(a.snuffer.him, _road_out.size())
 
 
 ## What the pilgrim left as he went (PilgrimRoad.thank), alone, on a host and on a guest: the world remembers one more place he thanked for. Whichever map
@@ -2421,6 +2449,7 @@ func step_folk() -> void:
 			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
 			hello = VillagerHello.new()
 			straw_word = StrawWord.new()
+			lamp_night = LampNight.new()
 			_plots_told.clear()
 			_plots_waited = 0
 		_folk_kind = kind
@@ -2631,6 +2660,8 @@ func _step_hello(here: bool) -> void:
 		tonight = visit.tells_of_new_rare(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_deer(id, p)
+	if tonight.is_empty() and not asks:  # who wants something of him says that first
+		tonight = visit.tells_of_night(p)
 	if tonight.is_empty():
 		tonight = NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today)
 		if asks and visit.hears(tonight) and _may_remark(id):
@@ -4505,11 +4536,11 @@ func put_test_boss(options: CliOptions) -> void:
 	print("%s test at=%d,%d" % [_boss_tag(f), tile.x, tile.y])
 
 
-## --test-room (offline): in the iron gear in an ambush room (Ambush), about to spring.
+## --test-room (offline): in the iron gear in an ambush room (Ambush; with ":1" or ":2" its others come, Config.AMBUSH_OTHERS), about to spring.
 func put_test_room(options: CliOptions) -> void:
 	if options.test_room.is_empty() or _in_session():
 		return
-	var map: int = {"ambush2": Config.MAP_DUNGEON2, "tomb": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room, Config.MAP_DUNGEON)
+	var map: int = {"ambush2": Config.MAP_DUNGEON2, "tomb": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room.get_slice(":", 0), Config.MAP_DUNGEON)
 	if current_map != map:
 		travel(map)
 	if not ensure_combat(map):
@@ -4561,6 +4592,7 @@ func put_test_room(options: CliOptions) -> void:
 	elif options.test_room == "runner":
 		player.teleport(a.runner.end_of_fight_for_test(a))
 	else:
+		a.ambush.always = options.test_room.get_slice(":", 1).to_int() if options.test_room.contains(":") else -1
 		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	camera.follow()
 
@@ -5080,7 +5112,7 @@ func _call_procession() -> void:
 		_on_told(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE)
 
 
-## Dusk: whether somebody comes tonight to put out the lamps of the pilgrims' road (Snuffer; alone so far). Nothing is said: the first dark lamp is
+## Dusk: whether somebody comes tonight to put out the lamps of the pilgrims' road (Snuffer; in a session SessionHost._step_day). Nothing is said: the first dark lamp is
 ## (_note_road). A world opened after dusk calls nobody.
 func _call_snuffer() -> void:
 	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
@@ -6310,8 +6342,8 @@ var _mixed_told: Array[int] = []
 ## ● R124 (MixedDay): once a day who is in the second dungeon besides those who live there, by the way down to it, or down there who did not hear it above.
 func _note_mixed() -> void:
 	var p: WorldProgress = world_progress()
-	if p == null or _in_session():
-		return
+	if p == null or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return  # a guest does not know the day yet
 	var today: Array[int] = [world.data.world_seed, p.day]
 	if _mixed_told == today:
 		return
@@ -6322,6 +6354,7 @@ func _note_mixed() -> void:
 		return
 	_mixed_told = today
 	if kind != &"":
+		HereticArt.warm([kind])  # a guest never drew one down there
 		hud.note(NamesKo.MIXED[kind], Config.NOTE_GOAL_MS)
 
 
@@ -6374,6 +6407,7 @@ func _go_offline_combat() -> void:
 		world_collection().counts_here = true
 	# M6a: offline now, so potions work (and the throw's skill key).
 	player.potions_on = true
+	player.heal_key_on = true
 	if not player.potion_refused.is_connected(_on_potion_refused):
 		player.potion_refused.connect(_on_potion_refused)
 	# M5-fix: the host went while someone else carried the altar (the host itself, or another client): this world has no
@@ -10583,6 +10617,9 @@ func _tick_progress_saves() -> void:
 ## Quitting (get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written, unless they just were
 ## (_saved_to_leave: the window closed, back to the start menu, a session's end).
 func _exit_tree() -> void:
+	if MapCam.asked:
+		MapCam.asked = false
+		MapCam.now = MapCam.OLD
 	_join_save(false)  # perf [13]: an autosave under way is finished before anything quits
 	if _started and not _quit_saved:
 		_quit_saved = true

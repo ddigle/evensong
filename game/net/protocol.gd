@@ -403,8 +403,8 @@ extends RefCounted
 ## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch), so a kind table may grow past eight; its bit 7 (KIND_LADEN) is
 ## the load of the day (HereticSim.laden: a knife's alone, up and no elite, or the batch is refused), its bit 6 (KIND_KEEPER) a shrine's keeper
 ## (HereticSim.keeper: not in the second dungeon, up, no elite and without a load, or refused). The marks' bits
-## 3-5, where the kind was: MARK_TRICK (an elite with its kind's other trick, HereticSim.trick), MARK_PRAYING (the priest whose prayer runs,
-## HereticSim.prayer) and MARK_TORCH (it carries a procession's torch, HereticSim.torch). What the first two say more comes after the kind's own tail (EnemyState.more):
+## 3-5, where the kind was: MARK_TRICK (an elite with its kind's other trick, HereticSim.trick), MARK_PRAYING (the priest whose prayer runs, or
+## the elite who stands by a lamp to put it out, HereticSim.prayer) and MARK_TORCH (it carries a procession's torch, HereticSim.torch). What the first two say more comes after the kind's own tail (EnemyState.more):
 ## of a trick u8 what it is at (TRICK_DOES: the firebomb's ring, the flagellant's oath, the priest's raising, the root under the ground; TRICK_SPENT: the
 ## priest has raised one), and of a root under the ground u8 the ticks before it comes up and two u16 where; of a prayer u16 the host tick it began on (as
 ## far as it has come: a blow that sets it back moves that on). The world message has a cell for each of three
@@ -470,6 +470,7 @@ const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", 
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
 ## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice), HAND 3 (its map, the villager, the day's low byte).
+## v29: a USE's slot may be one past the hotbar: the drink key's potion.
 ## v29: ARMOR 2 (what, value). SWAP 2: the slot of the bag past the hotbar (InputFrame.slot) and the hotbar slot in the sender's hand
 ## (InputFrame.count) that change places (Inventory.swap_with_hand). STOW 7: a chest's tile and the slots of the bag to put away (InputFrame.count).
 ## SUIT 11: a chest's tile, the places to change (InputFrame.slot, Suit.mask) and the chest slot of each, seen empty or not (InputFrame.count, Suit.words).
@@ -1184,7 +1185,7 @@ class EnemyState:
 	var does: bool = false
 	var spent: bool = false
 	var up_in: int = 0
-	## A priest whose prayer runs: the host tick (low 16 bits) it began on.
+	## A priest whose prayer runs (an elite: or who puts a lamp out): the host tick (low 16 bits) it began on.
 	var praying: bool = false
 	var prays_since: int = 0
 	## It carries a procession's torch (a body too: it goes out on the screen).
@@ -1239,7 +1240,7 @@ class EnemyState:
 	## Whether what it says of its trick, its prayer, its load and its shrine can be, on map `map`.
 	func fits(map: int) -> bool:
 		var up: bool = state != HereticSim.State.DEAD
-		if trick and not elite or praying and not (up and kind == HereticSim.PRIEST) or spent and kind != HereticSim.PRIEST \
+		if trick and not elite or praying and not (up and (kind == HereticSim.PRIEST or elite)) or spent and kind != HereticSim.PRIEST \
 				or laden and not (up and kind == HereticSim.KNIFE and not elite) \
 				or keeper and not (up and not elite and not laden and map != Config.MAP_DUNGEON2):
 			return false
@@ -1756,7 +1757,7 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.slot = bytes.decode_u8(at)
 			f.cell = Vector2i(bytes.decode_s16(at + 1), bytes.decode_s16(at + 3))
 			f.aim = bytes.decode_u8(at + 5)
-			return f.slot < Config.HOTBAR_SLOTS
+			return f.slot < Config.INVENTORY_SLOTS  # v29: past the hotbar a healing potion only, which is the host's to say (SessionHost.run_frame)
 		Op.PICKUP, Op.TRAVEL, Op.ALTAR_LIFT, Op.ALTAR_PLACE, Op.DOOR:
 			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
 			return true
@@ -2938,7 +2939,7 @@ static func enemy_of(h: HereticSim, tick: int) -> EnemyState:
 	e.poisoned = h.alive() and h.poisoned()
 	e.stunned = h.stunned()  # M9c: the skill marks (alive only)
 	e.slowed = h.slowed()
-	e.taunted = h.taunted() or h.alive() and (h.errand or h.flees)  # all are drawn as the "!" over it (Heretic.show_sim)
+	e.taunted = h.taunted() or h.alive() and (h.errand or h.flees or h.startled > 0)  # all are drawn as the "!" over it (Heretic.show_sim)
 	e.kind = h.kind  # 2-4a
 	e.elite = h.elite
 	e.shielded = h.shielded()

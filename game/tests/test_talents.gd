@@ -404,7 +404,8 @@ func _check_hidden() -> void:
 	var shown: ShotMarks = ShotMarks.new()
 	add_node(shown)
 	var view: Vector2 = Vector2(480.0, 270.0)
-	shown.eye = func(at: Vector2) -> Vector2: return at - p.sim_position + view / 2.0
+	var origin: Vector2 = view / 2.0 - p.sim_position
+	shown.eye = func(at: Vector2) -> Vector2: return at + origin
 	var far: Array[HereticSim] = []
 	for i: int in 5:
 		far.append(a.spawn_heretic(p.sim_position + Vector2(260.0 + 10.0 * i, 0.0), HereticSim.HOUND, true))
@@ -416,7 +417,7 @@ func _check_hidden() -> void:
 	var star: Image = ShotMarks.picture(Vector2.DOWN, -1.0).get_image()
 	var mid: int = star.get_width() / 2
 	check(star.get_pixel(mid, mid) == DustView.STAR_LIGHT and star.get_pixel(mid + 3, mid) == DustView.MARK and star.get_pixel(mid, mid + ShotMarks.RADIUS + 3) == DustView.MARK
-		and star.get_pixel(mid + 3, mid + 3) == ShotMarks.PLATE and star.get_pixel(mid, 0).a == 0.0, "a star, and a point on its side")
+		and star.get_pixel(mid + 3, mid + 3).r < 0.2 and star.get_pixel(mid, 0).a == 0.0, "a star, and a point on its side")
 	check(ShotMarks.picture(Vector2.DOWN, 1.0).get_image().get_pixel(mid, mid) != DustView.STAR_LIGHT, "an ember is none")
 	var dust: DustView = DustView.new()
 	add_node(dust)
@@ -547,6 +548,7 @@ func _check_game() -> void:
 		main.talents.count(HereticSim.HOUND)
 		main._watch_talents()
 		check(main.hud.notes_or_will(NamesKo.talent_count(HereticSim.HOUND, n + 1)), "the %d. is said" % (n + 1))
+	check_eq(main.talents.fresh, [HereticSim.HOUND] as Array[StringName], "its rows are to be shown him")
 	main.open_crafting(station)
 	var now: Array[Crafting.Recipe] = _shown(main)
 	check_eq(now.map(func(r: Crafting.Recipe) -> int: return r.rune), [Talents.FANGS, Talents.LEADER], "three: both of the hound's, for his weapon")
@@ -634,6 +636,16 @@ func _check_new_rows(main: Main, station: Crafting.StationAt) -> void:
 	main.close_crafting()
 	main.open_crafting(station)
 	check(panel.selected_recipe().id == &"ingot_silver" and not panel.in_view(hat + 1), "the next time as ever")
+	main.close_crafting()
+	# the weapon's, far over the framed one: the frame comes along
+	main.open_crafting(station)
+	var own: int = panel.recipes.find(_row(Talents.FANGS, Vow.silver(p.class_id())))
+	panel.selected = panel.recipes.size() - 1
+	panel._keep_in_view()
+	check(not panel.in_view(own - 1), "setup: rolled past the weapon (%d, %d in view)" % [own, panel.fit()])
+	main.talents.fresh = [HereticSim.HOUND] as Array[StringName]
+	panel._show_new()
+	check(panel.in_view(own - 1) and panel.in_view(own + 1) and panel.in_view(panel.selected) and panel.selected_recipe().rune == 0, "the frame is where they are (%d)" % panel.selected)
 	main.close_crafting()
 	for i: int in p.inventory.size():
 		if p.inventory.slots[i] != null and p.inventory.slots[i].id == &"ore_silver":

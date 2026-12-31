@@ -30,6 +30,7 @@ const WHY_NOT_DRINKABLE: String = "not for drinking"
 const WHY_NOT_UP: String = "not up"
 const WHY_HERBALIST: String = "herbalist only"
 const WHY_GONE: String = "the potion is gone"
+const WHY_NO_HEAL: String = "no healing potion"
 ## The class that throws (Config.THROW_HERBALIST_ONLY) and brews FINE and status potions (● §3.0).
 const HERB_CLASS: String = "herbalist"
 ## M9 review: Config.THROW_HERBALIST_ONLY as throw_refusal reads it (tests turn it off to check the host still refuses another
@@ -138,6 +139,40 @@ static func apply(sim: PlayerSim, id: StringName, grade: int) -> int:
 		Effect.POISON:
 			return PlayerSim.POISONED if sim.add_poison(poison_damage(grade), poison_ticks(grade)) else 0
 	return 0
+
+
+## The slot of `inv` whose healing potion the drink key takes for one with `hp` left (-1: he has none; ● R124, which one ○): the weakest that fills him up,
+## and with none so strong the strongest. The whole bag is looked through, past the hotbar first: what he has put to hand is for his hand. Meat and the
+## dishes are no potions.
+static func heal_slot(inv: Inventory, hp: int) -> int:
+	var lacks: int = Config.PLAYER_HP_MAX - hp
+	var best: int = -1
+	var best_gives: int = 0
+	for n: int in inv.size():
+		var i: int = (n + inv.hotbar_size) % inv.size()
+		if not heals_in(inv, i):
+			continue
+		var gives: int = heal_hp(inv.stack_at(i).grade)
+		var better: bool = gives < best_gives if gives >= lacks and best_gives >= lacks else gives > best_gives
+		if best < 0 or better:
+			best = i
+			best_gives = gives
+	return best
+
+
+## How many healing potions he has, of every grade.
+static func heal_count(inv: Inventory) -> int:
+	var n: int = 0
+	for i: int in inv.size():
+		if heals_in(inv, i):
+			n += inv.stack_at(i).count
+	return n
+
+
+## Whether slot `slot` of `inv` holds healing potions.
+static func heals_in(inv: Inventory, slot: int) -> bool:
+	var s: ItemStack = inv.stack_at(slot)
+	return s != null and effect_of(s.id) == Effect.HEAL
 
 
 ## Why a player of `class_id` may not throw the stack `stack` ("" = it may).
