@@ -27,9 +27,15 @@ func _go() -> void:
 		await process_frame
 	_view = View3D.live
 	_main.first_dodge.knows = true
-	var p: Player = _main.player
-	p.teleport(Arena.spawn_feet(FIELD))
+	_main.player.teleport(Arena.spawn_feet(FIELD))
 	await _wait(200)
+	await _play()
+	print("FILM done")
+	quit()
+
+
+func _play() -> void:
+	var p: Player = _main.player
 	var a: Arena = _main.arena_here()
 	for kind: StringName in KINDS:
 		a.heretics.clear()
@@ -49,8 +55,6 @@ func _go() -> void:
 		var node: CreatureView = _shown().creatures.get(deer[i])
 		if node != null:
 			print("FILM   deer %s: row %d%s" % [SIDES[i], node.row, " mirrored" if node.rig.scale.x < 0.0 else ""])
-	print("FILM done")
-	quit()
 
 
 ## Two pictures: 25 ticks in, and as the first of them strikes.
