@@ -489,8 +489,6 @@ func _check_words() -> void:
 			of = InfoCard.of_gear(has, p.inventory, p)
 			check(of.says(NamesKo.talent_of(has)) and of.says(NamesKo.talent_does(r.rune, true)), "%s beside another, %d left: said" % [r.id, left])
 			check(InfoCard.height_of(of, InfoCard.rows_of(of).size()) <= InfoCard.BAG_MAX_H, "%s beside another, %d left: and fits" % [r.id, left])
-		p.talents = null
-		check(InfoCard.of_gear(has, p.inventory, p).says(NamesKo.talent_of(has, true)), "%s: and that it rests in a session" % r.id)
 
 
 ## A host cuts none in: the talents are a character's, and it knows only its own.
@@ -584,7 +582,7 @@ func _check_game() -> void:
 	main.close_crafting()
 	for part: int in p.inventory.worn.size():
 		p.inventory.worn[part] = null
-	# what he swings with goes to the blow (Main._attack), and none of it in a session
+	# what he swings with goes to the blow (Main._attack), in a session too, where nothing is counted for his character yet
 	main.ensure_combat(Config.MAP_SURFACE)
 	var arena: Arena = main.arenas[Config.MAP_SURFACE]
 	p.gear_on = true
@@ -600,7 +598,7 @@ func _check_game() -> void:
 		by.hp = by.max_hp()
 		main._attack(p, silver)
 		check(not struck.alive() and by.alive(), "setup: one falls, the other stands (%d, %d)" % [struck.hp, by.hp])
-		check_eq(by.cowed, role != NetSession.Role.HOST, "a swing of his own silver sword (%s)" % ("a session's" if role == NetSession.Role.HOST else "alone"))
+		check(by.cowed and (p.talents == main.talents) == (role != NetSession.Role.HOST), "a swing of his own silver sword (%s)" % ("a session's" if role == NetSession.Role.HOST else "alone"))
 		for h: HereticSim in [struck, by] as Array[HereticSim]:
 			arena.heretics.erase(h)
 		main.net.role = was

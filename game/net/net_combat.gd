@@ -189,6 +189,9 @@ class FoeShotTrack:
 	## `tick` on; done once a wall, the light or its range stops it.
 	var sim: BossFight.Bolt = BossFight.Bolt.new()
 	var path: PackedVector2Array = PackedVector2Array()
+	## And whether it goes slowly there (Talents.SPITS). The host's words that it begins to or ceases to, those not flown to yet.
+	var slow: PackedByteArray = PackedByteArray()
+	var turns: Array[NetProtocol.ShotEvent] = []
 	## The host's word of its end: the tick (-1 = not yet), where, and whether it stopped there ("gone": it just is no more).
 	var end_tick: int = -1
 	var end_pos: Vector2 = Vector2.ZERO
@@ -196,8 +199,9 @@ class FoeShotTrack:
 	var why: String = ""  # Bolt.stopped_by
 
 	func setup(e: NetProtocol.ShotEvent) -> void:
-		sub = e.sub
+		sub = e.sub % NetProtocol.FoeShot.SLOW_BOLT
 		tick = e.tick
+		sim.dragged = e.sub >= NetProtocol.FoeShot.SLOW_BOLT
 		var kind: StringName = HereticSim.CROSSBOW if sub == NetProtocol.FoeShot.BOLT else HereticSim.ROOT
 		for b: BossFight.Bolt in [bolt, sim]:
 			b.id = e.id
@@ -207,7 +211,33 @@ class FoeShotTrack:
 			b.angle = e.angle
 			b.dir = Vector2.from_angle(e.angle)
 			b.speed = HereticSim.kind_num(kind, "bolt_speed")
-			b.left = ceili(HereticSim.kind_num(kind, "bolt_range_px") / maxf(b.speed, 1.0) * Config.NET_TICK_RATE)
+			b.left = _left(0.0)
+
+	## The ticks it has yet to fly, `gone` px from where it was let go.
+	func _left(gone: float) -> int:
+		var kind: StringName = HereticSim.CROSSBOW if sub == NetProtocol.FoeShot.BOLT else HereticSim.ROOT
+		return ceili((HereticSim.kind_num(kind, "bolt_range_px") - gone) / maxf(sim.speed, 1.0) * Config.NET_TICK_RATE)
+
+	## The host's word that it goes on another way from `e.tick` on: what was flown ahead of that is flown again.
+	func turn(e: NetProtocol.ShotEvent) -> void:
+		var at: int = e.tick - tick
+		if at < 0:
+			return
+		turns.append(e)
+		if path.size() > at:
+			path.resize(at)
+			slow.resize(at)
+		if path.size() == at:
+			_take_turn()
+
+	func _take_turn() -> void:
+		var e: NetProtocol.ShotEvent = turns.pop_front()
+		sim.pos = e.pos
+		sim.dragged = e.sub >= NetProtocol.FoeShot.SLOW_BOLT
+		sim.owed = 0.0
+		sim.left = _left(sim.origin.distance_to(e.pos))
+		sim.done = false
+		sim.stopped_by = ""
 
 	## Puts `bolt` where it is at host time `t` in `world` (the mirror arena: its walls and light). False: not in the air then (`bolt.done`: it
 	## stopped, at bolt.pos).
@@ -217,8 +247,11 @@ class FoeShotTrack:
 		var i: int = floori(t) - tick
 		var nobody: Array[Player] = []
 		while path.size() <= i + 1 and not sim.done:
+			if not turns.is_empty() and tick + path.size() >= turns[0].tick:
+				_take_turn()
 			world._step_bolt(sim, nobody)
 			path.append(sim.pos)
+			slow.append(int(sim.dragged))
 		if end_tick >= 0 and t >= end_tick:
 			bolt.pos = end_pos
 			bolt.done = stopped
@@ -229,6 +262,7 @@ class FoeShotTrack:
 			bolt.done = true
 			bolt.stopped_by = sim.stopped_by
 			return false
+		bolt.dragged = slow[i] == 1
 		bolt.pos = path[i].lerp(end_pos if end_tick == tick + i + 1 else path[i + 1], t - floorf(t))
 		return true
 
@@ -875,7 +909,9 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 	fx_seen[event] = n + 1
 	match e.kind:
 		NetProtocol.ShotEvent.Kind.FOE_BOLT:
-			if not foe_shots.has(e.id):
+			if foe_shots.has(e.id):
+				foe_shots[e.id].turn(e)
+			else:
 				foe_shots[e.id] = FoeShotTrack.new()
 				foe_shots[e.id].setup(e)
 		NetProtocol.ShotEvent.Kind.FOE_BOLT_END:

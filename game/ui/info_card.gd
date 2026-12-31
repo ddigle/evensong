@@ -245,7 +245,7 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 	else:
 		c.line(NamesKo.item_does(s.id, s.grade))
 	if Talents.fits(s.id, s.rune):
-		c.line(NamesKo.talent_of(s, who != null and who.talents == null), UiText.GOLD if not s.broken() else UiText.DIM)
+		c.line(NamesKo.talent_of(s), UiText.GOLD if not s.broken() else UiText.DIM)
 		c.line(NamesKo.talent_does(s.rune, true))
 	c.line(third_line(s, who))
 	c.line(swat_line(s, who))
