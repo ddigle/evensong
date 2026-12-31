@@ -243,6 +243,8 @@ var action_target: Vector2 = Vector2.ZERO
 var effect_marks: EffectMarks
 ## Before the hand of the local player alone (Main._watch_talents).
 var talent_light: TalentLight
+## The band his blow leaves in the air, where his figure is a tall one.
+var swing_arc: SwingArc
 ## M9a (Main turns it on offline for its player and the allies; a session's players keep it off until M9c): the skill kit.
 ## `skills`: the cooldowns, the class meter, the HUD's refusal mark (actors/skill_state.gd).
 var skills_on: bool = false
@@ -355,6 +357,8 @@ func _init() -> void:
 	character = Character.new()
 	character.name = &"Character"
 	add_child(character)
+	swing_arc = SwingArc.new()
+	add_child(swing_arc)
 	effect_marks = EffectMarks.new()
 	add_child(effect_marks)
 	talent_light = TalentLight.new()
@@ -1735,6 +1739,7 @@ func _sync_view() -> void:
 		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
 	else:
 		character.end_action()
+	swing_arc.follow(self)
 	if action_anim < 0:
 		_let_go()
 	if _hold_to < 0 or action_tick >= _hold_to:
