@@ -6,8 +6,9 @@ extends RefCounted
 ## nothing while broken; another cut in takes its place. No damage and no defence, and nothing on a boss himself.
 ##
 ## This object is one character's: how many of each kind he felled (the character file's "talents"). A player whose `Player.talents` is null has none of the
-## rules (an ally of the tests). In a session everybody has one for the rules (SessionHost._equip, Main._watch_talents), which counts for nobody's character yet:
-## the elites felled there and cutting one in are still of the game alone.
+## rules (an ally of the tests). In a session the host has one for everybody, begun with what his character
+## brought (NetProtocol's sheet): it counts, tells each guest of his own (SessionHost._send_elites), whose character keeps the number, and asks it whether a talent he
+## would cut in is open.
 
 ## What ItemStack.rune says. Two to a kind of KINDS, in its order, each named after the trick it is (NamesKo.TRICKS, the kind's first and its other). The files
 ## carry these numbers: append only.

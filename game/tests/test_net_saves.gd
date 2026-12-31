@@ -194,7 +194,7 @@ func _check_hostile_characters() -> void:
 	var hat_top: CharacterSave.Sheet = TestNet.rich_sheet(ARCHER)
 	hat_top.worn[0] = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 9)
 	var flagged: PackedByteArray = good.duplicate()
-	var flags_at: int = good.size() - 1 - 1 - TestNet.rich_sheet(ARCHER).name.length() - 1 - NetProtocol.seen_bytes() - 1
+	var flags_at: int = good.size() - 1 - 1 - TestNet.rich_sheet(ARCHER).name.length() - 1 - NetProtocol.seen_bytes() - Talents.KINDS.size() - 1
 	check_eq(good[flags_at], 0, "setup: the worn flags are where the test expects them, 0")
 	flagged[flags_at] = 2
 	var cases: Array = [
