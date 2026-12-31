@@ -9,8 +9,9 @@ extends RefCounted
 ## shade     the sun's shadows with their soft edge on the small steps too
 ## blur      the blur as the engine has it (finer, a hexagon)
 ## corners   the darker corners laid over the whole picture
+## even      the edges of the turned look's dots where they are no whole px of the window (View3D._even): smoothed as the engine does it
 ## reach     the sun's shadows for all the air before the turned look's camera (View3D._shade_reach)
-const SAVINGS: PackedStringArray = ["squares", "steps", "shade", "blur", "corners", "reach"]
+const SAVINGS: PackedStringArray = ["squares", "steps", "shade", "blur", "corners", "even", "reach"]
 
 ## Shaders by the row they are weighed in; what is not here is a house or a thing of the yards.
 const KINDS: Dictionary[String, Array] = {
@@ -84,8 +85,8 @@ func rows() -> Dictionary[String, Callable]:
 		out["~sun shadow, all before it"] = func(on: bool) -> void: View3D.wide_shade = not on
 		out["~sun shadow, half as fine"] = func(on: bool) -> void: _coarse_shade(on)
 		var larger: float = MapCam.larger
-		if larger == 0.0 and MapCam.may_grow():
-			out["a dot half a px larger"] = func(on: bool) -> void: MapCam.larger = larger if on else MapCam.LARGER
+		if larger == 1.0:
+			out["dots an eighth larger, even"] = func(on: bool) -> void: MapCam.larger = larger if on else MapCam.LARGER
 		return out
 	out["scale x0.8"] = func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.8
 	out["scale x0.25 (left: the rest)"] = func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.25

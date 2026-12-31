@@ -9,7 +9,7 @@ extends Node3D
 ## dusk, night], on a material the shader's parameters, on the scene the air's (air_into).
 
 const FOLDER: String = "res://art/river_village/town/"
-const SCENE: String = FOLDER + "town.scn"
+const SCENE: String = Config.RIVER_TOWN
 ## The same before tools/thin_town.gd cut it into squares, if a test build has it (--bench-without=squares).
 const WHOLE: String = FOLDER + "town_whole.scn"
 ## How far the village's land lies over the open land's floor, that runs under its rim (units).

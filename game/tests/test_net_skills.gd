@@ -40,6 +40,7 @@ func run() -> Array[String]:
 	await _check_ally_after_travel()
 	await _check_taunt_pulls()
 	await _check_cut_is_said()
+	await _check_own_is_known()
 	await _check_throw_retarget()
 	await _check_meters_match()
 	await _check_late_join_skills()
@@ -1139,6 +1140,43 @@ func _check_taunt_pulls() -> void:
 	_tick(r, Skills.num_i(Skills.TAUNT, "taunt_ticks"))
 	check(not h.taunted(), "the taunt runs out on the host's clock")
 	_free_rig(r)
+
+
+## What a client's own player does is written on him as it is at the host and alone: which skill of which slot, where it comes down. Till then his tall figure
+## let go of its weapon for every skill (Player.wielded_id), and the place of the arrow rain and the rockfall was not shown from the press (Casts3D.FROM_PRESS).
+func _check_own_is_known() -> void:
+	for row: Array in [[ARCHER, Skills.Slot.SIGNATURE], [MINER, Skills.Slot.IDENTITY], [PALADIN, Skills.Slot.WEAPON]]:
+		var who: String = row[0]
+		var slot: int = row[1]
+		var id: StringName = Skills.kit_skill(who, slot)
+		var r: Rig = _rig(CLERIC)
+		r.delay = 3
+		await await_frames(1)
+		var feet: Vector2 = Arena.spawn_feet(south_of_altar(r, 13))
+		var c: Client = _join(r, 101, who, feet)
+		var m: NetMember = hm(r, c)
+		m.player.skills.resource = 100
+		_tick(r, 10)
+		var at: Vector2 = feet + Vector2(50, 20)
+		var told: Array[Vector2] = []
+		m.player.action_started.connect(func(_item: StringName, _anim: int, _cell: Vector2i) -> void: told.append(m.player.action_target))
+		c.action = key_at(slot, at)
+		_tick(r)
+		c.action = NetBot.Action.new()
+		var me: Player = c.s.local.player
+		var ticks: int = 0
+		var known: int = 0
+		var armed: int = 0
+		var there: Vector2 = me.action_target
+		while me.action_anim >= 0 and ticks < 120:
+			ticks += 1
+			known += int(me.action_skill == id and me.action_skill_slot == slot)
+			armed += int(Gear.base(me.wielded_id()) == Combat.class_weapon(who))
+			_tick(r)
+		check(ticks > 20 and known == ticks and armed == ticks, "%s's own machine: for %d ticks it is his %s (%d), with his weapon in his hand (%d)" % [who, ticks, id, known, armed])
+		check_eq(me.action_skill, &"", "%s: and no longer" % who)
+		if Skills.at_point(id):
+			check(told.size() == 1 and there.distance_to(told[0]) < 1.0, "%s: it comes down where the host has it (%s, %s)" % [who, there, told])
 
 
 ## The herbalist client throws a healing potion with its cursor near a wounded paladin client: the host lands it on him (and the
