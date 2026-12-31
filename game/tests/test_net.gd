@@ -1323,7 +1323,10 @@ static func _foe_samples() -> Array[NetProtocol.ShotEvent]:
 		bolt.angle = NetProtocol.wire_angle(40000 + sub)
 		out.append(bolt)
 	for why: int in NetProtocol.FOE_BOLT_STOPS.size():
-		out.append(_foe(EV.FOE_BOLT_END, 0, why))
+		var end: NetProtocol.ShotEvent = _foe(EV.FOE_BOLT_END, 0, why)
+		if NetProtocol.FOE_BOLT_STOPS[why] == "struck":
+			end.owner = Config.MAX_PLAYERS - 1  # whose swing it was
+		out.append(end)
 	var bomb: NetProtocol.ShotEvent = _foe(EV.FOE_BOMB)
 	bomb.target = bomb.pos + Vector2(0.0, Config.THROW_RANGE_PX)
 	out.append(bomb)
