@@ -88,11 +88,11 @@ func _check_looks() -> void:
 		check((above.wild != null) == (look == "ma"), "--look=%s" % look)
 		main.travel(Config.MAP_DUNGEON)
 		await await_frames(4)
-		check(main.world.ground != above and (above.wild != null) == (look == "ma"), "--look=%s: it waits above while he is below" % look)
+		check(main.current_world().ground != above and (above.wild != null) == (look == "ma"), "--look=%s: it waits above while he is below" % look)
 		main.remove_child(view)
 		view.free()
 		await await_frames(1)
-		check(above.wild == null and main.world.ground.wild == null, "--look=%s: over with the view, wherever he is" % look)
+		check(above.wild == null and main.current_world().ground.wild == null, "--look=%s: over with the view, wherever he is" % look)
 		main.get_parent().remove_child(main)
 		main.free()
 	MapCam.asked = false
