@@ -25,6 +25,7 @@ const HOST: StringName = &"miller"
 const WHY_NONE: String = "no share of his is open"
 ## PROVISIONAL (by ear): the bell rings so many times, so far apart (ticks); on the surface it is heard from its side as if so near (px).
 const TOLLS: int = 3
+const FIRST_TOLL: int = 60  # after the evening's own sound
 const TOLL_TICKS: int = 150
 const HEARD_FROM: float = 150.0
 

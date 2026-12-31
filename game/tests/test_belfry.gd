@@ -268,7 +268,7 @@ func _check_played(kind: int) -> void:
 		var rang: int = Sfx._live.played.get(ev, 0)
 		main._first_dusk_said = true
 		main._note_daylight(DayClock.Phase.DAY, DayClock.Phase.DUSK)
-		for i: int in Belfry.TOLLS * Belfry.TOLL_TICKS + 10:
+		for i: int in Belfry.FIRST_TOLL + Belfry.TOLLS * Belfry.TOLL_TICKS:
 			Sfx._live.clock_ms += 17
 			main._ring_bell()
 		check_eq(Sfx._live.played.get(ev, 0) - rang, Belfry.TOLLS, "%s: it rings three times on map %d" % [name, map])

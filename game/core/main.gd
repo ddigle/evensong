@@ -3337,7 +3337,7 @@ func _note_daylight(was: int, now: int) -> void:
 			hud.warn(NamesKo.TOWER_BELL if Belfry.stands(world_progress()) and current_map != Config.MAP_SURFACE else NamesKo.DUSK)
 		_first_dusk_said = true
 		if Belfry.stands(world_progress()):
-			_tolls = Belfry.TOLLS * Belfry.TOLL_TICKS
+			_tolls = Belfry.FIRST_TOLL + Belfry.TOLLS * Belfry.TOLL_TICKS
 		_call_procession()
 		_call_snuffer()
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:

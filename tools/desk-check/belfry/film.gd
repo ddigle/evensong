@@ -57,11 +57,21 @@ func _ring(what: String) -> void:
 	await _wait(RING_TICKS)
 	tape.set_recording_active(false)
 	var heard: AudioStreamWAV = tape.get_recording()
-	if heard != null and not _blind:
-		heard.save_to_wav("%s/belfry%s_%s.wav" % [_out, _tag, what])
+	if heard != null:
+		print("FILM belfry%s %s: %.1f s of sound, the loudest %d of 32767" % [_tag, what, heard.get_length(), _loudest(heard)])
+		if not _blind:
+			heard.save_to_wav("%s/belfry%s_%s.wav" % [_out, _tag, what])
 	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
 	_main.day_clock.set_ticks(9000)
 	await _wait(30)
+
+
+static func _loudest(heard: AudioStreamWAV) -> int:
+	var most: int = 0
+	var bytes: PackedByteArray = heard.data
+	for i: int in range(0, bytes.size() - 1, 2):
+		most = maxi(most, absi(bytes.decode_s16(i)))
+	return most
 
 
 func _wait(ticks: int) -> void:
