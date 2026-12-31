@@ -1719,7 +1719,7 @@ static func talent(rune: int) -> String:
 
 static func talent_does(rune: int, whole: bool = false) -> String:
 	return (TALENT_DOES[rune] + (TALENT_MORE[rune] if whole else "")).format({"tiles": roundi(Config.TALENT_COWER_PX / Config.TILE),
-		"cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (Config.TALENT_SLIP_TICKS / 60.0)})
+		"cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (float(Config.TALENT_SLIP_TICKS) / Config.NET_TICK_RATE)})
 
 
 ## What is cut into `s`, for its card ("": nothing, or nothing this build knows). `alone`: it does nothing where he is.

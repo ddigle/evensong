@@ -5,6 +5,7 @@ extends "res://tests/base_test.gd"
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
 const SessionHostScript := preload("res://net/session_host.gd")
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
 
 var _nodes: Array[Node] = []
 
@@ -22,6 +23,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_host()
 	await _check_game()
+	await _check_kept_in_a_file()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -425,8 +427,53 @@ func _check_game() -> void:
 	check(p.inventory.count_of(&"ingot_silver") == 0 and p.inventory.count_of(&"crystal_fire") == 0 and main.hud.crafting.hammer == null, "and takes its price")
 	check_eq(_shown(main).size(), 2, "the rows stay: the other is there to be had")
 	main.close_crafting()
+	# what he swings with goes to the blow (Main._attack), and none of it in a session
+	main.ensure_combat(Config.MAP_SURFACE)
+	var arena: Arena = main.arenas[Config.MAP_SURFACE]
+	p.gear_on = true
+	p.action_slot = p.inventory.selected
+	p.action_aim = Combat.aim_code(Vector2.RIGHT)
+	for role: NetSession.Role in [NetSession.Role.HOST, main.net.role] as Array[NetSession.Role]:
+		var was: NetSession.Role = main.net.role
+		main.net.role = role
+		main._watch_talents()
+		var struck: HereticSim = arena.spawn_heretic(p.sim_position + Vector2(14, 0), HereticSim.HOUND)
+		var by: HereticSim = arena.spawn_heretic(p.sim_position + Vector2(-26, 0), HereticSim.HOUND)  # behind him
+		struck.hp = 1
+		by.hp = by.max_hp()
+		main._attack(p, silver)
+		check(not struck.alive() and by.alive(), "setup: one falls, the other stands (%d, %d)" % [struck.hp, by.hp])
+		check_eq(by.cowed, role != NetSession.Role.HOST, "a swing of his own silver sword (%s)" % ("a session's" if role == NetSession.Role.HOST else "alone"))
+		for h: HereticSim in [struck, by] as Array[HereticSim]:
+			arena.heretics.erase(h)
+		main.net.role = was
+	main._watch_talents()
 	main.talents.count(HereticSim.ROOT)
 	main._watch_talents()
 	check(main.talents.felled[HereticSim.ROOT] == 1 and main.talents.news.is_empty(), "the root's are counted for later, and nothing is said")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## Saved and opened again: the elites he felled and what is in his sword.
+func _check_kept_in_a_file() -> void:
+	var dir: String = OS.get_temp_dir().path_join("evensong_test_talents_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(dir)
+	for visit: int in 2:
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=Marks", "--character=Marks", "--class=paladin", "--test-no-spawns"]))
+		add_node(main)
+		main.set_physics_process(false)
+		await await_frames(1)
+		var hand: int = main.player.inventory.selected
+		if visit == 0:
+			main.talents.count(HereticSim.BLOATED)
+			main.talents.count(HereticSim.BLOATED)
+			main.player.inventory.slots[hand] = piece(&"sword_t2", Talents.LEADER)
+			check(main.save_now("test"), "saved")
+		else:
+			check_eq([main.talents.felled.get(HereticSim.BLOATED, 0), main.player.inventory.slots[hand].rune], [2, Talents.LEADER], "opened again: both as they were")
+			check(main.talents.news.is_empty(), "and nothing of it is news")
+		main.get_parent().remove_child(main)
+		main.free()
+	SaveWorldTest._remove_dir(dir)

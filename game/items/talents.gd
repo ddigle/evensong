@@ -106,7 +106,7 @@ static func bites(a: Arena, h: HereticSim) -> bool:
 
 ## How far heretic `h` sees `p`: less far in a corruption pool with SCATTERED on.
 static func sight(a: Arena, h: HereticSim, p: Player) -> float:
-	return h.sight() * (Config.TALENT_HIDDEN_PCT / 100.0 if p.talents != null and wears(p, SCATTERED) and a.pools.any(func(pool: Arena.Fire) -> bool: return _in(pool, p))
+	return h.sight() * (Config.TALENT_HIDDEN_PCT / 100.0 if not a.pools.is_empty() and p.talents != null and wears(p, SCATTERED) and a.pools.any(func(pool: Arena.Fire) -> bool: return _in(pool, p))
 		else 1.0)
 
 
