@@ -11,6 +11,8 @@ extends RefCounted
 
 ## The deeds done; the last this build knows is the one shown: the last done, or the one chosen since (turn).
 var names: Array[StringName] = []
+## Those of them he had silver put into at the anvil (Crafting.Recipe.gleams): the character file's "gleams".
+var gleams: Array[StringName] = []
 ## The one taken with a call and neither kept nor broken yet (&"" = none), the world it was taken in, and whether its fight has begun: opened again after
 ## that the boss sleeps whole, so the vow is broken (nobody gets a second try by leaving).
 var taken: StringName = &""
@@ -106,6 +108,26 @@ func of_item(item: StringName, class_id: String) -> Array[StringName]:
 	return known().filter(func(id: StringName) -> bool: return names_it(item, class_id, id))
 
 
+## Whether the name `item` goes by has its gleam.
+func gleams_on(item: StringName, class_id: String) -> bool:
+	return gleams.has(goes_by(item, class_id))
+
+
+## The name `item` goes by gets its gleam; which name that was (&"" = none, or it had it).
+func put_gleam(item: StringName, class_id: String) -> StringName:
+	var id: StringName = goes_by(item, class_id)
+	if id.is_empty() or gleams.has(id):
+		return &""
+	gleams.append(id)
+	return id
+
+
+## The colour of name `id`'s gleam, by what sort of deed it is.
+static func gleam(id: StringName) -> Color:
+	return Config.GLEAMS[Config.DEED_FIRST if Config.FIRST_NAMES.has(id) else Config.DEED_AFRESH if Config.AFRESH_NAMES.has(id) \
+		else Config.DEED_DAY if Config.DAY_NAMES.values().has(id) else boss_of(id)]
+
+
 ## Deed `id` was done in iron for the first time; whether that is news.
 func done_first(id: StringName) -> bool:
 	return _gain(id)
@@ -122,6 +144,7 @@ func turn(item: StringName, class_id: String) -> void:
 func copy() -> Vow:
 	var v: Vow = Vow.new()
 	v.names = names.duplicate()
+	v.gleams = gleams.duplicate()
 	v.take(taken, world)
 	v.begun = begun
 	v.days = days
