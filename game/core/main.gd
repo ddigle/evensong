@@ -5677,8 +5677,11 @@ func _watch_leader() -> void:
 var _earth_told: bool = false
 
 
-## Whether a weapon of `class_id` in `inv` could have an element and none of them has earth.
+## Whether a weapon of `class_id` in `inv` could have an element and none of them has earth. Not before he has had a crystal: the words name the
+## element and the circle, which mean nothing to him till then (the circle's recipe opens with it).
 static func wants_earth(inv: Inventory, class_id: String) -> bool:
+	if not Element.CRYSTALS.any(func(id: StringName) -> bool: return inv.seen.has(id)):
+		return false
 	var mine: Array[ItemStack] = Gear.all_of(inv).filter(func(s: ItemStack) -> bool:
 		return s != null and Gear.base(s.id) == Combat.class_weapon(class_id) and Gear.tier(s.id) >= 1)
 	return not mine.is_empty() and not mine.any(func(s: ItemStack) -> bool: return Element.of(s.id) == Element.EARTH)
