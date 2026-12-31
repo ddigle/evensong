@@ -68,8 +68,8 @@ const FLIT: float = 0.2
 const FIELD_KEY: Vector2i = Vector2i(4096, 4096)
 ## IMPL: a tree's flock has its tile and this.
 const TREE_KEY: Vector2i = Vector2i(8192, 8192)
-## IMPL: no crown goes farther from its trunk (px).
-const SUNK_PX: float = 1.0  # of its feet are in the leaves
+## IMPL: so much of its feet is in the leaves (px).
+const SUNK_PX: float = 1.0
 const CELL: Vector2 = Vector2(28.0, 26.0)
 const FADE: float = 2.5  # 1/s
 

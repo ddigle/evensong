@@ -62,7 +62,7 @@ var kinds_view: HereticKindsView = null
 var ears: SfxEars = SfxEars.new()
 ## What the farmer's scarecrow answers the local player's weapon.
 var straw: Straw = Straw.new()
-## What a wall or a tree answers his blade.
+## What a wall or a tree answers his blade, and the others'.
 var blade: BladeWall = BladeWall.new()
 var _bars: Dictionary[int, Node2D] = {}
 ## Playtest together-1: a hurt friend's HP bar by its player's instance id (a child of that player, so it moves with its drawn place).
@@ -272,6 +272,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		n.position = s.pos.round()
 		var sp: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		sp.texture = ShotArt.shot(s)
+		sp.visible = not Stuck3D.draws(s)
 		var from: Vector2 = n.get_meta(&"from")
 		if from != Vector2.ZERO:
 			from *= maxf(1.0 - s.pos.distance_to(s.origin) / SHOT_EASE_PX, 0.0)
@@ -302,7 +303,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		kinds_view.sync()
 	ears.hear(arena, entities.is_visible_in_tree())  # 2-3
 	straw.look(arena, Feel.local_player())
-	blade.look(arena, Feel.local_player())
+	blade.look(arena, Feel.local_player(), players)
 
 
 ## Before the foes show what they lost: whether the local player's third blow is on the screen (Feel.third_shown).
@@ -349,6 +350,12 @@ func sync_creatures(force: bool = false) -> void:
 		if not seen.has(id):
 			_free(creatures[id])
 			creatures.erase(id)
+
+
+## How far (px in the picture) shot `s` is drawn from its place now.
+func aside_of(s: Arena.Shot) -> Vector2:
+	var n: Node2D = shots.get(s.id, null)
+	return (n.get_node(^"Sprite") as Sprite2D).position + Vector2(0, Config.SHOT_DRAW_LIFT_PX) if n != null else Vector2.ZERO
 
 
 ## How far in the picture from where shot `s` is drawn the bow or the staff of a tall figure (● R124) lets it go; only the picture: its line stays the rules'.
