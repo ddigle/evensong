@@ -135,7 +135,7 @@ static func _steel_sword() -> ArrayMesh:
 				_face(m, ridge[i], line[i], line[i + 1], ridge[i + 1], hue, side * face < 0.0)
 				_face(m, line[i], edge[i], edge[i + 1], line[i + 1], STEEL.edge, side * face < 0.0)
 	for i: int in m.uv2.size():
-		m.uv2[i].y = 1.0  # no rim (casts/solid.gdshader)
+		m.uv2[i].y = 2.0 if is_equal_approx(m.col[i].a, STEEL.edge.a / 2.0) else 1.0  # no rim; the edge's line goes on before the player (casts/solid.gdshader)
 	var blade: ArrayMesh = m.done()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, blade.surface_get_arrays(0))
 	return mesh
@@ -341,6 +341,7 @@ func _hang(c: ChoiceCasts.Cast, s: Show) -> void:
 	s.blade.rotation = Vector3(0.0, (STEEL_TURN if MapCam.now.dotted else 0.5) + MapCam.now.yaw, 0.0)
 	look(s.blade, 1.0, GOLD * 0.7)
 	s.blade.set_instance_shader_parameter(&"grain", 0.0 if MapCam.now.dotted else 0.08)  # steel has none
+	s.blade.set_instance_shader_parameter(&"slim", 1.0 if MapCam.now.dotted else 0.0)
 	run(s.blade, &"gone", 1.0, 0.0, sec * 0.55)
 	s.glow = lamp(over(at, 4.0), Color(1.0, 0.8, 0.45), 0.0, 10.0)
 	ease_to(s.glow, ^"bright", 3.0, sec * 0.8)

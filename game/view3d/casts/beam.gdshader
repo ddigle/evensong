@@ -1,14 +1,18 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled;
 #include "res://view3d/casts/ceiling.gdshaderinc"
-#include "res://view3d/by_look.gdshaderinc"
+#include "res://view3d/window.gdshaderinc"
 // Casts3D: upright light. kind 0 a pillar, 1 shafts from the sky, 2 a falling streak (its head below), 3 a slash (a crescent), 4 a glow, 5 a star in
-// the picture's own dots, with a dark edge: `size` is from point to point.
+// the picture's own dots, with a dark edge: `size` is from point to point. In a picture of whole dots a sheet of light hides what is behind it as a wall does: there
+// it is thin before this machine's player.
+global uniform vec3 hero;
 instance uniform vec3 hue = vec3(1.0);
 instance uniform vec2 size = vec2(1.0, 8.0);    // units
 instance uniform float there = 1.0;
 instance uniform float grow = 1.0;
 instance uniform int kind = 0;
+instance uniform float clear = 0.0;    // how much of what is behind it shows through it, everywhere
+uniform float before_him = 0.6;    // PROVISIONAL (by eye): and how much more before him
 varying flat vec2 middle;
 
 void vertex() {
@@ -60,7 +64,11 @@ void fragment() {
 	}
 	ivec2 b = ivec2(px) % 4;
 	a = floor(clamp(a, 0.0, 2.0) * 6.0 + (bay[b.y * 4 + b.x] + 0.5) / 16.0) / 6.0;
-	ALBEDO = held(hue * a);
+	float thin = clear;
+	if (look_dots > 1.0 && kind != 3) {    // a slash is his own
+		thin = 1.0 - (1.0 - clear) * (1.0 - before_him * window_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD, hero));
+	}
+	ALBEDO = held(hue * a) * (1.0 - thin);
 	ALPHA = gives_way(ALBEDO);
 	if (kind == 5) {
 		float arm = max(0.5 / fwidth(UV.x) - 1.0, 1.0);    // dots

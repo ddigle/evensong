@@ -30,6 +30,9 @@ func run() -> Array[String]:
 			check(not seen.has(hues[i]) or signf(seen[hues[i]]) == signf(mid.x) or absf(hues[i].a - Casts3D.STEEL.edge.a / 2.0) < 0.01, "one hue a side (%s)" % hues[i])
 			seen[hues[i]] = mid.x
 	check_eq(inward, 0, "every face looks out")
+	var marks: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+	var ought: Array = Array(hues).map(func(c: Color) -> float: return 2.0 if absf(c.a - Casts3D.STEEL.edge.a / 2.0) < 0.01 else 1.0)
+	check_eq(Array(marks).map(func(v: Vector2) -> float: return v.y), ought, "the edge's line, and that alone, goes on before the player")
 	check_eq(seen.size(), 3, "a light side, a dark side and the edge (%s)" % [seen.keys()])
 	var top: float = at[0].y
 	var low: float = at[0].y
