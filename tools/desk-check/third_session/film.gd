@@ -6,10 +6,10 @@ extends SceneTree
 ##   herd    the guest presses 3: his spirits run, on both screens
 ##   bulwark the host presses 3: his shield stands, on both
 ##   more    five rows: in the altar's light the guest is told of the second
-##   chosen  and takes it in the panel
+##   chosen  and takes it in the panel (once his spirits are his again: a skill still coming back is not changed)
 ## Pictures: OUT/<host | guest>_<name>.png, each at the same tick of the day on both.
 const FROM: int = 6000
-const TIMES: Dictionary[String, int] = {"shut": FROM + 200, "opened": FROM + 380, "herd": FROM + 560, "bulwark": FROM + 760, "more": FROM + 1300, "chosen": FROM + 1420}
+const TIMES: Dictionary[String, int] = {"shut": FROM + 200, "opened": FROM + 380, "herd": FROM + 560, "bulwark": FROM + 760, "more": FROM + 1900, "chosen": FROM + 2020}
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
