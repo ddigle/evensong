@@ -105,7 +105,7 @@ static var _up: Vector2 = Vector2.UP
 
 
 ## A world opens whose surface is `surface`: what is seen over the ground is up as that map's camera has it, on all its maps (a host judges on several at
-## once). null: north is up, as in every session.
+## once), and a guest by his. null: north is up.
 static func look_from(surface: WorldData) -> void:
 	_up = Vector2.UP if surface == null else MapCam.of(surface).on_map(Vector2.UP)
 
