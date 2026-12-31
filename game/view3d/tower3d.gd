@@ -7,9 +7,14 @@ extends Node3D
 
 const SCENE: String = "res://art/river_village/belfry/belfry.scn"
 const BELL: StringName = &"belfry_bell"
+## From this stage on nothing grows on its plot, so far from the middle (units: 3 x 2 tiles but for a hand's breadth at the rim).
+const CLEARED: int = 1
+const PLOT: Vector2 = Vector2(1.45, 0.95)
 
 ## The stage that shows (-1: none does).
 var at: int = -1
+## The village's low plants (town/plants.gdshader).
+var plants: Array[ShaderMaterial] = []
 var _parts: Array[Node3D] = []
 var _bell: ShaderMaterial
 var _rev: int = -1
@@ -70,5 +75,7 @@ func follow(solids: Solids3D) -> void:
 		at = on
 		for n: Node3D in _parts:
 			n.visible = Village.num(n.get_meta(&"state", -1)) == at
+		for m: ShaderMaterial in plants:
+			m.set_shader_parameter(&"bare", Vector4(position.x, position.z, PLOT.x, PLOT.y) if at >= CLEARED else Vector4.ZERO)
 	if _bell != null and at >= 0:
 		_bell.set_shader_parameter(&"rest", solids.lean(_swings))

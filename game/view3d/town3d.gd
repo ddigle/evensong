@@ -298,6 +298,9 @@ func come() -> void:
 func wear(scene_of_it: PackedScene) -> void:
 	tower = Tower3D.new()
 	tower.setup(scene_of_it)
+	for m: ShaderMaterial in _mats:
+		if m.shader.resource_path.get_file() == "plants.gdshader":
+			tower.plants.append(m)
 	add_child(tower)
 	_mats.append_array(tower.by_hour())
 

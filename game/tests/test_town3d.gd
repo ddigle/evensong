@@ -108,6 +108,9 @@ func _check_tower() -> void:
 	var tower: Tower3D = Tower3D.new()
 	tower.setup(scene)
 	town.add_child(tower)
+	var plants: ShaderMaterial = ShaderMaterial.new()
+	plants.shader = load(SHADERS + "plants.gdshader") as Shader
+	tower.plants.append(plants)
 	check_eq(tower.by_hour().size(), 1, "what changes with the hour is the village's to change")
 	var stage: SolidStage = SolidStage.new()
 	var solids: Solids3D = Solids3D.new()
@@ -129,6 +132,8 @@ func _check_tower() -> void:
 		check(tower.at == i and _shown_of(tower).size() == (2 if i == 4 else 1), "stage %d: its own things (%s)" % [i, _shown_of(tower)])
 		check(not solids.shown[seen].visible, "and not the plain solid")
 		check(tower.global_position.is_equal_approx(solids.shown[seen].global_position), "in its place")
+		var bare: Vector4 = plants.get_shader_parameter(&"bare")
+		check(bare == (Vector4.ZERO if i < Tower3D.CLEARED else Vector4(tower.position.x, tower.position.z, Tower3D.PLOT.x, Tower3D.PLOT.y)), "stage %d: what grows there (%s)" % [i, bare])
 	var bell: SolidStage.Seen = stage.make(Solids3D.BELL, foot)
 	seen.hang(bell.sprite, Solids3D.BELL_AT)
 	add_node(bell.sprite)
