@@ -102,15 +102,15 @@ class Card:
 	var on_sheet: Rect2 = Rect2()
 	var fine: int = 1
 	var big: bool = false
+	var fine_plant: bool = false  # FinePlants', or
+	var fine_drop: bool = false  # FineDrops', and in which look that was asked
+	var dots_of: MapCam
 	var grows: bool = false  # one who may have a figure of his own (TallView)
 	var tall: bool = false  # and he is seen by it (_grow): in a cell of TALL, or
 	var middle: bool = false  # of MIDDLE
 	var figure: TallView  # that one
 	var coarse: bool = false  # its picture is in the flat game's px where the dots are finer: finer.gdshaderinc
 	var plain: bool = false
-	var fine_plant: bool = false  # FinePlants', or
-	var fine_drop: bool = false  # FineDrops', and in which look that was asked
-	var dots_of: MapCam
 	var push: Vector3 = Vector3.ZERO  # so far off its foot it is drawn (units): nearer the camera, on the same spot of the picture (what hangs on a wall), or on a wick
 	var wick: Vector3 = Vector3.INF  # where in the world its solid's fire burns, if one does
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
