@@ -30,10 +30,15 @@ func run() -> Array[String]:
 	return failures
 
 
-## What the start menu had read goes when the world picked has another village: at once if it is there, else as soon as it is. Another scene stands in for
-## the village's, which a build may lack.
+## What the start menu had read goes when the world picked has another village: at once if it is there, else as soon as it is. A bare scene stands in for
+## the village's, which a build may lack and whose textures are not to be read on another thread here (TallSheet.ask).
 func _check_let_go() -> void:
-	const FILE: String = "res://scenes/title.tscn"
+	const FILE: String = "user://test_let_go.tscn"
+	var bare: PackedScene = PackedScene.new()
+	var node: Node3D = Node3D.new()
+	bare.pack(node)
+	node.free()
+	check_eq(ResourceSaver.save(bare, FILE), OK, "the bare scene is written")
 	Town3D.let_go()
 	check(Town3D._asked.is_empty(), "nothing was asked for: nothing to let go")
 	if ResourceLoader.load_threaded_request(FILE) != OK:
@@ -47,6 +52,7 @@ func _check_let_go() -> void:
 		await tree.process_frame
 	check(Town3D._asked.is_empty(), "what was asked for goes")
 	check_eq(ResourceLoader.load_threaded_get_status(FILE), ResourceLoader.THREAD_LOAD_INVALID_RESOURCE, "and nobody waits for it any more")
+	DirAccess.remove_absolute(FILE)
 
 
 ## `const <type> <name> = <type>(a, b, ...)` or `= a` in a shader's file.
