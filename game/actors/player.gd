@@ -187,7 +187,7 @@ var reviving: bool = false
 ## SessionBots.local_action). The
 ## playing action's hotbar slot, the grade of the item it plays and a throw's landing point.
 var potions_on: bool = false
-## ● R124: the key that drinks a healing potion whatever is in hand works, and the HUD has its slot (Main turns it on alone; not yet in a session).
+## ● R124: the key that drinks a healing potion whatever is in hand works, and the HUD has its slot (Main turns it on, in a session too).
 var heal_key_on: bool = false
 ## M5a: a click with seeds selected plants them (Main turns it on for the offline player; M5c: and the session's local
 ## player, whose seed click is a USE the host plants; off, the click makes no frame, as potions_on did in M6a's sessions).
@@ -1233,6 +1233,15 @@ func held_id() -> StringName:
 	return stack.id if stack != null else &""
 
 
+## What the others see in his hand (NetMember.state): the bottle while he drinks, the drink key's too, with another thing in his slot.
+func seen_id() -> StringName:
+	return action_item if _drinks() else held_id()
+
+
+func _drinks() -> bool:
+	return action_anim == Config.DRINK_ANIM and Potions.is_drink(action_item)
+
+
 ## Starts body action `anim` toward the current aim (facing and target fixed until it ends).
 func start_action(anim: int, item: StringName = &"") -> void:
 	if not RigData.is_action(anim):
@@ -1352,8 +1361,7 @@ func heal_refusal() -> String:
 
 ## The same of the drink key, a dash too. Not while he drinks: pressed twice in need it would take two.
 func _heal_waits() -> bool:
-	var drinks: bool = action_anim == Config.DRINK_ANIM and Potions.is_drink(action_item)
-	return (mid_action() and not drinks or vitals.staggered() or vitals.dashing()) and heal_refusal().is_empty()
+	return (mid_action() and not _drinks() or vitals.staggered() or vitals.dashing()) and heal_refusal().is_empty()
 
 
 ## Whether the drink key was pressed and goes as soon as it can, for the HUD.
@@ -1541,7 +1549,7 @@ var torch_glow: float = 0.0
 func _step_torch_glow() -> void:
 	if action_anim == RigData.Anim.THROW and heard_item() == TorchThrow.TORCH and action_tick >= impact_tick_of(TorchThrow.TORCH, action_anim):
 		torch_glow = 0.0  # it is in the air, its light with it (TorchThrow.Flight): his hand has none till the throw is over
-	else:
+	elif not (held_from_state and action_anim == Config.DRINK_ANIM):  # a friend who drinks shows the bottle (seen_id): his torch burns on, as on his own screen
 		torch_glow = move_toward(torch_glow, float(vitals.alive() and not carrying_altar and held_id() == TorchThrow.TORCH), 1.0 / Config.HELD_TORCH_LIGHT_TICKS)
 	_light_body()
 
