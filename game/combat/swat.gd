@@ -27,7 +27,7 @@ static func can(p: Player, item: StringName) -> bool:
 
 
 ## How long after it lands a swing still takes what comes (-1: no swing takes anything).
-var ticks: int = -1  # Main.ensure_combat; a session's has none yet
+var ticks: int = -1  # Main.ensure_combat, SessionHost; a guest's own arena has none (the host says)
 var _swings: Array[Swing] = []
 
 
@@ -52,6 +52,11 @@ func step() -> void:
 			_swings.remove_at(i)
 
 
+## Which way bolt `id` goes, knocked away at `at` by one whose body is at `from`.
+static func knocked(id: int, from: Vector2, at: Vector2) -> Vector2:
+	return from.direction_to(at).rotated(ASIDE if id % 2 == 0 else -ASIDE)
+
+
 ## Whose swing takes `b`, where it is now; null: nobody's.
 func takes(data: WorldData, b: BossFight.Bolt) -> Player:
 	var at: Vector2 = b.pos
@@ -59,6 +64,6 @@ func takes(data: WorldData, b: BossFight.Bolt) -> Player:
 		if is_instance_valid(s.p) and s.p.vitals.alive():
 			var from: Vector2 = Combat.body_point(s.p.sim_position)
 			if Combat.in_arc(from, s.dir, at, s.reach, s.arc_deg) and Combat.line_clear(data, from, at):
-				b.knocked = from.direction_to(at).rotated(ASIDE if b.id % 2 == 0 else -ASIDE)
+				b.knocked = knocked(b.id, from, at)
 				return s.p
 	return null

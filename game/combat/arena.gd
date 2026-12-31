@@ -4835,6 +4835,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			return
 		var by: Player = null if b in spits else swat.takes(data, b)
 		if by != null:
+			b.knocked_by = slot_of(by.get_instance_id())
 			_stop_bolt(b, "struck")
 			by.show_swat(b.pos)
 			return
