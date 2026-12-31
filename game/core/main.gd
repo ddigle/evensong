@@ -445,6 +445,7 @@ var _spread_entrance_noted: bool = false
 
 
 func _ready() -> void:
+	Combat.look_from(null)
 	ItemDB.set_trial((save_flags if save_flags != null else CliOptions.current()).test_thief)
 	if world.data == null:
 		world.generate(save_flags.world_seed if save_flags != null else CliOptions.current().world_seed)
@@ -576,6 +577,7 @@ func _ready() -> void:
 		worlds[Config.MAP_DUNGEON].generate(flags.world_seed)
 	else:
 		add_dungeon()
+	Combat.look_from(world.data)
 	_add_dungeon2()
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
 	var start_class: String = character.class_id if character != null else flags.class_id
@@ -5922,7 +5924,7 @@ func _way_down() -> String:
 	var way: Vector2 = Vector2(_way_in.get_center()) - player.sim_position / Config.TILE
 	if absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z:
 		return ""
-	return NamesKo.COMPASS[Procession.compass(way)]
+	return NamesKo.side(Procession.compass(way))
 
 
 ## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
@@ -5944,7 +5946,7 @@ func _way_to_leader() -> String:
 	var way: Vector2 = Vector2(f.room.home_tile) + Vector2(0.5, 0.5) - player.sim_position / Config.TILE
 	if _leader_side < 0 or absf(angle_difference(_leader_side * PI / 4.0, way.angle())) > PI / 8.0 + SIDE_KEPT:
 		_leader_side = Procession.compass(way)
-	return NamesKo.COMPASS[_leader_side]
+	return NamesKo.side(_leader_side)
 
 
 ## The player is up again: the bag he dropped (_bag_map), if ore he had before is gone with it. An older one with ore is kept in mind till then.

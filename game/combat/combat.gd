@@ -100,11 +100,21 @@ static func aim_vector(code: int) -> Vector2:
 	return Vector2.from_angle(float(posmod(code, AIM_STEPS)) * TAU / AIM_STEPS)
 
 
-## Which way over the ground, and how far, what is `high` px over somebody's feet is seen: north, a px for each. The rules' word for a figure's height:
-## where he is hit, where a shot is drawn, what the mouse on him means. All of it goes by this, and `lifted(1.0)` is a px long. The host judges by it
-## and every guest aims by it: one for a whole session (Ground3D.over_ground is each one's own picture).
+## Which way over the ground is up in the picture (length 1): north, unless the world's camera has the ground turned (MapCam.turns).
+static var _up: Vector2 = Vector2.UP
+
+
+## A world opens whose surface is `surface`: what is seen over the ground is up as that map's camera has it, on all its maps (a host judges on several at
+## once). null: north is up, as in every session.
+static func look_from(surface: WorldData) -> void:
+	_up = Vector2.UP if surface == null else MapCam.of(surface).on_map(Vector2.UP)
+
+
+## Which way over the ground, and how far, what is `high` px over somebody's feet is seen: up (look_from), a px for each. The rules' word for a figure's
+## height: where he is hit, where a shot is drawn, what the mouse on him means. All of it goes by this, and `lifted(1.0)` is a px long. The host judges by
+## it and every guest aims by it: one for a whole session (Ground3D.over_ground is each one's own picture).
 static func lifted(high: float) -> Vector2:
-	return Vector2(0.0, -high)
+	return _up * high
 
 
 ## The point hit tests measure from: the middle of the feet box (Aim.feet_cell's point), which lies on the ground (Movement.feet_box): no height.
