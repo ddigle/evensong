@@ -12,8 +12,8 @@ const STEP_TICKS: int = 3
 const STEPS: Array[Vector3] = [Vector3(0.0, 1.0, 1.0), Vector3(0.4, 1.0, 0.7), Vector3(0.74, 1.0, 0.4)]
 ## The ways his picture looks (Aim.Sector) in which he strikes with his left; in the others with his right. By which side of him
 ## his pictures bring it from: of some of them the hand they have it in says the other.
-const LEFT: Dictionary[String, Array] = {"paladin": [Aim.Sector.NORTH_EAST], "miner": [], "herbalist": [Aim.Sector.EAST, Aim.Sector.SOUTH, Aim.Sector.SOUTH_WEST,
-	Aim.Sector.NORTH_EAST]}
+const LEFT: Dictionary[StringName, Array] = {&"sword": [Aim.Sector.NORTH_EAST], &"pickaxe": [], &"sickle": [Aim.Sector.EAST, Aim.Sector.SOUTH, Aim.Sector.SOUTH_WEST,
+	Aim.Sector.NORTH, Aim.Sector.NORTH_EAST]}
 ## By weapon: how far from his feet its end comes (px, §8), how thick the band is at the most (dots).
 const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0}
 const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0}
@@ -24,15 +24,15 @@ const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &
 ## diagonals his pictures hold it so much farther out. Where he looks at the eye or from it, how far to his right it is as it starts and as it lands (straight
 ## down before his face it was a spear), and from where on it is seen to come down.
 const HIGH: Dictionary[StringName, Array] = {&"sword": [54.0, 54.0, 54.0, 54.0, 54.0, 54.0, 54.0, 54.0],
-	&"sickle": [38.0, 58.0, 60.0, 38.0, 38.0, 48.0, 44.0, 57.0]}
+	&"sickle": [38.0, 58.0, 60.0, 38.0, 38.0, 48.0, 60.0, 57.0]}
 const LEAN: Dictionary[StringName, Array] = {&"sword": [70.0, 72.0, 32.0, 40.0, 40.0, 28.0, 12.0, -12.0],
-	&"sickle": [35.0, 72.0, 28.0, 8.0, 25.0, 5.0, -4.0, -14.0]}
+	&"sickle": [35.0, 72.0, 28.0, 8.0, 25.0, 5.0, -30.0, -14.0]}
 const SWEEP: Vector2 = Vector2(100.0, -40.0)
 const SHOULDER: float = 46.0
 const UP: float = 44.0
 const FALLS: Vector2 = Vector2(92.0, -44.0)
 const ASLANT: float = 1.17
-const ASIDE: Dictionary[int, Vector2] = {Aim.Sector.SOUTH: Vector2(26.0, -4.0), Aim.Sector.NORTH: Vector2(-14.0, -34.0)}
+const ASIDE: Dictionary[int, Vector2] = {Aim.Sector.SOUTH: Vector2(26.0, -4.0), Aim.Sector.NORTH: Vector2(4.0, -10.0)}
 const FOLDS: float = 0.34
 ## The first of them where the band is new, the second where it goes; silver's are brighter.
 const TONES: Array[Color] = [Color8(0xee, 0xf0, 0xee), Color8(0xb4, 0xbb, 0xc2)]
@@ -76,24 +76,26 @@ func follow(p: Player) -> void:
 	side = way
 	step = now
 	_bright = silver
-	_left = way in LEFT[c.class_id]
+	_left = way in LEFT[with]
 	show_behind_parent = way > Aim.Sector.WEST
 	visible = true
 	queue_redraw()
 
 
-## The weapon of his class that `p` swings (&"": none, or it shows itself, or he has no tall figure).
+## The weapon that `p` swings, whoever he is (● of 2027-01-01: how one strikes is his weapon's, not his class's), by his pictures of that or, if he
+## has none of any blow, as he leans into it. With another tool's in its place there is none (&""), as for nothing swung, for what shows itself and for a small body.
 static func swung(p: Player) -> StringName:
 	var c: Character = p.character
-	if c.tall == null or c.action < 0 or c.land < 0 or p.action_anim != c.action or not LEFT.has(c.class_id) or p.shown_casts or p.action_skill in OWN:
+	if c.tall == null or c.action < 0 or c.land < 0 or p.action_anim != c.action or p.shown_casts or p.action_skill in OWN:
 		return &""
 	var item: StringName = Gear.base(Element.plain(p.heard_item()))
-	return item if item == Config.CLASS_WEAPONS[c.class_id] and REACH.has(item) else &""
+	return item if REACH.has(item) and c.tall.seen_move() in [item, TallSheet.IDLE] else &""
 
 
 ## Whether a blow of `p` toward `aim` (Combat.aim_code) goes from his right hand, as his tall figure is drawn (a small one says nothing: false).
 static func from_right(p: Player, aim: int) -> bool:
-	return p != null and p.character.tall != null and LEFT.has(p.class_id()) and not MapCam.now.side(Aim.sector(Combat.aim_vector(aim))) in LEFT[p.class_id()]
+	var with: StringName = Combat.class_weapon(p.class_id()) if p != null and p.character.tall != null else &""
+	return LEFT.has(with) and not MapCam.now.side(Aim.sector(Combat.aim_vector(aim))) in LEFT[with]
 
 
 func _draw() -> void:
