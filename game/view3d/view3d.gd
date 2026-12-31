@@ -298,6 +298,8 @@ func _init(p_main: Main) -> void:
 
 func _exit_tree() -> void:
 	_stop(true)
+	if live == null:
+		_go_by(MapCam.OLD)  # he left while it waited
 	TallSheet.forget()
 	_forget(true)
 	if _town_kept != null:
@@ -328,9 +330,7 @@ func _process(delta: float) -> void:
 		_stop()  # another map, or another world was loaded
 	if on != (live == self):
 		if on and _town_kept == null and not Town3D.is_read(now.data):
-			_curtain.visible = true  # its village comes from the disk, on another thread: the game goes on, the picture is dark
-			_hush(delta)
-			_say_waiting(delta)
+			_wait(now.data, delta)
 			return
 		if on:
 			_start()
@@ -348,6 +348,28 @@ func _process(delta: float) -> void:
 		elif _dusk.visible:  # by short steps: the frame that builds a map is a long one
 			_dusk.color.a = move_toward(_dusk.color.a, 0.0, minf(delta, 1.0 / 30.0) / DUSK_SEC)
 			_dusk.visible = _dusk.color.a > 0.0
+
+
+## The village of `data` comes from the disk, on another thread: the game goes on, the picture is dark. Who walks meanwhile does so by the keys of what he will see.
+func _wait(data: WorldData, delta: float) -> void:
+	_curtain.visible = true
+	_go_by(MapCam.of(data))
+	_ask_friends()
+	_hush(delta)
+	_say_waiting(delta)
+
+
+## In a session anybody may come, as any class.
+func _ask_friends() -> void:
+	if MapCam.now.dotted and main.net != null and main.net.role != NetSession.Role.OFFLINE:
+		TallSheet.ask(Config.CLASSES)
+
+
+## The keys, the words and the window's layout are `look`'s.
+static func _go_by(look: MapCam) -> void:
+	if MapCam.now != look:
+		MapCam.use(look)
+		_lay_out()
 
 
 ## What the HUD says under the curtain is there to read afterwards.
@@ -570,6 +592,7 @@ func _start() -> void:
 	cards.voice = Node2D.new()
 	cards.speech.add_child(cards.voice)
 	add_child(cards.speech)
+	_ask_friends()
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	_off = Vector2.INF
@@ -616,7 +639,7 @@ func _look_ahead() -> void:
 		if made != null:
 			_keep_delve(made)
 	elif Engine.get_process_frames() % AHEAD_FRAMES == 0:
-		var to: WorldData = DeepAhead.due(_data, main.worlds, main.player.position)
+		var to: WorldData = DeepAhead.due(_data, main.worlds, main.player.position, main.net != null and main.net.role == NetSession.Role.CLIENT)
 		if to != null and (_delve_kept == null or not _delve_kept.is_of(to)):
 			_ahead = DeepAhead.new(to)
 

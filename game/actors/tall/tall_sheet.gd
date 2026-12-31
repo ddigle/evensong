@@ -99,6 +99,7 @@ class Move:
 
 ## By class; null: it has none.
 static var _known: Dictionary[String, TallSheet] = {}
+static var _coming: PackedStringArray = []  # whose pictures another thread reads (ask())
 
 var texture: Texture2D
 var foot: Vector2
@@ -144,9 +145,29 @@ static func named(who: String) -> TallSheet:
 	return _known[who]
 
 
+## Has the pictures of `classes` read on another thread, before the first of them comes: a friend's would hold up the frame in which he does.
+static func ask(classes: PackedStringArray) -> void:
+	if DisplayServer.get_name() == "headless":
+		return  # the renderer there has no lock for its textures (DeepAhead)
+	for c: String in classes:
+		var who: String = Thief.look(c)
+		if not _known.has(who) and not _coming.has(who) and ResourceLoader.exists(DIR + who + ".png") \
+				and ResourceLoader.load_threaded_request(DIR + who + ".png") == OK:
+			_coming.append(who)
+
+
+static func _picture(who: String) -> Texture2D:
+	if not _coming.has(who):
+		return load(DIR + who + ".png") as Texture2D
+	_coming.remove_at(_coming.find(who))
+	return ResourceLoader.load_threaded_get(DIR + who + ".png") as Texture2D
+
+
 ## Lets go of the textures.
 static func forget() -> void:
 	_known.clear()
+	for who: String in _coming.duplicate():
+		_picture(who)
 
 
 static func _read(who: String, middle: bool) -> TallSheet:
@@ -155,7 +176,7 @@ static func _read(who: String, middle: bool) -> TallSheet:
 		return null
 	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(file + ".json"))
 	var said: Dictionary = read if read is Dictionary else {}
-	return made(load(file + ".png") as Texture2D, said, who, middle)
+	return made(_picture(who), said, who, middle)
 
 
 ## Out of `said` (the json's); null, with a warning, if it is not one.

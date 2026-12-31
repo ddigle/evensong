@@ -134,6 +134,11 @@ func _check_game(turned: bool) -> void:
 			await _check_fine(main, view, "turned" if turned else "straight")
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+	if turned:  # another world whose village is still read: he may walk in the dark, by the keys of what he will see; and he gives it up
+		view._stop()
+		check(MapCam.now == MapCam.OLD, "setup: nothing is shown")
+		view._wait(main.worlds[Config.MAP_SURFACE].data, 0.1)
+		check(MapCam.now == MapCam.MA and tree.root.content_scale_size == MapCam.SCREEN, "while it waits the keys are the turned ground's")
 	main.get_parent().remove_child(main)
 	main.free()
 	check(MapCam.now == MapCam.OLD and tree.root.scaling_3d_scale == 1.0 and tree.root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "closed: all given back")
