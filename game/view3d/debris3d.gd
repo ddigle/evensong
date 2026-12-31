@@ -212,7 +212,7 @@ func burst(at: Vector2, n: int, stone: Color, dusty: bool, up: float = 0.8, smal
 		_tint(_once(n, 0.45 if small else 0.7, _hops if small else _bits, _box, foot + Vector3(0.0, up, 0.0)), stone)
 	if dusty:
 		_dim(_puff)
-		_once(DUST, 0.75, _dust, _puff, foot + Vector3(0.0, 0.15, 0.1))
+		_once(DUST, 0.75, _dust, _fine(View3D.Bit.DUST, _puff), foot + Vector3(0.0, 0.15, 0.1))
 
 
 ## Whether one more may begin in this frame.
@@ -232,7 +232,7 @@ func ash(at: Vector2) -> void:
 	if _bits == null:
 		_make()
 	_dim(_flake)
-	_once(14, 1.3, _ash, _flake, ground.at(at) + Vector3(0.0, 0.2, 0.0), 0.35)
+	_once(14, 1.3, _ash, _fine(View3D.Bit.ASH, _flake), ground.at(at) + Vector3(0.0, 0.2, 0.0), 0.35)
 
 
 ## Bits (`cloth`: a heretic's, else a creature's) fly from one struck down at world px `at` along `way` (length 1), and dust from under it.
@@ -253,7 +253,7 @@ func shed(at: Vector2, way: Vector2, cloth: bool) -> void:
 	_tint(p, CLOTH if cloth else FUR)
 	if not View3D.cheap():
 		_dim(_puff)
-		_once(DASH_DUST, 0.5, _dust, _puff, foot + Vector3(0.0, 0.1, 0.05)).rotation.y = turn
+		_once(DASH_DUST, 0.5, _dust, _fine(View3D.Bit.DUST, _puff), foot + Vector3(0.0, 0.1, 0.05)).rotation.y = turn
 
 
 ## Skill burst `b` lands (LANDS): earth and dust fly from where it struck.
@@ -285,7 +285,7 @@ func land(b: Arena.Burst) -> void:
 	_tint(p, colour)
 	if not View3D.cheap():
 		_dim(_puff)
-		_once(dusty, LANDS_SEC, how[1], _puff, foot + Vector3(0.0, 0.1, 0.05)).rotation.y = turn
+		_once(dusty, LANDS_SEC, how[1], _fine(View3D.Bit.DUST, _puff), foot + Vector3(0.0, 0.1, 0.05)).rotation.y = turn
 
 
 ## _hops and _dust from all over a circle that reaches `px`.
@@ -324,7 +324,7 @@ func dashes(folk: Array[Player]) -> void:
 		if (not last.is_finite() or last.distance_to(p.position) >= DASH_GAP) and _may():
 			on[me] = p.position
 			_dim(_puff)
-			_once(DASH_DUST, 0.5, _dust, _puff, ground.at(p.position) + Vector3(0.0, 0.1, 0.05))
+			_once(DASH_DUST, 0.5, _dust, _fine(View3D.Bit.DUST, _puff), ground.at(p.position) + Vector3(0.0, 0.1, 0.05))
 	_dashed = on
 
 
