@@ -1048,6 +1048,7 @@ func _resume_place() -> void:
 	if to == Config.MAP_DUNGEON2 and not world.data.entrance2_open():
 		return
 	travel(to)
+	_waits_told = false
 
 
 ## 2-2: the local player's body colours: the saved character's, else (a new one) the flags' (--hair / --outfit, the menu's choice). 2-4a: the
@@ -2345,6 +2346,7 @@ func _look_for_morning() -> void:
 			if visit != null and visit.tower_on < 0 and Belfry.stands(p) and _stage_stood <= Belfry.STAGES:
 				visit.tower_on = p.day  # he may come up, and hear of it, on a later one
 			hud.note(NamesKo.dawn(Morning.look(world.data, _morning_stood, net.client.sprung).grown if up else NamesKo.Grown.NONE), Config.DAWN_NOTE_MS)
+			_waits_told = up
 			_morning_look = true
 	if _morning_look and current_map == Config.MAP_SURFACE and player != null and player.data == world.data:
 		_morning_look = false
@@ -3490,6 +3492,7 @@ func _note_daylight(was: int, now: int) -> void:
 		if net != null and net.role == NetSession.Role.CLIENT:
 			return  # what came up is on its way: _look_for_morning says it
 		hud.note(NamesKo.dawn(_grown), Config.DAWN_NOTE_MS)
+		_waits_told = current_map == Config.MAP_SURFACE
 		if arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].procession != null:
 			arenas[Config.MAP_SURFACE].procession.night_over()
 		_grown = NamesKo.Grown.NONE
@@ -5584,6 +5587,7 @@ func _guide_tick() -> void:
 		if _in_session():
 			net.tell_deeds(vow)
 	_note_loaded_bag()
+	_tell_what_waits()
 	_note_breath()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
@@ -5752,6 +5756,38 @@ func _village_says() -> String:
 	if _village_calls.is_empty():
 		return NamesKo.tower_hint(_tower_calls)
 	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
+
+
+## Below, where that row is not seen, he is told the same in the same words once a day, or the leader's line would be all he hears of it: after the day broke
+## there, or after the game opened there by day (docs/design/life-first.md, ○). It waits for a fight to be over (Hud.note_while), and is not said while a
+## bag lies down there or by the leader's room: he is not to be called up from those. PROVISIONAL: how near that is (tiles from the room's middle).
+const WAITS_LEADER_TILES: float = 14.0
+var _waits_told: bool = true
+
+
+func _tell_what_waits() -> void:
+	if _waits_told or visit == null or _ticks_run % ERRAND_LOOK_TICKS != 0:
+		return
+	if current_map == Config.MAP_SURFACE or day_clock.phase() != DayClock.Phase.DAY:
+		_waits_told = true
+		return
+	var d: WorldData = player.data
+	var f: BossFight = boss_fight()
+	if d.chests.keys().any(func(c: Vector2i) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_BAG) \
+			or f != null and f.room != null and f.room.has_room() and player.sim_position.distance_to(f.room.home_feet()) < WAITS_LEADER_TILES * Config.TILE:
+		return
+	_waits_told = true
+	hud.note_while(_what_waits)
+
+
+## Those words as they are now ("": nothing waits for him, or he is up).
+func _what_waits() -> String:
+	if current_map == Config.MAP_SURFACE or day_clock.phase() != DayClock.Phase.DAY or _first_morning():
+		return ""
+	visit.today = sky_day()
+	visit.lamps_tonight = LampEvening.awaits(world.data, visit.today)
+	var who: StringName = visit.calls(world_progress(), func(id: StringName) -> bool: return VillagerTalk.lives(world.data, id), false)
+	return "" if who.is_empty() else NamesKo.HINT_LAMPS if who == VillagerTalk.Visit.LAMPS else asks_row(who)
 
 
 ## That row when it is villager `id` who asks for something (_may_remark looks for it).
