@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+#include "by_look.gdshaderinc"
 // Weather3D's gusts: thin pale lines that run with the wind over the ground and rise a little. All of it goes by TIME (whole runs in 3600 s: no jump).
 // UV.x: how far back along the line, UV.y: its side. INSTANCE_CUSTOM: four chances. PROVISIONAL (by eye), all of it.
 const vec2 BOX = vec2(40.0, 34.0);    // units
@@ -21,8 +22,8 @@ void vertex() {
 	float s = fract(t) * WAY - UV.x * (4.0 + 3.0 * own.x);    // along it
 	float wave = s * 0.7 + own.y * 6.28;
 	vec3 at = vec3(on.x - WAY * 0.5 + s, look.y + 0.9 + 1.6 * own.y + 0.28 * sin(wave), on.y + 0.5 * sin(wave * 0.6 + 1.0));
-	VERTEX = at + INV_VIEW_MATRIX[1].xyz * UV.y * 1.3 / 16.0;    // an instance never turns
-	clear = sin(3.1416 * UV.x) * smoothstep(0.0, 0.2, fract(t)) * smoothstep(1.0, 0.7, fract(t)) * 0.4 * much * step(own.w, much);
+	VERTEX = at + INV_VIEW_MATRIX[1].xyz * UV.y * (look_dots > 1.5 ? 1.5 / look_dots : 1.3) / 16.0;    // an instance never turns
+	clear = sin(3.1416 * UV.x) * smoothstep(0.0, 0.2, fract(t)) * smoothstep(1.0, 0.7, fract(t)) * (look_dots > 1.5 ? 0.6 : 0.4) * much * step(own.w, much);
 }
 
 void fragment() {
