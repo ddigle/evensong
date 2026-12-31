@@ -1906,6 +1906,13 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 ## less often and harder, so by the numbers above 45 to 97 % of 40 fights a class kept it (the same bot in silver); by these 35 to 52 %. The root with hounds: 20 to 47 %
 ## by those above.
 const TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {1: {"": 1, "archer": 2}}
+## The tomb's in a world of wide dungeons (Vow.wide), the first pack's too: by the pack, then the class. Who is not here goes by those above; a pack in neither has
+## the first's. PROVISIONAL (○ balance.md "무덤의 다짐, 새 지도": the number nearest one fight in three kept, in silver with three potions, in 78 worlds; with
+## the bloated one for everybody, though for four classes none at all came nearest: 56 to 79 % of theirs are kept).
+const WIDE_TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {
+	0: {"paladin": 2, "archer": 2, "cleric": 1, "miner": 8, "herbalist": 7, "thief": 3},
+	1: {"": 1},
+	2: {"paladin": 2, "archer": 2, "cleric": 1, "miner": 5, "herbalist": 6, "thief": 4}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -2334,7 +2341,7 @@ const HAULER_ROUND_PX: float = 4.0 * TILE
 const HAULER_LOOK_TILES: int = 6000
 const HAULER_LOOK_STEP: int = 300
 const HAULER_STOPPED_PX: float = 26.0
-const HAULER_DIGS_TICKS: int = 60
+const HAULER_DIGS_TICKS: int = 120
 const HAULER_DUST_TICKS: int = 15
 const HAULER_FOUND_PX: float = 3.0 * TILE
 const HAULER_LEFT_TICKS: int = 5 * 60
@@ -2815,6 +2822,9 @@ const VILLAGER_FIRST_REQUEST: Dictionary[StringName, StringName] = {&"farmer": &
 
 ## IMPL: seed used when no --seed is given.
 const DEFAULT_SEED: int = 1
+## docs/design/life-first.md "기본을 바꾸는 날" (○, the user's to say): whether a new map (--map=new) and its turned look (--look=ma) are what a game gets where
+## nobody says. This one word turns all of it (NewMap). It stands here, for what reads it as a script loads (Village.new_kind) may lead to nothing else.
+const NEW_MAPS_USUAL: bool = false
 ## IMPL: ground view chunk size in display cells (TileMapLayer per chunk, spike RESULTS §3).
 const GROUND_CHUNK: int = 32
 ## IMPL: TileMapLayer rendering quadrant for ground chunks (a canvas item takes at most 15 lights,

@@ -48,8 +48,9 @@ func _check_ways() -> void:
 
 func _check_flag() -> void:
 	check(CliOptions.parse(PackedStringArray(["--look=ma"])).look == "ma" and CliOptions.parse(PackedStringArray()).look.is_empty(), "--look=ma")
-	for wrong: String in ["--look=fa", "--look=", "--look=ma --host", "--look=ma --join=127.0.0.1"] as Array[String]:
+	for wrong: String in ["--look=fa", "--look=", "--look=old --join=127.0.0.1", "--look=ma --join=127.0.0.1"] as Array[String]:
 		check(not CliOptions.parse(wrong.split(" ")).errors.is_empty(), "%s is refused" % wrong)
+	check(CliOptions.parse(PackedStringArray(["--look=ma", "--host"])).errors.is_empty(), "a host's is everyone's (test_net_look)")
 
 
 ## Who stands behind what is told by the picture: with the ground turned, to the map's north-west of it.
@@ -111,7 +112,7 @@ func _check_windows() -> void:
 
 func _check_game(turned: bool) -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--test-no-spawns"] + (["--look=ma"] if turned else [])))
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--test-no-spawns", "--look=ma" if turned else "--look=old"]))
 	add_node(main)
 	await await_frames(2)
 	main.camera.lead_on = false

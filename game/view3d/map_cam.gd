@@ -66,7 +66,8 @@ const DOTS_LEAST: float = 480.0
 const SCREEN: Vector2i = Vector2i(640, 360)
 ## The window (px), as View3D last found it.
 static var window: Vector2i = Config.WINDOW_SIZE
-## Main: this game is to be seen through MA (--look=ma; ● R124: only a game alone, for where a shot and the mouse meet a body goes with it).
+## This game is to be seen through MA (--look=ma; ● R124: a switch, not what a game starts with). One for a whole session, for where a shot and the mouse meet a
+## body goes with it (Combat.look_from): the host's (Main), which every guest is told of with the world (SessionClient.on_welcome).
 static var asked: bool = false
 ## The one that is looked through now (nothing drawn: OLD).
 static var now: MapCam = OLD
