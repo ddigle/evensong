@@ -81,6 +81,9 @@ var _mends: Dictionary[int, GPUParticles3D] = {}  # the pluses of what heals on 
 var _warm: bool = false
 var _aims: Array[MeshInstance3D] = []
 var _came: bool = false  # what he pressed has its own ring now
+var _way: StringName = &""  # what that is, where it comes down, and the physics frame on which it left his hand (-1: it did not)
+var _way_to: Vector2 = Vector2.ZERO
+var _let_at: int = -1
 ## For a picture without it (tools/desk-check).
 static var from_press: bool = true
 var _no_fight: ChoiceCasts = ChoiceCasts.new(null)  # a session: Main has no arena there
@@ -163,16 +166,24 @@ func _mend_zones(a: Arena) -> void:
 			_mends.erase(id)
 
 
-## Whether the skill player `p` is casting has a place that is shown till its own ring is there (FROM_PRESS).
+## Whether the skill player `p` pressed has a place that is shown till its own ring is there (FROM_PRESS). To a guest far off the host's word of that comes when he
+## is done with it (an arrow rain 200 ms away: 2 or 3 ticks after), so once out of his hand it is waited for whatever he does.
 func _on_its_way(p: Player, a: Arena) -> bool:
-	if not from_press or not FROM_PRESS.has(p.action_skill) or p.action_anim < 0:
-		_came = false
+	if not from_press:
 		return false
-	if p.action_tick < Skills.impact_tick(p.action_skill):
-		_came = false
-		return true
-	_came = _came or a == null or not a.casts.mirror or p.action_tick > Skills.impact_tick(p.action_skill) + FROM_PRESS_LATE \
-		or a.strikes.any(func(s: Arena.Strike) -> bool: return s.pos.distance_to(p.action_target) < 2.0)
+	if p.action_anim >= 0 and FROM_PRESS.has(p.action_skill):
+		_way = p.action_skill
+		_way_to = p.action_target
+		if p.action_tick < Skills.impact_tick(_way):
+			_came = false
+			_let_at = -1
+			return true
+		if _let_at < 0:
+			_let_at = Engine.get_physics_frames() - (p.action_tick - Skills.impact_tick(_way))
+	if _let_at < 0:
+		return false
+	_came = _came or a == null or not a.casts.mirror or Engine.get_physics_frames() - _let_at > FROM_PRESS_LATE \
+		or a.strikes.any(func(s: Arena.Strike) -> bool: return s.pos.distance_to(_way_to) < 2.0)
 	return not _came
 
 
@@ -184,8 +195,8 @@ func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
 	var at: Vector2 = Vector2.ZERO if id.is_empty() else Skills.point_for(p, id, mouse)
 	var pressed: bool = here and id.is_empty() and _on_its_way(p, a)
 	if pressed:
-		id = p.action_skill
-		at = p.action_target
+		id = _way
+		at = _way_to
 	var c: ChoiceCasts.Cast = null if id.is_empty() else (_no_fight if a == null else a.casts).plan(id, p, at)
 	var ends: PackedVector2Array = [] if c == null else c.spots
 	var strip: bool = c != null and c.dir != Vector2.ZERO
