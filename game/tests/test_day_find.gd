@@ -196,11 +196,12 @@ func _check_load() -> void:
 	check(Movement.can_stand(m.d, Arena.spawn_feet(spot.cell)), "it is in nobody's way")
 	check(WorldItems.oldest_plain_drops(m.d, 9).is_empty(), "nor cleared away for others' things")
 	var day: int = m.d.progress.day
-	while true:
+	for i: int in 9:  # days: the next load's is among them
 		m.d.progress.day += 1
 		m.second()
 		if m.spot().kind == DayFind.Kind.LOAD:
 			break
+	check(m.spot().kind == DayFind.Kind.LOAD and m.d.progress.day > day, "setup: the next one's day")
 	check(m.value(spot.cell) == WorldData.PLACEABLE_LOAD and m.d.layers[WorldData.Layer.PLACEABLE].count(WorldData.PLACEABLE_LOAD) == 1, "%d days later it lies there, and no other" % (m.d.progress.day - day))
 	var p: Player = m.ps[0]
 	p.sim_position = Arena.spawn_feet(spot.cell)
@@ -333,8 +334,11 @@ func _check_main() -> void:
 		if kind == DayFind.Kind.LOAD:
 			var word: PackedStringArray = main.prompt_for(main.player)
 			check(word.has("줍기 · " + NamesKo.FIND_LOAD), "F's word for the load (%s)" % word)
+			var seen: FixtureView = main.current_world().fixtures
+			check(seen.nodes.has(spot.cell) and String(seen.nodes[spot.cell].name).begins_with("Load_"), "one sees it")
 			main.pick_up()
-			check(d.get_value(WorldData.Layer.PLACEABLE, spot.cell) == WorldData.PLACEABLE_NONE, "F takes it")
+			main._physics_process(1.0 / 60.0)
+			check(d.get_value(WorldData.Layer.PLACEABLE, spot.cell) == WorldData.PLACEABLE_NONE and not seen.nodes.has(spot.cell), "F takes it")
 		if kind == DayFind.Kind.LAMP:
 			main.toggle_door(spot.cell)
 			main._physics_process(1.0 / 60.0)
