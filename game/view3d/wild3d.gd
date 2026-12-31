@@ -101,8 +101,6 @@ class Beast:
 		return home if doing == Doing.LAND or doing == Doing.WHEEL else at
 
 
-static var _crowns: Dictionary[StringName, TriangleMesh] = {}
-
 var beasts: Array[Beast] = []
 var fled: int = 0  # tests
 var sight: PackedVector2Array = []  # the ground nobody may see them come or go on, as last looked (_sight)
@@ -116,6 +114,7 @@ var _held: Dictionary[Vector2i, Array] = {}  # a field's flock -> the ripe plots
 var _trees: Dictionary[Vector2i, Vector2i] = {}  # a tree's flock -> the tile it was sent to (TreeBirds.NOWHERE: it sits there yet)
 var _sent: Dictionary[Vector2i, float] = {}  # the trees whose flock went this day, and when
 var _sent_on: int = -1
+var _crowns: Dictionary[StringName, TriangleMesh] = {}  # this map's (Solids3D.crowned)
 var _looked: float = -LOOK
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 

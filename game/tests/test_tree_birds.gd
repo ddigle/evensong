@@ -251,7 +251,7 @@ func _check_seats() -> void:
 			for aside: float in [-16.0, -7.0, 0.0, 7.0, 16.0] as Array[float]:
 				var seat: Vector3 = w._seat(tiles[key], aside)
 				check(seat.y > 25.0 * Ground3D.PX, "%s: up in it (%.0f px)" % [key, seat.y / Ground3D.PX])
-				check(not Wild3D._crowns[key].intersect_ray(seat + Vector3(0.0, 0.2, 0.0), Vector3.DOWN).is_empty(), "%s: on it" % key)
-				check(Wild3D._crowns[key].intersect_ray(seat + Vector3(0.0, 3.0 * Ground3D.PX, 0.0), up).is_empty(), "%s, %.0f px aside, turned %d: seen" % [key, aside, cam.turns])
+				check(not w._crowns[key].intersect_ray(seat + Vector3(0.0, 0.2, 0.0), Vector3.DOWN).is_empty(), "%s: on it" % key)
+				check(w._crowns[key].intersect_ray(seat + Vector3(0.0, 3.0 * Ground3D.PX, 0.0), up).is_empty(), "%s, %.0f px aside, turned %d: seen" % [key, aside, cam.turns])
 	MapCam.now = before
 	w.free()
