@@ -1,12 +1,20 @@
 extends "res://tests/base_test.gd"
 ## The band a tall figure's blow leaves in the air (SwingArc): when it is seen and when not, that it goes the way he strikes from the hand he strikes with to the
-## other side, comes to where the tool's end belongs, and lies wholly on his card.
+## other side, comes to where the tool's end belongs, is never a thread, and lies wholly on his card.
 
 const C := preload("res://tests/test_combat.gd")
 const TALL := preload("res://tests/test_tall.gd")
 const HERE: Vector2i = Vector2i(10, 10)
 const ANIMS: Dictionary[StringName, int] = {&"sword": RigData.Anim.SWORD, &"sickle": RigData.Anim.SICKLE, &"pickaxe": RigData.Anim.PICKAXE}
 const ENDS: Dictionary[StringName, float] = {&"sword": 80.0, &"sickle": 64.0}  # dots: docs/design/combat-motion.md §8
+## Where his pictures have the tool's end as the blow lands (dots from his feet, up), by the way he looks: measured, like ENDS a thing the band is made to fit.
+const ENDS_AT: Dictionary[StringName, Array] = {
+	&"sword": [Vector2(74, 55), Vector2(56, 2), Vector2(50, 1), Vector2(-55, -6), Vector2(-79, 28), Vector2(-60, 60), Vector2(-46, 75), Vector2(57, 78)],
+	&"sickle": [Vector2(64, 23), Vector2(50, 16), Vector2(-36, 16), Vector2(-43, 10), Vector2(-64, 18), Vector2(-52, 71), Vector2(23, 14), Vector2(46, 80)],
+}
+## Dots: how near the band passes by it (farthest: the sickle of one who looks straight away is before his legs), and how wide it is at the least.
+const NEAR: float = 28.0
+const WIDE: float = 5.0
 const WHOSE: Dictionary[StringName, String] = {&"sword": "paladin", &"sickle": "herbalist", &"pickaxe": "miner"}
 
 
@@ -37,13 +45,19 @@ func _check_shape() -> void:
 			for n: int in SwingArc.STEPS.size():
 				var all: PackedVector2Array = SwingArc.band(with, way, left, n, 0) + SwingArc.band(with, way, left, n, 1)
 				var sum: Vector2 = Vector2.ZERO
+				if n == 0:
+					var wide: float = 0.0
+					for i: int in range(0, all.size(), 2):
+						var next: Vector2 = all[i + 2] if i + 2 < all.size() else all[i - 2]
+						wide = maxf(wide, absf((all[i + 1] - all[i]).dot((next - all[i]).normalized().orthogonal())))
+					check(wide >= WIDE, "%s, way %d: seen from its flat side (%.1f dots)" % [with, way, wide])
 				for at: Vector2 in all:
 					if not (at.is_finite() and card.has_point(at)):
 						check(false, "%s, way %d, step %d: off his card (%s)" % [with, way, n, at])
 						break
 					sum += at / all.size()
 					if with != &"pickaxe":
-						far = maxf(far, (Vector2(at.x, (at.y + SwingArc.HIGH) / MapCam.MA.sine)).length())
+						far = maxf(far, _on_ground(at, with, way, left).length())
 				middle.append(sum)
 			if with == &"pickaxe":
 				check(middle[2].y > middle[0].y + 8.0, "%s, way %d: it comes down (%s)" % [with, way, middle])
@@ -53,14 +67,33 @@ func _check_shape() -> void:
 			check(absf(far - ENDS[with]) < 0.5, "%s, way %d: to where its end belongs (%.1f dots)" % [with, way, far])
 			var ground: Array[Vector2] = []
 			for m: Vector2 in middle:
-				ground.append(Vector2(m.x, (m.y + SwingArc.HIGH) / MapCam.MA.sine))
+				ground.append(_on_ground(m, with, way, left))
 			check(ground.all(func(g: Vector2) -> bool: return g.dot(ahead) > 0.0), "%s, way %d: before him (%s)" % [with, way, ground])
 			# from above, y down: clockwise goes from his left to his right
 			check((ahead.angle_to(ground[2]) > ahead.angle_to(ground[0])) == left, "%s, way %d: from the %s hand's side to the other" % [with, way, "left" if left else "right"])
+			var lands: Vector2 = ENDS_AT[with][way]
+			var off: float = 1000.0
+			for n: int in 2:
+				for at: Vector2 in SwingArc.band(with, way, left, n, 0):
+					off = minf(off, at.distance_to(Vector2(lands.x, -lands.y)))
+			check(off < NEAR, "%s, way %d: by where his picture has its end as it lands (%.0f dots off)" % [with, way, off])
 	check(SwingArc.band(&"sword", 0, false, 2, 0).is_empty() and not SwingArc.band(&"sword", 0, false, 2, 1).is_empty(), "the last of it is all in the paler tone")
 	var pale: Array[Color] = SwingArc.TONES + SwingArc.SILVER
 	check(pale.all(func(c: Color) -> bool: return c.a == 1.0 and c.s < 0.15), "whole dots, and no colour of anything else's (TalentLight)")
 	check(SwingArc.SILVER[0].v > SwingArc.TONES[0].v and SwingArc.SILVER[1].v > SwingArc.TONES[1].v, "silver is brighter")
+
+
+## Where a point of the band is over the ground, laid level again: on the way it leans, from what is seen of it.
+static func _on_ground(at: Vector2, with: StringName, way: int, left: bool) -> Vector2:
+	var leans: float = SwingArc.LEAN[with][way]
+	var high: float = SwingArc.HIGH[with][way]
+	var side: Vector2 = Vector2(0.0, -1.0 if left else 1.0).rotated(way * PI / 4.0)
+	var ahead: Vector2 = Vector2.from_angle(way * PI / 4.0)
+	var up: Vector2 = Vector2(0.0, -sin(deg_to_rad(leans)))
+	var seen: Transform2D = Transform2D(Vector2(ahead.x, ahead.y * MapCam.MA.sine), Vector2(side.x, side.y * MapCam.MA.sine) * cos(deg_to_rad(leans)) + up,
+		Vector2(0.0, -high))
+	var on: Vector2 = seen.affine_inverse() * at
+	return ahead * on.x + side * on.y
 
 
 func _hand(with: StringName, tall: bool = true, class_id: String = "") -> Player:
@@ -188,7 +221,7 @@ func _check_skill(turns: int) -> void:
 			a.show_arc(kind, p, Combat.aim_code(MapCam.now.on_map(to)), 26.0, 120.0)
 			v.sync()
 			var sp: Sprite2D = v.bursts[a.bursts[0].id].get_node(^"Sprite") as Sprite2D
-			var right: bool = with == &"sword" or with == &"sickle" and way in [Aim.Sector.NORTH_WEST, Aim.Sector.NORTH_EAST]
+			var right: bool = with == &"sword" and way != Aim.Sector.NORTH_EAST or with == &"sickle" and way in [Aim.Sector.SOUTH_EAST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST]
 			check_eq(sp.flip_v, tall and right, "%d turns, %s, tall %s, looking %d: from his right" % [turns, with, tall, way])
 		_end(p)
 	all.get_parent().remove_child(all)

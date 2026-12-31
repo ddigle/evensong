@@ -349,7 +349,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 		if _snd_alive and not c.alive():
 			Sfx.play(&"death", c.pos)
 		elif lost > 0:
-			Sfx.play(&"hit", c.pos)
+			Sfx.play(&"hit" if c.rare() else Feel.struck_sound(c.hurt_by, c.hurt_how, Feel.poison_tick(_snd_poisoned or c.poisoned(), lost)), c.pos)
 		if lost > 0:
 			var poison: bool = Feel.poison_tick(_snd_poisoned or c.poisoned(), lost)
 			if not c.alive() and not poison:

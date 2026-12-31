@@ -2,8 +2,7 @@ extends SceneTree
 ## Films the edge of ground taken back (Rite3D.show_edge, take_back): the faint line round the broken shrine while ash is left, the light that runs along it
 ## as the last goes, all of it lit, and gone again. For list.txt:
 ##   script|film.gd|--village=oak --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --tag=line
-## --faint=<0..1>: how bright the line is till then (0: none). --ash=<0..1>: how bright along what has ash yet (none given: no brighter). --night. --foe: one
-## comes as the light runs, and it goes. Pictures: OUT/<n>_<what>_<tag>.png.
+## --night. --foe: one comes as the light runs, and it goes. Pictures: OUT/<n>_<what>_<tag>.png.
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -23,10 +22,6 @@ func _go() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--tag="):
 			_tag = "_" + arg.get_slice("=", 1)
-		elif arg.begins_with("--faint="):
-			Rite3D.edge_faint = arg.get_slice("=", 1).to_float()
-		elif arg.begins_with("--ash="):
-			Rite3D.edge_ash = arg.get_slice("=", 1).to_float()
 		elif arg == "--night":
 			_night = true
 		elif arg == "--foe":

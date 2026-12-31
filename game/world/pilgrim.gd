@@ -155,6 +155,7 @@ func spot(data: WorldData, ticks: int) -> Villagers.Spot:
 		s.facing = RigData.facing_toward(way[i], way[i - 1]) if home else RigData.facing_toward(way[i - 1], way[i])
 	else:
 		s.facing = RigData.facing_toward(s.pos, data.altar_center_px())
+		s.does = VillagerWork.PRAY if not home else &""
 	var fade: float = Config.VILLAGER_FADE_TICKS
 	s.shown = clampf(minf((ticks - since) / fade, (long - gone) / speed / fade + 1.0 if home else 1.0), 0.0, 1.0)
 	s.outdoors = s.shown > 0.0
