@@ -48,10 +48,9 @@ const TALES: Dictionary[StringName, Texture2D] = {
 }
 const TALE_FOOT: Vector2 = Vector2(24, 45)
 const TABLE_FOOT: Vector2 = Vector2(32, 45)
-## The bell tower's stand-ins (_build_tower): how many piles of logs lie on each other at each stage, how high one is, and how far apart the shares lie (px).
-const TOWER_LOGS: Array[int] = [0, 0, 1, 3, 5]
-const TOWER_LOG_PX: float = 14.0
+## The shares brought to the bell tower's site lie so far apart, and so far before it (px): its foot of stone fills the plot.
 const TOWER_PILE_PX: float = 12.0
+const TOWER_PILES_AT: float = 5.0
 
 
 ## Something drawn or lit that comes or goes with a plot (`group`: from it on, `until`: before it; &"" = always).
@@ -236,25 +235,28 @@ func show_belfry(p: WorldProgress) -> void:
 		sp.light_mask = Config.LIGHT_LAYER_ACTORS
 		var pile: Node2D = Node2D.new()
 		pile.name = "Belfry_%s" % id
-		pile.position = foot + Vector2((VillagerTalk.IDS.find(id) - 1.5) * TOWER_PILE_PX, -1.0)
+		pile.position = foot + Vector2((VillagerTalk.IDS.find(id) - 1.5) * TOWER_PILE_PX, TOWER_PILES_AT)
 		pile.add_child(sp)
 		_entities.add_child(pile)
 		_tower_piles.append(pile)
 
 
-## Stand-ins till it has pictures of its own: stakes round the site and logs piled higher at each stage, and the mill's body for the tower.
+## Each stage has a model of its own (Solids3D.TOWERS), and the whole one a bell that swings.
 func _build_tower(at: int) -> void:
 	var foot: Vector2 = Belfry.foot(data) - Vector2(0.0, Belfry.SIZE.y * Config.TILE / 2.0)
+	_tower_seen.append(_stage.make(Solids3D.TOWERS[at - 1], foot))
 	if at > Belfry.STAGES:
-		_tower_seen.append(_stage.make(&"mill", foot))
-	else:
-		_tower_seen.append(_stage.make(&"stakes_mill", foot, -40.0))
-		for i: int in TOWER_LOGS[at]:
-			_tower_seen.append(_stage.make(&"logpile", foot, float(i)))
-			_tower_seen[0].hang(_tower_seen[-1].sprite, Vector3(0.0, 0.0, i * TOWER_LOG_PX))
+		_tower_seen.append(_stage.make(Solids3D.BELL, foot))
+		_tower_seen[0].hang(_tower_seen[1].sprite, Solids3D.BELL_AT)
 	for e: SolidStage.Seen in _tower_seen:
 		e.sprite.name = "Belfry_%d" % _tower_seen.find(e)
 		_entities.add_child(e.sprite)
+
+
+## The bell is struck once, if there is one to be seen.
+func ring_bell() -> void:
+	if _tower > Belfry.STAGES and is_visible_in_tree():
+		_stage.strike(_tower_seen[1])
 
 
 func _clear_tower() -> void:
