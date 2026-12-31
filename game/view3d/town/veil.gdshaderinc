@@ -1,7 +1,7 @@
 #ifndef TOWN_VEIL
 #define TOWN_VEIL
 #include "fade.gdshaderinc"
-varying flat float veil_b;    // how far the window about the player is open, 0 .. 1
+varying flat float veil_b;    // how far the window about the player is open, 0 .. 1; 2 more: this is a part of the very building the player is behind
 const float WX[9] = float[9](2.00, -24.50, 11.50, 15.00, 19.50, 23.00, -14.50, 13.50, 18.50);    // chapel, farmhouse, inn, inn_wing, smithy, forge, windmill, house_w, house_e: middle of the foot
 const float WZ[9] = float[9](-6.70, 0.00, -2.90, -1.35, -2.90, -2.70, -11.20, -14.00, -14.60);
 const float WW[9] = float[9](2.50, 1.93, 1.93, 1.54, 1.93, 1.50, 2.10, 1.93, 1.93);    // half its breadth, half its depth
@@ -28,17 +28,23 @@ vec2 house_seen(int i, bool his) {
 vec2 house_veil(mat4 m, vec3 v) {
 	vec3 w = (m * vec4(v, 1.0)).xyz;
 	vec2 k = vec2(0.0);
+	float own_ = 0.0;
 	bool alone_ = false;
 	for (int i = 0; i < 9; i++) { alone_ = alone_ || distance(m[3].xz, vec2(WX[i], WZ[i])) < 0.3; }
 	for (int i = 0; i < 9; i++) {
 		bool his = alone_ ? distance(m[3].xz, vec2(WX[i], WZ[i])) < 0.3 : abs(w.x - WX[i]) < WW[i] + 0.35 && abs(w.z - WZ[i]) < WD[i] + (w.y > WG[i] + 1.6 ? 0.50 : 0.10);
-		k = max(k, house_seen(i, his));
+		vec2 one_ = house_seen(i, his);
+		k = max(k, one_);
+		if (his && one_.y > 0.02) { own_ = 2.0; }
 	}
-	return k;
+	return k + vec2(0.0, own_);
 }
 // 1 = this place lies over the player in the picture and before the player, 0 = beside or behind the player
 float house_near(vec3 p, vec3 eye, float open_) {
-	if (open_ < 0.02 || by_look(p.xz - FEET.xz).y < 0.04) return 0.0;
+	bool own_ = open_ > 1.5;
+	open_ -= own_ ? 2.0 : 0.0;
+	// Turned, the player stands by a corner of the back wall: its posts, a little farther than the player, were left standing alone in the window.
+	if (open_ < 0.02 || by_look(p.xz - FEET.xz).y < (own_ && look_turn.y != 0.0 ? -2.0 : 0.04)) return 0.0;
 	vec3 mid_ = FEET + vec3(0.0, 0.80, 0.0);
 	vec3 way = p - eye;
 	vec3 at_ = eye + way * dot(mid_ - eye, LOOK_FROM) / min(dot(way, LOOK_FROM), -0.001) - mid_;
@@ -46,9 +52,20 @@ float house_near(vec3 p, vec3 eye, float open_) {
 	vec2 q = vec2(dot(at_.xz, look_turn), dot(at_, up_)) / WINDOW_;
 	return clamp((open_ * (1.0 + WINDOW_EDGE) - length(q)) / WINDOW_EDGE, 0.0, 1.0);
 }
+// The stall between the field and the square: from the turned look its awning lies over the field's two near beds. Who is at the field sees them; posts, boards and
+// goods stay, and the awning's shade.
+const vec4 STALL = vec4(9.0, 1.9, 1.8, 1.6);    // middle, and half its breadth and depth
+const float AWNING = 1.32;    // the stall's cloth begins so high
+const vec4 FIELD = vec4(6.5, 1.0, 2.0, 3.5);    // the beds and a tile round them, likewise
+float awning_gone(vec3 w) {
+	if (look_turn.y == 0.0 || w.y < AWNING || any(greaterThan(abs(w.xz - STALL.xy), STALL.zw))) return 0.0;
+	vec2 off = abs(FEET.xz - FIELD.xy) - FIELD.zw;
+	return 1.0 - smoothstep(0.0, 0.6, max(off.x, off.y));
+}
 bool house_open(vec3 v, mat4 inv, vec2 px) {
-	if ((veil_k < 0.02 && veil_b < 0.02) || dot(inv[2].xyz, LOOK_FROM) < 0.995) return false;    // only for the play camera's own look: shadows stay
-	float k = max(veil_k, house_near((inv * vec4(v, 1.0)).xyz, inv[3].xyz, veil_b));
+	if ((veil_k < 0.02 && veil_b < 0.02 && look_turn.y == 0.0) || dot(inv[2].xyz, LOOK_FROM) < 0.995) return false;    // only for the play camera's own look: shadows stay
+	vec3 w = (inv * vec4(v, 1.0)).xyz;
+	float k = max(max(veil_k, awning_gone(w)), house_near(w, inv[3].xyz, veil_b));    // (which is 0 where no window is open)
 	return k > 0.02 && k > fract(52.9829 * fract(dot(floor(px), vec2(0.06711056, 0.00583715)))) * 0.98;
 }
 float house_gone(vec3 p, vec3 eye, float k, float b) { return max(k, house_near(p, eye, b)); }

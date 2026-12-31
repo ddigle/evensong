@@ -14,6 +14,8 @@ extends Node
 ## M11a: the surface's creatures (sync_creatures: a CreatureView per creature of Arena.herd, under the entities like a heretic).
 ## M12a: the arena's boss fight (Arena.boss) through a BossFightView child (combat/boss_fight_view.gd), made in setup, synced with the rest.
 
+## PROVISIONAL (by eye): in how many px of its way a shot comes from the bow of a tall figure onto its line (_aside).
+const SHOT_EASE_PX: float = 40.0
 ## IMPL: bars over a downed player (bleed-out, revive): width, place above the feet.
 const DOWN_BAR_WIDTH: int = 16
 const DOWN_BAR_Y: int = -22
@@ -60,6 +62,8 @@ var kinds_view: HereticKindsView = null
 var ears: SfxEars = SfxEars.new()
 ## What the farmer's scarecrow answers the local player's weapon.
 var straw: Straw = Straw.new()
+## What a wall or a tree answers his blade.
+var blade: BladeWall = BladeWall.new()
 var _bars: Dictionary[int, Node2D] = {}
 ## Playtest together-1: a hurt friend's HP bar by its player's instance id (a child of that player, so it moves with its drawn place).
 var friend_bars: Dictionary[int, Node2D] = {}
@@ -127,6 +131,7 @@ func setup(p_arena: Arena, p_entities: Node2D) -> void:
 	clear()
 	ears = SfxEars.new()
 	straw = Straw.new()
+	blade = BladeWall.new()
 	arena = p_arena
 	entities = p_entities
 	if arena != null and arena.herd != null:
@@ -263,8 +268,17 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		if n == null:
 			n = _shot_node(s)
 			shots[s.id] = n
+			n.set_meta(&"from", _aside(s, players))
 		n.position = s.pos.round()
-		(n.get_node(^"Sprite") as Sprite2D).texture = ShotArt.shot(s)
+		var sp: Sprite2D = n.get_node(^"Sprite") as Sprite2D
+		sp.texture = ShotArt.shot(s)
+		var from: Vector2 = n.get_meta(&"from")
+		if from != Vector2.ZERO:
+			from *= maxf(1.0 - s.pos.distance_to(s.origin) / SHOT_EASE_PX, 0.0)
+			for part: Node2D in n.get_children():
+				part.position = from.round() - Vector2(0, Config.SHOT_DRAW_LIFT_PX)
+			if from == Vector2.ZERO:
+				n.set_meta(&"from", from)
 	for id: int in shots.keys():
 		if not flying.has(id):
 			_free(shots[id])
@@ -288,6 +302,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		kinds_view.sync()
 	ears.hear(arena, entities.is_visible_in_tree())  # 2-3
 	straw.look(arena, Feel.local_player())
+	blade.look(arena, Feel.local_player())
 
 
 ## Before the foes show what they lost: whether the local player's third blow is on the screen (Feel.third_shown).
@@ -336,6 +351,16 @@ func sync_creatures(force: bool = false) -> void:
 			creatures.erase(id)
 
 
+## How far in the picture from where shot `s` is drawn the bow or the staff of a tall figure (● R124) lets it go; only the picture: its line stays the rules'.
+static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
+	for p: Player in players:
+		if is_instance_valid(p) and p.get_instance_id() == s.owner_id and p.character.tall != null:
+			var from: Vector2 = p.character.tall.muzzle()
+			if from != Vector2.INF:
+				return from + Vector2(0, Config.SHOT_DRAW_LIFT_PX) - MapCam.now.in_picture(s.origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
+	return Vector2.ZERO
+
+
 func _shot_node(s: Arena.Shot) -> Node2D:
 	var n: Node2D = Node2D.new()
 	n.name = StringName("Shot_%d" % s.id)
@@ -376,7 +401,7 @@ func _sync_bursts() -> void:
 		var sheet: StringName = SkillVfx.burst_sheet(b.kind, b.radius)
 		if sheet != &"":  # 2-3 R73: its strip (an arc turned to its aim)
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
-				Combat.aim_vector(b.aim).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
+				MapCam.now.in_picture(Combat.aim_vector(b.aim)).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
 			n.set_meta(BLADE, SkillVfx.is_blade(sheet, sprite.frame))
 			if SkillVfx.GROUND.has(sheet):
 				_show_burst_ground(b, n, sprite, sheet)
@@ -403,7 +428,7 @@ func _show_burst_ground(b: Arena.Burst, n: Node2D, sprite: Sprite2D, sheet: Stri
 	var on: Vector2 = n.position + lands
 	if not n.get_meta(BLADE, false):  # the blade goes round the striker
 		n.position = on
-		sprite.position -= lands
+		sprite.position -= MapCam.now.in_picture(lands).round()
 	SkillVfx.show(_burst_ground(b, on).get_node(^"Sprite") as Sprite2D, strip, SkillVfx.once_frame(strip, b.age, Config.SKILL_BURST_TICKS),
 		0.0, 0.0, scale)
 

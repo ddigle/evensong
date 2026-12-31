@@ -8,12 +8,17 @@ extends "res://tests/test_net_session.gd"
 ## The day stands still before that evening until both are where they should be and were greeted (the driver), so nothing here goes by how fast
 ## the machines are. The guest is LAG ms away. How far the two are apart, in the beat and in who begins when, is noted.
 ## And a dawn (tests/fixtures/dawn_driver.gd): a day begins on both, both are told of the same morning, once each, and have the same world after it.
+## And the sparrows in the trees (tests/fixtures/birds_driver.gd): host and guest each strike a tree of their own, and on both machines the sparrows of both trees
+## go over to the same places, with nothing sent of it.
 ## The runner flag --net-keep applies.
 
 ## A clock just before the villagers gather for a dance, a seed, and the day of its world that ends in one (the driver sets the host's).
 const SEED: int = 342
 const Driver: GDScript = preload("res://tests/fixtures/life_driver.gd")
 const DawnDriver: GDScript = preload("res://tests/fixtures/dawn_driver.gd")
+const BirdsDriver: GDScript = preload("res://tests/fixtures/birds_driver.gd")
+## Each to his tree, an axe, one blow (the driver holds it back), and the look after it.
+const BIRDS_BOTS: PackedStringArray = ["wait:60;walkpath:68,51;give:axe;aimat:69,51;use:4;wait:240", "wait:60;walkpath:60,51;give:axe;aimat:59,51;use:4;wait:240"]
 ## The day stands still so long before its end till both are there, and from then on the bots go a few steps and wait (ticks).
 const BEFORE_DAWN: int = 180
 ## They stay till the second word of the morning (Main.MORNING_WORD_TICKS after the first).
@@ -38,6 +43,7 @@ func run() -> Array[String]:
 	check(Feast.on(SEED, day), "seed %d dances on the evening of day %d" % [SEED, day])
 	await _session_life()
 	await _session_dawn()
+	await _session_birds()
 	_check_logs()
 	if failures.is_empty() and not _keep:
 		_remove_dir(_run_dir)
@@ -116,6 +122,32 @@ func _session_dawn() -> void:
 		check_eq(_line_with(lines, "DAWN told dawn="), _line_with(_log_lines(host), "DAWN told dawn="), "dawn/%s: and what came up, as the host is" % inst.name)
 		check_eq(_count_lines(lines, "DAWN told ring"), 1, "dawn/%s: of the ring of mushrooms, once" % inst.name)
 		check_eq(_count_lines(lines, "DAWN told farmer"), 1, "dawn/%s: of the farmer's scarecrow, once" % inst.name)
+
+
+func _session_birds() -> void:
+	var trees: Dictionary = BirdsDriver.get_script_constant_map()["TREES"]
+	var day: int = BirdsDriver.get_script_constant_map()["DAY"]
+	check(trees.keys().all(func(c: Vector2i) -> bool: return TreeBirds.drawn(SEED, day, c)), "birds: day %d of seed %d has drawn both trees" % [day, SEED])
+	var dir: String = _session_dir("birds")
+	var port: int = _port()
+	if not check(port > 0, "birds: free port"):
+		return
+	var host: Instance = _start(dir, "host", ["--host=%d" % port, "--net-start=1", "--net-expect=1", "--class=paladin", "--seed=%d" % SEED,
+		"--time=9000", "--bot=" + BIRDS_BOTS[0]], "birds")
+	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "birds: host listens"):
+		await _reap()
+		return
+	var guest: Instance = _start(dir, "c1", ["--join=127.0.0.1:%d" % port, "--class=archer", "--net-lag=%d" % LAG, "--bot=" + BIRDS_BOTS[1]], "birds")
+	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], WAIT_SEC), "birds: both wrote their results")
+	await _reap()
+	if not _load_results(dir, [host, guest]):
+		return
+	_expect_codes("birds", {host: 0, guest: 0})
+	_check_agreement("birds", host, [guest], 2)
+	for inst: Instance in [host, guest]:
+		for c: Vector2i in trees:
+			check_eq(_count_lines(_log_lines(inst), "BIRDS flew %s to %s" % [c, trees[c]]), 1, "birds/%s: those of tree %s went over, his own blow or the other's" % [inst.name, c])
+		check_eq(_count_lines(_log_lines(inst), "BIRDS flew"), trees.size(), "birds/%s: and no others" % inst.name)
 
 
 ## The day's tick `inst` would have had at the wall clock's 0: the mean of what it printed while the ring turned.

@@ -1,1 +1,6 @@
 script|film.gd|--map=new --seed=9 --time=9000 --class=paladin --test-no-spawns --test-no-creatures --weather=clear
+script|skills.gd|--map=new --seed=9 --time=9000 --class=paladin --test-choice --test-no-spawns --test-no-creatures --weather=clear
+script|skills.gd|--map=new --seed=9 --time=9000 --class=archer --test-choice --test-no-spawns --test-no-creatures --weather=clear
+script|skills.gd|--map=new --seed=9 --time=9000 --class=cleric --test-choice --test-no-spawns --test-no-creatures --weather=clear
+script|skills.gd|--map=new --seed=9 --time=9000 --class=miner --test-choice --test-no-spawns --test-no-creatures --weather=clear
+script|skills.gd|--map=new --seed=9 --time=9000 --class=herbalist --test-choice --test-no-spawns --test-no-creatures --weather=clear

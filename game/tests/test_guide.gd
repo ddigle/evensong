@@ -641,6 +641,7 @@ func _check_herbs(bag: Inventory) -> void:
 	# The potions come before the herbs: with fewer than three he is told of both under the leader's line.
 	var poor: Inventory = Inventory.new()
 	poor.add(&"potion_healing", Main.LEADER_POTIONS - 1)
+	e.herbs_had = false
 	check_eq([Main.leader_step(poor, false, e), e.wants, e.tells], [NamesKo.next_leader(), &"potion_healing", NamesKo.hint_herbs_too()], "two potions, no herbs: the leader, and a word of both")
 	e.tells = ""
 	poor.add(herb, Main.LEADER_HERBS)
@@ -1142,26 +1143,45 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	var calls: StringName = main._village_calls
 	p.character.class_id = "herbalist"
 	main._village_calls = &""
-	bag.seen[Main.weapon_wanted(bag, "herbalist")] = true
-	for i: int in bag.size():
-		if bag.stack_at(i) != null and bag.stack_at(i).id in [&"potion_healing", Config.HERBALIST_MATERIAL_ITEM]:
-			bag.slots[i] = null
+	var weapon: StringName = Main.weapon_wanted(bag, "herbalist")
+	_without(bag, [&"potion_healing", Config.HERBALIST_MATERIAL_ITEM])
+	bag.add(Config.HERBALIST_MATERIAL_ITEM, Main.LEADER_HERBS)
+	line.call()
+	check(not main._herbs_had, "three before he is sent to the leader: sold, he still is to hear of them")
+	bag.seen[weapon] = true
+	_without(bag, [Config.HERBALIST_MATERIAL_ITEM])
 	var leader: String = NamesKo.next_leader(main._way_down())
 	for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.HOST, NetSession.Role.CLIENT]:
 		main._ticks_run = 0
 		var first: Array = line.call(role)
+		var wide: int = main.hud._next_step_width()
 		main._ticks_run = Main.HINT_TURN_TICKS
 		var then: Array = line.call(role)
+		check(wide == main.hud._next_step_width() and wide >= UiText.width(str(first[1])) and wide >= UiText.width(str(then[1])), "role %d: one plate for both (%d px)" % [role, wide])
 		main._ticks_run = 2 * Main.HINT_TURN_TICKS
 		check(str(first[0]) == leader and str(first[1]).begins_with("물약은 셋쯤"), "role %d: the potions first (%s)" % [role, first])
 		check_eq([then, line.call(role)], [[leader, NamesKo.hint_herbs_too()], first], "role %d: then the herbs, and the potions again" % role)
 	bag.add(&"potion_healing", Main.LEADER_POTIONS)
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()], [NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()]], "three potions: the herbs")
+	bag.add(Config.HERBALIST_MATERIAL_ITEM, Main.LEADER_HERBS)
+	check_eq(line.call(), [leader, ""], "all three: the leader")
+	_without(bag, [Config.HERBALIST_MATERIAL_ITEM])  # a mist takes them
+	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[leader, ""], [leader, ""]], "spent: he is not sent for them again")
+	_without(bag, [&"potion_healing"])
+	main._ticks_run = Main.HINT_TURN_TICKS
+	check(str(line.call()[1]).begins_with("물약은 셋쯤") and main.hud.next_hint_other.is_empty(), "nor does the row speak of them, nor keep room")
+	main._herbs_had = false
 	p.character.class_id = was
 	main._village_calls = calls
 	main._ticks_run = ran
 	bag.seen.assign(seen)
 	bag.slots = had
+
+
+static func _without(bag: Inventory, ids: Array[StringName]) -> void:
+	for i: int in bag.size():
+		if bag.stack_at(i) != null and bag.stack_at(i).id in ids:
+			bag.slots[i] = null
 
 
 static func clear_notes(main: Main) -> void:

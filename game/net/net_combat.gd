@@ -189,15 +189,20 @@ class FoeShotTrack:
 	## `tick` on; done once a wall, the light or its range stops it.
 	var sim: BossFight.Bolt = BossFight.Bolt.new()
 	var path: PackedVector2Array = PackedVector2Array()
+	## And whether it goes slowly there (Talents.SPITS). The host's words that it begins to or ceases to, those not flown to yet.
+	var slow: PackedByteArray = PackedByteArray()
+	var turns: Array[NetProtocol.ShotEvent] = []
 	## The host's word of its end: the tick (-1 = not yet), where, and whether it stopped there ("gone": it just is no more).
 	var end_tick: int = -1
 	var end_pos: Vector2 = Vector2.ZERO
 	var stopped: bool = false
 	var why: String = ""  # Bolt.stopped_by
+	var struck_by: int = 0  # "struck": his slot
 
 	func setup(e: NetProtocol.ShotEvent) -> void:
-		sub = e.sub
+		sub = e.sub % NetProtocol.FoeShot.SLOW_BOLT
 		tick = e.tick
+		sim.dragged = e.sub >= NetProtocol.FoeShot.SLOW_BOLT
 		var kind: StringName = HereticSim.CROSSBOW if sub == NetProtocol.FoeShot.BOLT else HereticSim.ROOT
 		for b: BossFight.Bolt in [bolt, sim]:
 			b.id = e.id
@@ -207,7 +212,33 @@ class FoeShotTrack:
 			b.angle = e.angle
 			b.dir = Vector2.from_angle(e.angle)
 			b.speed = HereticSim.kind_num(kind, "bolt_speed")
-			b.left = ceili(HereticSim.kind_num(kind, "bolt_range_px") / maxf(b.speed, 1.0) * Config.NET_TICK_RATE)
+			b.left = _left(0.0)
+
+	## The ticks it has yet to fly, `gone` px from where it was let go.
+	func _left(gone: float) -> int:
+		var kind: StringName = HereticSim.CROSSBOW if sub == NetProtocol.FoeShot.BOLT else HereticSim.ROOT
+		return ceili((HereticSim.kind_num(kind, "bolt_range_px") - gone) / maxf(sim.speed, 1.0) * Config.NET_TICK_RATE)
+
+	## The host's word that it goes on another way from `e.tick` on: what was flown ahead of that is flown again.
+	func turn(e: NetProtocol.ShotEvent) -> void:
+		var at: int = e.tick - tick
+		if at < 0:
+			return
+		turns.append(e)
+		if path.size() > at:
+			path.resize(at)
+			slow.resize(at)
+		if path.size() == at:
+			_take_turn()
+
+	func _take_turn() -> void:
+		var e: NetProtocol.ShotEvent = turns.pop_front()
+		sim.pos = e.pos
+		sim.dragged = e.sub >= NetProtocol.FoeShot.SLOW_BOLT
+		sim.owed = 0.0
+		sim.left = _left(sim.origin.distance_to(e.pos))
+		sim.done = false
+		sim.stopped_by = ""
 
 	## Puts `bolt` where it is at host time `t` in `world` (the mirror arena: its walls and light). False: not in the air then (`bolt.done`: it
 	## stopped, at bolt.pos).
@@ -217,8 +248,11 @@ class FoeShotTrack:
 		var i: int = floori(t) - tick
 		var nobody: Array[Player] = []
 		while path.size() <= i + 1 and not sim.done:
+			if not turns.is_empty() and tick + path.size() >= turns[0].tick:
+				_take_turn()
 			world._step_bolt(sim, nobody)
 			path.append(sim.pos)
+			slow.append(int(sim.dragged))
 		if end_tick >= 0 and t >= end_tick:
 			bolt.pos = end_pos
 			bolt.done = stopped
@@ -229,6 +263,7 @@ class FoeShotTrack:
 			bolt.done = true
 			bolt.stopped_by = sim.stopped_by
 			return false
+		bolt.dragged = slow[i] == 1
 		bolt.pos = path[i].lerp(end_pos if end_tick == tick + i + 1 else path[i + 1], t - floorf(t))
 		return true
 
@@ -589,6 +624,20 @@ var bodies: Dictionary[int, int] = {}
 ## The slots of those who are seen dashing through a blow now (sample; SessionClient shows it and clears them), and [slot, tick] of the ones told.
 var passed: Array[int] = []
 var _near: Array[Vector2i] = []
+## The bolts that a swing has just knocked out of the air here: whose (his slot), and where (as `passed`).
+var swatted: Array[SwattedBolt] = []
+
+
+class SwattedBolt:
+	extends RefCounted
+	var slot: int = 0
+	var at: Vector2 = Vector2.ZERO
+
+	func _init(p_slot: int, p_at: Vector2) -> void:
+		slot = p_slot
+		at = p_at
+
+
 ## Where and when this player's own arrows, bolts and what he brought down on a place could have hurt somebody: the host's tick, the place, how far round
 ## it (px). By it a foe that lost HP is his (HereticSim.hurt_by, view only: the host tells nobody whose a blow was).
 class OwnBlow:
@@ -626,6 +675,9 @@ var _boss_hp: int = -1
 var won: NetProtocol.ShotEvent = null
 ## The same of the fight at the tomb (FightRecord.TOMB).
 var won_tomb: NetProtocol.ShotEvent = null
+## And of a fight that is on, as the host last said them (NetProtocol.FIGHT_ON; the boss the event names -> it), and the physics frame each came in.
+var fights_on: Dictionary[int, NetProtocol.ShotEvent] = {}
+var _fight_heard: Dictionary[int, int] = {}
 var _t_fresh: float = 0.0
 ## IMPL (struck_from): a blow on a player is looked for among those of so many ticks before the word of what it took came (and as many after: the batches do
 ## not come in step), so much farther than it reaches; two from sides farther apart than this (radians) tell nothing.
@@ -689,8 +741,11 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	casts_on.clear()
 	marks.clear()
 	passed.clear()
+	swatted.clear()
 	_near.clear()
 	won = null
+	won_tomb = null
+	fights_on.clear()
 	wards.clear()
 	shrine.clear()
 	shrine_hit_tick = -1000000
@@ -816,6 +871,8 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 		if e.kind == NetProtocol.ShotEvent.Kind.NOTE:
 			if e.sub < NetProtocol.Note.size():
 				told.append(e)
+				if e.sub == NetProtocol.Note.TOMB_WON:
+					fights_on.erase(FightRecord.TOMB)  # one who was not in the room hears no numbers
 			else:
 				told_unknown += 1
 			continue
@@ -868,14 +925,17 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 
 
 ## 2-4a: an event of the heretics' things (NetProtocol "the heretics' events"), counted by name: its track. One already known (a newcomer's
-## snapshot and the same tick's live event) just sets the same track again; an end of something never heard of says nothing.
+## snapshot and the same tick's live event) just sets the same track again, but a bolt's goes on from there (FoeShotTrack.turn: it began to go slowly, or ceased
+## to); an end of something never heard of says nothing.
 func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 	var event: String = e.foe_name()
 	var n: int = fx_seen.get(event, 0)
 	fx_seen[event] = n + 1
 	match e.kind:
 		NetProtocol.ShotEvent.Kind.FOE_BOLT:
-			if not foe_shots.has(e.id):
+			if foe_shots.has(e.id):
+				foe_shots[e.id].turn(e)
+			else:
 				foe_shots[e.id] = FoeShotTrack.new()
 				foe_shots[e.id].setup(e)
 		NetProtocol.ShotEvent.Kind.FOE_BOLT_END:
@@ -883,6 +943,7 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 				foe_shots[e.id].end_tick = e.tick
 				foe_shots[e.id].end_pos = e.pos
 				foe_shots[e.id].why = NetProtocol.FOE_BOLT_STOPS[e.why]
+				foe_shots[e.id].struck_by = e.owner
 				foe_shots[e.id].stopped = foe_shots[e.id].why != "gone"
 				if NetProtocol.FOE_BOLT_STOPS[e.why] == "player":
 					stopped_at_player(e, foe_shots[e.id].bolt.dir)
@@ -1041,17 +1102,34 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			_count_skill_event("near_miss")
 			_near.append(Vector2i(e.owner, e.tick))
 		NetProtocol.ShotEvent.Kind.FIGHT:
-			_count_skill_event("fight")
-			if e.owner == local_slot and e.sub == FightRecord.TOMB:
-				won_tomb = e
+			var on: bool = e.flags & NetProtocol.FIGHT_ON != 0
+			_count_skill_event("fight_on" if on else "fight")
+			if e.owner == local_slot and on:
+				fights_on[e.sub] = e
+				_fight_heard[e.sub] = Engine.get_physics_frames()
 			elif e.owner == local_slot:
-				won = e
+				fights_on.erase(e.sub)
+				if e.sub == FightRecord.TOMB:
+					won_tomb = e
+				else:
+					won = e
 		NetProtocol.ShotEvent.Kind.WARD:
 			_count_skill_event("ward")
 			for slot: int in Config.MAX_PLAYERS:
 				if e.slots & (1 << slot):
 					wards[slot] = PackedInt32Array([e.tick, e.ticks, e.pct])
 					warded_seen[slot] = true
+
+
+## What the local player, whose node has instance id `who`, has done in the fight with `boss` that is on (WorldProgress.BOSS_*, FightRecord.TOMB), as the host last
+## said it; null: no word of it.
+func fight_on(boss: int, who: int) -> FightRecord:
+	return FightRecord.told(fights_on[boss], who) if fights_on.has(boss) else null
+
+
+## The ticks since that word.
+func fight_since(boss: int) -> int:
+	return Engine.get_physics_frames() - _fight_heard[boss] if fights_on.has(boss) else 0
 
 
 func _count_skill_event(name: String) -> void:
@@ -1265,7 +1343,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 			sp.age = age
 			arena.splashes.append(sp)
 	_sample_skills(t_fresh, t_draw, positions)  # M9c
-	_sample_foe_things(t_fresh)  # 2-4a
+	_sample_foe_things(t_fresh, positions)  # 2-4a
 	_sample_prayer()
 	if boss != null:
 		var since: int = boss.state_drawn()
@@ -1282,7 +1360,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 
 
 ## 2-4a: what the heretics threw and left, and the small shrines' hits, as the mirror arena's at `t_fresh`; gone ones forgotten.
-func _sample_foe_things(t_fresh: float) -> void:
+func _sample_foe_things(t_fresh: float, positions: Dictionary[int, Vector2]) -> void:
 	var tick: int = floori(t_fresh)
 	arena.bolts.clear()
 	arena.spits.clear()
@@ -1292,6 +1370,10 @@ func _sample_foe_things(t_fresh: float) -> void:
 			(arena.bolts if tr.sub == NetProtocol.FoeShot.BOLT else arena.spits).append(tr.bolt)
 		elif t_fresh >= tr.tick:
 			foe_shots.erase(id)
+			if tr.bolt.stopped_by == "struck":
+				var from: Vector2 = Combat.body_point(positions[tr.struck_by]) if positions.has(tr.struck_by) else tr.bolt.pos + tr.bolt.dir
+				tr.bolt.knocked = Swat.knocked(id, from, tr.bolt.pos)
+				swatted.append(SwattedBolt.new(tr.struck_by, tr.bolt.pos))
 	arena.bombs.clear()
 	for id: int in bombs.keys():
 		var b: BombTrack = bombs[id]
@@ -1637,6 +1719,7 @@ func _sample_prayer() -> void:
 		arena.snuffer.him = him if snuffs else null
 		arena.snuffer.stood = mini(him.prayer, Snuffer.STANDS_TICKS) if snuffs else 0
 		if snuffs:
+			arena.snuffer.id = him.id
 			him = null
 		if arena.procession == null:
 			arena.procession = Procession.new()

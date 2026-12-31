@@ -51,7 +51,7 @@ extends RefCounted
 ## wall mines instead, M4a's rule). Hits on players, revives (F held, Arena), deaths (the bag:
 ## WorldItems.death_drop, world edits) and respawns (PlayerSim.respawn at the member's spawn slot on the
 ## surface; from the dungeon the member is moved there and its client is sent the surface) all happen
-## here, on host time, with no rewind (README "M4b 판정"). M4-fix: while a member's timers run its frames
+## here, on host time, with no rewind but a guest's blow by hand (FoeTrail; README "M4b 판정"). M4-fix: while a member's timers run its frames
 ## are held to host time (run_client_frames: never ahead of it; more than Config.NET_HOST_STEPS_AFTER_TICKS
 ## behind, the host steps it itself), so a client can neither hold its down time, its invulnerability or its
 ## respawn by not sending (or by sending a frame now and then), nor cut its stagger or its dash cooldown
@@ -200,6 +200,8 @@ extends RefCounted
 ## does rides in its record of the batch, what it lets go or leaves is a shot event at its start and one at an early end
 ## (Arena.foe_snapshot_events for an arriving member, with the original starts). The world file gets the clock and the spread as they are.
 
+## The boss a FIGHT event names -> the one a vow names (_send_fights).
+const VOW_BOSS: Dictionary[int, StringName] = {WorldProgress.BOSS_LEADER: Config.CALL_LEADER, WorldProgress.BOSS_SAINT: Config.CALL_SAINT, FightRecord.TOMB: Config.TOMB_ROOT}
 ## M4b: why a request is refused while its player is down or dead.
 const WHY_DOWN: String = "down"
 ## M8 review: a SELL whose slot holds another item or grade than the one its sender showed there (NetProtocol.shows).
@@ -600,10 +602,12 @@ func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> 
 	var slot: int = roster.admit(peer_id, class_id)
 	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, look)
 	m.gate = InputGate.new()
+	m.player.sees_late = true
 	m.heard_tick = s.tick
 	_equip(m)
 	if sheet != null:
 		sheet.to_sheet().to_inventory(m.player.inventory)  # M13b: what it brought, in place of the start kit
+		m.player.talents.felled = sheet.felled.duplicate()  # which talents are open to him (_craft)
 		m.player.vitals.hp = sheet.hp  # R82 (p2-base-q2): the HP it left with (decode_sheet checked 1..max)
 		m.player.entered()
 		characters_in += 1
@@ -1055,7 +1059,7 @@ func _impact(m: NetMember) -> void:
 		_attack(m, item)
 
 
-## M4b: member `m`'s weapon lands on its map's arena (host state, host time: no rewind). M7c: with the damage of the stack
+## M4b: member `m`'s weapon lands on its map's arena (host state, host time: no rewind but FoeTrail's). M7c: with the damage of the stack
 ## that plays it (Gear.attack_damage: a tier-1 weapon's, while not broken) and its use wear (Gear.wear_weapon, offline
 ## Main._attack's rule); the owner gets its inventory when it wore.
 func _attack(m: NetMember, item: StringName) -> void:
@@ -1067,7 +1071,7 @@ func _attack(m: NetMember, item: StringName) -> void:
 	var stack: ItemStack = Gear.playing_stack(p.inventory, p.action_slot, item)
 	var damage: int = Gear.attack_damage(stack, Combat.attack_for(item).damage) if p.gear_on else -1
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(m.map_id), m.slot, damage,
-		Element.working(stack) if p.gear_on else &"")
+		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE)
 	if p.gear_on and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
@@ -1566,8 +1570,11 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, "rate")
 		return
 	var r: Crafting.Recipe = Crafting.recipe_at(frame.recipe)
-	if r == null or r.tomb or r.day or r.rune > 0:  # the vow on the tomb is each machine's own, the day's for one alone, a talent his character's: none is asked of a host
+	if r == null or r.tomb or r.day:  # the vow on the tomb is each machine's own, the day's for one alone: none is asked of a host
 		_refuse_op(m, frame, Crafting.WHY_BAD_RECIPE)
+		return
+	if r.rune > 0 and not p.talents.open(r.rune):
+		_refuse_op(m, frame, Crafting.WHY_LOCKED)  # his own machine shows no such row
 		return
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, r.station)
 	if at == null:
@@ -2004,6 +2011,21 @@ func _send_worn() -> void:
 			s.send_worn(peer, payload)
 
 
+## The elites that fell this tick, to each client that fought them (Talents.fell counted them on its member): its own character's file keeps the number. The
+## host's own player counts on his character's at once (Main._watch_talents).
+func _send_elites() -> void:
+	var peers: Array[int] = remote_peers()
+	for slot: int in s.slots():
+		var m: NetMember = s.members[slot]
+		if m == s.local or m.player.talents == null or m.player.talents.news.is_empty():
+			continue
+		for kind: StringName in m.player.talents.news:
+			if peers.has(m.peer_id):
+				s.send_your_elite(m.peer_id, NetProtocol.encode_your_elite(kind))
+				s.log_event("talent", "slot=%d elite=%s" % [slot, kind])
+		m.player.talents.news.clear()
+
+
 # --- movement --------------------------------------------------------------------------------
 
 ## A client's input frames.
@@ -2105,10 +2127,12 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_send_enemies(batch_tick)
 	_send_creatures(batch_tick)  # M11c
 	_send_shot_events()
+	_send_fights()
 	_send_prayer()  # M10b
 	_send_world()  # M11c: the collection; M12c: and the world's progress
 	_send_inventories()
 	_send_worn()  # format-29
+	_send_elites()
 	if batch_tick:
 		_send_skills()  # M9c
 	s.bots.host_after_tick(now)
@@ -2268,6 +2292,7 @@ func _equip(m: NetMember) -> void:
 	Main.give_start_weapon(m.player, true)  # playtest start-1: in hand, as offline (the owner gets the selection with its inventory)
 	Main.give_start_torches(m.player)  # R82 (dungeon1-9), as offline
 	m.player.gear_on = true  # M7c: armour, its defence and its wear on knife hits, tier-1 damage and wear (the host's rules)
+	m.player.talents = Talents.new()  # what is cut into his gear works here too, and the elites he fights are counted (_send_elites)
 	m.player.skills_on = true  # M9c: the skill kit, its clock on host time (_tick_skills)
 	m.player.skills_clock_external = true
 	m.player.mark_provider = _has_mark.bind(m)
@@ -2322,6 +2347,8 @@ func _setup_combat() -> void:
 		a.logging = true
 		a.told.connect(tell.bind(map))
 		a.third.on = true
+		a.trails = true
+		a.swat.ticks = Swat.TICKS
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
 		if a.hauler != null:
 			Hauler.ways(w.data.world_seed, w.data.size)  # while the session opens, as Main.ensure_combat
@@ -2573,6 +2600,40 @@ func _send_shot_events() -> void:
 		a.shot_events.clear()
 
 
+## Each client in a fight a vow may be on (a called boss's, the opened tomb's) hears what he has done in it so far, he alone: as it begins, with every blow
+## he takes or slips past, and as the time one of its vows leaves is over (no time but the host's breaks one). Whether he holds a vow only his own machine knows.
+func _send_fights() -> void:
+	for map: int in arenas:
+		var on: Dictionary[int, FightRecord] = _fights_on(arenas[map])
+		if on.is_empty():
+			continue
+		for peer: int in peers_on(map):
+			var m: NetMember = s.members[roster.slot_of(peer)]
+			var id: int = m.player.get_instance_id()
+			for boss: int in on:
+				var r: FightRecord = on[boss]
+				if boss == FightRecord.TOMB and not r.has_here(id):
+					continue
+				var over: int = Vow.times_over(VOW_BOSS[boss], r.ticks, m.class_id)
+				var now: Vector3i = Vector3i(r.of(id, FightRecord.Did.BLOWS), r.of(id, FightRecord.Did.NEAR), over)
+				var was: Array = m.fights_told.get(boss, [])
+				if not was.is_empty() and was[0] == r and was[1] == now:
+					continue
+				m.fights_told[boss] = [r, now]
+				s.send_shots(peer, NetProtocol.encode_shots(map, [r.event(id, m.slot, boss, true)] as Array[NetProtocol.ShotEvent]))
+				shot_messages_sent += 1
+
+
+## The fights that go on in `a` and a vow may be on, by boss as a FIGHT event names it.
+static func _fights_on(a: Arena) -> Dictionary[int, FightRecord]:
+	var on: Dictionary[int, FightRecord] = {}
+	if a.boss != null and a.boss.called and a.boss.record != null and a.boss.sim.awake():
+		on[WorldProgress.BOSS_SAINT if a.boss.saint() else WorldProgress.BOSS_LEADER] = a.boss.record
+	if a.tomb != null and a.tomb.record != null and a.tomb.is_open(a):
+		on[FightRecord.TOMB] = a.tomb.record
+	return on
+
+
 ## Something fighting on a map with players (the traffic's "fight" bucket).
 func fighting() -> bool:
 	for map: int in arenas:
@@ -2722,6 +2783,7 @@ func _mark_the_day(progress: WorldProgress) -> void:
 	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
 	if a != null and a.hauler != null:
 		a.hauler.give(progress)
+		a.first_visit.give(progress)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if a == null or a.mark == null or w == null or w.data == null:
 		return

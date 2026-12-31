@@ -46,6 +46,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"death": [-19.5, 4, 1, "impactSoft_heavy_000,impactSoft_heavy_001,impactSoft_heavy_002,impactSoft_heavy_003,impactSoft_heavy_004", "쓰러짐"],
 	&"revive": [-21.0, 2, 2, "cure7", "다시 일어남"],
 	&"shot_wall": [-28.0, 3, 0, "wm_wood_hit_03,wm_wood_hit_04", "화살이 벽에 박힘"],
+	&"blade_stone": [-29.0, 1, 0, "wm_metal_hit_04,wm_hammer_02", "아무도 못 맞힌 칼끝이 벽에 닿음", -2.0],
 	&"light_wall": [-32.0, 2, 0, "glass_001,glass_002,glass_003", "인도자: 빛이 벽에 부서짐", 5.0],
 	&"light_stops": [-34.0, 1, 0, "glass_001,glass_002,glass_003", "제단의 빛이 석궁의 화살이나 돌진을 막음", 2.0],
 	# class skills
@@ -154,6 +155,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"stroke": [-27.0, 1, 1, "cure8", "함께 사는 생물을 쓰다듬음", 5.0],
 	&"star_falls": [-25.0, 1, 2, "cure8", "별똥별이 지나감", 3.0],
 	&"star_lands": [-19.0, 1, 2, "explosionCrunch_002", "별똥별이 떨어짐", -3.0],
+	&"belfry": [-20.0, 2, 1, "sfx1_bell_01", "마을의 종: 해가 짐", -14.0],
+	&"belfry_below": [-27.0, 2, 1, "sfx1_bell_01", "마을의 종: 던전에서 들림", -14.0],
 	&"pilgrim": [-26.0, 1, 1, "sign_hand_bell", "순례자의 손종: 제단에 닿음, 떠남"],
 	# the altar and the prayer
 	&"prayer_start": [-21.0, 1, 2, "bell_ding3", "기도 시작", -5.0],
@@ -201,7 +204,7 @@ const GROUPS: Dictionary[StringName, String] = {
 ## Bells and chimes keep their note (no pitch wobble).
 const TUNED: Array[StringName] = [
 	&"lamp_lit", &"prayer_start", &"prayer_turn", &"prayer_end", &"nightfall", &"dawn", &"oath", &"craft_relic", &"blessing", &"saint_warn_cross", &"note",
-	&"runner_call", &"pilgrim", &"vow_kept", &"vow_broken", &"hammer_hit",
+	&"runner_call", &"pilgrim", &"belfry", &"belfry_below", &"vow_kept", &"vow_broken", &"hammer_hit",
 ]
 ## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles, a zone
 ## that heals twice a second (heard every other time).

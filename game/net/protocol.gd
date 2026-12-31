@@ -124,11 +124,14 @@ extends RefCounted
 ##               the others see of what it wears, Gear.look_of: any value) + state (21, 37 or 44 B), in welcome and joined
 ## Worn          host -> clients (v29, reliable, new RPC `_rpc_worn`): u8 slot, u16 that player's worn look, to everyone when it changes
 ##               (WORN_SIZE 3 B). The bits' meaning is gear's to give: any value is taken, and nothing changes it yet
+## Your elite    host -> one client (v29, reliable, new RPC `_rpc_your_elite`): u8 kind (Talents.KINDS), an elite of it fell that this player fought: his own
+##               character counts it (Talents.count)
 ## Hello         u16 version, u8 class index (M13b: still 3 B, so an older or newer host still reads the version and refuses it)
 ## Sheet         client -> host (M13b, v15, reliable, sent just before its hello, only by a client that brings a saved character): its
 ##               character as its file has it: u16 version, u8 class index, u8 selected hotbar slot, u8 slot count (Config.INVENTORY_SLOTS),
 ##               per slot the inventory message's slot form (below), the armour slot in that form (v29: the six worn slots and the flags,
-##               as the inventory message has them), u8 seen bytes (seen_bytes()) + the seen
+##               as the inventory message has them), a u8 for each of Talents.KINDS: how many elites of it he has felled (at most 255 told), u8 seen
+##               bytes (seen_bytes()) + the seen
 ##               bits (bit i of byte i / 8 = ItemDB index i: Inventory.seen), u8 name length (0..Config.SAVE_NAME_MAX) + the name (a-z
 ##               0-9 _ -, the file's; the host's log only). At most Config.NET_SHEET_MAX_BYTES. The host reads it at the hello, after the
 ##               version (decode_sheet: every value in range, the item ids and counts the file reader allows, the class the hello's), and
@@ -264,7 +267,7 @@ extends RefCounted
 ##               of a turn), the firebomb u16 x, u16 y the ground spot it throws at (1/16 px). A knife's bytes are v17's
 ## Shot events, 2-4a (v18), the heretics' things that fly or lie (the host's arena writes them; each once at its start, once at an early end: a
 ##               client computes the middle and an end by age itself). Their ids count apart from the heretics' and the players' shots':
-##               16 = a crossbow's bolt or a root's spit let go (u32 id, u32 tick, f32 x, f32 y, u16 angle, u8 FoeShot: 20 B; it flies its
+##               16 = a crossbow's bolt or a root's spit let go (u32 id, u32 tick, f32 x, f32 y, u16 angle, u8 FoeShot: 20 B; again when it begins or ceases to go slowly; it flies its
 ##               kind's bolt_speed up to bolt_range_px), 17 = it stopped (u32 id, u32 tick, f32 x, f32 y, u8 why: FOE_BOLT_STOPS: 18 B), 18 = a
 ##               firebomb's bottle thrown (u32 id, u32 tick, f32 x, f32 y, f32 x, f32 y (where it lands at most): 25 B; it flies like a thrown
 ##               potion, Arena.flask_points), 19 = it broke (u32 id, u32 tick, f32 x, f32 y, u8 why: FOE_BOMB_STOPS: 18 B), 20 = burning
@@ -432,12 +435,12 @@ extends RefCounted
 ## u8 n + n x (f32 x, f32 y) the spots it comes down on, in order, and for star_rain n x (u8 CastFoe, u32 id) whom each is for: CAST_SIZE 22 B + 8 n
 ## (+ 5 n); its times and sizes are its row's), also to a newcomer while it is there; 25 = CAST_MARK, archer `owner` with star_rain in slot 3 hit a foe
 ## (u8 owner slot, u8 CastFoe, u32 its id, u32 tick: 11 B): his own machine shows whom a star would fall on. BOLT_STOPS and FOE_BOLT_STOPS gain "bulwark"
-## (a bulwark or a risen rock). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE; another bit refuses it).
+## (a bulwark or a risen rock), and FOE_BOLT_STOPS "struck" (a swing: its byte says whose). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE; another bit refuses it).
 ## The blows (docs/design/combat.md "세션에 붙이는 차례", 조각 3). A BURST's kind byte keeps its kind in the low six bits: bit 7 (BURST_BLOW) is a basic
 ## attack's third blow, bit 6 (BURST_WALLED) what a skill threw against a wall, neither a skill cast there (both at once refuse it). Two more shot
 ## events: 26 = NEAR_MISS, player `owner` dashed through a blow (u8 slot, u32 tick: 6 B); 27 = FIGHT, a leader fell, what one of those there did in
-## the fight (u8 the boss as WorldProgress counts them, 255 = the root in the tomb (FightRecord.TOMB), u8 slot, u8 1 = it had been called back, u8 the most players there, u32 its ticks, then u32 a
-## number of FightRecord.Did: 9 B + 4 each).
+## the fight (u8 the boss as WorldProgress counts them, 255 = the root in the tomb (FightRecord.TOMB), u8 slot, u8 1 = it had been called back, 2 = it is still on, u8 the most players there, u32 its
+## ticks, then u32 a number of FightRecord.Did: 9 B + 4 each). One still on goes to him alone (SessionHost._send_fights).
 ## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
 ## owner's inventory message, done or refused (SessionHost._swap).
 ## The names of deeds: the sign and, for each player, the roster end in one byte more (deed_byte), and a client signs again as its own changes.
@@ -587,11 +590,13 @@ const CAST_SPOT_SIZE: int = 8
 const CAST_FOE_SIZE: int = 5
 const CAST_SPOTS_MAX: int = 16
 const CAST_MARK_SIZE: int = 11
-## v29: a burst that is no skill's cast (the bits over its kind), a near miss, one player's numbers of a won fight.
+## v29: a burst that is no skill's cast (the bits over its kind), a near miss, one player's numbers of a won fight or of one that is on.
 const BURST_KIND_MASK: int = 0x3F
 const BURST_WALLED: int = 0x40
 const BURST_BLOW: int = 0x80
 const NEAR_MISS_SIZE: int = 6
+const FIGHT_CALLED: int = 1
+const FIGHT_ON: int = 2
 const FIGHT_ROW_AT: int = 9
 const FIGHT_SIZE: int = FIGHT_ROW_AT + 4 * FightRecord.DID_COUNT
 ## v29: what an id in a CAST or a CAST_MARK is the id of (a boss has none: 0).
@@ -754,11 +759,14 @@ const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
 ## what a FOE_BOLT (`sub`: FoeShot) and a GROUND (`sub`: Ground; BREATH: a pool that comes up for Config.BREATH_RISE_TICKS first) is, why a bolt or a spit ended ("gone": its root left with the fight) and a
 ## bottle ("light": it broke in the altar light, no fire), and the longest ground a decoder takes (IMPL: above every Config ticks of one).
-enum FoeShot { BOLT, SPIT }
+## A bolt that begins to go slowly, or ceases to (Talents.SPITS), is a FOE_BOLT again: its id, that tick, where it was before it, how it goes on.
+enum FoeShot { BOLT, SPIT, SLOW_BOLT, SLOW_SPIT }
 enum Ground { FIRE, POOL, BREATH }
 const FOE_EVENT_NAMES: PackedStringArray = ["foe_bolt", "foe_bolt_end", "foe_bomb", "foe_bomb_end", "ground", "ground_end", "ash_shrine"]
 const FOE_EVENT_SIZES: PackedInt32Array = [20, 18, 25, 18, 21, 9, 10]
-const FOE_BOLT_STOPS: PackedStringArray = ["wall", "player", "light", "spent", "gone", "bulwark"]
+## "struck" (a swing knocked it out of the air: Swat) has the slot of whose swing it was in the high four bits of its byte.
+const FOE_BOLT_STOPS: PackedStringArray = ["wall", "player", "light", "spent", "gone", "bulwark", "struck"]
+const STRUCK_SLOT_SHIFT: int = 4
 const FOE_BOMB_STOPS: PackedStringArray = ["burst", "light"]
 const GROUND_TICKS_MAX: int = 1200
 ## Why a shot stopped (Arena.Shot.stopped_by), by wire index. M11c: "creature".
@@ -1108,6 +1116,8 @@ class SheetMsg:
 	## v29: what is worn on the five other parts (CharacterSave.Sheet.worn) and whether the hat is hidden.
 	var worn: Array[ItemStack] = [null, null, null, null, null]
 	var hide_hat: bool = false
+	## v29: the elites it has felled, by kind (Talents.felled).
+	var felled: Dictionary[StringName, int] = {}
 	var seen: Array[StringName] = []
 	var name: String = ""
 	## R82 (p2-base-q2): the HP it was saved with.
@@ -1129,6 +1139,7 @@ class SheetMsg:
 		for i: int in c.worn.size():
 			c.worn[i] = worn[i].copy() if worn[i] != null else null  # v29
 		c.hide_hat = hide_hat
+		c.talents.felled = felled.duplicate()
 		c.seen = seen.duplicate()
 		c.hp = hp
 		return c
@@ -1400,7 +1411,7 @@ class ShotEvent:
 	## (CastFoe, id). CAST_MARK: `sub` (CastFoe) and `id` of the foe `owner` hit. NOTE: `sub` which (Note, or one unknown), `id` its map, `cell`, `count`.
 	var spots: PackedVector2Array = PackedVector2Array()
 	var foes: Array[Vector2i] = []
-	## v29: BURST: `flags` (BURST_*). FIGHT: `sub` the boss, `flags` 1 = called back, `count` the most players there, `ticks`, his numbers by Did.
+	## v29: BURST: `flags` (BURST_*). FIGHT: `sub` the boss, `flags` (FIGHT_*), `count` the most players there, `ticks`, his numbers by Did.
 	var row: PackedInt32Array = PackedInt32Array()
 
 	## 2-4a: "foe_bolt" ... "ash_shrine" (FOE_EVENT_NAMES) for a heretics' event, "" for the others.
@@ -2419,6 +2430,9 @@ static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> Pack
 	for i: int in Config.INVENTORY_SLOTS:
 		write_slot(out, c.stacks[i] if i < c.stacks.size() else null)
 	write_worn(out, c.armor, c.worn, c.hide_hat)  # v29: six parts and the flags where the armour slot was
+	for kind: StringName in Talents.KINDS:
+		var n: int = c.talents.felled.get(kind, 0)
+		out.append(clampi(n, 0, 255))  # v29: what the host opens its talents by
 	write_seen(out, c.seen)
 	var name: PackedByteArray = name_bytes(c.name)  # R83 (v24): UTF-8, a Hangul syllable three bytes
 	out.append(name.size())
@@ -2429,8 +2443,8 @@ static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> Pack
 
 ## The sheet in `bytes` (SheetMsg), or ok = false with `why`: its size, its version (`version` is set whenever two bytes came, so the host
 ## can tell), the class index, the selection, the slot count, every slot as the file reader checks it (a known item, a count its stack
-## allows, a grade it can have, durability up to full; an empty slot with nothing else set), the armour slot (armour only), the seen bits,
-## the name (a save's name: SaveStore.name_refusal) and no byte left over.
+## allows, a grade it can have, durability up to full; an empty slot with nothing else set), the armour slot (armour only), the elites felled,
+## the seen bits, the name (a save's name: SaveStore.name_refusal) and no byte left over.
 static func decode_sheet(bytes: PackedByteArray) -> SheetMsg:
 	var m: SheetMsg = SheetMsg.new()
 	if bytes.size() > Config.NET_SHEET_MAX_BYTES:
@@ -2478,6 +2492,13 @@ static func decode_sheet(bytes: PackedByteArray) -> SheetMsg:
 	m.worn = pieces.slice(1)
 	m.hide_hat = worn_got[1]
 	at += worn_n
+	if bytes.size() < at + Talents.KINDS.size():
+		m.why = "the elites felled are cut short"
+		return m
+	for kind: StringName in Talents.KINDS:
+		if bytes[at] > 0:
+			m.felled[kind] = bytes[at]
+		at += 1
 	var seen_got: Array = read_seen(bytes, at)
 	var seen_n: int = seen_got[1]
 	if seen_n < 0:
@@ -2696,6 +2717,16 @@ static func read_worn(bytes: PackedByteArray, at: int) -> Array:
 	if bytes[at] & ~WORN_HIDE_HAT:
 		return [pieces, false, -1, "worn flags %d: only %d is this game's" % [bytes[at], WORN_HIDE_HAT]]
 	return [pieces, bytes[at] == WORN_HIDE_HAT, at + 1 - from, ""]
+
+
+## v29: the elite message: an elite of `kind` fell that its receiver fought.
+static func encode_your_elite(kind: StringName) -> PackedByteArray:
+	return PackedByteArray([Talents.KINDS.find(kind)])
+
+
+## v29: the kind the elite message in `bytes` names, &"" for one of another size or a kind this build has no talents for.
+static func decode_your_elite(bytes: PackedByteArray) -> StringName:
+	return Talents.KINDS[bytes[0]] if bytes.size() == 1 and bytes[0] < Talents.KINDS.size() else &""
 
 
 ## v29: the worn message: player `slot`'s worn look.
@@ -3336,7 +3367,7 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 			out.encode_u8(at, ShotEvent.Kind.FIGHT)
 			out.encode_u8(at + 1, clampi(e.sub, 0, 255))
 			out.encode_u8(at + 2, clampi(e.owner, 0, 255))
-			out.encode_u8(at + 3, e.flags & 1)
+			out.encode_u8(at + 3, e.flags & (FIGHT_CALLED | FIGHT_ON))
 			out.encode_u8(at + 4, clampi(e.count, 0, 255))
 			out.encode_u32(at + 5, maxi(e.ticks, 0))
 			for k: int in FightRecord.DID_COUNT:
@@ -3545,7 +3576,7 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			e.ticks = bytes.decode_u32(at + 5)
 			for k: int in FightRecord.DID_COUNT:
 				e.row.append(bytes.decode_s32(at + FIGHT_ROW_AT + 4 * k))
-			if e.sub >= WorldProgress.BOSSES and e.sub != FightRecord.TOMB or e.owner >= Config.MAX_PLAYERS or e.flags > 1 or e.count < 1 or e.count > Config.MAX_PLAYERS \
+			if e.sub >= WorldProgress.BOSSES and e.sub != FightRecord.TOMB or e.owner >= Config.MAX_PLAYERS or e.flags > (FIGHT_CALLED | FIGHT_ON) or e.count < 1 or e.count > Config.MAX_PLAYERS \
 					or Array(e.row).any(func(n: int) -> bool: return n < 0):
 				return s
 			at += FIGHT_SIZE
@@ -3798,11 +3829,12 @@ static func _foe_event(kind: int, id: int, tick: int, pos: Vector2 = Vector2.ZER
 	return e
 
 
-## A crossbow's bolt or a root's spit (`sub`: FoeShot) as let go, whenever it is asked for (a late joiner gets the original start).
+## A crossbow's bolt or a root's spit (`sub`: FoeShot.BOLT, SPIT) as let go, or as it went on when a talent last slowed it or let it be, whenever it is asked for
+## (a late joiner gets the original start).
 static func foe_bolt_of(b: BossFight.Bolt, sub: int) -> ShotEvent:
-	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT, b.id, b.born, b.origin)
+	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT, b.id, b.turned if b.turned >= 0 else b.born, b.turned_at if b.turned >= 0 else b.origin)
 	e.angle = b.dir.angle()
-	e.sub = sub
+	e.sub = sub + FoeShot.SLOW_BOLT if b.dragged else sub
 	return e
 
 
@@ -3811,6 +3843,8 @@ static func foe_bolt_end_of(b: BossFight.Bolt, tick: int) -> ShotEvent:
 	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT_END, b.id, tick, b.pos)
 	var why: int = FOE_BOLT_STOPS.find(b.stopped_by)
 	e.why = why if why >= 0 else FOE_BOLT_STOPS.find("gone")
+	if b.stopped_by == "struck":
+		e.owner = b.knocked_by
 	return e
 
 
@@ -3876,7 +3910,10 @@ static func _put_foe_event(out: PackedByteArray, e: ShotEvent) -> void:
 		ShotEvent.Kind.FOE_BOLT:
 			out.encode_u16(at + 17, angle_code(e.angle))
 			out.encode_u8(at + 19, clampi(e.sub, 0, 255))
-		ShotEvent.Kind.FOE_BOLT_END, ShotEvent.Kind.FOE_BOMB_END:
+		ShotEvent.Kind.FOE_BOLT_END:
+			var whose: int = clampi(e.owner, 0, Config.MAX_PLAYERS - 1) if e.why == FOE_BOLT_STOPS.find("struck") else 0
+			out.encode_u8(at + 17, clampi(e.why, 0, 15) | whose << STRUCK_SLOT_SHIFT)
+		ShotEvent.Kind.FOE_BOMB_END:
 			out.encode_u8(at + 17, clampi(e.why, 0, 255))
 		ShotEvent.Kind.FOE_BOMB:
 			out.encode_float(at + 17, e.target.x)
@@ -3909,8 +3946,12 @@ static func _get_foe_event(bytes: PackedByteArray, at: int, e: ShotEvent, map: i
 			e.sub = bytes.decode_u8(at + 19)
 			return e.sub < FoeShot.size()
 		ShotEvent.Kind.FOE_BOLT_END:
-			e.why = bytes.decode_u8(at + 17)
-			return e.why < FOE_BOLT_STOPS.size()
+			e.why = bytes.decode_u8(at + 17) & ((1 << STRUCK_SLOT_SHIFT) - 1)
+			var whose: int = bytes.decode_u8(at + 17) >> STRUCK_SLOT_SHIFT
+			if e.why != FOE_BOLT_STOPS.find("struck"):
+				return e.why < FOE_BOLT_STOPS.size() and whose == 0
+			e.owner = whose
+			return whose < Config.MAX_PLAYERS
 		ShotEvent.Kind.FOE_BOMB_END:
 			e.why = bytes.decode_u8(at + 17)
 			return e.why < FOE_BOMB_STOPS.size()

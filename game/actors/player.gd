@@ -239,6 +239,8 @@ var action_slot: int = 0
 var action_grade: int = ItemDB.Grade.NONE
 var action_target: Vector2 = Vector2.ZERO
 var effect_marks: EffectMarks
+## Before the hand of the local player alone (Main._watch_talents).
+var talent_light: TalentLight
 ## M9a (Main turns it on offline for its player and the allies; a session's players keep it off until M9c): the skill kit.
 ## `skills`: the cooldowns, the class meter, the HUD's refusal mark (actors/skill_state.gd).
 var skills_on: bool = false
@@ -246,6 +248,8 @@ var skills_on: bool = false
 var third_on: bool = false
 ## So does a swing that knocks a bolt away (Swat).
 var swat_on: bool = false
+## On a session's host, a guest: the foes are behind on the screen he swings at (FoeTrail).
+var sees_late: bool = false
 var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).
@@ -290,6 +294,8 @@ var sim_position: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
 ## One of eight: the way he is shown looking (looks).
 var shown: WayShown = WayShown.new()
+## Whether his arrow goes with the mouse until it leaves.
+var drawing: DrawAim = DrawAim.new()
 var last_input: Vector2i = Vector2i.ZERO
 ## Walk animation (input held), idle otherwise.
 var walking: bool = false
@@ -334,6 +340,8 @@ var _hold_to: int = -1
 var _hold_gone: int = -1
 ## How a thief's action under way is drawn (ThiefArt.PLAYS; &"": as it is). View only.
 var _plays: StringName = &""
+## How much higher the marks over its head are for a tall figure (TallFigure.over).
+var _over: int = 0
 ## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
 var _land_age: int = 1000000
 ## sim_position when the latest tick started: the drawing moves from here to sim_position.
@@ -347,6 +355,8 @@ func _init() -> void:
 	add_child(character)
 	effect_marks = EffectMarks.new()
 	add_child(effect_marks)
+	talent_light = TalentLight.new()
+	add_child(talent_light)
 	altar_mark = AltarMark.new()
 	add_child(altar_mark)
 	prayer_mark = PrayerMark.new()
@@ -441,6 +451,17 @@ func _aim_shoots(skill: bool = false) -> bool:
 	return a != null and a.kind != Combat.Kind.MELEE
 
 
+## The aim code a blow or a shot begun now goes along: make_frame's, for what shows it (AimMark3D). With nothing in hand to strike by: a skill's.
+func aims() -> int:
+	var held: ItemStack = inventory.selected_stack()
+	return _aim_at(aim_point, held == null or Combat.attack_of(self, held.id) == null)
+
+
+## M4-fix: the drawn shot flies through the mouse.
+func _aim_at(at: Vector2, skill: bool) -> int:
+	return Combat.aim_code(at + (_aim_past if _aim_shoots(skill or action_skill == Skills.PIERCING_ARROW) else Vector2.ZERO) - Combat.aim_origin(sim_position))
+
+
 ## 2-1a: the player has moved the mouse at least once (no test aim): the camera may lean toward it (PlayerCamera).
 func mouse_used() -> bool:
 	return test_aim == null and _mouse_moved_msec > -1000000
@@ -489,6 +510,25 @@ func landed_within(ticks: int) -> bool:
 func _landing_tick() -> int:
 	var item: StringName = heard_item()
 	return _lands_at(item) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
+
+
+## Whether he drinks or eats, as far as this machine knows: of a friend only what is in his hand, so one who may cast is not said to (Takes3D).
+func _sips() -> bool:
+	return action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) and not (held_from_state and Takes3D.may_cast(class_id()))
+
+
+## The tick on which a figure with a timing of its own (TallActs) is to be seen to strike; -1: he strikes nothing. A friend's skill is not told: where what is in his
+## hand does not play this action, it is one of his class's that does, and they differ by a frame at most.
+func _seen_to_land() -> int:
+	if _sips():
+		return -1
+	var in_hand: ItemDB.ItemDef = ItemDB.get_def(heard_item())
+	if held_from_state and (in_hand == null or in_hand.action != action_anim):
+		for slot: int in SkillState.SLOT_COUNT:
+			var id: StringName = Skills.kit_skill(class_id(), slot)
+			if not id.is_empty() and Skills.anim(id) == action_anim:
+				return Skills.impact_tick(id)
+	return _landing_tick()
 
 
 ## impact_tick_of for the action under way, played with `item`: of a flurry's blows the last that has landed by now.
@@ -778,7 +818,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif not interact:
 		_f_from_before = false
 	f.interact = interact and not (_f_from_before and vitals.life == Vitals.Life.DOWN)
-	f.aim = Combat.aim_code(mouse + (_aim_past if _aim_shoots(skill) else Vector2.ZERO) - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
+	f.aim = _aim_at(mouse, skill)
 	# M9c: a SKILL's and a THROW's point on the wire, in whole px (the host's near-cursor pick, a point skill's point, a throw's
 	# landing): the skill kit below works from it too, so offline and the host resolve a press alike.
 	f.cursor = Vector2(NetProtocol.wire_point(mouse))
@@ -958,6 +998,17 @@ func looks() -> Vector2i:
 	return PlayerSim.facing_vector(facing) if MapCam.now.turns == 0 else Aim.SECTOR_OFFSETS[shown.sector]
 
 
+## The arrow on his string goes with the mouse up to the tick it leaves; a controller's while the stick is pushed, and nothing goes with either in a window.
+func _draw_on(frame: NetProtocol.InputFrame, begun: bool) -> void:
+	if begun:
+		drawing.from = action_aim
+	var left: int = _lands_at(action_item) - action_tick
+	if begun or left < 0 or ui_locked or Pad.on and not Pad.aiming():
+		return
+	action_aim = drawing.at(action_aim, frame.aim, left)
+	facing = Aim.facing(Combat.aim_vector(action_aim), facing)
+
+
 ## After a tick of `frame`: his blow's way, his dash's, the mouse's while he aims (on his own machine: a host hears of it with a blow), else the way he
 ## walks.
 func look_on(frame: NetProtocol.InputFrame) -> void:
@@ -991,6 +1042,7 @@ func look_told(at: Interpolation.Snap) -> void:
 func _show_way() -> void:
 	shown.keep(facing)
 	var seen: int = facing if MapCam.now.turns == 0 else shown.picture(facing)
+	character.side = -1 if MapCam.now.turns == 0 else MapCam.now.side(shown.sector)
 	if character.direction != seen:  # perf [16] (_sync_view)
 		character.direction = seen as RigData.Dir
 
@@ -1039,6 +1091,8 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_target = 0
 		action_capture = 0
 		skills.end_hold(false)
+	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item, action_skill):
+		_draw_on(frame, events & PlayerSim.STARTED != 0)
 	Thief.step(self)
 	if events & PlayerSim.DASHED:
 		Thief.dashed(self)
@@ -1464,8 +1518,10 @@ static func _buffer_fires(left: int, ready: bool) -> bool:
 	return left > 0 and (ready or left == 1)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	update_draw(Engine.get_physics_interpolation_fraction())
+	if character.tall != null:  # its steps go by the way it is drawn
+		character.tall.went(Cards3D.between(self), delta, Vector2(looks()), vitals.dashing())
 
 
 ## R84: this (another) player's name over its head, shown when `near` (HeadName). Over the one at this machine: a word to him, in its own `ink`, whole.
@@ -1646,18 +1702,21 @@ func _sync_view() -> void:
 			RigData.frame_count(RigData.Anim.DEATH) - 1))
 	elif vitals.hurt_ticks > 0:
 		character.show_action(RigData.Anim.HURT, mini((Config.HURT_TICKS - vitals.hurt_ticks) / Config.HURT_FRAME_TICKS,
-			RigData.frame_count(RigData.Anim.HURT) - 1))
+			RigData.frame_count(RigData.Anim.HURT) - 1), null, Config.HURT_TICKS - vitals.hurt_ticks)
 	elif action_anim >= 0:
 		if action_tick < _hold_from:  # another one
 			_let_go()
-		var f: int = _shown_tick() / Config.ACTION_FRAME_TICKS
+		var shows: int = _shown_tick()
+		var f: int = shows / Config.ACTION_FRAME_TICKS
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
-		if _plays.is_empty():
-			character.show_action(action_anim, f)
+		if _plays.is_empty() or character.tall != null:
+			character.drinks = character.tall != null and _sips()
+			character.show_action(action_anim, f, null, shows, _seen_to_land() if character.tall != null else -1)
 		else:
 			ThiefArt.show(character, _plays, f)
 	elif channel_tick > 0:
 		character.hands_lit = true
+		character.drinks = false
 		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
 	else:
 		character.end_action()
@@ -1667,6 +1726,11 @@ func _sync_view() -> void:
 		_hold = maxi(_hold - 1, 0)
 	altar_mark.visible = carrying_altar  # M5b
 	altar_mark.raise(not kinds.is_empty())  # 2-3: else it sits on the head
+	var over: int = character.tall.over() if character.tall != null else 0
+	altar_mark.position.y -= over
+	if over != _over:
+		_over = over
+		effect_marks.put_bottom(EffectMarks.FABLE_BOTTOM - over)
 	if head_name != null:
 		head_name.rest_on(not kinds.is_empty(), carrying_altar, prayer_mark.kind != PrayerMark.Kind.NONE)
 

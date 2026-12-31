@@ -620,8 +620,6 @@ const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해·치유·막기로 제 몫 절반을 채웁니다"
 const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
-const VOW_BLOWS: String = "%d번까지만 맞기"
-const VOW_LATER: String = "결과는 이긴 뒤에"
 const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
 ## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
 const VOW_SHARE_NEAR: String = "여럿이면 더 어렵고 제 몫 절반도 채웁니다"  # as short as VOW_SHARE_SHORT, whose rows it takes
@@ -731,8 +729,9 @@ static func afresh_offer(fewest: int) -> String:
 	return (AFRESH_OFFER if fewest == 0 else AFRESH_OFFER_AGAIN).format({"boss": _afresh_boss(), "n": fewest})
 
 
-## The line under the boss's bar while a vow holds: its name and how it stands in fight `r` of the player with node instance id `who`.
-static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) -> String:
+## The line under the boss's bar while a vow holds: its name and how it stands in fight `r` of the player with node instance id `who`; `since`: the ticks that have
+## gone by since `r` (a guest's, NetCombat.fight_since).
+static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String, since: int = 0) -> String:
 	var parts: PackedStringArray = [VOWS.get(id, "")]
 	var blows: int = Vow.number(id, "blows", class_id)
 	if blows > 0:
@@ -746,7 +745,7 @@ static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) 
 		parts.append("철 장비만")
 	var ticks: int = Vow.number(id, "ticks", class_id)
 	if ticks > 0:
-		parts.append("%d초" % ceili(maxi(ticks - r.ticks, 0) / float(Config.NET_TICK_RATE)))
+		parts.append("%d초" % ceili(maxi(ticks - r.ticks - since, 0) / float(Config.NET_TICK_RATE)))
 	if Vow.boss_of(id) == Config.TOMB_ROOT:
 		parts.append(VOW_ROOM)
 	return " · ".join(parts)
@@ -772,13 +771,6 @@ static func day_count(of: Vow) -> String:
 ## The day's vow `id` was kept; `down`: there was no room in the bag for what it gives.
 static func day_kept(id: StringName, down: bool) -> String:
 	return (DAY_KEPT_FULL if down else DAY_KEPT).format({"gives": item(Vow.gives(id))})
-
-
-## The same for a guest, who hears the numbers only with the win: what it asks. The tomb's without its name: its line stands between the screen's corners.
-static func vow_held(id: StringName, class_id: String) -> String:
-	if Vow.boss_of(id) == Config.TOMB_ROOT:
-		return " · ".join([VOW_BLOWS % Vow.number(id, "blows", class_id), VOW_ROOM, VOW_LATER])
-	return "%s · %s · %s" % [VOWS.get(id, ""), vow_asks(id, class_id), VOW_LATER]
 
 
 ## What Vow.holding found: the piece (without its element: the row is short) and how many more there are, or what works on and how long.
@@ -1278,7 +1270,7 @@ const PLOT_WAITS_FOR: Dictionary[StringName, String] = {
 ## A house rose where things lay (Main._note_moved).
 const DROPS_MOVED: String = "집터에 떨어져 있던 물건은 집 옆으로 옮겨 두었습니다"
 const PLOTS: Dictionary[StringName, String] = {&"inn": "여관", &"smithy": "대장간", &"mill": "풍차", &"house_w": "집", &"house_e": "집",
-	&"lamps1": "등불", &"lamps2": "등불"}
+	&"lamps1": "등불", &"lamps2": "등불", Belfry.PLOT: TOWER}
 ## The rare zone entered the first time (● game-concept §4: its rare creatures are the archer's).
 const RARE_ZONE: String = "희귀 생물 구역 · {archer}만 사냥하거나 산 채로 잡습니다"
 ## Eight ways from east, clockwise on the screen (y grows south): the map's, which rules and messages count by, and the picture's, which is said (side).
@@ -1773,7 +1765,6 @@ const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} �
 const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"
 const TALENT_ROW_W: int = 55
-const TALENT_ALONE: String = " (혼자 할 때만)"
 const TALENT_GOES: String = "{name} 대신 새깁니다."
 const TALENT_COUNT: String = "정예 {kind} {n}/{need} · 다 잡으면 재능이 열립니다"
 const TALENT_OPEN: String = "{kind}의 재능 둘이 열렸습니다 · 모루에서 은 {part}에 새기세요"
@@ -1789,9 +1780,9 @@ static func talent_does(rune: int, whole: bool = false) -> String:
 		"drag": roundi(Config.TALENT_DRAG_PX / Config.TILE), "marks": Config.TALENT_MARKS_TILES, "cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (float(Config.TALENT_SLIP_TICKS) / Config.NET_TICK_RATE)})
 
 
-## What is cut into `s`, for its card ("": nothing, or nothing this build knows). `alone`: it does nothing where he is.
-static func talent_of(s: ItemStack, alone: bool = false) -> String:
-	return TALENT_ROW % talent(s.rune) + (TALENT_ALONE if alone else "") if Talents.fits(s.id, s.rune) else ""
+## What is cut into `s`, for its card ("": nothing, or nothing this build knows).
+static func talent_of(s: ItemStack) -> String:
+	return TALENT_ROW % talent(s.rune) if Talents.fits(s.id, s.rune) else ""
 
 
 static func talent_goes(rune: int) -> String:
@@ -2397,8 +2388,11 @@ const SUIT_PLAIN: String = "소박한 다짐에 입을 철 한 벌"
 const SUIT_COAT: String = "{coat}: {does}"
 const SUIT_DONE: String = "창고의 한 벌로 갈아입었습니다"
 const SUIT_DONE_LEFT: String = SUIT_DONE + " · 벗은 것은 이 창고에"  # where he took something off for it
+## One with a talent is told by that: it is what tells it from the other one there.
 static func suit_coat(coat: ItemStack) -> String:
 	var name: String = item(Element.plain(coat.id))
+	if Talents.working(coat) != Talents.NONE:
+		return name + " · " + talent(coat.rune)
 	if Gear.steady_piece(coat):
 		return SUIT_COAT.format({"coat": name, "does": COMPARE_STEADY})
 	if Gear.dash_cost(coat) < Config.DASH_STAMINA:
@@ -2763,6 +2757,30 @@ const LANES: Dictionary[StringName, String] = {&"stone": "돌", &"mushroom": "�
 const STILL_BUYS: String = "{lane} · 오늘 {left}닢어치 더 삽니다"
 const SOLD_TODAY: String = "{lane} · 오늘은 더 사지 않습니다 · 내일 다시 삽니다"
 const SOLD_PART: String = "오늘은 여기까지 삽니다 · 남은 것은 내일 다시 삽니다"
+## The bell tower the village builds together (Belfry): the miller's word as they begin and on the day it stands, what each asks for his share, the thanks,
+## F beside him, the note after a share and after the last of a stage, and the row when the bag holds one. PROVISIONAL words and name (life.md, 38).
+const TOWER: String = "종루"
+const TOWER_BEGINS: String = "저녁이 온 줄 모르고 늦게 오시는 분이 많더군요. 다 같이 종을 하나 달려고 합니다. 함께 지어 주시겠어요?"
+const TOWER_STANDS: String = "오늘 저녁에 처음 울립니다. 던전 안에서도 들릴 거예요."
+const TOWER_ASKS: Dictionary[StringName, String] = {
+	&"farmer": "종을 받칠 기둥으로 쓸 거예요. {item} {n}개를 부탁드려요. 되는 날 주시면 돼요.",
+	&"innkeeper": "종값을 모으고 있어요. {item} {n}닢만 보태 주실래요?",
+	&"smith": "종을 걸 고리는 제가 만들겠습니다. {item} {n}개를 구해 주십시오.",
+	&"miller": "종루에 오를 층계를 짜려고요. {item} {n}개가 필요합니다. 서두르지 않으셔도 됩니다.",
+}
+const TOWER_THANKS: String = "고맙습니다. 종루에 잘 쓰겠습니다."
+const TOWER_HAND: String = "건네기 · {item} {n} · 종루"
+const TOWER_WANTS: String = "말 걸기 · 종루 · {item} {have}/{n}"
+const TOWER_GAVE: String = "종루에 {item} {n}개를 보탰습니다 · 남은 몫 {left}"
+const TOWER_GAVE_MONEY: String = "종루에 {item} {n}닢을 보탰습니다 · 남은 몫 {left}"
+const TOWER_FULL: String = "종루에 들 몫이 모두 찼습니다 · 새벽에 한 단계 올라갑니다"
+const TOWER_LEFT: PackedStringArray = ["", "하나", "둘", "셋"]
+const HINT_TOWER: String = "종루에 보탤 것이 가방에 다 모였습니다 · {who}"
+## What the dawn brought of it, by the stage that begins then (Belfry.stage).
+const TOWER_DAWN: PackedStringArray = ["", "마을에 종루를 지을 터를 잡았습니다 · {way}", "종루의 터를 닦았습니다", "종루의 뼈대가 섰습니다", "종루에 지붕을 올렸습니다",
+	"종루를 다 지었습니다 · 해 질 녘마다 종이 울립니다"]
+## In a dungeon as the evening begins, once it stands: instead of DUSK.
+const TOWER_BELL: String = "마을의 종이 울립니다 · 곧 밤입니다"
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
@@ -3053,6 +3071,29 @@ static func crop_grows(ripe: int, wet: int) -> String:
 ## A remark's words with their numbers and names.
 static func villager_line(text: String) -> String:
 	return text.format(facts())
+
+
+static func tower_ask(id: StringName, r: VillagerTalk.Request) -> String:
+	return TOWER_ASKS[id].format({"item": item(r.item), "n": r.count})
+
+
+static func tower_share(r: VillagerTalk.Request, have: int) -> String:
+	return (TOWER_HAND if have >= r.count else TOWER_WANTS).format({"item": item(r.item), "have": have, "n": r.count})
+
+
+## The note once share `r` was given and `left` more are open.
+static func tower_gave(r: VillagerTalk.Request, left: int) -> String:
+	if left == 0:
+		return TOWER_FULL
+	return (TOWER_GAVE_MONEY if r.item == ItemDB.MONEY else TOWER_GAVE).format({"item": item(r.item), "n": r.count, "left": TOWER_LEFT[left]})
+
+
+static func tower_dawn(stage: int, way: Vector2) -> String:
+	return TOWER_DAWN[stage].format({"way": _compass(way)})
+
+
+static func tower_hint(who: StringName) -> String:
+	return HINT_TOWER.format({"who": villager(who)})
 
 
 ## The thing a request names ("아무 돌", "아무 결정": any stone, any crystal does).

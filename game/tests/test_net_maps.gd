@@ -99,6 +99,9 @@ class CaptureSession:
 	func send_worn(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "worn", payload])  # format-29: a player's worn look
 
+	func send_your_elite(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "elite", payload])
+
 	func send_go(peer: int) -> void:
 		wire.append([peer, "go", PackedByteArray()])
 

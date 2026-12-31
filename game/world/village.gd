@@ -72,6 +72,9 @@ class Layout:
 	## The open cells where a standing figure is a quarter or more behind a piece drawn in front of it (under the oak, behind the chapel and
 	## the houses; up to 3 cells outside the village too).
 	var covered: Dictionary[Vector2i, bool] = {}
+	## The river village's: the open cells where a small animal is hidden by two fifths or more behind a house, a stall or a crown, as either camera has it
+	## (hidden.json, which tools/village/hidden.gd makes of the scene). For what is only seen (VillageBeasts); the rules ask `covered`.
+	var hidden: Dictionary[Vector2i, bool] = {}
 	## The cells that go back to VILLAGE_FLOOR when what stood on them leaves (the floor and the altar's spot).
 	var under: Dictionary[Vector2i, bool] = {}
 	## The cells of `solid` (false) and `water` (true).
@@ -149,6 +152,10 @@ static func layout(kind: int) -> Layout:
 	l.trees = _vecs(d.get("trees", []))
 	for c: Vector2i in _vecs(d.get("covered", [])):
 		l.covered[c] = true
+	if kind == Kind.RIVER:
+		var by_look: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(l.art + "hidden.json"))
+		for c: Vector2i in _vecs(by_look["cells"]):
+			l.hidden[c] = true
 	for c: Vector2i in l.floor_cells:
 		l.under[c] = true
 	for y: int in Config.ALTAR_FOOTPRINT.y:
@@ -164,6 +171,14 @@ static func layout(kind: int) -> Layout:
 		l.plots.append(p)
 		for c: Vector2i in p.cells:
 			l.plot_at[c] = p
+	if Belfry.AT.has(kind):
+		var site: Plot = Plot.new()
+		site.id = Belfry.PLOT
+		site.tier = Config.ALTAR_TIER_MAX
+		site.cells = Belfry.cells(kind)
+		l.plots.append(site)
+		for c: Vector2i in site.cells:
+			l.plot_at[c] = site
 	l.villagers = d["villagers"]
 	for e: Variant in l.villagers:
 		var who: Dictionary = e
@@ -338,6 +353,12 @@ static func covered(data: WorldData, c: Vector2i) -> bool:
 	return kind != Kind.NONE and layout(kind).covered.has(c - origin_for(data.size, kind))
 
 
+## Whether what stands on cell `c` is hidden in the picture (Layout.hidden).
+static func hidden(data: WorldData, c: Vector2i) -> bool:
+	var kind: int = kind_of(data)
+	return kind != Kind.NONE and layout(kind).hidden.has(c - origin_for(data.size, kind))
+
+
 ## The altar's footprint on its village spot (every village's altar has the same place on the map).
 static func altar_rect_for(size: Vector2i, kind: int) -> Rect2i:
 	return Rect2i(origin_for(size, kind) + layout(kind).altar, Config.ALTAR_FOOTPRINT)
@@ -495,6 +516,21 @@ static func raised(data: WorldData, id: StringName) -> bool:
 	return true
 
 
+## Whether plot `p` of `data`'s village is to stand at altar tier `tier`: the bell tower's once the villagers have begun it (Belfry).
+static func _is_due(data: WorldData, p: Plot, tier: int) -> bool:
+	return p.tier <= tier and (p.id != Belfry.PLOT or Belfry.stage(WorldProgress.of(data)) > 0)
+
+
+## The map cells of plot `id` of `data`'s village (none: it has no such plot).
+static func tiles_of(data: WorldData, id: StringName) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var p: Plot = layout_of(data).plot(id)
+	if p != null:
+		for c: Vector2i in p.cells:
+			out.append(origin_of(data) + c)
+	return out
+
+
 ## Whether a plot due at altar tier `tier` does not stand yet.
 static func waiting(data: WorldData, tier: int) -> bool:
 	return not waiting_plots(data, tier).is_empty()
@@ -504,7 +540,7 @@ static func waiting(data: WorldData, tier: int) -> bool:
 static func waiting_plots(data: WorldData, tier: int) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for p: Plot in layout_of(data).plots:
-		if p.tier <= tier and not raised(data, p.id):
+		if _is_due(data, p, tier) and not raised(data, p.id):
 			out.append(p.id)
 	return out
 
@@ -523,7 +559,7 @@ static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [],
 	var spots: Array[Vector2] = WorldItems.reserved_feet(data)
 	var going_up: Dictionary[Vector2i, bool] = {}  # with the plots raised before it in this list
 	for p: Plot in l.plots:
-		if p.tier > tier or raised(data, p.id):
+		if not _is_due(data, p, tier) or raised(data, p.id):
 			continue
 		var cells: Array[Vector2i] = []
 		for c: Vector2i in p.cells:

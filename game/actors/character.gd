@@ -18,6 +18,9 @@ extends Node2D
 ## lands on the same feet as the 32 walk frame (● R26). The other signature layers stay on their
 ## per-frame anchors; the one the action holds in hand is hidden (● R27, RigData.hides_signature).
 ##
+## In the turned look (● R124, MapCam.dotted) a class that has a figure of its own there (TallSheet) is shown by that in the Rig's place (be_tall); the Rig
+## stays what it is, unseen.
+##
 ## HandLight (Sprite2D, after Rig; not a rig layer): the light in the cleric's hands during the magic action
 ## (RigData.MAGIC_LIGHT, same cell as the body's, unshaded). hands_lit = false keeps it off (a drink uses the same action).
 
@@ -44,6 +47,11 @@ var anim: int = RigData.Anim.IDLE
 var action: int = -1
 ## In the place of the body's own sheet while an action is shown (null: its own; ThiefArt).
 var own_sheet: Texture2D = null
+## The tick it is in, and the one its blow lands on (-1: not told), for a figure with a timing of its own (TallActs).
+var tick: int = -1
+var land: int = -1
+## And whether it drinks: that plays the action of a cast (Config.DRINK_ANIM).
+var drinks: bool = false
 var signature: RigData.Signature
 ## 2-2: BodyColors preset indices (set_colors).
 var hair_color: int = 0
@@ -54,6 +62,10 @@ var body: Sprite2D
 var slots: Dictionary[StringName, Sprite2D] = {}
 var hand_light: Sprite2D
 var hands_lit: bool = true
+## Which of the eight ways the picture shows it looking (Aim.Sector; -1: no more is known than `direction`), for a figure drawn in all of them.
+var side: int = -1
+## The figure in the Rig's place (null: the Rig).
+var tall: TallFigure = null
 
 var _time: float = 0.0
 
@@ -118,6 +130,8 @@ func set_class_id(value: String) -> void:
 	class_id = value
 	signature = sig
 	body.material = BodyColors.material(hair_color, outfit_color, Thief.look(class_id))
+	if tall != null:
+		tall.wear()
 	_refresh()
 
 
@@ -151,13 +165,15 @@ func set_frame(value: int) -> void:
 
 
 ## Shows frame `p_frame` (clamped to the action's frames) of body action `p_anim` (a RigData action;
-## M4a: or a pose, hurt / death), out of `p_sheet` if one is given.
-func show_action(p_anim: int, p_frame: int, p_sheet: Texture2D = null) -> void:
+## M4a: or a pose, hurt / death), out of `p_sheet` if one is given; `p_tick`, `p_land`: see tick, land.
+func show_action(p_anim: int, p_frame: int, p_sheet: Texture2D = null, p_tick: int = -1, p_land: int = -1) -> void:
 	if not RigData.is_action(p_anim) and not RigData.is_pose(p_anim):
 		push_error("Character: %d is not a body action" % p_anim)
 		return
 	action = p_anim
 	own_sheet = p_sheet
+	tick = p_tick if p_tick >= 0 else p_frame * Config.ACTION_FRAME_TICKS
+	land = p_land
 	anim = p_anim
 	_time = 0.0
 	frame = clampi(p_frame, 0, RigData.frame_count(p_anim) - 1)
@@ -172,6 +188,26 @@ func end_action() -> void:
 	anim = RigData.Anim.WALK if walking else RigData.Anim.IDLE
 	_time = 0.0
 	frame = 0
+
+
+## Shows the class's own figure (`on`: it has one, TallSheet.of), or the small body again.
+func be_tall(on: bool) -> void:
+	if on == (tall != null):
+		return
+	if on:
+		tall = TallFigure.new(self)
+		add_child(tall)
+	else:
+		remove_child(tall)
+		tall.queue_free()
+		tall = null
+	rig.visible = not on
+	_refresh()
+
+
+## What is drawn as its body.
+func seen_body() -> Sprite2D:
+	return tall.parts[TallSheet.BODY] if tall != null else body
 
 
 func sheet_row() -> int:
@@ -202,7 +238,7 @@ func _refresh() -> void:
 		body.texture = sheet
 	body.region_rect = Rect2(RigData.body_rect(row, frame, anim))
 	body.position = Vector2(-RigData.FRAME_ORIGIN - RigData.body_offset(anim))
-	hand_light.visible = hands_lit and anim == RigData.Anim.MAGIC and class_id == "cleric"
+	hand_light.visible = hands_lit and anim == RigData.Anim.MAGIC and class_id == "cleric" and tall == null
 	if hand_light.visible:
 		hand_light.texture = RigData.MAGIC_LIGHT
 		hand_light.region_rect = body.region_rect
