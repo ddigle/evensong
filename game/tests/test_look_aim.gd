@@ -3,6 +3,7 @@ extends "res://tests/base_test.gd"
 ## and in a dungeon. The mouse on a figure hits it, on bare ground the shot goes that way, on rock and on a wall it takes that stone; the keys walk up,
 ## down and aside in the picture; and what a session's host reckons to be in sight is all that the picture shows.
 
+const C := preload("res://tests/test_combat.gd")
 const WINDOWS: Array[Vector2] = [Vector2(1280, 720), Vector2(1920, 1080), Vector2(2560, 1440), Vector2(2880, 1920), Vector2(3440, 1440)]
 
 
@@ -20,6 +21,7 @@ func run() -> Array[String]:
 	if check(View3D.live == view and MapCam.now == MapCam.MA and Combat.lifted(1.0).is_equal_approx(Vector2(-1, -1).normalized()), "setup: turned, up is the map's north-west"):
 		await _check_all(main, view, "above")
 		_check_walls(main, view)
+		_check_by_wall()
 		await _check_keys(main, view)
 		_check_sight()
 		main.travel(Config.MAP_DUNGEON)
@@ -118,20 +120,26 @@ func _check_ground(main: Main, view: View3D, where: String) -> void:
 	var start: Vector2 = Combat.body_point(feet)
 	var said: PackedStringArray = []
 	var worst: float = 0.0
-	for far: float in [32.0, 48.0, 64.0, 112.0, 160.0]:
+	var tries: int = 0
+	main.player.inventory.slots[0] = ItemStack.new(&"bow", 1, 0)
+	main.player.inventory.selected = 0
+	for far: float in [24.0, 32.0, 48.0, 64.0, 112.0, 160.0]:
 		var off: float = 0.0
 		for i: int in 72:
 			var at: Vector2 = feet + Vector2.from_angle(TAU * i / 72.0) * far
 			var mouse: Vector2 = _on(view, at)
 			var meant: Vector2 = view.meant_at(mouse)
-			if meant.distance_to(at) > 1.0:
-				continue  # rock or a wall before it
-			var way: Vector2 = Combat.aim_vector(Combat.aim_code(meant - Combat.aim_origin(feet)))
 			var from: Vector2 = _on(view, start, lift)
+			if meant.distance_to(at) > 1.0 or view.past == Vector2.ZERO or mouse.distance_to(from) < 12.0 * view.get_viewport().get_visible_rect().size.y / MapCam.now.view_of(Vector2.ONE).y:
+				continue  # rock or a wall before it; or on himself, where a px is many degrees
+			tries += 1
+			main.player._aim_past = view.past
+			var way: Vector2 = Combat.aim_vector(main.player.make_frame(Vector2i.ZERO, meant, true, false, false).aim)
 			off = maxf(off, absf(rad_to_deg((_on(view, start + way * 40.0, lift) - from).angle_to(mouse - from))))
 		said.append("%.0f px: %.1f" % [far, off])
 		worst = maxf(worst, off)
-	check(worst < 2.0, "%s: a shot at bare ground goes where the mouse is (degrees off at most, %s)" % [where, ", ".join(said)])
+	main.player._aim_past = Vector2.ZERO
+	check(tries > 120 and worst < 2.0, "%s: a shot at bare ground goes where the mouse is (%d tries, degrees off at most, %s)" % [where, tries, ", ".join(said)])
 
 
 ## Rock two tiles to his west, so its east side is in the picture.
@@ -219,6 +227,43 @@ func _check_walls(main: Main, view: View3D) -> void:
 func _picks(view: View3D, stone: Vector3, tile: Vector2i, what: String) -> void:
 	var got: Vector2 = view.ground_under(view.cam.unproject_position(stone + view.position))
 	check_eq(Aim.feet_cell(got), tile, "%s: that stone (%s)" % [what, got])
+
+
+## test_combat's _check_shot_by_wall with the ground turned: flush on a wall, whichever side it is on, a shot at any height of a foe along it hits him, as far
+## as the two see each other.
+func _check_by_wall() -> void:
+	var none: Array[Player] = []
+	var missed: PackedStringArray = []
+	var tries: int = 0
+	for side: int in 4:  # north, east, south, west of him
+		var d: WorldData = C.open_world(Vector2i(40, 40))
+		for i: int in range(6, 34):
+			var c: Vector2i = [Vector2i(i, 18), Vector2i(21, i), Vector2i(i, 20), Vector2i(19, i)][side]
+			C.wall(d, c)
+		var spot: Vector2 = Vector2(20.5 * Config.TILE, 20.0 * Config.TILE - (0.0 if side != 0 else -Config.FEET_HEIGHT))
+		while side % 2 == 1 and Movement.can_stand(d, spot + Vector2(1.0 if side == 1 else -1.0, 0.0)):
+			spot.x += 1.0 if side == 1 else -1.0
+		var a: Arena = Arena.new()
+		a.setup(d, 1)
+		a.spawning = false
+		var p: Player = Player.new()
+		p.setup(d, "archer", spot)
+		check(Movement.can_stand(d, spot), "setup: he stands flush on wall %d" % side)
+		for dist: float in [-120.0, -60.0, 60.0, 90.0, 120.0]:
+			for lift: float in [2.0, 6.0, 10.0, 14.0, 20.0, 26.0]:
+				a.heretics.clear()
+				var h: HereticSim = a.spawn_heretic(spot + (Vector2(dist, 0) if side % 2 == 0 else Vector2(0, dist)))
+				a.player_attack(p, &"bow", p.make_frame(Vector2i.ZERO, h.pos + Combat.lifted(lift), true, false, false).aim)
+				for t: int in 120:
+					if a.shots.is_empty():
+						break
+					a.step(none)
+				a.shots.clear()
+				tries += 1
+				if h.hp == Config.HERETIC_HP:
+					missed.append("wall %d, %.0f px, %.0f up" % [side, dist, lift])
+		p.free()
+	check(missed.is_empty(), "%d shots at a heretic along a wall: every one hits (missed %s)" % [tries, ", ".join(missed.slice(0, 8))])
 
 
 ## The four keys walk up, down and aside in the picture, on the map's diagonals.

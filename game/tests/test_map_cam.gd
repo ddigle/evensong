@@ -17,10 +17,12 @@ func run() -> Array[String]:
 	await await_frames(3)
 	if check(View3D.live == view and MapCam.now == MapCam.LAND, "the village has the land's camera"):
 		await _check_heads(main, view, "in the open")
+		_check_bare_ground(main, view, "in the open")
 		main.travel(Config.MAP_DUNGEON)
 		await await_frames(3)
 		check(MapCam.now == MapCam.CAVE and view.cave != null and main.current_world().data.size == Config.WIDE_DUNGEON_SIZE, "its dungeon the cave's")
 		await _check_heads(main, view, "below")
+		_check_bare_ground(main, view, "below")
 		_check_rock(main, view)
 		main.travel(Config.MAP_SURFACE)
 		await await_frames(3)
@@ -90,6 +92,47 @@ func _check_heads(main: Main, view: View3D, where: String) -> void:
 
 static func _hits(from: Vector2, mouse: Vector2, feet: Vector2) -> bool:
 	return Combat.points_at(from, Combat.aim_vector(Combat.aim_code(mouse - Combat.aim_origin(from))), 200.0, feet, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX)
+
+
+## An arrow at bare ground is seen to go through the mouse, near as far. (A swing takes the ground itself, as every tile and every point does.)
+func _check_bare_ground(main: Main, view: View3D, where: String) -> void:
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	view._off = Vector2.INF
+	view._follow(1.0)
+	var p: Player = main.player
+	var feet: Vector2 = p.sim_position
+	var bag: Array[ItemStack] = p.inventory.slots.duplicate()
+	var hand: int = p.inventory.selected
+	p.inventory.slots[0] = ItemStack.new(&"bow", 1, 0)
+	p.inventory.slots[1] = ItemStack.new(&"sword", 1, 0)
+	var lift: float = Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise
+	var from: Vector2 = view.cam.unproject_position(view.ground.at(Combat.body_point(feet), lift) + view.position)
+	var said: PackedStringArray = []
+	var worst: float = 0.0
+	var tries: int = 0
+	for far: float in [24.0, 32.0, 48.0, 80.0, 160.0]:
+		var off: float = 0.0
+		for i: int in 72:
+			var at: Vector2 = feet + Vector2.from_angle(TAU * i / 72.0) * far
+			var mouse: Vector2 = view.cam.unproject_position(view.ground.at(at) + view.position)
+			var meant: Vector2 = view.meant_at(mouse)
+			if meant.distance_to(at) > 1.0 or view.past == Vector2.ZERO or mouse.distance_to(from) < 12.0 * view.get_viewport().get_visible_rect().size.y / MapCam.now.view_of(Vector2.ONE).y:
+				continue  # rock, a bank or somebody before it; or on himself, where a px is many degrees
+			p._aim_past = view.past
+			p.inventory.selected = 0
+			var way: Vector2 = Combat.aim_vector(p.make_frame(Vector2i.ZERO, meant, true, false, false).aim)
+			var seen: Vector2 = view.cam.unproject_position(view.ground.at(Combat.body_point(feet) + way * 40.0, lift) + view.position) - from
+			off = maxf(off, absf(rad_to_deg(seen.angle_to(mouse - from))))
+			tries += 1
+			p.inventory.selected = 1
+			check(p.make_frame(Vector2i.ZERO, meant, true, false, false).aim == Combat.aim_code(at - Combat.aim_origin(feet)) or meant != at, "%s: a sword at the ground itself" % where)
+		said.append("%.0f px: %.1f" % [far, off])
+		worst = maxf(worst, off)
+	p._aim_past = Vector2.ZERO
+	p.inventory.slots = bag
+	p.inventory.selected = hand
+	check(tries > 200 and worst < 2.0, "%s: an arrow at bare ground goes through the mouse (%d tries, degrees off at most, %s)" % [where, tries, ", ".join(said)])
+	main.process_mode = Node.PROCESS_MODE_INHERIT
 
 
 ## The px of every face and every top the camera sees is what the mouse over it takes.
