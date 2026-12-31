@@ -110,15 +110,22 @@ func _check_windows() -> void:
 	MapCam.window = was
 
 
+## Till the game has had `ticks` and what they changed is drawn: a drawn frame may have no tick in it, and beside a quick machine's other tests three in a row had none.
+func _a_while(ticks: int) -> void:
+	for i: int in ticks + 1:  # the signal comes before the tick
+		await tree.physics_frame
+	await await_frames(1)
+
+
 func _check_game(turned: bool) -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--test-no-spawns", "--look=ma" if turned else "--look=old"]))
 	add_node(main)
-	await await_frames(2)
+	await _a_while(2)
 	main.camera.lead_on = false
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
-	await await_frames(3)
+	await _a_while(3)
 	_check_told(main, view, turned)
 	if turned:
 		_check_wood(main, view)
@@ -126,7 +133,7 @@ func _check_game(turned: bool) -> void:
 	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON]:
 		if map != main.current_map:
 			main.travel(map)
-			await await_frames(3)
+			await _a_while(3)
 		check(MapCam.now == (MapCam.MA if turned else MapCam.LAND if map == Config.MAP_SURFACE else MapCam.CAVE), "map %d through its camera" % map)
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
@@ -181,7 +188,7 @@ func _check_signs(main: Main, view: View3D, turned: bool) -> void:
 		foes[i].hp = 5
 		foes[i].stun_ticks = 600
 	main.player.vitals.buff_ticks = 600
-	await await_frames(3)
+	await _a_while(3)
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	var none: Array[Heretic] = []
 	for h: HereticSim in foes:
@@ -224,7 +231,7 @@ func _check_name(main: Main, view: View3D, turned: bool) -> void:
 	foes[1].hp = 5
 	foes[1].poison_ticks = 600
 	foes[2].hp = 5
-	await await_frames(3)
+	await _a_while(3)
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	var them: Array[Heretic] = []
 	for h: HereticSim in foes:
@@ -259,8 +266,8 @@ func _check_down(main: Main, view: View3D, where: String) -> void:
 	a.set_world(main.current_world().data, main.player.sim_position + Vector2(20, 12))
 	a.take_hit(Config.PLAYER_HP_MAX * 2)
 	var bar: Cards3D.Card = null
-	for i: int in 120:  # a drawn frame may have no tick in it
-		await await_frames(1)
+	for i: int in 120:
+		await _a_while(1)
 		for c: Cards3D.Card in view.cards._over:
 			bar = c if c.node.name.begins_with("DownBar_") else bar
 		if bar != null and main.hud.friend_marks.friends.has(a):
@@ -291,7 +298,7 @@ func _check_down(main: Main, view: View3D, where: String) -> void:
 		named.free()
 	main.allies.erase(a)
 	a.queue_free()
-	await await_frames(2)
+	await _a_while(2)
 
 
 ## Where in the picture `p` of what is drawn over all is seen.
@@ -307,7 +314,7 @@ func _check_sack(main: Main, view: View3D, where: String) -> void:
 	var node: Node2D = view.world.fixtures.nodes[c]
 	var glint: Sprite2D = node.get_node(^"Glint") as Sprite2D
 	var flat: Vector2 = glint.position
-	await await_frames(2)
+	await _a_while(2)
 	var card: Cards3D.Card = view.cards._of[node]
 	var box: AABB = card.body.mesh.get_aabb()
 	var mouth: Vector3 = card.body.global_transform * (box.position + box.size * Vector3(0.5, 1.0, 0.5))
@@ -505,7 +512,7 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	w.items.update_drop(990002)
 	w.data.drops[990003] = WorldData.Drop.new(990003, &"crystal_earth", 1, 0, (c + Vector2i(1, 0)) * Config.TILE)  # in the very same place
 	w.items.update_drop(990003)
-	await await_frames(3)
+	await _a_while(3)
 	_check_lying(view, where, (c + Vector2i(1, 0)) * Config.TILE)
 	var found: int = 0
 	for card: Cards3D.Card in view.cards._plain:
@@ -523,7 +530,7 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990002))
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990003))
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
-	await await_frames(1)
+	await _a_while(1)
 	check(view.cards._fallen.is_empty() and view.cards.lying(4).is_empty(), "%s: nothing lies there any more" % where)
 
 
