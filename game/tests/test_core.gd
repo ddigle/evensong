@@ -147,7 +147,7 @@ func _check_export_presets() -> void:
 func _check_cli_options() -> void:
 	var o: CliOptions = CliOptions.parse(PackedStringArray([]))
 	check(not o.smoke and not o.host and not o.join and not o.no_evening, "no flags: nothing on")
-	check_eq(o.world_seed, Config.DEFAULT_SEED, "default seed")
+	check_eq(o.world_seed, NewMap.start_seed(), "default seed")
 	check_eq(o.frames, CliOptions.DEFAULT_FRAMES, "default frames")
 	check_eq(o.errors.size(), 0, "no flags: no errors")
 

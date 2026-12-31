@@ -11,6 +11,7 @@ func run() -> Array[String]:
 	_check_before()
 	_check_rock()
 	_check_windows()
+	_check_places()
 	Village.new_kind = Village.Kind.RIVER
 	var was: Vector2i = tree.root.size
 	tree.root.size = Config.WINDOW_SIZE
@@ -47,8 +48,9 @@ func _check_ways() -> void:
 
 func _check_flag() -> void:
 	check(CliOptions.parse(PackedStringArray(["--look=ma"])).look == "ma" and CliOptions.parse(PackedStringArray()).look.is_empty(), "--look=ma")
-	for wrong: String in ["--look=fa", "--look=", "--look=ma --host", "--look=ma --join=127.0.0.1"] as Array[String]:
+	for wrong: String in ["--look=fa", "--look=", "--look=old --join=127.0.0.1", "--look=ma --join=127.0.0.1"] as Array[String]:
 		check(not CliOptions.parse(wrong.split(" ")).errors.is_empty(), "%s is refused" % wrong)
+	check(CliOptions.parse(PackedStringArray(["--look=ma", "--host"])).errors.is_empty(), "a host's is everyone's (test_net_look)")
 
 
 ## Who stands behind what is told by the picture: with the ground turned, to the map's north-west of it.
@@ -110,7 +112,7 @@ func _check_windows() -> void:
 
 func _check_game(turned: bool) -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--test-no-spawns"] + (["--look=ma"] if turned else [])))
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--test-no-spawns", "--look=ma" if turned else "--look=old"]))
 	add_node(main)
 	await await_frames(2)
 	main.camera.lead_on = false
@@ -128,10 +130,59 @@ func _check_game(turned: bool) -> void:
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 	main.get_parent().remove_child(main)
 	main.free()
 	check(MapCam.now == MapCam.OLD and tree.root.scaling_3d_scale == 1.0 and tree.root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "closed: all given back")
 	check_eq(tree.root.content_scale_size, Config.VIEW_SIZE, "closed: the screen's layout too")
+
+
+## The lamp of a friend who lies there (FriendMarks) hangs right over their bar, or their name, in either look: it covers neither, wherever in the picture they are.
+func _check_down(main: Main, view: View3D, where: String) -> void:
+	var a: Player = main.add_ally("archer", false)
+	if a.get_parent() != main.current_world().entities:
+		a.reparent(main.current_world().entities)
+	a.set_world(main.current_world().data, main.player.sim_position + Vector2(20, 12))
+	a.take_hit(Config.PLAYER_HP_MAX * 2)
+	var bar: Cards3D.Card = null
+	for i: int in 120:  # a drawn frame may have no tick in it
+		await await_frames(1)
+		for c: Cards3D.Card in view.cards._over:
+			bar = c if c.node.name.begins_with("DownBar_") else bar
+		if bar != null and main.hud.friend_marks.friends.has(a):
+			break
+	if check(bar != null and a.vitals.life == Vitals.Life.DOWN and main.hud.friend_marks.friends.has(a), "%s: a friend is down, with a bar and a mark" % where):
+		var screen: Vector2 = view.get_viewport().get_visible_rect().size
+		var marks: FriendMarks = main.hud.friend_marks
+		marks.hung = view.hung
+		var named: HeadName = HeadName.new()
+		named.show_name("Nora", true)
+		var most: float = 0.0
+		for off: Vector2 in [Vector2.ZERO, Vector2(40, 24), Vector2(-50, 10), Vector2(10, -40)] as Array[Vector2]:
+			var at: Vector2 = main.player.position + off
+			bar.node.position = at
+			a.position = at
+			a.head_name = null
+			var top: Vector2 = _seen_at(view, at + view.cards.over(bar.node, bar.high, 90.0).origin + Vector2(0.0, CombatView.DOWN_BAR_Y - 1))
+			most = maxf(most, top.distance_to(marks.top_of(a)))
+			var mark: Vector2 = FriendMarks.over(marks.top_of(a), screen)
+			var free: float = top.y - mark.y - FriendMarks.TIP
+			check(free >= 1.0 and free <= 3.0 and absf(mark.x - top.x) <= 1.0, "%s: %s of the player, right over the bar (%s, %s)" % [where, off, mark, top])
+			a.head_name = named
+			var hangs: Vector2 = at - view.cards.up_of(at, Cards3D.head())  # as Cards3D has it
+			most = maxf(most, _seen_at(view, hangs + Vector2(0.0, HeadName.TOP_Y + named.position.y)).distance_to(marks.top_of(a)))
+			check(_seen_at(view, hangs + Vector2(0.0, HeadName.BARE_BOTTOM)).y <= top.y and marks.top_of(a).y < top.y - UiText.LINE / 2.0, "%s: %s of the player, over their name, which is over the bar" % [where, off])
+		check(most < 0.1, "%s: the bar and the name are where they are taken to be (%.2f px off)" % [where, most])
+		a.head_name = null
+		named.free()
+	main.allies.erase(a)
+	a.queue_free()
+	await await_frames(2)
+
+
+## Where in the picture `p` of what is drawn over all is seen.
+static func _seen_at(view: View3D, p: Vector2) -> Vector2:
+	return view.cam.unproject_position(view.cards.lies(p) + view.position)
 
 
 ## The glint of a dead one's sack is seen in its mouth, and in the flat game it is back on the picture's knot.
@@ -174,12 +225,13 @@ func _check_steps(view: View3D, where: String) -> void:
 				seen.append(View3D.eased)
 				check(view.env.glow_enabled == (glows and View3D.eased < View3D.DOT_CHEAP) and View3D.cheap() == (View3D.eased >= View3D.DOT_CHEAP), "%s: step %d and the glow" % [where, View3D.eased])
 				check(MapCam.larger == (MapCam.LARGER if View3D.eased == View3D.DOT_LARGER else 1.0), "%s: step %d and the dots" % [where, View3D.eased])
-		check_eq(seen, range(last + 1), "%s: %s, one step after the other" % [where, window])
+		check_eq(seen, range(last + 1).filter(func(step: int) -> bool: return view.delve == null or step != View3D.DOT_PLAIN), "%s: %s, one step after the other" % [where, window])
 		View3D.eased = 0
 		view._ease_begin()
 		for i: int in View3D.EASE_SKIP + View3D.NEW_FRAMES * View3D.NEW_TIMES:
 			view._ease_frame(45.0, 42.0, DUE)
 		check_eq(View3D.eased, View3D.DOT_CHEAP, "%s: far too slow: two steps soon" % where)
+	_check_drawn(view, where)
 	View3D.eased = 0
 	View3D.eased_when.clear()
 	View3D.low = true
@@ -190,35 +242,108 @@ func _check_steps(view: View3D, where: String) -> void:
 	view._ease_begin()
 
 
-## The altar is raised from a relic bench on the village's own grass (the green south of the plaza, the store yard): from every place there and within three cells of it
-## the camera goes and shows the altar, or it is seen well as it is, and the player stays in the picture.
+## The step is what is drawn: as many dots in any window, the edges of those that are no whole px of it made even until that costs too much (then they are smoothed), and
+## fewer on the last. Whatever scale is asked of the engine by another way is not kept.
+func _check_drawn(view: View3D, where: String) -> void:
+	var root: Window = view.get_window()
+	var was: Vector2i = root.size
+	root.size = Vector2i(1440, 810)
+	for step: int in [View3D.DOT_CHEAP, View3D.DOT_LARGER, 0] as Array[int]:
+		View3D.eased = step
+		view._set_low()
+		for i: int in 3:
+			view._off = Vector2.INF
+			view._follow(1.0)
+		var high: float = view._whole_picture().y
+		var dot: float = 1.5 * (MapCam.LARGER if step == View3D.DOT_LARGER else 1.0)
+		check_eq([root.scaling_3d_mode, snappedf(root.scaling_3d_scale, 0.001), roundi(MapCam.dots)], [Viewport.SCALING_3D_MODE_NEAREST if step == 0 else Viewport.SCALING_3D_MODE_BILINEAR,
+			snappedf(1.0 / dot, 0.001), roundi(high / dot)], "%s: step %d in a window of %s" % [where, step, root.size])
+	root.size = was
+	for i: int in 3:
+		view._off = Vector2.INF
+		view._follow(1.0)
+
+
+## Each map is on its own steps, and those of the turned look are not those of the straight one.
+func _check_places() -> void:
+	var look: MapCam = MapCam.now
+	var step: int = View3D.eased
+	MapCam.now = MapCam.MA
+	View3D._take_steps()
+	View3D.eased = View3D.DOT_CHEAP
+	View3D._eased_on[View3D._place()] = View3D.eased
+	View3D._take_steps()
+	check_eq(View3D.eased, View3D.DOT_CHEAP, "back on the same map: where it was")
+	View3D._eased_on.erase(View3D._place())
+	View3D._take_steps()
+	check_eq(View3D.eased, 0, "one not seen yet is begun as it is meant to be")
+	View3D.eased = View3D.DOT_CHEAP
+	View3D._eased_on[MapCam.CAVE] = View3D.DOT_CHEAP
+	MapCam.now = MapCam.CAVE
+	View3D._take_steps()
+	check_eq([View3D.eased, View3D._eased_on.size()], [0, 0], "a wide dungeon seen straight does not begin on a step of the turned look")
+	View3D.eased = 3
+	MapCam.now = MapCam.MA
+	View3D._take_steps()
+	check_eq(View3D.eased, 0, "nor the other way")
+	MapCam.now = look
+	View3D._take_steps()
+	View3D.eased = step
+	View3D._eased_on.clear()
+
+
+## The altar is raised from a relic bench on the village's own grass (the green south of the plaza, the store yard): from every place there and as near as one must be
+## to it (Config.STATION_REACH_TILES) the camera goes and shows the altar, or it is seen well as it is, and the player stays in the picture.
 func _check_glance(main: Main) -> void:
 	var d: WorldData = main.world.data
 	var altar: Vector2 = d.altar_center_px()
 	var camera: PlayerCamera = main.camera
-	var half: Vector2 = camera.get_viewport_rect().size / camera.zoom / 2.0
-	var low: Vector2 = Vector2(0.0, MapCam.now.below(half.y * 2.0))  # his place in the picture, from its middle
 	var was: Vector2 = camera.target.global_position
-	var went: int = 0
-	var never: Array[Vector2i] = []
+	var zoom: Vector2 = camera.zoom
 	var from: Dictionary[Vector2i, bool] = {}
+	var wide: int = 2 * Config.STATION_REACH_TILES + 1
 	for y: int in range(Village.rect(d).position.y, Village.rect(d).end.y):
 		for x: int in range(Village.rect(d).position.x, Village.rect(d).end.x):
 			if d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_NONE and d.terrain_at(Vector2i(x, y)) == Terrain.GRASS:
-				for i: int in 49:
-					from[Vector2i(x + i % 7 - 3, y + i / 7 - 3)] = true
-	for c: Vector2i in from:
-		var feet: Vector2 = Arena.spawn_feet(c)
-		camera.target.global_position = feet
-		var by: Vector2 = PlayerCamera._shift(feet, altar, half * 2.0)
-		var shown: Vector2 = (MapCam.now.in_picture(altar - feet - by) / PlayerCamera._deep() + low).abs()
-		var he: Vector2 = (MapCam.now.in_picture(-by) / PlayerCamera._deep() + low).abs()
-		went += 1 if by != Vector2.ZERO else 0
-		if (by != Vector2.ZERO) != (camera.glance(altar, 1.0) > 0.0) or shown.x > half.x or shown.y > half.y or he.x > half.x or he.y > half.y:
-			never.append(c - d.altar_rect.get_center())
-		camera._glance_age = -1.0
+				for i: int in wide * wide:
+					var c: Vector2i = Vector2i(x + i % wide, y + i / wide) - Vector2i.ONE * Config.STATION_REACH_TILES
+					if Arena.terrain_can_stand(d, Arena.spawn_feet(c)):
+						from[c] = true
+	for fewer: float in [1.0, 1.0 / MapCam.LARGER] as Array[float]:  # also the smallest picture a window may have
+		camera.zoom = zoom / fewer
+		var half: Vector2 = camera.get_viewport_rect().size / camera.zoom / 2.0
+		var low: Vector2 = Vector2(0.0, MapCam.now.below(half.y * 2.0))  # his place in the picture, from its middle
+		var went: int = 0
+		var never: Array[Vector2i] = []
+		for c: Vector2i in from:
+			var feet: Vector2 = Arena.spawn_feet(c)
+			camera.target.global_position = feet
+			var by: Vector2 = PlayerCamera._shift(feet, altar, half * 2.0)
+			var shown: Vector2 = (MapCam.now.in_picture(altar - feet - by) / PlayerCamera._deep() + low).abs()
+			var he: Vector2 = (MapCam.now.in_picture(-by) / PlayerCamera._deep() + low).abs()
+			went += 1 if by != Vector2.ZERO else 0
+			if (by != Vector2.ZERO) != (camera.glance(altar, 1.0) > 0.0) or shown.x > half.x or shown.y > half.y or he.x > half.x or he.y > half.y:
+				never.append(c - d.altar_rect.get_center())
+			camera._glance_age = -1.0
+		check(went > 40 and never.is_empty(), "the altar's raising is shown from every place on the grass and round it (%d of %d need it, of a picture of %s); not from %s" % [went, from.size(), half * 2.0, never])
+	camera.zoom = zoom
 	camera.target.global_position = was
-	check(went > 40 and never.is_empty(), "the altar's raising is shown from every place on the grass and round it (%d of %d need it, of a picture of %s); not from %s" % [went, from.size(), half * 2.0, never])
+
+
+## The sun's shadows are drawn for all that is seen: from what stands high on the ground at the picture's lower edge to what lies low at its upper one.
+func _check_reach(view: View3D, where: String) -> void:
+	var size: Vector2 = view.get_viewport().get_visible_rect().size
+	var ahead: Vector3 = -view.cam.global_basis.z
+	var foot: float = view.ground.at(view.cards.hero_at).y
+	var reach: Vector2 = Vector2(view.cam.near, view.sun.directional_shadow_max_distance * view.sun.directional_shadow_fade_start)
+	for side: float in [0.0, size.x]:
+		var from: Vector3 = view.cam.project_ray_origin(Vector2(side, size.y))
+		var way: Vector3 = view.cam.project_ray_normal(Vector2(side, size.y))
+		var high: float = ((foot + View3D.DOTS_TALL - from.y) / way.y * way).dot(ahead)
+		way = view.cam.project_ray_normal(Vector2(side, 0.0))
+		var low: float = ((foot - 3.0 - from.y) / way.y * way).dot(ahead)
+		check(reach.x < high + 0.5 and reach.y > low, "%s: the shadows reach from %.1f to %.1f, what is seen from %.1f to %.1f" % [where, reach.x, reach.y, high, low])
+	check(reach.y - reach.x < 80.0, "%s: and not over the air before it" % where)
 
 
 ## The trees past the map's edge hide nothing that lies on it: a line from the camera over any point of them meets the ground outside.
@@ -269,6 +394,7 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 		var names: ShaderMaterial = view._over.material_override
 		check(marks.render_priority > 22 and names.render_priority > marks.render_priority, "%s: the marks on the ground are drawn after the shade of trees, and the names after them" % where)
 		var on: Vector2 = view.cam.unproject_position(view.ground.at(view.cards.hero_at)) * MapCam.dots / size.y
+		_check_reach(view, where)
 		check((on - on.round()).length() < 0.05 or (on - on.floor() - Vector2(0.5, 0.5)).length() < 0.05, "%s: his feet are on a dot (%s)" % [where, on])
 		_check_steps(view, where)
 	main.process_mode = Node.PROCESS_MODE_INHERIT

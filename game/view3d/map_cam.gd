@@ -54,6 +54,7 @@ static var MA: MapCam = _ma()
 ## (● R124: 960x540, a dot 2 px of a window 1080 high), so that a figure is as large and the world as wide in all of them; where a dot is no whole px of the window,
 ## its edge is mixed with the next one's (even.gdshader).
 static var dots: float = 540.0
+static var dot_px: float = 2.0  # and so many px of the window is one
 const DOTS_PX: float = 4.0
 const PICTURE: Vector2 = Vector2(960, 540)
 ## Where the picture is too much for the machine a dot is so many times as large (View3D's last step): it shows less of the world then. PROVISIONAL.
@@ -64,7 +65,8 @@ const LARGER: float = 1.125
 const SCREEN: Vector2i = Vector2i(640, 360)
 ## The window (px), as View3D last found it.
 static var window: Vector2i = Config.WINDOW_SIZE
-## Main: this game is to be seen through MA (--look=ma; ● R124: only a game alone, for where a shot and the mouse meet a body goes with it).
+## This game is to be seen through MA (--look=ma; ● R124: a switch, not what a game starts with). One for a whole session, for where a shot and the mouse meet a
+## body goes with it (Combat.look_from): the host's (Main), which every guest is told of with the world (SessionClient.on_welcome).
 static var asked: bool = false
 ## The one that is looked through now (nothing drawn: OLD).
 static var now: MapCam = OLD
@@ -109,9 +111,10 @@ static func _ma() -> MapCam:
 	return c
 
 
-## The picture is `whole` px of the window: so many dots MA's gets.
+## The picture is `whole` px of the window: so many dots MA's gets, each so many px of the window.
 static func fit(whole: Vector2) -> void:
-	dots = whole.y / (minf(whole.x / PICTURE.x, whole.y / PICTURE.y) * larger)
+	dot_px = minf(whole.x / PICTURE.x, whole.y / PICTURE.y) * larger
+	dots = whole.y / dot_px
 	MA.share = FIGURE_PX * cos(MA.angle) * DOTS_PX / dots
 	if now == MA:
 		MA.tell()
