@@ -3376,6 +3376,8 @@ func _ring_bell() -> void:
 		elif land != null and player != null:
 			var at: Vector2 = Belfry.foot(land.data)
 			Sfx.carried(&"belfry", at, 0.0, minf(1.0, Belfry.HEARD_FROM / maxf(at.distance_to(player.sim_position), 1.0)))
+			if land.village != null:
+				land.village.ring_bell()
 	_tolls -= 1
 
 
