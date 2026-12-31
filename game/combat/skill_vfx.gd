@@ -128,10 +128,10 @@ static func cut(sheet: StringName, arc_deg: float) -> Texture2D:
 		img.convert(Image.FORMAT_RGBA8)
 		var wide: int = img.get_width() / frames(sheet)
 		var middle: Vector2 = Vector2(wide - 1, img.get_height() - 1) / 2.0
-		for y: int in img.get_height():
-			for x: int in img.get_width():
-				if absf((Vector2(x % wide, y) - middle).angle()) > deg_to_rad(arc_deg) / 2.0:
-					img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
+		for y: int in img.get_height():  # a row at a time, not a px: it is made in the middle of a fight
+			var first: int = clampi(ceili(middle.x + absf(y - middle.y) / tan(deg_to_rad(arc_deg) / 2.0)), 0, wide)
+			for i: int in frames(sheet):
+				img.fill_rect(Rect2i(i * wide, y, first, 1), Color.TRANSPARENT)
 		_cuts[key] = ImageTexture.create_from_image(img)
 	return _cuts[key]
 

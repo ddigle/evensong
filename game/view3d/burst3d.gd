@@ -12,7 +12,8 @@ extends Splash3D
 ##   clear  a corruption pool cleansed: it burns away in light from its rim in, and thin steam goes up
 ##   doused burning ground put out: its flames sink to embers, a few threads of smoke
 ##   heave  the ground slammed: heaps of earth all round, that run out to the circle as its ring does (SkillVfx "slam_ground")
-##   kick, shatter   what the arrows of the rain and the rocks do to the ground, each where it came down
+##   kick, shatter   what the arrows of the rain and the rocks do to the ground, each where it came down; a kick too for the third blow of a sword or a bow,
+##          which has the slam's or the rain's ring, but a third as wide (Config.THIRD_HITS)
 ##   cross, glint    the oath: at his feet, and along the rim
 ##   holy   the light breaks: rays along the ground to the circle, motes that rise
 enum Where { MIDDLE, SPOTS, RIM, FRONT }
@@ -30,6 +31,7 @@ const OF: Dictionary[int, Array] = {Arena.BurstKind.BODY_BURST: [["sack", 288.0 
 const RIM_STEP: float = 22.0
 const FRONT_STEP: float = 8.4
 const FRONT_EASES: float = 2.2
+const INSIDE: Dictionary[int, float] = {Where.FRONT: 5.0, Where.RIM: 2.0}  ## their feet stay so far within the circle (px): what flies off them does too
 const SHAPES: int = 4  ## of the heaps and of the motes: a row of their sheet for each
 const AT_MOST: int = 72
 const SPLAT_TICKS: int = 18  ## as long as its strip (HereticArt "spit_hit": six frames, three ticks each)
@@ -67,12 +69,12 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 			_breaks(s.position, clampi(over.now_ticks(over.splashes[s]) * COLUMNS / SPLAT_TICKS, 0, COLUMNS - 1), ground, int(s.position.x) % 2 == 1)
 		return
 	for b: Arena.Burst in arena.bursts:
-		if b.kind != kind or not _for(b.radius):
+		if (Arena.BurstKind.RAIN if b.blow and b.kind == Arena.BurstKind.SLAM else b.kind) != kind or not _for(b.radius):
 			continue
 		var frame: int = clampi(b.age * COLUMNS / maxi(Config.SKILL_BURST_TICKS, 1), 0, COLUMNS - 1)
-		match where:
+		match Where.MIDDLE if b.blow else where:
 			Where.MIDDLE:
-				_breaks(b.pos, frame, ground, b.id % 2 == 1)  # two at once are not twins
+				_breaks(b.pos, frame, ground, posmod(b.id, 2) == 1)  # two at once are not twins
 			Where.SPOTS:
 				for at: Vector2i in CombatView.fall_spots(b.radius):
 					_breaks(b.pos + Vector2(at), frame, ground, (at.x + at.y) % 2 != 0)
@@ -83,12 +85,12 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 ## `b`'s all along its circle, or as far out as it has come; none where nobody can stand: in a wall, on the water.
 func _round(arena: Arena, b: Arena.Burst, frame: int, ground: Ground3D) -> void:
 	var n: int = maxi(roundi(TAU * b.radius / (FRONT_STEP if where == Where.FRONT else RIM_STEP)), 6)
-	var out: float = b.radius * (out_at(b.age) if where == Where.FRONT else 1.0)
+	var out: float = (b.radius - INSIDE[where]) * (out_at(b.age) if where == Where.FRONT else 1.0)
 	for i: int in n:
 		var at: Vector2 = b.pos + Vector2.from_angle((i + 0.5) * TAU / n) * out
 		var c: Vector2i = Aim.cell_of(at)
 		if arena.data == null or arena.data.in_bounds(c) and not Movement.is_blocked(arena.data, c):
-			_breaks(at, (i * 5 / 3 + b.id) % SHAPES * COLUMNS + frame, ground, i % 2 == 1)
+			_breaks(at, posmod(i * 5 / 3 + b.id, SHAPES) * COLUMNS + frame, ground, i % 2 == 1)
 
 
 ## How much of its way the front has gone `age` ticks after the blow.
