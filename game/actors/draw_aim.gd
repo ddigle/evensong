@@ -1,0 +1,39 @@
+class_name DrawAim
+extends RefCounted
+## Where the arrow on the string points until it leaves. The rules take the aim of the press and let the arrow go more than half a second later: with OFF it
+## flies where he pressed. With one of the others it goes with the mouse, for his own arrows in a game alone (--test-draw; Player.step_frame). Which of them,
+## and whether at all, is for the eye and the hand once it is measured what it does to a fight. A blade's or a pickaxe's blow stays where it was begun.
+
+enum Follow { OFF, ALL, NEAR, HELD }
+const WORDS: Dictionary[String, Follow] = {"off": Follow.OFF, "all": Follow.ALL, "near": Follow.NEAR, "held": Follow.HELD}
+## PROVISIONAL. NEAR: no further to either side of the press than this (Combat.aim_code: 45 degrees).
+const NEAR_CODES: int = Combat.AIM_STEPS / 8
+## PROVISIONAL. HELD: so many ticks before it leaves it stays where it is, for a foe to see and step aside (0.1 s).
+const HELD_TICKS: int = 6
+## The arrows that fly the way he aims; the others come down where he pointed, and that is shown at the press.
+const SKILLS_TOO: Array[StringName] = [Skills.PIERCING_ARROW, Skills.FAN_SHOT]
+
+var follow: Follow = Follow.OFF
+## The aim code of the press.
+var from: int = 0
+
+
+## Whether what he does is an arrow on the string (`skill`: &"" for a plain shot with `item`).
+static func draws(item: StringName, skill: StringName) -> bool:
+	if not skill.is_empty():
+		return SKILLS_TOO.has(skill)
+	var a: Combat.Attack = Combat.attack_for(item)
+	return a != null and a.kind == Combat.Kind.ARROW
+
+
+## The aim code now, `left` ticks before the arrow leaves: it was `code`, and `mouse` is where the mouse is.
+func at(code: int, mouse: int, left: int) -> int:
+	match follow:
+		Follow.ALL:
+			return mouse
+		Follow.NEAR:
+			var half: int = Combat.AIM_STEPS / 2
+			return posmod(from + clampi(posmod(mouse - from + half, Combat.AIM_STEPS) - half, -NEAR_CODES, NEAR_CODES), Combat.AIM_STEPS)
+		Follow.HELD:
+			return mouse if left >= HELD_TICKS else code
+	return code
