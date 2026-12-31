@@ -1786,7 +1786,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
-			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, Gear.to_repair(p.inventory))])  # R82 (craft-5)
+			return PackedStringArray([f, _station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, p)])  # R82 (craft-5)
 		FKey.Does.TOMB:
 			if Tomb.spent_at(d, cell):
 				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
@@ -1847,7 +1847,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray(["", NamesKo.crop_grows(farm.ripe_in(cell), -1 if farm.rain else farm.wet_for(cell))])
 	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
 	if station != null:
-		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind, Gear.to_repair(p.inventory))])
+		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), _station_prompt(station.kind, p)])
 	return PackedStringArray()
 
 
@@ -5281,10 +5281,8 @@ var _next_met: Array[StringName] = []
 var _relic_told: Dictionary[StringName, bool] = {}
 var _way2: Vector2i = Vector2i.ZERO  # _entrance2_way
 var _way2_from: Vector2i = Vector2i(-1, -1)
-## The hand recipes the local bag has unlocked (Recipe ids), from its first look on (_note_new_hand_recipes).
-var _hand_known: Dictionary[StringName, bool] = {}
-var _hand_inv: Inventory = null
-var _hand_seen: int = -1
+## The stations' rows that are new to the local player (_note_new_recipes).
+var fresh_rows: FreshRows = FreshRows.new()
 var _zone_noted: bool = false
 var _dark_noted: Dictionary[int, bool] = {}
 ## The first evening's two lines were said in this run (_note_daylight).
@@ -5620,7 +5618,7 @@ func nobody_to_raise(p: Player) -> bool:
 ## leader's step on.
 func _update_next_step() -> void:
 	var inv: Inventory = player.inventory
-	_note_new_hand_recipes(inv)
+	_note_new_recipes(inv)
 	if player.vitals.alive() and _bag_map < 0:
 		for ore: StringName in FELL_ORES:
 			_ores_held[ore] = inv.count_of(ore)
@@ -6558,23 +6556,24 @@ static func count_with(stores: Dictionary[StringName, Array], output: StringName
 	return count_any(inv, ing) + stored
 
 
-## playtest start-1: a hand recipe the bag's things just unlocked says so once. The first look (the first one with anything seen: a session
-## client's bag fills from the host's first inventory) only takes what is known: a loaded character knows its own.
-func _note_new_hand_recipes(inv: Inventory) -> void:
-	if inv.seen.is_empty() or (inv == _hand_inv and inv.seen.size() == _hand_seen):
+## playtest start-1: a hand recipe the bag's things just unlocked says so once (a loaded character and a guest know their own: FreshRows.look). Those of
+## the stations wait there: beside one the prompt counts them, and its window marks them.
+func _note_new_recipes(inv: Inventory) -> void:
+	var fresh: Array[Crafting.Recipe] = fresh_rows.look(inv, player.class_id())
+	if fresh.is_empty():
 		return
-	var first: bool = inv != _hand_inv
-	_hand_inv = inv
-	_hand_seen = inv.seen.size()
-	if first:
-		_hand_known.clear()
-	var fresh: PackedStringArray = []
-	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.HAND):
-		if r.allows(player.class_id()) and not _hand_known.has(r.id) and Crafting.unlocked(r, inv):
-			_hand_known[r.id] = true
-			fresh.append(NamesKo.recipe_label(r))
-	if not first and not fresh.is_empty():
-		hud.note(NamesKo.NEW_RECIPE % " · ".join(fresh))
+	if crafting_open():
+		hud.crafting.came(fresh)
+	var by_hand: PackedStringArray = []
+	for r: Crafting.Recipe in fresh:
+		if r.station == Crafting.HAND:
+			by_hand.append(NamesKo.recipe_label(r))
+	if not by_hand.is_empty():
+		hud.note(NamesKo.NEW_RECIPE % " · ".join(by_hand))
+
+
+func _station_prompt(kind: StringName, p: Player) -> String:
+	return NamesKo.station_prompt(kind, Gear.to_repair(p.inventory), fresh_rows.count(kind) if p == player else 0)
 
 
 ## playtest night-6: where the bag that fell on map `map` at `cell` lies from feet `feet` on the surface (the respawn's): a way and tiles, or
@@ -7480,6 +7479,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.vows = _vows_open()
 	hud.crafting.deeds = vow
 	hud.crafting.talents = talents
+	hud.crafting.fresh = fresh_rows
 	hud.crafting.whence = _whence()
 	hud.crafting.loadout = hud.chest.loadout
 	if hud.pinned != null and hud.pinned.station == at.kind:
@@ -7579,7 +7579,9 @@ func _check_crafting() -> void:
 	if not player.vitals.alive() or not Crafting.still_at(current_world().data, player.sim_position, hud.crafting.station):
 		close_crafting()
 		print("EVENSONG_CRAFT closed: not at the station")
-	elif hud.crafting.hammer != null:
+		return
+	hud.crafting.cool_rows()
+	if hud.crafting.hammer != null:
 		if not hud.crafting.hammer.step():
 			hud.crafting.hammer = null
 		hud.crafting.queue_redraw()

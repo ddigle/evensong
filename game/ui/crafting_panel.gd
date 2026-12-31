@@ -78,6 +78,12 @@ const SKILL_ROW_GAP: int = 2
 const MORE_H: int = 12
 const MORE_UP: String = "▲ %d"
 const MORE_DOWN: String = "▼ %d"
+## IMPL (by eye): a new row (FreshRows): a bar at its left and a tint, much brighter for so many ticks after it came. No word on it: with one the panel
+## reaches over the bag, and shows two rows less (measured: 8 of the anvil's 18, not 10).
+const NEW_BAR_W: int = 2
+const NEW_TINT: float = 0.14
+const NEW_GLOW: float = 0.5
+const NEW_GLOW_TICKS: int = 45
 ## PROVISIONAL (playtest 12-11, craft-4): px kept right of the widest name, so the selected row's gold frame does not touch it.
 const NAME_PAD_RIGHT: int = 3
 const WHOSE_GAP: int = 3
@@ -112,6 +118,8 @@ var shared: bool = false
 var vows: Array[StringName] = []
 ## The talents open to him (null: none may be cut in here), a row each for what silver gear he has with him.
 var talents: Talents = null
+## Which rows are new to him (Main; null: none are).
+var fresh: FreshRows = null
 ## Whose vows they are (the day's card says how many he has done).
 var deeds: Vow = Vow.new()
 ## Where what a row is short of is to be had (Main._whence; null: not known).
@@ -149,10 +157,18 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 	selected = first_pick()
 	_keep_in_view()
 	_show_new()
+	_viewed.clear()
+	_look_over()
+	if fresh != null:
+		fresh.meet(at.kind)
+		came(recipes.filter(fresh.has))
 	queue_redraw()
 
 
 func close() -> void:
+	if visible and fresh != null:
+		fresh.read(_viewed)
+	_glows.clear()
 	visible = false
 	hammer = null
 	in_time = 0
@@ -161,10 +177,13 @@ func close() -> void:
 
 
 ## Re-reads the recipes the player has unlocked (after a craft, a pick-up) and redraws. A repair row whose item is whole now stays, dimmed, until
-## the panel closes, and the selection stays on its recipe: a second press or click meets the same row, not what moved up into its place.
+## the panel closes, and the selection stays on its recipe: a second press or click meets the same row, not what moved up into its place. Nor one that
+## came in above it: the rows keep their places while it is open, and what would have pushed the selected one down stands under it (Crafting.in_place).
 func refresh() -> void:
 	_batch = null
 	var was: Crafting.Recipe = selected_recipe()
+	var stood: int = selected - first
+	var before: Array[Crafting.Recipe] = recipes
 	var now: Array[Crafting.Recipe] = []
 	var cuts: Array[Crafting.Recipe] = []
 	if station != null and inventory != null:
@@ -190,11 +209,15 @@ func refresh() -> void:
 		now = kept
 	recipes = Crafting.under_their_gear(Crafting.own_first(now, class_id), cuts)
 	recipes = Crafting.due_first(recipes, tops)
+	if not before.is_empty():
+		recipes = Crafting.in_place(before, recipes, was)
 	if recipes.has(was):
 		selected = recipes.find(was)
 	selected = clampi(selected, 0, maxi(recipes.size() - 1, 0))
 	_wide()
 	_keep_in_view()
+	if not before.is_empty() and selected - first != stood:
+		_rests = get_local_mouse_position()  # it could not keep its place: a click where it was frames what is there now
 	queue_redraw()
 
 
@@ -220,9 +243,11 @@ func first_pick(from: int = 0, to: int = -1) -> int:
 
 
 ## The first time he opens it after a kind's talents did (Talents.fresh), their rows are in view under the one that makes their piece, wherever the frame would
-## have rolled the list: it goes on what may be made there. They are not framed: a press would take the price.
+## have rolled the list: it goes on what may be made there. They are not framed: a press would take the price. With none of those: as many of the new rows
+## (FreshRows) as it can show, rolled no farther than that takes.
 func _show_new() -> void:
 	if talents == null or talents.fresh.is_empty():
+		_show_fresh()
 		return
 	var at: int = recipes.find_custom(func(r: Crafting.Recipe) -> bool: return talents.fresh.has(Talents.kind_of(r.rune)))
 	if at < 0:
@@ -233,6 +258,53 @@ func _show_new() -> void:
 	first = clampi(at - 1, 0, maxi(recipes.size() - fit(), 0))
 	if not in_view(selected):
 		selected = first_pick(first, first + fit())
+
+
+func _show_fresh() -> void:
+	var from: int = first
+	var most: int = _fresh_among(first, first + fit())
+	for to: int in range(0, maxi(recipes.size() - fit(), 0) + 1):
+		var n: int = _fresh_among(to, to + fit())
+		if n > most or (n == most and absi(to - from) < absi(first - from)):
+			first = to
+			most = n
+	if not in_view(selected):
+		selected = first_pick(first, first + fit())
+
+
+## How many of the rows from `from` to before `to` are new.
+func _fresh_among(from: int, to: int) -> int:
+	return recipes.slice(from, to).filter(fresh.has).size() if fresh != null else 0
+
+
+## Recipe id -> ticks its row still glows for having come (cool_rows).
+var _glows: Dictionary[StringName, int] = {}
+## The rows that were in view since it opened: not new any more once it closes.
+var _viewed: Dictionary[StringName, bool] = {}
+
+
+## `rows` have just come, or he opens the window on them: those that are here glow.
+func came(rows: Array[Crafting.Recipe]) -> void:
+	for r: Crafting.Recipe in rows:
+		if recipes.has(r):
+			_glows[r.id] = NEW_GLOW_TICKS
+	queue_redraw()
+
+
+## A tick of the open window.
+func cool_rows() -> void:
+	if _glows.is_empty():
+		return
+	for id: StringName in _glows.keys():
+		_glows[id] -= 1
+		if _glows[id] <= 0:
+			_glows.erase(id)
+	queue_redraw()
+
+
+func _look_over() -> void:
+	for r: Crafting.Recipe in recipes.slice(first, first + fit()):
+		_viewed[r.id] = true
 
 
 ## Where the mouse was when a key last moved the frame (INF: it has moved since). A click there, on another row than the framed one (whose
@@ -513,6 +585,7 @@ func wheel(step: int, point: Vector2) -> void:
 		move_selection(step)
 		return
 	first = clampi(first + step, 0, last)
+	_look_over()
 	var under: int = row_at(point)
 	selected = under if under >= 0 else clampi(selected, first, first + fit() - 1)
 	_rests = point if under < 0 else Vector2.INF
@@ -526,6 +599,7 @@ func _keep_in_view() -> void:
 		first = selected
 	elif selected >= first + shown:
 		first = selected - shown + 1
+	_look_over()
 
 
 func _input(event: InputEvent) -> void:
@@ -594,6 +668,8 @@ func _draw() -> void:
 			draw_rect(Rect2(row_rect(i)), DIM)
 			if why == Crafting.WHY_MISSING:
 				_inputs(i, short_of(r, class_id, inventory, progress, surface, chests))
+		if fresh != null and fresh.has(r):
+			_new_mark(i)
 		var name_at: Vector2i = output_slot(i) + Vector2i(Hud.SLOT + 2 + (MARK_W + NAME_GAP if whose.is_empty() else 0), 3)
 		UiText.draw(self, name_at, NamesKo.recipe_label(r), UiText.GOLD if r == pinned else Color(UiText.DIM, 0.75) if refused else UiText.INK)  # 2-3
 		if not whose.is_empty():
@@ -608,11 +684,36 @@ func _draw() -> void:
 	# M7a: more rows above / below the view (playtest 12-11: counted on a line under the rows, at its left / right).
 	var past: Vector2i = rows_past()
 	var line_y: int = p.end.y - PAD - MORE_H + 1
+	var more: PackedStringArray = more_words()
 	if past.x > 0:
-		UiText.draw(self, Vector2i(p.position.x + PAD + 1, line_y), MORE_UP % past.x, UiText.GOLD)
+		UiText.draw(self, Vector2i(p.position.x + PAD + 1, line_y), more[0], UiText.GOLD)
 	if past.y > 0:
-		var down: String = MORE_DOWN % past.y
+		var down: String = more[1]
 		UiText.draw(self, Vector2i(p.end.x - PAD - 1 - UiText.width(down), line_y), down, UiText.GOLD)
+
+
+## What the line under the rows says of those above and of those below ("" = none), and how many of them are new, as far as there is room for the words:
+## those below first.
+func more_words() -> PackedStringArray:
+	var past: Vector2i = rows_past()
+	var up: String = MORE_UP % past.x if past.x > 0 else ""
+	var down: String = MORE_DOWN % past.y if past.y > 0 else ""
+	var room: int = panel_rect().size.x - 2 * PAD - 2 - HEAD_GAP
+	var news: String = NamesKo.new_recipes(_fresh_among(first + fit(), recipes.size()))
+	if not news.is_empty() and UiText.width(up) + UiText.width(down + news) <= room:
+		down += news
+	news = NamesKo.new_recipes(_fresh_among(0, first))
+	if not news.is_empty() and UiText.width(up + news) + UiText.width(down) <= room:
+		up += news
+	return [up, down]
+
+
+func _new_mark(i: int) -> void:
+	var row: Rect2 = Rect2(row_rect(i))
+	var left: int = _glows.get(recipes[i].id, 0)
+	var glow: float = float(left) / NEW_GLOW_TICKS
+	draw_rect(row, Color(MARK_OK, NEW_TINT + NEW_GLOW * glow * glow))
+	draw_rect(Rect2(row.position, Vector2(NEW_BAR_W, row.size.y)), HOT if glow > 0.0 else MARK_OK)
 
 
 ## The hot row `i` (Hammer): light over the piece as bright as the metal, and under the row a mark running to the bright stretch where the blow

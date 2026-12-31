@@ -1,0 +1,220 @@
+extends "res://tests/base_test.gd"
+## The rows that what he got unlocked (FreshRows, docs/design/gear.md): what counts as new and to whom, till when, what the prompt and the window say of it; and
+## that a row pressed in an open window stays under the pointer, whatever opens above it (Crafting.in_place).
+
+const SILVER: Array[StringName] = [&"pickaxe_t2", &"sickle_t2", &"armor_t2", &"hat_t2"]
+const VIEW: Vector2i = Vector2i(480, 270)
+
+
+func run() -> Array[String]:
+	_check_what_is_new()
+	_check_who_knows()
+	_check_in_place()
+	_check_second_click()
+	_check_marks()
+	_check_words()
+	return failures
+
+
+## A bag that has had what the first evening brings: iron and copper.
+func _bag(more: Array[StringName] = []) -> Inventory:
+	var inv: Inventory = Inventory.new()
+	for id: StringName in ([&"log", &"planks", &"stone_a", &"ore_iron", &"ingot_iron", &"ore_copper", &"ingot_copper"] as Array[StringName]) + more:
+		inv.note_seen(id)
+	return inv
+
+
+func _ids(rows: Array[Crafting.Recipe]) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for r: Crafting.Recipe in rows:
+		out.append(r.id)
+	return out
+
+
+func _check_what_is_new() -> void:
+	for class_id: String in Config.CLASS_WEAPONS:
+		var inv: Inventory = _bag()
+		var rows: FreshRows = FreshRows.new()
+		check_eq(rows.look(inv, class_id).size(), 0, class_id + ": the first look knows what it finds")
+		check_eq(rows.count(Crafting.ANVIL), 0, class_id + ": and nothing is new")
+		inv.add(&"ore_silver", 2)
+		check_eq(_ids(rows.look(inv, class_id)), [&"ingot_silver"] as Array[StringName], class_id + ": the ore opens its bar")
+		check_eq(rows.look(inv, class_id).size(), 0, class_id + ": told once")
+		inv.add(&"ingot_silver", 1)
+		var got: Array[StringName] = _ids(rows.look(inv, class_id))
+		var want: Array[StringName] = SILVER.duplicate()
+		var own: StringName = Vow.silver(class_id)
+		if not want.has(own):
+			want.append(own)
+		got.sort()
+		want.sort()
+		check_eq(got, want, class_id + ": the bar opens the tools, the armour and his own weapon, not the others'")
+		check_eq(rows.count(Crafting.ANVIL), want.size() + 1, class_id + ": so many wait at the anvil")
+		check_eq(rows.count(Crafting.WORKBENCH), 0, class_id + ": and none elsewhere")
+		var worn: ItemStack = ItemStack.new(&"armor_t1", 1, 0)
+		worn.durability = 1
+		inv.slots[5] = worn
+		inv.note_seen(&"armor_t1")
+		inv.add(&"crystal_fire", 2)
+		var last: Array[StringName] = _ids(rows.look(inv, class_id))
+		check(not last.any(func(id: StringName) -> bool: return Crafting.recipe(id).is_repair() or Crafting.recipe(id).enchants()), "%s: no repair, no element on a piece (%s)" % [class_id, last])
+
+
+## A character loaded, a guest (his bag comes with the host's first inventory), another bag; and a station never opened, of which all would be new.
+func _check_who_knows() -> void:
+	var rows: FreshRows = FreshRows.new()
+	var guest: Inventory = Inventory.new()
+	check_eq(rows.look(guest, "paladin").size(), 0, "an empty bag: no look yet")
+	for id: StringName in _bag([&"ore_silver", &"ingot_silver"] as Array[StringName]).seen:
+		guest.note_seen(id)
+	check(rows.look(guest, "paladin").is_empty() and rows.count(Crafting.ANVIL) == 0, "what comes with the first inventory he brought along")
+	guest.note_seen(&"hide_fine")
+	guest.note_seen(&"rare_essence")
+	check_eq(_ids(rows.look(guest, "paladin")), [&"armor_rare"] as Array[StringName], "what comes after it is new (the snare of the same hide is the archer's)")
+	check(rows.look(_bag(), "paladin").is_empty() and rows.count(Crafting.ANVIL) == 0, "another bag: from the start")
+	var bare: Inventory = Inventory.new()
+	bare.note_seen(&"log")
+	rows.look(bare, "paladin")
+	bare.note_seen(&"ore_iron")
+	bare.note_seen(&"ingot_iron")
+	check(not rows.look(bare, "paladin").is_empty() and rows.count(Crafting.ANVIL) == 0, "an anvil he never stood at has nothing new to say")
+	rows.meet(Crafting.ANVIL)
+	bare.note_seen(&"ore_copper")
+	rows.look(bare, "paladin")
+	check_eq(rows.count(Crafting.ANVIL), 1, "once he has, it has")
+
+
+func _rows(names: String) -> Array[Crafting.Recipe]:
+	var out: Array[Crafting.Recipe] = []
+	for n: String in names.split(" ", false):
+		if not _named.has(n):
+			_named[n] = Crafting.Recipe.new()
+			_named[n].id = StringName(n)
+		out.append(_named[n])
+	return out
+
+
+var _named: Dictionary[String, Crafting.Recipe] = {}
+
+
+func _check_in_place() -> void:
+	for row: Array in [
+			["a b c", "a b c", "b", "a b c", "nothing new"],
+			["a b c", "x a b y c z", "b", "a b x y c z", "what would push it down goes under it"],
+			["a b c", "x y a b c", "c", "a b c x y", "in their order"],
+			["a b c", "x a y b c", "c", "a b c x y", "from two places too"],
+			["a b c", "x x2 a y b c", "c", "a b c x x2 y", "and a pair and one"],
+			["a b c", "a x b y c", "a", "a x b y c", "what comes under it stands where it would"],
+			["a b c", "x b c", "b", "b x c", "one gone, one come"],
+			["a b c", "x a c", "b", "x a c", "the pressed one gone: as it would be"]]:
+		var before: String = row[0]
+		var now: String = row[1]
+		var at: String = row[2]
+		var got: Array[Crafting.Recipe] = Crafting.in_place(_rows(before), _rows(now), _rows(at)[0])
+		check_eq(" ".join(_ids(got)), row[3], "%s" % row[4])
+
+
+func _panel(inv: Inventory, class_id: String, rows: FreshRows) -> CraftingPanel:
+	var view: SubViewport = SubViewport.new()
+	view.size = VIEW
+	add_node(view)
+	var panel: CraftingPanel = CraftingPanel.new()
+	view.add_child(panel)
+	panel.fresh = rows
+	_open(panel, inv, class_id)
+	return panel
+
+
+func _open(panel: CraftingPanel, inv: Inventory, class_id: String) -> void:
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.ANVIL
+	panel.open_for(at, inv, class_id)
+
+
+## The first silver bar (and the first iron one) pressed again and again in one place makes bars, whatever rows it opens.
+func _check_second_click() -> void:
+	for class_id: String in Config.CLASS_WEAPONS:
+		for ore: StringName in [&"ore_silver", &"ore_iron"] as Array[StringName]:
+			var inv: Inventory = _bag() if ore == &"ore_silver" else Inventory.new()
+			var bar: StringName = &"ingot_silver" if ore == &"ore_silver" else &"ingot_iron"
+			inv.add(ore, 3)
+			for id: StringName in [&"planks", &"ingot_copper"] as Array[StringName]:
+				inv.add(id, 8)  # enough for what stands over it
+			var rows: FreshRows = FreshRows.new()
+			rows.look(inv, class_id)
+			var panel: CraftingPanel = _panel(inv, class_id, rows)
+			var made: Array[StringName] = []
+			panel.craft_requested.connect(func(i: int) -> void:
+				var r: Crafting.Recipe = panel.recipes[i]
+				made.append(r.id)
+				check(Crafting.craft(r, class_id, inv).ok(), "setup: made")
+				panel.refresh())
+			var i: int = panel.recipes.find(Crafting.recipe(bar))
+			var point: Vector2 = Vector2(panel.row_rect(i).get_center())
+			var had: int = panel.recipes.size()
+			for n: int in 3:
+				panel.click_at(point)
+			check_eq(made, [bar, bar, bar] as Array[StringName], "%s, %s: three clicks in one place" % [class_id, bar])
+			check(panel.recipes.size() > had and panel.row_at(point) == panel.selected, "%s, %s: with rows come in, and the frame under the pointer" % [class_id, bar])
+			check_eq(panel._rests, Vector2.INF, "setup: a click there makes it")
+			panel.recipes.insert(0, Crafting.Recipe.new())  # a row over it that is gone the next time
+			panel.selected += 1
+			panel.refresh()
+			check(panel.selected_recipe() == Crafting.recipe(bar) and panel._rests == panel.get_local_mouse_position(), "it moved up from under the pointer: a click there frames what is there now, first")
+			panel.close()
+
+
+## Till when they are marked, and that the window shows them.
+func _check_marks() -> void:
+	for class_id: String in Config.CLASS_WEAPONS:
+		var inv: Inventory = _bag([&"ore_silver"] as Array[StringName])
+		var rows: FreshRows = FreshRows.new()
+		rows.look(inv, class_id)
+		var panel: CraftingPanel = _panel(inv, class_id, rows)
+		check(panel.recipes.filter(rows.has).is_empty(), class_id + ": as he knows it")
+		inv.add(&"ingot_silver", 2)
+		panel.refresh()
+		panel.came(rows.look(inv, class_id))
+		var n: int = rows.count(Crafting.ANVIL)
+		var seen: int = 0
+		for i: int in panel.recipes.size():
+			if panel.in_view(i) and rows.has(panel.recipes[i]):
+				seen += 1
+		check(n >= 4 and seen < n and panel.recipes.size() > panel.fit(), "%s: setup: %d new, %d of them in view" % [class_id, n, seen])
+		check(panel.more_words()[1].ends_with(NamesKo.new_recipes(n - seen)), "%s: the line under the rows says how many more (%s)" % [class_id, panel.more_words()])
+		var glows: int = panel._glows.size()
+		for t: int in CraftingPanel.NEW_GLOW_TICKS:
+			panel.cool_rows()
+		check(glows == n and panel._glows.is_empty() and rows.count(Crafting.ANVIL) == n, class_id + ": they glow as they come, and are marked after that")
+		panel.close()
+		check_eq(rows.count(Crafting.ANVIL), n - seen, class_id + ": closed: those he had in view are new no more")
+		inv.slots.fill(null)  # nothing there is anything for: the frame alone would leave the list at its top
+		_open(panel, inv, class_id)
+		var left: Array[Crafting.Recipe] = panel.recipes.filter(rows.has)
+		check(left.size() == n - seen and left.all(func(r: Crafting.Recipe) -> bool: return panel.in_view(panel.recipes.find(r))), class_id + ": opened again, the rest are in view")
+		check(panel.in_view(panel.selected), class_id + ": and so is the frame")
+		panel.close()
+		check_eq(rows.count(Crafting.ANVIL), 0, class_id + ": then none is")
+		_open(panel, inv, class_id)
+		check(panel.first == 0 or panel.selected >= panel.fit(), class_id + ": and it opens as ever")
+		panel.close()
+
+
+func _check_words() -> void:
+	check_eq(NamesKo.station_prompt(Crafting.ANVIL, 2, 5), NamesKo.item(&"anvil") + " · 새 제작법 5", "the prompt says what is new before what is to be mended")
+	check_eq(NamesKo.station_prompt(Crafting.WORKBENCH, 2, 0), NamesKo.station_prompt(Crafting.WORKBENCH), "and nothing where nothing is")
+	var inv: Inventory = _bag([&"ore_silver", &"ingot_silver", &"hide_fine", &"rare_essence"] as Array[StringName])
+	var rows: FreshRows = FreshRows.new()
+	var before: Inventory = Inventory.new()
+	before.note_seen(&"log")
+	rows.look(before, "paladin")
+	rows.meet(Crafting.ANVIL)
+	for id: StringName in inv.seen:
+		before.note_seen(id)
+	rows.look(before, "paladin")
+	var panel: CraftingPanel = _panel(before, "paladin", rows)
+	for to: int in panel.recipes.size() - panel.fit() + 1:
+		panel.first = to
+		var words: PackedStringArray = panel.more_words()
+		check(UiText.width(words[0]) + UiText.width(words[1]) + CraftingPanel.HEAD_GAP <= panel.panel_rect().size.x - 2 * CraftingPanel.PAD, "rolled by %d: both ends of the line have room (%s)" % [to, words])
+		check((words[0].is_empty()) == (to == 0) and words[1].is_empty() == (to == panel.recipes.size() - panel.fit()), "rolled by %d: each says what is past its end" % to)
