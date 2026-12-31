@@ -446,7 +446,9 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 			var one: Vector2 = Vector2(view.cam.unproject_position(foot).distance_to(view.cam.unproject_position(foot + own.mesh.global_basis.x)) / own.box.size.x,
 				view.cam.unproject_position(foot).distance_to(view.cam.unproject_position(foot + own.mesh.global_basis.y)) / own.box.size.y) * MapCam.dots / size.y
 			check((one - Vector2(1.0, cos(MapCam.now.angle) / MapCam.now.rise) * MapCam.DOTS_PX).length() < 0.15, "%s: each is so many of them wide, and as high as all that goes by it takes it to be (%s)" % [where, one])
-	check((SkillVfx.look() == FixtureView.unshaded_material()) != MapCam.now.dotted, "%s: and those of a skill's strip" % where)
+	var strip: Texture2D = SkillVfx.cut(&"slam", 360.0)
+	var drawn: ShaderMaterial = SkillVfx.look(strip) as ShaderMaterial
+	check((drawn != null) == MapCam.now.dotted and (drawn == null or drawn.get_shader_parameter(&"strip") == strip), "%s: and those of a skill's strip" % where)
 	for m: ShaderMaterial in [Solids3D.material("props"), Solids3D.material("dungeon"), view.walls._mat] as Array[ShaderMaterial]:
 		var worn: Texture2D = m.get_shader_parameter(&"atlas")
 		check(("_fine" in worn.resource_path) == MapCam.now.dotted, "%s: the solids and the walls wear %s" % [where, worn.resource_path])

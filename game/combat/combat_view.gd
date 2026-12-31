@@ -444,7 +444,6 @@ func _sync_bursts() -> void:
 			var sp: Sprite2D = Sprite2D.new()
 			sp.name = &"Sprite"
 			sp.centered = false
-			sp.material = SkillVfx.look()
 			sp.light_mask = Config.LIGHT_LAYER_ACTORS
 			n.add_child(sp)
 			entities.add_child(n)
@@ -458,6 +457,7 @@ func _sync_bursts() -> void:
 		if sheet != &"":  # 2-3 R73: its strip (an arc turned to its aim)
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
 				MapCam.now.in_picture(Combat.aim_vector(b.aim)).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
+			sprite.material = SkillVfx.look(sprite.texture)
 			sprite.visible = not _calls(b, n)
 			sprite.flip_v = SkillVfx.FROM_LEFT.has(sheet) and SwingArc.from_right(instance_from_id(b.owner_id) as Player, b.aim)
 			n.set_meta(BLADE, SkillVfx.is_blade(sheet, sprite.frame))
