@@ -353,7 +353,8 @@ func _check_main() -> void:
 	main.net.role = NetSession.Role.OFFLINE
 	main.net.world = null
 	main.net.day = null
-	main.day_clock.set_ticks(Config.DAY_TICKS + 60)
+	CliOptions.current().test_snuffer = LAMPS
+	main.day_clock.pin("night")
 	main.put_test_snuffer(LAMPS)
 	var h: HereticSim = a.snuffer.him
 	if check(h != null and main.player.sim_position.distance_to(Villagers.feet(a.snuffer.lamps[0])) < 5.0 * Config.TILE, "--test-snuffer: he is on his way, the player by the outermost lamp"):
@@ -370,6 +371,7 @@ func _check_main() -> void:
 		main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN_OUT))
 		main.step_road()
 		check(main.hud._note_texts.has(NamesKo.road_out(Morning.middle_px(c) - main.player.sim_position)), "a lamp out is told: %s" % [main.hud._note_texts])
+	CliOptions.current().test_snuffer = 0
 	check(CliOptions.parse(PackedStringArray(["--test-snuffer=6"])).test_snuffer == 6 and not CliOptions.parse(PackedStringArray(["--test-snuffer=3"])).errors.is_empty(), "--test-snuffer")
 	_quit(main)
 	SaveWorldTest._remove_dir(dir)

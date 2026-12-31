@@ -2255,9 +2255,10 @@ func _look_for_morning() -> void:
 		_note_road_morning()
 
 
-## The day the pilgrims' road goes by (-1: none): the sky's, and with --test-road (alone) the world's own, for a screenshot too.
+## The day the pilgrims' road goes by (-1: none): the sky's, and with --test-road or --test-snuffer (alone) the world's own, for a screenshot too.
 func _road_day() -> int:
-	return world_progress().day if CliOptions.current().test_road >= 0 and world_progress() != null and not _in_session() else sky_day()
+	var asked: bool = CliOptions.current().test_road >= 0 or CliOptions.current().test_snuffer > 0
+	return world_progress().day if asked and world_progress() != null and not _in_session() else sky_day()
 
 
 ## One tick of the pilgrims' road on the surface shown: the pilgrim, and twice a second where a lamp is wanted: on a day he is due till nightfall, and
@@ -9505,6 +9506,8 @@ func put_test_road(n: int) -> void:
 ## --test-snuffer: a night after the pilgrim's with the first `n` lamps of his road standing: who puts them out is on his way, the local player by the
 ## outermost.
 func put_test_snuffer(n: int) -> void:
+	if _in_session():
+		return
 	put_test_road(n)
 	world_progress().day += Snuffer.AFTER_DAYS
 	if not ensure_combat(Config.MAP_SURFACE):
