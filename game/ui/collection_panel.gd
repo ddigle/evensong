@@ -358,7 +358,7 @@ func shown_benefits() -> Array[StringName]:
 	return [StringName(whose if Config.CLASSES.has(whose) else Config.COLLECTION_CLASS), &"all", &"world"]
 
 
-## "이 쪽 3개 더" (on another page than the class's own "아처 3개 더"): how many more entries, and whose, benefit `which` waits for with `have` of them;
+## "그림 3개 더" (on another page than the class's own "아처 3개 더"): how many more entries, and whose, benefit `which` waits for with `have` of them;
 ## "받음" once it is lit.
 static func waits_text(which: StringName, have: int, on: String = "") -> String:
 	var n: int = Collection.needed_for(which) - have
