@@ -130,6 +130,15 @@ func _check_turn_hint(main: Main) -> void:
 		main.select_hotbar(1)
 	check(h.turn_hint == null and not h.turn_hint_rect().has_area(), "turned %d times: known" % TurnHint.TURNS)
 	main.select_hotbar(-1)
+	var window: Vector2i = MapCam.window
+	MapCam.window = Config.WINDOW_SIZE
+	MapCam.now = MapCam.MA
+	check(SkillRow.on() and h.turn_hint_rect().has_area(), "in the turned look the mouse stays")
+	var at_slot: int = inv.selected
+	main.select_hotbar(1)
+	check(inv.selected != at_slot and h.turn_hint == null and h.turn_hint_rect().has_area(), "and the hotbar turns with nobody counting")
+	MapCam.now = MapCam.OLD
+	MapCam.window = window
 	inv.slots.assign(held)
 	inv.select(was)
 	inv.changed.emit()
