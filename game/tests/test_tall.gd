@@ -825,6 +825,8 @@ func _check_turned(main: Main, view: View3D) -> void:
 	check(CombatView._aside(shot, [p, ally]) == Vector2.ZERO, "and his friend's, close by, does not leave it")
 	p.character.end_action()
 	_check_told(ally)
+	_check_drinks(p, view)
+	_check_drinks(ally, view)
 	TallSheet._known[WHO] = whole()
 	p.character.be_tall(false)
 	# Another class while he stands there.
@@ -900,6 +902,60 @@ func _check_told(ally: Player) -> void:
 	ally._shown_item = &""
 	ally.held_from_state = held
 	ally.character.class_id = was
+
+
+## With a bottle drawn in his hand there is none beside it. What he eats is drawn in no hand: he stands, and has it at his mouth, as fine as he is; from behind it
+## is not seen. A friend's the same, by what is seen in his hand.
+func _check_drinks(p: Player, view: View3D) -> void:
+	var cls: String = p.class_id()
+	var held: bool = p.held_from_state
+	p.held_from_state = p != view.main.player
+	p.character.class_id = "miner"
+	var known: Dictionary[String, TallSheet] = TallSheet._known
+	for with: TallSheet in [whole(), doing()] as Array[TallSheet]:
+		TallSheet._known = {"miner": with}
+		p.character.be_tall(false)
+		p.character.be_tall(true)
+		p.action_anim = Config.DRINK_ANIM
+		p.action_tick = 4
+		for item: StringName in [&"potion_healing", &"roast_meat", &"meat"] as Array[StringName]:
+			p.action_item = item if not p.held_from_state else &""  # of a friend that is not told
+			p._shown_item = item if p.held_from_state else &""
+			p._sync_view()
+			check(p.empty_handed() and not TallSheet.KINDS.has(p.character.wields), "%s: his weapon is out of his hands (%s)" % [item, p.character.wields])
+			var bottle: bool = item == &"potion_healing" and with.moves.has(TallActs.DRINK)
+			for side: int in 8:
+				var label: String = "%s, %s, looking %s, a friend %s" % [item, "with a bottle drawn" if with.moves.has(TallActs.DRINK) else "with none", Aim.SECTOR_NAMES[side], p.held_from_state]
+				p.character.side = side
+				p.character.tall.show_now()
+				check_eq(p.character.tall.seen_move(), TallActs.DRINK if bottle else TallSheet.IDLE, label + ": what he is seen to do")
+				view.takes.drinks([p] as Array[Player])
+				var behind: bool = side in [Aim.Sector.NORTH_WEST, Aim.Sector.NORTH, Aim.Sector.NORTH_EAST]
+				if not check_eq(view.takes._drinks.size(), 0 if bottle or behind else 1, label + ": one of it, where it is seen") or bottle or behind:
+					continue
+				var pic: Sprite3D = view.takes._drinks.values()[0]
+				check(is_equal_approx(pic.pixel_size, Ground3D.PX * TallSheet.DOT) and pic.rotation.z == 0.0, label + ": dot for dot as he is, and straight")
+				var from: Vector2 = p.character.tall.to_mouth(0.0)
+				var to: Vector2 = p.character.tall.to_mouth(1.0)
+				check(to.y < from.y and -to.y > with.top * 0.6 * TallSheet.DOT and -to.y < with.top * 0.8 * TallSheet.DOT, "%s: up to his mouth (%s, %s)" % [label, from, to])
+				check(signf(snappedf(to.x, 0.01)) == signf(snappedf(cos(side * PI / 4.0), 0.01)), "%s: on the side he looks to (%s)" % [label, to])
+		p.action_tick = Potions.impact_tick(Config.DRINK_ANIM)
+		view.takes.drinks([p] as Array[Player])
+		check(view.takes._drinks.is_empty(), "till it works")
+	p.action_item = &"pickaxe"
+	p._shown_item = &"pickaxe"
+	for row: Array in [[RigData.Anim.THROW, true], [RigData.Anim.SWORD, false], [RigData.Anim.MAGIC, false], [-1, false]]:
+		p.action_anim = row[0]
+		check_eq(p.empty_handed(), row[1], "action %d: whether his hands are without it" % p.action_anim)
+	TallSheet._known = known
+	p.character.class_id = cls
+	p.held_from_state = held
+	p.action_anim = -1
+	p.action_tick = 0
+	p.action_item = &""
+	p._shown_item = &""
+	p.character.be_tall(false)
+	p._sync_view()
 
 
 ## A dot of his is a dot of the picture's, and lies on one: in a picture of `odd` rows too.
