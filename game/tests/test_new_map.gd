@@ -128,6 +128,7 @@ func _check_saved() -> void:
 		main._on_local_player_ready(main.player)
 		check_eq(Vow.wide, name == "River", "%s: and a guest's by those of the world he came into" % what)
 		check(main.loaded != null and Village.kind_of(main.world.data) == (Village.Kind.RIVER if name == "River" else Village.Kind.OAK), "%s: opened with its own village" % what)
+		check_eq(main.hud._note_texts.has(NamesKo.VILLAGE_UNDRAWN), name == "River" and not Town3D.is_drawn(Village.Kind.RIVER), "%s: told that its village has no picture here" % name)
 		check_eq(main.worlds[Config.MAP_DUNGEON].data.size, (DungeonSet.WIDE if name == "River" else DungeonSet.OLD).sizes[Config.MAP_DUNGEON], "%s: and its own dungeon" % what)
 		var above: MapCam = row[3]
 		var below: MapCam = row[4]

@@ -1394,6 +1394,15 @@ func _check_next_step_line(main: Main) -> void:
 	main.world.last_altar_rect = Rect2i()
 	check_eq(NamesKo.entrance2_side(main._entrance2_way()), side, "got while someone carries the altar: the same side")
 	main.world.last_altar_rect = stood
+	var p: Player = main.player
+	var here: Vector2 = p.sim_position
+	var way_in: Vector2 = Vector2(SurfaceGen.entrance2_rect(main.world.data).get_center()) * Config.TILE
+	var told: Array[String] = []
+	for off: Vector2 in [Vector2(30, 0), Vector2(20, 0), Vector2(18, 8), Vector2(16, 12), Vector2(18, 7), Vector2(-20, 0)] as Array[Vector2]:
+		p.sim_position = way_in + off * Config.TILE
+		told.append(NamesKo.entrance2_side(main._entrance2_way()))
+	check_eq(told, ["서쪽 먼 곳", "서쪽 가까운 곳", "서쪽 가까운 곳", "북서쪽 가까운 곳", "북서쪽 가까운 곳", "동쪽 가까운 곳"], "from where he stands, the side kept over its edge")
+	p.sim_position = here
 	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
 	PM.step_main(main, 1)
 	check(hud.next_step.is_empty() and main._next_done, "tier 2: over")
