@@ -19,6 +19,8 @@ const LAST: int = HIDDEN
 
 ## The elites felled, by kind. A kind this build does not know is kept.
 var felled: Dictionary[StringName, int] = {}
+## The kinds whose talents opened and whose rows he has not been shown since (CraftingPanel._show_new; not saved).
+var fresh: Array[StringName] = []
 ## The kinds felled since Main last looked (Main._watch_talents), in turn.
 var news: Array[StringName] = []
 ## Ticks in which the next blow has FANGS' bite (slip).
@@ -52,6 +54,8 @@ static func known(kind: StringName) -> bool:
 func count(kind: StringName) -> void:
 	var had: int = felled.get(kind, 0)
 	felled[kind] = mini(had + 1, CharacterSave.FIT_MAX)
+	if felled[kind] == Config.TALENT_ELITES:
+		fresh.append(kind)
 	news.append(kind)
 
 
@@ -121,14 +125,24 @@ static func drag(b: BossFight.Bolt, players: Array[Player]) -> float:
 		return p.talents != null and p.vitals.alive() and p.sim_position.distance_to(b.pos) <= Config.TALENT_DRAG_PX and wears(p, SPITS)) else 1.0
 
 
-## The tiles of the elites up near `p` in `a`, whatever stands between, with HIDDEN on (view only: DustView.mark). One that has yet to come (the last of an
-## ambush, a shut tomb's) is not there.
-static func marks(a: Arena, p: Player) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
+## The elites up near `p` in `a`, whatever stands between, with HIDDEN on, the nearest first (view only: ShotMarks points to those out of the picture). One that has
+## yet to come (the last of an ambush, a shut tomb's) is not there.
+static func marks(a: Arena, p: Player) -> Array[HereticSim]:
+	var out: Array[HereticSim] = []
 	if a == null or not p.vitals.alive() or not wears(p, HIDDEN):
 		return out
 	for h: HereticSim in a.heretics:
 		if h.elite and h.alive() and h.pos.distance_to(p.sim_position) <= Config.TALENT_MARKS_TILES * Config.TILE:
+			out.append(h)
+	out.sort_custom(func(l: HereticSim, r: HereticSim) -> bool: return l.pos.distance_squared_to(p.sim_position) < r.pos.distance_squared_to(p.sim_position))
+	return out
+
+
+## The tiles of those of `them` that are under the ground: nothing else shows where (DustView.mark).
+static func sunk(them: Array[HereticSim]) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for h: HereticSim in them:
+		if h.sink_in > 0:
 			out.append(Aim.feet_cell(h.pos))
 	return out
 
