@@ -48,6 +48,10 @@ const TALES: Dictionary[StringName, Texture2D] = {
 }
 const TALE_FOOT: Vector2 = Vector2(24, 45)
 const TABLE_FOOT: Vector2 = Vector2(32, 45)
+## The bell tower's stand-ins (_build_tower): how many piles of logs lie on each other at each stage, how high one is, and how far apart the shares lie (px).
+const TOWER_LOGS: Array[int] = [0, 0, 1, 3, 5]
+const TOWER_LOG_PX: float = 14.0
+const TOWER_PILE_PX: float = 12.0
 
 
 ## Something drawn or lit that comes or goes with a plot (`group`: from it on, `until`: before it; &"" = always).
@@ -86,6 +90,11 @@ var _lights: Array[PointLight2D] = []
 var _burning: PackedFloat32Array = []  # show_lamps' last
 ## R93: the oak village's plants by map cell (their feet).
 var _plants: Dictionary[Vector2i, Array] = {}
+## The bell tower (Belfry) as it is shown: its stage, whose shares lie there, and what draws them.
+var _tower: int = 0
+var _tower_given: Array[StringName] = []
+var _tower_seen: Array[SolidStage.Seen] = []
+var _tower_piles: Array[Node2D] = []
 var _tweens: Array[Tween] = []
 var _puffs: Array[Node2D] = []
 ## The ground drawn by _build_ground and its sets' pictures, read by wet_at (the shade over the stream).
@@ -138,6 +147,12 @@ func _clear() -> void:
 	for e: SolidStage.Seen in _seen:
 		_stage.drop(e)
 	_seen.clear()
+	_clear_tower()
+	_tower_given.clear()
+	for n: Node2D in _tower_piles:
+		if is_instance_valid(n):
+			n.free()
+	_tower_piles.clear()
 	for n: Node in get_children():
 		n.free()
 	for list: Array in [standing, _lights]:
@@ -188,6 +203,67 @@ func show_tale(id: StringName, on: bool) -> void:
 	for part: Part in _parts:
 		if part.spec != null and part.spec.what == VillageTales.OLD_MODEL.get(id, &""):
 			part.node.visible = _shown(part)
+
+
+## The bell tower at the stage `p` has it at, with this stage's shares lying before it, once its site is staked out (Belfry). A stage that came while it is
+## looked at rises like a house.
+func show_belfry(p: WorldProgress) -> void:
+	var at: int = Belfry.stage(p) if kind != Village.Kind.NONE and _raised.get(Belfry.PLOT, false) else 0
+	var given: Array[StringName] = []
+	if at > 0:
+		given = Belfry.given_by(p)
+	if at == _tower and given == _tower_given:
+		return
+	var rises: bool = at > _tower and _tower > 0 and is_visible_in_tree()
+	if at != _tower:
+		_clear_tower()
+		_tower = at
+		if at > 0:
+			_build_tower(at)
+		if rises:
+			var nodes: Array[CanvasItem] = []
+			nodes.assign(_tower_seen.map(func(e: SolidStage.Seen) -> CanvasItem: return e.sprite))
+			_rise(_layout.plot(Belfry.PLOT), nodes)
+	_tower_given = given
+	for n: Node2D in _tower_piles:
+		n.queue_free()
+	_tower_piles.clear()
+	var foot: Vector2 = Belfry.foot(data) if at > 0 else Vector2.ZERO
+	for id: StringName in given:
+		var sp: Sprite2D = Sprite2D.new()
+		sp.texture = ItemIcons.texture_for(Belfry.ASKS[id])
+		sp.offset = Vector2(0.0, -sp.texture.get_height() / 2.0)
+		sp.light_mask = Config.LIGHT_LAYER_ACTORS
+		var pile: Node2D = Node2D.new()
+		pile.name = "Belfry_%s" % id
+		pile.position = foot + Vector2((VillagerTalk.IDS.find(id) - 1.5) * TOWER_PILE_PX, -1.0)
+		pile.add_child(sp)
+		_entities.add_child(pile)
+		_tower_piles.append(pile)
+
+
+## Stand-ins till it has pictures of its own: stakes round the site and logs piled higher at each stage, and the mill's body for the tower.
+func _build_tower(at: int) -> void:
+	var foot: Vector2 = Belfry.foot(data) - Vector2(0.0, Belfry.SIZE.y * Config.TILE / 2.0)
+	if at > Belfry.STAGES:
+		_tower_seen.append(_stage.make(&"mill", foot))
+	else:
+		_tower_seen.append(_stage.make(&"stakes_mill", foot, -40.0))
+		for i: int in TOWER_LOGS[at]:
+			_tower_seen.append(_stage.make(&"logpile", foot, float(i)))
+			_tower_seen[0].hang(_tower_seen[-1].sprite, Vector3(0.0, 0.0, i * TOWER_LOG_PX))
+	for e: SolidStage.Seen in _tower_seen:
+		e.sprite.name = "Belfry_%d" % _tower_seen.find(e)
+		_entities.add_child(e.sprite)
+
+
+func _clear_tower() -> void:
+	for e: SolidStage.Seen in _tower_seen:
+		_stage.drop(e)
+		if is_instance_valid(e.sprite):
+			e.sprite.queue_free()
+	_tower_seen.clear()
+	_tower = 0
 
 
 func _part(node: CanvasItem, group: Variant, until: Variant = "") -> Part:
@@ -381,7 +457,9 @@ func update_cell(c: Vector2i) -> void:
 			if part.node.visible and part.group == p.id:
 				fresh.append(part)
 	if now and is_visible_in_tree():
-		_rise(p, fresh)
+		var nodes: Array[CanvasItem] = []
+		nodes.assign(fresh.map(func(part: Part) -> CanvasItem: return part.node))
+		_rise(p, nodes)
 
 
 ## The terrain at vertex `c` was edited: its plants, and the painted floor over it.
@@ -394,12 +472,12 @@ func update_around(c: Vector2i) -> void:
 
 ## View only: plot `p`'s pieces come up (their self_modulate.a tells how far: Solids3D._lift, and View3D lights its lamps after) while dust goes up
 ## along its foot.
-func _rise(p: Village.Plot, fresh: Array[Part]) -> void:
+func _rise(p: Village.Plot, fresh: Array[CanvasItem]) -> void:
 	var t: Tween = create_tween().set_parallel(true)
 	_tweens.append(t)
-	for part: Part in fresh:
-		part.node.self_modulate.a = 0.0  # not modulate: show_behind's
-		t.tween_property(part.node, ^"self_modulate:a", 1.0, RISE_SEC)
+	for node: CanvasItem in fresh:
+		node.self_modulate.a = 0.0  # not modulate: show_behind's
+		t.tween_property(node, ^"self_modulate:a", 1.0, RISE_SEC)
 	var foot: Array[Vector2i] = []
 	for c: Vector2i in p.cells:
 		if not p.cells.has(c + Vector2i.DOWN):
@@ -440,6 +518,9 @@ func settle() -> void:
 	for part: Part in _parts:
 		if is_instance_valid(part.node):
 			part.node.self_modulate.a = 1.0
+	for e: SolidStage.Seen in _tower_seen:
+		if is_instance_valid(e.sprite):
+			e.sprite.self_modulate.a = 1.0
 	for puff: Node2D in _puffs:
 		if is_instance_valid(puff):
 			puff.queue_free()

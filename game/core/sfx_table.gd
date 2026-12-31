@@ -154,6 +154,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"stroke": [-27.0, 1, 1, "cure8", "함께 사는 생물을 쓰다듬음", 5.0],
 	&"star_falls": [-25.0, 1, 2, "cure8", "별똥별이 지나감", 3.0],
 	&"star_lands": [-19.0, 1, 2, "explosionCrunch_002", "별똥별이 떨어짐", -3.0],
+	&"belfry": [-20.0, 2, 1, "sfx1_bell_01", "마을의 종: 해가 짐", -14.0],
+	&"belfry_below": [-27.0, 2, 1, "sfx1_bell_01", "마을의 종: 던전에서 들림", -14.0],
 	&"pilgrim": [-26.0, 1, 1, "sign_hand_bell", "순례자의 손종: 제단에 닿음, 떠남"],
 	# the altar and the prayer
 	&"prayer_start": [-21.0, 1, 2, "bell_ding3", "기도 시작", -5.0],
@@ -201,7 +203,7 @@ const GROUPS: Dictionary[StringName, String] = {
 ## Bells and chimes keep their note (no pitch wobble).
 const TUNED: Array[StringName] = [
 	&"lamp_lit", &"prayer_start", &"prayer_turn", &"prayer_end", &"nightfall", &"dawn", &"oath", &"craft_relic", &"blessing", &"saint_warn_cross", &"note",
-	&"runner_call", &"pilgrim", &"vow_kept", &"vow_broken", &"hammer_hit",
+	&"runner_call", &"pilgrim", &"belfry", &"belfry_below", &"vow_kept", &"vow_broken", &"hammer_hit",
 ]
 ## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles, a zone
 ## that heals twice a second (heard every other time).

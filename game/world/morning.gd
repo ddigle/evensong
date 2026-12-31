@@ -16,6 +16,8 @@ var kept_at: Vector2 = Vector2.INF
 var herbs_at: Vector2 = Vector2.INF
 ## What a villager's tale brought since the day before, by whose it is, and where it stands.
 var tales: Dictionary[StringName, Vector2] = {}
+## The village's great favour began, or the bell tower is a stage further: the stage it is at now (Belfry.stage; 0: nothing new).
+var tower: int = 0
 ## For the log.
 var says: PackedStringArray = []
 
@@ -60,6 +62,9 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 	for e: EditLog.WorldEdit in seeds:
 		out.says.append("EVENSONG_VILLAGE seed=%s at=%s" % [e.drop.item, e.drop.cell()])
 	out.tales = new_tales(data, stood)
+	if Belfry.dawn(data):
+		out.tower = Belfry.stage(data.progress)
+		out.says.append("EVENSONG_BELFRY stage=%d" % out.tower)
 	return out
 
 
