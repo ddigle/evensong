@@ -1,5 +1,6 @@
 extends "res://tests/base_test.gd"
-## View only: a thrown potion that broke, in whole dots in the turned look (Splash3D), on the upper picture in every other (CombatView).
+## View only: a thrown potion that broke, and a bloated one that burst, in whole dots in the turned look (Splash3D, Burst3D), on the upper picture in every other
+## (CombatView).
 
 const K := preload("res://tests/test_kinds.gd")
 const C := preload("res://tests/test_combat.gd")
@@ -54,7 +55,107 @@ func run() -> Array[String]:
 			check(not fine.visible, "and where no fight is there is none")
 		fine.get_parent().remove_child(fine)
 		fine.free()
+		_check_sack(a, view, ground, look)
 		root.get_parent().remove_child(root)
 		root.free()
 	MapCam.use(MapCam.OLD)
 	return failures
+
+
+func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> void:
+	for kind: int in Burst3D.OF:
+		for row: Array in Burst3D.OF[kind]:
+			var sheet: String = row[0]
+			var cell: float = row[1]
+			var foot: float = row[2]
+			var radius: float = row[3]
+			check_eq(Vector2i(ShotArt.sheet(sheet).get_size()), Vector2i(Burst3D.COLUMNS, 1) * int(cell * MapCam.DOTS_PX), "%s: by the same cells" % sheet)
+			check(foot + radius * sin(MapCam.MA.angle) < cell / 2.0 and radius < cell / 2.0, "%s: its circle has room" % sheet)
+	a.bursts.clear()
+	for kind: int in [Arena.BurstKind.BODY_BURST, Arena.BurstKind.BODY_BURST, Arena.BurstKind.SLAM] as Array[int]:
+		var strip: StringName = SkillVfx.BURSTS[kind][0]
+		a.add_burst(kind, C.feet(Vector2i(8 + 6 * a.bursts.size(), 15)), SkillVfx.drawn_radius(strip))
+	a.bursts[1].age = Config.SKILL_BURST_TICKS - 1
+	view.sync([], true)
+	for b: Arena.Burst in a.bursts:
+		var flat: Sprite2D = view.bursts[b.id].get_node(^"Sprite") as Sprite2D
+		check(flat.visible == (not look.dotted or b.kind != Arena.BurstKind.BODY_BURST), "the old strip, but not where it is drawn anew (%d)" % b.kind)
+		check(view.burst_grounds.has(b.id) and view.burst_grounds[b.id].visible, "the ring on the ground is there in every look")
+	var sack: Burst3D = add_node(Burst3D.new(Arena.BurstKind.BODY_BURST)) as Burst3D
+	var stands: float = Burst3D.OF[sack.kind][0][2]
+	sack.follow(a, ground)
+	check_eq(sack.cells, PackedInt32Array([0, Burst3D.COLUMNS - 1]) if look.dotted else PackedInt32Array(), "both of them at their age, the slam not")
+	if look.dotted:
+		check((sack.broken[0].origin - Vector3(0.0, stands / cos(look.angle) * Ground3D.PX, 0.0)).is_equal_approx(ground.at(a.bursts[0].pos)), "where he stood")
+		check(sack.turned[0] != sack.turned[1], "one after the other is seen the other way round")
+	var dug: Burst3D = add_node(Burst3D.new(Arena.BurstKind.ROOT_DUG)) as Burst3D
+	a.add_burst(Arena.BurstKind.ROOT_DUG, C.feet(Vector2i(30, 15)), float(Config.TILE))
+	view.sync([], true)
+	dug.follow(a, ground)
+	check_eq(dug.cells, PackedInt32Array([0]) if look.dotted else PackedInt32Array(), "the ground that breaks open, and no other burst")
+	check((view.bursts[a.bursts[-1].id].get_node(^"Sprite") as Sprite2D).visible != look.dotted, "its strip elsewhere")
+	dug.get_parent().remove_child(dug)
+	dug.free()
+	var small: float = Config.HERETIC_TRICKS[HereticSim.BLOATED]["pool_px"]
+	var usual: float = Config.HERETIC_KINDS[HereticSim.BLOATED]["pool_radius_px"]
+	for radius: float in [usual, 34.0, 20.0, small] as Array[float]:
+		_check_cleared(a, view, ground, look, radius)
+	_check_splat(a, view, ground, look)
+	sack.get_parent().remove_child(sack)
+	sack.free()
+	a.bursts.clear()
+
+
+## A root's spit that ended: it breaks once, for as long as its strip does.
+func _check_splat(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> void:
+	check_eq(HereticArt.fx_once_rect("spit_hit", Burst3D.SPLAT_TICKS), Rect2i(), "as long as the strip")
+	check(HereticArt.fx_once_rect("spit_hit", Burst3D.SPLAT_TICKS - 1).has_area(), "and no longer")
+	var spit: BossFight.Bolt = BossFight.Bolt.new()
+	spit.id = 77
+	spit.dir = Vector2.RIGHT
+	spit.origin = C.feet(Vector2i(8, 10))
+	spit.pos = C.feet(Vector2i(12, 10))
+	a.spits.append(spit)
+	view.sync([], true)
+	a.spits.clear()
+	spit.done = true
+	var splat: Burst3D = add_node(Burst3D.new(Burst3D.SPLAT)) as Burst3D
+	splat.follow(a, ground)
+	check(splat.cells.is_empty(), "nobody's: none")
+	splat.view = view
+	var seen: Array[int] = []
+	var stands: float = Burst3D.OF[Burst3D.SPLAT][0][2]
+	for i: int in Burst3D.SPLAT_TICKS + 2:
+		view.sync([], true)
+		splat.follow(a, ground)
+		if not splat.cells.is_empty():
+			seen.append(splat.cells[0])
+			check(ground.at(spit.pos.round()).distance_to(splat.broken[0].origin - Vector3(0.0, stands / cos(look.angle) * Ground3D.PX, 0.0)) < 0.01, "where it ended")
+		for s: Node2D in view.kinds_view.splashes:
+			check((s.get_node(^"Sprite") as Sprite2D).visible != look.dotted, "its strip elsewhere")
+	if look.dotted:
+		check(seen.size() == Burst3D.SPLAT_TICKS and seen[0] == 0 and seen[-1] == Burst3D.COLUMNS - 1, "all of its pictures, once (%s)" % str(seen))
+	else:
+		check(seen.is_empty(), "none here")
+	splat.get_parent().remove_child(splat)
+	splat.free()
+
+
+## A pool that is cleansed and a fire that is put out: one picture each, a large pool's the large one.
+func _check_cleared(a: Arena, view: CombatView, ground: Ground3D, look: MapCam, radius: float) -> void:
+	a.bursts.clear()
+	a.add_burst(Arena.BurstKind.POOL_CLEAN, C.feet(Vector2i(10, 12)), radius)
+	a.add_burst(Arena.BurstKind.FIRE_OUT, C.feet(Vector2i(20, 12)), 20.0)
+	view.sync([], true)
+	var seen: PackedStringArray = []
+	for kind: int in [Arena.BurstKind.POOL_CLEAN, Arena.BurstKind.FIRE_OUT] as Array[int]:
+		for i: int in Burst3D.OF[kind].size():
+			var one: Burst3D = add_node(Burst3D.new(kind, i)) as Burst3D
+			one.follow(a, ground)
+			if not one.cells.is_empty():
+				seen.append(str(Burst3D.OF[kind][i][0]))
+			one.get_parent().remove_child(one)
+			one.free()
+	check_eq(seen, PackedStringArray(["clear_big" if radius > 28.0 else "clear" if radius > 19.0 else "clear_small", "doused"]) if look.dotted else PackedStringArray(), "a pool of %d px and a fire" % roundi(radius))
+	for b: Arena.Burst in a.bursts:
+		check((view.bursts[b.id].get_node(^"Sprite") as Sprite2D).visible != look.dotted, "their strips elsewhere")
