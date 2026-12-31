@@ -8,7 +8,11 @@ extends RefCounted
 ##   dots_per_tile  64: no other density is taken
 ##   foot           [x, y] in a cell: the middle between the feet, and the first row under the soles. x ends in .5 where the figure has a middle column
 ##   top            how high it is over its feet as it stands, hat and all
-##   layers         the names of what it is drawn of, from the back to the front: "body" is one of them
+##   layers         the names of what it is drawn of, from the back to the front: "body" is one of them. "back:iron", "front:iron" and the like are the
+##                  weapon of its class in its hand, of one KIND: they are in it only as he has that one there (TallActs.held), each as much of it as the hand and
+##                  the body leave to be seen in that frame. A movement without that kind has "basic"'s, and without that one either its hand is empty.
+##                  "glow:iron", or "glow" that is always there: the dots that shine by themselves, by night too (a lantern's panes); as dark as they are by day
+##   rows           8: it has pictures of its own to the left too, in all of anims, and nothing of it is mirrored; without it, it has five of them, or three
 ##   anims          by name; "idle" there must be, "walk" and "run" each stands in for the other, and idle for both. What it does goes by TallActs.SHOWN, and
 ##                  by "dash", "drink", "hurt" and "death"; of what it has not, it stands. Of each:
 ##     frames          how many
@@ -16,9 +20,11 @@ extends RefCounted
 ##                     needs neither: that is over with the rules'
 ##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
 ##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff
-##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes; []: none
+##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes, each as
+##                     large as it is; []: none
 ## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
-## diagonals look to the right, and are mirrored for the left. A cell is no larger than Cards3D.TALL round the foot.
+## diagonals look to the right, and are mirrored for the left; or, of eight, after those five come the left side, the front turned to the left and the back turned
+## to the left, for a figure whose two sides are not alike. A cell is no larger than Cards3D.TALL round the foot.
 
 const DIR: String = "res://art/tall/"
 const DOT: float = 1.0 / MapCam.DOTS_PX
@@ -27,10 +33,16 @@ const IDLE: StringName = &"idle"
 const WALK: StringName = &"walk"
 const RUN: StringName = &"run"
 const BODY: StringName = &"body"
+const GLOW: String = "glow"
+## The weapon of its class as the smith leaves it (Gear.tier), and a hand with anything else in it, or nothing.
+const NONE: StringName = &"none"
+const BASIC: StringName = &"basic"
+const KINDS: Array[StringName] = [BASIC, &"iron", &"silver"]
 ## What is shown for a movement it has not: the first of these it has.
 const INSTEAD: Dictionary[StringName, Array] = {WALK: [RUN, IDLE], RUN: [WALK, IDLE]}
 ## By the way it looks in the picture (Aim.Sector): its row.
 const ROWS: Array[int] = [0, 3, 1, 3, 0, 4, 2, 4]
+const ROWS_8: Array[int] = [0, 3, 1, 6, 5, 7, 2, 4]
 
 
 class Move:
@@ -43,6 +55,11 @@ class Move:
 	var rows: int = 0
 	var src: Dictionary[StringName, Array] = {}  # layer -> of Rect2 in the texture (Rect2(): nothing there), row after row
 	var at: Dictionary[StringName, PackedVector2Array] = {}  # and its corner in the cell
+	var kinds: Array[StringName] = []  # the weapons it has pictures of
+
+	## Which weapon is seen in it, of who holds `kind`.
+	func shows(kind: StringName) -> StringName:
+		return kind if kind == NONE or kinds.has(kind) else BASIC if kinds.has(BASIC) else NONE
 
 
 ## By class; null: it has none.
@@ -51,10 +68,21 @@ static var _known: Dictionary[String, TallSheet] = {}
 var texture: Texture2D
 var foot: Vector2
 var top: float
+var both: bool = false  # it has eight rows: its left is drawn too
 var layers: Array[StringName] = []
 var moves: Dictionary[StringName, Move] = {}
 ## By row, where its feet are as it stands (FootShade3D.feet_in, but from the foot); empty: its picture is still looked at.
 var feet: Array[Vector3] = []
+
+
+## The weapon that layer `l` belongs to; &"": it is always there.
+static func kind_of(l: StringName) -> StringName:
+	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") else &""
+
+
+## Whether layer `l` shines by itself.
+static func shines(l: StringName) -> bool:
+	return String(l).get_slice(":", 0) == GLOW
 
 
 ## The one that shows class `class_id`; null: it has its small body.
@@ -107,6 +135,9 @@ func _take(said: Dictionary) -> String:
 		return "not a foot"
 	foot = Vector2(Village.real(at[0]), Village.real(at[1]))
 	top = _number(said, "top", 0.0)
+	both = said.has("rows") and Village.num(said["rows"]) == ROWS_8.size()
+	if said.has("rows") and not both and Village.num(said["rows"]) != 5:
+		return "%s rows" % said["rows"]
 	for l: Variant in said["layers"]:
 		layers.append(StringName(str(l)))
 	var all: Dictionary = said["anims"]
@@ -152,8 +183,10 @@ func _add(m: StringName, said: Dictionary) -> String:
 			at.append(Vector2(Village.real(c[4]), Village.real(c[5])) if c.size() == 6 else Vector2.ZERO)
 		if a.rows == 0:
 			a.rows = src.size() / a.frames
-		if a.rows not in [3, 5] or src.size() != a.rows * a.frames:
+		if a.rows not in ([ROWS_8.size()] if both else [3, 5]) or src.size() != a.rows * a.frames:
 			return "%d pictures of '%s' for %d frames" % [src.size(), l, a.frames]
+		if src.any(func(r: Rect2) -> bool: return r.has_area()) and not kind_of(l).is_empty() and not a.kinds.has(kind_of(l)):
+			a.kinds.append(kind_of(l))
 		a.src[l] = src
 		a.at[l] = at
 	if said.get("lands", []) is Array:
@@ -183,6 +216,20 @@ func _find_feet(img: Image) -> void:
 		var to: Vector2 = m.at[BODY][row * m.frames] - foot
 		var f: Vector3 = FootShade3D.feet_in(img, Rect2i(cell), MapCam.DOTS_PX)
 		feet.append(Vector3(f.x + to.x, f.y, -f.z - to.y))
+
+
+## The row in which it looks to `side` (Aim.Sector).
+func row_of(side: int) -> int:
+	return ROWS_8[side] if both else ROWS[side]
+
+
+## Whether that is another one's, mirrored.
+func mirrors(side: int) -> bool:
+	return not both and looks_left(side)
+
+
+static func looks_left(side: int) -> bool:
+	return side > Aim.Sector.SOUTH and side < Aim.Sector.NORTH
 
 
 static func _number(said: Dictionary, key: String, other: float) -> float:

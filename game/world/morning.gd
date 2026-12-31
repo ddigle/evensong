@@ -26,8 +26,8 @@ var says: PackedStringArray = []
 
 ## The morning of the day `data`'s progress is on by now. `stood`: whose things stood before that day began (VillageTales.standing), `bodies`: the feet
 ## (px) of who is on the surface, `put`: applies one edit (EditLog.WorldEdit). `quiet`: the first dungeon's heretic shrine is broken (CorruptionSpread.entrance_open): herbs grow
-## by its entrance (WildGrowth.by_entrance). `alone`: no session's morning; only then the bell tower goes on (Belfry).
-static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Vector2], put: Callable, quiet: bool = false, alone: bool = false) -> Morning:
+## by its entrance (WildGrowth.by_entrance).
+static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Vector2], put: Callable, quiet: bool = false) -> Morning:
 	var out: Morning = Morning.new()
 	if data == null or data.progress == null:
 		return out
@@ -69,7 +69,7 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 	for e: EditLog.WorldEdit in seeds:
 		out.says.append("EVENSONG_VILLAGE seed=%s at=%s" % [e.drop.item, e.drop.cell()])
 	out.tales = new_tales(data, stood)
-	if alone and Belfry.dawn(data):
+	if Belfry.dawn(data):
 		out.tower = Belfry.stage(data.progress)
 		out.says.append("EVENSONG_BELFRY stage=%d" % out.tower)
 	return out
@@ -78,8 +78,8 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 ## The same as a guest of a session sees it on the map `data` a moment after that dawn. `sprung`: how many herbs, mushrooms and stones (WildGrowth.family)
 ## the host's edits brought meanwhile: the ring's and those in yesterday's among them, which `grown` does not speak of. He does not know whether the first
 ## dungeon's shrine is broken: all the herbs its entrance may have, in one morning, say so (of the fields' own, in 4000 mornings on bare fields, two came up
-## there 17 times and three never).
-static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[StringName, int]) -> Morning:
+## there 17 times and three never). `built`: the stage the bell tower was at before that dawn (Belfry.stage).
+static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[StringName, int], built: int = Belfry.STAGES + 1) -> Morning:
 	var out: Morning = Morning.new()
 	if data == null or data.progress == null:
 		return out
@@ -111,6 +111,8 @@ static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[S
 		out.herbs_at = by_entrance_px(data)
 	out.grown = told(WildGrowth.rained_on(data.world_seed, day - 1), maxi(herbs, 0), maxi(mushrooms, 0), stones, data.progress.marked_yesterday(WorldProgress.MARK_LAMPS))
 	out.tales = new_tales(data, stood)
+	if Belfry.stage(data.progress) > built:
+		out.tower = Belfry.stage(data.progress)
 	return out
 
 

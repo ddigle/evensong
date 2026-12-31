@@ -235,7 +235,7 @@ func _meet(arena: Arena, me: Player, at: Vector2, lands: bool, now: Dictionary[i
 		return
 	for id: StringName in met:
 		var told: int = skill_worth(me, id, _focus) if Skills.is_skill(id) else worth(me, id)
-		Feel.straw_hit(me, at, told, Feel.metal_of(id, me.inventory.selected_stack()))
+		Feel.straw_hit(me, at, told, Feel.metal_of(id, me.inventory.selected_stack()), id)
 		if told > 0 and not Skills.is_skill(id):
 			shown += 1
 			shown_item = id
