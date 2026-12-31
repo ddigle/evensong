@@ -615,6 +615,23 @@ func _check_torch_held(main: Main, view: View3D) -> void:
 			seen.append(Vector2(view.near_lamp.omni_range, view.near_lamp.light_energy if view.near_lamp.visible else 0.0))
 		check(seen[1].x > seen[0].x * 1.2 and (seen[1].y > seen[0].y * 1.3 if hour > 0.0 else seen[1].y == 0.0), "hour %.0f: a torch in his hand (%s, bare %s)" % [hour, seen[1], seen[0]])
 	check(view.find_children("*", "OmniLight3D", true, false).size() <= lamps, "no lamp more")
+	var friend: Player = main.add_ally("miner", false)
+	await await_frames(3)
+	l.evening_on = true  # the frames between had the day's own
+	l.daylight_shown = 1.0
+	view._process(0.0)
+	for lit: bool in [true, false] as Array[bool]:
+		friend.torch_glow = float(lit)
+		friend._light_body()
+		var id: int = friend.body_light.get_instance_id()
+		for i: int in 200:  # it goes out bit by bit (_dies)
+			view._process(0.0)
+			if lit or not view._lamps.has(id) or not view._lamps[id].visible:
+				break
+		check_eq(view._lamps.has(id) and view._lamps[id].visible and view._lamps[id].light_energy > 0.5, lit, "a friend's torch lights the place by night (%s; hour %.2f, %.2f)" % [lit, view._hour, friend.body_light.energy])
+	main.allies.erase(friend)
+	main.world.entities.remove_child(friend)
+	friend.free()
 	l.evening_on = was[0]
 	l.daylight_shown = was[1]
 	main.player.torch_glow = was[2]
@@ -1823,7 +1840,7 @@ func _check_game() -> void:
 	await await_frames(2)
 	check(View3D.live == view, "on again")
 	_check_grouped(view)
-	_check_torch_held(main, view)
+	await _check_torch_held(main, view)
 	view._calm_folk()
 	check(view._deeds.is_empty() and _calm_of(view.cards._of[main.player]) == 1.0 and view.light_on(main.player.position).x < 1.0,
 		"by day above ground nothing of him is taken (%s)" % view.light_on(main.player.position))
