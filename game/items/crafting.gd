@@ -628,6 +628,23 @@ static func under_their_gear(rows: Array[Recipe], cuts: Array[Recipe]) -> Array[
 	return out
 
 
+## `now`, the rows of a window that is open, with those of `before` where they stood in it: each new one comes under the row it follows in `now`, or under
+## `at` (the one just pressed) where that would push `at` down. A second click in the same place met the row above it, and made that.
+static func in_place(before: Array[Recipe], now: Array[Recipe], at: Recipe) -> Array[Recipe]:
+	var out: Array[Recipe] = before.filter(func(r: Recipe) -> bool: return now.has(r))
+	var over: Recipe = null
+	var under: Recipe = at  # the last that went under it
+	for r: Recipe in now:
+		if not out.has(r):
+			if out.find(over) <= out.find(at) and out.has(at):
+				over = under
+			if over == under:
+				under = r
+			out.insert(out.find(over) + 1, r)
+		over = r
+	return out
+
+
 ## The recipes of station `kind` the panel shows for `inv` (the unlocked ones, in order). M7a: a repair recipe only while
 ## `inv` holds a worn one of its item; M7-fix: and only with Gear.repair_on.
 static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgress = null) -> Array[Recipe]:

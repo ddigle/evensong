@@ -436,7 +436,10 @@ func _start() -> void:
 	flat = Flat3D.new()
 	add_child(flat)
 	flat.look_at_canvas(get_viewport().world_2d)
-	Solids3D.crown(Village.kind_of(main.worlds[Config.MAP_SURFACE].data) if main.worlds.has(Config.MAP_SURFACE) else village)
+	var above: int = Village.kind_of(main.worlds[Config.MAP_SURFACE].data) if main.worlds.has(Config.MAP_SURFACE) else village
+	Solids3D.crown(above)
+	if main.worlds.has(Config.MAP_SURFACE) and not Town3D.is_drawn(above):
+		Town3D.let_go()
 	solids = Solids3D.new()
 	add_child(solids)
 	solids.setup(world.solids, ground)
@@ -448,6 +451,7 @@ func _start() -> void:
 	walls = Walls3D.new()
 	add_child(walls)
 	walls.setup(world.builds, ground)
+	Opening.at("3D: ground, solids, walls")
 	cards = Cards3D.new()
 	cards.data = _data
 	add_child(cards)
@@ -466,6 +470,7 @@ func _start() -> void:
 		_caves_kept.erase(_data.map_id)
 	_floor_mat = cave.drawn if cave != null else ShaderMaterial.new()
 	_build_floor(oak, below)
+	Opening.at("3D: cards, floor")
 	if below:
 		delve = _kept_delve() if Deep3D.is_drawn(world.data) else null
 		if delve != null:
@@ -498,6 +503,7 @@ func _start() -> void:
 	cards.cave = cave
 	cards.deep = delve
 	cards.setup(world.entities, ground, solids)
+	Opening.at("3D: wood, cards set up")
 	if below and MapCam.now.share > 0.0:
 		BossFightView.up_of = cards.up_of
 	if not below and Town3D.is_drawn(village):
@@ -507,6 +513,7 @@ func _start() -> void:
 		yard.tales_held.assign([&"farmer"] if town.scarecrow == null else [])
 		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.tale_things.has(&"farmer")
 		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e) or town.tower != null and Tower3D.holds(e)
+	Opening.at("3D: village")
 	if not below:
 		decor = _decor_kept
 		_decor_kept = null
@@ -518,6 +525,7 @@ func _start() -> void:
 		add_child(decor)
 		weather = Weather3D.new()
 		add_child(weather)
+	Opening.at("3D: grass, weather")
 	rite = Rite3D.new()
 	add_child(rite)
 	rite.setup(world.purify_view, ground)
@@ -556,11 +564,13 @@ func _start() -> void:
 		wild = Wild3D.new()
 		add_child(wild)
 		wild.setup(world.data, ground)
+	Opening.at("3D: rite to wild")
 	fall = Fall3D.new()
 	add_child(fall)
 	fall.setup(rite)
 	_build_lights()
 	_build_air()
+	Opening.at("3D: lights, air")
 	cam = Camera3D.new()
 	cam.fov = MapCam.now.fov
 	cam.near = 4.0
@@ -606,6 +616,7 @@ func _start() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_ease_begin()
 	_set_low()
+	Opening.at("3D: camera, lens, village finished")
 
 
 ## Lets go of what was kept of a map that is not there any more (another world was loaded), or of everything.

@@ -169,15 +169,17 @@ static func is_drawn(kind: int) -> bool:
 static func is_read(data: WorldData) -> bool:
 	if data.map_id != Config.MAP_SURFACE or not is_drawn(Village.kind_of(data)):
 		return true
-	if not ask():
-		return true
+	return not ask() or _has_come()
+
+
+static func _has_come() -> bool:
 	if _heights >= 0 and WorkerThreadPool.is_task_completed(_heights):
 		WorkerThreadPool.wait_for_task_completion(_heights)
 		_heights = -1
 	return _heights < 0 and ResourceLoader.load_threaded_get_status(_asked) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
 
 
-## Has the scene read on another thread, before anyone needs it; false: there is no need, or no way.
+## Has the scene read on another thread, before anyone needs it (the start menu does, for the worlds to come); false: there is no need, or no way.
 static func ask() -> bool:
 	if not _asked.is_empty():
 		return true
@@ -188,6 +190,14 @@ static func ask() -> bool:
 		var l: Village.Layout = Village.layout(Village.Kind.RIVER)
 		_heights = WorkerThreadPool.add_task(l.land.work_out.bind(Vector2(l.size * Config.TILE)))
 	return not _asked.is_empty()
+
+
+## The world that was picked has another village: what ask() had read goes, as soon as it is there.
+static func let_go() -> void:
+	while not _asked.is_empty() and not _has_come():
+		await (Engine.get_main_loop() as SceneTree).process_frame
+	if not _asked.is_empty():
+		_read()
 
 
 static func scene_file() -> String:

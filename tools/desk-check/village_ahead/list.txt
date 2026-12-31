@@ -1,0 +1,3 @@
+script|film.gd|--title --map=new --look=ma
+script|film_ahead.gd|--title --map=new --look=ma
+script|film_again.gd|--title --map=new --look=ma

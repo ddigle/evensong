@@ -52,6 +52,10 @@ signal wall_rang(at: Vector2)
 ## R112: by which numbers a dungeon made here is laid out: its surface's (Main.add_dungeon).
 var dungeons: DungeonSet = DungeonSet.OLD
 
+## A dungeon's flat picture is not made while it is loaded hidden, but a little at a time (Main._draw_caves) or, what is left, as it is shown.
+## Main.add_dungeon sets it, alone; in a session it is made at once.
+var cave_later: bool = false
+
 var data: WorldData
 var safe_zone: SafeZone
 var altar: Altar
@@ -114,12 +118,18 @@ func _ready() -> void:
 		lighting.set_evening(not CliOptions.current().no_evening)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and visible and cave != null:
+		cave.draw_all()
+
+
 ## Generates this world's map from `world_seed` (`size` = the surface's; the dungeons have their own, `dungeons`').
 func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE) -> void:
 	var t0: int = Time.get_ticks_usec()
 	var generated_data: WorldData = DungeonGen.build(world_seed, dungeons.sizes[map_id], map_id)[0] if map_id != Config.MAP_SURFACE \
 		else SurfaceGen.generate(world_seed, size, Village.new_kind)  # 2-2c (● R68, R92): a new world starts in a village
 	generation_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	Opening.at("made", map_id)
 	load_data(generated_data)
 
 
@@ -135,11 +145,15 @@ func load_data(p_data: WorldData) -> void:
 			cave.name = &"Cave"
 			add_child(cave)
 			move_child(cave, ground.get_index() + 1)
-		cave.setup(data)
+		if cave_later and not visible:
+			cave.begin(data)
+		else:
+			cave.setup(data)
 		lighting.set_dark_color(Config.DUNGEON2_DARK_COLOR if map_id == Config.MAP_DUNGEON2 else Config.DUNGEON_DARK_COLOR)
 	else:
 		ground.setup(data)
 	view_ms = (Time.get_ticks_usec() - t1) / 1000.0
+	Opening.at("laid out flat", map_id)
 	safe_zone = SafeZone.for_world(data)
 	last_altar_rect = data.altar_rect  # M5-fix (empty when it is carried in the world received)
 	if items == null:
@@ -177,8 +191,10 @@ func load_data(p_data: WorldData) -> void:
 		move_child(village_floor, ground.get_index() + 1)
 	village_floor.setup(data, ground)
 	village.setup(data, entities, lighting.torches, solids, village_floor)
+	Opening.at("fields, builds, village", map_id)
 	_place_altar()
 	decor.setup(data)
+	Opening.at("decor", map_id)
 	if purify_view == null:
 		purify_view = PurifyView.new()
 		add_child(purify_view)
@@ -196,6 +212,7 @@ func load_data(p_data: WorldData) -> void:
 	fixtures.setup(data, entities, decals, lighting.torches, solids)
 	items.setup(data)  # after the fixtures, as apply_edit adds them: at the same y (logs on a stump's tile) the drop lies in front
 	lighting.setup(safe_zone, lighting.evening_on)
+	Opening.at("fixtures, items, light", map_id)
 	if camera != null:
 		camera.bounds = map_rect_px()
 		camera.position = camera.clamp_to_bounds(data.altar_center_px())
@@ -204,6 +221,7 @@ func load_data(p_data: WorldData) -> void:
 	if rare_view != null:
 		rare_view.setup(data)  # M11b
 	generated.emit()
+	Opening.at("told to who listens", map_id)
 
 
 ## M11b: shows this map's rare zone (data.rare_zone; the herd places it when the world starts): above the fields, below the decals.

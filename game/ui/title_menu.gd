@@ -22,6 +22,11 @@ const LIST_ROWS: int = 7
 const NAME_HEIGHT: int = 40
 ## 2-4: how wide the lines of the room and address screens' texts are.
 const TEXT_WIDTH: int = 274
+## PROVISIONAL (by eye): the room of the figure in the character maker, which stands in the middle of it, and how far down its feet are. A tall one's blade
+## reaches 47 px to the left of it at rest and 53 to the right in a blow.
+const STAGE: Vector2 = Vector2(72, 96)
+const STAGE_TALL: Vector2 = Vector2(110, 96)
+const FEET_Y: float = 86.0
 ## A save in the lists that does not load; one that is whole and that only this build cannot read (a newer one wrote it: _why_not).
 const NOT_LOADING: String = "열 수 없음"
 const OTHER_BUILD: String = "이 버전으로는 열 수 없음"
@@ -101,6 +106,8 @@ var _class_only: Label
 var _hair_label: Label
 var _outfit_label: Label
 var _preview: Character
+var _stage: Control  # it stands on
+var _peek: ClassPeek
 var _walked: Vector2 = Vector2.ZERO  # how far it has gone on its spot (px)
 var _settings_panel: SettingsPanel
 var _back: TitleBack
@@ -166,6 +173,14 @@ func _ready() -> void:
 		attempt = null
 	else:
 		show_screen(Screen.MAIN)
+	_read_ahead()
+
+
+## Where new worlds have the river village its pictures are read while the player is here, from when this screen can be seen.
+func _read_ahead() -> void:
+	if Village.new_kind == Village.Kind.RIVER:
+		await RenderingServer.frame_post_draw
+		Town3D.ask()
 
 
 ## The tall figure in the maker walks on its spot, towards who looks at it: its steps go by the way it goes (TallGait), not by the clock as the small body's.
@@ -235,6 +250,7 @@ func _build() -> void:
 	_settings_panel.closed.connect(show_screen.bind(Screen.MAIN))
 	_screens[Screen.SETTINGS] = _centred(_settings_panel)
 	_screens[Screen.SETTINGS].offset_top = 20  # taller than the room under the name (SettingsPanel.SIZE, 270 px of view at 16:9)
+	add_child(_peek.card)
 
 
 func _panel(width: int) -> VBoxContainer:
@@ -459,7 +475,7 @@ func _build_new_character() -> Control:
 	classes.columns = 3
 	left.add_child(classes)
 	for id: String in Config.CLASSES:
-		var b: Button = MenuTheme.button(NamesKo.class_name_of(id), set_new_class.bind(id))
+		var b: Button = MenuTheme.button(NamesKo.class_name_of(id), pick_class.bind(id))
 		b.toggle_mode = true
 		classes.add_child(b)
 		_class_buttons[id] = b
@@ -470,14 +486,14 @@ func _build_new_character() -> Control:
 	left.add_child(_class_only)
 	_hair_label = _chooser(left, "머리색", -1)
 	_outfit_label = _chooser(left, "옷 색", 1)
-	var stage: Control = Control.new()
-	stage.custom_minimum_size = Vector2(72, 96)
-	cols.add_child(stage)
+	_stage = Control.new()
+	cols.add_child(_stage)
 	_preview = Character.new()
-	_preview.scale = Vector2(2, 2)
-	_preview.position = Vector2(36, 86)
 	_preview.walking = true
-	stage.add_child(_preview)
+	_stage.add_child(_preview)
+	_peek = ClassPeek.new()
+	_peek.figure = _preview
+	box.add_child(_peek)
 	_char_error = MenuTheme.label("", MenuTheme.ERROR_INK)
 	box.add_child(_char_error)
 	var row: HBoxContainer = HBoxContainer.new()
@@ -897,6 +913,12 @@ func _other_character() -> void:
 	show_screen(Screen.CHARACTERS)
 
 
+## A class's button: its figure strikes a blow with its weapon.
+func pick_class(id: String) -> void:
+	set_new_class(id)
+	_peek.play(Combat.class_weapon(id))
+
+
 func set_new_class(id: String) -> void:
 	new_class = id
 	for k: String in _class_buttons:
@@ -907,6 +929,9 @@ func set_new_class(id: String) -> void:
 	_preview.class_id = id
 	_preview.be_tall(_shows_tall(id))
 	_preview.scale = Vector2.ONE * (MapCam.DOTS_PX if _preview.tall != null else 2.0)  # a px for each dot
+	_stage.custom_minimum_size = STAGE_TALL if _preview.tall != null else STAGE
+	_preview.position = Vector2(_stage.custom_minimum_size.x / 2.0, FEET_Y)
+	_peek.show_for(id)
 	for shown: Label in [_hair_label, _outfit_label] as Array[Label]:
 		(shown.get_parent() as Control).visible = _preview.tall == null  # ● R128: the tall figure's colours are its own
 	_show_colors()

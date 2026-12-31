@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_check_lost_settings()
 	_check_colors()
 	await _check_title_and_start()
+	await _check_peek()
 	await _check_pause()
 	await _check_bound_buttons()
 	_check_addresses()
@@ -654,6 +655,50 @@ static func _press_delete(list: VBoxContainer) -> void:
 
 
 ## Loop 12-26: actions moved to mouse buttons and to Enter, in the open windows.
+## 새 캐릭터 tells of the picked class's weapon and three skills: pointed at, each says what it does beside the figure that does it.
+func _check_peek() -> void:
+	var t: TitleMenu = _title()
+	t.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	t.size = Vector2(Config.VIEW_SIZE)
+	t.show_screen(TitleMenu.Screen.NEW_CHARACTER)
+	var peek: ClassPeek = t._peek
+	peek.set_process(false)  # by hand below
+	for id: String in Config.CLASSES:
+		t.pick_class(id)
+		await await_frames(2)
+		var panel: Rect2 = (t._screens[TitleMenu.Screen.NEW_CHARACTER].get_child(0) as Control).get_global_rect()
+		check(Rect2(Vector2.ZERO, t.size).encloses(panel) and panel.encloses(peek.get_global_rect()), "%s: all of it lies on the screen (%s)" % [id, panel])
+		check(t._preview.action == ItemDB.get_def(Combat.class_weapon(id)).action and not peek.card.visible, "%s, picked: strikes a blow, and no card is in the way" % id)
+		for i: int in peek._buttons.size():
+			var b: Button = peek._buttons[i]
+			var what: StringName = Combat.class_weapon(id) if i == 0 else Skills.kit_skill(id, ClassPeek.SLOTS[i - 1])
+			var says: String = NamesKo.item(what) if i == 0 else NamesKo.skill(what)
+			check(b.text == says and b.icon != null, "%s's %d: %s and its picture (%s)" % [id, i, says, b.text])
+			b.mouse_entered.emit()
+			check(peek.card.visible and peek.card.content.title == says and peek.card.content.blocks.size() > 1, "%s: its card" % says)
+			check(Rect2(Vector2.ZERO, t.size).encloses(Rect2(peek.card.rect)) and not Rect2(peek.card.rect).intersects(t._stage.get_global_rect())
+				and not Rect2(peek.card.rect).intersects(peek.get_global_rect()), "%s: which hides neither the figure nor the buttons (%s)" % [says, peek.card.rect])
+			var anim: int = ItemDB.get_def(what).action if i == 0 else Skills.num_i(what, "anim")
+			check(t._preview.action == anim and t._preview.direction == RigData.Dir.EAST and t._preview.tick == 0, "%s: the figure does it, from its beginning (%d)" % [says, t._preview.action])
+			peek._process((Player.action_ticks(anim) - 1.5) / Config.NET_TICK_RATE)
+			b.pressed.emit()
+			check(t._preview.tick > 0 and t._preview.land > 0, "%s: a click does not begin it again" % says)
+			peek._process(3.0 / Config.NET_TICK_RATE)
+			check(t._preview.action < 0 and t._preview.direction == RigData.Dir.SOUTH and t._preview.walking and peek.card.visible, "%s: once, and it walks on" % says)
+			b.pressed.emit()
+			check(t._preview.action == anim, "%s: now a click does" % says)
+			b.mouse_exited.emit()
+			check(not peek.card.visible, "%s: the card goes with the mouse" % says)
+	peek._buttons[1].mouse_entered.emit()
+	peek._buttons[2].focus_entered.emit()
+	peek._buttons[1].mouse_exited.emit()
+	check(peek.card.visible and peek.card.content.title == peek._buttons[2].text, "the card is of the last one pointed at")
+	t.show_screen(TitleMenu.Screen.CHARACTERS)
+	check(not peek.card.visible and t._preview.action < 0, "no card over another screen")
+	t.get_parent().remove_child(t)
+	t.free()
+
+
 func _check_bound_buttons() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--no-village", "--save-dir=" + _dir]))

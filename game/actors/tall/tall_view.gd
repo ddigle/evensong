@@ -27,6 +27,7 @@ var _dark: bool = false
 var _body: Sprite2D  # body()
 var _on: Array[StringName] = []  # the layers there are of what he does and holds
 var _put: Array = []  # what put() was last asked for: mostly the same again
+var _seen: PackedVector2Array = []  # seen(), till he is seen otherwise
 
 
 func _init() -> void:
@@ -98,6 +99,7 @@ func put(m: TallSheet.Move, frame: int, side: int, holds: StringName, to: Vector
 	if _put.is_empty() or now.slice(0, 3) != _put.slice(0, 3):
 		_choose(m, holds)
 	_put = now
+	_seen.clear()
 	_row = sheet.row_in(m, side)
 	_mirrored = sheet.mirrors(m, side)
 	_side = side
@@ -166,6 +168,35 @@ func glows() -> bool:
 ## The picture of his body, the one that is seen.
 func body() -> Sprite2D:
 	return _body
+
+
+## Where in the picture his body is (px from his place), a point for each SIEVE x SIEVE of its dots; empty: his sheet is still looked at.
+func seen() -> PackedVector2Array:
+	if _seen.is_empty() and sheet.solid != null and _body.visible:
+		var src: Rect2i = Rect2i(_body.region_rect)
+		for y: int in range(posmod(-src.position.y, TallSheet.SIEVE), src.size.y, TallSheet.SIEVE):
+			for x: int in range(posmod(-src.position.x, TallSheet.SIEVE), src.size.x, TallSheet.SIEVE):
+				var dot: Vector2 = Vector2(x + 0.5, y + 0.5)
+				if sheet.solid.get_bitv(Vector2i(sheet.in_solid * (Vector2(src.position) + dot))):
+					_seen.append(dot)
+		_seen = transform * Transform2D(0.0, _body.position) * _seen
+	return _seen
+
+
+## How much (0 .. 1) of the body of `other` his own hides who stands before him, `by` (px, in the picture) from his place.
+func hides(other: TallView, by: Vector2) -> float:
+	var all: PackedVector2Array = other.seen()
+	if all.is_empty() or sheet.solid == null or not _body.visible:
+		return 0.0
+	var src: Rect2 = sheet.in_solid * _body.region_rect
+	var first: Vector2i = Vector2i((src.position - Vector2(0.01, 0.01)).ceil())  # of his own dots, not of the picture beside it
+	var last: Vector2i = Vector2i(src.end - Vector2(0.99, 0.99))
+	var n: int = 0
+	for p: Vector2 in sheet.in_solid * Transform2D(0.0, _body.region_rect.position) \
+			* (Transform2D(0.0, by) * transform * Transform2D(0.0, _body.position)).affine_inverse() * all:
+		if src.has_point(p) and sheet.solid.get_bitv(Vector2i(p).clamp(first, last)):
+			n += 1
+	return float(n) / all.size()
 
 
 ## Where he touches the ground, as FootShade3D.under has it: by the feet he stands on, whatever step he shows, or the shade would go in and out with each.

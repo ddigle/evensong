@@ -93,6 +93,8 @@ const GLIDE: float = 36.0
 const GLIDE_MAX_PX: float = 24.0
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
+## And these where the picture is of whole dots (`signs`): on the card their px were twice a bar's, three marks in a row half as wide again as he is high.
+const SIGNS: Array[StringName] = [&"EffectMarks", &"StunStars"]
 ## How far over the feet they are (px; a heretic's and a beast's from its own bar): PROVISIONAL, over a figure's head (HeadName.BARE_BOTTOM, a friend's bar).
 const HEAD: float = 32.0
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
@@ -153,6 +155,10 @@ class Card:
 	var glides: bool = false  # GLIDE
 	var there: float = 1.0  # card.gdshader's
 	var fore: float = 0.0  # too
+	var whole: float = 0.0  # too
+	var veils: bool = false  # a foe's: he hides this machine's player (_veil), and how much of him inside his outline is drawn for it
+	var veil: float = 1.0
+	var hid_for: float = 0.0  # ticks
 	var gone: float = 0.0  # too
 	var brand: Vector3 = Vector3.ZERO  # too
 	var low: bool = false  # a heretic's: his bar is under his feet (_put_bar)
@@ -191,9 +197,18 @@ const SHEER_REACH: Vector2 = Vector2(48, 80)
 const SHEER_HALF: float = 8.0
 const SHEER_MORE: float = 0.3
 const SHEER_ORDER: float = 0.02
-## Where the see-through boss of this frame and of the last one stands (INF: none).
-var _sheer: Vector2 = Vector2.INF
-var _sheer_was: Vector2 = Vector2.INF
+## PROVISIONAL (reckoned from the pictures, to be picked by eye): a foe who hides so much of this machine's player is see-through, till it is less
+## than HIDES_STILL (--test-see-through). A knife at the end of his arm (22 px before the player) hides 0.3 to 0.4 of him, a hound come down on him 0.6 to 0.9.
+const HIDES: float = 0.6
+const HIDES_STILL: float = 0.45
+## And for so many ticks on end: a hound that only leaps past before him hides him for 1 to 7, and blinked at each leap (measured).
+const HIDES_TICKS: float = 8.0
+## PROVISIONAL (by eye, on a film of a hound on him: at 0.55 it was still faint): so much of him is drawn then, and all of his outline. A boss's VillageView.BEHIND_ALPHA without one left of a hound
+## no more than dots strewn over the stones.
+const VEIL: float = 0.7
+## Whoever is see-through in this frame and was in the last one: a boss, or a foe (_veil).
+var _sheer: Array[Card] = []
+var _sheer_was: Array[Card] = []
 var hero: Node2D
 ## Where the player is drawn (between).
 var hero_at: Vector2 = Vector2.ZERO
@@ -840,7 +855,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 	_barred.clear()
 	_lows.clear()
 	_sheer_was = _sheer
-	_sheer = Vector2.INF
+	_sheer = []
+	var him: TallView = TallView.of(hero) if hero != null and is_instance_valid(hero) and hero.is_visible_in_tree() else null
 	for c: Card in _alive:
 		var n: Node2D = c.node
 		var at: Vector2 = _where(c, delta)
@@ -875,8 +891,10 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
 			if there < 1.0:
-				_sheer = at
-		var fore: float = before_boss(at, _sheer_was, data) if _sheer_was != Vector2.INF and (n is Player or n is Heretic or n is CreatureView) else 0.0
+				_sheer.append(c)
+		elif n is Heretic:
+			_veil(c, him, delta)
+		var fore: float = _fore(c) if not _sheer_was.is_empty() and (n is Player or n is Heretic or n is CreatureView) else 0.0
 		if fore != c.fore:
 			c.fore = fore
 			c.mesh.set_instance_shader_parameter(&"fore", fore)
@@ -1024,7 +1042,9 @@ func _part_bars(delta: float) -> void:
 	for c: Card in _barred:
 		var h: Heretic = c.node
 		var own: float = (c.at - up_of(c.at)).y + LOW_BAR_Y if c.low else c.loft_at.y + h.bar_y()
-		var over: float = 0.0 if c.low else float(h.marks_over_bar())
+		var marks: float = 0.0 if c.low else float(h.marks_over_bar())
+		var over: float = 0.0 if signs() else marks
+		var with: float = marks - over    # they go with the bar
 		var keep: float = BAR_KEEP if c.row != 0.0 else 0.0    # only where the way back is a jump
 		var y: float = own
 		for turn: int in BAR_TURNS:
@@ -1037,11 +1057,11 @@ func _part_bars(delta: float) -> void:
 				if c.low or k < lows:
 					if y < it.end.y + 2.0 and (y > it.position.y - 4.0 - keep or c.low and aside < BAR_ON + keep / 2.0):
 						y = it.end.y + 2.0
-				elif y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y < it.end.y + 2.0 + keep:
+				elif y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y - with < it.end.y + 2.0 + keep:
 					y = minf(y, minf(it.position.y, own - over if over > 0.0 else INF) - 4.0)
 			if y == was:
 				break
-		taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, y - 1.0, Heretic.BAR_SIZE.x + 2, Heretic.BAR_SIZE.y + 2))
+		taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, y - 1.0 - with, Heretic.BAR_SIZE.x + 2, Heretic.BAR_SIZE.y + 2 + with))
 		lows += int(c.low)
 		if c.low or y > own:
 			down.append(taken[-1])
@@ -1089,8 +1109,52 @@ func _brand(c: Card, h: Heretic, at: Vector2, there: float) -> void:
 		embers.carry(h, _foot(c, at), there)
 
 
+## Foe `c` before this machine's player, whose figure is `him` (null: he has none, or is not seen), is made see-through while he stands there and hides too much of him,
+## whatever kind he is: all of him but his outline and the marks over his head; his shadow, his bar, his numbers and what he warns of on the ground are not on his card.
+func _veil(c: Card, him: TallView, delta: float) -> void:
+	var over: bool = him != null and c.figure != null and _hides(c, him) >= (HIDES_STILL if c.veils else _hides_from())
+	c.hid_for = c.hid_for + Config.NET_TICK_RATE * delta if over else 0.0
+	c.veils = c.hid_for > HIDES_TICKS
+	var was: float = c.veil
+	c.veil = move_toward(c.veil, VEIL if c.veils else 1.0, VillageView.BEHIND_STEP * Config.NET_TICK_RATE * delta)
+	if c.veil < 1.0:
+		_sheer.append(c)
+	elif was == 1.0:
+		return
+	var whole: float = maxf((c.node as Heretic).bar_y() - c.box.position.y, 0.0) * c.fine
+	if whole != c.whole or was != c.veil:
+		c.whole = whole
+		c.mesh.set_instance_shader_parameter(&"veil", Vector2(c.veil, whole))
+
+
+## How much of `him`, the player's figure, foe `c` hides (0 .. 1); none, if a wall is between them.
+func _hides(c: Card, him: TallView) -> float:
+	var off: Vector2 = MapCam.now.in_picture(c.at - hero_at)
+	if off.y <= 0.0 or off.y > SHEER_REACH.y or absf(off.x) > SHEER_REACH.x:
+		return 0.0
+	var much: float = c.figure.hides(him, off * Vector2(1.0, MapCam.now.sine))
+	return much if much >= HIDES_STILL and before_boss(hero_at, c.at, data) > 0.0 else 0.0
+
+
+static func _hides_from() -> float:
+	var asked: float = CliOptions.current().test_see_through
+	return HIDES if asked < 0.0 else INF if asked == 0.0 else asked
+
+
+## before_boss for `c`, of all who are see-through, and over that one as he is drawn himself. A foe who is so stays behind another: the player is before both.
+func _fore(c: Card) -> float:
+	var most: float = 0.0
+	for s: Card in _sheer_was:
+		if s == c or c.veil < 1.0 and s.veil < 1.0:
+			continue
+		var much: float = before_boss(c.at, s.at, data)
+		if much > 0.0:
+			most = maxf(most, much + s.fore)
+	return most
+
+
 ## How much nearer (units, in depth alone: he stands where he stood, in the same light) who has his feet `at` is drawn while the boss at `boss` is
-## see-through for somebody behind it (BossFightView.someone_behind): over it, or the two are one shape. The players and the foes there, all of them, in the
+## see-through for somebody behind it (BossFightView.someone_behind; or a foe: _veil): over it, or the two are one shape. The players and the foes there, all of them, in the
 ## order they stand in; nobody through a wall or a pillar between.
 static func before_boss(at: Vector2, boss: Vector2, on: WorldData) -> float:
 	var off: Vector2 = MapCam.now.in_picture(boss - at)
@@ -1183,7 +1247,7 @@ func _raise_words(c: Card) -> void:
 	c.kids = c.node.get_child_count()
 	_take_lights(c)
 	for n: Node in c.node.get_children():
-		if (n is HeadName or n is SpeechBubble or n.name in WORDS) and not c.lofted.has(n):
+		if (n is HeadName or n is SpeechBubble or n.name in WORDS or _is_sign(n)) and not c.lofted.has(n):
 			if not c.loft.is_valid():
 				c.loft = _new_loft()
 			var item: CanvasItem = n as CanvasItem
@@ -1191,6 +1255,15 @@ func _raise_words(c: Card) -> void:
 			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), voice.get_canvas_item() if n == c.says else c.loft)
 			c.lofted.append(n as Node2D)
 	c.high = -(c.node as Heretic).rest_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else head()
+
+
+## Whether what tells of the effects on someone (a leader's not: his stand over his own great height) is written over him, in a bar's px and next to it.
+static func signs() -> bool:
+	return MapCam.now.dotted
+
+
+func _is_sign(n: Node) -> bool:
+	return signs() and n.name in SIGNS and not n.get_parent() is BossView
 
 
 ## How far over the feet (px) what is written over someone is held to him: a new map's right at his head, or the name of one far off lay on his hat, and that
@@ -1434,6 +1507,8 @@ func _near(c: Card) -> bool:
 ## Pictures, and an animal's ring and rope (drawn; the mark leaves nothing half clear, so not the saint's ward).
 func _glow(n: Node, c: Card) -> void:
 	var g: Node2D = n as Node2D
+	if _is_sign(n) or n.get_parent() is EffectMarks and _is_sign(n.get_parent()):  # written, not on his card
+		return
 	if g != null and (g is Sprite2D or g.name == &"Halo") and g.material == FixtureView.unshaded_material() and not c.glows.has(g):
 		RenderingServer.canvas_item_set_material(g.get_canvas_item(), glow_mark().get_rid())
 		c.glows.append(g)

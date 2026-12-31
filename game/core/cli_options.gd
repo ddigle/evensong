@@ -161,6 +161,7 @@ extends RefCounted
 ##   --test-shower[=<0..60>[:<0..1>]]   the day of the world's many stars (StarShower), so many seconds before the first is seen (5; 0: in its morning), and
 ##                                how far out in the picture that one sets out (Star3D.SETS_OUT); alone
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none), and the hare below
+##   --test-see-through=<0..1>    from how much of the player's picture on a foe before him, who hides that, is see-through (Cards3D.HIDES; 0: none ever is)
 ##   --test-bits=<0..1>[:<size>]   how much lighter than itself the bits of what is picked are (Debris3D.TAKEN_LIGHT), and how much larger (1)
 ##   --test-hero-light=<0..9>     the most lamplight a player's picture takes, and a heretic's above ground (View3D.HERO_MOST, in a wide dungeon DEEP_MOST; 0: all there is)
 ##   --test-words=<1..20>        how many px of a 1080 px high window a px of names, speech, bars and numbers takes on a new map, as it is and not
@@ -387,6 +388,8 @@ var test_shower: int = -1
 var test_shower_out: float = -1.0
 ## --test-night-glow (below 0: Cards3D.OWN_LIGHT).
 var test_night_glow: float = -1.0
+## --test-see-through (below 0: Cards3D.HIDES).
+var test_see_through: float = -1.0
 ## --test-bits (below 0: Debris3D.TAKEN_LIGHT), and its size.
 var test_bits_light: float = -1.0
 var test_bits_size: float = 1.0
@@ -932,6 +935,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-night-glow=<0..4>" % raw)
 				else:
 					o.test_night_glow = value.to_float()
+			"test-see-through":
+				if not value.is_valid_float() or value.to_float() < 0.0 or value.to_float() > 1.0:
+					o.errors.append("%s: expected --test-see-through=<0..1>" % raw)
+				else:
+					o.test_see_through = value.to_float()
 			"test-bits":
 				var how: PackedStringArray = value.split(":")
 				if how.size() > 2 or not how[0].is_valid_float() or how[0].to_float() < 0.0 or how[0].to_float() > 1.0 \

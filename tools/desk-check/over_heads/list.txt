@@ -1,0 +1,2 @@
+script|film.gd|--look=ma --map=new --seed=8 --class=miner --time=day --weather=clear --test-no-spawns --test-no-creatures
+script|film.gd|--look=ma --map=new --seed=3 --class=paladin --start-map=dungeon --test-no-spawns --test-no-creatures

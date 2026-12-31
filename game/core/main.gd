@@ -461,18 +461,21 @@ func _ready() -> void:
 		# host, a downed player dies) and every way out of it quits.
 		_owns_close = true
 		get_tree().set_auto_accept_quit(false)
+		Opening.at("Main is reached")
 	hud = Hud.new()
 	hud.ask_alone = nobody_to_raise
 	hud.torch_tip = func() -> bool: return torches_thrown < TorchThrow.TIPS and TorchThrow.offered()
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
+	Opening.at("hud, pause menu")
 	View3D.low = pause_menu.settings.cheap()  # R101: a game started by flags too
 	add_child(Pad.new(self))  # R89: the controller
 	pause_menu.resumed.connect(hud.canvas.queue_redraw)  # the skill row shows the keys picked in 설정
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
 	add_child(SfxScene.new(self))  # 2-3: the prayer, the altar, nightfall, travel and refusals heard (view only)
 	add_child(Feel.new())  # 2-1a: sparks, damage numbers, the shake and the hit pause (view only)
+	Opening.at("sounds, pad, feel")
 	if DisplayServer.get_name() != "headless":
 		var picture: View3D = View3D.new(self)  # R96, R101: the game's picture
 		add_child(picture)
@@ -480,6 +483,7 @@ func _ready() -> void:
 		hud.friend_marks.hung = picture.hung
 		hud.shrine_name.eye = picture.on_screen
 		hud.shot_marks.eye = picture.on_screen
+		Opening.at("View3D made")
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
 	world.add_child(marker)
@@ -502,6 +506,7 @@ func _ready() -> void:
 	world.altar_moved.connect(_on_altar_moved)
 	world.altar_raised.connect(_on_altar_raised)  # 2-3: here or, in a session, by anyone
 	worlds[Config.MAP_SURFACE] = world
+	Opening.at("marks on the ground")
 	var session_flags: CliOptions = save_flags if save_flags != null else options  # 2-4: --host / --join from the process or the start menu
 	MapCam.asked = not session_flags.join and NewMap.turned([session_flags, options] as Array[CliOptions])  # a guest's is the host's (SessionClient.on_welcome)
 	if session_flags.host or session_flags.join:
@@ -577,6 +582,8 @@ func _ready() -> void:
 	var flags: CliOptions = save_flags if save_flags != null else options
 	if not open_saves(flags):
 		return  # refused (logged): the process quits with the code
+	_alone = true
+	Opening.at("saves opened")
 	if loaded != null:
 		world.load_data(loaded.maps[Config.MAP_SURFACE])  # M13a: the saved maps replace the generated ones
 		add_dungeon(false)
@@ -593,8 +600,10 @@ func _ready() -> void:
 	_look_through()
 	_add_dungeon2()
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
+	Opening.at("tomb, spread")
 	var start_class: String = character.class_id if character != null else flags.class_id
 	spawn(start_class if not start_class.is_empty() else Config.DEFAULT_CLASS)
+	Opening.at("player")
 	setup_combat()
 	setup_farming()
 	setup_forests()  # M7b
@@ -604,6 +613,7 @@ func _ready() -> void:
 	_apply_test_options(options)
 	raise_village(true)  # R92: with everyone the world holds in place, before the merchant looks for his
 	setup_shop()  # M8a. M8 review: after the test options, as a host does (the merchant's tile keeps off their pieces and bodies)
+	Opening.at("farms to shop")
 	_resume_place()  # R85
 	if not options.bot.is_empty():
 		bot = NetBot.new()
@@ -616,6 +626,7 @@ func _ready() -> void:
 	_note_undrawn()
 	_begin_afresh()
 	_write_new()  # M13a: a world or character made now is written at once
+	Opening.at("daylight, first save")
 
 
 ## 2-3 (● R75): the second dungeon's world: the file's map, or (a new world, a file without one) the seed's. 2-4b: offline and on a host.
@@ -643,12 +654,30 @@ func add_dungeon(generate: bool = true, map: int = Config.MAP_DUNGEON) -> void:
 	w.auto_generate = generate
 	w.dungeons = DungeonSet.under(world.data)  # R112: a new map has wide ones
 	w.visible = false
+	w.cave_later = _alone
 	add_child(w)
 	if not generate:
 		w.lighting.set_evening(not CliOptions.current().no_evening)
 	move_child(w, world.get_index() + 1)
 	w.wall_rang.connect(_on_wall_rang.bind(w))
 	worlds[map] = w
+
+
+## PROVISIONAL (IMPL): how long a tick may go on with a dungeon's flat picture (us). Both take 0.2 s in all.
+const CAVES_USEC: int = 1000
+## This world opened for one who plays alone.
+var _alone: bool = false
+
+
+## The flat pictures of the dungeons nobody has gone down to yet, a little each tick, but not while a foe is after somebody by the player. Whoever
+## goes down before they are whole waits for the rest (GameWorld._notification).
+func _draw_caves() -> void:
+	if player.meal.foes:
+		return
+	for id: int in worlds:
+		var w: GameWorld = _live_world(id)
+		if w != null and w.cave != null and not w.visible and w.cave.draw_on(CAVES_USEC):
+			return
 
 
 ## The first blow near the room in the rock of world `w` (BuriedRoom), its middle at `at`.
@@ -858,6 +887,7 @@ func _physics_process(delta: float) -> void:
 	_show_boss_bar()  # M12a
 	_say_shut_out()  # 2-3
 	_tick_saves()  # M13a: the world's age, the autosave
+	_draw_caves()
 
 
 ## What bot `b` may know before its step: the foes, the prey, the boss, the friends down, the prayer.
@@ -1786,7 +1816,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
-			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, Gear.to_repair(p.inventory))])  # R82 (craft-5)
+			return PackedStringArray([f, _station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, p)])  # R82 (craft-5)
 		FKey.Does.TOMB:
 			if Tomb.spent_at(d, cell):
 				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
@@ -1847,7 +1877,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray(["", NamesKo.crop_grows(farm.ripe_in(cell), -1 if farm.rain else farm.wet_for(cell))])
 	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
 	if station != null:
-		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind, Gear.to_repair(p.inventory))])
+		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), _station_prompt(station.kind, p)])
 	return PackedStringArray()
 
 
@@ -2133,6 +2163,7 @@ func ensure_combat(id: int) -> bool:
 	_share_progress(w)  # M12a
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
+	Opening.at("arena", id)
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
 	a.told.connect(_on_told.bind(id))
 	if a.hauler != null:
@@ -2155,12 +2186,14 @@ func ensure_combat(id: int) -> bool:
 		a.herd.setup(w.data, world_seed(), not CliOptions.current().test_no_creatures)
 		w.show_rare_zone()  # M11b: the herd placed it
 	arenas[id] = a
+	Opening.at("rules, boss, herd", id)
 	v = CombatView.new()
 	v.name = &"Combat"
 	v.creatures_by_owner = true  # perf [2]: step_creatures shows the herd after its step
 	w.add_child(v)
 	v.setup(a, w.entities)
 	combat_views[id] = v
+	Opening.at("fight's pictures", id)
 	return true
 
 
@@ -5281,10 +5314,8 @@ var _next_met: Array[StringName] = []
 var _relic_told: Dictionary[StringName, bool] = {}
 var _way2: Vector2i = Vector2i.ZERO  # _entrance2_way
 var _way2_from: Vector2i = Vector2i(-1, -1)
-## The hand recipes the local bag has unlocked (Recipe ids), from its first look on (_note_new_hand_recipes).
-var _hand_known: Dictionary[StringName, bool] = {}
-var _hand_inv: Inventory = null
-var _hand_seen: int = -1
+## The stations' rows that are new to the local player (_note_new_recipes).
+var fresh_rows: FreshRows = FreshRows.new()
 var _zone_noted: bool = false
 var _dark_noted: Dictionary[int, bool] = {}
 ## The first evening's two lines were said in this run (_note_daylight).
@@ -5620,7 +5651,7 @@ func nobody_to_raise(p: Player) -> bool:
 ## leader's step on.
 func _update_next_step() -> void:
 	var inv: Inventory = player.inventory
-	_note_new_hand_recipes(inv)
+	_note_new_recipes(inv)
 	if player.vitals.alive() and _bag_map < 0:
 		for ore: StringName in FELL_ORES:
 			_ores_held[ore] = inv.count_of(ore)
@@ -6558,23 +6589,24 @@ static func count_with(stores: Dictionary[StringName, Array], output: StringName
 	return count_any(inv, ing) + stored
 
 
-## playtest start-1: a hand recipe the bag's things just unlocked says so once. The first look (the first one with anything seen: a session
-## client's bag fills from the host's first inventory) only takes what is known: a loaded character knows its own.
-func _note_new_hand_recipes(inv: Inventory) -> void:
-	if inv.seen.is_empty() or (inv == _hand_inv and inv.seen.size() == _hand_seen):
+## playtest start-1: a hand recipe the bag's things just unlocked says so once (a loaded character and a guest know their own: FreshRows.look). Those of
+## the stations wait there: beside one the prompt counts them, and its window marks them.
+func _note_new_recipes(inv: Inventory) -> void:
+	var fresh: Array[Crafting.Recipe] = fresh_rows.look(inv, player.class_id())
+	if fresh.is_empty():
 		return
-	var first: bool = inv != _hand_inv
-	_hand_inv = inv
-	_hand_seen = inv.seen.size()
-	if first:
-		_hand_known.clear()
-	var fresh: PackedStringArray = []
-	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.HAND):
-		if r.allows(player.class_id()) and not _hand_known.has(r.id) and Crafting.unlocked(r, inv):
-			_hand_known[r.id] = true
-			fresh.append(NamesKo.recipe_label(r))
-	if not first and not fresh.is_empty():
-		hud.note(NamesKo.NEW_RECIPE % " · ".join(fresh))
+	if crafting_open():
+		hud.crafting.came(fresh)
+	var by_hand: PackedStringArray = []
+	for r: Crafting.Recipe in fresh:
+		if r.station == Crafting.HAND:
+			by_hand.append(NamesKo.recipe_label(r))
+	if not by_hand.is_empty():
+		hud.note(NamesKo.NEW_RECIPE % " · ".join(by_hand))
+
+
+func _station_prompt(kind: StringName, p: Player) -> String:
+	return NamesKo.station_prompt(kind, Gear.to_repair(p.inventory), fresh_rows.count(kind) if p == player else 0)
 
 
 ## playtest night-6: where the bag that fell on map `map` at `cell` lies from feet `feet` on the surface (the respawn's): a way and tiles, or
@@ -7480,6 +7512,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.vows = _vows_open()
 	hud.crafting.deeds = vow
 	hud.crafting.talents = talents
+	hud.crafting.fresh = fresh_rows
 	hud.crafting.whence = _whence()
 	hud.crafting.loadout = hud.chest.loadout
 	if hud.pinned != null and hud.pinned.station == at.kind:
@@ -7579,7 +7612,9 @@ func _check_crafting() -> void:
 	if not player.vitals.alive() or not Crafting.still_at(current_world().data, player.sim_position, hud.crafting.station):
 		close_crafting()
 		print("EVENSONG_CRAFT closed: not at the station")
-	elif hud.crafting.hammer != null:
+		return
+	hud.crafting.cool_rows()
+	if hud.crafting.hammer != null:
 		if not hud.crafting.hammer.step():
 			hud.crafting.hammer = null
 		hud.crafting.queue_redraw()

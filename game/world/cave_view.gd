@@ -103,6 +103,14 @@ var glints: Array[Sprite2D] = []
 ## each once, in the order of its last note.
 var _batch: bool = false
 var _noted: Dictionary[Vector3i, bool] = {}
+## How far the picture is made (begin, draw_on): the rows of cells, then what lies on the rock, then the corrupted floor; `_next` is the place in it.
+enum Stage { CELLS, WALLS, STAINS, DONE }
+## IMPL: so many places between two looks at the clock.
+const AT_ONCE: int = 8
+var stage: Stage = Stage.DONE
+var _next: int = 0
+## The redraws asked for meanwhile, in their order: they are done on the whole picture.
+var _missed: Array[Callable] = []
 ## Perf [6]: batches run (end_batch), like cells_written a count for tests (test_mining: Main's strikes are batched).
 var batches_run: int = 0
 
@@ -150,6 +158,13 @@ func _init() -> void:
 
 
 func setup(p_data: WorldData, p_table: CaveTable = null) -> void:
+	begin(p_data, p_table)
+	draw_all()
+
+
+## The map without its picture yet: draw_on makes it a little at a time, draw_all what is left of it. The same picture as setup's, the edits
+## meanwhile included.
+func begin(p_data: WorldData, p_table: CaveTable = null) -> void:
 	data = p_data
 	table = p_table if p_table != null else cave_table(data.map_id)
 	for n: Node in patch_layer.get_children():
@@ -169,26 +184,68 @@ func setup(p_data: WorldData, p_table: CaveTable = null) -> void:
 			_free(sprite)
 	cracks.clear()
 	cells_written = 0
-	var r: Rect2i = display_rect()
-	for dy: int in range(r.position.y, r.end.y):
-		for dx: int in range(r.position.x, r.end.x):
-			_draw_cell(Vector2i(dx, dy))
 	for c: Vector2i in faces.keys():
 		_free(faces[c])
 		faces.erase(c)
 		faced.emit(c)
-	for c: Vector2i in Walls.wall_cells(data):
-		_update_overlays(c)
-		_update_face(c + Vector2i(0, 1))
-	var corruption: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
-	if corruption.count(0) != corruption.size():
-		for i: int in corruption.size():
-			if corruption[i] != 0:
-				_update_patch(Vector2i(i % data.size.x, i / data.size.x))
+	stage = Stage.CELLS
+	_next = 0
+	_missed.clear()
+
+
+## Goes on with the picture for `usec` or a little more. False: there was nothing left to make.
+func draw_on(usec: int) -> bool:
+	if stage == Stage.DONE:
+		return false
+	var till: int = Time.get_ticks_usec() + usec
+	while stage != Stage.DONE:
+		_draw_some()
+		if Time.get_ticks_usec() >= till:
+			break
+	return true
+
+
+func draw_all() -> void:
+	while stage != Stage.DONE:
+		_draw_some()
+
+
+func _draw_some() -> void:
+	var r: Rect2i = display_rect() if stage == Stage.CELLS else Rect2i(Vector2i.ZERO, data.size)
+	var end: int = mini(_next + AT_ONCE, r.get_area())
+	for i: int in range(_next, end):
+		var c: Vector2i = r.position + Vector2i(i % r.size.x, i / r.size.x)
+		match stage:
+			Stage.CELLS:
+				_draw_cell(c)
+			Stage.WALLS:
+				if Walls.is_wall(data, c):
+					_update_overlays(c)
+					_update_face(c + Vector2i(0, 1))
+			Stage.STAINS:
+				if data.get_value(WorldData.Layer.CORRUPTION, c) != 0:
+					_update_patch(c)
+	_next = end
+	if end < r.get_area():
+		return
+	_next = 0
+	stage = (stage + 1) as Stage
+	if stage == Stage.STAINS:
+		var corruption: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
+		if corruption.count(0) == corruption.size():
+			stage = Stage.DONE
+	if stage == Stage.DONE:
+		var late: Array[Callable] = _missed.duplicate()
+		_missed.clear()
+		for redraw: Callable in late:
+			redraw.call()
 
 
 ## 2-3: the corrupted floor after the CORRUPTION of tile `c` changed (its neighbours' edges too).
 func redraw_patch(c: Vector2i) -> void:
+	if stage != Stage.DONE:
+		_missed.append(redraw_patch.bind(c))
+		return
 	_update_patch(c)
 
 
@@ -311,6 +368,9 @@ func context_at(d: Vector2i) -> PackedByteArray:
 ## c or the tile below it, and the overlays of c and the tiles above and below it. `same_kind`: only its hits or its ore changed (every
 ## swing but the last): the overlays and the face under it alone (loop 12-23).
 func redraw_wall(c: Vector2i, same_kind: bool = false) -> void:
+	if stage != Stage.DONE:
+		_missed.append(redraw_wall.bind(c, same_kind))
+		return
 	if not same_kind:
 		edited.emit(c)
 	if _batch:
@@ -337,6 +397,9 @@ func redraw_wall(c: Vector2i, same_kind: bool = false) -> void:
 
 ## A thing put on tile `c` or gone from it (a wall torch falls after its wall, Mining.strike): the faces whose decor looks at it (face_decor).
 func redraw_placeable(c: Vector2i) -> void:
+	if stage != Stage.DONE:
+		_missed.append(redraw_placeable.bind(c))
+		return
 	for at: Vector2i in [c + Vector2i(-1, 0), c, c + Vector2i(1, 0), c + Vector2i(0, 1)]:
 		if _batch:
 			_note(Op.FACE, at)
@@ -373,6 +436,7 @@ func batch_frame() -> void:
 
 
 func _flush() -> void:
+	draw_all()
 	end_batch()
 
 

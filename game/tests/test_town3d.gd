@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_north()
 	_check_told()
 	_check_air()
+	await _check_let_go()
 	if not Town3D.is_drawn(KIND):
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -27,6 +28,31 @@ func run() -> Array[String]:
 	_check_mixed()
 	await _check_shown()
 	return failures
+
+
+## What the start menu had read goes when the world picked has another village: at once if it is there, else as soon as it is. A bare scene stands in for
+## the village's, which a build may lack and whose textures are not to be read on another thread here (TallSheet.ask).
+func _check_let_go() -> void:
+	var file: String = "user://test_let_go_%d.tscn" % OS.get_process_id()
+	var bare: PackedScene = PackedScene.new()
+	var node: Node3D = Node3D.new()
+	bare.pack(node)
+	node.free()
+	check_eq(ResourceSaver.save(bare, file), OK, "the bare scene is written")
+	Town3D.let_go()
+	check(Town3D._asked.is_empty(), "nothing was asked for: nothing to let go")
+	if ResourceLoader.load_threaded_request(file) != OK:
+		fail("%s is not read on another thread" % file)
+		return
+	Town3D._asked = file
+	Town3D.let_go()
+	for i: int in 600:
+		if Town3D._asked.is_empty():
+			break
+		await tree.process_frame
+	check(Town3D._asked.is_empty(), "what was asked for goes")
+	check_eq(ResourceLoader.load_threaded_get_status(file), ResourceLoader.THREAD_LOAD_INVALID_RESOURCE, "and nobody waits for it any more")
+	DirAccess.remove_absolute(file)
 
 
 ## `const <type> <name> = <type>(a, b, ...)` or `= a` in a shader's file.

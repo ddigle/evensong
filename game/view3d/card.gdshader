@@ -14,6 +14,7 @@ global uniform float folk_lift;    // more of the light for who and what stands 
 instance uniform vec4 cell : instance_index(0);    // x, y, w, h in px of the sheet
 instance uniform float rim : instance_index(1) = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
 instance uniform float there : instance_index(2) = 1.0;    // how much of it is drawn: less where someone stands behind it
+instance uniform vec2 veil : instance_index(13) = vec2(1.0, 0.0);    // a foe before the player (Cards3D._veil): how much of him inside his outline is drawn, below this row of his cell (px)
 instance uniform float gone : instance_index(3) = 0.0;    // a corpse: how far it has fallen to ash
 instance uniform vec2 own : instance_index(5) = vec2(0.0);    // how much its own colours shine: by the night, and by whatever light (4 is foot.gdshaderinc's)
 instance uniform float calm : instance_index(6) = 1.0;    // how much of the light that falls on it it takes: a player's and a heretic's less, by the lamps round him (View3D.calm)
@@ -101,9 +102,19 @@ void vertex() {
 }
 
 
+// Whether px `at` of the sheet has nothing beside it: without those a brown hound on brown stones was dots strewn about, not a hound.
+bool outline(ivec2 at, ivec4 of) {
+	ivec2 in_cell = at - of.xy;
+	return in_cell.x < 1 || in_cell.y < 1 || in_cell.x > of.z - 2 || in_cell.y > of.w - 2
+			|| texelFetch(sheet, at + ivec2(1, 0), 0).a < 0.5 || texelFetch(sheet, at - ivec2(1, 0), 0).a < 0.5
+			|| texelFetch(sheet, at + ivec2(0, 1), 0).a < 0.5 || texelFetch(sheet, at - ivec2(0, 1), 0).a < 0.5;
+}
+
+
 void fragment() {
 	ivec2 b = ivec2(FRAGCOORD.xy / 2.0) % 4;
-	if (!IN_SHADOW_PASS && (bayer[b.y * 4 + b.x] + 0.5) / 16.0 > there) {
+	float bit_of = (bayer[b.y * 4 + b.x] + 0.5) / 16.0;
+	if (!IN_SHADOW_PASS && bit_of > there) {
 		discard;
 	}
 	vec2 size = vec2(textureSize(sheet, 0));
@@ -115,6 +126,9 @@ void fragment() {
 	vec4 c = coarse > 0.0 && !IN_SHADOW_PASS ? finer(sheet, bare, ivec4(box)) : textureLod(sheet, px / size, 0.0);
 	if (many && !IN_SHADOW_PASS && c.a >= 0.5 && warned(ground_behind(spot, CAMERA_POSITION_WORLD, root, flat_origin, ground_depth)) > 0.4) {
 		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)
+	}
+	if (!IN_SHADOW_PASS && bit_of > veil.x && UV.y * box.w >= veil.y && !outline(ivec2(bare), ivec4(box))) {
+		discard;
 	}
 	if (gone > 0.0) {    // px by px, the upper ones first
 		vec2 bit = floor(px) - box.xy;
