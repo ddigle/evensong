@@ -6,10 +6,12 @@ extends HeadName
 
 ## Where world px stand in the picture, so many px over the ground (View3D.on_screen); not set: no picture, no name.
 var eye: Callable = Callable()
-## The middle of the thing's near edge and of the thing (world px), and how high it is (px, as the flat game draws it).
+## The middle of the thing's near edge and of the thing (world px), how far over that edge the flat game's drawing of it ends (px of the picture), and how high
+## the solid is (px).
 var at: Vector2 = Vector2.INF
 var middle: Vector2 = Vector2.INF
 var high: float = 0.0
+var top: float = 0.0
 
 
 func _init() -> void:
@@ -21,17 +23,21 @@ func _init() -> void:
 func _process(_delta: float) -> void:
 	if visible and eye.is_valid():
 		if MapCam.now.dotted:  # no px of the screen is one of the thing's there: over its top as it is seen
-			var top: Vector2 = eye.call(middle, high)
-			position = (top - Vector2(0.0, TOP_Y + UiText.LINE)).round()
+			var over: Vector2 = eye.call(middle, top)
+			position = (over - Vector2(0.0, TOP_Y + UiText.LINE)).round()
+			var foot: Vector2 = eye.call(middle, 0.0)
+			if get_viewport_rect().has_point(foot):  # a high one far up the picture has its top out of it: its name stays, under the lines there
+				position.y = maxf(position.y, float((get_parent() as Hud).step_end() + Hud.PLATE_UP) - TOP_Y)
 			return
 		var on: Vector2 = eye.call(at)
 		position = (on - Vector2(0.0, high + TOP_Y + UiText.LINE)).round()
 
 
 ## Shows `words` over the thing that covers cells `rect`; none for "".
-func show_over(words: String, rect: Rect2i, p_high: float) -> void:
+func show_over(words: String, rect: Rect2i, p_high: float, p_top: float) -> void:
 	if not words.is_empty():
 		at = Vector2(rect.position.x + rect.size.x / 2.0, rect.end.y) * Config.TILE
 		middle = (Vector2(rect.position) + Vector2(rect.size) / 2.0) * Config.TILE
 		high = p_high
+		top = p_top
 	show_name(words, eye.is_valid() and not words.is_empty(), Hud.WARN_INK)
