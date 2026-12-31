@@ -127,18 +127,18 @@ class Flight:
 	var cell: Vector2i
 	var origin: Vector2
 	var pos: Vector2
-	var hand: Vector2  # how far in the picture from where it begins (px) his hand lets it go
 	var node: Node2D
 	var light: PointLight2D
 	var wait: int = 0
 	var speed: float = Config.THROW_SPEED / Config.NET_TICK_RATE
 	var down: int = 0  # the ticks since it was there
+	var from_hand: Vector2  # CombatView.thrown_aside
 
-	func _init(p_world: GameWorld, from: Vector2, c: Vector2i, late: int = 0, p_hand: Vector2 = Vector2.ZERO) -> void:
+	func _init(p_world: GameWorld, from: Vector2, c: Vector2i, late: int = 0, aside: Vector2 = Vector2.ZERO) -> void:
 		world = p_world
-		hand = p_hand
 		cell = c
 		origin = from
+		from_hand = aside
 		pos = from
 		node = Node2D.new()
 		node.name = &"ThrownTorch"
@@ -188,8 +188,8 @@ class Flight:
 		var picture: Sprite2D = node.get_node(^"Sprite") as Sprite2D
 		var t: float = progress()
 		node.position = (pos + Vector2(0.0, (Config.TILE / 2.0 - 1.0) * t)).round()
-		picture.position = Vector2(0.0, -roundf(lerpf(Config.SHOT_DRAW_LIFT_PX, picture.texture.get_height() / 2.0, t) + Config.THROW_ARC_PX * sin(t * PI)))
-		picture.position += (hand * CombatView.eased(origin.distance_to(pos))).round()
+		picture.position = Vector2(0.0, -roundf(lerpf(Config.SHOT_DRAW_LIFT_PX, picture.texture.get_height() / 2.0, t) + Config.THROW_ARC_PX * sin(t * PI))) \
+			+ CombatView.eased(from_hand, origin, pos, TorchThrow.middle(cell)).round()
 		var way: int = 1 if MapCam.now.in_picture(TorchThrow.middle(cell) - origin).x >= 0.0 else -1
 		picture.rotation = way * int(origin.distance_to(pos) / TURN_PX) % 4 * PI / 2.0
 		node.set_meta(TURNED, way * int(origin.distance_to(pos) / TURN_PX * TURNS / 4.0))

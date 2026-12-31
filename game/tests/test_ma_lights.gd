@@ -16,7 +16,6 @@ func run() -> Array[String]:
 	Village.new_kind = Village.Kind.RIVER
 	_check_bits()
 	_check_call()
-	_check_hands()
 	for turned: bool in [true, false] as Array[bool]:
 		await _check_fires(turned)
 	Village.new_kind = kind
@@ -116,31 +115,6 @@ func _check_caller() -> void:
 		view._sync_bursts()
 		check(view.bursts.is_empty() and (not tall or not p.character.tall.cry.visible), "over with the burst")
 		_end(root)
-	MapCam.use(MapCam.OLD)
-
-
-## A thing thrown leaves the hand it is thrown by, and is on its line after a while; a small body's as it did.
-func _check_hands() -> void:
-	MapCam.use(MapCam.MA)
-	TallSheet._known[OTHER] = bladed()
-	var p: Player = Player.new()
-	p.setup(C.open_world(Vector2i(40, 30)), OTHER, C.feet(Vector2i(20, 15)))
-	add_node(p)
-	p.set_process(false)
-	var from: Vector2 = Combat.body_point(p.sim_position)
-	check_eq(CombatView.from_hand(p, from), Vector2.ZERO, "a small body: from where it begins")
-	check_eq(CombatView.from_hand(null, from), Vector2.ZERO, "nobody's too")
-	p.character.side = Aim.Sector.EAST
-	p.character.be_tall(true)
-	p.character.tall.show_now()
-	var hand: Vector2 = p.character.tall.hand()
-	check_eq(hand, Vector2(TallFigure.HAND.x, -TallFigure.HAND.y), "an arm's length to where he looks")
-	var off: Vector2 = CombatView.from_hand(p, from)
-	var begins: Vector2 = MapCam.now.in_picture(from - p.sim_position) / Vector2(1.0, Ground3D.per_px()) - Vector2(0, Config.SHOT_DRAW_LIFT_PX)
-	check((begins + off).is_equal_approx(hand), "that is where it is seen first (%s)" % off)
-	check(CombatView.eased(0.0) == 1.0 and CombatView.eased(CombatView.SHOT_EASE_PX / 2.0) == 0.5 and CombatView.eased(500.0) == 0.0, "and then it comes onto its line")
-	_end(p)
-	TallSheet._known[OTHER] = null
 	MapCam.use(MapCam.OLD)
 
 

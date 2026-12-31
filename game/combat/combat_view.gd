@@ -17,6 +17,11 @@ extends Node
 ## PROVISIONAL (by eye): in how many px of its way a shot comes from the bow of a tall figure onto its line (_aside).
 const SHOT_EASE_PX: float = 40.0
 const CALLER: StringName = &"caller"  # of a burst's node: the TallFigure (its instance id) that does it itself (_calls)
+## PROVISIONAL (measured on the five classes' pictures of 2026-12-31, which differ by a few dots but for the cleric's back, HAND_CLERIC_UP): where a tall figure's hand is as it lets a bottle or a torch
+## go, by the way he looks (Aim.Sector): dots to the picture's right and down from his feet. A sheet that tells it itself (TallSheet, muzzle) comes first.
+const HANDS: PackedVector2Array = [Vector2(45, -62), Vector2(39, -30), Vector2(24, -26), Vector2(-38, -32), Vector2(-46, -54), Vector2(-32, -72), Vector2(-32, -66),
+	Vector2(33, -71)]
+const HAND_CLERIC_UP: Vector2 = Vector2(17, -82)  # with the other hand
 ## IMPL: bars over a downed player (bleed-out, revive): width, place above the feet.
 const DOWN_BAR_WIDTH: int = 16
 const DOWN_BAR_Y: int = -22
@@ -279,7 +284,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		sp.visible = not Stuck3D.draws()
 		var from: Vector2 = n.get_meta(&"from")
 		if from != Vector2.ZERO:
-			from *= eased(s.pos.distance_to(s.origin))
+			from *= maxf(1.0 - s.pos.distance_to(s.origin) / SHOT_EASE_PX, 0.0)
 			for part: Node2D in n.get_children():
 				part.position = from.round() - Vector2(0, Config.SHOT_DRAW_LIFT_PX)
 			if from == Vector2.ZERO:
@@ -288,7 +293,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		if not flying.has(id):
 			_free(shots[id])
 			shots.erase(id)
-	_sync_flasks()
+	_sync_flasks(players)
 	_sync_bursts()
 	_sync_strikes()  # M9b
 	_sync_zones()
@@ -364,36 +369,52 @@ func aside_of(s: Arena.Shot) -> Vector2:
 	return (n.get_node(^"Sprite") as Sprite2D).position + Vector2(0, Config.SHOT_DRAW_LIFT_PX) if n != null else Vector2.ZERO
 
 
+## The same of bottle `f`, which leaves the hand of a tall figure (thrown_aside).
+func aside_of_flask(f: Arena.Flask) -> Vector2:
+	var n: Node2D = flasks.get(f.id, null)
+	if n == null:
+		return Vector2.ZERO
+	var from: Vector2 = n.get_meta(&"from")
+	return eased(from, f.origin, f.pos, f.target)
+
+
 ## How far in the picture from where shot `s` is drawn the bow or the staff of a tall figure (● R124) lets it go; only the picture: its line stays the rules'.
 static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
+	var p: Player = _whose(s.owner_id, players)
+	return _off(p, s.origin, p.character.tall.muzzle()) if p != null and p.character.tall != null else Vector2.ZERO
+
+
+## The same of what `p` throws from `origin`: from the hand he throws with.
+static func thrown_aside(p: Player, origin: Vector2) -> Vector2:
+	if p == null or p.character.tall == null:
+		return Vector2.ZERO
+	var from: Vector2 = p.character.tall.muzzle()
+	if from == Vector2.INF:
+		var way: int = p.character.side if p.character.side >= 0 else WayShown.OF_FACING[p.character.direction]
+		from = hand(p.character.class_id, way) * TallSheet.DOT
+	return _off(p, origin, from)
+
+
+static func hand(class_id: String, way: int) -> Vector2:
+	return HAND_CLERIC_UP if class_id == "cleric" and way == Aim.Sector.NORTH else HANDS[way]
+
+
+## What is left of `from` (thrown_aside) at `pos` of the way: it comes onto its line in SHOT_EASE_PX, or by where it lands.
+static func eased(from: Vector2, origin: Vector2, pos: Vector2, target: Vector2) -> Vector2:
+	return from * maxf(1.0 - pos.distance_to(origin) / clampf(origin.distance_to(target), 1.0, SHOT_EASE_PX), 0.0)
+
+
+static func _whose(owner_id: int, players: Array[Player]) -> Player:
 	for p: Player in players:
-		if is_instance_valid(p) and p.get_instance_id() == s.owner_id and p.character.tall != null:
-			var from: Vector2 = p.character.tall.muzzle()
-			if from != Vector2.INF:
-				return _beside(p, s.origin, from)
-	return Vector2.ZERO
+		if is_instance_valid(p) and p.get_instance_id() == owner_id:
+			return p
+	return null
 
 
-## How far in the picture from what is let go over `origin` the place `from` (px from the feet of `p`, in the picture) is.
-static func _beside(p: Player, origin: Vector2, from: Vector2) -> Vector2:
+static func _off(p: Player, origin: Vector2, from: Vector2) -> Vector2:
+	if from == Vector2.INF:
+		return Vector2.ZERO
 	return from + Vector2(0, Config.SHOT_DRAW_LIFT_PX) - MapCam.now.in_picture(origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
-
-
-## The same of what tall figure `p` throws from `origin`: his hand lets it go, not the middle of his body.
-static func from_hand(p: Player, origin: Vector2) -> Vector2:
-	return _beside(p, origin, p.character.tall.hand()) if is_instance_valid(p) and p.character.tall != null else Vector2.ZERO
-
-
-## How much of that is left after `flown` px of its way.
-static func eased(flown: float) -> float:
-	return maxf(1.0 - flown / SHOT_EASE_PX, 0.0)
-
-
-## How far (px in the picture) thrown potion `f` is drawn from its place now.
-func flask_aside(f: Arena.Flask) -> Vector2:
-	var n: Node2D = flasks.get(f.id, null)
-	var from: Vector2 = n.get_meta(&"from", Vector2.ZERO) if n != null else Vector2.ZERO
-	return from * eased(f.pos.distance_to(f.origin))
 
 
 func _shot_node(s: Arena.Shot) -> Node2D:
@@ -650,7 +671,7 @@ static func _put(img: Image, p: Vector2i, c: Color) -> void:
 
 
 ## M6a: a node per thrown potion (on its arc) and per splash (the frame for its age).
-func _sync_flasks() -> void:
+func _sync_flasks(players: Array[Player]) -> void:
 	var seen: Dictionary[int, bool] = {}
 	for f: Arena.Flask in arena.flasks:
 		seen[f.id] = true
@@ -667,10 +688,10 @@ func _sync_flasks() -> void:
 			n.add_child(sp)
 			entities.add_child(n)
 			flasks[f.id] = n
-			n.set_meta(&"from", from_hand(instance_from_id(f.owner_id) as Player if f.owner_id != 0 else null, f.origin))
+			n.set_meta(&"from", thrown_aside(_whose(f.owner_id, players), f.origin))
 		n.position = f.pos.round()
 		var bottle: Sprite2D = n.get_node(^"Sprite") as Sprite2D
-		bottle.position = Vector2(flask_offset(f.progress())) + flask_aside(f).round()
+		bottle.position = Vector2(flask_offset(f.progress())) + aside_of_flask(f).round()
 		var turning: AtlasTexture = ShotArt.flask(f)
 		if turning != null:
 			bottle.texture = turning
