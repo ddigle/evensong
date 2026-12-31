@@ -11,24 +11,19 @@ func run() -> Array[String]:
 	return failures
 
 
-static func _act(to: Vector2i, at: Vector2, strikes: bool) -> NetBot.Action:
+## The mouse on the way `to` from `at`, and a press there or not.
+static func _aim(to: Vector2i, at: Vector2, strikes: bool) -> NetBot.Action:
 	var a: NetBot.Action = NetBot.Action.new()
-	a.mouse = at + Vector2(to).normalized() * 60.0 + Combat.lifted(14.0)
-	if strikes:
-		a.aiming = true  # else the rig puts the mouse on his feet (_tick)
-		a.use_pressed = true
-	else:
-		a.dir = to
+	a.mouse = at + Vector2(to).normalized() * 60.0
+	a.aiming = true  # else the rig puts the mouse on his feet (_tick)
+	a.use_pressed = strikes
 	return a
 
 
-## The watching machine `w` draws member `slot` as it does every frame, a little behind.
-static func _draw(w: Client, slot: int, t: float) -> Player:
-	var m: NetMember = w.s.members[slot]
-	var smp: Interpolation.Snap = m.interp.sample(t)
-	m.player.look_told(smp)
-	m.player.show_state(smp.pos, smp.facing, smp.walking, false, smp.action, smp.action_tick, smp.vitals, smp.channel)
-	return m.player
+static func _walk(to: Vector2i) -> NetBot.Action:
+	var a: NetBot.Action = NetBot.Action.new()
+	a.dir = to
+	return a
 
 
 func _check_ways() -> void:
@@ -45,6 +40,7 @@ func _check_ways() -> void:
 	m.inventory_dirty = true
 	_tick(r, 40)
 	var mine: Player = c.s.local.player
+	var his: Player = w.s.members[m.slot].player
 	var swing: int = PlayerSim.action_ticks(RigData.Anim.SWORD)
 	for before: int in 2:  # whichever way he came
 		for i: int in 8:
@@ -52,23 +48,26 @@ func _check_ways() -> void:
 			var way: Vector2i = MapCam.now.key(seen)
 			var sector: int = Aim.sector(Vector2(way))
 			var what: String = "%s of the picture" % seen
-			press(r, null, c, _act(way, mine.sim_position, true))
+			press(r, null, c, _aim(way, mine.sim_position, true))
 			check_eq(mine.shown.sector, sector, what + ": he strikes there on his own machine")
 			var right: int = 0
 			var drawn: int = 0
 			for t: int in swing + 20:
 				_tick(r)
-				var p: Player = _draw(w, m.slot, float(r.s.tick - 8))
-				if p.action_anim == RigData.Anim.SWORD:
+				draw_at_rig_time(r, w)
+				if his.action_anim == RigData.Anim.SWORD:
 					drawn += 1
-					right += int(p.shown.sector == sector and (not PICTURES.has(seen) or p.character.direction == PICTURES[seen]))
+					right += int(his.shown.sector == sector and (not PICTURES.has(seen) or his.character.direction == PICTURES[seen]))
 			check(drawn > swing - 8 and right == drawn, "%s: another sees it go there, from its first frame to its last (%d of %d)" % [what, right, drawn])
 			check(m.player.shown.sector == sector and m.player.looks() == way, what + ": and the host")
+			var on: int = (sector + 3) % 8  # and off another way
 			var from: Vector2 = mine.sim_position
 			for t: int in 24:
-				press(r, null, c, _act(way, mine.sim_position, false))
-				_draw(w, m.slot, float(r.s.tick - 8))
+				press(r, null, c, _walk(Aim.SECTOR_OFFSETS[on]))
+				draw_at_rig_time(r, w)
 			check(from.distance_to(mine.sim_position) > 6.0, "setup: there is room")
-			check(mine.shown.sector == sector and w.s.members[m.slot].player.shown.sector == sector, "%s: he is seen to walk there (%d and %d for %d)" % [what, mine.shown.sector,
-				w.s.members[m.slot].player.shown.sector, sector])
-			_tick(r, 20)
+			check_eq([mine.shown.sector, his.shown.sector, m.player.shown.sector], [on, on, on], "from %s: he is seen to walk off, by himself, another and the host" % seen)
+			for t: int in 20:  # the mouse there, no blow: only he knows how it lies between two of the four
+				press(r, null, c, _aim(Aim.SECTOR_OFFSETS[on], mine.sim_position, false))
+				draw_at_rig_time(r, w)
+			check_eq([mine.shown.sector, his.shown.sector, m.player.shown.sector], [on, on, on], "from %s: and stands so while he aims" % seen)
