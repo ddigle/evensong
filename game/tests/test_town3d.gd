@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_north()
 	_check_told()
 	_check_air()
+	await _check_let_go()
 	if not Town3D.is_drawn(KIND):
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -27,6 +28,25 @@ func run() -> Array[String]:
 	_check_mixed()
 	await _check_shown()
 	return failures
+
+
+## What the start menu had read goes when the world picked has another village: at once if it is there, else as soon as it is. Another scene stands in for
+## the village's, which a build may lack.
+func _check_let_go() -> void:
+	const FILE: String = "res://scenes/title.tscn"
+	Town3D.let_go()
+	check(Town3D._asked.is_empty(), "nothing was asked for: nothing to let go")
+	if ResourceLoader.load_threaded_request(FILE) != OK:
+		fail("%s is not read on another thread" % FILE)
+		return
+	Town3D._asked = FILE
+	Town3D.let_go()
+	for i: int in 600:
+		if Town3D._asked.is_empty():
+			break
+		await tree.process_frame
+	check(Town3D._asked.is_empty(), "what was asked for goes")
+	check_eq(ResourceLoader.load_threaded_get_status(FILE), ResourceLoader.THREAD_LOAD_INVALID_RESOURCE, "and nobody waits for it any more")
 
 
 ## `const <type> <name> = <type>(a, b, ...)` or `= a` in a shader's file.

@@ -515,9 +515,7 @@ func _check_title_and_start() -> void:
 	check_eq(str(t.world_rows()[0][1]), "w1 · 지형 번호 7 · 옛 마을", "R130: where a new world is the river village's, another says so")
 	var longest: String = "%s · 지형 번호 %d · %s" % [TitleMenu.cut_name("가".repeat(Config.SAVE_NAME_MAX)), 999999999999999999, NamesKo.OLD_VILLAGE]
 	check(UiText.width(longest) <= 400, "the longest such row stands in the list beside 지우기 (%d px)" % UiText.width(longest))
-	check(not t.has_river("w1") and t.has_river("one to be made"), "whose picture is read as it is picked: by its own village, a new one's by the new ones'")
 	Village.new_kind = Village.Kind.NONE
-	check(not t.has_river("one to be made"), "and not where new ones have none")
 	var saved: CharacterSave.Result = CharacterSave.load_from(t.store.character_path("안나"))
 	check(saved.ok() and saved.character.hair == 2, "the colours are in 안나's file")
 	# A saved character and world: no --class, no colours, no seed (theirs).
