@@ -134,9 +134,6 @@ static func _pair(box: VBoxContainer, text: String, id: StringName, does: Callab
 	return [b, b2]
 
 
-## A row of its own: what it is, and at its end the button that changes it.
-
-
 func _slider(box: VBoxContainer, text: String, value: int) -> HSlider:
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
