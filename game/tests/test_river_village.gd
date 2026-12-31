@@ -20,6 +20,7 @@ func _init() -> void:
 func run() -> Array[String]:
 	_check_flag()
 	_check_stamp()
+	_check_kept()
 	_check_kinds()
 	_check_layout()
 	_check_raise()
@@ -536,7 +537,7 @@ func _check_seeds() -> void:
 		check(bad.is_empty() and d.rare_zone != null and Village.kind_of(d) == kind, "seed %d: %s" % [s, ", ".join(bad)])
 
 
-## Worlds made with --map=new while it is on trial (tests/fixtures/saves/r112_river_<tier>.evw, written by the build of PR #288 with the village's first
+## Worlds made with --map=new while it was on trial (tests/fixtures/saves/r112_river_<tier>.evw, written by the build of PR #288 with the village's first
 ## plan) open whole, in the village as it is laid out now: its cells, nobody and nothing in a wall, what lay there still there; and again from their own file.
 func _check_trial_worlds() -> void:
 	var dir: String = OS.get_temp_dir().path_join("evensong_test_trial_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])

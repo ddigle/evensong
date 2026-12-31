@@ -140,7 +140,7 @@ class BossPlayer:
 		var least: float = NEAR_MELEE if _melee() else NEAR_RANGED
 		for h: HereticSim in _a.heretics:
 			var far: float = h.pos.distance_to(_p.sim_position) - (SWITCH_PX if h == _foe else 0.0)
-			if h.alive() and far < least:
+			if h.alive() and _shows(h.pos) and far < least:
 				least = far
 				best = h
 		_pillar = _next_pillar() if best == null else -1
@@ -295,7 +295,7 @@ class BossPlayer:
 	# --- his skills and his water ------------------------------------------------------------------------------------
 
 	func _taunts_whom(off_another: bool) -> bool:
-		return super(off_another) or _f.sim.awake() and _f.sim.state != BossSim.State.RETURN and _clear(_f.sim.pos) \
+		return super(off_another) or _f.sim.awake() and _f.sim.state != BossSim.State.RETURN and _clear(_f.sim.pos) and _shows(_f.sim.pos) \
 			and _f.sim.pos.distance_to(_p.sim_position) <= _taunt_px() and (not off_another or _is_another(_f.sim.target_id))
 
 	func _worth(id: StringName, sees: bool) -> bool:
@@ -305,7 +305,7 @@ class BossPlayer:
 			if _careful() and id in [Thief.FLURRY, Thief.FINISHER] and _soon(Player.action_ticks(Skills.anim(id))):
 				return false  # these hold him twice as long as his blade
 			if id == &"star_rain":
-				return _a.casts.marked(_p, _f.sim)
+				return _a.casts.marked(_p, _f.sim) and _shows(_f.sim.pos)
 		return _pillar < 0 and super(id, sees)
 
 	## The cell to pour holy water on so that the pools under the saint go (no cell: none left, or out of reach).

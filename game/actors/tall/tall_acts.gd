@@ -9,6 +9,7 @@ const DEATH: StringName = &"death"
 const DOWN: StringName = &"down"
 const DASH: StringName = &"dash"
 const DRINK: StringName = &"drink"
+const THROW: StringName = &"throw"
 ## What shows a body action (RigData.Anim): its own movement, and what stands in for it, the nearest first. PROVISIONAL (by eye): a blow with another tool is
 ## still seen to be one, and else, as for what is strewn, a throw: an empty hand, but the arm goes over and comes down as it lands. For the bow and the can nothing is.
 const SHOWN: Dictionary[int, Array] = {

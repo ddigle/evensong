@@ -138,7 +138,6 @@ class Newcomer:
 	var mends: bool = false
 	var hand_is: float = 0.5
 	var nights: String = ""
-	const HERBS_FOR: int = 2 * 3600  # so long at a time he looks for a herbalist's three healing herbs, for which the line asks before the leader (Main.leader_step)
 	var _lamps_day: int = -1
 	var _read_at: int = -1  # the map he last read the line on
 	var _talked: Dictionary[String, int] = {}

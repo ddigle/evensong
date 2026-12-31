@@ -15,6 +15,10 @@ const KNEELS_WIDE: float = 1.3
 ## PROVISIONAL (by eye): how long its lantern, that flared up as a light left it, takes to burn as before (ticks), and which frame that is if its sheet does not say.
 const FLARE_TICKS: float = 12.0
 const FLARE_FRAME: int = 3
+## PROVISIONAL (by eye), of its whole height: how far before its middle as it looks aside, and how high over its feet, it holds what it eats (before its
+## chest: its arms hang, and farther out it would be in the air), and has it at its mouth.
+const HOLDS: Vector2 = Vector2(0.09, 0.5)
+const BITES: Vector2 = Vector2(0.18, 0.68)
 ## IMPL: more ticks than anything it does takes.
 const LONG_AGO: float = 1e6
 
@@ -65,7 +69,8 @@ func went(to: Vector2, sec: float, ahead: Vector2, leaps: bool) -> void:
 ## Which of its sheet's movements it is in.
 func seen_move() -> StringName:
 	if who.action >= 0:
-		return TallActs.of(sheet, who.action, who.action == Config.DRINK_ANIM and who.drinks)
+		var drinks: bool = who.action == Config.DRINK_ANIM and who.drinks
+		return TallSheet.IDLE if drinks and who.eats else TallActs.of(sheet, who.action, drinks)  # a bottle is drawn in the one, and no bread in any
 	if _rises():
 		return TallActs.DOWN
 	return TallActs.DASH if _leaps >= 0.0 and sheet.moves.has(TallActs.DASH) else sheet.shows(gait.move)
@@ -155,6 +160,14 @@ func weapon(by_end: bool) -> Vector2:
 				if to != Vector2.INF:
 					return transform.basis_xform(_shows.at[l][i] - sheet.foot.floor() + _off + to)
 	return Vector2.INF
+
+
+## Where what it has to its mouth is, `lift` (0 .. 1) of the way there from its chest (px from its feet, in the picture); INF: that is not to be shown: it is seen
+## from behind, or its sheet has the bottle drawn in.
+func to_mouth(lift: float) -> Vector2:
+	if seen_move() == TallActs.DRINK or _side in [Aim.Sector.NORTH_WEST, Aim.Sector.NORTH, Aim.Sector.NORTH_EAST]:
+		return Vector2.INF
+	return (Vector2(cos(_side * PI / 4.0) * lerpf(HOLDS.x, BITES.x, lift), -lerpf(HOLDS.y, BITES.y, lift)) * sheet.top).round() * DOT
 
 
 ## How far up its lantern flares (0 .. 1) as a light leaves it: it rises through the frame before, is brightest on that tick, and goes back in FLARE_TICKS.

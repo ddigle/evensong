@@ -527,6 +527,11 @@ func _sips() -> bool:
 	return action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) and not (held_from_state and Takes3D.may_cast(class_id()))
 
 
+## Whether his weapon is out of his hands for as long as what he does lasts: he throws, drinks or eats.
+func empty_handed() -> bool:
+	return action_anim == RigData.Anim.THROW or _sips()
+
+
 ## The tick on which a figure with a timing of its own (TallActs) is to be seen to strike; -1: he strikes nothing. A friend's skill is not told: where what is in his
 ## hand does not play this action, it is one of his class's that does, and they differ by a frame at most.
 func _seen_to_land() -> int:
@@ -1094,25 +1099,11 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		st.turn_arrow(action_item, frame.aim)
 	load_sim(st)
 	if events & PlayerSim.STARTED:
-		action_item = frame.item
-		_plays = ThiefArt.play_of(self, frame)
-		# M6a: which stack it plays (a potion's grade) and where a throw lands.
-		action_slot = frame.slot
-		var played: ItemStack = inventory.stack_at(frame.slot)
-		action_grade = played.grade if played != null and played.id == frame.item else ItemDB.normalize_grade(frame.item)
-		action_target = frame.throw_to
-		# M9a: the skill it plays (&"" for a use or a drink), its slot and the ally it goes to.
-		action_skill = frame.skill
-		action_skill_slot = frame.skill_slot if not frame.skill.is_empty() else -1
-		action_skill_target = frame.skill_target if not frame.skill.is_empty() else 0
-		action_capture = frame.capture_id  # M11b
+		plays(frame)
 		if skills_on and action_skill_slot == Skills.Slot.SIGNATURE:
 			skills.hold(class_id(), _lands_at(action_item))
 	elif action_anim < 0:
-		action_skill = &""
-		action_skill_slot = -1
-		action_skill_target = 0
-		action_capture = 0
+		plays_nothing()
 		skills.end_hold(false)
 	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item):
 		_draw_on(frame, events & PlayerSim.STARTED != 0)
@@ -1188,6 +1179,28 @@ func apply_potion(id: StringName, grade: int) -> int:
 		load_sim(st)
 		_sync_view()
 	return events
+
+
+## What it does in the action that `frame` has just begun: with which thing (its stack: a potion's grade), where a throw lands, which skill (&"" for a use or
+## a drink) of which slot, for whom. A session's client says so of its own player too, whose action the prediction steps (SessionClient.tick).
+func plays(frame: NetProtocol.InputFrame) -> void:
+	action_item = frame.item
+	_plays = ThiefArt.play_of(self, frame)
+	action_slot = frame.slot
+	var played: ItemStack = inventory.stack_at(frame.slot)
+	action_grade = played.grade if played != null and played.id == frame.item else ItemDB.normalize_grade(frame.item)
+	action_target = frame.throw_to
+	action_skill = frame.skill
+	action_skill_slot = frame.skill_slot if not frame.skill.is_empty() else -1
+	action_skill_target = frame.skill_target if not frame.skill.is_empty() else 0
+	action_capture = frame.capture_id  # M11b
+
+
+func plays_nothing() -> void:
+	action_skill = &""
+	action_skill_slot = -1
+	action_skill_target = 0
+	action_capture = 0
 
 
 ## How many frames of its action a tick plays: two in a thief's swing, a skill's its row's.
@@ -1645,6 +1658,8 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 		_shown_item = state_held
 	action_anim = p_action if RigData.is_action(p_action) else -1
 	action_tick = p_action_tick if action_anim >= 0 else 0
+	if action_anim < 0:
+		plays_nothing()
 	vitals = p_vitals.copy() if p_vitals != null else Vitals.new()
 	channel_tick = maxi(p_channel, 0) if action_anim < 0 else 0
 	if channel_tick > 0:
@@ -1750,6 +1765,7 @@ func _sync_view() -> void:
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
 		if _plays.is_empty() or character.tall != null:
 			character.drinks = character.tall != null and _sips()
+			character.eats = character.drinks and Potions.is_food(heard_item())
 			character.show_action(action_anim, f, null, shows, _seen_to_land() if character.tall != null else -1)
 		else:
 			ThiefArt.show(character, _plays, f)

@@ -45,11 +45,8 @@ func _check_said() -> void:
 
 
 func _check_seed() -> void:
-	var picks: QuietRooms.Picks = QuietRooms.of(NewMap.SEED, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)
-	check(picks.chapel.has_area() and picks.altar.has_area() and picks.buried.has_area() and not picks.ambushes.is_empty(), "the new maps' seed has all the rooms there are")
-	for usual: bool in [false, true] as Array[bool]:
-		NewMap.usual = usual
-		check_eq([_flags([]).world_seed, _flags(["--seed=7"]).world_seed], [NewMap.SEED if usual else Config.DEFAULT_SEED, 7], "the seed of a start without one, and with one")
+	var picks: QuietRooms.Picks = QuietRooms.of(Config.DEFAULT_SEED, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)
+	check(picks.chapel.has_area() and picks.altar.has_area() and picks.buried.has_area() and not picks.ambushes.is_empty(), "a game started without a seed has all the rooms there are in its wide dungeon")
 
 
 func _check_tomb() -> void:
@@ -93,6 +90,14 @@ func _check_maker() -> void:
 			for shown: Label in [t._hair_label, t._outfit_label] as Array[Label]:
 				check((shown.get_parent() as Control).visible != seen[-1], "%s: colours to pick for the small body alone (● R128)" % id)
 			check(is_equal_approx(t._preview.scale.x * (TallSheet.DOT if seen[-1] else 0.5), 1.0), "%s: a px of the menu's for each dot of it" % id)
+		if row[2]:
+			t.show_screen(TitleMenu.Screen.NEW_CHARACTER)
+			var steps: Dictionary[int, bool] = {}
+			for i: int in 90:
+				t._process(1.0 / 30.0)
+				t._preview.tall.show_now()
+				steps[t._preview.tall._shown] = true
+			check(t._preview.tall.seen_move() == TallSheet.WALK and steps.size() == 4, "it walks on its spot (%s, %s)" % [t._preview.tall.seen_move(), steps.keys()])
 		t.new_hair = 2
 		check(t.start_flags("w", 5).hair == 2, "%s: what was picked is written all the same" % [row])
 		check_eq(seen, [row[2], false, row[2]], "%s: his tall figure, and the small body of a class that has none" % [row])
@@ -128,6 +133,7 @@ func _check_saved() -> void:
 		main._on_local_player_ready(main.player)
 		check_eq(Vow.wide, name == "River", "%s: and a guest's by those of the world he came into" % what)
 		check(main.loaded != null and Village.kind_of(main.world.data) == (Village.Kind.RIVER if name == "River" else Village.Kind.OAK), "%s: opened with its own village" % what)
+		check_eq(main.hud._note_texts.has(NamesKo.VILLAGE_UNDRAWN), name == "River" and not Town3D.is_drawn(Village.Kind.RIVER), "%s: told that its village has no picture here" % name)
 		check_eq(main.worlds[Config.MAP_DUNGEON].data.size, (DungeonSet.WIDE if name == "River" else DungeonSet.OLD).sizes[Config.MAP_DUNGEON], "%s: and its own dungeon" % what)
 		var above: MapCam = row[3]
 		var below: MapCam = row[4]
