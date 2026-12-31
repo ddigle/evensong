@@ -697,8 +697,11 @@ class Newcomer:
 		for c: Vector2i in near:
 			if near[c] > 15 and (f == null or f.room == null or not f.room.room.grow(1).has_point(c)):
 				far.append(c)
-		if far.is_empty():
-			return ""
+		if far.is_empty():  # among trunks a body gets by though the middles of the tiles do not join: some steps as they come
+			var steps: PackedStringArray = []
+			for i: int in 6:
+				steps.append("move:%d,%d,20" % [rng.randi_range(-1, 1), rng.randi_range(-1, 1)])
+			return ";".join(steps)
 		var to: Vector2i = far[rng.randi() % far.size()]
 		return "walkpath:%d,%d,1200" % [to.x, to.y]
 
