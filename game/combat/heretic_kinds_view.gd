@@ -45,11 +45,12 @@ const BURN_RING_SHARE: float = 0.6
 ## R84 (night-5, 사람이 정함: the fire's rule stays, step out of it): a fire the local player's feet stand in gets its reach drawn as a bright
 ## ring (the saint's slam warning's orange on scarlet), so the stagger reads as "move". Main sets watch_feet every tick (INF: nobody to watch).
 static var watch_feet: Vector2 = Vector2.INF
+## The local player (Main._watch_talents): a pool that his talent dries has a rim (Talents.WIDE).
+static var watched: Player = null
 ## IMPL (2-4a): a thing first seen this many ticks after it was made is an old one (a map entry's snapshot), silent: more than a late event's delay.
 const LATE_TICKS: int = 30
-## PROVISIONAL (by eye): the light behind a bolt a talent slows (_add_drag): each dot's way behind it and its side (px).
+## PROVISIONAL (by eye): the light behind a bolt a talent slows (_add_drag), in the talents' colour: each dot's way behind it and its side (px).
 const DRAG_DOTS: Array[Vector2] = [Vector2(9, 2), Vector2(13, 2), Vector2(17, 1), Vector2(21, 1)]
-const DRAG_LIGHT: Color = Color8(0xf6, 0xe2, 0xa4)
 const DRAG: NodePath = ^"Halo"
 
 var arena: Arena
@@ -249,7 +250,7 @@ func _ground_key() -> Array:
 	key.append(-1)
 	for pool: Arena.Fire in arena.pools:
 		key.append_array([pool.id, pool.pos, pool.radius, pool.age / HereticArt.FX_FRAME_TICKS,
-			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0), pool.rising()])
+			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0), pool.rising(), _drying(pool)])
 	key.append(-1)
 	if not DeepWarn.tells:
 		key.append_array(reaches(arena))
@@ -317,7 +318,7 @@ static func _add_drag(n: Node2D, way: Vector2) -> void:
 static func _draw_drag(tail: Node2D, way: Vector2) -> void:
 	for i: int in DRAG_DOTS.size():
 		var dot: Vector2 = DRAG_DOTS[i]
-		tail.draw_rect(Rect2((-way * dot.x).round() - Vector2.ONE * floorf(dot.y / 2.0), Vector2.ONE * dot.y), DRAG_LIGHT.darkened(0.15 * i))
+		tail.draw_rect(Rect2((-way * dot.x).round() - Vector2.ONE * floorf(dot.y / 2.0), Vector2.ONE * dot.y), TalentLight.light.darkened(0.15 * i))
 
 
 ## R75: what puts effect `fx`'s anchor on a centred sprite's place (it turns with the sprite).
@@ -405,6 +406,10 @@ func _draw_pool_art(node: Node2D, pool: Arena.Fire, glowing: bool) -> void:
 	node.draw_texture_rect_region(tex, Rect2((pool.pos - Vector2(HereticArt.fx_anchor(fx)) * by).round(), src.size * by), src, tint)
 
 
+static func _drying(pool: Arena.Fire) -> bool:
+	return is_instance_valid(watched) and Talents.drying(pool, watched)
+
+
 ## R84: whether the watched feet (watch_feet) stand in `fire`.
 static func _under_feet(fire: Arena.Fire) -> bool:
 	return watch_feet != Vector2.INF and watch_feet.distance_to(fire.pos) <= fire.radius
@@ -471,6 +476,9 @@ func _draw_ground() -> void:
 			BossFightView._ring(ground, fire.pos, fire.radius - 1.0, BossFightView.SCARLET, 2.0)
 	for pool: Arena.Fire in arena.pools:  # R75
 		_draw_pool_art(ground, pool, true)
+		if _drying(pool):
+			BossFightView._ring(ground, pool.pos, pool.radius + 1.0, TalentLight.LINE, 1.0)
+			BossFightView._ring(ground, pool.pos, pool.radius, TalentLight.light, 1.0)
 	if ShrineWard.any(arena):
 		ShrineWard.draw_rings(ground, arena)
 	if arena.roof != null:

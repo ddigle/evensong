@@ -3716,6 +3716,8 @@ var talents: Talents = Talents.new()
 ## Whose rules they are now, and a word on each elite of the second dungeon felled until its kind's talents are open.
 func _watch_talents() -> void:
 	player.talents = talents
+	player.talent_light.step(player)
+	HereticKindsView.watched = player
 	var w: GameWorld = current_world()
 	hud.shot_marks.elites = Talents.marks(arena_here(), player)
 	if w != null and w.dust_view != null:

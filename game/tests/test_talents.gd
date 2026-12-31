@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_scattered()
 	_check_spits()
 	_check_hidden()
+	_check_light()
 	_check_file()
 	_check_words()
 	_check_host()
@@ -182,6 +183,7 @@ func _check_leader() -> void:
 		check(not h.alive(), "%s: setup: a kill" % name_of)
 		check_eq([near.stun_ticks > 0, far.stun_ticks, elite.stun_ticks], [row[2], 0, 0], "%s: only the ordinary one within reach cowers" % name_of)
 	check_eq(near.stun_ticks, Config.TALENT_COWER_TICKS, "for so long")
+	check(near.by_talent, "and by a talent: its stars say so (_check_light)")
 	near.stun_ticks = 0
 	a.spawn_heretic(at, HereticSim.HOUND)
 	_swing(a, p, Talents.LEADER)
@@ -434,6 +436,70 @@ func _check_hidden() -> void:
 	check(not stars.visible, "and gone")
 
 
+## What they show him: the light before his hand, the stars over whom one of them stopped, the rim of the pool he dries.
+func _check_light() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var at: Vector2 = C.feet(Vector2i(12, 10))
+	var p: Player = _player(d, at - Vector2(14, 0))
+	var l: TalentLight = p.talent_light
+	p.aim_point = at
+	for row: Array in [["a plain one", Talents.NONE, -1, 0], ["the other talent's", Talents.LEADER, -1, 0], ["a broken one", Talents.FANGS, 0, 0],
+			["it", Talents.FANGS, -1, Config.TALENT_SLIP_TICKS]]:
+		var rune: int = row[1]
+		var left: int = row[2]
+		var hand: int = row[3]
+		p.inventory.slots[p.inventory.selected] = piece(&"sword_t2", rune, left)
+		p.talents.slip()
+		l.step(p)
+		check(l.hand == hand and l.visible == (hand > 0), "%s in his hand after a slip: a light for %d ticks (%d)" % [row[0], hand, l.hand])
+	for i: int in Config.TALENT_SLIP_TICKS:
+		p.talents.step()
+		l.step(p)
+		check(l.flying == -1, "it does not fly off by itself")
+	check(l.hand == 0 and not l.visible, "the time is up: it goes out")
+	var h: HereticSim = a.spawn_heretic(at, HereticSim.BLOATED)
+	h.hp = h.max_hp()
+	p.talents.slip()
+	p.sim_position -= Vector2(200, 0)
+	_swing(a, p, Talents.FANGS, 5)
+	l.step(p)
+	check(l.hand > 0 and l.flying == -1, "a blow in the air: it waits")
+	p.sim_position += Vector2(200, 0)
+	_swing(a, p, Talents.FANGS, 5)
+	l.step(p)
+	check(l.hand == 0 and l.flying == 0 and l.visible and h.by_talent, "the bite: it flies off with it")
+	for i: int in TalentLight.FLY_TICKS:
+		l.step(p)
+	check(l.flying == -1 and not l.visible, "and is gone")
+	var view: Heretic = Heretic.new()
+	_nodes.append(view)
+	view.show_sim(h)
+	check(view.stun_stars.visible and view.stun_stars.modulate == TalentLight.light, "the stars over whom it bit are in its colour")
+	a.stun_heretic(h, 10)
+	view.show_sim(h)
+	check(view.stun_stars.visible and view.stun_stars.modulate == Color.WHITE, "stunned by something else since: as ever")
+	var archer: Player = _player(d, at, "archer")
+	archer.talents.slip()
+	archer.talent_light.step(archer)
+	a.player_attack(archer, &"bow_t2", Combat.aim_code(Vector2.RIGHT), [archer] as Array[Player], 255, 5, &"", Talents.FANGS)
+	archer.talent_light.step(archer)
+	check_eq(archer.talent_light.flying, 0, "an arrow takes it along as it is let go")
+	var other: Talents = Talents.new()
+	other.bitten = 7
+	p.talents = other
+	l.step(p)
+	check_eq(l.flying, -1, "another character's: no blow of his")
+	a.add_pool(p.sim_position, 22.0, 200, 30, 1)
+	HereticKindsView.watched = p
+	check(not HereticKindsView._drying(a.pools[0]), "a pool under him: as ever")
+	p.inventory.wear(piece(&"armor_t2", Talents.WIDE))
+	check(HereticKindsView._drying(a.pools[0]), "one that he dries has its rim")
+	p.sim_position += Vector2(60, 0)
+	check(not HereticKindsView._drying(a.pools[0]), "and not once he is out of it")
+	HereticKindsView.watched = null
+
+
 func _check_file() -> void:
 	var c: CharacterSave.Sheet = CharacterSave.Sheet.new()
 	c.name = "Talent"
@@ -640,6 +706,13 @@ func _check_game() -> void:
 		main._attack(p, silver)
 		check(not struck.alive() and by.alive(), "setup: one falls, the other stands (%d, %d)" % [struck.hp, by.hp])
 		check(by.cowed and p.talents == main.talents, "a swing of his own silver sword (%s)" % ("a session's" if role == NetSession.Role.HOST else "alone"))
+		var had: int = p.inventory.selected_stack().rune
+		p.inventory.selected_stack().rune = Talents.FANGS
+		main.talents.slip()
+		main._watch_talents()
+		check(p.talent_light.hand > 0 and HereticKindsView.watched == p, "after a slip the light is before his own hand")
+		p.inventory.selected_stack().rune = had
+		main.talents.slipped = 0
 		for h: HereticSim in [struck, by] as Array[HereticSim]:
 			arena.heretics.erase(h)
 		main.net.role = was
