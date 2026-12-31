@@ -67,7 +67,11 @@ func _check_words() -> void:
 			check(n < 256 and Tomb.warned_by(n) == mini(slot, 15) and Tomb.warned_of(n) == turn, "slot %d, turn %d: a byte, and back" % [slot, turn])
 			var words: String = NamesKo.told(NetProtocol.Note.TOMB_WARNED, n, Config.MAP_DUNGEON2)
 			check(words == (NamesKo.TOMB_WARNED if turn == 0 else NamesKo.TOMB_INSIDE[turn - 1]) and UiText.width(words) <= NOTE_W, "turn %d: its words, one line (%d px)" % [turn, UiText.width(words)])
-	check_eq(NamesKo.told(NetProtocol.Note.TOMB_WARNED, Tomb.warning(3, 1), Config.MAP_DUNGEON2, "A"), NamesKo.TOMB_FRIEND.format({"who": "A"}), "a friend's press: who it was")
+	check_eq(NamesKo.TOMB_HELD.size(), Config.TOMB_TURNS.size(), "a friend is told who is in it, whichever they are")
+	for turn: int in Config.TOMB_TURNS.size():
+		var who: String = NamesKo.friend_name("가나다라마바사아자차카타파하가나다라마바사아자차카타파하", "archer")
+		var words: String = NamesKo.told(NetProtocol.Note.TOMB_WARNED, Tomb.warning(3, turn), Config.MAP_DUNGEON2, who)
+		check(words.begins_with(who) and words.ends_with(NamesKo.TOMB_HELD[turn]) and UiText.width(words) <= NOTE_W, "turn %d: a friend's press: who it was, who is in it, one line (%d px)" % [turn, UiText.width(words)])
 
 
 ## Crystals bring it back: once more counted, no further than the file can hold; nothing is counted for who brings nothing back.
@@ -227,7 +231,7 @@ func _check_kept() -> void:
 	friend.class_id = "archer"
 	main.net.members[3] = friend
 	main._on_told(NetProtocol.Note.TOMB_WARNED, t.rect.position, Tomb.warning(3, 1), Config.MAP_DUNGEON2)
-	check(main.hud._note_texts.has(NamesKo.TOMB_FRIEND.format({"who": NamesKo.friend_name("", "archer")})), "a friend's press at such a one: who it was (%s)" % [main.hud._note_texts])
+	check(main.hud._note_texts.has(NamesKo.TOMB_FRIEND.format({"who": NamesKo.friend_name("", "archer"), "held": NamesKo.TOMB_HELD[1]})), "a friend's press at such a one: who it was, and who is in it (%s)" % [main.hud._note_texts])
 	main.net.members.erase(3)
 	main.net.role = NetSession.Role.OFFLINE
 	main.put_test_room(CliOptions.parse(PackedStringArray(["--test-room=tomb:2"])))
