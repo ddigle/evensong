@@ -51,8 +51,7 @@ func _check_corners() -> void:
 	im.fill(Color.BLUE)
 	for at: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i]:
 		im.set_pixelv(at, Color.RED)
-	for at: Vector2i in [Vector2i(2, 1), Vector2i(1, 2)] as Array[Vector2i]:
-		im.set_pixelv(at, Color.GREEN)
+	im.set_pixel(2, 1, Color.GREEN)
 	for turns: int in 4:
 		for times: int in [2, 3] as Array[int]:
 			var out: Image = FineDrops.twice(im) if times == 2 else FineDrops.finer(im)
@@ -115,8 +114,8 @@ static func _wide(m: ShaderMaterial) -> int:
 func _check_drops() -> void:
 	for id: StringName in [&"log", &"sword", &"herb_clump", &"potion_healing"] as Array[StringName]:
 		var icon: Image = LightGen.to_rgba8(ItemIcons.texture_for(id).get_image())
-		var fine: Image = LightGen.to_rgba8(FineDrops.of(ItemIcons.texture_for(id)).get_image())
-		check_eq(fine.get_size(), icon.get_size() * FineDrops.TIMES, "%s: its size" % id)
+		var fine: Image = FineDrops.finer(icon)  # a renderer without a window keeps a texture's first px (none here), whatever it is given later
+		check(fine.get_size() == icon.get_size() * FineDrops.TIMES and Vector2(fine.get_size()) == FineDrops.of(ItemIcons.texture_for(id)).get_size(), "%s: its size" % id)
 		var colours: Dictionary[Color, bool] = {}
 		var other: int = 0
 		var turned: int = 0
@@ -126,7 +125,7 @@ func _check_drops() -> void:
 				other += int(fine.get_pixel(x * 3 + 1, y * 3 + 1) != icon.get_pixel(x, y))
 		for y: int in fine.get_height():
 			for x: int in fine.get_width():
-				turned += int(fine.get_pixel(x, y) != icon.get_pixel(x / 3, y / 3))
+				turned += int(fine.get_pixel(x, y).a8 + icon.get_pixel(x / 3, y / 3).a8 > 0 and fine.get_pixel(x, y) != icon.get_pixel(x / 3, y / 3))
 				if fine.get_pixel(x, y).a > 0.0 and not colours.has(fine.get_pixel(x, y)):
 					other += 1
 		check(other == 0 and turned > 40, "%s: smoothed (%d dots) out of its own colours (%d others)" % [id, turned, other])
