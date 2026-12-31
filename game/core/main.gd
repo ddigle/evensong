@@ -1970,7 +1970,8 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		return
 	if Gear.base(item) != Mining.PICKAXE:
 		return  # M7a: the tier-1 pickaxe mines as the pickaxe (no wear: mining power and cost unchanged)
-	var r: Mining.Result = Mining.strike(w.data, player.sim_position, player.class_id(), player.inventory, target)
+	var r: Mining.Result = Mining.strike(w.data, player.sim_position, player.class_id(), player.inventory, target,
+		Gear.playing_stack(player.inventory, player.action_slot, item))
 	if r.why == Mining.WHY_NO_WALL:
 		return  # a swing at open ground (the surface): nothing to report, as in M2
 	w.apply_edits(r.edits)  # perf [6]: the cave redrawn once for the strike

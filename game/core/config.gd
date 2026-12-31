@@ -2441,6 +2441,8 @@ const CORRUPTED_CAP: int = 8
 const CORRUPTED_SPAWN_INTERVAL_TICKS: int = 300
 const HARDNESS_SILVER: int = 1
 const WALL_HITS_SILVER: int = 12
+## ● R124 (사람이 정함): a silver pickaxe's blow brings down a wall that is left with so many hits or fewer (rock 6 -> 4 blows, silver ore 12 -> 10).
+const SILVER_PICK_LEFT_HITS: int = 2
 
 # --- PROVISIONAL, 2-3 (boss 2, the corrupted saint: the second dungeon's kept room; offline first) -----------------------------------------
 # ● decided (R77, docs/gameplay-design.md §9): three attacks (the scattered corruption, the inverted cross, the kneeling slam), half damage while

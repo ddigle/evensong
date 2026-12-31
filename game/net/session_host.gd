@@ -1173,7 +1173,8 @@ func _respawn(m: NetMember) -> void:
 ## Config.ACTION_LOCKS_MOVEMENT holds the feet still, see there).
 func _mine(m: NetMember) -> void:
 	var p: Player = m.player
-	var r: Mining.Result = Mining.strike(p.data, p.sim_position, m.class_id, p.inventory, p.action_cell)
+	var r: Mining.Result = Mining.strike(p.data, p.sim_position, m.class_id, p.inventory, p.action_cell,
+		Gear.playing_stack(p.inventory, p.action_slot, p.action_item))
 	if not r.ok():
 		var n: int = m.swings_missed.get(r.why, 0)
 		m.swings_missed[r.why] = n + 1
