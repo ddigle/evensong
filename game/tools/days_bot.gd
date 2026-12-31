@@ -16,12 +16,13 @@ extends SceneTree
 ## What he cannot do: the leader, the second dungeon, silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
 ## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd), and what the time went on and how the night of him who puts out the
-## lamps ended (night_log.gd). --days-snuffer=off: that one never comes; the rest of the world is the same, to set such a night beside.
+## lamps ended (night_log.gd), and what there was to see and whether it was in the picture (sight_log.gd). --days-snuffer=off: that one never comes; the rest of the world is the same, to set such a night beside.
 const Day1 = preload("res://tools/day1_bot.gd")
 const Soak = preload("res://tools/soak.gd")
 const PlayerBot = preload("res://tools/player_bot.gd")
 const PurseLog = preload("res://tools/purse_log.gd")
 const NightLog = preload("res://tools/night_log.gd")
+const SightLog = preload("res://tools/sight_log.gd")
 
 var who: String = "line"
 var days: int = 6
@@ -751,6 +752,7 @@ class Watch:
 	var room: int = 99
 	var purse: PurseLog = PurseLog.new()
 	var night: NightLog = NightLog.new()
+	var sights: SightLog = SightLog.new()
 	var fast: bool = OS.get_cmdline_args().has("--fixed-fps")
 
 	func _ready() -> void:
@@ -788,6 +790,8 @@ class Watch:
 		purse.step(main)
 		for words: PackedStringArray in night.step(main, probe.day.act if probe.day != null else "", probe.day != null and probe.day.fighter != null):
 			say(words[0], words[1])
+		for words: String in sights.step(main, ticks):
+			print("EVENSONG_SIGHT " + words)
 		_notes()
 		_talk()
 		var g: String = " / ".join(main.hud.next_step) if main.hud.next_step_shown() else ""
