@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_check_torch_wall_faces()
 	_check_strike_batched()
 	await _check_same_kind()
+	_check_drawn_later()
 	_check_generator_rules(DungeonSet.OLD, SEEDS)
 	_check_generator_rules(DungeonSet.WIDE, WIDE_SEEDS)  # R112
 	_check_determinism()
@@ -462,6 +463,48 @@ func _check_same_kind() -> void:
 	top = one.cave.cracks[at][0]
 	check(not top.region_enabled and top.offset.y == 0.0, "rock north of it: whole again")
 	check_eq(one.cave.verify()["overlay_mismatches"], 0, "the overlays are the data's")
+
+
+## A dungeon's picture made a little at a time (CaveView.begin, draw_on), with edits before it, amid it and after: the picture of one made at once.
+func _check_drawn_later() -> void:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var label: String = "dungeon %d, later" % map
+		var w: GameWorld = _world_node(map)
+		var full: GameWorld = _world_node(map)
+		w.cave.begin(w.data)
+		check(w.cave.faces.is_empty() and w.cave.ores.is_empty() and w.cave.chunk_count() == 0, "%s: nothing drawn yet" % label)
+		var amid: Dictionary[int, int] = {}
+		var steps: int = 0
+		var walls: Array[Vector2i] = _strike_targets(w.data, 40)
+		while w.cave.draw_on(0):
+			if steps % 60 == 0 and not walls.is_empty():
+				var c: Vector2i = walls.pop_back()
+				var hits: int = Walls.pack(Walls.kind_at(w.data, c), 1)
+				var gone: Array[EditLog.WorldEdit] = [EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0 if steps % 120 == 0 else hits),
+					EditLog.WorldEdit.new(WorldData.Layer.CORRUPTION, c + Vector2i(0, 1), 0)]
+				w.apply_edits(gone)
+				full.apply_edits(gone)
+				amid[w.cave.stage] = 1
+			steps += 1
+		check(amid.has(CaveView.Stage.CELLS) and amid.has(CaveView.Stage.WALLS), "%s: setup: edits in both long stages (%s)" % [label, amid.keys()])
+		check_eq(w.cave.stage, CaveView.Stage.DONE, "%s: whole in the end" % label)
+		for pair: Array in [[w.cave.overlays, full.cave.overlays], [w.cave.face_layer, full.cave.face_layer], [w.cave.patch_layer, full.cave.patch_layer]]:
+			var a: Node = pair[0]
+			var b: Node = pair[1]
+			check_eq(_sprites_of(a), _sprites_of(b), "%s: %s as drawn at once" % [label, a.name])
+		check_eq(w.cave.view_hash(), full.cave.view_hash(), "%s: and its tiles" % label)
+		check_eq(w.cave.verify(), full.cave.verify(), "%s: and what is amiss (nothing)" % label)
+		# What reads it, and whoever comes, has it whole.
+		w.cave.begin(w.data)
+		check_eq(w.view_hash(), full.view_hash(), "%s: read: drawn" % label)
+		w.visible = false
+		w.cave_later = true
+		w.load_data(w.data)
+		check_eq(w.cave.stage, CaveView.Stage.CELLS, "%s: loaded hidden: not yet" % label)
+		w.visible = true
+		check_eq(w.cave.stage, CaveView.Stage.DONE, "%s: shown: whole" % label)
+		w.load_data(w.data)
+		check_eq(w.cave.stage, CaveView.Stage.DONE, "%s: loaded while it is shown: at once" % label)
 
 
 ## Up to `n` walls the miner breaks with open floor two tiles below (its feet there): ores, torches and walls by the corrupted floor first.
@@ -939,6 +982,14 @@ func _check_travel_in_main() -> void:
 	var surface: GameWorld = main.world
 	var dungeon: GameWorld = main.worlds[Config.MAP_DUNGEON]
 	var entrance: Rect2i = SurfaceGen.entrance_rect(surface.data)
+	check(dungeon.cave.stage != CaveView.Stage.DONE, "its flat picture is not made yet")
+	var made: Vector2i = Vector2i(dungeon.cave.stage, dungeon.cave._next)
+	player.meal.foes = true
+	main._draw_caves()
+	check_eq(Vector2i(dungeon.cave.stage, dungeon.cave._next), made, "nor gone on with while a foe is after him")
+	player.meal.foes = false
+	main._draw_caves()
+	check_ne(Vector2i(dungeon.cave.stage, dungeon.cave._next), made, "else a little each tick")
 	player.teleport(DungeonGen.arrival_below(entrance))
 	player.test_aim = Vector2(0, -16)
 	await _physics(2)
@@ -949,6 +1000,7 @@ func _check_travel_in_main() -> void:
 	check(player.get_parent() == dungeon.entities and player.data == dungeon.data, "the player is in the dungeon's world")
 	check_eq(player.sim_position, dungeon.arrival_point(), "at the arrival point")
 	check(dungeon.visible and not surface.visible, "the dungeon shown, the surface hidden")
+	check(dungeon.cave.stage == CaveView.Stage.DONE and main.worlds[Config.MAP_DUNGEON2].cave.stage != CaveView.Stage.DONE, "its picture whole at once, the other's not")
 	check(main.marker.get_parent() == dungeon and main.marker.map_cells == dungeon.data.size, "the marker moved along")
 	check_eq(main.camera.bounds, dungeon.map_rect_px(), "the camera keeps to the dungeon")
 	check(main.dummies.size() == 4 and main.dummies[0].get_parent() == surface.entities, "the dummies stay on the surface")

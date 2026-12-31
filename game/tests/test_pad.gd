@@ -737,7 +737,7 @@ func _check_title() -> void:
 			FileAccess.open(path, FileAccess.WRITE).store_string("x")
 			made.append(path)
 	menu.settings.addresses = PackedStringArray(["10.0.0.1:1", "10.0.0.2:2", "10.0.0.3:3"])
-	for s: TitleMenu.Screen in [TitleMenu.Screen.CHARACTERS, TitleMenu.Screen.WORLDS, TitleMenu.Screen.JOIN] as Array[TitleMenu.Screen]:
+	for s: TitleMenu.Screen in [TitleMenu.Screen.CHARACTERS, TitleMenu.Screen.NEW_CHARACTER, TitleMenu.Screen.WORLDS, TitleMenu.Screen.JOIN] as Array[TitleMenu.Screen]:
 		menu.show_screen(s)
 		await await_frames(4)
 		var missed: PackedStringArray = await _never_reached(menu, s)

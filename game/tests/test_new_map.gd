@@ -119,6 +119,11 @@ func _check_maker() -> void:
 				t._preview.tall.show_now()
 				steps[t._preview.tall._shown] = true
 			check(t._preview.tall.seen_move() == TallSheet.WALK and steps.size() == 4, "it walks on its spot (%s, %s)" % [t._preview.tall.seen_move(), steps.keys()])
+			t._preview.tall.take(TallTest.doing())
+			t._peek.play(&"sword")
+			t._preview.tall.show_now()
+			check(t._preview.tall.seen_move() == &"sword" and t._stage.custom_minimum_size == TitleMenu.STAGE_TALL, "and strikes a blow, with room for its blade (%s)" % t._preview.tall.seen_move())
+			t._peek.hush()
 		t.new_hair = 2
 		check(t.start_flags("w", 5).hair == 2, "%s: what was picked is written all the same" % [row])
 		check_eq(seen, [row[2], false, row[2]], "%s: his tall figure, and the small body of a class that has none" % [row])
