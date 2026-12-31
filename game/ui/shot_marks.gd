@@ -3,6 +3,8 @@ extends Node2D
 ## docs/design/foes.md 2 (view only): a heretic out of the picture aims a shot at the local player (a crossbow, a root): an ember at the picture's
 ## edge on its side, with a point toward it, brighter until the shot leaves. The shot itself then flies into the picture.
 ## And the elites that a talent tells him of (Talents.HIDDEN), out of the picture as well: a star in place of the ember, the nearest STARS of them.
+## Who has just noticed him out there (Woken): a friend's point (FriendMarks), as bright as the ember at the last (between its two
+## it would be the colour of a friend low on HP), for a moment.
 
 ## PROVISIONAL (by eye, on the desktop: the smallest that reads at night and in a cave): its colours and size.
 const PLATE: Color = Color(0.098, 0.063, 0.059, 0.9)
@@ -14,6 +16,10 @@ const POINT: int = 6
 ## Its picture is drawn once for each of so many ways and steps of the aiming.
 const WAYS: int = 32
 const STEPS: int = 6
+## How high over its feet a foe's chest is (px).
+const CHEST_PX: float = 18.0
+## PROVISIONAL: so many points to those that have noticed him at once, the nearest: with a pack all round him more would only be a ring round the picture.
+const POINTS: int = 3
 const STARS: int = 3
 ## How far in from the picture's edges they stand: beside, above (the bars), below (over the line that says why a key was refused).
 const FREE_SIDE: float = 16.0
@@ -32,6 +38,7 @@ const REACH_MORE_PX: float = 16.0
 
 var foes: Array[HereticSim] = []  # Main._note_shots, every tick
 var elites: Array[HereticSim] = []  # Main._watch_talents, the nearest first
+var woken: Woken = Woken.new()  # Main._note_shots, every tick
 ## Where world px stand in the picture (View3D.on_screen); not set: no picture, no marks.
 var eye: Callable = Callable()
 ## The local player's feet (world px), and what of the picture the slots cover: who stands behind them is not seen.
@@ -45,7 +52,7 @@ func _init() -> void:
 
 
 func _process(_delta: float) -> void:
-	var any: bool = eye.is_valid() and not (foes.is_empty() and elites.is_empty())
+	var any: bool = eye.is_valid() and not (foes.is_empty() and elites.is_empty() and woken.foes.is_empty())
 	if any or visible:
 		visible = any
 		queue_redraw()
@@ -59,12 +66,14 @@ func _draw() -> void:
 	var hidden: Array[HereticSim] = told(view)
 	var at: PackedVector2Array = []
 	for h: HereticSim in hidden:
-		var there: Vector2 = eye.call(h.pos)
-		at.append(there)
+		at.append(_there(h))
 	var marks: PackedVector2Array = marks_at(at, from, view)
 	for i: int in marks.size():
 		var share: float = float(hidden[i].state_ticks) / maxi(hidden[i].telegraph(), 1) if foes.has(hidden[i]) else -1.0
 		draw_texture(picture(at[i] - from, share), marks[i] - Vector2.ONE * (RADIUS + POINT + 1))
+	var points: Dictionary[HereticSim, Vector2] = points_in(hidden, marks, from, view)
+	for h: HereticSim in points:
+		FriendMarks.point(self, points[h], from.direction_to(_there(h)), HOT, woken.strength[h.id])
 
 
 ## Who has a mark in a picture of size `view`: those about to shoot, then the elites that are not at that.
@@ -81,9 +90,36 @@ func told(view: Vector2) -> Array[HereticSim]:
 	return out
 
 
+## Where the points to those that have noticed him stand: none for one of `hidden`, whose marks are at `marks`, nor beside another mark: one tells of all that way. The
+## first POINTS of them.
+func points_in(hidden: Array[HereticSim], marks: PackedVector2Array, from: Vector2, view: Vector2) -> Dictionary[HereticSim, Vector2]:
+	var out: Dictionary[HereticSim, Vector2] = {}
+	var taken: Array = Array(marks)
+	for h: HereticSim in woken.foes:
+		if out.size() == POINTS:
+			break
+		var at: Vector2 = marks_at([_there(h)], from, view)[0]
+		if not hidden.has(h) and not taken.any(func(t: Vector2) -> bool: return t.distance_to(at) < APART):
+			taken.append(at)
+			out[h] = at
+	return out
+
+
+## Whether nothing of `h` is in the picture, neither its waist nor its chest: below the picture's edge the feet are out before the head is (Woken). No picture: no.
+func out_of_it(h: HereticSim) -> bool:
+	if not eye.is_valid() or not is_inside_tree():
+		return false
+	var view: Vector2 = get_viewport_rect().size
+	var chest: Vector2 = eye.call(h.pos, CHEST_PX)
+	return _away(h, view) and not seen(chest, view, bar)
+
+
 func _away(h: HereticSim, view: Vector2) -> bool:
-	var there: Vector2 = eye.call(h.pos)
-	return not seen(there, view, bar)
+	return not seen(_there(h), view, bar)
+
+
+func _there(h: HereticSim) -> Vector2:
+	return eye.call(h.pos)
 
 
 ## Whether who stands at `at` in the picture is seen: in it, and not behind the slots (`covered`).
