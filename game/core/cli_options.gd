@@ -490,7 +490,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush:1", "ambush:2", "ambush2", "ambush2:1", "ambush2:2", "chapel", "procession", "runner", "tomb", "mark", "buried", "hauler", "roof"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush:1", "ambush:2", "ambush2", "ambush2:1", "ambush2:2", "chapel", "procession", "runner", "tomb", "tomb:1", "tomb:2", "mark", "buried", "hauler", "roof"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.

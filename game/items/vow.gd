@@ -182,11 +182,19 @@ static func number(id: StringName, what: String, class_id: String) -> int:
 	return mine.get(what, _row(id).get(what, 0))
 
 
+## The most blows vow `id` leaves one of `class_id` in fight `r` (null: any): the tomb's by who is in it (Config.TOMB_VOW_BLOWS).
+static func blows(id: StringName, class_id: String, r: FightRecord = null) -> int:
+	if r != null and boss_of(id) == Config.TOMB_ROOT and Config.TOMB_VOW_BLOWS.has(r.pack):
+		var own: Dictionary = Config.TOMB_VOW_BLOWS[r.pack]
+		return own.get(class_id, own[""])
+	return number(id, "blows", class_id)
+
+
 ## What of vow `id` fight `r` has already broken for the player with node instance id `who` ("blows", "ticks"; "" = nothing). While the fight goes on too:
 ## of the blows, but for this tick's (FightRecord.step).
 static func broken(id: StringName, r: FightRecord, who: int, class_id: String) -> String:
-	var blows: int = number(id, "blows", class_id)
-	if blows > 0 and r.of(who, FightRecord.Did.BLOWS) > blows:
+	var most: int = blows(id, class_id, r)
+	if most > 0 and r.of(who, FightRecord.Did.BLOWS) > most:
 		return "blows"
 	var ticks: int = number(id, "ticks", class_id)
 	return "ticks" if ticks > 0 and r.ticks > ticks else ""
