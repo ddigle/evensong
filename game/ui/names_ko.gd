@@ -1777,6 +1777,11 @@ const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
+## ● R124 (MixedDay; 임시 글): which heretics are among the corrupted of the second dungeon today, said by the way down to it.
+const MIXED: Dictionary[StringName, String] = {
+	&"knife": "오늘은 타락한 던전에 칼을 든 이단이 섞여 있습니다", &"crossbow": "오늘은 타락한 던전에 석궁을 든 이단이 섞여 있습니다",
+	&"firebomb": "오늘은 타락한 던전에 불을 던지는 이단이 섞여 있습니다", &"flagellant": "오늘은 타락한 던전에 달려드는 이단이 섞여 있습니다",
+	&"priest": "오늘은 타락한 던전에 이단의 사제가 섞여 있습니다"}
 ## A shrine was struck: who keep it rise (ShrineWatch; 임시 글); the heretics' altar in the first dungeon.
 const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
 const ALTAR_CRIES: String = "제단이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
