@@ -9,7 +9,7 @@ instance uniform vec3 tint = vec3(1.0);
 instance uniform float glow = 0.0;
 instance uniform float gone = 0.0;     // how much has crumbled to bits of light
 instance uniform float grown = 1.0;    // along UV2.x: vines
-instance uniform vec3 rim = vec3(0.0);
+instance uniform vec3 rim = vec3(0.0);    // not where UV2.y is 1: a broad smooth face took it whole
 instance uniform float grain = 0.22;
 // With several players' skills in one place (0..1, CastFx.crowd) it takes this much of the lights about it: the flash of somebody's sword burned another's
 // shields white.
@@ -37,6 +37,6 @@ void fragment() {
 	vec3 c = COLOR.rgb * tint * (1.0 + grain * (h * 2.0 - 1.0));
 	ALBEDO = c * mix(1.0, takes, crowd);
 	float edge = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
-	EMISSION = c * (glow * COLOR.a * 2.0 + zone_light(flat_px(w)) * 0.6) + rim * floor(edge * 4.0 + 0.5) / 4.0;
+	EMISSION = c * (glow * COLOR.a * 2.0 + zone_light(flat_px(w)) * 0.6) + rim * step(UV2.y, 0.5) * floor(edge * 4.0 + 0.5) / 4.0;
 	EMISSION += rim * 3.0 * (1.0 - smoothstep(0.0, 0.14, h - gone)) * step(0.001, gone);
 }
