@@ -620,8 +620,6 @@ const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해·치유·막기로 제 몫 절반을 채웁니다"
 const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
-const VOW_BLOWS: String = "%d번까지만 맞기"
-const VOW_LATER: String = "결과는 이긴 뒤에"
 const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
 ## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
 const VOW_SHARE_NEAR: String = "여럿이면 더 어렵고 제 몫 절반도 채웁니다"  # as short as VOW_SHARE_SHORT, whose rows it takes
@@ -731,8 +729,9 @@ static func afresh_offer(fewest: int) -> String:
 	return (AFRESH_OFFER if fewest == 0 else AFRESH_OFFER_AGAIN).format({"boss": _afresh_boss(), "n": fewest})
 
 
-## The line under the boss's bar while a vow holds: its name and how it stands in fight `r` of the player with node instance id `who`.
-static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) -> String:
+## The line under the boss's bar while a vow holds: its name and how it stands in fight `r` of the player with node instance id `who`; `since`: the ticks that have
+## gone by since `r` (a guest's, NetCombat.fight_since).
+static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String, since: int = 0) -> String:
 	var parts: PackedStringArray = [VOWS.get(id, "")]
 	var blows: int = Vow.number(id, "blows", class_id)
 	if blows > 0:
@@ -746,7 +745,7 @@ static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String) 
 		parts.append("철 장비만")
 	var ticks: int = Vow.number(id, "ticks", class_id)
 	if ticks > 0:
-		parts.append("%d초" % ceili(maxi(ticks - r.ticks, 0) / float(Config.NET_TICK_RATE)))
+		parts.append("%d초" % ceili(maxi(ticks - r.ticks - since, 0) / float(Config.NET_TICK_RATE)))
 	if Vow.boss_of(id) == Config.TOMB_ROOT:
 		parts.append(VOW_ROOM)
 	return " · ".join(parts)
@@ -772,13 +771,6 @@ static func day_count(of: Vow) -> String:
 ## The day's vow `id` was kept; `down`: there was no room in the bag for what it gives.
 static func day_kept(id: StringName, down: bool) -> String:
 	return (DAY_KEPT_FULL if down else DAY_KEPT).format({"gives": item(Vow.gives(id))})
-
-
-## The same for a guest, who hears the numbers only with the win: what it asks. The tomb's without its name: its line stands between the screen's corners.
-static func vow_held(id: StringName, class_id: String) -> String:
-	if Vow.boss_of(id) == Config.TOMB_ROOT:
-		return " · ".join([VOW_BLOWS % Vow.number(id, "blows", class_id), VOW_ROOM, VOW_LATER])
-	return "%s · %s · %s" % [VOWS.get(id, ""), vow_asks(id, class_id), VOW_LATER]
 
 
 ## What Vow.holding found: the piece (without its element: the row is short) and how many more there are, or what works on and how long.

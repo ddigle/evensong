@@ -46,6 +46,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"death": [-19.5, 4, 1, "impactSoft_heavy_000,impactSoft_heavy_001,impactSoft_heavy_002,impactSoft_heavy_003,impactSoft_heavy_004", "쓰러짐"],
 	&"revive": [-21.0, 2, 2, "cure7", "다시 일어남"],
 	&"shot_wall": [-28.0, 3, 0, "wm_wood_hit_03,wm_wood_hit_04", "화살이 벽에 박힘"],
+	&"blade_stone": [-29.0, 1, 0, "wm_metal_hit_04,wm_hammer_02", "아무도 못 맞힌 칼끝이 벽에 닿음", -2.0],
 	&"light_wall": [-32.0, 2, 0, "glass_001,glass_002,glass_003", "인도자: 빛이 벽에 부서짐", 5.0],
 	&"light_stops": [-34.0, 1, 0, "glass_001,glass_002,glass_003", "제단의 빛이 석궁의 화살이나 돌진을 막음", 2.0],
 	# class skills
