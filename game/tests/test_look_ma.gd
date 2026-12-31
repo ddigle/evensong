@@ -513,7 +513,8 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 		found += 1
 		var worn: Texture2D = (card.mesh.material_override as ShaderMaterial).get_shader_parameter(&"sheet")
 		var turned: bool = MapCam.now.dotted
-		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.of(s.texture)), "%s: %s out of its own sheet" % [where, s.name])
+		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.dropped(&"log")), "%s: %s out of its own sheet" % [where, s.name])
+		check((card.glint != null) == (turned and not crop), "%s: %s glints" % [where, s.name])
 		check(card.as_far == (-1.0 if turned else 0.0), "%s: %s dot for dot" % [where, s.name])
 	check_eq(found, 2, "%s: the crop and the log have cards" % where)
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990002))

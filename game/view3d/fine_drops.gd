@@ -1,10 +1,18 @@
 class_name FineDrops
 extends RefCounted
-## View only: a dropped thing's icon with its steps smoothed out, TIMES as many dots each way, for where the picture is in whole dots (MapCam.dotted;
-## docs/design/art.md): there an icon's own px were four dots wide, beside figures of one. No picture of its own for any of them: each px goes by its
-## neighbours (Scale3x), so that a slope is a slope and what an artist drew stays the shape and the colours it has.
+## View only: an icon that lies in the world with its steps smoothed out, for where the picture is in whole dots (MapCam.dotted; docs/design/art.md): there an
+## icon's own px were four dots wide, beside figures of one. No picture of its own for any of them: each px goes by its neighbours (Scale3x), so that a slope is a
+## slope and what an artist drew stays the shape and the colours it has. What grows or was always there (of) is TIMES as many dots each way; what somebody
+## dropped (dropped) no larger than one who stands by it could hold: a coin was as wide as his face.
 
 const TIMES: int = 3
+## What lies there dropped and takes both hands, twice as many dots as its icon, its outline one dot wide: by kind, and these; all else fits a palm and is as many
+## dots as its icon has px. PROVISIONAL (by eye): 30 dots and 16, beside a head of about 27.
+const IN_ARMS: Array[ItemDB.Kind] = [ItemDB.Kind.TOOL, ItemDB.Kind.ARMOR, ItemDB.Kind.BUILD, ItemDB.Kind.PLACEABLE, ItemDB.Kind.RELIC, ItemDB.Kind.GATHERABLE]
+const IN_ARMS_TOO: Array[StringName] = [&"log", &"planks", &"stone_block", &"hide_fine", &"hide_worn"]
+const IN_PALM: Array[StringName] = [&"torch"]
+## A dot of the outline is no brighter than this (its red, green and blue, 0..255, together).
+const DARK: int = 210
 ## Colours nearer than this (of 255, all channels together) are one line's.
 const ALIKE: int = 24
 ## How it lies, from its place, the bottom middle of its tile (px): a dot of it a dot of the picture. PROVISIONAL (by eye): it is smaller than the icon is there, a
@@ -13,6 +21,47 @@ const SIDE: float = 16.0 * TIMES / MapCam.DOTS_PX
 const BOX: Rect2 = Rect2(-SIDE / 2.0, -SIDE - 2.0, SIDE, SIDE)
 
 static var _made: Dictionary[Array, Texture2D] = {}
+static var _glint: QuadMesh
+
+
+## Whether `id` takes both hands.
+static func big(id: StringName) -> bool:
+	return IN_ARMS_TOO.has(id) or not IN_PALM.has(id) and ItemDB.has(id) and IN_ARMS.has(ItemDB.get_def(id).kind)
+
+
+## What `id` looks like where it was dropped. Null: it has no picture.
+static func dropped(id: StringName) -> Texture2D:
+	var icon: Texture2D = ItemIcons.texture_for(id)
+	return icon if icon == null or not big(id) else _kept([icon, 0], icon, Vector2i(icon.get_size()) * 2, func(im: Image) -> Image: return thinned(twice(im)))
+
+
+## Where `tex`, a dropped thing's, is from its foot (px): a dot of it a dot of the picture.
+static func box(tex: Texture2D) -> Rect2:
+	var side: Vector2 = tex.get_size() / MapCam.DOTS_PX
+	return Rect2(-side.x / 2.0, -side.y, side.x, side.y)
+
+
+## Where on the map its foot is when it lies at `at` (WorldData.Drop.pos): toward the camera by half its height, which the picture shows as a quarter. Not on its
+## tile's edge, where the icons stand: so small a thing would lie beside where the rules have it.
+static func foot(tex: Texture2D, at: Vector2) -> Vector2:
+	return at + MapCam.now.on_map(Vector2(0.0, tex.get_height() / MapCam.DOTS_PX / 2.0))
+
+
+## What makes a dropped thing glint now and then (drop_glint.gdshader), hung on its card `on`, whose px are 1 x 1: over its upper right.
+static func glint(on: MeshInstance3D) -> MeshInstance3D:
+	if _glint == null:
+		_glint = QuadMesh.new()
+		var look: ShaderMaterial = ShaderMaterial.new()
+		look.shader = View3D.shader("res://view3d/drop_glint.gdshader")
+		look.set_shader_parameter(&"tint", FixtureView.BAG_GLINT)
+		_glint.material = look
+	var g: MeshInstance3D = MeshInstance3D.new()
+	g.name = &"Glint"
+	g.mesh = _glint
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	g.position = Vector3(0.22, 0.74, 0.0)
+	on.add_child(g)
+	return g
 
 
 ## The finer one of `icon`, made once.
@@ -25,13 +74,38 @@ static func of(icon: Texture2D) -> Texture2D:
 static func larger(icon: Texture2D, times: int) -> Texture2D:
 	if times == 1:
 		return icon
-	var key: Array = [icon, times]
+	return _kept([icon, times], icon, Vector2i(icon.get_size()) * times, twice if times == 2 else finer)
+
+
+static func _kept(key: Array, icon: Texture2D, size: Vector2i, how: Callable) -> Texture2D:
 	if not _made.has(key):
-		var size: Vector2i = Vector2i(icon.get_size()) * times
 		var tex: ImageTexture = ImageTexture.create_from_image(Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8))
 		_made[key] = tex
-		FootShade3D.look(icon, func(im: Image) -> void: tex.update.call_deferred(twice(im) if times == 2 else finer(im)))
+		FootShade3D.look(icon, func(im: Image) -> void: tex.update.call_deferred(how.call(im)))
 	return _made[key]
+
+
+## `im` without the outermost of its dark dots: an outline two dots wide is one. Not where nothing would be left beside them (a bow's string).
+static func thinned(im: Image) -> Image:
+	var all: Rect2i = Rect2i(Vector2i.ZERO, im.get_size())
+	var gone: Dictionary[Vector2i, bool] = {}
+	for y: int in all.size.y:
+		for x: int in all.size.x:
+			var c: Color = im.get_pixel(x, y)
+			if c.a8 == 0 or c.r8 + c.g8 + c.b8 >= DARK:
+				continue
+			for by: Vector2i in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN] as Array[Vector2i]:
+				var p: Vector2i = Vector2i(x, y) + by
+				if not all.has_point(p) or im.get_pixelv(p).a8 == 0:
+					gone[Vector2i(x, y)] = true
+	var out: Image = im.duplicate() as Image
+	for at: Vector2i in gone:
+		for i: int in 9:
+			var p: Vector2i = at + Vector2i(i % 3 - 1, i / 3 - 1)
+			if all.has_point(p) and im.get_pixelv(p).a8 > 0 and not gone.has(p):
+				out.set_pixelv(at, Color(0, 0, 0, 0))
+				break
+	return out
 
 
 ## `im` twice as large, without its steps (Scale2x).
