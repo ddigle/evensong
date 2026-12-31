@@ -420,7 +420,7 @@ func _burn(m: MeshInstance3D) -> void:
 	b.fire.set_shader_parameter(&"atlas", (m.mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter(&"atlas"))
 	b.fire.set_shader_parameter(&"top", b.top)
 	m.material_override = b.fire
-	b.embers = View3D._specks(80, 1.1, 0.1, Color(2.2, 0.6, 0.1, 1.0))
+	b.embers = View3D._specks(80, 1.1, 0.1, Color(2.2, 0.6, 0.1, 1.0), View3D.Bit.SPARK)
 	b.embers.explosiveness = 0.0
 	var p: ParticleProcessMaterial = b.embers.process_material as ParticleProcessMaterial
 	p.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
