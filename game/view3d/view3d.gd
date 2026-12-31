@@ -1376,7 +1376,6 @@ func _follow(delta: float) -> void:
 	var fight: Arena = main.arena_here()
 	var shots: CombatView = main.combat_views.get(main.current_map)
 	stuck.follow(fight, flat, delta, shots)
-	flames.follow(cards)
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
@@ -1422,6 +1421,7 @@ func _follow(delta: float) -> void:
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
+	flames.follow(cards)  # after them: a torch that has just come down has its fire at once
 	grows.follow(self, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_signs_mat.set_shader_parameter(&"flat_at", flat.corner)

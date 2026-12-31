@@ -4,7 +4,7 @@ extends MultiMeshInstance3D
 ## as fine as the flat game's pictures of them, which Cards3D leaves out there. All in one draw, by the shader of what flies (Stuck3D): ShotArt's "fire", a flame's
 ## pictures and then those of the burning stick. The solid is the flat game's, and so is the light.
 
-const MOST: int = 64  ## at once; any more are not drawn. PROVISIONAL (a base full of torches had 40 in the picture)
+const MOST: int = 256  ## at once; any more are not drawn. PROVISIONAL (a base full of torches: 140 in the world, 40 in the picture)
 const COLUMNS: int = 16
 const CELL: float = 64.0 / MapCam.DOTS_PX  ## px
 const FRAMES: int = 8

@@ -14,8 +14,8 @@ INK = (25, 16, 15)
 ROSE = [(255, 250, 255), (255, 196, 234), (255, 143, 208)]
 GOLD = [(255, 250, 228), (255, 236, 160), (251, 214, 96)]
 FIRE = [(255, 243, 200), (255, 210, 98), (240, 150, 44), (204, 92, 22), (140, 44, 16)]    # the first two as the old flame's
-WOOD = [(222, 176, 120), (174, 115, 68), (110, 68, 38)]
-WRAP = [(120, 84, 60), (78, 52, 38)]
+WOOD = [(128, 84, 58), (94, 60, 44), (64, 40, 34)]    # as dark as the one in his hand
+WRAP = [(84, 72, 66), (52, 44, 44)]    # charred
 FIRE_CELL, STAR_CELL, CALL_CELL, BIT_CELL = 64, 41, 192, 15
 FRAMES = 8
 RAYS = (17, 14, 11, 8, 5)
@@ -97,7 +97,7 @@ def tongue(foot, mid, k, big=1.0):
 
 
 FOOT = 20    # Flames3D.FOOT: so many dots under the cell's middle the flame stands
-STICK = (-17, 11)    # along it, from the middle it turns about: its lower end, where the wrapping ends
+STICK = (-20, 11)    # along it, from the middle it turns about: its lower end, where the wrapping ends
 
 
 def flame(k):

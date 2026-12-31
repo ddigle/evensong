@@ -11,6 +11,7 @@ uniform int row = 0;
 uniform int rows = 1;    // some are of the next one
 uniform float turns = 0.0;    // so many pictures a second, over and over; 0: once in its life
 uniform float glows = 1.0;    // 0: by the light that falls on it, as a leaf
+uniform float much = 1.0;    // of its colour (CastFx.crowded)
 uniform vec3 other = vec3(1.0);    // times this is the colour of some of them
 varying flat vec2 middle;
 varying flat ivec2 cell;
@@ -37,7 +38,7 @@ void fragment() {
 	if (c.a < 0.5) {
 		discard;
 	}
-	vec3 lit = hue * pow(c.r / PLAIN, 2.2);
+	vec3 lit = hue * much * pow(c.r / PLAIN, 2.2);
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.66 * -look_turn.y, 0.75, 0.66 * look_turn.x, 0.0)).xyz);    // as card.gdshader's
 	ALBEDO = lit * (1.0 - glows) * under_clouds(stands);
 	EMISSION = lit * mix(zone_light(stands), vec3(1.0), glows);

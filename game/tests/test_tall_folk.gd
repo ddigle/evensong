@@ -379,6 +379,7 @@ func _check_folk() -> void:
 			check(not w.lamp.visible, "and not where it has")
 		w.be_tall(false)
 		check(w.lamp.visible, "and the small body its own")
+		check(w.lamp.texture == PilgrimView._lamp_picture and w.lamp.scale == Vector2.ONE and w.lamp.position == PilgrimView.LAMP_AT, "of its size, where that holds it")
 		w.queue_free()
 	TallSheet._known["pilgrim"] = null
 	TallSheet._known["merchant"] = _made(said({"idle": [1, 24.0, 0.0]}))

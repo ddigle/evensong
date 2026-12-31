@@ -120,9 +120,9 @@ func muzzle() -> Vector2:
 func calls(t: float) -> void:
 	if t >= 0.0 and not cry.visible:
 		_cry_at = weapon(true)
-		if _cry_at == Vector2.INF:
+		if _cry_at == Vector2.INF and not sheet.reads:  # while it does, some frames, nobody knows where his blade ends
 			_cry_at = Vector2(0.0, -sheet.top * DOT - CALL_OVER)
-	cry.visible = t >= 0.0
+	cry.visible = t >= 0.0 and _cry_at != Vector2.INF
 	if cry.visible:
 		cry.frame = clampi(int(t * CALL_FRAMES), 0, CALL_FRAMES - 1)
 		_place_cry()

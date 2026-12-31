@@ -56,6 +56,12 @@ func _check_call() -> void:
 	f.set_process(false)
 	f.show_now()
 	check(not f.cry.visible, "he does not call")
+	f.sheet._asked = true
+	f.sheet.reads = true
+	f.calls(0.0)
+	check(not f.cry.visible, "its picture is still being read, so where the blade ends is not known: no star over his head for that")
+	f.sheet._asked = false
+	f.sheet.reads = false
 	var end: Vector2 = f.weapon(true)
 	f.calls(0.0)
 	check(f.cry.visible and f.cry.frame == 0 and _at(f).distance_to(end) <= TallSheet.DOT, "a star at the blade's end (%s, %s)" % [_at(f), end])
@@ -166,6 +172,21 @@ func _check_fires(turned: bool) -> void:
 	w.fixtures.update_cell(c)
 	await await_frames(3)
 	check(not view.cards.fires().has(card), "taken up, it burns no more")
+	var f: TorchThrow.Flight = TorchThrow.Flight.new(w, Combat.body_point(main.player.sim_position), c + Vector2i(6, 0))  # one that this test alone moves
+	var cells: Dictionary[int, bool] = {}
+	var beside: float = 0.0
+	var low: float = INF
+	for i_step: int in 5:
+		for tick: int in 3:
+			f.step()
+		await await_frames(2)
+		cells[int(view.flames.looks[0].r)] = true
+		var by: Vector3 = view.flames.burning[0].origin - view.ground.at(f.node.position)
+		beside = maxf(beside, absf(by.dot(MapCam.now.turned(Vector3.RIGHT))))
+		low = minf(low, by.y)
+	check(cells.size() >= 3 and cells.keys().min() >= Flames3D.THROWN, "it turns as it flies (%s)" % [cells.keys()])
+	check(beside < 0.2 and low > 0.2, "over the ground it is thrown across (%.2f aside, %.2f up)" % [beside, low])
+	f.gone()
 	_leave(main, view)
 
 
