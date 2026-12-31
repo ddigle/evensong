@@ -11,6 +11,9 @@ func run() -> Array[String]:
 	_check_work()
 	_check_guest()
 	_check_flown_by()
+	_check_skills()
+	_check_skill_bounds()
+	_check_guest_skills()
 	_check_anew()
 	await _check_game()
 	return failures
@@ -91,7 +94,7 @@ func _check_work() -> void:
 		check(not Straw.reaches(d, p, at), "%s at %s: its work" % [id, row[3]])
 		d.set_value(layer, c, 0)
 		p.action_item = Skills.PIERCING_ARROW  # a skill's action goes under the skill's own name
-		check(not Straw.reaches(d, p, at) and not Straw._lets_go_at_it(d, p, at), "a skill of his: nothing")
+		check(not Straw.reaches(d, p, at) and Straw._lets_go_at_it(d, p, at) == 0, "a skill of his is no weapon's blow")
 
 
 ## A guest's machine knows which of the shots is his own.
@@ -173,7 +176,7 @@ func _check_flown_by() -> void:
 	var a: Arena = Arena.new()
 	a.setup(d, 5)
 	var straw: Straw = Straw.new()
-	for row: Array in [[&"bow_t1", p.get_instance_id(), 1, "his arrow"], [&"bow_t1", 77, 0, "another's"], [Skills.PIERCING_ARROW, p.get_instance_id(), 0, "a skill's"]] as Array[Array]:
+	for row: Array in [[&"bow_t1", p.get_instance_id(), 1, "his arrow"], [&"bow_t1", 77, 0, "another's"], [Skills.PIERCING_ARROW, p.get_instance_id(), 1, "a skill's"]] as Array[Array]:
 		feel.played.clear()
 		for i: int in 20:
 			var s: Arena.Shot = Arena.Shot.new()  # a new object every frame, as a guest has them
@@ -214,6 +217,156 @@ func _check_flown_by() -> void:
 	for n: Node in [p, feel]:
 		n.get_parent().remove_child(n)
 		n.free()
+
+
+const HANDS: Dictionary[String, StringName] = {"paladin": &"sword_t1", "archer": &"bow_t1", "cleric": &"holy_light_t1", "miner": &"pickaxe_t1", "herbalist": &"sickle_t1"}
+const SKILLS: Dictionary[String, Array] = {
+	"paladin": [Skills.CRUSHING_BLOW, Skills.JUDGEMENT, Skills.BULWARK], "archer": [Skills.PIERCING_ARROW, Skills.FAN_SHOT, Skills.ARROW_RAIN, Skills.SPIRIT_HERD],
+	"cleric": [Skills.HOLY_BURST, Skills.EVENING_BELL, Skills.ROSE_WINDOW], "miner": [Skills.GROUND_SLAM, Skills.HEAVY_STRIKE, Skills.ROCKFALL, Skills.UPHEAVAL, Skills.BRIGHT_VEIN],
+	"herbalist": [Skills.SWEEP, Skills.NIGHT_FOREST],
+}
+
+
+## Every skill that strikes shows what it does to a foe who stands in the scarecrow's place: as much, and as often.
+func _check_skills() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var d: WorldData = _village(Village.Kind.OAK)
+	for class_id: String in SKILLS:
+		for id: StringName in SKILLS[class_id]:
+			var lost: int = _strikes(d, class_id, id, true)
+			feel.played.clear()
+			var shown: int = _strikes(d, class_id, id, false)
+			check(lost > 0 and shown == lost, "%s %s: %d on a foe, %d on the scarecrow" % [class_id, id, lost, shown])
+	for row: Array in [["paladin", Skills.TAUNT], ["herbalist", Skills.MOON_CAPS], ["archer", Skills.STAR_RAIN]] as Array[Array]:
+		var class_id: String = row[0]
+		var id: StringName = row[1]
+		check_eq(_strikes(d, class_id, id, false), 0, "%s: it strikes nobody, or not at once" % id)
+	feel.get_parent().remove_child(feel)
+	feel.free()
+
+
+## `class_id` uses skill `id` on what stands at the scarecrow's foot from 20 px off: what a foe there loses (`foe`), or the numbers over the scarecrow.
+## `aside`: its point so far from there (px).
+func _strikes(d: WorldData, class_id: String, id: StringName, foe: bool, off: float = 20.0, aside: float = 0.0) -> int:
+	var at: Vector2 = Straw.foot(d)
+	var a: Arena = Arena.new()
+	a.setup(d, 5)
+	a.spawning = false
+	var p: Player = Player.new()
+	p.local_input = false
+	p.gear_on = true
+	p.skills_on = true
+	p.setup(d, class_id, at + Vector2(0, off))
+	p.inventory.slots[p.inventory.selected] = ItemStack.new(HANDS[class_id], 1, 0)
+	add_node(p)
+	p.skills.resource = Skills.resource_cap(class_id)
+	p.skills.zeal_ticks = 6000
+	p.skills.zeal_pct = 20
+	p.action_item = id
+	p.action_slot = p.inventory.selected
+	p.action_anim = Skills.num_i(id, "anim")
+	p.action_aim = Combat.aim_code(Vector2.UP)
+	p.action_target = at + Vector2(aside, 0)
+	p.action_tick = 0
+	var full: int = 100000
+	var h: HereticSim = null
+	if foe:
+		h = a.spawn_heretic(at)
+		h.hp = full
+		h.stun_ticks = 6000
+	var straw: Straw = Straw.new()
+	straw.look(a, p)
+	p.action_tick = Player.impact_tick_of(id, p.action_anim)
+	Skills.land(p, id, a, [p] as Array[Player])
+	for i: int in 260:
+		Feel._live._frame = -1
+		straw.look(a, p)
+		a.step([p] as Array[Player])
+		p.action_tick += 1
+	var sum: int = full - h.hp if foe else 0
+	for n: Node in Feel._live.get_children():
+		if n is Feel.Number and not foe:
+			sum += (n as Feel.Number).text.to_int()
+		n.free()
+	check(straw.shown == 0, "%s: the farmer is told nothing of it" % id)
+	p.get_parent().remove_child(p)
+	p.free()
+	return sum
+
+
+## As far as it comes and no farther, once a blow, and only his own.
+func _check_skill_bounds() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var d: WorldData = _village(Village.Kind.OAK)
+	var slam: float = Skills.num_f(Skills.GROUND_SLAM, "radius_px")
+	check(_strikes(d, "miner", Skills.GROUND_SLAM, false, slam - 1.0) > 0 and _strikes(d, "miner", Skills.GROUND_SLAM, false, slam + 1.0) == 0, "the slam's circle")
+	var burst: float = Skills.num_f(Skills.HOLY_BURST, "radius_px")
+	check(_strikes(d, "cleric", Skills.HOLY_BURST, false, 20.0, burst - 1.0) > 0 and _strikes(d, "cleric", Skills.HOLY_BURST, false, 20.0, burst + 1.0) == 0, "the holy burst's")
+	var crush: float = Skills.num_f(Skills.CRUSHING_BLOW, "reach_px") + Straw.GIRTH_PX
+	check(_strikes(d, "paladin", Skills.CRUSHING_BLOW, false, crush - 1.0) > 0 and _strikes(d, "paladin", Skills.CRUSHING_BLOW, false, crush + 1.0) == 0, "the blow's arc")
+	var p: Player = _holds("paladin", ItemStack.new(&"sword_t1", 1, 0))
+	var a: Arena = Arena.new()
+	a.setup(d, 5)
+	var straw: Straw = Straw.new()
+	for row: Array in [[p.get_instance_id(), false, false, 1, "his"], [77, false, false, 0, "another's"], [p.get_instance_id(), true, false, 0, "the third hit's light"],
+			[p.get_instance_id(), false, true, 0, "what it threw against a wall"]] as Array[Array]:
+		var whose: int = row[0]
+		feel.played.clear()
+		var b: Arena.Burst = a.add_burst(Arena.BurstKind.SLAM, Straw.foot(d), 40.0, 0, whose)
+		b.blow = row[1]
+		b.walled = row[2]
+		for i: int in 5:
+			feel._frame = -1
+			straw.look(a, p)
+		check_eq(feel.played.get(&"straw", 0), row[3], "%s: %d" % [row[4], row[3]])
+		a.bursts.clear()
+	p.get_parent().remove_child(p)
+	p.free()
+	feel.get_parent().remove_child(feel)
+	feel.free()
+
+
+## On a guest's machine: the blows he is told of (new objects every frame), his own alone, each once.
+func _check_guest_skills() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var d: WorldData = _village(Village.Kind.OAK)
+	var at: Vector2 = Straw.foot(d)
+	for every: int in [1, 3] as Array[int]:
+		for owner: int in [1, 2] as Array[int]:
+			var p: Player = _holds("cleric", ItemStack.new(&"holy_light_t1", 1, 0))
+			var nc: NetCombat = NetCombat.new()
+			nc.reset(Config.MAP_SURFACE, d)
+			nc.local_slot = 1
+			nc.bodies = {1: p.get_instance_id(), 2: 22}
+			var b: NetCombat.BurstTrack = NetCombat.BurstTrack.new()
+			b.id = 4
+			b.kind = Arena.BurstKind.HOLY
+			b.owner = owner
+			b.pos = at
+			b.radius = 24.0
+			b.tick = 100
+			nc.bursts[4] = b
+			var bell: NetCombat.CastTrack = NetCombat.CastTrack.new()
+			bell.owner = owner
+			bell.tick = 100
+			bell.cast = ChoiceCasts.Cast.new()
+			bell.cast.id = 5
+			bell.cast.skill = Skills.EVENING_BELL
+			ChoiceCasts._measure(bell.cast)
+			for i: int in 3:
+				bell.cast.spots.append(at)
+			nc.casts_on[5] = bell
+			var straw: Straw = Straw.new()
+			feel.played.clear()
+			for now: int in range(100, 320, every):
+				nc.sample(now, 0.0)
+				feel._frame = -1
+				straw.look(nc.arena, p)
+			check_eq(feel.played.get(&"straw", 0), 4 if owner == 1 else 0, "a look every %d ticks: the burst and three tolls of %d" % [every, owner])
+			p.get_parent().remove_child(p)
+			p.free()
+	feel.get_parent().remove_child(feel)
+	feel.free()
 
 
 ## A view set up anew remembers none of the shots of the arena before: its shots count from the start again.
@@ -267,6 +420,7 @@ func _check_uses(main: Main, at: Vector2, north: Vector2) -> void:
 		for tiles: int in [1, 2] as Array[int]:  # three off there is a fence
 			await _use(main, id, north + Vector2(0, -Config.TILE * tiles), Vector2(0, 60))
 			check_eq(_numbers(), [str(Straw.worth(p, id))], "%s from %d tiles farther: the wheat stops it right before the scarecrow: told once" % [id, tiles])
+	await _check_arrows(main, north)
 	var south: Vector2 = at
 	while not Movement.can_stand(main.world.data, south):
 		south.y += 4.0
@@ -286,8 +440,36 @@ func _check_uses(main: Main, at: Vector2, north: Vector2) -> void:
 	a.heretics.erase(foe)
 
 
+## An archer's skills at the wheat's edge, where the shot is over in the step it begins in, and from farther off: every arrow of theirs that comes there.
+func _check_arrows(main: Main, north: Vector2) -> void:
+	var p: Player = main.player
+	var was: String = p.class_id()
+	p.character.class_id = "archer"
+	p.skills_on = true
+	for tiles: int in 2:
+		for id: StringName in [Skills.PIERCING_ARROW, Skills.FAN_SHOT] as Array[StringName]:
+			p.skills.cooldowns.fill(0)
+			await _use(main, &"bow_t1", north + Vector2(0, -Config.TILE * tiles), Vector2(0, 40), func() -> void: pass, &"skill_1" if id == Skills.PIERCING_ARROW else &"skill_2")
+			var one: int = Straw.skill_worth(p, id)
+			var sum: int = 0
+			for n: String in _numbers():
+				sum += n.to_int()
+			check(one > 0 and sum >= one and sum % one == 0 and (id == Skills.FAN_SHOT or sum == one), "%s, %d tiles off the wheat: %d of %d" % [id, tiles, sum, one])
+	# What is aimed into the wheat falls at its edge, and what runs there ends there: it counts, with its own circle or without.
+	for row: Array in [["cleric", Skills.HOLY_BURST, &"skill_2"], ["miner", Skills.UPHEAVAL, &"skill_3"], ["archer", Skills.SPIRIT_HERD, &"skill_3"]] as Array[Array]:
+		var id: StringName = row[1]
+		var key: StringName = row[2]
+		p.character.class_id = row[0]
+		p.skills.choice = id if key == &"skill_3" else &""
+		p.skills.cooldowns.fill(0)
+		await _use(main, HANDS[p.class_id()], north, Vector2(0, 40), func() -> void: pass, key)
+		check_eq(_numbers(), [str(Straw.skill_worth(p, id))], "%s at the wheat: told once" % id)
+	p.skills.choice = &""
+	p.character.class_id = was
+
+
 ## He uses `id` once from `feet` toward `way`, and what he let go is gone after it.
-func _use(main: Main, id: StringName, feet: Vector2, way: Vector2, each: Callable = func() -> void: pass) -> void:
+func _use(main: Main, id: StringName, feet: Vector2, way: Vector2, each: Callable = func() -> void: pass, key: StringName = &"use_item") -> void:
 	var p: Player = main.player
 	p.inventory.slots[p.inventory.selected] = ItemStack.new(id, 1, 0)
 	p.inventory.changed.emit()
@@ -299,11 +481,11 @@ func _use(main: Main, id: StringName, feet: Vector2, way: Vector2, each: Callabl
 	for n: Node in Feel._live.get_children():
 		n.free()
 	Feel._live.played.clear()
-	Input.action_press(&"use_item")
+	Input.action_press(key)
 	for i: int in 4:
 		each.call()
 		await tree.physics_frame
-	Input.action_release(&"use_item")
+	Input.action_release(key)
 	for i: int in 70:  # the bow lets go late
 		each.call()
 		await tree.physics_frame
