@@ -94,6 +94,17 @@ static func as_made(world_seed: int, size: Vector2i, map: int) -> Array:
 	return _made[key]
 
 
+## The same dungeon to live in and dig: a copy of as_made's, for it takes 20 to 30 ms to make and a world that opens asks for each several times.
+static func fresh(world_seed: int, size: Vector2i, map: int) -> WorldData:
+	var kept: WorldData = as_made(world_seed, size, map)[0]
+	var data: WorldData = WorldData.new(size)
+	data.world_seed = kept.world_seed
+	data.map_id = kept.map_id
+	for i: int in kept.layers.size():
+		data.layers[i] = kept.layers[i].duplicate()
+	return data
+
+
 ## [WorldData, Layout]. 2-3: `map`: which dungeon (the class comment). R112: `size` also says by which numbers it is laid out (DungeonSet.of).
 static func build(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE, map: int = Config.MAP_DUNGEON) -> Array:
 	var second: bool = map == Config.MAP_DUNGEON2
@@ -126,7 +137,7 @@ static func build(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE, map: in
 static func boss2_room(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) -> Rect2i:
 	var key: Vector3i = Vector3i(size.x, size.y, world_seed & 0x7fffffff)
 	if not _boss_rooms.has(key):
-		var layout: Layout = build(world_seed, size, Config.MAP_DUNGEON2)[1]
+		var layout: Layout = as_made(world_seed, size, Config.MAP_DUNGEON2)[1]
 		_boss_rooms[key] = layout.rooms[layout.boss_room] if layout.boss_room >= 0 else Rect2i()
 	return _boss_rooms[key]
 

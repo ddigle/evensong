@@ -1,11 +1,12 @@
 # 새 구도(MapCam.dotted)의 날아가는 것들: 한 px이 네 도트인 화면이라 네 배 잘게 그린다. build.py가 부른다.
 # 원본: 이 파일의 숫자와 그리는 규칙뿐이다(생성 0회). 출력: ../fine_f01.png = 칸 96x96 × 32칸 × 여섯 줄. 앞의 네 줄은 32방향(날아가는 화살, 석궁 화살, 땅에 선 화살, 땅에 선 석궁 화살),
-# 다섯째 줄은 던진 병(회복, 기운, 독이 여덟 번씩 돌고, 화염병이 여덟 번 일렁인다), 여섯째 줄은 성광 탄 여덟 장과 떨어지는 돌(세 모양이 네 번씩 돈다).
-# 뒤에 끌리는 빛(꿰뚫는 화살, 성광, 화살비, 돌)은 그림이 없다: 게임의 셰이더(view3d/fine_tail.gdshaderinc)가 날아온 거리로 그린다.
+# 다섯째 줄은 던진 병(회복, 기운, 독이 여덟 번씩 돌고, 화염병이 여덟 번 일렁인다), 여섯째 줄은 성광 탄 여덟 장과 떨어지는 돌(세 모양이 네 번씩 돈다)과 뿌리가 뱉은 진물 여덟 장(roots.py).
+# 뒤에 끌리는 것(꿰뚫는 화살, 성광, 화살비, 돌, 진물)은 그림이 없다: 게임의 셰이더(view3d/fine_tail.gdshaderinc)가 날아온 거리로 그린다.
 """The arrow and the crossbow's bolt at four dots to a px, for each of 32 ways; and each as it stands in the ground (Stuck3D). The thrown bottles, the holy light
 and the rocks. What each leaves behind it in the air is the game's shader's."""
 import math
 from PIL import Image
+import roots
 
 DIRS, CELL = 32, 96
 INK = (25, 16, 15)
@@ -274,6 +275,6 @@ def rows():
                 row.append(im)
             out.append(row)
     out.append([flask(LIQUIDS[e], k) for e in range(3) for k in range(TURNS)] + [bomb(k) for k in range(TURNS)])
-    last = [light(k) for k in range(TURNS)] + [rock(e, k) for e in range(3) for k in range(4)]
+    last = [light(k) for k in range(TURNS)] + [rock(e, k) for e in range(3) for k in range(4)] + [on(CELL, roots.spit(k), roots.GLOW_LINE) for k in range(roots.FRAMES)]
     out.append(last + [Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))] * (DIRS - len(last)))
     return out

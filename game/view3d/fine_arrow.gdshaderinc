@@ -22,7 +22,7 @@ vec3 hued(vec3 c, int by) {
 	return pow(mix(cores[by], hues[by], 1.0 - min(min(s.r, s.g), s.b) / most) * most, vec3(2.2));
 }
 #elif defined(SPLASHES)
-const float COLUMNS = 8.0;    // Splash3D's: INSTANCE_CUSTOM is the cell, and how high the ground is that it lies on (units)
+const float COLUMNS = 8.0;    // Splash3D's: INSTANCE_CUSTOM is the cell, how high the ground is that it lies on (units), and whether it is seen the other way round
 #else
 const float COLUMNS = 32.0;    // ShotArt.DIRS
 #endif
@@ -68,6 +68,9 @@ void fragment() {
 	ivec2 size = textureSize(fine, 0);
 	int cell = size.x / int(COLUMNS);
 	ivec2 d = ivec2(floor(FRAGCOORD.xy) - middle);
+#ifdef SPLASHES
+	d.x = own.z > 0.5 ? -1 - d.x : d.x;
+#endif
 	bool off = min(d.x, d.y) < -cell / 2 || max(d.x, d.y) >= cell / 2;
 	vec4 c = off ? vec4(0.0) : texelFetch(fine, d + cell / 2 + ivec2(int(mod(own.x, COLUMNS)), int(own.x / COLUMNS)) * cell, 0);
 #ifdef BURNS
@@ -76,8 +79,10 @@ void fragment() {
 	}
 #endif
 #ifdef FLIES
-	if (c.a < 0.1 && own.w > 0.5) {
-		c = tail(int(own.w + 0.5), vec2(d) + 0.5, own.z, own.y);
+	bool line = c.a > 0.1 && own.w > 4.5 && c.g < 0.06;    // the dark one round what a root spat: it runs into its slime, with none between them
+	if (own.w > 0.5 && (c.a < 0.1 || line)) {
+		vec4 t = tail(int(own.w + 0.5), vec2(d) + 0.5, own.z, own.y);
+		c = line && t.a < 0.1 ? c : t;
 	}
 #else
 	float way = mod(own.x, COLUMNS) / COLUMNS * TAU;

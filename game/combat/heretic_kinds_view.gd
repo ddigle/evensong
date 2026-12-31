@@ -343,6 +343,7 @@ func _sync_spits() -> void:
 		(n.get_node(DRAG) as Node2D).visible = b.dragged
 		for part: Node in n.find_children("*", "Sprite2D", false, false):
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
+			(part as Sprite2D).visible = not Stuck3D.draws()
 	for id: int in spits:
 		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
 		if not seen.has(id) and ended.done and not unseen:
@@ -356,6 +357,7 @@ func _sync_spits() -> void:
 		var frame: Rect2i = HereticArt.fx_once_rect("spit_hit", _clock - splashes[s])
 		if frame.has_area() and not unseen:
 			(s.get_node(^"Sprite") as Sprite2D).region_rect = Rect2(frame)
+			(s.get_node(^"Sprite") as Sprite2D).visible = not Burst3D.has(Burst3D.SPLAT)
 		else:
 			splashes.erase(s)
 			_free(s)

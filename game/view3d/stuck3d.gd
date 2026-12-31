@@ -50,7 +50,7 @@ const SIDE: float = 27.0  # stuck.gdshader's CELL
 const ENEMY: float = 32.0  # its picture; from STANDS on standing()'s: the player's, then the foes'
 const STANDS: float = 64.0
 ## Of the fine sheet alone, its cells after the arrows' four rows: the potions (Potions.Effect; ShotArt.FLASK_FRAMES turns each), the heretics' fire, the holy
-## light, the rocks (each shape's turns).
+## light, the rocks (each shape's turns), what a root spits.
 const FLASKS: int = 4 * ShotArt.DIRS
 const BOMBS: int = FLASKS + 3 * ShotArt.FLASK_FRAMES
 const LIGHTS: int = 5 * ShotArt.DIRS
@@ -58,11 +58,14 @@ const LIGHT_FRAMES: int = 8
 const ROCKS: int = LIGHTS + LIGHT_FRAMES
 const ROCK_SHAPES: int = 3
 const ROCK_TURNS: int = 4
+const SPITS: int = ROCKS + ROCK_SHAPES * ROCK_TURNS
+const SPIT_FRAMES: int = 8
 ## What one leaves behind it in the air (fine_tail.gdshaderinc), and how wide that is drawn (px).
-enum Trail { NONE, FLAME, LIGHT, RAIN, ROCK }
+enum Trail { NONE, FLAME, LIGHT, RAIN, ROCK, SLIME }
 const AIR: float = 48.0
 ## PROVISIONAL (by eye): px the holy light goes for each of its frames, and the fire for each of its; ticks for each of a falling rock's turns.
 const LIGHT_STEP_PX: float = 7.0
+const SPIT_STEP_PX: float = 6.0
 const BURN_STEP_PX: float = 12.0
 const ROCK_TICKS: int = 4
 ## Out of the sky (px): how far over the ground an arrow's middle is as its point touches it, and a rock's; and how much higher than the first (of its height)
@@ -230,6 +233,10 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 	for b: BossFight.Bolt in a.bolts:  # first: if there are too many, he sees those that come at him
 		var aside: Vector2 = view.aside_of_bolt(b) if view != null else Vector2.ZERO
 		_flies(b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), ENEMY + ShotArt.column_of(b.dir), Config.SHOT_DRAW_LIFT_PX - aside.y)
+	for b: BossFight.Bolt in a.spits:
+		var aside: Vector2 = view.aside_of_bolt(b) if view != null else Vector2.ZERO
+		_trails(_flies(b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), SPITS + int(b.pos.distance_to(b.origin) / SPIT_STEP_PX) % SPIT_FRAMES,
+			Config.SHOT_DRAW_LIFT_PX - aside.y), Trail.SLIME, b.dir, b.pos - b.origin)
 	for f: Arena.Flask in a.bombs:
 		var aside: Vector2 = view.aside_of_bomb(f) if view != null else Vector2.ZERO
 		_flies(f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), BOMBS + int(f.pos.distance_to(f.origin) / BURN_STEP_PX) % ShotArt.FLASK_FRAMES,
@@ -239,10 +246,8 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 		var light: bool = s.kind != Combat.Kind.ARROW
 		var one: Arrow = _flies(s.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)),
 			LIGHTS + int(s.pos.distance_to(s.origin) / LIGHT_STEP_PX) % LIGHT_FRAMES if light else ShotArt.column_of(s.dir), Config.SHOT_DRAW_LIFT_PX - aside.y)
-		if one != null and (light or s.pierce):
-			one.trail = Trail.LIGHT if light else Trail.FLAME
-			one.angle = Ground3D.lies_at(s.dir)
-			one.flown = Ground3D.on_screen(MapCam.now.in_picture(s.pos - s.origin)).length() * MapCam.DOTS_PX
+		if light or s.pierce:
+			_trails(one, Trail.LIGHT if light else Trail.FLAME, s.dir, s.pos - s.origin)
 	for f: Arena.Flask in a.flasks:
 		if Potions.effect_of(f.item) >= 0:
 			var aside: Vector2 = view.aside_of_flask(f) if view != null else Vector2.ZERO
@@ -262,6 +267,14 @@ func _flies(at: Vector2, picture: float, high: float) -> Arrow:
 	s.high = high
 	flying.append(s)
 	return s
+
+
+## `one` (null: none), which flies along `way` and has come `far` on the map, leaves `what` behind it.
+func _trails(one: Arrow, what: Trail, way: Vector2, far: Vector2) -> void:
+	if one != null:
+		one.trail = what
+		one.angle = Ground3D.lies_at(way)
+		one.flown = Ground3D.on_screen(MapCam.now.in_picture(far)).length() * MapCam.DOTS_PX
 
 
 ## What strike `s` brings down, each onto its spot of the circle.

@@ -129,6 +129,27 @@ func _check_maker() -> void:
 		check_eq(seen, [row[2], false, row[2]], "%s: his tall figure, and the small body of a class that has none" % [row])
 		t.get_parent().remove_child(t)
 		t.free()
+	# The window stands in the middle of the screen: as wide for every class, or their buttons go from under the mouse.
+	TallSheet._known = {}
+	for id: String in Config.CLASSES:
+		TallSheet._known[id] = TallTest.whole()
+	Village.new_kind = Village.Kind.RIVER
+	NewMap.usual = true
+	var wide: TitleMenu = TitleMenu.new()
+	wide.options_override = _flags(["--title", "--no-save"])
+	add_node(wide)
+	wide.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	wide.size = Vector2(Config.VIEW_SIZE)
+	wide.show_screen(TitleMenu.Screen.NEW_CHARACTER)
+	var first: Rect2 = Rect2()
+	for id: String in Config.CLASSES:
+		wide.pick_class(id)
+		await await_frames(2)
+		var at: Rect2 = (wide._screens[TitleMenu.Screen.NEW_CHARACTER].get_child(0) as Control).get_global_rect()
+		first = at if not first.has_area() else first
+		check(at == first and at.size.x <= Config.VIEW_SIZE.x, "%s: the window stays where it was (%s, %s)" % [id, at, first])
+	wide.get_parent().remove_child(wide)
+	wide.free()
 	TallSheet._known = kept
 
 

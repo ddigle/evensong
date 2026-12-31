@@ -1,9 +1,11 @@
 // What one in the air leaves behind it (Stuck3D.Trail), by rule and dot for dot, with no picture of its own: a piercing arrow's flame and sparks, the holy
-// light's gold, the streaks over what falls out of the sky. `d`: dots from its middle; `way`: which way it goes in the picture (radians); `flown`: how far it
+// light's gold, the streaks over what falls out of the sky, the root's slime. `d`: dots from its middle; `way`: which way it goes in the picture (radians); `flown`: how far it
 // has come (dots). What it lets go of on its way stays where it was let go. Numbers PROVISIONAL (by eye).
 const vec3 FLAME[5] = { vec3(1.000, 0.945, 0.769), vec3(0.984, 0.839, 0.369), vec3(0.973, 0.631, 0.008), vec3(0.894, 0.412, 0.110), vec3(0.659, 0.259, 0.047) };
 const vec3 GOLD[5] = { vec3(1.000, 0.973, 0.894), vec3(0.984, 0.882, 0.475), vec3(0.965, 0.741, 0.075), vec3(0.800, 0.525, 0.188), vec3(0.569, 0.259, 0.027) };
 const vec3 DUST[4] = { vec3(0.659, 0.643, 0.659), vec3(0.541, 0.525, 0.549), vec3(0.431, 0.416, 0.447), vec3(0.369, 0.357, 0.392) };
+
+const vec3 SLIME[5] = { vec3(0.886, 0.910, 0.502), vec3(0.690, 0.769, 0.282), vec3(0.471, 0.573, 0.196), vec3(0.290, 0.384, 0.149), vec3(0.118, 0.165, 0.078) };
 
 float by_chance(float n) {
 	return fract(sin(n * 12.9898) * 43758.5453);
@@ -47,12 +49,55 @@ vec4 burning(bool flame, float u, float v, float flown) {
 	return vec4(0.0);
 }
 
+// Three strings of it that run together at the clot and tear off one after another, with a dark line round them, and drops on their way down.
+vec4 slime(float u, float v, float flown, vec2 d, vec2 to) {
+	float b = -u - 8.0;
+	int tone = -1;
+	float edge = 9.0;
+	for (int i = 0; i < 3; i++) {
+		float far = min((i == 0 ? 36.0 : 25.0) + 5.0 * sin(flown * 0.09 + float(i) * 2.1), flown);
+		float k = b / max(far, 1.0);
+		if (k < 0.0 || k > 1.05) {
+			continue;
+		}
+		float mid = float(i == 0 ? 0 : i * 2 - 3) * 6.0 * (1.0 - 0.55 * k) + 2.4 * k * sin(b * 0.21 - flown * 0.17 + float(i) * 1.9);
+		float wide = (i == 0 ? 5.6 : 3.6) * (1.0 - pow(k, 1.6)) * (1.0 + 0.24 * sin(b * 0.5 - flown * 0.2 + float(i)));
+		edge = min(edge, abs(v - mid) - wide);
+		if (abs(v - mid) <= wide) {
+			tone = max(tone, k < 0.3 && abs(v - mid) < wide * 0.4 ? 3 : abs(v - mid) < wide * 0.55 ? 2 : 1);    // 3: the palest
+		}
+	}
+	if (tone > 0) {
+		return lit(SLIME[4 - tone]);
+	}
+	for (int i = -2; i < 2; i++) {    // what it let go of falls where it was let go: past two more of these, where it flies down the picture
+		float n = floor((flown + u) / 21.0) + float(i);
+		float at = (n + 0.2 + 0.6 * by_chance(n)) * 21.0;
+		float age = (flown - at - 14.0) / 60.0;
+		if (at > 0.0 && age > 0.0 && age < 1.0) {
+			vec2 off = d - (to * (at - flown) + vec2(0.0, 34.0 * age * age));
+			float size = 2.8 * (1.0 - 0.6 * age) * (0.6 + 0.6 * by_chance(n + 3.1));
+			float r = length(off * vec2(1.0, 0.8));
+			if (r <= size) {
+				return lit(SLIME[off.x + off.y < -size * 0.3 ? 1 : 2]);
+			}
+			if (r <= size + 1.0) {
+				return lit(SLIME[4]);
+			}
+		}
+	}
+	return edge <= 1.0 ? lit(SLIME[4]) : vec4(0.0);
+}
+
 vec4 tail(int trail, vec2 d, float way, float flown) {
 	vec2 to = vec2(cos(way), sin(way));
 	float u = dot(d, to);
 	float v = dot(d, vec2(-to.y, to.x));
 	if (trail == 1 || trail == 2) {
 		return burning(trail == 1, u, v, flown);
+	}
+	if (trail == 5) {
+		return slime(u, v, flown, d, to);
 	}
 	if (trail == 3) {    // an arrow's, from its feathers up
 		float b = -u - 28.0;

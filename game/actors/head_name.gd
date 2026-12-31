@@ -71,6 +71,12 @@ func top() -> float:
 	return -(TOP_Y + position.y)
 
 
+## What it takes of the picture (px from its bearer's feet), its plate too.
+func place() -> Rect2:
+	var wide: float = UiText.width(text) + (0 if _ink == UiText.INK else 2 * Hud.NOTE_PAD) + (EffectMarks.FABLE_SIZE + 2 if _ink == Hud.WARN_INK else 0)
+	return Rect2(-wide / 2.0, position.y + TOP_Y - (0 if _ink == UiText.INK else Hud.PLATE_UP), wide, UiText.LINE + (0 if _ink == UiText.INK else 1))
+
+
 func _draw() -> void:
 	if _ink == Hud.WARN_INK:  # one to be struck: as the warning that tells of him (Hud.warn), a sword before it
 		var mark: int = EffectMarks.FABLE_SIZE + 2

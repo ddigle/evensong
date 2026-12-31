@@ -33,20 +33,20 @@ def rnd(n):
 
 
 class Sheet:
-    def __init__(self):
-        self.on = {}
+    def __init__(self, w=W, h=H):
+        self.on, self.w, self.h = {}, w, h
 
     def dot(self, x, y, c):
-        if 0 <= x < W and 0 <= y < H:
+        if 0 <= x < self.w and 0 <= y < self.h:
             self.on[(x, y)] = c
 
-    def blob(self, on, ink=True):
+    def blob(self, on, ink=INK):
         """The dots `on`, over all that is there, with a dark line round them."""
         if ink:
             for (x, y) in on:
                 for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
                     if q not in on:
-                        self.dot(q[0], q[1], INK)
+                        self.dot(q[0], q[1], ink)
         for (x, y), c in on.items():
             self.dot(x, y, c)
 
