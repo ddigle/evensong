@@ -943,6 +943,7 @@ func _check_main() -> void:
 	_check_down_words(main)
 	_check_death_words(main)
 	_check_evening(main)
+	_check_rain(main)
 	_check_dark(main)
 	_check_zone(main)
 	_check_friend_down(main)
@@ -1545,6 +1546,31 @@ func _check_evening(main: Main) -> void:
 	main.day_clock.pin("night")
 	main._show_daylight()
 	check(shown(main).is_empty(), "a pinned clock says nothing")
+	main.day_clock.pin("day")
+	main._show_daylight()
+	clear_notes(main)
+
+
+## The first rain he stands in, once: neither in the dungeon nor in a fight.
+func _check_rain(main: Main) -> void:
+	var rains: Array[Vector2i] = []
+	var day: int = 1
+	while rains.is_empty():
+		day += 1
+		rains = Weather.rains(main.world.data.world_seed, day)
+	var was: int = main.world.data.progress.day
+	main.world.data.progress.day = day
+	main.day_clock.pinned = false
+	main.day_clock.set_ticks((rains[0].x + rains[0].y) / 2)
+	main._rain_said = false
+	for row: Array in [[Config.MAP_DUNGEON, false, false], [Config.MAP_SURFACE, true, false], [Config.MAP_SURFACE, false, true], [Config.MAP_SURFACE, false, false]] as Array[Array]:
+		var map: int = row[0]
+		main.travel(map)
+		main.hud.fighting = row[1]
+		clear_notes(main)
+		main._note_weather()
+		check_eq(shown(main).has(NamesKo.RAIN_FIRST), row[2], "the rain is told of: map %d, in a fight %s" % [map, row[1]])
+	main.world.data.progress.day = was
 	main.day_clock.pin("day")
 	main._show_daylight()
 	clear_notes(main)

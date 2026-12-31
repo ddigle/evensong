@@ -534,7 +534,7 @@ func _check_main() -> void:
 	main.hud._note_texts.clear()
 	a.told.emit(SEEN, here, 0)
 	a.told.emit(BROKEN, far, 0)
-	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.CHAPEL_BROKEN, NamesKo.CHAPEL_SEEN]), "seen from near: that is said, and its end wherever the priest got to")
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.CHAPEL_BROKEN]), "seen from near: that is said, and its end in its place, wherever the priest got to")
 	main.hud._note_texts.clear()
 	a.heretics.clear()
 	a.chapel._over()

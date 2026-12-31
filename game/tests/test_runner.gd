@@ -300,5 +300,12 @@ func _check_main() -> void:
 	main.hud._note_texts.clear()
 	main._on_told(NetProtocol.Note.RUNNER_CAUGHT, here + Vector2i(40, 0), 0, Config.MAP_DUNGEON)
 	check(main.hud._note_texts.has(NamesKo.RUNNER_CAUGHT), "who ran after him hears how it ended")
+	for note: int in NamesKo.TOLD_ENDS:
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		main._on_told(NamesKo.TOLD_ENDS[note], here, 0, Config.MAP_DUNGEON)
+		var was: String = main.hud._note_texts[0]
+		main._on_told(note, here, 0, Config.MAP_DUNGEON)
+		check(main.hud._note_texts.size() == 1 and not main.hud.noting(was), "%s: in the place of \"%s\"" % [main.hud._note_texts[0], was])
 	main.get_parent().remove_child(main)
 	main.free()
