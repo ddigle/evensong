@@ -527,6 +527,60 @@ func _check_sparks() -> void:
 			var at: Vector2i = Vector2i(frame % Feel.SPARK_GRID.x, frame / Feel.SPARK_GRID.x) * cell + Vector2i(Feel.SPARK_ORIGIN)
 			check(picture.get_region(Rect2i(at - Vector2i(3, 3), Vector2i(7, 7))).is_invisible(), "frame %d: its middle is empty" % frame)
 	_clear()
+	_check_fine_star()
+
+
+## Where the picture is of whole dots the star is another: twice as fine, and as large, as bright at the moment of the blow and as empty after it.
+func _check_fine_star() -> void:
+	var src: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/03-pixel/fable-hit-star/hit_star_fine_f01.png")
+	check_eq(FileAccess.get_md5(Feel.STAR_FINE.resource_path), FileAccess.get_md5(src), "a byte copy of fable-hit-star's fine one")
+	if not check(Feel.STAR_FINE.get_size() == Feel.STAR.get_size() * Feel.FINE, "on the same grid"):
+		return
+	var old: Image = Feel.STAR.get_image()
+	var fine: Image = Feel.STAR_FINE.get_image()
+	var cell: Vector2i = Vector2i(Feel.STAR.get_size()) / Feel.SPARK_GRID
+	for f: int in Feel.SPARK_FRAMES:
+		var at: Vector2i = Vector2i(f % Feel.SPARK_GRID.x, f / Feel.SPARK_GRID.x) * cell
+		var was: Image = old.get_region(Rect2i(at, cell))
+		var now: Image = fine.get_region(Rect2i(at * Feel.FINE, cell * Feel.FINE))
+		if f < 2:
+			check(_light(now) >= _light(was) * Feel.FINE * Feel.FINE, "frame %d gives no less light (%.0f, was %.0f)" % [f, _light(now), _light(was) * Feel.FINE * Feel.FINE])
+			check(now.get_used_rect().size >= was.get_used_rect().size * Feel.FINE - Vector2i(2, 2), "frame %d is no smaller (%s)" % [f, now.get_used_rect().size])
+		if f > 0:
+			check(now.get_region(Rect2i((Vector2i(Feel.SPARK_ORIGIN) - Vector2i(3, 3)) * Feel.FINE, Vector2i(7, 7) * Feel.FINE)).is_invisible(), "frame %d of it: its middle is empty" % f)
+	MapCam.use(MapCam.MA)
+	_blow(_foe, 9)
+	var spark: Feel.Spark = _feel.get_child(0) as Feel.Spark
+	if check(spark != null and spark.texture == Feel.STAR_FINE, "a foe that is struck there: the fine star"):
+		check(spark.scale * Feel.FINE == Vector2.ONE and (spark.offset * spark.scale).is_equal_approx(-Feel.SPARK_ORIGIN), "as large, on the same middle")
+	_clear()
+	_feel._frame = -1
+	_feel._struck(AT, Vector2i.RIGHT, false)
+	_feel._struck(AT, Vector2i.RIGHT, true)
+	var struck: Feel.Struck = _feel.get_child(0) as Feel.Struck
+	var keep: Rect2 = Feel.STRUCK[Vector2i.RIGHT]
+	check(struck.texture == Feel.STAR_FINE and struck.region_rect == Rect2(keep.position * Feel.FINE, keep.size * Feel.FINE) and (struck.offset * struck.scale).is_equal_approx(keep.position - Feel.SPARK_ORIGIN),
+		"struck there: the same rays of it, where they were (%s)" % struck.region_rect)
+	var oath: Feel.Struck = _feel.get_child(1) as Feel.Struck
+	check(oath.texture == Feel.OATH and oath.scale == Vector2.ONE and oath.material == SkillVfx.look(Feel.OATH) and not oath.use_parent_material, "the oath's cross: its own picture, cut finer")
+	_clear()
+	_feel._bit(AT, Feel.BODY_UP, Vector2.UP, Color.WHITE)
+	var bit: Feel.Shard = _feel.get_child(0) as Feel.Shard
+	var part: Rect2 = Feel.MAIL_BITS[0]
+	check(bit.texture == Feel.STAR_FINE and bit.region_rect == Rect2(part.position * Feel.FINE, part.size * Feel.FINE) and not fine.get_region(Rect2i(bit.region_rect)).is_invisible(),
+		"a bit off his armour: the same piece of it (%s)" % bit.region_rect)
+	check(not fine.get_region(Rect2i(Rect2(Feel.MAIL_BITS[1].position * Feel.FINE, Feel.MAIL_BITS[1].size * Feel.FINE))).is_invisible(), "and what is left of it is not nothing")
+	_clear()
+	MapCam.use(MapCam.OLD)
+
+
+func _light(picture: Image) -> float:
+	var sum: float = 0.0
+	for y: int in picture.get_height():
+		for x: int in picture.get_width():
+			var c: Color = picture.get_pixel(x, y)
+			sum += c.get_luminance() * c.a
+	return sum
 
 
 ## A heretic's number starts just over what is over its head: its own bar, however tall its kind stands, or the marks and the name over that.
