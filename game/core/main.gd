@@ -6173,7 +6173,8 @@ var _fell_map: int = -1
 var _fell_cell: Vector2i = Vector2i.ZERO
 var _fell_ores: Array[StringName] = []
 var _ores_held: Dictionary[StringName, int] = {}
-## PROVISIONAL (not in the docs): what the screen shows of the surface round him (tiles): so far to either side, north and south.
+## PROVISIONAL (not in the docs): what the screen shows of the surface round him (tiles): so far to either side, north and south. Without a picture only
+## (tests); it is as the old camera has it.
 const ON_SCREEN: Vector3i = Vector3i(14, 12, 6)
 var _way_in: Rect2i = Rect2i()
 var _way_in_of: WorldData = null
@@ -6263,10 +6264,12 @@ func _way_down() -> String:
 		_way_in = SurfaceGen.entrance_rect(player.data)
 	if not _way_in.has_area():
 		return ""
-	var way: Vector2 = Vector2(_way_in.get_center()) - player.sim_position / Config.TILE
-	if absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z:
-		return ""
-	return NamesKo.side(Procession.compass(way))
+	var at: Vector2 = Vector2(_way_in.get_center()) * Config.TILE
+	var way: Vector2 = (at - player.sim_position) / Config.TILE
+	var seen: bool = absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
+	if View3D.live != null:
+		seen = View3D.pictured(at)
+	return "" if seen else NamesKo.side(Procession.compass(way))
 
 
 ## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
