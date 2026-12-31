@@ -22,6 +22,8 @@ func run() -> Array[String]:
 	_check_told_of()
 	await _check_blows()
 	await _check_counted()
+	for delay: int in [0, 4] as Array[int]:
+		await _check_guests_light(delay)
 	return failures
 
 
@@ -318,3 +320,130 @@ func _check_counted() -> void:
 		archer.s.client.on_your_elite(bytes)
 	check(archer.s.bad_messages == bad + 3 and heard[101].size() == 1, "another size or kind: dropped")
 	_free_rig(r)
+
+
+## The light before a guest's hand (TalentLight) is his own machine's count of what the host holds: with `delay` ticks each way no tick of it is left that would
+## not bite when his frame gets there, and it goes with the blow that met somebody, or with the arrow, once.
+func _check_guests_light(delay: int) -> void:
+	var label: String = "%d ticks away" % delay
+	var r: Rig = _rig(PALADIN)
+	r.delay = delay
+	await await_frames(1)
+	var f: Vector2 = spot(r)
+	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
+	r.s.local.player.teleport(f + Vector2(0, 90))
+	var pal: Client = _join(r, 101, PALADIN, f)
+	var archer: Client = _join(r, 102, ARCHER, f + Vector2(-60, 0))
+	for c: Client in [pal, archer] as Array[Client]:
+		var m: NetMember = hm(r, c)
+		m.player.inventory.slots[WEAPON_SLOT] = Talented.piece(&"sword_t2" if c == pal else &"bow_t2", Talents.FANGS)
+		m.inventory_dirty = true
+		c.s.local.player.talents = Talents.new()
+		c.s.local.player.gear_on = true
+	_seen_for(r, 20)
+	var me: Player = pal.s.local.player
+	var light: TalentLight = me.talent_light
+	check_eq(Talents.working(me.inventory.selected_stack()), Talents.FANGS, "setup: it is in his hand")
+	for walking: bool in [false, true]:
+		_slips(r, pal)
+		check_eq(archer.s.local.player.talents.slipped, 0, label + ": it is not the other guest's")
+		var held: Dictionary[int, int] = {}
+		var shown: Dictionary[int, int] = {}
+		for i: int in Config.TALENT_SLIP_TICKS + 2 * delay + 10:
+			pal.action = idle_for(me)
+			pal.action.dir = Vector2i(0, 1 if i / 20 % 2 == 0 else -1) if walking else Vector2i.ZERO
+			_seen_for(r, 1)
+			held[r.s.tick] = hm(r, pal).player.talents.slipped
+			shown[r.s.tick] = light.hand
+		var most: int = 0
+		var off: int = 0
+		for t: int in shown:
+			if not held.has(t + delay - 1) or shown[t] == 0:
+				continue
+			most = maxi(most, shown[t])
+			off = maxi(off, held[t + delay - 1] - shown[t])
+			if held[t + delay - 1] < shown[t]:
+				check(false, "%s, tick %d: %d ticks shown, %d there when it comes" % [label, t, shown[t], held[t + delay - 1]])
+				break
+		check(most > Config.TALENT_SLIP_TICKS - 2 * delay - 16 and off <= 5, "%s, walking %s: seen (%d at most), and at most %d ticks short of it" % [label, walking, most, off])
+		check(light.hand == 0 and me.talents.bitten == 0 and not light.visible, label + ": it goes out by itself")
+	# A swing in the air leaves it, the one that meets somebody takes it.
+	_slips(r, pal)
+	_swings_at(r, pal, me.sim_position + Vector2(20, 0))
+	check(light.hand > 0 and me.talents.bitten == 0, label + ": a swing in the air leaves it")
+	_slips(r, pal)
+	var h: HereticSim = _foe_by(r, a, pal)
+	_swings_at(r, pal, h.pos)
+	check(h.by_talent and hm(r, pal).player.talents.slipped == 0, "setup: the host's blow bit")
+	check(me.talents.bitten == 1 and light.hand == 0, "%s: and it went with the blow (%d, %d left)" % [label, me.talents.bitten, light.hand])
+	_swings_at(r, pal, h.pos)
+	check_eq(me.talents.bitten, 1, label + ": the next one has none")
+	# The last moment: the blow comes down in time and is seen to have met him after the light is out; and one that comes down after it.
+	for late: bool in [false, true]:
+		_slips(r, pal)
+		h = _foe_by(r, a, pal)
+		var bit: int = me.talents.bitten
+		var impact: int = Player.impact_tick_of(&"sword_t2", RigData.Anim.SWORD)
+		tick_until_shown(r, light, impact + (-6 if late else 4))  # it comes down two ticks after the action's own count of it
+		_swings_at(r, pal, h.pos)
+		check(h.alive() and h.hp < h.max_hp(), "setup: his blow met it")
+		check(h.by_talent == not late and me.talents.bitten - bit == int(not late), "%s, late %s: the host bit %s, his light flew off %d times" % [label, late, h.by_talent, me.talents.bitten - bit])
+	# The archer's goes as the arrow is let go, whoever it meets.
+	var her: Player = archer.s.local.player
+	_slips(r, archer)
+	check(her.talent_light.hand > 0 and light.hand == 0, label + ": the archer's is hers")
+	_swings_at(r, archer, her.sim_position + Vector2(0, -60))
+	check(her.talents.bitten == 1 and her.talent_light.hand == 0 and hm(r, archer).player.talents.slipped == 0, "%s: an arrow takes it along (%d, %d left, %d on the host)" % [label, her.talents.bitten, her.talent_light.hand, hm(r, archer).player.talents.slipped])
+	_free_rig(r)
+
+
+## `n` ticks of the session, each guest's picture and his light with them.
+func _seen_for(r: Rig, n: int) -> void:
+	for i: int in n:
+		_tick(r)
+		for c: Client in r.clients:
+			c.s.client.combat.sample(float(r.s.tick - r.delay), SessionClient.interp_delay_ticks())
+			if c.s.local.player.talents != null:
+				c.s.local.player.talent_light.step(c.s.local.player)
+
+
+## Guest `c` dashes, and a blow passes through him on the host; until he has heard of it.
+func _slips(r: Rig, c: Client) -> void:
+	var p: Player = hm(r, c).player
+	c.action = NetBot.Action.new()
+	c.action.dir = Vector2i(1, 0)
+	c.action.dash = true
+	for i: int in 2 * r.delay + 12:
+		_seen_for(r, 1)
+		if p.vitals.dashing():
+			break
+	check(p.take_hit(1, true) == 0 and r.host.arenas[Config.MAP_SURFACE].near_miss(p) and p.talents.slipped > 0, "setup: it passed through him")
+	c.action = idle_for(c.s.local.player)
+	_seen_for(r, r.delay + 2)
+	while c.s.local.player.vitals.dashing():
+		_seen_for(r, 1)
+
+
+## One swing of guest `c` (or his arrow) at `at`, until what it did is seen on his machine.
+func _swings_at(r: Rig, c: Client, at: Vector2) -> void:
+	c.action = swing_at(at)
+	_seen_for(r, 2)
+	c.action = idle_for(c.s.local.player)
+	_seen_for(r, 40 + 2 * r.delay)
+
+
+## A foe that stands beside guest `c`.
+func _foe_by(r: Rig, a: Arena, c: Client) -> HereticSim:
+	a.heretics.clear()
+	var h: HereticSim = a.spawn_heretic(hm(r, c).player.sim_position + Vector2(16, 0), HereticSim.BLOATED)
+	h.hp = h.max_hp()
+	h.cooldown = 100000  # and does nothing
+	_seen_for(r, 1)
+	return h
+
+
+func tick_until_shown(r: Rig, light: TalentLight, left: int) -> void:
+	for i: int in Config.TALENT_SLIP_TICKS:
+		if light.hand <= left:
+			return
+		_seen_for(r, 1)

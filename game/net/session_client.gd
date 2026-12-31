@@ -925,6 +925,7 @@ func _apply_states(payload: PackedByteArray) -> void:
 				_show_predicted(false)
 				_hear_cut(st)
 				_tell_swings(batch.tick, st.ack)
+				_tell_lead(batch.tick, st.ack)
 			if prediction.vitals_corrections > off:
 				s.log_event("vitals_correction", prediction.last_vitals_mismatch)
 			if st.map == s.local.map_id and s.local.player.carrying_altar != st.carrying:
@@ -1007,8 +1008,42 @@ func _note_swing(me: Player, frame: NetProtocol.InputFrame) -> void:
 		for c: Vector2i in Mining.struck(me.data, me.sim_position, me.class_id(), me.action_cell):
 			_dug[c] = s.tick
 	var a: Combat.Attack = Combat.attack_of(me, me.action_item)
+	var bites: bool = combat != null and Talents.bites_for(me) > 0
 	if a != null and a.kind == Combat.Kind.MELEE:
 		_swings[frame.seq] = NetCombat.OwnBlow.by_hand(me.sim_position, Combat.aim_vector(me.action_aim), a)
+		_swings[frame.seq].slip = combat.slipped_at if bites else -1
+	elif a != null and bites:
+		_spend_slip(me)  # what is let go takes it along
+
+
+## docs/design/gear-late.md "가": the ticks his next blow bites yet (Talents.slipped; the light before his hand), as the host will have it when it comes to
+## what he does now: the host says when a blow passed through him (NEAR_MISS), and his frame of this tick reaches it `_lead` ticks from now by its clock. So
+## no light is left that would not bite; it goes out early by what lies between two states at most. A swing takes it once it is seen to have met somebody.
+var _lead: int = 0
+var _made: Dictionary[int, int] = {}  # his frames the host has not told of yet, by number: this machine's tick
+
+
+func _count_slip(me: Player, frame: NetProtocol.InputFrame) -> void:
+	if frame != null:
+		_made[frame.seq] = s.tick
+	if me.talents == null or combat == null:
+		return
+	if combat.slipped_at >= 0 and combat.bit_slip == combat.slipped_at:
+		_spend_slip(me)
+	me.talents.slipped = maxi(combat.slipped_at + Config.TALENT_SLIP_TICKS - s.tick - _lead, 0) if combat.slipped_at >= 0 else 0
+
+
+func _spend_slip(me: Player) -> void:
+	combat.slipped_at = -1
+	me.talents.spend()
+
+
+func _tell_lead(tick: int, ack: int) -> void:
+	if _made.has(ack):
+		_lead = tick - _made[ack]
+	for seq: int in _made.keys():
+		if seq <= ack:
+			_made.erase(seq)
 
 
 ## Whether the wall at tile `c`, which takes a blow now, was struck by this player.
@@ -1103,6 +1138,7 @@ func tick(action: NetBot.Action) -> void:
 	me.look_on(f)
 	_feel_dust(me, f)
 	_feel_torch(me, f)
+	_count_slip(me, frame)
 	_note_swing(me, frame)
 	if prediction.step_events & PlayerSim.CHANNEL_DONE:
 		me.channel_done.emit(prediction.sim.channel_cell)  # before the host's edits come: Main says so when nothing is left to cleanse here
