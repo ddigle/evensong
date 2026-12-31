@@ -370,6 +370,7 @@ var pilgrim: Pilgrim = Pilgrim.new()
 var road_wanted: Array[Vector2i] = []
 var _road_places: Array = []  # the places those are for
 var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp stood by each when last looked
+var _road_out: Dictionary[Vector2i, bool] = {}  # those whose lamp was put out by then (R124)
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _thanked_in: WorldProgress = null  # the world whose pilgrim's thanks were last seen, those (WorldProgress.road), and the day of one still to be told of
 var _thanked_for: int = 0
@@ -1436,8 +1437,8 @@ func pick_up() -> bool:
 		FKey.Does.CHEST:
 			open_chest(Storage.chest_for(data, player.sim_position, cell))  # M7a: F at a storage chest opens it (nothing lies on a chest tile)
 			return true
-		FKey.Does.DOOR:
-			toggle_door(cell)  # M7b: F on a door (or its face) opens or closes it
+		FKey.Does.DOOR, FKey.Does.LANTERN:
+			toggle_door(cell)  # M7b: F on a door (or its face) opens or closes it; R124: on a lantern put out, lights it
 			return true
 		FKey.Does.CHANNEL:
 			# M5b: F with nothing to pick up, on or next to corruption: the paladin's channel. M5-fix: not F aimed at the altar
@@ -1766,7 +1767,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, NamesKo.PINWHEEL])
 		FKey.Does.TABLE:
 			return PackedStringArray([f, NamesKo.TABLE_SHUT if _reads_table else NamesKo.TABLE])
-		FKey.Does.LAMP:
+		FKey.Does.LAMP, FKey.Does.LANTERN:
 			return PackedStringArray([f, NamesKo.LIGHT_LAMP])
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
@@ -2328,6 +2329,22 @@ func _note_road(all: Array[PilgrimRoad.Post], day: int) -> void:
 		_road_lit[p.at] = p.lamp.x >= 0
 	if hud == null or all.is_empty():
 		return
+	var dark: Dictionary[Vector2i, bool] = _road_out
+	_road_out = {}
+	var relit: bool = false
+	var gone: Vector2 = Vector2.INF
+	for p: PilgrimRoad.Post in all:
+		if p.out.x >= 0:
+			_road_out[p.at] = true
+			if was.get(p.at, false):
+				gone = Morning.middle_px(p.out)
+		elif p.lamp.x >= 0 and dark.has(p.at):
+			relit = day_clock.ticks >= Config.DAY_TICKS  # else the dawn did it
+			was[p.at] = true  # no lamp the more
+	if gone.is_finite():
+		hud.recount(&"road_lamp", NamesKo.road_out(gone - player.sim_position), true, Config.NOTE_GOAL_MS)
+	if relit:
+		hud.recount(&"road_lamp", NamesKo.ROAD_RELIT, true)  # in place of the one above
 	for p: PilgrimRoad.Post in all:
 		if p.lamp.x >= 0 and not was.get(p.at, true):
 			var left: int = all.filter(func(o: PilgrimRoad.Post) -> bool: return o.road == p.road and o.stretch == p.stretch and o.lamp.x < 0).size()
@@ -2580,7 +2597,7 @@ func _first_morning() -> bool:
 ## next step's line tells him that this one asks for something. F has the request first either way.
 func _may_remark(id: StringName) -> bool:
 	return day_clock.phase() == DayClock.Phase.DAY and world.data.altar_rect.has_area() and hud != null and hud.next_step_shown() \
-		and hud.next_hint == asks_row(id)
+		and (hud.next_hint == asks_row(id) or hud.next_step[1] == asks_row(id))
 
 
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
@@ -5342,7 +5359,7 @@ func _update_next_step() -> void:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	_sent_down = errand != null and errand.goes
 	if _next_done or step.size() != 2:
-		hud.show_next_step("")
+		hud.show_next_step(_village_says() if map == Config.MAP_SURFACE else "")  # no step left to stand over it: the village's row is the line
 	else:
 		hud.show_next_step(step[1], step[0], _row_under(errand) if errand != null else "")
 
@@ -5356,11 +5373,17 @@ var _village_calls: StringName = &""
 ## way in the advice comes first again: what he goes down with is settled there.
 func _row_under(e: Errand) -> String:
 	var says: String = _errand_hint(e)
-	if not e.up or not e.advises() or _village_calls.is_empty() or e.way.is_empty() and not says.is_empty():
+	if not e.up or not e.advises() or e.way.is_empty() and not says.is_empty():
 		return says
+	var village: String = _village_says()
+	return says if village.is_empty() else village
+
+
+## What the village has for him today, in the words of that row ("": nothing, or foes are about).
+func _village_says() -> String:
 	var arena: Arena = arena_here()
-	if arena == null or Breath.in_fight(arena, player):
-		return says
+	if _village_calls.is_empty() or arena == null or Breath.in_fight(arena, player):
+		return ""
 	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
 
 
