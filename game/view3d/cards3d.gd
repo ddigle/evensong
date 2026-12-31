@@ -705,7 +705,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 ## Where px `px` (from the node's foot) of card `c`'s picture is in the world.
 func spot(c: Card, px: Vector2) -> Vector3:
 	var look: MapCam = MapCam.now
-	return _foot(c, c.at) + look.turned(Vector3(px.x, -px.y / look.rise, 0.0) * Ground3D.PX + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push)
+	return _foot(c, c.at) + look.turned(Vector3(px.x, -px.y / (cos(look.angle) if c.coarse else look.rise), 0.0) * Ground3D.PX + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push)
 
 
 ## The torches that are in the picture or near it, those in the air first (Flames3D).
