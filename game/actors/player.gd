@@ -430,10 +430,13 @@ func mouse_world() -> Vector2:
 var _aim_past: Vector2 = Vector2.ZERO
 
 
-func _aim_shoots() -> bool:
+## The bow's arrows and the staff's light; the archer's piercing arrow flies whatever is in the hand.
+func _aim_shoots(skill: bool = false) -> bool:
+	if skill and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.PIERCING_ARROW:
+		return true
 	var held: ItemStack = inventory.selected_stack()
 	var a: Combat.Attack = Combat.attack_for(held.id) if held != null else null
-	return a != null and a.kind == Combat.Kind.ARROW
+	return a != null and a.kind != Combat.Kind.MELEE
 
 
 ## 2-1a: the player has moved the mouse at least once (no test aim): the camera may lean toward it (PlayerCamera).
@@ -773,7 +776,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif not interact:
 		_f_from_before = false
 	f.interact = interact and not (_f_from_before and vitals.life == Vitals.Life.DOWN)
-	f.aim = Combat.aim_code(mouse + (_aim_past if _aim_shoots() else Vector2.ZERO) - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
+	f.aim = Combat.aim_code(mouse + (_aim_past if _aim_shoots(skill) else Vector2.ZERO) - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
 	# M9c: a SKILL's and a THROW's point on the wire, in whole px (the host's near-cursor pick, a point skill's point, a throw's
 	# landing): the skill kit below works from it too, so offline and the host resolve a press alike.
 	f.cursor = Vector2(NetProtocol.wire_point(mouse))

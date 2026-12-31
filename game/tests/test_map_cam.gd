@@ -94,7 +94,7 @@ static func _hits(from: Vector2, mouse: Vector2, feet: Vector2) -> bool:
 	return Combat.points_at(from, Combat.aim_vector(Combat.aim_code(mouse - Combat.aim_origin(from))), 200.0, feet, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX)
 
 
-## An arrow at bare ground is seen to go through the mouse, near as far. (A swing takes the ground itself, as every tile and every point does.)
+## An arrow, and the staff's light, at bare ground is seen to go through the mouse, near as far. (A swing takes the ground itself, as every tile and every point does.)
 func _check_bare_ground(main: Main, view: View3D, where: String) -> void:
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	view._off = Vector2.INF
@@ -105,6 +105,8 @@ func _check_bare_ground(main: Main, view: View3D, where: String) -> void:
 	var hand: int = p.inventory.selected
 	p.inventory.slots[0] = ItemStack.new(&"bow", 1, 0)
 	p.inventory.slots[1] = ItemStack.new(&"sword", 1, 0)
+	p.inventory.slots[2] = ItemStack.new(&"holy_light", 1, 0)
+	var job: String = p.character.class_id
 	var lift: float = Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise
 	var from: Vector2 = view.cam.unproject_position(view.ground.at(Combat.body_point(feet), lift) + view.position)
 	var said: PackedStringArray = []
@@ -124,14 +126,21 @@ func _check_bare_ground(main: Main, view: View3D, where: String) -> void:
 			var seen: Vector2 = view.cam.unproject_position(view.ground.at(Combat.body_point(feet) + way * 40.0, lift) + view.position) - from
 			off = maxf(off, absf(rad_to_deg(seen.angle_to(mouse - from))))
 			tries += 1
+			var shoots: int = p.make_frame(Vector2i.ZERO, meant, true, false, false).aim
+			p.inventory.selected = 2
+			check(p.make_frame(Vector2i.ZERO, meant, true, false, false).aim == shoots, "%s: the staff's light flies as an arrow does" % where)
 			p.inventory.selected = 1
-			check(p.make_frame(Vector2i.ZERO, meant, true, false, false).aim == Combat.aim_code(at - Combat.aim_origin(feet)) or meant != at, "%s: a sword at the ground itself" % where)
+			check(p.make_frame(Vector2i.ZERO, meant, true, false, false).aim == Combat.aim_code(at - Combat.aim_origin(feet)) or meant != at, "%s: a swing at the ground itself" % where)
+			p.character.class_id = "archer"
+			check(p.make_frame(Vector2i.ZERO, meant, false, false, false, false, false, true).aim == shoots, "%s: the piercing arrow too, whatever is in the hand" % where)
+			p.character.class_id = job
+			p.clear_input_buffer()
 		said.append("%.0f px: %.1f" % [far, off])
 		worst = maxf(worst, off)
 	p._aim_past = Vector2.ZERO
 	p.inventory.slots = bag
 	p.inventory.selected = hand
-	check(tries > 200 and worst < 2.0, "%s: an arrow at bare ground goes through the mouse (%d tries, degrees off at most, %s)" % [where, tries, ", ".join(said)])
+	check(tries > 200 and worst < 2.0, "%s: a shot at bare ground goes through the mouse (%d tries, degrees off at most, %s)" % [where, tries, ", ".join(said)])
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 
 
