@@ -65,7 +65,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"sword": ["앞을 넓게 벱니다.", "{paladin_first}"],
 	&"bow": ["화살을 멀리 쏩니다. 화살은 줄지 않습니다.", "{archer_first}"],
 	&"holy_light": ["성스러운 빛을 쏩니다.", "{cleric_first}"],
-	&"axe": ["나무를 베어 통나무를 얻습니다.", "무기로는 쓰지 못합니다."],
+	&"axe": ["나무를 베어 통나무를 얻습니다.", "무기로는 쓰지 못합니다. 나무 앞에서 {swap}: 들기"],
 	&"sword_t1": ["피해가 {base}의 {t1}%입니다.", "{paladin_skills}. 모루에서 고칩니다."],
 	&"bow_t1": ["피해가 {base}의 {t1}%입니다.", "{archer_skills}. 모루에서 고칩니다."],
 	&"holy_light_t1": ["피해가 {base}의 {t1}%입니다.", "{cleric_skills}. 모루에서 고칩니다."],
@@ -353,7 +353,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
-		"hand": GameSettings.action_label(&"craft_hand"),
+		"hand": GameSettings.action_label(&"craft_hand"), "swap": GameSettings.action_label(&"hotbar_swap"),
 		"pad_pin": Pad.label(Pad.PIN), "pad_mark": Pad.label(Pad.MARK),
 		"skill_1": GameSettings.action_label(&"skill_1"),  # playtest 12-11: the herbalist's throw on the potions' cards
 	}
@@ -468,6 +468,12 @@ const F_VILLAGE: String = "마을의 것입니다 · 나무와 돌은 들에서 
 const F_ASH: String = "{paladin}의 정화나 성수로 씻습니다"
 ## F on a ripe crop (Main.pick_up): the sickle harvests it.
 const F_CROP: String = "낫으로 거두세요"
+## ○ X with the weapon in hand (RightTool): the tool that is for what he aims at is not in the hotbar. And after a line that names one that is (with_swap).
+const NO_TOOL: Dictionary[StringName, String] = {&"axe": "도끼가 없습니다 · 손으로 만듭니다", &"pickaxe": "곡괭이가 없습니다 · 철 곡괭이는 상인이 팝니다",
+	&"sickle": "낫이 없습니다 · 철 낫은 상인이 팝니다"}
+const TOOL_IN_BAG: String = " 가방에 있습니다 · 핫바로 옮기세요"
+const TOOL_BROKEN: String = " 부서졌습니다 · 모루에서 고치세요"
+const SWAP_TAKES: String = "{line} · {swap}: 들기"
 ## The local player lifted the altar (Main.pick_up_altar).
 const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까지 빛이 꺼집니다"
 ## What a click does on the tile looked at (Main._aimed_prompt): a whole boss pillar (a miner with a pickaxe), the dungeon's heretic shrine and
@@ -2100,6 +2106,17 @@ static func class_info(class_id: String) -> PackedStringArray:
 	for text: String in row:
 		out.append(text.format(f))
 	return out
+
+
+## Why X takes no `tool` (RightTool.Lack).
+static func no_tool(tool: StringName, lack: RightTool.Lack) -> String:
+	if lack == RightTool.Lack.NONE:
+		return NO_TOOL.get(tool, "")
+	return josa(item(tool), "이", "가") + (TOOL_IN_BAG if lack == RightTool.Lack.BAG else TOOL_BROKEN)
+
+
+static func with_swap(line: String) -> String:
+	return SWAP_TAKES.format({"line": line, "swap": GameSettings.action_label(&"hotbar_swap")})
 
 
 ## `word` with the particle that follows it: `closed` after a final consonant, else `open` ("검을", "활과", "낫과", "곡괭이를"). A word not
