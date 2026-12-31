@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films the drink key (● R124): the slot right of the skills with what is left, the key taken in the middle of a blow (its gold frame), the drink with the
 ## sword still his, its card, the last one gone, and with a controller the bag's card of the button that puts a stack down.
-## Pictures: OUT/<have | waits | drinks | after | card | none | pad>.png.
+## Pictures: OUT/<have | waits | drinks | after | card | none | dry | dry_off | pad>.png. `dry`: the empty slot as it blinks once the fight is over.
 const HEAL: StringName = &"potion_healing"
 var _main: Main
 var _blind: bool = false
@@ -50,6 +50,13 @@ func _go() -> void:
 	await _key()
 	await _shot("none")
 	await _wait(200)
+	_main.day_clock.set_ticks(Config.DAY_TICKS + 3000)  # by night his empty slot blinks, twice
+	while _main.hud._dry_step() == 0:
+		await physics_frame
+	await _shot("dry")
+	while _main.hud._dry_step() % 2 == 1:
+		await physics_frame
+	await _shot("dry_off")
 	p.inventory.slots[12] = ItemStack.new(HEAL, 3, ItemDB.Grade.COMMON)
 	Pad.on = true
 	_main.hud.toggle_open()

@@ -896,6 +896,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		and AltarMove.altar_in_reach(p.data, p.sim_position) else 0
 	if frame.op == NetProtocol.Op.LEAVE:
 		_leave(m)  # M13 review: before any refusal (down, carrying, praying: leaving is always allowed)
+	elif frame.op == NetProtocol.Op.AIM:
+		pass  # Player.step_frame, below: it turns the arrow on his string, or nothing
 	elif NetProtocol.op_has_map(frame.op) and frame.map != m.map_id:
 		_refuse_early(m, frame, WorldItems.WHY_WRONG_MAP)
 	elif NetProtocol.op_has_map(frame.op) and not p.vitals.alive():

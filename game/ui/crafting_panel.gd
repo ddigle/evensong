@@ -97,6 +97,8 @@ var chests: Array[WorldData.Chest] = []
 var pinned: Crafting.Recipe = null
 ## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
 var hammer: Hammer = null
+## The repairs on top of the list: of what was worth one when it opened (Crafting.due). They keep their places while it is open, mended or not.
+var mends: Array[Crafting.Recipe] = []
 ## Its blows in time one after another since the window opened: they ring up a scale (SfxScene.HAMMER_STEPS). One that misses starts it again.
 var in_time: int = 0
 ## Whether others may fight along (Main.open_crafting: in a session): a vow's card says what it asks then.
@@ -134,6 +136,7 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 	_rests = get_local_mouse_position()
 	visible = true
 	recipes.clear()  # the repair rows kept for the last opening
+	mends = Crafting.due(at.kind, inv)
 	refresh()
 	selected = first_pick()
 	_keep_in_view()
@@ -178,6 +181,7 @@ func refresh() -> void:
 		kept.append_array(now.filter(func(r: Crafting.Recipe) -> bool: return not recipes.has(r)))
 		now = kept
 	recipes = Crafting.under_their_gear(Crafting.own_first(now, class_id), cuts)
+	recipes = Crafting.due_first(recipes, mends)
 	if recipes.has(was):
 		selected = recipes.find(was)
 	selected = clampi(selected, 0, maxi(recipes.size() - 1, 0))
@@ -389,6 +393,16 @@ func in_view(i: int) -> bool:
 	return i >= first and i < first + fit() and i < recipes.size()
 
 
+## The line under the repairs on top (mends), as the one under the heading: what is made begins there. No size: there are none, or the last of them is out of
+## view.
+func rule_rect() -> Rect2i:
+	var last: int = recipes.filter(func(r: Crafting.Recipe) -> bool: return mends.has(r)).size() - 1
+	if last < 0 or not in_view(last) or not in_view(last + 1):
+		return Rect2i()
+	var row: Rect2i = row_rect(last)
+	return Rect2i(row.position.x, row.end.y, row.size.x, 1)
+
+
 ## Row `i`'s rect (its input slot to its mark), where it is drawn (M7a: counted from the first row in view).
 func row_rect(i: int) -> Rect2i:
 	var p: Rect2i = panel_rect()
@@ -522,6 +536,7 @@ func _draw() -> void:
 		var missed: bool = hammer != null and (hammer.blow == Hammer.Blow.EARLY or hammer.blow == Hammer.Blow.LATE)
 		UiText.draw(self, head_word_at(pin), pin, InfoCard.keys() if hammer == null else UiText.DIM if missed else UiText.GOLD)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
+	draw_rect(Rect2(rule_rect()), Hud.SELECT_INNER)
 	for i: int in recipes.size():
 		if not in_view(i):
 			continue

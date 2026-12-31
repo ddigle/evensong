@@ -633,13 +633,13 @@ func _check_skills_message_codec() -> void:
 ## v29: the CHOOSE request (op 23): u8 map, u8 the choice (0 none, 1..3). A packet that is not its size, names no map or a choice past 3 is refused.
 func _check_choose_codec() -> void:
 	var op: int = NetProtocol.Op.CHOOSE
-	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [23, "choose", 2, 30],
-		"CHOOSE is request 23, of 30 (HAND, SWAP, STOW, SUIT, LAMP and FILL came after it): its map and the choice (2 B)")
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [23, "choose", 2, 31],
+		"CHOOSE is request 23, of 31 (HAND, SWAP, STOW, SUIT, LAMP, FILL and AIM came after it): its map and the choice (2 B)")
 	check(NetProtocol.op_has_map(op), "it names its map")
 	# A request is its number on the wire: the names in their order, a new one at the end only.
 	check_eq(NetProtocol.OP_NAMES, PackedStringArray(["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel", "altar_lift",
-		"altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose", "hand", "swap", "stow", "suit", "lamp", "fill"]),
-		"the requests in the order of their numbers: v28's 23 where they were, CHOOSE, HAND, SWAP, STOW, SUIT, LAMP and FILL after them")
+		"altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose", "hand", "swap", "stow", "suit", "lamp", "fill", "aim"]),
+		"the requests in the order of their numbers: v28's 23 where they were, CHOOSE, HAND, SWAP, STOW, SUIT, LAMP, FILL and AIM after them")
 	var keys: PackedStringArray = []
 	for key: String in NetProtocol.Op.keys():
 		keys.append(key.to_lower())
@@ -681,7 +681,7 @@ func _check_choose_codec() -> void:
 ## low byte of the day it was asked on.
 func _check_hand_codec() -> void:
 	var op: int = NetProtocol.Op.HAND
-	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [24, "hand", 3, 30],
+	check_eq([op, NetProtocol.OP_NAMES[op], NetProtocol.OP_SIZES[op], NetProtocol.Op.size()], [24, "hand", 3, 31],
 		"HAND is request 24, before SWAP, STOW, SUIT, LAMP and FILL: its map, the villager and the day's low byte (3 B)")
 	check(NetProtocol.op_has_map(op), "it names its map")
 	var at: int = NetProtocol.INPUT_HEADER + 1 + 1 + 2  # one frame's code, the count of requests, its index and op: then u8 map, u8 villager, u8 day

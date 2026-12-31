@@ -766,6 +766,8 @@ func _physics_process(delta: float) -> void:
 	_update_trick_names()
 	player.third_on = _in_session() or arenas.has(current_map) and arenas[current_map].third.on
 	player.swat_on = _in_session() or arenas.has(current_map) and arenas[current_map].swat.ticks >= 0
+	var here: Arena = arena_here()
+	player.third_due = here != null and here.third.due(player.get_instance_id())
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -956,8 +958,7 @@ func spawn(local_class: String) -> void:
 	player.heal_key_on = true
 	player.farming_on = true  # M5a (M5c: a session's local player too, _on_local_player_ready)
 	player.purify_on = true  # M5b (M5c: likewise)
-	var draw: int = save_flags.test_draw if save_flags != null and save_flags.test_draw >= 0 else CliOptions.current().test_draw
-	player.drawing.follow = (draw if draw >= 0 else DrawAim.ALONE) as DrawAim.Follow
+	player.drawing.follow = _draw_follow()
 	player.gear_on = true  # M7a (M7c: a session's local player too)
 	player.setup(world.data, local_class, world.spawn_point(0), Config.SPAWN_FACING)
 	give_start_weapon(player, true)  # playtest start-1: in hand
@@ -1066,6 +1067,11 @@ func _bind(p: Player) -> void:
 				p.inventory.add(id, count, grade)
 
 
+func _draw_follow() -> DrawAim.Follow:
+	var said: int = save_flags.test_draw if save_flags != null and save_flags.test_draw >= 0 else CliOptions.current().test_draw
+	return (said if said >= 0 else DrawAim.FOLLOWS) as DrawAim.Follow
+
+
 ## The session's local player. Its action / place signals go to the offline handlers, which do nothing
 ## while in the session (the host decides) but make mining and torches work after continue_offline
 ## (M3-fix: before, only spawn() connected them, so a client that lost its host could not mine).
@@ -1075,6 +1081,7 @@ func _on_local_player_ready(p: Player) -> void:
 	p.heal_key_on = true
 	p.farming_on = true  # M5c: farming, purifying and carrying the altar in sessions (the host decides the result)
 	p.purify_on = true
+	p.drawing.follow = _draw_follow()
 	p.gear_on = true  # M7c: the armour click is an ARMOR request (the host puts it on, wears it, sends its durability)
 	for pair: Array in [[p.action_started, _on_action_started], [p.action_impact, _on_action_impact],
 			[p.place_requested, _on_place_requested], [p.potion_refused, _on_potion_refused],
@@ -5504,6 +5511,7 @@ func _guide_tick() -> void:
 		return
 	var arena: Arena = arena_here()
 	hud.calm(arena != null and Breath.in_fight(arena, player))
+	hud.watch_dry(current_map != Config.MAP_SURFACE or day_clock.night())
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	var tomb_was: int = _tomb_was
 	_watch_tomb()
@@ -5639,15 +5647,23 @@ func _update_next_step() -> void:
 var _ash_by: Vector2i = Walls.NO_CELL
 
 
+## What the view shows of that on the ground (Rite3D.show_edge, take_back): the shrine the row speaks of (Walls.NO_CELL: no row), and the one whose last ash
+## just went, till the view has taken it.
+var ash_ring: Vector2i = Walls.NO_CELL
+var ash_back: Vector2i = Walls.NO_CELL
+
+
 ## That row by a broken shrine: how much ash is left close round it ("": none, or foes are about). Once the last is gone, he is told what that brings.
 func _ash_row() -> String:
 	var at: Vector2i = Reclaimed.broken_by(player.data, Aim.feet_cell(player.sim_position))
 	var left: int = Reclaimed.ash_left(player.data, at) if at != Walls.NO_CELL else 0
 	if left == 0 and at != Walls.NO_CELL and at == _ash_by:
 		hud.note(NamesKo.RECLAIMED)
+		ash_back = at
 	_ash_by = at if left > 0 else Walls.NO_CELL
 	var arena: Arena = arena_here()
-	return NamesKo.ASH_LEFT.format({"n": left}) if left > 0 and arena != null and not Breath.in_fight(arena, player) else ""
+	ash_ring = at if left > 0 and arena != null and not Breath.in_fight(arena, player) else Walls.NO_CELL
+	return NamesKo.ASH_LEFT.format({"n": left}) if ash_ring != Walls.NO_CELL else ""
 
 
 ## What the village has for him today (VillagerTalk.Visit.calls; looked for with the feast): from a new world's second day on, the first has enough to say.

@@ -250,6 +250,10 @@ var swing_arc: SwingArc
 var skills_on: bool = false
 ## ThirdHit works where he is (Main), so his weapon's card tells of it.
 var third_on: bool = false
+## ThirdHit.due, for the one who plays at this machine (Main; a session's guest is not told of his run): the string of his bow is heard to be heavier as soon as
+## that is sure, for the arrow still goes with his mouse then (DrawAim). A blade goes where it was begun: to hear of it then would be too late.
+var third_due: bool = false
+var _third_heard: bool = false
 ## So does a swing that knocks a bolt away (Swat).
 var swat_on: bool = false
 ## On a session's host, a guest: the foes are behind on the screen he swings at (FoeTrail).
@@ -1015,6 +1019,17 @@ func _draw_on(frame: NetProtocol.InputFrame, begun: bool) -> void:
 	facing = Aim.facing(Combat.aim_vector(action_aim), facing)
 
 
+## A session's guest, with the frame of the tick to come made: it tells the host where the arrow on his string goes, if it has nothing else to say (DrawAim).
+func tell_draw(frame: NetProtocol.InputFrame) -> void:
+	if drawing.follow == DrawAim.Follow.OFF or frame.op != NetProtocol.Op.NONE or frame.aim < 0 or frame.aim == action_aim or ui_locked \
+			or not DrawAim.turns(action_item, action_anim, action_tick + 1) or Pad.on and not Pad.aiming():
+		return
+	var to: Vector2 = Combat.aim_vector(frame.aim)
+	if _lands_at(action_item) - action_tick - 1 < DrawAim.HELD_TICKS + DrawAim.LAST_WORD or Aim.facing(to, facing) != facing or shown.turned_by(to):
+		frame.op = NetProtocol.Op.AIM
+		frame.item = action_item
+
+
 ## After a tick of `frame`: his blow's way, his dash's, the mouse's while he aims (on his own machine: a host hears of it with a blow), else the way he
 ## walks.
 func look_on(frame: NetProtocol.InputFrame) -> void:
@@ -1075,6 +1090,8 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 			else frame.look
 		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash and not Thief.bound(self), frame.interact, frame.aim,
 			frame.channel, dash_cost())
+	if frame.op == NetProtocol.Op.AIM and events & PlayerSim.STARTED == 0:
+		st.turn_arrow(action_item, frame.aim)
 	load_sim(st)
 	if events & PlayerSim.STARTED:
 		action_item = frame.item
@@ -1097,7 +1114,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_target = 0
 		action_capture = 0
 		skills.end_hold(false)
-	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item, action_skill):
+	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item):
 		_draw_on(frame, events & PlayerSim.STARTED != 0)
 	Thief.step(self)
 	if events & PlayerSim.DASHED:
@@ -1814,7 +1831,11 @@ func _sounds() -> void:
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if held_from_state and (from < 0 or action_tick <= SHOWN_LATE_TICKS):
 				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
-			if from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
+			_third_heard = _third_heard and from >= 0
+			if third_due and not _third_heard and ThirdHit.num(action_item, "through") > 0.0 and _landing_tick() - action_tick >= DrawAim.HELD_TICKS:
+				_third_heard = true
+				Sfx.play(&"bow_draw_third", sim_position)
+			elif from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
 				Sfx.play(&"bow_draw", sim_position)
 			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites()) if not shown_casts else &""
 			var land: int = _landing_tick()
