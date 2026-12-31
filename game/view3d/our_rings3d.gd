@@ -1,0 +1,93 @@
+class_name OurRings3D
+extends Node3D
+## View only, through a camera whose picture is of whole dots (MapCam.dotted): the rings our own side has on the ground for longer than a blow, the blessing's
+## and the healing mist's as long as they heal, the arrow rain's and the rockfall's till they land. The flat game's pictures of them were four to six dots thick
+## there and brighter than a foe's warning, which has three. Each is a line of a dot or two as far out as it reaches (Arena.Zone.radius, Strike.radius), with what
+## tells it from the others on it, and nothing inside. It follows the ground; what stands before it hides it; a warning is over it.
+
+enum Kind {BLESSING, MIST, RAIN, ROCKS}
+
+const UP: float = 0.035  ## over the ground (units)
+## How far in and out of the rules' circle there is anything of it, in three rows, and how long a piece of it is (px): so finely it follows the ground.
+const ROWS: Array[float] = [-10.0, -3.5, 3.0]
+const PIECE_PX: float = 6.0
+const FIRST: float = -100.0  ## drawn before all else that is laid on the ground (units farther than it is): what burns is over it (BurningGround3D)
+const COMES: float = 8.0  ## ticks till it is all there
+const GOES: float = 20.0  ## and from so many before its end it fades: what heals no longer is no promise
+
+var _ground: Ground3D
+var _look: ShaderMaterial
+var _rings: Dictionary[int, MeshInstance3D] = {}  # by what it belongs to (key)
+var _at: Dictionary[int, Vector3] = {}  # where each was laid (world px) and how wide: the blessing goes with whom it is on
+
+
+func setup(data: WorldData, ground: Ground3D) -> void:
+	_ground = ground
+	_look = ShaderMaterial.new()
+	_look.shader = View3D.shader("res://view3d/our_ring.gdshader")
+	_look.set_shader_parameter(&"open_air", data.map_id == Config.MAP_SURFACE)
+
+
+## `a`: the fight on the map shown (null: none).
+func follow(a: Arena, flat: Flat3D) -> void:
+	var seen: Dictionary[int, bool] = {}
+	if a != null and MapCam.now.dotted:
+		for z: Arena.Zone in a.zones:
+			var fades: float = clampf((z.duration - z.age) / GOES, 0.0, 1.0)
+			_show(z.id * 2, Kind.BLESSING if z.kind == Arena.ZoneKind.BLESSING else Kind.MIST, z.pos, z.radius, 0.0, minf((z.age + 1.0) / COMES, fades), seen)
+		for s: Arena.Strike in a.strikes:
+			var soon: float = clampf((s.age + 1.0) / maxi(s.delay, 1), 0.0, 1.0)
+			_show(s.id * 2 + 1, Kind.RAIN if s.kind == Arena.StrikeKind.ARROWS else Kind.ROCKS, s.pos, s.radius, soon, minf((s.age + 1.0) / COMES, 1.0), seen)
+	for k: int in _rings.keys():
+		if not seen.has(k):
+			_rings[k].queue_free()
+			_rings.erase(k)
+			_at.erase(k)
+	if not seen.is_empty():
+		flat.tell_signs([_look] as Array[ShaderMaterial])
+
+
+func _show(key: int, kind: Kind, pos: Vector2, radius: float, soon: float, there: float, seen: Dictionary[int, bool]) -> void:
+	seen[key] = true
+	var where: Vector3 = Vector3(pos.x, pos.y, radius)
+	if not _rings.has(key):
+		var m: MeshInstance3D = MeshInstance3D.new()
+		m.mesh = ArrayMesh.new()
+		m.material_override = _look
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.sorting_offset = FIRST
+		m.set_instance_shader_parameter(&"kind", int(kind))
+		add_child(m)
+		_rings[key] = m
+	var ring: MeshInstance3D = _rings[key]
+	if _at.get(key, Vector3.INF) != where:
+		_at[key] = where
+		_lay(ring, pos, radius)
+	ring.set_instance_shader_parameter(&"own", Vector4(BurningGround3D.phase(key), radius, soon, there))
+
+
+## The band of the ground the ring is on; UV: how far (px) from the middle.
+func _lay(m: MeshInstance3D, pos: Vector2, radius: float) -> void:
+	var n: int = ceili(TAU * radius / PIECE_PX)
+	var middle: Vector3 = _ground.at(pos)
+	var at: PackedVector3Array = []
+	var uv: PackedVector2Array = []
+	var index: PackedInt32Array = []
+	for i: int in n + 1:
+		var way: Vector2 = Vector2.from_angle(TAU * i / n)
+		for k: int in ROWS.size():
+			var off: Vector2 = way * (radius + ROWS[k])
+			at.append(_ground.at(pos + off) - middle)
+			uv.append(off)
+			if i < n and k < ROWS.size() - 1:
+				var o: int = i * ROWS.size() + k
+				index.append_array([o, o + 1, o + ROWS.size(), o + 1, o + ROWS.size() + 1, o + ROWS.size()])
+	var parts: Array = []
+	parts.resize(Mesh.ARRAY_MAX)
+	parts[Mesh.ARRAY_VERTEX] = at
+	parts[Mesh.ARRAY_TEX_UV] = uv
+	parts[Mesh.ARRAY_INDEX] = index
+	var mesh: ArrayMesh = m.mesh
+	mesh.clear_surfaces()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
+	m.position = middle + Vector3(0.0, UP, 0.0)
