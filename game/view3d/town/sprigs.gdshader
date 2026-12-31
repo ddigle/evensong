@@ -27,9 +27,6 @@ void vertex() {
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 void fragment() {
-	if (!IN_SHADOW_PASS && before_warning((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD)) {
-		discard;
-	}
 	vec3 SHADE = mix(vec3(1.0), HIGH, smoothstep(0.45, 0.8, town_sun.y));
 	vec2 p = vec2(own.z < 0.0 ? 1.0 - UV.x : UV.x, UV.y);
 	vec4 c = texelFetch(atlas, ivec2((own.xy + clamp(p, 0.0, 0.999)) * vec2(16.0, 12.0)), 0);
@@ -37,6 +34,9 @@ void fragment() {
 	tip = (at_.y % 12 == 0 ? 1.0 : 1.0 - step(0.5, texelFetch(atlas, at_ - ivec2(0, 1), 0).a)) * step(own.y, 10.5) * smoothstep(0.02, 0.10, c.g);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	if (!IN_SHADOW_PASS && c.a >= 0.5 && before_warning((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD)) {
+		discard;
+	}
 	ALBEDO = c.rgb * tint * SHADE;
 	EMISSION = sky_fill(c.rgb * tint) * 0.55;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

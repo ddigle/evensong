@@ -7,7 +7,6 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
-global uniform vec3 hero;    // the middle of the player's body (View3D): .625 over the feet
 #include "by_look.gdshaderinc"
 global uniform float gale;    // the wind over the ordinary (Weather)
 global uniform float folk_lift;    // more of the light for who and what stands there, not for what grows (Town3D.lift)
@@ -32,6 +31,8 @@ uniform int feet_n = 0;
 const float CLEAR = 0.15;    // PROVISIONAL (by eye): so far (units) before his own shadow he is lit
 varying flat vec4 box;
 varying float beside;    // how far from the middle of his feet (units, in the world)
+varying vec3 spot;    // where in the world this dot of a MultiMesh's card is: VERTEX is where it would be before the card is turned
+varying flat float root;    // how high its foot is
 varying flat vec2 stands;    // the px its foot is on (of a MultiMesh too, whose NODE_POSITION_WORLD is the whole's)
 
 void vertex() {
@@ -39,6 +40,7 @@ void vertex() {
 	float down = foot_row(VERTEX, UV, length(MODEL_MATRIX[1].xyz));
 	vec3 at = MODEL_MATRIX[3].xyz;
 	stands = flat_px(at);
+	root = at.y;
 	box = many ? INSTANCE_CUSTOM : cell;
 	VERTEX.x += sway * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9)));
 	if (many) {
@@ -84,6 +86,7 @@ void vertex() {
 	}
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0) + VIEW_MATRIX * vec4(turned.x, 0.0, turned.y, 0.0);
+	spot = (INV_VIEW_MATRIX * v).xyz;
 	if (IN_SHADOW_PASS && !many) {    // off its own plane and not along the light, which by day runs along it: a dot of the map's breadth is enough then
 		vec3 face = normalize(MODEL_MATRIX[2].xyz);
 		vec3 lit = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : INV_VIEW_MATRIX[3].xyz - at;
@@ -97,9 +100,6 @@ void vertex() {
 
 
 void fragment() {
-	if (many && !IN_SHADOW_PASS && warned(ground_behind((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD, hero.y - 0.625, flat_origin, ground_depth)) > 0.4) {
-		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)
-	}
 	ivec2 b = ivec2(FRAGCOORD.xy / 2.0) % 4;
 	if (!IN_SHADOW_PASS && (bayer[b.y * 4 + b.x] + 0.5) / 16.0 > there) {
 		discard;
@@ -110,6 +110,9 @@ void fragment() {
 	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
 	px = clamp(px, box.xy + 0.5, box.xy + box.zw - 0.5);
 	vec4 c = textureLod(sheet, px / size, 0.0);
+	if (many && !IN_SHADOW_PASS && c.a >= 0.5 && warned(ground_behind(spot, CAMERA_POSITION_WORLD, root, flat_origin, ground_depth)) > 0.4) {
+		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)
+	}
 	if (gone > 0.0) {    // px by px, the upper ones first
 		vec2 bit = floor(px) - box.xy;
 		float last = 0.75 * fract(sin(dot(bit, vec2(12.99, 78.23))) * 43758.5) + 0.25 * bit.y / box.w;

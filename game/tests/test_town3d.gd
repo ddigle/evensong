@@ -188,6 +188,8 @@ func _check_told() -> void:
 	for file: String in Town3D.TOLD:
 		var code: String = FileAccess.get_file_as_string(SHADERS + file)
 		check("told.gdshaderinc" in code and ("before_warning(" in code or "warning_at(" in code), "%s asks for the warnings" % file)
+	var field: String = FileAccess.get_file_as_string("res://view3d/card.gdshader")
+	check("warned.gdshaderinc" in field and "warned(ground_behind(spot, " in field, "and the field's grass, where it is after it is turned")
 
 
 func _check_only_here() -> void:
@@ -210,7 +212,9 @@ func _check_shown() -> void:
 	var here: Vector2 = main.player.position
 	check(view.ground_under(view.on_screen(here)).distance_to(here) < 2.0 * Config.TILE, "the mouse finds the ground for all that")
 	check(town.altar_here, "the altar in its place is the scene's")
-	check(town.told.size() >= Town3D.TOLD.size(), "it has something of each that gives way to a warning (%d)" % town.told.size())
+	for file: String in Town3D.TOLD:
+		var some: Array[ShaderMaterial] = town.told.filter(func(m: ShaderMaterial) -> bool: return m.shader.resource_path.get_file() == file)
+		check(not some.is_empty() and some.all(func(m: ShaderMaterial) -> bool: return m.get_shader_parameter(&"told_land") is Texture2D and m.get_shader_parameter(&"told_box") is Vector4), "%s gives way to a warning, however high the land" % file)
 	for m: ShaderMaterial in town.told + view.decor.told():
 		var signs: Texture2D = m.get_shader_parameter(&"signs")
 		var at: Vector2 = m.get_shader_parameter(&"flat_at")

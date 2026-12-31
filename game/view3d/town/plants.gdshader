@@ -88,13 +88,13 @@ void vertex() {
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 void fragment() {
-	if (!IN_SHADOW_PASS && before_warning((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD)) {
-		discard;
-	}
 	vec2 p = floor(UV * rect.zw);
 	vec4 c = texelFetch(atlas, ivec2(rect.xy + clamp(p, vec2(0.0), rect.zw - 1.0)), 0);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	if (!IN_SHADOW_PASS && c.a >= 0.5 && before_warning((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD)) {
+		discard;
+	}
 	vec2 uv = (p + 0.5) / rect.zw;    // light by the dot, not by the pixel
 	vec2 q = uv * 2.0 - 1.0;
 	if (abs(own.y - 0.437) < 0.002) { q.x = 0.0; }

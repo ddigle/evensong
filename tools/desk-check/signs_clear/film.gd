@@ -1,8 +1,9 @@
 extends SceneTree
 ## Warnings on the ground where something would cover them: a crossbow's line and a firebomb's ring behind the bushes south of the river village, and under the
-## village's trees. Each twice, a frame apart: as it is, and as it was before the plants and the shade left them out.
-## OUT/<ma | was>_<field | shade>_<line | ring>_<now | before>.png
+## village's trees, and across the rise in the village. Each twice, a frame apart: as it is, and as it was before the plants and the shade left them out.
+## OUT/<ma | was>_<field | shade | rise>_<line | ring>_<now | before>.png
 const FIELD: Vector2i = Vector2i(60, 74)
+const RISE: Vector2i = Vector2i(70, 36)  # the way up
 const FAR: float = 72.0
 const EVEN: Vector2i = Vector2i(29, 21)  # the village's own tile that lies in the middle of its scene
 var _main: Main
@@ -41,6 +42,7 @@ func _go() -> void:
 	var under: Vector3i = _shaded()
 	print("EVENSONG_FILM shade at %s, told %d" % [under, View3D.live.town.told.size() if View3D.live.town != null else -1])
 	await _at("%s_shade" % look, Vector2i(under.x, under.y), Vector2(-1, 0) if under.z == 0 else Vector2(0, -1))
+	await _at("%s_rise" % look, RISE, Vector2(0, -1))
 	print("EVENSONG_FILM done")
 	quit()
 
