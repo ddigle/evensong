@@ -310,9 +310,20 @@ func _check_settings() -> void:
 	(panel.find_child("Low", true, false) as Button).pressed.emit()
 	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path).low, "again: the full one")
 	_check_low_flag(path)
-	for on_row: Button in [panel._low, panel._screen] as Array[Button]:
-		check_eq(on_row.find_valid_focus_neighbor(SIDE_BOTTOM), panel._shake, "down from %s: the row under it" % on_row.name)
-	check(panel._shake.find_valid_focus_neighbor(SIDE_BOTTOM) == panel._aim and panel._aim.find_valid_focus_neighbor(SIDE_TOP) == panel._shake, "and on, and back")
+	for row: Array in [[panel._low, panel._shake], [panel._screen, panel._rumble], [panel._shake, panel._aim], [panel._rumble, panel._aim]] as Array[Array]:
+		var over: Button = row[0]
+		check_eq(over.find_valid_focus_neighbor(SIDE_BOTTOM), row[1], "down from %s: the row under it" % over.name)
+	check_eq(panel._aim.find_valid_focus_neighbor(SIDE_TOP), panel._rumble, "and back up")
+	for row: Array in [[panel._low, panel._screen], [panel._shake, panel._rumble]] as Array[Array]:
+		var by: Array[Button] = []
+		by.assign(row)
+		check(by[0].find_valid_focus_neighbor(SIDE_RIGHT) == by[1] and by[1].find_valid_focus_neighbor(SIDE_LEFT) == by[0], "across from %s, and back" % by[0].name)
+	# The controller's own shake, another switch than the camera's: on till the player turns it off.
+	check(panel._rumble.text == "켬" and Rumble.on and not GameSettings.load_from(path)._file().has_section_key("play", "rumble"), "no pick: it shakes in the hand")
+	for on: bool in [false, true]:
+		(panel.find_child("Rumble", true, false) as Button).pressed.emit()
+		check(panel._rumble.text == ("켬" if on else "끔") and Rumble.on == on and GameSettings.load_from(path).rumble == on and PlayerCamera.shake_share == 1.0,
+			"a press: %s, at once and written, the camera's as it was" % on)
 	# The camera's shake: as it is, half, none.
 	for want: Array in [["절반", 50], ["끔", 0], ["그대로", 100]]:
 		var word: String = want[0]

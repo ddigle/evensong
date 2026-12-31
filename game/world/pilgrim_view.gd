@@ -32,10 +32,15 @@ func _init() -> void:
 	add_child(lamp)
 
 
-## A figure of his own has a lamp of its own.
 func be_tall(on: bool) -> void:
 	super(on)
-	lamp.visible = tall == null
+	lamp.visible = tall == null or not tall.glows()
+
+
+## A figure of his own may have a lamp of its own.
+func _show_tall(sec: float) -> void:
+	super(sec)
+	lamp.visible = tall == null or not tall.glows()
 
 
 func show_name(on: bool, player_feet: Vector2 = Vector2.INF) -> void:

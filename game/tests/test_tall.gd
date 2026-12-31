@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_falls()
 	_check_acts()
 	_check_held()
+	_check_weapon()
 	_check_bodies()
 	_check_down()
 	_check_flare()
@@ -74,6 +75,75 @@ static func picture(of: Dictionary) -> ImageTexture:
 static func sheet(anims: Dictionary[String, Array], rows: int = 5) -> TallSheet:
 	var of: Dictionary = said(anims, rows)
 	return TallSheet.made(picture(of), of, "test")
+
+
+## One with a silver blade that ends at BLADE_END in the cell, and a shield of the same silver whose rim is farther from its chest than that end is, but nearer to its
+## hips. Of its four frames as it stands the second shows neither, the third next to nothing, and in the fourth they are 8 dots farther on.
+const BLADE_END: Vector2 = Vector2(92.0, 41.0)
+
+
+static func bladed() -> TallSheet:
+	var of: Dictionary = said({"idle": [4, 24.0, 0.0]})
+	of["layers"] = ["body", "front:silver"]
+	var img: Image = picture(of).get_image()
+	var x: int = img.get_width()
+	img.crop(x + 60, img.get_height())
+	for i: int in 21:
+		img.fill_rect(Rect2i(x + 10 + i, 30 - i, 3, 3), Color.WHITE)
+	img.fill_rect(Rect2i(x + 4, 40, 20, 20), Color.WHITE)
+	img.fill_rect(Rect2i(x + 30, 100, 5, 5), Color.WHITE)
+	var cells: Array = []
+	for row: int in 5:
+		cells.append_array([[float(x), 0.0, 60.0, 60.0, 60.0, 30.0], [], [float(x), 80.0, 60.0, 60.0, 60.0, 30.0], [float(x), 0.0, 60.0, 60.0, 68.0, 30.0]])
+	of["anims"]["idle"]["cells"]["front:silver"] = cells
+	return TallSheet.made(ImageTexture.create_from_image(img), of, "test")
+
+
+## Where the weapon in its hand is (TallFigure.weapon), which the light of his talents is on.
+func _check_weapon() -> void:
+	TallSheet._known[OTHER] = bladed()
+	if not check(TallSheet._known[OTHER] != null, "one with a silver blade is taken"):
+		return
+	var c: Character = add_node(Character.new()) as Character
+	c.class_id = OTHER
+	c.animate = false
+	c.wields = &"silver"
+	c.side = Aim.Sector.EAST
+	c.be_tall(true)
+	c.tall.set_process(false)
+	c.tall.show_now()
+	var end: Vector2 = (BLADE_END - FOOT) * TallSheet.DOT
+	var on: Vector2 = c.tall.weapon(true)
+	check(on.distance_to(end) < 0.5, "the blade's end, and not the shield's rim (%s, %s)" % [on, end])
+	var middle: Vector2 = c.tall.weapon(false)
+	check(middle.distance_to(end) > 3.0 and middle.y > on.y, "or the middle of all of it (%s)" % middle)
+	c.side = Aim.Sector.WEST
+	c.tall.show_now()
+	check(c.tall.weapon(true).distance_to(end * Vector2(-1.0, 1.0)) < 0.5, "mirrored as he looks the other way (%s)" % c.tall.weapon(true))
+	c.side = Aim.Sector.EAST
+	for clock: float in [72.0, 24.0, 48.0] as Array[float]:
+		c.tall._clock = clock
+		c.tall.show_now()
+		on = c.tall.weapon(true)
+		check(on.distance_to(end + Vector2(8.0, 0.0) * TallSheet.DOT) < 0.5, "tick %d: it goes with the picture, and with none or next to nothing of it seen it is where the next has it (%s)" % [clock, on])
+	c.show_action(RigData.Anim.SWORD, 0, null, 10, 10)
+	c.tall.show_now()
+	check(c.tall._off != Vector2.ZERO and c.tall.weapon(true).distance_to(end + (c.tall._off + Vector2(8.0, 0.0)) * TallSheet.DOT) < 0.5, "and with him as he leans into a blow (%s)" % c.tall._off)
+	c.end_action()
+	c.wields = &"none"
+	c.tall.show_now()
+	check_eq(c.tall.weapon(true), Vector2.INF, "with an empty hand nowhere")
+	_end(c)
+	TallSheet._known[WHO] = armed()
+	c = add_node(Character.new()) as Character
+	c.class_id = WHO
+	c.wields = &"silver"
+	c.be_tall(true)
+	c.tall.set_process(false)
+	check(c.tall.lantern() != Vector2.INF and c.tall.weapon(true) == c.tall.lantern(), "a guide's is his lantern (%s)" % c.tall.weapon(true))
+	_end(c)
+	TallSheet._known[OTHER] = null
+	TallSheet._known[WHO] = null
 
 
 static func whole() -> TallSheet:

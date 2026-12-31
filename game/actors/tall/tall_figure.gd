@@ -26,6 +26,8 @@ var _up: float = LONG_AGO  # for how long it has been getting up from its knee (
 var _leaps: float = -1.0  # for how long it has been in a dash (ticks); less than 0: it is in none
 var _was: Vector2 = Vector2.INF
 var _kneels: float = 0.0  # how far down on its knee (0 .. 1)
+var _shows: TallSheet.Move = null  # the movement it was last drawn in, and which of its frames
+var _shown: int = 0
 
 
 func _init(p_who: Character) -> void:
@@ -124,7 +126,9 @@ func show_now() -> void:
 		to = thrown(side, float(who.tick) / Config.HURT_TICKS)
 	elif who.action >= 0 and stands and who.land > 0 and who.tick >= who.land and who.tick * 2 < who.land + _lasts():
 		to = leaning(side)
-	put(m, _frame(m), side, who.wields, to, falls, -who.rig.position.y / DOT)
+	_shows = m
+	_shown = _frame(m)
+	put(m, _shown, side, who.wields, to, falls, -who.rig.position.y / DOT)
 
 
 ## Where the middle of what shines in its hand is (px from its feet, in the picture); INF: nothing does.
@@ -132,6 +136,24 @@ func lantern() -> Vector2:
 	for l: StringName in parts:
 		if TallSheet.shines(l) and parts[l].visible:
 			return transform.basis_xform(parts[l].position + parts[l].region_rect.size / 2.0)
+	return Vector2.INF
+
+
+## Where the weapon of its class in its hand is (px from its feet, in the picture): the end of it if `by_end`, else the middle of what the smith gave it
+## (TallSheet.spot), and of what shines that (lantern). In a step that hides it (a herbalist's sickle) it is where the next one that does not has it. INF: none of
+## them shows any of it.
+func weapon(by_end: bool) -> Vector2:
+	if lantern() != Vector2.INF:
+		return lantern()
+	var kind: StringName = _shows.shows(who.wields)
+	for n: int in _shows.frames:
+		var i: int = _row * _shows.frames + (_shown + n) % _shows.frames
+		for l: StringName in [StringName("front:%s" % kind), StringName("back:%s" % kind)] as Array[StringName]:
+			if _shows.src.has(l) and _shows.src[l][i] != Rect2():
+				var src: Rect2 = _shows.src[l][i]
+				var to: Vector2 = sheet.spot(src, _shows.at[l][i], by_end)
+				if to != Vector2.INF:
+					return transform.basis_xform(_shows.at[l][i] - sheet.foot.floor() + _off + to)
 	return Vector2.INF
 
 

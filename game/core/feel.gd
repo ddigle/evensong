@@ -205,11 +205,15 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	var far: float = me.sim_position.distance_to(feet)
 	if boss and killed and far <= Config.SHAKE_NEAR_PX:
 		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)
+		if mine and not poison:
+			Rumble.feel(Rumble.Motor.MINE, Config.SHAKE_BOSS_DEATH)
 	elif mine:
 		var weighs: Array = Config.BLOW_WEIGHTS[own]
 		var kills: float = weighs[1]
 		var shakes: float = kills if killed else weighs[0]
 		var holds: int = weighs[3]
+		if not poison:
+			Rumble.feel(Rumble.Motor.MINE, shakes)
 		if holds > 0:
 			_live._count(&"own_hit")
 			_hold(me, holds)
@@ -329,8 +333,10 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 			_live._mail(p, side_of(from, p.sim_position))
 	if me and downed:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED)
+		Rumble.feel(Rumble.Motor.TAKEN, Config.SHAKE_DOWNED)
 	elif me:
 		PlayerCamera.add_trauma(hurt_shake(before - hp), HURT_SHAKES.y)
+		Rumble.feel(Rumble.Motor.TAKEN, hurt_shake(before - hp))
 
 
 static func hurt_shake(lost: int) -> float:
@@ -365,6 +371,7 @@ static func swatted(p: Player, at: Vector2) -> void:
 		var holds: int = weighs[3]
 		p.hold_pose(holds)
 		PlayerCamera.raise_trauma(shakes)
+		Rumble.feel(Rumble.Motor.MINE, shakes)
 
 
 ## The hat of `p` kept on what he was at when a blow landed (Player._show_held): said over the number of what it took, for himself only.
@@ -418,6 +425,7 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 			and me.sim_position.distance_to(at) <= Config.OWN_HIT_REACH_PX + Config.TILE:
 		_live._count(&"own_chip")
 		PlayerCamera.add_trauma(Config.SHAKE_CHIP)
+		Rumble.feel(Rumble.Motor.MINE, Config.SHAKE_CHIP)
 
 
 ## A loss of `amount` HP on a foe poisoned now or at the last look is taken for its poison tick (PROVISIONAL: no client sees

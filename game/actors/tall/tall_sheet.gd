@@ -53,6 +53,12 @@ const BASIC: StringName = &"basic"
 const KINDS: Array[StringName] = [BASIC, &"iron", &"silver"]
 ## What goes on and on.
 const LOOPS: Array[StringName] = [IDLE, WALK, RUN, &"charge", &"stun", &"talk", &"work", &"pray"]  # TallFoe.CHARGE, STUN, TallFolk.TALK, WORK, PRAY
+## PROVISIONAL (by eye): how high over its feet, of its whole height, the place is that a weapon's end is farthest from (spot): the hips. From the chest a shield's
+## rim, of the same silver, was as far as the blade's end in some steps of a paladin's walk.
+const HIPS: float = 0.35
+## PROVISIONAL (dots): what lies so near the end is the end, and of fewer than FEW nothing is seen.
+const END: float = 4.0
+const FEW: int = 30
 ## What is shown for a movement it has not: the first of these it has.
 const INSTEAD: Dictionary[StringName, Array] = {WALK: [RUN, IDLE], RUN: [WALK, IDLE]}
 ## By the way it looks in the picture (Aim.Sector): its row.
@@ -98,6 +104,9 @@ var _reaches: Dictionary[StringName, float] = {}  # reach(), and always(), once 
 var _always: Dictionary[StringName, bool] = {}
 ## By row, where its feet are as it stands (FootShade3D.feet_in, but from the foot); empty: its picture is still looked at.
 var feet: Array[Vector3] = []
+var _read_out: Image = null  # its picture, once spot() was asked for; and what that found: [where in the picture, where in the cell, by_end] -> dots
+var _asked: bool = false
+var _spots: Dictionary[Array, Vector2] = {}
 
 
 ## What in its hand layer `l` belongs to; &"": it is always there, or a body.
@@ -250,6 +259,41 @@ func _find_feet(img: Image) -> void:
 		var to: Vector2 = m.at[BODY][row * m.frames] - foot
 		var f: Vector3 = FootShade3D.feet_in(img, Rect2i(cell), MapCam.DOTS_PX)
 		feet.append(Vector3(f.x + to.x, f.y, -f.z - to.y))
+
+
+## Where in `src` of its picture, whose corner is at `at` in a cell, the thing is that is there (dots from that corner): the end of it that is farthest from the
+## hips if `by_end`, else its middle. INF: there is next to nothing, or the picture is not read out yet (FootShade3D.look).
+func spot(src: Rect2, at: Vector2, by_end: bool) -> Vector2:
+	if not _asked:
+		_asked = true
+		FootShade3D.look(texture, func(img: Image) -> void: _read_out = img)
+	if _read_out == null:
+		return Vector2.INF
+	var key: Array = [src.position, at, by_end]
+	if not _spots.has(key):
+		_spots[key] = _find_spot(src, foot - Vector2(0.0, top * HIPS) - at, by_end)
+	return _spots[key]
+
+
+func _find_spot(src: Rect2, hips: Vector2, by_end: bool) -> Vector2:
+	var bytes: PackedByteArray = _read_out.get_region(Rect2i(src)).get_data()
+	var wide: int = int(src.size.x)
+	var seen: PackedVector2Array = []
+	var end: Vector2 = hips
+	for i: int in bytes.size() / 4:
+		if bytes[4 * i + 3] > 127:
+			seen.append(Vector2(i % wide + 0.5, i / wide + 0.5))
+			if seen[-1].distance_squared_to(hips) > end.distance_squared_to(hips):
+				end = seen[-1]
+	if seen.size() < FEW:
+		return Vector2.INF
+	var sum: Vector2 = Vector2.ZERO
+	var n: int = 0
+	for dot: Vector2 in seen:
+		if not by_end or dot.distance_to(end) <= END:
+			sum += dot
+			n += 1
+	return sum / n
 
 
 ## The row of `m` in which it looks to `side` (Aim.Sector).

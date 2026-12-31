@@ -21,6 +21,7 @@ var _mirrored: bool = false
 var _side: int = Aim.Sector.SOUTH
 var _lies: float = 0.0
 var _high: float = 0.0
+var _off: Vector2 = Vector2.ZERO  # how far his pictures are from where they are in the cell, its foot on his own place (dots)
 ## Nothing of him shines: his coal is out.
 var _dark: bool = false
 var _body: Sprite2D  # body()
@@ -110,14 +111,14 @@ func put(m: TallSheet.Move, frame: int, side: int, holds: StringName, to: Vector
 		var turn: float = falls * (-1.0 if TallSheet.looks_left(side) else 1.0)
 		rotation = -turn
 		to += Vector2(sin(turn) * sheet.top * 0.4, -_lies * LIES)
-	to = (transform.affine_inverse().basis_xform(to) * DOT).round() - sheet.foot.floor()
+	_off = (transform.affine_inverse().basis_xform(to) * DOT).round()
 	for l: StringName in _on:
 		var s: Sprite2D = parts[l]
 		var src: Rect2 = m.src[l][i]
 		s.visible = src.has_area()
 		if s.visible:
 			s.region_rect = src
-			s.position = m.at[l][i] + to
+			s.position = m.at[l][i] - sheet.foot.floor() + _off
 
 
 ## Of what there is to draw of him, that which is seen in `m` with `holds` in his hand; the rest is hidden.
@@ -149,6 +150,11 @@ static func leaning(side: int) -> Vector2:
 ## Whether he looks to the picture's left.
 func left() -> bool:
 	return TallSheet.looks_left(_side)
+
+
+## Whether anything of him shines in what he does now.
+func glows() -> bool:
+	return _on.any(TallSheet.shines)
 
 
 ## The picture of his body, the one that is seen.

@@ -360,13 +360,25 @@ func _check_folk() -> void:
 	v.be_tall(false)
 	check(v.rig.visible, "and the small one again")
 	v.queue_free()
-	TallSheet._known["pilgrim"] = _made(said({"idle": [1, 24.0, 0.0]}))
-	var w: PilgrimView = add_node(PilgrimView.new()) as PilgrimView
-	w.be_tall(true)
-	check(w.tall != null and not w.lamp.visible, "the pilgrim's own figure has its own lamp")
-	w.be_tall(false)
-	check(w.lamp.visible, "and the small one his")
-	w.queue_free()
+	var lit: Dictionary = _with(said({"idle": [1, 24.0, 0.0], "pray": [1, 24.0, 0.0]}), "glow")
+	var prays: Dictionary = lit["anims"]["pray"]["cells"]
+	prays.erase("glow")
+	for its: bool in [true, false] as Array[bool]:
+		TallSheet._known["pilgrim"] = _made(lit if its else said({"idle": [1, 24.0, 0.0]}))
+		var w: PilgrimView = add_node(PilgrimView.new()) as PilgrimView
+		w.be_tall(true)
+		check(w.tall != null and w.lamp.visible != its, "the pilgrim's own figure with a lamp of its own: %s, or he keeps the small one" % its)
+		if its:
+			w.visible = true
+			w.does = TallFolk.PRAY
+			w._process(1.0 / 60.0)
+			check(w.lamp.visible, "and has it where it has no lamp")
+			w.does = &""
+			w._process(1.0 / 60.0)
+			check(not w.lamp.visible, "and not where it has")
+		w.be_tall(false)
+		check(w.lamp.visible, "and the small body its own")
+		w.queue_free()
 	TallSheet._known["pilgrim"] = null
 	TallSheet._known["merchant"] = _made(said({"idle": [1, 24.0, 0.0]}))
 	var m: MerchantView = add_node(MerchantView.new()) as MerchantView
