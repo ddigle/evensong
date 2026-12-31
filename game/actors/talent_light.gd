@@ -1,8 +1,8 @@
 class_name TalentLight
 extends Node2D
 ## docs/design/gear-late.md "가" (● R124): the light before the local player's hand while his next blow bites (Talents.FANGS), on the side he aims at: the shorter its
-## rays the less time is left. It flies off with that blow and only goes out when the time is up. Main._watch_talents steps it, where this machine runs the
-## fight. The other talents tell of themselves in the same `light`: a foe that cowers (Heretic.stun_stars), the rim of a pool that dries (HereticKindsView).
+## rays the less time is left. It flies off with that blow and only goes out when the time is up. Main._watch_talents steps it; a guest's
+## machine counts the time itself (SessionClient._count_slip). The other talents tell of themselves in the same `light`: a foe that cowers (Heretic.stun_stars), the rim of a pool that dries (HereticKindsView).
 ## Dots drawn in code with the figures' dark line about them, so that they are seen on a bright field too; unshaded. PROVISIONAL (by eye), every size and time.
 
 ## What is so called a card of the 3D view leaves unlit (Cards3D._glow), as long as nothing of it is half clear.

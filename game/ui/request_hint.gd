@@ -80,7 +80,9 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 		NetProtocol.Op.HAND:
 			if f.thing:
 				why = VillageTales.hone_refusal(around.progress, p.inventory.selected_stack())
-			elif around.progress != null and around.progress.served.has(VillagerTalk.IDS[f.slot]):
+			elif NetProtocol.hand_is_share(f):
+				why = Belfry.WHY_NONE if around.progress != null and not Belfry.left(around.progress).has(NetProtocol.hand_to(f)) else ""
+			elif around.progress != null and around.progress.served.has(NetProtocol.hand_to(f)):
 				why = VillagerTalk.WHY_SERVED
 	return PackedStringArray([why, what])
 

@@ -79,7 +79,8 @@ extends RefCounted
 ##                                                                                  v29: the skill of key 3 (refused by this build's host)
 ##                 HAND    u8 map, u8 villager (its place in VillagerTalk.IDS), u8 the day's low byte (the day the sender asked on: a
 ##                         request that crossed a dawn is the host's to refuse)     v29: a villager's request handed over (SessionHost._hand).
-##                         The villager byte's bit 7, HAND_THING: not a request but his new thing used (VillageTales: the smith's grindstone)
+##                         The villager byte's bit 7, HAND_THING: not a request but his new thing used (VillageTales: the smith's grindstone).
+##                         His place + the table's size: his share of the bell tower (Belfry; hand_slot)
 ##               M9c (v11): THROW's s16 x, s16 y is the cursor too (v6-v10: the point the bottle lands on). The host works the
 ##               landing point out from where it has the thrower (poison: toward the cursor, Potions.throw_target) or, for a
 ##               healing or buff potion, throws at the ally nearest the cursor (● gameplay-design §2.1 R42, Skills.pick_ally).
@@ -394,7 +395,7 @@ extends RefCounted
 ## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
 ## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
 ## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
-## had any: no 0 at the end), u16 the pilgrim road (WorldProgress.road: four roads of four bits), u16 the tick this night's pilgrim set out at, u16 the village's lamps to be lit by hand (LampEvening.word) and the hare's bit (WORLD_HARE): WORLD_SIZE_MIN 34 B + 2 n + m (nine of
+## had any: no 0 at the end; one more than the table: the bell tower's number, Belfry.number), u16 the pilgrim road (WorldProgress.road: four roads of four bits), u16 the tick this night's pilgrim set out at, u16 the village's lamps to be lit by hand (LampEvening.word) and the hare's bit (WORLD_HARE): WORLD_SIZE_MIN 34 B + 2 n + m (nine of
 ## them the bosses' cells before the clock, below; the road was one byte, two roads, until the fourth road). The day's marks are the host's alone
 ## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its end, a count past what it holds, a day
 ## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
@@ -1351,7 +1352,7 @@ class WorldState:
 	## The villagers go out to the lamps (LampHelp).
 	var help: bool = false
 
-	## How many favours villager `i` of VillagerTalk.IDS has had.
+	## How many favours villager `i` of VillagerTalk.IDS has had; past the last of them the bell tower's number (Belfry.number).
 	func tale_at(i: int) -> int:
 		return tales[i] if i >= 0 and i < tales.size() else 0
 
@@ -1871,7 +1872,7 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.slot = bytes.decode_u8(at) & ~HAND_THING  # v29: whether it is still that day is the host's to say
 			f.thing = bytes.decode_u8(at) & HAND_THING != 0
 			f.count = bytes.decode_u8(at + 1)
-			return f.slot < VillagerTalk.IDS.size()
+			return f.slot < VillagerTalk.IDS.size() * (1 if f.thing else 2)  # past the table: their shares of the bell tower
 		Op.SWAP:
 			f.slot = bytes.decode_u8(at)  # v29: a slot of the bag past the hotbar, and one of the hotbar
 			f.count = bytes.decode_u8(at + 1)
@@ -4350,13 +4351,13 @@ static func served_bits(progress: WorldProgress) -> int:
 
 
 ## format-29: the favours the villagers have had as the world message's list: one of VillagerTalk.IDS a byte, in its order, up to the last
-## who has had any (nobody: empty).
+## who has had any (nobody: empty). Behind them all the bell tower's number (Belfry.number), once it has begun.
 static func tale_list(progress: WorldProgress) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	if progress == null:
 		return out
-	for i: int in VillagerTalk.IDS.size():
-		var n: int = clampi(progress.tale(VillagerTalk.IDS[i]), 0, WorldProgress.TALE_MAX)
+	for i: int in VillagerTalk.IDS.size() + 1:
+		var n: int = clampi(progress.tale(VillagerTalk.IDS[i]), 0, WorldProgress.TALE_MAX) if i < VillagerTalk.IDS.size() else Belfry.number(progress)
 		if n > 0:
 			out.resize(i + 1)
 			out[i] = n
@@ -4465,7 +4466,7 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT | DEFEATED_THIRD)) == 0 and cells \
 		and w.clock < DayClock.cycle() \
 		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \
-		and (w.served >> VillagerTalk.IDS.size()) == 0 and villagers <= VillagerTalk.IDS.size() \
+		and (w.served >> VillagerTalk.IDS.size()) == 0 and villagers <= VillagerTalk.IDS.size() + 1 and Belfry.is_number(w.tale_at(VillagerTalk.IDS.size())) \
 		and (villagers == 0 or w.tales[villagers - 1] != 0) and lanes <= Config.SHOP_LANES.size() and (lanes == 0 or w.bought[lanes - 1] != 0)
 	return w
 
@@ -4474,3 +4475,16 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 static func _potion_at(index: int) -> StringName:
 	var id: StringName = ItemDB.id_at(index) if index < ItemDB.count() else &""
 	return id if not id.is_empty() and Potions.is_potion(id) else &""
+
+
+## A HAND's villager byte: his place in VillagerTalk.IDS, or, for his share of the bell tower (Belfry), so many places past the table's end.
+static func hand_slot(id: StringName, share: bool = false) -> int:
+	return VillagerTalk.IDS.find(id) + (VillagerTalk.IDS.size() if share else 0)
+
+
+static func hand_is_share(f: InputFrame) -> bool:
+	return f.op == Op.HAND and f.slot >= VillagerTalk.IDS.size()
+
+
+static func hand_to(f: InputFrame) -> StringName:
+	return VillagerTalk.IDS[f.slot % VillagerTalk.IDS.size()]

@@ -14,12 +14,11 @@ const BOSS_ROOM: int = 220
 const CLASS_INFO_WIDTH: int = 208
 const DIRS: PackedStringArray = ["res://actors", "res://combat", "res://core", "res://items", "res://net", "res://ui", "res://world"]
 ## WHY_* constants that answer no key press, so the HUD never says them: where the merchant may come down (items/merchant.gd: the rule
-## picks another place), why a lost host's altar was put back (a log line), and that a villager wants nothing more for the belfry (he talks of other things).
+## picks another place), and why a lost host's altar was put back (a log line).
 const NOT_A_KEY: Dictionary[String, Array] = {
 	"res://items/merchant.gd": ["WHY_SURFACE", "WHY_NO_ALTAR", "WHY_DARK", "WHY_ALTAR", "WHY_NOT_OPEN", "WHY_NOT_GRASS", "WHY_GROWING",
 		"WHY_DROP", "WHY_UNREACHABLE"],
 	"res://core/main.gd": ["WHY_RESTORED_HOST_LEFT"],
-	"res://world/belfry.gd": ["WHY_NONE"],
 }
 ## ● gameplay-design §7 R79: items of the altar's second tier.
 const R79: Array[StringName] = [&"ingot_silver", &"sword_t2", &"bow_t2", &"holy_light_t2", &"pickaxe_t2", &"sickle_t2", &"armor_t2"]
@@ -559,6 +558,17 @@ func _check_milestone_fits() -> void:
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.SEAL_HERE)
 	lines.append_array([NamesKo.ASH_LEFT.format({"n": 13}), NamesKo.RECLAIMED])
+	var nine: WorldProgress = WorldProgress.new()
+	nine.people = Config.MAX_PLAYERS
+	nine.tales[Belfry.KEY] = Belfry.STAGES * Belfry.SIXTEEN
+	for id: StringName in VillagerTalk.IDS:
+		var share: VillagerTalk.Request = Belfry.share(nine, id)
+		for left: int in 4:
+			lines.append_array([NamesKo.tower_gave(share, left), NamesKo.tower_by_other(id, left)])
+		lines.append(NamesKo.tower_hint(id))
+	for stage: int in range(1, Belfry.STAGES + 2):
+		lines.append(NamesKo.tower_dawn(stage, Vector2(1, 1)))
+	lines.append(NamesKo.TOWER_BELL)
 	for turn: int in NamesKo.COMPASS.size():
 		lines.append(NamesKo.RECLAIMED_GREW.format({"what": "약초와 버섯이", "way": NamesKo.COMPASS[turn]}))
 	lines.append(NamesKo.CALL_EACH)
@@ -1683,6 +1693,9 @@ func _check_request_hints() -> void:
 	for i: int in VillagerTalk.IDS.size():
 		check_eq(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, i, 3), around)[0], VillagerTalk.WHY_SERVED if VillagerTalk.IDS[i] == &"smith" else "",
 			"a HAND to %s" % VillagerTalk.IDS[i])
+	around.progress.tales[Belfry.KEY] = Belfry.SIXTEEN + 1
+	for id: StringName in VillagerTalk.IDS:
+		check_eq(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, NetProtocol.hand_slot(id, true), 3), around)[0], Belfry.WHY_NONE if id == &"farmer" else "", "a share to %s" % id)
 	around.progress = null
 	var at_stone: NetProtocol.InputFrame = Main.request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(&"smith"), 3)
 	at_stone.thing = true

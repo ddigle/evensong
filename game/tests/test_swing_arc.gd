@@ -18,6 +18,8 @@ func run() -> Array[String]:
 	_check_shape()
 	_check_when()
 	_check_friend()
+	for turns: int in [0, 1]:
+		_check_skill(turns)
 	TallSheet._known = kept
 	return failures
 
@@ -159,3 +161,36 @@ func _check_friend() -> void:
 	p.shown_casts = true
 	check_eq(_seen(p), [] as Array[int], "a friend's skill: none")
 	_end(p)
+
+
+## The blade of a skill (its strip is drawn going from his left to his right) goes from the hand his tall figure strikes with; a small figure's is as drawn.
+func _check_skill(turns: int) -> void:
+	var was: MapCam = MapCam.now
+	MapCam.now = MapCam.new(30.0, 28.0, 1.0, 1.0, 0.6, MapCam.SHARE).turned_by(turns)
+	var a: Arena = Arena.new()
+	a.setup(C.open_world(Vector2i(40, 40)), 1)
+	a.spawning = false
+	var all: Node2D = add_node(Node2D.new()) as Node2D
+	var world: Node2D = Node2D.new()
+	all.add_child(world)
+	var v: CombatView = CombatView.new()
+	world.add_child(v)
+	v.setup(a, world)
+	for row: Array in [[&"sword", Arena.BurstKind.CRUSH, true], [&"sickle", Arena.BurstKind.SWEEP, true], [&"sword", Arena.BurstKind.CRUSH, false],
+			[&"sickle", Arena.BurstKind.SWEEP, false], [&"pickaxe", Arena.BurstKind.HEAVY, true]]:
+		var with: StringName = row[0]
+		var kind: int = row[1]
+		var tall: bool = row[2]
+		var p: Player = _hand(with, tall)
+		for way: int in 8:
+			var to: Vector2 = Vector2.from_angle(way * PI / 4.0)  # in the picture
+			a.bursts.clear()
+			a.show_arc(kind, p, Combat.aim_code(MapCam.now.on_map(to)), 26.0, 120.0)
+			v.sync()
+			var sp: Sprite2D = v.bursts[a.bursts[0].id].get_node(^"Sprite") as Sprite2D
+			var right: bool = with == &"sword" or with == &"sickle" and way in [Aim.Sector.NORTH_WEST, Aim.Sector.NORTH_EAST]
+			check_eq(sp.flip_v, tall and right, "%d turns, %s, tall %s, looking %d: from his right" % [turns, with, tall, way])
+		_end(p)
+	all.get_parent().remove_child(all)
+	all.free()
+	MapCam.now = was
