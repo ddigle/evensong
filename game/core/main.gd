@@ -2059,6 +2059,8 @@ func ensure_combat(id: int) -> bool:
 		Hauler.ways(w.data.world_seed, w.data.size)  # while the world opens: 70 ms, up to 100, on the wide one
 	a.third.on = true
 	a.road_on = true
+	a.mixed_on = true
+	a.mixed_as = CliOptions.current().test_mixed
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
@@ -5223,6 +5225,7 @@ func _guide_tick() -> void:
 		hud.down_alone = nobody_to_raise(player)
 	hud.raising = _light_over(player) if player.vitals.life == Vitals.Life.DOWN else 0.0
 	_check_rare_zone()
+	_note_mixed()
 	_note_friends_down()
 	_note_shots()
 	_name_shrine()
@@ -6198,6 +6201,26 @@ func _check_rare_zone() -> void:
 	if z != null and z.radius > 0 and z.holds(player.sim_position):
 		_zone_noted = true
 		hud.note(NamesKo.rare_zone())
+
+
+## The day and world it was last looked up for whether heretics are among the corrupted (_note_mixed).
+var _mixed_told: Array[int] = []
+
+
+## ● R124 (MixedDay): once a day who is in the second dungeon besides those who live there, by the way down to it, or down there who did not hear it above.
+func _note_mixed() -> void:
+	var p: WorldProgress = world_progress()
+	if p == null or _in_session():
+		return
+	var today: Array[int] = [world.data.world_seed, p.day]
+	if _mixed_told == today or current_map != Config.MAP_DUNGEON2 and not (current_map == Config.MAP_SURFACE and MixedDay.by_the_way(world.data, player.sim_position)):
+		return
+	_mixed_told = today
+	var kind: StringName = CliOptions.current().test_mixed
+	if kind == &"":
+		kind = MixedDay.kind_on(world.data.world_seed, p.day)
+	if kind != &"":
+		hud.note(NamesKo.MIXED[kind], Config.NOTE_GOAL_MS)
 
 
 ## playtest together-2: another player on this map going down (or found down) is said to everyone here, wherever on the map he lies (offline
