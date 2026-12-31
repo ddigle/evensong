@@ -14,6 +14,7 @@ var _nodes: Array[Node] = []
 
 func run() -> Array[String]:
 	_check_run()
+	_check_due()
 	_check_gap()
 	_check_whose()
 	_check_left_map()
@@ -29,6 +30,7 @@ func run() -> Array[String]:
 	_check_card()
 	_check_metal()
 	await _check_game()
+	await _check_told()
 	for n: Node in _nodes:
 		n.free()
 	return failures
@@ -468,3 +470,104 @@ func _check_game() -> void:
 	main.net.client = null
 	main.net.role = NetSession.Role.OFFLINE
 	check(not Arena.new().third.on and not Arena.mirror(main.world.data).third.on, "an arena by itself and a client's mirror have none")
+
+
+## Whether the next is the third: sure only with two of his met and nothing of his on its way that may be it.
+func _check_due() -> void:
+	var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
+	var p: Player = _player(a.data, "archer", Vector2(160, 160))
+	var me: int = p.get_instance_id()
+	var h: HereticSim = _foe(a, Vector2(200, 160))
+	var told: Array[bool] = [a.third.due(me)]
+	for i: int in 6:
+		h.pos = Vector2(200, 160)
+		_strike(a, p, &"bow", 1)
+		told.append(a.third.due(me))
+	check_eq(told, [false, false, true, false, false, true, false] as Array[bool], "after the second of three")
+	h.pos = Vector2(200, 160)
+	_strike(a, p, &"bow", 2)
+	check(a.third.due(me) and not a.third.due(me + 1), "his own")
+	a.player_attack(p, &"bow", Combat.aim_code(Vector2.LEFT))
+	check(not a.shots.is_empty() and not a.third.due(me), "one is on its way that may be it")
+	a.shots[0].item = Skills.PIERCING_ARROW
+	check(a.third.due(me), "a skill's is none of them")
+	a.shots.clear()
+	a.third.clock += Config.THIRD_GAP_TICKS - ThirdHit.DUE_AHEAD - 30
+	check(a.third.due(me), "in time still")
+	a.third.clock += 1
+	check(not a.third.due(me), "it would come too late")
+	a.third.clock -= 1
+	a.third.on = false
+	check(not a.third.due(me), "off")
+
+
+## An archer hears it in the string while the arrow still goes with his mouse: at once if the one before met somebody already, else as that does.
+func _check_told() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--test-no-spawns", "--test-no-creatures", "--class=archer"]))
+	add_node(main)
+	await await_frames(2)
+	var p: Player = main.player
+	p.inventory.slots[0] = ItemStack.new(&"bow", 1, 0)
+	p.inventory.select(0)
+	var a: Arena = main.arenas[main.current_map]
+	var way: Vector2 = Vector2.ZERO  # one with nothing in it
+	for to: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2.RIGHT]:
+		if way == Vector2.ZERO and range(0, 110, 4).all(func(px: int) -> bool: return not Movement.is_blocked(a.data, Aim.cell_of(p.sim_position + to * px))):
+			way = to
+	check(way != Vector2.ZERO, "setup: a way with nothing in it")
+	for far: float in [30.0, 90.0]:
+		a.third.forget()
+		await tree.physics_frame
+		a.heretics.clear()
+		var h: HereticSim = _foe(a, p.sim_position + way * far)
+		p.test_aim = way * far
+		var heard: Array[Vector2i] = []  # in which draw, at which of its ticks
+		var plain: Array[int] = []
+		var thirds: Array[int] = []
+		var draws: int = 0
+		var was: Array[int] = [_played(&"bow_draw_third"), _played(&"bow_draw"), a.stat("third_hits")]
+		var tick_was: int = 1000
+		Input.action_press(&"use_item")
+		for t: int in 420:
+			h.pos = p.sim_position + way * far
+			h.stun_ticks = 10
+			await tree.physics_frame
+			var tick: int = p.action_tick if p.action_anim >= 0 else 1000
+			draws += int(tick < tick_was)
+			tick_was = tick
+			if draws > 7:
+				break
+			var now: Array[int] = [_played(&"bow_draw_third"), _played(&"bow_draw"), a.stat("third_hits")]
+			if now[0] > was[0]:
+				heard.append(Vector2i(draws, tick))
+			if now[1] > was[1]:
+				plain.append(draws)
+			if now[2] > was[2]:
+				thirds.append(draws)
+			was = now
+		Input.action_release(&"use_item")
+		var by_ear: Array = heard.map(func(at: Vector2i) -> int: return at.x)
+		check_eq(by_ear, [3, 6], "%d px off: the third and the sixth draw (%s; the third blows met in %s)" % [far, heard, thirds])
+		check(heard.all(func(at: Vector2i) -> bool: return at.y <= (1 if far < 40.0 else 36 - DrawAim.HELD_TICKS)), "%d px off: while there is time (%s)" % [far, heard])
+		check_eq(plain, [1, 2, 4, 5, 7] if far < 40.0 else [1, 2, 3, 4, 5, 6, 7], "%d px off: the others as they were" % far)
+		await tree.physics_frame
+		while p.action_anim >= 0:
+			await tree.physics_frame
+	for item: StringName in [&"bow", Skills.FAN_SHOT]:  # no tick between: what is due, and what he does, is said here
+		var had: Array[int] = [_played(&"bow_draw_third"), _played(&"bow_draw")]
+		p._snd_anim = -1
+		p.third_due = true
+		p.action_item = item
+		p.action_anim = RigData.Anim.BOW
+		p.action_tick = 0
+		p._sounds()
+		p.action_anim = -1
+		var third: int = int(item == &"bow")
+		check_eq([_played(&"bow_draw_third") - had[0], _played(&"bow_draw") - had[1]] as Array[int], [third, 1 - third] as Array[int], "%s, the third due" % item)
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+static func _played(ev: StringName) -> int:
+	return Sfx._live.played.get(ev, 0) if Sfx._live != null else -1
