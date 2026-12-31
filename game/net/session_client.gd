@@ -930,7 +930,7 @@ func _apply_states(payload: PackedByteArray) -> void:
 				_hear_cut(st)
 				_tell_swings(batch.tick, st.ack)
 				if combat != null:
-					combat.handled(st.ack, st.vitals != null and (st.vitals.hurt_ticks > 0 or st.vitals.life != Vitals.Life.ALIVE))
+					combat.handled(st.ack, batch.tick, _struck_with(st))
 				_tell_lead(batch.tick, st.ack)
 			if prediction.vitals_corrections > off:
 				s.log_event("vitals_correction", prediction.last_vitals_mismatch)
@@ -939,6 +939,15 @@ func _apply_states(payload: PackedByteArray) -> void:
 		elif s.members.has(st.slot) and s.members[st.slot].interp != null:
 			s.members[st.slot].interp.push(batch.tick, st)
 			s.members[st.slot].map_id = st.map
+
+
+## With which of this player's frames the blow he reels from or lies down by landed, by host state `st` of him (-1: he does neither).
+static func _struck_with(st: NetProtocol.PlayerState) -> int:
+	if st.vitals == null:
+		return -1
+	if st.vitals.life == Vitals.Life.DOWN:
+		return st.ack - st.vitals.life_ticks
+	return st.ack - (Config.HURT_TICKS - st.vitals.hurt_ticks) if st.vitals.hurt_ticks > 0 else -1
 
 
 ## Host state `st` of the local player: the skill it started (_cut_skill) is over there. With a fresh hit that landed before the skill's impact
@@ -1293,7 +1302,7 @@ func _draw_combat(t_fresh: float) -> void:
 			players.append(m.player)
 			positions[slot] = m.player.sim_position
 			combat.bodies[slot] = m.player.get_instance_id()
-	combat.sample(t_fresh, interp_delay_ticks(), positions)
+	combat.sample(t_fresh, interp_delay_ticks(), positions, Interpolation.RemoteClock.now_ticks())
 	for slot: int in combat.passed:
 		if combat.bodies.has(slot):
 			s.members[slot].player.show_near_miss()

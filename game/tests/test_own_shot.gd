@@ -12,6 +12,11 @@ var _nc: NetCombat
 var _p: Player
 var _there: Player  # the same one at the host
 var _stop_heard: int = -1  # on which tick of _shoot he heard that it was stopped
+## For the next _shoot: with which of his frames (he begins with 3 and lets go with 7) he is said to have been struck, how many ticks after the state that has
+## handled them the host's word of the shot comes, and how many ticks one picture of his takes.
+var _hit: int = -1
+var _word_late: int = 0
+var _every: int = 1
 
 
 ## What he saw of one shot: where along its way (px), a tick each from the one he let go on; INF: nothing.
@@ -29,6 +34,8 @@ func run() -> Array[String]:
 		_check_far(late)
 	_check_met()
 	_check_clock()
+	_check_word()
+	_check_slow()
 	_check_kinds()
 	_check_cut()
 	_check_friend()
@@ -60,9 +67,9 @@ func _world(wall_at: Vector2i = Vector2i(-1, -1)) -> void:
 
 
 ## He lets `item` go to the right; the host does it `late` ticks later by his clock, which is as late (cut: it does not at all). `foe`: one stands so far off.
-## `struck`: and his machine hears that he was struck there. `off`: by how many ticks it takes the host's time wrong from tick 8 to 30.
+## `off`: by how many ticks it takes the host's time wrong from tick 8 to 30.
 ## `there`: how far off the one he sees at `foe` stands at the host.
-func _shoot(item: StringName, late: int, foe: float = -1.0, cut: bool = false, own: bool = true, struck: bool = false, off: int = 0, there: float = -1.0) -> Array[Seen]:
+func _shoot(item: StringName, late: int, foe: float = -1.0, cut: bool = false, own: bool = true, off: int = 0, there: float = -1.0) -> Array[Seen]:
 	var out: Array[Seen] = []
 	var h: HereticSim = _host.spawn_heretic(_p.sim_position + Vector2(foe, 0)) if foe > 0.0 else null
 	var told: Array[NetProtocol.ShotEvent] = []
@@ -76,10 +83,11 @@ func _shoot(item: StringName, late: int, foe: float = -1.0, cut: bool = false, o
 			_nc.on_batch(NetProtocol.decode_enemies(word), word, false)
 			h.pos = _p.sim_position + Vector2(there if there > 0.0 else foe, 0)
 		if i == 0 and own:
-			_nc.sample(float(tick), 6.0)
+			_nc.sample(float(tick), 6.0, {}, float(tick))
+			_p.action_tick = 4
 			_nc.let_go(_p, item, 0, 7)
 		if i == late:
-			_nc.handled(7, cut and struck)
+			_nc.handled(7, tick, _hit)
 			if not cut:
 				_host.now = tick
 				if Skills.ALL.has(item):
@@ -97,6 +105,7 @@ func _shoot(item: StringName, late: int, foe: float = -1.0, cut: bool = false, o
 				told.append(e)
 				_stop_heard = i if e.kind == NetProtocol.ShotEvent.Kind.END else _stop_heard
 			_host.shot_events.clear()
+		if i >= late + _word_late:
 			if not told.is_empty():
 				var news: NetProtocol.ShotEvents = NetProtocol.ShotEvents.new()
 				news.ok = true
@@ -104,7 +113,9 @@ func _shoot(item: StringName, late: int, foe: float = -1.0, cut: bool = false, o
 				news.events = told.duplicate()
 				_nc.on_shots(news)
 				told.clear()
-		_nc.sample(float(tick + (off if i >= 8 and i < 30 else 0)), 6.0)
+		if i % _every > 0:
+			continue
+		_nc.sample(float(tick + (off if i >= 8 and i < 30 else 0)), 6.0, {}, float(tick))
 		for s: Arena.Shot in _nc.arena.shots:
 			if not by_id.has(s.id):
 				by_id[s.id] = Seen.new()
@@ -115,9 +126,12 @@ func _shoot(item: StringName, late: int, foe: float = -1.0, cut: bool = false, o
 			by_id[s.id].id = s.id
 			by_id[s.id].last = s
 		for one: Seen in out:
-			if one.gone < 0 and one.px.size() <= i:
+			if one.gone < 0 and one.px.size() <= i and _every == 1:
 				one.gone = i
 				one.ended = one.last.stopped_by
+	_hit = -1
+	_word_late = 0
+	_every = 1
 	return out
 
 
@@ -152,17 +166,17 @@ func _check_clock() -> void:
 		var foe: float = row[1]
 		var there: float = row[2]
 		_world()
-		var seen: Array[Seen] = _shoot(&"bow", 15, foe, false, true, false, off, there)
+		var seen: Array[Seen] = _shoot(&"bow", 15, foe, false, true, off, there)
 		var what: String = "%d ticks off, he at %.0f seen at %.0f: " % [off, there, foe]
 		if not check_eq(seen.size(), 1, what + "one arrow"):
 			continue
 		var px: Array[float] = seen[0].px
 		var least: float = 0.0
-		var most: float = 0.0  # of what it takes for two ticks, at the most
+		var most: float = 0.0
 		for i: int in range(1, px.size()):
 			least = minf(least, px[i] - px[i - 1])
 			most = maxf(most, px[i] - px[i - 1])
-		check(least > -0.01 and most <= step * pow(NetCombat.OWN_HASTE, 2.0) + 0.01, what + "never back, and no leap (%.1f .. %.1f px a tick)" % [least, most])
+		check(least > -0.01 and most <= step * NetCombat.OWN_HASTE + 0.01, what + "never back, and no leap (%.1f .. %.1f px a tick)" % [least, most])
 		check(foe > 0.0 or range(9, 15).all(func(i: int) -> bool: return px[i] > px[i - 1] + 1.0), what + "nor does it stand still")
 		check(foe < there or foe < 0.0 or seen[0].gone <= _stop_heard, what + "once it is said to have met him nearer it flies no farther (%d, %d)" % [seen[0].gone, _stop_heard])
 		check_eq(seen[0].ended, "spent" if foe < 0.0 else "heretic", what + "it ends as the host's does")
@@ -213,14 +227,69 @@ func _check_cut() -> void:
 	var one: Seen = _shoot(&"bow", 15, -1.0, true)[0]
 	check_eq([one.gone, one.ended], [15 + NetCombat.OWN_WAIT_TICKS - 1, "none"], "it is gone soon after the host's word on that frame, and sticks nowhere")
 	check(_nc.shots.is_empty(), "nothing is waited for any more")
+	for row: Array in [[2, NetCombat.OWN_WAIT_TICKS - 1], [3, 0], [6, 0], [7, NetCombat.OWN_WAIT_TICKS - 1]]:
+		_world()
+		_hit = row[0]
+		var more: int = row[1]
+		one = _shoot(&"bow", 15, -1.0, true)[0]
+		check_eq([one.gone, one.ended], [15 + more, "none"], "at once if he was struck between his beginning and his letting go (with frame %d)" % row[0])
+	# the next one is none of the one that never was
 	_world()
-	one = _shoot(&"bow", 15, -1.0, true, true, true)[0]
-	check_eq([one.gone, one.ended], [15, "none"], "at once if he hears that he was struck there")
+	_p.action_tick = 4
+	_nc.sample(100.0, 6.0)
+	_nc.let_go(_p, &"bow", 0, 7)
+	_nc.sample(110.0, 6.0)
+	_nc.handled(7, 108, 6)
+	_nc.sample(111.0, 6.0)
+	check(_nc.arena.shots.is_empty(), "setup: struck, and none is seen")
+	_nc.let_go(_p, &"bow", 0, 47)
+	_nc.sample(112.0, 6.0)
+	var next: int = _nc.arena.shots[0].id
+	_host.now = 113
+	_host.player_attack(_there, &"bow", 0, [], SLOT)
+	for e: NetProtocol.ShotEvent in _host.shot_events:
+		e.tick = 113
+	var news: NetProtocol.ShotEvents = NetProtocol.ShotEvents.new()
+	news.ok = true
+	news.map = _host.map_id
+	news.events = _host.shot_events.duplicate()
+	_nc.on_shots(news)
+	_nc.sample(114.0, 6.0)
+	check(_nc.arena.shots.size() == 1 and _nc.arena.shots[0].id == next, "the host's word of the next is of that one")
 	_world()
 	_nc.sample(100.0, 6.0)
 	_nc.let_go(_p, &"bow", 0, 7)
 	_nc.reset(_host.map_id, _host.data)
 	check(_nc.shots.is_empty(), "nor on another map")
+
+
+## The word of the shot is resent when it is lost, a state is not: it may come after the state that had handled the frame, even when he is seen to have been
+## struck then. It is one arrow all the same: at the most it is not seen for a while.
+func _check_word() -> void:
+	for hit: int in [-1, 5]:
+		for later: int in [1, 3, 8, 20, 40]:
+			_world()
+			_hit = hit
+			_word_late = later
+			var seen: Array[Seen] = _shoot(&"bow", 15)
+			var what: String = "the word %d ticks after the state%s: " % [later, ", which has him struck" if hit > 0 else ""]
+			if not check_eq(seen.size(), 1, what + "one arrow"):
+				continue
+			var back: bool = false
+			for i: int in range(1, seen[0].px.size()):
+				back = back or seen[0].px[i] < seen[0].px[i - 1] - 0.01
+			check(not back and seen[0].last.stopped_by == "spent", what + "it goes on, and ends as the host's does (%s)" % seen[0].last.stopped_by)
+
+
+## A machine that shows a picture every third tick or so: the arrow is as far on as on another.
+func _check_slow() -> void:
+	_world()
+	var quick: Array[float] = _shoot(&"bow", 15)[0].px
+	_world()
+	_every = 4
+	var slow: Array[float] = _shoot(&"bow", 15)[0].px
+	for i: int in [3, 7, 12]:
+		check(absf(slow[i] - quick[i * 4]) < 4.0, "every fourth tick: %.1f px on, not %.1f" % [slow[i], quick[i * 4]])
 
 
 ## A shot he did not see leave (a friend's, or one his machine did not expect) comes as it did.
@@ -250,7 +319,7 @@ func _check_bottle() -> void:
 		for i: int in 80:
 			_host.now = T0 + i
 			if i == late:
-				_nc.handled(7, false)
+				_nc.handled(7, T0 + i, -1)
 				if not cut:
 					_host.throw_potion(_there, &"potion_poison", ItemDB.Grade.COMMON, at, SLOT)
 			if i >= late:
@@ -279,4 +348,5 @@ func _check_bottle() -> void:
 			check_eq([px.size(), splash], [late + NetCombat.OWN_WAIT_TICKS - 1, -1], what + "gone soon after the host's word, and nothing breaks")
 		else:
 			check(broke > late and splash == broke and px.size() == broke, what + "it breaks when the host's does (%s)" % [[broke, splash, px.size()]])
+		_nc.sample(T0 + NetCombat.OWN_KEEP_AT_MOST + 1.0, 6.0)
 		check(_nc.flasks.is_empty(), what + "nothing is left of it")
