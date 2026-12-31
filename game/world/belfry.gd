@@ -3,7 +3,7 @@ extends RefCounted
 ## The village's great favour (docs/design/life-days.md; that it is a bell tower ● R126, the rest ○): the dawn after all four villagers have come to live in the
 ## village (the altar's second tier) a site is staked out, and for each of STAGES stages each of the four asks for one share, handed over whole, to him, in any
 ## order. With the four of a stage given the tower is a stage further at the next dawn. No day limit, nothing fails, nothing is lost. When it stands, its bell
-## rings as every evening begins, and is heard in the dungeons too. The bell tells the hour and does nothing else (● R126).
+## rings as every evening begins, and is heard in the dungeons too. The bell tells the hour and does nothing else.
 ## One number among the villagers' favours says it all (WorldProgress.tales by KEY, as LampHelp's): the stage whose shares come in now times SIXTEEN, and a bit
 ## for each share given. The site is a plot of the village like a house's (Village.layout), due once the favour has begun.
 ## Alone so far: in a session it neither begins nor goes on (Morning.break_on), and nothing is asked for or handed over (VillagerTalk.Visit.alone).
