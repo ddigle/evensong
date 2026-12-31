@@ -180,6 +180,7 @@ static func layout(kind: int) -> Layout:
 		for c: Vector2i in site.cells:
 			l.plot_at[c] = site
 	l.villagers = d["villagers"]
+	VillagerWork.fit(kind, l.villagers)
 	for e: Variant in l.villagers:
 		var who: Dictionary = e
 		var walks: Array = who.get("day", [])
