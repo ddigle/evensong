@@ -582,7 +582,9 @@ func _check_find() -> void:
 	if not check(a.find != null and r.host.arenas[Config.MAP_DUNGEON].find == null and a.data.progress != null, "the host's second dungeon has it"):
 		_free_rig(r)
 		return
-	while DayFind.kind_of(a.data.world_seed, a.data.progress.day) != DayFind.Kind.LAMP:
+	for i: int in 9:  # days: a lantern's is among them
+		if DayFind.kind_of(a.data.world_seed, a.data.progress.day) == DayFind.Kind.LAMP:
+			break
 		a.data.progress.day += 1
 	var one: Client = _join(r, 451, "paladin")
 	a.spawning = true
