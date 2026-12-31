@@ -331,6 +331,8 @@ var snuffer: Snuffer = null
 var runner: Runner = null
 ## The first dungeon's (WorldRules.setup_arena): who carries a load there once a day; he comes only where a day is given him (Hauler.give).
 var hauler: Hauler = null
+## What is new in the first dungeon comes one after the other on a world's first visit there (FirstVisit; null: elsewhere).
+var first_visit: FirstVisit = null
 ## The surface's (as procession): who keep its small shrines.
 var watch: ShrineWatch = null
 ## The first dungeon's loose roof (null: none; a guest's mirror has it too, told by the host).
@@ -994,6 +996,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		_grow_way_maps()
 	if spawning and not players.is_empty():
 		elite_rest = maxi(elite_rest - 1, 0)
+		if first_visit != null:
+			first_visit.step(self, players)
 		if ambush != null:
 			ambush.step(self, players)
 		if roamers != null:
@@ -1155,6 +1159,8 @@ func on_emptied() -> void:
 		roamers.emptied()
 	if hauler != null:
 		hauler.emptied(self)
+	if first_visit != null:
+		first_visit.emptied()
 	if watch != null:
 		watch.emptied()
 	if tomb != null:

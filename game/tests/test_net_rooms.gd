@@ -424,6 +424,7 @@ func _check_hauler() -> void:
 	_tick(r, 8)
 	var h: Hauler = a.hauler
 	check(h != null and h.progress == day, "the host gives him its world's day")
+	check(a.first_visit.progress == day and a.first_visit.on(), "and it is all of theirs first visit (FirstVisit)")
 	var door: Vector2 = DungeonGen.arrival_point(a.data)
 	for kills: bool in [false, true]:
 		_host_told.clear()

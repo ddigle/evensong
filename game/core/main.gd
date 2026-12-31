@@ -3159,6 +3159,7 @@ func _mark_the_day() -> void:
 			here.take_fallen()  # alone nobody has to be told: he did it himself
 	if a != null and a.hauler != null and net.role != NetSession.Role.HOST:
 		a.hauler.give(p if net.role == NetSession.Role.OFFLINE else null)
+		a.first_visit.give(p if net.role == NetSession.Role.OFFLINE else null)
 	if visit == null:
 		return
 	if net.role == NetSession.Role.CLIENT:
@@ -5267,7 +5268,7 @@ func _update_trick_names() -> void:
 	for h: HereticSim in a.heretics:
 		if not a.tricks_on or praying != null:
 			break  # a priest at prayer alone is named: his flock stands close about him
-		if not h.elite or not h.alive() or (h.devout if net.client == null else h.torch):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
+		if not h.elite or not h.alive() or (h.devout if net.client == null else h.torch) and not Snuffer.is_he(a, h):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
 			continue
 		var off: float = h.pos.distance_to(player.sim_position)
 		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
@@ -5282,9 +5283,9 @@ func _update_trick_names() -> void:
 		var node: Heretic = v.heretics.get(h.id, null)
 		if h == praying and node != null:
 			var tells: bool = a.tricks_on and h.elite and not (h.devout if net.client == null else h.torch)
-			node.show_trick(NamesKo.SNUFFER if a.snuffer != null and h == a.snuffer.him else NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
+			node.show_trick(NamesKo.SNUFFER if Snuffer.is_he(a, h) else NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
 		elif node != null and (h.elite or node.trick_name != null):
-			node.show_trick(NamesKo.trick(h), h.id == best)
+			node.show_trick(NamesKo.SNUFFER if Snuffer.is_he(a, h) else NamesKo.trick(h), h.id == best)
 
 
 ## PROVISIONAL (by eye): a heretics' shrine that stands so near (tiles) has its name over it, so high over its near edge (px), looked for every so many ticks.
