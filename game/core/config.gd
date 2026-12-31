@@ -805,8 +805,8 @@ const STATION_RECIPES: Array = [
 ]
 ## PROVISIONAL (● gameplay-design §3.0 R11: tier 1 is anyone's at the anvil, ○ §3.5 too; the items, numbers and kinds are not
 ## in the docs): each tier-1 weapon is its class's basic weapon made better (Config.CLASS_WEAPONS: same body action, same
-## attack shape, the miner's pickaxe mines exactly as the pickaxe does), by base item. Gear never changes looks (● game-concept
-## §12 R21 default looks): the picture is the base weapon's.
+## attack shape, the miner's pickaxe mines exactly as the pickaxe does), by base item. Gear never changes the small body's looks
+## (● game-concept §12 R21 default looks): the picture is the base weapon's. A tall figure's hand shows the tier (TallActs.held).
 const GEAR_T1_BASE: Dictionary[StringName, StringName] = {
 	&"sword_t1": &"sword", &"bow_t1": &"bow", &"holy_light_t1": &"holy_light", &"pickaxe_t1": &"pickaxe",
 	&"sickle_t1": &"sickle",
