@@ -475,6 +475,24 @@ func _body_parts(c: Card, layer: int) -> void:
 		var part: CanvasItem = c.node.get_node_or_null(NodePath(n)) as CanvasItem
 		if part != null:
 			part.visibility_layer = layer
+	var g: Sprite2D = c.node.get_node_or_null(^"Glint") as Sprite2D
+	if layer == 1 and g != null and g.has_meta(&"flat"):
+		g.position = g.get_meta(&"flat")
+
+
+## The glint of a dead one's sack (FixtureView) is where the solid's mouth is seen, not on the picture's knot: that mouth is over the middle of its tile, and the card
+## stands at its foot.
+func _on_top(c: Card) -> void:
+	var g: Sprite2D = c.node.get_node_or_null(^"Glint") as Sprite2D
+	if g == null:
+		return
+	if not g.has_meta(&"flat"):
+		g.set_meta(&"flat", g.position)
+	var look: MapCam = MapCam.now
+	var box: AABB = c.body.mesh.get_aabb()
+	var off: Vector3 = c.body.transform * (box.position + box.size * Vector3(0.5, 1.0, 0.5)) - _foot(c, c.node.position)
+	var up: float = off.y - off.dot(look.turned(Vector3.BACK)) * tan(look.angle)
+	g.position = (Vector2(off.dot(look.turned(Vector3.RIGHT)), -up * look.rise) / Ground3D.PX - g.texture.get_size() / 2.0).round()
 
 
 ## Whether the node has nothing for the picture beside its solid.
@@ -506,6 +524,8 @@ func _show_body(c: Card) -> void:
 			c.body.mesh = own
 			c.body.scale = Vector3.ONE
 			c.body.position = deep.body_at(key, Vector2i((c.node.position / Config.TILE).floor()))
+		if key == &"sack":
+			_on_top(c)
 	var m: Color = c.of.modulate * c.node.modulate  # a hit's flash is on the one (pillars) or the other (shrines)
 	c.body.set_instance_shader_parameter(&"tint", Vector3(m.r, m.g, m.b))
 	if c.node.has_meta(CrystalLight.GLASS):
