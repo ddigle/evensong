@@ -440,6 +440,10 @@ func _check_panel() -> void:
 	var r: Rect2i = ChoicePanel.rect_for(view)
 	check(not r.intersects(CollectionPanel.panel_rect_for(view)) and r.end.y < Hud.skill_bar_rect(Config.HOTBAR_SLOTS, view).position.y,
 		"the panel lies between the collection's and the skill row (%s)" % r)
+	check(not NamesKo.choice_head().contains("{") and r.position.y + ChoicePanel.PAD - 1 + UiText.LINE <= ChoicePanel.row_rect(0, view).position.y + 1
+		and UiText.width(NamesKo.choice_head()) + 2 * ChoicePanel.PAD <= r.size.x, "over the rows what they are: %s" % NamesKo.choice_head())
+	for id: String in Config.CLASSES:
+		check_eq(Skills.choices(id).size(), ChoicePanel.ROWS, "%s: one of two" % id)
 	var p: Player = player(C.open_world(), "paladin", C.feet(Vector2i(5, 5)), Skills.JUDGEMENT)
 	var panel: ChoicePanel = ChoicePanel.new()
 	_nodes.append(panel)

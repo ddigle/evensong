@@ -187,7 +187,7 @@ var reviving: bool = false
 ## SessionBots.local_action). The
 ## playing action's hotbar slot, the grade of the item it plays and a throw's landing point.
 var potions_on: bool = false
-## ● R124: the key that drinks a healing potion whatever is in hand works, and the HUD has its slot (Main turns it on alone; not yet in a session).
+## ● R124: the key that drinks a healing potion whatever is in hand works, and the HUD has its slot (Main turns it on, in a session too).
 var heal_key_on: bool = false
 ## M5a: a click with seeds selected plants them (Main turns it on for the offline player; M5c: and the session's local
 ## player, whose seed click is a USE the host plants; off, the click makes no frame, as potions_on did in M6a's sessions).
@@ -288,6 +288,8 @@ var data: WorldData
 ## Feet position (float, simulation). `position` is this rounded (or between ticks, see above).
 var sim_position: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
+## With the ground turned: the way he is shown looking (looks).
+var shown: WayShown = WayShown.new()
 var last_input: Vector2i = Vector2i.ZERO
 ## Walk animation (input held), idle otherwise.
 var walking: bool = false
@@ -412,6 +414,7 @@ func _input(event: InputEvent) -> void:
 
 ## Where the mouse points in the world (the engine's canvas transform: camera and window stretch).
 func mouse_world() -> Vector2:
+	_aim_past = Vector2.ZERO
 	if test_aim != null:
 		var offset: Vector2 = test_aim
 		return sim_position + offset
@@ -420,8 +423,22 @@ func mouse_world() -> Vector2:
 	if View3D.live != null:  # R96: the ground under the mouse in the 3D view
 		var on_ground: Vector2 = View3D.live.mouse_px()
 		if on_ground != Vector2.INF:
+			_aim_past = View3D.live.past
 			return on_ground
 	return get_global_mouse_position() - PlayerCamera.shake_now()  # 2-1a: the camera's shake never moves the aim
+
+
+## View3D.past of the last mouse_world(): for a shot alone. A swing is measured over the ground from the feet, and what it means is there.
+var _aim_past: Vector2 = Vector2.ZERO
+
+
+## The bow's arrows and the staff's light; the archer's piercing arrow flies whatever is in the hand.
+func _aim_shoots(skill: bool = false) -> bool:
+	if skill and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.PIERCING_ARROW:
+		return true
+	var held: ItemStack = inventory.selected_stack()
+	var a: Combat.Attack = Combat.attack_for(held.id) if held != null else null
+	return a != null and a.kind != Combat.Kind.MELEE
 
 
 ## 2-1a: the player has moved the mouse at least once (no test aim): the camera may lean toward it (PlayerCamera).
@@ -761,7 +778,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif not interact:
 		_f_from_before = false
 	f.interact = interact and not (_f_from_before and vitals.life == Vitals.Life.DOWN)
-	f.aim = Combat.aim_code(mouse - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
+	f.aim = Combat.aim_code(mouse + (_aim_past if _aim_shoots(skill) else Vector2.ZERO) - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
 	# M9c: a SKILL's and a THROW's point on the wire, in whole px (the host's near-cursor pick, a point skill's point, a throw's
 	# landing): the skill kit below works from it too, so offline and the host resolve a press alike.
 	f.cursor = Vector2(NetProtocol.wire_point(mouse))
@@ -931,7 +948,26 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			f.channel = false
 	_aim_input = aiming or use_held
 	f.look = Aim.facing(to_mouse, facing) if (_aim_input or f.anim >= 0) else -1
+	if f.dash and input == Vector2i.ZERO and MapCam.now.turns != 0 and vitals.alive() and _dash_ready():
+		f.dir = looks()  # standing: the way he is shown, not the rules' four; and only when it goes, or he would step aside
 	return f
+
+
+## The way he looks, one of eight on the map: the rules' facing, but in a turned picture the way he is shown.
+func looks() -> Vector2i:
+	return PlayerSim.facing_vector(facing) if MapCam.now.turns == 0 else Aim.SECTOR_OFFSETS[shown.sector]
+
+
+## After a tick of `frame`: his blow's way, his dash's, the mouse's while he aims, else the way he walks.
+func _look_on(frame: NetProtocol.InputFrame) -> void:
+	if vitals.dashing():
+		shown.aims(Vector2(vitals.dash_dir))
+	elif action_anim >= 0:
+		shown.aims(Combat.aim_vector(action_aim))
+	elif frame.look >= 0:
+		shown.aims(Combat.aim_vector(frame.aim))
+	elif walking:
+		shown.goes(Vector2(frame.dir))
 
 
 ## Runs one input frame with PlayerSim.step (the frame's `anim` = the use it starts, -1 for none)
@@ -991,6 +1027,8 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		if events & PlayerSim.DIED:
 			skills.on_death()
 	aim_active = (_aim_input or action_anim >= 0) and vitals.alive()
+	if MapCam.now.turns != 0:
+		_look_on(frame)
 	_sync_view()
 	if events & PlayerSim.ENDED:
 		action_finished.emit(before)
@@ -1233,6 +1271,15 @@ func held_id() -> StringName:
 	return stack.id if stack != null else &""
 
 
+## What the others see in his hand (NetMember.state): the bottle while he drinks, the drink key's too, with another thing in his slot.
+func seen_id() -> StringName:
+	return action_item if _drinks() else held_id()
+
+
+func _drinks() -> bool:
+	return action_anim == Config.DRINK_ANIM and Potions.is_drink(action_item)
+
+
 ## Starts body action `anim` toward the current aim (facing and target fixed until it ends).
 func start_action(anim: int, item: StringName = &"") -> void:
 	if not RigData.is_action(anim):
@@ -1352,8 +1399,7 @@ func heal_refusal() -> String:
 
 ## The same of the drink key, a dash too. Not while he drinks: pressed twice in need it would take two.
 func _heal_waits() -> bool:
-	var drinks: bool = action_anim == Config.DRINK_ANIM and Potions.is_drink(action_item)
-	return (mid_action() and not drinks or vitals.staggered() or vitals.dashing()) and heal_refusal().is_empty()
+	return (mid_action() and not _drinks() or vitals.staggered() or vitals.dashing()) and heal_refusal().is_empty()
 
 
 ## Whether the drink key was pressed and goes as soon as it can, for the HUD.
@@ -1541,7 +1587,7 @@ var torch_glow: float = 0.0
 func _step_torch_glow() -> void:
 	if action_anim == RigData.Anim.THROW and heard_item() == TorchThrow.TORCH and action_tick >= impact_tick_of(TorchThrow.TORCH, action_anim):
 		torch_glow = 0.0  # it is in the air, its light with it (TorchThrow.Flight): his hand has none till the throw is over
-	else:
+	elif not (held_from_state and action_anim == Config.DRINK_ANIM):  # a friend who drinks shows the bottle (seen_id): his torch burns on, as on his own screen
 		torch_glow = move_toward(torch_glow, float(vitals.alive() and not carrying_altar and held_id() == TorchThrow.TORCH), 1.0 / Config.HELD_TORCH_LIGHT_TICKS)
 	_light_body()
 
@@ -1559,8 +1605,12 @@ func _sync_view() -> void:
 	_sounds()
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle
 	# that is not the one shown, goes through (the same value redraws what is already drawn).
-	if character.direction != facing:
-		character.direction = facing as RigData.Dir
+	var seen: int = facing
+	if MapCam.now.turns != 0:
+		shown.keep(facing)
+		seen = shown.picture(facing)
+	if character.direction != seen:
+		character.direction = seen as RigData.Dir
 	if character.walking != walking or character.action < 0 and character.anim != (RigData.Anim.WALK if walking else RigData.Anim.IDLE):
 		character.walking = walking
 	character.visible = vitals.life != Vitals.Life.DEAD

@@ -708,7 +708,8 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: P
 		var none: Content = Content.new(NamesKo.SKILL_CHOICE)
 		none.picture = SkillIcons.lock_texture()
 		if who != null and who.skills.door >= 0:
-			none.line(NamesKo.choice_shut(class_id, Collection.of(who.data).page_count(class_id) if Collection.of(who.data) != null else 0, Config.CHOICE_OPENS[0]))
+			none.line(NamesKo.choice_shut(class_id, Config.CHOICE_OPENS[0], true))
+			none.line(NamesKo.deeds_now(_on_page(who)), UiText.DIM)
 		else:
 			none.line(NamesKo.SKILL_CHOICE_NONE, UiText.DIM)
 		return none
@@ -765,8 +766,27 @@ static func of_choice(id: StringName, who: Player) -> Content:
 		c.line(NamesKo.skill_does(id, Skills.choice_damage(who, id)))
 	c.line(NamesKo.skill_rests(id), UiText.DIM)
 	if Skills.shut(who, id):
-		var page: Collection = Collection.of(who.data)
-		c.line(NamesKo.choice_shut(who.class_id(), page.page_count(who.class_id()) if page != null else 0, Config.CHOICE_OPENS[Skills.choices(who.class_id()).find(id)]), UiText.GOLD)
+		c.line(NamesKo.choice_shut(who.class_id(), Config.CHOICE_OPENS[Skills.choices(who.class_id()).find(id)], false), UiText.GOLD)
+		c.line(NamesKo.deeds_now(_on_page(who)), UiText.DIM)
+	return c
+
+
+## How many entries the page of `who`'s class has in the world he is in.
+static func _on_page(who: Player) -> int:
+	var page: Collection = Collection.of(who.data)
+	return page.page_count(who.class_id()) if page != null else 0
+
+
+## Benefit `which` of the collection `col` (CollectionPanel.pointed): in full, and what it takes.
+static func of_benefit(which: StringName, col: Collection) -> Content:
+	var c: Content = Content.new(NamesKo.benefit(which))
+	c.picture = CollectionPanel.mark_texture(which)
+	c.line(NamesKo.benefit_does(which))
+	if col.benefit(which):
+		c.line(NamesKo.BENEFIT_TAKEN, UiText.GOLD)
+	else:
+		c.line(NamesKo.benefit_takes(which, Collection.needed_for(which)), UiText.GOLD)
+		c.line(NamesKo.deeds_now(col.counted_for(which)), UiText.DIM)
 	return c
 
 

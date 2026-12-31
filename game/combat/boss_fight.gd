@@ -115,6 +115,9 @@ class Bolt:
 	var stopped_by: String = ""
 	## Which way it goes that a swing knocked out of the air (Swat; "struck").
 	var knocked: Vector2 = Vector2.ZERO
+	## Talents.SPITS: it goes slowly now (shown: HereticKindsView), and the part of a tick of its way it still has for that.
+	var dragged: bool = false
+	var owed: float = 0.0
 	## Players it passed while they dodged (node instance ids: a dash through it).
 	var dodged: Dictionary[int, bool] = {}
 	## M12c: the tick it was let go, where from and its direction's angle (a late client gets it as a let-go event).

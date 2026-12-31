@@ -484,8 +484,10 @@ func _check_fits() -> void:
 	var dearest: int = Shop.offers().map(func(o: Shop.Offer) -> int: return str(o.price).length()).max()
 	check(Hud.SLOT + 2 + ShopPanel.COIN_SIZE + 4 * dearest <= ShopPanel.ENTRY_W and ShopPanel.COIN.size() == ShopPanel.COIN_SIZE, "the dearest price beside its coin fits its entry")
 	for which: StringName in Collection.benefits():
-		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.waits_text(which, 0)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
-			"the benefit %s fits its line" % which)
+		for on: String in ["", String(which)]:
+			var apart: int = CollectionPanel.benefit_rect(0, VIEW).size.x - CollectionPanel.BENEFIT_TEXT_X - CollectionPanel.BENEFIT_END \
+				- UiText.width(NamesKo.benefit(which)) - UiText.width(CollectionPanel.waits_text(which, 0, on))
+			check(apart >= CollectionPanel.BENEFIT_APART, "what the benefit %s gives and what it waits for stand apart on page '%s': %d px" % [which, on, apart])
 	for saint: bool in [false, true]:
 		for exposed: bool in [false, true]:
 			for warded: bool in [false, true]:
@@ -547,6 +549,8 @@ func _check_milestone_fits() -> void:
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN, NamesKo.GROUND_BREATHES]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
+	for by: Array in NamesKo.AMBUSHED_BY.values():
+		lines.append_array(PackedStringArray(by))
 	for note: int in NetProtocol.Note.values():
 		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
 			for i: int in Config.CLASSES.size():

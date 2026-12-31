@@ -154,22 +154,23 @@ func refresh() -> void:
 	_batch = null
 	var was: Crafting.Recipe = selected_recipe()
 	var now: Array[Crafting.Recipe] = []
+	var cuts: Array[Crafting.Recipe] = []
 	if station != null and inventory != null:
 		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory, progress)
 		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
-			if shown.has(r) or ((r.is_repair() or r.enchants()) and recipes.has(r)):
+			if shown.has(r) or ((r.is_repair() or r.enchants()) and r.rune == 0 and recipes.has(r)):
 				now.append(r)
 				if not r.call.is_empty():
 					now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.call == r.call and vows.has(v.vow)))
 		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return (v.tomb or v.day) and vows.has(v.vow)))
-		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.rune > 0 and talents != null and talents.open(v.rune) \
-			and v.allows(class_id) and Gear.to_enchant(inventory, v.inputs[0].items()) != null and not now.has(v)))
+		cuts = Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.rune > 0 and talents != null and talents.open(v.rune) \
+			and v.allows(class_id) and Gear.to_enchant(inventory, v.inputs[0].items()) != null)
 	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
 		# The element that was on the piece can be put on again now: its row goes to the end, not above the one just pressed.
 		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))
 		kept.append_array(now.filter(func(r: Crafting.Recipe) -> bool: return not recipes.has(r)))
 		now = kept
-	recipes = Crafting.own_first(now, class_id)
+	recipes = Crafting.under_their_gear(Crafting.own_first(now, class_id), cuts)
 	if recipes.has(was):
 		selected = recipes.find(was)
 	selected = clampi(selected, 0, maxi(recipes.size() - 1, 0))
@@ -190,8 +191,8 @@ func first_pick() -> int:
 			return i
 	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion)
 		for i: int in recipes.size():
-			if recipes[i].day or recipes[i].tomb:
-				continue  # it costs nothing, so it always could: it waits to be looked for
+			if recipes[i].day or recipes[i].tomb or recipes[i].rune > 0:
+				continue  # it costs nothing, so it always could: it waits to be looked for; and a talent is chosen, never pressed by the way
 			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
 					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests)):
 				return i
