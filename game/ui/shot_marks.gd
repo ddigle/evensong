@@ -57,7 +57,8 @@ func _draw() -> void:
 	var hidden: Array[HereticSim] = told(view)
 	var at: PackedVector2Array = []
 	for h: HereticSim in hidden:
-		at.append(eye.call(h.pos))
+		var there: Vector2 = eye.call(h.pos)
+		at.append(there)
 	var marks: PackedVector2Array = marks_at(at, from, view)
 	for i: int in marks.size():
 		var share: float = float(hidden[i].state_ticks) / maxi(hidden[i].telegraph(), 1) if foes.has(hidden[i]) else -1.0
@@ -66,10 +67,21 @@ func _draw() -> void:
 
 ## Who has a mark in a picture of size `view`: those about to shoot, then the elites that are not at that.
 func told(view: Vector2) -> Array[HereticSim]:
-	var away: Callable = func(h: HereticSim) -> bool: return not seen(eye.call(h.pos), view, bar)
-	var out: Array[HereticSim] = foes.filter(away)
-	out.append_array(elites.filter(func(h: HereticSim) -> bool: return not foes.has(h) and away.call(h)).slice(0, STARS))
+	var out: Array[HereticSim] = []
+	for h: HereticSim in foes:
+		if _away(h, view):
+			out.append(h)
+	var stars: int = 0
+	for h: HereticSim in elites:
+		if stars < STARS and not foes.has(h) and _away(h, view):
+			out.append(h)
+			stars += 1
 	return out
+
+
+func _away(h: HereticSim, view: Vector2) -> bool:
+	var there: Vector2 = eye.call(h.pos)
+	return not seen(there, view, bar)
 
 
 ## Whether who stands at `at` in the picture is seen: in it, and not behind the slots (`covered`).

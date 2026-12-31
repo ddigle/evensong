@@ -210,7 +210,7 @@ func _show_new() -> void:
 	if at < 0:
 		return
 	talents.fresh = talents.fresh.filter(func(k: StringName) -> bool: return not recipes.any(func(r: Crafting.Recipe) -> bool: return Talents.kind_of(r.rune) == k))
-	if in_view(at) and in_view(at + 1):
+	if in_view(at - 1) and in_view(at) and in_view(at + 1):
 		return
 	first = clampi(at - 1, 0, maxi(recipes.size() - fit(), 0))
 	if not in_view(selected):

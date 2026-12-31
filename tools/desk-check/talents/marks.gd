@@ -27,7 +27,7 @@ func _go() -> void:
 	for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN] as Array[Vector2i]:
 		var at: Vector2i = _floor(d, me, FAR.x, FAR.y, side)
 		if at != Vector2i.MAX:
-			them.append(a.spawn_heretic(Vector2(at * Config.TILE) + Vector2(8, 8), [HereticSim.HOUND, HereticSim.BLOATED, HereticSim.ROOT][them.size()], true))
+			them.append(a.spawn_heretic(Vector2(at * Config.TILE) + Vector2(8, 8), Talents.KINDS[them.size()], true))
 	var under: Vector2i = _floor(d, me, NEAR, NEAR + 3, Vector2i.RIGHT)
 	var low: HereticSim = a.spawn_heretic(Vector2((under if under != Vector2i.MAX else me + Vector2i.DOWN * 2) * Config.TILE) + Vector2(8, 8), HereticSim.ROOT, true)
 	low.trick = true
