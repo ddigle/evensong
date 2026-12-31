@@ -33,7 +33,7 @@ var share: float
 var angle: float
 var sine: float
 var along: float
-## How many of the eight ways the ground is turned under it, counterclockwise as the picture shows it (0: north is up in the picture), and that in radians.
+## How many of the eight ways the ground is turned under it, clockwise as the picture shows it (0: north is up in the picture), and that in radians.
 ## 1: up in the picture is northwest on the map, right is northeast. What the hand says goes by the picture and has to be told in the map's ways (key,
 ## on_map), what is said to the player by the map and has to be told in the picture's (in_picture, side).
 var turns: int = 0
