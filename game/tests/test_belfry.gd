@@ -112,7 +112,32 @@ func _check_site(kind: int) -> void:
 	_raise(d)
 	check(Village.raised(d, Belfry.PLOT), "%s: it stands, the merchant and the altar's places where they are" % name)
 	check(Merchant.reachable(d, Merchant.tile_of(d)), "%s: he is reached" % name)
+	if kind == Village.Kind.OAK:
+		check(_wide_way(d, Vector2i(26, 22), Vector2i(42, 22)), "OAK: three abreast from the altar past it to the road east")
 	check(lamps.all(func(n: int) -> bool: return n > 0) and _by_lamps(d).all(func(n: int) -> bool: return n > 0), "%s: every lamp too (%s, %s)" % [name, lamps, _by_lamps(d)])
+
+
+## Whether a square of three by three open tiles gets from about `from` to about `to`, both in the village's tiles.
+func _wide_way(d: WorldData, from: Vector2i, to: Vector2i) -> bool:
+	var grid: PackedByteArray = d.blocked_grid()
+	var o: Vector2i = Village.origin_of(d)
+	var open: Callable = func(c: Vector2i) -> bool:
+		for i: int in 9:
+			var t: Vector2i = c + o + Vector2i(i % 3 - 1, i / 3 - 1)
+			if not d.in_bounds(t) or grid[t.y * d.size.x + t.x] != 0:
+				return false
+		return true
+	var seen: Dictionary[Vector2i, bool] = {from: true}
+	var next: Array[Vector2i] = [from]
+	while not next.is_empty():
+		var c: Vector2i = next.pop_back()
+		if c == to:
+			return true
+		for s: Vector2i in DungeonGen.STEPS:
+			if Rect2i(Vector2i.ZERO, Village.layout_of(d).size).has_point(c + s) and not seen.has(c + s) and open.call(c + s) == true:
+				seen[c + s] = true
+				next.append(c + s)
+	return false
 
 
 ## How many tiles one walks to from the altar's first place each of the village's lamps is lit from.

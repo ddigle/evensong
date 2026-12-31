@@ -13,7 +13,7 @@ const PLOT: StringName = &"belfry"
 const STAGES: int = 4
 const SIXTEEN: int = 16
 ## Where it stands (its north-west tile, by the village's kind) and how large. The near village has no room for it: no such favour there.
-const AT: Dictionary[int, Vector2i] = {Village.Kind.OAK: Vector2i(19, 17), Village.Kind.RIVER: Vector2i(26, 8)}
+const AT: Dictionary[int, Vector2i] = {Village.Kind.OAK: Vector2i(31, 21), Village.Kind.RIVER: Vector2i(26, 8)}
 const SIZE: Vector2i = Vector2i(3, 2)
 ## PROVISIONAL (life-days.md's table, counted from the bots' days: 9 to 16 days from an empty bag): what each asks for, and how much for each stage, for one
 ## player; so much more of it for every further one.
