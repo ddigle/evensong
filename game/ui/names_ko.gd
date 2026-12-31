@@ -1122,6 +1122,7 @@ const NEXT_WEAPON_BOUGHT: String = "{item} 마련하기 · 상인에게서"
 ## (Main.Errand.hint). PROVISIONAL words, all of them.
 const HINT_BUY: String = "상인에게 하나 {price}닢 · 가진 돈 {money}닢"
 const HINT_SHORT: String = "하나 {price}닢 · 가진 돈 {money}닢 · {how}"
+const HINT_BESIDES: String = "상인에게 하나 {price}닢 · {how}"  # under a line that does not name him; with the money too it would be too wide
 const HOW_BAG: String = "가방에 팔 것 {n}닢"
 const HOW_TREE: String = "나무 한 그루에 {n}닢"
 const HOW_HERB: String = "약초를 팔면 하나 {n}닢"
