@@ -31,6 +31,7 @@ var hand: int = 0
 var flying: int = -1
 var _way: Vector2 = Vector2.RIGHT
 var _clock: int = 0
+var _taller: int = 0  # how much higher the middle of a tall figure (TallFigure) is than the small body's
 ## Whose blows were counted last (another character's file brings its own), and how many had the bite.
 var _of: Talents = null
 var _bitten: int = 0
@@ -57,6 +58,7 @@ func step(p: Player) -> void:
 	if way.length() > 1.0 and flying <= 0:
 		_way = way.normalized()
 	hand = Talents.bites_for(p)
+	_taller = p.character.tall.over() / 2 if p.character.tall != null else 0
 	var was: bool = visible
 	visible = hand > 0 or flying >= 0
 	if visible or was:
@@ -64,7 +66,7 @@ func step(p: Player) -> void:
 
 
 func _draw() -> void:
-	var at: Vector2 = (_way * REACH - Vector2(0, UP)).round()
+	var at: Vector2 = (_way * REACH - Vector2(0, UP + _taller)).round()
 	if flying >= 0:
 		var gone: float = float(flying) / FLY_TICKS
 		for i: int in FLY_DOTS:

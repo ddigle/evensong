@@ -27,7 +27,7 @@ func _go() -> void:
 	var p: Player = _main.player
 	var a: Arena = _main.arenas[_main.current_map]
 	p.gear_on = true
-	if _main.current_map == Config.MAP_SURFACE:
+	if _main.current_map != Config.MAP_DUNGEON:
 		p.teleport(_field(a, p.sim_position))
 		await _wait(120)
 	var way: Vector2 = _open(a.data, p.sim_position)
@@ -129,12 +129,12 @@ func _swing() -> void:
 	Input.action_release(&"use_item")
 
 
-## Bare ground out of the altar's light, where a pool may lie (Arena.add_pool), the nearest there is.
+## Bare ground with room round it, out of the altar's light, where a pool may lie (Arena.add_pool): the nearest there is.
 static func _field(a: Arena, from: Vector2) -> Vector2:
-	for far: float in range(40, 400, 16):
+	for far: float in range(0, 800, 16):
 		for i: int in 48:
-			var at: Vector2 = a.safe.center + Vector2.from_angle(TAU * i / 48.0) * (a.safe.radius + far)
-			var free: bool = true
+			var at: Vector2 = from + Vector2.from_angle(TAU * i / 48.0) * far
+			var free: bool = not a.in_light(at)
 			for x: int in range(-4, 5):
 				for y: int in range(-4, 5):
 					free = free and Movement.can_stand(a.data, at + Vector2(x, y) * Config.TILE)

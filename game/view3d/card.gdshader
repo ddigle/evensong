@@ -87,7 +87,7 @@ void vertex() {
 		vec3 lit = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : INV_VIEW_MATRIX[3].xyz - at;
 		v.xyz -= mat3(VIEW_MATRIX) * face * BEHIND * clamp(dot(lit, face) * 20.0, -1.0, 1.0) * (sunny ? 1.0 - turning : 1.0);
 	}
-	vec4 p = PROJECTION_MATRIX * v;
+	vec4 p = IN_SHADOW_PASS ? PROJECTION_MATRIX * v : on_screen(PROJECTION_MATRIX, v.xyz);
 	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (IN_SHADOW_PASS ? 0.0 : 0.5 + down + fore), 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
