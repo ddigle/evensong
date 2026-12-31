@@ -121,12 +121,15 @@ func _check_game() -> void:
 		p.inventory.select(0)
 		p.test_aim = EAST
 		Input.action_press(&"use_item")
-		await await_frames(4)
+		for t: int in 60:  # till a tick has read the press: some pictures may pass with none between
+			await tree.physics_frame
+			if p.action_anim >= 0:
+				break
 		Input.action_release(&"use_item")
 		p.test_aim = Vector2(0, -80)
 		var way: Vector2 = Vector2.ZERO
 		for t: int in 90:
-			await await_frames(1)
+			await tree.physics_frame
 			var shots: Array[Arena.Shot] = main.arenas[main.current_map].shots if main.arenas.has(main.current_map) else [] as Array[Arena.Shot]
 			if not shots.is_empty():
 				way = shots[0].dir
