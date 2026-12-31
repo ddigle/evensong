@@ -176,6 +176,7 @@ const TABLE: String = "오늘의 부탁 보기"
 const TABLE_SHUT: String = "닫기"
 const BOARD: String = "오늘의 부탁"
 const BOARD_DONE: String = "들어주었습니다"
+const BOARD_NOT_YET: String = "아직 없습니다"
 const BOARD_PAYS: String = "은화 {money}닢"
 const BOARD_HOW: String = "찾아가서 건네주세요"
 const BOARD_POT: String = "저녁에 냄비가 걸립니다"
@@ -1201,7 +1202,14 @@ const RAIN_FIRST: String = "비가 옵니다 · 심은 작물이 저절로 젖�
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
 const DARK_FIRST: String = "어둡습니다 · 횃불을 바닥에 놓으세요 (상인이 팝니다)"
 ## R92: a house of the oak village is due and something lies on its ground (Main._note_waiting_plots); by the plot's id.
-const PLOT_WAITS: String = "{what} 터가 막혀 있습니다 · 터 곁에서 비켜서고 물건과 벽, 제단은 치우세요"
+const PLOT_WAITS: String = "{what} 터가 막혀 있습니다 · 터 곁에서 비켜서고 가방과 벽, 제단은 치우세요"
+## The same for one plot when the map shows what it is (Village.in_the_way), with the way to it.
+const PLOT_WAITS_FOR: Dictionary[StringName, String] = {
+	&"bag": "{what} 터에 떨어진 가방이 있습니다 · 집으면 지어집니다 · {way}",
+	&"altar": "제단이 {what} 터에 너무 가깝습니다 · 제단을 옮겨 주세요 · {way}",
+	&"wall": "벽이나 문이 {what} 터를 가립니다 · 헐어 주세요 · {way}"}
+## A house rose where things lay (Main._note_moved).
+const DROPS_MOVED: String = "집터에 떨어져 있던 물건은 집 옆으로 옮겨 두었습니다"
 const PLOTS: Dictionary[StringName, String] = {&"inn": "여관", &"smithy": "대장간", &"mill": "풍차", &"house_w": "집", &"house_e": "집",
 	&"lamps1": "등불", &"lamps2": "등불"}
 ## The rare zone entered the first time (● game-concept §4: its rare creatures are the archer's).
@@ -1221,6 +1229,13 @@ static func plot_waits(ids: Array[StringName]) -> String:
 		if not called.is_empty() and not names.has(called):
 			names.append(called)
 	return PLOT_WAITS.format({"what": " · ".join(names)})
+
+
+## The note for plot `id` alone, kept down by `why` (Village.in_the_way), `way` (px) from him.
+static func plot_waits_for(id: StringName, why: StringName, way: Vector2) -> String:
+	if not PLOT_WAITS_FOR.has(why):
+		return plot_waits([id] as Array[StringName])
+	return PLOT_WAITS_FOR[why].format({"what": PLOTS.get(id, ""), "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 static func beast(kind: StringName) -> String:

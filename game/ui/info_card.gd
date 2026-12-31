@@ -825,7 +825,7 @@ static func of_table(v: VillagerTalk.Visit, p: WorldProgress, inv: Inventory) ->
 			continue
 		var r: VillagerTalk.Request = v.open_request(id, p)
 		if r == null:
-			c.blocks.append([[NamesKo.villager(id), UiText.DIM], [NamesKo.BOARD_DONE, UiText.DIM]])
+			c.blocks.append([[NamesKo.villager(id), UiText.DIM], [NamesKo.BOARD_NOT_YET if v.waits(id, p) else NamesKo.BOARD_DONE, UiText.DIM]])
 			continue
 		var taken: int = spoken.get(r.item, 0)
 		var have: int = clampi(VillagerTalk.held(inv, r.item) - taken, 0, r.count)

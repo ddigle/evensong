@@ -141,6 +141,8 @@ signal shrine_broken(placeable: int)
 signal client_left(slot: int)
 ## M13 review, test only (bot "close"): the window's close button, pressed by a bot (Main.request_close).
 signal bot_close
+## A torch left somebody's hand at `from` for tile `cell` of map `map` (TorchThrow): `mine`, this machine's player's; `late` ticks behind the host.
+signal torch_let_go(map: int, from: Vector2, cell: Vector2i, mine: bool, late: int)
 ## Playtest together-7 (v21): a player came into the room or left it (`joined`), its character's name ("" = none) and class: the host as it
 ## admits one and as one disconnects, a client from the joined and left messages after its welcome (never for the players already there).
 signal room_changed(joined: bool, name: String, class_id: String)

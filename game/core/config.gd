@@ -228,9 +228,10 @@ const BODY_LIGHT_RADIUS_PX: int = 30
 const BODY_LIGHT_ENERGY: float = 0.55
 const BODY_LIGHT_UP_PX: float = 10.0
 ## PROVISIONAL (○ docs/design/gear.md "횃불 던지기"): the same light with a torch in his hand, on the ground too (seen by himself; it is no lamp for any
-## rule): under a fire armour's (ELEMENT_FIRE_LIGHT_RADIUS_PX, which it adds nothing to) and one on the ground. So many ticks to come up or go down.
-const HELD_TORCH_LIGHT_RADIUS_PX: int = 48
-const HELD_TORCH_LIGHT_ENERGY: float = 0.6
+## rule): as wide as a fire armour's (ELEMENT_FIRE_LIGHT_RADIUS_PX; the two do not add up) and a little stronger, half way in the picture of the first
+## dungeon from his own to one on the ground beside him. So many ticks to come up or go down.
+const HELD_TORCH_LIGHT_RADIUS_PX: int = 56
+const HELD_TORCH_LIGHT_ENERGY: float = 0.7
 const HELD_TORCH_LIGHT_TICKS: int = 12
 const FIRE_FLOOR_LIGHT_RADIUS_PX: int = 26
 const FIRE_FLOOR_LIGHT_ENERGY: float = 0.6

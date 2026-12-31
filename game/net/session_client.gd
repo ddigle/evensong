@@ -1036,6 +1036,24 @@ func _feel_dust(me: Player, f: NetProtocol.InputFrame) -> void:
 		me.action_impact.emit(Dust.EARTH, st.action, st.action_cell)
 
 
+## His own torch leaves his hand here at once (view only): the host's edit puts it there, or nothing does (TorchThrow.Flight.over).
+var _throws_torch: bool = false
+
+
+func _feel_torch(me: Player, f: NetProtocol.InputFrame) -> void:
+	var st: PlayerSim = prediction.sim
+	if f.anim >= 0 and st.action == f.anim and st.action_tick == 0:
+		_throws_torch = f.op == NetProtocol.Op.THROW and f.item == TorchThrow.TORCH
+	if not _throws_torch:
+		return
+	if st.action != RigData.Anim.THROW:
+		_throws_torch = false
+	elif st.action_tick >= Player.impact_tick_of(TorchThrow.TORCH, st.action):
+		_throws_torch = false
+		if TorchThrow.refusal(me.data, me.sim_position, st.action_cell).is_empty():
+			s.torch_let_go.emit(me.data.map_id, Combat.body_point(me.sim_position), st.action_cell, true, 0)
+
+
 func tick(action: NetBot.Action) -> void:
 	_log_unlisted()
 	var me: Player = s.local.player
@@ -1056,6 +1074,7 @@ func tick(action: NetBot.Action) -> void:
 	prayer_net.tick(s, host_now())  # M10b: the prayer's ages, the meditations, every player's zeal
 	_run_clock()  # 2-4a
 	_show_crept()
+	me.throws_far = action.far
 	var f: NetProtocol.InputFrame = me.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
 		action.use_held, action.dash, action.interact, action.skill, action.skill_slot)  # M9c: the keys 2 3 R too
 	SessionHost.note_pick(s, f)  # M9 review: the ally this machine's ring showed goes with a SKILL / THROW
@@ -1071,6 +1090,7 @@ func tick(action: NetBot.Action) -> void:
 		swaps[frame] = s.tick
 	_show_predicted(true)
 	_feel_dust(me, f)
+	_feel_torch(me, f)
 	_note_swing(me, frame)
 	if prediction.step_events & PlayerSim.CHANNEL_DONE:
 		me.channel_done.emit(prediction.sim.channel_cell)  # before the host's edits come: Main says so when nothing is left to cleanse here
@@ -1256,6 +1276,10 @@ func on_shots(payload: PackedByteArray) -> void:
 	if combat.won_tomb != null and s.local != null:
 		s.tomb_won.emit(FightRecord.told(combat.won_tomb, s.local.player.get_instance_id()))
 	combat.won_tomb = null
+	for t: NetProtocol.ShotEvent in combat.torches:
+		if s.local != null and t.owner != s.local.slot:  # his own flies since he let it go (_feel_torch)
+			s.torch_let_go.emit(combat.map, t.pos, Aim.cell_of(t.target), false, ceili(interp_delay_ticks()))
+	combat.torches.clear()
 	for note: NetProtocol.ShotEvent in combat.told:
 		if note.sub == NetProtocol.Note.FELLED:
 			if s.local != null and s.local.slot == note.count:

@@ -1,3 +1,3 @@
-script|film.gd|--map=new --seed=9 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
-script|film.gd|--village=oak --seed=9 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
-script|film.gd|--village=near --seed=9 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
+script|film.gd|--map=new --seed=9 --time=21000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
+script|film.gd|--village=oak --seed=9 --time=21000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
+script|film.gd|--village=near --seed=9 --time=21000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear

@@ -1030,6 +1030,36 @@ func _check_r81() -> void:
 			EditLog.apply_to_data(full, e)
 	check(full.drops.size() == Config.DROPS_SWEEP_AT + 8 + Config.DROPS_LOOSE_KEPT and put.slice(6).all(func(id: int) -> bool: return full.drops.has(id)),
 		"sweep: beside %d things in bags the newest %d lie on (%d in all)" % [Config.DROPS_SWEEP_AT + 8, Config.DROPS_LOOSE_KEPT, full.drops.size()])
+	# The crystals that colour a lamp go after everything else, the oldest of them first: in the sweep, for a bag, for a boss's relic alike. One by no lamp,
+	# or by one that was taken up, goes in its turn.
+	var laid: WorldData = open_world(Vector2i(40, 40))
+	var lamp: Vector2i = Vector2i(20, 30)
+	laid.set_value(WorldData.Layer.PLACEABLE, lamp, WorldData.PLACEABLE_LANTERN)
+	for c: Vector2i in [lamp + Vector2i(1, 0), lamp + Vector2i(0, 1), Vector2i(5, 30)] as Array[Vector2i]:  # drops 1 and 2 by the lamp, 3 by none
+		var one: WorldData.Drop = WorldData.Drop.new(laid.new_drop_id(), &"crystal_ice", 1, 0, c * Config.TILE + Vector2i(8, 8))
+		laid.drops[one.id] = one
+	var first: WorldData.Drop = laid.drops[1]
+	laid.drops.erase(1)
+	laid.drops[1] = first  # a map's drops are in no order of their own
+	for i: int in 4:
+		var dr: WorldData.Drop = WorldData.Drop.new(laid.new_drop_id(), &"stone_a", 1, 0, (lamp + Vector2i(1, 1)) * Config.TILE + Vector2i(8, 8))
+		laid.drops[dr.id] = dr
+	check_eq(WorldItems.oldest_plain_drops(laid, 99), [3, 4, 5, 6, 7, 1, 2] as Array[int], "by a lamp: last, whatever else lies there")
+	check_eq(WorldItems.oldest_plain_drops(laid, 6, {4: true} as Dictionary[int, bool]), [3, 5, 6, 7, 1, 2] as Array[int], "but still to be had")
+	for i: int in Config.DROPS_SWEEP_AT:
+		var dr: WorldData.Drop = WorldData.Drop.new(laid.new_drop_id(), &"stone_a", 1, 0, Vector2i(8 + (i % 30) * 16, 8 + (i / 30) * 16))
+		laid.drops[dr.id] = dr
+	var tidy: Arena = Arena.new()
+	tidy.setup(laid, 1)
+	tidy.spawning = false
+	var went: Array[int] = []
+	for e: EditLog.WorldEdit in tidy.step([] as Array[Player]):
+		if e.kind == EditLog.Kind.DROP_REMOVE:
+			went.append(e.drop_id)
+		EditLog.apply_to_data(laid, e)
+	check_eq(went, [3, 4, 5, 6, 7, 8, 9] as Array[int], "sweep: the lamp keeps its colour")
+	laid.set_value(WorldData.Layer.PLACEABLE, lamp, WorldData.PLACEABLE_NONE)
+	check_eq(WorldItems.oldest_plain_drops(laid, 2), [1, 2] as Array[int], "no lamp there any more: the oldest again")
 	# The altar's light heals, slowly, once the wait since the last HP lost is over; outside the light nothing.
 	var lit: WorldData = open_world(Vector2i(40, 40))
 	for e: EditLog.WorldEdit in AltarMove.place_edits(Rect2i(10, 10, 3, 3)):

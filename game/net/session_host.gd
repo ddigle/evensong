@@ -1025,6 +1025,9 @@ func _impact(m: NetMember) -> void:
 	if Dust.is_dust(item):
 		_dust(m)  # R89
 		return
+	if item == TorchThrow.TORCH:
+		_let_torch_go(m)
+		return
 	var here: Arena = arenas.get(m.map_id, null)
 	if item == Farming.HOE or item == Farming.WATERING_CAN or Arena.harvests(here, p, item, p.action_cell, p.action_aim):
 		_farm_impact(m, item)  # M5c: the sickle aimed at a crop harvests instead of attacking (M5a's rule)
@@ -1358,9 +1361,13 @@ func _say_felled(m: NetMember) -> void:
 ## Skills.pick_with_hint); a dash pressed in the same frame refuses it (the key's rule, Player._skill_frame); another class's THROW
 ## is refused while the skill kit is on (its key 1 is its own identity skill: Config.THROW_HERBALIST_ONLY off lets nobody else
 ## throw any more).
+## A torch in that slot goes its own way (_throw_torch).
 func _throw(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var p: Player = m.player
 	var st: ItemStack = p.inventory.stack_at(frame.slot) if frame.slot < p.inventory.hotbar_size else null
+	if st != null and st.id == TorchThrow.TORCH:
+		_throw_torch(m, frame)
+		return
 	var why: String = Potions.throw_refusal(m.class_id, st)
 	if why.is_empty() and p.skills_on and Skills.kit_skill(m.class_id, Skills.Slot.IDENTITY) != Skills.POTION_THROW:
 		why = Skills.WHY_NO_SKILL
@@ -1392,6 +1399,81 @@ func _throw(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		frame.skill = Skills.POTION_THROW
 		frame.skill_slot = Skills.Slot.IDENTITY
 		frame.skill_target = target.get_instance_id() if target != null else 0
+
+
+## The torches in the air, of every map (TorchThrow.Falling).
+var torches: Array[TorchThrow.Falling] = []
+
+
+## THROW of a torch: at the frame's tile, by the rules it has alone (TorchThrow.reaches from where the host has the thrower, TorchThrow.refusal).
+func _throw_torch(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	var why: String = "" if TorchThrow.reaches(p.sim_position, frame.cell) else WorldItems.WHY_REACH
+	if why.is_empty():
+		why = TorchThrow.refusal(p.data, p.sim_position, frame.cell)
+	if why.is_empty() and busy(p):
+		why = WHY_BUSY
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
+		return
+	frame.anim = RigData.Anim.THROW
+	frame.item = TorchThrow.TORCH
+
+
+## It leaves member `m`'s hand (offline: Main._throw_torch): looked at again, for the tile may be another since the click.
+func _let_torch_go(m: NetMember) -> void:
+	var p: Player = m.player
+	var why: String = TorchThrow.refusal(p.data, p.sim_position, p.action_cell)
+	if why.is_empty() and not Potions.take_one(p.inventory, p.action_slot, TorchThrow.TORCH, p.action_grade):
+		why = Potions.WHY_GONE
+	if not why.is_empty():
+		var n: int = m.count_refused(why)
+		s.log_event("torch_refused", "slot=%d map=%d at=%d,%d: %s n=%d" % [m.slot, m.map_id, p.action_cell.x, p.action_cell.y, why, n])
+		_say_late(m, why)
+		return
+	m.inventory_dirty = true
+	_changed = true
+	torches.append(TorchThrow.Falling.new(m.map_id, p, m.slot, p.action_cell))
+	var from: Vector2 = Combat.body_point(p.sim_position)
+	if arenas.has(m.map_id):
+		arenas[m.map_id].shot_events.append(TorchThrow.event_of(m.slot, from, p.action_cell, s.tick))
+	s.torch_let_go.emit(m.map_id, from, p.action_cell, m == s.local, 0)
+	s.log_event("torch_thrown", "slot=%d map=%d at=%d,%d" % [m.slot, m.map_id, p.action_cell.x, p.action_cell.y])
+
+
+func _step_torches() -> void:
+	for t: TorchThrow.Falling in torches.duplicate() as Array[TorchThrow.Falling]:
+		t.left -= 1
+		if t.left <= 0:
+			_land_torch(t)
+
+
+## What is in the air comes down now: the world is written (Main._save_files), and no file may miss it.
+func land_torches() -> void:
+	while not torches.is_empty():
+		_land_torch(torches[0])
+
+
+## Offline: Main.land_torch. Its thrower may have left since: then nobody has it back.
+func _land_torch(t: TorchThrow.Falling) -> void:
+	torches.erase(t)
+	var w: GameWorld = s.world_of(t.map)
+	if w == null or w.data == null:
+		return
+	var m: NetMember = s.members.get(t.slot, null)
+	if m != null and (m.player == null or m.player.get_instance_id() != t.by):
+		m = null
+	var o: WorldItems.Outcome = TorchThrow.land(w.data, t.cell, t.feet, m.player.inventory if m != null else null)
+	for e: EditLog.WorldEdit in o.edits:
+		if s.active:
+			apply_world_edit(e, t.map)
+		else:
+			w.apply_edit(e)  # the end's save: nobody is there to tell
+	var stands: bool = w.data.get_value(WorldData.Layer.PLACEABLE, t.cell) == WorldData.PLACEABLE_TORCH
+	if m != null and not stands:
+		m.inventory_dirty = true
+	_changed = true
+	s.log_event("torch_down", "slot=%d map=%d at=%d,%d stands=%s" % [t.slot, t.map, t.cell.x, t.cell.y, stands])
 
 
 ## M6-fix: the request name an accepted action frame counts under once its action started (run_frame). M9 review: a SKILL counts
@@ -1743,6 +1825,7 @@ func _say_refused(m: NetMember, why: String, of: int) -> void:
 ## The host's own frame for this tick (keys / mouse / bot) with one waiting local request attached.
 func _local_frame(action: NetBot.Action) -> NetProtocol.InputFrame:
 	var p: Player = s.local.player
+	p.throws_far = action.far
 	var f: NetProtocol.InputFrame = p.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
 		action.use_held, action.dash, action.interact, action.skill, action.skill_slot)  # M9c: the keys 2 3 R too
 	note_pick(s, f)  # M9 review
@@ -1962,6 +2045,7 @@ func tick(action: NetBot.Action, now: int) -> void:
 		var m: NetMember = s.members[slot]
 		if m.respawn_pending and not streams.has(m.peer_id):
 			_respawn(m)
+	_step_torches()
 	_step_day()  # 2-4a: before the arenas (the surface's reads the night), like offline Main
 	_step_arenas()
 	_step_boss()  # M12c: the fight's log lines, a kill's relics (in this tick's frames or the step) to their owners
