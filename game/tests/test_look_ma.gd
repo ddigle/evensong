@@ -130,7 +130,7 @@ func _check_game(turned: bool) -> void:
 		check(MapCam.now == (MapCam.MA if turned else MapCam.LAND if map == Config.MAP_SURFACE else MapCam.CAVE), "map %d through its camera" % map)
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
-		_check_signs(view, "map %d%s" % [map, ", turned" if turned else ""], turned)
+		_check_sign_dots(view, "map %d%s" % [map, ", turned" if turned else ""], turned)
 		if map == Config.MAP_SURFACE:
 			await _check_fine(main, view, "turned" if turned else "straight")
 			await _check_signs(main, view, turned)
@@ -483,7 +483,7 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 
 
 ## What the signs on the ground lie on knows where their picture lies, and cuts its steps where the dots are finer than its px (signed.gdshaderinc).
-func _check_signs(view: View3D, where: String, turned: bool) -> void:
+func _check_sign_dots(view: View3D, where: String, turned: bool) -> void:
 	var on: Dictionary[String, ShaderMaterial] = {"the floor": view._floor_mat, "what covers it": view._signs_mat}
 	if view.town != null:
 		on["the village's land"] = view.town.laid
