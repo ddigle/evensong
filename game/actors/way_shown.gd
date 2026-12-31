@@ -7,13 +7,19 @@ extends RefCounted
 ## PROVISIONAL (by feel): how much of the way he goes comes into the one shown each tick. The two keys of a diagonal are never let go in one tick: for
 ## the three or four between them it stays the diagonal. A turn by a quarter or more is there at once.
 const EASE: float = 0.23
+## PROVISIONAL (measured on packs of hounds and the deer herd: at 0.23 a picture went to and fro five times in a minute's walk): the same for who is no player.
+## Along a wall, a tree or one another they go by turns this way and that, and what is shown is the way between.
+const EASE_SLOW: float = 0.15
 ## PROVISIONAL (by feel): so far past the middle between two of the eight before the other is shown.
 const EDGE: float = deg_to_rad(5.0)
+## PROVISIONAL (by eye): so near to the middle between two of the four pictures (about 10 degrees) a blow has the one of the rules' facing, as a walk there has.
+const NEAREST: float = 0.25
 const OF_FACING: Dictionary[int, int] = {RigData.Dir.SOUTH: Aim.Sector.SOUTH, RigData.Dir.EAST: Aim.Sector.EAST, RigData.Dir.NORTH: Aim.Sector.NORTH,
 	RigData.Dir.WEST: Aim.Sector.WEST}
 
 var sector: int = Aim.Sector.SOUTH
 var _way: Vector2 = Vector2.ZERO
+var _at: Vector2 = Vector2.INF
 
 
 ## `ticks` on the way `dir` over the map.
@@ -32,6 +38,28 @@ func aims(to: Vector2) -> void:
 func _look(to: Vector2) -> void:
 	if to != Vector2.ZERO and absf(angle_difference(sector * PI / 4.0, to.angle())) > PI / 8.0 + EDGE:
 		sector = Aim.sector(to, sector)
+
+
+## A foe, a beast or one of the village at `at`, who faces `facing` by the rules: which of the four pictures to draw him with. He is seen to go the way he moves
+## (backwards, with his face to whom he backs away from), unless he strikes (`to`) or does not go by himself (`still`: thrown, or fallen).
+func of(at: Vector2, facing: int, to: Vector2 = Vector2.ZERO, still: bool = false) -> int:
+	if MapCam.now.turns == 0:
+		return facing
+	var by: Vector2 = at - _at if _at.is_finite() else Vector2.ZERO
+	_at = at
+	if to != Vector2.ZERO:
+		aims(to)
+	elif not still and by.length_squared() > 0.0001:
+		_way = _way.lerp(by.normalized() if by.dot(Vector2(PlayerSim.facing_vector(facing))) >= 0.0 else -by.normalized(), EASE_SLOW)
+		_look(_way)
+	var off: int = posmod(sector - OF_FACING[facing] + 4, 8) - 4
+	if absi(off) == 2:  # a quarter: whom he looks at is about between the two, and the rules' facing goes to and fro
+		sector = posmod(OF_FACING[facing] + signi(off), 8)
+	keep(facing)
+	var blow: Vector2 = MapCam.now.in_picture(to).normalized().abs()
+	if absf(blow.x - blow.y) > NEAREST:  # nearer to one of the four: that one, for his picture tells where the blow goes
+		return RigData.facing_toward(Vector2.ZERO, MapCam.now.in_picture(to))
+	return picture(facing)
 
 
 ## Which side of the rules' `facing` it is: -1 the way before it (Aim.Sector: against the clock), 0 the same, 1 the one after.
