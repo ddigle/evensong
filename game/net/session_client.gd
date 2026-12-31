@@ -1175,6 +1175,9 @@ func tick(action: NetBot.Action) -> void:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
 	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT, NetProtocol.Op.FILL]:
 		swaps[frame] = s.tick
+	var begun: bool = f.anim >= 0 and prediction.sim.action == f.anim and prediction.sim.action_tick == 0
+	if begun:
+		me.plays(f)
 	_show_predicted(true)
 	me.look_on(f)
 	_feel_dust(me, f)
@@ -1186,8 +1189,7 @@ func tick(action: NetBot.Action) -> void:
 		me.channel_done.emit(prediction.sim.channel_cell)  # before the host's edits come: Main says so when nothing is left to cleanse here
 	if f.op != NetProtocol.Op.NONE:
 		s.request_ticks = 3
-	if f.anim >= 0 and prediction.sim.action == f.anim and prediction.sim.action_tick == 0:
-		me.action_item = f.item
+	if begun:
 		if Potions.is_drink(f.item) or Purify.is_holy_water(f.item):
 			_bottles.append([f.item, s.tick + PlayerSim.action_ticks(f.anim) + Config.NET_SWAP_WAIT_TICKS])
 		_cut_skill = f.skill if frame != null else &""
