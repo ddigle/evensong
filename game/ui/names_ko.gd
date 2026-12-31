@@ -1182,7 +1182,7 @@ const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가
 const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입구 둘레에 약초가 돋습니다 · {way}"
 ## Ground taken back round a broken shrine (Reclaimed): the row while he stands by it, once the last ash is gone, and each morning something came up there.
 ## PROVISIONAL words.
-const ASH_LEFT: String = "부순 사당 둘레에 남은 재 {n} · 다 걷으면 터를 되찾습니다"
+const ASH_LEFT: String = "무너진 사당 둘레의 오염 {n}칸 남음 · 다 씻으면 터를 되찾습니다"
 const RECLAIMED: String = "터를 되찾았습니다 · 아침마다 되찾은 터 하나에 약초나 버섯이 돋습니다"
 const RECLAIMED_GREW: String = "되찾은 터에 {what} 돋았습니다 · {way}"
 ## What a villager's tale brought this morning (VillageTales).

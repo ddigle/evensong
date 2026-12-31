@@ -68,7 +68,7 @@ static func grows(data: WorldData, day: int, bodies: Array[Vector2] = []) -> Arr
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or data.map_id != Config.MAP_SURFACE or not data.altar_rect.has_area():
 		return out
-	var left: Array[Vector2i] = grounds(data).filter(func(c: Vector2i) -> bool: return lying(data, c).size() < MANY)
+	var left: Array[Vector2i] = grounds(data)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash([data.world_seed, day, Config.WILD_SALT, "reclaimed"])
 	var of: Array = KINDS[rng.randi_range(0, KINDS.size() - 1)]

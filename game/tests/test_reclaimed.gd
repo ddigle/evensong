@@ -138,7 +138,7 @@ func _check_played() -> void:
 	var home: Vector2 = main.player.sim_position
 	main.player.sim_position = Villagers.feet(at + Vector2i(1, 1))
 	main._update_next_step()
-	check(not _row(main).contains("재"), "it stands: no such row")
+	check(not _row(main).contains("오염"), "it stands: no such row")
 	d.set_value(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
 	main._update_next_step()
 	check(_row(main).contains(NamesKo.ASH_LEFT.format({"n": Reclaimed.ash_left(d, at)})), "broken: how much is left (%s)" % _row(main))
@@ -152,7 +152,7 @@ func _check_played() -> void:
 	check(_row(main).contains(NamesKo.ASH_LEFT.format({"n": Reclaimed.ash_left(d, at)})) and Reclaimed.ash_left(d, at) > 0, "some gone: less (%s)" % _row(main))
 	main.player.sim_position = home
 	main._update_next_step()
-	check(not _row(main).contains("재"), "away from it: no such row")
+	check(not _row(main).contains("오염"), "away from it: no such row")
 	main.player.sim_position = Villagers.feet(at + Vector2i(1, 1))
 	main._update_next_step()
 	_forget(main)
@@ -163,7 +163,7 @@ func _check_played() -> void:
 		main._update_next_step()
 	main._update_next_step()
 	check_eq(Array(_told(main)).count(NamesKo.RECLAIMED), 1, "the last: he is told once")
-	check(not _row(main).contains("재"), "and the row is over")
+	check(not _row(main).contains("오염"), "and the row is over")
 	main.player.sim_position = home
 	for t: Vector2i in Reclaimed.lying(d, at):
 		d.set_value(WorldData.Layer.VEGETATION, t, 0)
@@ -172,8 +172,9 @@ func _check_played() -> void:
 		main.day_clock.set_ticks(DayClock.cycle() - 1)
 		main._show_daylight()
 		main.step_day()
+		main._note_ring()
 		var said: String = NamesKo.reclaimed_grew(d, at, Morning.middle_px(at) - home)
-		check(Reclaimed.lying(d, at).size() == Reclaimed.MANY and _told(main).has(said), "morning %d: three, and he is told where (%s)" % [morning, _told(main)])
+		check(Reclaimed.lying(d, at).size() == Reclaimed.MANY and Array(_told(main)).count(said) == 1, "morning %d: three, and he is told where (%s)" % [morning, _told(main)])
 		for t: Vector2i in Reclaimed.lying(d, at):
 			d.set_value(WorldData.Layer.VEGETATION, t, 0)
 	main.queue_free()
