@@ -56,6 +56,13 @@ const SCARECROW_NEAR: float = 0.05
 const POST_NEAR: float = 0.1
 ## What burns: a shader's file.
 const FIRES: PackedStringArray = ["flame.gdshader", "glow.gdshader"]
+## The soft light in the air about each lamp (one square each in one mesh, told in pictures of the old look: some lie beside their lamp, one hung far before the
+## chapel's door that it was seen at). So near is the light it belongs to, so far before that it stands (units), and where the door's is from and to.
+const AIR: String = "shaft.gdshader"
+const AIR_NEAR: float = 0.75
+const AIR_BEFORE: float = 0.3
+const AIR_BELOW: float = 1.25  # a little longer downward, as told
+const AIR_OF_DOOR: Array[Vector3] = [Vector3(2.26, 1.22, -1.94), Vector3(2.26, 1.2, -5.0)]
 ## The lamps' halos, one square each in few meshes; and the dark box before a lamp's glass that is out: a little larger than that (units; by eye).
 const HALOS: String = "halos.gdshader"
 ## What leaves a warning on the ground in sight (told.gdshaderinc): the low plants, the grass between the stones, and the shade of the trees.
@@ -247,6 +254,8 @@ func setup(data: WorldData) -> void:
 		for what: StringName in TOLD_LAND:
 			if land.get_shader_parameter(TOLD_LAND[what]) != null:
 				m.set_shader_parameter(what, land.get_shader_parameter(TOLD_LAND[what]))
+	if MapCam.now.turns != 0:
+		_hang_air()
 	if Tower3D.is_there():
 		wear(load(Tower3D.SCENE) as PackedScene)
 	print("EVENSONG_TOWN scarecrow %s" % (scarecrow.node.name if scarecrow != null else &"not found"))
@@ -256,6 +265,71 @@ func setup(data: WorldData) -> void:
 		for k: int in range(pieces.size() - 1, -1, -1):
 			pieces[k].node.owner = null
 			scene.remove_child(pieces[k].node)
+
+
+## The light in the air of every lamp, as the turned look has it.
+func _hang_air() -> void:
+	var lights: PackedVector3Array = []
+	for p: Piece in _lamps:
+		lights.append(p.lamp.position)
+	var hung: Dictionary[Mesh, ArrayMesh] = {}
+	for p: Piece in pieces:
+		var g: MeshInstance3D = p.node as MeshInstance3D
+		var m: ShaderMaterial = g.material_override as ShaderMaterial if g != null else null
+		if m == null or m.shader.resource_path.get_file() != AIR:
+			continue
+		if not hung.has(g.mesh):
+			hung[g.mesh] = air_about(g.mesh, lights, MapCam.now)
+		g.mesh = hung[g.mesh]
+
+
+## `mesh` (air.gdshaderinc says what its vertices tell) with the light of each lamp round the one of `lights` it belongs to, before `cam`; what belongs to no
+## single lamp (the altar's, the gate's, the forge's), the shafts and their dust stay as they are.
+static func air_about(mesh: Mesh, lights: PackedVector3Array, cam: MapCam) -> ArrayMesh:
+	var all: Array = mesh.surface_get_arrays(0)
+	var at: PackedVector3Array = all[Mesh.ARRAY_VERTEX]
+	var told: PackedColorArray = all[Mesh.ARRAY_COLOR]
+	var uv: PackedVector2Array = all[Mesh.ARRAY_TEX_UV]
+	var by: PackedInt32Array = all[Mesh.ARRAY_INDEX]
+	var out: PackedVector3Array = at.duplicate()
+	var back: Vector3 = cam.back()
+	var right: Vector3 = cam.turned(Vector3.RIGHT)
+	var up: Vector3 = back.cross(right)
+	for t: int in range(0, by.size(), 3):
+		var i: int = by[t]
+		var a: Vector2 = uv[by[t + 1]] - uv[i]
+		var b: Vector2 = uv[by[t + 2]] - uv[i]
+		var area: float = a.cross(b)
+		if told[i].g < 0.75 or absf(area) < 0.001:
+			continue
+		var to_a: Vector3 = at[by[t + 1]] - at[i]
+		var to_b: Vector3 = at[by[t + 2]] - at[i]
+		var across: Vector3 = (to_a * b.y - to_b * a.y) / area
+		var along: Vector3 = (to_b * a.x - to_a * b.x) / area
+		var home: Vector3 = _home_of(at[i] - across * uv[i].x - along * uv[i].y, lights)
+		if home == Vector3.INF:
+			continue
+		home += back * AIR_BEFORE
+		for k: int in 3:
+			var q: Vector2 = uv[by[t + k]]
+			out[by[t + k]] = home + (right * q.x + up * q.y * (1.0 if q.y > 0.0 else AIR_BELOW)) * across.length()
+	all[Mesh.ARRAY_VERTEX] = out
+	var hung: ArrayMesh = ArrayMesh.new()
+	hung.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
+	return hung
+
+
+## Where the lamp is whose light in the air was told at `at` (INF: there is none).
+static func _home_of(at: Vector3, lights: PackedVector3Array) -> Vector3:
+	if at.distance_to(AIR_OF_DOOR[0]) < 0.1:
+		return AIR_OF_DOOR[1]
+	var home: Vector3 = Vector3.INF
+	var near: float = AIR_NEAR
+	for l: Vector3 in lights:
+		if l.distance_to(at) < near:
+			near = l.distance_to(at)
+			home = l
+	return home
 
 
 ## Lays MOON on the nights of a material's hours `by`.

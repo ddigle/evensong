@@ -118,6 +118,7 @@ class Card:
 	var tall: bool = false  # and he is seen by it (_grow): in a cell of TALL, or
 	var middle: bool = false  # of MIDDLE
 	var figure: TallView  # that one
+	var coarse: bool = false  # its picture is in the flat game's px where the dots are finer: finer.gdshaderinc
 	var plain: bool = false
 	var push: Vector3 = Vector3.ZERO  # so far off its foot it is drawn (units): nearer the camera, on the same spot of the picture (what hangs on a wall)
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
@@ -718,7 +719,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	if c.fine_plant or c.fine_drop:  # as high as it is drawn, as the figures are; its shader brings it to the picture's dots, for it is not laid anew every frame
 		px = Vector2(1.0, 1.0 / cos(look.angle)) * Ground3D.PX
 		far = -1.0
-	if c.tall and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
+	if (c.tall or c.coarse) and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
 		if look != _looked:
 			_looked = look
 			_right = look.turned(Vector3.RIGHT)
@@ -726,7 +727,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 			_ahead = look.turned(Vector3(0.0, -sin(look.angle), -cos(look.angle)))
 		far = maxf((foot - eye).dot(_ahead), 0.1)
 		foot = _on_dot(foot, Vector2(far, far) / lens)
-		px = Vector2(1.0, 1.0 / cos(look.angle)) * MapCam.DOTS_PX * far / lens
+		px = Vector2(1.0, 1.0 / (look.rise if c.coarse else cos(look.angle))) * MapCam.DOTS_PX * far / lens  # the flat game's: as high as ever, for all that is hung over them, and the mouse, goes by that
 	if far != c.as_far:
 		c.as_far = far
 		c.mesh.set_instance_shader_parameter(&"as_far", far)
@@ -1466,6 +1467,9 @@ func _near(c: Card) -> bool:
 	RenderingServer.canvas_item_set_parent(c.frame, sheet.world_2d.canvas)
 	var size: Vector2i = (MIDDLE if c.middle else TALL) / FINE if c.tall else BIG if c.big else SMALL
 	c.fine = FINE if c.tall else 1
+	if c.coarse != (MapCam.now.dotted and not c.tall):
+		c.coarse = not c.coarse
+		c.mesh.set_instance_shader_parameter(&"coarse", float(c.coarse))
 	c.box = Rect2(-(MIDDLE_FOOT if c.tall and c.middle else BIG_FOOT if c.big else SMALL_FOOT), size)
 	c.on_sheet = Rect2(_corner(c), size * c.fine)
 	RenderingServer.canvas_item_set_transform(c.frame, Transform2D(0.0, c.on_sheet.position))

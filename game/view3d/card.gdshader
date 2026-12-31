@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
 #include "warned.gdshaderinc"
 #include "foot.gdshaderinc"
+#include "finer.gdshaderinc"
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
@@ -108,10 +109,11 @@ void fragment() {
 	}
 	vec2 size = vec2(textureSize(sheet, 0));
 	vec2 px = clamp(UV * box.zw, vec2(0.01), box.zw - 0.01) + box.xy;
+	vec2 bare = px;
 	vec2 seam = floor(px + 0.5);
 	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
 	px = clamp(px, box.xy + 0.5, box.xy + box.zw - 0.5);
-	vec4 c = textureLod(sheet, px / size, 0.0);
+	vec4 c = coarse > 0.0 && !IN_SHADOW_PASS ? finer(sheet, bare, ivec4(box)) : textureLod(sheet, px / size, 0.0);
 	if (many && !IN_SHADOW_PASS && c.a >= 0.5 && warned(ground_behind(spot, CAMERA_POSITION_WORLD, root, flat_origin, ground_depth)) > 0.4) {
 		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)
 	}
@@ -144,7 +146,7 @@ void fragment() {
 	if (rim > 0.0 && c.a >= 0.5) {
 		vec2 here = floor(px) + 0.5;
 		float open = step(textureLod(sheet, (here - vec2(0.0, 1.0)) / size, 0.0).a, 0.5) + 0.7 * step(textureLod(sheet, (here + vec2(1.0, 0.0)) / size, 0.0).a, 0.5);
-		vec2 off = (here - box.xy - brand.xy) * (as_far > 0.0 ? 0.25 : 1.0);    // Cards3D.FINE: a figure of his own
+		vec2 off = (here - box.xy - brand.xy) * (as_far > 0.0 && coarse <= 0.0 ? 0.25 : 1.0);    // Cards3D.FINE: a figure of his own
 		float red = brand.z * exp(-dot(off, off) / 260.0);    // on his edge it goes farther than on his robe
 		EMISSION += mix(vec3(0.42, 0.48, 0.66), vec3(3.2, 0.30, 0.14), red) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
 		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * brand.z * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);

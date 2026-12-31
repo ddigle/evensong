@@ -24,4 +24,4 @@ game/art/river_village/town/
 game/art/river_village/belfry/
 # 새 던전과 메뉴 뒤의 새 마을 그림 (사람이 허락할 때까지 넣지 않는다, docs/design/README.md)
 game/art/deep/
-game/art/title/river.webp*
+game/art/title/river*.webp*

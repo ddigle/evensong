@@ -910,7 +910,7 @@ func _check_turned(main: Main, view: View3D) -> void:
 					_check_dots(view.cards, his, odd)
 	TallSheet._known[OTHER] = null
 	await await_frames(2)
-	check(not his.tall and his.as_far == 0.0, "and his small body again")
+	check(not his.tall and his.coarse, "and his small body again")
 	for f: String in ["card", "card_soft", "card_behind"]:
 		check(View3D.shader("res://view3d/%s.gdshader" % f).code.contains("on_screen(PROJECTION_MATRIX, v.xyz)"), "%s draws every row as far as the feet" % f)
 	var root: Window = main.get_tree().root
