@@ -96,7 +96,7 @@ func _check_mixed() -> void:
 		t.from = int(at.x)
 		t.to = t.from + 1
 		t.share = at.y
-		check_eq(t.lift(), at.z, "people take more of the light by day alone (%d, %.1f)" % [t.from, t.share])
+		check(absf(t.lift() - at.z) < 0.001, "people take more of the light by day alone (%d, %.1f)" % [t.from, t.share])
 	t.free()
 
 

@@ -1,9 +1,8 @@
 extends SceneTree
 ## Warnings on the ground where something would cover them: a crossbow's line and a firebomb's ring behind the bushes south of the river village, and under the
-## village's trees, and across the rise in the village. Each twice, a frame apart: as it is, and as it was before the plants and the shade left them out.
-## OUT/<ma | was>_<field | shade | rise>_<line | ring>_<now | before>.png
+## village's trees, down in it and up on its hill. Each twice, a frame apart: as it is, and as it was before the plants and the shade left them out.
+## OUT/<ma | was>_<field | shade | hill>_<line | ring>_<now | before>.png
 const FIELD: Vector2i = Vector2i(60, 74)
-const RISE: Vector2i = Vector2i(70, 36)  # the way up
 const FAR: float = 72.0
 const EVEN: Vector2i = Vector2i(29, 21)  # the village's own tile that lies in the middle of its scene
 var _main: Main
@@ -39,10 +38,10 @@ func _go() -> void:
 	p.local_input = false
 	var look: String = "ma" if MapCam.now.dotted else "was"
 	await _at("%s_field" % look, FIELD, Vector2(-1, 0))
-	var under: Vector3i = _shaded()
-	print("EVENSONG_FILM shade at %s, told %d" % [under, View3D.live.town.told.size() if View3D.live.town != null else -1])
-	await _at("%s_shade" % look, Vector2i(under.x, under.y), Vector2(-1, 0) if under.z == 0 else Vector2(0, -1))
-	await _at("%s_rise" % look, RISE, Vector2(0, -1))
+	for up: bool in [false, true] as Array[bool]:
+		var under: Vector3i = _shaded(up)
+		print("EVENSONG_FILM shade at %s, told %d" % [under, View3D.live.town.told.size() if View3D.live.town != null else -1])
+		await _at("%s_%s" % [look, "hill" if up else "shade"], Vector2i(under.x, under.y), Vector2(-1, 0) if under.z == 0 else Vector2(0, -1))
 	print("EVENSONG_FILM done")
 	quit()
 
@@ -62,6 +61,7 @@ func _at(name: String, c: Vector2i, from: Vector2) -> void:
 			await physics_frame
 			if h.telegraphing() and h.telegraph() - h.state_ticks <= 8:
 				break
+		print("EVENSONG_FILM %s %s warned: %s" % [name, kind, h.telegraphing()])
 		var both: Array[Image] = []  # written only then: that takes longer than the line lies there
 		for was: bool in [false, true] as Array[bool]:
 			_before = was
@@ -76,8 +76,9 @@ func _at(name: String, c: Vector2i, from: Vector2) -> void:
 		p.teleport(at)
 
 
-## The tile of the village, and whether the shooter stands west (0) or north (1) of it, where the way between them lies deepest in the trees' shade.
-func _shaded() -> Vector3i:
+## The tile of the village, `up` on its hill or down, and whether the shooter stands west (0) or north (1) of it, where the way between them lies deepest in
+## the trees' shade.
+func _shaded(up: bool) -> Vector3i:
 	var p: Player = _main.player
 	var o: Vector2i = Village.origin_of(p.data)
 	var mat: ShaderMaterial = null
@@ -91,6 +92,10 @@ func _shaded() -> Vector3i:
 	if img.is_compressed():
 		img.decompress()
 	var box: Vector4 = mat.get_shader_parameter(&"box")
+	var land: Texture2D = mat.get_shader_parameter(&"ground")
+	var high: Image = land.get_image()
+	if high.is_compressed():
+		high.decompress()
 	var best: Vector3i = Vector3i(FIELD.x, FIELD.y, 0)
 	var least: float = INF
 	for y: int in range(6, 40):
@@ -103,6 +108,10 @@ func _shaded() -> Vector3i:
 						sum = INF
 						break
 					var uv: Vector2 = (Vector2(t - EVEN) - Vector2(box.x, box.y)) / Vector2(box.z, box.w)
+					var on: float = high.get_pixelv(Vector2i((uv.clampf(0.0, 0.999) * Vector2(high.get_size())).floor())).r
+					if on < 0.95 if up else on > 0.05:
+						sum = INF
+						break
 					sum += img.get_pixelv(Vector2i((uv.clampf(0.0, 0.999) * Vector2(img.get_size())).floor())).r
 				if sum < least:
 					least = sum
