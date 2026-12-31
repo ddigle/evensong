@@ -178,6 +178,11 @@ func _check_unseen() -> void:
 func _check_load() -> void:
 	var m: Down = _down(DayFind.Kind.LOAD)
 	var spot: DayFind.Spot = m.spot()
+	var bag: Vector2i = spot.room.get_center() if spot.room.get_center() != spot.cell else spot.room.get_center() + Vector2i.LEFT
+	m.d.set_value(WorldData.Layer.PLACEABLE, bag, WorldData.PLACEABLE_BAG)
+	m.second()
+	check(m.value(spot.cell) == WorldData.PLACEABLE_NONE, "somebody's bag lies in that room: none beside it")
+	m.d.set_value(WorldData.Layer.PLACEABLE, bag, WorldData.PLACEABLE_NONE)
 	m.second()
 	check(m.value(spot.cell) == WorldData.PLACEABLE_LOAD and m.d.drops_at(spot.cell).size() == Config.DAY_FIND_LOAD.size(), "a pilgrim's things")
 	check(Movement.can_stand(m.d, Arena.spawn_feet(spot.cell)), "it is in nobody's way")
