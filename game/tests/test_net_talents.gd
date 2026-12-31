@@ -296,6 +296,7 @@ func _check_counted() -> void:
 		_tick(r)
 	fell.call(HereticSim.HOUND, true, [her, own] as Array[Player])
 	check(own.talents.felled == ({HereticSim.HOUND: 1} as Dictionary[StringName, int]) and her.talents.open(Talents.LEADER), "the host's own, and hers is open now")
+	check_eq(own.talents.news, [HereticSim.HOUND] as Array[StringName], "his is left for his own game to say (Main._watch_talents)")
 	check_eq(heard[103], [], "not yet there")
 	_tick(r, r.delay)
 	check_eq([heard[103], heard[101]], [[HereticSim.HOUND], []], "she hears of it once, he who did not fight it never")
