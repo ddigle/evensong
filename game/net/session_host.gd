@@ -1615,11 +1615,13 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 
 
 ## A villager's request handed over (VillagerTalk): one a day for each villager, for all who play. The sender's bag pays and has the silver, and the farmer
-## waters the garden in return (VillageFavour); everyone hears that it is served with the next world message.
+## waters the garden in return (VillageFavour); everyone hears that it is served with the next world message. A villager's share of the bell tower goes the
+## same way (Belfry; NetProtocol.hand_is_share), once he has nothing else to ask for today: whole, for as many as play here now, and nothing is paid for it.
 func _hand(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var p: Player = m.player
 	var progress: WorldProgress = world_progress()
-	var id: StringName = VillagerTalk.IDS[frame.slot]
+	var id: StringName = NetProtocol.hand_to(frame)
+	var share: bool = NetProtocol.hand_is_share(frame)
 	var why: String = ""
 	var r: VillagerTalk.Request = null
 	if not m.take_op():
@@ -1632,17 +1634,26 @@ func _hand(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		why = VillagerTalk.WHY_OTHER_DAY
 	else:
 		r = VillagerTalk.request(id, p.data.world_seed, progress.day, progress.day_tier)
-		why = VillagerTalk.hand_over(id, r, p.inventory, progress) if r != null else VillagerTalk.WHY_SERVED
+		if share:
+			var first: bool = r != null and not progress.served.has(id)
+			r = Belfry.share(progress, id)
+			why = Belfry.WHY_NONE if first else Belfry.give(progress, id, p.inventory)
+		else:
+			why = VillagerTalk.hand_over(id, r, p.inventory, progress) if r != null else VillagerTalk.WHY_SERVED
 	if not why.is_empty():
 		_refuse_op(m, frame, why)
 		return
 	var watered: int = 0
-	if id == &"farmer":
+	if id == &"farmer" and not share:
 		watered = VillageFavour.water(p.data, farm_of(Config.MAP_SURFACE), func(e: EditLog.WorldEdit) -> void: apply_world_edit(e, Config.MAP_SURFACE))
 	p.inventory.changed.emit()
 	m.count_done("hand")
 	m.inventory_dirty = true
 	_changed = true
+	if share:
+		s.log_event("belfry", "slot=%d villager=%s item=%s n=%d stage=%d left=%d day=%d" % [m.slot, id, r.item, r.count, Belfry.stage(progress),
+			Belfry.left(progress).size(), progress.day])
+		return
 	s.log_event("favour", "slot=%d villager=%s item=%s n=%d silver=%d day=%d tale=%d watered=%d" % [m.slot, id, r.item, r.count, r.reward, progress.day,
 		progress.tale(id), watered])
 

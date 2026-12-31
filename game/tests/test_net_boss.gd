@@ -553,7 +553,17 @@ func _check_world_codec() -> void:
 	check(NetProtocol.decode_world(every).ok, "(all four served is taken)")
 	var five: PackedByteArray = lived.slice(0, at_m)
 	five.append_array(PackedByteArray([5, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0]))
-	check(five.size() == NetProtocol.world_size(0, 5) and not NetProtocol.decode_world(five).ok, "format-29: a fifth villager's favours are refused")
+	check(five.size() == NetProtocol.world_size(0, 5) and not NetProtocol.decode_world(five).ok, "format-29: a fifth villager's favours are refused: that place is the bell tower's, and 1 no number of its")
+	for n: int in [16, 31, 69, 80, 15, 81, 255]:
+		five[five.size() - 1 - NetProtocol.WORLD_TAIL_SIZE] = n
+		var told: NetProtocol.WorldState = NetProtocol.decode_world(five)
+		check(told.ok == (n >= 16 and n <= 80) and (not told.ok or told.tale_at(4) == n), "the bell tower at %d" % n)
+	var six: PackedByteArray = lived.slice(0, at_m)
+	six.append_array(PackedByteArray([6, 1, 1, 1, 1, 16, 1, 0, 0, 0, 0, 0, 0]))
+	check(six.size() == NetProtocol.world_size(0, 6) and not NetProtocol.decode_world(six).ok, "a sixth's are refused")
+	var built: WorldProgress = WorldProgress.new()
+	built.tales[Belfry.KEY] = 2 * Belfry.SIXTEEN + 6
+	check_eq(NetProtocol.tale_list(built), PackedByteArray([0, 0, 0, 0, 38]), "nobody served yet: it keeps its place")
 	var ends_0: PackedByteArray = lived.slice(0, at_m)
 	ends_0.append_array(PackedByteArray([2, 3, 0, 0, 0, 0, 0, 0, 0]))
 	check(ends_0.size() == NetProtocol.world_size(0, 2) and not NetProtocol.decode_world(ends_0).ok, "format-29: a favours' list ending in 0 is refused")
