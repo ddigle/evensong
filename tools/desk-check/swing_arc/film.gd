@@ -1,6 +1,6 @@
 extends SceneTree
 ## --look=ma: the band a tall figure's blow leaves in the air (SwingArc), eight ways as it lands, and its next two steps to the side and to the eye. Last with
-## a foe before him, and in silver. Where the game has no figure of his class (actors/tall/) he is the tests' plain one. OUT/<class>_<way>_<step>.png
+## a foe before him, and in silver; and the blade of his second key's skill (SkillVfx.FROM_LEFT) four ways: from the hand the band comes from. Where the game has no figure of his class (actors/tall/) he is the tests' plain one. OUT/<class>_<way>_<step>.png
 const TALL := preload("res://tests/test_tall.gd")
 const NAMES: PackedStringArray = ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"]  # in the picture
 var _main: Main
@@ -45,6 +45,9 @@ func _go() -> void:
 	p.inventory.slots[0] = ItemStack.new(silver, 1, Gear.max_durability(silver))
 	p.inventory.select(0)
 	await _blow(0, "silver_right", 1)
+	if p.class_id() != "miner":
+		for way: int in [0, 2, 5, 7] as Array[int]:
+			await _skill(way)
 	print("FILM done")
 	quit()
 
@@ -72,9 +75,25 @@ func _blow(way: int, what: String, steps: int) -> void:
 		print("FILM %s: bad, nothing was seen" % what)
 
 
-func _step(way: int, uses: bool) -> void:
+## The skill to `way`, two pictures of its blade.
+func _skill(way: int) -> void:
 	var p: Player = _main.player
-	p.tick_controls(Vector2i.ZERO, p.sim_position + _way(way) * 60.0, true, uses, false, 1.0 / 60.0, false)
+	var a: Arena = _main.arenas[Config.MAP_SURFACE]
+	p.teleport(_at)
+	p.skills.cooldowns.fill(0)
+	p.skills.resource = 100
+	for t: int in 120:
+		_step(way, false, Skills.Slot.WEAPON if t == 40 else -1)
+		await physics_frame
+		for b: Arena.Burst in a.bursts:
+			if b.age in [4, 10]:
+				print("FILM skill %s: burst %d at age %d" % [NAMES[way], b.kind, b.age])
+				await _shot("skill_%s_%d" % [NAMES[way], b.age])
+
+
+func _step(way: int, uses: bool, skill: int = -1) -> void:
+	var p: Player = _main.player
+	p.tick_controls(Vector2i.ZERO, p.sim_position + _way(way) * 60.0, true, uses, false, 1.0 / 60.0, false, false, false, skill)
 
 
 func _shot(what: String) -> void:
