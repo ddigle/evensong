@@ -123,6 +123,7 @@ var _join_address: LineEdit
 var _join_recent: GridContainer
 var _join_recent_label: Label
 var _join_error: Label
+var _river: Dictionary[String, bool] = {}  # the saved worlds the list has read: which has the river village
 var _join_go: Button
 ## 2-4: 들어가기's 다른 캐릭터: the next character picked goes straight back to the address.
 var _pick_for_join: bool = false
@@ -673,10 +674,13 @@ static func _why_not(path: String, stands: bool) -> String:
 
 func world_rows() -> Array[Array]:
 	var out: Array[Array] = []
+	_river.clear()  # a deleted one's name may be a new one's
 	for n: String in store.world_names():
 		var s: WorldSave.Saved = WorldSave.load_from(store.world_path(n))
 		var what: String = "지형 번호 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
-		if s.ok() and Village.new_kind == Village.Kind.RIVER and Village.kind_of(s.maps[Config.MAP_SURFACE]) != Village.Kind.RIVER:
+		if s.ok():
+			_river[n] = Village.kind_of(s.maps[Config.MAP_SURFACE]) == Village.Kind.RIVER
+		if s.ok() and Village.new_kind == Village.Kind.RIVER and not _river[n]:
 			what += " · " + NamesKo.OLD_VILLAGE  # it keeps its look: not to be taken for the new one gone wrong
 		out.append([n, "%s · %s" % [cut_name(n), what], s.ok()])
 	return out
@@ -860,8 +864,16 @@ func pick_mode(p_hosting: bool) -> void:
 	show_screen(Screen.WORLDS)
 
 
-## `world` picked or just named: 방 열기 shows the room first, 혼자 하기 starts.
+## Whether `world` has the river village: a saved one as the list has read it, one that is to be made as new ones have it.
+func has_river(world: String) -> bool:
+	return _river.get(world, Village.new_kind == Village.Kind.RIVER)
+
+
+## `world` picked or just named: 방 열기 shows the room first, 혼자 하기 starts. The picture of its village is read from now on (Town3D.ask): while the room is
+## opened, and while the world is made.
 func pick_world(world: String, world_seed: int = 0) -> void:
+	if has_river(world):
+		Town3D.ask()
 	if not hosting:
 		start_world(world, world_seed)
 		return
