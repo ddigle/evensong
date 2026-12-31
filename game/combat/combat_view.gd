@@ -16,6 +16,7 @@ extends Node
 
 ## PROVISIONAL (by eye): in how many px of its way a shot comes from the bow of a tall figure onto its line (_aside).
 const SHOT_EASE_PX: float = 40.0
+const CALLER: StringName = &"caller"  # of a burst's node: the TallFigure (its instance id) that does it itself (_calls)
 ## IMPL: bars over a downed player (bleed-out, revive): width, place above the feet.
 const DOWN_BAR_WIDTH: int = 16
 const DOWN_BAR_Y: int = -22
@@ -278,7 +279,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		sp.visible = not Stuck3D.draws()
 		var from: Vector2 = n.get_meta(&"from")
 		if from != Vector2.ZERO:
-			from *= maxf(1.0 - s.pos.distance_to(s.origin) / SHOT_EASE_PX, 0.0)
+			from *= eased(s.pos.distance_to(s.origin))
 			for part: Node2D in n.get_children():
 				part.position = from.round() - Vector2(0, Config.SHOT_DRAW_LIFT_PX)
 			if from == Vector2.ZERO:
@@ -369,8 +370,30 @@ static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
 		if is_instance_valid(p) and p.get_instance_id() == s.owner_id and p.character.tall != null:
 			var from: Vector2 = p.character.tall.muzzle()
 			if from != Vector2.INF:
-				return from + Vector2(0, Config.SHOT_DRAW_LIFT_PX) - MapCam.now.in_picture(s.origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
+				return _beside(p, s.origin, from)
 	return Vector2.ZERO
+
+
+## How far in the picture from what is let go over `origin` the place `from` (px from the feet of `p`, in the picture) is.
+static func _beside(p: Player, origin: Vector2, from: Vector2) -> Vector2:
+	return from + Vector2(0, Config.SHOT_DRAW_LIFT_PX) - MapCam.now.in_picture(origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
+
+
+## The same of what tall figure `p` throws from `origin`: his hand lets it go, not the middle of his body.
+static func from_hand(p: Player, origin: Vector2) -> Vector2:
+	return _beside(p, origin, p.character.tall.hand()) if is_instance_valid(p) and p.character.tall != null else Vector2.ZERO
+
+
+## How much of that is left after `flown` px of its way.
+static func eased(flown: float) -> float:
+	return maxf(1.0 - flown / SHOT_EASE_PX, 0.0)
+
+
+## How far (px in the picture) thrown potion `f` is drawn from its place now.
+func flask_aside(f: Arena.Flask) -> Vector2:
+	var n: Node2D = flasks.get(f.id, null)
+	var from: Vector2 = n.get_meta(&"from", Vector2.ZERO) if n != null else Vector2.ZERO
+	return from * eased(f.pos.distance_to(f.origin))
 
 
 func _shot_node(s: Arena.Shot) -> Node2D:
@@ -414,6 +437,7 @@ func _sync_bursts() -> void:
 		if sheet != &"":  # 2-3 R73: its strip (an arc turned to its aim)
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
 				MapCam.now.in_picture(Combat.aim_vector(b.aim)).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
+			sprite.visible = not _calls(b, n)
 			sprite.flip_v = SkillVfx.FROM_LEFT.has(sheet) and SwingArc.from_right(instance_from_id(b.owner_id) as Player, b.aim)
 			n.set_meta(BLADE, SkillVfx.is_blade(sheet, sprite.frame))
 			if SkillVfx.GROUND.has(sheet):
@@ -423,11 +447,26 @@ func _sync_bursts() -> void:
 		_set_texture(ring, burst_texture(b.kind, burst_frame(b.age), b.radius), -Vector2.ONE * burst_half(b.radius))
 	for id: int in bursts.keys():
 		if not seen.has(id):
+			var who: int = (bursts[id] as Node2D).get_meta(CALLER, 0)
+			var by: TallFigure = instance_from_id(who) as TallFigure if who != 0 else null
+			if by != null:
+				by.calls(-1.0)
 			_free(bursts[id])
 			bursts.erase(id)
 			if burst_grounds.has(id):
 				_free(burst_grounds[id])
 				burst_grounds.erase(id)
+
+
+## Whether burst `b` is a call and he who calls a tall figure: he does it himself then, with a light at the end of his blade; the strip's pillar stood before his
+## face. What is on the ground, as wide as it is heard, stays. `n`: the burst's node.
+func _calls(b: Arena.Burst, n: Node2D) -> bool:
+	var by: Player = instance_from_id(b.owner_id) as Player if b.kind == Arena.BurstKind.TAUNT and b.owner_id != 0 else null
+	if by == null or by.character.tall == null:
+		return false
+	by.character.tall.calls(float(b.age) / Config.SKILL_BURST_TICKS)
+	n.set_meta(CALLER, by.character.tall.get_instance_id())
+	return true
 
 
 ## 2-3: what of burst `b`, drawn with strip `sheet`, is on the ground where its blow lands, under everybody; the burst's node `n` moves there too (it
@@ -628,9 +667,10 @@ func _sync_flasks() -> void:
 			n.add_child(sp)
 			entities.add_child(n)
 			flasks[f.id] = n
+			n.set_meta(&"from", from_hand(instance_from_id(f.owner_id) as Player if f.owner_id != 0 else null, f.origin))
 		n.position = f.pos.round()
 		var bottle: Sprite2D = n.get_node(^"Sprite") as Sprite2D
-		bottle.position = Vector2(flask_offset(f.progress()))
+		bottle.position = Vector2(flask_offset(f.progress())) + flask_aside(f).round()
 		var turning: AtlasTexture = ShotArt.flask(f)
 		if turning != null:
 			bottle.texture = turning

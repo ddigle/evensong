@@ -15,6 +15,10 @@ const MEND_BITS: int = 18
 const MEND_LIGHT: Color = Color(0.85, 1.0, 0.5)
 const MEND_GLOW: float = 0.22
 const MEND_SEC: float = 0.7
+## In whole dots they are small crosses and grains of light that rise slower on either side of him, so far (units) from his middle: none goes up before his face.
+## PROVISIONAL (by eye).
+const MEND_SEC_FINE: float = 1.1
+const MEND_ASIDE: float = 0.55
 const ROCK: Color = Color(0.5, 0.4, 0.3)
 const ROCK_2: Color = Color(0.42, 0.4, 0.42)  # the second dungeon's
 const BUILT: Color = Color(0.6, 0.55, 0.53)
@@ -101,6 +105,8 @@ static var _along: ParticleProcessMaterial  # _shard to one side
 static var _gleam: QuadMesh
 static var _mend: ParticleProcessMaterial
 static var _mote: QuadMesh
+static var _mend_beside: ParticleProcessMaterial
+static var _quads: Dictionary[int, QuadMesh] = {}  # _fine
 
 
 ## What the edit of a WALL value `was` into `now` shows (a door opened or closed: nothing).
@@ -328,7 +334,11 @@ func mend(at: Vector2, amount: int) -> void:
 		return
 	if _bits == null:
 		_make()
-	_once(MEND_BITS, 0.9, _mend, _mote, ground.at(at) + MapCam.now.turned(Vector3(0.0, 0.6, 0.3)), 0.75)
+	if MapCam.now.dotted:
+		for side: float in [-1.0, 1.0] as Array[float]:  # beside him: before his face there are none
+			_once(MEND_BITS / 2, MEND_SEC_FINE, _mend_beside, _fine(View3D.Bit.CROSS), ground.at(at) + MapCam.now.turned(Vector3(side * MEND_ASIDE, 0.5, 0.3)), 0.6)
+	else:
+		_once(MEND_BITS, 0.9, _mend, _mote, ground.at(at) + MapCam.now.turned(Vector3(0.0, 0.6, 0.3)), 0.75)
 	if View3D.live != null and View3D.live.glints != null:
 		View3D.live.glints.flash(at, 10.0, MEND_LIGHT, MEND_GLOW, MEND_SEC)
 
@@ -364,7 +374,7 @@ func shards(at: Vector2, up: float, way: Vector2, walled: bool) -> void:
 		return
 	if _bits == null:
 		_make()
-	var p: GPUParticles3D = _once(SHARDS if walled else SHARDS_SPENT, SHARDS_SEC, _shard, _gleam, ground.at(at, up / MapCam.now.rise))
+	var p: GPUParticles3D = _once(SHARDS if walled else SHARDS_SPENT, SHARDS_SEC, _shard, _fine(View3D.Bit.SPARK, _gleam), ground.at(at, up / MapCam.now.rise))
 	p.rotation.y = _turn(-way if walled else way)
 	if walled and View3D.live != null and View3D.live.glints != null:
 		View3D.live.glints.glimmer(at, up, SHARD_GLOW, SHARD_LIGHT, SHARDS_SEC)
@@ -378,7 +388,7 @@ func stopped_by_light(at: Vector2, up: float, middle: Vector2) -> void:
 		_make()
 	var edge: Vector2 = (at - middle).orthogonal()
 	for way: Vector2 in [edge, -edge] as Array[Vector2]:
-		var p: GPUParticles3D = _once(SHARDS_EDGE, SHARDS_SEC, _along, _gleam, ground.at(at, up / MapCam.now.rise))
+		var p: GPUParticles3D = _once(SHARDS_EDGE, SHARDS_SEC, _along, _fine(View3D.Bit.SPARK, _gleam), ground.at(at, up / MapCam.now.rise))
 		p.rotation.y = atan2(way.x, way.y / Ground3D.A)  # as it lies on the ground
 
 
@@ -403,6 +413,17 @@ func _once(n: int, life: float, how: ParticleProcessMaterial, what: Mesh, at: Ve
 	p.finished.connect(p.queue_free)
 	p.restart()
 	return p
+
+
+## What `bit` is drawn on in whole dots; else `plain`.
+static func _fine(bit: View3D.Bit, plain: Mesh = null) -> Mesh:
+	if not MapCam.now.dotted:
+		return plain
+	if not _quads.has(bit):
+		var q: QuadMesh = QuadMesh.new()
+		q.material = View3D.bit_look(bit)
+		_quads[bit] = q
+	return _quads[bit]
 
 
 static func _make() -> void:
@@ -482,6 +503,10 @@ static func _make() -> void:
 	_mend.gravity = Vector3.ZERO
 	_mote = motes.draw_pass_1 as QuadMesh
 	motes.free()
+	_mend_beside = _mend.duplicate() as ParticleProcessMaterial
+	_mend_beside.emission_box_extents = Vector3(0.24, 0.5, 0.12)
+	_mend_beside.initial_velocity_min = 0.5
+	_mend_beside.initial_velocity_max = 1.3
 	var gleams: GPUParticles3D = View3D._specks(SHARDS, SHARDS_SEC, 1.4 * Ground3D.PX, SHARD.srgb_to_linear())  # a speck's colour is taken as linear
 	_shard = gleams.process_material as ParticleProcessMaterial
 	_shard.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX

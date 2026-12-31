@@ -207,7 +207,8 @@ func cracked(at: Vector2, reach: float, hue: Vector3, stays: float) -> void:
 
 ## Pluses rise out of the ground round `at` till they are told to stop (still).
 func mend(at: Vector2, reach: float) -> GPUParticles3D:
-	return bits(over(at, 0.2), clampi(roundi(PLUSES * reach), 2, PLUSES_MOST), Color(1.3, 1.3, 1.3), PLUS_RISES, {"stay": true, "burst": 0.0, "g": 0.0, "slow": 0.6,
+	var green: Color = PLUS_HUES["g"] if MapCam.now.dotted else Color.WHITE  # the voxels have it of themselves
+	return bits(over(at, 0.2), clampi(roundi(PLUSES * reach), 2, PLUSES_MOST), Color(green.r * 1.3, green.g * 1.3, green.b * 1.3), PLUS_RISES, {"stay": true, "burst": 0.0, "g": 0.0, "slow": 0.6,
 		"fast": 1.1, "spread": 4.0, "box": Vector3(reach * 0.62, 0.05, reach * 0.62 / Ground3D.A), "vary": 0.0, "plus": true})
 
 
@@ -326,6 +327,8 @@ static func _cube(px: float, lit: bool) -> Mesh:
 
 
 static func _plus() -> Mesh:
+	if MapCam.now.dotted:
+		return Debris3D._fine(View3D.Bit.PLUS)
 	if not _sheets.has("plus"):
 		var m: ArrayMesh = voxels(PLUS, PLUS_HUES, 1.0)
 		m.surface_set_material(0, _bit_mat(false))

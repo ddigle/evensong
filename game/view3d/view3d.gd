@@ -44,6 +44,13 @@ const SKY_SEC: float = 2.5
 ## PROVISIONAL (by eye): the leaves in the air on a still day, and in a full wind.
 const LEAVES: int = 170
 const LEAVES_IN_WIND: int = 700
+## What a speck is in whole dots (bit_look), by its row of ShotArt's "bits": a leaf that turns as it falls, a small cross or a grain of light of what heals, a spark of the
+## holy light's, a plus of a place that heals.
+enum Bit { NONE = -1, LEAF, CROSS, GRAIN, SPARK, PLUS }
+## PROVISIONAL (by eye): how fast a leaf turns (pictures a second), and what the colour of some is times that of the others.
+const LEAF_TURNS: float = 6.0
+const LEAF_OTHER: Vector3 = Vector3(0.9, 1.7, 1.0)
+static var _bits: Dictionary[int, ShaderMaterial] = {}
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
 const TURN_NO_MORE: float = 0.8  ## PROVISIONAL (by eye): from the dusk (0.5) to here the figures' shadows on the old maps go back to their flat cards'
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
@@ -195,6 +202,7 @@ var rite: Rite3D
 var fall: Fall3D
 var glints: Glints3D
 var stuck: Stuck3D
+var flames: Flames3D
 var takes: Takes3D
 var grows: Grows3D
 var casts: Casts3D
@@ -483,6 +491,8 @@ func _start() -> void:
 	add_child(stuck)
 	stuck.setup(world.data, ground)
 	stuck.debris = debris
+	flames = Flames3D.new()
+	add_child(flames)
 	casts = Casts3D.new()
 	add_child(casts)
 	casts.setup(ground)
@@ -727,6 +737,7 @@ func _stop(for_good: bool = false) -> void:
 	fall = null
 	glints = null
 	stuck = null
+	flames = null
 	takes = null
 	grows = null
 	casts = null
@@ -1215,7 +1226,7 @@ func _build_air() -> void:
 		add_child(_flies)
 		hold("cave dust", dm)
 		return
-	_leaves = _specks(LEAVES_IN_WIND, 9.0, 0.075, Color(0.72, 0.33, 0.1, 1.0))
+	_leaves = _specks(LEAVES_IN_WIND, 9.0, 0.075, Color(0.72, 0.33, 0.1, 1.0), Bit.LEAF)
 	var lm: ParticleProcessMaterial = _leaves.process_material as ParticleProcessMaterial
 	lm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	lm.emission_box_extents = Vector3(30.0, 2.0, 30.0)
@@ -1241,7 +1252,8 @@ func _build_air() -> void:
 	hold("flies", fm)
 
 
-static func _specks(n: int, life: float, size: float, col: Color) -> GPUParticles3D:
+## Loose specks of colour `col`, squares `size` units wide; through a camera of whole dots those that are a `bit` have its small picture instead (speck.gdshader).
+static func _specks(n: int, life: float, size: float, col: Color, bit: Bit = Bit.NONE) -> GPUParticles3D:
 	var p: GPUParticles3D = GPUParticles3D.new()
 	p.amount = n
 	p.lifetime = life
@@ -1263,6 +1275,10 @@ static func _specks(n: int, life: float, size: float, col: Color) -> GPUParticle
 	p.process_material = m
 	var q: QuadMesh = QuadMesh.new()
 	q.size = Vector2(size, size)
+	p.draw_pass_1 = q
+	if bit != Bit.NONE and MapCam.now.dotted:
+		q.material = bit_look(bit)
+		return p
 	var sm: StandardMaterial3D = StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1270,8 +1286,24 @@ static func _specks(n: int, life: float, size: float, col: Color) -> GPUParticle
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	hold("specks", sm)
 	q.material = sm
-	p.draw_pass_1 = q
 	return p
+
+
+## The look of bit `bit` in whole dots.
+static func bit_look(bit: Bit) -> ShaderMaterial:
+	if not _bits.has(bit):
+		var m: ShaderMaterial = ShaderMaterial.new()
+		m.shader = shader("res://view3d/speck.gdshader")
+		m.set_shader_parameter(&"bits", ShotArt.sheet("bits"))
+		m.set_shader_parameter(&"row", bit)
+		if bit == Bit.LEAF:
+			m.set_shader_parameter(&"turns", LEAF_TURNS)
+			m.set_shader_parameter(&"glows", 0.0)
+			m.set_shader_parameter(&"other", LEAF_OTHER)
+		elif bit == Bit.CROSS:
+			m.set_shader_parameter(&"rows", 2)
+		_bits[bit] = m
+	return _bits[bit]
 
 
 func _chimney() -> GPUParticles3D:
@@ -1344,6 +1376,7 @@ func _follow(delta: float) -> void:
 	var fight: Arena = main.arena_here()
 	var shots: CombatView = main.combat_views.get(main.current_map)
 	stuck.follow(fight, flat, delta, shots)
+	flames.follow(cards)
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)

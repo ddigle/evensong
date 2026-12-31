@@ -6776,7 +6776,8 @@ func _throw_torch(cell: Vector2i) -> void:
 	if not Potions.take_one(player.inventory, player.action_slot, TorchThrow.TORCH, player.action_grade):
 		return
 	land_torch()
-	torch_out = TorchThrow.Flight.new(current_world(), Combat.body_point(player.sim_position), cell)
+	var from: Vector2 = Combat.body_point(player.sim_position)
+	torch_out = TorchThrow.Flight.new(current_world(), from, cell, 0, CombatView.from_hand(player, from))
 	torches_thrown += 1
 
 

@@ -15,6 +15,11 @@ const KNEELS_WIDE: float = 1.3
 ## PROVISIONAL (by eye): how long its lantern, that flared up as a light left it, takes to burn as before (ticks), and which frame that is if its sheet does not say.
 const FLARE_TICKS: float = 12.0
 const FLARE_FRAME: int = 3
+## PROVISIONAL (by eye): where what it throws leaves its hand, of which its sheet does not tell: so far (px) toward where it looks, and so high.
+const HAND: Vector2 = Vector2(7.0, 15.0)
+## The light of its call (calls): ShotArt's "call", so many pictures; over its head by so much (px) if it has no blade to hold up.
+const CALL_FRAMES: int = 8
+const CALL_OVER: float = 6.0
 ## IMPL: more ticks than anything it does takes.
 const LONG_AGO: float = 1e6
 
@@ -28,12 +33,22 @@ var _was: Vector2 = Vector2.INF
 var _kneels: float = 0.0  # how far down on its knee (0 .. 1)
 var _shows: TallSheet.Move = null  # the movement it was last drawn in, and which of its frames
 var _shown: int = 0
+var cry: Sprite2D = Sprite2D.new()  # calls(), and where that is (px from its feet, in the picture)
+var _cry_at: Vector2 = Vector2.ZERO
 
 
 func _init(p_who: Character) -> void:
 	super()
 	who = p_who
 	_does = who.action
+	cry.name = &"Call"
+	cry.texture = ShotArt.sheet("call")
+	cry.hframes = CALL_FRAMES
+	cry.light_mask = Config.LIGHT_LAYER_ACTORS
+	cry.material = FixtureView.unshaded_material()
+	cry.visible = false
+	cry.z_index = 1  # over all it is drawn of, whatever is added later
+	add_child(cry)
 	wear()
 
 
@@ -102,6 +117,29 @@ func muzzle() -> Vector2:
 	return m.muzzle[_row] * DOT * Vector2(-1.0 if _mirrored else 1.0, 1.0) if _row < m.muzzle.size() else Vector2.INF
 
 
+## Where what it throws leaves its hand (px from its feet, in the picture).
+func hand() -> Vector2:
+	var at: Vector2 = muzzle()
+	return at if at != Vector2.INF else (Vector2.from_angle(_side * PI / 4.0) * Vector2(HAND.x, HAND.x / 2.0) - Vector2(0.0, HAND.y)).round()
+
+
+## It calls its foes (a taunt), `t` (0 .. 1) of the time that is seen for; below 0: no more. A star opens at the end of the blade it holds up, and stays where it
+## opened as the blade comes down.
+func calls(t: float) -> void:
+	if t >= 0.0 and not cry.visible:
+		_cry_at = weapon(true)
+		if _cry_at == Vector2.INF:
+			_cry_at = Vector2(0.0, -sheet.top * DOT - CALL_OVER)
+	cry.visible = t >= 0.0
+	if cry.visible:
+		cry.frame = clampi(int(t * CALL_FRAMES), 0, CALL_FRAMES - 1)
+		_place_cry()
+
+
+func _place_cry() -> void:
+	cry.position = (transform.affine_inverse().basis_xform(_cry_at)).round()
+
+
 func show_now() -> void:
 	if who.action != _does:
 		var knee: TallSheet.Move = sheet.moves.get(TallActs.DOWN)
@@ -129,6 +167,8 @@ func show_now() -> void:
 	_shows = m
 	_shown = _frame(m)
 	put(m, _shown, side, who.wields, to, falls, -who.rig.position.y / DOT)
+	if cry.visible:
+		_place_cry()  # it may look the other way now
 
 
 ## Where the middle of what shines in its hand is (px from its feet, in the picture); INF: nothing does.

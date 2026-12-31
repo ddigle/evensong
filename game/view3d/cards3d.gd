@@ -74,6 +74,8 @@ const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_t
 ## The pot the villagers hang before the altar (docs/design/life.md): its foot is at 24, 45 of the picture. Its fire is a picture of its own over it,
 ## evening_pot_fire_f01.png: 5 frames of 13x8, the 5th the embers, the frame's top left at 18, 34 of the pot's.
 const EVENING_POT: String = "res://art/env/evening_pot_f01.png"
+## Whose fire is Flames3D's in whole dots.
+const TORCHES: Array[StringName] = [&"floor_torch", &"wall_torch"]
 ## Lamps: in a dungeon, where lamps throw shadows, they have none of their own.
 const LAMPS: Array[StringName] = [&"floor_torch", &"wall_torch", &"lantern_post"]
 ## PROVISIONAL (by eye): how fast the picture of whoever is drawn at whole px a tick (the enemies, the animals, the villagers) goes after him (1/s),
@@ -126,6 +128,8 @@ class Card:
 	var hides: Array = []  # names of the children the solid has in it
 	var on_wall: bool = false  # it hangs on a rock's face, or stands at its foot
 	var wheel: MeshInstance3D  # what turns on it (WHEELS), a child of `body`
+	var flame: Sprite2D  # a torch's, if it is not drawn on the card but by Flames3D
+	var thrown: bool = false  # a torch in the air (TorchThrow.Flight), drawn by that too
 	var turned: float = 0.0
 	var alone: bool = false  # the solid is all there is to see: no picture needed
 	var alone_of: int = -1  # `alone` was looked at with this many children
@@ -418,6 +422,7 @@ func _dress(n: Node2D) -> void:
 	elif n is CreatureView and (deep != null or cave != null):
 		c.mesh.set_instance_shader_parameter(&"own", own_light(true) * BEAST_BELOW)
 	_give_body(c)
+	c.thrown = n.has_meta(TorchThrow.TURNED)
 	_alive.append(c)
 
 
@@ -479,6 +484,9 @@ func _give_body(c: Card) -> void:
 			c.hides = is_a[4]
 			if deep != null and Deep3D.shrine_has(c.node):
 				c.hides = c.node.get_children().filter(func(f: Node) -> bool: return f != s and f is Sprite2D).map(func(f: Node) -> StringName: return f.name)  # its flames
+			if Flames3D.draws() and TORCHES.has(is_a[0]):
+				c.flame = c.node.get_node_or_null(^"Flame") as Sprite2D
+				c.hides = c.hides + [&"Flame"]  # (another array: the table's is everybody's)
 			c.on_wall = is_a[2] != ON_GROUND
 			c.body.scale = MapCam.now.model()
 			if is_a[3] == "dungeon":
@@ -685,6 +693,23 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	if src != c.src:
 		c.src = src
 		c.mesh.set_instance_shader_parameter(&"cell", Vector4(src.position.x, src.position.y, src.size.x, src.size.y))
+
+
+## Where px `px` (from the node's foot) of card `c`'s picture is in the world.
+func spot(c: Card, px: Vector2) -> Vector3:
+	var look: MapCam = MapCam.now
+	return _foot(c, c.at) + look.turned(Vector3(px.x, -px.y / look.rise, 0.0) * Ground3D.PX + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push)
+
+
+## The torches that are in the picture, those in the air first (Flames3D).
+func fires() -> Array[Card]:
+	var out: Array[Card] = []
+	for c: Card in _alive:
+		if c.thrown and c.node.visible and c.at != Vector2.INF:
+			out.push_front(c)
+		elif c.flame != null and c.body.visible and is_instance_valid(c.flame) and c.flame.visible:
+			out.append(c)
+	return out
 
 
 ## The place nearest to `foot`, as far before the camera, that lies on a corner of the picture's dots, each `one` large there (units).
