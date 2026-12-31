@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_ways()
 	_check_gait()
 	_check_falls()
+	_check_acts()
 	var kind: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
 	await _check_world()
@@ -71,6 +72,16 @@ static func sheet(anims: Dictionary[String, Array], rows: int = 5) -> TallSheet:
 
 static func whole() -> TallSheet:
 	return sheet({"idle": [2, 24.0, 0.0], "walk": [4, 0.0, 64.0], "run": [8, 0.0, 160.0]})
+
+
+## One that has pictures of what it does too.
+static func doing() -> TallSheet:
+	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0], "sword": [6, 0.0, 0.0], "bow": [4, 0.0, 0.0], "drink": [3, 0.0, 0.0],
+		"dash": [5, 0.0, 0.0], "hurt": [3, 0.0, 0.0], "death": [6, 0.0, 0.0]})
+	of["anims"]["sword"]["lands"] = 4.0
+	of["anims"]["bow"]["lands"] = [2.0, 1.0, 1.0, 3.0, 2.0]
+	of["anims"]["bow"]["muzzle"] = [[90.5, 60.0], [66.5, 70.0], [64.5, 50.0], [80.5, 66.0], [82.5, 54.0]]
+	return TallSheet.made(picture(of), of, "test")
 
 
 func _check_sheets() -> void:
@@ -170,6 +181,92 @@ func _check_gait() -> void:
 	for i: int in 12:
 		g.went(step * 0.3, 1.0 / 60.0, Vector2.RIGHT)
 	check_eq(g.move, TallSheet.WALK, "slowly it walks")
+
+
+## Its body in frame `i` of the side.
+static func _shows(m: TallSheet.Move, i: int) -> Rect2:
+	return m.src[TallSheet.BODY][i]
+
+
+## What it does: by its own pictures, in the rules' time.
+func _check_acts() -> void:
+	var s: TallSheet = doing()
+	if not check(s != null, "one with pictures of what it does is taken"):
+		return
+	check_eq([TallActs.of(s, RigData.Anim.SWORD, false), TallActs.of(s, RigData.Anim.AXE, false), TallActs.of(s, RigData.Anim.MAGIC, true), TallActs.of(s, RigData.Anim.MAGIC, false),
+		TallActs.of(s, RigData.Anim.WATERING, false)], [&"sword", &"sword", &"drink", TallSheet.IDLE, TallSheet.IDLE], "its own, the nearest, and else it stands: who drinks casts nothing")
+	for anim: int in RigData.ACTION_ANIMS + RigData.POSE_ANIMS:
+		check(TallActs.SHOWN.has(anim) and TallActs.of(whole(), anim, false) == TallSheet.IDLE, "%s: with no picture of it he stands" % RigData.ANIM_NAMES[anim])
+	var m: TallSheet.Move = s.moves[&"sword"]
+	for lasts: int in [12, 24, 30]:
+		for land: int in [1, 7, 11]:
+			var seen: Array[int] = []
+			for t: int in lasts + 1:
+				seen.append(TallActs.frame(m, t, lasts, land))
+			var sorted: Array[int] = seen.duplicate()
+			sorted.sort()
+			check(seen == sorted and seen[0] == 0 and seen[land] == 4 and seen[land - 1] < 4 and seen[lasts] == 5, "%d ticks, landing on %d: as it lands so does the picture's (%s)" % [lasts, land, seen])
+	check_eq([0, 9, 10, 29, 30, 99].map(func(t: int) -> int: return TallActs.frame(s.moves[&"hurt"], t, 30)), [0, 0, 1, 2, 2, 2], "where nothing lands all of them within its time, and the last stays")
+	check_eq(range(5).map(func(row: int) -> int: return TallActs.frame(s.moves[&"bow"], 10, 20, 10, row)), [2, 1, 1, 3, 2], "a frame for each way to land in")
+	for wrong: Array in [["lands", 6.0], ["lands", -1.0], ["lands", [1.0, 2.0]], ["muzzle", [[1.0, 2.0]]]]:
+		var bad: Dictionary = said({"idle": [2, 24.0, 0.0], "sword": [6, 0.0, 0.0]})
+		bad["anims"]["sword"][wrong[0]] = wrong[1]
+		check(TallSheet.made(picture(bad), bad, "test") == null, "a blow with %s %s: it is none" % wrong)
+	TallSheet._known[WHO] = s
+	var c: Character = add_node(Character.new()) as Character
+	c.class_id = WHO
+	c.animate = false
+	c.side = Aim.Sector.EAST
+	c.be_tall(true)
+	c.tall.set_process(false)
+	var b: Sprite2D = c.seen_body()
+	c.tall.show_now()
+	var stands: Vector2 = _drawn(b, c).origin
+	c.show_action(RigData.Anim.SWORD, 3, null, 13, 13)
+	c.tall.show_now()
+	check(b.region_rect == _shows(m, 4) and _drawn(b, c).origin.is_equal_approx(stands), "his blow lands in its picture, and he stands where he stood")
+	c.show_action(RigData.Anim.HURT, 0)
+	c.tall.show_now()
+	check(b.region_rect == _shows(s.moves[&"hurt"], 0) and _drawn(b, c).origin.is_equal_approx(stands), "struck, by his own picture: he is not thrown back besides")
+	c.show_action(RigData.Anim.DEATH, 0)
+	c.tall.show_now()
+	c.animate = true
+	c.tall._process(TallFigure.FALL_TICKS / Config.NET_TICK_RATE)
+	check(b.region_rect == _shows(s.moves[&"death"], 5) and c.tall.rotation == 0.0 and c.tall.feet().y > 10.0, "down, by his own: he is not turned, and the dark is under all of him")
+	c.end_action()
+	var seen: Dictionary[Rect2, bool] = {}
+	for i: int in Config.DASH_TICKS:
+		c.tall.went(Vector2(i * 4.0, 0.0), 1.0 / 60.0, Vector2.RIGHT, true)
+		c.tall.show_now()
+		var dash: Array = s.moves[TallActs.DASH].src[&"body"]
+		check(dash.has(b.region_rect), "tick %d of a dash is one of its pictures" % i)
+		seen[b.region_rect] = true
+	c.tall.went(Vector2(44.0, 0.0), 1.0 / 60.0, Vector2.RIGHT, false)
+	check(seen.size() == 5 and c.tall.seen_move() != TallActs.DASH, "all of them in the dash, and no longer (%d)" % seen.size())
+	for side: int in [Aim.Sector.EAST, Aim.Sector.WEST, Aim.Sector.SOUTH_EAST]:
+		c.side = side
+		c.show_action(RigData.Anim.BOW, 2)
+		c.tall.show_now()
+		var at: Vector2 = (Vector2(80.5, 66.0) if side == Aim.Sector.SOUTH_EAST else Vector2(90.5, 60.0)) - FOOT
+		check(c.tall.muzzle().is_equal_approx(at * TallSheet.DOT * Vector2(-1.0 if side == Aim.Sector.WEST else 1.0, 1.0)), "way %d: a shot leaves the bow (%s)" % [side, c.tall.muzzle()])
+	c.end_action()
+	c.tall.show_now()
+	check(c.tall.muzzle() == Vector2.INF, "standing he lets none go")
+	# With no picture of it he leans into a blow as it lands, and not as he drinks or prays.
+	TallSheet._known[WHO] = whole()
+	c.be_tall(false)
+	c.be_tall(true)
+	c.tall.set_process(false)
+	c.animate = false
+	b = c.seen_body()
+	c.side = Aim.Sector.EAST
+	c.tall.show_now()
+	stands = _drawn(b, c).origin
+	for row: Vector3i in [Vector3i(12, 13, 0), Vector3i(13, 13, int(TallFigure.LEANS)), Vector3i(23, 13, 0), Vector3i(13, -1, 0)] as Array[Vector3i]:
+		c.show_action(RigData.Anim.SWORD, 0, null, row.x, row.y)
+		c.tall.show_now()
+		check(_drawn(b, c).origin.is_equal_approx(stands + Vector2(row.z * TallSheet.DOT, 0.0)), "tick %d of a blow on %d: he leans %d dots into it" % [row.x, row.y, row.z])
+	_end(c)
 
 
 func _check_falls() -> void:
@@ -276,6 +373,22 @@ func _check_turned(main: Main, view: View3D) -> void:
 		await await_frames(1)
 	check_eq([p.character.side, p.character.tall.seen_move()], [Aim.Sector.EAST, TallSheet.RUN], "up and right on the map he runs to the right in the picture")
 	check(mine.shade.z > 2.0 and mine.shade.z < 8.0, "the dark under him is as wide as his feet (%s)" % mine.shade)
+	# A shot of his leaves the bow, wherever the picture has it, and comes onto the rules' line.
+	TallSheet._known[WHO] = doing()
+	p.character.be_tall(false)
+	p.character.be_tall(true)
+	p.character.show_action(RigData.Anim.BOW, 2)
+	p.character.tall.show_now()
+	var shot: Arena.Shot = Arena.Shot.new()
+	shot.origin = Combat.body_point(p.sim_position)
+	var way: Vector2 = CombatView._aside(shot, [ally, p])
+	var feet: Vector2 = MapCam.now.in_picture(shot.origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
+	check((feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + way).is_equal_approx(p.character.tall.muzzle()), "his shot leaves the bow (%s)" % way)
+	shot.origin += Vector2(40, 0)
+	check(CombatView._aside(shot, [ally, p]) == Vector2.ZERO, "and nobody's leaves where it did")
+	p.character.end_action()
+	TallSheet._known[WHO] = whole()
+	p.character.be_tall(false)
 	# Another class while he stands there.
 	p.character.class_id = OTHER
 	await await_frames(2)

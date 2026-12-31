@@ -4,11 +4,15 @@ extends Node2D
 ## Character.side: which of the eight ways it looks in the picture); how it goes it is told (went). The middle between its feet lies on the node's own place,
 ## mirrored too, and its soles on the node's row. The figures' board sets every node down on a whole px of the game's (Cards3D), four dots: so whatever moves it by
 ## less moves its pictures.
-## PROVISIONAL: of what it does it has no pictures yet. All of it is done standing; struck, it is thrown back, and down, it falls over and lies there. Nor does it
-## take the colours of his hair and clothes (BodyColors), and what of him stays behind in a dash is still the small body's (ThiefScenes).
+## Of what its sheet has no picture of (TallActs) it is seen to do as much as a standing one can: it leans into its blow; struck, it is thrown back, and down, it
+## falls over and lies there.
+## PROVISIONAL: it has no tool in its hand but what is drawn there, does not take the colours of his hair and clothes (BodyColors), and what of him stays behind in
+## a dash is still the small body's (ThiefScenes).
 
 const DOT: float = TallSheet.DOT
-## PROVISIONAL (by eye): how far a blow throws it back (dots), the ticks it falls over in, by how large steps (radians), and half as thick as it lies (dots).
+## PROVISIONAL (by eye): how far it leans into its own blow and is thrown back by another's (dots), the ticks it falls over in, by how large steps (radians), and
+## half as thick as it lies (dots).
+const LEANS: float = 6.0
 const THROWN: float = 8.0
 const FALL_TICKS: float = 30.0
 const FALL_STEP: float = PI / 12.0
@@ -23,6 +27,7 @@ var parts: Dictionary[StringName, Sprite2D] = {}
 var _clock: float = 0.0
 var _does: int = -1  # Character.action, and for how long it has been seen to (ticks): who was never seen up lies there
 var _since: float = LONG_AGO
+var _leaps: float = -1.0  # for how long it has been in a dash (ticks); less than 0: it is in none
 var _was: Vector2 = Vector2.INF
 var _row: int = 0  # as it was last drawn: the sheet's row, whether mirrored, how far over it lies (0 .. 1)
 var _left: bool = false
@@ -71,11 +76,35 @@ func went(to: Vector2, sec: float, ahead: Vector2, leaps: bool) -> void:
 	if _was != Vector2.INF:
 		gait.went(to - _was, sec, ahead, leaps)
 	_was = to
+	_leaps = maxf(_leaps, 0.0) + sec * Config.NET_TICK_RATE if leaps else -1.0
 
 
 ## Which of its sheet's movements it is in.
 func seen_move() -> StringName:
-	return sheet.shows(gait.move if who.action < 0 else TallSheet.IDLE)
+	if who.action >= 0:
+		return TallActs.of(sheet, who.action, who.action == Config.DRINK_ANIM and not who.hands_lit)
+	return TallActs.DASH if _leaps >= 0.0 and sheet.moves.has(TallActs.DASH) else sheet.shows(gait.move)
+
+
+func _frame(m: TallSheet.Move) -> int:
+	if m == sheet.moves.get(TallActs.DASH):
+		return TallActs.frame(m, _leaps, Config.DASH_TICKS)
+	if who.action < 0 or m == sheet.moves[TallSheet.IDLE]:
+		return gait.frame(m, _clock)
+	if RigData.is_pose(who.action):  # by its own time: of his wait to get up 20 s may go at once
+		return TallActs.frame(m, _since, float(Config.HURT_TICKS) if who.action == RigData.Anim.HURT else FALL_TICKS)
+	return TallActs.frame(m, who.tick, _lasts(), who.land, _row)
+
+
+## The ticks what it does takes.
+func _lasts() -> int:
+	return RigData.frame_count(who.action) * Config.ACTION_FRAME_TICKS
+
+
+## Where what it lets go is seen to leave it (px from its feet, in the picture); INF: its sheet does not tell.
+func muzzle() -> Vector2:
+	var m: TallSheet.Move = sheet.moves[seen_move()]
+	return m.muzzle[_row] * DOT * Vector2(-1.0 if _left else 1.0, 1.0) if not m.muzzle.is_empty() else Vector2.INF
 
 
 func show_now() -> void:
@@ -86,7 +115,9 @@ func show_now() -> void:
 	var own: int = WayShown.OF_FACING[who.direction]
 	var side: int = who.side if who.side >= 0 and m.rows > 3 else own
 	var left: bool = side > Aim.Sector.SOUTH and side < Aim.Sector.NORTH
-	var i: int = TallSheet.ROWS[side] * m.frames + gait.frame(m, _clock)
+	_row = TallSheet.ROWS[side]
+	_left = left
+	var i: int = _row * m.frames + _frame(m)
 	for l: StringName in parts:
 		var s: Sprite2D = parts[l]
 		s.visible = m.src.has(l) and m.src[l][i] != Rect2()
@@ -95,20 +126,22 @@ func show_now() -> void:
 			s.position = m.at[l][i] - sheet.foot.floor()
 	scale = Vector2(-DOT if left else DOT, DOT)
 	rotation = 0.0
-	_row = TallSheet.ROWS[side]
-	_left = left
 	_lies = 0.0
 	# in dots; mirrored, the middle column would lie on the other side of the node
 	var to: Vector2 = Vector2(2.0 * fposmod(sheet.foot.x, 1.0) if left else 0.0, who.rig.position.y / DOT)
-	if who.action == RigData.Anim.HURT:
-		var back: Vector2 = Vector2.from_angle(side * PI / 4.0) * THROWN * maxf(1.0 - _since / Config.HURT_TICKS, 0.0)
-		to -= back.round()
-	elif who.action == RigData.Anim.DEATH:  # on its back about its feet, and its middle comes to lie where they were
+	var ahead: Vector2 = Vector2.from_angle(side * PI / 4.0)
+	var stands: bool = m == sheet.moves[TallSheet.IDLE]
+	if who.action == RigData.Anim.DEATH:  # on its back about its feet, and its middle comes to lie where they were
 		var t: float = minf(_since / FALL_TICKS, 1.0)
 		var turn: float = snappedf(t * t * PI / 2.0, FALL_STEP) * (-1.0 if left else 1.0)
-		rotation = -turn
 		_lies = absf(sin(turn))
-		to += Vector2(sin(turn) * sheet.top * 0.4, -absf(sin(turn)) * LIES)
+		if stands:
+			rotation = -turn
+			to += Vector2(sin(turn) * sheet.top * 0.4, -_lies * LIES)
+	elif who.action == RigData.Anim.HURT and stands:
+		to -= (ahead * THROWN * maxf(1.0 - _since / Config.HURT_TICKS, 0.0)).round()
+	elif who.action >= 0 and stands and who.land > 0 and who.tick >= who.land and who.tick * 2 < who.land + _lasts():
+		to += (ahead * LEANS).round()
 	to = (transform.affine_inverse().basis_xform(to) * DOT).round()
 	for s: Sprite2D in parts.values():
 		s.position += to

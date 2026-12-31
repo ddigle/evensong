@@ -1681,10 +1681,11 @@ func _sync_view() -> void:
 	elif action_anim >= 0:
 		if action_tick < _hold_from:  # another one
 			_let_go()
-		var f: int = _shown_tick() / Config.ACTION_FRAME_TICKS
+		var shows: int = _shown_tick()
+		var f: int = shows / Config.ACTION_FRAME_TICKS
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
-		if _plays.is_empty():
-			character.show_action(action_anim, f)
+		if _plays.is_empty() or character.tall != null:
+			character.show_action(action_anim, f, null, shows, _landing_tick() if character.tall != null else -1)
 		else:
 			ThiefArt.show(character, _plays, f)
 	elif channel_tick > 0:
