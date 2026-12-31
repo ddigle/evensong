@@ -14,6 +14,8 @@ extends Node
 ## M11a: the surface's creatures (sync_creatures: a CreatureView per creature of Arena.herd, under the entities like a heretic).
 ## M12a: the arena's boss fight (Arena.boss) through a BossFightView child (combat/boss_fight_view.gd), made in setup, synced with the rest.
 
+## PROVISIONAL (by eye): in how many px of its way a shot comes from the bow of a tall figure onto its line (_aside).
+const SHOT_EASE_PX: float = 40.0
 ## IMPL: bars over a downed player (bleed-out, revive): width, place above the feet.
 const DOWN_BAR_WIDTH: int = 16
 const DOWN_BAR_Y: int = -22
@@ -266,8 +268,17 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		if n == null:
 			n = _shot_node(s)
 			shots[s.id] = n
+			n.set_meta(&"from", _aside(s, players))
 		n.position = s.pos.round()
-		(n.get_node(^"Sprite") as Sprite2D).texture = ShotArt.shot(s)
+		var sp: Sprite2D = n.get_node(^"Sprite") as Sprite2D
+		sp.texture = ShotArt.shot(s)
+		var from: Vector2 = n.get_meta(&"from")
+		if from != Vector2.ZERO:
+			from *= maxf(1.0 - s.pos.distance_to(s.origin) / SHOT_EASE_PX, 0.0)
+			for part: Node2D in n.get_children():
+				part.position = from.round() - Vector2(0, Config.SHOT_DRAW_LIFT_PX)
+			if from == Vector2.ZERO:
+				n.set_meta(&"from", from)
 	for id: int in shots.keys():
 		if not flying.has(id):
 			_free(shots[id])
@@ -338,6 +349,16 @@ func sync_creatures(force: bool = false) -> void:
 		if not seen.has(id):
 			_free(creatures[id])
 			creatures.erase(id)
+
+
+## How far in the picture from where shot `s` is drawn the bow or the staff of a tall figure (● R124) lets it go; only the picture: its line stays the rules'.
+static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
+	for p: Player in players:
+		if is_instance_valid(p) and p.get_instance_id() == s.owner_id and p.character.tall != null:
+			var from: Vector2 = p.character.tall.muzzle()
+			if from != Vector2.INF:
+				return from + Vector2(0, Config.SHOT_DRAW_LIFT_PX) - MapCam.now.in_picture(s.origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
+	return Vector2.ZERO
 
 
 func _shot_node(s: Arena.Shot) -> Node2D:

@@ -1436,6 +1436,7 @@ func _follow(delta: float) -> void:
 		near_lamp.light_energy = near_energy(_hour) * lerpf(1.0, NEAR_HELD, held)
 	if wild != null:
 		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta, look.corners(view_px))
+		wild.struck(cards.folk())
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
 		_follow_shower(middle, view_px)

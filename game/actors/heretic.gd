@@ -314,6 +314,7 @@ func show_sim(h: HereticSim) -> void:
 	stun_stars.visible = h.alive() and h.stunned() and SkillVfx.texture(&"stun_stars") != null
 	if stun_stars.visible:
 		SkillVfx.show(stun_stars, &"stun_stars", SkillVfx.loop_frame(&"stun_stars", h.clock), size * SkillVfx.STUN_STARS_LIFT_PX)
+		stun_stars.modulate = TalentLight.light if h.by_talent else Color.WHITE
 	if mask & 8:
 		kinds.append(EffectMarks.Kind.SLOW)  # M9b
 	marks.show_kinds(kinds)

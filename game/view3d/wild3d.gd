@@ -5,9 +5,10 @@ extends Node3D
 ## world's seed; whoever walks near (players, heretics, beasts) scares them off, and they are back when nobody has been there for a while.
 ## Sparrows come down on ripe fields too (docs/design/life.md "발굴", ○): one sees from afar what is ready. They take nothing; whoever comes near, or
 ## picks the last of it, sends them up. So do they on what came up in the fields at midday (NoonFlock), more of them, and by turns some wheel high over it.
+## And some sit in a tree (TreeBirds, ○) whatever goes by under it, till an axe lands on it: then they go over to the nearest thing to pick.
 
 enum Kind { DEER, RABBIT, BIRD }
-enum Doing { REST, STROLL, FLEE, LAND, WHEEL }
+enum Doing { REST, STROLL, FLEE, LAND, WHEEL, CROSS }
 
 ## PROVISIONAL, all of these (by eye). The surface is cut into squares of so many tiles; so many of 100 have a herd.
 const SQUARE: int = 13
@@ -50,12 +51,25 @@ const WHEEL_PX: Vector2 = Vector2(22.0, 46.0)
 const WHEEL_PACE: float = 1.7
 const WHEEL_UP: Vector2 = Vector2(34.0, 78.0)
 const CLIMB: float = 42.0
+## PROVISIONAL (by eye): the sparrows in a tree: how many; how far apart about its middle (px); how fast they go over to what they lead to (px/s), how much
+## later the last of them starts (s), how high over the straight way (px), how far about it they come down (px), and how long they wait there for somebody (s).
+const TREE_FLOCK: Vector2i = Vector2i(3, 5)
+const SEATS_PX: float = 7.0
+const CROSS_PACE: float = 104.0
+const CROSS_LATE: float = 0.35
+const CROSS_UP: float = 34.0
+const CROSS_WIDE: float = 15.0
+const CROSS_STAYS: float = 60.0
 ## IMPL: what is out of the picture is farther than all that is in it, by this (px; more than a map is long).
 const OUT: float = 100000.0
 ## One whose own plot is picked flutters over to another in this part of LAND_SEC.
 const FLIT: float = 0.2
 ## IMPL: a field's flock has the number of a plot (the first, as it came) and this in `_near`; so has every plot of a field it left in `_away`.
 const FIELD_KEY: Vector2i = Vector2i(4096, 4096)
+## IMPL: a tree's flock has its tile and this.
+const TREE_KEY: Vector2i = Vector2i(8192, 8192)
+## IMPL: no crown goes farther from its trunk (px).
+const CROWN_PX: int = 32
 const CELL: Vector2 = Vector2(28.0, 26.0)
 const FADE: float = 2.5  # 1/s
 
@@ -78,6 +92,9 @@ class Beast:
 	var turn: float = 0.0  # where on its round it is (rad)
 	var wide: float = 0.0  # how wide that is (px)
 	var high: float = 0.0  # and how high (px)
+	var seat: float = 0.0  # how high in a tree it sits (px over the ground; 0: on the ground)
+	var from: Vector2 = Vector2.ZERO  # where it set out from, going over to `home`, and how long that takes (s)
+	var takes: float = 0.0
 
 	## The place on the ground that is its own: under it, but for one that wheels or comes down.
 	func foot() -> Vector2:
@@ -94,6 +111,10 @@ var _near: Dictionary[Vector2i, int] = {}  # the squares whose herd is out, and 
 var _away: Dictionary[Vector2i, float] = {}  # square -> when its herd comes back
 var _now: float = 0.0
 var _held: Dictionary[Vector2i, Array] = {}  # a field's flock -> the ripe plots it has, as last looked
+var _trees: Dictionary[Vector2i, Vector2i] = {}  # a tree's flock -> the tile it was sent to (TreeBirds.NOWHERE: it sits there yet)
+var _sent: Dictionary[Vector2i, float] = {}  # the trees whose flock went this day, and when
+var _sent_on: int = -1
+var _crowns: Dictionary[StringName, TriangleMesh] = {}  # this map's (Solids3D.crowned)
 var _looked: float = -LOOK
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -178,7 +199,11 @@ func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], h
 			var q: Vector2i = Vector2i(x, y)
 			if not _near.has(q) and _now >= _away.get(q, 0.0):
 				_come(q, middle, seen, asleep, who)
-	_to_fields(middle, seen, shown, who, asleep)
+	if _now - _looked >= LOOK:
+		_looked = _now
+		sight = _sight(middle, shown)
+		_to_fields(middle, seen, who, asleep)
+		_to_trees(middle, seen, asleep)
 	for i: int in range(beasts.size() - 1, -1, -1):
 		var b: Beast = beasts[i]
 		if asleep and b.kind == Kind.BIRD and b.doing != Doing.FLEE:
@@ -229,13 +254,8 @@ func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool, who: Array[V
 
 
 ## The fields, looked at every LOOK: sparrows come down on ripe ones nobody is by, go over to another plot when theirs is picked, and are off when
-## nothing is left. A flock out of the picture leaves for a field in it, or a nearer one, unseen.
-## `shown`: follow.
-func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Array[Vector2], asleep: bool) -> void:
-	if _now - _looked < LOOK:
-		return
-	_looked = _now
-	sight = _sight(middle, shown)
+## nothing is left. A flock out of the picture leaves for a field in it, or a nearer one, unseen; a tree's before a field's.
+func _to_fields(middle: Vector2, seen: float, who: Array[Vector2], asleep: bool) -> void:
 	var fields: Array[Array] = ripe_fields(_data)
 	var noon: Array[Vector2i] = NoonFlock.there(_data, _data.progress.day) if _data.progress != null else ([] as Array[Vector2i])
 	if not noon.is_empty():
@@ -272,6 +292,9 @@ func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Ar
 				least = minf(least, b.at.distance_to(middle) + (0.0 if Geometry2D.is_point_in_polygon(_behind(b), sight) else OUT))
 		if least >= OUT:
 			off[key] = least
+	for key: Vector2i in _trees:
+		if _unseen(key):
+			off[key] = INF
 	var give_way: Array[Vector2i] = off.keys()
 	give_way.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return off[a] > off[b])
 	var free: Array[Array] = []
@@ -283,16 +306,19 @@ func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Ar
 			free.append(fields[i])
 	free.sort_custom(func(a: Array, b: Array) -> bool: return far[a[0]] < far[b[0]])
 	for plots: Array[Vector2i] in free:
-		if _held.size() >= FLOCKS and (give_way.is_empty() or off[give_way[0]] <= far[plots[0]]):
-			return
 		var key: Vector2i = plots[0] + FIELD_KEY
 		if _near.has(key) or plots.any(func(c: Vector2i) -> bool: return _now < _away.get(c + FIELD_KEY, 0.0)):
 			continue
 		var there: Array[Vector2i] = plots.filter(func(c: Vector2i) -> bool: return _perch(c).distance_to(middle) <= seen + BEYOND)
 		if there.is_empty() or plots.any(func(c: Vector2i) -> bool: return who.any(func(w: Vector2) -> bool: return w.distance_to(_perch(c)) < CLEAR_OF)):
 			continue
+		if _held.size() + _trees.size() >= FLOCKS and (give_way.is_empty() or off[give_way[0]] <= far[plots[0]]):
+			for tree: Vector2i in _trees:  # in sight: it is off, and the field has its place at one of the next looks
+				_scatter(tree)
+				return
+			return
 		var in_sight: bool = there.any(func(c: Vector2i) -> bool: return Geometry2D.is_point_in_polygon(_perch(c), sight))
-		if _held.size() >= FLOCKS:
+		if _held.size() + _trees.size() >= FLOCKS:
 			var goes: Vector2i = give_way.pop_front()
 			_drop(goes)
 		var size: Vector2i = NOON_FLOCK if plots == noon else FLOCK[Kind.BIRD]
@@ -311,6 +337,141 @@ func _to_fields(middle: Vector2, seen: float, shown: PackedVector2Array, who: Ar
 				_go_up(b)
 				b.up = b.high
 				_wheel(b, 0.0)
+
+
+## Whether nobody sees any of flock `key`.
+func _unseen(key: Vector2i) -> bool:
+	return beasts.all(func(b: Beast) -> bool: return b.herd != key or not Geometry2D.is_point_in_polygon(_behind(b), sight))
+
+
+## The trees, looked at after the fields: sparrows sit in those of the day (TreeBirds) while there is somewhere to send them, the nearest first, as many flocks
+## as the fields leave. One that sits out of sight gives way to a nearer tree.
+func _to_trees(middle: Vector2, seen: float, asleep: bool) -> void:
+	var day: int = _data.progress.day if _data.progress != null else 0
+	if day != _sent_on:
+		_sent_on = day
+		_sent.clear()
+	var there: Dictionary[Vector2i, Vector2i] = TreeBirds.there(_data, day)
+	for key: Vector2i in _trees.keys():
+		if not _near.has(key):
+			_trees.erase(key)
+		elif _trees[key] == TreeBirds.NOWHERE:
+			if not Forest.is_tree(_data, key - TREE_KEY):
+				_send(key)
+			elif not there.has(key - TREE_KEY):
+				_scatter(key)
+		elif not TreeBirds.is_thing(_data, _trees[key]) or _now - _sent.get(key - TREE_KEY, 0.0) > CROSS_STAYS:
+			_scatter(key)
+	if asleep:
+		return
+	var free: Array[Vector2i] = there.keys()
+	free.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _tree_foot(a).distance_squared_to(middle) < _tree_foot(b).distance_squared_to(middle))
+	for c: Vector2i in free:
+		var key: Vector2i = c + TREE_KEY
+		var foot: Vector2 = _tree_foot(c)
+		if foot.distance_to(middle) > seen + BEYOND:
+			return
+		if _near.has(key) or _sent.has(c) or _now < _away.get(key, 0.0):
+			continue
+		if _held.size() + _trees.size() >= FLOCKS:
+			var goes: Array[Vector2i] = _trees.keys().filter(func(k: Vector2i) -> bool:
+				return _trees[k] == TreeBirds.NOWHERE and _unseen(k) and _tree_foot(k - TREE_KEY).distance_to(middle) > foot.distance_to(middle))
+			if goes.is_empty():
+				return
+			_drop(goes[0])
+		var many: int = _rng.randi_range(TREE_FLOCK.x, TREE_FLOCK.y)
+		_near[key] = many
+		_trees[key] = TreeBirds.NOWHERE
+		var from: Vector2 = Vector2.from_angle(_rng.randf() * TAU) * LANDS_FROM.x
+		for i: int in many:
+			var aside: float = (i - (many - 1) / 2.0) * SEATS_PX + _rng.randf_range(-2.0, 2.0)
+			var seat: Vector3 = _seat(c, aside)
+			var b: Beast = _new_beast(Kind.BIRD, key, foot + Ground3D.px_of(seat))
+			b.seat = seat.y / Ground3D.PX * MapCam.now.rise
+			b.up = b.seat
+			if _now > 3.0 and Geometry2D.is_point_in_polygon(_behind(b), sight):
+				_come_down(b, from)
+
+
+## Whoever of `players` lands an axe by a tree with sparrows sends them off. By what is seen of him, so it is the same for another's as for his own blow: a guest is
+## told of no blow that fells nothing, nor on what tile it fell. One on the tree beside it will do: that is as near.
+func struck(players: Array[Player]) -> void:
+	if not _trees.values().has(TreeBirds.NOWHERE):
+		return
+	for p: Player in players:
+		if p.action_anim != RigData.Anim.AXE or p.action_tick < Forest.impact_tick():
+			continue
+		for key: Vector2i in _trees.keys():
+			if _trees[key] == TreeBirds.NOWHERE and WorldItems.in_reach(p.sim_position, key - TREE_KEY):
+				_send(key)
+
+
+## The flock of tree `key` goes over to what its tree leads to; into the sky if somebody has just picked the last.
+func _send(key: Vector2i) -> void:
+	var c: Vector2i = key - TREE_KEY
+	_sent[c] = _now
+	var to: Vector2i = TreeBirds.lead(TreeBirds.things(_data), c)
+	if to == TreeBirds.NOWHERE:
+		_scatter(key)
+		return
+	_trees[key] = to
+	Sfx.play(&"birds_up", _tree_foot(c))
+	for b: Beast in beasts:
+		if b.herd != key or b.doing == Doing.FLEE:
+			continue
+		var home: Vector2 = _perch(to) + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.3, 1.0) * CROSS_WIDE
+		b.home = home if _free(home) else _perch(to)
+		b.from = b.at
+		b.seat = b.up
+		b.takes = b.from.distance_to(b.home) / CROSS_PACE
+		b.wait = b.takes + _rng.randf_range(0.0, CROSS_LATE)
+		b.doing = Doing.CROSS
+		b.left = MapCam.now.in_picture(b.home - b.from).x < 0.0
+
+
+func _scatter(key: Vector2i) -> void:
+	for b: Beast in beasts:
+		if b.herd == key and b.doing != Doing.FLEE:
+			_scare(b, b.at - Vector2.from_angle(_rng.randf() * TAU) * 10.0)
+			return
+
+
+## Where one is that goes over: up from its seat, and down to the ground there.
+func _cross(b: Beast) -> void:
+	var k: float = clampf(1.0 - b.wait / b.takes, 0.0, 1.0)
+	b.at = b.from.lerp(b.home, k * k * (3.0 - 2.0 * k))
+	b.up = lerpf(b.seat, 0.0, k * k) + CROSS_UP * sin(PI * k)
+	if b.wait <= 0.0:
+		b.seat = 0.0
+		b.up = 0.0
+		b.doing = Doing.REST
+		b.wait = _rng.randf_range(0.4, 2.5)
+
+
+static func _tree_foot(c: Vector2i) -> Vector2:
+	return Vector2(c * Config.TILE) + Vector2(8.0, 16.0)
+
+
+## Where in the tree on tile `c` one sits, so far (px) to the right of its trunk in the picture: from its foot, in the view's units. It is the top of the crown's
+## outline there: whatever stands lower, or behind, a part of the crown may hide.
+func _seat(c: Vector2i, aside: float) -> Vector3:
+	var key: StringName = SolidArt.tree_key(c, _data.size)
+	if not _crowns.has(key):
+		var mesh: ArrayMesh = Solids3D.mesh(key)
+		_crowns[key] = mesh.generate_triangle_mesh() if mesh != null else null
+	var best: Vector3 = MapCam.now.turned(Vector3(aside, 0.0, 0.0)) * Ground3D.PX + Vector3(0.0, SolidArt.spec(key).top * 0.8 * Ground3D.PX, 0.0)
+	var most: float = -INF
+	for deep: int in range(-CROWN_PX, CROWN_PX + 1, 2) if _crowns[key] != null else ([] as Array[int]):
+		var at: Vector3 = MapCam.now.turned(Vector3(aside, 0.0, deep)) * Ground3D.PX
+		var hit: Dictionary = _crowns[key].intersect_ray(at + Vector3(0.0, 100.0, 0.0), Vector3.DOWN)
+		if hit.is_empty():
+			continue
+		var on: Vector3 = hit["position"]
+		var high: float = on.y * cos(MapCam.now.angle) - deep * Ground3D.PX * sin(MapCam.now.angle)
+		if high > most:
+			most = high
+			best = on
+	return best
 
 
 ## `b` comes in to its home from beyond the picture, from about the side `from` lies on.
@@ -343,7 +504,7 @@ static func _sight(middle: Vector2, shown: PackedVector2Array) -> PackedVector2A
 
 ## How many times its way `b` starts from its place, to come in from beyond `sight`, as high as it flies then.
 static func _ways_off(b: Beast, sight: PackedVector2Array) -> float:
-	var from: Vector2 = b.home - Vector2(0.0, LANDS_FROM.y * MapCam.now.along / MapCam.now.rise)
+	var from: Vector2 = b.home - Vector2(0.0, (LANDS_FROM.y + b.seat) * MapCam.now.along / MapCam.now.rise)
 	var out: float = 0.0
 	for i: int in sight.size():
 		var at: Variant = Geometry2D.segment_intersects_segment(from, from + b.way.normalized() * OUT, sight[i], sight[(i + 1) % sight.size()])
@@ -361,6 +522,7 @@ func _drop(key: Vector2i) -> void:
 			beasts.remove_at(i)
 	_near.erase(key)
 	_held.erase(key)
+	_trees.erase(key)
 
 
 ## `b`, of the flock of midday, goes up from its place to wheel over it.
@@ -406,7 +568,7 @@ static func _perch(c: Vector2i) -> Vector2:
 func _glide(b: Beast) -> void:
 	var k: float = clampf(b.wait / LAND_SEC, 0.0, 1.0)
 	b.at = b.home + b.way * _still(b)
-	b.up = LANDS_FROM.y * k * k
+	b.up = b.seat + LANDS_FROM.y * k * k
 
 
 ## How many times its `way` one that comes in still has to go.
@@ -440,8 +602,16 @@ func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
 		_run(b, delta)
 		return
 	b.there = minf(b.there + delta * FADE, 1.0)
+	if b.doing == Doing.CROSS:
+		_cross(b)
+		return
+	if b.seat > 0.0 and b.doing == Doing.REST:  # in its tree it keeps its place
+		if b.wait <= 0.0:
+			b.left = not b.left
+			b.wait = _rng.randf_range(1.5, 6.0)
+		return
 	for w: Vector2 in walkers:
-		if w.distance_to(b.foot()) < SHY[b.kind]:
+		if b.seat == 0.0 and w.distance_to(b.foot()) < SHY[b.kind]:  # who goes by under its tree does not frighten it
 			_scare(b, w)
 			return
 	if b.doing == Doing.LAND:
@@ -544,7 +714,7 @@ func _show(b: Beast) -> void:
 				frame = 2 if beat < 0.6 else 1
 				hop = roundf(5.0 * sin(PI * minf(beat / 0.6, 1.0)))
 		Kind.BIRD:
-			if b.doing == Doing.FLEE or b.doing == Doing.LAND or b.doing == Doing.WHEEL:
+			if b.doing == Doing.FLEE or b.doing == Doing.LAND or b.doing == Doing.WHEEL or b.doing == Doing.CROSS:
 				frame = 2 + int(b.t * 14.0) % 2
 			elif b.doing == Doing.REST:
 				frame = 1 if fmod(b.t, 1.7) < 0.5 else 0
