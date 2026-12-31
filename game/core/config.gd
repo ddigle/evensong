@@ -2178,7 +2178,7 @@ const ROAM_APART_PX: float = 2.0 * TILE
 ## PROVISIONAL (○ 총괄, docs/design/foes.md "부푼 자의 무리"): every so many days its leader drives bloated ones (Roamers.drives_on): not three, or the days of the
 ## ambush's orders and MixedDay.EVERY would always meet the same. At their own speed (px/s), so near one behind the other: burst_radius_px reaches the next one,
 ## not the one after it, and at 18 of 60 HP a burst fells only who was hurt before. Measured (tools/roam_bot.gd, the wide dungeon, silver, five classes x 12 worlds):
-## the longest chain of a fight one body in 90 of 120, two in 25, three in 2 (48 px apart: 105, 4, 0); HP lost, the hounds' and theirs, 31 and 27 for who
+## the longest chain of a fight one body in 90 of 120, two in 25, three in 2 (48 px apart, four called instead of six: 105, 4, 0); HP lost, the hounds' and theirs, 31 and 27 for who
 ## heeds half the warnings, 90 and 54 for a novice. With no hound at their head whoever shoots is never touched, and one who strikes gets no elite: it bursts.
 const ROAM_DRIVE_EVERY: int = 2
 const ROAM_DRIVE_APART_PX: float = 22.0
