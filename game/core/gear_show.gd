@@ -106,6 +106,14 @@ func set_up() -> void:
 			main.hud.pin_row(main.hud.crafting.selected)
 			if what == "pin":
 				main.close_crafting()
+		"talents", "talents_over":  # the hound's two open, at the anvil with a silver weapon (over: the other one is cut into it already)
+			var blade: ItemStack = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
+			blade.rune = Talents.FANGS if what == "talents_over" else Talents.NONE
+			p.inventory.slots[p.inventory.selected] = blade
+			p.inventory.add(&"crystal_fire", 2)
+			main.talents.felled[HereticSim.HOUND] = Config.TALENT_ELITES
+			main.talents.felled[HereticSim.BLOATED] = Config.TALENT_ELITES
+			open_on(StringName("talent_%d_%s" % [Talents.LEADER, blade.id]))
 		"hammer", "hammered":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			open_on(&"repair_sword_t1")

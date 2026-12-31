@@ -372,7 +372,7 @@ extends RefCounted
 ## The cells of each piece: an item with durability adds, after its durability, u8 inscription (ItemStack.inscription: bits 0-3 a rune, 4-5 a
 ## second element, 6-7 zero) and u8 tempered uses (0..Config.HAMMER_KEEPS), so its slot in the inventory message and the sheet is 7 B (an item
 ## without is 3 B as before), a chest slot (the chest edit, the snapshot's chests) 7 B. A set bit 6 or 7, more uses than the most, or either on
-## an item that does not wear refuses the slot. Nothing sets a rune or a second element yet.
+## an item that does not wear refuses the slot. The runes are the elites' talents (Talents: cut in alone, carried here); nothing sets a second element yet.
 ## The collection: its block in the surface's snapshot is COLLECTION_SIZE (292 B) whatever the table holds: 16 B the rows registered (row i in
 ## byte i / 8 at bit i % 8), 128 x u16 a row's count, u32 kills, 16 x u8 a class's chosen skill (Collection). It left the world message
 ## (`_rpc_tally`: then 10 B, u8 the altar's tier, u8 the bosses defeated, u32 host tick, u32 the clock; "The day" below) for a message of its own, the

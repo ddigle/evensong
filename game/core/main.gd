@@ -1022,6 +1022,7 @@ func _bind(p: Player) -> void:
 			hud.chest.suit = character.suit.copy()
 			hud.chest.loadout = character.loadout.copy()
 			vow = character.vow.copy()
+			talents = character.talents.copy()
 		hud.vow = vow
 	marker.player = p
 	marker.map_cells = current_world().data.size
@@ -3451,7 +3452,7 @@ func _attack(p: Player, item: StringName) -> void:
 		damage = Thief.damage(stack, p.skills.resource)
 		wears = Thief.second(p.skills)  # two of his blades are one blow of another's
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(current_map), 255, damage,
-		Element.working(stack) if p.gear_on else &"")
+		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE)
 	if p.gear_on and wears and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
@@ -3628,6 +3629,23 @@ func _log_boss(a: Arena) -> void:
 
 ## The deeds of this character, and the vow a boss was called back with (Vow; the character's file keeps both).
 var vow: Vow = Vow.new()
+## The talents open to this character, and the elites on the way to them (the character's file keeps it). In a session there are none of the rules yet.
+var talents: Talents = Talents.new()
+
+
+## Whose rules they are now, and a word on each elite of the second dungeon felled until its kind's talents are open.
+func _watch_talents() -> void:
+	player.talents = null if _in_session() else talents
+	for kind: StringName in talents.news:
+		var n: int = talents.felled[kind]
+		print("EVENSONG_TALENT %s %d of %d" % [kind, n, Config.TALENT_ELITES])
+		if Talents.known(kind) and n <= Config.TALENT_ELITES:
+			hud.note(NamesKo.talent_count(kind, n), Config.NOTE_GOAL_MS if n == Config.TALENT_ELITES else Config.NOTE_MS)
+			if crafting_open():
+				hud.crafting.refresh()
+	talents.news.clear()
+
+
 ## Its fight has begun since the last save: the files are to know (_tick_progress_saves), or closing the game by force would give the vow back.
 var _vow_unsaved: bool = false
 ## A session's favour not in the world's file yet, and how many were served that day when last looked (_tick_progress_saves).
@@ -7022,6 +7040,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.chests = _craft_chests(at)
 	hud.crafting.vows = _vows_open()
 	hud.crafting.deeds = vow
+	hud.crafting.talents = null if _in_session() else talents
 	hud.crafting.whence = _whence()
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
@@ -7079,6 +7098,7 @@ func close_crafting() -> void:
 ## panel likewise (Storage.still_at). playtest2 base-2: a blow (Vitals.struck: also one a hat held against) closes the crafting, chest and shop panels (review
 ## 12-12: and the collection), which hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
 func _check_crafting() -> void:
+	_watch_talents()
 	_await_blow()
 	_watch_made()
 	_watch_chain()
@@ -10328,12 +10348,14 @@ func _character_part(why: String) -> SaveStore.Part:
 		character.suit = hud.chest.suit.copy()
 		character.loadout = hud.chest.loadout.copy()
 		character.vow = vow.copy()
+		character.talents = talents.copy()
 	elif before != null:
 		character.pinned = before.pinned
 		character.stays = before.stays.duplicate()
 		character.suit = before.suit.copy()
 		character.loadout = before.loadout.copy()
 		character.vow = before.vow.copy()
+		character.talents = before.talents.copy()
 	if before != null:
 		character.gifts = before.gifts.duplicate()
 		character.kept = before.kept.duplicate(true)

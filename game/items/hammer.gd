@@ -27,7 +27,7 @@ func _init(p_recipe: Crafting.Recipe, p_piece: ItemStack) -> void:
 
 ## Whether what `r` mends or makes is hot on the anvil for a moment.
 static func heats(r: Crafting.Recipe) -> bool:
-	return r.is_repair() or r.station == Crafting.ANVIL and Gear.repair_on and Gear.max_durability(r.output) > 0
+	return r.is_repair() or r.station == Crafting.ANVIL and not r.enchants() and Gear.repair_on and Gear.max_durability(r.output) > 0
 
 
 ## One tick on. Returns whether there is still something to see.

@@ -1994,6 +1994,18 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
+## ● R124 (Talents, docs/design/gear-late.md "가"), the numbers PROVISIONAL: so many elites of a kind open its two; cutting one in takes so many silver ingots
+## and crystals of any kind. LEADER: ordinary foes so near (px, 3 tiles) a kill cower so long, each once in its life. FANGS: a blow within SLIP ticks of a foe's blow that passed through his dash
+## has an ordinary foe stand still so long. WIDE: ticks a pool he stands in loses beside its own one. SCATTERED: how far a foe sees him in a pool, in percent.
+const TALENT_ELITES: int = 3
+const TALENT_INGOTS: int = 1
+const TALENT_CRYSTALS: int = 2
+const TALENT_COWER_PX: float = 48.0
+const TALENT_COWER_TICKS: int = 60
+const TALENT_SLIP_TICKS: int = 90
+const TALENT_FANGS_TICKS: int = 40
+const TALENT_DRIES: int = 1
+const TALENT_HIDDEN_PCT: int = 50
 ## Named elites (○ docs/design/foes.md, 발굴 1; Arena.tricks_on): half the elites of each kind have this trick in place of the
 ## kind's first one (HERETIC_KINDS elite_*), rolled from the id; their HP and drops are the same. PROVISIONAL, all of it (px, ticks):
 ##   knife      after its slash it leaps leap_px back over leap ticks (the crouch and the leap fit into the slash's own frames: NetCombat.sample_foe counts on
