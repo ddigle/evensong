@@ -615,7 +615,7 @@ const VOW_LET_GO_TOMB: String = VOW_ROW_TOMB + "은 풀렸습니다"
 const VOW_ON: String = "건 다짐: {asks}"
 const VOW_BROKEN: String = "다짐이 깨졌습니다 · {why}"
 const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니다", "ticks": "{seconds}초가 지났습니다", "near": "피한 수 {near_now}/{near}",
-	"drank": "병이나 음식을 썼습니다", "held": "{held}", "worn": "{worn} 입었습니다", "fell": "쓰러졌습니다", "reset": "싸움이 처음으로 돌아갔습니다", "left": "무덤의 방을 나섰습니다", "gone": "싸우다 던전을 나섰습니다",
+	"drank": "병이나 음식을 썼습니다", "held": "{held}", "worn": "{worn} 입었습니다", "fell": "전투불능이 되었습니다", "reset": "싸움이 처음으로 돌아갔습니다", "left": "무덤의 방을 나섰습니다", "gone": "싸우다 던전을 나섰습니다",
 	"absent": "처음부터 끝까지 싸우지 않았습니다", "share": "제 몫 {given}/{share}"}
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해·치유·막기로 제 몫 절반을 채웁니다"
@@ -1039,9 +1039,10 @@ static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
 	var text: String = BOSS_WARDED if warded else BOSS_OPEN
 	return text.format({"n": roundi(pct)})
 
+## The state of a player who is down is called 전투불능 (the user, 12-31); a foe, a tree still 쓰러지다.
 ## 2-3: over the down bars (playtest: guide: with the seconds left), over the respawn countdown. That he wakes at the altar then stands beside the seconds: with
 ## "25초" alone two judges guessed at death (75, 70 of 100) or that he would get up by himself (20), so told both read it (95).
-const DOWN: String = "쓰러졌습니다 · %d초 뒤 제단에서 깨어납니다"
+const DOWN: String = "전투불능이 되었습니다 · %d초 뒤 제단에서 깨어납니다"
 ## PROVISIONAL (docs/design/combat.md): what put him down (Player.felled_by: a foe's kind, Arena._burn's key, BossFight._hurt_player's `what`), before DOWN.
 const FELLED_BY: Dictionary[StringName, String] = {
 	&"knife": "칼에", &"crossbow": "석궁에", &"flagellant": "돌진에", &"hound": "이빨에", &"root": "뿌리의 침에",
@@ -1150,7 +1151,7 @@ const DOWN_WAKE: String = "제단에서 깨어나기"
 const PROMPT_PRAY: String = "기도 시작"
 const PROMPT_PRAY_SHORT: String = "기도 시작 · 신앙 {have}/{need}"
 ## Under the respawn countdown when a bag fell (● gameplay-design §2.6).
-const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리에 떨어뜨렸습니다"
+const DEAD_BAG: String = "재료·소모품의 절반을 전투불능이 된 자리에 떨어뜨렸습니다"
 ## The surface's evening (the world's first one says what the night does, in two notes), and the morning.
 const DUSK_FIRST: String = "해가 집니다 · 밤에는 이단이 늘어납니다"
 const NIGHT_JOINED: String = "밤입니다 · 이단이 늘어나 있습니다"
@@ -1532,11 +1533,11 @@ static func cut_to(text: String, w: int) -> String:
 ## `can_help`: the local player is up (down or dead itself, only who fell: it cannot go to raise anyone); `afar`: its key 3 raises too.
 static func friend_down(class_id: String, can_help: bool = true, afar: bool = false) -> String:
 	if not can_help:
-		return "%s 쓰러짐" % class_name_of(class_id)
+		return "%s 전투불능" % class_name_of(class_id)
 	if afar:
-		return "%s 쓰러짐 · 곁에서 %s 길게, 멀리서는 %s %s으로 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를"),
+		return "%s 전투불능 · 곁에서 %s 길게, 멀리서는 %s %s으로 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를"),
 			GameSettings.action_label(&"skill_3"), skill(Skills.ROSE_WINDOW)]
-	return "%s 쓰러짐 · 곁에서 %s 길게 눌러 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를")]
+	return "%s 전투불능 · 곁에서 %s 길게 눌러 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를")]
 
 
 ## The down screen's second line: a light over him is about to get him up (○: nothing of F then, which held gives up), somebody holds F beside him
@@ -1927,7 +1928,7 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 	NetProtocol.Note.HAULER_RUNS: HAULER_RUNS, NetProtocol.Note.HAULER_CAUGHT: HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE: HAULER_GONE,
 	NetProtocol.Note.PACK_DEN: PACK_DEN, NetProtocol.Note.DEN_QUIET: DEN_QUIET,
 	NetProtocol.Note.DEER_PASS: DEER_PASS, NetProtocol.Note.SHRINE_CRIES: SHRINE_CRIES,
-	NetProtocol.Note.FELLED: "쓰러졌습니다"}  # never shown: down() says it
+	NetProtocol.Note.FELLED: "전투불능이 되었습니다"}  # never shown: down() says it
 ## Those of them that come at him or his place, with something still to be done about it (Hud.warn).
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
@@ -2038,14 +2039,14 @@ const CHOICE_SKILLS: Dictionary[StringName, String] = {&"judgement": "심판의 
 ## the meters' ○ names in gameplay-design §2.2 R42, the herbalist's herbs).
 const SKILL_REFUSALS: Dictionary[String, String] = {
 	Skills.WHY_LOCKED: "잠긴 칸", Skills.WHY_SHUT: "컬렉션을 더 채우면 열립니다", Skills.WHY_NO_LIGHT: "제단 빛 안에서 바꿉니다", Skills.WHY_NO_MARK: "먼저 적을 맞히세요", Skills.WHY_LATER: "아직 없음", Skills.WHY_NO_SKILL: "스킬 없음", Skills.WHY_NO_WEAPON: "무기를 손에 드세요",
-	Skills.WHY_DOWN: "쓰러짐", Skills.WHY_DEAD: "죽음", Skills.WHY_CARRYING: "제단을 든 채", Skills.WHY_PANEL: "창이 열림",
+	Skills.WHY_DOWN: "전투불능", Skills.WHY_DEAD: "죽음", Skills.WHY_CARRYING: "제단을 든 채", Skills.WHY_PANEL: "창이 열림",
 	Skills.WHY_BUSY: "동작 중", Skills.WHY_COOLDOWN: "재사용 대기", Skills.WHY_NO_ALLY: "마우스를 나나 동료에게 대세요",
-	Skills.WHY_ALLY_FAR: "동료가 너무 멈", Skills.WHY_ALLY_DOWN: "쓰러진 동료에게는 쓸 수 없음",
+	Skills.WHY_ALLY_FAR: "동료가 너무 멈", Skills.WHY_ALLY_DOWN: "전투불능 동료에게는 쓸 수 없음",
 	Skills.WHY_FULL_HP: "체력 가득", Skills.WHY_NO_ARENA: "쓸 수 없음", Skills.WHY_BROKEN: "무기가 부서짐", Skills.WHY_PRAYING: "기도 중",
 	Skills.WHY_CUT: "맞아서 끊김 · 다시 쓸 수 있음",  # playtest2 dungeon2-q5
 	Skills.WHY_NO_FOE: "겨눈 곳에 적이 없음", Skills.WHY_NO_ROOM: "적의 뒤로 갈 길이 없음", Skills.WHY_NONE_IN_REACH: "닿는 적이 없음",
 	Potions.WHY_NOT_POTION: "던질 물약을 손에 드세요", Potions.WHY_HERBALIST: "약초사만", Potions.WHY_GONE: "물약 없음", Potions.WHY_NO_HEAL: "회복 물약 없음",
-	Potions.WHY_NOT_UP: "쓰러짐", Potions.WHY_STRONGER: "더 센 효과 중", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
+	Potions.WHY_NOT_UP: "전투불능", Potions.WHY_STRONGER: "더 센 효과 중", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
 }
 const RESOURCES: Dictionary[String, String] = {
 	"paladin": "신념", "archer": "집중", "cleric": "신앙", "miner": "지구력", "herbalist": "회복 약초",
@@ -2080,7 +2081,7 @@ static func skill_refusal(why: String, class_id: String) -> String:
 ## those constants have no row. tests/test_text.gd walks every WHY_* constant of the game.
 const REFUSALS: Dictionary[String, String] = {
 	# The player itself (Skills, Prayer, Capture, SessionHost).
-	Skills.WHY_DOWN: "쓰러져 있습니다", Skills.WHY_DEAD: "죽어 있습니다", Capture.WHY_NOT_UP: "쓰러져 있습니다",
+	Skills.WHY_DOWN: "전투불능입니다", Skills.WHY_DEAD: "죽어 있습니다", Capture.WHY_NOT_UP: "전투불능입니다",
 	Skills.WHY_PANEL: "창을 먼저 닫으세요", Skills.WHY_BUSY: "하던 동작이 끝나면 누르세요", SessionHost.WHY_BUSY: "하던 동작이 끝나면 누르세요",
 	Skills.WHY_PRAYING: "기도 중입니다 · {f} 키로 나갑니다", Skills.WHY_NO_ARENA: "지금은 쓸 수 없습니다",
 	# The bag, the ground, picking up and putting down (WorldItems, Gear).
@@ -2108,7 +2109,7 @@ const REFUSALS: Dictionary[String, String] = {
 	AltarMove.WHY_HOLD: "{f} 키를 더 길게 누르세요", AltarMove.WHY_NOT_CARRYING: "들고 있는 제단이 없습니다",
 	Prayer.WHY_SURFACE: "제단은 지상에 있습니다", Prayer.WHY_NO_ALTAR: "누가 제단을 옮기는 중입니다",
 	Prayer.WHY_OUTSIDE: "제단에 더 가까이 가세요", Prayer.WHY_MOVING: "멈춰 서서 누르세요",
-	Prayer.WHY_REVIVE: "쓰러진 동료가 먼저입니다 · {f} 키를 길게", Prayer.WHY_RUNNING: "이미 기도가 시작되었습니다",
+	Prayer.WHY_REVIVE: "전투불능 동료가 먼저입니다 · {f} 키를 길게", Prayer.WHY_RUNNING: "이미 기도가 시작되었습니다",
 	Prayer.WHY_NO_PRAYER: "참여할 기도가 없습니다", Prayer.WHY_JOINED: "이미 기도하고 있습니다",
 	Prayer.WHY_CLOSED: "차례가 시작되어 끼어들 수 없습니다", Prayer.WHY_FULL: "기도할 자리가 다 찼습니다",
 	Prayer.WHY_ZEAL: "열정이 남아 있습니다 · 끝나면 다시 하세요", Prayer.WHY_FAITH: "신앙이 모자랍니다 · {faith} 필요 · 치유나 성광 폭발로 찹니다",
@@ -2337,7 +2338,7 @@ static func worn_hit(of: String, amount: int, left: int, element: StringName, mo
 static func worn_death(names: PackedStringArray, other: bool = false) -> String:
 	var last: String = ("지닌 " if other else "") + names[-1]
 	var all: String = last if names.size() == 1 else josa(names[0], "과", "와") + " " + last
-	return "쓰러지면 %s의 내구가 %d%% 줄어듭니다" % [all, Config.GEAR_DEATH_WEAR_PCT]
+	return "전투불능이 되면 %s의 내구가 %d%% 줄어듭니다" % [all, Config.GEAR_DEATH_WEAR_PCT]
 
 
 ## What a piece of gear is set beside on its card (InfoCard.compare), and what changes.
@@ -2582,7 +2583,7 @@ const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}에 오는 화살·침·불덩이를 막고, 끝나면 피해 {damage}. 벽·나무까지 밀린 적은 더 다칩니다.",
 	&"star_rain": "지난 {marks_ticks} 동안 맞힌 적에게 별이 하나씩(모두 {most}개까지) 떨어져 피해 {damage}. {range_px} 안에서 벽에 안 가린 적만 맞습니다.",
 	&"evening_bell": "둘레 {radius_px}에 종이 {tolls}번 울려 불과 오염 웅덩이를 끄고, 적을 밀치며 피해 {damage}씩. 벽에 부딪힌 적은 더 다칩니다.",
-	&"rose_window": "마우스 자리의 빛이 {heal_every}마다 나와 동료를 {heal_hp} 치유하고, {delay_ticks} 뒤 꺼질 때 쓰러진 동료 하나를 일으키며 적에게 피해 {damage}.",
+	&"rose_window": "마우스 자리의 빛이 {heal_every}마다 나와 동료를 {heal_hp} 치유하고, {delay_ticks} 뒤 꺼지며 전투불능 동료 하나를 일으키고 피해 {damage}.",
 	&"bright_vein": "둘레 {radius_px}의 적에게 피해 {damage}, 맞은 적 하나마다 지구력이 {endurance}씩(한 번에 {endurance_max}까지) 찹니다.",
 	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 적 사제의 기도도 끊습니다.",
 }
