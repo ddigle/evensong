@@ -308,6 +308,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		if kinds_view == null:
 			kinds_view = HereticKindsView.new()  # 2-3
 			kinds_view.setup(arena, entities, _ground_layer())
+			kinds_view.foes = heretics
 		kinds_view.sync()
 	ears.hear(arena, entities.is_visible_in_tree())  # 2-3
 	straw.look(arena, Feel.local_player())
@@ -377,10 +378,19 @@ func aside_of_flask(f: Arena.Flask) -> Vector2:
 	return eased(from, f.origin, f.pos, f.target)
 
 
+## The same of a foe's bolt or spit, and of his bottle.
+func aside_of_bolt(b: BossFight.Bolt) -> Vector2:
+	return kinds_view.aside_of_bolt(b) if kinds_view != null else Vector2.ZERO
+
+
+func aside_of_bomb(f: Arena.Flask) -> Vector2:
+	return kinds_view.aside_of_bomb(f) if kinds_view != null else Vector2.ZERO
+
+
 ## How far in the picture from where shot `s` is drawn the bow or the staff of a tall figure (● R124) lets it go; only the picture: its line stays the rules'.
 static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
 	var p: Player = _whose(s.owner_id, players)
-	return _off(p, s.origin, p.character.tall.muzzle()) if p != null and p.character.tall != null else Vector2.ZERO
+	return off(p.sim_position, s.origin, p.character.tall.muzzle()) if p != null and p.character.tall != null else Vector2.ZERO
 
 
 ## The same of what `p` throws from `origin`: from the hand he throws with.
@@ -391,7 +401,7 @@ static func thrown_aside(p: Player, origin: Vector2) -> Vector2:
 	if from == Vector2.INF:
 		var way: int = p.character.side if p.character.side >= 0 else WayShown.OF_FACING[p.character.direction]
 		from = hand(p.character.class_id, way) * TallSheet.DOT
-	return _off(p, origin, from)
+	return off(p.sim_position, origin, from)
 
 
 static func hand(class_id: String, way: int) -> Vector2:
@@ -399,7 +409,7 @@ static func hand(class_id: String, way: int) -> Vector2:
 
 
 ## What is left of `from` (thrown_aside) at `pos` of the way: it comes onto its line in SHOT_EASE_PX, or by where it lands.
-static func eased(from: Vector2, origin: Vector2, pos: Vector2, target: Vector2) -> Vector2:
+static func eased(from: Vector2, origin: Vector2, pos: Vector2, target: Vector2 = Vector2.INF) -> Vector2:
 	return from * maxf(1.0 - pos.distance_to(origin) / clampf(origin.distance_to(target), 1.0, SHOT_EASE_PX), 0.0)
 
 
@@ -410,10 +420,12 @@ static func _whose(owner_id: int, players: Array[Player]) -> Player:
 	return null
 
 
-static func _off(p: Player, origin: Vector2, from: Vector2) -> Vector2:
+## How far in the picture from its place, over which a shot is drawn, that which began at `origin` leaves one who stands at `feet`: `from` (px from his feet, in
+## the picture; INF: nobody says).
+static func off(feet: Vector2, origin: Vector2, from: Vector2) -> Vector2:
 	if from == Vector2.INF:
 		return Vector2.ZERO
-	return from + Vector2(0, Config.SHOT_DRAW_LIFT_PX) - MapCam.now.in_picture(origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
+	return from + Vector2(0, Config.SHOT_DRAW_LIFT_PX) - MapCam.now.in_picture(origin - feet) / Vector2(1.0, Ground3D.per_px())
 
 
 func _shot_node(s: Arena.Shot) -> Node2D:

@@ -103,8 +103,7 @@ func _lasts() -> int:
 
 ## Where what it lets go is seen to leave it (px from its feet, in the picture); INF: its sheet does not tell.
 func muzzle() -> Vector2:
-	var m: TallSheet.Move = sheet.moves[seen_move()]
-	return m.muzzle[_row] * DOT * Vector2(-1.0 if _mirrored else 1.0, 1.0) if _row < m.muzzle.size() else Vector2.INF
+	return leaves(sheet.moves[seen_move()])
 
 
 func show_now() -> void:

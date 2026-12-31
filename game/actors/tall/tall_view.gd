@@ -121,6 +121,12 @@ func put(m: TallSheet.Move, frame: int, side: int, holds: StringName, to: Vector
 			s.position = m.at[l][i] - sheet.foot.floor() + _off
 
 
+## Where what he lets go in `m` is seen to leave him as he looks now (px from his feet, in the picture); INF: his sheet does not tell.
+func leaves(m: TallSheet.Move) -> Vector2:
+	var row: int = sheet.row_in(m, _side)
+	return m.muzzle[row] * DOT * Vector2(-1.0 if sheet.mirrors(m, _side) else 1.0, 1.0) if row < m.muzzle.size() else Vector2.INF
+
+
 ## Of what there is to draw of him, that which is seen in `m` with `holds` in his hand; the rest is hidden.
 func _choose(m: TallSheet.Move, holds: StringName) -> void:
 	var kind: StringName = m.shows(holds)
