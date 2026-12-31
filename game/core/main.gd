@@ -3680,11 +3680,13 @@ var talents: Talents = Talents.new()
 
 ## Whose rules they are now, and a word on each elite of the second dungeon felled until its kind's talents are open.
 func _watch_talents() -> void:
-	player.talents = null if _in_session() else talents
+	if not _in_session():
+		player.talents = talents
+	elif player.talents == null or player.talents == talents:
+		player.talents = Talents.new()  # what is cut into his gear works; what falls there is not counted for his character yet
 	var w: GameWorld = current_world()
 	if w != null and w.dust_view != null:
-		var a: Arena = arenas.get(current_map)
-		w.dust_view.mark(Talents.marks(a, player))
+		w.dust_view.mark(Talents.marks(arena_here(), player))
 	for kind: StringName in talents.news:
 		var n: int = talents.felled[kind]
 		print("EVENSONG_TALENT %s %d of %d" % [kind, n, Config.TALENT_ELITES])

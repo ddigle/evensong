@@ -115,10 +115,21 @@ static func dries(pool: Arena.Fire, players: Array[Player]) -> int:
 	return Config.TALENT_DRIES if players.any(func(p: Player) -> bool: return p.talents != null and _in(pool, p) and wears(p, WIDE)) else 0
 
 
-## What share of its way foe's bolt `b` goes this tick: less of it near somebody up with SPITS on (Arena's own bolts and spits: a boss's are BossFight's).
-static func drag(b: BossFight.Bolt, players: Array[Player]) -> float:
-	return Config.TALENT_DRAG_PCT / 100.0 if players.any(func(p: Player) -> bool:
-		return p.talents != null and p.vitals.alive() and p.sim_position.distance_to(b.pos) <= Config.TALENT_DRAG_PX and wears(p, SPITS)) else 1.0
+## Whether foe's bolt `b` goes slowly this tick, TALENT_DRAG_PCT of its way: near somebody up with SPITS on (Arena's own bolts and spits: a boss's are
+## BossFight's). With nobody given as it went before: a session's client flies it by what the host said (NetCombat.FoeShotTrack).
+static func drags(b: BossFight.Bolt, players: Array[Player]) -> bool:
+	return b.dragged if players.is_empty() else players.any(func(p: Player) -> bool:
+		return p.talents != null and p.vitals.alive() and p.sim_position.distance_to(b.pos) <= Config.TALENT_DRAG_PX and wears(p, SPITS))
+
+
+## Takes off `inv` what no talent of this build is, or not one of the piece it is on (a joiner's character is its own machine's word). How many.
+static func clean(inv: Inventory) -> int:
+	var n: int = 0
+	for s: ItemStack in inv.slots + inv.worn:
+		if s != null and s.rune != NONE and not fits(s.id, s.rune):
+			s.rune = NONE
+			n += 1
+	return n
 
 
 ## The tiles of the elites up near `p` in `a`, whatever stands between, with HIDDEN on (view only: DustView.mark). One that has yet to come (the last of an
