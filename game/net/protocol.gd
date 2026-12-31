@@ -385,8 +385,8 @@ extends RefCounted
 ## The choice slot (key 3): the skills message is SKILLS_SIZE 18 B (16 before): the cooldown of every slot, the choice slot's too (a u16
 ## each: the longest choice skill rests 1800 ticks), and the cells after them two bytes on (SKILLS_*_AT). A new request, CHOOSE (op 23, 2 B:
 ## u8 map, u8 the choice: 0 none, 1..Collection.CHOICE_MAX the number of one of the sender's class's choice skills). It needs no answer of
-## its own: the collection message carries every class's chosen skill. A host without the choice skills (NetSession.choice_on) refuses every
-## CHOOSE as it refuses key 3 (Skills.WHY_LOCKED).
+## its own: the collection message carries every class's chosen skill. A host refuses a CHOOSE of one the class's page has
+## not opened in its world as it refuses key 3 (Skills.WHY_SHUT).
 ## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
 ## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
 ## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
@@ -459,7 +459,7 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## M8b: BUY and SELL (the open shop panel's clicks). M9c: SKILL (the skill keys 1 2 3 R; the herbalist's key 1 is THROW).
 ## M10b: PRAY (an F tap at the altar) and ANSWER (a participant's answer to its turn). M11c: CAPTURE (a click with the snare).
 ## M13 review (v15): LEAVE = the client is leaving (no fields): the frames before it ran on the host first (SessionHost._leave).
-## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; a host without --test-choice takes none, SessionHost.run_frame). HAND (a villager's
+## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; the host judges it, SessionHost._choose). HAND (a villager's
 ## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked on).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
 	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW, SUIT, LAMP, FILL }
@@ -765,7 +765,7 @@ const HELLO_SIZE: int = 3
 const WELCOME_FIXED: int = 2 + 1 + 1 + 4 + 1 + 4 + 4 + 4 + 4 + 16 + 16 + 16 + 1 + 1
 ## format-29: where the welcome names the dungeons' generator (after the generator md5, the last of its fixed part).
 const WELCOME_DUNGEON_GEN_AT: int = WELCOME_FIXED - 2
-## v29: and its flags: bit 0 the choice skills play in this session (NetSession.choice_on); the others zero.
+## v29: and its flags: bit 0 every choice skill is open in this session, whatever the pages say (NetSession.choice_on); the others zero.
 const WELCOME_FLAGS_AT: int = WELCOME_FIXED - 1
 const WELCOME_FLAG_CHOICE: int = 0x01
 const INVENTORY_HEADER: int = 6
@@ -1050,7 +1050,7 @@ class Welcome:
 	## format-29: the generator the host's dungeons were made by (the world file's DGEN). Not a diagnostic: a client that has not that
 	## generator takes no welcome (decode_welcome), so that nothing it makes from the seed can differ from the host's.
 	var dungeon_gen: int = WorldSave.DUNGEON_GEN
-	## v29: the choice skills play here (WELCOME_FLAG_CHOICE).
+	## v29: every choice skill is open here (WELCOME_FLAG_CHOICE).
 	var choice_on: bool = false
 	var players: Array[PlayerInfo] = []
 
