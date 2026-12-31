@@ -1,7 +1,7 @@
 extends SceneTree
-## The miner's anvil line by day in the village, with the money for the merchant's iron and without: the row under it. For list.txt:
+## The miner's anvil line by day in the village, without money and with it: the row under it names the merchant. For list.txt:
 ##   script|buys.gd|--map=new --look=ma --no-save --class=miner --seed=2 --time=9000 --weather=clear
-## Printed: BUYS lines (the line and its row). Pictures: OUT/miner_buys.png (20 silver), OUT/miner_short.png (19).
+## Printed: BUYS lines (the line and its row). Pictures: OUT/miner_poor.png (no silver), OUT/miner_buys.png (20).
 
 const STAND: float = 3.0
 
@@ -20,10 +20,9 @@ func _go() -> void:
 	_main = current_scene
 	_main._next_met.append(Crafting.WORKBENCH)  # past the steps before it
 	var bag: Inventory = _main.player.inventory
+	await _shoot("miner_poor", blind)
 	bag.add(ItemDB.MONEY, 20)
 	await _shoot("miner_buys", blind)
-	Shop.take_money(bag, 1)
-	await _shoot("miner_short", blind)
 	quit()
 
 

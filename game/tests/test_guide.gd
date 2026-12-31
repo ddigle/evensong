@@ -384,6 +384,7 @@ func _check_hints() -> void:
 		var price: int = Shop.price_of(id)
 		for how: String in [NamesKo.HOW_BAG.format({"n": 28}), NamesKo.HOW_TREE.format({"n": 8}), NamesKo.HOW_HERB.format({"n": 2}), NamesKo.HOW_WITHOUT]:
 			widest.append(NamesKo.HINT_SHORT.format({"price": price, "money": price - 1, "how": how}))
+			widest.append(NamesKo.HINT_BESIDES.format({"price": price, "how": how}))
 		widest.append(NamesKo.HINT_BUY.format({"price": price, "money": 999}))
 	for text: String in widest:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
@@ -401,27 +402,26 @@ func _check_hints() -> void:
 	check_eq([shop.back_in(), Shop.new().back_in()], [90, Shop.restock_ticks], "till the stock comes back")
 
 
-## The miner's iron is the merchant's too while he has all that is short and the money pays for it: the line stays the miner's, the row says the price.
+## The miner's iron is the merchant's too while he has all that is short: the line stays the miner's, the row names him, his price and what brings it.
 func _check_miner_buys() -> void:
-	var price: int = Shop.price_of(&"ore_iron")
-	for row: Array in [  # iron and money in the bag, the merchant's stock, up on the surface: told?
-			[0, 2 * price, 3, true, true], [0, 2 * price - 1, 3, true, false], [1, price, 1, true, true], [0, 2 * price, 1, true, false],
-			[0, 2 * price, 0, true, false], [0, 2 * price, 3, false, false]]:
+	var paid: Callable = func(money: int) -> String: return NamesKo.HINT_BUY.format({"price": 10, "money": money})
+	for row: Array in [  # iron and money in the bag, what else in it sells for, the merchant's stock, up on the surface: the row
+			[0, 0, 0, 3, true, "상인에게 하나 10닢 · 나무 한 그루에 8닢"], [0, 4, 6, 3, true, "상인에게 하나 10닢 · 가방에 팔 것 6닢"],
+			[0, 20, 0, 3, true, paid.call(20)], [1, 10, 0, 1, true, paid.call(10)],
+			[0, 20, 0, 1, true, ""], [0, 0, 0, 0, true, ""], [0, 20, 0, 3, false, ""]]:
 		var have: int = row[0]
-		var money: int = row[1]
-		var stock: int = row[2]
 		var e: Main.Errand = Main.Errand.new()
 		e.shop = Shop.new()
-		e.shop.stock[&"ore_iron"] = stock
-		e.up = row[3]
-		e.money = money
+		e.shop.stock[&"ore_iron"] = row[3]
+		e.up = row[4]
+		e.money = row[1]
+		e.goods = row[2]
+		e.tree = Config.TREE_LOGS * Shop.pays_for(&"log")
 		var inv: Inventory = Inventory.new()
-		inv.add(ItemDB.MONEY, money)
 		inv.add(&"ore_iron", have)
-		var told: bool = row[4]
-		check_eq([Main.station_step(Crafting.ANVIL, inv, true, {}, true, e), e.hint()],
-			[NamesKo.next_anvil(have, 2, true), NamesKo.HINT_BUY.format({"price": price, "money": money}) if told else ""], "the miner's row: %s" % [row])
-		check_eq(e.advises(), not told, "and the village's row waits for it alone: %s" % [row])
+		check_eq([Main.station_step(Crafting.ANVIL, inv, true, {}, true, e), e.hint()], [NamesKo.next_anvil(have, 2, true), row[5]], "the miner's row: %s" % [row])
+		var told: String = row[5]
+		check(e.advises() == told.is_empty() and not e.must_wait(), "without it the village's row has the place: %s" % [row])
 
 
 ## The merchant has no iron and nobody digs: the line goes on with what else the station takes, and says when only the iron is left.
