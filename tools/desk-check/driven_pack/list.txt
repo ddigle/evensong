@@ -1,0 +1,2 @@
+script|film.gd|--seed=14 --class=archer --time=day --test-no-spawns --test-no-creatures
+script|film.gd|--seed=5 --class=archer --time=day --test-no-spawns --test-no-creatures --map=new
