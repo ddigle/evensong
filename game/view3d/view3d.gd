@@ -334,8 +334,15 @@ func _process(delta: float) -> void:
 func _wait(data: WorldData, delta: float) -> void:
 	_curtain.visible = true
 	_go_by(MapCam.of(data))
+	_ask_friends()
 	_hush(delta)
 	_say_waiting(delta)
+
+
+## In a session anybody may come, as any class.
+func _ask_friends() -> void:
+	if MapCam.now.dotted and main.net != null and main.net.role != NetSession.Role.OFFLINE:
+		TallSheet.ask(Config.CLASSES)
 
 
 ## The keys, the words and the window's layout are `look`'s.
@@ -553,8 +560,7 @@ func _start() -> void:
 	cards.voice = Node2D.new()
 	cards.speech.add_child(cards.voice)
 	add_child(cards.speech)
-	if MapCam.now.dotted and main.net != null and main.net.role != NetSession.Role.OFFLINE:
-		TallSheet.ask(Config.CLASSES)
+	_ask_friends()
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	_off = Vector2.INF
@@ -601,7 +607,7 @@ func _look_ahead() -> void:
 		if made != null:
 			_keep_delve(made)
 	elif Engine.get_process_frames() % AHEAD_FRAMES == 0:
-		var to: WorldData = DeepAhead.due(_data, main.worlds, main.player.position)
+		var to: WorldData = DeepAhead.due(_data, main.worlds, main.player.position, main.net != null and main.net.role == NetSession.Role.CLIENT)
 		if to != null and (_delve_kept == null or not _delve_kept.is_of(to)):
 			_ahead = DeepAhead.new(to)
 

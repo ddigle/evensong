@@ -145,8 +145,8 @@ static func ask(classes: PackedStringArray) -> void:
 		return  # the renderer there has no lock for its textures (DeepAhead)
 	for c: String in classes:
 		var who: String = Thief.look(c)
-		if not _known.has(who) and not _coming.has(who) and ResourceLoader.exists(DIR + who + ".png"):
-			ResourceLoader.load_threaded_request(DIR + who + ".png")
+		if not _known.has(who) and not _coming.has(who) and ResourceLoader.exists(DIR + who + ".png") \
+				and ResourceLoader.load_threaded_request(DIR + who + ".png") == OK:
 			_coming.append(who)
 
 

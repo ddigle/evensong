@@ -16,9 +16,9 @@ var _files: PackedStringArray = []
 var _delve: Deep3D
 
 
-## The dungeon whose way down on surface `on` is the nearest to `feet` (px), and near; null: none that has this picture. A guest gets a dungeon as he goes down:
-## till then it is as it was made, and what is else in it there is built as he comes, too.
-static func due(on: WorldData, worlds: Dictionary[int, GameWorld], feet: Vector2) -> WorldData:
+## The dungeon whose way down on surface `on` is the nearest to `feet` (px), and near; null: none that has this picture. A session's `guest` gets a dungeon as he
+## goes down: till then it is as it was made, and what is else in it there is built as he comes, too. (Without his host he does not get it any more.)
+static func due(on: WorldData, worlds: Dictionary[int, GameWorld], feet: Vector2, guest: bool = false) -> WorldData:
 	var out: WorldData = null
 	var least: float = NEAR_TILES * Config.TILE
 	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
@@ -31,6 +31,8 @@ static func due(on: WorldData, worlds: Dictionary[int, GameWorld], feet: Vector2
 			continue
 		var d: WorldData = w.data
 		if d == null or d.world_seed != on.world_seed:
+			if not guest:
+				continue
 			d = DungeonGen.as_made(on.world_seed, DungeonSet.under(on).sizes[map], map)[0]
 		if Deep3D.is_drawn(d):
 			least = far
