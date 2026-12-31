@@ -34,7 +34,7 @@ static func is_lamp(data: WorldData, c: Vector2i) -> bool:
 
 ## Whether `d` is a crystal that lies in the open (one in a death bag is not seen, and colours nothing).
 static func shines(data: WorldData, d: WorldData.Drop) -> bool:
-	return COLOURS.has(d.item) and data.get_value(WorldData.Layer.PLACEABLE, d.cell()) != WorldData.PLACEABLE_BAG
+	return COLOURS.has(d.item) and data.get_value(WorldData.Layer.PLACEABLE, d.cell()) not in WorldData.BAGS
 
 
 ## The drop whose crystal colours the lamp on tile `c`: the nearest (beside before cornerwise), of two as near the one put down last. Null: none.

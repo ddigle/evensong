@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	_check_held()
 	_check_struck()
 	_check_metal()
+	_check_rumble()
 	for n: Node in [_feel, _foe, _other]:
 		n.get_parent().remove_child(n)
 		n.free()
@@ -765,6 +766,86 @@ func _check_mail(p: Player, hit: Callable) -> void:
 
 
 ## Feel.METAL: what a better weapon is made of is heard over his own basic blow by hand alone, once a swing, and silver's two bits fly off the far side.
+## What the hand feels with the controller in it: his own blows in the small motor by what they weigh, what he loses in the big one, and nothing else.
+func _check_rumble() -> void:
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(C.open_world(Vector2i(60, 40)), "paladin", AT + Vector2(-20, 0))
+	add_node(p)
+	var other: Player = Player.new()
+	other.local_input = false
+	other.setup(p.data, "paladin", AT + Vector2(-20, 16))
+	add_node(other)
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	cam.global_position = AT
+	cam.force_update_scroll()
+	var me: int = p.get_instance_id()
+	var got: Array[Vector3] = []
+	Rumble.hand = func(weak: float, strong: float, sec: float) -> void: got.append(Vector3(weak, strong, sec))
+	Rumble.clock_ms = 0
+	Pad.on = true
+	var asks: Callable = func(does: Callable) -> Vector3:  # the last it was asked for by what `does` does, long after the one before; ZERO: nothing
+		Rumble.clock_ms += 5000
+		got.clear()
+		does.call()
+		return Vector3.ZERO if got.is_empty() else got[-1]
+	var strikes: Callable = func(how: HereticSim.Struck, by: int, killed: bool = false, poison: bool = false) -> Vector3:
+		return asks.call(func() -> void: Feel.foe_hit(_foe, AT, 14, killed, poison, Feel.BODY_UP, Feel.FOE_HEAD_UP, false, false, Element.Foe.HERETIC, by, how))
+	for how: HereticSim.Struck in HereticSim.Struck.values() as Array[HereticSim.Struck]:
+		var hits: Vector3 = strikes.call(how, me)
+		var kills: Vector3 = strikes.call(how, me, true)
+		check(hits.x >= Rumble.POWER[0].x and hits.y == 0.0 and hits.z > 0.0 and hits.z <= Rumble.SEC[0].y, "his blow, %d: the small motor, shortly (%s)" % [how, hits])
+		check(kills.x > hits.x and kills.z > hits.z and kills.y == 0.0, "more where it kills (%s)" % kills)
+		check_eq(strikes.call(how, other.get_instance_id()), Vector3.ZERO, "another's: nothing")
+	var one: Vector3 = strikes.call(HereticSim.Struck.BY_HAND, me)
+	var cast: Vector3 = strikes.call(HereticSim.Struck.CAST, me)
+	var most: Vector3 = strikes.call(HereticSim.Struck.CAST, me, true)
+	check(cast.x > one.x, "a choice skill's more than a basic blow")
+	for killed: bool in [false, true]:
+		check_eq(strikes.call(HereticSim.Struck.AFAR, me, killed, true), Vector3.ZERO, "his poison's tick: nothing (it killed: %s)" % killed)
+	var loses: Callable = func(who: Player, lost: int, poison: bool = false, downed: bool = false) -> Vector3:
+		return asks.call(func() -> void: Feel.player_hp(who, who.vitals.hp + lost, poison, downed))
+	var little: Vector3 = loses.call(p, 3)
+	var much: Vector3 = loses.call(p, 30)
+	var down: Vector3 = loses.call(p, 30, false, true)
+	check(little.x == 0.0 and little.y > 0.0 and much.y > little.y and down.y > much.y and much.z > little.z and down.z > much.z and down.z <= Rumble.SEC[1].y,
+		"what he loses: the big motor, by how much, going down the most (%s, %s, %s)" % [little, much, down])
+	check(little.z > most.z, "the least of it longer than the heaviest of his own")
+	check_eq(loses.call(other, 30), Vector3.ZERO, "what another loses: nothing")
+	check_eq(loses.call(p, 3, true), Vector3.ZERO, "the poison's tick: nothing")
+	check_eq(loses.call(p, -5), Vector3.ZERO, "healed: nothing")
+	# Several at once, one upon another: the strongest alone, never more than it is by itself.
+	strikes.call(HereticSim.Struck.BY_HAND, me)
+	got.clear()
+	for i: int in 3:
+		Feel.foe_hit(_foe, AT, 14, false, false, Feel.BODY_UP, Feel.FOE_HEAD_UP, false, false, Element.Foe.HERETIC, me, HereticSim.Struck.BY_HAND)
+	check(got.is_empty(), "three more in the same blow add nothing (%s)" % [got])
+	Feel.player_hp(p, p.vitals.hp + 3, false, false)
+	check(got.size() == 1 and got[0].x == one.x and got[0].y == little.y, "struck meanwhile: both motors (%s)" % [got])
+	Rumble.clock_ms += 1
+	got.clear()
+	Feel.player_hp(p, p.vitals.hp + 2, false, false)
+	check(got.is_empty(), "and a lighter one on top of it: as it was")
+	Feel.player_hp(p, p.vitals.hp + 30, false, false)
+	check(got.size() == 1 and got[0].y == much.y, "a heavier one: that one, no more than alone")
+	Rumble.still()
+	Rumble.still()
+	check(got.size() == 2 and got[1] == Vector3.ZERO, "still, at once, asked once (%s)" % [got])
+	check_eq(asks.call(func() -> void: Feel.cave_in(_foe, AT)), Vector3.ZERO, "the ground alone: nothing")
+	Rumble.on = false
+	check_eq(strikes.call(HereticSim.Struck.CAST, me), Vector3.ZERO, "the switch off: nothing")
+	Rumble.on = true
+	PlayerCamera.shake_share = 0.0
+	check_eq(strikes.call(HereticSim.Struck.CAST, me), cast, "the camera's switch off: as ever")
+	PlayerCamera.shake_share = 1.0
+	Pad.on = false
+	check_eq([strikes.call(HereticSim.Struck.CAST, me), loses.call(p, 30)], [Vector3.ZERO, Vector3.ZERO], "the mouse in hand: nothing")
+	Rumble.hand = Callable()
+	Rumble.clock_ms = -1
+	Rumble._until = [0, 0]
+
+
 func _check_metal() -> void:
 	var sfx: Sfx = add_node(Sfx.new()) as Sfx
 	sfx.open = true

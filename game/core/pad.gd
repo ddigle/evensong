@@ -80,6 +80,7 @@ static var _tilt: float = 0.0  # 0..1, from the least distance to AIM_FAR_PX
 static var _turned: bool = false  # `right` has a new value that _aim has not (_take_aim)
 ## A window takes the controller now (every frame, _process), or a button pressed while it did is still down.
 static var _held_back: bool = false
+var _was_menu: bool = false
 
 ## The node that says what is open (Main; null in the start menu, whose windows are all Godot's).
 var main: Main = null
@@ -465,6 +466,7 @@ func _let_go() -> void:
 	_down.clear()
 	_cross.clear()
 	_hushed.clear()
+	Rumble.still()
 
 
 # --- an open window ----------------------------------------------------------------------------------------
@@ -473,6 +475,10 @@ func _process(_delta: float) -> void:
 	_take_aim()
 	var window: bool = on and window_open()
 	_held_back = window or not _hushed.is_empty() or (on and menu_open())
+	if menu_open() != _was_menu:
+		_was_menu = not _was_menu
+		if _was_menu:
+			Rumble.still()
 	if main == null or main.hud == null:
 		return
 	if window and not _was_window:
