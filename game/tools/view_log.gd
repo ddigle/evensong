@@ -50,11 +50,27 @@ func _init(a: Arena, p: Player) -> void:
 	_p = p
 	var cam: MapCam = MapCam.of(a.data)
 	var view: Vector2 = cam.view_of(Vector2(480, 270))
+	_shapes = [ground(cam, view), _box(NEAR, 0.0), _box(TURNED, PI / 4.0)]
+	p.hurt.connect(func(amount: int, _down: bool) -> void: _hurts.append(amount))
+
+
+## The ground that camera `cam` shows in a picture of `view` px, round his feet (tiles of the map, x east, y south): its four corners.
+static func ground(cam: MapCam, view: Vector2) -> PackedVector2Array:
 	var far: Vector2 = cam._corner(view, 1.0, 0.0) / Config.TILE
 	var near: Vector2 = cam._corner(view, -1.0, 0.0) / Config.TILE
-	var now: PackedVector2Array = [Vector2(-far.x, far.y), far, near, Vector2(-near.x, near.y)]
-	_shapes = [now, _box(NEAR, 0.0), _box(TURNED, PI / 4.0)]
-	p.hurt.connect(func(amount: int, _down: bool) -> void: _hurts.append(amount))
+	return [cam.on_map(Vector2(-far.x, far.y)), cam.on_map(far), cam.on_map(near), cam.on_map(Vector2(-near.x, near.y))]
+
+
+## From where to where (x) `shape`, which bulges everywhere, reaches along the row `y` tiles south of his feet.
+static func row(shape: PackedVector2Array, y: float) -> Vector2:
+	var out: Vector2 = Vector2(INF, -INF)
+	for i: int in shape.size():
+		var a: Vector2 = shape[i]
+		var b: Vector2 = shape[(i + 1) % shape.size()]
+		if minf(a.y, b.y) <= y and y <= maxf(a.y, b.y) and a.y != b.y:
+			var x: float = remap(y, a.y, b.y, a.x, b.x)
+			out = Vector2(minf(out.x, x), maxf(out.y, x))
+	return out
 
 
 func _box(size: Vector3, turn: float) -> PackedVector2Array:
@@ -66,8 +82,12 @@ func _box(size: Vector3, turn: float) -> PackedVector2Array:
 
 ## What the pictures cover, for a line at the start.
 func covers() -> String:
-	var wide: float = remap(0.0, _shapes[0][0].y, _shapes[0][2].y, _shapes[0][1].x, _shapes[0][2].x)
-	return "now: %.1f tiles to either side, %.1f up, %.1f down; near: %s; turned: %s" % [wide, -_shapes[0][0].y, _shapes[0][2].y, NEAR, TURNED]
+	var cam: MapCam = MapCam.of(_a.data)
+	var as_seen: PackedVector2Array = []
+	for at: Vector2 in _shapes[0]:
+		as_seen.append(cam.in_picture(at))
+	return "now: %.1f tiles to either side, %.1f up, %.1f down%s; near: %s; turned: %s" % [row(as_seen, 0.0).y, -as_seen[0].y, as_seen[2].y,
+		"" if cam.turns == 0 else " the screen, its ground turned", NEAR, TURNED]
 
 
 func _off(at: Vector2) -> Vector2:
