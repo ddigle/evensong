@@ -57,7 +57,7 @@ void fragment() {
 	vec2 down = vec2(-right.y, right.x);
 	vec2 seen = vec2(dot(at, right), dot(at, down) * 0.5);    // as the picture has it: half as deep
 	float run = noise(way * 1.7 + seed) * 0.6 + noise(way * 4.6 + seed + t * 0.22) * 0.4;
-	float edge = (own.y - 1.7 + 3.4 * run) * mix(0.4, 1.0, own.z);    // it has run a little farther here than there: never more than 1.7 px from where it hurts
+	float edge = (own.y - 1.3 + 2.6 * run) * mix(0.4, 1.0, own.z);    // it has run a little farther here than there: never more than 1.3 px from where it hurts
 	float s = edge - r;    // how far within its rim
 	float shines = mix(1.0, 0.6, dark) * mix(0.55, 1.0, own.w);
 	float to_light = dot(vec2(dot(way, right), dot(way, down)), vec2(-0.53, -0.85));    // its thick rim, toward the light and away from it
@@ -95,14 +95,14 @@ void fragment() {
 		solid = 0.75;    // a dark line between it and the grass
 		c = DEEP;
 	}
-	if (own.w > 0.5) {
+	if (own.w > 0.5 && s > -0.3) {    // none past its dark line
 		for (int i = 0; i < FOAM; i++) {    // it froths along its rim
 			float o = h1(vec2(float(i), seed));
 			float turn = (h1(vec2(float(i) * 1.7, seed + 4.0)) + floor(3.0 * h1(vec2(float(i) + 9.0, seed)))) / 3.0 * TAU + seed;    // in clots, not all round alike
 			vec2 p = vec2(cos(turn), sin(turn)) * (own.y * mix(0.4, 1.0, own.z) - 1.6 - 1.8 * o);
 			vec2 d = at - p;
 			int b = bubble(vec2(dot(d, right), dot(d, down) * 0.5), 0.35 + 1.1 * pow(h1(vec2(seed, float(i) + 3.0)), 2.0));
-			if (b >= 0 && r < edge + 0.6) {
+			if (b >= 0) {
 				tone = b;
 				c = SLIME[b];
 				solid = 1.0;

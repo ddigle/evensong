@@ -11,7 +11,8 @@ func run() -> Array[String]:
 	var flat: Flat3D = Flat3D.new()
 	var pools: Pools3D = Pools3D.new()
 	add_node(pools)
-	pools.setup(Ground3D.new(), true)
+	var ground: Ground3D = Ground3D.new()
+	pools.setup(ground, true)
 	var v: HereticKindsView = HereticKindsView.new()
 	v.arena = a
 	a.add_pool(Vector2(200, 200), 22.0, 400, 30, 0)
@@ -24,6 +25,7 @@ func run() -> Array[String]:
 	pools.follow(a, flat)
 	check(v.lying().is_empty(), "the turned one has none of those")
 	check_eq(pools._cloths.keys(), [a.pools[0].id, a.pools[1].id], "but its own, and not of the one still coming up")
+	check(FileAccess.get_file_as_string("res://view3d/pool.gdshader").contains("PAST = %.1f;" % Pools3D.PAST), "its shader has the same margin")
 	for i: int in 2:
 		var m: MeshInstance3D = pools._cloths[a.pools[i].id]
 		var far: float = a.pools[i].radius
@@ -33,6 +35,8 @@ func run() -> Array[String]:
 		for p: Vector3 in at:
 			most = maxf(most, absf(p.x) / Ground3D.PX)
 		check(most >= far + 2.0, "and its ground goes past that (%.1f of %.0f)" % [most, far])
+		check(Vector2(m.position.x, m.position.z).distance_to(Vector2(ground.at(a.pools[i].pos).x, ground.at(a.pools[i].pos).z)) < 0.01 and m.sorting_offset == Pools3D.FIRST,
+				"it lies where it is, over our rings and under what burns")
 	a.pools[2].age = 61
 	a.pools[0].age = 100
 	pools.follow(a, flat)

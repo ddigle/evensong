@@ -546,9 +546,10 @@ func _draw_ground() -> void:
 		if _under_feet(fire):
 			BossFightView._ring(ground, fire.pos, fire.radius, BossFightView.ORANGE, 2.0)  # R84: step out
 			BossFightView._ring(ground, fire.pos, fire.radius - 1.0, BossFightView.SCARLET, 2.0)
-	for pool: Arena.Fire in lying():  # R75
-		_draw_pool_art(ground, pool, true)
-	for pool: Arena.Fire in arena.pools:
+	var pictures: bool = not lying().is_empty()
+	for pool: Arena.Fire in arena.pools:  # R75
+		if pictures:
+			_draw_pool_art(ground, pool, true)
 		if _drying(pool):
 			BossFightView._ring(ground, pool.pos, pool.radius + 1.0, TalentLight.LINE, 1.0)
 			BossFightView._ring(ground, pool.pos, pool.radius, TalentLight.light, 1.0)
