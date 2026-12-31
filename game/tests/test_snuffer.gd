@@ -313,9 +313,10 @@ func _check_dawn() -> void:
 	var made: Made = _on_his_way(Vector2(0, 400))
 	var a: Arena = made.a
 	var h: HereticSim = made.him
+	check(h.prayer > 0, "setup: a guest is told how long he has stood there")
 	a.day = K.pinned("day")
 	_run(a, made.ps, 2)
-	check(a.snuffer.him == null and not h.devout and a.stat("lamps_out") == 0, "the night over he lets it be")
+	check(a.snuffer.him == null and not h.devout and h.prayer == 0 and a.stat("lamps_out") == 0, "the night over he lets it be, and there is no ring any more")
 	a.day = K.pinned("night")
 	_run(a, made.ps, Snuffer.COMES_AFTER_TICKS + 120)
 	check(a.snuffer.him == null and a.stat("snuffers") == 1, "and the next night is not his unless he is called")
