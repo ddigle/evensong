@@ -151,7 +151,7 @@ extends RefCounted
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
 ##   --test-snuffer=<n>           two days after that, the same: he who puts the lamps out is on his way, the player by the outermost (Snuffer; n 4 or more, with
-##                                --time=night; alone)
+##                                --time=night, and on the new map with --test-altar-tier=1: its first road has two; alone)
 ##   --test-shower[=<0..60>[:<0..1>]]   the day of the world's many stars (StarShower), so many seconds before the first is seen (5; 0: in its morning), and
 ##                                how far out in the picture that one sets out (Star3D.SETS_OUT); alone
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none), and the hare below
