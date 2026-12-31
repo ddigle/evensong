@@ -258,6 +258,16 @@ func _check_drawn(view: View3D, where: String) -> void:
 		var dot: float = 1.5 * (MapCam.LARGER if step == View3D.DOT_LARGER else 1.0)
 		check_eq([root.scaling_3d_mode, snappedf(root.scaling_3d_scale, 0.001), roundi(MapCam.dots)], [Viewport.SCALING_3D_MODE_NEAREST if step == 0 else Viewport.SCALING_3D_MODE_BILINEAR,
 			snappedf(1.0 / dot, 0.001), roundi(high / dot)], "%s: step %d in a window of %s" % [where, step, root.size])
+	check(view._even.get_index() == 0, "%s: its edges are made even under all that lies on the picture" % where)
+	for row: Array in [[Vector2i(1440, 810), true, Vector2(960, 540)], [Vector2i(1920, 1080), false, Vector2(960, 540)], [Vector2i(3440, 1440), true, Vector2(1290, 540)], [Vector2i(480, 270), false, Vector2(960, 540)]]:
+		var size: Vector2i = row[0]
+		root.size = size
+		check(not view._even.visible, "%s: a window that changes is not made even by the old one's dots" % where)
+		for i: int in 3:
+			view._off = Vector2.INF
+			view._follow(1.0)
+		var dots: Vector2 = (view._even.material as ShaderMaterial).get_shader_parameter(&"dots")
+		check_eq([view._even.visible, dots], [row[1], row[2]], "%s: the edges in a window of %s" % [where, root.size])
 	root.size = was
 	for i: int in 3:
 		view._off = Vector2.INF

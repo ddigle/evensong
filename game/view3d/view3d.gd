@@ -540,6 +540,8 @@ func _start() -> void:
 	_even.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_even.visible = false  # (_on_dots)
 	_lens_layer.add_child(_even)
+	if not get_viewport().size_changed.is_connected(_smooth):
+		get_viewport().size_changed.connect(_smooth)
 	lens = Lens3D.new()
 	_lens_layer.add_child(lens)
 	if delve != null:
@@ -947,6 +949,8 @@ func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
 	eased = step
 	eased_when.append([Time.get_ticks_msec(), step, mean, gpu])
 	_set_low()
+	if MapCam.now.dotted:
+		MapCam.fit(_whole_picture())
 	print("EVENSONG_VIEW3D eased step=%d of %d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, last_step(), 1.0 / MapCam.dot_px if MapCam.now.dotted else get_viewport().scaling_3d_scale, mean, gpu, get_window().size.x,
 		get_window().size.y])
 	_ease_begin()
@@ -2051,6 +2055,13 @@ func _whole_picture() -> Vector2:
 	return w.get_visible_rect().size * w.get_final_transform().get_scale()
 
 
+## The window has another size, and in a paused game no picture is laid out for it (_on_dots): till the next is, the engine smooths MA's.
+func _smooth() -> void:
+	if live == self and _even.visible:
+		_even.visible = false
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+
+
 ## MA's picture is drawn small and enlarged (MapCam.fit): where a dot is no whole px of the window by _even, or, once that costs too much, smoothed. The eye goes from dot to dot with the player's
 ## feet always on the corner of one, so that no dot of a figure is ever cut; `high`: the picture's height in px of the game's.
 func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
@@ -2075,7 +2086,7 @@ func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
 	sun.directional_shadow_fade_start = 0.8 if wide else 0.98
 	var dot: float = most.y / MapCam.dots
 	var whole: bool = is_equal_approx(dot, roundf(dot))
-	_even.visible = not whole and not cheap() and not CliOptions.current().bench_without.has("even")
+	_even.visible = not whole and dot > 1.0 and not cheap() and not CliOptions.current().bench_without.has("even")
 	(_even.material as ShaderMaterial).set_shader_parameter(&"dots", cards.dots)
 	var mode: Viewport.Scaling3DMode = Viewport.SCALING_3D_MODE_NEAREST if whole or _even.visible else Viewport.SCALING_3D_MODE_BILINEAR
 	if w.scaling_3d_mode != mode:

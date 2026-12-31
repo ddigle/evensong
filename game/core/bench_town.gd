@@ -86,7 +86,7 @@ func rows() -> Dictionary[String, Callable]:
 		out["~sun shadow, half as fine"] = func(on: bool) -> void: _coarse_shade(on)
 		var larger: float = MapCam.larger
 		if larger == 1.0:
-			out["dots an eighth larger"] = func(on: bool) -> void: MapCam.larger = larger if on else MapCam.LARGER
+			out["dots an eighth larger, even"] = func(on: bool) -> void: MapCam.larger = larger if on else MapCam.LARGER
 		return out
 	out["scale x0.8"] = func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.8
 	out["scale x0.25 (left: the rest)"] = func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.25
