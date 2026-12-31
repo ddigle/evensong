@@ -311,11 +311,11 @@ func _check_settings() -> void:
 	(panel.find_child("Low", true, false) as Button).pressed.emit()
 	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path).low, "again: the full one")
 	_check_low_flag(path)
-	for row: Array in [[panel._low, panel._shake], [panel._screen, panel._rumble], [panel._shake, panel._aim], [panel._rumble, panel._aim]] as Array[Array]:
+	for row: Array in [[panel._low, panel._shake], [panel._screen, panel._rumble], [panel._shake, panel._aim], [panel._rumble, panel._flash]] as Array[Array]:
 		var over: Button = row[0]
 		check_eq(over.find_valid_focus_neighbor(SIDE_BOTTOM), row[1], "down from %s: the row under it" % over.name)
-	check_eq(panel._aim.find_valid_focus_neighbor(SIDE_TOP), panel._rumble, "and back up")
-	for row: Array in [[panel._low, panel._screen], [panel._shake, panel._rumble]] as Array[Array]:
+	check_eq([panel._aim.find_valid_focus_neighbor(SIDE_TOP), panel._flash.find_valid_focus_neighbor(SIDE_TOP)], [panel._shake, panel._rumble], "and back up")
+	for row: Array in [[panel._low, panel._screen], [panel._shake, panel._rumble], [panel._aim, panel._flash]] as Array[Array]:
 		var by: Array[Button] = []
 		by.assign(row)
 		check(by[0].find_valid_focus_neighbor(SIDE_RIGHT) == by[1] and by[1].find_valid_focus_neighbor(SIDE_LEFT) == by[0], "across from %s, and back" % by[0].name)
@@ -337,7 +337,13 @@ func _check_settings() -> void:
 		by_hand.save(path + ".odd")
 		check_eq(GameSettings.load_from(path + ".odd").shake, 0 if said is int and said == -5 else 100, "shake written by hand as %s" % said)
 	DirAccess.remove_absolute(path + ".odd")
-	check(panel._aim.find_valid_focus_neighbor(SIDE_BOTTOM) == panel._list and panel._list.find_valid_focus_neighbor(SIDE_TOP) == panel._aim, "and on, and back")
+	check(panel._aim.find_valid_focus_neighbor(SIDE_BOTTOM) == panel._list and panel._list.find_valid_focus_neighbor(SIDE_TOP) == panel._flash
+		and panel._flash.find_valid_focus_neighbor(SIDE_BOTTOM) == panel._list, "and on, and back")
+	# 번쩍임 줄이기: the light of skills flashes as it is meant to till the player says otherwise.
+	check(panel._flash.text == "끔" and not CastFx.less and not GameSettings.load_from(path)._file().has_section_key("screen", "flash"), "no pick: they flash")
+	for on: bool in [true, false]:
+		(panel.find_child("Flash", true, false) as Button).pressed.emit()
+		check(panel._flash.text == ("켬" if on else "끔") and CastFx.less == on and GameSettings.load_from(path).less_flash == on, "a press: less of it, %s, at once and written" % on)
 	# docs/design/combat.md "겨누어 보기": a skill goes at the press till the player picks the other.
 	check(panel._aim.text == "누르자마자" and not SkillAim.on and not GameSettings.load_from(path).aim_skills, "no pick: a skill goes at the press")
 	(panel.find_child("Aim", true, false) as Button).pressed.emit()

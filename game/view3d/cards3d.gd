@@ -81,7 +81,11 @@ const FIRES: Dictionary[StringName, Array] = {
 	&"evening_pot": [[&"Flame", Vector3(0.2, 1.0, -6.5), Flames3D.HEARTH, 3.8]],
 	&"shrine": [[&"FlameLeft", Vector3(-15.0, 17.2, -3.4), Flames3D.HERESY, 0.0], [&"FlameRight", Vector3(16.0, 17.2, -3.4), Flames3D.HERESY, 0.0],
 		[&"FlameTop", Vector3(0.7, 30.6, -4.4), Flames3D.HERESY_SMALL, 0.0]],
+	&"ash_shrine": [[&"Glow", Vector3(7.6, 11.6, -12.6), Flames3D.HERESY, 0.0]],
+	&"ash_shrine_cracked": [[&"Glow", Vector3(7.4, 11.8, -11.8), Flames3D.HERESY_SMALL, 0.0]],
 }
+## Those of them that have their fire in the model too: it is left out where it is Flames3D's (Solids3D.cold).
+const BURNS_ITSELF: Array[StringName] = [&"ash_shrine", &"ash_shrine_cracked"]
 ## The pot the villagers hang before the altar (docs/design/life.md): its foot is at 24, 45 of the picture. Its fire is a picture of its own over it,
 ## evening_pot_fire_f01.png: 5 frames of 13x8, the 5th the embers, the frame's top left at 18, 34 of the pot's.
 const EVENING_POT: String = "res://art/env/evening_pot_f01.png"
@@ -575,6 +579,8 @@ static func _toward() -> Vector3:
 func _light_wicks(c: Card, key: StringName) -> void:
 	c.wicks.clear()
 	for one: Array in FIRES[key] if FIRES.has(key) and not c.flames.is_empty() else []:
+		var kind: int = one[2]
+		c.burns[c.wicks.size()] = kind  # a shrine that is cracked burns lower
 		var at: Vector3 = one[1]
 		var before: float = one[3]
 		c.wicks.append(c.body.transform * (Vector3(at.x, at.y * MADE_TALL / MapCam.OLD.rise, at.z) * Ground3D.PX) + MapCam.now.turned(Vector3.BACK) * before * Ground3D.PX)
@@ -598,7 +604,7 @@ func _show_body(c: Card) -> void:
 		var key: StringName = is_a[0]
 		var px: Vector2 = is_a[1]
 		var file: String = is_a[3]
-		c.body.mesh = Solids3D.mesh(key, file)
+		c.body.mesh = Solids3D.cold(key, file) if Flames3D.draws() and BURNS_ITSELF.has(key) else Solids3D.mesh(key, file)
 		c.body.set_instance_shader_parameter(&"veils", _veils(c.body.mesh))
 		c.body.set_instance_shader_parameter(&"veins", 1.0 if String(key).begins_with("pillar_saint") else 0.0)
 		_give_wheel(c, key)

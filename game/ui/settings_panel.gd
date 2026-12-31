@@ -5,7 +5,7 @@ extends PanelContainer
 ## click on another of the panel's buttons, which then does what it says). Every change
 ## is applied at once and written to the settings file. `closed` when 닫기 (or Esc while no key is being picked).
 ## R91: 전체 화면 (GameSettings.screen) beside the picture set. 화면 흔들림 (GameSettings.shake) and 패드 진동 (GameSettings.rumble)
-## under them, in the same two columns.
+## under them, in the same two columns, then what a skill does and shows: when it goes (GameSettings.aim_skills) and 번쩍임 줄이기 (less_flash).
 ## R89: the row over the keys turns the list to the controller's buttons (Pad.BUTTONS), picked the same way (Start or Esc keeps the old one).
 
 signal closed
@@ -35,6 +35,7 @@ var _screen: Button
 var _shake: Button
 var _rumble: Button
 var _aim: Button
+var _flash: Button
 var _sfx: HSlider
 
 
@@ -56,8 +57,9 @@ func _init(p_settings: GameSettings) -> void:
 	var shakes: Array[Button] = _pair(box, "화면 흔들림", &"Shake", _toggle_shake, "패드 진동", &"Rumble", _toggle_rumble)
 	_shake = shakes[0]
 	_rumble = shakes[1]
-	_aim = _switch(box, "스킬이 나가는 때", &"Aim", _toggle_aim, 84)
-	_shake.focus_neighbor_bottom = _shake.get_path_to(_aim)  # it stands at the other end of its row
+	var skills: Array[Button] = _pair(box, "스킬이 나가는 때", &"Aim", _toggle_aim, "번쩍임 줄이기", &"Flash", _toggle_flash)
+	_aim = skills[0]
+	_flash = skills[1]
 	var list_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(list_row)
 	var list_label: Label = MenuTheme.label(KEYS)
@@ -132,19 +134,6 @@ static func _pair(box: VBoxContainer, text: String, id: StringName, does: Callab
 	return [b, b2]
 
 
-## A row of its own: what it is, and at its end the button that changes it.
-static func _switch(box: VBoxContainer, text: String, id: StringName, does: Callable, width: int) -> Button:
-	var row: HBoxContainer = HBoxContainer.new()
-	box.add_child(row)
-	var l: Label = MenuTheme.label(text)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(l)
-	var b: Button = MenuTheme.button("", does, width)
-	b.name = id
-	row.add_child(b)
-	return b
-
-
 func _slider(box: VBoxContainer, text: String, value: int) -> HSlider:
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
@@ -199,6 +188,13 @@ func _toggle_rumble() -> void:
 	_refresh()
 
 
+## The light of skills and rites flashes less, or as it is meant to, at once.
+func _toggle_flash() -> void:
+	settings.less_flash = not settings.less_flash
+	_changed()
+	_refresh()
+
+
 ## A skill goes at the press, or is aimed while its key is down (SkillAim), at once.
 func _toggle_aim() -> void:
 	settings.aim_skills = not settings.aim_skills
@@ -230,6 +226,7 @@ func _refresh() -> void:
 	_shake.text = SHAKE_NAMES[GameSettings.SHAKES.find(settings.shake)]
 	_rumble.text = "켬" if settings.rumble else "끔"
 	_aim.text = AIM_NAMES[int(settings.aim_skills)]
+	_flash.text = "켬" if settings.less_flash else "끔"
 	_screen.text = "켬" if _full() else "끔"
 	_list.text = "게임패드" if pad_list else "키보드·마우스"
 	var binds: Dictionary[StringName, String] = settings.pad_binds()

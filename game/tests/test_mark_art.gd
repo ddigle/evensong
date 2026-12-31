@@ -11,15 +11,18 @@ const FILES: Dictionary[String, Array] = {
 	"marks/marks": ["05-ui/fable-marks", Vector2i(72, 9)], "marks/prayer": ["05-ui/fable-marks", Vector2i(44, 11)],
 	"marks/prompt": ["05-ui/fable-marks", Vector2i(216, 27)], "marks/spark": ["05-ui/fable-marks", Vector2i(18, 9)],
 	"marks/altar_mark": ["05-ui/fable-marks", Vector2i(13, 12)],
+	"shots/coal": ["03-pixel/fable-shots", Vector2i(24 * 8, 44)],
 	"shots/arrow": ["03-pixel/fable-shots", Vector2i(17 * 32, 17)], "shots/pierce": ["03-pixel/fable-shots", Vector2i(47 * 32, 47 * 3)],
 	"shots/bolt": ["03-pixel/fable-shots", Vector2i(39 * 32, 39 * 4)], "shots/flask": ["03-pixel/fable-shots", Vector2i(16 * 8, 16 * 3)],
 	"shots/splash": ["03-pixel/fable-shots", Vector2i(55 * 6, 55 * 3)], "shots/fall_arrow": ["03-pixel/fable-shots", Vector2i(5, 15)],
 	"shots/fine": ["03-pixel/fable-shots", Vector2i(96 * 32, 96 * 6)], "shots/fall_rock": ["03-pixel/fable-shots", Vector2i(27, 9)],
 	"shots/fire": ["03-pixel/fable-shots", Vector2i(64 * 16, 64 * 3)], "shots/star": ["03-pixel/fable-shots", Vector2i(41 * 5, 41)],
-	"shots/call": ["03-pixel/fable-shots", Vector2i(192 * 8, 192)], "shots/bits": ["03-pixel/fable-shots", Vector2i(15 * 8, 15 * 9)],
+	"shots/call": ["03-pixel/fable-shots", Vector2i(192 * 8, 192)], "shots/bits": ["03-pixel/fable-shots", Vector2i(15 * 8, 15 * 15)],
 	"shots/lamp": ["03-pixel/fable-shots", Vector2i(12, 22)], "shots/smash": ["03-pixel/fable-shots", Vector2i(224 * 8, 224 * 3)], "shots/sack": ["03-pixel/fable-shots", Vector2i(288 * 8, 288)], "shots/splat": ["03-pixel/fable-shots", Vector2i(192 * 8, 192)],
 	"shots/dug": ["03-pixel/fable-shots", Vector2i(192 * 8, 192)], "shots/clear_small": ["03-pixel/fable-shots", Vector2i(176 * 8, 176)], "shots/clear": ["03-pixel/fable-shots", Vector2i(224 * 8, 224)],
 	"shots/clear_big": ["03-pixel/fable-shots", Vector2i(320 * 8, 320)], "shots/doused": ["03-pixel/fable-shots", Vector2i(224 * 8, 224)],
+	"shots/heave": ["03-pixel/fable-shots", Vector2i(64 * 8, 64 * 4)], "shots/glint": ["03-pixel/fable-shots", Vector2i(48 * 8, 48 * 4)], "shots/kick": ["03-pixel/fable-shots", Vector2i(96 * 8, 96)],
+	"shots/shatter": ["03-pixel/fable-shots", Vector2i(96 * 8, 96)], "shots/cross": ["03-pixel/fable-shots", Vector2i(128 * 8, 128)], "shots/holy": ["03-pixel/fable-shots", Vector2i(240 * 8, 240)],
 }
 
 

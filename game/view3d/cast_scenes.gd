@@ -38,6 +38,8 @@ const BELL_HIGH: float = 6.6
 const BELL: float = 0.95
 const STAR_HIGH: float = 2.4
 const STAR_FALLS: float = 0.14
+const STAR_WIDE: float = 0.62  # in a picture of whole dots: from point to point (units, 64 dots each)
+const HAND_HIGH: float = 1.9  # and what flies up from his hands begins over his head there: he is taller, and it lay on his face
 const WINDOW: float = 4.6
 const WINDOW_AT: Vector3 = Vector3(0.0, 3.9, -2.4)
 const WINDOW_VEIL: float = 0.55
@@ -64,9 +66,10 @@ func ready_scenes() -> Array[Node3D]:
 # --- meshes, each made once ----------------------------------------------------------------------------------------------------------------
 
 static func shield_mesh() -> ArrayMesh:
-	if not _made.has("shield"):
-		_made["shield"] = voxels(SHIELD, SHIELD_HUES, 2.0, true)
-	return _made["shield"]
+	var key: String = by_look("shield")
+	if not _made.has(key):
+		_made[key] = voxels(SHIELD, SHIELD_HUES, 2.0, true)
+	return _made[key]
 
 
 static func bell_mesh() -> ArrayMesh:
@@ -109,7 +112,7 @@ static func stone_mesh(i: int) -> ArrayMesh:
 
 
 static func flower_mesh(i: int) -> ArrayMesh:
-	var key: String = "flower_%d" % (i % PETALS.size())
+	var key: String = by_look("flower_%d" % (i % PETALS.size()))
 	if not _made.has(key):
 		_made[key] = voxels(FLOWER, {"p": PETALS[i % PETALS.size()], "y": Color(1.0, 0.75, 0.3, 1.6), "s": Color(0.45, 0.6, 0.25, 0.3)}, 1.0)
 	return _made[key]
@@ -187,7 +190,10 @@ func bulwark_flung(c: ChoiceCasts.Cast, s: Show) -> void:
 	var wide: float = c.radius * PX
 	_shake(at, SHAKE_GREAT)
 	shock(at, wide * 1.15, GOLD * 1.5, 0.4)
-	bits(over(at, 0.6), 70, Color(3.0, 2.0, 0.7), 0.8, {"box": Vector3(1.2, 0.4, 1.2), "slow": 3.0, "fast": 7.0, "spread": 88.0, "radial": 8.0})
+	var from: Dictionary = {"box": Vector3(1.2, 0.4, 1.2), "slow": 3.0, "fast": 7.0, "spread": 88.0, "radial": 8.0}
+	if in_dots():  # out of the dome, not out of him
+		from["ring"] = wide * 0.8
+	bits(over(at, 0.6), 70, Color(3.0, 2.0, 0.7), 0.8, from)
 	run(s.sky, &"there", 1.0, 0.0, 0.2)
 	ease_to(s.sky, ^"scale", s.sky.scale * 1.5, 0.22)
 	drop(s.sky, 0.25)
@@ -212,11 +218,18 @@ func stars_out(c: ChoiceCasts.Cast, s: Show) -> void:
 	up.rotation.z = PI - 0.12
 	ease_to(up, ^"position", over(c.from, 16.0) + MapCam.now.turned(Vector3(1.2, 0.0, 0.0)), 0.3, Tween.TRANS_QUAD, Tween.EASE_IN)
 	drop(up, 0.32)
-	bits(over(c.from, 1.6), 20, Color(1.0, 2.2, 1.7), 0.6, {"slow": 1.0, "fast": 5.0, "spread": 25.0})
+	bits(over(c.from, HAND_HIGH if in_dots() else 1.6), 20, Color(1.0, 2.2, 1.7), 0.6, {"slow": 1.0, "fast": 5.0, "spread": 25.0})
 	for i: int in c.spots.size():
-		var n: MeshInstance3D = solid(stone_mesh(2), over(c.spots[i], STAR_HIGH), 0.02)
-		look(n, 2.2, SILVER)
-		ease_to(n, ^"scale", Vector3(1.5, 0.7, 1.5), 0.25, Tween.TRANS_BACK)
+		var n: MeshInstance3D
+		if in_dots():
+			n = star(over(c.spots[i], STAR_HIGH), STAR_WIDE, SILVER)
+			var whole: Vector3 = n.scale
+			n.scale = whole * 0.1
+			ease_to(n, ^"scale", whole, 0.25, Tween.TRANS_BACK)
+		else:
+			n = solid(stone_mesh(2), over(c.spots[i], STAR_HIGH), 0.02)
+			look(n, 2.2, SILVER)
+			ease_to(n, ^"scale", Vector3(1.5, 0.7, 1.5), 0.25, Tween.TRANS_BACK)
 		s.rocks.append(n)
 
 
@@ -227,7 +240,8 @@ func stars_wait(c: ChoiceCasts.Cast, s: Show) -> void:
 		var up: float = clampf(left / STAR_FALLS, 0.0, 1.0)
 		var n: MeshInstance3D = s.rocks[i]
 		n.position = over(c.spots[i], 0.2 + (STAR_HIGH - 0.2) * up)
-		n.rotation.y = c.age * 0.12
+		if n.material_override == shader(SOLID):
+			n.rotation.y = c.age * 0.12
 
 
 func star_lands(c: ChoiceCasts.Cast, s: Show) -> void:
@@ -366,7 +380,7 @@ func window_opens(c: ChoiceCasts.Cast, s: Show) -> void:
 	run(s.sky, &"there", 0.0, 1.0, 0.5)
 	s.glow = lamp(over(at, 2.0), Color(1.0, 0.72, 0.62), 0.0, 6.5)
 	ease_to(s.glow, ^"bright", 3.0, 0.5)
-	bits(over(c.from, 1.4), 20, Color(2.4, 1.8, 0.8), 0.7, {"slow": 1.0, "fast": 5.0, "spread": 40.0, "g": 0.0})
+	bits(over(c.from, HAND_HIGH if in_dots() else 1.4), 20, Color(2.4, 1.8, 0.8), 0.7, {"slow": 1.0, "fast": 5.0, "spread": 40.0, "g": 0.0})
 	if plain() != Look.OLD:
 		s.mending = mend(at, c.radius * PX)
 

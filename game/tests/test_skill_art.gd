@@ -11,6 +11,7 @@ const C := preload("res://tests/test_combat.gd")
 func run() -> Array[String]:
 	_check_icons()
 	_check_vfx_files()
+	_check_fine()
 	_check_view()
 	_check_names()
 	_check_hud_line()
@@ -81,6 +82,47 @@ func _check_vfx_files() -> void:
 	check(SkillVfx.loop_frame(&"mist", SkillVfx.LOOP_FRAME_TICKS * 9) == 1, "a loop wraps")
 	_check_cut()
 	_check_rings()
+
+
+## Those drawn anew for a picture of whole dots: by the same cells and frames, no farther than the blow reaches, shown as large; the old strips elsewhere.
+func _check_fine() -> void:
+	var sp: Sprite2D = add_node(Sprite2D.new()) as Sprite2D
+	for sheet: StringName in SkillVfx.FINE:
+		MapCam.use(MapCam.OLD)
+		var was: Texture2D = SkillVfx.texture(sheet)
+		SkillVfx.show(sp, sheet, 0)
+		var size: Vector2 = sp.get_rect().size * sp.scale
+		check(was.resource_path == SkillVfx.path(sheet) and sp.texture == was, "%s: as it was in the old look" % sheet)
+		MapCam.use(MapCam.MA)
+		var tex: Texture2D = SkillVfx.texture(sheet)
+		check_eq(tex.get_size(), was.get_size() * SkillVfx.FINE_DOTS, "%s: by the same cells, so many dots to a px" % sheet)
+		SkillVfx.show(sp, sheet, 0)
+		check(sp.texture == tex and sp.hframes == SkillVfx.frames(sheet) and sp.get_rect().size * sp.scale == size, "%s: shown in their place, as large" % sheet)
+		check(SkillVfx.look(tex, SkillVfx.is_fine(sheet)) == FixtureView.unshaded_material(), "%s: nothing to cut" % sheet)
+		var src: String = _assets("03-pixel/fable-skill-vfx").path_join(tex.resource_path.get_file())
+		check(FileAccess.file_exists(src) and FileAccess.get_md5(tex.resource_path) == FileAccess.get_md5(src), "%s: a byte copy of fable-skill-vfx/%s" % [sheet, src.get_file()])
+		if SkillVfx.BLADES.has(sheet):
+			var far: float = _farthest(tex, SkillVfx.frames(sheet), SkillVfx.BLADES[sheet] if sheet == &"heavy" else 4) / SkillVfx.FINE_DOTS
+			check(far <= SkillVfx.drawn_radius(sheet) and far > SkillVfx.drawn_radius(sheet) * 0.7, "%s: the blade goes as far as it strikes (%.1f px)" % [sheet, far])
+	check(SkillVfx.cut(&"sweep", 120.0).get_size() == SkillVfx.texture(&"sweep").get_size() and SkillVfx.cut(&"sweep", 120.0) != SkillVfx.texture(&"sweep"), "a narrower one is cut of it")
+	_check_cut()
+	MapCam.use(MapCam.OLD)
+	check(SkillVfx.cut(&"sweep", 120.0).get_size() == SkillVfx.texture(&"sweep").get_size(), "and of the old one in the old look")
+
+
+## How far (px of its own) the picture `tex` of `n` frames comes from the middle in the first `of` of them.
+static func _farthest(tex: Texture2D, n: int, of: int) -> float:
+	var img: Image = tex.get_image()
+	if img.is_compressed():
+		img.decompress()
+	var wide: int = img.get_width() / n
+	var middle: Vector2 = Vector2(wide - 1, img.get_height() - 1) / 2.0
+	var far: float = 0.0
+	for y: int in img.get_height():
+		for x: int in wide * of:
+			if img.get_pixel(x, y).a > 0.5:
+				far = maxf(far, (Vector2(x % wide, y) - middle).length())
+	return far
 
 
 ## How far from the middle (whole px) the px of strip `sheet` lie, in all its frames, at least `share` of whose circle is full.

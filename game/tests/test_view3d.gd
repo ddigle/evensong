@@ -2506,6 +2506,75 @@ static func _pluses(under: Node) -> int:
 	return under.find_children("*", "GPUParticles3D", true, false).filter(func(g: GPUParticles3D) -> bool: return g.draw_pass_1 == CastFx._plus() and g.emitting).size()
 
 
+## How much of its colour a lit speck of a skill has.
+static func _spark(dots: bool) -> float:
+	var much: float = View3D.bit_look(View3D.Bit.EMBER).get_shader_parameter(&"much") if dots else CastFx._bit_mat(false).albedo_color.r
+	return much
+
+
+## In a picture of whole dots one player's skills are held down as a crowd's (CastFx.DOTS_CROWD): the sheets, the specks, the lamps and what is solid; the archer's stars
+## are stars there, one over each foe; the bulwark's specks fly out of the dome, not out of him. In the other pictures nothing of it is so.
+func _check_in_dots(a: Arena, p: Player, view: View3D) -> void:
+	var was: MapCam = MapCam.now
+	for dots: bool in [true, false] as Array[bool]:
+		MapCam.now = MapCam.MA if dots else MapCam.OLD
+		var where: String = "in dots" if dots else "not in dots"
+		view.casts.crowded([], [CastFx.BEAM, CastFx.SOLID], CastFx.CROWD_SEC)
+		var lamp: CastFx.Glow = view.casts.lamp(Vector3(500.0, 0.0, 0.0), Color.WHITE, 3.0, 6.0)
+		view.casts.share_light()
+		check_eq([view.casts.crowd, view.casts.shader(CastFx.BEAM).get_shader_parameter(&"crowd")], [CastFx.DOTS_CROWD if dots else 0.0, CastFx.DOTS_CROWD if dots else 0.0], "%s: how far it is held down" % where)
+		check(is_equal_approx(_spark(dots), CastFx.CROWD_BITS if dots else 1.0) and is_equal_approx(lamp.light_energy, 3.0 * (CastFx.CROWD_LAMPS if dots else 1.0)),
+			"%s: the specks and the lamps" % where)
+		if dots:
+			check_eq(View3D.bit_look(View3D.Bit.PLUS).get_shader_parameter(&"much"), 1.0, "but not the pluses of one who heals")
+		lamp.free()
+		for id: StringName in [Skills.STAR_RAIN, Skills.BULWARK] as Array[StringName]:
+			p.skills.choice = id
+			p.action_target = p.sim_position + Vector2(48, 0)
+			var foes: Array[HereticSim] = []
+			for i: int in 2 if id == Skills.STAR_RAIN else 0:
+				foes.append(a.spawn_heretic(p.action_target + Vector2(0, 20 * i)))
+				a.casts.note(p.get_instance_id(), foes[i])
+			var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+			view.casts.follow(a, true, 0.016)
+			var its: CastFx.Show = view.casts._shows[c.id]
+			for n: MeshInstance3D in its.rocks:
+				var star: bool = n.material_override == view.casts.shader(CastFx.BEAM) and n.get_instance_shader_parameter(&"kind") == CastFx.Beam.STAR
+				check(star == (dots and id == Skills.STAR_RAIN), "%s, %s: a star or a solid" % [where, id])
+			check_eq(its.rocks.size(), 2 if id == Skills.STAR_RAIN else CastScenes.SHIELDS, "%s, %s: how many" % [where, id])
+			for i: int in c.lands_at(c.spots.size() - 1) + 1:
+				a.casts.step()
+				view.casts.follow(a, true, 0.016)
+			check_eq(its.done, c.spots.size(), "%s, %s: all of it came down" % [where, id])
+			if id == Skills.BULWARK:
+				for n: MeshInstance3D in its.rocks:
+					var shines: float = n.get_instance_shader_parameter(&"glow")
+					check(is_equal_approx(shines, CastFx.DOTS_SHINE if dots else 1.6), "%s: a shield shines %.2f" % [where, shines])
+				var ringed: Array[Node] = its.root.find_children("*", "GPUParticles3D", true, false).filter(func(g: GPUParticles3D) -> bool:
+					return (g.process_material as ParticleProcessMaterial).emission_shape == ParticleProcessMaterial.EMISSION_SHAPE_RING)
+				check_eq(ringed.size() == 1, dots, "%s: the specks fly out of the dome" % where)
+			a.casts.clear()
+			view.casts.follow(a, true, 0.016)
+			for foe: HereticSim in foes:
+				a.heretics.erase(foe)
+		# 번쩍임 줄이기 (the settings): held down in either, and half of what is left.
+		CastFx.less = true
+		view.casts.crowded([], [CastFx.BEAM, CastFx.SOLID], CastFx.CROWD_SEC)
+		var faint: CastFx.Glow = view.casts.lamp(Vector3(500.0, 0.0, 0.0), Color.WHITE, 3.0, 6.0)
+		view.casts.share_light()
+		var block: MeshInstance3D = view.casts.solid(CastScenes.shield_mesh(), Vector3.ZERO)
+		view.casts.look(block, 1.6)
+		var glows: float = block.get_instance_shader_parameter(&"glow")
+		check_eq([view.casts.crowd, view.casts.shader(CastFx.BEAM).get_shader_parameter(&"low")], [1.0, CastFx.LOW * CastFx.LESS], "%s, less of it: the sheets" % where)
+		check(is_equal_approx(CastFx._bit_mat(false).albedo_color.r, CastFx.CROWD_BITS * CastFx.LESS) and is_equal_approx(faint.light_energy, 3.0 * CastFx.CROWD_LAMPS * CastFx.LESS)
+			and is_equal_approx(glows, CastFx.DOTS_SHINE * CastFx.LESS), "%s, less of it: the specks, the lamps and what is solid (%.2f)" % [where, glows])
+		faint.free()
+		block.free()
+		CastFx.less = false
+	MapCam.now = was
+	view.casts.crowded([], [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR, CastFx.SOLID], 1.0)
+
+
 ## What strikes is sharp, what heals lets pluses rise (CastFx.Look): of all choice skills the rose window alone has them, as long as it heals and no longer; a
 ## blessing and a mist have them wherever they go; every blow's ring breaks into shards.
 func _check_signs(a: Arena, p: Player, view: View3D) -> void:
@@ -2680,6 +2749,7 @@ func _check_casts(main: Main, view: View3D) -> void:
 	view.casts.follow(a, true, 0.016)
 	a.heretics.erase(held)
 	_check_signs(a, p, view)
+	_check_in_dots(a, p, view)
 	for id: StringName in [Skills.EVENING_BELL, Skills.BRIGHT_VEIN] as Array[StringName]:
 		CliOptions.current().test_cast_look = CastFx.Look.OLD if id == Skills.EVENING_BELL else -1  # its flowers
 		var drawn: Array[int] = []

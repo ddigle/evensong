@@ -69,10 +69,13 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 			var cell: float = row[1]
 			var foot: float = row[2]
 			var radius: float = row[3]
-			check_eq(Vector2i(ShotArt.sheet(sheet).get_size()), Vector2i(Burst3D.COLUMNS, 1) * int(cell * MapCam.DOTS_PX), "%s: by the same cells" % sheet)
+			radius = 0.0 if is_nan(radius) else radius
+			var where: Burst3D.Where = row[4] if row.size() > 4 else Burst3D.Where.MIDDLE
+			var rows: int = Burst3D.SHAPES if where == Burst3D.Where.RIM or where == Burst3D.Where.FRONT else 1
+			check_eq(Vector2i(ShotArt.sheet(sheet).get_size()), Vector2i(Burst3D.COLUMNS, rows) * int(cell * MapCam.DOTS_PX), "%s: by the same cells" % sheet)
 			check(foot + radius * sin(MapCam.MA.angle) < cell / 2.0 and radius < cell / 2.0, "%s: its circle has room" % sheet)
 	a.bursts.clear()
-	for kind: int in [Arena.BurstKind.BODY_BURST, Arena.BurstKind.BODY_BURST, Arena.BurstKind.SLAM] as Array[int]:
+	for kind: int in [Arena.BurstKind.BODY_BURST, Arena.BurstKind.BODY_BURST, Arena.BurstKind.CRUSH] as Array[int]:
 		var strip: StringName = SkillVfx.BURSTS[kind][0]
 		a.add_burst(kind, C.feet(Vector2i(8 + 6 * a.bursts.size(), 15)), SkillVfx.drawn_radius(strip))
 	a.bursts[1].age = Config.SKILL_BURST_TICKS - 1
@@ -80,11 +83,12 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 	for b: Arena.Burst in a.bursts:
 		var flat: Sprite2D = view.bursts[b.id].get_node(^"Sprite") as Sprite2D
 		check(flat.visible == (not look.dotted or b.kind != Arena.BurstKind.BODY_BURST), "the old strip, but not where it is drawn anew (%d)" % b.kind)
-		check(view.burst_grounds.has(b.id) and view.burst_grounds[b.id].visible, "the ring on the ground is there in every look")
+		if b.kind == Arena.BurstKind.BODY_BURST:
+			check(view.burst_grounds.has(b.id) and view.burst_grounds[b.id].visible, "the ring on the ground is there in every look")
 	var sack: Burst3D = add_node(Burst3D.new(Arena.BurstKind.BODY_BURST)) as Burst3D
 	var stands: float = Burst3D.OF[sack.kind][0][2]
 	sack.follow(a, ground)
-	check_eq(sack.cells, PackedInt32Array([0, Burst3D.COLUMNS - 1]) if look.dotted else PackedInt32Array(), "both of them at their age, the slam not")
+	check_eq(sack.cells, PackedInt32Array([0, Burst3D.COLUMNS - 1]) if look.dotted else PackedInt32Array(), "both of them at their age, the other blow not")
 	if look.dotted:
 		check((sack.broken[0].origin - Vector3(0.0, stands / cos(look.angle) * Ground3D.PX, 0.0)).is_equal_approx(ground.at(a.bursts[0].pos)), "where he stood")
 		check(sack.turned[0] != sack.turned[1], "one after the other is seen the other way round")
@@ -100,6 +104,7 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 	var usual: float = Config.HERETIC_KINDS[HereticSim.BLOATED]["pool_radius_px"]
 	for radius: float in [usual, 34.0, 20.0, small] as Array[float]:
 		_check_cleared(a, view, ground, look, radius)
+	_check_lands(a, view, ground, look)
 	_check_splat(a, view, ground, look)
 	sack.get_parent().remove_child(sack)
 	sack.free()
@@ -160,3 +165,87 @@ func _check_cleared(a: Arena, view: CombatView, ground: Ground3D, look: MapCam, 
 	check_eq(seen, PackedStringArray(["clear_big" if radius > 28.0 else "clear" if radius > 19.0 else "clear_small", "doused"]) if look.dotted else PackedStringArray(), "a pool of %d px and a fire" % roundi(radius))
 	for b: Arena.Burst in a.bursts:
 		check((view.bursts[b.id].get_node(^"Sprite") as Sprite2D).visible != look.dotted, "their strips elsewhere")
+
+
+## The skills that strike the ground: the ridge goes out with its ring and stands in no wall, the arrows' and the rocks' are where those came down, the oath has two.
+func _check_lands(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> void:
+	var at: Vector2 = C.feet(Vector2i(20, 15))
+	for kind: int in [Arena.BurstKind.SLAM, Arena.BurstKind.RAIN, Arena.BurstKind.ROCKS, Arena.BurstKind.OATH, Arena.BurstKind.HOLY] as Array[int]:
+		a.bursts.clear()
+		var strip: StringName = SkillVfx.BURSTS[kind][0]
+		var radius: float = SkillVfx.drawn_radius(strip)
+		a.add_burst(kind, at, radius)
+		for age: int in [0, 8, Config.SKILL_BURST_TICKS - 1] as Array[int]:
+			a.bursts[0].age = age
+			view.sync([], true)
+			check((view.bursts[a.bursts[0].id].get_node(^"Sprite") as Sprite2D).visible != look.dotted, "%d: its strip elsewhere" % kind)
+			for i: int in Burst3D.OF[kind].size():
+				var one: Burst3D = add_node(Burst3D.new(kind, i)) as Burst3D
+				one.follow(a, ground)
+				if not look.dotted:
+					check(one.broken.is_empty(), "%d: none here" % kind)
+				else:
+					var far: float = 0.0
+					for t: Transform3D in one.broken:
+						far = maxf(far, Ground3D.px_of(t.origin).distance_to(at))
+					match one.where:
+						Burst3D.Where.MIDDLE:
+							check(one.broken.size() == 1 and far < 0.5, "%d: one, where it struck" % kind)
+						Burst3D.Where.SPOTS:
+							check(one.broken.size() == CombatView.STRIKE_SHAPES and far <= radius, "%d: one for each that fell, within the circle (%.1f)" % [kind, far])
+						Burst3D.Where.RIM:
+							check(one.broken.size() > 8 and absf(far + Burst3D.INSIDE[one.where] - radius) < 0.5, "%d: along the rim (%.1f)" % [kind, far])
+							check(far + _widest(one) <= radius + 0.25, "%d: and nothing of it past that (%.1f)" % [kind, _widest(one)])
+						Burst3D.Where.FRONT:
+							check(one.broken.size() > 20 and absf(far - (radius - Burst3D.INSIDE[one.where]) * Burst3D.out_at(age)) < 0.5, "%d: as far as it has come (%.1f)" % [kind, far])
+							check(far + _widest(one) <= radius + 0.25, "%d: and no clod of it past the circle (%.1f)" % [kind, _widest(one)])
+					check(one.broken.size() < one.most, "%d: room for more than one" % kind)
+				one.get_parent().remove_child(one)
+				one.free()
+	if look.dotted:
+		_check_lands_of(a, ground, at)
+	a.bursts.clear()
+
+
+## A guest's own are numbered below nought till they are over; and the third blow of a sword or a bow has the slam's ring or the rain's, not all that they throw up.
+func _check_lands_of(a: Arena, ground: Ground3D, at: Vector2) -> void:
+	for row: Array in [[Arena.BurstKind.SLAM, 40.0, false], [Arena.BurstKind.OATH, 64.0, false], [Arena.BurstKind.SLAM, 14.0, true], [Arena.BurstKind.RAIN, 10.0, true]] as Array[Array]:
+		var kind: int = row[0]
+		var radius: float = row[1]
+		var blow: bool = row[2]
+		a.bursts.clear()
+		var b: Arena.Burst = a.add_burst(kind, at, radius)
+		b.id = -41
+		b.blow = blow
+		b.age = 3
+		var drawn: int = 0
+		for of: int in [Arena.BurstKind.SLAM, Arena.BurstKind.RAIN, Arena.BurstKind.OATH] as Array[int]:
+			for i: int in Burst3D.OF[of].size():
+				var one: Burst3D = add_node(Burst3D.new(of, i)) as Burst3D
+				one.follow(a, ground)
+				drawn += one.broken.size()
+				check(Array(one.cells).all(func(c: int) -> bool: return c >= 0 and c < Burst3D.COLUMNS * Burst3D.SHAPES), "%d: each has a picture (%s)" % [kind, str(one.cells)])
+				var sheet: String = Burst3D.OF[of][i][0]
+				check(not blow or one.broken.is_empty() or sheet == "kick", "%d: a blow's is the small one" % kind)
+				one.get_parent().remove_child(one)
+				one.free()
+		check(drawn == 1 if blow else drawn > 8, "%d: a blow's is one, a skill's are many (%d)" % [kind, drawn])
+
+
+## How far to the side of its foot the widest of what `one` shows now goes (px).
+func _widest(one: Burst3D) -> float:
+	var sheet: String = Burst3D.OF[one.kind][one.which][0]
+	var img: Image = ShotArt.sheet(sheet).get_image()
+	if img.is_compressed():
+		img.decompress()
+	var cell: int = img.get_width() / Burst3D.COLUMNS
+	var most: float = 0.0
+	var seen: Dictionary[int, bool] = {}
+	for c: int in one.cells:
+		if seen.has(c):
+			continue
+		seen[c] = true
+		var used: Rect2i = img.get_region(Rect2i(c % Burst3D.COLUMNS * cell, c / Burst3D.COLUMNS * cell, cell, cell)).get_used_rect()
+		if used.has_area():
+			most = maxf(most, maxf(cell / 2.0 - used.position.x, used.end.x - cell / 2.0))
+	return most / MapCam.DOTS_PX
