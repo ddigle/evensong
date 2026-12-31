@@ -27,7 +27,7 @@ extends RefCounted
 ##                     and over, by `ticks`, as long as it stays there. It gets up by the first ones, the other way round
 ##     enter_ticks     how long those first ones take, all together, down and up again; without it, ENTER_TICKS
 ##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
-##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff
+##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff, and a foe's what he shoots, spits or throws
 ##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes, each as
 ##                     large as it is; []: none. Of "body" and "body:armed" one is enough, and each body there is has a picture in every frame
 ## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
