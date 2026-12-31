@@ -16,19 +16,25 @@ var _files: PackedStringArray = []
 var _delve: Deep3D
 
 
-## The dungeon whose way down on surface `on` is the nearest to `feet` (px), and near; null: none that has this picture.
+## The dungeon whose way down on surface `on` is the nearest to `feet` (px), and near; null: none that has this picture. A guest gets a dungeon as he goes down:
+## till then it is as it was made, and what is else in it there is built as he comes, too.
 static func due(on: WorldData, worlds: Dictionary[int, GameWorld], feet: Vector2) -> WorldData:
 	var out: WorldData = null
 	var least: float = NEAR_TILES * Config.TILE
 	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
 		var w: GameWorld = worlds.get(map)
-		if w == null or not Deep3D.is_drawn(w.data) or map == Config.MAP_DUNGEON2 and not on.entrance2_open():
+		if w == null or map == Config.MAP_DUNGEON2 and not on.entrance2_open():
 			continue
 		var way: Rect2i = SurfaceGen.entrance2_rect(on) if map == Config.MAP_DUNGEON2 else SurfaceGen.entrance_rect(on)
 		var far: float = ((Vector2(way.position) + way.size / 2.0) * Config.TILE).distance_to(feet)
-		if way.has_area() and far < least:
+		if not way.has_area() or far >= least:
+			continue
+		var d: WorldData = w.data
+		if d == null or d.world_seed != on.world_seed:
+			d = DungeonGen.as_made(on.world_seed, DungeonSet.under(on).sizes[map], map)[0]
+		if Deep3D.is_drawn(d):
 			least = far
-			out = w.data
+			out = d
 	return out
 
 
@@ -49,7 +55,10 @@ func _init(d: WorldData) -> void:
 	if DisplayServer.get_name() != "headless":
 		for f: String in _files:
 			ResourceLoader.load_threaded_request(f)
-	_thread.start(Deep3D.made.bind(data, Deep3D.lair_of(d), DeepPlan.Buried.of(d), Deep3D.relief_of(data), THREADS, false))
+	var lair: BossRoom.Layout = Deep3D.lair_of(d)
+	if lair == null and d == DungeonGen.as_made(d.world_seed, d.size, d.map_id)[0]:  # due()'s guest: his copy will say where, and it is where the seed has it
+		lair = BossRoom.for_saint(d.world_seed, d.size) if d.map_id == Config.MAP_DUNGEON2 else BossRoom.for_seed(d.world_seed, d.size)
+	_thread.start(Deep3D.made.bind(data, lair, DeepPlan.Buried.of(d), Deep3D.relief_of(data), THREADS, false))
 
 
 ## Once a frame: the picture when it is whole, else null.

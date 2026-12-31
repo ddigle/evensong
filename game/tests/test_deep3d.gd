@@ -562,6 +562,25 @@ func _check_ahead() -> void:
 	await await_frames(3)
 	view._delve_kept.free()
 	view._delve_kept = null
+	# A session's guest has not got it yet: from the seed, and what the host's has by then is built as he comes.
+	var not_yet: GameWorld = GameWorld.new()
+	var due: WorldData = DeepAhead.due(on, {Config.MAP_DUNGEON: not_yet} as Dictionary[int, GameWorld], way)
+	not_yet.free()
+	check(due != null and due != under.data and due.world_seed == on.world_seed and due.size == under.data.size and Walls.is_wall(due, at), "a guest's: as it was made")
+	view._ahead = DeepAhead.new(due)
+	for i: int in 2000:
+		if view._ahead == null:
+			break
+		await await_frames(1)
+	made = view._delve_kept
+	check(made != null and not made.plan.dug(at.x, at.y) and made.plan.boss_room >= 0, "whole before he goes, its boss's room too")
+	main.travel(Config.MAP_DUNGEON)
+	await await_frames(3)
+	check(view.delve == made and made.plan.dug(at.x, at.y) and _sum(made.work) == _sum(fresh), "and then the host's, with the hole")
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	view._delve_kept.free()
+	view._delve_kept = null
 	view._ahead = DeepAhead.new(under.data)
 	await await_frames(1)
 	main.travel(Config.MAP_DUNGEON)
