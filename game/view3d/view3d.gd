@@ -1934,8 +1934,9 @@ func meant_at(screen: Vector2) -> Vector2:
 	var who: Vector2 = cards.pointed_at(from, dir, at)
 	if who != Vector2.INF:
 		return who
-	var over: float = ground.at(at, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise).y
-	past = Ground3D.px_of(from + dir * ((from.y - over) / -dir.y)) + Combat.lifted(Config.SHOT_DRAW_LIFT_PX) - at
+	var over: Vector2 = ground.hit(from - Vector3(0.0, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise * Ground3D.PX, 0.0), dir)  # the ground itself, so far up: on a bank it is not flat
+	if over != Vector2.INF:
+		past = over + Combat.lifted(Config.SHOT_DRAW_LIFT_PX) - at
 	return at
 
 

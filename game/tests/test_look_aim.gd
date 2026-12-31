@@ -137,13 +137,12 @@ func _check_ground(main: Main, view: View3D, where: String) -> void:
 			if meant.distance_to(at) > 1.0 or view.past == Vector2.ZERO or mouse.distance_to(from) < 12.0 * view.get_viewport().get_visible_rect().size.y / MapCam.now.view_of(Vector2.ONE).y:
 				continue  # rock or a wall before it; or on himself, where a px is many degrees
 			tries += 1
-			var way: Vector2 = Combat.aim_vector(main.player.make_frame(Vector2i.ZERO, meant, true, false, false).aim)
-			off = maxf(off, absf(rad_to_deg((_on(view, start + way * 40.0, lift) - from).angle_to(mouse - from))))
+			off = maxf(off, M.beside(view, start, Combat.aim_vector(main.player.make_frame(Vector2i.ZERO, meant, true, false, false).aim), mouse))
 		said.append("%.0f px: %.1f" % [far, off])
 		worst = maxf(worst, off)
 	M._put_mouse(view, Vector2.ZERO)
 	main.player._aim_past = Vector2.ZERO
-	check(tries > 120 and worst < 2.0, "%s: a shot at bare ground goes where the mouse is (%d tries, degrees off at most, %s)" % [where, tries, ", ".join(said)])
+	check(tries > 120 and worst < 1.5, "%s: a shot at bare ground goes where the mouse is (%d tries, degrees off at most, %s)" % [where, tries, ", ".join(said)])
 
 
 ## Rock two tiles to his west, so its east side is in the picture.
