@@ -301,6 +301,7 @@ var people: int = 1
 ## (the world file's ARNn; a file before version 7 has none and its map starts with the whole rest: WorldSave.apply_arena).
 var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
+var swat: Swat = Swat.new()
 ## Words for those on this map (NetProtocol.Note; its tile, Walls.NO_CELL: none; a number of its own): Main says them, a session's host tells its
 ## members (SessionHost.tell).
 signal told(note: int, cell: Vector2i, n: int)
@@ -961,6 +962,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if breath != null and spawning and not players.is_empty():
 		breath.step(self, players)  # before the ground's tick, as whatever else leaves a pool
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
+	swat.step()  # after the bolts, and with none in the air as well: a swing is over in its time
 	if boss != null:
 		# killed after its own step (a shot, a strike): the relics on the ground lie down this tick, so the world written at the kill
 		# (Main._tick_progress_saves) holds them with the flag
@@ -2264,6 +2266,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
 		striking = HereticSim.Struck.BY_HAND
+		swat.swung(p, dir, a)
 		var thief: bool = Thief.blades(p, item)
 		var firm: bool = not thief or Thief.second(p.skills)  # his first blade of two neither staggers nor pushes
 		var struck: Array[HereticSim] = []
@@ -4750,6 +4753,11 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			return
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(b.pos):
 			_stop_bolt(b, "light")
+			return
+		var by: Player = null if b in spits else swat.takes(data, b)
+		if by != null:
+			_stop_bolt(b, "struck")
+			by.show_swat(b.pos)
 			return
 		for p: Player in players:
 			var pid: int = p.get_instance_id()
