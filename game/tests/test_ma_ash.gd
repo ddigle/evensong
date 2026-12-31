@@ -1,0 +1,197 @@
+extends "res://tests/test_tall.gd"
+## View only: the corrupted land dot for dot in the turned look: its dead grass, thorns and ribs (Decor3D.DEAD_FINE) and the fire of its small shrine (Cards3D.FIRES,
+## BURNS_ITSELF). Every other look keeps the coarse pictures and the shrine's own cone of fire.
+
+const SRC: String = "../assets/concept/04-env/ash-ground/decor_ash_fine_f01.png"
+const SMALLEST: int = 60  # dots of a picture that is there
+const PLACE: Vector2i = Vector2i(3, 0)  # from the player's tile
+const SHRINE: Array[StringName] = [&"ash_shrine", &"ash_shrine_cracked"]
+
+
+func run() -> Array[String]:
+	var kept: Dictionary[String, TallSheet] = TallSheet._known
+	TallSheet._known = none()
+	var kind: int = Village.new_kind
+	Village.new_kind = Village.Kind.RIVER
+	_check_picture()
+	_check_cold()
+	for turned: bool in [true, false] as Array[bool]:
+		await _check_land(turned)
+	Village.new_kind = kind
+	MapCam.asked = false
+	MapCam.use(MapCam.OLD)
+	TallSheet._known = kept
+	return failures
+
+
+## Every cell has its own picture, whole, on the cell's foot.
+func _check_picture() -> void:
+	var src: String = ProjectSettings.globalize_path("res://").path_join(SRC)
+	check(FileAccess.file_exists(src) and FileAccess.get_md5(Decor3D.DEAD_FINE) == FileAccess.get_md5(src), "a byte copy of what was drawn")
+	var all: Image = LightGen.to_rgba8((load(Decor3D.DEAD_FINE) as Texture2D).get_image())
+	var rows: int = Decor3D.DEAD_STILL + 1
+	check_eq(all.get_size(), Vector2i(Decor3D.DEAD_CELL.x * Decor3D.DEAD_IN_ROW, Decor3D.DEAD_CELL.y * rows), "its cells")
+	check_eq(Decor3D.DEAD_ROWS, PackedInt32Array([0, 0, 0, 1, 1, 2]), "three coarse grasses, two thorns, the ribs (decor_ash_f01.png)")
+	var seen: Dictionary[PackedByteArray, bool] = {}
+	for i: int in rows * Decor3D.DEAD_IN_ROW:
+		var one: Image = all.get_region(Rect2i(Vector2i(i % Decor3D.DEAD_IN_ROW, i / Decor3D.DEAD_IN_ROW) * Decor3D.DEAD_CELL, Decor3D.DEAD_CELL))
+		var used: Rect2i = one.get_used_rect()
+		check(used.end.y >= Decor3D.DEAD_CELL.y - 1 and used.position.x > 0 and used.end.x < Decor3D.DEAD_CELL.x and used.position.y > 0, "picture %d stands on its foot and is whole (%s)" % [i, used])
+		var dots: int = 0
+		for y: int in range(used.position.y, used.end.y):
+			for x: int in range(used.position.x, used.end.x):
+				dots += int(one.get_pixel(x, y).a > 0.5)
+		check(dots >= SMALLEST, "picture %d: %d dots" % [i, dots])
+		seen[one.get_data()] = true
+	check_eq(seen.size(), rows * Decor3D.DEAD_IN_ROW, "no two alike")
+
+
+## The shrine's model without its cone: nothing of it shines, and nothing else is gone.
+func _check_cold() -> void:
+	for key: StringName in SHRINE:
+		var was: Array = Solids3D.mesh(key, "props").surface_get_arrays(0)
+		var now: Array = Solids3D.cold(key, "props").surface_get_arrays(0)
+		var shines: PackedVector2Array = was[Mesh.ARRAY_TEX_UV2]
+		var before: PackedInt32Array = was[Mesh.ARRAY_INDEX]
+		var after: PackedInt32Array = now[Mesh.ARRAY_INDEX]
+		var hot: int = 0
+		for i: int in before:
+			hot += int(shines[i].y > 0.0)
+		var left: int = 0
+		for i: int in after:
+			left += int(shines[i].y > 0.0)
+		check(hot > 0 and left == 0 and after.size() == before.size() - hot, "%s: %d corners shone, %d do" % [key, hot, left])
+	check(Solids3D.cold(SHRINE[0], "props") == Solids3D.cold(SHRINE[0], "props") and Solids3D.cold(SHRINE[0], "props") != Solids3D.mesh(SHRINE[0], "props"), "made once, beside the whole one")
+
+
+func _check_land(turned: bool) -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--class=" + WHO, "--test-no-spawns", "--test-no-creatures"] + ["--look=ma" if turned else "--look=old"]))
+	add_node(main)
+	await await_frames(2)
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(4)
+	_check_dead(view, turned)
+	await _check_shrine(main, view, turned)
+	main.remove_child(view)
+	view.free()
+	_end(main)
+
+
+## Wherever the land is dead: the fine pictures there and nowhere else, each a dot of its own to a dot of the look.
+func _check_dead(view: View3D, turned: bool) -> void:
+	var d: WorldData = view.world.data
+	var coarse: int = DecorView.PATHS.size() + Decor3D.TALL_KINDS
+	var sheet: Texture2D = Decor3D._mat.get_shader_parameter(&"sheet")
+	var still: float = Decor3D._mat.get_shader_parameter(&"still_from")
+	var from: float = Decor3D._mat.get_shader_parameter(&"fine_from")
+	check_eq(Decor3D._dead.size(), (Decor3D.DEAD_STILL + 1) * Decor3D.DEAD_IN_ROW, "they are on the sheet")
+	for i: int in Decor3D._dead.size():
+		var at: Rect2i = Decor3D._dead[i]
+		check(float(at.position.x) >= from and at.end.x <= sheet.get_width() and at.end.y <= sheet.get_height(), "picture %d: %s" % [i, at])
+		check((float(at.position.x) >= still) == (i / Decor3D.DEAD_IN_ROW == Decor3D.DEAD_STILL), "only bone stands still in the wind (%d)" % i)
+	var ash: Vector2i = Walls.NO_CELL
+	var rows: Dictionary[int, int] = {}
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			if not Decor3D.may_wither(d, c):
+				continue
+			for e: Vector3i in Decor3D.ash_at(c):
+				var at: Rect2i = Decor3D.dead_cell(e, c)
+				check(at.has_area() == turned, "what is dead at %s is fine in whole dots alone" % c)
+				if turned:
+					rows[Decor3D._dead.find(at) / Decor3D.DEAD_IN_ROW] = Decor3D.DEAD_ROWS[e.x - coarse]
+				ash = c
+	check(not turned or rows.size() == 3 and rows[0] == 0 and rows[1] == 1 and rows[2] == 2, "grass for grass, thorns for thorns, ribs for ribs (%s)" % rows)
+	var all: Image = LightGen.to_rgba8((load(Decor3D.DEAD_FINE) as Texture2D).get_image())
+	var laid: Image = sheet.get_image()
+	var other: PackedInt32Array = []
+	for i: int in Decor3D._dead.size():
+		var one: Image = all.get_region(Rect2i(Vector2i(i % Decor3D.DEAD_IN_ROW, i / Decor3D.DEAD_IN_ROW) * Decor3D.DEAD_CELL, Decor3D.DEAD_CELL))
+		if laid.get_region(Decor3D._dead[i]).get_data() != one.get_region(one.get_used_rect()).get_data():
+			other.append(i)
+	check(other.is_empty(), "each lies there as it was drawn (not: %s)" % other)
+	check(not Decor3D.dead_cell(Vector3i(coarse - 1, 0, 0), Vector2i.ZERO).has_area(), "the meadow's are not these")
+	if not check(ash != Walls.NO_CELL, "setup: there is dead land"):
+		return
+	var job: Decor3D.Job = view.decor._begin(ash / DecorView.SQUARE)
+	while not view.decor._row(job):
+		pass
+	var fine: int = 0
+	var wrong: PackedStringArray = []
+	var feet: Dictionary[Vector3, bool] = {}
+	for y: int in range(job.k.y * DecorView.SQUARE, (job.k.y + 1) * DecorView.SQUARE):
+		for x: int in range(job.k.x * DecorView.SQUARE, (job.k.x + 1) * DecorView.SQUARE):
+			for e: Vector3i in Decor3D.ash_at(Vector2i(x, y)):
+				feet[view.ground.rest(Vector2(x, y) * Config.TILE + Vector2(e.y, e.z)).snappedf(0.001)] = true
+	for i: int in range(0, job.cards.size(), 16):  # as MultiMesh.buffer: a run without a window keeps nothing of that
+		var look: Color = Color(job.cards[i + 12], job.cards[i + 13], job.cards[i + 14], job.cards[i + 15])
+		if _on_sheet(look) < 0:
+			continue
+		fine += 1
+		var foot: Vector3 = Vector3(job.cards[i + 3], job.cards[i + 7], job.cards[i + 11])
+		if not (is_equal_approx(job.cards[i], look.b / 64.0) and is_equal_approx(job.cards[i + 5] * cos(MapCam.now.angle), look.a / 64.0) and feet.has(foot.snappedf(0.001))):
+			wrong.append("%s %.3f %.3f at %s" % [look, job.cards[i], job.cards[i + 5], foot])
+	check((fine > 0) == turned and wrong.is_empty(), "%d of the %d on its square are fine, dot for dot, where the coarse ones stand (not: %s)" % [fine, job.cards.size() / 16, ", ".join(wrong)])
+
+
+static func _on_sheet(look: Color) -> int:
+	for i: int in Decor3D._dead.size():
+		var at: Rect2i = Decor3D._dead[i]
+		if int(look.r) == at.position.x and int(look.b) == at.size.x and int(look.a) == at.size.y:
+			return i
+	return -1
+
+
+## The small shrine: in whole dots its bowl's fire is Flames3D's, whole or cracked, and gone with it when it is broken.
+func _check_shrine(main: Main, view: View3D, turned: bool) -> void:
+	var w: GameWorld = main.current_world()
+	var c: Vector2i = Aim.feet_cell(main.player.sim_position) + PLACE
+	w.data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_ASH_SHRINE)
+	w.fixtures.update_cell(c)
+	await await_frames(4)
+	var node: Node2D = w.fixtures.nodes.get(c, null)
+	if not check(node != null and view.cards._of.has(node), "setup: a small shrine stands there"):
+		return
+	var card: Cards3D.Card = view.cards._of[node]
+	for cracked: bool in [false, true, false] as Array[bool]:  # struck, and whole again
+		FixtureView.show_ash_shrine_cracked(node, cracked)
+		await await_frames(3)
+		var key: StringName = SHRINE[int(cracked)]
+		check(card.body.mesh == (Solids3D.cold(key, "props") if turned else Solids3D.mesh(key, "props")), "%s: its model %s its cone" % [key, "without" if turned else "with"])
+		check_eq(card.wicks.size(), int(turned), "%s: fires of Flames3D's" % key)
+		if not turned:
+			continue
+		var up: Vector3 = Vector3(0.0, Flames3D.FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)
+		var burns: Array[int] = []
+		for i: int in view.flames.burning.size():
+			if view.flames.burning[i].origin.is_equal_approx(card.wicks[0] + up):
+				burns.append(int(view.flames.looks[i].g))
+		check_eq(burns.size(), 1, "%s: it burns" % key)
+		check_eq(card.burns, [Flames3D.HERESY_SMALL if cracked else Flames3D.HERESY], "%s: lower once it is cracked" % key)
+		var fire: AABB = _hot(key)
+		var at: Vector3 = card.body.transform.affine_inverse() * card.wicks[0]
+		check(absf(at.x - fire.get_center().x) < 0.5 * Ground3D.PX and absf(at.z - fire.get_center().z) < 0.5 * Ground3D.PX and absf(at.y - fire.position.y) < 1.0 * Ground3D.PX,
+			"%s: in the bowl, where the cone stood (%s of %s)" % [key, at / Ground3D.PX, fire])
+		check(card.cell < 0 and not card.mesh.visible, "%s: and on no card" % key)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_ASH_SHRINE_BROKEN))
+	await await_frames(4)
+	node = w.fixtures.nodes.get(c, null)
+	check(not view.cards.fires().has(card) and (node == null or not view.cards._of.has(node) or view.cards._of[node].wicks.is_empty()), "broken, it burns no more")
+
+
+## What shines of model `key`.
+static func _hot(key: StringName) -> AABB:
+	var arr: Array = Solids3D.mesh(key, "props").surface_get_arrays(0)
+	var at: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var shines: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
+	var lit: PackedVector3Array = []
+	for i: int in at.size():
+		if shines[i].y > 0.0:
+			lit.append(at[i])
+	var box: AABB = AABB(lit[0], Vector3.ZERO)
+	for p: Vector3 in lit:
+		box = box.expand(p)
+	return box
