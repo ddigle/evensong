@@ -93,6 +93,14 @@ func _check_maker() -> void:
 			for shown: Label in [t._hair_label, t._outfit_label] as Array[Label]:
 				check((shown.get_parent() as Control).visible != seen[-1], "%s: colours to pick for the small body alone (● R128)" % id)
 			check(is_equal_approx(t._preview.scale.x * (TallSheet.DOT if seen[-1] else 0.5), 1.0), "%s: a px of the menu's for each dot of it" % id)
+		if row[2]:
+			t.show_screen(TitleMenu.Screen.NEW_CHARACTER)
+			var steps: Dictionary[int, bool] = {}
+			for i: int in 90:
+				t._process(1.0 / 30.0)
+				t._preview.tall.show_now()
+				steps[t._preview.tall._shown] = true
+			check(t._preview.tall.seen_move() == TallSheet.WALK and steps.size() == 4, "it walks on its spot (%s, %s)" % [t._preview.tall.seen_move(), steps.keys()])
 		t.new_hair = 2
 		check(t.start_flags("w", 5).hair == 2, "%s: what was picked is written all the same" % [row])
 		check_eq(seen, [row[2], false, row[2]], "%s: his tall figure, and the small body of a class that has none" % [row])
