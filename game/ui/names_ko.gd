@@ -74,9 +74,9 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"armor_t1": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다(절반까지).", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"armor_rare": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 대시에 스태미나가 {dash_light}만 듭니다.", "들고 클릭하면 입습니다. 모루에서 가죽 둘로 고칩니다."],
 	&"stone_block": ["네모나게 다듬은 돌입니다.", "아직 쓰는 곳이 없습니다."],
-	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. {demolish}: 철거"],
-	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
-	&"stone_floor": ["바닥에 깝니다.", "벽을 세울 자리라면 벽보다 먼저 까세요. 제단 빛 밖에서는 {cost}개가 듭니다."],
+	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에 세우면 벽 {cost}개가 듭니다. 세운 벽 {demolish}: 철거"],
+	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에 달면 문 {cost}개가 듭니다."],
+	&"stone_floor": ["바닥에 깝니다.", "벽을 세울 자리라면 벽보다 먼저 까세요. 제단 빛 밖에 깔면 바닥 {cost}개가 듭니다."],
 	&"lantern": ["세워 두면 둘레를 밝힙니다. 혼자서는 적을 막지 못합니다.", "제단 빛 밖에서도 1개로 세웁니다."],  # and LANTERN_ROAD
 	&"wild_healing": ["회복 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다. {herbalist}의 스킬에도 듭니다."],
 	&"wild_buff": ["기운 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다."],
@@ -512,7 +512,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS]
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 5번까지", "craft_or_many": "클릭: 1번 · Shift+클릭: 5번", "craft_n": "Shift+클릭: {n}번", "craft_n_spares": "Shift+클릭: {n}번 · 상급은 남김", "craft_or_n": "클릭: 1번 · Shift+클릭: {n}번", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
+	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 한꺼번에 5회까지", "craft_or_many": "클릭: 1회 · Shift+클릭: 5회", "craft_n": "Shift+클릭: {n}회", "craft_n_spares": "Shift+클릭: {n}회 · 상급은 남김", "craft_or_n": "클릭: 1회 · Shift+클릭: {n}회", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
 	"pin": "{drop}: 재료 메모", "unpin": "{drop}: 메모 끄기", "pad_pin": "{pad_pin}: 재료 메모", "pad_unpin": "{pad_pin}: 메모 끄기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -1091,6 +1091,7 @@ const NEW_RECIPE: String = "새 제작법 · %s"
 const DOWN_ALONE: String = "곁에 아무도 없습니다 · 막대가 비면 제단에서 깨어납니다"
 const DOWN_HELP: String = "동료가 곁에서 {f} 길게 누르면 일어납니다"
 const DOWN_LIGHT: String = "빛이 끝나면 일어납니다"
+const DOWN_RISING: String = "동료가 나를 일으키고 있습니다"
 const DOWN_REVIVE: String = "소생"
 const DOWN_GIVE_UP: String = "포기"
 const DOWN_WAKE: String = "제단에서 깨어나기"
@@ -1098,7 +1099,7 @@ const DOWN_WAKE: String = "제단에서 깨어나기"
 const PROMPT_PRAY: String = "기도 시작"
 const PROMPT_PRAY_SHORT: String = "기도 시작 · 신앙 {have}/{need}"
 ## Under the respawn countdown when a bag fell (● gameplay-design §2.6).
-const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨렸습니다"
+const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리에 떨어뜨렸습니다 · 가서 되찾으세요"
 ## The surface's evening (the world's first one says what the night does, in two notes), and the morning.
 const DUSK_FIRST: String = "해가 집니다 · 밤에는 이단이 늘어납니다"
 const NIGHT_JOINED: String = "밤입니다 · 이단이 늘어나 있습니다"
@@ -1440,10 +1441,10 @@ static func friend_down(class_id: String, can_help: bool = true, afar: bool = fa
 	return "%s 쓰러짐 · 곁에서 %s 길게 눌러 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를")]
 
 
-## The down screen's second line: a light over him is about to get him up (○: nothing of F then, which held gives up), alone on the map, or with
-## someone who could come.
-static func down_line(alone: bool, light: bool = false) -> String:
-	return DOWN_LIGHT if light else DOWN_ALONE if alone else DOWN_HELP.format({"f": josa(GameSettings.action_label(&"interact"), "을", "를")})
+## The down screen's second line: a light over him is about to get him up (○: nothing of F then, which held gives up), somebody holds F beside him
+## (`rising`: whose the bar "소생" is), alone on the map, or with someone who could come.
+static func down_line(alone: bool, light: bool = false, rising: bool = false) -> String:
+	return DOWN_LIGHT if light else DOWN_RISING if rising else DOWN_ALONE if alone else DOWN_HELP.format({"f": josa(GameSettings.action_label(&"interact"), "을", "를")})
 
 
 ## The rare zone's note.
@@ -2130,9 +2131,17 @@ const PARTS: Dictionary[StringName, String] = {
 	&"hat": "모자", &"armor": "상의", &"gloves": "장갑", &"bottom": "하의", &"shoes": "신발", &"cloak": "망토",
 }
 const PART_EMPTY: String = "비어 있습니다."
-const PART_WEAR: String = "손에 들고 클릭하면 입습니다."
-const PART_MAKE: String = "모루에서 만듭니다."
+const PART_MAKE: String = "{part} 모루에서 만듭니다."
 const WORN_ALL: String = "입은 것"
+
+
+## `part` is bare and something in the bag goes there.
+static func part_wear(part: StringName) -> String:
+	return "가방의 %s %s" % [PARTS[part], hint("wear")]
+
+
+static func part_make(part: StringName) -> String:
+	return PART_MAKE.format({"part": josa(PARTS[part], "은", "는")})
 
 
 static func part_defence(n: int) -> String:
