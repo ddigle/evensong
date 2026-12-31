@@ -128,7 +128,7 @@ func state() -> NetProtocol.PlayerState:
 	s.ack = gate.last_seq if gate != null else 0
 	s.action = player.action_anim
 	s.action_tick = player.action_tick
-	s.held = player.held_id()
+	s.held = player.seen_id()
 	s.map = map_id
 	s.vitals = player.vitals.copy() if not player.vitals.at_rest() else null
 	s.channel = player.channel_tick  # M5c

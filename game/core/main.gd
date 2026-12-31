@@ -1053,6 +1053,7 @@ func _bind(p: Player) -> void:
 func _on_local_player_ready(p: Player) -> void:
 	player = p
 	p.potions_on = true  # M6b: drinking and throwing in sessions (the host decides the effect)
+	p.heal_key_on = true
 	p.farming_on = true  # M5c: farming, purifying and carrying the altar in sessions (the host decides the result)
 	p.purify_on = true
 	p.gear_on = true  # M7c: the armour click is an ARMOR request (the host puts it on, wears it, sends its durability)

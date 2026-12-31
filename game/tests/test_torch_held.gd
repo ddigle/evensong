@@ -136,6 +136,12 @@ func _check_friend() -> void:
 		for i: int in 20:
 			p._step_torch_glow()
 		check(_reach(p.body_light) > bare * 1.3 and is_equal_approx(p.body_light.energy, Config.HELD_TORCH_LIGHT_ENERGY), "map %d: his torch lights the place" % map)
+		p.state_held = &"potion_healing"  # the drink key's (Player.seen_id): the bottle is what is told of his hand meanwhile
+		for i: int in 36:
+			p.show_state(p.sim_position, p.facing, false, false, Config.DRINK_ANIM, i)
+			p._step_torch_glow()
+		check_eq(p.torch_glow, 1.0, "map %d: it burns on while he drinks" % map)
+		p.state_held = TorchThrow.TORCH
 		p.show_state(p.sim_position, p.facing, false, false, RigData.Anim.THROW, Player.impact_tick_of(TorchThrow.TORCH, RigData.Anim.THROW) + 1)
 		p._step_torch_glow()
 		check_eq(p.torch_glow, 0.0, "map %d: thrown, his hand is dark" % map)

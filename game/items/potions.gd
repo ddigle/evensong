@@ -150,10 +150,9 @@ static func heal_slot(inv: Inventory, hp: int) -> int:
 	var best_gives: int = 0
 	for n: int in inv.size():
 		var i: int = (n + inv.hotbar_size) % inv.size()
-		var s: ItemStack = inv.stack_at(i)
-		if s == null or effect_of(s.id) != Effect.HEAL:
+		if not heals_in(inv, i):
 			continue
-		var gives: int = heal_hp(s.grade)
+		var gives: int = heal_hp(inv.stack_at(i).grade)
 		var better: bool = gives < best_gives if gives >= lacks and best_gives >= lacks else gives > best_gives
 		if best < 0 or better:
 			best = i
@@ -165,10 +164,15 @@ static func heal_slot(inv: Inventory, hp: int) -> int:
 static func heal_count(inv: Inventory) -> int:
 	var n: int = 0
 	for i: int in inv.size():
-		var s: ItemStack = inv.stack_at(i)
-		if s != null and effect_of(s.id) == Effect.HEAL:
-			n += s.count
+		if heals_in(inv, i):
+			n += inv.stack_at(i).count
 	return n
+
+
+## Whether slot `slot` of `inv` holds healing potions.
+static func heals_in(inv: Inventory, slot: int) -> bool:
+	var s: ItemStack = inv.stack_at(slot)
+	return s != null and effect_of(s.id) == Effect.HEAL
 
 
 ## Why a player of `class_id` may not throw the stack `stack` ("" = it may).
