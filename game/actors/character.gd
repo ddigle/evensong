@@ -56,6 +56,12 @@ var drinks: bool = false
 var eats: bool = false
 ## And what it has in its hand (TallActs.held).
 var wields: StringName = TallSheet.BASIC
+## Of what pieces its own figure is put together (TallParts, --test-parts): what it has on before anything else (empty: what everybody has), and with what it wears
+## and holds, by name; none: it is not. `dress`: those in one word.
+var first: Array[StringName] = []
+var pieces: Array[StringName] = []
+var dress: String = ""
+var _dressed_by: Array = []
 var signature: RigData.Signature
 ## 2-2: BodyColors preset indices (set_colors).
 var hair_color: int = 0
@@ -207,6 +213,19 @@ func be_tall(on: bool) -> void:
 		tall = null
 	rig.visible = not on
 	_refresh()
+
+
+## It wears `things` (items), over what it has on first (TallParts).
+func put_on(things: Array[StringName]) -> void:
+	var on: Array[StringName] = first if not first.is_empty() else TallParts.first
+	var by: Array = [on, things, wields]
+	if by == _dressed_by:
+		return
+	_dressed_by = by.duplicate(true)
+	pieces = TallParts.worn(on, things, wields, TallParts.kind_of)
+	dress = ",".join(pieces)
+	if tall != null:
+		tall.wear()
 
 
 ## What is drawn as its body.

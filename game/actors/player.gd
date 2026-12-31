@@ -1765,6 +1765,8 @@ func _sync_view() -> void:
 	if character.walking != walking or character.action < 0 and character.anim != (RigData.Anim.WALK if walking else RigData.Anim.IDLE):
 		character.walking = walking
 	character.wields = TallActs.held(class_id(), wielded_id()) if not carrying_altar else TallSheet.NONE
+	if TallParts.asked(character):
+		character.put_on(TallParts.things(inventory))
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
 	_light_body()

@@ -509,6 +509,7 @@ func _ready() -> void:
 	Opening.at("marks on the ground")
 	var session_flags: CliOptions = save_flags if save_flags != null else options  # 2-4: --host / --join from the process or the start menu
 	MapCam.asked = not session_flags.join and NewMap.turned([session_flags, options] as Array[CliOptions])  # a guest's is the host's (SessionClient.on_welcome)
+	TallParts.first.assign(Array(options.test_parts).map(func(n: String) -> StringName: return StringName(n)))
 	if session_flags.host or session_flags.join:
 		if from_title and session_flags.join:
 			add_child(JoinCover.new(self))  # 2-4: "접속 중…" until the host lets this player in

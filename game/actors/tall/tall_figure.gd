@@ -54,9 +54,9 @@ func _init(p_who: Character) -> void:
 	wear()
 
 
-## Its Character has another class. One that has no figure of its own keeps this one till whoever made it tall sees to that (Cards3D).
+## Its Character has another class, or something else on (TallParts). One that has no figure of its own keeps this one till whoever made it tall sees to that (Cards3D).
 func wear() -> void:
-	var now: TallSheet = TallSheet.of(who.class_id)
+	var now: TallSheet = TallParts.seen(who)
 	if now == null or now == sheet:
 		return
 	take(now)
@@ -124,7 +124,7 @@ func muzzle() -> Vector2:
 func calls(t: float) -> void:
 	if t >= 0.0 and not cry.visible:
 		_cry_at = weapon(true)
-		if _cry_at == Vector2.INF and not sheet.reads:  # while it does, some frames, nobody knows where his blade ends
+		if _cry_at == Vector2.INF and not sheet.owner(_shows, &"front:basic").reads:  # while it does, some frames, nobody knows where his blade ends
 			_cry_at = Vector2(0.0, -sheet.top * DOT - CALL_OVER)
 	cry.visible = t >= 0.0 and _cry_at != Vector2.INF
 	if cry.visible:
@@ -190,7 +190,7 @@ func weapon(by_end: bool) -> Vector2:
 			var l: StringName = StringName(("back:%s" if k % 2 == 1 else "front:%s") % kinds[k / 2])
 			if _shows.src.has(l) and _shows.src[l][i] != Rect2():
 				var src: Rect2 = _shows.src[l][i]
-				var to: Vector2 = sheet.spot(src, _shows.at[l][i], by_end)
+				var to: Vector2 = sheet.owner(_shows, l).spot(src, _shows.at[l][i], by_end)
 				if to != Vector2.INF:
 					return transform.basis_xform(_shows.at[l][i] - sheet.foot.floor() + _off + to)
 	return Vector2.INF

@@ -38,7 +38,7 @@ func _init() -> void:
 ## The sheet that would show `n` now; null: none, or he is no figure.
 static func sheet_of(n: Node2D) -> TallSheet:
 	if n is Player:
-		return TallSheet.of((n as Player).character.class_id)
+		return TallParts.seen((n as Player).character)
 	if n is Heretic:
 		return TallFoe.sheet_for(n as Heretic)
 	if n is VillagerView:
@@ -139,6 +139,9 @@ func _choose(m: TallSheet.Move, holds: StringName) -> void:
 		parts[l].visible = false
 		if m.src.has(l) and (l == bodied if TallSheet.is_body(l) else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
 			_on.append(l)
+			parts[l].texture = sheet.owner(m, l).texture
+			if not TallSheet.shines(l) and parts[l].material != m.paints.get(l):
+				parts[l].material = m.paints.get(l)
 
 
 ## How far over he is, `t` (0 .. 1) of the time he falls in.
@@ -165,6 +168,13 @@ func glows() -> bool:
 	return _on.any(TallSheet.shines)
 
 
+## Whose picture his body's is now.
+func _bodys() -> TallSheet:
+	var m: TallSheet.Move = _put[0] if not _put.is_empty() else null
+	var l: StringName = parts.find_key(_body)
+	return sheet.owner(m, l) if m != null else sheet
+
+
 ## The picture of his body, the one that is seen.
 func body() -> Sprite2D:
 	return _body
@@ -172,12 +182,13 @@ func body() -> Sprite2D:
 
 ## Where in the picture his body is (px from his place), a point for each SIEVE x SIEVE of its dots; empty: his sheet is still looked at.
 func seen() -> PackedVector2Array:
-	if _seen.is_empty() and sheet.solid != null and _body.visible:
+	var own: TallSheet = _bodys()
+	if _seen.is_empty() and own.solid != null and _body.visible:
 		var src: Rect2i = Rect2i(_body.region_rect)
 		for y: int in range(posmod(-src.position.y, TallSheet.SIEVE), src.size.y, TallSheet.SIEVE):
 			for x: int in range(posmod(-src.position.x, TallSheet.SIEVE), src.size.x, TallSheet.SIEVE):
 				var dot: Vector2 = Vector2(x + 0.5, y + 0.5)
-				if sheet.solid.get_bitv(Vector2i(sheet.in_solid * (Vector2(src.position) + dot))):
+				if own.solid.get_bitv(Vector2i(own.in_solid * (Vector2(src.position) + dot))):
 					_seen.append(dot)
 		_seen = transform * Transform2D(0.0, _body.position) * _seen
 	return _seen
@@ -186,15 +197,16 @@ func seen() -> PackedVector2Array:
 ## How much (0 .. 1) of the body of `other` his own hides who stands before him, `by` (px, in the picture) from his place.
 func hides(other: TallView, by: Vector2) -> float:
 	var all: PackedVector2Array = other.seen()
-	if all.is_empty() or sheet.solid == null or not _body.visible:
+	var own: TallSheet = _bodys()
+	if all.is_empty() or own.solid == null or not _body.visible:
 		return 0.0
-	var src: Rect2 = sheet.in_solid * _body.region_rect
+	var src: Rect2 = own.in_solid * _body.region_rect
 	var first: Vector2i = Vector2i((src.position - Vector2(0.01, 0.01)).ceil())  # of his own dots, not of the picture beside it
 	var last: Vector2i = Vector2i(src.end - Vector2(0.99, 0.99))
 	var n: int = 0
-	for p: Vector2 in sheet.in_solid * Transform2D(0.0, _body.region_rect.position) \
+	for p: Vector2 in own.in_solid * Transform2D(0.0, _body.region_rect.position) \
 			* (Transform2D(0.0, by) * transform * Transform2D(0.0, _body.position)).affine_inverse() * all:
-		if src.has_point(p) and sheet.solid.get_bitv(Vector2i(p).clamp(first, last)):
+		if src.has_point(p) and own.solid.get_bitv(Vector2i(p).clamp(first, last)):
 			n += 1
 	return float(n) / all.size()
 
