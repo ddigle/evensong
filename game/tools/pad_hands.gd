@@ -116,7 +116,7 @@ func _is(what: String, n: int, at: Vector2) -> bool:
 
 ## What the bot wants this tick, by hand.
 func act(a: NetBot.Action) -> void:
-	_stick(JOY_AXIS_LEFT_X, MapCam.now.in_picture(Vector2(a.dir)).normalized())  # as his picture lies: Player tells it in the map's ways again (MapCam.key)
+	_stick(JOY_AXIS_LEFT_X, walked(a.dir, main.player.prayer_role == Prayer.Role.PRAYING))
 	var aim: Vector2 = Vector2.ZERO
 	if a.aiming or a.use_held or a.use_pressed or a.op != null and a.op.op == NetProtocol.Op.PICKUP:
 		var armed: bool = Pad._armed(main.player)
@@ -174,6 +174,12 @@ func _button(b: int, down: bool) -> void:
 	e.pressed = down
 	Input.parse_input_event(e)
 	Input.flush_buffered_events()
+
+
+## How the left stick is pushed for `dir`, one of the map's eight ways: as his picture lies (the other way round from Player.read_input), but a prayer's
+## answer is the arrow itself.
+static func walked(dir: Vector2i, answers: bool) -> Vector2:
+	return (Vector2(dir) if answers else MapCam.now.in_picture(Vector2(dir))).normalized()
 
 
 ## How a stick is pushed (length 1) that is to point `way` over the ground: the other way round from Pad.aim_point.

@@ -7,7 +7,6 @@ const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
 const PlayerBot := preload("res://tools/player_bot.gd")
 const ViewLog := preload("res://tools/view_log.gd")
-const PadHands := preload("res://tools/pad_hands.gd")
 const FAR: Dictionary[StringName, float] = {&"knife": 20.0, &"crossbow": 90.0, &"firebomb": 80.0, &"flagellant": 80.0, &"hound": 40.0, &"bloated": 20.0, &"root": 90.0}
 const ASIDE: Array[float] = [0.0, 6.0, 12.0, 18.0, 26.0]
 ## The elites whose attack is one from its beginning (another's second blow, a pool: a new thing to see).
@@ -66,7 +65,9 @@ func _check_screen(cam: MapCam) -> void:
 		var way: Vector2 = Vector2.from_angle(i * TAU / 16.0 + 0.1)
 		check(cam.on_map(Ground3D.over_ground(PadHands.pushed(way))).normalized().distance_to(way) < 0.001, "%s: the stick points %s" % [look, way])
 	for way: Vector2i in Aim.SECTOR_OFFSETS:
-		check_eq(cam.key(Pad.dir8(cam.in_picture(Vector2(way)).normalized())), way, "%s: the stick walks %s" % [look, way])
+		check_eq(cam.key(Pad.dir8(PadHands.walked(way, false))), way, "%s: the stick walks %s" % [look, way])
+	for way: Vector2i in Prayer.DIR_VECTORS:
+		check_eq(Pad.dir4(PadHands.walked(way, true)), way, "%s: a prayer's answer is the arrow %s" % [look, way])
 	MapCam.now = was
 
 

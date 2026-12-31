@@ -167,6 +167,9 @@ func _initialize() -> void:
 				if not own_flag(arg.get_slice("=", 0), value):
 					_wrong("there is no %s" % arg)
 					return
+	if look == "--look=ma" and Village.new_kind != Village.Kind.RIVER:
+		_wrong("--look=ma: only a new map is turned (--maps=new)")
+		return
 	if not (_known("--hands", hands, PackedStringArray(PlayerBot.HANDS.keys())) and _known("--classes", classes, Config.CLASSES + PackedStringArray([Thief.ID]))
 			and _known("--gears", gears, PackedStringArray(["basic"] + PlayerBot.HALF_GEAR.keys() + Config.READY_GEAR.keys()))):
 		return
@@ -210,7 +213,8 @@ func _go() -> void:
 						return
 					print(f.line("%s hand=%s" % [title(), hand]))
 					fights.append(f)
-		print("\n%s, %s, react %d, minds %s, cares %s, %d potions, soup %s, page %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand, react, minds, cares if cares >= 0.0 else minds, potions, soup, page, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights)])
+		print("\n%s, %s, %s village%s, react %d, minds %s, cares %s, %d potions, soup %s, page %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand,
+			str(Village.Kind.find_key(Village.new_kind)).to_lower(), " turned" if NewMap.turned([CliOptions.parse(PackedStringArray([] if look.is_empty() else [look]))] as Array[CliOptions]) and Village.new_kind == Village.Kind.RIVER else "", react, minds, cares if cares >= 0.0 else minds, potions, soup, page, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights)])
 	quit(0)
 
 
