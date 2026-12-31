@@ -2558,7 +2558,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}.",
 	&"holy_burst": "마우스 자리에서 성광이 터져 피해 {damage}. 불과 오염 웅덩이가 꺼집니다.",
 	&"heavy_strike": "앞을 세게 내리찍어 피해 {damage}.",
-	&"sweep": "둘레를 넓게 베어 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다. 뛰어드는 개는 넘어집니다.",
+	&"sweep": "둘레를 넓게 베어 밀어내고 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다. 뛰어드는 개는 넘어집니다.",
 	&"guardian_oath": "나와 둘레 {radius_px}의 동료가 {ward_ticks} 동안 받는 피해가 {ward_pct}% 줄어듭니다.",
 	&"arrow_rain": "마우스 자리에 화살비를 내려 피해 {damage}~{damage_most}. 쓴 집중이 많을수록 피해가 큽니다.",
 	&"blessing": "{duration_ticks} 동안 나를 따르는 빛이 나와 둘레 {radius_px}의 동료를 {interval_beat}마다 {heal_hp} 치유합니다.",
@@ -2680,6 +2680,7 @@ static func skill_answers(id: StringName) -> String:
 const ON_BOSS: String = "우두머리는 %s."
 const ON_BOSS_STUN: String = "%s만 기절합니다"
 const ON_BOSS_SLOW: String = "%s 동안 %d%%만 느려집니다"
+const ON_BOSS_FIRM: String = "밀리지 않고 "
 const ON_BOSS_PUSH: String = "밀리지 않습니다"
 const ON_BOSS_TAUNT: String = "우두머리도 나만 노립니다."  # BossFight._aside
 
@@ -2695,7 +2696,8 @@ static func skill_on_boss(id: StringName) -> String:
 	if said.contains("{stun_ticks}"):
 		return ON_BOSS % ON_BOSS_STUN % _beat(roundi(Skills.num_i(id, "stun_ticks") * stun_share))
 	if said.contains("{slow_ticks}"):
-		return ON_BOSS % ON_BOSS_SLOW % [_beat(roundi(Skills.num_i(id, "slow_ticks") * slow_share)), roundi(Skills.num_i(id, "slow_pct") * slow_share)]
+		var firm: String = ON_BOSS_FIRM if Skills.num_f(id, "push_px") > 0.0 and not Config.BOSS_PUSHABLE else ""
+		return ON_BOSS % (firm + ON_BOSS_SLOW) % [_beat(roundi(Skills.num_i(id, "slow_ticks") * slow_share)), roundi(Skills.num_i(id, "slow_pct") * slow_share)]
 	if Skills.num_f(id, "push_px") > 0.0 and not Config.BOSS_PUSHABLE:
 		return ON_BOSS % ON_BOSS_PUSH
 	return ""

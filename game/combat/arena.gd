@@ -2769,6 +2769,9 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 		if met and h.alive():
 			stun_heretic(h, stun)
 			slow_heretic(h, slow_pct, slow_ticks)
+			if kind == BurstKind.SWEEP and not (h.kind == HereticSim.HOUND and h.stunned()):  # one that was tripped lies there
+				var off: Vector2 = h.pos - p.sim_position
+				_push(h, off.normalized() if off.length_squared() > 0.0001 else dir, Skills.num_f(Skills.SWEEP, "push_px"))
 	foes_met = n
 	for c: CreatureSim in hunted():  # M11a: its stun and slow too (Creatures.stun, slow; a dead one takes neither)
 		if not c.alive() or not _blow_meets(p, dir, c.pos, c.trail, reach, arc_deg):

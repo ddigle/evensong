@@ -37,6 +37,7 @@ func run() -> Array[String]:
 	_check_holy_burst()
 	_check_heavy_strike()
 	_check_sweep()
+	_check_sweep_push()
 	_check_slow_rules()
 	_check_oath()
 	_check_arrow_rain()
@@ -177,7 +178,7 @@ func _check_tables() -> void:
 		&"fan_shot": ["damage", "arrows", "spread_aim", "reach_px", "speed"],
 		&"holy_burst": ["damage", "range_px", "radius_px"],
 		&"heavy_strike": ["damage", "reach_px", "arc_deg"],
-		&"sweep": ["damage", "reach_px", "arc_deg", "slow_pct", "slow_ticks"],
+		&"sweep": ["damage", "reach_px", "arc_deg", "slow_pct", "slow_ticks", "push_px"],
 		&"guardian_oath": ["radius_px", "ward_pct", "ward_ticks"],
 		&"arrow_rain": ["range_px", "radius_px", "delay_ticks", "damage", "damage_per_focus_pct"],
 		&"blessing": ["radius_px", "duration_ticks", "interval_ticks", "heal_hp"],
@@ -801,6 +802,51 @@ func _check_sweep() -> void:
 	check(east.slowed() and east.slow_pct == pct and east.slow_ticks == slow and north.slowed(), "slowed %d%% for %d ticks" % [pct, slow])
 	check(burst_of(a, Arena.BurstKind.SWEEP) != null and burst_of(a, Arena.BurstKind.SWEEP).arc_deg == 240.0, "a wide arc")
 	check(Skills.is_skill(Skills.SWEEP), "the sweep is a skill (Main lands it as one: it never harvests)")
+
+
+## Who lives through it is thrown from his feet as far as it goes; no wall hurts it more; a hound that lies there stays.
+func _check_sweep_push() -> void:
+	var far: float = Skills.num_f(Skills.SWEEP, "push_px")
+	var dmg: int = Skills.num_i(Skills.SWEEP, "damage")
+	var d: WorldData = open_world()
+	var a: Arena = arena_for(d)
+	a.kinds_on = true
+	var herb: Player = player(d, "herbalist", Vector2(200, 200))
+	wire(herb, a, [herb] as Array[Player])
+	hold(herb, &"sickle")
+	var at: Array[Vector2] = [Vector2(20, 0), Vector2(0, -20), Vector2(12, 12), Vector2(-8, -16), Vector2.ZERO, Vector2(24, 4), Vector2(-24, 0), Vector2(-4, 20), Vector2(20, -12)]
+	var foes: Array[HereticSim] = []
+	for i: int in at.size():
+		foes.append(a.spawn_heretic(herb.sim_position + at[i], HereticSim.HOUND if i in [7, 8] else HereticSim.KNIFE))
+	foes[5].hp = dmg
+	var had: Array[int] = []
+	for h: HereticSim in foes:
+		had.append(h.hp)
+	foes[7].stun_ticks = 300  # it lies already
+	foes[8].stun_ticks = 0
+	press(herb, Skills.Slot.WEAPON, aim_at(herb, Vector2.RIGHT))
+	ticks(herb, Skills.impact_tick(Skills.SWEEP))
+	for i: int in [0, 1, 2, 3, 4, 8]:
+		var way: Vector2 = at[i].normalized() if at[i] != Vector2.ZERO else Combat.aim_vector(herb.action_aim)
+		check(foes[i].pos.distance_to(herb.sim_position + at[i] + way * far) < 0.05, "one at %s: %.0f px from his feet (%s)" % [at[i], far, foes[i].pos - herb.sim_position])
+		check(foes[i].slowed() and foes[i].hp == had[i] - dmg, "one at %s: slowed, and hurt once" % at[i])
+	check(not foes[5].alive() and foes[5].pos == herb.sim_position + at[5], "whom it kills falls where he stands")
+	check(foes[6].pos == herb.sim_position + at[6] and not foes[6].slowed(), "behind him: untouched")
+	check(foes[7].pos == herb.sim_position + at[7] and foes[7].slowed(), "a hound that lies there: slowed, not moved")
+	# Before a wall: as far as it goes, and no more harm.
+	var by: Arena = arena_for(d)
+	var cell: Vector2i = Aim.feet_cell(Vector2(200, 200)) + Vector2i(2, 0)
+	d.set_value(WorldData.Layer.WALL, cell, Walls.pack(Walls.KIND_ROCK, 0))
+	var next: Player = player(d, "herbalist", Vector2(200, 200))
+	wire(next, by, [next] as Array[Player])
+	hold(next, &"sickle")
+	var shut: HereticSim = by.spawn_heretic(Vector2(216, 200))
+	var whole: int = shut.hp
+	press(next, Skills.Slot.WEAPON, aim_at(next, Vector2.RIGHT))
+	ticks(next, Skills.impact_tick(Skills.SWEEP))
+	check(shut.pos.x < 216.0 + far - 1.0 and Movement.can_stand(d, shut.pos), "before a wall: it stops there (%s)" % shut.pos)
+	check(shut.hp == whole - dmg and not shut.stunned() and by.bursts.all(func(b: Arena.Burst) -> bool: return not b.walled), "and is hurt no more, nor stunned")
+	d.set_value(WorldData.Layer.WALL, cell, 0)
 
 
 func _check_slow_rules() -> void:
