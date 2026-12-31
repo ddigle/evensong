@@ -999,7 +999,7 @@ func _check_notes(hud: Hud) -> void:
 		var rows: PackedStringArray = hud.note_rows()[0]
 		check_eq(" ".join(rows), long, "all of it is there, in %d rows" % rows.size())
 		for r: String in rows:
-			check(Hud.note_plate(hud.notes_at(), r, false).position.x >= Hud.BARS_END, "clear of the bars: %s" % r)
+			check(Hud.note_plate(hud.notes_at(), r, false).position.x >= Hud.bars_end(), "clear of the bars: %s" % r)
 	hud._note_texts = PackedStringArray([NamesKo.ENTRANCE2_HOLDS])
 	hud.show_boss(0.5, 1, false)
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
