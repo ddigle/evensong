@@ -532,10 +532,10 @@ class Day:
 	## The side the line's words name as the picture shows it (NamesKo.side), of the map (ZERO: none).
 	static func side_said(words: String) -> Vector2:
 		var said: int = -1
-		for i: int in NamesKo.COMPASS.size():
-			if words.contains(NamesKo.COMPASS[i]) and (said < 0 or NamesKo.COMPASS[i].length() > NamesKo.COMPASS[said].length()):  # "남동쪽" has "동쪽" in it
-				said = i
-		return Vector2.ZERO if said < 0 else Vector2.from_angle(posmod(said - MapCam.now.turns, 8) * PI / 4.0)
+		for way: int in 8:
+			if words.contains(NamesKo.side(way)) and (said < 0 or NamesKo.side(way).length() > NamesKo.side(said).length()):  # "남동쪽" has "동쪽" in it
+				said = way
+		return Vector2.ZERO if said < 0 else Vector2.from_angle(said * PI / 4.0)
 
 	func _walk(plan: Array, limit: int = 1800) -> String:
 		var n: Vector2i = plan[0]
