@@ -31,7 +31,7 @@ var _since: float = LONG_AGO
 var _leaps: float = -1.0  # for how long it has been in a dash (ticks); less than 0: it is in none
 var _was: Vector2 = Vector2.INF
 var _row: int = 0  # as it was last drawn: the sheet's row, whether mirrored, how far over it lies (0 .. 1)
-var _left: bool = false
+var _mirrored: bool = false
 var _lies: float = 0.0
 
 
@@ -109,7 +109,7 @@ func _lasts() -> int:
 ## Where what it lets go is seen to leave it (px from its feet, in the picture); INF: its sheet does not tell.
 func muzzle() -> Vector2:
 	var m: TallSheet.Move = sheet.moves[seen_move()]
-	return m.muzzle[_row] * DOT * Vector2(-1.0 if _left else 1.0, 1.0) if _row < m.muzzle.size() else Vector2.INF
+	return m.muzzle[_row] * DOT * Vector2(-1.0 if _mirrored else 1.0, 1.0) if _row < m.muzzle.size() else Vector2.INF
 
 
 func show_now() -> void:
@@ -119,9 +119,8 @@ func show_now() -> void:
 	var m: TallSheet.Move = sheet.moves[seen_move()]
 	var own: int = WayShown.OF_FACING[who.direction]
 	var side: int = who.side if who.side >= 0 and m.rows > 3 else own
-	var left: bool = side > Aim.Sector.SOUTH and side < Aim.Sector.NORTH
-	_row = TallSheet.ROWS[side]
-	_left = left
+	_row = sheet.row_of(side)
+	_mirrored = sheet.mirrors(side)
 	var i: int = _row * m.frames + _frame(m)
 	var kind: StringName = m.shows(who.wields)
 	for l: StringName in parts:
@@ -130,16 +129,16 @@ func show_now() -> void:
 		if s.visible:
 			s.region_rect = m.src[l][i]
 			s.position = m.at[l][i] - sheet.foot.floor()
-	scale = Vector2(-DOT if left else DOT, DOT)
+	scale = Vector2(-DOT if _mirrored else DOT, DOT)
 	rotation = 0.0
 	_lies = 0.0
 	# in dots; mirrored, the middle column would lie on the other side of the node
-	var to: Vector2 = Vector2(2.0 * fposmod(sheet.foot.x, 1.0) if left else 0.0, who.rig.position.y / DOT)
+	var to: Vector2 = Vector2(2.0 * fposmod(sheet.foot.x, 1.0) if _mirrored else 0.0, who.rig.position.y / DOT)
 	var ahead: Vector2 = Vector2.from_angle(side * PI / 4.0)
 	var stands: bool = m == sheet.moves[TallSheet.IDLE]
 	if who.action == RigData.Anim.DEATH:  # on its back about its feet, and its middle comes to lie where they were
 		var t: float = minf(_since / FALL_TICKS, 1.0)
-		var turn: float = snappedf(t * t * PI / 2.0, FALL_STEP) * (-1.0 if left else 1.0)
+		var turn: float = snappedf(t * t * PI / 2.0, FALL_STEP) * (-1.0 if TallSheet.looks_left(side) else 1.0)
 		_lies = absf(sin(turn))
 		if stands:
 			rotation = -turn
@@ -158,7 +157,7 @@ func feet() -> Vector3:
 	if sheet.feet.is_empty():
 		return FootShade3D.UNKNOWN
 	var f: Vector3 = sheet.feet[_row if _row < sheet.feet.size() else 0] * DOT
-	return Vector3(-f.x if _left else f.x, f.y, maxf(-who.rig.position.y, 0.0)).lerp(Vector3(0.0, sheet.top * 0.7 * DOT, 0.0), _lies)
+	return Vector3(-f.x if _mirrored else f.x, f.y, maxf(-who.rig.position.y, 0.0)).lerp(Vector3(0.0, sheet.top * 0.7 * DOT, 0.0), _lies)
 
 
 ## How many px higher than over the tallest of the small bodies' hats what is worn over its head goes (EffectMarks), on the figure's own card.

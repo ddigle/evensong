@@ -34,7 +34,7 @@ static func of(sheet: TallSheet, anim: int, drinks: bool) -> StringName:
 
 
 ## What a class's figure has in its hand of `item`, the thing in his: the weapon of its class by its tier, and else nothing. PROVISIONAL (● R124, by the
-## supervisor's word): of a torch, an axe or a hoe there is no picture yet.
+## supervisor's word): of a torch, an axe or a hoe there is no picture yet, and none of a thief's daggers.
 static func held(class_id: String, item: StringName) -> StringName:
 	var plain: StringName = Element.plain(item)
 	if plain.is_empty() or Gear.base(plain) != Config.CLASS_WEAPONS.get(Thief.look(class_id), &""):

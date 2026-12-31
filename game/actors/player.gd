@@ -1354,6 +1354,18 @@ func seen_id() -> StringName:
 	return action_item if _drinks() else held_id()
 
 
+## What a tall figure (TallActs.held) has in its hand: in an act what he began it with, whatever slot he has gone to since; and in a skill the weapon of his class,
+## which most of them ask for nowhere (Skills.refusal). What he throws, he throws with an empty hand.
+func wielded_id() -> StringName:
+	if action_anim < 0 or held_from_state or action_item.is_empty():
+		return seen_id()
+	if action_skill.is_empty() or action_skill == Skills.POTION_THROW:
+		return action_item
+	var i: int = action_slot if action_skill_slot == Skills.Slot.WEAPON else Skills.best_slot(inventory, class_id())
+	var s: ItemStack = inventory.stack_at(i)
+	return s.id if s != null and Gear.base(s.id) == Combat.class_weapon(class_id()) else Combat.class_weapon(class_id())
+
+
 func _drinks() -> bool:
 	return action_anim == Config.DRINK_ANIM and Potions.is_drink(action_item)
 
@@ -1688,8 +1700,7 @@ func _sync_view() -> void:
 	_show_way()
 	if character.walking != walking or character.action < 0 and character.anim != (RigData.Anim.WALK if walking else RigData.Anim.IDLE):
 		character.walking = walking
-	if character.tall != null:
-		character.wields = TallActs.held(class_id(), seen_id()) if not carrying_altar else TallSheet.NONE
+	character.wields = TallActs.held(class_id(), wielded_id()) if not carrying_altar else TallSheet.NONE
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
 	_light_body()
