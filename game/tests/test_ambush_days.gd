@@ -169,9 +169,10 @@ func _check_fought(map: int, turn: int) -> void:
 	var ps: Array[Player] = [p]
 	var words: Array[Array] = []
 	var heard: DayFights = DayFights.new()
-	a.told.connect(func(note: int, cell: Vector2i, n: int) -> void:
+	var hears: Callable = func(note: int, cell: Vector2i, n: int) -> void:
 		words.append([note, n])
-		heard.hear(note, cell, map, p.sim_position, a, 0))
+		heard.hear(note, cell, map, p.sim_position, a, 0)
+	a.told.connect(hears)
 	a.ambush.always = turn
 	var kinds: Array[StringName] = Ambush.wave(map, 100, turn)
 	var came: Array[HereticSim] = []
@@ -212,6 +213,7 @@ func _check_fought(map: int, turn: int) -> void:
 	check(agree and ends > 0 and came.all(func(h: HereticSim) -> bool: return not h.alive()), "%s: on till the last of them falls, told and seen alike" % where)
 	K.ticks(a, ps, 5)
 	check_eq(words, [[NetProtocol.Note.AMBUSHED, turn], [NetProtocol.Note.AMBUSH_BEATEN, 0]], "%s: said once each, the first with its order" % where)
+	a.told.disconnect(hears)  # or each would hold the other for good
 
 
 ## In a world of its own the first is Config.AMBUSH's, beaten or not, and the day after it was beaten another; one whose rest gave up at a wall taught nobody.
