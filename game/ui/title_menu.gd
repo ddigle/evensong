@@ -676,6 +676,8 @@ func world_rows() -> Array[Array]:
 	for n: String in store.world_names():
 		var s: WorldSave.Saved = WorldSave.load_from(store.world_path(n))
 		var what: String = "지형 번호 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
+		if s.ok() and Village.new_kind == Village.Kind.RIVER and Village.kind_of(s.maps[Config.MAP_SURFACE]) != Village.Kind.RIVER:
+			what += " · " + NamesKo.OLD_VILLAGE  # it keeps its look: not to be taken for the new one gone wrong
 		out.append([n, "%s · %s" % [cut_name(n), what], s.ok()])
 	return out
 
