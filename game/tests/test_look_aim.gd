@@ -9,6 +9,8 @@ const WINDOWS: Array[Vector2] = [Vector2(1280, 720), Vector2(1920, 1080), Vector
 
 
 func run() -> Array[String]:
+	var was: Vector2i = tree.root.size
+	tree.root.size = Config.WINDOW_SIZE  # as wide as a player's: a square one shows ground nobody sees
 	Village.new_kind = Village.Kind.RIVER
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--look=ma", "--test-no-spawns", "--test-no-creatures"]))
@@ -43,6 +45,7 @@ func run() -> Array[String]:
 	Combat.look_from(null)
 	MapCam.asked = false
 	Village.new_kind = Village.Kind.NONE
+	tree.root.size = was
 	return failures
 
 
@@ -182,12 +185,23 @@ func _check_rock(main: Main, view: View3D, where: String) -> void:
 					continue
 				var from: Vector3 = view._eye(on)
 				var dir: Vector3 = view.cam.project_ray_normal(on)
-				if not view.cave.clear(from + dir * ((from.y - view.cave.up * Ground3D.PX) / -dir.y), spots[k] + Vector3(0.1, 0.1, 0.1)):
-					continue  # behind other rock
+				if _behind_rock(view, spots[k], -dir) if view.delve != null else not view.cave.clear(from + dir * ((from.y - view.cave.up * Ground3D.PX) / -dir.y), spots[k] + Vector3(0.1, 0.1, 0.1)):
+					continue  # it cannot be seen from there
 				seen[k] += 1
 				if Aim.cell_of(view.ground_under(on)) != c:
 					missed.append("%s %s->%s" % ["side" if k == 1 else "top", c, Aim.cell_of(view.ground_under(on))])
 	check(seen[0] > 30 and seen[1] > 5 and missed.size() * 20 < seen[0], "%s: the rock the mouse is on is meant (%s seen, %d not: %s)" % [where, seen, missed.size(), ", ".join(missed.slice(0, 6))])
+
+
+## Whether rock of a wide dungeon, every tile of which has its own height, stands before `spot` for who looks along -`back` (units): the way back to the eye.
+func _behind_rock(view: View3D, spot: Vector3, back: Vector3) -> bool:
+	var p: Vector3 = spot + back * 0.1  # off its own stone, which slopes
+	while p.y < DeepPlan.FIRST + (DeepPlan.MOST + DeepPlan.MORE) * DeepPlan.COURSE:
+		var c: Vector2i = Vector2i(floori(p.x), floori(p.z))
+		if view.delve.plan.rock(c.x, c.y) and p.y < view.delve.high_at(Vector2(p.x, p.z)):
+			return true
+		p += back * 0.02
+	return false
 
 
 ## Built walls on open ground: the top and the east side take the wall's tile, the south side its face, the ground behind it itself.
@@ -306,10 +320,9 @@ func _check_keys(main: Main, view: View3D) -> void:
 
 ## In every window all the ground of the picture, its camera pulled aside as far as it goes, lies in what the host tells a guest of (PlayerCamera.widest).
 func _check_sight() -> void:
-	var was: float = MapCam.dots
 	var area: Rect2 = Rect2(-4000, -4000, 8000, 8000)
 	for window: Vector2 in WINDOWS:
-		MapCam.fit(window.y)
+		MapCam.fit(window)
 		var view: Vector2 = MapCam.now.view_of(window)
 		var box: Rect2 = PlayerCamera.widest(Vector2.ZERO, area, MapCam.now.told())
 		var all: Rect2 = Rect2()
@@ -317,4 +330,4 @@ func _check_sight() -> void:
 			for i: int in 8:
 				all = all.expand(corner + Vector2.from_angle(i * PI / 4.0) * Config.CAMERA_LEAD_MAX_PX)
 		check(box.encloses(all), "a window of %s: it shows %s, told of %s" % [window, all, box])
-	MapCam.fit(was)
+	MapCam.fit(MapCam.PICTURE)

@@ -931,6 +931,8 @@ func _apply_states(payload: PackedByteArray) -> void:
 				_show_predicted(false)
 				_hear_cut(st)
 				_tell_swings(batch.tick, st.ack)
+				if combat != null:
+					combat.handled(st.ack, batch.tick, _struck_with(st))
 				_tell_lead(batch.tick, st.ack)
 			if prediction.vitals_corrections > off:
 				s.log_event("vitals_correction", prediction.last_vitals_mismatch)
@@ -939,6 +941,15 @@ func _apply_states(payload: PackedByteArray) -> void:
 		elif s.members.has(st.slot) and s.members[st.slot].interp != null:
 			s.members[st.slot].interp.push(batch.tick, st)
 			s.members[st.slot].map_id = st.map
+
+
+## With which of this player's frames the blow he reels from or lies down by landed, by host state `st` of him (-1: he does neither).
+static func _struck_with(st: NetProtocol.PlayerState) -> int:
+	if st.vitals == null:
+		return -1
+	if st.vitals.life == Vitals.Life.DOWN:
+		return st.ack - st.vitals.life_ticks
+	return st.ack - (Config.HURT_TICKS - st.vitals.hurt_ticks) if st.vitals.hurt_ticks > 0 else -1
 
 
 ## Host state `st` of the local player: the skill it started (_cut_skill) is over there. With a fresh hit that landed before the skill's impact
@@ -1114,6 +1125,21 @@ func _feel_torch(me: Player, f: NetProtocol.InputFrame) -> void:
 			s.torch_let_go.emit(me.data.map_id, Combat.body_point(me.sim_position), st.action_cell, true, 0)
 
 
+## And his own arrow or light the bow or the staff, his bottle his hand (NetCombat.let_go).
+var _throws_to: Vector2 = Vector2.ZERO
+var _throws_after: int = NetProtocol.NO_SLOT
+
+
+func _feel_shot(me: Player, frame: NetProtocol.InputFrame) -> void:
+	if frame == null:
+		return
+	if frame.op == NetProtocol.Op.THROW:
+		_throws_to = frame.throw_to
+		_throws_after = frame.pick
+	if combat != null and me.action_anim >= 0 and me.action_tick == Player.impact_tick_of(me.action_item, me.action_anim):
+		combat.let_go(me, me.action_item, me.action_aim, frame.seq, _throws_to, _throws_after)
+
+
 func tick(action: NetBot.Action) -> void:
 	_log_unlisted()
 	var me: Player = s.local.player
@@ -1149,18 +1175,21 @@ func tick(action: NetBot.Action) -> void:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
 	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT, NetProtocol.Op.FILL]:
 		swaps[frame] = s.tick
+	var begun: bool = f.anim >= 0 and prediction.sim.action == f.anim and prediction.sim.action_tick == 0
+	if begun:
+		me.plays(f)
 	_show_predicted(true)
 	me.look_on(f)
 	_feel_dust(me, f)
 	_feel_torch(me, f)
+	_feel_shot(me, frame)
 	_count_slip(me, frame)
 	_note_swing(me, frame)
 	if prediction.step_events & PlayerSim.CHANNEL_DONE:
 		me.channel_done.emit(prediction.sim.channel_cell)  # before the host's edits come: Main says so when nothing is left to cleanse here
 	if f.op != NetProtocol.Op.NONE:
 		s.request_ticks = 3
-	if f.anim >= 0 and prediction.sim.action == f.anim and prediction.sim.action_tick == 0:
-		me.action_item = f.item
+	if begun:
 		if Potions.is_drink(f.item) or Purify.is_holy_water(f.item):
 			_bottles.append([f.item, s.tick + PlayerSim.action_ticks(f.anim) + Config.NET_SWAP_WAIT_TICKS])
 		_cut_skill = f.skill if frame != null else &""
@@ -1277,7 +1306,7 @@ func _draw_combat(t_fresh: float) -> void:
 			players.append(m.player)
 			positions[slot] = m.player.sim_position
 			combat.bodies[slot] = m.player.get_instance_id()
-	combat.sample(t_fresh, interp_delay_ticks(), positions)
+	combat.sample(t_fresh, interp_delay_ticks(), positions, Interpolation.RemoteClock.now_ticks())
 	for slot: int in combat.passed:
 		if combat.bodies.has(slot):
 			s.members[slot].player.show_near_miss()

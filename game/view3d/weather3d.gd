@@ -127,7 +127,7 @@ static func many(n: int, m: ShaderMaterial, arr: Array) -> MultiMeshInstance3D:
 
 ## Leaves the wind drives along the ground (those that fall from the trees are View3D's).
 func _build_leaves() -> void:
-	leaves = View3D._specks(LEAVES, 4.5, 0.13, Color(0.78, 0.4, 0.13, 1.0))
+	leaves = View3D._specks(LEAVES, 4.5, 0.13, Color(0.78, 0.4, 0.13, 1.0), View3D.Bit.LEAF)
 	var m: ParticleProcessMaterial = leaves.process_material
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	m.emission_box_extents = Vector3(18.0, 0.5, 17.0)

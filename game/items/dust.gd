@@ -82,6 +82,28 @@ static func ores_near(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 	return out
 
 
+## Of `away`, those of `ores` that are out of the picture, the one a player of `class_id` at `feet` is told of: one he can dig himself before one he cannot, then
+## a kind of which he sees none, the rarest of them first, then the nearest. NO_CELL: there is none.
+static func to_tell(d: WorldData, feet: Vector2, class_id: String, ores: Array[Vector2i], away: Array[Vector2i]) -> Vector2i:
+	var seen: Dictionary[int, bool] = {}
+	for c: Vector2i in ores:
+		if not away.has(c):
+			seen[Walls.ore_at(d, c)] = true
+	var best: Vector2i = Walls.NO_CELL
+	var most: Array = []
+	for c: Vector2i in away:
+		var kind: int = Walls.ore_at(d, c)
+		var rank: Array = [int(Walls.hardness(d, c) <= Mining.hardness_cap(class_id)), 0 if seen.has(kind) else kind, -middle_of(c).distance_squared_to(feet)]
+		if most.is_empty() or rank > most:
+			most = rank
+			best = c
+	return best
+
+
+static func middle_of(c: Vector2i) -> Vector2:
+	return (Vector2(c) + Vector2.ONE / 2.0) * Config.TILE
+
+
 ## `d` as it is saved: itself, or with frozen and burnt ground a copy with the stream and the trees back.
 static func thawed(d: WorldData) -> WorldData:
 	var grid: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE]

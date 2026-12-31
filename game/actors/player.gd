@@ -161,6 +161,8 @@ var state_held: StringName = &""
 ## What another machine's player had in hand when its action began (view only: a cleric's drink is no spell; the last potion leaves the hand
 ## before the drink ends).
 var _shown_item: StringName = &""
+var _his_weapon: StringName = &""  # a friend's of his class, as it was last in his hand: which of its kinds it is
+var _held_before: StringName = &""  # and before that, at rest: the key that drinks brings the bottle there for as long as he drinks (seen_id)
 ## Whether its action is a skill's (NetCombat.casts; view only: what it holds is not what is heard), and whether the swing met something when it began.
 var shown_casts: bool = false
 var _shown_bites: bool = true
@@ -522,20 +524,22 @@ func _landing_tick() -> int:
 	return _lands_at(item) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
 
 
-## Whether he drinks or eats, as far as this machine knows: of a friend only what is in his hand, so one who may cast is not said to (Takes3D).
-func _sips() -> bool:
-	return action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) and not (held_from_state and Takes3D.may_cast(class_id()))
+## Whether he drinks or eats, as far as this machine knows: of a friend only what is in his hand, so one who may cast (Takes3D) is said to if the bottle came
+## there with it, and not if he had it in his hand before.
+func sips() -> bool:
+	return action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) \
+		and not (held_from_state and _shown_item == _held_before and Takes3D.may_cast(class_id()))
 
 
 ## Whether his weapon is out of his hands for as long as what he does lasts: he throws, drinks or eats.
 func empty_handed() -> bool:
-	return action_anim == RigData.Anim.THROW or _sips()
+	return action_anim == RigData.Anim.THROW or sips()
 
 
 ## The tick on which a figure with a timing of its own (TallActs) is to be seen to strike; -1: he strikes nothing. A friend's skill is not told: where what is in his
 ## hand does not play this action, it is one of his class's that does, and they differ by a frame at most.
 func _seen_to_land() -> int:
-	if _sips():
+	if sips():
 		return -1
 	var in_hand: ItemDB.ItemDef = ItemDB.get_def(heard_item())
 	if held_from_state and (in_hand == null or in_hand.action != action_anim):
@@ -1099,25 +1103,11 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		st.turn_arrow(action_item, frame.aim)
 	load_sim(st)
 	if events & PlayerSim.STARTED:
-		action_item = frame.item
-		_plays = ThiefArt.play_of(self, frame)
-		# M6a: which stack it plays (a potion's grade) and where a throw lands.
-		action_slot = frame.slot
-		var played: ItemStack = inventory.stack_at(frame.slot)
-		action_grade = played.grade if played != null and played.id == frame.item else ItemDB.normalize_grade(frame.item)
-		action_target = frame.throw_to
-		# M9a: the skill it plays (&"" for a use or a drink), its slot and the ally it goes to.
-		action_skill = frame.skill
-		action_skill_slot = frame.skill_slot if not frame.skill.is_empty() else -1
-		action_skill_target = frame.skill_target if not frame.skill.is_empty() else 0
-		action_capture = frame.capture_id  # M11b
+		plays(frame)
 		if skills_on and action_skill_slot == Skills.Slot.SIGNATURE:
 			skills.hold(class_id(), _lands_at(action_item))
 	elif action_anim < 0:
-		action_skill = &""
-		action_skill_slot = -1
-		action_skill_target = 0
-		action_capture = 0
+		plays_nothing()
 		skills.end_hold(false)
 	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item):
 		_draw_on(frame, events & PlayerSim.STARTED != 0)
@@ -1193,6 +1183,28 @@ func apply_potion(id: StringName, grade: int) -> int:
 		load_sim(st)
 		_sync_view()
 	return events
+
+
+## What it does in the action that `frame` has just begun: with which thing (its stack: a potion's grade), where a throw lands, which skill (&"" for a use or
+## a drink) of which slot, for whom. A session's client says so of its own player too, whose action the prediction steps (SessionClient.tick).
+func plays(frame: NetProtocol.InputFrame) -> void:
+	action_item = frame.item
+	_plays = ThiefArt.play_of(self, frame)
+	action_slot = frame.slot
+	var played: ItemStack = inventory.stack_at(frame.slot)
+	action_grade = played.grade if played != null and played.id == frame.item else ItemDB.normalize_grade(frame.item)
+	action_target = frame.throw_to
+	action_skill = frame.skill
+	action_skill_slot = frame.skill_slot if not frame.skill.is_empty() else -1
+	action_skill_target = frame.skill_target if not frame.skill.is_empty() else 0
+	action_capture = frame.capture_id  # M11b
+
+
+func plays_nothing() -> void:
+	action_skill = &""
+	action_skill_slot = -1
+	action_skill_target = 0
+	action_capture = 0
 
 
 ## How many frames of its action a tick plays: two in a thief's swing, a skill's its row's.
@@ -1388,6 +1400,8 @@ func wielded_id() -> StringName:
 	if action_anim == RigData.Anim.THROW and action_tick >= _landing_tick() and (action_skill.is_empty() or action_skill == Skills.POTION_THROW) \
 			and Gear.base(heard_item()) != Combat.class_weapon(class_id()):
 		return &""
+	if _casts_unsaid():
+		return _his_weapon if not _his_weapon.is_empty() else Combat.class_weapon(class_id())
 	if action_anim < 0 or held_from_state or action_item.is_empty():
 		return seen_id()
 	if action_skill.is_empty() or action_skill == Skills.POTION_THROW:
@@ -1395,6 +1409,20 @@ func wielded_id() -> StringName:
 	var i: int = action_slot if action_skill_slot == Skills.Slot.WEAPON else Skills.best_slot(inventory, class_id())
 	var s: ItemStack = inventory.stack_at(i)
 	return s.id if s != null and Gear.base(s.id) == Combat.class_weapon(class_id()) else Combat.class_weapon(class_id())
+
+
+## Whether a friend's action is one a skill of his class has, or his weapon: which it is the host does not say, and that weapon is in his hand in both. (A throw:
+## what is in his hand says it.)
+func _casts_unsaid() -> bool:
+	if not held_from_state or action_anim < 0 or action_anim == RigData.Anim.THROW or sips():
+		return false
+	var item: StringName = heard_item()
+	if action_anim == Config.HOLY_WATER_ANIM and (Purify.is_holy_water(item) or Dust.is_dust(item)):
+		return false
+	var his: Array[StringName] = Skills.choices(class_id())
+	for slot: int in SkillState.SLOT_COUNT:
+		his.append(Skills.kit_skill(class_id(), slot))
+	return his.any(func(id: StringName) -> bool: return not id.is_empty() and Skills.anim(id) == action_anim)
 
 
 func _drinks() -> bool:
@@ -1650,6 +1678,11 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 		_shown_item = state_held
 	action_anim = p_action if RigData.is_action(p_action) else -1
 	action_tick = p_action_tick if action_anim >= 0 else 0
+	if action_anim < 0:
+		_held_before = state_held
+		plays_nothing()
+	if not state_held.is_empty() and Gear.base(state_held) == Combat.class_weapon(class_id()):
+		_his_weapon = state_held
 	vitals = p_vitals.copy() if p_vitals != null else Vitals.new()
 	channel_tick = maxi(p_channel, 0) if action_anim < 0 else 0
 	if channel_tick > 0:
@@ -1754,7 +1787,7 @@ func _sync_view() -> void:
 		var f: int = shows / Config.ACTION_FRAME_TICKS
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
 		if _plays.is_empty() or character.tall != null:
-			character.drinks = character.tall != null and _sips()
+			character.drinks = character.tall != null and sips()
 			character.eats = character.drinks and Potions.is_food(heard_item())
 			character.show_action(action_anim, f, null, shows, _seen_to_land() if character.tall != null else -1)
 		else:
