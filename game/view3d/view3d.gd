@@ -326,6 +326,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	TallSheet.take_in()
 	var now: GameWorld = main.current_world()
 	var on: bool = now != null and now.data != null and main.player != null and is_instance_valid(main.player) \
 		and main.player.get_parent() == now.entities
