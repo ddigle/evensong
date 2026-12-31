@@ -15,6 +15,8 @@ W, H, N, MID = 24, 44, 8, (11.5, 27.5)
 IRON, EDGE, LIT, GLINT = (22, 15, 17), (44, 32, 34), (104, 34, 28), (126, 50, 38)
 CORE, HOT, RED, DIM = (255, 176, 104), (255, 112, 58), (232, 52, 30), (150, 26, 20)    # what is redder than GLINT shines (embers.gdshader)
 
+LUMPS = ((4.5, 28.6), (8.0, 28.0), (11.8, 29.0), (15.3, 28.2), (18.8, 28.8), (6.4, 25.4), (10.2, 24.9), (13.6, 25.3), (16.9, 25.2), (12.0, 22.4), (8.6, 22.6))
+
 
 def chance(*of):
     h = 2166136261
@@ -41,7 +43,7 @@ def draw(f):
     for x, y in ((10, 6), (11, 5), (12, 5), (13, 6), (13, 7), (12, 8), (11, 8), (10, 7)):
         dot(x, y, EDGE)
     # tongues of fire: each leans and stretches on its own
-    for i, (x, tall, wide) in enumerate(((7, 6, 1.6), (11, 10, 2.3), (15.5, 7, 1.8))):
+    for i, (x, tall, wide) in enumerate(((6.5, 10, 2.3), (11, 15, 3.2), (16, 11, 2.5))):
         high = tall * (0.72 + 0.28 * math.sin(turn + i * 2.3) + 0.2 * math.sin(2 * turn + i * 4.1))
         for k in range(round(high) + 1):
             u = min(k / max(high, 1), 1.0)
@@ -51,13 +53,14 @@ def draw(f):
                 off = abs(x2 - x - lean) / max(half, 0.6)
                 dot(x2, 24 - k, CORE if u < 0.35 and off < 0.5 else HOT if u < 0.62 and off < 0.85 else RED)
     # the heap of coals: lumps, some brighter now, some then
-    for y in range(24, 30):
-        half = 7.6 * math.sqrt(max(0.0, 1 - ((29.5 - y) / 6.2) ** 2))
+    for y in range(22, 30):
+        half = 8.6 * math.sqrt(max(0.0, 1 - ((29.5 - y) / 8.0) ** 2))
         for x in range(math.ceil(11.5 - half), math.floor(11.5 + half) + 1):
-            lump = (x + (y // 3) * 2) // 4, y // 3
-            rim = (x + (y // 3) * 2) % 4 == 0 or y % 3 == 2
-            heat = 0.55 + 0.45 * math.sin(turn + math.tau * chance(*lump, 3)) - 0.045 * abs(x - 11.5)
-            dot(x, y, DIM if rim and heat < 0.75 else RED if rim or heat < 0.3 else HOT if heat < 0.72 else CORE)
+            near = sorted((math.hypot(x - lx, (y - ly) * 1.15), i) for i, (lx, ly) in enumerate(LUMPS))
+            lx, ly = LUMPS[near[0][1]]
+            rim = near[1][0] - near[0][0] < 1.1 and (x - lx) * 0.5 + (y - ly) > 0.55    # dark below each, not all round
+            heat = 0.55 + 0.45 * math.sin(turn + math.tau * chance(near[0][1], 3)) - 0.045 * abs(x - 11.5)
+            dot(x, y, DIM if rim else RED if heat < 0.3 else HOT if heat < 0.72 or near[0][0] > 1.6 else CORE)
     # the bowl: its brim lit from within, three slits of fire in its side
     for x in range(2, 22):
         dot(x, 29, GLINT if 6 <= x <= 17 and (x + f // 2) % 5 else LIT)

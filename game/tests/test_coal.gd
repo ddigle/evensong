@@ -4,15 +4,16 @@ extends "res://tests/test_tall_folk.gd"
 
 func run() -> Array[String]:
 	var img: Image = ShotArt.sheet("coal").get_image()
-	var burning: int = 0
+	var burning: PackedInt32Array = [0, 0, 0, 0, 0, 0, 0, 0]
 	for y: int in img.get_height():
 		for x: int in img.get_width():
 			var c: Color = img.get_pixel(x, y)
 			if c.a > 0.0:
 				var red: float = c.srgb_to_linear().r
 				check(c.a == 1.0 and absf(red - 0.25) > 0.03, "dot (%d, %d): whole, and plainly fire or iron to the shader (%.2f)" % [x, y, red])
-				burning += int(red > 0.25)
-	check(burning > 8 * 60, "it burns in all of them (%d dots)" % burning)
+				burning[x * 8 / img.get_width()] += int(red > 0.25)
+	for n: int in burning:
+		check(n >= 160, "in each of them as much burns as in the px of old, by which he is seen from afar (%s)" % burning)
 	for look: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
 		MapCam.use(look)
 		var all: Embers3D = add_node(Embers3D.new()) as Embers3D

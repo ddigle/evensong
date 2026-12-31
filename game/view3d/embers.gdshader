@@ -37,7 +37,7 @@ void fragment() {
 	vec3 c = vec3(0.66, 0.030, 0.024) * (0.26 * air * air + 0.55 * pow(air, 5.0)) * beat;
 	float a = 0.50 * air * air;    // it takes some of what lies behind, or on bright grass red and green are orange, a lamp's
 	if (who.z < 0.5 && fine) {
-		ivec2 q = ivec2(FRAGCOORD.xy - middle);
+		ivec2 q = ivec2(floor(FRAGCOORD.xy) - middle);
 		ivec2 on = q + HEART;
 		if (all(greaterThanEqual(on, ivec2(0))) && all(lessThan(on, CELL.xy))) {
 			vec4 dot_there = texelFetch(coal, on + ivec2(int(mod(t * 9.0, float(CELL.z))) * CELL.x, 0), 0);
