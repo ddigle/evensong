@@ -122,7 +122,8 @@ func _check_mornings() -> void:
 		told += int(m.grown != NamesKo.Grown.NONE)
 	check(told > 0, "something grew again")
 	# Ground taken back by a broken shrine: what comes up there, and where the guest is told it did.
-	var by: Vector2i = d.footprints(WorldData.PLACEABLE_ASH_SHRINE)[0].position
+	var spot: Vector3i = SurfaceGen.ash_shrine_spots(d, SurfaceGen.ash_zones_of(d))[0]  # (the rig's world has no spread, and so none of its shrines)
+	var by: Vector2i = Vector2i(spot.x, spot.y)
 	r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, by, WorldData.PLACEABLE_ASH_SHRINE_BROKEN), Config.MAP_SURFACE, true)
 	for e: EditLog.WorldEdit in Purify.edits_for(d, Reclaimed.round_of(by).filter(func(x: Vector2i) -> bool: return Purify.is_corrupted(d, x))):
 		r.host.apply_world_edit(e, Config.MAP_SURFACE, true)
