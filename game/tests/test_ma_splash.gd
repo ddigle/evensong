@@ -127,6 +127,7 @@ func _check_splat(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) ->
 	var stands: float = Burst3D.OF[Burst3D.SPLAT][0][2]
 	for i: int in Burst3D.SPLAT_TICKS + 2:
 		view.sync([], true)
+		check(i > 0 or not view.kinds_view.splashes.is_empty(), "it has a strip")
 		splat.follow(a, ground)
 		if not splat.cells.is_empty():
 			seen.append(splat.cells[0])

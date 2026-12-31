@@ -70,7 +70,7 @@ vec4 slime(float u, float v, float flown, vec2 d, vec2 to) {
 	if (tone > 0) {
 		return lit(SLIME[4 - tone]);
 	}
-	for (int i = 0; i < 2; i++) {    // what it let go of falls where it was let go
+	for (int i = -2; i < 2; i++) {    // what it let go of falls where it was let go: past two more of these, where it flies down the picture
 		float n = floor((flown + u) / 21.0) + float(i);
 		float at = (n + 0.2 + 0.6 * by_chance(n)) * 21.0;
 		float age = (flown - at - 14.0) / 60.0;
