@@ -85,6 +85,7 @@ const WHY_BAD_RECIPE: String = "no such recipe"
 const WHY_NOTHING_TO_REPAIR: String = "nothing to repair"
 const WHY_BROKEN_PIECE: String = "broken: repair it first"
 const WHY_HAS_ELEMENT: String = "it has that element already"
+const WHY_HAS_TALENT: String = "it has that talent already"
 ## M7-fix: a repair while Gear.repair_on is off (Config.GEAR_REPAIR_AT_ANVIL; M7-rf: on by the human's decision, so only a
 ## test that turns the switch off reaches it).
 const WHY_NO_REPAIR: String = "repair is the engineer's work"
@@ -151,6 +152,10 @@ class Recipe:
 	## R89: an enchant (its first input the piece of gear, its output the same with the element on it).
 	func enchants() -> bool:
 		return not inputs.is_empty() and inputs[0].stays
+
+	## What it cuts into that piece (Talents; 0 = none), whose element stays. The panel shows such a row only to whom it is open (CraftingPanel.talents), and a
+	## host is never asked for one.
+	var rune: int = 0
 
 	## An enchant whose element comes off an older piece (its second input, which stays too, plain) and takes no crystals.
 	func moves() -> bool:
@@ -327,8 +332,34 @@ static func _build_chain() -> void:
 		_recipes[-1].day = true
 		_recipes[-1].vow = vow
 		_recipes[-1].id = vow
+	_add_talents()
 	if ItemDB.trial():
 		_build_blades()
+
+
+## A talent cut into a piece of silver gear, at the anvil (Talents): a row for each class's own weapon and for the armour.
+static func _add_talents() -> void:
+	for rune: int in range(1, Talents.LAST + 1):
+		var owners: Dictionary[StringName, PackedStringArray] = {}
+		for class_id: String in Config.CLASSES:
+			for item: StringName in [Vow.silver(class_id), &"armor_t2"] as Array[StringName]:
+				if Talents.fits(item, rune):
+					owners[item] = PackedStringArray([class_id]) if not Gear.is_armor(item) else PackedStringArray()
+		for item: StringName in owners:
+			var r: Recipe = Recipe.new()
+			r.id = StringName("talent_%d_%s" % [rune, item])
+			r.station = ANVIL
+			r.rune = rune
+			r.output = item
+			r.classes = owners[item]
+			var piece: Ingredient = Ingredient.new(item, 1)
+			piece.stays = true
+			for element: StringName in Element.ALL:
+				piece.others.append(Element.variant(item, element))
+			var crystals: Ingredient = Ingredient.new(Element.CRYSTALS[0], Config.TALENT_CRYSTALS)
+			crystals.others.append_array(Element.CRYSTALS.slice(1))
+			r.inputs.append_array([piece, Ingredient.new(&"ingot_silver", Config.TALENT_INGOTS), crystals])
+			_recipes.append(r)
 
 
 ## The thief's blades, after everything else: made, mended and enchanted as the swords whose rows they go by (Config.THIEF_GEAR).
@@ -537,8 +568,8 @@ static func own_first(rows: Array[Recipe], class_id: String) -> Array[Recipe]:
 static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgress = null) -> Array[Recipe]:
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
-		if r.tomb or r.day:
-			continue  # with a vow only, as a call's (CraftingPanel.refresh)
+		if r.tomb or r.day or r.rune > 0:
+			continue  # with a vow only, as a call's, or a talent (CraftingPanel.refresh)
 		if not r.call.is_empty():
 			if r.vow.is_empty() and progress != null and progress.can_call(r.call):
 				out.append(r)  # whoever killed it, whatever this player has held
@@ -1108,6 +1139,8 @@ static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: Worl
 			return why  # M12a: before the inputs: a host (M12c) or a maxed altar says why whatever is held
 	if r.is_repair() and Gear.most_worn(inv, r.repair) == null:
 		return WHY_NOTHING_TO_REPAIR  # its row too stays after it was made
+	if r.rune > 0 and Gear.to_enchant(inv, r.inputs[0].items(), r.rune) == null and Gear.to_enchant(inv, r.inputs[0].items()) != null:
+		return WHY_HAS_TALENT
 	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null and Gear.to_enchant(inv, [r.output] as Array[StringName]) != null:
 		return WHY_HAS_ELEMENT  # the row stays after it was made
 	for i: Ingredient in r.inputs:
@@ -1115,7 +1148,7 @@ static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: Worl
 			return WHY_MISSING
 	if r.is_repair():
 		return ""
-	if r.enchants() and r.inputs.any(func(i: Ingredient) -> bool: return i.stays and Gear.to_enchant(inv, i.items()).broken()):
+	if r.enchants() and r.inputs.any(func(i: Ingredient) -> bool: return i.stays and Gear.to_enchant(inv, i.items(), r.rune).broken()):
 		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
 	if r.is_upgrade() or r.enchants():
 		return ""  # no item out (R89: or none new): no room needed
@@ -1201,8 +1234,14 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		o.piece = target
 		return o
 	if r.enchants():
-		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
+		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items(), r.rune)
 		o.stored += _take_inputs(r, inv, chests)
+		if r.rune > 0:
+			piece.rune = r.rune  # its element stays, and so does what is left of it
+			inv.changed.emit()
+			o.item = piece.id
+			o.count = 1
+			return o
 		var old: ItemStack = Gear.to_enchant(inv, r.inputs[1].items()) if r.moves() else null
 		piece.id = r.output  # where it is and as worn as it is
 		if old != null:

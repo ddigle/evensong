@@ -103,6 +103,8 @@ var in_time: int = 0
 var shared: bool = false
 ## The vows a boss may be called back with now (Vow; Main._vows_open: none already done): a row each, under the plain call's.
 var vows: Array[StringName] = []
+## The talents open to him (null: none may be cut in here, as in a session), a row each for what silver gear he has with him.
+var talents: Talents = null
 ## Whose vows they are (the day's card says how many he has done).
 var deeds: Vow = Vow.new()
 ## Where what a row is short of is to be had (Main._whence; null: not known).
@@ -160,6 +162,8 @@ func refresh() -> void:
 				if not r.call.is_empty():
 					now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.call == r.call and vows.has(v.vow)))
 		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return (v.tomb or v.day) and vows.has(v.vow)))
+		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.rune > 0 and talents != null and talents.open(v.rune) \
+			and v.allows(class_id) and Gear.to_enchant(inventory, v.inputs[0].items()) != null and not now.has(v)))
 	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
 		# The element that was on the piece can be put on again now: its row goes to the end, not above the one just pressed.
 		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))
@@ -500,10 +504,10 @@ func _draw() -> void:
 		_inputs(i)
 		_pixels(ARROW, arrow_at(i), Hud.DIGIT)
 		_slot(output_slot(i), made, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
-		if not r.vow.is_empty():
+		if not r.vow.is_empty() or r.rune > 0:
 			_vow_tag(output_slot(i))
 		var whose: String = whose_only(r, class_id)
-		if not r.classes.is_empty() and whose.is_empty():
+		if not r.classes.is_empty() and whose.is_empty() and r.rune == 0:
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2), MARK_OK)
 		if refused and (hammer == null or r != hammer.recipe):
 			draw_rect(Rect2(row_rect(i)), DIM)
@@ -664,7 +668,7 @@ func _raw_mark(tex: Texture2D, o: Vector2i) -> void:
 	draw_texture_rect(tex, at, false)
 
 
-## On the output slot at `o`: this row is a vow's.
+## On the output slot at `o`: this row is a vow's or a talent's.
 func _vow_tag(o: Vector2i) -> void:
 	var at: Vector2i = o + Vector2i(Hud.SLOT - 4, Hud.SLOT - 7)
 	for y: int in VOW_TAG.size():

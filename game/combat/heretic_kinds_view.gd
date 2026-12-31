@@ -208,15 +208,19 @@ func sync() -> void:
 		_heard[k] = false
 
 
-## Whose prayer is under way (null: nobody's): the chapel's priest or the procession's. His are the ring on the floor and the halo (PrayerHalo).
+## Whose prayer is under way (null: nobody's): the chapel's priest or the procession's, or who puts a lamp out (Snuffer), shown alike. His are the ring on the floor and the halo (PrayerHalo).
 static func at_prayer(a: Arena) -> HereticSim:
 	if a.chapel != null:
 		return a.chapel.priest if a.chapel.ring_px() > 0.0 else null
+	if a.snuffer != null and a.snuffer.stood > 0:
+		return a.snuffer.him
 	return a.procession.priest if a.procession != null and a.procession.ring_px() > 0.0 else null
 
 
 ## How far it has come (0..1).
 static func prayer(a: Arena) -> float:
+	if a.snuffer != null and a.snuffer.stood > 0:
+		return a.snuffer.fill()
 	return a.chapel.fill() if a.chapel != null else a.procession.fill() if a.procession != null else 0.0
 
 
@@ -224,6 +228,8 @@ static func prayer(a: Arena) -> float:
 func prayer_ring() -> float:
 	if DeepWarn.tells:
 		return 0.0
+	if arena.snuffer != null and arena.snuffer.stood > 0:
+		return arena.snuffer.ring_px()
 	return arena.chapel.ring_px() if arena.chapel != null else arena.procession.ring_px() if arena.procession != null else 0.0
 
 

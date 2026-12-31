@@ -18,6 +18,8 @@ var player: Player
 var ids: Array[StringName] = []
 ## The one under the mouse (&"": none).
 var hovered: StringName = &""
+## Main.in_altar_light, which choose_skill goes by too.
+var in_light: Callable = Callable()
 var _said: String = ""
 var _said_until: int = 0
 var _shown: String = ""
@@ -64,9 +66,14 @@ func waits(i: int) -> int:
 func says(i: int) -> String:
 	if player == null or ids[i].is_empty():
 		return ""
-	if ids[i] == player.skills.choice:
-		return NamesKo.CHOICE_ROW_WORN.format({"three": GameSettings.action_label(&"skill_3")})
-	return NamesKo.CHOICE_ROW_WAITS.format({"n": waits(i)}) if waits(i) > 0 else NamesKo.CHOICE_ROW_OPEN
+	var text: String = NamesKo.CHOICE_ROW_WORN if ids[i] == player.skills.choice else NamesKo.CHOICE_ROW_WAITS if waits(i) > 0 \
+		else NamesKo.CHOICE_ROW_OPEN if not lit() else NamesKo.CHOICE_ROW_NOW_PAD if Pad.on else NamesKo.CHOICE_ROW_NOW
+	return text.format({"three": GameSettings.action_label(&"skill_3"), "n": waits(i)})
+
+
+## Whether he stands in the altar's light, where key 3's skill is changed.
+func lit() -> bool:
+	return in_light.is_valid() and in_light.call()
 
 
 ## Why it did not change, in the empty row's or the other's place for a moment ("": nothing to say).
@@ -111,7 +118,7 @@ func _input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	if not visible or player == null or not is_instance_valid(player):
 		return
-	var now: String = "%s|%s|%s|%d|%d" % [player.skills.choice, hovered, _said if Time.get_ticks_msec() < _said_until else "", waits(0), waits(1)]
+	var now: String = "%s|%s|%s|%d|%d|%s|%s" % [player.skills.choice, hovered, _said if Time.get_ticks_msec() < _said_until else "", waits(0), waits(1), lit(), Pad.on]
 	if now != _shown:
 		_shown = now
 		queue_redraw()
@@ -142,7 +149,7 @@ func _draw() -> void:
 			said = ""
 		else:
 			UiText.draw(self, r.position + Vector2i(22, 4), text, UiText.INK if is_open else UiText.DIM)
-			UiText.draw(self, Vector2i(r.end.x - 4, r.position.y + 4), says(i), UiText.GOLD if worn else UiText.DIM, 2)
+			UiText.draw(self, Vector2i(r.end.x - 4, r.position.y + 4), says(i), UiText.GOLD if worn else UiText.INK if is_open and lit() else UiText.DIM, 2)
 
 
 func _frame(r: Rect2i, color: Color) -> void:

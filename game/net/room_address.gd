@@ -8,8 +8,8 @@ extends RefCounted
 
 ## PROVISIONAL: how many addresses the menus show.
 const SHOWN_MAX: int = 3
-const TAILSCALE: String = "Tailscale"
-const LAN: String = "같은 공유기"
+const TAILSCALE: String = "떨어져 있는 친구 (Tailscale)"
+const LAN: String = "한집의 친구 (같은 공유기)"
 ## Parts of adapter names (lower case) whose addresses only this machine reaches.
 const VIRTUAL: PackedStringArray = ["vethernet", "wsl", "hyper-v", "virtualbox", "vmware", "docker", "virbr", "veth", "br-"]
 
@@ -37,7 +37,7 @@ static func parse(raw: String) -> Parsed:
 		p.error = "주소를 넣으세요"
 		return p
 	if RegEx.create_from_string("^[A-Za-z0-9._:%\\[\\]-]+$").search(typed) == null:
-		p.error = "주소는 숫자(100.x.x.x)나 영문 컴퓨터 이름입니다"
+		p.error = "주소는 숫자(예: 100.64.0.7)나 영문 컴퓨터 이름입니다"
 		return p
 	var o: CliOptions = CliOptions.parse(PackedStringArray(["--join=" + typed]))
 	if o.join_address.is_empty():
@@ -47,7 +47,7 @@ static func parse(raw: String) -> Parsed:
 		p.error = "포트는 1~65535 사이 숫자입니다"
 		return p
 	if RegEx.create_from_string("^[0-9.]+$").search(o.join_address) != null and not o.join_address.is_valid_ip_address():
-		p.error = "주소는 점으로 나눈 숫자 넷입니다 (100.x.x.x)"
+		p.error = "주소는 점으로 나눈 숫자 넷입니다 (예: 100.64.0.7)"
 		return p
 	p.address = o.join_address
 	p.port = o.port
