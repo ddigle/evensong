@@ -1,11 +1,11 @@
 extends SceneTree
 ## ● R124: a session seen with its ground turned. The host alone asked for it (--look=ma); the guest hears of it with the world. For list.txt, two lines that start
-## together. The guest (an archer) shoots at the head of a foe to the right of him in the picture, then of one up and to his left: on the open field, then in the
-## dungeon, which he comes to after the host; then the host's game ends and he plays on alone, seen as before, and shoots once more.
-## Pictures: OUT/<host | guest>_<field | below | alone>_<right | up_left>_<flies | hit>.png. On both screens the arrow goes through the figure it was aimed at.
+## together. The guest (an archer) shoots at the head of a foe to the right of him in the picture, then of one straight up from him: on the open field, then in the
+## dungeon, which he comes to after the host, and up on the field again; then the host's game ends and he plays on alone, seen as before, and shoots once more.
+## Pictures: OUT/<host | guest>_<field | below | back | alone>_<right | up>_<flies | hit>.png. On both screens the arrow goes through the figure it was aimed at.
 ## The lines "FILM ... hit" say it too, and which way of the map the picture's right and up are ("bad" where not all is so).
 const FIELD: Vector2i = Vector2i(60, 76)
-const WAYS: Dictionary[String, Vector2] = {"right": Vector2(80, 0), "up_left": Vector2(-64, -64)}
+const WAYS: Dictionary[String, Vector2] = {"right": Vector2(80, 0), "up": Vector2(0, -80)}
 const HEAD: float = 20.0
 var _blind: bool = false
 var _main: Main
@@ -36,19 +36,16 @@ func _go() -> void:
 		_stand(Arena.spawn_feet(FIELD))
 	await _wait(120)
 	await _both("field")
-	if _who == "host":
-		_main.net.host.move_to_map(_main.net.local, Config.MAP_DUNGEON)
-		await _wait(120)
-		for slot: int in _main.net.slots():
-			if _main.net.members[slot] != _main.net.local:
-				_main.net.host.move_to_map(_main.net.members[slot], Config.MAP_DUNGEON)
-	while _main.current_map != Config.MAP_DUNGEON or _guest.data.map_id != Config.MAP_DUNGEON:
-		await physics_frame
-	await _wait(60)
+	await _go_to(Config.MAP_DUNGEON)
 	if _who == "host":
 		_stand(_room(_guest.data))
 	await _wait(150)
 	await _both("below")
+	await _go_to(Config.MAP_SURFACE)
+	if _who == "host":
+		_stand(Arena.spawn_feet(FIELD))
+	await _wait(150)
+	await _both("back")
 	if _who == "guest":
 		while _main._in_session():
 			await physics_frame
@@ -56,6 +53,19 @@ func _go() -> void:
 		await _both("alone")
 	print("FILM %s done bad_messages=%d" % [_who, _main.net.bad_messages])
 	quit()
+
+
+## Both to `map`, the host first.
+func _go_to(map: int) -> void:
+	if _who == "host":
+		_main.net.host.move_to_map(_main.net.local, map)
+		await _wait(120)
+		for slot: int in _main.net.slots():
+			if _main.net.members[slot] != _main.net.local:
+				_main.net.host.move_to_map(_main.net.members[slot], map)
+	while _main.current_map != map or _guest.data.map_id != map:
+		await physics_frame
+	await _wait(60)
 
 
 ## The host: a bow for the guest.
