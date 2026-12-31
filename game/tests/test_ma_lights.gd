@@ -9,9 +9,7 @@ const PLACE: Vector2i = Vector2i(3, 0)  # from the player's tile
 
 func run() -> Array[String]:
 	var kept: Dictionary[String, TallSheet] = TallSheet._known
-	TallSheet._known = {}
-	for class_id: String in Config.CLASSES:
-		TallSheet._known[Thief.look(class_id)] = null
+	TallSheet._known = none()
 	var kind: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
 	_check_bits()
@@ -153,6 +151,7 @@ func _check_fires(turned: bool) -> void:
 	var flying: Sprite2D = main.torch_out.node.get_node(^"Sprite") as Sprite2D
 	check(card.body.visible, "it is a solid")
 	_check_candle(view, w)
+	await _check_pot(view, w, Arena.spawn_feet(c + Vector2i(0, 5)))
 	if not turned:
 		check(view.flames.burning.is_empty() and not view.flames.visible and card.flame == null and card.cell >= 0 and fire.visibility_layer == 1 and flying.visible, "the flat game's fire, on its card")
 		_leave(main, view)
@@ -164,9 +163,9 @@ func _check_fires(turned: bool) -> void:
 	var up: Vector3 = Vector3(0.0, Flames3D.FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)
 	check(view.flames.burning[i].origin.is_equal_approx(card.wick + up) and view.flames.looks[i].r < Flames3D.FRAMES and view.flames.looks[i].g == 0.0,
 		"on its wick, in its own colour (%s)" % view.flames.looks[i])
-	var body: AABB = card.body.global_transform * card.body.mesh.get_aabb()
+	var body: AABB = card.body.transform * card.body.mesh.get_aabb()
 	var foot: Vector3 = view.flames.burning[i].origin - up
-	check(foot.y > body.position.y + body.size.y * 0.5 and foot.y < body.end.y + 0.3, "at its head (%.2f of %.2f .. %.2f)" % [foot.y, body.position.y, body.end.y])
+	check(foot.y > body.position.y + body.size.y * 0.5 and foot.y < body.end.y + 0.3 * Ground3D.PX, "at its head (%.2f of %.2f .. %.2f)" % [foot.y, body.position.y, body.end.y])
 	check(absf((foot - body.get_center()).dot(MapCam.now.turned(Vector3.RIGHT))) < 3.0 * Ground3D.PX, "and over it, not beside it (%s)" % (foot - body.get_center()))
 	var n: int = 1
 	for item: StringName in CrystalLight.COLOURS:
@@ -212,6 +211,22 @@ func _check_candle(view: View3D, w: GameWorld) -> void:
 				"its flame is on its candle (%s px)" % (off / Ground3D.PX))
 			return
 	check(false, "setup: a relic bench stands there")
+
+
+## The evening's pot at `at`: its fire, which stands before the logs, is under the pot from wherever it is seen.
+func _check_pot(view: View3D, w: GameWorld, at: Vector2) -> void:
+	var pot: EveningPot = EveningPot.new()
+	pot.show(true, w.entities, w.data)
+	if not check(is_instance_valid(pot.view), "setup: there is a place for the pot"):
+		return
+	pot.view.position = at
+	await await_frames(3)
+	var c: Cards3D.Card = view.cards._of.get(pot.view)
+	if check(c != null and c.body.visible, "setup: the pot is a solid"):
+		var off: Vector3 = view.cards.spot(c, EveningPot.FIRE_AT - EveningPot.FOOT + Vector2(6.5, 8.0)) - c.body.transform * Vector3(0.0, 0.0, -6.5 * Ground3D.PX)
+		check(absf(off.dot(MapCam.now.turned(Vector3.RIGHT))) < 1.0 * Ground3D.PX and off.dot(MapCam.now.turned(Vector3.BACK)) > 2.0 * Ground3D.PX, "its fire is under it and before the logs (%s px)" % (off / Ground3D.PX))
+	pot.hide()
+	await await_frames(3)
 
 
 func _leave(main: Main, view: View3D) -> void:

@@ -13,9 +13,7 @@ const FOOT: Vector2 = Vector2(65.5, AT.y + HIGH)
 
 func run() -> Array[String]:
 	var kept: Dictionary[String, TallSheet] = TallSheet._known
-	TallSheet._known = {}
-	for class_id: String in Config.CLASSES:
-		TallSheet._known[Thief.look(class_id)] = null
+	TallSheet._known = none()
 	_check_sheets()
 	_check_ways()
 	_check_gait()
@@ -149,6 +147,18 @@ func _check_weapon() -> void:
 	_end(c)
 	TallSheet._known[OTHER] = null
 	TallSheet._known[WHO] = null
+
+
+## No sheet but those a test makes, whatever lies in art/tall/ on this machine (the repository has none of them).
+static func none() -> Dictionary[String, TallSheet]:
+	var out: Dictionary[String, TallSheet] = {}
+	for class_id: String in Config.CLASSES:
+		out[Thief.look(class_id)] = null
+	if DirAccess.dir_exists_absolute(TallSheet.DIR):
+		for file: String in DirAccess.get_files_at(TallSheet.DIR):
+			if file.ends_with(".json"):
+				out[file.get_basename()] = null
+	return out
 
 
 static func whole() -> TallSheet:
