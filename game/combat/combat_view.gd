@@ -714,7 +714,6 @@ func _sync_flasks(players: Array[Player]) -> void:
 			sp2.position = -Vector2(SPLASH_HALF, SPLASH_HALF)
 			sp2.material = FixtureView.unshaded_material()
 			sp2.light_mask = Config.LIGHT_LAYER_ACTORS
-			sp2.visible = not Splash3D.draws()
 			n2.add_child(sp2)
 			entities.add_child(n2)
 			splashes[s.id] = n2
@@ -722,6 +721,7 @@ func _sync_flasks(players: Array[Player]) -> void:
 		var effect: int = Potions.effect_of(s.item)
 		var tex: Texture2D = ShotArt.splash(effect, s.age)
 		var sprite: Sprite2D = n2.get_node(^"Sprite") as Sprite2D
+		sprite.visible = not Splash3D.draws()
 		if sprite.texture != tex:
 			sprite.texture = tex
 	for id: int in splashes.keys():

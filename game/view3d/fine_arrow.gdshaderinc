@@ -22,7 +22,7 @@ vec3 hued(vec3 c, int by) {
 	return pow(mix(cores[by], hues[by], 1.0 - min(min(s.r, s.g), s.b) / most) * most, vec3(2.2));
 }
 #elif defined(SPLASHES)
-const float COLUMNS = 8.0;    // Splash3D's: of INSTANCE_CUSTOM only the cell
+const float COLUMNS = 8.0;    // Splash3D's: INSTANCE_CUSTOM is the cell, and how high the ground is that it lies on (units)
 #else
 const float COLUMNS = 32.0;    // ShotArt.DIRS
 #endif
@@ -42,10 +42,15 @@ void vertex() {
 	float nearer = 0.5;    // in depth alone, as every card: or whom it flies from, and the face it is in, would hide it
 #ifdef FLIES
 	// as foot.gdshaderinc: what is seen of it below the ground it is over (its tail, as it flies up the picture) has the depth of the ground there
+#ifdef SPLASHES
+	float ground = own.y;
+#else
+	float ground = 0.0;
+#endif
 	if (abs(VERTEX.y) < 1e-4) {    // the middle row goes to where the ground is
-		VERTEX.y = clamp(-MODEL_MATRIX[3].y / length(MODEL_MATRIX[1].xyz), -reach, 0.0);
+		VERTEX.y = clamp((ground - MODEL_MATRIX[3].y) / length(MODEL_MATRIX[1].xyz), -reach, 0.0);
 	}
-	nearer += max(-(MODEL_MATRIX * vec4(VERTEX, 1.0)).y, 0.0) / look_sine;
+	nearer += max(ground - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y, 0.0) / look_sine;
 #endif
 	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
 	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);

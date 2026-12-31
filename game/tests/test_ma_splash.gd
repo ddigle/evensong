@@ -30,7 +30,13 @@ func run() -> Array[String]:
 		view.sync([], true)
 		var flat: Sprite2D = view.splashes[1].get_node(^"Sprite") as Sprite2D
 		check(flat.visible != look.dotted, "on the upper picture, but not where the picture is of whole dots")
+		MapCam.use(MapCam.OLD if look.dotted else MapCam.MA)
+		view.sync([], true)
+		check(flat.visible == look.dotted, "one that broke while the looks changed is not seen twice")
+		MapCam.use(look)
+		view.sync([], true)
 		var ground: Ground3D = Ground3D.new()
+		ground.decks = [Rect2(a.splashes[3].pos - Vector2(40, 40), Vector2(80, 80))]
 		var fine: Splash3D = add_node(Splash3D.new()) as Splash3D
 		fine.follow(a, ground)
 		check_eq(fine.broken.size(), Splash3D.MOST if look.dotted else 0, "there it is this one's, so many at most")
@@ -38,6 +44,8 @@ func run() -> Array[String]:
 		if look.dotted:
 			var foot: Vector3 = fine.broken[2].origin - Vector3(0.0, Splash3D.FOOT / cos(look.angle) * Ground3D.PX, 0.0)
 			check(foot.is_equal_approx(ground.at(a.splashes[2].pos)), "it stands on the ground where it broke (%s)" % foot)
+			check(fine.lies.size() == Splash3D.MOST and is_equal_approx(fine.lies[3], ground.height(a.splashes[3].pos)) and fine.lies[3] > fine.lies[9],
+				"its shader knows how high that is: what is seen below it lies on that, not under it")
 			check_eq(fine.cells[9], Splash3D.cell_of(0, 9), "at its age")
 			a.splashes.clear()
 			fine.follow(a, ground)

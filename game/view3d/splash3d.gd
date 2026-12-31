@@ -8,11 +8,13 @@ const MOST: int = 16  ## at once; any more are not drawn. PROVISIONAL (nine play
 const COLUMNS: int = 8  ## the pictures of one
 const CELL: float = 224.0 / MapCam.DOTS_PX  ## px
 const FOOT: float = 24.0 / MapCam.DOTS_PX  ## px: so far under its cell's middle the ground it broke on is
+const SPARE: float = 1.1  ## IMPL: what is drawn on is so much larger than the cell: far off a dot is a little more than one of the picture's, and the drops went over its edge
 
 static var _look: ShaderMaterial
 
-## What is drawn now (tests read it): where in the world, and the cell.
+## What is drawn now (tests read it): where in the world, how high the ground is there (units), and the cell.
 var broken: Array[Transform3D] = []
+var lies: PackedFloat32Array = []
 var cells: PackedInt32Array = []
 
 
@@ -24,8 +26,8 @@ func _init() -> void:
 		_look = ShaderMaterial.new()
 		_look.shader = View3D.shader("res://view3d/fine_splash.gdshader")
 		_look.set_shader_parameter(&"fine", ShotArt.sheet("smash"))
-		_look.set_shader_parameter(&"reach", CELL / 2.0 * Ground3D.PX)
-	multimesh = Stuck3D.many(MOST, _look, CELL)
+		_look.set_shader_parameter(&"reach", CELL * SPARE / 2.0 * Ground3D.PX)
+	multimesh = Stuck3D.many(MOST, _look, CELL * SPARE)
 	(multimesh.mesh as QuadMesh).subdivide_depth = 1  # as what flies
 
 
@@ -36,17 +38,19 @@ static func draws() -> bool:
 
 func follow(arena: Arena, ground: Ground3D) -> void:
 	broken.clear()
+	lies.clear()
 	cells.clear()
 	if draws() and arena != null:
 		var up: Vector3 = Vector3(0.0, FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)  # a picture dot for dot is not foreshortened
 		for s: Arena.Splash in arena.splashes:
 			if broken.size() < MOST:
-				broken.append(Transform3D(Stuck3D.faces(1.0 / MapCam.now.rise, 0.0), ground.at(s.pos) + up))
+				broken.append(Transform3D(Stuck3D.faces(1.0 / cos(MapCam.now.angle), 0.0), ground.at(s.pos) + up))
+				lies.append(ground.height(s.pos))
 				cells.append(cell_of(Potions.effect_of(s.item), s.age))
 	visible = not broken.is_empty()
 	for i: int in broken.size():
 		multimesh.set_instance_transform(i, broken[i])
-		multimesh.set_instance_custom_data(i, Color(cells[i], 0.0, 0.0, 0.0))
+		multimesh.set_instance_custom_data(i, Color(cells[i], lies[i], 0.0, 0.0))
 	multimesh.visible_instance_count = broken.size()
 
 
