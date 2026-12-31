@@ -269,7 +269,8 @@ var skills_clock_external: bool = false
 var party_provider: Callable = Callable()
 ## Whether a foe this archer hit lately stands where a star could fall on it (ChoiceCasts.marked; Main; unset: the landing tells).
 var mark_provider: Callable = Callable()
-## The fight of the map it is on (Main; Arena), for a skill that picks a foe at the press (Thief.pick).
+## The fight of the map it is on (Main; Arena; a guest's: as he is shown it), for a skill that picks a foe at the press (Thief.pick) or lands on the
+## ground (Skills.on_ground).
 var arena_provider: Callable = Callable()
 ## M9a: the skill the playing action is (&"" = none), its slot and the ally it goes to (node instance id, 0 = none).
 var action_skill: StringName = &""
@@ -350,8 +351,6 @@ var _hold_to: int = -1
 var _hold_gone: int = -1
 ## How a thief's action under way is drawn (ThiefArt.PLAYS; &"": as it is). View only.
 var _plays: StringName = &""
-## How much higher the marks over its head are for a tall figure (TallFigure.over).
-var _over: int = 0
 ## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
 var _land_age: int = 1000000
 ## sim_position when the latest tick started: the drawing moves from here to sim_position.
@@ -655,7 +654,8 @@ func party() -> Array[Player]:
 ## M9a: a skill key of slot `slot` resolved by Skills.prepare into frame `f` (the skill's action toward the target tile, its
 ## slot and target; the herbalist's throw as M6's THROW frame), or refused (the HUD's mark, skill_refused).
 func _skill_frame(f: NetProtocol.InputFrame, slot: int, mouse: Vector2) -> void:
-	var prep: Skills.Prepared = Skills.prepare(self, slot, mouse, party())
+	f.cursor = Skills.on_ground(self, Skills.slot_skill(self, slot), mouse)
+	var prep: Skills.Prepared = Skills.prepare(self, slot, f.cursor, party())
 	if prep.ok() and f.dash:
 		# M9 review (PROVISIONAL README "M9a 거부"): the dash pressed in the same tick wins (PlayerSim: an action does not start
 		# under a dash, the M6-fix rule), so the key is refused here with its HUD mark instead of vanishing (the host does the
@@ -1807,9 +1807,6 @@ func _sync_view() -> void:
 	altar_mark.raise(not kinds.is_empty())  # 2-3: else it sits on the head
 	var over: int = character.tall.over() if character.tall != null else 0
 	altar_mark.position.y -= over
-	if over != _over:
-		_over = over
-		effect_marks.put_bottom(EffectMarks.FABLE_BOTTOM - over)
 	if head_name != null:
 		head_name.rest_on(not kinds.is_empty(), carrying_altar, prayer_mark.kind != PrayerMark.Kind.NONE)
 
@@ -1888,8 +1885,7 @@ func _sounds() -> void:
 			_snd_walked += minf(sim_position.distance_to(_snd_at), MAX_DRAWN_STEP_PX)
 			if _snd_walked >= Config.STEP_PX:
 				_snd_walked = 0.0
-				var stone: bool = data != null and data.map_id != Config.MAP_SURFACE
-				Sfx.play(&"step_stone" if stone else &"step_grass", sim_position)
+				Sfx.play(Village.tread(data, sim_position), sim_position)
 	_snd_hp = vitals.hp
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks

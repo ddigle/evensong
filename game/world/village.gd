@@ -76,6 +76,8 @@ class Layout:
 	## The river village's: the open cells where a small animal is hidden by two fifths or more behind a house, a stall or a crown, as either camera has it
 	## (hidden.json, which tools/village/hidden.gd makes of the scene). For what is only seen (VillageBeasts); the rules ask `covered`.
 	var hidden: Dictionary[Vector2i, bool] = {}
+	## The river village's: its cells of stone and of planks (steps.json, which tools/village/steps.py makes of the plan), for what a foot on them sounds like.
+	var trodden: Dictionary[Vector2i, StringName] = {}
 	## The cells that go back to VILLAGE_FLOOR when what stood on them leaves (the floor and the altar's spot).
 	var under: Dictionary[Vector2i, bool] = {}
 	## The cells of `solid` (false) and `water` (true).
@@ -157,6 +159,13 @@ static func layout(kind: int) -> Layout:
 		var by_look: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(l.art + "hidden.json"))
 		for c: Vector2i in _vecs(by_look["cells"]):
 			l.hidden[c] = true
+		var by_foot: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(l.art + "steps.json"))
+		var rows: Array = by_foot["rows"]
+		for y: int in rows.size():
+			var row: String = rows[y]
+			for x: int in row.length():
+				if row[x] != ".":
+					l.trodden[Vector2i(x, y)] = &"step_stone" if row[x] == "o" else &"step_wood"
 	for c: Vector2i in l.floor_cells:
 		l.under[c] = true
 	for y: int in Config.ALTAR_FOOTPRINT.y:
@@ -359,6 +368,18 @@ static func covered(data: WorldData, c: Vector2i) -> bool:
 static func hidden(data: WorldData, c: Vector2i) -> bool:
 	var kind: int = kind_of(data)
 	return kind != Kind.NONE and layout(kind).hidden.has(c - origin_for(data.size, kind))
+
+
+## The sound of a step at `feet` (world px): stone below ground and on a floor piece somebody laid, the river village's own stone and planks, grass
+## anywhere else.
+static func tread(data: WorldData, feet: Vector2) -> StringName:
+	if data == null:
+		return &"step_grass"
+	var c: Vector2i = Vector2i((feet / Config.TILE).floor())
+	if data.map_id != Config.MAP_SURFACE or data.has_floor_piece(c):
+		return &"step_stone"
+	var kind: int = kind_of(data)
+	return layout(kind).trodden.get(c - origin_for(data.size, kind), &"step_grass") if kind != Kind.NONE else &"step_grass"
 
 
 ## The altar's footprint on its village spot (every village's altar has the same place on the map).

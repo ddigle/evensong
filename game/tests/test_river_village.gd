@@ -10,6 +10,8 @@ const STEEPEST: float = 0.11
 ## The same for a step over a ramp's side, from its top or its foot onto the ground beside it.
 const RAMP_SIDE: float = 0.41
 const HEIGHTS: String = "res://tests/fixtures/river_heights.json"
+## A cell of the stairs up the hill.
+const STAIRS: Vector2i = Vector2i(36, 15)
 const ThinTown := preload("res://tools/thin_town.gd")
 
 
@@ -30,6 +32,7 @@ func run() -> Array[String]:
 	_check_altar_away()
 	_check_astride()
 	_check_heights()
+	_check_tread()
 	_check_seeds()
 	_check_saves()
 	await _check_trial_worlds()
@@ -523,6 +526,30 @@ static func _over_ramp_side(land: VillageLand, a: Vector2, b: Vector2) -> bool:
 
 static func _mid(c: Vector2i) -> Vector2:
 	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+
+
+## What a step sounds like: the cobbles round the altar and the stairs up the hill are stone, the bridges and the dock wood, the lawn and the earth grass; a
+## floor piece somebody lays is stone, as all below ground is.
+func _check_tread() -> void:
+	var d: WorldData = oak()
+	var l: Village.Layout = Village.layout(kind)
+	var o: Vector2i = Village.origin_of(d)
+	var planks: int = 0
+	for c: Vector2i in l_cells():
+		if l.land.decks.any(func(deck: Rect2) -> bool: return deck.grow(-0.3).has_point(Vector2(c) - l.land.middle)):
+			planks += 1
+			check_eq(Village.tread(d, Arena.spawn_feet(o + c)), &"step_wood", "the planks at %s" % c)
+	check(planks >= 12, "two bridges and a dock (%d cells)" % planks)
+	check_eq(Village.tread(d, Arena.spawn_feet(o + l.places["altar_front"])), &"step_stone", "before the altar")
+	check_eq(Village.tread(d, Arena.spawn_feet(o + STAIRS)), &"step_stone", "on the stairs")
+	var lawn: Vector2i = o + l.places["west"]
+	check_eq(Village.tread(d, Arena.spawn_feet(lawn)), &"step_grass", "on the way out in the west")
+	d.set_value(WorldData.Layer.FLOOR_PIECE, lawn, WorldData.FLOOR_PIECE_STONE)
+	check_eq(Village.tread(d, Arena.spawn_feet(lawn)), &"step_stone", "the same place with a floor piece on it")
+	check_eq(Village.tread(d, Vector2(o - Vector2i(3, 0)) * Config.TILE), &"step_grass", "outside the village")
+	d.map_id = Config.MAP_DUNGEON
+	check_eq(Village.tread(d, Vector2(200, 200)), &"step_stone", "below ground")
+	check_eq(Village.tread(null, Vector2.ZERO), &"step_grass", "nowhere yet")
 
 
 ## Both entrances, the ash zones with their shrines, the rare zone, the merchant, a first chest, on thirty seeds and those that were wrong once.

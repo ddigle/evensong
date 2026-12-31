@@ -93,6 +93,8 @@ const GLIDE: float = 36.0
 const GLIDE_MAX_PX: float = 24.0
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
+## And these where the picture is of whole dots (`signs`): on the card their px were twice a bar's, three marks in a row half as wide again as he is high.
+const SIGNS: Array[StringName] = [&"EffectMarks", &"StunStars"]
 ## How far over the feet they are (px; a heretic's and a beast's from its own bar): PROVISIONAL, over a figure's head (HeadName.BARE_BOTTOM, a friend's bar).
 const HEAD: float = 32.0
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
@@ -118,6 +120,7 @@ class Card:
 	var tall: bool = false  # and he is seen by it (_grow): in a cell of TALL, or
 	var middle: bool = false  # of MIDDLE
 	var figure: TallView  # that one
+	var coarse: bool = false  # its picture is in the flat game's px where the dots are finer: finer.gdshaderinc
 	var plain: bool = false
 	var push: Vector3 = Vector3.ZERO  # so far off its foot it is drawn (units): nearer the camera, on the same spot of the picture (what hangs on a wall)
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
@@ -708,7 +711,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	if c.fine_plant or c.fine_drop:  # as high as it is drawn, as the figures are; its shader brings it to the picture's dots, for it is not laid anew every frame
 		px = Vector2(1.0, 1.0 / cos(look.angle)) * Ground3D.PX
 		far = -1.0
-	if c.tall and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
+	if (c.tall or c.coarse) and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
 		if look != _looked:
 			_looked = look
 			_right = look.turned(Vector3.RIGHT)
@@ -716,7 +719,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 			_ahead = look.turned(Vector3(0.0, -sin(look.angle), -cos(look.angle)))
 		far = maxf((foot - eye).dot(_ahead), 0.1)
 		foot = _on_dot(foot, Vector2(far, far) / lens)
-		px = Vector2(1.0, 1.0 / cos(look.angle)) * MapCam.DOTS_PX * far / lens
+		px = Vector2(1.0, 1.0 / (look.rise if c.coarse else cos(look.angle))) * MapCam.DOTS_PX * far / lens  # the flat game's: as high as ever, for all that is hung over them, and the mouse, goes by that
 	if far != c.as_far:
 		c.as_far = far
 		c.mesh.set_instance_shader_parameter(&"as_far", far)
@@ -1023,7 +1026,9 @@ func _part_bars(delta: float) -> void:
 	for c: Card in _barred:
 		var h: Heretic = c.node
 		var own: float = (c.at - up_of(c.at)).y + LOW_BAR_Y if c.low else c.loft_at.y + h.bar_y()
-		var over: float = 0.0 if c.low else float(h.marks_over_bar())
+		var marks: float = 0.0 if c.low else float(h.marks_over_bar())
+		var over: float = 0.0 if signs() else marks
+		var with: float = marks - over    # they go with the bar
 		var keep: float = BAR_KEEP if c.row != 0.0 else 0.0    # only where the way back is a jump
 		var y: float = own
 		for turn: int in BAR_TURNS:
@@ -1036,11 +1041,11 @@ func _part_bars(delta: float) -> void:
 				if c.low or k < lows:
 					if y < it.end.y + 2.0 and (y > it.position.y - 4.0 - keep or c.low and aside < BAR_ON + keep / 2.0):
 						y = it.end.y + 2.0
-				elif y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y < it.end.y + 2.0 + keep:
+				elif y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y - with < it.end.y + 2.0 + keep:
 					y = minf(y, minf(it.position.y, own - over if over > 0.0 else INF) - 4.0)
 			if y == was:
 				break
-		taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, y - 1.0, Heretic.BAR_SIZE.x + 2, Heretic.BAR_SIZE.y + 2))
+		taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, y - 1.0 - with, Heretic.BAR_SIZE.x + 2, Heretic.BAR_SIZE.y + 2 + with))
 		lows += int(c.low)
 		if c.low or y > own:
 			down.append(taken[-1])
@@ -1182,7 +1187,7 @@ func _raise_words(c: Card) -> void:
 	c.kids = c.node.get_child_count()
 	_take_lights(c)
 	for n: Node in c.node.get_children():
-		if (n is HeadName or n is SpeechBubble or n.name in WORDS) and not c.lofted.has(n):
+		if (n is HeadName or n is SpeechBubble or n.name in WORDS or _is_sign(n)) and not c.lofted.has(n):
 			if not c.loft.is_valid():
 				c.loft = _new_loft()
 			var item: CanvasItem = n as CanvasItem
@@ -1190,6 +1195,15 @@ func _raise_words(c: Card) -> void:
 			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), voice.get_canvas_item() if n == c.says else c.loft)
 			c.lofted.append(n as Node2D)
 	c.high = -(c.node as Heretic).rest_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else head()
+
+
+## Whether what tells of the effects on someone (a leader's not: his stand over his own great height) is written over him, in a bar's px and next to it.
+static func signs() -> bool:
+	return MapCam.now.dotted
+
+
+func _is_sign(n: Node) -> bool:
+	return signs() and n.name in SIGNS and not n.get_parent() is BossView
 
 
 ## How far over the feet (px) what is written over someone is held to him: a new map's right at his head, or the name of one far off lay on his hat, and that
@@ -1410,6 +1424,9 @@ func _near(c: Card) -> bool:
 	RenderingServer.canvas_item_set_parent(c.frame, sheet.world_2d.canvas)
 	var size: Vector2i = (MIDDLE if c.middle else TALL) / FINE if c.tall else BIG if c.big else SMALL
 	c.fine = FINE if c.tall else 1
+	if c.coarse != (MapCam.now.dotted and not c.tall):
+		c.coarse = not c.coarse
+		c.mesh.set_instance_shader_parameter(&"coarse", float(c.coarse))
 	c.box = Rect2(-(MIDDLE_FOOT if c.tall and c.middle else BIG_FOOT if c.big else SMALL_FOOT), size)
 	c.on_sheet = Rect2(_corner(c), size * c.fine)
 	RenderingServer.canvas_item_set_transform(c.frame, Transform2D(0.0, c.on_sheet.position))
@@ -1430,6 +1447,8 @@ func _near(c: Card) -> bool:
 ## Pictures, and an animal's ring and rope (drawn; the mark leaves nothing half clear, so not the saint's ward).
 func _glow(n: Node, c: Card) -> void:
 	var g: Node2D = n as Node2D
+	if _is_sign(n) or n.get_parent() is EffectMarks and _is_sign(n.get_parent()):  # written, not on his card
+		return
 	if g != null and (g is Sprite2D or g.name == &"Halo") and g.material == FixtureView.unshaded_material() and not c.glows.has(g):
 		RenderingServer.canvas_item_set_material(g.get_canvas_item(), glow_mark().get_rid())
 		c.glows.append(g)

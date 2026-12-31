@@ -132,6 +132,7 @@ func _check_game(turned: bool) -> void:
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		if map == Config.MAP_SURFACE:
 			await _check_fine(main, view, "turned" if turned else "straight")
+			await _check_signs(main, view, turned)
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 	if turned:  # another world whose village is still read: he may walk in the dark, by the keys of what he will see; and he gives it up
@@ -163,6 +164,50 @@ func _check_told(main: Main, view: View3D, turned: bool) -> void:
 	main.player.sim_position = stood
 	main.player.position = stood
 	main.camera.global_position = stood
+	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## What tells of the effects on someone: in whole dots it is written over him as his bar is, in that order over his head and none of it on another, and the
+## stars are the only sign of a stun; elsewhere it is on his card, as ever.
+func _check_signs(main: Main, view: View3D, turned: bool) -> void:
+	var where: String = "turned" if turned else "straight"
+	var a: Arena = main.arenas[main.current_map]
+	a.heretics.clear()
+	var foes: Array[HereticSim] = []
+	for i: int in 2:
+		foes.append(a.spawn_heretic(main.player.sim_position + Vector2(40, 10), HereticSim.KNIFE))
+		foes[i].hp = 5
+		foes[i].stun_ticks = 600
+	main.player.vitals.buff_ticks = 600
+	await await_frames(3)
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	var none: Array[Heretic] = []
+	for h: HereticSim in foes:
+		h.poison_ticks = 600  # an icon that comes later is another sprite
+		none.append(main.combat_views[main.current_map].heretics[h.id])
+		none[-1].show_sim(h)
+	view.cards.follow(main.player.position, 1.0)
+	view.cards.follow(main.player.position, 1.0)
+	var spans: Array[Vector2] = []
+	for v: Heretic in none:
+		var c: Cards3D.Card = view.cards._of[v]
+		check_eq([c.lofted.has(v.marks), c.lofted.has(v.stun_stars), c.glows.has(v.stun_stars), v.marks._sprites.any(func(s: Sprite2D) -> bool: return c.glows.has(s))],
+			[turned, turned, not turned, not turned], "%s: his signs are on his card or over it, never both" % where)
+		check_eq(v.marks.shown, [EffectMarks.Kind.POISON] as Array[int] if turned else [EffectMarks.Kind.POISON, EffectMarks.Kind.STUN] as Array[int], "%s: one sign of a stun" % where)
+		if turned:
+			var over: float = v.bar_y() - 1.0
+			var stars: Rect2 = Rect2(0.0, v.stun_stars.position.y - v.stun_stars.texture.get_height() / 2.0, 1.0, v.stun_stars.texture.get_height())
+			var low: float = v.marks.position.y + EffectMarks.MARK_Y + EffectMarks.SIZE
+			check(stars.end.y - Heretic.STARS_FREE < over and over - stars.end.y < 3.0, "the stars go right over the bar (%s, %s)" % [stars, over])
+			check(low <= stars.end.y - Heretic.STARS_FREE - Heretic.STARS_HIGH and low - EffectMarks.FABLE_SIZE == v.bar_y() - v.marks_over_bar(), "and the marks over those (%s)" % low)
+			spans.append(Vector2(c.loft_at.y + v.bar.position.y - v.bar_up - v.marks_over_bar(), c.loft_at.y + v.bar.position.y - v.bar_up + Heretic.BAR_SIZE.y))
+	if turned:
+		check(spans[0].y < spans[1].x or spans[1].y < spans[0].x, "two on one place: one's bar and signs over all of the other's (%s)" % [spans])
+	var mine: Cards3D.Card = view.cards._of[main.player]
+	check(main.player.effect_marks.shown.has(EffectMarks.Kind.BUFF) and mine.lofted.has(main.player.effect_marks) == turned, "%s: the player's own" % where)
+	check_eq(int(main.player.effect_marks.position.y) + EffectMarks.MARK_Y + EffectMarks.SIZE, EffectMarks.FABLE_BOTTOM, "%s: over his head, and a friend's bar, not twice as high" % where)
+	a.heretics.clear()
+	main.player.vitals.buff_ticks = 0
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 
 
@@ -454,6 +499,17 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 	if check(own != null, "%s: the player has a card" % where):
 		var along: Vector3 = own.mesh.global_basis.x.normalized()
 		check(absf(along.dot(view.cam.global_basis.x) - 1.0) < 0.001, "%s: his card faces the camera (%s)" % [where, along])
+		if own.cell >= 0:
+			check(own.coarse == (MapCam.now.dotted and not own.tall), "%s: its picture's px are cut into the picture's dots" % where)
+		if own.coarse:
+			var foot: Vector3 = own.mesh.global_position
+			var one: Vector2 = Vector2(view.cam.unproject_position(foot).distance_to(view.cam.unproject_position(foot + own.mesh.global_basis.x)) / own.box.size.x,
+				view.cam.unproject_position(foot).distance_to(view.cam.unproject_position(foot + own.mesh.global_basis.y)) / own.box.size.y) * MapCam.dots / size.y
+			check((one - Vector2(1.0, cos(MapCam.now.angle) / MapCam.now.rise) * MapCam.DOTS_PX).length() < 0.15, "%s: each is so many of them wide, and as high as all that goes by it takes it to be (%s)" % [where, one])
+	var strip: Texture2D = SkillVfx.cut(&"slam", 360.0)
+	var drawn: ShaderMaterial = SkillVfx.look(strip) as ShaderMaterial
+	var its: Texture2D = drawn.get_shader_parameter(&"strip") if drawn != null else null
+	check(its == (strip if MapCam.now.dotted else null), "%s: and those of a skill's strip" % where)
 	for m: ShaderMaterial in [Solids3D.material("props"), Solids3D.material("dungeon"), view.walls._mat] as Array[ShaderMaterial]:
 		var worn: Texture2D = m.get_shader_parameter(&"atlas")
 		check(("_fine" in worn.resource_path) == MapCam.now.dotted, "%s: the solids and the walls wear %s" % [where, worn.resource_path])
