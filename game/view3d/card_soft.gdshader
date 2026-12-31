@@ -9,7 +9,7 @@ instance uniform float there : instance_index(2) = 1.0;    // card.gdshader's
 void vertex() {
 	float down = foot_row(VERTEX, UV, length(MODEL_MATRIX[1].xyz));
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	vec4 p = PROJECTION_MATRIX * v;
+	vec4 p = on_screen(PROJECTION_MATRIX, v.xyz);
 	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.55 + down, 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;

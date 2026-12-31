@@ -278,6 +278,7 @@ func _init(p_main: Main) -> void:
 
 func _exit_tree() -> void:
 	_stop(true)
+	TallSheet.forget()
 	_forget(true)
 	if _town_kept != null:
 		_town_kept.free()
@@ -1970,25 +1971,29 @@ func on_screen(p: Vector2) -> Vector2:
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 
-## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit). The eye goes from dot to dot with the player's feet always on one, so that no dot of
-## a figure is ever cut; `high`: the picture's height in px of the game's.
+## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit). The eye goes from dot to dot with the player's feet always on the corner of one, so
+## that no dot of a figure is ever cut; `high`: the picture's height in px of the game's.
 func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
-	var dot: float = high * Ground3D.PX / MapCam.dots
+	var w: Viewport = get_viewport()
+	var most: Vector2 = w.get_visible_rect().size * w.get_final_transform().get_scale()
+	cards.dots = (most * MapCam.dots / most.y + Vector2.ONE * 0.001).floor()  # the engine cuts it to whole ones, and shows as much in them
+	cards.lens = Vector2(cards.dots.x * most.y / most.x, cards.dots.y) * cards._lens(1.0)
 	var feet: Vector3 = ground.at(hero) * Vector3(1, 0, 1) + Vector3(0, _high, 0)
 	var off: Vector3 = cards.eye - feet
-	for way: Vector3 in [look.turned(Vector3.RIGHT), look.turned(Vector3(0.0, cos(look.angle), -sin(look.angle)))]:
-		off += way * (snappedf(off.dot(way), dot) - off.dot(way))
+	for i: int in 2:
+		var way: Vector3 = look.turned(Vector3.RIGHT if i == 0 else Vector3(0.0, cos(look.angle), -sin(look.angle)))
+		var dot: float = off.dot(look.back()) / cards.lens[i]  # one at his feet
+		var middle: float = fposmod(cards.dots[i] / 2.0, 1.0) * dot  # of an odd number of them the picture's middle lies in one
+		off += way * (snappedf(off.dot(way) - middle, dot) + middle - off.dot(way))
 	cards.eye = feet + off
 	var dist: float = look.away(high)
 	cam.near = dist * DOTS_NEAR
 	cam.far = dist + DOTS_FAR
 	sun.directional_shadow_max_distance = dist + DOTS_SUN
-	var w: Viewport = get_viewport()
 	if w.scaling_3d_mode != Viewport.SCALING_3D_MODE_NEAREST:
 		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
-	var most: float = w.get_visible_rect().size.y * w.get_final_transform().get_scale().y
-	w.scaling_3d_scale = MapCam.dots / most
-	MapCam.fit(most)  # from the next picture on
+	w.scaling_3d_scale = MapCam.dots / most.y
+	MapCam.fit(most.y)  # from the next picture on
 	if get_tree().root.size != MapCam.window:
 		_lay_out()
 
