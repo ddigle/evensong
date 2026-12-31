@@ -75,8 +75,8 @@ func _check_draws() -> void:
 		var flew: Array[int] = []  # by the host: the aim of the arrow
 		var known: Dictionary[int, bool] = {}
 		var told: Dictionary[int, bool] = {}
-		var ways: Dictionary[int, bool] = {}
-		var seen: Dictionary[int, bool] = {}
+		var turns: Array[int] = [0, 0, 0]  # while it is drawn, from one way of the eight to another: his mouse, he, and he as another sees him
+		var was: Array[int] = [-1, -1, -1]
 		for t: int in 420:
 			press(r, null, c, _mouse(mine.sim_position, t * 2.7, t < 320))
 			var aim: int = Combat.aim_code(_mouse(mine.sim_position, t * 2.7, false).mouse - Combat.aim_origin(mine.sim_position))
@@ -87,7 +87,6 @@ func _check_draws() -> void:
 					rests.append(aim)
 				if mine.action_tick == lands:
 					left.append(mine.action_aim)
-				ways[Aim.sector(Combat.aim_vector(mine.action_aim))] = true
 			for p: Prediction.Pending in c.s.client.prediction.pending:
 				if p.frame.op == NetProtocol.Op.AIM:
 					told[p.frame.seq] = true
@@ -96,16 +95,23 @@ func _check_draws() -> void:
 					known[shot.id] = true
 					flew.append(Combat.aim_code(shot.dir))
 			draw_at_rig_time(r, w)
-			if his.action_anim >= 0:
-				seen[his.shown.sector] = true
+			for k: int in 3:
+				var who: Player = his if k == 2 else mine
+				var way: int = -1
+				if who.action_anim >= 0 and who.action_tick <= lands - DrawAim.HELD_TICKS:
+					way = Aim.sector(Combat.aim_vector(aim if k == 0 else mine.action_aim)) if k < 2 else his.shown.sector
+				turns[k] += int(way != was[k] and way >= 0 and was[k] >= 0)
+				was[k] = way
 		check(pressed.size() >= 4 and rests.size() == pressed.size(), what + "setup: he strikes again and again (%d)" % pressed.size())
 		var goes: bool = follow == DrawAim.Follow.HELD and item == &"bow"
 		check_eq(left, rests if goes else pressed, what + "what leaves goes for where the mouse %s" % ("came to rest" if goes else "was as he pressed"))
 		if item == &"bow":
 			check_eq(flew, left, what + "and the host lets the same arrows go")
 		check_eq([c.s.client.prediction.facing_corrections, c.s.client.prediction.action_corrections], before, what + "his machine foresaw it all")
+		check(m.ops_refused.is_empty(), what + "the host refuses none of it: %s" % m.ops_refused)
 		check(told.is_empty() if not goes else told.size() >= pressed.size() and told.size() <= pressed.size() * 6, what + "told %d times" % told.size())
-		check(seen.size() >= mini(ways.size(), 7), what + "another sees him turn as he does (%d of %d ways)" % [seen.size(), ways.size()])
+		check(turns[0] >= 6 and (turns[1] >= turns[0] - 1 and turns[2] >= turns[1] - 1 if goes else turns[1] + turns[2] == 0),
+			what + "his mouse turns, he with it, and another sees it: %s" % [turns])
 		_free_rig(r)
 
 
