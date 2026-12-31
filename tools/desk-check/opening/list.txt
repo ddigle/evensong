@@ -1,0 +1,4 @@
+script|parts.gd|--title --map=new --look=ma
+script|parts_again.gd|--title --map=new --look=ma
+script|down_soon.gd|--title --map=new --look=ma
+script|down_later.gd|--title --map=new --look=ma
