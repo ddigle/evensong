@@ -291,7 +291,8 @@ func _look(e: SolidStage.Seen) -> void:
 	var n: MeshInstance3D = shown.get(e, null)
 	if n == null or not is_instance_valid(e.sprite):
 		return
-	var on: bool = e.sprite.is_visible_in_tree() and not (aside.is_valid() and aside.call(e))
+	var there: bool = e.sprite.is_visible_in_tree()
+	var on: bool = there and not (aside.is_valid() and aside.call(e))
 	if n.visible != on:
 		n.visible = on
 	if e.sprite.modulate.a != n.get_meta(&"thin", 1.0):
@@ -300,7 +301,7 @@ func _look(e: SolidStage.Seen) -> void:
 	if e.push != n.get_meta(&"push", 0.0):
 		n.position.x += (e.push - n.get_meta(&"push", 0.0)) * Ground3D.PX
 		n.set_meta(&"push", e.push)
-	if e.sprite.self_modulate.a < 1.0 and on and not rising.has(e):
+	if e.sprite.self_modulate.a < 1.0 and there and not rising.has(e):  # one kept aside too: what is drawn in its place goes by it (Tower3D)
 		rising[e] = n.position
 
 
