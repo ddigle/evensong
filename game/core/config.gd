@@ -1890,6 +1890,10 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
 	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}},
 	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 4}}}
+## The tomb's, where another pack than the first is in it (TOMB_TURNS' index -> class -> the most blows, "" = every other class). PROVISIONAL (○ 총괄): the bloated strike
+## less often and harder, so by the numbers above 45 to 97 % of 40 fights a class kept it (the same bot in silver); by these 35 to 52 %. The root with hounds: 20 to 47 %
+## by those above.
+const TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {1: {"": 1, "archer": 2}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -2186,7 +2190,7 @@ const ROAM_DRIVE_SPEED: float = 26.0
 const ROAM_SEEK_TILES: int = 6000
 const ROAM_STEP_TILES: int = 250
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 5): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
-## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (TOMB_PER_PLAYER_PCT
+## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK foes (TOMB_TURNS) for one player (TOMB_PER_PLAYER_PCT
 ## percent more for each of the others, TOMB_PLAYERS_MAX at most) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
 ## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came (TOMB_CROWD), an elite root with the last. The root dead, it is won, and TOMB_REWARD
 ## lies before the tomb. tools/tomb_bot.gd in iron, five classes with 4 worlds each, one who never dodges / one who does: 5 x 3 won 19 and 20 of 20 in
@@ -2196,11 +2200,16 @@ const TOMB_ROOM_MIN: Vector2i = Vector2i(7, 6)
 const TOMB_SURE_TICKS: int = 5 * 60
 const TOMB_RISE_TICKS: int = 90
 const TOMB_PACK: int = 5
+## PROVISIONAL (○ 총괄, docs/design/foes.md "봉인된 무덤"): who its packs are of, each over and over: as it is found, then each time it was brought back the next
+## of these, and round again (Tomb.turn_of). One is told from another by the first press's words (NamesKo.TOMB_INSIDE). HP lost alone, next to the hounds' (a bot in iron,
+## five classes, 80 fights each; +- one standard error): the bloated +3.5 +-4.0, a root to four hounds -4.4 +-3.4; a novice +11.1 +-5.2 and -21.9 +-4.9, who
+## falls in 24, 10 and 11 of the 80. By turns hounds and bloated, or roots, were much easier (a novice 42 and 38 less).
+const TOMB_TURNS: Array = [[&"hound"], [&"bloated"], [&"root", &"hound", &"hound", &"hound", &"hound"]]
 ## Measured (tools/party_bot.gd, seeds 1-17, the basic gear and the iron): with HERETIC_PER_PLAYER_PCT's 25 a player of two lost half of what one alone
 ## does, of four a sixth; with 100 as much, or half.
 const TOMB_PER_PLAYER_PCT: int = 100
 const TOMB_PLAYERS_MAX: int = 4
-## With more than so many hounds of it still up the next pack waits past its time: thirty at once is the most, whoever is slow (one alone never has more).
+## With more than so many of its packs still up the next pack waits past its time: thirty at once is the most, whoever is slow (one alone never has more).
 const TOMB_CROWD: int = 10
 const TOMB_PACKS: int = 3
 ## Of a pack TOMB_ABREAST come up every TOMB_STAGGER_TICKS, TOMB_APART tiles (across, down) from the others while there is room, or it is one heap.

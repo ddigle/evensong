@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	_check_feet()
 	_check_ring()
 	_check_north()
+	_check_told()
 	if not Town3D.is_drawn(KIND):
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -95,7 +96,7 @@ func _check_mixed() -> void:
 		t.from = int(at.x)
 		t.to = t.from + 1
 		t.share = at.y
-		check_eq(t.lift(), at.z, "people take more of the light by day alone (%d, %.1f)" % [t.from, t.share])
+		check(absf(t.lift() - at.z) < 0.001, "people take more of the light by day alone (%d, %.1f)" % [t.from, t.share])
 	t.free()
 
 
@@ -182,6 +183,15 @@ func _check_north() -> void:
 	t.free()
 
 
+## A warning on the ground is covered by no plant and darkened by no tree: all that Town3D.TOLD names asks for it.
+func _check_told() -> void:
+	for file: String in Town3D.TOLD:
+		var code: String = FileAccess.get_file_as_string(SHADERS + file)
+		check("told.gdshaderinc" in code and ("before_warning(" in code or "warning_at(" in code), "%s asks for the warnings" % file)
+	var field: String = FileAccess.get_file_as_string("res://view3d/card.gdshader")
+	check("warned.gdshaderinc" in field and "warned(ground_behind(spot, " in field, "and the field's grass, where it is after it is turned")
+
+
 func _check_only_here() -> void:
 	check(not Town3D.is_drawn(Village.Kind.OAK) and not Town3D.is_drawn(Village.Kind.NONE), "no other village has it")
 
@@ -202,6 +212,13 @@ func _check_shown() -> void:
 	var here: Vector2 = main.player.position
 	check(view.ground_under(view.on_screen(here)).distance_to(here) < 2.0 * Config.TILE, "the mouse finds the ground for all that")
 	check(town.altar_here, "the altar in its place is the scene's")
+	for file: String in Town3D.TOLD:
+		var some: Array[ShaderMaterial] = town.told.filter(func(m: ShaderMaterial) -> bool: return m.shader.resource_path.get_file() == file)
+		check(not some.is_empty() and some.all(func(m: ShaderMaterial) -> bool: return m.get_shader_parameter(&"told_land") is Texture2D and m.get_shader_parameter(&"told_box") is Vector4), "%s gives way to a warning, however high the land" % file)
+	for m: ShaderMaterial in town.told + view.decor.told():
+		var signs: Texture2D = m.get_shader_parameter(&"signs")
+		var at: Vector2 = m.get_shader_parameter(&"flat_at")
+		check(signs == view.flat.signs.get_texture() and at == view.flat.corner, "%s knows where they lie" % m.shader.resource_path.get_file())
 	check(not view.solids.shown[main.world.altar.seen].visible, "not the game's own model")
 	var plots: Array[StringName] = []
 	for p: Town3D.Piece in town.pieces:

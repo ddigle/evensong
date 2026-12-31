@@ -1,6 +1,7 @@
 extends SceneTree
 ## --look=ma: the player walks the picture's eight ways, stands, and dashes from standing. In each picture he should look the way he went, and the dash go there
 ## too (its trail). OUT/<walk | dash>_<right | down_right | down | down_left | left | up_left | up | up_right>.png
+## Then he shoots to the right, 24 degrees over and under it, the mouse near and far: in all of them he should be seen from his side. OUT/shot_<over | level | under>_<px>.png
 const FIELD: Vector2i = Vector2i(60, 74)
 const NAMES: PackedStringArray = ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"]
 var _main: Main
@@ -47,6 +48,17 @@ func _go() -> void:
 		var gone: Vector2 = p.sim_position - from
 		print("FILM   it went %.0f px, %.0f degrees off" % [gone.length(), rad_to_deg(MapCam.now.in_picture(gone).angle_to(Vector2(seen)))])
 		await _wait(30)
+	p.teleport(Arena.spawn_feet(FIELD))
+	for deg: int in [-24, 0, 24] as Array[int]:
+		for far: int in [24, 90] as Array[int]:
+			p.test_aim = Combat.aim_origin(Vector2.ZERO) + MapCam.now.on_map(Vector2.from_angle(deg_to_rad(deg))) * far
+			Input.action_press(&"use_item")
+			await _wait(2)
+			Input.action_release(&"use_item")
+			await _wait(14)
+			await _shot("shot_%s_%d" % [["over", "level", "under"][deg / 24 + 1], far])
+			print("FILM   %d degrees, %d px: he looks %s, the picture %d (1 is the side)" % [deg, far, p.looks(), p.character.direction])
+			await _wait(60)
 	print("FILM done")
 	quit()
 
