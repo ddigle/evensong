@@ -930,7 +930,7 @@ func _apply_states(payload: PackedByteArray) -> void:
 				_hear_cut(st)
 				_tell_swings(batch.tick, st.ack)
 				if combat != null:
-					combat.handled(st.ack, batch.tick)
+					combat.handled(st.ack, st.vitals != null and (st.vitals.hurt_ticks > 0 or st.vitals.life != Vitals.Life.ALIVE))
 				_tell_lead(batch.tick, st.ack)
 			if prediction.vitals_corrections > off:
 				s.log_event("vitals_correction", prediction.last_vitals_mismatch)
