@@ -64,6 +64,9 @@ const FABLE_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 30, HereticSi
 const STAND_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 22, HereticSim.CROSSBOW: 20, HereticSim.FIREBOMB: 24,
 	HereticSim.FLAGELLANT: 20, HereticSim.PRIEST: 21, HereticSim.HOUND: 27, HereticSim.BLOATED: 24, HereticSim.ROOT: 25}
 const LIFT_PX: float = 2.0
+## PROVISIONAL (by eye): so far over the head of a figure of his own (tall) is the middle of the stars about it: the one that goes by in front is on his hair and
+## not before his eyes.
+const STARS_OVER: float = 3.0
 ## The load of the day's laden one (HereticSim.laden; docs/design/foes.md "달아나는 자"): a basket of ore on its back (its cell: LOAD_FRAME; made by
 ## assets/concept/03-pixel/fable-heretics/src/load.py), its middle so far from the feet by facing
 ## (looking west: the rig turned round), before the body only when that looks away; and how far over the feet bar and marks sit then. PROVISIONAL (by eye).
@@ -75,6 +78,8 @@ const LOAD_TOP: int = 27
 
 var rig: Node2D
 var body: Sprite2D
+## His figure for the turned look, in the small body's place (be_tall); null: he has none.
+var tall: TallFoe = null
 ## 2-3: the body's glowing pixels (unshaded, the same region), and the shield's and the heal's pictures (each a
 ## shaded sprite with its glow unshaded on top).
 var glow: Sprite2D
@@ -103,6 +108,7 @@ var halo: PrayerHalo = null
 ## M6a: the poison mark above the head (EffectMarks).
 var marks: EffectMarks
 var sim_id: int = 0
+var _sim: HereticSim = null  # who was shown last (be_tall)
 ## 2-1a (Sfx): the HP and life the sounds last saw of sim `_snd_id` (another sim: nothing on its first look).
 var _snd_id: int = -1
 var _snd_hp: int = 0
@@ -176,6 +182,32 @@ func _init() -> void:
 	stun_stars.light_mask = Config.LIGHT_LAYER_ACTORS
 	stun_stars.visible = false
 	add_child(stun_stars)
+
+
+## Shows his own figure (`on`: there is one, TallFoe.sheet_for), or the small body again.
+func be_tall(on: bool) -> void:
+	if on == (tall != null):
+		return
+	if on:
+		tall = TallFoe.new(TallFoe.sheet_for(self))
+		add_child(tall)
+		move_child(tall, rig.get_index() + 1)  # under a shield's light
+		if _sim != null:  # and as he is now: he may have his arm up
+			_show_tall(_sim, HereticArt.pose(_sim))
+	else:
+		remove_child(tall)
+		tall.queue_free()
+		tall = null
+		if _sim != null:
+			_show_small(_sim, RigData.sheet_row(facing))
+	rig.visible = not on
+	_shown_key = -1
+
+
+func _show_tall(h: HereticSim, pose: Array) -> void:
+	var what: String = pose[0]
+	tall.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else Color.WHITE
+	tall.show_sim(h, what, MapCam.now.side(_shown.sector), rig.position)
 
 
 ## How far its prayer has come (0..1; below 0: none is under way), as a halo over its head. Before show_sim, which puts the marks over it.
@@ -273,12 +305,15 @@ func show_sim(h: HereticSim) -> void:
 	anim = h.anim()
 	var strikes: bool = h.state == HereticSim.State.ATTACK
 	facing = _shown.of(h.pos, h.facing, h.attack_dir if strikes else Vector2.ZERO, _thrown(h) or strikes)
+	_sim = h
+	var pose: Array = HereticArt.pose(h)
+	if tall != null:
+		_show_tall(h, pose)
 	var row: int = RigData.sheet_row(facing)
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.
 	var fx_on: bool = h.shielded() or h.alive() and (h.heal_ticks > 0 or h.stunned())
 	var mask: int = (1 if h.poisoned() else 0) | (2 if h.taunted() or h.errand or h.flees or h.startled > 0 else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0) if h.alive() else 0
-	var pose: Array = HereticArt.pose(h)
 	var lifted: bool = _lift_bar(h)
 	var mirrored: bool = _looks_left(h)
 	var key: int = row | (1 if mirrored else 0) << 2 | (1 if h.flash_ticks > 0 and not _held else 0) << 3 \
@@ -313,7 +348,7 @@ func show_sim(h: HereticSim) -> void:
 		kinds.append(EffectMarks.Kind.STUN)  # M9b
 	stun_stars.visible = h.alive() and h.stunned() and SkillVfx.texture(&"stun_stars") != null
 	if stun_stars.visible:
-		SkillVfx.show(stun_stars, &"stun_stars", SkillVfx.loop_frame(&"stun_stars", h.clock), size * SkillVfx.STUN_STARS_LIFT_PX)
+		SkillVfx.show(stun_stars, &"stun_stars", SkillVfx.loop_frame(&"stun_stars", h.clock), size * SkillVfx.STUN_STARS_LIFT_PX if tall == null else _stands(kind) + STARS_OVER)
 		stun_stars.modulate = TalentLight.light if h.by_talent else Color.WHITE
 	if mask & 8:
 		kinds.append(EffectMarks.Kind.SLOW)  # M9b
@@ -378,6 +413,14 @@ func _show_body(h: HereticSim, row: int, p: Array) -> void:
 	elite = h.elite
 	fable_anim = p[0]
 	fable_column = p[1]
+	spent = h.spent
+	if tall == null:
+		_show_small(h, row)
+	_show_effects(h)
+
+
+## The small body, which nobody sees while he has a figure of his own (be_tall), as fable_anim has it.
+func _show_small(h: HereticSim, row: int) -> void:
 	var r: Dictionary = HereticArt.anim_row(h.kind, fable_anim)
 	var cell: int = HereticArt.num(r, "cell", 32)
 	var file: String = HereticArt.file_of(r, h.elite)
@@ -386,16 +429,14 @@ func _show_body(h: HereticSim, row: int, p: Array) -> void:
 		body.texture = sheet
 	body.region_rect = Rect2(HereticArt.cell_rect(cell, row, fable_column))
 	body.position = Vector2(HereticArt.cell_offset(cell))
-	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else (Color.WHITE if own else KIND_TINT.get(h.kind, Color.WHITE))
+	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else (Color.WHITE if HereticArt.has_kind(h.kind) else KIND_TINT.get(h.kind, Color.WHITE))
 	var g: Texture2D = HereticArt.glow(file, HereticArt.text(r, "emissive"))
-	spent = h.spent
 	glow.visible = g != null and not spent
 	if g != null:
 		glow.texture = g
 		glow.region_rect = body.region_rect
 		glow.position = body.position
 		glow.modulate = body.modulate
-	_show_effects(h)
 
 
 func _show_load(h: HereticSim) -> void:
@@ -535,30 +576,35 @@ var _lift: float = -1.0
 func _lift_bar(h: HereticSim) -> bool:
 	var most: float = 0.0
 	if h.state == HereticSim.State.ATTACK:
-		most = float(_top(FABLE_TOPS, h.kind) - _top(STAND_TOPS, h.kind))
+		most = float(_raised(h.kind) - _stands(h.kind))
 	var was: float = _lift
 	_lift = most if was < 0.0 else move_toward(was, most, LIFT_PX * CombatView.steps)
 	return _lift != was
 
 
-static func _top(of: Dictionary[StringName, int], k: StringName) -> int:
-	return of.get(k, of[HereticSim.KNIFE])
+## How high over its feet a figure of kind `k` stands, and how high its arm goes (px).
+func _stands(k: StringName) -> int:
+	return tall.stands if tall != null else STAND_TOPS.get(k, STAND_TOPS[HereticSim.KNIFE])
+
+
+func _raised(k: StringName) -> int:
+	return tall.raised if tall != null else FABLE_TOPS.get(k, FABLE_TOPS[HereticSim.KNIFE])
 
 
 ## The bar's place (its inside's top row): its outline ends right over the figure as it is now (an elite's ×ELITE_SCALE).
 func bar_y() -> int:
-	return mini(rest_y(), _over(_top(STAND_TOPS, kind) + maxf(_lift, 0.0)))
+	return mini(rest_y(), _over(_stands(kind) + maxf(_lift, 0.0)))
 
 
 ## The same while it does not attack (Cards3D's height of its words).
 func rest_y() -> int:
 	var loaded: bool = carried != null and carried.visible
-	return _over(maxf(_top(STAND_TOPS, kind), LOAD_TOP if loaded else 0))
+	return _over(maxf(_stands(kind), LOAD_TOP if loaded else 0))
 
 
 ## The highest it goes: over its raised arm.
 func raised_y() -> int:
-	return mini(rest_y(), _over(_top(FABLE_TOPS, kind)))
+	return mini(rest_y(), _over(_raised(kind)))
 
 
 ## The bar's place over a figure `top` px high.
