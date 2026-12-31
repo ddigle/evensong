@@ -40,6 +40,7 @@ func run() -> Array[String]:
 	check(rows.size() == FinePlants.VARIANTS and over.size() == 2, "by the tile it is one of %d, some turned over" % FinePlants.VARIANTS)
 	s.free()
 	_check_drops()
+	_check_dropped()
 	_check_corners()
 	_check_flies()
 	return failures
@@ -136,6 +137,35 @@ func _check_drops() -> void:
 	for y: int in 15:
 		for x: int in 15:
 			check(out.get_pixel(x, y) == plain.get_pixel(x / 3, y / 3), "a row and a lone px are as they were (%d, %d)" % [x, y])
+
+
+## What was dropped: what fits a palm as many dots as its icon has px, the rest twice as many with an outline of one dot; where the rules have it.
+func _check_dropped() -> void:
+	MapCam.use(MapCam.MA)
+	for id: StringName in ItemDB.ids():
+		var icon: Texture2D = ItemIcons.texture_for(id)
+		if icon == null:
+			continue
+		var tex: Texture2D = FineDrops.dropped(id)
+		check_eq(tex.get_size(), icon.get_size() * (2.0 if FineDrops.big(id) else 1.0), "%s: its size" % id)
+		check(FineDrops.big(id) or tex == icon, "%s: a palm's is the icon itself" % id)
+		var at: Vector2 = Vector2(200.0, 120.0)
+		var shown: Vector2 = MapCam.now.in_picture(FineDrops.foot(tex, at) - at) * Vector2(1.0, sin(MapCam.now.angle)) + FineDrops.box(tex).get_center()
+		check(shown.length() < 0.27 * FineDrops.box(tex).size.y and is_zero_approx(shown.x), "%s: about its place (%s)" % [id, shown])
+	var hands: PackedInt32Array = []
+	for id: StringName in [&"log", &"sword_t1", &"boss_relic", &"stone_a", &"money", &"crystal_ice", &"potion_healing", &"torch", &"meat"] as Array[StringName]:
+		hands.append(int(FineDrops.big(id)))
+	check_eq(hands, PackedInt32Array([1, 1, 1, 1, 0, 0, 0, 0, 0]), "a log, a sword, a relic and a stone take both hands")
+	# a dark square with a light middle, and a dark line two dots wide beside it
+	var im: Image = Image.create_empty(12, 8, false, Image.FORMAT_RGBA8)
+	im.fill_rect(Rect2i(0, 0, 8, 8), Color.BLACK)
+	im.fill_rect(Rect2i(2, 2, 4, 4), Color.WHITE)
+	im.fill_rect(Rect2i(10, 0, 2, 8), Color.BLACK)
+	var out: Image = FineDrops.thinned(im)
+	check_eq(out.get_region(Rect2i(0, 0, 9, 8)).get_used_rect(), Rect2i(1, 1, 6, 6), "an outline of two dots is one")
+	check(out.get_pixel(1, 1) == Color.BLACK and out.get_pixel(2, 2) == Color.WHITE, "and nothing else")
+	check_eq(out.get_region(Rect2i(9, 0, 3, 8)).get_used_rect(), Rect2i(1, 0, 2, 8), "a line alone stays")
+	MapCam.use(MapCam.OLD)
 
 
 ## The plant `s` shows is on the sheet: whole within its cell, on its foot.

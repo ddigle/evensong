@@ -195,6 +195,7 @@ var walls: Walls3D
 var ghost: Ghost3D
 var aim_mark: AimMark3D  # these two only through a camera of whole dots (MapCam.dotted), else null
 var burning: BurningGround3D
+var our_rings: OurRings3D
 var cave: Cave3D  # null on the surface
 var delve: Deep3D  # it too, where a wide dungeon has its own picture (else null)
 var decor: Decor3D  # null in a dungeon
@@ -471,6 +472,9 @@ func _start() -> void:
 		burning = BurningGround3D.new()
 		add_child(burning)
 		burning.setup(world.data, ground)
+		our_rings = OurRings3D.new()
+		add_child(our_rings)
+		our_rings.setup(world.data, ground)
 	if below and _caves_kept.has(_data.map_id):
 		cave = _caves_kept[_data.map_id]
 		_caves_kept.erase(_data.map_id)
@@ -822,6 +826,7 @@ func _stop(for_good: bool = false) -> void:
 	ghost = null
 	aim_mark = null
 	burning = null
+	our_rings = null
 	cave = null
 	delve = null
 	relics = null
@@ -1530,6 +1535,7 @@ func _follow(delta: float) -> void:
 	cards.speech.visible = not _dusk.visible
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
+		decor.press(cards.lying(Decor3D.PRESSED), delta)
 	cards.follow(middle, delta)
 	flames.follow(cards)  # after them: a torch that has just come down has its fire at once
 	grows.follow(self, delta)
@@ -1615,6 +1621,7 @@ func _follow(delta: float) -> void:
 		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat)
 		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
 		burning.follow(fight, flat)
+		our_rings.follow(fight, flat, cards)
 	_calm_folk(delta)
 	_mark_lamps()
 

@@ -1,1 +1,2 @@
 script|film.gd|--map=new --look=ma --no-save --class=miner --seed=2
+script|buys.gd|--map=new --look=ma --no-save --class=miner --seed=2 --time=9000 --weather=clear

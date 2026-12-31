@@ -110,15 +110,22 @@ func _check_windows() -> void:
 	MapCam.window = was
 
 
+## Till the game has had `times` ticks and has then been drawn as often: a drawn frame may have no tick in it (three in a row had none), and one may have them all.
+func _a_while(times: int) -> void:
+	for i: int in times + 1:  # the signal comes before the tick
+		await tree.physics_frame
+	await await_frames(times)
+
+
 func _check_game(turned: bool) -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--test-no-spawns", "--look=ma" if turned else "--look=old"]))
 	add_node(main)
-	await await_frames(2)
+	await _a_while(2)
 	main.camera.lead_on = false
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
-	await await_frames(3)
+	await _a_while(3)
 	_check_told(main, view, turned)
 	if turned:
 		_check_wood(main, view)
@@ -126,7 +133,7 @@ func _check_game(turned: bool) -> void:
 	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON]:
 		if map != main.current_map:
 			main.travel(map)
-			await await_frames(3)
+			await _a_while(3)
 		check(MapCam.now == (MapCam.MA if turned else MapCam.LAND if map == Config.MAP_SURFACE else MapCam.CAVE), "map %d through its camera" % map)
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
@@ -182,7 +189,7 @@ func _check_signs(main: Main, view: View3D, turned: bool) -> void:
 		foes[i].hp = 5
 		foes[i].stun_ticks = 600
 	main.player.vitals.buff_ticks = 600
-	await await_frames(3)
+	await _a_while(3)
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	var none: Array[Heretic] = []
 	for h: HereticSim in foes:
@@ -225,7 +232,7 @@ func _check_name(main: Main, view: View3D, turned: bool) -> void:
 	foes[1].hp = 5
 	foes[1].poison_ticks = 600
 	foes[2].hp = 5
-	await await_frames(3)
+	await _a_while(3)
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	var them: Array[Heretic] = []
 	for h: HereticSim in foes:
@@ -303,8 +310,8 @@ func _check_down(main: Main, view: View3D, where: String) -> void:
 	a.set_world(main.current_world().data, main.player.sim_position + Vector2(20, 12))
 	a.take_hit(Config.PLAYER_HP_MAX * 2)
 	var bar: Cards3D.Card = null
-	for i: int in 120:  # a drawn frame may have no tick in it
-		await await_frames(1)
+	for i: int in 120:
+		await _a_while(1)
 		for c: Cards3D.Card in view.cards._over:
 			bar = c if c.node.name.begins_with("DownBar_") else bar
 		if bar != null and main.hud.friend_marks.friends.has(a):
@@ -335,7 +342,7 @@ func _check_down(main: Main, view: View3D, where: String) -> void:
 		named.free()
 	main.allies.erase(a)
 	a.queue_free()
-	await await_frames(2)
+	await _a_while(2)
 
 
 ## Where in the picture `p` of what is drawn over all is seen.
@@ -351,7 +358,7 @@ func _check_sack(main: Main, view: View3D, where: String) -> void:
 	var node: Node2D = view.world.fixtures.nodes[c]
 	var glint: Sprite2D = node.get_node(^"Glint") as Sprite2D
 	var flat: Vector2 = glint.position
-	await await_frames(2)
+	await _a_while(2)
 	var card: Cards3D.Card = view.cards._of[node]
 	var box: AABB = card.body.mesh.get_aabb()
 	var mouth: Vector3 = card.body.global_transform * (box.position + box.size * Vector3(0.5, 1.0, 0.5))
@@ -547,7 +554,10 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, Farming.Field.new(1, 2, false, false, false).value()))
 	w.data.drops[990002] = WorldData.Drop.new(990002, &"log", 1, 0, (c + Vector2i(1, 0)) * Config.TILE)
 	w.items.update_drop(990002)
-	await await_frames(3)
+	w.data.drops[990003] = WorldData.Drop.new(990003, &"crystal_earth", 1, 0, (c + Vector2i(1, 0)) * Config.TILE)  # in the very same place
+	w.items.update_drop(990003)
+	await _a_while(3)
+	_check_lying(view, where, (c + Vector2i(1, 0)) * Config.TILE)
 	var found: int = 0
 	for card: Cards3D.Card in view.cards._plain:
 		var s: Sprite2D = card.node as Sprite2D
@@ -557,12 +567,35 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 		found += 1
 		var worn: Texture2D = (card.mesh.material_override as ShaderMaterial).get_shader_parameter(&"sheet")
 		var turned: bool = MapCam.now.dotted
-		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.of(s.texture)), "%s: %s out of its own sheet" % [where, s.name])
+		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.dropped(&"log")), "%s: %s out of its own sheet" % [where, s.name])
+		check((card.glint != null) == (turned and not crop), "%s: %s glints" % [where, s.name])
 		check(card.as_far == (-1.0 if turned else 0.0), "%s: %s dot for dot" % [where, s.name])
 	check_eq(found, 2, "%s: the crop and the log have cards" % where)
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990002))
+	w.apply_edit(EditLog.WorldEdit.drop_remove(990003))
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
-	await await_frames(1)
+	await _a_while(1)
+	check(view.cards._fallen.is_empty() and view.cards.lying(4).is_empty(), "%s: nothing lies there any more" % where)
+
+
+## A log and a crystal dropped at `at`: over that place in the picture, as large as they are, the small one before the large one, on grass that lies down.
+func _check_lying(view: View3D, where: String, at: Vector2) -> void:
+	var fore: Dictionary[StringName, float] = {}
+	for c: Cards3D.Card in view.cards._fallen:
+		var off: Vector3 = c.mesh.position - view.ground.at(at)
+		var tilt: Basis = Basis(Vector3.UP, MapCam.now.yaw) * Basis(Vector3.RIGHT, -MapCam.now.angle)
+		check(absf(off.dot(tilt.x)) < 0.02 and absf(off.dot(tilt.y)) < 0.15, "%s: %s lies where it was dropped (%.2f, %.2f)" % [where, c.node.name, off.dot(tilt.x), off.dot(tilt.y)])
+		var much: Variant = c.mesh.get_instance_shader_parameter(&"fore")
+		fore[c.node.name] = much
+		check_eq(c.mesh.scale.x, 0.5 if c.node.name == &"Drop_990002" else 0.25, "%s: %s: a dot of it a dot of the picture" % [where, c.node.name])
+	check_eq(fore.size(), 2 if MapCam.now.dotted else 0, "%s: how many lie there" % where)
+	if fore.size() == 2:
+		check(fore[&"Drop_990003"] > fore[&"Drop_990002"], "%s: the crystal is seen on the log" % where)
+	if view.decor == null:
+		return
+	check_eq(view.decor._pressed.size(), fore.size(), "%s: the grass knows of them" % where)
+	var told: Variant = Decor3D._mat.get_shader_parameter(&"lies_n")
+	check_eq(told, fore.size(), "%s: so does its material" % where)
 
 
 ## What the signs on the ground lie on knows where their picture lies, and cuts its steps where the dots are finer than its px (signed.gdshaderinc).

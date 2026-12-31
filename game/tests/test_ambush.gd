@@ -691,7 +691,7 @@ func _check_back_off() -> void:
 ## Where there are finely divided walls (WorldData.fine: a village's) a step changes more of it (Arena._move_toward): all that goes back too.
 func _check_back_off_fine() -> void:
 	var d: WorldData = DungeonGen.build(2, DungeonSet.OLD.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)[0]
-	d.fine[0] = 0xffff  # a corner nobody gets to: enough for the rule
+	d.fine = {0: 0xffff} as Dictionary[int, int]  # a corner nobody gets to: enough for the rule
 	var a: Arena = _arena(d)
 	var p: Player = _player(d, Vector2(312, 536))
 	var stood: int = 0

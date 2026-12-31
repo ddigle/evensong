@@ -6098,6 +6098,8 @@ static func station_step(what: StringName, inv: Inventory, miner: bool, stores: 
 		var smelted: Crafting.Ingredient = station_input(id, &"ore_copper" if id == &"ingot_copper" else &"ore_iron", false)
 		if what == Crafting.ANVIL and id == &"ore_iron":
 			var line: String = NamesKo.next_anvil(have, ing.count, miner, digger, errand.iron_way() if errand != null and miner else "")
+			if errand != null and miner:
+				errand.offer(id, ing.count - have)
 			if errand != null and not miner:
 				errand.ask(id, digger)
 				if errand.must_wait():
@@ -6163,6 +6165,7 @@ class Errand:
 	## What the line asks for that the merchant has (&"": nothing of his), and whether it can be done without him or without it.
 	var wants: StringName = &""
 	var others: bool = false
+	var besides: bool = false  # offer: the line does not name the merchant, so the row does
 	## The leader before the anvil, while its iron is out: he was sent before (`sent`), and is now (`goes`).
 	var sent: bool = false
 	var goes: bool = false
@@ -6182,6 +6185,14 @@ class Errand:
 	func ask(id: StringName, p_others: bool) -> void:
 		wants = id if Shop.offer_of(id) != null else &""
 		others = p_others
+		besides = false
+
+	## The merchant has all `n` of `id` that are short: the row tells of him besides the way to it the line names. PROVISIONAL (○): so the miner,
+	## who has no money yet when the anvil's iron comes up, need not go down for it without a weapon: those wounds bring him down later.
+	func offer(id: StringName, n: int) -> void:
+		if up and (shop == null or shop.left_of(id) >= n):
+			ask(id, true)
+			besides = true
 
 	## The row has nothing to say, or what he can go without: the potions and the herbs for the leader.
 	func advises() -> bool:
@@ -6212,11 +6223,11 @@ class Errand:
 			how = NamesKo.HOW_BAG.format({"n": goods})
 		elif potion:
 			how = NamesKo.HOW_WITHOUT
-		elif not others and tree + herb > 0:
+		elif (besides or not others) and tree + herb > 0:
 			how = NamesKo.HOW_TREE.format({"n": tree}) if tree > 0 else NamesKo.HOW_HERB.format({"n": herb})
 		if potion:
 			return NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": price}) if how.is_empty() else how})
-		return (NamesKo.HINT_BUY if how.is_empty() else NamesKo.HINT_SHORT).format({"price": price, "money": money, "how": how})
+		return (NamesKo.HINT_BUY if how.is_empty() else NamesKo.HINT_BESIDES if besides else NamesKo.HINT_SHORT).format({"price": price, "money": money, "how": how})
 
 
 ## The ores the merchant is the only one to have for who does not dig.
@@ -6723,13 +6734,18 @@ func _note_friends_down() -> void:
 	_lives_seen = now
 
 
-## The heretics about to shoot at the local player (ShotMarks shows those out of the picture).
+## The heretics about to shoot at the local player, and those that have just noticed him (ShotMarks shows those out of the picture).
 func _note_shots() -> void:
 	var a: Arena = net.bots.arena_here() if _in_session() else arenas.get(current_map, null)
 	var none: Array[HereticSim] = []
 	hud.shot_marks.me = player.sim_position
 	hud.shot_marks.bar = Hud.bar_covers(player.inventory.hotbar_size, hud.view_size())
 	hud.shot_marks.foes = ShotMarks.aiming_at(a.heretics, player.sim_position, player.data) if a != null and player.vitals.alive() else none
+	var others: Array[Vector2] = []
+	for o: Player in players_on(player.data.map_id):
+		if o != player and o.vitals.alive():
+			others.append(o.sim_position)
+	hud.shot_marks.woken.step(a.heretics if a != null else none, player.data.map_id if a != null and player.vitals.alive() else -1, player.sim_position, others, hud.shot_marks.out_of_it)
 
 
 ## M4b: after continue_offline the local player fights offline: its death, bag and respawn are Main's

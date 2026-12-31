@@ -53,7 +53,8 @@ func _draw() -> void:
 	var view: Vector2 = get_viewport_rect().size
 	var points: Dictionary[Player, Vector2] = points_in(view)
 	for p: Player in points:
-		_point(points[p], (points[p] - view / 2.0).normalized(), CombatView.friend_beat(p.vitals.hp, Time.get_ticks_msec()))
+		var beat: int = CombatView.friend_beat(p.vitals.hp, Time.get_ticks_msec())
+		point(self, points[p], (points[p] - view / 2.0).normalized(), HpBar.ALLY[0].lerp(CombatView.friend_low, float(beat) / CombatView.FRIEND_BEATS))
 	for p: Player in friends:
 		if not is_instance_valid(p):
 			continue
@@ -118,16 +119,15 @@ static func edge(at: Vector2, view: Vector2) -> Vector2:
 	return view / 2.0 + way * minf(k, 1.0)
 
 
-## `beat`: CombatView.friend_beat.
-func _point(at: Vector2, way: Vector2, beat: int) -> void:
+## The point drawn on `on`, `tone`, so much of it (`share`: ShotMarks has it too, for a foe that has noticed him).
+static func point(on: CanvasItem, at: Vector2, way: Vector2, tone: Color, share: float = 1.0) -> void:
 	var side: Vector2 = way.orthogonal() * POINT.y / 2.0
 	var back: Vector2 = at - way * POINT.x / 2.0
 	var tip: Vector2 = at + way * POINT.x / 2.0
 	var notch: Vector2 = back + way * POINT.x * 0.3
-	draw_colored_polygon(PackedVector2Array([tip + way * 2.0, back + side * 1.4 - way, back - side * 1.4 - way]), PLATE)
-	var tone: Color = HpBar.ALLY[0].lerp(CombatView.friend_low, float(beat) / CombatView.FRIEND_BEATS)
-	draw_colored_polygon(PackedVector2Array([tip, back + side, notch]), tone)
-	draw_colored_polygon(PackedVector2Array([tip, notch, back - side]), tone)
+	on.draw_colored_polygon(PackedVector2Array([tip + way * 2.0, back + side * 1.4 - way, back - side * 1.4 - way]), Color(PLATE, PLATE.a * share))
+	on.draw_colored_polygon(PackedVector2Array([tip, back + side, notch]), Color(tone, tone.a * share))
+	on.draw_colored_polygon(PackedVector2Array([tip, notch, back - side]), Color(tone, tone.a * share))
 
 
 func _mark(at: Vector2, way: Vector2, left: float) -> void:

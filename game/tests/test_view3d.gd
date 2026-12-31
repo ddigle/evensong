@@ -169,6 +169,7 @@ func _check_held(casts: Casts3D) -> void:
 	check(is_equal_approx(CastFx._bit_mat(false).albedo_color.r, CastFx.CROWD_BITS), "the specks too")
 	check_eq(casts.shader(CastFx.SOLID).get_shader_parameter(&"crowd"), 1.0, "what is solid")
 	check(casts.shader(CastFx.SOLID).shader.code.contains("window_at(w, CAMERA_POSITION_WORLD, hero)"), "and whoever stands behind it is seen, as behind a house")
+	check(casts.shader(CastFx.BEAM).shader.code.contains("before_him * window_at("), "and through a sheet of light")
 	var glow: CastFx.Glow = casts.lamp(Vector3(500.0, 0.0, 0.0), Color.WHITE, 3.0, 6.0)
 	casts.share_light()
 	check(is_equal_approx(glow.light_energy, 3.0 * CastFx.CROWD_LAMPS), "and the lamps (%.2f)" % glow.light_energy)
@@ -836,6 +837,15 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 	view.decor.tread({1: Vector2(100, 100), 2: Vector2(300, 100)}, 0.1)
 	view.decor.tread({1: Vector2(110, 100)}, 0.1)
 	check(view.decor._trod.size() == 1 and view.decor._trod[1].x > 100.0 and view.decor._trod[1].x < 110.0, "the trodden place comes after the walker (%s)" % view.decor._trod)
+	# it lies down where something was dropped, soon, and rises when that is gone; the nearest are told of, another map's never
+	view.decor.press({7: Vector2(100, 100)}, Decor3D.DOWN_SEC * 0.5)
+	check(is_equal_approx(view.decor._pressed[7].z, 0.5), "half down (%s)" % view.decor._pressed)
+	view.decor.press({7: Vector2(100, 100)}, 1.0)
+	check(is_equal_approx(view.decor._pressed[7].z, 1.0), "all the way and no farther")
+	view.decor.press({}, Decor3D.UP_SEC * 0.5)
+	check(is_equal_approx(view.decor._pressed[7].z, 0.5) and view.decor._lain == 1, "half up again")
+	view.decor.press({}, Decor3D.UP_SEC)
+	check(view.decor._pressed.is_empty() and view.decor._lain == 0, "nothing lies there now")
 	# a tree by a square's edge: the next square knows of it; what grows at its foot stays when it is felled or burnt
 	for c: Vector2i in view.world.fixtures.nodes:
 		if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and c.x % DecorView.SQUARE == DecorView.SQUARE - 1 and not Village.near(d, c):
@@ -2559,6 +2569,7 @@ func _check_in_dots(a: Arena, p: Player, view: View3D) -> void:
 			for foe: HereticSim in foes:
 				a.heretics.erase(foe)
 		_check_lands(a, p, view, dots, where)
+		_check_seen_past(a, p, view, dots, where)
 		# 번쩍임 줄이기 (the settings): held down in either, and half of what is left.
 		CastFx.less = true
 		view.casts.crowded([], [CastFx.BEAM, CastFx.SOLID], CastFx.CROWD_SEC)
@@ -2603,6 +2614,36 @@ func _check_lands(a: Arena, p: Player, view: View3D, shine: bool, where: String)
 		check(is_equal_approx(_hot(rock), 0.5), "%s: half as hot among two players' skills" % where)
 		view.casts.many = 0.0
 		rock.free()
+
+
+## The judgement does not hide who struck it and whom, where a sheet of light is a wall (MapCam.dotted): the hole in the sword is as large as the player, and once it has
+## landed half of what is behind the pillar of light shows.
+func _check_seen_past(a: Arena, p: Player, view: View3D, dots: bool, where: String) -> void:
+	p.skills.choice = Skills.JUDGEMENT
+	p.action_target = p.sim_position + Vector2(48, 0)
+	var c: ChoiceCasts.Cast = a.casts.begin(Skills.JUDGEMENT, p, 1)
+	view.casts.follow(a, true, 0.016)
+	var its: CastFx.Show = view.casts._shows[c.id]
+	check_eq(its.blade.get_instance_shader_parameter(&"slim"), 1.0 if dots else 0.0, "%s: the sword's hole" % where)
+	var before: Array[Node] = its.root.get_children()
+	while its.done == 0:
+		a.casts.step()
+		view.casts.follow(a, true, 0.016)
+	var pillars: Array[MeshInstance3D] = []
+	for n: Node in its.root.get_children():
+		var sheet: MeshInstance3D = n as MeshInstance3D
+		if sheet != null and not before.has(n) and sheet.material_override == view.casts.shader(CastFx.BEAM) and sheet.get_instance_shader_parameter(&"kind") == CastFx.Beam.PILLAR:
+			pillars.append(sheet)
+	check_eq(pillars.size(), 1, "%s: a pillar of light as it lands" % where)
+	for step: Array in [[0.0, 0.0], [CastFx.LANDS_SEC, 0.0], [CastFx.LANDS_SEC + 0.01, CastFx.PILLAR_CLEAR]] as Array[Array]:
+		var sec: float = step[0]
+		for t: Tween in view.get_tree().get_processed_tweens():
+			t.custom_step(sec)
+		var clear: Variant = pillars[0].get_instance_shader_parameter(&"clear")
+		var ought: float = step[1]
+		check_eq(clear if clear is float else 0.0, ought if dots else 0.0, "%s: how much shows through it" % where)
+	a.casts.clear()
+	view.casts.follow(a, true, 0.016)
 
 
 static func _hottest(root: Node3D) -> float:

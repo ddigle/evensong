@@ -71,6 +71,7 @@ func update_drop(id: int) -> void:
 		return
 	var s: Sprite2D = _sprite(ItemIcons.texture_for(d.item), StringName("Drop_%d" % id))
 	s.position = Vector2(d.pos.x, d.pos.y + Config.TILE / 2)
+	s.set_meta(&"item", d.item)
 	drops[id] = s
 
 
