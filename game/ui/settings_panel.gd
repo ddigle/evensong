@@ -211,12 +211,13 @@ func _refresh() -> void:
 	_list.text = "게임패드" if pad_list else "키보드·마우스"
 	var binds: Dictionary[StringName, String] = settings.pad_binds()
 	for action: StringName in _rows:
-		_rows[action].disabled = pad_list and not binds.has(action)  # the walk is the stick's
+		_rows[action].disabled = pad_list and not binds.has(action)  # the walk is the stick's, a window's button that window's
 		if action == _waiting:
 			_rows[action].text = "..."
 		else:
 			var code: String = binds.get(action, "")
-			_rows[action].text = Pad.label(code) if pad_list else GameSettings.label(settings.event_for(action))
+			var on_pad: String = Pad.FIXED_IN + Pad.label(Pad.FIXED[action]) if Pad.FIXED.has(action) else Pad.label(code)
+			_rows[action].text = on_pad if pad_list else GameSettings.label(settings.event_for(action))
 
 
 const UNSAVED: String = "설정을 저장하지 못했습니다"
