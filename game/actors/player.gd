@@ -1019,6 +1019,17 @@ func _draw_on(frame: NetProtocol.InputFrame, begun: bool) -> void:
 	facing = Aim.facing(Combat.aim_vector(action_aim), facing)
 
 
+## A session's guest, with the frame of the tick to come made: it tells the host where the arrow on his string goes, if it has nothing else to say (DrawAim).
+func tell_draw(frame: NetProtocol.InputFrame) -> void:
+	if drawing.follow == DrawAim.Follow.OFF or frame.op != NetProtocol.Op.NONE or frame.aim < 0 or frame.aim == action_aim or ui_locked \
+			or not DrawAim.turns(action_item, action_anim, action_tick + 1) or Pad.on and not Pad.aiming():
+		return
+	var to: Vector2 = Combat.aim_vector(frame.aim)
+	if _lands_at(action_item) - action_tick - 1 < DrawAim.HELD_TICKS + DrawAim.LAST_WORD or Aim.facing(to, facing) != facing or shown.turned_by(to):
+		frame.op = NetProtocol.Op.AIM
+		frame.item = action_item
+
+
 ## After a tick of `frame`: his blow's way, his dash's, the mouse's while he aims (on his own machine: a host hears of it with a blow), else the way he
 ## walks.
 func look_on(frame: NetProtocol.InputFrame) -> void:
@@ -1079,6 +1090,8 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 			else frame.look
 		events = st.step(data, frame.dir, look, frame.anim, frame.cell, delta, frame.dash and not Thief.bound(self), frame.interact, frame.aim,
 			frame.channel, dash_cost())
+	if frame.op == NetProtocol.Op.AIM and events & PlayerSim.STARTED == 0:
+		st.turn_arrow(action_item, frame.aim)
 	load_sim(st)
 	if events & PlayerSim.STARTED:
 		action_item = frame.item
@@ -1101,7 +1114,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_target = 0
 		action_capture = 0
 		skills.end_hold(false)
-	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item, action_skill):
+	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item):
 		_draw_on(frame, events & PlayerSim.STARTED != 0)
 	Thief.step(self)
 	if events & PlayerSim.DASHED:

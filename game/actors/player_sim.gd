@@ -110,6 +110,14 @@ func action_frame() -> int:
 	return action_tick / Config.ACTION_FRAME_TICKS if action >= 0 else 0
 
 
+## After the step of a frame that says so (NetProtocol.Op.AIM): what is on the string of his bow, `item`, goes toward `aim` from now on. Too late, or with nothing
+## there, it is nothing.
+func turn_arrow(item: StringName, aim: int) -> void:
+	if DrawAim.turns(item, action, action_tick):
+		action_aim = aim
+		facing = Aim.facing(Combat.aim_vector(aim), facing)
+
+
 ## The unit vector of facing `dir` (RigData.Dir).
 static func facing_vector(dir: int) -> Vector2i:
 	match dir:
