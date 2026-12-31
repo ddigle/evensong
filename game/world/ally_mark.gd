@@ -82,5 +82,6 @@ func show_for(p: Player, p_dim: bool = false) -> void:
 	visible = target != null
 	dim = p_dim and target != null
 	sprite.texture = texture(dim, wide)
+	sprite.visible = not MapCam.now.dotted  # AimMark3D draws it there
 	if target != null:
 		position = target.position

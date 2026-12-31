@@ -74,7 +74,7 @@ func end() -> void:
 ## The picture of the body of figure `n`; null: nobody who stands on feet.
 static func body_of(n: Node2D) -> Sprite2D:
 	if n is Player:
-		return (n as Player).character.body
+		return (n as Player).character.seen_body()
 	if n is Heretic:
 		return (n as Heretic).body
 	if n is CreatureView:
@@ -120,13 +120,13 @@ static func _in_sheet(tex: Texture2D, cell: Rect2i, per_px: float, tool: bool) -
 	var known: Dictionary = _sheets[tex]
 	if not known.has(cell):
 		known[cell] = UNKNOWN
-		_look(tex, func(img: Image) -> void: _measure(img, cell, per_px, tool, known))
+		look(tex, func(img: Image) -> void: _measure(img, cell, per_px, tool, known))
 	return known[cell]
 
 
 ## Calls `then` with the picture of `tex`. Texture2D.get_image() waits for the graphics card (15 ms at a sheet's first look, on the desktop): it is asked
 ## for, and comes some frames later.
-static func _look(tex: Texture2D, then: Callable) -> void:
+static func look(tex: Texture2D, then: Callable) -> void:
 	var card: RenderingDevice = RenderingServer.get_rendering_device()
 	var there: RID = RenderingServer.texture_get_rd_texture(tex.get_rid()) if card != null and not tex is AtlasTexture else RID()
 	var size: Vector2i = Vector2i(tex.get_size())

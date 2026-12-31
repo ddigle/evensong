@@ -44,19 +44,21 @@ func run() -> Array[String]:
 	return failures
 
 
-## One night in every four days, two after the pilgrim's or the next, never a pilgrim's nor a procession's.
+## One night in every eight days, two after every second pilgrim's or the next, never a pilgrim's nor a procession's: of thirty nights nine are quiet.
 func _check_nights() -> void:
 	var kinds: Dictionary[int, bool] = {}
 	for s: int in range(1, 61):
-		var days: Array = range(-3, 103).filter(func(day: int) -> bool: return Snuffer.comes(s, day))
-		check(days.size() == 25 and days.all(func(day: int) -> bool: return not PilgrimRoad.comes(day) and not Procession.comes(s, day)),
+		var days: Array = range(-3, 107).filter(func(day: int) -> bool: return Snuffer.comes(s, day))
+		check(days.size() == 13 and days.all(func(day: int) -> bool: return not PilgrimRoad.comes(day) and not Procession.comes(s, day)),
 			"seed %d: %d nights, all his own" % [s, days.size()])
 		for i: int in days.size():
-			var due: int = PilgrimRoad.FIRST_DAY + Snuffer.AFTER_DAYS + i * PilgrimRoad.COMES_EVERY
+			var due: int = 9 + i * 8
 			var day: int = days[i]
 			if not check(day == due + int(Procession.comes(s, due)), "seed %d: day %d for %d" % [s, day, due]):
 				break
 			kinds[posmod(hash([s, Snuffer.SALT, day]), Snuffer.KINDS.size())] = true
+		check_eq(range(3, 33).filter(func(day: int) -> bool: return not (PilgrimRoad.comes(day) or Procession.comes(s, day) or Snuffer.comes(s, day))).size(), 9,
+			"seed %d: quiet nights of thirty" % s)
 	check(kinds.size() == Snuffer.KINDS.size() and not Snuffer.KINDS.has(HereticSim.PRIEST), "one kind or another, no priest")
 
 

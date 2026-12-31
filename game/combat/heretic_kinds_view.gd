@@ -374,9 +374,14 @@ func _sprite(node_name: String, fx: String) -> Node2D:
 	return n
 
 
+## The fires it draws lying on the ground: none through a dotted camera, where BurningGround3D has them.
+func burnt() -> Array[Arena.Fire]:
+	return [] as Array[Arena.Fire] if MapCam.now.dotted else arena.fires
+
+
 ## The burning ground's pictures, shaded.
 func _draw_ground_lit() -> void:
-	for fire: Arena.Fire in arena.fires:
+	for fire: Arena.Fire in burnt():
 		_draw_burn(ground_lit, fire, HereticArt.texture(HereticArt.text(HereticArt.fx_row("burn"), "file")))
 	for pool: Arena.Fire in arena.pools:
 		_draw_pool_art(ground_lit, pool, false)
@@ -464,7 +469,7 @@ func _draw_burn(node: Node2D, fire: Arena.Fire, tex: Texture2D) -> void:
 func _draw_ground() -> void:
 	var burn: Dictionary = HereticArt.fx_row("burn")
 	var burn_glow: Texture2D = HereticArt.glow(HereticArt.text(burn, "file"), HereticArt.text(burn, "emissive"))
-	for fire: Arena.Fire in arena.fires:
+	for fire: Arena.Fire in burnt():
 		_draw_burn(ground, fire, burn_glow)
 		if _under_feet(fire):
 			BossFightView._ring(ground, fire.pos, fire.radius, BossFightView.ORANGE, 2.0)  # R84: step out

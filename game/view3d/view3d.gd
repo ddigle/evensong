@@ -171,6 +171,8 @@ var debris: Debris3D
 var cards: Cards3D
 var walls: Walls3D
 var ghost: Ghost3D
+var aim_mark: AimMark3D  # these two only through a camera of whole dots (MapCam.dotted), else null
+var burning: BurningGround3D
 var cave: Cave3D  # null on the surface
 var delve: Deep3D  # it too, where a wide dungeon has its own picture (else null)
 var decor: Decor3D  # null in a dungeon
@@ -276,6 +278,7 @@ func _init(p_main: Main) -> void:
 
 func _exit_tree() -> void:
 	_stop(true)
+	TallSheet.forget()
 	_forget(true)
 	if _town_kept != null:
 		_town_kept.free()
@@ -405,6 +408,13 @@ func _start() -> void:
 	ghost = Ghost3D.new()
 	add_child(ghost)
 	ghost.setup(ground, main.build_ghost, main.ghost)
+	if MapCam.now.dotted:
+		aim_mark = AimMark3D.new()
+		add_child(aim_mark)
+		aim_mark.setup(ground)
+		burning = BurningGround3D.new()
+		add_child(burning)
+		burning.setup(world.data, ground)
 	if below and _caves_kept.has(_data.map_id):
 		cave = _caves_kept[_data.map_id]
 		_caves_kept.erase(_data.map_id)
@@ -723,6 +733,8 @@ func _stop(for_good: bool = false) -> void:
 	cards = null
 	walls = null
 	ghost = null
+	aim_mark = null
+	burning = null
 	cave = null
 	delve = null
 	relics = null
@@ -1041,7 +1053,7 @@ func _over_mat(how: String, order: int) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = shader("res://view3d/%s.gdshader" % how)
 	m.set_shader_parameter(&"view", flat.above.get_texture())
-	m.render_priority = order
+	m.render_priority = order + (4 if MapCam.now.dotted else 0)  # there after the marks on the ground (AimMark3D.TURN)
 	return m
 
 
@@ -1447,6 +1459,10 @@ func _follow(delta: float) -> void:
 		_shine(ground.at(hero), delta)
 	elif cave != null:
 		_shadows(at)
+	if aim_mark != null:
+		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat)
+		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
+		burning.follow(fight, flat)
 	_calm_folk(delta)
 	_mark_lamps()
 
@@ -1461,7 +1477,8 @@ func _shine(feet: Vector3, delta: float) -> void:
 	if delve.behind_arch().has_area():
 		things.assign(cards.things_in(delve.behind_arch()).map(func(p: Vector2) -> Vector3: return ground.at(p)))
 	delve.shine(cam.position + axis * (cam.position.y / maxf(-axis.y, 0.05)), feet, folk, things, cheap())
-	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF, casts.lit)
+	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF, casts.lit,
+		not MapCam.now.dotted)
 	delve.stars.follow(world.dust_view, world.data)
 
 
@@ -1954,25 +1971,29 @@ func on_screen(p: Vector2) -> Vector2:
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 
-## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit). The eye goes from dot to dot with the player's feet always on one, so that no dot of
-## a figure is ever cut; `high`: the picture's height in px of the game's.
+## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit). The eye goes from dot to dot with the player's feet always on the corner of one, so
+## that no dot of a figure is ever cut; `high`: the picture's height in px of the game's.
 func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
-	var dot: float = high * Ground3D.PX / MapCam.dots
+	var w: Viewport = get_viewport()
+	var most: Vector2 = w.get_visible_rect().size * w.get_final_transform().get_scale()
+	cards.dots = (most * MapCam.dots / most.y + Vector2.ONE * 0.001).floor()  # the engine cuts it to whole ones, and shows as much in them
+	cards.lens = Vector2(cards.dots.x * most.y / most.x, cards.dots.y) * cards._lens(1.0)
 	var feet: Vector3 = ground.at(hero) * Vector3(1, 0, 1) + Vector3(0, _high, 0)
 	var off: Vector3 = cards.eye - feet
-	for way: Vector3 in [look.turned(Vector3.RIGHT), look.turned(Vector3(0.0, cos(look.angle), -sin(look.angle)))]:
-		off += way * (snappedf(off.dot(way), dot) - off.dot(way))
+	for i: int in 2:
+		var way: Vector3 = look.turned(Vector3.RIGHT if i == 0 else Vector3(0.0, cos(look.angle), -sin(look.angle)))
+		var dot: float = off.dot(look.back()) / cards.lens[i]  # one at his feet
+		var middle: float = fposmod(cards.dots[i] / 2.0, 1.0) * dot  # of an odd number of them the picture's middle lies in one
+		off += way * (snappedf(off.dot(way) - middle, dot) + middle - off.dot(way))
 	cards.eye = feet + off
 	var dist: float = look.away(high)
 	cam.near = dist * DOTS_NEAR
 	cam.far = dist + DOTS_FAR
 	sun.directional_shadow_max_distance = dist + DOTS_SUN
-	var w: Viewport = get_viewport()
 	if w.scaling_3d_mode != Viewport.SCALING_3D_MODE_NEAREST:
 		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
-	var most: float = w.get_visible_rect().size.y * w.get_final_transform().get_scale().y
-	w.scaling_3d_scale = MapCam.dots / most
-	MapCam.fit(most)  # from the next picture on
+	w.scaling_3d_scale = MapCam.dots / most.y
+	MapCam.fit(most.y)  # from the next picture on
 	if get_tree().root.size != MapCam.window:
 		_lay_out()
 
