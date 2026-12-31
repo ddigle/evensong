@@ -194,9 +194,58 @@ func _check_lands(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) ->
 						Burst3D.Where.SPOTS:
 							check(one.broken.size() == CombatView.STRIKE_SHAPES and far <= radius, "%d: one for each that fell, within the circle (%.1f)" % [kind, far])
 						Burst3D.Where.RIM:
-							check(one.broken.size() > 8 and absf(far - radius) < 0.5, "%d: along the rim (%.1f)" % [kind, far])
+							check(one.broken.size() > 8 and absf(far + Burst3D.INSIDE[one.where] - radius) < 0.5, "%d: along the rim (%.1f)" % [kind, far])
+							check(far + _widest(one) <= radius + 0.25, "%d: and nothing of it past that (%.1f)" % [kind, _widest(one)])
 						Burst3D.Where.FRONT:
-							check(one.broken.size() > 20 and absf(far - radius * Burst3D.out_at(age)) < 0.5 and far <= radius, "%d: as far as it has come (%.1f)" % [kind, far])
+							check(one.broken.size() > 20 and absf(far - (radius - Burst3D.INSIDE[one.where]) * Burst3D.out_at(age)) < 0.5, "%d: as far as it has come (%.1f)" % [kind, far])
+							check(far + _widest(one) <= radius + 0.25, "%d: and no clod of it past the circle (%.1f)" % [kind, _widest(one)])
 					check(one.broken.size() < one.most, "%d: room for more than one" % kind)
 				one.get_parent().remove_child(one)
 				one.free()
+	if look.dotted:
+		_check_lands_of(a, ground, at)
+	a.bursts.clear()
+
+
+## A guest's own are numbered below nought till they are over; and the third blow of a sword or a bow has the slam's ring or the rain's, not all that they throw up.
+func _check_lands_of(a: Arena, ground: Ground3D, at: Vector2) -> void:
+	for row: Array in [[Arena.BurstKind.SLAM, 40.0, false], [Arena.BurstKind.OATH, 64.0, false], [Arena.BurstKind.SLAM, 14.0, true], [Arena.BurstKind.RAIN, 10.0, true]] as Array[Array]:
+		var kind: int = row[0]
+		var radius: float = row[1]
+		var blow: bool = row[2]
+		a.bursts.clear()
+		var b: Arena.Burst = a.add_burst(kind, at, radius)
+		b.id = -41
+		b.blow = blow
+		b.age = 3
+		var drawn: int = 0
+		for of: int in [Arena.BurstKind.SLAM, Arena.BurstKind.RAIN, Arena.BurstKind.OATH] as Array[int]:
+			for i: int in Burst3D.OF[of].size():
+				var one: Burst3D = add_node(Burst3D.new(of, i)) as Burst3D
+				one.follow(a, ground)
+				drawn += one.broken.size()
+				check(Array(one.cells).all(func(c: int) -> bool: return c >= 0 and c < Burst3D.COLUMNS * Burst3D.SHAPES), "%d: each has a picture (%s)" % [kind, str(one.cells)])
+				var sheet: String = Burst3D.OF[of][i][0]
+				check(not blow or one.broken.is_empty() or sheet == "kick", "%d: a blow's is the small one" % kind)
+				one.get_parent().remove_child(one)
+				one.free()
+		check(drawn == 1 if blow else drawn > 8, "%d: a blow's is one, a skill's are many (%d)" % [kind, drawn])
+
+
+## How far to the side of its foot the widest of what `one` shows now goes (px).
+func _widest(one: Burst3D) -> float:
+	var sheet: String = Burst3D.OF[one.kind][one.which][0]
+	var img: Image = ShotArt.sheet(sheet).get_image()
+	if img.is_compressed():
+		img.decompress()
+	var cell: int = img.get_width() / Burst3D.COLUMNS
+	var most: float = 0.0
+	var seen: Dictionary[int, bool] = {}
+	for c: int in one.cells:
+		if seen.has(c):
+			continue
+		seen[c] = true
+		var used: Rect2i = img.get_region(Rect2i(c % Burst3D.COLUMNS * cell, c / Burst3D.COLUMNS * cell, cell, cell)).get_used_rect()
+		if used.has_area():
+			most = maxf(most, maxf(cell / 2.0 - used.position.x, used.end.x - cell / 2.0))
+	return most / MapCam.DOTS_PX
