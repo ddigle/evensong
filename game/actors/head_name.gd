@@ -12,10 +12,18 @@ const TOP_Y: int = EffectMarks.FABLE_BOTTOM - 2 * (EffectMarks.FABLE_SIZE + Effe
 const MAX_W: int = 80
 ## IMPL: the text's bottom over the feet with nothing over the head (clear of the HP bars, CombatView.FRIEND_BAR_Y; the villagers' place).
 const BARE_BOTTOM: int = -31
+## PROVISIONAL (○, by eye on the films of 01-01): over the local player's own figure, his marks or his number a name is only so solid, not before it has been
+## read (s), till so long after it was last over them, and it takes so long to get there: a foe fought hand to hand has his name on one's face all the while.
+const THIN: float = 0.35
+const READ_S: float = 1.0
+const STAYS_S: float = 0.5
+const FADES_S: float = 0.15
 
 var text: String = ""
 var _full: String = ""  # the name as given (`text` is it cut)
 var _ink: Color = UiText.INK
+var _told: float = 0.0  # s: how long it has been there,
+var _off_him: float = INF  # and since it was last over him
 
 
 func _init() -> void:
@@ -29,6 +37,10 @@ func _init() -> void:
 ## Shows `name_text` (hidden when empty or not `near`), cut to MAX_W; in another ink it is no name but the game's own word, and is whole.
 func show_name(name_text: String, near: bool, ink: Color = UiText.INK) -> void:
 	var on: bool = near and not name_text.is_empty()
+	if on and (not visible or name_text != _full):
+		_told = 0.0
+		_off_him = INF
+		modulate.a = 1.0
 	if name_text != _full or ink != _ink:
 		_full = name_text
 		_ink = ink
@@ -66,9 +78,23 @@ func rest_on(marks: bool, altar: bool, prays: bool = false) -> void:
 	position.y = 0.0 if altar or prays else (EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE - EffectMarks.GAP if marks else BARE_BOTTOM) - UiText.LINE - TOP_Y
 
 
+## Every frame of an elite's: whether it lies `over_him`, the local player. Of one to be struck (Hud.WARN_INK) it stays as it is.
+func make_way(over_him: bool, delta: float) -> void:
+	_told += delta
+	_off_him = 0.0 if over_him else _off_him + delta
+	var thin: bool = _told > READ_S and _off_him < STAYS_S and _ink != Hud.WARN_INK
+	modulate.a = move_toward(modulate.a, THIN if thin else 1.0, delta * (1.0 - THIN) / FADES_S)
+
+
 ## How far over the feet it ends.
 func top() -> float:
 	return -(TOP_Y + position.y)
+
+
+## What it takes of the picture (px from its bearer's feet), its plate too.
+func place() -> Rect2:
+	var wide: float = UiText.width(text) + (0 if _ink == UiText.INK else 2 * Hud.NOTE_PAD) + (EffectMarks.FABLE_SIZE + 2 if _ink == Hud.WARN_INK else 0)
+	return Rect2(-wide / 2.0, position.y + TOP_Y - (0 if _ink == UiText.INK else Hud.PLATE_UP), wide, UiText.LINE + (0 if _ink == UiText.INK else 1))
 
 
 func _draw() -> void:

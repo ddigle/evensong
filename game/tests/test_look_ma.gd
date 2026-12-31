@@ -130,9 +130,12 @@ func _check_game(turned: bool) -> void:
 		check(MapCam.now == (MapCam.MA if turned else MapCam.LAND if map == Config.MAP_SURFACE else MapCam.CAVE), "map %d through its camera" % map)
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+		_check_sign_dots(view, "map %d%s" % [map, ", turned" if turned else ""], turned)
 		if map == Config.MAP_SURFACE:
 			await _check_fine(main, view, "turned" if turned else "straight")
 			await _check_signs(main, view, turned)
+			await _check_name(main, view, turned)
+			await _check_thin(main, view, turned)
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 	if turned:  # another world whose village is still read: he may walk in the dark, by the keys of what he will see; and he gives it up
@@ -209,6 +212,87 @@ func _check_signs(main: Main, view: View3D, turned: bool) -> void:
 	a.heretics.clear()
 	main.player.vitals.buff_ticks = 0
 	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## The name of the elite who is near lies on nobody's bar or signs: those behind him go over it, whether his own bar shows yet or not.
+func _check_name(main: Main, view: View3D, turned: bool) -> void:
+	var where: String = "turned" if turned else "straight"
+	var a: Arena = main.arenas[main.current_map]
+	a.heretics.clear()
+	var foes: Array[HereticSim] = []
+	for off: Vector2 in [Vector2(0, 0), Vector2(10, -14), Vector2(-16, -20)] as Array[Vector2]:  # in the picture: he, and two behind him
+		foes.append(a.spawn_heretic(main.player.sim_position + MapCam.now.on_map(Vector2(60, 10) + off), HereticSim.KNIFE))
+	foes[1].hp = 5
+	foes[1].poison_ticks = 600
+	foes[2].hp = 5
+	await await_frames(3)
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	var them: Array[Heretic] = []
+	for h: HereticSim in foes:
+		them.append(main.combat_views[main.current_map].heretics[h.id])
+	for hurt: bool in [false, true] as Array[bool]:
+		foes[0].hp = 5 if hurt else foes[0].max_hp()
+		var tops: Array[float] = []
+		for named: bool in [false, true, false] as Array[bool]:
+			for i: int in 3:
+				them[i].show_sim(foes[i])
+			them[0].show_trick("여럿을 덮는 손", named)
+			view.cards.follow(main.player.position, 1.0)
+			view.cards.follow(main.player.position, 1.0)
+			var its: Rect2 = Cards3D._name_place(view.cards._of[them[0]], -them[0].bar_up) if named else Rect2()
+			for v: Heretic in them.slice(0 if hurt else 1):
+				var c: Cards3D.Card = view.cards._of[v]
+				var over: float = float(v.marks_over_bar())
+				var bar: Rect2 = Rect2(c.loft_at + Vector2(-Heretic.BAR_SIZE.x / 2.0, v.bar.position.y - v.bar_up - over), Vector2(Heretic.BAR_SIZE.x, Heretic.BAR_SIZE.y + over))
+				check(v.bar.visible and not (named and bar.intersects(its)), "%s, his own bar %s: the name %s is not on %s" % [where, hurt, its, bar])
+				if v == them[1]:
+					tops.append(bar.position.y)
+		check(tops[1] < tops[0] and (tops[2] == tops[0] or hurt), "%s, his own bar %s: who is behind goes over the name and comes back, unless the other bar is as near (%s)" % [where, hurt, tops])
+	a.heretics.clear()
+	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## The name of the elite who is near lets the player be seen where it lies on him, on his marks or on his number: once it has been read, and he alone.
+func _check_thin(main: Main, view: View3D, turned: bool) -> void:
+	var where: String = "turned" if turned else "straight"
+	var a: Arena = main.arenas[main.current_map]
+	a.heretics.clear()
+	var foe: HereticSim = a.spawn_heretic(main.player.sim_position, HereticSim.KNIFE)
+	await await_frames(3)
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	var it: Heretic = main.combat_views[main.current_map].heretics[foe.id]
+	var on: Vector2 = Vector2(14, 20)
+	var off: Vector2 = Vector2(90, 20)
+	check_eq(_solid(main, view, it, foe, on, 0.5, UiText.INK), 1.0, "%s: over his face it is first read" % where)
+	check(absf(_solid(main, view, it, foe, on, 1.0, UiText.INK) - HeadName.THIN) < 0.001, "%s: and then lets him be seen" % where)
+	check(view.cards._hero_place(view.cards._of[main.player]).intersects(Cards3D._name_place(view.cards._of[it], -it.bar_up)), "%s: it does lie on him" % where)
+	check(absf(_solid(main, view, it, foe, off, 0.3, UiText.INK) - HeadName.THIN) < 0.001, "%s: only just off him, still" % where)
+	check_eq(_solid(main, view, it, foe, off, 0.5, UiText.INK), 1.0, "%s: off him it is whole again" % where)
+	it.show_trick("", false)
+	check_eq(_solid(main, view, it, foe, on, 0.5, UiText.INK), 1.0, "%s: named anew, it is read first" % where)
+	_solid(main, view, it, foe, on, 1.0, UiText.INK)
+	check_eq(_solid(main, view, it, foe, on, 1.0, Hud.WARN_INK), 1.0, "%s: of one to be struck it stays whole" % where)
+	var over: Vector2 = on
+	while over.y > -40.0 and view.cards._hero_place(view.cards._of[main.player]).intersects(Cards3D._name_place(view.cards._of[it], -it.bar_up)):
+		over.y -= 1.0
+		_solid(main, view, it, foe, over, 0.0, UiText.INK)
+	check_eq(_solid(main, view, it, foe, over, 1.0, UiText.INK), 1.0, "%s: right over his head it is whole" % where)
+	Feel._live._number(main.player, main.player.sim_position, Feel.HEAD_UP, 8, Feel.Tone.HURT)
+	check(Feel.told_of(main.player).size() == 1 and Feel.told_of(it).is_empty(), "%s: his number, no foe's" % where)
+	check(absf(_solid(main, view, it, foe, over, 1.0, UiText.INK) - HeadName.THIN) < 0.001, "%s: but not on what he lost" % where)
+	a.heretics.clear()
+	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## How solid the name over `it` is once it has been `aside` of the player (px in the picture) for `secs`.
+func _solid(main: Main, view: View3D, it: Heretic, foe: HereticSim, aside: Vector2, secs: float, ink: Color) -> float:
+	foe.pos = main.player.position + MapCam.now.on_map(aside)
+	it.position = foe.pos
+	it.show_sim(foe)
+	it.show_trick("물러서는 칼", true, ink)
+	view.cards.follow(main.player.position, 0.0)
+	view.cards.follow(main.player.position, secs)
+	return it.trick_name.modulate.a
 
 
 ## The lamp of a friend who lies there (FriendMarks) hangs right over their bar, or their name, in either look: it covers neither, wherever in the picture they are.
@@ -479,6 +563,22 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990002))
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
 	await await_frames(1)
+
+
+## What the signs on the ground lie on knows where their picture lies, and cuts its steps where the dots are finer than its px (signed.gdshaderinc).
+func _check_sign_dots(view: View3D, where: String, turned: bool) -> void:
+	var on: Dictionary[String, ShaderMaterial] = {"the floor": view._floor_mat, "what covers it": view._signs_mat}
+	if view.town != null:
+		on["the village's land"] = view.town.laid
+	if view.delve != null:
+		on["the dungeon's"] = view.delve._laid
+	for what: String in on:
+		var m: ShaderMaterial = on[what]
+		var signs: Texture2D = m.get_shader_parameter(&"signs")
+		check(signs == view.flat.signs.get_texture(), "%s: %s has the signs' picture" % [where, what])
+		check_eq([m.get_shader_parameter(&"flat_at"), m.get_shader_parameter(&"flat_size")], [view.flat.corner, Vector2(view.flat.size)], "%s: %s knows where it lies" % [where, what])
+		check_eq(m.get_shader_parameter(&"signs_fine"), turned, "%s: %s has it in the picture's dots" % [where, what])
+		check(m.shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u.name == "signs_fine"), "%s: %s asks for it" % [where, what])
 
 
 ## Cards3D reckons by itself where a place is seen; the camera must say the same. A card's breadth lies along the picture's.

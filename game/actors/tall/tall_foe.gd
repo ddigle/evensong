@@ -60,12 +60,15 @@ static func names_of(kind: StringName, elite: bool, face: int) -> Array[String]:
 	return names[kind][face]
 
 
-## Reads those of `kinds` now, not on the frame in which the first of them comes (as HereticArt.warm).
+## Those of `kinds` are read ahead (TallSheet.want), not on the frame in which the first of them comes (as HereticArt.warm).
 static func warm(kinds: Array) -> void:
+	var names: PackedStringArray = []
 	for kind: StringName in kinds:
 		for elite: bool in [false, true]:
 			for who: String in names_of(kind, elite, 0):
-				TallSheet.named(who)
+				if not names.has(who):
+					names.append(who)
+	TallSheet.want(names)
 
 
 ## As `h` is now, in `pose` (HereticArt.pose's), who looks to `side` (Aim.Sector, in the picture), `off` (px) from his place: a blow shook him, or he is a

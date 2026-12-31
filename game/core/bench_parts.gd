@@ -9,8 +9,7 @@ const TAKE: int = 36
 ## Frames before the first: the card comes up to its clock.
 const WARM: int = 150
 
-const FLOOR_LINES: String = """float line = max(max(textureLod(signs, at + vec2(one.x, 0.0), 0.0).a, textureLod(signs, at - vec2(one.x, 0.0), 0.0).a),
-			max(textureLod(signs, at + vec2(0.0, one.y), 0.0).a, textureLod(signs, at - vec2(0.0, one.y), 0.0).a));"""
+const FLOOR_SIGNS: String = "vec4 s = sign_at(UV, dark) * drawn;"
 
 var v: View3D
 var lines: PackedStringArray = []
@@ -93,7 +92,7 @@ func _rows(root: Window, scale: float) -> Dictionary[String, Callable]:
 	# not off but drawn another way ("on" is as the game has it)
 	parts["~decor lit by corners"] = func(on: bool) -> void: _other(Decor3D._mat, "render_mode ", "render_mode vertex_lighting, ", on)
 	parts["~decor half as much"] = func(on: bool) -> void: _half(on)
-	parts["~floor, no dark lines"] = func(on: bool) -> void: _other(v._floor_mat, FLOOR_LINES, "float line = 0.0;", on)
+	parts["~floor, no signs"] = func(on: bool) -> void: _other(v._floor_mat, FLOOR_SIGNS, "vec4 s = vec4(0.0);", on)
 	parts["sun shadow"] = func(on: bool) -> void: v.sun.shadow_enabled = on
 	return parts
 
