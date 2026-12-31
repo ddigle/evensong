@@ -24,8 +24,8 @@ DRY = ["#29230f", "#443b1d", "#625631", "#81744a", "#a09365", "#bfb488"]
 RED = ["#4a0c12", "#7d1218", "#b01d1f", "#d93a2e", "#f47a5c", "#ffd0b0"]
 ORANGE = ["#6a2106", "#a83c08", "#d9640f", "#f38a1c", "#ffb347", "#ffe08e"]
 WINE = ["#3a0c10", "#611216", "#8c1d1a", "#b03320", "#cf5a34", "#e8936a"]
-SOIL = ["#2a1512", "#4a2a20", "#6e4230", "#8c573e", "#a56b4c", "#bd8562"]
-WET = ["#1c0f10", "#33201c", "#4b2f27", "#603d31", "#734b3c", "#8a5e4b"]
+SOIL = ["#3d1e11", "#5c321b", "#7d4727", "#965830", "#ad6a3a", "#c47f4b"]    # the tilled ground's own, dry and watered
+WET = ["#28140c", "#3f2314", "#56311c", "#693e24", "#7b4b2d", "#905d3b"]
 
 
 MOST = 215  # as on the older sheets: nothing alive is as bright as the altar's fire
@@ -108,26 +108,34 @@ class Cell:
 
 
 def mound(c, rng, ramp, seed):
-    wide, high = 21.0 + rng.uniform(-1, 1), 11.0
+    """A low heap: round below as well, where it runs out on the ground before it, with no line under it."""
+    wide, high, base = 20.5 + rng.uniform(-1, 1), 9.0, 73.5
+    waves = rng.uniform(0, 6.3, 3)
     for px in range(CELL):
         dx = (px + 0.5 - 40.0) / wide
         if abs(dx) >= 1:
             continue
-        top = high * (1 - dx * dx) ** 0.7 + 1.2 * math.sin(px * 0.9 + rng.uniform(0, 0.4))
-        for h in range(int(max(top, 1))):
-            y = 75 - h
-            k = 2 + (1 if h > top * 0.55 else 0) + (1 if h > top - 2.2 and dx < 0.45 else 0) - (1 if dx > 0.5 else 0) - (2 if h < 2 else 0)
-            c.put(px, y, ramp, k)
-    for _ in range(17):  # clods
-        dx = rng.uniform(-0.82, 0.82)
-        top = high * (1 - dx * dx) ** 0.7
-        x, y, r = 40 + dx * wide, 75 - rng.uniform(0.05, 0.9) * top, rng.uniform(1.1, 2.3)
+        round_ = (1 - dx * dx) ** 0.55
+        top = base - high * round_ - 0.8 * math.sin(px * 0.8 + waves[0]) - 0.5 * math.sin(px * 1.9 + waves[1])
+        low = base + 5.0 * round_ - 0.7 + 0.7 * math.sin(px * 1.1 + waves[2])
+        for y in range(int(round(top)), int(round(low))):
+            if not 0 <= y < CELL:
+                continue
+            up = (low - y) / max(low - top, 1.0)    # 1 along its ridge, 0 where it runs out
+            k = 0.7 + 3.4 * up ** 0.9 - 1.0 * dx + 0.45 * math.sin(px * 0.55 + y * 1.3 + waves[0]) + 0.35 * math.sin(px * 0.9 - y * 0.8 + waves[1])
+            if up < 0.13 and rng.random() < 0.4:
+                continue    # crumbs, and the ground between them
+            c.put(px, y, ramp, int(round(k)))
+    for _ in range(15):  # clods
+        dx = rng.uniform(-0.85, 0.85)
+        round_ = (1 - dx * dx) ** 0.55
+        x, y, r = 40 + dx * wide, base + 3.0 * round_ - rng.uniform(0.05, 0.95) * (high + 2.0) * round_, rng.uniform(1.1, 2.2)
         for py in range(int(y - r), int(y + r + 1)):
             for px in range(int(x - r), int(x + r + 1)):
-                if math.hypot(px + 0.5 - x, py + 0.5 - y) < r and c.a[min(py, CELL - 1), px, 3]:
-                    c.put(px, py, ramp, 4 if py < y - 0.2 else 1)
+                if math.hypot(px + 0.5 - x, py + 0.5 - y) < r and 0 <= py < CELL and c.a[py, px, 3]:
+                    c.put(px, py, ramp, (5 if dx < 0.2 else 4) if py < y - 0.2 else 1)
     for i in range(3):  # and the seeds that lie open
-        x, y = 34 + i * 6 + int(rng.integers(-1, 2)), 66 + int(rng.integers(0, 4))
+        x, y = 34 + i * 6 + int(rng.integers(-1, 2)), 67 + int(rng.integers(0, 4))
         c.put(x, y, seed, 4), c.put(x + 1, y, seed, 3), c.put(x, y + 1, seed, 2), c.put(x + 1, y + 1, seed, 1)
 
 
