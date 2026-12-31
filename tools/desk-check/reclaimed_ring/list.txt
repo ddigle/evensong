@@ -1,0 +1,9 @@
+script|film.gd|--village=oak --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --weather=clear --tag=day
+script|film.gd|--village=oak --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --weather=clear --night --tag=night
+script|film.gd|--map=new --look=ma --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --weather=clear --tag=ma_day
+script|film.gd|--map=new --look=ma --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --weather=clear --night --tag=ma_night
+script|film.gd|--village=oak --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --weather=clear --ash=0.8 --tag=ash_day
+script|film.gd|--village=oak --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --weather=clear --ash=0.8 --night --tag=ash_night
+script|film.gd|--map=new --look=ma --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --weather=clear --ash=0.8 --tag=ma_ash_day
+script|film.gd|--village=oak --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --weather=clear --faint=0 --tag=none_till_then
+script|film.gd|--village=oak --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --weather=clear --foe --tag=foe

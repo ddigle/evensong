@@ -1310,6 +1310,8 @@ func _check_to_repair() -> void:
 	inv.slots[20] = ItemStack.new(&"bow_t1", 1, 0, 0)
 	inv.armor = ItemStack.new(&"armor_t2", 1, 0, 65)
 	check_eq(Gear.to_repair(inv), 3, "half gone in hand's reach, broken in the bag, the armour on")
+	inv.armor.durability = 62
+	check_eq(Gear.due(inv).map(func(s: ItemStack) -> StringName: return s.id), [&"bow_t1", &"armor_t2", &"sword_t1"], "by the share that is left of each, not the points (62 of the armour's, 60 of the sword's)")
 	for kind: StringName in Crafting.STATION_OF.values():
 		check(NamesKo.station_prompt(kind, 3).contains("고칠 것 3") == (kind == Crafting.ANVIL), "%s: the anvil's alone" % kind)
 	check(not NamesKo.station_prompt(Crafting.ANVIL, 0).contains("고칠"), "nothing to mend: as before")
