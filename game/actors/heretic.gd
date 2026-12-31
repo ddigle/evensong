@@ -75,6 +75,8 @@ const LOAD_TOP: int = 27
 
 var rig: Node2D
 var body: Sprite2D
+## His figure for the turned look, in the small body's place (be_tall); null: he has none.
+var tall: TallFoe = null
 ## 2-3: the body's glowing pixels (unshaded, the same region), and the shield's and the heal's pictures (each a
 ## shaded sprite with its glow unshaded on top).
 var glow: Sprite2D
@@ -178,6 +180,22 @@ func _init() -> void:
 	add_child(stun_stars)
 
 
+## Shows his own figure (`on`: there is one, TallFoe.sheet_for), or the small body again.
+func be_tall(on: bool) -> void:
+	if on == (tall != null):
+		return
+	if on:
+		tall = TallFoe.new(TallFoe.sheet_for(self))
+		add_child(tall)
+		move_child(tall, rig.get_index() + 1)  # under a shield's light
+	else:
+		remove_child(tall)
+		tall.queue_free()
+		tall = null
+	rig.visible = not on
+	_shown_key = -1
+
+
 ## How far its prayer has come (0..1; below 0: none is under way), as a halo over its head. Before show_sim, which puts the marks over it.
 func show_prayer(fill: float) -> void:
 	if halo == null:
@@ -273,6 +291,9 @@ func show_sim(h: HereticSim) -> void:
 	anim = h.anim()
 	var strikes: bool = h.state == HereticSim.State.ATTACK
 	facing = _shown.of(h.pos, h.facing, h.attack_dir if strikes else Vector2.ZERO, _thrown(h) or strikes)
+	if tall != null:
+		tall.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else Color.WHITE
+		tall.show_sim(h, MapCam.now.side(_shown.sector), rig.position)
 	var row: int = RigData.sheet_row(facing)
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.
@@ -535,30 +556,35 @@ var _lift: float = -1.0
 func _lift_bar(h: HereticSim) -> bool:
 	var most: float = 0.0
 	if h.state == HereticSim.State.ATTACK:
-		most = float(_top(FABLE_TOPS, h.kind) - _top(STAND_TOPS, h.kind))
+		most = float(_raised(h.kind) - _stands(h.kind))
 	var was: float = _lift
 	_lift = most if was < 0.0 else move_toward(was, most, LIFT_PX * CombatView.steps)
 	return _lift != was
 
 
-static func _top(of: Dictionary[StringName, int], k: StringName) -> int:
-	return of.get(k, of[HereticSim.KNIFE])
+## How high over its feet a figure of kind `k` stands, and how high its arm goes (px).
+func _stands(k: StringName) -> int:
+	return ceili(tall.sheet.top * TallSheet.DOT) if tall != null else STAND_TOPS.get(k, STAND_TOPS[HereticSim.KNIFE])
+
+
+func _raised(k: StringName) -> int:
+	return ceili(tall.sheet.reach(TallFoe.ATTACK) * TallSheet.DOT) if tall != null else FABLE_TOPS.get(k, FABLE_TOPS[HereticSim.KNIFE])
 
 
 ## The bar's place (its inside's top row): its outline ends right over the figure as it is now (an elite's ×ELITE_SCALE).
 func bar_y() -> int:
-	return mini(rest_y(), _over(_top(STAND_TOPS, kind) + maxf(_lift, 0.0)))
+	return mini(rest_y(), _over(_stands(kind) + maxf(_lift, 0.0)))
 
 
 ## The same while it does not attack (Cards3D's height of its words).
 func rest_y() -> int:
 	var loaded: bool = carried != null and carried.visible
-	return _over(maxf(_top(STAND_TOPS, kind), LOAD_TOP if loaded else 0))
+	return _over(maxf(_stands(kind), LOAD_TOP if loaded else 0))
 
 
 ## The highest it goes: over its raised arm.
 func raised_y() -> int:
-	return mini(rest_y(), _over(_top(FABLE_TOPS, kind)))
+	return mini(rest_y(), _over(_raised(kind)))
 
 
 ## The bar's place over a figure `top` px high.

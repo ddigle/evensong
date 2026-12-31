@@ -1,23 +1,15 @@
 class_name TallFigure
-extends Node2D
+extends TallView
 ## View only (● R124): a Character as the turned look shows it (Character.be_tall), out of its class's TallSheet. It draws what the Character says (what it does,
-## Character.side: which of the eight ways it looks in the picture); how it goes it is told (went). The middle between its feet lies on the node's own place,
-## mirrored too, and its soles on the node's row. The figures' board sets every node down on a whole px of the game's (Cards3D), four dots: so whatever moves it by
-## less moves its pictures.
+## Character.side: which of the eight ways it looks in the picture); how it goes it is told (went).
 ## Of what its sheet has no picture of (TallActs) it is seen to do as much as a standing one can: it leans into its blow; struck, it is thrown back, and down, it
 ## falls over and lies there.
 ## In its hand it has what he holds (Character.wields), as far as its sheet has pictures of it.
 ## PROVISIONAL: it does not take the colours of his hair and clothes (BodyColors), and what of him stays behind in
 ## a dash is still the small body's (ThiefScenes).
 
-const DOT: float = TallSheet.DOT
-## PROVISIONAL (by eye): how far it leans into its own blow and is thrown back by another's (dots), the ticks it falls over in, by how large steps (radians), and
-## half as thick as it lies (dots).
-const LEANS: float = 6.0
-const THROWN: float = 8.0
+## PROVISIONAL (by eye): the ticks it falls over in where its sheet has no picture of that.
 const FALL_TICKS: float = 30.0
-const FALL_STEP: float = PI / 12.0
-const LIES: float = 16.0
 ## PROVISIONAL (by eye): how much wider the dark under it is while it is on its knee (TallActs.DOWN), with that and the foot behind on the ground too.
 const KNEELS_WIDE: float = 1.3
 ## PROVISIONAL (by eye): how long its lantern, that flared up as a light left it, takes to burn as before (ticks), and which frame that is if its sheet does not say.
@@ -27,26 +19,19 @@ const FLARE_FRAME: int = 3
 const LONG_AGO: float = 1e6
 
 var who: Character
-var sheet: TallSheet
-var gait: TallGait = TallGait.new()
-var parts: Dictionary[StringName, Sprite2D] = {}
 var _clock: float = 0.0
 var _does: int = -1  # Character.action, and for how long it has been seen to (ticks): who was never seen up lies there
 var _since: float = LONG_AGO
 var _up: float = LONG_AGO  # for how long it has been getting up from its knee (ticks)
 var _leaps: float = -1.0  # for how long it has been in a dash (ticks); less than 0: it is in none
 var _was: Vector2 = Vector2.INF
-var _row: int = 0  # as it was last drawn: the sheet's row, whether mirrored, how far over it lies (0 .. 1)
-var _mirrored: bool = false
-var _lies: float = 0.0
 var _kneels: float = 0.0  # how far down on its knee (0 .. 1)
 
 
 func _init(p_who: Character) -> void:
-	name = &"Tall"
+	super()
 	who = p_who
 	_does = who.action
-	light_mask = Config.LIGHT_LAYER_ACTORS
 	wear()
 
 
@@ -55,22 +40,7 @@ func wear() -> void:
 	var now: TallSheet = TallSheet.of(who.class_id)
 	if now == null or now == sheet:
 		return
-	sheet = now
-	for s: Sprite2D in parts.values():
-		remove_child(s)
-		s.queue_free()
-	parts.clear()
-	for l: StringName in sheet.layers:
-		var s: Sprite2D = Sprite2D.new()
-		s.name = String(l).replace(":", "_")
-		s.centered = false
-		s.region_enabled = true
-		s.texture = sheet.texture
-		s.light_mask = Config.LIGHT_LAYER_ACTORS
-		if TallSheet.shines(l):
-			s.material = FixtureView.unshaded_material()
-		add_child(s)
-		parts[l] = s
+	take(now)
 	show_now()
 
 
@@ -140,42 +110,21 @@ func show_now() -> void:
 		_up = LONG_AGO
 	var m: TallSheet.Move = sheet.moves[seen_move()]
 	var own: int = WayShown.OF_FACING[who.direction]
-	var side: int = who.side if who.side >= 0 and m.rows > 3 else own
-	_row = sheet.row_of(side)
-	_mirrored = sheet.mirrors(side)
-	var i: int = _row * m.frames + _frame(m)
-	var kind: StringName = m.shows(who.wields)
-	var bodied: StringName = m.body(who.wields)
-	for l: StringName in parts:
-		var s: Sprite2D = parts[l]
-		s.visible = m.src.has(l) and m.src[l][i] != Rect2() and (l == bodied if l in [TallSheet.BODY, TallSheet.ARMED] else TallSheet.kind_of(l) in [&"", kind])
-		if s.visible:
-			s.region_rect = m.src[l][i]
-			s.position = m.at[l][i] - sheet.foot.floor()
-	scale = Vector2(-DOT if _mirrored else DOT, DOT)
-	rotation = 0.0
-	_lies = 0.0
+	var side: int = who.side if who.side >= 0 and m.rows != 3 else own
+	_row = sheet.row_in(m, side)  # _frame's
 	_kneels = 0.0
 	if m == sheet.moves.get(TallActs.DOWN):
 		_kneels = 1.0 if m.enter == 0 else minf(_since / m.enter_ticks, 1.0) if who.action >= 0 else 1.0 - minf(_up / m.enter_ticks, 1.0)
-	# in dots; mirrored, the middle column would lie on the other side of the node
-	var to: Vector2 = Vector2(2.0 * fposmod(sheet.foot.x, 1.0) if _mirrored else 0.0, who.rig.position.y / DOT)
-	var ahead: Vector2 = Vector2.from_angle(side * PI / 4.0)
 	var stands: bool = m == sheet.moves[TallSheet.IDLE]
-	if who.action == RigData.Anim.DEATH and m != sheet.moves.get(TallActs.DOWN):  # on its back about its feet, and its middle comes to lie where they were
-		var t: float = minf(_since / FALL_TICKS, 1.0)
-		var turn: float = snappedf(t * t * PI / 2.0, FALL_STEP) * (-1.0 if TallSheet.looks_left(side) else 1.0)
-		_lies = absf(sin(turn))
-		if stands:
-			rotation = -turn
-			to += Vector2(sin(turn) * sheet.top * 0.4, -_lies * LIES)
+	var to: Vector2 = Vector2.ZERO
+	var falls: float = 0.0
+	if who.action == RigData.Anim.DEATH:
+		falls = falling(_since / FALL_TICKS) if m != sheet.moves.get(TallActs.DOWN) else 0.0
 	elif who.action == RigData.Anim.HURT and stands:
-		to -= (ahead * THROWN * maxf(1.0 - float(who.tick) / Config.HURT_TICKS, 0.0)).round()
+		to = thrown(side, float(who.tick) / Config.HURT_TICKS)
 	elif who.action >= 0 and stands and who.land > 0 and who.tick >= who.land and who.tick * 2 < who.land + _lasts():
-		to += (ahead * LEANS).round()
-	to = (transform.affine_inverse().basis_xform(to) * DOT).round()
-	for s: Sprite2D in parts.values():
-		s.position += to
+		to = leaning(side)
+	put(m, _frame(m), side, who.wields, to, falls, -who.rig.position.y / DOT)
 
 
 ## Where the middle of what shines in its hand is (px from its feet, in the picture); INF: nothing does.
@@ -197,17 +146,10 @@ func flares() -> float:
 	return maxf(1.0 - (who.land - who.tick) / rises, 0.0)
 
 
-## The picture of its body, the one that is seen.
-func body() -> Sprite2D:
-	return parts[TallSheet.ARMED] if parts.has(TallSheet.ARMED) and parts[TallSheet.ARMED].visible else parts[TallSheet.BODY]
-
-
-## Where it touches the ground, as FootShade3D.under has it: by the feet it stands on, whatever step it shows, or the shade would go in and out with each.
+## By the feet, and on its knee as much wider.
 func feet() -> Vector3:
-	if sheet.feet.is_empty():
-		return FootShade3D.UNKNOWN
-	var f: Vector3 = sheet.feet[_row if _row < sheet.feet.size() else 0] * DOT
-	return Vector3(-f.x if _mirrored else f.x, f.y * lerpf(1.0, KNEELS_WIDE, _kneels), maxf(-who.rig.position.y, 0.0)).lerp(Vector3(0.0, sheet.top * 0.7 * DOT, 0.0), _lies)
+	var f: Vector3 = super()
+	return f if f == FootShade3D.UNKNOWN else f * Vector3(1.0, lerpf(1.0, KNEELS_WIDE, _kneels), 1.0)
 
 
 ## How many px higher than over the tallest of the small bodies' hats what is worn over its head goes (EffectMarks), on the figure's own card.

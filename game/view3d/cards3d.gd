@@ -21,6 +21,13 @@ const FINE: int = int(MapCam.DOTS_PX)
 const TALL: Vector2i = SMALL * FINE
 const TALL_COLS: int = 5
 const TALL_ROWS: int = 2
+## The cell of a foe's, a villager's or the merchant's own (TallView), as fine: there may be sixteen foes and six of the village at once, and with what has a
+## large one they would not go into the picture. A row of them more lies under the others whenever the last one is full, MIDDLE_ROWS at most; who then still has
+## none keeps his small body.
+const MIDDLE: Vector2i = Vector2i(256, 256)
+const MIDDLE_FOOT: Vector2i = Vector2i(32, 52)
+const MIDDLE_COLS: int = 8
+const MIDDLE_ROWS: int = 4
 ## What is nearer the camera's middle than this (px) has its card (the far side of the screen lies deeper). PROVISIONAL (the old maps' camera; a
 ## new one's: View3D).
 const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
@@ -90,8 +97,9 @@ class Card:
 	var frame: RID = RID()  # its cell on the sheet, which cuts off what does not fit
 	var item: RID = RID()   # in it, the canvas item the node's own hangs on
 	var big: bool = false
-	var who: Character  # a player's: whose figure it is
-	var tall: bool = false  # and it is one of his class's own (_grow): in a cell of TALL
+	var grows: bool = false  # one who may have a figure of his own (TallView)
+	var tall: bool = false  # and he is seen by it (_grow): in a cell of TALL, or
+	var middle: bool = false  # of MIDDLE
 	var plain: bool = false
 	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
@@ -203,6 +211,10 @@ var _entities: Node2D
 var _free_small: Array[int] = []
 var _free_big: Array[int] = []
 var _free_tall: Array[int] = []
+var _free_middle: Array[int] = []
+## Where on the sheet the cells of TALL begin, and each row of those of MIDDLE (px down it); -1: there are none yet.
+var _tall_at: int = -1
+var _middle_at: PackedInt32Array = []
 var _turn: int = 0
 var _sheet_mat: ShaderMaterial
 var _mats: Dictionary[String, ShaderMaterial] = {}
@@ -297,8 +309,8 @@ func _left(n: Node) -> void:
 
 func _drop(c: Card, back: bool) -> void:
 	_far(c, back)
-	if back and c.tall and is_instance_valid(c.who):
-		c.who.be_tall(false)
+	if back and c.tall and is_instance_valid(c.node):
+		TallView.give(c.node, false)
 	if is_instance_valid(c.body):
 		c.body.queue_free()
 		if is_instance_valid(c.node):
@@ -384,7 +396,8 @@ func _dress(n: Node2D) -> void:
 	c.mesh.visible = false
 	_take_lights(c)
 	c.big = _is_big(n)
-	c.who = (n as Player).character if n is Player else null
+	c.grows = n is Player or n is Heretic or n is VillagerView or n is MerchantView
+	c.middle = not n is Player
 	c.walks = FootShade3D.body_of(n)
 	c.glides = n is Heretic or n is CreatureView or n is VillagerView or n is BossView
 	if n is Heretic or n is CreatureView:
@@ -759,12 +772,12 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 				c.mesh.visible = false
 				_far(c, true)
 				continue
-		if c.who != null:
+		if c.grows:
 			_grow(c)
 		if c.cell < 0 and not _near(c):
 			continue
-		var size: Vector2i = BIG if c.big else SMALL
-		var foot: Vector2i = BIG_FOOT if c.big else SMALL_FOOT
+		var size: Vector2i = _px(c)
+		var foot: Vector2i = MIDDLE_FOOT if c.tall and c.middle else BIG_FOOT if c.big else SMALL_FOOT
 		var corner: Vector2i = _corner(c)
 		var fine: int = FINE if c.tall else 1
 		RenderingServer.canvas_item_set_transform(c.item, Transform2D(0.0, Vector2.ONE * fine, 0.0, (Vector2(foot) - n.position) * fine))
@@ -792,7 +805,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			_put_bar(c, n as Heretic)
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size * fine))
 		if embers != null and n is Heretic:
-			_brand(c, n as Heretic, at, Vector2(foot), there)
+			_brand(c, n as Heretic, at, Vector2(foot), there, fine)
 		var ash: float = (n as Heretic).ash if n is Heretic else (n as CreatureView).ash if n is CreatureView else 0.0
 		if ash != c.gone:
 			if c.gone == 0.0 and View3D.live != null and View3D.live.debris != null:
@@ -807,25 +820,45 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 	shades.end()
 
 
-## Whoever has a figure of his class's own for this look is shown by it; he may take another class while he stands there.
+## Whoever has a figure of his own for this look is shown by it, if there is a cell for it. He may take another class while he stands there.
 func _grow(c: Card) -> void:
-	var tall: bool = MapCam.now.dotted and TallSheet.of(c.who.class_id) != null
-	if tall == c.tall and tall == (c.who.tall != null):
-		if tall and c.walks != c.who.seen_body():  # of another tall class, or he took his weapon (TallSheet.ARMED): another picture
-			c.walks = c.who.seen_body()
-			for s: Sprite2D in c.who.tall.parts.values() if c.cell >= 0 else [] as Array[Sprite2D]:
+	var own: TallSheet = TallView.sheet_of(c.node) if MapCam.now.dotted else null
+	var has: TallView = TallView.of(c.node)
+	if own != null and (c.cell < 0 or not c.tall) and not _widen(c):
+		own = null
+	if (own != null) == c.tall and (has.sheet if has != null else null) == own:
+		if own != null and c.walks != has.body():  # of another tall class, or he took his weapon (TallSheet.ARMED): another picture
+			c.walks = has.body()
+			for s: Sprite2D in has.parts.values() if c.cell >= 0 else [] as Array[Sprite2D]:
 				_glow(s, c)
 		return
 	_far(c, true)
-	if tall and sheet.size == SHEET:
-		sheet.size.y += TALL.y * TALL_ROWS
-		for i: int in range(TALL_COLS * TALL_ROWS - 1, -1, -1):
-			_free_tall.append(i)
-	c.tall = tall
-	c.who.be_tall(tall)
-	c.walks = c.who.seen_body()
+	c.tall = own != null
+	if has != null:
+		TallView.give(c.node, false)
+	TallView.give(c.node, c.tall)
+	c.walks = FootShade3D.body_of(c.node)
 	c.step = []
 	c.shade.x = INF
+
+
+## Makes sure that there is a cell for a figure of `c`'s own; false: there is none.
+func _widen(c: Card) -> bool:
+	if not (_free_middle if c.middle else _free_tall).is_empty():
+		return true
+	if c.middle and _middle_at.size() < MIDDLE_ROWS:
+		for i: int in range(MIDDLE_COLS - 1, -1, -1):
+			_free_middle.append(_middle_at.size() * MIDDLE_COLS + i)
+		_middle_at.append(sheet.size.y)
+		sheet.size.y += MIDDLE.y
+	elif not c.middle and _tall_at < 0:
+		for i: int in range(TALL_COLS * TALL_ROWS - 1, -1, -1):
+			_free_tall.append(i)
+		_tall_at = sheet.size.y
+		sheet.size.y += TALL.y * TALL_ROWS
+	else:
+		return false
+	return true
 
 
 ## The dark under the feet of `c`, who stands at `at`: `much` of it.
@@ -835,9 +868,9 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 		(c.node as BossView).shadow.visible = (c.node as BossView).exposed
 	var now: Array = [b.texture, b.region_rect, b.frame, b.global_transform.x.x, b.global_position - c.node.global_position]
 	if c.tall:
-		if c.who.tall.feet() == FootShade3D.UNKNOWN:
+		c.feet = TallView.of(c.node).feet()
+		if c.feet == FootShade3D.UNKNOWN:
 			return
-		c.feet = c.who.tall.feet()
 	elif now != c.step:
 		var feet: Vector3 = FootShade3D.under(c.node, b)
 		if feet != FootShade3D.UNKNOWN:
@@ -849,7 +882,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	if c.feet.z > FootShade3D.AIR_PX and not FootShade3D.fallen(c.node):
 		to = Vector4(c.feet.x, 0.0, c.feet.y * FootShade3D.AIR_WIDER, FootShade3D.AIR)
 	c.shade = to if c.shade.x == INF else c.shade.lerp(to, 1.0 - exp(-delta * FootShade3D.FOLLOW))
-	var turns: Vector2 = Vector2(c.shade.x / (BIG.x if c.big else SMALL.x), 1.0)  # the node's foot is in the middle of its cell
+	var turns: Vector2 = Vector2(c.shade.x / _px(c).x, 1.0)  # the node's foot is in the middle of its cell
 	if not turns.is_equal_approx(c.turns):
 		c.turns = turns
 		c.mesh.set_instance_shader_parameter(&"turns", turns)
@@ -958,9 +991,9 @@ func _part_bars(delta: float) -> void:
 
 
 ## The coal in the hand of heretic `h`, its red on his card, and his shape where he is hidden.
-func _brand(c: Card, h: Heretic, at: Vector2, foot: Vector2, there: float) -> void:
+func _brand(c: Card, h: Heretic, at: Vector2, foot: Vector2, there: float, fine: int) -> void:
 	var much: float = Embers3D.on(h)
-	var where: Vector2 = foot + Embers3D.place(h)
+	var where: Vector2 = (foot + Embers3D.place(h)) * fine
 	var brand: Vector3 = Vector3(where.x, where.y, much)
 	if c.mesh.material_overlay == null:
 		c.mesh.material_overlay = _behind
@@ -1238,8 +1271,10 @@ func shown(at: Vector2, high: float) -> Vector2:
 
 
 func _corner(c: Card) -> Vector2i:
+	if c.tall and c.middle:
+		return Vector2i(c.cell % MIDDLE_COLS * MIDDLE.x, _middle_at[c.cell / MIDDLE_COLS])
 	if c.tall:
-		return Vector2i(0, SHEET.y) + Vector2i(c.cell % TALL_COLS, c.cell / TALL_COLS) * TALL
+		return Vector2i(0, _tall_at) + Vector2i(c.cell % TALL_COLS, c.cell / TALL_COLS) * TALL
 	if c.big:
 		return Vector2i(SMALL.x * SMALL_COLS + (c.cell % BIG_COLS) * BIG.x, c.cell / BIG_COLS * BIG.y)
 	return Vector2i(c.cell % SMALL_COLS, c.cell / SMALL_COLS) * SMALL
@@ -1275,7 +1310,12 @@ func _last_flame(big: bool) -> Card:
 
 
 func _free_of(c: Card) -> Array[int]:
-	return _free_tall if c.tall else _free_big if c.big else _free_small
+	return (_free_middle if c.middle else _free_tall) if c.tall else _free_big if c.big else _free_small
+
+
+## Its cell, in px of the game.
+static func _px(c: Card) -> Vector2i:
+	return (MIDDLE if c.middle else TALL) / FINE if c.tall else BIG if c.big else SMALL
 
 
 ## Onto the sheet; false: it is full.
@@ -1290,7 +1330,7 @@ func _near(c: Card) -> bool:
 	c.frame = RenderingServer.canvas_item_create()
 	RenderingServer.canvas_item_set_parent(c.frame, sheet.world_2d.canvas)
 	RenderingServer.canvas_item_set_transform(c.frame, Transform2D(0.0, Vector2(_corner(c))))
-	RenderingServer.canvas_item_set_custom_rect(c.frame, true, Rect2(Vector2.ZERO, TALL if c.tall else BIG if c.big else SMALL))
+	RenderingServer.canvas_item_set_custom_rect(c.frame, true, Rect2(Vector2.ZERO, _px(c) * (FINE if c.tall else 1)))
 	RenderingServer.canvas_item_set_clip(c.frame, true)
 	c.item = RenderingServer.canvas_item_create()
 	RenderingServer.canvas_item_set_parent(c.item, c.frame)
