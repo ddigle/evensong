@@ -6,6 +6,7 @@ const C := preload("res://tests/test_combat.gd")
 const T := preload("res://tests/test_talents.gd")
 const SessionHostScript := preload("res://net/session_host.gd")
 const AT: Vector2 = Vector2(400, 400)
+const PORT: int = 24699
 
 var _seq: int = 0
 
@@ -19,6 +20,7 @@ func run() -> Array[String]:
 	_check_file()
 	_check_host()
 	await _check_game()
+	await _check_room()
 	return failures
 
 
@@ -156,6 +158,17 @@ func _check_blows() -> void:
 		check_eq(blow.call(silver, HereticSim.Struck.AFAR_SKILL), none, "%s: no skill's" % class_id)
 		if afar:
 			check_eq(blow.call(silver, how, false, true), none, "%s: not the poison's last" % class_id)
+		var straw: Callable = func(id: StringName) -> Array[Color]:
+			blow.call(silver, HereticSim.Struck.AFAR_SKILL)
+			Feel.straw_hit(p, AT, 14, &"", id)
+			var out: Array[Color] = []
+			for n: Node in feel.get_children():
+				if n is Feel.Shard:
+					out.append((n as Feel.Shard).modulate)
+			return out
+		var wisps: Array[Color] = [Feel.STRAW, Feel.STRAW]
+		check_eq(straw.call(silver), two, "%s: at the scarecrow too" % class_id)
+		check_eq(straw.call(Skills.PIERCING_ARROW), wisps, "%s: a skill there throws straw" % class_id)
 		check_eq(blow.call(Gear.base(silver)), none, "%s: not his first weapon" % class_id)
 		p.deed_names.names.append(&"dry_flask")
 		check_eq(blow.call(silver), bare, "%s: another name without one" % class_id)
@@ -243,6 +256,65 @@ func _shown(main: Main) -> int:
 	return main.hud.crafting.recipes.find_custom(func(r: Crafting.Recipe) -> bool: return r.gleams)
 
 
+## The card of every name, with the silver there, without, and with its gleam: none is taller than may be, and each has the name in it.
+func _check_cards(main: Main, row: int) -> void:
+	var panel: CraftingPanel = main.hud.crafting
+	var p: Player = main.player
+	var kept: Array[Array] = [main.vow.names.duplicate(), main.vow.gleams.duplicate()]
+	var silver: Array[ItemStack] = p.inventory.slots.duplicate()
+	for id: StringName in NamesKo.VOWS:
+		for state: String in ["to be made", "no silver", "has its gleam"] as Array[String]:
+			main.vow.names = [id] as Array[StringName]
+			main.vow.gleams.assign([id] if state == "has its gleam" else [])
+			for i: int in p.inventory.size():
+				p.inventory.slots[i] = null if state == "no silver" and silver[i] != null and silver[i].id == &"ingot_silver" else silver[i]
+			panel.refresh()
+			panel.selected = _shown(main)
+			if not check(panel.selected >= 0 or state == "has its gleam", "%s, %s: a row" % [id, state]) or panel.selected < 0:
+				continue
+			var card: InfoCard.Content = panel.card(p)
+			var tall: int = InfoCard.height_of(card, InfoCard.rows_of(card).size())
+			check(card.says(NamesKo.gleam_on(id)) and tall <= InfoCard.BESIDE_MAX_H, "%s, %s: the card names it, %d px tall" % [id, state, tall])
+			check_eq(card.says(NamesKo.GLEAM_DOES), state != "no silver", "%s, %s: all of what it does where there is room" % [id, state])
+	main.vow.names.assign(kept[0])
+	main.vow.gleams.assign(kept[1])
+	for i: int in p.inventory.size():
+		p.inventory.slots[i] = silver[i]
+	panel.refresh()
+	panel.selected = row
+
+
+## In a room: what he had put on a name alone is his there too, but there is no row for another.
+func _check_room() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--host=%d" % PORT, "--no-save", "--test-no-spawns", "--test-no-creatures"]))
+	add_node(main)
+	for i: int in 600:
+		if main.net.role == NetSession.Role.HOST and main.player != null and main.net.active:
+			break
+		await await_frames(1)
+	await await_frames(4)
+	if check(main.net.role == NetSession.Role.HOST and main.player != null, "setup: a room"):
+		var p: Player = main.player
+		var silver: StringName = Vow.silver(p.class_id())
+		p.inventory.slots[p.inventory.selected] = ItemStack.new(silver, 1, 0)
+		for id: StringName in [silver, &"ingot_silver", &"planks"] as Array[StringName]:
+			p.inventory.note_seen(id)
+		p.inventory.add(&"ingot_silver", 1)
+		main.vow.names = [&"dry_flask", &"few_wounds"] as Array[StringName]
+		main.vow.gleams = [&"few_wounds"] as Array[StringName]
+		check(p.deed_names == main.vow and Feel.gleam_of(p, silver) == Config.GLEAMS[Config.CALL_LEADER], "it flies there too")
+		main.vow.turn(silver, p.class_id())
+		var station: Crafting.StationAt = Crafting.StationAt.new()
+		station.kind = Crafting.ANVIL
+		station.rect = Rect2i(Aim.feet_cell(p.sim_position) + Vector2i(0, -2), Config.ANVIL_FOOTPRINT)
+		main.open_crafting(station)
+		check(main.hud.crafting.shared and main.hud.crafting.recipes.has(Crafting.recipe(silver)) and _shown(main) == -1, "at the anvil: no row for the other")
+		main.close_crafting()
+	main.get_parent().remove_child(main)
+	main.free()
+
+
 func _check_game() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--test-no-spawns", "--test-no-creatures"]))
@@ -285,6 +357,7 @@ func _check_game() -> void:
 		check(main.vow.goes_by(silver, p.class_id()) == &"dry_flask" and Crafting.refusal(panel.recipes[_shown(main)], p.class_id(), bag, main.world_progress()).is_empty(),
 			"another name chosen beside it: this one may have its own")
 		main.turn_name()
+		_check_cards(main, row)
 	main.close_crafting()
 	main.open_crafting(station)
 	check_eq(_shown(main), -1, "opened again: nothing to do for that name")

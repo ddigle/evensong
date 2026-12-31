@@ -587,8 +587,8 @@ func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 
 
 ## `me` tried a weapon on what stands with its foot at `foot` (Straw): `amount` over it, two straws and a dull thump, and the weapon's metal (`metal`, &"": none)
-## by itself, without the sound of a foe struck. Nothing holds and nothing shakes.
-static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName) -> void:
+## by itself, without the sound of a foe struck. Nothing holds and nothing shakes. `id`: the weapon or the skill it was, for the gleam of the weapon's name.
+static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName, id: StringName = &"") -> void:
 	if not shown(me) or amount <= 0:
 		return
 	_live._count(&"straw")
@@ -598,7 +598,7 @@ static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName)
 		Sfx.play(metal, foot)
 	if not _live._room():
 		return
-	var gleam: Color = gleam_of(me, me.action_item)
+	var gleam: Color = gleam_of(me, id)
 	for turn: float in METAL_BITS:
 		_live._bit(foot, Straw.MIDDLE_UP, MapCam.now.in_picture(me.sim_position.direction_to(foot)).rotated(turn), STRAW if gleam == NO_GLEAM else gleam)
 

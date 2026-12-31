@@ -77,7 +77,7 @@ func _windows(p: Player, silver: StringName) -> void:
 	for id: StringName in [silver, &"ingot_silver", &"planks"] as Array[StringName]:
 		bag.note_seen(id)
 	bag.add(&"ingot_silver", 2)
-	_main.vow.names.assign([&"dry_flask", &"few_wounds"])
+	_main.vow.names.assign([&"dry_flask", &"first_leader"])  # the longest name and the darkest colour
 	_main.vow.gleams.clear()
 	var d: WorldData = _main.current_world().data
 	d.put_placeable(Rect2i(Aim.feet_cell(p.sim_position) + Vector2i(0, -2), Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)

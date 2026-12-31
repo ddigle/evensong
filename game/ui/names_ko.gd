@@ -1771,6 +1771,7 @@ const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} �
 ## A name's gleam (Vow.gleams). ○ words.
 const GLEAM_ROW: String = "이름 벼리기"
 const GLEAM_DOES: String = "맞힐 때 튀는 조각의 빛깔만 바뀝니다. 세지지 않습니다."
+const GLEAM_DOES_SHORT: String = "튀는 조각의 빛깔만 바뀝니다."
 const GLEAM_ON: String = "지금 붙은 이름 '{name}'의 빛깔입니다."
 const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"

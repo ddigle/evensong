@@ -321,6 +321,8 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 		var named: StringName = deeds.goes_by(r.output, class_id)
 		if not named.is_empty():
 			c.blocks.insert(1, [[NamesKo.gleam_on(named), Vow.gleam(named)]])
+			if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:  # with where the silver is to be had
+				c.reword(NamesKo.GLEAM_DOES, NamesKo.GLEAM_DOES_SHORT)
 	if r.day and deeds.next_name() > 0:
 		c.line(NamesKo.day_count(deeds), UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
