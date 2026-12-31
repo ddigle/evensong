@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	_check_stops()
 	_check_light_edge()
 	_check_fine()
+	_check_all_that_flies()
 	return failures
 
 
@@ -200,15 +201,15 @@ func _check_fine() -> void:
 	_a.bolts.append(b)
 	view.sync([_p] as Array[Player])
 	_s.follow(_a, null, FRAME, view)
-	if check(_a.shots.size() == 2 and _s.flying.size() == 2 and _s.visible, "the arrow and the crossbow's, no light (%d of %d)" % [_s.flying.size(), _a.shots.size()]):
+	if check(_a.shots.size() == 2 and _s.flying.size() == 3 and _s.visible, "the arrow, the light and the crossbow's (%d, of %d his)" % [_s.flying.size(), _a.shots.size()]):
 		var foe: Stuck3D.Arrow = _s.flying[0]
 		var own: Stuck3D.Arrow = _s.flying[1]
 		check(roundi(own.look.r) == ShotArt.column_of(Vector2.RIGHT) and roundi(foe.look.r - Stuck3D.ENEMY) == ShotArt.column_of(Vector2.LEFT), "each on its way, the foe's first")
-		check(own.look.b == 1.0 and foe.place.basis.is_equal_approx(own.place.basis), "bright, and neither turned")
+		check(own.trail == Stuck3D.Trail.NONE and foe.trail == Stuck3D.Trail.NONE and foe.place.basis.is_equal_approx(own.place.basis), "nothing behind them, and neither turned")
 		check(foe.place.origin.is_equal_approx(_s._ground.at(b.pos, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise)), "over where it is (%s)" % foe.place.origin)
-		check(_s.material_override == Stuck3D._fine and _s._air.multimesh.visible_instance_count == 2 and _s.multimesh.visible_instance_count == 0, "in the air, none standing")
+		check(_s.material_override == Stuck3D._fine and _s._air.multimesh.visible_instance_count == 3 and _s.multimesh.visible_instance_count == 0, "in the air, none standing")
 	for s: Arena.Shot in _a.shots:
-		check((view.shots[s.id].get_node(^"Sprite") as Sprite2D).visible == (s.kind == Combat.Kind.BOLT), "drawn once (kind %d)" % s.kind)
+		check(not (view.shots[s.id].get_node(^"Sprite") as Sprite2D).visible, "drawn once (kind %d)" % s.kind)
 	check(view.kinds_view != null and not (view.kinds_view.bolts[b.id].get_node(^"Sprite") as Sprite2D).visible, "the crossbow's too")
 	_a.bolts.clear()
 	_shoot(Vector2.RIGHT)
@@ -225,6 +226,98 @@ func _check_fine() -> void:
 	check(_a.shots.size() == 1 and _s.flying.is_empty() and _s.material_override == null and _s._air.multimesh.visible_instance_count == 0, "through any other camera it draws none that flies")
 	check((view.shots[_a.shots[0].id].get_node(^"Sprite") as Sprite2D).visible, "but the card there was")
 	view.clear()
+
+
+## The piercing arrow, the holy light, the bottles and what falls out of the sky: each by its own cells of the fine sheet, over the place the rules have it at,
+## with what it leaves behind it; and none of them on a card as well.
+func _check_all_that_flies() -> void:
+	var was: MapCam = MapCam.now
+	for look: MapCam in [MapCam.MA, MapCam.OLD] as Array[MapCam]:
+		MapCam.now = look
+		_setup()
+		var root: Node2D = add_node(Node2D.new()) as Node2D
+		var entities: Node2D = Node2D.new()
+		root.add_child(entities)
+		var view: CombatView = CombatView.new()
+		root.add_child(view)
+		view.setup(_a, entities)
+		var one: Array[Player] = [_p]
+		_a.player_attack(_p, &"bow", Combat.aim_code(Vector2.DOWN))
+		_a.shots[0].pierce = true
+		_a.player_attack(_p, &"holy_light", Combat.aim_code(Vector2.LEFT))
+		for i: int in 5:
+			_a.step(_none)
+		_a.throw_potion(_p, &"potion_poison", 0, _p.sim_position + Vector2(60, 0))
+		_a.throw_potion(_p, &"torch", 0, _p.sim_position + Vector2(60, 0))
+		var bomb: Arena.Flask = Arena.Flask.new()
+		bomb.id = 9001
+		bomb.item = &"firebomb"
+		bomb.origin = _p.sim_position + Vector2(0, -60)
+		bomb.pos = bomb.origin + Vector2(Stuck3D.BURN_STEP_PX * 3.5, 0)
+		bomb.target = bomb.origin + Vector2(Stuck3D.BURN_STEP_PX * 7.0, 0)
+		_a.bombs.append(bomb)
+		var rain: Arena.Strike = _a.add_strike(Arena.StrikeKind.ARROWS, _p.sim_position + Vector2(40, 40), 32.0, Config.SKILL_FALL_TICKS, 1, 0, 0)
+		var rocks: Arena.Strike = _a.add_strike(Arena.StrikeKind.ROCKS, _p.sim_position + Vector2(-40, 40), 28.0, Config.SKILL_FALL_TICKS / 2, 1, 0, 0)
+		var later: Arena.Strike = _a.add_strike(Arena.StrikeKind.ROCKS, _p.sim_position, 28.0, Config.SKILL_FALL_TICKS + 1, 1, 0, 0)
+		view.sync(one)
+		_s.follow(_a, null, FRAME, view)
+		var cards: Array[bool] = []
+		for id: int in view.shots:
+			cards.append((view.shots[id].get_node(^"Sprite") as Sprite2D).visible)
+		for f: Arena.Flask in _a.flasks:
+			if f.item == &"potion_poison":
+				cards.append((view.flasks[f.id].get_node(^"Sprite") as Sprite2D).visible)
+			else:
+				check((view.flasks[f.id].get_node(^"Sprite") as Sprite2D).visible, "what is no potion keeps its item's picture")
+		var glows: Sprite2D = view.kinds_view.bombs[9001].get_node_or_null(^"Glow") as Sprite2D
+		check(glows == null or glows.visible == (look == MapCam.OLD), "nor its flame twice")
+		cards.append_array([(view.kinds_view.bombs[9001].get_node(^"Sprite") as Sprite2D).visible, view.strike_falls[rain.id].visible, view.strike_falls[rocks.id].visible])
+		check_eq(cards, [look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD], "each drawn once")
+		check(not view.strike_falls[later.id].visible, "and nothing before it falls")
+		if look == MapCam.OLD:
+			check(_s.flying.is_empty(), "none of them here")
+			view.clear()
+			continue
+		var seen: Dictionary[int, Stuck3D.Arrow] = {}  # by the first of its kind's cells
+		var count: Dictionary[int, int] = {}
+		for s: Stuck3D.Arrow in _s.flying:
+			var first: int = 0
+			for from: int in [Stuck3D.FLASKS, Stuck3D.BOMBS, Stuck3D.LIGHTS, Stuck3D.ROCKS] as Array[int]:
+				if s.picture >= from:
+					first = from
+			if first == 0 and s.trail == Stuck3D.Trail.RAIN:
+				first = -1
+			count[first] = count.get(first, 0) + 1
+			seen[first] = s
+			check(s.look.is_equal_approx(Color(s.picture, s.flown, s.angle, float(s.trail))), "the shader is told (%s)" % s.look)
+		check_eq(count, {0: 1, Stuck3D.LIGHTS: 1, Stuck3D.FLASKS: 1, Stuck3D.BOMBS: 1, -1: CombatView.STRIKE_SHAPES, Stuck3D.ROCKS: CombatView.STRIKE_SHAPES}, "one of each, and what a strike brings")
+		if count.size() < 6:
+			continue
+		var up: float = 1.0 / look.rise
+		var arrow: Arena.Shot = _a.shots[0]
+		check(roundi(seen[0].picture) == ShotArt.column_of(Vector2.DOWN) and seen[0].trail == Stuck3D.Trail.FLAME and seen[0].at == arrow.pos, "the piercing arrow burns")
+		check(is_equal_approx(seen[0].angle, Ground3D.lies_at(Vector2.DOWN)) and seen[0].flown > 0.0
+			and is_equal_approx(seen[0].flown, Ground3D.on_screen(look.in_picture(arrow.pos - arrow.origin)).length() * MapCam.DOTS_PX), "as far as it is seen to have come (%s)" % seen[0].flown)
+		check(seen[Stuck3D.LIGHTS].trail == Stuck3D.Trail.LIGHT and seen[Stuck3D.LIGHTS].picture < Stuck3D.LIGHTS + Stuck3D.LIGHT_FRAMES, "the light's")
+		check_eq(int(seen[Stuck3D.FLASKS].picture - Stuck3D.FLASKS) / ShotArt.FLASK_FRAMES, Potions.Effect.POISON, "the poison's bottle")
+		check(int(seen[Stuck3D.BOMBS].picture) == Stuck3D.BOMBS + 3 and seen[Stuck3D.BOMBS].place.origin.is_equal_approx(_s._ground.at(bomb.pos, CombatView.flask_lift(0.5) * up)), "the fire's, at the top of its way")
+		for s: Stuck3D.Arrow in _s.flying:
+			if s.trail == Stuck3D.Trail.RAIN:
+				check(s.at.distance_to(rain.pos) <= rain.radius and s.high >= CombatView.fall_offset(rain.left()) and int(s.picture) == ShotArt.DIRS / 4, "straight down into the circle")
+			elif s.trail == Stuck3D.Trail.ROCK:
+				check(s.at.distance_to(rocks.pos) <= rocks.radius and s.high > Stuck3D.ROCK_HALF and s.picture < Stuck3D.ROCKS + Stuck3D.ROCK_SHAPES * Stuck3D.ROCK_TURNS, "and the rocks into theirs")
+		rain.age = rain.delay
+		rocks.age = rocks.delay
+		_s.follow(_a, null, FRAME, view)
+		for s: Stuck3D.Arrow in _s.flying:
+			if s.trail == Stuck3D.Trail.RAIN or s.trail == Stuck3D.Trail.ROCK:
+				check_eq(s.high, Stuck3D.ARROW_HALF if s.trail == Stuck3D.Trail.RAIN else Stuck3D.ROCK_HALF, "all on the ground at once")
+		view.clear()
+		for i: int in Stuck3D.FLYING:
+			_a.add_strike(Arena.StrikeKind.ROCKS, _p.sim_position, 28.0, 2, 1, 0, 0)
+		_s.follow(_a, null, FRAME)
+		check(_s.flying.size() == Stuck3D.FLYING and _s.flying[0] != null, "no more than there is room for")
+	MapCam.now = was
 
 
 func _check_many() -> void:
