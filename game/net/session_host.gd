@@ -2319,6 +2319,8 @@ func _setup_combat() -> void:
 			Hauler.ways(w.data.world_seed, w.data.size)  # while the session opens, as Main.ensure_combat
 		if BossSim.who_on(map) != &"":
 			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds); 2-4c: the saint's too
+		a.mixed_on = true
+		a.mixed_as = s.options.test_mixed
 		if map == Config.MAP_SURFACE:
 			a.road_on = true
 			a.herd = Creatures.new()
@@ -2647,7 +2649,8 @@ func _setup_spread() -> void:
 
 ## One tick of the surface's clock, whatever map anyone is on (none while --time pins it); a new phase is logged and goes to every client
 ## (_send_world). Past its end the night's procession is let go and a day begins, as alone (Main.step_day, WorldProgress.pass_time): its
-## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on. At dusk the next procession is called.
+## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on. At dusk the next procession is called, and
+## who puts out the lamps of the road.
 func _step_day() -> void:
 	var was: int = day.phase()
 	var before: int = day.ticks
@@ -2672,6 +2675,8 @@ func _step_day() -> void:
 			var from: Vector2 = walk.call_up(sa.spread, sa.data.world_seed, progress.day)
 			if from != Vector2.ZERO:
 				tell(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE, true)
+		if sa != null and sa.snuffer != null and progress != null and day.phase() == DayClock.Phase.DUSK:
+			sa.snuffer.call_up(sa.data.world_seed, progress.day)
 	if progress != null:
 		_mark_the_day(progress)
 	if walk != null:
