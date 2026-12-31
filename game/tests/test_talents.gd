@@ -356,7 +356,13 @@ func _check_spits() -> void:
 			ticks[how] = ticks.get(how, 0) + 1
 			if not b.done:
 				var n: Node2D = _trail(folk, view, a, b)
-				check(b.dragged == (n != null and n.visible), "%s: the light behind it at %s" % [how, b.pos])
+				check(n != null and b.dragged == n.visible, "%s: the light behind it at %s" % [how, b.pos])
+				if ticks[how] == 1 and n != null:
+					var cards: Cards3D = Cards3D.new()
+					var card: Cards3D.Card = Cards3D.Card.new()
+					cards._glow(n, card)
+					check_eq(card.glows, [n], "a light in a dark dungeon too, from its first tick")
+					cards.free()
 				if slow.is_empty() or slow[-1] != b.dragged:
 					slow.append(b.dragged)
 		check_eq([b.stopped_by, slow], ["spent", [false, true, false] if how == "hat" else [false]], "%s: past him, slow only near him" % how)
@@ -368,7 +374,7 @@ func _check_spits() -> void:
 static func _trail(folk: Node2D, view: HereticKindsView, a: Arena, b: BossFight.Bolt) -> Node2D:
 	view.sync()
 	var n: Node = folk.get_node_or_null("HereticBolt_%d" % b.id)
-	return n.get_node_or_null(^"Drag") as Node2D if n != null and a.bolts.has(b) else null
+	return n.get_node_or_null(HereticKindsView.DRAG) as Node2D if n != null and a.bolts.has(b) else null
 
 
 func _check_hidden() -> void:

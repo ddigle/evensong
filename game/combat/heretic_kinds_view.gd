@@ -47,9 +47,10 @@ const BURN_RING_SHARE: float = 0.6
 static var watch_feet: Vector2 = Vector2.INF
 ## IMPL (2-4a): a thing first seen this many ticks after it was made is an old one (a map entry's snapshot), silent: more than a late event's delay.
 const LATE_TICKS: int = 30
-## PROVISIONAL (by eye): the light behind a bolt a talent slows (_drag): each dot's way behind it and its side (px).
+## PROVISIONAL (by eye): the light behind a bolt a talent slows (_add_drag): each dot's way behind it and its side (px).
 const DRAG_DOTS: Array[Vector2] = [Vector2(9, 2), Vector2(13, 2), Vector2(17, 1), Vector2(21, 1)]
 const DRAG_LIGHT: Color = Color8(0xf6, 0xe2, 0xa4)
+const DRAG: NodePath = ^"Halo"
 
 var arena: Arena
 var entities: Node2D
@@ -149,10 +150,11 @@ func sync() -> void:
 			var sp: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 			sp.rotation = Ground3D.lies_at(b.dir)
 			sp.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
+			_add_drag(n, b.dir)
 			bolts[b.id] = n
 			_sound(&"crossbow", "bolt%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
-		_drag(n, b)
+		(n.get_node(DRAG) as Node2D).visible = b.dragged
 	_drop_missing(bolts, seen)
 	_sync_spits()
 	var flying: Dictionary[int, bool] = {}
@@ -274,11 +276,12 @@ func _sync_spits() -> void:
 				(part as Sprite2D).rotation = Ground3D.lies_at(b.dir)
 				(part as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
 				(part as Sprite2D).offset = _fx_offset("spit")
+			_add_drag(n, b.dir)
 			n.set_meta(&"spit", b)
 			spits[b.id] = n
 			_sound(&"spit", "spit%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
-		_drag(n, b)
+		(n.get_node(DRAG) as Node2D).visible = b.dragged
 		for part: Node in n.find_children("*", "Sprite2D", false, false):
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
 	for id: int in spits:
@@ -299,25 +302,22 @@ func _sync_spits() -> void:
 			_free(s)
 
 
-## The light behind bolt `b`, whose picture is `n`, while a talent slows it (Talents.SPITS): a few dots along the way it came.
-func _drag(n: Node2D, b: BossFight.Bolt) -> void:
-	var tail: Node2D = n.get_node_or_null(^"Drag") as Node2D
-	if tail == null:
-		if not b.dragged:
-			return
-		tail = Node2D.new()
-		tail.name = &"Drag"
-		tail.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
-		tail.material = FixtureView.unshaded_material()
-		tail.draw.connect(_draw_drag.bind(tail, Vector2.from_angle(Ground3D.lies_at(b.dir))))
-		n.add_child(tail)
-	tail.visible = b.dragged
+## The light behind a bolt that flies along `way`, whose picture is `n`: a few dots along the way it came, shown while a talent slows it (Talents.SPITS). There
+## from the start: a card in the 3D view asks only once what of it shines (Cards3D._glow, by this name), and leaves out what is half clear.
+static func _add_drag(n: Node2D, way: Vector2) -> void:
+	var tail: Node2D = Node2D.new()
+	tail.name = StringName(DRAG)
+	tail.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
+	tail.material = FixtureView.unshaded_material()
+	tail.visible = false
+	tail.draw.connect(_draw_drag.bind(tail, Vector2.from_angle(Ground3D.lies_at(way))))
+	n.add_child(tail)
 
 
-func _draw_drag(tail: Node2D, way: Vector2) -> void:
+static func _draw_drag(tail: Node2D, way: Vector2) -> void:
 	for i: int in DRAG_DOTS.size():
 		var dot: Vector2 = DRAG_DOTS[i]
-		tail.draw_rect(Rect2((-way * dot.x).round() - Vector2.ONE * floorf(dot.y / 2.0), Vector2.ONE * dot.y), Color(DRAG_LIGHT, 1.0 - 0.22 * i))
+		tail.draw_rect(Rect2((-way * dot.x).round() - Vector2.ONE * floorf(dot.y / 2.0), Vector2.ONE * dot.y), DRAG_LIGHT.darkened(0.15 * i))
 
 
 ## R75: what puts effect `fx`'s anchor on a centred sprite's place (it turns with the sprite).
