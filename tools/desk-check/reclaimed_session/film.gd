@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films ground taken back round a broken shrine (Reclaimed) in a session, on the host's screen and on a guest's at the same time. For list.txt, two lines that
 ## start together:
-##   script|film.gd|--host=24661 --net-start=1 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --bot=wait:99999
+##   script|film.gd|--host=24661 --net-start=1 --class=paladin --test-no-spawns --test-no-creatures --bot=wait:99999
 ##   script|film2.gd|--join=127.0.0.1:24661 --class=archer --bot=wait:99999
 ## The host cleanses the ground as the guest stands by it: both see the row and the word. The next dawn both are told where something came up, each from where
 ## he stands. Pictures: OUT/<host | guest>_<n>_<what>.png.

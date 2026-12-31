@@ -1,2 +1,2 @@
-script|film.gd|--host=24661 --net-start=1 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --bot=wait:99999
+script|film.gd|--host=24661 --net-start=1 --class=paladin --test-no-spawns --test-no-creatures --bot=wait:99999
 script|film2.gd|--join=127.0.0.1:24661 --class=archer --bot=wait:99999
