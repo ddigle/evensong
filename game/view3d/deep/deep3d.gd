@@ -454,7 +454,7 @@ func lay(flat: Flat3D) -> void:
 		_laid.render_priority = -1  # as the village's (Town3D)
 		_laid.set_shader_parameter(&"nearer", NEARER)
 	_laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
-	_laid.set_shader_parameter(&"signs", flat.signs.get_texture())
+	flat.lend_signs(_laid)
 	if again:
 		return
 	_node(sheet_over(data.size), _laid, false)

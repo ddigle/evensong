@@ -101,6 +101,12 @@ func follow(center: Vector2, above_center: Vector2) -> void:
 		RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME) > 0  # what else draws may not count
 
 
+## To what shows the signs themselves (signed.gdshaderinc): their picture, and whether its px are larger than the dots of what is seen.
+func lend_signs(m: ShaderMaterial) -> void:
+	m.set_shader_parameter(&"signs", signs.get_texture())
+	m.set_shader_parameter(&"signs_fine", MapCam.now.dotted)
+
+
 ## What the shaders with warned.gdshaderinc in them go by, for this frame.
 func tell_signs(to: Array[ShaderMaterial]) -> void:
 	for m: ShaderMaterial in to:

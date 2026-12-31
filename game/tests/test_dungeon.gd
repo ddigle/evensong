@@ -27,6 +27,8 @@ func run() -> Array[String]:
 	_check_generator_rules(DungeonSet.OLD, SEEDS)
 	_check_generator_rules(DungeonSet.WIDE, WIDE_SEEDS)  # R112
 	_check_determinism()
+	_check_fresh()
+	_check_surface_decor()
 	_check_wide_set()
 	_check_surface_entrance()
 	_check_cave_view()
@@ -697,6 +699,52 @@ func _check_determinism() -> void:
 	check_ne(a.content_hash(), SurfaceGen.generate(Config.DEFAULT_SEED).content_hash(), "the dungeon is not the surface")
 	check_eq(DungeonGen.seeds_digest(), DungeonGen.SEEDS_GOLDEN, "M3b: the dungeons of seeds 1..%d unchanged (DungeonGen.SEEDS_GOLDEN, --smoke)" %
 		DungeonGen.SEEDS_DIGEST_COUNT)
+
+
+## A dungeon to live in (DungeonGen.fresh) is build's in all it holds, and digging in it leaves the one kept for those who only look.
+func _check_fresh() -> void:
+	for by: DungeonSet in [DungeonSet.OLD, DungeonSet.WIDE]:
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+			var want: WorldData = DungeonGen.build(77, by.sizes[map], map)[0]
+			var have: WorldData = DungeonGen.fresh(77, by.sizes[map], map)
+			var kept: WorldData = DungeonGen.as_made(77, by.sizes[map], map)[0]
+			var other: PackedStringArray = []
+			for v: Dictionary in want.get_property_list():
+				var called: String = v["name"]
+				var usage: int = v["usage"]
+				if usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not called.begins_with("_blocked") and want.get(called) != have.get(called):  # (worked out when it is asked for)
+					other.append(called)
+			check(other.is_empty(), "dungeon %d of %s: as build makes it (%s)" % [map, by.sizes[map], ", ".join(other)])
+			for layer: int in WorldData.LAYER_COUNT:
+				have.set_value(layer, Vector2i(3, 3), want.get_value(layer, Vector2i(3, 3)) + 1)
+			check(have.content_hash() != want.content_hash() and kept.content_hash() == want.content_hash(), "and dug in, the kept one stays")
+			if map == Config.MAP_DUNGEON2:
+				var layout: DungeonGen.Layout = DungeonGen.build(77, by.sizes[map], map)[1]
+				check_eq(DungeonGen.boss2_room(77, by.sizes[map]), layout.rooms[layout.boss_room], "the second boss's room is the kept one's")
+
+
+## The surface's decor laid out at once is what looking at every tile gives, and every square of it is new.
+func _check_surface_decor() -> void:
+	for kind: Village.Kind in [Village.Kind.NONE, Village.Kind.RIVER]:
+		var d: WorldData = SurfaceGen.generate(77, Config.MAP_SIZE, kind)
+		var once: DecorView = add_node(DecorView.new()) as DecorView
+		var each: DecorView = add_node(DecorView.new()) as DecorView
+		once.setup(d)
+		each.data = d
+		for y: int in d.size.y:
+			for x: int in d.size.x:
+				each.update_cell(Vector2i(x, y))
+		check(once.sprites.size() > 500 and once.sprites.keys() == each.sprites.keys(), "the same tiles have some")
+		check(once.sprites.keys().all(func(c: Vector2i) -> bool: return once.sprites[c].texture == each.sprites[c].texture and once.sprites[c].position == each.sprites[c].position),
+			"the same pictures in the same places")
+		var squares: Array[Vector2i] = once.changed.keys()
+		var all: Array[Vector2i] = each.changed.keys().filter(func(k: Vector2i) -> bool: return d.in_bounds(k * DecorView.SQUARE))  # a face hangs below the last row
+		squares.sort()
+		all.sort()
+		check(squares == all and squares.size() == ceili(float(d.size.x) / DecorView.SQUARE) * ceili(float(d.size.y) / DecorView.SQUARE), "every square is new")
+		var was: int = once.revision
+		once.setup(d)
+		check(once.changed.values().all(func(r: int) -> bool: return r > was), "and again when it is laid out again")
 
 
 ## R112: the wide dungeons are the same everywhere too, known by their size, and their heretics come from outside the arrival room, far enough
