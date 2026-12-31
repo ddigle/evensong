@@ -327,7 +327,7 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 ## (its frame), and a list of `total` rows that do not all fit keeps MORE_H px under its rows for the line that counts the rest.
 ## A panel `wide` px wide that reaches over the bag's slots ends above them.
 static func rows_fit(view: Vector2i, total: int = 0, wide: int = 0) -> int:
-	var bottom: int = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, view).position.y - 1 - SKILL_ROW_GAP
+	var bottom: int = Hud.skill_row_top(Config.HOTBAR_SLOTS, view) - SKILL_ROW_GAP
 	if view.x - MARGIN - wide < Hud.slot_origin(Config.HOTBAR_SLOTS - 1, Config.HOTBAR_SLOTS, view).x + Hud.SLOT:
 		bottom = mini(bottom, Hud.slot_origin(Config.INVENTORY_SLOTS - 1, Config.HOTBAR_SLOTS, view).y)
 	var room: int = bottom - MARGIN - 2 * PAD - HEADER + ROW_GAP
@@ -662,7 +662,7 @@ func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: in
 	if grade == ItemDB.Grade.FINE:
 		draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), Hud.FINE_MARK)
 	if count > 1:
-		Hud.draw_digits(self, count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
+		Hud.draw_count(self, count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
 	if durability >= 0:
 		Hud.draw_durability(self, o, durability, Gear.max_durability(item))
 

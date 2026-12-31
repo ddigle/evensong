@@ -19,6 +19,8 @@ const STARS: int = 3
 const FREE_SIDE: float = 16.0
 const FREE_TOP: float = 54.0
 const FREE_BOTTOM: float = 72.0
+## The effects begin so much lower in the turned look, under R's key (SkillRow): the embers stand as far under the first of them as elsewhere.
+const FREE_TOP_APART: float = 76.0
 const APART: float = RADIUS * 2.0 + 3.0
 ## The player that near the picture's edge: they stand this far from him instead, and never nearer the edge than EDGE.
 const FROM_ME: float = 24.0
@@ -92,7 +94,8 @@ static func seen(at: Vector2, view: Vector2, covered: Rect2) -> bool:
 ## Where the embers of the foes at `at` in the picture stand: on the way from the player at `from` to each, at the edge of what is kept free for them,
 ## moved along it until they are APART.
 static func marks_at(at: PackedVector2Array, from: Vector2, view: Vector2) -> PackedVector2Array:
-	var free: Rect2 = Rect2(FREE_SIDE, FREE_TOP, view.x - FREE_SIDE * 2.0, view.y - FREE_TOP - FREE_BOTTOM)
+	var top: float = FREE_TOP_APART if SkillRow.on() else FREE_TOP
+	var free: Rect2 = Rect2(FREE_SIDE, top, view.x - FREE_SIDE * 2.0, view.y - top - FREE_BOTTOM)
 	var me_in: Vector2 = from.clamp(Vector2.ONE * EDGE, view - Vector2.ONE * EDGE)
 	free = free.merge(Rect2(me_in, Vector2.ZERO).grow(FROM_ME)).intersection(Rect2(Vector2.ZERO, view).grow(-EDGE))
 	var along: PackedFloat32Array = []
