@@ -12,6 +12,7 @@ var altar: AltarGhost
 var shown: MeshInstance3D
 ## The target's brackets (TargetMarker) on the top of the wall or shut door they are for: it stands over the ground they are drawn on.
 var brackets: MeshInstance3D
+var top_at: Vector3 = Vector3.INF  # where they lie, or would (AimMark3D, which shows it instead through a dotted camera); INF: no such wall there
 var _brackets: Dictionary[TargetMarker.Look, PlaneMesh] = {}
 var _mats: Dictionary[Texture2D, ShaderMaterial] = {}
 var _walls: Dictionary[bool, ArrayMesh] = {}
@@ -56,6 +57,7 @@ func point(target: TargetMarker, d: WorldData) -> void:
 	if not Walls3D.topped(d, c) and Walls3D.topped(d, c + Vector2i.UP) and BuildView.shows_face(d, c + Vector2i.UP):
 		c += Vector2i.UP  # its face, over this tile: a right click there takes that wall down
 	brackets.visible = target.visible and Walls3D.topped(d, c)
+	top_at = Vector3.INF
 	if brackets.visible:
 		if not _brackets.has(target.look):
 			_brackets[target.look] = _bracket_mesh(target.look)
@@ -63,6 +65,8 @@ func point(target: TargetMarker, d: WorldData) -> void:
 		var on: Vector2 = Walls3D.foot_of(d, c).get_center()
 		var top: float = Walls3D.top_of(d, ground, c)
 		brackets.position = Vector3(on.x * Ground3D.PX, top + LIFT.y / 2.0, on.y / Ground3D.A * Ground3D.PX)
+		top_at = brackets.position
+		brackets.visible = not MapCam.now.dotted
 
 
 func leave() -> void:

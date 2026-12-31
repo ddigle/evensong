@@ -169,6 +169,15 @@ static func broken(id: StringName, r: FightRecord, who: int, class_id: String) -
 	return "ticks" if ticks > 0 and r.ticks > ticks else ""
 
 
+## How many of the times the vows on `boss` (Config.VOWS' "boss") leave one of `class_id` are over once the fight has lasted `ticks`.
+static func times_over(boss: StringName, ticks: int, class_id: String) -> int:
+	var n: int = 0
+	for id: StringName in Config.VOWS:
+		var most: int = number(id, "ticks", class_id)
+		n += int(boss_of(id) == boss and most > 0 and ticks > most)
+	return n
+
+
 ## The same of a fight that is won (its record finished): what it still lacks too ("near", "share").
 static func missed(id: StringName, r: FightRecord, who: int, class_id: String) -> String:
 	var why: String = broken(id, r, who, class_id)

@@ -82,6 +82,8 @@ var skills_copy: SkillState = SkillState.new()
 var skills_copy_moving: bool = false
 var skills_copy_alive: bool = true
 var skills_msgs: int = 0
+## Host: what this member's client was last told of a fight that is on (SessionHost._send_fights), by boss: [its FightRecord, what was told (Vector3i)].
+var fights_told: Dictionary[int, Array] = {}
 ## Host (M10b): this member's zeal as its last ZEAL event said it (percent, the host tick it runs out; 0 / 0 = none), so a zeal
 ## given, renewed or ended early (a death) goes out once and one running out on time sends nothing.
 var zeal_sent_pct: int = 0

@@ -439,8 +439,8 @@ extends RefCounted
 ## The blows (docs/design/combat.md "세션에 붙이는 차례", 조각 3). A BURST's kind byte keeps its kind in the low six bits: bit 7 (BURST_BLOW) is a basic
 ## attack's third blow, bit 6 (BURST_WALLED) what a skill threw against a wall, neither a skill cast there (both at once refuse it). Two more shot
 ## events: 26 = NEAR_MISS, player `owner` dashed through a blow (u8 slot, u32 tick: 6 B); 27 = FIGHT, a leader fell, what one of those there did in
-## the fight (u8 the boss as WorldProgress counts them, 255 = the root in the tomb (FightRecord.TOMB), u8 slot, u8 1 = it had been called back, u8 the most players there, u32 its ticks, then u32 a
-## number of FightRecord.Did: 9 B + 4 each).
+## the fight (u8 the boss as WorldProgress counts them, 255 = the root in the tomb (FightRecord.TOMB), u8 slot, u8 1 = it had been called back, 2 = it is still on, u8 the most players there, u32 its
+## ticks, then u32 a number of FightRecord.Did: 9 B + 4 each). One still on goes to him alone (SessionHost._send_fights).
 ## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
 ## owner's inventory message, done or refused (SessionHost._swap).
 ## The names of deeds: the sign and, for each player, the roster end in one byte more (deed_byte), and a client signs again as its own changes.
@@ -590,11 +590,13 @@ const CAST_SPOT_SIZE: int = 8
 const CAST_FOE_SIZE: int = 5
 const CAST_SPOTS_MAX: int = 16
 const CAST_MARK_SIZE: int = 11
-## v29: a burst that is no skill's cast (the bits over its kind), a near miss, one player's numbers of a won fight.
+## v29: a burst that is no skill's cast (the bits over its kind), a near miss, one player's numbers of a won fight or of one that is on.
 const BURST_KIND_MASK: int = 0x3F
 const BURST_WALLED: int = 0x40
 const BURST_BLOW: int = 0x80
 const NEAR_MISS_SIZE: int = 6
+const FIGHT_CALLED: int = 1
+const FIGHT_ON: int = 2
 const FIGHT_ROW_AT: int = 9
 const FIGHT_SIZE: int = FIGHT_ROW_AT + 4 * FightRecord.DID_COUNT
 ## v29: what an id in a CAST or a CAST_MARK is the id of (a boss has none: 0).
@@ -1409,7 +1411,7 @@ class ShotEvent:
 	## (CastFoe, id). CAST_MARK: `sub` (CastFoe) and `id` of the foe `owner` hit. NOTE: `sub` which (Note, or one unknown), `id` its map, `cell`, `count`.
 	var spots: PackedVector2Array = PackedVector2Array()
 	var foes: Array[Vector2i] = []
-	## v29: BURST: `flags` (BURST_*). FIGHT: `sub` the boss, `flags` 1 = called back, `count` the most players there, `ticks`, his numbers by Did.
+	## v29: BURST: `flags` (BURST_*). FIGHT: `sub` the boss, `flags` (FIGHT_*), `count` the most players there, `ticks`, his numbers by Did.
 	var row: PackedInt32Array = PackedInt32Array()
 
 	## 2-4a: "foe_bolt" ... "ash_shrine" (FOE_EVENT_NAMES) for a heretics' event, "" for the others.
@@ -3365,7 +3367,7 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 			out.encode_u8(at, ShotEvent.Kind.FIGHT)
 			out.encode_u8(at + 1, clampi(e.sub, 0, 255))
 			out.encode_u8(at + 2, clampi(e.owner, 0, 255))
-			out.encode_u8(at + 3, e.flags & 1)
+			out.encode_u8(at + 3, e.flags & (FIGHT_CALLED | FIGHT_ON))
 			out.encode_u8(at + 4, clampi(e.count, 0, 255))
 			out.encode_u32(at + 5, maxi(e.ticks, 0))
 			for k: int in FightRecord.DID_COUNT:
@@ -3574,7 +3576,7 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			e.ticks = bytes.decode_u32(at + 5)
 			for k: int in FightRecord.DID_COUNT:
 				e.row.append(bytes.decode_s32(at + FIGHT_ROW_AT + 4 * k))
-			if e.sub >= WorldProgress.BOSSES and e.sub != FightRecord.TOMB or e.owner >= Config.MAX_PLAYERS or e.flags > 1 or e.count < 1 or e.count > Config.MAX_PLAYERS \
+			if e.sub >= WorldProgress.BOSSES and e.sub != FightRecord.TOMB or e.owner >= Config.MAX_PLAYERS or e.flags > (FIGHT_CALLED | FIGHT_ON) or e.count < 1 or e.count > Config.MAX_PLAYERS \
 					or Array(e.row).any(func(n: int) -> bool: return n < 0):
 				return s
 			at += FIGHT_SIZE
