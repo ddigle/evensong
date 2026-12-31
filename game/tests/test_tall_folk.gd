@@ -82,6 +82,11 @@ func _check_form() -> void:
 		var work: TallSheet.Move = two.moves[&"work"]
 		check_eq(range(8).map(func(side: int) -> int: return two.row_in(work, side)), [0, 0, 0, 1, 1, 1, 0, 0], "one for each half of the picture")
 		check(not two.mirrors(work, Aim.Sector.SOUTH_WEST), "and neither is mirrored")
+		two.feet[two.row_in(two.moves[&"idle"], Aim.Sector.SOUTH_WEST)] = Vector3(8.0, 20.0, 0.0)
+		var v: TallView = add_node(TallFolk.new(two)) as TallView
+		v.put(work, 0, Aim.Sector.SOUTH_WEST, TallSheet.NONE, Vector2.ZERO)
+		check_eq(v.feet(), Vector3(8.0, 20.0, 0.0) * TallSheet.DOT, "the dark under him is that of how he stands there, whatever rows his work has")
+		v.queue_free()
 
 
 func _sim(kind: StringName) -> HereticSim:
@@ -191,8 +196,15 @@ func _check_foe() -> void:
 	anims.erase("attack")
 	TallSheet._known[FOE] = _made(armless)
 	check(TallSheet._known[FOE] != null and TallView.sheet_of(v) == null, "one that does not show his arm go up: nobody could tell his blow")
+	h.state = HereticSim.State.HURT
+	h.state_ticks = 0
+	v.show_sim(h)
 	v.be_tall(false)
 	check(v.rig.visible and v.tall == null and v.bar_y() == small, "and the small one again")
+	var back: Array = [v.body.texture, v.body.region_rect, v.body.position, v.glow.visible]
+	v.show_sim(h)
+	check(v.body.texture == HereticArt.texture(HereticArt.file_of(HereticArt.anim_row(h.kind, "hurt"), false)) and back == [v.body.texture, v.body.region_rect, v.body.position, v.glow.visible],
+		"as he is now, and not as he was when he took the other (%s)" % [back])
 	v.queue_free()
 	_check_kinds()
 

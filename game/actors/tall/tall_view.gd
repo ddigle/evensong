@@ -40,8 +40,8 @@ static func sheet_of(n: Node2D) -> TallSheet:
 	if n is Heretic:
 		return TallFoe.sheet_for(n as Heretic)
 	if n is VillagerView:
-		return TallSheet.named((n as VillagerView).id, true)
-	return TallSheet.named("merchant", true) if n is MerchantView else null
+		return TallSheet.named((n as VillagerView).id)
+	return TallSheet.named("merchant") if n is MerchantView else null
 
 
 ## The one he has; null: he is in his small body.
@@ -160,5 +160,6 @@ func body() -> Sprite2D:
 func feet() -> Vector3:
 	if sheet.feet.is_empty():
 		return FootShade3D.UNKNOWN
-	var f: Vector3 = sheet.feet[_row if _row < sheet.feet.size() else 0] * DOT
-	return Vector3(-f.x if _mirrored else f.x, f.y, _high).lerp(Vector3(0.0, sheet.top * 0.7 * DOT, 0.0), _lies)
+	var idle: TallSheet.Move = sheet.moves[TallSheet.IDLE]  # whatever rows the one he shows has
+	var f: Vector3 = sheet.feet[sheet.row_in(idle, _side)] * DOT
+	return Vector3(-f.x if sheet.mirrors(idle, _side) else f.x, f.y, _high).lerp(Vector3(0.0, sheet.top * 0.7 * DOT, 0.0), _lies)

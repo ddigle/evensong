@@ -198,6 +198,8 @@ func be_tall(on: bool) -> void:
 		remove_child(tall)
 		tall.queue_free()
 		tall = null
+		if _sim != null:
+			_show_small(_sim, RigData.sheet_row(facing))
 	rig.visible = not on
 	_shown_key = -1
 
@@ -411,6 +413,14 @@ func _show_body(h: HereticSim, row: int, p: Array) -> void:
 	elite = h.elite
 	fable_anim = p[0]
 	fable_column = p[1]
+	spent = h.spent
+	if tall == null:
+		_show_small(h, row)
+	_show_effects(h)
+
+
+## The small body, which nobody sees while he has a figure of his own (be_tall), as fable_anim has it.
+func _show_small(h: HereticSim, row: int) -> void:
 	var r: Dictionary = HereticArt.anim_row(h.kind, fable_anim)
 	var cell: int = HereticArt.num(r, "cell", 32)
 	var file: String = HereticArt.file_of(r, h.elite)
@@ -419,16 +429,14 @@ func _show_body(h: HereticSim, row: int, p: Array) -> void:
 		body.texture = sheet
 	body.region_rect = Rect2(HereticArt.cell_rect(cell, row, fable_column))
 	body.position = Vector2(HereticArt.cell_offset(cell))
-	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else (Color.WHITE if own else KIND_TINT.get(h.kind, Color.WHITE))
+	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else (Color.WHITE if HereticArt.has_kind(h.kind) else KIND_TINT.get(h.kind, Color.WHITE))
 	var g: Texture2D = HereticArt.glow(file, HereticArt.text(r, "emissive"))
-	spent = h.spent
 	glow.visible = g != null and not spent
 	if g != null:
 		glow.texture = g
 		glow.region_rect = body.region_rect
 		glow.position = body.position
 		glow.modulate = body.modulate
-	_show_effects(h)
 
 
 func _show_load(h: HereticSim) -> void:
@@ -576,11 +584,11 @@ func _lift_bar(h: HereticSim) -> bool:
 
 ## How high over its feet a figure of kind `k` stands, and how high its arm goes (px).
 func _stands(k: StringName) -> int:
-	return ceili(tall.sheet.top * TallSheet.DOT) if tall != null else STAND_TOPS.get(k, STAND_TOPS[HereticSim.KNIFE])
+	return tall.stands if tall != null else STAND_TOPS.get(k, STAND_TOPS[HereticSim.KNIFE])
 
 
 func _raised(k: StringName) -> int:
-	return ceili(tall.sheet.reach(TallFoe.ATTACK) * TallSheet.DOT) if tall != null else FABLE_TOPS.get(k, FABLE_TOPS[HereticSim.KNIFE])
+	return tall.raised if tall != null else FABLE_TOPS.get(k, FABLE_TOPS[HereticSim.KNIFE])
 
 
 ## The bar's place (its inside's top row): its outline ends right over the figure as it is now (an elite's ×ELITE_SCALE).

@@ -16,19 +16,24 @@ const SHOWN: Dictionary[String, Array] = {"attack": [ATTACK], "throw": [ATTACK],
 static var _names: Dictionary[StringName, String] = {}
 static var _elites: Dictionary[StringName, String] = {}
 
+## How high over his feet he stands and how high his arm goes (px).
+var stands: int = 0
+var raised: int = 0
 var _was: Vector2 = Vector2.INF
 
 
 func _init(p_sheet: TallSheet) -> void:
 	super()
 	take(p_sheet)
+	stands = ceili(sheet.top * DOT)
+	raised = ceili(sheet.reach(ATTACK) * DOT)
 	put(sheet.moves[TallSheet.IDLE], 0, Aim.Sector.SOUTH, TallSheet.NONE, Vector2.ZERO)  # till he is shown (show_sim)
 
 
 ## The one that shows `h`; null: there is none, or it does not tell what is to be seen of him: the arm he lifts, an elite's own colours, the load of who has one.
 static func sheet_for(h: Heretic) -> TallSheet:
-	var s: TallSheet = TallSheet.named(_name_of(h.kind, h.elite), true)
-	if s == null or not s.moves.has(ATTACK) or s.moves[ATTACK].lands.is_empty() or s.moves[ATTACK].lands.has(0) or h.carried != null and not s.always(LOAD):
+	var s: TallSheet = TallSheet.named(_name_of(h.kind, h.elite))
+	if s == null or not s.warns or h.carried != null and not s.always(LOAD):
 		return null
 	return s
 
@@ -44,7 +49,7 @@ static func _name_of(kind: StringName, elite: bool) -> String:
 static func warm(kinds: Array) -> void:
 	for kind: StringName in kinds:
 		for elite: bool in [false, true]:
-			TallSheet.named(_name_of(kind, elite), true)
+			TallSheet.named(_name_of(kind, elite))
 
 
 ## As `h` is now, in `pose` (HereticArt.pose's), who looks to `side` (Aim.Sector, in the picture), `off` (px) from his place: a blow shook him, or he is a
@@ -59,12 +64,12 @@ func show_sim(h: HereticSim, pose: String, side: int, off: Vector2) -> void:
 			name_of = m
 			break
 	var m: TallSheet.Move = sheet.moves[name_of]
-	var stands: bool = name_of == TallSheet.IDLE
+	var idles: bool = name_of == TallSheet.IDLE
 	var to: Vector2 = Vector2(off.x / DOT, 0.0)
 	var falls: float = 0.0
 	if pose == "death":
 		falls = falling(float(h.state_ticks) / HereticSim.death_ticks())
-	elif pose == "hurt" and stands:
+	elif pose == "hurt" and idles:
 		to += thrown(side, 0.0 if h.stunned() else float(h.state_ticks) / HereticSim.hurt_ticks())
 	_dark = h.spent
 	put(m, _frame(h, m, name_of, sheet.row_in(m, side)), side, LOAD if h.laden and h.alive() else TallSheet.NONE, to, falls, -off.y / DOT)

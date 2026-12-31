@@ -96,10 +96,14 @@ class Card:
 	var cell: int = -1    # in the sheet; -1: none (a plain one, or far away)
 	var frame: RID = RID()  # its cell on the sheet, which cuts off what does not fit
 	var item: RID = RID()   # in it, the canvas item the node's own hangs on
+	var box: Rect2 = Rect2()  # what of the flat game that cell shows (px from the node's foot), and where on the sheet it is, there so many times as fine
+	var on_sheet: Rect2 = Rect2()
+	var fine: int = 1
 	var big: bool = false
 	var grows: bool = false  # one who may have a figure of his own (TallView)
 	var tall: bool = false  # and he is seen by it (_grow): in a cell of TALL, or
 	var middle: bool = false  # of MIDDLE
+	var figure: TallView  # that one
 	var plain: bool = false
 	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
@@ -215,6 +219,11 @@ var _free_middle: Array[int] = []
 ## Where on the sheet the cells of TALL begin, and each row of those of MIDDLE (px down it); -1: there are none yet.
 var _tall_at: int = -1
 var _middle_at: PackedInt32Array = []
+## Of the look that is on: to the picture's right, up it, and away from the eye (_lay).
+var _looked: MapCam
+var _right: Vector3
+var _upward: Vector3
+var _ahead: Vector3
 var _turn: int = 0
 var _sheet_mat: ShaderMaterial
 var _mats: Dictionary[String, ShaderMaterial] = {}
@@ -655,8 +664,13 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	var foot: Vector3 = _foot(c, at)
 	var far: float = 0.0
 	if c.tall and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
-		foot = _on_dot(foot)
-		far = _deep(foot)
+		if look != _looked:
+			_looked = look
+			_right = look.turned(Vector3.RIGHT)
+			_upward = look.turned(Vector3(0.0, cos(look.angle), -sin(look.angle)))
+			_ahead = look.turned(Vector3(0.0, -sin(look.angle), -cos(look.angle)))
+		far = maxf((foot - eye).dot(_ahead), 0.1)
+		foot = _on_dot(foot, Vector2(far, far) / lens)
 		px = Vector2(1.0, 1.0 / cos(look.angle)) * MapCam.DOTS_PX * far / lens
 	if far != c.as_far:
 		c.as_far = far
@@ -673,14 +687,12 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 		c.mesh.set_instance_shader_parameter(&"cell", Vector4(src.position.x, src.position.y, src.size.x, src.size.y))
 
 
-## The place nearest to `foot`, before the camera, that lies on a corner of the picture's dots.
-func _on_dot(foot: Vector3) -> Vector3:
-	var look: MapCam = MapCam.now
-	var one: Vector2 = Vector2.ONE * _deep(foot) / lens  # there, in units
+## The place nearest to `foot`, as far before the camera, that lies on a corner of the picture's dots, each `one` large there (units).
+func _on_dot(foot: Vector3, one: Vector2) -> Vector3:
 	var to: Vector3 = foot - eye
-	var p: Vector2 = dots / 2.0 + Vector2(to.dot(look.turned(Vector3.RIGHT)), -to.dot(look.turned(Vector3(0.0, cos(look.angle), -sin(look.angle))))) / one
+	var p: Vector2 = dots / 2.0 + Vector2(to.dot(_right), -to.dot(_upward)) / one
 	var off: Vector2 = (p.round() - p) * one
-	return foot + look.turned(Vector3(off.x, -off.y * cos(look.angle), off.y * sin(look.angle)))
+	return foot + _right * off.x - _upward * off.y
 
 
 func _show_plain(c: Card) -> void:
@@ -778,11 +790,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			_grow(c)
 		if c.cell < 0 and not _near(c):
 			continue
-		var size: Vector2i = _px(c)
-		var foot: Vector2i = MIDDLE_FOOT if c.tall and c.middle else BIG_FOOT if c.big else SMALL_FOOT
-		var corner: Vector2i = _corner(c)
-		var fine: int = FINE if c.tall else 1
-		RenderingServer.canvas_item_set_transform(c.item, Transform2D(0.0, Vector2.ONE * fine, 0.0, (Vector2(foot) - n.position) * fine))
+		RenderingServer.canvas_item_set_transform(c.item, Transform2D(0.0, Vector2.ONE * c.fine, 0.0, (-c.box.position - n.position) * c.fine))
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
@@ -805,9 +813,9 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		c.mesh.visible = there > 0.02
 		if n is Heretic:
 			_put_bar(c, n as Heretic)
-		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size * fine))
+		_lay(c, at, c.box, c.on_sheet)
 		if embers != null and n is Heretic:
-			_brand(c, n as Heretic, at, Vector2(foot), there, fine)
+			_brand(c, n as Heretic, at, there)
 		var ash: float = (n as Heretic).ash if n is Heretic else (n as CreatureView).ash if n is CreatureView else 0.0
 		if ash != c.gone:
 			if c.gone == 0.0 and View3D.live != null and View3D.live.debris != null:
@@ -826,6 +834,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 func _grow(c: Card) -> void:
 	var own: TallSheet = TallView.sheet_of(c.node) if MapCam.now.dotted else null
 	var has: TallView = TallView.of(c.node)
+	c.figure = has
 	if own != null and (c.cell < 0 or not c.tall) and not _widen(c):
 		own = null
 	if (own != null) == c.tall and (has.sheet if has != null else null) == own:
@@ -839,6 +848,7 @@ func _grow(c: Card) -> void:
 	if has != null:
 		TallView.give(c.node, false)
 	TallView.give(c.node, c.tall)
+	c.figure = TallView.of(c.node)
 	c.walks = FootShade3D.body_of(c.node)
 	c.step = []
 	c.shade.x = INF
@@ -870,7 +880,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 		(c.node as BossView).shadow.visible = (c.node as BossView).exposed
 	var now: Array = [b.texture, b.region_rect, b.frame, b.global_transform.x.x, b.global_position - c.node.global_position] if not c.tall else c.step
 	if c.tall:
-		c.feet = TallView.of(c.node).feet()
+		c.feet = c.figure.feet()
 		if c.feet == FootShade3D.UNKNOWN:
 			return
 	elif now != c.step:
@@ -884,7 +894,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	if c.feet.z > FootShade3D.AIR_PX and not FootShade3D.fallen(c.node):
 		to = Vector4(c.feet.x, 0.0, c.feet.y * FootShade3D.AIR_WIDER, FootShade3D.AIR)
 	c.shade = to if c.shade.x == INF else c.shade.lerp(to, 1.0 - exp(-delta * FootShade3D.FOLLOW))
-	var turns: Vector2 = Vector2(c.shade.x / _px(c).x, 1.0)  # the node's foot is in the middle of its cell
+	var turns: Vector2 = Vector2(c.shade.x / c.box.size.x, 1.0)  # the node's foot is in the middle of its cell
 	if not turns.is_equal_approx(c.turns):
 		c.turns = turns
 		c.mesh.set_instance_shader_parameter(&"turns", turns)
@@ -993,9 +1003,9 @@ func _part_bars(delta: float) -> void:
 
 
 ## The coal in the hand of heretic `h`, its red on his card, and his shape where he is hidden.
-func _brand(c: Card, h: Heretic, at: Vector2, foot: Vector2, there: float, fine: int) -> void:
+func _brand(c: Card, h: Heretic, at: Vector2, there: float) -> void:
 	var much: float = Embers3D.on(h)
-	var where: Vector2 = (foot + Embers3D.place(h)) * fine
+	var where: Vector2 = (Embers3D.place(h) - c.box.position) * c.fine
 	var brand: Vector3 = Vector3(where.x, where.y, much)
 	if c.mesh.material_overlay == null:
 		c.mesh.material_overlay = _behind
@@ -1315,11 +1325,6 @@ func _free_of(c: Card) -> Array[int]:
 	return (_free_middle if c.middle else _free_tall) if c.tall else _free_big if c.big else _free_small
 
 
-## Its cell, in px of the game.
-static func _px(c: Card) -> Vector2i:
-	return (MIDDLE if c.middle else TALL) / FINE if c.tall else BIG if c.big else SMALL
-
-
 ## Onto the sheet; false: it is full.
 func _near(c: Card) -> bool:
 	var from: Array[int] = _free_of(c)
@@ -1331,8 +1336,12 @@ func _near(c: Card) -> bool:
 	c.cell = from.pop_back()
 	c.frame = RenderingServer.canvas_item_create()
 	RenderingServer.canvas_item_set_parent(c.frame, sheet.world_2d.canvas)
-	RenderingServer.canvas_item_set_transform(c.frame, Transform2D(0.0, Vector2(_corner(c))))
-	RenderingServer.canvas_item_set_custom_rect(c.frame, true, Rect2(Vector2.ZERO, _px(c) * (FINE if c.tall else 1)))
+	var size: Vector2i = (MIDDLE if c.middle else TALL) / FINE if c.tall else BIG if c.big else SMALL
+	c.fine = FINE if c.tall else 1
+	c.box = Rect2(-(MIDDLE_FOOT if c.tall and c.middle else BIG_FOOT if c.big else SMALL_FOOT), size)
+	c.on_sheet = Rect2(_corner(c), size * c.fine)
+	RenderingServer.canvas_item_set_transform(c.frame, Transform2D(0.0, c.on_sheet.position))
+	RenderingServer.canvas_item_set_custom_rect(c.frame, true, Rect2(Vector2.ZERO, c.on_sheet.size))
 	RenderingServer.canvas_item_set_clip(c.frame, true)
 	c.item = RenderingServer.canvas_item_create()
 	RenderingServer.canvas_item_set_parent(c.item, c.frame)

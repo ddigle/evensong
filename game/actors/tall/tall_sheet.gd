@@ -91,6 +91,7 @@ var texture: Texture2D
 var foot: Vector2
 var top: float
 var both: bool = false  # it has eight rows: its left is drawn too
+var warns: bool = false  # a foe's: his arm is up before his blow lands, whichever way he looks
 var layers: Array[StringName] = []
 var moves: Dictionary[StringName, Move] = {}
 var _reaches: Dictionary[StringName, float] = {}  # reach(), and always(), once asked
@@ -114,10 +115,10 @@ static func of(class_id: String) -> TallSheet:
 	return named(Thief.look(class_id))
 
 
-## The one in art/tall/ by this name, or null; `middle`: of one who goes into a cell of Cards3D.MIDDLE.
-static func named(who: String, middle: bool = false) -> TallSheet:
+## The one in art/tall/ by this name, or null: of all but the classes it has to go into a cell of Cards3D.MIDDLE.
+static func named(who: String) -> TallSheet:
 	if not _known.has(who):
-		_known[who] = _read(who, middle)
+		_known[who] = _read(who, not Config.CLASSES.has(who))
 	return _known[who]
 
 
@@ -126,7 +127,7 @@ static func forget() -> void:
 	_known.clear()
 
 
-static func _read(who: String, middle: bool = false) -> TallSheet:
+static func _read(who: String, middle: bool) -> TallSheet:
 	var file: String = DIR + who
 	if not ResourceLoader.exists(file + ".png") or not FileAccess.file_exists(file + ".json"):
 		return null
@@ -143,6 +144,7 @@ static func made(p_texture: Texture2D, said: Dictionary, who: String, middle: bo
 	if why.is_empty() and not s._whole(middle):
 		why = "not all of it is there"
 	if why.is_empty():
+		s.warns = s.moves.has(TallFoe.ATTACK) and not s.moves[TallFoe.ATTACK].lands.is_empty() and not s.moves[TallFoe.ATTACK].lands.has(0)
 		FootShade3D.look(p_texture, func(img: Image) -> void: s._find_feet(img))  # and keeps it till then
 		return s
 	push_warning("TallSheet %s: %s" % [who, why])
