@@ -68,6 +68,11 @@ func _check_places(wide: bool) -> void:
 			if spot.kind == DayFind.Kind.LAMP:
 				EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, spot.cell, WorldData.PLACEABLE_LANTERN_OUT))
 				check_eq(_walked(d, start), before - 1, "%s: it shuts nobody's way" % what)
+				var shut: int = 0
+				for i: int in 9:
+					var c: Vector2i = spot.cell + Vector2i(i % 3 - 1, i / 3 - 1)
+					shut += 1 if c != spot.cell and Movement.is_blocked(d, c) else 0
+				check_eq(shut, 0, "%s: open all round it" % what)
 				EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, spot.cell, WorldData.PLACEABLE_NONE))
 	note("%s: %d of %d days without one" % ["wide" if wide else "old", none, 30 * DAYS])
 	check(none <= 30 * DAYS / 10, "nearly every world has one a day (%d without)" % none)
