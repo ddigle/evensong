@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	_check_fields_first()
 	_check_nearer()
 	_check_seats()
+	_check_drawn()
 	return failures
 
 
@@ -247,15 +248,69 @@ func _check_seats() -> void:
 	var w: Wild3D = _wild(d)
 	for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.MA] as Array[MapCam]:
 		MapCam.now = cam
-		var up: Vector3 = cam.turned(Vector3(0.0, cos(cam.angle), -sin(cam.angle))) * Ground3D.PX
-		var way: Vector3 = cam.turned(Vector3(0.0, -sin(cam.angle), -cos(cam.angle)))
+		var up: Vector3 = cam.turned(Vector3(0.0, cos(cam.angle), -sin(cam.angle)))
 		for key: StringName in tiles:
 			for aside: float in [-16.0, -7.0, 0.0, 7.0, 16.0] as Array[float]:
 				var seat: Vector3 = w._seat(tiles[key], aside)
 				check(seat.y > 25.0 * Ground3D.PX, "%s: up in it (%.0f px)" % [key, seat.y / Ground3D.PX])
-				var look: Callable = func(px: float) -> bool: return w._crowns[key].met(seat + up * px - way * 50.0, way).is_finite()
-				var over: Array = range(1, 40).filter(func(px: int) -> bool: return look.call(px + 0.5))
-				check(look.call(0.0) or look.call(1.0), "%s, %.0f px aside, turned %d: its feet are in the leaves" % [key, aside, cam.turns])
-				check(over.is_empty(), "%s, %.0f px aside, turned %d: none over it (%s)" % [key, aside, cam.turns, over])
+				check_between(_drawn_top(key, aside) - seat.dot(up) / Ground3D.PX, 0.0, 4.0, "%s, %.0f px aside, turned %d: how far over its feet the leaves end (px)" % [key, aside, cam.turns])
 	MapCam.now = before
 	w.free()
+
+
+## They are drawn there too, whatever the ground under the tree does: on a slope, in every look.
+func _check_drawn() -> void:
+	var before: MapCam = MapCam.now
+	for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.MA] as Array[MapCam]:
+		MapCam.now = cam
+		var made: Array = _with_tree([Vector2i(11, 2), Vector2i(-14, 0)])
+		var d: WorldData = made[0]
+		var tree: Vector2i = made[1]
+		var foot: Vector2 = Wild3D._tree_foot(tree)
+		var w: Wild3D = _wild(d)
+		var slope: PackedFloat32Array = []
+		for i: int in (d.size.x + 1) * (d.size.y + 1):
+			slope.append(4.0 * (i % (d.size.x + 1)) + 6.0 * (i / (d.size.x + 1)))  # a tile is 4 px higher than the one to its left, 6 than the one behind
+		w._ground.set_heights(slope, d.size.x + 1, d.size.y + 1, Config.TILE, Vector2(d.size * Config.TILE), Vector2.ZERO)
+		_run(w, foot, 1.0)
+		var right: Vector3 = cam.turned(Vector3.RIGHT)
+		var up: Vector3 = cam.turned(Vector3(0.0, cos(cam.angle), -sin(cam.angle)))
+		check(_of(w, tree).size() >= Wild3D.TREE_FLOCK.x, "they sit in it")
+		for b: Wild3D.Beast in _of(w, tree):
+			var from: Vector3 = (b.mesh.position - w._ground.at(foot)) / Ground3D.PX
+			check_between(_drawn_top(SolidArt.tree_key(tree, d.size), from.dot(right)) - from.dot(up), -0.5, 4.5,
+				"on a slope, turned %d: how far over its feet the leaves end (px)" % cam.turns)
+		w.free()
+	MapCam.now = before
+
+
+## How high (px over its foot) the picture shows tree `key` so far to the right of its trunk: each of its triangles as it is seen, less the holes of its leaves.
+func _drawn_top(key: StringName, aside: float) -> float:
+	var all: Array = Solids3D.mesh(key).surface_get_arrays(0)
+	var at: PackedVector3Array = all[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = all[Mesh.ARRAY_TEX_UV]
+	var order: PackedInt32Array = all[Mesh.ARRAY_INDEX]
+	var leaves: Image = Solids3D.picture_of(key)
+	var right: Vector3 = MapCam.now.turned(Vector3.RIGHT)
+	var up: Vector3 = MapCam.now.turned(Vector3(0.0, cos(MapCam.now.angle), -sin(MapCam.now.angle)))
+	var top: float = -INF
+	for t: int in range(0, order.size(), 3):
+		var ends: Array[Vector4] = []  # where its edges cross the line up there: how high, and where in the picture of its leaves
+		for i: int in 3:
+			var a: int = order[t + i]
+			var b: int = order[t + (i + 1) % 3]
+			var from: float = at[a].dot(right) / Ground3D.PX - aside
+			var to: float = at[b].dot(right) / Ground3D.PX - aside
+			if from * to < 0.0:
+				var k: float = from / (from - to)
+				var on: Vector2 = uv[a].lerp(uv[b], k)
+				ends.append(Vector4(at[a].lerp(at[b], k).dot(up) / Ground3D.PX, on.x, on.y, 0.0))
+		if ends.size() != 2 or maxf(ends[0].x, ends[1].x) <= top:
+			continue
+		var steps: int = maxi(ceili(absf(ends[0].x - ends[1].x) * 4.0), 1)
+		for i: int in steps + 1:
+			var on: Vector4 = ends[0].lerp(ends[1], float(i) / steps)
+			var px: Vector2i = Vector2i(Vector2(on.y, on.z) * Vector2(leaves.get_size())).clamp(Vector2i.ZERO, leaves.get_size() - Vector2i.ONE)
+			if on.x > top and leaves.get_pixelv(px).a >= 0.5:
+				top = on.x
+	return top
