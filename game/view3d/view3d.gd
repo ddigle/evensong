@@ -1980,12 +1980,12 @@ static func pictured(p: Vector2) -> bool:
 	return live == null or not live.is_inside_tree() or live.get_viewport().get_visible_rect().has_point(live.on_screen(p))
 
 
-## Where a figure whose feet are at world px `p` stands in the picture (about its waist). Behind the camera, or without a picture yet: on the side
+## Where a figure whose feet are at world px `p` stands in the picture (about its waist; what is so many px `up` over the ground there). Behind the camera, or without a picture yet: on the side
 ## it lies on, far out.
-func on_screen(p: Vector2) -> Vector2:
+func on_screen(p: Vector2, up: float = 8.0) -> Vector2:
 	var middle: Vector2 = get_viewport().get_visible_rect().size / 2.0
 	if cam != null and cam.is_inside_tree() and ground != null:
-		var at: Vector3 = ground.at(p, 8.0)
+		var at: Vector3 = ground.at(p, up)
 		if (cam.transform.affine_inverse() * at).z < -1.0:
 			return cam.unproject_position(at + position)
 	if not is_instance_valid(main.player):  # the moment a session ends
