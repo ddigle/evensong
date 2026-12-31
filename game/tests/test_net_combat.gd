@@ -926,7 +926,7 @@ func _check_two_fight_one() -> void:
 
 
 ## A foe walks off as a guest swings: on the host it is just out of his sword's reach as the blow lands, FoeTrail.TICKS before it was in it. It is met
-## (tests/test_late_blow.gd has the rule), and not when the host does not know him for a guest.
+## (tests/test_late_blow.gd has the rule), he knows the blow for his own, and it is not met when the host does not know him for a guest.
 func _check_late_blow() -> void:
 	for row: Array in [[0, true], [3, true], [0, false]]:
 		var known: bool = row[1]
@@ -964,6 +964,19 @@ func _check_late_blow() -> void:
 				break
 		check_eq(h.hp < was, known, "late blow, %d ticks away%s: the foe %.1f px off, a sword's reach %.0f" % [r.delay, "" if known else ", not known for a guest",
 			h.pos.x - on_host.sim_position.x, sword.reach])
+		if known:
+			var his: bool = false
+			for i: int in 40:
+				c.s.client.combat.bodies[c.s.client.combat.local_slot] = c.s.local.player.get_instance_id()  # as every frame does (SessionClient)
+				_drawn_foe(r, c, h.id, h.pos)
+				for d: HereticSim in c.s.client.combat.arena.heretics:
+					his = his or d.id == h.id and d.hurt_by == c.s.local.player.get_instance_id()
+				h.pos.x += 40.0 / 60.0
+				_tick(r)
+			check(his, "late blow, %d ticks away: his machine knows it for his own" % r.delay)
+			r.host.move_to_map(hm(r, c), Config.MAP_DUNGEON)
+			_tick(r, 6 + r.delay)
+			check(hm(r, c).player.sees_late, "late blow: a guest is one in the dungeon too")
 		_free_rig(r)
 
 
