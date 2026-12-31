@@ -18,6 +18,8 @@ const WAYS: int = 32
 const STEPS: int = 6
 ## How high over its feet a foe's chest is (px).
 const CHEST_PX: float = 18.0
+## PROVISIONAL: so many points to those that have noticed him at once, the nearest: with a pack all round him more would only be a ring round the picture.
+const POINTS: int = 3
 const STARS: int = 3
 ## How far in from the picture's edges they stand: beside, above (the bars), below (over the line that says why a key was refused).
 const FREE_SIDE: float = 16.0
@@ -88,11 +90,14 @@ func told(view: Vector2) -> Array[HereticSim]:
 	return out
 
 
-## Where the points to those that have noticed him stand: none for one of `hidden`, whose marks are at `marks`, nor beside another mark: one tells of all that way.
+## Where the points to those that have noticed him stand: none for one of `hidden`, whose marks are at `marks`, nor beside another mark: one tells of all that way. The
+## first POINTS of them.
 func points_in(hidden: Array[HereticSim], marks: PackedVector2Array, from: Vector2, view: Vector2) -> Dictionary[HereticSim, Vector2]:
 	var out: Dictionary[HereticSim, Vector2] = {}
 	var taken: Array = Array(marks)
 	for h: HereticSim in woken.foes:
+		if out.size() == POINTS:
+			break
 		var at: Vector2 = marks_at([_there(h)], from, view)[0]
 		if not hidden.has(h) and not taken.any(func(t: Vector2) -> bool: return t.distance_to(at) < APART):
 			taken.append(at)

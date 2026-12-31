@@ -20,7 +20,7 @@ func _go() -> void:
 		await physics_frame
 	main.player.local_input = false
 	await _scene(main, Config.MAP_DUNGEON, "bow", HereticSim.CROSSBOW, [Vector2(142.0, 0.0)])
-	await _scene(main, Config.MAP_DUNGEON2, "bloated", HereticSim.BLOATED, [Vector2(141.0, 0.0), Vector2(139.0, -14.0), Vector2(139.0, 14.0), Vector2(-141.0, 0.0)])
+	await _scene(main, Config.MAP_DUNGEON2, "bloated", HereticSim.BLOATED, [Vector2(138.0, 0.0), Vector2(141.0, -14.0), Vector2(141.0, 14.0), Vector2(-141.0, 0.0)])
 	quit()
 
 

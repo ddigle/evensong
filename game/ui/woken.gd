@@ -26,10 +26,12 @@ class Notice:
 	var since: int = -1  # ticks since it noticed him, -1: not of late, or he has seen it
 	var shown: int = -1  # and since its mark is there
 	var told: int = AGAIN  # and since the last one
+	var far: float = 0.0  # how far off it was as the mark came (px)
 	var ends: int = MOST  # when the mark goes: soon after it is in the picture
 
 
-## Those that have a mark now, and how much of it shows (by id).
+## Those that have a mark now, and how much of it shows (by id). Who was nearest as his came is first, and stays it: were they put in order anew as they run, the marks would
+## jump from one to another.
 var foes: Array[HereticSim] = []
 var strength: Dictionary[int, float] = {}
 var _known: Dictionary[int, Notice] = {}
@@ -60,6 +62,9 @@ func step(all: Array[HereticSim], map: int, me: Vector2, others: Array[Vector2],
 		if n.shown >= 0:
 			foes.append(h)
 			strength[h.id] = minf(minf((n.shown + 1.0) / COMES, float(n.ends - n.shown) / GOES), 1.0)
+	foes.sort_custom(func(a: HereticSim, b: HereticSim) -> bool:
+		var by: float = here[a.id].far - here[b.id].far
+		return by < 0.0 if by != 0.0 else a.id < b.id)
 	_known = here
 
 
@@ -88,6 +93,7 @@ func _step(n: Notice, h: HereticSim, me: Vector2, others: Array[Vector2], away: 
 		n.since = -1
 	elif n.since >= AFTER:
 		n.shown = 0
+		n.far = h.pos.distance_to(me)
 		n.told = 0
 		n.ends = MOST
 

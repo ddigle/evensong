@@ -220,6 +220,18 @@ func _check_picture() -> void:
 	a.pos = Vector2(900.0, 0.0)
 	check_eq(marks.points_in([d] as Array[HereticSim], PackedVector2Array([Vector2(16.0, 60.0)]), view / 2.0, view).keys(), [a], "one that aims has its ember alone, wherever others moved it")
 	check_eq(marks.points_in([], PackedVector2Array([points[a] + Vector2(0.0, 4.0)]), view / 2.0, view).keys(), [d], "nor beside another's")
+	var ring: Array[HereticSim] = []
+	for i: int in 8:
+		ring.append(_foe(10 + i, Vector2.from_angle(TAU * i / 8) * (900.0 - 20.0 * i)))
+	_step(marks.woken, ring)
+	for h: HereticSim in ring:
+		h.state = HereticSim.State.CHASE
+	_step(marks.woken, ring, Woken.AFTER + 1)
+	for to: float in [900.0, 1200.0]:  # and as they run, the same three
+		ring[7].pos = ring[7].pos.normalized() * to
+		_step(marks.woken, ring)
+		check_eq(marks.woken.foes.size(), 8, "a pack all round him: each has noticed him")
+		check_eq(marks.points_in([], PackedVector2Array(), view / 2.0, view).keys(), [ring[7], ring[6], ring[5]], "the nearest three have a point (%d)" % to)
 	marks._process(0.0)
 	check(marks.visible, "they alone are enough to be drawn")
 	marks.woken.foes.clear()
