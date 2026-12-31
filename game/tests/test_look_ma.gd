@@ -9,6 +9,7 @@ func run() -> Array[String]:
 	_check_ways()
 	_check_flag()
 	_check_before()
+	_check_rock()
 	Village.new_kind = Village.Kind.RIVER
 	for turned: bool in [true, false] as Array[bool]:
 		await _check_game(turned)
@@ -54,6 +55,30 @@ func _check_before() -> void:
 	MapCam.now = MapCam.OLD
 
 
+## No rock of a wide dungeon hides more than the first stones of a floor behind it, a room's corner neither (the arch of the stairs opens: gate.gdshaderinc).
+func _check_rock() -> void:
+	for look: MapCam in [MapCam.CAVE, MapCam.MA] as Array[MapCam]:
+		MapCam.now = look
+		var way: Vector2i = -look.key(Vector2i.UP)  # toward the camera
+		var asked: int = 0
+		var wrong: Array[Vector2i] = []
+		for world_seed: int in [3, 8] as Array[int]:
+			var plan: DeepPlan = DeepPlan.new(DungeonGen.generate(world_seed), null, DeepPlan.Buried.new())
+			for y: int in plan.size.y:
+				for x: int in plan.size.x:
+					if plan.rock(x, y):
+						continue
+					for k: int in range(1, DeepPlan.MOST + 1):
+						var c: Vector2i = Vector2i(x, y) + way * k
+						if plan.rock(c.x, c.y) and not plan.by_the_arch(c.x, c.y):
+							asked += 1
+							var high: Vector2 = plan.high(c.x, c.y)
+							if maxf(high.x, high.y) > DeepPlan.FIRST + k * DeepPlan.COURSE + 0.001:
+								wrong.append(Vector2i(x, y))
+		check(asked > 1000 and wrong.is_empty(), "%d turns: rock before %d of %d floors is too high: %s" % [look.turns, wrong.size(), asked, wrong.slice(0, 5)])
+	MapCam.now = MapCam.OLD
+
+
 func _check_game(turned: bool) -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--test-no-spawns"] + (["--look=ma"] if turned else [])))
@@ -68,10 +93,12 @@ func _check_game(turned: bool) -> void:
 			main.travel(map)
 			await await_frames(3)
 		check(MapCam.now == (MapCam.MA if turned else MapCam.LAND if map == Config.MAP_SURFACE else MapCam.CAVE), "map %d through its camera" % map)
+		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 	main.get_parent().remove_child(main)
 	main.free()
 	check(MapCam.now == MapCam.OLD and tree.root.scaling_3d_scale == 1.0 and tree.root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "closed: all given back")
+	check_eq(tree.root.content_scale_size, Config.VIEW_SIZE, "closed: the screen's layout too")
 
 
 ## Cards3D reckons by itself where a place is seen; the camera must say the same. A card's breadth lies along the picture's.

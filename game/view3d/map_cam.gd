@@ -55,6 +55,9 @@ static var dots: float = 540.0
 const DOTS_PX: float = 4.0
 ## PROVISIONAL (by eye): of the whole px a dot may have in another window (fit), those are taken that bring the picture nearest to so many dots.
 const DOTS_LIKED: float = 600.0
+## PROVISIONAL (docs/design/art.md): the screen's own layout beside a picture in dots (px): three of a 1080p window's to each, finer than Config.VIEW_SIZE, and 720, 1080,
+## 1440 and 2160 lines are filled without black bars.
+const SCREEN: Vector2i = Vector2i(640, 360)
 ## Main: this game is to be seen through MA (--look=ma; ● R124: only a game alone, for where a shot and the mouse meet a body goes with it).
 static var asked: bool = false
 ## The one that is looked through now (nothing drawn: OLD).
@@ -107,6 +110,8 @@ static func fit(high: float) -> void:
 		k += 1.0
 	dots = high / k
 	MA.share = FIGURE_PX * cos(MA.angle) * DOTS_PX / dots
+	if now == MA:
+		MA.tell()
 
 
 static func use(cam: MapCam) -> void:
@@ -114,6 +119,28 @@ static func use(cam: MapCam) -> void:
 	RenderingServer.global_shader_parameter_set(&"ground_depth", cam.depth)
 	RenderingServer.global_shader_parameter_set(&"look_sine", cam.sine)
 	RenderingServer.global_shader_parameter_set(&"look_turn", Vector2(cos(cam.yaw), -sin(cam.yaw)))
+	if cam.share > 0.0:
+		cam.tell()
+
+
+## What the river village's shaders know of it (cam.gdshaderinc).
+func tell() -> void:
+	RenderingServer.global_shader_parameter_set(&"look_from", back())
+	RenderingServer.global_shader_parameter_set(&"play_cam", play())
+	RenderingServer.global_shader_parameter_set(&"play_edge", edge())
+
+
+## How far before the camera the player's feet are (units). How much deeper than for OLD, for which the village's ranges were told, a place behind him
+## lies, and how much farther a thing as high hides. 1 with a blur, 0 without.
+func play() -> Vector4:
+	return Vector4(FIGURE_PX * Ground3D.PX * cos(angle) / (share * 2.0 * tan(deg_to_rad(fov / 2.0))), cos(angle) / OLD.rise, OLD.sine / tan(angle), float(not dotted))
+
+
+## The picture's lower edge: how far before his feet it meets the ground, and how much farther for each unit of height (units).
+func edge() -> Vector2:
+	var low: float = (2.0 * feet - 1.0) * tan(deg_to_rad(fov / 2.0))
+	var out: float = 1.0 / tan(angle + deg_to_rad(fov / 2.0))
+	return Vector2(play().x * (cos(angle) - low * sin(angle) - out * (sin(angle) + low * cos(angle))), out)
 
 
 ## The same camera with the ground turned under it by `p_turns` of the eight ways.
@@ -150,6 +177,11 @@ func side(way: int) -> int:
 ## A way of the 3D view told from the camera's side (x right, y up, z to the camera), in the view's own.
 func turned(way: Vector3) -> Vector3:
 	return way if turns == 0 else way.rotated(Vector3.UP, yaw)
+
+
+## How many px the bars, the bag and every word on the screen have to lie in.
+func screen() -> Vector2i:
+	return SCREEN if dotted else Config.VIEW_SIZE
 
 
 ## How many px of the ground, from north to south, a px of the picture's height shows (1 where a px keeps its size).

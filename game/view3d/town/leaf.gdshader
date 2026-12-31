@@ -58,7 +58,8 @@ varying flat float gone_k;
 #include "far.gdshaderinc"
 #include "res://view3d/window.gdshaderinc"
 float crown_gone(vec3 heart) {
-	return smoothstep(-2.2, -1.8, heart.z - FEET.z - PLAY_EDGE.x - PLAY_EDGE.y * (heart.y - FEET.y)) * (1.0 - smoothstep(5.0, 6.0, abs(heart.x - FEET.x)));
+	vec2 to = by_look(heart.xz - FEET.xz);
+	return smoothstep(-2.2, -1.8, to.y - PLAY_EDGE.x - PLAY_EDGE.y * (heart.y - FEET.y)) * (1.0 - smoothstep(5.0, 6.0, abs(to.x)));
 }
 varying float mass_m;
 varying vec3 mass_c;

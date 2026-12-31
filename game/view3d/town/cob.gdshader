@@ -37,7 +37,7 @@ void fragment() {
 	vec4 s = textureLod(shape, uv, 0.0);
 	mine = textureLod(each, UV, 0.0).r;
 	open = s.a;
-	calm = smoothstep(1.5, 0.6, length((wp.xz - FEET.xz - vec2(0.1, -0.35)) / vec2(1.25, 1.0)));
+	calm = smoothstep(1.5, 0.6, length((by_look(wp.xz - FEET.xz) - vec2(0.1, -0.35)) / vec2(1.25, 1.0)));
 	vec2 g = (s.rg - 0.5) * 2.0;
 	wn = normalize(vec3(g.x, 1.0, g.y));
 	float cold = low * (1.0 - smoothstep(0.30, 0.42, mine));
