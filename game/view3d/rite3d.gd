@@ -209,6 +209,8 @@ func _wave(box: Rect2, tiles: int) -> void:
 
 ## A wave of `hue` that runs `reach` px over the ground from world px `at`, with its light (none: `light` 0).
 func wave(at: Vector2, reach: float, sec: float, hue: Color, light: float, flash: float = 0.0) -> void:
+	light *= CastFx.leaves()
+	flash *= CastFx.leaves()
 	var m: MeshInstance3D = _mark(1.0)
 	_lay(m, at, reach)
 	m.set_instance_shader_parameter(&"flash", flash)

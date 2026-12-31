@@ -2557,6 +2557,20 @@ func _check_in_dots(a: Arena, p: Player, view: View3D) -> void:
 			view.casts.follow(a, true, 0.016)
 			for foe: HereticSim in foes:
 				a.heretics.erase(foe)
+		# 번쩍임 줄이기 (the settings): held down in either, and half of what is left.
+		CastFx.less = true
+		view.casts.crowded([], [CastFx.BEAM, CastFx.SOLID], CastFx.CROWD_SEC)
+		var faint: CastFx.Glow = view.casts.lamp(Vector3(500.0, 0.0, 0.0), Color.WHITE, 3.0, 6.0)
+		view.casts.share_light()
+		var block: MeshInstance3D = view.casts.solid(CastScenes.shield_mesh(), Vector3.ZERO)
+		view.casts.look(block, 1.6)
+		var glows: float = block.get_instance_shader_parameter(&"glow")
+		check_eq([view.casts.crowd, view.casts.shader(CastFx.BEAM).get_shader_parameter(&"low")], [1.0, CastFx.LOW * CastFx.LESS], "%s, less of it: the sheets" % where)
+		check(is_equal_approx(CastFx._bit_mat(false).albedo_color.r, CastFx.CROWD_BITS * CastFx.LESS) and is_equal_approx(faint.light_energy, 3.0 * CastFx.CROWD_LAMPS * CastFx.LESS)
+			and is_equal_approx(glows, CastFx.DOTS_SHINE * CastFx.LESS), "%s, less of it: the specks, the lamps and what is solid (%.2f)" % [where, glows])
+		faint.free()
+		block.free()
+		CastFx.less = false
 	MapCam.now = was
 	view.casts.crowded([], [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR, CastFx.SOLID], 1.0)
 

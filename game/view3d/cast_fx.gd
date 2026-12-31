@@ -22,6 +22,10 @@ const CROWD_SEC: float = 0.25
 ## The bulwark's end was white over 56% of the picture's middle, 10 to 12% by day in the old one. PROVISIONAL (by eye, tools/desk-check/skills_ma/light.gd).
 const DOTS_CROWD: float = 1.0
 const DOTS_SHINE: float = 0.6
+## The settings' 번쩍임 줄이기 (GameSettings.less_flash), for eyes that bear no flashes: held down in any look, and this much of what is left then. The rings that say
+## where it falls, the marks on whoever it hits and the numbers are as ever. PROVISIONAL (by eye).
+const LESS: float = 0.5
+const LOW: float = 0.7  # ceiling.gdshaderinc's
 
 ## PROVISIONAL (○, by eye): what strikes is sharp, and what heals lets pluses rise. The blows of key 3 and the thief's: their rings break into shards, with
 ## no flower and no light that floats (1, 2 and R keep their strips: they were read right as they are). All that heals: while it does, green pluses rise
@@ -81,6 +85,7 @@ var many: float = 0.0  # the same, but for what a picture of whole dots holds do
 var lit: float = 0.0
 ## Whether what is made now is made for a picture of whole dots; `for_dots`: false shows it as it was there (tools/desk-check).
 static var for_dots: bool = true
+static var less: bool = false
 static var _mats: Dictionary[String, Material] = {}
 ## One of each, however many are drawn: the flat sheets the light is on, the specks' cubes and ways of flying.
 static var _sheets: Dictionary[String, Mesh] = {}
@@ -90,6 +95,11 @@ static var _fades: CurveTexture
 
 static func in_dots() -> bool:
 	return for_dots and MapCam.now.dotted
+
+
+## What the settings leave of a flash.
+static func leaves() -> float:
+	return LESS if less else 1.0
 
 
 func put(n: Node3D) -> void:
@@ -160,7 +170,7 @@ func share_light() -> void:
 			var its: float = o.bright * smoothstep(reach, reach * NEAR, l.position.distance_to(o.position))
 			sum += its
 			most = maxf(most, its)
-		l.share = (most / sum if sum > 0.0 else 1.0) * lerpf(1.0, CROWD_LAMPS, crowd)
+		l.share = (most / sum if sum > 0.0 else 1.0) * lerpf(1.0, CROWD_LAMPS, crowd) * leaves()
 	for l: Glow in _glows:
 		l.bright = l.bright
 
@@ -176,11 +186,12 @@ func crowded(list: Array[ChoiceCasts.Cast], sheets: Array[String], delta: float)
 				who[o.owner_id] = true
 		most = maxi(most, who.size())
 	many = move_toward(many, clampf((most - 1) / 2.0, 0.0, 1.0), delta / CROWD_SEC)
-	crowd = maxf(many, DOTS_CROWD if in_dots() else 0.0)
+	crowd = maxf(many, 1.0 if less else DOTS_CROWD if in_dots() else 0.0)
 	lit = move_toward(lit, minf(most, 1.0), delta / CROWD_SEC)
 	for path: String in sheets:
 		shader(path).set_shader_parameter(&"crowd", crowd)
-	var left: float = lerpf(1.0, CROWD_BITS, crowd)
+		shader(path).set_shader_parameter(&"low", LOW * leaves())
+	var left: float = lerpf(1.0, CROWD_BITS, crowd) * leaves()
 	_bit_mat(false).albedo_color = Color(left, left, left)
 	if MapCam.now.dotted:
 		View3D.bit_look(View3D.Bit.EMBER).set_shader_parameter(&"much", left)  # nothing else throws these (_cube)
@@ -403,7 +414,7 @@ func solid(m: Mesh, at: Vector3, big: float = 1.0) -> MeshInstance3D:
 
 
 func look(n: GeometryInstance3D, glow: float, rim: Vector3 = Vector3.ZERO, tint: Vector3 = Vector3.ONE) -> void:
-	n.set_instance_shader_parameter(&"glow", minf(glow, DOTS_SHINE) if in_dots() else glow)
+	n.set_instance_shader_parameter(&"glow", minf(glow, DOTS_SHINE * leaves()) if in_dots() or less else glow)
 	n.set_instance_shader_parameter(&"rim", rim)
 	n.set_instance_shader_parameter(&"tint", tint)
 
