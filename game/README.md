@@ -59,7 +59,9 @@ timeout 60 "$GODOT" --headless --path game -- --smoke < /dev/null
 timeout 60 game/build/evensong.console.exe --headless -- --smoke < /dev/null   # 내보낸 빌드
 ```
 
-설정·타일셋·생성 월드 해시·그림·전송 형식·저장을 실제로 확인하고 `EVENSONG_SMOKE ok ... net=v<전송 형식> checks=<수>` 한 줄을 찍는다. 하나라도 틀리면 `EVENSONG_SMOKE FAIL ...`, 종료 1. 생성 월드 해시는 지상 `0da8e0d26ded`, 던전 `8dda0ad69ad9`(`world/surface_gen.gd`의 `GOLDEN_HASH`).
+설정·타일셋·생성 월드 해시·그림·전송 형식·저장을 실제로 확인하고 `EVENSONG_SMOKE ok ... net=v<전송 형식> checks=<수>` 한 줄을 찍는다. 하나라도 틀리면 `EVENSONG_SMOKE FAIL ...`, 종료 1. 생성 월드 해시는 지상 `0da8e0d26ded`, 던전 `8dda0ad69ad9`(`world/surface_gen.gd`의 `GOLDEN_HASH`). 새 월드의 강 마을(`RIVER_HASH`)과 그 밑의 넓은 던전 둘, 돌린 구도에서 방향키가 그림의 그쪽으로 가는지도 본다.
+
+**공개 저장소에 없는 그림**(`core/held_art.gd`): 게임은 그림이 없어도 옛 마을과 작은 몸으로 돌아가므로, 빌드에 무엇이 들었는지는 로그의 첫 줄로 안다. `EVENSONG_ART town=1 belfry=1 deep=1 title=1 tall=56`이면 강 마을, 종루, 넓은 던전, 제목 그림과 새 몸 56벌이 들어 있다. 공개 저장소만으로 만든 빌드는 모두 0이다. `--smoke`는 들어 있는 것마다 읽히는지 보고 `art=1111/56`처럼 찍는다.
 
 ### 내보내기 (Windows release, pck 내장, 콘솔 래퍼)
 
