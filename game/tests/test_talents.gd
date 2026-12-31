@@ -471,6 +471,13 @@ func _check_light_place() -> void:
 		l.step(p)
 		check_eq([l.hand > 0, l.visible], [true, row[2]], "action %d with %s: seen while the weapon is in his hand" % [p.action_anim, p.action_item])
 	p.action_item = &""
+	p.character.show_action(RigData.Anim.MAGIC, 0)
+	for with: TallSheet in [TallTest.sheet({"idle": [2, 24.0, 0.0], "throw": [3, 0.0, 0.0]}), TallTest.bladed()] as Array[TallSheet]:
+		p.character.tall.take(with)
+		l.step(p)
+		check_eq(l.visible, not with.moves.has(TallActs.THROW), "a cast its sheet has no picture of: seen but where that is shown as a throw")
+	p.character.end_action()
+	p.character.tall.show_now()
 	p.character.tall._clock = 72.0
 	p.talents.bitten += 1
 	l.step(p)

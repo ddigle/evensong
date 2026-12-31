@@ -32,7 +32,7 @@ static var light: Color = ROSE
 ## What is shown (tests read it): the ticks the next blow bites yet, the ticks since the last one that did flew off (-1: none).
 var hand: int = 0
 var flying: int = -1
-## A tall figure throws, drinks or eats: its hands have no weapon for it to be on.
+## A tall figure throws, drinks or eats, or is shown throwing for what it has no picture of (TallActs.SHOWN): its hands have no weapon for it to be on.
 var away: bool = false
 var _way: Vector2 = Vector2.RIGHT
 var _clock: int = 0
@@ -64,7 +64,7 @@ func step(p: Player) -> void:
 	if way.length() > 1.0 and flying <= 0:
 		_way = way.normalized()
 	hand = Talents.bites_for(p)
-	away = p.character.tall != null and p.empty_handed()
+	away = p.character.tall != null and (p.empty_handed() or p.character.tall.seen_move() == TallActs.THROW)
 	if flying <= 0:
 		_at = _place(p)
 	var was: bool = visible
