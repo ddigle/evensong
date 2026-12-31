@@ -2,8 +2,11 @@ extends SceneTree
 ## What the hands mean with --look=ma: a red cross is where the mouse is. An arrow at bare ground goes through it eight ways round; on the head, the middle and the
 ## feet of a foe it hits him; the brackets lie on the wall whose top, east side or south side the mouse is on (the south side: the tile before it); and the
 ## key to the right walks right. OUT/<shot_0..7 | foe_head | foe_middle | foe_feet | wall_top | wall_east | wall_south | walk_0 | walk_1>.png
+## With --bank (it needs the river village's own art, whose ground is not flat): arrows up its banks go through the cross as well. OUT/bank_<tile>.png
 const FIELD: Vector2i = Vector2i(60, 74)
 const FAR_PX: float = 70.0
+## Where he stands (seed 8), and where from his feet the mouse is (world px): there the shot went 13 and 8 degrees beside it.
+const BANKS: Dictionary[Vector2i, Vector2] = {Vector2i(88, 42): Vector2(18, -44), Vector2i(70, 44): Vector2(0, -48)}
 var _main: Main
 var _view: View3D
 var _cross: Control
@@ -41,6 +44,15 @@ func _go() -> void:
 	var p: Player = _main.player
 	p.inventory.slots[0] = ItemStack.new(&"bow", 1, 0)
 	p.inventory.select(0)
+	if OS.get_cmdline_user_args().has("--bank"):
+		for c: Vector2i in BANKS:
+			p.teleport(Arena.spawn_feet(c))
+			await _wait(200)
+			_point(p.sim_position + BANKS[c])
+			print("FILM   the ground there is %.1f px higher than his" % ((_view.ground.height(p.sim_position + BANKS[c]) - _view.ground.height(p.sim_position)) / Ground3D.PX))
+			await _shoot("bank_%d_%d" % [c.x, c.y])
+		quit()
+		return
 	p.teleport(Arena.spawn_feet(FIELD))
 	await _wait(200)
 	var a: Arena = _main.arena_here()
