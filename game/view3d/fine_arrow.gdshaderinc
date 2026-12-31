@@ -1,9 +1,13 @@
 #include "zone.gdshaderinc"
 #include "by_look.gdshaderinc"
-// Stuck3D's arrows and crossbows' bolts through a camera whose picture is of whole dots (MapCam.dotted), dot for dot (ShotArt's "fine", four dots to a px of the
-// game). INSTANCE_CUSTOM: which cell (a row for what it is, a column for its way), how much of it is there, how light it is, and how far from its middle toward
-// its point it shows (px): the rest is in what it struck. With FLIES those in the air: solid as a card is, so that what lies on the floor behind one is not drawn
-// over it (DeepWarn), and bright as one (card.gdshader). Without, those that stand.
+#ifdef FLIES
+#include "fine_tail.gdshaderinc"
+#endif
+// Stuck3D's arrows and all else that flies, through a camera whose picture is of whole dots (MapCam.dotted), dot for dot (ShotArt's "fine", four dots to a px of
+// the game). INSTANCE_CUSTOM: which cell of it, and of one that stands (a row for what it is, a column for its way): how much of it is there, how light it is,
+// and how far from its middle toward its point it shows (px): the rest is in what it struck. With FLIES those in the air: solid as a card is, so that what lies
+// on the floor behind one is not drawn over it (DeepWarn), and bright as one (card.gdshader); of these it is how far it has flown (dots), which way (radians, in
+// the picture), and what it leaves behind it (Stuck3D.Trail).
 const float COLUMNS = 32.0;    // ShotArt.DIRS
 uniform sampler2D fine : source_color, filter_nearest, repeat_disable;
 uniform float dots = 4.0;    // MapCam.DOTS_PX
@@ -33,18 +37,25 @@ void fragment() {
 	ivec2 size = textureSize(fine, 0);
 	int cell = size.x / int(COLUMNS);
 	ivec2 d = ivec2(floor(FRAGCOORD.xy) - middle);
+	bool off = min(d.x, d.y) < -cell / 2 || max(d.x, d.y) >= cell / 2;
+	vec4 c = off ? vec4(0.0) : texelFetch(fine, d + cell / 2 + ivec2(int(mod(own.x, COLUMNS)), int(own.x / COLUMNS)) * cell, 0);
+#ifdef FLIES
+	if (c.a < 0.1 && own.w > 0.5) {
+		c = tail(int(own.w + 0.5), vec2(d) + 0.5, own.z, own.y);
+	}
+#else
 	float way = mod(own.x, COLUMNS) / COLUMNS * TAU;
-	if (dot(vec2(d) + 0.5, vec2(cos(way), sin(way))) > own.w * dots || min(d.x, d.y) < -cell / 2 || max(d.x, d.y) >= cell / 2) {
+	if (dot(vec2(d) + 0.5, vec2(cos(way), sin(way))) > own.w * dots) {
 		discard;
 	}
-	vec4 c = texelFetch(fine, d + cell / 2 + ivec2(int(mod(own.x, COLUMNS)), int(own.x / COLUMNS)) * cell, 0);
+#endif
 	if (c.a < 0.1) {
 		discard;
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.66 * -look_turn.y, 0.75, 0.66 * look_turn.x, 0.0)).xyz);    // as card.gdshader's, however it is turned
 #ifdef FLIES
-	ALBEDO = c.rgb * own.z * under_clouds(stands) * folk_lift;
-	EMISSION = c.rgb * own.z * (zone_light(stands) + shine);
+	ALBEDO = c.rgb * under_clouds(stands) * folk_lift;
+	EMISSION = c.rgb * (zone_light(stands) + shine);
 #else
 	ALBEDO = c.rgb * own.z * under_clouds(stands);
 	EMISSION = c.rgb * own.z * zone_light(stands);

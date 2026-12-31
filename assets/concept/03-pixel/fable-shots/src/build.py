@@ -560,7 +560,7 @@ def measure(sheets):
 def contact(sheets):
     font = ImageFont.truetype(str(FONT), 12)
     grass = Image.open(FABLE / "tiles_grass_var_1_f01.png").convert("RGBA").crop((0, 0, 16, 16))
-    out = Image.new("RGBA", (1180, 1400), (40, 36, 32, 255))
+    out = Image.new("RGBA", (1580, 3600), (40, 36, 32, 255))
     d = ImageDraw.Draw(out)
     ink = (239, 227, 198, 255)
 
@@ -593,6 +593,10 @@ def contact(sheets):
     y = put("떨어지는 화살 (4배)", sheets["fall_arrow_f01"][0], y, 4)
     for i, ko in enumerate(("화살", "석궁 화살", "땅에 선 화살", "땅에 선 석궁 화살")):
         y = put(f"새 구도: {ko} (32방향 중 8, 2배)", sheets["fine_f01"][i], y, 2, 4)
+    for i, ko in enumerate(("회복", "기운", "독", "화염병")):
+        y = put(f"새 구도: 던진 병, {ko} (2배)", sheets["fine_f01"][4][i * 8:i * 8 + 8], y, 2)
+    y = put("새 구도: 성광 (2배)", sheets["fine_f01"][5][:8], y, 2)
+    y = put("새 구도: 떨어지는 돌 (세 모양 중 둘 × 네 번, 2배)", sheets["fine_f01"][5][8:16], y, 2)
     for e, ko in enumerate(("회복", "기운", "독")):
         y = put(f"물약이 터짐: {ko} (3배)", sheets["splash_f01"][e], y, 3)
     out.crop((0, 0, out.width, y)).save(OUT / "contact_f01.png")

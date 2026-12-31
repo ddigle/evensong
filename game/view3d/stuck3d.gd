@@ -3,8 +3,8 @@ extends MultiMeshInstance3D
 ## View only: an arrow that met a wall, a tree or a pillar stays in it a while, and one that flew its whole way stands in the ground: the fight leaves its
 ## traces, and he sees by them where he shot past (docs/design/combat.md, "박힌 화살"). The crossbows' too, darker than any that still flies. Nothing else
 ## knows of them: nobody picks one up, none is saved or sent. A guest sees them by the ends of the shots he is told of anyway.
-## Through a camera of whole dots (MapCam.dotted) it draws those that fly as well, all of them four times as fine (ShotArt's "fine",
-## fine_arrow.gdshader, fine_flight.gdshader).
+## Through a camera of whole dots (MapCam.dotted) it draws all that flies as well, four times as fine (ShotArt's "fine", fine_arrow.gdshader,
+## fine_flight.gdshader): the arrows, the holy light, the thrown bottles, what a strike brings down out of the sky.
 ## All that stand in one draw (stuck.gdshader). What it stood in gone, it goes too. A warning on the ground lies over them: the flat game's by that shader, a wide
 ## dungeon's (DeepWarn) for being drawn after them.
 
@@ -15,7 +15,7 @@ const GROUND: float = 0.5
 const FADE: float = 1.0
 ## The most at once: then the oldest goes. PROVISIONAL.
 const MOST: int = 24
-const FLYING: int = 40  # and of those that fly: any more are not drawn. PROVISIONAL (a full fight had 14 at once)
+const FLYING: int = 64  # and of those that fly: any more are not drawn. PROVISIONAL (a full fight had 14 at once; a strike brings seven)
 ## PROVISIONAL (by eye): how light they are beside one that flies, which shines by itself; a foe's darker still, from the moment it stands.
 const MINE: float = 0.85
 const FOES: float = 0.5
@@ -49,6 +49,27 @@ const UNEVEN: Array[float] = [0.0, 2.0, -2.0, 1.0, -1.0]
 const SIDE: float = 27.0  # stuck.gdshader's CELL
 const ENEMY: float = 32.0  # its picture; from STANDS on standing()'s: the player's, then the foes'
 const STANDS: float = 64.0
+## Of the fine sheet alone, its cells after the arrows' four rows: the potions (Potions.Effect; ShotArt.FLASK_FRAMES turns each), the heretics' fire, the holy
+## light, the rocks (each shape's turns).
+const FLASKS: int = 4 * ShotArt.DIRS
+const BOMBS: int = FLASKS + 3 * ShotArt.FLASK_FRAMES
+const LIGHTS: int = 5 * ShotArt.DIRS
+const LIGHT_FRAMES: int = 8
+const ROCKS: int = LIGHTS + LIGHT_FRAMES
+const ROCK_SHAPES: int = 3
+const ROCK_TURNS: int = 4
+## What one leaves behind it in the air (fine_tail.gdshaderinc), and how wide that is drawn (px).
+enum Trail { NONE, FLAME, LIGHT, RAIN, ROCK }
+const AIR: float = 48.0
+## PROVISIONAL (by eye): px the holy light goes for each of its frames; ticks for each of the fire's, and of a falling rock's turns.
+const LIGHT_STEP_PX: float = 7.0
+const BURN_TICKS: int = 4
+const ROCK_TICKS: int = 4
+## Out of the sky (px): how far over the ground an arrow's middle is as its point touches it, and a rock's; and how much higher than the first (of its height)
+## each of the next three begins, that they do not come down as one.
+const ARROW_HALF: float = 7.5
+const ROCK_HALF: float = 4.0
+const LATER: float = 0.12
 const WOOD: Array[Color] = [Color("ce965e"), Color("ae7344")]  # as the flying ones have them: the shaft, and it between the feathers
 const FEATHERS: Array[Color] = [Color("f9edd5"), Color("f1ddb3")]
 const FEATHERS_FOE: Array[Color] = [Color("c42a24"), Color("8f1a1a")]
@@ -72,6 +93,10 @@ class Arrow:
 	var turns: float  # one knocked away: how far it turns on its way (radians)
 	var place: Transform3D  # as it is drawn now (_lay), and stuck.gdshader's INSTANCE_CUSTOM: a run without a window keeps neither
 	var look: Color
+	var picture: float = -1.0  # of one that flies: its cell of the fine sheet; and how far it has flown (dots), which way (radians, in the picture)
+	var flown: float = 0.0
+	var angle: float = 0.0
+	var trail: Trail = Trail.NONE
 
 const NONE: Vector2i = Vector2i(-1, -1)
 
@@ -114,8 +139,8 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 		_look.set_shader_parameter(&"enemy", HereticArt.texture(HereticArt.text(HereticArt.fx_row("bolt"), "file")))
 		_fine = _dotted("res://view3d/fine_arrow.gdshader")
 		_flight = _dotted("res://view3d/fine_flight.gdshader")
-	multimesh = _many(MOST, _look)
-	_air.multimesh = _many(FLYING, _flight)
+	multimesh = _many(MOST, _look, SIDE)
+	_air.multimesh = _many(FLYING, _flight, AIR)
 
 
 static func _dotted(by: String) -> ShaderMaterial:
@@ -126,9 +151,9 @@ static func _dotted(by: String) -> ShaderMaterial:
 	return m
 
 
-static func _many(count: int, look: ShaderMaterial) -> MultiMesh:
+static func _many(count: int, look: ShaderMaterial, side: float) -> MultiMesh:
 	var q: QuadMesh = QuadMesh.new()
-	q.size = Vector2.ONE * SIDE * Ground3D.PX
+	q.size = Vector2.ONE * side * Ground3D.PX
 	q.material = look
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -191,34 +216,62 @@ func follow(a: Arena, flat: Flat3D, delta: float, view: CombatView = null) -> vo
 	_lay()
 
 
-## Whether shot `s` is drawn here, not by CombatView.
-static func draws(s: Arena.Shot) -> bool:
-	return MapCam.now.dotted and ShotArt.sheet_of(s) == &"arrow"
+## Whether what flies is drawn here, not by CombatView and HereticKindsView.
+static func draws() -> bool:
+	return MapCam.now.dotted
 
 
 func _see_flying(a: Arena, view: CombatView) -> void:
 	flying.clear()
-	if a == null or not MapCam.now.dotted:
+	if a == null or not draws():
 		return
 	for b: BossFight.Bolt in a.bolts:  # first: if there are too many, he sees those that come at him
-		_flies(b.pos, b.dir, true)
+		_flies(b.pos, ENEMY + ShotArt.column_of(b.dir), Config.SHOT_DRAW_LIFT_PX)
+	for f: Arena.Flask in a.bombs:
+		_flies(f.pos, BOMBS + maxi(a.now - f.born, 0) / BURN_TICKS % ShotArt.FLASK_FRAMES, CombatView.flask_lift(f.progress()))
 	for s: Arena.Shot in a.shots:
-		if draws(s):
-			var aside: Vector2 = view.aside_of(s) if view != null else Vector2.ZERO
-			_flies(s.pos, s.dir, false, MapCam.now.on_map(aside * Vector2(1.0, 0.0)), -aside.y)
+		var aside: Vector2 = view.aside_of(s) if view != null else Vector2.ZERO
+		var light: bool = s.kind != Combat.Kind.ARROW
+		var one: Arrow = _flies(s.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)),
+			LIGHTS + int(s.pos.distance_to(s.origin) / LIGHT_STEP_PX) % LIGHT_FRAMES if light else ShotArt.column_of(s.dir), Config.SHOT_DRAW_LIFT_PX - aside.y)
+		if one != null and (light or s.pierce):
+			one.trail = Trail.LIGHT if light else Trail.FLAME
+			one.angle = Ground3D.lies_at(s.dir)
+			one.flown = Ground3D.on_screen(MapCam.now.in_picture(s.pos - s.origin)).length() * MapCam.DOTS_PX
+	for f: Arena.Flask in a.flasks:
+		if Potions.effect_of(f.item) >= 0:
+			_flies(f.pos, FLASKS + Potions.effect_of(f.item) * ShotArt.FLASK_FRAMES + ShotArt.turned(f), CombatView.flask_lift(f.progress()))
+	for s: Arena.Strike in a.strikes:
+		_falls(s)
 
 
-## One that flies along `way` over `at`, drawn `off` (world px) and `over` (px) from there.
-func _flies(at: Vector2, way: Vector2, foes: bool, off: Vector2 = Vector2.ZERO, over: float = 0.0) -> void:
+## One that flies `high` px over `at`, as cell `picture` of the fine sheet has it; null: there are too many.
+func _flies(at: Vector2, picture: float, high: float) -> Arrow:
 	if flying.size() >= FLYING:
-		return
+		return null
 	var s: Arrow = Arrow.new()
-	s.way = way
-	s.foes = foes
-	s.from = at
-	s.at = at + off
-	s.high = Config.SHOT_DRAW_LIFT_PX + over
+	s.at = at
+	s.picture = picture
+	s.high = high
 	flying.append(s)
+	return s
+
+
+## What strike `s` brings down, each onto its spot of the circle.
+func _falls(s: Arena.Strike) -> void:
+	var drop: int = CombatView.fall_offset(s.left())
+	if drop < 0:
+		return
+	var arrows_fall: bool = s.kind == Arena.StrikeKind.ARROWS
+	var spots: Array[Vector2i] = CombatView.fall_spots(s.radius)
+	for i: int in spots.size():
+		var high: float = drop * (1.0 + LATER * (i % 4))
+		var one: Arrow = _flies(s.pos + Vector2(spots[i]), float(ShotArt.DIRS / 4), high + ARROW_HALF) if arrows_fall else \
+			_flies(s.pos + Vector2(spots[i]), float(ROCKS + i % ROCK_SHAPES * ROCK_TURNS + (i + s.left() / ROCK_TICKS) % ROCK_TURNS), high + ROCK_HALF)
+		if one == null:
+			return
+		one.trail = Trail.RAIN if arrows_fall else Trail.ROCK
+		one.angle = PI / 2.0
 
 
 ## An arrow (`foes`: a crossbow's) that flew along `way` ended at `at` by `why` (Arena.Shot.stopped_by): in a wall, a tree or a pillar it stays, and where its
@@ -367,7 +420,7 @@ func _lay() -> void:
 	for i: int in flying.size():
 		var s: Arrow = flying[i]
 		s.place = Transform3D(_faces(up, 0.0), _ground.at(s.at, s.high * up))
-		s.look = Color(_picture(s, ShotArt.column_of(s.way)), 1.0, 1.0, SIDE)
+		s.look = Color(s.picture, s.flown, s.angle, float(s.trail))
 		_air.multimesh.set_instance_transform(i, s.place)
 		_air.multimesh.set_instance_custom_data(i, s.look)
 	multimesh.visible_instance_count = arrows.size()
