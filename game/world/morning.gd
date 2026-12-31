@@ -18,14 +18,16 @@ var herbs_at: Vector2 = Vector2.INF
 var reclaimed_at: Vector2 = Vector2.INF
 ## What a villager's tale brought since the day before, by whose it is, and where it stands.
 var tales: Dictionary[StringName, Vector2] = {}
+## The village's great favour began, or the bell tower is a stage further: the stage it is at now (Belfry.stage; 0: nothing new).
+var tower: int = 0
 ## For the log.
 var says: PackedStringArray = []
 
 
 ## The morning of the day `data`'s progress is on by now. `stood`: whose things stood before that day began (VillageTales.standing), `bodies`: the feet
 ## (px) of who is on the surface, `put`: applies one edit (EditLog.WorldEdit). `quiet`: the first dungeon's heretic shrine is broken (CorruptionSpread.entrance_open): herbs grow
-## by its entrance (WildGrowth.by_entrance).
-static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Vector2], put: Callable, quiet: bool = false) -> Morning:
+## by its entrance (WildGrowth.by_entrance). `alone`: no session's morning; only then the bell tower goes on (Belfry).
+static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Vector2], put: Callable, quiet: bool = false, alone: bool = false) -> Morning:
 	var out: Morning = Morning.new()
 	if data == null or data.progress == null:
 		return out
@@ -67,6 +69,9 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 	for e: EditLog.WorldEdit in seeds:
 		out.says.append("EVENSONG_VILLAGE seed=%s at=%s" % [e.drop.item, e.drop.cell()])
 	out.tales = new_tales(data, stood)
+	if alone and Belfry.dawn(data):
+		out.tower = Belfry.stage(data.progress)
+		out.says.append("EVENSONG_BELFRY stage=%d" % out.tower)
 	return out
 
 

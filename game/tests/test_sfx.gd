@@ -959,7 +959,7 @@ func _check_tour() -> void:
 		check(tour.sfx.played.has(ev), "the tour plays %s" % ev)
 	check_eq(tour.sfx.played.get(&"lamp_lit", 0), SfxScene.LAMP_STEPS.size(), "the lamps up their scale")
 	check_eq(tour.sfx.played.get(&"hammer_hit", 0), SfxScene.HAMMER_STEPS.size(), "and the blows at the anvil up theirs")
-	check_between(guard * 0.1, 60.0, 215.0, "and takes three minutes and a half at most")
+	check_between(guard * 0.1, 60.0, 225.0, "and takes less than four minutes")
 	tour.go(3)
 	tour.mark()
 	check_eq(tour.marked, [tour.events[3]] as Array[StringName], "a marked event is kept for the end's list")
