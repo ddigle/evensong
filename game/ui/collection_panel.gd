@@ -15,7 +15,7 @@ extends Node2D
 ##     the HUD's card beside the panel (ui/info_card.gd).
 ##   - One line per benefit (class, all, world): its mark, what it gives (NamesKo.benefit) and that it is held; before that a lock, as the choice's rows under it have,
 ##     and how many entries of which page it waits for. Over them, on a page that leaves a row of cells empty, what is
-##     counted there (NamesKo.BENEFITS_FOR): three who saw it first did not know of what "4개 더" was.
+##     counted there (NamesKo.BENEFITS_FOR): who saw it first did not know what "4개 더" was, nor what he had to do.
 ## What it shows is read from the Collection (the world's); it redraws when that changes.
 
 const PAD: int = 4
@@ -354,11 +354,11 @@ func shown_benefits() -> Array[StringName]:
 	return [StringName(whose if Config.CLASSES.has(whose) else Config.COLLECTION_CLASS), &"all", &"world"]
 
 
-## "아처 3개 더": how many more entries, and whose, benefit `which` waits for with `have` of them; "받음" once it is lit.
+## "아처 쪽 2/5", as the header has it: of how many entries, and whose, benefit `which` has `have`; "받음" once it is lit.
 static func waits_text(which: StringName, have: int) -> String:
-	var n: int = Collection.needed_for(which) - have
-	return NamesKo.BENEFIT_WAITS.format({"page": NamesKo.page(String(which)) if Config.CLASSES.has(String(which)) else NamesKo.PAGES_TOGETHER, "n": n}) \
-		if n > 0 else NamesKo.BENEFIT_HELD
+	var need: int = Collection.needed_for(which)
+	return NamesKo.BENEFIT_WAITS.format({"page": NamesKo.page(String(which)) if Config.CLASSES.has(String(which)) else NamesKo.PAGES_TOGETHER,
+		"have": have, "need": need}) if have < need else NamesKo.BENEFIT_HELD
 
 
 ## Benefit line `j`: its mark, what it gives and that he has it, framed like a registered cell (the brighter frame is the selected one's alone); dim and

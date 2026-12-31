@@ -233,17 +233,17 @@ const DEEDS: Dictionary[StringName, String] = {
 	&"behind": "{thief}가 파고들기로 적 {need}명을 등 뒤에서 벱니다. 같은 적은 한 번만 셉니다.",
 	&"finish": "{thief}가 마무리 일격으로 적 {need}명을 쓰러뜨립니다.",
 }
-## What the units of the entries are called, and what the benefits that count every page's say before their numbers.
+## What the units of the entries are called, and what the benefits that count every page's say for a page's name.
 const UNITS: Dictionary[String, String] = {"creature": "생물", "resource": "자원", "achievement": "업적"}
-const PAGES_TOGETHER: String = "전체"
-## A benefit's line at its end: how many entries of which page it still waits for, and that it is his.
-const BENEFIT_WAITS: String = "{page} {n}개 더"
-## Over those lines: what is counted.
-const BENEFITS_FOR: String = "그림을 채우면 받는 것"
+const PAGES_TOGETHER: String = "모든"
+## A benefit's line at its end: how many entries of which page he has of those it takes, and that it is his. PROVISIONAL words.
+const BENEFIT_WAITS: String = "{page} 쪽 {have}/{need}"
+## Over those lines: what is counted, and what fills it.
+const BENEFITS_FOR: String = "그림 속의 일을 해내면 받는 것"
 const BENEFIT_HELD: String = "받음"
 ## 2-3: what each benefit (Collection.benefits) gives, as one line of the panel, and as it is lit. PROVISIONAL words.
 const BENEFITS: Dictionary[StringName, String] = {
-	&"archer": "화살 피해 +{arrow}%", &"paladin": "맞아도 정화 안 끊김", &"miner": "땅 울리기가 바위도 깸",
+	&"archer": "화살 피해 +{arrow}%", &"paladin": "맞아도 계속 정화함", &"miner": "땅 울리기가 바위도 깸",
 	&"cleric": "치유로 불·웅덩이 끔", &"herbalist": "물뿌리개·낫이 세 칸",
 	&"all": "모두의 방어 +{all_defence}", &"world": "상인 물건 빨리 보충",
 }

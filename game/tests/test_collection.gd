@@ -1047,8 +1047,8 @@ func _check_panel_layout() -> void:
 	for which: StringName in Collection.benefits():
 		check(CollectionPanel.mark_texture(which).get_size() == Vector2(16, 16), "%s's mark" % which)
 		var need: int = Collection.needed_for(which)
-		check(CollectionPanel.waits_text(which, need - 1).ends_with("1개 더") and CollectionPanel.waits_text(which, need) == NamesKo.BENEFIT_HELD
-			and CollectionPanel.waits_text(which, need + 3) == NamesKo.BENEFIT_HELD, "%s's line counts down to its own number, and is his from there on" % which)
+		check(CollectionPanel.waits_text(which, need - 1).ends_with("%d/%d" % [need - 1, need]) and CollectionPanel.waits_text(which, need) == NamesKo.BENEFIT_HELD
+			and CollectionPanel.waits_text(which, need + 3) == NamesKo.BENEFIT_HELD, "%s's line counts up to its own number, and is his from there on" % which)
 
 
 func _main() -> Main:
