@@ -35,6 +35,7 @@ var flying: int = -1
 var _way: Vector2 = Vector2.RIGHT
 var _clock: int = 0
 var _at: Vector2 = Vector2.ZERO  # where it is (px from his feet, in the picture); what flies off flies from where it was
+var _grain: float = 1.0  # and what it is laid on (px): a tall figure's dots are finer
 ## Whose blows were counted last (another character's file brings its own), and how many had the bite.
 var _of: Talents = null
 var _bitten: int = 0
@@ -71,10 +72,12 @@ func step(p: Player) -> void:
 
 func _place(p: Player) -> Vector2:
 	var tall: TallFigure = p.character.tall
+	_grain = 1.0
 	if tall != null and Talents.working(p.inventory.selected_stack()) == Talents.FANGS:
 		var on: Vector2 = tall.weapon(BY_END.has(Combat.class_weapon(p.class_id())))
 		if on != Vector2.INF:
-			return on.snappedf(TallSheet.DOT)
+			_grain = TallSheet.DOT
+			return on.snappedf(_grain)
 	return (_way * REACH - Vector2(0, UP + (tall.over() / 2 if tall != null else 0))).round()
 
 
@@ -92,7 +95,7 @@ func _draw() -> void:
 
 ## `size` px across, its line about it.
 func _dot(at: Vector2, size: int) -> void:
-	var box: Rect2 = Rect2(at.snappedf(TallSheet.DOT) - Vector2.ONE * floorf(size / 2.0), Vector2.ONE * size)
+	var box: Rect2 = Rect2(at.snappedf(_grain) - Vector2.ONE * floorf(size / 2.0), Vector2.ONE * size)
 	draw_rect(box.grow(1.0), LINE)
 	draw_rect(box, light)
 
