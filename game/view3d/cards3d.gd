@@ -1104,17 +1104,20 @@ func written_z(y: float) -> float:
 func pointed_at(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 	var out: Vector2 = Vector2.INF
 	var over: Vector2 = Combat.lifted(1.0)
-	var nearest: float = at.y  # whose feet are north of that stands behind what is met there
+	var nearest: float = -at.dot(over)  # whose feet are farther up the picture than that stands behind what is met there
+	var side: Vector3 = MapCam.now.turned(Vector3.RIGHT)
+	var face: Vector3 = MapCam.now.turned(Vector3.BACK)  # a card stands upright, across the camera's look
 	for c: Card in _alive:
 		var box: Vector2 = figure(c.node)
 		if box == Vector2.ZERO or c.node == hero or not c.mesh.visible or c.gone > 0.0 or c.at == Vector2.INF:
 			continue
 		var feet: Vector3 = ground.at(c.at)
-		var on: Vector3 = from + dir * ((feet.z - from.z) / dir.z)
-		var up: float = (on.y - feet.y) / Ground3D.PX * MapCam.now.rise
-		if absf(on.x - feet.x) <= box.x * Ground3D.PX and up >= 0.0 and up <= box.y and c.at.y >= nearest:
-			nearest = c.at.y
-			out = Vector2(on.x / Ground3D.PX + over.x * up, c.at.y + over.y * up)
+		var on: Vector3 = from + dir * ((feet - from).dot(face) / dir.dot(face)) - feet
+		var up: float = on.y / Ground3D.PX * MapCam.now.rise
+		var aside: float = on.dot(side) / Ground3D.PX
+		if absf(aside) <= box.x and up >= 0.0 and up <= box.y and -c.at.dot(over) >= nearest:
+			nearest = -c.at.dot(over)
+			out = c.at + Vector2(-over.y, over.x) * aside + over * up
 	return out
 
 
