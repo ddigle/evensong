@@ -138,10 +138,11 @@ func _check_played() -> void:
 	var home: Vector2 = main.player.sim_position
 	main.player.sim_position = Villagers.feet(at + Vector2i(1, 1))
 	main._update_next_step()
-	check(not _row(main).contains("오염"), "it stands: no such row")
+	check(not _row(main).contains("오염") and main.ash_ring == Walls.NO_CELL, "it stands: no such row")
 	d.set_value(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
 	main._update_next_step()
 	check(_row(main).contains(NamesKo.ASH_LEFT.format({"n": Reclaimed.ash_left(d, at)})), "broken: how much is left (%s)" % _row(main))
+	check_eq(main.ash_ring, at, "and the view is told of which ground")
 	var p: Player = main.player
 	p.inventory.clear()
 	p.inventory.slots[0] = ItemStack.new(Purify.HOLY_WATER, 3, 0)
@@ -152,7 +153,7 @@ func _check_played() -> void:
 	check(_row(main).contains(NamesKo.ASH_LEFT.format({"n": Reclaimed.ash_left(d, at)})) and Reclaimed.ash_left(d, at) > 0, "some gone: less (%s)" % _row(main))
 	main.player.sim_position = home
 	main._update_next_step()
-	check(not _row(main).contains("오염"), "away from it: no such row")
+	check(not _row(main).contains("오염") and main.ash_ring == Walls.NO_CELL and main.ash_back == Walls.NO_CELL, "away from it: no such row")
 	main.player.sim_position = Villagers.feet(at + Vector2i(1, 1))
 	main._update_next_step()
 	_forget(main)
@@ -163,6 +164,10 @@ func _check_played() -> void:
 		main._update_next_step()
 	main._update_next_step()
 	check_eq(Array(_told(main)).count(NamesKo.RECLAIMED), 1, "the last: he is told once")
+	check(main.ash_back == at and main.ash_ring == Walls.NO_CELL, "and the view, of that ground")
+	main.ash_back = Walls.NO_CELL
+	main._update_next_step()
+	check_eq(main.ash_back, Walls.NO_CELL, "once too")
 	check(not _row(main).contains("오염"), "and the row is over")
 	main.player.sim_position = home
 	for t: Vector2i in Reclaimed.lying(d, at):
