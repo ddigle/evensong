@@ -306,6 +306,8 @@ var people: int = 1
 ## (the world file's ARNn; a file before version 7 has none and its map starts with the whole rest: WorldSave.apply_arena).
 var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
+## A session's host (SessionHost._setup_combat): it is kept where everybody was (FoeTrail).
+var trails: bool = false
 var swat: Swat = Swat.new()
 ## Words for those on this map (NetProtocol.Note; its tile, Walls.NO_CELL: none; a number of its own): Main says them, a session's host tells its
 ## members (SessionHost.tell).
@@ -1035,10 +1037,40 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			leave_by_day(players)  # R83: the night's extra ones go first
 			MixedDay.leave(self, players)
 			try_spawn(players)
+	if trails:
+		_note_trails()
 	_fit_drops_due(edits, due)
 	_altar_regen(players)
 	_sweep_drops(edits)
 	return edits
+
+
+func _note_trails() -> void:
+	for h: HereticSim in heretics:
+		if h.trail == null:
+			h.trail = FoeTrail.new()
+		h.trail.note(h.pos)
+	for c: CreatureSim in hunted():
+		if c.trail == null:
+			c.trail = FoeTrail.new()
+		c.trail.note(c.pos)
+
+
+## The places a blow by hand of `p` meets one at `pos` in: there, and for a session's guest where his screen has it still (its `trail`).
+func _places(p: Player, pos: Vector2, trail: FoeTrail) -> PackedVector2Array:
+	var places: PackedVector2Array = [pos]
+	var late: Vector2 = trail.was(pos) if p.sees_late and trail != null else Vector2.INF
+	if late != Vector2.INF:
+		places.append(late)
+	return places
+
+
+## Whether a blow by hand of `p` along `dir` meets one at `pos` (Combat.melee_hits in one of its _places, the walls looked at for each).
+func _blow_meets(p: Player, dir: Vector2, pos: Vector2, trail: FoeTrail, reach: float, arc_deg: float) -> bool:
+	for at: Vector2 in _places(p, pos, trail):
+		if Combat.melee_hits(data, p.sim_position, dir, at, reach, arc_deg):
+			return true
+	return false
 
 
 ## R81 (사람이 정함 "제단 빛 안에서 천천히, 싸우는 중에는 멈춤"): every player up with its feet in the altar's light (safe) gets
@@ -2308,7 +2340,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		var struck: Array[HereticSim] = []
 		var beasts: Array[CreatureSim] = []
 		for h: HereticSim in heretics:
-			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
+			if h.alive() and _blow_meets(p, dir, h.pos, h.trail, a.reach, a.arc_deg):
 				foes_met += 1
 				var had: int = h.hp
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id(), firm)
@@ -2317,7 +2349,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 				if h.hp < had:
 					struck.append(h)  # a priest's shield that takes it all keeps the third off him too (hit_heretic: no damage, no stagger)
 		for c: CreatureSim in hunted():  # M11a
-			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
+			if c.alive() and _blow_meets(p, dir, c.pos, c.trail, a.reach, a.arc_deg):
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
 				if firm:
 					knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
@@ -2369,15 +2401,20 @@ func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 	var from: Vector2 = p.sim_position
 	var dir: Vector2 = Combat.aim_vector(aim)
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.melee_hits(data, from, dir, h.pos, a.reach, Config.PICK_POINT_ARC_DEG) \
-				and Combat.points_at(from, dir, a.reach, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
+		if h.alive() and _pick_meets(p, dir, h.pos, h.trail, a.reach, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
 			return true
 	for c: CreatureSim in hunted():
-		if c.alive() and Combat.melee_hits(data, from, dir, c.pos, a.reach, Config.PICK_POINT_ARC_DEG) \
-				and Combat.points_at(from, dir, a.reach, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
+		if c.alive() and _pick_meets(p, dir, c.pos, c.trail, a.reach, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
 			return true
 	return boss != null and boss.in_arc(from, dir, a.reach, Config.PICK_POINT_ARC_DEG) and Combat.points_at(from, dir,
 		a.reach + boss.sim.own("melee_bonus_px"), boss.sim.pos, boss.sim.own("hit_radius_px"), boss.sim.own("hit_height_px"))
+
+
+func _pick_meets(p: Player, dir: Vector2, pos: Vector2, trail: FoeTrail, reach: float, radius: float, height: float) -> bool:
+	for at: Vector2 in _places(p, pos, trail):
+		if Combat.melee_hits(data, p.sim_position, dir, at, reach, Config.PICK_POINT_ARC_DEG) and Combat.points_at(p.sim_position, dir, reach, at, radius, height):
+			return true
+	return false
 
 
 ## Whether sickle `item` of player `p`, its marked tile `c`, cuts the crop there (or is refused it), on the map of arena `a` (null: none runs): not
@@ -2722,7 +2759,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 			continue
 		var leaping: bool = kind == BurstKind.SWEEP and h.kind == HereticSim.HOUND and h.state == HereticSim.State.ATTACK \
 			and Combat.melee_hits(data, p.sim_position, dir, h.pos, maxf(reach, Config.SWEEP_TRIPS_HOUND_PX), arc_deg)
-		var met: bool = Combat.melee_hits(data, p.sim_position, dir, h.pos, reach, arc_deg)
+		var met: bool = _blow_meets(p, dir, h.pos, h.trail, reach, arc_deg)
 		if met:
 			hit_heretic(h, damage, p.get_instance_id(), reels)
 			n += 1
@@ -2733,7 +2770,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 			slow_heretic(h, slow_pct, slow_ticks)
 	foes_met = n
 	for c: CreatureSim in hunted():  # M11a: its stun and slow too (Creatures.stun, slow; a dead one takes neither)
-		if not c.alive() or not Combat.melee_hits(data, p.sim_position, dir, c.pos, reach, arc_deg):
+		if not c.alive() or not _blow_meets(p, dir, c.pos, c.trail, reach, arc_deg):
 			continue
 		if not creature_open(c, p.get_instance_id()):
 			continue

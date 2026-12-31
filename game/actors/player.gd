@@ -246,6 +246,8 @@ var skills_on: bool = false
 var third_on: bool = false
 ## So does a swing that knocks a bolt away (Swat).
 var swat_on: bool = false
+## On a session's host, a guest: the foes are behind on the screen he swings at (FoeTrail).
+var sees_late: bool = false
 var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).
