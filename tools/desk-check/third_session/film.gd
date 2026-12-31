@@ -59,7 +59,7 @@ func _go() -> void:
 	if _who == "host":
 		await _key()
 	await _shot("bulwark")
-	await _till(TIMES["more"] - 400)
+	await _till(TIMES["more"] - 1000)  # what the rows bring is read first, then he is told of the second
 	_main.hud._note_texts.clear()
 	_main.hud._note_until.clear()
 	_rows(5)
