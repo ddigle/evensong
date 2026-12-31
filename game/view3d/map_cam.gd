@@ -33,6 +33,11 @@ var share: float
 var angle: float
 var sine: float
 var along: float
+## How many of the eight ways the ground is turned under it, counterclockwise as the picture shows it (0: north is up in the picture), and that in radians.
+## 1: up in the picture is northwest on the map, right is northeast. What the hand says goes by the picture and has to be told in the map's ways (key,
+## on_map), what is said to the player by the map and has to be told in the picture's (in_picture, side).
+var turns: int = 0
+var yaw: float = 0.0
 ## `sine` for an old map's upper picture (names, speech), which lies flat at the player's height: its px are as high as wide. A new map's stands (letter).
 var page: float
 
@@ -81,6 +86,42 @@ static func use(cam: MapCam) -> void:
 	now = cam
 	RenderingServer.global_shader_parameter_set(&"ground_depth", cam.depth)
 	RenderingServer.global_shader_parameter_set(&"look_sine", cam.sine)
+
+
+## The same camera with the ground turned under it by `p_turns` of the eight ways.
+func turned_by(p_turns: int) -> MapCam:
+	turns = posmod(p_turns, 8)
+	yaw = turns * PI / 4.0
+	return self
+
+
+## A way on the ground as the picture shows it (x right, y down) is this one on the map. How deep the picture shows the ground is not in it
+## (Ground3D.over_ground, before this).
+func on_map(way: Vector2) -> Vector2:
+	return way if turns == 0 else way.rotated(-yaw)
+
+
+## The other way round: a way on the map as the picture shows it (Ground3D.on_screen, after this).
+func in_picture(way: Vector2) -> Vector2:
+	return way if turns == 0 else way.rotated(yaw)
+
+
+## on_map of one of the eight ways a key or a stick says: one of the eight again (ZERO stays).
+func key(way: Vector2i) -> Vector2i:
+	var out: Vector2i = way
+	for i: int in turns if way != Vector2i.ZERO else 0:
+		out = Vector2i(signi(out.x + out.y), signi(out.y - out.x))
+	return out
+
+
+## The one of the eight ways (from the right, clockwise: NamesKo.COMPASS) that the map's `way` of them is in the picture.
+func side(way: int) -> int:
+	return posmod(way + turns, 8)
+
+
+## A way of the 3D view told from the camera's side (x right, y up, z to the camera), in the view's own.
+func turned(way: Vector3) -> Vector3:
+	return way if turns == 0 else way.rotated(Vector3.UP, yaw)
 
 
 ## How many px of the ground, from north to south, a px of the picture's height shows (1 where a px keeps its size).

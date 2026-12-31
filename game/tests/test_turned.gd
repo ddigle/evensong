@@ -1,0 +1,137 @@
+extends "res://tests/base_test.gd"
+## The picture's ways and the map's (MapCam.key, on_map, in_picture, side; Combat.look_from): the same as they are for every camera there is, and each other's
+## turn for one that has the ground turned under it. What goes by them: the keys, the stick, the words for the eight ways, who the mouse is on.
+
+const C := preload("res://tests/test_combat.gd")
+
+var _was: MapCam
+
+
+func run() -> Array[String]:
+	_was = MapCam.now
+	_check_straight()
+	_check_turned()
+	_check_words()
+	_check_hands()
+	_check_mouse()
+	MapCam.now = _was
+	Combat.look_from(null)
+	return failures
+
+
+static func _turned() -> MapCam:
+	return MapCam.new(30.0, 28.0, 1.0, 1.0, 0.6, MapCam.SHARE).turned_by(1)
+
+
+func _check_straight() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 9
+	for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.CAVE] as Array[MapCam]:
+		MapCam.now = cam
+		var same: bool = cam.turns == 0
+		for i: int in 2000:
+			var v: Vector2 = Vector2(rng.randf_range(-900.0, 900.0), rng.randf_range(-900.0, 900.0))
+			var w: Vector3 = Vector3(v.x, rng.randf(), v.y)
+			same = same and cam.on_map(v) == v and cam.in_picture(v) == v and cam.turned(w) == w
+		for i: int in 8:
+			same = same and cam.key(Aim.SECTOR_OFFSETS[i]) == Aim.SECTOR_OFFSETS[i] and cam.side(i) == i and NamesKo.side(i) == NamesKo.COMPASS[i]
+		check(same and cam.key(Vector2i.ZERO) == Vector2i.ZERO, "tilt %.1f: every way is its own, to the bit" % cam.tilt)
+	for map: WorldData in [null, C.open_world()] as Array[WorldData]:
+		Combat.look_from(map)
+		check(Combat.lifted(14.0) == Vector2(0.0, -14.0) and Combat.lifted(1.0) == Vector2.UP, "up in the picture is north, a px for each")
+
+
+func _check_turned() -> void:
+	var cam: MapCam = _turned()
+	check(cam.key(Vector2i.UP) == Vector2i(-1, -1) and cam.key(Vector2i.RIGHT) == Vector2i(1, -1), "up in the picture is northwest, right is northeast")
+	check_eq(cam.key(Vector2i.ZERO), Vector2i.ZERO, "none is none")
+	for i: int in 8:
+		var way: Vector2 = Vector2.from_angle(i * PI / 4.0)
+		check(Vector2(cam.key(Aim.SECTOR_OFFSETS[i])).normalized().is_equal_approx(cam.on_map(way)), "way %d: a key goes where the picture shows it" % i)
+		check(cam.in_picture(way).is_equal_approx(Vector2.from_angle(cam.side(i) * PI / 4.0)), "way %d of the map: said as it is seen" % i)
+	for i: int in 64:
+		var v: Vector2 = Vector2.from_angle(i * 0.37) * (i + 1.0)
+		check(cam.in_picture(cam.on_map(v)).is_equal_approx(v), "there and back (%s)" % v)
+	var half: MapCam = _turned().turned_by(4)
+	check(half.key(Vector2i(1, 1)) == Vector2i(-1, -1) and half.side(0) == 4 and _turned().turned_by(8).turns == 0, "halfway round, and all the way")
+
+
+func _check_words() -> void:
+	MapCam.now = _turned()
+	check(NamesKo.side(Procession.compass(Vector2.UP)) == "북동쪽" and NamesKo.ring_grew(Vector2.UP) == NamesKo.RING_GREW.format({"way": "북동쪽"}), "the map's north is up and right")
+	check_eq(NamesKo.deer_tomorrow(RigData.Dir.WEST), NamesKo.DEER_TOMORROW.format({"way": "북서쪽"}), "its west up and left")
+	MapCam.now = MapCam.LAND
+	for dir: int in 4:
+		check_eq(NamesKo.deer_tomorrow(dir), NamesKo.DEER_TOMORROW.format({"way": ["남쪽", "동쪽", "북쪽", "서쪽"][dir]}), "straight: as it was")
+
+
+## The keys walk and the right stick aims where the picture shows it.
+func _check_hands() -> void:
+	var cam: MapCam = _turned()
+	var p: Player = Player.new()
+	p.setup(C.open_world(), "paladin", Vector2(100, 160))
+	add_node(p)
+	MapCam.now = cam
+	Input.action_press("move_right")
+	check_eq(Player.read_input(), Vector2i(1, -1), "right in the picture")
+	check_eq(Player.read_input(true), Vector2i(1, 0), "a prayer's answer is the arrow itself")
+	Input.action_release("move_right")
+	var aim: Vector2 = Pad._aim
+	var tilt: float = Pad._tilt
+	Pad._tilt = 1.0
+	for i: int in 32:
+		Pad._aim = Vector2.from_angle(TAU * i / 32.0)
+		var over: Vector2 = Pad.aim_point(p) - Pad._aim_from(p)
+		check(absf(Ground3D.on_screen(cam.in_picture(over)).angle_to(Pad._aim)) < 0.002 and absf(over.length() - Pad.AIM_FAR_PX) < 0.01, "the stick's way %d: seen to go so, as far each way" % i)
+	Pad._aim = Vector2.ZERO
+	p.facing = RigData.Dir.EAST
+	check((Pad.aim_point(p) - Pad._aim_from(p)).normalized().is_equal_approx(Vector2.RIGHT), "at rest: the way he faces, which is the map's")
+	Pad._aim = aim
+	Pad._tilt = tilt
+
+
+## A look from the eye onto a figure's picture, for any camera: so far beside him and so far up him, as the rules' box has it (Combat.shot_hits_body).
+func _check_mouse() -> void:
+	var cards: Cards3D = add_node(Cards3D.new()) as Cards3D
+	cards.ground = Ground3D.new()
+	for feet: Vector2 in [Vector2(300, 200), Vector2(306, 212), Vector2(290, 214)] as Array[Vector2]:
+		var c: Cards3D.Card = Cards3D.Card.new()
+		c.node = add_node(Heretic.new()) as Node2D
+		c.mesh = add_node(MeshInstance3D.new()) as MeshInstance3D
+		c.at = feet
+		cards._alive.append(c)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 31
+	for cam: MapCam in [MapCam.LAND, MapCam.CAVE, _turned()] as Array[MapCam]:
+		MapCam.now = cam
+		Combat._up = cam.on_map(Vector2.UP)
+		var eye: Vector3 = cards.ground.at(Vector2(300, 205)) + cam.turned(cam.back()) * 40.0
+		var met: int = 0
+		var off: PackedStringArray = []
+		for i: int in 600:
+			var c: Cards3D.Card = cards._alive[i % 3]
+			var aside: float = rng.randf_range(-Config.BODY_HIT_RADIUS_PX - 4.0, Config.BODY_HIT_RADIUS_PX + 4.0)
+			var high: float = rng.randf_range(-4.0, Config.BODY_HIT_HEIGHT_PX + 4.0)
+			var spot: Vector3 = cards.ground.at(c.at) + (cam.turned(Vector3.RIGHT) * aside + Vector3.UP * high / cam.rise) * Ground3D.PX
+			var dir: Vector3 = eye.direction_to(spot)
+			var on_floor: Vector2 = Ground3D.px_of(eye - dir * (eye.y / dir.y))
+			var got: Vector2 = cards.pointed_at(eye, dir, on_floor)
+			var inside: bool = absf(aside) < Config.BODY_HIT_RADIUS_PX - 0.01 and high > 0.01 and high < Config.BODY_HIT_HEIGHT_PX - 0.01
+			if got == Vector2.INF:
+				if inside:
+					off.append("missed %.1f, %.1f of %s" % [aside, high, c.at])
+				continue
+			met += 1
+			var ground: Vector2 = got - Combat.lifted(Config.SHOT_DRAW_LIFT_PX)
+			if not cards._alive.any(func(o: Cards3D.Card) -> bool: return Combat.shot_hits_box(ground, o.at, Config.BODY_HIT_RADIUS_PX + 0.01, Config.BODY_HIT_HEIGHT_PX + 0.01)):
+				off.append("%s is on nobody" % got)
+		check(met > 300 and off.is_empty(), "tilt %.1f, turned %d: %d met, %d off: %s" % [cam.tilt, cam.turns, met, off.size(), ", ".join(off.slice(0, 3))])
+		# One alone: the very point.
+		var all: Array[Cards3D.Card] = cards._alive.duplicate()
+		cards._alive.assign([all[0]])
+		for at: Vector2 in [Vector2(0, 14), Vector2(-5, 3), Vector2(5, 24)] as Array[Vector2]:
+			var spot: Vector3 = cards.ground.at(all[0].at) + (cam.turned(Vector3.RIGHT) * at.x + Vector3.UP * at.y / cam.rise) * Ground3D.PX
+			var got: Vector2 = cards.pointed_at(eye, eye.direction_to(spot), Vector2(300, 100) if cam.turns == 0 else all[0].at + cam.on_map(Vector2(0, -90)))
+			check(got.distance_to(all[0].at + cam.on_map(Vector2(at.x, -at.y))) < 0.01, "turned %d: %s of him is %s" % [cam.turns, at, got])
+		cards._alive.assign(all)
+	Combat.look_from(null)
