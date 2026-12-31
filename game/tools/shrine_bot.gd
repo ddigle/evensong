@@ -76,7 +76,7 @@ class Breaker:
 		if not _at_it():
 			return super()
 		var from: Vector2 = Combat.body_point(_p.sim_position)
-		return Combat.line_clear(_p.data, from, ShrineWatch.middle(on).move_toward(from, 0.75 * Config.TILE) if shrine != null else Combat.body_point(_feet()))
+		return _shows(_feet()) and Combat.line_clear(_p.data, from, ShrineWatch.middle(on).move_toward(from, 0.75 * Config.TILE) if shrine != null else Combat.body_point(_feet()))
 
 
 var _time: String = "day"

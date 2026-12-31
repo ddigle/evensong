@@ -104,7 +104,7 @@ class Day:
 	const CALM_TICKS: int = 90
 	## A foe he came no nearer to hurting in a whole fight (behind water, a wall's corner) is left alone so long, unless it hurts him.
 	const ALONE_TICKS: int = 30 * TPS
-	## So long at a time (ticks) he looks for a herbalist's three healing herbs, for which the line asks before the leader (Main.leader_step), and goes down without.
+	## So long in all (ticks; the days' bot: at a time) he looks for a herbalist's three healing herbs, for which the line asks before the leader (Main.leader_step), and goes down without.
 	const HERBS_FOR: int = 2 * 60 * TPS
 	var knows: bool = false
 	var to: String = "dungeon"
@@ -427,7 +427,7 @@ class Day:
 				return _go_down() if main.current_map == Config.MAP_DUNGEON or main.world_shop() != null and main.world_shop().left_of(&"potion_healing") == 0 \
 					else _buy(&"potion_healing", short)
 			"herbs":
-				if ticks - step_from > HERBS_FOR:
+				if total.get("herbs", 0) + ticks - step_from > HERBS_FOR:
 					return _go_down()
 				return _pick_up(func(id: StringName) -> bool: return id == Config.HERBALIST_MATERIAL_ITEM, "herbs")
 			"leader":
@@ -642,7 +642,7 @@ class Day:
 			keep = 99
 		elif s.id == &"potion_healing":
 			keep = 99
-		elif s.id == Config.HERBALIST_MATERIAL_ITEM:  # the line speaks of them with the potions already (NamesKo.hint_herbs_too)
+		elif s.id == Config.HERBALIST_MATERIAL_ITEM and (step_id in ["potions", "herbs"] or total.has("potions") or total.has("herbs")):  # with the potions the line speaks of them too (NamesKo.hint_herbs_too)
 			keep = Main.herbs_for(main.player.class_id())
 		if Config.STONES.has(s.id):  # any stone will do: those of the slots before this one first
 			for j: int in i:

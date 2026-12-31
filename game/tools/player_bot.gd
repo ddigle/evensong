@@ -598,11 +598,11 @@ func _hold(item: StringName) -> void:
 
 ## The nearest he sees, else the nearest; the one he is at, unless another is a good deal nearer.
 func _pick() -> HereticSim:
-	if first != null and first.alive() and first.pos.distance_to(_p.sim_position) < FIRST_PX:
+	if first != null and first.alive() and first.pos.distance_to(_p.sim_position) < FIRST_PX and _shows(first.pos):
 		return first
 	if roams and not hides and _foe != null and _foe.alive() and _no_way.get(_foe.id, 0) <= _tick:
 		var far_off: float = _foe.pos.distance_to(_p.sim_position)  # only for a nearer one, or one who is after somebody: two far ones seen through gaps in the walls had him walk to and fro for good
-		if not _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _no_way.get(h.id, 0) <= _tick and (h.has_target or h.pos.distance_to(_p.sim_position) <= far_off) and _clear(h.pos)):
+		if not _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _no_way.get(h.id, 0) <= _tick and (h.has_target or h.pos.distance_to(_p.sim_position) <= far_off or hunts_seen and not _shows(_foe.pos) and _shows(h.pos)) and _clear(h.pos)):
 			return _foe
 	var best: HereticSim = null
 	var least: float = INF
@@ -624,7 +624,7 @@ func _pick() -> HereticSim:
 func _best_dir(threats: Array[Threat], sees: bool) -> Vector2i:
 	var lifts: bool = _down_one != null
 	sees = _clear(_down_one.sim_position) if lifts else sees
-	var waits: bool = lifts and sees or not lifts and stay != Vector2.INF and not sees and (not _has_foe() or _tick < seeks_from)
+	var waits: bool = lifts and sees or not lifts and stay != Vector2.INF and not (_has_foe() and _clear(_feet()) if hunts_seen else sees) and (not _has_foe() or _tick < seeks_from)
 	waited += int(waits and not lifts)
 	if not _has_foe() and not waits and not lifts:
 		return Vector2i.ZERO
@@ -1023,7 +1023,7 @@ func _worth(id: StringName, sees: bool) -> bool:
 		Thief.FINISHER:  # with most of his run, or on whom it fells: that gives the run back
 			return sees and far + _gets_away(Skills.impact_tick(id)) <= Skills.num_f(id, "reach_px") - 3.0 + _body() and (_p.skills.resource >= FINISH_FROM or _falls_to(Thief.skill_damage(_p, id, _p.skills.resource), Skills.num_f(id, "reach_px")))
 		&"star_rain":
-			return _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _a.casts.marked(_p, h))
+			return _a.heretics.any(func(h: HereticSim) -> bool: return h.alive() and _shows(h.pos) and _a.casts.marked(_p, h))
 	var reach: float = Skills.num_f(id, "reach_px")
 	return sees and far + _gets_away(Skills.impact_tick(id)) <= (reach - 3.0 + _body() if _melee() else reach - 24.0)
 
@@ -1065,7 +1065,7 @@ func _to_lift() -> Player:
 func _taunts_whom(off_another: bool) -> bool:
 	return _a.heretics.any(func(h: HereticSim) -> bool:
 		return h.alive() and h.has_target and h.state != HereticSim.State.RETURN and h.pos.distance_to(_p.sim_position) <= _taunt_px() \
-			and _clear(h.pos) and (not off_another or _is_another(h.target_id)))
+			and _clear(h.pos) and _shows(h.pos) and (not off_another or _is_another(h.target_id)))
 
 
 ## How far a taunt reaches (Skills.land).
