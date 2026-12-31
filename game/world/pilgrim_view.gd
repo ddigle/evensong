@@ -32,6 +32,12 @@ func _init() -> void:
 	add_child(lamp)
 
 
+## A figure of his own has a lamp of its own.
+func be_tall(on: bool) -> void:
+	super(on)
+	lamp.visible = tall == null
+
+
 func show_name(on: bool, player_feet: Vector2 = Vector2.INF) -> void:
 	super(on, player_feet)
 	tag.show_name(NamesKo.PILGRIM, on and visible and not bubble.talking())

@@ -155,9 +155,29 @@ func _check_foe() -> void:
 	v.be_tall(true)
 	v.show_sim(h)
 	check(v.tall.parts[&"back:load"].visible, "his load is seen")
-	h.laden = false
+	h.state = HereticSim.State.DEAD
 	v.show_sim(h)
-	check(not v.tall.parts[&"back:load"].visible, "and is not when he has dropped it")
+	check(not v.tall.parts[&"back:load"].visible, "and is not on the dead, as on the small one")
+	var steps_without: Dictionary = _with(foe(), "back:load")
+	var its: Dictionary = steps_without["anims"]["walk"]["cells"]
+	its.erase("back:load")
+	TallSheet._known[FOE] = _made(steps_without)
+	check(TallView.sheet_of(v) == null, "one whose load would be gone as he runs off with it: the small one, dead too")
+	var early: Dictionary = foe()
+	early["anims"]["attack"]["lands"] = 0.0
+	TallSheet._known[FOE] = _made(early)
+	h.laden = false
+	var bare_one: Heretic = add_node(Heretic.new()) as Heretic
+	h.state = HereticSim.State.CHASE
+	bare_one.show_sim(h)
+	check(TallView.sheet_of(bare_one) == null, "one that strikes in its first frame has no arm to lift")
+	TallSheet._known[FOE] = _made(foe())
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = h.telegraph()
+	bare_one.show_sim(h)
+	bare_one.be_tall(true)
+	check(_frame(bare_one, &"attack") == 1, "who comes into the picture in the middle of a blow is seen in it at once")
+	bare_one.queue_free()
 	var armless: Dictionary = foe()
 	var anims: Dictionary = armless["anims"]
 	anims.erase("attack")
@@ -181,11 +201,13 @@ func _check_kinds() -> void:
 		check_eq(v.position.y - v.tall.feet().z, h.pos.round().y, "a %s's feet are where the rules have them" % kind)
 		h.state = HereticSim.State.ATTACK
 		h.attack_dir = Vector2.RIGHT
-		for t: int in [0, h.telegraph() - 1, h.telegraph()] as Array[int]:
+		for t: int in ([0, h.telegraph() - 1, h.telegraph()] if kind != HereticSim.BLOATED else [0, h.telegraph() - 1]) as Array[int]:  # that is gone then
 			h.state_ticks = t
 			v.show_sim(h)
-			check_eq(_frame(v, &"attack"), int(t >= h.telegraph()), "a %s's arm, %d ticks into a blow of %d" % [kind, t, h.telegraph()])
+			check_eq(_frame(v, &"attack"), int(t >= h.telegraph() or kind == HereticSim.BLOATED and t > 0), "a %s's arm, %d ticks into a blow of %d" % [kind, t, h.telegraph()])
 		check(v.tall.parts[&"glow"].visible, "what shines of him")
+		var way: Vector2 = Embers3D.place(v)
+		check(v.tall.left() == (way.x < 0.0), "a %s's coal is where he looks to (%s)" % [kind, way])
 		h.state_ticks = h.telegraph() + 3
 		v.show_sim(h)
 		check(_frame(v, &"walk") >= 0 if h.charging() and kind == HereticSim.FLAGELLANT else _frame(v, &"attack") >= 1, "a %s after it" % kind)
@@ -193,8 +215,87 @@ func _check_kinds() -> void:
 		h.state = HereticSim.State.CHASE
 		v.show_sim(h)
 		check(not v.tall.parts[&"glow"].visible, "and does not when it is out")
+		h.spent = false
+		h.stun_ticks = 20
+		v.show_sim(h)
+		check(_frame(v, &"hurt") == 0, "a %s, stunned, is held as he was struck" % kind)
+		h.stun_ticks = 0
 		v.queue_free()
+		_check_blows(kind)
 		TallSheet._known["foe_%s" % kind] = null
+	_check_own_ways()
+
+
+## An elite's blows, one after the other: each is seen to land on its own tick, and his arm is up before it.
+func _check_blows(kind: StringName) -> void:
+	var h: HereticSim = _sim(kind)
+	h.elite = true
+	if h.blows() < 2:
+		return
+	TallSheet._known["foe_%s_elite" % kind] = _made(foe())
+	var v: Heretic = add_node(Heretic.new()) as Heretic
+	v.show_sim(h)
+	v.be_tall(true)
+	h.state = HereticSim.State.ATTACK
+	var gap: int = h.num_i("elite_gap")
+	for i: int in h.blows():
+		for t: int in [h.telegraph() - 1, h.telegraph()] as Array[int]:
+			h.state_ticks = t + i * gap
+			v.show_sim(h)
+			if t == h.telegraph() or i == 0:
+				check_eq(_frame(v, &"attack"), int(t == h.telegraph()), "an elite %s's blow %d, on tick %d" % [kind, i + 1, h.state_ticks])
+	v.queue_free()
+	TallSheet._known["foe_%s_elite" % kind] = null
+
+
+## What only one kind does: a hound comes down from its leap, a bloated one swells once more as it is killed, a flagellant has a charge and a stun of his own.
+func _check_own_ways() -> void:
+	TallSheet._known["foe_hound"] = _made(foe())
+	var h: HereticSim = _sim(HereticSim.HOUND)
+	var v: Heretic = add_node(Heretic.new()) as Heretic
+	v.show_sim(h)
+	v.be_tall(true)
+	h.state = HereticSim.State.CHASE
+	h.lunged = true
+	h.cooldown = h.cooldown_ticks()
+	v.show_sim(h)
+	check(h.rest_left() > 0 and _frame(v, &"attack") == 2, "a hound that has leapt comes down (%d)" % _frame(v, &"attack"))
+	h.cooldown = 0
+	v.show_sim(h)
+	check(_frame(v, &"idle") == 0, "and stands")
+	v.queue_free()
+	TallSheet._known["foe_hound"] = null
+	TallSheet._known["foe_bloated"] = _made(foe())
+	h = _sim(HereticSim.BLOATED)
+	v = add_node(Heretic.new()) as Heretic
+	v.show_sim(h)
+	v.be_tall(true)
+	h.hp = 0
+	h.state = HereticSim.State.DEAD
+	var swells: Array[int] = []
+	for left: int in range(h.num_i("death_swell"), 0, -1):
+		h.burst_in = left
+		v.show_sim(h)
+		swells.append(_frame(v, &"attack"))
+	check(swells[0] == 0 and swells[-1] == 1 and not swells.has(-1) and not swells.has(2), "a bloated one, killed, swells to its widest (%s)" % [swells])
+	v.queue_free()
+	TallSheet._known["foe_bloated"] = null
+	var of: Dictionary = said({"idle": [1, 24.0, 0.0], "attack": [3, 0.0, 0.0], "charge": [4, 5.0, 0.0], "stun": [2, 10.0, 0.0]})
+	of["anims"]["attack"]["lands"] = 1.0
+	TallSheet._known["foe_flagellant"] = _made(of)
+	h = _sim(HereticSim.FLAGELLANT)
+	v = add_node(Heretic.new()) as Heretic
+	v.show_sim(h)
+	v.be_tall(true)
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = h.telegraph() + 4
+	v.show_sim(h)
+	check(h.charging() and _frame(v, &"charge") >= 0, "a flagellant charges in his own way")
+	h.stun_ticks = 30
+	v.show_sim(h)
+	check(_frame(v, &"stun") >= 0, "and has his own way to reel")
+	v.queue_free()
+	TallSheet._known["foe_flagellant"] = null
 
 
 func _check_folk() -> void:
@@ -229,6 +330,14 @@ func _check_folk() -> void:
 	v.be_tall(false)
 	check(v.rig.visible, "and the small one again")
 	v.queue_free()
+	TallSheet._known["folk_pilgrim"] = _made(said({"idle": [1, 24.0, 0.0]}))
+	var w: PilgrimView = add_node(PilgrimView.new()) as PilgrimView
+	w.be_tall(true)
+	check(w.tall != null and not w.lamp.visible, "the pilgrim's own figure has its own lamp")
+	w.be_tall(false)
+	check(w.lamp.visible, "and the small one his")
+	w.queue_free()
+	TallSheet._known["folk_pilgrim"] = null
 	TallSheet._known["merchant"] = _made(said({"idle": [1, 24.0, 0.0]}))
 	var m: MerchantView = add_node(MerchantView.new()) as MerchantView
 	var was: float = m.prompt.position.y
@@ -265,9 +374,9 @@ func _check_cells() -> void:
 	for i: int in most + 3:
 		all.append(a.spawn_heretic(p.sim_position + Vector2.from_angle(i) * 40.0, HereticSim.KNIFE))
 		if i == 2:
-			await await_frames(3)
+			await _both(3)
 			check_eq(cards.sheet.size.y, Cards3D.SHEET.y + Cards3D.MIDDLE.y, "three: one row of cells")
-	await await_frames(4)
+	await _both(4)
 	var with_one: Array[Cards3D.Card] = []
 	var without: int = 0
 	for h: HereticSim in all:
@@ -286,7 +395,7 @@ func _check_cells() -> void:
 		check(c.src == Rect2(cards._corner(c), Cards3D.MIDDLE) and inside.encloses(Rect2i(c.src)), "his cell is on the sheet (%s)" % c.src)
 	check(at.size() == most and at.keys().all(func(v: Vector2i) -> bool: return v.y >= Cards3D.SHEET.y), "each his own, under the others")
 	TallSheet._known["cleric"] = whole()
-	await await_frames(3)
+	await _both(3)
 	var mine: Cards3D.Card = cards._of[p]
 	check(mine.tall and not mine.middle and cards._corner(mine).y == Cards3D.SHEET.y + Cards3D.MIDDLE.y * Cards3D.MIDDLE_ROWS and mine.src.size == Vector2(Cards3D.TALL),
 		"a player who comes to one later has his under theirs")
@@ -294,10 +403,36 @@ func _check_cells() -> void:
 	var look: MapCam = MapCam.now
 	var dot: Vector2 = Vector2(other.mesh.scale.x / Cards3D.MIDDLE.x, other.mesh.scale.y * cos(look.angle) / Cards3D.MIDDLE.y) * cards.lens / other.as_far
 	check(dot.distance_to(Vector2.ONE) < 0.0002, "a dot of a foe's is one of the picture's (%s)" % dot)
+	# One of them goes far away, and one who had none has his cell; he comes back, and is small.
+	var gone: Cards3D.Card = with_one[5]
+	var cell: Vector2i = cards._corner(gone)
+	var one: HereticSim = all.filter(func(h: HereticSim) -> bool: return main.combat_views[main.current_map].heretics[h.id] == gone.node)[0]
+	var was: Vector2 = one.pos
+	one.pos += Vector2(900.0, 0.0)
+	(gone.node as Heretic).show_sim(one)
+	await _both(3)
+	var now: Array[Vector2i] = []
+	for h: HereticSim in all:
+		var c: Cards3D.Card = cards._of[main.combat_views[main.current_map].heretics[h.id]]
+		if c.tall and c.cell >= 0:
+			now.append(cards._corner(c))
+	check(gone.cell < 0 and now.size() == most and now.count(cell) == 1, "whose cell is free goes to another (%d of %d, %d)" % [now.size(), most, gone.cell])
+	one.pos = was
+	(gone.node as Heretic).show_sim(one)
+	await _both(3)
+	check(gone.cell >= 0 and not gone.tall and (gone.node as Heretic).rig.visible and gone.mesh.visible, "and he who comes back to none is small")
+	with_one.erase(gone)
 	TallSheet._known[FOE] = null
-	await await_frames(3)
+	await _both(3)
 	check(with_one.all(func(c: Cards3D.Card) -> bool: return not c.tall and c.cell >= 0 and c.as_far == 0.0) and cards._free_middle.size() == most, "and all their small bodies again")
 	main.remove_child(view)
 	view.free()
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## So many ticks of the rules, and a picture after each: whoever comes is in the second only once he is in the first.
+func _both(n: int) -> void:
+	for i: int in n:
+		await (Engine.get_main_loop() as SceneTree).physics_frame
+		await await_frames(1)

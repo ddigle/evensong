@@ -105,6 +105,7 @@ var halo: PrayerHalo = null
 ## M6a: the poison mark above the head (EffectMarks).
 var marks: EffectMarks
 var sim_id: int = 0
+var _sim: HereticSim = null  # who was shown last (be_tall)
 ## 2-1a (Sfx): the HP and life the sounds last saw of sim `_snd_id` (another sim: nothing on its first look).
 var _snd_id: int = -1
 var _snd_hp: int = 0
@@ -188,12 +189,19 @@ func be_tall(on: bool) -> void:
 		tall = TallFoe.new(TallFoe.sheet_for(self))
 		add_child(tall)
 		move_child(tall, rig.get_index() + 1)  # under a shield's light
+		if _sim != null:  # and as he is now: he may have his arm up
+			_show_tall(_sim)
 	else:
 		remove_child(tall)
 		tall.queue_free()
 		tall = null
 	rig.visible = not on
 	_shown_key = -1
+
+
+func _show_tall(h: HereticSim) -> void:
+	tall.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else Color.WHITE
+	tall.show_sim(h, MapCam.now.side(_shown.sector), rig.position)
 
 
 ## How far its prayer has come (0..1; below 0: none is under way), as a halo over its head. Before show_sim, which puts the marks over it.
@@ -291,9 +299,9 @@ func show_sim(h: HereticSim) -> void:
 	anim = h.anim()
 	var strikes: bool = h.state == HereticSim.State.ATTACK
 	facing = _shown.of(h.pos, h.facing, h.attack_dir if strikes else Vector2.ZERO, _thrown(h) or strikes)
+	_sim = h
 	if tall != null:
-		tall.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else Color.WHITE
-		tall.show_sim(h, MapCam.now.side(_shown.sector), rig.position)
+		_show_tall(h)
 	var row: int = RigData.sheet_row(facing)
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.

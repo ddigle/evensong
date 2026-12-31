@@ -397,6 +397,8 @@ func _dress(n: Node2D) -> void:
 	_take_lights(c)
 	c.big = _is_big(n)
 	c.grows = n is Player or n is Heretic or n is VillagerView or n is MerchantView
+	if c.grows and MapCam.now.dotted:
+		TallView.sheet_of(n)  # read now, not when he comes near
 	c.middle = not n is Player
 	c.walks = FootShade3D.body_of(n)
 	c.glides = n is Heretic or n is CreatureView or n is VillagerView or n is BossView

@@ -92,7 +92,8 @@ var top: float
 var both: bool = false  # it has eight rows: its left is drawn too
 var layers: Array[StringName] = []
 var moves: Dictionary[StringName, Move] = {}
-var _reaches: Dictionary[StringName, float] = {}  # reach(), once asked
+var _reaches: Dictionary[StringName, float] = {}  # reach(), and always(), once asked
+var _always: Dictionary[StringName, bool] = {}
 ## By row, where its feet are as it stands (FootShade3D.feet_in, but from the foot); empty: its picture is still looked at.
 var feet: Array[Vector3] = []
 
@@ -271,6 +272,13 @@ func reach(m: StringName) -> float:
 				most = maxf(most, foot.y - moves[m].at[l][i].y)
 	_reaches[m] = most
 	return most
+
+
+## Whether it has pictures of `kind` in all it does while it is up: none of what it carries comes and goes with its steps.
+func always(kind: StringName) -> bool:
+	if not _always.has(kind):
+		_always[kind] = moves.keys().all(func(m: StringName) -> bool: return m in [TallActs.DEATH, TallActs.DOWN] or moves[m].kinds.has(kind))
+	return _always[kind]
 
 
 static func looks_left(side: int) -> bool:

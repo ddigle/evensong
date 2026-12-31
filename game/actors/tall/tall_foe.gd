@@ -25,9 +25,16 @@ func _init(p_sheet: TallSheet) -> void:
 ## The one that shows `h`; null: there is none, or it does not tell what is to be seen of him: the arm he lifts, an elite's own colours, the load of who has one.
 static func sheet_for(h: Heretic) -> TallSheet:
 	var s: TallSheet = TallSheet.named("foe_%s%s" % [h.kind, "_elite" if h.elite else ""], true)
-	if s == null or not s.moves.has(ATTACK) or s.moves[ATTACK].lands.is_empty() or h.carried != null and h.carried.visible and not s.moves[TallSheet.IDLE].kinds.has(LOAD):
+	if s == null or not s.moves.has(ATTACK) or s.moves[ATTACK].lands.is_empty() or s.moves[ATTACK].lands.has(0) or h.carried != null and not s.always(LOAD):
 		return null
 	return s
+
+
+## Reads those of `kinds` now, not on the frame in which the first of them comes (as HereticArt.warm).
+static func warm(kinds: Array) -> void:
+	for kind: StringName in kinds:
+		for whose: String in ["", "_elite"]:
+			TallSheet.named("foe_%s%s" % [kind, whose], true)
 
 
 ## As `h` is now, who looks to `side` (Aim.Sector, in the picture), `off` (px) from his place: a blow shook him, or he is a root (Heretic.ROOT_SORT_UP_PX).
@@ -49,7 +56,7 @@ func show_sim(h: HereticSim, side: int, off: Vector2) -> void:
 		falls = falling(float(h.state_ticks) / HereticSim.death_ticks())
 	elif pose == "hurt" and stands:
 		to += thrown(side, 0.0 if h.stunned() else float(h.state_ticks) / HereticSim.hurt_ticks())
-	put(m, _frame(h, m, name_of, sheet.row_in(m, side)), side, LOAD if h.laden else TallSheet.NONE, to, falls, -off.y / DOT)
+	put(m, _frame(h, m, name_of, sheet.row_in(m, side)), side, LOAD if h.laden and h.alive() else TallSheet.NONE, to, falls, -off.y / DOT)
 	if h.spent:
 		for l: StringName in parts:
 			parts[l].visible = parts[l].visible and not TallSheet.shines(l)
@@ -67,12 +74,13 @@ func _frame(h: HereticSim, m: TallSheet.Move, name_of: StringName, row: int) -> 
 	return gait.frame(m, h.clock + own, own)
 
 
-## His arm is up till the blow lands; an elite's next one begins as it lands.
+## His arm is up till the blow lands; an elite's next one begins as it lands. A bloated one has swollen as far as in that frame just before it bursts, of
+## itself or killed: on the tick it does it is gone.
 func _blow(h: HereticSim, m: TallSheet.Move, row: int) -> int:
 	var lands: int = m.lands[row]
-	if not h.alive():  # a bloated one, killed, swells till it bursts
-		var all: int = h.num_i("death_swell")
-		return TallActs.frame(m, all - h.burst_in, all + 1, all, row)
+	if h.kind == HereticSim.BLOATED:
+		var all: int = h.telegraph() if h.alive() else h.num_i("death_swell")
+		return clampi((h.state_ticks if h.alive() else all - h.burst_in) * (lands + 1) / maxi(all, 1), 0, lands)
 	if h.state != HereticSim.State.ATTACK:  # a hound come down from its leap
 		return mini(lands + 1 + (h.cooldown_ticks() - h.cooldown) * (m.frames - lands - 1) / HereticArt.LAND_TICKS, m.frames - 1)
 	var tel: int = h.telegraph()

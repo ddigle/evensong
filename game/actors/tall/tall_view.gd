@@ -18,6 +18,7 @@ var gait: TallGait = TallGait.new()
 var parts: Dictionary[StringName, Sprite2D] = {}
 var _row: int = 0  # as he was last drawn: the sheet's row, whether mirrored, how far over he lies (0 .. 1), how high over the ground (px)
 var _mirrored: bool = false
+var _side: int = Aim.Sector.SOUTH
 var _lies: float = 0.0
 var _high: float = 0.0
 
@@ -85,6 +86,7 @@ func take(now: TallSheet) -> void:
 func put(m: TallSheet.Move, frame: int, side: int, holds: StringName, to: Vector2, falls: float = 0.0, up: float = 0.0) -> void:
 	_row = sheet.row_in(m, side)
 	_mirrored = sheet.mirrors(m, side)
+	_side = side
 	_high = up * DOT
 	_lies = sin(falls)
 	var i: int = _row * m.frames + frame
@@ -120,6 +122,11 @@ static func thrown(side: int, t: float) -> Vector2:
 
 static func leaning(side: int) -> Vector2:
 	return (Vector2.from_angle(side * PI / 4.0) * LEANS).round()
+
+
+## Whether he looks to the picture's left.
+func left() -> bool:
+	return TallSheet.looks_left(_side)
 
 
 ## The picture of his body, the one that is seen.

@@ -5,8 +5,8 @@ extends TallView
 ## Of what its sheet has no picture of (TallActs) it is seen to do as much as a standing one can: it leans into its blow; struck, it is thrown back, and down, it
 ## falls over and lies there.
 ## In its hand it has what he holds (Character.wields), as far as its sheet has pictures of it.
-## PROVISIONAL: it does not take the colours of his hair and clothes (BodyColors), and what of him stays behind in
-## a dash is still the small body's (ThiefScenes).
+## ● R128: his hair and clothes have their class's colours; there are none to choose (BodyColors is the small body's).
+## PROVISIONAL: what of him stays behind in a dash is still the small body's (ThiefScenes).
 
 ## PROVISIONAL (by eye): the ticks it falls over in where its sheet has no picture of that.
 const FALL_TICKS: float = 30.0
