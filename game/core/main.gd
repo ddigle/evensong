@@ -477,6 +477,7 @@ func _ready() -> void:
 		var picture: View3D = View3D.new(self)  # R96, R101: the game's picture
 		add_child(picture)
 		hud.friend_marks.eye = picture.on_screen
+		hud.friend_marks.hung = picture.hung
 		hud.shrine_name.eye = picture.on_screen
 		hud.shot_marks.eye = picture.on_screen
 	marker = TargetMarker.new()
