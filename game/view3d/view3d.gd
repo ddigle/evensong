@@ -374,6 +374,7 @@ func _start() -> void:
 	_data = world.data
 	_forget(false)
 	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
+	Solids3D.dress()
 	_lay_out()
 	_take_steps()
 	main.camera.follow()  # how much of the map it shows goes by it too

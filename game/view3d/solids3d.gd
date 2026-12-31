@@ -106,8 +106,20 @@ static func material(file: String = "solids") -> ShaderMaterial:
 	if not _mat.has(file):
 		_mat[file] = ShaderMaterial.new()
 		_mat[file].shader = View3D.shader("res://view3d/solid.gdshader")
-		_mat[file].set_shader_parameter(&"atlas", load(_path(file) + ".png") as Texture2D)
+		_mat[file].set_shader_parameter(&"atlas", sheet(file))
 	return _mat[file]
+
+
+## What the models of `file` are drawn with: through a camera of whole dots the same atlas in dots as small as those (hd2d-dungeon/src/finer.py), if there is one.
+static func sheet(file: String = "solids") -> Texture2D:
+	var fine: String = _path(file) + "_fine.png"
+	return load(fine if MapCam.now.dotted and ResourceLoader.exists(fine) else _path(file) + ".png") as Texture2D
+
+
+## As the camera changes (MapCam.use): what was made for another map stays, and takes the sheet of this one's.
+static func dress() -> void:
+	for file: String in _mat:
+		_mat[file].set_shader_parameter(&"atlas", sheet(file))
 
 
 ## The picture tree `key`'s model is drawn with, to be read.
