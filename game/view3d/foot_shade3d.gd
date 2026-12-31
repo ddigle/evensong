@@ -76,13 +76,13 @@ static func body_of(n: Node2D) -> Sprite2D:
 	if n is Player:
 		return (n as Player).character.seen_body()
 	if n is Heretic:
-		return (n as Heretic).body
+		return (n as Heretic).body if (n as Heretic).tall == null else (n as Heretic).tall.body()
 	if n is CreatureView:
 		return (n as CreatureView).body
 	if n is VillagerView:
-		return (n as VillagerView).body
+		return (n as VillagerView).body if (n as VillagerView).tall == null else (n as VillagerView).tall.body()
 	if n is MerchantView:
-		return (n as MerchantView).body
+		return (n as MerchantView).body if (n as MerchantView).tall == null else (n as MerchantView).tall.body()
 	if n is BossView:
 		return (n as BossView).body
 	return null

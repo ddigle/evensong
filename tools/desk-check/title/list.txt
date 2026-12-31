@@ -1,2 +1,2 @@
 script|film.gd|--title --map=new
-script|film.gd|--title
+script|film.gd|--map=old --title

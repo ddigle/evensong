@@ -25,6 +25,11 @@ var _looks: WayShown = WayShown.new()
 var frame: int = 0
 var rig: Node2D
 var body: Sprite2D
+## His figure for the turned look, in the small body's place (be_tall); null: he has none.
+var tall: TallFolk = null
+## What that one shows him do where he stands, while he says nothing (TallFolk.WORK, PRAY); &"": he stands.
+var does: StringName = &""
+var _at: Vector2 = Vector2.ZERO  # where he is, not on whole px
 var tag: HeadName
 var bubble: SpeechBubble
 var _time: float = 0.0
@@ -68,13 +73,35 @@ func _process(delta: float) -> void:
 		_time -= each
 		frame += 1
 	_draw_frame()
+	_show_tall(delta)
+
+
+## Shows his own figure (`on`: there is one, TallView.sheet_of), or the small body again.
+func be_tall(on: bool) -> void:
+	if on == (tall != null):
+		return
+	if on:
+		tall = TallFolk.new(TallView.sheet_of(self))
+		add_child(tall)
+		_show_tall(0.0)
+	else:
+		remove_child(tall)
+		tall.queue_free()
+		tall = null
+	rig.visible = not on
+
+
+func _show_tall(sec: float) -> void:
+	if tall != null:
+		tall.show_him(_at, sec, MapCam.now.side(_looks.sector), -rig.position.y, TallFolk.TALK if bubble.talking() else does)
 
 
 ## Shows `s` with the village's cell (0, 0) at `origin` (world px).
 func show_spot(s: Villagers.Spot, origin: Vector2) -> void:
 	visible = s.outdoors and s.shown > 0.0
 	modulate.a = s.shown
-	position = (origin + s.pos).round()
+	_at = origin + s.pos
+	position = _at.round()
 	if s.walking != walking:
 		walking = s.walking
 		frame = 0

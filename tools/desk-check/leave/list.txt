@@ -1,4 +1,4 @@
 script|film.gd|--class=paladin --map=new --test-no-spawns --test-no-creatures --weather=clear --film=morning
-script|film.gd|--class=paladin --test-no-spawns --test-no-creatures --weather=clear --film=morning
+script|film.gd|--map=old --class=paladin --test-no-spawns --test-no-creatures --weather=clear --film=morning
 script|film.gd|--class=paladin --map=new --test-no-spawns --test-no-creatures --weather=clear --film=marks
 script|film.gd|--class=paladin --map=new --test-no-spawns --test-no-creatures --test-boss=0,4 --film=rubble

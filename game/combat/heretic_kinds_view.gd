@@ -160,7 +160,7 @@ func sync() -> void:
 			bolts[b.id] = n
 			_sound(&"crossbow", "bolt%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
-		(n.get_node(^"Sprite") as Sprite2D).visible = not MapCam.now.dotted  # Stuck3D draws it there
+		(n.get_node(^"Sprite") as Sprite2D).visible = not Stuck3D.draws()
 		(n.get_node(DRAG) as Node2D).visible = b.dragged
 	_drop_missing(bolts, seen)
 	_sync_spits()
@@ -178,10 +178,12 @@ func sync() -> void:
 		var arc: Vector2 = Vector2(CombatView.flask_offset(f.progress()) + Vector2i(8, 8))
 		bottle.position = arc
 		bottle.region_rect = Rect2(HereticArt.fx_rect("flask", now_ticks(f.born)))
+		bottle.visible = not Stuck3D.draws()
 		var lit: Sprite2D = m.get_node_or_null(^"Glow") as Sprite2D
 		if lit != null:
 			lit.position = arc
 			lit.region_rect = bottle.region_rect
+			lit.visible = bottle.visible
 	_drop_missing(bombs, flying)
 	_sync_fire_lights()
 	for h: HereticSim in arena.heretics:

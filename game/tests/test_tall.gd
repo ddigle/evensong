@@ -182,7 +182,7 @@ func _check_sheets() -> void:
 	cells.pop_back()
 	check(TallSheet.made(picture(said(idle)), short, "test") == null and TallSheet.made(null, said(idle), "test") == null and TallSheet.made(picture(said(idle)), {}, "test") == null,
 		"a picture short, none, or no json: it is none")
-	check(TallSheet._read("nobody") == null, "no file: none, and nothing is said")
+	check(TallSheet._read("nobody", false) == null, "no file: none, and nothing is said")
 	for at: Array in [[], [0.0, 0.0, 31.0, 900.0, 50.0, 16.0], [0.0, 0.0, 31.0, 88.0, 5000.0, 16.0]]:
 		var off: Dictionary = said(idle)
 		off["anims"]["idle"]["cells"]["body"][3] = at
@@ -689,7 +689,7 @@ func _check_world() -> void:
 		TallSheet._known[OTHER] = null
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 		main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--class=" + WHO, "--test-no-spawns", "--test-no-creatures"]
-			+ (["--look=ma"] if turned else [])))
+			+ ["--look=ma" if turned else "--look=old"]))
 		add_node(main)
 		await await_frames(2)
 		main.add_ally(OTHER, false)
@@ -911,7 +911,8 @@ func _check_dots(cards: Cards3D, c: Cards3D.Card, odd: bool) -> void:
 		cards.lens *= cards.dots / was
 	cards._lay(c, c.at, Rect2(-Vector2(Cards3D.SMALL_FOOT), Vector2(Cards3D.SMALL)), c.src)
 	var look: MapCam = MapCam.now
-	var foot: Vector3 = cards._on_dot(cards._foot(c, c.at))
+	var foot: Vector3 = cards._foot(c, c.at)
+	foot = cards._on_dot(foot, Vector2.ONE * cards._deep(foot) / cards.lens)
 	var to: Vector3 = foot - cards.eye
 	var a: Vector2 = cards.dots / 2.0 + Vector2(to.dot(look.turned(Vector3.RIGHT)), -to.dot(look.turned(Vector3(0.0, cos(look.angle), -sin(look.angle))))) * cards.lens / c.as_far
 	var dot: Vector2 = Vector2(c.mesh.scale.x / Cards3D.TALL.x, c.mesh.scale.y * cos(look.angle) / Cards3D.TALL.y) * cards.lens / c.as_far

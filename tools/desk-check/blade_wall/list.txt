@@ -1,4 +1,4 @@
-script|film.gd|--map=new --seed=8 --class=paladin --start-map=dungeon --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --look=old --seed=8 --class=paladin --start-map=dungeon --test-no-spawns --test-no-creatures
 script|film.gd|--map=new --seed=8 --class=paladin --start-map=dungeon --test-no-spawns --test-no-creatures --look=ma
-script|film.gd|--map=new --seed=8 --class=herbalist --time=day --weather=clear --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --look=old --seed=8 --class=herbalist --time=day --weather=clear --test-no-spawns --test-no-creatures
 script|film.gd|--map=new --seed=8 --class=herbalist --time=day --weather=clear --test-no-spawns --test-no-creatures --look=ma

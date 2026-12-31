@@ -549,7 +549,7 @@ func _check_trial_worlds() -> void:
 		var first: String = ""
 		for turn: int in 2:
 			var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-			main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=" + world, "--test-no-spawns"]))
+			main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=" + world, "--test-no-spawns", "--look=old"]))
 			add_node(main)
 			main.set_physics_process(false)
 			await await_frames(1)
@@ -646,7 +646,7 @@ func _check_kept_kind() -> void:
 		if from_file:
 			Village.new_kind = Village.Kind.OAK
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-		main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=" + world, "--test-no-spawns"] + ([] if from_file else ["--map=new"])))
+		main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=" + world, "--test-no-spawns", "--look=old"] + ([] if from_file else ["--map=new"])))
 		add_node(main)
 		main.set_physics_process(false)
 		await await_frames(1)
@@ -677,7 +677,7 @@ func _check_kept_kind() -> void:
 ## R112: saved down there and opened again without --map=new: he is below, in the dungeon as he left it, with its camera.
 func _check_kept_below() -> void:
 	var dir: String = OS.get_temp_dir().path_join("evensong_test_below_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
-	var flags: PackedStringArray = ["--save-dir=" + dir, "--world=w", "--character=me", "--test-no-spawns", "--class=miner"]
+	var flags: PackedStringArray = ["--save-dir=" + dir, "--world=w", "--character=me", "--test-no-spawns", "--look=old", "--class=miner"]
 	Village.new_kind = kind
 	var hole: Vector2i = Vector2i(77, 57)  # past the old dungeon's edge
 	var left: String = ""
@@ -780,6 +780,7 @@ func _check_tower(main: Main, view: View3D) -> void:
 func _check_shows() -> void:
 	Village.new_kind = kind
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--look=old"]))
 	add_node(main)
 	await await_frames(2)
 	var view: View3D = View3D.new(main)

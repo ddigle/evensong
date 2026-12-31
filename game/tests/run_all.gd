@@ -7,6 +7,7 @@ extends SceneTree
 ##   godot ... --script res://tests/run_all.gd -- --dir=res://tests/fixtures --prefix=case_
 ##                                                  (other folder / file prefix: the runner's self-test)
 ##   godot ... --script res://tests/run_all.gd -- --port-base=25000   (test port block, see below)
+##   godot ... --script res://tests/run_all.gd -- --usual=<old|new>   (the map and look a game gets where nobody says: Config.NEW_MAPS_USUAL's without it)
 ##
 ## Finds <dir>/<prefix>*.gd, instantiates each (they extend res://tests/base_test.gd), awaits
 ## run() -> Array[String] (failure messages; empty = pass) and prints one PASS / FAIL line per
@@ -207,6 +208,8 @@ func _run_all() -> void:
 	var only: PackedStringArray = only_text.split(",", false)
 	var timeout_text: String = args.get("timeout", "")
 	var timeout_sec: float = timeout_text.to_float() if timeout_text.is_valid_float() else DEFAULT_TIMEOUT_SEC
+
+	NewMap.usual = args.get("usual", "new" if Config.NEW_MAPS_USUAL else "old") == "new"
 
 	var files: PackedStringArray = discover(dir, prefix, only)
 	var port_problem: String = _choose_ports(args)

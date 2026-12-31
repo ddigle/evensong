@@ -1,2 +1,2 @@
 script|film.gd|--bot=wait:1 --map=new --seed=8 --time=9000 --test-no-spawns --test-no-creatures
-script|film.gd|--bot=wait:1 --seed=8 --time=9000 --test-no-spawns --test-no-creatures
+script|film.gd|--map=old --bot=wait:1 --seed=8 --time=9000 --test-no-spawns --test-no-creatures

@@ -10,10 +10,10 @@ const ENDS: Dictionary[StringName, float] = {&"sword": 80.0, &"sickle": 64.0}  #
 ## Where his pictures have the tool's end as the blow lands (dots from his feet, up), by the way he looks: measured, like ENDS a thing the band is made to fit.
 const ENDS_AT: Dictionary[StringName, Array] = {
 	&"sword": [Vector2(74, 55), Vector2(56, 2), Vector2(50, 1), Vector2(-55, -6), Vector2(-79, 28), Vector2(-60, 60), Vector2(-46, 75), Vector2(57, 78)],
-	&"sickle": [Vector2(64, 23), Vector2(50, 16), Vector2(-36, 16), Vector2(-43, 10), Vector2(-64, 18), Vector2(-52, 71), Vector2(23, 14), Vector2(46, 80)],
+	&"sickle": [Vector2(64, 23), Vector2(50, 16), Vector2(-36, 16), Vector2(-43, 10), Vector2(-64, 18), Vector2(-52, 71), Vector2(-54, 68), Vector2(46, 80)],
 }
-## Dots: how near the band passes by it (farthest: the sickle of one who looks straight away is before his legs), and how wide it is at the least.
-const NEAR: float = 28.0
+## Dots: how near the band passes by it (farthest: the sword down to his left, 18), and how wide it is at the least.
+const NEAR: float = 20.0
 const WIDE: float = 5.0
 const WHOSE: Dictionary[StringName, String] = {&"sword": "paladin", &"sickle": "herbalist", &"pickaxe": "miner"}
 
@@ -221,7 +221,7 @@ func _check_skill(turns: int) -> void:
 			a.show_arc(kind, p, Combat.aim_code(MapCam.now.on_map(to)), 26.0, 120.0)
 			v.sync()
 			var sp: Sprite2D = v.bursts[a.bursts[0].id].get_node(^"Sprite") as Sprite2D
-			var right: bool = with == &"sword" and way != Aim.Sector.NORTH_EAST or with == &"sickle" and way in [Aim.Sector.SOUTH_EAST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST]
+			var right: bool = with == &"sword" and way != Aim.Sector.NORTH_EAST or with == &"sickle" and way in [Aim.Sector.SOUTH_EAST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST, Aim.Sector.NORTH]
 			check_eq(sp.flip_v, tall and right, "%d turns, %s, tall %s, looking %d: from his right" % [turns, with, tall, way])
 		_end(p)
 	all.get_parent().remove_child(all)
