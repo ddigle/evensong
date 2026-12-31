@@ -103,7 +103,7 @@ class Cell:
         """Where it goes into the ground: a few dark dots, no hard line."""
         rng = np.random.default_rng(int(foot * 7 + wide))
         for px in range(int(CELL / 2 - wide), int(CELL / 2 + wide)):
-            if rng.random() < 0.55 and self.a[foot - 1, px, 3] == 0:
+            if rng.random() < 0.55 and self.a[foot - 1, px, 3] == 0 and self.a[foot - 4:foot - 1, max(px - 2, 0):px + 3, 3].any():
                 self.a[foot - 1, px] = (*rgb("#1c1a10"), 150)
 
 

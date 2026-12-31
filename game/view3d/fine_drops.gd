@@ -21,7 +21,7 @@ static func of(icon: Texture2D) -> Texture2D:
 
 
 ## `icon` with `times` (1 .. 3) as many dots each way. With a window it is empty for the first few frames: its px are asked of the graphics card, not waited for
-## (FootShade3D.look).
+## (FootShade3D.look), and what is given to a texture in that very answer is lost (RenderingDevice begins the frame's work anew after it, 4.7.2): hence deferred.
 static func larger(icon: Texture2D, times: int) -> Texture2D:
 	if times == 1:
 		return icon
@@ -30,7 +30,7 @@ static func larger(icon: Texture2D, times: int) -> Texture2D:
 		var size: Vector2i = Vector2i(icon.get_size()) * times
 		var tex: ImageTexture = ImageTexture.create_from_image(Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8))
 		_made[key] = tex
-		FootShade3D.look(icon, func(im: Image) -> void: tex.update(twice(im) if times == 2 else finer(im)))
+		FootShade3D.look(icon, func(im: Image) -> void: tex.update.call_deferred(twice(im) if times == 2 else finer(im)))
 	return _made[key]
 
 
