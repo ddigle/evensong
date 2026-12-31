@@ -9307,7 +9307,11 @@ func sense_ore() -> void:
 		return
 	var ores: Array[Vector2i] = Dust.ores_near(w.data, player.sim_position)
 	w.dust_view.sense(ores, BuriedRoom.sensed(w.data, player.sim_position))
-	hud.note(NamesKo.sensed(ores.size()))
+	var away: Array[Vector2i] = ores.filter(func(c: Vector2i) -> bool: return not hud.shot_marks.in_picture(Dust.middle_of(c)))
+	var to: Vector2i = Dust.to_tell(w.data, player.sim_position, player.class_id(), ores, away)
+	var off: Vector2 = Dust.middle_of(to) - player.sim_position
+	hud.note(NamesKo.sensed(ores.size(), away.size(), Walls.ORE_ITEMS[Walls.ore_at(w.data, to)], Procession.compass(off), maxi(roundi(off.length() / Config.TILE), 1)) if to != Walls.NO_CELL
+		else NamesKo.sensed(ores.size()))
 
 
 ## A purification's edits go into world `w` (data and views), the purified tiles flash, the arena follows the corruption
