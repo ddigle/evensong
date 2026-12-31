@@ -1730,6 +1730,8 @@ func slot_at(point: Vector2) -> int:
 func card_now() -> InfoCard.Content:
 	if collection.is_open() and not choice.hovered.is_empty():
 		return InfoCard.of_choice(choice.hovered, player)
+	if collection.is_open() and not collection.pointed.is_empty() and collection.collection != null:
+		return InfoCard.of_benefit(collection.pointed, collection.collection)
 	if collection.is_open():
 		return InfoCard.of_entry(collection.selected_row(), collection.collection, collection.altar) if collection.collection != null else null
 	var skill: int = skill_slot_at(hover_point)
@@ -2864,6 +2866,8 @@ func pad_targets() -> Array[Rect2i]:
 			out.append(CollectionPanel.cell_rect(i, view))
 		for j: int in collection.pages().size():
 			out.append(CollectionPanel.tab_rect(j, view))
+		for j: int in CollectionPanel.BENEFIT_LINES:
+			out.append(CollectionPanel.benefit_rect(j, view))
 		for i: int in (choice.ids.size() if choice.visible else 0):
 			out.append(ChoicePanel.row_rect(i, view))
 		return out
@@ -2967,6 +2971,8 @@ func _pad_stand(r: Rect2i) -> void:
 	pad_at = Rect2(r).get_center()
 	hover_at(pad_at)
 	choice.hovered = choice.at(pad_at) if choice.visible else &""
+	if collection.is_open():
+		collection.point_at(pad_at)
 	if crafting.is_open() and crafting.row_at(pad_at) >= 0:
 		crafting.selected = crafting.row_at(pad_at)
 		crafting.queue_redraw()
