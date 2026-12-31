@@ -76,6 +76,8 @@ static func inside(at: Vector2, area: Rect2, view: Vector2) -> Vector2:
 	var seen: Vector2 = view * _deep()
 	if MapCam.now.share == 0.0:
 		return clamp_center(at, area, seen)
+	if MapCam.now.turns != 0:
+		return at  # PROVISIONAL: what a turned picture shows is no box of the map's; past its edge there is the land's own end
 	var under: Vector2 = Ground3D.over_ground(Vector2(0.0, MapCam.now.below(view.y)))
 	var most: float = MapCam.PULL * seen.y
 	var to: Vector2 = clamp_center(at - under, area, seen) + under

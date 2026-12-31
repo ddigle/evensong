@@ -35,6 +35,7 @@ var _husks_struck: int = 0
 ## Figure `who` as it is drawn now, in light, its feet on world px `at`: a card for each of its layers. What of it is under its feet is left out.
 func shade(who: Character, at: Vector2, hue: Vector3) -> Node3D:
 	var n: Node3D = Node3D.new()
+	n.rotation.y = MapCam.now.yaw
 	n.position = over(at)
 	put(n)
 	_dress(n, who, hue)
@@ -93,7 +94,7 @@ func _pose(way: Vector2, f: int) -> Character:
 		_poser.animate = false
 		add_child(_poser)
 		_poser.set_class_id(Thief.ID)
-	_poser.set_direction(way_of(way))
+	_poser.set_direction(way_of(MapCam.now.in_picture(way)))
 	_poser.show_action(RigData.Anim.SWORD, ThiefArt.RAISED if f == ThiefArt.ARC_UP else f, ThiefArt.sheet_up() if f == ThiefArt.ARC_UP else null)
 	_poser._refresh()
 	return _poser
@@ -170,7 +171,7 @@ func chain_cuts(c: ChoiceCasts.Cast, s: Show) -> void:
 	if not c.marks.is_empty() and not c.met.has(c.marks[i]):
 		return  # it had fallen before its turn: only passed by
 	var wide: float = SLASH_WIDE + SLASH_DEEPER * i
-	var cut: MeshInstance3D = beam(Beam.SLASH, to + Vector3(0.0, 0.0, 0.3), Vector2(wide, wide), hue * 1.5)
+	var cut: MeshInstance3D = beam(Beam.SLASH, to + MapCam.now.turned(Vector3(0.0, 0.0, 0.3)), Vector2(wide, wide), hue * 1.5)
 	cut.rotation.z = (0.5 if i % 2 == 0 else -2.4) + rng.randf_range(-0.2, 0.2)
 	run(cut, &"grow", 0.1, 1.0, 0.1)
 	run(cut, &"there", 1.0, 0.0, 0.18, 0.08)
@@ -201,7 +202,7 @@ func husk(p: Player, at: Vector2, a: Arena) -> void:
 			bits(over(at, 0.6), 18, Color(0.8, 1.6, 2.0), 0.5, {"box": Vector3(0.5, 0.7, 0.2), "g": 0.0, "slow": 0.2, "fast": 1.0, "radial": -3.0})
 		_dress(_husk, p.character, hue)
 		var sway: float = sin(p.skills.husk * HUSK_SWAYS / Config.NET_TICK_RATE) * HUSK_SWAY * PX
-		_husk.position = over(at) + Vector3(sway, 0.0, -HUSK_BEHIND)
+		_husk.position = over(at) + MapCam.now.turned(Vector3(sway, 0.0, -HUSK_BEHIND))
 		_husk.scale = Vector3(HUSK_BIG, HUSK_BIG, 1.0)
 	if p.skills.sheds != _husks_struck:
 		_husks_struck = p.skills.sheds
@@ -221,10 +222,10 @@ func _flung(at: Vector2, a: Arena) -> void:
 		if h.alive() and h.pos.distance_to(at) < near and h.pos != at:
 			near = h.pos.distance_to(at)
 			away = (at - h.pos).normalized()
-	n.position = over(at) + Vector3(0.0, 0.0, 0.06)
+	n.position = over(at) + MapCam.now.turned(Vector3(0.0, 0.0, 0.06))
 	for card: Node in n.get_children():
 		(card as MeshInstance3D).set_instance_shader_parameter(&"hue", PALE * 2.0)
-	ease_to(n, ^"position", over(at + away * HUSK_FLUNG, 0.1) + Vector3(0.0, 0.0, 0.06), HUSK_FALLS * 0.7)
+	ease_to(n, ^"position", over(at + away * HUSK_FLUNG, 0.1) + MapCam.now.turned(Vector3(0.0, 0.0, 0.06)), HUSK_FALLS * 0.7)
 	ease_to(n, ^"rotation:z", -1.1 if away.x >= 0.0 else 1.1, HUSK_FALLS, Tween.TRANS_QUAD, Tween.EASE_IN)
 	_fade(n, 1.0, 0.0, HUSK_FALLS * 0.6, HUSK_FALLS * 0.4)
 	drop(n, HUSK_FALLS + 0.05)
@@ -238,7 +239,7 @@ func _flung(at: Vector2, a: Arena) -> void:
 func _sunk(at: Vector2) -> void:
 	var n: Node3D = _husk
 	_husk = null
-	n.position = over(at) + Vector3(0.0, 0.0, 0.04)
+	n.position = over(at) + MapCam.now.turned(Vector3(0.0, 0.0, 0.04))
 	ease_to(n, ^"scale", Vector3(HUSK_BIG * 1.3, 0.12, 1.0), HUSK_SINKS, Tween.TRANS_QUAD, Tween.EASE_IN)
 	_fade(n, 0.8, 0.0, HUSK_SINKS * 0.6, HUSK_SINKS * 0.4)
 	drop(n, HUSK_SINKS + 0.05)

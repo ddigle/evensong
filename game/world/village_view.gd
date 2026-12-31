@@ -459,7 +459,11 @@ static func hides(piece: Sprite2D, feet: Vector2) -> bool:
 ## Whether a picture drawn in box `box` (world px) with its feet line at `foot_y` hides a figure with its feet at `feet`: drawn in front of
 ## it (its feet line lower), the figure's middle inside the box grown by `grow`. Shared with FixtureView's trees (playtest start-12).
 static func covers(box: Rect2, foot_y: float, feet: Vector2, grow: float) -> bool:
-	return foot_y > feet.y and box.grow(grow).has_point(feet - Vector2(0.0, 8.0))
+	var seen: Vector2 = feet
+	if MapCam.now.turns != 0:  # behind it by the camera, not by the map
+		var foot: Vector2 = Vector2(box.get_center().x, foot_y)
+		seen = foot + MapCam.now.in_picture(feet - foot)
+	return foot_y > seen.y and box.grow(grow).has_point(seen - Vector2(0.0, 8.0))
 
 
 ## One tick of a covering picture's fade: toward BEHIND_ALPHA while it hides someone (`behind`), back to whole after.

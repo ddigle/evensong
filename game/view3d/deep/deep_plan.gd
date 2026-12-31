@@ -259,7 +259,13 @@ func high(x: int, y: int) -> Vector2:
 		n = MOST
 	while n < MOST and rock(x, y - 1 - n):
 		n += 1
-	return Vector2(FIRST + n * COURSE if n > 0 else LOW, FIRST + (mini(n + 1, MOST) + _more(x, y)) * COURSE)
+	var out: Vector2 = Vector2(FIRST + n * COURSE if n > 0 else LOW, FIRST + (mini(n + 1, MOST) + _more(x, y)) * COURSE)
+	if MapCam.now.turns == 0 or by_the_arch(x, y):
+		return out
+	var w: int = 0  # seen from the south-east, a room's east wall stands between it and who looks too
+	while w < MOST and rock(x - 1 - w, y):
+		w += 1
+	return out if w == MOST else out.min(Vector2.ONE * (FIRST + w * COURSE if w > 0 else LOW))
 
 
 ## A hewn wall with a floor before it and deep rock behind it stands a course higher, in one long level piece that begins two or three tiles from each

@@ -286,7 +286,7 @@ func _stones(at: Vector2, pick: int) -> void:
 			var o: PackedFloat32Array = [out[k], out[k + 1], out[k + n.x + 2], out[k + n.x + 1]]
 			for t: Vector3i in [Vector3i(0, 1, 2), Vector3i(0, 2, 3)] as Array[Vector3i]:
 				_a.fan([_on_face(at, a[t.x], o[t.x]), _on_face(at, a[t.y], o[t.y]), _on_face(at, a[t.z], o[t.z])],
-					[at + a[t.x], at + a[t.y], at + a[t.z]], Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)))  # moved along the camera's look, each still faces it
+					[at + a[t.x], at + a[t.y], at + a[t.z]], MapCam.now.turned(Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle))))  # moved along the camera's look, each still faces it
 
 
 ## How far each corner of FALLEN's grid lies before the face: what is light in the picture is a stone, what is dark the gap between two; its rim is

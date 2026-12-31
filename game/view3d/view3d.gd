@@ -98,6 +98,11 @@ const EASE_MOST: float = 2.0
 const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.45, 0.45]
 const NEW_BARE: int = 4
 const NEW_LOW: float = 0.5
+## PROVISIONAL: MA's camera is far off with a narrow look (MapCam.away): the nearest it draws, as a share of that way, and how far behind the player it and the sun's shadows
+## still reach (units).
+const DOTS_NEAR: float = 0.3
+const DOTS_FAR: float = 150.0
+const DOTS_SUN: float = 40.0
 ## From here on the sun's shadows have a plain edge there, and the blur is a box, not a hexagon: in a picture so small it hardly shows.
 const NEW_PLAIN_SHADE: int = 2
 const NEW_PLAIN_BLUR: int = 3
@@ -674,6 +679,7 @@ func _stop(for_good: bool = false) -> void:
 		world.lighting.visible = true
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = 1.0
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	BossFightView.up_of = Callable()
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
@@ -745,9 +751,9 @@ static func cheap() -> bool:
 	return low or eased >= scales().size() - 1
 
 
-## Whether a new map is without its blur.
+## Whether a new map is without its blur: in whole dots (MapCam.dotted) always, for it would lie between them.
 static func bare() -> bool:
-	return cheap() or _is_new() and eased >= NEW_BARE
+	return cheap() or MapCam.now.dotted or _is_new() and eased >= NEW_BARE
 
 
 ## How the picture is drawn: as it is meant to be, or cheap.
@@ -756,7 +762,7 @@ func _set_low() -> void:
 	var whole: bool = not low and eased < EASE_PLAIN
 	env.ssao_enabled = whole and delve == null
 	env.glow_enabled = not cheap() and (town == null or town.glows())
-	lens.visible = not cheap() and town == null and delve == null
+	lens.visible = not cheap() and not MapCam.now.dotted and town == null and delve == null
 	if delve != null:
 		cam.attributes = null if bare() else DeepLook.blur()
 	altar_lamp.shadow_enabled = whole and town == null
@@ -1313,7 +1319,9 @@ func _follow(delta: float) -> void:
 	var dist: float = look.away(view_px.y)
 	var foot: Vector3 = ground.at(middle) * Vector3(1, 0, 1)
 	var up: Vector3 = look.lift(view_px.y)
-	cards.eye = foot + Vector3(0, _high + up.y, up.z) + look.back() * dist
+	cards.eye = foot + Vector3(up.x, _high + up.y, up.z) + look.back() * dist
+	if look.dotted:
+		_on_dots(look, view_px.y, hero)
 	if look.share > 0.0:
 		_stand_over(look, view_px.y)
 	cards.window = get_viewport().get_visible_rect().size
@@ -1339,7 +1347,7 @@ func _follow(delta: float) -> void:
 	if look.share == 0.0:
 		_over.position = cards.lies(flat.above_corner + Vector2(flat.size) / 2.0)
 	cam.position = cards.eye
-	cam.rotation = Vector3(-deg_to_rad(look.tilt), 0, 0)
+	cam.rotation = Vector3(-deg_to_rad(look.tilt), look.yaw, 0)
 	cam.h_offset = shake.x * Ground3D.PX
 	cam.v_offset = -shake.y * Ground3D.PX
 	if cave == null:
@@ -1363,7 +1371,7 @@ func _follow(delta: float) -> void:
 		town.seen_from(foot, delta)
 	var at: Vector3 = ground.at(hero, 10.0)
 	RenderingServer.global_shader_parameter_set(&"hero", at + position)
-	near_lamp.position = at + Vector3(0, 0.6, 0.6)
+	near_lamp.position = at + look.turned(Vector3(0, 0.6, 0.6))
 	if _leaves != null:
 		_leaves.position = foot + Vector3(0, 9.0, 0)
 		_leaves.visible = town == null or not town.has_in_it(foot)
@@ -1489,7 +1497,7 @@ func _light(_delta: float) -> void:
 		if carried[flat_lamp].mesh != null:
 			carried[flat_lamp].mesh.layers = CARRIER  # his own light throws no shadow of him
 		var off: Vector2 = flat_lamp.global_position - holder.global_position
-		_lamp(flat_lamp, ground.at(carried[flat_lamp].at if carried[flat_lamp].at != Vector2.INF else holder.position, maxf(-off.y, LAMP_UP_PX) / MapCam.now.rise) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
+		_lamp(flat_lamp, ground.at(carried[flat_lamp].at if carried[flat_lamp].at != Vector2.INF else holder.position, maxf(-off.y, LAMP_UP_PX) / MapCam.now.rise) + MapCam.now.turned(Vector3(off.x * Ground3D.PX, 0.0, 0.5)))
 		var l3: OmniLight3D = _lamps[flat_lamp.get_instance_id()]
 		l3.shadow_caster_mask = 1
 		if cave != null and is_on(flat_lamp):  # a wide one hangs high, or the floor would get it aslant and stay dark
@@ -1653,7 +1661,7 @@ static func falls(l: OmniLight3D, from: Vector3, at: Vector3) -> float:
 	var d: float = maxf(to.length(), 0.01)
 	if not l.visible or d >= l.omni_range:
 		return 0.0
-	var facing: Vector3 = Vector3(0.0, 0.75, 0.66).normalized()  # card.gdshader's NORMAL
+	var facing: Vector3 = MapCam.now.turned(Vector3(0.0, 0.75, 0.66)).normalized()  # card.gdshader's NORMAL
 	return l.light_energy * pow(1.0 - pow(d / l.omni_range, 4.0), 2.0) * pow(d, -l.omni_attenuation) * (facing.dot(to / d) + 1.0) / 4.0
 
 
@@ -1857,6 +1865,27 @@ func on_screen(p: Vector2) -> Vector2:
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 
+## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit). The eye goes from dot to dot with the player's feet always on one, so that no dot of
+## a figure is ever cut; `high`: the picture's height in px of the game's.
+func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
+	var dot: float = high * Ground3D.PX / MapCam.dots
+	var feet: Vector3 = ground.at(hero) * Vector3(1, 0, 1) + Vector3(0, _high, 0)
+	var off: Vector3 = cards.eye - feet
+	for way: Vector3 in [look.turned(Vector3.RIGHT), look.turned(Vector3(0.0, cos(look.angle), -sin(look.angle)))]:
+		off += way * (snappedf(off.dot(way), dot) - off.dot(way))
+	cards.eye = feet + off
+	var dist: float = look.away(high)
+	cam.near = dist * DOTS_NEAR
+	cam.far = dist + DOTS_FAR
+	sun.directional_shadow_max_distance = dist + DOTS_SUN
+	var w: Viewport = get_viewport()
+	if w.scaling_3d_mode != Viewport.SCALING_3D_MODE_NEAREST:
+		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
+	var most: float = w.get_visible_rect().size.y * w.get_final_transform().get_scale().y
+	w.scaling_3d_scale = MapCam.dots / most
+	MapCam.fit(most)  # from the next picture on
+
+
 ## A new map's upper picture: upright before the camera, filling its view (`high` px of the game's), a px of it for each drawn one.
 func _stand_over(look: MapCam, high: float) -> void:
 	var window: Viewport = get_viewport()
@@ -1868,7 +1897,7 @@ func _stand_over(look: MapCam, high: float) -> void:
 	var sheet: PlaneMesh = _over.mesh as PlaneMesh
 	if sheet.size != size:
 		sheet.size = size
-	_over.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0 - look.angle), cards.lies(cards.paper.position + drawn / 2.0 / cards.letter))
+	_over.transform = Transform3D(Basis(Vector3.UP, look.yaw) * Basis(Vector3.RIGHT, PI / 2.0 - look.angle), cards.lies(cards.paper.position + drawn / 2.0 / cards.letter))
 	var blurred: bool = cam.attributes != null
 	if _over_near.visible != blurred:
 		_over_near.visible = blurred
