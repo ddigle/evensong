@@ -103,6 +103,8 @@ var share: float = 0.0
 var air: Dictionary = {}
 var tones: TownTones3D
 var pieces: Array[Piece] = []
+## Null: a build without its pictures.
+var tower: Tower3D
 ## The altar stands in its place, so this draws it (Solids3D does not).
 var altar_here: bool = false
 ## The scene's old scarecrow (null: not found), and whether the farmer's new one stands in its place (VillageView): it is not drawn then.
@@ -229,6 +231,8 @@ func setup(data: WorldData) -> void:
 				_moonlit(by)
 			if str(n.get_meta(&"of", "")) == FORGE and by.has("lit_tone"):
 				_forge.append(m)
+	if Tower3D.is_there():
+		wear(load(Tower3D.SCENE) as PackedScene)
 	print("EVENSONG_TOWN scarecrow %s" % (scarecrow.node.name if scarecrow != null else &"not found"))
 	_unveiled = pieces.size()
 	if not _counts_frames():
@@ -288,6 +292,14 @@ func come() -> void:
 		p.node.position.y = p.home
 	_rising.clear()
 	look(true)
+
+
+## The bell tower in the village's own pictures.
+func wear(scene_of_it: PackedScene) -> void:
+	tower = Tower3D.new()
+	tower.setup(scene_of_it)
+	add_child(tower)
+	_mats.append_array(tower.by_hour())
 
 
 func _piece(n: Node3D) -> Piece:

@@ -222,6 +222,11 @@ func _ring(delta: float) -> void:
 			n.basis = Basis(Vector3(-sin(deg_to_rad(BELL_TURN)), 0.0, cos(deg_to_rad(BELL_TURN))), now.x)
 
 
+## How far bell `e` leans now (radians).
+func lean(e: SolidStage.Seen) -> float:
+	return _bells.get(e, Vector2.ZERO).x if e != null else 0.0
+
+
 func _sync() -> void:
 	var now: Array[SolidStage.Seen] = stage.all()
 	var still: Dictionary[SolidStage.Seen, bool] = {}

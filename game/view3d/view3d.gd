@@ -460,7 +460,7 @@ func _start() -> void:
 		var yard: VillageView = world.village
 		yard.tales_held.assign([&"farmer"] if town.scarecrow == null else [])
 		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.tale_things.has(&"farmer")
-		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e)
+		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e) or town.tower != null and Tower3D.holds(e)
 	if not below:
 		decor = _decor_kept
 		_decor_kept = null
@@ -1420,6 +1420,8 @@ func _follow(delta: float) -> void:
 	if town != null:
 		town.show_lamps(main.lamp_evening.bright())
 		town.follow(delta)
+		if town.tower != null:
+			town.tower.follow(solids)
 		town.depth_into(env, cam, dist, _mist)
 		town.seen_from(foot, delta)
 	var at: Vector3 = ground.at(hero, 10.0)
