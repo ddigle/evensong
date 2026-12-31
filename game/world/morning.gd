@@ -14,16 +14,20 @@ var ring_at: Vector2 = Vector2.INF
 var kept_at: Vector2 = Vector2.INF
 ## The first dungeon's entrance (px), when herbs came up round it this morning (INF: none).
 var herbs_at: Vector2 = Vector2.INF
+## The broken shrine (px) on whose ground, taken back, something came up this morning (Reclaimed; INF: none).
+var reclaimed_at: Vector2 = Vector2.INF
 ## What a villager's tale brought since the day before, by whose it is, and where it stands.
 var tales: Dictionary[StringName, Vector2] = {}
+## The village's great favour began, or the bell tower is a stage further: the stage it is at now (Belfry.stage; 0: nothing new).
+var tower: int = 0
 ## For the log.
 var says: PackedStringArray = []
 
 
 ## The morning of the day `data`'s progress is on by now. `stood`: whose things stood before that day began (VillageTales.standing), `bodies`: the feet
 ## (px) of who is on the surface, `put`: applies one edit (EditLog.WorldEdit). `quiet`: the first dungeon's heretic shrine is broken (CorruptionSpread.entrance_open): herbs grow
-## by its entrance (WildGrowth.by_entrance).
-static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Vector2], put: Callable, quiet: bool = false) -> Morning:
+## by its entrance (WildGrowth.by_entrance). `alone`: no session's morning; only then the bell tower goes on (Belfry).
+static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Vector2], put: Callable, quiet: bool = false, alone: bool = false) -> Morning:
 	var out: Morning = Morning.new()
 	if data == null or data.progress == null:
 		return out
@@ -51,6 +55,11 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 	if not by_way.is_empty():
 		out.herbs_at = by_entrance_px(data)
 		out.says.append("EVENSONG_WILD entrance=%d" % by_way.size())
+	var back: Array[EditLog.WorldEdit] = Reclaimed.grows(data, day, bodies)
+	_put_all(back, put)
+	if not back.is_empty():
+		out.reclaimed_at = middle_px(Reclaimed.ground_of(data, back[0].cell))
+		out.says.append("EVENSONG_WILD reclaimed=%d at=%s" % [back.size(), Reclaimed.ground_of(data, back[0].cell)])
 	var sown: Array[EditLog.WorldEdit] = WildGrowth.sown(data, day, bodies)
 	_put_all(sown, put)
 	out.says.append("EVENSONG_WILD day=%d herbs=%d mushrooms=%d stones=%d rained=%s ring=%s kept=%d sown=%d" % [day, herbs, mushrooms,
@@ -60,6 +69,9 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 	for e: EditLog.WorldEdit in seeds:
 		out.says.append("EVENSONG_VILLAGE seed=%s at=%s" % [e.drop.item, e.drop.cell()])
 	out.tales = new_tales(data, stood)
+	if alone and Belfry.dawn(data):
+		out.tower = Belfry.stage(data.progress)
+		out.says.append("EVENSONG_BELFRY stage=%d" % out.tower)
 	return out
 
 
@@ -91,6 +103,10 @@ static func look(data: WorldData, stood: Array[StringName], sprung: Dictionary[S
 				by_way -= 1
 			else:
 				herbs -= 1
+	if sprung.has(Reclaimed.AT):
+		var by: Vector2i = Vector2i(sprung[Reclaimed.AT] % data.size.x, sprung[Reclaimed.AT] / data.size.x)
+		if Reclaimed.lying(data, by).size() <= Reclaimed.MANY:  # more: one of the fields' came up where all of its own lay
+			out.reclaimed_at = middle_px(by)
 	if by_way >= WildGrowth.ENTRANCE_HERBS:
 		out.herbs_at = by_entrance_px(data)
 	out.grown = told(WildGrowth.rained_on(data.world_seed, day - 1), maxi(herbs, 0), maxi(mushrooms, 0), stones, data.progress.marked_yesterday(WorldProgress.MARK_LAMPS))

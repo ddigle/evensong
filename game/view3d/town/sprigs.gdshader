@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode ambient_light_disabled, cull_disabled, specular_disabled;
 #include "cam.gdshaderinc"
+#include "told.gdshaderinc"
 uniform vec3 sky_a = vec3(0.0);
 uniform vec3 sky_b = vec3(0.0);
 uniform vec3 sky_c = vec3(0.0);
@@ -33,6 +34,9 @@ void fragment() {
 	tip = (at_.y % 12 == 0 ? 1.0 : 1.0 - step(0.5, texelFetch(atlas, at_ - ivec2(0, 1), 0).a)) * step(own.y, 10.5) * smoothstep(0.02, 0.10, c.g);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	if (!IN_SHADOW_PASS && c.a >= 0.5 && before_warning((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD)) {
+		discard;
+	}
 	ALBEDO = c.rgb * tint * SHADE;
 	EMISSION = sky_fill(c.rgb * tint) * 0.55;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

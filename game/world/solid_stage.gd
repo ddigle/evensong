@@ -30,6 +30,8 @@ class Hung:
 var revision: int = 0
 ## What is being pushed (push), until the 3D view has put it back.
 var pushed: Array[Seen] = []
+## The bells that were just struck (strike), until the 3D view swings them.
+var struck: Array[Seen] = []
 var _seen: Array[Seen] = []
 
 
@@ -67,6 +69,13 @@ func drop(e: Seen) -> void:
 	revision += 1
 	_seen.erase(e)
 	pushed.erase(e)
+	struck.erase(e)
+
+
+## Bell `e` is struck once: it swings, and comes to rest by itself.
+func strike(e: Seen) -> void:
+	if not struck.has(e):
+		struck.append(e)
 
 
 ## Pushes `e` `px` to a side (0: back in its place).

@@ -1013,11 +1013,11 @@ func _draw_on(frame: NetProtocol.InputFrame, begun: bool) -> void:
 ## walks.
 func look_on(frame: NetProtocol.InputFrame) -> void:
 	if vitals.dashing():
-		shown.aims(Vector2(vitals.dash_dir))
+		shown.aims(Vector2(vitals.dash_dir), facing)
 	elif action_anim >= 0:
-		shown.aims(Combat.aim_vector(action_aim))
+		shown.aims(Combat.aim_vector(action_aim), facing)
 	elif _aim_input:
-		shown.aims(Combat.aim_vector(frame.aim))
+		shown.aims(Combat.aim_vector(frame.aim), facing)
 	elif walking:
 		shown.goes(Vector2(frame.dir))
 	_show_way()
@@ -1030,7 +1030,7 @@ var _told_at: float = 0.0
 ## (along a wall that is the way he slides, not the key he holds).
 func look_told(at: Interpolation.Snap) -> void:
 	if at.vitals != null and at.vitals.dashing():
-		shown.aims(Vector2(at.vitals.dash_dir))
+		shown.aims(Vector2(at.vitals.dash_dir), at.facing)
 	elif at.action >= 0:
 		shown.told(at.facing, at.turn)
 	elif at.walking and at.pos.distance_squared_to(sim_position) > 0.0001:

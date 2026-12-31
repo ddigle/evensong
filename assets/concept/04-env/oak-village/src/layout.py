@@ -6,6 +6,7 @@ import numpy as np
 from bake import spec
 from kit import CLOTH, HAY, LEAF, PLUM, RED
 from things import LAMP_AT
+from belfry import TURN
 from houses import HUB
 from ground import ROADS, curve
 import ray
@@ -121,6 +122,7 @@ def oak_village():
     v.look("oaklight", "oaklight", ox, oy); v.look("garland_a", "garland", ox, oy, to=to(20.6, 16, 31), n=2, sag=7, seed=1); v.look("garland_b", "garland", ox, oy, to=to(35, 17.8, 40), n=4, sag=9, seed=2); v.look("garland_c", "garland", ox, oy, 0, "lamps1", to=to(18.6, 20.4, 38), n=4, sag=8, seed=4)
     for n, (m, x, y, d, *_) in HOUSES.items(): v.look(f"ivy_{n}", "ivy", x, y, d, "" if n in ALWAYS else n, of=m)
     v.look("reeds", "reeds", 46, 29, at_=(736, 464))
+    v.looks.update({f"belfry_{i}": spec("belfry", TURN, {"stage": i}) for i in range(5)}, belfry_bell=spec("belfry_bell", TURN))       # R126: the game puts them up
     rest(v); return v, sails
 
 

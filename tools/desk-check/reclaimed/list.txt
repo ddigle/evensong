@@ -1,0 +1,2 @@
+script|film.gd|--map=new --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --tag=eight
+script|film.gd|--village=oak --seed=8 --class=paladin --test-no-spawns --test-no-creatures --test-no-spread --tag=oak

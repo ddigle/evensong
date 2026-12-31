@@ -1394,6 +1394,9 @@ func _follow(delta: float) -> void:
 	if town != null:
 		town.laid.set_shader_parameter(&"flat_at", flat.corner)
 		town.laid.set_shader_parameter(&"flat_size", Vector2(flat.size))
+		flat.tell_signs(town.told)
+	if decor != null:
+		flat.tell_signs(decor.told())
 	while _decked < ground.decks.size():  # the jetty comes with the solids
 		var planks: Rect2 = ground.decks[_decked]
 		_decked += 1

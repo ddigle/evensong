@@ -264,3 +264,42 @@ func _check_looks() -> void:
 			rules += int(q.facing != faces)
 	check(flips == 0 and rules > 10 and q.character.direction == RigData.Dir.EAST, "a mouse shaking there: the rules turn %d times, the picture %d" % [rules, flips])
 	q.free()
+	# A blow straight to one side of the picture, the mouse near or far: the rules face from the feet to the tile, the blow goes from the body, and near by the two
+	# lie a quarter apart now and then. He is seen to strike there all the same.
+	Combat._up = MapCam.now.on_map(Vector2.UP)
+	var wrong: PackedStringArray = []
+	var apart: int = 0
+	for class_id: String in ["archer", "paladin"] as Array[String]:
+		for seen: Vector2i in PICTURES:
+			for far: int in range(12, 90, 12):
+				for deg: int in range(-32, 33, 8):
+					for before: Vector2i in [-seen, Vector2i(seen.y, seen.x)] as Array[Vector2i]:
+						var s: Player = Player.new()
+						s.setup(d, class_id, Vector2(480, 480))
+						s.inventory.slots[0] = ItemStack.new(Combat.class_weapon(class_id), 1, ItemDB.Grade.NONE)
+						s.inventory.select(0)
+						s.tick_controls(MapCam.now.key(before), Vector2(480, 480), false, false, false, TICK)
+						var to: Vector2 = MapCam.now.on_map(Vector2(seen).rotated(deg_to_rad(deg))) * far
+						if (Combat.aim_origin(s.sim_position) + to).distance_to(s.sim_position) < 16.0:  # on himself
+							s.free()
+							continue
+						s.tick_controls(Vector2i.ZERO, Combat.aim_origin(s.sim_position) + to, true, true, true, TICK)
+						s.tick_controls(Vector2i.ZERO, Combat.aim_origin(s.sim_position) + to, true, false, false, TICK)
+						if s.action_anim < 0:
+							wrong.append("no blow")
+						var off: int = absi(posmod(Aim.sector(Combat.aim_vector(s.action_aim), 0) - WayShown.OF_FACING[s.facing] + 4, 8) - 4)
+						apart += int(off == 2)
+						if absi(posmod(s.shown.sector - Aim.sector(Combat.aim_vector(s.action_aim), 0) + 4, 8) - 4) > 1:
+							wrong.append("%s %s %d px %d deg: a body of eight ways looks %d" % [class_id, seen, far, deg, s.shown.sector])
+						var drawn: Array[int] = [s.character.direction]
+						for i: int in 60:  # to its end and after it: he does not turn
+							s.tick_controls(Vector2i.ZERO, Combat.aim_origin(s.sim_position) + to, false, false, false, TICK)
+							if not drawn.has(s.character.direction):
+								drawn.append(s.character.direction)
+						if s.action_anim >= 0:
+							wrong.append("the blow has no end")
+						if drawn != [PICTURES[seen]]:
+							wrong.append("%s %s %d px %d deg from %s: %s" % [class_id, seen, far, deg, before, drawn])
+						s.free()
+	check(wrong.is_empty() and apart > 0, "a blow straight to a side of the picture is seen to go there (%d times a quarter from the rules' facing): %d wrong %s" % [apart, wrong.size(), wrong.slice(0, 6)])
+	Combat.look_from(null)

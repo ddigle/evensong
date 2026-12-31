@@ -68,8 +68,8 @@ const FLIT: float = 0.2
 const FIELD_KEY: Vector2i = Vector2i(4096, 4096)
 ## IMPL: a tree's flock has its tile and this.
 const TREE_KEY: Vector2i = Vector2i(8192, 8192)
-## IMPL: no crown goes farther from its trunk (px).
-const CROWN_PX: int = 32
+## IMPL: so much of its feet is in the leaves (px).
+const SUNK_PX: float = 1.0
 const CELL: Vector2 = Vector2(28.0, 26.0)
 const FADE: float = 2.5  # 1/s
 
@@ -114,7 +114,7 @@ var _held: Dictionary[Vector2i, Array] = {}  # a field's flock -> the ripe plots
 var _trees: Dictionary[Vector2i, Vector2i] = {}  # a tree's flock -> the tile it was sent to (TreeBirds.NOWHERE: it sits there yet)
 var _sent: Dictionary[Vector2i, float] = {}  # the trees whose flock went this day, and when
 var _sent_on: int = -1
-var _crowns: Dictionary[StringName, TriangleMesh] = {}  # this map's (Solids3D.crowned)
+var _crowns: Dictionary[StringName, Crown] = {}  # this map's (Solids3D.crowned)
 var _looked: float = -LOOK
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -387,7 +387,7 @@ func _to_trees(middle: Vector2, seen: float, asleep: bool) -> void:
 			var aside: float = (i - (many - 1) / 2.0) * SEATS_PX + _rng.randf_range(-2.0, 2.0)
 			var seat: Vector3 = _seat(c, aside)
 			var b: Beast = _new_beast(Kind.BIRD, key, foot + Ground3D.px_of(seat))
-			b.seat = seat.y / Ground3D.PX * MapCam.now.rise
+			b.seat = (seat.y + _ground.height(foot) - _ground.height(b.at)) / Ground3D.PX * MapCam.now.rise
 			b.up = b.seat
 			if _now > 3.0 and Geometry2D.is_point_in_polygon(_behind(b), sight):
 				_come_down(b, from)
@@ -457,21 +457,67 @@ static func _tree_foot(c: Vector2i) -> Vector2:
 func _seat(c: Vector2i, aside: float) -> Vector3:
 	var key: StringName = SolidArt.tree_key(c, _data.size)
 	if not _crowns.has(key):
+		_crowns[key] = Crown.new(key)
+	var cam: MapCam = MapCam.now
+	var right: Vector3 = cam.turned(Vector3(aside * Ground3D.PX, 0.0, 0.0))
+	var up: Vector3 = cam.turned(Vector3(0.0, cos(cam.angle), -sin(cam.angle))) * Ground3D.PX
+	var way: Vector3 = cam.turned(Vector3(0.0, -sin(cam.angle), -cos(cam.angle)))
+	for high: int in range(_crowns[key].most, 0, -1):
+		var on: Vector3 = _crowns[key].met(right + up * high - way * Crown.AWAY, way)
+		if on.is_finite():
+			return on - up * SUNK_PX
+	return right + Vector3(0.0, SolidArt.spec(key).top * 0.8 * Ground3D.PX, 0.0)
+
+
+## A tree's leaves as they are drawn: its model with the holes of its picture (solid.gdshader's ALPHA_SCISSOR_THRESHOLD).
+class Crown:
+	extends RefCounted
+	const AWAY: float = 50.0
+	const LEAVES: int = 16  # that a look goes through at most
+	const DRAWN: float = 0.5
+
+	var most: int = 0  # px over its foot in the picture none of it is higher than
+	var _tris: TriangleMesh
+	var _at: PackedVector3Array = []
+	var _uv: PackedVector2Array = []
+	var _order: PackedInt32Array = []
+	var _leaves: Image
+
+	func _init(key: StringName) -> void:
 		var mesh: ArrayMesh = Solids3D.mesh(key)
-		_crowns[key] = mesh.generate_triangle_mesh() if mesh != null else null
-	var best: Vector3 = MapCam.now.turned(Vector3(aside, 0.0, 0.0)) * Ground3D.PX + Vector3(0.0, SolidArt.spec(key).top * 0.8 * Ground3D.PX, 0.0)
-	var most: float = -INF
-	for deep: int in range(-CROWN_PX, CROWN_PX + 1, 2) if _crowns[key] != null else ([] as Array[int]):
-		var at: Vector3 = MapCam.now.turned(Vector3(aside, 0.0, deep)) * Ground3D.PX
-		var hit: Dictionary = _crowns[key].intersect_ray(at + Vector3(0.0, 100.0, 0.0), Vector3.DOWN)
-		if hit.is_empty():
-			continue
-		var on: Vector3 = hit["position"]
-		var high: float = on.y * cos(MapCam.now.angle) - deep * Ground3D.PX * sin(MapCam.now.angle)
-		if high > most:
-			most = high
-			best = on
-	return best
+		if mesh == null:
+			return
+		_tris = mesh.generate_triangle_mesh()
+		var all: Array = mesh.surface_get_arrays(0)
+		_at = all[Mesh.ARRAY_VERTEX]
+		_uv = all[Mesh.ARRAY_TEX_UV]
+		_order = all[Mesh.ARRAY_INDEX]
+		_leaves = Solids3D.picture_of(key)
+		var box: AABB = mesh.get_aabb()
+		most = ceili((box.end.y + maxf(box.size.x, box.size.z)) / Ground3D.PX)
+
+	## Where one that looks from `from` along `way` first sees it (INF: it looks past, or through its holes).
+	func met(from: Vector3, way: Vector3) -> Vector3:
+		for i: int in LEAVES if _tris != null else 0:
+			var hit: Dictionary = _tris.intersect_ray(from, way)
+			if hit.is_empty():
+				return Vector3.INF
+			var on: Vector3 = hit["position"]
+			var faces: Vector3 = hit["normal"]
+			var tri: int = hit["face_index"]
+			if faces.dot(way) < 0.0 and _is_drawn(tri * 3, on):
+				return on
+			from = on + way * 0.002
+		return Vector3.INF
+
+	func _is_drawn(tri: int, on: Vector3) -> bool:
+		var a: int = _order[tri]
+		var b: int = _order[tri + 1]
+		var c: int = _order[tri + 2]
+		var part: Vector3 = Geometry3D.get_triangle_barycentric_coords(on, _at[a], _at[b], _at[c])
+		var uv: Vector2 = _uv[a] * part.x + _uv[b] * part.y + _uv[c] * part.z
+		var px: Vector2i = Vector2i(uv * Vector2(_leaves.get_size())).clamp(Vector2i.ZERO, _leaves.get_size() - Vector2i.ONE)
+		return _leaves.get_pixelv(px).a >= DRAWN
 
 
 ## `b` comes in to its home from beyond the picture, from about the side `from` lies on.

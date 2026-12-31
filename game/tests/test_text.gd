@@ -14,11 +14,12 @@ const BOSS_ROOM: int = 220
 const CLASS_INFO_WIDTH: int = 208
 const DIRS: PackedStringArray = ["res://actors", "res://combat", "res://core", "res://items", "res://net", "res://ui", "res://world"]
 ## WHY_* constants that answer no key press, so the HUD never says them: where the merchant may come down (items/merchant.gd: the rule
-## picks another place), and why a lost host's altar was put back (a log line).
+## picks another place), why a lost host's altar was put back (a log line), and that a villager wants nothing more for the belfry (he talks of other things).
 const NOT_A_KEY: Dictionary[String, Array] = {
 	"res://items/merchant.gd": ["WHY_SURFACE", "WHY_NO_ALTAR", "WHY_DARK", "WHY_ALTAR", "WHY_NOT_OPEN", "WHY_NOT_GRASS", "WHY_GROWING",
 		"WHY_DROP", "WHY_UNREACHABLE"],
 	"res://core/main.gd": ["WHY_RESTORED_HOST_LEFT"],
+	"res://world/belfry.gd": ["WHY_NONE"],
 }
 ## ● gameplay-design §7 R79: items of the altar's second tier.
 const R79: Array[StringName] = [&"ingot_silver", &"sword_t2", &"bow_t2", &"holy_light_t2", &"pickaxe_t2", &"sickle_t2", &"armor_t2"]
@@ -557,6 +558,9 @@ func _check_milestone_fits() -> void:
 				lines.append(NamesKo.told(note, i, map))
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.SEAL_HERE)
+	lines.append_array([NamesKo.ASH_LEFT.format({"n": 13}), NamesKo.RECLAIMED])
+	for turn: int in NamesKo.COMPASS.size():
+		lines.append(NamesKo.RECLAIMED_GREW.format({"what": "약초와 버섯이", "way": NamesKo.COMPASS[turn]}))
 	lines.append(NamesKo.CALL_EACH)
 	lines.append(NamesKo.PACK_ROAMS)
 	lines.append_array(PackedStringArray(NamesKo.MIXED.values()))
@@ -743,7 +747,7 @@ const CARD_TELLS: Dictionary[StringName, Array] = {
 
 func _check_cards_tell() -> void:
 	check_eq([NamesKo.skill_on_boss(&"rockfall"), NamesKo.skill_on_boss(&"sweep"), NamesKo.skill_on_boss(&"ground_slam")],
-		["우두머리는 0.4초만 기절합니다.", "우두머리는 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
+		["우두머리는 0.4초만 기절합니다.", "우두머리는 밀리지 않고 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
 	# Each class's answer to one kind of heretic (gameplay-design §8) is on one of its cards.
 	for row: Array in [["paladin", "쏘거나 던지는"], ["archer", "보호막은 한 번에"], ["cleric", "불과 오염 웅덩이"], ["miner", "돌진할 때 맞으면 1.7초 기절"], ["herbalist", "사제의 치유와 보호막"]]:
 		var cards: String = ""
