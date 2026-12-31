@@ -3,7 +3,8 @@ extends SceneTree
 ## (the line that says so), after the key, the line for the plain vow, and the refusal while a foe is after somebody. For list.txt:
 ##   script|film.gd|--map=new --seed=9 --time=9000 --class=paladin --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
 ## Then three coats in the chest: what is next is said before each press (docs/design/gear-late.md "차례로 갈아입기").
-## Pictures: OUT/suit_<none | before | after | plain | foes | turn_1 | turn_2 | turn_3>.png
+## And silver coats that differ in the talent cut into them alone: the line tells them by it.
+## Pictures: OUT/suit_<none | before | after | plain | foes | turn_1 | turn_2 | turn_3 | cut_1 | cut_2 | cut_3 | cut_4>.png
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -69,6 +70,14 @@ func _go() -> void:
 	for i: int in 3:
 		_main.hud._note_until.fill(1)
 		await _shot("turn_%d" % (i + 1))
+		_main.chest_suit()
+	for rune: int in [Talents.WIDE, Talents.SCATTERED] as Array[int]:
+		inv.slots[8] = ItemStack.new(&"armor_t2", 1, 0)
+		inv.slots[8].rune = rune
+		_main.chest_store(8)
+	for i: int in 4:
+		_main.hud._note_until.fill(1)
+		await _shot("cut_%d" % (i + 1))
 		_main.chest_suit()
 	quit()
 
