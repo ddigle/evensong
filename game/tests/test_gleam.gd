@@ -213,7 +213,7 @@ func _check_file() -> void:
 		check_eq([got.size(), fitted.size()], [bad[1], bad[2]], "%s: what reads, and a note (%s)" % [bad[0], fitted])
 
 
-## A host knows no name: it is asked for none, and takes nothing for one who asks.
+## A host knows no name of a guest's: it takes the silver of who asks, whatever its own player's name has, and nothing where there is none.
 func _check_host() -> void:
 	var world: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
 	world.auto_generate = false
@@ -245,7 +245,13 @@ func _check_host() -> void:
 	f.recipe = Crafting.index_of(_row("archer").id)
 	m.player.begin_tick()
 	host.run_frame(m, f)
-	check(m.ops_refused.keys() == [Crafting.WHY_BAD_RECIPE] and inv.count_of(&"ingot_silver") == 1, "refused (%s)" % str(m.ops_refused.keys()))
+	check(m.ops_refused.is_empty() and inv.count_of(&"ingot_silver") == 0 and inv.slots[0].id == &"bow_t2" and inv.slots[0].rune == 0, "one silver, and nothing else (%s)" % str(m.ops_refused.keys()))
+	for t: int in Config.NET_OP_INTERVAL_TICKS:
+		m.refill_ops()
+	f.seq += 1
+	m.player.begin_tick()
+	host.run_frame(m, f)
+	check(m.ops_refused.keys() == [Crafting.WHY_MISSING], "with none left: refused (%s)" % str(m.ops_refused.keys()))
 
 
 static func _day_row() -> Crafting.Recipe:
@@ -284,7 +290,7 @@ func _check_cards(main: Main, row: int) -> void:
 	panel.selected = row
 
 
-## In a room: what he had put on a name alone is his there too, but there is no row for another.
+## In a room: what he had put on a name alone is his there too, and another gets its own at the anvil there: the host takes the silver, his own machine keeps it.
 func _check_room() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--host=%d" % PORT, "--no-save", "--test-no-spawns", "--test-no-creatures"]))
@@ -300,7 +306,7 @@ func _check_room() -> void:
 		p.inventory.slots[p.inventory.selected] = ItemStack.new(silver, 1, 0)
 		for id: StringName in [silver, &"ingot_silver", &"planks"] as Array[StringName]:
 			p.inventory.note_seen(id)
-		p.inventory.add(&"ingot_silver", 1)
+		p.inventory.add(&"ingot_silver", 2)
 		main.vow.names = [&"dry_flask", &"few_wounds"] as Array[StringName]
 		main.vow.gleams = [&"few_wounds"] as Array[StringName]
 		check(p.deed_names == main.vow and Feel.gleam_of(p, silver) == Config.GLEAMS[Config.CALL_LEADER], "it flies there too")
@@ -308,8 +314,25 @@ func _check_room() -> void:
 		var station: Crafting.StationAt = Crafting.StationAt.new()
 		station.kind = Crafting.ANVIL
 		station.rect = Rect2i(Aim.feet_cell(p.sim_position) + Vector2i(0, -2), Config.ANVIL_FOOTPRINT)
+		main.current_world().data.put_placeable(station.rect, WorldData.PLACEABLE_ANVIL)
 		main.open_crafting(station)
-		check(main.hud.crafting.shared and main.hud.crafting.recipes.has(Crafting.recipe(silver)) and _shown(main) == -1, "at the anvil: no row for the other")
+		var row: int = _shown(main)
+		if check(main.hud.crafting.shared and row > 0, "at the anvil: a row for the other"):
+			main.craft_row(row)
+			check(main.vow.gleams == [&"few_wounds", &"dry_flask"] and Feel.gleam_of(p, silver) == Config.GLEAMS[Config.CALL_SAINT], "pressed: its gleam at once (%s)" % str(main.vow.gleams))
+			main.craft_row(row)
+			check_eq(main.hud.refused_now(), NamesKo.refusal(Crafting.WHY_GLEAMS, "recipe"), "pressed again: refused here, and the host not asked")
+			for i: int in 60:
+				await await_frames(1)
+			check(p.inventory.count_of(&"ingot_silver") == 1 and main.net.local.ops_refused.is_empty(), "the host took one silver of two, once (%d left, %s)" % [
+				p.inventory.count_of(&"ingot_silver"), main.net.local.ops_refused])
+			for i: int in p.inventory.size():
+				if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == &"ingot_silver":
+					p.inventory.remove(i, 1)
+			main.vow.names.append(&"first_leader")
+			main.hud.crafting.refresh()
+			main.craft_row(_shown(main))
+			check(main.vow.gleams.size() == 2 and main.hud.refused_now() == NamesKo.refusal(Crafting.WHY_MISSING, "recipe"), "with no silver: none, and he is told (%s, %s)" % [main.vow.gleams, main.hud.refused_now()])
 		main.close_crafting()
 	main.get_parent().remove_child(main)
 	main.free()
@@ -373,13 +396,6 @@ func _check_game() -> void:
 	main.vow.names = [&"few_wounds", &"dry_flask"] as Array[StringName]
 	check(not main.hud.worn.gleams(bag.slots[bag.selected]), "not under a name without one")
 	main.open_crafting(station)
-	panel.shared = true
-	panel.recipes.clear()
-	panel.refresh()
-	check_eq(_shown(main), -1, "with others: no row, for the host knows no name")
-	panel.shared = false
-	panel.refresh()
-	check(_shown(main) >= 0, "alone again")
 	main.close_crafting()
 	bag.slots[bag.selected] = null
 	main.open_crafting(station)
