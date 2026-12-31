@@ -7,6 +7,8 @@ extends RefCounted
 ## another fight goes on (held). They come in place of what would come by itself: they fill the same
 ## cap and the leader shares the elites' rest. Once it has seen somebody the leader howls: more come from behind him, and all are fierce (_howl). The leader
 ## dead, the others are hounds like any. Stepped by its arena while someone is on the map; nothing of it is saved.
+## Every other day (drives_on; docs/design/foes.md "부푼 자의 무리") the four are bloated ones: the hound drives them before it at their own pace, so close
+## that a body's burst reaches the next (Config.BURST_HURTS_FOES), the hounds that come to its howl and itself. All else is as with the hounds.
 
 ## Once a pack is due, or no way is found, how often it looks again.
 const LOOK_TICKS: int = 60
@@ -14,6 +16,11 @@ const LOOK_TICKS: int = 60
 const TRIES_TICKS: int = 20 * 60
 ## So often in a row (LOOK_TICKS and more apart) there was no way to any of the others: walled in, the pack is one no more, and another may come.
 const SHUT_IN: int = 30
+
+## Which pack comes, for a bot, a test and a picture (-1: the day's, drives_on; 0: the hounds, 1: the bloated ones).
+var always: int = -1
+## Of this pack, or the last one, the leader drives bloated ones before it (drives_on).
+var drives: bool = false
 
 ## The floors they walk between.
 var stops: Array[Rect2i] = []
@@ -69,7 +76,7 @@ func step(a: Arena, players: Array[Player]) -> void:
 	pack.append_array(others)
 	var prey: HereticSim = null
 	for h: HereticSim in pack:
-		h.pace = Config.ROAM_PACE
+		h.pace = Config.ROAM_DRIVE_SPEED / h.num("speed") if drives else Config.ROAM_PACE
 		if h.has_target:
 			prey = h
 	if prey != null:
@@ -147,6 +154,11 @@ func _howl(a: Arena, players: Array[Player], prey: HereticSim) -> void:
 	a.count("roamers_called", places.size())
 
 
+## Whether the leaders drive bloated ones today, in the world of `world_seed` and `p`: which of the days is the seed's.
+static func drives_on(world_seed: int, p: WorldProgress) -> bool:
+	return p != null and p.day > 0 and posmod(p.day + hash([world_seed, "driven"]), Config.ROAM_DRIVE_EVERY) == 0
+
+
 ## Whether the next elite is to be this pack's leader: none comes by itself just before, or its rest (Arena.elite_rest) would keep the pack away till the
 ## cap is full (Arena.take_elite).
 func claims(a: Arena) -> bool:
@@ -222,7 +234,8 @@ func _come(a: Arena, players: Array[Player]) -> void:
 	if open.is_empty():
 		return
 	at = open[posmod(hash([a.kind_seed, packs, 5]) - wait / LOOK_TICKS, open.size())]  # one a look, each in its turn
-	var places: Array[Vector2] = _apart(a, stops[at], Vector2.INF)
+	drives = always == 1 if always >= 0 else a.mixed_on and drives_on(a.data.world_seed, WorldProgress.of(a.data))
+	var places: Array[Vector2] = _apart(a, stops[at], Vector2.INF, _off())
 	if places.size() <= Config.ROAM_PACK or not a._leads_away(Aim.feet_cell(places[0]), players, [] as Array[Dictionary]):
 		return
 	a.spawn_timer = 0  # nothing else takes its places while somebody looks on
@@ -232,7 +245,7 @@ func _come(a: Arena, players: Array[Player]) -> void:
 	den = stops[at]
 	packs += 1
 	for feet: Vector2 in places:
-		var h: HereticSim = a.spawn_heretic(feet, HereticSim.HOUND, lead == null)
+		var h: HereticSim = a.spawn_heretic(feet, HereticSim.BLOATED if drives and lead != null else HereticSim.HOUND, lead == null)
 		if lead == null:
 			lead = h
 			h.trick = a.tricks_on  # the leader of a pack (Config.HERETIC_TRICKS)
@@ -244,8 +257,8 @@ func _come(a: Arena, players: Array[Player]) -> void:
 	a.count("roaming_packs")
 
 
-## Places in the middle of `stop` for the whole pack, ROAM_APART_PX from each other at least: `first` (INF: the nearest to the middle) and what it sees.
-static func _apart(a: Arena, stop: Rect2i, first: Vector2) -> Array[Vector2]:
+## Places in the middle of `stop` for the whole pack, `off` px from each other at least: `first` (INF: the nearest to the middle) and what it sees.
+static func _apart(a: Arena, stop: Rect2i, first: Vector2, off: float = Config.ROAM_APART_PX) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	if first != Vector2.INF:
 		out.append(first)
@@ -256,9 +269,14 @@ static func _apart(a: Arena, stop: Rect2i, first: Vector2) -> Array[Vector2]:
 				var feet: Vector2 = Arena.spawn_feet(c)
 				if out.size() > Config.ROAM_PACK or maxi(absi(x), absi(y)) != r or not stop.has_point(c) or not _ground(a, c) or not Movement.can_stand(a.data, feet):
 					continue
-				if out.all(func(o: Vector2) -> bool: return o.distance_to(feet) >= Config.ROAM_APART_PX) and (out.is_empty() or Combat.ground_clear(a.data, out[0], feet)):
+				if out.all(func(o: Vector2) -> bool: return o.distance_to(feet) >= off) and (out.is_empty() or Combat.ground_clear(a.data, out[0], feet)):
 					out.append(feet)
 	return out
+
+
+## How far from each other this pack stands (px).
+func _off() -> float:
+	return Config.ROAM_DRIVE_APART_PX if drives else Config.ROAM_APART_PX
 
 
 ## Whether tile `c` is of `cells` (Arena.spawn_cells, in order): far enough from the arrival, outside the saint's room.
@@ -308,12 +326,15 @@ func _walk_on(a: Arena) -> void:
 
 
 ## All of them stand where they are and wait for their turn to set out (_follow): who is farthest on first, so that none has to go past another. With no way
-## yet (_walk_on) they just stand.
+## yet (_walk_on) they just stand. Who drives the others goes last.
 func _line_up(a: Arena) -> void:
 	_late = others.duplicate()
 	_late.append(lead)
 	if not _way.is_empty():
 		_late.sort_custom(func(m: HereticSim, n: HereticSim) -> bool: return _along(a, m) > _along(a, n))
+	if drives:
+		_late.erase(lead)
+		_late.append(lead)
 	_ahead = null
 	_out = 0
 	for h: HereticSim in _late:
@@ -331,10 +352,10 @@ func _follow(a: Arena) -> void:
 	if _late.is_empty():
 		return
 	var h: HereticSim = _late[0]
-	if h.state != HereticSim.State.IDLE or _ahead != null and _ahead.alive() and not _ahead.march.is_empty() and _along(a, _ahead) - _along(a, h) < Config.ROAM_APART_TILES:
+	if h.state != HereticSim.State.IDLE or _ahead != null and _ahead.alive() and not _ahead.march.is_empty() and _along(a, _ahead) - _along(a, h) < (Config.ROAM_DRIVE_APART_PX / Config.TILE if drives else float(Config.ROAM_APART_TILES)):
 		return
 	_late.remove_at(0)
-	var places: Array[Vector2] = _apart(a, stops[at], _way[-1])
+	var places: Array[Vector2] = _apart(a, stops[at], _way[-1], _off())
 	var door: int = 0
 	while door < _way.size() - 1 and not stops[at].has_point(Aim.feet_cell(_way[door])):
 		door += 1

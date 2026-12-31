@@ -508,15 +508,15 @@ func _draw_ground() -> void:
 					d += CHARGE_DOT_PX
 
 
-## Playtest night-9: the bolt's line, drawn where the bolt flies (its ground point from the body point, lifted like a shot) as far as it goes.
+## Playtest night-9: the bolt's line, as far as it goes: over its ground points, moved by BossFightView.line_off.
 func _aim_line(h: HereticSim, dir: Vector2) -> void:
 	var start: Vector2 = Combat.body_point(h.pos)
-	var lift: Vector2 = Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
+	var off: Vector2 = BossFightView.line_off()
 	var length: float = reach(arena, start, dir, h.num("bolt_range_px"), false)
 	var c: Color = AIM_HOT if _hot(h) else AIM
 	var d: float = AIM_DOT_PX * 2.0
 	while d <= length:
-		_dot(start + dir * d - lift, c)
+		_dot(start + dir * d + off, c)
 		d += AIM_DOT_PX
 
 

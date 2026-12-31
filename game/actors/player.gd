@@ -246,6 +246,8 @@ var skills_on: bool = false
 var third_on: bool = false
 ## So does a swing that knocks a bolt away (Swat).
 var swat_on: bool = false
+## On a session's host, a guest: the foes are behind on the screen he swings at (FoeTrail).
+var sees_late: bool = false
 var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).
@@ -336,6 +338,8 @@ var _hold_to: int = -1
 var _hold_gone: int = -1
 ## How a thief's action under way is drawn (ThiefArt.PLAYS; &"": as it is). View only.
 var _plays: StringName = &""
+## How much higher the marks over its head are for a tall figure (TallFigure.over).
+var _over: int = 0
 ## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
 var _land_age: int = 1000000
 ## sim_position when the latest tick started: the drawing moves from here to sim_position.
@@ -1015,6 +1019,7 @@ func look_told(at: Interpolation.Snap) -> void:
 func _show_way() -> void:
 	shown.keep(facing)
 	var seen: int = facing if MapCam.now.turns == 0 else shown.picture(facing)
+	character.side = -1 if MapCam.now.turns == 0 else MapCam.now.side(shown.sector)
 	if character.direction != seen:  # perf [16] (_sync_view)
 		character.direction = seen as RigData.Dir
 
@@ -1490,8 +1495,10 @@ static func _buffer_fires(left: int, ready: bool) -> bool:
 	return left > 0 and (ready or left == 1)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	update_draw(Engine.get_physics_interpolation_fraction())
+	if character.tall != null:  # its steps go by the way it is drawn
+		character.tall.went(Cards3D.between(self), delta, Vector2(looks()), vitals.dashing())
 
 
 ## R84: this (another) player's name over its head, shown when `near` (HeadName). Over the one at this machine: a word to him, in its own `ink`, whole.
@@ -1693,6 +1700,11 @@ func _sync_view() -> void:
 		_hold = maxi(_hold - 1, 0)
 	altar_mark.visible = carrying_altar  # M5b
 	altar_mark.raise(not kinds.is_empty())  # 2-3: else it sits on the head
+	var over: int = character.tall.over() if character.tall != null else 0
+	altar_mark.position.y -= over
+	if over != _over:
+		_over = over
+		effect_marks.put_bottom(EffectMarks.FABLE_BOTTOM - over)
 	if head_name != null:
 		head_name.rest_on(not kinds.is_empty(), carrying_altar, prayer_mark.kind != PrayerMark.Kind.NONE)
 

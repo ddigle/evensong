@@ -11,3 +11,11 @@ float foot_row(inout vec3 v, inout vec2 uv, float high) {
 	}
 	return max(under - v.y, 0.0) * high / look_sine;
 }
+
+// > 0: every row of the card is drawn as large as what is this far away (Cards3D._lay). It stands upright, so its head is nearer to the eye than its feet, and
+// the dots of a picture that has the screen's own would not lie on them. How near it is stays as it is.
+instance uniform float as_far : instance_index(11) = 0.0;
+
+vec4 on_screen(mat4 projection, vec3 v) {
+	return projection * vec4(v.xy, as_far > 0.0 ? -as_far : v.z, 1.0);
+}
