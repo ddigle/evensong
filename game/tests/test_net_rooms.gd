@@ -364,11 +364,18 @@ func _check_tomb() -> void:
 	var mine: Inventory = one.s.local.player.inventory
 	check_eq([bag.count_of(&"crystal_fire"), bag.count_of(&"crystal_ice"), bag.count_of(&"crystal_earth"), mine.count_of(&"crystal_earth"), mine.count_of(&"crystal_fire")], [0, 0, 1, 1, 0], "five of his, and he sees it")
 	check(_host_told == [warned, opened, won] and t.sure == 0 and not t.is_open(a), "nobody is told but by the map, and it waits to be opened")
+	check_eq([r.host.world_progress().tale(Tomb.KEY), one.s.client.progress.tale(Tomb.KEY)], [1, 0], "counted once, in the host's world")
 	_tick(r, Tomb.SURE_FROM_TICKS + 2)
 	_press(r, one, cell)
 	_tick(r, Tomb.SURE_FROM_TICKS + 2)
 	_press(r, two, cell + Vector2i(1, 0))
 	check(t.is_open(a) and _host_told.size() == 5, "warned and opened as before")
+	var others: Array = [NetProtocol.Note.TOMB_WARNED, t.rect.position, Tomb.warning(slot, 1), Config.MAP_DUNGEON2]
+	check_eq([_host_told[3], _told[411][3], _told[412][3]], [others, others, others], "but who is in it now, on every machine")
+	_tick(r, Config.TOMB_RISE_TICKS + 5 * Config.TOMB_STAGGER_TICKS)
+	var up: Array = t.pack.map(func(h: HereticSim) -> StringName: return h.kind)
+	var seen: Array = _mirror(r, two).heretics.map(func(h: HereticSim) -> StringName: return h.kind)
+	check(up.size() >= Config.TOMB_PACK and up.all(func(k: StringName) -> bool: return k == HereticSim.BLOATED) and seen.count(HereticSim.BLOATED) == up.size(), "the bloated come, and a guest sees them (%s, %s)" % [up, seen])
 	check(t.record != rec and t.record.given(pid) == 0, "and counted anew")
 	_free_rig(r)
 	rig_tomb = false

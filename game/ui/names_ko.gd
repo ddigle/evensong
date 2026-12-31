@@ -1438,6 +1438,8 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 		words = ALTAR_CRIES
 	elif note == NetProtocol.Note.AMBUSHED and AMBUSHED_BY.has(map) and n >= 1 and n <= AMBUSHED_BY[map].size():
 		words = AMBUSHED_BY[map][n - 1]
+	elif note == NetProtocol.Note.TOMB_WARNED and friend.is_empty() and Tomb.warned_of(n) in range(1, TOMB_INSIDE.size() + 1):
+		words = TOMB_INSIDE[Tomb.warned_of(n) - 1]
 	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
 		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": side(n), "n": n,
 		"at": bag_where(posmod(n, COMPASS.size()), n / COMPASS.size(), map)})
@@ -1863,6 +1865,9 @@ const HAULER_GONE: String = "짐을 진 자를 놓쳤습니다 · 날이 바뀌�
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
 const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 열면 이길 때까지 닫히지 않습니다"
+## Brought back, others are in it (Config.TOMB_TURNS from the second on).
+const TOMB_INSIDE: Array[String] = ["안에서 부푼 것들이 뒤척입니다 · 열면 이길 때까지 닫히지 않습니다",
+	"안에서 뿌리가 뻗고 개 떼가 긁습니다 · 열면 이길 때까지 닫히지 않습니다"]
 ## The same on the others' screens: who pressed.
 const TOMB_FRIEND: String = "{who} 님이 무덤을 열려고 합니다"
 const TOMB_OPENED: String = "촛불이 꺼지고 땅이 흔들립니다"

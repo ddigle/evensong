@@ -4554,7 +4554,8 @@ func put_test_boss(options: CliOptions) -> void:
 	print("%s test at=%d,%d" % [_boss_tag(f), tile.x, tile.y])
 
 
-## --test-room (offline): in the iron gear in an ambush room (Ambush; with ":1" or ":2" its others come, Config.AMBUSH_OTHERS), about to spring.
+## --test-room (offline): in the iron gear in an ambush room (Ambush; with ":1" or ":2" its others come, Config.AMBUSH_OTHERS), about to spring. The tomb with
+## ":1" or ":2": as brought back so often (Config.TOMB_TURNS).
 func put_test_room(options: CliOptions) -> void:
 	if options.test_room.is_empty() or _in_session():
 		return
@@ -4564,8 +4565,10 @@ func put_test_room(options: CliOptions) -> void:
 	if not ensure_combat(map):
 		return
 	var a: Arena = arenas[map]
-	if options.test_room == "tomb":
+	if options.test_room.get_slice(":", 0) == "tomb":
 		if a.tomb != null:
+			if options.test_room.contains(":") and world_progress() != null:
+				world_progress().tales[Tomb.KEY] = options.test_room.get_slice(":", 1).to_int()
 			ready_kit(player)
 			player.teleport(Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y)))
 			camera.follow()
@@ -5188,9 +5191,10 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			or note in [NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.SHRINE_CRIES] and not near:
 		return
 	var friend: String = ""
-	if _in_session() and net.members.has(n) and net.members[n] != net.local:
-		var who: String = net.names.get(n, "")
-		friend = NamesKo.friend_name(who, net.members[n].class_id)
+	var by: int = Tomb.warned_by(n) if note == NetProtocol.Note.TOMB_WARNED else n
+	if _in_session() and net.members.has(by) and net.members[by] != net.local:
+		var who: String = net.names.get(by, "")
+		friend = NamesKo.friend_name(who, net.members[by].class_id)
 	match note:
 		NetProtocol.Note.TOMB_WARNED:
 			_tomb_sure = Config.TOMB_SURE_TICKS
