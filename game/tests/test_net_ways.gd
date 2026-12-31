@@ -74,3 +74,24 @@ func _check_ways() -> void:
 				press(r, null, c, _aim(Aim.SECTOR_OFFSETS[on], mine.sim_position, false))
 				draw_at_rig_time(r, w)
 			check_eq([mine.shown.sector, his.shown.sector, m.player.shown.sector], [on, on, on], "from %s: and stands so while he aims" % seen)
+	_check_blade(r, c, w, m, home)
+
+
+## His blade at a wall: another sees it touch there, once, though neither his aim nor his tile is told (BladeWall).
+func _check_blade(r: Rig, c: Client, w: Client, m: NetMember, home: Vector2) -> void:
+	var his: Player = w.s.members[m.slot].player
+	var wall: Vector2i = Aim.feet_cell(home) + Vector2i.RIGHT
+	for d: WorldData in [m.player.data, c.s.local.player.data, his.data] as Array[WorldData]:
+		d.set_value(WorldData.Layer.WALL, wall, Walls.pack(Walls.KIND_STONE, 0))
+	m.player.teleport(home)
+	_tick(r, 30)
+	for way: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT] as Array[Vector2i]:
+		var b: BladeWall = BladeWall.new()
+		press(r, null, c, _aim(way, c.s.local.player.sim_position, true))
+		for t: int in PlayerSim.action_ticks(RigData.Anim.SWORD) + 20:
+			_tick(r)
+			draw_at_rig_time(r, w)
+			b.look(w.s.client.combat.arena, w.s.local.player, [w.s.local.player, his])
+		check_eq([b.shown, b.others], [0, int(way == Vector2i.RIGHT)], "a blow to %s, a wall to the right: what another sees" % way)
+		if way == Vector2i.RIGHT:
+			check_eq(Aim.cell_of(b.at), wall, "there")

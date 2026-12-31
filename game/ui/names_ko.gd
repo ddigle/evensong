@@ -1190,6 +1190,11 @@ const FLOCK_DOWN: String = "{what} 돋은 들에 참새 떼가 내려앉았습�
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
 ## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
 const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입구 둘레에 약초가 돋습니다 · {way}"
+## Ground taken back round a broken shrine (Reclaimed): the row while he stands by it, once the last ash is gone, and each morning something came up there.
+## PROVISIONAL words.
+const ASH_LEFT: String = "무너진 사당 둘레의 오염 {n}칸 남음 · 다 씻으면 터를 되찾습니다"
+const RECLAIMED: String = "터를 되찾았습니다 · 아침마다 되찾은 터 하나에 약초나 버섯이 돋습니다"
+const RECLAIMED_GREW: String = "되찾은 터에 {what} 돋았습니다 · {way}"
 ## What a villager's tale brought this morning (VillageTales).
 const TALE_NEW: Dictionary[StringName, String] = {
 	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
@@ -1382,6 +1387,14 @@ static func tale_new(id: StringName, way: Vector2) -> String:
 
 static func entrance_herbs(way: Vector2) -> String:
 	return ENTRANCE_HERBS.format({"way": _compass(way)})
+
+
+## `by`: the broken shrine on `land` where it came up.
+static func reclaimed_grew(land: WorldData, by: Vector2i, way: Vector2) -> String:
+	var there: Array[Vector2i] = Reclaimed.lying(land, by)
+	var herbs: bool = there.any(func(c: Vector2i) -> bool: return WildGrowth.HEART_OF.has(WorldItems.gatherable_at(land, c)))
+	var mushrooms: bool = there.any(func(c: Vector2i) -> bool: return WildGrowth.RING_OF.has(WorldItems.gatherable_at(land, c)))
+	return RECLAIMED_GREW.format({"what": "약초와 버섯이" if herbs and mushrooms else "버섯이" if mushrooms else "약초가", "way": _compass(way)})
 
 
 static func ring_kept(way: Vector2) -> String:
@@ -2563,7 +2576,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}.",
 	&"holy_burst": "마우스 자리에서 성광이 터져 피해 {damage}. 불과 오염 웅덩이가 꺼집니다.",
 	&"heavy_strike": "앞을 세게 내리찍어 피해 {damage}.",
-	&"sweep": "둘레를 넓게 베어 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다. 뛰어드는 개는 넘어집니다.",
+	&"sweep": "둘레를 넓게 베어 밀어내고 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다. 뛰어드는 개는 넘어집니다.",
 	&"guardian_oath": "나와 둘레 {radius_px}의 동료가 {ward_ticks} 동안 받는 피해가 {ward_pct}% 줄어듭니다.",
 	&"arrow_rain": "마우스 자리에 화살비를 내려 피해 {damage}~{damage_most}. 쓴 집중이 많을수록 피해가 큽니다.",
 	&"blessing": "{duration_ticks} 동안 나를 따르는 빛이 나와 둘레 {radius_px}의 동료를 {interval_beat}마다 {heal_hp} 치유합니다.",
@@ -2685,6 +2698,7 @@ static func skill_answers(id: StringName) -> String:
 const ON_BOSS: String = "우두머리는 %s."
 const ON_BOSS_STUN: String = "%s만 기절합니다"
 const ON_BOSS_SLOW: String = "%s 동안 %d%%만 느려집니다"
+const ON_BOSS_FIRM: String = "밀리지 않고 "
 const ON_BOSS_PUSH: String = "밀리지 않습니다"
 const ON_BOSS_TAUNT: String = "우두머리도 나만 노립니다."  # BossFight._aside
 
@@ -2700,7 +2714,8 @@ static func skill_on_boss(id: StringName) -> String:
 	if said.contains("{stun_ticks}"):
 		return ON_BOSS % ON_BOSS_STUN % _beat(roundi(Skills.num_i(id, "stun_ticks") * stun_share))
 	if said.contains("{slow_ticks}"):
-		return ON_BOSS % ON_BOSS_SLOW % [_beat(roundi(Skills.num_i(id, "slow_ticks") * slow_share)), roundi(Skills.num_i(id, "slow_pct") * slow_share)]
+		var firm: String = ON_BOSS_FIRM if Skills.num_f(id, "push_px") > 0.0 and not Config.BOSS_PUSHABLE else ""
+		return ON_BOSS % (firm + ON_BOSS_SLOW) % [_beat(roundi(Skills.num_i(id, "slow_ticks") * slow_share)), roundi(Skills.num_i(id, "slow_pct") * slow_share)]
 	if Skills.num_f(id, "push_px") > 0.0 and not Config.BOSS_PUSHABLE:
 		return ON_BOSS % ON_BOSS_PUSH
 	return ""

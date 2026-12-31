@@ -699,6 +699,10 @@ func on_edit(payload: PackedByteArray) -> void:
 			var kin: StringName = WildGrowth.family(WorldItems.gatherable_for(edit.value))
 			if WildGrowth.is_by_entrance(w.data, edit.cell, edit.value):
 				kin = Morning.BY_ENTRANCE
+			elif Reclaimed.is_kind(WorldItems.gatherable_for(edit.value)) and Reclaimed.ground_of(w.data, edit.cell) != Walls.NO_CELL:
+				kin = Reclaimed.GREW
+				var by: Vector2i = Reclaimed.ground_of(w.data, edit.cell)
+				sprung[Reclaimed.AT] = by.y * w.data.size.x + by.x
 			sprung[kin] = sprung.get(kin, 0) + 1
 		if creeps:
 			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)

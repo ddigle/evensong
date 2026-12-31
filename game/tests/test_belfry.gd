@@ -281,6 +281,7 @@ func _check_played(kind: int) -> void:
 		check_eq(yard._tower_piles.size(), 4, "%s: four shares lie there" % name)
 		check(_dawn(main).has(NamesKo.tower_dawn(stage + 1, way)), "%s: the morning tells of stage %d (%s)" % [name, stage + 1, _told(main)])
 		check(yard._tower == stage + 1 and yard._tower_piles.is_empty() and not yard._tower_seen.is_empty(), "%s: and it is seen" % name)
+		check(yard._tower_seen[0].spec.key == Solids3D.TOWERS[stage] and yard._tower_seen.size() == (2 if stage == Belfry.STAGES else 1), "%s: as far as it is built (%s)" % [name, yard._tower_seen[0].spec.key])
 		check(yard._tower_seen.all(func(e: SolidStage.Seen) -> bool: return e.spec != null and Solids3D.mesh(e.spec.key) != null), "%s: with models that are there" % name)
 	main.day_clock.set_ticks(NOON)
 	_look(main)
@@ -297,9 +298,13 @@ func _check_played(kind: int) -> void:
 		var rang: int = Sfx._live.played.get(ev, 0)
 		main._first_dusk_said = true
 		main._note_daylight(DayClock.Phase.DAY, DayClock.Phase.DUSK)
+		var swings: int = 0
 		for i: int in Belfry.FIRST_TOLL + Belfry.TOLLS * Belfry.TOLL_TICKS:
 			Sfx._live.clock_ms += 17
 			main._ring_bell()
+			swings += int(not yard._stage.struck.is_empty())
+			yard._stage.struck.clear()
+		check_eq(swings, Belfry.TOLLS if map == Config.MAP_SURFACE else 0, "%s: and swings as often, seen from map %d" % [name, map])
 		check_eq(Sfx._live.played.get(ev, 0) - rang, Belfry.TOLLS, "%s: it rings three times on map %d" % [name, map])
 		Sfx._live.clock_ms = clock
 		check(_told(main).has(NamesKo.DUSK if map == Config.MAP_SURFACE else NamesKo.TOWER_BELL), "%s: and the evening is told on map %d (%s)" % [name, map, _told(main)])

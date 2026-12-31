@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_wood()
 	_check_spoken_for()
 	_check_looks()
+	_check_others()
 	_heard.get_parent().remove_child(_heard)
 	_heard.free()
 	await _check_game()
@@ -152,6 +153,81 @@ func _check_looks() -> void:
 	check_eq([b.shown, _heard_now()], [2, [0, 0]], "a map he is not on: nothing")
 	p.get_parent().remove_child(p)
 	p.free()
+
+
+## The others of a session: as a host sees them, and as a guest does, who is told less.
+func _check_others() -> void:
+	var d: WorldData = C.open_world(Vector2i(30, 20))
+	C.wall(d, HERE + Vector2i.RIGHT)
+	var a: Arena = K.kind_arena(d)
+	var me: Player = _hand(d, &"sword")
+	me.action_anim = -1
+	me.sim_position = C.feet(Vector2i(5, 5))
+	for told: bool in [false, true] as Array[bool]:
+		var p: Player = _hand(d, &"sword")
+		p.held_from_state = told
+		p.facing = RigData.Dir.EAST
+		p.shown.aims(Vector2.RIGHT, p.facing)
+		if told:
+			p.action_item = &""
+			p.action_aim = Combat.aim_code(Vector2.LEFT)  # nobody tells
+		var b: BladeWall = BladeWall.new()
+		var who: String = "a guest sees another" if told else "a host sees another"
+		_heard_now()
+		_other(a, me, p, b)
+		check_eq([b.shown, b.others, _heard_now()], [0, 1, [1, 0]], "%s at the wall" % who)
+		check(Aim.cell_of(b.at) == HERE + Vector2i.RIGHT, "%s: there (%s)" % [who, b.at])
+		check(_heard._voices.any(func(v: Sfx.Voice) -> bool: return v.ev == &"blade_stone" and is_equal_approx(v.world.volume_db,
+			SfxTable.gain_db(v.ev, SfxTable.files(v.ev)[0]) + Sfx.MIDDLE_DB + BladeWall.OTHERS_DB) or v.ev == &"blade_stone" and is_equal_approx(v.world.volume_db,
+			SfxTable.gain_db(v.ev, SfxTable.files(v.ev)[1]) + Sfx.MIDDLE_DB + BladeWall.OTHERS_DB)), "%s: half as loud" % who)
+		p.visible = false
+		_other(a, me, p, b)
+		check_eq(b.others, 1, "%s who is not to be seen: nothing" % who)
+		p.visible = true
+		_other(a, me, p, b, &"pickaxe", RigData.Anim.PICKAXE)
+		check_eq(b.others, 1, "%s mine: nothing" % who)
+		_other(a, me, p, b, &"sword", RigData.Anim.MAGIC)
+		check_eq(b.others, 1 if told else 2, "%s, a sword in his hand, drink" % who)  # a host has the drink's own name
+		b.others = 1
+		var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(12, 14))
+		_other(a, me, p, b)
+		check_eq(b.others, 1, "%s at a foe by the wall: nothing" % who)
+		a.heretics.clear()
+		if told:
+			var burst: Arena.Burst = Arena.Burst.new()
+			burst.owner_id = p.get_instance_id()
+			burst.kind = Arena.BurstKind.CRUSH
+			a.bursts.append(burst)
+			_other(a, me, p, b)
+			check_eq(b.others, 1, "%s crush: the skill answers for itself" % who)
+			a.bursts.clear()
+			p.shown.told(RigData.Dir.SOUTH, 0)
+			_other(a, me, p, b)
+			check_eq(b.others, 1, "%s strike along the wall: nothing" % who)
+			p.shown.told(RigData.Dir.EAST, 0)
+		_other(a, me, p, b, &"bow", RigData.Anim.BOW)
+		check_eq(b.others, 1, "%s shoot: nothing" % who)
+		p.get_parent().remove_child(p)
+		p.free()
+		b.look(a, me)
+		check_eq(b._seen.size(), 1, "%s go: forgotten" % who)
+	me.get_parent().remove_child(me)
+	me.free()
+
+
+## One blow of `p`'s, with a look of `me`'s every tick.
+func _other(a: Arena, me: Player, p: Player, b: BladeWall, item: StringName = &"sword", anim: int = RigData.Anim.SWORD) -> void:
+	if p.held_from_state:
+		p._shown_item = item
+	else:
+		p.action_item = item
+	p.action_anim = anim
+	for t: int in 40:
+		p.action_tick = t
+		b.look(a, me, [me, p])
+	p.action_anim = -1
+	for t: int in 10:
+		b.look(a, me, [me, p])
 
 
 ## One blow with a look every tick; `lands`: what it does, done before the look that sees it land.

@@ -121,6 +121,21 @@ func _check_mornings() -> void:
 		check(m.grown == seen.grown and c.surface.data.content_hash() == d.content_hash(), "day %d: %d on both, one world" % [p.day, m.grown])
 		told += int(m.grown != NamesKo.Grown.NONE)
 	check(told > 0, "something grew again")
+	# Ground taken back by a broken shrine: what comes up there, and where the guest is told it did.
+	var spot: Vector3i = SurfaceGen.ash_shrine_spots(d, SurfaceGen.ash_zones_of(d))[0]  # (the rig's world has no spread, and so none of its shrines)
+	var by: Vector2i = Vector2i(spot.x, spot.y)
+	r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, by, WorldData.PLACEABLE_ASH_SHRINE_BROKEN), Config.MAP_SURFACE, true)
+	for e: EditLog.WorldEdit in Purify.edits_for(d, Reclaimed.round_of(by).filter(func(x: Vector2i) -> bool: return Purify.is_corrupted(d, x))):
+		r.host.apply_world_edit(e, Config.MAP_SURFACE, true)
+	for x: Vector2i in Reclaimed.lying(d, by):
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, x, 0), Config.MAP_SURFACE, true)
+	_tick(r, 2 * r.delay + 4)
+	for i: int in 2:
+		c.s.client.sprung.clear()
+		m = _dawn(r)
+		seen = Morning.look(c.surface.data, stood, c.s.client.sprung)
+		check(m.reclaimed_at.is_finite() == (i == 0) and seen.reclaimed_at == m.reclaimed_at and c.surface.data.content_hash() == d.content_hash(),
+			"ground taken back, morning %d: %s, and the guest's %s" % [i, m.reclaimed_at, seen.reclaimed_at])
 	# The wind's sprout.
 	var blown: int = p.day + 2
 	while not WildGrowth.blew_on(d.world_seed, blown - 1):

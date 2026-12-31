@@ -20,3 +20,5 @@ Thumbs.db
 .idea/
 # 새 몸의 그림 (R124: 공개 저장소에 넣지 않는다. 그리는 코드와 판의 형식은 game/actors/tall/)
 game/art/tall/
+game/art/river_village/town/
+game/art/river_village/belfry/
