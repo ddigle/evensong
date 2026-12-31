@@ -166,6 +166,7 @@ var _hitstop: int = 0
 ## What is shown (tests read it): the kind, the sheet row (0 south, 1 east, 2 north), the frame (CreatureSim.STAND or a walk frame).
 var kind: StringName = &""
 var row: int = 0
+var _looks: WayShown = WayShown.new()
 var frame: int = CreatureSim.STAND
 ## f02: the frame is the run sheet's (it flees), and the idle sheet's frame a standing one shows (STAND: the standing picture).
 var running: bool = false
@@ -358,6 +359,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 			_hitstop = Feel.foe_hit(self, c.pos, lost, not c.alive(), poison,
 				Feel.BODY_UP, height_of(c.kind) + BAR_GAP + BAR_HEIGHT + 4, false, false, Element.foe_of(c), c.hurt_by, c.hurt_how)
 	elif _snd_id != c.id:
+		_looks = WayShown.new()
 		_hitstop = 0
 		_falls = Vector2.ZERO
 	_snd_id = c.id
@@ -371,10 +373,11 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	kind = c.kind
 	var feet: Vector2 = c.pos.round()
 	var slid: Vector2 = Vector2.ZERO if c.alive() or _falls == Vector2.ZERO else Fall.gone(_falls, c.state_ticks).round()
-	row = RigData.sheet_row(c.facing)
+	var facing: int = _looks.of(c.pos, c.facing, Vector2.ZERO, c.stunned() or c.held() or not c.alive())
+	row = RigData.sheet_row(facing)
 	frame = c.frame()
 	running = c.state == CreatureSim.State.FLEE and frame != CreatureSim.STAND
-	idle_frame = idle_of(c)
+	idle_frame = idle_of(c, facing)
 	if idle_frame != 3 and idle_frame != 4:
 		_idle_lead_to = 0
 	elif walked:
@@ -388,7 +391,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	var rope: Vector2i = Vector2i((c.held_from - c.pos).round()) if c.held() else Vector2i.ZERO
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound, the hit pause and the idle lead ran above)
 	var key: int = row | (frame + 1) << 2 | (idle_frame + 1) << 6 | (1 if running else 0) << 10 \
-		| (1 if RigData.is_mirrored(c.facing) else 0) << 11 | (1 if dead else 0) << 12 | (1 if c.flash_ticks > 0 else 0) << 13 \
+		| (1 if RigData.is_mirrored(facing) else 0) << 11 | (1 if dead else 0) << 12 | (1 if c.flash_ticks > 0 else 0) << 13 \
 		| ((c.clock / GLOW_BREATH_TICKS) % GLOW_BREATH.size()) << 14 | mask << 17 | (phase + 1) << 21
 	if key == _shown_key and feet + slid == _shown_feet and c.hp == _shown_hp and c.hp_max() == _shown_hp_max and rope == rope_to \
 			and kind == _shown_kind:
@@ -399,7 +402,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	_shown_hp_max = c.hp_max()
 	_shown_kind = kind
 	position = feet
-	rig.scale = Vector2(-1.0 if RigData.is_mirrored(c.facing) else 1.0, 1.0)
+	rig.scale = Vector2(-1.0 if RigData.is_mirrored(facing) else 1.0, 1.0)
 	var tex: Texture2D = corpse_texture(kind) if dead else (IDLES[kind] if idle_frame > 0 else sheet(kind, frame, running))
 	if body.texture != tex:
 		body.texture = tex
@@ -448,14 +451,14 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 
 
 ## f02: the idle sheet's frame `c` shows now (IDLE_PLAY), STAND when it walks, lies dead, is stunned or held by a snare (it stands still).
-static func idle_of(c: CreatureSim) -> int:
+static func idle_of(c: CreatureSim, seen: int = -1) -> int:
 	if c.walking or not c.alive() or c.stunned() or c.held():
 		return CreatureSim.STAND
 	if c.state == CreatureSim.State.REST:
 		return (c.clock / PANT_STEP_TICKS) % 2
 	var play: Array = IDLE_PLAY[c.kind]
 	var f: int = play[(c.clock / IDLE_STEP_TICKS + c.id * IDLE_ID_STEPS) % play.size()]
-	if c.kind == FAWN and c.facing == RigData.Dir.SOUTH and (f == 3 or f == 4):
+	if c.kind == FAWN and (c.facing if seen < 0 else seen) == RigData.Dir.SOUTH and (f == 3 or f == 4):
 		return 2  # grazing seen from before its back looks like a mushroom's cap
 	return f
 
