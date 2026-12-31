@@ -568,6 +568,17 @@ func on_worn(payload: PackedByteArray) -> void:
 	s.members[w.x].worn_look = w.y
 
 
+## v29: an elite the local player fought fell. One of another size or kind is counted and dropped.
+func on_your_elite(payload: PackedByteArray) -> void:
+	if not s.active:
+		return
+	var kind: StringName = NetProtocol.decode_your_elite(payload)
+	if kind.is_empty():
+		s.bad_messages += 1
+		return
+	s.elite_counted.emit(kind)
+
+
 func on_joined(payload: PackedByteArray) -> void:
 	if not s.active or s.bots.finish_wait >= 0:
 		return
@@ -1220,6 +1231,10 @@ func _draw_combat(t_fresh: float) -> void:
 		if combat.bodies.has(slot):
 			s.members[slot].player.show_near_miss()
 	combat.passed.clear()
+	for b: NetCombat.SwattedBolt in combat.swatted:
+		if combat.bodies.has(b.slot):
+			s.members[b.slot].player.show_swat(b.at)
+	combat.swatted.clear()
 	# M9c: the wards over the players' heads (this player's at t_fresh like its own picture, the others' at t_draw).
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]

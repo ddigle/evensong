@@ -5,6 +5,7 @@ extends "res://tests/base_test.gd"
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
 const SessionHostScript := preload("res://net/session_host.gd")
+const PORT: int = 24694
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 
 var _nodes: Array[Node] = []
@@ -25,6 +26,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_host()
 	await _check_game()
+	await _check_room()
 	await _check_kept_in_a_file()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -491,7 +493,7 @@ func _check_words() -> void:
 			check(InfoCard.height_of(of, InfoCard.rows_of(of).size()) <= InfoCard.BAG_MAX_H, "%s beside another, %d left: and fits" % [r.id, left])
 
 
-## A host cuts none in: the talents are a character's, and it knows only its own.
+## A guest's own machine shows him the rows that are open to him; the host asks everything again: the anvil, the row, his class, the talent, the piece and the price.
 func _check_host() -> void:
 	var world: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
 	world.auto_generate = false
@@ -507,14 +509,53 @@ func _check_host() -> void:
 	s.host = host
 	var m: NetMember = s.add_member(2, 7, "archer", Arena.spawn_feet(Vector2i(60, 52)), RigData.Dir.NORTH)
 	m.gate = InputGate.new()
-	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(1, Vector2i.ZERO)
+	host._equip(m)
+	var inv: Inventory = m.player.inventory
+	inv.clear()
+	inv.slots[0] = ItemStack.new(&"bow_t2", 1, 0, 40)
+	inv.slots[1] = ItemStack.new(&"sword_t2", 1, 0)
+	for id: StringName in Element.CRYSTALS + ([&"ingot_silver", &"bow_t2", &"sword_t2"] as Array[StringName]):
+		inv.note_seen(id)
+	inv.add(&"ingot_silver", 1)
+	inv.add(&"crystal_ice", 2)
+	var row: int = Crafting.index_of(&"talent_%d_bow_t2" % Talents.LEADER)
+	m.player.talents.felled[HereticSim.HOUND] = Config.TALENT_ELITES
+	check_eq(_ask_row(host, m, row), Crafting.WHY_NO_STATION, "no anvil")
+	world.data.put_placeable(Rect2i(Vector2i(60, 50), Config.ANVIL_FOOTPRINT), WorldData.PLACEABLE_ANVIL)
+	check_eq(_ask_row(host, m, Crafting.index_of(&"talent_%d_sword_t2" % Talents.LEADER)), Crafting.recipe(&"talent_%d_sword_t2" % Talents.LEADER).class_refusal(), "another class's weapon")
+	check_eq(_ask_row(host, m, Crafting.index_of(&"talent_%d_armor_t2" % Talents.WIDE)), Crafting.WHY_LOCKED, "a talent that is not open to him")
+	check_eq(_ask_row(host, m, Crafting.recipe_count() + 3), Crafting.WHY_BAD_RECIPE, "a row there is none of")
+	m.player.talents.felled[HereticSim.HOUND] = Config.TALENT_ELITES - 1
+	check_eq(_ask_row(host, m, row), Crafting.WHY_LOCKED, "one elite short of it")
+	m.player.talents.felled[HereticSim.HOUND] = Config.TALENT_ELITES
+	check(inv.slots[0].rune == Talents.NONE and inv.slots[1].rune == Talents.NONE and inv.count_of(&"ingot_silver") == 1 and inv.count_of(&"crystal_ice") == 2, "none of it took anything")
+	check_eq(_ask_row(host, m, row), "", "the bow's own")
+	check(inv.slots[0].rune == Talents.LEADER and inv.slots[0].durability == 40 and inv.count_of(&"ingot_silver") == 0 and inv.count_of(&"crystal_ice") == 0, "cut in, and paid for (rune %d)" % inv.slots[0].rune)
+	check(m.inventory_dirty, "his bag is sent him")
+	check_eq(_ask_row(host, m, row), Crafting.WHY_HAS_TALENT, "the same again")
+	check_eq(_ask_row(host, m, Crafting.index_of(&"talent_%d_bow_t2" % Talents.FANGS)), Crafting.WHY_MISSING, "the other one, with nothing to pay it")
+	inv.slots[0] = null
+	inv.add(&"ingot_silver", 1)
+	inv.add(&"crystal_ice", 2)
+	check_eq(_ask_row(host, m, row), Crafting.WHY_MISSING, "no bow")
+
+
+var _seq: int = 0
+
+
+## Why the host refused member `m` row `n` ("": it did not).
+func _ask_row(host: SessionHost, m: NetMember, n: int) -> String:
+	for t: int in Config.NET_OP_INTERVAL_TICKS:
+		m.refill_ops()
+	_seq += 1
+	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(_seq, Vector2i.ZERO)
 	f.op = NetProtocol.Op.CRAFT
 	f.map = Config.MAP_SURFACE
-	f.recipe = Crafting.index_of(&"talent_%d_bow_t2" % Talents.LEADER)
-	check(f.recipe >= 0 and m.player.talents == null, "setup: the archer's row, and a member whose talents rest")
+	f.recipe = n
+	m.ops_refused.clear()
 	m.player.begin_tick()
 	host.run_frame(m, f)
-	check(str(m.ops_refused).contains(Crafting.WHY_BAD_RECIPE), "the host refuses the row itself (%s)" % m.ops_refused)
+	return "" if m.ops_refused.is_empty() else str(m.ops_refused.keys()[0])
 
 
 static func _shown(main: Main) -> Array[Crafting.Recipe]:
@@ -582,7 +623,7 @@ func _check_game() -> void:
 	main.close_crafting()
 	for part: int in p.inventory.worn.size():
 		p.inventory.worn[part] = null
-	# what he swings with goes to the blow (Main._attack), in a session too, where nothing is counted for his character yet
+	# what he swings with goes to the blow (Main._attack), in a session too
 	main.ensure_combat(Config.MAP_SURFACE)
 	var arena: Arena = main.arenas[Config.MAP_SURFACE]
 	p.gear_on = true
@@ -598,7 +639,7 @@ func _check_game() -> void:
 		by.hp = by.max_hp()
 		main._attack(p, silver)
 		check(not struck.alive() and by.alive(), "setup: one falls, the other stands (%d, %d)" % [struck.hp, by.hp])
-		check(by.cowed and (p.talents == main.talents) == (role != NetSession.Role.HOST), "a swing of his own silver sword (%s)" % ("a session's" if role == NetSession.Role.HOST else "alone"))
+		check(by.cowed and p.talents == main.talents, "a swing of his own silver sword (%s)" % ("a session's" if role == NetSession.Role.HOST else "alone"))
 		for h: HereticSim in [struck, by] as Array[HereticSim]:
 			arena.heretics.erase(h)
 		main.net.role = was
@@ -614,6 +655,37 @@ func _check_game() -> void:
 	arena.heretics.erase(far)
 	main._watch_talents()
 	check(main.current_world().dust_view.marked.is_empty() and main.hud.shot_marks.elites.is_empty(), "none left: neither")
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+## A game that is in a session: the host's word that an elite fell goes to his character's number, with its note, and the anvil shows him the rows as alone.
+func _check_room() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--host=%d" % PORT, "--no-save", "--test-no-spawns", "--test-no-creatures"]))
+	add_node(main)
+	for i: int in 600:
+		if main.net.role == NetSession.Role.HOST and main.player != null and main.net.active:
+			break
+		await await_frames(1)
+	await await_frames(4)
+	if check(main.net.role == NetSession.Role.HOST and main.player != null, "setup: a room"):
+		var p: Player = main.player
+		p.inventory.slots[p.inventory.selected] = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
+		p.inventory.note_seen(Vow.silver(p.class_id()))
+		for n: int in Config.TALENT_ELITES:
+			main.net.elite_counted.emit(HereticSim.HOUND)
+			main._watch_talents()
+			var felled: int = main.talents.felled.get(HereticSim.HOUND, 0)
+			check(felled == n + 1 and main.hud.notes_or_will(NamesKo.talent_count(HereticSim.HOUND, n + 1)), "%d told: counted, and said" % (n + 1))
+		check(p.talents == main.talents, "what he has open is what the host asks")
+		var at: Vector2i = Aim.feet_cell(p.sim_position)
+		var station: Crafting.StationAt = Crafting.StationAt.new()
+		station.kind = Crafting.ANVIL
+		station.rect = Rect2i(at + Vector2i(0, -2), Config.ANVIL_FOOTPRINT)
+		main.open_crafting(station)
+		check_eq(_shown(main).map(func(r: Crafting.Recipe) -> int: return r.rune), [Talents.FANGS, Talents.LEADER], "at the anvil: the hound's two")
+		main.close_crafting()
 	main.get_parent().remove_child(main)
 	main.free()
 

@@ -103,7 +103,7 @@ var in_time: int = 0
 var shared: bool = false
 ## The vows a boss may be called back with now (Vow; Main._vows_open: none already done): a row each, under the plain call's.
 var vows: Array[StringName] = []
-## The talents open to him (null: none may be cut in here, as in a session), a row each for what silver gear he has with him.
+## The talents open to him (null: none may be cut in here), a row each for what silver gear he has with him.
 var talents: Talents = null
 ## Whose vows they are (the day's card says how many he has done).
 var deeds: Vow = Vow.new()

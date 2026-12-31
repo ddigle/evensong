@@ -606,6 +606,7 @@ func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> 
 	_equip(m)
 	if sheet != null:
 		sheet.to_sheet().to_inventory(m.player.inventory)  # M13b: what it brought, in place of the start kit
+		m.player.talents.felled = sheet.felled.duplicate()  # which talents are open to him (_craft)
 		m.player.vitals.hp = sheet.hp  # R82 (p2-base-q2): the HP it left with (decode_sheet checked 1..max)
 		m.player.entered()
 		characters_in += 1
@@ -1568,8 +1569,11 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, "rate")
 		return
 	var r: Crafting.Recipe = Crafting.recipe_at(frame.recipe)
-	if r == null or r.tomb or r.day or r.rune > 0:  # the vow on the tomb is each machine's own, the day's for one alone, a talent his character's: none is asked of a host
+	if r == null or r.tomb or r.day:  # the vow on the tomb is each machine's own, the day's for one alone: none is asked of a host
 		_refuse_op(m, frame, Crafting.WHY_BAD_RECIPE)
+		return
+	if r.rune > 0 and not p.talents.open(r.rune):
+		_refuse_op(m, frame, Crafting.WHY_LOCKED)  # his own machine shows no such row
 		return
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, r.station)
 	if at == null:
@@ -2006,6 +2010,21 @@ func _send_worn() -> void:
 			s.send_worn(peer, payload)
 
 
+## The elites that fell this tick, to each client that fought them (Talents.fell counted them on its member): its own character's file keeps the number. The
+## host's own player counts on his character's at once (Main._watch_talents).
+func _send_elites() -> void:
+	var peers: Array[int] = remote_peers()
+	for slot: int in s.slots():
+		var m: NetMember = s.members[slot]
+		if m == s.local or m.player.talents == null or m.player.talents.news.is_empty():
+			continue
+		for kind: StringName in m.player.talents.news:
+			if peers.has(m.peer_id):
+				s.send_your_elite(m.peer_id, NetProtocol.encode_your_elite(kind))
+				s.log_event("talent", "slot=%d elite=%s" % [slot, kind])
+		m.player.talents.news.clear()
+
+
 # --- movement --------------------------------------------------------------------------------
 
 ## A client's input frames.
@@ -2112,6 +2131,7 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_send_world()  # M11c: the collection; M12c: and the world's progress
 	_send_inventories()
 	_send_worn()  # format-29
+	_send_elites()
 	if batch_tick:
 		_send_skills()  # M9c
 	s.bots.host_after_tick(now)
@@ -2271,7 +2291,7 @@ func _equip(m: NetMember) -> void:
 	Main.give_start_weapon(m.player, true)  # playtest start-1: in hand, as offline (the owner gets the selection with its inventory)
 	Main.give_start_torches(m.player)  # R82 (dungeon1-9), as offline
 	m.player.gear_on = true  # M7c: armour, its defence and its wear on knife hits, tier-1 damage and wear (the host's rules)
-	m.player.talents = Talents.new()  # what is cut into his gear works here too
+	m.player.talents = Talents.new()  # what is cut into his gear works here too, and the elites he fights are counted (_send_elites)
 	m.player.skills_on = true  # M9c: the skill kit, its clock on host time (_tick_skills)
 	m.player.skills_clock_external = true
 	m.player.mark_provider = _has_mark.bind(m)
@@ -2326,6 +2346,7 @@ func _setup_combat() -> void:
 		a.logging = true
 		a.told.connect(tell.bind(map))
 		a.third.on = true
+		a.swat.ticks = Swat.TICKS
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
 		if a.hauler != null:
 			Hauler.ways(w.data.world_seed, w.data.size)  # while the session opens, as Main.ensure_combat

@@ -32,13 +32,14 @@ const RPC_CHANNELS: Dictionary[String, int] = {
 	"_rpc_stash": NetProtocol.CH_CONTROL,  # v21: where a client's death bag fell
 	"_rpc_world_rows": NetProtocol.CH_CONTROL,  # format-29 (v29): the collection message (the rows that changed)
 	"_rpc_worn": NetProtocol.CH_CONTROL,  # format-29 (v29): a player's worn look
+	"_rpc_your_elite": NetProtocol.CH_CONTROL,  # v29: an elite fell that its receiver fought
 }
 ## M10-fix: the RPCs a version refusal needs, at the numbers every build since v9 gives them (Godot numbers a node's RPCs by their
 ## sorted names): an older or newer client's hello must reach the host's `_rpc_hello` and the host's refusal its `_rpc_refused`, so a
 ## new RPC must sort after "_rpc_refused" (M10b's "_rpc_prayer" sorted before it: a v11 client got no `refused: version`).
 const RPC_STABLE: Dictionary[String, int] = {"_rpc_hello": 6, "_rpc_refused": 13}
 ## format-29 (docs/design/format.md "접속"): every RPC of protocol v28 in the order Godot numbers them (their sorted names). A new RPC's name
-## sorts after the last of these (v29: `_rpc_world_rows`, `_rpc_worn`), so each of them keeps its number.
+## sorts after the last of these (v29: `_rpc_world_rows`, `_rpc_worn`, `_rpc_your_elite`), so each of them keeps its number.
 const RPC_V28: PackedStringArray = ["_rpc_done", "_rpc_edit", "_rpc_enemies", "_rpc_enemy_keyframe", "_rpc_finish", "_rpc_go", "_rpc_hello",
 	"_rpc_input", "_rpc_inventory", "_rpc_joined", "_rpc_keyframe", "_rpc_left", "_rpc_map", "_rpc_refused", "_rpc_roster", "_rpc_sheet",
 	"_rpc_shots", "_rpc_sign", "_rpc_skills", "_rpc_stash", "_rpc_state", "_rpc_style", "_rpc_tally", "_rpc_vespers", "_rpc_welcome", "_rpc_wild",
@@ -370,6 +371,7 @@ static func rich_sheet(class_id: String = "archer") -> CharacterSave.Sheet:
 	c.stacks[23] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 0)
 	c.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 33)
 	c.seen = [&"armor_t1", &"bow_t1", &"money", &"sword_t1", &"wild_healing", &"stone_a"]
+	c.talents.felled = {Talents.KINDS[0]: 2, Talents.KINDS[2]: 300, &"later": 5}
 	return c
 
 
@@ -389,6 +391,7 @@ func _check_sheet_codec() -> void:
 				same = same and Storage.same_stack(c.stacks[i], back.stacks[i])  # format-29 (review): the bow's rune and tempered uses too
 			same = same and back.stacks[0] != null and back.stacks[0].rune == 6 and back.stacks[0].tempered == 4
 			same = same and back.armor != null and back.armor.id == &"armor_t1" and back.armor.durability == 33 and Storage.same_stack(back.armor, c.armor)
+			same = same and back.talents.felled == ({Talents.KINDS[0]: 2, Talents.KINDS[2]: 255} as Dictionary[StringName, int])  # what the host needs of it
 			same = same and back.seen.size() == c.seen.size()
 			for id: StringName in c.seen:
 				same = same and back.seen.has(id)
@@ -537,8 +540,10 @@ func _check_worn_codec() -> void:
 	var none: Array[ItemStack] = [null, null, null, null, null]
 	var plain: PackedByteArray = NetProtocol.encode_sheet(rich_sheet())
 	var seen_at: int = plain.size() - 1 - 1 - rich_sheet().name.length() - 1 - NetProtocol.seen_bytes()
-	var worn_at: int = seen_at - 1 - 5 * NetProtocol.INVENTORY_SLOT_BYTES - NetProtocol.GEAR_SLOT_BYTES
-	check_eq([plain[worn_at], plain.slice(worn_at + NetProtocol.GEAR_SLOT_BYTES, seen_at)],
+	var felled_at: int = seen_at - Talents.KINDS.size()
+	check_eq(plain.slice(felled_at, seen_at), PackedByteArray([2, 0, 255]), "a sheet: how many elites of each of the talents' kinds, 255 at most")
+	var worn_at: int = felled_at - 1 - 5 * NetProtocol.INVENTORY_SLOT_BYTES - NetProtocol.GEAR_SLOT_BYTES
+	check_eq([plain[worn_at], plain.slice(worn_at + NetProtocol.GEAR_SLOT_BYTES, felled_at)],
 		[ItemDB.index_of(&"armor_t1") + 1, PackedByteArray([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])],
 		"a sheet: the top where the armour slot was, then five empty slots (3 B each) and the flags, 0")
 	as_parts(true)
@@ -1323,7 +1328,10 @@ static func _foe_samples() -> Array[NetProtocol.ShotEvent]:
 		bolt.angle = NetProtocol.wire_angle(40000 + sub)
 		out.append(bolt)
 	for why: int in NetProtocol.FOE_BOLT_STOPS.size():
-		out.append(_foe(EV.FOE_BOLT_END, 0, why))
+		var end: NetProtocol.ShotEvent = _foe(EV.FOE_BOLT_END, 0, why)
+		if NetProtocol.FOE_BOLT_STOPS[why] == "struck":
+			end.owner = Config.MAX_PLAYERS - 1  # whose swing it was
+		out.append(end)
 	var bomb: NetProtocol.ShotEvent = _foe(EV.FOE_BOMB)
 	bomb.target = bomb.pos + Vector2(0.0, Config.THROW_RANGE_PX)
 	out.append(bomb)
@@ -2582,7 +2590,7 @@ func _check_rpc_table() -> void:
 	for n: Variant in names:
 		sorted.append(str(n))
 	check_eq(sorted.slice(0, RPC_V28.size()), RPC_V28, "every RPC of v28 keeps its number")
-	check_eq(sorted.slice(RPC_V28.size()), PackedStringArray(["_rpc_world_rows", "_rpc_worn"]), "and v29's come after them")
+	check_eq(sorted.slice(RPC_V28.size()), PackedStringArray(["_rpc_world_rows", "_rpc_worn", "_rpc_your_elite"]), "and v29's come after them")
 
 
 ## M10-fix: the link simulation's reliable path (LinkSim.delay, the prayer messages): late by half the round trip; with the loss
