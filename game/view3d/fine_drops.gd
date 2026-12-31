@@ -20,12 +20,17 @@ static func of(icon: Texture2D) -> Texture2D:
 	return larger(icon, TIMES)
 
 
-## `icon` with `times` (1 .. 3) as many dots each way.
+## `icon` with `times` (1 .. 3) as many dots each way. With a window it is empty for the first few frames: its px are asked of the graphics card, not waited for
+## (FootShade3D.look).
 static func larger(icon: Texture2D, times: int) -> Texture2D:
+	if times == 1:
+		return icon
 	var key: Array = [icon, times]
 	if not _made.has(key):
-		var im: Image = LightGen.to_rgba8(icon.get_image())
-		_made[key] = ImageTexture.create_from_image(im if times == 1 else twice(im) if times == 2 else finer(im))
+		var size: Vector2i = Vector2i(icon.get_size()) * times
+		var tex: ImageTexture = ImageTexture.create_from_image(Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8))
+		_made[key] = tex
+		FootShade3D.look(icon, func(im: Image) -> void: tex.update(twice(im) if times == 2 else finer(im)))
 	return _made[key]
 
 
@@ -71,5 +76,6 @@ static func finer(im: Image) -> Image:
 	return out
 
 
+## Two that cannot be seen are alike: what colour one has there is its neighbour's (the import's fix_alpha_border).
 static func _same(a: Color, b: Color) -> bool:
-	return absi(a.r8 - b.r8) + absi(a.g8 - b.g8) + absi(a.b8 - b.b8) + absi(a.a8 - b.a8) <= ALIKE
+	return a.a8 == 0 and b.a8 == 0 or absi(a.r8 - b.r8) + absi(a.g8 - b.g8) + absi(a.b8 - b.b8) + absi(a.a8 - b.a8) <= ALIKE

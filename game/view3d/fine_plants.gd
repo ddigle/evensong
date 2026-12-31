@@ -17,6 +17,7 @@ const WILD: int = 6
 const WET_MOUND: int = 7
 
 static var _sheet: Texture2D
+static var _flat: Array[Texture2D] = []  # FieldView's, dry and watered: kept, or the one no field shows now would be read from the disk for every card
 
 
 static func sheet() -> Texture2D:
@@ -30,8 +31,10 @@ static func cell_of(s: Sprite2D) -> Rect2:
 	var row: int = -1
 	var column: int = WILD
 	if s.region_enabled:
-		var wet: bool = s.texture == FieldView.crop_sheet(true)
-		if not wet and s.texture != FieldView.crop_sheet(false):
+		if _flat.is_empty():
+			_flat = [FieldView.crop_sheet(false), FieldView.crop_sheet(true)]
+		var wet: bool = s.texture == _flat[1]
+		if not wet and s.texture != _flat[0]:
 			return Rect2()
 		var at: Vector2i = Vector2i(s.region_rect.position) / FieldView.CELL
 		row = at.y

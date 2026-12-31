@@ -16,5 +16,5 @@ void fragment() {
 	if (c.a < 0.5) {
 		discard;
 	}
-	ALBEDO = c.rgb * COLOR.rgb;
+	ALBEDO = c.rgb * pow(COLOR.rgb, vec3(2.2));    // the sprite's own colour, as its own material reads it
 }

@@ -21,6 +21,9 @@ func run() -> Array[String]:
 		s.texture = ItemView.world_picture(Farming.HERBS[kind])
 		_check_cell(s, sheet, seen, "%s in the open" % Farming.HERBS[kind])
 	check_eq(seen.size(), (Farming.KIND_COUNT - 1) * (FinePlants.WET_MOUND + 1), "each has its own")
+	for i: int in (Farming.KIND_COUNT - 1) * FinePlants.VARIANTS * (FinePlants.WET_MOUND + 1):
+		var at: Vector2i = Vector2i(i % (FinePlants.WET_MOUND + 1), i / (FinePlants.WET_MOUND + 1))
+		_check_whole(sheet, Rect2i(at * FinePlants.CELL, Vector2i.ONE * FinePlants.CELL), "the plant at %s" % at)
 	for id: StringName in WorldItems.GATHERABLES:
 		s.texture = ItemView.world_picture(id)
 		check_eq(FinePlants.cell_of(s).has_area(), Farming.HERBS.has(id), "%s in the open" % id)
@@ -37,8 +40,46 @@ func run() -> Array[String]:
 	check(rows.size() == FinePlants.VARIANTS and over.size() == 2, "by the tile it is one of %d, some turned over" % FinePlants.VARIANTS)
 	s.free()
 	_check_drops()
+	_check_corners()
 	_check_flies()
 	return failures
+
+
+## Two like px that meet at a corner of another fill it, at each of the four alike; and the outline goes by what can be seen, not by the colour of what cannot.
+func _check_corners() -> void:
+	var im: Image = Image.create_empty(3, 3, false, Image.FORMAT_RGBA8)
+	im.fill(Color.BLUE)
+	for at: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i]:
+		im.set_pixelv(at, Color.RED)
+	for at: Vector2i in [Vector2i(2, 1), Vector2i(1, 2)] as Array[Vector2i]:
+		im.set_pixelv(at, Color.GREEN)
+	for turns: int in 4:
+		for times: int in [2, 3] as Array[int]:
+			var out: Image = FineDrops.twice(im) if times == 2 else FineDrops.finer(im)
+			for i: int in turns:
+				out.rotate_90(COUNTERCLOCKWISE)
+			var middle: Image = out.get_region(Rect2i(times, times, times, times))
+			var red: int = 0
+			for k: int in times * times:
+				red += int(middle.get_pixel(k % times, k / times) == Color.RED)
+			check(red == 1 and middle.get_pixel(0, 0) == Color.RED and middle.get_pixel(times - 1, times - 1) == Color.BLUE, "%d times, turned %d times: one corner (%d)" % [times, turns, red])
+		im.rotate_90(CLOCKWISE)
+	for id: StringName in [&"bow", &"wild_poison"] as Array[StringName]:
+		var icon: Image = LightGen.to_rgba8(ItemIcons.texture_for(id).get_image())
+		var bare: Image = icon.duplicate()
+		for y: int in icon.get_height():
+			for x: int in icon.get_width():
+				if icon.get_pixel(x, y).a == 0.0:
+					bare.set_pixel(x, y, Color(0, 0, 0, 0))
+		check(_seen(FineDrops.finer(icon)) == _seen(FineDrops.finer(bare)) and _seen(FineDrops.twice(icon)) == _seen(FineDrops.twice(bare)), "%s: its outline" % id)
+
+
+static func _seen(im: Image) -> PackedByteArray:
+	var out: PackedByteArray = []
+	for y: int in im.get_height():
+		for x: int in im.get_width():
+			out.append(im.get_pixel(x, y).a8)
+	return out
 
 
 ## What flies to the hand: in whole dots an icon's own ones, twice as many till it is nearly there; anywhere else the icon as it was, only smaller there.
@@ -107,6 +148,10 @@ func _check_cell(s: Sprite2D, sheet: Image, seen: Dictionary[Rect2, String], wha
 	var of_it: String = seen.get(cell, what)
 	check(of_it == what, "%s: not the one of %s" % [what, of_it])
 	seen[cell] = what
-	var used: Rect2i = sheet.get_region(Rect2i(cell)).get_used_rect()
+	_check_whole(sheet, Rect2i(cell), what)
+
+
+func _check_whole(sheet: Image, cell: Rect2i, what: String) -> void:
+	var used: Rect2i = sheet.get_region(cell).get_used_rect()
 	check(used.size.x > 12 and used.size.y > 6 and used.end.y >= FinePlants.CELL - 5 and used.position.y > 0 and used.position.x > 0 and used.end.x < FinePlants.CELL,
 		"%s: a plant on its foot, whole (%s)" % [what, used])

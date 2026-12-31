@@ -666,8 +666,9 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	var px: Vector2 = Vector2(1.0, 1.0 / look.rise) * Ground3D.PX
 	var foot: Vector3 = _foot(c, at)
 	var far: float = 0.0
-	if c.fine_plant or c.fine_drop:  # as high as it is drawn, as the figures are
+	if c.fine_plant or c.fine_drop:  # as high as it is drawn, as the figures are; its shader brings it to the picture's dots, for it is not laid anew every frame
 		px = Vector2(1.0, 1.0 / cos(look.angle)) * Ground3D.PX
+		far = -1.0
 	if c.tall and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
 		if look != _looked:
 			_looked = look
