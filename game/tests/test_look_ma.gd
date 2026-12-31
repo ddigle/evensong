@@ -447,6 +447,9 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 				view.cam.unproject_position(foot).distance_to(view.cam.unproject_position(foot + own.mesh.global_basis.y)) / own.box.size.y) * MapCam.dots / size.y
 			check((one - Vector2(1.0, cos(MapCam.now.angle) / MapCam.now.rise) * MapCam.DOTS_PX).length() < 0.15, "%s: each is so many of them wide, and as high as all that goes by it takes it to be (%s)" % [where, one])
 	check((SkillVfx.look() == FixtureView.unshaded_material()) != MapCam.now.dotted, "%s: and those of a skill's strip" % where)
+	for m: ShaderMaterial in [Solids3D.material("props"), Solids3D.material("dungeon"), view.walls._mat] as Array[ShaderMaterial]:
+		var worn: Texture2D = m.get_shader_parameter(&"atlas")
+		check(("_fine" in worn.resource_path) == MapCam.now.dotted, "%s: the solids and the walls wear %s" % [where, worn.resource_path])
 	check((view.cam.attributes == null and not view.lens.visible) or not MapCam.now.dotted, "%s: whole dots have no blur over them" % where)
 	if MapCam.now.dotted:
 		var marks: ShaderMaterial = view.aim_mark._mats[0]

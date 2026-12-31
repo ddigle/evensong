@@ -6,6 +6,7 @@ extends Node3D
 ## (Cave3D): the wall goes on to it.
 
 const HEIGHT: float = 24.0  # px: the face's
+const FINE: String = "res://art/fable/stations/build_fine_f01.png"
 ## PROVISIONAL (by eye): how far in from its tile's north edge a wall begins where no wall goes on (px).
 const NORTH: float = 12.0
 const STEP: float = 0.01  # units: a lower one between two walls, or under one, is not closed
@@ -31,7 +32,8 @@ func setup(p_builds: BuildView, p_ground: Ground3D) -> void:
 	ground = p_ground
 	_mat = ShaderMaterial.new()
 	_mat.shader = View3D.shader("res://view3d/solid.gdshader")
-	_mat.set_shader_parameter(&"atlas", BuildView.sheet())
+	_mat.set_shader_parameter(&"reddest", 1.0)  # as Solids3D.GREENS
+	Solids3D.wear(_mat, sheet())
 	for c: Vector2i in builds.cells:
 		_stale[BuildView.square_of(c)] = true
 	builds.edited.connect(_edited)
@@ -88,6 +90,11 @@ func _done(mat: Material) -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	m.surface_set_material(0, mat)
 	return m
+
+
+## BuildView's sheet; through a camera of whole dots the same one in dots as small as those (hd2d-dungeon/src/finer.py).
+static func sheet() -> Texture2D:
+	return load(FINE) as Texture2D if MapCam.now.dotted else BuildView.sheet()
 
 
 ## A wall or a door by itself, from its tile's top-left (Ghost3D).
