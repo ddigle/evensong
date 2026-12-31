@@ -41,15 +41,19 @@ func run(main: Main) -> PackedStringArray:
 	lines.append("parts     whole %.2f ms (a frame %.2f ms), scale %.2f, %d draw calls, flat pictures %.2f %.2f %.2f ms" % [whole.x, whole.y, scale,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), _gpu(flats[0].get_viewport_rid()),
 		_gpu(flats[1].get_viewport_rid()), _gpu(flats[2].get_viewport_rid())])
+	var all: Vector2i = triangles(_vp)
+	lines.append("          %d thousand triangles seen, %d thousand into the shadows" % [all.x / 1000, all.y / 1000])
 	for part: String in parts:
 		parts[part].call(false)
 		if part.begins_with("~"):
 			await _tree.create_timer(0.4, true, false, true).timeout  # a new shader is compiled first
 		var off: Vector2 = await _measure()
+		var less: Vector2i = triangles(_vp)
 		parts[part].call(true)
 		var after: Vector2 = await _measure()
 		var saves: Vector2 = (whole + after) / 2.0 - off
-		lines.append("part      %-24s %6.2f ms (%5.1f%%)   a frame %6.2f ms" % [part, saves.x, 100.0 * saves.x / maxf(whole.x, 0.001), saves.y])
+		lines.append("part      %-24s %6.2f ms (%5.1f%%)   a frame %6.2f ms   thousand triangles %5d, into the shadows %5d" % [part, saves.x,
+			100.0 * saves.x / maxf(whole.x, 0.001), saves.y, (all.x - less.x) / 1000, (all.y - less.y) / 1000])
 		whole = after
 	View3D.held = false
 	return lines
@@ -66,8 +70,9 @@ func _rows(root: Window, scale: float) -> Dictionary[String, Callable]:
 		"leaves and flies": func(on: bool) -> void: _air(on),
 		"rain or fog": func(on: bool) -> void: if v.weather != null: v.weather.visible = on,
 		"lamps": func(on: bool) -> void: _lamps(on),
-		"scale x0.8": func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.8,
 	}
+	if not MapCam.now.dotted:  # its size goes by its dots, frame by frame
+		parts["scale x0.8"] = func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.8
 	if not View3D.cheap():
 		if v.env.ssao_enabled:
 			parts["corner shade (ssao)"] = func(on: bool) -> void: v.env.ssao_enabled = on
@@ -131,6 +136,12 @@ func _half(on: bool) -> void:
 	if v.decor != null:
 		for one: MultiMeshInstance3D in v.decor._all.values():
 			one.multimesh.visible_instance_count = -1 if on else one.multimesh.instance_count / 2
+
+
+## What `viewport`'s 3D picture drew in the last frame: seen, and into the shadows (a card that is quick with px may be slow with these).
+static func triangles(viewport: RID) -> Vector2i:
+	return Vector2i(RenderingServer.viewport_get_render_info(viewport, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME),
+		RenderingServer.viewport_get_render_info(viewport, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME))
 
 
 static func _gpu(viewport: RID) -> float:

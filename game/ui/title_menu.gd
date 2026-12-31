@@ -101,6 +101,7 @@ var _class_only: Label
 var _hair_label: Label
 var _outfit_label: Label
 var _preview: Character
+var _walked: Vector2 = Vector2.ZERO  # how far it has gone on its spot (px)
 var _settings_panel: SettingsPanel
 var _back: TitleBack
 var _small_name: Control
@@ -165,6 +166,14 @@ func _ready() -> void:
 		attempt = null
 	else:
 		show_screen(Screen.MAIN)
+
+
+## The tall figure in the maker walks on its spot, towards who looks at it: its steps go by the way it goes (TallGait), not by the clock as the small body's.
+func _process(delta: float) -> void:
+	if screen != Screen.NEW_CHARACTER or _preview == null or _preview.tall == null:
+		return
+	_walked += Vector2.DOWN * MAKER_WALK * delta
+	_preview.tall.went(_walked, delta, Vector2.DOWN, false)
 
 
 ## 2-4: a session that did not start: its screen as it was, with why.
@@ -692,6 +701,8 @@ func _fill_room() -> void:
 	_say(_room_error, "")
 
 
+## PROVISIONAL (by eye): how fast the figure in the maker walks (px a second): a walk, where he goes at Config.WALK_SPEED in the world, a run for this body.
+const MAKER_WALK: float = 1.6 * Config.TILE
 ## PROVISIONAL: a recent room's address on its button (px inside it), and how many of its last letters stay (the end of the name and the port).
 const ADDRESS_W: int = 120
 const ADDRESS_TAIL: int = 11
