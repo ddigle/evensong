@@ -484,8 +484,9 @@ func _check_fits() -> void:
 	check(Hud.SLOT + 2 + ShopPanel.COIN_SIZE + 4 * dearest <= ShopPanel.ENTRY_W and ShopPanel.COIN.size() == ShopPanel.COIN_SIZE, "the dearest price beside its coin fits its entry")
 	for which: StringName in Collection.benefits():
 		for on: String in ["", String(which)]:
-			check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.waits_text(which, 0, on)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
-				"the benefit %s fits its line on page '%s'" % [which, on])
+			var apart: int = CollectionPanel.benefit_rect(0, VIEW).size.x - CollectionPanel.BENEFIT_TEXT_X - CollectionPanel.BENEFIT_END \
+				- UiText.width(NamesKo.benefit(which)) - UiText.width(CollectionPanel.waits_text(which, 0, on))
+			check(apart >= CollectionPanel.BENEFIT_APART, "what the benefit %s gives and what it waits for stand apart on page '%s': %d px" % [which, on, apart])
 	for saint: bool in [false, true]:
 		for exposed: bool in [false, true]:
 			for warded: bool in [false, true]:

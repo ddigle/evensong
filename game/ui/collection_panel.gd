@@ -27,6 +27,10 @@ const CELL: int = 36
 const CELL_GAP: int = 2
 const BENEFIT_GAP: int = 3
 const BENEFIT_H: int = 18
+## In a benefit's line: where what it gives begins, how far from its end what it waits for stops, and the least between the two, or they read as one sentence.
+const BENEFIT_TEXT_X: int = 20
+const BENEFIT_END: int = 3
+const BENEFIT_APART: int = 9
 const TITLE: String = "컬렉션"
 const MARGIN: int = 4
 const PIP: int = 2
@@ -373,8 +377,8 @@ func _benefit(j: int, view: Vector2i) -> void:
 	draw_rect(Rect2(r), Hud.FILL if lit else CELL_DARK)
 	_frame(r, Hud.SELECT_INNER if lit else Hud.FRAME_DARK)
 	draw_texture(mark_texture(which) if lit else SkillIcons.lock_texture(), Vector2(r.position + Vector2i(2, 1)))
-	UiText.draw(self, r.position + Vector2i(21, 3), NamesKo.benefit(which), UiText.INK if lit else UiText.DIM)
-	UiText.draw(self, Vector2i(r.end.x - 3, r.position.y + 3), waits_text(which, collection.counted_for(which), page),
+	UiText.draw(self, r.position + Vector2i(BENEFIT_TEXT_X, 3), NamesKo.benefit(which), UiText.INK if lit else UiText.DIM)
+	UiText.draw(self, Vector2i(r.end.x - BENEFIT_END, r.position.y + 3), waits_text(which, collection.counted_for(which), page),
 		UiText.GOLD if lit else UiText.DIM, 2)
 
 

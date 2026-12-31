@@ -244,9 +244,9 @@ const BENEFITS_FOR: String = "할 일을 해내 그림을 채우면 받는 것"
 const BENEFIT_HELD: String = "받음"
 ## 2-3: what each benefit (Collection.benefits) gives, as one line of the panel, and as it is lit. PROVISIONAL words.
 const BENEFITS: Dictionary[StringName, String] = {
-	&"archer": "화살 피해 +{arrow}%", &"paladin": "맞아도 계속 정화함", &"miner": "땅 울리기가 바위도 깸",
-	&"cleric": "치유로 불·웅덩이 끔", &"herbalist": "물뿌리개·낫이 세 칸",
-	&"all": "모두의 방어 +{all_defence}", &"world": "상인 물건 빨리 보충",
+	&"archer": "화살 피해 +{arrow}%", &"paladin": "맞아도 계속 정화함", &"miner": "땅 울리기로 바위 깸",
+	&"cleric": "치유로 불·웅덩이 끔", &"herbalist": "세 칸씩 물 주고 벰",
+	&"all": "모두의 방어 +{all_defence}", &"world": "상인이 빨리 채움",
 }
 const BENEFITS_LIT: Dictionary[StringName, String] = {
 	&"archer": "{archer} · 이제 화살 피해가 {arrow}% 늘었습니다", &"paladin": "{paladin} · 이제 맞아도 정화가 끊기지 않습니다",
