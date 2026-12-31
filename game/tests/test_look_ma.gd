@@ -130,6 +130,7 @@ func _check_game(turned: bool) -> void:
 		check(MapCam.now == (MapCam.MA if turned else MapCam.LAND if map == Config.MAP_SURFACE else MapCam.CAVE), "map %d through its camera" % map)
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+		_check_signs(view, "map %d%s" % [map, ", turned" if turned else ""], turned)
 		if map == Config.MAP_SURFACE:
 			await _check_fine(main, view, "turned" if turned else "straight")
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
@@ -434,6 +435,21 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990002))
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
 	await await_frames(1)
+
+
+## What the signs on the ground lie on knows where their picture lies, and cuts its steps where the dots are finer than its px (signed.gdshaderinc).
+func _check_signs(view: View3D, where: String, turned: bool) -> void:
+	var on: Dictionary[String, ShaderMaterial] = {"the floor": view._floor_mat, "what covers it": view._signs_mat}
+	if view.town != null:
+		on["the village's land"] = view.town.laid
+	if view.delve != null:
+		on["the dungeon's"] = view.delve._laid
+	for what: String in on:
+		var m: ShaderMaterial = on[what]
+		var signs: Texture2D = m.get_shader_parameter(&"signs")
+		check(signs == view.flat.signs.get_texture(), "%s: %s has the signs' picture" % [where, what])
+		check_eq([m.get_shader_parameter(&"flat_at"), m.get_shader_parameter(&"flat_size")], [view.flat.corner, Vector2(view.flat.size)], "%s: %s knows where it lies" % [where, what])
+		check_eq(m.get_shader_parameter(&"signs_fine"), turned, "%s: %s has it in the picture's dots" % [where, what])
 
 
 ## Cards3D reckons by itself where a place is seen; the camera must say the same. A card's breadth lies along the picture's.

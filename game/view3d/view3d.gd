@@ -1069,7 +1069,7 @@ func _put(c: CanvasItem, layer: int) -> void:
 func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat.shader = shader("res://view3d/ground.gdshader")
 	_floor_mat.set_shader_parameter(&"flat_view", flat.under.get_texture())
-	_floor_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
+	flat.lend_signs(_floor_mat)
 	_floor_mat.set_shader_parameter(&"cave", 1.0 if below else 0.0)
 	_floor_mat.set_shader_parameter(&"veins", 1.0 if world.data.map_id == Config.MAP_DUNGEON2 else 0.0 if below else ASH_VEINS)
 	if below:
@@ -1078,7 +1078,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat.set_shader_parameter(&"flat_size", Vector2(Flat3D.SIZE))
 	_signs_mat = ShaderMaterial.new()
 	_signs_mat.shader = shader("res://view3d/signs.gdshader")
-	_signs_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
+	flat.lend_signs(_signs_mat)
 	_signs_mat.render_priority = 1  # over the water, which one looks through
 	_decked = 0
 	var map: Rect2i = Rect2i(world.map_rect_px())

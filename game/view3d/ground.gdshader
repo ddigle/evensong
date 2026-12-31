@@ -2,18 +2,16 @@ shader_type spatial;
 render_mode specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
 #include "veins.gdshaderinc"
+#include "signed.gdshaderinc"    // Flat3D.signs, over it and without light
 // The floor: what the game draws lying on the ground (Flat3D's picture), the meadow where that does not reach. UV is in world px.
 uniform sampler2D flat_view : source_color, filter_linear, repeat_disable;
 uniform sampler2D meadow : source_color, filter_linear, repeat_enable;
-uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Flat3D.signs, over it and without light
 uniform float cave = 0.0;    // 1: past the map lies rock, no meadow
 uniform float veins = 0.0;    // how much the violet lines live: 1 in the second dungeon, less in the corrupted land above
 uniform sampler2D rock : source_color, filter_nearest, repeat_disable;    // the tileset: ROCK_AT is a plain 16 px piece of the rock's top
 const ivec2 ROCK_AT = ivec2(0, 96);
 global uniform float shine;
 global uniform float wet;    // how much rain lies on it (Weather.damp)
-uniform vec2 flat_at;     // world px of the picture's corner
-uniform vec2 flat_size;
 uniform vec2 map_size;
 
 vec2 crisp(vec2 px) {
@@ -43,8 +41,6 @@ vec3 rained(vec3 c, vec2 px) {
 	return mix(water, c * 0.8, step(deep, 0.012));    // a dark px of bank
 }
 
-const float LINE_SHADE = 0.75;    // PROVISIONAL (by eye on boss 1's floor)
-
 void fragment() {
 	vec2 px = crisp(UV);
 	vec3 c = cave > 0.5 ? texelFetch(rock, ROCK_AT + ivec2(floor(UV - 16.0 * floor(UV / 16.0))), 0).rgb : textureLod(meadow, px / 512.0, 0.0).rgb;
@@ -55,12 +51,9 @@ void fragment() {
 	float drawn = in_view.x * in_view.y * in_map.x * in_map.y;
 	c = mix(c, v.rgb, drawn * step(0.5, v.a));
 	c = leafy(c);
-	vec4 s = textureLod(signs, (floor(px) + 0.5 - flat_at) / flat_size, 0.0) * drawn;
-	vec2 one = 1.0 / flat_size;    // a dark px round every line drawn on the floor: a boss's warnings stay readable in the red light he stands in
-	vec2 at = (floor(px) + 0.5 - flat_at) / flat_size;
-	float line = max(max(textureLod(signs, at + vec2(one.x, 0.0), 0.0).a, textureLod(signs, at - vec2(one.x, 0.0), 0.0).a),
-			max(textureLod(signs, at + vec2(0.0, one.y), 0.0).a, textureLod(signs, at - vec2(0.0, one.y), 0.0).a));
-	c *= 1.0 - LINE_SHADE * drawn * step(0.9, line);
+	float dark = 0.0;
+	vec4 s = sign_at(UV, dark) * drawn;
+	c *= 1.0 - dark * drawn;
 	vec2 cell = floor(UV);
 	if (wet > 0.0 && cave < 0.5) {
 		c = rained(c, cell);
