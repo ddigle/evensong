@@ -11,6 +11,7 @@ func run() -> Array[String]:
 	_check_change()
 	_check_memory()
 	_check_turns()
+	_check_cut_coats()
 	_check_says()
 	_check_file()
 	await _check_main()
@@ -222,7 +223,53 @@ func _check_turns() -> void:
 	check(Suit.in_turn(chest, inv, "paladin") == null, "one sort of coat but his own: what he put away last, as ever")
 
 
-## The line's words fit beside the window's edges, of every coat, whole or broken.
+static func cut(id: StringName, rune: int, left: int = -1) -> ItemStack:
+	var s: ItemStack = gear(id, left)
+	s.rune = rune
+	return s
+
+
+## Silver coats with other talents are other coats; a bare one beside them is none.
+func _check_cut_coats() -> void:
+	var inv: Inventory = Inventory.new()
+	inv.slots[0] = gear(&"sword_t2")
+	inv.put_on(Gear.PART_TOP, cut(&"armor_t2", Talents.WIDE))
+	var chest: WorldData.Chest = WorldData.Chest.new(Config.CHEST_SLOTS)
+	chest.slots[2] = cut(&"armor_t2", Talents.SCATTERED, 40)
+	chest.slots[3] = cut(&"armor_t2", Talents.SCATTERED)
+	chest.slots[5] = gear(&"armor_t1")
+	chest.slots[6] = gear(&"armor_t2")
+	chest.slots[8] = cut(&"armor_t2", Talents.WIDE, 30)
+	var all: PackedStringArray = all_told(inv, chest)
+	var last: Suit = null
+	var went: Array = []
+	for i: int in 6:
+		var s: Suit = Suit.in_turn(chest, inv, "paladin", last)
+		if not check(s != null, "press %d: there is a coat to change into" % i):
+			return
+		var says: String = NamesKo.suit_coat(chest.slots[s.slots[1]])
+		var done: Suit.Changed = Suit.change(chest, inv, "paladin", s.mask(chest), s.words(s.mask(chest)))
+		s.turned(done.off)
+		last = s
+		went.append([inv.armor.id, inv.armor.rune, inv.armor.durability == inv.armor.max_durability(), says])
+		check_eq(all_told(inv, chest), all, "press %d: nothing made, nothing lost" % i)
+	var round_once: Array = [[&"armor_t2", Talents.SCATTERED, true, "은 갑옷 · " + NamesKo.talent(Talents.SCATTERED)], [&"armor_t1", 0, true, "철 갑옷"],
+		[&"armor_t2", Talents.WIDE, true, "은 갑옷 · " + NamesKo.talent(Talents.WIDE)]]
+	check_eq(went, round_once + round_once, "the two talents and the iron one go round, the better of two alike, and never the bare one")
+	chest.slots.fill(null)
+	chest.slots[2] = cut(&"armor_t2", Talents.SCATTERED, 0)
+	chest.slots[4] = gear(&"armor_t1")
+	inv.put_on(Gear.PART_TOP, gear(&"armor_t1", 10))
+	chest.slots[6] = gear(&"armor_t2")
+	check_eq(Suit.in_turn(chest, inv, "paladin").slots[1], 6, "a broken one's talent does nothing: the bare one is a coat beside it")
+	chest.slots[2] = cut(&"armor_t2", Talents.SCATTERED)
+	check(Suit.in_turn(chest, inv, "paladin") == null, "whole again: one sort of coat besides his own")
+	chest.slots[2] = null
+	inv.put_on(Gear.PART_TOP, cut(&"armor_t2", Talents.WIDE))
+	check(Suit.in_turn(chest, inv, "paladin") == null, "his own has a talent: the bare one in the chest is no coat to change into")
+
+
+## The line's words fit beside the window's edges, of every coat, whole or broken, and with every talent.
 func _check_says() -> void:
 	var room: int = 8 * Hud.SLOT + 7 * Hud.GAP - 4
 	for id: StringName in ItemDB.ids():
@@ -231,6 +278,10 @@ func _check_says() -> void:
 				var says: String = NamesKo.suit_coat(gear(id, left))
 				check(UiText.width(says) <= room, "%s: %d of %d px" % [says, UiText.width(says), room])
 				check(left != 0 or says == NamesKo.item(Element.plain(id)), "a broken one does nothing (%s)" % says)
+				for rune: int in range(1, Talents.LAST + 1):
+					var tells: String = NamesKo.suit_coat(cut(id, rune, left))
+					check(UiText.width(tells) <= room, "%s: %d of %d px" % [tells, UiText.width(tells), room])
+					check(tells.contains(NamesKo.talent(rune)) == (Talents.fits(id, rune) and left != 0), "%s with talent %d, %d left: %s" % [id, rune, left, tells])
 	check_eq([NamesKo.suit_coat(gear(&"armor_t2_ice")), NamesKo.suit_coat(gear(&"armor_rare")), NamesKo.suit_coat(gear(&"armor_t1"))],
 		["은 갑옷: 웅덩이에 움찔하지 않음", "희귀 갑옷: 대시 스태미나 35→28", "철 갑옷"], "what each alone does")
 
