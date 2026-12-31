@@ -104,7 +104,8 @@ func _check_cell(s: Sprite2D, sheet: Image, seen: Dictionary[Rect2, String], wha
 	var cell: Rect2 = FinePlants.cell_of(s)
 	if not check(cell.has_area() and Rect2(Vector2.ZERO, sheet.get_size()).encloses(cell), "%s: on the sheet (%s)" % [what, cell]):
 		return
-	check(seen.get(cell, what) == what, "%s: not the one of %s" % [what, seen.get(cell, "")])
+	var of_it: String = seen.get(cell, what)
+	check(of_it == what, "%s: not the one of %s" % [what, of_it])
 	seen[cell] = what
 	var used: Rect2i = sheet.get_region(Rect2i(cell)).get_used_rect()
 	check(used.size.x > 12 and used.size.y > 6 and used.end.y >= FinePlants.CELL - 5 and used.position.y > 0 and used.position.x > 0 and used.end.x < FinePlants.CELL,
