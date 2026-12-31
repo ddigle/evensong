@@ -1123,7 +1123,7 @@ func _check_called_back() -> void:
 		var map: int = Config.MAP_DUNGEON2 if saint else Config.MAP_DUNGEON
 		var relic: StringName = Config.SAINT_RELIC if saint else Config.BOSS_RELIC
 		var ore: StringName = Config.BOSS_CALL_REWARD[id][0][0]
-		var args: Array = ["--world=Call%s" % id, "--test-no-spawns"]
+		var args: Array = ["--world=Call%s" % id, "--test-no-spawns", "--seed=1"]  # where a pillar stands
 		var main: Main = await _open(args)
 		var r: Crafting.Recipe = Crafting.recipe(id)
 		var progress: WorldProgress = main.world_progress()

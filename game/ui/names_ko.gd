@@ -619,9 +619,9 @@ const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니
 	"absent": "처음부터 끝까지 싸우지 않았습니다", "share": "제 몫 {given}/{share}"}
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해·치유·막기로 제 몫 절반을 채웁니다"
-## In what the tomb's asks, "others": where another number goes for another pack (Config.TOMB_VOW_BLOWS).
-const VOW_FOR_PACK: String = "({who} {n}번)"
-const VOW_PACKS: Dictionary[int, String] = {1: "부푼 자"}
+## In what the tomb's asks, "others": where another number goes for another pack (Config.TOMB_VOW_BLOWS, WIDE_TOMB_VOW_BLOWS), one after another.
+const VOW_FOR_PACKS: String = "({each}번)"
+const VOW_PACKS: Dictionary[int, String] = {1: "부푼 자", 2: "뿌리"}
 const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
 const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
 ## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
@@ -696,14 +696,14 @@ static func vow_asks(id: StringName, class_id: String) -> String:
 		return "%s %s" % [_day_how(id, class_id), DAY_FIGHTS[Vow.boss_of(id)]]
 	var asks: String = VOW_ASKS.get(id, "")
 	var days: Variant = Config.DAY_NAMES.find_key(id)
-	var others: String = ""
+	var others: PackedStringArray = []
 	if Vow.boss_of(id) == Config.TOMB_ROOT:
 		var r: FightRecord = FightRecord.new()
-		for turn: int in Config.TOMB_VOW_BLOWS:
+		for turn: int in VOW_PACKS:
 			r.pack = turn
 			if Vow.blows(id, class_id, r) != Vow.number(id, "blows", class_id):
-				others += VOW_FOR_PACK.format({"who": VOW_PACKS[turn], "n": Vow.blows(id, class_id, r)})
-	return asks.format({"boss": _afresh_boss(), "most": Config.AFRESH_NAMES.get(id, 0), "days": days if days != null else 0, "blows": Vow.number(id, "blows", class_id), "others": others, "near": Vow.number(id, "near", class_id),
+				others.append("%s %d" % [VOW_PACKS[turn], Vow.blows(id, class_id, r)])
+	return asks.format({"boss": _afresh_boss(), "most": Config.AFRESH_NAMES.get(id, 0), "days": days if days != null else 0, "blows": Vow.number(id, "blows", class_id), "others": "" if others.is_empty() else VOW_FOR_PACKS.format({"each": ", ".join(others)}), "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE})
 
 

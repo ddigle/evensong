@@ -158,7 +158,7 @@ func _check_words() -> void:
 
 func _open(flags: PackedStringArray = ["--test-no-spawns"]) -> Main:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=Firsts", "--character=Smith", "--class=paladin"]) + flags)
+	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + _dir, "--world=Firsts", "--character=Smith", "--class=paladin", "--seed=1"]) + flags)
 	add_node(main)
 	main.set_physics_process(false)
 	await await_frames(1)

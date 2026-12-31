@@ -111,6 +111,7 @@ func _check_guests() -> void:
 func _check_game(cam: MapCam) -> void:
 	Village.layout(Village.Kind.OAK).cam = cam
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--look=old"]))  # through the village's own
 	add_node(main)
 	await await_frames(3)
 	if not check(main.world.data != null and main.player != null, "the game started"):

@@ -1,2 +1,2 @@
-script|film.gd|--seed=1 --class=paladin --time=day --test-no-spawns --test-no-creatures
+script|film.gd|--map=old --seed=1 --class=paladin --time=day --test-no-spawns --test-no-creatures
 script|film.gd|--seed=1 --class=paladin --time=day --test-no-spawns --test-no-creatures --map=new

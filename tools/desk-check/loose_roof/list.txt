@@ -1,7 +1,7 @@
 script|film.gd|--class=paladin --map=new --seed=3 --test-no-spawns --test-no-creatures --start-map=dungeon
-script|film.gd|--class=paladin --seed=3 --test-no-spawns --test-no-creatures --start-map=dungeon
+script|film.gd|--map=old --class=paladin --seed=3 --test-no-spawns --test-no-creatures --start-map=dungeon
 script|fall.gd|--class=paladin --map=new --seed=3 --test-no-spawns --test-no-creatures --start-map=dungeon
-script|fall.gd|--class=paladin --seed=3 --test-no-spawns --test-no-creatures --start-map=dungeon
+script|fall.gd|--map=old --class=paladin --seed=3 --test-no-spawns --test-no-creatures --start-map=dungeon
 script|fall.gd|--class=paladin --test-ally=miner --map=new --seed=3 --test-no-spawns --test-no-creatures --start-map=dungeon
 script|fall.gd|--class=paladin --test-no-spawns --test-no-creatures --map=new --test-boss=0,4
 script|fall.gd|--class=paladin --test-no-spawns --test-no-creatures --test-boss=0,3
