@@ -1,10 +1,8 @@
 extends SceneTree
-## The bell tower at each of its stages on its plot, in the oak village and in the new one, from before it, from beside it and from behind it, then its bell as it is
-## struck. The stages are put up here by hand: who builds it, and when, is the village's.
+## The bell tower (Belfry) from close by: at each stage with its four shares before it, the last two from its side and from behind it too, then its bell as the
+## evening strikes it. (tools/desk-check/belfry films how it is built and heard.)
 ## OUT/<oak | was | ma>_<day | dusk | night>_<stage>_<from where>.png, .._ring_<n>.png
-const PLOT: Dictionary[int, Vector2] = {Village.Kind.OAK: Vector2(20.5, 18.0), Village.Kind.RIVER: Vector2(27.5, 9.0)}
-const FROM: Dictionary[int, Array] = {Village.Kind.OAK: [Vector2i(21, 20), Vector2i(23, 18), Vector2i(20, 15)], Village.Kind.RIVER: [Vector2i(24, 8), Vector2i(27, 10), Vector2i(26, 7)]}
-const NAMES: Array[String] = ["front", "side", "behind"]
+const FROM: Dictionary[String, Vector2] = {"front": Vector2(-8, 30), "side": Vector2(40, -8), "behind": Vector2(0, -44)}
 var _main: Main
 
 
@@ -22,41 +20,28 @@ func _go() -> void:
 	_main.camera.lead_on = false
 	var p: Player = _main.player
 	p.local_input = false
-	var o: Vector2i = Village.origin_of(p.data)
-	var kind: int = Village.kind_of(p.data)
-	var places: Array = FROM[kind]
-	var foot: Vector2 = (Vector2(o) + PLOT[kind]) * Config.TILE
-	var stage: SolidStage = View3D.live.solids.stage
-	var tag: String = "oak" if kind == Village.Kind.OAK else "ma" if MapCam.now.turns != 0 else "was"
+	var tag: String = "oak" if Village.kind_of(p.data) == Village.Kind.OAK else "ma" if MapCam.now.turns != 0 else "was"
 	for a: String in OS.get_cmdline_args() + OS.get_cmdline_user_args():
 		if a.begins_with("--time="):
 			tag += "_" + a.trim_prefix("--time=")
+	var foot: Vector2 = Belfry.foot(p.data)
 	await _wait(200)
-	var tower: SolidStage.Seen = null
-	var hung: SolidStage.Seen = null
-	for i: int in Solids3D.TOWERS.size():
-		if tower != null:
-			stage.drop(tower)
-			tower.sprite.queue_free()
-		tower = stage.make(Solids3D.TOWERS[i], foot)
-		_main.world.entities.add_child(tower.sprite)
-		if i == Solids3D.TOWERS.size() - 1:
-			hung = stage.make(Solids3D.BELL, foot)
-			tower.hang(hung.sprite, Solids3D.BELL_AT)
-			_main.world.entities.add_child(hung.sprite)
-		for k: int in places.size():
-			if k > 0 and i < 3:
+	for stage: int in range(1, Belfry.STAGES + 2):
+		p.teleport(foot + FROM["front"])
+		_main.world_progress().tales[Belfry.KEY] = stage * Belfry.SIXTEEN + (15 if stage <= Belfry.STAGES else 0)
+		_main.raise_village()
+		await _wait(150)
+		for what: String in FROM:
+			if what != "front" and stage < Belfry.STAGES:
 				continue
-			var c: Vector2i = places[k]
-			c += o
-			print("EVENSONG_FILM %s stands: %s" % [NAMES[k], Arena.terrain_can_stand(p.data, Arena.spawn_feet(c))])
-			p.teleport(Arena.spawn_feet(c))
+			var at: Vector2 = foot + FROM[what]
+			print("EVENSONG_FILM %s stands: %s" % [what, Arena.terrain_can_stand(p.data, at)])
+			p.teleport(at)
 			await _wait(50)
-			await _shot("%s_%d_%s" % [tag, i, NAMES[k]])
-	var at: Vector2i = places[0]
-	p.teleport(Arena.spawn_feet(o + at))
+			await _shot("%s_%d_%s" % [tag, stage, what])
+	p.teleport(foot + FROM["front"])
 	await _wait(50)
-	stage.strike(hung)
+	_main.world.village.ring_bell()
 	for i: int in 6:
 		await _wait(12)
 		await _shot("%s_ring_%d" % [tag, i])

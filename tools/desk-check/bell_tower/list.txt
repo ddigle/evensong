@@ -1,6 +1,5 @@
 script|film.gd|--village=oak --seed=8 --class=herbalist --time=day --weather=clear --test-altar-tier=2 --test-no-spawns --test-no-creatures
 script|film.gd|--village=oak --seed=8 --class=herbalist --time=night --weather=clear --test-altar-tier=2 --test-no-spawns --test-no-creatures
-script|film.gd|--map=new --look=ma --seed=8 --class=herbalist --time=day --weather=clear --test-no-spawns --test-no-creatures
-script|film.gd|--map=new --seed=8 --class=herbalist --time=day --weather=clear --test-no-spawns --test-no-creatures
-script|film.gd|--map=new --look=ma --seed=8 --class=herbalist --time=night --weather=clear --test-no-spawns --test-no-creatures
-script|film.gd|--map=new --look=ma --seed=8 --class=herbalist --time=dusk --weather=clear --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --look=ma --seed=8 --class=herbalist --time=day --weather=clear --test-altar-tier=2 --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --seed=8 --class=herbalist --time=day --weather=clear --test-altar-tier=2 --test-no-spawns --test-no-creatures
+script|film.gd|--map=new --look=ma --seed=8 --class=herbalist --time=night --weather=clear --test-altar-tier=2 --test-no-spawns --test-no-creatures
