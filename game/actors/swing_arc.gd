@@ -84,6 +84,11 @@ static func swung(p: Player) -> StringName:
 	return item if item == Config.CLASS_WEAPONS[c.class_id] and REACH.has(item) else &""
 
 
+## Whether a blow of `p` toward `aim` (Combat.aim_code) goes from his right hand, as his tall figure is drawn (a small one says nothing: false).
+static func from_right(p: Player, aim: int) -> bool:
+	return p != null and p.character.tall != null and LEFT.has(p.class_id()) and not MapCam.now.side(Aim.sector(Combat.aim_vector(aim))) in LEFT[p.class_id()]
+
+
 func _draw() -> void:
 	if weapon.is_empty():
 		return
