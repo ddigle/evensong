@@ -42,6 +42,7 @@ static var _meshes: Dictionary[String, ArrayMesh] = {}  # by file and key
 static var _info: Dictionary[String, Dictionary] = {}  # by file
 static var _bin: Dictionary[String, PackedByteArray] = {}
 static var _mat: Dictionary[String, ShaderMaterial] = {}
+static var _read_out: Dictionary[String, Image] = {}
 ## Whether the trees wear CROWNS: a dungeon's go by the land over it.
 static var crowned: bool = false
 
@@ -107,6 +108,16 @@ static func material(file: String = "solids") -> ShaderMaterial:
 		_mat[file].shader = View3D.shader("res://view3d/solid.gdshader")
 		_mat[file].set_shader_parameter(&"atlas", load(_path(file) + ".png") as Texture2D)
 	return _mat[file]
+
+
+## The picture tree `key`'s model is drawn with, to be read.
+static func picture_of(key: StringName) -> Image:
+	var file: String = _tree_file() if key.begins_with("tree_") else "solids"
+	if not _read_out.has(file):
+		_read_out[file] = (load(_path(file) + ".png") as Texture2D).get_image()
+		if _read_out[file].is_compressed():
+			_read_out[file].decompress()
+	return _read_out[file]
 
 
 ## For the land round a village of `kind`, before a map's solids are built.
