@@ -449,6 +449,9 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 	if check(own != null, "%s: the player has a card" % where):
 		var along: Vector3 = own.mesh.global_basis.x.normalized()
 		check(absf(along.dot(view.cam.global_basis.x) - 1.0) < 0.001, "%s: his card faces the camera (%s)" % [where, along])
+	for m: ShaderMaterial in [Solids3D.material("props"), Solids3D.material("dungeon"), view.walls._mat] as Array[ShaderMaterial]:
+		var worn: Texture2D = m.get_shader_parameter(&"atlas")
+		check(("_fine" in worn.resource_path) == MapCam.now.dotted, "%s: the solids and the walls wear %s" % [where, worn.resource_path])
 	check((view.cam.attributes == null and not view.lens.visible) or not MapCam.now.dotted, "%s: whole dots have no blur over them" % where)
 	if MapCam.now.dotted:
 		var marks: ShaderMaterial = view.aim_mark._mats[0]
