@@ -461,7 +461,7 @@ func _check_hand(p: Player) -> void:
 	if not check(empty >= 0, "a slot with nothing in it"):
 		return
 	p.inventory.selected = empty
-	await _ticks(3)
+	await _ticks(p, 3)
 	check_eq(_seen(p.character), ["body"], "another slot: an empty hand, where he stands")
 	p.start_action(RigData.Anim.MAGIC, &"heal")
 	p.action_skill = Skills.HEAL
@@ -477,17 +477,17 @@ func _check_hand(p: Player) -> void:
 	p.set_carrying_altar(false)
 	var had: StringName = p.inventory.stack_at(at).id
 	p.inventory.stack_at(at).id = &"holy_light_t1"
-	await _ticks(3)
+	await _ticks(p, 3)
 	check_eq(_seen(p.character), ["back:iron", "body"], "made better, the better one")
 	p.inventory.stack_at(at).id = had
-	await _ticks(3)
+	await _ticks(p, 3)
 	check_eq(_seen(p.character), staff, "and his own again")
 
 
-## So many ticks of the rules, and a frame after them.
-func _ticks(n: int) -> void:
+## So many ticks of the rules in which `p` does nothing (his own input is off here), and a frame after them.
+func _ticks(p: Player, n: int) -> void:
 	for i: int in n:
-		await tree.physics_frame
+		p.apply_input(Vector2i.ZERO, 1.0 / Config.NET_TICK_RATE)
 	await await_frames(2)
 
 
