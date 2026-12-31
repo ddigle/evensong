@@ -431,7 +431,7 @@ extends RefCounted
 ## u8 n + n x (f32 x, f32 y) the spots it comes down on, in order, and for star_rain n x (u8 CastFoe, u32 id) whom each is for: CAST_SIZE 22 B + 8 n
 ## (+ 5 n); its times and sizes are its row's), also to a newcomer while it is there; 25 = CAST_MARK, archer `owner` with star_rain in slot 3 hit a foe
 ## (u8 owner slot, u8 CastFoe, u32 its id, u32 tick: 11 B): his own machine shows whom a star would fall on. BOLT_STOPS and FOE_BOLT_STOPS gain "bulwark"
-## (a bulwark or a risen rock). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE; another bit refuses it).
+## (a bulwark or a risen rock), and FOE_BOLT_STOPS "struck" (a swing: its byte says whose). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE; another bit refuses it).
 ## The blows (docs/design/combat.md "세션에 붙이는 차례", 조각 3). A BURST's kind byte keeps its kind in the low six bits: bit 7 (BURST_BLOW) is a basic
 ## attack's third blow, bit 6 (BURST_WALLED) what a skill threw against a wall, neither a skill cast there (both at once refuse it). Two more shot
 ## events: 26 = NEAR_MISS, player `owner` dashed through a blow (u8 slot, u32 tick: 6 B); 27 = FIGHT, a leader fell, what one of those there did in
@@ -754,7 +754,9 @@ enum FoeShot { BOLT, SPIT }
 enum Ground { FIRE, POOL, BREATH }
 const FOE_EVENT_NAMES: PackedStringArray = ["foe_bolt", "foe_bolt_end", "foe_bomb", "foe_bomb_end", "ground", "ground_end", "ash_shrine"]
 const FOE_EVENT_SIZES: PackedInt32Array = [20, 18, 25, 18, 21, 9, 10]
-const FOE_BOLT_STOPS: PackedStringArray = ["wall", "player", "light", "spent", "gone", "bulwark"]
+## "struck" (a swing knocked it out of the air: Swat) has the slot of whose swing it was in the high four bits of its byte.
+const FOE_BOLT_STOPS: PackedStringArray = ["wall", "player", "light", "spent", "gone", "bulwark", "struck"]
+const STRUCK_SLOT_SHIFT: int = 4
 const FOE_BOMB_STOPS: PackedStringArray = ["burst", "light"]
 const GROUND_TICKS_MAX: int = 1200
 ## Why a shot stopped (Arena.Shot.stopped_by), by wire index. M11c: "creature".
@@ -3801,6 +3803,8 @@ static func foe_bolt_end_of(b: BossFight.Bolt, tick: int) -> ShotEvent:
 	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT_END, b.id, tick, b.pos)
 	var why: int = FOE_BOLT_STOPS.find(b.stopped_by)
 	e.why = why if why >= 0 else FOE_BOLT_STOPS.find("gone")
+	if b.stopped_by == "struck":
+		e.owner = b.knocked_by
 	return e
 
 
@@ -3866,7 +3870,10 @@ static func _put_foe_event(out: PackedByteArray, e: ShotEvent) -> void:
 		ShotEvent.Kind.FOE_BOLT:
 			out.encode_u16(at + 17, angle_code(e.angle))
 			out.encode_u8(at + 19, clampi(e.sub, 0, 255))
-		ShotEvent.Kind.FOE_BOLT_END, ShotEvent.Kind.FOE_BOMB_END:
+		ShotEvent.Kind.FOE_BOLT_END:
+			var whose: int = clampi(e.owner, 0, Config.MAX_PLAYERS - 1) if e.why == FOE_BOLT_STOPS.find("struck") else 0
+			out.encode_u8(at + 17, clampi(e.why, 0, 15) | whose << STRUCK_SLOT_SHIFT)
+		ShotEvent.Kind.FOE_BOMB_END:
 			out.encode_u8(at + 17, clampi(e.why, 0, 255))
 		ShotEvent.Kind.FOE_BOMB:
 			out.encode_float(at + 17, e.target.x)
@@ -3899,8 +3906,12 @@ static func _get_foe_event(bytes: PackedByteArray, at: int, e: ShotEvent, map: i
 			e.sub = bytes.decode_u8(at + 19)
 			return e.sub < FoeShot.size()
 		ShotEvent.Kind.FOE_BOLT_END:
-			e.why = bytes.decode_u8(at + 17)
-			return e.why < FOE_BOLT_STOPS.size()
+			e.why = bytes.decode_u8(at + 17) & ((1 << STRUCK_SLOT_SHIFT) - 1)
+			var whose: int = bytes.decode_u8(at + 17) >> STRUCK_SLOT_SHIFT
+			if e.why != FOE_BOLT_STOPS.find("struck"):
+				return e.why < FOE_BOLT_STOPS.size() and whose == 0
+			e.owner = whose
+			return whose < Config.MAX_PLAYERS
 		ShotEvent.Kind.FOE_BOMB_END:
 			e.why = bytes.decode_u8(at + 17)
 			return e.why < FOE_BOMB_STOPS.size()

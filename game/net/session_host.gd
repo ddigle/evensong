@@ -2322,6 +2322,7 @@ func _setup_combat() -> void:
 		a.logging = true
 		a.told.connect(tell.bind(map))
 		a.third.on = true
+		a.swat.ticks = Swat.TICKS
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
 		if a.hauler != null:
 			Hauler.ways(w.data.world_seed, w.data.size)  # while the session opens, as Main.ensure_combat

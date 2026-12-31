@@ -194,6 +194,7 @@ class FoeShotTrack:
 	var end_pos: Vector2 = Vector2.ZERO
 	var stopped: bool = false
 	var why: String = ""  # Bolt.stopped_by
+	var struck_by: int = 0  # "struck": his slot
 
 	func setup(e: NetProtocol.ShotEvent) -> void:
 		sub = e.sub
@@ -589,6 +590,20 @@ var bodies: Dictionary[int, int] = {}
 ## The slots of those who are seen dashing through a blow now (sample; SessionClient shows it and clears them), and [slot, tick] of the ones told.
 var passed: Array[int] = []
 var _near: Array[Vector2i] = []
+## The bolts that a swing has just knocked out of the air here: whose (his slot), and where (as `passed`).
+var swatted: Array[SwattedBolt] = []
+
+
+class SwattedBolt:
+	extends RefCounted
+	var slot: int = 0
+	var at: Vector2 = Vector2.ZERO
+
+	func _init(p_slot: int, p_at: Vector2) -> void:
+		slot = p_slot
+		at = p_at
+
+
 ## Where and when this player's own arrows, bolts and what he brought down on a place could have hurt somebody: the host's tick, the place, how far round
 ## it (px). By it a foe that lost HP is his (HereticSim.hurt_by, view only: the host tells nobody whose a blow was).
 class OwnBlow:
@@ -689,6 +704,7 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	casts_on.clear()
 	marks.clear()
 	passed.clear()
+	swatted.clear()
 	_near.clear()
 	won = null
 	wards.clear()
@@ -883,6 +899,7 @@ func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
 				foe_shots[e.id].end_tick = e.tick
 				foe_shots[e.id].end_pos = e.pos
 				foe_shots[e.id].why = NetProtocol.FOE_BOLT_STOPS[e.why]
+				foe_shots[e.id].struck_by = e.owner
 				foe_shots[e.id].stopped = foe_shots[e.id].why != "gone"
 				if NetProtocol.FOE_BOLT_STOPS[e.why] == "player":
 					stopped_at_player(e, foe_shots[e.id].bolt.dir)
@@ -1265,7 +1282,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 			sp.age = age
 			arena.splashes.append(sp)
 	_sample_skills(t_fresh, t_draw, positions)  # M9c
-	_sample_foe_things(t_fresh)  # 2-4a
+	_sample_foe_things(t_fresh, positions)  # 2-4a
 	_sample_prayer()
 	if boss != null:
 		var since: int = boss.state_drawn()
@@ -1282,7 +1299,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 
 
 ## 2-4a: what the heretics threw and left, and the small shrines' hits, as the mirror arena's at `t_fresh`; gone ones forgotten.
-func _sample_foe_things(t_fresh: float) -> void:
+func _sample_foe_things(t_fresh: float, positions: Dictionary[int, Vector2]) -> void:
 	var tick: int = floori(t_fresh)
 	arena.bolts.clear()
 	arena.spits.clear()
@@ -1292,6 +1309,10 @@ func _sample_foe_things(t_fresh: float) -> void:
 			(arena.bolts if tr.sub == NetProtocol.FoeShot.BOLT else arena.spits).append(tr.bolt)
 		elif t_fresh >= tr.tick:
 			foe_shots.erase(id)
+			if tr.bolt.stopped_by == "struck":
+				var from: Vector2 = Combat.body_point(positions[tr.struck_by]) if positions.has(tr.struck_by) else tr.bolt.pos + tr.bolt.dir
+				tr.bolt.knocked = Swat.knocked(id, from, tr.bolt.pos)
+				swatted.append(SwattedBolt.new(tr.struck_by, tr.bolt.pos))
 	arena.bombs.clear()
 	for id: int in bombs.keys():
 		var b: BombTrack = bombs[id]

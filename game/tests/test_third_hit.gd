@@ -460,11 +460,11 @@ func _check_game() -> void:
 	main.player.local_input = false
 	check(main.arenas.size() > 1 and main.arenas.values().all(func(a: Arena) -> bool: return a.third.on), "played alone: on, on every map")
 	main._physics_process(1.0 / 60.0)
-	check(main.player.third_on, "and the card tells of it")
+	check(main.player.third_on and main.player.swat_on, "and the card tells of it, and of what Swat does")
 	main.net.role = NetSession.Role.CLIENT
 	main.net.client = SessionClient.new(main.net)
 	main._physics_process(1.0 / 60.0)
-	check(main.player.third_on, "in a session too")
+	check(main.player.third_on and main.player.swat_on, "in a session too")
 	main.net.client = null
 	main.net.role = NetSession.Role.OFFLINE
 	check(not Arena.new().third.on and not Arena.mirror(main.world.data).third.on, "an arena by itself and a client's mirror have none")
