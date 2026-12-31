@@ -360,6 +360,8 @@ var test_hello: StringName = &""
 var test_hello_north: bool = false
 var test_greet: String = ""  # "come" or "stroke"
 var test_hare: String = ""  # "below" or "home"
+## --test-mixed=<kind>: that kind of the first dungeon's is in the second one whatever the day (MixedDay; offline).
+var test_mixed: StringName = &""
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
 var test_near_creature: Array = []
@@ -843,6 +845,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_hare = "below" if value.is_empty() else value
 				if not o.test_hare in ["below", "home"]:
 					o.errors.append("%s: expected --test-hare[=home]" % raw)
+			"test-mixed":
+				o.test_mixed = StringName(value)
+				if not Config.HERETIC_MIX["dungeon"].has(o.test_mixed):
+					o.errors.append("%s: expected --test-mixed=<%s>" % [raw, "|".join(Config.HERETIC_MIX["dungeon"].keys())])
 			"test-no-creatures":
 				o.test_no_creatures = true
 			"test-room":
