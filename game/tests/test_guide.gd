@@ -650,7 +650,7 @@ func _check_words_fit() -> void:
 		NamesKo.plot_waits([&"inn", &"smithy", &"lamps1", &"mill", &"house_w", &"house_e", &"lamps2"] as Array[StringName]),
 		NamesKo.plot_waits_for(&"smithy", &"bag", Vector2(-1, 1)), NamesKo.plot_waits_for(&"smithy", &"altar", Vector2(-1, 1)),
 		NamesKo.DROPS_MOVED, NamesKo.plot_waits_for(&"smithy", &"wall", Vector2(-1, 1)), NamesKo.plot_waits_for(&"smithy", &"", Vector2(-1, 1)),
-		NamesKo.entry_how(Config.COLLECTION_ENTRIES[2]), NamesKo.next_enter2(Vector2i(-9, 9)), NamesKo.NEXT_SAINT, NamesKo.NEXT_RAISE2, NamesKo.RELIC_FELL]
+		NamesKo.road_out(Vector2(-1, 1)), NamesKo.entry_how(Config.COLLECTION_ENTRIES[2]), NamesKo.next_enter2(Vector2i(-9, 9)), NamesKo.NEXT_SAINT, NamesKo.NEXT_RAISE2, NamesKo.RELIC_FELL]
 	for text: String in lines:
 		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])
 	# The next step's line at its widest leaves the corners' notes some room on a short note's row (playtest2 dungeon1-2: every step).
@@ -1324,6 +1324,20 @@ func _check_next_step_line(main: Main) -> void:
 	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
 	PM.step_main(main, 1)
 	check(hud.next_step.is_empty() and main._next_done, "tier 2: over")
+	# No step is left: what the village has for him today is the line itself, till he has heard of it, and not below.
+	main._village_calls = &"smith"
+	main._update_next_step()
+	check(hud.next_step == PackedStringArray(["", Main.asks_row(&"smith")]) and hud.next_hint.is_empty(), "tier 2: the smith asks (%s)" % hud.next_step)
+	main._village_calls = VillagerTalk.Visit.LAMPS
+	main._update_next_step()
+	check(hud.next_step == PackedStringArray(["", NamesKo.HINT_LAMPS]), "the evening of the lamps (%s)" % hud.next_step)
+	main.travel(Config.MAP_DUNGEON)
+	main._update_next_step()
+	check(hud.next_step.is_empty(), "below: nothing")
+	main.travel(Config.MAP_SURFACE)
+	main._village_calls = &""
+	main._update_next_step()
+	check(hud.next_step.is_empty(), "nothing asked: nothing")
 	main.world_progress().altar_tier = 0
 	clear_notes(main)
 	await await_frames(1)

@@ -34,6 +34,13 @@ const FALLS: float = 0.1
 const DOWN: float = 0.95
 ## A trunk is thinner than its tile: so far (px) from its middle an arrow stands in it.
 const TRUNK: float = 4.0
+## A crossbow's that a swing knocked out of the air (Swat) goes over and over off to a side, KNOCKED_PX in KNOCKED seconds and KNOCKED_UP px higher on its way
+## than one that falls, lies there and is gone LIES seconds after the blow. PROVISIONAL (by eye).
+const KNOCKED: float = 0.36
+const KNOCKED_PX: float = 24.0
+const KNOCKED_UP: float = 9.0
+const LIES: float = 1.4
+const FLAT: float = 0.3  # so much off the level it lies in the picture (radians)
 ## How much higher than it flew (px) one after another stands in a wall: shots along one line do not lie on each other.
 const UNEVEN: Array[float] = [0.0, 2.0, -2.0, 1.0, -1.0]
 const SIDE: float = 27.0  # stuck.gdshader's CELL
@@ -59,6 +66,7 @@ class Arrow:
 	var cell: Vector2i  # what it stands in; NONE: the ground
 	var born: float
 	var from: Vector2  # one that comes down: from here
+	var turns: float  # one knocked away: how far it turns on its way (radians)
 	var place: Transform3D  # as it is drawn now (_lay), and stuck.gdshader's INSTANCE_CUSTOM: a run without a window keeps neither
 	var look: Color
 
@@ -134,7 +142,10 @@ func follow(a: Arena, flat: Flat3D, delta: float) -> void:
 			if bolts.has(id):
 				continue
 			var b: BossFight.Bolt = _bolts[id]
-			ended(b.pos, b.dir, b.stopped_by, true)
+			if b.stopped_by == "struck":
+				knocked(b)
+			else:
+				ended(b.pos, b.dir, b.stopped_by, true)
 			if b.stopped_by == "light" and debris != null and a.safe != null:
 				debris.stopped_by_light(b.pos, Config.SHOT_DRAW_LIFT_PX, a.safe.center)
 		_bolts = bolts
@@ -175,6 +186,24 @@ func ended(at: Vector2, way: Vector2, why: String, foes: bool) -> void:
 			return
 	else:
 		return
+	arrows.append(s)
+	if arrows.size() > MOST:
+		arrows.pop_front()
+
+
+## A swing knocked `b` out of the air.
+func knocked(b: BossFight.Bolt) -> void:
+	var s: Arrow = Arrow.new()
+	s.way = b.dir
+	s.foes = true
+	s.born = _clock
+	s.cell = NONE
+	s.from = b.pos
+	s.at = b.pos + b.knocked * KNOCKED_PX
+	if not _free(s.at):
+		s.at = b.pos
+	var side: float = 1.0 if Ground3D.on_screen(b.knocked).x >= 0.0 else -1.0
+	s.turns = side * TAU + angle_difference(Ground3D.lies_at(b.dir), side * FLAT)
 	arrows.append(s)
 	if arrows.size() > MOST:
 		arrows.pop_front()
@@ -223,6 +252,8 @@ func _charges(a: Arena) -> void:
 
 
 static func stay_of(s: Arrow) -> float:
+	if s.turns != 0.0:
+		return LIES
 	return stays * (GROUND if s.cell == NONE else 1.0)
 
 
@@ -254,6 +285,9 @@ func _lay() -> void:
 		var s: Arrow = arrows[i]
 		var age: float = _clock - s.born
 		var k: float = 1.0 if s.cell != NONE else clampf(age / FALLS, 0.0, 1.0)
+		if s.turns != 0.0:
+			_lay_knocked(i, s, age, up)
+			continue
 		var angle: float = lies(s, k)
 		var column: int = posmod(roundi(angle / TAU * ShotArt.DIRS), ShotArt.DIRS)
 		var stands: bool = s.cell == NONE and k >= 1.0
@@ -272,6 +306,17 @@ func _lay() -> void:
 		multimesh.set_instance_transform(i, s.place)
 		multimesh.set_instance_custom_data(i, s.look)
 	multimesh.visible_instance_count = arrows.size()
+
+
+## Arrow `s`, the `i`th, `age` seconds after it was knocked away: it turns as it goes, bright till it lies.
+func _lay_knocked(i: int, s: Arrow, age: float, up: float) -> void:
+	var k: float = clampf(age / KNOCKED, 0.0, 1.0)
+	var angle: float = Ground3D.lies_at(s.way) + s.turns * k
+	var high: float = lerpf(Config.SHOT_DRAW_LIFT_PX, 2.0, k * k) + KNOCKED_UP * 4.0 * k * (1.0 - k)
+	s.place = Transform3D(Basis.from_scale(Vector3(1.0, up, 1.0)) * Basis(Vector3.BACK, -angle), _ground.at(s.from.lerp(s.at, k), high * up))
+	s.look = Color(ENEMY, clampf((LIES - age) / (LIES - KNOCKED), 0.0, 1.0), lerpf(1.0, FOES, k * k), SIDE)
+	multimesh.set_instance_transform(i, s.place)
+	multimesh.set_instance_custom_data(i, s.look)
 
 
 ## An arrow in the ground, dot by dot: a column for each of ShotArt.DIRS ways it points, a row for whose it is. Dark round it as DARK

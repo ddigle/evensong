@@ -349,7 +349,7 @@ static func _take(inv: Inventory, slot: int, id: StringName, n: int) -> void:
 ## "M7-rf 위에 선 것").
 static func built_at(data: WorldData, c: Vector2i) -> Array:
 	var placed: int = data.get_value(WorldData.Layer.PLACEABLE, c)
-	if placed == WorldData.PLACEABLE_LANTERN:
+	if placed == WorldData.PLACEABLE_LANTERN or placed == WorldData.PLACEABLE_LANTERN_OUT:
 		return [LANTERN, c]
 	if Walls.is_built(data, c):
 		return [piece_of_kind(Walls.kind_at(data, c)), c]
@@ -450,17 +450,28 @@ static func door_cell(data: WorldData, c: Vector2i) -> Vector2i:
 	return Walls.NO_CELL
 
 
+## Whether a lantern stands on tile `c` that somebody put out.
+static func lamp_out(data: WorldData, c: Vector2i) -> bool:
+	return data.in_bounds(c) and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_LANTERN_OUT
+
+
 ## F on tile `c` (a door or its face) for feet at `feet`: opens a closed door, closes an open one (one WALL cell edit).
 ## Closing is refused while a body (`feet` and `bodies`) or a placeable (a death bag) is in the doorway (the door tile and
 ## its face tile). `item` of the outcome = "open" / "closed". M7c: closing is also refused while another player (`others`)
 ## is within Config.BLOCK_CLEARANCE_PX of the doorway (clear_of_others: a door never closes on someone a round trip away
-## from it; opening has no such rule).
+## from it; opening has no such rule). R124: on a lantern that was put out it lights that one (`item` = "lit"), for nothing.
 static func toggle_door(data: WorldData, feet: Vector2, c: Vector2i, bodies: Array[Vector2] = [],
 		others: Array[Vector2] = []) -> WorldItems.Outcome:
 	if not data.in_bounds(c):
 		return WorldItems.Outcome.refused(WorldItems.WHY_OUTSIDE)
 	if not WorldItems.in_reach(feet, c):
 		return WorldItems.Outcome.refused(WorldItems.WHY_REACH)
+	if lamp_out(data, c):
+		var lit: WorldItems.Outcome = WorldItems.Outcome.new()
+		lit.item = &"lit"
+		lit.count = 1
+		lit.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN))
+		return lit
 	var d: Vector2i = door_cell(data, c)
 	if d == Walls.NO_CELL:
 		return WorldItems.Outcome.refused(WHY_NO_DOOR)

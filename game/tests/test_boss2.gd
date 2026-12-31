@@ -19,7 +19,8 @@ const NetCombatTest := preload("res://tests/test_net_combat.gd")
 ## Then ● spine.md 7: +80% HP a player, its HP growing for one who comes while it fights, the seconds in the killed line; was
 ## df9246fda44ce3d4f383ddb0067f9387 (the same with those three turned back, checked).
 ## Then a circle under the other of the two in its second half (Config.BOSS_ASIDE); was 54e3bb0caaee08620b3253b8d048632d (the same without it, checked).
-const LEADER_GOLDEN: String = "b9f85223fb9055499a215e87df17e9d2"
+## Then ● R124: 1000 HP for 1200, its swing 16 for 22; was b9f85223fb9055499a215e87df17e9d2.
+const LEADER_GOLDEN: String = "dfa63ba0b61c3d3f610f3fac6af1ca6e"
 ## A format 4 world of the build before this piece (seed 7, tier 1, silver mined, tunnels dug into the saint's room, a hurt bloated one).
 const FIXTURE_V4: String = "res://tests/fixtures/saves/r77_world.evw"
 const SCATTER: int = BossSim.Attack.SCATTER
@@ -173,7 +174,7 @@ func _check_tables() -> void:
 	var bloated: Dictionary = Config.HERETIC_KINDS[&"bloated"]
 	for keys: Array in [["radius_px", "pool_radius_px"], ["pool_ticks", "pool_ticks"], ["pool_interval", "pool_interval"], ["pool_damage", "pool_damage"]]:
 		check_eq(BossSim.attack_num(SCATTER, str(keys[0])), float(str(bloated[keys[1]])), "its pools are the bloated one's: %s" % keys[1])
-	check(BossSim.hp_for(1) == 1200 and NetProtocol.VERSION == WIRE_VERSION, "the leader's HP as before, the wire's version")
+	check(BossSim.hp_for(1) == 1000 and NetProtocol.VERSION == WIRE_VERSION, "the leader's own HP (● R124), the wire's version")
 
 
 func _check_room() -> void:

@@ -1176,7 +1176,8 @@ func _respawn(m: NetMember) -> void:
 ## Config.ACTION_LOCKS_MOVEMENT holds the feet still, see there).
 func _mine(m: NetMember) -> void:
 	var p: Player = m.player
-	var r: Mining.Result = Mining.strike(p.data, p.sim_position, m.class_id, p.inventory, p.action_cell)
+	var r: Mining.Result = Mining.strike(p.data, p.sim_position, m.class_id, p.inventory, p.action_cell,
+		Gear.playing_stack(p.inventory, p.action_slot, p.action_item))
 	if not r.ok():
 		var n: int = m.swings_missed.get(r.why, 0)
 		m.swings_missed[r.why] = n + 1
@@ -1913,8 +1914,8 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 		session.chest_wanted.emit(Storage.chest_for(p.data, p.sim_position, f.cell))
 		f.op = NetProtocol.Op.NONE
 		return
-	elif q.op == NetProtocol.Op.PICKUP and p.data != null and Building.door_cell(p.data, f.cell) != Walls.NO_CELL:
-		f.op = NetProtocol.Op.DOOR  # M7c: F on a door or its face opens or closes it (offline Main.pick_up's order)
+	elif q.op == NetProtocol.Op.PICKUP and p.data != null and (Building.door_cell(p.data, f.cell) != Walls.NO_CELL or Building.lamp_out(p.data, f.cell)):
+		f.op = NetProtocol.Op.DOOR  # M7c: F on a door or its face opens or closes it (offline Main.pick_up's order); R124: or lights a lantern
 	if q.op == NetProtocol.Op.PICKUP and f.op == NetProtocol.Op.PICKUP and p.data != null:
 		f.cell = FKey.take_cell(p, f.cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (the host's pickup takes that tile)
 	if q.op == NetProtocol.Op.DROP and q.slot < 0:

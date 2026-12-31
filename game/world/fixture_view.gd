@@ -146,7 +146,7 @@ const TREE_SCAN_TICKS: int = 6
 const TREE_REACH: Vector2i = Vector2i(5, 7)
 ## Placeables drawn one tile at a time (update_cell).
 const TILE_FIXTURES: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_BAG,
-	WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_MERCHANT,
+	WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_LANTERN_OUT, WorldData.PLACEABLE_MERCHANT,
 	WorldData.PLACEABLE_ASH_SHRINE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN]
 
 var data: WorldData
@@ -351,8 +351,8 @@ func _draw_cell(c: Vector2i) -> void:
 			_add_bag(c)
 		WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP:
 			_add_tree(c, p == WorldData.PLACEABLE_STUMP)
-		WorldData.PLACEABLE_LANTERN:
-			_add_lantern(c)
+		WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_LANTERN_OUT:
+			_add_lantern(c, p == WorldData.PLACEABLE_LANTERN_OUT)
 		WorldData.PLACEABLE_MERCHANT:
 			_add_merchant(c)
 		WorldData.PLACEABLE_ASH_SHRINE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
@@ -614,11 +614,14 @@ static func post_origin(c: Vector2i) -> Vector2i:
 	return Vector2i(c.x * Config.TILE + Config.TILE / 2 - POST_CENTRE_X, (c.y + 1) * Config.TILE - 1 - POST_BOTTOM_ROW)
 
 
-func _add_lantern(c: Vector2i) -> void:
+func _add_lantern(c: Vector2i, out: bool = false) -> void:
 	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
 	var n: Node2D = _node(c, "Lantern_%d_%d" % [c.x, c.y], foot)
 	var origin: Vector2i = post_origin(c)
 	_sprite(n, FABLE_POST, Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
+	if out:
+		n.set_meta(CrystalLight.GLASS, CrystalLight.OUT)
+		return
 	var g: Sprite2D = _sprite(n, post_glow_texture(), Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS)
 	g.name = &"Glow"
 	g.material = unshaded_material()
@@ -1097,6 +1100,11 @@ func verify() -> Dictionary[String, int]:
 			want += 1
 			torches += 1
 			if not nodes.has(c) or not light_nodes.has(c):
+				bad += 1
+		elif grid[i] == WorldData.PLACEABLE_LANTERN_OUT:
+			want += 1
+			torches += 1
+			if not nodes.has(c) or light_nodes.has(c):
 				bad += 1
 		elif grid[i] == WorldData.PLACEABLE_TREE or grid[i] == WorldData.PLACEABLE_STUMP:
 			want += 1
