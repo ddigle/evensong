@@ -1,7 +1,7 @@
 extends SceneTree
 ## The miner's line as he comes down for the anvil's iron: on which side the nearest lies. For list.txt:
 ##   script|film.gd|--map=new --look=ma --no-save --class=miner --seed=2
-## Printed: IRON lines (what the line says above, at the stairs, and once the first iron is mined). Pictures: OUT/iron_stairs.png, OUT/iron_next.png.
+## Printed: IRON lines (what the line says above and at the stairs, and where that iron is). Picture: OUT/iron_stairs.png.
 
 const STAND: float = 3.0
 
@@ -24,12 +24,17 @@ func _go() -> void:
 	_main.travel(Config.MAP_DUNGEON)
 	await _stand()
 	_say("at the stairs")
-	await _shoot("iron_stairs", blind)
 	var d: WorldData = _main.player.data
-	d.set_value(WorldData.Layer.ORE, Mining.nearest(d, Walls.ORE_IRON), Walls.ORE_NONE)
-	await _stand()
-	_say("the first mined")
-	await _shoot("iron_next", blind)
+	var at: Vector2i = Mining.nearest(d, Walls.ORE_IRON)
+	var dist: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+	var steps: int = 1 << 20
+	for off: Vector2i in [Vector2i(0, 1), Vector2i(0, 2), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)] as Array[Vector2i]:
+		var far: int = dist.get(at + off, 1 << 20)
+		steps = mini(steps, far)
+	print("IRON %s from the stairs, %d steps; foes come up from %d on" % [at - Aim.feet_cell(DungeonGen.arrival_point(d)), steps, DungeonSet.of(d.size).spawn_from])
+	if not blind:
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/iron_stairs.png" % OS.get_environment("OUT"))
 	quit()
 
 
@@ -42,10 +47,3 @@ func _stand() -> void:
 
 func _say(when: String) -> void:
 	print("IRON %s: %s" % [when, "" if _main.hud.next_step.size() < 2 else _main.hud.next_step[1]])
-
-
-func _shoot(what: String, blind: bool) -> void:
-	if blind:
-		return
-	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/%s.png" % [OS.get_environment("OUT"), what])
