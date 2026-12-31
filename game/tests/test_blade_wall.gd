@@ -167,7 +167,7 @@ func _check_others() -> void:
 		var p: Player = _hand(d, &"sword")
 		p.held_from_state = told
 		p.facing = RigData.Dir.EAST
-		p.shown.aims(Vector2.RIGHT)
+		p.shown.aims(Vector2.RIGHT, p.facing)
 		if told:
 			p.action_item = &""
 			p.action_aim = Combat.aim_code(Vector2.LEFT)  # nobody tells

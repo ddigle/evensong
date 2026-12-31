@@ -203,6 +203,11 @@ static func _off(k: Vector2i, here: Vector2i) -> int:
 	return (k * DecorView.SQUARE + Vector2i.ONE * (DecorView.SQUARE / 2)).distance_squared_to(here)
 
 
+## What gives way to a warning on the ground (Flat3D.tell_signs).
+func told() -> Array[ShaderMaterial]:
+	return [_mat]
+
+
 ## The grass gives way to whoever walks through it (`who`: Cards3D.walkers), and rises again behind them: each has a place that comes after them.
 func tread(who: Dictionary[int, Vector2], delta: float) -> void:
 	_clock += delta
