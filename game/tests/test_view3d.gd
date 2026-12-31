@@ -2525,6 +2525,8 @@ func _check_in_dots(a: Arena, p: Player, view: View3D) -> void:
 		check_eq([view.casts.crowd, view.casts.shader(CastFx.BEAM).get_shader_parameter(&"crowd")], [CastFx.DOTS_CROWD if dots else 0.0, CastFx.DOTS_CROWD if dots else 0.0], "%s: how far it is held down" % where)
 		check(is_equal_approx(_spark(dots), CastFx.CROWD_BITS if dots else 1.0) and is_equal_approx(lamp.light_energy, 3.0 * (CastFx.CROWD_LAMPS if dots else 1.0)),
 			"%s: the specks and the lamps" % where)
+		if dots:
+			check_eq(View3D.bit_look(View3D.Bit.PLUS).get_shader_parameter(&"much"), 1.0, "but not the pluses of one who heals")
 		lamp.free()
 		for id: StringName in [Skills.STAR_RAIN, Skills.BULWARK] as Array[StringName]:
 			p.skills.choice = id

@@ -77,6 +77,7 @@ var _glows: Array[Glow] = []  # those that are lit
 ## 0: one player's skills at the most, and they shine as they were made; 1: three players' in one place or more, all under a lower ceiling
 ## (ceiling.gdshaderinc). `lit`: 1 with anybody's at all (DeepWarn: the warnings hide the light they lie on).
 var crowd: float = 0.0
+var many: float = 0.0  # the same, but for what a picture of whole dots holds down anyway (DOTS_CROWD)
 var lit: float = 0.0
 ## Whether what is made now is made for a picture of whole dots; `for_dots`: false shows it as it was there (tools/desk-check).
 static var for_dots: bool = true
@@ -174,15 +175,16 @@ func crowded(list: Array[ChoiceCasts.Cast], sheets: Array[String], delta: float)
 			if o.from.distance_to(c.from) <= CROWD_PX:
 				who[o.owner_id] = true
 		most = maxi(most, who.size())
-	crowd = maxf(move_toward(crowd, clampf((most - 1) / 2.0, 0.0, 1.0), delta / CROWD_SEC), DOTS_CROWD if in_dots() else 0.0)
+	many = move_toward(many, clampf((most - 1) / 2.0, 0.0, 1.0), delta / CROWD_SEC)
+	crowd = maxf(many, DOTS_CROWD if in_dots() else 0.0)
 	lit = move_toward(lit, minf(most, 1.0), delta / CROWD_SEC)
 	for path: String in sheets:
 		shader(path).set_shader_parameter(&"crowd", crowd)
 	var left: float = lerpf(1.0, CROWD_BITS, crowd)
 	_bit_mat(false).albedo_color = Color(left, left, left)
 	if MapCam.now.dotted:
-		for bit: View3D.Bit in [View3D.Bit.PLUS, View3D.Bit.EMBER] as Array[View3D.Bit]:  # nothing else throws these (_cube)
-			View3D.bit_look(bit).set_shader_parameter(&"much", left)
+		View3D.bit_look(View3D.Bit.EMBER).set_shader_parameter(&"much", left)  # nothing else throws these (_cube)
+		View3D.bit_look(View3D.Bit.PLUS).set_shader_parameter(&"much", lerpf(1.0, CROWD_BITS, many))  # no glow to hold down: it is to be read
 
 
 func mark(kind: Mark, at: Vector2, reach: float, hue: Vector3) -> MeshInstance3D:
