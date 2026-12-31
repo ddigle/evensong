@@ -3,8 +3,9 @@ extends "res://tests/test_net_fight.gd"
 ## The host alone has the flag. A guest hears of it with the world, a late one too: his keys, and the "up" his aim and the host's judgement go by
 ## (Combat.lifted), are the host's. The same archer on the same field over the same slow link with the ground as it is: as many of his arrows meet the foes.
 
-## Open grass south of the river village: the foes stand round the archer, two of them aside of him in either picture.
-const FOES: String = "--test-heretic=54,71/56,77/61,79/66,77/68,71"
+## Open grass south of the river village: the foes stand round the archer, in his bow's reach and out of their own sight of him (Config.HERETIC_SIGHT_PX): one comes
+## when it is hit, alone. (Nearer, two at once kept him from drawing, and now and then he fell.)
+const FOES: String = "--test-heretic=54,75/68,75/56,78/66,78/54,69"
 const FOE_COUNT: int = 5
 const WORLD: Array = ["--map=new", "--seed=8"]
 const HOST_BOT: String = "walkpath:57,64,2400;waitfoe:0,3600;wait:60"
