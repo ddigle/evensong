@@ -183,7 +183,7 @@ class Flight:
 		node.position = (pos + Vector2(0.0, (Config.TILE / 2.0 - 1.0) * t)).round()
 		picture.position = Vector2(0.0, -roundf(lerpf(Config.SHOT_DRAW_LIFT_PX, picture.texture.get_height() / 2.0, t) + Config.THROW_ARC_PX * sin(t * PI)))
 		var turns: int = int(origin.distance_to(pos) / TURN_PX)
-		picture.rotation = (turns if TorchThrow.middle(cell).x >= origin.x else -turns) % 4 * PI / 2.0
+		picture.rotation = (turns if MapCam.now.in_picture(TorchThrow.middle(cell) - origin).x >= 0.0 else -turns) % 4 * PI / 2.0
 		light.position = pos + FixtureView.torch_light_off()
 		node.visible = wait <= 0
 		light.visible = node.visible

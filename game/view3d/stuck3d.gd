@@ -202,7 +202,7 @@ func knocked(b: BossFight.Bolt) -> void:
 	s.at = b.pos + b.knocked * KNOCKED_PX
 	if not _free(s.at):
 		s.at = b.pos
-	var side: float = 1.0 if Ground3D.on_screen(b.knocked).x >= 0.0 else -1.0
+	var side: float = 1.0 if MapCam.now.in_picture(b.knocked).x >= 0.0 else -1.0
 	s.turns = side * TAU + angle_difference(Ground3D.lies_at(b.dir), side * FLAT)
 	arrows.append(s)
 	if arrows.size() > MOST:

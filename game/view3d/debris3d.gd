@@ -121,7 +121,7 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 		return
 	var at: Vector2 = (Vector2(e.cell) + Vector2(0.5, 1.6)) * Config.TILE  # where it stood
 	var before: Vector2 = at + Vector2(0.0, 0.5 * Config.TILE)  # its face, two tiles down
-	if v.main.player == null or Ground3D.on_screen(v.main.player.position - at).length() > NEAR_TILES * Config.TILE:
+	if v.main.player == null or Ground3D.on_screen(MapCam.now.in_picture(v.main.player.position - at)).length() > NEAR_TILES * Config.TILE:
 		return
 	if v.grows != null:
 		v.grows.edited(v, e, was)
@@ -298,7 +298,7 @@ static func _all_over(px: int) -> Array:
 ## Whether world px `at` is too far from the player for what flies there to be seen.
 func _far(at: Vector2) -> bool:
 	var v: View3D = View3D.live
-	return v != null and v.main.player != null and Ground3D.on_screen(v.main.player.position - at).length() > NEAR_TILES * Config.TILE
+	return v != null and v.main.player != null and Ground3D.on_screen(MapCam.now.in_picture(v.main.player.position - at)).length() > NEAR_TILES * Config.TILE
 
 
 ## The turn about the upright that sends along `way` what is thrown toward +z.

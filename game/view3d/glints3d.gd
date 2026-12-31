@@ -70,7 +70,7 @@ static func _seen(host: CanvasItem) -> bool:
 
 
 func flash(feet: Vector2, up: float, tint: Color, size: float, sec: float = SEC) -> void:
-	if View3D.live != null and View3D.live.main.player != null and Ground3D.on_screen(View3D.live.main.player.position - feet).length() > SEEN:
+	if View3D.live != null and View3D.live.main.player != null and Ground3D.on_screen(MapCam.now.in_picture(View3D.live.main.player.position - feet)).length() > SEEN:
 		return
 	_light(_place(), feet, up, tint, size, sec)
 
