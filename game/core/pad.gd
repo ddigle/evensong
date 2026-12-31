@@ -179,7 +179,7 @@ static func aim_point(p: Player) -> Vector2:
 
 ## The stick's way on the map (length 1; not how deep the picture shows the ground), or straight ahead.
 static func _way(p: Player) -> Vector2:
-	return MapCam.now.on_map(_aim) if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing))
+	return MapCam.now.on_map(_aim) if _aim != Vector2.ZERO else Vector2(p.looks()).normalized()
 
 
 static func _armed(p: Player) -> bool:

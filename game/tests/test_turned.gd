@@ -14,6 +14,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_hands()
 	_check_mouse()
+	_check_looks()
 	MapCam.now = _was
 	Combat.look_from(null)
 	return failures
@@ -102,6 +103,7 @@ func _check_hands() -> void:
 		check(absf(Ground3D.on_screen(cam.in_picture(over)).angle_to(Pad._aim)) < 0.002 and absf(over.length() - Pad.AIM_FAR_PX) < 0.01, "the stick's way %d: seen to go so, as far each way" % i)
 	Pad._aim = Vector2.ZERO
 	p.facing = RigData.Dir.EAST
+	p.shown.keep(p.facing)
 	check((Pad.aim_point(p) - Pad._aim_from(p)).normalized().is_equal_approx(Vector2.RIGHT), "at rest: the way he faces, which is the map's")
 	Pad._aim = aim
 	Pad._tilt = tilt
@@ -162,3 +164,70 @@ func _check_mouse() -> void:
 			check(got.distance_to(all[0].at + cam.on_map(Vector2(at.x, -at.y))) < 0.01, "turned %d: %s of him is %s" % [cam.turns, at, got])
 		cards._alive.assign(all)
 	Combat.look_from(null)
+
+
+## With the ground turned the rules' four ways are the picture's diagonals (WayShown): what is drawn, a standing dash and a controller at rest go by the
+## way he went or struck, one of eight. Straight, all is the rules'.
+func _check_looks() -> void:
+	const TICK: float = 1.0 / Config.NET_TICK_RATE
+	const PICTURES: Dictionary[Vector2i, int] = {Vector2i.RIGHT: RigData.Dir.EAST, Vector2i.LEFT: RigData.Dir.WEST, Vector2i.UP: RigData.Dir.NORTH,
+		Vector2i.DOWN: RigData.Dir.SOUTH}
+	var d: WorldData = C.open_world(Vector2i(60, 60))
+	for turned: bool in [false, true]:
+		MapCam.now = _turned() if turned else MapCam.LAND
+		for before: Vector2i in Aim.SECTOR_OFFSETS:  # whichever way he came
+			for seen: Vector2i in Aim.SECTOR_OFFSETS:
+				var p: Player = Player.new()
+				p.setup(d, "archer", Vector2(480, 480))
+				var way: Vector2i = MapCam.now.key(seen)
+				var idle: Vector2 = Vector2(480, 480)
+				for i: int in 10:
+					p.tick_controls(MapCam.now.key(before), idle, false, false, false, TICK)
+				var changes: int = 0
+				p.tick_controls(way, idle, false, false, false, TICK)
+				for i: int in 60:
+					var was: int = p.character.direction
+					p.tick_controls(way, idle, false, false, false, TICK)
+					changes += int(p.character.direction != was)
+				var what: String = "%s, %s after %s" % ["turned" if turned else "straight", seen, before]
+				if not turned:
+					check(p.character.direction == p.facing and p.looks() == PlayerSim.facing_vector(p.facing) and changes == 0, what + ": the rules' facing")
+					p.free()
+					continue
+				check(p.looks() == way and changes <= 1, "%s: he looks where he goes (%s), and stays so (%d changes)" % [what, p.looks(), changes])
+				if PICTURES.has(seen):
+					check_eq(p.character.direction, PICTURES[seen], what + ": the picture's own side of him")
+				if seen.x != 0 and seen.y != 0:
+					for i: int in 3:  # the two keys are never let go in one tick
+						p.tick_controls(MapCam.now.key(Vector2i(seen.x, 0)), idle, false, false, false, TICK)
+				p.tick_controls(Vector2i.ZERO, idle, false, false, false, TICK)
+				check_eq(p.looks(), way, what + ": and standing")
+				var pad: bool = Pad.on
+				Pad.on = true
+				check(Combat.aim_origin(p.sim_position).direction_to(Pad.aim_point(p)).is_equal_approx(Vector2(way).normalized()) \
+						or p.sim_position.direction_to(Pad.aim_point(p)).is_equal_approx(Vector2(way).normalized()), what + ": a stick at rest points there")
+				Pad.on = pad
+				var from: Vector2 = p.sim_position
+				p.tick_controls(Vector2i.ZERO, idle, false, false, false, TICK, true)
+				check(p.vitals.dashing() and p.sim_position.distance_to(from) > 1.0 and from.direction_to(p.sim_position).dot(Vector2(way).normalized()) > 0.999, what + ": a standing dash goes there")
+				while p.vitals.dashing():
+					p.tick_controls(Vector2i.ZERO, idle, false, false, false, TICK)
+				from = p.sim_position
+				p.tick_controls(Vector2i.ZERO, idle, false, false, false, TICK, true)
+				check(not p.vitals.dashing() and p.sim_position == from and not p.walking, what + ": one that does not go moves him not a step")
+				p.free()
+	# Straight to the picture's right the mouse is on the edge between two of the rules' four.
+	var q: Player = Player.new()
+	q.setup(d, "archer", Vector2(480, 480))
+	var flips: int = 0
+	var rules: int = 0
+	for i: int in 60:
+		var at: Vector2 = q.sim_position + MapCam.now.on_map(Vector2.from_angle(deg_to_rad(4.0 if i % 2 == 0 else -4.0))) * 80.0
+		var drawn: int = q.character.direction
+		var faces: int = q.facing
+		q.tick_controls(Vector2i.ZERO, at, true, false, false, TICK)
+		if i > 0:
+			flips += int(q.character.direction != drawn)
+			rules += int(q.facing != faces)
+	check(flips == 0 and rules > 10 and q.character.direction == RigData.Dir.EAST, "a mouse shaking there: the rules turn %d times, the picture %d" % [rules, flips])
+	q.free()
