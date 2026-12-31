@@ -192,7 +192,7 @@ func _check_sack(main: Main, view: View3D, where: String) -> void:
 	var box: AABB = card.body.mesh.get_aabb()
 	var mouth: Vector3 = card.body.global_transform * (box.position + box.size * Vector3(0.5, 1.0, 0.5))
 	var at: Vector2 = (glint.position + glint.texture.get_size() / 2.0) * Vector2(1.0, -1.0 / MapCam.now.rise) * Ground3D.PX
-	var seen: Vector3 = view.ground.at(node.position) + MapCam.now.turned(Vector3(at.x, at.y, 0.0))
+	var seen: Vector3 = view.ground.at(node.position) + view.position + MapCam.now.turned(Vector3(at.x, at.y, 0.0))
 	var px: float = view.cam.unproject_position(mouth).distance_to(view.cam.unproject_position(mouth + MapCam.now.turned(Vector3.RIGHT) * Ground3D.PX))
 	var off: float = view.cam.unproject_position(seen).distance_to(view.cam.unproject_position(mouth)) / px
 	check(off < 1.5, "%s: the glint is on the sack's mouth (%.2f px off)" % [where, off])
@@ -248,6 +248,6 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 		var marks: ShaderMaterial = view.aim_mark._mats[0]
 		var names: ShaderMaterial = view._over.material_override
 		check(marks.render_priority > 22 and names.render_priority > marks.render_priority, "%s: the marks on the ground are drawn after the shade of trees, and the names after them" % where)
-		var on: Vector2 = view.cam.unproject_position(view.ground.at(view.cards.hero_at)) * MapCam.dots / size.y
+		var on: Vector2 = view.cam.unproject_position(view.ground.at(view.cards.hero_at) + view.position) * MapCam.dots / size.y
 		check((on - on.round()).length() < 0.05 or (on - on.floor() - Vector2(0.5, 0.5)).length() < 0.05, "%s: his feet are on a dot (%s)" % [where, on])
 	main.process_mode = Node.PROCESS_MODE_INHERIT
