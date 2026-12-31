@@ -76,6 +76,9 @@ func rows() -> Dictionary[String, Callable]:
 	out["~shadows, soft edge"] = func(on: bool) -> void: View3D.set_ways(on, true)
 	out["~ground, all of it all over"] = func(on: bool) -> void: _ground(on)
 	out["sun shadow"] = func(on: bool) -> void: _v.sun.shadow_enabled = on
+	if MapCam.now.dotted:  # its size goes by its dots, frame by frame
+		out["a dot half a px larger"] = func(on: bool) -> void: MapCam.larger = 0.0 if on else MapCam.LARGER
+		return out
 	out["scale x0.8"] = func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.8
 	out["scale x0.25 (left: the rest)"] = func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.25
 	return out

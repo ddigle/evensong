@@ -103,6 +103,12 @@ const EASE_MOST: float = 2.0
 const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.45, 0.45]
 const NEW_BARE: int = 4
 const NEW_LOW: float = 0.5
+## R130: a picture in whole dots (MapCam.dotted) is as large as its dots make it, whatever the step is, and has no blur, so it has steps of its own: the sun's shadows with a
+## plain edge (DOT_PLAIN; also none of the altar's), the cheap one without the glow (DOT_CHEAP), and, in a window that has many of them, a dot half a px larger (DOT_LARGER,
+## MapCam.larger: 540 for 810). That saves the most but shows less of the world, so it is the last. PROVISIONAL (docs/design/art.md).
+const DOT_PLAIN: int = 1
+const DOT_CHEAP: int = 2
+const DOT_LARGER: int = 3
 ## PROVISIONAL: MA's camera is far off with a narrow look (MapCam.away): the nearest it draws, as a share of that way, and how far behind the player it and the sun's shadows
 ## still reach (units).
 const DOTS_NEAR: float = 0.3
@@ -651,6 +657,8 @@ static func _lay_out() -> void:
 func _stop(for_good: bool = false) -> void:
 	if live != self:
 		return
+	if _is_new():
+		_eased_on[_place()] = eased
 	live = null
 	if town != null and not for_good:
 		remove_child(town)
@@ -705,8 +713,6 @@ func _stop(for_good: bool = false) -> void:
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	BossFightView.up_of = Callable()
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
-	if _is_new():
-		_eased_on[MapCam.now] = eased
 	if MapCam.now.share > 0.0:
 		set_kinds()
 	MapCam.use(MapCam.OLD)
@@ -760,6 +766,15 @@ static func _is_new() -> bool:
 	return MapCam.now.share > 0.0 and not CliOptions.current().bench_without.has("steps")
 
 
+static func last_step() -> int:
+	return (DOT_LARGER if MapCam.may_grow() else DOT_CHEAP) if MapCam.now.dotted else scales().size() - 1
+
+
+## Whose steps are kept apart: a camera's, and where one looks at every map, those of the dungeons (they are lighter) from the surface's.
+static func _place() -> MapCam:
+	return MapCam.CAVE if MapCam.now.dotted and live != null and live._data.map_id != Config.MAP_SURFACE else MapCam.now
+
+
 ## A map begins on its own steps: an old one where the last old one was, a new one where it was itself, or a step over the other's.
 static func _take_steps() -> void:
 	var fresh: bool = _is_new()
@@ -767,13 +782,14 @@ static func _take_steps() -> void:
 		eased = 0
 		eased_when.clear()
 	if fresh:
-		eased = _eased_on.get(MapCam.now, maxi(eased - 1, 0))
+		var had: int = _eased_on.get(_place(), maxi(eased - 1, 0))
+		eased = mini(had, last_step())
 	_eased_new = fresh
 
 
 ## Whether the picture is the cheap one: picked, or come down to.
 static func cheap() -> bool:
-	return low or eased >= scales().size() - 1
+	return low or eased >= (DOT_CHEAP if MapCam.now.dotted else scales().size() - 1)
 
 
 ## Whether a new map is without its blur: in whole dots (MapCam.dotted) always, for it would lie between them.
@@ -783,8 +799,11 @@ static func bare() -> bool:
 
 ## How the picture is drawn: as it is meant to be, or cheap.
 func _set_low() -> void:
-	get_viewport().scaling_3d_scale = (NEW_LOW if _is_new() else LOW_SCALE) if low else scales()[eased]
-	var whole: bool = not low and eased < EASE_PLAIN
+	var dotted: bool = MapCam.now.dotted
+	MapCam.larger = MapCam.LARGER if dotted and (low or eased >= DOT_LARGER) else 0.0
+	if not dotted:  # (_on_dots)
+		get_viewport().scaling_3d_scale = (NEW_LOW if _is_new() else LOW_SCALE) if low else scales()[eased]
+	var whole: bool = not low and eased < (DOT_PLAIN if dotted else EASE_PLAIN)
 	env.ssao_enabled = whole and delve == null
 	env.glow_enabled = not cheap() and (town == null or town.glows())
 	lens.visible = not cheap() and not MapCam.now.dotted and town == null and delve == null
@@ -803,7 +822,7 @@ static func set_ways(shade: bool = true, blur: bool = true) -> void:
 	var without: PackedStringArray = CliOptions.current().bench_without
 	shade = shade and not without.has("shade")
 	blur = blur and not without.has("blur")
-	set_kinds(shade and _is_new() and (low or eased >= NEW_PLAIN_SHADE), blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
+	set_kinds(shade and _is_new() and (low or eased >= (DOT_PLAIN if MapCam.now.dotted else NEW_PLAIN_SHADE)), blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
 
 
 ## The engine's ways with the sun's shadows and its own blur, that hold for all it draws: only the new maps have this blur, so it is the quickest there, which is not
@@ -823,11 +842,13 @@ static func eased_to(step: int, ms: float, gpu_ms: float, due: float) -> int:
 	var full: bool = gpu_ms > due * EASE_FULL and ms > due * EASE_OVER
 	if gpu_ms < EASE_GPU_MS or ms < due * EASE_LATE and not full:
 		return step
-	return mini(step + (2 if ms > due * EASE_FAR and not _is_new() else 1), scales().size() - 1)
+	return mini(step + (2 if ms > due * EASE_FAR and not _is_new() else 1), last_step())
 
 
 ## A new map's step for a card that takes `card_ms` on step `step`, where `due` are wanted.
 static func step_for(step: int, card_ms: float, due: float) -> int:
+	if MapCam.now.dotted:
+		return mini(step + 2, last_step())
 	var to: int = step
 	while to < NEW_BARE - 1 and card_ms * (NEW_FIXED + (1.0 - NEW_FIXED) * pow(NEW_SCALES[to] / NEW_SCALES[step], 2.0)) > due * NEW_FILL:
 		to += 1
@@ -876,7 +897,7 @@ func _ease() -> void:
 ## A frame `ms` after the one before, the graphics card busy `gpu_ms` of it, where `due` ms are wanted: comes down a step when they have
 ## been late for EASE_TIMES * EASE_FRAMES frames. Never up by itself: it would go back and forth.
 func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
-	if low or held or eased >= scales().size() - 1:
+	if low or held or eased >= last_step():
 		return
 	_ease_n += 1
 	if _ease_n <= 0:
@@ -902,7 +923,8 @@ func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
 	eased = step
 	eased_when.append([Time.get_ticks_msec(), step, mean, gpu])
 	_set_low()
-	print("EVENSONG_VIEW3D eased step=%d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, scales()[step], mean, gpu, get_window().size.x, get_window().size.y])
+	print("EVENSONG_VIEW3D eased step=%d of %d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, last_step(), get_viewport().scaling_3d_scale, mean, gpu, get_window().size.x,
+		get_window().size.y])
 	_ease_begin()
 
 
@@ -1993,11 +2015,17 @@ func on_screen(p: Vector2) -> Vector2:
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 
-## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit). The eye goes from dot to dot with the player's feet always on the corner of one, so
-## that no dot of a figure is ever cut; `high`: the picture's height in px of the game's.
+## The picture's size in px of the window, without its black bars.
+func _whole_picture() -> Vector2:
+	var w: Viewport = get_viewport()
+	return w.get_visible_rect().size * w.get_final_transform().get_scale()
+
+
+## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit; not on the last step: there it is smoothed). The eye goes from dot to dot with the player's
+## feet always on the corner of one, so that no dot of a figure is ever cut; `high`: the picture's height in px of the game's.
 func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
 	var w: Viewport = get_viewport()
-	var most: Vector2 = w.get_visible_rect().size * w.get_final_transform().get_scale()
+	var most: Vector2 = _whole_picture()
 	cards.dots = (most * MapCam.dots / most.y + Vector2.ONE * 0.001).floor()  # the engine cuts it to whole ones, and shows as much in them
 	cards.lens = Vector2(cards.dots.x * most.y / most.x, cards.dots.y) * cards._lens(1.0)
 	var feet: Vector3 = ground.at(hero) * Vector3(1, 0, 1) + Vector3(0, _high, 0)
@@ -2012,8 +2040,10 @@ func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
 	cam.near = dist * DOTS_NEAR
 	cam.far = dist + DOTS_FAR
 	sun.directional_shadow_max_distance = dist + DOTS_SUN
-	if w.scaling_3d_mode != Viewport.SCALING_3D_MODE_NEAREST:
-		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
+	var dot: float = most.y / MapCam.dots
+	var mode: Viewport.Scaling3DMode = Viewport.SCALING_3D_MODE_NEAREST if is_equal_approx(dot, roundf(dot)) else Viewport.SCALING_3D_MODE_BILINEAR
+	if w.scaling_3d_mode != mode:
+		w.scaling_3d_mode = mode
 	w.scaling_3d_scale = MapCam.dots / most.y
 	MapCam.fit(most.y)  # from the next picture on
 	if get_tree().root.size != MapCam.window:

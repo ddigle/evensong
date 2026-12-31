@@ -38,6 +38,11 @@ func _check_ways() -> void:
 	for row: Vector2 in [Vector2(720, 720), Vector2(1080, 540), Vector2(1440, 720), Vector2(2160, 540)] as Array[Vector2]:
 		MapCam.fit(row.x)
 		check_eq(MapCam.dots, row.y, "a window %d high" % row.x)
+	MapCam.larger = MapCam.LARGER
+	for row: Vector3 in [Vector3(720, 480, 1), Vector3(810, 540, 1), Vector3(1080, 540, 0), Vector3(1440, 576, 1), Vector3(2160, 540, 0)] as Array[Vector3]:
+		MapCam.fit(row.x)
+		check(is_equal_approx(MapCam.dots, row.y) and MapCam.may_grow() == (row.z > 0.0), "a window %d high on the last step: %.0f lines of dots" % [row.x, MapCam.dots])
+	MapCam.larger = 0.0
 	MapCam.fit(was)
 
 
@@ -115,6 +120,7 @@ func _check_game(turned: bool) -> void:
 	await await_frames(3)
 	if turned:
 		_check_wood(main, view)
+		_check_glance(main)
 	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON]:
 		if map != main.current_map:
 			main.travel(map)
@@ -149,6 +155,72 @@ func _check_sack(main: Main, view: View3D, where: String) -> void:
 	view.cards._body_parts(card, 1)
 	check_eq(glint.position, flat, "%s: and as it was in the flat game" % where)
 	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, had))
+
+
+## A machine this is too much for: the shadows' edge goes, the glow, and last, where the window has dots to spare, their number. "가볍게" is all of it.
+func _check_steps(view: View3D, where: String) -> void:
+	const DUE: float = 1000.0 / 60.0
+	var high: float = MapCam.high_px
+	var glows: bool = view.env.glow_enabled
+	for window: float in [810.0, 1080.0] as Array[float]:
+		var last: int = View3D.DOT_LARGER if window < 1000.0 else View3D.DOT_CHEAP
+		MapCam.larger = 0.0
+		MapCam.fit(window)
+		View3D.eased = 0
+		view._set_low()
+		view._ease_begin()
+		var seen: Array[int] = [0]
+		for i: int in View3D.EASE_SKIP * 5 + View3D.EASE_FRAMES * View3D.EASE_TIMES * 5:
+			view._ease_frame(21.0, 16.6, DUE)
+			if View3D.eased != seen.back():
+				seen.append(View3D.eased)
+				check(view.env.glow_enabled == (glows and View3D.eased < View3D.DOT_CHEAP) and View3D.cheap() == (View3D.eased >= View3D.DOT_CHEAP), "%s: step %d and the glow" % [where, View3D.eased])
+				check(MapCam.larger == (MapCam.LARGER if View3D.eased == View3D.DOT_LARGER else 0.0), "%s: step %d and the dots" % [where, View3D.eased])
+		check_eq(seen, range(last + 1), "%s: %d lines, one step after the other" % [where, window])
+		View3D.eased = 0
+		view._ease_begin()
+		for i: int in View3D.EASE_SKIP + View3D.NEW_FRAMES * View3D.NEW_TIMES:
+			view._ease_frame(45.0, 42.0, DUE)
+		check_eq(View3D.eased, View3D.DOT_CHEAP, "%s: far too slow: two steps soon" % where)
+	View3D.eased = 0
+	View3D.eased_when.clear()
+	View3D.low = true
+	check(not view.env.glow_enabled and MapCam.larger == MapCam.LARGER, "%s: the light picture has it all" % where)
+	View3D.low = false
+	check(view.env.glow_enabled == glows and MapCam.larger == 0.0, "%s: and back" % where)
+	MapCam.fit(high)
+	view._ease_begin()
+
+
+## The altar is raised from a relic bench on the village's own grass (the green south of the plaza, the store yard): from every place there and within three cells of it
+## the camera goes and shows the altar, or it is seen well as it is, and the player stays in the picture.
+func _check_glance(main: Main) -> void:
+	var d: WorldData = main.world.data
+	var altar: Vector2 = d.altar_center_px()
+	var camera: PlayerCamera = main.camera
+	var half: Vector2 = camera.get_viewport_rect().size / camera.zoom / 2.0
+	var low: Vector2 = Vector2(0.0, MapCam.now.below(half.y * 2.0))  # his place in the picture, from its middle
+	var was: Vector2 = camera.target.global_position
+	var went: int = 0
+	var never: Array[Vector2i] = []
+	var from: Dictionary[Vector2i, bool] = {}
+	for y: int in range(Village.rect(d).position.y, Village.rect(d).end.y):
+		for x: int in range(Village.rect(d).position.x, Village.rect(d).end.x):
+			if d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_NONE and d.terrain_at(Vector2i(x, y)) == Terrain.GRASS:
+				for i: int in 49:
+					from[Vector2i(x + i % 7 - 3, y + i / 7 - 3)] = true
+	for c: Vector2i in from:
+		var feet: Vector2 = Arena.spawn_feet(c)
+		camera.target.global_position = feet
+		var by: Vector2 = PlayerCamera._shift(feet, altar, half * 2.0)
+		var shown: Vector2 = (MapCam.now.in_picture(altar - feet - by) / PlayerCamera._deep() + low).abs()
+		var he: Vector2 = (MapCam.now.in_picture(-by) / PlayerCamera._deep() + low).abs()
+		went += 1 if by != Vector2.ZERO else 0
+		if (by != Vector2.ZERO) != (camera.glance(altar, 1.0) > 0.0) or shown.x > half.x or shown.y > half.y or he.x > half.x or he.y > half.y:
+			never.append(c - d.altar_rect.get_center())
+		camera._glance_age = -1.0
+	camera.target.global_position = was
+	check(went > 40 and never.is_empty(), "the altar's raising is shown from every place on the grass and round it (%d of %d need it, of a picture of %s); not from %s" % [went, from.size(), half * 2.0, never])
 
 
 ## The trees past the map's edge hide nothing that lies on it: a line from the camera over any point of them meets the ground outside.
@@ -200,4 +272,5 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 		check(marks.render_priority > 22 and names.render_priority > marks.render_priority, "%s: the marks on the ground are drawn after the shade of trees, and the names after them" % where)
 		var on: Vector2 = view.cam.unproject_position(view.ground.at(view.cards.hero_at)) * MapCam.dots / size.y
 		check((on - on.round()).length() < 0.05 or (on - on.floor() - Vector2(0.5, 0.5)).length() < 0.05, "%s: his feet are on a dot (%s)" % [where, on])
+		_check_steps(view, where)
 	main.process_mode = Node.PROCESS_MODE_INHERIT

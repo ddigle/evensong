@@ -93,19 +93,21 @@ static func _deep() -> Vector2:
 static func _shift(from: Vector2, at: Vector2, view: Vector2) -> Vector2:
 	var under: Vector2 = Vector2(0.0, MapCam.now.below(view.y))  # `from` is the player's place in the picture
 	var by: Vector2 = glance_shift(MapCam.now.in_picture(from) / _deep() - under, MapCam.now.in_picture(at) / _deep(), view)
-	by.y = maxf(by.y, minf(under.y + Config.GLANCE_KEEP_PX.y - view.y / 2.0, 0.0))
+	by.y = maxf(by.y, minf(under.y + _margin(Config.GLANCE_KEEP_PX, view).y - view.y / 2.0, 0.0))
 	return MapCam.now.on_map(Ground3D.over_ground(by))
 
 
 ## R79: shows map point `at` for `hold` seconds. Returns how long the camera takes to get there (sec); 0: no glance, `at` is well on the screen
-## already or so far off that the player would leave it.
+## already or so far off that the player would leave it before it is in the picture at all.
 func glance(at: Vector2, hold: float) -> float:
 	if target == null or not is_instance_valid(target):
 		return 0.0
 	var view: Vector2 = get_viewport_rect().size / zoom
 	var from: Vector2 = inside(target.global_position.round(), bounds, view)
 	var shift: Vector2 = _shift(from, at, view)
-	if shift == Vector2.ZERO or _shift(from + shift, at, view).length() > 0.5:
+	var short: Vector2 = (MapCam.now.in_picture(_shift(from + shift, at, view)) / _deep()).abs()  # so much nearer the edge than it should be
+	var inset: Vector2 = _margin(Config.GLANCE_INSET_PX, view)
+	if shift == Vector2.ZERO or short.x > inset.x or short.y > inset.y:
 		return 0.0
 	_glance_at = at
 	_glance_hold = hold
@@ -116,10 +118,15 @@ func glance(at: Vector2, hold: float) -> float:
 ## R79: the least move of a `view`-sized view centred on `from` that has `at` Config.GLANCE_INSET_PX inside it, at most what keeps `from` (the
 ## player) Config.GLANCE_KEEP_PX inside.
 static func glance_shift(from: Vector2, at: Vector2, view: Vector2) -> Vector2:
-	var room: Vector2 = view / 2.0 - Config.GLANCE_INSET_PX
-	var keep: Vector2 = view / 2.0 - Config.GLANCE_KEEP_PX
+	var room: Vector2 = view / 2.0 - _margin(Config.GLANCE_INSET_PX, view)
+	var keep: Vector2 = view / 2.0 - _margin(Config.GLANCE_KEEP_PX, view)
 	var d: Vector2 = at - from
 	return (d - d.clamp(-room, room)).clamp(-keep, keep)
+
+
+## A margin of `px` in Config.VIEW_SIZE: in a view that shows less of the world the same share of it.
+static func _margin(px: Vector2, view: Vector2) -> Vector2:
+	return px * (view / Vector2(Config.VIEW_SIZE)).min(Vector2.ONE)
 
 
 ## R79: how much of the move shows `age` seconds into a glance that stays `hold` (there and back, eased).
