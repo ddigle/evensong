@@ -16,10 +16,11 @@ extends Node
 
 ## PROVISIONAL (by eye): in how many px of its way a shot comes from the bow of a tall figure onto its line (_aside).
 const SHOT_EASE_PX: float = 40.0
-## PROVISIONAL (measured on the five classes' pictures of 2026-12-31, which differ by a few dots): where a tall figure's hand is as it lets a bottle or a torch
+## PROVISIONAL (measured on the five classes' pictures of 2026-12-31, which differ by a few dots but for the cleric's back, HAND_CLERIC_UP): where a tall figure's hand is as it lets a bottle or a torch
 ## go, by the way he looks (Aim.Sector): dots to the picture's right and down from his feet. A sheet that tells it itself (TallSheet, muzzle) comes first.
 const HANDS: PackedVector2Array = [Vector2(45, -62), Vector2(39, -30), Vector2(24, -26), Vector2(-38, -32), Vector2(-46, -54), Vector2(-32, -72), Vector2(-32, -66),
 	Vector2(33, -71)]
+const HAND_CLERIC_UP: Vector2 = Vector2(17, -82)  # with the other hand
 ## IMPL: bars over a downed player (bleed-out, revive): width, place above the feet.
 const DOWN_BAR_WIDTH: int = 16
 const DOWN_BAR_Y: int = -22
@@ -377,8 +378,12 @@ static func thrown_aside(p: Player, origin: Vector2) -> Vector2:
 	var from: Vector2 = p.character.tall.muzzle()
 	if from == Vector2.INF:
 		var way: int = p.character.side if p.character.side >= 0 else WayShown.OF_FACING[p.character.direction]
-		from = HANDS[way] * TallSheet.DOT
+		from = hand(p.character.class_id, way) * TallSheet.DOT
 	return _off(p, origin, from)
+
+
+static func hand(class_id: String, way: int) -> Vector2:
+	return HAND_CLERIC_UP if class_id == "cleric" and way == Aim.Sector.NORTH else HANDS[way]
 
 
 ## What is left of `from` (thrown_aside) at `pos` of the way: it comes onto its line in SHOT_EASE_PX, or by where it lands.

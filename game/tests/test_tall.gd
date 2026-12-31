@@ -689,7 +689,7 @@ func _check_thrown(main: Main, p: Player, ally: Player) -> void:
 	p.character.tall.show_now()
 	var origin: Vector2 = Combat.body_point(p.sim_position)
 	var feet: Vector2 = MapCam.now.in_picture(origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
-	var hand: Vector2 = CombatView.HANDS[p.character.side] * TallSheet.DOT
+	var hand: Vector2 = CombatView.hand(WHO, p.character.side) * TallSheet.DOT
 	var from: Vector2 = CombatView.thrown_aside(p, origin)
 	check((feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + from).is_equal_approx(hand), "way %d: from his hand (%s)" % [p.character.side, from])
 	check_eq([CombatView.thrown_aside(ally, origin), CombatView.thrown_aside(null, origin)], [Vector2.ZERO, Vector2.ZERO], "a small body's and nobody's: as before")
@@ -697,8 +697,9 @@ func _check_thrown(main: Main, p: Player, ally: Player) -> void:
 	for way: int in 8:
 		p.character.side = way
 		var at: Vector2 = feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + CombatView.thrown_aside(p, origin)
-		check(absf(at.x) > 5.0 and (at.x > 0.0) == (way in [0, 1, 2, 7]) and at.y < -6.0 and at.y > -20.0, "way %d: out on that side, between his belt and his head (%s)" % [way, at])
+		check(absf(at.x) > 4.0 and (at.x > 0.0) == (way in [0, 1, 2, 6, 7]) and at.y < -6.0 and at.y > -21.0, "way %d: out on that side, between his belt and his head (%s)" % [way, at])
 	p.character.side = side
+	check(CombatView.hand(OTHER, Aim.Sector.NORTH).x < 0.0, "the cleric alone throws up the picture with the right hand")
 	var a: Arena = main.arenas[main.current_map]
 	var view: CombatView = main.combat_views[main.current_map]
 	for far: float in [90.0, 24.0]:
