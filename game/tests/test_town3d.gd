@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	_check_feet()
 	_check_ring()
 	_check_north()
+	_check_told()
 	if not Town3D.is_drawn(KIND):
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -182,6 +183,13 @@ func _check_north() -> void:
 	t.free()
 
 
+## A warning on the ground is covered by no plant and darkened by no tree: all that Town3D.TOLD names asks for it.
+func _check_told() -> void:
+	for file: String in Town3D.TOLD:
+		var code: String = FileAccess.get_file_as_string(SHADERS + file)
+		check("told.gdshaderinc" in code and ("before_warning(" in code or "warning_at(" in code), "%s asks for the warnings" % file)
+
+
 func _check_only_here() -> void:
 	check(not Town3D.is_drawn(Village.Kind.OAK) and not Town3D.is_drawn(Village.Kind.NONE), "no other village has it")
 
@@ -202,6 +210,9 @@ func _check_shown() -> void:
 	var here: Vector2 = main.player.position
 	check(view.ground_under(view.on_screen(here)).distance_to(here) < 2.0 * Config.TILE, "the mouse finds the ground for all that")
 	check(town.altar_here, "the altar in its place is the scene's")
+	check(town.told.size() >= Town3D.TOLD.size(), "it has something of each that gives way to a warning (%d)" % town.told.size())
+	for m: ShaderMaterial in town.told + view.decor.told():
+		check(m.get_shader_parameter(&"signs") == view.flat.signs.get_texture() and m.get_shader_parameter(&"flat_at") == view.flat.corner, "%s knows where they lie" % m.shader.resource_path.get_file())
 	check(not view.solids.shown[main.world.altar.seen].visible, "not the game's own model")
 	var plots: Array[StringName] = []
 	for p: Town3D.Piece in town.pieces:
