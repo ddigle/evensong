@@ -365,6 +365,15 @@ func aside_of(s: Arena.Shot) -> Vector2:
 	return (n.get_node(^"Sprite") as Sprite2D).position + Vector2(0, Config.SHOT_DRAW_LIFT_PX) if n != null else Vector2.ZERO
 
 
+## The same of bottle `f`, which leaves the hand of a tall figure (thrown_aside).
+func aside_of_flask(f: Arena.Flask) -> Vector2:
+	var n: Node2D = flasks.get(f.id, null)
+	if n == null:
+		return Vector2.ZERO
+	var from: Vector2 = n.get_meta(&"from")
+	return eased(from, f.origin, f.pos, f.target)
+
+
 ## How far in the picture from where shot `s` is drawn the bow or the staff of a tall figure (● R124) lets it go; only the picture: its line stays the rules'.
 static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
 	var p: Player = _whose(s.owner_id, players)
@@ -662,10 +671,7 @@ func _sync_flasks(players: Array[Player]) -> void:
 			n.set_meta(&"from", thrown_aside(_whose(f.owner_id, players), f.origin))
 		n.position = f.pos.round()
 		var bottle: Sprite2D = n.get_node(^"Sprite") as Sprite2D
-		bottle.position = Vector2(flask_offset(f.progress()))
-		var from: Vector2 = n.get_meta(&"from")
-		if from != Vector2.ZERO:
-			bottle.position += eased(from, f.origin, f.pos, f.target).round()
+		bottle.position = Vector2(flask_offset(f.progress())) + aside_of_flask(f).round()
 		var turning: AtlasTexture = ShotArt.flask(f)
 		if turning != null:
 			bottle.texture = turning

@@ -684,7 +684,7 @@ func _check_falls() -> void:
 
 
 ## What a tall figure throws leaves the hand he throws with, a bottle and a torch, and comes down where the rules have it; another's as before.
-func _check_thrown(main: Main, p: Player, ally: Player) -> void:
+func _check_thrown(main: Main, solid: View3D, p: Player, ally: Player) -> void:
 	p.character.show_action(RigData.Anim.THROW, 3)
 	p.character.tall.show_now()
 	var origin: Vector2 = Combat.body_point(p.sim_position)
@@ -712,6 +712,11 @@ func _check_thrown(main: Main, p: Player, ally: Player) -> void:
 				var off: Vector2 = bottle.position - Vector2(CombatView.flask_offset(k))
 				var left: float = 0.0 if who == ally else maxf(1.0 - k * far / minf(CombatView.SHOT_EASE_PX, far), 0.0)
 				check(off.distance_to(from * left) < 1.0, "%.0f px, at %.1f of it: %s off its line" % [far, k, off])
+				solid.stuck.follow(a, null, 1.0 / 60.0, view)  # who draws it here, dot by dot
+				var drawn: Array[Stuck3D.Arrow] = solid.stuck.flying.filter(func(s: Stuck3D.Arrow) -> bool: return s.picture >= Stuck3D.FLASKS and s.picture < Stuck3D.BOMBS)
+				if check_eq(drawn.size(), 1, "one bottle"):
+					var there: Vector2 = MapCam.now.in_picture(drawn[0].at - f.pos) - Vector2(0.0, drawn[0].high - CombatView.flask_lift(k))
+					check(there.distance_to(from * left) < 0.01 and not bottle.visible, "and so it is drawn (%s)" % there)
 			a.flasks.clear()
 			view.sync([p, ally])
 	var there: Vector2i = Aim.cell_of(origin + Vector2(64, 0))
@@ -872,7 +877,7 @@ func _check_turned(main: Main, view: View3D) -> void:
 	shot.owner_id = ally.get_instance_id()
 	check(CombatView._aside(shot, [p, ally]) == Vector2.ZERO, "and his friend's, close by, does not leave it")
 	p.character.end_action()
-	_check_thrown(main, p, ally)
+	_check_thrown(main, view, p, ally)
 	_check_told(ally)
 	TallSheet._known[WHO] = whole()
 	p.character.be_tall(false)
