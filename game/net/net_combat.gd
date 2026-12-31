@@ -15,8 +15,8 @@ extends RefCounted
 ## RemoteClock.host_tick_at(now), t_draw = t_fresh - the delay): heretics' positions, HP, hurt and death
 ## frames, and the shots of other players. Two things are drawn at t_fresh instead, without the delay:
 ## a heretic's attack (the wind-up, the knife raised = the telegraph: Config.NET_ENEMY_WINDUP_FRESH, so a
-## player sees it as early as the wire allows and can still dodge) and this client's own shots (they appear
-## as soon as the host's event is here, not a buffer later). An attack the delayed sample is still in when
+## player sees it as early as the wire allows and can still dodge) and this client's own shots (from the
+## moment he lets them go: let_go). An attack the delayed sample is still in when
 ## it is over at t_fresh shows the heretic chasing (the state after an attack).
 ##
 ## M6b: thrown potions come like the shots (the host's thrown / broke events, reliable) and fly here on the
@@ -518,6 +518,14 @@ class ShotTrack:
 	## 2-3 (SfxEars, Stuck3D): what stopped it (Arena.Shot.stopped_by) and the shot last drawn for it, which is told too, and where.
 	var why: String = ""
 	var drawn: Arena.Shot
+	## One of this player's own that he saw leave before the host told of it (NetCombat.let_go; INF: none): when (t_fresh), under which id, by which of his
+	## frames, how many steps it has free before it here, and (until it is told) by when it has to be.
+	var since: float = INF
+	var shown_id: int = 0
+	var seq: int = 0
+	var free: float = 0.0
+	var told: bool = true
+	var due: float = INF
 
 	func ended(t: int, at: Vector2, p_why: String) -> void:
 		end_tick = t
@@ -545,8 +553,28 @@ class ShotTrack:
 	func raw(steps: float) -> Vector2:
 		return origin + dir * (speed / Config.NET_TICK_RATE) * clampf(steps, 0.0, float(life))
 
+	## Where it is drawn at host tick `t` in mirror `a`: at the host's place for it, or before that where OWN_SHOT_PACE has brought it, no further than what
+	## stands there. INF: not at all.
+	func seen_at(t: float, a: Arena) -> Vector2:
+		if since == INF:
+			return pos_at(t)
+		if told and end_tick >= 0 and t >= end_tick:
+			return Vector2.INF
+		var real: float = t - tick + 1.0 if told else 0.0
+		var ahead: float = (t - since) * OWN_SHOT_PACE
+		while free < ahead and free < life and ahead > real:
+			var from: Vector2 = raw(free)
+			var to: Vector2 = raw(free + OWN_SHOT_LOOK)
+			if not pierce and a._figure_at(to) != Vector2.INF or Combat.cells_on_line(from, to).any(func(c: Vector2i) -> bool: return Combat.stops(a.data, c, from, to)):
+				break
+			free += OWN_SHOT_LOOK
+		var p: Vector2 = raw(maxf(real, minf(ahead, free)))
+		return end_pos if end_tick >= 0 and p.distance_to(origin) > end_pos.distance_to(origin) else p
+
 	## Gone for good by host tick `t`.
 	func over(t: float) -> bool:
+		if not told:
+			return t >= due or t - since > OWN_SHOT_KEEP
 		return (end_tick >= 0 and t >= end_tick) or t - tick + 1.0 > life + 1
 
 
@@ -556,6 +584,16 @@ var data: WorldData
 var arena: Arena
 var foes: Dictionary[int, FoeTrack] = {}
 var shots: Dictionary[int, ShotTrack] = {}
+## A guest's own shot leaves the bow here as he lets it go (let_go), not when the host's word of it is here, a way there and back later: it goes at
+## OWN_SHOT_PACE of its speed until the host's has caught up with it, and is that one from there on, so it meets what it meets when it did. View only.
+## PROVISIONAL: at half, an arrow is the host's own after 55 px at 200 ms, 22 px at 50 ms. The steps it is looked at by for what stops it; how many ticks after
+## the host told of the frame that let it go its shot is waited for (it was cut: there is none), and at most.
+const OWN_SHOT_PACE: float = 0.5
+const OWN_SHOT_LOOK: float = 0.5
+const OWN_SHOT_WAIT: int = 15
+const OWN_SHOT_KEEP: int = 120
+var own_shots: Array[ShotTrack] = []  # those not told of yet
+var _own_id: int = 0
 ## M6b: thrown potions by id; flask events taken, the heretics seen poisoned (ids), for the results.
 var flasks: Dictionary[int, FlaskTrack] = {}
 var flask_events: int = 0
@@ -737,6 +775,7 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	_refused_until.clear()
 	foes.clear()
 	shots.clear()
+	own_shots.clear()
 	_own_blows.clear()
 	_stopped_at.clear()
 	_boss_hp = -1
@@ -924,12 +963,75 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 				t.kind = a.kind
 				t.speed = a.speed
 				t.life = a.life_ticks()
+			if t.owner == local_slot:
+				_known(t)
 			shots[e.id] = t
 		elif shots.has(e.id):
 			shots[e.id].ended(e.tick, e.pos, NetProtocol.SHOT_STOPS[e.why])
 			if shots[e.id].owner == local_slot and OWN_STOPS.has(shots[e.id].why):
 				_own_blows.append(OwnBlow.new(e.tick, e.pos, OWN_BLOW_PX, OwnBlow.of_shot(shots[e.id].item)))
 	return true
+
+
+## His frame `seq` let go what `p`, this player as predicted here, had on the string: a weapon's shot, or a skill's.
+func let_go(p: Player, item: StringName, aim: int, seq: int) -> void:
+	var one: ShotTrack = ShotTrack.new()
+	one.item = item
+	var reach: float = 0.0
+	var offs: Array[int] = [0]
+	if Skills.ALL.has(item):
+		one.speed = Skills.num_f(item, "speed") if item in [Skills.PIERCING_ARROW, Skills.FAN_SHOT] else 0.0
+		reach = Skills.num_f(item, "reach_px") if one.speed > 0.0 else 0.0
+		one.life = Skills.shot_life(item) if one.speed > 0.0 else 0
+		one.pierce = item == Skills.PIERCING_ARROW
+		if item == Skills.FAN_SHOT:
+			offs = Arena.fan_of(Skills.num_i(item, "arrows"), Skills.num_i(item, "spread_aim"))
+	else:
+		var a: Combat.Attack = Combat.attack_of(p, item)
+		if a != null and a.kind != Combat.Kind.MELEE:
+			one.kind = a.kind
+			one.speed = a.speed
+			one.life = a.life_ticks()
+			reach = a.reach
+	if one.speed <= 0.0:
+		return
+	var mid: int = arena._off_wall(p, aim, reach)
+	for off: int in offs:
+		var t: ShotTrack = ShotTrack.new()
+		t.item = item
+		t.kind = one.kind
+		t.pierce = one.pierce
+		t.speed = one.speed
+		t.life = one.life
+		t.owner = local_slot
+		t.origin = Combat.body_point(p.sim_position)
+		t.dir = Combat.aim_vector(mid + off)
+		t.since = _t_fresh
+		_own_id -= 1
+		t.shown_id = _own_id
+		t.seq = seq
+		t.told = false
+		own_shots.append(t)
+
+
+## The host tells of `t`, one of this player's own: the first he saw leave of its kind that was not told of yet is this one.
+func _known(t: ShotTrack) -> void:
+	for i: int in own_shots.size():
+		var o: ShotTrack = own_shots[i]
+		if o.item == t.item:
+			t.since = o.since
+			t.shown_id = o.shown_id
+			t.free = o.free
+			t.drawn = o.drawn
+			own_shots.remove_at(i)
+			return
+
+
+## The host had handled his frames up to `ack` at its tick `tick`: what one of them let go is told of by now, or soon.
+func handled(ack: int, tick: int) -> void:
+	for o: ShotTrack in own_shots:
+		if o.seq <= ack and o.due == INF:
+			o.due = tick + OWN_SHOT_WAIT
 
 
 ## 2-4a: an event of the heretics' things (NetProtocol "the heretics' events"), counted by name: its track. One already known (a newcomer's
@@ -1303,22 +1405,16 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 			shots.erase(id)
 			continue
 		var p: Vector2 = tr.pos_at(t)
-		if p == Vector2.INF:
-			continue
-		var s: Arena.Shot = Arena.Shot.new()
-		s.id = tr.id
-		s.kind = tr.kind
-		s.dir = tr.dir
-		s.origin = tr.origin  # 2-3: its frames step with the way flown (ShotArt.shot)
-		s.pos = p
-		s.item = tr.item
-		s.owner_id = bodies.get(tr.owner, 0)  # whose it is, for his own picture (Straw)
-		s.pierce = tr.pierce  # M9c
-		s.stopped_by = tr.why
-		tr.drawn = s
-		arena.shots.append(s)
-		if tr.owner == local_slot and tr.kind == Combat.Kind.ARROW:  # the piercing arrow and the third in a row fly on: nothing tells which it is
+		_draw_shot(tr, t)
+		if p != Vector2.INF and tr.owner == local_slot and tr.kind == Combat.Kind.ARROW:  # the piercing arrow and the third in a row fly on: nothing tells which it is
 			_own_blows.append(OwnBlow.new(t, p, OWN_PASS_PX, OwnBlow.of_shot(tr.item)))
+	for i: int in range(own_shots.size() - 1, -1, -1):
+		if own_shots[i].over(t_fresh):
+			if own_shots[i].drawn != null:
+				own_shots[i].drawn.stopped_by = "none"  # there was no such shot: it leaves nothing behind
+			own_shots.remove_at(i)
+		else:
+			_draw_shot(own_shots[i], t_fresh)
 	# M6b: the thrown potions and their splashes (this client's own at t_fresh, the others' at t_draw).
 	arena.flasks.clear()
 	arena.splashes.clear()
@@ -1415,6 +1511,24 @@ func _sample_foe_things(t_fresh: float, positions: Dictionary[int, Vector2]) -> 
 		if src.kind == CorruptionSpread.Kind.SHRINE:
 			src.hp = ash_hp.get(c, src.hp)
 			src.flash = clampi(Config.HIT_FLASH_TICKS - (tick - ash_hit[c]), 0, Config.HIT_FLASH_TICKS) if ash_hit.has(c) else 0
+
+
+func _draw_shot(tr: ShotTrack, t: float) -> void:
+	var p: Vector2 = tr.seen_at(t, arena)
+	if p == Vector2.INF:
+		return
+	var s: Arena.Shot = Arena.Shot.new()
+	s.id = tr.id if tr.shown_id == 0 else tr.shown_id
+	s.kind = tr.kind
+	s.dir = tr.dir
+	s.origin = tr.origin  # 2-3: its frames step with the way flown (ShotArt.shot)
+	s.pos = p
+	s.item = tr.item
+	s.owner_id = bodies.get(tr.owner, 0)  # whose it is, for his own picture (Straw)
+	s.pierce = tr.pierce  # M9c
+	s.stopped_by = tr.why
+	tr.drawn = s
+	arena.shots.append(s)
 
 
 ## This player's blow by hand `o` came down at host tick `tick` (SessionClient: his own frames, by the last of them that the host has handled).

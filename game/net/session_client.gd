@@ -929,6 +929,8 @@ func _apply_states(payload: PackedByteArray) -> void:
 				_show_predicted(false)
 				_hear_cut(st)
 				_tell_swings(batch.tick, st.ack)
+				if combat != null:
+					combat.handled(st.ack, batch.tick)
 				_tell_lead(batch.tick, st.ack)
 			if prediction.vitals_corrections > off:
 				s.log_event("vitals_correction", prediction.last_vitals_mismatch)
@@ -1112,6 +1114,12 @@ func _feel_torch(me: Player, f: NetProtocol.InputFrame) -> void:
 			s.torch_let_go.emit(me.data.map_id, Combat.body_point(me.sim_position), st.action_cell, true, 0)
 
 
+## And his own arrow or light the bow or the staff (NetCombat.let_go).
+func _feel_shot(me: Player, frame: NetProtocol.InputFrame) -> void:
+	if frame != null and combat != null and me.action_anim >= 0 and me.action_tick == Player.impact_tick_of(me.action_item, me.action_anim):
+		combat.let_go(me, me.action_item, me.action_aim, frame.seq)
+
+
 func tick(action: NetBot.Action) -> void:
 	_log_unlisted()
 	var me: Player = s.local.player
@@ -1151,6 +1159,7 @@ func tick(action: NetBot.Action) -> void:
 	me.look_on(f)
 	_feel_dust(me, f)
 	_feel_torch(me, f)
+	_feel_shot(me, frame)
 	_count_slip(me, frame)
 	_note_swing(me, frame)
 	if prediction.step_events & PlayerSim.CHANNEL_DONE:
