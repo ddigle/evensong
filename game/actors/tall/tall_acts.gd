@@ -36,14 +36,13 @@ static func of(sheet: TallSheet, anim: int, drinks: bool) -> StringName:
 
 
 ## What a class's figure has in its hand of `item`, the thing in his: the weapon of its class by its tier, and anything else by its name (&"torch", &"hoe"),
-## another class's weapon by that of the basic one. Of what its sheet has no picture of, its hand is empty (TallSheet.Move.shows).
+## another class's weapon too, whose tier is in it (&"pickaxe_t1"). Of what its sheet has no picture of, its hand is empty (TallSheet.Move.shows).
 static func held(class_id: String, item: StringName) -> StringName:
 	var plain: StringName = Element.plain(item)
 	if plain.is_empty():
 		return TallSheet.NONE
-	var thing: StringName = Gear.base(plain)
-	if thing != Config.CLASS_WEAPONS.get(Thief.look(class_id), &""):
-		return thing
+	if Gear.base(plain) != Config.CLASS_WEAPONS.get(Thief.look(class_id), &""):
+		return plain
 	return TallSheet.KINDS[clampi(Gear.tier(plain), 0, TallSheet.KINDS.size() - 1)]
 
 
