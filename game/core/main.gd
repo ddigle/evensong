@@ -1783,8 +1783,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
-			var what: String = "가방"
-			if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
+			var on: int = d.get_value(WorldData.Layer.PLACEABLE, cell)
+			var what: String = NamesKo.FIND_LOAD if on == WorldData.PLACEABLE_LOAD else "가방"
+			if on not in WorldData.BAGS:
 				var plant: StringName = WorldItems.plant_to_take(d, p.class_id(), p.inventory, cell)
 				if plant.is_empty():
 					var drop: WorldData.Drop = WorldItems.drop_to_take(d, p.inventory, cell)
@@ -7558,6 +7559,9 @@ func craft_row(i: int) -> void:
 	if _in_session() and not r.vow.is_empty() and world_progress() != null and world_progress().vow_held == r.vow:
 		say_refused(Crafting.WHY_VOW_HELD, "recipe")  # his own to know: the host hears of the call alone
 		return
+	if _in_session() and r.gleams:
+		_ask_gleam(r)
+		return
 	var steps: Array[Crafting.Recipe] = Crafting.steps(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests)
 	hud.made_first(r, steps)
 	if _in_session() and not (r.tomb or r.day):
@@ -7596,9 +7600,7 @@ func craft_row(i: int) -> void:
 	elif o.ok() and r.day:
 		_take_day(r)
 	elif o.ok() and r.gleams:
-		var named: StringName = vow.put_gleam(r.output, player.class_id())
-		print("EVENSONG_VOW gleam %s" % named)
-		Feel.gleamed(player, _station_feet(), Vow.gleam(named))
+		_put_gleam(r)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored,
 			"" if o.steps.is_empty() else " first=%s" % ",".join(o.steps.map(func(by: Crafting.Recipe) -> String: return by.id))])
@@ -7609,6 +7611,25 @@ func craft_row(i: int) -> void:
 	else:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
 		say_refused(o.why, "recipe")
+	hud.crafting.refresh()
+
+
+## The name his silver weapon goes by gets its gleam, for what `r` took.
+func _put_gleam(r: Crafting.Recipe) -> void:
+	var named: StringName = vow.put_gleam(r.output, player.class_id())
+	print("EVENSONG_VOW gleam %s" % named)
+	Feel.gleamed(player, _station_feet(), Vow.gleam(named))
+
+
+## And in a session: the host takes the silver, and here it has its gleam at once. It is his own file's, only he sees it and it makes him no stronger, so his
+## machine does not wait to be told; but it asks for none it cannot see the silver for, or the host might take that for nothing.
+func _ask_gleam(r: Crafting.Recipe) -> void:
+	var why: String = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), hud.crafting.surface, hud.crafting.chests)
+	if not why.is_empty():
+		say_refused(why, "recipe")
+		return
+	net.queue_op(craft_request(Crafting.index_of(r.id)))
+	_put_gleam(r)
 	hud.crafting.refresh()
 
 

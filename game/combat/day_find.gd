@@ -1,16 +1,17 @@
 class_name DayFind
 extends RefCounted
 ## One quiet thing a day in the second dungeon (docs/design/foes.md "날마다 하나", ○; Config.DAY_FIND_*), in a room nothing else happens in
-## (QuietRooms.Picks.finds), and nobody is told of it: silver ore somebody left before the cracked rock he had it from, or a lantern that is out.
+## (QuietRooms.Picks.finds), and nobody is told of it: silver ore somebody left before the cracked rock he had it from, a lantern that is out, or the load of
+## a pilgrim who went before.
 ## Whoever lights that has a room where no foe comes up till the day is over. What and where goes by the world's seed and the day; the file keeps the
 ## last day one was laid, as a number by its name (KEY) among the villagers' favours (WorldProgress.tales). Stepped by its arena while someone is on
 ## the map; it is laid, and the last one taken away, only while nobody sees the place.
 
-## Day about (kind_of).
-enum Kind { SILVER, LAMP }
+## In three days each once, and never the same as the day before (kind_of).
+enum Kind { SILVER, LAMP, LOAD }
 
 const KEY: StringName = &"find"
-const KINDS: int = 2
+const KINDS: int = 3
 const UP: Vector2i = Vector2i(0, -1)
 
 
@@ -19,7 +20,7 @@ class Nook:
 	extends RefCounted
 	var room: Rect2i = Rect2i()
 	## By Kind. Of SILVER the tile of rock, two above the floor before it.
-	var tiles: Array[Array] = [[], []]
+	var tiles: Array[Array] = [[], [], []]
 
 
 class Spot:
@@ -76,6 +77,8 @@ static func nook(data: WorldData, room: Rect2i) -> Nook:
 				out.tiles[Kind.SILVER].append(c + 2 * UP)
 			if lamp_fits(data, c):
 				out.tiles[Kind.LAMP].append(c)
+			if is_free(data, c) and DungeonGen.STEPS.any(func(d: Vector2i) -> bool: return Movement.is_blocked(data, c + d)):
+				out.tiles[Kind.LOAD].append(c)  # by a wall
 	return out
 
 
@@ -103,11 +106,26 @@ static func lamp_fits(data: WorldData, c: Vector2i) -> bool:
 
 
 static func fits(data: WorldData, s: Spot) -> bool:
-	return rock_fits(data, s.cell) if s.kind == Kind.SILVER else lamp_fits(data, s.cell)
+	match s.kind:
+		Kind.SILVER:
+			return rock_fits(data, s.cell)
+		Kind.LAMP:
+			return lamp_fits(data, s.cell)
+	return is_free(data, s.cell) and not _bag_in(data, s.room)
 
 
+## Whether somebody's death bag lies in room `r`: a load beside it could be taken for his.
+static func _bag_in(data: WorldData, r: Rect2i) -> bool:
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
+			if data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_BAG:
+				return true
+	return false
+
+
+## Shifted by one every three days: else each kind had the same ambush (Ambush) and the same guests (MixedDay) with it for good, which go by threes too.
 static func kind_of(world_seed: int, day: int) -> Kind:
-	return posmod(day + hash([world_seed, "find"]), KINDS) as Kind
+	return posmod(day + floori(day / float(KINDS)) + hash([world_seed, "find"]), KINDS) as Kind
 
 
 ## `day`'s on map `data` (null: none). By the ground as generated and the tomb, which stays where it is: so the same whenever it is asked.
@@ -158,7 +176,10 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if today == null or _watched(a, players, today) or was != null and _watched(a, players, was):
 		return []
 	var out: Array[EditLog.WorldEdit] = _taken_away(a.data, was)
-	if fits(a.data, today) and a.data.drops.size() + a.drops_due.size() < Config.MAX_DROPS:  # else none while what was built there stands
+	var room: int = Config.MAX_DROPS - a.data.drops.size() - a.drops_due.size()
+	if today.kind == Kind.LOAD and a.data.layers[WorldData.Layer.PLACEABLE].has(WorldData.PLACEABLE_LOAD):
+		laid(p)  # nobody took the last one: no other
+	elif fits(a.data, today) and room >= Config.DAY_FIND_LOAD.size():  # else none while what was built there stands, or a bag lies by the load
 		out.append_array(lay(a.data, today))
 		laid(p)
 	return out
@@ -174,17 +195,27 @@ func _watched(a: Arena, players: Array[Player], s: Spot) -> bool:
 
 static func lay(data: WorldData, s: Spot) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
-	if s.kind == Kind.SILVER:
-		var ore: StringName = Walls.ORE_ITEMS[Walls.ORE_SILVER]
-		out.append(EditLog.WorldEdit.new(WorldData.Layer.WALL, s.cell, Walls.pack(Walls.KIND_ROCK, Config.DAY_FIND_ROCK_HITS)))
-		out.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), ore, Config.DAY_FIND_ORE, ItemDB.normalize_grade(ore),
-			s.floor_cell() * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2))))
-	else:
-		out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, s.cell, WorldData.PLACEABLE_LANTERN_OUT))
+	match s.kind:
+		Kind.SILVER:
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.WALL, s.cell, Walls.pack(Walls.KIND_ROCK, Config.DAY_FIND_ROCK_HITS)))
+			out.append(_drop(data, Walls.ORE_ITEMS[Walls.ORE_SILVER], Config.DAY_FIND_ORE, s.floor_cell()))
+		Kind.LAMP:
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, s.cell, WorldData.PLACEABLE_LANTERN_OUT))
+		Kind.LOAD:
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, s.cell, WorldData.PLACEABLE_LOAD))
+			for row: Array in Config.DAY_FIND_LOAD:
+				var item: StringName = row[0]
+				var n: int = row[1]
+				out.append(_drop(data, item, n, s.cell))
 	return out
 
 
-## The day's before (null: none): the lantern, lit or not, and the cracks. The ore stays where it lies, as any on the ground.
+static func _drop(data: WorldData, item: StringName, n: int, c: Vector2i) -> EditLog.WorldEdit:
+	return EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, n, ItemDB.normalize_grade(item),
+		c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)))
+
+
+## The day's before (null: none): the lantern, lit or not, and the cracks. The ore stays where it lies, as any on the ground, and so does a load.
 static func _taken_away(data: WorldData, was: Spot) -> Array[EditLog.WorldEdit]:
 	if was == null:
 		return []
@@ -196,7 +227,7 @@ static func _taken_away(data: WorldData, was: Spot) -> Array[EditLog.WorldEdit]:
 	return []
 
 
-## --test-room=find:<0..1>: the next day's (today's first) of that kind (Kind), the day moved on to it; the caller lays it. Null: no such place.
+## --test-room=find:<0..2>: the next day's (today's first) of that kind (Kind), the day moved on to it; the caller lays it. Null: no such place.
 static func for_test(data: WorldData, kind: int) -> Spot:
 	var p: WorldProgress = data.progress
 	while kind_of(data.world_seed, p.day) != kind:

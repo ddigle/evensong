@@ -76,7 +76,7 @@ func update_drop(id: int) -> void:
 
 ## M4a: drop `d` lies in a death bag (its tile is a bag tile).
 func in_bag(d: WorldData.Drop) -> bool:
-	return data.get_value(WorldData.Layer.PLACEABLE, d.cell()) == WorldData.PLACEABLE_BAG
+	return data.get_value(WorldData.Layer.PLACEABLE, d.cell()) in WorldData.BAGS
 
 
 ## M4a: a bag appeared on / left tile `c`: redraw the drops there.
