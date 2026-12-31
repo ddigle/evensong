@@ -16,6 +16,8 @@ float foot_row(inout vec3 v, inout vec2 uv, float high) {
 // the dots of a picture that has the screen's own would not lie on them. How near it is stays as it is.
 // < 0: a dot of its sheet is one of the picture's (Cards3D: what grows and what was dropped, which go to their dots here, for they are not laid anew every frame).
 instance uniform float as_far : instance_index(11) = 0.0;
+// > 0: its picture is in the flat game's px and the dots of what is seen are finer: its steps are cut into those (finer.gdshaderinc).
+instance uniform float coarse : instance_index(12) = 0.0;
 
 vec4 on_screen(mat4 projection, vec3 v) {
 	return projection * vec4(v.xy, as_far > 0.0 ? -as_far : v.z, 1.0);

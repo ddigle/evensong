@@ -1983,6 +1983,15 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
 	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS, NetProtocol.Note.SHRINE_CRIES]
+## What each of these makes an end of: the note that told him what to do about it goes as this one comes (Main._on_told).
+const TOLD_ENDS: Dictionary[int, int] = {NetProtocol.Note.AMBUSH_BEATEN: NetProtocol.Note.AMBUSHED,
+	NetProtocol.Note.TOMB_OPENED: NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_WON: NetProtocol.Note.TOMB_OPENED,
+	NetProtocol.Note.RUNNER_CAUGHT: NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAME: NetProtocol.Note.RUNNER_RUNS,
+	NetProtocol.Note.CHAPEL_BROKEN: NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE: NetProtocol.Note.CHAPEL_SEEN,
+	NetProtocol.Note.PROCESSION_PRAYS: NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_NONE: NetProtocol.Note.PROCESSION_COMES,
+	NetProtocol.Note.PROCESSION_STOPPED: NetProtocol.Note.PROCESSION_PRAYS, NetProtocol.Note.PROCESSION_DONE: NetProtocol.Note.PROCESSION_PRAYS,
+	NetProtocol.Note.HAULER_CAUGHT: NetProtocol.Note.HAULER_RUNS, NetProtocol.Note.HAULER_GONE: NetProtocol.Note.HAULER_RUNS,
+	NetProtocol.Note.PACK_DEN: NetProtocol.Note.PACK_HOWLS}
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}
