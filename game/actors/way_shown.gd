@@ -1,6 +1,6 @@
 class_name WayShown
 extends RefCounted
-## Which of the eight ways on the map a player is shown looking (Aim.Sector), in a picture with the ground turned (MapCam.turns). The rules know four
+## Which of the eight ways on the map a player is shown looking (Aim.Sector). It matters in a picture with the ground turned (MapCam.turns): the rules know four
 ## (Player.facing), and there those four are the picture's diagonals: walking straight to its right he faces north or east, whichever came last, so what
 ## is drawn, a standing dash and a controller at rest take this. Never further from the rules' facing than the way next to it.
 
@@ -16,10 +16,10 @@ var sector: int = Aim.Sector.SOUTH
 var _way: Vector2 = Vector2.ZERO
 
 
-## A tick on the way `dir` over the map.
-func goes(dir: Vector2) -> void:
+## `ticks` on the way `dir` over the map.
+func goes(dir: Vector2, ticks: float = 1.0) -> void:
 	var to: Vector2 = dir.normalized()
-	_way = to if _way.dot(to) <= 0.01 else _way.lerp(to, EASE)
+	_way = to if _way.dot(to) <= 0.01 else _way.lerp(to, 1.0 - pow(1.0 - EASE, ticks))
 	_look(_way)
 
 
@@ -32,6 +32,17 @@ func aims(to: Vector2) -> void:
 func _look(to: Vector2) -> void:
 	if to != Vector2.ZERO and absf(angle_difference(sector * PI / 4.0, to.angle())) > PI / 8.0 + EDGE:
 		sector = Aim.sector(to, sector)
+
+
+## Which side of the rules' `facing` it is: -1 the way before it (Aim.Sector: against the clock), 0 the same, 1 the one after.
+func turn(facing: int) -> int:
+	return clampi(posmod(sector - OF_FACING[facing] + 4, 8) - 4, -1, 1)
+
+
+## Somebody else's blow, as his state tells it (NetProtocol.PlayerState.turn).
+func told(facing: int, side: int) -> void:
+	sector = posmod(OF_FACING[facing] + side, 8)
+	_way = Vector2.from_angle(sector * PI / 4.0)
 
 
 func keep(facing: int) -> void:
