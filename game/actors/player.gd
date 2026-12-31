@@ -288,6 +288,8 @@ var data: WorldData
 ## Feet position (float, simulation). `position` is this rounded (or between ticks, see above).
 var sim_position: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
+## With the ground turned: the way he is shown looking (looks).
+var shown: WayShown = WayShown.new()
 var last_input: Vector2i = Vector2i.ZERO
 ## Walk animation (input held), idle otherwise.
 var walking: bool = false
@@ -946,7 +948,26 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			f.channel = false
 	_aim_input = aiming or use_held
 	f.look = Aim.facing(to_mouse, facing) if (_aim_input or f.anim >= 0) else -1
+	if f.dash and input == Vector2i.ZERO and MapCam.now.turns != 0 and vitals.alive() and _dash_ready():
+		f.dir = looks()  # standing: the way he is shown, not the rules' four; and only when it goes, or he would step aside
 	return f
+
+
+## The way he looks, one of eight on the map: the rules' facing, but in a turned picture the way he is shown.
+func looks() -> Vector2i:
+	return PlayerSim.facing_vector(facing) if MapCam.now.turns == 0 else Aim.SECTOR_OFFSETS[shown.sector]
+
+
+## After a tick of `frame`: his blow's way, his dash's, the mouse's while he aims, else the way he walks.
+func _look_on(frame: NetProtocol.InputFrame) -> void:
+	if vitals.dashing():
+		shown.aims(Vector2(vitals.dash_dir))
+	elif action_anim >= 0:
+		shown.aims(Combat.aim_vector(action_aim))
+	elif frame.look >= 0:
+		shown.aims(Combat.aim_vector(frame.aim))
+	elif walking:
+		shown.goes(Vector2(frame.dir))
 
 
 ## Runs one input frame with PlayerSim.step (the frame's `anim` = the use it starts, -1 for none)
@@ -1006,6 +1027,8 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		if events & PlayerSim.DIED:
 			skills.on_death()
 	aim_active = (_aim_input or action_anim >= 0) and vitals.alive()
+	if MapCam.now.turns != 0:
+		_look_on(frame)
 	_sync_view()
 	if events & PlayerSim.ENDED:
 		action_finished.emit(before)
@@ -1582,8 +1605,12 @@ func _sync_view() -> void:
 	_sounds()
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle
 	# that is not the one shown, goes through (the same value redraws what is already drawn).
-	if character.direction != facing:
-		character.direction = facing as RigData.Dir
+	var seen: int = facing
+	if MapCam.now.turns != 0:
+		shown.keep(facing)
+		seen = shown.picture(facing)
+	if character.direction != seen:
+		character.direction = seen as RigData.Dir
 	if character.walking != walking or character.action < 0 and character.anim != (RigData.Anim.WALK if walking else RigData.Anim.IDLE):
 		character.walking = walking
 	character.visible = vitals.life != Vitals.Life.DEAD
