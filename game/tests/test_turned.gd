@@ -88,6 +88,16 @@ func _check_hands() -> void:
 	check((Pad.aim_point(p) - Pad._aim_from(p)).normalized().is_equal_approx(Vector2.RIGHT), "at rest: the way he faces, which is the map's")
 	Pad._aim = aim
 	Pad._tilt = tilt
+	# A glance at something on the map (PlayerCamera): the straight camera's own, turned.
+	var straight: MapCam = _turned().turned_by(0)
+	for i: int in 16:
+		var at: Vector2 = Vector2.from_angle(TAU * i / 16.0) * 1200.0  # off the screen every way (it shows more of the ground up and down than aside)
+		MapCam.now = cam
+		var goes: Vector2 = PlayerCamera._shift(Vector2(20.0, -30.0), at, Vector2(640, 360))
+		MapCam.now = straight
+		check(goes.distance_to(cam.on_map(PlayerCamera._shift(cam.in_picture(Vector2(20.0, -30.0)), cam.in_picture(at), Vector2(640, 360)))) < 0.01 and goes.length() > 1.0,
+			"a glance %d goes where the picture shows it (%s)" % [i, goes])
+	MapCam.now = cam
 
 
 ## A look from the eye onto a figure's picture, for any camera: so far beside him and so far up him, as the rules' box has it (Combat.shot_hits_body).
