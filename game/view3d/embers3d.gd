@@ -11,6 +11,7 @@ const MOST: int = 64
 ## looks to and up: the coal, a hound's head (of one that runs away too), the torch as drawn; how much of its red falls on him, and on a hound.
 const SIZE: float = 2.7
 const HAND: Vector2 = Vector2(8.0, 10.0)
+const HIP: Vector2 = Vector2(6.0, 7.5)  # of a tall one: it hangs there by its chains, whatever his hands do
 const HEAD: Vector2 = Vector2(9.0, 12.0)
 const HEAD_AWAY: Vector2 = Vector2(5.0, 21.0)
 const TORCH: Vector2 = Vector2(8.0, 17.0)
@@ -34,6 +35,9 @@ func _init() -> void:
 	custom_aabb = AABB(Vector3(-1000.0, -10.0, -1000.0), Vector3(3000.0, 60.0, 3000.0))  # they go with whoever carries them
 	var look: ShaderMaterial = ShaderMaterial.new()
 	look.shader = View3D.shader("res://view3d/embers.gdshader")
+	if MapCam.now.dotted:
+		look.set_shader_parameter(&"fine", true)
+		look.set_shader_parameter(&"coal", ShotArt.sheet("coal"))
 	look.render_priority = 2  # over water and the signs on the ground (View3D)
 	material_override = look
 
@@ -52,7 +56,7 @@ func end() -> void:
 ## Where his coal is, px from his feet, y down.
 static func place(h: Heretic) -> Vector2:
 	if h.tall != null:  # on the side the picture has him look to
-		var own: Vector2 = HEAD if h.kind == HereticSim.HOUND else HAND
+		var own: Vector2 = HEAD if h.kind == HereticSim.HOUND else HIP
 		return Vector2(-own.x if h.tall.left() else own.x, -own.y)
 	if h.kind == HereticSim.HOUND:  # drawn from the side whichever way it goes: on its head, where that is turned (Heretic.SIDELONG)
 		var head: Vector2 = HEAD_AWAY if h.facing == RigData.Dir.NORTH else HEAD
