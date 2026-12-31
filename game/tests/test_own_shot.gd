@@ -30,6 +30,7 @@ func run() -> Array[String]:
 	_check_kinds()
 	_check_cut()
 	_check_friend()
+	_check_bottle()
 	return failures
 
 
@@ -168,23 +169,23 @@ func _check_kinds() -> void:
 	_world()
 	var fan: Array[Seen] = _shoot(Skills.FAN_SHOT, 10)
 	check_eq(fan.size(), Skills.num_i(Skills.FAN_SHOT, "arrows"), "the fan's, each once")
+	_world()
 	for item: StringName in [&"sword", &"pickaxe", &"torch", Skills.TAUNT, Skills.HEAL] as Array[StringName]:
-		_nc.own_shots.clear()
 		_nc.let_go(_p, item, 0, 1)
-		check(_nc.own_shots.is_empty(), "nothing leaves his hand with %s" % item)
+		check(_nc.shots.is_empty() and _nc.flasks.is_empty(), "nothing leaves his hand with %s" % item)
 
 
 ## The host had him struck before he let go: there was no arrow.
 func _check_cut() -> void:
 	_world()
 	var one: Seen = _shoot(&"bow", 15, -1.0, true)[0]
-	check_eq([one.gone, one.ended], [15 + NetCombat.OWN_SHOT_WAIT, "none"], "it is gone soon after the host's word on that frame, and sticks nowhere")
-	check(_nc.own_shots.is_empty(), "nothing is waited for any more")
+	check_eq([one.gone, one.ended], [15 + NetCombat.OWN_WAIT_TICKS, "none"], "it is gone soon after the host's word on that frame, and sticks nowhere")
+	check(_nc.shots.is_empty(), "nothing is waited for any more")
 	_world()
 	_nc.sample(100.0, 6.0)
 	_nc.let_go(_p, &"bow", 0, 7)
 	_nc.reset(_host.map_id, _host.data)
-	check(_nc.own_shots.is_empty(), "nor on another map")
+	check(_nc.shots.is_empty(), "nor on another map")
 
 
 ## A shot he did not see leave (a friend's, or one his machine did not expect) comes as it did.
@@ -193,3 +194,54 @@ func _check_friend() -> void:
 	var one: Seen = _shoot(&"bow", 15, -1.0, false, false)[0]
 	check(one.px[14] == INF and one.px[15] > 0.0, "it is there when the host says so")
 	check(one.id > 0, "under the host's number")
+
+
+## The herbalist's bottle leaves his hand the same way, and breaks when and where the host's does.
+func _check_bottle() -> void:
+	for row: Array in [[0, false], [6, false], [15, false], [15, true]]:
+		var late: int = row[0]
+		var cut: bool = row[1]
+		_world()
+		var what: String = "a bottle %d late%s: " % [late, ", cut" if cut else ""]
+		var at: Vector2 = Combat.body_point(FEET) + Vector2(70, 0)
+		_p.action_anim = RigData.Anim.THROW
+		_nc.sample(float(T0), 6.0)
+		_nc.let_go(_p, &"potion_poison", 0, 7, at)
+		_p.action_anim = -1
+		var px: Array[float] = []
+		var ids: Dictionary[int, bool] = {}
+		var broke: int = -1
+		var splash: int = -1
+		for i: int in 80:
+			_host.now = T0 + i
+			if i == late:
+				_nc.handled(7, T0 + i)
+				if not cut:
+					_host.throw_potion(_there, &"potion_poison", ItemDB.Grade.COMMON, at, SLOT)
+			if i >= late:
+				for f: Arena.Flask in _host.flasks:
+					_host._step_flask(f, [])
+			for e: NetProtocol.ShotEvent in _host.shot_events:
+				broke = i if e.kind == NetProtocol.ShotEvent.Kind.SPLASH else broke
+				_nc._on_flask(e)
+			_host.shot_events.clear()
+			_nc.sample(float(T0 + i), 6.0)
+			check(_nc.arena.flasks.size() <= 1, what + "one at a time")
+			for f: Arena.Flask in _nc.arena.flasks:
+				ids[f.id] = true
+				px.append(f.pos.distance_to(f.origin))
+			splash = i if splash < 0 and not _nc.arena.splashes.is_empty() else splash
+		check(ids.size() == 1 and px[0] < Config.THROW_SPEED / Config.NET_TICK_RATE + 0.01, what + "in his hand as he lets it go, and the same one all the way (%s)" % ids)
+		var back: int = 0
+		for i: int in range(1, px.size()):
+			back += int(px[i] < px[i - 1] - 0.01)
+		check_eq(back, 0, what + "it never goes back")
+		var step: float = Config.THROW_SPEED / Config.NET_TICK_RATE
+		check(late == 0 or absf(px[late - 1] - ((late - 1) * NetCombat.OWN_PACE + 1.0) * step) < step, what + "on its way before the host's word (%.1f px)" % px[late - 1])
+		if not cut and late < 15:
+			check(absf(px[2 * late + 2] - (late + 3) * step) < 0.01, what + "and then the host's (%.1f px)" % px[2 * late + 2])
+		if cut:
+			check_eq([px.size(), splash], [late + NetCombat.OWN_WAIT_TICKS, -1], what + "gone soon after the host's word, and nothing breaks")
+		else:
+			check(broke > late and splash == broke and px.size() == broke, what + "it breaks when the host's does (%s)" % [[broke, splash, px.size()]])
+		check(_nc.flasks.is_empty(), what + "nothing is left of it")

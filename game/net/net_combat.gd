@@ -79,6 +79,35 @@ class StrikeTrack:
 	var delay: int = 0
 
 
+## What a guest lets go leaves his hand here at once (let_go), not when the host's word of it is here, a way there and back later: it goes at OWN_PACE of its
+## speed until the host's has caught up with it, and is that one from there on, so it meets what it meets when it did. View only. PROVISIONAL: at half, an arrow
+## is the host's own after 55 px at 200 ms, 22 px at 50 ms. The steps a shot is looked at by for what stops it; how many ticks after the host told of the frame
+## that let it go it is waited for (it was cut: there is none), and at most.
+const OWN_PACE: float = 0.5
+const OWN_LOOK: float = 0.5
+const OWN_WAIT_TICKS: int = 15
+const OWN_KEEP_AT_MOST: int = 120
+var _own_id: int = 0  # below nought: those the host has not told of yet are among the others by such a one, and are shown by it to the end
+
+
+class OwnTrack:
+	extends RefCounted
+	var item: StringName = &""
+	## When he saw it leave (t_fresh; INF: he did not), under which id it is shown (0: the host's), by which of his frames he let it go, whether the host has
+	## told of it, and by when it has to.
+	var since: float = INF
+	var shown_id: int = 0
+	var seq: int = 0
+	var told: bool = true
+	var due: float = INF
+
+	func ahead(t: float) -> float:
+		return (t - since) * OWN_PACE
+
+	func never_came(t: float) -> bool:
+		return not told and (t >= due or t - since > OWN_KEEP_AT_MOST)
+
+
 ## M9c: a healing zone (Arena.Zone: until tick + duration, or its early end).
 class ZoneTrack:
 	extends RefCounted
@@ -95,13 +124,12 @@ class ZoneTrack:
 ## M6b: one thrown potion as the host's events tell it. `path` = where it is after each host tick from the tick it
 ## left the hand (Arena.flask_points, the host's own steps), up to the tick it lands on its target.
 class FlaskTrack:
-	extends RefCounted
+	extends OwnTrack
 	## IMPL (named in M6-fix): ticks of path beyond the ticks a whole range takes (float slack), and how long a
 	## bottle without its broke event stays before the client forgets it (1 s).
 	const FLASK_PATH_SPARE_TICKS: int = 2
 	const FLASK_WAIT_BROKE_TICKS: int = Config.NET_TICK_RATE
 	var id: int = 0
-	var item: StringName = &""
 	var owner: int = 255
 	## M9 review: the slot of the ally a healing or buff bottle follows (NetProtocol.NO_SLOT = none): its path is built again
 	## toward that player as drawn here while it flies (NetCombat.sample), like the host's bottle follows the ally (Arena).
@@ -143,11 +171,13 @@ class FlaskTrack:
 	## Where the bottle is at host time `t` (after tick floor(t)'s step, between ticks on the way), or Vector2.INF
 	## when it is not in the air.
 	func pos_at(t: float) -> Vector2:
-		if not thrown or t < tick:
+		if not thrown or t < tick and since == INF:
 			return Vector2.INF
-		var k: float = t - tick
-		var i: int = floori(k)
 		var last: int = last_flying()
+		var k: float = t - tick if told else 0.0
+		if since != INF and k <= last:
+			k = maxf(k, minf(ahead(t), last))
+		var i: int = floori(k)
 		if i > last or path.is_empty():
 			return Vector2.INF
 		if i < last:
@@ -164,6 +194,8 @@ class FlaskTrack:
 	## Gone for good by host time `t`: its splash shown; without a broke event (it cannot be lost: reliable, but a
 	## map change may cut it off), FLASK_WAIT_BROKE_TICKS after its flight and splash would have ended.
 	func over(t: float) -> bool:
+		if not told:
+			return never_came(t)
 		if end_tick >= 0:
 			return floori(t) - end_tick >= Config.SPLASH_SHOW_TICKS
 		return t - tick > path.size() + Config.SPLASH_SHOW_TICKS + FLASK_WAIT_BROKE_TICKS
@@ -501,9 +533,8 @@ class CastTrack:
 
 
 class ShotTrack:
-	extends RefCounted
+	extends OwnTrack
 	var id: int = 0
-	var item: StringName = &""
 	var kind: int = Combat.Kind.ARROW
 	## M9c: the piercing arrow (drawn with its tail).
 	var pierce: bool = false
@@ -518,14 +549,7 @@ class ShotTrack:
 	## 2-3 (SfxEars, Stuck3D): what stopped it (Arena.Shot.stopped_by) and the shot last drawn for it, which is told too, and where.
 	var why: String = ""
 	var drawn: Arena.Shot
-	## One of this player's own that he saw leave before the host told of it (NetCombat.let_go; INF: none): when (t_fresh), under which id, by which of his
-	## frames, how many steps it has free before it here, and (until it is told) by when it has to be.
-	var since: float = INF
-	var shown_id: int = 0
-	var seq: int = 0
-	var free: float = 0.0
-	var told: bool = true
-	var due: float = INF
+	var free: float = 0.0  # one he saw leave: how many steps there are before what stops it here
 
 	func ended(t: int, at: Vector2, p_why: String) -> void:
 		end_tick = t
@@ -553,28 +577,28 @@ class ShotTrack:
 	func raw(steps: float) -> Vector2:
 		return origin + dir * (speed / Config.NET_TICK_RATE) * clampf(steps, 0.0, float(life))
 
-	## Where it is drawn at host tick `t` in mirror `a`: at the host's place for it, or before that where OWN_SHOT_PACE has brought it, no further than what
-	## stands there. INF: not at all.
+	## Where it is drawn at host tick `t` in mirror `a`: at the host's place for it, or where it is ahead of that, no further than what stands there. INF: not
+	## at all.
 	func seen_at(t: float, a: Arena) -> Vector2:
 		if since == INF:
 			return pos_at(t)
 		if told and end_tick >= 0 and t >= end_tick:
 			return Vector2.INF
 		var real: float = t - tick + 1.0 if told else 0.0
-		var ahead: float = (t - since) * OWN_SHOT_PACE
-		while free < ahead and free < life and ahead > real:
+		var on: float = ahead(t)
+		while free < on and free < life and on > real:
 			var from: Vector2 = raw(free)
-			var to: Vector2 = raw(free + OWN_SHOT_LOOK)
+			var to: Vector2 = raw(free + OWN_LOOK)
 			if not pierce and a._figure_at(to) != Vector2.INF or Combat.cells_on_line(from, to).any(func(c: Vector2i) -> bool: return Combat.stops(a.data, c, from, to)):
 				break
-			free += OWN_SHOT_LOOK
-		var p: Vector2 = raw(maxf(real, minf(ahead, free)))
+			free += OWN_LOOK
+		var p: Vector2 = raw(maxf(real, minf(on, free)))
 		return end_pos if end_tick >= 0 and p.distance_to(origin) > end_pos.distance_to(origin) else p
 
 	## Gone for good by host tick `t`.
 	func over(t: float) -> bool:
 		if not told:
-			return t >= due or t - since > OWN_SHOT_KEEP
+			return never_came(t)
 		return (end_tick >= 0 and t >= end_tick) or t - tick + 1.0 > life + 1
 
 
@@ -584,16 +608,6 @@ var data: WorldData
 var arena: Arena
 var foes: Dictionary[int, FoeTrack] = {}
 var shots: Dictionary[int, ShotTrack] = {}
-## A guest's own shot leaves the bow here as he lets it go (let_go), not when the host's word of it is here, a way there and back later: it goes at
-## OWN_SHOT_PACE of its speed until the host's has caught up with it, and is that one from there on, so it meets what it meets when it did. View only.
-## PROVISIONAL: at half, an arrow is the host's own after 55 px at 200 ms, 22 px at 50 ms. The steps it is looked at by for what stops it; how many ticks after
-## the host told of the frame that let it go its shot is waited for (it was cut: there is none), and at most.
-const OWN_SHOT_PACE: float = 0.5
-const OWN_SHOT_LOOK: float = 0.5
-const OWN_SHOT_WAIT: int = 15
-const OWN_SHOT_KEEP: int = 120
-var own_shots: Array[ShotTrack] = []  # those not told of yet
-var _own_id: int = 0
 ## M6b: thrown potions by id; flask events taken, the heretics seen poisoned (ids), for the results.
 var flasks: Dictionary[int, FlaskTrack] = {}
 var flask_events: int = 0
@@ -775,7 +789,6 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	_refused_until.clear()
 	foes.clear()
 	shots.clear()
-	own_shots.clear()
 	_own_blows.clear()
 	_stopped_at.clear()
 	_boss_hp = -1
@@ -964,7 +977,11 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 				t.speed = a.speed
 				t.life = a.life_ticks()
 			if t.owner == local_slot:
-				_known(t)
+				var was: ShotTrack = shots.get(_known(t, shots), null)
+				if was != null:
+					t.free = was.free
+					t.drawn = was.drawn
+					shots.erase(was.shown_id)
 			shots[e.id] = t
 		elif shots.has(e.id):
 			shots[e.id].ended(e.tick, e.pos, NetProtocol.SHOT_STOPS[e.why])
@@ -973,65 +990,67 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 	return true
 
 
-## His frame `seq` let go what `p`, this player as predicted here, had on the string: a weapon's shot, or a skill's.
-func let_go(p: Player, item: StringName, aim: int, seq: int) -> void:
-	var one: ShotTrack = ShotTrack.new()
-	one.item = item
-	var reach: float = 0.0
-	var offs: Array[int] = [0]
-	if Skills.ALL.has(item):
-		one.speed = Skills.num_f(item, "speed") if item in [Skills.PIERCING_ARROW, Skills.FAN_SHOT] else 0.0
-		reach = Skills.num_f(item, "reach_px") if one.speed > 0.0 else 0.0
-		one.life = Skills.shot_life(item) if one.speed > 0.0 else 0
-		one.pierce = item == Skills.PIERCING_ARROW
-		if item == Skills.FAN_SHOT:
-			offs = Arena.fan_of(Skills.num_i(item, "arrows"), Skills.num_i(item, "spread_aim"))
-	else:
-		var a: Combat.Attack = Combat.attack_of(p, item)
-		if a != null and a.kind != Combat.Kind.MELEE:
-			one.kind = a.kind
-			one.speed = a.speed
-			one.life = a.life_ticks()
-			reach = a.reach
-	if one.speed <= 0.0:
+## His frame `seq` let go what `p`, this player as predicted here, had on the string or in his hand: a weapon's shot, a skill's, or a bottle for `at` (after the
+## ally of slot `follow`).
+func let_go(p: Player, item: StringName, aim: int, seq: int, at: Vector2 = Vector2.ZERO, follow: int = NetProtocol.NO_SLOT) -> void:
+	var from: Vector2 = Combat.body_point(p.sim_position)
+	if p.action_anim == RigData.Anim.THROW:
+		if Potions.effect_of(item) < 0:
+			return
+		var f: FlaskTrack = FlaskTrack.new()
+		f.owner = local_slot
+		f.thrown = true
+		f.follow = follow
+		f.origin = from
+		f.target = Potions.throw_target(from, at)
+		f.build_path(data)
+		_leaves(f, item, seq)
+		flasks[f.shown_id] = f
 		return
-	var mid: int = arena._off_wall(p, aim, reach)
-	for off: int in offs:
+	var a: Combat.Attack = Combat.attack_of(p, item)
+	var skill: bool = item in [Skills.PIERCING_ARROW, Skills.FAN_SHOT]
+	if not skill and (a == null or a.kind == Combat.Kind.MELEE):
+		return
+	var mid: int = arena._off_wall(p, aim, Skills.num_f(item, "reach_px") if skill else a.reach)
+	for off: int in Arena.fan_of(Skills.num_i(item, "arrows"), Skills.num_i(item, "spread_aim")) if item == Skills.FAN_SHOT else [0] as Array[int]:
 		var t: ShotTrack = ShotTrack.new()
-		t.item = item
-		t.kind = one.kind
-		t.pierce = one.pierce
-		t.speed = one.speed
-		t.life = one.life
+		t.kind = Combat.Kind.ARROW if skill else a.kind
+		t.pierce = item == Skills.PIERCING_ARROW
+		t.speed = Skills.num_f(item, "speed") if skill else a.speed
+		t.life = Skills.shot_life(item) if skill else a.life_ticks()
 		t.owner = local_slot
-		t.origin = Combat.body_point(p.sim_position)
+		t.origin = from
 		t.dir = Combat.aim_vector(mid + off)
-		t.since = _t_fresh
-		_own_id -= 1
-		t.shown_id = _own_id
-		t.seq = seq
-		t.told = false
-		own_shots.append(t)
+		_leaves(t, item, seq)
+		shots[t.shown_id] = t
 
 
-## The host tells of `t`, one of this player's own: the first he saw leave of its kind that was not told of yet is this one.
-func _known(t: ShotTrack) -> void:
-	for i: int in own_shots.size():
-		var o: ShotTrack = own_shots[i]
-		if o.item == t.item:
+func _leaves(o: OwnTrack, item: StringName, seq: int) -> void:
+	_own_id -= 1
+	o.shown_id = _own_id
+	o.item = item
+	o.seq = seq
+	o.since = _t_fresh
+	o.told = false
+
+
+## The host tells of `t`, one of this player's own: of `all` the first of its kind that he saw leave and was not told of is this one. Its id there (0: none).
+func _known(t: OwnTrack, all: Dictionary) -> int:
+	for id: int in all:
+		var o: OwnTrack = all[id]
+		if not o.told and o.item == t.item:
 			t.since = o.since
 			t.shown_id = o.shown_id
-			t.free = o.free
-			t.drawn = o.drawn
-			own_shots.remove_at(i)
-			return
+			return id
+	return 0
 
 
 ## The host had handled his frames up to `ack` at its tick `tick`: what one of them let go is told of by now, or soon.
 func handled(ack: int, tick: int) -> void:
-	for o: ShotTrack in own_shots:
-		if o.seq <= ack and o.due == INF:
-			o.due = tick + OWN_SHOT_WAIT
+	for all: Dictionary in [shots, flasks] as Array[Dictionary]:
+		for o: OwnTrack in all.values():
+			if not o.told and o.seq <= ack and o.due == INF:
+				o.due = tick + OWN_WAIT_TICKS
 
 
 ## 2-4a: an event of the heretics' things (NetProtocol "the heretics' events"), counted by name: its track. One already known (a newcomer's
@@ -1129,6 +1148,8 @@ func _on_flask(e: NetProtocol.ShotEvent) -> void:
 		tr.origin = e.pos
 		tr.target = e.target
 		tr.build_path()
+		if tr.owner == local_slot and tr.since == INF:
+			flasks.erase(_known(tr, flasks))
 	else:
 		tr.end_tick = e.tick
 		tr.end_pos = e.pos
@@ -1401,20 +1422,13 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		var t: float = t_fresh if tr.owner == local_slot else t_draw
 		if tr.over(t):
 			if tr.drawn != null and tr.why.is_empty():
-				tr.drawn.stopped_by = "spent"  # its range was over before its stop came
+				tr.drawn.stopped_by = "spent" if tr.told else "none"  # its range was over before its stop came; or there was no such shot, and it leaves nothing
 			shots.erase(id)
 			continue
-		var p: Vector2 = tr.pos_at(t)
 		_draw_shot(tr, t)
+		var p: Vector2 = tr.pos_at(t) if tr.told else Vector2.INF
 		if p != Vector2.INF and tr.owner == local_slot and tr.kind == Combat.Kind.ARROW:  # the piercing arrow and the third in a row fly on: nothing tells which it is
 			_own_blows.append(OwnBlow.new(t, p, OWN_PASS_PX, OwnBlow.of_shot(tr.item)))
-	for i: int in range(own_shots.size() - 1, -1, -1):
-		if own_shots[i].over(t_fresh):
-			if own_shots[i].drawn != null:
-				own_shots[i].drawn.stopped_by = "none"  # there was no such shot: it leaves nothing behind
-			own_shots.remove_at(i)
-		else:
-			_draw_shot(own_shots[i], t_fresh)
 	# M6b: the thrown potions and their splashes (this client's own at t_fresh, the others' at t_draw).
 	arena.flasks.clear()
 	arena.splashes.clear()
@@ -1433,7 +1447,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		var fp: Vector2 = ft.pos_at(tf)
 		if fp != Vector2.INF:
 			var f: Arena.Flask = Arena.Flask.new()
-			f.id = ft.id
+			f.id = ft.id if ft.shown_id == 0 else ft.shown_id
 			f.item = ft.item
 			f.origin = ft.origin
 			f.target = ft.target

@@ -1114,10 +1114,19 @@ func _feel_torch(me: Player, f: NetProtocol.InputFrame) -> void:
 			s.torch_let_go.emit(me.data.map_id, Combat.body_point(me.sim_position), st.action_cell, true, 0)
 
 
-## And his own arrow or light the bow or the staff (NetCombat.let_go).
+## And his own arrow or light the bow or the staff, his bottle his hand (NetCombat.let_go).
+var _throws_to: Vector2 = Vector2.ZERO
+var _throws_after: int = NetProtocol.NO_SLOT
+
+
 func _feel_shot(me: Player, frame: NetProtocol.InputFrame) -> void:
-	if frame != null and combat != null and me.action_anim >= 0 and me.action_tick == Player.impact_tick_of(me.action_item, me.action_anim):
-		combat.let_go(me, me.action_item, me.action_aim, frame.seq)
+	if frame == null:
+		return
+	if frame.op == NetProtocol.Op.THROW:
+		_throws_to = frame.throw_to
+		_throws_after = frame.pick
+	if combat != null and me.action_anim >= 0 and me.action_tick == Player.impact_tick_of(me.action_item, me.action_anim):
+		combat.let_go(me, me.action_item, me.action_aim, frame.seq, _throws_to, _throws_after)
 
 
 func tick(action: NetBot.Action) -> void:
