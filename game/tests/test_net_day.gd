@@ -429,8 +429,11 @@ func _check_tower() -> void:
 	check_eq(m.refused(WorldItems.WHY_REACH), 1, "out in the field")
 	m.player.teleport(home)
 	check(Belfry.given_by(p).is_empty() and m.player.inventory.count_of(&"log") == 26, "nothing was taken")
+	for soil: Vector2i in VillageFavour._garden(d):
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, soil, Farming.Field.new(1, 1).value()), Config.MAP_SURFACE, true)
 	_ask(r, m, _gives(&"farmer", p.day))
 	_tick(r, 2 * r.delay + 4)
+	check(not VillageFavour.dry_plots(d).is_empty() and VillageFavour._garden(d).all(func(x: Vector2i) -> bool: return not Farming.field_at(d, x).wet), "the farmer waters nothing for that")
 	check(Belfry.given_by(p) == ([&"farmer"] as Array[StringName]) and Belfry.given_by(its) == Belfry.given_by(p) and m.player.inventory.count_of(&"log") == 1
 		and inventories_agree(r) and money_of(m) == 0, "the guest's: taken, and both know (%s)" % [m.ops_refused])
 	# both in one tick

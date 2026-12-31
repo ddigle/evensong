@@ -34,20 +34,28 @@ func _go() -> void:
 			_main.world_progress().serve(id)
 		for slot: int in _main.net.slots():
 			var m: NetMember = _main.net.members[slot]
-			m.player.teleport(foot + Vector2(-20.0 if m == _main.net.local else 20.0, 40.0))
 			m.player.inventory.add(&"log", 30)
 			m.inventory_dirty = true
+		_place(foot + Vector2(0.0, 40.0))
 	await _until(func() -> bool: return Belfry.stage(_p()) == 1 and Village.raised(_main.world.data, Belfry.PLOT) and _main.player.inventory.count_of(&"log") >= 30)
 	await _wait(150)
 	await _shot("staked_out")
-	if _who == "guest":
+	if _who == "host":  # to the farmer: what is brought flies to him from who stands near
 		await _wait(60)
+		_place(_farmer() + Vector2(0.0, 24.0))
+	else:
+		await _until(func() -> bool: return _main.player.position.distance_to(_farmer()) < Main.BROUGHT_PX / 2.0)
+		await _wait(30)
 		_main.talk_to(&"farmer")
 		await _wait(60)
 		_main.talk_to(&"farmer")
 	await _until(func() -> bool: return Belfry.given(_p(), &"farmer"))
 	await _wait(12)
 	await _shot("given")
+	if _who == "host":
+		await _wait(60)
+		_place(foot + Vector2(0.0, 40.0))
+	await _until(func() -> bool: return _main.player.position.distance_to(foot) < 80.0)
 	await _wait(90)
 	await _shot("lies_there")
 	if _who == "host":
@@ -73,6 +81,20 @@ func _p() -> WorldProgress:
 	return _main.world_progress()
 
 
+func _farmer() -> Vector2:
+	for v: VillagerView in _main.folk.views:
+		if v.id == &"farmer":
+			return v.position
+	return Vector2.INF
+
+
+## Both beside each other round `at`, on the host.
+func _place(at: Vector2) -> void:
+	for slot: int in _main.net.slots():
+		var m: NetMember = _main.net.members[slot]
+		m.player.teleport(at + Vector2(-20.0 if m == _main.net.local else 20.0, 0.0))
+
+
 func _set_tower(n: int) -> void:
 	_p().tales[Belfry.KEY] = n
 	_p().revision += 1
@@ -86,7 +108,10 @@ func _clock(ticks: int) -> void:
 
 func _shot(what: String) -> void:
 	_n += 1
-	print("FILM %s_%d_%s: day=%d tower=%d logs=%d tolls=%d notes=%s says=%s" % [_who, _n, what, _p().day, _p().tale(Belfry.KEY), _main.player.inventory.count_of(&"log"), _main._tolls,
+	var far: PackedInt32Array = []
+	for q: Player in _main.players_on(Config.MAP_SURFACE):
+		far.append(roundi(q.position.distance_to(_farmer())))
+	print("FILM %s_%d_%s: day=%d tower=%d logs=%d tolls=%d farmer=%s px off notes=%s says=%s" % [_who, _n, what, _p().day, _p().tale(Belfry.KEY), _main.player.inventory.count_of(&"log"), _main._tolls, far,
 		_main.hud._note_texts, _main.folk.views.filter(func(v: VillagerView) -> bool: return v.bubble.talking()).map(func(v: VillagerView) -> String: return v.bubble.words)])
 	if _blind:
 		return
