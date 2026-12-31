@@ -1337,6 +1337,7 @@ func _follow(delta: float) -> void:
 	solids.follow(delta)
 	walls.follow()
 	rite.follow()
+	_follow_ash()
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
 	var fight: Arena = main.arena_here()
@@ -1611,6 +1612,19 @@ func _mark_lamps() -> void:
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = _mark_color(look)
 	for i: int in range(n, _marks.size()):
 		_marks[i].visible = false
+
+
+## The ground round a broken shrine (Main._ash_row): its edge while the row is up, the light round it once it is taken back; none of it in a fight.
+func _follow_ash() -> void:
+	var out: bool = main.current_map == Config.MAP_SURFACE
+	var fight: bool = out and main.arena_here() != null and Breath.in_fight(main.arena_here(), main.player)
+	if fight:
+		rite.drop_run()
+	if out and main.ash_back != Walls.NO_CELL:
+		if not fight:
+			rite.take_back(main.ash_back)
+		main.ash_back = Walls.NO_CELL
+	rite.show_edge(main.ash_ring if out else Walls.NO_CELL, world.data)
 
 
 ## The many stars of one night (Main.shower), each by its own Star3D: the first sets out in the picture.
