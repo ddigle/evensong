@@ -6907,10 +6907,11 @@ func _say_what_sells(why: String) -> void:
 	if why != Shop.WHY_MONEY or _sells_told:
 		return
 	var outside: Array[StringName] = []
+	var herbs: int = herbs_for(player.class_id())  # a herbalist is not told to sell what the next step's line has him gather
 	for id: StringName in [&"wild_healing", &"log"] as Array[StringName]:
-		if Shop.still_buys(id, sale_day()) > 0:
+		if Shop.still_buys(id, sale_day()) > 0 and (id != Config.HERBALIST_MATERIAL_ITEM or player.inventory.count_of(id) >= herbs):
 			outside.append(Shop.lane_of(id))
-	var text: String = NamesKo.sells_how(best_to_sell(player.inventory, sale_day()), outside)
+	var text: String = NamesKo.sells_how(best_to_sell(player.inventory, sale_day(), herbs), outside)
 	if text.is_empty():
 		return  # none of it today
 	_sells_told = true
@@ -6923,15 +6924,16 @@ func sale_day() -> WorldProgress:
 
 
 ## Which of what grows outside in bag `inv` (herbs, mushrooms, logs; the stones are the anvil's) the merchant pays the most for, all of it together
-## (&"": none): never what is hard to come by, nor what he buys no more of today (`day`: Shop.still_buys).
-static func best_to_sell(inv: Inventory, day: WorldProgress = null) -> StringName:
+## (&"": none): never what is hard to come by, nor what he buys no more of today (`day`: Shop.still_buys), nor the `herbs` healing herbs he is to keep.
+static func best_to_sell(inv: Inventory, day: WorldProgress = null, herbs: int = 0) -> StringName:
 	var out: StringName = &""
 	var most: int = 0
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
 		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
 			continue
-		var brings: int = mini(Shop.pays_for(s.id) * inv.count_of(s.id), Shop.still_buys(s.id, day))
+		var kept: int = herbs if s.id == Config.HERBALIST_MATERIAL_ITEM else 0
+		var brings: int = mini(Shop.pays_for(s.id) * (inv.count_of(s.id) - kept), Shop.still_buys(s.id, day))
 		if brings > most:
 			most = brings
 			out = s.id
