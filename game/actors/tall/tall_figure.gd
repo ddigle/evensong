@@ -152,6 +152,11 @@ func feet() -> Vector3:
 	return f if f == FootShade3D.UNKNOWN else f * Vector3(1.0, lerpf(1.0, KNEELS_WIDE, _kneels), 1.0)
 
 
+## Whether it goes down on its knee, and does not lie there.
+func kneels() -> bool:
+	return sheet.moves.has(TallActs.DOWN)
+
+
 ## How many px higher than over the tallest of the small bodies' hats what is worn over its head goes (EffectMarks), on the figure's own card.
 func over() -> int:
 	return ceili(sheet.top * DOT) - EffectMarks.HATS_PX

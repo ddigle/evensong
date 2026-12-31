@@ -14,7 +14,7 @@ func run() -> Array[String]:
 		TallSheet._known["foe_%s" % kind] = null
 		TallSheet._known["foe_%s_elite" % kind] = null
 	for id: StringName in [&"farmer", &"innkeeper", &"smith", &"miller", &"pilgrim"] as Array[StringName]:
-		TallSheet._known["folk_%s" % id] = null
+		TallSheet._known[String(id)] = null
 	TallSheet._known["merchant"] = null
 	_check_form()
 	var kind_was: int = Village.new_kind
@@ -67,13 +67,21 @@ func _check_form() -> void:
 	var wide: Dictionary = foe()
 	wide["foot"] = [200.5, 300.0]
 	check(_made(wide, false) != null and _made(wide) == null, "what goes into a player's cell and not into his: it is none")
-	for m: String in ["stun", "charge", "talk"]:
+	for m: String in ["stun", "charge", "talk", "work", "pray"]:
 		var bad: Dictionary = said({"idle": [1, 24.0, 0.0], m: [2, 0.0, 0.0]})
 		check(_made(bad) == null, "%s goes on and on, and must say how fast" % m)
 	var one: Dictionary = said({"idle": [1, 24.0, 0.0]})
 	var cells: Array = one["anims"]["idle"]["cells"]["body"]
 	one["anims"]["idle"]["cells"]["body"] = cells.slice(0, 1)
 	check(_made(one) == null, "one row to stand in: it is none")
+	var both: Dictionary = said({"idle": [1, 24.0, 0.0], "work": [2, 12.0, 0.0]}, 8)
+	var works: Array = both["anims"]["work"]["cells"]["body"]
+	both["anims"]["work"]["cells"]["body"] = works.slice(0, 4)
+	var two: TallSheet = _made(both)
+	if check(two != null, "a figure whose sides are not alike may do its work in two rows"):
+		var work: TallSheet.Move = two.moves[&"work"]
+		check_eq(range(8).map(func(side: int) -> int: return two.row_in(work, side)), [0, 0, 0, 1, 1, 1, 0, 0], "one for each half of the picture")
+		check(not two.mirrors(work, Aim.Sector.SOUTH_WEST), "and neither is mirrored")
 
 
 func _sim(kind: StringName) -> HereticSim:
@@ -299,8 +307,8 @@ func _check_own_ways() -> void:
 
 
 func _check_folk() -> void:
-	var said: Dictionary = said({"idle": [1, 24.0, 0.0], "walk": [8, 0.0, 144.0], "talk": [1, 24.0, 0.0]})
-	TallSheet._known["folk_farmer"] = _made(said)
+	var said: Dictionary = said({"idle": [1, 24.0, 0.0], "walk": [8, 0.0, 144.0], "talk": [1, 24.0, 0.0], "work": [2, 12.0, 0.0]})
+	TallSheet._known["farmer"] = _made(said)
 	var v: VillagerView = add_node(VillagerView.new(&"farmer")) as VillagerView
 	check(TallView.sheet_of(v) != null, "the farmer has one")
 	v.be_tall(true)
@@ -324,20 +332,27 @@ func _check_folk() -> void:
 		v.show_spot(s, Vector2(100, 100))
 		v._process(1.0 / 60.0)
 	check(v.tall.sheet.moves[&"idle"].src[&"body"].has(v.tall.body().region_rect), "he stands")
+	v.does = TallFolk.WORK
+	v._process(1.0 / 60.0)
+	check(v.tall.sheet.moves[&"work"].src[&"body"].has(v.tall.body().region_rect), "he is at his work")
+	v.does = TallFolk.PRAY
+	v._process(1.0 / 60.0)
+	check(v.tall.sheet.moves[&"idle"].src[&"body"].has(v.tall.body().region_rect), "what he has no picture of he does standing")
+	v.does = TallFolk.WORK
 	v.say("...")
 	v._process(1.0 / 60.0)
 	check(v.tall.sheet.moves[&"talk"].src[&"body"].has(v.tall.body().region_rect), "and talks with his hand up")
 	v.be_tall(false)
 	check(v.rig.visible, "and the small one again")
 	v.queue_free()
-	TallSheet._known["folk_pilgrim"] = _made(said({"idle": [1, 24.0, 0.0]}))
+	TallSheet._known["pilgrim"] = _made(said({"idle": [1, 24.0, 0.0]}))
 	var w: PilgrimView = add_node(PilgrimView.new()) as PilgrimView
 	w.be_tall(true)
 	check(w.tall != null and not w.lamp.visible, "the pilgrim's own figure has its own lamp")
 	w.be_tall(false)
 	check(w.lamp.visible, "and the small one his")
 	w.queue_free()
-	TallSheet._known["folk_pilgrim"] = null
+	TallSheet._known["pilgrim"] = null
 	TallSheet._known["merchant"] = _made(said({"idle": [1, 24.0, 0.0]}))
 	var m: MerchantView = add_node(MerchantView.new()) as MerchantView
 	var was: float = m.prompt.position.y
@@ -350,7 +365,7 @@ func _check_folk() -> void:
 	m.be_tall(false)
 	check(m.rig.visible and m.prompt.position.y == was, "and the small one again")
 	m.queue_free()
-	TallSheet._known["folk_farmer"] = null
+	TallSheet._known["farmer"] = null
 	TallSheet._known["merchant"] = null
 
 

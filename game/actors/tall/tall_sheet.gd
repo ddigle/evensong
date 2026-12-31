@@ -2,7 +2,7 @@ class_name TallSheet
 extends RefCounted
 ## View only (● R124): the pictures of one figure for the turned look (MapCam.dotted), which shows them dot for dot: a dot of theirs is one of the
 ## picture's, a quarter of a px of the game's, 64 to a tile. They are art/tall/<name>.png and .json: a class's by its own, "foe_knife" and "foe_knife_elite" (every
-## HereticSim kind), "folk_farmer" (every Villagers id) and "merchant". This repository has none (● R124: they stay out of
+## HereticSim kind), "farmer" (every Villagers id) and "merchant". This repository has none (● R124: they stay out of
 ## it): who is without them keeps his small body, and one alone may have them.
 ##
 ## The json (every measure in dots):
@@ -30,10 +30,11 @@ extends RefCounted
 ##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes, each as
 ##                     large as it is; []: none. Of "body" and "body:armed" one is enough, and that one has a picture in every frame
 ## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
-## diagonals look to the right, and are mirrored for the left; a movement may have one row alone (a fall), the same whichever way it looks; or, of eight, after those five come the left side, the front turned to the left and the back turned
+## diagonals look to the right, and are mirrored for the left; a movement may have one row alone (a fall), the same whichever way it looks, or of a figure with eight
+## two, the front turned to the right and to the left (its work); or, of eight, after those five come the left side, the front turned to the left and the back turned
 ## to the left, for a figure whose two sides are not alike. A cell is no larger than Cards3D.TALL round the foot, of all but the classes than Cards3D.MIDDLE.
 ## A foe's movements are "attack", which there must be, with "lands": its frames before that are his raised arm, held till the blow; "hurt", "death", and "charge"
-## and "stun" of who does that (TallFoe). "back:load", "front:load": the load of one who carries it off. The village's: "talk" (TallFolk).
+## and "stun" of who does that (TallFoe). "back:load", "front:load": the load of one who carries it off. The village's: "talk", "work", "pray" (TallFolk).
 
 const DIR: String = "res://art/tall/"
 const DOT: float = 1.0 / MapCam.DOTS_PX
@@ -51,7 +52,7 @@ const NONE: StringName = &"none"
 const BASIC: StringName = &"basic"
 const KINDS: Array[StringName] = [BASIC, &"iron", &"silver"]
 ## What goes on and on.
-const LOOPS: Array[StringName] = [IDLE, WALK, RUN, &"charge", &"stun", &"talk"]  # TallFoe.CHARGE, STUN, TallFolk.TALK
+const LOOPS: Array[StringName] = [IDLE, WALK, RUN, &"charge", &"stun", &"talk", &"work", &"pray"]  # TallFoe.CHARGE, STUN, TallFolk.TALK, WORK, PRAY
 ## What is shown for a movement it has not: the first of these it has.
 const INSTEAD: Dictionary[StringName, Array] = {WALK: [RUN, IDLE], RUN: [WALK, IDLE]}
 ## By the way it looks in the picture (Aim.Sector): its row.
@@ -214,7 +215,7 @@ func _add(m: StringName, said: Dictionary) -> String:
 			at.append(Vector2(Village.real(c[4]), Village.real(c[5])) if c.size() == 6 else Vector2.ZERO)
 		if a.rows == 0:
 			a.rows = src.size() / a.frames
-		if a.rows not in ([1, ROWS_8.size()] if both else [1, 3, 5]) or m == IDLE and a.rows == 1 or src.size() != a.rows * a.frames:
+		if a.rows not in ([1, 2, ROWS_8.size()] if both else [1, 3, 5]) or m == IDLE and a.rows < 3 or src.size() != a.rows * a.frames:
 			return "%d pictures of '%s' for %d frames" % [src.size(), l, a.frames]
 		if src.any(func(r: Rect2) -> bool: return r.has_area()) and not kind_of(l).is_empty() and not a.kinds.has(kind_of(l)):
 			a.kinds.append(kind_of(l))
@@ -251,7 +252,7 @@ func _find_feet(img: Image) -> void:
 
 ## The row of `m` in which it looks to `side` (Aim.Sector).
 func row_in(m: Move, side: int) -> int:
-	return 0 if m.rows == 1 else ROWS_8[side] if both else ROWS_3[side] if m.rows == 3 else ROWS[side]
+	return 0 if m.rows == 1 else int(looks_left(side)) if m.rows == 2 else ROWS_8[side] if both else ROWS_3[side] if m.rows == 3 else ROWS[side]
 
 
 ## Whether that is another one's, mirrored.

@@ -35,7 +35,7 @@ static func sheet_of(n: Node2D) -> TallSheet:
 	if n is Heretic:
 		return TallFoe.sheet_for(n as Heretic)
 	if n is VillagerView:
-		return TallSheet.named("folk_%s" % (n as VillagerView).id, true)
+		return TallSheet.named((n as VillagerView).id, true)
 	return TallSheet.named("merchant", true) if n is MerchantView else null
 
 

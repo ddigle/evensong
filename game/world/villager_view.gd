@@ -27,6 +27,8 @@ var rig: Node2D
 var body: Sprite2D
 ## His figure for the turned look, in the small body's place (be_tall); null: he has none.
 var tall: TallFolk = null
+## What that one shows him do where he stands, while he says nothing (TallFolk.WORK, PRAY); &"": he stands.
+var does: StringName = &""
 var _at: Vector2 = Vector2.ZERO  # where he is, not on whole px
 var tag: HeadName
 var bubble: SpeechBubble
@@ -91,7 +93,7 @@ func be_tall(on: bool) -> void:
 
 func _show_tall(sec: float) -> void:
 	if tall != null:
-		tall.show_him(_at, sec, MapCam.now.side(_looks.sector), -rig.position.y, bubble.talking())
+		tall.show_him(_at, sec, MapCam.now.side(_looks.sector), -rig.position.y, TallFolk.TALK if bubble.talking() else does)
 
 
 ## Shows `s` with the village's cell (0, 0) at `origin` (world px).

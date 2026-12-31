@@ -3,6 +3,7 @@ extends "res://tests/base_test.gd"
 
 const WIDE: int = 40
 const HIGH: int = 20
+const Tall := preload("res://tests/test_tall.gd")
 
 
 func run() -> Array[String]:
@@ -179,4 +180,27 @@ func _check_friend() -> void:
 		check_eq(rings.friends[0].visible, not refused, "his own ring while a heal would go to him, none while he needs none")
 	rings.follow_friends([mark] as Array[AllyMark], null)
 	check(rings.friends[0].visible, "a friend who needs none has the pale one")
+	_check_raised(rings, p)
 	MapCam.now = was
+
+
+## The ring round one who is to be raised goes round all of him: he lies there, or is on one knee.
+func _check_raised(rings: AimMark3D, p: Player) -> void:
+	var mark: AllyMark = AllyMark.new(true)
+	add_node(mark)
+	mark.show_for(p)
+	var kept: Dictionary[String, TallSheet] = TallSheet._known
+	for down: String in ["", "death", "down"]:
+		TallSheet._known = {}
+		p.character.be_tall(false)
+		if not down.is_empty():
+			var of: Dictionary = Tall.said({"idle": [1, 24.0, 0.0], down: [2, 24.0, 0.0]})
+			of["anims"][down]["enter"] = 1.0
+			TallSheet._known[Thief.look(p.character.class_id)] = TallSheet.made(Tall.picture(of), of, "test")
+		p.character.be_tall(not down.is_empty())
+		rings.follow_friends([mark] as Array[AllyMark], null)
+		var ring: Variant = (rings.friends[0].material_override as ShaderMaterial).get_shader_parameter(&"drawn")
+		check_eq(ring, rings._friend_ring_of(AimMark3D.FRIEND if down == "down" else AimMark3D.FALLEN), "raised, with '%s' to show him by" % down)
+	p.character.be_tall(false)
+	TallSheet._known = kept
+	mark.queue_free()
