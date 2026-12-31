@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, unshaded, depth_draw_never, shadows_disabled, depth_test_inverted, fog_disabled;
 stencil_mode read, compare_not_equal, 1;    // the sheet's cards leave a 1 (Cards3D._marking): nobody shows through another
 #include "foot.gdshaderinc"
+#include "finer.gdshaderinc"
 // A heretic's shape where a tree, a house or a rise of the ground hides him: only at night, dark with a red edge (Embers3D).
 global uniform float shine;
 uniform sampler2D sheet : source_color, filter_nearest, repeat_disable;
@@ -21,7 +22,7 @@ void vertex() {
 void fragment() {
 	vec2 size = vec2(textureSize(sheet, 0));
 	vec2 px = clamp(UV * cell.zw, vec2(0.01), cell.zw - 0.01) + cell.xy;
-	vec4 c = textureLod(sheet, px / size, 0.0);
+	vec4 c = coarse > 0.0 ? finer(sheet, px, ivec4(cell)) : textureLod(sheet, px / size, 0.0);
 	float night = smoothstep(1.0, 1.9, shine) * brand.z * there;
 	if (c.a < 0.5 || night < 0.01) {
 		discard;

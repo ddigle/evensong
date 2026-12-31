@@ -454,6 +454,17 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 	if check(own != null, "%s: the player has a card" % where):
 		var along: Vector3 = own.mesh.global_basis.x.normalized()
 		check(absf(along.dot(view.cam.global_basis.x) - 1.0) < 0.001, "%s: his card faces the camera (%s)" % [where, along])
+		if own.cell >= 0:
+			check(own.coarse == (MapCam.now.dotted and not own.tall), "%s: its picture's px are cut into the picture's dots" % where)
+		if own.coarse:
+			var foot: Vector3 = own.mesh.global_position
+			var one: Vector2 = Vector2(view.cam.unproject_position(foot).distance_to(view.cam.unproject_position(foot + own.mesh.global_basis.x)) / own.box.size.x,
+				view.cam.unproject_position(foot).distance_to(view.cam.unproject_position(foot + own.mesh.global_basis.y)) / own.box.size.y) * MapCam.dots / size.y
+			check((one - Vector2(1.0, cos(MapCam.now.angle) / MapCam.now.rise) * MapCam.DOTS_PX).length() < 0.15, "%s: each is so many of them wide, and as high as all that goes by it takes it to be (%s)" % [where, one])
+	var strip: Texture2D = SkillVfx.cut(&"slam", 360.0)
+	var drawn: ShaderMaterial = SkillVfx.look(strip) as ShaderMaterial
+	var its: Texture2D = drawn.get_shader_parameter(&"strip") if drawn != null else null
+	check(its == (strip if MapCam.now.dotted else null), "%s: and those of a skill's strip" % where)
 	for m: ShaderMaterial in [Solids3D.material("props"), Solids3D.material("dungeon"), view.walls._mat] as Array[ShaderMaterial]:
 		var worn: Texture2D = m.get_shader_parameter(&"atlas")
 		check(("_fine" in worn.resource_path) == MapCam.now.dotted, "%s: the solids and the walls wear %s" % [where, worn.resource_path])
