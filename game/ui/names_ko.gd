@@ -275,9 +275,13 @@ const ARROWS_DIMMED: String = "화살 피해 +{arrow}%는 이제 {page} 쪽의 �
 const GRADE_FINE: String = "상급"
 
 
-## R89: the earth dust: how many ore tiles show.
-static func sensed(n: int) -> String:
-	return "벽 속의 광석 %d곳이 반짝입니다" % n if n > 0 else "둘레 벽에는 광석이 없습니다"
+## R89: the earth dust: how many ore tiles show; `away` of them out of the picture, one of which, `ore`, lies `tiles` off toward `way` of COMPASS (Dust.to_tell).
+static func sensed(n: int, away: int = 0, ore: StringName = &"", way: int = 0, tiles: int = 0) -> String:
+	if n == 0:
+		return "둘레 벽에는 광석이 없습니다"
+	if away == 0:
+		return "벽 속의 광석 %d곳이 반짝입니다" % n
+	return "벽 속의 광석 %d곳이 %s %s %d칸" % [n, "모두 화면 밖입니다 ·" if away == n else "반짝입니다 · 화면 밖 %d곳," % away, "%s %s" % [josa(item(ore), "은", "는"), side(way)], tiles]
 
 
 const CRYSTAL_FROM: String = "광석과 바위를 캐면 가끔, 정예 이단에게서는 늘 나옵니다. 상인도 조금 팝니다."
@@ -1971,6 +1975,15 @@ const TOLD: Dictionary[int, String] = {NetProtocol.Note.AMBUSHED: AMBUSHED, NetP
 const TOLD_WARNS: Array[int] = [NetProtocol.Note.AMBUSHED, NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_OPENED, NetProtocol.Note.RUNNER_RUNS,
 	NetProtocol.Note.RUNNER_CAME, NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE, NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_PRAYS,
 	NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.HAULER_RUNS, NetProtocol.Note.SHRINE_CRIES]
+## What each of these makes an end of: the note that told him what to do about it goes as this one comes (Main._on_told).
+const TOLD_ENDS: Dictionary[int, int] = {NetProtocol.Note.AMBUSH_BEATEN: NetProtocol.Note.AMBUSHED,
+	NetProtocol.Note.TOMB_OPENED: NetProtocol.Note.TOMB_WARNED, NetProtocol.Note.TOMB_WON: NetProtocol.Note.TOMB_OPENED,
+	NetProtocol.Note.RUNNER_CAUGHT: NetProtocol.Note.RUNNER_RUNS, NetProtocol.Note.RUNNER_CAME: NetProtocol.Note.RUNNER_RUNS,
+	NetProtocol.Note.CHAPEL_BROKEN: NetProtocol.Note.CHAPEL_SEEN, NetProtocol.Note.CHAPEL_DONE: NetProtocol.Note.CHAPEL_SEEN,
+	NetProtocol.Note.PROCESSION_PRAYS: NetProtocol.Note.PROCESSION_COMES, NetProtocol.Note.PROCESSION_NONE: NetProtocol.Note.PROCESSION_COMES,
+	NetProtocol.Note.PROCESSION_STOPPED: NetProtocol.Note.PROCESSION_PRAYS, NetProtocol.Note.PROCESSION_DONE: NetProtocol.Note.PROCESSION_PRAYS,
+	NetProtocol.Note.HAULER_CAUGHT: NetProtocol.Note.HAULER_RUNS, NetProtocol.Note.HAULER_GONE: NetProtocol.Note.HAULER_RUNS,
+	NetProtocol.Note.PACK_DEN: NetProtocol.Note.PACK_HOWLS}
 ## Those whose number is a player's slot, as the others read them.
 const TOLD_FRIEND: Dictionary[int, String] = {NetProtocol.Note.TOMB_WARNED: TOMB_FRIEND, NetProtocol.Note.CALL_STANDS: CALL_FRIEND,
 	NetProtocol.Note.CALL_PAID: CALL_PAID_FRIEND}

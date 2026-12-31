@@ -13,7 +13,7 @@ extends RefCounted
 ##                  in a movement that has it, while he has a weapon of its class there, whatever its tier: the body as it holds one, the basic one drawn in.
 ##                  And "body:torch", "body:watering_can" and the like, while he has that very thing there, drawn in too: his arm is another then.
 ##                  "back:iron", "front:iron" and the like are what is in its hand, of one kind: they are in it only as he has that one there (TallActs.held: one
-##                  of KINDS, or another thing by its name, "front:torch"), each as much of it as the hand and the body leave to be seen in that frame. A movement
+##                  of KINDS, or another thing by its name, "front:torch"; a better one, "front:pickaxe_t1", or in a movement without it "front:pickaxe"), each as much of it as the hand and the body leave to be seen in that frame. A movement
 ##                  without the better weapon has "basic"'s; of what it has none at all, its hand is empty (but in a movement that has "body:armed" alone he is seen
 ##                  with his weapon, whatever he holds). "glow:iron", or "glow" that is always there: the dots
 ##                  that shine by themselves, by night too (a lantern's panes, a torch's flame); as dark as they are by day
@@ -27,7 +27,7 @@ extends RefCounted
 ##                     and over, by `ticks`, as long as it stays there. It gets up by the first ones, the other way round
 ##     enter_ticks     how long those first ones take, all together, down and up again; without it, ENTER_TICKS
 ##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
-##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff
+##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff, and a foe's what he shoots, spits or throws
 ##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes, each as
 ##                     large as it is; []: none. Of "body" and "body:armed" one is enough, and each body there is has a picture in every frame
 ## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
@@ -82,18 +82,24 @@ class Move:
 	var enter: int = 0  # so many frames once, in so many ticks, then the others over and over
 	var enter_ticks: int = ENTER_TICKS
 
-	## What is seen in its hand, of who holds `kind`: for a better weapon the basic one may stand.
+	## What is seen in its hand, of who holds `kind`: for a better one the basic one may stand.
 	func shows(kind: StringName) -> StringName:
-		return kind if kinds.has(kind) else BASIC if KINDS.has(kind) and kinds.has(BASIC) else NONE
+		for own: StringName in [kind, Gear.base(kind)] as Array[StringName]:
+			if kinds.has(own):
+				return own
+		return BASIC if KINDS.has(kind) and kinds.has(BASIC) else NONE
 
 	## The layer that is its body then.
 	func body(kind: StringName) -> StringName:
-		var own: StringName = StringName("%s:%s" % [BODY, kind])
-		return own if src.has(own) else ARMED if src.has(ARMED) and (KINDS.has(kind) or not src.has(BODY)) else BODY
+		for own: StringName in [StringName("%s:%s" % [BODY, kind]), StringName("%s:%s" % [BODY, Gear.base(kind)])] as Array[StringName]:
+			if src.has(own):
+				return own
+		return ARMED if src.has(ARMED) and (KINDS.has(kind) or not src.has(BODY)) else BODY
 
 
 ## By class; null: it has none.
 static var _known: Dictionary[String, TallSheet] = {}
+static var _coming: PackedStringArray = []  # whose pictures another thread reads (ask())
 
 var texture: Texture2D
 var foot: Vector2
@@ -139,9 +145,29 @@ static func named(who: String) -> TallSheet:
 	return _known[who]
 
 
+## Has the pictures of `classes` read on another thread, before the first of them comes: a friend's would hold up the frame in which he does.
+static func ask(classes: PackedStringArray) -> void:
+	if DisplayServer.get_name() == "headless":
+		return  # the renderer there has no lock for its textures (DeepAhead)
+	for c: String in classes:
+		var who: String = Thief.look(c)
+		if not _known.has(who) and not _coming.has(who) and ResourceLoader.exists(DIR + who + ".png") \
+				and ResourceLoader.load_threaded_request(DIR + who + ".png") == OK:
+			_coming.append(who)
+
+
+static func _picture(who: String) -> Texture2D:
+	if not _coming.has(who):
+		return load(DIR + who + ".png") as Texture2D
+	_coming.remove_at(_coming.find(who))
+	return ResourceLoader.load_threaded_get(DIR + who + ".png") as Texture2D
+
+
 ## Lets go of the textures.
 static func forget() -> void:
 	_known.clear()
+	for who: String in _coming.duplicate():
+		_picture(who)
 
 
 static func _read(who: String, middle: bool) -> TallSheet:
@@ -150,7 +176,7 @@ static func _read(who: String, middle: bool) -> TallSheet:
 		return null
 	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(file + ".json"))
 	var said: Dictionary = read if read is Dictionary else {}
-	return made(load(file + ".png") as Texture2D, said, who, middle)
+	return made(_picture(who), said, who, middle)
 
 
 ## Out of `said` (the json's); null, with a warning, if it is not one.

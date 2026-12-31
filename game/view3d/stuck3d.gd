@@ -228,9 +228,12 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 	if a == null or not draws():
 		return
 	for b: BossFight.Bolt in a.bolts:  # first: if there are too many, he sees those that come at him
-		_flies(b.pos, ENEMY + ShotArt.column_of(b.dir), Config.SHOT_DRAW_LIFT_PX)
+		var aside: Vector2 = view.aside_of_bolt(b) if view != null else Vector2.ZERO
+		_flies(b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), ENEMY + ShotArt.column_of(b.dir), Config.SHOT_DRAW_LIFT_PX - aside.y)
 	for f: Arena.Flask in a.bombs:
-		_flies(f.pos, BOMBS + int(f.pos.distance_to(f.origin) / BURN_STEP_PX) % ShotArt.FLASK_FRAMES, CombatView.flask_lift(f.progress()))
+		var aside: Vector2 = view.aside_of_bomb(f) if view != null else Vector2.ZERO
+		_flies(f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), BOMBS + int(f.pos.distance_to(f.origin) / BURN_STEP_PX) % ShotArt.FLASK_FRAMES,
+			CombatView.flask_lift(f.progress()) - aside.y)
 	for s: Arena.Shot in a.shots:
 		var aside: Vector2 = view.aside_of(s) if view != null else Vector2.ZERO
 		var light: bool = s.kind != Combat.Kind.ARROW

@@ -7,14 +7,14 @@ extends Control
 const PICTURE: Texture2D = preload("res://art/title/night.webp")
 ## Where new worlds get the river village (--map=new) it is that one (taken by river.gd beside the other), if its picture is there: the art of the new map
 ## is not in the repository.
-const RIVER: String = "res://art/title/river.webp"
+const RIVER: String = "res://art/title/river_turned.webp"
 ## PROVISIONAL (by eye, all of these): how far it drifts (of the view), and in how long.
 const DRIFT: Vector2 = Vector2(0.018, 0.010)
 const DRIFT_SEC: float = 46.0
 ## Lights that breathe, the altar's first: where in the picture (x, y: 0..1), how far they reach (of the view's height), how strong.
 const LIGHTS: Array[Vector4] = [Vector4(0.757, 0.70, 0.62, 1.0)]
-const RIVER_LIGHTS: Array[Vector4] = [Vector4(0.822, 0.665, 0.62, 0.7), Vector4(0.552, 0.505, 0.30, 0.8), Vector4(0.311, 0.200, 0.26, 0.7), Vector4(0.587, 0.135, 0.22, 0.6),
-	Vector4(0.230, 0.795, 0.20, 0.5)]
+const RIVER_LIGHTS: Array[Vector4] = [Vector4(0.715, 0.735, 0.62, 0.7), Vector4(0.537, 0.306, 0.30, 0.8), Vector4(0.066, 0.350, 0.26, 0.6), Vector4(0.281, 0.757, 0.20, 0.5),
+	Vector4(0.630, 0.445, 0.18, 0.5)]
 const FLIES: int = 26
 ## Behind the panels that fill the middle the picture is darker than behind the first screen.
 const QUIET: Color = Color(0.42, 0.40, 0.46)

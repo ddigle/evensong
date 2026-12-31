@@ -173,7 +173,7 @@ func drinks(folk: Array[Player]) -> void:
 	var on: Dictionary[int, bool] = {}
 	for p: Player in folk:
 		var id: StringName = p.heard_item()
-		if p.action_anim != Config.DRINK_ANIM or not Potions.is_drink(id) or not p.visible or p.held_from_state and may_cast(p.class_id()):
+		if not p.sips() or not p.visible:
 			continue
 		var t: float = float(p.action_tick) / maxf(Potions.impact_tick(Config.DRINK_ANIM), 1.0)
 		var tall: TallFigure = p.character.tall
@@ -200,7 +200,7 @@ func drinks(folk: Array[Player]) -> void:
 			_drinks.erase(me)
 
 
-## Whether that class has a skill that looks as a drink does: of a friend's only the hotbar is known when it begins, so theirs is not shown.
+## Whether that class has a skill that looks as a drink does (Player.sips).
 static func may_cast(cls: String) -> bool:
 	for slot: int in SkillState.SLOT_COUNT:
 		var id: StringName = Skills.kit_skill(cls, slot)

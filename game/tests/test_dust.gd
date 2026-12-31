@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_fire(w)
 	_check_not_saved(w)
 	_check_sense()
+	_check_told()
 	_check_behind(w)
 	_check_altar(w)
 	_check_session()
@@ -228,6 +229,38 @@ func _check_sense() -> void:
 	check_eq(Dust.refusal(d, feet, Dust.EARTH, ore), Dust.WHY_NO_ORE_HERE, "on the surface: kept")
 
 
+## Which of the ore out of the picture he is told of: what he can dig, then a kind he sees none of, then the nearest.
+func _check_told() -> void:
+	var d: WorldData = DungeonGen.generate(1)
+	d.map_id = Config.MAP_DUNGEON
+	var feet: Vector2 = DungeonGen.arrival_point(d)
+	var walls: Array[Vector2i] = []
+	for y: int in range(-12, 13):
+		for x: int in range(-12, 13):
+			var c: Vector2i = Aim.feet_cell(feet) + Vector2i(x, y)
+			if Walls.is_wall(d, c) and Walls.hardness(d, c) <= Config.HARDNESS_CAP_COMMON and Walls.ore_at(d, c) == Walls.ORE_NONE:
+				walls.append(c)
+	walls.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Dust.middle_of(a).distance_to(feet) < Dust.middle_of(b).distance_to(feet))
+	if not check(walls.size() > 20, "rock about the stairs: %d" % walls.size()):
+		return
+	var three: Array[Vector2i] = [walls[0], walls[walls.size() / 2], walls[walls.size() - 1]]
+	const CU: int = Walls.ORE_COPPER
+	const FE: int = Walls.ORE_IRON
+	for row: Array in [[[CU, FE, CU], [0, 1, 2], 1, 0], [[CU, FE, CU], [1, 2], 1, 2], [[CU, FE, CU], [2], 2, 2], [[FE, FE, CU], [1, 2], 2, 2], [[CU, FE, CU], [1], 1, 1],
+			[[FE, FE, FE], [1, 2], 1, 1], [[CU, CU, Walls.ORE_SILVER], [0, 1, 2], 2, 2], [[CU, FE, CU], [], -1, -1]]:
+		var kinds: Array = row[0]
+		var out: Array = row[1]
+		var away: Array[Vector2i] = []
+		for i: int in 3:
+			var kind: int = kinds[i]
+			d.set_value(WorldData.Layer.ORE, three[i], kind)
+			if out.has(i):
+				away.append(three[i])
+		for i: int in 2:
+			var cls: String = ["miner", "paladin"][i]
+			check_eq(three.find(Dust.to_tell(d, feet, cls, three, away)), row[2 + i], "ores %s, out of the picture %s: a %s is told of" % [kinds, out, cls])
+
+
 ## The village's bank behind the stream, which no way leads to: who crossed the ice is not shut in there.
 func _check_behind(w: GameWorld) -> void:
 	var d: WorldData = w.data
@@ -362,6 +395,37 @@ func _check_session() -> void:
 	m.player.controls = false
 
 
+## What the user of the earth dust reads: of the ore out of the picture how much, and which way one lies.
+func _check_said(main: Main) -> void:
+	var p: Player = main.player
+	var d: WorldData = p.data
+	var best: Vector2 = p.sim_position
+	for y: int in range(4, d.size.y - 4, 3):
+		for x: int in range(4, d.size.x - 4, 3):
+			var to: Vector2 = Arena.spawn_feet(Vector2i(x, y))
+			if Movement.can_stand(d, to) and Dust.ores_near(d, to).size() > Dust.ores_near(d, best).size():
+				best = to
+	p.teleport(best)
+	var ores: Array[Vector2i] = Dust.ores_near(d, best)
+	var left: Array[Vector2i] = []
+	for c: Vector2i in ores:
+		if Dust.middle_of(c).x < best.x:
+			left.append(c)
+	if not check(left.size() > 0 and left.size() < ores.size(), "ore on both sides of him: %d of %d" % [left.size(), ores.size()]):
+		return
+	for row: Array in [[func(_at: Vector2) -> bool: return true, 0], [func(at: Vector2) -> bool: return at.x >= best.x, left.size()], [func(_at: Vector2) -> bool: return false, ores.size()]]:
+		var pictured: Callable = row[0]
+		var n: int = row[1]
+		main.hud._note_texts.clear()
+		main.sense_ore(pictured)
+		var said: String = main.hud._note_texts[-1]
+		var told: Vector2i = Dust.to_tell(d, best, p.class_id(), ores, left if n == left.size() else ores)
+		var way: Vector2 = Dust.middle_of(told) - best
+		var where: String = "%s %d칸" % [NamesKo.COMPASS[MapCam.now.side(posmod(roundi(way.angle() / (PI / 4.0)), 8))], roundi(way.length() / Config.TILE)]
+		check(said.contains("광석 %d곳" % ores.size()) and said.contains("화면 밖") == (n > 0) and (n == 0 or said.ends_with(where)), "%d of %d out of the picture: %s (%s)" % [n, ores.size(), said, where])
+		check(said.contains("화면 밖 %d곳" % n) == (n == left.size()), "how many: %s" % said)
+
+
 func _check_main() -> void:
 	var main: Main = add_node((load("res://scenes/main.tscn") as PackedScene).instantiate()) as Main
 	await await_frames(2)
@@ -422,5 +486,6 @@ func _check_main() -> void:
 		check_eq(p.inventory.count_of(Dust.EARTH), 0, "a click takes the earth dust")
 		check(main.current_world().dust_view.sense_left > 0, "the ore shows")
 		check_eq(main.current_world().dust_view.sensed, Dust.ores_near(main.player.data, main.player.sim_position), "what is near")
+		_check_said(main)
 	main.get_parent().remove_child(main)
 	main.free()

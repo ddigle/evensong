@@ -3411,16 +3411,16 @@ func _note_shower(data: WorldData) -> void:
 	print("EVENSONG_STAR left=%d" % left.size())
 
 
-## The first rain of a game says what it does for the fields; every change is logged.
+## The first rain of a game that he stands in says what it does for the fields; every change is logged.
 func _note_weather() -> void:
 	var w: Weather = weather()
+	if not _rain_said and hud != null and w.kind() == Weather.Kind.RAIN and current_map == Config.MAP_SURFACE and not hud.fighting and CliOptions.current().weather < 0:
+		_rain_said = true
+		hud.note(NamesKo.RAIN_FIRST)
 	if w.kind() == _weather_logged:
 		return
 	_weather_logged = w.kind()
 	print("EVENSONG_WEATHER %s" % w.describe())
-	if _weather_logged == Weather.Kind.RAIN and not _rain_said and hud != null and CliOptions.current().weather < 0:
-		_rain_said = true
-		hud.note(NamesKo.RAIN_FIRST)
 
 
 ## playtest start-7, night-8: what a phase reached in play means (not the first look, not a pinned clock): the evening (the world's first one,
@@ -5403,17 +5403,17 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			_fell_said_ms[1 if map == Config.MAP_DUNGEON2 else 0] = Time.get_ticks_msec()  # and not once more as one watched falling
 	if note == NetProtocol.Note.CALL_STANDS and not friend.is_empty():
 		hud.note(NamesKo.CALL_EACH, Config.NOTE_GOAL_MS)  # first: the newest line stands on top
-	if note == NetProtocol.Note.PACK_DEN:  # the way and how far, from him; its leader fell: it howls no more
-		hud.unsay(NamesKo.PACK_HOWLS)
+	if note == NetProtocol.Note.PACK_DEN:  # the way and how far, from him
 		var off: Vector2 = WayMap.middle_of(cell) - player.sim_position
 		n = Procession.compass(off) + NamesKo.COMPASS.size() * roundi(off.length() / Config.TILE)
-	if note in [NetProtocol.Note.HAULER_CAUGHT, NetProtocol.Note.HAULER_GONE]:
-		hud.unsay(_hauler_words)
+	if NamesKo.TOLD_ENDS.has(note):
+		var over: String = _told_as.get(NamesKo.TOLD_ENDS[note], "")
+		hud.unsay(over)
 	var words: String = NamesKo.told(note, n, map, friend)
 	if note == NetProtocol.Note.HAULER_RUNS:
 		if not near:  # a friend found him: which way that is
 			words = NamesKo.HAULER_FAR.format({"at": bag_place(player.sim_position, map, map, cell)})
-		_hauler_words = words
+	_told_as[note] = words
 	if NamesKo.TOLD_WARNS.has(note):
 		hud.warn(words, Config.NOTE_GOAL_MS)
 	else:
@@ -5451,8 +5451,8 @@ var _tomb_sure: int = 0
 var _runner_ours: bool = false
 ## The same of the chapel's prayer; who came near only later is told the rest too.
 var _prayer_ours: bool = false
-## What was said as he who carries the load ran (Hauler): it is not said any longer once that is over.
-var _hauler_words: String = ""
+## By NetProtocol.Note, how it was last said here: what ends it (NamesKo.TOLD_ENDS) takes those words down.
+var _told_as: Dictionary[int, String] = {}
 
 
 ## The nearest elite's name over its head (docs/design/foes.md, 발굴 1; where the arena has the tricks): one at a time, or side by side they lie over each
@@ -5497,6 +5497,7 @@ func _update_trick_names() -> void:
 ## PROVISIONAL (by eye): a heretics' shrine that stands so near (tiles) has its name over it, so high over its near edge (px), looked for every so many ticks.
 const SHRINE_NAME_TILES: int = 7
 const SHRINE_HIGH: Dictionary[int, float] = {WorldData.PLACEABLE_SHRINE: 62.0, WorldData.PLACEABLE_ASH_SHRINE: 24.0}
+const SHRINE_TOP: Dictionary[int, float] = {WorldData.PLACEABLE_SHRINE: 54.0, WorldData.PLACEABLE_ASH_SHRINE: 20.0}  # of the solid itself, px over its ground
 const SHRINE_LOOK_TICKS: int = 10
 
 
@@ -5508,11 +5509,13 @@ func _name_shrine() -> void:
 		if _spread_runs() and player.vitals.alive() else Rect2i()
 	var words: String = ""
 	var high: float = 0.0
+	var top: float = 0.0
 	if at.has_area():
 		var kind: int = player.data.get_value(WorldData.Layer.PLACEABLE, at.position)
 		words = NamesKo.SHRINE_NAMES[kind]
 		high = SHRINE_HIGH[kind]
-	hud.shrine_name.show_over(words, at, high)
+		top = SHRINE_TOP[kind]
+	hud.shrine_name.show_over(words, at, high, top)
 
 
 ## The cells of the heretics' shrine that stands nearest to `c` in `d`, its middle within `reach` tiles (none: no area).
@@ -9318,14 +9321,18 @@ func _dust_bodies(map_id: int) -> Array[Vector2]:
 	return out
 
 
-## R89: the ore near the local player shows on this machine's screen.
-func sense_ore() -> void:
+## R89: the ore near the local player shows on this machine's screen, and he is told of what is out of the picture (`pictured`, of world px: a test's own).
+func sense_ore(pictured: Callable = View3D.pictured) -> void:
 	var w: GameWorld = current_world()
 	if w == null or w.dust_view == null:
 		return
 	var ores: Array[Vector2i] = Dust.ores_near(w.data, player.sim_position)
 	w.dust_view.sense(ores, BuriedRoom.sensed(w.data, player.sim_position))
-	hud.note(NamesKo.sensed(ores.size()))
+	var away: Array[Vector2i] = ores.filter(func(c: Vector2i) -> bool: return not pictured.call(Dust.middle_of(c)))
+	var to: Vector2i = Dust.to_tell(w.data, player.sim_position, player.class_id(), ores, away)
+	var off: Vector2 = Dust.middle_of(to) - player.sim_position
+	hud.note(NamesKo.sensed(ores.size(), away.size(), Walls.ORE_ITEMS[Walls.ore_at(w.data, to)], Procession.compass(off), maxi(roundi(off.length() / Config.TILE), 1)) if to != Walls.NO_CELL
+		else NamesKo.sensed(ores.size()))
 
 
 ## A purification's edits go into world `w` (data and views), the purified tiles flash, the arena follows the corruption
