@@ -33,6 +33,32 @@ class Spot:
 	func floor_cell() -> Vector2i:
 		return cell - 2 * UP if kind == Kind.SILVER else cell
 
+## Whoever is in its room as today's lantern is lit is told what for: every machine sees that for itself, a guest's too.
+class Watch:
+	extends RefCounted
+	var _of: WorldData = null
+	var _day: int = 0
+	var _lamp: Spot = null
+	var _was: int = WorldData.PLACEABLE_NONE
+
+	## Each tick: whether somebody lit it just now in the room with `feet` in it.
+	func lit(data: WorldData, p: WorldProgress, feet: Vector2) -> bool:
+		if data == null or p == null or data.map_id != Config.MAP_DUNGEON2:
+			_of = null
+			return false
+		if data != _of or p.day != _day:
+			_of = data
+			_day = p.day
+			_lamp = DayFind.of_day(data, p.day)
+			if _lamp != null and _lamp.kind != Kind.LAMP:
+				_lamp = null
+			_was = WorldData.PLACEABLE_NONE
+		if _lamp == null:
+			return false
+		var was: int = _was
+		_was = data.get_value(WorldData.Layer.PLACEABLE, _lamp.cell)
+		return was == WorldData.PLACEABLE_LANTERN_OUT and _was == WorldData.PLACEABLE_LANTERN and _lamp.room.grow(1).has_point(Aim.feet_cell(feet))
+
 ## Today's room with its lantern lit (no area: none).
 var quiet: Rect2i = Rect2i()
 var _ticks: int = 0
@@ -109,14 +135,6 @@ static func last_day(p: WorldProgress) -> int:
 
 static func laid(p: WorldProgress) -> void:
 	p.tales[KEY] = posmod(p.day, WorldProgress.TALE_MAX) + 1
-
-
-## Whether today's is a lantern on tile `c` of map `data`.
-static func lamp_at(data: WorldData, p: WorldProgress, c: Vector2i) -> bool:
-	if p == null:
-		return false
-	var today: Spot = of_day(data, p.day)
-	return today != null and today.kind == Kind.LAMP and today.cell == c
 
 
 func holds(c: Vector2i) -> bool:

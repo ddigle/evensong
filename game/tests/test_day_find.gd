@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_unseen()
 	_check_silver()
 	_check_lamp()
+	_check_told()
 	_check_built_on()
 	_check_far_from_it()
 	await _check_main()
@@ -217,6 +218,22 @@ func _check_lamp() -> void:
 	check_eq(m.value(spot.cell), WorldData.PLACEABLE_NONE, "and then it is gone")
 
 
+## Told only while it is lit before one's eyes, in its room.
+func _check_told() -> void:
+	var m: Down = _down(DayFind.Kind.LAMP)
+	var spot: DayFind.Spot = m.spot()
+	var here: Vector2 = Arena.spawn_feet(spot.room.get_center())
+	var near: DayFind.Watch = DayFind.Watch.new()
+	var far: DayFind.Watch = DayFind.Watch.new()
+	var steps: Array[int] = [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_LANTERN_OUT, WorldData.PLACEABLE_LANTERN_OUT, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_LANTERN,
+		WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_LANTERN]
+	for i: int in steps.size():
+		EditLog.apply_to_data(m.d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, spot.cell, steps[i]))
+		check_eq(near.lit(m.d, m.d.progress, here), i == 3, "step %d: told as it is lit, and never else" % i)
+		check(not far.lit(m.d, m.d.progress, m.door), "nor somebody elsewhere")
+	check(not DayFind.Watch.new().lit(m.d, m.d.progress, here), "nor who comes to one that burns")
+
+
 func _check_built_on() -> void:
 	for kind: int in DayFind.KINDS:
 		var m: Down = _down(kind)
@@ -253,12 +270,14 @@ func _check_main() -> void:
 		check(main.arenas[Config.MAP_DUNGEON2].find != null and main.arenas[Config.MAP_SURFACE].find == null, "the second dungeon's arena has it")
 		var beside: Vector2i = spot.floor_cell() + (Vector2i.DOWN if kind == DayFind.Kind.LAMP else Vector2i.ZERO)
 		main.player.teleport(Arena.spawn_feet(beside))
-		main.hud._note_texts.clear()
+		main._physics_process(1.0 / 60.0)
+		check(not main.hud._note_texts.has(NamesKo.FIND_LIT), "nothing is said of it")
 		if kind == DayFind.Kind.LAMP:
 			main.toggle_door(spot.cell)
+			main._physics_process(1.0 / 60.0)
 			check(main.hud._note_texts.has(NamesKo.FIND_LIT), "lit, one is told what for (%s)" % main.hud._note_texts)
 			main.hud._note_texts.clear()
-			main.toggle_door(spot.cell)
+			main._physics_process(1.0 / 60.0)
 			check(not main.hud._note_texts.has(NamesKo.FIND_LIT), "once")
 	var wide: int = UiText.width(NamesKo.FIND_LIT)
 	check(wide <= 344, "it fits (%d px)" % wide)

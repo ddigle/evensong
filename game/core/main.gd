@@ -1526,6 +1526,8 @@ func _offer_tomb() -> bool:
 var _tomb_of: WorldData = null
 var _tomb_rect: Rect2i = Rect2i()
 var _tomb_was: int = WorldData.PLACEABLE_NONE
+## The second dungeon's lantern of the day (DayFind), as this machine sees it lit.
+var _find_watch: DayFind.Watch = DayFind.Watch.new()
 
 
 func _watch_tomb() -> void:
@@ -5400,6 +5402,8 @@ func _guide_tick() -> void:
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	var tomb_was: int = _tomb_was
 	_watch_tomb()
+	if _find_watch.lit(player.data, world_progress(), player.sim_position):
+		hud.note(NamesKo.FIND_LIT, Config.NOTE_GOAL_MS)
 	_watch_tomb_vow(tomb_was)
 	_watch_day_vow()
 	_watch_afresh()
@@ -6747,8 +6751,6 @@ func toggle_door(cell: Vector2i) -> void:
 	for e: EditLog.WorldEdit in o.edits:
 		w.apply_edit(e)
 	print("EVENSONG_BUILD door %s at=%d,%d" % [o.item, o.edits[0].cell.x, o.edits[0].cell.y])
-	if o.item == &"lit" and DayFind.lamp_at(w.data, world_progress(), cell):
-		hud.note(NamesKo.FIND_LIT, Config.NOTE_GOAL_MS)
 
 
 ## A forest for every map (offline only, like the farms).
