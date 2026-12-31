@@ -129,7 +129,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin_skills}. 모루에서 고칩니다."],
 	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer_skills}. 모루에서 고칩니다."],
 	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_skills}. 모루에서 고칩니다."],
-	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_skills}. 모루에서 고칩니다."],
+	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 두 번 안에 무너질 벽은 한 번에 무너뜨립니다.", "{miner_skills}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"hat_t1": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
