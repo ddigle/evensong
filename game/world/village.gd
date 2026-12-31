@@ -299,6 +299,7 @@ static func fine_cells(data: WorldData) -> Dictionary[int, int]:
 			var masks: Dictionary[Vector2i, int] = layout(kind).fine
 			for c: Vector2i in masks:
 				out[(o.y + c.y) * data.size.x + o.x + c.x] = masks[c]
+		out.make_read_only()  # all maps of a kind and size have this very one
 		_fine[key] = out
 	return _fine[key]
 
