@@ -75,7 +75,8 @@ func _go_to(map: int) -> void:
 
 func _look(when: String) -> void:
 	var out: PackedStringArray = []
-	var by_id: Dictionary[int, Heretic] = (_main.combat_views[_main.current_map] as CombatView).heretics
+	var view: CombatView = _main._combat_view_of(_main.current_map) if _main.net.client == null else _main.net.client.combat_view
+	var by_id: Dictionary[int, Heretic] = view.heretics
 	var ids: Array[int] = by_id.keys()
 	ids.sort()
 	for id: int in ids:
