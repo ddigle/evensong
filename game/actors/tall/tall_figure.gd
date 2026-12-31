@@ -6,7 +6,8 @@ extends Node2D
 ## less moves its pictures.
 ## Of what its sheet has no picture of (TallActs) it is seen to do as much as a standing one can: it leans into its blow; struck, it is thrown back, and down, it
 ## falls over and lies there.
-## PROVISIONAL: it has no tool in its hand but what is drawn there, does not take the colours of his hair and clothes (BodyColors), and what of him stays behind in
+## In its hand it has the weapon of its class, of the kind he holds (Character.wields), and of anything else nothing.
+## PROVISIONAL: it does not take the colours of his hair and clothes (BodyColors), and what of him stays behind in
 ## a dash is still the small body's (ThiefScenes).
 
 const DOT: float = TallSheet.DOT
@@ -54,11 +55,13 @@ func wear() -> void:
 	parts.clear()
 	for l: StringName in sheet.layers:
 		var s: Sprite2D = Sprite2D.new()
-		s.name = l
+		s.name = String(l).replace(":", "_")
 		s.centered = false
 		s.region_enabled = true
 		s.texture = sheet.texture
 		s.light_mask = Config.LIGHT_LAYER_ACTORS
+		if TallSheet.shines(l):
+			s.material = FixtureView.unshaded_material()
 		add_child(s)
 		parts[l] = s
 	show_now()
@@ -120,9 +123,10 @@ func show_now() -> void:
 	_row = TallSheet.ROWS[side]
 	_left = left
 	var i: int = _row * m.frames + _frame(m)
+	var kind: StringName = m.shows(who.wields)
 	for l: StringName in parts:
 		var s: Sprite2D = parts[l]
-		s.visible = m.src.has(l) and m.src[l][i] != Rect2()
+		s.visible = m.src.has(l) and m.src[l][i] != Rect2() and TallSheet.kind_of(l) in [&"", kind]
 		if s.visible:
 			s.region_rect = m.src[l][i]
 			s.position = m.at[l][i] - sheet.foot.floor()

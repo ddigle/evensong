@@ -33,6 +33,15 @@ static func of(sheet: TallSheet, anim: int, drinks: bool) -> StringName:
 	return TallSheet.IDLE
 
 
+## What a class's figure has in its hand of `item`, the thing in his: the weapon of its class by its tier, and else nothing. PROVISIONAL (● R124, by the
+## supervisor's word): of a torch, an axe or a hoe there is no picture yet.
+static func held(class_id: String, item: StringName) -> StringName:
+	var plain: StringName = Element.plain(item)
+	if plain.is_empty() or Gear.base(plain) != Config.CLASS_WEAPONS.get(Thief.look(class_id), &""):
+		return TallSheet.NONE
+	return TallSheet.KINDS[clampi(Gear.tier(plain), 0, TallSheet.KINDS.size() - 1)]
+
+
 ## The frame of `m`, in its row `row`, at `tick` of what `lasts` so many and lands on `land` (-1: nothing does): all of them within that time, and held on the last.
 static func frame(m: TallSheet.Move, tick: float, lasts: float, land: int = -1, row: int = 0) -> int:
 	if row < m.lands.size() and land > 0 and land < lasts:
