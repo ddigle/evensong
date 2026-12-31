@@ -1220,6 +1220,10 @@ func _draw_combat(t_fresh: float) -> void:
 		if combat.bodies.has(slot):
 			s.members[slot].player.show_near_miss()
 	combat.passed.clear()
+	for b: NetCombat.SwattedBolt in combat.swatted:
+		if combat.bodies.has(b.slot):
+			s.members[b.slot].player.show_swat(b.at)
+	combat.swatted.clear()
 	# M9c: the wards over the players' heads (this player's at t_fresh like its own picture, the others' at t_draw).
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
