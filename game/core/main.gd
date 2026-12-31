@@ -5677,15 +5677,16 @@ static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[Strin
 
 
 ## To the first dungeon's leader (`there`: in his room), with the potions for him; none to be had, or not the money, he goes without (Errand.hint).
-## A herbalist first picks what his mist is made of (Errand.herbs), while he is up where it grows.
+## With them in the bag a herbalist picks what his mist is made of (Errand.herbs), while he is up where it grows; before that the row speaks of both
+## by turns (_errand_hint): who buys no potions is told of the herbs too (docs/design/life.md, ○).
 static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
-	if errand != null and errand.up and not there and inv.count_of(Config.HERBALIST_MATERIAL_ITEM) < errand.herbs:
-		errand.ask(&"", true)
-		errand.tells = NamesKo.hint_herbs()
-		return NamesKo.next_herbs(inv.count_of(Config.HERBALIST_MATERIAL_ITEM), errand.herbs)
 	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
 	if errand != null:
 		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
+		if errand.up and not there and inv.count_of(Config.HERBALIST_MATERIAL_ITEM) < errand.herbs:
+			errand.tells = NamesKo.hint_herbs() if errand.wants.is_empty() else NamesKo.hint_herbs_too()
+			if errand.wants.is_empty():
+				return NamesKo.next_herbs(inv.count_of(Config.HERBALIST_MATERIAL_ITEM), errand.herbs)
 	return NamesKo.next_leader(errand.way if errand != null else "", errand.deep if errand != null else "")
 
 
@@ -5878,7 +5879,7 @@ class Errand:
 	## The leader before the anvil, while its iron is out: he was sent before (`sent`), and is now (`goes`).
 	var sent: bool = false
 	var goes: bool = false
-	## The healing herbs he is to go to the leader with (herbs_for), and what the row says of a thing that is not bought.
+	## The healing herbs he is to go to the leader with (herbs_for), and what the row says of a thing that is not bought (by turns with `wants`, if both are).
 	var herbs: int = 0
 	var tells: String = ""
 
@@ -5975,7 +5976,12 @@ func _guest() -> bool:
 	return _in_session() and net.role == NetSession.Role.CLIENT
 
 
-## The row under the line for `e`, after the line has asked: the money and what would bring more, or when the stock is back.
+## PROVISIONAL (not in the docs): how long the row under the line says each of two things (Errand.wants and Errand.tells) before the other.
+const HINT_TURN_TICKS: int = 8 * 60
+
+
+## The row under the line for `e`, after the line has asked: the money and what would bring more, or when the stock is back; with something else to
+## tell besides, the two by turns.
 func _errand_hint(e: Errand) -> String:
 	if e.wants.is_empty():
 		return e.tells
@@ -5996,7 +6002,7 @@ func _errand_hint(e: Errand) -> String:
 			e.goods = _worth.x
 			e.tree = _worth.y
 			e.herb = _worth.z
-	return e.hint()
+	return e.hint() if e.tells.is_empty() or _ticks_run % (2 * HINT_TURN_TICKS) < HINT_TURN_TICKS else e.tells
 
 
 ## On which side of the player the first dungeon's way in lies ("": on his screen, or there is none).

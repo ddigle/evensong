@@ -307,7 +307,7 @@ class Day:
 
 	## Whether the row under the leader's line sends him for potions: it says so, or what the village has for him today stands where it would (Main._row_under).
 	func _potions_first(row: String) -> bool:
-		return _fits(row, NamesKo.HINT_POTIONS) or (_fits(row, NamesKo.HINT_ASKS) or _fits(row, NamesKo.HINT_LAMPS)) \
+		return _fits(row, NamesKo.HINT_POTIONS) or (_fits(row, NamesKo.HINT_ASKS) or _fits(row, NamesKo.HINT_LAMPS) or _fits(row, NamesKo.HINT_HERBS_TOO)) \
 			and main.player.inventory.count_of(&"potion_healing") < Main.LEADER_POTIONS
 
 	## Whether `words` are `template` filled in.
