@@ -1788,10 +1788,23 @@ func mouse_px() -> Vector2:
 
 func meant_at(screen: Vector2) -> Vector2:
 	var at: Vector2 = ground_under(screen)
+	past = Vector2.ZERO
 	if at == Vector2.INF or MapCam.now.share == 0.0:
 		return at
-	var who: Vector2 = cards.pointed_at(_eye(screen) - _shake(), cam.project_ray_normal(screen), at)
-	return who if who != Vector2.INF else at
+	var from: Vector3 = _eye(screen) - _shake()
+	var dir: Vector3 = cam.project_ray_normal(screen)
+	var who: Vector2 = cards.pointed_at(from, dir, at)
+	if who != Vector2.INF:
+		return who
+	var over: float = ground.at(at, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise).y
+	past = Ground3D.px_of(from + dir * ((from.y - over) / -dir.y)) + Combat.lifted(Config.SHOT_DRAW_LIFT_PX) - at
+	return at
+
+
+## What a shot's aim takes besides the last `meant_at` (Player.make_frame): it flies Config.SHOT_DRAW_LIFT_PX over the ground, and what the mouse is on
+## there lies nearer to the camera than the ground behind it. With this it is seen to go through the mouse, as in the flat game, where a px up is a px of
+## the ground; on a figure, whose height the rules reckon so, and in the old maps' picture nothing is needed.
+var past: Vector2 = Vector2.ZERO
 
 
 ## Where the ray through `screen` begins, told from the map's corner as all here.
