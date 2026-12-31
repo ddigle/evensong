@@ -4,7 +4,8 @@ extends PanelContainer
 ## one row per action in GameSettings.ACTIONS: click a row's key, then press a key or a mouse button (Esc keeps the old one, and so does a
 ## click on another of the panel's buttons, which then does what it says). Every change
 ## is applied at once and written to the settings file. `closed` when 닫기 (or Esc while no key is being picked).
-## R91: 전체 화면 (GameSettings.screen) beside the picture set. 화면 흔들림 (GameSettings.shake) under them.
+## R91: 전체 화면 (GameSettings.screen) beside the picture set. 화면 흔들림 (GameSettings.shake) and 패드 진동 (GameSettings.rumble)
+## under them, in the same two columns.
 ## R89: the row over the keys turns the list to the controller's buttons (Pad.BUTTONS), picked the same way (Start or Esc keeps the old one).
 
 signal closed
@@ -32,6 +33,7 @@ var _master: HSlider
 var _low: Button
 var _screen: Button
 var _shake: Button
+var _rumble: Button
 var _aim: Button
 var _sfx: HSlider
 
@@ -48,24 +50,14 @@ func _init(p_settings: GameSettings) -> void:
 	_master.value_changed.connect(_on_master)
 	_sfx = _slider(box, "효과음", settings.sfx)
 	_sfx.value_changed.connect(_on_sfx)
-	var look_row: HBoxContainer = HBoxContainer.new()
-	box.add_child(look_row)
-	var low_label: Label = MenuTheme.label("화질")
-	low_label.custom_minimum_size = Vector2(70, 0)
-	look_row.add_child(low_label)
-	_low = MenuTheme.button("", _toggle_low, 84)
-	_low.name = &"Low"
-	look_row.add_child(_low)
-	var screen_label: Label = MenuTheme.label("전체 화면")
-	screen_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	screen_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	look_row.add_child(screen_label)
-	_screen = MenuTheme.button("", _toggle_screen, 36)
-	_screen.name = &"Screen"
-	look_row.add_child(_screen)
-	_shake = _switch(box, "화면 흔들림", &"Shake", _toggle_shake, 48)
+	var look: Array[Button] = _pair(box, "화질", &"Low", _toggle_low, "전체 화면", &"Screen", _toggle_screen)
+	_low = look[0]
+	_screen = look[1]
+	var shakes: Array[Button] = _pair(box, "화면 흔들림", &"Shake", _toggle_shake, "패드 진동", &"Rumble", _toggle_rumble)
+	_shake = shakes[0]
+	_rumble = shakes[1]
 	_aim = _switch(box, "스킬이 나가는 때", &"Aim", _toggle_aim, 84)
-	_low.focus_neighbor_bottom = _low.get_path_to(_shake)  # it stands at the other end of its row
+	_shake.focus_neighbor_bottom = _shake.get_path_to(_aim)  # it stands at the other end of its row
 	var list_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(list_row)
 	var list_label: Label = MenuTheme.label(KEYS)
@@ -116,6 +108,28 @@ func _toggle_list() -> void:
 	_cancel_pick()
 	pad_list = not pad_list
 	_refresh()
+
+
+## Two in a row: what each is, and the button that changes it.
+static func _pair(box: VBoxContainer, text: String, id: StringName, does: Callable, text2: String, id2: StringName, does2: Callable) -> Array[Button]:
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	var l: Label = MenuTheme.label(text)
+	l.custom_minimum_size = Vector2(70, 0)
+	row.add_child(l)
+	var b: Button = MenuTheme.button("", does, 84)
+	b.name = id
+	row.add_child(b)
+	var l2: Label = MenuTheme.label(text2)
+	l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(l2)
+	var b2: Button = MenuTheme.button("", does2, 36)
+	b2.name = id2
+	row.add_child(b2)
+	b.focus_neighbor_right = b.get_path_to(b2)  # left alone, left and right went to another row
+	b2.focus_neighbor_left = b2.get_path_to(b)
+	return [b, b2]
 
 
 ## A row of its own: what it is, and at its end the button that changes it.
@@ -177,6 +191,14 @@ func _toggle_shake() -> void:
 	_refresh()
 
 
+## The controller shakes in the hand or never does, at once: turned on it does so, as a slider is heard.
+func _toggle_rumble() -> void:
+	settings.rumble = not settings.rumble
+	_changed()
+	Rumble.feel(Rumble.Motor.MINE, Config.SHAKE_OWN_HIT)
+	_refresh()
+
+
 ## A skill goes at the press, or is aimed while its key is down (SkillAim), at once.
 func _toggle_aim() -> void:
 	settings.aim_skills = not settings.aim_skills
@@ -206,6 +228,7 @@ func _on_sfx(v: float) -> void:
 func _refresh() -> void:
 	_low.text = "가볍게" if settings.cheap() else "좋게"
 	_shake.text = SHAKE_NAMES[GameSettings.SHAKES.find(settings.shake)]
+	_rumble.text = "켬" if settings.rumble else "끔"
 	_aim.text = AIM_NAMES[int(settings.aim_skills)]
 	_screen.text = "켬" if _full() else "끔"
 	_list.text = "게임패드" if pad_list else "키보드·마우스"
