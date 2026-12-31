@@ -3279,6 +3279,7 @@ func _note_daylight(was: int, now: int) -> void:
 			hud.warn(NamesKo.DUSK)
 		_first_dusk_said = true
 		_call_procession()
+		_call_snuffer()
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		if net != null and net.role == NetSession.Role.CLIENT:
 			return  # what came up is on its way: _look_for_morning says it
@@ -5036,6 +5037,14 @@ func _call_procession() -> void:
 		_on_told(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE)
 
 
+## Dusk: whether somebody comes tonight to put out the lamps of the pilgrims' road (Snuffer; alone so far). Nothing is said: the first dark lamp is
+## (_note_road). A world opened after dusk calls nobody.
+func _call_snuffer() -> void:
+	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
+	if a != null and a.snuffer != null:
+		a.snuffer.call_up(world_seed(), sky_day())
+
+
 ## The first time a roaming pack is within hearing (Roamers.growls), once a game.
 var _pack_noted: bool = false
 
@@ -5197,7 +5206,7 @@ func _update_trick_names() -> void:
 		var node: Heretic = v.heretics.get(h.id, null)
 		if h == praying and node != null:
 			var tells: bool = a.tricks_on and h.elite and not (h.devout if net.client == null else h.torch)
-			node.show_trick(NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
+			node.show_trick(NamesKo.SNUFFER if a.snuffer != null and h == a.snuffer.him else NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
 		elif node != null and (h.elite or node.trick_name != null):
 			node.show_trick(NamesKo.trick(h), h.id == best)
 
@@ -9468,6 +9477,27 @@ func put_test_road(n: int) -> void:
 		camera.follow()
 
 
+## --test-snuffer: a night after the pilgrim's with the first `n` lamps of his road standing: who puts them out is on his way, the local player by the
+## outermost.
+func put_test_snuffer(n: int) -> void:
+	put_test_road(n)
+	world_progress().day += Snuffer.AFTER_DAYS
+	if not ensure_combat(Config.MAP_SURFACE):
+		return
+	var a: Arena = arenas[Config.MAP_SURFACE]
+	a.snuffer.start_for_test(a)
+	if a.snuffer.him == null:
+		push_warning("--test-snuffer: fewer than %d lamps of the road are lit" % Snuffer.LAMPS_LEAST)
+	elif player.data == a.data and CliOptions.current().test_at == null:
+		var by: Vector2 = Arena.spawn_feet(a.snuffer.lamps[0])
+		for t: int in 16:
+			var feet: Vector2 = by + Vector2(0.0, 4.0 * Config.TILE).rotated(TAU * t / 16.0)
+			if Movement.can_stand(a.data, feet):
+				player.teleport(feet)
+				camera.follow()
+				break
+
+
 ## --test-shower: the day of the world's many stars, `secs` before the first is seen (0: that day's morning, for the farmer's word).
 func put_test_shower(secs: int) -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
@@ -9555,6 +9585,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		_settle_herd()
 	if options.test_road >= 0 and world_progress() != null:
 		put_test_road(options.test_road)
+	if options.test_snuffer > 0 and world_progress() != null:
+		put_test_snuffer(options.test_snuffer)
 	if options.test_shower >= 0 and world_progress() != null:
 		put_test_shower(options.test_shower)
 		print("EVENSONG_TEST_SHOWER day=%d tick=%d" % [world_progress().day, day_clock.ticks])

@@ -319,6 +319,8 @@ var tomb: Tomb = null
 var breath: Breath = null
 ## The surface's procession (as chapel; null: none).
 var procession: Procession = null
+## The surface's (as procession): who puts out the lamps of the pilgrims' road.
+var snuffer: Snuffer = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
 ## The last one of a fight, who runs for help (the first dungeon; null: none do).
 var runner: Runner = null
@@ -988,6 +990,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			edits.append_array(procession.step(self, players))
 			if procession.priest != null:
 				procession.priest.prayer = maxi(procession.prayed, 1) if procession.priest.praying else 0
+		if snuffer != null:
+			edits.append_array(snuffer.step(self, players))
 		if runner != null:
 			runner.step(self)
 		if hauler != null:

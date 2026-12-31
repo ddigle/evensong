@@ -793,6 +793,10 @@ static func at_prayer(trick_name: String) -> String:
 	return PRIEST if trick_name.is_empty() else "%s · %s" % [PRIEST, trick_name]
 
 
+## Who stands by a lamp of the pilgrims' road to put it out (Snuffer; 임시 글).
+const SNUFFER: String = "등불을 끄는 이단"
+
+
 ## Elite `h`'s trick.
 static func trick(h: HereticSim) -> String:
 	return TRICKS[h.kind][1 if h.trick else 0]

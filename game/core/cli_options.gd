@@ -150,6 +150,8 @@ extends RefCounted
 ##   --test-collection=<class>           that class's page full, its benefit lit
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
+##   --test-snuffer=<n>           two days after that, the same: he who puts the lamps out is on his way, the player by the outermost (Snuffer; n 4 or more, with
+##                                --time=night; alone)
 ##   --test-shower[=<0..60>[:<0..1>]]   the day of the world's many stars (StarShower), so many seconds before the first is seen (5; 0: in its morning), and
 ##                                how far out in the picture that one sets out (Star3D.SETS_OUT); alone
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none), and the hare below
@@ -368,6 +370,7 @@ var test_collection_kills: int = 0
 ## Its page full, its benefit lit ("": no).
 var test_collection_page: String = ""
 var test_road: int = -1
+var test_snuffer: int = 0
 ## --test-shower: the seconds before it (-1: no).
 var test_shower: int = -1
 var test_shower_out: float = -1.0
@@ -944,6 +947,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-road=<0..20>" % raw)
 				else:
 					o.test_road = value.to_int()
+			"test-snuffer":
+				if not value.is_valid_int() or value.to_int() < Snuffer.LAMPS_LEAST or value.to_int() > 20:
+					o.errors.append("%s: expected --test-snuffer=<%d..20>" % [raw, Snuffer.LAMPS_LEAST])
+				else:
+					o.test_snuffer = value.to_int()
 			"test-shower":
 				var of: PackedStringArray = (value if not value.is_empty() else "5").split(":")
 				if of.size() > 2 or not of[0].is_valid_int() or of[0].to_int() < 0 or of[0].to_int() > 60 \
