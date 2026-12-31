@@ -1019,8 +1019,9 @@ static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
 	var text: String = BOSS_WARDED if warded else BOSS_OPEN
 	return text.format({"n": roundi(pct)})
 
-## 2-3: over the down bars (playtest: guide: with the seconds left), over the respawn countdown.
-const DOWN: String = "쓰러졌습니다 · %d초"
+## 2-3: over the down bars (playtest: guide: with the seconds left), over the respawn countdown. That he wakes at the altar then stands beside the seconds: with
+## "25초" alone two judges guessed at death (75, 70 of 100) or that he would get up by himself (20), so told both read it (95).
+const DOWN: String = "쓰러졌습니다 · %d초 뒤 제단에서 깨어납니다"
 ## PROVISIONAL (docs/design/combat.md): what put him down (Player.felled_by: a foe's kind, Arena._burn's key, BossFight._hurt_player's `what`), before DOWN.
 const FELLED_BY: Dictionary[StringName, String] = {
 	&"knife": "칼에", &"crossbow": "석궁에", &"flagellant": "돌진에", &"hound": "이빨에", &"root": "뿌리의 침에",
@@ -1115,12 +1116,14 @@ const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리�
 const NEW_RECIPE: String = "새 제작법 · %s"
 ## Under the down bars: nobody else on the map, or someone who could come, or a rose window's light over him that gets him up; the revive bar's
 ## label; F held while down.
-const DOWN_ALONE: String = "곁에 아무도 없습니다 · 막대가 비면 제단에서 깨어납니다"
-const DOWN_HELP: String = "동료가 곁에서 {f} 길게 누르면 일어납니다"
-const DOWN_LIGHT: String = "빛이 끝나면 일어납니다"
+const DOWN_ALONE: String = "곁에 아무도 없습니다"
+## Without the friend's key: it is told on the friend's own screen (friend_down), and on this one F held gives up (DOWN_GIVE_UP). While it stood here both judges
+## who were to press something at once held F to get up.
+const DOWN_HELP: String = "그 전에 동료가 곁에서 일으켜 주면 이 자리에서 일어납니다"
+const DOWN_LIGHT: String = "빛이 끝나면 이 자리에서 일어납니다"
 const DOWN_RISING: String = "동료가 나를 일으키고 있습니다"
 const DOWN_REVIVE: String = "소생"
-const DOWN_GIVE_UP: String = "포기"
+const DOWN_GIVE_UP: String = "포기하고 제단에서 깨어나기"
 const DOWN_WAKE: String = "제단에서 깨어나기"
 ## A cleric in the circle with somebody to pray with; the second while the faith does not reach (F would be refused). PROVISIONAL words.
 const PROMPT_PRAY: String = "기도 시작"
@@ -1497,7 +1500,7 @@ static func friend_down(class_id: String, can_help: bool = true, afar: bool = fa
 ## The down screen's second line: a light over him is about to get him up (○: nothing of F then, which held gives up), somebody holds F beside him
 ## (`rising`: whose the bar "소생" is), alone on the map, or with someone who could come.
 static func down_line(alone: bool, light: bool = false, rising: bool = false) -> String:
-	return DOWN_LIGHT if light else DOWN_RISING if rising else DOWN_ALONE if alone else DOWN_HELP.format({"f": josa(GameSettings.action_label(&"interact"), "을", "를")})
+	return DOWN_LIGHT if light else DOWN_RISING if rising else DOWN_ALONE if alone else DOWN_HELP
 
 
 ## The rare zone's note.
