@@ -1097,25 +1097,11 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		st.turn_arrow(action_item, frame.aim)
 	load_sim(st)
 	if events & PlayerSim.STARTED:
-		action_item = frame.item
-		_plays = ThiefArt.play_of(self, frame)
-		# M6a: which stack it plays (a potion's grade) and where a throw lands.
-		action_slot = frame.slot
-		var played: ItemStack = inventory.stack_at(frame.slot)
-		action_grade = played.grade if played != null and played.id == frame.item else ItemDB.normalize_grade(frame.item)
-		action_target = frame.throw_to
-		# M9a: the skill it plays (&"" for a use or a drink), its slot and the ally it goes to.
-		action_skill = frame.skill
-		action_skill_slot = frame.skill_slot if not frame.skill.is_empty() else -1
-		action_skill_target = frame.skill_target if not frame.skill.is_empty() else 0
-		action_capture = frame.capture_id  # M11b
+		plays(frame)
 		if skills_on and action_skill_slot == Skills.Slot.SIGNATURE:
 			skills.hold(class_id(), _lands_at(action_item))
 	elif action_anim < 0:
-		action_skill = &""
-		action_skill_slot = -1
-		action_skill_target = 0
-		action_capture = 0
+		plays_nothing()
 		skills.end_hold(false)
 	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item):
 		_draw_on(frame, events & PlayerSim.STARTED != 0)
@@ -1191,6 +1177,28 @@ func apply_potion(id: StringName, grade: int) -> int:
 		load_sim(st)
 		_sync_view()
 	return events
+
+
+## What it does in the action that `frame` has just begun: with which thing (its stack: a potion's grade), where a throw lands, which skill (&"" for a use or
+## a drink) of which slot, for whom. A session's client says so of its own player too, whose action the prediction steps (SessionClient.tick).
+func plays(frame: NetProtocol.InputFrame) -> void:
+	action_item = frame.item
+	_plays = ThiefArt.play_of(self, frame)
+	action_slot = frame.slot
+	var played: ItemStack = inventory.stack_at(frame.slot)
+	action_grade = played.grade if played != null and played.id == frame.item else ItemDB.normalize_grade(frame.item)
+	action_target = frame.throw_to
+	action_skill = frame.skill
+	action_skill_slot = frame.skill_slot if not frame.skill.is_empty() else -1
+	action_skill_target = frame.skill_target if not frame.skill.is_empty() else 0
+	action_capture = frame.capture_id  # M11b
+
+
+func plays_nothing() -> void:
+	action_skill = &""
+	action_skill_slot = -1
+	action_skill_target = 0
+	action_capture = 0
 
 
 ## How many frames of its action a tick plays: two in a thief's swing, a skill's its row's.
@@ -1650,6 +1658,7 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 	action_tick = p_action_tick if action_anim >= 0 else 0
 	if action_anim < 0:
 		_held_before = state_held
+		plays_nothing()
 	vitals = p_vitals.copy() if p_vitals != null else Vitals.new()
 	channel_tick = maxi(p_channel, 0) if action_anim < 0 else 0
 	if channel_tick > 0:
