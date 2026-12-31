@@ -2597,7 +2597,7 @@ func _first_morning() -> bool:
 ## next step's line tells him that this one asks for something. F has the request first either way.
 func _may_remark(id: StringName) -> bool:
 	return day_clock.phase() == DayClock.Phase.DAY and world.data.altar_rect.has_area() and hud != null and hud.next_step_shown() \
-		and hud.next_hint == asks_row(id)
+		and (hud.next_hint == asks_row(id) or hud.next_step[1] == asks_row(id))
 
 
 ## A villager who sees the local player for the first time today says hello (VillagerHello). `here`: he is on the surface, up, with no panel open.
@@ -5359,7 +5359,7 @@ func _update_next_step() -> void:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	_sent_down = errand != null and errand.goes
 	if _next_done or step.size() != 2:
-		hud.show_next_step("")
+		hud.show_next_step(_village_says() if map == Config.MAP_SURFACE else "")  # no step left to stand over it: the village's row is the line
 	else:
 		hud.show_next_step(step[1], step[0], _row_under(errand) if errand != null else "")
 
@@ -5373,11 +5373,17 @@ var _village_calls: StringName = &""
 ## way in the advice comes first again: what he goes down with is settled there.
 func _row_under(e: Errand) -> String:
 	var says: String = _errand_hint(e)
-	if not e.up or not e.advises() or _village_calls.is_empty() or e.way.is_empty() and not says.is_empty():
+	if not e.up or not e.advises() or e.way.is_empty() and not says.is_empty():
 		return says
+	var village: String = _village_says()
+	return says if village.is_empty() else village
+
+
+## What the village has for him today, in the words of that row ("": nothing, or foes are about).
+func _village_says() -> String:
 	var arena: Arena = arena_here()
-	if arena == null or Breath.in_fight(arena, player):
-		return says
+	if _village_calls.is_empty() or arena == null or Breath.in_fight(arena, player):
+		return ""
 	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
 
 
