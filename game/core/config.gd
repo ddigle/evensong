@@ -1720,7 +1720,7 @@ const GEAR_REPAIR_RARE: Dictionary[StringName, Array] = {&"armor_rare": [&"hide_
 ## big (tiles, the north wall's face row counted, as DungeonGen.Layout.rooms), never the shrine's room or the arrival room. When no room is
 ## that big, the biggest other room (its walkable area; ties: the farther). No tile edit: the generated worlds' golden hashes stay.
 const BOSS_ARENA_MIN_SIZE: Vector2i = Vector2i(9, 7)
-## PROVISIONAL (not in the docs; ○ game-concept §6 "이단의 지도자"): the boss's numbers. hp_base at one player, hp_per_player_pct more per other
+## PROVISIONAL (not in the docs; ○ game-concept §6 "이단의 지도자"): the boss's numbers. hp_base at one player (● R124, the human: 1000; was 1200), hp_per_player_pct more per other
 ## player on the dungeon map when it wakes, or who comes while it fights (n capped at players_cap: x (1 + pct/100 (n - 1)); ● spine.md 7); its walk (speed px/s, Movement.step like a
 ## heretic, no pathfinding); sight_px: how far it picks a target (the M9 threat table, else the nearest; a player in its own room is always
 ## seen, one outside only with nothing between: BOSS_SEES_THROUGH_WALLS); reset_ticks: with no living player in its room that long it walks
@@ -1737,7 +1737,7 @@ const BOSS_ARENA_MIN_SIZE: Vector2i = Vector2i(9, 7)
 ## wake_px (○ docs/design/foes.md): the leader sleeps till one is within that of its feet in its room, or a blow lands on it or on one of its pillars. In 8 of
 ## 100 wide dungeons and 24 of 100 old ones the only way to the heretics' altar is through its room: at 3 tiles (the chapel's) a body gets by in all but one.
 const BOSS: Dictionary[String, float] = {
-	"hp_base": 1200.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
+	"hp_base": 1000.0, "hp_per_player_pct": 80.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
@@ -1765,13 +1765,13 @@ const RELIC_DISPLACES_DROP: bool = true
 ## attack: telegraph (ticks from its start to the hit: the boss stands and the picture shows it), after (ticks it stands once it hit), the
 ## numbers of its hit, and how often it is picked (weight_near when the target is within the cleave's trigger_px, weight_far otherwise,
 ## drawn from the boss's own random stream). cleave: every player up in arc_deg around the aim within reach_px (feet to feet, no wall
-## between) takes damage. volley: bolts (phase 2: BOSS phase2_bolts) spread_deg apart fanned at its target, each flying speed px/s up to
+## between) takes damage (● R124, the human: 16; was 22). volley: bolts (phase 2: BOSS phase2_bolts) spread_deg apart fanned at its target, each flying speed px/s up to
 ## range_px from its body point; one hits the first player up whose drawn box it is inside (a dashing one it passes) and stops at what
 ## stops a shot. burn: a circle of radius_px under up to `circles` players (the highest threat first, else the nearest) that erupts
 ## after the telegraph: every player up whose feet are inside takes damage; it shows burning show_ticks after. The boss stands cast_ticks
 ## of the burn's telegraph, then walks on while the circles wait.
 const BOSS_ATTACKS: Dictionary[StringName, Dictionary] = {
-	&"cleave": {"telegraph": 36, "after": 18, "reach_px": 36.0, "arc_deg": 150.0, "damage": 22, "trigger_px": 34.0,
+	&"cleave": {"telegraph": 36, "after": 18, "reach_px": 36.0, "arc_deg": 150.0, "damage": 16, "trigger_px": 34.0,
 		"weight_near": 3, "weight_far": 0},
 	&"volley": {"telegraph": 42, "after": 12, "bolts": 3, "spread_deg": 16.0, "speed": 110.0, "range_px": 224.0, "damage": 14,
 		"weight_near": 1, "weight_far": 2},
