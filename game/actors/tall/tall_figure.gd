@@ -178,14 +178,17 @@ func lantern() -> Vector2:
 
 ## Where the weapon of its class in its hand is (px from its feet, in the picture): the end of it if `by_end`, else the middle of what the smith gave it
 ## (TallSheet.spot), and of what shines that (lantern). In a step that hides it (a herbalist's sickle) it is where the next one that does not has it. INF: none of
-## them shows any of it.
+## them shows any of it. The first blade a class has is drawn with the arm that holds it, and has no picture of its own: it lies where a better one would.
 func weapon(by_end: bool) -> Vector2:
 	if lantern() != Vector2.INF:
 		return lantern()
-	var kind: StringName = _shows.shows(who.wields)
+	var kinds: Array[StringName] = [_shows.shows(who.wields)]
+	if kinds[0] == TallSheet.NONE and TallSheet.KINDS.has(who.wields):
+		kinds = TallSheet.KINDS
 	for n: int in _shows.frames:
 		var i: int = _row * _shows.frames + (_shown + n) % _shows.frames
-		for l: StringName in [StringName("front:%s" % kind), StringName("back:%s" % kind)] as Array[StringName]:
+		for k: int in kinds.size() * 2:
+			var l: StringName = StringName(("back:%s" if k % 2 == 1 else "front:%s") % kinds[k / 2])
 			if _shows.src.has(l) and _shows.src[l][i] != Rect2():
 				var src: Rect2 = _shows.src[l][i]
 				var to: Vector2 = sheet.spot(src, _shows.at[l][i], by_end)

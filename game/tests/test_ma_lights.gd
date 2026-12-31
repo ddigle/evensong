@@ -137,6 +137,11 @@ func _check_fires(turned: bool) -> void:
 	var c: Vector2i = Aim.feet_cell(main.player.sim_position) + PLACE
 	w.data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TORCH)
 	w.fixtures.update_cell(c)
+	var on: Rect2i = Rect2i(c + Vector2i(3, -4), Config.RELIC_BENCH_FOOTPRINT)
+	w.data.put_placeable(on, WorldData.PLACEABLE_RELIC)
+	for x: int in on.size.x:
+		for y: int in on.size.y:
+			w.fixtures.update_cell(on.position + Vector2i(x, y))
 	main.torch_out = TorchThrow.Flight.new(w, Combat.body_point(main.player.sim_position), c + Vector2i(0, 3))
 	await await_frames(4)
 	var node: Node2D = w.fixtures.nodes.get(c, null)
@@ -147,6 +152,7 @@ func _check_fires(turned: bool) -> void:
 	var fire: Sprite2D = node.get_node(^"Flame") as Sprite2D
 	var flying: Sprite2D = main.torch_out.node.get_node(^"Sprite") as Sprite2D
 	check(card.body.visible, "it is a solid")
+	_check_candle(view, w)
 	if not turned:
 		check(view.flames.burning.is_empty() and not view.flames.visible and card.flame == null and card.cell >= 0 and fire.visibility_layer == 1 and flying.visible, "the flat game's fire, on its card")
 		_leave(main, view)
@@ -156,11 +162,12 @@ func _check_fires(turned: bool) -> void:
 	check(int(view.flames.looks[0].r) >= Flames3D.THROWN, "the one in the air first")
 	var i: int = view.cards.fires().find(card)
 	var up: Vector3 = Vector3(0.0, Flames3D.FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)
-	check(view.flames.burning[i].origin.is_equal_approx(view.cards.spot(card, fire.position + Flames3D.WICK) + up) and view.flames.looks[i].r < Flames3D.FRAMES and view.flames.looks[i].g == 0.0,
+	check(view.flames.burning[i].origin.is_equal_approx(card.wick + up) and view.flames.looks[i].r < Flames3D.FRAMES and view.flames.looks[i].g == 0.0,
 		"on its wick, in its own colour (%s)" % view.flames.looks[i])
 	var body: AABB = card.body.global_transform * card.body.mesh.get_aabb()
 	var foot: Vector3 = view.flames.burning[i].origin - up
 	check(foot.y > body.position.y + body.size.y * 0.5 and foot.y < body.end.y + 0.3, "at its head (%.2f of %.2f .. %.2f)" % [foot.y, body.position.y, body.end.y])
+	check(absf((foot - body.get_center()).dot(MapCam.now.turned(Vector3.RIGHT))) < 3.0 * Ground3D.PX, "and over it, not beside it (%s)" % (foot - body.get_center()))
 	var n: int = 1
 	for item: StringName in CrystalLight.COLOURS:
 		w.fixtures._colour_flame(c, item)
@@ -189,6 +196,22 @@ func _check_fires(turned: bool) -> void:
 	check(beside < 0.2 and low > 0.2, "over the ground it is thrown across (%.2f aside, %.2f up)" % [beside, low])
 	f.gone()
 	_leave(main, view)
+
+
+## The candle of the relic bench burns on its wick, seen from the front or from a corner: the flame is the flat game's picture, the candle a solid.
+func _check_candle(view: View3D, w: GameWorld) -> void:
+	for n: Node2D in w.fixtures.nodes.values():
+		if n.name.begins_with("RelicBench"):
+			var c: Cards3D.Card = view.cards._of.get(n)
+			if not check(c != null and c.body.visible and c.wick.is_finite(), "setup: the bench is a solid"):
+				return
+			var f: Sprite2D = n.get_node(^"Flame") as Sprite2D
+			var off: Vector3 = view.cards.spot(c, f.position + Vector2(2.0, 7.0)) - c.wick
+			var look: MapCam = MapCam.now
+			check(absf(off.dot(look.turned(Vector3.RIGHT))) < 1.0 * Ground3D.PX and absf(off.y * cos(look.angle) - off.dot(look.turned(Vector3.BACK)) * sin(look.angle)) < 2.0 * Ground3D.PX,
+				"its flame is on its candle (%s px)" % (off / Ground3D.PX))
+			return
+	check(false, "setup: a relic bench stands there")
 
 
 func _leave(main: Main, view: View3D) -> void:
