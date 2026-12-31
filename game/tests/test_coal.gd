@@ -1,5 +1,5 @@
 extends "res://tests/test_tall_folk.gd"
-## What a heretic is seen by at night (Embers3D) where the picture is of whole dots (MapCam.dotted): a picture of its own, by a tall one's hip on the side he looks to.
+## What a heretic is seen by at night (Embers3D) where the picture is of whole dots (MapCam.dotted): a picture of its own, from a tall one's hand on the side he looks to.
 
 
 func run() -> Array[String]:
@@ -26,7 +26,7 @@ func run() -> Array[String]:
 	h.add_child(tall)
 	for side: int in [Aim.Sector.EAST, Aim.Sector.WEST] as Array[int]:
 		tall.put(tall.sheet.moves[TallSheet.IDLE], 0, side, TallSheet.NONE, Vector2.ZERO)
-		check_eq(Embers3D.place(h), Vector2(Embers3D.HIP.x * (1.0 if side == Aim.Sector.EAST else -1.0), -Embers3D.HIP.y), "a tall one's hangs by his hip (%d)" % side)
+		check_eq(Embers3D.place(h), Vector2(Embers3D.HIP.x * (1.0 if side == Aim.Sector.EAST else -1.0), -Embers3D.HIP.y), "a tall one's hangs from his hand (%d)" % side)
 	check(Embers3D.HIP.y * MapCam.DOTS_PX > img.get_height() - 27.5, "and off the ground")
 	MapCam.use(MapCam.OLD)
 	return failures
