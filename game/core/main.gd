@@ -5446,7 +5446,8 @@ func _update_next_step() -> void:
 	if _next_done or step.size() != 2:
 		hud.show_next_step(_village_says() if map == Config.MAP_SURFACE else "")  # no step left to stand over it: the village's row is the line
 	else:
-		hud.show_next_step(step[1], step[0], _row_under(errand) if errand != null else "")
+		var row: String = _row_under(errand) if errand != null else ""
+		hud.show_next_step(step[1], step[0], row, errand.in_turn if errand != null else "")
 
 
 ## What the village has for him today (VillagerTalk.Visit.calls; looked for with the feast): from a new world's second day on, the first has enough to say.
@@ -5461,7 +5462,10 @@ func _row_under(e: Errand) -> String:
 	if not e.up or not e.advises() or e.way.is_empty() and not says.is_empty():
 		return says
 	var village: String = _village_says()
-	return says if village.is_empty() else village
+	if village.is_empty():
+		return says
+	e.in_turn = ""
+	return village
 
 
 ## What the village has for him today, in the words of that row ("": nothing, or foes are about).
@@ -5886,6 +5890,7 @@ class Errand:
 	var herbs: int = 0
 	var herbs_had: bool = false  # once he had them all: neither line nor row speaks of them again (docs/design/life-first.md, ○)
 	var tells: String = ""
+	var in_turn: String = ""  # what the row says next, when it says two things by turns (Main._errand_hint): their plate is as wide as the wider needs
 
 	func ask(id: StringName, p_others: bool) -> void:
 		wants = id if Shop.offer_of(id) != null else &""
@@ -6010,7 +6015,11 @@ func _errand_hint(e: Errand) -> String:
 			e.goods = _worth.x
 			e.tree = _worth.y
 			e.herb = _worth.z
-	return e.hint() if e.tells.is_empty() or _ticks_run % (2 * HINT_TURN_TICKS) < HINT_TURN_TICKS else e.tells
+	if e.tells.is_empty():
+		return e.hint()
+	var second: bool = _ticks_run % (2 * HINT_TURN_TICKS) >= HINT_TURN_TICKS
+	e.in_turn = e.hint() if second else e.tells
+	return e.tells if second else e.hint()
 
 
 ## On which side of the player the first dungeon's way in lies ("": on his screen, or there is none).

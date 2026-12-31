@@ -513,6 +513,8 @@ const DEAD_BAG_GAP: int = 6
 ## The next step (Main, every tick): [key, words] ([] = none), and the dim row under it ("" = none).
 var next_step: PackedStringArray = PackedStringArray()
 var next_hint: String = ""
+## What the row says by turns with that ("" = nothing): the plate keeps room for it, or it would grow and shrink at each turn.
+var next_hint_other: String = ""
 var _next_step_key: String = ""
 ## Main, while the local player is down: nobody else on its map (no one could come).
 var down_alone: bool = false
@@ -527,12 +529,13 @@ var dead_bag: bool = false
 var dead_waits: bool = false
 
 
-## playtest start-1: the first hour's next step `words` (key `key` before it, "" = none; empty words hide it), `hint` under it. Redraws when it, or
-## whether it shows, changes.
-func show_next_step(words: String, key: String = "", hint: String = "") -> void:
+## playtest start-1: the first hour's next step `words` (key `key` before it, "" = none; empty words hide it), `hint` under it (`other`: next_hint_other).
+## Redraws when it, or whether it shows, changes.
+func show_next_step(words: String, key: String = "", hint: String = "", other: String = "") -> void:
 	next_step = PackedStringArray() if words.is_empty() else PackedStringArray([key, words])
 	next_hint = "" if words.is_empty() else hint
-	var k: String = "%s|%s|%s" % [" ".join(next_step), next_hint, next_step_shown()]
+	next_hint_other = "" if next_hint.is_empty() else other
+	var k: String = "%s|%s|%s|%s" % [" ".join(next_step), next_hint, next_hint_other, next_step_shown()]
 	if k != _next_step_key:
 		_next_step_key = k
 		_redraw_soon()
@@ -592,7 +595,7 @@ func step_end() -> int:
 
 func _next_step_width() -> int:
 	var key: String = "" if next_step[0].is_empty() else key_tag(next_step[0])
-	return maxi(UiText.width(key) + (0 if key.is_empty() else Config.PROMPT_KEY_GAP) + UiText.width(next_step[1]), UiText.width(next_hint))
+	return maxi(UiText.width(key) + (0 if key.is_empty() else Config.PROMPT_KEY_GAP) + UiText.width(next_step[1]), maxi(UiText.width(next_hint), UiText.width(next_hint_other)))
 
 
 func _draw_next_step() -> void:

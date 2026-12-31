@@ -1154,8 +1154,10 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.HOST, NetSession.Role.CLIENT]:
 		main._ticks_run = 0
 		var first: Array = line.call(role)
+		var wide: int = main.hud._next_step_width()
 		main._ticks_run = Main.HINT_TURN_TICKS
 		var then: Array = line.call(role)
+		check(wide == main.hud._next_step_width() and wide >= UiText.width(str(first[1])) and wide >= UiText.width(str(then[1])), "role %d: one plate for both (%d px)" % [role, wide])
 		main._ticks_run = 2 * Main.HINT_TURN_TICKS
 		check(str(first[0]) == leader and str(first[1]).begins_with("물약은 셋쯤"), "role %d: the potions first (%s)" % [role, first])
 		check_eq([then, line.call(role)], [[leader, NamesKo.hint_herbs_too()], first], "role %d: then the herbs, and the potions again" % role)
@@ -1167,7 +1169,7 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[leader, ""], [leader, ""]], "spent: he is not sent for them again")
 	_without(bag, [&"potion_healing"])
 	main._ticks_run = Main.HINT_TURN_TICKS
-	check(str(line.call()[1]).begins_with("물약은 셋쯤"), "nor does the row speak of them")
+	check(str(line.call()[1]).begins_with("물약은 셋쯤") and main.hud.next_hint_other.is_empty(), "nor does the row speak of them, nor keep room")
 	main._herbs_had = false
 	p.character.class_id = was
 	main._village_calls = calls
