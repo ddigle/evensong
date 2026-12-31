@@ -35,7 +35,7 @@ func _go() -> void:
 				print(f.line("%s hand=%s" % [title(), hand]))
 				n += int(not _no_way)
 				caught += int(f.result == "won")
-			print("\n%s, %s, %s, %s: caught %d of %d\n" % [title(), ",".join(classes), gear, hand, caught, n])
+			print("\n%s, %s, %s, %s, %s: caught %d of %d\n" % [title(), PlayerBot.seen_as(), ",".join(classes), gear, hand, caught, n])
 	quit(0)
 
 

@@ -82,8 +82,8 @@ class Probe:
 			day.to = to
 			day.hand = hand
 			var d: WorldData = m.current_world().data
-			print("EVENSONG_DAY1 start class=%s seed=%d world=%s village=%s size=%s money=%d bag=%s" % [m.player.class_id(), d.world_seed, d.content_hash().left(10),
-				Village.Kind.keys()[Village.kind_of(d)] if Village.present(d) else "none", d.size, Shop.money_in(m.player.inventory), day.bag()])
+			print("EVENSONG_DAY1 start class=%s seed=%d world=%s village=%s look=%s size=%s money=%d bag=%s" % [m.player.class_id(), d.world_seed, d.content_hash().left(10),
+				Village.Kind.keys()[Village.kind_of(d)] if Village.present(d) else "none", "ma" if MapCam.of(d).turns != 0 else "old", d.size, Shop.money_in(m.player.inventory), day.bag()])
 			if d.world_seed != seed_said:
 				push_error("day1: the world is of seed %d" % d.world_seed)
 			return

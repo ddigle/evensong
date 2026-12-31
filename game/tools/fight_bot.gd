@@ -7,7 +7,8 @@ extends SceneTree
 ## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other, silver-weapon, silver-iron (that weapon over iron armour and hat), iron-top and iron-hat, that weapon and the one piece. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --views: a line for every blow, with whether its dealer was on the screen as it began (view_log.gd), --eyes: he notices only what that picture of it shows,
-## --look: ma = a new map seen with its ground turned, which turns where a shot meets a body too (MapCam, Combat.lifted); without it as a game is,
+## --look: ma = a new map seen with its ground turned, which turns where a shot meets a body too (MapCam, Combat.lifted); without it as a game is, as without --maps
+## (Config.NEW_MAPS_USUAL: say both, for a table is held against another of the same map alone),
 ## --closes: a fighter steps up to who walks away from him and swings only what still reaches it, as an ordinary hand does by himself since 2026-12-31 and a novice does not (=off: nobody does, as in the tables before that), --leads: what falls later goes where his foe will be by then,
 ## --taunts: a paladin taunts whenever he can and somebody is near (left to himself he never does, alone), --swings: what his plain blows came to (swing_log.gd),
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
@@ -213,8 +214,8 @@ func _go() -> void:
 						return
 					print(f.line("%s hand=%s" % [title(), hand]))
 					fights.append(f)
-		print("\n%s, %s, %s village%s, react %d, minds %s, cares %s, %d potions, soup %s, page %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand,
-			str(Village.Kind.find_key(Village.new_kind)).to_lower(), " turned" if NewMap.turned([CliOptions.parse(PackedStringArray([] if look.is_empty() else [look]))] as Array[CliOptions]) and Village.new_kind == Village.Kind.RIVER else "", react, minds, cares if cares >= 0.0 else minds, potions, soup, page, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights)])
+		print("\n%s, %s, %s, react %d, minds %s, cares %s, %d potions, soup %s, page %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand,
+			PlayerBot.seen_as(), react, minds, cares if cares >= 0.0 else minds, potions, soup, page, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights)])
 	quit(0)
 
 

@@ -248,6 +248,12 @@ func _init(main: Main, a: Arena, p: Player, hand: String, gear: String, world_se
 
 ## What Main starts class `c` with: `args` name a world, or its seed is not taken. The trial class has a flag of its own that takes no world (and keeps
 ## no file): his is put in by hand.
+## What its worlds are and how they are seen, for the head of a table: two tables are held against each other only with the same.
+static func seen_as() -> String:
+	return "%s village%s" % [str(Village.Kind.find_key(Village.new_kind)).to_lower(),
+		", turned" if Village.new_kind == Village.Kind.RIVER and NewMap.turned([CliOptions.current()] as Array[CliOptions]) else ""]
+
+
 static func flags(c: String, args: PackedStringArray) -> CliOptions:
 	var out: CliOptions = CliOptions.parse(args + (PackedStringArray() if c == Thief.ID else PackedStringArray(["--class=%s" % c])))
 	if c == Thief.ID:
