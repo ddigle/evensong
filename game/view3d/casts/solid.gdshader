@@ -1,8 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "res://view3d/zone.gdshaderinc"
-#include "res://view3d/by_look.gdshaderinc"
-// Casts3D: solids of coloured px (swords, rocks, crystals). COLOR.a: half of how much of `glow` that part takes (0 to 2).
+#include "res://view3d/window.gdshaderinc"
+// Casts3D: solids of coloured px (swords, rocks, crystals). COLOR.a: half of how much of `glow` that part takes (0 to 2). As in a house or a tree there is a hole in
+// what stands before this machine's player: the great cap hid the herbalist and what was aimed at them for a second.
+global uniform vec3 hero;
 instance uniform vec3 tint = vec3(1.0);
 instance uniform float glow = 0.0;
 instance uniform float gone = 0.0;     // how much has crumbled to bits of light
@@ -28,7 +30,8 @@ void vertex() {
 void fragment() {
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float h = hash3(floor(here * 16.0 * look_grains() - out_way * 0.4 + 0.01));
-	if (h < gone || UV2.x > grown) {
+	ivec2 dot_ = ivec2(FRAGCOORD.xy) % 4;
+	if (h < gone || UV2.x > grown || window_at(w, CAMERA_POSITION_WORLD, hero) > (bayer[dot_.y * 4 + dot_.x] + 0.5) / 16.0) {
 		discard;
 	}
 	vec3 c = COLOR.rgb * tint * (1.0 + grain * (h * 2.0 - 1.0));

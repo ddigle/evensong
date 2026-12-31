@@ -1,7 +1,7 @@
 extends SceneTree
 ## All five skills of a class (keys 1, 2, both of key 3, R) in the usual look (the new maps, --look=ma, the figures of their own), in a wide room of the first
 ## dungeon, on four foes who stand round their place. A class a line in list.txt.
-## Pictures: OUT/<class>_<skill>_<right | up>.png, a sheet of CUTs, four in a row: as the hand comes down (6 ticks before, 2, 7 and 14 after), then the blow itself
+## Pictures: OUT/<class>_<skill>_<a side of the picture>.png, a sheet of CUTs, four in a row: as the hand comes down (6 ticks before, 2, 7 and 14 after), then the blow itself
 ## where that comes later (2, 8, 16 and 40 after the first; the last is what stays). Those that go one way are filmed up the picture too. What comes down far from him
 ## is cut out round the middle between him and its place.
 ## The lines "FILM <class>_<skill>": the ticks of the pictures, how many foes it struck, and what stood over the first one's head.
@@ -10,6 +10,7 @@ const CUT: Vector2i = Vector2i(760, 560)
 const COLUMNS: int = 4
 const KEYS: Array[StringName] = [&"skill_1", &"skill_2", &"skill_3", &"skill_signature"]
 const ROUND: Array[float] = [170.0, 260.0, 340.0, 80.0]  # where the four foes stand about a place, degrees of the picture
+const SIDES: Dictionary[Vector2, String] = {Vector2.RIGHT: "right", Vector2.UP: "up", Vector2.DOWN: "down", Vector2.LEFT: "left"}
 const NEAR_PX: float = 17.0  # and so far from its middle (px)
 const ALONG: Array[Vector2] = [Vector2(24, -5), Vector2(48, 5), Vector2(74, -3), Vector2(100, 4)]  # along a way (px on, px aside)
 const FAN: Array[Vector2] = [Vector2(72, 0), Vector2(70, -21), Vector2(70, 21), Vector2(104, 0)]  # nearer than 50 px all three arrows may take one
@@ -139,7 +140,7 @@ func _skill(p: Player, slot: int, id: StringName, side: Vector2, tail: String = 
 	var struck: int = 0
 	for i: int in foes.size():
 		struck += int(foes[i].hp < hp[i])
-	var its: String = "%s_%s_%s%s" % [p.class_id(), id, "right" if side == Vector2.RIGHT else "up", tail]
+	var its: String = "%s_%s_%s%s" % [p.class_id(), id, SIDES[side], tail]
 	print("FILM %s: %s, ticks %s, %d struck, %s, white %s" % [its, "begun" if begun else "NOT begun", ages, struck, over, " ".join(_white)])
 	if not _blind:
 		_sheet.save_png("%s/%s.png" % [OS.get_environment("OUT"), its])
