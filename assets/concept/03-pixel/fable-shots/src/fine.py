@@ -98,12 +98,12 @@ def standing(kind, k):
 # ---- the thrown bottles: build.py's, turning an eighth a frame, their liquid with them
 TURNS = 8
 LIGHT = (-0.64, -0.77)    # where it comes from in the picture
-GLASS = [(240, 240, 248), (176, 179, 188), (120, 121, 132), (74, 74, 88)]    # darker than they are to look: the game's light nearly doubles them by night
+GLASS = [(226, 228, 238), (142, 146, 158), (98, 100, 114), (62, 62, 78)]    # darker than they are to look: the game's light nearly doubles them
 CORK = [(251, 225, 121), (236, 176, 60), (170, 104, 40)]
 LIQUIDS = [    # healing, buff, poison: pale, lit, plain, dark, deep; and its specks
-    [(240, 84, 76), (221, 25, 35), (182, 6, 18), (128, 6, 18), (84, 6, 16), None],
-    [(255, 180, 60), (250, 136, 14), (214, 84, 10), (160, 54, 10), (106, 34, 10), None],
-    [(214, 204, 84), (180, 168, 32), (142, 130, 22), (96, 90, 22), (60, 58, 20), (134, 56, 16)],
+    [(214, 72, 66), (184, 20, 30), (150, 6, 18), (106, 6, 18), (72, 6, 16), None],
+    [(230, 156, 52), (212, 112, 12), (178, 70, 10), (132, 46, 10), (88, 30, 10), None],
+    [(176, 192, 66), (124, 146, 26), (92, 114, 20), (62, 82, 20), (38, 52, 18), (112, 48, 14)],    # as green as what the roots spit (fine_tail.gdshaderinc, SLIME)
 ]
 BELLY, WALL, LEVEL = 7.3, 1.3, 2.0    # its radius, its glass, how far up it is full (dots)
 MIDDLE = 3.2    # how far from the belly's middle it turns about
