@@ -213,8 +213,8 @@ func _check_request_codec() -> void:
 	b[at + 2] = NetProtocol.OP_SIZES.size()
 	cases["unknown request kind"] = b
 	b = bytes.duplicate()
-	b[at + 4] = Config.HOTBAR_SLOTS  # use: slot outside the hotbar (after its map byte)
-	cases["use slot outside the hotbar"] = b
+	b[at + 4] = Config.INVENTORY_SLOTS  # use: a slot outside the bag (after its map byte; past the hotbar is the drink key's)
+	cases["use slot outside the bag"] = b
 	b = bytes.duplicate()
 	b[at + 3] = Config.MAP_COUNT  # M3b: use aimed on a map that does not exist
 	cases["use on an unknown map"] = b

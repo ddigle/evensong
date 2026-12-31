@@ -948,6 +948,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_lamp(m, frame)
 	elif frame.op == NetProtocol.Op.CAPTURE:
 		_capture(m, frame)  # M11c
+	elif frame.op == NetProtocol.Op.USE and frame.slot >= p.inventory.hotbar_size and not Potions.heals_in(p.inventory, frame.slot):
+		_refuse_bag(m, frame)
 	elif frame.op == NetProtocol.Op.USE and WorldItems.placeable_in(p.inventory, frame.slot) != WorldData.PLACEABLE_NONE:
 		_place(m, frame)
 	elif frame.op == NetProtocol.Op.USE and not Building.piece_in(p.inventory, frame.slot).is_empty():
@@ -1277,10 +1279,8 @@ static func busy(p: Player) -> bool:
 	return p.to_sim().busy_next() or p.vitals.dashing() or p.vitals.staggered()
 
 
-## M6b: hotbar slot `slot` of `p` holds a potion.
+## M6b: hotbar slot `slot` of `p` holds a potion, or the slot past it the drink key's (● R124: all that is used from there, run_frame).
 static func _potion_in(p: Player, slot: int) -> bool:
-	if slot < 0 or slot >= p.inventory.hotbar_size:
-		return false
 	var st: ItemStack = p.inventory.stack_at(slot)
 	return st != null and Potions.is_drink(st.id)  # M11a: the meat is eaten the same way
 
@@ -1301,6 +1301,14 @@ func _drink(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		return
 	frame.anim = Config.DRINK_ANIM
 	frame.item = st.id
+
+
+## A USE of a slot past the hotbar with no healing potion there: it went while the request was on its way (put elsewhere, given away), or a client
+## that asks for what no key does. Nothing is used; his own machine is told, for it had him begin.
+func _refuse_bag(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	_refuse_op(m, frame, Potions.WHY_GONE)
+	if m != s.local and _first_told(m, Potions.WHY_GONE):
+		_say_late(m, Potions.WHY_GONE)
 
 
 ## Why member `m` cannot eat dish `item` now, for his own machine to say: it let him begin, not knowing whom a foe is after, nor of a blow under way.
@@ -1827,7 +1835,7 @@ func _local_frame(action: NetBot.Action) -> NetProtocol.InputFrame:
 	var p: Player = s.local.player
 	p.throws_far = action.far
 	var f: NetProtocol.InputFrame = p.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
-		action.use_held, action.dash, action.interact, action.skill, action.skill_slot)  # M9c: the keys 2 3 R too
+		action.use_held, action.dash, action.interact, action.skill, action.skill_slot, action.drink)  # M9c: the keys 2 3 R too
 	note_pick(s, f)  # M9 review
 	_attach_answer(p, f)  # M10b: praying, a key pressed in the window it shows is this player's ANSWER (as a client's)
 	attach_local_op(s, p, f, action)
