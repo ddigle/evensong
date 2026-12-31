@@ -100,6 +100,7 @@ class Move:
 ## By class; null: it has none.
 static var _known: Dictionary[String, TallSheet] = {}
 static var _coming: PackedStringArray = []  # whose pictures another thread reads (ask())
+static var _due: PackedStringArray = []  # those of them that are taken in as they come (take_in())
 
 var texture: Texture2D
 var foot: Vector2
@@ -151,13 +152,40 @@ static func named(who: String) -> TallSheet:
 
 ## Has the pictures of `classes` read on another thread, before the first of them comes: a friend's would hold up the frame in which he does.
 static func ask(classes: PackedStringArray) -> void:
+	var names: PackedStringArray = []
+	for c: String in classes:
+		names.append(Thief.look(c))
+	_request(names)
+
+
+static func _request(names: PackedStringArray) -> void:
 	if DisplayServer.get_name() == "headless":
 		return  # the renderer there has no lock for its textures (DeepAhead)
-	for c: String in classes:
-		var who: String = Thief.look(c)
+	for who: String in names:
 		if not _known.has(who) and not _coming.has(who) and ResourceLoader.exists(DIR + who + ".png") \
 				and ResourceLoader.load_threaded_request(DIR + who + ".png") == OK:
 			_coming.append(who)
+
+
+## The sheets `names` are wanted soon: another thread reads their pictures, and take_in has them made, one a frame, as they come. Who asks for one
+## before that (named) waits for it. Without a window: all of them now.
+static func want(names: PackedStringArray) -> void:
+	_request(names)
+	for who: String in names:
+		if not _coming.has(who):
+			named(who)
+		elif not _due.has(who):
+			_due.append(who)
+
+
+## Once a frame: makes one of those wanted whose picture is there.
+static func take_in() -> void:
+	for i: int in _due.size():
+		var who: String = _due[i]
+		if not _coming.has(who) or ResourceLoader.load_threaded_get_status(DIR + who + ".png") != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_due.remove_at(i)
+			named(who)
+			return
 
 
 static func _picture(who: String) -> Texture2D:
@@ -170,6 +198,7 @@ static func _picture(who: String) -> Texture2D:
 ## Lets go of the textures.
 static func forget() -> void:
 	_known.clear()
+	_due.clear()
 	for who: String in _coming.duplicate():
 		_picture(who)
 

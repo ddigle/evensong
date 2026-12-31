@@ -217,6 +217,7 @@ var glints: Glints3D
 var stuck: Stuck3D
 var flames: Flames3D
 var splash: Splash3D
+var bursts: Array[Burst3D] = []
 var takes: Takes3D
 var grows: Grows3D
 var casts: Casts3D
@@ -326,11 +327,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	TallSheet.take_in()
 	var now: GameWorld = main.current_world()
 	var on: bool = now != null and now.data != null and main.player != null and is_instance_valid(main.player) \
 		and main.player.get_parent() == now.entities
 	if on and live == self and (world != now or _data != now.data or solids.stage != now.solids):
 		_stop()  # another map, or another world was loaded
+		Opening.at("3D: the one before put away")
 	if on != (live == self):
 		if on and _town_kept == null and not Town3D.is_read(now.data):
 			_wait(now.data, delta)
@@ -492,6 +495,7 @@ func _start() -> void:
 			var lair: BossFight = world.data.boss_fight
 			drips.setup(world, lair.room.room if lair != null and lair.room != null else Rect2i())
 			relics.setup(world.decor, _floor_mat)
+		Opening.at("3D: the dungeon")
 		crumbs = Crumbs3D.new()
 		add_child(crumbs)
 		crumbs.setup(world.data, ground)
@@ -541,6 +545,10 @@ func _start() -> void:
 	add_child(flames)
 	splash = Splash3D.new()
 	add_child(splash)
+	for kind: int in Burst3D.OF:
+		for i: int in Burst3D.OF[kind].size():
+			bursts.append(Burst3D.new(kind, i))
+			add_child(bursts[-1])
 	casts = Casts3D.new()
 	add_child(casts)
 	casts.setup(ground)
@@ -800,6 +808,7 @@ func _stop(for_good: bool = false) -> void:
 	stuck = null
 	flames = null
 	splash = null
+	bursts.clear()
 	takes = null
 	grows = null
 	casts = null
@@ -1080,7 +1089,7 @@ func _put(c: CanvasItem, layer: int) -> void:
 func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat.shader = shader("res://view3d/ground.gdshader")
 	_floor_mat.set_shader_parameter(&"flat_view", flat.under.get_texture())
-	_floor_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
+	flat.lend_signs(_floor_mat)
 	_floor_mat.set_shader_parameter(&"cave", 1.0 if below else 0.0)
 	_floor_mat.set_shader_parameter(&"veins", 1.0 if world.data.map_id == Config.MAP_DUNGEON2 else 0.0 if below else ASH_VEINS)
 	if below:
@@ -1089,7 +1098,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat.set_shader_parameter(&"flat_size", Vector2(Flat3D.SIZE))
 	_signs_mat = ShaderMaterial.new()
 	_signs_mat.shader = shader("res://view3d/signs.gdshader")
-	_signs_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
+	flat.lend_signs(_signs_mat)
 	_signs_mat.render_priority = 1  # over the water, which one looks through
 	_decked = 0
 	var map: Rect2i = Rect2i(world.map_rect_px())
@@ -1468,6 +1477,9 @@ func _follow(delta: float) -> void:
 	var shots: CombatView = main.combat_views.get(main.current_map)
 	stuck.follow(fight, flat, delta, shots)
 	splash.follow(fight, ground)
+	for b: Burst3D in bursts:
+		b.view = shots
+		b.follow(fight, ground)
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
