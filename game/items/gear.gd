@@ -389,13 +389,19 @@ static func first_silver(inv: Inventory, item: StringName) -> bool:
 ## How many pieces of `inv` (what is worn included) are worth a repair (the prompt beside an anvil): at REPAIR_WORTH_PCT of their durability
 ## or under. A repair costs the same however little is gone, so a scratched one is not told of.
 static func to_repair(inv: Inventory) -> int:
-	var n: int = 0
+	return due(inv).size()
+
+
+## Those pieces, the one with the least left of what it had first.
+static func due(inv: Inventory) -> Array[ItemStack]:
+	var out: Array[ItemStack] = []
 	if inv == null or not repair_on:
-		return n
+		return out
 	for s: ItemStack in all_of(inv):
 		if s != null and s.worn() and s.durability * 100 <= s.max_durability() * REPAIR_WORTH_PCT:
-			n += 1
-	return n
+			var at: int = out.find_custom(func(o: ItemStack) -> bool: return s.durability * o.max_durability() < o.durability * s.max_durability())
+			out.insert(at if at >= 0 else out.size(), s)
+	return out
 
 
 ## What `stack` would take the place of for the holder of `inv`, a player of `class_id` ("": not known): for an armour the piece worn on its part; for a weapon

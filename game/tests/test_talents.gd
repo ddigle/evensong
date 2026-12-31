@@ -768,10 +768,15 @@ func _check_new_rows(main: Main, station: Crafting.StationAt) -> void:
 	var panel: CraftingPanel = main.hud.crafting
 	var p: Player = main.player
 	p.inventory.add(&"ore_silver", 1)
+	for id: StringName in [&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1"] as Array[StringName]:  # their repairs stand over it all
+		p.inventory.add(id, 1)
+		for s: ItemStack in p.inventory.slots:
+			if s != null and s.id == id:
+				s.durability = 1
 	main.open_crafting(station)
 	var hat: int = panel.recipes.find(_row(Talents.SPITS, &"hat_t2"))
-	check(panel.selected_recipe().id == &"ingot_silver" and panel.recipes.size() > panel.fit() and not panel.in_view(hat + 1), "setup: on the ingot, the hat's two out of view (%s, %d of %d)" % [
-		panel.selected_recipe().id, hat, panel.recipes.size()])
+	check(panel.selected_recipe().id == &"ingot_silver" and panel.recipes.size() > panel.fit() and not panel.in_view(hat + 1), "setup: on the ingot, the hat's two out of view (%s, %d of %d, %d from %d on)" % [
+		panel.selected_recipe().id, hat, panel.recipes.size(), panel.fit(), panel.first])
 	main.close_crafting()
 	main.talents.fresh = [HereticSim.ROOT] as Array[StringName]
 	main.open_crafting(station)
