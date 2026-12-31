@@ -582,9 +582,15 @@ func _check_main() -> void:
 	await await_frames(2)
 	check(not main.hud.open, "up again: still closed")
 	# Start is Esc; the pause menu is Godot's: cross, A, B.
+	var shaken: Array[Vector3] = []
+	Rumble.hand = func(weak: float, strong: float, sec: float) -> void: shaken.append(Vector3(weak, strong, sec))
+	Rumble.still()
+	shaken.clear()
+	Rumble.feel(Rumble.Motor.TAKEN, 1.0)
 	tap(JOY_BUTTON_START)
 	await await_frames(2)
 	check(main.pause_menu.is_open(), "Start: the pause menu")
+	check(shaken.size() == 2 and shaken[0].y == 1.0 and shaken[1] == Vector3.ZERO, "the controller is still at once (%s)" % [shaken])
 	var at: Control = main.get_viewport().gui_get_focus_owner()
 	check(at != null and at == main.pause_menu._resume, "the first button has the focus")
 	tap(JOY_BUTTON_DPAD_DOWN)
@@ -618,8 +624,12 @@ func _check_main() -> void:
 	stick(true, Vector2.ZERO)
 	# The mouse again.
 	button(X, true)
+	shaken.clear()
+	Rumble.feel(Rumble.Motor.TAKEN, 1.0)
 	mouse()
 	check(not Pad.on and not Input.is_action_pressed(&"skill_1"), "a hand on the mouse: the controller lets go of everything")
+	check(shaken.size() == 2 and shaken[1] == Vector3.ZERO, "and shakes no more (%s)" % [shaken])
+	Rumble.hand = Callable()
 	button(X, false)
 	mouse()
 	main.get_parent().remove_child(main)
