@@ -194,20 +194,28 @@ class FlaskTrack:
 		return n
 
 	## Where the bottle is at host time `t` (after tick floor(t)'s step, between ticks on the way), or Vector2.INF
-	## when it is not in the air. One he saw leave: by `now` too (_own_now).
-	func pos_at(t: float, now: float = 0.0) -> Vector2:
-		if not thrown or t < tick and since == INF or unseen(now):
-			return Vector2.INF
+	## when it is not in the air.
+	func pos_at(t: float) -> Vector2:
+		return on_way(t - tick) if thrown and t >= tick else Vector2.INF
+
+	func on_way(k: float) -> Vector2:
 		var last: int = last_flying()
-		var k: float = t - tick if told else 0.0
-		if since != INF and k <= last:
-			k = goes(maxf(k, minf(ahead(now), last)), now)
 		var i: int = floori(k)
 		if i > last or path.is_empty():
 			return Vector2.INF
 		if i < last:
 			return path[i].lerp(path[i + 1], k - i)
 		return path[i]
+
+	## Where it is drawn then, `now` by _own_now: one he saw leave his hand is there from then on (OwnTrack).
+	func seen_at(t: float, now: float) -> Vector2:
+		if since == INF:
+			return pos_at(t)
+		if unseen(now):
+			return Vector2.INF
+		var last: int = last_flying()
+		var k: float = t - tick if told else 0.0
+		return on_way(goes(maxf(k, minf(ahead(now), last)), now) if k <= last else k)
 
 	## The splash's age at host time `t` (-1 = no splash shown then).
 	func splash_age(t: float) -> int:
@@ -1473,7 +1481,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 			if toward != ft.target:
 				ft.target = toward
 				ft.build_path()
-		var fp: Vector2 = ft.pos_at(tf, _own_now)
+		var fp: Vector2 = ft.seen_at(tf, _own_now)
 		if fp != Vector2.INF:
 			var f: Arena.Flask = Arena.Flask.new()
 			f.id = ft.id if ft.shown_id == 0 else ft.shown_id
