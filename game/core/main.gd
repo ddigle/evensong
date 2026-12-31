@@ -6097,7 +6097,7 @@ static func station_step(what: StringName, inv: Inventory, miner: bool, stores: 
 			continue
 		var smelted: Crafting.Ingredient = station_input(id, &"ore_copper" if id == &"ingot_copper" else &"ore_iron", false)
 		if what == Crafting.ANVIL and id == &"ore_iron":
-			var line: String = NamesKo.next_anvil(have, ing.count, miner, digger, errand.way if errand != null else "")
+			var line: String = NamesKo.next_anvil(have, ing.count, miner, digger, errand.iron_way() if errand != null and miner else "")
 			if errand != null and not miner:
 				errand.ask(id, digger)
 				if errand.must_wait():
@@ -6158,6 +6158,8 @@ class Errand:
 	var way: String = ""
 	## Down in the first dungeon: on which side of him its leader's room lies ("": he has been in it).
 	var deep: String = ""
+	## Down there too: on which side of him the iron is that lies nearest to its stairs. Asked for by the miner's line alone, for it is looked for.
+	var iron: Callable = Callable()
 	## What the line asks for that the merchant has (&"": nothing of his), and whether it can be done without him or without it.
 	var wants: StringName = &""
 	var others: bool = false
@@ -6169,6 +6171,13 @@ class Errand:
 	var herbs_had: bool = false  # once he had them all: neither line nor row speaks of them again (docs/design/life-first.md, ○)
 	var tells: String = ""
 	var in_turn: String = ""  # what the row says next, when it says two things by turns (Main._errand_hint): their plate is as wide as the wider needs
+
+	## The side the miner's line names: up here the dungeon's, down there the iron's.
+	func iron_way() -> String:
+		if not iron.is_valid():
+			return way
+		var side: String = iron.call()
+		return side
 
 	func ask(id: StringName, p_others: bool) -> void:
 		wants = id if Shop.offer_of(id) != null else &""
@@ -6249,6 +6258,7 @@ func _errand() -> Errand:
 		e.way = _way_down()
 	elif current_map == Config.MAP_DUNGEON:
 		e.deep = _way_to_leader()
+		e.iron = _way_to_iron
 	if _fell_ores.is_empty():
 		_fell_looked = -ERRAND_LOOK_TICKS
 		return e
@@ -6332,10 +6342,33 @@ func _way_to_leader() -> String:
 	if f.room.holds(player.sim_position):
 		_leader_seen = true
 		return ""
-	var way: Vector2 = Vector2(f.room.home_tile) + Vector2(0.5, 0.5) - player.sim_position / Config.TILE
-	if _leader_side < 0 or absf(angle_difference(_leader_side * PI / 4.0, way.angle())) > PI / 8.0 + SIDE_KEPT:
-		_leader_side = Procession.compass(way)
+	_leader_side = _side_of(f.room.home_tile, _leader_side)
 	return NamesKo.side(_leader_side)
+
+
+## On which side of the player tile `c` lies, `told` (-1: none) having been said last.
+func _side_of(c: Vector2i, told: int) -> int:
+	var way: Vector2 = Vector2(c) + Vector2(0.5, 0.5) - player.sim_position / Config.TILE
+	return told if told >= 0 and absf(angle_difference(told * PI / 4.0, way.angle())) <= PI / 8.0 + SIDE_KEPT else Procession.compass(way)
+
+
+## The iron the miner's line tells of (Walls.NO_CELL: none), the dungeon that is of, and the side told last.
+var _iron: Vector2i = Walls.NO_CELL
+var _iron_of: WorldData = null
+var _iron_side: int = -1
+
+
+## On which side of the player the iron lies that is nearest to the first dungeon's stairs, till it is mined; then the next ("": there is none to walk to).
+## From the stairs and not from him: there the fewest foes are (Config.WIDE_SPAWN_ARRIVAL_MIN_TILES), and it stays the same one while he looks for it.
+func _way_to_iron() -> String:
+	if _iron_of != player.data or _iron != Walls.NO_CELL and Walls.ore_at(player.data, _iron) != Walls.ORE_IRON:
+		_iron_of = player.data
+		_iron = Mining.nearest(player.data, Walls.ORE_IRON)
+		_iron_side = -1
+	if _iron == Walls.NO_CELL:
+		return ""
+	_iron_side = _side_of(_iron, _iron_side)
+	return NamesKo.side(_iron_side)
 
 
 ## The player is up again: the bag he dropped (_bag_map), if ore he had before is gone with it. An older one with ore is kept in mind till then.

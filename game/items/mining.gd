@@ -70,6 +70,29 @@ static func is_miner(class_id: String) -> bool:
 	return class_id == MINER_CLASS
 
 
+## The wall with ore `ore` in it that is the fewest steps from the stairs of dungeon `data`, of those the miner on its floor can break
+## (Walls.NO_CELL: none). It looks no farther than that one.
+static func nearest(data: WorldData, ore: int) -> Vector2i:
+	var start: Vector2i = Aim.feet_cell(DungeonGen.arrival_point(data))
+	var seen: Dictionary[Vector2i, bool] = {start: true}
+	var queue: Array[Vector2i] = [start]
+	var i: int = 0
+	while i < queue.size():
+		for d: Vector2i in DungeonGen.STEPS:
+			var c: Vector2i = queue[i] + d
+			if seen.has(c) or not data.in_bounds(c):
+				continue
+			seen[c] = true
+			if not Arena.terrain_blocked(data, c):
+				queue.append(c)
+				continue
+			var wall: Vector2i = Walls.owner_of(data, c)
+			if wall != Walls.NO_CELL and Walls.ore_at(data, wall) == ore and Walls.hardness(data, wall) <= Config.HARDNESS_CAP_MINER:
+				return wall
+		i += 1
+	return Walls.NO_CELL
+
+
 ## Hits one swing deals (PROVISIONAL, the miner's "고속").
 static func power(class_id: String) -> int:
 	return Config.MINING_POWER_MINER if is_miner(class_id) else Config.MINING_POWER_COMMON
