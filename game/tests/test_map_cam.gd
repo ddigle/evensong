@@ -8,7 +8,7 @@ const AROUND: Array[Vector2] = [Vector2(40, 4), Vector2(-34, -20), Vector2(6, -4
 func run() -> Array[String]:
 	Village.new_kind = Village.Kind.RIVER
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--test-no-spawns"]))
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--look=old", "--test-no-spawns"]))
 	add_node(main)
 	await await_frames(2)
 	main.camera.lead_on = false
