@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_check_bodies()
 	_check_down()
 	_check_flare()
+	_check_wanted()
 	var kind: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
 	await _check_world()
@@ -668,6 +669,28 @@ func _check_flare() -> void:
 	c.tall.show_now()
 	check_eq([c.tall.lantern(), c.tall.flares()], [Vector2.INF, 0.0], "an empty hand shines by nothing")
 	_end(c)
+
+
+## The foes' sheets are taken in one a frame as their pictures come, those asked for before that at once (TallSheet.want, take_in). No thread reads
+## here (_request), so the names stand for sheets that are not there: read, they are known, as null.
+func _check_wanted() -> void:
+	TallSheet._due = ["nobody_1", "nobody_2", "nobody_3"]
+	TallSheet.take_in()
+	check(TallSheet._known.has("nobody_1") and not TallSheet._known.has("nobody_2") and TallSheet._due.size() == 2, "one a frame")
+	TallSheet.named("nobody_3")
+	check(TallSheet._known.has("nobody_3"), "one that comes before its turn is read at once")
+	for i: int in 2:
+		TallSheet.take_in()
+	check(TallSheet._known.has("nobody_2") and TallSheet._due.is_empty(), "all in the end")
+	TallSheet.take_in()
+	TallSheet.want(["nobody_4"])
+	check(TallSheet._known.has("nobody_4") and TallSheet._due.is_empty(), "no thread reads it: now")
+	TallFoe.warm([&"knife", &"hound"])
+	check(["foe_knife_a", "foe_knife", "foe_knife_b", "foe_knife_elite_b", "foe_hound_elite_a"].all(func(who: String) -> bool: return TallSheet._known.has(who)),
+		"every sheet that may show one of those kinds is wanted")
+	TallSheet._due = ["nobody_5"]
+	TallSheet.forget()
+	check(TallSheet._due.is_empty() and TallSheet._known.is_empty(), "let go of: none is waited for any more")
 
 
 ## The layers that are seen, from the back to the front.
