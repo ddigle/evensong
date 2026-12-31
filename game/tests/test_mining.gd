@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	_check_area_shapes()
 	_check_common()
 	_check_miner()
+	_check_silver_pick()
 	_check_items_and_full()
 	_check_unbreakable_and_surface()
 	_check_crack_view()
@@ -168,6 +169,38 @@ func _check_miner() -> void:
 		_apply(d, Mining.strike(d, _feet(Vector2i(5, 5)), Mining.MINER_CLASS, inv, Vector2i(6, 4)))
 	check_eq(inv.count_of(&"ore_iron"), 1, "the iron tile gives iron ore")
 	check_eq(Walls.ore_at(d, Vector2i(6, 4)), Walls.ORE_NONE, "and its ore is gone from the layer")
+
+
+## ● R124: a silver pickaxe's blow brings down what two more would: rock in 4 of a common player's instead of 6, silver ore in 10 instead of 12. The
+## others', a broken one and what is no pickaxe leave the wall its last hits.
+func _check_silver_pick() -> void:
+	for row: Array in [["paladin", Walls.ORE_NONE, 6, 4], ["paladin", Walls.ORE_SILVER, 12, 10], ["paladin", Walls.ORE_COPPER, 8, 6],
+			["miner", Walls.ORE_NONE, 3, 2], ["miner", Walls.ORE_SILVER, 6, 5], ["miner", Walls.ORE_IRON, 5, 4]]:
+		var ore: int = row[1]
+		var who: String = row[0]
+		var silver: Dictionary[StringName, int] = {&"": row[2], &"pickaxe": row[2], &"pickaxe_t1": row[2], &"pickaxe_t2": row[3], &"pickaxe_t2_fire": row[3], &"sword_t2": row[2]}
+		for id: StringName in silver:
+			check_eq(_blows(who, ore, null if id.is_empty() else ItemStack.new(id, 1, 0)), silver[id], "%s, ore %d, with '%s'" % [who, ore, id])
+		var broken: ItemStack = ItemStack.new(&"pickaxe_t2", 1, 0)
+		broken.durability = 0
+		check_eq(_blows(who, ore, broken), row[2], "%s, ore %d: a broken one is a plain one" % [who, ore])
+	# what a wall gives is the same, and the miner's three by three falls together
+	var d: WorldData = _cave(Vector2i(14, 12), [Rect2i(2, 3, 3, 6)])
+	var inv: Inventory = Inventory.new()
+	for i: int in 2:
+		_apply(d, Mining.strike(d, _feet(Vector2i(4, 5)), "miner", inv, Vector2i(5, 5), ItemStack.new(&"pickaxe_t2", 1, 0)))
+	check_eq(inv.count_of(Config.MINED_ROCK_ITEM), 9, "nine stones for nine tiles in two blows")
+
+
+## The blows wall (2, 5) of ore `ore` takes from a player of `class_id` with `pick`.
+static func _blows(class_id: String, ore: int, pick: ItemStack) -> int:
+	var d: WorldData = _cave(Vector2i(12, 12), [Rect2i(3, 3, 6, 6)])
+	d.set_value(WorldData.Layer.ORE, Vector2i(2, 5), ore)
+	var n: int = 0
+	while Walls.is_wall(d, Vector2i(2, 5)) and n < 30:
+		_apply(d, Mining.strike(d, _feet(Vector2i(3, 5)), class_id, Inventory.new(), Vector2i(2, 5), pick))
+		n += 1
+	return n
 
 
 func _check_items_and_full() -> void:
@@ -437,6 +470,12 @@ func _check_host() -> void:
 		"the swing lands on the first tick of pickaxe frame %d" % (Config.MINING_IMPACT_FRAME + 1))
 	check(log.size() > edits_before and Walls.hits_at(w.data, target) == Config.MINING_POWER_MINER,
 		"the 3x3 takes the miner's hits (%d edits)" % (log.size() - edits_before))
+	# R124: with a silver pickaxe the same rock falls at the second blow
+	m.player.inventory.slots[1] = ItemStack.new(&"pickaxe_t2", 1, 0)
+	m.player.action_slot = 1
+	m.player.action_item = &"pickaxe_t2"
+	host._mine(m)
+	check(not Walls.is_wall(w.data, target), "a guest's silver pickaxe: the host has it fall (%d hits)" % Walls.hits_at(w.data, target))
 	check_eq(s.edit_log.size(), 0, "M3b: the dungeon's edits are in the dungeon's log, not the surface's")
 	var v: Dictionary[String, int] = w.cave.verify()
 	check(v["mismatches"] == 0 and v["overlay_mismatches"] == 0, "the host's view follows its edits %s" % v)
@@ -471,6 +510,15 @@ func _check_offline_main() -> void:
 	# a batch for each of the three strikes that break the 6-hit rock (the miner's 2 a strike)
 	check(w.cave.batches_run - batches >= 3, "the strikes redraw the cave in batches (%d)" % (w.cave.batches_run - batches))
 	check(main.player.inventory.count_of(Config.MINED_ROCK_ITEM) >= 1, "stones in the miner's inventory")
+	# R124: put back as it was, and struck with a silver one
+	for c: Vector2i in Mining.struck(d, main.player.sim_position, Mining.MINER_CLASS, face) + ([owner] as Array[Vector2i]):
+		w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_ROCK, 0)))
+	main.player.inventory.slots[0] = ItemStack.new(&"pickaxe_t2", 1, 0)
+	main.player.action_slot = 0
+	for i: int in 2:
+		check(Walls.is_wall(d, owner), "setup: the rock stands before blow %d" % (i + 1))
+		main._on_action_impact(&"pickaxe_t2", RigData.Anim.PICKAXE, face)
+	check(not Walls.is_wall(d, owner), "two blows of the silver pickaxe (%s)" % Walls.hits_at(d, owner))
 	var v: Dictionary[String, int] = w.cave.verify()
 	check(v["mismatches"] == 0 and v["overlay_mismatches"] == 0 and v["missing"] == 0, "the cave view follows %s" % v)
 

@@ -194,7 +194,12 @@ static func cave_textures() -> Array[AtlasTexture]:
 
 ## Open cave floor that holds nothing.
 static func free_floor(p_data: WorldData, c: Vector2i) -> bool:
-	if not p_data.in_bounds(c) or Walls.is_face(p_data, c):
+	return not Walls.is_face(p_data, c) and holds_nothing(p_data, c)
+
+
+## The tile itself, whether or not rock stands behind it.
+static func holds_nothing(p_data: WorldData, c: Vector2i) -> bool:
+	if not p_data.in_bounds(c):
 		return false
 	for layer: int in [WorldData.Layer.VEGETATION, WorldData.Layer.PLACEABLE, WorldData.Layer.WALL, WorldData.Layer.FLOOR_PIECE]:
 		if p_data.get_value(layer, c) != 0:

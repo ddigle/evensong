@@ -1833,6 +1833,7 @@ func _check_main() -> void:
 	# The same surface received anew (a guest comes up from a dungeon): what was told stays told, the talk goes on.
 	var talk: VillagerTalk.Visit = main.visit
 	main._plots_told = [&"inn"] as Array[StringName]
+	main._plots_day = main.world_progress().day
 	main.world.load_data(WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(main.world.data)))
 	main.step_folk()
 	check(main.visit == talk and main.visit.data == main.world.data and main._plots_told.has(&"inn") and main.folk != null,

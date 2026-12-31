@@ -378,6 +378,17 @@ func shine(at: Vector3, hero: Vector3, folk: Array[Vector3], things: Array[Vecto
 		_mats[k].set_shader_parameter(&"many", many)
 
 
+## IMPL: so many friends' torches in hand are lamps here, the nearest: each takes a real light's place (DeepLamps.REAL), and nine would leave the walls none.
+const BEARERS: int = 3
+
+
+## Of the players `all` those whose torch in hand burns here, seen from `from`.
+static func bearers(all: Array[Player], from: Vector2) -> Array[Player]:
+	var out: Array[Player] = all.filter(func(p: Player) -> bool: return p.torch_glow > 0.0)
+	out.sort_custom(func(a: Player, b: Player) -> bool: return a.position.distance_squared_to(from) < b.position.distance_squared_to(from))
+	return out.slice(0, BEARERS)
+
+
 ## What burns here besides the dungeon's own lamps: `torches`' and the entities' flat lights (Lighting, Cards3D.lights).
 func burn(torches: Node, cards: Cards3D, ground: Ground3D, delta: float) -> void:
 	lamps.begin()
@@ -388,14 +399,21 @@ func burn(torches: Node, cards: Cards3D, ground: Ground3D, delta: float) -> void
 		lamps.also(l, ground.at(l.position + Vector2(0.0, View3D.LAMP_UP_PX), View3D.LAMP_UP_PX) + Vector3(0.0, 0.0, 0.5))
 	var his: PointLight2D = (cards.hero as Player).body_light
 	lamps.own_on = View3D.is_on(his)
-	lamps.own_wide = float(his.texture.get_width()) / TorchLight.texture_for(Config.BODY_LIGHT_RADIUS_PX).get_width()
+	lamps.own_wide = TorchLight.wider(his)
 	var carried: Dictionary[PointLight2D, Cards3D.Card] = cards.lights()
+	var friends: Array[Player] = []
+	for l: PointLight2D in carried:
+		var who: Player = carried[l].node as Player
+		if who != null and who != cards.hero and l == who.body_light:
+			friends.append(who)
+	friends = bearers(friends, cards.hero.position)
 	for l: PointLight2D in carried:
 		var c: Cards3D.Card = carried[l]
 		var p: Player = c.node as Player
 		if p != null and l == p.body_light:  # no lamp here: DeepLamps.own, View3D.bears
 			c.mesh.layers = View3D.CARRIER if p == cards.hero else 1
-			continue
+			if not friends.has(p):  # but a torch in a friend's hand is one
+				continue
 		if not View3D.is_on(l) or shrine_has(c.node):
 			continue
 		var at: Vector3 = ground.at(c.at if c.at != Vector2.INF else c.node.position)

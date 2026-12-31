@@ -10,6 +10,7 @@ func run() -> Array[String]:
 	_check_lamps()
 	_check_one_each()
 	_check_guards()
+	_check_put_out()
 	_check_stretches()
 	await _check_night()
 	_check_thanks()
@@ -122,6 +123,32 @@ func _check_guards() -> void:
 
 
 ## A light grown larger, or the altar moved, takes places in, but the others stay in the stretch they were: what was lit whole stays so.
+func _check_put_out() -> void:
+	var d: WorldData = _world(1)
+	_light(d, 3)
+	var all: Array[PilgrimRoad.Post] = PilgrimRoad.posts(d)
+	var at: Vector2i = all[1].lamp
+	var feet: Vector2 = Villagers.feet(all[0].lamp + Vector2i(0, 1))
+	check(PilgrimRoad.guards(d, feet), "setup: a stretch lit whole keeps the night off")
+	EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_LANTERN_OUT))
+	all = PilgrimRoad.posts(d)
+	check(all[1].lamp.x < 0 and all[1].out == at and all[0].out.x < 0, "put out: its place is dark, and knows by which lantern")
+	check(not PilgrimRoad.guards(d, feet) and PilgrimRoad.lit(all, 0).is_empty(), "the stretch is not whole: foes come up there, the pilgrim does not")
+	check(PilgrimRoad.wanted(all).all(func(p: PilgrimRoad.Post) -> bool: return p.at != all[1].at), "nobody is asked for a lantern where one stands")
+	check(Movement.is_blocked(d, at), "it blocks as it did")
+	var by: Vector2 = Villagers.feet(at + Vector2i(0, 1))
+	check(not Building.toggle_door(d, by + Vector2(0, 6 * Config.TILE), at).ok(), "from afar nobody lights it")
+	var lit: WorldItems.Outcome = Building.toggle_door(d, by, at)
+	check(lit.ok() and lit.edits.size() == 1 and lit.edits[0].value == WorldData.PLACEABLE_LANTERN, "beside it one does, for nothing")
+	check_eq(Building.built_at(d, at), [Building.LANTERN, at], "and may take it down like any other")
+	var back: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d))
+	check(back != null and back.get_value(WorldData.Layer.PLACEABLE, at) == WorldData.PLACEABLE_LANTERN_OUT, "a file and a guest have it as it is")
+	d.progress = WorldProgress.new()
+	d.progress.day = 5
+	Morning.break_on(d, [] as Array[StringName], [] as Array[Vector2], func(e: EditLog.WorldEdit) -> void: EditLog.apply_to_data(d, e))
+	check(PilgrimRoad.posts(d)[1].lamp == at and PilgrimRoad.guards(d, feet), "by the dawn it burns again")
+
+
 func _check_stretches() -> void:
 	var taken: int = 0
 	for kind: int in KINDS:
@@ -487,6 +514,13 @@ func _check_lines(main: Main) -> void:
 
 
 ## The whole game, played alone: the morning's word, a lamp built, the night and what lies there in the morning.
+static func _towards(p: Player, c: Vector2i) -> int:
+	for s: int in 8:
+		if Aim.target_cell(p.sim_position, s) == c:
+			return s
+	return 0
+
+
 func _check_main() -> void:
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
@@ -527,6 +561,28 @@ func _check_main() -> void:
 	main._note_road_morning()
 	check(main.hud._kept_back.map(main.hud._words_of) == [NamesKo.ROAD_WHOLE] and PilgrimRoad.guards(d, Villagers.feet(PilgrimRoad.posts(d)[0].lamp)),
 		"a morning with a stretch lit: it says that no foe comes up there, and so it is")
+	# R124: somebody puts one out by night.
+	main.day_clock.set_ticks(Config.DAY_TICKS + 60)
+	var lamp: Vector2i = PilgrimRoad.posts(d)[0].lamp
+	var told: int = main.hud._note_texts.count(NamesKo.ROAD_STRETCH)
+	main.player.teleport(Arena.spawn_feet(lamp + Vector2i(0, 1)))
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, lamp, WorldData.PLACEABLE_LANTERN_OUT))
+	main.step_road()
+	check_eq(main.hud._note_texts[0], NamesKo.road_out(Vector2.UP), "put out: which way, and what to do")
+	check(main.road_wanted.is_empty() and main._pressed(main.player, lamp) == FKey.Does.LANTERN, "no new lamp is asked for, F is for the old one")
+	main.player.aim_sector = _towards(main.player, lamp)
+	check(main.pick_up() and d.get_value(WorldData.Layer.PLACEABLE, lamp) == WorldData.PLACEABLE_LANTERN, "F lights it")
+	main.step_road()
+	check(main.hud._note_texts[0] == NamesKo.ROAD_RELIT and main.hud._note_texts.count(NamesKo.ROAD_STRETCH) <= told, "told of, and not as a lamp the more")
+	check(not main.hud._note_texts.has(NamesKo.road_out(Vector2.UP)), "and that it went out is no longer said")
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, lamp, WorldData.PLACEABLE_LANTERN_OUT))
+	main.step_road()
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	main.day_clock.set_ticks(0)
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, lamp, WorldData.PLACEABLE_LANTERN))
+	main.step_road()
+	check(not main.hud._note_texts.has(NamesKo.ROAD_RELIT) and not main.hud._note_texts.has(NamesKo.ROAD_STRETCH), "lit by the dawn: nothing is said")
 	main.day_clock.set_ticks(Pilgrim.SETS_OUT - 1)
 	main.step_day()
 	main.step_road()

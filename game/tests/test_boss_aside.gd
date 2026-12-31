@@ -11,8 +11,9 @@ const BURN: int = BossSim.Attack.BURN
 const SCATTER: int = BossSim.Attack.SCATTER
 const CROSS: int = BossSim.Attack.CROSS
 const SLAM: int = BossSim.Attack.SLAM
-## A whole logged fight of one player with each boss (solo_trace), taken on main acc33b11, before any of this.
-const SOLO: Dictionary[StringName, String] = {BossSim.LEADER: "fc7e8cd8989ea12377e5b3c58d3cb272", BossSim.SAINT: "b20aaaf28737bc1669010a15d6a5a3b6"}
+## A whole logged fight of one player with each boss (solo_trace), taken on main acc33b11, before any of this. The leader's again for ● R124 (1000 HP for 1200,
+## its swing 16 for 22; was fc7e8cd8989ea12377e5b3c58d3cb272).
+const SOLO: Dictionary[StringName, String] = {BossSim.LEADER: "a2b2009bace0a9be43297b5e3d8fcaf3", BossSim.SAINT: "b20aaaf28737bc1669010a15d6a5a3b6"}
 
 var _nodes: Array[Node] = []
 

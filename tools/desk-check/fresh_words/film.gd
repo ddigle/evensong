@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films what villager --test-hello=<id> says on three days with the same call (Main._may_remark, VillagerTalk.Visit.remark, tells_again): as he comes near,
 ## at F, as he brings it, and at the two talks after that. On the later days a remark stands for the call, and for the shrine or the ore told again. For list.txt:
-##   script|film.gd|--map=new --seed=8 --time=9000 --test-altar-tier=1 --test-hello=innkeeper --test-no-spawns --test-no-creatures --weather=clear
+##   script|film.gd|--map=new --seed=8 --time=21000 --test-altar-tier=1 --test-hello=innkeeper --test-no-spawns --test-no-creatures --weather=clear
 ## Pictures: OUT/fresh_<id>_<day>_<near | asks | hands | again | more>.png; the words and the row under the next step's line on stdout.
 
 var _out: String = OS.get_environment("OUT")
@@ -28,7 +28,7 @@ func _go() -> void:
 	for day: int in [4, 7, 10]:  # the same call on each (visit.today % 3), and none with the deer of the next morning
 		p.day = day
 		p.served.assign(VillagerTalk.IDS.filter(func(id: StringName) -> bool: return id != _id))  # the row names this one
-		_main.day_clock.set_ticks(9000)
+		_main.day_clock.set_ticks(21000)
 		bag.clear()
 		_main.player.teleport(_main.world.spawn_point(0))
 		await _wait(400)

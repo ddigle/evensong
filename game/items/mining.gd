@@ -98,8 +98,13 @@ static func area(owner: Vector2i, feet_cell: Vector2i, class_id: String) -> Arra
 	return out
 
 
-## One swing of a player of `class_id` with feet at `feet` on target tile `target`.
-static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Inventory, target: Vector2i) -> Result:
+## ● R124: the hits a wall may have left after a blow with `pick` and fall all the same: a silver pickaxe's (whole, of whatever element); 0 with another.
+static func fells(pick: ItemStack) -> int:
+	return Config.SILVER_PICK_LEFT_HITS if pick != null and Gear.base(pick.id) == PICKAXE and Gear.is_silver(pick.id) and not pick.broken() else 0
+
+
+## One swing of a player of `class_id` with feet at `feet` on target tile `target`, with the pickaxe `pick` (null: a plain one).
+static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Inventory, target: Vector2i, pick: ItemStack = null) -> Result:
 	var r: Result = Result.new()
 	var owner: Vector2i = Walls.owner_of(data, target)
 	if owner == Walls.NO_CELL:
@@ -115,7 +120,7 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 	if Walls.hardness(data, owner) > cap:
 		r.why = too_hard(data, owner)
 		return r
-	_break(data, area(owner, Aim.feet_cell(feet), class_id), class_id, inv, r)
+	_break(data, area(owner, Aim.feet_cell(feet), class_id), class_id, inv, r, fells(pick))
 	if r.hit.is_empty():
 		r.why = too_hard(data, owner)
 	return r
@@ -150,8 +155,8 @@ static func quaked(data: WorldData, feet: Vector2, radius: float) -> Array[Vecto
 	return cells
 
 
-## One blow of a player of `class_id` on each of `cells`: what it does goes into `r`.
-static func _break(data: WorldData, cells: Array[Vector2i], class_id: String, inv: Inventory, r: Result) -> void:
+## One blow of a player of `class_id` on each of `cells`: what it does goes into `r`. A wall left with `left` hits or fewer falls too (fells).
+static func _break(data: WorldData, cells: Array[Vector2i], class_id: String, inv: Inventory, r: Result, left: int = 0) -> void:
 	var hits: int = power(class_id)
 	var cap: int = hardness_cap(class_id)
 	var drops_left: int = Config.MAX_DROPS - data.drops.size()
@@ -161,7 +166,7 @@ static func _break(data: WorldData, cells: Array[Vector2i], class_id: String, in
 			continue
 		r.hit.append(c)
 		var total: int = Walls.hits_at(data, c) + hits
-		if total < Walls.max_hits(data, c):
+		if total + left < Walls.max_hits(data, c):
 			r.edits.append(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.kind_at(data, c), total)))
 			continue
 		r.broken.append(c)

@@ -123,7 +123,7 @@ func _check_keys() -> void:
 	Pad.on = false
 
 
-## A session's player (NetMember: no input of his own is read there) puts it down with Shift too: the request as it always was.
+## A session's player (no input of his own is read there): what throws is said to him (throws_far, SessionBots.Action.far), not read off the keys.
 func _check_member() -> void:
 	var p: Player = Player.new()
 	p.local_input = false
@@ -133,10 +133,10 @@ func _check_member() -> void:
 	_shift(true)
 	var far: Vector2 = TorchThrow.middle(HERE + Vector2i(4, 0))
 	var f: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, far, true, true, true)
-	check_eq([f.op, f.anim, f.cell, p.throw_cell], [NetProtocol.Op.USE, -1, HERE + Vector2i.RIGHT, TorchThrow.NOWHERE], "in a session: beside him")
+	check_eq([f.op, f.anim, f.cell, p.throw_cell], [NetProtocol.Op.USE, -1, HERE + Vector2i.RIGHT, TorchThrow.NOWHERE], "unsaid: beside him")
 	p.throws_far = true
 	f = p.make_frame(Vector2i.ZERO, far, true, true, true)
-	check_eq([f.op, f.anim, f.cell], [NetProtocol.Op.USE, RigData.Anim.THROW, HERE + Vector2i(4, 0)], "the same press offline: thrown")
+	check_eq([f.op, f.anim, f.cell], [NetProtocol.Op.THROW, RigData.Anim.THROW, HERE + Vector2i(4, 0)], "the same press thrown: the bottle's request, with the tile")
 	f = p.make_frame(Vector2i.ZERO, far, true, false, true)
 	check_eq(f.anim, -1, "one a press: held down it throws no other")
 	check_eq(Player.impact_tick_of(TorchThrow.TORCH, RigData.Anim.THROW), Potions.impact_tick(RigData.Anim.THROW), "it leaves the hand on the bottle's frame")
@@ -276,6 +276,9 @@ func _check_not_thrown(main: Main, off: Vector2i) -> void:
 	await _ticks(2)
 	main.marker.refresh()
 	check_eq(main.marker.look, TargetMarker.Look.REFUSED, "a wall: the mark is red")
+	var brick: float = Color8(64, 44, 28).srgb_to_linear().get_luminance() + 0.05  # a dungeon's, as the desktop showed it
+	var red: float = TargetMarker.color_of(TargetMarker.Look.REFUSED).srgb_to_linear().get_luminance() + 0.05
+	check(red / brick > 2.5, "and shows on dark brick (%.1f to 1)" % (red / brick))
 	var torches: int = w.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TORCH)
 	await _click()
 	check_eq([p.action_anim, p.inventory.count_of(TorchThrow.TORCH), w.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TORCH)], [-1, 3, torches],

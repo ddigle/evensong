@@ -245,6 +245,7 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 	else:
 		c.line(NamesKo.item_does(s.id, s.grade))
 	c.line(third_line(s, who))
+	c.line(swat_line(s, who))
 	c.line(NamesKo.item_note(s.id), UiText.DIM)
 	c.line(NamesKo.item_warns(s.id), BAD)
 	c.line(_used_line(s), UiText.DIM)
@@ -259,6 +260,11 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 ## What the third blow in a row with `s` does, where it works for `who` (ThirdHit). The first line to go where a card is too tall.
 static func third_line(s: ItemStack, who: Player) -> String:
 	return NamesKo.THIRD_HITS.get(Gear.base(s.id), "") if who != null and who.third_on and not Thief.blades(who, s.id) else ""
+
+
+## That a swing with `s` knocks a bolt out of the air, where it does for `who` (Swat). Goes before that one.
+static func swat_line(s: ItemStack, who: Player) -> String:
+	return NamesKo.SWAT if who != null and who.swat_on and Swat.can(who, s.id) else ""
 
 
 ## Beside the panel while the metal of a repair is hot (Hammer).
@@ -356,7 +362,7 @@ static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
 ## Card `c` of stack `s` ends with `line`, for which its own words make room (BAG_MAX_H).
 static func end_with(c: Content, line: String, s: ItemStack, inv: Inventory, who: Player) -> void:
 	c.line(line, BAD)
-	_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+	_fit(c, BAG_MAX_H, [swat_line(s, who), third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 
 
 static func _better(by: int) -> Color:
@@ -391,7 +397,7 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:
 		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
-	var spare: PackedStringArray = [third_line(s, who), with_hat(s, inv), deed]
+	var spare: PackedStringArray = [swat_line(s, who), third_line(s, who), with_hat(s, inv), deed]
 	if rows.size() > 1:
 		c.leave_out([_used_line(s)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
@@ -463,9 +469,7 @@ static func of_bare(part: StringName, inv: Inventory) -> Content:
 	var c: Content = Content.new(NamesKo.PARTS[part] + " 칸")
 	c.line(NamesKo.PART_EMPTY)
 	var has: bool = inv.slots.any(func(s: ItemStack) -> bool: return s != null and Gear.part_of(s.id) == Gear.PARTS.find(part))
-	c.line(NamesKo.PART_WEAR if has else NamesKo.PART_MAKE, keys(has))
-	if has:
-		c.line(NamesKo.WEAR_FROM_BAG + " " + NamesKo.hint("wear"), keys())
+	c.line(NamesKo.part_wear(part) if has else NamesKo.part_make(part), keys(has))
 	return c
 
 
@@ -625,7 +629,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		_fit(c, BESIDE_MAX_H, [rest])
 	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
 	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
-	# the saint's relic: where it comes from.
+	# the saint's relic: where it comes from. Not a build piece's: what it takes to put up and how to take it down were read as said of this window.
 	# What is short is red already: where it is to be had instead, unless that is too long for what stands there.
 	var short: String = NamesKo.refusal(why, "recipe")
 	var from: String = ""
@@ -637,7 +641,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.reword(says, short)
 	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair() and not r.enchants() and not r.sets_fight():
-		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) else NamesKo.item_note(r.output), UiText.DIM]]
+		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) or Building.PIECES.has(r.output) else NamesKo.item_note(r.output), UiText.DIM]]
 	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
 	if not extras.is_empty():
@@ -798,12 +802,12 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day
 	var each: int = Shop.pays_for_stack(s)
 	if each <= 0:
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
-		_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+		_fit(c, BAG_MAX_H, [swat_line(s, who), third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 		return c
 	var still: int = Shop.still_buys(s.id, day)
 	if still <= 0:
 		c.line(NamesKo.still_buys(Shop.lane_of(s.id), 0), BAD)
-		_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+		_fit(c, BAG_MAX_H, [swat_line(s, who), third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 		return c
 	var n: int = mini(s.count, Shop.takes(still, each))
 	if s.count == 1:
@@ -813,7 +817,7 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day
 	if day != null:
 		c.line(NamesKo.still_buys(Shop.lane_of(s.id), still), UiText.DIM)
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), keys(inv == null or Shop.sell_refusal(inv, inv.slots.find(s), false, day).is_empty()))
-	_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+	_fit(c, BAG_MAX_H, [swat_line(s, who), third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 	return c
 
 
@@ -827,7 +831,7 @@ static func of_table(v: VillagerTalk.Visit, p: WorldProgress, inv: Inventory) ->
 			continue
 		var r: VillagerTalk.Request = v.open_request(id, p)
 		if r == null:
-			c.blocks.append([[NamesKo.villager(id), UiText.DIM], [NamesKo.BOARD_DONE, UiText.DIM]])
+			c.blocks.append([[NamesKo.villager(id), UiText.DIM], [NamesKo.BOARD_NOT_YET if v.waits(id, p) else NamesKo.BOARD_DONE, UiText.DIM]])
 			continue
 		var taken: int = spoken.get(r.item, 0)
 		var have: int = clampi(VillagerTalk.held(inv, r.item) - taken, 0, r.count)
