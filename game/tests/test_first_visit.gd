@@ -156,6 +156,7 @@ func _check_seen(s: int) -> void:
 	_go(120)
 	var him: HereticSim = _a.hauler.him
 	check(_before(him, 11) or _before(him, 12) or _before(him, 10), "setup: in sight, too far for him")
+	_a.first_visit._look_in = 8  # come into sight only just now
 	_a.first_visit.begun(FirstVisit.CHAPEL)
 	_go(60)
 	check(_a.hauler.him == him and _a.heretics.has(him) and not _runs(), "he stands there still")
@@ -169,6 +170,13 @@ func _check_seen(s: int) -> void:
 	_a.first_visit.begun(FirstVisit.HAULER)
 	_go(60)
 	check(_a.chapel.priest == priest and _a.heretics.has(priest) and _a.chapel.prayed == 0, "nor do they vanish")
+	_home()
+	_go(60)
+	check(_a.chapel.priest == priest and _a.heretics.has(priest), "nor later, out of sight: somebody has seen them")
+	him = _a.hauler.him
+	_a.first_visit.begun(FirstVisit.CHAPEL)
+	_go(60)
+	check(_a.hauler.him == null and not _a.heretics.has(him), "whom nobody saw is taken off")
 
 
 ## Everybody up again: if something began it was the first visit, and from now on nobody waits; if nothing did it is still to come.
@@ -196,10 +204,10 @@ func _check_at_most() -> void:
 	_a.ambush.came = [h]
 	h.has_target = true
 	for i: int in FirstVisit.MOST_TICKS - 1:
-		_a.first_visit.step(_a)
+		_a.first_visit.step(_a, _ps)
 	check(_a.ambush.fought() and _a.first_visit.holds(FirstVisit.CHAPEL) and _a.first_visit._rest == FirstVisit.HOLDS_TICKS, "as long as it is fought the others wait")
 	for i: int in FirstVisit.HOLDS_TICKS + 1:
-		_a.first_visit.step(_a)
+		_a.first_visit.step(_a, _ps)
 	check(_a.ambush.fought() and not _a.first_visit.holds(FirstVisit.CHAPEL), "but not for good")
 
 

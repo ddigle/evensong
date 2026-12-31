@@ -1637,6 +1637,7 @@ func _sample_prayer() -> void:
 		arena.snuffer.him = him if snuffs else null
 		arena.snuffer.stood = mini(him.prayer, Snuffer.STANDS_TICKS) if snuffs else 0
 		if snuffs:
+			arena.snuffer.id = him.id
 			him = null
 		if arena.procession == null:
 			arena.procession = Procession.new()

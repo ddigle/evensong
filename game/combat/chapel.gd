@@ -50,7 +50,7 @@ func step(a: Arena, players: Array[Player]) -> void:
 	if gathered() and not a.heretics.has(priest) and flock.all(func(h: HereticSim) -> bool: return not a.heretics.has(h)):
 		_over()  # taken off the map whole
 	var waits: bool = a.first_visit != null and a.first_visit.holds(FirstVisit.CHAPEL)
-	if waits and gathered() and prayed == 0 and _praying() and not _disturbed(a, players) and not _all().any(func(h: HereticSim) -> bool: return Ambush._seen(a, players, h.pos)):
+	if waits and gathered() and prayed == 0 and _praying() and not _disturbed(a, players) and a.first_visit.may_go(a, players, _all()):
 		var ids: Array[int] = []
 		for h: HereticSim in _all():
 			ids.append(h.id)

@@ -994,7 +994,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if spawning and not players.is_empty():
 		elite_rest = maxi(elite_rest - 1, 0)
 		if first_visit != null:
-			first_visit.step(self)
+			first_visit.step(self, players)
 		if ambush != null:
 			ambush.step(self, players)
 		if roamers != null:

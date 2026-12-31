@@ -135,7 +135,7 @@ func give(p: WorldProgress) -> void:
 
 func step(a: Arena, players: Array[Player]) -> void:
 	if a.first_visit != null and a.first_visit.holds(FirstVisit.HAULER):
-		if him != null and does == Does.WAITS and him.alive() and him.hp == _hp and not Ambush._seen(a, players, him.pos):
+		if him != null and does == Does.WAITS and him.alive() and him.hp == _hp and a.first_visit.may_go(a, players, [him] as Array[HereticSim]):
 			a.remove_heretics([him.id] as Array[int])  # the day's load is still to come
 			him = null
 		if him == null:
