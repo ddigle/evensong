@@ -5,11 +5,14 @@ extends "res://tests/base_test.gd"
 
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
+const B := preload("res://tests/test_boss.gd")
 ## The skills, and who has them.
 const AT_FOES: Dictionary[StringName, String] = {&"holy_burst": "cleric", &"arrow_rain": "archer", &"rockfall": "miner", &"judgement": "paladin",
 	&"night_forest": "herbalist", &"moon_caps": "herbalist", &"upheaval": "miner", &"spirit_herd": "archer", &"potion_throw": "herbalist"}
 const NOT: Dictionary[StringName, String] = {&"healing_mist": "herbalist", &"rose_window": "cleric", &"heal": "cleric", &"star_rain": "archer",
-	&"piercing_arrow": "archer", &"fan_shot": "archer", &"crushing_blow": "paladin", &"ground_slam": "miner", &"evening_bell": "cleric"}
+	&"piercing_arrow": "archer", &"fan_shot": "archer", &"crushing_blow": "paladin", &"ground_slam": "miner", &"evening_bell": "cleric",
+	&"taunt": "paladin", &"heavy_strike": "miner", &"sweep": "herbalist", &"guardian_oath": "paladin", &"blessing": "cleric", &"bulwark": "paladin",
+	&"bright_vein": "miner"}
 
 var _nodes: Array[Node] = []
 
@@ -23,8 +26,10 @@ func run() -> Array[String]:
 		_check_body(look)
 		_check_front(look)
 		_check_line(look)
+		_check_leader(look)
 		_check_stick(look)
 	MapCam.now = was
+	_check_all_told()
 	Combat.look_from(null)
 	for n: Node in _nodes:
 		n.free()
@@ -132,6 +137,39 @@ func _check_line(look: String) -> void:
 						met[h.id] = true
 			least = mini(least, met.size())
 		check_eq(least, 4, "%s, %s: the mouse on the first of four in a row, it takes them all, any way" % [look, id])
+
+
+## A leader's body is taller than any circle here reaches and a line is wide: each of them meets him, wherever on him the mouse is, from every side.
+func _check_leader(look: String) -> void:
+	for id: StringName in AT_FOES:
+		var a: Arena = B.fight_on(B.open_dungeon(), B.test_room())
+		var p: Player = _player(a, AT_FOES[id], id)
+		var boss: BossSim = a.boss.sim
+		var bad: PackedStringArray = []
+		for i: int in 8:
+			p.teleport((boss.pos + Vector2.from_angle(TAU * i / 8.0) * 60.0).round())
+			for up: float in [2.0, 0.5 * boss.own("hit_height_px"), boss.own("hit_height_px") - 2.0]:
+				p.skills.cooldowns.fill(0)
+				var to: Vector2 = _press(p, id, boss.pos + Combat.lifted(up)).throw_to
+				var spots: PackedVector2Array = [to] if id == Skills.POTION_THROW or Skills.at_point(id) else a.casts.plan(id, p, to).spots
+				var wide: float = Config.THROW_SPLASH_RADIUS_PX if id == Skills.POTION_THROW else Skills.num_f(id, "radius_px")
+				var met: bool = false
+				for at: Vector2 in spots:
+					met = met or a.boss.in_circle(at, wide)
+				if not met:
+					bad.append("from %d, %.0f up" % [i, up])
+		check(bad.is_empty(), "%s, %s: the mouse anywhere on a leader, it meets him (not %s)" % [look, id, "; ".join(bad.slice(0, 4))])
+
+
+## Every skill of every class is in one of the two lists above.
+func _check_all_told() -> void:
+	var left: Array[StringName] = []
+	for class_id: String in Config.CLASSES:
+		for slot: int in SkillState.SLOT_COUNT:
+			left.append(Skills.kit_skill(class_id, slot))
+		left.append_array(Skills.choices(class_id))
+	left = left.filter(func(id: StringName) -> bool: return not id.is_empty() and Skills.built(id) and not AT_FOES.has(id) and not NOT.has(id))
+	check(left.is_empty(), "a skill nobody has said this of: %s" % [left])
 
 
 ## The stick: a line goes its way, with a weapon in hand and without.

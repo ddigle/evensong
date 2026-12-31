@@ -45,7 +45,7 @@ func _go() -> void:
 			await _skill(p, slot, id, Vector2.RIGHT)
 			if _goes(id):
 				await _skill(p, slot, id, Vector2.UP)
-	print("FILM done")
+	print("FILM done, %d s of play" % (Engine.get_physics_frames() / Config.NET_TICK_RATE))
 	quit()
 
 

@@ -703,9 +703,9 @@ static func point_for(p: Player, id: StringName, cursor: Vector2) -> Vector2:
 
 
 ## Point `cursor` of player `p` as skill `id` means it where it works on the ground at foes (a circle, a line of blows, a bottle): on a foe's body, his
-## feet. A body is drawn up to Config.BODY_HIT_HEIGHT_PX over them, so the ground under the mouse lies behind him, and a line toward it passes him by.
-## Of two there, the one in front. By the foes as this machine shows them, before the press goes out (a leader: Combat.at_boss_feet, wherever it is
-## worked out). The controller's own point is a way from the hand, not a place (Pad.aim_point): the same way from his feet.
+## feet. A body is drawn up to Config.BODY_HIT_HEIGHT_PX over them (a leader's higher), so the ground under the mouse lies behind him, and a line toward
+## it passes him by. Of two there, the one in front. By the foes as this machine shows them, before the press goes out. The controller's own point is a
+## way from the hand, not a place (Pad.aim_point): the same way from his feet.
 static func on_ground(p: Player, id: StringName, cursor: Vector2) -> Vector2:
 	if not (id == POTION_THROW or not _for_friends(id) and (at_point(id) or Config.CHOICE_ROWS.has(id) and ChoiceCasts.runs(id))):
 		return cursor
@@ -715,15 +715,21 @@ static func on_ground(p: Player, id: StringName, cursor: Vector2) -> Vector2:
 	var a: Arena = p.arena_provider.call() if p.arena_provider.is_valid() else null
 	if a == null or id == POTION_THROW and s != null and throw_picks_ally(s.id):
 		return cursor
-	var over: Vector2 = Combat.lifted(1.0)
-	var feet: Vector2 = Vector2.INF
+	var under: PackedVector2Array = []
 	for h: HereticSim in a.heretics:
-		if h.alive() and _on_body(cursor, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX) and (feet == Vector2.INF or h.pos.dot(over) < feet.dot(over)):
-			feet = h.pos
+		if h.alive() and _on_body(cursor, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
+			under.append(h.pos)
 	for c: CreatureSim in a.hunted():
-		if c.alive() and _on_body(cursor, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")) and (feet == Vector2.INF or c.pos.dot(over) < feet.dot(over)):
-			feet = c.pos
-	return cursor if feet == Vector2.INF else feet.round()
+		if c.alive() and _on_body(cursor, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
+			under.append(c.pos)
+	var leader: BossSim = a.boss.sim if a.boss != null else null
+	if leader != null and leader.open_to_hits() and _on_body(cursor, leader.pos, leader.own("hit_radius_px"), leader.own("hit_height_px")):
+		under.append(leader.pos)
+	var feet: Vector2 = cursor
+	for i: int in under.size():
+		if i == 0 or (under[i] - feet).dot(Combat.lifted(1.0)) < 0.0:
+			feet = under[i]
+	return feet.round()
 
 
 ## Light and mist to stand in: put down where friends are, who may stand behind a foe.
