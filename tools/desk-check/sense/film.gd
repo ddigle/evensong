@@ -30,7 +30,7 @@ func _go() -> void:
 		_main.camera.follow()
 		await _wait(60)
 		_main.sense_ore()
-		print("SENSE %s %s: %d, %s" % [tag, side, _main.current_world().dust_view.sensed.size(), _main.hud._note_texts[-1]])
+		print("SENSE %s %s: %d, %s" % [tag, side, _main.current_world().dust_view.sensed.size(), ", ".join(Array(_main.hud._note_texts).filter(func(t: String) -> bool: return t.contains("광석")))])
 		for i: int in 2:
 			await _wait(18)
 			if not blind:

@@ -413,20 +413,17 @@ func _check_said(main: Main) -> void:
 			left.append(c)
 	if not check(left.size() > 0 and left.size() < ores.size(), "ore on both sides of him: %d of %d" % [left.size(), ores.size()]):
 		return
-	var middle: Vector2 = main.hud.shot_marks.get_viewport_rect().size / 2.0
-	for row: Array in [[func(_at: Vector2) -> Vector2: return middle, 0], [func(at: Vector2) -> Vector2: return middle if at.x >= best.x else Vector2(-99, 0), left.size()],
-			[func(_at: Vector2) -> Vector2: return Vector2(-99, 0), ores.size()]]:
-		main.hud.shot_marks.eye = row[0]
+	for row: Array in [[func(_at: Vector2) -> bool: return true, 0], [func(at: Vector2) -> bool: return at.x >= best.x, left.size()], [func(_at: Vector2) -> bool: return false, ores.size()]]:
+		var pictured: Callable = row[0]
 		var n: int = row[1]
 		main.hud._note_texts.clear()
-		main.sense_ore()
+		main.sense_ore(pictured)
 		var said: String = main.hud._note_texts[-1]
 		var told: Vector2i = Dust.to_tell(d, best, p.class_id(), ores, left if n == left.size() else ores)
 		var way: Vector2 = Dust.middle_of(told) - best
 		var where: String = "%s %d칸" % [NamesKo.COMPASS[MapCam.now.side(posmod(roundi(way.angle() / (PI / 4.0)), 8))], roundi(way.length() / Config.TILE)]
 		check(said.contains("광석 %d곳" % ores.size()) and said.contains("화면 밖") == (n > 0) and (n == 0 or said.ends_with(where)), "%d of %d out of the picture: %s (%s)" % [n, ores.size(), said, where])
 		check(said.contains("화면 밖 %d곳" % n) == (n == left.size()), "how many: %s" % said)
-	main.hud.shot_marks.eye = Callable()
 
 
 func _check_main() -> void:

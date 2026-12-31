@@ -81,14 +81,6 @@ func told(view: Vector2) -> Array[HereticSim]:
 	return out
 
 
-## Whether what is at world px `p` is in the picture (without one, all is).
-func in_picture(p: Vector2) -> bool:
-	if not eye.is_valid():
-		return true
-	var there: Vector2 = eye.call(p)
-	return FriendMarks.seen(there, get_viewport_rect().size)
-
-
 func _away(h: HereticSim, view: Vector2) -> bool:
 	var there: Vector2 = eye.call(h.pos)
 	return not seen(there, view, bar)

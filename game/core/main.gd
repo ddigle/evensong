@@ -9318,14 +9318,14 @@ func _dust_bodies(map_id: int) -> Array[Vector2]:
 	return out
 
 
-## R89: the ore near the local player shows on this machine's screen.
-func sense_ore() -> void:
+## R89: the ore near the local player shows on this machine's screen, and he is told of what is out of the picture (`pictured`, of world px: a test's own).
+func sense_ore(pictured: Callable = View3D.pictured) -> void:
 	var w: GameWorld = current_world()
 	if w == null or w.dust_view == null:
 		return
 	var ores: Array[Vector2i] = Dust.ores_near(w.data, player.sim_position)
 	w.dust_view.sense(ores, BuriedRoom.sensed(w.data, player.sim_position))
-	var away: Array[Vector2i] = ores.filter(func(c: Vector2i) -> bool: return not hud.shot_marks.in_picture(Dust.middle_of(c)))
+	var away: Array[Vector2i] = ores.filter(func(c: Vector2i) -> bool: return not pictured.call(Dust.middle_of(c)))
 	var to: Vector2i = Dust.to_tell(w.data, player.sim_position, player.class_id(), ores, away)
 	var off: Vector2 = Dust.middle_of(to) - player.sim_position
 	hud.note(NamesKo.sensed(ores.size(), away.size(), Walls.ORE_ITEMS[Walls.ore_at(w.data, to)], Procession.compass(off), maxi(roundi(off.length() / Config.TILE), 1)) if to != Walls.NO_CELL
