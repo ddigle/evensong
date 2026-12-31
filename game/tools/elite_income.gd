@@ -4,7 +4,7 @@ extends SceneTree
 ## the night's share of an hour (by day no elite comes). The real game offline, nothing written.
 ##   godot --headless --path game --script res://tools/elite_income.gd -- [--places=surface,dungeon,dungeon2] [--players=1,2,3,4,5]
 ##         [--seeds=1,2,3,4,5,6,7,8] [--maps=old|new] [--rest=30] [--rest-pct=0] [--tier=0]
-## --rest: tries another rest (seconds), --rest-pct: one that is this many percent longer for each player after the first
+## --maps: without it the map a new world of this build gets: the old one where the pictures of the new village are missing. --rest: tries another rest (seconds), --rest-pct: one that is this many percent longer for each player after the first
 ## (up to HERETIC_PLAYERS_MAX, five: more are as five, like their foes). --tier: the altar's (from Config.ENTRANCE2_TIER on the night has
 ## its packs of hounds, none of them an elite). Prints the party's money an hour, the mean of the seeds
 ## with the lowest and the highest, and over that of the first number of players: what one has who takes it all.

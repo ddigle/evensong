@@ -4,10 +4,10 @@ extends SceneTree
 ##   godot --headless --fixed-fps 60 --path game --script res://tools/day1_bot.gd -- --world=Day1 --no-save --bot=wait:1 --class=<class> --seed=<n>
 ##         [--map=new] [--day1-eyes=new|knows] [--day1-way=said|near|known] [--day1-hand=novice] [--day1-minutes=45] [--day1-to=dungeon|weapon|leader|night|end]
 ## --day1-eyes: "new" goes only to what he has had on his screen, and looks about for the rest (where the most new ground comes into view for the way); "knows" has the whole
-##   map in his head. --day1-way: how he looks for the leader down there: "said" on the side the line names first, "near" for the nearest floor he has not
-##   seen (the tables of before 2027), "known" straight to his room. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
+##   map in his head. --day1-way: how he looks for the leader (and a miner for iron) down there: "said" sooner on the side the line names, "near" for the
+##   nearest floor he has not seen (the tables up to main 6191c5ee), "known", as with --day1-eyes=knows, straight to the leader's room. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
 ##   it lies. --day1-to: he is done when he has first stood in the first dungeon / has the weapon the line asks for and goes down / is before the leader /
-##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader, and stands still once he has seen all the floor there is).
+##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader, and stands still once he is in his room or has seen all the floor there is).
 ## One world a run (the game reads the same command line). Lines: "EVENSONG_DAY1 step" at each new line of the HUD, "stuck" for every STUCK_TICKS on one,
 ## "note" for what happened to him, and "done" with the whole. What it cannot say: he reads, thinks and opens panels in no time, knows
 ## what sells and for how much, makes out whatever is on his screen (behind a house, by night), and does no more than he is told: a person takes longer. He
@@ -83,12 +83,12 @@ class Probe:
 				return
 			day = Day.new(m, "surface", seed_said)
 			day.knows = knows
-			day.way = way
+			day.way_down = way
 			day.to = to
 			day.hand = hand
 			var d: WorldData = m.current_world().data
 			print("EVENSONG_DAY1 start class=%s seed=%d world=%s village=%s look=%s way=%s size=%s money=%d bag=%s" % [m.player.class_id(), d.world_seed, d.content_hash().left(10),
-				Village.Kind.keys()[Village.kind_of(d)] if Village.present(d) else "none", "ma" if MapCam.of(d).turns != 0 else "old", way, d.size, Shop.money_in(m.player.inventory), day.bag()])
+				Village.Kind.keys()[Village.kind_of(d)] if Village.present(d) else "none", "ma" if MapCam.of(d).turns != 0 else "old", "known" if knows else way, d.size, Shop.money_in(m.player.inventory), day.bag()])
 			if d.world_seed != seed_said:
 				push_error("day1: the world is of seed %d" % d.world_seed)
 			return
@@ -112,7 +112,7 @@ class Day:
 	## So long in all (ticks; the days' bot: at a time) he looks for a herbalist's three healing herbs, for which the line asks before the leader (Main.leader_step), and goes down without.
 	const HERBS_FOR: int = 2 * 60 * TPS
 	var knows: bool = false
-	var way: String = "said"
+	var way_down: String = "said"
 	var to: String = "dungeon"
 	var hand: String = "novice"
 	var over: bool = false
@@ -349,6 +349,7 @@ class Day:
 			for x: int in range(maxi(at.x + rows[i].x, 0), mini(at.x + rows[i].y + 1, d.size.x)):
 				if mine[y * d.size.x + x] == 0 and (d.map_id == Config.MAP_SURFACE or _open_to(d, Vector2i(x, y))):
 					mine[y * d.size.x + x] = 1
+					_saw_new = true
 		seen[d.map_id] = mine
 
 	## Whether no wall is between him and the near side of tile `c`.
@@ -471,7 +472,7 @@ class Day:
 			return _about()
 		return "%s;pick;wait:90" % _walk(plan[0], 3000)
 
-	## To where the most ground he has not had on his screen comes into view for the way there; down in a dungeon to the nearest floor he has not seen (what
+	## To where the most ground he has not had on his screen comes into view for the way there; down in a dungeon as _nearest_new says (what
 	## walls hide would count for ever).
 	func _about() -> String:
 		act = "looks about"
@@ -497,20 +498,43 @@ class Day:
 			best = _nearest_new(near)
 		return "walkpath:%d,%d,%d" % [best.x, best.y, GLANCE_TICKS] if best.x >= 0 else ""
 
-	## The nearest floor he has not seen. After the leader (`way`): a step towards the side the line names makes up for a step of the way, or it is his room.
+	## The nearest floor he has not seen; a step towards the side the line names makes up for a step of the way there, or for most of one. Or the leader's room.
 	func _nearest_new(near: Dictionary[Vector2i, int]) -> Vector2i:
-		var f: BossFight = main.boss_fight() if step_id == "leader" and main.current_map == Config.MAP_DUNGEON else null
-		var known: bool = (knows or way == "known") and f != null and f.room != null
-		var said: bool = way == "said" and f != null and main._leader_side >= 0 and not main._leader_seen
-		var side: Vector2 = Vector2.from_angle(main._leader_side * PI / 4.0) if said else Vector2.ZERO
+		var below: bool = main.current_map == Config.MAP_DUNGEON
+		var f: BossFight = main.boss_fight() if below and step_id == "leader" and (knows or way_down == "known") else null
+		var room: BossRoom.Layout = f.room if f != null else null
+		var side: Vector2 = _towards() if below and step_id in ["leader", "iron"] and way_down == "said" else Vector2.ZERO
 		var best: Vector2i = Vector2i(-1, -1)
+		if room != null and room.holds(main.player.sim_position):
+			return best
 		var least: float = INF
 		for c: Vector2i in near:
 			var cost: float = near[c] - side.dot(Vector2(c - feet_cell()))
-			if cost < least and (f.room.holds(feet_at(c)) if known else not _saw(c)):
+			if cost < least and (room.holds(feet_at(c)) if room != null else not _saw(c)):
 				least = cost
 				best = c
 		return best
+
+	var _side: Vector2 = Vector2.ZERO
+	var _side_for: String = ""
+	var _saw_new: bool = true
+
+	## The side the line named when he last saw new ground. It changes as he goes by a room, and would send him to and fro between two places far off.
+	func _towards() -> Vector2:
+		var came: bool = main.current_map != act_map  # just down: the line may still be the one from up there
+		if _saw_new or came or _side_for != step_id:
+			_side = side_said(step_words)
+			_side_for = step_id
+			_saw_new = came
+		return _side
+
+	## The side the line's words name as the picture shows it (NamesKo.side), of the map (ZERO: none).
+	static func side_said(words: String) -> Vector2:
+		var said: int = -1
+		for i: int in NamesKo.COMPASS.size():
+			if words.contains(NamesKo.COMPASS[i]) and (said < 0 or NamesKo.COMPASS[i].length() > NamesKo.COMPASS[said].length()):  # "남동쪽" has "동쪽" in it
+				said = i
+		return Vector2.ZERO if said < 0 else Vector2.from_angle(posmod(said - MapCam.now.turns, 8) * PI / 4.0)
 
 	func _walk(plan: Array, limit: int = 1800) -> String:
 		var n: Vector2i = plan[0]
