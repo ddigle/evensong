@@ -18,9 +18,9 @@ extends RefCounted
 ##   --no-village                 a new world is the plain surface, without its start village (tests, bots: Village.new_kind)
 ##   --village=<none|front|oak|near>  R106: the start village a new world gets (a saved world keeps its own)
 ##   --map=<old|new>              R110, on trial: new = a new world gets the village laid out anew (Village.Kind.RIVER; a saved world keeps its own); old = the
-##                                oak village (without either: NewMap.USUAL)
+##                                oak village (without either: Config.NEW_MAPS_USUAL)
 ##   --look=<old|ma>              R124: ma = a new map (--map=new, or a saved river village) seen with its ground turned by 45 degrees (MapCam.MA); a game alone.
-##                                old = as it lies (without either: NewMap.USUAL)
+##                                old = as it lies (without either: Config.NEW_MAPS_USUAL)
 ##   --low                        R101: the 3D picture drawn cheaper (the settings' 화질 "가볍게")
 ##   --dummies                    offline: the other classes stand on the next spawn slots (tests, screenshots; R92: a plain start has none)
 ##   --sfx-tour[=<event>,...]     2-3: instead of the game, every sound effect (or those named) one after another by name (core/sfx_tour.gd)
