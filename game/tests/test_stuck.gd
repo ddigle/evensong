@@ -253,9 +253,8 @@ func _check_all_that_flies() -> void:
 		bomb.id = 9001
 		bomb.item = &"firebomb"
 		bomb.origin = _p.sim_position + Vector2(0, -60)
-		bomb.pos = bomb.origin + Vector2(10, 0)
-		bomb.target = bomb.origin + Vector2(20, 0)
-		bomb.born = _a.now - Stuck3D.BURN_TICKS * 3
+		bomb.pos = bomb.origin + Vector2(Stuck3D.BURN_STEP_PX * 3.5, 0)
+		bomb.target = bomb.origin + Vector2(Stuck3D.BURN_STEP_PX * 7.0, 0)
 		_a.bombs.append(bomb)
 		var rain: Arena.Strike = _a.add_strike(Arena.StrikeKind.ARROWS, _p.sim_position + Vector2(40, 40), 32.0, Config.SKILL_FALL_TICKS, 1, 0, 0)
 		var rocks: Arena.Strike = _a.add_strike(Arena.StrikeKind.ROCKS, _p.sim_position + Vector2(-40, 40), 28.0, Config.SKILL_FALL_TICKS / 2, 1, 0, 0)
@@ -270,6 +269,8 @@ func _check_all_that_flies() -> void:
 				cards.append((view.flasks[f.id].get_node(^"Sprite") as Sprite2D).visible)
 			else:
 				check((view.flasks[f.id].get_node(^"Sprite") as Sprite2D).visible, "what is no potion keeps its item's picture")
+		var glows: Sprite2D = view.kinds_view.bombs[9001].get_node_or_null(^"Glow") as Sprite2D
+		check(glows == null or glows.visible == (look == MapCam.OLD), "nor its flame twice")
 		cards.append_array([(view.kinds_view.bombs[9001].get_node(^"Sprite") as Sprite2D).visible, view.strike_falls[rain.id].visible, view.strike_falls[rocks.id].visible])
 		check_eq(cards, [look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD], "each drawn once")
 		check(not view.strike_falls[later.id].visible, "and nothing before it falls")
@@ -288,7 +289,7 @@ func _check_all_that_flies() -> void:
 				first = -1
 			count[first] = count.get(first, 0) + 1
 			seen[first] = s
-			check(is_equal_approx(s.look.r, s.picture) and s.look.a == float(s.trail), "the shader is told (%s)" % s.look)
+			check(s.look.is_equal_approx(Color(s.picture, s.flown, s.angle, float(s.trail))), "the shader is told (%s)" % s.look)
 		check_eq(count, {0: 1, Stuck3D.LIGHTS: 1, Stuck3D.FLASKS: 1, Stuck3D.BOMBS: 1, -1: CombatView.STRIKE_SHAPES, Stuck3D.ROCKS: CombatView.STRIKE_SHAPES}, "one of each, and what a strike brings")
 		if count.size() < 6:
 			continue
@@ -304,7 +305,13 @@ func _check_all_that_flies() -> void:
 			if s.trail == Stuck3D.Trail.RAIN:
 				check(s.at.distance_to(rain.pos) <= rain.radius and s.high >= CombatView.fall_offset(rain.left()) and int(s.picture) == ShotArt.DIRS / 4, "straight down into the circle")
 			elif s.trail == Stuck3D.Trail.ROCK:
-				check(s.at.distance_to(rocks.pos) <= rocks.radius and s.picture < Stuck3D.ROCKS + Stuck3D.ROCK_SHAPES * Stuck3D.ROCK_TURNS, "and the rocks into theirs")
+				check(s.at.distance_to(rocks.pos) <= rocks.radius and s.high > Stuck3D.ROCK_HALF and s.picture < Stuck3D.ROCKS + Stuck3D.ROCK_SHAPES * Stuck3D.ROCK_TURNS, "and the rocks into theirs")
+		rain.age = rain.delay
+		rocks.age = rocks.delay
+		_s.follow(_a, null, FRAME, view)
+		for s: Stuck3D.Arrow in _s.flying:
+			if s.trail == Stuck3D.Trail.RAIN or s.trail == Stuck3D.Trail.ROCK:
+				check_eq(s.high, Stuck3D.ARROW_HALF if s.trail == Stuck3D.Trail.RAIN else Stuck3D.ROCK_HALF, "all on the ground at once")
 		view.clear()
 		for i: int in Stuck3D.FLYING:
 			_a.add_strike(Arena.StrikeKind.ROCKS, _p.sim_position, 28.0, 2, 1, 0, 0)

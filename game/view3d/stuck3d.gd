@@ -61,9 +61,9 @@ const ROCK_TURNS: int = 4
 ## What one leaves behind it in the air (fine_tail.gdshaderinc), and how wide that is drawn (px).
 enum Trail { NONE, FLAME, LIGHT, RAIN, ROCK }
 const AIR: float = 48.0
-## PROVISIONAL (by eye): px the holy light goes for each of its frames; ticks for each of the fire's, and of a falling rock's turns.
+## PROVISIONAL (by eye): px the holy light goes for each of its frames, and the fire for each of its; ticks for each of a falling rock's turns.
 const LIGHT_STEP_PX: float = 7.0
-const BURN_TICKS: int = 4
+const BURN_STEP_PX: float = 12.0
 const ROCK_TICKS: int = 4
 ## Out of the sky (px): how far over the ground an arrow's middle is as its point touches it, and a rock's; and how much higher than the first (of its height)
 ## each of the next three begins, that they do not come down as one.
@@ -141,6 +141,8 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 		_flight = _dotted("res://view3d/fine_flight.gdshader")
 	multimesh = _many(MOST, _look, SIDE)
 	_air.multimesh = _many(FLYING, _flight, AIR)
+	(_air.multimesh.mesh as QuadMesh).subdivide_depth = 1  # its middle row goes to the ground's height (fine_arrow.gdshaderinc)
+	_flight.set_shader_parameter(&"reach", AIR / 2.0 * Ground3D.PX)
 
 
 static func _dotted(by: String) -> ShaderMaterial:
@@ -228,7 +230,7 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 	for b: BossFight.Bolt in a.bolts:  # first: if there are too many, he sees those that come at him
 		_flies(b.pos, ENEMY + ShotArt.column_of(b.dir), Config.SHOT_DRAW_LIFT_PX)
 	for f: Arena.Flask in a.bombs:
-		_flies(f.pos, BOMBS + maxi(a.now - f.born, 0) / BURN_TICKS % ShotArt.FLASK_FRAMES, CombatView.flask_lift(f.progress()))
+		_flies(f.pos, BOMBS + int(f.pos.distance_to(f.origin) / BURN_STEP_PX) % ShotArt.FLASK_FRAMES, CombatView.flask_lift(f.progress()))
 	for s: Arena.Shot in a.shots:
 		var aside: Vector2 = view.aside_of(s) if view != null else Vector2.ZERO
 		var light: bool = s.kind != Combat.Kind.ARROW
