@@ -120,6 +120,7 @@ func _check_game(turned: bool) -> void:
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
 	await await_frames(3)
+	_check_told(main, view, turned)
 	if turned:
 		_check_wood(main, view)
 		_check_glance(main)
@@ -136,6 +137,27 @@ func _check_game(turned: bool) -> void:
 	main.free()
 	check(MapCam.now == MapCam.OLD and tree.root.scaling_3d_scale == 1.0 and tree.root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "closed: all given back")
 	check_eq(tree.root.content_scale_size, Config.VIEW_SIZE, "closed: the screen's layout too")
+
+
+## The dungeon's side is told as soon as its way in is off this picture, and the first stones' gate lies where the picture has the map's south.
+func _check_told(main: Main, view: View3D, turned: bool) -> void:
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	var stood: Vector2 = main.player.sim_position
+	var way_in: Vector2 = Vector2(SurfaceGen.entrance_rect(main.world.data).get_center()) * Config.TILE
+	var told: Array[String] = []
+	for off: Vector2 in [Vector2(0, 5), Vector2(12, 0), Vector2(-12, 0)] as Array[Vector2]:
+		main.player.sim_position = way_in + off * Config.TILE
+		main.player.position = main.player.sim_position
+		main.camera.global_position = main.player.position
+		view._off = Vector2.INF
+		view._follow(1.0)
+		told.append(main._way_down())
+	check_eq(told, ["", "북서쪽", "남동쪽"] if turned else ["", "서쪽", "동쪽"], "turned %s: by the way in, and 12 tiles to either side of it" % turned)
+	check(NamesKo.next_step(NamesKo.NEXT_STONES, 0, 2).contains("마을 %s 문 밖" % ("남서쪽" if turned else "남쪽")), "turned %s: the gate" % turned)
+	main.player.sim_position = stood
+	main.player.position = stood
+	main.camera.global_position = stood
+	main.process_mode = Node.PROCESS_MODE_INHERIT
 
 
 ## The lamp of a friend who lies there (FriendMarks) hangs right over their bar, or their name, in either look: it covers neither, wherever in the picture they are.

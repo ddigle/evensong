@@ -673,6 +673,7 @@ func _check_words_fit() -> void:
 		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])
 	# The next step's line at its widest leaves the corners' notes some room on a short note's row (playtest2 dungeon1-2: every step).
 	for text: String in [NamesKo.next_step(NamesKo.NEXT_STONES, 10, 10), NamesKo.next_step(NamesKo.NEXT_STONES_OPEN, 10, 10),
+			NamesKo.NEXT_STONES.format({"gate": "남서쪽", "have": 10, "need": 10}), NamesKo.NEXT_LOGS.format({"gate": "남서쪽", "have": 10, "need": 10}),
 			NamesKo.NEXT_AXE, NamesKo.next_step(NamesKo.NEXT_LOGS, 10, 10), NamesKo.NEXT_BENCH, NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN,
 			NamesKo.next_step(NamesKo.NEXT_LOGS_OPEN, 10, 10), NamesKo.next_anvil(10, 10, true), NamesKo.NEXT_MAKE_ANVIL,
 			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 2, 2, NamesKo.ORE_ANYONE),
@@ -1393,6 +1394,15 @@ func _check_next_step_line(main: Main) -> void:
 	main.world.last_altar_rect = Rect2i()
 	check_eq(NamesKo.entrance2_side(main._entrance2_way()), side, "got while someone carries the altar: the same side")
 	main.world.last_altar_rect = stood
+	var p: Player = main.player
+	var here: Vector2 = p.sim_position
+	var way_in: Vector2 = Vector2(SurfaceGen.entrance2_rect(main.world.data).get_center()) * Config.TILE
+	var told: Array[String] = []
+	for off: Vector2 in [Vector2(30, 0), Vector2(20, 0), Vector2(18, 8), Vector2(16, 12), Vector2(18, 7), Vector2(-20, 0)] as Array[Vector2]:
+		p.sim_position = way_in + off * Config.TILE
+		told.append(NamesKo.entrance2_side(main._entrance2_way()))
+	check_eq(told, ["서쪽 먼 곳", "서쪽 가까운 곳", "서쪽 가까운 곳", "북서쪽 가까운 곳", "북서쪽 가까운 곳", "동쪽 가까운 곳"], "from where he stands, the side kept over its edge")
+	p.sim_position = here
 	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
 	PM.step_main(main, 1)
 	check(hud.next_step.is_empty() and main._next_done, "tier 2: over")
