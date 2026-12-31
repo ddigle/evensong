@@ -277,7 +277,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		n.position = s.pos.round()
 		var sp: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		sp.texture = ShotArt.shot(s)
-		sp.visible = not Stuck3D.draws(s)
+		sp.visible = not Stuck3D.draws()
 		var from: Vector2 = n.get_meta(&"from")
 		if from != Vector2.ZERO:
 			from *= maxf(1.0 - s.pos.distance_to(s.origin) / SHOT_EASE_PX, 0.0)
@@ -588,7 +588,7 @@ func _sync_strikes() -> void:
 			strike_falls[s.id] = fall
 		fall.position = s.pos.round()
 		var drop: int = fall_offset(s.left())
-		fall.visible = drop >= 0
+		fall.visible = drop >= 0 and not Stuck3D.draws()
 		var half: int = burst_half(s.radius)
 		_set_texture(fall, ShotArt.fall(s.kind, s.radius), Vector2(-half, -half - ShotArt.FALL_ROOM - maxi(drop, 0)))
 	for id: int in strike_rings.keys():
@@ -669,6 +669,7 @@ func _sync_flasks(players: Array[Player]) -> void:
 		var turning: AtlasTexture = ShotArt.flask(f)
 		if turning != null:
 			bottle.texture = turning
+			bottle.visible = not Stuck3D.draws()
 	for id: int in flasks.keys():
 		if not seen.has(id):
 			_free(flasks[id])
@@ -705,8 +706,12 @@ func _sync_flasks(players: Array[Player]) -> void:
 ## M6a: the top-left of a thrown potion's 16x16 icon relative to its ground point, `t` (0..1) of the way: lifted
 ## Config.SHOT_DRAW_LIFT_PX like a shot plus an arc of Config.THROW_ARC_PX at the middle.
 static func flask_offset(t: float) -> Vector2i:
-	var lift: int = Config.SHOT_DRAW_LIFT_PX + roundi(Config.THROW_ARC_PX * sin(clampf(t, 0.0, 1.0) * PI))
-	return Vector2i(-8, -8 - lift)
+	return Vector2i(-8, -8 - roundi(flask_lift(t)))
+
+
+## How far over its ground point (px) its middle is then.
+static func flask_lift(t: float) -> float:
+	return Config.SHOT_DRAW_LIFT_PX + Config.THROW_ARC_PX * sin(clampf(t, 0.0, 1.0) * PI)
 
 
 func _sync_shrine() -> void:
