@@ -100,14 +100,14 @@ class Card:
 	var on_sheet: Rect2 = Rect2()
 	var fine: int = 1
 	var big: bool = false
+	var fine_plant: bool = false  # FinePlants', or
+	var fine_drop: bool = false  # FineDrops', and in which look that was asked
+	var dots_of: MapCam
 	var grows: bool = false  # one who may have a figure of his own (TallView)
 	var tall: bool = false  # and he is seen by it (_grow): in a cell of TALL, or
 	var middle: bool = false  # of MIDDLE
 	var figure: TallView  # that one
 	var plain: bool = false
-	var fine_plant: bool = false  # FinePlants', or
-	var fine_drop: bool = false  # FineDrops', and in which look that was asked
-	var dots_of: MapCam
 	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
 	var rests: bool = false  # on the ground itself, under what is walked on over it
