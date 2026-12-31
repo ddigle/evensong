@@ -8,7 +8,7 @@ extends Node2D
 ## south of the altar has it over the altar's lamps); M11b: the refused cross over a rare creature a blow did nothing to. Unshaded so they
 ## read in the dark. The node sits on the feet; the icons are centred in a row whose bottom edge is MARK_Y + SIZE px from it (so whoever
 ## places the node, a creature, the boss, a pillar, goes by those two), and a node nobody places sits just over a player's head
-## (FABLE_BOTTOM: the tallest hats, the paladin's crest and the herbalist's, reach 25, a friend's HP bar over them 29). Layout values are IMPL.
+## (FABLE_BOTTOM: the tallest hats, the paladin's crest and the herbalist's, reach HATS_PX, a friend's HP bar over them 29). Layout values are IMPL.
 
 enum Kind { BUFF, POISON, TAUNT, WARD, STUN, SLOW, ZEAL, REFUSED }
 
@@ -21,6 +21,7 @@ const GAP: int = 1
 const SHEET: String = "res://art/fable/marks/marks_f01.png"
 const FABLE_SIZE: int = 9
 const FABLE_BOTTOM: int = -29
+const HATS_PX: int = 25
 
 static var _textures: Array[AtlasTexture] = []
 

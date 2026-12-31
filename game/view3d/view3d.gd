@@ -278,6 +278,7 @@ func _init(p_main: Main) -> void:
 
 func _exit_tree() -> void:
 	_stop(true)
+	TallSheet.forget()
 	_forget(true)
 	if _town_kept != null:
 		_town_kept.free()

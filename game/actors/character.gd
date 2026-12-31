@@ -18,6 +18,9 @@ extends Node2D
 ## lands on the same feet as the 32 walk frame (● R26). The other signature layers stay on their
 ## per-frame anchors; the one the action holds in hand is hidden (● R27, RigData.hides_signature).
 ##
+## In the turned look (● R124, MapCam.dotted) a class that has a figure of its own there (TallSheet) is shown by that in the Rig's place (be_tall); the Rig
+## stays what it is, unseen.
+##
 ## HandLight (Sprite2D, after Rig; not a rig layer): the light in the cleric's hands during the magic action
 ## (RigData.MAGIC_LIGHT, same cell as the body's, unshaded). hands_lit = false keeps it off (a drink uses the same action).
 
@@ -54,6 +57,10 @@ var body: Sprite2D
 var slots: Dictionary[StringName, Sprite2D] = {}
 var hand_light: Sprite2D
 var hands_lit: bool = true
+## Which of the eight ways the picture shows it looking (Aim.Sector; -1: no more is known than `direction`), for a figure drawn in all of them.
+var side: int = -1
+## The figure in the Rig's place (null: the Rig).
+var tall: TallFigure = null
 
 var _time: float = 0.0
 
@@ -118,6 +125,8 @@ func set_class_id(value: String) -> void:
 	class_id = value
 	signature = sig
 	body.material = BodyColors.material(hair_color, outfit_color, Thief.look(class_id))
+	if tall != null:
+		tall.wear()
 	_refresh()
 
 
@@ -174,6 +183,26 @@ func end_action() -> void:
 	frame = 0
 
 
+## Shows the class's own figure (`on`: it has one, TallSheet.of), or the small body again.
+func be_tall(on: bool) -> void:
+	if on == (tall != null):
+		return
+	if on:
+		tall = TallFigure.new(self)
+		add_child(tall)
+	else:
+		remove_child(tall)
+		tall.queue_free()
+		tall = null
+	rig.visible = not on
+	_refresh()
+
+
+## What is drawn as its body.
+func seen_body() -> Sprite2D:
+	return tall.parts[TallSheet.BODY] if tall != null else body
+
+
 func sheet_row() -> int:
 	return RigData.sheet_row(direction)
 
@@ -202,7 +231,7 @@ func _refresh() -> void:
 		body.texture = sheet
 	body.region_rect = Rect2(RigData.body_rect(row, frame, anim))
 	body.position = Vector2(-RigData.FRAME_ORIGIN - RigData.body_offset(anim))
-	hand_light.visible = hands_lit and anim == RigData.Anim.MAGIC and class_id == "cleric"
+	hand_light.visible = hands_lit and anim == RigData.Anim.MAGIC and class_id == "cleric" and tall == null
 	if hand_light.visible:
 		hand_light.texture = RigData.MAGIC_LIGHT
 		hand_light.region_rect = body.region_rect
