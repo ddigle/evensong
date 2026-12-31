@@ -1237,7 +1237,8 @@ func _check_called_back() -> void:
 		var displaced: int = f.stat("drops_displaced")
 		var plain: Array[int] = []
 		for drop: WorldData.Drop in f.data.drops.values():
-			if drop.item != Config.BOSS_RELIC and drop.item != Config.SAINT_RELIC:
+			if drop.item != Config.BOSS_RELIC and drop.item != Config.SAINT_RELIC \
+					and f.data.get_value(WorldData.Layer.PLACEABLE, drop.cell()) not in WorldData.BAGS:  # the pilgrim's load of the day (DayFind) may stand there
 				plain.append(drop.id)
 		plain.sort()
 		f.hit(f.sim.hp_max, main.player.get_instance_id())
@@ -1246,7 +1247,7 @@ func _check_called_back() -> void:
 		for e: EditLog.WorldEdit in f.pending_edits:
 			if e.kind == EditLog.Kind.DROP_REMOVE:
 				gone.append(e.drop_id)
-		check(gone == plain.slice(0, 2), "the oldest two that are no relic (%s of %s)" % [gone, plain.slice(0, 3)])
+		check(gone == plain.slice(0, 2), "the oldest two that are no relic and in no bag (%s of %s)" % [gone, plain.slice(0, 3)])
 		f.pending_edits.clear()
 		main.save_now("test")
 		_quit(main)
