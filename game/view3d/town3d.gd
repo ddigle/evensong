@@ -58,6 +58,8 @@ const POST_NEAR: float = 0.1
 const FIRES: PackedStringArray = ["flame.gdshader", "glow.gdshader"]
 ## The lamps' halos, one square each in few meshes; and the dark box before a lamp's glass that is out: a little larger than that (units; by eye).
 const HALOS: String = "halos.gdshader"
+## What leaves a warning on the ground in sight (told.gdshaderinc): the low plants, the grass between the stones, and the shade of the trees.
+const TOLD: Array[String] = ["plants.gdshader", "tuft.gdshader", "sprigs.gdshader", "pools.gdshader"]
 const GLASS: Vector3 = Vector3(0.255, 0.30, 0.255)
 const GLASS_OUT: Color = Color(0.075, 0.065, 0.08)
 ## How often it looks whether a plot has gone up (seconds), and how long that takes to see (as VillageView's).
@@ -109,6 +111,8 @@ var altar_here: bool = false
 var scarecrow: Piece
 var scarecrow_new: Callable = Callable()
 var _scarecrow_gone: bool = false
+## Of TOLD, its materials (Flat3D.tell_signs).
+var told: Array[ShaderMaterial] = []
 ## What lies on its land (laid.gdshader).
 var laid: ShaderMaterial
 var _data: WorldData
@@ -220,6 +224,8 @@ func setup(data: WorldData) -> void:
 		var m: ShaderMaterial = g.material_override as ShaderMaterial
 		if m != null and m.shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u["name"] == "away"):
 			_far_mats.append(m)
+		if m != null and m.shader.resource_path.get_file() in TOLD:
+			told.append(m)
 		if m != null and m.shader.resource_path.get_file() == HALOS:
 			_halos.append(m)
 		if m != null and m.has_meta(&"hours"):

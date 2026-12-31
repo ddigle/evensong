@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode ambient_light_disabled, cull_disabled, specular_disabled;
 #include "far.gdshaderinc"
+#include "told.gdshaderinc"
 uniform vec3 sky_a = vec3(0.0);
 uniform vec3 sky_b = vec3(0.0);
 uniform vec3 sky_c = vec3(0.0);
@@ -87,6 +88,9 @@ void vertex() {
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 void fragment() {
+	if (!IN_SHADOW_PASS && before_warning((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD)) {
+		discard;
+	}
 	vec2 p = floor(UV * rect.zw);
 	vec4 c = texelFetch(atlas, ivec2(rect.xy + clamp(p, vec2(0.0), rect.zw - 1.0)), 0);
 	ALPHA = c.a;

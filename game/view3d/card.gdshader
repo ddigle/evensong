@@ -1,11 +1,13 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
+#include "warned.gdshaderinc"
 #include "foot.gdshaderinc"
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
+global uniform vec3 hero;    // the middle of the player's body (View3D): .625 over the feet
 #include "by_look.gdshaderinc"
 global uniform float gale;    // the wind over the ordinary (Weather)
 global uniform float folk_lift;    // more of the light for who and what stands there, not for what grows (Town3D.lift)
@@ -95,6 +97,9 @@ void vertex() {
 
 
 void fragment() {
+	if (many && !IN_SHADOW_PASS && warned(ground_behind((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD, hero.y - 0.625, flat_origin, ground_depth)) > 0.4) {
+		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)
+	}
 	ivec2 b = ivec2(FRAGCOORD.xy / 2.0) % 4;
 	if (!IN_SHADOW_PASS && (bayer[b.y * 4 + b.x] + 0.5) / 16.0 > there) {
 		discard;
