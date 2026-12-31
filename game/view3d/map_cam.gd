@@ -118,6 +118,11 @@ static func dot_in(high: float) -> float:
 	return k + 1.0 if maxf(high / (k + 1.0) / DOTS_LIKED, DOTS_LIKED * (k + 1.0) / high) < maxf(high / k / DOTS_LIKED, DOTS_LIKED * k / high) else k
 
 
+## How many it takes now.
+static func dot() -> float:
+	return dot_in(high_px) + (larger if may_grow() else 0.0)
+
+
 ## Whether one may be larger in the window as it is (LARGER).
 static func may_grow() -> bool:
 	return high_px / (dot_in(high_px) + LARGER) >= DOTS_LEAST
@@ -126,7 +131,7 @@ static func may_grow() -> bool:
 ## The window is `high` px high: so many dots MA's picture gets.
 static func fit(high: float) -> void:
 	high_px = high
-	dots = high / (dot_in(high) + (larger if may_grow() else 0.0))
+	dots = high / dot()
 	MA.share = FIGURE_PX * cos(MA.angle) * DOTS_PX / dots
 	if now == MA:
 		MA.tell()
