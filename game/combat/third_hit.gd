@@ -33,6 +33,11 @@ func landed(by: int) -> bool:
 	return n == 3
 
 
+## Whether the last blow of player `by` that met somebody was the second in a row.
+func second(by: int) -> bool:
+	return on and _runs.get(by, Vector2i.ZERO).x == 2
+
+
 ## Whether what player `by` shoots next is the third, if it meets somebody: two of his did, not long ago, and nothing of his is still on its way that may be it.
 func due(by: int) -> bool:
 	var run: Vector2i = _runs.get(by, Vector2i.ZERO)
@@ -48,6 +53,11 @@ func forget(by: int = 0) -> void:
 		_runs.clear()
 	else:
 		_runs.erase(by)
+
+
+## Whether the third blow of `item` does anything.
+static func does(item: StringName) -> bool:
+	return Config.THIRD_HITS.has(Gear.base(item))
 
 
 static func num(item: StringName, key: String) -> float:
@@ -113,7 +123,7 @@ func _show(by: int, item: StringName, at: Vector2) -> Arena.Burst:
 ## weapon's element (that is for the one it struck). Whether the shot flies on (an arrow, once).
 func shot(s: Arena.Shot, foe: int, at: Vector2) -> bool:
 	var a: Arena = _arena.get_ref()
-	if not Config.THIRD_HITS.has(Gear.base(s.item)):
+	if not does(s.item):
 		return false
 	var wide: float = num(s.item, "spread_px")
 	var part: int = roundi(s.damage * num(s.item, "spread_pct") / 100.0)

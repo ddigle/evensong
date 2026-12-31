@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_leader()
 	_check_card()
 	_check_metal()
+	_check_second()
 	await _check_game()
 	await _check_told()
 	for n: Node in _nodes:
@@ -470,6 +471,82 @@ func _check_game() -> void:
 	main.net.client = null
 	main.net.role = NetSession.Role.OFFLINE
 	check(not Arena.new().third.on and not Arena.mirror(main.world.data).third.on, "an arena by itself and a client's mirror have none")
+
+
+## What a foe sounds like as it is struck: higher at his second of three, whatever his weapon; not another's, not a skill's, not a rare creature's, not the poison's.
+func _check_second() -> void:
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	var feel: Feel = add_node(Feel.new()) as Feel
+	sfx.open = true
+	sfx.clock_ms = 0
+	var a: Arena = _arena(C.open_world(Vector2i(40, 20)))
+	var p: Player = _player(a.data, "paladin", Vector2(160, 160))
+	var other: Player = _player(a.data, "paladin", Vector2(160, 176))
+	p.inventory.slots[p.inventory.selected] = ItemStack.new(&"sword_t2", 1, 0)
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = p
+	var root: Node2D = Node2D.new()
+	(add_node(Node2D.new()) as Node2D).add_child(root)  # what lies on the ground goes beside it
+	var view: CombatView = CombatView.new()
+	root.add_child(view)
+	view.setup(a, root)
+	var foe: HereticSim = _foe(a, Vector2(168, 160))
+	view.sync([p, other])
+	for item: StringName in [&"sword_t2", &"bow", &"holy_light"]:
+		a.third.forget()
+		p.action_item = item
+		var heard: Array[int] = []
+		for i: int in 6:
+			foe.pos = Vector2(168, 160)
+			_strike(a, p, item, 1)
+			heard.append(_struck_up(sfx, view, p, other, &"hit"))
+			for t: int in 30:
+				a._age_bursts([p])
+		check_eq(heard, [0, 4, 0, 0, 4, 0] as Array[int], "%s: the second of three is higher" % item)
+	p.action_item = &"sword_t2"
+	a.third.forget()
+	_strike(a, p, &"sword_t2", 1)
+	_struck_up(sfx, view, p, other, &"hit")
+	foe.pos = Vector2(168, 160)
+	_strike(a, p, &"sword_t2", 1)
+	feel._metal_frame = -Feel.METAL_SWING_FRAMES
+	check_eq(_struck_up(sfx, view, p, other, &"blow_silver"), 4, "the metal over it as well")
+	foe.pos = Vector2(168, 176)
+	_strike(a, other, &"sword", 1)
+	check_eq(_struck_up(sfx, view, p, other, &"hit"), 0, "another's blow then: as it is")
+	a.striking = HereticSim.Struck.HAND_SKILL
+	a.hit_heretic(foe, 3, p.get_instance_id())
+	check_eq(_struck_up(sfx, view, p, other, &"hit"), 0, "his skill's: as it is")
+	a.striking = HereticSim.Struck.BY_HAND
+	foe.hurt_by = p.get_instance_id()
+	foe.hurt_how = HereticSim.Struck.BY_HAND
+	foe.poison_ticks = 100
+	view.sync([p, other])
+	foe.hp -= 1
+	check_eq(_struck_up(sfx, view, p, other, &"hit"), 0, "the poison's: as it is")
+	p.action_item = &"torch"
+	foe.poison_ticks = 0
+	view.sync([p, other])
+	foe.hp -= 1
+	check_eq(_struck_up(sfx, view, p, other, &"hit"), 0, "with what has no third: as it is")
+	p.action_item = &"sword_t2"
+	view.sync([p, other])
+	check(Feel.second_shown, "setup: still his second")
+	a.third.on = false
+	view.sync([p, other])
+	check(not Feel.second_shown, "where nobody counts: never")
+	sfx.get_parent().remove_child(sfx)
+	sfx.free()
+
+
+## How many semitones over its own the last `ev` was heard, once the views have shown what was done.
+func _struck_up(sfx: Sfx, view: CombatView, p: Player, other: Player, ev: StringName) -> int:
+	sfx.clock_ms += 5000
+	view.sync([p, other])
+	for v: Sfx.Voice in sfx._voices:
+		if (v.ev == ev or ev == &"hit" and v.ev == Feel.SECOND_HIT) and v.from_ms == sfx.clock_ms:
+			return roundi((log(v.world.pitch_scale) / log(2.0) * 12.0 - SfxTable.semitones(ev)) / 4.0) * 4
+	return -100
 
 
 ## Whether the next is the third: sure only with two of his met and nothing of his on its way that may be it.
