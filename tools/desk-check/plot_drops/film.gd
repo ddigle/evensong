@@ -3,6 +3,7 @@ extends SceneTree
 ## smithy standing with the things beside it, and the note that names the bag. For list.txt:
 ##   script|film.gd|--map=new --seed=3 --time=9000 --test-no-spawns --test-no-creatures --weather=clear
 ##   script|film.gd|--village=oak --seed=3 --time=9000 --test-no-spawns --test-no-creatures --weather=clear --tag=oak
+##   script|film.gd|--village=near --seed=3 --time=9000 --test-no-spawns --test-no-creatures --weather=clear --tag=near
 ## Pictures: OUT/plot<tag>_<before | after | note>.png; what stands and where the things lie on stdout.
 
 var _out: String = OS.get_environment("OUT")
