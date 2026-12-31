@@ -1428,6 +1428,8 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 		words = DENS_QUIET
 	elif note == NetProtocol.Note.SHRINE_CRIES and map == Config.MAP_DUNGEON:
 		words = ALTAR_CRIES
+	elif note == NetProtocol.Note.AMBUSHED and AMBUSHED_BY.has(map) and n >= 1 and n <= AMBUSHED_BY[map].size():
+		words = AMBUSHED_BY[map][n - 1]
 	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
 		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": side(n), "n": n,
 		"at": bag_where(posmod(n, COMPASS.size()), n / COMPASS.size(), map)})
@@ -1853,6 +1855,10 @@ const TOMB_RENEWED: String = "마른 뿌리가 되살아나 무덤이 다시 닫
 const TOMB_OPEN: String = "무덤의 뿌리를 쓰러뜨려야 끝납니다"
 ## An ambush was sprung (Ambush; 임시 글).
 const AMBUSHED: String = "발소리가 다가옵니다"
+## By dungeon, those of its other orders (Config.AMBUSH_OTHERS): who comes first.
+const AMBUSHED_BY: Dictionary[int, Array] = {
+	Config.MAP_DUNGEON: ["중얼거리는 소리가 다가옵니다", "타는 냄새가 다가옵니다"],
+	Config.MAP_DUNGEON2: ["발밑에서 뿌리가 꿈틀거립니다", "젖은 발소리가 다가옵니다"]}
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
