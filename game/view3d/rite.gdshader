@@ -10,8 +10,6 @@ instance uniform float turn = 0.0;
 instance uniform float wave = 0.0;    // 0 the rite's circle, 1 the wave that runs out when it is done, 2 the edge of ground taken back
 instance uniform float flash = 0.0;    // the wave: how much all its ground lights up at first; the edge: how bright it is before the light comes by
 instance uniform vec3 hue = vec3(1.5, 1.05, 0.42);
-instance uniform int left = 0;    // the edge: which of its tiles have ash yet (Rite3D.ash_bits), where those are to be told from the others
-instance uniform float left_lit = 0.0;    // and how bright the line is along those
 const float WRITTEN = 56.0;    // the letters, the rings and the space between are as wide as in a circle of this reach: a wider one has more letters, no larger ones
 varying vec3 at;
 
@@ -56,10 +54,7 @@ void fragment() {
 		}
 		float late = grow - round_;    // how long the light has been by
 		float lit = step(0.0, late) * (0.7 + 0.3 * smoothstep(0.16, 0.0, late) + 0.3 * step(1.0, grow));
-		ivec2 tile = ivec2(floor((p + 8.0) / 16.0)) + far - 1;
-		float ash = out_ < 0.0 ? float((left >> (tile.y * (far * 2 - 1) + tile.x)) & 1) : 0.0;
-		a = step(-2.2, out_) * max(mix(flash, left_lit, ash), lit);
-		a = max(a, ash * left_lit * 0.2);    // (the inner ones have no part of the line)
+		a = step(-2.2, out_) * max(flash, lit);
 		a = max(a, smoothstep(-8.0, -2.0, out_) * 0.35 * lit);
 		a *= step(out_, -0.01);
 	} else {

@@ -1625,7 +1625,7 @@ func _follow_ash() -> void:
 		if not fight:
 			rite.take_back(main.ash_back)
 		main.ash_back = Walls.NO_CELL
-	rite.show_edge(main.ash_ring if out else Walls.NO_CELL, world.data)
+	rite.show_edge(main.ash_ring if out else Walls.NO_CELL)
 
 
 ## The many stars of one night (Main.shower), each by its own Star3D: the first sets out in the picture.
