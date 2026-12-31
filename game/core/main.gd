@@ -5442,6 +5442,7 @@ func _update_next_step() -> void:
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	_sent_down = errand != null and errand.goes
+	_herbs_had = errand.herbs_had if errand != null else _herbs_had
 	if _next_done or step.size() != 2:
 		hud.show_next_step(_village_says() if map == Config.MAP_SURFACE else "")  # no step left to stand over it: the village's row is the line
 	else:
@@ -5683,7 +5684,9 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
 	if errand != null:
 		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
-		if errand.up and not there and inv.count_of(Config.HERBALIST_MATERIAL_ITEM) < errand.herbs:
+		var short: bool = inv.count_of(Config.HERBALIST_MATERIAL_ITEM) < errand.herbs
+		errand.herbs_had = errand.herbs_had or errand.herbs > 0 and not short
+		if errand.up and not there and short and not errand.herbs_had:
 			errand.tells = NamesKo.hint_herbs() if errand.wants.is_empty() else NamesKo.hint_herbs_too()
 			if errand.wants.is_empty():
 				return NamesKo.next_herbs(inv.count_of(Config.HERBALIST_MATERIAL_ITEM), errand.herbs)
@@ -5881,6 +5884,7 @@ class Errand:
 	var goes: bool = false
 	## The healing herbs he is to go to the leader with (herbs_for), and what the row says of a thing that is not bought (by turns with `wants`, if both are).
 	var herbs: int = 0
+	var herbs_had: bool = false  # once he had them all: neither line nor row speaks of them again (docs/design/life-first.md, ○)
 	var tells: String = ""
 
 	func ask(id: StringName, p_others: bool) -> void:
@@ -5939,6 +5943,9 @@ var _way_in_of: WorldData = null
 ## IMPL: what is in the bags, his own and the one he dropped, is looked through so often for the row (this runs every tick).
 const ERRAND_LOOK_TICKS: int = 30
 var _sent_down: bool = false
+## This sitting, sent to the leader, he had all the herbs a herbalist is to go with (Errand.herbs): spent since, the line does not send him for them again.
+## Those he had and sold before that do not count: he had not been told of them.
+var _herbs_had: bool = false
 var _fell_said: Dictionary[StringName, String] = {}
 var _fell_looked: int = -ERRAND_LOOK_TICKS
 var _fell_from: int = -1
@@ -5952,6 +5959,7 @@ func _errand() -> Errand:
 	e.up = player.data.map_id == Config.MAP_SURFACE
 	e.sent = _sent_down
 	e.herbs = herbs_for(player.class_id())
+	e.herbs_had = _herbs_had
 	e.shop = world_shop()  # a guest down there: as it was when he left
 	if e.up:
 		e.way = _way_down()
