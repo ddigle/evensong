@@ -60,7 +60,7 @@ var kinds_view: HereticKindsView = null
 var ears: SfxEars = SfxEars.new()
 ## What the farmer's scarecrow answers the local player's weapon.
 var straw: Straw = Straw.new()
-## What a wall or a tree answers his blade.
+## What a wall or a tree answers his blade, and the others'.
 var blade: BladeWall = BladeWall.new()
 var _bars: Dictionary[int, Node2D] = {}
 ## Playtest together-1: a hurt friend's HP bar by its player's instance id (a child of that player, so it moves with its drawn place).
@@ -291,7 +291,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		kinds_view.sync()
 	ears.hear(arena, entities.is_visible_in_tree())  # 2-3
 	straw.look(arena, Feel.local_player())
-	blade.look(arena, Feel.local_player())
+	blade.look(arena, Feel.local_player(), players)
 
 
 ## Before the foes show what they lost: whether the local player's third blow is on the screen (Feel.third_shown).

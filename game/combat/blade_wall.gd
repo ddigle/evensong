@@ -5,6 +5,7 @@ extends RefCounted
 ## no wear, no shake, no hold; it is not sent, and on a session's guest it is the same. One place a swing: the first thing on the line he aims along.
 ##   not      it met or may have met a foe, a beast, the boss, a pillar, a shrine or the scarecrow; it mines, digs a root or cuts a crop; a skill's blow
 ##   nor      at what is neither wall nor tree (a table, a house, a fence): nothing here knows what those are made of
+## Of the others on his map (a session) he sees the bits and hears it half as loud, while they are in his picture; no light.
 
 ## PROVISIONAL (measured on the sheets: a sword's point is drawn 19 px from the feet as it lands, a sickle's too, a pickaxe's 18): how far along the aim the blade
 ## comes (px). Less than any weapon reaches: bits off a wall that the picture does not touch look like a mistake.
@@ -19,59 +20,110 @@ const WOOD_LOWER: float = -3.0
 const SPARK: Color = Color(1.0, 0.8, 0.5)
 const SPARK_SIZE: float = 0.14
 const SPARK_SEC: float = 0.14
+## ○ another's: half as loud (dB).
+const OTHERS_DB: float = -6.0
+## A guest is told of another's blow which of the eight ways it goes (WayShown.told): so much wider (degrees, both sides) it may have met somebody.
+const EIGHTH_DEG: float = 45.0
 
-## How many it has shown, and where the last was (world px).
+## How many it has shown, his own and the others', and where the last was (world px).
 var shown: int = 0
+var others: int = 0
 var at: Vector2 = Vector2.INF
 
-var _struck: bool = false
-## Whether the blow under way was for somebody or something else as it was last seen before it landed: by the first look after it the wall it mined, the crop it
-## cut and the foe it killed or threw are gone.
-var _spoken_for: bool = false
+var _seen: Dictionary[int, Seen] = {}  # by the player's instance id
 
 
-## One look at `arena` as the local player `me` sees it (CombatView.sync).
-func look(arena: Arena, me: Player) -> void:
-	if me == null or me.data == null or me.data.map_id != arena.data.map_id:
-		_struck = false
-		_spoken_for = false
+class Seen:
+	extends RefCounted
+	var struck: bool = false
+	## Whether the blow under way was for somebody or something else as it was last seen before it landed: by the first look after it the wall it mined, the crop
+	## it cut and the foe it killed or threw are gone.
+	var spoken_for: bool = false
+
+
+## One look at `arena` as the local player `me` sees it (CombatView.sync): his own blow, then those of `folk`, all who are on this map.
+func look(arena: Arena, me: Player, folk: Array[Player] = []) -> void:
+	_look(arena, me, true)
+	for p: Player in folk:
+		if p != me and is_instance_valid(p):
+			_look(arena, p, false)
+	if _seen.size() > folk.size() + 1:  # somebody went
+		for id: int in _seen.keys():
+			if not is_instance_id_valid(id):
+				_seen.erase(id)
+
+
+func _look(arena: Arena, p: Player, own: bool) -> void:
+	if p == null:
 		return
-	var fresh: bool = me.landed_within(Straw.FRESH_TICKS)
-	var lands: bool = fresh and not _struck
-	_struck = fresh
+	var id: int = p.get_instance_id()
+	if p.data == null or p.data.map_id != arena.data.map_id or not own and not p.is_visible_in_tree():
+		_seen.erase(id)
+		return
+	if not _seen.has(id):
+		_seen[id] = Seen.new()
+	var s: Seen = _seen[id]
+	var fresh: bool = p.landed_within(Straw.FRESH_TICKS)
+	var lands: bool = fresh and not s.struck
+	s.struck = fresh
 	if not fresh:
-		_spoken_for = me.action_anim >= 0 and spoken_for(arena, me)
-	elif lands and not _spoken_for and not spoken_for(arena, me):
-		_show(arena.data, touches(arena.data, Combat.body_point(me.sim_position), Combat.aim_vector(me.action_aim)), Combat.aim_vector(me.action_aim))
+		s.spoken_for = p.action_anim >= 0 and spoken_for(arena, p)
+	elif lands and not s.spoken_for and not spoken_for(arena, p):
+		_show(arena.data, touches(arena.data, Combat.body_point(p.sim_position), way(p)), way(p), own)
+
+
+## Which way `p` strikes, as far as this machine knows.
+static func way(p: Player) -> Vector2:
+	return Vector2.from_angle(p.shown.sector * PI / 4.0) if p.held_from_state else Combat.aim_vector(p.action_aim)
+
+
+## The tiles his blow may be aimed at: the one, or of another's on a guest's machine, who is not told, the three before him.
+static func _marked(p: Player) -> Array[Vector2i]:
+	if not p.held_from_state:
+		return [p.action_cell]
+	var on: Vector2i = Aim.feet_cell(p.sim_position) + Player.FRONT[p.facing]
+	var side: Vector2i = Vector2i(Player.FRONT[p.facing].y, Player.FRONT[p.facing].x)
+	return [on, on + side, on - side]
 
 
 ## Whether the blow `p` lands is no bare swing of a weapon's by hand, or may meet somebody or something that answers for itself.
 static func spoken_for(arena: Arena, p: Player) -> bool:
-	var a: Combat.Attack = Combat.attack_of(p, p.action_item)
-	if a == null or a.kind != Combat.Kind.MELEE or Farming.is_harvest_swing(arena.data, p.action_item, p.action_cell) \
-			or Combat.is_mining_swing(arena.data, p.action_item, p.action_cell):
+	var item: StringName = p.heard_item()
+	var a: Combat.Attack = Combat.attack_of(p, item)
+	if a == null or a.kind != Combat.Kind.MELEE:
 		return true
+	if p.held_from_state and (ItemDB.get_def(item).action != p.action_anim or _casts(arena, p)):
+		return true  # a drink or a skill, his weapon in his hand
+	var marked: Array[Vector2i] = _marked(p)
+	for c: Vector2i in marked:
+		if Farming.is_harvest_swing(arena.data, item, c) or Combat.is_mining_swing(arena.data, item, c):
+			return true
 	var from: Vector2 = p.sim_position
-	var dir: Vector2 = Combat.aim_vector(p.action_aim)
+	var dir: Vector2 = way(p)
 	var reach: float = a.reach + SPARE_PX
-	var arc: float = a.arc_deg + SPARE_DEG
+	var arc: float = a.arc_deg + SPARE_DEG + (EIGHTH_DEG if p.held_from_state else 0.0)
 	for h: HereticSim in arena.heretics:
-		if h.alive() and (Combat.in_arc(from, dir, h.pos, reach, arc) or h.rooted() and _next_to(Aim.feet_cell(h.pos), p.action_cell)):
+		if h.alive() and (Combat.in_arc(from, dir, h.pos, reach, arc) or h.rooted() and _next_to(Aim.feet_cell(h.pos), marked[0])):
 			return true
 	for c: CreatureSim in arena.hunted():
 		if c.alive() and Combat.in_arc(from, dir, c.pos, reach, arc):
 			return true
-	if arena.boss != null and (arena.boss.in_arc(from, dir, reach, arc) or not arena.boss.pillars_in_arc(from, dir, reach, arc, p.action_cell).is_empty()):
+	if arena.boss != null and (arena.boss.in_arc(from, dir, reach, arc) or not arena.boss.pillars_in_arc(from, dir, reach, arc, marked[0]).is_empty()):
 		return true
 	var shrine: Rect2i = arena.shrine_rect()
-	if shrine.has_area() and Combat.melee_hits_rect(arena.data, from, dir, shrine, reach, arc, p.action_cell):
+	if shrine.has_area() and Combat.melee_hits_rect(arena.data, from, dir, shrine, reach, arc, marked[0]):
 		return true
 	if arena.spreading():
 		for i: int in arena.spread.standing_shrines():
-			if Combat.melee_hits_rect(arena.data, from, dir, arena.spread.sources[i].rect, reach, arc, p.action_cell):
+			if Combat.melee_hits_rect(arena.data, from, dir, arena.spread.sources[i].rect, reach, arc, marked[0]):
 				return true
 	var straw: Vector2 = Straw.foot(arena.data)
-	return straw != Vector2.INF and Straw.reaches(arena.data, p, straw)
+	return straw != Vector2.INF and Combat.in_arc(from, dir, straw, reach, arc)
+
+
+## Whether a skill of `p`'s has just come down.
+static func _casts(arena: Arena, p: Player) -> bool:
+	return arena.bursts.any(func(b: Arena.Burst) -> bool: return b.owner_id == p.get_instance_id() and not b.blow and not b.walled and b.age <= Straw.FRESH_TICKS)
 
 
 ## Where a blade swung from ground point `from` along `dir` comes to a wall or a tree (world px, inside its tile); INF: to neither, or to something else first.
@@ -99,19 +151,22 @@ static func _next_to(a: Vector2i, b: Vector2i) -> bool:
 	return maxi(absi(a.x - b.x), absi(a.y - b.y)) <= 1
 
 
-func _show(data: WorldData, place: Vector2, dir: Vector2) -> void:
-	if place == Vector2.INF:
+func _show(data: WorldData, place: Vector2, dir: Vector2, own: bool) -> void:
+	if place == Vector2.INF or not own and not View3D.pictured(place):
 		return
-	shown += 1
+	if own:
+		shown += 1
+	else:
+		others += 1
 	at = place
 	var c: Vector2i = Aim.cell_of(place)
 	var wood: bool = is_wood(data, c)
 	if wood:
-		Sfx.play(&"shot_wall", place, WOOD_LOWER)
+		Sfx.play(&"shot_wall", place, WOOD_LOWER, 0.0 if own else OTHERS_DB)
 	else:
-		Sfx.play(&"blade_stone", place)
+		Sfx.play(&"blade_stone", place, 0.0, 0.0 if own else OTHERS_DB)
 	if View3D.live == null or View3D.live.debris == null:
 		return
 	View3D.live.debris.chips(data, c, place, Config.SHOT_DRAW_LIFT_PX, dir)
-	if not wood and View3D.live.glints != null:
+	if own and not wood and View3D.live.glints != null:
 		View3D.live.glints.glimmer(place - dir, Config.SHOT_DRAW_LIFT_PX, SPARK, SPARK_SIZE, SPARK_SEC)
