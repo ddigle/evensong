@@ -532,7 +532,7 @@ func _check_game() -> void:
 	# each kind's two stand under the row that makes their piece, wherever that is, and are in view there for the weapon
 	for kind: StringName in Talents.KINDS:
 		main.talents.felled[kind] = Config.TALENT_ELITES
-	for id: StringName in [&"armor_t2", &"hat_t2", &"ingot_silver", &"ingot_iron", &"ingot_copper", &"plank", &"leather", &"hide", &"crystal_fire"] as Array[StringName]:
+	for id: StringName in [&"armor_t2", &"hat_t2", &"ingot_silver", &"ingot_iron", &"ingot_copper", &"planks", &"leather", &"hide", &"crystal_fire"] as Array[StringName]:
 		p.inventory.note_seen(id)
 	p.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
 	p.inventory.wear(ItemStack.new(&"hat_t2", 1, 0))
@@ -548,7 +548,8 @@ func _check_game() -> void:
 	main.hud.crafting.refresh()
 	check_eq(_shown(main).size(), 6, "and looked at again as well")
 	main.close_crafting()
-	p.inventory.worn.clear()
+	for part: int in p.inventory.worn.size():
+		p.inventory.worn[part] = null
 	# what he swings with goes to the blow (Main._attack), and none of it in a session
 	main.ensure_combat(Config.MAP_SURFACE)
 	var arena: Arena = main.arenas[Config.MAP_SURFACE]
