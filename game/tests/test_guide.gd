@@ -673,6 +673,7 @@ func _check_words_fit() -> void:
 		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])
 	# The next step's line at its widest leaves the corners' notes some room on a short note's row (playtest2 dungeon1-2: every step).
 	for text: String in [NamesKo.next_step(NamesKo.NEXT_STONES, 10, 10), NamesKo.next_step(NamesKo.NEXT_STONES_OPEN, 10, 10),
+			NamesKo.NEXT_STONES.format({"gate": "남서쪽", "have": 10, "need": 10}), NamesKo.NEXT_LOGS.format({"gate": "남서쪽", "have": 10, "need": 10}),
 			NamesKo.NEXT_AXE, NamesKo.next_step(NamesKo.NEXT_LOGS, 10, 10), NamesKo.NEXT_BENCH, NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN,
 			NamesKo.next_step(NamesKo.NEXT_LOGS_OPEN, 10, 10), NamesKo.next_anvil(10, 10, true), NamesKo.NEXT_MAKE_ANVIL,
 			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 2, 2, NamesKo.ORE_ANYONE),
@@ -945,6 +946,7 @@ func _check_main() -> void:
 	_check_dark(main)
 	_check_zone(main)
 	_check_friend_down(main)
+	_check_friends_away(main)
 	_check_shot_marks(main)
 	_check_session_friend(main)
 
@@ -1393,6 +1395,15 @@ func _check_next_step_line(main: Main) -> void:
 	main.world.last_altar_rect = Rect2i()
 	check_eq(NamesKo.entrance2_side(main._entrance2_way()), side, "got while someone carries the altar: the same side")
 	main.world.last_altar_rect = stood
+	var p: Player = main.player
+	var here: Vector2 = p.sim_position
+	var way_in: Vector2 = Vector2(SurfaceGen.entrance2_rect(main.world.data).get_center()) * Config.TILE
+	var told: Array[String] = []
+	for off: Vector2 in [Vector2(30, 0), Vector2(20, 0), Vector2(18, 8), Vector2(16, 12), Vector2(18, 7), Vector2(-20, 0)] as Array[Vector2]:
+		p.sim_position = way_in + off * Config.TILE
+		told.append(NamesKo.entrance2_side(main._entrance2_way()))
+	check_eq(told, ["서쪽 먼 곳", "서쪽 가까운 곳", "서쪽 가까운 곳", "북서쪽 가까운 곳", "북서쪽 가까운 곳", "동쪽 가까운 곳"], "from where he stands, the side kept over its edge")
+	p.sim_position = here
 	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
 	PM.step_main(main, 1)
 	check(hud.next_step.is_empty() and main._next_done, "tier 2: over")
@@ -1613,6 +1624,45 @@ func _check_friend_down(main: Main) -> void:
 	PM.clear_allies(main)
 	PM.step_main(main, 1)
 	check(main.hud.friend_marks.friends.is_empty(), "gone: no mark")
+	clear_notes(main)
+
+
+## Friends on their feet out of the picture have a point at its edge (FriendMarks.points_in), each way one, who is low before the others.
+func _check_friends_away(main: Main) -> void:
+	var me: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	var marks: FriendMarks = main.hud.friend_marks
+	var was: Callable = marks.eye
+	var view: Vector2 = Vector2(640, 360)
+	marks.eye = func(p: Vector2) -> Vector2: return view / 2.0 + p - me.sim_position
+	var all: Array[Player] = []
+	for i: int in 5:
+		all.append(main.add_ally("archer", false))
+	var put: Callable = func(off: Array[Vector2]) -> void:
+		for i: int in all.size():
+			all[i].teleport(me.sim_position + off[i])
+			all[i].position = me.sim_position + off[i]
+		PM.step_main(main, 1)
+	put.call([Vector2(40, 0), Vector2(0, -900), Vector2(700, 0), Vector2(900, 20), Vector2(-500, 0)] as Array[Vector2])
+	check(marks.standing.size() == 5 and marks.friends.is_empty() and not marks.standing.has(me), "all but the player himself are told of (%d)" % marks.standing.size())
+	var got: Dictionary[Player, Vector2] = marks.points_in(view)
+	check_eq(got.keys(), [all[4], all[2], all[1]] as Array[Player], "one in sight has none; of two the same way the nearer has it")
+	for p: Player in got:
+		var way: Vector2 = p.position - me.sim_position
+		check((got[p] - view / 2.0).normalized().dot(way.normalized()) > 0.999 and Rect2(FriendMarks.INSET, view - 2.0 * FriendMarks.INSET).grow(0.6).has_point(got[p]), "at the edge on their side (%s for %s)" % [got[p], way])
+	all[3].vitals.hp = LowHp.AT
+	got = marks.points_in(view)
+	check(got.has(all[3]) and not got.has(all[2]), "one who is low goes before one who is nearer")
+	all[3].take_hit(Config.PLAYER_HP_MAX * 2)
+	PM.step_main(main, 1)
+	got = marks.points_in(view)
+	check(marks.friends.has(all[3]) and not marks.standing.has(all[3]) and not got.has(all[2]) and got.has(all[4]), "one who lies there has the lamp, and it stands for all that way")
+	me.take_hit(Config.PLAYER_HP_MAX * 2)
+	PM.step_main(main, 1)
+	check(marks.friends.is_empty() and marks.standing.size() == 4, "lying there himself he sees where the others are")
+	PM.clear_allies(main)
+	PM.step_main(main, 1)
+	check(marks.standing.is_empty() and marks.points_in(view).is_empty(), "alone: none")
+	marks.eye = was
 	clear_notes(main)
 
 
