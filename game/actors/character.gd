@@ -52,6 +52,8 @@ var tick: int = -1
 var land: int = -1
 ## And whether it drinks: that plays the action of a cast (Config.DRINK_ANIM).
 var drinks: bool = false
+## It is something to eat (TallFigure).
+var eats: bool = false
 ## And what it has in its hand (TallActs.held).
 var wields: StringName = TallSheet.BASIC
 var signature: RigData.Signature
