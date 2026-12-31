@@ -65,6 +65,8 @@ func _check_places(wide: bool) -> void:
 			check(spot.room.has_point(spot.floor_cell()) and Movement.can_stand(d, Arena.spawn_feet(spot.floor_cell())), "%s: one can stand before it" % what)
 			check(not picks.ambushes.has(spot.room) and not (tomb.has_area() and spot.room.encloses(tomb)) and not spot.room.intersects(boss)
 				and not spot.room.has_point(start), "%s: in a room of its own (%s; ambushes %s, tomb %s, boss %s, start %s)" % [what, spot.room, picks.ambushes, tomb, boss, start])
+			if spot.kind == DayFind.Kind.LOAD:
+				check(DungeonGen.STEPS.any(func(step: Vector2i) -> bool: return Movement.is_blocked(d, spot.cell + step)), "%s: set down by a wall" % what)
 			if spot.kind == DayFind.Kind.LAMP:
 				EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, spot.cell, WorldData.PLACEABLE_LANTERN_OUT))
 				check_eq(_walked(d, start), before - 1, "%s: it shuts nobody's way" % what)
