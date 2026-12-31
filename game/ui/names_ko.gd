@@ -2473,6 +2473,17 @@ static func short_still(short: Dictionary[StringName, int]) -> String:
 	return "모자람: %s %d" % [item(id), short[id]] + (" 외 %d가지" % (short.size() - 1) if short.size() > 1 else "")
 
 
+## After the name of what is made at a station: so many are missing of what he takes along (Loadout). In words: of eight who saw it first (AI), "+3" was taken
+## for what it heals, "1/4" for how many one may carry.
+static func short_by(n: int) -> String:
+	return "%d개 모자람" % n
+
+
+## And on its card, of how many.
+static func takes_along(want: int, short: int) -> String:
+	return "늘 %d개 챙김 · %s" % [want, short_by(short)]
+
+
 ## What a Shift+click makes now (Crafting.batch): on a row of its own, or (`tight`) the one row for both keys.
 static func batch(b: Crafting.Batch, tight: bool = false) -> String:
 	return hint("craft_or_n" if tight else "craft_n_spares" if b.spares else "craft_n").format({"n": b.times})

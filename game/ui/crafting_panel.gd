@@ -81,6 +81,8 @@ const MORE_DOWN: String = "▼ %d"
 ## PROVISIONAL (playtest 12-11, craft-4): px kept right of the widest name, so the selected row's gold frame does not touch it.
 const NAME_PAD_RIGHT: int = 3
 const WHOSE_GAP: int = 3
+## IMPL: between a name and how many he is short of it (_tags_width).
+const TAG_GAP: int = 6
 ## Round the word on its plate (_whose_tag).
 const WHOSE_PAD: int = 2
 
@@ -97,8 +99,11 @@ var chests: Array[WorldData.Chest] = []
 var pinned: Crafting.Recipe = null
 ## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
 var hammer: Hammer = null
-## The repairs on top of the list: of what was worth one when it opened (Crafting.due). They keep their places while it is open, mended or not.
-var mends: Array[Crafting.Recipe] = []
+## What he takes along into a dungeon (Main.open_crafting): a row says how many of its thing he is short of (lacks). Nothing known: nothing is said.
+var loadout: Loadout = Loadout.new()
+## The rows on top of the list: the repairs of what was worth one when it opened (Crafting.due), and at the workbench, whose meals are last on a list longer
+## than the view, what he was short of then. They keep their places while it is open, done or not.
+var tops: Array[Crafting.Recipe] = []
 ## Its blows in time one after another since the window opened: they ring up a scale (SfxScene.HAMMER_STEPS). One that misses starts it again.
 var in_time: int = 0
 ## Whether others may fight along (Main.open_crafting: in a session): a vow's card says what it asks then.
@@ -136,7 +141,10 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 	_rests = get_local_mouse_position()
 	visible = true
 	recipes.clear()  # the repair rows kept for the last opening
-	mends = Crafting.due(at.kind, inv)
+	_tags.clear()
+	tops = Crafting.due(at.kind, inv)
+	if at.kind == Crafting.WORKBENCH:
+		tops.append_array(Crafting.recipes_for(at.kind).filter(func(r: Crafting.Recipe) -> bool: return lacks(r) > 0))
 	refresh()
 	selected = first_pick()
 	_keep_in_view()
@@ -181,7 +189,7 @@ func refresh() -> void:
 		kept.append_array(now.filter(func(r: Crafting.Recipe) -> bool: return not recipes.has(r)))
 		now = kept
 	recipes = Crafting.under_their_gear(Crafting.own_first(now, class_id), cuts)
-	recipes = Crafting.due_first(recipes, mends)
+	recipes = Crafting.due_first(recipes, tops)
 	if recipes.has(was):
 		selected = recipes.find(was)
 	selected = clampi(selected, 0, maxi(recipes.size() - 1, 0))
@@ -317,6 +325,10 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 		c.line(NamesKo.HAMMER_AFTER_MADE, UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
 			c.blocks.pop_back()  # what it is comes first: the metal says it when it is made
+	var short: int = lacks(r)
+	if short > 0:
+		c.line(NamesKo.takes_along(loadout.wanted()[r.output], short), UiText.GOLD)
+		InfoCard.make_room(c, [NamesKo.item_note(r.output), NamesKo.recipe_does(r), NamesKo.hint("craft_many")])  # he takes it along: he knows what it is for
 	if pinned != null and Crafting.refusal(r, class_id, inventory, progress, surface, chests).is_empty() \
 			and Crafting.takes_from(r, pinned, class_id, inventory, progress, surface, chests):
 		c.line(InfoCard.pin_takes(pinned), InfoCard.BAD)
@@ -380,11 +392,34 @@ var _wide_px: int = 0
 
 
 func _wide() -> int:
-	var w: int = width_for(inputs_max()) + (NAME_GAP + names_width(recipes, class_id) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
+	var w: int = width_for(inputs_max()) + (NAME_GAP + maxi(names_width(recipes, class_id), _tags_width()) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
 	if station != null:
 		for what: String in ["pin", "unpin"]:  # and its word on the right, whichever of the two it is (pin_hint)
 			w = maxi(w, 2 * PAD + Hud.SLOT + 3 + UiText.width(NamesKo.station(station.kind)) + HEAD_GAP + UiText.width(_pin_word(what)) + NAME_PAD_RIGHT)
 	_wide_px = w
+	return w
+
+
+## How many of what `r` makes he is short of, of what he takes along: as many are neither on him nor in the chests beside the station. 0 for what is not his
+## to make.
+func lacks(r: Crafting.Recipe) -> int:
+	return loadout.short_of(inventory, chests).get(r.output, 0) if inventory != null and r.allows(class_id) else 0
+
+
+## How wide what a row says of that was at its widest since the window opened, by what it makes: nothing moves aside under the pointer as he makes them.
+var _tags: Dictionary[StringName, int] = {}
+
+
+## The widest name with that after it.
+func _tags_width() -> int:
+	var w: int = 0
+	for r: Crafting.Recipe in recipes:
+		var n: int = lacks(r)
+		var was: int = _tags.get(r.output, 0)
+		if n > 0:
+			_tags[r.output] = maxi(was, TAG_GAP + UiText.width(NamesKo.short_by(n)))
+		if _tags.has(r.output) and r.allows(class_id):
+			w = maxi(w, UiText.width(NamesKo.recipe_label(r)) + _tags[r.output])
 	return w
 
 
@@ -393,10 +428,10 @@ func in_view(i: int) -> bool:
 	return i >= first and i < first + fit() and i < recipes.size()
 
 
-## The line under the repairs on top (mends), as the one under the heading: what is made begins there. No size: there are none, or the last of them is out of
+## The line under the rows on top (tops), as the one under the heading: what is made begins there. No size: there are none, or the last of them is out of
 ## view.
 func rule_rect() -> Rect2i:
-	var last: int = recipes.filter(func(r: Crafting.Recipe) -> bool: return mends.has(r)).size() - 1
+	var last: int = recipes.filter(func(r: Crafting.Recipe) -> bool: return tops.has(r)).size() - 1
 	if last < 0 or not in_view(last) or not in_view(last + 1):
 		return Rect2i()
 	var row: Rect2i = row_rect(last)
@@ -563,6 +598,9 @@ func _draw() -> void:
 		UiText.draw(self, name_at, NamesKo.recipe_label(r), UiText.GOLD if r == pinned else Color(UiText.DIM, 0.75) if refused else UiText.INK)  # 2-3
 		if not whose.is_empty():
 			_whose_tag(whose, name_at + Vector2i(UiText.width(NamesKo.recipe_label(r)) + WHOSE_GAP, 0))
+		var short: int = lacks(r)
+		if short > 0:  # as bright on a dim row: what he has nothing to make it of is what he is to go for
+			UiText.draw(self, name_at + Vector2i(UiText.width(NamesKo.recipe_label(r)) + TAG_GAP, 0), NamesKo.short_by(short), UiText.GOLD)
 		if i == selected:
 			_frame(row_rect(i).grow(1), Hud.SELECT)
 		if hammer != null and r == hammer.recipe:
