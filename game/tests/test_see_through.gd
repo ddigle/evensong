@@ -87,47 +87,50 @@ func _check_seen() -> void:
 		return
 	var far: Vector2 = Vector2(100, 60)
 	_stand(cards, foes, [far, far, far])
-	check(foes.all(func(c: Cards3D.Card) -> bool: return c.there == 1.0) and his.fore == 0.0, "nobody before him: all are whole")
+	check(foes.all(func(c: Cards3D.Card) -> bool: return c.veil == 1.0) and his.fore == 0.0, "nobody before him: all are whole")
 	(foes[0].node as Node2D).position = cards.hero_at + MapCam.now.on_map(Vector2(0, 4))
 	var seen: Array[float] = []
 	for tick: int in 20:
 		cards.follow(cards.hero_at, 1.0 / Config.NET_TICK_RATE)
-		seen.append(foes[0].there)
+		seen.append(foes[0].veil)
 	var from: int = int(Cards3D.HIDES_TICKS)
-	check(seen[from - 1] == 1.0 and seen[from + 1] < 1.0 and seen[from + 3] < seen[from + 1] and seen[from + 3] > 0.6 and seen[-1] == VillageView.BEHIND_ALPHA,
+	check(seen[from - 1] == 1.0 and seen[from + 1] < 1.0 and seen[from + 3] < seen[from + 1] and seen[from + 3] > 0.6 and seen[-1] == Cards3D.VEIL,
 		"one comes to stand before him: he thins out over some ticks (%s)" % [seen])
 	check(his.fore > 0.0 and foes[0].fore == 0.0 and _depth(his) > _depth(foes[0]), "and the player is drawn before him")
 	var h: Heretic = foes[0].node
 	check_eq(foes[0].whole, (h.bar_y() - foes[0].box.position.y) * foes[0].fine, "but the marks over his head are whole")
+	check_eq(foes[0].mesh.get_instance_shader_parameter(&"veil"), Vector2(foes[0].veil, foes[0].whole), "and so it is drawn")
+	check_eq(foes[0].there, 1.0, "his outline and his shadow are not thinned")
 	check(foes[0].whole > 0.0 and h.bar.get_parent() == h and h.bar.modulate.a == 1.0 and h.modulate.a == 1.0, "and his bar")
 	_stand(cards, foes, [Vector2(0, 20), far, far])
-	check_eq(foes[0].there, VillageView.BEHIND_ALPHA, "a little farther before him, still over half of him: he stays so")
+	check_eq(foes[0].veil, Cards3D.VEIL, "a little farther before him, still over half of him: he stays so")
 	_stand(cards, foes, [Vector2(0, 30), far, far])
-	check(foes[0].there == 1.0 and his.fore == 0.0, "farther: whole again")
+	check(foes[0].veil == 1.0 and his.fore == 0.0, "farther: whole again")
+	check_eq(foes[0].mesh.get_instance_shader_parameter(&"veil"), Vector2(1.0, foes[0].whole), "and drawn so")
 	_stand(cards, foes, [Vector2(0, 20), far, far])
-	check_eq(foes[0].there, 1.0, "and there he is whole who comes from there")
+	check_eq(foes[0].veil, 1.0, "and there he is whole who comes from there")
 	for pass_by: int in 3:
 		for tick: int in 9:
 			(foes[0].node as Node2D).position = cards.hero_at + MapCam.now.on_map(Vector2(0, 4) if tick < 7 else Vector2(20, 4))
 			foes[0].at = (foes[0].node as Node2D).position
 			cards.follow(cards.hero_at, 1.0 / Config.NET_TICK_RATE)
-			check_eq(foes[0].there, 1.0, "who only leaps past before him is whole")
+			check_eq(foes[0].veil, 1.0, "who only leaps past before him is whole")
 	for off: Vector2 in [Vector2(0, -4), Vector2(12, 4)] as Array[Vector2]:
 		_stand(cards, foes, [off, far, far])
-		check_eq(foes[0].there, 1.0, "%s of him: he hides nothing" % off)
+		check_eq(foes[0].veil, 1.0, "%s of him: he hides nothing" % off)
 	# two before him, and one beside between them, who hides nothing
 	_stand(cards, foes, [Vector2(0, 8), Vector2(2, 3), Vector2(14, 5)])
-	check_eq(foes.map(func(c: Cards3D.Card) -> float: return c.there), [VillageView.BEHIND_ALPHA, VillageView.BEHIND_ALPHA, 1.0], "both who hide him")
+	check_eq(foes.map(func(c: Cards3D.Card) -> float: return c.veil), [Cards3D.VEIL, Cards3D.VEIL, 1.0], "both who hide him")
 	check(_depth(his) > _depth(foes[0]) and _depth(his) > _depth(foes[1]) and _depth(foes[2]) > _depth(his) and _depth(foes[0]) > _depth(foes[1]),
 		"he is before both, the third before him, as he stands")
 	var tile: Vector2i = Vector2i((cards.hero_at / Config.TILE).floor())
 	view.world.data.blockers[tile] = true
 	_stand(cards, foes, [Vector2(0, 8), far, far])
-	check_eq(foes[0].there, 1.0, "with a wall between them that hides him, the foe is whole")
+	check_eq(foes[0].veil, 1.0, "with a wall between them that hides him, the foe is whole")
 	view.world.data.blockers.erase(tile)
 	p.visible = false
 	_stand(cards, foes, [Vector2(0, 8), far, far])
-	check_eq(foes[0].there, 1.0, "nobody to be hidden")
+	check_eq(foes[0].veil, 1.0, "nobody to be hidden")
 	p.visible = true
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 	main.remove_child(view)

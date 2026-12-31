@@ -156,7 +156,7 @@ class Card:
 	var there: float = 1.0  # card.gdshader's
 	var fore: float = 0.0  # too
 	var whole: float = 0.0  # too
-	var veils: bool = false  # a foe's: he hides this machine's player (_veil), and how much of him is drawn for it
+	var veils: bool = false  # a foe's: he hides this machine's player (_veil), and how much of him inside his outline is drawn for it
 	var veil: float = 1.0
 	var hid_for: float = 0.0  # ticks
 	var gone: float = 0.0  # too
@@ -197,12 +197,15 @@ const SHEER_REACH: Vector2 = Vector2(48, 80)
 const SHEER_HALF: float = 8.0
 const SHEER_MORE: float = 0.3
 const SHEER_ORDER: float = 0.02
-## PROVISIONAL (reckoned from the pictures, to be picked by eye): a foe who hides so much of this machine's player is see-through as a boss is, till it is less
+## PROVISIONAL (reckoned from the pictures, to be picked by eye): a foe who hides so much of this machine's player is see-through, till it is less
 ## than HIDES_STILL (--test-see-through). A knife at the end of his arm (22 px before the player) hides 0.3 to 0.4 of him, a hound come down on him 0.6 to 0.9.
 const HIDES: float = 0.6
 const HIDES_STILL: float = 0.45
 ## And for so many ticks on end: a hound that only leaps past before him hides him for 1 to 7, and blinked at each leap (measured).
 const HIDES_TICKS: float = 8.0
+## PROVISIONAL (by eye, on a frame of a hound on him): so much of him is drawn then, and all of his outline. A boss's VillageView.BEHIND_ALPHA without one left of a hound
+## no more than dots strewn over the stones.
+const VEIL: float = 0.55
 ## Whoever is see-through in this frame and was in the last one: a boss, or a foe (_veil).
 var _sheer: Array[Card] = []
 var _sheer_was: Array[Card] = []
@@ -891,7 +894,6 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 				_sheer.append(c)
 		elif n is Heretic:
 			_veil(c, him, delta)
-			there = minf(there, c.veil)
 		var fore: float = _fore(c) if not _sheer_was.is_empty() and (n is Player or n is Heretic or n is CreatureView) else 0.0
 		if fore != c.fore:
 			c.fore = fore
@@ -1108,19 +1110,21 @@ func _brand(c: Card, h: Heretic, at: Vector2, there: float) -> void:
 
 
 ## Foe `c` before this machine's player, whose figure is `him` (null: he has none, or is not seen), is made see-through while he stands there and hides too much of him,
-## whatever kind he is: all of him but the marks over his head; his bar, his numbers and what he warns of on the ground are not on his card.
+## whatever kind he is: all of him but his outline and the marks over his head; his shadow, his bar, his numbers and what he warns of on the ground are not on his card.
 func _veil(c: Card, him: TallView, delta: float) -> void:
 	var over: bool = him != null and c.figure != null and _hides(c, him) >= (HIDES_STILL if c.veils else _hides_from())
 	c.hid_for = c.hid_for + Config.NET_TICK_RATE * delta if over else 0.0
 	c.veils = c.hid_for > HIDES_TICKS
-	c.veil = move_toward(c.veil, VillageView.BEHIND_ALPHA if c.veils else 1.0, VillageView.BEHIND_STEP * Config.NET_TICK_RATE * delta)
-	if c.veil == 1.0:
+	var was: float = c.veil
+	c.veil = move_toward(c.veil, VEIL if c.veils else 1.0, VillageView.BEHIND_STEP * Config.NET_TICK_RATE * delta)
+	if c.veil < 1.0:
+		_sheer.append(c)
+	elif was == 1.0:
 		return
-	_sheer.append(c)
 	var whole: float = maxf((c.node as Heretic).bar_y() - c.box.position.y, 0.0) * c.fine
-	if whole != c.whole:
+	if whole != c.whole or was != c.veil:
 		c.whole = whole
-		c.mesh.set_instance_shader_parameter(&"whole", whole)
+		c.mesh.set_instance_shader_parameter(&"veil", Vector2(c.veil, whole))
 
 
 ## How much of `him`, the player's figure, foe `c` hides (0 .. 1); none, if a wall is between them.
