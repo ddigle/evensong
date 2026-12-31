@@ -196,6 +196,7 @@ var ghost: Ghost3D
 var aim_mark: AimMark3D  # these two only through a camera of whole dots (MapCam.dotted), else null
 var burning: BurningGround3D
 var our_rings: OurRings3D
+var pools: Pools3D
 var cave: Cave3D  # null on the surface
 var delve: Deep3D  # it too, where a wide dungeon has its own picture (else null)
 var decor: Decor3D  # null in a dungeon
@@ -475,6 +476,9 @@ func _start() -> void:
 		our_rings = OurRings3D.new()
 		add_child(our_rings)
 		our_rings.setup(world.data, ground)
+		pools = Pools3D.new()
+		add_child(pools)
+		pools.setup(ground, world.data.map_id == Config.MAP_SURFACE)
 	if below and _caves_kept.has(_data.map_id):
 		cave = _caves_kept[_data.map_id]
 		_caves_kept.erase(_data.map_id)
@@ -827,6 +831,7 @@ func _stop(for_good: bool = false) -> void:
 	aim_mark = null
 	burning = null
 	our_rings = null
+	pools = null
 	cave = null
 	delve = null
 	relics = null
@@ -1621,6 +1626,7 @@ func _follow(delta: float) -> void:
 		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
 		burning.follow(fight, flat)
 		our_rings.follow(fight, flat, cards)
+		pools.follow(fight, flat)
 	_calm_folk(delta)
 	_mark_lamps()
 

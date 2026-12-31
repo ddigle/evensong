@@ -52,18 +52,17 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 	look.render_priority = 1  # on the earth, whatever the order they are sorted in; the warnings (DeepWarn) after both
 
 
-## The ground round fire `f`, as it lies there: x, z and UV along it.
-func _cloth(f: Arena.Fire) -> MeshInstance3D:
-	var half: float = f.radius + LIGHT_PX
+## The `ground` up to `half` px to each side of `where`, as it lies there, looking as `look` has it: x, z and UV along it.
+static func cloth(ground: Ground3D, where: Vector2, half: float, look: Material) -> MeshInstance3D:
 	var n: int = ceili(half * 2.0 / CELL_PX)
-	var middle: Vector3 = _ground.at(f.pos)
+	var middle: Vector3 = ground.at(where)
 	var at: PackedVector3Array = []
 	var uv: PackedVector2Array = []
 	var index: PackedInt32Array = []
 	for y: int in n + 1:
 		for x: int in n + 1:
 			var u: Vector2 = Vector2(x, y) / n
-			at.append(_ground.at(f.pos + (u - Vector2(0.5, 0.5)) * 2.0 * half) - middle)
+			at.append(ground.at(where + (u - Vector2(0.5, 0.5)) * 2.0 * half) - middle)
 			uv.append(u)
 			if x < n and y < n:
 				var o: int = y * (n + 1) + x
@@ -77,7 +76,7 @@ func _cloth(f: Arena.Fire) -> MeshInstance3D:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
 	var m: MeshInstance3D = MeshInstance3D.new()
 	m.mesh = mesh
-	m.material_override = _look
+	m.material_override = look
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.position = middle + Vector3(0.0, UP, 0.0)
 	return m
@@ -105,7 +104,7 @@ func follow(a: Arena, flat: Flat3D) -> void:
 		var there: float = clampf((f.age + 1.0) / COMES, 0.0, 1.0)
 		var left: float = clampf((f.ticks - f.age) / GOES, 0.0, 1.0)
 		if not _cloths.has(f.id):
-			_cloths[f.id] = _cloth(f)
+			_cloths[f.id] = cloth(_ground, f.pos, f.radius + LIGHT_PX, _look)
 			earth.add_child(_cloths[f.id])
 		_cloths[f.id].set_instance_shader_parameter(&"own", Vector4(phase(f.id), f.radius, there * lerpf(0.55, 1.0, left), 1.0 if HereticKindsView._under_feet(f) else 0.0))
 		for s: Vector4 in spots(f.id, f.radius):
