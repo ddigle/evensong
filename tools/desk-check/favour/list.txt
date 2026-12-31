@@ -1,2 +1,2 @@
-script|film.gd|--host=24657 --net-start=1 --class=paladin --map=new --seed=8 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
+script|film.gd|--host=24657 --net-start=1 --class=paladin --map=new --seed=8 --time=21000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear --bot=wait:99999
 script|film2.gd|--join=127.0.0.1:24657 --class=archer --weather=clear --bot=wait:99999
