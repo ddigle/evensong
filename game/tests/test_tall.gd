@@ -888,16 +888,32 @@ func _check_told(ally: Player) -> void:
 		ally.character.class_id = cls
 		ally.action_anim = anim
 		ally._shown_item = hand
+		ally._held_before = hand
 		check_eq(ally._seen_to_land(), lands, "%s with %s in hand, action %d: when it is seen to land" % [cls, hand, anim])
-	check(ally._sips(), "a miner's is a drink")
+	check(ally.sips(), "a miner's is a drink")
 	ally.character.class_id = "cleric"
-	check(not ally._sips(), "a cleric's may be a prayer")
+	check(not ally.sips(), "a cleric's may be a prayer, with the bottle in the hand all along")
+	for row: Array in [[&"sword", &"potion_healing", true], [&"potion_healing", &"potion_healing", false], [&"holy_light", &"holy_light", false]]:
+		var at_rest: StringName = row[0]
+		var meanwhile: StringName = row[1]
+		var drinks: bool = row[2]
+		ally.state_held = at_rest
+		ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+		for tick: int in 12:
+			ally.state_held = at_rest if tick < 2 else meanwhile  # what is held is told of a state late (Player.SHOWN_LATE_TICKS)
+			ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, tick)
+		check_eq(ally.sips(), drinks, "a cleric with %s in the hand at rest and %s meanwhile: whether a drink" % [at_rest, meanwhile])
+	ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+	check(not ally.sips(), "at rest again: no")
+	ally.action_anim = RigData.Anim.MAGIC
 	ally.held_from_state = false
 	ally.action_item = &"potion_healing"
-	check(ally._sips() and ally._seen_to_land() == -1, "but not to himself: he drinks, and strikes nothing")
+	check(ally.sips() and ally._seen_to_land() == -1, "but not to himself: he drinks, and strikes nothing")
 	ally.action_anim = -1
 	ally.action_item = &""
 	ally._shown_item = &""
+	ally._held_before = &""
+	ally.state_held = &""
 	ally.held_from_state = held
 	ally.character.class_id = was
 
