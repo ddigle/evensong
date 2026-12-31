@@ -23,12 +23,12 @@ extends RefCounted
 const SLOT_COUNT: int = 4
 
 var cooldowns: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
-## The skill in slot 3 (Config.CHOICE_SKILLS; &"": none, the slot is locked). Alone it comes with the class's page of the world's collection (`door`),
-## in a session where the host has --test-choice (Main.choice_plays). What was chosen is kept in the collection (Collection.chosen_at) and Main puts it
-## here (Main.keep_choice, _fill_choice).
+## The skill in slot 3 (Config.CHOICE_SKILLS; &"": none, the slot is locked). It comes with the class's page of the world's collection (`door`).
+## What was chosen is kept in the collection (Collection.chosen_at) and is put here from there (Main.keep_choice, _fill_choice; in a session
+## Skills.fill_choice, on the host and on its player's machine).
 var choice: StringName = &""
-## How many of the class's choice skills its page has opened in this world (Skills.choices_open; Main._look_door). -1: no door in this game, they are
-## all there or none is (a session, --test-choice, the thief).
+## How many of the class's choice skills its page has opened in this world (Skills.choices_open; Main._look_door, Skills.fill_choice). -1: no door in this game,
+## they are all there or none is (--test-choice, the thief).
 var door: int = -1
 ## The class meter (0..Skills.resource_cap(class)); unused by the herbalist (his material is items).
 var resource: int = 0

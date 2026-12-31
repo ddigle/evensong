@@ -1233,8 +1233,8 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 		"range_px": THROW_RANGE_PX, "radius_px": 32.0, "duration_ticks": 5 * 60, "interval_ticks": 30, "heal_hp": 4},
 }
 ## PROVISIONAL (○ docs/design/combat.md §3, slot 3): the skills a class can put into the choice slot, the first one first. Apart from SKILL_KITS
-## and SKILLS: which one it is belongs to the player (SkillState.choice). Alone the collection opens them (CHOICE_OPENS); a session's slot stays locked
-## (Skills.slot_skill) but where the host has --test-choice, which opens them all.
+## and SKILLS: which one it is belongs to the player (SkillState.choice). The collection of the world opens them (CHOICE_OPENS), alone and in a
+## session (● R124); --test-choice opens them all.
 ## A saved world keeps the pick by its row's "number" (1 to 3 within its class, 0 = none), not by its place here: once given it never changes.
 const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"bulwark", &"judgement"], "archer": [&"spirit_herd", &"star_rain"],
 	"cleric": [&"evening_bell", &"rose_window"], "miner": [&"upheaval", &"bright_vein"], "herbalist": [&"moon_caps", &"night_forest"]}
