@@ -148,16 +148,20 @@ func _check_skill() -> void:
 
 
 func _check_creature() -> void:
-	for guest: bool in [true, false]:
-		_setup("paladin", guest)
-		var c: CreatureSim = _a.herd.spawn(&"deer", _p.sim_position + Vector2.RIGHT * (_reach - 2.0))
-		for i: int in FoeTrail.TICKS + 1:
-			if i > 0:
-				c.pos.x += 96.0 / 60.0
-			_a._note_trails()
-		var had: int = c.hp
-		_a.player_attack(_p, &"sword", Combat.aim_code(Vector2.RIGHT), [_p])
-		check_eq(c.hp < had, guest, "a deer in flight and %s" % ("a guest" if guest else "the host"))
+	for skill: bool in [false, true]:
+		for guest: bool in [true, false]:
+			_setup("paladin", guest)
+			var c: CreatureSim = _a.herd.spawn(&"deer", _p.sim_position + Vector2.RIGHT * (_reach - 2.0))
+			for i: int in FoeTrail.TICKS + 1:
+				if i > 0:
+					c.pos.x += 96.0 / 60.0
+				_a._note_trails()
+			var had: int = c.hp
+			if skill:
+				_a.melee_skill(_p, Combat.aim_code(Vector2.RIGHT), 10, _reach, 90.0, 0, 0, 0, Arena.BurstKind.CRUSH, [] as Array[EditLog.WorldEdit])
+			else:
+				_a.player_attack(_p, &"sword", Combat.aim_code(Vector2.RIGHT), [_p])
+			check_eq(c.hp < had, guest, "a deer in flight, %s of %s" % ["a skill" if skill else "the sword", "a guest" if guest else "the host"])
 
 
 ## The pickaxe at a foe before a wall strikes the foe, not the wall.
