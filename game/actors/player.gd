@@ -1888,8 +1888,7 @@ func _sounds() -> void:
 			_snd_walked += minf(sim_position.distance_to(_snd_at), MAX_DRAWN_STEP_PX)
 			if _snd_walked >= Config.STEP_PX:
 				_snd_walked = 0.0
-				var stone: bool = data != null and data.map_id != Config.MAP_SURFACE
-				Sfx.play(&"step_stone" if stone else &"step_grass", sim_position)
+				Sfx.play(Village.tread(data, sim_position), sim_position)
 	_snd_hp = vitals.hp
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
