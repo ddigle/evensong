@@ -549,13 +549,13 @@ static func follows(better: StringName, worse: StringName) -> bool:
 
 
 ## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;
-## a broken one only when there is no other (Crafting.refusal then says why not).
-static func to_enchant(inv: Inventory, ids: Array[StringName]) -> ItemStack:
+## a broken one only when there is no other (Crafting.refusal then says why not). `rune`: one that has this cut in already is passed over (Talents).
+static func to_enchant(inv: Inventory, ids: Array[StringName], rune: int = 0) -> ItemStack:
 	var all: Array[ItemStack] = [inv.stack_at(inv.selected)]
 	all.append_array(wearing(inv) + inv.slots)
 	var broken_one: ItemStack = null
 	for s: ItemStack in all:
-		if s == null or not ids.has(s.id):
+		if s == null or not ids.has(s.id) or rune > 0 and s.rune == rune:
 			continue
 		if not s.broken():
 			return s
