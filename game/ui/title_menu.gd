@@ -166,6 +166,14 @@ func _ready() -> void:
 		attempt = null
 	else:
 		show_screen(Screen.MAIN)
+	_read_ahead()
+
+
+## Where new worlds have the river village its pictures are read while the player is here, from when this screen can be seen.
+func _read_ahead() -> void:
+	if Village.new_kind == Village.Kind.RIVER:
+		await RenderingServer.frame_post_draw
+		Town3D.ask()
 
 
 ## The tall figure in the maker walks on its spot, towards who looks at it: its steps go by the way it goes (TallGait), not by the clock as the small body's.
