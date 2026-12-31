@@ -531,13 +531,15 @@ static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [],
 		if not _clear(data, cells, going_up, bodies, players, predicted, spots):
 			continue
 		var moved: Array[EditLog.WorldEdit] = []
+		var taken: Dictionary[Vector2i, bool] = {}
 		var lie: int = 0
 		for id: int in data.drop_ids():
 			if not cells.has(data.drops[id].cell()):
 				continue
 			lie += 1
-			var to: Vector2i = _beside(data, data.drops[id].cell())
+			var to: Vector2i = _beside(data, data.drops[id].cell(), taken)
 			if to != Walls.NO_CELL:
+				taken[to] = true
 				var drop: WorldData.Drop = data.drops[id].copy()
 				drop.pos = to * Config.TILE + Vector2i(Config.TILE, Config.TILE) / 2
 				moved.append(EditLog.WorldEdit.drop_put(drop))
@@ -572,9 +574,13 @@ static func in_the_way(data: WorldData, id: StringName) -> StringName:
 	return &"altar" if not _clear(data, cells, {} as Dictionary[Vector2i, bool], [] as Array[Vector2], [] as Array[Vector2], [] as Array[Vector2], spots) else &""
 
 
-## Where what lies on plot cell `c` goes as the house rises: the nearest ground one walks to from there that is no plot's and on nobody's way, and no
-## corner that the houses shut in (NO_CELL: none about).
-static func _beside(data: WorldData, c: Vector2i) -> Vector2i:
+## Where what lies on plot cell `c` goes as the house rises: the nearest cell of the villagers' ways one walks to from there, where no bush grows over it
+## and no house hides it, each thing on its own (`taken`: those given away already); else the nearest ground that is no plot's. Never a corner that the houses
+## shut in (NO_CELL: none about).
+static func _beside(data: WorldData, c: Vector2i, taken: Dictionary[Vector2i, bool]) -> Vector2i:
+	var ways: Dictionary[Vector2i, bool] = layout_of(data).ways
+	var from_cell: Vector2i = origin_of(data)
+	var other: Vector2i = Walls.NO_CELL
 	var seen: Dictionary[Vector2i, bool] = {c: true}
 	var next: Array[Vector2i] = [c]
 	while not next.is_empty() and seen.size() < BESIDE_CELLS:
@@ -583,12 +589,16 @@ static func _beside(data: WorldData, c: Vector2i) -> Vector2i:
 			var to: Vector2i = from + way
 			if seen.has(to) or not data.in_bounds(to) or Movement.is_blocked(data, to):
 				continue
-			if not keeps_clear(data, to) and [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE_FLOOR].has(data.get_value(WorldData.Layer.PLACEABLE, to)) \
-					and _opens(data, to):
-				return to
 			seen[to] = true
 			next.append(to)
-	return Walls.NO_CELL
+			var open: bool = plot_at(data, to) == null \
+				and [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE_FLOOR].has(data.get_value(WorldData.Layer.PLACEABLE, to))
+			var on_way: bool = ways.has(to - from_cell) and not covered(data, to) and not taken.has(to) and data.drops_at(to).is_empty()
+			if open and (on_way or other == Walls.NO_CELL) and _opens(data, to):
+				if on_way:
+					return to
+				other = to
+	return other
 
 
 ## Whether one gets away from cell `c` with every plot built on: more than a yard's worth of ground is walked to from it.

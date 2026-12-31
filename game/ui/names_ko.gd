@@ -1223,7 +1223,7 @@ const PLOTS: Dictionary[StringName, String] = {&"inn": "여관", &"smithy": "대
 	&"lamps1": "등불", &"lamps2": "등불"}
 ## The rare zone entered the first time (● game-concept §4: its rare creatures are the archer's).
 const RARE_ZONE: String = "희귀 생물 구역 · 희귀 생물은 {archer}만 사냥하고 잡습니다"
-## Eight ways from east, clockwise on the screen (y grows south).
+## Eight ways from east, clockwise on the screen (y grows south): the map's, which rules and messages count by, and the picture's, which is said (side).
 const COMPASS: PackedStringArray = ["동쪽", "남동쪽", "남쪽", "남서쪽", "서쪽", "북서쪽", "북쪽", "북동쪽"]
 ## Where a bag on another map than the respawn's lies.
 const BAG_MAPS: Dictionary[int, String] = {Config.MAP_SURFACE: "지상", Config.MAP_DUNGEON: "던전 안", Config.MAP_DUNGEON2: "타락한 던전 안"}
@@ -1231,7 +1231,7 @@ const BAG_NEAR: String = "바로 곁"
 
 
 static func road_out(way: Vector2) -> String:
-	return ROAD_OUT.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())], "key": GameSettings.action_label(&"interact")})
+	return ROAD_OUT.format({"way": _compass(way), "key": GameSettings.action_label(&"interact")})
 
 
 ## The note for the plots `ids` that wait (each name once).
@@ -1248,7 +1248,7 @@ static func plot_waits(ids: Array[StringName]) -> String:
 static func plot_waits_for(id: StringName, why: StringName, way: Vector2) -> String:
 	if not PLOT_WAITS_FOR.has(why):
 		return plot_waits([id] as Array[StringName])
-	return PLOT_WAITS_FOR[why].format({"what": PLOTS.get(id, ""), "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return PLOT_WAITS_FOR[why].format({"what": PLOTS.get(id, ""), "way": _compass(way)})
 
 
 static func beast(kind: StringName) -> String:
@@ -1286,7 +1286,7 @@ static func road_gift(id: StringName, silver: int = 0) -> String:
 static func road_wants(way: Vector2, n: int, known: bool) -> String:
 	if n <= 0 or known:
 		return ROAD_WHOLE
-	return ROAD_FIRST.format({"n": n, "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return ROAD_FIRST.format({"n": n, "way": _compass(way)})
 
 
 ## What the pilgrim says as his line number `said` on his visit number `visit`.
@@ -1295,37 +1295,37 @@ static func pilgrim_line(visit: int, said: int) -> String:
 
 
 static func ring_grew(way: Vector2) -> String:
-	return RING_GREW.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return RING_GREW.format({"way": _compass(way)})
 
 
 ## `herbs`, `mushrooms`: which of the two stand there.
 static func flock_down(way: Vector2, herbs: bool, mushrooms: bool) -> String:
-	return FLOCK_DOWN.format({"what": "약초와 버섯이" if herbs and mushrooms else ("버섯이" if mushrooms else "약초가"), "way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return FLOCK_DOWN.format({"what": "약초와 버섯이" if herbs and mushrooms else ("버섯이" if mushrooms else "약초가"), "way": _compass(way)})
 
 
-## `side`: RigData.Dir's order (DeerHerd.side_of).
-static func deer_tomorrow(side: int) -> String:
-	return DEER_TOMORROW.format({"way": ["남쪽", "동쪽", "북쪽", "서쪽"][side]})
+## `from`: RigData.Dir's order (DeerHerd.side_of).
+static func deer_tomorrow(from: int) -> String:
+	return DEER_TOMORROW.format({"way": _compass(PlayerSim.facing_vector(from))})
 
 
 static func deer_pass(way: Vector2) -> String:
-	return DEER_PASS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return DEER_PASS.format({"way": _compass(way)})
 
 
 static func fawn_stayed(way: Vector2) -> String:
-	return FAWN_STAYED.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return FAWN_STAYED.format({"way": _compass(way)})
 
 
 static func tale_new(id: StringName, way: Vector2) -> String:
-	return TALE_NEW[id].format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return TALE_NEW[id].format({"way": _compass(way)})
 
 
 static func entrance_herbs(way: Vector2) -> String:
-	return ENTRANCE_HERBS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return ENTRANCE_HERBS.format({"way": _compass(way)})
 
 
 static func ring_kept(way: Vector2) -> String:
-	return RING_KEPT.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return RING_KEPT.format({"way": _compass(way)})
 
 
 static func star_falls(way: Vector2) -> String:
@@ -1353,7 +1353,12 @@ static func shower_left(n: int, way: Vector2) -> String:
 
 
 static func _compass(way: Vector2) -> String:
-	return COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]
+	return side(Procession.compass(way))
+
+
+## The word for the map's `way` of COMPASS: where the picture shows it.
+static func side(way: int) -> String:
+	return COMPASS[MapCam.now.side(way)]
 
 
 ## The respawned player's bag: `way` of COMPASS and `tiles` away on the same map (way < 0: on map `map`; tiles 0: right there).
@@ -1362,7 +1367,7 @@ static func bag_dropped(way: int, tiles: int, map: int = Config.MAP_SURFACE) -> 
 
 
 static func bag_where(way: int, tiles: int, map: int) -> String:
-	return BAG_MAPS.get(map, "") if way < 0 else (BAG_NEAR if tiles <= 1 else "%s %d칸" % [COMPASS[way % COMPASS.size()], tiles])
+	return BAG_MAPS.get(map, "") if way < 0 else (BAG_NEAR if tiles <= 1 else "%s %d칸" % [side(way), tiles])
 
 
 ## Playtest together-7 (v21): a player in the room: its character's name, else its class (a game without a named character).
@@ -1382,7 +1387,7 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 	elif note == NetProtocol.Note.SHRINE_CRIES and map == Config.MAP_DUNGEON:
 		words = ALTAR_CRIES
 	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
-		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": COMPASS[posmod(n, COMPASS.size())], "n": n,
+		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": side(n), "n": n,
 		"at": bag_where(posmod(n, COMPASS.size()), n / COMPASS.size(), map)})
 
 
@@ -1846,7 +1851,7 @@ const ENTRANCE2_NEAR: float = 24.0
 
 
 static func entrance2_side(way: Vector2i) -> String:
-	return "%s %s" % [COMPASS[posmod(roundi(Vector2(way).angle() / (PI / 4.0)), COMPASS.size())], "먼 곳" if Vector2(way).length() > ENTRANCE2_NEAR else "가까운 곳"]
+	return "%s %s" % [_compass(Vector2(way)), "먼 곳" if Vector2(way).length() > ENTRANCE2_NEAR else "가까운 곳"]
 
 
 ## The boss (`saint`) went home and is whole again.
@@ -2933,7 +2938,7 @@ static func wanted(item_id: StringName) -> String:
 static func villager_ask(id: StringName, item_id: StringName, n: int, money: int, mark: DayMark.Spot = null) -> String:
 	if mark != null and Element.CRYSTALS.has(item_id) and VILLAGER_MARKS.has(id):
 		var trick_name: String = TRICKS[mark.kind][1 if mark.trick else 0]
-		return VILLAGER_MARKS[id].format({"way": COMPASS[mark.way], "trick": josa(trick_name, "을", "를"), "money": money})
+		return VILLAGER_MARKS[id].format({"way": side(mark.way), "trick": josa(trick_name, "을", "를"), "money": money})
 	var asks: Dictionary = VILLAGER_ASKS.get(id, {})
 	var text: String = asks.get(item_id, "")
 	return text.format({"item": wanted(item_id), "n": n, "money": money})
@@ -2983,7 +2988,7 @@ const FAVOUR_NO_ORE: String = "고맙습니다. 던전 벽에는 이제 남은 �
 
 
 static func favour_side(text: String, way: Vector2) -> String:
-	return text.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
+	return text.format({"way": _compass(way)})
 
 
 ## What `id` tells as its tale comes to favour number `at` (VillageTales; "": it has none).
