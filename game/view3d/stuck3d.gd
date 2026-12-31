@@ -3,6 +3,7 @@ extends MultiMeshInstance3D
 ## View only: an arrow that met a wall, a tree or a pillar stays in it a while, and one that flew its whole way stands in the ground: the fight leaves its
 ## traces, and he sees by them where he shot past (docs/design/combat.md, "박힌 화살"). The crossbows' too, darker than any that still flies. Nothing else
 ## knows of them: nobody picks one up, none is saved or sent. A guest sees them by the ends of the shots he is told of anyway.
+## Through a camera of whole dots (MapCam.dotted) it draws those that fly as well, all of them four times as fine (ShotArt's "fine", fine_arrow.gdshader).
 ## All in one draw (stuck.gdshader). What it stood in gone, it goes too. A warning on the ground lies over them: the flat game's by that shader, a wide
 ## dungeon's (DeepWarn) for being drawn after them.
 
@@ -13,6 +14,7 @@ const GROUND: float = 0.5
 const FADE: float = 1.0
 ## The most at once: then the oldest goes. PROVISIONAL.
 const MOST: int = 24
+const FLYING: int = 40  # and of those that fly: any more are not drawn. PROVISIONAL (a full fight had 14 at once)
 ## PROVISIONAL (by eye): how light they are beside one that flies, which shines by itself; a foe's darker still, from the moment it stands.
 const MINE: float = 0.85
 const FOES: float = 0.5
@@ -46,6 +48,7 @@ const UNEVEN: Array[float] = [0.0, 2.0, -2.0, 1.0, -1.0]
 const SIDE: float = 27.0  # stuck.gdshader's CELL
 const ENEMY: float = 32.0  # its picture; from STANDS on standing()'s: the player's, then the foes'
 const STANDS: float = 64.0
+const FLIES: float = 2.0  # fine_arrow.gdshader's
 const WOOD: Array[Color] = [Color("ce965e"), Color("ae7344")]  # as the flying ones have them: the shaft, and it between the feathers
 const FEATHERS: Array[Color] = [Color("f9edd5"), Color("f1ddb3")]
 const FEATHERS_FOE: Array[Color] = [Color("c42a24"), Color("8f1a1a")]
@@ -73,9 +76,11 @@ class Arrow:
 const NONE: Vector2i = Vector2i(-1, -1)
 
 static var _look: ShaderMaterial
+static var _fine: ShaderMaterial
 static var _standing: ImageTexture
 
 var arrows: Array[Arrow] = []
+var flying: Array[Arrow] = []  # as they are drawn now: none but in whole dots
 var debris: Debris3D  # what flies as one stops (null: nothing)
 var _ground: Ground3D
 var _data: WorldData
@@ -102,6 +107,10 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 		_look.set_shader_parameter(&"arrows", ShotArt.sheet("arrow"))
 		_look.set_shader_parameter(&"standing", standing())
 		_look.set_shader_parameter(&"enemy", HereticArt.texture(HereticArt.text(HereticArt.fx_row("bolt"), "file")))
+		_fine = ShaderMaterial.new()
+		_fine.shader = View3D.shader("res://view3d/fine_arrow.gdshader")
+		_fine.set_shader_parameter(&"fine", ShotArt.sheet("fine"))
+		_fine.set_shader_parameter(&"dots", MapCam.DOTS_PX)
 	var q: QuadMesh = QuadMesh.new()
 	q.size = Vector2.ONE * SIDE * Ground3D.PX
 	q.material = _look
@@ -109,13 +118,13 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = q
-	mm.instance_count = MOST
+	mm.instance_count = MOST + FLYING
 	mm.visible_instance_count = 0
 	multimesh = mm
 
 
-## The frame's look at arena `a`: what flew the last time and flies no more stands where it stopped.
-func follow(a: Arena, flat: Flat3D, delta: float) -> void:
+## The frame's look at arena `a`: what flew the last time and flies no more stands where it stopped. `view`: whose pictures of the shots may stand aside.
+func follow(a: Arena, flat: Flat3D, delta: float, view: CombatView = null) -> void:
 	_clock += delta
 	if a != _arena:
 		_arena = a
@@ -152,14 +161,48 @@ func follow(a: Arena, flat: Flat3D, delta: float) -> void:
 		if debris != null:
 			_charges(a)
 	arrows = arrows.filter(func(s: Arrow) -> bool: return _clock - s.born < stay_of(s) and (s.cell == NONE or _holds(s.cell)))
-	visible = not arrows.is_empty()
+	_see_flying(a, view)
+	visible = not arrows.is_empty() or not flying.is_empty()
 	if not visible:
 		return
-	if flat != null:
+	material_override = _fine if MapCam.now.dotted else null
+	if flat != null and MapCam.now.dotted:
+		flat.tell_signs([_fine] as Array[ShaderMaterial])
+	elif flat != null:
 		_look.set_shader_parameter(&"signs", flat.signs.get_texture())
 		_look.set_shader_parameter(&"flat_at", flat.corner)
 		_look.set_shader_parameter(&"flat_size", Vector2(flat.size))
 	_lay()
+
+
+## Whether shot `s` is drawn here, not by CombatView.
+static func draws(s: Arena.Shot) -> bool:
+	return MapCam.now.dotted and ShotArt.sheet_of(s) == &"arrow"
+
+
+func _see_flying(a: Arena, view: CombatView) -> void:
+	flying.clear()
+	if a == null or not MapCam.now.dotted:
+		return
+	for s: Arena.Shot in a.shots:
+		if draws(s):
+			var aside: Vector2 = view.aside_of(s) if view != null else Vector2.ZERO
+			_flies(s.pos, s.dir, false, MapCam.now.on_map(aside * Vector2(1.0, 0.0)), -aside.y)
+	for b: BossFight.Bolt in a.bolts:
+		_flies(b.pos, b.dir, true)
+
+
+## One that flies along `way` over `at`, drawn `off` (world px) and `over` (px) from there.
+func _flies(at: Vector2, way: Vector2, foes: bool, off: Vector2 = Vector2.ZERO, over: float = 0.0) -> void:
+	if flying.size() >= FLYING:
+		return
+	var s: Arrow = Arrow.new()
+	s.way = way
+	s.foes = foes
+	s.from = at
+	s.at = at + off
+	s.high = Config.SHOT_DRAW_LIFT_PX + over
+	flying.append(s)
 
 
 ## An arrow (`foes`: a crossbow's) that flew along `way` ended at `at` by `why` (Arena.Shot.stopped_by): in a wall, a tree or a pillar it stays, and where its
@@ -291,21 +334,36 @@ func _lay() -> void:
 		var angle: float = lies(s, k)
 		var column: int = posmod(roundi(angle / TAU * ShotArt.DIRS), ShotArt.DIRS)
 		var stands: bool = s.cell == NONE and k >= 1.0
-		var turned: bool = s.foes and not stands
+		var turned: bool = s.foes and not stands and not MapCam.now.dotted
 		if not turned:
 			angle = TAU * column / ShotArt.DIRS
-		var picture: float = STANDS + column + (ShotArt.DIRS if s.foes else 0) if stands else ENEMY if s.foes else float(column)
+		var picture: float = STANDS + column + (ShotArt.DIRS if s.foes else 0) if stands else _picture(s, column)
 		var at: Vector2 = s.at if s.cell != NONE else s.from.lerp(s.at, k)
 		var high: float = s.high if s.cell != NONE else lerpf(Config.SHOT_DRAW_LIFT_PX, 0.0, k)
 		# its middle: back from where it goes in, along the picture
 		var back: Vector2 = Vector2.from_angle(angle) * (IN_WALL if s.cell != NONE else BACK * k)
-		var turn: Basis = Basis(Vector3.BACK, -angle) if turned else Basis.IDENTITY
 		var where: Vector3 = _ground.at(at, high * up) + MapCam.now.turned(Vector3(-back.x, back.y * up, 0.0)) * Ground3D.PX
-		s.place = Transform3D(Basis(Vector3.UP, MapCam.now.yaw) * Basis.from_scale(Vector3(1.0, up, 1.0)) * turn, where)
+		s.place = Transform3D(_faces(up, angle if turned else 0.0), where)
 		s.look = Color(picture, clampf((stay_of(s) - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE_DOWN if stands else MINE, IN_WALL if s.cell != NONE else SIDE)
 		multimesh.set_instance_transform(i, s.place)
 		multimesh.set_instance_custom_data(i, s.look)
-	multimesh.visible_instance_count = arrows.size()
+	for i: int in flying.size():
+		var s: Arrow = flying[i]
+		s.place = Transform3D(_faces(up, 0.0), _ground.at(s.at, s.high * up))
+		s.look = Color(_picture(s, ShotArt.column_of(s.way)), 1.0, FLIES + 1.0, SIDE)
+		multimesh.set_instance_transform(arrows.size() + i, s.place)
+		multimesh.set_instance_custom_data(arrows.size() + i, s.look)
+	multimesh.visible_instance_count = arrows.size() + flying.size()
+
+
+## Which picture `s` has as it flies along `column`'s way: a crossbow's has one for all of them, but in whole dots.
+static func _picture(s: Arrow, column: int) -> float:
+	return ENEMY + (column if MapCam.now.dotted else 0) if s.foes else float(column)
+
+
+## A picture's stand before the camera, itself turned by `angle`.
+static func _faces(up: float, angle: float) -> Basis:
+	return Basis(Vector3.UP, MapCam.now.yaw) * Basis.from_scale(Vector3(1.0, up, 1.0)) * Basis(Vector3.BACK, -angle)
 
 
 ## Arrow `s`, the `i`th, `age` seconds after it was knocked away: it turns as it goes, bright till it lies.
@@ -313,8 +371,8 @@ func _lay_knocked(i: int, s: Arrow, age: float, up: float) -> void:
 	var k: float = clampf(age / KNOCKED, 0.0, 1.0)
 	var angle: float = Ground3D.lies_at(s.way) + s.turns * k
 	var high: float = lerpf(Config.SHOT_DRAW_LIFT_PX, 2.0, k * k) + KNOCKED_UP * 4.0 * k * (1.0 - k)
-	s.place = Transform3D(Basis.from_scale(Vector3(1.0, up, 1.0)) * Basis(Vector3.BACK, -angle), _ground.at(s.from.lerp(s.at, k), high * up))
-	s.look = Color(ENEMY, clampf((LIES - age) / (LIES - KNOCKED), 0.0, 1.0), lerpf(1.0, FOES, k * k), SIDE)
+	s.place = Transform3D(_faces(up, 0.0 if MapCam.now.dotted else angle), _ground.at(s.from.lerp(s.at, k), high * up))
+	s.look = Color(_picture(s, posmod(roundi(angle / TAU * ShotArt.DIRS), ShotArt.DIRS)), clampf((LIES - age) / (LIES - KNOCKED), 0.0, 1.0), lerpf(1.0, FOES, k * k), SIDE)
 	multimesh.set_instance_transform(i, s.place)
 	multimesh.set_instance_custom_data(i, s.look)
 

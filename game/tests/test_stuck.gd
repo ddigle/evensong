@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	_check_under()
 	_check_stops()
 	_check_light_edge()
+	_check_fine()
 	return failures
 
 
@@ -174,6 +175,47 @@ func _check_foes() -> void:
 	_s.follow(_a, null, Stuck3D.FALLS)
 	if check(_s.arrows.size() == 1, "and in the ground"):
 		check(roundi(_s.arrows[0].look.r - Stuck3D.STANDS) / ShotArt.DIRS == 1, "with the red feathers")
+
+
+## Through a camera of whole dots (MapCam.dotted) it draws what flies as well, each its cell of the fine sheet and none turned, and CombatView does not.
+func _check_fine() -> void:
+	var was: MapCam = MapCam.now
+	MapCam.now = MapCam.MA
+	_setup()
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var entities: Node2D = Node2D.new()
+	root.add_child(entities)
+	var view: CombatView = CombatView.new()
+	root.add_child(view)
+	view.setup(_a, entities)
+	_a.player_attack(_p, &"bow", Combat.aim_code(Vector2.RIGHT))
+	_a.player_attack(_p, &"holy_light", Combat.aim_code(Vector2.RIGHT))
+	var b: BossFight.Bolt = BossFight.Bolt.new()
+	b.id = _a.next_id
+	_a.next_id += 1
+	b.pos = _p.sim_position + Vector2(0, 60)
+	b.dir = Vector2.LEFT
+	b.speed = 170.0
+	b.left = 400
+	_a.bolts.append(b)
+	view.sync([_p] as Array[Player])
+	_s.follow(_a, null, FRAME, view)
+	if check(_a.shots.size() == 2 and _s.flying.size() == 2 and _s.visible, "the arrow and the crossbow's, no light (%d of %d)" % [_s.flying.size(), _a.shots.size()]):
+		check(roundi(_s.flying[0].look.r) == ShotArt.column_of(Vector2.RIGHT) and roundi(_s.flying[1].look.r - Stuck3D.ENEMY) == ShotArt.column_of(Vector2.LEFT), "each on its way")
+		check(_s.flying[0].look.b > Stuck3D.FLIES and _s.flying[1].place.basis.is_equal_approx(_s.flying[0].place.basis), "bright, and neither turned")
+	for s: Arena.Shot in _a.shots:
+		check((view.shots[s.id].get_node(^"Sprite") as Sprite2D).visible == (s.kind == Combat.Kind.BOLT), "drawn once (kind %d)" % s.kind)
+	check(view.kinds_view != null and not (view.kinds_view.bolts[b.id].get_node(^"Sprite") as Sprite2D).visible, "the crossbow's too")
+	_a.bolts.clear()
+	_shoot(Vector2.RIGHT)
+	check(_s.flying.is_empty() and _s.arrows.any(func(s: Stuck3D.Arrow) -> bool: return s.cell != Stuck3D.NONE), "over, it stands in the wall")
+	_s.arrows.clear()
+	_s.ended(_p.sim_position, Vector2.LEFT, "spent", true)
+	_s.follow(_a, null, Stuck3D.FALLS)
+	var its: Stuck3D.Arrow = _s.arrows[0]
+	check(roundi(its.look.r - Stuck3D.STANDS) / ShotArt.DIRS == 1 and its.look.b < Stuck3D.FLIES, "a crossbow's in the ground")
+	view.clear()
+	MapCam.now = was
 
 
 func _check_many() -> void:

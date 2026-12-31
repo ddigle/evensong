@@ -1,0 +1,52 @@
+shader_type spatial;
+render_mode cull_disabled, shadows_disabled, depth_draw_never, specular_disabled, diffuse_lambert_wrap;
+#include "zone.gdshaderinc"
+#include "warned.gdshaderinc"
+#include "by_look.gdshaderinc"
+// Stuck3D through a camera whose picture is of whole dots (MapCam.dotted): the arrows and the crossbows' bolts, those that fly too, dot for dot (ShotArt's "fine",
+// four dots to a px of the game). INSTANCE_CUSTOM: which cell (a row for what it is, a column for its way), how much of it is there, how light it is (from FLIES
+// on it flies, and shines as card.gdshader has what flies), and how far from its middle toward its point it shows (px): the rest is in what it struck.
+const float FLIES = 2.0;
+const float COLUMNS = 32.0;    // ShotArt.DIRS
+uniform sampler2D fine : source_color, filter_nearest, repeat_disable;
+uniform float dots = 4.0;    // MapCam.DOTS_PX
+global uniform float shine;
+varying flat vec2 middle;
+varying vec2 behind;    // px of the floor one sees it before
+varying flat vec4 own;
+varying flat vec2 stands;    // the px it stands on
+
+void vertex() {
+	own = INSTANCE_CUSTOM;
+	stands = flat_px(MODEL_MATRIX[3].xyz);
+	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
+	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);
+	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	at.xz -= INV_VIEW_MATRIX[2].xz * at.y / INV_VIEW_MATRIX[2].y;
+	behind = flat_px(at);
+	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	vec4 p = PROJECTION_MATRIX * v;
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (own.z >= FLIES ? 0.0 : 0.5), 1.0);    // nearer in depth alone, or the face it is in would hide it
+	p.z = q.z / q.w * p.w;
+	POSITION = p;
+}
+
+void fragment() {
+	bool flies = own.z >= FLIES;
+	ivec2 size = textureSize(fine, 0);
+	int cell = size.x / int(COLUMNS);
+	ivec2 d = ivec2(floor(FRAGCOORD.xy) - middle);
+	float way = mod(own.x, COLUMNS) / COLUMNS * TAU;
+	if (dot(vec2(d) + 0.5, vec2(cos(way), sin(way))) > own.w * dots || min(d.x, d.y) < -cell / 2 || max(d.x, d.y) >= cell / 2) {
+		discard;
+	}
+	vec4 c = texelFetch(fine, d + cell / 2 + ivec2(int(mod(own.x, COLUMNS)), int(own.x / COLUMNS)) * cell, 0);
+	if (c.a < 0.1) {
+		discard;
+	}
+	float light = flies ? own.z - FLIES : own.z;
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.66 * -look_turn.y, 0.75, 0.66 * look_turn.x, 0.0)).xyz);    // as card.gdshader's, however it is turned
+	ALBEDO = c.rgb * light * under_clouds(stands);
+	EMISSION = c.rgb * light * (zone_light(stands) + (flies ? shine : 0.0));
+	ALPHA = own.y * c.a * (flies ? 1.0 : 1.0 - warned(behind));
+}

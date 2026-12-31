@@ -160,6 +160,7 @@ func sync() -> void:
 			bolts[b.id] = n
 			_sound(&"crossbow", "bolt%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
+		(n.get_node(^"Sprite") as Sprite2D).visible = not MapCam.now.dotted  # Stuck3D draws it there
 		(n.get_node(DRAG) as Node2D).visible = b.dragged
 	_drop_missing(bolts, seen)
 	_sync_spits()

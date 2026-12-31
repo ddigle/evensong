@@ -272,6 +272,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 		n.position = s.pos.round()
 		var sp: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		sp.texture = ShotArt.shot(s)
+		sp.visible = not Stuck3D.draws(s)
 		var from: Vector2 = n.get_meta(&"from")
 		if from != Vector2.ZERO:
 			from *= maxf(1.0 - s.pos.distance_to(s.origin) / SHOT_EASE_PX, 0.0)
@@ -349,6 +350,12 @@ func sync_creatures(force: bool = false) -> void:
 		if not seen.has(id):
 			_free(creatures[id])
 			creatures.erase(id)
+
+
+## How far (px in the picture) shot `s` is drawn from its place now.
+func aside_of(s: Arena.Shot) -> Vector2:
+	var n: Node2D = shots.get(s.id, null)
+	return (n.get_node(^"Sprite") as Sprite2D).position + Vector2(0, Config.SHOT_DRAW_LIFT_PX) if n != null else Vector2.ZERO
 
 
 ## How far in the picture from where shot `s` is drawn the bow or the staff of a tall figure (● R124) lets it go; only the picture: its line stays the rules'.
