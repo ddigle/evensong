@@ -41,6 +41,8 @@ class Post:
 	var stretch: int = 0
 	## The tile of the lantern that lights it ((-1, -1): none).
 	var lamp: Vector2i = Vector2i(-1, -1)
+	## Dark, but the lantern on this tile would light it: somebody put it out ((-1, -1): none).
+	var out: Vector2i = Vector2i(-1, -1)
 
 
 static func comes(day: int) -> bool:
@@ -50,7 +52,23 @@ static func comes(day: int) -> bool:
 ## Every place of `data`'s roads, from the altar outward, the first road first, with the lanterns that light them.
 static func posts(data: WorldData) -> Array[Post]:
 	var places: Array[Post] = _places(data)
-	return _with_lamps(places, _lanterns(data), data.size.x) if not places.is_empty() else places
+	if places.is_empty():
+		return places
+	var all: Array[Post] = _with_lamps(places, _lanterns(data), data.size.x)
+	for i: int in _lanterns(data, WorldData.PLACEABLE_LANTERN_OUT):
+		var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
+		var p: Post = _nearest(all, c)
+		if p != null and p.lamp.x < 0:
+			p.out = c
+	return all
+
+
+## The dawn lights the lanterns that were put out again, on the road or not (Morning).
+static func relit(data: WorldData) -> Array[EditLog.WorldEdit]:
+	var edits: Array[EditLog.WorldEdit] = []
+	for i: int in _lanterns(data, WorldData.PLACEABLE_LANTERN_OUT):
+		edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(i % data.size.x, i / data.size.x), WorldData.PLACEABLE_LANTERN))
+	return edits
 
 
 ## Whether the altar stands so near the ways down that no road is left to come by.
@@ -75,15 +93,15 @@ static func _with_lamps(places: Array[Post], lanterns: PackedInt32Array, wide: i
 	return out
 
 
-## Every lantern of `data` (cell indices).
-static func _lanterns(data: WorldData) -> PackedInt32Array:
+## Every lantern of `data` that burns, or every one that is `kind` (cell indices).
+static func _lanterns(data: WorldData, kind: int = WorldData.PLACEABLE_LANTERN) -> PackedInt32Array:
 	var out: PackedInt32Array = []
 	if data != null:
 		var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
-		var i: int = grid.find(WorldData.PLACEABLE_LANTERN)
+		var i: int = grid.find(kind)
 		while i >= 0:
 			out.append(i)
-			i = grid.find(WorldData.PLACEABLE_LANTERN, i + 1)
+			i = grid.find(kind, i + 1)
 	return out
 
 
@@ -155,11 +173,11 @@ static func _takes_lamps(data: WorldData, c: Vector2i) -> bool:
 	return n >= ROOM
 
 
-## The first stretch with a place still dark, those places only (empty: every road is lit). `all`: posts().
+## The first stretch with a place that has no lantern, those places only (empty: every road has all of its own). `all`: posts().
 static func wanted(all: Array[Post]) -> Array[Post]:
 	var out: Array[Post] = []
 	for p: Post in all:
-		if p.lamp.x < 0 and (out.is_empty() or p.road == out[0].road and p.stretch == out[0].stretch):
+		if p.lamp.x < 0 and p.out.x < 0 and (out.is_empty() or p.road == out[0].road and p.stretch == out[0].stretch):
 			out.append(p)
 	return out
 

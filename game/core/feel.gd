@@ -342,6 +342,20 @@ static func near_miss(p: Player) -> void:
 	_live._word(p.sim_position, HEAD_UP, NamesKo.NEAR_MISS, Tone.FOE)
 
 
+## The swing of player `p` knocked a bolt out of the air at `at`: a small spark there, and his own pose holds as on a blow that bites.
+static func swatted(p: Player, at: Vector2) -> void:
+	if not shown(p):
+		return
+	_live._count(&"swat")
+	_live._spark(at - Vector2(0, Config.SHOT_DRAW_LIFT_PX), SPARK_FOE, HURT_SCALE, at)
+	if p == local_player():
+		var weighs: Array = Config.BLOW_WEIGHTS[HereticSim.Struck.BY_HAND]
+		var shakes: float = weighs[0]
+		var holds: int = weighs[3]
+		p.hold_pose(holds)
+		PlayerCamera.raise_trauma(shakes)
+
+
 ## The hat of `p` kept on what he was at when a blow landed (Player._show_held): said over the number of what it took, for himself only.
 static func hat_held(p: Player) -> void:
 	if not shown(p) or p != local_player():

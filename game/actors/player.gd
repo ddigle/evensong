@@ -239,6 +239,8 @@ var effect_marks: EffectMarks
 var skills_on: bool = false
 ## ThirdHit works where he is (Main), so his weapon's card tells of it.
 var third_on: bool = false
+## So does a swing that knocks a bolt away (Swat).
+var swat_on: bool = false
 var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).
@@ -1136,6 +1138,13 @@ func near_miss() -> bool:
 	vitals.stamina = mini(vitals.stamina + Config.NEAR_MISS_STAMINA, Config.STAMINA_MAX)
 	show_near_miss()
 	return true
+
+
+## His swing knocked a bolt out of the air at `at` (Swat): what it looks and sounds like.
+func show_swat(at: Vector2) -> void:
+	if is_visible_in_tree():
+		Sfx.play(&"swat", at)
+	Feel.swatted(self, at)
 
 
 ## What it looks and sounds like (a session's client: at the host's word).

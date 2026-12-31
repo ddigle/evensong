@@ -60,6 +60,23 @@ func _check_words() -> void:
 	MapCam.now = _turned()
 	check(NamesKo.side(Procession.compass(Vector2.UP)) == "북동쪽" and NamesKo.ring_grew(Vector2.UP) == NamesKo.RING_GREW.format({"way": "북동쪽"}), "the map's north is up and right")
 	check_eq(NamesKo.deer_tomorrow(RigData.Dir.WEST), NamesKo.DEER_TOMORROW.format({"way": "북서쪽"}), "its west up and left")
+	check_eq(NamesKo.road_out(Vector2.RIGHT), NamesKo.ROAD_OUT.format({"way": "남동쪽", "key": GameSettings.action_label(&"interact")}), "its east down and right")
+	# Nobody reads COMPASS himself (NamesKo.side): the word would be the map's, not the picture's.
+	var by_itself: PackedStringArray = []
+	var dirs: PackedStringArray = ["res://"]
+	var read: int = 0
+	while not dirs.is_empty():
+		var dir: String = dirs[0]
+		dirs.remove_at(0)
+		for sub: String in DirAccess.get_directories_at(dir):
+			if sub != "tests" and not sub.begins_with("."):
+				dirs.append(dir.path_join(sub))
+		for file: String in DirAccess.get_files_at(dir):
+			if file.ends_with(".gd"):
+				read += 1
+				for i: int in FileAccess.get_file_as_string(dir.path_join(file)).count("COMPASS["):
+					by_itself.append(file)
+	check(read > 100 and by_itself == PackedStringArray(["names_ko.gd"]), "%d files read, COMPASS[ in: %s" % [read, by_itself])
 	MapCam.now = MapCam.LAND
 	for dir: int in 4:
 		check_eq(NamesKo.deer_tomorrow(dir), NamesKo.DEER_TOMORROW.format({"way": ["남쪽", "동쪽", "북쪽", "서쪽"][dir]}), "straight: as it was")

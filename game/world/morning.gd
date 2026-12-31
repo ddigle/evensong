@@ -28,6 +28,7 @@ static func break_on(data: WorldData, stood: Array[StringName], bodies: Array[Ve
 	if data == null or data.progress == null:
 		return out
 	var day: int = data.progress.day
+	_put_all(PilgrimRoad.relit(data), put)
 	var kept: Array[EditLog.WorldEdit] = WildGrowth.kept(data, day)
 	_put_all(kept, put)
 	if not kept.is_empty():
