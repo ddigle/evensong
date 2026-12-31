@@ -220,6 +220,12 @@ func _check_picture() -> void:
 	a.pos = Vector2(900.0, 0.0)
 	check_eq(marks.points_in([d] as Array[HereticSim], PackedVector2Array([Vector2(16.0, 60.0)]), view / 2.0, view).keys(), [a], "one that aims has its ember alone, wherever others moved it")
 	check_eq(marks.points_in([], PackedVector2Array([points[a] + Vector2(0.0, 4.0)]), view / 2.0, view).keys(), [d], "nor beside another's")
+	marks._process(0.0)
+	check(marks.visible, "they alone are enough to be drawn")
+	marks.woken.foes.clear()
+	marks._process(0.0)
+	marks._process(0.0)
+	check(not marks.visible, "and nothing is when there are none")
 	var window: Vector2 = marks.get_viewport_rect().size
 	marks.eye = func(at: Vector2, up: float = 8.0) -> Vector2: return window / 2.0 + at - Vector2(0.0, up)
 	for row: Array in [[0.0, false], [window.y / 2.0 + 14.0 - 6.0, false], [window.y / 2.0 + 30.0, true], [-window.y / 2.0 - 1.0, true]]:

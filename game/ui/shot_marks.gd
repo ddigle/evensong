@@ -3,14 +3,14 @@ extends Node2D
 ## docs/design/foes.md 2 (view only): a heretic out of the picture aims a shot at the local player (a crossbow, a root): an ember at the picture's
 ## edge on its side, with a point toward it, brighter until the shot leaves. The shot itself then flies into the picture.
 ## And the elites that a talent tells him of (Talents.HIDDEN), out of the picture as well: a star in place of the ember, the nearest STARS of them.
-## Who has just noticed him out there (Woken): a friend's point (FriendMarks) in the ember's colour, for a moment.
+## Who has just noticed him out there (Woken): a friend's point (FriendMarks), as bright as the ember at the last (between its two
+## it would be the colour of a friend low on HP), for a moment.
 
 ## PROVISIONAL (by eye, on the desktop: the smallest that reads at night and in a cave): its colours and size.
 const PLATE: Color = Color(0.098, 0.063, 0.059, 0.9)
 const COLD: Color = Color8(0xb8, 0x43, 0x2f)
 const HOT: Color = Color8(0xff, 0xa8, 0x3c)
 const RIM: Color = Color8(0xf4, 0xb8, 0x86)
-const NOTICED: Color = Color8(0xe0, 0x6c, 0x34)  # between the two
 const RADIUS: int = 7
 const POINT: int = 6
 ## Its picture is drawn once for each of so many ways and steps of the aiming.
@@ -71,7 +71,7 @@ func _draw() -> void:
 		draw_texture(picture(at[i] - from, share), marks[i] - Vector2.ONE * (RADIUS + POINT + 1))
 	var points: Dictionary[HereticSim, Vector2] = points_in(hidden, marks, from, view)
 	for h: HereticSim in points:
-		FriendMarks.point(self, points[h], from.direction_to(_there(h)), NOTICED, woken.strength[h.id])
+		FriendMarks.point(self, points[h], from.direction_to(_there(h)), HOT, woken.strength[h.id])
 
 
 ## Who has a mark in a picture of size `view`: those about to shoot, then the elites that are not at that.
