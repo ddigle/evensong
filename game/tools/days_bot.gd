@@ -689,6 +689,27 @@ class Newcomer:
 				return "walkpath:%d,%d,%d" % [c.x, c.y, Day1.GLANCE_TICKS]
 		return _roam()
 
+	## As walkpath goes (NetBot.find_path), which asks more than room to stand: between two trunks he may stand on both tiles and not get across. Without
+	## that he set out each tick for a place he had no way to.
+	func reachable(steps: int = Soak.SEARCH_STEPS) -> Dictionary[Vector2i, int]:
+		var d: WorldData = data()
+		var from: Vector2i = feet_cell()
+		var out: Dictionary[Vector2i, int] = {from: 0}
+		var queue: Array[Vector2i] = [from]
+		var i: int = 0
+		while i < queue.size() and out.size() < Soak.SEARCH_MAX:
+			var c: Vector2i = queue[i]
+			i += 1
+			if out[c] >= steps:
+				continue
+			for step: Vector2i in DungeonGen.STEPS:
+				var n: Vector2i = c + step
+				if out.has(n) or not d.in_bounds(n) or not Movement.passes(d, c, n, c == from):
+					continue
+				out[n] = out[c] + 1
+				queue.append(n)
+		return out
+
 	func _roam() -> String:
 		act = "roams"
 		var f: BossFight = main.boss_fight() if main.current_map != Config.MAP_SURFACE else null
