@@ -6258,12 +6258,14 @@ func _note_mixed() -> void:
 	if p == null or _in_session():
 		return
 	var today: Array[int] = [world.data.world_seed, p.day]
-	if _mixed_told == today or current_map != Config.MAP_DUNGEON2 and not (current_map == Config.MAP_SURFACE and MixedDay.by_the_way(world.data, player.sim_position)):
+	if _mixed_told == today:
 		return
-	_mixed_told = today
 	var kind: StringName = CliOptions.current().test_mixed
 	if kind == &"":
 		kind = MixedDay.kind_on(world.data.world_seed, p.day)
+	if kind != &"" and current_map != Config.MAP_DUNGEON2 and not (current_map == Config.MAP_SURFACE and MixedDay.by_the_way(world.data, player.sim_position)):
+		return
+	_mixed_told = today
 	if kind != &"":
 		hud.note(NamesKo.MIXED[kind], Config.NOTE_GOAL_MS)
 
