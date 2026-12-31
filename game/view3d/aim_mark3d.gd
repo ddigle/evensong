@@ -27,8 +27,8 @@ const BEHIND: float = 0.85  ## how strong the tip and the outline are where some
 const LINE: float = 0.75
 const CORNER: int = 7
 const SPOT: int = 3  ## where a torch thrown would land: half as wide as the spot in the tile's middle (dots)
-## The ring round whom a heal goes to and round the one who is raised (he lies): half as wide as this (dots: AllyMark's pictures), and its colour, neither the
-## tip's gold nor what heals on the ground, which is the pools' green. PROVISIONAL (by eye).
+## The ring round whom a heal goes to and round the one who is raised (he lies; on one knee he is no wider than he stands): half as wide as this (dots:
+## AllyMark's pictures), and its colour, neither the tip's gold nor what heals on the ground, which is the pools' green. PROVISIONAL (by eye).
 const FRIEND: int = 26
 const FALLEN: int = 56
 const MINT: Color = Color(0.56, 1.0, 0.86)
@@ -130,7 +130,8 @@ func follow_friends(marks: Array[AllyMark], me: Player) -> void:
 			m.visible = on
 			if on:
 				var mat: ShaderMaterial = m.material_override
-				mat.set_shader_parameter(&"drawn", _friend_ring_of(FALLEN if marks[i].wide else FRIEND))
+				var his: TallFigure = marks[i].target.character.tall
+				mat.set_shader_parameter(&"drawn", _friend_ring_of(FALLEN if marks[i].wide and (his == null or not his.kneels()) else FRIEND))
 				mat.set_shader_parameter(&"bright", AllyMark.DIM if marks[i].dim else MINT)
 				_lay(m, Cards3D.between(marks[i].target))
 
