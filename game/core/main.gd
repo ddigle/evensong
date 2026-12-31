@@ -612,6 +612,7 @@ func _ready() -> void:
 	_character_live = true
 	_show_daylight()  # 2-3: the first frame at the clock's hour
 	_note_backup()
+	_note_undrawn()
 	_begin_afresh()
 	_write_new()  # M13a: a world or character made now is written at once
 
@@ -1110,6 +1111,7 @@ func _on_local_player_ready(p: Player) -> void:
 		# (_tick_session_saves): its character is written only from then on.
 		_started = true
 		_note_backup()
+		_note_undrawn()
 		if net.is_host():
 			_character_live = true
 			_take_loaded_bag()  # loop 12-24: before the first write, which would drop it
@@ -10621,6 +10623,14 @@ func _tell_keys() -> void:
 func _note_backup() -> void:
 	if hud != null and not (_rotate_world and _rotate_character):
 		hud.note("저장 파일이 깨져 그 전 저장을 열었습니다")
+
+
+## A world or a host's with the river village, on a build without its picture (Town3D.is_drawn): its walls stand unseen, so he is told.
+func _note_undrawn() -> void:
+	if hud == null or world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE:
+		return
+	if Village.kind_of(world.data) == Village.Kind.RIVER and not Town3D.is_drawn(Village.Kind.RIVER):
+		hud.note(NamesKo.VILLAGE_UNDRAWN, Config.NOTE_GOAL_MS)
 
 
 ## Whether this game writes anything (a started one with a name open, without --no-save).
