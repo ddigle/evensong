@@ -152,34 +152,42 @@ func prune(chest: WorldData.Chest, but: int = -1) -> void:
 		slots.clear()
 
 
-## What is changed into next where two sorts of coat or more lie in `chest` besides the one he wears: the coats go round (by tier, then ItemDB's order; two of a
-## sort are one, the least worn), each with the weapon and the hat that go with it, of those there and on him: an iron coat's are iron, any other's the best. What fits
-## as well stays on him; of two that lie there the one he took off last (`last`: what he put away there, or null). Null: fewer coats, and `last` is all there is to
-## change into, unless its own coat is gone and another lies there. For one who plays alone: here the whole chest is his. `plain`: an iron coat first, if he wears another.
+## What is changed into next where two sorts of coat or more lie in `chest` besides the one he wears: the coats go round (by tier, then ItemDB's order, then the
+## talent cut into them: _sort; two of a sort are one, the least worn; a bare one is none beside the same coat with a talent that works), each with the weapon and
+## the hat that go with it, of those there and on him: an iron coat's are iron, any other's the best. What fits as well stays on him; of two that lie there the one
+## he took off last (`last`: what he put away there, or null). Null: fewer coats, and `last` is all there is to change into, unless its own coat is gone and
+## another lies there. For one who plays alone: here the whole chest is his. `plain`: an iron coat first, if he wears another.
 static func in_turn(chest: WorldData.Chest, inv: Inventory, class_id: String, last: Suit = null, plain: bool = false) -> Suit:
 	const COAT: int = Gear.PART_TOP + 1
 	var on: ItemStack = worn(inv, class_id, COAT)
-	var coats: Dictionary[StringName, int] = {}  # by item: the slot of the least worn
+	var coats: Dictionary[int, int] = {}  # by sort: the slot of the least worn
+	var cut: Array[int] = []  # the sorts with a talent that works, his own too
+	if on != null and Talents.working(on) != Talents.NONE:
+		cut.append(_sort(on))
 	for i: int in chest.slots.size():
 		var s: ItemStack = chest.slots[i]
-		if s == null or place_of(s.id, class_id) != COAT or on != null and s.id == on.id:
+		if s == null or place_of(s.id, class_id) != COAT or on != null and _sort(s) == _sort(on):
 			continue
-		if not coats.has(s.id) or s.durability > chest.slots[coats[s.id]].durability:
-			coats[s.id] = i
+		if Talents.working(s) != Talents.NONE:
+			cut.append(_sort(s))
+		if not coats.has(_sort(s)) or s.durability > chest.slots[coats[_sort(s)]].durability:
+			coats[_sort(s)] = i
+	for sort: int in cut:
+		coats.erase(sort - sort % SORTS)
 	if coats.size() < 2 and (coats.is_empty() or last == null or last.stands(chest, COAT)):
 		return null
-	var order: Array[StringName] = coats.keys()
-	order.sort_custom(func(a: StringName, b: StringName) -> bool: return _rank(a) < _rank(b))
-	var coat: StringName = order[0]
-	if on != null and not (plain and Gear.tier(on.id) >= 2 and Gear.tier(order[0]) < 2):
-		for id: StringName in order:
-			if _rank(id) > _rank(on.id):
-				coat = id
+	var order: Array[int] = coats.keys()
+	order.sort()
+	var next: int = order[0]
+	if on != null and not (plain and Gear.tier(on.id) >= 2 and Gear.tier(chest.slots[coats[next]].id) < 2):
+		for sort: int in order:
+			if sort > _sort(on):
+				next = sort
 				break
 	var out: Suit = Suit.new()
-	out.ids[COAT] = coat
-	out.slots[COAT] = coats[coat]
-	var iron: bool = Gear.tier(coat) < 2
+	out.ids[COAT] = chest.slots[coats[next]].id
+	out.slots[COAT] = coats[next]
+	var iron: bool = Gear.tier(out.ids[COAT]) < 2
 	for place: int in places():
 		if place == COAT:
 			continue
@@ -194,8 +202,12 @@ static func in_turn(chest: WorldData.Chest, inv: Inventory, class_id: String, la
 	return out
 
 
-static func _rank(id: StringName) -> int:
-	return Gear.tier(id) * ItemDB.ids().size() + ItemDB.ids().find(id)
+## Coats of one sort are as good as each other: the same item with the same talent cut into it. In the order they go round; a multiple of SORTS is a bare one.
+const SORTS: int = Talents.LAST + 1
+
+
+static func _sort(s: ItemStack) -> int:
+	return (Gear.tier(s.id) * ItemDB.ids().size() + ItemDB.ids().find(s.id)) * SORTS + (s.rune if Talents.fits(s.id, s.rune) else Talents.NONE)
 
 
 ## How well `s` goes with an iron coat, or with a better one: its tier first with iron (a vow may ask for nothing else), that it is whole first with any other.
