@@ -271,7 +271,8 @@ func show_sim(h: HereticSim) -> void:
 	var slid: Vector2 = Vector2.ZERO if h.alive() or _falls == Vector2.ZERO else Fall.gone(_falls, h.state_ticks)
 	var feet: Vector2 = (h.pos + slid).round() - sort_up
 	anim = h.anim()
-	facing = _shown.of(h.pos, h.facing, h.attack_dir if h.state == HereticSim.State.ATTACK else Vector2.ZERO, _thrown(h))
+	var strikes: bool = h.state == HereticSim.State.ATTACK
+	facing = _shown.of(h.pos, h.facing, h.attack_dir if strikes else Vector2.ZERO, _thrown(h) or strikes)
 	var row: int = RigData.sheet_row(facing)
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.

@@ -11,6 +11,7 @@ const PICTURES: Dictionary[Vector2i, int] = {Vector2i.RIGHT: RigData.Dir.EAST, V
 func run() -> Array[String]:
 	var was: MapCam = MapCam.now
 	_check_of()
+	_check_blow()
 	_check_foes()
 	_check_others()
 	MapCam.now = was
@@ -45,6 +46,51 @@ func _check_of() -> void:
 		var hit: WayShown = WayShown.new()
 		hit.of(Vector2.ZERO, both[0], way)
 		check_eq(hit.of(way.orthogonal() * 6.0, both[0], Vector2.ZERO, true), PICTURES[seen], "%s: thrown aside he has not turned" % seen)
+
+
+## Whatever he did before, his picture tells where the blow goes: no further from it than half a quarter and a little. One who goes to and fro along a wall is
+## shown the way between.
+func _check_blow() -> void:
+	MapCam.now = _turned()
+	const FACES: Array[Vector2] = [Vector2.DOWN, Vector2.RIGHT, Vector2.UP, Vector2.LEFT]
+	var most: float = 0.0
+	for deg: int in range(0, 360, 5):
+		for before: int in range(0, 360, 30):
+			var w: WayShown = WayShown.new()
+			var came: Vector2 = Vector2.from_angle(deg_to_rad(before))
+			for i: int in 20:
+				w.of(came * i, RigData.facing_toward(Vector2.ZERO, came))
+			var to: Vector2 = Vector2.from_angle(deg_to_rad(deg))
+			var drawn: int = w.of(came * 20, RigData.facing_toward(Vector2.ZERO, to), to)
+			most = maxf(most, absf(rad_to_deg(MapCam.now.in_picture(to).angle_to(FACES[drawn]))))
+	for seen: Vector2i in PICTURES:  # a guest is not told a knife's way: he strikes the way he came
+		var way: Vector2 = Vector2(MapCam.now.key(seen)).normalized()
+		var h: HereticSim = HereticSim.new()
+		h.hp = 100
+		h.state = HereticSim.State.CHASE
+		var node: Heretic = Heretic.new()
+		node.data = C.open_world(Vector2i(20, 20))
+		add_node(node)
+		for i: int in 30:
+			h.pos = Vector2(100, 100) + way * i
+			h.facing = RigData.facing_toward(Vector2.ZERO, way + Vector2(0.01 if i % 2 == 0 else 0.0, 0.0) * signf(way.x))
+			node.show_sim(h)
+		h.state = HereticSim.State.ATTACK
+		h.attack_dir = Vector2.ZERO
+		node.show_sim(h)
+		check_eq(node.facing, PICTURES[seen], "%s: a blow whose way is not told" % seen)
+		node.queue_free()
+	check(most <= 56.0, "a blow goes at most %.0f degrees beside where he is seen to look" % most)
+	for wall: int in range(0, 360, 45):  # by turns along it and off it
+		var slides: WayShown = WayShown.new()
+		var at: Vector2 = Vector2.ZERO
+		var drawn: Dictionary[int, bool] = {}
+		for i: int in 120:
+			at += Vector2.from_angle(deg_to_rad(wall + (0 if i % 2 == 0 else 108))) * 0.8
+			var pic: int = slides.of(at, RigData.facing_toward(Vector2.ZERO, Vector2.from_angle(deg_to_rad(wall + 54))))
+			if i > 20:
+				drawn[pic] = true
+		check_eq(drawn.size(), 1, "%d: along a wall by turns this way and that, one picture" % wall)
 
 
 ## A knife and a crossbow after a player who stands straight off in the picture: how often what is drawn changes, and what it is.
