@@ -369,6 +369,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "restock_slow": span(Config.SHOP_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
+		"green": green_side(),
 		"hand": GameSettings.action_label(&"craft_hand"), "swap": GameSettings.action_label(&"hotbar_swap"),
 		"heal_key": GameSettings.action_label(&"drink_heal"),
 		"pad_pin": Pad.label(Pad.PIN), "pad_mark": Pad.label(Pad.MARK),
@@ -1069,7 +1070,7 @@ const NEXT_LOGS_OPEN: String = "도끼로 나무 베기 · 통나무 {have}/{nee
 const NEXT_BENCH: String = "손 제작 · 작업대"
 const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 마을 밖 빈 땅을 클릭해 놓기"  # the village's ground refuses it (WorldItems.WHY_VILLAGE)
 const NEXT_PLACE_BENCH_OPEN: String = "작업대를 손에 들고 곁의 빈 땅을 클릭해 놓기"  # no start village, or the oak one with its open grass
-const NEXT_PLACE_BENCH_GREEN: String = "작업대를 손에 들고 광장 남쪽 풀밭을 클릭해 놓기"  # PROVISIONAL words: the river village's green (Village.has_green)
+const NEXT_PLACE_BENCH_GREEN: String = "작업대를 손에 들고 광장 {green} 풀밭을 클릭해 놓기"  # PROVISIONAL words: the river village's green (Village.has_green), {green}: where the picture shows it from the plaza (green_side)
 ## playtest2 dungeon1-2: past the workbench, the documented way to the tier-1 raise (Main.tier1_stage): the anvil's iron ({have}/{need} of
 ## its recipe's; the miner mines it, the merchant sells a little), the leader, the relic bench at the anvil, the raise at the relic bench.
 ## loop 12-23: what the anvil and the relic bench still lack, one input at a time (Main.station_step: {what} = the station, {of} = the input),
@@ -1088,7 +1089,7 @@ const NEXT_INPUT_SMELT: String = "모루에서 {of} 만들기 · {have}/{need}"
 const NEXT_MAKE_ANVIL: String = "작업대에서 모루 만들기"
 const NEXT_PLACE: String = "{what} 들고 마을 밖 빈 땅을 클릭해 놓기"
 const NEXT_PLACE_OPEN: String = "{what} 들고 곁의 빈 땅을 클릭해 놓기"
-const NEXT_PLACE_GREEN: String = "{what} 들고 광장 남쪽 풀밭을 클릭해 놓기"
+const NEXT_PLACE_GREEN: String = "{what} 들고 광장 {green} 풀밭을 클릭해 놓기"
 const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
 const NEXT_LEADER: String = "{where}에서 이단의 지도자 쓰러뜨리기"  # PROVISIONAL, as the next six
@@ -1687,7 +1688,16 @@ static func next_input(text: String, what: StringName, of: String, have: int, ne
 
 ## A station made and still in the bag: put it down (`village`: outside the start village; `green`: on that village's green).
 static func next_place(what: StringName, village: bool, green: bool = false) -> String:
-	return (NEXT_PLACE_GREEN if green else NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를")})
+	return (NEXT_PLACE_GREEN if green else NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를"), "green": green_side()})
+
+
+static func next_place_bench_green() -> String:
+	return NEXT_PLACE_BENCH_GREEN.format({"green": green_side()})
+
+
+## The green lies south of the river village's plaza on the map.
+static func green_side() -> String:
+	return side(Aim.Sector.SOUTH)
 
 
 static func next_enter2(way: Vector2i) -> String:
@@ -2179,8 +2189,8 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 ## The same reasons said in a village whose lawn is its own but for a green (Village.has_green, the river village): "빈 풀밭" would send him to grass
 ## that refuses too, so the green is named. PROVISIONAL words.
 const REFUSALS_GREEN: Dictionary[String, String] = {
-	WorldItems.WHY_VILLAGE: "마을 땅에는 놓을 수 없습니다 · 광장 남쪽 풀밭에 놓으세요", Building.WHY_PAVED: "마을 땅에는 할 수 없습니다 · 광장 남쪽 풀밭을 고르세요",
-	Storage.WHY_HOME: "제단 빛 안이나 광장 남쪽 풀밭에 놓으세요", Storage.WHY_PAVED: "마을 땅에는 못 놓습니다 · 광장 남쪽 풀밭에 놓으세요",
+	WorldItems.WHY_VILLAGE: "마을 땅에는 놓을 수 없습니다 · 광장 {green} 풀밭에 놓으세요", Building.WHY_PAVED: "마을 땅에는 할 수 없습니다 · 광장 {green} 풀밭을 고르세요",
+	Storage.WHY_HOME: "제단 빛 안이나 광장 {green} 풀밭에 놓으세요", Storage.WHY_PAVED: "마을 땅에는 못 놓습니다 · 광장 {green} 풀밭에 놓으세요",
 }
 const REFUSED_ANY: String = "지금은 할 수 없습니다"
 const ONLY: String = " only"
