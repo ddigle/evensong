@@ -553,13 +553,37 @@ static func unlocked(r: Recipe, inv: Inventory) -> bool:
 	return Element.ALL.any(func(e: StringName) -> bool: return inv.has_seen(Element.variant(r.repair, e)))  # R89: only ever had with an element on
 
 
-## `rows` as a panel shows them to a player of `class_id`: his own weapon's first, the rest as they were. By his class alone, never by what he has: a row
-## stays where the hand learned it. An index (index_of: what is sent) is of recipes(), which this does not touch.
+## `rows` as a panel shows them to a player of `class_id`: his own weapon's first, then the rest as they were, the weapons that only other classes fight with
+## last (a pickaxe and a sickle are everybody's tools). By his class alone, never by what he has: a row stays where the hand learned it, but for what is to be
+## mended above them all (due_first). An index (index_of: what is sent) is of recipes(), which this does not touch.
 static func own_first(rows: Array[Recipe], class_id: String) -> Array[Recipe]:
 	var weapon: StringName = Combat.class_weapon(class_id)
-	var own: Callable = func(r: Recipe) -> bool: return not r.is_repair() and not r.enchants() and not weapon.is_empty() and Gear.base(r.output) == weapon
-	var out: Array[Recipe] = rows.filter(own)
-	out.append_array(rows.filter(func(r: Recipe) -> bool: return not own.call(r)))
+	var parts: Array[Array] = [[], [], []]
+	for r: Recipe in rows:
+		var base: StringName = Gear.base(r.output) if not r.is_repair() and not r.enchants() else &""
+		parts[0 if not weapon.is_empty() and base == weapon else 2 if not weapon.is_empty() and OTHERS_WEAPONS.has(base) else 1].append(r)
+	var out: Array[Recipe] = []
+	out.assign(parts[0] + parts[1] + parts[2])
+	return out
+
+
+const OTHERS_WEAPONS: Array[StringName] = [&"sword", &"bow", &"holy_light"]
+
+
+## The repairs station `kind` has for what the holder of `inv` is told of beside it (Gear.due), in that order, each once.
+static func due(kind: StringName, inv: Inventory) -> Array[Recipe]:
+	var out: Array[Recipe] = []
+	for s: ItemStack in Gear.due(inv):
+		var i: int = recipes().find_custom(func(r: Recipe) -> bool: return r.station == kind and r.repair == Element.plain(s.id))
+		if i >= 0 and not out.has(recipes()[i]):
+			out.append(recipes()[i])
+	return out
+
+
+## `rows` with those of `mends` that are among them on top, in their order.
+static func due_first(rows: Array[Recipe], mends: Array[Recipe]) -> Array[Recipe]:
+	var out: Array[Recipe] = mends.filter(func(r: Recipe) -> bool: return rows.has(r))
+	out.append_array(rows.filter(func(r: Recipe) -> bool: return not mends.has(r)))
 	return out
 
 
