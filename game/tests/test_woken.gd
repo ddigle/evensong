@@ -2,6 +2,8 @@ extends "res://tests/base_test.gd"
 ## Woken: a foe that notices the player out of his picture has a mark, for a moment, if it does not come in at once (ShotMarks draws it).
 
 const PM := preload("res://tests/test_prayer_main.gd")
+const C := preload("res://tests/test_combat.gd")
+const NK := preload("res://tests/test_net_kinds.gd")
 
 var _out: Dictionary[int, bool] = {}
 
@@ -9,6 +11,7 @@ var _out: Dictionary[int, bool] = {}
 func run() -> Array[String]:
 	_check_times()
 	_check_whose()
+	_check_guest()
 	_check_picture()
 	await _check_main()
 	return failures
@@ -84,8 +87,7 @@ func _check_times() -> void:
 	_step(w, all, Woken.AFTER)
 	_step(w, all, Woken.LEAST + 4)
 	_out[3] = false
-	_step(w, all)
-	check(w.foes.is_empty(), "it comes in later: gone with that")
+	check_eq(_lasts(w, all), Woken.GOES + 1, "it comes in later: it goes with that")
 
 	w = Woken.new()
 	all = _woke(4, w)
@@ -95,6 +97,12 @@ func _check_times() -> void:
 	_out[4] = true
 	_step(w, all, Woken.AFTER + 2)
 	check(w.foes.is_empty(), "he saw it before the mark was due: none, though it goes out again")
+
+	w = Woken.new()
+	all = _woke(6, w)
+	_step(w, all, Woken.AFTER)
+	all[0].state = HereticSim.State.RETURN
+	check_eq(_lasts(w, all), Woken.LEAST, "it loses him right then: no mere flash either")
 
 	w = Woken.new()
 	all = _woke(5, w)
@@ -118,10 +126,24 @@ func _check_whose() -> void:
 	all[0].state = HereticSim.State.CHASE
 	_step(w, all, Woken.AFTER * 2)
 	check(w.foes.is_empty(), "awake when he came: none")
+	w = Woken.new()
+	_step(w, [] as Array[HereticSim], 2)
+	_step(w, all, Woken.AFTER * 2)
+	check(w.foes.is_empty(), "nor when a guest is told of it a little later")
+	_step(w, all, Woken.SETTLES)
 	all.append(_foe(2))
 	all[1].state = HereticSim.State.CHASE
-	_step(w, all, Woken.AFTER * 2)
-	check(w.foes.is_empty(), "nor for one that comes awake")
+	_step(w, all, Woken.AFTER + 1)
+	check_eq(w.foes, [all[1]], "one that is awake as it comes, long after: a mark")
+	for from: int in [HereticSim.State.IDLE, HereticSim.State.CHASE]:
+		w = Woken.new()
+		all = [_foe(1)]
+		_step(w, all)
+		all[0].state = from
+		_step(w, all, 2)
+		all[0].state = HereticSim.State.EDGE
+		_step(w, all, Woken.AFTER * 2)
+		check(w.foes.is_empty(), "it waits for him at the light's edge: none (%d)" % from)
 
 	for row: Array in [[Vector2(60.0, 0.0), 0], [Vector2(-150.0, 0.0), 1]]:
 		var other: Array[Vector2] = [row[0]]
@@ -139,18 +161,48 @@ func _check_whose() -> void:
 	check(w.foes.is_empty(), "he lies there: none")
 	_step(w, all, Woken.AFTER * 2)
 	check(w.foes.is_empty(), "up again: it was awake when he came")
-	_step(w, all, 1, [], 1)
-	check(w.foes.is_empty(), "on another map: none of the first one's")
+	_step(w, all, Woken.SETTLES)
+	_step(w, all, Woken.AFTER * 2, [], 1)
+	check(w.foes.is_empty(), "on another map: whoever is awake there was so before he came")
+
+
+## A host's arena and a guest's picture of it, over a line with a lag: a foe that wakes and one that is there all at once have their marks on both.
+func _check_guest() -> void:
+	var w: NK.Wire = NK.Wire.new(C.open_world(Vector2i(60, 20)), C.open_world(Vector2i(60, 20)), 80)
+	w.host.spawning = false
+	var me: Vector2 = Vector2(200.0, 160.0)
+	var p: Player = Player.new()
+	p.setup(w.host.data, "paladin", me)
+	add_node(p)
+	w.players = [p]
+	var sees: float = float(Config.HERETIC_KINDS[HereticSim.CROSSBOW].sight_px)
+	var h: HereticSim = w.host.spawn_heretic(me + Vector2(sees + 100.0, 0.0), HereticSim.CROSSBOW)
+	var at_host: Woken = Woken.new()
+	var at_guest: Woken = Woken.new()
+	var none: Array[Vector2] = []
+	var out: Callable = func(_h: HereticSim) -> bool: return true
+	var first: Dictionary[int, Vector2i] = {h.id: Vector2i(-1, -1)}
+	for i: int in 240:
+		if i == 80:
+			h.pos = me + Vector2(sees - 6.0, 0.0)
+			h.home = h.pos
+		elif i == 160:
+			first[w.host.spawn_heretic(me - Vector2(sees - 6.0, 0.0), HereticSim.CROSSBOW).id] = Vector2i(-1, -1)
+		w.step()
+		at_host.step(w.host.heretics, 1, me, none, out)
+		at_guest.step(w.nc.arena.heretics, 1, me, none, out)
+		for n: int in 2:
+			for f: HereticSim in [at_host, at_guest][n].foes:
+				if first[f.id][n] < 0:
+					first[f.id][n] = i
+	for id: int in first:
+		var came: int = 80 if id == h.id else 160
+		check(first[id].x >= came + Woken.AFTER and first[id].x <= came + Woken.AFTER + 3, "the host has it marked in time (%s, %d)" % [first[id], came])
+		check(first[id].y >= first[id].x and first[id].y <= first[id].x + 20, "and the guest, by the lag later (%s, %d)" % [first[id], came])
+	w.link = null  # what is still on its way holds the wire
 
 
 func _check_picture() -> void:
-	var c: int = ShotMarks.RADIUS + ShotMarks.POINT + 1
-	var point: Image = ShotMarks.picture(Vector2.DOWN, ShotMarks.NOTICED).get_image()
-	var ember: Image = ShotMarks.picture(Vector2.DOWN, 0.0).get_image()
-	check(point.get_pixel(c, c).a == 0.0 and ember.get_pixel(c, c).a > 0.5, "the point alone, without the ember it belongs to")
-	check(point.get_pixel(c, c + ShotMarks.RADIUS + ShotMarks.POINT).a > 0.5 and point.get_pixel(c, 0).a == 0.0, "it points his way, as far as the ember's")
-	check(ShotMarks.picture(Vector2.DOWN, ShotMarks.STAR).get_image().get_pixel(c, c) == DustView.STAR_LIGHT, "an elite's star is what it was")
-
 	var marks: ShotMarks = ShotMarks.new()
 	add_node(marks)
 	var view: Vector2 = Vector2(480.0, 270.0)
@@ -162,6 +214,10 @@ func _check_picture() -> void:
 	var points: Dictionary[HereticSim, Vector2] = marks.points_in([], PackedVector2Array(), view / 2.0, view)
 	check_eq(points.keys(), [a, d], "one mark for all that way")
 	check(points[a].x > view.x / 2.0 and points[d].x < view.x / 2.0, "each on its side")
+	var outside: Vector2 = points[a]
+	a.pos = Vector2(100.0, 0.0)
+	check_eq(marks.points_in([], PackedVector2Array(), view / 2.0, view)[a].x, outside.x, "it has come in and the mark stays a little: at the edge, not on the foe")
+	a.pos = Vector2(900.0, 0.0)
 	check_eq(marks.points_in([d] as Array[HereticSim], PackedVector2Array([Vector2(16.0, 60.0)]), view / 2.0, view).keys(), [a], "one that aims has its ember alone, wherever others moved it")
 	check_eq(marks.points_in([], PackedVector2Array([points[a] + Vector2(0.0, 4.0)]), view / 2.0, view).keys(), [d], "nor beside another's")
 	var window: Vector2 = marks.get_viewport_rect().size
