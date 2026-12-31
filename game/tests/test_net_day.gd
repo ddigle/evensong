@@ -436,13 +436,14 @@ func _check_tower() -> void:
 	# both in one tick
 	for who: NetMember in [m, own] as Array[NetMember]:
 		who.player.inventory.add(&"ingot_copper", 4)
+		who.inventory_dirty = true
 	_ask(r, own, _gives(&"smith", p.day))
 	r.host.run_frame(m, _gives(&"smith", p.day))
 	_tick(r, 2 * r.delay + 4)
 	check(own.player.inventory.count_of(&"ingot_copper") == 0 and m.player.inventory.count_of(&"ingot_copper") == 4 and m.refused(Belfry.WHY_NONE) == 2 and inventories_agree(r),
 		"both at once: one gives, the other keeps his (%s)" % [m.ops_refused])
 	# another comes: the more of them, the more of it, and he is told what was given
-	var late: Client = _join(r, 102, "priest", home, false)
+	var late: Client = _join(r, 102, "cleric", home, false)
 	_tick(r, 2 * r.delay + 4)
 	var third: WorldProgress = late.s.client.progress
 	check(third.tale(Belfry.KEY) == p.tale(Belfry.KEY) and Belfry.share(third, &"innkeeper").count == 150 and Belfry.share(its, &"innkeeper").count == 150 and Belfry.share(p, &"innkeeper").count == 150,

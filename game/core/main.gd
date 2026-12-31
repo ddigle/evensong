@@ -3115,7 +3115,30 @@ func _ask_hand(id: StringName, r: VillagerTalk.Request) -> void:
 	net.queue_op(request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(id), world_progress().day & 0xFF))
 
 
-## The same of his share of the bell tower (Belfry).
+## The host's answer to that: the villager served and the silver in the bag. Served without it, someone else was first; neither, it is not to be had now.
+func _await_hand() -> void:
+	if _asked == null:
+		return
+	var a: VillagerTalk.Asked = _asked
+	if a.stage > 0:
+		_await_share(a)
+		return
+	var p: WorldProgress = world_progress()
+	var over: bool = p.day != a.day  # the night ended on the way back: who was served on that day is no longer known here, the silver is
+	if (over or p.served.has(a.id)) and Shop.money_in(player.inventory) >= a.money + a.r.reward:
+		_asked = null
+		if not over:
+			_served_seen.append(a.id)
+		_thanked(a.id, VillagerTalk.given(a.id, a.r, p), _favour_words(a.id, a.dry) if current_map == Config.MAP_SURFACE else "")
+	elif not over and p.served.has(a.id):
+		a.late += 1
+		_asked = null if a.late > SILVER_LATE_TICKS else a  # _note_served tells of it
+	elif _ticks_run >= a.until:
+		_asked = null
+		say_refused_text(NamesKo.REFUSED_ANY)
+
+
+## In a session: asks the host to take `id`'s share `r` of the bell tower (Belfry; SessionHost._hand), as _ask_hand does for a request.
 func _ask_share(id: StringName, r: VillagerTalk.Request) -> void:
 	_asked = VillagerTalk.Asked.new()
 	_asked.id = id
@@ -3175,29 +3198,6 @@ func _note_shares() -> void:
 			_show_brought(id, r, NamesKo.tower_ask(id, r))
 		if hud != null:
 			hud.note(NamesKo.tower_by_other(id, Belfry.left(p).size()), Config.NOTE_GOAL_MS)
-
-
-## The host's answer to that: the villager served and the silver in the bag. Served without it, someone else was first; neither, it is not to be had now.
-func _await_hand() -> void:
-	if _asked == null:
-		return
-	var a: VillagerTalk.Asked = _asked
-	if a.stage > 0:
-		_await_share(a)
-		return
-	var p: WorldProgress = world_progress()
-	var over: bool = p.day != a.day  # the night ended on the way back: who was served on that day is no longer known here, the silver is
-	if (over or p.served.has(a.id)) and Shop.money_in(player.inventory) >= a.money + a.r.reward:
-		_asked = null
-		if not over:
-			_served_seen.append(a.id)
-		_thanked(a.id, VillagerTalk.given(a.id, a.r, p), _favour_words(a.id, a.dry) if current_map == Config.MAP_SURFACE else "")
-	elif not over and p.served.has(a.id):
-		a.late += 1
-		_asked = null if a.late > SILVER_LATE_TICKS else a  # _note_served tells of it
-	elif _ticks_run >= a.until:
-		_asked = null
-		say_refused_text(NamesKo.REFUSED_ANY)
 
 
 ## In a session: a villager was served by someone else. It is seen like one's own (what is brought flies to it from whoever stands nearest, and it hops), and
