@@ -342,6 +342,8 @@ func _check_main() -> void:
 			check(word.has("줍기 · " + NamesKo.FIND_LOAD), "F's word for the load (%s)" % word)
 			var seen: FixtureView = main.current_world().fixtures
 			check(seen.nodes.has(spot.cell) and String(seen.nodes[spot.cell].name).begins_with("Load_"), "one sees it")
+			seen.setup(seen.data, seen.entities, seen.decals, seen.lights)
+			check(seen.nodes.has(spot.cell), "and does in a world that opens with it")
 			main.pick_up()
 			main._physics_process(1.0 / 60.0)
 			check(d.get_value(WorldData.Layer.PLACEABLE, spot.cell) == WorldData.PLACEABLE_NONE and not seen.nodes.has(spot.cell), "F takes it")
