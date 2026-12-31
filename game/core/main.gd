@@ -956,8 +956,7 @@ func spawn(local_class: String) -> void:
 	player.heal_key_on = true
 	player.farming_on = true  # M5a (M5c: a session's local player too, _on_local_player_ready)
 	player.purify_on = true  # M5b (M5c: likewise)
-	var draw: int = save_flags.test_draw if save_flags != null and save_flags.test_draw >= 0 else CliOptions.current().test_draw
-	player.drawing.follow = (draw if draw >= 0 else DrawAim.ALONE) as DrawAim.Follow
+	player.drawing.follow = _draw_follow()
 	player.gear_on = true  # M7a (M7c: a session's local player too)
 	player.setup(world.data, local_class, world.spawn_point(0), Config.SPAWN_FACING)
 	give_start_weapon(player, true)  # playtest start-1: in hand
@@ -1066,6 +1065,11 @@ func _bind(p: Player) -> void:
 				p.inventory.add(id, count, grade)
 
 
+func _draw_follow() -> DrawAim.Follow:
+	var said: int = save_flags.test_draw if save_flags != null and save_flags.test_draw >= 0 else CliOptions.current().test_draw
+	return (said if said >= 0 else DrawAim.FOLLOWS) as DrawAim.Follow
+
+
 ## The session's local player. Its action / place signals go to the offline handlers, which do nothing
 ## while in the session (the host decides) but make mining and torches work after continue_offline
 ## (M3-fix: before, only spawn() connected them, so a client that lost its host could not mine).
@@ -1075,6 +1079,7 @@ func _on_local_player_ready(p: Player) -> void:
 	p.heal_key_on = true
 	p.farming_on = true  # M5c: farming, purifying and carrying the altar in sessions (the host decides the result)
 	p.purify_on = true
+	p.drawing.follow = _draw_follow()
 	p.gear_on = true  # M7c: the armour click is an ARMOR request (the host puts it on, wears it, sends its durability)
 	for pair: Array in [[p.action_started, _on_action_started], [p.action_impact, _on_action_impact],
 			[p.place_requested, _on_place_requested], [p.potion_refused, _on_potion_refused],
