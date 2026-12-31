@@ -92,6 +92,7 @@ var top: float
 var both: bool = false  # it has eight rows: its left is drawn too
 var layers: Array[StringName] = []
 var moves: Dictionary[StringName, Move] = {}
+var _reaches: Dictionary[StringName, float] = {}  # reach(), once asked
 ## By row, where its feet are as it stands (FootShade3D.feet_in, but from the foot); empty: its picture is still looked at.
 var feet: Array[Vector3] = []
 
@@ -261,11 +262,14 @@ func mirrors(m: Move, side: int) -> bool:
 func reach(m: StringName) -> float:
 	if not moves.has(m):
 		return top
+	if _reaches.has(m):  # the bars ask for it in every frame
+		return _reaches[m]
 	var most: float = 0.0
 	for l: StringName in moves[m].src:
 		for i: int in moves[m].src[l].size():
 			if moves[m].src[l][i] != Rect2():
 				most = maxf(most, foot.y - moves[m].at[l][i].y)
+	_reaches[m] = most
 	return most
 
 
