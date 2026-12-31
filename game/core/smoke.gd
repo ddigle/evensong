@@ -33,6 +33,8 @@ extends RefCounted
 ## M8b: wire v10: BUY and SELL on frames, a host world with the merchant and a holy water sold reaching a client as its snapshot
 ## (the same hash: the stock is part of it) and the next buy's shop stock edit after it. Printed as shop_wire=<a BUY on a
 ## frame>B/<a SELL on a frame>B/<a shop stock edit>B/<that world's packed snapshot>B.
+## R130: the river village and the wide dungeons under it (their hashes), and a step to each side as the turned look has it. Printed as new_map=<its hash>.
+## The pictures the public repository does not have (HeldArt): each that is there can be read. Printed as art=<town><belfry><deep><title>/<sheets>.
 ## Any mismatch -> exit code 1.
 ##
 ## Output: "EVENSONG_SMOKE ok key=value ..." or "EVENSONG_SMOKE FAIL <n> failure(s): a; b; ...".
@@ -85,6 +87,8 @@ static func run(tree: SceneTree) -> Report:
 	_check_dungeon(r)
 	_check_dungeon2(r)  # 2-3 R75
 	_check_altar2(r)  # 2-3 R79
+	_check_new_map(r)  # R130
+	_check_held_art(r)
 	_check_actors(r)
 	_check_items(r)
 	_check_combat(r)
@@ -220,6 +224,37 @@ static func _check_dungeon2(r: Report) -> void:
 	r.fields.append("dungeon2=%dx%d hash=%s silver=%d corrupted=%d kinds=%s" % [data.size.x, data.size.y, data.content_hash().left(12), silver,
 		view.patches.size(), ",".join(Config.HERETIC_MIX["dungeon2"].keys())])
 	view.free()
+
+
+## R130: what a new world gets where nobody says, whether or not its picture is here.
+static func _check_new_map(r: Report) -> void:
+	var data: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, Village.Kind.RIVER)
+	r.expect_eq(Village.kind_of(data), int(Village.Kind.RIVER), "new map: the river village stands")
+	r.expect_eq(data.content_hash(), SurfaceGen.RIVER_HASH, "seed %d new map hash (SurfaceGen.RIVER_HASH)" % Config.DEFAULT_SEED)
+	var by: DungeonSet = DungeonSet.under(data)
+	r.expect(by.wide, "new map: wide dungeons under it")
+	for map: int in by.sizes:
+		var under: WorldData = DungeonGen.build(Config.DEFAULT_SEED, by.sizes[map], map)[0]
+		r.expect_eq(under.content_hash(), DungeonGen.WIDE_GOLDEN[map], "seed %d wide dungeon %d hash (DungeonGen.WIDE_GOLDEN)" % [Config.DEFAULT_SEED, map])
+		r.expect(Movement.can_stand(under, DungeonGen.arrival_point(under)), "wide dungeon %d arrival point open" % map)
+	var from: Vector2 = AltarMove.slot_feet(data.altar_rect, data)[0]
+	r.expect(Movement.can_stand(data, from), "new map: a player's place by the altar")
+	for key: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var seen: Vector2 = MapCam.MA.in_picture(MapCam.MA.key(key))
+		r.expect(seen.normalized().dot(key) > 0.9, "turned look: %s goes that way in the picture (%s)" % [key, seen])
+	r.fields.append("new_map=%s" % data.content_hash().left(12))
+
+
+static func _check_held_art(r: Report) -> void:
+	var there: String = ""
+	for what: String in HeldArt.PLACES:
+		var path: String = HeldArt.PLACES[what]
+		var is_there: bool = ResourceLoader.exists(path)
+		there += str(int(is_there))
+		r.expect(not is_there or load(path) != null, "art %s: %s cannot be read" % [what, path])
+	var bad: PackedStringArray = HeldArt.broken()
+	r.expect(bad.is_empty(), "art tall: cannot be shown: %s" % ", ".join(bad))
+	r.fields.append("art=%s/%d" % [there, HeldArt.sheets().size()])
 
 
 ## M3a: the dungeon TileSet (1 packed source, 45 tiles, 36 corner keys), the seed-1 dungeon (hash, exit

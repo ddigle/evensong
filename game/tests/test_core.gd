@@ -215,6 +215,8 @@ func _check_smoke() -> void:
 	check(report.checks >= 30, "smoke makes real checks (%d)" % report.checks)
 	check(report.line().begins_with("EVENSONG_SMOKE ok "), "smoke ok line")
 	note("smoke: %d checks, %.0f ms" % [report.checks, ms])
+	var held: int = HeldArt.sheets().size()
+	check(HeldArt.line().begins_with("EVENSONG_ART town=") and HeldArt.line().ends_with(" tall=%d" % held) and report.line().contains("/%d " % held), "both say which pictures are here (%s)" % HeldArt.line())
 	# The same checks fail on a window with other settings (they are not a fixed "ok").
 	var broken: Smoke.Report = Smoke.Report.new()
 	var window: Window = Window.new()
