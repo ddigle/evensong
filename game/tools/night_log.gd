@@ -7,12 +7,17 @@ const LOOK_TICKS: int = 20  # the lamps are looked for so often: the whole map i
 
 var _spent: Dictionary[String, int] = {}
 var _night: bool = false
-## This night: himself (kept when Snuffer lets go of him: the last lamp out, he is an ordinary elite), and how many ticks he had the player for his target with
-## lamps of his still to go and after them.
+## This night: himself (kept should Snuffer let go of him before he falls), how many ticks he was up, and how many he had the player for his target before the
+## player had lit any lamp again and since.
 var _him: HereticSim = null
 var _his: bool = false
+var _up: int = 0
 var _met: PackedInt32Array = [0, 0]
-var _hits: int = 0  # what he lost to the player while he had lamps to go
+var _hits: int = 0  # what he lost to the player
+var _downs: int = 0  # how often the player went down this night, whoever did it, and how often with him for his foe
+var _by_him: int = 0
+var _alive: bool = true
+var _foe_was: bool = false
 var _hp: int = 0
 var _his_hp: int = 0
 var _hurt: int = 0
@@ -44,8 +49,12 @@ func _begin(main: Main) -> void:
 	_spent = {}
 	_him = null
 	_his = false
+	_up = 0
 	_met = [0, 0]
 	_hits = 0
+	_downs = 0
+	_by_him = 0
+	_alive = main.player.vitals.alive()
 	_hurt = 0
 	_went = 0
 	_lit = 0
@@ -69,14 +78,19 @@ func _look(main: Main) -> void:
 		_out = out
 		_dark += LOOK_TICKS * int(out > 0)
 	var hp: int = main.player.vitals.hp
+	var foe: bool = _him != null and _him.alive() and _him.has_target and _him.target_id == main.player.get_instance_id()
 	if _him != null:
-		var after: int = int(a.snuffer.him == null)
-		if _him.alive() and _him.has_target and _him.target_id == main.player.get_instance_id():
-			_met[after] += 1
+		_up += int(_him.alive())
+		if foe:
+			_met[int(_lit > 0)] += 1
 			_hurt += maxi(_hp - hp, 0)
-		if after == 0:
-			_hits += maxi(_his_hp - _him.hp, 0)
+		_hits += maxi(_his_hp - _him.hp, 0)
 		_his_hp = _him.hp
+	if _alive and not main.player.vitals.alive():
+		_downs += 1
+		_by_him += int(foe or _foe_was)
+	_foe_was = foe
+	_alive = main.player.vitals.alive()
 	_hp = hp
 
 
@@ -87,8 +101,8 @@ static func _dark_now(main: Main) -> int:
 
 
 func _of_the_night() -> String:
-	return "out=%d lit=%d dark=%.0fs left_dark=%d faced=%.1fs faced_after=%.1fs struck=%d hurt=%d felled=%s road=%.0fs hp=%d" % [_went, _lit, _dark / TPS, _out,
-		_met[0] / TPS, _met[1] / TPS, _hits, _hurt, not _him.alive(), _spent.get("relights the road", 0) / TPS, _hp]
+	return "out=%d lit=%d dark=%.0fs left_dark=%d up=%.0fs met=%.1fs met_relit=%.1fs struck=%d hurt=%d felled=%s downs=%d by_him=%d road=%.0fs hp=%d" % [_went, _lit, _dark / TPS, _out,
+		_up / TPS, _met[0] / TPS, _met[1] / TPS, _hits, _hurt, not _him.alive(), _downs, _by_him, _spent.get("relights the road", 0) / TPS, _hp]
 
 
 func _seconds() -> String:

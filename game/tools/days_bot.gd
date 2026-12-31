@@ -666,11 +666,21 @@ class Newcomer:
 			return _at_station(WorldData.PLACEABLE_WORKBENCH, [&"planks", &"planks"]) if inv.count_of(&"log") > 1 else _fell()
 		return _pick_up(func(id: StringName) -> bool: return Config.STONES.has(id), "stones")
 
+	## He stood still so often as he set out for the same place: it is not to be got to, and each look goes over the whole map.
+	const SAME_LOOKS: int = 3
+	var _looked: Array = []
+	var _same_looks: int = 0
+
 	## Down there: what he has not seen, then round and round; never into the leader's room (this one knows no fight with him).
 	func _about() -> String:
 		if main.current_map == Config.MAP_SURFACE:
 			var out: String = super()
-			return out if not out.is_empty() else _roam()
+			var now: Array = [out, Aim.feet_cell(main.player.sim_position)]
+			_same_looks = _same_looks + 1 if now == _looked else 0
+			_looked = now
+			if _same_looks >= SAME_LOOKS:
+				_say("note", "cannot get on: %s" % out)
+			return out if not out.is_empty() and _same_looks < SAME_LOOKS else _roam()
 		act = "looks about"
 		var f: BossFight = main.boss_fight()
 		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
