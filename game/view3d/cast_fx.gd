@@ -31,6 +31,8 @@ const LOW: float = 0.7  # ceiling.gdshaderinc's
 const LANDS_SEC: float = 0.05
 const LANDS_WIDE: float = 0.4
 const ROCK_COOLS: float = 0.2
+## There a pillar of light, a wall to look at, lets so much through once it has landed: it stood before those it struck for a third of a second. PROVISIONAL (by eye).
+const PILLAR_CLEAR: float = 0.5
 
 ## PROVISIONAL (○, by eye): what strikes is sharp, and what heals lets pluses rise. The blows of key 3 and the thief's: their rings break into shards, with
 ## no flower and no light that floats (1, 2 and R keep their strips: they were read right as they are). All that heals: while it does, green pluses rise
@@ -301,6 +303,8 @@ func pillar(foot: Vector3, wide: float, high: float, hue: Vector3, sec: float) -
 	var n: MeshInstance3D = beam(Beam.PILLAR, foot, Vector2(wide, high), hue)
 	run(n, &"grow", 0.0, 1.0, sec * 0.15)
 	run(n, &"there", 1.0, 0.0, sec * 0.8, sec * 0.2, Tween.EASE_IN)
+	if in_dots():
+		run(n, &"clear", PILLAR_CLEAR if less else 0.0, PILLAR_CLEAR, LANDS_SEC, LANDS_SEC)
 	drop(n, sec + 0.05)
 
 

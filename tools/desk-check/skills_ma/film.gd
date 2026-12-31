@@ -20,7 +20,7 @@ var _blind: bool = false
 var _sheet: Image
 var _taken: int = 0
 var _mid: Vector2  # what lies in the middle of a cut (world px)
-var _stood: int = 0  # ticks that were counted while the game stood still for a picture
+var _clock: Clock  # what the pictures' ticks are counted by: it stands still while one is taken, as the game does
 var _white: PackedStringArray = []  # of each cut, the share of it (%) whose brightest colour is full: burnt out
 
 
@@ -46,6 +46,8 @@ func _go() -> void:
 	p.inventory.slots[_bottle(p)] = ItemStack.new(&"potion_poison", 5, 0)
 	p.inventory.add(Config.HERBALIST_MATERIAL_ITEM, 20)
 	p.inventory.changed.emit()
+	_clock = Clock.new()
+	root.add_child(_clock)
 	await _wait(150)
 	await _all(p)
 	print("FILM done, %d s of play" % (Engine.get_physics_frames() / Config.NET_TICK_RATE))
@@ -118,7 +120,6 @@ func _skill(p: Player, slot: int, id: StringName, side: Vector2, tail: String = 
 	_sheet = Image.create_empty(CUT.x * COLUMNS, CUT.y * ceili(ages.size() / float(COLUMNS)), false, Image.FORMAT_RGB8)
 	_taken = 0
 	_white.clear()
-	_stood = 0
 	_mid = p.sim_position.lerp(to, 0.5)
 	p.vitals.hp = 40
 	Input.action_press(KEYS[slot])
@@ -129,10 +130,10 @@ func _skill(p: Player, slot: int, id: StringName, side: Vector2, tail: String = 
 			break
 	Input.action_release(KEYS[slot])
 	var begun: bool = p.action_anim >= 0
-	var from: int = Engine.get_physics_frames() - p.action_tick
+	var from: int = _clock.ticks - p.action_tick
 	var over: String = ""
 	for age: int in ages:
-		while Engine.get_physics_frames() - from - _stood < age:
+		while _clock.ticks - from < age:
 			_hold(foes, hp, spots)
 			await physics_frame
 		await _shot()
@@ -189,12 +190,12 @@ func _wait(n: int) -> void:
 
 
 func _shot() -> void:
-	if _blind:
-		return
-	var since: int = Engine.get_physics_frames()
 	paused = true
 	for i: int in 2:
 		await process_frame
+	if _blind:
+		paused = false
+		return
 	await RenderingServer.frame_post_draw
 	var all: Image = root.get_texture().get_image()
 	all.convert(Image.FORMAT_RGB8)
@@ -206,7 +207,6 @@ func _shot() -> void:
 	_sheet.blit_rect(cut, Rect2i(Vector2i.ZERO, CUT), Vector2i(_taken % COLUMNS * CUT.x, _taken / COLUMNS * CUT.y))
 	_taken += 1
 	paused = false
-	_stood += Engine.get_physics_frames() - since
 
 
 static func _burnt(cut: Image) -> int:
@@ -215,3 +215,11 @@ static func _burnt(cut: Image) -> int:
 	for i: int in range(0, px.size(), 12):  # every fourth
 		full += int(maxi(maxi(px[i], px[i + 1]), px[i + 2]) >= 250)
 	return roundi(100.0 * full / (px.size() / 12))
+
+
+class Clock:
+	extends Node
+	var ticks: int = 0
+
+	func _physics_process(_delta: float) -> void:
+		ticks += 1
