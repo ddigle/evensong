@@ -17,7 +17,8 @@ func run() -> Array[String]:
 			var fine: bool = look.dotted and file != "solids"
 			var tex: Texture2D = Solids3D.sheet(file)
 			check(tex.resource_path == "res://art/hd2d/%s%s.png" % [file, "_fine" if fine else ""], "%s: %s" % [file, tex.resource_path])
-			check(Solids3D.material(file).get_shader_parameter(&"atlas") == tex, "%s: what is made already wears it too" % file)
+			var worn: Texture2D = Solids3D.material(file).get_shader_parameter(&"atlas")
+			check(worn == tex, "%s: what is made already wears it too" % file)
 		check((Walls3D.sheet() == BuildView.sheet()) != look.dotted, "the walls' as well")
 	MapCam.use(MapCam.OLD)
 	Solids3D.dress()
