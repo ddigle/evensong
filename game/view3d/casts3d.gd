@@ -9,6 +9,16 @@ const SWORD: PackedStringArray = [
 	"...bww", "....bw", "....bw", ".....w", ".....w"]
 const SWORD_HUES: Dictionary = {"g": Color(0.86, 0.6, 0.2, 0.5), "G": Color(1.0, 0.82, 0.4, 0.8), "k": Color(0.42, 0.26, 0.16, 0.0), "K": Color(0.55, 0.36, 0.2, 0.0),
 	"R": Color(1.0, 0.95, 0.8, 1.6), "b": Color(0.72, 0.76, 0.84, 0.5), "w": Color(1.0, 0.97, 0.88, 1.2)}
+## The same blade where a dot is small enough for steel (by eye): SWORD's rows that are the hilt, half its breadth under the guard and where the point
+## begins (px of SWORD), how high up that is, half its thickness at the ridge, and how broad the line of its edge is.
+const HILT_ROWS: int = 12
+const BLADE_LAYER: int = 4
+const STEEL_TURN: float = 0.3  ## PROVISIONAL: how far it is turned (radians); by the 0.5 of the other looks the shaded face was a strip
+const BLADE_WIDE: Vector2 = Vector2(2.3, 1.9)  ## PROVISIONAL
+const POINT_AT: float = 5.0  ## PROVISIONAL
+const RIDGE: float = 0.9  ## PROVISIONAL
+const EDGE_LINE: float = 0.22  ## PROVISIONAL: two dots at the sword's size
+const STEEL: Dictionary[StringName, Color] = {&"light": Color(0.93, 0.93, 0.9, 1.0), &"dark": Color(0.46, 0.5, 0.62, 0.4), &"edge": Color(1.0, 0.98, 0.92, 1.4)}  ## PROVISIONAL
 const LEAF: Vector3 = Vector3(0.65, 1.3, 0.45)
 const NIGHT: Vector3 = Vector3(0.8, 0.65, 1.55)  ## PROVISIONAL (by eye): the forest's, the green being what heals
 ## PROVISIONAL (by eye): the herd: its kinds, how far behind the first (units), how far off the line (a share of the half width) and how big.
@@ -100,8 +110,43 @@ func setup(p_ground: Ground3D) -> void:
 static func sword_mesh() -> ArrayMesh:
 	var key: String = by_look("sword")
 	if not _swords.has(key):
-		_swords[key] = voxels(SWORD, SWORD_HUES, 2.0, true)
+		_swords[key] = _steel_sword() if MapCam.now.dotted else voxels(SWORD, SWORD_HUES, 2.0, true)
 	return _swords[key]
+
+
+## SWORD's hilt on a blade of flat faces: two a side that meet in one straight ridge, one in the light and one in the shade, and a bright line for the
+## edge all the way round the point. In px four to a letter the blade's own px came out as veins in marble.
+static func _steel_sword() -> ArrayMesh:
+	var hilt: PackedStringArray = SWORD.duplicate()
+	for y: int in range(HILT_ROWS, SWORD.size()):
+		hilt[y] = ".".repeat(SWORD[y].length())
+	var mesh: ArrayMesh = voxels(hilt, SWORD_HUES, 2.0, true)
+	var m: Maker = Maker.new()
+	var top: float = float(SWORD.size() - HILT_ROWS)
+	for face: float in [1.0, -1.0] as Array[float]:  # to the front, to the back
+		for side: float in [-1.0, 1.0] as Array[float]:
+			var hue: Color = STEEL.light if side < 0.0 else STEEL.dark
+			# down the middle, then down the inside of the edge's line, then down the edge
+			var ridge: PackedVector3Array = [Vector3(0, top, face * RIDGE), Vector3(0, POINT_AT, face * RIDGE), Vector3(0, EDGE_LINE * 2.5, 0)]
+			var line: PackedVector3Array = [Vector3(side * (BLADE_WIDE.x - EDGE_LINE), top, face * 0.1), Vector3(side * (BLADE_WIDE.y - EDGE_LINE), POINT_AT, face * 0.1),
+				Vector3(0, EDGE_LINE * 2.5, 0)]
+			var edge: PackedVector3Array = [Vector3(side * BLADE_WIDE.x, top, 0), Vector3(side * BLADE_WIDE.y, POINT_AT, 0), Vector3.ZERO]
+			for i: int in 2:
+				_face(m, ridge[i], line[i], line[i + 1], ridge[i + 1], hue, side * face < 0.0)
+				_face(m, line[i], edge[i], edge[i + 1], line[i + 1], STEEL.edge, side * face < 0.0)
+	for i: int in m.uv2.size():
+		m.uv2[i].y = 1.0  # no rim (casts/solid.gdshader)
+	var blade: ArrayMesh = m.done()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, blade.surface_get_arrays(0))
+	return mesh
+
+
+## A face of the blade in px of SWORD, the way round that has its light on the outside.
+static func _face(m: Maker, a: Vector3, b: Vector3, c: Vector3, d: Vector3, hue: Color, turned_: bool) -> void:
+	if turned_:
+		m.quad(b * PX, a * PX, d * PX, c * PX, hue)
+	else:
+		m.quad(a * PX, b * PX, c * PX, d * PX, hue)
 
 
 ## Makes what the first cast would stop the game for: the meshes and, small and out of sight under the ground, one of each thing drawn.
@@ -293,12 +338,15 @@ func _hang(c: ChoiceCasts.Cast, s: Show) -> void:
 	s.sky = beam(Beam.SHAFTS, over(at) + MapCam.now.turned(Vector3(0, 0, -1.0)), Vector2(c.radius * PX * 2.2, 13.0), GOLD * 0.35)
 	run(s.sky, &"there", 0.0, 1.0, sec * 0.8)
 	s.blade = solid(sword_mesh(), over(at, HANGS), BLADE)
-	s.blade.rotation = Vector3(0.0, 0.5 + MapCam.now.yaw, 0.0)
+	s.blade.rotation = Vector3(0.0, (STEEL_TURN if MapCam.now.dotted else 0.5) + MapCam.now.yaw, 0.0)
 	look(s.blade, 1.0, GOLD * 0.7)
-	s.blade.set_instance_shader_parameter(&"grain", 0.08)
+	s.blade.set_instance_shader_parameter(&"grain", 0.0 if MapCam.now.dotted else 0.08)  # steel has none
 	run(s.blade, &"gone", 1.0, 0.0, sec * 0.55)
 	s.glow = lamp(over(at, 4.0), Color(1.0, 0.8, 0.45), 0.0, 10.0)
 	ease_to(s.glow, ^"bright", 3.0, sec * 0.8)
+	if MapCam.now.dotted:  # it hangs in the blade itself, whose smooth faces it left dark round it
+		s.blade.layers = BLADE_LAYER
+		s.glow.light_cull_mask &= ~BLADE_LAYER
 	bits(over(at, 4.0), 40, Color(2.4, 1.7, 0.7), sec, {"box": Vector3(1.2, 2.8, 0.5), "g": 0.0, "radial": -7.0, "slow": 0.0, "fast": 0.4, "spread": 180.0, "burst": 0.2})
 
 
