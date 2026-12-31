@@ -167,12 +167,9 @@ func _pictures() -> void:
 func _material(k: StringName) -> ShaderMaterial:
 	match k:
 		&"rock":
-			var gate: Vector4 = Vector4.ZERO
-			if plan.stairs.has_area():
-				gate = Vector4(plan.stairs.position.x - 1.0, plan.stairs.position.y - 2.0, plan.stairs.end.x + 1.0, plan.stairs.position.y - 0.02)
-			return _over_land(look.rock(gate))
+			return _gated(_over_land(look.rock()))
 		&"cut":
-			return _over_land(look.cut())
+			return _gated(_over_land(look.cut()))
 		&"dim":
 			return DeepLook.material("shade", {&"tone": look.color(DeepLook.FOOT_SHADE)})
 		&"sheet":
@@ -184,6 +181,14 @@ func _material(k: StringName) -> ShaderMaterial:
 		&"teeth":
 			return DeepLook.material("far", {&"sheet": look.own("far")})
 	return DeepLook.material(k.trim_suffix("s"))  # flame, halo, paint, dust
+
+
+## What is drawn in the rock round the stairs, and opens about people behind it (gate.gdshaderinc).
+func _gated(m: ShaderMaterial) -> ShaderMaterial:
+	if plan.stairs.has_area():
+		var s: Rect2i = plan.stairs
+		m.set_shader_parameter(&"gate", Vector4(s.position.x - 1.0, s.position.y - 2.0, s.end.x + 1.0, s.position.y - 0.02))
+	return m
 
 
 ## What the lamps' light over the rock lies on.
@@ -206,8 +211,10 @@ func _under_all() -> void:
 
 func _stairs() -> void:
 	if plan.stairs.has_area():
-		_node(DeepStairs.day(plan.stairs), DeepLook.material("day"), false)
-		_node(DeepStairs.shaft(plan.stairs), DeepLook.material("shaft"), false)
+		for k: StringName in [&"day", &"shaft"] as Array[StringName]:
+			_mats[k] = _gated(DeepLook.material(k))
+		_node(DeepStairs.day(plan.stairs), _mats[&"day"], false)
+		_node(DeepStairs.shaft(plan.stairs), _mats[&"shaft"], false)
 
 
 func _node(m: Mesh, with: Material, throws: bool) -> MeshInstance3D:
@@ -373,9 +380,10 @@ func shine(at: Vector3, hero: Vector3, folk: Array[Vector3], things: Array[Vecto
 			windows.append(Vector4(p.x, p.z, HALF * 2.0, DeepThings.H))
 	var many: int = windows.size()
 	windows.resize(WINDOWS)  # the rest is not read
-	for k: StringName in [&"rock", &"things"] as Array[StringName]:
-		_mats[k].set_shader_parameter(&"folk", windows)
-		_mats[k].set_shader_parameter(&"many", many)
+	for k: StringName in [&"rock", &"things", &"cut", &"day", &"shaft"] as Array[StringName]:
+		if _mats.has(k):  # no stairs, no day
+			_mats[k].set_shader_parameter(&"folk", windows)
+			_mats[k].set_shader_parameter(&"many", many)
 
 
 ## IMPL: so many friends' torches in hand are lamps here, the nearest: each takes a real light's place (DeepLamps.REAL), and nine would leave the walls none.
