@@ -520,6 +520,14 @@ func _check_door() -> void:
 			main.player.inventory.slots[i] = ItemStack.new(id, 1, 0)
 		main.travel(Config.MAP_DUNGEON)
 		main._physics_process(TICK)
+		main.player.teleport(f.sim.home + Vector2(0, 60))
+		for id: StringName in Element.CRYSTALS:
+			main.player.inventory.seen.erase(id)
+		main._watch_leader()
+		check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "%s: nor at his door who has never had a crystal" % [things])
+		main.player.teleport(f.sim.home + Vector2(0, 2000))
+		main.player.inventory.seen[&"crystal_ice"] = true
+		main._watch_leader()
 		check_eq(_said(main, NamesKo.LEADER_EARTH), 0, "%s: not on the way" % [things])
 		main.player.teleport(f.sim.home + Vector2(0, 60))
 		main.hud.fighting = true

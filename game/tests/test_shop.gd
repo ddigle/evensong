@@ -237,6 +237,10 @@ func _check_stock() -> void:
 	var before: String = inv.describe()
 	var sold_out: Shop.Deal = s.buy(inv, holy)
 	check_eq(sold_out.why, Shop.WHY_SOLD_OUT, "the last one gone: 다 팔렸다")
+	var later: String = NamesKo.refusal(Shop.WHY_SOLD_OUT)
+	check(InfoCard.of_offer(s, inv, holy, 0).says(later) and not InfoCard.of_offer(s, inv, holy, Config.SHOP_RESTOCK_TICKS).says(later),
+		"its card says once that he will have more: when, where that is known")
+	check(InfoCard.of_offer(s, inv, holy, Config.SHOP_RESTOCK_TICKS).says(NamesKo.SOLD_OUT), "and that he has none now")
 	check_eq(inv.describe(), before, "nothing changed")
 	check(Config.SHOP_RESTOCK_TICKS > 0, "a restock interval (PROVISIONAL default)")
 	await await_frames(3)
