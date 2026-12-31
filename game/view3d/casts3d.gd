@@ -192,7 +192,7 @@ func _on_its_way(p: Player, a: Arena) -> bool:
 func show_aim(p: Player, a: Arena, mouse: Vector2) -> void:
 	var here: bool = p != null and is_instance_valid(p) and p.data != null and (a == null or p.data == a.data)
 	var id: StringName = p.aim.skill(p) if here else &""
-	var at: Vector2 = Vector2.ZERO if id.is_empty() else Skills.point_for(p, id, mouse)
+	var at: Vector2 = Vector2.ZERO if id.is_empty() else Skills.point_for(p, id, Skills.on_ground(p, id, mouse))
 	var pressed: bool = here and id.is_empty() and _on_its_way(p, a)
 	if pressed:
 		id = _way

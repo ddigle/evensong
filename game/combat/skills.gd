@@ -699,7 +699,43 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 ## Where a skill aimed at a point comes down with the cursor there (M9b); a choice skill of another shape: the cursor, its line runs over the
 ## ground toward it (ChoiceCasts.plan).
 static func point_for(p: Player, id: StringName, cursor: Vector2) -> Vector2:
-	return reach_point(p.data, p.sim_position, cursor, num_f(id, "range_px"), id != HEALING_MIST and id != ROSE_WINDOW) if at_point(id) else cursor.round()
+	return reach_point(p.data, p.sim_position, cursor, num_f(id, "range_px"), not _for_friends(id)) if at_point(id) else cursor.round()
+
+
+## Point `cursor` of player `p` as skill `id` means it where it works on the ground at foes (a circle, a line of blows, a bottle): on a foe's body, his
+## feet. A body is drawn up to Config.BODY_HIT_HEIGHT_PX over them, so the ground under the mouse lies behind him, and a line toward it passes him by.
+## Of two there, the one in front. By the foes as this machine shows them, before the press goes out (a leader: Combat.at_boss_feet, wherever it is
+## worked out). The controller's own point is a way from the hand, not a place (Pad.aim_point): the same way from his feet.
+static func on_ground(p: Player, id: StringName, cursor: Vector2) -> Vector2:
+	if not (id == POTION_THROW or not _for_friends(id) and (at_point(id) or Config.CHOICE_ROWS.has(id) and ChoiceCasts.runs(id))):
+		return cursor
+	if Pad.on and p.test_aim == null:
+		return (cursor - Pad.hand(p)).round()
+	var s: ItemStack = p.inventory.selected_stack()
+	var a: Arena = p.arena_provider.call() if p.arena_provider.is_valid() else null
+	if a == null or id == POTION_THROW and s != null and throw_picks_ally(s.id):
+		return cursor
+	var over: Vector2 = Combat.lifted(1.0)
+	var feet: Vector2 = Vector2.INF
+	for h: HereticSim in a.heretics:
+		if h.alive() and _on_body(cursor, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX) and (feet == Vector2.INF or h.pos.dot(over) < feet.dot(over)):
+			feet = h.pos
+	for c: CreatureSim in a.hunted():
+		if c.alive() and _on_body(cursor, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")) and (feet == Vector2.INF or c.pos.dot(over) < feet.dot(over)):
+			feet = c.pos
+	return cursor if feet == Vector2.INF else feet.round()
+
+
+## Light and mist to stand in: put down where friends are, who may stand behind a foe.
+static func _for_friends(id: StringName) -> bool:
+	return id == HEALING_MIST or id == ROSE_WINDOW
+
+
+## Whether `at` is on the body, `radius` px either side and `high` px up, of who stands at `feet`.
+static func _on_body(at: Vector2, feet: Vector2, radius: float, high: float) -> bool:
+	var off: Vector2 = at - feet
+	var up: float = off.dot(Combat.lifted(1.0))
+	return absf(off.cross(Combat.lifted(1.0))) <= radius and up >= 0.0 and up <= high
 
 
 # --- landing ------------------------------------------------------------------------------------------------

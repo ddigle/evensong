@@ -269,7 +269,8 @@ var skills_clock_external: bool = false
 var party_provider: Callable = Callable()
 ## Whether a foe this archer hit lately stands where a star could fall on it (ChoiceCasts.marked; Main; unset: the landing tells).
 var mark_provider: Callable = Callable()
-## The fight of the map it is on (Main; Arena), for a skill that picks a foe at the press (Thief.pick).
+## The fight of the map it is on (Main; Arena; a guest's: as he is shown it), for a skill that picks a foe at the press (Thief.pick) or lands on the
+## ground (Skills.on_ground).
 var arena_provider: Callable = Callable()
 ## M9a: the skill the playing action is (&"" = none), its slot and the ally it goes to (node instance id, 0 = none).
 var action_skill: StringName = &""
@@ -655,7 +656,8 @@ func party() -> Array[Player]:
 ## M9a: a skill key of slot `slot` resolved by Skills.prepare into frame `f` (the skill's action toward the target tile, its
 ## slot and target; the herbalist's throw as M6's THROW frame), or refused (the HUD's mark, skill_refused).
 func _skill_frame(f: NetProtocol.InputFrame, slot: int, mouse: Vector2) -> void:
-	var prep: Skills.Prepared = Skills.prepare(self, slot, mouse, party())
+	f.cursor = Skills.on_ground(self, Skills.slot_skill(self, slot), mouse)
+	var prep: Skills.Prepared = Skills.prepare(self, slot, f.cursor, party())
 	if prep.ok() and f.dash:
 		# M9 review (PROVISIONAL README "M9a 거부"): the dash pressed in the same tick wins (PlayerSim: an action does not start
 		# under a dash, the M6-fix rule), so the key is refused here with its HUD mark instead of vanishing (the host does the

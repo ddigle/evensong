@@ -189,7 +189,12 @@ static func _armed(p: Player) -> bool:
 
 
 static func _aim_from(p: Player) -> Vector2:
-	return Combat.aim_origin(p.sim_position) if _armed(p) else p.sim_position
+	return p.sim_position + hand(p)
+
+
+## From player `p`'s feet to where the stick's way begins: with a weapon in hand where its shots are seen, else nothing.
+static func hand(p: Player) -> Vector2:
+	return Combat.aim_origin(p.sim_position) - p.sim_position if _armed(p) else Vector2.ZERO
 
 
 ## The way from player `p` to the point `mouse` his frame aims at, for the tile he works on and the way he looks: from his feet; for the

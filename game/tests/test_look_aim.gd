@@ -89,6 +89,7 @@ func _check_heads(main: Main, view: View3D, where: String) -> void:
 	var tries: int = 0
 	var worst: float = 0.0
 	var missed: PackedStringArray = []
+	var behind: PackedStringArray = []
 	var there: Array[HereticSim] = arena.heretics.duplicate()
 	for h: HereticSim in there:
 		var at: Vector2 = h.pos
@@ -104,6 +105,8 @@ func _check_heads(main: Main, view: View3D, where: String) -> void:
 				arena.heretics.assign([h])
 				h.hp = Config.HERETIC_HP
 				h.pos = at
+				if Skills.on_ground(main.player, Skills.HOLY_BURST, meant).distance_to(at) > 1.0:
+					behind.append("%s (%.0f, %.0f)" % [at - feet, aside, up])
 				arena.shots.clear()
 				arena.player_attack(main.player, &"bow", main.player.make_frame(Vector2i.ZERO, meant, true, false, false).aim)
 				for t: int in 120:
@@ -118,6 +121,7 @@ func _check_heads(main: Main, view: View3D, where: String) -> void:
 	arena.heretics.clear()
 	arena.shots.clear()
 	check(tries > 40 and worst < 1.5 and missed.is_empty(), "%s: a shot at any part of a figure's picture hits him (%d tries, %.2f px off, missed %s)" % [where, tries, worst, ", ".join(missed.slice(0, 5))])
+	check(behind.is_empty(), "%s: and what works on the ground is meant for his feet (not %s)" % [where, ", ".join(behind.slice(0, 5))])
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 
 
