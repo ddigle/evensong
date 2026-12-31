@@ -342,6 +342,12 @@ func _check_calm(main: Main, view: View3D, map: int) -> void:
 	await await_frames(3)
 	check(friend.body_light.enabled and view.cards.lights().has(friend.body_light) and not [main.player, friend].any(func(p: Player) -> bool: return lamps._burns.has(p.body_light.get_instance_id())),
 		"map %d: nobody's own light takes a lamp's place" % map)
+	for lit: bool in [true, false] as Array[bool]:
+		friend.torch_glow = float(lit)
+		friend._light_body()
+		view.delve.burn(view.world.lighting.torches, view.cards, view.ground, DeepLamps.OUT_SEC)
+		check_eq([lamps._burns.has(friend.body_light.get_instance_id()), lamps._burns.has(main.player.body_light.get_instance_id())], [lit, false],
+			"map %d: but a torch in a friend's hand is a lamp (%s)" % [map, lit])
 	check(is_equal_approx(lamps.own.omni_range, DeepLamps.OWN_REACH), "map %d: it reaches as far as it should (%.2f)" % [map, lamps.own.omni_range])
 	check(card.mesh.layers == View3D.CARRIER and view.cards._of[friend].mesh.layers == 1, "map %d: his own light passes him by, not the friend" % map)
 	for c: Cards3D.Card in [card, view.cards._of[friend]] as Array[Cards3D.Card]:
@@ -388,7 +394,7 @@ func _check_own(main: Main, view: View3D, map: int) -> void:
 	TorchLight.set_body_light(me.body_light, false, 1.0)
 	burn.call()
 	var held: float = lamps.own.omni_range
-	check(held > DeepLamps.OWN_REACH * 1.3 and held < fire and held < DeepLamps.REACHES.y, "map %d: a torch's in his hand less far, and less than one on the ground (%.1f, %.1f, %.1f)" % [map, held, fire, DeepLamps.REACHES.y])
+	check(held > DeepLamps.OWN_REACH * 1.3 and is_equal_approx(held, fire), "map %d: a torch's in his hand as far (%.1f, %.1f); weaker than one on the ground: test_torch_held" % [map, held, fire])
 	TorchLight.set_body_light(me.body_light, false, 0.5)
 	burn.call()
 	check(lamps.own.omni_range > DeepLamps.OWN_REACH * 1.1 and lamps.own.omni_range < held * 0.9, "map %d: half up, half the way (%.1f)" % [map, lamps.own.omni_range])

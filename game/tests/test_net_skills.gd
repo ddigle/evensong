@@ -318,7 +318,8 @@ func _check_events_codec() -> void:
 	var bad: Array[Array] = []
 	var taunt_shot: NetProtocol.ShotEvent = _copy_event(shot)
 	taunt_shot.item = Skills.TAUNT
-	bad.append([taunt_shot, "a skill shot of a skill that shoots nothing (the taunt)"])
+	var rest: NetProtocol.ShotEvents = NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_SURFACE, [taunt_shot, burst] as Array[NetProtocol.ShotEvent]))
+	check(rest.ok and rest.strange == 1 and rest.events.size() == 1 and rest.events[0].same_as(burst), "a skill shot of a skill that shoots nothing (the taunt): that event alone is left out")
 	for row: Array in [["sub", Arena.BurstKind.size()], ["owner", Config.MAX_PLAYERS], ["follow", 200], ["radius", 0.0],
 			["arc_deg", 0.0]]:
 		var e: NetProtocol.ShotEvent = _copy_event(burst)

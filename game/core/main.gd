@@ -456,7 +456,7 @@ func _ready() -> void:
 		get_tree().set_auto_accept_quit(false)
 	hud = Hud.new()
 	hud.ask_alone = nobody_to_raise
-	hud.torch_tip = func() -> bool: return not _in_session() and torches_thrown < TorchThrow.TIPS and TorchThrow.offered()
+	hud.torch_tip = func() -> bool: return torches_thrown < TorchThrow.TIPS and TorchThrow.offered()
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
@@ -518,6 +518,7 @@ func _ready() -> void:
 		net.bot_collection.connect(toggle_collection)  # M11c: a bot's K
 		net.spread_crept.connect(_note_spread)  # 2-4a: the corruption near the light
 		net.day_broke.connect(take_morning)
+		net.torch_let_go.connect(_on_torch_let_go)
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
 		net.deeds_told.connect(_on_deeds_told)
@@ -793,6 +794,7 @@ func _physics_process(delta: float) -> void:
 			_note_served()
 		_say_shut_out()  # 2-3
 		_note_lifted()  # playtest start-3: the host lifts the altar
+		_show_torches()
 		_watch_respawn()  # playtest night-6: the respawn says where the bag lies
 		_tick_session_saves()  # M13b: the host's world age and autosave; a client's character from the host's first inventory on
 		return
@@ -6346,7 +6348,6 @@ func _throw_torch(cell: Vector2i) -> void:
 	land_torch()
 	torch_out = TorchThrow.Flight.new(current_world(), Combat.body_point(player.sim_position), cell)
 	torches_thrown += 1
-	player.torch_left()
 
 
 func _step_torch() -> void:
@@ -6354,8 +6355,30 @@ func _step_torch() -> void:
 		land_torch()
 
 
+## What this machine shows of a session's torches in the air. They are the host's (SessionHost.torches).
+var torches_shown: Array[TorchThrow.Flight] = []
+
+
+func _on_torch_let_go(map: int, from: Vector2, cell: Vector2i, mine: bool, late: int) -> void:
+	if mine:
+		torches_thrown += 1
+	if map == current_map and current_world() != null and current_world().data != null:
+		torches_shown.append(TorchThrow.Flight.new(current_world(), from, cell, late))
+
+
+func _show_torches() -> void:
+	for f: TorchThrow.Flight in torches_shown.duplicate() as Array[TorchThrow.Flight]:
+		if f.over():
+			torches_shown.erase(f)
+			f.gone()
+			if is_instance_valid(f.world):
+				f.world.lighting.again()  # as in land_torch
+
+
 ## What is in the air comes down now: it is there, or the world is written (no file may miss it).
 func land_torch() -> void:
+	if net != null and net.host != null and net.is_host():
+		net.host.land_torches()
 	if torch_out == null:
 		return
 	var t: TorchThrow.Flight = torch_out
