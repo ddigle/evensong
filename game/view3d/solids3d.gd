@@ -447,7 +447,9 @@ static func _leaf(key: StringName) -> Color:
 
 ## The leaves a crown throws up when it comes down, `dim` as bright as by day.
 static func burst(dim: float, leaf: Color = TURNED) -> GPUParticles3D:
-	var p: GPUParticles3D = View3D._specks(70, 1.7, 0.12, leaf * Color(dim, dim, dim))
+	if MapCam.now.dotted:
+		dim = 1.0  # they are lit as what else is there
+	var p: GPUParticles3D = View3D._specks(70, 1.7, 0.12, leaf * Color(dim, dim, dim), View3D.Bit.LEAF)
 	p.one_shot = true
 	p.emitting = false
 	p.explosiveness = 0.95

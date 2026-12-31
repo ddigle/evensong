@@ -16,6 +16,7 @@ extends Node
 
 ## PROVISIONAL (by eye): in how many px of its way a shot comes from the bow of a tall figure onto its line (_aside).
 const SHOT_EASE_PX: float = 40.0
+const CALLER: StringName = &"caller"  # of a burst's node: the TallFigure (its instance id) that does it itself (_calls)
 ## PROVISIONAL (measured on the five classes' pictures of 2026-12-31, which differ by a few dots but for the cleric's back, HAND_CLERIC_UP): where a tall figure's hand is as it lets a bottle or a torch
 ## go, by the way he looks (Aim.Sector): dots to the picture's right and down from his feet. A sheet that tells it itself (TallSheet, muzzle) comes first.
 const HANDS: PackedVector2Array = [Vector2(45, -62), Vector2(39, -30), Vector2(24, -26), Vector2(-38, -32), Vector2(-46, -54), Vector2(-32, -72), Vector2(-32, -66),
@@ -457,6 +458,7 @@ func _sync_bursts() -> void:
 		if sheet != &"":  # 2-3 R73: its strip (an arc turned to its aim)
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
 				MapCam.now.in_picture(Combat.aim_vector(b.aim)).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
+			sprite.visible = not _calls(b, n)
 			sprite.flip_v = SkillVfx.FROM_LEFT.has(sheet) and SwingArc.from_right(instance_from_id(b.owner_id) as Player, b.aim)
 			n.set_meta(BLADE, SkillVfx.is_blade(sheet, sprite.frame))
 			if SkillVfx.GROUND.has(sheet):
@@ -466,11 +468,26 @@ func _sync_bursts() -> void:
 		_set_texture(ring, burst_texture(b.kind, burst_frame(b.age), b.radius), -Vector2.ONE * burst_half(b.radius))
 	for id: int in bursts.keys():
 		if not seen.has(id):
+			var who: int = (bursts[id] as Node2D).get_meta(CALLER, 0)
+			var by: TallFigure = instance_from_id(who) as TallFigure if who != 0 else null
+			if by != null:
+				by.calls(-1.0)
 			_free(bursts[id])
 			bursts.erase(id)
 			if burst_grounds.has(id):
 				_free(burst_grounds[id])
 				burst_grounds.erase(id)
+
+
+## Whether burst `b` is a call and he who calls a tall figure: he does it himself then, with a light at the end of his blade; the strip's pillar stood before his
+## face. What is on the ground, as wide as it is heard, stays. `n`: the burst's node.
+func _calls(b: Arena.Burst, n: Node2D) -> bool:
+	var by: Player = instance_from_id(b.owner_id) as Player if b.kind == Arena.BurstKind.TAUNT and b.owner_id != 0 else null
+	if by == null or by.character.tall == null:
+		return false
+	by.character.tall.calls(float(b.age) / Config.SKILL_BURST_TICKS)
+	n.set_meta(CALLER, by.character.tall.get_instance_id())
+	return true
 
 
 ## 2-3: what of burst `b`, drawn with strip `sheet`, is on the ground where its blow lands, under everybody; the burst's node `n` moves there too (it

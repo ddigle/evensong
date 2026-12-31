@@ -8,6 +8,8 @@ const CLOTH: Color = Color(0.66, 0.68, 0.86)
 const LAMP_RIM: Color = Color(0.93, 0.6, 0.24)
 const LAMP_FLAME: Color = Color(1.0, 0.9, 0.62)
 const LAMP_AT: Vector2 = Vector2(6.0, -11.0)
+## A figure of his own whose sheet has no lamp holds ShotArt's "lamp", in the picture's dots; the middle of it from his feet as he looks out of the picture.
+const LAMP_FINE_AT: Vector2 = Vector2(3.75, -5.0)
 
 static var _lamp_picture: ImageTexture
 
@@ -34,13 +36,20 @@ func _init() -> void:
 
 func be_tall(on: bool) -> void:
 	super(on)
-	lamp.visible = tall == null or not tall.glows()
+	lamp.texture = ShotArt.sheet("lamp") if tall != null else _lamp_picture as Texture2D
+	lamp.scale = Vector2.ONE * (TallSheet.DOT if tall != null else 1.0)
+	_show_lamp()
 
 
 ## A figure of his own may have a lamp of its own.
 func _show_tall(sec: float) -> void:
 	super(sec)
+	_show_lamp()
+
+
+func _show_lamp() -> void:
 	lamp.visible = tall == null or not tall.glows()
+	lamp.position = LAMP_AT if tall == null else LAMP_FINE_AT * Vector2(-1.0 if tall.left() else 1.0, 1.0)
 
 
 func show_name(on: bool, player_feet: Vector2 = Vector2.INF) -> void:

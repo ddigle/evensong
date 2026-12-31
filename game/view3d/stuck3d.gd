@@ -139,8 +139,8 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 		_look.set_shader_parameter(&"enemy", HereticArt.texture(HereticArt.text(HereticArt.fx_row("bolt"), "file")))
 		_fine = _dotted("res://view3d/fine_arrow.gdshader")
 		_flight = _dotted("res://view3d/fine_flight.gdshader")
-	multimesh = _many(MOST, _look, SIDE)
-	_air.multimesh = _many(FLYING, _flight, AIR)
+	multimesh = many(MOST, _look, SIDE)
+	_air.multimesh = many(FLYING, _flight, AIR)
 	(_air.multimesh.mesh as QuadMesh).subdivide_depth = 1  # its middle row goes to the ground's height (fine_arrow.gdshaderinc)
 	_flight.set_shader_parameter(&"reach", AIR / 2.0 * Ground3D.PX)
 
@@ -153,7 +153,7 @@ static func _dotted(by: String) -> ShaderMaterial:
 	return m
 
 
-static func _many(count: int, look: ShaderMaterial, side: float) -> MultiMesh:
+static func many(count: int, look: ShaderMaterial, side: float) -> MultiMesh:
 	var q: QuadMesh = QuadMesh.new()
 	q.size = Vector2.ONE * side * Ground3D.PX
 	q.material = look
@@ -417,13 +417,13 @@ func _lay() -> void:
 		var back: Vector2 = Vector2.from_angle(angle) * (IN_WALL if s.cell != NONE else BACK * k)
 		var rises: float = 1.0 / cos(MapCam.now.angle) if MapCam.now.dotted else up  # a picture dot for dot is not foreshortened
 		var where: Vector3 = _ground.at(at, high * up) + MapCam.now.turned(Vector3(-back.x, back.y * rises, 0.0)) * Ground3D.PX
-		s.place = Transform3D(_faces(up, angle if turned else 0.0), where)
+		s.place = Transform3D(faces(up, angle if turned else 0.0), where)
 		s.look = Color(picture, clampf((stay_of(s) - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE_DOWN if stands else MINE, IN_WALL if s.cell != NONE else SIDE)
 		multimesh.set_instance_transform(i, s.place)
 		multimesh.set_instance_custom_data(i, s.look)
 	for i: int in flying.size():
 		var s: Arrow = flying[i]
-		s.place = Transform3D(_faces(up, 0.0), _ground.at(s.at, s.high * up))
+		s.place = Transform3D(faces(up, 0.0), _ground.at(s.at, s.high * up))
 		s.look = Color(s.picture, s.flown, s.angle, float(s.trail))
 		_air.multimesh.set_instance_transform(i, s.place)
 		_air.multimesh.set_instance_custom_data(i, s.look)
@@ -437,7 +437,7 @@ static func _picture(s: Arrow, column: int) -> float:
 
 
 ## A picture's stand before the camera, itself turned by `angle`.
-static func _faces(up: float, angle: float) -> Basis:
+static func faces(up: float, angle: float) -> Basis:
 	return Basis(Vector3.UP, MapCam.now.yaw) * Basis.from_scale(Vector3(1.0, up, 1.0)) * Basis(Vector3.BACK, -angle)
 
 
@@ -446,7 +446,7 @@ func _lay_knocked(i: int, s: Arrow, age: float, up: float) -> void:
 	var k: float = clampf(age / KNOCKED, 0.0, 1.0)
 	var angle: float = Ground3D.lies_at(s.way) + s.turns * k
 	var high: float = lerpf(Config.SHOT_DRAW_LIFT_PX, 2.0, k * k) + KNOCKED_UP * 4.0 * k * (1.0 - k)
-	s.place = Transform3D(_faces(up, 0.0 if MapCam.now.dotted else angle), _ground.at(s.from.lerp(s.at, k), high * up))
+	s.place = Transform3D(faces(up, 0.0 if MapCam.now.dotted else angle), _ground.at(s.from.lerp(s.at, k), high * up))
 	s.look = Color(_picture(s, posmod(roundi(angle / TAU * ShotArt.DIRS), ShotArt.DIRS)), clampf((LIES - age) / (LIES - KNOCKED), 0.0, 1.0), lerpf(1.0, FOES, k * k), SIDE)
 	multimesh.set_instance_transform(i, s.place)
 	multimesh.set_instance_custom_data(i, s.look)
