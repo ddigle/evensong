@@ -801,8 +801,14 @@ func hp_seen(id: int) -> Array:
 	return seen
 
 
+## The torches thrown on this map since SessionClient.on_shots last took them (TorchThrow.event_of), and the events of items not known here.
+var torches: Array[NetProtocol.ShotEvent] = []
+var strange: int = 0
+
+
 ## Shot events from the host. False when they are for another map.
 func on_shots(s: NetProtocol.ShotEvents) -> bool:
+	strange += s.strange
 	if s.map != map:
 		other_map += 1
 		return false
@@ -934,6 +940,9 @@ func clear_pools() -> void:
 ## M6b: a thrown potion's event: thrown (a track and its path), broke (its end; a track of its own when the
 ## thrown event never came here, a late client's).
 func _on_flask(e: NetProtocol.ShotEvent) -> void:
+	if e.item == TorchThrow.TORCH:
+		torches.append(e)
+		return
 	flask_events += 1
 	var tr: FlaskTrack = flasks.get(e.id, null)
 	if tr == null:

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films the miller's pinwheel (VillageTales): his tale's beginning, the new thing, his thanks once it stands; then the pinwheel: F there and what it says,
 ## and its sails a quarter of a second on. For list.txt, once for each village, and once in a wind:
-##   script|film.gd|--map=new --seed=9 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
+##   script|film.gd|--map=new --seed=9 --time=21000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
 ## Pictures: OUT/miller_<village>_<sky>_<begins | gives | thanks | before | told | turned>.png
 var _out: String = ""
 var _blind: bool = false

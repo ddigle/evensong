@@ -372,10 +372,12 @@ func _check_flask_codec() -> void:
 	var cases: Dictionary[String, PackedByteArray] = {}
 	var c: PackedByteArray = bytes.duplicate()
 	c[2 + 5] = ItemDB.index_of(&"bow")
-	cases["a thrown bow"] = c
+	var rest: NetProtocol.ShotEvents = NetProtocol.decode_shots(c)
+	check(rest.ok and rest.strange == 1 and rest.events.size() == 1 and rest.events[0].same_as(sp), "a thrown bow: that event alone is left out")
 	c = bytes.duplicate()
-	c[2 + NetProtocol.FLASK_THROW_SIZE + 5] = ItemDB.index_of(&"sword")
-	cases["a broken sword"] = c
+	c[2 + NetProtocol.FLASK_THROW_SIZE + 5] = ItemDB.index_of(TorchThrow.TORCH)
+	rest = NetProtocol.decode_shots(c)
+	check(rest.ok and rest.strange == 1 and rest.events.size() == 1 and rest.events[0].same_as(t), "a broken torch: that event alone is left out")
 	c = bytes.duplicate()
 	c.encode_float(2 + 23, t.pos.y + Config.THROW_RANGE_PX + 8.0)
 	cases["thrown farther than the range"] = c

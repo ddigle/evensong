@@ -25,6 +25,8 @@ func _go() -> void:
 	_main.hud.set_process_input(false)  # the desktop's own mouse is not his
 	_main.hud.hover_point = Hud.NOWHERE
 	await _wait(60)
+	while View3D.live != null and View3D.live.delve != null and View3D.live.delve.lamps == null:  # it is furnished bit by bit
+		await physics_frame
 	var p: Player = _main.player
 	var below: bool = p.data.map_id != Config.MAP_SURFACE
 	var by_day: bool = not below and _main.day_clock.darkness() < 0.3
@@ -32,7 +34,7 @@ func _go() -> void:
 	for clear: int in range(CLEAR, 0, -1):
 		if at == TorchThrow.NOWHERE:
 			at = _far(p.data, clear)
-	print("FILM %s at %s, dark %.2f" % [Config.MAP_NAMES[p.data.map_id], at, _main.day_clock.darkness()])
+	print("FILM %s at %s, dark %.2f, wide dungeon's picture=%s" % [Config.MAP_NAMES[p.data.map_id], at, _main.day_clock.darkness(), View3D.live != null and View3D.live.delve != null])
 	if at == TorchThrow.NOWHERE:
 		quit()
 		return
@@ -100,18 +102,29 @@ static func _feet(c: Vector2i) -> Vector2:
 	return Vector2(c.x * Config.TILE + 8, c.y * Config.TILE + 14)
 
 
-## The open spot farthest from every fire and from the altar's own light.
+## The open spot farthest from every fire, from the altar's own light and, below, from the wide dungeon's painted lamps (DeepLamps); outside the boss's room, which
+## has its own.
 func _far(d: WorldData, clear: int) -> Vector2i:
 	var fires: Array[Vector2i] = [Vector2i(d.altar_center_px()) / Config.TILE]
 	for y: int in d.size.y:
 		for x: int in d.size.x:
 			if d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) in [WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_SHRINE, WorldData.PLACEABLE_TORCH]:
 				fires.append(Vector2i(x, y))
+	var room: Rect2i = Rect2i()
+	if d.map_id == Config.MAP_DUNGEON2:
+		room = BossRoom.for_saint(d.world_seed, d.size).room.grow(8)
+	elif d.map_id == Config.MAP_DUNGEON:
+		room = BossRoom.for_seed(d.world_seed, d.size).room.grow(8)
+	if View3D.live != null and View3D.live.delve != null:
+		for l: DeepLamps.Lamp in View3D.live.delve.lamps.lamps:
+			fires.append(Vector2i(floori(l.at.x), floori(l.at.z * Ground3D.A)))
 	var best: float = 0.0
 	var out: Vector2i = TorchThrow.NOWHERE
 	for y: int in range(20, d.size.y - 20):
 		for x: int in range(20, d.size.x - 20):
 			var c: Vector2i = Vector2i(x, y)
+			if room.has_point(c):
+				continue
 			var dark: float = INF
 			for f: Vector2i in fires:
 				dark = minf(dark, Vector2(f - c).length())

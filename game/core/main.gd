@@ -185,8 +185,9 @@ var straw_word: StrawWord = StrawWord.new()
 var _straw_shown: int = 0  # how many of the scarecrow's numbers (Straw.shown) the farmer has been asked about
 var _folk_data: WorldData
 var _folk_kind: int = Village.Kind.NONE
-## R92 (_note_waiting_plots): the plots told of this run, and how many looks running another one waited.
+## R92 (_note_waiting_plots): the plots told of on day _plots_day, and how many looks running another one waited.
 var _plots_told: Array[StringName] = []
+var _plots_day: int = 0
 var _plots_waited: int = 0
 ## M3a: the worlds by map id (offline: the surface and the dungeon; in a session the surface only),
 ## and the map the local player is on.
@@ -457,7 +458,7 @@ func _ready() -> void:
 		get_tree().set_auto_accept_quit(false)
 	hud = Hud.new()
 	hud.ask_alone = nobody_to_raise
-	hud.torch_tip = func() -> bool: return not _in_session() and torches_thrown < TorchThrow.TIPS and TorchThrow.offered()
+	hud.torch_tip = func() -> bool: return torches_thrown < TorchThrow.TIPS and TorchThrow.offered()
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
@@ -519,6 +520,7 @@ func _ready() -> void:
 		net.bot_collection.connect(toggle_collection)  # M11c: a bot's K
 		net.spread_crept.connect(_note_spread)  # 2-4a: the corruption near the light
 		net.day_broke.connect(take_morning)
+		net.torch_let_go.connect(_on_torch_let_go)
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
 		net.deeds_told.connect(_on_deeds_told)
@@ -794,6 +796,7 @@ func _physics_process(delta: float) -> void:
 			_note_served()
 		_say_shut_out()  # 2-3
 		_note_lifted()  # playtest start-3: the host lifts the altar
+		_show_torches()
 		_watch_respawn()  # playtest night-6: the respawn says where the bag lies
 		_tick_session_saves()  # M13b: the host's world age and autosave; a client's character from the host's first inventory on
 		return
@@ -2407,6 +2410,8 @@ func step_folk() -> void:
 	folk.altar_at(world.data.altar_rect)
 	folk.first_day(_first_morning(), world.spawn_point(0), hello.waits)
 	var stand: Array[StringName] = world.village.standing_plots()
+	if visit != null and visit.turns_midday(day_clock.ticks, world_progress()):
+		hello.forget(visit.late)
 	_feast_wait -= 1
 	if _feast_wait < 0:
 		_feast_wait = 29
@@ -2436,6 +2441,7 @@ func step_folk() -> void:
 	_step_table(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+		_note_moved()
 
 
 ## IMPL: how often the bag is looked at for what the villagers asked for (ticks).
@@ -2906,9 +2912,13 @@ func _look_for_feast(stand: Array[StringName]) -> void:
 	print("EVENSONG_FEAST day=%d ticks=%d" % [day, day_clock.ticks])
 
 
-## R92: a house the altar's tier brings that something keeps from rising is told of once (Village.WAIT_NOTE_TRIES looks after it was due), on every
-## machine of a session, from the cells it has.
+## R92: a house the altar's tier brings that something keeps from rising is told of once a day (Village.WAIT_NOTE_TRIES looks after it was due), on every
+## machine of a session, from the cells it has: with what it is, if the map shows it.
 func _note_waiting_plots() -> void:
+	var p: WorldProgress = world_progress()
+	if p != null and p.day != _plots_day:
+		_plots_day = p.day
+		_plots_told.clear()
 	var due: Array[StringName] = Village.waiting_plots(world.data, WorldProgress.tier_of(world.data))
 	if due.all(func(id: StringName) -> bool: return _plots_told.has(id)):
 		_plots_waited = 0
@@ -2916,7 +2926,18 @@ func _note_waiting_plots() -> void:
 	_plots_waited += 1
 	if _plots_waited > Village.WAIT_NOTE_TRIES and hud != null:
 		_plots_told.append_array(due)
-		hud.note(NamesKo.plot_waits(due), Config.NOTE_GOAL_MS)
+		var words: String = NamesKo.plot_waits(due)
+		if due.size() == 1:
+			var at: Vector2i = Village.origin_of(world.data) + Village.layout_of(world.data).plot(due[0]).cells[0]
+			words = NamesKo.plot_waits_for(due[0], Village.in_the_way(world.data, due[0]), Morning.middle_px(at) - player.sim_position)
+		hud.note(words, Config.NOTE_GOAL_MS)
+
+
+## What lay where a house stands now was laid beside it, perhaps out of his sight: he is told, on every machine that saw the edits.
+func _note_moved() -> void:
+	if hud != null and world.drops_moved:
+		world.drops_moved = false
+		hud.note(NamesKo.DROPS_MOVED, Config.NOTE_GOAL_MS)
 
 
 ## What `id` does in return for its request (VillageFavour), alone: the farmer's watering is done here; the words, "" for none.
@@ -6361,7 +6382,6 @@ func _throw_torch(cell: Vector2i) -> void:
 	land_torch()
 	torch_out = TorchThrow.Flight.new(current_world(), Combat.body_point(player.sim_position), cell)
 	torches_thrown += 1
-	player.torch_left()
 
 
 func _step_torch() -> void:
@@ -6369,8 +6389,30 @@ func _step_torch() -> void:
 		land_torch()
 
 
+## What this machine shows of a session's torches in the air. They are the host's (SessionHost.torches).
+var torches_shown: Array[TorchThrow.Flight] = []
+
+
+func _on_torch_let_go(map: int, from: Vector2, cell: Vector2i, mine: bool, late: int) -> void:
+	if mine:
+		torches_thrown += 1
+	if map == current_map and current_world() != null and current_world().data != null:
+		torches_shown.append(TorchThrow.Flight.new(current_world(), from, cell, late))
+
+
+func _show_torches() -> void:
+	for f: TorchThrow.Flight in torches_shown.duplicate() as Array[TorchThrow.Flight]:
+		if f.over():
+			torches_shown.erase(f)
+			f.gone()
+			if is_instance_valid(f.world):
+				f.world.lighting.again()  # as in land_torch
+
+
 ## What is in the air comes down now: it is there, or the world is written (no file may miss it).
 func land_torch() -> void:
+	if net != null and net.host != null and net.is_host():
+		net.host.land_torches()
 	if torch_out == null:
 		return
 	var t: TorchThrow.Flight = torch_out

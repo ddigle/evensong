@@ -648,6 +648,8 @@ func _check_words_fit() -> void:
 		NamesKo.DEAD_BAG, NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE, NamesKo.DARK_FIRST, NamesKo.rare_zone(), NamesKo.friend_down("herbalist"), NamesKo.friend_down("herbalist", true, true),
 		NamesKo.bag_dropped(5, 120), NamesKo.bag_dropped(-1, 0, Config.MAP_DUNGEON2), NamesKo.DOWN % 30,
 		NamesKo.plot_waits([&"inn", &"smithy", &"lamps1", &"mill", &"house_w", &"house_e", &"lamps2"] as Array[StringName]),
+		NamesKo.plot_waits_for(&"smithy", &"bag", Vector2(-1, 1)), NamesKo.plot_waits_for(&"smithy", &"altar", Vector2(-1, 1)),
+		NamesKo.DROPS_MOVED, NamesKo.plot_waits_for(&"smithy", &"wall", Vector2(-1, 1)), NamesKo.plot_waits_for(&"smithy", &"", Vector2(-1, 1)),
 		NamesKo.road_out(Vector2(-1, 1)), NamesKo.entry_how(Config.COLLECTION_ENTRIES[2]), NamesKo.next_enter2(Vector2i(-9, 9)), NamesKo.NEXT_SAINT, NamesKo.NEXT_RAISE2, NamesKo.RELIC_FELL]
 	for text: String in lines:
 		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])

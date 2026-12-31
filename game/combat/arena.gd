@@ -1055,7 +1055,7 @@ func _rests(pid: int, p: Player) -> bool:
 
 ## R81 (사람이 정함 "오래된 것부터 지움"): once `edits` are applied, the map holds no more than Config.DROPS_SWEEP_AT drops: the oldest
 ## plain ones (WorldItems.oldest_plain_drops: no relic, none in a death bag, none `edits` already remove) go, a drop-remove edit each. The
-## newest Config.DROPS_LOOSE_KEPT stay (up to Config.MAX_DROPS in all).
+## last Config.DROPS_LOOSE_KEPT in that order (the newest, and the crystals by a lamp) stay (up to Config.MAX_DROPS in all).
 func _sweep_drops(edits: Array[EditLog.WorldEdit]) -> void:
 	if data == null:
 		return
