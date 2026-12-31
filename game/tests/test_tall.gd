@@ -117,6 +117,11 @@ func _check_weapon() -> void:
 	check(on.distance_to(end) < 0.5, "the blade's end, and not the shield's rim (%s, %s)" % [on, end])
 	var middle: Vector2 = c.tall.weapon(false)
 	check(middle.distance_to(end) > 3.0 and middle.y > on.y, "or the middle of all of it (%s)" % middle)
+	c.wields = TallSheet.BASIC
+	c.tall.show_now()
+	check(c.tall.weapon(true).distance_to(end) < 0.5, "his first blade, drawn with his arm, ends where the silver one does (%s)" % c.tall.weapon(true))
+	c.wields = &"silver"
+	c.tall.show_now()
 	c.side = Aim.Sector.WEST
 	c.tall.show_now()
 	check(c.tall.weapon(true).distance_to(end * Vector2(-1.0, 1.0)) < 0.5, "mirrored as he looks the other way (%s)" % c.tall.weapon(true))
