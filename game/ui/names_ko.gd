@@ -1901,6 +1901,8 @@ const HAULER_RUNS: String = "짐을 진 자가 달아납니다 · 땅을 파고 
 const HAULER_FAR: String = "짐을 진 자가 달아납니다 · {at}"
 const HAULER_CAUGHT: String = "짐이 바닥에 쏟아졌습니다"
 const HAULER_GONE: String = "짐을 진 자를 놓쳤습니다 · 날이 바뀌면 다시 지나갑니다"
+## The quiet thing of the day (DayFind; 임시 글): what is said once its lantern burns.
+const FIND_LIT: String = "등불이 켜졌습니다 · 오늘은 이 방에서 적이 나오지 않습니다"
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
 const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 열면 이길 때까지 닫히지 않습니다"
