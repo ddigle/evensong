@@ -470,6 +470,7 @@ const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", 
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
 ## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice), HAND 3 (its map, the villager, the day's low byte).
+## v29: a USE's slot may be one past the hotbar: the drink key's potion.
 ## v29: ARMOR 2 (what, value). SWAP 2: the slot of the bag past the hotbar (InputFrame.slot) and the hotbar slot in the sender's hand
 ## (InputFrame.count) that change places (Inventory.swap_with_hand). STOW 7: a chest's tile and the slots of the bag to put away (InputFrame.count).
 ## SUIT 11: a chest's tile, the places to change (InputFrame.slot, Suit.mask) and the chest slot of each, seen empty or not (InputFrame.count, Suit.words).
@@ -1755,7 +1756,7 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.slot = bytes.decode_u8(at)
 			f.cell = Vector2i(bytes.decode_s16(at + 1), bytes.decode_s16(at + 3))
 			f.aim = bytes.decode_u8(at + 5)
-			return f.slot < Config.HOTBAR_SLOTS
+			return f.slot < Config.INVENTORY_SLOTS  # v29: past the hotbar a healing potion only, which is the host's to say (SessionHost.run_frame)
 		Op.PICKUP, Op.TRAVEL, Op.ALTAR_LIFT, Op.ALTAR_PLACE, Op.DOOR:
 			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
 			return true
