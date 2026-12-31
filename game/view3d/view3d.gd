@@ -1053,7 +1053,7 @@ func _over_mat(how: String, order: int) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = shader("res://view3d/%s.gdshader" % how)
 	m.set_shader_parameter(&"view", flat.above.get_texture())
-	m.render_priority = order
+	m.render_priority = order + (4 if MapCam.now.dotted else 0)  # there after the marks on the ground (AimMark3D.TURN)
 	return m
 
 
@@ -1461,7 +1461,7 @@ func _follow(delta: float) -> void:
 		_shadows(at)
 	if aim_mark != null:
 		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat)
-		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark])
+		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
 		burning.follow(fight, flat)
 	_calm_folk(delta)
 	_mark_lamps()

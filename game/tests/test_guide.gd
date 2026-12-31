@@ -130,6 +130,15 @@ func _check_turn_hint(main: Main) -> void:
 		main.select_hotbar(1)
 	check(h.turn_hint == null and not h.turn_hint_rect().has_area(), "turned %d times: known" % TurnHint.TURNS)
 	main.select_hotbar(-1)
+	var window: Vector2i = MapCam.window
+	MapCam.window = Config.WINDOW_SIZE
+	MapCam.now = MapCam.MA
+	check(SkillRow.on() and h.turn_hint_rect().has_area(), "in the turned look the mouse stays")
+	var at_slot: int = inv.selected
+	main.select_hotbar(1)
+	check(inv.selected != at_slot and h.turn_hint == null and h.turn_hint_rect().has_area(), "and the hotbar turns with nobody counting")
+	MapCam.now = MapCam.OLD
+	MapCam.window = window
 	inv.slots.assign(held)
 	inv.select(was)
 	inv.changed.emit()
@@ -629,10 +638,19 @@ func _check_herbs(bag: Inventory) -> void:
 	bag.add(herb, 1)
 	check_eq([Main.leader_step(bag, false, e), e.tells], [NamesKo.next_leader(), ""], "three: the leader")
 	check_eq(Main.lacks(bag, Main.LEADER_HERBS), &"", "and nothing lacks")
+	# The potions come before the herbs: with fewer than three he is told of both under the leader's line.
+	var poor: Inventory = Inventory.new()
+	poor.add(&"potion_healing", Main.LEADER_POTIONS - 1)
+	e.herbs_had = false
+	check_eq([Main.leader_step(poor, false, e), e.wants, e.tells], [NamesKo.next_leader(), &"potion_healing", NamesKo.hint_herbs_too()], "two potions, no herbs: the leader, and a word of both")
+	e.tells = ""
+	poor.add(herb, Main.LEADER_HERBS)
+	check_eq([Main.leader_step(poor, false, e), e.wants, e.tells], [NamesKo.next_leader(), &"potion_healing", ""], "the herbs in his bag: the potions alone")
 	none.add(herb, Main.LEADER_HERBS + 1)
 	check(Main.sells_for(none, null, Main.LEADER_HERBS) == Shop.pays_for(herb) and Main.sells_for(none) > Main.sells_for(none, null, Main.LEADER_HERBS), "short of money for a potion he is not told to sell them")
 	check(NamesKo.next_herbs(2, 3).contains(NamesKo.skill(Skills.HEALING_MIST)), "the line names what takes them")
-	for words: String in [NamesKo.next_herbs(2, 3), NamesKo.hint_herbs(), NamesKo.hold_out(herb)]:
+	check(Main.LEADER_HERBS == 3 and NamesKo.hint_herbs_too().contains("셋"), "as many as it says")
+	for words: String in [NamesKo.next_herbs(2, 3), NamesKo.hint_herbs(), NamesKo.hint_herbs_too(), NamesKo.hold_out(herb)]:
 		check(not words.contains("{") and UiText.width(words) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' fits (%d px)" % [words, UiText.width(words)])
 
 
@@ -665,7 +683,7 @@ func _check_words_fit() -> void:
 			NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.stones(), 10, 10),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 2, 2),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 2, 2), NamesKo.next_place(&"relic_bench", true),
-			NamesKo.NEXT_PLACE_BENCH_GREEN, NamesKo.next_place(&"relic_bench", true, true),
+			NamesKo.next_place_bench_green(), NamesKo.next_place(&"relic_bench", true, true),
 			NamesKo.next_place(&"relic_bench", false), NamesKo.NEXT_RELIC_LIES, NamesKo.NEXT_RELIC_LIES_FULL, NamesKo.NEXT_RELIC_STORED, NamesKo.next_enter2(Vector2i(-9, 9)), NamesKo.NEXT_SAINT,
 			NamesKo.next_anvil(10, 10), NamesKo.next_leader(), NamesKo.next_leader("북서쪽"), NamesKo.next_leader("", "북서쪽"), NamesKo.next_anvil(10, 10, true, true, "북서쪽"), NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
@@ -1090,6 +1108,7 @@ func _check_sent_down(main: Main) -> void:
 	bag.seen[weapon] = true
 	var leader: String = NamesKo.next_leader(main._way_down())
 	check_eq([line.call()[0], main._sent_down], [leader, true], "his weapon had: the leader")
+	_check_both_told(main, line)
 	check(main.travel(Config.MAP_DUNGEON), "setup: down")
 	main._leader_seen = true  # the side is _check_leader_met's
 	leader = NamesKo.next_leader()
@@ -1110,6 +1129,59 @@ func _check_sent_down(main: Main) -> void:
 	progress.boss_defeated = false
 	bag.seen.erase(weapon)
 	bag.slots = had
+
+
+## A herbalist up there with the leader's line, short of potions and of herbs: the row says the one and then the other, a guest's as well; the potions had, the
+## line is the herbs'.
+func _check_both_told(main: Main, line: Callable) -> void:
+	var p: Player = main.player
+	var bag: Inventory = p.inventory
+	var had: Array[ItemStack] = _copied(bag)
+	var seen: Dictionary = bag.seen.duplicate()
+	var was: String = p.character.class_id
+	var ran: int = main._ticks_run
+	var calls: StringName = main._village_calls
+	p.character.class_id = "herbalist"
+	main._village_calls = &""
+	var weapon: StringName = Main.weapon_wanted(bag, "herbalist")
+	_without(bag, [&"potion_healing", Config.HERBALIST_MATERIAL_ITEM])
+	bag.add(Config.HERBALIST_MATERIAL_ITEM, Main.LEADER_HERBS)
+	line.call()
+	check(not main._herbs_had, "three before he is sent to the leader: sold, he still is to hear of them")
+	bag.seen[weapon] = true
+	_without(bag, [Config.HERBALIST_MATERIAL_ITEM])
+	var leader: String = NamesKo.next_leader(main._way_down())
+	for role: NetSession.Role in [NetSession.Role.OFFLINE, NetSession.Role.HOST, NetSession.Role.CLIENT]:
+		main._ticks_run = 0
+		var first: Array = line.call(role)
+		var wide: int = main.hud._next_step_width()
+		main._ticks_run = Main.HINT_TURN_TICKS
+		var then: Array = line.call(role)
+		check(wide == main.hud._next_step_width() and wide >= UiText.width(str(first[1])) and wide >= UiText.width(str(then[1])), "role %d: one plate for both (%d px)" % [role, wide])
+		main._ticks_run = 2 * Main.HINT_TURN_TICKS
+		check(str(first[0]) == leader and str(first[1]).begins_with("물약은 셋쯤"), "role %d: the potions first (%s)" % [role, first])
+		check_eq([then, line.call(role)], [[leader, NamesKo.hint_herbs_too()], first], "role %d: then the herbs, and the potions again" % role)
+	bag.add(&"potion_healing", Main.LEADER_POTIONS)
+	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()], [NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()]], "three potions: the herbs")
+	bag.add(Config.HERBALIST_MATERIAL_ITEM, Main.LEADER_HERBS)
+	check_eq(line.call(), [leader, ""], "all three: the leader")
+	_without(bag, [Config.HERBALIST_MATERIAL_ITEM])  # a mist takes them
+	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[leader, ""], [leader, ""]], "spent: he is not sent for them again")
+	_without(bag, [&"potion_healing"])
+	main._ticks_run = Main.HINT_TURN_TICKS
+	check(str(line.call()[1]).begins_with("물약은 셋쯤") and main.hud.next_hint_other.is_empty(), "nor does the row speak of them, nor keep room")
+	main._herbs_had = false
+	p.character.class_id = was
+	main._village_calls = calls
+	main._ticks_run = ran
+	bag.seen.assign(seen)
+	bag.slots = had
+
+
+static func _without(bag: Inventory, ids: Array[StringName]) -> void:
+	for i: int in bag.size():
+		if bag.stack_at(i) != null and bag.stack_at(i).id in ids:
+			bag.slots[i] = null
 
 
 static func clear_notes(main: Main) -> void:

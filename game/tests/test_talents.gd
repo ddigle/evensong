@@ -386,15 +386,39 @@ func _check_hidden() -> void:
 	a.spawn_heretic(C.feet(Vector2i(18, 10)), HereticSim.HOUND, true)
 	a.spawn_heretic(C.feet(Vector2i(17, 12)), HereticSim.HOUND)
 	a.spawn_heretic(C.feet(Vector2i(10 + Config.TALENT_MARKS_TILES + 1, 10)), HereticSim.ROOT, true)
-	var none: Array[Vector2i] = []
+	var near: HereticSim = a.heretics[0]
+	var root: HereticSim = a.spawn_heretic(C.feet(Vector2i(8, 12)), HereticSim.ROOT, true)
+	var none: Array[HereticSim] = []
 	check_eq(Talents.marks(a, p), none, "no hat: nothing")
 	p.inventory.wear(piece(&"hat_t2", Talents.SPITS))
 	check_eq(Talents.marks(a, p), none, "the other talent: nothing")
 	p.inventory.wear(piece(&"hat_t2", Talents.HIDDEN))
-	check_eq(Talents.marks(a, p), [Vector2i(18, 10)] as Array[Vector2i], "the elite behind the wall, not the ordinary one, nor one too far")
+	check_eq(Talents.marks(a, p), [root, near] as Array[HereticSim], "the elites, behind the wall too, the nearest first; not the ordinary one, nor one too far")
+	check_eq(Talents.sunk(Talents.marks(a, p)), [] as Array[Vector2i], "who stands there needs no star")
+	root.sink_in = 30
+	check_eq(Talents.sunk(Talents.marks(a, p)), [Vector2i(8, 12)] as Array[Vector2i], "who is under the ground has one")
 	p.talents = null
 	check_eq(Talents.marks(a, p), none, "his talents at rest: nothing")
 	check_eq(Talents.marks(null, p), none, "nor where nobody fights")
+	# in the picture (its middle is the player, 480 x 270): those out of it alone, the nearest three; one that aims at him has its ember
+	var shown: ShotMarks = ShotMarks.new()
+	add_node(shown)
+	var view: Vector2 = Vector2(480.0, 270.0)
+	var origin: Vector2 = view / 2.0 - p.sim_position
+	shown.eye = func(at: Vector2) -> Vector2: return at + origin
+	var far: Array[HereticSim] = []
+	for i: int in 5:
+		far.append(a.spawn_heretic(p.sim_position + Vector2(260.0 + 10.0 * i, 0.0), HereticSim.HOUND, true))
+	shown.elites = [near, far[0], far[1], far[2], far[3]] as Array[HereticSim]
+	shown.foes = [far[1], far[4]] as Array[HereticSim]
+	check_eq(shown.told(view), [far[1], far[4], far[0], far[2], far[3]] as Array[HereticSim], "the two that aim, and the elites out of the picture, one mark each")
+	shown.foes.clear()
+	check_eq(shown.told(view), [far[0], far[1], far[2]] as Array[HereticSim], "the nearest three")
+	var star: Image = ShotMarks.picture(Vector2.DOWN, -1.0).get_image()
+	var mid: int = star.get_width() / 2
+	check(star.get_pixel(mid, mid) == DustView.STAR_LIGHT and star.get_pixel(mid + 3, mid) == DustView.MARK and star.get_pixel(mid, mid + ShotMarks.RADIUS + 3) == DustView.MARK
+		and star.get_pixel(mid + 3, mid + 3).r < 0.2 and star.get_pixel(mid, 0).a == 0.0, "a star, and a point on its side")
+	check(ShotMarks.picture(Vector2.DOWN, 1.0).get_image().get_pixel(mid, mid) != DustView.STAR_LIGHT, "an ember is none")
 	var dust: DustView = DustView.new()
 	add_node(dust)
 	dust.data = d
@@ -403,7 +427,7 @@ func _check_hidden() -> void:
 	add_node(stars)
 	stars.follow(dust, d)
 	check(stars.visible and stars.cells == ({Vector2i(18, 10): DustView.MARK} as Dictionary[Vector2i, Color]), "through a wide dungeon's rock as well")
-	dust.mark(none)
+	dust.mark([] as Array[Vector2i])
 	stars.follow(dust, d)
 	check(not stars.visible, "and gone")
 
@@ -465,8 +489,6 @@ func _check_words() -> void:
 			of = InfoCard.of_gear(has, p.inventory, p)
 			check(of.says(NamesKo.talent_of(has)) and of.says(NamesKo.talent_does(r.rune, true)), "%s beside another, %d left: said" % [r.id, left])
 			check(InfoCard.height_of(of, InfoCard.rows_of(of).size()) <= InfoCard.BAG_MAX_H, "%s beside another, %d left: and fits" % [r.id, left])
-		p.talents = null
-		check(InfoCard.of_gear(has, p.inventory, p).says(NamesKo.talent_of(has, true)), "%s: and that it rests in a session" % r.id)
 
 
 ## A host cuts none in: the talents are a character's, and it knows only its own.
@@ -526,6 +548,7 @@ func _check_game() -> void:
 		main.talents.count(HereticSim.HOUND)
 		main._watch_talents()
 		check(main.hud.notes_or_will(NamesKo.talent_count(HereticSim.HOUND, n + 1)), "the %d. is said" % (n + 1))
+	check_eq(main.talents.fresh, [HereticSim.HOUND] as Array[StringName], "its rows are to be shown him")
 	main.open_crafting(station)
 	var now: Array[Crafting.Recipe] = _shown(main)
 	check_eq(now.map(func(r: Crafting.Recipe) -> int: return r.rune), [Talents.FANGS, Talents.LEADER], "three: both of the hound's, for his weapon")
@@ -550,13 +573,16 @@ func _check_game() -> void:
 		if check(made_at >= 0 and made_at + 2 < list.size(), "setup: the row that makes %s (%d of %d)" % [of, made_at, list.size()]):
 			check_eq([list[made_at + 1].id, list[made_at + 2].id], [StringName("talent_%d_%s" % [2 * i + 1, of]), StringName("talent_%d_%s" % [2 * i + 2, of])], "its two under it")
 	check(main.hud.crafting.in_view(main.hud.crafting.recipes.find(_row(Talents.LEADER, silver))), "the weapon's are in view as the window opens")
+	main.close_crafting()
+	_check_new_rows(main, station)
+	main.open_crafting(station)
 	check_eq(_shown(main).size(), 6, "six, each once")
 	main.hud.crafting.refresh()
 	check_eq(_shown(main).size(), 6, "and looked at again as well")
 	main.close_crafting()
 	for part: int in p.inventory.worn.size():
 		p.inventory.worn[part] = null
-	# what he swings with goes to the blow (Main._attack), and none of it in a session
+	# what he swings with goes to the blow (Main._attack), in a session too, where nothing is counted for his character yet
 	main.ensure_combat(Config.MAP_SURFACE)
 	var arena: Arena = main.arenas[Config.MAP_SURFACE]
 	p.gear_on = true
@@ -572,21 +598,58 @@ func _check_game() -> void:
 		by.hp = by.max_hp()
 		main._attack(p, silver)
 		check(not struck.alive() and by.alive(), "setup: one falls, the other stands (%d, %d)" % [struck.hp, by.hp])
-		check_eq(by.cowed, role != NetSession.Role.HOST, "a swing of his own silver sword (%s)" % ("a session's" if role == NetSession.Role.HOST else "alone"))
+		check(by.cowed and (p.talents == main.talents) == (role != NetSession.Role.HOST), "a swing of his own silver sword (%s)" % ("a session's" if role == NetSession.Role.HOST else "alone"))
 		for h: HereticSim in [struck, by] as Array[HereticSim]:
 			arena.heretics.erase(h)
 		main.net.role = was
 	main._watch_talents()
-	# the hat's own: the elite's tile in the view, and gone with the hat
-	var far: HereticSim = arena.spawn_heretic(p.sim_position + Vector2(100, 0), HereticSim.HOUND, true)
+	# the hat's own: the elite handed to the marks, a star on its tile while it is under the ground
+	var far: HereticSim = arena.spawn_heretic(p.sim_position + Vector2(100, 0), HereticSim.ROOT, true)
 	p.inventory.wear(piece(&"hat_t2", Talents.HIDDEN))
 	main._watch_talents()
-	check_eq(main.current_world().dust_view.marked, [Aim.feet_cell(far.pos)] as Array[Vector2i], "a star on the elite's tile")
+	check(main.hud.shot_marks.elites == ([far] as Array[HereticSim]) and main.current_world().dust_view.marked.is_empty(), "the HUD is told of it, no star on it")
+	far.sink_in = 30
+	main._watch_talents()
+	check_eq(main.current_world().dust_view.marked, [Aim.feet_cell(far.pos)] as Array[Vector2i], "under the ground: a star on its tile")
 	arena.heretics.erase(far)
 	main._watch_talents()
-	check(main.current_world().dust_view.marked.is_empty(), "none left: no star")
+	check(main.current_world().dust_view.marked.is_empty() and main.hud.shot_marks.elites.is_empty(), "none left: neither")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## What may be made lies far down the list: it rolls there as ever, but the first time after talents opened their rows are in view, not framed.
+func _check_new_rows(main: Main, station: Crafting.StationAt) -> void:
+	var panel: CraftingPanel = main.hud.crafting
+	var p: Player = main.player
+	p.inventory.add(&"ore_silver", 1)
+	main.open_crafting(station)
+	var hat: int = panel.recipes.find(_row(Talents.SPITS, &"hat_t2"))
+	check(panel.selected_recipe().id == &"ingot_silver" and panel.recipes.size() > panel.fit() and not panel.in_view(hat + 1), "setup: on the ingot, the hat's two out of view (%s, %d of %d)" % [
+		panel.selected_recipe().id, hat, panel.recipes.size()])
+	main.close_crafting()
+	main.talents.fresh = [HereticSim.ROOT] as Array[StringName]
+	main.open_crafting(station)
+	check(panel.in_view(hat - 1) and panel.in_view(hat) and panel.in_view(hat + 1), "newly open: both and the hat's own row in view")
+	check(panel.in_view(panel.selected) and panel.selected_recipe().rune == 0, "none of them framed, the framed one in view (%s)" % panel.selected_recipe().id)
+	check(main.talents.fresh.is_empty(), "shown")
+	main.close_crafting()
+	main.open_crafting(station)
+	check(panel.selected_recipe().id == &"ingot_silver" and not panel.in_view(hat + 1), "the next time as ever")
+	main.close_crafting()
+	# the weapon's, far over the framed one: the frame comes along
+	main.open_crafting(station)
+	var own: int = panel.recipes.find(_row(Talents.FANGS, Vow.silver(p.class_id())))
+	panel.selected = panel.recipes.size() - 1
+	panel._keep_in_view()
+	check(not panel.in_view(own - 1), "setup: rolled past the weapon (%d, %d in view)" % [own, panel.fit()])
+	main.talents.fresh = [HereticSim.HOUND] as Array[StringName]
+	panel._show_new()
+	check(panel.in_view(own - 1) and panel.in_view(own + 1) and panel.in_view(panel.selected) and panel.selected_recipe().rune == 0, "the frame is where they are (%d)" % panel.selected)
+	main.close_crafting()
+	for i: int in p.inventory.size():
+		if p.inventory.slots[i] != null and p.inventory.slots[i].id == &"ore_silver":
+			p.inventory.remove(i, 1)
 
 
 ## Saved and opened again: the elites he felled and what is in his sword.

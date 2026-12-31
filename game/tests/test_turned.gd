@@ -60,12 +60,17 @@ func _check_turned() -> void:
 func _check_words() -> void:
 	MapCam.now = _turned()
 	check(NamesKo.side(Procession.compass(Vector2.UP)) == "북동쪽" and NamesKo.ring_grew(Vector2.UP) == NamesKo.RING_GREW.format({"way": "북동쪽"}), "the map's north is up and right")
-	var steps: Array[String] = [NamesKo.next_place(&"relic_bench", true, true), NamesKo.on_green(NamesKo.NEXT_PLACE_BENCH_GREEN)]
-	for text: String in steps + _green_refusals():
-		check(text.contains("남서쪽") and not text.contains("남쪽"), "the green, south on the map, is down and left: '%s'" % text)
-		# a glyph longer than the map's: in a small window (480 px) a next step goes a few px past the middle half
-		var room: int = Config.VIEW_SIZE.x / 2 + 8 if text in steps else Config.VIEW_SIZE.x - 2 * InfoCard.MARGIN
-		check(UiText.width(text) + (2 * Hud.NEXT_STEP_PAD if text in steps else 0) <= room, "'%s' has the room (%d px)" % [text, UiText.width(text)])
+	var green: PackedStringArray = [NamesKo.next_place_bench_green(), NamesKo.next_place(&"relic_bench", true, true)]
+	check(Array(green).all(func(s: String) -> bool: return s.contains("광장 남서쪽 풀밭") and UiText.width(s) + 2 * Hud.NEXT_STEP_PAD <= MapCam.MA.screen().x / 2),
+		"the river village's green is said where it is seen, and still fits its line: %s" % green)
+	for why: String in NamesKo.REFUSALS_GREEN:
+		var said: String = NamesKo.refusal(why, "", true)
+		check(said.contains("광장 남서쪽 풀밭") and UiText.width(said) <= 480 - 2 * InfoCard.MARGIN, "and by a refusal: %s" % said)
+	var ways: PackedStringArray = []
+	for line: String in FileAccess.get_file_as_string("res://ui/names_ko.gd").split("\n"):
+		if not line.begins_with("const COMPASS") and not line.strip_edges().begins_with("#") and ["동쪽", "서쪽", "남쪽", "북쪽"].any(func(w: String) -> bool: return line.contains(w)):
+			ways.append(line.strip_edges().left(60))
+	check(ways.is_empty(), "no line has a way of the map in it: %s" % ways)
 	check_eq(NamesKo.deer_tomorrow(RigData.Dir.WEST), NamesKo.DEER_TOMORROW.format({"way": "북서쪽"}), "its west up and left")
 	check_eq(NamesKo.road_out(Vector2.RIGHT), NamesKo.ROAD_OUT.format({"way": "남동쪽", "key": GameSettings.action_label(&"interact")}), "its east down and right")
 	# Nobody reads COMPASS himself (NamesKo.side): the word would be the map's, not the picture's.
@@ -237,10 +242,3 @@ func _check_looks() -> void:
 			rules += int(q.facing != faces)
 	check(flips == 0 and rules > 10 and q.character.direction == RigData.Dir.EAST, "a mouse shaking there: the rules turn %d times, the picture %d" % [rules, flips])
 	q.free()
-
-
-func _green_refusals() -> Array[String]:
-	var out: Array[String] = []
-	for why: String in NamesKo.REFUSALS_GREEN:
-		out.append(NamesKo.refusal(why, "place", true))
-	return out

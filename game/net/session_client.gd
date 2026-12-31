@@ -1089,6 +1089,7 @@ func tick(action: NetBot.Action) -> void:
 	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT, NetProtocol.Op.FILL]:
 		swaps[frame] = s.tick
 	_show_predicted(true)
+	me.look_on(f)
 	_feel_dust(me, f)
 	_feel_torch(me, f)
 	_note_swing(me, frame)
@@ -1148,6 +1149,7 @@ func draw_others() -> void:
 			m.player.visible = smp.map == s.local.map_id
 			m.player.state_held = smp.held
 			m.player.shown_casts = smp.action >= 0 and combat != null and combat.casts(slot, t - smp.action_tick, t + CAST_AHEAD_TICKS)
+			m.player.look_told(smp)
 			m.player.show_state(smp.pos, smp.facing, smp.walking, false, smp.action, smp.action_tick, smp.vitals, smp.channel)
 			if m.player.carrying_altar != smp.carrying:
 				m.player.set_carrying_altar(smp.carrying)  # M5c: the altar over its head
@@ -1218,6 +1220,10 @@ func _draw_combat(t_fresh: float) -> void:
 		if combat.bodies.has(slot):
 			s.members[slot].player.show_near_miss()
 	combat.passed.clear()
+	for b: NetCombat.SwattedBolt in combat.swatted:
+		if combat.bodies.has(b.slot):
+			s.members[b.slot].player.show_swat(b.at)
+	combat.swatted.clear()
 	# M9c: the wards over the players' heads (this player's at t_fresh like its own picture, the others' at t_draw).
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]

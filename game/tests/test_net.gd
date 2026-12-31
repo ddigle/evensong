@@ -256,6 +256,7 @@ func _check_states_codec() -> void:
 		if i % 3 == 0:
 			s.action = RigData.ACTION_ANIMS[i % RigData.ACTION_ANIMS.size()]
 			s.action_tick = PlayerSim.action_ticks(s.action) - 1 - i
+			s.turn = i / 3 - 1
 		s.held = ItemDB.id_at(i * 2) if i < 8 else &""
 		s.map = i % Config.MAP_COUNT
 		states.append(s)
@@ -287,6 +288,12 @@ func _check_states_codec() -> void:
 	var idle_tick: PackedByteArray = bytes.duplicate()
 	idle_tick[NetProtocol.STATE_HEADER + NetProtocol.STATE_SIZE + 14] = 3
 	check(not NetProtocol.decode_states(idle_tick).ok, "action frames without an action are rejected")
+	idle_tick[NetProtocol.STATE_HEADER + NetProtocol.STATE_SIZE + 14] = 1 << NetProtocol.STATE_TURN_AT
+	check(not NetProtocol.decode_states(idle_tick).ok, "nor a blow's way without a blow")
+	var no_way: PackedByteArray = bytes.duplicate()
+	no_way[NetProtocol.STATE_HEADER + 14] |= 3 << NetProtocol.STATE_TURN_AT
+	check(not NetProtocol.decode_states(no_way).ok, "nor one that is no side of the facing")
+	check(range(RigData.FRAME_COUNTS.size()).all(func(a: int) -> bool: return PlayerSim.action_ticks(a) <= NetProtocol.STATE_TICK_MASK + 1), "every action's frames fit under it")
 	var bad_held: PackedByteArray = bytes.duplicate()
 	bad_held[NetProtocol.STATE_HEADER + 15] = ItemDB.count() + 1
 	check(not NetProtocol.decode_states(bad_held).ok, "an unknown held item is rejected")
@@ -1316,7 +1323,10 @@ static func _foe_samples() -> Array[NetProtocol.ShotEvent]:
 		bolt.angle = NetProtocol.wire_angle(40000 + sub)
 		out.append(bolt)
 	for why: int in NetProtocol.FOE_BOLT_STOPS.size():
-		out.append(_foe(EV.FOE_BOLT_END, 0, why))
+		var end: NetProtocol.ShotEvent = _foe(EV.FOE_BOLT_END, 0, why)
+		if NetProtocol.FOE_BOLT_STOPS[why] == "struck":
+			end.owner = Config.MAX_PLAYERS - 1  # whose swing it was
+		out.append(end)
 	var bomb: NetProtocol.ShotEvent = _foe(EV.FOE_BOMB)
 	bomb.target = bomb.pos + Vector2(0.0, Config.THROW_RANGE_PX)
 	out.append(bomb)

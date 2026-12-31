@@ -18,13 +18,13 @@ const RING: float = DeepWarn.OWN_RING * MapCam.DOTS_PX
 const RING_DEEP: float = 0.62
 const RING_LAND: float = 0.45
 ## The tip (dots): how long and half as wide, how much of it lies within the ring, how deep the notch behind it is. PROVISIONAL (by eye).
-const TIP_LONG: float = 14.0
-const TIP_HALF: float = 4.6
-const TIP_IN: float = 5.0
+const TIP_LONG: float = 17.0
+const TIP_HALF: float = 5.6
+const TIP_IN: float = 6.0
 const TIP_NOTCH: float = 0.5
-const BEHIND: float = 0.5  ## how strong the tip and the outline are where something stands before them
+const BEHIND: float = 0.85  ## how strong the tip and the outline are where something stands before them (at 0.5 both judges lost the tip among flowers)
 ## The tile's outline: how strong, and how many dots of each side at a corner are bright. PROVISIONAL (by eye).
-const LINE: float = 0.6
+const LINE: float = 0.75
 const CORNER: int = 7
 const SPOT: int = 3  ## where a torch thrown would land: half as wide as the spot in the tile's middle (dots)
 ## The ring round whom a heal goes to and round the one who is raised (he lies): half as wide as this (dots: AllyMark's pictures), and its colour, neither the
@@ -35,9 +35,10 @@ const MINT: Color = Color(0.56, 1.0, 0.86)
 const PALE: Color = Color(1.0, 0.95, 0.85)
 const UP: float = 0.04  ## over the ground (units): under the warnings (DeepWarn.UP)
 const TILE: float = float(Config.TILE)
-## IMPL: so much nearer it is sorted (units) than what else lies there half clear (the burning ground, the light of skills): the one whose middle is nearer the
-## camera would be over the other, and that changed as he walked across it.
-const OVER: float = 20.0
+## IMPL: its turn among what is half clear: after all that lies there (the burning ground, the light of skills), and after the river village's trees' shade and
+## shafts of light (the passes of its scene, up to 22), which are laid over the whole picture: under a tree the gold sank into the green. Before the upper
+## picture (View3D._over_mat).
+const TURN: int = 23
 ## Channels of a picture: the line, its rim (seen over the light of the skills' pictures), what is bright, its edge.
 const ON_LINE: Color = Color(1, 0, 0, 0)
 const ON_RIM: Color = Color(0, 1, 0, 0)
@@ -88,7 +89,7 @@ func _sheet(tone: Color, through: float = -1.0) -> MeshInstance3D:
 	mat.set_shader_parameter(&"bright", TargetMarker.GOLD)
 	mat.set_shader_parameter(&"edge", TargetMarker.EDGE)
 	m.material_override = mat
-	m.sorting_offset = OVER
+	mat.render_priority = TURN
 	m.visible = false
 	add_child(m)
 	_mats.append(mat)
@@ -120,10 +121,11 @@ func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Are
 		_lay_tile(target.position, top, target.look)
 
 
-## `marks`: the friend's a heal goes to, then the fallen one's (AllyMark says whose, when, and whether it would be refused).
-func follow_friends(marks: Array[AllyMark]) -> void:
+## `marks`: the friend's a heal goes to, then the fallen one's (AllyMark says whose, when, and whether it would be refused). Not that he himself, `me`, needs no
+## heal: that was a ring round his feet nearly always, and nobody knew what it meant.
+func follow_friends(marks: Array[AllyMark], me: Player) -> void:
 	for i: int in marks.size():
-		var on: bool = MapCam.now.dotted and marks[i].visible and is_instance_valid(marks[i].target)
+		var on: bool = MapCam.now.dotted and marks[i].visible and is_instance_valid(marks[i].target) and not (marks[i].dim and marks[i].target == me)
 		for m: MeshInstance3D in [friends[i], friends_behind[i]] as Array[MeshInstance3D]:
 			m.visible = on
 			if on:

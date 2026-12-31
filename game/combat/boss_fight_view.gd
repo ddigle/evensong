@@ -361,7 +361,7 @@ func _draw_ground() -> void:
 					if not DeepWarn.tells:
 						LeaderArt.warn_cleave(ground, b)
 				else:
-					LeaderArt.draw_sweep(ground, b, t - BossSim.strike_tick(b.attack))
+					LeaderArt.draw_sweep(ground, b, t - BossSim.strike_tick(b.attack), boss.rig.scale.x < 0.0)
 			BossSim.Attack.VOLLEY:
 				if t < BossSim.strike_tick(b.attack) and not DeepWarn.tells:
 					LeaderArt.warn_volley(ground, fight, self)
