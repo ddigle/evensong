@@ -326,11 +326,11 @@ static func hurt_shake(lost: int) -> float:
 	return clampf(Config.SHAKE_HURT * sqrt(lost / HURT_MIDDLE), HURT_SHAKES.x, HURT_SHAKES.y)
 
 
-## Which of the eight ways `from` lies from somebody with feet at `feet`; ZERO: nowhere (INF: nothing struck him from a side; or right where he is).
+## Which of the picture's eight ways `from` lies from somebody with feet at `feet`; ZERO: nowhere (INF: nothing struck him from a side; or right where he is).
 static func side_of(from: Vector2, feet: Vector2) -> Vector2i:
 	if from == Vector2.INF or from.distance_to(feet) < 1.0:
 		return Vector2i.ZERO
-	return Vector2i(Vector2.from_angle(roundf((from - feet).angle() / (PI / 4.0)) * PI / 4.0).snapped(Vector2.ONE))
+	return Vector2i(Vector2.from_angle(roundf(MapCam.now.in_picture(from - feet).angle() / (PI / 4.0)) * PI / 4.0).snapped(Vector2.ONE))
 
 
 ## Player `p` dashed through a blow (Player.near_miss): a pale spark where they were, and a word.
@@ -399,7 +399,7 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	_live._chip_frame = Engine.get_process_frames()
 	var at: Vector2 = Vector2(c * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
 	_live._count(&"chip")
-	_live._spark(at + Vector2(_live._side_away(host as Player, at.x), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
+	_live._spark(at + Vector2(_live._side_away(host as Player, at), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
 	var me: Player = local_player()
 	if me == null:
 		return
@@ -458,9 +458,9 @@ func _room() -> bool:
 	return _spawned <= Config.FEEL_SPAWNS_PER_FRAME
 
 
-## HURT_SIDE_PX to the side of x `x` away from player `p` (null, or standing square on that x: either side).
-func _side_away(p: Player, x: float) -> float:
-	var off: float = p.sim_position.x - x if p != null else 0.0
+## HURT_SIDE_PX to that side of `at` in the picture that is away from player `p` (null, or standing square before it: either side).
+func _side_away(p: Player, at: Vector2) -> float:
+	var off: float = MapCam.now.in_picture(p.sim_position - at).x if p != null else 0.0
 	if absf(off) < 1.0:
 		return HURT_SIDE_PX if _rng.randi() % 2 == 0 else -HURT_SIDE_PX
 	return -signf(off) * HURT_SIDE_PX
@@ -553,7 +553,7 @@ func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 	Sfx.play(ev, feet, METAL_PITCHES[_metal_turn])
 	if not bits or ev != &"blow_silver" or not _room():
 		return
-	var away: Vector2 = me.sim_position.direction_to(feet)
+	var away: Vector2 = MapCam.now.in_picture(me.sim_position.direction_to(feet))
 	for turn: float in METAL_BITS:
 		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), MAIL_COLOURS[&"mail_silver"])
 
@@ -571,10 +571,10 @@ static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName)
 	if not _live._room():
 		return
 	for turn: float in METAL_BITS:
-		_live._bit(foot, Straw.MIDDLE_UP, me.sim_position.direction_to(foot).rotated(turn), STRAW)
+		_live._bit(foot, Straw.MIDDLE_UP, MapCam.now.in_picture(me.sim_position.direction_to(foot)).rotated(turn), STRAW)
 
 
-## One of MAIL_BITS in `tint`, off the middle (`up` over the feet at `feet`) of a figure along `way`, under the numbers.
+## One of MAIL_BITS in `tint`, off the middle (`up` over the feet at `feet`) of a figure along `way` in the picture, under the numbers.
 func _bit(feet: Vector2, up: int, way: Vector2, tint: Color) -> void:
 	var s: Shard = Shard.new()
 	s.texture = STAR
@@ -591,7 +591,7 @@ func _bit(feet: Vector2, up: int, way: Vector2, tint: Color) -> void:
 func _shards(feet: Vector2, toward: Vector2) -> void:
 	if not _room():
 		return
-	var way: Vector2 = toward if toward != Vector2.ZERO else Vector2.UP
+	var way: Vector2 = MapCam.now.in_picture(toward) if toward != Vector2.ZERO else Vector2.UP
 	for i: int in SHARDS.size():
 		var s: Shard = Shard.new()
 		s.look.assign(SHARDS[i])

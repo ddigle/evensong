@@ -1067,7 +1067,7 @@ func _attack(m: NetMember, item: StringName) -> void:
 	var stack: ItemStack = Gear.playing_stack(p.inventory, p.action_slot, item)
 	var damage: int = Gear.attack_damage(stack, Combat.attack_for(item).damage) if p.gear_on else -1
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(m.map_id), m.slot, damage,
-		Element.working(stack) if p.gear_on else &"")
+		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE)
 	if p.gear_on and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
@@ -2268,6 +2268,7 @@ func _equip(m: NetMember) -> void:
 	Main.give_start_weapon(m.player, true)  # playtest start-1: in hand, as offline (the owner gets the selection with its inventory)
 	Main.give_start_torches(m.player)  # R82 (dungeon1-9), as offline
 	m.player.gear_on = true  # M7c: armour, its defence and its wear on knife hits, tier-1 damage and wear (the host's rules)
+	m.player.talents = Talents.new()  # what is cut into his gear works here too
 	m.player.skills_on = true  # M9c: the skill kit, its clock on host time (_tick_skills)
 	m.player.skills_clock_external = true
 	m.player.mark_provider = _has_mark.bind(m)
@@ -2723,6 +2724,7 @@ func _mark_the_day(progress: WorldProgress) -> void:
 	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
 	if a != null and a.hauler != null:
 		a.hauler.give(progress)
+		a.first_visit.give(progress)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if a == null or a.mark == null or w == null or w.data == null:
 		return

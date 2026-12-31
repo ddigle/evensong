@@ -49,9 +49,17 @@ func step(a: Arena, players: Array[Player]) -> void:
 	_read = _read.filter(func(h: HereticSim) -> bool: return h.alive())
 	if gathered() and not a.heretics.has(priest) and flock.all(func(h: HereticSim) -> bool: return not a.heretics.has(h)):
 		_over()  # taken off the map whole
+	var waits: bool = a.first_visit != null and a.first_visit.holds(FirstVisit.CHAPEL)
+	if waits and gathered() and prayed == 0 and _praying() and not _disturbed(a, players) and a.first_visit.may_go(a, players, _all()):
+		var ids: Array[int] = []
+		for h: HereticSim in _all():
+			ids.append(h.id)
+		a.remove_heretics(ids)
+		_over()
+		rest = 0
 	if not gathered():
 		rest = maxi(rest - 1, 0)
-		if rest == 0 and a.elite_rest == 0 and (a.spawn_timer % Config.NET_TICK_RATE) == 0:
+		if rest == 0 and not waits and a.elite_rest == 0 and (a.spawn_timer % Config.NET_TICK_RATE) == 0:
 			_gather(a, players)
 		return
 	if not priest.alive() and not _fell:
@@ -59,8 +67,12 @@ func step(a: Arena, players: Array[Player]) -> void:
 		a.elite_rest = Config.HERETIC_ELITE_REST_TICKS  # now and not as they gather: he may be there unseen for an hour, and the ambushes wait for it
 	if _praying() and _disturbed(a, players):
 		_wake()
+		if prayed == 0 and a.first_visit != null:
+			a.first_visit.begun(FirstVisit.CHAPEL)
 	if prayed == 0 and _seen(a, players):
 		prayed = 1
+		if a.first_visit != null:
+			a.first_visit.begun(FirstVisit.CHAPEL)
 		_tell(a, NetProtocol.Note.CHAPEL_SEEN)
 	elif prayed > 0:
 		prayed += 1
@@ -101,6 +113,11 @@ func _all() -> Array[HereticSim]:
 	var out: Array[HereticSim] = [priest]
 	out.append_array(flock)
 	return out
+
+
+## Whether they are at it still: the prayer runs, or one of them is after somebody.
+func fought() -> bool:
+	return gathered() and (prayed > 0 or _all().any(func(h: HereticSim) -> bool: return h.alive() and h.has_target))
 
 
 func _praying() -> bool:

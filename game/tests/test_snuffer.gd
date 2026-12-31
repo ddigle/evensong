@@ -407,6 +407,14 @@ func _check_main() -> void:
 		var node: Heretic = main.combat_views[Config.MAP_SURFACE].heretics[h.id]
 		check(node.trick_name != null and node.trick_name.visible and node.trick_name.text == NamesKo.SNUFFER, "what he does is over his head")
 		check(node.halo != null and node.halo.visible, "and the halo")
+		for his: Array in [["on his way", true, false], ["in a fight", false, false], ["done with the lamps", false, true]]:
+			a.snuffer.stood = 0
+			h.devout = his[1]
+			if his[2]:
+				a.snuffer._over()
+			node.show_trick("-", true)
+			main._update_trick_names()
+			check(node.trick_name.visible and node.trick_name.text == NamesKo.SNUFFER, "%s he keeps his name (%s)" % [his[0], node.trick_name.text])
 		main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN_OUT))
 		main.step_road()
 		check(main.hud._note_texts.has(NamesKo.road_out(Morning.middle_px(c) - main.player.sim_position)), "a lamp out is told: %s" % [main.hud._note_texts])
