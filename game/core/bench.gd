@@ -471,7 +471,7 @@ func _report(measured: bool) -> String:
 			roundi(root.get_visible_rect().size.x), roundi(root.get_visible_rect().size.y), DisplayServer.screen_get_size(screen).x,
 			DisplayServer.screen_get_size(screen).y, DisplayServer.screen_get_refresh_rate(screen),
 			VSYNC_NAMES[vsync] if vsync >= 0 and vsync < VSYNC_NAMES.size() else str(vsync), Engine.max_fps])
-		lines.append("picture   %s" % ("low (--low)" if View3D.low else "full, step %d of %d (%.2f of the window)" % [View3D.eased, View3D.scales().size() - 1, View3D.scales()[View3D.eased]]))
+		lines.append("picture   %s" % ("low (--low)" if View3D.low else "full, step %d of %d (%.2f of the window)" % [View3D.eased, View3D.last_step(), root.scaling_3d_scale]))
 		if not CliOptions.current().bench_without.is_empty():
 			lines.append("without   %s (--bench-without)%s" % [", ".join(CliOptions.current().bench_without),
 				"; squares: this build has no %s" % Town3D.WHOLE if CliOptions.current().bench_without.has("squares") and not ResourceLoader.exists(Town3D.WHOLE) else ""])

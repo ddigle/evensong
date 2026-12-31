@@ -450,6 +450,10 @@ func _check_light_place() -> void:
 	l.step(p)
 	var before: Vector2 = Vector2(TalentLight.REACH, -TalentLight.UP)
 	check(l._at == before and l._grain == 1.0, "a small body's: before him, where he aims, on whole px (%s, %s)" % [l._at, l._grain])
+	p.action_anim = RigData.Anim.THROW
+	l.step(p)
+	check(l.visible, "and as he throws too: that hand is as it was")
+	p.action_anim = -1
 	var kept: Dictionary[String, TallSheet] = TallSheet._known
 	TallSheet._known = {"paladin": TallTest.bladed()}
 	p.character.side = Aim.Sector.EAST
@@ -460,6 +464,20 @@ func _check_light_place() -> void:
 	l.step(p)
 	var end: Vector2 = p.character.tall.weapon(true)
 	check(end != Vector2.INF and l._at.distance_to(end) < 0.3 and l._at.distance_to(before) > 3.0 and l._grain == TallSheet.DOT, "a tall one's: on the end of the blade (%s, %s)" % [l._at, end])
+	for row: Array in [[RigData.Anim.THROW, &"potion_poison", false], [Config.DRINK_ANIM, &"potion_healing", false], [Config.DRINK_ANIM, &"meat", false],
+			[RigData.Anim.SWORD, &"sword_t2", true], [RigData.Anim.MAGIC, &"", true], [-1, &"", true]]:
+		p.action_anim = row[0]
+		p.action_item = row[1]
+		l.step(p)
+		check_eq([l.hand > 0, l.visible], [true, row[2]], "action %d with %s: seen while the weapon is in his hand" % [p.action_anim, p.action_item])
+	p.action_item = &""
+	p.character.show_action(RigData.Anim.MAGIC, 0)
+	for with: TallSheet in [TallTest.sheet({"idle": [2, 24.0, 0.0], "throw": [3, 0.0, 0.0]}), TallTest.bladed()] as Array[TallSheet]:
+		p.character.tall.take(with)
+		l.step(p)
+		check_eq(l.visible, not with.moves.has(TallActs.THROW), "a cast its sheet has no picture of: seen but where that is shown as a throw")
+	p.character.end_action()
+	p.character.tall.show_now()
 	p.character.tall._clock = 72.0
 	p.talents.bitten += 1
 	l.step(p)
