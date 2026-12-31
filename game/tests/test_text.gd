@@ -558,6 +558,9 @@ func _check_milestone_fits() -> void:
 				lines.append(NamesKo.told(note, i, map))
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.SEAL_HERE)
+	lines.append_array([NamesKo.ASH_LEFT.format({"n": 13}), NamesKo.RECLAIMED])
+	for turn: int in NamesKo.COMPASS.size():
+		lines.append(NamesKo.RECLAIMED_GREW.format({"what": "약초와 버섯이", "way": NamesKo.COMPASS[turn]}))
 	lines.append(NamesKo.CALL_EACH)
 	lines.append(NamesKo.PACK_ROAMS)
 	lines.append_array(PackedStringArray(NamesKo.MIXED.values()))
