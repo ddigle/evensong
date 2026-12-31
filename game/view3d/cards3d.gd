@@ -104,6 +104,7 @@ class Card:
 	var tall: bool = false  # and he is seen by it (_grow): in a cell of TALL, or
 	var middle: bool = false  # of MIDDLE
 	var figure: TallView  # that one
+	var coarse: bool = false  # its picture is in the flat game's px where the dots are finer: finer.gdshaderinc
 	var plain: bool = false
 	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
@@ -663,7 +664,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	var px: Vector2 = Vector2(1.0, 1.0 / look.rise) * Ground3D.PX
 	var foot: Vector3 = _foot(c, at)
 	var far: float = 0.0
-	if c.tall and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
+	if (c.tall or c.coarse) and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
 		if look != _looked:
 			_looked = look
 			_right = look.turned(Vector3.RIGHT)
@@ -794,10 +795,10 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
-			c.loft_at = _whole(at - up_of(at, c.high if letter == 0.0 or not _named_low(n) else 0.0))
+			c.loft_at = _whole(at - (_up(c, at) if letter == 0.0 or not _named_low(n) else up_of(at)))
 			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at))
 			if is_instance_valid(c.says) and c.says.visible:  # one speaks at a time (SpeechBubble.say)
-				voice.position = ((shown(at, c.high) + Vector2(0.0, c.high)) * said * screen).round()
+				voice.position = ((shown(at, _high(c)) + Vector2(0.0, c.high)) * said * screen).round()
 		var there: float = _thin(n)
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
@@ -1106,6 +1107,17 @@ func _where(c: Card, delta: float) -> Vector2:
 	return c.at
 
 
+## How high over the feet of card `c` (px, as the ground's are) that is seen which is drawn c.high over them: where its px are square in the picture (_lay) they
+## are more than that.
+func _high(c: Card) -> float:
+	return c.high * MapCam.now.rise / cos(MapCam.now.angle) if c.coarse else c.high
+
+
+## up_of for what is written over it.
+func _up(c: Card, at: Vector2) -> Vector2:
+	return up_of(at, _high(c)) + Vector2(0.0, _high(c) - c.high)
+
+
 func _raise_words(c: Card) -> void:
 	c.kids = c.node.get_child_count()
 	_take_lights(c)
@@ -1338,6 +1350,9 @@ func _near(c: Card) -> bool:
 	RenderingServer.canvas_item_set_parent(c.frame, sheet.world_2d.canvas)
 	var size: Vector2i = (MIDDLE if c.middle else TALL) / FINE if c.tall else BIG if c.big else SMALL
 	c.fine = FINE if c.tall else 1
+	if c.coarse != (MapCam.now.dotted and not c.tall):
+		c.coarse = not c.coarse
+		c.mesh.set_instance_shader_parameter(&"coarse", float(c.coarse))
 	c.box = Rect2(-(MIDDLE_FOOT if c.tall and c.middle else BIG_FOOT if c.big else SMALL_FOOT), size)
 	c.on_sheet = Rect2(_corner(c), size * c.fine)
 	RenderingServer.canvas_item_set_transform(c.frame, Transform2D(0.0, c.on_sheet.position))

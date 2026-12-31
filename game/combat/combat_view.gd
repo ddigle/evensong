@@ -400,7 +400,7 @@ func _sync_bursts() -> void:
 			var sp: Sprite2D = Sprite2D.new()
 			sp.name = &"Sprite"
 			sp.centered = false
-			sp.material = FixtureView.unshaded_material()
+			sp.material = SkillVfx.look()
 			sp.light_mask = Config.LIGHT_LAYER_ACTORS
 			n.add_child(sp)
 			entities.add_child(n)

@@ -67,6 +67,7 @@ const ARC_DEG: Dictionary[StringName, float] = {&"sweep": 240.0}
 const MIST_LIT: Color = Color(0.66, 0.92, 0.45)  ## PROVISIONAL (by eye), and so is
 const MIST_DARK: Color = Color(0.1, 0.24, 0.1)
 
+static var _finer: ShaderMaterial
 static var _textures: Dictionary[StringName, Texture2D] = {}
 static var _cuts: Dictionary[String, Texture2D] = {}
 
@@ -180,6 +181,16 @@ static func scale_for(sheet: StringName, radius: float) -> float:
 	if drawn <= 0.0 or absf(radius - drawn) <= SCALE_SLACK_PX:
 		return 1.0
 	return radius / drawn
+
+
+## What a strip over the picture is drawn with, unshaded: where that is of whole dots its px are cut finer (finer.gdshader), for they are four of those wide.
+static func look() -> Material:
+	if not MapCam.now.dotted:
+		return FixtureView.unshaded_material()
+	if _finer == null:
+		_finer = ShaderMaterial.new()
+		_finer.shader = View3D.shader("res://view3d/finer.gdshader")
+	return _finer
 
 
 static func burst_lift(kind: int) -> int:

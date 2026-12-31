@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
 #include "warned.gdshaderinc"
 #include "foot.gdshaderinc"
+#include "finer.gdshaderinc"
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
@@ -106,10 +107,11 @@ void fragment() {
 	}
 	vec2 size = vec2(textureSize(sheet, 0));
 	vec2 px = clamp(UV * box.zw, vec2(0.01), box.zw - 0.01) + box.xy;
+	vec2 bare = px;
 	vec2 seam = floor(px + 0.5);
 	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
 	px = clamp(px, box.xy + 0.5, box.xy + box.zw - 0.5);
-	vec4 c = textureLod(sheet, px / size, 0.0);
+	vec4 c = coarse > 0.0 && !IN_SHADOW_PASS ? finer(sheet, bare, ivec4(box)) : textureLod(sheet, px / size, 0.0);
 	if (many && !IN_SHADOW_PASS && c.a >= 0.5 && warned(ground_behind(spot, CAMERA_POSITION_WORLD, root, flat_origin, ground_depth)) > 0.4) {
 		discard;    // the grass leaves out the dots before a warning (Flat3D.signs)
 	}
