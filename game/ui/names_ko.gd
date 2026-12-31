@@ -2510,7 +2510,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"taunt": "둘레 {pull_radius_px}의 적이 {taunt_ticks} 동안 나만 노리고 다가옵니다.",
 	&"piercing_arrow": "적을 꿰뚫는 화살을 쏩니다. 맞는 적마다 피해 {damage}.",
 	&"heal": "마우스로 가리킨 동료를 {heal_hp} 치유합니다. 가리킨 동료가 없으면 나를 치유합니다.",
-	&"ground_slam": "둘레의 적을 밀쳐 내고 피해 {damage}. 벽에 부딪히면 더 다칩니다.",
+	&"ground_slam": "둘레의 적을 밀쳐 내고 피해 {damage}. 벽에 부딪힌 적은 더 다칩니다.",
 	&"potion_throw": "손에 든 물약을 던집니다. 회복·기운 물약은 마우스 가까운 동료가 받습니다.",
 	&"crushing_blow": "앞을 내려쳐 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
 	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}.",
@@ -2533,13 +2533,13 @@ const SKILL_ANSWERS: Dictionary[StringName, String] = {
 }
 ## The same for the choice skills.
 const CHOICE_INFO: Dictionary[StringName, String] = {
-	&"judgement": "마우스 자리에 빛의 검이 떨어져 적을 밀치고 피해 {damage}. 벽에 부딪히면 더 다칩니다. 적은 {taunt_ticks} 동안 나만 노립니다.",
-	&"upheaval": "앞 {reach_px}에 바위가 솟아 적을 밀치고 피해 {damage}. 벽에 부딪히면 더 다칩니다. 뿌리 아가리를 뽑고 화살·침을 {cover_ticks} 막습니다.",
-	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다. 벽에 부딪히면 더 다칩니다.",
+	&"judgement": "마우스 자리에 빛의 검이 떨어져 피해 {damage}. 맞은 적은 {taunt_ticks} 동안 나만 노리고, 밀려나 벽에 부딪히면 더 다칩니다.",
+	&"upheaval": "앞 {reach_px}에 바위가 솟아 피해 {damage}. 벽까지 밀린 적은 더 다칩니다. 뿌리 아가리를 뽑고 화살·침을 {cover_ticks} 막습니다.",
+	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다. 벽에 부딪힌 적은 더 다칩니다.",
 	&"night_forest": "마우스 자리에 숲이 돋아 피해 {damage}, 뿌리가 감긴 적은 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
-	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}에 오는 화살·침·불덩이를 막고, 끝나면 적을 밀치고 피해 {damage}. 벽이나 나무에 부딪히면 더 다칩니다.",
+	&"bulwark": "{delay_ticks} 동안 둘레 {radius_px}에 오는 화살·침·불덩이를 막고, 끝나면 피해 {damage}. 벽·나무까지 밀린 적은 더 다칩니다.",
 	&"star_rain": "지난 {marks_ticks} 동안 맞힌 적에게 별이 하나씩(모두 {most}개까지) 떨어져 피해 {damage}. {range_px} 안에서 벽에 안 가린 적만 맞습니다.",
-	&"evening_bell": "둘레 {radius_px}에 종이 {tolls}번 울려 불과 오염 웅덩이를 끄고, 적을 밀치며 피해 {damage}씩. 벽에 부딪히면 더 다칩니다.",
+	&"evening_bell": "둘레 {radius_px}에 종이 {tolls}번 울려 불과 오염 웅덩이를 끄고, 적을 밀치며 피해 {damage}씩. 벽에 부딪힌 적은 더 다칩니다.",
 	&"rose_window": "마우스 자리의 빛이 {heal_every}마다 나와 동료를 {heal_hp} 치유하고, {delay_ticks} 뒤 꺼질 때 쓰러진 동료 하나를 일으키며 적에게 피해 {damage}.",
 	&"bright_vein": "둘레 {radius_px}의 적에게 피해 {damage}, 맞은 적 하나마다 지구력이 {endurance}씩(한 번에 {endurance_max}까지) 찹니다.",
 	&"moon_caps": "마우스 자리 둘레 {radius_px}의 적을 {poison_ticks}(우두머리는 {poison_boss_ticks}) 동안 중독시켜 {poison_every}마다 피해 {damage}. 적 사제의 기도도 끊습니다.",
@@ -2558,7 +2558,7 @@ const SKILL_SPENDS_HERBS: String = "회복 약초 %d개를 씁니다"
 const SKILL_SPENDS_ALL: String = "집중 %d부터 쓸 수 있고 모두 씁니다"
 const SKILL_COOLDOWN: String = "재사용 %s"
 ## After it, for a skill put down where the mouse is or on somebody there: how far off that may be.
-const SKILL_REACHES: String = " · %d칸까지"
+const SKILL_REACHES: String = " · 거리 %d칸까지"
 const SKILL_NEEDS_WEAPON: String = "%s 들고 있어야 씁니다"
 const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
