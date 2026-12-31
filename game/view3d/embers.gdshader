@@ -5,6 +5,7 @@ render_mode unshaded, blend_premul_alpha, fog_disabled, cull_disabled, shadows_d
 global uniform float shine;
 const float DOTS = 16.0;    // a unit
 uniform bool fine = false;
+uniform float air_much = 1.0;    // how much of the red air there is where this draws (Embers3D._apart)
 uniform sampler2D coal : source_color, filter_nearest, repeat_disable;    // coal.py's: CELLS of them in a row
 const ivec3 CELL = ivec3(24, 44, 8);
 const ivec2 HEART = ivec2(11, 27);    // of a cell: the middle of the coals
@@ -36,6 +37,8 @@ void fragment() {
 	float air = max(0.0, 1.0 - length(at) / (DOTS * 1.3));
 	vec3 c = vec3(0.66, 0.030, 0.024) * (0.26 * air * air + 0.55 * pow(air, 5.0)) * beat;
 	float a = 0.50 * air * air;    // it takes some of what lies behind, or on bright grass red and green are orange, a lamp's
+	c *= air_much;
+	a *= air_much;
 	if (who.z < 0.5 && fine) {
 		ivec2 q = ivec2(floor(FRAGCOORD.xy) - middle);
 		ivec2 on = q + HEART;
