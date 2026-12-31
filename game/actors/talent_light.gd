@@ -36,6 +36,8 @@ static var light: Color = ROSE
 ## What is shown (tests read it): the ticks the next blow bites yet, the ticks since the last one that did flew off (-1: none).
 var hand: int = 0
 var flying: int = -1
+## A tall figure throws, drinks or eats, or is shown throwing for what it has no picture of (TallActs.SHOWN): its hands have no weapon for it to be on.
+var away: bool = false
 var _way: Vector2 = Vector2.RIGHT
 var _clock: int = 0
 var _at: Vector2 = Vector2.ZERO  # where it is (px from his feet, in the picture); what flies off flies from where it was
@@ -66,10 +68,11 @@ func step(p: Player) -> void:
 	if way.length() > 1.0 and flying <= 0:
 		_way = way.normalized()
 	hand = Talents.bites_for(p)
+	away = p.character.tall != null and (p.empty_handed() or p.character.tall.seen_move() == TallActs.THROW)
 	if flying <= 0:
 		_at = _place(p)
 	var was: bool = visible
-	visible = hand > 0 or flying >= 0
+	visible = hand > 0 and not away or flying >= 0
 	if visible or was:
 		queue_redraw()
 
@@ -92,7 +95,7 @@ func _draw() -> void:
 		for i: int in FLY_DOTS:
 			var way: Vector2 = _way.rotated((i - FLY_DOTS / 2) * FLY_WIDE)
 			_dot(at + way * FLY_PX * (1.0 - (1.0 - gone) * (1.0 - gone)), 3 if gone < 0.35 else 2 if gone < 0.7 else 1)
-	elif hand > 0:
+	elif hand > 0 and not away:
 		var ray: int = ceili(float(RAYS * hand) / Config.TALENT_SLIP_TICKS) - int(_clock / (BEAT / 2) % 2 == 1)
 		_star(at, maxi(ray, 1))
 
