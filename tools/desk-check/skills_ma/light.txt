@@ -1,0 +1,7 @@
+script|light.gd|--class=paladin --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|light.gd|--class=archer --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|light.gd|--class=cleric --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|light.gd|--class=miner --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|light.gd|--class=herbalist --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|light.gd|--class=paladin --map=new --look=ma --seed=3 --time=night --weather=clear --test-choice --test-no-spawns --test-no-creatures
+script|light.gd|--class=archer --map=new --look=ma --seed=3 --time=day --weather=clear --test-choice --test-no-spawns --test-no-creatures

@@ -2,7 +2,8 @@ extends SceneTree
 ## All five skills of a class (keys 1, 2, both of key 3, R) in the usual look (the new maps, --look=ma, the figures of their own), in a wide room of the first
 ## dungeon, on four foes who stand round their place. A class a line in list.txt.
 ## Pictures: OUT/<class>_<skill>_<right | up>.png, a sheet of CUTs, four in a row: as the hand comes down (6 ticks before, 2, 7 and 14 after), then the blow itself
-## where that comes later (2, 8, 16 and 40 after the first; the last is what stays). Those that go one way are filmed up the picture too.
+## where that comes later (2, 8, 16 and 40 after the first; the last is what stays). Those that go one way are filmed up the picture too. What comes down far from him
+## is cut out round the middle between him and its place.
 ## The lines "FILM <class>_<skill>": the ticks of the pictures, how many foes it struck, and what stood over the first one's head.
 const ROOM: Vector2i = Vector2i(13, 13)
 const CUT: Vector2i = Vector2i(760, 560)
@@ -17,6 +18,8 @@ var _main: Main
 var _blind: bool = false
 var _sheet: Image
 var _taken: int = 0
+var _mid: Vector2  # what lies in the middle of a cut (world px)
+var _white: PackedStringArray = []  # of each cut, the share of it (%) whose brightest colour is full: burnt out
 
 
 func _initialize() -> void:
@@ -29,24 +32,30 @@ func _go() -> void:
 	while not current_scene is Main or (current_scene as Main).player == null or View3D.live == null and not _blind:
 		await process_frame
 	_main = current_scene
-	while _main.current_map != Config.MAP_DUNGEON:
+	var below: bool = CliOptions.current().start_map == Config.MAP_DUNGEON
+	while below and _main.current_map != Config.MAP_DUNGEON:
 		await process_frame
 	_main.first_dodge.knows = true
 	_main.camera.lead_on = false
 	var p: Player = _main.player
-	p.teleport(_room(_main.arena_here()))
+	if below:
+		p.teleport(_room(_main.arena_here()))
 	p.inventory.slots[p.inventory.selected] = ItemStack.new(StringName(Combat.class_weapon(p.class_id()) + "_t1"), 1, 0)
 	p.inventory.slots[_bottle(p)] = ItemStack.new(&"potion_poison", 5, 0)
 	p.inventory.add(Config.HERBALIST_MATERIAL_ITEM, 20)
 	p.inventory.changed.emit()
 	await _wait(150)
+	await _all(p)
+	print("FILM done, %d s of play" % (Engine.get_physics_frames() / Config.NET_TICK_RATE))
+	quit()
+
+
+func _all(p: Player) -> void:
 	for slot: int in KEYS.size():
 		for id: StringName in Skills.choices(p.class_id()) if slot == Skills.Slot.CHOICE else [Skills.slot_skill(p, slot)] as Array[StringName]:
 			await _skill(p, slot, id, Vector2.RIGHT)
 			if _goes(id):
 				await _skill(p, slot, id, Vector2.UP)
-	print("FILM done, %d s of play" % (Engine.get_physics_frames() / Config.NET_TICK_RATE))
-	quit()
 
 
 ## Whether it goes one way: a blade's arc, an arrow, a line of rocks.
@@ -54,7 +63,8 @@ static func _goes(id: StringName) -> bool:
 	return Skills.num_f(id, "arc_deg") > 0.0 or Skills.num_f(id, "reach_px") > 0.0
 
 
-func _skill(p: Player, slot: int, id: StringName, side: Vector2) -> void:
+## `tail`: what its name ends with.
+func _skill(p: Player, slot: int, id: StringName, side: Vector2, tail: String = "") -> void:
 	var a: Arena = _main.arena_here()
 	var way: Vector2 = MapCam.now.on_map(side).normalized()
 	var blade: bool = Skills.num_f(id, "arc_deg") > 0.0
@@ -105,6 +115,8 @@ func _skill(p: Player, slot: int, id: StringName, side: Vector2) -> void:
 			ages.append(hand + t)
 	_sheet = Image.create_empty(CUT.x * COLUMNS, CUT.y * ceili(ages.size() / float(COLUMNS)), false, Image.FORMAT_RGB8)
 	_taken = 0
+	_white.clear()
+	_mid = p.sim_position.lerp(to, 0.5)
 	p.vitals.hp = 40
 	Input.action_press(KEYS[slot])
 	for t: int in 40:  # till the body has begun with it
@@ -127,9 +139,10 @@ func _skill(p: Player, slot: int, id: StringName, side: Vector2) -> void:
 	var struck: int = 0
 	for i: int in foes.size():
 		struck += int(foes[i].hp < hp[i])
-	print("FILM %s_%s_%s: %s, ticks %s, %d struck, %s" % [p.class_id(), id, "right" if side == Vector2.RIGHT else "up", "begun" if begun else "NOT begun", ages, struck, over])
+	var its: String = "%s_%s_%s%s" % [p.class_id(), id, "right" if side == Vector2.RIGHT else "up", tail]
+	print("FILM %s: %s, ticks %s, %d struck, %s, white %s" % [its, "begun" if begun else "NOT begun", ages, struck, over, " ".join(_white)])
 	if not _blind:
-		_sheet.save_png("%s/%s_%s_%s.png" % [OS.get_environment("OUT"), p.class_id(), id, "right" if side == Vector2.RIGHT else "up"])
+		_sheet.save_png("%s/%s.png" % [OS.get_environment("OUT"), its])
 	a.heretics.clear()
 	for t: int in 400:
 		if a.casts.list.is_empty() and a.zones.is_empty() and p.action_anim < 0:
@@ -181,6 +194,19 @@ func _shot() -> void:
 	await RenderingServer.frame_post_draw
 	var all: Image = root.get_texture().get_image()
 	all.convert(Image.FORMAT_RGB8)
-	_sheet.blit_rect(all, Rect2i(all.get_size() / 2 - CUT / 2 - Vector2i(0, 20), CUT), Vector2i(_taken % COLUMNS * CUT.x, _taken / COLUMNS * CUT.y))
+	var cam: Camera3D = View3D.live.cam
+	var at: Vector2 = cam.unproject_position(View3D.live.ground.at(_mid)) * Vector2(all.get_size()) / cam.get_viewport().get_visible_rect().size
+	var from: Vector2i = (Vector2i(at) - CUT / 2 - Vector2i(0, 80)).clamp(Vector2i.ZERO, all.get_size() - CUT)
+	var cut: Image = all.get_region(Rect2i(from, CUT))
+	_white.append("%d" % _burnt(cut))
+	_sheet.blit_rect(cut, Rect2i(Vector2i.ZERO, CUT), Vector2i(_taken % COLUMNS * CUT.x, _taken / COLUMNS * CUT.y))
 	_taken += 1
 	paused = false
+
+
+static func _burnt(cut: Image) -> int:
+	var px: PackedByteArray = cut.get_data()
+	var full: int = 0
+	for i: int in range(0, px.size(), 12):  # every fourth
+		full += int(maxi(maxi(px[i], px[i + 1]), px[i + 2]) >= 250)
+	return roundi(100.0 * full / (px.size() / 12))

@@ -17,6 +17,11 @@ const CROWD_PX: float = 240.0
 const CROWD_BITS: float = 0.42
 const CROWD_LAMPS: float = 0.4
 const CROWD_SEC: float = 0.25
+## In a picture of whole dots (MapCam.dotted) one player's are held down as a crowd's are, and nothing solid shines brighter than this (what shines most of it is then
+## as bright as white): the glow there spreads twice as wide over a body, and the wide dungeons' is added to the picture, where these were made for one that is not.
+## The bulwark's end was white over 56% of the picture's middle, 10 to 12% by day in the old one. PROVISIONAL (by eye, tools/desk-check/skills_ma/light.gd).
+const DOTS_CROWD: float = 1.0
+const DOTS_SHINE: float = 0.6
 
 ## PROVISIONAL (○, by eye): what strikes is sharp, and what heals lets pluses rise. The blows of key 3 and the thief's: their rings break into shards, with
 ## no flower and no light that floats (1, 2 and R keep their strips: they were read right as they are). All that heals: while it does, green pluses rise
@@ -35,7 +40,7 @@ const DUSTY: float = 3.0
 enum Look { OLD, GREEN, RULE }
 
 enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL, AIM }
-enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW }
+enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW, STAR }
 
 ## A light in the air. `bright` is its own strength, what is set and eased; it shines with its share of that (share_light).
 class Glow:
@@ -72,12 +77,19 @@ var _glows: Array[Glow] = []  # those that are lit
 ## 0: one player's skills at the most, and they shine as they were made; 1: three players' in one place or more, all under a lower ceiling
 ## (ceiling.gdshaderinc). `lit`: 1 with anybody's at all (DeepWarn: the warnings hide the light they lie on).
 var crowd: float = 0.0
+var many: float = 0.0  # the same, but for what a picture of whole dots holds down anyway (DOTS_CROWD)
 var lit: float = 0.0
+## Whether what is made now is made for a picture of whole dots; `for_dots`: false shows it as it was there (tools/desk-check).
+static var for_dots: bool = true
 static var _mats: Dictionary[String, Material] = {}
 ## One of each, however many are drawn: the flat sheets the light is on, the specks' cubes and ways of flying.
 static var _sheets: Dictionary[String, Mesh] = {}
 static var _flights: Dictionary[String, ParticleProcessMaterial] = {}
 static var _fades: CurveTexture
+
+
+static func in_dots() -> bool:
+	return for_dots and MapCam.now.dotted
 
 
 func put(n: Node3D) -> void:
@@ -163,14 +175,16 @@ func crowded(list: Array[ChoiceCasts.Cast], sheets: Array[String], delta: float)
 			if o.from.distance_to(c.from) <= CROWD_PX:
 				who[o.owner_id] = true
 		most = maxi(most, who.size())
-	crowd = move_toward(crowd, clampf((most - 1) / 2.0, 0.0, 1.0), delta / CROWD_SEC)
+	many = move_toward(many, clampf((most - 1) / 2.0, 0.0, 1.0), delta / CROWD_SEC)
+	crowd = maxf(many, DOTS_CROWD if in_dots() else 0.0)
 	lit = move_toward(lit, minf(most, 1.0), delta / CROWD_SEC)
 	for path: String in sheets:
 		shader(path).set_shader_parameter(&"crowd", crowd)
 	var left: float = lerpf(1.0, CROWD_BITS, crowd)
 	_bit_mat(false).albedo_color = Color(left, left, left)
 	if MapCam.now.dotted:
-		View3D.bit_look(View3D.Bit.PLUS).set_shader_parameter(&"much", left)
+		View3D.bit_look(View3D.Bit.EMBER).set_shader_parameter(&"much", left)  # nothing else throws these (_cube)
+		View3D.bit_look(View3D.Bit.PLUS).set_shader_parameter(&"much", lerpf(1.0, CROWD_BITS, many))  # no glow to hold down: it is to be read
 
 
 func mark(kind: Mark, at: Vector2, reach: float, hue: Vector3) -> MeshInstance3D:
@@ -240,7 +254,7 @@ static func _sheet(which: String) -> Mesh:
 ## Upright light with its foot at `foot`.
 func beam(kind: Beam, foot: Vector3, size: Vector2, hue: Vector3) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
-	n.mesh = _sheet("middle" if kind == Beam.SLASH or kind == Beam.GLOW else "foot")
+	n.mesh = _sheet("middle" if kind in [Beam.SLASH, Beam.GLOW, Beam.STAR] else "foot")
 	n.scale = Vector3(size.x, size.y, 1.0)
 	n.material_override = shader(BEAM)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -253,6 +267,13 @@ func beam(kind: Beam, foot: Vector3, size: Vector2, hue: Vector3) -> MeshInstanc
 	return n
 
 
+## A star of four points in whole dots, square to the look, its middle at `at`.
+func star(at: Vector3, wide: float, hue: Vector3) -> MeshInstance3D:
+	var n: MeshInstance3D = beam(Beam.STAR, at, Vector2(wide, wide), hue)
+	n.rotation.x = -MapCam.now.angle
+	return n
+
+
 func pillar(foot: Vector3, wide: float, high: float, hue: Vector3, sec: float) -> void:
 	var n: MeshInstance3D = beam(Beam.PILLAR, foot, Vector2(wide, high), hue)
 	run(n, &"grow", 0.0, 1.0, sec * 0.15)
@@ -260,7 +281,8 @@ func pillar(foot: Vector3, wide: float, high: float, hue: Vector3, sec: float) -
 	drop(n, sec + 0.05)
 
 
-## `n` bits flying from `at`: hue over 1 glows. `o`: up (speed up), out (sideways), box (Vector3), g (gravity), size (px), solid (lit stone).
+## `n` bits flying from `at`: hue over 1 glows. `o`: up (speed up), out (sideways), box (Vector3), g (gravity), size (px), solid (lit stone),
+## ring (units: they start on a circle so wide, not in the box).
 func bits(at: Vector3, n: int, hue: Color, life: float, o: Dictionary = {}) -> GPUParticles3D:
 	var p: GPUParticles3D = GPUParticles3D.new()
 	p.amount = maxi(n / 2, 1) if View3D.cheap() else n
@@ -301,6 +323,12 @@ static func _flight(hue: Color, way: Vector3, o: Dictionary) -> ParticleProcessM
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	var box: Vector3 = o.get("box", Vector3(0.2, 0.2, 0.2))
 	m.emission_box_extents = box
+	if o.has("ring"):
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		m.emission_ring_axis = Vector3.UP
+		m.emission_ring_height = box.y
+		m.emission_ring_radius = _num(o, "ring", 1.0)
+		m.emission_ring_inner_radius = _num(o, "ring", 1.0) * 0.8
 	m.direction = way
 	m.spread = _num(o, "spread", 60.0)
 	m.initial_velocity_min = _num(o, "slow", 1.0)
@@ -375,7 +403,7 @@ func solid(m: Mesh, at: Vector3, big: float = 1.0) -> MeshInstance3D:
 
 
 func look(n: GeometryInstance3D, glow: float, rim: Vector3 = Vector3.ZERO, tint: Vector3 = Vector3.ONE) -> void:
-	n.set_instance_shader_parameter(&"glow", glow)
+	n.set_instance_shader_parameter(&"glow", minf(glow, DOTS_SHINE) if in_dots() else glow)
 	n.set_instance_shader_parameter(&"rim", rim)
 	n.set_instance_shader_parameter(&"tint", tint)
 
