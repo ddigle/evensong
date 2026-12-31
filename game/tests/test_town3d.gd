@@ -212,7 +212,9 @@ func _check_shown() -> void:
 	check(town.altar_here, "the altar in its place is the scene's")
 	check(town.told.size() >= Town3D.TOLD.size(), "it has something of each that gives way to a warning (%d)" % town.told.size())
 	for m: ShaderMaterial in town.told + view.decor.told():
-		check(m.get_shader_parameter(&"signs") == view.flat.signs.get_texture() and m.get_shader_parameter(&"flat_at") == view.flat.corner, "%s knows where they lie" % m.shader.resource_path.get_file())
+		var signs: Texture2D = m.get_shader_parameter(&"signs")
+		var at: Vector2 = m.get_shader_parameter(&"flat_at")
+		check(signs == view.flat.signs.get_texture() and at == view.flat.corner, "%s knows where they lie" % m.shader.resource_path.get_file())
 	check(not view.solids.shown[main.world.altar.seen].visible, "not the game's own model")
 	var plots: Array[StringName] = []
 	for p: Town3D.Piece in town.pieces:
