@@ -31,9 +31,10 @@ const POND_RIM: float = 2.0
 const POND_Y: float = -0.13
 const EDGE_WOOD: int = 260
 ## PROVISIONAL (by eye): with the ground turned (MapCam.turns) the picture shows what lies past every side of the map, but not as far: so many trees; how far out
-## they stand (px), and from where on the two sides toward the camera, that no row of them stands before whoever walks along the edge.
+## they stand (px). On the two sides toward the camera each stands so far out that it hides nothing on the map (_hides).
 const TURNED_WOOD: int = 420
-const TURNED_WOOD_OUT: Vector3 = Vector3(12.0, 220.0, 56.0)
+const TURNED_WOOD_OUT: Vector2 = Vector2(12.0, 220.0)
+static var _hidden: Dictionary[String, float] = {}
 ## The render layer of whoever carries a light.
 const CARRIER: int = 4
 ## PROVISIONAL (by eye): a dungeon's light where no lamp is, a lamp's strength there, how many of the nearest lamps throw shadows.
@@ -631,7 +632,9 @@ static func _show_sharp() -> void:
 
 
 static func _lay_out() -> void:
-	(Engine.get_main_loop() as SceneTree).root.content_scale_size = MapCam.now.screen()
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	MapCam.window = root.size
+	root.content_scale_size = MapCam.now.screen()
 
 
 ## `for_good`: this view goes too, and nothing is kept.
@@ -1092,9 +1095,12 @@ func _build_wood() -> void:
 		var half: Vector2 = map.size / 2.0 + Vector2.ONE * TURNED_WOOD_OUT.y
 		for i: int in TURNED_WOOD:
 			var way: Vector2 = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][i % 4]
-			var from: float = TURNED_WOOD_OUT.z if MapCam.now.in_picture(way).y > 0.0 else TURNED_WOOD_OUT.x
+			var tree: int = rng.randi_range(0, 9)
+			var from: float = TURNED_WOOD_OUT.x
+			if MapCam.now.in_picture(way).y > 0.0:
+				from = maxf(from, _hides(tree, way))
 			var out: float = from + rng.randf() * rng.randf() * (TURNED_WOOD_OUT.y - from)
-			_plant(map.get_center() + way * (map.size / 2.0 + Vector2.ONE * out) + way.orthogonal() * half * rng.randf_range(-1.0, 1.0), rng.randi_range(0, 9))
+			_plant(map.get_center() + way * (map.size / 2.0 + Vector2.ONE * out) + way.orthogonal() * half * rng.randf_range(-1.0, 1.0), tree)
 		return
 	for i: int in EDGE_WOOD:
 		var out: float = 12.0 + rng.randf() * rng.randf() * 330.0
@@ -1104,6 +1110,19 @@ func _build_wood() -> void:
 		elif i % 5 == 2:
 			p = Vector2(map.end.x + out, rng.randf_range(map.position.y, map.end.y))
 		_plant(p, rng.randi_range(0, 9))
+
+
+## So far (px) from its foot toward the map's middle a tree on the side `way` hides the ground (MA: told of once).
+static func _hides(tree: int, way: Vector2) -> float:
+	var key: String = "%s %d %s" % [Solids3D.crowned, tree, way]
+	if not _hidden.has(key):
+		var down: Vector3 = MapCam.now.turned(Vector3.BACK) / tan(MapCam.now.angle)
+		var most: float = 0.0
+		var points: PackedVector3Array = Solids3D.mesh(StringName("tree_%d" % tree)).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for p: Vector3 in points:
+			most = maxf(most, (down * p.y - p).dot(Vector3(way.x, 0.0, way.y)))
+		_hidden[key] = most / Ground3D.PX
+	return _hidden[key]
 
 
 func _plant(at: Vector2, tree: int) -> void:
@@ -1954,6 +1973,8 @@ func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
 	var most: float = w.get_visible_rect().size.y * w.get_final_transform().get_scale().y
 	w.scaling_3d_scale = MapCam.dots / most
 	MapCam.fit(most)  # from the next picture on
+	if get_tree().root.size != MapCam.window:
+		_lay_out()
 
 
 ## A new map's upper picture: upright before the camera, filling its view (`high` px of the game's), a px of it for each drawn one.

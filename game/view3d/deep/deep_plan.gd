@@ -23,6 +23,8 @@ enum News {NONE, LITTLE, ROCK}
 const WATCHED: Array[int] = [WorldData.Layer.WALL, WorldData.Layer.ORE, WorldData.Layer.PLACEABLE, WorldData.Layer.CORRUPTION, WorldData.Layer.FLOOR_PIECE]
 
 var data: WorldData
+## Its map is looked at with the ground turned. Asked once, of the map: this is read on other threads, where MapCam.now may be another map's.
+var turned: bool = false
 var second: bool = false
 var size: Vector2i
 var rooms: Array[Rect2i] = []
@@ -73,6 +75,7 @@ class Buried:
 ## `lair`: where the boss is (null: nowhere). Neither that nor the buried room is asked for here: this may be on another thread (Deep3D.made).
 func _init(p_data: WorldData, lair: BossRoom.Layout, p_buried: Buried) -> void:
 	data = p_data
+	turned = MapCam.of(data).turns != 0
 	buried = p_buried
 	size = data.size
 	second = data.map_id == Config.MAP_DUNGEON2
@@ -260,7 +263,7 @@ func high(x: int, y: int) -> Vector2:
 	while n < MOST and rock(x, y - 1 - n):
 		n += 1
 	var out: Vector2 = Vector2(FIRST + n * COURSE if n > 0 else LOW, FIRST + (mini(n + 1, MOST) + _more(x, y)) * COURSE)
-	if MapCam.now.turns == 0 or by_the_arch(x, y):
+	if not turned or by_the_arch(x, y):
 		return out
 	# seen from the south-east, a room's east wall stands between it and who looks too, and so does what lies past its corner
 	var w: int = steps_to_floor(x, y, Vector2i(-1, 0), MOST)

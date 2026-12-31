@@ -352,7 +352,7 @@ func follow() -> void:
 		_crack()
 
 
-## The floor (px) behind the arch of the stairs, whose rock has its full height whatever lies north of it; nothing: rock lies there.
+## The floor (px) behind the arch of the stairs, whose rock has its full height whatever lies north of it (and that rock); nothing: rock lies there.
 func behind_arch() -> Rect2:
 	return _behind
 
@@ -360,6 +360,8 @@ func behind_arch() -> Rect2:
 func _find_behind() -> void:
 	var s: Rect2i = plan.stairs
 	var area: Rect2i = Rect2i(s.position.x - 1, s.position.y - 2 - BEHIND, s.size.x + 2, BEHIND)
+	if plan.turned:  # to the west of it too
+		area = area.grow_individual(BEHIND, 0, 0, 2)
 	_behind = Rect2()
 	for y: int in range(area.position.y, area.end.y):
 		for x: int in range(area.position.x, area.end.x):

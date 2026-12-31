@@ -34,8 +34,9 @@ func _go() -> void:
 		return
 	var plan: DeepPlan = v.delve.plan
 	if v.delve.behind_arch().has_area():
-		var r: Rect2 = v.delve.behind_arch()
-		var mid: Vector2i = Vector2i((r.get_center() / Config.TILE).floor())
+		for c: Vector2i in [Vector2i(-2, -3), Vector2i(-3, -2), Vector2i(0, -3), Vector2i(-2, -5)] as Array[Vector2i]:
+			_lay(plan.stairs.position + c)
+		var mid: Vector2i = plan.stairs.position + Vector2i(plan.stairs.size.x / 2, -4)
 		for d: Vector2i in [Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-2, 0), Vector2i(0, 0), Vector2i(1, 1), Vector2i(-2, 1)] as Array[Vector2i]:
 			await _at("%s_arch%d%d" % [s, d.x + 2, d.y], mid + d)
 	if not plan.pillars.is_empty():
@@ -50,6 +51,16 @@ func _go() -> void:
 	await _at("%s_mid" % s, room.get_center() + Vector2i(1, 2))
 	print("EVENSONG_FILM done")
 	quit()
+
+
+## A thing on the ground behind the arch: it has a window there too.
+func _lay(c: Vector2i) -> void:
+	var data: WorldData = _main.arena_here().data
+	if not Arena.terrain_can_stand(data, Arena.spawn_feet(c)):
+		return
+	var d: WorldData.Drop = WorldData.Drop.new(data.new_drop_id(), &"log", 3, 0, c * Config.TILE + Vector2i.ONE * (Config.TILE / 2))
+	_main.current_world().apply_edit(EditLog.WorldEdit.drop_put(d))
+	print("EVENSONG_FILM laid at %s" % c)
 
 
 func _at(what: String, c: Vector2i) -> void:

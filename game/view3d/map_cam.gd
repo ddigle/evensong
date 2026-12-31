@@ -1,7 +1,7 @@
 class_name MapCam
 extends RefCounted
 ## R112 (view only): how the camera of the 3D view looks at a map. A map has one of these (`of`), View3D takes it as it starts (`use`), and whatever
-## goes by the tilt, the picture's height or the ground's depth reads it from `now`; the shaders have `ground_depth` and `look_sine`. OLD is the
+## goes by the tilt, the picture's height or the ground's depth reads it from `now`; the shaders have what `use` and `tell` set. OLD is the
 ## look of every map made before: a picture for each px of the flat game, upright things drawn 1.27 times as high as they are, for the flat
 ## game's px stand for that. LAND and CAVE are a new map's (--map=new) surface and its dungeons. MA is both of them with --look=ma (● R124, game-concept
 ## §10): the ground turned by 45 degrees, the camera in the south-east, and the whole picture in dots of a few px of the window each.
@@ -56,8 +56,10 @@ const DOTS_PX: float = 4.0
 ## PROVISIONAL (by eye): of the whole px a dot may have in another window (fit), those are taken that bring the picture nearest to so many dots.
 const DOTS_LIKED: float = 600.0
 ## PROVISIONAL (docs/design/art.md): the screen's own layout beside a picture in dots (px): three of a 1080p window's to each, finer than Config.VIEW_SIZE, and 720, 1080,
-## 1440 and 2160 lines are filled without black bars.
+## 1440 and 2160 lines are filled without black bars. In a window that Config.VIEW_SIZE fills better (the game's own 1440x810 and 960x540) it is that.
 const SCREEN: Vector2i = Vector2i(640, 360)
+## The window (px), as View3D last found it.
+static var window: Vector2i = Config.WINDOW_SIZE
 ## Main: this game is to be seen through MA (--look=ma; ● R124: only a game alone, for where a shot and the mouse meet a body goes with it).
 static var asked: bool = false
 ## The one that is looked through now (nothing drawn: OLD).
@@ -181,7 +183,12 @@ func turned(way: Vector3) -> Vector3:
 
 ## How many px the bars, the bag and every word on the screen have to lie in.
 func screen() -> Vector2i:
-	return SCREEN if dotted else Config.VIEW_SIZE
+	return SCREEN if dotted and _filled(SCREEN) >= _filled(Config.VIEW_SIZE) else Config.VIEW_SIZE
+
+
+## How many of the window's lines a layout of `size` fills: each of its px is as many whole ones as fit.
+static func _filled(size: Vector2i) -> int:
+	return mini(window.x / size.x, window.y / size.y) * size.y
 
 
 ## How many px of the ground, from north to south, a px of the picture's height shows (1 where a px keeps its size).
