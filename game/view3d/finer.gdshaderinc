@@ -9,7 +9,7 @@ vec4 px_of(sampler2D tex, ivec2 p, ivec4 cell) {
 
 vec4 half_of(sampler2D tex, ivec2 h, ivec4 cell) {    // cut once: a px has 2x2 of these
 	ivec2 p = h >> 1;
-	ivec2 to = (h & 1) * 2 - 1;    // toward its own corner
+	ivec2 to = (h & ivec2(1)) * 2 - 1;    // toward its own corner
 	vec4 across = px_of(tex, p + ivec2(to.x, 0), cell);
 	vec4 along = px_of(tex, p + ivec2(0, to.y), cell);
 	bool cut = across == along && across != px_of(tex, p - ivec2(0, to.y), cell) && along != px_of(tex, p - ivec2(to.x, 0), cell);
@@ -26,7 +26,7 @@ vec4 finer(sampler2D tex, vec2 px, ivec4 cell) {
 	}
 	ivec2 q = ivec2(floor(px * 4.0));    // cut twice
 	ivec2 h = q >> 1;
-	ivec2 to = (q & 1) * 2 - 1;
+	ivec2 to = (q & ivec2(1)) * 2 - 1;
 	vec4 across = half_of(tex, h + ivec2(to.x, 0), cell);
 	vec4 along = half_of(tex, h + ivec2(0, to.y), cell);
 	bool cut = across == along && across != half_of(tex, h - ivec2(0, to.y), cell) && along != half_of(tex, h - ivec2(to.x, 0), cell);

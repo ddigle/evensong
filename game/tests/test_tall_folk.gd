@@ -508,7 +508,7 @@ func _check_cells() -> void:
 	with_one.erase(gone)
 	TallSheet._known[FOE] = null
 	await _both(3)
-	check(with_one.all(func(c: Cards3D.Card) -> bool: return not c.tall and c.cell >= 0 and c.as_far == 0.0) and cards._free_middle.size() == most, "and all their small bodies again")
+	check(with_one.all(func(c: Cards3D.Card) -> bool: return not c.tall and c.cell >= 0 and c.coarse) and cards._free_middle.size() == most, "and all their small bodies again")
 	main.remove_child(view)
 	view.free()
 	main.get_parent().remove_child(main)
