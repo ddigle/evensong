@@ -47,6 +47,11 @@ var anim: int = RigData.Anim.IDLE
 var action: int = -1
 ## In the place of the body's own sheet while an action is shown (null: its own; ThiefArt).
 var own_sheet: Texture2D = null
+## The tick it is in, and the one its blow lands on (-1: not told), for a figure with a timing of its own (TallActs).
+var tick: int = -1
+var land: int = -1
+## And whether it drinks: that plays the action of a cast (Config.DRINK_ANIM).
+var drinks: bool = false
 var signature: RigData.Signature
 ## 2-2: BodyColors preset indices (set_colors).
 var hair_color: int = 0
@@ -160,13 +165,15 @@ func set_frame(value: int) -> void:
 
 
 ## Shows frame `p_frame` (clamped to the action's frames) of body action `p_anim` (a RigData action;
-## M4a: or a pose, hurt / death), out of `p_sheet` if one is given.
-func show_action(p_anim: int, p_frame: int, p_sheet: Texture2D = null) -> void:
+## M4a: or a pose, hurt / death), out of `p_sheet` if one is given; `p_tick`, `p_land`: see tick, land.
+func show_action(p_anim: int, p_frame: int, p_sheet: Texture2D = null, p_tick: int = -1, p_land: int = -1) -> void:
 	if not RigData.is_action(p_anim) and not RigData.is_pose(p_anim):
 		push_error("Character: %d is not a body action" % p_anim)
 		return
 	action = p_anim
 	own_sheet = p_sheet
+	tick = p_tick if p_tick >= 0 else p_frame * Config.ACTION_FRAME_TICKS
+	land = p_land
 	anim = p_anim
 	_time = 0.0
 	frame = clampi(p_frame, 0, RigData.frame_count(p_anim) - 1)

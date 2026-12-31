@@ -9,9 +9,13 @@ extends RefCounted
 ##   foot           [x, y] in a cell: the middle between the feet, and the first row under the soles. x ends in .5 where the figure has a middle column
 ##   top            how high it is over its feet as it stands, hat and all
 ##   layers         the names of what it is drawn of, from the back to the front: "body" is one of them
-##   anims          by name; "idle" there must be, "walk" and "run" each stands in for the other, and idle for both. Of each:
+##   anims          by name; "idle" there must be, "walk" and "run" each stands in for the other, and idle for both. What it does goes by TallActs.SHOWN, and
+##                  by "dash", "drink", "hurt" and "death"; of what it has not, it stands. Of each:
 ##     frames          how many
-##     ticks           how long each is shown (60 a second); or dots_per_cycle: how far it goes over the ground while all of them are shown once
+##     ticks           how long each is shown (60 a second); or dots_per_cycle: how far it goes over the ground while all of them are shown once. What it does
+##                     needs neither: that is over with the rules'
+##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
+##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff
 ##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes; []: none
 ## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
 ## diagonals look to the right, and are mirrored for the left. A cell is no larger than Cards3D.TALL round the foot.
@@ -34,6 +38,8 @@ class Move:
 	var frames: int = 1
 	var ticks: int = 0  # a frame; 0: it goes by the way
 	var way: float = 0.0  # dots a cycle
+	var lands: PackedInt32Array = []  # of each row; none: nothing does
+	var muzzle: PackedVector2Array = []  # from the foot
 	var rows: int = 0
 	var src: Dictionary[StringName, Array] = {}  # layer -> of Rect2 in the texture (Rect2(): nothing there), row after row
 	var at: Dictionary[StringName, PackedVector2Array] = {}  # and its corner in the cell
@@ -133,7 +139,7 @@ func _add(m: StringName, said: Dictionary) -> String:
 	a.ticks = roundi(_number(said, "ticks", 0))
 	a.way = _number(said, "dots_per_cycle", 0.0)
 	var cells: Dictionary = said.get("cells", {})
-	if a.frames < 1 or a.ticks < 1 and a.way <= 0.0 or not cells.has(String(BODY)):
+	if a.frames < 1 or m in [IDLE, WALK, RUN] and a.ticks < 1 and a.way <= 0.0 or not cells.has(String(BODY)):
 		return "no frames, no time or no body"
 	for l: StringName in layers:
 		var of_it: Array = cells.get(String(l), [])
@@ -150,6 +156,22 @@ func _add(m: StringName, said: Dictionary) -> String:
 			return "%d pictures of '%s' for %d frames" % [src.size(), l, a.frames]
 		a.src[l] = src
 		a.at[l] = at
+	if said.get("lands", []) is Array:
+		var lands: Array = said.get("lands", [])
+		for of_row: Variant in lands:
+			a.lands.append(roundi(Village.real(of_row)))
+	else:
+		a.lands.resize(a.rows)
+		a.lands.fill(roundi(_number(said, "lands", 0.0)))
+	for at_frame: int in a.lands:
+		if at_frame < 0 or at_frame >= a.frames:
+			return "it lands in %s of %d frames" % [a.lands, a.frames]
+	if a.lands.size() not in [0, a.rows]:
+		return "it lands in %s for %d rows" % [a.lands, a.rows]
+	for p: Array in said.get("muzzle", []):
+		a.muzzle.append(Vector2(Village.real(p[0]), Village.real(p[1])) - foot)
+	if a.muzzle.size() not in [0, a.rows]:
+		return "%d muzzles for %d rows" % [a.muzzle.size(), a.rows]
 	moves[m] = a
 	return ""
 
