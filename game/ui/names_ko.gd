@@ -251,14 +251,16 @@ const BENEFITS: Dictionary[StringName, String] = {
 }
 ## The same in full, on the card of its line, and under that what it takes. PROVISIONAL words.
 const BENEFITS_DO: Dictionary[StringName, String] = {
-	&"archer": "{archer}가 쏘는 화살의 피해가 {arrow}% 늘어납니다.", &"paladin": "{paladin}이 정화하는 동안 적에게 맞아도 정화가 끊기지 않습니다.",
+	&"archer": "{archer}가 쏘는 화살의 피해가 {arrow}% 늘어납니다.", &"paladin": "{paladin}이 정화하다가 적에게 맞아도 끊기지 않습니다.",
 	&"miner": "{miner}의 땅 울리기가 둘레의 바위도 깹니다.", &"cleric": "{cleric}가 치유하면 그 사람 발밑의 불과 오염 웅덩이도 꺼집니다.",
 	&"herbalist": "{herbalist}의 물뿌리개와 낫이 양옆까지 세 칸에 닿습니다.",
-	&"all": "이 월드에 들어온 사람 모두의 방어가 {all_defence} 늘어납니다. 갑옷을 입지 않아도 늘어납니다.",
-	&"world": "상인이 {restock_slow}이 아니라 {restock_fast}마다 물건을 채웁니다.",
+	&"all": "이 월드에 들어온 사람은 모두 방어가 {all_defence} 늘어납니다. 갑옷이 없어도 됩니다.",
+	&"world": "상인이 물건을 채우는 사이가 {restock_slow}에서 {restock_fast}으로 줄어듭니다.",
 }
-const BENEFIT_TAKES: String = "{page} 그림 {need}개를 채우면 받습니다 · 지금 {have}개"
-const BENEFIT_TAKES_ANY: String = "공용과 모든 직업의 그림을 합쳐 {need}개를 채우면 받습니다 · 지금 {have}개"
+const BENEFIT_TAKES: String = "{page}의 그림에서 할 일 {need}개를 해내면 받습니다"
+const BENEFIT_TAKES_ANY: String = "공용과 모든 직업의 그림에서 할 일 {need}개를 해내면 받습니다"
+## Under what a benefit or a choice skill takes, a line of its own: how many of it he has.
+const DEEDS_NOW: String = "지금 {have}개"
 const BENEFIT_TAKEN: String = "받았습니다"
 const BENEFITS_LIT: Dictionary[StringName, String] = {
 	&"archer": "{archer} · 이제 화살 피해가 {arrow}% 늘었습니다", &"paladin": "{paladin} · 이제 맞아도 정화가 끊기지 않습니다",
@@ -404,11 +406,12 @@ static func entry(id: StringName) -> String:
 const SOLD_OUT: String = "다 팔렸습니다"
 
 
-## The note of entries `ids`, new in the collection, which has `at` with them: of several the first by name, "컬렉션 · 첫 정예 외 둘 (5/84)".
+## The note of entries `ids`, new in the collection, which has `at` with them: of several the first by name, "컬렉션 5/84 · 첫 정예 외 둘". The numbers
+## stand by the collection's name: behind the entry's they read as so many of that beast.
 static func entries_new(ids: Array[StringName], at: int) -> String:
 	var more: int = ids.size() - 1
 	var what: String = entry(ids[0]) + (" 외 " + (PEOPLE[more - 1] if more <= PEOPLE.size() else str(more)) if more > 0 else "")
-	return "컬렉션 · %s (%d/%d)" % [what, at, Collection.total()]
+	return "컬렉션 %d/%d · %s" % [at, Collection.total(), what]
 
 
 ## 2-3: how the collection entry of Config row `row` is registered.
@@ -429,11 +432,13 @@ static func benefit_does(id: StringName) -> String:
 	return BENEFITS_DO[id].format(facts())
 
 
-## What benefit `id` takes, with `have` of `need` entries by now.
-static func benefit_takes(id: StringName, have: int, need: int) -> String:
-	if have >= need:
-		return BENEFIT_TAKEN
-	return (BENEFIT_TAKES if Config.CLASSES.has(String(id)) else BENEFIT_TAKES_ANY).format({"page": page(String(id)), "need": need, "have": have})
+## What benefit `id` takes: `need` entries.
+static func benefit_takes(id: StringName, need: int) -> String:
+	return (BENEFIT_TAKES if Config.CLASSES.has(String(id)) else BENEFIT_TAKES_ANY).format({"page": page(String(id)), "need": need})
+
+
+static func deeds_now(have: int) -> String:
+	return DEEDS_NOW.format({"have": have})
 
 
 static func benefit_lit(id: StringName) -> String:
@@ -2564,17 +2569,18 @@ const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 ## The panel that chooses it: a row with nothing in it yet, and where it is changed.
 const CHOICE_ROW_NONE: String = "아직 없음"
-## Over the rows of the choice panel: what they are and how many he has at once. PROVISIONAL words.
-const CHOICE_HEAD: String = "{three} 키의 스킬 · 둘 중 하나"
+## Over the rows of the choice panel: what they are, and that the choice is not for good. PROVISIONAL words.
+const CHOICE_HEAD: String = "{three} 키에 넣을 스킬 · 나중에 바꿀 수 있음"
 ## At the end of a row of the choice panel: the one key 3 is, one it can be, one he can change to where he stands (the altar's light), one that still
 ## waits for so many cells of the page. PROVISIONAL words.
 const CHOICE_ROW_WORN: String = "{three} 키에 있음"
 const CHOICE_ROW_OPEN: String = "제단 빛 안에 서야 바꿈"
 const CHOICE_ROW_NOW: String = "{three} 키 눌러 바꾸기"
 const CHOICE_ROW_NOW_PAD: String = "골라서 A로 바꾸기"  # in a window the shoulders turn the hotbar (Pad._window_button)
-const CHOICE_ROW_WAITS: String = "그림 {n}개 더 채우기"
+const CHOICE_ROW_WAITS: String = "그림 {n}개 더"
 ## A choice skill his page has not opened yet (Config.CHOICE_OPENS), on the locked slot's card and on its own. PROVISIONAL words, as the two below.
-const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 그림 {need}개를 채우면 열립니다 · 지금 {have}개"
+const CHOICE_SHUT: String = "{page}의 그림에서 할 일 {need}개를 해내면 열립니다"
+const CHOICE_SHUT_WHERE: String = "컬렉션({key}) · "
 ## The slot has opened with its first skill, and later a further one to choose, told in the altar's light, where he can.
 const CHOICE_OPENED: String = "{three} 키에 새 스킬이 생겼습니다 · {skill}"
 const CHOICE_MORE: String = "{three} 키의 스킬을 바꿀 수 있습니다 · {skill} · 컬렉션({key})에서 고르기"
@@ -2584,8 +2590,9 @@ static func choice_head() -> String:
 	return CHOICE_HEAD.format({"three": GameSettings.action_label(&"skill_3")})
 
 
-static func choice_shut(class_id: String, have: int, need: int) -> String:
-	return CHOICE_SHUT.format({"key": GameSettings.action_label(&"collection"), "page": page(class_id), "have": have, "need": need})
+## `where`: the card is not beside the collection itself, so it says where that is.
+static func choice_shut(class_id: String, need: int, where: bool) -> String:
+	return (CHOICE_SHUT_WHERE.format({"key": GameSettings.action_label(&"collection")}) if where else "") + CHOICE_SHUT.format({"page": page(class_id), "need": need})
 
 
 static func choice_opened(id: StringName) -> String:

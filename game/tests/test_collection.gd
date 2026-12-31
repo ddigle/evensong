@@ -1057,7 +1057,7 @@ func _check_card(which: StringName, need: int) -> void:
 	var col: Collection = Collection.new()
 	var before: InfoCard.Content = InfoCard.of_benefit(which, col)
 	check(not str(before.blocks).contains("{") and before.says(NamesKo.benefit_does(which)), "%s: told in full: %s" % [which, before.blocks])
-	check(before.says(NamesKo.benefit_takes(which, 0, need)) and NamesKo.benefit_takes(which, 0, need).contains("%d개를 채우면" % need), "%s: and what it takes" % which)
+	check(before.says(NamesKo.benefit_takes(which, need)) and NamesKo.benefit_takes(which, need).contains("%d개" % need) and before.says(NamesKo.deeds_now(0)), "%s: and what it takes" % which)
 	if Config.CLASSES.has(String(which)):
 		col.put_test_page(String(which))
 	else:
