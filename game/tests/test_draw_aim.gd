@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## The arrow on the string goes with the mouse until it leaves (DrawAim, --test-draw): each way of it, what it is not for, and in a whole game the arrow
-## that flies. Without the flag it flies where he pressed.
+## that flies. A game alone has HELD without the flag.
 
 const C := preload("res://tests/test_combat.gd")
 const EAST: Vector2 = Vector2(80, 0)
@@ -18,7 +18,7 @@ func run() -> Array[String]:
 func _check_at() -> void:
 	var d: DrawAim = DrawAim.new()
 	d.from = 250
-	check_eq(d.at(250, 60, 20), 250, "off: the press")
+	check_eq(d.at(250, 60, 20), 250, "off, as every player of a session begins: the press")
 	d.follow = DrawAim.Follow.NEAR
 	for row: Array in [[4, 4], [60, 26], [200, 218], [240, 240]]:
 		var mouse: int = row[0]
@@ -101,14 +101,14 @@ func _check_others() -> void:
 
 
 func _check_flag() -> void:
-	for word: String in ["all", "near", "held"]:
+	for word: String in ["off", "all", "near", "held"]:
 		var o: CliOptions = CliOptions.parse(PackedStringArray(["--test-draw=" + word]))
-		check(o.errors.is_empty() and o.test_draw == DrawAim.WORDS[word] and o.test_draw != DrawAim.Follow.OFF, "--test-draw=%s" % word)
-	check(not CliOptions.parse(PackedStringArray(["--test-draw"])).errors.is_empty() and CliOptions.parse(PackedStringArray([])).test_draw == DrawAim.Follow.OFF, "nothing else, and off without it")
+		check(o.errors.is_empty() and o.test_draw == DrawAim.WORDS[word], "--test-draw=%s" % word)
+	check(not CliOptions.parse(PackedStringArray(["--test-draw"])).errors.is_empty() and CliOptions.parse(PackedStringArray([])).test_draw == -1, "nothing else, and without it nobody said")
 
 
 func _check_game() -> void:
-	for word: String in ["", "all"]:
+	for word: String in ["", "off", "all"]:
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 		var flags: PackedStringArray = ["--no-save", "--test-no-spawns", "--test-no-creatures"]
 		if not word.is_empty():
@@ -117,6 +117,7 @@ func _check_game() -> void:
 		add_node(main)
 		await await_frames(2)
 		var p: Player = main.player
+		check_eq(p.drawing.follow, DrawAim.WORDS.get(word, DrawAim.Follow.HELD), "a game with '%s'" % word)
 		p.inventory.slots[0] = ItemStack.new(&"bow", 1, 0)
 		p.inventory.select(0)
 		p.test_aim = EAST
@@ -134,6 +135,6 @@ func _check_game() -> void:
 			if not shots.is_empty():
 				way = shots[0].dir
 				break
-		check(way.dot(Vector2.RIGHT if word.is_empty() else Vector2.UP) > 0.95, "a game with '%s': the arrow flies %s" % [word, way])
+		check(way.dot(Vector2.RIGHT if word == "off" else Vector2.UP) > 0.95, "a game with '%s': the arrow flies %s" % [word, way])
 		main.get_parent().remove_child(main)
 		main.free()

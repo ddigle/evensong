@@ -193,7 +193,7 @@ func _warn() -> void:
 	if dies == _dies:
 		return
 	_dies = dies
-	_note.text = MenuTheme.wrap("지금 나가면 죽은 것으로 치고 재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨립니다.", NOTE_WIDTH)
+	_note.text = MenuTheme.wrap("지금 나가면 죽은 것으로 치고 재료·소모품의 절반을 전투불능이 된 자리의 가방에 떨어뜨립니다.", NOTE_WIDTH)
 	_note.visible = dies
 
 

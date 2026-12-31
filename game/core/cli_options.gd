@@ -129,8 +129,8 @@ extends RefCounted
 ##                                opens them (Main._look_door, Skills.fill_choice). In a session
 ##                                the host's flag counts for everyone (NetSession.choice_on), also for a client that lost its host and
 ##                                plays on alone; a client's own flag does nothing
-##   --test-draw=<all|near|held>  offline: his arrow goes with the mouse until it leaves the string (DrawAim): all the way, no further than 45 degrees
-##                                from the press, or not in the last tenth of a second. Without it the arrow flies where he pressed
+##   --test-draw=<off|all|near|held>  offline: whether his arrow goes with the mouse until it leaves the string (DrawAim): not at all (it flies where he
+##                                pressed), all the way, no further than 45 degrees from the press, or not in the last tenth of a second (as without it)
 ##   --test-thief                 play the thief (Thief), alone: nothing is saved, the screen says so all the while, and the flags that open or join a
 ##                                session, a world or a character or choose a class are refused beside it
 ## M9c (a host: its members):
@@ -331,7 +331,8 @@ var test_resource: int = -1
 ## docs/design/combat.md §3: the choice slot is open (offline), and the light goes down before a big blow of its.
 var test_choice: bool = false
 var test_choice_dark: bool = false
-var test_draw: DrawAim.Follow = DrawAim.Follow.OFF
+## A DrawAim.Follow, -1 as nobody said one (DrawAim.ALONE).
+var test_draw: int = -1
 ## docs/design/combat.md "시프": play the thief (Thief), alone, on a world that is never saved.
 var test_thief: bool = false
 ## M9c, test only (the host): each named class's meter starts at that value when it joins (--test-start-resource).
@@ -490,7 +491,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush:1", "ambush:2", "ambush2", "ambush2:1", "ambush2:2", "chapel", "procession", "runner", "tomb", "mark", "buried", "hauler", "roof"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush:1", "ambush:2", "ambush2", "ambush2:1", "ambush2:2", "chapel", "procession", "runner", "tomb", "tomb:1", "tomb:2", "mark", "buried", "hauler", "roof"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.
@@ -1008,9 +1009,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_choice = true
 				o.test_choice_dark = value == "dark"
 			"test-draw":
-				if not DrawAim.WORDS.has(value) or value == "off":
-					o.errors.append("%s: expected --test-draw=<all|near|held>" % raw)
-				o.test_draw = DrawAim.WORDS.get(value, DrawAim.Follow.OFF)
+				if DrawAim.WORDS.has(value):
+					o.test_draw = DrawAim.WORDS[value]
+				else:
+					o.errors.append("%s: expected --test-draw=<off|all|near|held>" % raw)
 			"test-thief":
 				o.test_thief = true
 			"test-start-resource":

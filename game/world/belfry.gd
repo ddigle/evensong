@@ -6,7 +6,8 @@ extends RefCounted
 ## rings as every evening begins, and is heard in the dungeons too. The bell tells the hour and does nothing else.
 ## One number among the villagers' favours says it all (WorldProgress.tales by KEY, as LampHelp's): the stage whose shares come in now times SIXTEEN, and a bit
 ## for each share given. The site is a plot of the village like a house's (Village.layout), due once the favour has begun.
-## Alone so far: in a session it neither begins nor goes on (Morning.break_on), and nothing is asked for or handed over (VillagerTalk.Visit.alone).
+## In a session the host takes a share like a request of the day (SessionHost._hand) and builds at its dawn; the number goes out behind the villagers' favours
+## (NetProtocol.tale_list), so every machine shows the same tower.
 
 const KEY: StringName = &"belfry"
 const PLOT: StringName = &"belfry"
@@ -57,7 +58,7 @@ static func stands(p: WorldProgress) -> bool:
 
 
 static func given(p: WorldProgress, id: StringName) -> bool:
-	return p != null and p.tale(KEY) & _bit(id) != 0
+	return stage(p) >= 1 and not stands(p) and p.tale(KEY) & _bit(id) != 0
 
 
 static func _bit(id: StringName) -> int:
@@ -80,7 +81,12 @@ static func left(p: WorldProgress) -> Array[StringName]:
 
 ## The share `id` asks for now (null: none is open), for as many as play here.
 static func share(p: WorldProgress, id: StringName) -> VillagerTalk.Request:
-	if not left(p).has(id):
+	return wanted(p, id) if left(p).has(id) else null
+
+
+## What `id`'s share of this stage is, given or not (null: no stage goes on).
+static func wanted(p: WorldProgress, id: StringName) -> VillagerTalk.Request:
+	if not ASKS.has(id) or stage(p) < 1 or stands(p):
 		return null
 	var r: VillagerTalk.Request = VillagerTalk.Request.new()
 	r.item = ASKS[id]
@@ -115,3 +121,22 @@ static func dawn(data: WorldData) -> bool:
 	p.tales[KEY] = (at + 1) * SIXTEEN
 	p.revision += 1
 	return true
+
+
+## Its number as it goes to a session's guests: a stage there is, and no shares but in one that asks for them, whatever a file had.
+static func number(p: WorldProgress) -> int:
+	var at: int = stage(p)
+	return at * SIXTEEN + (p.tale(KEY) % SIXTEEN if at >= 1 and at <= STAGES else 0)
+
+
+## Whether `n` is such a number.
+static func is_number(n: int) -> bool:
+	return n == 0 or n >= SIXTEEN and n <= (STAGES + 1) * SIXTEEN
+
+
+## The host's number, into a guest's copy of the progress.
+static func follow(p: WorldProgress, n: int) -> void:
+	if n > 0:
+		p.tales[KEY] = n
+	else:
+		p.tales.erase(KEY)

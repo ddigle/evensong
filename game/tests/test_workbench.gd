@@ -500,7 +500,8 @@ func _check_pictures() -> void:
 		check(not world.fixtures.nodes.has(tc), "taken back, gone")
 	check_eq(world.fixtures.verify()["mismatches"], 0, "fixture view = data")
 	for row: Array in [[FixtureView.FABLE_FLOOR_TORCH, Vector2(24, 24), FixtureView.FLOOR_TORCH_BOTTOM_ROW],
-			[FixtureView.FABLE_POST, Vector2(32, 48), FixtureView.POST_BOTTOM_ROW], [FixtureView.FABLE_SACK, Vector2(24, 24), FixtureView.SACK_BOTTOM_ROW]]:
+			[FixtureView.FABLE_POST, Vector2(32, 48), FixtureView.POST_BOTTOM_ROW], [FixtureView.FABLE_SACK, Vector2(24, 24), FixtureView.SACK_BOTTOM_ROW],
+			[FixtureView.LOAD, Vector2(24, 48), FixtureView.LOAD_FOOT_AT.y]]:
 		var tex: Texture2D = row[0]
 		check_eq(tex.get_size(), row[1], "%s: its canvas" % tex.resource_path.get_file())
 		check_eq(LightGen.to_rgba8(tex.get_image()).get_used_rect().end.y - 1, row[2], "%s: its bottom row" % tex.resource_path.get_file())

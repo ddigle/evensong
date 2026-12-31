@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	await _check_day_money()
 	await _check_grindstone()
 	await _check_favours()
+	await _check_tower()
 	await _check_dishes()
 	await _check_pilgrim()
 	await _check_pot()
@@ -376,6 +377,93 @@ func _check_favours() -> void:
 	check(m.refused(VillagerTalk.WHY_SERVED) == 1 and money_of(m) == 0 and m.player.inventory.count_of(want.item) == want.count, "the guest in the same tick: one is paid, the other keeps his (%s)" % [
 		m.ops_refused])
 	check_eq(c.s.client.bad_tally + c.s.bad_messages, 0, "no message was refused")
+	_free_rig(r)
+
+
+static func _gives(id: StringName, day: int) -> NetProtocol.InputFrame:
+	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.HAND, NetProtocol.hand_slot(id, true), day & 0xFF)
+	f.map = Config.MAP_SURFACE
+	return f
+
+
+## The village's bell tower in a session (Belfry): it begins at the host's dawn, the host takes the shares, and every machine has the same tower.
+func _check_tower() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var r: Rig = _rig("paladin")
+	Village.new_kind = Village.Kind.NONE
+	r.delay = 2
+	await await_frames(1)
+	var d: WorldData = r.surface.data
+	var p: WorldProgress = r.host.world_progress()
+	var home: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	p.altar_tier = 2
+	r.host.raise_village(false)
+	check(VillagerTalk.IDS.all(func(id: StringName) -> bool: return VillagerTalk.lives(d, id)), "setup: all four live there")
+	var c: Client = _join(r, 101, "archer", home, false)
+	var m: NetMember = hm(r, c)
+	var own: NetMember = r.s.local
+	own.player.teleport(home)
+	for who: NetMember in [m, own] as Array[NetMember]:
+		who.player.inventory.clear()
+	_tick(r, 2 * r.delay + 4)
+	var its: WorldProgress = c.s.client.progress
+	check(Belfry.stage(p) == 0 and not its.tales.has(Belfry.KEY), "setup: not begun")
+	var morning: Morning = _dawn(r)
+	check(morning.tower == 1 and Belfry.stage(p) == 1 and Belfry.stage(its) == 1, "a dawn: begun, on both (%d, %d)" % [Belfry.stage(p), Belfry.stage(its)])
+	check_eq(Morning.look(c.surface.data, VillageTales.standing(its), {}, 0).tower, 1, "and the guest finds it out")
+	_tick(r, 2 * Config.NET_TICK_RATE)
+	check(Village.raised(d, Belfry.PLOT) and Village.raised(c.surface.data, Belfry.PLOT) and c.surface.data.content_hash() == d.content_hash(), "staked out, on both")
+	# two play: a quarter more
+	m.player.inventory.add(&"log", 24)
+	_ask(r, m, _gives(&"farmer", p.day))
+	check_eq(m.refused(Belfry.WHY_NONE), 1, "his request of the day goes first (%s)" % [m.ops_refused])
+	for id: StringName in VillagerTalk.IDS:
+		p.serve(id)
+	_ask(r, m, _gives(&"farmer", p.day))
+	check_eq(m.refused(VillagerTalk.WHY_SHORT), 1, "24 logs of 25")
+	m.player.inventory.add(&"log", 2)
+	_ask(r, m, _gives(&"farmer", p.day - 1))
+	check_eq(m.refused(VillagerTalk.WHY_OTHER_DAY), 1, "asked yesterday")
+	m.player.teleport(Vector2(3, 3) * Config.TILE)
+	_ask(r, m, _gives(&"farmer", p.day))
+	check_eq(m.refused(WorldItems.WHY_REACH), 1, "out in the field")
+	m.player.teleport(home)
+	check(Belfry.given_by(p).is_empty() and m.player.inventory.count_of(&"log") == 26, "nothing was taken")
+	for soil: Vector2i in VillageFavour._garden(d):
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, soil, Farming.Field.new(1, 1).value()), Config.MAP_SURFACE, true)
+	_ask(r, m, _gives(&"farmer", p.day))
+	_tick(r, 2 * r.delay + 4)
+	check(not VillageFavour.dry_plots(d).is_empty() and VillageFavour._garden(d).all(func(x: Vector2i) -> bool: return not Farming.field_at(d, x).wet), "the farmer waters nothing for that")
+	check(Belfry.given_by(p) == ([&"farmer"] as Array[StringName]) and Belfry.given_by(its) == Belfry.given_by(p) and m.player.inventory.count_of(&"log") == 1
+		and inventories_agree(r) and money_of(m) == 0, "the guest's: taken, and both know (%s)" % [m.ops_refused])
+	# both in one tick
+	for who: NetMember in [m, own] as Array[NetMember]:
+		who.player.inventory.add(&"ingot_copper", 4)
+		who.inventory_dirty = true
+	_ask(r, own, _gives(&"smith", p.day))
+	r.host.run_frame(m, _gives(&"smith", p.day))
+	_tick(r, 2 * r.delay + 4)
+	check(own.player.inventory.count_of(&"ingot_copper") == 0 and m.player.inventory.count_of(&"ingot_copper") == 4 and m.refused(Belfry.WHY_NONE) == 2 and inventories_agree(r),
+		"both at once: one gives, the other keeps his (%s)" % [m.ops_refused])
+	# another comes: the more of them, the more of it, and he is told what was given
+	var late: Client = _join(r, 102, "cleric", home, false)
+	_tick(r, 2 * r.delay + 4)
+	var third: WorldProgress = late.s.client.progress
+	check(third.tale(Belfry.KEY) == p.tale(Belfry.KEY) and Belfry.share(third, &"innkeeper").count == 150 and Belfry.share(its, &"innkeeper").count == 150 and Belfry.share(p, &"innkeeper").count == 150,
+		"three play: half as much again, on all of them")
+	own.player.inventory.add(ItemDB.MONEY, 150)
+	own.player.inventory.add(&"planks", 30)
+	_ask(r, own, _gives(&"innkeeper", p.day))
+	_ask(r, own, _gives(&"miller", p.day))
+	check(Belfry.left(p).is_empty() and Belfry.stage(p) == 1 and own.player.inventory.count_of(&"planks") == 0, "all four given (%s)" % [own.ops_refused])
+	r.host.move_to_map(m, Config.MAP_DUNGEON)
+	morning = _dawn(r)
+	check(morning.tower == 2 and [p, its, third].all(func(x: WorldProgress) -> bool: return Belfry.stage(x) == 2 and Belfry.given_by(x).is_empty()), "the next dawn: a stage further, for one below too")
+	p.tales[Belfry.KEY] = 200  # what no build writes
+	p.revision += 1
+	_tick(r, Config.NET_TICK_RATE + 2)
+	check(Belfry.stands(its) and Belfry.stands(third), "a number past its end is the tower that stands")
+	check_eq(c.s.client.bad_tally + c.s.bad_messages + late.s.client.bad_tally + late.s.bad_messages, 0, "no message was refused")
 	_free_rig(r)
 
 
