@@ -1,0 +1,1 @@
+script|film.gd|--map=new --look=ma --no-save --class=miner --seed=2

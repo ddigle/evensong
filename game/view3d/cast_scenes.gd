@@ -503,7 +503,7 @@ func caps_up(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[0]
 	var wide: float = c.radius * PX
 	_shake(at, SHAKE_MIDDLE)
-	shock(at, wide * 1.08, TEAL * 1.5, 0.5, true)
+	lands(shock(at, wide * 1.08, TEAL * 1.5, 0.5, true), LANDS_WIDE)
 	for i: int in CAPS.size():
 		var k: float = CAPS[i].z
 		var n: MeshInstance3D = solid(cap_mesh(), over(beside(at, Vector2(CAPS[i].x, CAPS[i].y / Ground3D.A) * wide * 0.9), -0.05), 0.02)
