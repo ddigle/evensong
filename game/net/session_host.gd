@@ -1570,7 +1570,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, "rate")
 		return
 	var r: Crafting.Recipe = Crafting.recipe_at(frame.recipe)
-	if r == null or r.tomb or r.day or r.gleams:  # the vow on the tomb is each machine's own, the day's and a name's gleam for one alone: none is asked of a host
+	if r == null or r.tomb or r.day:  # the vow on the tomb is each machine's own, the day's for one alone: neither is asked of a host
 		_refuse_op(m, frame, Crafting.WHY_BAD_RECIPE)
 		return
 	if r.rune > 0 and not p.talents.open(r.rune):
@@ -1588,7 +1588,8 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var before: Array[Array] = []
 	for chest: WorldData.Chest in chests:
 		before.append(Storage.copy_slots(chest))
-	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, world_progress(), s.world.data, chests)
+	# Whether a name has its gleam (WorldProgress.name_gleams) is known to each machine of its own player alone: here it is the host's, and not asked.
+	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, null if r.gleams else world_progress(), s.world.data, chests)
 	var of: int = Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON
 	if not o.ok():
 		_refuse_op(m, frame, o.why)

@@ -169,7 +169,7 @@ func refresh() -> void:
 		var silver: StringName = Vow.silver(class_id)
 		if progress != null:
 			progress.name_gleams = deeds.gleams_on(silver, class_id)
-		if not shared and not deeds.goes_by(silver, class_id).is_empty():  # one that has its gleam only while it stands there: just made
+		if not deeds.goes_by(silver, class_id).is_empty():  # one that has its gleam only while it stands there: just made
 			cuts.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.gleams and v.allows(class_id) \
 				and Gear.to_enchant(inventory, v.inputs[0].items()) != null and (recipes.has(v) or not deeds.gleams_on(silver, class_id))))
 	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
