@@ -204,6 +204,8 @@ class Action:
 	## The same by the recipe's id (Main.bot_row).
 	var craft: StringName = &""
 	var skill: bool = false
+	## The drink key this tick (● R124).
+	var drink: bool = false
 	## M7a: a chest panel click this tick (0-based inventory / chest slot, -1 = none), the armour slot clicked.
 	var store_slot: int = -1
 	var take_slot: int = -1

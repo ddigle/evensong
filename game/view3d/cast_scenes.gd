@@ -118,7 +118,7 @@ static func flower_mesh(i: int) -> ArrayMesh:
 ## A thin thing whose length is its y lies along `way`, its flat side to the camera.
 static func along(n: Node3D, way: Vector3) -> void:
 	var big: Vector3 = n.scale
-	var side: Vector3 = way.cross(Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle))).normalized()
+	var side: Vector3 = way.cross(MapCam.now.turned(Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)))).normalized()
 	n.basis = Basis(side, way, side.cross(way)).scaled_local(big)
 
 
@@ -210,7 +210,7 @@ func bulwark_flung(c: ChoiceCasts.Cast, s: Show) -> void:
 func stars_out(c: ChoiceCasts.Cast, s: Show) -> void:
 	var up: MeshInstance3D = beam(Beam.STREAK, over(c.from, 1.4), Vector2(0.4, 4.0), SILVER * 1.6)
 	up.rotation.z = PI - 0.12
-	ease_to(up, ^"position", over(c.from, 16.0) + Vector3(1.2, 0.0, 0.0), 0.3, Tween.TRANS_QUAD, Tween.EASE_IN)
+	ease_to(up, ^"position", over(c.from, 16.0) + MapCam.now.turned(Vector3(1.2, 0.0, 0.0)), 0.3, Tween.TRANS_QUAD, Tween.EASE_IN)
 	drop(up, 0.32)
 	bits(over(c.from, 1.6), 20, Color(1.0, 2.2, 1.7), 0.6, {"slow": 1.0, "fast": 5.0, "spread": 25.0})
 	for i: int in c.spots.size():
@@ -235,7 +235,7 @@ func star_lands(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[i]
 	s.rocks[i].queue_free()
 	var tail: MeshInstance3D = beam(Beam.STREAK, over(at), Vector2(0.5, 5.0), SILVER * 1.7)
-	along(tail, STAR_WAY)
+	along(tail, MapCam.now.turned(STAR_WAY))
 	run(tail, &"there", 1.0, 0.0, 0.25)
 	drop(tail, 0.28)
 	shock(at, 1.1, SILVER * 1.4, 0.3)
@@ -259,13 +259,14 @@ func bell_down(c: ChoiceCasts.Cast, s: Show) -> void:
 	s.ring = mark(Mark.WHEEL, at, c.radius * PX, GOLD * 0.5)
 	run(s.ring, &"grow", 0.0, 1.0, seconds(c.delay))
 	run(s.ring, &"turn", 0.0, 1.2, seconds(c.lands_at(c.spots.size() - 1)))
-	s.sky = beam(Beam.SHAFTS, over(at) + Vector3(0, 0, -1.6), Vector2(8.0, 13.0), GOLD * 0.3)
+	s.sky = beam(Beam.SHAFTS, over(at) + MapCam.now.turned(Vector3(0, 0, -1.6)), Vector2(8.0, 13.0), GOLD * 0.3)
 	run(s.sky, &"there", 0.0, 1.0, 0.5)
 	s.glow = lamp(over(at, 3.4), Color(1.0, 0.8, 0.46), 0.0, 10.0)
 	ease_to(s.glow, ^"bright", 2.4, 0.5)
 	s.yoke = Node3D.new()
 	put(s.yoke)
-	s.yoke.position = over(at, BELL_HIGH + 5.0) + Vector3(0, 0, -1.3)
+	s.yoke.position = over(at, BELL_HIGH + 5.0) + MapCam.now.turned(Vector3(0, 0, -1.3))
+	s.yoke.rotation.y = MapCam.now.yaw
 	for m: ArrayMesh in [bell_mesh(), tongue_mesh()] as Array[ArrayMesh]:
 		var n: MeshInstance3D = solid(m, Vector3(0.0, -2.8 * BELL, 0.0), BELL)
 		n.reparent(s.yoke, false)
@@ -287,12 +288,12 @@ func bell_tolls(c: ChoiceCasts.Cast, s: Show) -> void:
 	var wide: float = c.radius * PX
 	_shake(at, SHAKE_GREAT if last else SHAKE_MIDDLE)
 	shock(at, wide * 1.05, GOLD * (1.0 + i * 0.25), 0.6)
-	var air: MeshInstance3D = beam(Beam.GLOW, s.yoke.position + Vector3(0.0, -2.2, 1.2), Vector2(6.0, 6.0), GOLD * 0.45)
+	var air: MeshInstance3D = beam(Beam.GLOW, s.yoke.position + MapCam.now.turned(Vector3(0.0, -2.2, 1.2)), Vector2(6.0, 6.0), GOLD * 0.45)
 	run(air, &"there", 1.0, 0.0, 0.5)
 	drop(air, 0.55)
 	s.glow.bright = 10.0 if last else 6.5
 	ease_to(s.glow, ^"bright", 0.0 if last else 2.4, 0.6)
-	bits(s.yoke.position + Vector3(0.0, -2.4, 0.4), 24, Color(2.6, 1.8, 0.7), 1.0, {"box": Vector3(0.7, 0.1, 0.5), "dir": Vector3.DOWN, "slow": 0.5, "fast": 4.0,
+	bits(s.yoke.position + MapCam.now.turned(Vector3(0.0, -2.4, 0.4)), 24, Color(2.6, 1.8, 0.7), 1.0, {"box": Vector3(0.7, 0.1, 0.5), "dir": Vector3.DOWN, "slow": 0.5, "fast": 4.0,
 		"spread": 80.0, "g": -2.0})
 	if plain() == Look.OLD:
 		_flowers_of_light(at, wide * (0.35 + 0.27 * i), (6 + i * 3) / (2 if View3D.cheap() else 1))
@@ -330,7 +331,7 @@ func _window(at: Vector3, wide: float) -> MeshInstance3D:
 	n.material_override = shader(ROSE)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.position = at
-	n.rotation.x = -0.32  # it leans to the viewer
+	n.rotation = Vector3(-0.32, MapCam.now.yaw, 0.0)  # it leans to the viewer
 	n.set_instance_shader_parameter(&"size", wide)
 	put(n)
 	return n
@@ -354,14 +355,14 @@ func _window_floor(at: Vector3, reach: float) -> MeshInstance3D:
 func window_opens(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[0]
 	var sec: float = seconds(c.delay)
-	s.blade = _window(over(at) + WINDOW_AT, WINDOW)
+	s.blade = _window(over(at) + MapCam.now.turned(WINDOW_AT), WINDOW)
 	s.blade.set_instance_shader_parameter(&"there", WINDOW_VEIL)
 	run(s.blade, &"drawn", 0.0, 1.0, 0.4)
 	run(s.blade, &"lit", 0.0, 9.0, sec, 0.0, Tween.EASE_IN_OUT)
 	s.ring = _window_floor(over(at, 0.05), c.radius * PX)
 	run(s.ring, &"fall", 0.0, 1.0, 0.45)
 	s.sky = beam(Beam.SHAFTS, over(at), Vector2(c.radius * PX * 1.8, WINDOW_AT.y + 1.0), GOLD * 0.35)
-	along(s.sky, WINDOW_AT.normalized())
+	along(s.sky, MapCam.now.turned(WINDOW_AT).normalized())
 	run(s.sky, &"there", 0.0, 1.0, 0.5)
 	s.glow = lamp(over(at, 2.0), Color(1.0, 0.72, 0.62), 0.0, 6.5)
 	ease_to(s.glow, ^"bright", 3.0, 0.5)
@@ -388,7 +389,7 @@ func window_breaks(c: ChoiceCasts.Cast, s: Show) -> void:
 	shock(at, c.radius * PX * 1.12, GOLD * 1.5, 0.45)
 	pillar(over(at), 1.8, 8.0, GOLD * 0.7, 0.35)
 	for hue: Color in GLASS.slice(0, 1 if View3D.cheap() else GLASS.size()):
-		bits(mid, 24, Color(hue.r, hue.g, hue.b) * 2.2, 1.2, {"box": Vector3(1.6, 1.6, 0.2), "dir": Vector3(0.0, 0.2, 1.0), "slow": 0.6, "fast": 4.0, "spread": 60.0, "g": -5.0,
+		bits(mid, 24, Color(hue.r, hue.g, hue.b) * 2.2, 1.2, {"box": Vector3(1.6, 1.6, 0.2), "dir": MapCam.now.turned(Vector3(0.0, 0.2, 1.0)), "slow": 0.6, "fast": 4.0, "spread": 60.0, "g": -5.0,
 			"size": 2.2})
 	for n: MeshInstance3D in [s.ring, s.sky] as Array[MeshInstance3D]:
 		run(n, &"there", 1.0, 0.0, 0.6)

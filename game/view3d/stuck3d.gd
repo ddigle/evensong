@@ -275,7 +275,7 @@ static func lies(s: Arrow, k: float) -> float:
 	var flew: float = Ground3D.lies_at(s.way)
 	if s.cell != NONE:
 		return flew
-	var seen: Vector2 = Ground3D.on_screen(s.way) * cos(DOWN) + Vector2(0.0, sin(DOWN) * cos(MapCam.now.angle) / MapCam.now.rise)
+	var seen: Vector2 = Ground3D.on_screen(MapCam.now.in_picture(s.way)) * cos(DOWN) + Vector2(0.0, sin(DOWN) * cos(MapCam.now.angle) / MapCam.now.rise)
 	return lerp_angle(flew, _leans(seen).angle(), k)
 
 
@@ -300,8 +300,8 @@ func _lay() -> void:
 		# its middle: back from where it goes in, along the picture
 		var back: Vector2 = Vector2.from_angle(angle) * (IN_WALL if s.cell != NONE else BACK * k)
 		var turn: Basis = Basis(Vector3.BACK, -angle) if turned else Basis.IDENTITY
-		var where: Vector3 = _ground.at(at, high * up) + Vector3(-back.x, back.y * up, 0.0) * Ground3D.PX
-		s.place = Transform3D(Basis.from_scale(Vector3(1.0, up, 1.0)) * turn, where)
+		var where: Vector3 = _ground.at(at, high * up) + MapCam.now.turned(Vector3(-back.x, back.y * up, 0.0)) * Ground3D.PX
+		s.place = Transform3D(Basis(Vector3.UP, MapCam.now.yaw) * Basis.from_scale(Vector3(1.0, up, 1.0)) * turn, where)
 		s.look = Color(picture, clampf((stay_of(s) - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE_DOWN if stands else MINE, IN_WALL if s.cell != NONE else SIDE)
 		multimesh.set_instance_transform(i, s.place)
 		multimesh.set_instance_custom_data(i, s.look)

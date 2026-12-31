@@ -6,6 +6,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
+#include "by_look.gdshaderinc"
 global uniform float gale;    // the wind over the ordinary (Weather)
 global uniform float folk_lift;    // more of the light for who and what stands there, not for what grows (Town3D.lift)
 instance uniform vec4 cell : instance_index(0);    // x, y, w, h in px of the sheet
@@ -70,11 +71,14 @@ void vertex() {
 			VERTEX.x = turns.x;
 			UV.x = 0.5 + turns.x;
 		}
-		beside = (VERTEX.x - turns.x) * MODEL_MATRIX[0].x;
+		beside = (VERTEX.x - turns.x) * dot(MODEL_MATRIX[0].xz, look_turn);
 		if (sunny && VERTEX.y == 1.0) {    // the sun shines along the card, whose shadow was a thin line: his feet's row stays, and over it he turns to the sun
 			vec2 to = normalize(INV_VIEW_MATRIX[2].xz + vec2(0.0, 1e-5));
-			turned = ((to.y < 0.0 ? -1.0 : 1.0) * vec2(to.y, -to.x) - vec2(1.0, 0.0)) * beside * turning;
+			turned = ((to.y < 0.0 ? -1.0 : 1.0) * vec2(to.y, -to.x) - look_turn) * beside * turning;
 		}
+	}
+	if (many) {
+		turned += (look_turn - vec2(1.0, 0.0)) * VERTEX.x * MODEL_MATRIX[0].x;    // each about its own foot
 	}
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0) + VIEW_MATRIX * vec4(turned.x, 0.0, turned.y, 0.0);
@@ -121,7 +125,7 @@ void fragment() {
 		// the sun as it did. The lamps light him there too: hence View3D._light
 		vec3 to = normalize(town_sun);
 		float level = max(length(to.xz), 0.2);
-		LIGHT_VERTEX += mat3(VIEW_MATRIX) * to * (max(-beside * to.x, 0.0) / (level * level) + CLEAR) * turning * (2.0 - turning);
+		LIGHT_VERTEX += mat3(VIEW_MATRIX) * to * (max(-beside * dot(to.xz, look_turn), 0.0) / (level * level) + CLEAR) * turning * (2.0 - turning);
 	}
 	ALBEDO = c.rgb * under_clouds(stands) * calm * (many || sway > 0.0 ? 1.0 : folk_lift);
 	float glows = sway > 0.0 ? 0.0 : 1.0 - smoothstep(0.01, 0.04, abs(c.a - 0.9));    // glow_mark.gdshader's

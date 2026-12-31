@@ -121,7 +121,7 @@ func follow(p: Player, delta: float) -> void:
 		if f.t >= 0.0:
 			var way: float = f.t * f.t * (3.0 - 2.0 * f.t)
 			var out: bool = f.to.is_finite()
-			f.pic.position = _ground.at(f.from.lerp(f.to if out else p.position, way), lerpf(HAND_UP if out else 5.0, HAND_UP, way) + HOP * sin(f.t * PI)) + Vector3(0.0, 0.0, 0.3)
+			f.pic.position = _ground.at(f.from.lerp(f.to if out else p.position, way), lerpf(HAND_UP if out else 5.0, HAND_UP, way) + HOP * sin(f.t * PI)) + MapCam.now.turned(Vector3(0.0, 0.0, 0.3))
 			f.pic.scale = Vector3.ONE * lerpf(1.0, 0.45, smoothstep(0.6, 1.0, f.t))
 
 
@@ -178,9 +178,9 @@ func drinks(folk: Array[Player]) -> void:
 		var side: float = PlayerSim.facing_vector(p.facing).x
 		var lift: float = smoothstep(0.0, 0.6, t)
 		var up: float = lerpf(8.0, 13.0 if side != 0.0 else 9.5, lift) / MapCam.now.rise  # as the figure's own card is stretched
-		_drinks[me].position = _ground.at(Cards3D.between(p), up) + Vector3(lerpf(9.0, 6.0, lift) * side * Ground3D.PX, 0.0, 0.0) \
-			+ Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)) * 1.1  # straight toward the eye: before the body
-		_drinks[me].rotation = Vector3(-MapCam.now.angle, 0.0, lift * 1.1 * side)
+		_drinks[me].position = _ground.at(Cards3D.between(p), up) + MapCam.now.turned(Vector3(lerpf(9.0, 6.0, lift) * side * Ground3D.PX, 0.0, 0.0) \
+			+ Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)) * 1.1)  # straight toward the eye: before the body
+		_drinks[me].rotation = Vector3(-MapCam.now.angle, MapCam.now.yaw, lift * 1.1 * side)
 	for me: int in _drinks.keys():
 		if not on.has(me):
 			_drinks[me].queue_free()

@@ -299,7 +299,7 @@ func _sparkle() -> void:
 		var near: float = INF
 		for c: Vector2i in plan.lamps:
 			near = minf(near, Vector2(at.x - c.x - 0.5, at.z - c.y - 1.5).length())
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(MapCam.CAVE.tilt)), at))
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, MapCam.now.yaw) * Basis(Vector3.RIGHT, -deg_to_rad(MapCam.now.tilt)), at))
 		mm.set_instance_color(i, GLINTS[ore])
 		mm.set_instance_custom_data(i, Color(DeepPlan.hash01(a, b), clampf(1.0 - near / GLINT_LIT, 0.0, 1.0), DeepPlan.hash01(a + 1, b)))
 
@@ -396,7 +396,7 @@ func burn(torches: Node, cards: Cards3D, ground: Ground3D, delta: float) -> void
 		var l: PointLight2D = n as PointLight2D
 		if l == null or not l.visible or not View3D.is_on(l) or l.name.begins_with("WallTorchLight_") or l.name.begins_with("ArrivalLight"):
 			continue
-		lamps.also(l, ground.at(l.position + Vector2(0.0, View3D.LAMP_UP_PX), View3D.LAMP_UP_PX) + Vector3(0.0, 0.0, 0.5))
+		lamps.also(l, ground.at(l.position + Vector2(0.0, View3D.LAMP_UP_PX), View3D.LAMP_UP_PX) + MapCam.now.turned(Vector3(0.0, 0.0, 0.5)))
 	var his: PointLight2D = (cards.hero as Player).body_light
 	lamps.own_on = View3D.is_on(his)
 	lamps.own_wide = TorchLight.wider(his)

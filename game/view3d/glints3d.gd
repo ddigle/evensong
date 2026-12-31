@@ -98,7 +98,7 @@ func _place() -> int:
 func _light(i: int, feet: Vector2, up: float, tint: Color, size: float, sec: float) -> void:
 	var l: OmniLight3D = _lamps[i]
 	var h: float = _hour.call()
-	l.position = _ground.at(feet, maxf(up, 6.0)) + Vector3(0.0, 0.0, 0.4)  # before the body, or its card would stay dark
+	l.position = _ground.at(feet, maxf(up, 6.0)) + MapCam.now.turned(Vector3(0.0, 0.0, 0.4))  # before the body, or its card would stay dark
 	l.light_color = tint * WARM if tint.get_luminance() > 0.95 else tint
 	l.omni_range = REACH * lerpf(0.7, 1.0, clampf(size, 0.0, 1.0))
 	_most[i] = lerpf(DAY, NIGHT, h) * size

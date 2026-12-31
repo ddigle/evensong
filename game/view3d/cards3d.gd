@@ -600,7 +600,8 @@ func _foot(c: Card, at: Vector2) -> Vector3:
 func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> void:
 	var look: MapCam = MapCam.now
 	var up: float = 1.0 / look.rise
-	c.mesh.position = _foot(c, at) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push
+	c.mesh.position = _foot(c, at) + look.turned(Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push)
+	c.mesh.rotation.y = look.yaw
 	c.mesh.scale = Vector3(box.size.x * Ground3D.PX * (-1.0 if flip else 1.0), box.size.y * Ground3D.PX * up, 1.0)
 	var under: float = clampf(box.end.y / box.size.y, 0.0, 1.0) if c.lies else 0.0
 	if under != c.under:
@@ -787,7 +788,7 @@ static func _marking() -> Shader:
 
 ## The bar of a foe right before the player goes under that foe's feet: over his head it lies on the player's face, for the player is the taller of the two.
 func _put_bar(c: Card, h: Heretic) -> void:
-	var off: Vector2 = c.at - hero_at
+	var off: Vector2 = MapCam.now.in_picture(c.at - hero_at)
 	var more: float = BAR_KEEP if c.low else 0.0
 	var reach: float = (-h.raised_y() - Heretic.BAR_SIZE.y - 1 - WAIST) * MapCam.now.along / MapCam.now.rise    # px of the ground
 	var low: bool = hero != null and hero.visible and absf(off.x) < BAR_ASIDE + more and off.y > -1.0 - more and off.y < reach + more
@@ -813,7 +814,7 @@ func _part_bars(delta: float) -> void:
 	_barred.sort_custom(func(a: Card, b: Card) -> bool:    # who has a row keeps it till he is BAR_KEEP px before the other
 		if a.low != b.low:
 			return a.low
-		var far: float = a.at.y - b.at.y + (absf(b.row) - absf(a.row)) / BAR_ROW * BAR_KEEP
+		var far: float = MapCam.now.in_picture(a.at - b.at).y + (absf(b.row) - absf(a.row)) / BAR_ROW * BAR_KEEP
 		return far > 0.0 if far != 0.0 else a.node.get_instance_id() < b.node.get_instance_id())
 	var taken: Array[Rect2] = []    # px of the upper picture: the low bars, then those over heads with the marks there
 	var lows: int = 0
@@ -890,13 +891,14 @@ func _brand(c: Card, h: Heretic, at: Vector2, foot: Vector2, there: float) -> vo
 ## see-through for somebody behind it (BossFightView.someone_behind): over it, or the two are one shape. The players and the foes there, all of them, in the
 ## order they stand in; nobody through a wall or a pillar between.
 static func before_boss(at: Vector2, boss: Vector2, on: WorldData) -> float:
-	var off: Vector2 = boss - at
+	var off: Vector2 = MapCam.now.in_picture(boss - at)
 	if off.y <= 0.0 or off.y > SHEER_REACH.y or absf(off.x) > SHEER_REACH.x:
 		return 0.0
 	if on != null:
-		for y: int in range(floori(at.y / Config.TILE), floori((boss.y - 1.0) / Config.TILE) + 1):
-			for x: int in range(floori((at.x - SHEER_HALF) / Config.TILE), floori((at.x + SHEER_HALF) / Config.TILE) + 1):
-				if Movement.is_blocked(on, Vector2i(x, y)):
+		for step: int in ceili(off.y * 2.0 / Config.TILE) + 1:
+			for side: float in ([-SHEER_HALF, SHEER_HALF] if MapCam.now.turns == 0 else [-SHEER_HALF, 0.0, SHEER_HALF]) as Array[float]:  # turned, a tile's corner fits between the two
+				var there: Vector2 = at + MapCam.now.on_map(Vector2(side, maxf(minf(step * Config.TILE / 2.0, off.y - 1.0), 0.0)))
+				if Movement.is_blocked(on, Vector2i((there / Config.TILE).floor())):
 					return 0.0
 	return off.y * Ground3D.PX / cos(MapCam.now.angle) * (1.0 - SHEER_ORDER) + SHEER_MORE
 
@@ -1034,13 +1036,13 @@ func _drawn(w: Vector3) -> Vector2:
 ## The same on a picture of it `size` px large.
 func _drawn_on(w: Vector3, size: Vector2) -> Vector2:
 	var to: Vector3 = w - eye
-	var up: Vector3 = Vector3(0, cos(MapCam.now.angle), -sin(MapCam.now.angle))
-	return size / 2.0 + Vector2(to.x, -to.dot(up)) * _lens(size.y) / _deep(w)
+	var up: Vector3 = MapCam.now.turned(Vector3(0, cos(MapCam.now.angle), -sin(MapCam.now.angle)))
+	return size / 2.0 + Vector2(to.dot(MapCam.now.turned(Vector3.RIGHT)), -to.dot(up)) * _lens(size.y) / _deep(w)
 
 
 ## How far before the camera `w` is.
 func _deep(w: Vector3) -> float:
-	return maxf((w - eye).dot(Vector3(0, -sin(MapCam.now.angle), -cos(MapCam.now.angle))), 0.1)
+	return maxf((w - eye).dot(MapCam.now.turned(Vector3(0, -sin(MapCam.now.angle), -cos(MapCam.now.angle)))), 0.1)
 
 
 ## How many px a unit takes one unit before the camera, on a picture `high` of them high.
@@ -1090,7 +1092,7 @@ func lies(p: Vector2) -> Vector3:
 	var look: MapCam = MapCam.now
 	var far: float = look.away(look.view_of(Vector2.ONE).y)
 	var off: Vector2 = ((p - paper.position) * letter - paper.size / 2.0) * far / _lens()
-	return eye + Vector3(off.x, 0, 0) - look.back() * far - Vector3(0, cos(look.angle), -sin(look.angle)) * off.y
+	return eye + look.turned(Vector3(off.x, 0, 0) - Vector3(0, cos(look.angle), -sin(look.angle)) * off.y) - look.back() * far
 
 
 ## Where row `y` (px) of the upper picture lies in the 3D view (z, units), on an old map.
