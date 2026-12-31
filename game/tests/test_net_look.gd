@@ -1,6 +1,6 @@
 extends "res://tests/test_net_fight.gd"
 ## ● R124: sessions seen with the ground turned (--look=ma), each player a game of his own (tests/test_net_session.gd's way: nothing is shared but the wire).
-## The host alone has the flag. A guest hears of it with the world, a late one too: his keys, and the "up" his aim and the host's judgement go by
+## The host alone says which. A guest hears of it with the world, a late one too: his keys, and the "up" his aim and the host's judgement go by
 ## (Combat.lifted), are the host's. The same archer on the same field over the same slow link with the ground as it is: as many of his arrows meet the foes.
 
 ## Open grass south of the river village: the foes stand round the archer, in his bow's reach and out of their own sight of him (Config.HERETIC_SIGHT_PX): one comes
@@ -33,7 +33,7 @@ func _run_sessions(_only: PackedStringArray) -> void:
 		if not check(r.port > 0, "%s: free port" % r.what):
 			return
 		var flags: Array = WORLD + ["--host=%d" % r.port, "--net-start=1", "--net-expect=%d" % (2 if turned else 1), "--class=paladin", "--bot=" + HOST_BOT, FOES]
-		r.all.append(_launch(r.dir, "host", flags + (["--look=ma"] if turned else [])))
+		r.all.append(_launch(r.dir, "host", flags + ["--look=ma" if turned else "--look=old"]))
 		if not check(await _wait_files([r.dir.path_join("host.ready.marker")], READY_WAIT_SEC), "%s: the host listens" % r.what):
 			await _reap()
 			return

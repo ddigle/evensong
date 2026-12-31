@@ -28,6 +28,8 @@ func _ready() -> void:
 	var village: int = NewMap.named(options)
 	if village >= 0:
 		Village.new_kind = village  # before the scene generates its world
+	if options.map_new and not ResourceLoader.exists(Config.RIVER_TOWN):
+		print("EVENSONG_MAP new: this build has no picture of the river village (%s)" % Config.RIVER_TOWN)
 	if options.test_snapshot_chunk_bytes > 0:
 		WorldSnapshot.chunk_bytes = options.test_snapshot_chunk_bytes
 	if options.test_shop_restock > 0:
