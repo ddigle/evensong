@@ -47,6 +47,9 @@ const BURN_RING_SHARE: float = 0.6
 static var watch_feet: Vector2 = Vector2.INF
 ## IMPL (2-4a): a thing first seen this many ticks after it was made is an old one (a map entry's snapshot), silent: more than a late event's delay.
 const LATE_TICKS: int = 30
+## PROVISIONAL (by eye): the light behind a bolt a talent slows (_drag): each dot's way behind it and its side (px).
+const DRAG_DOTS: Array[Vector2] = [Vector2(9, 2), Vector2(13, 2), Vector2(17, 1), Vector2(21, 1)]
+const DRAG_LIGHT: Color = Color8(0xf6, 0xe2, 0xa4)
 
 var arena: Arena
 var entities: Node2D
@@ -149,6 +152,7 @@ func sync() -> void:
 			bolts[b.id] = n
 			_sound(&"crossbow", "bolt%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
+		_drag(n, b)
 	_drop_missing(bolts, seen)
 	_sync_spits()
 	var flying: Dictionary[int, bool] = {}
@@ -268,7 +272,8 @@ func _sync_spits() -> void:
 			spits[b.id] = n
 			_sound(&"spit", "spit%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
-		for part: Node in n.get_children():
+		_drag(n, b)
+		for part: Node in n.find_children("*", "Sprite2D", false, false):
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
 	for id: int in spits:
 		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
@@ -286,6 +291,27 @@ func _sync_spits() -> void:
 		else:
 			splashes.erase(s)
 			_free(s)
+
+
+## The light behind bolt `b`, whose picture is `n`, while a talent slows it (Talents.SPITS): a few dots along the way it came.
+func _drag(n: Node2D, b: BossFight.Bolt) -> void:
+	var tail: Node2D = n.get_node_or_null(^"Drag") as Node2D
+	if tail == null:
+		if not b.dragged:
+			return
+		tail = Node2D.new()
+		tail.name = &"Drag"
+		tail.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
+		tail.material = FixtureView.unshaded_material()
+		tail.draw.connect(_draw_drag.bind(tail, Vector2.from_angle(Ground3D.lies_at(b.dir))))
+		n.add_child(tail)
+	tail.visible = b.dragged
+
+
+func _draw_drag(tail: Node2D, way: Vector2) -> void:
+	for i: int in DRAG_DOTS.size():
+		var dot: Vector2 = DRAG_DOTS[i]
+		tail.draw_rect(Rect2((-way * dot.x).round() - Vector2.ONE * floorf(dot.y / 2.0), Vector2.ONE * dot.y), Color(DRAG_LIGHT, 1.0 - 0.22 * i))
 
 
 ## R75: what puts effect `fx`'s anchor on a centred sprite's place (it turns with the sprite).

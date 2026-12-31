@@ -34,9 +34,9 @@ func setup(size: Vector2) -> void:
 ## What `dust` shows on the map of `data` now (null: nothing).
 func follow(dust: DustView, data: WorldData) -> void:
 	var now: Dictionary[Vector2i, Color] = {}
-	if dust != null and dust.sense_left > 0:
+	if dust != null and (dust.sense_left > 0 or not dust.marked.is_empty()):
 		now = shown(dust, data)
-		(material_override as ShaderMaterial).set_shader_parameter(&"left", minf(dust.sense_left / OUT_TICKS, 1.0))
+		(material_override as ShaderMaterial).set_shader_parameter(&"left", minf(dust.sense_left / OUT_TICKS, 1.0) if dust.marked.is_empty() else 1.0)
 	visible = not now.is_empty()
 	if now == cells:
 		return
@@ -51,7 +51,7 @@ func follow(dust: DustView, data: WorldData) -> void:
 		multimesh.set_instance_custom_data(i, Color(0.0 if one else DeepPlan.hash01(c.x, c.y), float(one), float(one and Element.CRYSTALS.has(dust.buried[c])), 0.0))
 
 
-## The tiles with a star and its colour, as in the flat game (DustView): the ore and what lies buried, but not what is dug meanwhile.
+## The tiles with a star and its colour, as in the flat game (DustView): the ore and what lies buried, but not what is dug meanwhile; the elites he is shown.
 static func shown(dust: DustView, data: WorldData) -> Dictionary[Vector2i, Color]:
 	var out: Dictionary[Vector2i, Color] = {}
 	for c: Vector2i in dust.sensed:
@@ -61,6 +61,8 @@ static func shown(dust: DustView, data: WorldData) -> Dictionary[Vector2i, Color
 	for c: Vector2i in dust.buried:
 		if Walls.is_wall(data, c):
 			out[c] = dust.buried_colour(c)
+	for c: Vector2i in dust.marked:
+		out[c] = DustView.MARK
 	return out
 
 

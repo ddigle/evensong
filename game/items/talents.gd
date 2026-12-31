@@ -2,20 +2,20 @@ class_name Talents
 extends RefCounted
 ## docs/design/gear-late.md "가" (● R124: the elites' marks): three elites of a kind of the second dungeon felled, and that kind's two tricks are open to the
 ## character: at the anvil one of the two is cut into a piece of silver gear (Crafting.Recipe.rune; the hound's into the weapon, the bloated one's into the
-## armour). It is the piece's own from then on (ItemStack.rune, which the bag, the chest and the character file carry): it stays through a break and does
+## armour, the root's into the hat). It is the piece's own from then on (ItemStack.rune, which the bag, the chest and the character file carry): it stays through a break and does
 ## nothing while broken; another cut in takes its place. No damage and no defence, and nothing on a boss himself.
 ##
 ## This object is one character's: how many of each kind he felled (the character file's "talents"). A player whose `Player.talents` is null has none of the
 ## rules: a session's (Main sets it offline only), so there a piece keeps its mark and it does nothing.
 
 ## What ItemStack.rune says. Two to a kind of KINDS, in its order, each named after the trick it is (NamesKo.TRICKS, the kind's first and its other). The files
-## carry these numbers: append only. The next two are the root's, for the hat: no rule yet.
-enum { NONE, FANGS, LEADER, WIDE, SCATTERED }
+## carry these numbers: append only.
+enum { NONE, FANGS, LEADER, WIDE, SCATTERED, SPITS, HIDDEN }
 const KINDS: Array[StringName] = [HereticSim.HOUND, HereticSim.BLOATED, HereticSim.ROOT]
 ## The part of the gear a kind's are cut into (Gear.PARTS; -1: the weapon).
 const PART_OF: Array[int] = [-1, Gear.PART_TOP, Gear.PART_HAT]
 ## The last number this build has a rule for.
-const LAST: int = SCATTERED
+const LAST: int = HIDDEN
 
 ## The elites felled, by kind. A kind this build does not know is kept.
 var felled: Dictionary[StringName, int] = {}
@@ -113,6 +113,24 @@ static func sight(a: Arena, h: HereticSim, p: Player) -> float:
 ## How many ticks more corruption pool `pool` loses in this one: with WIDE on somebody who stands in it.
 static func dries(pool: Arena.Fire, players: Array[Player]) -> int:
 	return Config.TALENT_DRIES if players.any(func(p: Player) -> bool: return p.talents != null and _in(pool, p) and wears(p, WIDE)) else 0
+
+
+## What share of its way foe's bolt `b` goes this tick: less of it near somebody up with SPITS on (Arena's own bolts and spits: a boss's are BossFight's).
+static func drag(b: BossFight.Bolt, players: Array[Player]) -> float:
+	return Config.TALENT_DRAG_PCT / 100.0 if players.any(func(p: Player) -> bool:
+		return p.talents != null and p.vitals.alive() and p.sim_position.distance_to(b.pos) <= Config.TALENT_DRAG_PX and wears(p, SPITS)) else 1.0
+
+
+## The tiles of the elites up near `p` in `a`, whatever stands between, with HIDDEN on (view only: DustView.mark). One that has yet to come (the last of an
+## ambush, a shut tomb's) is not there.
+static func marks(a: Arena, p: Player) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if a == null or not p.vitals.alive() or not wears(p, HIDDEN):
+		return out
+	for h: HereticSim in a.heretics:
+		if h.elite and h.alive() and h.pos.distance_to(p.sim_position) <= Config.TALENT_MARKS_TILES * Config.TILE:
+			out.append(Aim.feet_cell(h.pos))
+	return out
 
 
 static func _in(pool: Arena.Fire, p: Player) -> bool:

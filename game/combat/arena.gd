@@ -4773,7 +4773,10 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 ## shot stops it before; the light stops it (the light rule: a heretic hurts nobody in it); the first player up whose drawn box it is inside
 ## takes it (a dodging one lets it pass); gone after its range.
 func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
-	var dist: float = b.speed / Config.NET_TICK_RATE
+	var share: float = Talents.drag(b, players)
+	b.dragged = share < 1.0
+	b.owed += 1.0 - share  # it goes as far as the line on the ground said, only later
+	var dist: float = b.speed / Config.NET_TICK_RATE * share
 	var steps: int = maxi(ceili(dist / Config.SHOT_STEP_PX), 1)
 	for i: int in steps:
 		var from: Vector2 = b.pos
@@ -4817,7 +4820,10 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			count("player_hits_dodged")
 			near_miss(p)
 			b.dodged[pid] = true
-	b.left -= 1
+	if b.owed >= 1.0:
+		b.owed -= 1.0
+	else:
+		b.left -= 1
 	if b.left <= 0:
 		_stop_bolt(b, "spent")
 

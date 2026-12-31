@@ -337,12 +337,12 @@ static func _build_chain() -> void:
 		_build_blades()
 
 
-## A talent cut into a piece of silver gear, at the anvil (Talents): a row for each class's own weapon and for the armour.
+## A talent cut into a piece of silver gear, at the anvil (Talents): a row for each class's own weapon, for the armour and for the hat.
 static func _add_talents() -> void:
 	for rune: int in range(1, Talents.LAST + 1):
 		var owners: Dictionary[StringName, PackedStringArray] = {}
 		for class_id: String in Config.CLASSES:
-			for item: StringName in [Vow.silver(class_id), &"armor_t2"] as Array[StringName]:
+			for item: StringName in [Vow.silver(class_id), &"armor_t2", &"hat_t2"] as Array[StringName]:
 				if Talents.fits(item, rune):
 					owners[item] = PackedStringArray([class_id]) if not Gear.is_armor(item) else PackedStringArray()
 		for item: StringName in owners:
