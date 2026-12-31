@@ -9,7 +9,8 @@ extends RefCounted
 ## shade     the sun's shadows with their soft edge on the small steps too
 ## blur      the blur as the engine has it (finer, a hexagon)
 ## corners   the darker corners laid over the whole picture
-const SAVINGS: PackedStringArray = ["squares", "steps", "shade", "blur", "corners"]
+## even      the edges of the turned look's dots where they are no whole px of the window (View3D._even): smoothed as the engine does it
+const SAVINGS: PackedStringArray = ["squares", "steps", "shade", "blur", "corners", "even"]
 
 ## Shaders by the row they are weighed in; what is not here is a house or a thing of the yards.
 const KINDS: Dictionary[String, Array] = {
@@ -77,7 +78,7 @@ func rows() -> Dictionary[String, Callable]:
 	out["~ground, all of it all over"] = func(on: bool) -> void: _ground(on)
 	out["sun shadow"] = func(on: bool) -> void: _v.sun.shadow_enabled = on
 	if MapCam.now.dotted:  # its size goes by its dots, frame by frame
-		out["a dot half a px larger"] = func(on: bool) -> void: MapCam.larger = 0.0 if on else MapCam.LARGER
+		out["dots an eighth larger"] = func(on: bool) -> void: MapCam.larger = 1.0 if on else MapCam.LARGER
 		return out
 	out["scale x0.8"] = func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.8
 	out["scale x0.25 (left: the rest)"] = func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.25

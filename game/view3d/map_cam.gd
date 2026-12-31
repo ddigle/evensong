@@ -50,17 +50,15 @@ static var LAND: MapCam = MapCam.new(27.6, 28.0, 1.0, 1.0, 0.63, SHARE)
 static var CAVE: MapCam = MapCam.new(32.0, 28.0, 1.0, 1.0, 0.60, SHARE)
 ## ● R124: 30 degrees over the ground, a height of view of 6, a figure of FIGURE_PX 16.3 % of the picture's height in a window 1080 high.
 static var MA: MapCam = _ma()
-## MA's picture: how many dots high it is (● R124: 540, each 2 px of a window 1080 high), and a px of the game's in dots.
+## MA's picture: how many dots high it is, and a px of the game's in dots. In every window it shows PICTURE and as much more as the window is wider or higher than that
+## (● R124: 960x540, a dot 2 px of a window 1080 high), so that a figure is as large and the world as wide in all of them; where a dot is no whole px of the window,
+## its edge is mixed with the next one's (even.gdshader).
 static var dots: float = 540.0
 const DOTS_PX: float = 4.0
-## PROVISIONAL (by eye): of the whole px a dot may have in another window (fit), those are taken that bring the picture nearest to so many dots.
-const DOTS_LIKED: float = 600.0
-## By so many px (a half) a dot is larger than that where the picture is too much for the machine (View3D's steps), unless too few would be left: the picture shows
-## less of the world then, but never much less than a window 1080 high does. PROVISIONAL.
-static var larger: float = 0.0
-static var high_px: float = 1080.0
-const LARGER: float = 0.5
-const DOTS_LEAST: float = 480.0
+const PICTURE: Vector2 = Vector2(960, 540)
+## Where the picture is too much for the machine a dot is so many times as large (View3D's last step): it shows less of the world then. PROVISIONAL.
+static var larger: float = 1.0
+const LARGER: float = 1.125
 ## PROVISIONAL (docs/design/art.md): the screen's own layout beside a picture in dots (px): three of a 1080p window's to each, finer than Config.VIEW_SIZE, and 720, 1080,
 ## 1440 and 2160 lines are filled without black bars. In a window that Config.VIEW_SIZE fills better (the game's own 1440x810 and 960x540) it is that.
 const SCREEN: Vector2i = Vector2i(640, 360)
@@ -111,21 +109,9 @@ static func _ma() -> MapCam:
 	return c
 
 
-## So many px of a window `high` of them high a dot of MA's picture takes, a whole number of them.
-static func dot_in(high: float) -> float:
-	var k: float = maxf(floorf(high / DOTS_LIKED), 1.0)
-	return k + 1.0 if maxf(high / (k + 1.0) / DOTS_LIKED, DOTS_LIKED * (k + 1.0) / high) < maxf(high / k / DOTS_LIKED, DOTS_LIKED * k / high) else k
-
-
-## Whether one may be larger in the window as it is (LARGER).
-static func may_grow() -> bool:
-	return high_px / (dot_in(high_px) + LARGER) >= DOTS_LEAST
-
-
-## The window is `high` px high: so many dots MA's picture gets.
-static func fit(high: float) -> void:
-	high_px = high
-	dots = high / (dot_in(high) + (larger if may_grow() else 0.0))
+## The picture is `whole` px of the window: so many dots MA's gets.
+static func fit(whole: Vector2) -> void:
+	dots = whole.y / (minf(whole.x / PICTURE.x, whole.y / PICTURE.y) * larger)
 	MA.share = FIGURE_PX * cos(MA.angle) * DOTS_PX / dots
 	if now == MA:
 		MA.tell()
