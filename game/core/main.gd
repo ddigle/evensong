@@ -1288,20 +1288,20 @@ func select_hotbar(step: int) -> void:
 
 ## 2-1b (gameplay-design §1 ●, R58): X = the weapon <-> the last other thing held. Holding something else it goes to the weapon
 ## (remembering that slot); holding the weapon it goes back to the remembered slot. Nothing to swap to: nothing happens.
-## ● R124: the weapon in hand, aimed at a tree, an ore or a ripe crop, it goes to the tool that is for (RightTool), or says which one he lacks.
+## ● R124: the weapon in hand, aimed at a tree, an ore or a ripe crop, it goes to the tool that is for (RightTool). He has none in the hotbar: to the last thing held
+## as ever (○: fighting beside a tree at night he wants his torch), and only where X would do nothing does a line say what is missing. Nor to a broken one of that kind.
 func swap_hotbar() -> void:
 	var inv: Inventory = player.inventory
+	_mark_tool()
+	var to: int = swap_slot(inv, player.class_id(), _last_tool_slot)
 	if inv.selected == weapon_slot(inv, player.class_id()):
 		var tool: StringName = RightTool.wanted(player.data, player.sim_position, player.class_id(), player.aim_cell)
 		if not tool.is_empty() and tool != Gear.base(inv.selected_stack().id):
 			var there: int = RightTool.slot_of(inv, tool)
-			if there >= 0:
-				_select_slot(there)
-			else:
+			if there < 0 and (to < 0 or Gear.base(inv.stack_at(to).id) == tool):
 				say_refused_text(NamesKo.no_tool(tool, RightTool.lack(inv, tool)))
-			return
-	_mark_tool()
-	var to: int = swap_slot(inv, player.class_id(), _last_tool_slot)
+				return
+			to = there if there >= 0 else to
 	if to >= 0:
 		_select_slot(to)
 
