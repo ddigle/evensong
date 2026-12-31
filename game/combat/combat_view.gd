@@ -733,6 +733,7 @@ func _sync_flasks(players: Array[Player]) -> void:
 		var effect: int = Potions.effect_of(s.item)
 		var tex: Texture2D = ShotArt.splash(effect, s.age)
 		var sprite: Sprite2D = n2.get_node(^"Sprite") as Sprite2D
+		sprite.visible = not Splash3D.draws()
 		if sprite.texture != tex:
 			sprite.texture = tex
 	for id: int in splashes.keys():
