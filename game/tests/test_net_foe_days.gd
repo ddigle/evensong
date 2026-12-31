@@ -123,4 +123,14 @@ func _check_mixed() -> void:
 		if kind != &"":
 			kinds[kind] = true
 	check(kinds.size() == 5 and r.host.arenas[Config.MAP_DUNGEON].mixed_kind() == &"", "every kind once in fifteen days, down there alone")
+	r.host.move_to_map(hm(r, guest), Config.MAP_DUNGEON2)
+	_tick(r, 8)
+	for kind: StringName in kinds:
+		var h: HereticSim = a.spawn_heretic(hm(r, guest).player.sim_position + Vector2(40, 0), kind)
+		h.stun_ticks = 600
+		_tick(r, 8)
+		var there: Arena = _mirror(r, guest)
+		check(guest.s.client.combat.map == Config.MAP_DUNGEON2 and there.heretics.any(func(o: HereticSim) -> bool: return o.id == h.id and o.kind == kind), "%s among the corrupted: the guest has him too" % kind)
+		a.remove_heretics([h.id] as Array[int])
+	check_eq(guest.s.bad_messages, 0, "and refused nothing")
 	_free_rig(r)

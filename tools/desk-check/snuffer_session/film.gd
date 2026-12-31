@@ -74,7 +74,7 @@ func _go() -> void:
 		_place(_snuffer().him.pos, 4.0)
 	await _wait(60)
 	await _keep("goes_on")
-	print("FILM %s done bad=%d" % [_who, _main.net.bad_messages])
+	print("FILM %s done bad=%d ticks=%d" % [_who, _main.net.bad_messages, Engine.get_physics_frames()])
 	for name: String in _kept:
 		_kept[name].save_png("%s/%s.png" % [_out, name])
 	await _wait(120 if _who == "host" else 30)
