@@ -203,6 +203,8 @@ var _dash_plan: Dictionary[int, bool] = {}
 var _aimed: Dictionary[int, int] = {}
 ## Whether he can see a place (px): set (--eyes of fight_bot.gd), only what begins or comes there is noticed; else all of it, wherever it is.
 var eyes: Callable = Callable()
+## Set, with `eyes` (--hunts=seen): he shoots, casts and swings at nobody they do not show, and walks to such a one only while they show him nobody else.
+var hunts_seen: bool = false
 ## Set (an ordinary hand; --closes of fight_bot.gd): against a foe that walks away from him a fighter goes nearer, and swings only what still reaches it when it lands.
 var closes: bool = false
 var drink_below: int = DRINK_BELOW
@@ -566,7 +568,11 @@ func _way_there(to: Vector2i) -> PackedVector2Array:
 
 ## Whether a blow at it would meet nothing on the way.
 func _sees() -> bool:
-	return _clear(_feet())
+	return _clear(_feet()) and _shows(_feet())
+
+
+func _shows(at: Vector2) -> bool:
+	return not hunts_seen or eyes.call(at)
 
 
 func _may_stand(at: Vector2) -> bool:
@@ -602,7 +608,7 @@ func _pick() -> HereticSim:
 	var least: float = INF
 	for h: HereticSim in _a.heretics:
 		if h.alive() and (h.has_target or not hides):
-			var far: float = h.pos.distance_to(_p.sim_position) + (0.0 if _clear(h.pos) else 1000.0) - (SWITCH_PX if h == _foe else 0.0)
+			var far: float = h.pos.distance_to(_p.sim_position) + (0.0 if _clear(h.pos) else 1000.0) + (0.0 if _shows(h.pos) else 2000.0) - (SWITCH_PX if h == _foe else 0.0)
 			if _no_way.get(h.id, 0) > _tick:
 				far += 10000.0
 			if far < least:
