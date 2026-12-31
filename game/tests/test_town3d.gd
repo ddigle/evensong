@@ -66,8 +66,11 @@ func _check_veil() -> void:
 	var l: Village.Layout = Village.layout(KIND)
 	var x: PackedFloat64Array = _numbers("veil.gdshaderinc", "WX")
 	var z: PackedFloat64Array = _numbers("veil.gdshaderinc", "WZ")
-	if not check(x.size() == 10 and z.size() == 10, "nine houses and the bell tower"):
-		return
+	for row: String in ["WX", "WZ", "WW", "WD", "WG", "WT"]:
+		if not check(_numbers("veil.gdshaderinc", row).size() == 10, "%s: nine houses and the bell tower" % row):
+			return
+	var code: String = FileAccess.get_file_as_string(SHADERS + "veil.gdshaderinc")
+	check(code.count("i < 10") == 2 and not code.contains("i < 9"), "and all of them are gone through")
 	_near([x[9], z[9]], [TOWER.x + 1.5 - l.land.middle.x - 0.5, TOWER.y + 1.0 - l.land.middle.y - 0.5], "the bell tower's place")
 	for i: int in 9:
 		var c: Vector2i = Vector2i((Vector2(x[i], z[i]) + l.land.middle + Vector2(0.5, 0.5)).floor())

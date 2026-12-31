@@ -74,7 +74,7 @@ func follow(solids: Solids3D) -> void:
 	if on != at:
 		at = on
 		for n: Node3D in _parts:
-			n.visible = Village.num(n.get_meta(&"state", -1)) == at
+			n.visible = Village.num(n.get_meta(&"state", -2)) == at
 		for m: ShaderMaterial in plants:
 			m.set_shader_parameter(&"bare", Vector4(position.x, position.z, PLOT.x, PLOT.y) if at >= CLEARED else Vector4.ZERO)
 	if _bell != null and at >= 0:
