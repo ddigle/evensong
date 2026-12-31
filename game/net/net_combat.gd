@@ -1490,6 +1490,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 			f.target = ft.target
 			f.pos = fp
 			f.owner_slot = ft.owner
+			f.owner_id = bodies.get(ft.owner, 0)
 			arena.flasks.append(f)
 		var age: int = ft.splash_age(tf)
 		if age >= 0:

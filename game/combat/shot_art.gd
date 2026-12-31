@@ -70,8 +70,13 @@ static func flask(f: Arena.Flask) -> AtlasTexture:
 	var effect: int = Potions.effect_of(f.item)
 	if effect < 0:
 		return null
-	var turned: int = int(f.pos.distance_to(f.origin) / FLASK_STEP_PX) % FLASK_FRAMES
-	return cell("flask", FLASK_CELL, turned if f.target.x >= f.origin.x else posmod(-turned, FLASK_FRAMES), effect)
+	return cell("flask", FLASK_CELL, turned(f), effect)
+
+
+## How far thrown bottle `f` has turned (of FLASK_FRAMES), over the way it goes in the picture.
+static func turned(f: Arena.Flask) -> int:
+	var by: int = int(f.pos.distance_to(f.origin) / FLASK_STEP_PX) % FLASK_FRAMES
+	return by if MapCam.now.in_picture(f.target - f.origin).x >= 0.0 else posmod(-by, FLASK_FRAMES)
 
 
 ## A splash of a potion with effect `effect`, `age` ticks old.

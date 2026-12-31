@@ -26,6 +26,7 @@ func _check_flags() -> void:
 		check_eq(o.errors, PackedStringArray(), "%s: its flags parse" % scene)
 		check_eq(o.bench, scene, "%s: the scene" % scene)
 		check(o.no_save, "%s: never saves" % scene)
+		check(o.map_old and o.look == "old", "%s: the old map as it lies, whatever is usual" % scene)
 		check(not o.no_village and not o.bot.is_empty(), "%s: a village and a bot" % scene)
 		check(Bench.WARM_TICKS.has(scene) and Bench.SCENE_MAPS.has(scene), "%s: a warm-up and a map" % scene)
 	var night: CliOptions = CliOptions.parse(PackedStringArray(["--bench=surface_night"]))
@@ -47,7 +48,7 @@ func _check_flags() -> void:
 			PackedStringArray(["--bench=surface_night", "--bench-seconds=0"]),
 			PackedStringArray(["--bench=surface_night", "--bench-warm=%d" % (Bench.MAX_SECONDS + 1)]),
 			PackedStringArray(["--bench=surface_night", "--bench-max-fps=-1"])]:
-		check_eq(CliOptions.parse(argv).errors.size(), 1, "%s is one error" % " ".join(argv))
+		check(not CliOptions.parse(argv).errors.is_empty(), "%s is an error" % " ".join(argv))  # with --host two: the scene's own --look is one too
 
 
 ## R112: the river village without some of its savings.
@@ -88,6 +89,7 @@ func _check_run() -> void:
 	if reports.size() == 1:
 		var report: String = FileAccess.get_file_as_string(saves.path_join("bench").path_join(reports[0]))
 		check_has(report, "window 120 ticks", "the report file: two seconds measured")
+		check_has(report, "old map, look old, seed 3", "the report file: the world it was measured in")
 		check(not report.contains("NOT A FULL RUN"), "a full run")
 	check_has(text, "memory    static ", "the report's memory line")
 	# Worlds and characters are saved in sub-folders (save_store.gd): every file under the saves folder, not only its top.

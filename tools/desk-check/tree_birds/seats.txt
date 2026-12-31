@@ -1,3 +1,3 @@
-script|seats.gd|--map=new --seed=8 --class=paladin --time=day --weather=clear --test-no-spawns --test-no-creatures
+script|seats.gd|--map=new --look=old --seed=8 --class=paladin --time=day --weather=clear --test-no-spawns --test-no-creatures
 script|seats.gd|--look=ma --map=new --seed=8 --class=paladin --time=day --weather=clear --test-no-spawns --test-no-creatures
 script|seats.gd|--village=oak --seed=8 --class=paladin --time=day --weather=clear --test-no-spawns --test-no-creatures

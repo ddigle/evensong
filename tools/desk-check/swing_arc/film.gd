@@ -1,7 +1,7 @@
 extends SceneTree
 ## --look=ma: the band a tall figure's blow leaves in the air (SwingArc), eight ways as it lands, and its next two steps to the side and to the eye. Last with
 ## a foe before him, and in silver; and the blade of his second key's skill (SkillVfx.FROM_LEFT) four ways: from the hand the band comes from. Where the game has no figure of his class (actors/tall/) he is the tests' plain one. OUT/<class>_<way>_<step>.png
-const TALL := preload("res://tests/test_tall.gd")
+const TALL: String = "res://tests/test_tall.gd"  # an exported game has no tests
 const NAMES: PackedStringArray = ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"]  # in the picture
 var _main: Main
 var _at: Vector2
@@ -26,8 +26,9 @@ func _go() -> void:
 	_main.camera.lead_on = false
 	var p: Player = _main.player
 	p.local_input = false
-	if TallSheet.of(p.class_id()) == null:
-		TallSheet._known[p.class_id()] = TALL.whole()
+	if TallSheet.of(p.class_id()) == null and ResourceLoader.exists(TALL):
+		var plain: TallSheet = (load(TALL) as GDScript).call("whole")
+		TallSheet._known[p.class_id()] = plain
 		print("FILM no figure of its own: a plain one")
 	_at = Arena.spawn_feet(Vector2i(60, 74))
 	p.teleport(_at)

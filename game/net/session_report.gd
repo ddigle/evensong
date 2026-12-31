@@ -201,6 +201,7 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 	var out: Dictionary = {
 		"name": s.instance_name(), "role": NetSession.ROLE_NAMES[s.role], "ended": reason,
 		"slot": s.local.slot if s.local != null else -1, "class": s.local_class(), "ticks": s.tick,
+		"look": {"turns": MapCam.now.turns, "up": [snappedf(Combat.lifted(1.0).x, 0.001), snappedf(Combat.lifted(1.0).y, 0.001)]},
 		"wall_sec": s.seconds_running(), "players": players, "positions_hash": positions_hash(s.members),
 		"map": s.local_map(), "maps": maps,
 		"world_hash": here["hash"], "generator_hash": s.generator_hash, "edits": here["edits"],

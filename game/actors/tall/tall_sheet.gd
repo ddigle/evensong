@@ -1,8 +1,9 @@
 class_name TallSheet
 extends RefCounted
-## View only (● R124): the pictures of one class's figure for the turned look (MapCam.dotted), which shows them dot for dot: a dot of theirs is one of the
-## picture's, a quarter of a px of the game's, 64 to a tile. They are art/tall/<class>.png and .json. This repository has none (● R124: they stay out of
-## it): a class without them keeps its small body, and one alone may have them.
+## View only (● R124): the pictures of one figure for the turned look (MapCam.dotted), which shows them dot for dot: a dot of theirs is one of the
+## picture's, a quarter of a px of the game's, 64 to a tile. They are art/tall/<name>.png and .json: a class's by its own, "foe_knife" and "foe_knife_elite" (every
+## HereticSim kind), "farmer" (every Villagers id) and "merchant". This repository has none (● R124: they stay out of
+## it): who is without them keeps his small body, and one alone may have them.
 ##
 ## The json (every measure in dots):
 ##   dots_per_tile  64: no other density is taken
@@ -10,6 +11,7 @@ extends RefCounted
 ##   top            how high it is over its feet as it stands, hat and all
 ##   layers         the names of what it is drawn of, from the back to the front: "body" is one of them, its hands empty. "body:armed" is drawn in its place
 ##                  in a movement that has it, while he has a weapon of its class there, whatever its tier: the body as it holds one, the basic one drawn in.
+##                  And "body:torch", "body:watering_can" and the like, while he has that very thing there, drawn in too: his arm is another then.
 ##                  "back:iron", "front:iron" and the like are what is in its hand, of one kind: they are in it only as he has that one there (TallActs.held: one
 ##                  of KINDS, or another thing by its name, "front:torch"), each as much of it as the hand and the body leave to be seen in that frame. A movement
 ##                  without the better weapon has "basic"'s; of what it has none at all, its hand is empty (but in a movement that has "body:armed" alone he is seen
@@ -27,10 +29,13 @@ extends RefCounted
 ##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
 ##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff
 ##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes, each as
-##                     large as it is; []: none. Of "body" and "body:armed" one is enough, and that one has a picture in every frame
+##                     large as it is; []: none. Of "body" and "body:armed" one is enough, and each body there is has a picture in every frame
 ## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
-## diagonals look to the right, and are mirrored for the left; or, of eight, after those five come the left side, the front turned to the left and the back turned
-## to the left, for a figure whose two sides are not alike. A cell is no larger than Cards3D.TALL round the foot.
+## diagonals look to the right, and are mirrored for the left; a movement may have one row alone (a fall), the same whichever way it looks, or of a figure with eight
+## two, the front turned to the right and to the left (its work); or, of eight, after those five come the left side, the front turned to the left and the back turned
+## to the left, for a figure whose two sides are not alike. A cell is no larger than Cards3D.TALL round the foot, of all but the classes than Cards3D.MIDDLE.
+## A foe's movements are "attack", which there must be, with "lands": its frames before that are his raised arm, held till the blow; "hurt", "death", and "charge"
+## and "stun" of who does that (TallFoe). "back:load", "front:load": the load of one who carries it off. The village's: "talk", "work", "pray" (TallFolk).
 
 const DIR: String = "res://art/tall/"
 const DOT: float = 1.0 / MapCam.DOTS_PX
@@ -47,6 +52,8 @@ const GLOW: String = "glow"
 const NONE: StringName = &"none"
 const BASIC: StringName = &"basic"
 const KINDS: Array[StringName] = [BASIC, &"iron", &"silver"]
+## What goes on and on.
+const LOOPS: Array[StringName] = [IDLE, WALK, RUN, &"charge", &"stun", &"talk", &"work", &"pray"]  # TallFoe.CHARGE, STUN, TallFolk.TALK, WORK, PRAY
 ## PROVISIONAL (by eye): how high over its feet, of its whole height, the place is that a weapon's end is farthest from (spot): the hips. From the chest a shield's
 ## rim, of the same silver, was as far as the blade's end in some steps of a paladin's walk.
 const HIPS: float = 0.35
@@ -58,6 +65,7 @@ const INSTEAD: Dictionary[StringName, Array] = {WALK: [RUN, IDLE], RUN: [WALK, I
 ## By the way it looks in the picture (Aim.Sector): its row.
 const ROWS: Array[int] = [0, 3, 1, 3, 0, 4, 2, 4]
 const ROWS_8: Array[int] = [0, 3, 1, 6, 5, 7, 2, 4]
+const ROWS_3: Array[int] = [0, 0, 1, 0, 0, 0, 2, 0]
 
 
 class Move:
@@ -80,7 +88,8 @@ class Move:
 
 	## The layer that is its body then.
 	func body(kind: StringName) -> StringName:
-		return ARMED if src.has(ARMED) and (KINDS.has(kind) or not src.has(BODY)) else BODY
+		var own: StringName = StringName("%s:%s" % [BODY, kind])
+		return own if src.has(own) else ARMED if src.has(ARMED) and (KINDS.has(kind) or not src.has(BODY)) else BODY
 
 
 ## By class; null: it has none.
@@ -90,8 +99,11 @@ var texture: Texture2D
 var foot: Vector2
 var top: float
 var both: bool = false  # it has eight rows: its left is drawn too
+var warns: bool = false  # a foe's: his arm is up before his blow lands, whichever way he looks
 var layers: Array[StringName] = []
 var moves: Dictionary[StringName, Move] = {}
+var _reaches: Dictionary[StringName, float] = {}  # reach(), and always(), once asked
+var _always: Dictionary[StringName, bool] = {}
 ## By row, where its feet are as it stands (FootShade3D.feet_in, but from the foot); empty: its picture is still looked at.
 var feet: Array[Vector3] = []
 var _read_out: Image = null  # its picture, once spot() was asked for; and what that found: [where in the picture, where in the cell, by_end] -> dots
@@ -101,7 +113,12 @@ var _spots: Dictionary[Array, Vector2] = {}
 
 ## What in its hand layer `l` belongs to; &"": it is always there, or a body.
 static func kind_of(l: StringName) -> StringName:
-	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") and l != ARMED else &""
+	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") and not is_body(l) else &""
+
+
+## Whether layer `l` is all of him, of which one alone is seen (Move.body).
+static func is_body(l: StringName) -> bool:
+	return String(l).get_slice(":", 0) == String(BODY)
 
 
 ## Whether layer `l` shines by itself.
@@ -111,9 +128,13 @@ static func shines(l: StringName) -> bool:
 
 ## The one that shows class `class_id`; null: it has its small body.
 static func of(class_id: String) -> TallSheet:
-	var who: String = Thief.look(class_id)
+	return named(Thief.look(class_id))
+
+
+## The one in art/tall/ by this name, or null: of all but the classes it has to go into a cell of Cards3D.MIDDLE.
+static func named(who: String) -> TallSheet:
 	if not _known.has(who):
-		_known[who] = _read(who)
+		_known[who] = _read(who, not Config.CLASSES.has(who))
 	return _known[who]
 
 
@@ -122,23 +143,24 @@ static func forget() -> void:
 	_known.clear()
 
 
-static func _read(who: String) -> TallSheet:
+static func _read(who: String, middle: bool) -> TallSheet:
 	var file: String = DIR + who
 	if not ResourceLoader.exists(file + ".png") or not FileAccess.file_exists(file + ".json"):
 		return null
 	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(file + ".json"))
 	var said: Dictionary = read if read is Dictionary else {}
-	return made(load(file + ".png") as Texture2D, said, who)
+	return made(load(file + ".png") as Texture2D, said, who, middle)
 
 
 ## Out of `said` (the json's); null, with a warning, if it is not one.
-static func made(p_texture: Texture2D, said: Dictionary, who: String) -> TallSheet:
+static func made(p_texture: Texture2D, said: Dictionary, who: String, middle: bool = false) -> TallSheet:
 	var s: TallSheet = TallSheet.new()
 	s.texture = p_texture
 	var why: String = "no picture" if p_texture == null else s._take(said)
-	if why.is_empty() and not s._whole():
+	if why.is_empty() and not s._whole(middle):
 		why = "not all of it is there"
 	if why.is_empty():
+		s.warns = s.moves.has(TallFoe.ATTACK) and not s.moves[TallFoe.ATTACK].lands.is_empty() and not s.moves[TallFoe.ATTACK].lands.has(0)
 		FootShade3D.look(p_texture, func(img: Image) -> void: s._find_feet(img))  # and keeps it till then
 		return s
 	push_warning("TallSheet %s: %s" % [who, why])
@@ -174,14 +196,14 @@ func _take(said: Dictionary) -> String:
 
 
 ## Whether there is a body in all of it, in the png and in a cell round the foot. A json that is not as it should be ends _take before it can say so.
-func _whole() -> bool:
+func _whole(middle: bool) -> bool:
 	var png: Rect2 = Rect2(Vector2.ZERO, texture.get_size())
-	var cell: Rect2 = Rect2(foot.floor() - Vector2(Cards3D.SMALL_FOOT) * MapCam.DOTS_PX, Cards3D.TALL)
+	var cell: Rect2 = Rect2(foot.floor() - Vector2(Cards3D.MIDDLE_FOOT if middle else Cards3D.SMALL_FOOT) * MapCam.DOTS_PX, Cards3D.MIDDLE if middle else Cards3D.TALL)
 	for m: Move in moves.values():
 		for l: StringName in m.src:
 			for i: int in m.src[l].size():
 				var src: Rect2 = m.src[l][i]
-				if src.has_area() and not (png.encloses(src) and cell.encloses(Rect2(m.at[l][i], src.size))) or not src.has_area() and l in [BODY, ARMED]:
+				if src.has_area() and not (png.encloses(src) and cell.encloses(Rect2(m.at[l][i], src.size))) or not src.has_area() and is_body(l):
 					return false
 		if not m.src.has(BODY) and not m.src.has(ARMED):
 			return false
@@ -196,7 +218,7 @@ func _add(m: StringName, said: Dictionary) -> String:
 	var cells: Dictionary = said.get("cells", {})
 	a.enter = roundi(_number(said, "enter", 0))
 	a.enter_ticks = roundi(_number(said, "enter_ticks", ENTER_TICKS))
-	if a.frames < 1 or m in [IDLE, WALK, RUN] and a.ticks < 1 and a.way <= 0.0 or m == TallActs.DOWN and (a.ticks < 1 or not (said.get("enter") is float or said.get("enter") is int)) or not (cells.has(String(BODY)) or cells.has(String(ARMED))):
+	if a.frames < 1 or m in LOOPS and a.ticks < 1 and a.way <= 0.0 or m == TallActs.DOWN and (a.ticks < 1 or not (said.get("enter") is float or said.get("enter") is int)) or not (cells.has(String(BODY)) or cells.has(String(ARMED))):
 		return "no frames, no time or no body"
 	if a.enter < 0 or a.enter >= a.frames or a.enter_ticks < 1:
 		return "%d of %d frames to begin with, in %d ticks" % [a.enter, a.frames, a.enter_ticks]
@@ -211,7 +233,7 @@ func _add(m: StringName, said: Dictionary) -> String:
 			at.append(Vector2(Village.real(c[4]), Village.real(c[5])) if c.size() == 6 else Vector2.ZERO)
 		if a.rows == 0:
 			a.rows = src.size() / a.frames
-		if a.rows not in ([ROWS_8.size()] if both else [3, 5]) or src.size() != a.rows * a.frames:
+		if a.rows not in ([1, 2, ROWS_8.size()] if both else [1, 3, 5]) or m == IDLE and a.rows < 3 or src.size() != a.rows * a.frames:
 			return "%d pictures of '%s' for %d frames" % [src.size(), l, a.frames]
 		if src.any(func(r: Rect2) -> bool: return r.has_area()) and not kind_of(l).is_empty() and not a.kinds.has(kind_of(l)):
 			a.kinds.append(kind_of(l))
@@ -281,14 +303,36 @@ func _find_spot(src: Rect2, hips: Vector2, by_end: bool) -> Vector2:
 	return sum / n
 
 
-## The row in which it looks to `side` (Aim.Sector).
-func row_of(side: int) -> int:
-	return ROWS_8[side] if both else ROWS[side]
+## The row of `m` in which it looks to `side` (Aim.Sector).
+func row_in(m: Move, side: int) -> int:
+	return 0 if m.rows == 1 else int(looks_left(side)) if m.rows == 2 else ROWS_8[side] if both else ROWS_3[side] if m.rows == 3 else ROWS[side]
 
 
 ## Whether that is another one's, mirrored.
-func mirrors(side: int) -> bool:
-	return not both and looks_left(side)
+func mirrors(m: Move, side: int) -> bool:
+	return (not both or m.rows == 1) and looks_left(side)
+
+
+## How high over its feet the pictures of `m` reach (dots), arm and weapon and all; as high as it stands, if it has none.
+func reach(m: StringName) -> float:
+	if not moves.has(m):
+		return top
+	if _reaches.has(m):  # the bars ask for it in every frame
+		return _reaches[m]
+	var most: float = 0.0
+	for l: StringName in moves[m].src:
+		for i: int in moves[m].src[l].size():
+			if moves[m].src[l][i] != Rect2():
+				most = maxf(most, foot.y - moves[m].at[l][i].y)
+	_reaches[m] = most
+	return most
+
+
+## Whether it has pictures of `kind` in all it does while it is up: none of what it carries comes and goes with its steps.
+func always(kind: StringName) -> bool:
+	if not _always.has(kind):
+		_always[kind] = moves.keys().all(func(m: StringName) -> bool: return m in [TallActs.DEATH, TallActs.DOWN] or moves[m].kinds.has(kind))
+	return _always[kind]
 
 
 static func looks_left(side: int) -> bool:

@@ -52,6 +52,10 @@ var facing: int = RigData.Dir.SOUTH:
 	set = set_facing
 var rig: Node2D
 var body: Sprite2D
+## His figure for the turned look, in the small body's place (be_tall); null: he has none.
+var tall: TallFolk = null
+## Which of the two figures of his that is (Villagers.face_of).
+var face: StringName = &""
 var prompt: Sprite2D
 var _time: float = 0.0
 
@@ -89,6 +93,29 @@ func _process(delta: float) -> void:
 	while _time >= Config.IDLE_FRAME_TIME:
 		_time -= Config.IDLE_FRAME_TIME
 		frame = frame + 1
+	_show_tall(delta)
+
+
+## Shows his own figure (`on`: there is one, TallView.sheet_of), or the small body again.
+func be_tall(on: bool) -> void:
+	if on == (tall != null):
+		return
+	if on:
+		tall = TallFolk.new(TallView.sheet_of(self))
+		add_child(tall)
+		move_child(tall, rig.get_index() + 1)
+		_show_tall(0.0)
+	else:
+		remove_child(tall)
+		tall.queue_free()
+		tall = null
+	rig.visible = not on
+	_show()
+
+
+func _show_tall(sec: float) -> void:
+	if tall != null:
+		tall.show_him(position, sec, WayShown.OF_FACING[facing])
 
 
 func set_frame(value: int) -> void:
@@ -111,6 +138,8 @@ func _show() -> void:
 	body.frame = RigData.sheet_row(facing) * FRAMES + frame
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(facing) else 1.0, 1.0)
 	prompt.position = Vector2(prompt_at(facing, frame) - RigData.FRAME_ORIGIN)
+	if tall != null:
+		prompt.position.y = float(-ceili(tall.sheet.top * TallSheet.DOT) - PROMPT_GAP - PROMPT_SIZE.y)
 
 
 ## The prompt on or off (Main: the local player next to him, the shop not open).

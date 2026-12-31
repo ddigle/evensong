@@ -44,6 +44,6 @@ func went(by: Vector2, sec: float, ahead: Vector2, leaps: bool = false) -> void:
 		way += far / TallSheet.DOT * (-1.0 if by.dot(ahead) < -0.01 * far else 1.0)
 
 
-## The frame of `m` there; `clock`: ticks, for one that goes by them.
-func frame(m: TallSheet.Move, clock: float) -> int:
-	return posmod(floori(way / m.way * m.frames if m.way > 0.0 else clock / m.ticks), m.frames)
+## The frame of `m` there; `clock`: ticks, for one that goes by them; `from`: dots, for one of many who set out as one.
+func frame(m: TallSheet.Move, clock: float, from: float = 0.0) -> int:
+	return posmod(floori((way + from) / m.way * m.frames if m.way > 0.0 else clock / m.ticks), m.frames)

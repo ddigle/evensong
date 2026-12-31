@@ -612,6 +612,7 @@ func _add_merchant(c: Vector2i) -> void:
 	var v: MerchantView = MerchantView.new()
 	v.name = StringName("Merchant_%d_%d" % [c.x, c.y])
 	v.position = Merchant.feet_of(c)
+	v.face = Villagers.face_of(data.world_seed, &"merchant")
 	entities.add_child(v)
 	nodes[c] = v
 

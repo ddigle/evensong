@@ -1,12 +1,18 @@
 #include "zone.gdshaderinc"
 #include "by_look.gdshaderinc"
-// Stuck3D's arrows and crossbows' bolts through a camera whose picture is of whole dots (MapCam.dotted), dot for dot (ShotArt's "fine", four dots to a px of the
-// game). INSTANCE_CUSTOM: which cell (a row for what it is, a column for its way), how much of it is there, how light it is, and how far from its middle toward
-// its point it shows (px): the rest is in what it struck. With FLIES those in the air: solid as a card is, so that what lies on the floor behind one is not drawn
-// over it (DeepWarn), and bright as one (card.gdshader). Without, those that stand.
+#ifdef FLIES
+#include "fine_tail.gdshaderinc"
+global uniform float look_sine;    // MapCam.sine
+#endif
+// Stuck3D's arrows and all else that flies, through a camera whose picture is of whole dots (MapCam.dotted), dot for dot (ShotArt's "fine", four dots to a px of
+// the game). INSTANCE_CUSTOM: which cell of it, and of one that stands (a row for what it is, a column for its way): how much of it is there, how light it is,
+// and how far from its middle toward its point it shows (px): the rest is in what it struck. With FLIES those in the air: solid as a card is, so that what lies
+// on the floor behind one is not drawn over it (DeepWarn), and bright as one (card.gdshader); of these it is how far it has flown (dots), which way (radians, in
+// the picture), and what it leaves behind it (Stuck3D.Trail).
 const float COLUMNS = 32.0;    // ShotArt.DIRS
 uniform sampler2D fine : source_color, filter_nearest, repeat_disable;
 uniform float dots = 4.0;    // MapCam.DOTS_PX
+uniform float reach = 1.5;    // from its middle to its edge (units)
 global uniform float shine;
 global uniform float folk_lift;    // more of the light for who and what stands there (Town3D.lift)
 varying flat vec2 middle;
@@ -17,6 +23,14 @@ varying flat vec2 stands;    // the px it stands on
 void vertex() {
 	own = INSTANCE_CUSTOM;
 	stands = flat_px(MODEL_MATRIX[3].xyz);
+	float nearer = 0.5;    // in depth alone, as every card: or whom it flies from, and the face it is in, would hide it
+#ifdef FLIES
+	// as foot.gdshaderinc: what is seen of it below the ground it is over (its tail, as it flies up the picture) has the depth of the ground there
+	if (abs(VERTEX.y) < 1e-4) {    // the middle row goes to where the ground is
+		VERTEX.y = clamp(-MODEL_MATRIX[3].y / length(MODEL_MATRIX[1].xyz), -reach, 0.0);
+	}
+	nearer += max(-(MODEL_MATRIX * vec4(VERTEX, 1.0)).y, 0.0) / look_sine;
+#endif
 	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
 	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -24,7 +38,7 @@ void vertex() {
 	behind = flat_px(at);
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.5, 1.0);    // nearer in depth alone, as every card: or whom it flies from, and the face it is in, would hide it
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + nearer, 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }
@@ -33,18 +47,25 @@ void fragment() {
 	ivec2 size = textureSize(fine, 0);
 	int cell = size.x / int(COLUMNS);
 	ivec2 d = ivec2(floor(FRAGCOORD.xy) - middle);
+	bool off = min(d.x, d.y) < -cell / 2 || max(d.x, d.y) >= cell / 2;
+	vec4 c = off ? vec4(0.0) : texelFetch(fine, d + cell / 2 + ivec2(int(mod(own.x, COLUMNS)), int(own.x / COLUMNS)) * cell, 0);
+#ifdef FLIES
+	if (c.a < 0.1 && own.w > 0.5) {
+		c = tail(int(own.w + 0.5), vec2(d) + 0.5, own.z, own.y);
+	}
+#else
 	float way = mod(own.x, COLUMNS) / COLUMNS * TAU;
-	if (dot(vec2(d) + 0.5, vec2(cos(way), sin(way))) > own.w * dots || min(d.x, d.y) < -cell / 2 || max(d.x, d.y) >= cell / 2) {
+	if (dot(vec2(d) + 0.5, vec2(cos(way), sin(way))) > own.w * dots) {
 		discard;
 	}
-	vec4 c = texelFetch(fine, d + cell / 2 + ivec2(int(mod(own.x, COLUMNS)), int(own.x / COLUMNS)) * cell, 0);
+#endif
 	if (c.a < 0.1) {
 		discard;
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.66 * -look_turn.y, 0.75, 0.66 * look_turn.x, 0.0)).xyz);    // as card.gdshader's, however it is turned
 #ifdef FLIES
-	ALBEDO = c.rgb * own.z * under_clouds(stands) * folk_lift;
-	EMISSION = c.rgb * own.z * (zone_light(stands) + shine);
+	ALBEDO = c.rgb * under_clouds(stands) * folk_lift;
+	EMISSION = c.rgb * (zone_light(stands) + shine);
 #else
 	ALBEDO = c.rgb * own.z * under_clouds(stands);
 	EMISSION = c.rgb * own.z * zone_light(stands);
