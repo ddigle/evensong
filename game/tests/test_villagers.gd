@@ -489,9 +489,10 @@ func _check_work_shown() -> void:
 	check(not VillagerWork.seen(farmer), "nor in a look without such figures")
 	MapCam.use(MapCam.MA)
 	check(VillagerWork.seen(farmer) and not VillagerWork.seen(folk.views[1]), "only who has a picture of it")
+	farmer._looks.sector = Aim.Sector.SOUTH_EAST  # so he came
 	folk.step(t + 6, none, beside)
 	check(folk._last[0].does == VillagerWork.WORK and folk._last[0].facing == RigData.Dir.EAST, "with one: it works on, whoever stands by")
-	check_eq(farmer.does, VillagerWork.WORK, "and is seen to")
+	check_eq([farmer.does, farmer._looks.sector], [VillagerWork.WORK, Aim.Sector.EAST], "and is seen to, the way its place has it")
 	folk.say(&"farmer", "하나.")
 	folk.step(t + 7, none, beside)
 	check(folk._last[0].does == &"" and folk._last[0].facing == RigData.Dir.WEST, "spoken to it leaves off and turns to him")

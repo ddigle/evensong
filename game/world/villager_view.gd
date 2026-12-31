@@ -110,6 +110,8 @@ func show_spot(s: Villagers.Spot, origin: Vector2) -> void:
 		_time = 0.0
 	pace = s.pace
 	does = s.does
+	if does == TallFolk.WORK:
+		_looks.told(s.facing, 0)  # its picture is of that way, not of the one he came by
 	facing = _looks.of(s.pos, s.facing, Vector2.ZERO, not s.walking)
 	rig.position.y = -roundf(s.hop)
 	if not visible:
