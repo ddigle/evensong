@@ -581,6 +581,7 @@ func show_screen(s: Screen) -> void:
 			_char_name.grab_focus.call_deferred()
 			# 2-3: the picture set (the colours' names), playtest 12-11 (p2-menus-6): the keys (the class's line) may have changed in the
 			# settings since the screen was built.
+			_hold_width()
 			set_new_class(new_class)
 		Screen.NEW_WORLD:
 			_world_name.text = free_name("월드", store.world_path) if Pad.on else ""
@@ -923,18 +924,31 @@ func set_new_class(id: String) -> void:
 	new_class = id
 	for k: String in _class_buttons:
 		_class_buttons[k].button_pressed = k == id
-	var info: PackedStringArray = NamesKo.class_info(id)
-	_class_role.text = Pad.words(info[0])
-	_class_only.text = Pad.words(info[1])
 	_preview.class_id = id
 	_preview.be_tall(_shows_tall(id))
 	_preview.scale = Vector2.ONE * (MapCam.DOTS_PX if _preview.tall != null else 2.0)  # a px for each dot
 	_stage.custom_minimum_size = STAGE_TALL if _preview.tall != null else STAGE
 	_preview.position = Vector2(_stage.custom_minimum_size.x / 2.0, FEET_Y)
-	_peek.show_for(id)
+	_say_class(id)
 	for shown: Label in [_hair_label, _outfit_label] as Array[Label]:
 		(shown.get_parent() as Control).visible = _preview.tall == null  # ● R128: the tall figure's colours are its own
 	_show_colors()
+
+
+func _say_class(id: String) -> void:
+	var info: PackedStringArray = NamesKo.class_info(id)
+	_class_role.text = Pad.words(info[0])
+	_class_only.text = Pad.words(info[1])
+	_peek.show_for(id)
+
+
+## 새 캐릭터 is as wide for every class as for the one with the longest words: it stands in the middle, so going from one class to the next moved their buttons
+## from under the mouse.
+func _hold_width() -> void:
+	var box: Control = _peek.get_parent() as Control
+	for id: String in Config.CLASSES:
+		_say_class(id)
+		box.custom_minimum_size.x = maxf(box.custom_minimum_size.x, box.get_combined_minimum_size().x)
 
 
 ## Whether one of `class_id` is shown by his tall figure here: so he is seen in the world he would begin (Cards3D).

@@ -654,7 +654,6 @@ static func _press_delete(list: VBoxContainer) -> void:
 	b.pressed.emit()
 
 
-## Loop 12-26: actions moved to mouse buttons and to Enter, in the open windows.
 ## 새 캐릭터 tells of the picked class's weapon and three skills: pointed at, each says what it does beside the figure that does it.
 func _check_peek() -> void:
 	var t: TitleMenu = _title()
@@ -699,6 +698,7 @@ func _check_peek() -> void:
 	t.free()
 
 
+## Loop 12-26: actions moved to mouse buttons and to Enter, in the open windows.
 func _check_bound_buttons() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--no-village", "--save-dir=" + _dir]))
