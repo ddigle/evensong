@@ -63,7 +63,8 @@ const MAIL_BITS: Array[Rect2] = [Rect2(31, 13, 4, 3), Rect2(56, 14, 2, 1)]
 const MAIL_TURNS: Dictionary[int, Vector2] = {-1: Vector2(-0.85, -0.4), 0: Vector2(-1.1, 1.1), 1: Vector2(0.4, 0.85)}
 ## What a better weapon is made of is heard over his basic blow by hand (_metal; docs/design/gear.md "쇠로 때린 느낌", ○): by its tier, one sound a swing however many
 ## it met, and silver throws two of MAIL_BITS off the far side of the first of them. Nothing with a broken one, on the third blow (third_shown: that one has its own
-## picture), nor where the saint's pool took half (ward_hit rings already); no bits where the weapon's element tells (the spark's colour says so). METAL_HEARD: false =
+## picture), nor where the saint's pool took half (ward_hit rings already); no bits where the weapon's element tells (the spark's colour says so), but those of a name
+## with its gleam (gleam_of), which fly in its colour whatever the element, and off a foe met from afar too: a bow and a light have no metal to hear. METAL_HEARD: false =
 ## none of it. PROVISIONAL (measured, nobody has listened): the sounds are far over the thud (3 kHz and 6 kHz, 0.1 s) and far from a shield's (0.4 kHz), a turn (semitones)
 ## off the last one each time.
 const METAL_HEARD: bool = true
@@ -211,7 +212,7 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		else:
 			_live._count(&"own_far")
 			PlayerCamera.raise_trauma(shakes)
-		if own == HereticSim.Struck.BY_HAND and not warded:
+		if own == HereticSim.Struck.BY_HAND and not warded or own == HereticSim.Struck.AFAR and not warded and not poison and _shoots(me.action_item):
 			_live._metal(me, feet, up, tint == SPARK_FOE)
 		return Config.HITSTOP_TICKS if boss else weighs[2]  # a leader's warnings are read off his body
 	return Config.HITSTOP_TICKS
@@ -541,21 +542,48 @@ static func metal_of(id: StringName, stack: ItemStack) -> StringName:
 	return METAL.get(Gear.tier(id), &"")
 
 
-## The basic blow by hand of the local player `me` met one with feet at `feet`, its middle `up` over them. `bits`: silver may throw its two.
+## Whether the basic blow of `item` flies: what else of his meets a foe from afar (a splash, a burst) is no blow of it.
+static func _shoots(item: StringName) -> bool:
+	var a: Combat.Attack = Combat.attack_for(item)
+	return a != null and a.kind != Combat.Kind.MELEE
+
+
+## The colour of the gleam on the name `me`'s silver weapon `id` goes by, that one still in hand and whole (NO_GLEAM: none).
+const NO_GLEAM: Color = Color.TRANSPARENT
+static func gleam_of(me: Player, id: StringName) -> Color:
+	var held: ItemStack = me.inventory.selected_stack()
+	if me.deed_names == null or held == null or held.id != id or held.broken() or not Vow.is_silver(id, me.class_id()) or not me.deed_names.gleams_on(id, me.class_id()):
+		return NO_GLEAM
+	return Vow.gleam(me.deed_names.goes_by(id, me.class_id()))
+
+
+## A name got its gleam at the station whose foot is at `foot`: what will fly off his foes flies up there.
+static func gleamed(host: CanvasItem, foot: Vector2, gleam: Color) -> void:
+	if not shown(host) or not _live._room():
+		return
+	_live._count(&"gleam")
+	for turn: float in [MAIL_TURNS[0].x, MAIL_TURNS[0].y]:
+		_live._bit(foot, BODY_UP, Vector2.UP.rotated(turn), gleam)
+
+
+## The basic blow of the local player `me`, by hand or from afar, met one with feet at `feet`, its middle `up` over them: the metal of what is one is heard, and two
+## bits fly off the far side, in the gleam of the name his weapon goes by or, with `bits`, of silver.
 func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 	var ev: StringName = metal_of(me.action_item, me.inventory.selected_stack())
+	var gleam: Color = gleam_of(me, me.action_item)
 	var now: int = Engine.get_physics_frames()
-	if ev.is_empty() or third_shown or now - _metal_frame < METAL_SWING_FRAMES:
+	if ev.is_empty() and gleam == NO_GLEAM or third_shown or now - _metal_frame < METAL_SWING_FRAMES:
 		return
 	_metal_frame = now
-	_metal_turn = (_metal_turn + 1) % METAL_PITCHES.size()
-	_count(ev)
-	Sfx.play(ev, feet, METAL_PITCHES[_metal_turn])
-	if not bits or ev != &"blow_silver" or not _room():
+	if not ev.is_empty():
+		_metal_turn = (_metal_turn + 1) % METAL_PITCHES.size()
+		_count(ev)
+		Sfx.play(ev, feet, METAL_PITCHES[_metal_turn])
+	if gleam == NO_GLEAM and (not bits or ev != &"blow_silver") or not _room():
 		return
 	var away: Vector2 = MapCam.now.in_picture(me.sim_position.direction_to(feet))
 	for turn: float in METAL_BITS:
-		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), MAIL_COLOURS[&"mail_silver"])
+		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), MAIL_COLOURS[&"mail_silver"] if gleam == NO_GLEAM else gleam)
 
 
 ## `me` tried a weapon on what stands with its foot at `foot` (Straw): `amount` over it, two straws and a dull thump, and the weapon's metal (`metal`, &"": none)
@@ -570,8 +598,9 @@ static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName)
 		Sfx.play(metal, foot)
 	if not _live._room():
 		return
+	var gleam: Color = gleam_of(me, me.action_item)
 	for turn: float in METAL_BITS:
-		_live._bit(foot, Straw.MIDDLE_UP, MapCam.now.in_picture(me.sim_position.direction_to(foot)).rotated(turn), STRAW)
+		_live._bit(foot, Straw.MIDDLE_UP, MapCam.now.in_picture(me.sim_position.direction_to(foot)).rotated(turn), STRAW if gleam == NO_GLEAM else gleam)
 
 
 ## One of MAIL_BITS in `tint`, off the middle (`up` over the feet at `feet`) of a figure along `way` in the picture, under the numbers.

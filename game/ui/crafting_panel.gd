@@ -159,13 +159,19 @@ func refresh() -> void:
 	if station != null and inventory != null:
 		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory, progress)
 		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
-			if shown.has(r) or ((r.is_repair() or r.enchants()) and r.rune == 0 and recipes.has(r)):
+			if shown.has(r) or ((r.is_repair() or r.enchants()) and not r.for_him() and recipes.has(r)):
 				now.append(r)
 				if not r.call.is_empty():
 					now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.call == r.call and vows.has(v.vow)))
 		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return (v.tomb or v.day) and vows.has(v.vow)))
 		cuts = Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.rune > 0 and talents != null and talents.open(v.rune) \
 			and v.allows(class_id) and Gear.to_enchant(inventory, v.inputs[0].items()) != null)
+		var silver: StringName = Vow.silver(class_id)
+		if progress != null:
+			progress.name_gleams = deeds.gleams_on(silver, class_id)
+		if not shared and not deeds.goes_by(silver, class_id).is_empty():  # one that has its gleam only while it stands there: just made
+			cuts.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.gleams and v.allows(class_id) \
+				and Gear.to_enchant(inventory, v.inputs[0].items()) != null and (recipes.has(v) or not deeds.gleams_on(silver, class_id))))
 	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
 		# The element that was on the piece can be put on again now: its row goes to the end, not above the one just pressed.
 		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))
@@ -193,8 +199,8 @@ func first_pick(from: int = 0, to: int = -1) -> int:
 			return i
 	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion)
 		for i: int in range(from, end):
-			if recipes[i].day or recipes[i].tomb or recipes[i].rune > 0:
-				continue  # it costs nothing, so it always could: it waits to be looked for; and a talent is chosen, never pressed by the way
+			if recipes[i].day or recipes[i].tomb or recipes[i].for_him():
+				continue  # it costs nothing, so it always could: it waits to be looked for; and a talent or a gleam is chosen, never pressed by the way
 			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
 					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests)):
 				return i
@@ -311,6 +317,10 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 			and Crafting.takes_from(r, pinned, class_id, inventory, progress, surface, chests):
 		c.line(InfoCard.pin_takes(pinned), InfoCard.BAD)
 		InfoCard.make_room(c, [NamesKo.HAMMER_AFTER_MADE, NamesKo.hammer_then(), NamesKo.hint("craft_many"), NamesKo.item_note(r.output), NamesKo.recipe_does(r), NamesKo.hint("craft"), NamesKo.hint("repair")])
+	if r.gleams:
+		var named: StringName = deeds.goes_by(r.output, class_id)
+		if not named.is_empty():
+			c.blocks.insert(1, [[NamesKo.gleam_on(named), Vow.gleam(named)]])
 	if r.day and deeds.next_name() > 0:
 		c.line(NamesKo.day_count(deeds), UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
@@ -523,10 +533,10 @@ func _draw() -> void:
 		_inputs(i)
 		_pixels(ARROW, arrow_at(i), Hud.DIGIT)
 		_slot(output_slot(i), made, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
-		if not r.vow.is_empty() or r.rune > 0:
-			_vow_tag(output_slot(i))
+		if not r.vow.is_empty() or r.for_him():
+			_vow_tag(output_slot(i), tag_ink(r))
 		var whose: String = whose_only(r, class_id)
-		if not r.classes.is_empty() and whose.is_empty() and r.rune == 0:
+		if not r.classes.is_empty() and whose.is_empty() and not r.for_him():
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2), MARK_OK)
 		if refused and (hammer == null or r != hammer.recipe):
 			draw_rect(Rect2(row_rect(i)), DIM)
@@ -687,14 +697,24 @@ func _raw_mark(tex: Texture2D, o: Vector2i) -> void:
 	draw_texture_rect(tex, at, false)
 
 
-## On the output slot at `o`: this row is a vow's or a talent's.
-func _vow_tag(o: Vector2i) -> void:
+## On the output slot at `o`: this row is a vow's, a talent's or a gleam's, on paper of `ink`.
+func _vow_tag(o: Vector2i, ink: Color) -> void:
+	var inks: Dictionary[String, Color] = VOW_TAG_INKS.duplicate()
+	if ink != inks["i"]:
+		inks["i"] = ink
+		inks["s"] = ink.darkened(0.25)
 	var at: Vector2i = o + Vector2i(Hud.SLOT - 4, Hud.SLOT - 7)
 	for y: int in VOW_TAG.size():
 		var row: String = VOW_TAG[y]
 		for x: int in row.length():
 			if row[x] != ".":
-				draw_rect(Rect2(Vector2(at + Vector2i(x, y)), Vector2.ONE), VOW_TAG_INKS[row[x]])
+				draw_rect(Rect2(Vector2(at + Vector2i(x, y)), Vector2.ONE), inks[row[x]])
+
+
+## The paper of row `r`'s tag: ivory, but the gleam's the colour the name he goes by now would have.
+func tag_ink(r: Crafting.Recipe) -> Color:
+	var named: StringName = deeds.goes_by(r.output, class_id) if r.gleams else &""
+	return Vow.gleam(named) if not named.is_empty() else VOW_TAG_INKS["i"]
 
 
 ## `rows` ("1" = lit) at `at` in `color`.

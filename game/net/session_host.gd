@@ -1570,7 +1570,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, "rate")
 		return
 	var r: Crafting.Recipe = Crafting.recipe_at(frame.recipe)
-	if r == null or r.tomb or r.day:  # the vow on the tomb is each machine's own, the day's for one alone: none is asked of a host
+	if r == null or r.tomb or r.day or r.gleams:  # the vow on the tomb is each machine's own, the day's and a name's gleam for one alone: none is asked of a host
 		_refuse_op(m, frame, Crafting.WHY_BAD_RECIPE)
 		return
 	if r.rune > 0 and not p.talents.open(r.rune):

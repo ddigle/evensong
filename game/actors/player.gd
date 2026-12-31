@@ -200,6 +200,8 @@ var purify_on: bool = false
 var gear_on: bool = false
 ## The talents cut into its silver gear work, and the elites it fells count for this character (null: neither; Talents).
 var talents: Talents = null
+## The names its deeds gave its weapon, some with their gleam (Vow; the local player's alone, null: none).
+var deed_names: Vow = null
 ## What it had on when it last went down (Gear.in_use): what a death wears, whatever it takes off or picks in the hotbar while down.
 var down_gear: Array[ItemStack] = []
 var channel_tick: int = 0
