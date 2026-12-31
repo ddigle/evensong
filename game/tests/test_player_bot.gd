@@ -6,6 +6,8 @@ extends "res://tests/base_test.gd"
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
 const PlayerBot := preload("res://tools/player_bot.gd")
+const ViewLog := preload("res://tools/view_log.gd")
+const PadHands := preload("res://tools/pad_hands.gd")
 const FAR: Dictionary[StringName, float] = {&"knife": 20.0, &"crossbow": 90.0, &"firebomb": 80.0, &"flagellant": 80.0, &"hound": 40.0, &"bloated": 20.0, &"root": 90.0}
 const ASIDE: Array[float] = [0.0, 6.0, 12.0, 18.0, 26.0]
 ## The elites whose attack is one from its beginning (another's second blow, a pool: a new thing to see).
@@ -39,7 +41,33 @@ func run() -> Array[String]:
 	Combat.look_from(null)
 	_check_corners()
 	_check_back()
+	for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.CAVE, MapCam.MA] as Array[MapCam]:
+		_check_screen(cam)
 	return failures
+
+
+## The ground a bot takes for what is on his screen (day1_bot, view_log) is what the camera shows, turned or not; and how he pushes a stick comes out as the
+## way he meant.
+func _check_screen(cam: MapCam) -> void:
+	var look: String = "tilt %.0f, %d turns" % [cam.tilt, cam.turns]
+	var view: Vector2 = cam.view_of(Vector2(480, 270))
+	var ground: PackedVector2Array = ViewLog.ground(cam, view)
+	for i: int in 144:
+		var on: Vector2 = Vector2(i % 12, floorf(i / 12.0)) / 5.0 - Vector2.ONE * 1.1  # of the picture: -1.1 to 1.1, right and up, never on its edge
+		var w: Vector3 = cam.over(view, on, 0.0)
+		var at: Vector2 = Vector2(w.x, w.z * cam.depth) / Ground3D.PX / Config.TILE
+		var shown: bool = maxf(absf(on.x), absf(on.y)) < 1.0
+		var row: Vector2 = ViewLog.row(ground, at.y)
+		if not check(Geometry2D.is_point_in_polygon(at, ground) == shown and (row.x <= at.x and at.x <= row.y) == shown, "%s: %s of the picture is ground %s" % [look, on, at]):
+			break
+	var was: MapCam = MapCam.now
+	MapCam.now = cam
+	for i: int in 16:
+		var way: Vector2 = Vector2.from_angle(i * TAU / 16.0 + 0.1)
+		check(cam.on_map(Ground3D.over_ground(PadHands.pushed(way))).normalized().distance_to(way) < 0.001, "%s: the stick points %s" % [look, way])
+	for way: Vector2i in Aim.SECTOR_OFFSETS:
+		check_eq(cam.key(Pad.dir8(cam.in_picture(Vector2(way)).normalized())), way, "%s: the stick walks %s" % [look, way])
+	MapCam.now = was
 
 
 ## Sight is a line and the body is not: from every place round a block he gets to one on the other side of its corner.

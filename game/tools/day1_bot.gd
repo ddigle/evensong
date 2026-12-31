@@ -14,6 +14,7 @@ extends SceneTree
 
 const Soak = preload("res://tools/soak.gd")
 const PlayerBot = preload("res://tools/player_bot.gd")
+const ViewLog = preload("res://tools/view_log.gd")
 const TPS: int = 60
 const STUCK_TICKS: int = 5 * 60 * TPS
 const LOOK_TICKS: int = 10
@@ -323,7 +324,7 @@ class Day:
 			first = false
 		return true
 
-	## What is on his screen now is seen: the ground the camera shows, narrow in front and wide far off; down in a dungeon only what no wall hides.
+	## What is on his screen now is seen: the ground the camera shows, whichever way it is turned; down in a dungeon only what no wall hides.
 	func _look() -> void:
 		var d: WorldData = data()
 		if not seen.has(d.map_id):
@@ -337,7 +338,7 @@ class Day:
 			var y: int = at.y + _north + i
 			if y < 0 or y >= d.size.y:
 				continue
-			for x: int in range(maxi(at.x - rows[i].x, 0), mini(at.x + rows[i].x + 1, d.size.x)):
+			for x: int in range(maxi(at.x + rows[i].x, 0), mini(at.x + rows[i].y + 1, d.size.x)):
 				if mine[y * d.size.x + x] == 0 and (d.map_id == Config.MAP_SURFACE or _open_to(d, Vector2i(x, y))):
 					mine[y * d.size.x + x] = 1
 		seen[d.map_id] = mine
@@ -351,20 +352,25 @@ class Day:
 	var _shown: Array[Vector2i] = []
 	var _shown_by: MapCam = null
 
-	## Of the ground this map's camera shows round him: how many tiles to either side in each row (x), the first _north rows from his.
+	## Of the ground this map's camera shows round him: from how many tiles east of him to how many in each row of the map, the first _north rows from his.
 	func _rows() -> Array[Vector2i]:
 		var cam: MapCam = MapCam.of(data())
 		if cam != _shown_by:
 			_shown_by = cam
 			_shown.clear()
 			var view: Vector2 = cam.view_of(Vector2(480, 270))
-			var far: Vector2 = cam._corner(view, 1.0, 0.0) / Config.TILE
-			var near: Vector2 = cam._corner(view, -1.0, 0.0) / Config.TILE
-			_north = ceili(far.y)
-			for y: int in range(_north, floori(near.y) + 1):
-				_shown.append(Vector2i(floori(remap(y, far.y, near.y, far.x, near.x)), 0))
+			var ground: PackedVector2Array = ViewLog.ground(cam, view)
+			var ends: Vector2 = Vector2(INF, -INF)
+			for at: Vector2 in ground:
+				ends = Vector2(minf(ends.x, at.y), maxf(ends.y, at.y))
+			_north = ceili(ends.x)
+			for y: int in range(_north, floori(ends.y) + 1):
+				var row: Vector2 = ViewLog.row(ground, y)
+				_shown.append(Vector2i(ceili(row.x), floori(row.y)))
 			if ticks < LOOK_TICKS:
-				_say("note", "his screen shows %.1f tiles north, %.1f south, %.1f to either side of him" % [-far.y, near.y, remap(0.0, far.y, near.y, far.x, near.x)])
+				var his: Vector2 = ViewLog.row(ground, 0.0)
+				_say("note", "his screen shows %.1f tiles north, %.1f south, %.1f west and %.1f east of him%s" % [-ends.x, ends.y, -his.x, his.y,
+					"" if cam.turns == 0 else ", its ground turned"])
 		return _shown
 
 	func _saw(c: Vector2i) -> bool:
@@ -471,7 +477,7 @@ class Day:
 			for i: int in range(0, rows.size(), 2):
 				var y: int = c.y + _north + i
 				if y >= 0 and y < d.size.y:
-					for x: int in range(maxi(c.x - rows[i].x, 0), mini(c.x + rows[i].x + 1, d.size.x), 2):
+					for x: int in range(maxi(c.x + rows[i].x, 0), mini(c.x + rows[i].y + 1, d.size.x), 2):
 						new += int(not _saw(Vector2i(x, y)))
 			var worth: float = new / float(near[c] + LOOK_WAY)
 			if worth > most:

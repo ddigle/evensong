@@ -116,7 +116,7 @@ func _is(what: String, n: int, at: Vector2) -> bool:
 
 ## What the bot wants this tick, by hand.
 func act(a: NetBot.Action) -> void:
-	_stick(JOY_AXIS_LEFT_X, Vector2(a.dir).normalized())
+	_stick(JOY_AXIS_LEFT_X, MapCam.now.in_picture(Vector2(a.dir)).normalized())  # as his picture lies: Player tells it in the map's ways again (MapCam.key)
 	var aim: Vector2 = Vector2.ZERO
 	if a.aiming or a.use_held or a.use_pressed or a.op != null and a.op.op == NetProtocol.Op.PICKUP:
 		var armed: bool = Pad._armed(main.player)
@@ -125,7 +125,7 @@ func act(a: NetBot.Action) -> void:
 			d = a.mouse - main.player.sim_position  # a tile beside him: the way he pushes the stick is from his feet, weapon in hand or not
 		var near: float = Pad.AIM_ARMED_PX if armed else Pad.AIM_NEAR_PX
 		var tilt: float = clampf((d.length() - near) / (Pad.AIM_FAR_PX - near), 0.0, 1.0)
-		aim = d.normalized() * lerpf(Pad.STICK_DEAD + 0.01, 1.0, tilt)
+		aim = pushed(d) * lerpf(Pad.STICK_DEAD + 0.01, 1.0, tilt)
 	_stick(JOY_AXIS_RIGHT_X, aim)
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0 if a.use_held or a.use_pressed else 0.0)
 	if a.interact != _held.has(JOY_BUTTON_A):
@@ -174,6 +174,11 @@ func _button(b: int, down: bool) -> void:
 	e.pressed = down
 	Input.parse_input_event(e)
 	Input.flush_buffered_events()
+
+
+## How a stick is pushed (length 1) that is to point `way` over the ground: the other way round from Pad.aim_point.
+static func pushed(way: Vector2) -> Vector2:
+	return Ground3D.on_screen(MapCam.now.in_picture(way)).normalized()
 
 
 func _stick(x: int, v: Vector2) -> void:
