@@ -85,13 +85,13 @@ func _check_blade(r: Rig, c: Client, w: Client, m: NetMember, home: Vector2) -> 
 		d.set_value(WorldData.Layer.WALL, wall, Walls.pack(Walls.KIND_STONE, 0))
 	m.player.teleport(home)
 	_tick(r, 30)
-	for row: Array in [[Vector2i.RIGHT, 1], [Vector2i.LEFT, 0]] as Array[Array]:
+	for way: Vector2i in [Vector2i.RIGHT, Vector2i.LEFT] as Array[Vector2i]:
 		var b: BladeWall = BladeWall.new()
-		press(r, null, c, _aim(row[0], c.s.local.player.sim_position, true))
+		press(r, null, c, _aim(way, c.s.local.player.sim_position, true))
 		for t: int in PlayerSim.action_ticks(RigData.Anim.SWORD) + 20:
 			_tick(r)
 			draw_at_rig_time(r, w)
 			b.look(w.s.client.combat.arena, w.s.local.player, [w.s.local.player, his])
-		check_eq([b.shown, b.others], [0, row[1]], "a blow to %s, a wall to the right: what another sees" % row[0])
-		if row[1] == 1:
+		check_eq([b.shown, b.others], [0, int(way == Vector2i.RIGHT)], "a blow to %s, a wall to the right: what another sees" % way)
+		if way == Vector2i.RIGHT:
 			check_eq(Aim.cell_of(b.at), wall, "there")
