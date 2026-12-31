@@ -81,6 +81,27 @@ class Move:
 	var kinds: Array[StringName] = []  # what it has pictures of in its hand
 	var enter: int = 0  # so many frames once, in so many ticks, then the others over and over
 	var enter_ticks: int = ENTER_TICKS
+	var whose: Dictionary[StringName, TallSheet] = {}  # of a suit (TallParts): a layer whose picture is another's
+	var paints: Dictionary[StringName, ShaderMaterial] = {}  # and what gives one other colours
+
+	## One as long and as fast, with nothing in it.
+	func bare() -> Move:
+		var m: Move = Move.new()
+		m.frames = frames
+		m.ticks = ticks
+		m.way = way
+		m.lands = lands
+		m.rows = rows
+		return m
+
+	## Layer `from` of `m`, whose pictures are `art`'s and lie `by` farther in this one's cell, as its own layer `l`.
+	func take(l: StringName, m: Move, from: StringName, art: TallSheet, by: Vector2) -> void:
+		src[l] = m.src[from]
+		at[l] = Transform2D(0.0, by) * m.at[from]
+		whose[l] = art
+		var kind: StringName = TallSheet.kind_of(l)
+		if not kind.is_empty() and not kinds.has(kind):
+			kinds.append(kind)
 
 	## What is seen in its hand, of who holds `kind`: for a better one the basic one may stand.
 	func shows(kind: StringName) -> StringName:
@@ -103,6 +124,7 @@ static var _coming: PackedStringArray = []  # whose pictures another thread read
 static var _due: PackedStringArray = []  # those of them that are taken in as they come (take_in())
 
 var texture: Texture2D
+var under: TallSheet = null  # of a suit (TallParts): the class's own, whose pictures are in every movement that no piece has
 var foot: Vector2
 var top: float
 var both: bool = false  # it has eight rows: its left is drawn too
@@ -229,8 +251,23 @@ static func made(p_texture: Texture2D, said: Dictionary, who: String, middle: bo
 	return null
 
 
-## Why it cannot be drawn by `said` ("": it can).
-func _take(said: Dictionary) -> String:
+## A piece's (TallParts), which is no figure by itself: of `said` what movements there are; none, if it is not as it should be.
+static func piece(p_texture: Texture2D, said: Dictionary) -> TallSheet:
+	var s: TallSheet = TallSheet.new()
+	s.texture = p_texture
+	if not s._take(said, false).is_empty() or not s._inside(false):
+		s.moves.clear()
+	return s
+
+
+## Whose picture layer `l` of `m` is.
+func owner(m: Move, l: StringName) -> TallSheet:
+	var own: TallSheet = m.whose.get(l)
+	return own if own != null else under if under != null else self
+
+
+## Why it cannot be drawn by `said` ("": it can). `figure`: with a body, and something to stand by.
+func _take(said: Dictionary, figure: bool = true) -> String:
 	for key: String in ["foot", "top", "layers", "anims"]:
 		if not said.has(key):
 			return "no '%s'" % key
@@ -251,14 +288,23 @@ func _take(said: Dictionary) -> String:
 	var all: Dictionary = said["anims"]
 	for m: String in all:
 		var row: Dictionary = all[m]
-		var why: String = _add(StringName(m), row)
+		var why: String = _add(StringName(m), row, figure)
 		if not why.is_empty():
 			return "%s: %s" % [m, why]
-	return "" if moves.has(IDLE) and layers.has(BODY) and moves.size() == all.size() else "nothing to stand by"
+	return "" if not figure or moves.has(IDLE) and layers.has(BODY) and moves.size() == all.size() else "nothing to stand by"
 
 
 ## Whether there is a body in all of it, in the png and in a cell round the foot. A json that is not as it should be ends _take before it can say so.
 func _whole(middle: bool) -> bool:
+	if not _inside(middle):
+		return false
+	for m: Move in moves.values():
+		if not m.src.has(BODY) and not m.src.has(ARMED):
+			return false
+	return moves.has(IDLE) and moves[IDLE].src.has(BODY)
+
+
+func _inside(middle: bool) -> bool:
 	var png: Rect2 = Rect2(Vector2.ZERO, texture.get_size())
 	var cell: Rect2 = Rect2(foot.floor() - Vector2(Cards3D.MIDDLE_FOOT if middle else Cards3D.SMALL_FOOT) * MapCam.DOTS_PX, Cards3D.MIDDLE if middle else Cards3D.TALL)
 	for m: Move in moves.values():
@@ -267,12 +313,10 @@ func _whole(middle: bool) -> bool:
 				var src: Rect2 = m.src[l][i]
 				if src.has_area() and not (png.encloses(src) and cell.encloses(Rect2(m.at[l][i], src.size))) or not src.has_area() and is_body(l):
 					return false
-		if not m.src.has(BODY) and not m.src.has(ARMED):
-			return false
-	return moves.has(IDLE) and moves[IDLE].src.has(BODY)
+	return true
 
 
-func _add(m: StringName, said: Dictionary) -> String:
+func _add(m: StringName, said: Dictionary, bodied: bool = true) -> String:
 	var a: Move = Move.new()
 	a.frames = roundi(_number(said, "frames", 0))
 	a.ticks = roundi(_number(said, "ticks", 0))
@@ -280,7 +324,7 @@ func _add(m: StringName, said: Dictionary) -> String:
 	var cells: Dictionary = said.get("cells", {})
 	a.enter = roundi(_number(said, "enter", 0))
 	a.enter_ticks = roundi(_number(said, "enter_ticks", ENTER_TICKS))
-	if a.frames < 1 or m in LOOPS and a.ticks < 1 and a.way <= 0.0 or m == TallActs.DOWN and (a.ticks < 1 or not (said.get("enter") is float or said.get("enter") is int)) or not (cells.has(String(BODY)) or cells.has(String(ARMED))):
+	if a.frames < 1 or m in LOOPS and a.ticks < 1 and a.way <= 0.0 or m == TallActs.DOWN and (a.ticks < 1 or not (said.get("enter") is float or said.get("enter") is int)) or bodied and not (cells.has(String(BODY)) or cells.has(String(ARMED))):
 		return "no frames, no time or no body"
 	if a.enter < 0 or a.enter >= a.frames or a.enter_ticks < 1:
 		return "%d of %d frames to begin with, in %d ticks" % [a.enter, a.frames, a.enter_ticks]
@@ -379,12 +423,12 @@ func _find_spot(src: Rect2, hips: Vector2, by_end: bool) -> Vector2:
 
 ## The row of `m` in which it looks to `side` (Aim.Sector).
 func row_in(m: Move, side: int) -> int:
-	return 0 if m.rows == 1 else int(looks_left(side)) if m.rows == 2 else ROWS_8[side] if both else ROWS_3[side] if m.rows == 3 else ROWS[side]
+	return 0 if m.rows == 1 else int(looks_left(side)) if m.rows == 2 else ROWS_8[side] if m.rows == ROWS_8.size() else ROWS_3[side] if m.rows == 3 else ROWS[side]
 
 
 ## Whether that is another one's, mirrored.
 func mirrors(m: Move, side: int) -> bool:
-	return (not both or m.rows == 1) and looks_left(side)
+	return m.rows not in [2, ROWS_8.size()] and looks_left(side)  # a suit has eight of them where its class's own may have five
 
 
 ## How high over its feet the pictures of `m` reach (dots), arm and weapon and all; as high as it stands, if it has none.

@@ -77,6 +77,7 @@ extends RefCounted
 ##   --test-shrine-hp=<n>         a host's dungeon shrine starts with n hit points
 ##   --test-join-when=<file>      a client joins once that file is there (test_net_rites)
 ##   --test-no-spawns             no heretic spawns, no ambush springs, no chapel gathers (offline and host; the test heretics still come)
+##   --test-parts=<name>[,...]    the players' own figures are put together of these pieces (TallParts: art/tall/part_<name>), under what they wear and hold
 ##   --test-start-hp=<class>:<hp>[,...]   host: members of that class start with that HP (tests: one hit
 ##                                downs them). M9 review: offline too (the local player and the --test-ally of that class)
 ## M5a (offline screenshot / test flag):
@@ -322,6 +323,7 @@ var test_shrine_hp: int = 0
 var test_dungeon_heretics: Array[Vector2i] = []
 var test_dungeon2_heretics: Array[Vector2i] = []  # 2-4b
 var test_no_spawns: bool = false
+var test_parts: PackedStringArray = []
 ## --test-room: "" or one of TEST_ROOMS.
 var test_room: String = ""
 var test_start_hp: Dictionary[String, int] = {}
@@ -818,6 +820,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_dungeon_heretics = _parse_tiles(value, raw, o.errors)
 			"test-dungeon2-heretic":
 				o.test_dungeon2_heretics = _parse_tiles(value, raw, o.errors)
+			"test-parts":
+				o.test_parts = value.split(",", false)
 			"test-no-spawns":
 				o.test_no_spawns = true
 			"test-shelter":

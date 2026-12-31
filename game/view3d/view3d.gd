@@ -304,6 +304,7 @@ func _exit_tree() -> void:
 	_stop(true)
 	if live == null:
 		_go_by(MapCam.OLD)  # he left while it waited
+	TallParts.forget()
 	TallSheet.forget()
 	_forget(true)
 	if _town_kept != null:
