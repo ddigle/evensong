@@ -5,6 +5,8 @@ extends RefCounted
 
 const HURT: StringName = &"hurt"
 const DEATH: StringName = &"death"
+## On one knee, for as long as it is down: it is not dead. Its own form (TallSheet, `enter`).
+const DOWN: StringName = &"down"
 const DASH: StringName = &"dash"
 const DRINK: StringName = &"drink"
 ## What shows a body action (RigData.Anim): its own movement, and what stands in for it, the nearest first. PROVISIONAL (by eye): a blow with another tool is
@@ -20,7 +22,7 @@ const SHOWN: Dictionary[int, Array] = {
 	RigData.Anim.MAGIC: [&"magic"],
 	RigData.Anim.THROW: [&"throw"],
 	RigData.Anim.HURT: [HURT],
-	RigData.Anim.DEATH: [DEATH],
+	RigData.Anim.DEATH: [DOWN, DEATH],
 }
 
 
@@ -33,13 +35,28 @@ static func of(sheet: TallSheet, anim: int, drinks: bool) -> StringName:
 	return TallSheet.IDLE
 
 
-## What a class's figure has in its hand of `item`, the thing in his: the weapon of its class by its tier, and else nothing. PROVISIONAL (● R124, by the
-## supervisor's word): of a torch, an axe or a hoe there is no picture yet, and none of a thief's daggers.
+## What a class's figure has in its hand of `item`, the thing in his: the weapon of its class by its tier, and anything else by its name (&"torch", &"hoe"),
+## another class's weapon by that of the basic one. Of what its sheet has no picture of, its hand is empty (TallSheet.Move.shows).
 static func held(class_id: String, item: StringName) -> StringName:
 	var plain: StringName = Element.plain(item)
-	if plain.is_empty() or Gear.base(plain) != Config.CLASS_WEAPONS.get(Thief.look(class_id), &""):
+	if plain.is_empty():
 		return TallSheet.NONE
+	var thing: StringName = Gear.base(plain)
+	if thing != Config.CLASS_WEAPONS.get(Thief.look(class_id), &""):
+		return thing
 	return TallSheet.KINDS[clampi(Gear.tier(plain), 0, TallSheet.KINDS.size() - 1)]
+
+
+## The frame of `m`, its DOWN, `since` so many ticks: onto its knee, and there it breathes.
+static func down(m: TallSheet.Move, since: float) -> int:
+	if m.enter > 0 and since < m.enter_ticks:
+		return clampi(floori(since * m.enter / m.enter_ticks), 0, m.enter - 1)
+	return m.enter + posmod(floori((since - (m.enter_ticks if m.enter > 0 else 0)) / m.ticks), m.frames - m.enter)
+
+
+## And that as it gets up from there, `since` so many: the way it went down, back.
+static func up(m: TallSheet.Move, since: float) -> int:
+	return clampi(m.enter - 1 - floori(since * m.enter / m.enter_ticks), 0, maxi(m.enter - 1, 0))
 
 
 ## The frame of `m`, in its row `row`, at `tick` of what `lasts` so many and lands on `land` (-1: nothing does): all of them within that time, and held on the last.
