@@ -399,7 +399,8 @@ class Newcomer:
 						var dig: String = _errand(_wants(id).item, _short(_wants(id)))
 						if not dig.is_empty():
 							return dig
-			return _up() if evening or t < 12000 and not open.is_empty() else ""
+			# Twice a morning at most: who has something to ask may not be about yet, and there would be nothing for him up there but the way down again.
+			return _up() if evening or t < 12000 and not open.is_empty() and _once("up to ask", 2) else ""
 		if main.folk == null:
 			return ""
 		if not main.lamp_evening.waiting.is_empty() and _once("lamp", 30):
