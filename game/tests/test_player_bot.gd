@@ -33,6 +33,9 @@ func run() -> Array[String]:
 	Combat._up = Vector2.UP.rotated(-PI / 4.0)  # the ground turned under the camera: a bolt is drawn over its line another way, and so is he
 	for kind: StringName in SHOOT:
 		_check_kind(kind, false, 0)
+	for turned: int in 4:
+		Combat._up = Vector2.UP.rotated(-turned * PI / 4.0)
+		_check_line()
 	Combat.look_from(null)
 	_check_corners()
 	_check_back()
@@ -65,6 +68,27 @@ func _check_corners() -> void:
 			p.free()
 	check(tried > 40, "%d ways round the block" % tried)
 	check(hung.is_empty(), "he hangs on the corner: %s" % ", ".join(hung.slice(0, 6)))
+
+
+## The line whose feet he takes a bolt to hurt lies in the middle of those it does hurt (Combat.shot_hits_body), and is as wide.
+func _check_line() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 40))
+	var p: Player = Player.new()
+	p.setup(d, "paladin", Vector2(320, 320))
+	p.inventory.add(&"sword", 1)
+	PlayerBot.dress(p, "basic", {})
+	var bot: PlayerBot = PlayerBot.new(null, K.kind_arena(d), p, "ordinary", "basic", 1)
+	for turn: int in 8:
+		var dir: Vector2 = Vector2.RIGHT.rotated(turn * TAU / 8.0)
+		var hit: Vector2 = Vector2(INF, -INF)  # the feet farthest to either side
+		for aside: int in range(-60, 61):
+			var feet: Vector2 = p.sim_position + dir.orthogonal() * aside * 0.5
+			if range(-40, 41).any(func(px: int) -> bool: return Combat.shot_hits_body(p.sim_position + dir * px, feet)):
+				hit = Vector2(minf(hit.x, aside * 0.5), maxf(hit.y, aside * 0.5))
+		var t: PlayerBot.Threat = bot._shot(1, 0, 1.0, p.sim_position, dir, 90.0, 200.0)
+		check(absf((t.at - p.sim_position).dot(dir.orthogonal()) - (hit.x + hit.y) / 2.0) < 0.6 and absf(t.half - (hit.y - hit.x) / 2.0) < 0.6,
+			"up %s, a bolt %s: it hurts from %.1f to %.1f aside, he takes %s, %.1f to either side" % [Combat.lifted(1.0), dir, hit.x, hit.y, t.at - p.sim_position, t.half])
+	p.free()
 
 
 ## Drawn off behind a wall he goes round it to where he waits (seen: a party before a tomb's room, for good).
