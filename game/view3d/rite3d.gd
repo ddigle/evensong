@@ -21,7 +21,7 @@ const WIDEST: int = Config.PURIFY_SEAL_RADIUS_TILES * 2 + 1
 const RAISED_FROM: int = 18
 const STEP: float = 4.0  # px between a sheet's points
 const HUE: Color = Color(1.0, 0.8, 0.42)
-## PROVISIONAL (by eye): how bright that line is while ash is left (0: none till the last is gone), how long (s) it takes to come up or go, the light to run
+## PROVISIONAL (by eye): how bright that line is while ash is left, how long (s) it takes to come up or go, the light to run
 ## round, and how long all of it stays lit.
 const EDGE_FAINT: float = 0.4
 const EDGE_FADE_SEC: float = 0.5
@@ -52,10 +52,6 @@ var _comes: Tween  # as it comes up
 ## The line that light runs along now (null: none).
 var run: MeshInstance3D
 var _runs_on: Tween
-## How bright it is while ash is left (tools/desk-check/reclaimed_ring films it without, too).
-static var edge_faint: float = EDGE_FAINT
-## The same along the tiles that have ash yet (0: as along the others). ○: to be chosen from the pictures.
-static var edge_ash: float = 0.0
 var runs: int = 0  # how often light ran round one (tests)
 var _put_off: Dictionary[PurifyView.Flash, bool] = {}
 var _view: PurifyView
@@ -117,9 +113,7 @@ func follow() -> void:
 
 
 ## The faint line round the shrine on tile `at` (Walls.NO_CELL: none), told each frame.
-func show_edge(at: Vector2i, data: WorldData = null) -> void:
-	if edge != null and at == edge_at and edge_ash > 0.0:
-		edge.set_instance_shader_parameter(&"left", ash_bits(data, at))
+func show_edge(at: Vector2i) -> void:
 	if at == edge_at:
 		return
 	if edge != null:
@@ -127,7 +121,7 @@ func show_edge(at: Vector2i, data: WorldData = null) -> void:
 		_go(edge)
 		edge = null
 	edge_at = at
-	if at != Walls.NO_CELL and edge_faint > 0.0:
+	if at != Walls.NO_CELL:
 		edge = _edge(at)
 		edge.set_instance_shader_parameter(&"there", 0.0)
 		_comes = edge.create_tween()
@@ -144,7 +138,6 @@ func take_back(at: Vector2i) -> void:
 		edge = null
 	edge_at = Walls.NO_CELL
 	var n: MeshInstance3D = _edge(at)
-	n.set_instance_shader_parameter(&"left_lit", 0.0)
 	var t: Tween = n.create_tween()
 	run = n
 	_runs_on = t
@@ -166,24 +159,12 @@ func drop_run() -> void:
 	run = null
 
 
-## Which of the tiles round the shrine on tile `at` have ash on `data`: a bit each, row by row over the square they lie in.
-static func ash_bits(data: WorldData, at: Vector2i) -> int:
-	var bits: int = 0
-	var side: int = Reclaimed.ROUND * 2 + 1
-	for t: Vector2i in Reclaimed.round_of(at):
-		if data != null and Purify.is_corrupted(data, t):
-			var by: Vector2i = t - at + Vector2i(Reclaimed.ROUND, Reclaimed.ROUND)
-			bits |= 1 << (by.y * side + by.x)
-	return bits
-
-
 func _edge(at: Vector2i) -> MeshInstance3D:
 	var n: MeshInstance3D = _mark(2.0)
 	n.set_instance_shader_parameter(&"there", 1.0)
 	_lay(n, (Vector2(at) + Vector2(0.5, 0.5)) * Config.TILE, (Reclaimed.ROUND + 0.5) * Config.TILE)
 	n.set_instance_shader_parameter(&"grow", 0.0)
-	n.set_instance_shader_parameter(&"flash", edge_faint)
-	n.set_instance_shader_parameter(&"left_lit", maxf(edge_ash, edge_faint))
+	n.set_instance_shader_parameter(&"flash", EDGE_FAINT)
 	return n
 
 
