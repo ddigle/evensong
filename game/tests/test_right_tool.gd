@@ -82,6 +82,12 @@ func _check_buried() -> void:
 				if (tool == &"pickaxe") != (Walls.ore_at(d, c) != Walls.ORE_NONE):
 					check(false, "rock %s from %s: '%s'" % [c, from, tool])
 	check(asked > 0 and plain > asked * 5, "a new dungeon: only its ores ask (%d, not %d)" % [asked, plain])
+	var room: Rect2i = BuriedRoom.site(d)
+	check(room.has_area() and not BuriedRoom.is_open(d), "setup: this dungeon has a buried room, shut")
+	for c: Vector2i in BuriedRoom.cells(room.grow(1)):
+		for at: Vector2i in [c + Vector2i.LEFT, c + Vector2i.RIGHT, c + Vector2i.UP, c + Vector2i.DOWN, c + Vector2i(1, 1), c + Vector2i(-1, -1)] as Array[Vector2i]:
+			if Walls.ore_at(d, c) == Walls.ORE_NONE:
+				check_eq(RightTool.wanted(d, _feet(at), "miner", c), &"", "the buried room's rock %s from %s" % [c, at])
 
 
 func _check_slot() -> void:
@@ -163,7 +169,27 @@ func _check_game() -> void:
 	_key(KEY_X)
 	await await_frames(1)
 	check_eq(inv.selected, weapon, "the hoe before a tree: the weapon first")
-	# none to take: he keeps the weapon, and the line says what is missing
+	# no axe, the torch held last: beside a tree X is the torch's as ever, nothing said; an axe in the bag or broken changes nothing
+	var bag: int = inv.hotbar_size
+	for how: String in ["none", "in the bag", "broken"] as Array[String]:
+		inv.slots[hoe] = ItemStack.new(&"torch", 5, 0)
+		inv.slots[axe] = ItemStack.new(&"pickaxe_t1", 1, 0) if how == "broken" else null
+		inv.slots[bag] = ItemStack.new(&"axe", 1, 0) if how == "in the bag" else null
+		if how == "broken":
+			inv.slots[axe].durability = 0
+		_lay(d, at, "copper" if how == "broken" else "tree")
+		inv.select(hoe)
+		main._select_slot(weapon)
+		main.hud._refused_until = 0
+		_key(KEY_X)
+		await await_frames(1)
+		check_eq([inv.selected, main.hud.refused_now()], [hoe, ""], "%s: X takes the torch held last" % how)
+	inv.slots[hoe] = ItemStack.new(&"hoe", 1, 0)
+	inv.slots[axe] = null
+	inv.slots[bag] = null
+	inv.select(sickle)
+	main._select_slot(weapon)
+	# X would do nothing, or take the broken one of that very kind held last: he keeps the weapon, and the line says what is missing
 	for how: Array in [[null, RightTool.Lack.NONE], [ItemStack.new(&"sickle_t1", 1, 0), RightTool.Lack.BROKEN]]:
 		_lay(d, at, "ripe")
 		inv.slots[sickle] = how[0]
