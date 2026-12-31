@@ -27,6 +27,20 @@ const BARS_IN: int = 9
 const STAMINA_DOWN: int = 9
 const METER: Rect2i = Rect2i(13, 20, 60, 6)
 const TROUGH: Color = Color8(0x33, 0x2d, 0x27)
+## The hour: the sun goes over an arc from the left to the right, by night the moon, what is left of the way brighter. The mark alone, a yellow dot, was the
+## hour's to none of 14 judges; this to both who saw it, and how much of the day is left. A strip of the day and its name in letters did less.
+const DIAL: Rect2i = Rect2i(82, 4, 29, 13)
+const DIAL_STEPS: int = 48
+const DIAL_REACH: Vector2 = Vector2(11.0, 8.0)
+const DIAL_DOTS: int = 16
+const DIAL_BED: Dictionary[int, Color] = {
+	DayClock.Phase.DAY: Color8(0x4d, 0x7a, 0x8c), DayClock.Phase.DUSK: Color8(0x9a, 0x4f, 0x3a),
+	DayClock.Phase.NIGHT: Color8(0x1f, 0x26, 0x45), DayClock.Phase.DAWN: Color8(0x6a, 0x50, 0x6e),
+}
+const DIAL_LAND: Color = Color8(0x3c, 0x4a, 0x2c)
+const DIAL_RIDGE: Color = Color8(0x5d, 0x6e, 0x3f)
+const SUN: Array[String] = ["01110", "11111", "11111", "11111", "01110"]
+const MOON: Array[String] = ["01000", "11000", "11000", "11100", "01110"]
 ## Where the effects begin: under R's key.
 const EFFECTS_TOP: int = 43
 const HEART: Array[String] = ["01010", "11111", "11111", "01110", "00100"]
@@ -108,6 +122,24 @@ static func cost_key(class_id: String) -> Rect2i:
 	var r: Rect2i = key_rect(Hud.skill_key_shown(Skills.Slot.SIGNATURE), Vector2i(cost_x(class_id), METER.end.y + 2))
 	r.position.x = maxi(r.position.x, 2)
 	return r
+
+
+## The middle of the sun, or of the moon, when `gone` of the day, or of the night, is gone.
+static func dial_at(gone: float) -> Vector2i:
+	return Vector2i(DIAL.position.x + DIAL.size.x / 2 - roundi(DIAL_REACH.x * cos(PI * gone)), DIAL.end.y - 2 - roundi(DIAL_REACH.y * sin(PI * gone)))
+
+
+static func dial(ci: CanvasItem, phase: int, gone: float) -> void:
+	ci.draw_rect(Rect2(DIAL.grow(1)), Hud.FRAME_DARK)
+	ci.draw_rect(Rect2(DIAL), DIAL_BED[phase])
+	for i: int in DIAL_DOTS + 1:
+		var t: float = float(i) / DIAL_DOTS
+		ci.draw_rect(Rect2(Vector2(dial_at(t)), Vector2.ONE), Color(1, 1, 1, 0.5 if t > gone else 0.15))
+	var by_day: bool = phase == DayClock.Phase.DAY or phase == DayClock.Phase.DUSK
+	dots(ci, SUN if by_day else MOON, dial_at(gone) - Vector2i(2, 2), Hud.TIME_SUN if by_day else Hud.TIME_MOON, false)
+	ci.draw_rect(Rect2(DIAL.position.x, DIAL.end.y - 2, DIAL.size.x, 2), DIAL_LAND)
+	ci.draw_rect(Rect2(DIAL.position.x, DIAL.end.y - 2, DIAL.size.x, 1), DIAL_RIDGE)
+	ci.draw_rect(Rect2(DIAL.position.x - 1, DIAL.end.y, DIAL.size.x + 2, 1), Hud.FRAME_DARK)
 
 
 ## An eight-sided plate as large as `r`.

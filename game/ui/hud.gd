@@ -494,6 +494,8 @@ func _on_dash_refused() -> void:
 
 ## 2-3 (Main; 2-4a: in a session too): the hour's mark (DayClock.Phase; -1 = none: a client before the host's first word).
 var time_phase: int = -1
+## How much of the day, or of the night, is gone, in steps of SkillRow's dial (0 without it).
+var time_step: int = 0
 
 # --- playtest: guide ---------------------------------------------------------------------------------------------------------------
 ## PROVISIONAL (playtest 2026-12-11, not in the docs): the next step's line at the top middle (under any note that would run into it), its
@@ -607,10 +609,12 @@ func _draw_next_step() -> void:
 	UiText.draw(canvas, at + Vector2i((w - UiText.width(next_hint)) / 2, UiText.LINE + 1), next_hint, UiText.DIM)
 
 
-func show_time(phase: int) -> void:
-	if phase != time_phase:
+func show_time(phase: int, gone: float = 0.0) -> void:
+	var step: int = roundi(gone * SkillRow.DIAL_STEPS) if SkillRow.on() else 0
+	if phase != time_phase or step != time_step:
 		rev += 1  # R85 (perf [8])
 	time_phase = phase
+	time_step = step
 
 
 ## The pause (alone: the world stands still) stops the texts' time too: a note is there for the rest of its time afterwards.
@@ -653,7 +657,7 @@ func _process(_delta: float) -> void:
 		_watch_first_keys()
 		_keep_off_speech()
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
-			+ "|%d|%s|%s|%s|%d" % [time_phase, effects_key(), signs(), first_key_lines(), _blink_step()]
+			+ "|%d/%d|%s|%s|%s|%d" % [time_phase, time_step, effects_key(), signs(), first_key_lines(), _blink_step()]
 		if key != _shown:
 			_shown = key
 			_dirty = true
@@ -1375,7 +1379,7 @@ func signs() -> Array[Array]:
 func sign_at(i: int, effects: int) -> Vector2i:
 	if effects + i < SIGN_ROWS:
 		return effect_icon_at(effects + i) + Vector2i(0, (EffectMarks.FABLE_SIZE - 9) / 2)
-	var at: Vector2i = bars_at() + Vector2i(HP_BAR.x + 4 + TIME_MARK + SIGN_GAP, -2)
+	var at: Vector2i = Vector2i(bars_end() - 2 + SIGN_GAP, BAR_AT.y - 2)
 	var its: Array[Array] = signs()
 	for k: int in range(maxi(SIGN_ROWS - effects, 0), i):
 		var text: String = its[k][0]
@@ -2474,6 +2478,8 @@ static func bars_at() -> Vector2i:
 
 
 static func bars_end() -> int:
+	if SkillRow.on():
+		return SkillRow.DIAL.end.x + 2
 	return bars_at().x + HP_BAR.x + 4 + TIME_MARK + 2
 
 
@@ -3269,11 +3275,14 @@ func _plated(at: Vector2i, text: String) -> void:
 	UiText.draw(canvas, at, text, UiText.INK, 1)
 
 
-## 2-3: the hour's mark right of the HP bar (nothing for -1).
+## 2-3: the hour's mark right of the HP bar (nothing for -1); in the turned look a dial.
 func _draw_time_mark() -> void:
 	if time_phase < 0:
 		return
-	var at: Vector2 = Vector2(bars_at() + Vector2i(HP_BAR.x + 4, -1))
+	if SkillRow.on():
+		SkillRow.dial(canvas, time_phase, float(time_step) / SkillRow.DIAL_STEPS)
+		return
+	var at: Vector2 = Vector2(BAR_AT + Vector2i(HP_BAR.x + 4, -1))
 	var c: Vector2 = at + Vector2(TIME_MARK, TIME_MARK) / 2.0
 	var r: float = TIME_MARK / 2.0
 	canvas.draw_circle(c + Vector2.ONE, r, FRAME_DARK)

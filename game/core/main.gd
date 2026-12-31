@@ -3188,7 +3188,7 @@ func _show_daylight() -> void:
 	if w != null and w.lighting != null:
 		w.lighting.show_daylight(day_clock.darkness())
 	if hud != null:
-		hud.show_time(day_clock.phase())
+		hud.show_time(day_clock.phase(), day_clock.gone())
 	if day_clock.phase() != _day_phase_logged:
 		var was: int = _day_phase_logged
 		_day_phase_logged = day_clock.phase()

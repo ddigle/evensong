@@ -61,6 +61,11 @@ func _go() -> void:
 	_main.hud._redraw_soon()
 	await _wait(20)
 	await _shot("%s_names" % its)
+	if its == "paladin":
+		for gone: float in [0.1, 0.72, 0.95, 1.2, 1.9] as Array[float]:
+			_main.day_clock.set_ticks(roundi(gone * Config.DAY_TICKS) if gone < 1.0 else Config.DAY_TICKS + roundi((gone - 1.0) * Config.NIGHT_TICKS))
+			await _wait(60)
+			await _shot("hour_%d" % roundi(gone * 100))
 	print("EVENSONG_FILM done")
 	quit()
 
