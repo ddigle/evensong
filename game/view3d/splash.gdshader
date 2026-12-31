@@ -18,7 +18,7 @@ void vertex() {
 	float there = step(0.0, k) * step(k, 1.0);
 	VERTEX = (INV_VIEW_MATRIX[0].xyz * UV.x * 7.0 + vec3(0.0, 1.27, 0.0) * (UV.y + 0.5) * 5.0) * there / 16.0;    // an instance never turns; 1.27: a px high as the camera sees it
 	middle = vec2(0.0);
-	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
 	if (look_dots > 1.5) {
 		vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
 		middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);

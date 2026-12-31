@@ -42,7 +42,7 @@ void fragment() {
 	float thick = floor(smoothstep(0.3, 0.66, n) * steps + grain) / steps;
 #ifdef DOTS
 	vec4 back = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texelFetch(depth, ivec2(FRAGCOORD.xy), 0).r, 1.0);
-	thick *= smoothstep(0.0, lies * 1.7, VERTEX.z - back.z / back.w);    // the ground under it is two of its heights behind it, and so is where he stands
+	thick *= smoothstep(0.0, lies * 2.0 - 0.5, VERTEX.z - back.z / back.w);    // the ground under it is two of its heights behind it, and where he stands so far less a half: card.gdshader draws him that much nearer
 #endif
 	float near = smoothstep(1.0, 5.5, distance(at.xz * vec2(1.0, ground_depth), hero.xz * vec2(1.0, ground_depth)));
 	ALBEDO = tone;
