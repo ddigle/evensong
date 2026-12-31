@@ -1029,6 +1029,7 @@ func _check_told(ally: Player) -> void:
 		check_eq(ally.sips(), drinks, "a cleric with %s in the hand at rest and %s meanwhile: whether a drink" % [at_rest, meanwhile])
 	ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
 	check(not ally.sips(), "at rest again: no")
+	_check_his_weapon(ally)
 	ally.action_anim = RigData.Anim.MAGIC
 	ally.held_from_state = false
 	ally.action_item = &"potion_healing"
@@ -1040,6 +1041,43 @@ func _check_told(ally: Player) -> void:
 	ally.state_held = &""
 	ally.held_from_state = held
 	ally.character.class_id = was
+
+
+## With another thing in his slot a friend's skill was cast with that, or with bare hands: the weapon of his class is in them, as he sees it himself.
+func _check_his_weapon(ally: Player) -> void:
+	for row: Array in [["miner", RigData.Anim.PICKAXE, &"torch", &"pickaxe"], ["archer", RigData.Anim.BOW, &"torch", &"bow"], ["archer", RigData.Anim.BOW, &"", &"bow"],
+			["cleric", RigData.Anim.MAGIC, &"axe", &"holy_light"], ["paladin", RigData.Anim.MAGIC, &"torch", &"sword"], ["paladin", RigData.Anim.SWORD, &"potion_healing", &"sword"],
+			["paladin", RigData.Anim.MAGIC, &"holy_water", &"holy_water"], ["cleric", RigData.Anim.MAGIC, &"dust_earth", &"dust_earth"], ["miner", RigData.Anim.AXE, &"axe", &"axe"],
+			["archer", RigData.Anim.PICKAXE, &"pickaxe", &"pickaxe"], ["archer", RigData.Anim.HOE, &"hoe", &"hoe"], ["herbalist", RigData.Anim.THROW, &"potion_healing", &"potion_healing"],
+			["miner", RigData.Anim.MAGIC, &"potion_healing", &"potion_healing"], ["archer", RigData.Anim.BOW, &"bow", &"bow"], ["miner", -1, &"torch", &"torch"]]:
+		ally.character.class_id = row[0]
+		var anim: int = row[1]
+		var hand: StringName = row[2]
+		ally._his_weapon = &""
+		ally.state_held = hand
+		ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+		for tick: int in 4:
+			ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false, false, anim, tick)
+		check_eq(ally.wielded_id(), row[3], "a friend, %s, with '%s' in his slot, action %d" % [row[0], hand, anim])
+	ally.character.class_id = "archer"
+	for hand: StringName in [&"bow_t1", &"torch"] as Array[StringName]:
+		ally.state_held = hand
+		ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+	ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.BOW, 1)
+	check_eq(ally.wielded_id(), &"bow_t1", "the one of iron, if he had that last")
+	ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+	ally.character.class_id = "cleric"
+	for tick: int in 4:
+		ally.state_held = &"potion_healing" if tick > 1 else &"torch"
+		ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, tick)
+	check_eq(ally.wielded_id(), &"potion_healing", "the bottle he drinks from by its key")
+	ally.held_from_state = false
+	ally.action_item = &"axe"
+	check_eq(ally.wielded_id(), &"axe", "of himself he knows")
+	ally.held_from_state = true
+	ally.action_item = &""
+	ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+	ally.character.class_id = "cleric"
 
 
 ## With a bottle drawn in his hand there is none beside it. What he eats is drawn in no hand: he stands, and has it at his mouth, as fine as he is; from behind it

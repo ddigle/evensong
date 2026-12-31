@@ -161,6 +161,7 @@ var state_held: StringName = &""
 ## What another machine's player had in hand when its action began (view only: a cleric's drink is no spell; the last potion leaves the hand
 ## before the drink ends).
 var _shown_item: StringName = &""
+var _his_weapon: StringName = &""  # a friend's of his class, as it was last in his hand: which of its kinds it is
 var _held_before: StringName = &""  # and before that, at rest: the key that drinks brings the bottle there for as long as he drinks (seen_id)
 ## Whether its action is a skill's (NetCombat.casts; view only: what it holds is not what is heard), and whether the swing met something when it began.
 var shown_casts: bool = false
@@ -1399,6 +1400,8 @@ func wielded_id() -> StringName:
 	if action_anim == RigData.Anim.THROW and action_tick >= _landing_tick() and (action_skill.is_empty() or action_skill == Skills.POTION_THROW) \
 			and Gear.base(heard_item()) != Combat.class_weapon(class_id()):
 		return &""
+	if _casts_unsaid():
+		return _his_weapon if not _his_weapon.is_empty() else Combat.class_weapon(class_id())
 	if action_anim < 0 or held_from_state or action_item.is_empty():
 		return seen_id()
 	if action_skill.is_empty() or action_skill == Skills.POTION_THROW:
@@ -1406,6 +1409,20 @@ func wielded_id() -> StringName:
 	var i: int = action_slot if action_skill_slot == Skills.Slot.WEAPON else Skills.best_slot(inventory, class_id())
 	var s: ItemStack = inventory.stack_at(i)
 	return s.id if s != null and Gear.base(s.id) == Combat.class_weapon(class_id()) else Combat.class_weapon(class_id())
+
+
+## Whether a friend's action is one a skill of his class has, or his weapon: which it is the host does not say, and that weapon is in his hand in both. (A throw:
+## what is in his hand says it.)
+func _casts_unsaid() -> bool:
+	if not held_from_state or action_anim < 0 or action_anim == RigData.Anim.THROW or sips():
+		return false
+	var item: StringName = heard_item()
+	if action_anim == Config.HOLY_WATER_ANIM and (Purify.is_holy_water(item) or Dust.is_dust(item)):
+		return false
+	var his: Array[StringName] = Skills.choices(class_id())
+	for slot: int in SkillState.SLOT_COUNT:
+		his.append(Skills.kit_skill(class_id(), slot))
+	return his.any(func(id: StringName) -> bool: return not id.is_empty() and Skills.anim(id) == action_anim)
 
 
 func _drinks() -> bool:
@@ -1664,6 +1681,8 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 	if action_anim < 0:
 		_held_before = state_held
 		plays_nothing()
+	if not state_held.is_empty() and Gear.base(state_held) == Combat.class_weapon(class_id()):
+		_his_weapon = state_held
 	vitals = p_vitals.copy() if p_vitals != null else Vitals.new()
 	channel_tick = maxi(p_channel, 0) if action_anim < 0 else 0
 	if channel_tick > 0:
