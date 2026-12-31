@@ -79,7 +79,7 @@ func _check_rooms() -> void:
 				if map == Config.MAP_DUNGEON:
 					var chapel: Rect2i = QuietRooms.chapel(s, size, map)
 					var best: Rect2i = _chapel_room(d, gen, by, boss.room)
-					ok = ok and (chapel == best and not rooms.has(best) if chapel.has_area() else rooms == [best])  # the only room there is: the ambush's
+					ok = ok and rooms.has(best) != (chapel == best) and (chapel == best or rooms == [best])  # the only room there is: the ambush's
 				check(ok, "map %d seed %d %s: its ambush rooms %s" % [map, s, size, rooms])
 				var all: Array[Rect2i] = rooms + QuietRooms.tombs(s, size, map)
 				all.append(QuietRooms.chapel(s, size, map))

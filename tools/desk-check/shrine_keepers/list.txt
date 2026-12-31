@@ -1,4 +1,4 @@
 script|film.gd|--class=paladin --map=new --seed=3 --test-no-creatures --time=day
 script|film.gd|--class=paladin --map=new --seed=3 --test-no-creatures --time=night
 script|film.gd|--class=paladin --map=new --seed=3 --test-no-creatures --start-map=dungeon
-script|film.gd|--class=paladin --seed=3 --test-no-creatures --start-map=dungeon
+script|film.gd|--map=old --class=paladin --seed=3 --test-no-creatures --start-map=dungeon

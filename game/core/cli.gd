@@ -25,12 +25,9 @@ func _ready() -> void:
 		for line: String in left_out(options):
 			printerr(line)
 	SurfaceGen.test_perturb = options.test_perturb_generator  # before the scene generates its world
-	if options.no_village:
-		Village.new_kind = Village.Kind.NONE  # before the scene generates its world
-	elif options.village >= 0:
-		Village.new_kind = options.village
-	elif options.map_new:
-		Village.new_kind = Village.Kind.RIVER
+	var village: int = NewMap.named(options)
+	if village >= 0:
+		Village.new_kind = village  # before the scene generates its world
 	if options.test_snapshot_chunk_bytes > 0:
 		WorldSnapshot.chunk_bytes = options.test_snapshot_chunk_bytes
 	if options.test_shop_restock > 0:
@@ -46,7 +43,7 @@ func _ready() -> void:
 		return
 	if DriverPick.start_again(get_tree()):
 		return
-	if options.map_new and not options.wants_title() and options.start_map == Config.MAP_SURFACE and not options.test_boss:
+	if Village.new_kind == Village.Kind.RIVER and not options.wants_title() and options.start_map == Config.MAP_SURFACE and not options.test_boss:
 		Town3D.ask()  # its picture is read while the world is made
 	if not options.bench.is_empty():
 		add_child(Bench.new())  # perf-1211: times the scene, writes its report and quits (core/bench.gd)

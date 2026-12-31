@@ -1,2 +1,2 @@
 script|film.gd|--class=paladin --seed=17 --test-no-spawns --test-no-creatures --map=new --test-boss
-script|film.gd|--class=paladin --seed=17 --test-no-spawns --test-no-creatures --test-boss
+script|film.gd|--map=old --class=paladin --seed=17 --test-no-spawns --test-no-creatures --test-boss
