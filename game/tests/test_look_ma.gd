@@ -135,6 +135,7 @@ func _check_game(turned: bool) -> void:
 			await _check_fine(main, view, "turned" if turned else "straight")
 			await _check_signs(main, view, turned)
 			await _check_name(main, view, turned)
+			await _check_thin(main, view, turned)
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 	if turned:  # another world whose village is still read: he may walk in the dark, by the keys of what he will see; and he gives it up
@@ -249,6 +250,49 @@ func _check_name(main: Main, view: View3D, turned: bool) -> void:
 		check(tops[1] < tops[0] and (tops[2] == tops[0] or hurt), "%s, his own bar %s: who is behind goes over the name and comes back, unless the other bar is as near (%s)" % [where, hurt, tops])
 	a.heretics.clear()
 	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## The name of the elite who is near lets the player be seen where it lies on him, on his marks or on his number: once it has been read, and he alone.
+func _check_thin(main: Main, view: View3D, turned: bool) -> void:
+	var where: String = "turned" if turned else "straight"
+	var a: Arena = main.arenas[main.current_map]
+	a.heretics.clear()
+	var foe: HereticSim = a.spawn_heretic(main.player.sim_position, HereticSim.KNIFE)
+	await await_frames(3)
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	var it: Heretic = main.combat_views[main.current_map].heretics[foe.id]
+	var on: Vector2 = Vector2(14, 20)
+	var off: Vector2 = Vector2(90, 20)
+	check_eq(_solid(main, view, it, foe, on, 0.5, UiText.INK), 1.0, "%s: over his face it is first read" % where)
+	check(absf(_solid(main, view, it, foe, on, 1.0, UiText.INK) - HeadName.THIN) < 0.001, "%s: and then lets him be seen" % where)
+	check(view.cards._hero_place(view.cards._of[main.player]).intersects(Cards3D._name_place(view.cards._of[it], -it.bar_up)), "%s: it does lie on him" % where)
+	check(absf(_solid(main, view, it, foe, off, 0.3, UiText.INK) - HeadName.THIN) < 0.001, "%s: only just off him, still" % where)
+	check_eq(_solid(main, view, it, foe, off, 0.5, UiText.INK), 1.0, "%s: off him it is whole again" % where)
+	it.show_trick("", false)
+	check_eq(_solid(main, view, it, foe, on, 0.5, UiText.INK), 1.0, "%s: named anew, it is read first" % where)
+	_solid(main, view, it, foe, on, 1.0, UiText.INK)
+	check_eq(_solid(main, view, it, foe, on, 1.0, Hud.WARN_INK), 1.0, "%s: of one to be struck it stays whole" % where)
+	var over: Vector2 = on
+	while over.y > -40.0 and view.cards._hero_place(view.cards._of[main.player]).intersects(Cards3D._name_place(view.cards._of[it], -it.bar_up)):
+		over.y -= 1.0
+		_solid(main, view, it, foe, over, 0.0, UiText.INK)
+	check_eq(_solid(main, view, it, foe, over, 1.0, UiText.INK), 1.0, "%s: right over his head it is whole" % where)
+	Feel._live._number(main.player, main.player.sim_position, Feel.HEAD_UP, 8, Feel.Tone.HURT)
+	check(Feel.told_of(main.player).size() == 1 and Feel.told_of(it).is_empty(), "%s: his number, no foe's" % where)
+	check(absf(_solid(main, view, it, foe, over, 1.0, UiText.INK) - HeadName.THIN) < 0.001, "%s: but not on what he lost" % where)
+	a.heretics.clear()
+	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## How solid the name over `it` is once it has been `aside` of the player (px in the picture) for `secs`.
+func _solid(main: Main, view: View3D, it: Heretic, foe: HereticSim, aside: Vector2, secs: float, ink: Color) -> float:
+	foe.pos = main.player.position + MapCam.now.on_map(aside)
+	it.position = foe.pos
+	it.show_sim(foe)
+	it.show_trick("물러서는 칼", true, ink)
+	view.cards.follow(main.player.position, 0.0)
+	view.cards.follow(main.player.position, secs)
+	return it.trick_name.modulate.a
 
 
 ## The lamp of a friend who lies there (FriendMarks) hangs right over their bar, or their name, in either look: it covers neither, wherever in the picture they are.

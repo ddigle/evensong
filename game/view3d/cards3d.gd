@@ -42,6 +42,8 @@ const WAIST: float = 6.0
 ## under that foe's feet and sinks, where his bar is over his head too: of two foes side by side one's went down, the other's up onto the face, "the player's own".
 const CHIN: float = 9.0
 const BAR_KEEP: float = 3.0
+## PROVISIONAL (by eye): how wide a player's figure is for a name to lie on it (px of the upper picture; his hair and shoulders, not his weapon).
+const HERO_WIDE: float = 18.0
 const LOW_BAR_Y: int = 1
 const BAR_UNDER: float = LOW_BAR_Y + Heretic.BAR_SIZE.y + 1.0    # where it ends, with its edge
 ## Bars that would lie on each other stand in rows this far apart (px), and go to the next row so fast (px/s; to one farther off the faster,
@@ -918,6 +920,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.walks != null and c.mesh.visible and c.walks.is_visible_in_tree():  # a dead player's body is gone, his card is not
 			_shade(c, at, there * (1.0 - ash), delta)
 	_part_bars(delta)
+	_thin_names(delta)
 	if embers != null:
 		embers.end()
 	shades.end()
@@ -1107,6 +1110,32 @@ func _part_bars(delta: float) -> void:
 				k = 0
 		if c.low and not h.bar.visible and h.bar_under > BAR_UNDER:    # the bar this blow brings
 			h.bar_under += BAR_ROW
+
+
+## An elite's name that lies on this machine's player, on the marks over his head or on what is told of him there lets them be seen (HeadName.make_way).
+func _thin_names(delta: float) -> void:
+	if _named.is_empty():
+		return
+	var his: Array[Rect2] = []
+	var own: Card = _of.get(hero) if hero != null and is_instance_valid(hero) and hero.is_visible_in_tree() else null
+	if own != null:
+		his = Feel.told_of(hero)
+		his.append(_hero_place(own))
+	for c: Card in _named:
+		var h: Heretic = c.node
+		var its: Rect2 = _name_place(c, -h.bar_up)
+		h.trick_name.make_way(his.any(func(r: Rect2) -> bool: return r.intersects(its)), delta)
+
+
+## What the player of `c` takes of the upper picture (px): his figure from the feet to the top of his head, and the marks over it.
+func _hero_place(c: Card) -> Rect2:
+	var foot: float = (c.at - up_of(c.at)).y
+	var over: Vector2 = c.at - up_of(c.at, head())
+	var top: float = over.y - head()
+	var marks: EffectMarks = (c.node as Player).effect_marks if c.node is Player else null
+	if marks != null and not marks.shown.is_empty():
+		top = minf(top, over.y + marks.position.y + EffectMarks.MARK_Y + EffectMarks.SIZE - EffectMarks.FABLE_SIZE)
+	return Rect2(over.x - HERO_WIDE / 2.0, top, HERO_WIDE, maxf(foot - top, 0.0))
 
 
 ## Where the name over the foe of `c` is in the upper picture (px), his bar `up` from its place (below 0: over it).
