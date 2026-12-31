@@ -2446,9 +2446,12 @@ const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 ## The panel that chooses it: a row with nothing in it yet, and where it is changed.
 const CHOICE_ROW_NONE: String = "아직 없음"
-## At the end of a row of the choice panel: the one key 3 is, one it can be, one that still waits for so many cells of the page. PROVISIONAL words.
+## At the end of a row of the choice panel: the one key 3 is, one it can be, one he can change to where he stands (the altar's light), one that still
+## waits for so many cells of the page. PROVISIONAL words.
 const CHOICE_ROW_WORN: String = "{three} 키에 있음"
-const CHOICE_ROW_OPEN: String = "제단 빛 안에서 바꾸기"
+const CHOICE_ROW_OPEN: String = "제단 빛 안에 서야 바꿈"
+const CHOICE_ROW_NOW: String = "{three} 키 눌러 바꾸기"
+const CHOICE_ROW_NOW_PAD: String = "골라서 A로 바꾸기"  # in a window the shoulders turn the hotbar (Pad._window_button)
 const CHOICE_ROW_WAITS: String = "그림 {n}개 더 채우기"
 ## A choice skill his page has not opened yet (Config.CHOICE_OPENS), on the locked slot's card and on its own. PROVISIONAL words, as the two below.
 const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 그림 {need}개를 채우면 열립니다 · 지금 {have}개"
