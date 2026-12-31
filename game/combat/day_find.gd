@@ -33,6 +33,7 @@ class Spot:
 	func floor_cell() -> Vector2i:
 		return cell - 2 * UP if kind == Kind.SILVER else cell
 
+
 ## Whoever is in its room as today's lantern is lit is told what for: every machine sees that for itself, a guest's too.
 class Watch:
 	extends RefCounted
@@ -58,6 +59,7 @@ class Watch:
 		var was: int = _was
 		_was = data.get_value(WorldData.Layer.PLACEABLE, _lamp.cell)
 		return was == WorldData.PLACEABLE_LANTERN_OUT and _was == WorldData.PLACEABLE_LANTERN and _lamp.room.grow(1).has_point(Aim.feet_cell(feet))
+
 
 ## Today's room with its lantern lit (no area: none).
 var quiet: Rect2i = Rect2i()
