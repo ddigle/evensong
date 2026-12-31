@@ -11,8 +11,6 @@ const FRAMES: int = 8
 const THROWN: int = 8  ## the stick's first; as many turns of it as TorchThrow has
 const FOOT: float = 20.0 / MapCam.DOTS_PX  ## px: so far under its cell's middle a flame stands
 const FRAME_MS: int = 95  ## PROVISIONAL (by eye)
-## Where in the flat game's picture of a flame (8x12) this one stands: px from its corner.
-const WICK: Vector2 = Vector2(4.0, 11.0)
 
 static var _look: ShaderMaterial
 
@@ -60,7 +58,7 @@ func follow(cards: Cards3D) -> void:
 			if c.flame != null:
 				var phase: int = c.flame.get_meta(&"phase", 0)
 				var up: Vector3 = Vector3(0.0, FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)  # a picture dot for dot is not foreshortened
-				_burns(cards.spot(c, c.flame.position + c.flame.offset + WICK) + up, (t + phase * 3) % FRAMES, _hue(c.node))
+				_burns(c.wick + up, (t + phase * 3) % FRAMES, _hue(c.node))
 			else:
 				var turned: int = c.node.get_meta(TorchThrow.TURNED)
 				_burns(cards.spot(c, (c.node.get_node(^"Sprite") as Sprite2D).position), THROWN + posmod(turned, TorchThrow.TURNS), 0)
