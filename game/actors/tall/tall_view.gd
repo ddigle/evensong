@@ -41,8 +41,8 @@ static func sheet_of(n: Node2D) -> TallSheet:
 	if n is Heretic:
 		return TallFoe.sheet_for(n as Heretic)
 	if n is VillagerView:
-		return TallSheet.named((n as VillagerView).id)
-	return TallSheet.named("merchant") if n is MerchantView else null
+		return TallFolk.sheet_for((n as VillagerView).face, (n as VillagerView).id)
+	return TallFolk.sheet_for((n as MerchantView).face, &"merchant") if n is MerchantView else null
 
 
 ## The one he has; null: he is in his small body.
@@ -129,7 +129,7 @@ func _choose(m: TallSheet.Move, holds: StringName) -> void:
 	_on.clear()
 	for l: StringName in parts:
 		parts[l].visible = false
-		if m.src.has(l) and (l == bodied if l in [TallSheet.BODY, TallSheet.ARMED] else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
+		if m.src.has(l) and (l == bodied if TallSheet.is_body(l) else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
 			_on.append(l)
 
 

@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## docs/design/gear.md "늘 챙기던 만큼" (Loadout, Main.chest_stow with nothing to put away): what counts, what he takes along by his last trips, what comes out
-## of the chests and into which slot, nothing made or lost; the chest's key and header; the file.
+## of the chests and into which slot, nothing made or lost; the chest's key and header; the file; what the stations say of it (CraftingPanel.lacks).
 
 const LIT: Vector2i = Vector2i(63, 51)
 const HEAL: StringName = &"potion_healing"
@@ -17,6 +17,8 @@ func run() -> Array[String]:
 	_check_fill()
 	_check_words()
 	_check_file()
+	_check_stations()
+	await _check_bench()
 	await _check_main()
 	await _check_asked()
 	return failures
@@ -195,6 +197,188 @@ func _check_file() -> void:
 	many["loadout"] = [{"torch": [1, 0]}, {"torch": [2, 0]}, {"torch": [3, 0]}, {"torch": [4, 0]}]
 	r = CharacterSave.read(JSON.stringify(many).to_ascii_buffer())
 	check(r.ok() and r.character.loadout.trips.size() == Loadout.TRIPS and r.character.loadout.wanted()[TORCH] == 2, "no more than the last three")
+
+
+const ROAST: StringName = &"roast_meat"
+const STEW: StringName = &"pot_stew"
+const SNARE: StringName = &"snare"
+
+
+## The bag of someone who has seen all there is, with `kit` and then, as far as there is room, `of` of each thing station `at` takes.
+static func maker(at: StringName, of: int, kit: Dictionary[StringName, int] = {}) -> Inventory:
+	var inv: Inventory = Inventory.new()
+	for id: StringName in kit:
+		inv.add(id, kit[id])
+	for r: Crafting.Recipe in Crafting.recipes():
+		for i: Crafting.Ingredient in r.inputs:
+			for id: StringName in i.items():
+				inv.note_seen(id)
+				if of > 0 and r.station == at and inv.count_of(id) == 0 and not Loadout.counts(id) and ItemDB.get_def(id).durability == 0:
+					inv.add(id, of, ItemDB.normalize_grade(id, -1))
+	return inv
+
+
+func opened(at: StringName, inv: Inventory, cls: String, l: Loadout, chests: Array[WorldData.Chest] = []) -> CraftingPanel:
+	var station: Crafting.StationAt = Crafting.StationAt.new()
+	station.kind = at
+	station.rect = Rect2i(10, 10, 1, 1)
+	var p: CraftingPanel = CraftingPanel.new()
+	add_node(p)
+	p.talents = Talents.new()
+	p.loadout = l
+	p.chests = chests
+	p.open_for(station, inv, cls)
+	return p
+
+
+static func ids_of(p: CraftingPanel) -> Array:
+	return p.recipes.map(func(r: Crafting.Recipe) -> StringName: return r.id)
+
+
+## Where things are made: a row says how many are missing of what he takes along, its card of how many; at the workbench those rows are on top till it closes.
+func _check_stations() -> void:
+	var l: Loadout = Loadout.new()
+	l.went_down(bag_of({0: some(HEAL, 5, COMMON), 1: some(ROAST, 4), 2: some(STEW, 2), 3: some(TORCH, 12), 4: some(SNARE, 3), 5: some(&"potion_poison", 1, COMMON), 9: some(&"dust_fire", 2)}))
+	var stations: Array[StringName] = [Crafting.WORKBENCH, Crafting.ALCHEMY, Crafting.RELIC, Crafting.CIRCLE, Crafting.ANVIL]
+	for cls: String in Config.CLASS_WEAPONS:
+		for at: StringName in stations:
+			var label: String = "%s at the %s" % [cls, at]
+			var plain: CraftingPanel = opened(at, maker(at, 9), cls, Loadout.new())
+			var one: CraftingPanel = opened(at, maker(at, 9), cls, l)
+			var none: CraftingPanel = opened(at, maker(at, 9, l.wanted()), cls, l)
+			for p: CraftingPanel in [plain, none] as Array[CraftingPanel]:
+				check(p.tops.is_empty() and p.recipes.all(func(r: Crafting.Recipe) -> bool: return p.lacks(r) == 0), label + ": nothing known, or all of it on him: nothing is said")
+				check(p.rule_rect().size == Vector2i.ZERO and p.panel_rect() == plain.panel_rect() and ids_of(p) == ids_of(plain), label + ": and the window is as ever")
+			for r: Crafting.Recipe in one.recipes:
+				check_eq(one.lacks(r), l.wanted().get(r.output, 0) if r.allows(cls) else 0, "%s: %s, none on him" % [label, r.id])
+			var up: Array = ids_of(plain).filter(func(id: StringName) -> bool: return one.lacks(Crafting.recipe(id)) > 0) if at == Crafting.WORKBENCH else []
+			check(at != Crafting.WORKBENCH or up == ([SNARE, ROAST, STEW] if cls == Config.HUNTER_CLASS else [ROAST, STEW]), "%s: whose these are (%s)" % [label, up])
+			check_eq(ids_of(one), up + ids_of(plain).filter(func(id: StringName) -> bool: return not up.has(id)), label + ": on top at the workbench alone, the rest as ever")
+			for p: CraftingPanel in [plain, one, none] as Array[CraftingPanel]:
+				p.free()
+	_check_said(l)
+	_check_in_place(l)
+
+
+## The numbers: every grade of it, on him and in the chests beside the station, off what he takes along.
+func _check_said(l: Loadout) -> void:
+	var inv: Inventory = maker(Crafting.ALCHEMY, 9, {HEAL: 1})
+	var chest: WorldData.Chest = WorldData.Chest.new()
+	chest.slots[3] = some(HEAL, 2, COMMON)
+	chest.slots[7] = some(HEAL, 1, FINE)
+	var p: CraftingPanel = opened(Crafting.ALCHEMY, inv, "herbalist", l, [chest] as Array[WorldData.Chest])
+	var both: Array = p.recipes.filter(func(r: Crafting.Recipe) -> bool: return r.output == HEAL)
+	check(both.size() == 2 and both.all(func(r: Crafting.Recipe) -> bool: return p.lacks(r) == 1), "one on him, three beside the table: one of five, in both its rows")
+	chest.slots[7].count = 2
+	check(both.all(func(r: Crafting.Recipe) -> bool: return p.lacks(r) == 0), "and it is read as it is now")
+	check_eq(l.short_of(inv).get(HEAL, 0), 4, "what the chest's key brings is short of him alone")
+	p.free()
+	var pinned: Crafting.Recipe = Crafting.recipe(STEW)
+	for cls: String in Config.CLASS_WEAPONS:
+		for of: int in [0, 1, 9] as Array[int]:
+			for at: StringName in [Crafting.WORKBENCH, Crafting.ALCHEMY, Crafting.RELIC, Crafting.CIRCLE] as Array[StringName]:
+				var q: CraftingPanel = opened(at, maker(at, of), cls, l)
+				q.whence = Whence.new()
+				q.whence.class_id = cls
+				for i: int in q.recipes.size():
+					q.selected = i
+					var r: Crafting.Recipe = q.recipes[i]
+					for pad: bool in [false, true]:
+						for pin: Crafting.Recipe in [null, pinned] as Array[Crafting.Recipe]:
+							var was: bool = Pad.on
+							Pad.on = pad
+							q.pinned = pin
+							var c: InfoCard.Content = q.card()
+							Pad.on = was
+							var rows: Array[Array] = InfoCard.rows_of(c)
+							var want: int = l.wanted().get(r.output, 0)
+							var says: String = NamesKo.takes_along(want, q.lacks(r))
+							var said: int = rows.filter(func(row: Array) -> bool: return row.size() == 1 and row[0][1] == says).size()
+							check(said == (1 if q.lacks(r) > 0 else 0), "%s, %d of each, %s: how many he takes along, on one line (%s)" % [cls, of, r.id, rows])
+							check(q.lacks(r) == 0 or InfoCard.height_of(c, rows.size()) <= InfoCard.BESIDE_MAX_H, "%s, %d of each, %s: the card is no taller (%s)" % [cls, of, r.id, rows])
+				q.free()
+	check(UiText.width(NamesKo.takes_along(Loadout.MOST, Loadout.MOST - 1)) <= InfoCard.row_width(), "at its most on one line too")
+
+
+## As he makes them nothing moves: neither the rows, done or not, nor the window's edge.
+func _check_in_place(l: Loadout) -> void:
+	var inv: Inventory = maker(Crafting.WORKBENCH, 9, {ROAST: 1, &"meat": 20, &"wild_healing": 20})
+	var p: CraftingPanel = opened(Crafting.WORKBENCH, inv, "paladin", l)
+	var ids: Array = ids_of(p)
+	var edge: Rect2i = p.panel_rect()
+	var roast: Crafting.Recipe = Crafting.recipe(ROAST)
+	check(p.selected_recipe() == roast and p.lacks(roast) == 3, "it opens on the first of them")
+	check(p.rule_rect().position.y == p.row_rect(1).end.y, "a line under the two")
+	for left: int in [2, 1, 0, 0] as Array[int]:
+		check(Crafting.craft(roast, "paladin", inv).ok(), "setup: roasted")
+		p.refresh()
+		check(p.lacks(roast) == left and ids_of(p) == ids and p.selected == 0 and p.panel_rect() == edge, "%d short: all in its place (%s)" % [left, p.panel_rect()])
+	p.close()
+	p.open_for(p.station if p.station != null else _bench_at(), inv, "paladin")
+	check(p.recipes[0].id == STEW and p.recipes.find(roast) > 1, "the next time the other alone (%s)" % [ids_of(p)])
+	p.free()
+	var many: Loadout = Loadout.new()
+	many.went_down(bag_of({0: some(ROAST, 11)}))
+	inv = maker(Crafting.WORKBENCH, 9, {ROAST: 1})
+	p = opened(Crafting.WORKBENCH, inv, "paladin", many)
+	edge = p.panel_rect()
+	for more: int in [1, 9] as Array[int]:
+		inv.add(ROAST, more)
+		p.refresh()
+		check(p.panel_rect() == edge, "%d short of ten: no narrower while it is open" % p.lacks(roast))
+	p.open_for(_bench_at(), inv, "paladin")
+	var now: Rect2i = p.panel_rect()
+	p.loadout = Loadout.new()
+	p.open_for(_bench_at(), inv, "paladin")
+	check(now == p.panel_rect() and now.size.x < edge.size.x, "and the next time as ever")
+	p.free()
+
+
+static func _bench_at() -> Crafting.StationAt:
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.WORKBENCH
+	at.rect = Rect2i(10, 10, 1, 1)
+	return at
+
+
+## The same in the game, with a controller and without: Main gives the window what he takes along, and what the chest beside the bench has is counted.
+func _check_bench() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	var p: Player = main.player
+	p.local_input = false
+	for map: int in main.arenas:
+		main.arenas[map].spawning = false
+	var data: WorldData = main.world.data
+	var bench: Rect2i = Rect2i(LIT + Vector2i(-1, -1), Config.WORKBENCH_FOOTPRINT)
+	data.put_placeable(bench, WorldData.PLACEABLE_WORKBENCH)
+	var beside: Vector2i = bench.position - Vector2i(Config.CHEST_FOOTPRINT.x, 0)
+	data.put_placeable(Rect2i(beside, Config.CHEST_FOOTPRINT), WorldData.PLACEABLE_CHEST)
+	data.chest_at(beside).slots[0] = some(ROAST, 1)
+	p.teleport(Arena.spawn_feet(LIT))
+	p.inventory.clear()
+	for id: StringName in [&"meat", &"wild_healing"] as Array[StringName]:
+		p.inventory.add(id, 9, ItemDB.normalize_grade(id, -1))
+	p.inventory.add(&"planks", 9)
+	main.hud.chest.loadout.went_down(bag_of({4: some(ROAST, 3)}))
+	var at: Crafting.StationAt = Crafting.station_of_kind_near(data, p.sim_position, Crafting.WORKBENCH)
+	var was: bool = Pad.on
+	for pad: bool in [false, true]:
+		Pad.on = pad
+		main.open_crafting(at)
+		var panel: CraftingPanel = main.hud.crafting
+		var roast: Crafting.Recipe = Crafting.recipe(ROAST)
+		check(panel.selected_recipe() == roast and panel.selected == 0 and panel.lacks(roast) == (1 if pad else 2), "pad %s: framed, on top, with what the chest has off it (%d)" % [pad, panel.lacks(roast)])
+		main.craft_row(panel.selected)
+		check(panel.lacks(roast) == (0 if pad else 1) and panel.selected == 0 and panel.recipes[0] == roast, "pad %s: made, one fewer, and there still" % pad)
+		main.close_crafting()
+	Pad.on = was
+	main.open_crafting(at)
+	check(main.hud.crafting.tops.is_empty(), "all of it there: no row on top")
+	main.close_crafting()
+	main.queue_free()
+	await await_frames(1)
 
 
 func _check_main() -> void:

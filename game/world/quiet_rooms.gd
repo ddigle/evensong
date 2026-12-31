@@ -2,7 +2,7 @@ class_name QuietRooms
 extends RefCounted
 ## The rooms of a dungeon that something of their own happens in (docs/design/foes.md, 발굴): picked from the rooms as generated, by the world's
 ## seed, after everything else, like the boss's room (BossRoom), so every world has them and nothing is saved. Never the arrival's, the shrine's
-## or a boss's, nor one so near the arrival that no heretic spawns there (DungeonSet.spawn_from), nor one the boss sees into from its place
+## or a boss's, nor one so near the arrival that no heretic spawns there (DungeonSet.spawn_from; but _near_chapel), nor one the boss sees into from its place
 ## (_boss_sees: whoever fought in there had woken it too). Those deep enough for an elite first (● R70:
 ## elites deep in; DungeonSet.elite_from), then dead ends (rooms without which every other room is still reached), then those far from the boss.
 
@@ -10,6 +10,9 @@ extends RefCounted
 const AMBUSHES: Dictionary[int, int] = {Config.MAP_DUNGEON: 1, Config.MAP_DUNGEON2: 2}
 ## PROVISIONAL (not in docs): the buried room is no farther than this (tiles) from ground people walk on, and at least so far from the boss's room.
 const BURIED_NEAR: int = 4
+## PROVISIONAL (○ 총괄): how far from the arrival (steps) the chapel is at the least where it is nearer than foes come up (_near_chapel): over 200 px as the
+## crow flies, farther than one sees the prayer begin from (Config.CHAPEL_SEEN_PX).
+const CHAPEL_NEAR: int = 18
 
 class Picks:
 	extends RefCounted
@@ -24,7 +27,7 @@ class Picks:
 	var tombs: Array[Rect2i] = []
 	## The second dungeon's rooms a roaming pack walks between (Roamers).
 	var roams: Array[Rect2i] = []
-	## The second dungeon's rooms the ambushes left, for the quiet thing of the day (DayFind); the tomb is in one of them.
+	## The second dungeon's rooms the ambushes left, for the quiet thing of the day (DayFind); the tomb is in one of them, so there are two at the least.
 	var finds: Array[DayFind.Nook] = []
 	## The first dungeon's places for the elite of the day (DayMark), the roomiest first, and the arrival's tile.
 	var marks: Array[Vector2i] = []
@@ -116,21 +119,48 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 		rows = rows.filter(func(row: Array) -> bool: return row[3] != far)
 		out.chapel = BossRoom.walk_of(gen.rooms[far])
 		out.door = _door(out.chapel, from_arrival)
+	if map == Config.MAP_DUNGEON2:
+		out.roams = _joined(gen, rows, from_arrival, by, boss)
 	var most: int = AMBUSHES.get(map, 0)
+	if map == Config.MAP_DUNGEON2 and rows.size() > most:
+		# A tomb lies deep in: where the ambushes would have every deep room, the last of those is its own.
+		var last: int = rows.rfind_custom(func(row: Array) -> bool: return row[0] == 0)
+		if last >= 0 and last < most:
+			rows.append(rows.pop_at(last))
+		most = mini(most, rows.size() - 2)  # and one is left for the day's quiet thing besides
 	for row: Array in rows.slice(0, most):
 		var at: int = row[3]
 		out.ambushes.append(BossRoom.walk_of(gen.rooms[at]))
 	if map == Config.MAP_DUNGEON2:
 		out.tombs = _tombs(gen, rows.slice(most))
-		out.roams = _joined(gen, rows, from_arrival, by, boss)
 		for row: Array in rows.slice(most):
 			var at: int = row[3]
 			out.finds.append(DayFind.nook(data, BossRoom.walk_of(gen.rooms[at])))
+	out.arrival = start
 	if map == Config.MAP_DUNGEON:
 		out.marks = _marks(data, map, boss, out, from_arrival, by.elite_from)
 		_bury(data, boss, out, from_arrival, by.spawn_from)
-	out.arrival = start
+		if not out.chapel.has_area():
+			_near_chapel(data, gen, boss, out, from_arrival)
 	return out
+
+
+## Where the ambush has the only room there was: the chapel is in one nearer the arrival than foes come up, a dead end if there is one, the farthest in
+## of those. They pray there and wake to nobody who keeps off, so nobody is met on the stairs. The lost hare keeps its room: 5 of 300 worlds have no chapel.
+static func _near_chapel(data: WorldData, gen: DungeonGen.Layout, boss: Rect2i, out: Picks, from_arrival: Dictionary[Vector2i, int]) -> void:
+	var hare: Rect2i = LostHare.room_in(data, gen, boss, out)
+	var rows: Array[Array] = []
+	for i: int in gen.rooms.size():
+		var floor: Rect2i = BossRoom.walk_of(gen.rooms[i])
+		var deep: int = BossRoom.room_distance(gen.rooms[i], from_arrival)
+		if i != gen.arrival_room and i != gen.shrine_room and gen.rooms[i] != boss and floor != hare and not out.ambushes.has(floor) and deep >= CHAPEL_NEAR \
+				and not _boss_sees_into(data, Config.MAP_DUNGEON, boss, gen.rooms[i]):
+			rows.append([0 if _is_dead_end(data, gen, i, out.arrival) else 1, -deep, i])
+	rows.sort()
+	if not rows.is_empty():
+		var at: int = rows[0][2]
+		out.chapel = BossRoom.walk_of(gen.rooms[at])
+		out.door = _door(out.chapel, from_arrival)
 
 
 ## Deep tiles (● R70: elites deep in) outside the boss's room, its sight and the rooms picked above, each at least Config.DAY_MARK_APART_TILES from
