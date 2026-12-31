@@ -17,7 +17,11 @@ const HEAD_AWAY: Vector2 = Vector2(5.0, 21.0)
 const TORCH: Vector2 = Vector2(8.0, 17.0)
 const ON_HIM: float = 1.0
 const ON_HOUND: float = 0.7
+## Where the picture is of whole dots so much of the red air lies over the folk, on whatever card (their stencil's mark: Cards3D._marking). Round them it is whole:
+## he is seen from as far.
+const ON_FOLK: float = 0.5
 
+static var _parts: Dictionary[String, Shader] = {}
 var _n: int = 0
 
 
@@ -33,13 +37,32 @@ func _init() -> void:
 	multimesh.instance_count = MOST
 	multimesh.visible_instance_count = 0
 	custom_aabb = AABB(Vector3(-1000.0, -10.0, -1000.0), Vector3(3000.0, 60.0, 3000.0))  # they go with whoever carries them
+	if not MapCam.now.dotted:
+		material_override = _look(View3D.shader("res://view3d/embers.gdshader"))
+		return
+	var on: ShaderMaterial = _look(_apart("compare_equal"))
+	on.set_shader_parameter(&"air_much", ON_FOLK)
+	material_override = _look(_apart("compare_not_equal"))
+	material_override.next_pass = on
+
+
+static func _look(s: Shader) -> ShaderMaterial:
 	var look: ShaderMaterial = ShaderMaterial.new()
-	look.shader = View3D.shader("res://view3d/embers.gdshader")
+	look.shader = s
 	if MapCam.now.dotted:
 		look.set_shader_parameter(&"fine", true)
 		look.set_shader_parameter(&"coal", ShotArt.sheet("coal"))
 	look.render_priority = 2  # over water and the signs on the ground (View3D)
-	material_override = look
+	return look
+
+
+## embers.gdshader where the folk's mark is, or where it is not.
+static func _apart(how: String) -> Shader:
+	if not _parts.has(how):
+		var s: Shader = Shader.new()
+		s.code = View3D.shader("res://view3d/embers.gdshader").code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode read, %s, 1;" % how)
+		_parts[how] = s
+	return _parts[how]
 
 
 ## Before a frame's first carry().

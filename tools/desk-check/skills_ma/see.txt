@@ -1,0 +1,3 @@
+script|see.gd|--class=paladin --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|see.gd|--class=miner --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures
+script|see.gd|--class=herbalist --map=new --look=ma --seed=3 --start-map=dungeon --test-choice --test-no-spawns --test-no-creatures

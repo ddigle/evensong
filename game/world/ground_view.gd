@@ -27,6 +27,13 @@ static var ASH_KEY: int = Terrain.key_of_corners(PackedByteArray([Terrain.ASH, T
 
 static var _surface_table: WangTable
 
+## wild_edge.gdshader's, while it draws the corrupted land's edge (run_wild); null: every tile as it is.
+var wild: ShaderMaterial
+var _land: PackedByteArray = []  # its `land`: two a tile
+var _land_is: ImageTexture
+var _land_due: bool = false
+const FIELD: int = 128  # between the meadow's 0 and the corrupted land's 255
+
 
 ## Loads the committed surface TileSet once and builds its lookup table.
 static func surface_table() -> WangTable:
@@ -65,10 +72,56 @@ func setup(p_data: WorldData, p_table: WangTable = null) -> void:
 	_chunks.clear()
 	cells_written = 0
 	last_redrawn.clear()
+	var on: bool = wild != null
+	run_wild(false)
 	var r: Rect2i = display_rect()
 	for dy: int in range(r.position.y, r.end.y):
 		for dx: int in range(r.position.x, r.end.x):
 			_draw_cell(Vector2i(dx, dy))
+	run_wild(on)
+
+
+## View only: whether the edge between the meadow and the corrupted land is a line that wanders over the tiles, and not each tile's own.
+func run_wild(on: bool) -> void:
+	if on == (wild != null) or data == null or not table.tile_set.has_source(TilesetBuilder.SRC_GRASS_MACRO) or not table.tile_set.has_source(TilesetBuilder.SRC_ASH_MACRO):
+		return
+	wild = null
+	if on:
+		_land.clear()
+		_land.resize(data.size.x * data.size.y * 2)
+		for y: int in data.size.y:
+			for x: int in data.size.x:
+				_tell(Vector2i(x, y))
+		_land_is = ImageTexture.create_from_image(_land_now())
+		wild = ShaderMaterial.new()
+		wild.shader = load("res://world/wild_edge.gdshader") as Shader
+		wild.set_shader_parameter(&"land", _land_is)
+		wild.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
+		wild.set_shader_parameter(&"ash", load(TilesetBuilder.ASH_MACRO_PATH) as Texture2D)
+	for layer: TileMapLayer in _chunks.values():
+		layer.material = wild
+
+
+## Writes tile `v` into `land`: what it is, and to those round it that there may be an edge.
+func _tell(v: Vector2i) -> void:
+	var is_now: int = data.terrain_at(v)
+	_land[(v.y * data.size.x + v.x) * 2] = 0 if is_now == Terrain.GRASS else 255 if is_now == Terrain.ASH else FIELD
+	if is_now == Terrain.GRASS:
+		return
+	for y: int in range(maxi(v.y - 1, 0), mini(v.y + 2, data.size.y)):
+		for x: int in range(maxi(v.x - 1, 0), mini(v.x + 2, data.size.x)):
+			_land[(y * data.size.x + x) * 2 + 1] = 255
+
+
+func _land_now() -> Image:
+	return Image.create_from_data(data.size.x, data.size.y, false, Image.FORMAT_RG8, _land)
+
+
+## At the end of the frame, once for all that changed in it.
+func _send_land() -> void:
+	_land_due = false
+	if wild != null:
+		_land_is.update(_land_now())
 
 
 func display_rect() -> Rect2i:
@@ -102,6 +155,11 @@ func set_terrain(v: Vector2i, terrain: int) -> Array[Vector2i]:
 ## Redraws the 4 display cells around vertex v (after a direct WorldData change).
 func redraw_vertex(v: Vector2i) -> Array[Vector2i]:
 	last_redrawn.clear()
+	if wild != null and data.in_bounds(v):
+		_tell(v)
+		if not _land_due:
+			_land_due = true
+			_send_land.call_deferred()
 	var r: Rect2i = display_rect()
 	for d: Vector2i in [v + Vector2i(-1, -1), v + Vector2i(0, -1), v + Vector2i(-1, 0), v]:
 		if r.has_point(d):
@@ -182,6 +240,7 @@ func _layer_for(chunk: Vector2i) -> TileMapLayer:
 	layer.tile_set = table.tile_set
 	layer.rendering_quadrant_size = Config.GROUND_QUADRANT
 	layer.position = Vector2(chunk * Config.GROUND_CHUNK * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
+	layer.material = wild
 	_chunks[chunk] = layer
 	add_child(layer)
 	return layer

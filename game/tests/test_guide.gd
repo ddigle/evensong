@@ -691,6 +691,42 @@ func _check_words_fit() -> void:
 			"the next step '%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
 
 
+## Down there the miner's line says on which side of him the iron nearest to the stairs lies, till it is mined; then the next.
+func _check_iron_way(main: Main) -> void:
+	var p: Player = main.player
+	var stood: Vector2 = p.sim_position
+	var d: WorldData = p.data
+	var dist: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+	var steps: Callable = func(c: Vector2i) -> int:
+		var least: int = 1 << 20
+		for off: Vector2i in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
+			var far: int = dist.get(c + off, 1 << 20)
+			least = mini(least, far)
+		return least
+	var first: Vector2i = Mining.nearest(d, Walls.ORE_IRON)
+	var all: Array[Vector2i] = Walls.ore_cells(d).filter(func(c: Vector2i) -> bool: return Walls.ore_at(d, c) == Walls.ORE_IRON and Walls.hardness(d, c) <= Config.HARDNESS_CAP_MINER)
+	var fewest: int = 1 << 20
+	for c: Vector2i in all:
+		var n: int = steps.call(c)
+		fewest = mini(fewest, n)
+	var of_first: int = steps.call(first)
+	check(all.has(first) and of_first == fewest, "the nearest iron, %d steps from the stairs (the fewest %d)" % [of_first, fewest])
+	var tile: Vector2 = (Vector2(first) + Vector2(0.5, 0.5)) * Config.TILE
+	for row: Array in [[Vector2(20, 0), "서쪽"], [Vector2(20, 9), "서쪽"], [Vector2(20, 20), "북서쪽"], [Vector2(0, -9), "남쪽"]]:
+		var off: Vector2 = row[0]
+		var side: String = row[1]
+		p.sim_position = tile + off * Config.TILE
+		check_eq(Main.station_step(Crafting.ANVIL, Inventory.new(), true, {}, true, main._errand()), NamesKo.next_anvil(0, 2, true, true, side), "the iron from %s" % off)
+	check(not Main.station_step(Crafting.ANVIL, Inventory.new(), false, {}, true, main._errand()).contains("쪽"), "to who cannot mine it: no side")
+	d.set_value(WorldData.Layer.ORE, first, Walls.ORE_NONE)
+	var next: Vector2i = Mining.nearest(d, Walls.ORE_IRON)
+	check(next != first and next != Walls.NO_CELL, "that one mined: another")
+	p.sim_position = (Vector2(first + next) / 2.0 + Vector2(0.5, 0.5)) * Config.TILE  # between the two: they lie on opposite sides
+	check_eq(main._way_to_iron(), NamesKo.side(Procession.compass(Vector2(next - first))), "and the line goes over to it")
+	d.set_value(WorldData.Layer.ORE, first, Walls.ORE_IRON)
+	p.sim_position = stood
+
+
 ## Into the leader's room: the line is the leader's. A fall there (seconds after it too) is spoken of, up again on the surface, of each thing once.
 func _check_leader_met(main: Main) -> void:
 	var p: Player = main.player
@@ -1323,6 +1359,7 @@ func _check_next_step_line(main: Main) -> void:
 	PM.step_main(main, 1)
 	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_weapon(Main.weapon_wanted(main.player.inventory, main.player.class_id()))]),
 		"an anvil put down: a better weapon, in the dungeon too")
+	_check_iron_way(main)
 	_check_leader_met(main)
 	_check_first_dodge(main)
 	_check_friend_skill(main)

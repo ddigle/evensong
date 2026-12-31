@@ -29,6 +29,7 @@ uniform float still_from = 1e6;    // and from this one what no wind moves nor a
 instance uniform float fore : instance_index(9) = 0.0;    // this much nearer in depth alone: who stands behind a boss who is seen through (Cards3D.before_boss)
 const float BEHIND = 0.1;    // PROVISIONAL (measured): the shadow map has it so far (units) behind itself, on the side away from the light: its own shadow lay on it as a net
 const int FEET = 16;    // Decor3D.FEET
+const float ON_FINE = 0.5;    // PROVISIONAL: so much of the coal's red falls on him where the picture is of whole dots (Embers3D.ON_FOLK): red all over, a plain one was an elite
 uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
 uniform int feet_n = 0;
 const int LIES = 16;    // Decor3D.PRESSED
@@ -173,9 +174,10 @@ void fragment() {
 		vec2 here = floor(px) + 0.5;
 		float open = step(textureLod(sheet, (here - vec2(0.0, 1.0)) / size, 0.0).a, 0.5) + 0.7 * step(textureLod(sheet, (here + vec2(1.0, 0.0)) / size, 0.0).a, 0.5);
 		vec2 off = (here - box.xy - brand.xy) * (as_far > 0.0 && coarse <= 0.0 ? 0.25 : 1.0);    // Cards3D.FINE: a figure of his own
-		float red = brand.z * exp(-dot(off, off) / 260.0);    // on his edge it goes farther than on his robe
+		float much = brand.z * (as_far > 0.0 ? ON_FINE : 1.0);
+		float red = much * exp(-dot(off, off) / 260.0);    // on his edge it goes farther than on his robe
 		EMISSION += mix(vec3(0.42, 0.48, 0.66), vec3(3.2, 0.30, 0.14), red) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
-		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * brand.z * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);
+		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * much * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);
 	}
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
