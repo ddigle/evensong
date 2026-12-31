@@ -32,6 +32,7 @@ class Snap:
 	var walking: bool = false
 	var action: int = -1
 	var action_tick: int = 0
+	var turn: int = 0
 	var held: StringName = &""
 	var map: int = Config.MAP_SURFACE
 	var vitals: Vitals = null
@@ -46,6 +47,7 @@ class Snap:
 		s.walking = walking
 		s.action = action
 		s.action_tick = action_tick
+		s.turn = turn
 		s.held = held
 		s.map = map
 		s.vitals = vitals
@@ -70,6 +72,7 @@ func push(tick: int, state: NetProtocol.PlayerState) -> void:
 	s.walking = state.walking
 	s.action = state.action
 	s.action_tick = state.action_tick
+	s.turn = state.turn
 	s.held = state.held
 	s.map = state.map
 	s.vitals = state.vitals.copy() if state.vitals != null else null
@@ -142,6 +145,8 @@ static func _action_at(a: Snap, b: Snap, t: float, out: Snap) -> void:
 	if b != null and b.action >= 0 and t >= b.action_start():
 		out.action = b.action
 		out.action_tick = clampi(floori(t - b.action_start()), 0, PlayerSim.action_ticks(b.action) - 1)
+		out.facing = b.facing  # its own from its first frame on: the older state's is of what he did before
+		out.turn = b.turn
 		return
 	if a.action >= 0:
 		var n: int = floori(t - a.action_start())

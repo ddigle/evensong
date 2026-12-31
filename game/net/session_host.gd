@@ -2743,6 +2743,7 @@ func _mark_the_day(progress: WorldProgress) -> void:
 	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
 	if a != null and a.hauler != null:
 		a.hauler.give(progress)
+		a.first_visit.give(progress)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if a == null or a.mark == null or w == null or w.data == null:
 		return

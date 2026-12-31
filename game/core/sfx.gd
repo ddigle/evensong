@@ -295,7 +295,7 @@ func _play(ev: StringName, at: Vector2, flat: bool, semitones: float) -> void:
 		v.flat.pitch_scale = pitch
 		v.flat.play(m.z)
 		return
-	v.world.global_position = at
+	v.world.global_position = _heard_at(at)
 	v.world.stream = _stream(file)
 	v.world.volume_db = SfxTable.gain_db(ev, file) + MIDDLE_DB
 	v.world.pitch_scale = pitch
@@ -308,6 +308,12 @@ func _distance_to(at: Vector2) -> float:
 	return at.distance_to(cam.get_screen_center_position()) if cam != null else 0.0
 
 
+## Where the engine, which hears by the flat map, is to put what sounds at `at`: as far to the left or the right of the view's middle as the picture shows it.
+func _heard_at(at: Vector2) -> Vector2:
+	var cam: Camera2D = get_viewport().get_camera_2d() if MapCam.now.turns != 0 and is_inside_tree() else null
+	return at if cam == null else cam.get_screen_center_position() + MapCam.now.in_picture(at - cam.get_screen_center_position())
+
+
 ## The same moment heard twice: the one sound goes to the nearer of the two places.
 func _move_nearer(ev: StringName, at: Vector2, distance: float, flat: bool) -> void:
 	left_out += 1
@@ -315,7 +321,7 @@ func _move_nearer(ev: StringName, at: Vector2, distance: float, flat: bool) -> v
 		return
 	for v: Voice in _voices:
 		if v.ev == ev and v.from_ms == _last[ev] and distance < v.distance:
-			v.world.global_position = at
+			v.world.global_position = _heard_at(at)
 			v.distance = distance
 			return
 

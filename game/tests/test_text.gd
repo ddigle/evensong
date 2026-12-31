@@ -1170,6 +1170,8 @@ func _check_main() -> void:
 			var n: int = of[1]
 			p.inventory.add(id, n)
 		check_eq(Main.best_to_sell(p.inventory), &"wild_healing", "of a full bag: the herbs, not the anvil's things, his gear nor the fox's essence")
+		check_eq(Main.best_to_sell(p.inventory, null, 2), &"mushroom_a", "a herbalist's own herbs: the next best")
+		check_eq(Main.best_to_sell(p.inventory, null, 1), &"mushroom_a", "one to spare brings less than three mushrooms")
 		var today: WorldProgress = main.sale_day()
 		check(today != null and today == main.world_progress() and main.hud.shop.day == today, "alone the merchant's day is the world's")
 		today.bought[&"herb"] = Config.SHOP_DAY_BUYS[0]
@@ -1182,6 +1184,18 @@ func _check_main() -> void:
 		main.hud._note_until.clear()
 		main.shop_buy(0)
 		check(main.hud._note_texts.is_empty(), "once a sitting")
+		main._sells_told = false
+		var spent: Dictionary[StringName, int] = today.bought.duplicate()
+		today.bought.clear()
+		check(Shop.still_buys(&"wild_healing", today) > 0, "setup: he buys herbs again")
+		var was: String = p.character.class_id
+		p.character.class_id = "herbalist"
+		main.shop_buy(0)
+		check_eq(main.hud._note_texts, PackedStringArray([NamesKo.sells_how(&"", [&"wood"])]), "a herbalist without his three herbs: the logs, not the herbs")
+		p.character.class_id = was
+		today.bought = spent
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
 		# The day's money: a stack cut short says so, the next click is refused with tomorrow, the card says the same.
 		p.inventory.add(&"log", 60)
 		var logs: int = _slot_of(p.inventory, &"log")

@@ -60,6 +60,17 @@ func _check_turned() -> void:
 func _check_words() -> void:
 	MapCam.now = _turned()
 	check(NamesKo.side(Procession.compass(Vector2.UP)) == "북동쪽" and NamesKo.ring_grew(Vector2.UP) == NamesKo.RING_GREW.format({"way": "북동쪽"}), "the map's north is up and right")
+	var green: PackedStringArray = [NamesKo.next_place_bench_green(), NamesKo.next_place(&"relic_bench", true, true)]
+	check(Array(green).all(func(s: String) -> bool: return s.contains("광장 남서쪽 풀밭") and UiText.width(s) + 2 * Hud.NEXT_STEP_PAD <= MapCam.MA.screen().x / 2),
+		"the river village's green is said where it is seen, and still fits its line: %s" % green)
+	for why: String in NamesKo.REFUSALS_GREEN:
+		var said: String = NamesKo.refusal(why, "", true)
+		check(said.contains("광장 남서쪽 풀밭") and UiText.width(said) <= 480 - 2 * InfoCard.MARGIN, "and by a refusal: %s" % said)
+	var ways: PackedStringArray = []
+	for line: String in FileAccess.get_file_as_string("res://ui/names_ko.gd").split("\n"):
+		if not line.begins_with("const COMPASS") and not line.strip_edges().begins_with("#") and ["동쪽", "서쪽", "남쪽", "북쪽"].any(func(w: String) -> bool: return line.contains(w)):
+			ways.append(line.strip_edges().left(60))
+	check(ways.is_empty(), "no line has a way of the map in it: %s" % ways)
 	check_eq(NamesKo.deer_tomorrow(RigData.Dir.WEST), NamesKo.DEER_TOMORROW.format({"way": "북서쪽"}), "its west up and left")
 	check_eq(NamesKo.road_out(Vector2.RIGHT), NamesKo.ROAD_OUT.format({"way": "남동쪽", "key": GameSettings.action_label(&"interact")}), "its east down and right")
 	# Nobody reads COMPASS himself (NamesKo.side): the word would be the map's, not the picture's.

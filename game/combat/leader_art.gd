@@ -202,12 +202,12 @@ static func sweep_pose(dir: Vector2, mirrored: bool) -> Array:
 	return [step - quarter * per + SWEEP_ROWS / 2, Transform2D(x, y, Vector2.ZERO)]
 
 
-## The fire his staff leaves over the fan, `age` ticks after the blow.
-static func draw_sweep(ci: CanvasItem, b: BossSim, age: int) -> void:
+## The fire his staff leaves over the fan, `age` ticks after the blow; `mirrored`: as he is drawn (BossView.rig).
+static func draw_sweep(ci: CanvasItem, b: BossSim, age: int, mirrored: bool) -> void:
 	var f: int = age / FRAME_TICKS
 	if f >= frames(SWEEP):
 		return
-	var pose: Array = sweep_pose(b.attack_dir, RigData.is_mirrored(b.facing))
+	var pose: Array = sweep_pose(b.attack_dir, mirrored)
 	var row: int = pose[0]
 	var turn: Transform2D = pose[1]
 	turn.origin = b.pos.round()
@@ -305,7 +305,8 @@ static func draw_debris(ci: CanvasItem, d: BossFight.Debris) -> void:
 ## Whether what bursts at `at` is behind his figure standing at `feet`: it is drawn under him, or it would look like a blow he took. (A bolt in the air
 ## is always drawn over him: it hurts.)
 static func behind(at: Vector2, feet: Vector2) -> bool:
-	return absf(at.x - feet.x) < COVER_HALF_PX and at.y < feet.y and at.y - Config.SHOT_DRAW_LIFT_PX > feet.y - COVER_UP_PX
+	var off: Vector2 = MapCam.now.in_picture(at - feet)
+	return absf(off.x) < COVER_HALF_PX and off.y < 0.0 and off.y - Config.SHOT_DRAW_LIFT_PX > -COVER_UP_PX
 
 
 ## Where a bolt ended, `age` ticks ago: its burst, or (`out`: nothing stopped it, its range was over or he died) only a puff going out.

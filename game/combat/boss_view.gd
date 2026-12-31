@@ -191,6 +191,7 @@ static func _build(a: int) -> void:
 var _snd_hp: int = -1
 ## 2-1a (Feel): poisoned at the last look, and the syncs left of the hit pause's shake.
 var _snd_poisoned: bool = false
+var _looks: WayShown = WayShown.new()
 var _hitstop: int = 0
 
 
@@ -215,7 +216,8 @@ func show_sim(b: BossSim) -> void:
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	position = b.pos.round()
 	# Asleep the leader has his back to us, at his prayers like those of the chapel: he turns round as he wakes.
-	var facing: int = RigData.Dir.NORTH if b.state == BossSim.State.SLEEP and b.id == BossSim.LEADER else b.facing
+	var facing: int = RigData.Dir.NORTH if b.state == BossSim.State.SLEEP and b.id == BossSim.LEADER \
+		else _looks.of(b.pos, b.facing, b.attack_dir if b.state == BossSim.State.ATTACK else Vector2.ZERO, not b.alive())
 	var row: int = RigData.sheet_row(facing)
 	var mirror: float = -1.0 if RigData.is_mirrored(facing) else 1.0
 	rig.scale = Vector2(mirror, 1.0)

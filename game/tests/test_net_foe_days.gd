@@ -62,6 +62,7 @@ func _check_snuffer() -> void:
 	_quiet_tick(r, a, 12)
 	var there: Arena = _mirror(r, guest)
 	check(s.stood == 0 and HereticKindsView.at_prayer(there) == null and there.snuffer.ring_px() == 0.0 and there.snuffer.him == null, "a blow: no ring on the guest's machine either")
+	check(there.heretics.filter(func(h: HereticSim) -> bool: return Snuffer.is_he(there, h)).map(func(h: HereticSim) -> int: return h.id) == [s.him.id], "but his name")
 	for i: int in 60 * 60:
 		_quiet_tick(r, a, 1)
 		if d.get_value(WorldData.Layer.PLACEABLE, lamp) == WorldData.PLACEABLE_LANTERN_OUT:
