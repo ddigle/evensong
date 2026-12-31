@@ -1,6 +1,7 @@
 class_name TallFoe
 extends TallView
 ## View only (● R124): a heretic or one of the corrupted as the turned look shows him (Heretic.be_tall), out of art/tall/foe_<kind>, an elite's foe_<kind>_elite.
+## ● R131: two figures of a kind, foe_<kind>_a and _b (foe_<kind>_elite_a and _b), stand mixed in one pack (face_of); nothing else of them differs.
 ## His clock is the rules': what is seen of his blow is seen on the tick on which it lands, whatever frames his sheet has for it, and till then his arm is up.
 ## The box he is hit in is the rules' too, and is not asked here.
 
@@ -13,8 +14,10 @@ const LOAD: StringName = &"load"
 const SHOWN: Dictionary[String, Array] = {"attack": [ATTACK], "throw": [ATTACK], "windup": [ATTACK], "cast": [ATTACK], "charge": [CHARGE, TallSheet.RUN, TallSheet.WALK, ATTACK],
 	"stun": [STUN, TallActs.HURT], "hurt": [TallActs.HURT], "death": [TallActs.DEATH]}
 
-static var _names: Dictionary[StringName, String] = {}
-static var _elites: Dictionary[StringName, String] = {}
+const FACES: Array[String] = ["_a", "_b"]
+
+static var _names: Dictionary[StringName, Array] = {}  # by kind, for each of FACES: names_of
+static var _elites: Dictionary[StringName, Array] = {}
 
 ## How high over his feet he stands and how high his arm goes (px).
 var stands: int = 0
@@ -30,26 +33,39 @@ func _init(p_sheet: TallSheet) -> void:
 	put(sheet.moves[TallSheet.IDLE], 0, Aim.Sector.SOUTH, TallSheet.NONE, Vector2.ZERO)  # till he is shown (show_sim)
 
 
-## The one that shows `h`; null: there is none, or it does not tell what is to be seen of him: the arm he lifts, an elite's own colours, the load of who has one.
+## The one that shows `h`; null: there is none, or none that tells what is to be seen of him: the arm he lifts, an elite's own colours, the load of who has one.
 static func sheet_for(h: Heretic) -> TallSheet:
-	var s: TallSheet = TallSheet.named(_name_of(h.kind, h.elite))
-	if s == null or not s.warns or h.carried != null and not s.always(LOAD):
-		return null
-	return s
+	for who: String in names_of(h.kind, h.elite, face_of(h.sim_id)):
+		var s: TallSheet = TallSheet.named(who)
+		if s != null and s.warns and (h.carried == null or s.always(LOAD)):
+			return s
+	return null
 
 
-static func _name_of(kind: StringName, elite: bool) -> String:
-	var names: Dictionary[StringName, String] = _elites if elite else _names
+## Which of FACES the foe with id `id` has: his id alone says it, so he keeps it, and has it on every screen of a session. By twos: those who come up together
+## have ids one apart, or two where two kinds take turns (Ambush.wave, Chapel), and odd and even would give all of a kind the same there.
+static func face_of(id: int) -> int:
+	return (id >> 1) & 1
+
+
+## The sheets that may show one of `kind` with that face, the first there is: his own, the one of no face, the other face's.
+static func names_of(kind: StringName, elite: bool, face: int) -> Array[String]:
+	var names: Dictionary[StringName, Array] = _elites if elite else _names
 	if not names.has(kind):  # it is asked for in every frame
-		names[kind] = "foe_%s%s" % [kind, "_elite" if elite else ""]
-	return names[kind]
+		var plain: String = "foe_%s%s" % [kind, "_elite" if elite else ""]
+		var by_face: Array[Array] = []
+		for i: int in FACES.size():
+			by_face.append([plain + FACES[i], plain, plain + FACES[1 - i]] as Array[String])
+		names[kind] = by_face
+	return names[kind][face]
 
 
 ## Reads those of `kinds` now, not on the frame in which the first of them comes (as HereticArt.warm).
 static func warm(kinds: Array) -> void:
 	for kind: StringName in kinds:
 		for elite: bool in [false, true]:
-			TallSheet.named(_name_of(kind, elite))
+			for who: String in names_of(kind, elite, 0):
+				TallSheet.named(who)
 
 
 ## As `h` is now, in `pose` (HereticArt.pose's), who looks to `side` (Aim.Sector, in the picture), `off` (px) from his place: a blow shook him, or he is a

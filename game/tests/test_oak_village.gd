@@ -15,7 +15,7 @@ const NetCombatTest := preload("res://tests/test_net_combat.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const NONE: Array[Vector2] = []
 ## R105: md5 of the cells of a village that worlds were made with, by kind.
-const KEPT: Dictionary[int, String] = {Village.Kind.OAK: "2a33276f020925233773686a6317d298"}
+const KEPT: Dictionary[int, String] = {Village.Kind.OAK: "2a33276f020925233773686a6317d298", Village.Kind.RIVER: "6b95f05fac03fa3963f520e1531e5f46"}
 ## R106: WorldData.content_hash() of the oak village's worlds as they were made while it was the only one of its sort.
 const OAK_HASHES: Dictionary[int, String] = {1: "0bb53663bbfc99af5a70d3c8d18b7f2b", 43: "8d5287896e9a612a8146a61276cdd9ea",
 	4242: "81a2ee1c15684607516492dea3b2317d"}
@@ -115,6 +115,8 @@ func _check_kept() -> void:
 	var cells: String = var_to_str([l.size, l.altar, l.anchor, l.slots, l.solid, l.water, l.floor_cells, l.soil, l.trees, plots, l.fine])
 	if KEPT.has(kind):
 		check_eq(cells.md5_text(), KEPT[kind], "the village's cells are those the worlds made before were given")
+	if l.pieces.is_empty():
+		return  # the river village's picture is one scene (Town3D)
 	var looked: int = 0
 	for e: Variant in l.pieces:
 		var piece: Dictionary = e
