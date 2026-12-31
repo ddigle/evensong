@@ -127,8 +127,11 @@ func _down(kind: int, class_id: String = "paladin") -> Down:
 	out.d = DungeonGen.build(3, DungeonSet.OLD.sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2)[0]
 	out.d.progress = WorldProgress.new()
 	out.d.progress.day = 2
-	while DayFind.kind_of(3, out.d.progress.day) != kind:
+	for i: int in 9:  # days: each kind comes in them
+		if DayFind.kind_of(3, out.d.progress.day) == kind:
+			break
 		out.d.progress.day += 1
+	check_eq(DayFind.kind_of(3, out.d.progress.day), kind, "setup: a day of that kind")
 	out.a = Arena.new()
 	out.a.setup(out.d, 3)
 	out.a.spawning = true
