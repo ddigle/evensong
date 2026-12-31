@@ -2388,8 +2388,11 @@ const SUIT_PLAIN: String = "소박한 다짐에 입을 철 한 벌"
 const SUIT_COAT: String = "{coat}: {does}"
 const SUIT_DONE: String = "창고의 한 벌로 갈아입었습니다"
 const SUIT_DONE_LEFT: String = SUIT_DONE + " · 벗은 것은 이 창고에"  # where he took something off for it
+## One with a talent is told by that: it is what tells it from the other one there.
 static func suit_coat(coat: ItemStack) -> String:
 	var name: String = item(Element.plain(coat.id))
+	if Talents.working(coat) != Talents.NONE:
+		return name + " · " + talent(coat.rune)
 	if Gear.steady_piece(coat):
 		return SUIT_COAT.format({"coat": name, "does": COMPARE_STEADY})
 	if Gear.dash_cost(coat) < Config.DASH_STAMINA:
