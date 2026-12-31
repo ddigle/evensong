@@ -19,9 +19,10 @@ extends RefCounted
 ## R106: a third, NEAR: the oak village's houses drawn in round the square, so that they are seen from the altar. It works as OAK does (`grows`).
 ## The cells of a kind never change once worlds were made with it (tests/test_oak_village.gd): another layout is another kind.
 
-## R110: a fourth, RIVER, on trial (--map=new): laid out anew, on a hill and by a stream (layout.json by tools/village/river.py). It grows by the same
+## R110: a fourth, RIVER, a new world's since R130: laid out anew, on a hill and by a stream (layout.json by tools/village/river.py). It grows by the same
 ## plots with the same people (`grows`), but nothing of it is drawn yet, all its open ground but the store yard by the market is village floor and its
-## trees are cells that block. While it is on trial its cells may change: a world made before is laid out anew when it is read (refit).
+## trees are cells that block. People live in it now, so its cells stay as they are too. Those of a world made while it was on trial become these when it is
+## read (refit).
 
 enum Kind { NONE, FRONT, OAK, NEAR, RIVER }
 
@@ -39,7 +40,7 @@ const BESIDE_CELLS: int = 400
 
 ## The village a world made now gets (GameWorld.generate). --no-village and the test runner set Kind.NONE: tests place things on tiles of the plain
 ## surface and set a village where they are about one.
-static var new_kind: int = Kind.RIVER if Config.NEW_MAPS_USUAL else Kind.OAK
+static var new_kind: int = Kind.RIVER if Config.river_is_usual() else Kind.OAK
 
 
 ## R92: one thing the oak village gains (a house with its yard, a round of lamps): its cells block once it stands, from altar tier `tier` on.
@@ -392,7 +393,7 @@ static func stamp(data: WorldData, kind: int) -> void:
 	data.layers_changed()  # R93: its fine cells
 
 
-## R112: `data` holds the river village as an earlier plan had it (a world made with --map=new while it is on trial): its cells become those of now.
+## R112: `data` holds the river village as an earlier plan had it (a world made with --map=new while it was on trial, before R130): its cells become those of now.
 ## A plot stands if all its cells do (raise_edits brings back what the altar's tier has); an altar set down elsewhere in the village, or across its edge, comes home; a bag
 ## and what lies on the ground go from a cell that is shut now to the nearest open one, the merchant looks for his place again, a crop stays where it
 ## grows. False: its cells are those of now, and nothing is touched.

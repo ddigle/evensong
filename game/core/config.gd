@@ -2827,9 +2827,11 @@ const VILLAGER_FIRST_REQUEST: Dictionary[StringName, StringName] = {&"farmer": &
 
 ## IMPL: seed used when no --seed is given.
 const DEFAULT_SEED: int = 1
-## docs/design/life-first.md "기본을 바꾸는 날" (○, the user's to say): whether a new map (--map=new) and its turned look (--look=ma) are what a game gets where
-## nobody says. This one word turns all of it (NewMap). It stands here, for what reads it as a script loads (Village.new_kind) may lead to nothing else.
-const NEW_MAPS_USUAL: bool = false
+## docs/design/life-first.md "새 모습이 기본이다" (● R130): a new map (--map=new) and its turned look (--look=ma) are what a game gets where nobody says. This one
+## word turns all of it (NewMap). It stands here, for what reads it as a script loads (Village.new_kind) may lead to nothing else.
+const NEW_MAPS_USUAL: bool = true
+## The picture of the river village (Town3D.SCENE). The public repository has none.
+const RIVER_TOWN: String = "res://art/river_village/town/town.scn"
 ## IMPL: ground view chunk size in display cells (TileMapLayer per chunk, spike RESULTS §3).
 const GROUND_CHUNK: int = 32
 ## IMPL: TileMapLayer rendering quadrant for ground chunks (a canvas item takes at most 15 lights,
@@ -3146,6 +3148,12 @@ const EXIT_SAVE_REFUSED: int = 3
 const NET_SHEET_MAX_BYTES: int = 512
 ## IMPL (M13b): the longest reason text a "character" refusal carries to the client (ASCII; cut there).
 const NET_REFUSAL_WHY_MAX: int = 120
+
+
+## Whether a new world is the river village's where nobody says. A build without its picture makes the oak village's: there one would walk an empty meadow
+## and into houses nobody sees. (--map=new makes it all the same: Cli.)
+static func river_is_usual() -> bool:
+	return NEW_MAPS_USUAL and ResourceLoader.exists(RIVER_TOWN)
 
 
 static func safe_radius_px() -> float:
