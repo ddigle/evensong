@@ -1095,6 +1095,7 @@ const NEXT_LEADER: String = "{where}에서 이단의 지도자 쓰러뜨리기" 
 ## Before him, to a herbalist: what his mist is made of, and the row under it. PROVISIONAL words.
 const NEXT_HERBS: String = "{mist}에 쓸 {herb} 모으기 · {have}/{need}"
 const HINT_HERBS: String = "들에서 줍기 · {key} 한 번 쓸 만큼 · 없이 가도 됩니다"
+const HINT_HERBS_TOO: String = "들의 {herb} 셋이면 {key} 스킬을 한 번 씁니다"  # by turns with HINT_POTIONS
 ## {where}, {side}: up on the surface with the way in off the screen, on which side of him the first dungeon is (Main.Errand.way).
 const IN_THE_DEEP: String = "던전 깊은 곳"
 const DUNGEON_WAY: String = "{way} 던전"
@@ -1606,6 +1607,10 @@ static func next_herbs(have: int, need: int) -> String:
 
 static func hint_herbs() -> String:
 	return HINT_HERBS.format(_mist())
+
+
+static func hint_herbs_too() -> String:
+	return HINT_HERBS_TOO.format(_mist())
 
 
 static func _mist() -> Dictionary:
