@@ -4,6 +4,7 @@ extends "res://tests/base_test.gd"
 
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
+const SessionHostScript := preload("res://net/session_host.gd")
 
 var _nodes: Array[Node] = []
 
@@ -19,6 +20,7 @@ func run() -> Array[String]:
 	_check_scattered()
 	_check_file()
 	_check_words()
+	_check_host()
 	await _check_game()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -340,6 +342,32 @@ func _check_words() -> void:
 		check(InfoCard.height_of(of, InfoCard.rows_of(of).size()) <= InfoCard.BAG_MAX_H, "%s: and fits" % r.id)
 		p.talents = null
 		check(InfoCard.of_gear(has, p.inventory, p).says(NamesKo.talent_of(has, true)), "%s: and that it rests in a session" % r.id)
+
+
+## A host cuts none in: the talents are a character's, and it knows only its own.
+func _check_host() -> void:
+	var world: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
+	world.auto_generate = false
+	world.free_camera = false
+	add_node(world)
+	world.generate(Config.DEFAULT_SEED)
+	var s: NetSession = NetSession.new()
+	add_node(s)
+	s.world = world
+	s.options = CliOptions.new()
+	s.role = NetSession.Role.HOST
+	var host: SessionHost = SessionHostScript.new(s)
+	s.host = host
+	var m: NetMember = s.add_member(2, 7, "archer", Arena.spawn_feet(Vector2i(60, 52)), RigData.Dir.NORTH)
+	m.gate = InputGate.new()
+	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(1, Vector2i.ZERO)
+	f.op = NetProtocol.Op.CRAFT
+	f.map = Config.MAP_SURFACE
+	f.recipe = Crafting.index_of(&"talent_%d_bow_t2" % Talents.LEADER)
+	check(f.recipe >= 0 and m.player.talents == null, "setup: the archer's row, and a member whose talents rest")
+	m.player.begin_tick()
+	host.run_frame(m, f)
+	check(str(m.ops_refused).contains(Crafting.WHY_BAD_RECIPE), "the host refuses the row itself (%s)" % m.ops_refused)
 
 
 func _check_game() -> void:
