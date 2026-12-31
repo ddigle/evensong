@@ -563,6 +563,21 @@ static func own_first(rows: Array[Recipe], class_id: String) -> Array[Recipe]:
 	return out
 
 
+## `rows` with the talents `cuts` in them, each under the row that makes its piece (as a vow stands under its call); at the end where there is none.
+static func under_their_gear(rows: Array[Recipe], cuts: Array[Recipe]) -> Array[Recipe]:
+	var out: Array[Recipe] = []
+	var left: Array[Recipe] = cuts.duplicate()
+	for r: Recipe in rows:
+		out.append(r)
+		if r.is_repair() or r.enchants():
+			continue
+		var its: Array[Recipe] = left.filter(func(c: Recipe) -> bool: return c.output == r.output)
+		out.append_array(its)
+		left = left.filter(func(c: Recipe) -> bool: return not its.has(c))
+	out.append_array(left)
+	return out
+
+
 ## The recipes of station `kind` the panel shows for `inv` (the unlocked ones, in order). M7a: a repair recipe only while
 ## `inv` holds a worn one of its item; M7-fix: and only with Gear.repair_on.
 static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgress = null) -> Array[Recipe]:

@@ -436,7 +436,7 @@ func open_on(id: StringName) -> void:
 		return
 	main.open_crafting(at)
 	main.hud.crafting.selected = maxi(main.hud.crafting.recipes.find(r), 0)
-	main.hud.crafting.queue_redraw()
+	main.hud.crafting.move_selection(0)  # and rolls the list to it
 
 
 ## The leader dead once, called back at the relic bench; for the fight, beside him.

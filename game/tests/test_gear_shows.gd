@@ -128,6 +128,7 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 				check(cut != null and cut.rune == Talents.LEADER and main.hud.card_now() != null and four == 2, "%s: its row and card, and the other's (%d)" % [what, four])
 				check_eq(main.hud.card_now().says(NamesKo.talent_goes(Talents.FANGS)), what == "talents_over", "%s: what it takes the place of" % what)
 				check(Crafting.refusal(cut, main.player.class_id(), main.player.inventory).is_empty(), "%s: he has what it takes" % what)
+				check(main.hud.crafting.in_view(main.hud.crafting.selected), "%s: the row is in the picture" % what)
 			"hammer", "hammered":
 				var h: Hammer = main.hud.crafting.hammer
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)

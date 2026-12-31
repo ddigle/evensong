@@ -523,11 +523,32 @@ func _check_game() -> void:
 	main.open_crafting(station)
 	var now: Array[Crafting.Recipe] = _shown(main)
 	check_eq(now.map(func(r: Crafting.Recipe) -> int: return r.rune), [Talents.FANGS, Talents.LEADER], "three: both of the hound's, for his weapon")
+	check_eq(main.hud.crafting.selected_recipe().rune, 0, "none of them is the row it opens on")
 	main.craft_row(main.hud.crafting.recipes.find(now[1]))
 	check_eq(p.inventory.selected_stack().rune, Talents.LEADER, "a press cuts it in")
 	check(p.inventory.count_of(&"ingot_silver") == 0 and p.inventory.count_of(&"crystal_fire") == 0 and main.hud.crafting.hammer == null, "and takes its price")
 	check_eq(_shown(main).size(), 2, "the rows stay: the other is there to be had")
 	main.close_crafting()
+	# each kind's two stand under the row that makes their piece, wherever that is, and are in view there for the weapon
+	for kind: StringName in Talents.KINDS:
+		main.talents.felled[kind] = Config.TALENT_ELITES
+	for id: StringName in [&"armor_t2", &"hat_t2", &"ingot_silver", &"ingot_iron", &"ingot_copper", &"plank", &"leather", &"hide", &"crystal_fire"] as Array[StringName]:
+		p.inventory.note_seen(id)
+	p.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
+	p.inventory.wear(ItemStack.new(&"hat_t2", 1, 0))
+	main.open_crafting(station)
+	for i: int in 3:
+		var of: StringName = [silver, &"armor_t2", &"hat_t2"][i]
+		var list: Array[Crafting.Recipe] = main.hud.crafting.recipes
+		var made_at: int = list.find(Crafting.recipe(of))
+		if check(made_at >= 0 and made_at + 2 < list.size(), "setup: the row that makes %s (%d of %d)" % [of, made_at, list.size()]):
+			check_eq([list[made_at + 1].id, list[made_at + 2].id], [StringName("talent_%d_%s" % [2 * i + 1, of]), StringName("talent_%d_%s" % [2 * i + 2, of])], "its two under it")
+	check(main.hud.crafting.in_view(main.hud.crafting.recipes.find(_row(Talents.LEADER, silver))), "the weapon's are in view as the window opens")
+	check_eq(_shown(main).size(), 6, "six, each once")
+	main.hud.crafting.refresh()
+	check_eq(_shown(main).size(), 6, "and looked at again as well")
+	main.close_crafting()
+	p.inventory.worn.clear()
 	# what he swings with goes to the blow (Main._attack), and none of it in a session
 	main.ensure_combat(Config.MAP_SURFACE)
 	var arena: Arena = main.arenas[Config.MAP_SURFACE]
