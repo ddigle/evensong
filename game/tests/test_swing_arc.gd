@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## The band a tall figure's blow leaves in the air (SwingArc): when it is seen and when not, that it goes the way he strikes from the hand he strikes with to the
-## other side and down, comes to where the tool's end belongs, is never a thread, and lies wholly on his card.
+## other side, comes to where the tool's end belongs, is never a thread, and lies wholly on his card.
 
 const C := preload("res://tests/test_combat.gd")
 const TALL := preload("res://tests/test_tall.gd")
@@ -9,11 +9,11 @@ const ANIMS: Dictionary[StringName, int] = {&"sword": RigData.Anim.SWORD, &"sick
 const ENDS: Dictionary[StringName, float] = {&"sword": 80.0, &"sickle": 64.0}  # dots: docs/design/combat-motion.md §8
 ## Where his pictures have the tool's end as the blow lands (dots from his feet, up), by the way he looks: measured, like ENDS a thing the band is made to fit.
 const ENDS_AT: Dictionary[StringName, Array] = {
-	&"sword": [Vector2(74, 55), Vector2(56, 2), Vector2(50, 1), Vector2(-55, -6), Vector2(-79, 28), Vector2(-60, 60), Vector2(-46, 75), Vector2(71, 78)],
-	&"sickle": [Vector2(64, 23), Vector2(50, 16), Vector2(-38, 7), Vector2(-43, 10), Vector2(-64, 18), Vector2(-52, 71), Vector2(23, 14), Vector2(65, 66)],
+	&"sword": [Vector2(74, 55), Vector2(56, 2), Vector2(50, 1), Vector2(-55, -6), Vector2(-79, 28), Vector2(-60, 60), Vector2(-46, 75), Vector2(57, 78)],
+	&"sickle": [Vector2(64, 23), Vector2(50, 16), Vector2(-38, 7), Vector2(-43, 10), Vector2(-64, 18), Vector2(-52, 71), Vector2(23, 14), Vector2(46, 80)],
 }
-## Dots: how near the band passes by it (the sickle of one who looks straight away is before his legs, and the band behind him), and how wide it is at the least.
-const NEAR: float = 32.0
+## Dots: how near the band passes by it (farthest: the sickle of one who looks straight away is before his legs), and how wide it is at the least.
+const NEAR: float = 28.0
 const WIDE: float = 5.0
 const WHOSE: Dictionary[StringName, String] = {&"sword": "paladin", &"sickle": "herbalist", &"pickaxe": "miner"}
 
@@ -76,7 +76,7 @@ func _check_shape() -> void:
 			for n: int in 2:
 				for at: Vector2 in SwingArc.band(with, way, left, n, 0):
 					off = minf(off, at.distance_to(Vector2(lands.x, -lands.y)))
-			check(off < NEAR or with == &"sickle" and way == Aim.Sector.NORTH, "%s, way %d: by where his picture has its end as it lands (%.0f dots off)" % [with, way, off])
+			check(off < NEAR, "%s, way %d: by where his picture has its end as it lands (%.0f dots off)" % [with, way, off])
 	check(SwingArc.band(&"sword", 0, false, 2, 0).is_empty() and not SwingArc.band(&"sword", 0, false, 2, 1).is_empty(), "the last of it is all in the paler tone")
 	var pale: Array[Color] = SwingArc.TONES + SwingArc.SILVER
 	check(pale.all(func(c: Color) -> bool: return c.a == 1.0 and c.s < 0.15), "whole dots, and no colour of anything else's (TalentLight)")
@@ -86,11 +86,12 @@ func _check_shape() -> void:
 ## Where a point of the band is over the ground, laid level again: on the way it leans, from what is seen of it.
 static func _on_ground(at: Vector2, with: StringName, way: int, left: bool) -> Vector2:
 	var leans: float = SwingArc.LEAN[with][way]
+	var high: float = SwingArc.HIGH[with][way]
 	var side: Vector2 = Vector2(0.0, -1.0 if left else 1.0).rotated(way * PI / 4.0)
 	var ahead: Vector2 = Vector2.from_angle(way * PI / 4.0)
 	var up: Vector2 = Vector2(0.0, -sin(deg_to_rad(leans)))
 	var seen: Transform2D = Transform2D(Vector2(ahead.x, ahead.y * MapCam.MA.sine), Vector2(side.x, side.y * MapCam.MA.sine) * cos(deg_to_rad(leans)) + up,
-		Vector2(0.0, -SwingArc.HIGH[with]))
+		Vector2(0.0, -high))
 	var on: Vector2 = seen.affine_inverse() * at
 	return ahead * on.x + side * on.y
 
