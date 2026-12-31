@@ -1,2 +1,2 @@
 script|film.gd|--map=new --seed=8 --test-no-spawns --test-no-creatures
-script|film.gd|--seed=8 --test-no-spawns --test-no-creatures
+script|film.gd|--map=old --seed=8 --test-no-spawns --test-no-creatures

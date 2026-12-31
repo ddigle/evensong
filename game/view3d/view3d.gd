@@ -1380,7 +1380,6 @@ func _follow(delta: float) -> void:
 	var fight: Arena = main.arena_here()
 	var shots: CombatView = main.combat_views.get(main.current_map)
 	stuck.follow(fight, flat, delta, shots)
-	flames.follow(cards)
 	splash.follow(fight, ground)
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
@@ -1427,6 +1426,7 @@ func _follow(delta: float) -> void:
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
+	flames.follow(cards)  # after them: a torch that has just come down has its fire at once
 	grows.follow(self, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_signs_mat.set_shader_parameter(&"flat_at", flat.corner)
@@ -2029,6 +2029,12 @@ func on_screen(p: Vector2) -> Vector2:
 	if not is_instance_valid(main.player):  # the moment a session ends
 		return middle
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
+
+
+## Where in the picture the place `up` px over the feet of him at world px `p` is, in what is drawn over all there and is held to him `high` px over them
+## (Cards3D.OVERLAYS; a name: Cards3D.head()): such a px is as large in every look, and he is not.
+func hung(p: Vector2, high: float, up: float) -> Vector2:
+	return cam.unproject_position(cards.lies(p - cards.up_of(p, high) - Vector2(0.0, up)) + position)
 
 
 ## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit). The eye goes from dot to dot with the player's feet always on the corner of one, so

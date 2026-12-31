@@ -701,7 +701,7 @@ func spot(c: Card, px: Vector2) -> Vector3:
 	return _foot(c, c.at) + look.turned(Vector3(px.x, -px.y / look.rise, 0.0) * Ground3D.PX + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push)
 
 
-## The torches that are in the picture, those in the air first (Flames3D).
+## The torches that are in the picture or near it, those in the air first (Flames3D).
 func fires() -> Array[Card]:
 	var out: Array[Card] = []
 	for c: Card in _alive:
