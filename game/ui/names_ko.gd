@@ -2076,7 +2076,6 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	"hunt": {Capture.WHY_NOT_ARCHER: "희귀 생물은 {archer}만 사냥합니다"},
 	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다 · {miner}가 무너뜨리면 우두머리가 깔립니다"},  # playtest (dungeon1-12)
 	"use": {WorldItems.WHY_EMPTY: "손에 든 것이 없습니다"},
-	"choose": {Skills.WHY_LOCKED: "같이 할 때는 아직 선택 스킬을 바꿀 수 없습니다"},  # v29: a CHOOSE request (RequestHint)
 }
 ## The same reasons said in a village whose lawn is its own but for a green (Village.has_green, the river village): "빈 풀밭" would send him to grass
 ## that refuses too, so the green is named. PROVISIONAL words.

@@ -115,12 +115,11 @@ static func kit_skill(class_id: String, slot: int) -> StringName:
 	return id
 
 
-## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose. In a session without the choice skills
-## (NetSession.choice_on) none, whatever stands there, and the host refuses the request that chooses.
+## The skill in slot `slot` of player `p`: its class's (kit_skill), in the choice slot the one it chose (&"": its page has opened none yet).
 static func slot_skill(p: Player, slot: int) -> StringName:
 	if slot != Slot.CHOICE:
 		return kit_skill(p.class_id(), slot)
-	return p.skills.choice if p.choice_shared or not p.skills_clock_external else &""
+	return p.skills.choice
 
 
 ## The skills class `class_id` can choose for slot 3, the first one first.
@@ -146,6 +145,18 @@ static func choices_open(class_id: String, c: Collection) -> int:
 ## Whether choice skill `id` of player `p`'s class still waits for more rows of its page (SkillState.door).
 static func shut(p: Player, id: StringName) -> bool:
 	return p.skills.door >= 0 and choices(p.class_id()).find(id) >= p.skills.door
+
+
+## Key 3 of player `p` in a session whose world has collection `c`, on the host and on his own machine: how many of his class's choice skills its page has
+## opened (SkillState.door; `all`, the host's --test-choice: every one, -1), and the one his class chose there, or with none chosen, or one that is not
+## open to him yet, the first. None open: none. Alone: Main._look_door, _fill_choice.
+static func fill_choice(p: Player, c: Collection, all: bool) -> void:
+	var cell: int = Config.CLASSES.find(p.class_id())
+	if c == null or cell < 0:
+		return
+	p.skills.door = -1 if all else choices_open(p.class_id(), c)
+	var kept: StringName = choice_numbered(p.class_id(), c.chosen_at(cell))
+	p.skills.choice = &"" if p.skills.door == 0 else choice_of(p.class_id(), 0 if shut(p, kept) else c.chosen_at(cell))
 
 
 ## The choice skill of `class_id` with number `n` (its row's "number"); &"": none of this build's.

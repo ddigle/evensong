@@ -124,8 +124,8 @@ extends RefCounted
 ## combat.md §3 (offline and a host):
 ##   --test-choice[=dark]         key 3 has the skill the class chose in this world, or with none chosen its first choice skill (the collection
 ##                                panel, K, changes it, and what is chosen there is saved with the world); dark: the light goes down for a
-##                                moment before the big blow lands (to compare). Without the flag the class's page of the collection opens
-##                                them alone (Main._look_door), and in a session key 3 stays locked (Main.choice_plays). There
+##                                moment before the big blow lands (to compare). Without the flag the class's page of the world's collection
+##                                opens them (Main._look_door, Skills.fill_choice). In a session
 ##                                the host's flag counts for everyone (NetSession.choice_on), also for a client that lost its host and
 ##                                plays on alone; a client's own flag does nothing
 ##   --test-thief                 play the thief (Thief), alone: nothing is saved, the screen says so all the while, and the flags that open or join a
