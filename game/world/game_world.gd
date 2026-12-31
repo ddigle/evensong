@@ -117,7 +117,7 @@ func _ready() -> void:
 ## Generates this world's map from `world_seed` (`size` = the surface's; the dungeons have their own, `dungeons`').
 func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE) -> void:
 	var t0: int = Time.get_ticks_usec()
-	var generated_data: WorldData = DungeonGen.build(world_seed, dungeons.sizes[map_id], map_id)[0] if map_id != Config.MAP_SURFACE \
+	var generated_data: WorldData = DungeonGen.fresh(world_seed, dungeons.sizes[map_id], map_id) if map_id != Config.MAP_SURFACE \
 		else SurfaceGen.generate(world_seed, size, Village.new_kind)  # 2-2c (● R68, R92): a new world starts in a village
 	generation_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	load_data(generated_data)
