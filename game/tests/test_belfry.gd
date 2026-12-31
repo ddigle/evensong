@@ -90,6 +90,10 @@ func _check_begins() -> void:
 	d.progress = WorldProgress.new()
 	d.progress.altar_tier = 2
 	check(not Belfry.dawn(d), "the houses are not up: the four do not live here yet")
+	d = _village(Village.Kind.OAK)
+	var put: Callable = func(e: EditLog.WorldEdit) -> void: EditLog.apply_to_data(d, e)
+	check(Morning.break_on(d, [], [], put).tower == 0 and Belfry.stage(d.progress) == 0, "a session's morning does not begin it")
+	check(Morning.break_on(d, [], [], put, false, true).tower == 1 and Belfry.stage(d.progress) == 1, "one alone does")
 
 
 ## Its site is taken by nothing else, waits till it has begun, and shuts nobody out of anything.

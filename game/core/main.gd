@@ -2233,7 +2233,7 @@ func _break_day(stood: Array[StringName]) -> void:
 		land.apply_edit(e)
 		if farm != null and e.kind == EditLog.Kind.CELL:
 			farm.sync_cell(e.cell)
-	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open()))
+	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open(), true))
 
 
 ## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_daylight and _note_ring.

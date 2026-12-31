@@ -6,7 +6,7 @@ extends RefCounted
 ## rings as every evening begins, and is heard in the dungeons too. The bell tells the hour and does nothing else (● R126).
 ## One number among the villagers' favours says it all (WorldProgress.tales by KEY, as LampHelp's): the stage whose shares come in now times SIXTEEN, and a bit
 ## for each share given. The site is a plot of the village like a house's (Village.layout), due once the favour has begun.
-## Alone so far: in a session nothing is asked for or handed over (VillagerTalk.Visit.alone).
+## Alone so far: in a session it neither begins nor goes on (Morning.break_on), and nothing is asked for or handed over (VillagerTalk.Visit.alone).
 
 const KEY: StringName = &"belfry"
 const PLOT: StringName = &"belfry"
