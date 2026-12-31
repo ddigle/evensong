@@ -85,7 +85,7 @@ func _ticks(way: Vector2, item: StringName = &"sword") -> PackedInt32Array:
 
 
 func _check_when() -> void:
-	check(Arena.new().swat.ticks < 0, "no arena has it by itself: Main turns it on, a session's host does not")
+	check(Arena.new().swat.ticks < 0, "no arena has it by itself: Main and a session's host turn it on")
 	_setup()
 	check(_fly(_bolt(Vector2.LEFT, 80.0), -1, Vector2.RIGHT) == "player" and _p.vitals.hp < 100, "without a swing it hits him")
 	check(_fly(_bolt(Vector2.LEFT, 80.0), 20, Vector2.RIGHT) == "struck" and _p.vitals.hp == 100, "one in time takes it and he is not hurt")

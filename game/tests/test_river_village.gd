@@ -252,7 +252,7 @@ func _check_green(d: WorldData, green: Array[Vector2i]) -> void:
 	var bag: Inventory = Inventory.new()
 	bag.add(&"workbench", 1)
 	check_eq(Main.next_step(bag, true, null, [] as Array[StringName], false, false, false, false, [] as Array[StringName], {} as Dictionary[StringName, Array], true)[1],
-		NamesKo.NEXT_PLACE_BENCH_GREEN, "the workbench in the bag: the green south of the plaza is named")
+		NamesKo.next_place_bench_green(), "the workbench in the bag: the green south of the plaza is named")
 	check(NamesKo.next_place(Crafting.ANVIL, true, true).contains("광장 남쪽 풀밭") and NamesKo.next_place(Crafting.ANVIL, true).contains("마을 밖"), "and for the anvil")
 	var smith: Inventory = Inventory.new()
 	smith.add(Crafting.ANVIL, 1)
@@ -771,7 +771,7 @@ func _check_shows() -> void:
 	check_eq(main.hud.refused_now(), NamesKo.refusal(WorldItems.WHY_VILLAGE, "place", true), "a refusal on its ground names the green (Main.say_refused)")
 	main.player.inventory.add(Crafting.WORKBENCH, 1)
 	main._update_next_step()
-	check(main.hud.next_step.size() == 2 and main.hud.next_step[1] == NamesKo.NEXT_PLACE_BENCH_GREEN, "a workbench in his bag: the next step names it (%s)" % [main.hud.next_step])
+	check(main.hud.next_step.size() == 2 and main.hud.next_step[1] == NamesKo.next_place_bench_green(), "a workbench in his bag: the next step names it (%s)" % [main.hud.next_step])
 	_take(main.player.inventory, Crafting.WORKBENCH)
 	var relic_bench: StringName = Crafting.station_icon(Crafting.RELIC)
 	main.world_progress().altar_tier = Main.NEXT_STEP_LAST_TIER  # past the first hour: the second raise's steps (Main.tier2_step)

@@ -760,7 +760,7 @@ func _physics_process(delta: float) -> void:
 	_update_head_names()  # R84
 	_update_trick_names()
 	player.third_on = _in_session() or arenas.has(current_map) and arenas[current_map].third.on
-	player.swat_on = not _in_session() and arenas.has(current_map) and arenas[current_map].swat.ticks >= 0
+	player.swat_on = _in_session() or arenas.has(current_map) and arenas[current_map].swat.ticks >= 0
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -949,6 +949,7 @@ func spawn(local_class: String) -> void:
 	player.heal_key_on = true
 	player.farming_on = true  # M5a (M5c: a session's local player too, _on_local_player_ready)
 	player.purify_on = true  # M5b (M5c: likewise)
+	player.drawing.follow = maxi(CliOptions.current().test_draw, save_flags.test_draw if save_flags != null else 0) as DrawAim.Follow
 	player.gear_on = true  # M7a (M7c: a session's local player too)
 	player.setup(world.data, local_class, world.spawn_point(0), Config.SPAWN_FACING)
 	give_start_weapon(player, true)  # playtest start-1: in hand
@@ -3158,6 +3159,7 @@ func _mark_the_day() -> void:
 			here.take_fallen()  # alone nobody has to be told: he did it himself
 	if a != null and a.hauler != null and net.role != NetSession.Role.HOST:
 		a.hauler.give(p if net.role == NetSession.Role.OFFLINE else null)
+		a.first_visit.give(p if net.role == NetSession.Role.OFFLINE else null)
 	if visit == null:
 		return
 	if net.role == NetSession.Role.CLIENT:
@@ -3198,7 +3200,7 @@ func _show_daylight() -> void:
 	if w != null and w.lighting != null:
 		w.lighting.show_daylight(day_clock.darkness())
 	if hud != null:
-		hud.show_time(day_clock.phase())
+		hud.show_time(day_clock.phase(), day_clock.gone())
 	if day_clock.phase() != _day_phase_logged:
 		var was: int = _day_phase_logged
 		_day_phase_logged = day_clock.phase()
@@ -3711,11 +3713,14 @@ var talents: Talents = Talents.new()
 
 ## Whose rules they are now, and a word on each elite of the second dungeon felled until its kind's talents are open.
 func _watch_talents() -> void:
-	player.talents = null if _in_session() else talents
+	if not _in_session():
+		player.talents = talents
+	elif player.talents == null or player.talents == talents:
+		player.talents = Talents.new()  # what is cut into his gear works; what falls there is not counted for his character yet
 	var w: GameWorld = current_world()
+	hud.shot_marks.elites = Talents.marks(arena_here(), player)
 	if w != null and w.dust_view != null:
-		var a: Arena = arenas.get(current_map)
-		w.dust_view.mark(Talents.marks(a, player))
+		w.dust_view.mark(Talents.sunk(hud.shot_marks.elites))
 	for kind: StringName in talents.news:
 		var n: int = talents.felled[kind]
 		print("EVENSONG_TALENT %s %d of %d" % [kind, n, Config.TALENT_ELITES])
@@ -5263,7 +5268,7 @@ func _update_trick_names() -> void:
 	for h: HereticSim in a.heretics:
 		if not a.tricks_on or praying != null:
 			break  # a priest at prayer alone is named: his flock stands close about him
-		if not h.elite or not h.alive() or (h.devout if net.client == null else h.torch):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
+		if not h.elite or not h.alive() or (h.devout if net.client == null else h.torch) and not Snuffer.is_he(a, h):  # a procession's priest prays, he has no trick to tell (a guest is told of his torch only)
 			continue
 		var off: float = h.pos.distance_to(player.sim_position)
 		if off > maxf(Config.HEAD_NAME_RANGE_PX, h.first_strike_px() + Config.TILE):
@@ -5278,9 +5283,9 @@ func _update_trick_names() -> void:
 		var node: Heretic = v.heretics.get(h.id, null)
 		if h == praying and node != null:
 			var tells: bool = a.tricks_on and h.elite and not (h.devout if net.client == null else h.torch)
-			node.show_trick(NamesKo.SNUFFER if a.snuffer != null and h == a.snuffer.him else NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
+			node.show_trick(NamesKo.SNUFFER if Snuffer.is_he(a, h) else NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
 		elif node != null and (h.elite or node.trick_name != null):
-			node.show_trick(NamesKo.trick(h), h.id == best)
+			node.show_trick(NamesKo.SNUFFER if Snuffer.is_he(a, h) else NamesKo.trick(h), h.id == best)
 
 
 ## PROVISIONAL (by eye): a heretics' shrine that stands so near (tiles) has its name over it, so high over its near edge (px), looked for every so many ticks.
@@ -5442,10 +5447,12 @@ func _update_next_step() -> void:
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	_sent_down = errand != null and errand.goes
+	_herbs_had = errand.herbs_had if errand != null else _herbs_had
 	if _next_done or step.size() != 2:
 		hud.show_next_step(_village_says() if map == Config.MAP_SURFACE else "")  # no step left to stand over it: the village's row is the line
 	else:
-		hud.show_next_step(step[1], step[0], _row_under(errand) if errand != null else "")
+		var row: String = _row_under(errand) if errand != null else ""
+		hud.show_next_step(step[1], step[0], row, errand.in_turn if errand != null else "")
 
 
 ## What the village has for him today (VillagerTalk.Visit.calls; looked for with the feast): from a new world's second day on, the first has enough to say.
@@ -5460,7 +5467,10 @@ func _row_under(e: Errand) -> String:
 	if not e.up or not e.advises() or e.way.is_empty() and not says.is_empty():
 		return says
 	var village: String = _village_says()
-	return says if village.is_empty() else village
+	if village.is_empty():
+		return says
+	e.in_turn = ""
+	return village
 
 
 ## What the village has for him today, in the words of that row ("": nothing, or foes are about).
@@ -5521,7 +5531,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		return relic_step(inv)  # first of all, a spare station in the bag or a newcomer without one: what lies on the ground may be swept (R81)
 	var raising: bool = (inv.count_of(Config.BOSS_RELIC) > 0 or relic_stored) and met.has(Crafting.RELIC)  # a spare workbench or anvil can wait
 	if inv.count_of(Crafting.WORKBENCH) > 0 and not raising:
-		return PackedStringArray(["", NamesKo.on_green(NamesKo.NEXT_PLACE_BENCH_GREEN) if green else NamesKo.NEXT_PLACE_BENCH if village and not wide else NamesKo.NEXT_PLACE_BENCH_OPEN])
+		return PackedStringArray(["", NamesKo.next_place_bench_green() if green else NamesKo.NEXT_PLACE_BENCH if village and not wide else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met, gone, relic_stored):
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0 and not (raising and what == Crafting.ANVIL):
@@ -5677,15 +5687,18 @@ static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[Strin
 
 
 ## To the first dungeon's leader (`there`: in his room), with the potions for him; none to be had, or not the money, he goes without (Errand.hint).
-## A herbalist first picks what his mist is made of (Errand.herbs), while he is up where it grows.
+## With them in the bag a herbalist picks what his mist is made of (Errand.herbs), while he is up where it grows; before that the row speaks of both
+## by turns (_errand_hint): who buys no potions is told of the herbs too (docs/design/life.md, ○).
 static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
-	if errand != null and errand.up and not there and inv.count_of(Config.HERBALIST_MATERIAL_ITEM) < errand.herbs:
-		errand.ask(&"", true)
-		errand.tells = NamesKo.hint_herbs()
-		return NamesKo.next_herbs(inv.count_of(Config.HERBALIST_MATERIAL_ITEM), errand.herbs)
 	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
 	if errand != null:
 		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
+		var short: bool = inv.count_of(Config.HERBALIST_MATERIAL_ITEM) < errand.herbs
+		errand.herbs_had = errand.herbs_had or errand.herbs > 0 and not short
+		if errand.up and not there and short and not errand.herbs_had:
+			errand.tells = NamesKo.hint_herbs() if errand.wants.is_empty() else NamesKo.hint_herbs_too()
+			if errand.wants.is_empty():
+				return NamesKo.next_herbs(inv.count_of(Config.HERBALIST_MATERIAL_ITEM), errand.herbs)
 	return NamesKo.next_leader(errand.way if errand != null else "", errand.deep if errand != null else "")
 
 
@@ -5878,9 +5891,11 @@ class Errand:
 	## The leader before the anvil, while its iron is out: he was sent before (`sent`), and is now (`goes`).
 	var sent: bool = false
 	var goes: bool = false
-	## The healing herbs he is to go to the leader with (herbs_for), and what the row says of a thing that is not bought.
+	## The healing herbs he is to go to the leader with (herbs_for), and what the row says of a thing that is not bought (by turns with `wants`, if both are).
 	var herbs: int = 0
+	var herbs_had: bool = false  # once he had them all: neither line nor row speaks of them again (docs/design/life-first.md, ○)
 	var tells: String = ""
+	var in_turn: String = ""  # what the row says next, when it says two things by turns (Main._errand_hint): their plate is as wide as the wider needs
 
 	func ask(id: StringName, p_others: bool) -> void:
 		wants = id if Shop.offer_of(id) != null else &""
@@ -5938,6 +5953,9 @@ var _way_in_of: WorldData = null
 ## IMPL: what is in the bags, his own and the one he dropped, is looked through so often for the row (this runs every tick).
 const ERRAND_LOOK_TICKS: int = 30
 var _sent_down: bool = false
+## This sitting, sent to the leader, he had all the herbs a herbalist is to go with (Errand.herbs): spent since, the line does not send him for them again.
+## Those he had and sold before that do not count: he had not been told of them.
+var _herbs_had: bool = false
 var _fell_said: Dictionary[StringName, String] = {}
 var _fell_looked: int = -ERRAND_LOOK_TICKS
 var _fell_from: int = -1
@@ -5951,6 +5969,7 @@ func _errand() -> Errand:
 	e.up = player.data.map_id == Config.MAP_SURFACE
 	e.sent = _sent_down
 	e.herbs = herbs_for(player.class_id())
+	e.herbs_had = _herbs_had
 	e.shop = world_shop()  # a guest down there: as it was when he left
 	if e.up:
 		e.way = _way_down()
@@ -5975,7 +5994,12 @@ func _guest() -> bool:
 	return _in_session() and net.role == NetSession.Role.CLIENT
 
 
-## The row under the line for `e`, after the line has asked: the money and what would bring more, or when the stock is back.
+## PROVISIONAL (not in the docs): how long the row under the line says each of two things (Errand.wants and Errand.tells) before the other.
+const HINT_TURN_TICKS: int = 8 * 60
+
+
+## The row under the line for `e`, after the line has asked: the money and what would bring more, or when the stock is back; with something else to
+## tell besides, the two by turns.
 func _errand_hint(e: Errand) -> String:
 	if e.wants.is_empty():
 		return e.tells
@@ -5996,7 +6020,11 @@ func _errand_hint(e: Errand) -> String:
 			e.goods = _worth.x
 			e.tree = _worth.y
 			e.herb = _worth.z
-	return e.hint()
+	if e.tells.is_empty():
+		return e.hint()
+	var second: bool = _ticks_run % (2 * HINT_TURN_TICKS) >= HINT_TURN_TICKS
+	e.in_turn = e.hint() if second else e.tells
+	return e.tells if second else e.hint()
 
 
 ## On which side of the player the first dungeon's way in lies ("": on his screen, or there is none).
@@ -6907,10 +6935,11 @@ func _say_what_sells(why: String) -> void:
 	if why != Shop.WHY_MONEY or _sells_told:
 		return
 	var outside: Array[StringName] = []
+	var herbs: int = herbs_for(player.class_id())  # a herbalist is not told to sell what the next step's line has him gather
 	for id: StringName in [&"wild_healing", &"log"] as Array[StringName]:
-		if Shop.still_buys(id, sale_day()) > 0:
+		if Shop.still_buys(id, sale_day()) > 0 and (id != Config.HERBALIST_MATERIAL_ITEM or player.inventory.count_of(id) >= herbs):
 			outside.append(Shop.lane_of(id))
-	var text: String = NamesKo.sells_how(best_to_sell(player.inventory, sale_day()), outside)
+	var text: String = NamesKo.sells_how(best_to_sell(player.inventory, sale_day(), herbs), outside)
 	if text.is_empty():
 		return  # none of it today
 	_sells_told = true
@@ -6923,15 +6952,16 @@ func sale_day() -> WorldProgress:
 
 
 ## Which of what grows outside in bag `inv` (herbs, mushrooms, logs; the stones are the anvil's) the merchant pays the most for, all of it together
-## (&"": none): never what is hard to come by, nor what he buys no more of today (`day`: Shop.still_buys).
-static func best_to_sell(inv: Inventory, day: WorldProgress = null) -> StringName:
+## (&"": none): never what is hard to come by, nor what he buys no more of today (`day`: Shop.still_buys), nor the `herbs` healing herbs he is to keep.
+static func best_to_sell(inv: Inventory, day: WorldProgress = null, herbs: int = 0) -> StringName:
 	var out: StringName = &""
 	var most: int = 0
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
 		if s == null or Config.STONES.has(s.id) or (s.id != &"log" and ItemDB.get_def(s.id).kind != ItemDB.Kind.GATHERABLE):
 			continue
-		var brings: int = mini(Shop.pays_for(s.id) * inv.count_of(s.id), Shop.still_buys(s.id, day))
+		var kept: int = herbs if s.id == Config.HERBALIST_MATERIAL_ITEM else 0
+		var brings: int = mini(Shop.pays_for(s.id) * (inv.count_of(s.id) - kept), Shop.still_buys(s.id, day))
 		if brings > most:
 			most = brings
 			out = s.id
@@ -9755,7 +9785,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], options.test_dungeon2_heretics, options)  # 2-4b (a host: SessionHost)
 		combat_views[Config.MAP_DUNGEON2].sync(players_on(Config.MAP_DUNGEON2))
 	if not options.test_gear.is_empty() and not _in_session():
-		GearShow.start(self, options.test_gear, options.frames)
+		GearShow.start(self, options.test_gear, options.frames, not options.screenshot.is_empty())
 	marker.refresh()
 
 

@@ -27,7 +27,7 @@ extends CanvasLayer
 ## yet (M9b) shows a dim diamond; 2-3: a skill's name or why its key was refused shows as a line of text over the row, in place of
 ## M9a's red frame), and above it the class
 ## resource: a bar in the class's colour, or (the herbalist, whose material is items) one pip per healing herb carried, and from where the
-## signature's cost is on it a line to the signature's slot (skill_cost_way).
+## signature's cost is on it a line to the signature's slot (skill_cost_way). In the turned look all of that stands elsewhere (SkillRow).
 ## M10a (PLACEHOLDERS drawn in code): the zeal's icon (EffectMarks.Kind.ZEAL) and time-left bar after the other effects', and the
 ## local player's turn prompt while its turn's window is open (Main: show_prayer_prompt): the arrow's key
 ## (PrayerMark.prompt_texture) at the top centre and the window bar draining under it.
@@ -207,8 +207,6 @@ const BOSS_FILL: Color = Color8(0xc8, 0x32, 0x1f)
 ## 2-3 (offline): the time-of-day mark right of the HP bar (TIME_MARK px square): a gold sun by day, a half sun at dusk and dawn, an ivory
 ## moon at night.
 const TIME_MARK: int = 5
-## Where the bars at the top left and that mark end: no note's plate comes nearer the left.
-const BARS_END: int = BAR_AT.x + HP_BAR.x + 4 + TIME_MARK + 2
 const TIME_SUN: Color = Color8(0xf4, 0xc9, 0x5d)     # §4 faith gold
 const TIME_MOON: Color = Color8(0xef, 0xe3, 0xc6)    # §4 faith ivory
 const BOSS_LOST: Color = Color8(0x2a, 0x08, 0x08)
@@ -410,7 +408,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	get_viewport().size_changed.connect(_redraw_soon)
+	get_viewport().size_changed.connect(_resized)
 
 
 ## Shows `inv` (the local player's inventory).
@@ -496,6 +494,8 @@ func _on_dash_refused() -> void:
 
 ## 2-3 (Main; 2-4a: in a session too): the hour's mark (DayClock.Phase; -1 = none: a client before the host's first word).
 var time_phase: int = -1
+## How much of the day, or of the night, is gone, in steps of SkillRow's dial (0 without it).
+var time_step: int = 0
 
 # --- playtest: guide ---------------------------------------------------------------------------------------------------------------
 ## PROVISIONAL (playtest 2026-12-11, not in the docs): the next step's line at the top middle (under any note that would run into it), its
@@ -513,6 +513,8 @@ const DEAD_BAG_GAP: int = 6
 ## The next step (Main, every tick): [key, words] ([] = none), and the dim row under it ("" = none).
 var next_step: PackedStringArray = PackedStringArray()
 var next_hint: String = ""
+## What the row says by turns with that ("" = nothing): the plate keeps room for it, or it would grow and shrink at each turn.
+var next_hint_other: String = ""
 var _next_step_key: String = ""
 ## Main, while the local player is down: nobody else on its map (no one could come).
 var down_alone: bool = false
@@ -527,12 +529,13 @@ var dead_bag: bool = false
 var dead_waits: bool = false
 
 
-## playtest start-1: the first hour's next step `words` (key `key` before it, "" = none; empty words hide it), `hint` under it. Redraws when it, or
-## whether it shows, changes.
-func show_next_step(words: String, key: String = "", hint: String = "") -> void:
+## playtest start-1: the first hour's next step `words` (key `key` before it, "" = none; empty words hide it), `hint` under it (`other`: next_hint_other).
+## Redraws when it, or whether it shows, changes.
+func show_next_step(words: String, key: String = "", hint: String = "", other: String = "") -> void:
 	next_step = PackedStringArray() if words.is_empty() else PackedStringArray([key, words])
 	next_hint = "" if words.is_empty() else hint
-	var k: String = "%s|%s|%s" % [" ".join(next_step), next_hint, next_step_shown()]
+	next_hint_other = "" if next_hint.is_empty() else other
+	var k: String = "%s|%s|%s|%s" % [" ".join(next_step), next_hint, next_hint_other, next_step_shown()]
 	if k != _next_step_key:
 		_next_step_key = k
 		_redraw_soon()
@@ -592,7 +595,7 @@ func step_end() -> int:
 
 func _next_step_width() -> int:
 	var key: String = "" if next_step[0].is_empty() else key_tag(next_step[0])
-	return maxi(UiText.width(key) + (0 if key.is_empty() else Config.PROMPT_KEY_GAP) + UiText.width(next_step[1]), UiText.width(next_hint))
+	return maxi(UiText.width(key) + (0 if key.is_empty() else Config.PROMPT_KEY_GAP) + UiText.width(next_step[1]), maxi(UiText.width(next_hint), UiText.width(next_hint_other)))
 
 
 func _draw_next_step() -> void:
@@ -609,10 +612,12 @@ func _draw_next_step() -> void:
 	UiText.draw(canvas, at + Vector2i((w - UiText.width(next_hint)) / 2, UiText.LINE + 1), next_hint, UiText.DIM)
 
 
-func show_time(phase: int) -> void:
-	if phase != time_phase:
+func show_time(phase: int, gone: float = 0.0) -> void:
+	var step: int = roundi(gone * SkillRow.DIAL_STEPS) if SkillRow.on() else 0
+	if phase != time_phase or step != time_step:
 		rev += 1  # R85 (perf [8])
 	time_phase = phase
+	time_step = step
 
 
 ## The pause (alone: the world stands still) stops the texts' time too: a note is there for the rest of its time afterwards.
@@ -655,7 +660,7 @@ func _process(_delta: float) -> void:
 		_watch_first_keys()
 		_keep_off_speech()
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
-			+ "|%d|%s|%s|%s|%d" % [time_phase, effects_key(), signs(), first_key_lines(), _blink_step()]
+			+ "|%d/%d|%s|%s|%s|%d" % [time_phase, time_step, effects_key(), signs(), first_key_lines(), _blink_step()]
 		if key != _shown:
 			_shown = key
 			_dirty = true
@@ -677,6 +682,14 @@ var _dirty: bool = false
 func _redraw_soon() -> void:
 	rev += 1
 	_dirty = true
+
+
+## Another window, and so maybe other picture units (MapCam.screen): what stands open is drawn anew where the mouse now finds it.
+func _resized() -> void:
+	_redraw_soon()
+	for panel: CanvasItem in [crafting, chest, shop, collection, choice] as Array[CanvasItem]:
+		if panel != null:
+			panel.queue_redraw()
 
 
 ## What the chest aimed at holds most of (Main._show_prompt: item -> how many; `peeking` with none: it is empty), drawn beside the prompt.
@@ -717,7 +730,7 @@ func _draw_peek(at: Rect2i, view: Vector2i) -> void:
 		if tex != null:
 			canvas.draw_texture(tex, Vector2(o))
 		if peek[id] > 1:
-			draw_digits(canvas, peek[id], o + Vector2i(SLOT - 4, SLOT - 4))
+			draw_count(canvas, peek[id], o + Vector2i(SLOT - 4, SLOT - 4))
 		o.x += PEEK_STEP
 
 
@@ -1296,17 +1309,18 @@ var turn_hint: TurnHint = null:
 
 ## The hotbar was turned by its keys (Main.select_hotbar). Counted while this is told: a list scrolled in a shop turns it too, unseen.
 func turned() -> void:
-	if not turn_hint_rect().has_area():
+	if turn_hint == null or not turn_hint_rect().has_area():
 		return
 	turn_hint.turned()
 	if turn_hint.over():
 		turn_hint = null
 
 
-## Where that stands: left of the hotbar, and of the armour slot while it shows. No area: not now (one thing or none to pick, the bag open,
+## Where that stands: left of the hotbar, and of the armour slot while it shows; in the turned look the mouse stays (without it every judge asked how the
+## eight are picked). No area: not now (one thing or none to pick, the bag open,
 ## a window that reaches down there, down).
 func turn_hint_rect() -> Rect2i:
-	if turn_hint == null or inventory == null or open or _panel_top_right() or player == null or not is_instance_valid(player) or player.vitals.life != Vitals.Life.ALIVE \
+	if (turn_hint == null and (Pad.on or not SkillRow.on())) or inventory == null or open or _panel_top_right() or player == null or not is_instance_valid(player) or player.vitals.life != Vitals.Life.ALIVE \
 			or range(inventory.hotbar_size).filter(func(i: int) -> bool: return inventory.stack_at(i) != null).size() < 2:
 		return Rect2i()
 	var beside: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size()) if Gear.frailest(inventory) != null else slot_origin(0, inventory.hotbar_size, view_size())
@@ -1376,7 +1390,7 @@ func signs() -> Array[Array]:
 func sign_at(i: int, effects: int) -> Vector2i:
 	if effects + i < SIGN_ROWS:
 		return effect_icon_at(effects + i) + Vector2i(0, (EffectMarks.FABLE_SIZE - 9) / 2)
-	var at: Vector2i = BAR_AT + Vector2i(HP_BAR.x + 4 + TIME_MARK + SIGN_GAP, -2)
+	var at: Vector2i = Vector2i(bars_end() - 2 + SIGN_GAP, BAR_AT.y - 2)
 	var its: Array[Array] = signs()
 	for k: int in range(maxi(SIGN_ROWS - effects, 0), i):
 		var text: String = its[k][0]
@@ -1469,7 +1483,7 @@ static func down_block_tall() -> int:
 
 ## The px a note's row may be wide with no panel open (note_rows).
 static func note_room(view: Vector2i) -> int:
-	return view.x - 4 - NOTE_PAD - BARS_END
+	return view.x - 4 - NOTE_PAD - bars_end()
 
 
 ## Playtest 12-11: the dark plate behind a note whose line starts at `at` (its top; the right end, or with `left` the left end).
@@ -1819,7 +1833,7 @@ func skill_slot_at(point: Vector2) -> int:
 		return -1
 	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
 	for slot: int in SkillState.SLOT_COUNT:
-		if Rect2(Rect2i(skill_slot_origin(slot, hotbar, view_size()), Vector2i(SLOT, SLOT))).has_point(point):
+		if Rect2(skill_slot_rect(slot, hotbar, view_size())).has_point(point):
 			return slot
 	return -1
 
@@ -1832,7 +1846,7 @@ func heal_shown() -> bool:
 
 func over_heal(point: Vector2) -> bool:
 	return heal_shown() and not collection.is_open() \
-		and Rect2(Rect2i(heal_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(point)
+		and Rect2(heal_slot_rect(inventory.hotbar_size, view_size())).has_point(point)
 
 
 func heal_next() -> ItemStack:
@@ -1928,8 +1942,8 @@ func _draw_skill_text(view: Vector2i, now: int) -> void:
 
 ## 2-3: the top middle of the skill row's line (its bottom SKILL_TEXT_GAP px over the resource bar's frame).
 static func skill_text_at(hotbar: int, view: Vector2i) -> Vector2i:
-	var bar: Rect2i = skill_bar_rect(hotbar, view)
-	return Vector2i(bar.position.x + bar.size.x / 2, bar.position.y - 1 - SKILL_TEXT_GAP - UiText.LINE)
+	var left: int = skill_slot_origin(0, hotbar, view).x
+	return Vector2i((left + skill_slot_rect(Skills.Slot.SIGNATURE, hotbar, view).end.x) / 2, skill_row_top(hotbar, view) - SKILL_TEXT_GAP - UiText.LINE)
 
 
 ## Quality 12-11: the top-left of the skill row's line `text`: centred over the row (skill_text_at), but its plate never left of its first slot, where the
@@ -2278,7 +2292,7 @@ func skills_key() -> String:
 	parts.append(str(_skill_waiting))
 	for slot: int in SkillState.SLOT_COUNT:
 		_skill_dims[slot] = skill_dim(player, slot)
-		parts.append("%d/%d/%d" % [skill_veil_rows(player, slot), 1 if player.skills.shows_refusal(slot) else 0, 1 if _skill_dims[slot] else 0])
+		parts.append("%d/%d/%d" % [skill_veil_rows(player, slot, SkillRow.ICON if SkillRow.on() else SKILL_INNER.size.y), 1 if player.skills.shows_refusal(slot) else 0, 1 if _skill_dims[slot] else 0])
 	if heal_shown():
 		var next: ItemStack = heal_next()
 		parts.append("heal%d/%d/%s/%s" % [Potions.heal_count(inventory), next.grade if next != null else -1, player.waits_to_drink(), vow_mark(next) if next != null else ""])
@@ -2298,13 +2312,13 @@ static func skill_dim(p: Player, slot: int) -> bool:
 	return false
 
 
-## M9a: the rows of a slot's inner area its cooldown veil covers (0 = ready): the share of the cooldown left, rounded up.
-static func skill_veil_rows(p: Player, slot: int) -> int:
+## M9a: the rows of a slot's inner area (`of` of them) its cooldown veil covers (0 = ready): the share of the cooldown left, rounded up.
+static func skill_veil_rows(p: Player, slot: int, of: int = SKILL_INNER.size.y) -> int:
 	var left: int = p.skills.cooldown(slot)
 	if left <= 0:
 		return 0
 	var full: int = maxi(Skills.cooldown_ticks(Skills.slot_skill(p, slot)), left)
-	return clampi(ceili(float(left) / full * SKILL_INNER.size.y), 1, SKILL_INNER.size.y)
+	return clampi(ceili(float(left) / full * of), 1, of)
 
 
 ## What the bars show now (redrawn when it changes).
@@ -2330,6 +2344,8 @@ static func effect_fill(ticks: int, durations: PackedInt32Array) -> int:
 ## M6a: the top-left of the HUD's effect icon `i` (in effect_kinds order), EFFECT_ICON_GAP below the stamina bar; 2-3: one row each
 ## (EFFECT_ROW apart), its words to the right.
 static func effect_icon_at(i: int) -> Vector2i:
+	if SkillRow.on():
+		return Vector2i(BAR_AT.x, SkillRow.EFFECTS_TOP + i * EFFECT_ROW)
 	return BAR_AT + Vector2i(0, HP_BAR.y + 3 + STAMINA_BAR.y + EFFECT_ICON_GAP + i * EFFECT_ROW)
 
 
@@ -2441,17 +2457,47 @@ static func armor_slot_origin(hotbar: int, view: Vector2i) -> Vector2i:
 
 ## M9a: top-left of skill slot `slot` (Skills.Slot: 1 2 3 R from the left), SKILL_GAP right of the hotbar's last slot.
 static func skill_slot_origin(slot: int, hotbar: int, view: Vector2i) -> Vector2i:
+	return skill_slot_rect(slot, hotbar, view).position
+
+
+static func skill_slot_rect(slot: int, hotbar: int, view: Vector2i) -> Rect2i:
+	if SkillRow.on():
+		return SkillRow.slot_rect(slot, hotbar, view)
 	var last: Vector2i = slot_origin(hotbar - 1, hotbar, view)
-	return Vector2i(last.x + SLOT + SKILL_GAP + slot * (SLOT + GAP), last.y)
+	return Rect2i(last.x + SLOT + SKILL_GAP + slot * (SLOT + GAP), last.y, SLOT, SLOT)
 
 
 ## The top-left of the drink key's slot (heal_shown), SKILL_GAP right of the skill row.
 static func heal_slot_origin(hotbar: int, view: Vector2i) -> Vector2i:
-	return skill_slot_origin(SkillState.SLOT_COUNT - 1, hotbar, view) + Vector2i(SLOT + SKILL_GAP, 0)
+	return heal_slot_rect(hotbar, view).position
 
 
-## M9a: the resource bar's inside (its 1 px dark frame around it): over the skill row, one px in from its ends.
+static func heal_slot_rect(hotbar: int, view: Vector2i) -> Rect2i:
+	if SkillRow.on():
+		return SkillRow.heal_rect(hotbar, view)
+	return Rect2i(skill_slot_origin(SkillState.SLOT_COUNT - 1, hotbar, view) + Vector2i(SLOT + SKILL_GAP, 0), Vector2i(SLOT, SLOT))
+
+
+## The top of all that stands there, the bar's frame or the slots' (wide key names stand over it: skill_text_lift).
+static func skill_row_top(hotbar: int, view: Vector2i) -> int:
+	return (skill_slot_origin(0, hotbar, view) if SkillRow.on() else skill_bar_rect(hotbar, view).position).y - 1
+
+
+## Where the bars at the top left begin, and where they and the hour's mark end: no note's plate comes nearer the left.
+static func bars_at() -> Vector2i:
+	return BAR_AT + (Vector2i(SkillRow.BARS_IN, 0) if SkillRow.on() else Vector2i.ZERO)
+
+
+static func bars_end() -> int:
+	if SkillRow.on():
+		return SkillRow.DIAL.end.x + 2
+	return bars_at().x + HP_BAR.x + 4 + TIME_MARK + 2
+
+
+## M9a: the resource bar's inside (its 1 px dark frame around it): over the skill row, one px in from its ends; in the turned look under the breath's.
 static func skill_bar_rect(hotbar: int, view: Vector2i) -> Rect2i:
+	if SkillRow.on():
+		return SkillRow.METER
 	var o: Vector2i = skill_slot_origin(0, hotbar, view)
 	var w: int = SkillState.SLOT_COUNT * SLOT + (SkillState.SLOT_COUNT - 1) * GAP
 	return Rect2i(Vector2i(o.x + 1, o.y - SKILL_BAR_GAP - 1 - SKILL_BAR_H), Vector2i(w - 2, SKILL_BAR_H))
@@ -2460,8 +2506,8 @@ static func skill_bar_rect(hotbar: int, view: Vector2i) -> Rect2i:
 ## What the slots at the picture's bottom cover, the hotbar's, the skills' with their bar and the drink key's: down to the edge (ShotMarks).
 static func bar_covers(hotbar: int, view: Vector2i) -> Rect2:
 	var from: Vector2i = slot_origin(0, hotbar, view)
-	var top: int = skill_bar_rect(hotbar, view).position.y - 1
-	return Rect2(from.x, top, heal_slot_origin(hotbar, view).x + SLOT - from.x, view.y - top)
+	var top: int = skill_row_top(hotbar, view)
+	return Rect2(from.x, top, heal_slot_rect(hotbar, view).end.x - from.x, view.y - top)
 
 
 ## M9a: how many herb pips fit the bar.
@@ -2504,6 +2550,10 @@ func _draw_skill_row() -> void:
 		return
 	var view: Vector2i = view_size()
 	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
+	if SkillRow.on():
+		_draw_skills_apart(hotbar, view)
+		_draw_meter()
+		return
 	var class_id: String = player.class_id()
 	var way: Array[Rect2i] = skill_cost_way(class_id, hotbar, view)
 	if not way.is_empty():
@@ -2573,23 +2623,97 @@ func _draw_heal_slot() -> void:
 	if not heal_shown():
 		return
 	var view: Vector2i = view_size()
-	var o: Vector2i = heal_slot_origin(inventory.hotbar_size, view)
-	var r: Rect2i = Rect2i(o, Vector2i(SLOT, SLOT))
+	var r: Rect2i = heal_slot_rect(inventory.hotbar_size, view)
+	var o: Vector2i = r.position
 	var next: ItemStack = heal_next()
-	canvas.draw_rect(Rect2(r), FILL)
-	_frame(r, SELECT if player.waits_to_drink() else FRAME_DARK)
-	_frame(r.grow(-1), FRAME)
+	if SkillRow.on():
+		SkillRow.frame(canvas, r, SELECT if player.waits_to_drink() else FRAME)
+		o += SkillRow.ICON_AT - Vector2i.ONE  # as a slot whose picture is there
+	else:
+		canvas.draw_rect(Rect2(r), FILL)
+		_frame(r, SELECT if player.waits_to_drink() else FRAME_DARK)
+		_frame(r.grow(-1), FRAME)
 	canvas.draw_texture(ItemIcons.texture_for(HEAL_ITEM), Vector2(o + Vector2i(1, 1)), Color.WHITE if next != null else Color(1, 1, 1, SKILL_DIM_ALPHA))
 	if next != null:
 		if next.grade == ItemDB.Grade.FINE:
-			canvas.draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), FINE_MARK)
-		draw_digits(canvas, Potions.heal_count(inventory), o + HEAL_COUNT_AT)
+			canvas.draw_rect(Rect2(Vector2(r.position + SkillRow.HEAL_FINE_AT if SkillRow.on() else o + Vector2i(2, 2)), Vector2(2, 2)), FINE_MARK)
+		draw_count(canvas, Potions.heal_count(inventory), r.position + SkillRow.HEAL_COUNT_AT if SkillRow.on() else o + HEAL_COUNT_AT)
 		if not vow_mark(next).is_empty():
-			draw_breaks(canvas, o)
-	_draw_key_small(o, skill_key_small(key_name(HEAL_ACTION)))
+			draw_breaks(canvas, o - Vector2i(SkillRow.BREAKS_LEFT if SkillRow.on() else 0, 0))
+	if not SkillRow.on():
+		_draw_key_small(o, skill_key_small(key_name(HEAL_ACTION)))
 	var plate: Rect2i = heal_key_plate(inventory.hotbar_size, view)
 	if plate.has_area():
 		_draw_key_plate(plate, skill_key_text(key_name(HEAL_ACTION)))
+
+
+## The skills in the turned look (SkillRow): R's frame is ivory once it can be paid.
+func _draw_skills_apart(hotbar: int, view: Vector2i) -> void:
+	var now: int = Time.get_ticks_msec()
+	var paid: bool = Skills.can_spend_signature(player)
+	var keys: Array[Rect2i] = SkillRow.keys(hotbar, view)
+	for slot: int in SkillState.SLOT_COUNT:
+		var r: Rect2i = SkillRow.slot_rect(slot, hotbar, view)
+		var skill: StringName = Skills.slot_skill(player, slot)
+		var signature: bool = slot == Skills.Slot.SIGNATURE
+		var flashes: bool = now < _flash_until[slot]
+		if flashes and signature:
+			SkillRow.plate(canvas, r.grow(2), SELECT, SkillRow.CUT + 1)
+		SkillRow.frame(canvas, r, SELECT if slot == _skill_waiting else skill_back if flashes and not signature else DIGIT if signature and paid else FRAME)
+		var dim: bool = skill.is_empty() or (slot < _skill_dims.size() and _skill_dims[slot])
+		canvas.draw_texture(SkillIcons.lock_texture() if skill.is_empty() else SkillIcons.texture_for(skill), Vector2(r.position + SkillRow.ICON_AT),
+			Color(1, 1, 1, SKILL_DIM_ALPHA) if dim else Color.WHITE)
+		var rows: int = skill_veil_rows(player, slot, SkillRow.ICON)
+		if rows > 0:
+			var veil: Rect2i = Rect2i(r.position + SkillRow.ICON_AT, Vector2i(SkillRow.ICON, rows))
+			canvas.draw_rect(Rect2(veil), SKILL_VEIL)
+			canvas.draw_rect(Rect2(veil.position.x, veil.end.y - 1, veil.size.x, 1), SKILL_SWEEP)
+		if not skill.is_empty():
+			_draw_key_plate(keys[slot], skill_key_shown(slot), SkillRow.KEY_SHORT if signature and not paid else DIGIT)
+
+
+## What R is paid from, there: the class's bar, or the healing herbs carried, one leaf each.
+func _draw_meter() -> void:
+	var class_id: String = player.class_id()
+	if Skills.signature_cost(class_id) <= 0:
+		return
+	var r: Rect2i = SkillRow.METER
+	var paid: bool = Skills.can_spend_signature(player)
+	var whole: Color = RESOURCE_COLOURS.get(class_id, SKILL_COST_MARK)
+	var colour: Color = whole if paid else whole.darkened(SkillRow.SHORT_BY)
+	var cap: int = Skills.resource_cap(class_id)
+	var have: int = Skills.resource_of(player)
+	var now: int = Time.get_ticks_msec()
+	canvas.draw_rect(Rect2(r.grow(1)), FRAME_DARK)
+	canvas.draw_rect(Rect2(r), SkillRow.TROUGH)
+	if SkillRow.MARKS.has(class_id):
+		SkillRow.dots(canvas, SkillRow.MARKS[class_id], Vector2i(BAR_AT.x + 1, r.position.y + 1), whole)
+	if cap <= 0:
+		for i: int in r.size.x / SkillRow.LEAF_STEP:
+			SkillRow.dots(canvas, SkillRow.LEAF, r.position + Vector2i(i * SkillRow.LEAF_STEP, 0), colour if i < have else SkillRow.LEAF_NONE, false)
+	else:
+		var to: Callable = func(n: int) -> int: return clampi(ceili(float(n) / cap * r.size.x), 0, r.size.x)
+		var kept: int = to.call(have)
+		var part: Callable = func(from: int, end: int, of: Color) -> void:
+			if end > from:
+				canvas.draw_rect(Rect2(r.position.x + from, r.position.y, end - from, r.size.y), of)
+		part.call(0, kept, colour)
+		canvas.draw_rect(Rect2(r.position.x, r.end.y - 1, kept, 1), colour.darkened(SkillRow.SHORT_BY))
+		if player.skills.dashed > 0:  # a thief's next blade: what it would add shows ahead of the run
+			part.call(kept, to.call(have + Thief.next_adds(player.skills)), Color(whole, NEXT_ALPHA))
+		if now < _run_broke_until:
+			part.call(kept, to.call(_run_broke), Color(SKILL_TEXT_REFUSED, float(_run_broke_until - now) / RUN_BROKE_MS))
+		if player.skills.husk > 0 or now < _husk_struck_until:
+			var round_it: Rect2i = r.grow(1)
+			_frame(round_it, HUSK_FRAME if player.skills.husk > 0 else SELECT)
+			if player.skills.husk > 0:
+				var left: int = ceili(float(player.skills.husk) / Skills.num_i(Thief.HUSK, "husk_ticks") * round_it.size.x)
+				canvas.draw_rect(Rect2(round_it.position.x + left, round_it.position.y, round_it.size.x - left, 1), FRAME_DARK)
+	var x: int = SkillRow.cost_x(class_id)
+	var key: Rect2i = SkillRow.cost_key(class_id)
+	canvas.draw_rect(Rect2(x - 1, r.position.y, 3, key.position.y - r.position.y), FRAME_DARK)
+	canvas.draw_rect(Rect2(x, r.position.y, 1, key.position.y - r.position.y), SELECT if paid else SKILL_COST_MARK)
+	_draw_key_plate(key, skill_key_shown(Skills.Slot.SIGNATURE), DIGIT if paid else SkillRow.KEY_SHORT)
 
 
 ## The key `text` of the skill slot at `o` on a cap over the slot's lower edge ("": it stands above the slot, _draw_key_plate). In the corner and bare, as it
@@ -2610,16 +2734,16 @@ static func _key_dot(sign_: String, k: int) -> bool:
 
 
 ## 2-2: the whole name (playtest2 menus-5b) of a key that does not go on a cap, over the slot.
-func _draw_key_plate(plate: Rect2i, text: String) -> void:
-	_draw_key_cap(plate)
-	canvas.draw_string(UiText.FONT, Vector2(plate.position.x + 1, plate.end.y - 1), Pad.words(text), HORIZONTAL_ALIGNMENT_LEFT, -1, UiText.SIZE, FRAME_DARK)
+func _draw_key_plate(plate: Rect2i, text: String, face: Color = DIGIT) -> void:
+	_draw_key_cap(plate, face)
+	canvas.draw_string(UiText.FONT, Vector2(plate.position.x + (plate.size.x - UiText.width(text) + 1) / 2, plate.end.y - 1), Pad.words(text), HORIZONTAL_ALIGNMENT_LEFT, -1, UiText.SIZE, FRAME_DARK)
 
 
 ## A key as it lies on a keyboard: pale, its near side darker, a dark edge round it.
-func _draw_key_cap(cap: Rect2i) -> void:
+func _draw_key_cap(cap: Rect2i, face: Color = DIGIT) -> void:
 	canvas.draw_rect(Rect2(cap.grow(1)), FRAME_DARK)
-	canvas.draw_rect(Rect2(cap), DIGIT)
-	canvas.draw_rect(Rect2(cap.position.x, cap.end.y - 1, cap.size.x, 1), KEY_SIDE)
+	canvas.draw_rect(Rect2(cap), face)
+	canvas.draw_rect(Rect2(cap.position.x, cap.end.y - 1, cap.size.x, 1), KEY_SIDE if face == DIGIT else face.darkened(SkillRow.SHORT_BY))
 
 
 ## How high a small cap is, how far it hangs out under its slot (px; the dark edge comes on top: BOTTOM), and how many letters go on one: two such
@@ -2685,6 +2809,8 @@ static func skill_key_plate(o: Vector2i, text: String) -> Rect2i:
 
 ## Those over the skill row by slot (no area: that slot's is a small one): one that would run into the one before it stands a row higher.
 static func skill_key_plates(hotbar: int, view: Vector2i) -> Array[Rect2i]:
+	if SkillRow.on():
+		return SkillRow.keys(hotbar, view)
 	var out: Array[Rect2i] = []
 	for slot: int in SkillState.SLOT_COUNT:
 		var text: String = skill_key_shown(slot)
@@ -2700,6 +2826,8 @@ static func skill_key_plates(hotbar: int, view: Vector2i) -> Array[Rect2i]:
 ## The same over the drink key's slot (no area: it is on a small one), a row higher where it would run into the signature's.
 static func heal_key_plate(hotbar: int, view: Vector2i) -> Rect2i:
 	var name_: String = key_name(HEAL_ACTION)
+	if SkillRow.on():
+		return SkillRow.heal_key(skill_key_text(name_), hotbar, view)
 	if name_.is_empty() or not skill_key_small(name_).is_empty():
 		return Rect2i()
 	var plate: Rect2i = skill_key_plate(heal_slot_origin(hotbar, view), skill_key_text(name_))
@@ -2890,7 +3018,7 @@ func pad_targets() -> Array[Rect2i]:
 			out.append(worn.named())
 		if player != null and is_instance_valid(player) and player.skills_on:
 			for slot: int in SkillState.SLOT_COUNT:  # to read their cards: a press does nothing
-				out.append(Rect2i(skill_slot_origin(slot, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
+				out.append(skill_slot_rect(slot, inventory.hotbar_size, view))
 	return out
 
 
@@ -3060,7 +3188,7 @@ func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:
 	if stack.grade == ItemDB.Grade.FINE:
 		canvas.draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), FINE_MARK)
 	if stack.count > 1:
-		draw_digits(canvas, stack.count, o + Vector2i(SLOT - 3, SLOT - 3))
+		draw_count(canvas, stack.count, o + Vector2i(SLOT - 3, SLOT - 3))
 	if stack.worn():
 		draw_durability(canvas, o, stack.durability, stack.max_durability())  # M7a
 	else:
@@ -3072,7 +3200,10 @@ func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:
 
 ## The stamina bar's colour: whether there is enough for a dash (Player.dash_cost).
 func stamina_color() -> Color:
-	return STAMINA_FILL if player.vitals.stamina >= player.dash_cost() else STAMINA_LOW
+	var enough: bool = player.vitals.stamina >= player.dash_cost()
+	if SkillRow.on():
+		return SkillRow.BREATH if enough else SkillRow.BREATH_LOW
+	return STAMINA_FILL if enough else STAMINA_LOW
 
 
 ## What the fallen player is told under their bars.
@@ -3096,10 +3227,14 @@ func _draw_vitals() -> void:
 		return
 	var v: Vitals = player.vitals
 	var view: Vector2i = view_size()
-	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
-	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
+	var breath: Vector2i = bars_at() + Vector2i(0, SkillRow.STAMINA_DOWN if SkillRow.on() else HP_BAR.y + 3)
+	if SkillRow.on():
+		SkillRow.dots(canvas, SkillRow.HEART, BAR_AT + Vector2i(1, 0), SkillRow.HEART_RED)
+		SkillRow.dots(canvas, SkillRow.BOLT, Vector2i(BAR_AT.x + 1, breath.y - 1), stamina_color())
+	_bar(bars_at(), HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
+	_bar(breath, STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, stamina_color(), FILL)
 	if Time.get_ticks_msec() < _breathless_until:
-		_frame(Rect2i(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR).grow(1), SKILL_TEXT_REFUSED)
+		_frame(Rect2i(breath, STAMINA_BAR).grow(1), SKILL_TEXT_REFUSED)
 	# M6a: an icon per effect (EffectMarks), its time left as a 1 px bar under it. M10a: the zeal after them. 2-3: its words beside it.
 	var kinds: Array[int] = effect_kinds(player)
 	for i: int in kinds.size():
@@ -3151,9 +3286,12 @@ func _plated(at: Vector2i, text: String) -> void:
 	UiText.draw(canvas, at, text, UiText.INK, 1)
 
 
-## 2-3: the hour's mark right of the HP bar (nothing for -1).
+## 2-3: the hour's mark right of the HP bar (nothing for -1); in the turned look a dial.
 func _draw_time_mark() -> void:
 	if time_phase < 0:
+		return
+	if SkillRow.on():
+		SkillRow.dial(canvas, time_phase, float(time_step) / SkillRow.DIAL_STEPS)
 		return
 	var at: Vector2 = Vector2(BAR_AT + Vector2i(HP_BAR.x + 4, -1))
 	var c: Vector2 = at + Vector2(TIME_MARK, TIME_MARK) / 2.0
@@ -3209,12 +3347,16 @@ func _frame(r: Rect2i, color: Color) -> void:
 
 ## `n` in the 3x5 digits of `color` on `on`, right-aligned, its bottom-right pixel at `bottom_right`; with `edge` a dark edge all round. A shadow to the
 ## lower right alone left the digits' gaps to a pale picture under them: a 44 on mushrooms was read as 49, a 48 on ore as 98 (docs/design/art.md).
-static func draw_digits(on: CanvasItem, n: int, bottom_right: Vector2i, color: Color = DIGIT, edge: bool = true) -> void:
-	var text: String = str(n)
-	var from: Vector2i = bottom_right - Vector2i(text.length() * 4 - 2, 4)
+static func draw_digits(on: CanvasItem, n: int, bottom_right: Vector2i, color: Color = DIGIT, edge: bool = true, times: bool = false) -> void:
+	var its: Array[Array] = []
+	if times:
+		its.append(TIMES)
+	for ch: String in str(n):
+		its.append(DIGITS[ch.to_int()])
+	var from: Vector2i = bottom_right - Vector2i(its.size() * 4 - 2, 4)
 	var lit: Array[Vector2] = []
-	for i: int in text.length():
-		var rows: Array = DIGITS[text[i].to_int()]
+	for i: int in its.size():
+		var rows: Array = its[i]
 		for dy: int in 5:
 			for dx: int in 3:
 				if str(rows[dy])[dx] == "1":
@@ -3224,3 +3366,11 @@ static func draw_digits(on: CanvasItem, n: int, bottom_right: Vector2i, color: C
 			on.draw_rect(Rect2(px - Vector2.ONE, Vector2(3, 3)), FRAME_DARK)
 	for px: Vector2 in lit:
 		on.draw_rect(Rect2(px, Vector2.ONE), color)
+
+
+const TIMES: Array[String] = ["000", "000", "101", "010", "101"]
+
+
+## How many of a thing there are, at the lower right of its slot: in the turned look with a times sign (four of five judges took the bare count for a key).
+static func draw_count(on: CanvasItem, n: int, bottom_right: Vector2i, color: Color = DIGIT) -> void:
+	draw_digits(on, n, bottom_right, color, true, SkillRow.on())

@@ -1,8 +1,9 @@
 extends SceneTree
-## The root's talent HIDDEN (Talents.marks): an elite root behind the rock near him, without the hat and with it. For list.txt.
-## Pictures: OUT/marks_<bare | hat>.png; and it prints where the two stand.
-const FROM: int = 4
-const TO: int = 11
+## The root's talent HIDDEN (Talents.marks, ShotMarks): without the hat and with it, elites on two sides out of the picture, and a root under the ground in it. For
+## list.txt. Pictures: OUT/marks_<bare | hat>.png; and it prints where they are.
+const NEAR: int = 4
+## So far off, out of the picture and still told of (tiles).
+const FAR: Vector2i = Vector2i(17, 22)
 
 
 func _initialize() -> void:
@@ -20,31 +21,43 @@ func _go() -> void:
 		await physics_frame
 	var p: Player = main.player
 	var a: Arena = main.arenas[main.current_map]
-	var spot: Vector2i = _behind(main.current_world().data, Aim.feet_cell(p.sim_position))
-	var h: HereticSim = a.spawn_heretic(Vector2(spot * Config.TILE) + Vector2(8, 8), HereticSim.ROOT, true)
+	var d: WorldData = main.current_world().data
+	var me: Vector2i = Aim.feet_cell(p.sim_position)
+	var them: Array[HereticSim] = []
+	for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN] as Array[Vector2i]:
+		var at: Vector2i = _floor(d, me, FAR.x, FAR.y, side)
+		if at != Vector2i.MAX:
+			them.append(a.spawn_heretic(Vector2(at * Config.TILE) + Vector2(8, 8), Talents.KINDS[them.size()], true))
+	var under: Vector2i = _floor(d, me, NEAR, NEAR + 3, Vector2i.RIGHT)
+	var low: HereticSim = a.spawn_heretic(Vector2((under if under != Vector2i.MAX else me + Vector2i.DOWN * 2) * Config.TILE) + Vector2(8, 8), HereticSim.ROOT, true)
+	low.trick = true
+	var spots: PackedVector2Array = []
+	for h: HereticSim in them + ([low] as Array[HereticSim]):
+		spots.append(h.pos)
 	for what: String in ["bare", "hat"] as Array[String]:
-		if what == "hat":
-			var hat: ItemStack = ItemStack.new(&"hat_t2", 1, 0)
-			hat.rune = Talents.HIDDEN
-			p.inventory.wear(hat)
-		for i: int in 30:
+		var hat: ItemStack = ItemStack.new(&"hat_t2", 1, 0)
+		hat.rune = Talents.HIDDEN if what == "hat" else Talents.NONE
+		p.inventory.wear(hat)
+		for i: int in 40:
 			p.vitals.invuln_ticks = 2
+			for n: int in them.size():
+				them[n].pos = spots[n]
+			low.sink_in = 100
 			await physics_frame
-		print("MARKS %s: he on %s, the elite on %s, shown %s" % [what, Aim.feet_cell(p.sim_position), Aim.feet_cell(h.pos), main.current_world().dust_view.marked])
+		print("MARKS %s: he on %s, elites on %s, the root on %s; told of %d, stars on the floor %s" % [what, me, them.map(func(h: HereticSim) -> Vector2i: return Aim.feet_cell(h.pos)),
+			Aim.feet_cell(low.pos), main.hud.shot_marks.elites.size(), main.current_world().dust_view.marked])
 		if not blind:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("%s/marks_%s.png" % [out, what])
 	quit()
 
 
-## A tile of floor that rock stands between, near `at` and on the picture.
-static func _behind(d: WorldData, at: Vector2i) -> Vector2i:
-	for far: int in range(FROM, TO + 1):
-		for y: int in range(-far, far + 1):
-			for x: int in range(-far, far + 1):
-				var c: Vector2i = at + Vector2i(x, y)
-				if maxi(absi(x), absi(y)) == far and absi(y) <= FROM + 1 and d.in_bounds(c) and Movement.can_stand(d, Vector2(c * Config.TILE) + Vector2(8, 8)) \
-						and not Combat.line_clear(d, Vector2(at * Config.TILE) + Vector2(8, 8), Vector2(c * Config.TILE) + Vector2(8, 8)):
+## A tile of floor `from` to `to` tiles off `me`, on side `side` of him (Vector2i.MAX: none).
+static func _floor(d: WorldData, me: Vector2i, from: int, to: int, side: Vector2i) -> Vector2i:
+	for far: int in range(from, to + 1):
+		for aside: int in range(far + 1):
+			for s: int in [1, -1] as Array[int]:
+				var c: Vector2i = me + side * far + Vector2i(side.y, side.x) * aside * s
+				if d.in_bounds(c) and Vector2(c - me).length() <= to and Movement.can_stand(d, Vector2(c * Config.TILE) + Vector2(8, 8)):
 					return c
-	print("MARKS no rock between anything near %s" % at)
-	return at + Vector2i(FROM, 0)
+	return Vector2i.MAX

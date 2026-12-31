@@ -298,6 +298,7 @@ func _sparkle() -> void:
 		add_child(_glint)
 	var mm: MultiMesh = _glint.multimesh
 	mm.instance_count = all.size()
+	var cam: MapCam = MapCam.of(data)  # its own map's: built ahead, it is not the one looked through
 	for i: int in all.size():
 		var at: Vector3 = all[i][0]
 		var ore: int = all[i][1]
@@ -306,7 +307,7 @@ func _sparkle() -> void:
 		var near: float = INF
 		for c: Vector2i in plan.lamps:
 			near = minf(near, Vector2(at.x - c.x - 0.5, at.z - c.y - 1.5).length())
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, MapCam.now.yaw) * Basis(Vector3.RIGHT, -deg_to_rad(MapCam.now.tilt)), at))
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, cam.yaw) * Basis(Vector3.RIGHT, -deg_to_rad(cam.tilt)), at))
 		mm.set_instance_color(i, GLINTS[ore])
 		mm.set_instance_custom_data(i, Color(DeepPlan.hash01(a, b), clampf(1.0 - near / GLINT_LIT, 0.0, 1.0), DeepPlan.hash01(a + 1, b)))
 

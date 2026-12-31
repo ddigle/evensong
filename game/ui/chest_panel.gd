@@ -351,7 +351,7 @@ func _slot(o: Vector2i, stack: ItemStack) -> void:
 	if stack.grade == ItemDB.Grade.FINE:
 		draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), Hud.FINE_MARK)
 	if stack.count > 1:
-		Hud.draw_digits(self, stack.count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
+		Hud.draw_count(self, stack.count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
 	if stack.worn():
 		Hud.draw_durability(self, o, stack.durability, stack.max_durability())
 

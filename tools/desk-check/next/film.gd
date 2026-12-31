@@ -3,7 +3,7 @@ extends SceneTree
 ## out with the merchant's weapon meanwhile, that gone too, and the leader's line with the dungeon's side and the potions. For list.txt:
 ##   script|film.gd|--bot=wait:1 --map=new --seed=8 --time=2000 --test-no-spawns --test-no-creatures
 ##   script|film.gd|--bot=wait:1 --map=new --seed=8 --time=2000 --test-no-spawns --test-no-creatures --class=herbalist
-## Pictures: OUT/next_<buy | pinned | short | weapon | out | leader | herbs | herbs_had | leader_out>.png
+## Pictures: OUT/next_<buy | pinned | short | weapon | out | leader | both | herbs | herbs_had | leader_out>.png
 var _out: String = ""
 var _blind: bool = false
 var _main: Main
@@ -46,11 +46,17 @@ func _go() -> void:
 	await _shot("out")
 	inv.seen[Main.weapon_wanted(inv, _main.player.class_id())] = true
 	await _shot("leader")
-	if _main.player.class_id() == "herbalist":  # the herbs his mist takes come first
+	if _main.player.class_id() == "herbalist":  # the potions and the herbs by turns; with the potions had, the herbs his mist takes
+		_main._ticks_run = Main.HINT_TURN_TICKS
+		await _shot("both")
+		inv.add(&"potion_healing", Main.LEADER_POTIONS)
 		inv.add(&"wild_healing", 2)
 		await _shot("herbs")
 		inv.add(&"wild_healing", 1)
 		await _shot("herbs_had")
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == &"potion_healing":
+			inv.slots[i] = null
 	shop.stock[&"potion_healing"] = 0
 	await _shot("leader_out")
 	quit()

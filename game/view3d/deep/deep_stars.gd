@@ -45,10 +45,11 @@ func follow(dust: DustView, data: WorldData) -> void:
 	var at: Array[Vector2i] = cells.keys()
 	for i: int in multimesh.visible_instance_count:
 		var c: Vector2i = at[i]
-		var one: bool = dust.buried.has(c)  # what lies buried glows as one, a crystal with longer rays
+		var elite: bool = dust.marked.has(c)
+		var one: bool = elite or dust.buried.has(c)  # what lies buried glows as one, a crystal with longer rays, and so an elite
 		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(c.x + 0.5, 0.0, c.y + 0.5)))
 		multimesh.set_instance_color(i, cells[c].srgb_to_linear())
-		multimesh.set_instance_custom_data(i, Color(0.0 if one else DeepPlan.hash01(c.x, c.y), float(one), float(one and Element.CRYSTALS.has(dust.buried[c])), 0.0))
+		multimesh.set_instance_custom_data(i, Color(0.0 if one else DeepPlan.hash01(c.x, c.y), float(one), float(elite or one and Element.CRYSTALS.has(dust.buried[c])), 0.0))
 
 
 ## The tiles with a star and its colour, as in the flat game (DustView): the ore and what lies buried, but not what is dug meanwhile; the elites he is shown.

@@ -28,6 +28,8 @@ func run() -> Array[String]:
 	_check_few()
 	_check_struck()
 	_check_once()
+	_check_comes_back()
+	_check_out_of_sight()
 	_check_turns()
 	_check_no_way()
 	_check_waits()
@@ -153,7 +155,7 @@ func _check_round(village: Village.Kind, world_seed: int) -> void:
 	print("SNUFFER %s: %s, out after (s) %s; the altar to the outermost %.0f s on foot" % [here, h.kind, at.map(func(n: int) -> String: return "%.1f" % (n / 60.0)),
 		a.data.altar_center_px().distance_to(outer) / Config.WALK_SPEED])
 	_run(a, ps, 1)
-	check(s.him == null and not h.devout and h.alive() and a.stat("lamps_out") == HIS and _lit(a.data).size() == LAMPS - HIS, "%s: all of that road out: an ordinary elite" % here)
+	check(s.lamps.is_empty() and not h.devout and h.alive() and a.stat("lamps_out") == HIS and _lit(a.data).size() == LAMPS - HIS, "%s: all of that road out: an ordinary elite" % here)
 	_run(a, ps, Snuffer.COMES_AFTER_TICKS + 120)
 	check_eq(a.stat("snuffers"), 1, "%s: no second" % here)
 
@@ -216,29 +218,86 @@ func _check_struck() -> void:
 		_run(a, ps, 1)
 	check(not h.devout and a.data.get_value(WorldData.Layer.PLACEABLE, first) == WorldData.PLACEABLE_LANTERN, "as long as he is there")
 	ps[0].sim_position = a.data.altar_center_px()
+	_run(a, ps, 60 * 60, func() -> bool: return not h.has_target)
+	check(not _run(a, ps, Snuffer.QUIET_TICKS - 5, func() -> bool: return h.devout), "not at once")
 	check(_run(a, ps, 60 * 60, func() -> bool: return h.devout), "left alone")
 	check(s.stood == 0 and s.lamps[0] == first, "he goes on, the lamp from its beginning")
 	check(_run(a, ps, 30 * 60, func() -> bool: return a.data.get_value(WorldData.Layer.PLACEABLE, first) == WorldData.PLACEABLE_LANTERN_OUT), "and puts it out")
 
 
-## A lamp lit again behind him stays lit; one that somebody puts out or takes away before him he passes by.
+## One that somebody takes away before him he passes by.
 func _check_once() -> void:
 	var made: Made = _on_his_way(Vector2(0, 400))
 	var a: Arena = made.a
-	var ps: Array[Player] = made.ps
 	var s: Snuffer = a.snuffer
 	var all: Array[Vector2i] = s.lamps.duplicate()
-	_run(a, ps, 60 * 60, func() -> bool: return s.lamps[0] == all[2] and s.stood > 0)  # two on: too far to mind
-	a.data.set_value(WorldData.Layer.PLACEABLE, all[0], WorldData.PLACEABLE_LANTERN)
 	a.data.set_value(WorldData.Layer.PLACEABLE, all[3], WorldData.PLACEABLE_NONE)
+	_run(a, made.ps, 120 * 60, func() -> bool: return s.lamps.is_empty())
+	check(s.lamps.is_empty() and a.stat("lamps_out") == HIS - 1 and a.data.get_value(WorldData.Layer.PLACEABLE, all[3]) == WorldData.PLACEABLE_NONE, "the one that is gone he passes by (%d out)" % a.stat("lamps_out"))
+
+
+## Lit again a good way behind him: he does with the lamp he is at, walks back, puts it out once more and goes on where he was; lit a third time it burns on.
+func _check_comes_back() -> void:
+	var made: Made = _on_his_way(Vector2(0, 400))
+	var a: Arena = made.a
+	var ps: Array[Player] = made.ps
+	var h: HereticSim = made.him
+	var s: Snuffer = a.snuffer
+	var all: Array[Vector2i] = s.lamps.duplicate()
+	ps[0].sim_position = a.data.altar_center_px()
+	_run(a, ps, 60 * 60, func() -> bool: return s.lamps[0] == all[2] and s.stood > 0)
+	_light(a, all[0])
 	_run(a, ps, 2)
-	check(s.him.devout and s.him.startled == 0, "lit again a good way behind him: he goes on")
-	_run(a, ps, 120 * 60, func() -> bool: return s.him == null)
-	check(s.him == null and _lit(a.data).has(all[0]), "lit again, he leaves it alone")
-	check(a.stat("lamps_out") == HIS - 1 and a.data.get_value(WorldData.Layer.PLACEABLE, all[3]) == WorldData.PLACEABLE_NONE, "the one that is gone he passes by (%d out)" % a.stat("lamps_out"))
+	check(h.devout and h.startled == 0 and s.stood > 0 and s.lamps == ([all[2], all[0], all[3]] as Array[Vector2i]), "first the one he is at, then the one lit again (%s)" % [s.lamps])
+	check(_run(a, ps, 60 * 60, func() -> bool: return s.lamps[0] == all[0]) and _out(a, all[2]) and not h.devout, "that one out he sets off, with an eye on whoever is about")
+	var from: Vector2 = h.pos
+	_run(a, ps, 60)
+	check(h.pos.distance_to(from) > 20.0 and h.pos.distance_to(from) <= h.num("speed") + 1.0, "walking (%.0f px in a second)" % h.pos.distance_to(from))
+	check(_run(a, ps, 60 * 60, func() -> bool: return _out(a, all[0])) and h.devout, "nobody there: out once more")
+	_light(a, all[0])
+	check(_run(a, ps, 60 * 60, func() -> bool: return _out(a, all[3])), "and on to the one he had not come to")
+	check(not _out(a, all[0]) and s.lamps.is_empty() and s.him == h and not h.devout, "the third time it burns on; he has done with them")
+	_run(a, ps, 120)
+	_light(a, all[2])
+	check(_run(a, ps, 60 * 60, func() -> bool: return _out(a, all[2])), "done with them, he comes back all the same for one lit again")
+	_light(a, all[2])
+	_run(a, ps, 60 * 60)
+	check(not _out(a, all[2]) and a.stat("lamps_out") == HIS + 2, "that one twice as well, and no more (%d)" % a.stat("lamps_out"))
 
 
-## Lit again right behind him: he turns on who did it, with a "!" over him; once that one is gone he goes on, to the next, and the one lit stays so.
+static func _out(a: Arena, c: Vector2i) -> bool:
+	return a.data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_LANTERN_OUT
+
+
+static func _light(a: Arena, c: Vector2i) -> void:
+	a.data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN)
+
+
+## Something stands between him and who lit it: he comes round it, and goes for them once he sees them.
+func _check_out_of_sight() -> void:
+	var made: Made = _on_his_way(Vector2(0, 400))
+	var a: Arena = made.a
+	var ps: Array[Player] = made.ps
+	var h: HereticSim = made.him
+	var s: Snuffer = a.snuffer
+	var all: Array[Vector2i] = s.lamps.duplicate()
+	ps[0].sim_position = a.data.altar_center_px()
+	_run(a, ps, 60 * 60, func() -> bool: return s.lamps[0] == all[1] and s.stood > 60)
+	var mid: Vector2i = (all[0] + all[1]) / 2
+	for off: int in range(-3, 4):
+		var c: Vector2i = mid + (Vector2i(0, off) if absi(all[0].x - all[1].x) > absi(all[0].y - all[1].y) else Vector2i(off, 0))
+		a.data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_VILLAGE)
+	ps[0].sim_position = Villagers.feet(all[0]) + Vector2(0, 14)
+	check(not Combat.line_clear(a.data, Combat.body_point(h.pos), Combat.body_point(ps[0].sim_position)), "setup: they do not see each other")
+	_light(a, all[0])
+	_run(a, ps, 1)
+	check(h.startled > 0 and not h.devout and s.stood == 0 and s.lamps[0] == all[0] and not h.march.is_empty(), "he turns round and sets off for it at once")
+	_run(a, ps, 30)
+	check(not h.has_target, "setup: still out of sight")
+	check(_run(a, ps, 20 * 60, func() -> bool: return h.has_target and h.target_id == ps[0].get_instance_id()), "round it he goes for who lit it")
+
+
+## Lit again right behind him: he turns on who did it, with a "!" over him; once that one is gone he puts out the one lit, then goes on to the next.
 func _check_turns() -> void:
 	var made: Made = _on_his_way(Vector2(0, 24))
 	var a: Arena = made.a
@@ -261,16 +320,14 @@ func _check_turns() -> void:
 	check(_run(a, ps, 180, func() -> bool: return h.has_target and h.target_id == ps[1].get_instance_id()), "and goes for them")
 	_run(a, ps, Snuffer.STARTLED_TICKS)
 	check(h.startled == 0, "the mark is gone again")
-	a.data.set_value(WorldData.Layer.PLACEABLE, all[0], WorldData.PLACEABLE_LANTERN_OUT)
-	s._dark_ones.append(all[0])
-	a.data.set_value(WorldData.Layer.PLACEABLE, all[0], WorldData.PLACEABLE_LANTERN)
-	_run(a, ps, 1)
 	ps[1].sim_position = a.data.altar_center_px()
-	check(_run(a, ps, 60 * 60, func() -> bool: return h.devout), "they ran: he lets it be")
-	_run(a, ps, 5)
-	check(h.devout and s.lamps[0] == all[1], "what was lit while he fought he does not mind; on to the next")
-	check(_run(a, ps, 60 * 60, func() -> bool: return a.data.get_value(WorldData.Layer.PLACEABLE, all[1]) == WorldData.PLACEABLE_LANTERN_OUT), "and puts it out")
-	check(_lit(a.data).has(all[0]), "the one lit again burns on")
+	check(_run(a, ps, 60 * 60, func() -> bool: return _out(a, all[0])), "they ran: he puts it out again")
+	check(s.lamps[0] == all[1] and h.devout, "and on to the next")
+	_run(a, ps, 60 * 60, func() -> bool: return s.stood > 0)
+	_light(a, all[0])
+	_run(a, ps, 1)
+	check(h.startled > 0 and not h.devout and s.stood == 0 and s.lamps[0] == all[1], "a third time he looks round, and lets that one burn")
+	check(_run(a, ps, 60 * 60, func() -> bool: return _out(a, all[1])), "that one too")
 
 
 ## Walled in, a lamp is safe: he looks some times and goes on to the next.
@@ -314,8 +371,10 @@ func _check_dawn() -> void:
 	var a: Arena = made.a
 	var h: HereticSim = made.him
 	check(h.prayer > 0, "setup: a guest is told how long he has stood there")
+	a.snuffer._times[a.snuffer.lamps[0]] = 1
 	a.day = K.pinned("day")
 	_run(a, made.ps, 2)
+	check(a.snuffer._times.is_empty(), "what he did is not counted on another night")
 	check(a.snuffer.him == null and not h.devout and h.prayer == 0 and a.stat("lamps_out") == 0, "the night over he lets it be, and there is no ring any more")
 	a.day = K.pinned("night")
 	_run(a, made.ps, Snuffer.COMES_AFTER_TICKS + 120)
@@ -407,6 +466,14 @@ func _check_main() -> void:
 		var node: Heretic = main.combat_views[Config.MAP_SURFACE].heretics[h.id]
 		check(node.trick_name != null and node.trick_name.visible and node.trick_name.text == NamesKo.SNUFFER, "what he does is over his head")
 		check(node.halo != null and node.halo.visible, "and the halo")
+		for his: Array in [["on his way", true, false], ["in a fight", false, false], ["done with the lamps", false, true]]:
+			a.snuffer.stood = 0
+			h.devout = his[1]
+			if his[2]:
+				a.snuffer._over()
+			node.show_trick("-", true)
+			main._update_trick_names()
+			check(node.trick_name.visible and node.trick_name.text == NamesKo.SNUFFER, "%s he keeps his name (%s)" % [his[0], node.trick_name.text])
 		main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_LANTERN_OUT))
 		main.step_road()
 		check(main.hud._note_texts.has(NamesKo.road_out(Morning.middle_px(c) - main.player.sim_position)), "a lamp out is told: %s" % [main.hud._note_texts])

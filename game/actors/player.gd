@@ -288,8 +288,10 @@ var data: WorldData
 ## Feet position (float, simulation). `position` is this rounded (or between ticks, see above).
 var sim_position: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
-## With the ground turned: the way he is shown looking (looks).
+## One of eight: the way he is shown looking (looks).
 var shown: WayShown = WayShown.new()
+## Whether his arrow goes with the mouse until it leaves.
+var drawing: DrawAim = DrawAim.new()
 var last_input: Vector2i = Vector2i.ZERO
 ## Walk animation (input held), idle otherwise.
 var walking: bool = false
@@ -449,7 +451,7 @@ func aims() -> int:
 
 ## M4-fix: the drawn shot flies through the mouse.
 func _aim_at(at: Vector2, skill: bool) -> int:
-	return Combat.aim_code(at + (_aim_past if _aim_shoots(skill) else Vector2.ZERO) - Combat.aim_origin(sim_position))
+	return Combat.aim_code(at + (_aim_past if _aim_shoots(skill or action_skill == Skills.PIERCING_ARROW) else Vector2.ZERO) - Combat.aim_origin(sim_position))
 
 
 ## 2-1a: the player has moved the mouse at least once (no test aim): the camera may lean toward it (PlayerCamera).
@@ -969,16 +971,52 @@ func looks() -> Vector2i:
 	return PlayerSim.facing_vector(facing) if MapCam.now.turns == 0 else Aim.SECTOR_OFFSETS[shown.sector]
 
 
-## After a tick of `frame`: his blow's way, his dash's, the mouse's while he aims, else the way he walks.
-func _look_on(frame: NetProtocol.InputFrame) -> void:
+## The arrow on his string goes with the mouse up to the tick it leaves; a controller's while the stick is pushed, and nothing goes with either in a window.
+func _draw_on(frame: NetProtocol.InputFrame, begun: bool) -> void:
+	if begun:
+		drawing.from = action_aim
+	var left: int = _lands_at(action_item) - action_tick
+	if begun or left < 0 or ui_locked or Pad.on and not Pad.aiming():
+		return
+	action_aim = drawing.at(action_aim, frame.aim, left)
+	facing = Aim.facing(Combat.aim_vector(action_aim), facing)
+
+
+## After a tick of `frame`: his blow's way, his dash's, the mouse's while he aims (on his own machine: a host hears of it with a blow), else the way he
+## walks.
+func look_on(frame: NetProtocol.InputFrame) -> void:
 	if vitals.dashing():
 		shown.aims(Vector2(vitals.dash_dir))
 	elif action_anim >= 0:
 		shown.aims(Combat.aim_vector(action_aim))
-	elif frame.look >= 0:
+	elif _aim_input:
 		shown.aims(Combat.aim_vector(frame.aim))
 	elif walking:
 		shown.goes(Vector2(frame.dir))
+	_show_way()
+
+
+var _told_at: float = 0.0
+
+
+## Another's player as his states show him, before they do (show_state): his blow's way is told with it, and where he walks is seen
+## (along a wall that is the way he slides, not the key he holds).
+func look_told(at: Interpolation.Snap) -> void:
+	if at.vitals != null and at.vitals.dashing():
+		shown.aims(Vector2(at.vitals.dash_dir))
+	elif at.action >= 0:
+		shown.told(at.facing, at.turn)
+	elif at.walking and at.pos.distance_squared_to(sim_position) > 0.0001:
+		shown.goes(at.pos - sim_position, clampf(at.tick - _told_at, 0.0, 6.0))
+	_told_at = at.tick
+
+
+## Turns the drawn body: the rules' way, or with the ground turned the picture that shows him so.
+func _show_way() -> void:
+	shown.keep(facing)
+	var seen: int = facing if MapCam.now.turns == 0 else shown.picture(facing)
+	if character.direction != seen:  # perf [16] (_sync_view)
+		character.direction = seen as RigData.Dir
 
 
 ## Runs one input frame with PlayerSim.step (the frame's `anim` = the use it starts, -1 for none)
@@ -1025,6 +1063,8 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_target = 0
 		action_capture = 0
 		skills.end_hold(false)
+	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item, action_skill):
+		_draw_on(frame, events & PlayerSim.STARTED != 0)
 	Thief.step(self)
 	if events & PlayerSim.DASHED:
 		Thief.dashed(self)
@@ -1038,8 +1078,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		if events & PlayerSim.DIED:
 			skills.on_death()
 	aim_active = (_aim_input or action_anim >= 0) and vitals.alive()
-	if MapCam.now.turns != 0:
-		_look_on(frame)
+	look_on(frame)
 	_sync_view()
 	if events & PlayerSim.ENDED:
 		action_finished.emit(before)
@@ -1616,12 +1655,7 @@ func _sync_view() -> void:
 	_sounds()
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle
 	# that is not the one shown, goes through (the same value redraws what is already drawn).
-	var seen: int = facing
-	if MapCam.now.turns != 0:
-		shown.keep(facing)
-		seen = shown.picture(facing)
-	if character.direction != seen:
-		character.direction = seen as RigData.Dir
+	_show_way()
 	if character.walking != walking or character.action < 0 and character.anim != (RigData.Anim.WALK if walking else RigData.Anim.IDLE):
 		character.walking = walking
 	character.visible = vitals.life != Vitals.Life.DEAD

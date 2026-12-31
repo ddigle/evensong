@@ -8,6 +8,7 @@ class Place:
 	extends RefCounted
 	var floor: Rect2i
 	var rest: int = 0  ## ticks before it can be sprung again
+	var shut: bool = false  ## quiet for who is in it (FirstVisit)
 
 ## The day a world first beat one of each dungeon, as 1 + the day by so many as there are orders: a number by its name among the villagers' favours (WorldProgress.tales, as
 ## LampHelp's; no villager's name has a colon). Nobody is told of it.
@@ -107,7 +108,9 @@ func step(a: Arena, players: Array[Player]) -> void:
 	if a.boss != null and a.boss.sim != null and a.boss.sim.awake():
 		return
 	for p: Place in places:
-		if p.rest > 0:
+		var within: bool = players.any(func(who: Player) -> bool: return p.floor.has_point(Aim.feet_cell(who.sim_position)))
+		p.shut = within and (p.shut or a.first_visit != null and a.first_visit.holds(FirstVisit.AMBUSH))
+		if p.rest > 0 or p.shut:
 			continue
 		for who: Player in players:
 			if who.vitals.alive() and _on_middle(p.floor, Aim.feet_cell(who.sim_position)):
@@ -139,6 +142,8 @@ func _spring(a: Arena, players: Array[Player], p: Place, who: Player) -> void:
 	shut_out = 0
 	sprung += 1
 	a.count("ambushes")
+	if a.first_visit != null:
+		a.first_visit.begun(FirstVisit.AMBUSH)
 	a.told.emit(NetProtocol.Note.AMBUSHED, middle, order)
 
 
