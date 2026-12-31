@@ -544,6 +544,7 @@ func _check_main() -> void:
 	p.inventory.add(&"stone_a", 10)
 	p.inventory.add(&"ore_iron", 6)
 	p.inventory.add(&"ore_copper", 4)
+	main._note_new_recipes(p.inventory)  # as every tick does
 	# M7-fix (PROVISIONAL README "M7-fix 손 제작 창"): Tab stays the inventory away from stations (the player walks), the
 	# hand recipes have their own key C (Main.toggle_hand).
 	main.toggle_tab()
@@ -578,7 +579,10 @@ func _check_main() -> void:
 	check_eq(_ids(main.hud.crafting.recipes), [&"planks", &"anvil"], "the anvil row (stone, iron ore, planks)")
 	main.craft_row(1)
 	check_eq(p.inventory.count_of(&"anvil"), 1, "the anvil made at the workbench")
+	main._note_new_recipes(p.inventory)
+	check(main.fresh_rows.count(Crafting.WORKBENCH) > 0, "what the planks opened is new while the window is open")
 	main.toggle_tab()
+	check_eq(main._station_prompt(Crafting.WORKBENCH, p), NamesKo.station_prompt(Crafting.WORKBENCH), "and known when it closes")
 	_place(main, p, &"anvil", Vector2i(63, 51))
 	check_eq(main.world.data.footprints(WorldData.PLACEABLE_ANVIL).size(), 1, "the anvil down next to the workbench")
 	main.toggle_tab()
@@ -590,6 +594,9 @@ func _check_main() -> void:
 	for i: int in 4:
 		main.craft_row(_ids(main.hud.crafting.recipes).find(&"ingot_copper"))
 	check_eq([p.inventory.count_of(&"ingot_iron"), p.inventory.count_of(&"ingot_copper")], [4, 4], "smelted at the anvil")
+	main._note_new_recipes(p.inventory)
+	check_eq(main._station_prompt(Crafting.WORKBENCH, p), NamesKo.station_prompt(Crafting.WORKBENCH, 0, 1), "the bar opened the chest at the workbench: its prompt says so")
+	check(main.hud.crafting.fresh == main.fresh_rows and main.hud.crafting._glows.size() == main.fresh_rows.count(Crafting.ANVIL), "and what it opened at the anvil glows in its window")
 	main.craft_row(_ids(main.hud.crafting.recipes).find(&"sword_t1"))
 	check_eq(p.inventory.count_of(&"sword_t1"), 1, "a tier-1 sword at the anvil (any class: a paladin here)")
 	await _check_pin(main, p)

@@ -1578,9 +1578,17 @@ static func rare_zone() -> String:
 const STATION_PROMPT: String = "제작 · %s"
 
 
-## `repairs`: how many pieces the player has that are worth a repair there (Gear.to_repair; an anvil's alone).
-static func station_prompt(kind: StringName, repairs: int = 0) -> String:
+## `repairs`: how many pieces the player has that are worth a repair there (Gear.to_repair; an anvil's alone). `fresh`: how many of its rows are new to him
+## (FreshRows), said in place of them, till he has looked: both would be too long, and so would the first word with it.
+static func station_prompt(kind: StringName, repairs: int = 0, fresh: int = 0) -> String:
+	if fresh > 0:
+		return item(Crafting.station_icon(kind)) + new_recipes(fresh)
 	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (to_mend(repairs) if kind == Crafting.ANVIL else "")
+
+
+## After a station's name, and after the count of the rows its window does not show ("" = none).
+static func new_recipes(n: int) -> String:
+	return " · 새 제작법 %d" % n if n > 0 else ""
 
 
 ## The way to map `to`. `repairs`: as station_prompt's, told before a dungeon: gear is mended up here (docs/design/gear.md, ○). `bottle`: the healing potion he

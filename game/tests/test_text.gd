@@ -639,6 +639,7 @@ func _check_prompt_row() -> void:
 	rows.append(PackedStringArray(["", NamesKo.crop_grows(110 * 60, 50 * 60)]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
 		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind, Config.INVENTORY_SLOTS + 1)]))  # every slot and the armour worn down
+		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind, 0, 99)]))
 	var longest: String = ""
 	for id: StringName in ItemDB.ids():
 		for g: int in ItemDB.Grade.size():
