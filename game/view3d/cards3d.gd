@@ -1224,6 +1224,14 @@ func players() -> Array[Vector2]:
 	return out
 
 
+## Where the player who is at `p` by the rules (world px) is drawn between two ticks; `p`: nobody is.
+func drawn_by(p: Vector2) -> Vector2:
+	for c: Card in _alive:
+		if is_instance_valid(c.node) and c.node is Player and (c.node as Player).sim_position.is_equal_approx(p):
+			return between(c.node as Player)
+	return p
+
+
 ## What lies or stands in `area` (world px) besides people and the solids a wide dungeon has pictures of.
 func things_in(area: Rect2) -> Array[Vector2]:
 	var out: Array[Vector2] = []

@@ -1617,7 +1617,7 @@ func _follow(delta: float) -> void:
 		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat)
 		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
 		burning.follow(fight, flat)
-		our_rings.follow(fight, flat)
+		our_rings.follow(fight, flat, cards)
 	_calm_folk(delta)
 	_mark_lamps()
 

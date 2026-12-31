@@ -23,10 +23,10 @@ void vertex() {
 	at = UV;
 	vec4 w = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	map = flat_px(w.xyz);
-	// drawn as if it lay a little nearer, as aim_mark.gdshaderinc does
+	// drawn as if it lay a little nearer: a stair's steps stand over the slope the ground is (FootShade3D.NEARER)
 	vec4 v = VIEW_MATRIX * w;
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.2, 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.38, 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }

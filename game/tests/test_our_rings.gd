@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## OurRings3D: in the turned look a ring of our own side's skills lies as far out as it reaches, goes with whom it is on and ends with it, and the flat game
-## draws none of them there. (How it looks is asked of a window.)
+## draws none of them there (test_skill_art). (How it looks is asked of a window.)
 
 
 func run() -> Array[String]:
@@ -32,11 +32,12 @@ func run() -> Array[String]:
 	z.pos += Vector2(32, 0)
 	rings.follow(a, flat)
 	check(rings._rings[z.id * 2] == his and is_equal_approx(his.position.distance_to(was), 2.0), "it goes with him (%s, %s)" % [was, his.position])
+	_check_band(his, radius)
 	check_eq(_own(his).w, 1.0, "all of it is there")
 	z.age = z.duration - 5
 	s.age = 20
 	rings.follow(a, flat)
-	check(_own(his).w < 0.5, "it fades before it ends (%s)" % _own(his))
+	check(_own(his).w < 1.0 and _own(his).w > 0.5, "it fades before it ends, and is there to its last heal (%s)" % _own(his))
 	check(_own(rocks).z > 0.4 and _own(rocks).z < 0.6, "half the time is gone (%s)" % _own(rocks))
 	a.zones.clear()
 	a.strikes.clear()
@@ -55,7 +56,13 @@ static func _own(m: MeshInstance3D) -> Vector4:
 
 ## The rules' circle lies within the band all the way round.
 func _check_band(m: MeshInstance3D, radius: float) -> void:
-	var off: PackedVector2Array = m.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	var laid: Array = m.mesh.surface_get_arrays(0)
+	var off: PackedVector2Array = laid[Mesh.ARRAY_TEX_UV]
+	var at: PackedVector3Array = laid[Mesh.ARRAY_VERTEX]
+	var astray: float = 0.0
+	for i: int in at.size():
+		astray = maxf(astray, (Vector2(at[i].x, at[i].z) / Ground3D.PX).distance_to(off[i]))
+	check(astray < 0.01, "each corner lies where it says it is (%.3f px off)" % astray)
 	var least: float = INF
 	var most: float = 0.0
 	for p: Vector2 in off:
