@@ -7446,6 +7446,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.deeds = vow
 	hud.crafting.talents = talents
 	hud.crafting.whence = _whence()
+	hud.crafting.loadout = hud.chest.loadout
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
 		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
