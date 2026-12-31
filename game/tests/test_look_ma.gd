@@ -293,8 +293,8 @@ func _check_places() -> void:
 	View3D._eased_on.clear()
 
 
-## The altar is raised from a relic bench on the village's own grass (the green south of the plaza, the store yard): from every place there and within three cells of it
-## the camera goes and shows the altar, or it is seen well as it is, and the player stays in the picture.
+## The altar is raised from a relic bench on the village's own grass (the green south of the plaza, the store yard): from every place there and as near as one must be
+## to it (Config.STATION_REACH_TILES) the camera goes and shows the altar, or it is seen well as it is, and the player stays in the picture.
 func _check_glance(main: Main) -> void:
 	var d: WorldData = main.world.data
 	var altar: Vector2 = d.altar_center_px()
@@ -302,11 +302,12 @@ func _check_glance(main: Main) -> void:
 	var was: Vector2 = camera.target.global_position
 	var zoom: Vector2 = camera.zoom
 	var from: Dictionary[Vector2i, bool] = {}
+	var wide: int = 2 * Config.STATION_REACH_TILES + 1
 	for y: int in range(Village.rect(d).position.y, Village.rect(d).end.y):
 		for x: int in range(Village.rect(d).position.x, Village.rect(d).end.x):
 			if d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_NONE and d.terrain_at(Vector2i(x, y)) == Terrain.GRASS:
-				for i: int in 49:
-					var c: Vector2i = Vector2i(x + i % 7 - 3, y + i / 7 - 3)
+				for i: int in wide * wide:
+					var c: Vector2i = Vector2i(x + i % wide, y + i / wide) - Vector2i.ONE * Config.STATION_REACH_TILES
 					if Arena.terrain_can_stand(d, Arena.spawn_feet(c)):
 						from[c] = true
 	for fewer: float in [1.0, MapCam.DOTS_LEAST / 540.0] as Array[float]:  # also the smallest picture a window may have
