@@ -8,20 +8,26 @@ extends RefCounted
 ##   dots_per_tile  64: no other density is taken
 ##   foot           [x, y] in a cell: the middle between the feet, and the first row under the soles. x ends in .5 where the figure has a middle column
 ##   top            how high it is over its feet as it stands, hat and all
-##   layers         the names of what it is drawn of, from the back to the front: "body" is one of them. "back:iron", "front:iron" and the like are the
-##                  weapon of its class in its hand, of one KIND: they are in it only as he has that one there (TallActs.held), each as much of it as the hand and
-##                  the body leave to be seen in that frame. A movement without that kind has "basic"'s, and without that one either its hand is empty.
-##                  "glow:iron", or "glow" that is always there: the dots that shine by themselves, by night too (a lantern's panes); as dark as they are by day
+##   layers         the names of what it is drawn of, from the back to the front: "body" is one of them, its hands empty. "body:armed" is drawn in its place
+##                  in a movement that has it, while he has a weapon of its class there, whatever its tier: the body as it holds one, the basic one drawn in.
+##                  "back:iron", "front:iron" and the like are what is in its hand, of one kind: they are in it only as he has that one there (TallActs.held: one
+##                  of KINDS, or another thing by its name, "front:torch"), each as much of it as the hand and the body leave to be seen in that frame. A movement
+##                  without the better weapon has "basic"'s; of what it has none at all, its hand is empty (but in a movement that has "body:armed" alone he is seen
+##                  with his weapon, whatever he holds). "glow:iron", or "glow" that is always there: the dots
+##                  that shine by themselves, by night too (a lantern's panes, a torch's flame); as dark as they are by day
 ##   rows           8: it has pictures of its own to the left too, in all of anims, and nothing of it is mirrored; without it, it has five of them, or three
 ##   anims          by name; "idle" there must be, "walk" and "run" each stands in for the other, and idle for both. What it does goes by TallActs.SHOWN, and
-##                  by "dash", "drink", "hurt" and "death"; of what it has not, it stands. Of each:
+##                  by "dash", "drink", "hurt", and "down", or "death" where that is not; of what it has not, it stands. Of each:
 ##     frames          how many
 ##     ticks           how long each is shown (60 a second); or dots_per_cycle: how far it goes over the ground while all of them are shown once. What it does
 ##                     needs neither: that is over with the rules'
+##     enter           of "down", which must say it: how many of its frames, the first ones, take it onto its knee, once; the others are shown over
+##                     and over, by `ticks`, as long as it stays there. It gets up by the first ones, the other way round
+##     enter_ticks     how long those first ones take, all together, down and up again; without it, ENTER_TICKS
 ##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
 ##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff
 ##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes, each as
-##                     large as it is; []: none
+##                     large as it is; []: none. Of "body" and "body:armed" one is enough, and that one has a picture in every frame
 ## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
 ## diagonals look to the right, and are mirrored for the left; or, of eight, after those five come the left side, the front turned to the left and the back turned
 ## to the left, for a figure whose two sides are not alike. A cell is no larger than Cards3D.TALL round the foot.
@@ -29,12 +35,15 @@ extends RefCounted
 const DIR: String = "res://art/tall/"
 const DOT: float = 1.0 / MapCam.DOTS_PX
 const PER_TILE: int = 64
+## PROVISIONAL (by eye): how long it takes to go down on its knee, and as long to get up, where its sheet does not say.
+const ENTER_TICKS: int = 12
 const IDLE: StringName = &"idle"
 const WALK: StringName = &"walk"
 const RUN: StringName = &"run"
 const BODY: StringName = &"body"
+const ARMED: StringName = &"body:armed"
 const GLOW: String = "glow"
-## The weapon of its class as the smith leaves it (Gear.tier), and a hand with anything else in it, or nothing.
+## The weapon of its class as the smith leaves it (Gear.tier), and a hand with nothing in it.
 const NONE: StringName = &"none"
 const BASIC: StringName = &"basic"
 const KINDS: Array[StringName] = [BASIC, &"iron", &"silver"]
@@ -55,11 +64,17 @@ class Move:
 	var rows: int = 0
 	var src: Dictionary[StringName, Array] = {}  # layer -> of Rect2 in the texture (Rect2(): nothing there), row after row
 	var at: Dictionary[StringName, PackedVector2Array] = {}  # and its corner in the cell
-	var kinds: Array[StringName] = []  # the weapons it has pictures of
+	var kinds: Array[StringName] = []  # what it has pictures of in its hand
+	var enter: int = 0  # so many frames once, in so many ticks, then the others over and over
+	var enter_ticks: int = ENTER_TICKS
 
-	## Which weapon is seen in it, of who holds `kind`.
+	## What is seen in its hand, of who holds `kind`: for a better weapon the basic one may stand.
 	func shows(kind: StringName) -> StringName:
-		return kind if kind == NONE or kinds.has(kind) else BASIC if kinds.has(BASIC) else NONE
+		return kind if kinds.has(kind) else BASIC if KINDS.has(kind) and kinds.has(BASIC) else NONE
+
+	## The layer that is its body then.
+	func body(kind: StringName) -> StringName:
+		return ARMED if src.has(ARMED) and (KINDS.has(kind) or not src.has(BODY)) else BODY
 
 
 ## By class; null: it has none.
@@ -75,9 +90,9 @@ var moves: Dictionary[StringName, Move] = {}
 var feet: Array[Vector3] = []
 
 
-## The weapon that layer `l` belongs to; &"": it is always there.
+## What in its hand layer `l` belongs to; &"": it is always there, or a body.
 static func kind_of(l: StringName) -> StringName:
-	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") else &""
+	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") and l != ARMED else &""
 
 
 ## Whether layer `l` shines by itself.
@@ -157,11 +172,11 @@ func _whole() -> bool:
 		for l: StringName in m.src:
 			for i: int in m.src[l].size():
 				var src: Rect2 = m.src[l][i]
-				if src.has_area() and not (png.encloses(src) and cell.encloses(Rect2(m.at[l][i], src.size))) or not src.has_area() and l == BODY:
+				if src.has_area() and not (png.encloses(src) and cell.encloses(Rect2(m.at[l][i], src.size))) or not src.has_area() and l in [BODY, ARMED]:
 					return false
-		if not m.src.has(BODY):
+		if not m.src.has(BODY) and not m.src.has(ARMED):
 			return false
-	return moves.has(IDLE)
+	return moves.has(IDLE) and moves[IDLE].src.has(BODY)
 
 
 func _add(m: StringName, said: Dictionary) -> String:
@@ -170,8 +185,12 @@ func _add(m: StringName, said: Dictionary) -> String:
 	a.ticks = roundi(_number(said, "ticks", 0))
 	a.way = _number(said, "dots_per_cycle", 0.0)
 	var cells: Dictionary = said.get("cells", {})
-	if a.frames < 1 or m in [IDLE, WALK, RUN] and a.ticks < 1 and a.way <= 0.0 or not cells.has(String(BODY)):
+	a.enter = roundi(_number(said, "enter", 0))
+	a.enter_ticks = roundi(_number(said, "enter_ticks", ENTER_TICKS))
+	if a.frames < 1 or m in [IDLE, WALK, RUN] and a.ticks < 1 and a.way <= 0.0 or m == TallActs.DOWN and (a.ticks < 1 or not (said.get("enter") is float or said.get("enter") is int)) or not (cells.has(String(BODY)) or cells.has(String(ARMED))):
 		return "no frames, no time or no body"
+	if a.enter < 0 or a.enter >= a.frames or a.enter_ticks < 1:
+		return "%d of %d frames to begin with, in %d ticks" % [a.enter, a.frames, a.enter_ticks]
 	for l: StringName in layers:
 		var of_it: Array = cells.get(String(l), [])
 		if of_it.is_empty():

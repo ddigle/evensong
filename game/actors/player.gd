@@ -1378,8 +1378,11 @@ func seen_id() -> StringName:
 
 
 ## What a tall figure (TallActs.held) has in its hand: in an act what he began it with, whatever slot he has gone to since; and in a skill the weapon of his class,
-## which most of them ask for nowhere (Skills.refusal). What he throws, he throws with an empty hand.
+## which most of them ask for nowhere (Skills.refusal). What he throws is in it till it flies.
 func wielded_id() -> StringName:
+	if action_anim == RigData.Anim.THROW and action_tick >= _landing_tick() and (action_skill.is_empty() or action_skill == Skills.POTION_THROW) \
+			and Gear.base(heard_item()) != Combat.class_weapon(class_id()):
+		return &""
 	if action_anim < 0 or held_from_state or action_item.is_empty():
 		return seen_id()
 	if action_skill.is_empty() or action_skill == Skills.POTION_THROW:
