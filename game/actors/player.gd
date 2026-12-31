@@ -239,6 +239,8 @@ var effect_marks: EffectMarks
 var skills_on: bool = false
 ## ThirdHit works where he is (Main), so his weapon's card tells of it.
 var third_on: bool = false
+## So does a swing that knocks a bolt away (Swat).
+var swat_on: bool = false
 var skills: SkillState = SkillState.new()
 ## M9c: the skill clock (SkillState.tick: the cooldowns, the meter's rules, the ward) is counted by someone else once a game
 ## tick, not by step_frame (a session host's members: SessionHost ticks them on host time, frames or no frames).
@@ -1138,6 +1140,13 @@ func near_miss() -> bool:
 	return true
 
 
+## His swing knocked a bolt out of the air at `at` (Swat): what it looks and sounds like.
+func show_swat(at: Vector2) -> void:
+	if is_visible_in_tree():
+		Sfx.play(&"swat", at)
+	Feel.swatted(self, at)
+
+
 ## What it looks and sounds like (a session's client: at the host's word).
 func show_near_miss() -> void:
 	if is_visible_in_tree():  # the host of a guest on another map hears nothing from there
@@ -1665,9 +1674,10 @@ static func _down(action: StringName, taps: bool) -> int:
 	return 1 if Input.is_action_pressed(action) or taps and Input.is_action_just_pressed(action) else 0
 
 
-## The move_* actions (WASD / arrows) as an 8-way input, else a controller's left stick (`four`: one of four ways, Pad.move_dir, for
-## a prayer's answer, which a short tap on a slow picture is too).
+## The move_* actions (WASD / arrows) as an 8-way input, else a controller's left stick: the way on the map that the picture shows going there (`four`: one
+## of four ways, Pad.move_dir, for a prayer's answer, which a short tap on a slow picture is too: the arrow itself is the answer, not a way).
 static func read_input(four: bool = false) -> Vector2i:
 	var x: int = _down(&"move_right", four) - _down(&"move_left", four)
 	var y: int = _down(&"move_down", four) - _down(&"move_up", four)
-	return Vector2i(x, y) if x != 0 or y != 0 else Pad.move_dir(four)
+	var way: Vector2i = Vector2i(x, y) if x != 0 or y != 0 else Pad.move_dir(four)
+	return way if four else MapCam.now.key(way)

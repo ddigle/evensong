@@ -167,12 +167,14 @@ static func _take_aim() -> void:
 static func aim_point(p: Player) -> Vector2:
 	_take_aim()
 	var near: float = AIM_ARMED_PX if _armed(p) else AIM_NEAR_PX
-	return _aim_from(p) + Ground3D.over_ground(_way(p)).normalized() * (lerpf(near, AIM_FAR_PX, _tilt) if _aim != Vector2.ZERO else near)
+	if _aim == Vector2.ZERO:
+		return _aim_from(p) + _way(p) * near
+	return _aim_from(p) + MapCam.now.on_map(Ground3D.over_ground(_aim)).normalized() * lerpf(near, AIM_FAR_PX, _tilt)
 
 
-## The stick's way (length 1), or straight ahead.
+## The stick's way on the map (length 1; not how deep the picture shows the ground), or straight ahead.
 static func _way(p: Player) -> Vector2:
-	return _aim if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing))
+	return MapCam.now.on_map(_aim) if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing))
 
 
 static func _armed(p: Player) -> bool:
@@ -196,7 +198,7 @@ static func points(p: Player, mouse: Vector2) -> bool:
 	return on and p.test_aim == null and mouse == aim_point(p)
 
 
-## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle).
+## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle, in the picture).
 static func lean() -> Vector2:
 	_take_aim()
 	return _aim * lerpf(AIM_NEAR_PX, AIM_FAR_PX, _tilt) if aiming() else Vector2.ZERO

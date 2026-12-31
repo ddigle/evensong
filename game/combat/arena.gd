@@ -301,6 +301,7 @@ var people: int = 1
 ## (the world file's ARNn; a file before version 7 has none and its map starts with the whole rest: WorldSave.apply_arena).
 var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
+var swat: Swat = Swat.new()
 ## Words for those on this map (NetProtocol.Note; its tile, Walls.NO_CELL: none; a number of its own): Main says them, a session's host tells its
 ## members (SessionHost.tell).
 signal told(note: int, cell: Vector2i, n: int)
@@ -332,6 +333,10 @@ var _way_maps: Dictionary[Vector2i, WayMap] = {}
 var tricks_on: bool = false
 ## Whether the lamps of the pilgrims' road keep enemies from coming up (kept_quiet): Main's alone, as a session shows nothing of that road yet.
 var road_on: bool = false
+## ● R124 (MixedDay): whether the second dungeon has its days with a heretics' kind among the corrupted (offline so far), and the kind a bot or a test has there
+## whatever the day (&"": the day's).
+var mixed_on: bool = false
+var mixed_as: StringName = &""
 ## PROVISIONAL (by eye): the ring under one about to be raised, and where a root comes up (px).
 const TRICK_MARK_PX: float = 12.0
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
@@ -961,6 +966,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if breath != null and spawning and not players.is_empty():
 		breath.step(self, players)  # before the ground's tick, as whatever else leaves a pool
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
+	swat.step()  # after the bolts, and with none in the air as well: a swing is over in its time
 	if boss != null:
 		# killed after its own step (a shot, a strike): the relics on the ground lie down this tick, so the world written at the kill
 		# (Main._tick_progress_saves) holds them with the flag
@@ -1005,6 +1011,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
 			leave_by_day(players)  # R83: the night's extra ones go first
+			MixedDay.leave(self, players)
 			try_spawn(players)
 	_fit_drops_due(edits, due)
 	_altar_regen(players)
@@ -2264,6 +2271,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
 		striking = HereticSim.Struck.BY_HAND
+		swat.swung(p, dir, a)
 		var thief: bool = Thief.blades(p, item)
 		var firm: bool = not thief or Thief.second(p.skills)  # his first blade of two neither staggers nor pushes
 		var struck: Array[HereticSim] = []
@@ -3511,9 +3519,21 @@ func mix_key() -> String:
 	return "surface_night" if night_now() else "surface_day"
 
 
+## The heretics' kind that is here among the corrupted today (&"": none): MixedDay.
+func mixed_kind() -> StringName:
+	if map_id != Config.MAP_DUNGEON2:
+		return &""
+	var p: WorldProgress = WorldProgress.of(data) if mixed_on else null
+	return mixed_as if mixed_as != &"" or p == null else MixedDay.kind_on(data.world_seed, p.day)
+
+
 ## 2-3: the kind of the heretic with id `id` (Config.HERETIC_MIX by weight, from a hash of the world, the map and the id).
 func roll_kind(id: int) -> StringName:
 	var mix: Dictionary = Config.HERETIC_MIX.get(mix_key(), {})
+	var more: StringName = mixed_kind()
+	if more != &"":
+		mix = mix.duplicate()
+		mix[more] = MixedDay.WEIGHT
 	var total: int = 0
 	for k: StringName in Config.HERETIC_KINDS:
 		var w: int = mix.get(k, 0)
@@ -3683,7 +3703,7 @@ static func arrival_distances(p_data: WorldData) -> Dictionary[Vector2i, int]:
 ## the merchant (no generator puts him down and he moves with the altar; spawn_ok sees him in the live world).
 const PLAYER_PLACED: Dictionary[int, bool] = {WorldData.PLACEABLE_ALCHEMY: true, WorldData.PLACEABLE_WORKBENCH: true,
 	WorldData.PLACEABLE_ANVIL: true, WorldData.PLACEABLE_RELIC: true, WorldData.PLACEABLE_CHEST: true, WorldData.PLACEABLE_CIRCLE: true,
-	WorldData.PLACEABLE_LANTERN: true, WorldData.PLACEABLE_MERCHANT: true}
+	WorldData.PLACEABLE_LANTERN: true, WorldData.PLACEABLE_LANTERN_OUT: true, WorldData.PLACEABLE_MERCHANT: true}
 
 
 ## M7-fix: tile `c` blocked on the map's own terrain: a blocking placeable the generators put down (the altar, the entrance,
@@ -4750,6 +4770,11 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			return
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(b.pos):
 			_stop_bolt(b, "light")
+			return
+		var by: Player = null if b in spits else swat.takes(data, b)
+		if by != null:
+			_stop_bolt(b, "struck")
+			by.show_swat(b.pos)
 			return
 		for p: Player in players:
 			var pid: int = p.get_instance_id()

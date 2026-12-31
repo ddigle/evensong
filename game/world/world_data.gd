@@ -102,10 +102,13 @@ const PLACEABLE_BURNT: int = 26
 const PLACEABLE_TOMB_SEALED: int = 27
 const PLACEABLE_TOMB_OPEN: int = 28
 const PLACEABLE_TOMB_EMPTY: int = 29
+## A lantern of the pilgrims' road that somebody put out (R124): it blocks and lights nothing, F lights it (Building.toggle_door) and so does the dawn
+## (PilgrimRoad.relit).
+const PLACEABLE_LANTERN_OUT: int = 30
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
 	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",
 	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken", "entrance2",
-	"magic_circle", "ice", "burnt", "tomb_sealed", "tomb_open", "tomb_empty"]
+	"magic_circle", "ice", "burnt", "tomb_sealed", "tomb_open", "tomb_empty", "lantern_out"]
 
 var size: Vector2i = Vector2i.ZERO
 var world_seed: int = 0
