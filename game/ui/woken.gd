@@ -4,8 +4,8 @@ extends RefCounted
 ## the turned look (● R130) one in five wakes where he does not see it. ShotMarks points to each for a moment. All of it is read off what the figures show (their state),
 ## so a session's guest has it for his own picture as the host has.
 
-## PROVISIONAL (measured: newcomers' ten minutes alone in the turned look): of the foes that wake where nothing of them is seen eight in ten in the first dungeon and six in ten
-## in the second are in the picture 0.3 s later. Those that still are not AFTER ticks have a mark (two and fourteen in ten minutes, a pack's in one place) till they come in:
+## PROVISIONAL (measured: newcomers' ten minutes alone in the turned look): of the foes that wake where nothing of them is seen seven in ten in the first dungeon and six in ten
+## in the second are in the picture 0.3 s later. Those that still are not AFTER ticks have a mark (five and twenty in ten minutes, a pack's in one place) till they come in:
 ## LEAST ticks at least, or it only flashed, and MOST at most.
 const AFTER: int = 18
 const LEAST: int = 21
