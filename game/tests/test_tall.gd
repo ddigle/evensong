@@ -772,7 +772,8 @@ func _check_turned(main: Main, view: View3D) -> void:
 	var his: Cards3D.Card = view.cards._of[ally]
 	check(p.character.tall != null and mine.tall and mine.cell >= 0, "whose class has one is shown by it")
 	check(ally.character.tall == null and not his.tall and ally.character.rig.visible, "whose class has none keeps his small body beside him")
-	check(view.cards.sheet.size.y == Cards3D.SHEET.y + Cards3D.TALL.y * Cards3D.TALL_ROWS and view.cards._corner(mine).y >= Cards3D.SHEET.y, "in a cell under the others")
+	var low: int = view.cards._corner(mine).y
+	check(low >= Cards3D.SHEET.y and view.cards.sheet.size.y >= low + Cards3D.TALL.y, "in a cell under the others (%d of %s; the villagers' own are there too where their art is)" % [low, view.cards.sheet.size])
 	check(p.character.wields == TallActs.held(WHO, p.held_id()) and p.character.wields == TallSheet.BASIC, "with his staff in his hand (%s)" % p.held_id())
 	check(mine.src.size == Vector2(Cards3D.TALL), "as fine as the picture (%s)" % mine.src)
 	check(p.effect_marks.position.y - ally.effect_marks.position.y == -p.character.tall.over(), "his marks as much lower as he is")
