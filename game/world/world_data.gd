@@ -105,10 +105,14 @@ const PLACEABLE_TOMB_EMPTY: int = 29
 ## A lantern of the pilgrims' road that somebody put out (R124): it blocks and lights nothing, F lights it (Building.toggle_door) and so does the dawn
 ## (PilgrimRoad.relit).
 const PLACEABLE_LANTERN_OUT: int = 30
+## The load of a pilgrim who went before (combat/day_find.gd): what is in it lies on its tile as a bag's does, it is walked on, and F takes it all.
+const PLACEABLE_LOAD: int = 31
+## What holds the drops on its tile (WorldItems.open_bag): they are not seen, and go to nobody but who takes them.
+const BAGS: Array[int] = [PLACEABLE_BAG, PLACEABLE_LOAD]
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
 	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",
 	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken", "entrance2",
-	"magic_circle", "ice", "burnt", "tomb_sealed", "tomb_open", "tomb_empty", "lantern_out"]
+	"magic_circle", "ice", "burnt", "tomb_sealed", "tomb_open", "tomb_empty", "lantern_out", "load"]
 
 var size: Vector2i = Vector2i.ZERO
 var world_seed: int = 0
@@ -450,7 +454,7 @@ static func placeable_blocks(p: int) -> bool:
 		return Config.TREE_STUMP_BLOCKS
 	if p == PLACEABLE_MERCHANT:
 		return Config.MERCHANT_BLOCKS
-	return p != PLACEABLE_NONE and p != PLACEABLE_TORCH and p != PLACEABLE_WALL_TORCH and p != PLACEABLE_BAG
+	return p != PLACEABLE_NONE and p != PLACEABLE_TORCH and p != PLACEABLE_WALL_TORCH and p not in BAGS
 
 
 ## The footprint (cells) of the placeable covering tile `c`: the rectangle of equal values that

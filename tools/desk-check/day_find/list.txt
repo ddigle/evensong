@@ -1,4 +1,6 @@
 script|film.gd|--class=paladin --test-room=find:0 --test-no-spawns --test-no-creatures --time=day --weather=clear
 script|film.gd|--class=paladin --test-room=find:1 --test-no-spawns --test-no-creatures --time=day --weather=clear
+script|film.gd|--class=paladin --test-room=find:2 --test-no-spawns --test-no-creatures --time=day --weather=clear
 script|film.gd|--class=archer --test-room=find:0 --test-no-spawns --test-no-creatures --time=day --weather=clear --map=new --seed=2
 script|film.gd|--class=archer --test-room=find:1 --test-no-spawns --test-no-creatures --time=day --weather=clear --map=new --seed=2
+script|film.gd|--class=archer --test-room=find:2 --test-no-spawns --test-no-creatures --time=day --weather=clear --map=new --seed=2

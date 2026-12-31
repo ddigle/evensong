@@ -1,5 +1,5 @@
 extends SceneTree
-## Films the quiet thing of the day in the second dungeon (DayFind; --test-room=find:0 the ore before a cracked rock, find:1 the lantern that is out): how it
+## Films the quiet thing of the day in the second dungeon (DayFind; --test-room=find:0 the ore before a cracked rock, find:1 the lantern that is out, find:2 the pilgrim's load): how it
 ## looks from the middle of its room and from beside it, and what F does there.
 ## Pictures: OUT/find<kind>_<old | new>_<1_room | 2_beside | 3_after | 4_lit>.png
 
