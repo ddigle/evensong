@@ -1391,7 +1391,7 @@ func _check_bell(view: View3D) -> void:
 func _check_pinwheel(main: Main, view: View3D) -> void:
 	var pot: Array = Cards3D.bodies().get(load(Cards3D.EVENING_POT), [&""])
 	var is_a: StringName = pot[0]
-	check(is_a == &"evening_pot" and Solids3D.mesh(is_a, "props") != null and Cards3D.FIRE_AT.has(is_a), "the evening's pot is a solid, its fire before it")
+	check(is_a == &"evening_pot" and Solids3D.mesh(is_a, "props") != null and Cards3D.FIRES.has(is_a), "the evening's pot is a solid, its fire before it")
 	var thing: Node2D = Node2D.new()
 	var sp: Sprite2D = Sprite2D.new()
 	sp.texture = VillageView.TALES[&"miller"]
@@ -2782,10 +2782,23 @@ func _check_casts(main: Main, view: View3D) -> void:
 			shown.append(view.casts._aims[0].visible)
 			a.strikes.clear()  # down before he is done
 		check_eq(shown, [true, true, false, false] as Array[bool], "%s: a client's stays till the host's ring is there, and does not come back" % id)
-		a.casts.mirror = false
-		p.action_anim = -1
+		for row: Array in [[Skills.impact_tick(id) - 1, false, "cut short, it is gone"], [Skills.impact_tick(id), true, "a client's stays when he is done before the host's word is here"]]:
+			for tick: int in [1, row[0]]:
+				p.action_anim = Skills.anim(id)
+				p.action_skill = id
+				p.action_target = far
+				p.action_tick = tick
+				view.casts.show_aim(p, a, Vector2.ZERO)
+			p.action_anim = -1
+			p.action_skill = &""
+			p.action_target = Vector2.ZERO
+			view.casts.show_aim(p, a, Vector2.ZERO)
+			check_eq(view.casts._aims[0].visible, row[1], "%s: %s" % [id, row[2]])
+		check(view.casts._aims[0].position.is_equal_approx(view.casts.over(far, 0.04)), "%s: and where it was" % id)
+		view.casts._let_at -= Casts3D.FROM_PRESS_LATE + 1
 		view.casts.show_aim(p, a, Vector2.ZERO)
-		check(not view.casts._aims[0].visible, "%s: cut short, it is gone" % id)
+		check(not view.casts._aims[0].visible, "%s: not for ever" % id)
+		a.casts.mirror = false
 	p.action_skill = &""
 	var key: InputEventAction = InputEventAction.new()
 	key.action = &"skill_3"

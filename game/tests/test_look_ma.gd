@@ -130,8 +130,15 @@ func _check_game(turned: bool) -> void:
 		check(MapCam.now == (MapCam.MA if turned else MapCam.LAND if map == Config.MAP_SURFACE else MapCam.CAVE), "map %d through its camera" % map)
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+		if map == Config.MAP_SURFACE:
+			await _check_fine(main, view, "turned" if turned else "straight")
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+	if turned:  # another world whose village is still read: he may walk in the dark, by the keys of what he will see; and he gives it up
+		view._stop()
+		check(MapCam.now == MapCam.OLD, "setup: nothing is shown")
+		view._wait(main.worlds[Config.MAP_SURFACE].data, 0.1)
+		check(MapCam.now == MapCam.MA and tree.root.content_scale_size == MapCam.SCREEN, "while it waits the keys are the turned ground's")
 	main.get_parent().remove_child(main)
 	main.free()
 	check(MapCam.now == MapCam.OLD and tree.root.scaling_3d_scale == 1.0 and tree.root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "closed: all given back")
@@ -403,6 +410,32 @@ func _check_wood(main: Main, view: View3D) -> void:
 	check(sides[0] > 60 and sides[1] > 60 and over.is_empty(), "%s trees to the south and the east, %d hide a part of the map: %s" % [sides, over.size(), over.slice(0, 4)])
 
 
+## A crop and a thing somebody dropped: in the turned look out of the fine sheets, dot for dot; in the straight one the flat game's own pictures.
+func _check_fine(main: Main, view: View3D, where: String) -> void:
+	var w: GameWorld = main.current_world()
+	var c: Vector2i = Aim.cell_of(main.player.position) + Vector2i(2, 1)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, c, Terrain.SOIL))
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, Farming.Field.new(1, 2, false, false, false).value()))
+	w.data.drops[990002] = WorldData.Drop.new(990002, &"log", 1, 0, (c + Vector2i(1, 0)) * Config.TILE)
+	w.items.update_drop(990002)
+	await await_frames(3)
+	var found: int = 0
+	for card: Cards3D.Card in view.cards._plain:
+		var s: Sprite2D = card.node as Sprite2D
+		var crop: bool = s.region_enabled and s.texture == FieldView.crop_sheet(false) and Aim.cell_of(s.position - Vector2(0.0, 1.0)) == c
+		if not crop and s.name != &"Drop_990002":
+			continue
+		found += 1
+		var worn: Texture2D = (card.mesh.material_override as ShaderMaterial).get_shader_parameter(&"sheet")
+		var turned: bool = MapCam.now.dotted
+		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.of(s.texture)), "%s: %s out of its own sheet" % [where, s.name])
+		check(card.as_far == (-1.0 if turned else 0.0), "%s: %s dot for dot" % [where, s.name])
+	check_eq(found, 2, "%s: the crop and the log have cards" % where)
+	w.apply_edit(EditLog.WorldEdit.drop_remove(990002))
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
+	await await_frames(1)
+
+
 ## Cards3D reckons by itself where a place is seen; the camera must say the same. A card's breadth lies along the picture's.
 func _check_cards(main: Main, view: View3D, where: String) -> void:
 	main.process_mode = Node.PROCESS_MODE_DISABLED
@@ -421,6 +454,9 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 	if check(own != null, "%s: the player has a card" % where):
 		var along: Vector3 = own.mesh.global_basis.x.normalized()
 		check(absf(along.dot(view.cam.global_basis.x) - 1.0) < 0.001, "%s: his card faces the camera (%s)" % [where, along])
+	for m: ShaderMaterial in [Solids3D.material("props"), Solids3D.material("dungeon"), view.walls._mat] as Array[ShaderMaterial]:
+		var worn: Texture2D = m.get_shader_parameter(&"atlas")
+		check(("_fine" in worn.resource_path) == MapCam.now.dotted, "%s: the solids and the walls wear %s" % [where, worn.resource_path])
 	check((view.cam.attributes == null and not view.lens.visible) or not MapCam.now.dotted, "%s: whole dots have no blur over them" % where)
 	if MapCam.now.dotted:
 		var marks: ShaderMaterial = view.aim_mark._mats[0]

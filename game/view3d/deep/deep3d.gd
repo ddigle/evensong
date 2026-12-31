@@ -33,6 +33,8 @@ const BEHIND: int = 3
 const MATERIALS: Array[StringName] = [&"rock", &"cut", &"dim", &"sheet", &"small", &"things", &"flames", &"halos", &"paint", &"dust", &"teeth"]
 ## Step of the ray that looks for the rock under the mouse (units).
 const RAY: float = 0.05
+## So many tiles of rock dug or built while nobody was there (take): each brings the land of SHAPE (221 tiles) with it, and all of a dungeon's is 4,800.
+const MANY_DUG: int = 20
 
 var plan: DeepPlan
 var look: DeepLook
@@ -139,7 +141,7 @@ func is_of(d: WorldData) -> bool:
 
 
 ## Goes over to `p_cave` if that is the same dungeon, and says whether it did: a guest gets it as new data each time he goes down. What has been dug
-## there in the meantime is built before it shows.
+## there in the meantime is built before it shows; after so much of it that a new one is there sooner it does not.
 func take(p_cave: CaveView) -> bool:
 	var now: WorldData = p_cave.data
 	if not is_of(now):
@@ -147,7 +149,8 @@ func take(p_cave: CaveView) -> bool:
 	cave = p_cave
 	data = now
 	plan.data = now
-	work.begin(plan.changed())
+	if not work.begin(plan.changed(), MANY_DUG):
+		return false
 	if work.step != DeepWork.Step.IDLE:
 		work.finish()
 		_show_new()

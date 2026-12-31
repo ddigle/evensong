@@ -42,7 +42,7 @@ func _use(named: String, id: StringName, feet: Vector2, way: Vector2) -> void:
 	p.inventory.slots[p.inventory.selected] = ItemStack.new(id, 1, 0)
 	p.inventory.changed.emit()
 	p.teleport(feet)
-	p.test_aim = way
+	p.test_aim = _on_it(feet) if named != "away" and Combat.attack_for(id).kind != Combat.Kind.MELEE else way
 	_main.camera.follow()
 	await _wait(100)  # the picture is dark at first where he is put
 	Feel._live.played.clear()
@@ -60,6 +60,11 @@ func _use(named: String, id: StringName, feet: Vector2, way: Vector2) -> void:
 	await _wait(10)
 	await _shot(named + "_c")
 	await _wait(60)
+
+
+## The mouse on the scarecrow, for a shot from `feet`: that is aimed from where it is drawn, over his feet, which in the turned look is no way north of them.
+func _on_it(feet: Vector2) -> Vector2:
+	return Combat.body_centre(Straw.foot(_main.world.data)) - feet
 
 
 func _wait(frames: int) -> void:

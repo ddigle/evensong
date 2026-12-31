@@ -275,9 +275,13 @@ const ARROWS_DIMMED: String = "화살 피해 +{arrow}%는 이제 {page} 쪽의 �
 const GRADE_FINE: String = "상급"
 
 
-## R89: the earth dust: how many ore tiles show.
-static func sensed(n: int) -> String:
-	return "벽 속의 광석 %d곳이 반짝입니다" % n if n > 0 else "둘레 벽에는 광석이 없습니다"
+## R89: the earth dust: how many ore tiles show; `away` of them out of the picture, one of which, `ore`, lies `tiles` off toward `way` of COMPASS (Dust.to_tell).
+static func sensed(n: int, away: int = 0, ore: StringName = &"", way: int = 0, tiles: int = 0) -> String:
+	if n == 0:
+		return "둘레 벽에는 광석이 없습니다"
+	if away == 0:
+		return "벽 속의 광석 %d곳이 반짝입니다" % n
+	return "벽 속의 광석 %d곳이 %s %s %d칸" % [n, "모두 화면 밖입니다 ·" if away == n else "반짝입니다 · 화면 밖 %d곳," % away, "%s %s" % [josa(item(ore), "은", "는"), side(way)], tiles]
 
 
 const CRYSTAL_FROM: String = "광석과 바위를 캐면 가끔, 정예 이단에게서는 늘 나옵니다. 상인도 조금 팝니다."

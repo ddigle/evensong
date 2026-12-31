@@ -13,9 +13,7 @@ const FOOT: Vector2 = Vector2(65.5, AT.y + HIGH)
 
 func run() -> Array[String]:
 	var kept: Dictionary[String, TallSheet] = TallSheet._known
-	TallSheet._known = {}
-	for class_id: String in Config.CLASSES:
-		TallSheet._known[Thief.look(class_id)] = null
+	TallSheet._known = none()
 	_check_sheets()
 	_check_ways()
 	_check_gait()
@@ -117,6 +115,11 @@ func _check_weapon() -> void:
 	check(on.distance_to(end) < 0.5, "the blade's end, and not the shield's rim (%s, %s)" % [on, end])
 	var middle: Vector2 = c.tall.weapon(false)
 	check(middle.distance_to(end) > 3.0 and middle.y > on.y, "or the middle of all of it (%s)" % middle)
+	c.wields = TallSheet.BASIC
+	c.tall.show_now()
+	check(c.tall.weapon(true).distance_to(end) < 0.5, "his first blade, drawn with his arm, ends where the silver one does (%s)" % c.tall.weapon(true))
+	c.wields = &"silver"
+	c.tall.show_now()
 	c.side = Aim.Sector.WEST
 	c.tall.show_now()
 	check(c.tall.weapon(true).distance_to(end * Vector2(-1.0, 1.0)) < 0.5, "mirrored as he looks the other way (%s)" % c.tall.weapon(true))
@@ -144,6 +147,18 @@ func _check_weapon() -> void:
 	_end(c)
 	TallSheet._known[OTHER] = null
 	TallSheet._known[WHO] = null
+
+
+## No sheet but those a test makes, whatever lies in art/tall/ on this machine (the repository has none of them).
+static func none() -> Dictionary[String, TallSheet]:
+	var out: Dictionary[String, TallSheet] = {}
+	for class_id: String in Config.CLASSES:
+		out[Thief.look(class_id)] = null
+	if DirAccess.dir_exists_absolute(TallSheet.DIR):
+		for file: String in DirAccess.get_files_at(TallSheet.DIR):
+			if file.ends_with(".json"):
+				out[file.get_basename()] = null
+	return out
 
 
 static func whole() -> TallSheet:
@@ -396,13 +411,14 @@ static func armed() -> TallSheet:
 
 func _check_held() -> void:
 	for row: Array in [["cleric", &"holy_light", &"basic"], ["paladin", &"sword_t1", &"iron"], ["paladin", &"sword_t2", &"silver"], ["archer", &"bow_t1", &"iron"],
-			["paladin", &"pickaxe_t1", &"pickaxe"], ["miner", &"pickaxe_t1", &"iron"], ["herbalist", &"sickle", &"basic"], ["cleric", &"sickle_t2", &"sickle"], ["miner", &"torch", &"torch"],
+			["paladin", &"pickaxe", &"pickaxe"], ["paladin", &"pickaxe_t1", &"pickaxe_t1"], ["miner", &"pickaxe_t1", &"iron"], ["herbalist", &"sickle", &"basic"], ["cleric", &"sickle_t2", &"sickle_t2"], ["miner", &"torch", &"torch"],
 			["miner", &"axe", &"axe"], ["miner", &"hoe", &"hoe"], ["miner", &"watering_can", &"watering_can"], ["miner", &"", &"none"], ["cleric", &"potion_healing", &"potion_healing"],
 			["cleric", &"potion_buff", &"potion_buff"], ["cleric", &"potion_poison", &"potion_poison"], [Thief.ID, Config.THIEF_WEAPON, Gear.base(Config.THIEF_WEAPON)]]:
 		var cls: String = row[0]
 		var item: StringName = row[1]
 		check(item.is_empty() or Config.THIEF_GEAR.has(item) or ItemDB.get_def(item) != null, "%s is an item" % item)  # his daggers are the trial's alone
 		check_eq(TallActs.held(cls, item), row[2], "a %s's figure with %s in his hand" % [cls, item])
+	_check_better()
 	var lit: StringName = Element.variant(&"sword_t2", Element.FIRE)
 	check_eq(TallActs.held("paladin", lit), &"silver", "with an element on it too (%s)" % lit)
 	var s: TallSheet = armed()
@@ -464,6 +480,24 @@ static func bodied() -> Dictionary:
 
 static func bare(of: Dictionary) -> TallSheet:
 	return TallSheet.made(ImageTexture.create_from_image(Image.create_empty(PIC.x, 30 * PIC.y, false, Image.FORMAT_RGBA8)), of, "test")
+
+
+## A tool that is no weapon of his class, by its tier; where a movement has none of that one, the basic one.
+func _check_better() -> void:
+	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "run": [2, 0.0, 160.0]})
+	of["layers"] = ["body", "body:pickaxe", "body:sickle_t1", "front:basic", "front:pickaxe", "front:pickaxe_t1"]
+	var all: Array = of["anims"]["idle"]["cells"]["body"]
+	for l: String in ["body:pickaxe", "body:sickle_t1", "front:basic", "front:pickaxe", "front:pickaxe_t1"]:
+		of["anims"]["idle"]["cells"][l] = all.duplicate(true)
+	of["anims"]["run"]["cells"]["front:pickaxe"] = all.duplicate(true)
+	var s: TallSheet = bare(of)
+	if not check(s != null, "one with better tools is taken"):
+		return
+	for row: Array in [[&"pickaxe", &"pickaxe", &"body:pickaxe", &"pickaxe"], [&"pickaxe_t1", &"pickaxe_t1", &"body:pickaxe", &"pickaxe"], [&"pickaxe_t2", &"pickaxe", &"body:pickaxe", &"pickaxe"],
+			[&"sickle_t1", &"none", &"body:sickle_t1", &"none"], [&"sickle", &"none", &"body", &"none"], [&"silver", &"basic", &"body", &"none"]]:
+		var stands: TallSheet.Move = s.moves[TallSheet.IDLE]
+		var hand: StringName = row[0]
+		check_eq([stands.shows(hand), stands.body(hand), s.moves[TallSheet.RUN].shows(hand)], row.slice(1), "with %s: what is in the hand and the body that holds it, and as he runs" % hand)
 
 
 func _check_bodies() -> void:
@@ -858,7 +892,8 @@ func _check_turned(main: Main, view: View3D) -> void:
 	var his: Cards3D.Card = view.cards._of[ally]
 	check(p.character.tall != null and mine.tall and mine.cell >= 0, "whose class has one is shown by it")
 	check(ally.character.tall == null and not his.tall and ally.character.rig.visible, "whose class has none keeps his small body beside him")
-	check(view.cards.sheet.size.y == Cards3D.SHEET.y + Cards3D.TALL.y * Cards3D.TALL_ROWS and view.cards._corner(mine).y >= Cards3D.SHEET.y, "in a cell under the others")
+	var low: int = view.cards._corner(mine).y
+	check(low >= Cards3D.SHEET.y and view.cards.sheet.size.y >= low + Cards3D.TALL.y, "in a cell under the others (%d of %s; the villagers' own are there too where their art is)" % [low, view.cards.sheet.size])
 	check(p.character.wields == TallActs.held(WHO, p.held_id()) and p.character.wields == TallSheet.BASIC, "with his staff in his hand (%s)" % p.held_id())
 	check(mine.src.size == Vector2(Cards3D.TALL), "as fine as the picture (%s)" % mine.src)
 	check(p.effect_marks.position.y - ally.effect_marks.position.y == -p.character.tall.over(), "his marks as much lower as he is")
@@ -977,18 +1012,72 @@ func _check_told(ally: Player) -> void:
 		ally.character.class_id = cls
 		ally.action_anim = anim
 		ally._shown_item = hand
+		ally._held_before = hand
 		check_eq(ally._seen_to_land(), lands, "%s with %s in hand, action %d: when it is seen to land" % [cls, hand, anim])
-	check(ally._sips(), "a miner's is a drink")
+	check(ally.sips(), "a miner's is a drink")
 	ally.character.class_id = "cleric"
-	check(not ally._sips(), "a cleric's may be a prayer")
+	check(not ally.sips(), "a cleric's may be a prayer, with the bottle in the hand all along")
+	for row: Array in [[&"sword", &"potion_healing", true], [&"potion_healing", &"potion_healing", false], [&"holy_light", &"holy_light", false]]:
+		var at_rest: StringName = row[0]
+		var meanwhile: StringName = row[1]
+		var drinks: bool = row[2]
+		ally.state_held = at_rest
+		ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+		for tick: int in 12:
+			ally.state_held = at_rest if tick < 2 else meanwhile  # what is held is told of a state late (Player.SHOWN_LATE_TICKS)
+			ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, tick)
+		check_eq(ally.sips(), drinks, "a cleric with %s in the hand at rest and %s meanwhile: whether a drink" % [at_rest, meanwhile])
+	ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+	check(not ally.sips(), "at rest again: no")
+	_check_his_weapon(ally)
+	ally.action_anim = RigData.Anim.MAGIC
 	ally.held_from_state = false
 	ally.action_item = &"potion_healing"
-	check(ally._sips() and ally._seen_to_land() == -1, "but not to himself: he drinks, and strikes nothing")
+	check(ally.sips() and ally._seen_to_land() == -1, "but not to himself: he drinks, and strikes nothing")
 	ally.action_anim = -1
 	ally.action_item = &""
 	ally._shown_item = &""
+	ally._held_before = &""
+	ally.state_held = &""
 	ally.held_from_state = held
 	ally.character.class_id = was
+
+
+## With another thing in his slot a friend's skill was cast with that, or with bare hands: the weapon of his class is in them, as he sees it himself.
+func _check_his_weapon(ally: Player) -> void:
+	for row: Array in [["miner", RigData.Anim.PICKAXE, &"torch", &"pickaxe"], ["archer", RigData.Anim.BOW, &"torch", &"bow"], ["archer", RigData.Anim.BOW, &"", &"bow"],
+			["cleric", RigData.Anim.MAGIC, &"axe", &"holy_light"], ["paladin", RigData.Anim.MAGIC, &"torch", &"sword"], ["paladin", RigData.Anim.SWORD, &"potion_healing", &"sword"],
+			["paladin", RigData.Anim.MAGIC, &"holy_water", &"holy_water"], ["cleric", RigData.Anim.MAGIC, &"dust_earth", &"dust_earth"], ["miner", RigData.Anim.AXE, &"axe", &"axe"],
+			["archer", RigData.Anim.PICKAXE, &"pickaxe", &"pickaxe"], ["archer", RigData.Anim.HOE, &"hoe", &"hoe"], ["herbalist", RigData.Anim.THROW, &"potion_healing", &"potion_healing"],
+			["miner", RigData.Anim.MAGIC, &"potion_healing", &"potion_healing"], ["archer", RigData.Anim.BOW, &"bow", &"bow"], ["miner", -1, &"torch", &"torch"]]:
+		ally.character.class_id = row[0]
+		var anim: int = row[1]
+		var hand: StringName = row[2]
+		ally._his_weapon = &""
+		ally.state_held = hand
+		ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+		for tick: int in 4:
+			ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false, false, anim, tick)
+		check_eq(ally.wielded_id(), row[3], "a friend, %s, with '%s' in his slot, action %d" % [row[0], hand, anim])
+	ally.character.class_id = "archer"
+	for hand: StringName in [&"bow_t1", &"torch"] as Array[StringName]:
+		ally.state_held = hand
+		ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+	ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.BOW, 1)
+	check_eq(ally.wielded_id(), &"bow_t1", "the one of iron, if he had that last")
+	ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+	ally.character.class_id = "cleric"
+	for tick: int in 4:
+		ally.state_held = &"potion_healing" if tick > 1 else &"torch"
+		ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, tick)
+	check_eq(ally.wielded_id(), &"potion_healing", "the bottle he drinks from by its key")
+	ally.held_from_state = false
+	ally.action_item = &"axe"
+	check_eq(ally.wielded_id(), &"axe", "of himself he knows")
+	ally.held_from_state = true
+	ally.action_item = &""
+	ally.show_state(ally.sim_position, RigData.Dir.SOUTH, false)
+	ally.character.class_id = "cleric"
 
 
 ## With a bottle drawn in his hand there is none beside it. What he eats is drawn in no hand: he stands, and has it at his mouth, as fine as he is; from behind it

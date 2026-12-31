@@ -297,8 +297,9 @@ func show_sim(h: HereticSim) -> void:
 	_snd_flash = h.flash_ticks
 	_held = _held and h.flash_ticks > 0
 	var sort_up: Vector2 = Vector2(0.0, ROOT_SORT_UP_PX) if h.kind == HereticSim.ROOT else Vector2.ZERO  # playtest p2-dungeon2-3
-	rig.position = Feel.jitter(_hitstop) + sort_up + recoil(h)  # R85: the crossbow's kick
-	kind_sign.position = sort_up
+	var down: Vector2 = (MapCam.now.in_picture(sort_up) / Vector2(1.0, Ground3D.per_px())).round()  # as the picture shows that way, or it would grow beside its place
+	rig.position = Feel.jitter(_hitstop) + down + recoil(h)  # R85: the crossbow's kick
+	kind_sign.position = down
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	var slid: Vector2 = Vector2.ZERO if h.alive() or _falls == Vector2.ZERO else Fall.gone(_falls, h.state_ticks)
 	var feet: Vector2 = (h.pos + slid).round() - sort_up

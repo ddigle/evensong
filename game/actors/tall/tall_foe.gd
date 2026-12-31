@@ -89,6 +89,8 @@ func show_sim(h: HereticSim, pose: String, side: int, off: Vector2) -> void:
 		to += thrown(side, 0.0 if h.stunned() else float(h.state_ticks) / HereticSim.hurt_ticks())
 	_dark = h.spent
 	put(m, _frame(h, m, name_of, sheet.row_in(m, side)), side, LOAD if h.laden and h.alive() else TallSheet.NONE, to, falls, -off.y / DOT)
+	if h.kind == HereticSim.ROOT:
+		_high = -Heretic.ROOT_SORT_UP_PX  # the dark under it is laid on the map, that far from its node
 
 
 func _frame(h: HereticSim, m: TallSheet.Move, name_of: StringName, row: int) -> int:
@@ -101,6 +103,11 @@ func _frame(h: HereticSim, m: TallSheet.Move, name_of: StringName, row: int) -> 
 			return TallActs.frame(m, h.state_ticks, HereticSim.death_ticks())
 	var own: float = h.chance() % 4096  # a pack comes up in one tick: it does not step and breathe as one
 	return gait.frame(m, h.clock + own, own)
+
+
+## Where his bow, his open mouth or the bottle in his hand is as he lets go (TallView.leaves), whatever he is seen to do: a guest sees the shot before the blow.
+func muzzle() -> Vector2:
+	return leaves(sheet.moves[ATTACK]) if sheet.moves.has(ATTACK) else Vector2.INF
 
 
 ## His arm is up till the blow lands; an elite's next one begins as it lands. A bloated one has swollen as far as in that frame just before it bursts, of
