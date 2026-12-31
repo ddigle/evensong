@@ -1672,7 +1672,6 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	if reuse and tr.sim != null:
 		h = tr.sim
 		h.burst_in = 0
-		h.attack_dir = Vector2.DOWN
 		h.attack_at = Vector2.ZERO
 		h.extra_left = 0
 		h.lunged = false
@@ -1681,6 +1680,7 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 		h = HereticSim.new()
 		if reuse:
 			tr.sim = h
+	h.attack_dir = Vector2.ZERO  # not told of a knife and the like: he is seen to strike the way he came (Heretic.show_sim)
 	h.id = tr.id
 	h.kind = a.e.kind  # 2-4a
 	h.elite = a.e.elite
@@ -1791,6 +1791,7 @@ static func _fresh_attack(tr: FoeTrack, h: HereticSim, sampled: int, t_fresh: fl
 			h.attack_dir = Vector2.from_angle(e.angle)
 		NetProtocol.ENEMY_TAIL_SPOT:
 			h.attack_at = e.spot
+			h.attack_dir = h.pos.direction_to(e.spot)
 	if tr.running(at, t_fresh):
 		h.walking = h.charging()
 		h.pos = tr.run_pos(at, t_fresh, world)

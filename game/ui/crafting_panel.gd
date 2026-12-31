@@ -137,6 +137,7 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 	refresh()
 	selected = first_pick()
 	_keep_in_view()
+	_show_new()
 	queue_redraw()
 
 
@@ -180,9 +181,10 @@ func refresh() -> void:
 
 
 ## Playtest 12-11 (craft-4): the row the panel opens on: the first altar upgrade whose relic is in the bag and that has not raised the altar yet
-## (its tier not passed), else the first row that may be made now, else the first.
-func first_pick() -> int:
-	for i: int in recipes.size():
+## (its tier not passed), else the first row that may be made now, else the first. Of those from `from` to before `to` (-1: all).
+func first_pick(from: int = 0, to: int = -1) -> int:
+	var end: int = recipes.size() if to < 0 else mini(to, recipes.size())
+	for i: int in range(from, end):
 		var r: Crafting.Recipe = recipes[i]
 		if not r.is_upgrade() or r.inputs.any(func(ing: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, ing) < ing.count):
 			continue
@@ -190,13 +192,29 @@ func first_pick() -> int:
 		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_MAX:
 			return i
 	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion)
-		for i: int in recipes.size():
+		for i: int in range(from, end):
 			if recipes[i].day or recipes[i].tomb or recipes[i].rune > 0:
 				continue  # it costs nothing, so it always could: it waits to be looked for; and a talent is chosen, never pressed by the way
 			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
 					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests)):
 				return i
-	return 0
+	return from
+
+
+## The first time he opens it after a kind's talents did (Talents.fresh), their rows are in view under the one that makes their piece, wherever the frame would
+## have rolled the list: it goes on what may be made there. They are not framed: a press would take the price.
+func _show_new() -> void:
+	if talents == null or talents.fresh.is_empty():
+		return
+	var at: int = recipes.find_custom(func(r: Crafting.Recipe) -> bool: return talents.fresh.has(Talents.kind_of(r.rune)))
+	if at < 0:
+		return
+	talents.fresh = talents.fresh.filter(func(k: StringName) -> bool: return not recipes.any(func(r: Crafting.Recipe) -> bool: return Talents.kind_of(r.rune) == k))
+	if in_view(at - 1) and in_view(at) and in_view(at + 1):
+		return
+	first = clampi(at - 1, 0, maxi(recipes.size() - fit(), 0))
+	if not in_view(selected):
+		selected = first_pick(first, first + fit())
 
 
 ## Where the mouse was when a key last moved the frame (INF: it has moved since). A click there, on another row than the framed one (whose
@@ -309,7 +327,7 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 ## (its frame), and a list of `total` rows that do not all fit keeps MORE_H px under its rows for the line that counts the rest.
 ## A panel `wide` px wide that reaches over the bag's slots ends above them.
 static func rows_fit(view: Vector2i, total: int = 0, wide: int = 0) -> int:
-	var bottom: int = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, view).position.y - 1 - SKILL_ROW_GAP
+	var bottom: int = Hud.skill_row_top(Config.HOTBAR_SLOTS, view) - SKILL_ROW_GAP
 	if view.x - MARGIN - wide < Hud.slot_origin(Config.HOTBAR_SLOTS - 1, Config.HOTBAR_SLOTS, view).x + Hud.SLOT:
 		bottom = mini(bottom, Hud.slot_origin(Config.INVENTORY_SLOTS - 1, Config.HOTBAR_SLOTS, view).y)
 	var room: int = bottom - MARGIN - 2 * PAD - HEADER + ROW_GAP
@@ -644,7 +662,7 @@ func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: in
 	if grade == ItemDB.Grade.FINE:
 		draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), Hud.FINE_MARK)
 	if count > 1:
-		Hud.draw_digits(self, count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
+		Hud.draw_count(self, count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
 	if durability >= 0:
 		Hud.draw_durability(self, o, durability, Gear.max_durability(item))
 

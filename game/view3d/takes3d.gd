@@ -168,14 +168,14 @@ func drinks(folk: Array[Player]) -> void:
 		if p.action_anim != Config.DRINK_ANIM or not Potions.is_drink(id) or not p.visible or p.held_from_state and _may_cast(p.class_id()):
 			continue
 		var t: float = float(p.action_tick) / maxf(Potions.impact_tick(Config.DRINK_ANIM), 1.0)
-		if t >= 1.0 or p.facing == RigData.Dir.NORTH:  # empty; or behind the head
+		if t >= 1.0 or p.character.direction == RigData.Dir.NORTH:  # empty; or behind the head
 			continue
 		var me: int = p.get_instance_id()
 		on[me] = true
 		if not _drinks.has(me):
 			_drinks[me] = _picture(ItemIcons.texture_for(id), DRINK_SIZE)
 			_drinks[me].billboard = BaseMaterial3D.BILLBOARD_DISABLED  # it tips
-		var side: float = PlayerSim.facing_vector(p.facing).x
+		var side: float = PlayerSim.facing_vector(p.character.direction).x
 		var lift: float = smoothstep(0.0, 0.6, t)
 		var up: float = lerpf(8.0, 13.0 if side != 0.0 else 9.5, lift) / MapCam.now.rise  # as the figure's own card is stretched
 		_drinks[me].position = _ground.at(Cards3D.between(p), up) + MapCam.now.turned(Vector3(lerpf(9.0, 6.0, lift) * side * Ground3D.PX, 0.0, 0.0) \

@@ -999,7 +999,7 @@ func _check_notes(hud: Hud) -> void:
 		var rows: PackedStringArray = hud.note_rows()[0]
 		check_eq(" ".join(rows), long, "all of it is there, in %d rows" % rows.size())
 		for r: String in rows:
-			check(Hud.note_plate(hud.notes_at(), r, false).position.x >= Hud.BARS_END, "clear of the bars: %s" % r)
+			check(Hud.note_plate(hud.notes_at(), r, false).position.x >= Hud.bars_end(), "clear of the bars: %s" % r)
 	hud._note_texts = PackedStringArray([NamesKo.ENTRANCE2_HOLDS])
 	hud.show_boss(0.5, 1, false)
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
@@ -1170,6 +1170,8 @@ func _check_main() -> void:
 			var n: int = of[1]
 			p.inventory.add(id, n)
 		check_eq(Main.best_to_sell(p.inventory), &"wild_healing", "of a full bag: the herbs, not the anvil's things, his gear nor the fox's essence")
+		check_eq(Main.best_to_sell(p.inventory, null, 2), &"mushroom_a", "a herbalist's own herbs: the next best")
+		check_eq(Main.best_to_sell(p.inventory, null, 1), &"mushroom_a", "one to spare brings less than three mushrooms")
 		var today: WorldProgress = main.sale_day()
 		check(today != null and today == main.world_progress() and main.hud.shop.day == today, "alone the merchant's day is the world's")
 		today.bought[&"herb"] = Config.SHOP_DAY_BUYS[0]
@@ -1182,6 +1184,18 @@ func _check_main() -> void:
 		main.hud._note_until.clear()
 		main.shop_buy(0)
 		check(main.hud._note_texts.is_empty(), "once a sitting")
+		main._sells_told = false
+		var spent: Dictionary[StringName, int] = today.bought.duplicate()
+		today.bought.clear()
+		check(Shop.still_buys(&"wild_healing", today) > 0, "setup: he buys herbs again")
+		var was: String = p.character.class_id
+		p.character.class_id = "herbalist"
+		main.shop_buy(0)
+		check_eq(main.hud._note_texts, PackedStringArray([NamesKo.sells_how(&"", [&"wood"])]), "a herbalist without his three herbs: the logs, not the herbs")
+		p.character.class_id = was
+		today.bought = spent
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
 		# The day's money: a stack cut short says so, the next click is refused with tomorrow, the card says the same.
 		p.inventory.add(&"log", 60)
 		var logs: int = _slot_of(p.inventory, &"log")

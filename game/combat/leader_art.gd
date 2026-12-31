@@ -202,12 +202,12 @@ static func sweep_pose(dir: Vector2, mirrored: bool) -> Array:
 	return [step - quarter * per + SWEEP_ROWS / 2, Transform2D(x, y, Vector2.ZERO)]
 
 
-## The fire his staff leaves over the fan, `age` ticks after the blow.
-static func draw_sweep(ci: CanvasItem, b: BossSim, age: int) -> void:
+## The fire his staff leaves over the fan, `age` ticks after the blow; `mirrored`: as he is drawn (BossView.rig).
+static func draw_sweep(ci: CanvasItem, b: BossSim, age: int, mirrored: bool) -> void:
 	var f: int = age / FRAME_TICKS
 	if f >= frames(SWEEP):
 		return
-	var pose: Array = sweep_pose(b.attack_dir, RigData.is_mirrored(b.facing))
+	var pose: Array = sweep_pose(b.attack_dir, mirrored)
 	var row: int = pose[0]
 	var turn: Transform2D = pose[1]
 	turn.origin = b.pos.round()
