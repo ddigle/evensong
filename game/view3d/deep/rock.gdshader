@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled;
 // A wide dungeon's rock (DeepRock): hewn stones and broken faces, and the tops, which sink into the dark away from the floors.
+#include "res://view3d/by_look.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D ways : hint_default_white, filter_nearest, repeat_disable;
 uniform sampler2D top_ : source_color, filter_linear_mipmap, repeat_enable;
@@ -44,8 +45,8 @@ void fragment() {
 		vec3 eye = CAMERA_POSITION_WORLD;
 		for (int i = 0; i < many; i++) {
 			if (folk[i].y > gate.y + 0.1) { continue; }
-			vec3 p = at + (at - eye) * (at.z - folk[i].y) / (eye.z - at.z);
-			vec2 w = vec2((p.x - folk[i].x) / folk[i].z, (p.y - folk[i].w * 0.5) / (folk[i].w * 0.62));
+			vec3 p = at + (at - eye) * by_look(at.xz - folk[i].xy).y / by_look(eye.xz - at.xz).y;
+			vec2 w = vec2(by_look(p.xz - folk[i].xy).x / folk[i].z, (p.y - folk[i].w * 0.5) / (folk[i].w * 0.62));
 			float r = dot(w, w);
 			vec2 dot_ = floor(vec2(at.x + at.z, at.y) * 32.0);
 			if (r < 1.0 || (r < 1.45 && mod(dot_.x + dot_.y, 2.0) < 0.5)) { discard; }

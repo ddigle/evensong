@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, shadows_disabled, cull_disabled, fog_disabled;
 // Ore the earth dust shows (DeepStars), seen through the rock: UV2.x = 1 a star that faces the camera, 0 the corners of its tile, on the ground.
 // COLOR = the ore's; INSTANCE_CUSTOM.x = where in its beat it is, y = 1: it lies buried (half of the beat small), z = 1: a crystal.
+#include "res://view3d/by_look.gdshaderinc"
 global uniform vec3 hero;
 uniform float left = 1.0;    // how much of it is there: it goes out at the end
 const float BLOCKS = 13.0;    // the star's quad across, in the figures' px (1 / 16 tile)
@@ -17,7 +18,7 @@ void vertex() {
 	tone = COLOR.rgb;
 	arms = fract(TIME / 0.8 + INSTANCE_CUSTOM.x) < (INSTANCE_CUSTOM.y > 0.5 ? 0.5 : 0.25) ? 1.0 : 3.0 + 2.0 * INSTANCE_CUSTOM.z;
 	vec2 off = abs((VIEW_MATRIX * vec4(at, 1.0)).xy - (VIEW_MATRIX * vec4(hero, 1.0)).xy);
-	there = left * (at.z < hero.z && off.x < 0.6 && off.y < 0.8 ? 0.3 : 1.0);    // behind who plays here, not over him
+	there = left * (by_look(at.xz - hero.xz).y < 0.0 && off.x < 0.6 && off.y < 0.8 ? 0.3 : 1.0);    // behind who plays here, not over him
 	if (star > 0.5) {
 		at += (INV_VIEW_MATRIX[0].xyz * (UV.x - 0.5) + INV_VIEW_MATRIX[1].xyz * (0.5 - UV.y)) * BLOCKS / 16.0;
 	} else {

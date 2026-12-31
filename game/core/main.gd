@@ -496,6 +496,7 @@ func _ready() -> void:
 	world.altar_raised.connect(_on_altar_raised)  # 2-3: here or, in a session, by anyone
 	worlds[Config.MAP_SURFACE] = world
 	var session_flags: CliOptions = save_flags if save_flags != null else options  # 2-4: --host / --join from the process or the start menu
+	MapCam.asked = not (session_flags.host or session_flags.join) and "ma" in [session_flags.look, options.look]
 	if session_flags.host or session_flags.join:
 		if from_title and session_flags.join:
 			add_child(JoinCover.new(self))  # 2-4: "접속 중…" until the host lets this player in
@@ -577,6 +578,7 @@ func _ready() -> void:
 	else:
 		add_dungeon()
 	Combat.look_from(world.data)
+	_look_through()
 	_add_dungeon2()
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
 	var start_class: String = character.class_id if character != null else flags.class_id
@@ -645,6 +647,12 @@ func _on_wall_rang(at: Vector2, w: GameWorld) -> void:
 
 
 ## The world the local player is on.
+## With --look=ma and no picture (headless) the keys and the words go by the map's camera all the same; else that is View3D's (_start).
+func _look_through() -> void:
+	if MapCam.asked and View3D.live == null and DisplayServer.get_name() == "headless":
+		MapCam.now = MapCam.of(current_world().data)
+
+
 func current_world() -> GameWorld:
 	var w: GameWorld = worlds.get(current_map, world)
 	return w
@@ -665,6 +673,7 @@ func _show_map(to: int) -> void:
 		shown.catch_up(players_on(to))  # perf [2]: what its view skipped while hidden, drawn before it shows (its sounds only remember)
 	worlds[to].visible = true
 	current_map = to
+	_look_through()
 	_hearth_at = Vector2.INF  # the room he rested in is on the other map: looked for anew
 	var w: GameWorld = worlds[to]
 	if marker.get_parent() != w:
@@ -10593,6 +10602,9 @@ func _tick_progress_saves() -> void:
 ## Quitting (get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written, unless they just were
 ## (_saved_to_leave: the window closed, back to the start menu, a session's end).
 func _exit_tree() -> void:
+	if MapCam.asked:
+		MapCam.asked = false
+		MapCam.now = MapCam.OLD
 	_join_save(false)  # perf [13]: an autosave under way is finished before anything quits
 	if _started and not _quit_saved:
 		_quit_saved = true

@@ -318,7 +318,7 @@ func _come_down(b: Beast, from: Vector2) -> void:
 	b.doing = Doing.LAND
 	b.way = from + Vector2.from_angle(_rng.randf() * TAU) * 24.0
 	b.wait = LAND_SEC * (1.0 + maxf(_ways_off(b, sight) - 1.0, 0.0) / COMES_IN) + _rng.randf_range(0.0, 0.5)
-	b.left = b.way.x > 0.0
+	b.left = MapCam.now.in_picture(b.way).x > 0.0
 	_glide(b)
 
 
@@ -378,7 +378,7 @@ func _wheel(b: Beast, delta: float) -> void:
 	b.turn += WHEEL_PACE * delta
 	b.up = minf(b.up + CLIMB * delta, b.high)
 	b.at = b.home + Vector2(cos(b.turn), sin(b.turn) * 0.6) * b.wide * (b.up / b.high)
-	b.left = sin(b.turn) > 0.0
+	b.left = MapCam.now.in_picture(Vector2(-sin(b.turn), 0.6 * cos(b.turn))).x < 0.0
 
 
 ## `b` goes over to the nearest of `plots`, from where it is: in the air or on the ground. One that wheels comes down to it as from its round.
@@ -392,7 +392,7 @@ func _flit(b: Beast, plots: Array[Vector2i]) -> void:
 	b.wait = maxf(b.wait if b.doing == Doing.LAND else high, LAND_SEC * FLIT)
 	b.doing = Doing.LAND
 	b.way = (b.at - b.home) / _still(b)
-	b.left = b.way.x > 0.0
+	b.left = MapCam.now.in_picture(b.way).x > 0.0
 	_glide(b)
 
 
@@ -469,7 +469,7 @@ func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
 		b.wait = _rng.randf_range(0.4, 1.4)
 		var back: Vector2 = b.home - b.at
 		b.way = back.normalized() if back.length() > 40.0 else Vector2.from_angle(_rng.randf() * TAU)
-		b.left = b.way.x < 0.0
+		b.left = MapCam.now.in_picture(b.way).x < 0.0
 
 
 ## Whether `at` lies on a ripe plot of the field `b` sits in.
@@ -513,7 +513,7 @@ func _run(b: Beast, delta: float) -> void:
 		else:
 			b.way = b.way.rotated(turn)
 			b.at += b.way * PACE[b.kind].y * delta
-	b.left = b.way.x < 0.0
+	b.left = MapCam.now.in_picture(b.way).x < 0.0
 	if gone:
 		b.there = maxf(b.there - delta * FADE, 0.0)
 
@@ -552,6 +552,7 @@ func _show(b: Beast) -> void:
 				hop = roundf(2.0 * absf(sin(b.t * 14.0)))
 	var tall: float = CELL.y / MapCam.now.rise * Ground3D.PX
 	b.mesh.position = _ground.at(b.at, 0.0) + Vector3(0.0, hop * Ground3D.PX / MapCam.now.rise, 0.0)
+	b.mesh.rotation.y = MapCam.now.yaw
 	b.mesh.scale = Vector3(CELL.x * Ground3D.PX * (-1.0 if b.left else 1.0), tall, 1.0)
 	b.mesh.set_instance_shader_parameter(&"cell", Vector4(frame * CELL.x, b.kind * CELL.y, CELL.x, CELL.y))
 	b.mesh.set_instance_shader_parameter(&"there", b.there)

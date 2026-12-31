@@ -129,6 +129,18 @@ WATER = (
      'DIFFUSE_LIGHT += (0.07 * exp(-side * side * 2.2 - up * up * 1.2) + on * 0.16 * near) * min(ATTENUATION, 0.5) * LIGHT_COLOR / PI * 0.55 / ALBEDO;'),
 )
 
+# The holes for whoever stands behind go by the way the camera looks (MapCam.yaw), not by the map's south: name -> the line the include stands before, and
+# what is told anew.
+LOOK = {
+    "things.gdshader": ("global uniform float shine;", (
+        ("if (at.z < folk[i].y + 0.25 || at.y < 0.35) { continue; }", "vec2 near = by_look(at.xz - folk[i].xy);\n\t\tif (near.y < 0.25 || at.y < 0.35) { continue; }"),
+        ("vec3 p = at + (at - eye) * (at.z - folk[i].y) / (eye.z - at.z);", "vec3 p = at + (at - eye) * near.y / by_look(eye.xz - at.xz).y;"),
+        ("vec2((p.x - folk[i].x) / folk[i].z,", "vec2(by_look(p.xz - folk[i].xy).x / folk[i].z,"))),
+    "rock.gdshader": ("uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_enable;", (
+        ("vec3 p = at + (at - eye) * (at.z - folk[i].y) / (eye.z - at.z);", "vec3 p = at + (at - eye) * by_look(at.xz - folk[i].xy).y / by_look(eye.xz - at.xz).y;"),
+        ("vec2((p.x - folk[i].x) / folk[i].z,", "vec2(by_look(p.xz - folk[i].xy).x / folk[i].z,"))),
+}
+
 
 def shader(text, says, name):
     text = re.sub(r"^global uniform float bench_time;.*\n", "", text, flags=re.M)
@@ -156,6 +168,12 @@ def shader(text, says, name):
         for old, new in WATER:
             assert sum(l.strip() == old for l in out) == 1, old
             out = [l.replace(old, new) if l.strip() == old else l for l in out]
+    if name in LOOK:
+        before, news = LOOK[name]
+        out.insert(out.index(before), '#include "res://view3d/by_look.gdshaderinc"')
+        for old, new in news:
+            assert sum(old in l for l in out) == 1, old
+            out = [l.replace(old, new) for l in out]
     if not says: out = [f"// Shared by the wide dungeons' shaders ({name})."] + out
     text = "\n".join(out)
     if name == "fire.gdshaderinc": text = re.sub(r"\btint\b", "warmth", text)  # things.gdshader's is another one

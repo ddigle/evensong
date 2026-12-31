@@ -539,17 +539,25 @@ func _scan_behind() -> void:
 static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var at: Vector2i = Aim.cell_of(feet)
-	var deep: float = MapCam.of(d).along / MapCam.OLD.rise  # px of the ground behind a px of the tree's picture
+	var look: MapCam = MapCam.of(d)
+	var deep: float = look.along / MapCam.OLD.rise  # px of the ground behind a px of the tree's picture
+	var near: Rect2i = Rect2i(at.x - TREE_REACH.x, at.y, 2 * TREE_REACH.x, ceili(TREE_REACH.y * deep))  # its last row and column too
+	if look.turns != 0:  # the same tiles before him, as the camera has them
+		var box: Rect2 = Rect2(Vector2(at), Vector2.ZERO)
+		for corner: Vector2 in [Vector2(-TREE_REACH.x, 0.0), Vector2(TREE_REACH.x, 0.0), Vector2(-TREE_REACH.x, near.size.y), Vector2(TREE_REACH.x, near.size.y)] as Array[Vector2]:
+			box = box.expand(Vector2(at) + look.on_map(corner))
+		near = Rect2i(Vector2i(box.position.floor()), Vector2i(box.size.ceil()) + Vector2i.ONE)
 	var grid: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE]  # loop 12-23: read once (every tick, 120 tiles a foot)
-	for y: int in range(maxi(at.y, 0), mini(at.y + ceili(TREE_REACH.y * deep) + 1, d.size.y)):
+	for y: int in range(maxi(near.position.y, 0), mini(near.end.y + 1, d.size.y)):
 		var row: int = y * d.size.x
-		for x: int in range(maxi(at.x - TREE_REACH.x, 0), mini(at.x + TREE_REACH.x + 1, d.size.x)):
+		for x: int in range(maxi(near.position.x, 0), mini(near.end.x + 1, d.size.x)):
 			if grid[row + x] != WorldData.PLACEABLE_TREE:
 				continue
 			var c: Vector2i = Vector2i(x, y)
 			var s: SolidArt.Spec = SolidArt.spec(SolidArt.tree_key(c, d.size))
 			var foot: Vector2 = tree_foot(c)
-			if s != null and foot.y > feet.y and s.covers((feet - foot) / Vector2(1.0, deep) - Vector2(0.0, 8.0)):
+			var off: Vector2 = look.in_picture(feet - foot)
+			if s != null and off.y < 0.0 and s.covers(off / Vector2(1.0, deep) - Vector2(0.0, 8.0)):
 				out.append(c)
 	return out
 

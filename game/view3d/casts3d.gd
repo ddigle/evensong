@@ -273,10 +273,10 @@ func _hang(c: ChoiceCasts.Cast, s: Show) -> void:
 	s.ring = mark(Mark.CIRCLE, at, c.radius * PX, GOLD)
 	run(s.ring, &"grow", 0.0, 1.0, sec * 0.7)
 	run(s.ring, &"turn", 0.0, 0.8, sec * 3.0)
-	s.sky = beam(Beam.SHAFTS, over(at) + Vector3(0, 0, -1.0), Vector2(c.radius * PX * 2.2, 13.0), GOLD * 0.35)
+	s.sky = beam(Beam.SHAFTS, over(at) + MapCam.now.turned(Vector3(0, 0, -1.0)), Vector2(c.radius * PX * 2.2, 13.0), GOLD * 0.35)
 	run(s.sky, &"there", 0.0, 1.0, sec * 0.8)
 	s.blade = solid(_sword, over(at, HANGS), BLADE)
-	s.blade.rotation = Vector3(0.0, 0.5, 0.0)
+	s.blade.rotation = Vector3(0.0, 0.5 + MapCam.now.yaw, 0.0)
 	look(s.blade, 1.0, GOLD * 0.7)
 	s.blade.set_instance_shader_parameter(&"grain", 0.08)
 	run(s.blade, &"gone", 1.0, 0.0, sec * 0.55)
@@ -296,7 +296,7 @@ func _fall(c: ChoiceCasts.Cast, s: Show) -> void:
 	s.glow.position = over(at, 2.2)
 	shock(at, wide * 1.12, GOLD * 1.5, 0.45)
 	shock(at, wide * 0.65, Vector3(1.8, 1.6, 1.2), 0.3)
-	pillar(over(at) + Vector3(0, 0, -0.6), 2.4, 13.0, GOLD * 0.8, 0.45)
+	pillar(over(at) + MapCam.now.turned(Vector3(0, 0, -0.6)), 2.4, 13.0, GOLD * 0.8, 0.45)
 	run(s.sky, &"there", 1.0, 0.0, 0.4)
 	drop(s.sky, 0.45)
 	run(s.ring, &"there", 1.0, 0.0, 0.3)
@@ -390,7 +390,7 @@ func _run_out(c: ChoiceCasts.Cast) -> void:
 func _spirit(c: ChoiceCasts.Cast, kind: StringName, behind: float, off: float, big: float) -> void:
 	var cell: Vector2 = Vector2(CreatureView.cell_size(kind))
 	var n: MeshInstance3D = _card(kind, big)
-	var look_: int = way_of(c.dir)
+	var look_: int = way_of(MapCam.now.in_picture(c.dir))
 	var row: float = float(RigData.sheet_row(look_)) * cell.y
 	n.set_instance_shader_parameter(&"flip", 1.0 if RigData.is_mirrored(look_) else 0.0)
 	var trail: GPUParticles3D = bits(over(c.from, 0.5), int(26 * big), Color(0.7, 1.9, 1.5), 0.5, {"stay": true, "burst": 0.0, "g": 0.4, "slow": 0.0, "fast": 0.7,
@@ -404,9 +404,9 @@ func _spirit(c: ChoiceCasts.Cast, kind: StringName, behind: float, off: float, b
 		var along: float = start + gone - behind
 		var here: Vector2 = c.from + c.dir * along + c.dir.orthogonal() * off
 		n.position = over(here, absf(sin(along / LEAP_PX + off)) * LEAP)
-		trail.position = n.position + Vector3(0.0, 0.5 * big, -0.05)
+		trail.position = n.position + MapCam.now.turned(Vector3(0.0, 0.5 * big, -0.05))
 		if glow != null:
-			glow.position = n.position + Vector3(0.0, 1.2, 0.5)
+			glow.position = n.position + MapCam.now.turned(Vector3(0.0, 1.2, 0.5))
 		n.set_instance_shader_parameter(&"cell", Vector4(float(int(gone / STRIDE) % CreatureSim.WALK_FRAMES) * cell.x, row, cell.x, cell.y))
 		n.set_instance_shader_parameter(&"there", clampf((along + HERD_IN) / HERD_IN, 0.0, 1.0) * clampf((far + HERD_PAST - along) / HERD_IN, 0.0, 1.0))
 	run_.call(0.0)
@@ -425,6 +425,7 @@ func _card(kind: StringName, big: float) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
 	n.mesh = Cards3D.unit()
 	n.material_override = _ghost(kind)
+	n.rotation.y = MapCam.now.yaw
 	n.scale = Vector3(cell.x * PX, cell.y * PX / cos(MapCam.now.angle), 1.0) * big
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.set_instance_shader_parameter(&"hue", SILVER * 0.8)
@@ -484,7 +485,7 @@ func _bloom_out(c: ChoiceCasts.Cast, s: Show, a: Arena) -> void:
 	shrink.tween_interval(TREE_STAYS)
 	shrink.tween_property(tree, ^"scale", Vector3.ONE * 0.02, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	shrink.tween_callback(tree.queue_free)
-	var glow: Glow = lamp(over(at, 2.0) + Vector3(0, 0, 1.2), Color(0.7, 1.0, 0.5) if _wood_hue() == LEAF else Color(0.75, 0.66, 1.0), 6.0, 7.0)
+	var glow: Glow = lamp(over(at, 2.0) + MapCam.now.turned(Vector3(0, 0, 1.2)), Color(0.7, 1.0, 0.5) if _wood_hue() == LEAF else Color(0.75, 0.66, 1.0), 6.0, 7.0)
 	ease_to(glow, ^"bright", 0.0, 1.2, Tween.TRANS_QUAD)
 	drop(glow, 1.25)
 	_roots_out(c, s, a)
