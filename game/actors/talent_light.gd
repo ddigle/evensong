@@ -1,6 +1,7 @@
 class_name TalentLight
 extends Node2D
-## docs/design/gear-late.md "가" (● R124): the light before the local player's hand while his next blow bites (Talents.FANGS), on the side he aims at: the shorter its
+## docs/design/gear-late.md "가" (● R124): the light before the local player's hand while his next blow bites (Talents.FANGS), on the side he aims at, or on the
+## weapon itself where a tall figure has it in its hand (TallFigure.weapon, ● R128): the shorter its
 ## rays the less time is left. It flies off with that blow and only goes out when the time is up. Main._watch_talents steps it; a guest's
 ## machine counts the time itself (SessionClient._count_slip). The other talents tell of themselves in the same `light`: a foe that cowers (Heretic.stun_stars), the rim of a pool that dries (HereticKindsView).
 ## Dots drawn in code with the figures' dark line about them, so that they are seen on a bright field too; unshaded. PROVISIONAL (by eye), every size and time.
@@ -13,9 +14,11 @@ const ROSE: Color = Color8(0xff, 0x8f, 0xd0)
 const VIOLET: Color = Color8(0xd0, 0x9c, 0xff)
 const CORE: Color = Color8(0xf4, 0xfb, 0xff)
 const LINE: Color = Color8(0x19, 0x10, 0x0f)
-## Where the hand's is: so far from the middle of the body toward what he aims at. A new body's hand: these two.
+## Where the hand's is: so far from the middle of the body toward what he aims at. Of a tall figure only where nothing of its weapon is to be seen.
 const REACH: float = 13.0
 const UP: float = 11.0
+## The weapons it is on the end of: a blade. Of a bow, a pick and a sickle the end is now one, now the other, from step to step: it is in their middle.
+const BY_END: Array[StringName] = [&"sword"]
 ## Its rays (px) with all its time left, and how often they beat (ticks).
 const RAYS: int = 4
 const BEAT: int = 10
@@ -31,7 +34,7 @@ var hand: int = 0
 var flying: int = -1
 var _way: Vector2 = Vector2.RIGHT
 var _clock: int = 0
-var _taller: int = 0  # how much higher the middle of a tall figure (TallFigure) is than the small body's
+var _at: Vector2 = Vector2.ZERO  # where it is (px from his feet, in the picture); what flies off flies from where it was
 ## Whose blows were counted last (another character's file brings its own), and how many had the bite.
 var _of: Talents = null
 var _bitten: int = 0
@@ -58,15 +61,25 @@ func step(p: Player) -> void:
 	if way.length() > 1.0 and flying <= 0:
 		_way = way.normalized()
 	hand = Talents.bites_for(p)
-	_taller = p.character.tall.over() / 2 if p.character.tall != null else 0
+	if flying <= 0:
+		_at = _place(p)
 	var was: bool = visible
 	visible = hand > 0 or flying >= 0
 	if visible or was:
 		queue_redraw()
 
 
+func _place(p: Player) -> Vector2:
+	var tall: TallFigure = p.character.tall
+	if tall != null and Talents.working(p.inventory.selected_stack()) == Talents.FANGS:
+		var on: Vector2 = tall.weapon(BY_END.has(Combat.class_weapon(p.class_id())))
+		if on != Vector2.INF:
+			return on.snappedf(TallSheet.DOT)
+	return (_way * REACH - Vector2(0, UP + (tall.over() / 2 if tall != null else 0))).round()
+
+
 func _draw() -> void:
-	var at: Vector2 = (_way * REACH - Vector2(0, UP + _taller)).round()
+	var at: Vector2 = _at
 	if flying >= 0:
 		var gone: float = float(flying) / FLY_TICKS
 		for i: int in FLY_DOTS:
@@ -79,7 +92,7 @@ func _draw() -> void:
 
 ## `size` px across, its line about it.
 func _dot(at: Vector2, size: int) -> void:
-	var box: Rect2 = Rect2(at.round() - Vector2.ONE * floorf(size / 2.0), Vector2.ONE * size)
+	var box: Rect2 = Rect2(at.snappedf(TallSheet.DOT) - Vector2.ONE * floorf(size / 2.0), Vector2.ONE * size)
 	draw_rect(box.grow(1.0), LINE)
 	draw_rect(box, light)
 
