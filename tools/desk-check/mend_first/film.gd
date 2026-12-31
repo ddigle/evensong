@@ -1,5 +1,5 @@
 extends SceneTree
-## The anvil's list for one who is back from the second dungeon in worn silver, the elites' talents open (CraftingPanel.mends): what is to be mended on top, the
+## The anvil's list for one who is back from the second dungeon in worn silver, the elites' talents open (CraftingPanel.tops): what is to be mended on top, the
 ## broken coat first, a line under the three (open); after the first two are mended, their rows where they were (two); opened again, the last alone (again) and
 ## with nothing left, no line (none); and with no silver, framed on what may be made (poor). For list.txt: a paladin and an archer.
 ## Pictures: OUT/<class>_<what>.png; and it prints the first rows and the framed one.
