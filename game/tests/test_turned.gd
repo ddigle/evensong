@@ -132,7 +132,7 @@ func _check_mouse() -> void:
 	for cam: MapCam in [MapCam.LAND, MapCam.CAVE, _turned()] as Array[MapCam]:
 		MapCam.now = cam
 		Combat._up = cam.on_map(Vector2.UP)
-		var eye: Vector3 = cards.ground.at(Vector2(300, 205)) + cam.turned(cam.back()) * 40.0
+		var eye: Vector3 = cards.ground.at(Vector2(300, 205)) + cam.back() * 40.0
 		var met: int = 0
 		var off: PackedStringArray = []
 		for i: int in 600:

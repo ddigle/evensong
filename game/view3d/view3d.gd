@@ -1829,6 +1829,8 @@ func _on_wall(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 	var d: WorldData = world.data
 	if d == null or dir.y >= -0.01 or Walls.is_natural(d, Aim.feet_cell(at)):
 		return at
+	if MapCam.now.turns != 0:
+		return _on_wall_aslant(from, dir, at)
 	var c: Vector2i = Vector2i((at / Config.TILE).floor())
 	var south: int = ceili(4.0 * Ground3D.per_px())
 	for i: int in (south + 2) * 5:  # the walls about it, the nearest to the eye first; on a bank (Walls3D.stands) their tops lie higher than that over `at`
@@ -1845,6 +1847,39 @@ func _on_wall(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 			if in_face.x / Ground3D.PX >= foot.position.x and in_face.x / Ground3D.PX < foot.end.x and in_face.y > low.x and in_face.y < low.y + Walls3D.HEIGHT * Ground3D.PX:
 				return Vector2(in_face.x / Ground3D.PX, foot.end.y - 2.0)
 	return at
+
+
+## The same for a camera round which the ground is turned: it sees two sides of a wall and its top. Its south side is the rules' face; on another side or its
+## top the wall's own tile is meant.
+func _on_wall_aslant(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
+	var d: WorldData = world.data
+	var out: Vector2 = at
+	var nearest: float = (ground.at(at) - from).dot(dir)
+	var look: Vector2 = MapCam.now.on_map(Vector2.DOWN)  # toward the camera
+	var far: float = ceilf(4.0 * Ground3D.per_px()) * Config.TILE  # as far off as _on_wall looks
+	var tiles: Rect2i = Rect2i(Aim.cell_of(at), Vector2i.ONE).expand(Aim.cell_of(at + look * far)).grow(2)
+	for y: int in range(tiles.position.y, tiles.end.y):
+		for x: int in range(tiles.position.x, tiles.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			if absf((Vector2(c) * Config.TILE - at).cross(look)) > 3.0 * Config.TILE or not d.in_bounds(c) or not Walls3D.topped(d, c):
+				continue
+			var foot: Rect2 = Walls3D.foot_of(d, c)
+			var low: Vector2 = Walls3D.stands(ground, foot)
+			var top: float = low.y + Walls3D.HEIGHT * Ground3D.PX
+			var stone: AABB = AABB(Vector3(foot.position.x * Ground3D.PX, low.x, foot.position.y / Ground3D.A * Ground3D.PX),
+				Vector3(foot.size.x * Ground3D.PX, top - low.x, foot.size.y / Ground3D.A * Ground3D.PX))
+			var found: Variant = stone.intersects_ray(from, dir)
+			if found == null:
+				continue
+			var met: Vector3 = found
+			if (met - from).dot(dir) >= nearest:
+				continue
+			nearest = (met - from).dot(dir)
+			var on: Vector2 = Ground3D.px_of(met)
+			var own: Rect2 = Rect2(Vector2(c) * Config.TILE, Vector2.ONE * Config.TILE).grow(-2.0)  # well inside, as in _on_wall
+			var face: bool = BuildView.shows_face(d, c) and on.y > foot.end.y - 0.1 and met.y < top - 0.01
+			out = Vector2(clampf(on.x, own.position.x, own.end.x), foot.end.y - 2.0 if face else clampf(on.y, own.position.y, own.end.y))
+	return out
 
 
 ## Whether world px `p` is in the picture (without a 3D picture: yes).

@@ -405,9 +405,13 @@ func hit(from: Vector3, dir: Vector3) -> Vector2:
 	var high: float = up * Ground3D.PX
 	var p: Vector3 = from + dir * ((from.y - high) / -dir.y)
 	var step: Vector3 = dir * (0.05 / -dir.y)
+	var last: Vector2 = Vector2.ZERO
 	while p.y > 0.0:
 		var g: Vector2 = Ground3D.px_of(p)
 		if solid(g):
+			if MapCam.now.turns != 0 and last.y < south_of(data, Vector2i(floori(g.x / Config.TILE), floori((g.y - RISE) / Config.TILE))):
+				return Vector2(g.x, g.y - RISE)  # on its top, or through a side, which the flat game does not draw: that rock
 			return Vector2(g.x, g.y - p.y / Ground3D.PX * MapCam.now.rise)
+		last = g
 		p += step
 	return Ground3D.px_of(p - step * (p.y / step.y))
