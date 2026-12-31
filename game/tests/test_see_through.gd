@@ -1,0 +1,150 @@
+extends "res://tests/test_tall_folk.gd"
+## A foe before this machine's player who hides more than so much of him is see-through, whatever kind he is, and the player is drawn before him (Cards3D._veil,
+## TallView.hides). By sheets of plain colours, as in test_tall: a figure is a box of 31 x 88 dots, of which a px of the ground before the player leaves two rows free.
+
+
+func run() -> Array[String]:
+	var kept: Dictionary[String, TallSheet] = TallSheet._known
+	TallSheet._known = none()
+	var kind_was: int = Village.new_kind
+	Village.new_kind = Village.Kind.RIVER
+	_check_share()
+	await _check_seen()
+	Village.new_kind = kind_was
+	MapCam.asked = false
+	MapCam.use(MapCam.OLD)
+	TallSheet._known = kept
+	for flag: Array in [["0", 0.0], ["0.7", 0.7]]:
+		check_eq(CliOptions.parse(PackedStringArray(["--test-see-through=%s" % flag[0]])).test_see_through, flag[1], "--test-see-through")
+	check(not CliOptions.parse(PackedStringArray(["--test-see-through=1.5"])).errors.is_empty(), "no more than all of him")
+	return failures
+
+
+## Two feet and what is over them (test_tall's picture), by the px.
+func _check_share() -> void:
+	var one: TallFoe = TallFoe.new(TallSheet.made(picture(foe()), foe(), "test", true))
+	var him: TallFoe = TallFoe.new(TallSheet.made(picture(foe()), foe(), "test", true))
+	for v: TallFoe in [one, him] as Array[TallFoe]:
+		add_node(v)
+	check(him.seen().size() > 100, "his body is there (%d points)" % him.seen().size())
+	check_eq(one.hides(him, Vector2.ZERO), 1.0, "right before him: all of him")
+	var idle: TallSheet.Move = one.sheet.moves[TallSheet.IDLE]
+	for side: int in [Aim.Sector.SOUTH, Aim.Sector.EAST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST] as Array[int]:
+		one.put(idle, 0, side, TallSheet.NONE, Vector2.ZERO)
+		for by: Vector2 in [Vector2(0, 5), Vector2(3, 0), Vector2(-3, 0), Vector2(4, 11), Vector2(-2, -4)] as Array[Vector2]:
+			var truly: float = _truly(one, him, by)
+			check(absf(one.hides(him, by) - truly) < 0.08 and truly > 0.1, "looking to %d, %s from him: %.2f, by the dot %.2f" % [side, by, one.hides(him, by), truly])
+	check_eq([one.hides(him, Vector2(9, 0)), one.hides(him, Vector2(0, 23))], [0.0, 0.0], "beside him, under him: nothing")
+	him.put(him.sheet.moves[TallActs.HURT], 0, Aim.Sector.SOUTH, TallSheet.NONE, Vector2(40, 0))
+	check(one.hides(him, Vector2.ZERO) < 0.1 and one.hides(him, Vector2(10, 0)) > 0.8, "by where he is seen now, thrown 40 dots aside")
+	var waits: TallFoe = TallFoe.new(TallSheet.made(picture(foe()), foe(), "test", true))
+	waits.sheet.solid = null
+	check_eq([waits.hides(him, Vector2.ZERO), one.hides(waits, Vector2.ZERO)], [0.0, 0.0], "a sheet that is still looked at hides nobody")
+	waits.free()
+
+
+## The same, each dot of him asked.
+func _truly(one: TallView, him: TallView, by: Vector2) -> float:
+	var n: int = 0
+	var all: int = 0
+	var img: Image = him.sheet.texture.get_image()
+	var other: Image = one.sheet.texture.get_image()
+	for y: int in PIC.y:
+		for x: int in PIC.x:
+			if img.get_pixelv(Vector2i(him.body().region_rect.position) + Vector2i(x, y)).a < 0.5:
+				continue
+			all += 1
+			var on: Vector2 = him.transform * (him.body().position + Vector2(x + 0.5, y + 0.5)) - by
+			var there: Vector2 = one.transform.affine_inverse() * on - one.body().position
+			n += int(Rect2(Vector2.ZERO, PIC).has_point(there) and other.get_pixelv(Vector2i(one.body().region_rect.position + there)).a > 0.5)
+	return float(n) / all
+
+
+func _check_seen() -> void:
+	TallSheet._known["cleric"] = _made(foe())
+	TallSheet._known[FOE] = _made(foe())
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--class=cleric", "--test-no-spawns", "--test-no-creatures", "--look=ma"]))
+	add_node(main)
+	await await_frames(2)
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(4)
+	var p: Player = main.player
+	p.local_input = false
+	var a: Arena = main.arena_here()
+	var sims: Array[HereticSim] = []
+	for i: int in 3:
+		sims.append(a.spawn_heretic(p.sim_position + MapCam.now.on_map(Vector2(100.0 + 20.0 * i, 60.0)), HereticSim.KNIFE))
+	await _both(60)  # they come up out of nothing
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	var cards: Cards3D = view.cards
+	var his: Cards3D.Card = cards._of[p]
+	var foes: Array[Cards3D.Card] = []
+	for h: HereticSim in sims:
+		foes.append(cards._of[main.combat_views[main.current_map].heretics[h.id]])
+	if not check(his.tall and foes.all(func(c: Cards3D.Card) -> bool: return c.tall), "setup: all have figures"):
+		return
+	var far: Vector2 = Vector2(100, 60)
+	_stand(cards, foes, [far, far, far])
+	check(foes.all(func(c: Cards3D.Card) -> bool: return c.there == 1.0) and his.fore == 0.0, "nobody before him: all are whole")
+	(foes[0].node as Node2D).position = cards.hero_at + MapCam.now.on_map(Vector2(0, 4))
+	var seen: Array[float] = []
+	for tick: int in 20:
+		cards.follow(cards.hero_at, 1.0 / Config.NET_TICK_RATE)
+		seen.append(foes[0].there)
+	var from: int = int(Cards3D.HIDES_TICKS)
+	check(seen[from - 1] == 1.0 and seen[from + 1] < 1.0 and seen[from + 3] < seen[from + 1] and seen[from + 3] > 0.6 and seen[-1] == VillageView.BEHIND_ALPHA,
+		"one comes to stand before him: he thins out over some ticks (%s)" % [seen])
+	check(his.fore > 0.0 and foes[0].fore == 0.0 and _depth(his) > _depth(foes[0]), "and the player is drawn before him")
+	var h: Heretic = foes[0].node
+	check_eq(foes[0].whole, (h.bar_y() - foes[0].box.position.y) * foes[0].fine, "but the marks over his head are whole")
+	check(foes[0].whole > 0.0 and h.bar.get_parent() == h and h.bar.modulate.a == 1.0 and h.modulate.a == 1.0, "and his bar")
+	_stand(cards, foes, [Vector2(0, 20), far, far])
+	check_eq(foes[0].there, VillageView.BEHIND_ALPHA, "a little farther before him, still over half of him: he stays so")
+	_stand(cards, foes, [Vector2(0, 30), far, far])
+	check(foes[0].there == 1.0 and his.fore == 0.0, "farther: whole again")
+	_stand(cards, foes, [Vector2(0, 20), far, far])
+	check_eq(foes[0].there, 1.0, "and there he is whole who comes from there")
+	for pass_by: int in 3:
+		for tick: int in 9:
+			(foes[0].node as Node2D).position = cards.hero_at + MapCam.now.on_map(Vector2(0, 4) if tick < 7 else Vector2(20, 4))
+			foes[0].at = (foes[0].node as Node2D).position
+			cards.follow(cards.hero_at, 1.0 / Config.NET_TICK_RATE)
+			check_eq(foes[0].there, 1.0, "who only leaps past before him is whole")
+	for off: Vector2 in [Vector2(0, -4), Vector2(12, 4)] as Array[Vector2]:
+		_stand(cards, foes, [off, far, far])
+		check_eq(foes[0].there, 1.0, "%s of him: he hides nothing" % off)
+	# two before him, and one beside between them, who hides nothing
+	_stand(cards, foes, [Vector2(0, 8), Vector2(2, 3), Vector2(14, 5)])
+	check_eq(foes.map(func(c: Cards3D.Card) -> float: return c.there), [VillageView.BEHIND_ALPHA, VillageView.BEHIND_ALPHA, 1.0], "both who hide him")
+	check(_depth(his) > _depth(foes[0]) and _depth(his) > _depth(foes[1]) and _depth(foes[2]) > _depth(his) and _depth(foes[0]) > _depth(foes[1]),
+		"he is before both, the third before him, as he stands")
+	var tile: Vector2i = Vector2i((cards.hero_at / Config.TILE).floor())
+	view.world.data.blockers[tile] = true
+	_stand(cards, foes, [Vector2(0, 8), far, far])
+	check_eq(foes[0].there, 1.0, "with a wall between them that hides him, the foe is whole")
+	view.world.data.blockers.erase(tile)
+	p.visible = false
+	_stand(cards, foes, [Vector2(0, 8), far, far])
+	check_eq(foes[0].there, 1.0, "nobody to be hidden")
+	p.visible = true
+	main.process_mode = Node.PROCESS_MODE_INHERIT
+	main.remove_child(view)
+	view.free()
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+## Each so far (px, in the picture) from the player, long enough.
+func _stand(cards: Cards3D, foes: Array[Cards3D.Card], at: Array[Vector2]) -> void:
+	for i: int in foes.size():
+		(foes[i].node as Node2D).position = cards.hero_at + MapCam.now.on_map(at[i])
+		foes[i].at = (foes[i].node as Node2D).position
+	for turn: int in 3:
+		cards.follow(cards.hero_at, 1.0)
+
+
+## How far before the camera's back (units) a card is drawn, the greater the nearer.
+static func _depth(c: Cards3D.Card) -> float:
+	return MapCam.now.in_picture(c.at).y * Ground3D.PX / cos(MapCam.now.angle) + c.fore

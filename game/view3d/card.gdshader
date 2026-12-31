@@ -13,6 +13,7 @@ global uniform float folk_lift;    // more of the light for who and what stands 
 instance uniform vec4 cell : instance_index(0);    // x, y, w, h in px of the sheet
 instance uniform float rim : instance_index(1) = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
 instance uniform float there : instance_index(2) = 1.0;    // how much of it is drawn: less where someone stands behind it
+instance uniform float whole : instance_index(12) = 0.0;    // but the rows of its cell over this one (px of the sheet) whole: the marks over his head
 instance uniform float gone : instance_index(3) = 0.0;    // a corpse: how far it has fallen to ash
 instance uniform vec2 own : instance_index(5) = vec2(0.0);    // how much its own colours shine: by the night, and by whatever light (4 is foot.gdshaderinc's)
 instance uniform float calm : instance_index(6) = 1.0;    // how much of the light that falls on it it takes: a player's and a heretic's less, by the lamps round him (View3D.calm)
@@ -102,7 +103,7 @@ void vertex() {
 
 void fragment() {
 	ivec2 b = ivec2(FRAGCOORD.xy / 2.0) % 4;
-	if (!IN_SHADOW_PASS && (bayer[b.y * 4 + b.x] + 0.5) / 16.0 > there) {
+	if (!IN_SHADOW_PASS && (bayer[b.y * 4 + b.x] + 0.5) / 16.0 > there && UV.y * box.w >= whole) {
 		discard;
 	}
 	vec2 size = vec2(textureSize(sheet, 0));

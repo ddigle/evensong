@@ -112,6 +112,10 @@ var _reaches: Dictionary[StringName, float] = {}  # reach(), and always(), once 
 var _always: Dictionary[StringName, bool] = {}
 ## By row, where its feet are as it stands (FootShade3D.feet_in, but from the foot); empty: its picture is still looked at.
 var feet: Array[Vector3] = []
+## Which of its dots are a body's, one of each SIEVE x SIEVE of them asked (TallView.hides); null: its picture is still looked at.
+const SIEVE: int = 4
+var solid: BitMap = null
+var in_solid: Transform2D = Transform2D.IDENTITY  # where in `solid` a dot of the picture is
 var _read_out: Image = null  # its picture, once spot() was asked for; and what that found: [where in the picture, where in the cell, by_end] -> dots
 var _asked: bool = false
 var reads: bool = false  # asked for, and not come yet: spot() finds nothing till then
@@ -188,7 +192,9 @@ static func made(p_texture: Texture2D, said: Dictionary, who: String, middle: bo
 		why = "not all of it is there"
 	if why.is_empty():
 		s.warns = s.moves.has(TallFoe.ATTACK) and not s.moves[TallFoe.ATTACK].lands.is_empty() and not s.moves[TallFoe.ATTACK].lands.has(0)
-		FootShade3D.look(p_texture, func(img: Image) -> void: s._find_feet(img))  # and keeps it till then
+		FootShade3D.look(p_texture, func(img: Image) -> void:  # and keeps it till then
+			s._find_feet(img)
+			s._sieve(img))
 		return s
 	push_warning("TallSheet %s: %s" % [who, why])
 	return null
@@ -293,6 +299,15 @@ func _find_feet(img: Image) -> void:
 		var to: Vector2 = m.at[BODY][row * m.frames] - foot
 		var f: Vector3 = FootShade3D.feet_in(img, Rect2i(cell), MapCam.DOTS_PX)
 		feet.append(Vector3(f.x + to.x, f.y, -f.z - to.y))
+
+
+func _sieve(img: Image) -> void:
+	var small: Image = img.duplicate() as Image  # a headless renderer's is the texture's own
+	small.resize(ceili(img.get_width() / float(SIEVE)), ceili(img.get_height() / float(SIEVE)), Image.INTERPOLATE_NEAREST)
+	var by: Vector2 = Vector2(small.get_size()) / Vector2(img.get_size())
+	in_solid = Transform2D(0.0, by, 0.0, Vector2(0.5, 0.5) - by / 2.0)  # the one that was asked is the first of its SIEVE x SIEVE: from its middle it is as far either way
+	solid = BitMap.new()
+	solid.create_from_image_alpha(small, 0.5)
 
 
 ## Where in `src` of its picture, whose corner is at `at` in a cell, the thing is that is there (dots from that corner): the end of it that is farthest from the
