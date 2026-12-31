@@ -1890,6 +1890,10 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
 	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}},
 	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 4}}}
+## The tomb's, where another pack than the first is in it (TOMB_TURNS' index -> class -> the most blows, "" = every other class). PROVISIONAL (○ 총괄): the bloated strike
+## less often and harder, so by the numbers above 45 to 97 % of 40 fights a class kept it (the same bot in silver); by these 35 to 52 %. The root with hounds: 20 to 47 %
+## by those above.
+const TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {1: {"": 1, "archer": 2}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the

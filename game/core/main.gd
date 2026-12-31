@@ -1526,6 +1526,8 @@ func _offer_tomb() -> bool:
 var _tomb_of: WorldData = null
 var _tomb_rect: Rect2i = Rect2i()
 var _tomb_was: int = WorldData.PLACEABLE_NONE
+## What a guest was told is in it (TOMB_WARNED; -1: nothing yet since he came, or since it was brought back).
+var _tomb_told: int = -1
 
 
 func _watch_tomb() -> void:
@@ -1535,6 +1537,7 @@ func _watch_tomb() -> void:
 		_tomb_offer = 0
 		_tomb_on = false
 		_tomb_place = null
+		_tomb_told = -1
 		_tomb_rect = Tomb.on(player.data) if player.data.map_id == Config.MAP_DUNGEON2 else Rect2i()
 		_tomb_was = WorldData.PLACEABLE_NONE
 	if not _tomb_rect.has_area():
@@ -1542,6 +1545,7 @@ func _watch_tomb() -> void:
 	var now: int = player.data.get_value(WorldData.Layer.PLACEABLE, _tomb_rect.position)
 	if _tomb_was == WorldData.PLACEABLE_TOMB_EMPTY and now == WorldData.PLACEABLE_TOMB_SEALED:
 		_tomb_offer = 0
+		_tomb_told = -1
 		hud.note(NamesKo.TOMB_RENEWED, Config.NOTE_GOAL_MS)
 		Sfx.play(&"tomb_open", Vector2(_tomb_rect.get_center()) * Config.TILE)
 	_tomb_was = now
@@ -3990,7 +3994,9 @@ func _watch_tomb_vow(was: int) -> void:
 		_tomb_on = true
 	if not vow.begun:
 		if inside:
-			hud.tomb_line = NamesKo.vow_now(vow.taken, FightRecord.new(), player.get_instance_id(), player.class_id()) \
+			var none: FightRecord = FightRecord.new()
+			none.pack = _tomb_told if net.role == NetSession.Role.CLIENT else Tomb.turn_of(world_progress())
+			hud.tomb_line = NamesKo.vow_now(vow.taken, none, player.get_instance_id(), player.class_id()) \
 				if _tomb_was == WorldData.PLACEABLE_TOMB_SEALED else NamesKo.VOW_TOMB_NEXT
 		return
 	if not _tomb_on:  # left in the middle of it
@@ -4027,6 +4033,8 @@ func _on_tomb_won(r: FightRecord) -> void:
 	if not _tomb_on or player == null or hud == null or Vow.boss_of(vow.taken) != Config.TOMB_ROOT:
 		return
 	_tomb_on = false
+	if net.role == NetSession.Role.CLIENT:
+		r.pack = maxi(_tomb_told, 0)
 	var what: Array = _vow_held()
 	var why: String = _vow_broken_by(r, what)
 	if why.is_empty():
@@ -4288,7 +4296,11 @@ func _vow_record(own: FightRecord, boss: int) -> FightRecord:
 	var r: FightRecord = own
 	if net.role == NetSession.Role.CLIENT:
 		r = net.client.combat.fight_on(boss, player.get_instance_id()) if net.client != null and net.client.combat != null else null
-	return r if r != null else FightRecord.new()
+	if r == null:
+		r = FightRecord.new()
+	if boss == FightRecord.TOMB and net.role == NetSession.Role.CLIENT:
+		r.pack = maxi(_tomb_told, 0)
+	return r
 
 
 ## The line of it on the screen, on which a guest's time runs on from that word.
@@ -5243,6 +5255,7 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 	match note:
 		NetProtocol.Note.TOMB_WARNED:
 			_tomb_sure = Config.TOMB_SURE_TICKS
+			_tomb_told = Tomb.warned_of(n)
 		NetProtocol.Note.TOMB_OPENED:
 			_tomb_sure = 0
 		NetProtocol.Note.MEAL_REFUSED:

@@ -158,6 +158,7 @@ func press(a: Arena, who: Player) -> Array[EditLog.WorldEdit]:
 	emptied()
 	_looked = true
 	record = FightRecord.new()
+	record.pack = turn_of(WorldProgress.of(a.data))
 	a.told.emit(NetProtocol.Note.TOMB_OPENED, rect.position, 0)
 	return edits(rect, WorldData.PLACEABLE_TOMB_OPEN)
 
