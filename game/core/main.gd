@@ -3778,6 +3778,7 @@ var talents: Talents = Talents.new()
 ## Whose rules they are now, and a word on each elite of the second dungeon felled until its kind's talents are open.
 func _watch_talents() -> void:
 	player.talents = talents
+	player.deed_names = vow
 	player.talent_light.step(player)
 	HereticKindsView.watched = player
 	var w: GameWorld = current_world()
@@ -3835,6 +3836,8 @@ func turn_name() -> void:
 	if s == null:
 		return
 	vow.turn(s.id, player.class_id())
+	if crafting_open():
+		hud.crafting.refresh()  # the anvil's row is of the name it goes by now
 	print("EVENSONG_VOW named %s of %d" % [vow.goes_by(s.id, player.class_id()), vow.of_item(s.id, player.class_id()).size()])
 
 
@@ -7490,6 +7493,10 @@ func craft_row(i: int) -> void:
 		_take_vow(r)
 	elif o.ok() and r.day:
 		_take_day(r)
+	elif o.ok() and r.gleams:
+		var named: StringName = vow.put_gleam(r.output, player.class_id())
+		print("EVENSONG_VOW gleam %s" % named)
+		Feel.gleamed(player, _station_feet(), Vow.gleam(named))
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored,
 			"" if o.steps.is_empty() else " first=%s" % ",".join(o.steps.map(func(by: Crafting.Recipe) -> String: return by.id))])

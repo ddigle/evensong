@@ -288,6 +288,8 @@ func _killed(id: StringName) -> bool:
 ## The vow this machine's player has taken here (Vow; &"" = none), for the word of its row at the relic bench (Main._vows_open). His own, not the world's:
 ## not saved, not sent.
 var vow_held: StringName = &""
+## The same of the name his silver weapon goes by: it has its gleam (Vow.gleams), so there is nothing to pay for at the anvil (CraftingPanel.refresh).
+var name_gleams: bool = false
 
 
 func keep_fight(f: BossFight) -> void:

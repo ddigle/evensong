@@ -805,8 +805,8 @@ const STATION_RECIPES: Array = [
 ]
 ## PROVISIONAL (● gameplay-design §3.0 R11: tier 1 is anyone's at the anvil, ○ §3.5 too; the items, numbers and kinds are not
 ## in the docs): each tier-1 weapon is its class's basic weapon made better (Config.CLASS_WEAPONS: same body action, same
-## attack shape, the miner's pickaxe mines exactly as the pickaxe does), by base item. Gear never changes looks (● game-concept
-## §12 R21 default looks): the picture is the base weapon's.
+## attack shape, the miner's pickaxe mines exactly as the pickaxe does), by base item. Gear never changes the small body's looks
+## (● game-concept §12 R21 default looks): the picture is the base weapon's. A tall figure's hand shows the tier (TallActs.held).
 const GEAR_T1_BASE: Dictionary[StringName, StringName] = {
 	&"sword_t1": &"sword", &"bow_t1": &"bow", &"holy_light_t1": &"holy_light", &"pickaxe_t1": &"pickaxe",
 	&"sickle_t1": &"sickle",
@@ -1880,6 +1880,17 @@ const FIRST_NAMES: Array[StringName] = [&"first_ambush", &"first_chapel", &"firs
 ## from the start, docs/design/balance.md). The ids are in the character files.
 const AFRESH_BOSS: StringName = CALL_SAINT
 const AFRESH_NAMES: Dictionary[StringName, int] = {&"empty_handed": 0, &"unstopped": 10}
+## A name's gleam (Vow.gleams; ○ 총괄, docs/design/gear-late.md "이름을 벼리기"): GLEAM_INGOTS of silver at the anvil, once for each name, and what flies off the foe
+## his silver weapon meets has its colour while it goes by that name (Feel). One for each sort of deed, by the boss the vow was for; DEED_DAY, DEED_AFRESH and
+## DEED_FIRST the others: fifteen could not be told apart. PROVISIONAL (chosen by their distance in OKLab, x100: 14 or more from each other, 8.8 from every colour
+## that says something, the elements, silver, the talents, the elites, a shield, the warnings, the numbers, but the saint's from the light of a healing, 6.9;
+## nobody has seen them in the game).
+const GLEAM_INGOTS: int = 1
+const DEED_DAY: StringName = &"day"
+const DEED_AFRESH: StringName = &"afresh"
+const DEED_FIRST: StringName = &"first"
+const GLEAMS: Dictionary[StringName, Color] = {CALL_LEADER: Color8(0x5a, 0x86, 0xff), CALL_SAINT: Color8(0xff, 0xf0, 0x00), TOMB_ROOT: Color8(0x58, 0xb0, 0x30),
+	DEED_DAY: Color8(0x2f, 0xbf, 0xb0), DEED_AFRESH: Color8(0xff, 0xc8, 0xa8), DEED_FIRST: Color8(0xa8, 0x66, 0x4a)}
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50

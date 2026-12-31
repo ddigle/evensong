@@ -64,7 +64,7 @@ func show_for(p: Player, at: Vector2i, death: bool) -> void:
 	h += _lines.size() * UiText.LINE
 	rect = Rect2i(at - Vector2i(WIDTH, h), Vector2i(WIDTH, h))
 	visible = true
-	var key: String = "%s|%s|%s|%s|%s" % [rect, _lines, Pad.on, goes_by(_weapon), run_said()]
+	var key: String = "%s|%s|%s|%s|%s" % [rect, _lines, Pad.on, goes_by(_weapon), run_said()] + ("*" if vow.gleams.has(goes_by(_weapon)) else "")
 	for s: ItemStack in [_weapon] + _worn.values():
 		key += "|" + ("" if s == null else "%s %d %d %s" % [s.id, s.durability, s.tempered, said(p, s) + marked(s)])
 	if key != _seen:
@@ -133,6 +133,11 @@ func named() -> Rect2i:
 
 
 ## The deed `s` goes by (&"": none).
+## Whether the name `s` goes by has its gleam, which only a silver one shows.
+func gleams(s: ItemStack) -> bool:
+	return s != null and _who != null and Vow.is_silver(s.id, _who.class_id()) and vow.gleams_on(s.id, _who.class_id())
+
+
 func goes_by(s: ItemStack) -> StringName:
 	return vow.goes_by(s.id, _who.class_id()) if s != null and _who != null else &""
 
@@ -321,7 +326,7 @@ func _piece(at: Vector2i, s: ItemStack) -> void:
 		Hud.draw_tempered(self, slot.position, s)
 	if not marked(s).is_empty():
 		Hud.draw_breaks(self, slot.position)
-	UiText.draw(self, Vector2i(x, at.y), called(s), UiText.INK if goes_by(s).is_empty() else UiText.GOLD)
+	UiText.draw(self, Vector2i(x, at.y), called(s), UiText.INK if goes_by(s).is_empty() else Vow.gleam(goes_by(s)) if gleams(s) else UiText.GOLD)
 	UiText.draw(self, Vector2i(x, at.y + UiText.LINE), said(_who, s), InfoCard.BAD if s.max_durability() > 0 and InfoCard._low(s) else UiText.DIM)
 
 
