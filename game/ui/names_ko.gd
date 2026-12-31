@@ -1180,6 +1180,11 @@ const FLOCK_DOWN: String = "{what} 돋은 들에 참새 떼가 내려앉았습�
 const RING_KEPT: String = "그대로 둔 버섯 고리 한가운데에 약초가 돋았습니다 · {way} 들"
 ## Herbs came up by the first dungeon's entrance, its heretic shrine broken (WildGrowth.by_entrance). PROVISIONAL words.
 const ENTRANCE_HERBS: String = "이단의 제단이 부서진 뒤로 던전 입구 둘레에 약초가 돋습니다 · {way}"
+## Ground taken back round a broken shrine (Reclaimed): the row while he stands by it, once the last ash is gone, and each morning something came up there.
+## PROVISIONAL words.
+const ASH_LEFT: String = "부순 사당 둘레에 남은 재 {n} · 다 걷으면 터를 되찾습니다"
+const RECLAIMED: String = "터를 되찾았습니다 · 아침마다 되찾은 터 하나에 약초나 버섯이 돋습니다"
+const RECLAIMED_GREW: String = "되찾은 터에 {what} 돋았습니다 · {way}"
 ## What a villager's tale brought this morning (VillageTales).
 const TALE_NEW: Dictionary[StringName, String] = {
 	&"farmer": "농부가 새 허수아비를 세우고 씨앗을 두었습니다 · {way} 밭", &"smith": "대장장이가 숫돌을 새로 놓았습니다 · {way} 대장간",
@@ -1372,6 +1377,14 @@ static func tale_new(id: StringName, way: Vector2) -> String:
 
 static func entrance_herbs(way: Vector2) -> String:
 	return ENTRANCE_HERBS.format({"way": _compass(way)})
+
+
+## `by`: the broken shrine on `land` where it came up.
+static func reclaimed_grew(land: WorldData, by: Vector2i, way: Vector2) -> String:
+	var there: Array[Vector2i] = Reclaimed.lying(land, by)
+	var herbs: bool = there.any(func(c: Vector2i) -> bool: return WildGrowth.HEART_OF.has(WorldItems.gatherable_at(land, c)))
+	var mushrooms: bool = there.any(func(c: Vector2i) -> bool: return WildGrowth.RING_OF.has(WorldItems.gatherable_at(land, c)))
+	return RECLAIMED_GREW.format({"what": "약초와 버섯이" if herbs and mushrooms else "버섯이" if mushrooms else "약초가", "way": _compass(way)})
 
 
 static func ring_kept(way: Vector2) -> String:

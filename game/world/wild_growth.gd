@@ -105,6 +105,9 @@ static func short(data: WorldData, quiet: bool = false) -> Short:
 			there[v] += 1
 	if quiet:
 		there[WorldItems.value_of(HEART_OF[0])] -= mini(entrance_herbs(data).size(), ENTRANCE_HERBS)
+	for c: Vector2i in Reclaimed.grounds(data):
+		for t: Vector2i in Reclaimed.lying(data, c).slice(0, Reclaimed.MANY):  # nor are these
+			there[data.get_value(WorldData.Layer.VEGETATION, t)] -= 1
 	for counts: Dictionary[StringName, int] in [Config.GATHER_ON_GRASS, Config.GATHER_ON_ASH] as Array[Dictionary]:
 		for id: StringName in counts:
 			var kin: StringName = family(id)
