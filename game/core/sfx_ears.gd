@@ -236,13 +236,18 @@ static func _passed(from: int, to: int, at: int) -> bool:
 	return from < at and at <= to
 
 
+var _own_heard: int = 0  # the last of a guest's own (NetCombat._own_id goes down): one may be out of sight till the host's word of it comes, and has been heard
+
+
 ## An archer's skill arrow let go, an arrow, a crossbow's or a bolt of light that a wall stopped, a root's spit that ended.
 func _hear_shots(a: Arena, play: bool) -> void:
 	var flying: Dictionary[int, Arena.Shot] = {}
 	for s: Arena.Shot in a.shots:
 		flying[s.id] = s
-		if play and SKILL_SHOTS.has(s.item) and not _flying.has(s.id):
+		if play and SKILL_SHOTS.has(s.item) and not _flying.has(s.id) and (s.id >= 0 or s.id < _own_heard):
 			Sfx.play(SKILL_SHOTS[s.item], s.pos)
+	for id: int in flying:
+		_own_heard = mini(_own_heard, id)
 	if play:
 		for id: int in _flying:
 			if not flying.has(id) and _flying[id].stopped_by == "wall":
