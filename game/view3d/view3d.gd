@@ -331,6 +331,7 @@ func _process(delta: float) -> void:
 		and main.player.get_parent() == now.entities
 	if on and live == self and (world != now or _data != now.data or solids.stage != now.solids):
 		_stop()  # another map, or another world was loaded
+		Opening.at("3D: the one before put away")
 	if on != (live == self):
 		if on and _town_kept == null and not Town3D.is_read(now.data):
 			_wait(now.data, delta)
@@ -492,6 +493,7 @@ func _start() -> void:
 			var lair: BossFight = world.data.boss_fight
 			drips.setup(world, lair.room.room if lair != null and lair.room != null else Rect2i())
 			relics.setup(world.decor, _floor_mat)
+		Opening.at("3D: the dungeon")
 		crumbs = Crumbs3D.new()
 		add_child(crumbs)
 		crumbs.setup(world.data, ground)
