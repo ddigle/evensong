@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_said()
 	_check_seed()
 	_check_tomb()
+	_check_aside()
 	await _check_maker()
 	await _check_saved()
 	NewMap.usual = was
@@ -72,6 +73,26 @@ func _check_tomb() -> void:
 				var own: Dictionary = Config.WIDE_TOMB_VOW_BLOWS.get(pack, {})
 				var first: Dictionary = Config.WIDE_TOMB_VOW_BLOWS.get(0, {}) if not Config.TOMB_VOW_BLOWS.has(pack) else {}  # who has no number of his own with it has the first's
 				check_eq(most, own.get(id, own.get("", first.get(id, old[Vector2i(i, pack)]))), "%s, pack %d: a wide dungeon's number, or the other's where none was measured" % [id, pack])
+	Vow.wide = false
+
+
+## In wide dungeons a class's own numbers (Config.WIDE_VOW_CLASS) go before those it has everywhere, and nobody else's change; what is asked of him says so.
+func _check_aside() -> void:
+	const ASIDE: StringName = &"stepped_aside"
+	var want: Dictionary[String, Vector2i] = {"paladin": Vector2i(5, 4), "miner": Vector2i(4, 3), "herbalist": Vector2i(4, 3), "archer": Vector2i(4, 4), "cleric": Vector2i(5, 5), Thief.ID: Vector2i(5, 4)}
+	var ticks: int = Config.VOWS[ASIDE]["ticks"]
+	for id: String in want:
+		for wide: bool in [false, true] as Array[bool]:
+			Vow.wide = wide
+			var near: int = want[id].y if wide else want[id].x
+			check_eq([Vow.number(ASIDE, "near", id), Vow.number(ASIDE, "ticks", id), Vow.number(&"few_wounds", "blows", id)], [near, ticks, 1], "%s, wide %s: slipped past, the time, and the other vow" % [id, wide])
+			var r: FightRecord = FightRecord.new()
+			r.ticks = 60
+			r.add(7, FightRecord.Did.NEAR, near - 1)
+			var short: String = Vow.missed(ASIDE, r, 7, id)
+			r.add(7, FightRecord.Did.NEAR, 1)
+			check_eq([short, Vow.missed(ASIDE, r, 7, id)], ["near", ""], "%s, wide %s: one fewer is not enough, and so many are" % [id, wide])
+			check(NamesKo.vow_now(ASIDE, r, 7, id).contains("%d/%d" % [near, near]), "%s, wide %s: his line: %s" % [id, wide, NamesKo.vow_now(ASIDE, r, 7, id)])
 	Vow.wide = false
 
 
