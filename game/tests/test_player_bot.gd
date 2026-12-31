@@ -10,6 +10,7 @@ const FAR: Dictionary[StringName, float] = {&"knife": 20.0, &"crossbow": 90.0, &
 const ASIDE: Array[float] = [0.0, 6.0, 12.0, 18.0, 26.0]
 ## The elites whose attack is one from its beginning (another's second blow, a pool: a new thing to see).
 const ELITES: Array[StringName] = [&"knife", &"crossbow", &"root"]
+const SHOOT: Array[StringName] = [&"crossbow", &"root"]
 const OFF: int = 3  # what PlayerBot._lands leaves
 
 
@@ -29,6 +30,10 @@ func run() -> Array[String]:
 		_check_kind(kind, true, 0)
 	_check_kind(HereticSim.HOUND, false, 40)  # slowed (percent)
 	_check_kind(HereticSim.BLOATED, false, 0, true)
+	Combat._up = Vector2.UP.rotated(-PI / 4.0)  # the ground turned under the camera: a bolt is drawn over its line another way, and so is he
+	for kind: StringName in SHOOT:
+		_check_kind(kind, false, 0)
+	Combat.look_from(null)
 	_check_corners()
 	_check_back()
 	return failures
@@ -82,7 +87,7 @@ func _check_kind(kind: StringName, elite: bool, slow: int, dead: bool = false) -
 	for turn: int in 8:
 		for aside: float in ASIDE:
 			_blow(n, kind, elite, slow, dead, Vector2.RIGHT.rotated(turn * TAU / 8.0), aside)
-	var what: String = "%s%s%s%s" % [kind, " elite" if elite else "", " slowed" if slow > 0 else "", " dead" if dead else ""]
+	var what: String = "%s%s%s%s%s" % [kind, " elite" if elite else "", " slowed" if slow > 0 else "", " dead" if dead else "", " turned" if Combat.lifted(1.0) != Vector2.UP else ""]
 	check(n.landed >= 8, "%s: %d of 40 land" % [what, n.landed])
 	check_eq(n.unseen, 0, "%s: he knows of every blow that lands" % what)
 	check_eq(n.off, 0, "%s: and when it does" % what)
