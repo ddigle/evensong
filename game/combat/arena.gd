@@ -4255,6 +4255,7 @@ func _burst_body(h: HereticSim, players: Array[Player]) -> void:
 			if o != h and in_circle(h.pos, blast.radius, o):
 				hit_heretic(o, blast.damage, h.killer)
 				count("burst_foes")
+				count("burst_felled", int(not o.alive()))
 	var called: bool = boss != null and boss.saint() and boss.sim != null and boss.sim.adds.has(h.id)
 	var at: Array[Vector2] = [h.pos]
 	if h.trick:
