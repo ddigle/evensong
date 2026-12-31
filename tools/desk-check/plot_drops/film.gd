@@ -43,10 +43,13 @@ func _go() -> void:
 	quit()
 
 
-## The middle of the lowest row of plot `id`'s cells.
+## The middle of the lowest row of plot `id` with three cells side by side: the house's own, not a post of its yard.
 func _low(d: WorldData, id: StringName) -> Vector2i:
+	var cells: Array[Vector2i] = Village.layout_of(d).plot(id).cells
 	var row: Array[Vector2i] = []
-	for c: Vector2i in Village.layout_of(d).plot(id).cells:
+	for c: Vector2i in cells:
+		if not cells.has(c + Vector2i.LEFT) or not cells.has(c + Vector2i.RIGHT):
+			continue
 		if row.is_empty() or c.y > row[0].y:
 			row = [c]
 		elif c.y == row[0].y:
