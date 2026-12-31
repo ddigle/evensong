@@ -1,10 +1,12 @@
 class_name DrawAim
 extends RefCounted
 ## Where the arrow on the string points until it leaves. The rules take the aim of the press and let the arrow go more than half a second later: with OFF it
-## flies where he pressed. With one of the others it goes with the mouse, for his own arrows in a game alone (--test-draw; Player.step_frame). Which of them,
-## and whether at all, is for the eye and the hand once it is measured what it does to a fight. A blade's or a pickaxe's blow stays where it was begun.
+## flies where he pressed. With one of the others it goes with the mouse, for his own arrows in a game alone (Player.step_frame). A game alone starts with ALONE
+## (--test-draw has the others): measured, ALL and HELD are the same to a fight, and with HELD a mouse that is on its way to the next foe does not take the
+## arrow along. A blade's or a pickaxe's blow stays where it was begun.
 
 enum Follow { OFF, ALL, NEAR, HELD }
+const ALONE: Follow = Follow.HELD
 const WORDS: Dictionary[String, Follow] = {"off": Follow.OFF, "all": Follow.ALL, "near": Follow.NEAR, "held": Follow.HELD}
 ## PROVISIONAL. NEAR: no further to either side of the press than this (Combat.aim_code: 45 degrees).
 const NEAR_CODES: int = Combat.AIM_STEPS / 8

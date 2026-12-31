@@ -624,6 +624,10 @@ var bodies: Dictionary[int, int] = {}
 ## The slots of those who are seen dashing through a blow now (sample; SessionClient shows it and clears them), and [slot, tick] of the ones told.
 var passed: Array[int] = []
 var _near: Array[Vector2i] = []
+## The host tick this player last dashed through a blow at (-1: not here, or the bite it gave is spent), and the slip whose bite is seen to have met somebody
+## (OwnBlow.slip): SessionClient._count_slip.
+var slipped_at: int = -1
+var bit_slip: int = -1
 ## The bolts that a swing has just knocked out of the air here: whose (his slot), and where (as `passed`).
 var swatted: Array[SwattedBolt] = []
 
@@ -650,6 +654,8 @@ class OwnBlow:
 	## By hand: which way (ZERO: not), and how wide.
 	var dir: Vector2 = Vector2.ZERO
 	var arc_deg: float = 0.0
+	## The slip its bite was for (slipped_at then; -1: it had none).
+	var slip: int = -1
 
 	func _init(p_tick: float, p_at: Vector2, p_reach: float, p_how: HereticSim.Struck, p_from: Vector2 = Vector2.INF) -> void:
 		tick = p_tick
@@ -743,6 +749,8 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	passed.clear()
 	swatted.clear()
 	_near.clear()
+	slipped_at = -1
+	bit_slip = -1
 	won = null
 	won_tomb = null
 	fights_on.clear()
@@ -1101,6 +1109,8 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 		NetProtocol.ShotEvent.Kind.NEAR_MISS:
 			_count_skill_event("near_miss")
 			_near.append(Vector2i(e.owner, e.tick))
+			if e.owner == local_slot:
+				slipped_at = maxi(slipped_at, e.tick)
 		NetProtocol.ShotEvent.Kind.FIGHT:
 			var on: bool = e.flags & NetProtocol.FIGHT_ON != 0
 			_count_skill_event("fight_on" if on else "fight")
@@ -1427,6 +1437,8 @@ func _own_blow(feet: Vector2, since: int, state: int, wide: float = 0.0, high: f
 			var off: Vector2 = o.at - Combat.body_point(feet)
 			var up: float = off.dot(Combat.lifted(1.0))
 			there = Vector2(maxf(absf(off.cross(Combat.lifted(1.0))) - wide, 0.0), up - clampf(up, 0.0, high)).length() <= o.reach
+		if there:
+			bit_slip = maxi(bit_slip, o.slip)  # a heavier one of his that came down with it does not hide it
 		if there and (best == null or Config.BLOW_WEIGHTS[o.how][0] > Config.BLOW_WEIGHTS[best.how][0]):
 			best = o
 	return best

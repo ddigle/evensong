@@ -277,6 +277,7 @@ func _check_told() -> void:
 		var code: String = FileAccess.get_file_as_string(SHADERS + file)
 		check("told.gdshaderinc" in code and ("before_warning(" in code or "warning_at(" in code), "%s asks for the warnings" % file)
 	var field: String = FileAccess.get_file_as_string("res://view3d/card.gdshader")
+	check(FileAccess.get_file_as_string("res://view3d/town/told.gdshaderinc").count("if (!signs_any)") == 2, "and none asks while there is none")
 	check("warned.gdshaderinc" in field and "warned(ground_behind(spot, " in field, "and the field's grass, where it is after it is turned")
 
 

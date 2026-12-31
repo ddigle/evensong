@@ -14,11 +14,18 @@ HANGS = (-2.5, 2.5 - BACK, PLATE - 6.5)       # low enough to be seen under the 
 HX, HY = 19.8, 20.8                 # the stakes: the plot is 24 px and 25.8 to each side (its depth is the map's over ray.A), and the model stands turned in it
 
 
-def pegs(s, sag=.7):
+CORD = 9.5         # so high the cord runs from stake to stake
+
+
+def pegs(s, sag=.9):
+    """stakes and a cord, with strips of cloth on it: the site is seen from across the square, over what the villagers lay before it"""
     c = [(-HX, -HY), (HX, -HY), (HX, HY), (-HX, HY)]
     for i, (x, y) in enumerate(c):
-        s.beam((x, y, 0), (x + .5, y, 9), 2, base=.9); s.box((x + .5, y, 8.4), (1.4, 1.4, .7), RED, base=1.6); q = c[(i + 1) % 4]; m = ((x + q[0]) / 2, (y + q[1]) / 2, 7 - sag)
-        s.beam((x, y, 7), m, .85, CLOTH, base=1.4, g=1100); s.beam(m, (*q, 7), .85, CLOTH, base=1.4, g=1100)
+        s.beam((x, y, 0), (x + .5, y, CORD + 2.6), 2, base=.9); s.box((x + .5, y, CORD + 1.8), (1.4, 1.4, .8), RED, base=1.6); q = c[(i + 1) % 4]; m = ((x + q[0]) / 2, (y + q[1]) / 2, CORD - sag)
+        s.beam((x, y, CORD), m, .85, CLOTH, base=1.4, g=1100); s.beam(m, (*q, CORD), .85, CLOTH, base=1.4, g=1100)
+        for k in range(5):
+            t = (k + .5) / 5; h = 2.1 + (k * 7 + i * 3) % 3 * .25; flat = (1.5, .35, h) if i % 2 == 0 else (.35, 1.5, h)
+            s.box((x + (q[0] - x) * t, y + (q[1] - y) * t, CORD - sag * (1 - abs(2 * t - 1)) - h), flat, (CLOTH, BLUE)[(k + i) % 2], base=.4, g=1101 + k % 2)
 
 
 def boards(s, x, y, n=4, d=8, long=9):
@@ -33,18 +40,27 @@ def heap(s, x, y, n=9, seed=5, wide=6):
 def plot(s): pegs(s); heap(s, -9, 2); boards(s, 9, -2)
 
 
+def shears(s):
+    """three poles tied at the top, and a stone on a rope: what tells the second stage from the first"""
+    top = (-6, -5, 35)
+    for x, y in ((-15, -12), (5, -13), (-6, 9)): s.rod((x, y, 0), (top[0] + (top[0] - x) * .10, top[1] + (top[1] - y) * .10, top[2] + 3.4), 1.25, PALE, base=1, g=1990)
+    s.box((*top, ), (1.9, 1.9, 1.2), CLOTH, base=1.8); s.rod((top[0], top[1], 18), (top[0], top[1], top[2]), .6, CLOTH, base=1.6)
+    s.box((top[0], top[1], 15.4), (3.6, 3.1, 2.7), STON, base=.9, mat=m_stone(9, 9)); s.box((top[0], top[1], 15.4), (.6, 3.4, 3), CLOTH, base=1.6)
+
+
 def m_dug(fa, p, h): n = hsh(fl(p[:, 0] / 2 + 60), fl(p[:, 1] / 2 + 60)); return np.where(n > .8, -.8, np.where(n < .24, .9, 0))
 
 
 def dug(s):
     pegs(s); r = random.Random(3)
-    s.box((0, 0, .25), (17.4, 17.6, .5), DIRT, base=4, mat=m_dug, g=1101); [s.box((r.uniform(-15, 15), a * 17.6, .2), (r.uniform(2, 4), 1.4, .45), DIRT, base=4, mat=m_dug, g=1101) for a in (-1, 1) for _ in range(4)]
+    s.box((0, 0, .25), (17.4, 17.6, .5), DIRT, base=1.6, mat=m_dug, g=1103); [s.box((r.uniform(-15, 15), a * 17.6, .2), (r.uniform(2, 4), 1.4, .45), DIRT, base=1.6, mat=m_dug, g=1103) for a in (-1, 1) for _ in range(4)]
     # the first course, not yet closed on the near right
     for a, b, u in ((-1, 0, 5), (0, -1, 6), (1, 0, 2), (0, 1, 3)):
         for k in range(u):
             t = -14 + 5.6 * k + r.uniform(-.3, .3); x, y = (a * 16, -t) if a > 0 else (a * 16, t) if a else (t, b * 15.4); s.box((x, y, 2.3), (2.6, 2.5, 2.2 + r.uniform(-.2, .5)), STON, base=1.1 + r.random() * .5, mat=m_stone(7, 9), R=Rz(r.uniform(-5, 5)))
     heap(s, -5, 1, 7, 8, 4.4); [s.rod((-1 + r_ * 1.2, -8 + i * 4.8 + r_ * 2.4, 2.8 + r_ * 4.2), (14, -8 + i * 4.8 + r_ * 2.4, 2.8 + r_ * 4.2), 2.3, WOOD, base=.9, g=3400 + r_ * 5 + i, mat=m_rings) for r_ in range(2) for i in range(3 - r_)]
     s.beam((9, 12, 0), (11, 11, 15), 1.5, PALE, base=1); s.box((9, 12, 2.4), (2.2, .6, 2.6), BLUE, base=2.4, R=Rz(20)); s.beam((9.4, 10.6, 15), (12.6, 11.4, 15), 1.3, PALE, base=.8)
+    shears(s)
 
 
 def foot(s):

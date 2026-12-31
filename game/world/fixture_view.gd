@@ -81,6 +81,10 @@ const FABLE_CHEST_OPEN: Texture2D = preload("res://art/fable/stations/storage_ch
 const FABLE_POST: Texture2D = preload("res://art/fable/stations/lantern_post_f01.png")
 const POST_EMISSIVE: Texture2D = preload("res://art/fable/stations/lantern_post_f01_emissive.png")
 const FABLE_SACK: Texture2D = preload("res://art/fable/stations/sack_f01.png")
+## What a pilgrim who went before set down in the second dungeon: his pack, strapped shut, and his staff leaning on it. It does not blink as the dead
+## one's sack does: it is found by looking. LOAD_FOOT_AT: where it stands in its picture.
+const LOAD: Texture2D = preload("res://art/env/pilgrim_load_f01.png")
+const LOAD_FOOT_AT: Vector2i = Vector2i(12, 32)
 ## M4a: the sack's opaque bottom row and centre.
 const SACK_BOTTOM_ROW: int = 20
 ## Playtest craft-13: the start village's lamp post (VillageView draws it) is lit at night like a lantern (light only, never safety: the rules
@@ -992,6 +996,13 @@ func _add_bag(c: Vector2i) -> void:
 	g.set_meta(&"phase", phase)
 	g.visible = glint_on(Time.get_ticks_msec() + phase)
 	_glints.append(g)
+
+
+## The pilgrim's pack on tile `c`: a step before the tile's lower edge, as the sack.
+func _add_load(c: Vector2i) -> void:
+	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
+	var n: Node2D = _node(c, "Load_%d_%d" % [c.x, c.y], foot)
+	_sprite(n, LOAD, foot - Vector2(LOAD_FOOT_AT) - Vector2(0, 2), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
 
 
 ## Playtest dungeon1-3: where the glint sits in sack picture `tex`: the middle of its top row, one row down (on the knot).

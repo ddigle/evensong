@@ -21,6 +21,8 @@ var ticks: int = 0
 var called: bool = false
 ## The most players who were on its map at once.
 var people: int = 1
+## At the tomb: which of Config.TOMB_TURNS it is with, as far as this machine knows (Main._tomb_told; -1: it does not). It is told to nobody: a guest has heard it before.
+var pack: int = 0
 ## Player node instance id -> their numbers, by Did.
 var by: Dictionary[int, PackedInt32Array] = {}
 ## The same, those on its map at the last tick -> what Player had counted by then: (blows, ward). A blow taken on another map is none of this fight's.

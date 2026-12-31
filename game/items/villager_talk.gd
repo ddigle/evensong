@@ -56,8 +56,9 @@ class Reply:
 	## Its tale ended with this (VillageTales): `text` is that, whatever else it did in return, and these came into the bag.
 	var ends: bool = false
 	var gifts: Array = []
-	## His share of the bell tower was handed over (Belfry).
+	## His share of the bell tower was handed over (Belfry); in a session: the host is to be asked for that.
 	var share: Request = null
+	var asked_share: Request = null
 
 
 ## A hand-over the host was asked for (Main._ask_hand): whose, what, the silver in the bag then, the dry plots of the garden then, and until when an
@@ -71,6 +72,9 @@ class Asked:
 	var dry: int = 0
 	var until: int = 0
 	var late: int = 0
+	## A share of the bell tower (Belfry): of which stage, and how much of it the bag had then (stage 0: a request of the day).
+	var stage: int = 0
+	var had: int = 0
 
 
 ## This run's talks with the villagers (not saved): who told its request today and how far its remarks went. One for the open world.
@@ -383,9 +387,9 @@ class Visit:
 		return (NamesKo.HAND_OVER if have >= r.count else NamesKo.TALK_WANTS).format(
 			{"item": NamesKo.wanted(r.item), "have": mini(have, r.count), "need": r.count})
 
-	## The share of the bell tower `id` asks for now (Belfry; null: none): after his request of the day, which goes first. Alone so far.
+	## The share of the bell tower `id` asks for now (Belfry; null: none): after his request of the day, which goes first.
 	func open_share(id: StringName, p: WorldProgress) -> Request:
-		return Belfry.share(p, id) if alone and p != null and open_request(id, p) == null and not waits(id, p) else null
+		return Belfry.share(p, id) if p != null and open_request(id, p) == null and not waits(id, p) else null
 
 	## Whose share of the tower the bag `inv` holds whole, and he can be found (`outside`: id -> bool; &"": nobody's).
 	func share_held(p: WorldProgress, inv: Inventory, outside: Callable) -> StringName:
@@ -397,7 +401,7 @@ class Visit:
 
 	## What the miller has to say of the bell tower itself, each once: that they mean to build it, and on the day it stands ("": nothing).
 	func tells_of_tower(id: StringName, p: WorldProgress) -> String:
-		if id != Belfry.HOST or not alone or p == null:
+		if id != Belfry.HOST or p == null:
 			return ""
 		if Belfry.stage(p) == 1 and _tower_told < 1:
 			_tower_told = 1
@@ -422,9 +426,13 @@ class Visit:
 				out.asked = r
 			return out
 		var part: Request = open_share(id, p)
-		if part != null and inv != null and _shares.get(id, 0) == Belfry.stage(p) and Belfry.give(p, id, inv).is_empty():
-			out.share = part
-			out.text = NamesKo.TOWER_THANKS
+		if part != null and inv != null and _shares.get(id, 0) == Belfry.stage(p) and VillagerTalk.held(inv, part.item) >= part.count:
+			if alone:
+				Belfry.give(p, id, inv)
+				out.share = part
+				out.text = NamesKo.TOWER_THANKS
+			else:
+				out.asked_share = part
 			return out
 		out.text = tells_of_tower(id, p)
 		if not out.text.is_empty():
