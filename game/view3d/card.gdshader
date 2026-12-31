@@ -142,7 +142,7 @@ void fragment() {
 	if (rim > 0.0 && c.a >= 0.5) {
 		vec2 here = floor(px) + 0.5;
 		float open = step(textureLod(sheet, (here - vec2(0.0, 1.0)) / size, 0.0).a, 0.5) + 0.7 * step(textureLod(sheet, (here + vec2(1.0, 0.0)) / size, 0.0).a, 0.5);
-		vec2 off = here - box.xy - brand.xy;
+		vec2 off = (here - box.xy - brand.xy) * (as_far > 0.0 ? 0.25 : 1.0);    // Cards3D.FINE: a figure of his own
 		float red = brand.z * exp(-dot(off, off) / 260.0);    // on his edge it goes farther than on his robe
 		EMISSION += mix(vec3(0.42, 0.48, 0.66), vec3(3.2, 0.30, 0.14), red) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
 		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * brand.z * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);

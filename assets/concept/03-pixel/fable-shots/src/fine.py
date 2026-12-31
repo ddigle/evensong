@@ -1,6 +1,9 @@
-# 새 구도(MapCam.dotted)의 화살과 석궁 화살: 한 px이 네 도트인 화면이라 네 배 잘게 그린다. build.py가 부른다.
-# 원본: 이 파일의 숫자와 그리는 규칙뿐이다(생성 0회). 출력: ../fine_f01.png = 칸 96x96 × 32방향 × 네 줄(날아가는 화살, 석궁 화살, 땅에 선 화살, 땅에 선 석궁 화살).
-"""The arrow and the crossbow's bolt at four dots to a px, for each of 32 ways; and each as it stands in the ground (Stuck3D)."""
+# 새 구도(MapCam.dotted)의 날아가는 것들: 한 px이 네 도트인 화면이라 네 배 잘게 그린다. build.py가 부른다.
+# 원본: 이 파일의 숫자와 그리는 규칙뿐이다(생성 0회). 출력: ../fine_f01.png = 칸 96x96 × 32칸 × 여섯 줄. 앞의 네 줄은 32방향(날아가는 화살, 석궁 화살, 땅에 선 화살, 땅에 선 석궁 화살),
+# 다섯째 줄은 던진 병(회복, 기운, 독이 여덟 번씩 돌고, 화염병이 여덟 번 일렁인다), 여섯째 줄은 성광 탄 여덟 장과 떨어지는 돌(세 모양이 네 번씩 돈다).
+# 뒤에 끌리는 빛(꿰뚫는 화살, 성광, 화살비, 돌)은 그림이 없다: 게임의 셰이더(view3d/fine_tail.gdshaderinc)가 날아온 거리로 그린다.
+"""The arrow and the crossbow's bolt at four dots to a px, for each of 32 ways; and each as it stands in the ground (Stuck3D). The thrown bottles, the holy light
+and the rocks. What each leaves behind it in the air is the game's shader's."""
 import math
 from PIL import Image
 
@@ -91,6 +94,173 @@ def standing(kind, k):
     return out
 
 
+# ---- the thrown bottles: build.py's, turning an eighth a frame, their liquid with them
+TURNS = 8
+LIGHT = (-0.64, -0.77)    # where it comes from in the picture
+GLASS = [(240, 240, 248), (176, 179, 188), (120, 121, 132), (74, 74, 88)]    # darker than they are to look: the game's light nearly doubles them by night
+CORK = [(251, 225, 121), (236, 176, 60), (170, 104, 40)]
+LIQUIDS = [    # healing, buff, poison: pale, lit, plain, dark, deep; and its specks
+    [(240, 84, 76), (221, 25, 35), (182, 6, 18), (128, 6, 18), (84, 6, 16), None],
+    [(255, 180, 60), (250, 136, 14), (214, 84, 10), (160, 54, 10), (106, 34, 10), None],
+    [(214, 204, 84), (180, 168, 32), (142, 130, 22), (96, 90, 22), (60, 58, 20), (134, 56, 16)],
+]
+BUBBLES = [(-9.0, 5.0, 1.6), (-3.0, -7.0, 1.2), (-11.0, -3.0, 1.0), (0.0, 3.5, 1.0)]    # along, across, how large
+BELLY, WALL, LEVEL = 17.0, 1.6, 5.0    # its radius, its glass, how far up it is full
+
+
+def on(cell, dots, colour=INK):
+    """`dots` with a dark line round them, in a cell of their own."""
+    out = {(x + i, y + j): colour for x, y in dots for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))}
+    out.update(dots)
+    im = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
+    for (x, y), c in out.items():
+        im.putpixel((CELL // 2 + x, CELL // 2 + y), tuple(c[:3]) + (255,))
+    return im
+
+
+def flask(of, k):
+    a = math.tau * k / TURNS - math.pi / 2
+    c, s = math.cos(a), math.sin(a)
+    out = {}
+    for y in range(-CELL // 2, CELL // 2):
+        for x in range(-CELL // 2, CELL // 2):
+            px, py = x + 0.5 + 6 * c, y + 0.5 + 6 * s    # from the belly's middle
+            u, v = px * c + py * s, -px * s + py * c
+            r = math.hypot(px, py)
+            lit = (px * LIGHT[0] + py * LIGHT[1]) / BELLY
+            aside = v * (-s * LIGHT[0] + c * LIGHT[1])    # of the neck: the half to the light is over 0
+            col = None
+            if 25.0 < u <= 31.5 and abs(v) <= 3.6 - max(0.0, u - 30.0):
+                col = CORK[0 if aside > 1.2 else 1 if aside > -1.4 else 2]
+            elif 22.0 < u <= 25.0 and abs(v) <= 5.0:    # the lip
+                col = GLASS[0 if aside > 1.0 else 1 if aside > -2.0 else 2]
+            elif 14.0 < u <= 22.0 and abs(v) <= 3.4 + max(0.0, 17.0 - u) * 0.8:
+                col = GLASS[0 if 0.8 < aside < 2.4 else 1 if aside > -1.4 else 2]
+            if r <= BELLY:
+                if r > BELLY - WALL:
+                    col = GLASS[1 if lit > 0.35 else 2 if lit > -0.45 else 3]
+                elif u > LEVEL + 0.5 * math.sin(v * 0.4):
+                    col = GLASS[1 if lit > 0.2 else 2] if u < LEVEL + 7 or r > 12 else GLASS[2]
+                elif u > LEVEL - 1.8:
+                    col = of[0]    # the liquid's own face
+                else:
+                    far = math.hypot(px + 5.5, py + 6.5)    # from where the light falls on it
+                    col = of[1 if far < 9.5 else 2 if far < 16.5 else 3 if far < 21.5 else 4]
+                    if r > 12.0 and -0.86 < lit < -0.5 and r < 14.2:
+                        col = of[1]    # the light that comes through it, on the far side
+                    for bu, bv, br in BUBBLES:
+                        if math.hypot(u - bu, v - bv) <= br * (1.7 if of[5] else 1.0):
+                            col = of[5] or of[0]
+                if ((px + 7.2) * 0.77 - (py + 7.6) * 0.64) ** 2 / 12.0 + ((px + 7.2) * 0.64 + (py + 7.6) * 0.77) ** 2 / 3.6 <= 1.0 or math.hypot(px + 11.2, py + 1.4) <= 1.2:
+                    col = (255, 255, 255)
+            if col:
+                out[(x, y)] = col
+    return on(CELL, out)
+
+
+CLAY = [(140, 80, 60), (108, 54, 40), (84, 38, 30), (58, 25, 22), (38, 18, 19)]
+RING = [(120, 112, 112), (78, 70, 72), (46, 40, 44)]
+FLAME = [(255, 246, 206), (255, 214, 96), (255, 156, 30), (232, 92, 20), (150, 44, 16)]
+
+
+def bomb(k):
+    """The heretics': a clay pot, upright, whose rag burns."""
+    w = math.tau * k / TURNS
+    out = {}
+    for y in range(-CELL // 2, CELL // 2):
+        for x in range(-CELL // 2, CELL // 2):
+            px, py = x + 0.5, y + 0.5 - 8
+            r = math.hypot(px, py * 1.02)
+            col = None
+            up = -py - 21.0    # over its rim
+            if -1 <= up <= 17:
+                t = max(up, 0) / 17.0
+                mid = 3.2 * math.sin(w + t * 3.4) * t
+                wide = (5.6 * (1.0 - t) ** 0.8 + 0.8 * math.sin(2 * w + t * 7)) * min(1.0, 0.7 + t * 2.4)
+                d = abs(px - mid) / max(wide, 0.3)
+                if d <= 1.0:
+                    q = d * 0.6 + t * 0.72
+                    col = FLAME[0 if q < 0.3 else 1 if q < 0.55 else 2 if q < 0.85 else 3]
+            if r <= 16.0:
+                far = math.hypot(px + 5.0, py + 6.0)
+                tone = 0 if far < 4.5 else 1 if far < 11.0 else 2 if far < 17.0 else 3 if far < 21.5 else 4
+                if abs(py - 3.0 + px * px * 0.02) < 0.8 or abs(py - 6.0 + px * px * 0.02) < 0.8:    # two lines scratched round it
+                    tone = min(tone + 1, 4)
+                col = CLAY[tone]
+            if 14.0 < -py <= 21.0 and abs(px) <= (6.6 if -py > 17.5 else 5.2):
+                col = RING[0 if px < -2.4 else 1 if px < 2.6 else 2]
+            if col:
+                out[(x, y)] = col
+    return on(CELL, out)
+
+
+# ---- the holy light: a core that never changes, its four rays and the four between them by turns
+CORE = [(255, 255, 252), (255, 240, 196), (253, 214, 104), (244, 170, 34)]
+GLOW_LINE = (150, 74, 14)
+
+
+def light(k):
+    beat = math.cos(math.tau * k / TURNS)
+    out = {}
+    for y in range(-CELL // 2, CELL // 2):
+        for x in range(-CELL // 2, CELL // 2):
+            px, py = x + 0.5, y + 0.5
+            r = math.hypot(px, py)
+            col = None
+            for turned, far, wide in ((0.0, 23.0 + 5.0 * beat, 4.2), (math.pi / 4, 15.5 - 4.0 * beat, 3.6)):
+                c, s = math.cos(turned), math.sin(turned)
+                u, v = abs(px * c + py * s), abs(-px * s + py * c)
+                u, v = max(u, v), min(u, v)
+                w = wide * max(0.0, 1.0 - u / far) ** 1.3
+                if v <= w and u < far:
+                    q = v / max(w, 0.01) * 0.5 + u / far
+                    new = CORE[1 if q < 0.62 else 2 if q < 0.92 else 3]
+                    col = new if col is None or sum(new) > sum(col) else col
+            if r <= 9.4:
+                col = CORE[0 if r <= 5.4 else 1 if r <= 7.6 else 2]
+            if col:
+                out[(x, y)] = col
+    return on(CELL, out, GLOW_LINE)
+
+
+# ---- the rocks out of the sky: many-sided, each side as much to the light as it looks there
+STONE = [(150, 147, 146), (116, 115, 120), (84, 82, 88), (58, 55, 60), (40, 36, 40)]    # the game's light nearly doubles them by night
+SHAPES = [    # (how far to each corner, by equal turns), how wide and high; where its ridges meet
+    ([17, 15, 17.5, 14.5, 16.5, 15, 17, 14], 1.05, 0.92, (-3.0, -3.5)),
+    ([15, 17.5, 14, 17, 15.5, 13.5, 17], 1.12, 0.84, (2.5, -3.0)),
+    ([14, 15.5, 13, 15, 13.5, 15.5], 1.0, 0.95, (-1.5, -2.0)),
+]
+
+
+def rock(shape, k):
+    far, wide, high, ridge = SHAPES[shape]
+    turned = math.tau * k / 4 / len(far) * 1.7 + k * math.pi / 2
+    n = len(far)
+    corners = [(f * wide * math.cos(turned + math.tau * i / n), f * high * math.sin(turned + math.tau * i / n)) for i, f in enumerate(far)]
+    out = {}
+    for y in range(-CELL // 2, CELL // 2):
+        for x in range(-CELL // 2, CELL // 2):
+            px, py = x + 0.5, y + 0.5
+            for i in range(n):
+                (ax, ay), (bx, by) = corners[i], corners[(i + 1) % n]
+                rx, ry = ridge
+                area = (ax - rx) * (by - ry) - (bx - rx) * (ay - ry)
+                p = ((px - rx) * (by - ry) - (bx - rx) * (py - ry)) / area
+                q = ((ax - rx) * (py - ry) - (px - rx) * (ay - ry)) / area
+                if p >= 0 and q >= 0 and p + q <= 1:
+                    mx, my = (ax + bx) / 2, (ay + by) / 2
+                    m = math.hypot(mx, my)
+                    lit = (mx * LIGHT[0] + my * LIGHT[1]) / m
+                    if p + q < 0.46:    # its top, that lies to the light
+                        lit = lit * 0.35 + 0.42
+                    tone = 0 if lit > 0.62 else 1 if lit > 0.18 else 2 if lit > -0.3 else 3 if lit > -0.75 else 4
+                    if (x * 7 + y * 13 + shape * 5) % 41 == 0 and tone < 4:
+                        tone += 1
+                    out[(x, y)] = STONE[tone]
+                    break
+    return on(CELL, out)
+
+
 def rows():
     out = []
     for draw in (flying, standing):
@@ -103,4 +273,7 @@ def rows():
                     im.putpixel((CELL // 2 + x, CELL // 2 + y), col)
                 row.append(im)
             out.append(row)
+    out.append([flask(LIQUIDS[e], k) for e in range(3) for k in range(TURNS)] + [bomb(k) for k in range(TURNS)])
+    last = [light(k) for k in range(TURNS)] + [rock(e, k) for e in range(3) for k in range(4)]
+    out.append(last + [Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))] * (DIRS - len(last)))
     return out

@@ -51,6 +51,9 @@ func end() -> void:
 
 ## Where his coal is, px from his feet, y down.
 static func place(h: Heretic) -> Vector2:
+	if h.tall != null:  # on the side the picture has him look to
+		var own: Vector2 = HEAD if h.kind == HereticSim.HOUND else HAND
+		return Vector2(-own.x if h.tall.left() else own.x, -own.y)
 	if h.kind == HereticSim.HOUND:  # drawn from the side whichever way it goes: on its head, where that is turned (Heretic.SIDELONG)
 		var head: Vector2 = HEAD_AWAY if h.facing == RigData.Dir.NORTH else HEAD
 		return Vector2(head.x * signf(h.rig.scale.x), -head.y)

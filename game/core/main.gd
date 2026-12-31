@@ -502,7 +502,7 @@ func _ready() -> void:
 	world.altar_raised.connect(_on_altar_raised)  # 2-3: here or, in a session, by anyone
 	worlds[Config.MAP_SURFACE] = world
 	var session_flags: CliOptions = save_flags if save_flags != null else options  # 2-4: --host / --join from the process or the start menu
-	MapCam.asked = not (session_flags.host or session_flags.join) and NewMap.turned([session_flags, options] as Array[CliOptions])
+	MapCam.asked = not session_flags.join and NewMap.turned([session_flags, options] as Array[CliOptions])  # a guest's is the host's (SessionClient.on_welcome)
 	if session_flags.host or session_flags.join:
 		if from_title and session_flags.join:
 			add_child(JoinCover.new(self))  # 2-4: "접속 중…" until the host lets this player in
@@ -566,6 +566,9 @@ func _ready() -> void:
 			world_ticks = loaded.ticks  # M13 review: the world's age goes on (offline: _apply_loaded)
 		while not session_flags.test_join_when.is_empty() and not FileAccess.file_exists(session_flags.test_join_when):
 			await get_tree().process_frame
+		if session_flags.host:
+			Combat.look_from(world.data)
+			_look_through()
 		net.start(world, session_flags)
 		return
 	if options.list_worlds or options.list_characters:
@@ -654,13 +657,13 @@ func _on_wall_rang(at: Vector2, w: GameWorld) -> void:
 	hud.note(NamesKo.WALL_RINGS, Config.NOTE_GOAL_MS)
 
 
-## The world the local player is on.
 ## With --look=ma and no picture (headless) the keys and the words go by the map's camera all the same; else that is View3D's (_start).
 func _look_through() -> void:
 	if MapCam.asked and View3D.live == null and DisplayServer.get_name() == "headless":
 		MapCam.now = MapCam.of(current_world().data)
 
 
+## The world the local player is on.
 func current_world() -> GameWorld:
 	var w: GameWorld = worlds.get(current_map, world)
 	return w
@@ -1080,6 +1083,7 @@ func _draw_follow() -> DrawAim.Follow:
 func _on_local_player_ready(p: Player) -> void:
 	player = p
 	Vow.wide = DungeonSet.under(world.data).wide  # a guest has the host's surface by now
+	_look_through()  # a guest knows only now
 	p.potions_on = true  # M6b: drinking and throwing in sessions (the host decides the effect)
 	p.heal_key_on = true
 	p.farming_on = true  # M5c: farming, purifying and carrying the altar in sessions (the host decides the result)
