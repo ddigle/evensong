@@ -3,7 +3,8 @@
 // in that was not there, and nothing is smeared.
 
 vec4 px_of(sampler2D tex, ivec2 p, ivec4 cell) {
-	return texelFetch(tex, clamp(p, cell.xy, cell.xy + cell.zw - 1), 0);
+	vec4 c = texelFetch(tex, clamp(p, cell.xy, cell.xy + cell.zw - 1), 0);
+	return c.a > 0.0 ? c : vec4(0.0);    // what cannot be seen has its neighbours' colours (the import's fix_alpha_border), each another
 }
 
 vec4 half_of(sampler2D tex, ivec2 h, ivec4 cell) {    // cut once: a px has 2x2 of these

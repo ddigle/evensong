@@ -43,7 +43,8 @@ void vertex() {
 	stands = flat_px(at);
 	root = at.y;
 	box = many ? INSTANCE_CUSTOM : cell;
-	VERTEX.x += sway * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9)));
+	float hand = as_far < 0.0 && dot(MODEL_MATRIX[0].xz, look_turn) < 0.0 ? -1.0 : 1.0;    // one that is turned over leans with the wind all the same
+	VERTEX.x += hand * sway * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9)));
 	if (many) {
 		box.y = 0.0;
 		if (INSTANCE_CUSTOM.y > 0.0) {
@@ -93,7 +94,7 @@ void vertex() {
 		vec3 lit = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : INV_VIEW_MATRIX[3].xyz - at;
 		v.xyz -= mat3(VIEW_MATRIX) * face * BEHIND * clamp(dot(lit, face) * 20.0, -1.0, 1.0) * (sunny ? 1.0 - turning : 1.0);
 	}
-	vec4 p = IN_SHADOW_PASS ? PROJECTION_MATRIX * v : on_screen(PROJECTION_MATRIX, v.xyz);
+	vec4 p = IN_SHADOW_PASS ? PROJECTION_MATRIX * v : as_far < 0.0 ? on_dots(PROJECTION_MATRIX, v.xyz, (VIEW_MATRIX * vec4(at, 1.0)).xyz, VIEWPORT_SIZE) : on_screen(PROJECTION_MATRIX, v.xyz);
 	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (IN_SHADOW_PASS ? 0.0 : 0.5 + down + fore), 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
