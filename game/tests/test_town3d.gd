@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_ring()
 	_check_north()
 	_check_told()
+	_check_air()
 	if not Town3D.is_drawn(KIND):
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -224,6 +225,47 @@ func _check_ring() -> void:
 					wrong += int(((at - Vector2(0.5, 0.5)) * 2.0).length() / sqrt(2.0) > from + 0.0001 or foot > 0.0 and at.y > 0.8801)
 		check_eq(wrong, 0, "nothing in its hole is darkened (foot %.1f)" % foot)
 		check(Geometry2D.is_point_in_polygon(Vector2(0.5, 0.5), hole) and Geometry2D.is_point_in_polygon(Vector2(0.5, 0.15), hole), "and the middle is left alone")
+
+
+## In the turned look the soft light about a lamp stands round that lamp and faces the camera; one that belongs to none stays, the chapel door's goes there, and
+## the shafts beside them are left as they are.
+func _check_air() -> void:
+	var from: PackedVector3Array = [Vector3(5.0, 1.9, 3.4), Vector3(9.0, 1.0, 9.0), Town3D.AIR_OF_DOOR[0], Vector3(5.0, 1.9, 3.4)]
+	var kinds: PackedFloat32Array = [1.0, 1.0, 1.0, 0.1]
+	var at: PackedVector3Array = []
+	var told: PackedColorArray = []
+	var uv: PackedVector2Array = []
+	var by: PackedInt32Array = []
+	for n: int in from.size():
+		for q: Vector2 in [Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1), Vector2(-1, -1)] as Array[Vector2]:
+			var high: float = (q.y if q.y > 0.0 else q.y * Town3D.AIR_BELOW) + (Town3D.AIR_BELOW - 1.0) / 2.0  # as the scene's are, `from` where UV is 0
+			at.append(from[n] + Vector3(q.x, high * 0.8, -high * 0.6) * 1.5)
+			uv.append(q)
+			told.append(Color(0.0, kinds[n], 0.6))
+		for k: int in [0, 1, 2, 0, 2, 3] as Array[int]:
+			by.append(n * 4 + k)
+	var all: Array = []
+	all.resize(Mesh.ARRAY_MAX)
+	all[Mesh.ARRAY_VERTEX] = at
+	all[Mesh.ARRAY_COLOR] = told
+	all[Mesh.ARRAY_TEX_UV] = uv
+	all[Mesh.ARRAY_INDEX] = by
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
+	var lamp: Vector3 = Vector3(5.0, 2.0, 3.0)
+	var before: Vector3 = MapCam.MA.back() * Town3D.AIR_BEFORE
+	var got: PackedVector3Array = Town3D.air_about(mesh, [lamp, Vector3(5.0, 2.0, 1.0)], MapCam.MA).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var homes: Dictionary[int, Vector3] = {0: lamp + before, 2: Town3D.AIR_OF_DOOR[1] + before}
+	for n: int in homes:
+		var top: Vector3 = (got[n * 4] + got[n * 4 + 1]) / 2.0
+		var low: Vector3 = (got[n * 4 + 2] + got[n * 4 + 3]) / 2.0
+		check(top.lerp(low, 1.0 / (1.0 + Town3D.AIR_BELOW)).distance_to(homes[n]) < 0.01, "the light %d is round %s, not %s" % [n, homes[n], top.lerp(low, 1.0 / (1.0 + Town3D.AIR_BELOW))])
+		check(absf((got[n * 4 + 1] - got[n * 4]).dot(MapCam.MA.back())) < 0.01 and absf((top - low).dot(MapCam.MA.back())) < 0.01, "and faces the camera")
+		check((got[n * 4 + 1] - got[n * 4]).distance_to(MapCam.MA.turned(Vector3.RIGHT) * 3.0) < 0.01, "as wide as it was, its right to the right")
+		check(top.y > low.y and absf(top.distance_to(low) - 1.5 * (1.0 + Town3D.AIR_BELOW)) < 0.01, "as high as it was, its top above")
+	for n: int in [1, 3] as Array[int]:
+		for k: int in range(n * 4, n * 4 + 4):
+			check(got[k].distance_to(at[k]) < 0.001, "the light of no lamp and a shaft stay where they are (%d)" % n)
 
 
 ## Past the village's north edge the wood along it goes within Town3D.NORTH_SEC, stays gone a step back in, and is back in the village. The wood lies on
