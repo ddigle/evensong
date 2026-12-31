@@ -789,7 +789,7 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 	if why.is_empty():
 		c.line(NamesKo.hint("buy"), keys())
 	else:
-		c.line(NamesKo.refusal(why), BAD)
+		c.line(NamesKo.SOLD_OUT if why == Shop.WHY_SOLD_OUT and restock > 0 else NamesKo.refusal(why), BAD)
 	_fit(c, BAG_MAX_H, [NamesKo.item_note(o.item), with_hat(piece, inv)])
 	return c
 
