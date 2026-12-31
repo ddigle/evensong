@@ -91,6 +91,8 @@ var revision: int = 0
 var chest_edits: int = 0
 ## M8b: shop stock edits applied (an open shop panel redraws on them).
 var shop_edits: int = 0
+## Something that lay on the ground was laid elsewhere (Village.raise_edits, the one thing that does) and has not been told of (Main._note_moved).
+var drops_moved: bool = false
 var generation_ms: float = 0.0
 var view_ms: float = 0.0
 
@@ -342,6 +344,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 		was = data.get_value(edit.layer, edit.cell)
 	elif edit.kind == EditLog.Kind.DROP_PUT and data.drops.has(edit.drop_id):
 		was = 1
+		drops_moved = drops_moved or edit.drop.pos != data.drops[edit.drop_id].pos
 	Takes3D.edited(self, edit)
 	if not EditLog.apply_to_data(data, edit):
 		return false

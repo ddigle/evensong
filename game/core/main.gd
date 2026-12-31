@@ -185,8 +185,9 @@ var straw_word: StrawWord = StrawWord.new()
 var _straw_shown: int = 0  # how many of the scarecrow's numbers (Straw.shown) the farmer has been asked about
 var _folk_data: WorldData
 var _folk_kind: int = Village.Kind.NONE
-## R92 (_note_waiting_plots): the plots told of this run, and how many looks running another one waited.
+## R92 (_note_waiting_plots): the plots told of on day _plots_day, and how many looks running another one waited.
 var _plots_told: Array[StringName] = []
+var _plots_day: int = 0
 var _plots_waited: int = 0
 ## M3a: the worlds by map id (offline: the surface and the dungeon; in a session the surface only),
 ## and the map the local player is on.
@@ -2423,6 +2424,7 @@ func step_folk() -> void:
 	_step_table(here)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
 		_note_waiting_plots()
+		_note_moved()
 
 
 ## IMPL: how often the bag is looked at for what the villagers asked for (ticks).
@@ -2893,9 +2895,13 @@ func _look_for_feast(stand: Array[StringName]) -> void:
 	print("EVENSONG_FEAST day=%d ticks=%d" % [day, day_clock.ticks])
 
 
-## R92: a house the altar's tier brings that something keeps from rising is told of once (Village.WAIT_NOTE_TRIES looks after it was due), on every
-## machine of a session, from the cells it has.
+## R92: a house the altar's tier brings that something keeps from rising is told of once a day (Village.WAIT_NOTE_TRIES looks after it was due), on every
+## machine of a session, from the cells it has: with what it is, if the map shows it.
 func _note_waiting_plots() -> void:
+	var p: WorldProgress = world_progress()
+	if p != null and p.day != _plots_day:
+		_plots_day = p.day
+		_plots_told.clear()
 	var due: Array[StringName] = Village.waiting_plots(world.data, WorldProgress.tier_of(world.data))
 	if due.all(func(id: StringName) -> bool: return _plots_told.has(id)):
 		_plots_waited = 0
@@ -2903,7 +2909,18 @@ func _note_waiting_plots() -> void:
 	_plots_waited += 1
 	if _plots_waited > Village.WAIT_NOTE_TRIES and hud != null:
 		_plots_told.append_array(due)
-		hud.note(NamesKo.plot_waits(due), Config.NOTE_GOAL_MS)
+		var words: String = NamesKo.plot_waits(due)
+		if due.size() == 1:
+			var at: Vector2i = Village.origin_of(world.data) + Village.layout_of(world.data).plot(due[0]).cells[0]
+			words = NamesKo.plot_waits_for(due[0], Village.in_the_way(world.data, due[0]), Morning.middle_px(at) - player.sim_position)
+		hud.note(words, Config.NOTE_GOAL_MS)
+
+
+## What lay where a house stands now was laid beside it, perhaps out of his sight: he is told, on every machine that saw the edits.
+func _note_moved() -> void:
+	if hud != null and world.drops_moved:
+		world.drops_moved = false
+		hud.note(NamesKo.DROPS_MOVED, Config.NOTE_GOAL_MS)
 
 
 ## What `id` does in return for its request (VillageFavour), alone: the farmer's watering is done here; the words, "" for none.
