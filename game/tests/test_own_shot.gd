@@ -40,6 +40,7 @@ func run() -> Array[String]:
 	_check_cut()
 	_check_friend()
 	_check_bottle()
+	_check_skills()
 	return failures
 
 
@@ -350,3 +351,91 @@ func _check_bottle() -> void:
 			check(broke > late and splash == broke and px.size() == broke, what + "it breaks when the host's does (%s)" % [[broke, splash, px.size()]])
 		_nc.sample(T0 + NetCombat.OWN_KEEP_AT_MOST + 1.0, 6.0)
 		check(_nc.flasks.is_empty(), what + "nothing is left of it")
+
+
+## What a skill of his shows as it lands is there as his hand comes down, the same as the host's; the host's word of it begins no second one, however late.
+func _check_skills() -> void:
+	for id: StringName in NetCombat.OWN_SHOWS:
+		for row: Array in [[0, 0, -1], [6, 0, -1], [15, 0, -1], [25, 0, -1], [6, 12, -1], [15, 0, 5], [15, 4, 5], [6, 4, 5], [15, -1, 5], [15, -1, -1]] as Array[Array]:
+			var late: int = row[0]
+			var word: int = row[1]
+			var hit: int = row[2]
+			_check_skill(id, late, word, hit)
+	_world()
+	_p.action_skill_target = _friend(100).get_instance_id()
+	_nc.sample(T0, 6.0, {}, T0)
+	_nc.let_go(_p, Skills.HEAL, 0, 7)
+	check(_nc.bursts.is_empty(), "a heal on one who is whole: nothing is shown")
+
+
+## Skill `id`, the host `late` ticks later, its word of it another `word` after that (-1: it never lands there); `hit`: with which of his frames he was struck.
+func _check_skill(id: StringName, late: int, word: int, hit: int) -> void:
+	_world()
+	var class_id: String = ""
+	for c: String in Config.CLASSES:
+		class_id = c if Skills.slot_of(c, id) >= 0 else class_id
+	var friend: Player = _friend(50)
+	for p: Player in [_p, _there] as Array[Player]:
+		p.character.class_id = class_id
+		p.skills.resource = 100
+		p.action_tick = 4
+		p.action_aim = 9
+		p.action_skill = id
+		p.action_target = _p.sim_position + Vector2(40, 12)
+		p.action_skill_target = friend.get_instance_id()
+	_host.kinds_on = true
+	_host.slots = {_there.get_instance_id(): SLOT, friend.get_instance_id(): 2}
+	_nc.bodies[2] = friend.get_instance_id()
+	var what: String = "%s, %d late, its word %d after%s: " % [id, late, word, ", struck" if hit > 0 else ""]
+	var ids: Dictionary[int, bool] = {}
+	var ages: Array[int] = []
+	var most: int = 0
+	var his: Arena.Burst = null
+	var word_of: Array[NetProtocol.ShotEvent] = []
+	for i: int in 80:
+		if i == 0:
+			_nc.sample(T0, 6.0, {}, T0)
+			_nc.let_go(_p, id, _p.action_aim, 7)
+		if i == late:
+			_nc.handled(7, T0 + i, hit)
+			if word >= 0:
+				_host.now = T0 + i
+				check(Skills.land(_there, id, _host, [_there, friend], SLOT).ok(), what + "setup: it lands")
+				_host.announce_skill_events()
+				word_of = _host.shot_events.filter(func(e: NetProtocol.ShotEvent) -> bool: return e.kind == NetProtocol.ShotEvent.Kind.BURST)
+		if i == late + word and word >= 0:
+			var news: NetProtocol.ShotEvents = NetProtocol.ShotEvents.new()
+			news.ok = true
+			news.map = _host.map_id
+			news.events = word_of
+			_nc.on_shots(news)
+		_nc.sample(T0 + i, 6.0, {}, T0 + i)
+		most = maxi(most, _nc.arena.bursts.size())
+		for b: Arena.Burst in _nc.arena.bursts:
+			ids[b.id] = true
+			his = b
+		ages.append(_nc.arena.bursts[0].age if not _nc.arena.bursts.is_empty() else -1)
+	check(ids.size() == 1 and most == 1 and ages[0] == 0, what + "one, as his hand comes down (%d, %d at once)" % [ids.size(), most])
+	var seen: int = ages.filter(func(a: int) -> bool: return a >= 0).size()
+	var cut: bool = hit > 0  # out of sight from the state on that has him struck, and it stays so though the host tells of it after all
+	var begins: int = 0
+	for i: int in ages.size():
+		begins += int(ages[i] >= 0 and (i == 0 or ages[i - 1] < 0))
+	check_eq(begins, 1, what + "it is begun once: one sound, one light")
+	check_eq(seen, late if cut else Config.SKILL_BURST_TICKS, what + "for so many ticks")
+	if word >= 0:
+		var e: NetProtocol.ShotEvent = word_of[0]
+		check(his.kind == e.sub and his.pos == e.pos and his.radius == e.radius and his.aim == e.aim and his.arc_deg == e.arc_deg and his.owner_id == _p.get_instance_id(),
+			what + "the same as there (%s %s %.0f %d %.0f)" % [his.kind, his.pos, his.radius, his.aim, his.arc_deg])
+	_nc.sample(T0 + NetCombat.OWN_KEEP_AT_MOST + 1, 6.0, {}, T0 + NetCombat.OWN_KEEP_AT_MOST + 1)
+	check(_nc.bursts.is_empty(), what + "nothing is left of it")
+
+
+func _friend(hp: int) -> Player:
+	var q: Player = Player.new()
+	q.setup(_p.data, "archer", FEET + Vector2(30, 0))
+	add_node(q)
+	q.local_input = false
+	q.vitals.hp = hp
+	_nc.bodies[2] = q.get_instance_id()
+	return q

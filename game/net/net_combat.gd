@@ -49,24 +49,6 @@ extends RefCounted
 ## death. What the run went too far by the time the word came (a player hit and that batch lost) is taken back slowly (FoeSlip).
 ## The surface's small shrines (ASH_SHRINE) are the sources of a mirror CorruptionSpread, never stepped; their HP is kept for playing on alone.
 
-## M9c: a skill's burst as the host's event tells it (Arena.Burst at its age, drawn by CombatView).
-class BurstTrack:
-	extends RefCounted
-	var id: int = 0
-	var kind: int = 0
-	var owner: int = NetProtocol.NO_SLOT
-	var follow: int = NetProtocol.NO_SLOT
-	var tick: int = 0
-	var pos: Vector2 = Vector2.ZERO
-	var radius: float = 0.0
-	var aim: int = 0
-	var arc_deg: float = 360.0
-	## A standing zone's heal (_on_beat), told when it comes: the zone's track is gone before its last one is.
-	var pulse: bool = false
-	## What it is of when it is no skill cast there (NetProtocol.BURST_BLOW, BURST_WALLED).
-	var after: int = 0
-
-
 ## M9c: a strike on its way (Arena.Strike: it lands at tick + delay).
 class StrikeTrack:
 	extends RefCounted
@@ -131,6 +113,34 @@ class OwnTrack:
 
 	func never_came(now: float) -> bool:
 		return not told and now - since > OWN_KEEP_AT_MOST
+
+
+## M9c: a skill's burst as the host's event tells it (Arena.Burst at its age, drawn by CombatView).
+class BurstTrack:
+	extends OwnTrack
+	var id: int = 0
+	var kind: int = 0
+	var owner: int = NetProtocol.NO_SLOT
+	var follow: int = NetProtocol.NO_SLOT
+	var tick: int = 0
+	var pos: Vector2 = Vector2.ZERO
+	var radius: float = 0.0
+	var aim: int = 0
+	var arc_deg: float = 360.0
+	## A standing zone's heal (_on_beat), told when it comes: the zone's track is gone before its last one is.
+	var pulse: bool = false
+	## What it is of when it is no skill cast there (NetProtocol.BURST_BLOW, BURST_WALLED).
+	var after: int = 0
+
+	func of_kind() -> StringName:
+		return StringName(str(kind))
+
+	## How many ticks old it is seen at host time `t`, `now` by _own_now: his own goes on from when his hand came down.
+	func age(t: float, now: float) -> int:
+		return floori(t) - tick if since == INF else floori(now - since)
+
+	func over(t: float, now: float) -> bool:
+		return never_came(now) if not told else age(t, now) >= Config.SKILL_BURST_TICKS
 
 
 ## M9c: a healing zone (Arena.Zone: until tick + duration, or its early end).
@@ -1023,6 +1033,42 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 	return true
 
 
+## What a skill of his shows round him or at his point as it lands (Skills.land), whatever it meets; as his hand comes down, not when the host says so.
+const OWN_SHOWS: Dictionary[StringName, Arena.BurstKind] = {Skills.TAUNT: Arena.BurstKind.TAUNT, Skills.GROUND_SLAM: Arena.BurstKind.SLAM, Skills.HEAL: Arena.BurstKind.HEAL,
+	Skills.CRUSHING_BLOW: Arena.BurstKind.CRUSH, Skills.HEAVY_STRIKE: Arena.BurstKind.HEAVY, Skills.SWEEP: Arena.BurstKind.SWEEP,
+	Skills.HOLY_BURST: Arena.BurstKind.HOLY, Skills.GUARDIAN_OATH: Arena.BurstKind.OATH}
+
+
+## Skill `id` of `p`, this player as predicted here, has come down with his frame `seq`.
+func _shows(p: Player, id: StringName, seq: int) -> void:
+	var b: BurstTrack = BurstTrack.new()
+	b.kind = OWN_SHOWS[id]
+	b.owner = local_slot
+	b.pos = p.sim_position
+	b.radius = Skills.num_f(id, "radius_px")
+	match id:
+		Skills.TAUNT:
+			b.radius = Skills.num_f(id, "pull_radius_px")
+			b.follow = local_slot
+		Skills.GUARDIAN_OATH:
+			b.follow = local_slot
+		Skills.HOLY_BURST:
+			b.pos = p.action_target
+		Skills.HEAL:
+			var to: Player = instance_from_id(p.action_skill_target) as Player
+			if to == null or not to.vitals.alive() or to.vitals.hp >= Config.PLAYER_HP_MAX:
+				return  # the host will hardly have it land
+			b.pos = to.sim_position
+			b.radius = Config.SKILL_HEAL_SHOW_RADIUS_PX
+			b.follow = bodies.find_key(p.action_skill_target)
+		Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Skills.SWEEP:
+			b.radius = Skills.num_f(id, "reach_px")
+			b.aim = posmod(p.action_aim, Combat.AIM_STEPS)
+			b.arc_deg = Skills.num_f(id, "arc_deg")
+	_leaves(b, b.of_kind(), seq, p.action_tick)
+	bursts[b.shown_id] = b
+
+
 ## His frame `seq` let go what `p`, this player as predicted here, had on the string or in his hand: a weapon's shot, a skill's, or a bottle for `at` (after the
 ## ally of slot `follow`).
 func let_go(p: Player, item: StringName, aim: int, seq: int, at: Vector2 = Vector2.ZERO, follow: int = NetProtocol.NO_SLOT) -> void:
@@ -1039,6 +1085,9 @@ func let_go(p: Player, item: StringName, aim: int, seq: int, at: Vector2 = Vecto
 		f.build_path(data)
 		_leaves(f, item, seq, p.action_tick)
 		flasks[f.shown_id] = f
+		return
+	if OWN_SHOWS.has(item):
+		_shows(p, item, seq)
 		return
 	var a: Combat.Attack = Combat.attack_of(p, item)
 	var skill: bool = item in [Skills.PIERCING_ARROW, Skills.FAN_SHOT]
@@ -1082,7 +1131,7 @@ func _known(t: OwnTrack, tick: int, all: Dictionary) -> int:
 ## The host had handled his frames up to `ack` at its tick `tick`: what one of them let go is told of by now, or soon; or he was struck there with frame
 ## `struck` (-1: not), after he had begun and before it left his hand: then it never did.
 func handled(ack: int, tick: int, struck: int) -> void:
-	for all: Dictionary in [shots, flasks] as Array[Dictionary]:
+	for all: Dictionary in [shots, flasks, bursts] as Array[Dictionary]:
 		for o: OwnTrack in all.values():
 			if not o.told and o.seq <= ack and o.done_at < 0:
 				o.done_at = tick
@@ -1211,6 +1260,12 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			b.arc_deg = e.arc_deg
 			b.after = e.flags
 			b.pulse = b.kind == Arena.BurstKind.HEAL and _on_beat(b)
+			b.item = b.of_kind()
+			if b.owner == local_slot and b.after == 0 and not b.pulse:
+				var was: int = _known(b, b.tick, bursts)
+				if was != 0 and bursts[was].unseen(_own_now):
+					b.since = _own_now - Config.SKILL_BURST_TICKS  # out of sight already: it is not begun again, its sound and its light with it
+				bursts.erase(was)
 			bursts[e.id] = b
 			if b.owner == local_slot and OWN_BURSTS.has(b.kind):
 				var basic: bool = b.after == NetProtocol.BURST_BLOW  # a basic blow's third that borrows a skill's picture (ThirdHit)
@@ -1797,14 +1852,14 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 	for id: int in bursts.keys():
 		var b: BurstTrack = bursts[id]
 		var t: float = t_fresh if b.owner == local_slot or (b.follow == local_slot and local_slot >= 0) or FRESH_BURSTS.has(b.kind) else t_draw
-		var age: int = floori(t) - b.tick
-		if age >= Config.SKILL_BURST_TICKS:
+		if b.over(t, _own_now):
 			bursts.erase(id)
 			continue
-		if age < 0:
+		var age: int = b.age(t, _own_now)
+		if age < 0 or age >= Config.SKILL_BURST_TICKS or b.unseen(_own_now):
 			continue
 		var ab: Arena.Burst = Arena.Burst.new()
-		ab.id = b.id
+		ab.id = b.shown_id if b.shown_id != 0 else b.id
 		ab.kind = b.kind
 		ab.pos = positions.get(b.follow, b.pos) if b.follow != NetProtocol.NO_SLOT else b.pos
 		ab.radius = b.radius
