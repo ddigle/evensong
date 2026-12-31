@@ -1,0 +1,55 @@
+class_name Splash3D
+extends MultiMeshInstance3D
+## View only, through a camera of whole dots (MapCam.dotted): the thrown potions that broke (Arena.Splash), four times as fine as the flat game's picture of
+## one, which CombatView leaves out there. It stands on the ground in the world: what is nearer than its middle is before it, and its ring lies round the feet.
+## All in one draw, by the shader of what flies (Stuck3D): ShotArt's "smash", a row for each Potions.Effect.
+
+const MOST: int = 16  ## at once; any more are not drawn. PROVISIONAL (nine players throw no more in so short a time)
+const COLUMNS: int = 8  ## the pictures of one
+const CELL: float = 224.0 / MapCam.DOTS_PX  ## px
+const FOOT: float = 24.0 / MapCam.DOTS_PX  ## px: so far under its cell's middle the ground it broke on is
+
+static var _look: ShaderMaterial
+
+## What is drawn now (tests read it): where in the world, and the cell.
+var broken: Array[Transform3D] = []
+var cells: PackedInt32Array = []
+
+
+func _init() -> void:
+	name = &"Splash3D"
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visible = false
+	if _look == null:
+		_look = ShaderMaterial.new()
+		_look.shader = View3D.shader("res://view3d/fine_splash.gdshader")
+		_look.set_shader_parameter(&"fine", ShotArt.sheet("smash"))
+		_look.set_shader_parameter(&"reach", CELL / 2.0 * Ground3D.PX)
+	multimesh = Stuck3D.many(MOST, _look, CELL)
+	(multimesh.mesh as QuadMesh).subdivide_depth = 1  # as what flies
+
+
+## Whether a potion's breaking is drawn here, not on the upper picture.
+static func draws() -> bool:
+	return MapCam.now.dotted
+
+
+func follow(arena: Arena, ground: Ground3D) -> void:
+	broken.clear()
+	cells.clear()
+	if draws() and arena != null:
+		var up: Vector3 = Vector3(0.0, FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)  # a picture dot for dot is not foreshortened
+		for s: Arena.Splash in arena.splashes:
+			if broken.size() < MOST:
+				broken.append(Transform3D(Stuck3D.faces(1.0 / MapCam.now.rise, 0.0), ground.at(s.pos) + up))
+				cells.append(cell_of(Potions.effect_of(s.item), s.age))
+	visible = not broken.is_empty()
+	for i: int in broken.size():
+		multimesh.set_instance_transform(i, broken[i])
+		multimesh.set_instance_custom_data(i, Color(cells[i], 0.0, 0.0, 0.0))
+	multimesh.visible_instance_count = broken.size()
+
+
+## The picture of a potion with effect `effect` that broke `age` ticks ago.
+static func cell_of(effect: int, age: int) -> int:
+	return maxi(effect, 0) * COLUMNS + clampi(age * COLUMNS / maxi(Config.SPLASH_SHOW_TICKS, 1), 0, COLUMNS - 1)

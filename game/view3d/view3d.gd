@@ -203,6 +203,7 @@ var fall: Fall3D
 var glints: Glints3D
 var stuck: Stuck3D
 var flames: Flames3D
+var splash: Splash3D
 var takes: Takes3D
 var grows: Grows3D
 var casts: Casts3D
@@ -493,6 +494,8 @@ func _start() -> void:
 	stuck.debris = debris
 	flames = Flames3D.new()
 	add_child(flames)
+	splash = Splash3D.new()
+	add_child(splash)
 	casts = Casts3D.new()
 	add_child(casts)
 	casts.setup(ground)
@@ -738,6 +741,7 @@ func _stop(for_good: bool = false) -> void:
 	glints = null
 	stuck = null
 	flames = null
+	splash = null
 	takes = null
 	grows = null
 	casts = null
@@ -1377,6 +1381,7 @@ func _follow(delta: float) -> void:
 	var shots: CombatView = main.combat_views.get(main.current_map)
 	stuck.follow(fight, flat, delta, shots)
 	flames.follow(cards)
+	splash.follow(fight, ground)
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)

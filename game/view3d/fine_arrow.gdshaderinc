@@ -21,6 +21,8 @@ vec3 hued(vec3 c, int by) {
 	float most = max(max(s.r, s.g), max(s.b, 1e-4));
 	return pow(mix(cores[by], hues[by], 1.0 - min(min(s.r, s.g), s.b) / most) * most, vec3(2.2));
 }
+#elif defined(SPLASHES)
+const float COLUMNS = 8.0;    // Splash3D's: of INSTANCE_CUSTOM only the cell
 #else
 const float COLUMNS = 32.0;    // ShotArt.DIRS
 #endif

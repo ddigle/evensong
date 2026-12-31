@@ -714,6 +714,7 @@ func _sync_flasks(players: Array[Player]) -> void:
 			sp2.position = -Vector2(SPLASH_HALF, SPLASH_HALF)
 			sp2.material = FixtureView.unshaded_material()
 			sp2.light_mask = Config.LIGHT_LAYER_ACTORS
+			sp2.visible = not Splash3D.draws()
 			n2.add_child(sp2)
 			entities.add_child(n2)
 			splashes[s.id] = n2
