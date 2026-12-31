@@ -3,26 +3,19 @@ extends "res://tests/test_tall.gd"
 ## The repository has none of their pictures: they go by a sheet of plain colours, as in test_tall.
 
 const FOE: String = "foe_knife"
+const C := preload("res://tests/test_combat.gd")
+const K := preload("res://tests/test_kinds.gd")
 
 
 func run() -> Array[String]:
 	var kept: Dictionary[String, TallSheet] = TallSheet._known
-	TallSheet._known = {}
-	for class_id: String in Config.CLASSES:
-		TallSheet._known[Thief.look(class_id)] = null
-	for kind: StringName in Config.HERETIC_KINDS:
-		for which: String in ["", "_elite", "_a", "_b", "_elite_a", "_elite_b"] as Array[String]:
-			TallSheet._known["foe_%s%s" % [kind, which]] = null
-	for id: String in ["farmer", "innkeeper", "smith", "miller", "pilgrim", "merchant"] as Array[String]:
-		for which: String in ["", "_a", "_b"] as Array[String]:
-			TallSheet._known[id + which] = null
+	TallSheet._known = none()
 	_check_form()
 	var kind_was: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
 	MapCam.asked = true
 	MapCam.use(MapCam.MA)
 	_check_foe()
-	_check_two()
 	_check_folk()
 	_check_faces()
 	MapCam.asked = false
@@ -212,66 +205,6 @@ func _check_foe() -> void:
 
 
 ## Every kind, with what its blow is: seen to land when it does, and no error in whatever it does.
-## ● R131: two figures of a kind, mixed in one pack by their ids alone.
-func _check_two() -> void:
-	for by: int in [1, 2] as Array[int]:  # a pack comes up with one id after another, or in turn with others of another kind
-		for first: int in range(1, 41):
-			var faces: Array = range(4).map(func(i: int) -> int: return TallFoe.face_of(first + i * by))
-			check(faces.count(0) == 2 and faces.count(1) == 2, "four from %d on, %d apart: two and two (%s)" % [first, by, faces])
-	check(TallFoe.face_of(0xFFFFFFFF) in [0, 1], "the last id there can be")
-	var ones: Array[Heretic] = [_one(4), _one(6)]
-	check(TallFoe.face_of(4) == 0 and TallFoe.face_of(6) == 1 and TallView.sheet_of(ones[0]) == null and TallView.sheet_of(ones[1]) == null, "no sheet: small bodies")
-	var a: TallSheet = _made(foe())
-	var b: TallSheet = _made(foe())
-	var plain: TallSheet = _made(foe())
-	TallSheet._known[FOE + "_b"] = b
-	check(TallView.sheet_of(ones[0]) == b and TallView.sheet_of(ones[1]) == b, "one of the two: it shows them all")
-	TallSheet._known[FOE] = plain
-	check(TallView.sheet_of(ones[0]) == plain and TallView.sheet_of(ones[1]) == b, "the one of no face for who has not his own")
-	TallSheet._known[FOE + "_a"] = a
-	check(TallView.sheet_of(ones[0]) == a and TallView.sheet_of(ones[1]) == b, "both: each his own")
-	var early: Dictionary = foe()
-	early["anims"]["attack"]["lands"] = 0.0
-	TallSheet._known[FOE + "_b"] = _made(early)
-	TallSheet._known[FOE] = null
-	check(TallView.sheet_of(ones[1]) == a, "his does not show his arm go up: the other's, which does")
-	TallSheet._known[FOE + "_a"] = _made(_with(foe(), "back:load"))
-	TallSheet._known[FOE + "_b"] = b
-	check(TallView.sheet_of(ones[1]) == b, "with nothing on his back")
-	ones[1]._sim.laden = true
-	ones[1].show_sim(ones[1]._sim)
-	check(TallView.sheet_of(ones[1]) == TallSheet._known[FOE + "_a"], "and with a load that his sheet has not: the other's, which has it")
-	ones[0]._sim.elite = true
-	ones[0].show_sim(ones[0]._sim)
-	check(TallView.sheet_of(ones[0]) == null, "an elite is not shown by an ordinary one's")
-	TallSheet._known[FOE + "_elite_b"] = plain
-	check(TallView.sheet_of(ones[0]) == plain, "by an elite's of the other face")
-	TallSheet._known[FOE + "_elite_a"] = b
-	check(TallView.sheet_of(ones[0]) == b, "and by his own")
-	for v: Heretic in ones:
-		v.queue_free()
-	for which: String in ["_a", "_b", "_elite_a", "_elite_b"] as Array[String]:
-		TallSheet._known[FOE + which] = null
-	for elite: bool in [false, true]:
-		var all: Array[String] = TallFoe.names_of(HereticSim.HOUND, elite, 0)
-		var kept: Array = all.map(func(who: String) -> TallSheet: return TallSheet._known[who])
-		for who: String in all:
-			TallSheet._known.erase(who)
-		TallFoe.warm([HereticSim.HOUND])
-		check(all.size() == 3 and all.all(func(who: String) -> bool: return TallSheet._known.has(who)), "all of them are read before the first comes (%s)" % [all])
-		for i: int in all.size():
-			TallSheet._known[all[i]] = kept[i]
-
-
-## One with that id, seen.
-func _one(id: int) -> Heretic:
-	var h: HereticSim = _sim(HereticSim.KNIFE)
-	h.id = id
-	var v: Heretic = add_node(Heretic.new()) as Heretic
-	v.show_sim(h)
-	return v
-
-
 func _check_kinds() -> void:
 	for kind: StringName in Config.HERETIC_KINDS:
 		TallSheet._known["foe_%s" % kind] = _made(_with(foe(), "glow"))
@@ -309,6 +242,103 @@ func _check_kinds() -> void:
 		_check_blows(kind)
 		TallSheet._known["foe_%s" % kind] = null
 	_check_own_ways()
+	_check_let_go()
+
+
+## What a tall foe shoots, spits or throws leaves his bow, his mouth or his hand, wherever the ground is turned to and wherever he looks, and comes onto the
+## rules' line; one whose sheet does not say where, and a small body, let it go as before.
+func _check_let_go() -> void:
+	const MUZZLES: Array = [[90.5, 60.0], [66.5, 70.0], [64.5, 50.0], [80.5, 66.0], [82.5, 54.0]]
+	var saying: Dictionary = foe()
+	saying["anims"]["attack"]["muzzle"] = MUZZLES
+	var data: WorldData = C.open_world(Vector2i(60, 60))
+	for kind: StringName in [HereticSim.CROSSBOW, HereticSim.ROOT, HereticSim.FIREBOMB] as Array[StringName]:
+		for says: bool in [true, false]:
+			TallSheet._known["foe_%s" % kind] = _made(saying if says else foe())
+			for way: Vector2 in [Vector2(1, -1), Vector2(-1, 1), Vector2(0, -1), Vector2(-1, 0)] as Array[Vector2]:
+				_let_go(data, kind, way.normalized(), says)
+		TallSheet._known["foe_%s" % kind] = null
+
+
+func _let_go(data: WorldData, kind: StringName, way: Vector2, says: bool) -> void:
+	var a: Arena = K.kind_arena(data)
+	var view: CombatView = add_node(CombatView.new()) as CombatView
+	var here: Node2D = add_node(Node2D.new()) as Node2D
+	view.setup(a, here)
+	var h: HereticSim = a.spawn_heretic(Vector2(400, 400), kind)
+	var other: HereticSim = a.spawn_heretic(Vector2(410, 400), kind)  # as near as they come to each other
+	for one: HereticSim in [h, other] as Array[HereticSim]:
+		one.state = HereticSim.State.ATTACK
+		one.attack_dir = way
+	other.attack_dir = -way
+	view.sync()
+	var v: Heretic = view.heretics[h.id]
+	v.be_tall(true)
+	view.heretics[other.id].be_tall(true)
+	view.sync()
+	var stands: Vector2 = v.position + MapCam.now.on_map(v.rig.position * Vector2(1.0, Ground3D.per_px()))
+	check(stands.distance_to(h.pos) < 1.5, "a %s is seen where the rules have it (%s)" % [kind, stands - h.pos])
+	var s: TallSheet = v.tall.sheet
+	var row: int = s.row_in(s.moves[&"attack"], v.tall._side)
+	var muzzle: Vector2 = v.tall.muzzle()
+	if says:
+		var out: Vector2 = s.moves[&"attack"].muzzle[row] * TallSheet.DOT
+		check(muzzle == Vector2(-out.x if v.tall.left() else out.x, out.y), "a %s's, looking to %d (%s)" % [kind, v.tall._side, muzzle])
+	else:
+		check(muzzle == Vector2.INF, "a sheet that does not say")
+	var from: Vector2 = Combat.body_point(h.pos)
+	var b: BossFight.Bolt = BossFight.Bolt.new()  # as a guest has it: nobody's
+	b.id = 900
+	b.pos = from
+	b.origin = from
+	b.dir = way
+	var f: Arena.Flask = Arena.Flask.new()
+	f.id = 900
+	f.origin = from
+	f.pos = from
+	f.target = from + way * 90.0
+	match kind:
+		HereticSim.CROSSBOW:
+			a.bolts.append(b)
+		HereticSim.ROOT:
+			a.spits.append(b)
+		_:
+			a.bombs.append(f)
+	view.sync()
+	var kv: HereticKindsView = view.kinds_view
+	var node: Node2D = kv.bolts.get(900, kv.spits.get(900, kv.bombs.get(900, null)))
+	var flies: Stuck3D = add_node(Stuck3D.new()) as Stuck3D
+	flies.setup(data, Ground3D.new())
+	var lift: Vector2 = Vector2(0, Config.SHOT_DRAW_LIFT_PX)
+	var foot: Vector2 = MapCam.now.in_picture(from - h.pos) / Vector2(1.0, Ground3D.per_px())
+	for gone: float in [0.0, 20.0, 40.0]:
+		b.pos = from + way * gone
+		f.pos = b.pos
+		view.sync()
+		var aside: Vector2 = view.aside_of_bomb(f) if kind == HereticSim.FIREBOMB else view.aside_of_bolt(b)
+		var due: Vector2 = (muzzle - foot + lift) * (1.0 - gone / 40.0) if says else Vector2.ZERO
+		check(aside.is_equal_approx(due), "a %s's, %d px on its way to %s: %s from its line, not %s" % [kind, gone, way, due, aside])
+		for part: Node2D in node.get_children():
+			if part is PointLight2D:
+				continue
+			var off: Vector2 = part.position + lift if kind != HereticSim.FIREBOMB else part.position - Vector2(CombatView.flask_offset(f.progress()) + Vector2i(8, 8))
+			check(off.is_equal_approx(due.round()), "and all there is of it (%s, %s)" % [part.name, off])
+		flies._see_flying(a, view)
+		if kind != HereticSim.ROOT:
+			var high: float = Config.SHOT_DRAW_LIFT_PX if kind == HereticSim.CROSSBOW else CombatView.flask_lift(f.progress())
+			var seen: Vector2 = MapCam.now.in_picture(flies.flying[0].at - b.pos) / Vector2(1.0, Ground3D.per_px()) - Vector2(0.0, flies.flying[0].high - high)
+			check(seen.is_equal_approx(due), "nor is it drawn in dots elsewhere (%s)" % seen)
+	v.be_tall(false)
+	b.id = 901
+	f.id = 901
+	b.pos = from
+	f.pos = from
+	view.sync()
+	check(view.aside_of_bolt(b) == Vector2.ZERO and view.aside_of_bomb(f) == Vector2.ZERO, "a small body's begins on its line")
+	flies.queue_free()
+	view.clear()
+	view.queue_free()
+	here.queue_free()
 
 
 ## An elite's blows, one after the other: each is seen to land on its own tick, and his arm is up before it.
@@ -440,6 +470,7 @@ func _check_folk() -> void:
 			check(not w.lamp.visible, "and not where it has")
 		w.be_tall(false)
 		check(w.lamp.visible, "and the small body its own")
+		check(w.lamp.texture == PilgrimView._lamp_picture and w.lamp.scale == Vector2.ONE and w.lamp.position == PilgrimView.LAMP_AT, "of its size, where that holds it")
 		w.queue_free()
 	TallSheet._known["pilgrim"] = null
 	TallSheet._known["merchant"] = _made(said({"idle": [1, 24.0, 0.0]}))

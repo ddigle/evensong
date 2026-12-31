@@ -13,9 +13,7 @@ const FOOT: Vector2 = Vector2(65.5, AT.y + HIGH)
 
 func run() -> Array[String]:
 	var kept: Dictionary[String, TallSheet] = TallSheet._known
-	TallSheet._known = {}
-	for class_id: String in Config.CLASSES:
-		TallSheet._known[Thief.look(class_id)] = null
+	TallSheet._known = none()
 	_check_sheets()
 	_check_ways()
 	_check_gait()
@@ -117,6 +115,11 @@ func _check_weapon() -> void:
 	check(on.distance_to(end) < 0.5, "the blade's end, and not the shield's rim (%s, %s)" % [on, end])
 	var middle: Vector2 = c.tall.weapon(false)
 	check(middle.distance_to(end) > 3.0 and middle.y > on.y, "or the middle of all of it (%s)" % middle)
+	c.wields = TallSheet.BASIC
+	c.tall.show_now()
+	check(c.tall.weapon(true).distance_to(end) < 0.5, "his first blade, drawn with his arm, ends where the silver one does (%s)" % c.tall.weapon(true))
+	c.wields = &"silver"
+	c.tall.show_now()
 	c.side = Aim.Sector.WEST
 	c.tall.show_now()
 	check(c.tall.weapon(true).distance_to(end * Vector2(-1.0, 1.0)) < 0.5, "mirrored as he looks the other way (%s)" % c.tall.weapon(true))
@@ -144,6 +147,18 @@ func _check_weapon() -> void:
 	_end(c)
 	TallSheet._known[OTHER] = null
 	TallSheet._known[WHO] = null
+
+
+## No sheet but those a test makes, whatever lies in art/tall/ on this machine (the repository has none of them).
+static func none() -> Dictionary[String, TallSheet]:
+	var out: Dictionary[String, TallSheet] = {}
+	for class_id: String in Config.CLASSES:
+		out[Thief.look(class_id)] = null
+	if DirAccess.dir_exists_absolute(TallSheet.DIR):
+		for file: String in DirAccess.get_files_at(TallSheet.DIR):
+			if file.ends_with(".json"):
+				out[file.get_basename()] = null
+	return out
 
 
 static func whole() -> TallSheet:
@@ -396,13 +411,14 @@ static func armed() -> TallSheet:
 
 func _check_held() -> void:
 	for row: Array in [["cleric", &"holy_light", &"basic"], ["paladin", &"sword_t1", &"iron"], ["paladin", &"sword_t2", &"silver"], ["archer", &"bow_t1", &"iron"],
-			["paladin", &"pickaxe_t1", &"pickaxe"], ["miner", &"pickaxe_t1", &"iron"], ["herbalist", &"sickle", &"basic"], ["cleric", &"sickle_t2", &"sickle"], ["miner", &"torch", &"torch"],
+			["paladin", &"pickaxe", &"pickaxe"], ["paladin", &"pickaxe_t1", &"pickaxe_t1"], ["miner", &"pickaxe_t1", &"iron"], ["herbalist", &"sickle", &"basic"], ["cleric", &"sickle_t2", &"sickle_t2"], ["miner", &"torch", &"torch"],
 			["miner", &"axe", &"axe"], ["miner", &"hoe", &"hoe"], ["miner", &"watering_can", &"watering_can"], ["miner", &"", &"none"], ["cleric", &"potion_healing", &"potion_healing"],
 			["cleric", &"potion_buff", &"potion_buff"], ["cleric", &"potion_poison", &"potion_poison"], [Thief.ID, Config.THIEF_WEAPON, Gear.base(Config.THIEF_WEAPON)]]:
 		var cls: String = row[0]
 		var item: StringName = row[1]
 		check(item.is_empty() or Config.THIEF_GEAR.has(item) or ItemDB.get_def(item) != null, "%s is an item" % item)  # his daggers are the trial's alone
 		check_eq(TallActs.held(cls, item), row[2], "a %s's figure with %s in his hand" % [cls, item])
+	_check_better()
 	var lit: StringName = Element.variant(&"sword_t2", Element.FIRE)
 	check_eq(TallActs.held("paladin", lit), &"silver", "with an element on it too (%s)" % lit)
 	var s: TallSheet = armed()
@@ -464,6 +480,24 @@ static func bodied() -> Dictionary:
 
 static func bare(of: Dictionary) -> TallSheet:
 	return TallSheet.made(ImageTexture.create_from_image(Image.create_empty(PIC.x, 30 * PIC.y, false, Image.FORMAT_RGBA8)), of, "test")
+
+
+## A tool that is no weapon of his class, by its tier; where a movement has none of that one, the basic one.
+func _check_better() -> void:
+	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "run": [2, 0.0, 160.0]})
+	of["layers"] = ["body", "body:pickaxe", "body:sickle_t1", "front:basic", "front:pickaxe", "front:pickaxe_t1"]
+	var all: Array = of["anims"]["idle"]["cells"]["body"]
+	for l: String in ["body:pickaxe", "body:sickle_t1", "front:basic", "front:pickaxe", "front:pickaxe_t1"]:
+		of["anims"]["idle"]["cells"][l] = all.duplicate(true)
+	of["anims"]["run"]["cells"]["front:pickaxe"] = all.duplicate(true)
+	var s: TallSheet = bare(of)
+	if not check(s != null, "one with better tools is taken"):
+		return
+	for row: Array in [[&"pickaxe", &"pickaxe", &"body:pickaxe", &"pickaxe"], [&"pickaxe_t1", &"pickaxe_t1", &"body:pickaxe", &"pickaxe"], [&"pickaxe_t2", &"pickaxe", &"body:pickaxe", &"pickaxe"],
+			[&"sickle_t1", &"none", &"body:sickle_t1", &"none"], [&"sickle", &"none", &"body", &"none"], [&"silver", &"basic", &"body", &"none"]]:
+		var stands: TallSheet.Move = s.moves[TallSheet.IDLE]
+		var hand: StringName = row[0]
+		check_eq([stands.shows(hand), stands.body(hand), s.moves[TallSheet.RUN].shows(hand)], row.slice(1), "with %s: what is in the hand and the body that holds it, and as he runs" % hand)
 
 
 func _check_bodies() -> void:

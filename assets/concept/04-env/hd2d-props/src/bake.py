@@ -6,7 +6,7 @@
 
   uv run -q --python 3.14.6 --with pillow --with numpy assets/concept/04-env/hd2d-props/src/bake.py
 
-Turned to meshes, packed and written by hd2d-dungeon/src/bake.py; out come game/art/hd2d/props.{png,bin,json}, laid out as dungeon.* is, and in
+Turned to meshes, packed and written by hd2d-dungeon/src/bake.py; out come game/art/hd2d/props.{png,bin,json} and props_fine.png, laid out as dungeon's are, and in
 the json "origin": key -> the px (column, row edge) of the sprite that the mesh's 0, 0, 0 lies on. The keys are those of the modules' ALL. A module
 with FINE is carved that many times as fine (dots to a px): its meshes are made so much smaller, their textures keep every dot (WHEELS: those that the game turns on
 a level axle); and its flat pictures

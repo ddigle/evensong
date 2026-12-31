@@ -184,7 +184,9 @@ static func number(id: StringName, what: String, class_id: String) -> int:
 		return _in_wide(class_id, 0)
 	var own: Dictionary = Config.VOW_CLASS.get(id, {})
 	var mine: Dictionary = own.get(class_id, {})
-	return mine.get(what, _row(id).get(what, 0))
+	var theirs: Dictionary = Config.WIDE_VOW_CLASS.get(id, {}) if wide else {}
+	var here: Dictionary = theirs.get(class_id, {})
+	return here.get(what, mine.get(what, _row(id).get(what, 0)))
 
 
 ## The tomb's number for one of `class_id` with pack `pack` in it that is a wide dungeon's own (0: there is none, or this world's are narrow).

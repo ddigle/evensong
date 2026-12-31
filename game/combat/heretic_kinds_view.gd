@@ -57,6 +57,10 @@ const LATE_TICKS: int = 30
 ## PROVISIONAL (by eye): the light behind a bolt a talent slows (_add_drag), in the talents' colour: each dot's way behind it and its side (px).
 const DRAG_DOTS: Array[Vector2] = [Vector2(9, 2), Vector2(13, 2), Vector2(17, 1), Vector2(21, 1)]
 const DRAG: NodePath = ^"Halo"
+## IMPL (_leaves): how far in the picture from its line a thing began, kept on its node; and how far from where it began he may stand whose it is (px): a guest
+## sees him a little later than what he shot.
+const FROM: StringName = &"from"
+const ITS_PX: float = Config.TILE
 
 var arena: Arena
 var entities: Node2D
@@ -68,6 +72,8 @@ var above: Node2D
 var bolts: Dictionary[int, Node2D] = {}
 var bombs: Dictionary[int, Node2D] = {}
 var spits: Dictionary[int, Node2D] = {}
+## Who is shown there (CombatView.heretics): what a tall one shoots, spits or throws is seen to leave his bow, his mouth or his hand (_leaves).
+var foes: Dictionary[int, Heretic] = {}
 ## R83 (dungeon1-1): a small light on each burning patch of ground (by the fire's id: TorchLight.small).
 var fire_lights: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the `_clock` they started at.
@@ -158,8 +164,10 @@ func sync() -> void:
 			sp.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
 			_add_drag(n, b.dir)
 			bolts[b.id] = n
+			n.set_meta(FROM, _leaves(HereticSim.CROSSBOW, b.origin))
 			_sound(&"crossbow", "bolt%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
+		_come_down(n, b)
 		(n.get_node(^"Sprite") as Sprite2D).visible = not Stuck3D.draws()
 		(n.get_node(DRAG) as Node2D).visible = b.dragged
 	_drop_missing(bolts, seen)
@@ -172,10 +180,11 @@ func sync() -> void:
 			m = _sprite("HereticFlask_%d" % f.id, "flask")
 			m.add_child(TorchLight.small(Config.FLASK_LIGHT_RADIUS_PX, Config.FLASK_LIGHT_ENERGY))  # R83
 			bombs[f.id] = m
+			m.set_meta(FROM, _leaves(HereticSim.FIREBOMB, f.origin))
 			_sound(&"bomb_throw", "bomb%d" % f.id, f.origin, f.born)
 		m.position = f.pos.round()
 		var bottle: Sprite2D = m.get_node(^"Sprite") as Sprite2D
-		var arc: Vector2 = Vector2(CombatView.flask_offset(f.progress()) + Vector2i(8, 8))
+		var arc: Vector2 = Vector2(CombatView.flask_offset(f.progress()) + Vector2i(8, 8)) + aside_of_bomb(f).round()
 		bottle.position = arc
 		bottle.region_rect = Rect2(HereticArt.fx_rect("flask", now_ticks(f.born)))
 		bottle.visible = not Stuck3D.draws()
@@ -271,6 +280,45 @@ static func pool_fx(radius: float) -> String:
 	return "pool" if near <= absf(HereticArt.num(HereticArt.fx_row("pool_big"), "radius") - radius) else "pool_big"
 
 
+## How far in the picture from its line what a foe of `kind` let go at `origin` begins (CombatView.off): in the bow, the mouth or the hand his own sheet has
+## for him. By where he stands, for a guest hears of a shot, not whose it is.
+func _leaves(kind: StringName, origin: Vector2) -> Vector2:
+	var his: HereticSim = null
+	var near: float = ITS_PX
+	for h: HereticSim in arena.heretics:
+		var far: float = Combat.body_point(h.pos).distance_to(origin)
+		if h.kind == kind and far < near:
+			his = h
+			near = far
+	var v: Heretic = foes.get(his.id, null) if his != null else null
+	return CombatView.off(his.pos, origin, v.tall.muzzle()) if v != null and v.tall != null else Vector2.ZERO
+
+
+## How far in the picture from its line bolt or spit `b` is seen now, and the bottle `f`.
+func aside_of_bolt(b: BossFight.Bolt) -> Vector2:
+	var n: Node2D = bolts.get(b.id, spits.get(b.id, null))
+	if n == null:
+		return Vector2.ZERO
+	var from: Vector2 = n.get_meta(FROM)
+	return CombatView.eased(from, b.origin, b.pos)
+
+
+func aside_of_bomb(f: Arena.Flask) -> Vector2:
+	var n: Node2D = bombs.get(f.id, null)
+	if n == null:
+		return Vector2.ZERO
+	var from: Vector2 = n.get_meta(FROM)
+	return CombatView.eased(from, f.origin, f.pos, f.target)
+
+
+## All there is of `b` (its node `n`), as far from its line as it has yet to come.
+func _come_down(n: Node2D, b: BossFight.Bolt) -> void:
+	if n.get_meta(FROM) == Vector2.ZERO:
+		return
+	for part: Node2D in n.get_children():
+		part.position = aside_of_bolt(b).round() - Vector2(0, Config.SHOT_DRAW_LIFT_PX)
+
+
 ## R75: the roots' spits (fx "spit") and the splash where one ended (not one gone with its emptied map).
 ## Review (12-12): none while the figures are hidden (CombatView's catch-up of a map coming back: what ended out of sight is not played late).
 func _sync_spits() -> void:
@@ -288,8 +336,10 @@ func _sync_spits() -> void:
 			_add_drag(n, b.dir)
 			n.set_meta(&"spit", b)
 			spits[b.id] = n
+			n.set_meta(FROM, _leaves(HereticSim.ROOT, b.origin))
 			_sound(&"spit", "spit%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
+		_come_down(n, b)
 		(n.get_node(DRAG) as Node2D).visible = b.dragged
 		for part: Node in n.find_children("*", "Sprite2D", false, false):
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))

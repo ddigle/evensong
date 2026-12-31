@@ -598,6 +598,19 @@ func _check_shrine_name(main: Main, a: Arena) -> void:
 	main._name_shrine()
 	check(tag.visible == main._spread_runs() and (not tag.visible or tag.text == NamesKo.SHRINE_NAMES[WorldData.PLACEABLE_SHRINE]), "near: its name")
 	check(main._spread_runs(), "setup: the corruption spreads")
+	for look: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:  # over it: so many px of the picture, or over its top as that is seen
+		MapCam.now = look
+		tag.eye = func(p: Vector2, up: float = 0.0) -> Vector2: return p - Vector2(0.0, up * 3.0)
+		tag._process(0.0)
+		var top: Vector2 = Vector2(shrine.position) * Config.TILE + Vector2(shrine.size) * Config.TILE * Vector2(0.5, 1.0) - Vector2(0.0, 62.0) if look == MapCam.OLD \
+			else (Vector2(shrine.position) + Vector2(shrine.size) / 2.0) * Config.TILE - Vector2(0.0, 54.0 * 3.0)
+		check((tag.position + Vector2(0.0, HeadName.TOP_Y + UiText.LINE)).distance_to(top) < 1.0, "over its top (%s, %s)" % [tag.position, top])
+	for foot: float in [100.0, -5.0] as Array[float]:  # its top is over the picture's edge: the name stays in it, as long as its foot does
+		tag.eye = func(_p: Vector2, up: float = 0.0) -> Vector2: return Vector2(200.0, foot - up * 3.0)
+		tag._process(0.0)
+		var plate: float = tag.position.y + HeadName.TOP_Y
+		check((plate >= float(main.hud.step_end()) and plate < 60.0) == (foot > 0.0), "its foot at %.0f: the name at %.0f, under the lines that end at %d" % [foot, plate, main.hud.step_end()])
+	MapCam.now = MapCam.OLD
 	a.data.put_placeable(shrine, WorldData.PLACEABLE_SHRINE_BROKEN)
 	main._name_shrine()
 	check(not tag.visible, "broken: none")

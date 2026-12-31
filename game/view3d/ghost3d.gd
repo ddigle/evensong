@@ -108,11 +108,11 @@ func _show_prop(tex: Texture2D, origin: Vector2i) -> void:
 
 ## Solid `m` of `file` ("": the walls' sheet) at `at`.
 func _show(m: ArrayMesh, file: String, at: Vector3, allowed: bool) -> void:
-	var tex: Texture2D = BuildView.sheet() if file.is_empty() else load(Solids3D.DIR + file + ".png") as Texture2D
+	var tex: Texture2D = Walls3D.sheet() if file.is_empty() else Solids3D.sheet(file)
 	if not _mats.has(tex):
 		_mats[tex] = ShaderMaterial.new()
 		_mats[tex].shader = View3D.shader("res://view3d/ghost.gdshader")
-		_mats[tex].set_shader_parameter(&"atlas", tex)
+		Solids3D.wear(_mats[tex], tex)
 	_mats[tex].set_shader_parameter(&"refused", 0.0 if allowed else 1.0)
 	shown.mesh = m
 	shown.scale = MapCam.now.model() if file == "props" else Vector3.ONE

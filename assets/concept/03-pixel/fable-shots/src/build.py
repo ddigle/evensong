@@ -13,6 +13,8 @@ import math, shutil, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import fine
+import lights
+import smash
 
 SRC = Path(__file__).parent
 OUT = SRC.parent
@@ -484,7 +486,7 @@ def build():
         "fall_rock_f01": [[image(r) for r in ROCKS]],
         "splash_f01": [[splash(e, f) for f in range(SPLASH_FRAMES)] for e in range(3)],
         "fine_f01": fine.rows(),
-    }
+    } | lights.sheets() | smash.sheets()
     for name, rows in sheets.items():
         grid(rows).save(OUT / f"{name}.png")
     return sheets
@@ -560,7 +562,7 @@ def measure(sheets):
 def contact(sheets):
     font = ImageFont.truetype(str(FONT), 12)
     grass = Image.open(FABLE / "tiles_grass_var_1_f01.png").convert("RGBA").crop((0, 0, 16, 16))
-    out = Image.new("RGBA", (1580, 3600), (40, 36, 32, 255))
+    out = Image.new("RGBA", (1580, 4600), (40, 36, 32, 255))
     d = ImageDraw.Draw(out)
     ink = (239, 227, 198, 255)
 
@@ -597,6 +599,11 @@ def contact(sheets):
         y = put(f"새 구도: 던진 병, {ko} (2배)", sheets["fine_f01"][4][i * 8:i * 8 + 8], y, 2)
     y = put("새 구도: 성광 (2배)", sheets["fine_f01"][5][:8], y, 2)
     y = put("새 구도: 떨어지는 돌 (세 모양 중 둘 × 네 번, 2배)", sheets["fine_f01"][5][8:16], y, 2)
+    y = put("새 구도: 횃불의 불꽃 (2배)", sheets["fire_f01"][0][:8], y, 2)
+    y = put("새 구도: 던진 횃불 (2배)", sheets["fire_f01"][0][8:], y, 2)
+    y = put("새 구도: 도발하는 칼끝의 빛", sheets["call_f01"][0], y, 1)
+    y = put("새 구도: 재능의 별, 순례자의 등불 (3배)", sheets["star_f01"][0] + sheets["lamp_f01"][0], y, 3)
+    y = put("새 구도: 도는 잎, 십자, 빛 알, 작은 별, 회복하는 자리의 십자 (밝기만, 2배)", [im for row in sheets["bits_f01"] for im in row], y, 2)
     for e, ko in enumerate(("회복", "기운", "독")):
         y = put(f"물약이 터짐: {ko} (3배)", sheets["splash_f01"][e], y, 3)
     out.crop((0, 0, out.width, y)).save(OUT / "contact_f01.png")

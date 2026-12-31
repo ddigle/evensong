@@ -9,7 +9,23 @@ global uniform float look_sine;    // MapCam.sine
 // and how far from its middle toward its point it shows (px): the rest is in what it struck. With FLIES those in the air: solid as a card is, so that what lies
 // on the floor behind one is not drawn over it (DeepWarn), and bright as one (card.gdshader); of these it is how far it has flown (dots), which way (radians, in
 // the picture), and what it leaves behind it (Stuck3D.Trail).
+#ifdef BURNS
+// Flames3D's fire, bright as what flies; of INSTANCE_CUSTOM only the cell, and the crystal whose hue it has (0: its own).
+const float COLUMNS = 16.0;
+uniform vec3 hues[3];    // CrystalLight.COLOURS'
+uniform vec3 cores[3];
+
+// As CrystalLight.flame, which reckons with the colours as they are written: as bright as it was, and as pale.
+vec3 hued(vec3 c, int by) {
+	vec3 s = pow(c, vec3(1.0 / 2.2));
+	float most = max(max(s.r, s.g), max(s.b, 1e-4));
+	return pow(mix(cores[by], hues[by], 1.0 - min(min(s.r, s.g), s.b) / most) * most, vec3(2.2));
+}
+#elif defined(SPLASHES)
+const float COLUMNS = 8.0;    // Splash3D's: INSTANCE_CUSTOM is the cell, and how high the ground is that it lies on (units)
+#else
 const float COLUMNS = 32.0;    // ShotArt.DIRS
+#endif
 uniform sampler2D fine : source_color, filter_nearest, repeat_disable;
 uniform float dots = 4.0;    // MapCam.DOTS_PX
 uniform float reach = 1.5;    // from its middle to its edge (units)
@@ -26,10 +42,15 @@ void vertex() {
 	float nearer = 0.5;    // in depth alone, as every card: or whom it flies from, and the face it is in, would hide it
 #ifdef FLIES
 	// as foot.gdshaderinc: what is seen of it below the ground it is over (its tail, as it flies up the picture) has the depth of the ground there
+#ifdef SPLASHES
+	float ground = own.y;
+#else
+	float ground = 0.0;
+#endif
 	if (abs(VERTEX.y) < 1e-4) {    // the middle row goes to where the ground is
-		VERTEX.y = clamp(-MODEL_MATRIX[3].y / length(MODEL_MATRIX[1].xyz), -reach, 0.0);
+		VERTEX.y = clamp((ground - MODEL_MATRIX[3].y) / length(MODEL_MATRIX[1].xyz), -reach, 0.0);
 	}
-	nearer += max(-(MODEL_MATRIX * vec4(VERTEX, 1.0)).y, 0.0) / look_sine;
+	nearer += max(ground - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y, 0.0) / look_sine;
 #endif
 	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
 	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);
@@ -49,6 +70,11 @@ void fragment() {
 	ivec2 d = ivec2(floor(FRAGCOORD.xy) - middle);
 	bool off = min(d.x, d.y) < -cell / 2 || max(d.x, d.y) >= cell / 2;
 	vec4 c = off ? vec4(0.0) : texelFetch(fine, d + cell / 2 + ivec2(int(mod(own.x, COLUMNS)), int(own.x / COLUMNS)) * cell, 0);
+#ifdef BURNS
+	if (own.y > 0.5) {
+		c.rgb = hued(c.rgb, int(own.y + 0.5) - 1);
+	}
+#endif
 #ifdef FLIES
 	if (c.a < 0.1 && own.w > 0.5) {
 		c = tail(int(own.w + 0.5), vec2(d) + 0.5, own.z, own.y);
