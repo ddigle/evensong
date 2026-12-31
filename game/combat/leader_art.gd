@@ -250,10 +250,10 @@ static func warn_volley(ci: CanvasItem, fight: BossFight, view: BossFightView = 
 			BossFightView._dot(ci, at + dir * (tip + LANE_HALF_PX - k) - dir.orthogonal() * k, BossFightView.ORANGE)
 
 
-## Where the volley's lanes are drawn from: the bolts' own height (draw_bolt), which is also where they hit a figure (Combat.shot_hits_box); the
-## walls stop them on the ground's line (`reach`).
+## Where the volley's lanes are drawn from: the bolts' own height (draw_bolt), which is also where they hit a figure (Combat.shot_hits_box), or with the
+## ground turned his feet (BossFightView.line_off); the walls stop them on the ground's line (`reach`).
 static func lane_start(b: BossSim) -> Vector2:
-	return Combat.body_point(b.pos) - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
+	return Combat.body_point(b.pos) + BossFightView.line_off()
 
 
 ## A burning circle: filling up with the ground cracking open under it, then the fire standing on it.

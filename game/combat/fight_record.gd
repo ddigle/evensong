@@ -114,13 +114,14 @@ func remember(saint: bool, class_id: String) -> int:
 	return was
 
 
-## What the player with node instance id `id`, in slot `slot`, did in the fight with boss `boss` (WorldProgress.BOSS_*, or TOMB), for a session's client.
-func event(id: int, slot: int, boss: int) -> NetProtocol.ShotEvent:
+## What the player with node instance id `id`, in slot `slot`, did in the fight with boss `boss` (WorldProgress.BOSS_*, or TOMB), for a session's client;
+## `on`: so far, the fight goes on.
+func event(id: int, slot: int, boss: int, on: bool = false) -> NetProtocol.ShotEvent:
 	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
 	e.kind = NetProtocol.ShotEvent.Kind.FIGHT
 	e.sub = boss
 	e.owner = slot
-	e.flags = int(called)
+	e.flags = (NetProtocol.FIGHT_CALLED if called else 0) | (NetProtocol.FIGHT_ON if on else 0)
 	e.count = clampi(people, 1, Config.MAX_PLAYERS)
 	e.ticks = ticks
 	for what: int in DID_COUNT:
@@ -132,7 +133,7 @@ func event(id: int, slot: int, boss: int) -> NetProtocol.ShotEvent:
 static func told(e: NetProtocol.ShotEvent, id: int) -> FightRecord:
 	var r: FightRecord = FightRecord.new()
 	r.ticks = e.ticks
-	r.called = e.flags == 1
+	r.called = e.flags & NetProtocol.FIGHT_CALLED != 0
 	r.people = e.count
 	r.by[id] = e.row.duplicate()
 	return r
