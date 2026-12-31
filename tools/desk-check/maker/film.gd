@@ -1,5 +1,6 @@
 extends SceneTree
-## The character maker: every class's figure in it, as the start's flags have the map and the look (NewMap). OUT/<look>_<class>.png
+## The character maker: every class's figure in it, as the start's flags have the map and the look (NewMap). OUT/<look>_<class>.png, and <...>_later.png 0.4 s on: the tall
+## one walks.
 var _said: PackedStringArray = PackedStringArray(["--title", "--save-dir=" + OS.get_temp_dir().path_join("evensong_film_maker_%d" % OS.get_process_id())])
 
 
@@ -21,7 +22,10 @@ func _go() -> void:
 		menu.set_new_class(id)
 		await create_timer(0.6).timeout
 		print("FILM %s: %s" % [id, "tall" if menu._preview.tall != null else "small"])
-		if DisplayServer.get_name() != "headless":
-			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png(OS.get_environment("OUT").path_join("%s_%s.png" % ["ma" if NewMap.turned([menu.options_override] as Array[CliOptions]) else "old", id]))
+		for later: String in ["", "_later"] as Array[String]:
+			if DisplayServer.get_name() != "headless":
+				await RenderingServer.frame_post_draw
+				root.get_texture().get_image().save_png(OS.get_environment("OUT").path_join("%s_%s%s.png" % ["ma" if NewMap.turned([menu.options_override] as Array[CliOptions]) else "old",
+					id, later]))
+			await create_timer(0.4).timeout
 	quit()

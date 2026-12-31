@@ -624,10 +624,12 @@ func _check_torch_held(main: Main, view: View3D) -> void:
 		friend.torch_glow = float(lit)
 		friend._light_body()
 		var id: int = friend.body_light.get_instance_id()
-		for i: int in 200:  # it goes out bit by bit (_dies)
+		var till: int = Time.get_ticks_msec() + 3000  # it goes out bit by bit, by the frames' own time (_dies)
+		while Time.get_ticks_msec() < till:
 			view._process(0.0)
 			if lit or not view._lamps.has(id) or not view._lamps[id].visible:
 				break
+			await await_frames(1)
 		check_eq(view._lamps.has(id) and view._lamps[id].visible and view._lamps[id].light_energy > 0.5, lit, "a friend's torch lights the place by night (%s; hour %.2f, %.2f)" % [lit, view._hour, friend.body_light.energy])
 	main.allies.erase(friend)
 	main.world.entities.remove_child(friend)
@@ -1843,8 +1845,9 @@ func _check_game() -> void:
 	var dying: OmniLight3D = view._omni(1.0, Color.WHITE)
 	dying.light_energy = 200.0
 	check(view._dies(dying) and dying.light_energy < 200.0, "one put out dies down")
-	for i: int in 400:
-		view._dies(dying)
+	var till: int = Time.get_ticks_msec() + 3000  # it goes by the frames' own time (View3D.OUT_SEC)
+	while view._dies(dying) and Time.get_ticks_msec() < till:
+		await await_frames(1)
 	check(not view._dies(dying) and not dying.visible, "until it is out")
 	dying.free()
 	await _check_walk(main, view)
