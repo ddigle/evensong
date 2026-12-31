@@ -22,7 +22,7 @@ func run() -> Array[String]:
 
 func _check_days() -> void:
 	var starts: Dictionary[int, bool] = {}
-	var firsts: Dictionary[StringName, bool] = {}
+	var firsts: Dictionary[StringName, int] = {}
 	for s: int in range(1, 61):
 		var days: Array[int] = []
 		var kinds: Array[StringName] = []
@@ -33,14 +33,14 @@ func _check_days() -> void:
 				days.append(day)
 				kinds.append(kind)
 		starts[days[0]] = true
-		firsts[kinds[0]] = true
+		firsts[kinds[0]] = firsts.get(kinds[0], 0) + 1
 		check(days.size() == 33 and days[0] <= MixedDay.EVERY and range(1, days.size()).all(func(i: int) -> bool: return days[i] == days[i - 1] + MixedDay.EVERY), "seed %d: one day in three (%s)" % [s, days])
 		for i: int in kinds.size() - 4:
 			var five: Dictionary[StringName, bool] = {}
 			for k: StringName in kinds.slice(i, i + 5):
 				five[k] = true
 			check(five.size() == 5 and five.keys().all(func(k: StringName) -> bool: return Config.HERETIC_MIX["dungeon"].has(k)), "seed %d: all five of the first dungeon's by turns (%s)" % [s, kinds.slice(i, i + 5)])
-	check(starts.size() == MixedDay.EVERY and firsts.size() == 5, "not the same days in every world (%s), nor the same kind first (%s)" % [starts.keys(), firsts.keys()])
+	check(starts.size() == MixedDay.EVERY and firsts.size() == 5 and firsts.values().all(func(n: int) -> bool: return n <= 24), "not the same days in every world (%s), nor the same kind first (%s)" % [starts.keys(), firsts])
 	check(MixedDay.kind_on(1, 0) == &"" and MixedDay.kind_on(1, -3) == &"", "no day, none")
 	check((NamesKo.MIXED.keys() as Array).all(func(k: StringName) -> bool: return Config.HERETIC_MIX["dungeon"].has(k)) and NamesKo.MIXED.size() == 5, "a line for each kind")
 
@@ -123,7 +123,8 @@ func _check_comes() -> void:
 			if t % 1800 == 0:
 				for h: HereticSim in a.heretics.duplicate():
 					a.hit_heretic(h, 9999, p.get_instance_id())
-		check(came.get(kind, 0) > 0 and came.size() == 4, "%s: among the others (%s)" % [kind, came])
+		var of_it: int = came.get(kind, 0)
+		check(of_it > 0 and came.size() == 4, "%s: among the others (%s)" % [kind, came])
 		check(most <= a.cap() + roundi(HereticSim.kind_num(HereticSim.HOUND, "pack")) - 1, "%s: no more at once than ever (%d of %d)" % [kind, most, a.cap()])
 
 
