@@ -56,6 +56,8 @@ const ENTRANCE2_CROWN_SIDE_TILES: int = 4
 ## puts the dungeon entrance into the PLACEABLE layer (the gatherables did not move). M7b changed it on purpose: step 6 puts
 ## the trees into the PLACEABLE layer (1d9f92c7b5ef2a715f95cc32d7424b36 before; nothing else moved).
 const GOLDEN_HASH: String = "0da8e0d26ded851fff02fabdaa33c3ad"
+## The same with the river village on it: what a new world has been since R130.
+const RIVER_HASH: String = "b45ad108ebc1154a5b1be83fdd162506"
 ## Cells kept free between a gatherable and the map edge (PROVISIONAL, Config).
 const GATHER_EDGE: int = Config.GATHER_EDGE_TILES
 

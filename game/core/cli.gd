@@ -24,6 +24,7 @@ func _ready() -> void:
 	if get_tree().get_script() == null:  # a --script (the test runner, a tool) reads its own flags
 		for line: String in left_out(options):
 			printerr(line)
+		print(HeldArt.line())
 	SurfaceGen.test_perturb = options.test_perturb_generator  # before the scene generates its world
 	var village: int = NewMap.named(options)
 	if village >= 0:
