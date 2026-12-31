@@ -894,6 +894,8 @@ func set_new_class(id: String) -> void:
 	_preview.class_id = id
 	_preview.be_tall(NewMap.shows_tall(id, options_override if options_override != null else CliOptions.current()))
 	_preview.scale = Vector2.ONE * (MapCam.DOTS_PX if _preview.tall != null else 2.0)  # a px for each dot
+	for shown: Label in [_hair_label, _outfit_label] as Array[Label]:
+		(shown.get_parent() as Control).visible = _preview.tall == null  # ● R128: the tall figure's colours are its own
 	_show_colors()
 
 

@@ -449,6 +449,7 @@ var _spread_entrance_noted: bool = false
 
 func _ready() -> void:
 	Combat.look_from(null)
+	Vow.wide = false
 	ItemDB.set_trial((save_flags if save_flags != null else CliOptions.current()).test_thief)
 	if world.data == null:
 		world.generate(save_flags.world_seed if save_flags != null else CliOptions.current().world_seed)
@@ -584,6 +585,7 @@ func _ready() -> void:
 	else:
 		add_dungeon()
 	Combat.look_from(world.data)
+	Vow.wide = DungeonSet.under(world.data).wide
 	_look_through()
 	_add_dungeon2()
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
@@ -1077,6 +1079,7 @@ func _draw_follow() -> DrawAim.Follow:
 ## (M3-fix: before, only spawn() connected them, so a client that lost its host could not mine).
 func _on_local_player_ready(p: Player) -> void:
 	player = p
+	Vow.wide = DungeonSet.under(world.data).wide  # a guest has the host's surface by now
 	p.potions_on = true  # M6b: drinking and throwing in sessions (the host decides the effect)
 	p.heal_key_on = true
 	p.farming_on = true  # M5c: farming, purifying and carrying the altar in sessions (the host decides the result)
@@ -10880,6 +10883,7 @@ func _tick_progress_saves() -> void:
 ## Quitting (get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written, unless they just were
 ## (_saved_to_leave: the window closed, back to the start menu, a session's end).
 func _exit_tree() -> void:
+	Vow.wide = false
 	if MapCam.asked:
 		MapCam.asked = false
 		Combat.look_from(null)

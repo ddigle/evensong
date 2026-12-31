@@ -10,6 +10,9 @@ extends RefCounted
 ## Those last ones his iron weapon goes by too (names_it).
 
 ## The deeds done; the last this build knows is the one shown: the last done, or the one chosen since (turn).
+## Whether the world open here has wide dungeons (DungeonSet; Main says as it opens): some numbers were measured there anew.
+static var wide: bool = false
+
 var names: Array[StringName] = []
 ## Those of them he had silver put into at the anvil (Crafting.Recipe.gleams): the character file's "gleams".
 var gleams: Array[StringName] = []
@@ -177,17 +180,22 @@ static func _row(id: StringName) -> Dictionary:
 ## Number `what` of vow `id` for a player of `class_id` ("blows": the most taken, "near": the fewest dashed through, "ticks": the longest it may last; 0 = it
 ## asks nothing of that kind).
 static func number(id: StringName, what: String, class_id: String) -> int:
-	if what == "blows" and boss_of(id) == Config.TOMB_ROOT and NewMap.tomb_blows(class_id, 0) > 0:
-		return NewMap.tomb_blows(class_id, 0)
+	if what == "blows" and boss_of(id) == Config.TOMB_ROOT and _in_wide(0).has(class_id):
+		return _in_wide(0)[class_id]
 	var own: Dictionary = Config.VOW_CLASS.get(id, {})
 	var mine: Dictionary = own.get(class_id, {})
 	return mine.get(what, _row(id).get(what, 0))
 
 
+## The tomb's numbers with pack `pack` in it that are a wide dungeon's own (class -> the most blows).
+static func _in_wide(pack: int) -> Dictionary:
+	return Config.WIDE_TOMB_VOW_BLOWS.get(pack, {}) if wide else {}
+
+
 ## The most blows vow `id` leaves one of `class_id` in fight `r` (null: any): the tomb's by who is in it (Config.TOMB_VOW_BLOWS).
 static func blows(id: StringName, class_id: String, r: FightRecord = null) -> int:
-	if r != null and boss_of(id) == Config.TOMB_ROOT and NewMap.tomb_blows(class_id, r.pack) > 0:
-		return NewMap.tomb_blows(class_id, r.pack)
+	if r != null and boss_of(id) == Config.TOMB_ROOT and _in_wide(r.pack).has(class_id):
+		return _in_wide(r.pack)[class_id]
 	if r != null and boss_of(id) == Config.TOMB_ROOT and Config.TOMB_VOW_BLOWS.has(r.pack):
 		var own: Dictionary = Config.TOMB_VOW_BLOWS[r.pack]
 		return own.get(class_id, own[""])

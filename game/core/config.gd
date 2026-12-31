@@ -1906,6 +1906,9 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 ## less often and harder, so by the numbers above 45 to 97 % of 40 fights a class kept it (the same bot in silver); by these 35 to 52 %. The root with hounds: 20 to 47 %
 ## by those above.
 const TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {1: {"": 1, "archer": 2}}
+## The tomb's in a world of wide dungeons (Vow.wide), the first pack's too: by the pack, then the class. Who is not here goes by those above; a pack in neither has
+## the first's. PROVISIONAL (balance.md, measured there).
+const WIDE_TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the

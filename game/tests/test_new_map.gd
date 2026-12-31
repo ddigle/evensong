@@ -1,7 +1,7 @@
 extends "res://tests/base_test.gd"
 ## NewMap: the one word that says what a game gets where nobody says, on both its sides whichever of them is the usual one (tests/run_all.gd --usual=<old|new>
-## runs everything on one). What the flags name; the seed of a start without one; the figure in the character maker; the tomb's vow; and that a world
-## saved before keeps its map and what goes with it: the oak village its look, a river village the usual look of a new map.
+## runs everything on one). What the flags name; the seed of a start without one; the figure in the character maker; and that a world saved before keeps
+## its map and what goes with it: the oak village its look, a river village the usual look of a new map. The tomb's vow goes by the dungeons alone.
 
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
@@ -53,23 +53,26 @@ func _check_seed() -> void:
 
 
 func _check_tomb() -> void:
-	NewMap.usual = false
 	var old: Dictionary[Vector2i, int] = {}
 	var classes: PackedStringArray = Config.CLASSES + PackedStringArray([Thief.ID])
-	for usual: bool in [false, true] as Array[bool]:
-		NewMap.usual = usual
+	for wide: bool in [false, true] as Array[bool]:
+		Vow.wide = wide
 		for i: int in classes.size():
 			var id: String = classes[i]
 			for pack: int in Config.TOMB_TURNS.size():
 				var r: FightRecord = FightRecord.new()
 				r.pack = pack
 				var most: int = Vow.blows(TOMB, id, r)
-				if not usual:
+				if not wide:
+					var mine: Dictionary = Config.VOW_CLASS[TOMB].get(id, {})
+					var its: Dictionary = Config.TOMB_VOW_BLOWS.get(pack, {})
+					check_eq(most, its.get(id, its.get("", mine.get("blows", Config.VOWS[TOMB]["blows"]))), "%s, pack %d: a narrow dungeon's number" % [id, pack])
 					old[Vector2i(i, pack)] = most
 					continue
-				var own: Dictionary = NewMap.TOMB_BLOWS.get(pack, {})
-				var first: Dictionary = NewMap.TOMB_BLOWS.get(0, {}) if not Config.TOMB_VOW_BLOWS.has(pack) else {}  # who has no number of his own with it has the first's
-				check_eq(most, own.get(id, first.get(id, old[Vector2i(i, pack)])), "%s, pack %d: the new maps' number, or the old one's where none was measured" % [id, pack])
+				var own: Dictionary = Config.WIDE_TOMB_VOW_BLOWS.get(pack, {})
+				var first: Dictionary = Config.WIDE_TOMB_VOW_BLOWS.get(0, {}) if not Config.TOMB_VOW_BLOWS.has(pack) else {}  # who has no number of his own with it has the first's
+				check_eq(most, own.get(id, first.get(id, old[Vector2i(i, pack)])), "%s, pack %d: a wide dungeon's number, or the other's where none was measured" % [id, pack])
+	Vow.wide = false
 
 
 ## The figure he will be in the world he would begin: his tall one only on a new map in the turned look, and only if his class has one.
@@ -87,7 +90,11 @@ func _check_maker() -> void:
 		for id: String in ["paladin", "archer", "paladin"] as Array[String]:
 			t.set_new_class(id)
 			seen.append(t._preview.tall != null)
+			for shown: Label in [t._hair_label, t._outfit_label] as Array[Label]:
+				check((shown.get_parent() as Control).visible != seen[-1], "%s: colours to pick for the small body alone (● R128)" % id)
 			check(is_equal_approx(t._preview.scale.x * (TallSheet.DOT if seen[-1] else 0.5), 1.0), "%s: a px of the menu's for each dot of it" % id)
+		t.new_hair = 2
+		check(t.start_flags("w", 5).hair == 2, "%s: what was picked is written all the same" % [row])
 		check_eq(seen, [row[2], false, row[2]], "%s: his tall figure, and the small body of a class that has none" % [row])
 		t.get_parent().remove_child(t)
 		t.free()
@@ -116,6 +123,10 @@ func _check_saved() -> void:
 		main.set_physics_process(false)
 		await await_frames(1)
 		var what: String = "%s, new maps %s, %s" % [name, "usual" if NewMap.usual else "not usual", said]
+		check_eq(Vow.wide, name == "River", "%s: the tomb's vow goes by its own dungeons" % what)
+		Vow.wide = not Vow.wide
+		main._on_local_player_ready(main.player)
+		check_eq(Vow.wide, name == "River", "%s: and a guest's by those of the world he came into" % what)
 		check(main.loaded != null and Village.kind_of(main.world.data) == (Village.Kind.RIVER if name == "River" else Village.Kind.OAK), "%s: opened with its own village" % what)
 		check_eq(main.worlds[Config.MAP_DUNGEON].data.size, (DungeonSet.WIDE if name == "River" else DungeonSet.OLD).sizes[Config.MAP_DUNGEON], "%s: and its own dungeon" % what)
 		var above: MapCam = row[3]
@@ -123,5 +134,6 @@ func _check_saved() -> void:
 		check(MapCam.of(main.world.data) == above and MapCam.of(main.worlds[Config.MAP_DUNGEON].data) == below, "%s: seen as it should be" % what)
 		main.get_parent().remove_child(main)
 		main.free()
+		check(not Vow.wide, "and not after it")
 	MapCam.asked = false
 	SaveWorldTest._remove_dir(dir)
