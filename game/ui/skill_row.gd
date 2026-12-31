@@ -11,9 +11,10 @@ const APART: int = 16
 ## How much farther from R's frame the drink key's stands: it is of the bag.
 const HEAL_APART: int = 5
 ## The last pixel of the count there: over the flask's shoulder, for between the picture's middle and the key it hid the red in it. The vow's cross, which is
-## there on other slots, stands so far to the left.
+## there on other slots, stands so far to the left, and the dot of a fine one under it.
 const HEAL_COUNT_AT: Vector2i = Vector2i(19, 9)
 const BREAKS_LEFT: int = 11
+const HEAL_FINE_AT: Vector2i = Vector2i(4, 13)
 const UP: int = 9
 ## How far a frame's corners are cut.
 const CUT: int = 5

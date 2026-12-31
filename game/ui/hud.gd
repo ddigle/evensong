@@ -408,7 +408,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	get_viewport().size_changed.connect(_redraw_soon)
+	get_viewport().size_changed.connect(_resized)
 
 
 ## Shows `inv` (the local player's inventory).
@@ -679,6 +679,14 @@ var _dirty: bool = false
 func _redraw_soon() -> void:
 	rev += 1
 	_dirty = true
+
+
+## Another window, and so maybe other picture units (MapCam.screen): what stands open is drawn anew where the mouse now finds it.
+func _resized() -> void:
+	_redraw_soon()
+	for panel: CanvasItem in [crafting, chest, shop, collection, choice] as Array[CanvasItem]:
+		if panel != null:
+			panel.queue_redraw()
 
 
 ## What the chest aimed at holds most of (Main._show_prompt: item -> how many; `peeking` with none: it is empty), drawn beside the prompt.
@@ -1298,7 +1306,7 @@ var turn_hint: TurnHint = null:
 
 ## The hotbar was turned by its keys (Main.select_hotbar). Counted while this is told: a list scrolled in a shop turns it too, unseen.
 func turned() -> void:
-	if not turn_hint_rect().has_area():
+	if turn_hint == null or not turn_hint_rect().has_area():
 		return
 	turn_hint.turned()
 	if turn_hint.over():
@@ -2281,7 +2289,7 @@ func skills_key() -> String:
 	parts.append(str(_skill_waiting))
 	for slot: int in SkillState.SLOT_COUNT:
 		_skill_dims[slot] = skill_dim(player, slot)
-		parts.append("%d/%d/%d" % [skill_veil_rows(player, slot), 1 if player.skills.shows_refusal(slot) else 0, 1 if _skill_dims[slot] else 0])
+		parts.append("%d/%d/%d" % [skill_veil_rows(player, slot, SkillRow.ICON if SkillRow.on() else SKILL_INNER.size.y), 1 if player.skills.shows_refusal(slot) else 0, 1 if _skill_dims[slot] else 0])
 	if heal_shown():
 		var next: ItemStack = heal_next()
 		parts.append("heal%d/%d/%s/%s" % [Potions.heal_count(inventory), next.grade if next != null else -1, player.waits_to_drink(), vow_mark(next) if next != null else ""])
@@ -2625,7 +2633,7 @@ func _draw_heal_slot() -> void:
 	canvas.draw_texture(ItemIcons.texture_for(HEAL_ITEM), Vector2(o + Vector2i(1, 1)), Color.WHITE if next != null else Color(1, 1, 1, SKILL_DIM_ALPHA))
 	if next != null:
 		if next.grade == ItemDB.Grade.FINE:
-			canvas.draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), FINE_MARK)
+			canvas.draw_rect(Rect2(Vector2(r.position + SkillRow.HEAL_FINE_AT if SkillRow.on() else o + Vector2i(2, 2)), Vector2(2, 2)), FINE_MARK)
 		draw_count(canvas, Potions.heal_count(inventory), r.position + SkillRow.HEAL_COUNT_AT if SkillRow.on() else o + HEAL_COUNT_AT)
 		if not vow_mark(next).is_empty():
 			draw_breaks(canvas, o - Vector2i(SkillRow.BREAKS_LEFT if SkillRow.on() else 0, 0))

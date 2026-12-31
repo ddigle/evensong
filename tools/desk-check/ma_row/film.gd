@@ -22,7 +22,7 @@ func _go() -> void:
 	var its: String = p.class_id()
 	for id: StringName in [&"wood", &"stone", &"torch", &"iron_ore"] as Array[StringName]:
 		p.inventory.add(id, 12)
-	p.inventory.add(Hud.HEAL_ITEM, 3)
+	p.inventory.add(Hud.HEAL_ITEM, 3, ItemDB.Grade.FINE)
 	await _wait(240)
 	print("EVENSONG_FILM %s apart %s seen %s" % [its, SkillRow.on(), root.get_visible_rect().size])
 	var herbs: StringName = Config.HERBALIST_MATERIAL_ITEM

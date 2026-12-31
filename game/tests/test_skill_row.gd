@@ -17,17 +17,22 @@ func run() -> Array[String]:
 		_check_meter(view)
 		MapCam.now = MapCam.OLD
 	check_eq(_places(), was, "looked at as before: all where it was")
+	MapCam.now = MapCam.MA
+	MapCam.window = Vector2i(1440, 810)
+	check(not SkillRow.on(), "nor in a window which the other picture units fill better")
+	MapCam.now = MapCam.OLD
+	MapCam.window = Config.WINDOW_SIZE
 	_check_dial()
 	return failures
 
 
-## The hour's dial: the sun rises at its left, stands highest at noon and sets at its right, in the dial all the way, and the clock goes from 0 to 1 twice a day.
+## The hour's dial: the sun rises at its left, stands highest at noon and sets at its right, in the dial all the way (its last row, at either end, is behind the land), and the clock goes from 0 to 1 twice a day.
 func _check_dial() -> void:
 	var inner: Rect2i = SkillRow.DIAL
 	check(inner.position.x > SkillRow.METER.end.x + 4 and inner.end.y < SkillRow.EFFECTS_TOP, "apart from the bars")
 	for i: int in SkillRow.DIAL_STEPS + 1:
 		var at: Vector2i = SkillRow.dial_at(float(i) / SkillRow.DIAL_STEPS)
-		check(at.x - 2 >= inner.position.x and at.x + 2 < inner.end.x and at.y - 2 >= inner.position.y and at.y < inner.end.y, "step %d in it: %s" % [i, at])
+		check(at.x - 2 >= inner.position.x and at.x + 2 < inner.end.x and at.y - 2 >= inner.position.y and at.y + 2 <= inner.end.y, "step %d in it: %s" % [i, at])
 	check(SkillRow.dial_at(0.0).x < SkillRow.dial_at(0.5).x and SkillRow.dial_at(0.5).x < SkillRow.dial_at(1.0).x and SkillRow.dial_at(0.5).y < SkillRow.dial_at(0.1).y, "from the left over the top to the right")
 	var clock: DayClock = DayClock.new()
 	for row: Array in [[0, 0.0], [Config.DAY_TICKS / 2, 0.5], [Config.DAY_TICKS, 0.0], [Config.DAY_TICKS + Config.NIGHT_TICKS / 2, 0.5]]:
