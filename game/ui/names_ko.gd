@@ -249,6 +249,17 @@ const BENEFITS: Dictionary[StringName, String] = {
 	&"cleric": "치유로 불·웅덩이 끔", &"herbalist": "세 칸씩 물 주고 벰",
 	&"all": "모두의 방어 +{all_defence}", &"world": "상인이 빨리 채움",
 }
+## The same in full, on the card of its line, and under that what it takes. PROVISIONAL words.
+const BENEFITS_DO: Dictionary[StringName, String] = {
+	&"archer": "{archer}가 쏘는 화살의 피해가 {arrow}% 늘어납니다.", &"paladin": "{paladin}이 정화하는 동안 적에게 맞아도 정화가 끊기지 않습니다.",
+	&"miner": "{miner}의 땅 울리기가 둘레의 바위도 깹니다.", &"cleric": "{cleric}가 치유하면 그 사람 발밑의 불과 오염 웅덩이도 꺼집니다.",
+	&"herbalist": "{herbalist}의 물뿌리개와 낫이 양옆까지 세 칸에 닿습니다.",
+	&"all": "이 월드에 들어온 사람 모두의 방어가 {all_defence} 늘어납니다. 갑옷을 입지 않아도 늘어납니다.",
+	&"world": "상인이 {restock_slow}이 아니라 {restock_fast}마다 물건을 채웁니다.",
+}
+const BENEFIT_TAKES: String = "{page} 그림 {need}개를 채우면 받습니다 · 지금 {have}개"
+const BENEFIT_TAKES_ANY: String = "공용과 모든 직업의 그림을 합쳐 {need}개를 채우면 받습니다 · 지금 {have}개"
+const BENEFIT_TAKEN: String = "받았습니다"
 const BENEFITS_LIT: Dictionary[StringName, String] = {
 	&"archer": "{archer} · 이제 화살 피해가 {arrow}% 늘었습니다", &"paladin": "{paladin} · 이제 맞아도 정화가 끊기지 않습니다",
 	&"miner": "{miner} · 이제 땅 울리기가 둘레의 바위도 깹니다", &"cleric": "{cleric} · 이제 치유가 발밑의 불과 웅덩이도 끕니다",
@@ -353,7 +364,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"fire": Config.ELEMENT_FIRE_HERETIC_PCT, "ice": Config.ELEMENT_ICE_BEAST_PCT, "earth": Config.ELEMENT_EARTH_BOSS_PCT,
 		"ice_guard": Config.ELEMENT_ICE_SHOT_DEFENCE, "earth_guard": Config.ELEMENT_EARTH_BLOW_DEFENCE, "crystal_from": CRYSTAL_FROM,
 		"burnt": span(Config.BURNT_TICKS), "ice_time": span(Config.ICE_TICKS), "sense": span(Config.SENSE_TICKS),
-		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
+		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "restock_slow": span(Config.SHOP_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
 		"hand": GameSettings.action_label(&"craft_hand"), "swap": GameSettings.action_label(&"hotbar_swap"),
@@ -412,6 +423,17 @@ static func entry_how(row: Dictionary) -> String:
 static func benefit(id: StringName) -> String:
 	var text: String = BENEFITS.get(id, String(id))
 	return text.format(facts())
+
+
+static func benefit_does(id: StringName) -> String:
+	return BENEFITS_DO[id].format(facts())
+
+
+## What benefit `id` takes, with `have` of `need` entries by now.
+static func benefit_takes(id: StringName, have: int, need: int) -> String:
+	if have >= need:
+		return BENEFIT_TAKEN
+	return (BENEFIT_TAKES if Config.CLASSES.has(String(id)) else BENEFIT_TAKES_ANY).format({"page": page(String(id)), "need": need, "have": have})
 
 
 static func benefit_lit(id: StringName) -> String:
@@ -2542,6 +2564,8 @@ const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 ## The panel that chooses it: a row with nothing in it yet, and where it is changed.
 const CHOICE_ROW_NONE: String = "아직 없음"
+## Over the rows of the choice panel: what they are and how many he has at once. PROVISIONAL words.
+const CHOICE_HEAD: String = "{three} 키의 스킬 · 둘 중 하나"
 ## At the end of a row of the choice panel: the one key 3 is, one it can be, one he can change to where he stands (the altar's light), one that still
 ## waits for so many cells of the page. PROVISIONAL words.
 const CHOICE_ROW_WORN: String = "{three} 키에 있음"
@@ -2554,6 +2578,10 @@ const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 그림 {need}개�
 ## The slot has opened with its first skill, and later a further one to choose, told in the altar's light, where he can.
 const CHOICE_OPENED: String = "{three} 키에 새 스킬이 생겼습니다 · {skill}"
 const CHOICE_MORE: String = "{three} 키의 스킬을 바꿀 수 있습니다 · {skill} · 컬렉션({key})에서 고르기"
+
+
+static func choice_head() -> String:
+	return CHOICE_HEAD.format({"three": GameSettings.action_label(&"skill_3")})
 
 
 static func choice_shut(class_id: String, have: int, need: int) -> String:
