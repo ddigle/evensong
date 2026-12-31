@@ -65,7 +65,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"sword": ["앞을 넓게 벱니다.", "{paladin_first}"],
 	&"bow": ["화살을 멀리 쏩니다. 화살은 줄지 않습니다.", "{archer_first}"],
 	&"holy_light": ["성스러운 빛을 쏩니다.", "{cleric_first}"],
-	&"axe": ["나무를 베어 통나무를 얻습니다.", "무기로는 쓰지 못합니다."],
+	&"axe": ["나무를 베어 통나무를 얻습니다.", "무기로는 쓰지 못합니다. 나무 앞에서 {swap}: 들기"],
 	&"sword_t1": ["피해가 {base}의 {t1}%입니다.", "{paladin_skills}. 모루에서 고칩니다."],
 	&"bow_t1": ["피해가 {base}의 {t1}%입니다.", "{archer_skills}. 모루에서 고칩니다."],
 	&"holy_light_t1": ["피해가 {base}의 {t1}%입니다.", "{cleric_skills}. 모루에서 고칩니다."],
@@ -129,7 +129,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin_skills}. 모루에서 고칩니다."],
 	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer_skills}. 모루에서 고칩니다."],
 	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_skills}. 모루에서 고칩니다."],
-	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_skills}. 모루에서 고칩니다."],
+	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 두 번 안에 무너질 벽은 한 번에 무너뜨립니다.", "{miner_skills}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_skills}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고(절반까지), 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"hat_t1": ["맞을 때 피해가 {defence} 줄고, 마시기, 씻기, 일으키기는 맞아도 안 끊깁니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
@@ -354,7 +354,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
-		"hand": GameSettings.action_label(&"craft_hand"),
+		"hand": GameSettings.action_label(&"craft_hand"), "swap": GameSettings.action_label(&"hotbar_swap"),
 		"pad_pin": Pad.label(Pad.PIN), "pad_mark": Pad.label(Pad.MARK),
 		"skill_1": GameSettings.action_label(&"skill_1"),  # playtest 12-11: the herbalist's throw on the potions' cards
 	}
@@ -469,6 +469,12 @@ const F_VILLAGE: String = "마을의 것입니다 · 나무와 돌은 들에서 
 const F_ASH: String = "{paladin}의 정화나 성수로 씻습니다"
 ## F on a ripe crop (Main.pick_up): the sickle harvests it.
 const F_CROP: String = "낫으로 거두세요"
+## ○ X with the weapon in hand (RightTool): the tool that is for what he aims at is not in the hotbar. And after a line that names one that is (with_swap).
+const NO_TOOL: Dictionary[StringName, String] = {&"axe": "도끼가 없습니다 · 손으로 만듭니다", &"pickaxe": "곡괭이가 없습니다 · 철 곡괭이는 상인이 팝니다",
+	&"sickle": "낫이 없습니다 · 철 낫은 상인이 팝니다"}
+const TOOL_IN_BAG: String = " 가방에 있습니다 · 핫바로 옮기세요"
+const TOOL_BROKEN: String = " 부서졌습니다 · 모루에서 고치세요"
+const SWAP_TAKES: String = "{line} · {swap}: 들기"
 ## The local player lifted the altar (Main.pick_up_altar).
 const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까지 빛이 꺼집니다"
 ## What a click does on the tile looked at (Main._aimed_prompt): a whole boss pillar (a miner with a pickaxe), the dungeon's heretic shrine and
@@ -1151,6 +1157,9 @@ const ROAD_GIFT: String = "순례자가 제단 곁에 {item} 두고 떠났습니
 const ROAD_SILVER: String = "은화 {n}닢을"  # in place of the item, on a night he has no lamp to thank for
 const ROAD_LAMP: String = "순례길에 등불이 섰습니다 · 이 구간에 {n}개 남았습니다"
 const ROAD_STRETCH: String = "순례길 한 구간이 밝아졌습니다"
+## R124: a lamp of it was put out, which way from him and how it burns again; and it does, by somebody's hand. PROVISIONAL words.
+const ROAD_OUT: String = "순례길의 등불이 꺼졌습니다 · {way} · 곁에서 {key}로 다시 켭니다"
+const ROAD_RELIT: String = "순례길의 등불을 다시 켰습니다"
 ## What he tells: a line of his night's own first, then these in turn.
 const PILGRIM_TALES: Array[String] = [
 	"누가 이 등불을 세웠습니까? 멀리서 보고 따라왔습니다.",
@@ -1219,6 +1228,10 @@ const COMPASS: PackedStringArray = ["동쪽", "남동쪽", "남쪽", "남서쪽"
 ## Where a bag on another map than the respawn's lies.
 const BAG_MAPS: Dictionary[int, String] = {Config.MAP_SURFACE: "지상", Config.MAP_DUNGEON: "던전 안", Config.MAP_DUNGEON2: "타락한 던전 안"}
 const BAG_NEAR: String = "바로 곁"
+
+
+static func road_out(way: Vector2) -> String:
+	return ROAD_OUT.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())], "key": GameSettings.action_label(&"interact")})
 
 
 ## The note for the plots `ids` that wait (each name once).
@@ -2122,6 +2135,17 @@ static func class_info(class_id: String) -> PackedStringArray:
 	return out
 
 
+## Why X takes no `tool` (RightTool.Lack).
+static func no_tool(tool: StringName, lack: RightTool.Lack) -> String:
+	if lack == RightTool.Lack.NONE:
+		return NO_TOOL.get(tool, "")
+	return josa(item(tool), "이", "가") + (TOOL_IN_BAG if lack == RightTool.Lack.BAG else TOOL_BROKEN)
+
+
+static func with_swap(line: String) -> String:
+	return SWAP_TAKES.format({"line": line, "swap": GameSettings.action_label(&"hotbar_swap")})
+
+
 ## `word` with the particle that follows it: `closed` after a final consonant, else `open` ("검을", "활과", "낫과", "곡괭이를"). A word not
 ## ending in Hangul takes `open`.
 static func josa(word: String, closed: String, open: String) -> String:
@@ -2389,6 +2413,8 @@ const THIRD_HITS: Dictionary[StringName, String] = {
 	&"pickaxe": "세 번 이어 맞히면 마지막 타격에 적이 비틀거립니다.",
 	&"sickle": "세 번 이어 맞히면 마지막 타격에 적이 1초 동안 느려집니다.",
 }
+## Under that on the card of one that is swung (Swat).
+const SWAT: String = "때맞춰 휘두르면 날아오는 화살을 쳐 냅니다."
 
 
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},
