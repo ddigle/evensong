@@ -43,7 +43,7 @@ func _check_tips() -> void:
 			far = maxf(far, Vector2(d).dot(to))
 		seen[dots] = way
 		var on: float = 1.0 / (to / Vector2(WIDE, HIGH)).length()
-		check(far > on + 7.0 and far < on + 11.0, "way %d: its point is before the ring (%.1f, the ring %.1f)" % [way, far, on])
+		check(absf(far - on - AimMark3D.TIP_LONG + AimMark3D.TIP_IN) < 2.0, "way %d: its point is before the ring (%.1f, the ring %.1f)" % [way, far, on])
 		check(absf((sum / dots.size()).angle_to(to)) < deg_to_rad(12.0), "way %d: it lies that way of him" % way)
 		var other: Array[Vector2i] = AimMark3D.tip(posmod(AimMark3D.WAYS / 2 - way, AimMark3D.WAYS), WIDE, HIGH)
 		check(dots.size() == other.size() and dots.all(func(d: Vector2i) -> bool: return other.has(Vector2i(-d.x, d.y))), "way %d: the one across is its mirror" % way)
@@ -136,7 +136,7 @@ func _check_under() -> void:
 	for n: Node in mark.get_children():
 		var m: MeshInstance3D = n as MeshInstance3D
 		var look: ShaderMaterial = m.material_override
-		check(look.render_priority == 0 and m.sorting_offset == AimMark3D.OVER and look.shader.code.contains("aim_mark.gdshaderinc"), "a sheet of it is drawn in its turn")
+		check(look.render_priority == AimMark3D.TURN and look.shader.code.contains("aim_mark.gdshaderinc"), "a sheet of it is drawn in its turn")
 	check(mark._mats.size() == mark.get_child_count(), "and all of them are told where the warnings lie")
 	check(FileAccess.get_file_as_string("res://view3d/aim_mark.gdshaderinc").contains("1.0 - warned(map)"), "where they give way")
 
@@ -168,3 +168,15 @@ func _check_friend() -> void:
 	MapCam.now = was
 	mark.show_for(p)
 	check(mark.sprite.visible, "and back")
+	var ground: Ground3D = Ground3D.new()
+	var rings: AimMark3D = AimMark3D.new()
+	add_node(rings)
+	rings.setup(ground)
+	MapCam.now = MapCam.MA
+	for refused: bool in [false, true]:
+		mark.show_for(p, refused)
+		rings.follow_friends([mark] as Array[AllyMark], p)
+		check_eq(rings.friends[0].visible, not refused, "his own ring while a heal would go to him, none while he needs none")
+	rings.follow_friends([mark] as Array[AllyMark], null)
+	check(rings.friends[0].visible, "a friend who needs none has the pale one")
+	MapCam.now = was
