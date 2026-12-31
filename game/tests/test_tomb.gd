@@ -25,6 +25,8 @@ var _dir: String = ""
 
 ## From the first of a pack to its last.
 const LATE: int = Config.TOMB_STAGGER_TICKS * ((Config.TOMB_PACK - 1) / Config.TOMB_ABREAST)
+## Tiles round the tomb where what it gave lies.
+const TOMB_NEAR: int = 4
 
 
 func run() -> Array[String]:
@@ -913,7 +915,7 @@ func _check_saved() -> void:
 	t = _stand_at(main)
 	_step(main, 1)
 	check(_value(d, moved) == WorldData.PLACEABLE_TOMB_EMPTY and _tombs(a) == 0, "opened again: won, no second root")
-	var ore: int = _on_ground(d, &"ore_silver")
+	var ore: int = _on_ground(d, &"ore_silver", moved)
 	check(ore >= 4, "the reward lies there (%d)" % ore)
 	_quit(main)
 	# empty
@@ -922,13 +924,15 @@ func _check_saved() -> void:
 	a = main.arenas[Config.MAP_DUNGEON2]
 	t = _stand_at(main)
 	_step(main, 2 * Config.TOMB_RISE_TICKS + LATE)
-	check(Tomb.on(d) == moved and _value(d, moved) == WorldData.PLACEABLE_TOMB_EMPTY and _tombs(a) == 0 and _on_ground(d, &"ore_silver") == ore, "opened again: empty for good, the reward once")
+	check(Tomb.on(d) == moved and _value(d, moved) == WorldData.PLACEABLE_TOMB_EMPTY and _tombs(a) == 0 and _on_ground(d, &"ore_silver", moved) == ore, "opened again: empty for good, the reward once")
 	check_eq(d.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_TOMB_SEALED), 0, "and no other in another room")
 	_quit(main)
 
 
-static func _on_ground(d: WorldData, item: StringName) -> int:
+## How many of `item` lie on the map, or only within TOMB_NEAR tiles of `tomb` (the day's silver may lie in another room: DayFind).
+static func _on_ground(d: WorldData, item: StringName, tomb: Rect2i = Rect2i()) -> int:
 	var n: int = 0
 	for id: int in d.drops:
-		n += d.drops[id].count if d.drops[id].item == item else 0
+		if d.drops[id].item == item and (not tomb.has_area() or tomb.grow(TOMB_NEAR).has_point(Aim.feet_cell(d.drops[id].pos))):
+			n += d.drops[id].count
 	return n

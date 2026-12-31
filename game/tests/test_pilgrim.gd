@@ -208,12 +208,17 @@ func _check_night() -> void:
 		var blocked: int = 0
 		var leaps: int = 0
 		var gifts: int = 0
+		var prayed: int = 0
+		var astray: int = 0
 		var was: Vector2 = Vector2.INF
 		var t: int = Pilgrim.SETS_OUT
 		while t < DayClock.cycle():
 			one.step(parent, d, 3, t, d.altar_center_px())
 			if one.view != null and one.view.visible:
-				var at: Vector2 = one.spot(d, t).pos
+				var s: Villagers.Spot = one.spot(d, t)
+				var at: Vector2 = s.pos
+				prayed += int(s.does == VillagerWork.PRAY)
+				astray += int((s.does == VillagerWork.PRAY) != (at == one.way[-1] and not s.walking))
 				leaps += 1 if was.is_finite() and at.distance_to(was) > 2.0 else 0
 				blocked += 0 if Movement.can_stand(d, at) else 1
 				was = at
@@ -225,6 +230,7 @@ func _check_night() -> void:
 			t += 1
 		check(leaps == 0 and gifts == 1, "no leap, one gift (seed %d: %d, %d)" % [world_seed, leaps, gifts])
 		check_eq(blocked, 0, "his feet keep to open ground (seed %d)" % world_seed)
+		check(prayed > 120 * Config.NET_TICK_RATE and astray == 0, "he prays all the while before the altar, and nowhere else (seed %d: %d, %d)" % [world_seed, prayed, astray])
 		check(one.view == null or not one.view.visible, "gone by the morning (seed %d)" % world_seed)
 		one.step(parent, d, 4, 0)
 		await await_frames(1)

@@ -133,6 +133,8 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 		a.tomb.setup(Tomb.on(a.data), QuietRooms.tombs(a.data.world_seed, a.data.size, a.map_id))
 	if a.map_id == Config.MAP_DUNGEON2 and Config.BREATH:
 		a.breath = Breath.new()
+	if a.map_id == Config.MAP_DUNGEON2:
+		a.find = DayFind.new()
 
 
 ## A test flag's heretics on tiles `cells` of arena `a` (--test-heretic, --test-dungeon-heretic), each of its --test-heretic-kind.

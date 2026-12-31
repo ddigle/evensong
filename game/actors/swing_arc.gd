@@ -1,8 +1,8 @@
 class_name SwingArc
 extends Node2D
 ## View only (docs/design/combat-motion.md §5): the white band a blow of a class's own weapon leaves in the air, for a tall figure (TallFigure), whose pictures
-## have none: the small bodies' have it drawn in. From the tick the blow lands on, for STEPS steps, round him where the rules strike: a sword and a sickle go level
-## from the hand's side to the other, a pickaxe from over his head down before him. Its outer edge comes to where the tool's end belongs (§8), whatever the tool
+## have none: the small bodies' have it drawn in. From the tick the blow lands on, for STEPS steps, round him where the rules strike: a sword and a sickle go
+## from over the hand's side aslant to the other, a pickaxe from over his head down before him, each to where his picture has it stop. Its outer edge comes to where the tool's end belongs (§8), whatever the tool
 ## in his hand is drawn like. Behind him where he strikes away from the picture's eye. Its two tones are whole dots: a card has nothing half clear (card.gdshader).
 ## It goes by the way his picture looks, one of eight, and by the tick that is shown of him, so a hold and a friend's blow need nothing of their own.
 
@@ -10,22 +10,29 @@ extends Node2D
 ## The whole of it at once: in some ways his picture has the tool on the far side already as it lands.
 const STEP_TICKS: int = 3
 const STEPS: Array[Vector3] = [Vector3(0.0, 1.0, 1.0), Vector3(0.4, 1.0, 0.7), Vector3(0.74, 1.0, 0.4)]
-## The ways his picture looks (Aim.Sector) in which he strikes with his left; in the others with his right. By how his pictures are drawn: the herbalist's are
-## a left hand's but for the two that look away and aside.
-const LEFT: Dictionary[String, Array] = {"paladin": [], "miner": [], "herbalist": [Aim.Sector.EAST, Aim.Sector.SOUTH_EAST, Aim.Sector.SOUTH, Aim.Sector.SOUTH_WEST,
-	Aim.Sector.WEST, Aim.Sector.NORTH]}
+## The ways his picture looks (Aim.Sector) in which he strikes with his left; in the others with his right. By which side of him
+## his pictures bring it from: of some of them the hand they have it in says the other.
+const LEFT: Dictionary[String, Array] = {"paladin": [Aim.Sector.NORTH_EAST], "miner": [], "herbalist": [Aim.Sector.EAST, Aim.Sector.SOUTH, Aim.Sector.SOUTH_WEST,
+	Aim.Sector.NORTH, Aim.Sector.NORTH_EAST]}
 ## By weapon: how far from his feet its end comes (px, §8), how thick the band is at the most (dots).
 const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0}
 const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0}
-## PROVISIONAL (by eye): how high over the ground a level blow goes (dots); and for the pickaxe the height of the shoulder it turns about, how far up from there its
-## end comes and from where to where it turns (degrees over level). On the diagonals his pictures hold it so much farther out. Where he looks at the eye or from
-## it, how far to his right it is as it starts and as it lands (straight down before his face it was a spear), and from where on it is seen to come down.
-const HIGH: float = 48.0
+## PROVISIONAL (by eye, over the pictures of 2026-12-31: the tool's end as the blow lands and in the picture before it). A sword's and a sickle's, by the way his
+## picture looks: how high over the ground he holds it (dots) and how far its way leans (0: level, 90: straight down, under 0: up; where it would be seen on its
+## edge, a thread, more or less than his picture has it), and for all of them from where to where it goes (degrees from where he strikes, toward the hand's side).
+## The pickaxe's: the height of the shoulder it turns about, how far up from there its end comes and from where to where it turns (degrees over level). On the
+## diagonals his pictures hold it so much farther out. Where he looks at the eye or from it, how far to his right it is as it starts and as it lands (straight
+## down before his face it was a spear), and from where on it is seen to come down.
+const HIGH: Dictionary[StringName, Array] = {&"sword": [54.0, 54.0, 54.0, 54.0, 54.0, 54.0, 54.0, 54.0],
+	&"sickle": [38.0, 58.0, 60.0, 38.0, 38.0, 48.0, 22.0, 57.0]}
+const LEAN: Dictionary[StringName, Array] = {&"sword": [70.0, 72.0, 32.0, 40.0, 40.0, 28.0, 12.0, -12.0],
+	&"sickle": [35.0, 72.0, 28.0, 8.0, 25.0, 5.0, 12.0, -14.0]}
+const SWEEP: Vector2 = Vector2(100.0, -40.0)
 const SHOULDER: float = 46.0
 const UP: float = 44.0
-const FALLS: Vector2 = Vector2(92.0, -20.0)
+const FALLS: Vector2 = Vector2(92.0, -44.0)
 const ASLANT: float = 1.17
-const ASIDE: Dictionary[int, Vector2] = {Aim.Sector.SOUTH: Vector2(26.0, -4.0), Aim.Sector.NORTH: Vector2(32.0, 26.0)}
+const ASIDE: Dictionary[int, Vector2] = {Aim.Sector.SOUTH: Vector2(26.0, -4.0), Aim.Sector.NORTH: Vector2(-14.0, -34.0)}
 const FOLDS: float = 0.34
 ## The first of them where the band is new, the second where it goes; silver's are brighter.
 const TONES: Array[Color] = [Color8(0xee, 0xf0, 0xee), Color8(0xb4, 0xbb, 0xc2)]
@@ -131,9 +138,13 @@ static func band(with: StringName, way: int, left: bool, n: int, tone: int) -> P
 static func _across(with: StringName, way: int, left: bool, t: float, thick: float) -> PackedVector2Array:
 	var reach: float = REACH[with] / TallSheet.DOT
 	if with != &"pickaxe":
-		var half: float = deg_to_rad(Combat.attack_for(with).arc_deg / 2.0)
-		var to: Vector2 = Vector2.from_angle(way * PI / 4.0 + lerpf(half, -half, t) * (-1.0 if left else 1.0))
-		return [_seen(to * reach, HIGH), _seen(to * (reach - thick), HIGH)]
+		var at: float = deg_to_rad(lerpf(SWEEP.x, SWEEP.y, t))
+		var leans: float = LEAN[with][way]
+		var high: float = HIGH[with][way]
+		var lean: float = deg_to_rad(leans)
+		var to: Vector2 = Vector2(cos(at), sin(at) * cos(lean) * (-1.0 if left else 1.0)).rotated(way * PI / 4.0)
+		var up: float = sin(at) * sin(lean)
+		return [_seen(to * reach, high + up * reach), _seen(to * (reach - thick), high + up * (reach - thick))]
 	var end: Vector2 = _falling(way, reach, t)
 	var goes: Vector2 = (_falling(way, reach, t + 0.01) - end).normalized()
 	return [end, end + goes.orthogonal() * thick * (1.0 if way in [Aim.Sector.SOUTH_WEST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST] else -1.0)]

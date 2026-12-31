@@ -169,6 +169,10 @@ func step(ticks: int, raised: Array[StringName], player_feet: Vector2 = Vector2.
 			s.shown = 0.0
 		if _last[i] != null and not jumped:
 			s = _eased(_last[i], s)
+		s.does = &""
+		if s.works != Villagers.IDLE and not _hails.has(i) and not views[i].bubble.talking() and VillagerWork.seen(views[i].id):
+			s.does = VillagerWork.WORK
+			s.facing = s.works
 		if _hails.has(i):
 			s.hop = maxf(s.hop, VillagerHello.hop(_hails[i]))
 			_hails[i] += 1

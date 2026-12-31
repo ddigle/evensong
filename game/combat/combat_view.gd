@@ -309,10 +309,12 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 	blade.look(arena, Feel.local_player(), players)
 
 
-## Before the foes show what they lost: whether the local player's third blow is on the screen (Feel.third_shown).
+## Before the foes show what they lost: whether the local player's third blow is on the screen (Feel.third_shown), and whether the last that met one
+## was the second and the next, with the same weapon, does something.
 func _tell_third() -> void:
 	var me: Player = Feel.local_player()
 	Feel.third_shown = me != null and arena.bursts.any(func(b: Arena.Burst) -> bool: return b.blow and b.owner_id == me.get_instance_id())
+	Feel.second_shown = me != null and ThirdHit.does(me.action_item) and arena.third.second(me.get_instance_id())
 
 
 ## R83 (the human picked the 12-11 report's night-4): a new heretic's node goes from clear to whole over Config.HERETIC_FADE_IN_SEC (only the

@@ -217,11 +217,11 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
-##   --test-room=<ambush|ambush2|buried|chapel|hauler|mark|procession|roof|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
+##   --test-room=<ambush|ambush2|buried|chapel|find:0..1|hauler|mark|procession|roof|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
 ##                                or before the second one's tomb, or in sight of the first one's chapel, those in it gathered, or (with --time=night) where the procession comes by,
 ##                                or beside the last one of a fight, who runs for help, or in sight of the elite of the day (whether anybody asks for it or not),
 ##                                or in sight of who carries the load of the day,
-##                                or before the ore with the buried room behind it
+##                                or before the ore with the buried room behind it, or in the room with the second one's quiet thing of a day (silver, a lantern)
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
 ##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
@@ -492,7 +492,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush:1", "ambush:2", "ambush2", "ambush2:1", "ambush2:2", "chapel", "procession", "runner", "tomb", "tomb:1", "tomb:2", "mark", "buried", "hauler", "roof"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush:1", "ambush:2", "ambush2", "ambush2:1", "ambush2:2", "chapel", "procession", "runner", "tomb", "tomb:1", "tomb:2", "mark", "buried", "hauler", "roof", "find:0", "find:1"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.

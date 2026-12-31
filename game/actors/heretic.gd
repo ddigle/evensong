@@ -268,7 +268,7 @@ func show_sim(h: HereticSim) -> void:
 		if _snd_alive and not h.alive():
 			Sfx.play(&"death", h.pos)
 		elif lost > 0:
-			Sfx.play(&"hit", h.pos)
+			Sfx.play(Feel.struck_sound(h.hurt_by, h.hurt_how, Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)), h.pos)
 		if lost > 0:
 			var poison: bool = Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)
 			if not h.alive() and not poison and h.kind not in Fall.STAYS:

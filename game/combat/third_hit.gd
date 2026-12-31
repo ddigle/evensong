@@ -5,6 +5,9 @@ extends RefCounted
 ## but feels nothing of it (● R61: neither pushed nor stunned), nor does a rare creature. `on`: Main.ensure_combat, a session's
 ## host (SessionHost._setup_combat; its clients are told of what it shows, Arena.burst_event). Each arena counts its own; not saved.
 
+## PROVISIONAL (due): so long till what is now begun has met somebody: a bow's draw, and an arrow's way over half its reach.
+const DUE_AHEAD: int = 58
+
 var on: bool = false
 ## The arena's steps (its own `now` is a session's).
 var clock: int = 0
@@ -30,12 +33,31 @@ func landed(by: int) -> bool:
 	return n == 3
 
 
+## Whether the last blow of player `by` that met somebody was the second in a row.
+func second(by: int) -> bool:
+	return on and _runs.get(by, Vector2i.ZERO).x == 2
+
+
+## Whether what player `by` shoots next is the third, if it meets somebody: two of his did, not long ago, and nothing of his is still on its way that may be it.
+func due(by: int) -> bool:
+	var run: Vector2i = _runs.get(by, Vector2i.ZERO)
+	if not on or run.x != 2 or clock + DUE_AHEAD - run.y > Config.THIRD_GAP_TICKS:
+		return false
+	var a: Arena = _arena.get_ref()
+	return not a.shots.any(func(s: Arena.Shot) -> bool: return s.owner_id == by and s.through == 0 and not s.done and not Skills.ALL.has(s.item))
+
+
 ## Everybody left the map: its clock stands still from here on, so no run goes on when they are back. `by`: just that player did.
 func forget(by: int = 0) -> void:
 	if by == 0:
 		_runs.clear()
 	else:
 		_runs.erase(by)
+
+
+## Whether the third blow of `item` does anything.
+static func does(item: StringName) -> bool:
+	return Config.THIRD_HITS.has(Gear.base(item))
 
 
 static func num(item: StringName, key: String) -> float:
@@ -101,7 +123,7 @@ func _show(by: int, item: StringName, at: Vector2) -> Arena.Burst:
 ## weapon's element (that is for the one it struck). Whether the shot flies on (an arrow, once).
 func shot(s: Arena.Shot, foe: int, at: Vector2) -> bool:
 	var a: Arena = _arena.get_ref()
-	if not Config.THIRD_HITS.has(Gear.base(s.item)):
+	if not does(s.item):
 		return false
 	var wide: float = num(s.item, "spread_px")
 	var part: int = roundi(s.damage * num(s.item, "spread_pct") / 100.0)

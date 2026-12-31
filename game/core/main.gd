@@ -766,6 +766,8 @@ func _physics_process(delta: float) -> void:
 	_update_trick_names()
 	player.third_on = _in_session() or arenas.has(current_map) and arenas[current_map].third.on
 	player.swat_on = _in_session() or arenas.has(current_map) and arenas[current_map].swat.ticks >= 0
+	var here: Arena = arena_here()
+	player.third_due = here != null and here.third.due(player.get_instance_id())
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -1539,6 +1541,8 @@ var _tomb_rect: Rect2i = Rect2i()
 var _tomb_was: int = WorldData.PLACEABLE_NONE
 ## What a guest was told is in it (TOMB_WARNED; -1: nothing yet since he came, or since it was brought back).
 var _tomb_told: int = -1
+## The second dungeon's lantern of the day (DayFind), as this machine sees it lit.
+var _find_watch: DayFind.Watch = DayFind.Watch.new()
 
 
 func _watch_tomb() -> void:
@@ -4720,7 +4724,7 @@ func put_test_boss(options: CliOptions) -> void:
 func put_test_room(options: CliOptions) -> void:
 	if options.test_room.is_empty() or _in_session():
 		return
-	var map: int = {"ambush2": Config.MAP_DUNGEON2, "tomb": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room.get_slice(":", 0), Config.MAP_DUNGEON)
+	var map: int = {"ambush2": Config.MAP_DUNGEON2, "tomb": Config.MAP_DUNGEON2, "find": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room.get_slice(":", 0), Config.MAP_DUNGEON)
 	if current_map != map:
 		travel(map)
 	if not ensure_combat(map):
@@ -4732,6 +4736,15 @@ func put_test_room(options: CliOptions) -> void:
 				world_progress().tales[Tomb.KEY] = options.test_room.get_slice(":", 1).to_int()
 			ready_kit(player)
 			player.teleport(Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y)))
+			camera.follow()
+		return
+	if options.test_room.begins_with("find"):
+		var found: DayFind.Spot = DayFind.for_test(a.data, options.test_room.get_slice(":", 1).to_int())
+		if found != null:
+			for e: EditLog.WorldEdit in DayFind.lay(a.data, found):
+				current_world().apply_edit(e)
+			ready_kit(player)
+			player.teleport(Arena.spawn_feet(found.room.get_center()))
 			camera.follow()
 		return
 	if options.test_room == "buried":
@@ -5513,6 +5526,8 @@ func _guide_tick() -> void:
 	_tomb_sure = maxi(_tomb_sure - 1, 0)
 	var tomb_was: int = _tomb_was
 	_watch_tomb()
+	if _find_watch.lit(player.data, world_progress(), player.sim_position):
+		hud.note(NamesKo.FIND_LIT, Config.NOTE_GOAL_MS)
 	_watch_tomb_vow(tomb_was)
 	_watch_day_vow()
 	_watch_afresh()

@@ -250,6 +250,10 @@ var swing_arc: SwingArc
 var skills_on: bool = false
 ## ThirdHit works where he is (Main), so his weapon's card tells of it.
 var third_on: bool = false
+## ThirdHit.due, for the one who plays at this machine (Main; a session's guest is not told of his run): the string of his bow is heard to be heavier as soon as
+## that is sure, for the arrow still goes with his mouse then (DrawAim). A blade goes where it was begun: to hear of it then would be too late.
+var third_due: bool = false
+var _third_heard: bool = false
 ## So does a swing that knocks a bolt away (Swat).
 var swat_on: bool = false
 ## On a session's host, a guest: the foes are behind on the screen he swings at (FoeTrail).
@@ -1827,7 +1831,11 @@ func _sounds() -> void:
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if held_from_state and (from < 0 or action_tick <= SHOWN_LATE_TICKS):
 				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
-			if from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
+			_third_heard = _third_heard and from >= 0
+			if third_due and not _third_heard and ThirdHit.num(action_item, "through") > 0.0 and _landing_tick() - action_tick >= DrawAim.HELD_TICKS:
+				_third_heard = true
+				Sfx.play(&"bow_draw_third", sim_position)
+			elif from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
 				Sfx.play(&"bow_draw", sim_position)
 			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites()) if not shown_casts else &""
 			var land: int = _landing_tick()
