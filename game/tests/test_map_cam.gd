@@ -117,10 +117,10 @@ func _check_bare_ground(main: Main, view: View3D, where: String) -> void:
 		for i: int in 72:
 			var at: Vector2 = feet + Vector2.from_angle(TAU * i / 72.0) * far
 			var mouse: Vector2 = view.cam.unproject_position(view.ground.at(at) + view.position)
-			var meant: Vector2 = view.meant_at(mouse)
+			_put_mouse(view, mouse)
+			var meant: Vector2 = p.mouse_world()
 			if meant.distance_to(at) > 1.0 or view.past == Vector2.ZERO or mouse.distance_to(from) < 12.0 * view.get_viewport().get_visible_rect().size.y / MapCam.now.view_of(Vector2.ONE).y:
 				continue  # rock, a bank or somebody before it; or on himself, where a px is many degrees
-			p._aim_past = view.past
 			p.inventory.selected = 0
 			var way: Vector2 = Combat.aim_vector(p.make_frame(Vector2i.ZERO, meant, true, false, false).aim)
 			var seen: Vector2 = view.cam.unproject_position(view.ground.at(Combat.body_point(feet) + way * 40.0, lift) + view.position) - from
@@ -137,11 +137,21 @@ func _check_bare_ground(main: Main, view: View3D, where: String) -> void:
 			p.clear_input_buffer()
 		said.append("%.0f px: %.1f" % [far, off])
 		worst = maxf(worst, off)
+	_put_mouse(view, Vector2.ZERO)
 	p._aim_past = Vector2.ZERO
 	p.inventory.slots = bag
 	p.inventory.selected = hand
 	check(tries > 200 and worst < 2.0, "%s: a shot at bare ground goes through the mouse (%d tries, degrees off at most, %s)" % [where, tries, ", ".join(said)])
 	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## The window's own mouse (without a window the engine's is what the last event said).
+static func _put_mouse(view: View3D, on: Vector2) -> void:
+	var e: InputEventMouseMotion = InputEventMouseMotion.new()
+	e.position = view.get_viewport().get_screen_transform() * on
+	e.global_position = e.position
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
 
 
 ## The px of every face and every top the camera sees is what the mouse over it takes.
