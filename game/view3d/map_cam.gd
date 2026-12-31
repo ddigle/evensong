@@ -1,7 +1,7 @@
 class_name MapCam
 extends RefCounted
 ## R112 (view only): how the camera of the 3D view looks at a map. A map has one of these (`of`), View3D takes it as it starts (`use`), and whatever
-## goes by the tilt, the picture's height or the ground's depth reads it from `now`; the shaders have `ground_depth` and `look_sine`. OLD is the
+## goes by the tilt, the picture's height or the ground's depth reads it from `now`; the shaders have what `use` and `tell` set. OLD is the
 ## look of every map made before: a picture for each px of the flat game, upright things drawn 1.27 times as high as they are, for the flat
 ## game's px stand for that. LAND and CAVE are a new map's (--map=new) surface and its dungeons. MA is both of them with --look=ma (● R124, game-concept
 ## §10): the ground turned by 45 degrees, the camera in the south-east, and the whole picture in dots of a few px of the window each.
@@ -55,6 +55,11 @@ static var dots: float = 540.0
 const DOTS_PX: float = 4.0
 ## PROVISIONAL (by eye): of the whole px a dot may have in another window (fit), those are taken that bring the picture nearest to so many dots.
 const DOTS_LIKED: float = 600.0
+## PROVISIONAL (docs/design/art.md): the screen's own layout beside a picture in dots (px): three of a 1080p window's to each, finer than Config.VIEW_SIZE, and 720, 1080,
+## 1440 and 2160 lines are filled without black bars. In a window that Config.VIEW_SIZE fills better (the game's own 1440x810 and 960x540) it is that.
+const SCREEN: Vector2i = Vector2i(640, 360)
+## The window (px), as View3D last found it.
+static var window: Vector2i = Config.WINDOW_SIZE
 ## Main: this game is to be seen through MA (--look=ma; ● R124: only a game alone, for where a shot and the mouse meet a body goes with it).
 static var asked: bool = false
 ## The one that is looked through now (nothing drawn: OLD).
@@ -107,6 +112,8 @@ static func fit(high: float) -> void:
 		k += 1.0
 	dots = high / k
 	MA.share = FIGURE_PX * cos(MA.angle) * DOTS_PX / dots
+	if now == MA:
+		MA.tell()
 
 
 static func use(cam: MapCam) -> void:
@@ -114,6 +121,28 @@ static func use(cam: MapCam) -> void:
 	RenderingServer.global_shader_parameter_set(&"ground_depth", cam.depth)
 	RenderingServer.global_shader_parameter_set(&"look_sine", cam.sine)
 	RenderingServer.global_shader_parameter_set(&"look_turn", Vector2(cos(cam.yaw), -sin(cam.yaw)))
+	if cam.share > 0.0:
+		cam.tell()
+
+
+## What the river village's shaders know of it (cam.gdshaderinc).
+func tell() -> void:
+	RenderingServer.global_shader_parameter_set(&"look_from", back())
+	RenderingServer.global_shader_parameter_set(&"play_cam", play())
+	RenderingServer.global_shader_parameter_set(&"play_edge", edge())
+
+
+## How far before the camera the player's feet are (units). How much deeper than for OLD, for which the village's ranges were told, a place behind him
+## lies, and how much farther a thing as high hides. 1 with a blur, 0 without.
+func play() -> Vector4:
+	return Vector4(FIGURE_PX * Ground3D.PX * cos(angle) / (share * 2.0 * tan(deg_to_rad(fov / 2.0))), cos(angle) / OLD.rise, OLD.sine / tan(angle), float(not dotted))
+
+
+## The picture's lower edge: how far before his feet it meets the ground, and how much farther for each unit of height (units).
+func edge() -> Vector2:
+	var low: float = (2.0 * feet - 1.0) * tan(deg_to_rad(fov / 2.0))
+	var out: float = 1.0 / tan(angle + deg_to_rad(fov / 2.0))
+	return Vector2(play().x * (cos(angle) - low * sin(angle) - out * (sin(angle) + low * cos(angle))), out)
 
 
 ## The same camera with the ground turned under it by `p_turns` of the eight ways.
@@ -150,6 +179,16 @@ func side(way: int) -> int:
 ## A way of the 3D view told from the camera's side (x right, y up, z to the camera), in the view's own.
 func turned(way: Vector3) -> Vector3:
 	return way if turns == 0 else way.rotated(Vector3.UP, yaw)
+
+
+## How many px the bars, the bag and every word on the screen have to lie in.
+func screen() -> Vector2i:
+	return SCREEN if dotted and _filled(SCREEN) >= _filled(Config.VIEW_SIZE) else Config.VIEW_SIZE
+
+
+## How many of the window's lines a layout of `size` fills: each of its px is as many whole ones as fit.
+static func _filled(size: Vector2i) -> int:
+	return mini(window.x / size.x, window.y / size.y) * size.y
 
 
 ## How many px of the ground, from north to south, a px of the picture's height shows (1 where a px keeps its size).

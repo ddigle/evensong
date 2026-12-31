@@ -5110,7 +5110,7 @@ func _call_procession() -> void:
 		_on_told(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE)
 
 
-## Dusk: whether somebody comes tonight to put out the lamps of the pilgrims' road (Snuffer; alone so far). Nothing is said: the first dark lamp is
+## Dusk: whether somebody comes tonight to put out the lamps of the pilgrims' road (Snuffer; in a session SessionHost._step_day). Nothing is said: the first dark lamp is
 ## (_note_road). A world opened after dusk calls nobody.
 func _call_snuffer() -> void:
 	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
@@ -6340,8 +6340,8 @@ var _mixed_told: Array[int] = []
 ## ● R124 (MixedDay): once a day who is in the second dungeon besides those who live there, by the way down to it, or down there who did not hear it above.
 func _note_mixed() -> void:
 	var p: WorldProgress = world_progress()
-	if p == null or _in_session():
-		return
+	if p == null or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return  # a guest does not know the day yet
 	var today: Array[int] = [world.data.world_seed, p.day]
 	if _mixed_told == today:
 		return
@@ -6352,6 +6352,7 @@ func _note_mixed() -> void:
 		return
 	_mixed_told = today
 	if kind != &"":
+		HereticArt.warm([kind])  # a guest never drew one down there
 		hud.note(NamesKo.MIXED[kind], Config.NOTE_GOAL_MS)
 
 

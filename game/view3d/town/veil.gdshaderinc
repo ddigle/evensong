@@ -10,34 +10,40 @@ const float WG[9] = float[9](0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1.20, 1.20, 1.2
 const float WT[9] = float[9](4.90, 3.75, 3.91, 3.99, 3.73, 2.60, 8.40, 5.20, 4.96);
 const vec2 WINDOW_ = vec2(1.02, 1.08);    // half as wide and as high as the open window, units at the player's place
 const float WINDOW_EDGE = 0.10;
-#define TAN_ (LOOK_FROM.y / LOOK_FROM.z)
+#define TAN_ (LOOK_FROM.y / length(LOOK_FROM.xz))
 // of the camera's tilt
-// x = how far the thing itself has melted (a roof that would only lie along the picture's lower edge or across its lower middle), y = how far the window is open
+// Building `i`: x = how far the thing itself, if it is `his`, has melted (a roof that would only lie along the picture's lower edge or across its lower middle), y = how far the window is open
+vec2 house_seen(int i, bool his) {
+	Foot f = foot_of(vec2(WX[i], WZ[i]) - FEET.xz, vec2(WW[i], WD[i]));
+	vec2 k = vec2(0.0);
+	if (f.enters < -0.4) return k;
+	if (his && f.enters > 0.0) k.x = max(k.x, smoothstep(-0.35, 0.15, f.front - PLAY_EDGE.x - PLAY_EDGE.y * (mix(WG[i], WT[i], 0.45) - FEET.y)));
+	if (his && f.enters > 0.0 && FEET.y - WG[i] > 0.9) k.x = max(k.x, smoothstep(5.0, 6.4, f.aside));
+	float hides = WT[i] - FEET.y - (f.enters + f.leaves) * 0.5 * TAN_;    // so much of the player's own height lies behind the ridge
+	float before_ = (1.0 - smoothstep(f.wide - 0.05, f.wide + 0.60, f.aside)) * smoothstep(-0.35, 0.10, f.enters);
+	k.y = before_ * smoothstep(0.05, 0.60, hides);
+	if (his) k.x = max(k.x, before_ * smoothstep(-0.25, 0.20, -hides));
+	return k;
+}
 vec2 house_veil(mat4 m, vec3 v) {
 	vec3 w = (m * vec4(v, 1.0)).xyz;
 	vec2 k = vec2(0.0);
 	bool alone_ = false;
 	for (int i = 0; i < 9; i++) { alone_ = alone_ || distance(m[3].xz, vec2(WX[i], WZ[i])) < 0.3; }
 	for (int i = 0; i < 9; i++) {
-		float d = WZ[i] - FEET.z;
-		if (d < WD[i] - 0.4) continue;
 		bool his = alone_ ? distance(m[3].xz, vec2(WX[i], WZ[i])) < 0.3 : abs(w.x - WX[i]) < WW[i] + 0.35 && abs(w.z - WZ[i]) < WD[i] + (w.y > WG[i] + 1.6 ? 0.50 : 0.10);
-		if (his && d > WD[i]) k.x = max(k.x, smoothstep(-0.35, 0.15, d + WD[i] - PLAY_EDGE.x - PLAY_EDGE.y * (mix(WG[i], WT[i], 0.45) - FEET.y)));
-		if (his && d > WD[i] && FEET.y - WG[i] > 0.9) k.x = max(k.x, smoothstep(5.0, 6.4, abs(FEET.x - WX[i])));
-		float hides = WT[i] - FEET.y - d * TAN_;    // so much of the player's own height lies behind the ridge
-		float before_ = (1.0 - smoothstep(WW[i] - 0.05, WW[i] + 0.60, abs(FEET.x - WX[i]))) * smoothstep(WD[i] - 0.35, WD[i] + 0.10, d);
-		k.y = max(k.y, before_ * smoothstep(0.05, 0.60, hides));
-		if (his) k.x = max(k.x, before_ * smoothstep(-0.25, 0.20, -hides));
+		k = max(k, house_seen(i, his));
 	}
 	return k;
 }
 // 1 = this place lies over the player in the picture and before the player, 0 = beside or behind the player
 float house_near(vec3 p, vec3 eye, float open_) {
-	if (open_ < 0.02 || p.z < FEET.z + 0.04) return 0.0;
+	if (open_ < 0.02 || by_look(p.xz - FEET.xz).y < 0.04) return 0.0;
 	vec3 mid_ = FEET + vec3(0.0, 0.80, 0.0);
 	vec3 way = p - eye;
 	vec3 at_ = eye + way * dot(mid_ - eye, LOOK_FROM) / min(dot(way, LOOK_FROM), -0.001) - mid_;
-	vec2 q = vec2(at_.x, dot(at_, vec3(0.0, LOOK_FROM.z, -LOOK_FROM.y))) / WINDOW_;
+	vec3 up_ = vec3(look_turn.y * LOOK_FROM.y, length(LOOK_FROM.xz), -look_turn.x * LOOK_FROM.y);
+	vec2 q = vec2(dot(at_.xz, look_turn), dot(at_, up_)) / WINDOW_;
 	return clamp((open_ * (1.0 + WINDOW_EDGE) - length(q)) / WINDOW_EDGE, 0.0, 1.0);
 }
 bool house_open(vec3 v, mat4 inv, vec2 px) {

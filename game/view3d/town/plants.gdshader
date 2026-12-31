@@ -56,16 +56,19 @@ void vertex() {
 	inst = COLOR;
 	own = vec4(floor(INSTANCE_CUSTOM.z) / 10.0, fract(INSTANCE_CUSTOM.z), INSTANCE_CUSTOM.w, 0.0);
 	turned = sign(MODEL_MATRIX[0].x);
-	const float up = 1.0;
+	bool lone = own.y < 0.05 && INSTANCE_CUSTOM.x >= 0.0;    // a flower or a tuft of grass; a bush is one picture on several cards, and what hangs lies against a wall
+	vec2 side = lone ? look_turn : vec2(1.0, 0.0);    // its breadth lies across the picture, however the map is turned
+	float up = lone ? mix(length(LOOK_FROM.xz), 1.0, PLAY_BLUR) : 1.0;    // a picture in dots: as high as makes a plant's dot whole ones of it
 	span = vec2(MODEL_MATRIX[0].x, MODEL_MATRIX[1].y / max(up, 0.5));
 	float top = VERTEX.y;
 	if (INSTANCE_CUSTOM.x < 0.0) { VERTEX.y -= 1.0; top = 1.0 - top; }
 	VERTEX.y /= max(up, 0.5);
 	vec3 at = MODEL_MATRIX[3].xyz;
-	pool = textureLod(pools, (vec2(at.x + (UV.x - 0.5) * MODEL_MATRIX[0].x, at.z) / 1.59375 - pool_box.xy) / pool_box.zw, 0.0).r * 2.0 - 1.0;
+	vec2 here = at.xz + side * ((UV.x - 0.5) * MODEL_MATRIX[0].x);
+	pool = textureLod(pools, (here / 1.59375 - pool_box.xy) / pool_box.zw, 0.0).r * 2.0 - 1.0;
 	cream = step(fract(sin(dot(floor(at.xz / 1.3), vec2(41.3, 17.7))) * 9631.7) * 0.6 + fract(sin(dot(at.xz, vec2(27.1, 61.9))) * 7151.3) * 0.4, petals_night.x);
 	gone = smoothstep(gone_z.x, gone_z.y, at.z);
-	VERTEX.y -= 0.65 * north * smoothstep(3.4, 4.8, at.z - FEET.z);    // past the village's north edge: the brush that is a blur at the picture's foot stands lower
+	VERTEX.y -= 0.65 * north * smoothstep(3.4, 4.8, by_look(at.xz - FEET.xz).y);    // past the village's north edge: the brush that is a blur at the picture's foot stands lower
 	float phase = at.x * 0.36 + at.z * 0.2 + fract(sin(dot(at.xz, vec2(12.99, 78.23))) * 43758.5) * 0.9;
 	float gust = 0.72 + 0.28 * sin(town_clock * 0.61 - at.x * 0.16 - at.z * 0.05);    // one breath that runs over the meadow from left to right
 	float push = sin(town_clock * 2.244 - phase) * 0.5 * gust + sin(town_clock * 5.1 + phase * 7.0) * 0.08;
@@ -76,7 +79,11 @@ void vertex() {
 		float aside = dot(from, MAIN_CAM_INV_VIEW_MATRIX[0].xyz);
 		VERTEX.x -= VERTEX.y * MODEL_MATRIX[1].y * MAIN_CAM_INV_VIEW_MATRIX[2].y / max(deep, 1.0) * aside * 0.85 / MODEL_MATRIX[0].x;
 	}
-	mass_m = mass_at(at.xz + vec2((UV.x - 0.5) * MODEL_MATRIX[0].x, 0.0));
+	mass_m = mass_at(here);
+	if (side.y != 0.0) {
+		VERTEX.z += VERTEX.x * MODEL_MATRIX[0].x * side.y / MODEL_MATRIX[2].z;
+		VERTEX.x *= side.x;
+	}
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 void fragment() {
@@ -90,6 +97,8 @@ void fragment() {
 	vec3 dome = vec3(q.x * turned, -q.y, sqrt(max(0.0, 1.0 - dot(q, q))) + 0.15);
 	vec3 whole = vec3(inst.b, inst.a, 0.0) * 2.0 - 1.0;
 	whole.z = sqrt(max(0.0, 1.0 - dot(whole.xy, whole.xy)));
+	dome.xz = look_turn * dome.x + vec2(-look_turn.y, look_turn.x) * dome.z;
+	whole.xz = look_turn * whole.x + vec2(-look_turn.y, look_turn.x) * whole.z;
 	float green = max(max(step(c.g * 255.0, 63.0), step(186.0, c.g * 255.0) * step(c.g * 255.0, 200.0)), step(232.0, c.g * 255.0));    // flower heads take less of it
 	float t = c.r * 255.0 / 32.0;
 	float h = 1.0 - uv.y;
