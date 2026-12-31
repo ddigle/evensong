@@ -96,6 +96,17 @@ func _check_sheets() -> void:
 	check(TallSheet.made(picture(said(idle)), short, "test") == null and TallSheet.made(null, said(idle), "test") == null and TallSheet.made(picture(said(idle)), {}, "test") == null,
 		"a picture short, none, or no json: it is none")
 	check(TallSheet._read("nobody") == null, "no file: none, and nothing is said")
+	for at: Array in [[], [0.0, 0.0, 31.0, 900.0, 50.0, 16.0], [0.0, 0.0, 31.0, 88.0, 5000.0, 16.0]]:
+		var off: Dictionary = said(idle)
+		off["anims"]["idle"]["cells"]["body"][3] = at
+		check(TallSheet.made(picture(said(idle)), off, "test") == null, "a body that is not there, not in the png or not in the cell (%s): it is none" % [at])
+	var empty: Dictionary = said(idle)
+	empty["anims"]["idle"]["cells"]["body"] = []
+	check(TallSheet.made(picture(said(idle)), empty, "test") == null, "no body at all: it is none")
+	for wrong: Array in [["foot", 3.0], ["foot", [1.0]], ["layers", "body"], ["anims", []]]:
+		var bad: Dictionary = said(idle)
+		bad[wrong[0]] = wrong[1]
+		check(TallSheet.made(picture(said(idle)), bad, "test") == null, "%s is no %s: it is none" % [wrong[1], wrong[0]])
 
 
 ## Its feet are on the node's own place whichever way it looks, and it looks the way the picture has it.
@@ -112,7 +123,7 @@ func _check_ways() -> void:
 			c.direction = [RigData.Dir.EAST, RigData.Dir.SOUTH, RigData.Dir.SOUTH, RigData.Dir.WEST, RigData.Dir.WEST, RigData.Dir.NORTH, RigData.Dir.NORTH, RigData.Dir.EAST][side]
 			c.tall.show_now()
 			var b: Sprite2D = c.seen_body()
-			var to: Transform2D = c.global_transform.affine_inverse() * b.global_transform
+			var to: Transform2D = _drawn(b, c)
 			var middle: Vector2 = to * (Vector2(PIC.x / 2.0, PIC.y))
 			check(middle.is_equal_approx(Vector2(0.5 * TallSheet.DOT, 0.0)), "%d rows, way %d: the same column over the feet (%s)" % [rows, side, middle])
 			check(is_equal_approx(absf(to.x.x), TallSheet.DOT) and (to.x.x < 0.0) == (side in [3, 4, 5] if rows == 5 else c.direction == RigData.Dir.WEST),
@@ -122,6 +133,17 @@ func _check_ways() -> void:
 		c.be_tall(false)
 		check(c.tall == null and c.rig.visible and c.seen_body() == c.body, "%d rows: and the small one again" % rows)
 		_end(c)
+
+
+## Where the figures' board (Viewport.snap_2d_transforms_to_pixel) draws `n`, seen from `from`: each node's own place is rounded.
+func _drawn(n: Node2D, from: Node2D) -> Transform2D:
+	var to: Transform2D = Transform2D.IDENTITY
+	while n != from:
+		var own: Transform2D = n.transform
+		own.origin = (own.origin + Vector2.ONE * 0.5).floor()
+		to = own * to
+		n = n.get_parent() as Node2D
+	return to
 
 
 func _check_gait() -> void:
@@ -157,11 +179,21 @@ func _check_falls() -> void:
 	c.set_process(false)
 	c.be_tall(true)
 	c.tall.set_process(false)
+	c.tall.show_now()
+	var b: Sprite2D = c.seen_body()
+	var stands: Vector2 = _drawn(b, c).origin
 	c.show_action(RigData.Anim.HURT, 0)
 	c.tall.show_now()
-	check(is_equal_approx(c.tall.position.y, -TallFigure.THROWN * TallSheet.DOT), "struck from the front it is thrown back (%s)" % c.tall.position)
-	c.tall._process(Config.HURT_TICKS / float(Config.NET_TICK_RATE))
-	check(c.tall.position == Vector2.ZERO, "and stands there again")
+	check(_drawn(b, c).origin.is_equal_approx(stands - Vector2(0.0, TallFigure.THROWN * TallSheet.DOT)), "struck from the front it is thrown back (%s)" % _drawn(b, c))
+	var steps: Dictionary[float, bool] = {}
+	for i: int in Config.HURT_TICKS + 1:
+		steps[stands.y - _drawn(b, c).origin.y] = true
+		c.tall._process(1.0 / Config.NET_TICK_RATE)
+	check(steps.size() > 5 and _drawn(b, c).origin.is_equal_approx(stands), "dot by dot, and stands there again (%s)" % [steps.keys()])
+	c.rig.position.y = -5.0
+	c.tall.show_now()
+	check(_drawn(b, c).origin.is_equal_approx(stands - Vector2(0.0, 5.0)) and c.tall.feet().z == 5.0, "it leaps as high as the small one, and the dark under it knows")
+	c.rig.position.y = 0.0
 	for anim: int in [RigData.Anim.SWORD, RigData.Anim.MAGIC, RigData.Anim.BOW, RigData.Anim.WATERING, RigData.Anim.THROW]:
 		c.show_action(anim, 1)
 		c.tall.show_now()
@@ -211,12 +243,32 @@ func _check_turned(main: Main, view: View3D) -> void:
 	check(view.cards.sheet.size.y == Cards3D.SHEET.y + Cards3D.TALL.y * Cards3D.TALL_ROWS and view.cards._corner(mine).y >= Cards3D.SHEET.y, "in a cell under the others")
 	check(mine.src.size == Vector2(Cards3D.TALL), "as fine as the picture (%s)" % mine.src)
 	check(p.effect_marks.position.y - ally.effect_marks.position.y == -p.character.tall.over(), "his marks as much lower as he is")
-	# A dot of his is a dot of the picture's, and lies on one.
-	var size: Vector2 = view.cards.paper.size * MapCam.dots / view.cards.paper.size.y
-	var foot: Vector3 = view.cards._on_dot(view.ground.at(mine.at))
-	var a: Vector2 = view.cards._drawn_on(foot, size)
-	var up: Vector2 = view.cards._drawn_on(foot + Vector3(0.0, 21.0 * mine.mesh.scale.y / Cards3D.SMALL.y, 0.0), size)
-	check(a.distance_to(a.round()) < 0.02 and absf(a.y - up.y - 21.0 * MapCam.DOTS_PX) < 0.4, "his feet are on a dot, and 21 px of him are %.1f dots high" % (a.y - up.y))
+	TallSheet._known[OTHER] = whole()
+	for off: Vector2 in [Vector2.ZERO, Vector2(-60, -60), Vector2(35, 50)] as Array[Vector2]:  # up the picture, and down
+		ally.teleport(p.position + off)
+		await await_frames(2)
+		check(his.tall == (his.cell >= 0), "his friend has one now")
+		for lead: float in [-30.0, 0.0, 30.0]:  # the mouse far up or down the window: the camera goes that way
+			for odd: bool in [false, true]:
+				view.cards.eye = view.ground.at(p.position + Vector2(lead, lead)) + MapCam.now.back() * MapCam.now.away(view.cards.paper.size.y / view.cards.letter)
+				_check_dots(view.cards, mine, odd)
+				if off != Vector2.ZERO:
+					_check_dots(view.cards, his, odd)
+	TallSheet._known[OTHER] = null
+	await await_frames(2)
+	check(not his.tall and his.as_far == 0.0, "and his small body again")
+	for f: String in ["card", "card_soft", "card_behind"]:
+		check(View3D.shader("res://view3d/%s.gdshader" % f).code.contains("on_screen(PROJECTION_MATRIX, v.xyz)"), "%s draws every row as far as the feet" % f)
+	var root: Window = main.get_tree().root
+	var was: Vector2i = root.size
+	for size: Vector2i in [Vector2i(1680, 1050), Vector2i(1920, 1009), Vector2i(1920, 1080), was] as Array[Vector2i]:  # 525 rows of dots, 504 and a bit, 540
+		root.size = size
+		await await_frames(3)
+		var to: Vector3 = view.cards._foot(mine, mine.at) * Vector3(1, 0, 1) + Vector3(0, view.cards.floor_at, 0) - view.cards.eye
+		var at: Vector2 = view.cards.dots / 2.0 + Vector2(to.dot(MapCam.now.turned(Vector3.RIGHT)),
+			-to.dot(MapCam.now.turned(Vector3(0.0, cos(MapCam.now.angle), -sin(MapCam.now.angle))))) * view.cards.lens / view.cards._deep(to + view.cards.eye)
+		check(view.cards.dots == view.cards.dots.floor() and at.distance_to(at.round()) < 0.02, "a window of %s, %s dots: the camera has his feet on the corner of one (%s)" % [size, view.cards.dots, at])
+		_check_dots(view.cards, mine, false)
 	# He runs to the picture's right (the map's north-east) and is drawn from the side.
 	p.local_input = false
 	for i: int in 20:
@@ -234,3 +286,21 @@ func _check_turned(main: Main, view: View3D) -> void:
 	main.travel(Config.MAP_DUNGEON)
 	await await_frames(4)
 	check(MapCam.now == MapCam.MA and main.player.character.tall != null and view.cards._of[main.player].tall, "on another map too")
+
+
+## A dot of his is a dot of the picture's, and lies on one: in a picture of `odd` rows too.
+func _check_dots(cards: Cards3D, c: Cards3D.Card, odd: bool) -> void:
+	var was: Vector2 = cards.dots
+	var lens: Vector2 = cards.lens
+	if odd:
+		cards.dots += Vector2.ONE
+		cards.lens *= cards.dots / was
+	cards._lay(c, c.at, Rect2(-Vector2(Cards3D.SMALL_FOOT), Vector2(Cards3D.SMALL)), c.src)
+	var look: MapCam = MapCam.now
+	var foot: Vector3 = cards._on_dot(cards._foot(c, c.at))
+	var to: Vector3 = foot - cards.eye
+	var a: Vector2 = cards.dots / 2.0 + Vector2(to.dot(look.turned(Vector3.RIGHT)), -to.dot(look.turned(Vector3(0.0, cos(look.angle), -sin(look.angle))))) * cards.lens / c.as_far
+	var dot: Vector2 = Vector2(c.mesh.scale.x / Cards3D.TALL.x, c.mesh.scale.y * cos(look.angle) / Cards3D.TALL.y) * cards.lens / c.as_far
+	check(a.distance_to(a.round()) < 0.02 and dot.distance_to(Vector2.ONE) < 0.0002, "%s, odd %s: his feet are on a dot (%s), and one of his is one (%s)" % [c.at, odd, a, dot])
+	cards.dots = was
+	cards.lens = lens

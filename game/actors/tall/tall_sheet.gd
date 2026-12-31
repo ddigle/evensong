@@ -78,8 +78,10 @@ static func made(p_texture: Texture2D, said: Dictionary, who: String) -> TallShe
 	var s: TallSheet = TallSheet.new()
 	s.texture = p_texture
 	var why: String = "no picture" if p_texture == null else s._take(said)
+	if why.is_empty() and not s._whole():
+		why = "not all of it is there"
 	if why.is_empty():
-		FootShade3D.look(p_texture, s._find_feet)
+		FootShade3D.look(p_texture, func(img: Image) -> void: s._find_feet(img))  # and keeps it till then
 		return s
 	push_warning("TallSheet %s: %s" % [who, why])
 	return null
@@ -92,7 +94,11 @@ func _take(said: Dictionary) -> String:
 			return "no '%s'" % key
 	if _number(said, "dots_per_tile", PER_TILE) != PER_TILE:
 		return "not %d dots to a tile" % PER_TILE
+	if not said["foot"] is Array or not said["layers"] is Array or not said["anims"] is Dictionary:
+		return "not in its form"
 	var at: Array = said["foot"]
+	if at.size() != 2:
+		return "not a foot"
 	foot = Vector2(Village.real(at[0]), Village.real(at[1]))
 	top = _number(said, "top", 0.0)
 	for l: Variant in said["layers"]:
@@ -103,7 +109,22 @@ func _take(said: Dictionary) -> String:
 		var why: String = _add(StringName(m), row)
 		if not why.is_empty():
 			return "%s: %s" % [m, why]
-	return "" if moves.has(IDLE) and layers.has(BODY) else "nothing to stand by"
+	return "" if moves.has(IDLE) and layers.has(BODY) and moves.size() == all.size() else "nothing to stand by"
+
+
+## Whether there is a body in all of it, in the png and in a cell round the foot. A json that is not as it should be ends _take before it can say so.
+func _whole() -> bool:
+	var png: Rect2 = Rect2(Vector2.ZERO, texture.get_size())
+	var cell: Rect2 = Rect2(foot.floor() - Vector2(Cards3D.SMALL_FOOT) * MapCam.DOTS_PX, Cards3D.TALL)
+	for m: Move in moves.values():
+		for l: StringName in m.src:
+			for i: int in m.src[l].size():
+				var src: Rect2 = m.src[l][i]
+				if src.has_area() and not (png.encloses(src) and cell.encloses(Rect2(m.at[l][i], src.size))) or not src.has_area() and l == BODY:
+					return false
+		if not m.src.has(BODY):
+			return false
+	return moves.has(IDLE)
 
 
 func _add(m: StringName, said: Dictionary) -> String:

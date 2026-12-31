@@ -97,6 +97,7 @@ class Card:
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
 	var rests: bool = false  # on the ground itself, under what is walked on over it
 	var under: float = 0.0  # the part of its picture that is under its foot, as the shader has it
+	var as_far: float = 0.0  # the shader's too (foot.gdshaderinc): a tall one's, whose every row is as far as his foot
 	var tex: Texture2D
 	var src: Rect2 = Rect2()
 	var lights: Array = []  # of PointLight2D; plain, as one of them may be freed first (so are the next two)
@@ -173,6 +174,9 @@ var row: float = 0.0
 ## map's, it lies) and where: its corner (world px) and its size (drawn px).
 var letter: float = 0.0
 var paper: Rect2 = Rect2()
+## Where the picture has dots (MapCam.dotted): how many it is drawn of, and how many of them a unit takes one unit before the camera (View3D._on_dots).
+var dots: Vector2 = Vector2.ZERO
+var lens: Vector2 = Vector2.ONE
 ## What is said is written on this layer of the window instead, over the lens, which smeared it toward the top and the bottom: the window (its own px), how many
 ## of its px a px of what is said takes, and how many of the screen's one of its own. The layer has the screen's px and stays; `voice` in it goes with the one who
 ## speaks: a layer's own offset is taken up to whole px of the window (snap_2d_transforms_to_pixel), and what is said would jump along beside him.
@@ -613,9 +617,14 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	var look: MapCam = MapCam.now
 	var px: Vector2 = Vector2(1.0, 1.0 / look.rise) * Ground3D.PX
 	var foot: Vector3 = _foot(c, at)
-	if c.tall and letter > 0.0:  # its dots are the picture's own, wherever it stands
+	var far: float = 0.0
+	if c.tall and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
 		foot = _on_dot(foot)
-		px = Vector2(1.0, 1.0 / cos(look.angle)) * Ground3D.PX * _deep(foot) / _deep(ground.at(hero_at))
+		far = _deep(foot)
+		px = Vector2(1.0, 1.0 / cos(look.angle)) * MapCam.DOTS_PX * far / lens
+	if far != c.as_far:
+		c.as_far = far
+		c.mesh.set_instance_shader_parameter(&"as_far", far)
 	c.mesh.position = foot + look.turned(Vector3((box.position.x + box.size.x / 2.0) * px.x, -box.end.y * px.y, 0.0) + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push)
 	c.mesh.rotation.y = look.yaw
 	c.mesh.scale = Vector3(box.size.x * px.x * (-1.0 if flip else 1.0), box.size.y * px.y, 1.0)
@@ -630,10 +639,11 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 
 ## The place nearest to `foot`, before the camera, that lies on a corner of the picture's dots.
 func _on_dot(foot: Vector3) -> Vector3:
-	var size: Vector2 = paper.size * MapCam.dots / paper.size.y
-	var p: Vector2 = _drawn_on(foot, size)
-	var off: Vector2 = (p.round() - p) * _deep(foot) / _lens(size.y)
 	var look: MapCam = MapCam.now
+	var one: Vector2 = Vector2.ONE * _deep(foot) / lens  # there, in units
+	var to: Vector3 = foot - eye
+	var p: Vector2 = dots / 2.0 + Vector2(to.dot(look.turned(Vector3.RIGHT)), -to.dot(look.turned(Vector3(0.0, cos(look.angle), -sin(look.angle))))) / one
+	var off: Vector2 = (p.round() - p) * one
 	return foot + look.turned(Vector3(off.x, -off.y * cos(look.angle), off.y * sin(look.angle)))
 
 
@@ -780,6 +790,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 func _grow(c: Card) -> void:
 	var tall: bool = MapCam.now.dotted and TallSheet.of(c.who.class_id) != null
 	if tall == c.tall and tall == (c.who.tall != null):
+		if tall:
+			c.walks = c.who.seen_body()  # another tall class: another picture
 		return
 	_far(c, true)
 	if tall and sheet.size == SHEET:

@@ -2,8 +2,10 @@ class_name TallFigure
 extends Node2D
 ## View only (● R124): a Character as the turned look shows it (Character.be_tall), out of its class's TallSheet. It draws what the Character says (what it does,
 ## Character.side: which of the eight ways it looks in the picture); how it goes it is told (went). The middle between its feet lies on the node's own place,
-## mirrored too, and its soles on the node's row.
-## PROVISIONAL: of what it does it has no pictures yet. All of it is done standing; struck, it is thrown back, and down, it falls over and lies there.
+## mirrored too, and its soles on the node's row. The figures' board sets every node down on a whole px of the game's (Cards3D), four dots: so whatever moves it by
+## less moves its pictures.
+## PROVISIONAL: of what it does it has no pictures yet. All of it is done standing; struck, it is thrown back, and down, it falls over and lies there. Nor does it
+## take the colours of his hair and clothes (BodyColors), and what of him stays behind in a dash is still the small body's (ThiefScenes).
 
 const DOT: float = TallSheet.DOT
 ## PROVISIONAL (by eye): how far a blow throws it back (dots), the ticks it falls over in, by how large steps (radians), and half as thick as it lies (dots).
@@ -91,22 +93,25 @@ func show_now() -> void:
 		if s.visible:
 			s.region_rect = m.src[l][i]
 			s.position = m.at[l][i] - sheet.foot.floor()
-	# mirrored, the middle column would lie on the other side of the node
-	position = Vector2(2.0 * fposmod(sheet.foot.x, 1.0) * DOT if left else 0.0, who.rig.position.y)
 	scale = Vector2(-DOT if left else DOT, DOT)
 	rotation = 0.0
 	_row = TallSheet.ROWS[side]
 	_left = left
 	_lies = 0.0
+	# in dots; mirrored, the middle column would lie on the other side of the node
+	var to: Vector2 = Vector2(2.0 * fposmod(sheet.foot.x, 1.0) if left else 0.0, who.rig.position.y / DOT)
 	if who.action == RigData.Anim.HURT:
 		var back: Vector2 = Vector2.from_angle(side * PI / 4.0) * THROWN * maxf(1.0 - _since / Config.HURT_TICKS, 0.0)
-		position -= back.round() * DOT
+		to -= back.round()
 	elif who.action == RigData.Anim.DEATH:  # on its back about its feet, and its middle comes to lie where they were
 		var t: float = minf(_since / FALL_TICKS, 1.0)
 		var turn: float = snappedf(t * t * PI / 2.0, FALL_STEP) * (-1.0 if left else 1.0)
 		rotation = -turn
 		_lies = absf(sin(turn))
-		position += Vector2(sin(turn) * sheet.top * 0.4, -absf(sin(turn)) * LIES) * DOT
+		to += Vector2(sin(turn) * sheet.top * 0.4, -absf(sin(turn)) * LIES)
+	to = (transform.affine_inverse().basis_xform(to) * DOT).round()
+	for s: Sprite2D in parts.values():
+		s.position += to
 
 
 ## Where it touches the ground, as FootShade3D.under has it: by the feet it stands on, whatever step it shows, or the shade would go in and out with each.
@@ -114,7 +119,7 @@ func feet() -> Vector3:
 	if sheet.feet.is_empty():
 		return FootShade3D.UNKNOWN
 	var f: Vector3 = sheet.feet[_row if _row < sheet.feet.size() else 0] * DOT
-	return Vector3(-f.x if _left else f.x, f.y, 0.0).lerp(Vector3(0.0, sheet.top * 0.7 * DOT, 0.0), _lies)
+	return Vector3(-f.x if _left else f.x, f.y, maxf(-who.rig.position.y, 0.0)).lerp(Vector3(0.0, sheet.top * 0.7 * DOT, 0.0), _lies)
 
 
 ## How many px higher than over the tallest of the small bodies' hats what is worn over its head goes (EffectMarks), on the figure's own card.
