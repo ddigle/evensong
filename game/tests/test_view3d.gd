@@ -1315,6 +1315,12 @@ func _check_bell(view: View3D) -> void:
 			view.solids.follow(1.0 / 60.0)
 			most[0] = maxf(most[0], n.basis.get_rotation_quaternion().get_angle())
 	check(most[0] < 0.6, "struck three times it goes no wilder (%.2f)" % most[0])
+	for i: int in 600:
+		view.solids.follow(1.0 / 60.0)
+	stage.strike(bell)
+	view.solids.setup(stage, view.solids.ground)
+	view.solids.follow(0.1)
+	check(n.basis.is_equal_approx(Basis.IDENTITY), "rung before anybody came to see it: still")
 	stage.strike(bell)
 	for e: SolidStage.Seen in [bell, tower] as Array[SolidStage.Seen]:
 		stage.drop(e)
