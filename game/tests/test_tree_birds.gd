@@ -234,7 +234,8 @@ func _check_nearer() -> void:
 	w.free()
 
 
-## In every look at every tree, nothing of the crown stands between them and the camera, and they sit on it, not over it.
+## In every look at every tree they sit on the outline of the leaves that are drawn: their feet a px or two in them, and nothing of them over their heads. (The new
+## village's leaves, which are mostly holes, are in no public build: the old ones, some of whose rows have holes too, stand for them.)
 func _check_seats() -> void:
 	var before: MapCam = MapCam.now
 	var d: WorldData = WorldData.new(Vector2i(110, 80))
@@ -246,12 +247,15 @@ func _check_seats() -> void:
 	var w: Wild3D = _wild(d)
 	for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.MA] as Array[MapCam]:
 		MapCam.now = cam
-		var up: Vector3 = cam.turned(Vector3(0.0, sin(cam.angle), cos(cam.angle)))
+		var up: Vector3 = cam.turned(Vector3(0.0, cos(cam.angle), -sin(cam.angle))) * Ground3D.PX
+		var way: Vector3 = cam.turned(Vector3(0.0, -sin(cam.angle), -cos(cam.angle)))
 		for key: StringName in tiles:
 			for aside: float in [-16.0, -7.0, 0.0, 7.0, 16.0] as Array[float]:
 				var seat: Vector3 = w._seat(tiles[key], aside)
 				check(seat.y > 25.0 * Ground3D.PX, "%s: up in it (%.0f px)" % [key, seat.y / Ground3D.PX])
-				check(not w._crowns[key].intersect_ray(seat + Vector3(0.0, 0.2, 0.0), Vector3.DOWN).is_empty(), "%s: on it" % key)
-				check(w._crowns[key].intersect_ray(seat + Vector3(0.0, 3.0 * Ground3D.PX, 0.0), up).is_empty(), "%s, %.0f px aside, turned %d: seen" % [key, aside, cam.turns])
+				var look: Callable = func(px: float) -> bool: return w._crowns[key].met(seat + up * px - way * 50.0, way).is_finite()
+				var over: Array = range(1, 40).filter(func(px: int) -> bool: return look.call(px + 0.5))
+				check(look.call(0.0) or look.call(1.0), "%s, %.0f px aside, turned %d: its feet are in the leaves" % [key, aside, cam.turns])
+				check(over.is_empty(), "%s, %.0f px aside, turned %d: none over it (%s)" % [key, aside, cam.turns, over])
 	MapCam.now = before
 	w.free()
