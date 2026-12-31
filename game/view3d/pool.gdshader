@@ -56,10 +56,10 @@ void fragment() {
 	vec2 way = at / max(r, 0.01);
 	vec2 down = vec2(-right.y, right.x);
 	vec2 seen = vec2(dot(at, right), dot(at, down) * 0.5);    // as the picture has it: half as deep
-	float run = noise(way * 2.1 + seed) * 0.7 + noise(way * 4.3 + seed + t * 0.22) * 0.3;
-	float edge = (own.y - 1.3 + 2.6 * run) * mix(0.4, 1.0, own.z);
+	float run = noise(way * 1.7 + seed) * 0.6 + noise(way * 4.6 + seed + t * 0.22) * 0.4;
+	float edge = (own.y - 1.7 + 3.4 * run) * mix(0.4, 1.0, own.z);    // it has run a little farther here than there: never more than 1.7 px from where it hurts
 	float s = edge - r;    // how far within its rim
-	float shines = mix(1.0, 0.35, dark) * mix(0.55, 1.0, own.w);
+	float shines = mix(1.0, 0.6, dark) * mix(0.55, 1.0, own.w);
 	float to_light = dot(vec2(dot(way, right), dot(way, down)), vec2(-0.53, -0.85));    // its thick rim, toward the light and away from it
 	int tone = -1;
 	float solid = 0.0;
