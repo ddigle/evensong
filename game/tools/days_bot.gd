@@ -3,7 +3,9 @@ extends SceneTree
 ##   <godot> --headless --fixed-fps 60 --log-file /dev/null --path . --script res://tools/days_bot.gd -- --days-who=cares --days=6 --world=<own>
 ##       --no-save --bot=wait:1 --class=paladin --seed=1
 ## --days-who: "line" does only what the next step's line says, then the dungeon for ever; "row" what the row under it says too; "cares" asks each
-## villager each morning, does what they ask for, lights the pilgrim's lamps and is home for the dusk. --days=<n>: six take 15 to 40 minutes.
+## villager each morning, does what they ask for, lights the pilgrim's lamps, is home for the dusk and by night lights again what somebody put out (Snuffer;
+## he goes to the lamps, never after him). --days=<n>: six take 15 to 40 minutes. --days-nights=home: he stays by the altar all night, where the others go down
+## once: alone the surface stands still meanwhile, and what happens there by night is not seen.
 ## --days-raise=<d>: he cannot win the leader's fight, so on the evening of day d the leader is dead and the altar goes up by the game's own craft
 ## (Probe.raise); the days after it are the second week's. --days-raise2=<d>: and the corrupted saint on the evening of day d.
 ## --days-mends: he minds his things as a person does (Newcomer._things): mends at the anvil before he goes down what is half worn, comes up with a
@@ -25,6 +27,7 @@ var raise_on: int = 0
 var raise2_on: int = 0
 var mends: bool = false
 var hand_is: float = 0.5
+var nights: String = ""  # "home": see above
 
 
 func _initialize() -> void:
@@ -40,6 +43,8 @@ func _initialize() -> void:
 				raise2_on = arg.get_slice("=", 1).to_int()
 			"--days-mends":
 				mends = true
+			"--days-nights":
+				nights = arg.get_slice("=", 1)
 			"--days-hand":
 				hand_is = clampf(arg.get_slice("=", 1).to_float(), 0.0, 1.0)
 			"--seed":
@@ -98,6 +103,7 @@ class Probe:
 			day.follows = w == "row"
 			day.mends = t.get("mends")
 			day.hand_is = t.get("hand_is")
+			day.nights = t.get("nights")
 			watch.main = m
 			return
 		if day.over:
@@ -122,6 +128,7 @@ class Newcomer:
 	var follows: bool = false  # the line and the row under it, and nothing else
 	var mends: bool = false
 	var hand_is: float = 0.5
+	var nights: String = ""
 	var _lamps_day: int = -1
 	var _read_at: int = -1  # the map he last read the line on
 	var _talked: Dictionary[String, int] = {}
@@ -327,7 +334,7 @@ class Newcomer:
 				_going = -1
 			return _up() if ticks - _down_at > TRIP else _go_down()
 		_down_at = -1
-		var waits: bool = night and PilgrimRoad.comes(main.world_progress().day)
+		var waits: bool = night and (PilgrimRoad.comes(main.world_progress().day) or nights == "home")
 		var half: int = main.world_progress().day * 2 + int(night)
 		if main._bag_map == Config.MAP_DUNGEON and _once("bag trip", 2) or not waits and _once("night trip" if night else "day trip"):
 			_going = half
@@ -401,6 +408,15 @@ class Newcomer:
 							return dig
 			# Twice a morning at most: who has something to ask may not be about yet, and there would be nothing for him up there but the way down again.
 			return _up() if evening or t < 12000 and not open.is_empty() and _once("up to ask", 2) else ""
+		var dark: Array[Vector2i] = []
+		for post: PilgrimRoad.Post in PilgrimRoad.posts(data()):
+			if post.out.x >= 0:
+				dark.append(post.out)
+		if t >= Config.DAY_TICKS and not dark.is_empty() and _once("relights", 40):
+			var by: Array[Array] = approaches(dark, 1, reachable(Soak.SEARCH_MAX))
+			if not by.is_empty():
+				act = "relights the road"
+				return "%s;pick;wait:10" % _walk(by[0], 3000)
 		if main.folk == null:
 			return ""
 		if not main.lamp_evening.waiting.is_empty() and _once("lamp", 30):
@@ -729,6 +745,21 @@ class Watch:
 		if probe.day != null and probe.day.act != act:
 			act = probe.day.act
 			say("act", act)
+		if ticks % 60 == 0 and main.arenas.has(Config.MAP_SURFACE) and main.arenas[Config.MAP_SURFACE].snuffer != null:
+			var a: Arena = main.arenas[Config.MAP_SURFACE]
+			var z: Snuffer = a.snuffer
+			var lit: PackedInt32Array = [0, 0]
+			var out: int = 0
+			for post: PilgrimRoad.Post in PilgrimRoad.posts(main.worlds[Config.MAP_SURFACE].data if main.worlds.has(Config.MAP_SURFACE) else main.world.data):
+				if post.lamp.x >= 0:
+					lit[post.road] += 1
+				out += int(post.out.x >= 0)
+			var here: String = "day=%d called=%d him=%s hp=%d left=%d lit=%s out=%d" % [main.world_progress().day, z._day, z.him != null, z.him.hp if z.him != null else -1,
+				z.lamps.size(), lit, out]
+			if here != _snuff:
+				_snuff = here
+				say("snuff", "%s dark=%d stood=%d on=%s off=%d clock=%d hp=%d" % [here, z._dark, z.stood, main.current_map,
+					roundi(z.him.pos.distance_to(main.player.sim_position) / Config.TILE) if z.him != null else -1, main.day_clock.ticks, main.player.vitals.hp])
 		if ticks % 10 != 0:
 			return
 		_village_day()
@@ -752,6 +783,7 @@ class Watch:
 					if c.alive() and c.pos.distance_to(main.player.sim_position) < 180.0:
 						_new("beast", c.kind)
 
+	var _snuff: String = ""
 	var _day: int = 0
 	var _heard: Dictionary[StringName, bool] = {}
 	var _served: Dictionary[StringName, bool] = {}
