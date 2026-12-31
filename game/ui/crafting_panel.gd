@@ -504,7 +504,7 @@ func _draw() -> void:
 		_inputs(i)
 		_pixels(ARROW, arrow_at(i), Hud.DIGIT)
 		_slot(output_slot(i), made, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
-		if not r.vow.is_empty():
+		if not r.vow.is_empty() or r.rune > 0:
 			_vow_tag(output_slot(i))
 		var whose: String = whose_only(r, class_id)
 		if not r.classes.is_empty() and whose.is_empty() and r.rune == 0:
@@ -668,7 +668,7 @@ func _raw_mark(tex: Texture2D, o: Vector2i) -> void:
 	draw_texture_rect(tex, at, false)
 
 
-## On the output slot at `o`: this row is a vow's.
+## On the output slot at `o`: this row is a vow's or a talent's.
 func _vow_tag(o: Vector2i) -> void:
 	var at: Vector2i = o + Vector2i(Hud.SLOT - 4, Hud.SLOT - 7)
 	for y: int in VOW_TAG.size():

@@ -246,7 +246,7 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 		c.line(NamesKo.item_does(s.id, s.grade))
 	if Talents.fits(s.id, s.rune):
 		c.line(NamesKo.talent_of(s, who != null and who.talents == null), UiText.GOLD if not s.broken() else UiText.DIM)
-		c.line(NamesKo.talent_does(s.rune))
+		c.line(NamesKo.talent_does(s.rune, true))
 	c.line(third_line(s, who))
 	c.line(swat_line(s, who))
 	c.line(NamesKo.item_note(s.id), UiText.DIM)
@@ -401,6 +401,8 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 	if mine != null and mine.max_durability() <= 0:
 		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
 	var spare: PackedStringArray = [swat_line(s, who), third_line(s, who), with_hat(s, inv), deed]
+	if Talents.fits(s.id, s.rune):
+		spare.append_array([_used_line(s), note])  # its talent's words before where another element is put on
 	if rows.size() > 1:
 		c.leave_out([_used_line(s)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
@@ -653,6 +655,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		extras = [[NamesKo.item_warns(r.output), BAD], [with_hat(ItemStack.new(r.output, 1, r.out_grade), inv), UiText.INK], ["" if NamesKo.only_made(r) or Building.PIECES.has(r.output) else NamesKo.item_note(r.output), UiText.DIM]]
 	elif from.is_empty() and r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
 		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
+	elif r.rune > 0:
+		extras = [[NamesKo.TALENT_STAYS, UiText.DIM]]
 	if not extras.is_empty():
 		var at: int = c.blocks.size() - 1
 		for extra: Array in extras:

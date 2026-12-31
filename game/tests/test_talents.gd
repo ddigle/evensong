@@ -205,21 +205,24 @@ func _check_leader() -> void:
 	check(not shot.alive() and by.cowed and c.striking_rune == Talents.NONE, "an arrow's kill as well")
 
 
+## `h`, whole and winding up at `at`, takes a light blow of `p`: whether it stands still.
+static func _stopped(a: Arena, p: Player, h: HereticSim, at: Vector2, rune: int) -> bool:
+	h.hp = h.max_hp()
+	h.stun_ticks = 0
+	h.pos = at
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = 0
+	_swing(a, p, rune, 5)
+	return h.stun_ticks > 0
+
+
 func _check_fangs() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	var a: Arena = K.kind_arena(d)
 	var at: Vector2 = C.feet(Vector2i(12, 10))
 	var p: Player = _player(d, at - Vector2(14, 0))
 	var h: HereticSim = a.spawn_heretic(at, HereticSim.BLOATED)
-	var strike: Callable = func(rune: int) -> bool:
-		h.hp = h.max_hp()
-		h.stun_ticks = 0
-		h.pos = at
-		h.state = HereticSim.State.ATTACK
-		h.state_ticks = 0
-		_swing(a, p, rune, 5)
-		return h.stun_ticks > 0
-	check(not strike.call(Talents.FANGS), "nothing dodged: a blow like any other")
+	check(not _stopped(a, p, h, at, Talents.FANGS), "nothing dodged: a blow like any other")
 	# only a dash through a foe's blow is one
 	p.take_hit(5, true)
 	check_eq(p.talents.slipped, 0, "hit: no")
@@ -233,22 +236,22 @@ func _check_fangs() -> void:
 	p.take_hit(5, true)
 	check_eq(p.talents.slipped, Config.TALENT_SLIP_TICKS, "a foe's: yes")
 	p.vitals.dash_ticks = 0
-	check(not strike.call(Talents.LEADER), "with the other talent: nothing")
+	check(not _stopped(a, p, h, at, Talents.LEADER), "with the other talent: nothing")
 	check(p.talents.slipped > 0, "and it waits")
 	p.sim_position -= Vector2(200, 0)
-	strike.call(Talents.FANGS)
+	_swing(a, p, Talents.FANGS, 5)
 	check(p.talents.slipped > 0, "a blow in the air leaves it")
 	p.sim_position += Vector2(200, 0)
-	check(strike.call(Talents.FANGS) and h.stun_ticks == Config.TALENT_FANGS_TICKS and h.state != HereticSim.State.ATTACK, "the next blow stops it in its attack")
-	check(not strike.call(Talents.FANGS), "one blow, not two")
+	check(_stopped(a, p, h, at, Talents.FANGS) and h.stun_ticks == Config.TALENT_FANGS_TICKS and h.state != HereticSim.State.ATTACK, "the next blow stops it in its attack")
+	check(not _stopped(a, p, h, at, Talents.FANGS), "one blow, not two")
 	p.talents.slip()
 	h.elite = true
-	check(not strike.call(Talents.FANGS), "an elite only feels it as ever")
+	check(not _stopped(a, p, h, at, Talents.FANGS), "an elite only feels it as ever")
 	h.elite = false
 	p.talents.slip()
 	for i: int in Config.TALENT_SLIP_TICKS:
 		p.talents.step()
-	check(not strike.call(Talents.FANGS), "too late")
+	check(not _stopped(a, p, h, at, Talents.FANGS), "too late")
 	p.talents.slip()
 	a.step([p] as Array[Player])
 	check_eq(p.talents.slipped, Config.TALENT_SLIP_TICKS - 1, "the arena counts it down")
@@ -314,7 +317,8 @@ func _check_file() -> void:
 		root["talents"] = bad[0]
 		var got: CharacterSave.Result = CharacterSave.read(JSON.stringify(root).to_ascii_buffer())
 		if check(got.ok(), "talents %s: opened (%s)" % [bad[0], got.error]):
-			check(got.character.talents.felled == bad[1] and not got.fitted.is_empty(), "talents %s: what reads of it, and a note" % [bad[0]])
+			var want: Dictionary = bad[1]
+			check(got.character.talents.felled == want and not got.fitted.is_empty(), "talents %s: what reads of it, and a note" % [bad[0]])
 
 
 func _check_words() -> void:
@@ -331,15 +335,27 @@ func _check_words() -> void:
 			var card: InfoCard.Content = InfoCard.of_recipe(r, owner, inv, null)
 			check(InfoCard.height_of(card, InfoCard.rows_of(card).size()) <= InfoCard.BESIDE_MAX_H, "%s over %d: its card is no taller than the others" % [r.id, had])
 			check(card.says(NamesKo.hint("talent")) and card.says(NamesKo.talent_goes(had)) if had > 0 else card.says(NamesKo.hint("talent")), "%s over %d: the key, and what it costs" % [r.id, had])
-		check(UiText.width(NamesKo.recipe_label(r)) <= 120, "%s: its row's name" % NamesKo.recipe_label(r))
+			check(card.says(NamesKo.talent_does(r.rune)) and (had > 0 or card.says(NamesKo.TALENT_STAYS)), "%s over %d: what it does, and the first time that it stays" % [r.id, had])
+		check(UiText.width(NamesKo.recipe_label(r)) <= NamesKo.TALENT_ROW_W, "%s: its row's name" % NamesKo.recipe_label(r))
 		var d: WorldData = C.open_world(Vector2i(20, 20))
 		var p: Player = _player(d, C.feet(Vector2i(8, 8)), owner)
 		var has: ItemStack = piece(StringName(String(r.output) + "_earth"), r.rune, 20)
 		has.tempered = 3
 		p.inventory.slots[0] = has
 		var of: InfoCard.Content = InfoCard.of_gear(has, p.inventory, p)
-		check(of.says(NamesKo.talent_of(has)) and of.says(NamesKo.talent_does(r.rune)), "%s: the piece's card says it" % r.id)
+		check(of.says(NamesKo.talent_of(has)) and of.says(NamesKo.talent_does(r.rune, true)) and of.says(NamesKo.item_does(has.id, 0)), "%s: the piece's card says it" % r.id)
 		check(InfoCard.height_of(of, InfoCard.rows_of(of).size()) <= InfoCard.BAG_MAX_H, "%s: and fits" % r.id)
+		var other: ItemStack = ItemStack.new(StringName(String(r.output).replace("t2", "t1") + "_ice"), 1, 0)
+		if Gear.is_armor(r.output):
+			p.inventory.wear(other)
+		else:
+			p.inventory.slots[1] = other
+			p.inventory.select(1)
+		for left: int in [20, 0] as Array[int]:
+			has.durability = left
+			of = InfoCard.of_gear(has, p.inventory, p)
+			check(of.says(NamesKo.talent_of(has)) and of.says(NamesKo.talent_does(r.rune, true)), "%s beside another, %d left: said" % [r.id, left])
+			check(InfoCard.height_of(of, InfoCard.rows_of(of).size()) <= InfoCard.BAG_MAX_H, "%s beside another, %d left: and fits" % [r.id, left])
 		p.talents = null
 		check(InfoCard.of_gear(has, p.inventory, p).says(NamesKo.talent_of(has, true)), "%s: and that it rests in a session" % r.id)
 
@@ -370,6 +386,10 @@ func _check_host() -> void:
 	check(str(m.ops_refused).contains(Crafting.WHY_BAD_RECIPE), "the host refuses the row itself (%s)" % m.ops_refused)
 
 
+static func _shown(main: Main) -> Array[Crafting.Recipe]:
+	return main.hud.crafting.recipes.filter(func(r: Crafting.Recipe) -> bool: return r.rune > 0)
+
+
 func _check_game() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--test-no-spawns", "--test-no-creatures"]))
@@ -390,21 +410,20 @@ func _check_game() -> void:
 	station.kind = Crafting.ANVIL
 	station.rect = Rect2i(at + Vector2i.RIGHT, Vector2i.ONE)
 	station.map = d.map_id
-	var rows: Callable = func() -> Array: return main.hud.crafting.recipes.filter(func(r: Crafting.Recipe) -> bool: return r.rune > 0)
 	for n: int in Config.TALENT_ELITES:
 		main.open_crafting(station)
-		check_eq(rows.call().size(), 0, "%d felled: no row" % n)
+		check_eq(_shown(main).size(), 0, "%d felled: no row" % n)
 		main.close_crafting()
 		main.talents.count(HereticSim.HOUND)
 		main._watch_talents()
 		check(main.hud.notes_or_will(NamesKo.talent_count(HereticSim.HOUND, n + 1)), "the %d. is said" % (n + 1))
 	main.open_crafting(station)
-	var now: Array = rows.call()
+	var now: Array[Crafting.Recipe] = _shown(main)
 	check_eq(now.map(func(r: Crafting.Recipe) -> int: return r.rune), [Talents.FANGS, Talents.LEADER], "three: both of the hound's, for his weapon")
 	main.craft_row(main.hud.crafting.recipes.find(now[1]))
 	check_eq(p.inventory.selected_stack().rune, Talents.LEADER, "a press cuts it in")
 	check(p.inventory.count_of(&"ingot_silver") == 0 and p.inventory.count_of(&"crystal_fire") == 0 and main.hud.crafting.hammer == null, "and takes its price")
-	check_eq(rows.call().size(), 2, "the rows stay: the other is there to be had")
+	check_eq(_shown(main).size(), 2, "the rows stay: the other is there to be had")
 	main.close_crafting()
 	main.talents.count(HereticSim.ROOT)
 	main._watch_talents()

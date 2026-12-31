@@ -836,8 +836,9 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 	if r.is_repair():
 		var words: PackedStringArray = item(r.repair).split(" ", false)
 		return words[words.size() - 1] + " " + REPAIR
-	if r.rune > 0:
-		return TALENT_ROW % talent(r.rune)
+	if r.rune > 0:  # its own name, as wide as the anvil's window has room for beside three materials; its card says the rest
+		var name_of: String = talent(r.rune)
+		return name_of if UiText.width(name_of) <= TALENT_ROW_W else name_of.replace("두 번", "두번")
 	if r.moves():
 		return MOVE_ROW % ELEMENTS[Element.of(r.output)]
 	if r.enchants():  # R89: "은 검 · 불", with its tier: the bag may hold an iron one too, and both rows stand there
@@ -919,7 +920,7 @@ static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 	if r.moves():
 		return MOVE_DOES
 	if r.rune > 0:
-		return talent_does(r.rune) + " " + TALENT_STAYS
+		return talent_does(r.rune)
 	if r.enchants():
 		return element_does(r.output) + " " + ELEMENT_GOES
 	if not r.is_upgrade():
@@ -1693,13 +1694,15 @@ const TRICKS: Dictionary[StringName, Array] = {
 	&"flagellant": ["두 번의 돌진", "피의 서약"], &"priest": ["여럿을 덮는 손", "일으키는 기도"], &"hound": ["두 번의 이빨", "우두머리"],
 	&"bloated": ["넓은 웅덩이", "흩어지는 몸"], &"root": ["세 갈래 침", "숨는 뿌리"]}
 ## The talents (Talents), each named after the trick it is. ○ words.
-const TALENT_DOES: Array[String] = ["", "대시로 공격을 피한 바로 뒤의 한 번은 보통 적을 멈춰 세웁니다.",
-	"기본 공격으로 쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다(저마다 한 번).", "내가 밟고 선 웅덩이는 두 배로 빨리 마릅니다.",
-	"웅덩이를 밟는 동안 적이 나를 절반 거리에서야 알아봅니다."]
-const TALENT_STAYS: String = "부서져도 남고, 고치면 다시 듣습니다."
+const TALENT_DOES: Array[String] = ["", "대시로 피한 뒤의 첫 타격이 보통 적을 멈춥니다.",
+	"쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다.", "내가 밟고 선 웅덩이는 두 배로 빨리 마릅니다.", "웅덩이 안에서는 적이 나를 절반 거리에서 알아봅니다."]
+## And what the piece's own card has the room to add.
+const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} 안에.", " 기본 공격만, 적마다 한 번.", "", ""]
+const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"
+const TALENT_ROW_W: int = 55
 const TALENT_ALONE: String = " (혼자 할 때만)"
-const TALENT_GOES: String = "새기면 {name} 사라집니다."
+const TALENT_GOES: String = "{name} 대신 새깁니다."
 const TALENT_COUNT: String = "정예 {kind} {n}/{need} · 다 잡으면 재능이 열립니다"
 const TALENT_OPEN: String = "{kind}의 재능 둘이 열렸습니다 · 모루에서 은 {part}에 새기세요"
 const TALENT_KINDS: Dictionary[StringName, String] = {&"hound": "타락한 개", &"bloated": "부푼 자", &"root": "뿌리 아가리"}
@@ -1709,8 +1712,9 @@ static func talent(rune: int) -> String:
 	return TRICKS[Talents.kind_of(rune)][(rune - 1) % 2]
 
 
-static func talent_does(rune: int) -> String:
-	return TALENT_DOES[rune].format({"tiles": roundi(Config.TALENT_COWER_PX / Config.TILE), "cower": span(Config.TALENT_COWER_TICKS)})
+static func talent_does(rune: int, whole: bool = false) -> String:
+	return (TALENT_DOES[rune] + (TALENT_MORE[rune] if whole else "")).format({"tiles": roundi(Config.TALENT_COWER_PX / Config.TILE),
+		"cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (Config.TALENT_SLIP_TICKS / 60.0)})
 
 
 ## What is cut into `s`, for its card ("": nothing, or nothing this build knows). `alone`: it does nothing where he is.
@@ -1719,7 +1723,7 @@ static func talent_of(s: ItemStack, alone: bool = false) -> String:
 
 
 static func talent_goes(rune: int) -> String:
-	return TALENT_GOES.format({"name": josa(talent(rune), "이", "가")})
+	return TALENT_GOES.format({"name": talent(rune)})
 
 
 ## The `n`th elite of `kind` fell.

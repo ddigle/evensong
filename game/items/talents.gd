@@ -50,7 +50,8 @@ static func known(kind: StringName) -> bool:
 
 
 func count(kind: StringName) -> void:
-	felled[kind] = mini(felled.get(kind, 0) + 1, CharacterSave.FIT_MAX)
+	var had: int = felled.get(kind, 0)
+	felled[kind] = mini(had + 1, CharacterSave.FIT_MAX)
 	news.append(kind)
 
 
