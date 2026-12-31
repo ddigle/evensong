@@ -1687,7 +1687,12 @@ static func next_input(text: String, what: StringName, of: String, have: int, ne
 
 ## A station made and still in the bag: put it down (`village`: outside the start village; `green`: on that village's green).
 static func next_place(what: StringName, village: bool, green: bool = false) -> String:
-	return (NEXT_PLACE_GREEN if green else NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를")})
+	return (on_green(NEXT_PLACE_GREEN) if green else NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를")})
+
+
+## `text` that names the river village's green, south of its plaza on the map: the side it is on in the picture (side).
+static func on_green(text: String) -> String:
+	return text.replace("남쪽", side(2))
 
 
 static func next_enter2(way: Vector2i) -> String:
@@ -2195,7 +2200,7 @@ static func knows_refusal(why: String) -> bool:
 ## a green (REFUSALS_GREEN).
 static func refusal(why: String, what: String = "", green: bool = false) -> String:
 	var here: Dictionary = REFUSALS_FOR.get(what, {})
-	var text: String = here.get(why, REFUSALS_GREEN.get(why, "") if green else "")
+	var text: String = here.get(why, on_green(str(REFUSALS_GREEN.get(why, ""))) if green else "")
 	if text.is_empty():
 		text = REFUSALS.get(why, "")
 	if text.is_empty():

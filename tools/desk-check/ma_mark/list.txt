@@ -1,0 +1,1 @@
+script|film.gd|--look=ma --map=new --seed=8 --class=cleric --time=day --weather=clear --test-no-spawns --test-no-creatures --test-build=71,55:wall/72,55:wall/71,54:wall/69,54:wall

@@ -18,6 +18,7 @@ enum Look { AIM, THROW, REFUSED }
 var player: Player
 var map_cells: Vector2i = Vector2i.ZERO
 var look: Look = Look.AIM
+var _bare: bool = false  # AimMark3D shows it (MapCam.dotted)
 
 
 func _init() -> void:
@@ -50,6 +51,9 @@ func refresh() -> void:
 	if on and map_cells != Vector2i.ZERO:
 		on = cell.x >= 0 and cell.y >= 0 and cell.x < map_cells.x and cell.y < map_cells.y
 	visible = on
+	if _bare != MapCam.now.dotted:
+		_bare = not _bare
+		queue_redraw()
 	if on:
 		position = Vector2(cell * Config.TILE)
 
@@ -84,6 +88,8 @@ static func _add_unique(list: Array[Vector2i], p: Vector2i) -> void:
 
 
 func _draw() -> void:
+	if _bare:
+		return
 	var px: Array[Array] = pixels(look)
 	for p: Vector2i in px[1]:
 		draw_rect(Rect2(Vector2(p), Vector2.ONE), EDGE)

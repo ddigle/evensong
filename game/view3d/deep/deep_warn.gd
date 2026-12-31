@@ -62,14 +62,14 @@ func lies_on(ground: Dictionary[StringName, Variant]) -> void:
 
 
 ## `a`: the fight on the map shown (null: none); `me`: the feet of the player at this machine (INF: nobody); `lit`: whether the light of the skills'
-## pictures lies about (CastFx.lit): the signs hide more of it than of the bare stones.
-func follow(a: Arena, me: Vector2, lit: float = 0.0) -> void:
+## pictures lies about (CastFx.lit): the signs hide more of it than of the bare stones; `ringed`: whether his ring is drawn here (else it is AimMark3D's).
+func follow(a: Arena, me: Vector2, lit: float = 0.0, ringed: bool = true) -> void:
 	for part: ShaderMaterial in [material_override, under] as Array[ShaderMaterial]:
 		part.set_shader_parameter(&"lit", lit)
 	var all: Array[DeepSign] = []
 	if a != null:
 		all = signs(a)
-	if me != Vector2.INF:
+	if me != Vector2.INF and ringed:
 		all.append(DeepSign.ring(me, OWN_RING))
 	if all.size() > MOST:
 		all = foremost(all, me)

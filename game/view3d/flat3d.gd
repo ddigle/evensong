@@ -96,6 +96,14 @@ func follow(center: Vector2, above_center: Vector2) -> void:
 		above.canvas_transform = Transform2D(0.0, -above_corner)
 
 
+## What the shaders with warned.gdshaderinc in them go by, for this frame.
+func tell_signs(to: Array[ShaderMaterial]) -> void:
+	for m: ShaderMaterial in to:
+		m.set_shader_parameter(&"signs", signs.get_texture())
+		m.set_shader_parameter(&"flat_at", corner)
+		m.set_shader_parameter(&"flat_size", Vector2(size))
+
+
 ## A new map's upper picture: a px of the drawn picture for each of its own, `big` of them to a px of the game's, from world px `sheet`'s corner on. What is
 ## written there may stand between two px of the game's (Cards3D.up_of), so nothing is moved to whole ones.
 func write(sheet: Rect2, big: float) -> void:
