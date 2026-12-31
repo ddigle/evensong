@@ -427,6 +427,7 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 		_prop(FixtureView.ASH_SHRINE_BROKEN, &"ash_shrine_broken")
 		_prop(FixtureView.TOMB_SEALED, &"tomb_sealed")
 		_prop(FixtureView.TOMB_OPEN, &"tomb_open")
+		_prop(FixtureView.LOAD, &"pilgrim_load")
 		_prop(VillageView.TALES[&"farmer"], &"scarecrow")
 		_prop(VillageView.TALES[&"smith"], &"grindstone")
 		_prop(VillageView.TALES[&"miller"], &"pinwheel")
