@@ -525,6 +525,7 @@ func _ready() -> void:
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
 		net.deeds_told.connect(_on_deeds_told)
+		net.elite_counted.connect(func(kind: StringName) -> void: talents.count(kind))
 		net.collection_grew.connect(_note_entry)  # loop 12-24
 		net.choice_filled.connect(_on_choice_filled)
 		net.choices_opened.connect(_tell_choices)
@@ -3707,16 +3708,14 @@ func _log_boss(a: Arena) -> void:
 
 ## The deeds of this character, and the vow a boss was called back with (Vow; the character's file keeps both).
 var vow: Vow = Vow.new()
-## The talents open to this character, and the elites on the way to them (the character's file keeps it). In a session there are none of the rules yet.
+## The talents open to this character, and the elites on the way to them (the character's file keeps it), alone and in a session: there the host counts and tells
+## (NetSession.elite_counted).
 var talents: Talents = Talents.new()
 
 
 ## Whose rules they are now, and a word on each elite of the second dungeon felled until its kind's talents are open.
 func _watch_talents() -> void:
-	if not _in_session():
-		player.talents = talents
-	elif player.talents == null or player.talents == talents:
-		player.talents = Talents.new()  # what is cut into his gear works; what falls there is not counted for his character yet
+	player.talents = talents
 	var w: GameWorld = current_world()
 	hud.shot_marks.elites = Talents.marks(arena_here(), player)
 	if w != null and w.dust_view != null:
@@ -7207,7 +7206,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.chests = _craft_chests(at)
 	hud.crafting.vows = _vows_open()
 	hud.crafting.deeds = vow
-	hud.crafting.talents = null if _in_session() else talents
+	hud.crafting.talents = talents
 	hud.crafting.whence = _whence()
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at

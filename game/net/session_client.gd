@@ -568,6 +568,17 @@ func on_worn(payload: PackedByteArray) -> void:
 	s.members[w.x].worn_look = w.y
 
 
+## v29: an elite the local player fought fell. One of another size or kind is counted and dropped.
+func on_your_elite(payload: PackedByteArray) -> void:
+	if not s.active:
+		return
+	var kind: StringName = NetProtocol.decode_your_elite(payload)
+	if kind.is_empty():
+		s.bad_messages += 1
+		return
+	s.elite_counted.emit(kind)
+
+
 func on_joined(payload: PackedByteArray) -> void:
 	if not s.active or s.bots.finish_wait >= 0:
 		return
