@@ -12,7 +12,7 @@ instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // too
 void vertex() {
 	float down = foot_row(VERTEX, UV, length(MODEL_MATRIX[1].xyz));
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	vec4 p = PROJECTION_MATRIX * v;
+	vec4 p = on_screen(PROJECTION_MATRIX, v.xyz);
 	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 1.6 + down, 1.0);    // what is this near before him hides him without it: flowers, the grass he stands in
 	p.z = q.z / q.w * p.w;
 	POSITION = p;

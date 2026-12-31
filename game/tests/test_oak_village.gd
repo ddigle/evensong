@@ -110,7 +110,8 @@ func _check_kept() -> void:
 	var l: Village.Layout = Village.layout(kind)
 	var plots: Array = []
 	for p: Village.Plot in l.plots:
-		plots.append([String(p.id), p.tier, p.cells])
+		if p.id != Belfry.PLOT:  # floor in every world till its people build there (test_belfry)
+			plots.append([String(p.id), p.tier, p.cells])
 	var cells: String = var_to_str([l.size, l.altar, l.anchor, l.slots, l.solid, l.water, l.floor_cells, l.soil, l.trees, plots, l.fine])
 	if KEPT.has(kind):
 		check_eq(cells.md5_text(), KEPT[kind], "the village's cells are those the worlds made before were given")
@@ -203,7 +204,7 @@ func _check_raise() -> void:
 		check_eq(d.content_hash(), before, "raise_edits only reads")
 		var cells: int = 0
 		for p: Village.Plot in Village.layout_of(d).plots:
-			cells += p.cells.size() if p.tier <= tier else 0
+			cells += p.cells.size() if p.tier <= tier and p.id != Belfry.PLOT else 0
 		check_eq(edits.size(), cells, "tier %d: every cell of its plots" % tier)
 		NewWorldsTest.put(d, edits)
 		check(standing(d) == TIER_PLOTS[tier] and not Village.waiting(d, tier), "tier %d: %s stand" % [tier, standing(d)])
@@ -245,9 +246,30 @@ func _check_waits() -> void:
 	var lost: Array[String] = []
 	for id: int in heap.drop_ids():
 		var at: Vector2i = heap.drops[id].cell()
-		if heap.drops[id].count != 2 or not walk.has(at) or Village.keeps_clear(heap, at):
-			lost.append("%s walk=%s clear=%s" % [at - Village.origin_of(heap), walk.has(at), Village.keeps_clear(heap, at)])
-	check(lay > 30 and heap.drops.size() == lay and lost.is_empty(), "and the %d things lie beside them, on no plot nor way (%s)" % [lay, lost])
+		if heap.drops[id].count != 2 or not walk.has(at) or Village.plot_at(heap, at) != null or Village.covered(heap, at):
+			lost.append("%s walk=%s hidden=%s" % [at - Village.origin_of(heap), walk.has(at), Village.covered(heap, at)])
+	check(lay > 30 and heap.drops.size() == lay and lost.is_empty(), "and the %d things lie beside them, on no plot and behind no house (%s)" % [lay, lost])
+	# A few of them, in every village that grows: each by itself, on the villagers' ways, where no bush grows over it.
+	for kind: int in [Village.Kind.RIVER, Village.Kind.OAK, Village.Kind.NEAR]:
+		var few: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, kind)
+		var o: Vector2i = Village.origin_of(few)
+		# Where the anvil comes to stand: a way runs just north of it, which its picture hides (the river's stands off the ways: any of the plot).
+		var floor_of: Array[Vector2i] = Village.layout(kind).plot(&"smithy").cells
+		var anvil: Array[Vector2i] = floor_of.filter(func(c: Vector2i) -> bool: return Village.layout(kind).ways.has(c + Vector2i.UP))
+		check(anvil.is_empty() == (kind == Village.Kind.RIVER), "village %d: setup: a way behind the anvil" % kind)
+		if anvil.is_empty():
+			anvil = floor_of.slice(0, 2)
+		for i: int in 4:
+			EditLog.apply_to_data(few, EditLog.WorldEdit.drop_put(WorldData.Drop.new(few.new_drop_id(), &"stone_a", 1, 0,
+				(o + anvil[i % anvil.size()]) * Config.TILE + Vector2i(8, 8))))
+		var were: int = few.drops.size()
+		NewWorldsTest.put(few, Village.raise_edits(few, 1))
+		var ways_got: Dictionary[Vector2i, bool] = {}
+		for id: int in few.drop_ids():
+			var at: Vector2i = few.drops[id].cell()
+			if Village.layout(kind).ways.has(at - o) and not Village.covered(few, at) and not Movement.is_blocked(few, at + Vector2i.DOWN):
+				ways_got[at] = true
+		check(Village.raised(few, &"smithy") and few.drops.size() == were and ways_got.size() == 4, "village %d: four things on four cells of the ways, none behind the anvil (%s)" % [kind, ways_got.keys()])
 	# Nowhere to lay it: it stays, and so does the plot as it is.
 	var shut: WorldData = oak()
 	var ground: Array[Vector2i] = Village.layout_of(shut).plot(&"smithy").cells
@@ -502,6 +524,8 @@ func _check_view() -> void:
 func _check_shown(w: GameWorld, tier: int, what: String) -> void:
 	var wrong: PackedStringArray = []
 	for p: Village.Plot in Village.layout(kind).plots:
+		if p.id == Belfry.PLOT:
+			continue
 		var up: bool = p.tier <= tier
 		var own: Vector2i = _shown(w.village, p.id)
 		var stakes: Vector2i = _shown(w.village, p.id, true)

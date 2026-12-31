@@ -646,6 +646,25 @@ func _check_guest_told() -> void:
 		_apply(d, WildGrowth.by_entrance(d, day))
 		wait.call()
 		check_eq(_says_herbs(main), day == foggy + 4, "the herbs by the entrance, day %d: %s" % [day, _told(main)])
+	# ground taken back round a broken shrine: told of the same way, once
+	var by: Vector2i = d.footprints(WorldData.PLACEABLE_ASH_SHRINE)[0].position
+	d.set_value(WorldData.Layer.PLACEABLE, by, WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	_apply(d, Purify.edits_for(d, Reclaimed.round_of(by)))
+	for c: Vector2i in Reclaimed.lying(d, by):
+		d.set_value(WorldData.Layer.VEGETATION, c, 0)
+	for day: int in [foggy + 6, foggy + 7] as Array[int]:
+		main.hud._note_texts.clear()
+		main.hud._kept_back.clear()
+		p.begin_day(day)
+		main.net.client.hour.day = day
+		var back: Array[EditLog.WorldEdit] = Reclaimed.grows(d, day)
+		main.net.client.sprung.clear()
+		if not back.is_empty():
+			main.net.client.sprung = {Reclaimed.GREW: back.size(), Reclaimed.AT: by.y * d.size.x + by.x}
+		_apply(d, back)
+		wait.call()
+		var said: String = NamesKo.reclaimed_grew(d, by, Morning.middle_px(by) - main.player.sim_position)
+		check_eq(_told(main).count(said), int(day == foggy + 6), "ground taken back, day %d: %s" % [day, _told(main)])
 	main.net.role = NetSession.Role.OFFLINE
 	main.net.client = null
 	main.queue_free()

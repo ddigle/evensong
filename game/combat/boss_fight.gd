@@ -115,6 +115,13 @@ class Bolt:
 	var stopped_by: String = ""
 	## Which way it goes that a swing knocked out of the air (Swat; "struck").
 	var knocked: Vector2 = Vector2.ZERO
+	var knocked_by: int = 0  # his slot, in a session
+	## Talents.SPITS: it goes slowly now (shown: HereticKindsView), and the part of a tick of its way it still has for that.
+	var dragged: bool = false
+	var owed: float = 0.0
+	## The host tick at which that changed last (-1: never), and where it was before that tick's step (NetProtocol.foe_bolt_of).
+	var turned: int = -1
+	var turned_at: Vector2 = Vector2.ZERO
 	## Players it passed while they dodged (node instance ids: a dash through it).
 	var dodged: Dictionary[int, bool] = {}
 	## M12c: the tick it was let go, where from and its direction's angle (a late client gets it as a let-go event).

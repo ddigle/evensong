@@ -48,7 +48,7 @@ class Breaker:
 		return Vector2(clampf(_p.sim_position.x, on.position.x * Config.TILE + 8.0, on.end.x * Config.TILE - 8.0), on.end.y * Config.TILE + 8.0)  # before it
 
 	func _aim() -> Vector2:
-		return ShrineWatch.middle(on) - Vector2(0, Config.SHOT_DRAW_LIFT_PX) if _at_it() else super()  # the aim is measured from where a shot is drawn
+		return ShrineWatch.middle(on) + Combat.lifted(Config.SHOT_DRAW_LIFT_PX) if _at_it() else super()  # the aim is measured from where a shot is drawn
 
 	func _stays() -> bool:
 		return _at_it() or super()

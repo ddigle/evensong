@@ -17,7 +17,7 @@ void vertex() {
 	at = vec2((UV.x - 0.5) * 16.0, (1.0 - UV.y) * 24.0 - 1.0);    // in half dots, foot of the flame at 0
 	vec3 w = (MODEL_MATRIX * vec4(b, 1.0)).xyz;
 	veil_k = veil_behind(MODEL_MATRIX, VERTEX);
-	left_ = veil_k > 0.5 ? 0.0 : gone.x < 0.0 ? 1.0 - gate_gone(FEET, gone.x > -1.5) : gone.y > 0.0 ? 1.0 - smoothstep(gone.x, gone.y, dot(LOOK_FROM, w - FEET)) : 1.0;
+	left_ = veil_k > 0.5 ? 0.0 : gone.x < 0.0 ? 1.0 - gate_gone(FEET, gone.x > -1.5) : gone.y > 0.0 ? 1.0 - PLAY_BLUR * smoothstep(gone.x, gone.y, dot(LOOK_FROM, w - FEET)) : 1.0;
 	w += INV_VIEW_MATRIX[0].xyz * at.x * dot_size + vec3(0.0, 1.0, 0.0) * at.y * dot_size;
 	w += normalize(CAMERA_POSITION_WORLD - w) * 0.05;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(w, 1.0);

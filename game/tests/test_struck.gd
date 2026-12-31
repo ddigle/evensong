@@ -112,10 +112,10 @@ func _check_felled() -> void:
 			"put down by the leader's %s" % BossSim.ATTACK_NAMES[attack])
 	for what: StringName in seen:
 		check(NamesKo.FELLED_BY.has(what), "a word for %s" % what)
-	var help: int = maxi(UiText.width(NamesKo.down_line(true)), UiText.width(NamesKo.down_line(false)))
+	var room: int = Config.VIEW_SIZE.x - 2 * Hud.bars_end()  # clear of the bars, and as far on the other side
 	for what: StringName in NamesKo.FELLED_BY:
 		var line: String = NamesKo.down(what, 30)
-		check(line.ends_with(NamesKo.DOWN % 30) and UiText.width(line) <= help, "'%s' is no wider than the help under it (%d of %d px)" % [line, UiText.width(line), help])
+		check(line.ends_with(NamesKo.DOWN % 30) and UiText.width(line) + 2 * Hud.NOTE_PAD <= room, "'%s' has the room (%d of %d px)" % [line, UiText.width(line), room])
 	check_eq(NamesKo.down(&"", 30), NamesKo.DOWN % 30, "not known: as it was")
 	# A guest is told by its number.
 	for what: StringName in NamesKo.FELLED_BY:

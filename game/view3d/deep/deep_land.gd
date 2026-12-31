@@ -87,6 +87,8 @@ func teeth() -> DeepBag:
 			var n: int = 0
 			while n < 13 and plan.rock(x, y - n):
 				n += 1
+			if plan.turned and n >= 5:  # the floors that lie behind it are those to the west and the north-west too
+				n = mini(n, 1 + mini(plan.steps_to_floor(x, y, Vector2i(-1, 0), 12), plan.steps_to_floor(x, y, Vector2i(-1, -1), 12)))
 			if n < 5 or n > 12 or minf(deep(x - 1, y), deep(x + 1, y)) < 3.0:
 				continue
 			var foot: float = plan.high(x, y).x

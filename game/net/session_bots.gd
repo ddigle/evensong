@@ -85,6 +85,7 @@ func local_action() -> NetBot.Action:
 			a.interact = Input.is_action_pressed(&"interact")
 			a.skill = Input.is_action_just_pressed(&"skill_1")  # M6b: the potion throw in sessions too
 			a.skill_slot = p.aim.read(p)  # M9c: the keys 2 3 R
+			a.drink = Input.is_action_just_pressed(&"drink_heal")
 			a.far = TorchThrow.wanted()
 	if p != null and p.ui_locked:
 		if a.skill or a.skill_slot >= 0:
@@ -97,6 +98,7 @@ func local_action() -> NetBot.Action:
 		a.dash = false
 		a.interact = false
 		a.skill = false
+		a.drink = false
 	return a
 
 

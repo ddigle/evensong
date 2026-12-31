@@ -35,6 +35,7 @@ const ACTIONS: Array[Array] = [
 	[&"toggle_inventory", "가방·제작"], [&"craft_hand", "손 제작"], [&"collection", "컬렉션"],
 	[&"hotbar_prev", "핫바 왼쪽"], [&"hotbar_next", "핫바 오른쪽"], [&"hotbar_swap", "무기 바꾸기"],
 	[&"skill_1", "스킬 1"], [&"skill_2", "스킬 2"], [&"skill_3", "스킬 3"], [&"skill_signature", "고유 스킬"],
+	[&"drink_heal", "회복 물약"],
 ]
 
 ## Playtest 12-11 (p2-menus-5a): short names for the keys the engine names with long English words ('BracketLeft', 'Kp 1', 'CapsLock'), shown

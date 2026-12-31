@@ -1,13 +1,18 @@
 class_name Ambush
 extends RefCounted
 ## The ambush rooms of a dungeon (docs/design/foes.md, 발굴 2; QuietRooms; Config.AMBUSH): whoever steps on the middle of one hears steps, and a
-## wave comes in by the ways into it, one after the other, the last an elite (● R70: only deep in; in a room nearer the arrival an ordinary one with a crystal on it). No door closes (a world saved with it shut would hold
+## wave comes in by the ways into it, one after the other, in the order of the day (order_on), the last an elite (● R70: only deep in; in a room nearer the arrival an ordinary one with a crystal on it). No door closes (a world saved with it shut would hold
 ## them). Stepped by its arena (Arena.step) while someone is on the map; of it only the last heretic's crystal and the elites' rest are saved.
 
 class Place:
 	extends RefCounted
 	var floor: Rect2i
 	var rest: int = 0  ## ticks before it can be sprung again
+	var shut: bool = false  ## quiet for who is in it (FirstVisit)
+
+## The day a world first beat one of each dungeon, as 1 + the day by so many as there are orders: a number by its name among the villagers' favours (WorldProgress.tales, as
+## LampHelp's; no villager's name has a colon). Nobody is told of it.
+const KEYS: Dictionary[int, StringName] = {Config.MAP_DUNGEON: &"ambush:1", Config.MAP_DUNGEON2: &"ambush:2"}
 
 var places: Array[Place] = []
 ## The wave under way: the kinds still to come (the last one the elite), ticks to the next, where they go and after whom.
@@ -19,6 +24,9 @@ var after: int = 0
 var came: Array[HereticSim] = []
 var on: bool = false
 var shut_out: int = 0
+## The order it comes in (0: Config.AMBUSH's, i: AMBUSH_OTHERS' i-th), and the one a bot or a test has it come in whatever the day (-1: the day's).
+var order: int = 0
+var always: int = -1
 ## Times one was sprung, and times one was over: nobody more to come, whoever came fallen (both told: Arena.told).
 var sprung: int = 0
 var beaten: int = 0
@@ -42,10 +50,37 @@ func fought() -> bool:
 	return under_way() or came.any(func(h: HereticSim) -> bool: return h.alive() and (h.has_target or not h.march.is_empty()))
 
 
-## The wave for `people_pct` percent of a lone player's (Arena.people_pct): the row's kinds over and over, then its elite.
-static func wave(map: int, people_pct: int) -> Array[StringName]:
+## How many orders the ambushes of `map` come in.
+static func orders(map: int) -> int:
+	var others: Array = Config.AMBUSH_OTHERS.get(map, [])
+	return 1 + others.size()
+
+
+static func _other(map: int, i: int) -> Dictionary:
+	var others: Array = Config.AMBUSH_OTHERS.get(map, [])
+	return others[i - 1] if i >= 1 and i <= others.size() else {}
+
+
+## The order of an ambush of `map` today, in the world of `p` and `world_seed`: Config.AMBUSH's till one there was beaten and on the day it was, then all of them by turns, another each day;
+## which way round is the seed's. A number that cannot be one counts as none.
+static func order_on(p: WorldProgress, world_seed: int, map: int) -> int:
+	var n: int = orders(map)
+	var first: int = p.tale(KEYS[map]) if p != null and KEYS.has(map) else 0
+	if n < 2 or first < 1 or first > n:
+		return 0
+	return posmod((p.day + 1 - first) * (1 if posmod(hash([world_seed, map, "ambush"]), 2) == 0 else -1), n)
+
+
+## One of `map` was beaten: the first time, its world's others take their turns from tomorrow on.
+static func learnt(p: WorldProgress, map: int) -> void:
+	if p != null and KEYS.has(map) and (p.tale(KEYS[map]) < 1 or p.tale(KEYS[map]) > orders(map)):
+		p.tales[KEYS[map]] = 1 + posmod(p.day, orders(map))
+
+
+## The wave for `people_pct` percent of a lone player's (Arena.people_pct), in order `turn`: the row's kinds over and over, then its elite.
+static func wave(map: int, people_pct: int, turn: int = 0) -> Array[StringName]:
 	var out: Array[StringName] = []
-	var row: Array = Config.AMBUSH.get(map, [])
+	var row: Array = _other(map, turn).get("kinds", Config.AMBUSH.get(map, []))
 	if row.is_empty():
 		return out
 	var n: int = row.size() * people_pct / 100
@@ -67,11 +102,15 @@ func step(a: Arena, players: Array[Player]) -> void:
 		on = false
 		came.clear()
 		beaten += 1
+		if shut_out < Config.AMBUSH_SHUT_OUT:
+			learnt(WorldProgress.of(a.data), a.map_id)
 		a.told.emit(NetProtocol.Note.AMBUSH_BEATEN, middle, 0)
 	if a.boss != null and a.boss.sim != null and a.boss.sim.awake():
 		return
 	for p: Place in places:
-		if p.rest > 0:
+		var within: bool = players.any(func(who: Player) -> bool: return p.floor.has_point(Aim.feet_cell(who.sim_position)))
+		p.shut = within and (p.shut or a.first_visit != null and a.first_visit.holds(FirstVisit.AMBUSH))
+		if p.rest > 0 or p.shut:
 			continue
 		for who: Player in players:
 			if who.vitals.alive() and _on_middle(p.floor, Aim.feet_cell(who.sim_position)):
@@ -85,13 +124,15 @@ static func _on_middle(r: Rect2i, c: Vector2i) -> bool:
 
 ## Only once the wave's last can be an elite (Arena.elite_rest: the income's ceilings) and there is a way in for it.
 func _spring(a: Arena, players: Array[Player], p: Place, who: Player) -> void:
-	var kinds: Array[StringName] = wave(a.map_id, a.people_pct())
 	if a.elite_rest > Config.AMBUSH_WARN_TICKS:
 		return
 	if _ways_in(a, players, p.floor, Aim.feet_cell(who.sim_position), 1).is_empty():
 		p.rest = Config.NET_TICK_RATE  # walled in: looked at again in a second
 		return
-	waiting = kinds
+	order = always if always >= 0 else order_on(WorldProgress.of(a.data), a.data.world_seed, a.map_id)
+	if wave(a.map_id, 100, order).front() == HereticSim.ROOT and _root_ground(a, players, p.floor) == Walls.NO_CELL:
+		order = 0  # purified: no ground for it to begin on
+	waiting = wave(a.map_id, a.people_pct(), order)
 	next_in = Config.AMBUSH_WARN_TICKS
 	middle = Aim.feet_cell(who.sim_position)
 	after = who.get_instance_id()
@@ -101,14 +142,16 @@ func _spring(a: Arena, players: Array[Player], p: Place, who: Player) -> void:
 	shut_out = 0
 	sprung += 1
 	a.count("ambushes")
-	a.told.emit(NetProtocol.Note.AMBUSHED, middle, 0)
+	if a.first_visit != null:
+		a.first_visit.begun(FirstVisit.AMBUSH)
+	a.told.emit(NetProtocol.Note.AMBUSHED, middle, order)
 
 
 ## The next of the wave; with no way in now (the players went out to meet it, or shut a door) it waits a gap more. The AMBUSH_SHUT_OUT-th time
 ## in a row the rest give up: who kept them out has won, but without the last one's reward.
 func _send(a: Arena, players: Array[Player]) -> void:
-	var together: int = Config.AMBUSH_TOGETHER.get(a.map_id, 1)
-	next_in = Config.AMBUSH_GAPS.get(a.map_id, Config.AMBUSH_GAP_TICKS)
+	var together: int = _other(a.map_id, order).get("together", Config.AMBUSH_TOGETHER.get(a.map_id, 1))
+	next_in = _other(a.map_id, order).get("gap", Config.AMBUSH_GAPS.get(a.map_id, Config.AMBUSH_GAP_TICKS))
 	var room: Rect2i = _room()
 	var ways: Array[Vector2i] = []
 	if together == 1:
@@ -184,7 +227,7 @@ func _one(a: Arena, players: Array[Player], room: Rect2i, from: Vector2i) -> voi
 	if kind == HereticSim.ROOT:
 		var ground: Vector2i = _root_ground(a, players, room)
 		if ground == Walls.NO_CELL:
-			kind = HereticSim.HOUND
+			kind = HereticSim.BLOATED if last else HereticSim.HOUND
 		else:
 			at = Arena.spawn_feet(ground)
 	var deep: bool = a.deep_cells().has(room.get_center())

@@ -361,7 +361,7 @@ func _draw_ground() -> void:
 					if not DeepWarn.tells:
 						LeaderArt.warn_cleave(ground, b)
 				else:
-					LeaderArt.draw_sweep(ground, b, t - BossSim.strike_tick(b.attack))
+					LeaderArt.draw_sweep(ground, b, t - BossSim.strike_tick(b.attack), boss.rig.scale.x < 0.0)
 			BossSim.Attack.VOLLEY:
 				if t < BossSim.strike_tick(b.attack) and not DeepWarn.tells:
 					LeaderArt.warn_volley(ground, fight, self)
@@ -453,6 +453,13 @@ static func moved(at: Vector2, high: float) -> Vector2:
 		return Vector2.ZERO
 	var up: Vector2 = up_of.call(at, high)
 	return -up
+
+
+## How far over the ground from under a bolt the line that tells of it is drawn (a crossbow's, the volley's lanes): where the bolt is seen, lifted like a
+## shot. With the ground turned under the camera (● R124) the map's north is no way up in the picture: that line lay along one edge of where the bolt hits.
+## There it goes from feet to feet (as DeepWarn's), in the middle of it.
+static func line_off() -> Vector2:
+	return Vector2(0.0, -Config.SHOT_DRAW_LIFT_PX) if MapCam.now.turns == 0 else Vector2.ZERO
 
 
 static func _dot(ci: CanvasItem, at: Vector2, c: Color) -> void:

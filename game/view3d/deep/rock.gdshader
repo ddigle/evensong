@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled;
 // A wide dungeon's rock (DeepRock): hewn stones and broken faces, and the tops, which sink into the dark away from the floors.
+#include "res://view3d/deep/gate.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D ways : hint_default_white, filter_nearest, repeat_disable;
 uniform sampler2D top_ : source_color, filter_linear_mipmap, repeat_enable;
@@ -17,9 +18,6 @@ uniform vec2 lip = vec2(0.75, 2.6);   // tiles from the floor between which the 
 uniform float air = 0.10;    // how much of the lamps' air
 uniform float cap = 0.55;    // right beside a flame the light is held back, the stone stays stone
 uniform float spill = 0.8;   // how far a lamp's light bends up over the edge on to the tops
-uniform vec4 gate = vec4(0.0);    // the rock round the stairs (x0, z0, x1, z1): the only one that stands up before a floor to its north; there a round window opens about people behind it
-uniform vec4 folk[12];       // x, z, half width, height of each
-uniform int many = 0;
 varying vec3 wn;
 varying vec3 at;
 void vertex() {
@@ -40,17 +38,7 @@ vec3 way(vec3 d, vec3 n, float much) {
 	return normalize(n * max(d.z, 0.2) + (t * d.x + b * d.y) * much);
 }
 void fragment() {
-	if (at.x > gate.x && at.x < gate.z && at.z > gate.y && at.z < gate.w && at.y > 0.35) {
-		vec3 eye = CAMERA_POSITION_WORLD;
-		for (int i = 0; i < many; i++) {
-			if (folk[i].y > gate.y + 0.1) { continue; }
-			vec3 p = at + (at - eye) * (at.z - folk[i].y) / (eye.z - at.z);
-			vec2 w = vec2((p.x - folk[i].x) / folk[i].z, (p.y - folk[i].w * 0.5) / (folk[i].w * 0.62));
-			float r = dot(w, w);
-			vec2 dot_ = floor(vec2(at.x + at.z, at.y) * 32.0);
-			if (r < 1.0 || (r < 1.45 && mod(dot_.x + dot_.y, 2.0) < 0.5)) { discard; }
-		}
-	}
+	if (gate_open(at, CAMERA_POSITION_WORLD)) { discard; }
 	vec4 m = texture(land, (at.xz - frame.xy) / frame.zw);
 	bool above = UV.y * float(textureSize(atlas, 0).y) < 767.9;
 	vec4 c;

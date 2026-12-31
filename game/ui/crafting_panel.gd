@@ -97,12 +97,16 @@ var chests: Array[WorldData.Chest] = []
 var pinned: Crafting.Recipe = null
 ## The metal of the last repair, hot (Main.craft_row sets and steps it; null: none).
 var hammer: Hammer = null
+## The repairs on top of the list: of what was worth one when it opened (Crafting.due). They keep their places while it is open, mended or not.
+var mends: Array[Crafting.Recipe] = []
 ## Its blows in time one after another since the window opened: they ring up a scale (SfxScene.HAMMER_STEPS). One that misses starts it again.
 var in_time: int = 0
 ## Whether others may fight along (Main.open_crafting: in a session): a vow's card says what it asks then.
 var shared: bool = false
 ## The vows a boss may be called back with now (Vow; Main._vows_open: none already done): a row each, under the plain call's.
 var vows: Array[StringName] = []
+## The talents open to him (null: none may be cut in here), a row each for what silver gear he has with him.
+var talents: Talents = null
 ## Whose vows they are (the day's card says how many he has done).
 var deeds: Vow = Vow.new()
 ## Where what a row is short of is to be had (Main._whence; null: not known).
@@ -132,9 +136,11 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 	_rests = get_local_mouse_position()
 	visible = true
 	recipes.clear()  # the repair rows kept for the last opening
+	mends = Crafting.due(at.kind, inv)
 	refresh()
 	selected = first_pick()
 	_keep_in_view()
+	_show_new()
 	queue_redraw()
 
 
@@ -152,20 +158,30 @@ func refresh() -> void:
 	_batch = null
 	var was: Crafting.Recipe = selected_recipe()
 	var now: Array[Crafting.Recipe] = []
+	var cuts: Array[Crafting.Recipe] = []
 	if station != null and inventory != null:
 		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory, progress)
 		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
-			if shown.has(r) or ((r.is_repair() or r.enchants()) and recipes.has(r)):
+			if shown.has(r) or ((r.is_repair() or r.enchants()) and not r.for_him() and recipes.has(r)):
 				now.append(r)
 				if not r.call.is_empty():
 					now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.call == r.call and vows.has(v.vow)))
 		now.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return (v.tomb or v.day) and vows.has(v.vow)))
+		cuts = Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.rune > 0 and talents != null and talents.open(v.rune) \
+			and v.allows(class_id) and Gear.to_enchant(inventory, v.inputs[0].items()) != null)
+		var silver: StringName = Vow.silver(class_id)
+		if progress != null:
+			progress.name_gleams = deeds.gleams_on(silver, class_id)
+		if not shared and not deeds.goes_by(silver, class_id).is_empty():  # one that has its gleam only while it stands there: just made
+			cuts.append_array(Crafting.recipes_for(station.kind).filter(func(v: Crafting.Recipe) -> bool: return v.gleams and v.allows(class_id) \
+				and Gear.to_enchant(inventory, v.inputs[0].items()) != null and (recipes.has(v) or not deeds.gleams_on(silver, class_id))))
 	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
 		# The element that was on the piece can be put on again now: its row goes to the end, not above the one just pressed.
 		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))
 		kept.append_array(now.filter(func(r: Crafting.Recipe) -> bool: return not recipes.has(r)))
 		now = kept
-	recipes = Crafting.own_first(now, class_id)
+	recipes = Crafting.under_their_gear(Crafting.own_first(now, class_id), cuts)
+	recipes = Crafting.due_first(recipes, mends)
 	if recipes.has(was):
 		selected = recipes.find(was)
 	selected = clampi(selected, 0, maxi(recipes.size() - 1, 0))
@@ -175,9 +191,10 @@ func refresh() -> void:
 
 
 ## Playtest 12-11 (craft-4): the row the panel opens on: the first altar upgrade whose relic is in the bag and that has not raised the altar yet
-## (its tier not passed), else the first row that may be made now, else the first.
-func first_pick() -> int:
-	for i: int in recipes.size():
+## (its tier not passed), else the first row that may be made now, else the first. Of those from `from` to before `to` (-1: all).
+func first_pick(from: int = 0, to: int = -1) -> int:
+	var end: int = recipes.size() if to < 0 else mini(to, recipes.size())
+	for i: int in range(from, end):
 		var r: Crafting.Recipe = recipes[i]
 		if not r.is_upgrade() or r.inputs.any(func(ing: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, ing) < ing.count):
 			continue
@@ -185,13 +202,29 @@ func first_pick() -> int:
 		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_MAX:
 			return i
 	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion)
-		for i: int in recipes.size():
-			if recipes[i].day or recipes[i].tomb:
-				continue  # it costs nothing, so it always could: it waits to be looked for
+		for i: int in range(from, end):
+			if recipes[i].day or recipes[i].tomb or recipes[i].for_him():
+				continue  # it costs nothing, so it always could: it waits to be looked for; and a talent or a gleam is chosen, never pressed by the way
 			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface, chests).is_empty() \
 					and (not exact or Crafting.exact_inputs(inventory, recipes[i], chests)):
 				return i
-	return 0
+	return from
+
+
+## The first time he opens it after a kind's talents did (Talents.fresh), their rows are in view under the one that makes their piece, wherever the frame would
+## have rolled the list: it goes on what may be made there. They are not framed: a press would take the price.
+func _show_new() -> void:
+	if talents == null or talents.fresh.is_empty():
+		return
+	var at: int = recipes.find_custom(func(r: Crafting.Recipe) -> bool: return talents.fresh.has(Talents.kind_of(r.rune)))
+	if at < 0:
+		return
+	talents.fresh = talents.fresh.filter(func(k: StringName) -> bool: return not recipes.any(func(r: Crafting.Recipe) -> bool: return Talents.kind_of(r.rune) == k))
+	if in_view(at - 1) and in_view(at) and in_view(at + 1):
+		return
+	first = clampi(at - 1, 0, maxi(recipes.size() - fit(), 0))
+	if not in_view(selected):
+		selected = first_pick(first, first + fit())
 
 
 ## Where the mouse was when a key last moved the frame (INF: it has moved since). A click there, on another row than the framed one (whose
@@ -288,6 +321,12 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 			and Crafting.takes_from(r, pinned, class_id, inventory, progress, surface, chests):
 		c.line(InfoCard.pin_takes(pinned), InfoCard.BAD)
 		InfoCard.make_room(c, [NamesKo.HAMMER_AFTER_MADE, NamesKo.hammer_then(), NamesKo.hint("craft_many"), NamesKo.item_note(r.output), NamesKo.recipe_does(r), NamesKo.hint("craft"), NamesKo.hint("repair")])
+	if r.gleams:
+		var named: StringName = deeds.goes_by(r.output, class_id)
+		if not named.is_empty():
+			c.blocks.insert(1, [[NamesKo.gleam_on(named), Vow.gleam(named)]])
+			if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:  # with where the silver is to be had
+				c.reword(NamesKo.GLEAM_DOES, NamesKo.GLEAM_DOES_SHORT)
 	if r.day and deeds.next_name() > 0:
 		c.line(NamesKo.day_count(deeds), UiText.DIM)
 		if InfoCard.height_of(c, InfoCard.rows_of(c).size()) > InfoCard.BESIDE_MAX_H:
@@ -304,7 +343,7 @@ func card(who: Player = null, quiet: bool = false) -> InfoCard.Content:
 ## (its frame), and a list of `total` rows that do not all fit keeps MORE_H px under its rows for the line that counts the rest.
 ## A panel `wide` px wide that reaches over the bag's slots ends above them.
 static func rows_fit(view: Vector2i, total: int = 0, wide: int = 0) -> int:
-	var bottom: int = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, view).position.y - 1 - SKILL_ROW_GAP
+	var bottom: int = Hud.skill_row_top(Config.HOTBAR_SLOTS, view) - SKILL_ROW_GAP
 	if view.x - MARGIN - wide < Hud.slot_origin(Config.HOTBAR_SLOTS - 1, Config.HOTBAR_SLOTS, view).x + Hud.SLOT:
 		bottom = mini(bottom, Hud.slot_origin(Config.INVENTORY_SLOTS - 1, Config.HOTBAR_SLOTS, view).y)
 	var room: int = bottom - MARGIN - 2 * PAD - HEADER + ROW_GAP
@@ -352,6 +391,16 @@ func _wide() -> int:
 ## Whether row `i` is in view (M7a: the rows scroll).
 func in_view(i: int) -> bool:
 	return i >= first and i < first + fit() and i < recipes.size()
+
+
+## The line under the repairs on top (mends), as the one under the heading: what is made begins there. No size: there are none, or the last of them is out of
+## view.
+func rule_rect() -> Rect2i:
+	var last: int = recipes.filter(func(r: Crafting.Recipe) -> bool: return mends.has(r)).size() - 1
+	if last < 0 or not in_view(last) or not in_view(last + 1):
+		return Rect2i()
+	var row: Rect2i = row_rect(last)
+	return Rect2i(row.position.x, row.end.y, row.size.x, 1)
 
 
 ## Row `i`'s rect (its input slot to its mark), where it is drawn (M7a: counted from the first row in view).
@@ -487,6 +536,7 @@ func _draw() -> void:
 		var missed: bool = hammer != null and (hammer.blow == Hammer.Blow.EARLY or hammer.blow == Hammer.Blow.LATE)
 		UiText.draw(self, head_word_at(pin), pin, InfoCard.keys() if hammer == null else UiText.DIM if missed else UiText.GOLD)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
+	draw_rect(Rect2(rule_rect()), Hud.SELECT_INNER)
 	for i: int in recipes.size():
 		if not in_view(i):
 			continue
@@ -500,10 +550,10 @@ func _draw() -> void:
 		_inputs(i)
 		_pixels(ARROW, arrow_at(i), Hud.DIGIT)
 		_slot(output_slot(i), made, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
-		if not r.vow.is_empty():
-			_vow_tag(output_slot(i))
+		if not r.vow.is_empty() or r.for_him():
+			_vow_tag(output_slot(i), tag_ink(r))
 		var whose: String = whose_only(r, class_id)
-		if not r.classes.is_empty() and whose.is_empty():
+		if not r.classes.is_empty() and whose.is_empty() and not r.for_him():
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2), MARK_OK)
 		if refused and (hammer == null or r != hammer.recipe):
 			draw_rect(Rect2(row_rect(i)), DIM)
@@ -639,7 +689,7 @@ func _slot(o: Vector2i, item: StringName, count: int, grade: int, durability: in
 	if grade == ItemDB.Grade.FINE:
 		draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), Hud.FINE_MARK)
 	if count > 1:
-		Hud.draw_digits(self, count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
+		Hud.draw_count(self, count, o + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3))
 	if durability >= 0:
 		Hud.draw_durability(self, o, durability, Gear.max_durability(item))
 
@@ -664,14 +714,24 @@ func _raw_mark(tex: Texture2D, o: Vector2i) -> void:
 	draw_texture_rect(tex, at, false)
 
 
-## On the output slot at `o`: this row is a vow's.
-func _vow_tag(o: Vector2i) -> void:
+## On the output slot at `o`: this row is a vow's, a talent's or a gleam's, on paper of `ink`.
+func _vow_tag(o: Vector2i, ink: Color) -> void:
+	var inks: Dictionary[String, Color] = VOW_TAG_INKS.duplicate()
+	if ink != inks["i"]:
+		inks["i"] = ink
+		inks["s"] = ink.darkened(0.25)
 	var at: Vector2i = o + Vector2i(Hud.SLOT - 4, Hud.SLOT - 7)
 	for y: int in VOW_TAG.size():
 		var row: String = VOW_TAG[y]
 		for x: int in row.length():
 			if row[x] != ".":
-				draw_rect(Rect2(Vector2(at + Vector2i(x, y)), Vector2.ONE), VOW_TAG_INKS[row[x]])
+				draw_rect(Rect2(Vector2(at + Vector2i(x, y)), Vector2.ONE), inks[row[x]])
+
+
+## The paper of row `r`'s tag: ivory, but the gleam's the colour the name he goes by now would have.
+func tag_ink(r: Crafting.Recipe) -> Color:
+	var named: StringName = deeds.goes_by(r.output, class_id) if r.gleams else &""
+	return Vow.gleam(named) if not named.is_empty() else VOW_TAG_INKS["i"]
 
 
 ## `rows` ("1" = lit) at `at` in `color`.

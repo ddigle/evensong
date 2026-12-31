@@ -16,8 +16,13 @@ extends RefCounted
 
 ## Playtest night-9 (● §9: the counters need a line to read). PROVISIONAL (by eye): the aim line and the charge arrow run as far as the bolt or
 ## the charge would (its kind's bolt_range_px / charge_px, stopped by the first tile that stops it, the bolt by the light too): 2 px dots
-## every *_DOT_PX with a dark 1 px edge, turning AIM_HOT in the telegraph's last AIM_HOT_TICKS. The charge's dots start CHARGE_START_PX out.
-const AIM_DOT_PX: float = 6.0
+## with a dark 1 px edge, turning AIM_HOT in the telegraph's last AIM_HOT_TICKS. The charge's dots, every CHARGE_DOT_PX, start CHARGE_START_PX out.
+## The aim line's, every AIM_STEP_PX from AIM_START_PX on, each draw a tail of AIM_TAIL_PX after them and run AIM_RUN_PX a tick to where the bolt will go: of
+## dots that stood still nobody could tell from which end of the line it comes (six AIs who saw it the first time: 4 of 6 ways right, by guessing; with the tail 6 of 6).
+const AIM_START_PX: float = 12.0
+const AIM_STEP_PX: float = 14.0
+const AIM_TAIL_PX: int = 7
+const AIM_RUN_PX: float = 0.8
 const CHARGE_DOT_PX: float = 6.0
 const CHARGE_START_PX: float = 10.0
 const AIM_HOT_TICKS: int = 12
@@ -45,8 +50,13 @@ const BURN_RING_SHARE: float = 0.6
 ## R84 (night-5, 사람이 정함: the fire's rule stays, step out of it): a fire the local player's feet stand in gets its reach drawn as a bright
 ## ring (the saint's slam warning's orange on scarlet), so the stagger reads as "move". Main sets watch_feet every tick (INF: nobody to watch).
 static var watch_feet: Vector2 = Vector2.INF
+## The local player (Main._watch_talents): a pool that his talent dries has a rim (Talents.WIDE).
+static var watched: Player = null
 ## IMPL (2-4a): a thing first seen this many ticks after it was made is an old one (a map entry's snapshot), silent: more than a late event's delay.
 const LATE_TICKS: int = 30
+## PROVISIONAL (by eye): the light behind a bolt a talent slows (_add_drag), in the talents' colour: each dot's way behind it and its side (px).
+const DRAG_DOTS: Array[Vector2] = [Vector2(9, 2), Vector2(13, 2), Vector2(17, 1), Vector2(21, 1)]
+const DRAG: NodePath = ^"Halo"
 
 var arena: Arena
 var entities: Node2D
@@ -146,9 +156,12 @@ func sync() -> void:
 			var sp: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 			sp.rotation = Ground3D.lies_at(b.dir)
 			sp.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
+			_add_drag(n, b.dir)
 			bolts[b.id] = n
 			_sound(&"crossbow", "bolt%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
+		(n.get_node(^"Sprite") as Sprite2D).visible = not MapCam.now.dotted  # Stuck3D draws it there
+		(n.get_node(DRAG) as Node2D).visible = b.dragged
 	_drop_missing(bolts, seen)
 	_sync_spits()
 	var flying: Dictionary[int, bool] = {}
@@ -208,15 +221,19 @@ func sync() -> void:
 		_heard[k] = false
 
 
-## Whose prayer is under way (null: nobody's): the chapel's priest or the procession's. His are the ring on the floor and the halo (PrayerHalo).
+## Whose prayer is under way (null: nobody's): the chapel's priest or the procession's, or who puts a lamp out (Snuffer), shown alike. His are the ring on the floor and the halo (PrayerHalo).
 static func at_prayer(a: Arena) -> HereticSim:
 	if a.chapel != null:
 		return a.chapel.priest if a.chapel.ring_px() > 0.0 else null
+	if a.snuffer != null and a.snuffer.stood > 0:
+		return a.snuffer.him
 	return a.procession.priest if a.procession != null and a.procession.ring_px() > 0.0 else null
 
 
 ## How far it has come (0..1).
 static func prayer(a: Arena) -> float:
+	if a.snuffer != null and a.snuffer.stood > 0:
+		return a.snuffer.fill()
 	return a.chapel.fill() if a.chapel != null else a.procession.fill() if a.procession != null else 0.0
 
 
@@ -224,6 +241,8 @@ static func prayer(a: Arena) -> float:
 func prayer_ring() -> float:
 	if DeepWarn.tells:
 		return 0.0
+	if arena.snuffer != null and arena.snuffer.stood > 0:
+		return arena.snuffer.ring_px()
 	return arena.chapel.ring_px() if arena.chapel != null else arena.procession.ring_px() if arena.procession != null else 0.0
 
 
@@ -237,7 +256,7 @@ func _ground_key() -> Array:
 	key.append(-1)
 	for pool: Arena.Fire in arena.pools:
 		key.append_array([pool.id, pool.pos, pool.radius, pool.age / HereticArt.FX_FRAME_TICKS,
-			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0), pool.rising()])
+			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0), pool.rising(), _drying(pool)])
 	key.append(-1)
 	if not DeepWarn.tells:
 		key.append_array(reaches(arena))
@@ -264,11 +283,13 @@ func _sync_spits() -> void:
 				(part as Sprite2D).rotation = Ground3D.lies_at(b.dir)
 				(part as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
 				(part as Sprite2D).offset = _fx_offset("spit")
+			_add_drag(n, b.dir)
 			n.set_meta(&"spit", b)
 			spits[b.id] = n
 			_sound(&"spit", "spit%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
-		for part: Node in n.get_children():
+		(n.get_node(DRAG) as Node2D).visible = b.dragged
+		for part: Node in n.find_children("*", "Sprite2D", false, false):
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
 	for id: int in spits:
 		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
@@ -286,6 +307,24 @@ func _sync_spits() -> void:
 		else:
 			splashes.erase(s)
 			_free(s)
+
+
+## The light behind a bolt that flies along `way`, whose picture is `n`: a few dots along the way it came, shown while a talent slows it (Talents.SPITS). There
+## from the start: a card in the 3D view asks only once what of it shines (Cards3D._glow, by this name), and leaves out what is half clear.
+static func _add_drag(n: Node2D, way: Vector2) -> void:
+	var tail: Node2D = Node2D.new()
+	tail.name = StringName(DRAG)
+	tail.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
+	tail.material = FixtureView.unshaded_material()
+	tail.visible = false
+	tail.draw.connect(_draw_drag.bind(tail, Vector2.from_angle(Ground3D.lies_at(way))))
+	n.add_child(tail)
+
+
+static func _draw_drag(tail: Node2D, way: Vector2) -> void:
+	for i: int in DRAG_DOTS.size():
+		var dot: Vector2 = DRAG_DOTS[i]
+		tail.draw_rect(Rect2((-way * dot.x).round() - Vector2.ONE * floorf(dot.y / 2.0), Vector2.ONE * dot.y), TalentLight.light.darkened(0.15 * i))
 
 
 ## R75: what puts effect `fx`'s anchor on a centred sprite's place (it turns with the sprite).
@@ -337,9 +376,14 @@ func _sprite(node_name: String, fx: String) -> Node2D:
 	return n
 
 
+## The fires it draws lying on the ground: none through a dotted camera, where BurningGround3D has them.
+func burnt() -> Array[Arena.Fire]:
+	return [] as Array[Arena.Fire] if MapCam.now.dotted else arena.fires
+
+
 ## The burning ground's pictures, shaded.
 func _draw_ground_lit() -> void:
-	for fire: Arena.Fire in arena.fires:
+	for fire: Arena.Fire in burnt():
 		_draw_burn(ground_lit, fire, HereticArt.texture(HereticArt.text(HereticArt.fx_row("burn"), "file")))
 	for pool: Arena.Fire in arena.pools:
 		_draw_pool_art(ground_lit, pool, false)
@@ -366,6 +410,10 @@ func _draw_pool_art(node: Node2D, pool: Arena.Fire, glowing: bool) -> void:
 	else:
 		tint = Color(Color.WHITE.lerp(OCCUPIED_POOL, dim), tint.a)
 	node.draw_texture_rect_region(tex, Rect2((pool.pos - Vector2(HereticArt.fx_anchor(fx)) * by).round(), src.size * by), src, tint)
+
+
+static func _drying(pool: Arena.Fire) -> bool:
+	return is_instance_valid(watched) and Talents.drying(pool, watched)
 
 
 ## R84: whether the watched feet (watch_feet) stand in `fire`.
@@ -427,13 +475,16 @@ func _draw_burn(node: Node2D, fire: Arena.Fire, tex: Texture2D) -> void:
 func _draw_ground() -> void:
 	var burn: Dictionary = HereticArt.fx_row("burn")
 	var burn_glow: Texture2D = HereticArt.glow(HereticArt.text(burn, "file"), HereticArt.text(burn, "emissive"))
-	for fire: Arena.Fire in arena.fires:
+	for fire: Arena.Fire in burnt():
 		_draw_burn(ground, fire, burn_glow)
 		if _under_feet(fire):
 			BossFightView._ring(ground, fire.pos, fire.radius, BossFightView.ORANGE, 2.0)  # R84: step out
 			BossFightView._ring(ground, fire.pos, fire.radius - 1.0, BossFightView.SCARLET, 2.0)
 	for pool: Arena.Fire in arena.pools:  # R75
 		_draw_pool_art(ground, pool, true)
+		if _drying(pool):
+			BossFightView._ring(ground, pool.pos, pool.radius + 1.0, TalentLight.LINE, 1.0)
+			BossFightView._ring(ground, pool.pos, pool.radius, TalentLight.light, 1.0)
 	if ShrineWard.any(arena):
 		ShrineWard.draw_rings(ground, arena)
 	if arena.roof != null:
@@ -471,16 +522,28 @@ func _draw_ground() -> void:
 					d += CHARGE_DOT_PX
 
 
-## Playtest night-9: the bolt's line, drawn where the bolt flies (its ground point from the body point, lifted like a shot) as far as it goes.
+## Playtest night-9: the bolt's line, as far as it goes: over its ground points, moved by BossFightView.line_off.
 func _aim_line(h: HereticSim, dir: Vector2) -> void:
 	var start: Vector2 = Combat.body_point(h.pos)
-	var lift: Vector2 = Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
+	var off: Vector2 = BossFightView.line_off()
 	var length: float = reach(arena, start, dir, h.num("bolt_range_px"), false)
 	var c: Color = AIM_HOT if _hot(h) else AIM
-	var d: float = AIM_DOT_PX * 2.0
+	for d: float in aim_dots(length, h.state_ticks):
+		var at: Vector2 = start + dir * d + off
+		ground.draw_line(at - dir * (AIM_TAIL_PX + 1.0), at, Color(AIM_EDGE, 0.5), 2.0)
+		for k: int in range(2, AIM_TAIL_PX + 1):
+			ground.draw_rect(Rect2((at - dir * k).round(), Vector2.ONE), Color(c, 1.0 - 0.1 * k))
+		_dot(at, c)
+
+
+## How far from who shoots the dots of its line `length` px long are, `ticks` after it began to aim.
+static func aim_dots(length: float, ticks: int) -> PackedFloat64Array:
+	var out: PackedFloat64Array = []
+	var d: float = AIM_START_PX + fposmod(ticks * AIM_RUN_PX, AIM_STEP_PX)
 	while d <= length:
-		_dot(start + dir * d - lift, c)
-		d += AIM_DOT_PX
+		out.append(d)
+		d += AIM_STEP_PX
+	return out
 
 
 ## A 2 px dot centred on `at` with its dark edge.

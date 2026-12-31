@@ -3,9 +3,9 @@ extends CanvasLayer
 ## 2-2 (game-concept §14 "일시정지"): Esc in the game (no panel open) opens it, Esc or 계속하기 closes it. Offline the game stops under it
 ## (SceneTree.paused; this layer keeps running); in a session the host's world goes on (host authority: nothing may stop it, no
 ## Engine.time_scale), so it is only a cover and the local player stands (Player.ui_locked).
-##   계속하기 / 설정 (SettingsPanel) / 저장하고 첫 화면으로 (a game the menu started: Main.to_title) / 저장하고 끝내기 (Main.request_close)
-## 2-4, in a session: a client's 저장하고 방 나가기 and a host's 저장하고 방 닫기 go back to the start menu too. A host sees its addresses and the
-## port for friends (AddressBox), and is asked first when others are in the room (they lose the connection). open_lost: a client the menu
+##   계속하기 / 설정 (SettingsPanel) / 저장하고 첫 화면으로 (a game the menu started: Main.to_title) / 저장하고 게임 끄기 (Main.request_close)
+## 2-4, in a session: a client's 저장하고 방 나가기 and a host's 저장하고 방 닫기 go back to the start menu too. A host sees its addresses
+## for friends (AddressBox), and is asked first when others are in the room (they lose the connection). open_lost: a client the menu
 ## started lost its host; the game goes on alone (M1's rule), so this menu says so and offers the start menu.
 ## open_unsaved: the save on the way out failed, so the game is still here: try again, leave all the same, or go on playing.
 
@@ -89,10 +89,11 @@ func _init(p_main: Main) -> void:
 	_to_title = MenuTheme.button("저장하고 첫 화면으로", _leave.bind(_go_to_title))
 	_to_title.name = &"ToTitle"
 	box.add_child(_to_title)
-	var quit: Button = MenuTheme.button("저장하고 끝내기", _leave.bind(main.request_close))
+	var quit: Button = MenuTheme.button("저장하고 게임 끄기", _leave.bind(main.request_close))
 	quit.name = &"Quit"
 	box.add_child(quit)
 	_addresses = AddressBox.new()
+	_addresses.small = true
 	_addresses.visible = false
 	box.add_child(_addresses)
 	_build_ask(holder)
@@ -192,11 +193,11 @@ func _warn() -> void:
 	if dies == _dies:
 		return
 	_dies = dies
-	_note.text = MenuTheme.wrap("지금 나가면 죽은 것으로 치고 재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨립니다.", NOTE_WIDTH)
+	_note.text = MenuTheme.wrap("지금 나가면 죽은 것으로 치고 재료·소모품의 절반을 전투불능이 된 자리의 가방에 떨어뜨립니다.", NOTE_WIDTH)
 	_note.visible = dies
 
 
-## Playtest 12-11 (p2-menus-1a): whether leaving now (저장하고 끝내기, 첫 화면으로, 방 나가기) is a death: the player is down and
+## Playtest 12-11 (p2-menus-1a): whether leaving now (저장하고 게임 끄기, 첫 화면으로, 방 나가기) is a death: the player is down and
 ## Config.LEAVE_WHILE_DOWN_DIES holds where it leaves from (Main.die_if_down offline in a world a file keeps; SessionHost.die_on_leave for
 ## the host's own player and for a client's LEAVE). Said when the menu opens.
 func _leaving_dies() -> bool:

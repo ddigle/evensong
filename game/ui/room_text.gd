@@ -4,7 +4,7 @@ extends RefCounted
 ## knows (the refusal's name and what it carries, the exit code, how far the join got), never the English log line. (2-4c: a session has all a
 ## world played alone has, so nothing is missing in a room any more.)
 
-const SAME_BUILD: String = "모두 같은 빌드여야 합니다. 같은 게임 파일을 받아 다시 켜세요."
+const SAME_BUILD: String = "모두 게임 버전이 같아야 합니다. 같은 게임 파일을 받아 다시 켜세요."
 
 
 ## Why the session `s` ended (`reason`, `code`: NetSession.ended); "" = nothing to say (left, cancelled).
@@ -32,7 +32,7 @@ static func refused(name: String, taken: PackedStringArray, class_id: String) ->
 		"full":
 			return "방이 가득 찼습니다. 한 사람이 나간 뒤 다시 들어가세요."
 		"version":
-			return "게임 빌드가 서로 다릅니다. " + SAME_BUILD
+			return "게임 버전이 서로 다릅니다. " + SAME_BUILD
 		"class_taken":
 			var free: PackedStringArray = []
 			for c: String in Config.CLASSES:
@@ -43,5 +43,5 @@ static func refused(name: String, taken: PackedStringArray, class_id: String) ->
 			return "이미 방에 있는 직업입니다: %s. 다른 캐릭터로 들어가세요. 빈 직업: %s" % [NamesKo.class_name_of(class_id),
 				", ".join(free)]
 		"character":
-			return "방이 이 캐릭터를 읽지 못했습니다. 모두 같은 빌드인지 확인하거나 다른 캐릭터로 들어가세요."
+			return "방이 이 캐릭터를 읽지 못했습니다. 모두 게임 버전이 같은지 확인하거나 다른 캐릭터로 들어가세요."
 	return "방과 말이 통하지 않습니다. " + SAME_BUILD  # class, bad_hello, bad_refusal: only another build sends or hears them

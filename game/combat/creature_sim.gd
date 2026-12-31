@@ -21,6 +21,7 @@ var id: int = 0
 ## Its row of Config.CREATURES.
 var kind: StringName = &""
 var pos: Vector2 = Vector2.ZERO
+var trail: FoeTrail = null  # a session's host: Arena.trails
 ## Where it wanders around (the spot it was put down).
 var home: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH

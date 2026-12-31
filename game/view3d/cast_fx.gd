@@ -239,6 +239,7 @@ func beam(kind: Beam, foot: Vector3, size: Vector2, hue: Vector3) -> MeshInstanc
 	n.material_override = shader(BEAM)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.position = foot
+	n.rotation.y = MapCam.now.yaw
 	n.set_instance_shader_parameter(&"kind", kind)
 	n.set_instance_shader_parameter(&"size", size)
 	n.set_instance_shader_parameter(&"hue", hue)
@@ -264,7 +265,8 @@ func bits(at: Vector3, n: int, hue: Color, life: float, o: Dictionary = {}) -> G
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.visibility_aabb = AABB(Vector3(-14, -4, -14), Vector3(28, 24, 28))
 	var way: Vector3 = o.get("dir", Vector3.UP)
-	way = way.snappedf(0.25)  # so that there are not endlessly many
+	p.rotation.y = MapCam.now.yaw  # a flat box lies across the look; `dir` is the view's own
+	way = way.rotated(Vector3.UP, -MapCam.now.yaw).snappedf(0.25)  # so that there are not endlessly many
 	p.process_material = _flight(hue, way, o)
 	p.draw_pass_1 = _plus() if o.has("plus") else _cube(_num(o, "size", 1.6), o.has("solid"))
 	p.position = at

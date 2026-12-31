@@ -785,7 +785,7 @@ func _check_collection_carry() -> void:
 
 
 ## ● R113 (docs/design/spine.md 3): alone, three rows of his class's page put the first choice skill on key 3, five let him choose the second, and each is
-## told of once in a world's life. In a session the page opens nothing.
+## told of once in a world's life. In a session its host does it (tests/test_net_choice.gd).
 func _check_choice_door() -> void:
 	var paladin: int = Config.CLASSES.find("paladin")
 	var first: String = NamesKo.choice_opened(Skills.BULWARK)
@@ -836,16 +836,18 @@ func _check_choice_door() -> void:
 	var b: Main = await _open(["--world=door", "--character=pal"])
 	_step(b, 1 + Config.COLLECTION_LOOK_TICKS)
 	check_eq([b.player.skills.choice, _told(b, first), _told(b, second)], [Skills.JUDGEMENT, false, false], "opened again: what he chose, and nothing told twice")
-	# a session: the page opens nothing, and whoever goes on alone from one plays on as its room was
+	# a session: Main opens nothing itself, but says what its host tells it of
 	b.net.role = NetSession.Role.HOST
 	b.player.skills.door = -1
 	b._look_door()
-	check(b.player.skills.door == -1 and not b.choice_plays(), "in a room without the flag there is no door")
+	check(b.player.skills.door == -1 and b.choice_plays(), "in a session the door is the host's to open")
+	b.hud._note_texts.clear()
+	b.hud._note_until.clear()
+	b._tell_choices(0, 2)
+	check(b.hud.noting(first) and b._door_more == Skills.JUDGEMENT, "both open at once: the first is told of, the second waits for the altar's light")
+	b._door_more = &""
 	b.net.role = NetSession.Role.OFFLINE
-	b._was_room = true
-	b._look_door()
-	check(b.player.skills.door == -1 and not b.choice_plays(), "nor alone after it")
-	b._was_room = false
+	b.player.skills.door = 2
 	# a world from before the door: its page is full, nothing chosen
 	b.world_collection().choose(paladin, 0)
 	_quit(b)
@@ -884,6 +886,7 @@ func _check_choice_kept() -> void:
 	var revision: int = a.world_collection().revision
 	a.toggle_collection()
 	check(a.hud.choice.visible and a.arenas[Config.MAP_SURFACE].in_light(a.player.sim_position), "setup: the panel is open, in the altar's light")
+	check_eq(a.hud.choice.says(a.hud.choice.ids.find(a.hud.choice.next())), NamesKo.CHOICE_ROW_NOW.format({"three": "3"}), "the other row says with what it is changed")
 	a.choose_skill(Skills.JUDGEMENT)
 	check_eq([a.world_collection().chosen_at(paladin), a.player.skills.choice, a.world_collection().revision], [2, Skills.JUDGEMENT, revision + 1],
 		"the judgement chosen: the world's cell holds its number, the slot the skill")
@@ -931,18 +934,13 @@ func _check_choice_kept() -> void:
 	b2._fill_choice(b2.player)
 	check(b2.player.skills.choice == &"" and not b2.keep_choice(b2.player, Skills.BULWARK) and b2.world_collection().chosen_at(paladin) == 2
 		and b2.player.skills.choice == &"", "in a session the slot is not filled from the world and nothing is kept")
-	# review: nor does K open the choice panel where the host has no choice skills, though this machine's flag is on (set by hand).
-	b2.toggle_collection()
-	check(b2.choice_on and b2.hud.collection.is_open() and not b2.hud.choice.visible, "in a session K opens the collection without the choice panel")
-	b2.close_collection()
-	# Where the host has them it does, and a click asks him: for the other one, in the light, and only then.
-	b2.net.choice_on = true
+	# K opens the choice panel there too, and a click asks the host: for the other one, in the light, and only then.
 	b2.net.options = CliOptions.new()
 	b2.net.host = SessionHost.new(b2.net)
 	b2.player.skills.choice = Skills.JUDGEMENT
 	b2.net.local_ops.clear()
 	b2.toggle_collection()
-	check(b2.hud.choice.visible, "K opens the choice panel in a session whose host has the choice skills")
+	check(b2.hud.choice.visible, "K opens the choice panel in a session")
 	b2.choose_skill(Skills.BULWARK)
 	check(b2.net.local_ops.is_empty(), "no fight here, so no light known: not asked")
 	b2.net.host.arenas[b2.current_map] = b2.arenas[b2.current_map]
@@ -966,7 +964,6 @@ func _check_choice_kept() -> void:
 	b2.net.role = NetSession.Role.HOST
 	b2.net.host = null
 	b2.net.options = null
-	b2.net.choice_on = false
 	# review: what Main asks the host for is a choice the wire has (0 to Collection.CHOICE_MAX). Another number is not sent: past the most
 	# it would not decode and the packet it rides in would be refused whole, a negative one would go out as 0.
 	b2.net.local_ops.clear()

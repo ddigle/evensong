@@ -30,6 +30,11 @@ const POND_RIM: float = 2.0
 ## The water's height (units).
 const POND_Y: float = -0.13
 const EDGE_WOOD: int = 260
+## PROVISIONAL (by eye): with the ground turned (MapCam.turns) the picture shows what lies past every side of the map, but not as far: so many trees; how far out
+## they stand (px). On the two sides toward the camera each stands so far out that it hides nothing on the map (_hides).
+const TURNED_WOOD: int = 420
+const TURNED_WOOD_OUT: Vector2 = Vector2(12.0, 220.0)
+static var _hidden: Dictionary[String, float] = {}
 ## The render layer of whoever carries a light.
 const CARRIER: int = 4
 ## PROVISIONAL (by eye): a dungeon's light where no lamp is, a lamp's strength there, how many of the nearest lamps throw shadows.
@@ -98,6 +103,11 @@ const EASE_MOST: float = 2.0
 const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.45, 0.45]
 const NEW_BARE: int = 4
 const NEW_LOW: float = 0.5
+## PROVISIONAL: MA's camera is far off with a narrow look (MapCam.away): the nearest it draws, as a share of that way, and how far behind the player it and the sun's shadows
+## still reach (units).
+const DOTS_NEAR: float = 0.3
+const DOTS_FAR: float = 150.0
+const DOTS_SUN: float = 40.0
 ## From here on the sun's shadows have a plain edge there, and the blur is a box, not a hexagon: in a picture so small it hardly shows.
 const NEW_PLAIN_SHADE: int = 2
 const NEW_PLAIN_BLUR: int = 3
@@ -161,6 +171,8 @@ var debris: Debris3D
 var cards: Cards3D
 var walls: Walls3D
 var ghost: Ghost3D
+var aim_mark: AimMark3D  # these two only through a camera of whole dots (MapCam.dotted), else null
+var burning: BurningGround3D
 var cave: Cave3D  # null on the surface
 var delve: Deep3D  # it too, where a wide dungeon has its own picture (else null)
 var decor: Decor3D  # null in a dungeon
@@ -266,6 +278,7 @@ func _init(p_main: Main) -> void:
 
 func _exit_tree() -> void:
 	_stop(true)
+	TallSheet.forget()
 	_forget(true)
 	if _town_kept != null:
 		_town_kept.free()
@@ -361,6 +374,7 @@ func _start() -> void:
 	_data = world.data
 	_forget(false)
 	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
+	_lay_out()
 	_take_steps()
 	main.camera.follow()  # how much of the map it shows goes by it too
 	ground = Ground3D.new()
@@ -394,6 +408,13 @@ func _start() -> void:
 	ghost = Ghost3D.new()
 	add_child(ghost)
 	ghost.setup(ground, main.build_ghost, main.ghost)
+	if MapCam.now.dotted:
+		aim_mark = AimMark3D.new()
+		add_child(aim_mark)
+		aim_mark.setup(ground)
+		burning = BurningGround3D.new()
+		add_child(burning)
+		burning.setup(world.data, ground)
 	if below and _caves_kept.has(_data.map_id):
 		cave = _caves_kept[_data.map_id]
 		_caves_kept.erase(_data.map_id)
@@ -439,7 +460,7 @@ func _start() -> void:
 		var yard: VillageView = world.village
 		yard.tales_held.assign([&"farmer"] if town.scarecrow == null else [])
 		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.tale_things.has(&"farmer")
-		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e)
+		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e) or town.tower != null and Tower3D.holds(e)
 	if not below:
 		decor = _decor_kept
 		_decor_kept = null
@@ -620,6 +641,12 @@ static func _show_sharp() -> void:
 	(Engine.get_main_loop() as SceneTree).root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS if _sharp > 0 else Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
+static func _lay_out() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	MapCam.window = root.size
+	root.content_scale_size = MapCam.now.screen()
+
+
 ## `for_good`: this view goes too, and nothing is kept.
 func _stop(for_good: bool = false) -> void:
 	if live != self:
@@ -674,6 +701,7 @@ func _stop(for_good: bool = false) -> void:
 		world.lighting.visible = true
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = 1.0
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	BossFightView.up_of = Callable()
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
@@ -682,6 +710,7 @@ func _stop(for_good: bool = false) -> void:
 	if MapCam.now.share > 0.0:
 		set_kinds()
 	MapCam.use(MapCam.OLD)
+	_lay_out()
 	_set_middle(Vector3.ZERO)
 	_lamps.clear()
 	_deeds.clear()
@@ -704,6 +733,8 @@ func _stop(for_good: bool = false) -> void:
 	cards = null
 	walls = null
 	ghost = null
+	aim_mark = null
+	burning = null
 	cave = null
 	delve = null
 	relics = null
@@ -745,9 +776,9 @@ static func cheap() -> bool:
 	return low or eased >= scales().size() - 1
 
 
-## Whether a new map is without its blur.
+## Whether a new map is without its blur: in whole dots (MapCam.dotted) always, for it would lie between them.
 static func bare() -> bool:
-	return cheap() or _is_new() and eased >= NEW_BARE
+	return cheap() or MapCam.now.dotted or _is_new() and eased >= NEW_BARE
 
 
 ## How the picture is drawn: as it is meant to be, or cheap.
@@ -756,7 +787,7 @@ func _set_low() -> void:
 	var whole: bool = not low and eased < EASE_PLAIN
 	env.ssao_enabled = whole and delve == null
 	env.glow_enabled = not cheap() and (town == null or town.glows())
-	lens.visible = not cheap() and town == null and delve == null
+	lens.visible = not cheap() and not MapCam.now.dotted and town == null and delve == null
 	if delve != null:
 		cam.attributes = null if bare() else DeepLook.blur()
 	altar_lamp.shadow_enabled = whole and town == null
@@ -1022,7 +1053,7 @@ func _over_mat(how: String, order: int) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = shader("res://view3d/%s.gdshader" % how)
 	m.set_shader_parameter(&"view", flat.above.get_texture())
-	m.render_priority = order
+	m.render_priority = order + (4 if MapCam.now.dotted else 0)  # there after the marks on the ground (AimMark3D.TURN)
 	return m
 
 
@@ -1072,6 +1103,17 @@ func _build_wood() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = world.data.world_seed
 	var map: Rect2 = world.map_rect_px()
+	if MapCam.now.turns != 0:
+		var half: Vector2 = map.size / 2.0 + Vector2.ONE * TURNED_WOOD_OUT.y
+		for i: int in TURNED_WOOD:
+			var way: Vector2 = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][i % 4]
+			var tree: int = rng.randi_range(0, 9)
+			var from: float = TURNED_WOOD_OUT.x
+			if MapCam.now.in_picture(way).y > 0.0:
+				from = maxf(from, _hides(tree, way))
+			var out: float = from + rng.randf() * rng.randf() * (TURNED_WOOD_OUT.y - from)
+			_plant(map.get_center() + way * (map.size / 2.0 + Vector2.ONE * out) + way.orthogonal() * half * rng.randf_range(-1.0, 1.0), tree)
+		return
 	for i: int in EDGE_WOOD:
 		var out: float = 12.0 + rng.randf() * rng.randf() * 330.0
 		var p: Vector2 = Vector2(rng.randf_range(map.position.x - 300.0, map.end.x + 300.0), map.position.y - out * Ground3D.per_px())
@@ -1079,11 +1121,28 @@ func _build_wood() -> void:
 			p = Vector2(map.position.x - out, rng.randf_range(map.position.y, map.end.y))
 		elif i % 5 == 2:
 			p = Vector2(map.end.x + out, rng.randf_range(map.position.y, map.end.y))
-		var n: MeshInstance3D = MeshInstance3D.new()
-		n.mesh = Solids3D.mesh(StringName("tree_%d" % rng.randi_range(0, 9)))
-		n.position = ground.at(p)
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(n)
+		_plant(p, rng.randi_range(0, 9))
+
+
+## So far (px) from its foot toward the map's middle a tree on the side `way` hides the ground (MA: told of once).
+static func _hides(tree: int, way: Vector2) -> float:
+	var key: String = "%s %d %s" % [Solids3D.crowned, tree, way]
+	if not _hidden.has(key):
+		var down: Vector3 = MapCam.now.turned(Vector3.BACK) / tan(MapCam.now.angle)
+		var most: float = 0.0
+		var points: PackedVector3Array = Solids3D.mesh(StringName("tree_%d" % tree)).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for p: Vector3 in points:
+			most = maxf(most, (down * p.y - p).dot(Vector3(way.x, 0.0, way.y)))
+		_hidden[key] = most / Ground3D.PX
+	return _hidden[key]
+
+
+func _plant(at: Vector2, tree: int) -> void:
+	var n: MeshInstance3D = MeshInstance3D.new()
+	n.mesh = Solids3D.mesh(StringName("tree_%d" % tree))
+	n.position = ground.at(at)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
 
 
 func _build_lights() -> void:
@@ -1278,10 +1337,13 @@ func _follow(delta: float) -> void:
 	solids.follow(delta)
 	walls.follow()
 	rite.follow()
+	_follow_ash()
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
+	glints.cast(cards.folk(), cave != null)
 	var fight: Arena = main.arena_here()
-	stuck.follow(fight, flat, delta)
+	var shots: CombatView = main.combat_views.get(main.current_map)
+	stuck.follow(fight, flat, delta, shots)
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
@@ -1313,7 +1375,9 @@ func _follow(delta: float) -> void:
 	var dist: float = look.away(view_px.y)
 	var foot: Vector3 = ground.at(middle) * Vector3(1, 0, 1)
 	var up: Vector3 = look.lift(view_px.y)
-	cards.eye = foot + Vector3(0, _high + up.y, up.z) + look.back() * dist
+	cards.eye = foot + Vector3(up.x, _high + up.y, up.z) + look.back() * dist
+	if look.dotted:
+		_on_dots(look, view_px.y, hero)
 	if look.share > 0.0:
 		_stand_over(look, view_px.y)
 	cards.window = get_viewport().get_visible_rect().size
@@ -1332,6 +1396,9 @@ func _follow(delta: float) -> void:
 	if town != null:
 		town.laid.set_shader_parameter(&"flat_at", flat.corner)
 		town.laid.set_shader_parameter(&"flat_size", Vector2(flat.size))
+		flat.tell_signs(town.told)
+	if decor != null:
+		flat.tell_signs(decor.told())
 	while _decked < ground.decks.size():  # the jetty comes with the solids
 		var planks: Rect2 = ground.decks[_decked]
 		_decked += 1
@@ -1339,7 +1406,7 @@ func _follow(delta: float) -> void:
 	if look.share == 0.0:
 		_over.position = cards.lies(flat.above_corner + Vector2(flat.size) / 2.0)
 	cam.position = cards.eye
-	cam.rotation = Vector3(-deg_to_rad(look.tilt), 0, 0)
+	cam.rotation = Vector3(-deg_to_rad(look.tilt), look.yaw, 0)
 	cam.h_offset = shake.x * Ground3D.PX
 	cam.v_offset = -shake.y * Ground3D.PX
 	if cave == null:
@@ -1359,11 +1426,13 @@ func _follow(delta: float) -> void:
 	if town != null:
 		town.show_lamps(main.lamp_evening.bright())
 		town.follow(delta)
+		if town.tower != null:
+			town.tower.follow(solids)
 		town.depth_into(env, cam, dist, _mist)
 		town.seen_from(foot, delta)
 	var at: Vector3 = ground.at(hero, 10.0)
 	RenderingServer.global_shader_parameter_set(&"hero", at + position)
-	near_lamp.position = at + Vector3(0, 0.6, 0.6)
+	near_lamp.position = at + look.turned(Vector3(0, 0.6, 0.6))
 	if _leaves != null:
 		_leaves.position = foot + Vector3(0, 9.0, 0)
 		_leaves.visible = town == null or not town.has_in_it(foot)
@@ -1375,6 +1444,7 @@ func _follow(delta: float) -> void:
 		near_lamp.light_energy = near_energy(_hour) * lerpf(1.0, NEAR_HELD, held)
 	if wild != null:
 		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta, look.corners(view_px))
+		wild.struck(cards.folk())
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
 		_follow_shower(middle, view_px)
@@ -1398,6 +1468,10 @@ func _follow(delta: float) -> void:
 		_shine(ground.at(hero), delta)
 	elif cave != null:
 		_shadows(at)
+	if aim_mark != null:
+		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat)
+		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
+		burning.follow(fight, flat)
 	_calm_folk(delta)
 	_mark_lamps()
 
@@ -1412,7 +1486,8 @@ func _shine(feet: Vector3, delta: float) -> void:
 	if delve.behind_arch().has_area():
 		things.assign(cards.things_in(delve.behind_arch()).map(func(p: Vector2) -> Vector3: return ground.at(p)))
 	delve.shine(cam.position + axis * (cam.position.y / maxf(-axis.y, 0.05)), feet, folk, things, cheap())
-	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF, casts.lit)
+	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF, casts.lit,
+		not MapCam.now.dotted)
 	delve.stars.follow(world.dust_view, world.data)
 
 
@@ -1489,7 +1564,7 @@ func _light(_delta: float) -> void:
 		if carried[flat_lamp].mesh != null:
 			carried[flat_lamp].mesh.layers = CARRIER  # his own light throws no shadow of him
 		var off: Vector2 = flat_lamp.global_position - holder.global_position
-		_lamp(flat_lamp, ground.at(carried[flat_lamp].at if carried[flat_lamp].at != Vector2.INF else holder.position, maxf(-off.y, LAMP_UP_PX) / MapCam.now.rise) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
+		_lamp(flat_lamp, ground.at(carried[flat_lamp].at if carried[flat_lamp].at != Vector2.INF else holder.position, maxf(-off.y, LAMP_UP_PX) / MapCam.now.rise) + MapCam.now.turned(Vector3(off.x * Ground3D.PX, 0.0, 0.5)))
 		var l3: OmniLight3D = _lamps[flat_lamp.get_instance_id()]
 		l3.shadow_caster_mask = 1
 		if cave != null and is_on(flat_lamp):  # a wide one hangs high, or the floor would get it aslant and stay dark
@@ -1538,6 +1613,19 @@ func _mark_lamps() -> void:
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = _mark_color(look)
 	for i: int in range(n, _marks.size()):
 		_marks[i].visible = false
+
+
+## The ground round a broken shrine (Main._ash_row): its edge while the row is up, the light round it once it is taken back; none of it in a fight.
+func _follow_ash() -> void:
+	var out: bool = main.current_map == Config.MAP_SURFACE
+	var fight: bool = out and main.arena_here() != null and Breath.in_fight(main.arena_here(), main.player)
+	if fight:
+		rite.drop_run()
+	if out and main.ash_back != Walls.NO_CELL:
+		if not fight:
+			rite.take_back(main.ash_back)
+		main.ash_back = Walls.NO_CELL
+	rite.show_edge(main.ash_ring if out else Walls.NO_CELL)
 
 
 ## The many stars of one night (Main.shower), each by its own Star3D: the first sets out in the picture.
@@ -1653,7 +1741,7 @@ static func falls(l: OmniLight3D, from: Vector3, at: Vector3) -> float:
 	var d: float = maxf(to.length(), 0.01)
 	if not l.visible or d >= l.omni_range:
 		return 0.0
-	var facing: Vector3 = Vector3(0.0, 0.75, 0.66).normalized()  # card.gdshader's NORMAL
+	var facing: Vector3 = MapCam.now.turned(Vector3(0.0, 0.75, 0.66)).normalized()  # card.gdshader's NORMAL
 	return l.light_energy * pow(1.0 - pow(d / l.omni_range, 4.0), 2.0) * pow(d, -l.omni_attenuation) * (facing.dot(to / d) + 1.0) / 4.0
 
 
@@ -1788,10 +1876,23 @@ func mouse_px() -> Vector2:
 
 func meant_at(screen: Vector2) -> Vector2:
 	var at: Vector2 = ground_under(screen)
+	past = Vector2.ZERO
 	if at == Vector2.INF or MapCam.now.share == 0.0:
 		return at
-	var who: Vector2 = cards.pointed_at(_eye(screen) - _shake(), cam.project_ray_normal(screen), at)
-	return who if who != Vector2.INF else at
+	var from: Vector3 = _eye(screen) - _shake()
+	var dir: Vector3 = cam.project_ray_normal(screen)
+	var who: Vector2 = cards.pointed_at(from, dir, at)
+	if who != Vector2.INF:
+		return who
+	var over: float = ground.at(at, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise).y
+	past = Ground3D.px_of(from + dir * ((from.y - over) / -dir.y)) + Combat.lifted(Config.SHOT_DRAW_LIFT_PX) - at
+	return at
+
+
+## What a shot's aim takes besides the last `meant_at` (Player.make_frame): it flies Config.SHOT_DRAW_LIFT_PX over the ground, and what the mouse is on
+## there lies nearer to the camera than the ground behind it. With this it is seen to go through the mouse, as in the flat game, where a px up is a px of
+## the ground; on a figure, whose height the rules reckon so, and in the old maps' picture nothing is needed.
+var past: Vector2 = Vector2.ZERO
 
 
 ## Where the ray through `screen` begins, told from the map's corner as all here.
@@ -1821,6 +1922,8 @@ func _on_wall(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 	var d: WorldData = world.data
 	if d == null or dir.y >= -0.01 or Walls.is_natural(d, Aim.feet_cell(at)):
 		return at
+	if MapCam.now.turns != 0:
+		return _on_wall_aslant(from, dir, at)
 	var c: Vector2i = Vector2i((at / Config.TILE).floor())
 	var south: int = ceili(4.0 * Ground3D.per_px())
 	for i: int in (south + 2) * 5:  # the walls about it, the nearest to the eye first; on a bank (Walls3D.stands) their tops lie higher than that over `at`
@@ -1837,6 +1940,39 @@ func _on_wall(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 			if in_face.x / Ground3D.PX >= foot.position.x and in_face.x / Ground3D.PX < foot.end.x and in_face.y > low.x and in_face.y < low.y + Walls3D.HEIGHT * Ground3D.PX:
 				return Vector2(in_face.x / Ground3D.PX, foot.end.y - 2.0)
 	return at
+
+
+## The same for a camera round which the ground is turned: it sees two sides of a wall and its top. Its south side is the rules' face; on another side or its
+## top the wall's own tile is meant.
+func _on_wall_aslant(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
+	var d: WorldData = world.data
+	var out: Vector2 = at
+	var nearest: float = (ground.at(at) - from).dot(dir)
+	var look: Vector2 = MapCam.now.on_map(Vector2.DOWN)  # toward the camera
+	var far: float = ceilf(4.0 * Ground3D.per_px()) * Config.TILE  # as far off as _on_wall looks
+	var tiles: Rect2i = Rect2i(Aim.cell_of(at), Vector2i.ONE).expand(Aim.cell_of(at + look * far)).grow(2)
+	for y: int in range(tiles.position.y, tiles.end.y):
+		for x: int in range(tiles.position.x, tiles.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			if absf((Vector2(c) * Config.TILE - at).cross(look)) > 3.0 * Config.TILE or not d.in_bounds(c) or not Walls3D.topped(d, c):
+				continue
+			var foot: Rect2 = Walls3D.foot_of(d, c)
+			var low: Vector2 = Walls3D.stands(ground, foot)
+			var top: float = low.y + Walls3D.HEIGHT * Ground3D.PX
+			var stone: AABB = AABB(Vector3(foot.position.x * Ground3D.PX, low.x, foot.position.y / Ground3D.A * Ground3D.PX),
+				Vector3(foot.size.x * Ground3D.PX, top - low.x, foot.size.y / Ground3D.A * Ground3D.PX))
+			var found: Variant = stone.intersects_ray(from, dir)
+			if found == null:
+				continue
+			var met: Vector3 = found
+			if (met - from).dot(dir) >= nearest:
+				continue
+			nearest = (met - from).dot(dir)
+			var on: Vector2 = Ground3D.px_of(met)
+			var own: Rect2 = Rect2(Vector2(c) * Config.TILE, Vector2.ONE * Config.TILE).grow(-2.0)  # well inside, as in _on_wall
+			var face: bool = BuildView.shows_face(d, c) and on.y > foot.end.y - 0.1 and met.y < top - 0.01
+			out = Vector2(clampf(on.x, own.position.x, own.end.x), foot.end.y - 2.0 if face else clampf(on.y, own.position.y, own.end.y))
+	return out
 
 
 ## Whether world px `p` is in the picture (without a 3D picture: yes).
@@ -1857,6 +1993,33 @@ func on_screen(p: Vector2) -> Vector2:
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 
+## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit). The eye goes from dot to dot with the player's feet always on the corner of one, so
+## that no dot of a figure is ever cut; `high`: the picture's height in px of the game's.
+func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
+	var w: Viewport = get_viewport()
+	var most: Vector2 = w.get_visible_rect().size * w.get_final_transform().get_scale()
+	cards.dots = (most * MapCam.dots / most.y + Vector2.ONE * 0.001).floor()  # the engine cuts it to whole ones, and shows as much in them
+	cards.lens = Vector2(cards.dots.x * most.y / most.x, cards.dots.y) * cards._lens(1.0)
+	var feet: Vector3 = ground.at(hero) * Vector3(1, 0, 1) + Vector3(0, _high, 0)
+	var off: Vector3 = cards.eye - feet
+	for i: int in 2:
+		var way: Vector3 = look.turned(Vector3.RIGHT if i == 0 else Vector3(0.0, cos(look.angle), -sin(look.angle)))
+		var dot: float = off.dot(look.back()) / cards.lens[i]  # one at his feet
+		var middle: float = fposmod(cards.dots[i] / 2.0, 1.0) * dot  # of an odd number of them the picture's middle lies in one
+		off += way * (snappedf(off.dot(way) - middle, dot) + middle - off.dot(way))
+	cards.eye = feet + off
+	var dist: float = look.away(high)
+	cam.near = dist * DOTS_NEAR
+	cam.far = dist + DOTS_FAR
+	sun.directional_shadow_max_distance = dist + DOTS_SUN
+	if w.scaling_3d_mode != Viewport.SCALING_3D_MODE_NEAREST:
+		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
+	w.scaling_3d_scale = MapCam.dots / most.y
+	MapCam.fit(most.y)  # from the next picture on
+	if get_tree().root.size != MapCam.window:
+		_lay_out()
+
+
 ## A new map's upper picture: upright before the camera, filling its view (`high` px of the game's), a px of it for each drawn one.
 func _stand_over(look: MapCam, high: float) -> void:
 	var window: Viewport = get_viewport()
@@ -1868,7 +2031,7 @@ func _stand_over(look: MapCam, high: float) -> void:
 	var sheet: PlaneMesh = _over.mesh as PlaneMesh
 	if sheet.size != size:
 		sheet.size = size
-	_over.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0 - look.angle), cards.lies(cards.paper.position + drawn / 2.0 / cards.letter))
+	_over.transform = Transform3D(Basis(Vector3.UP, look.yaw) * Basis(Vector3.RIGHT, PI / 2.0 - look.angle), cards.lies(cards.paper.position + drawn / 2.0 / cards.letter))
 	var blurred: bool = cam.attributes != null
 	if _over_near.visible != blurred:
 		_over_near.visible = blurred

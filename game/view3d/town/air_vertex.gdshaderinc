@@ -3,5 +3,5 @@
 	here = s.w;
 	if (s.z < 900.0) { here *= smoothstep(s.z, 2.5, distance(FEET.xz, s.xy)); }
 	else if (s.z > 1999.5) { here *= 1.0 - gate_gone(FEET, s.z > 2000.5); }
-	else if (s.z > 999.5) { vec2 k_ = house_of(int(floor(s.z - 999.9999))); here *= 1.0 - max(k_.x, house_near(vec3(s.x, fract(s.z + 0.0001) * 10.0, s.y), CAMERA_POSITION_WORLD, k_.y)); }
+	else if (s.z > 999.5) { vec2 k_ = house_seen(int(floor(s.z - 999.9999)), true); here *= 1.0 - max(k_.x, house_near(vec3(s.x, fract(s.z + 0.0001) * 10.0, s.y), CAMERA_POSITION_WORLD, k_.y)); }
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

@@ -55,6 +55,8 @@ extends RefCounted
 ##                 FILL    u8 map, s16 x, s16 y (a tile of the chest), u8 the hotbar slot it had (255 none), u8 item index, u16 how many of it (1..999)
 ##                         the sender is to have on him when it is done: a thing he takes along into a dungeon (Loadout.fill_at). One request for each
 ##                         v29: the same key with nothing to put away. What lies there and what fits is the host's to count
+##                 AIM     u8 aim (Combat.aim_code): where the arrow on the sender's string goes from this frame on   v29: while the bow is drawn
+##                         (DrawAim). With none there, or in its last ticks, the host lets it be
 ##                 BUY     u8 map, s16 x, s16 y (the merchant's tile as the sender has it), u8 offer (its index in
 ##                         Shop.offers(): one of it)                                M8b: a click on an entry of the open shop panel
 ##                 SELL    u8 map, s16 x, s16 y (the merchant's tile), u8 inventory slot, u8 whole (0 = one, 1 = the whole
@@ -79,7 +81,8 @@ extends RefCounted
 ##                                                                                  v29: the skill of key 3 (refused by this build's host)
 ##                 HAND    u8 map, u8 villager (its place in VillagerTalk.IDS), u8 the day's low byte (the day the sender asked on: a
 ##                         request that crossed a dawn is the host's to refuse)     v29: a villager's request handed over (SessionHost._hand).
-##                         The villager byte's bit 7, HAND_THING: not a request but his new thing used (VillageTales: the smith's grindstone)
+##                         The villager byte's bit 7, HAND_THING: not a request but his new thing used (VillageTales: the smith's grindstone).
+##                         His place + the table's size: his share of the bell tower (Belfry; hand_slot)
 ##               M9c (v11): THROW's s16 x, s16 y is the cursor too (v6-v10: the point the bottle lands on). The host works the
 ##               landing point out from where it has the thrower (poison: toward the cursor, Potions.throw_target) or, for a
 ##               healing or buff potion, throws at the ally nearest the cursor (● gameplay-design §2.1 R42, Skills.pick_ally).
@@ -96,7 +99,8 @@ extends RefCounted
 ##               them when it handles that frame, at that position.
 ## State batch   u32 host_tick, u8 count, count x state (17 B):
 ##               u8 slot, f32 x, f32 y, u8 flags (bits 0-1 facing, bit 2 walking, bits 3-6 body
-##               action: 0 = none, else the RigData action anim), u32 ack, u8 action frames so far,
+##               action: 0 = none, else the RigData action anim), u32 ack, u8 action frames so far (bits 0-5; bits 6-7 the way of the
+##               blow of eight, from the facing: 0 the same, 1 the way after it, 2 the one before, 3 refused; view only),
 ##               u8 held item (0 = empty hand, else item index + 1), u8 map (M3b: the map the player
 ##               is on; a client draws only the players on its own map)
 ##               M4b: flags bit 7 = a vitals block follows (16 B, VITALS_SIZE): u8 hp, u8 stamina, u8
@@ -123,11 +127,14 @@ extends RefCounted
 ##               the others see of what it wears, Gear.look_of: any value) + state (21, 37 or 44 B), in welcome and joined
 ## Worn          host -> clients (v29, reliable, new RPC `_rpc_worn`): u8 slot, u16 that player's worn look, to everyone when it changes
 ##               (WORN_SIZE 3 B). The bits' meaning is gear's to give: any value is taken, and nothing changes it yet
+## Your elite    host -> one client (v29, reliable, new RPC `_rpc_your_elite`): u8 kind (Talents.KINDS), an elite of it fell that this player fought: his own
+##               character counts it (Talents.count)
 ## Hello         u16 version, u8 class index (M13b: still 3 B, so an older or newer host still reads the version and refuses it)
 ## Sheet         client -> host (M13b, v15, reliable, sent just before its hello, only by a client that brings a saved character): its
 ##               character as its file has it: u16 version, u8 class index, u8 selected hotbar slot, u8 slot count (Config.INVENTORY_SLOTS),
 ##               per slot the inventory message's slot form (below), the armour slot in that form (v29: the six worn slots and the flags,
-##               as the inventory message has them), u8 seen bytes (seen_bytes()) + the seen
+##               as the inventory message has them), a u8 for each of Talents.KINDS: how many elites of it he has felled (at most 255 told), u8 seen
+##               bytes (seen_bytes()) + the seen
 ##               bits (bit i of byte i / 8 = ItemDB index i: Inventory.seen), u8 name length (0..Config.SAVE_NAME_MAX) + the name (a-z
 ##               0-9 _ -, the file's; the host's log only). At most Config.NET_SHEET_MAX_BYTES. The host reads it at the hello, after the
 ##               version (decode_sheet: every value in range, the item ids and counts the file reader allows, the class the hello's), and
@@ -263,7 +270,7 @@ extends RefCounted
 ##               of a turn), the firebomb u16 x, u16 y the ground spot it throws at (1/16 px). A knife's bytes are v17's
 ## Shot events, 2-4a (v18), the heretics' things that fly or lie (the host's arena writes them; each once at its start, once at an early end: a
 ##               client computes the middle and an end by age itself). Their ids count apart from the heretics' and the players' shots':
-##               16 = a crossbow's bolt or a root's spit let go (u32 id, u32 tick, f32 x, f32 y, u16 angle, u8 FoeShot: 20 B; it flies its
+##               16 = a crossbow's bolt or a root's spit let go (u32 id, u32 tick, f32 x, f32 y, u16 angle, u8 FoeShot: 20 B; again when it begins or ceases to go slowly; it flies its
 ##               kind's bolt_speed up to bolt_range_px), 17 = it stopped (u32 id, u32 tick, f32 x, f32 y, u8 why: FOE_BOLT_STOPS: 18 B), 18 = a
 ##               firebomb's bottle thrown (u32 id, u32 tick, f32 x, f32 y, f32 x, f32 y (where it lands at most): 25 B; it flies like a thrown
 ##               potion, Arena.flask_points), 19 = it broke (u32 id, u32 tick, f32 x, f32 y, u8 why: FOE_BOMB_STOPS: 18 B), 20 = burning
@@ -372,7 +379,7 @@ extends RefCounted
 ## The cells of each piece: an item with durability adds, after its durability, u8 inscription (ItemStack.inscription: bits 0-3 a rune, 4-5 a
 ## second element, 6-7 zero) and u8 tempered uses (0..Config.HAMMER_KEEPS), so its slot in the inventory message and the sheet is 7 B (an item
 ## without is 3 B as before), a chest slot (the chest edit, the snapshot's chests) 7 B. A set bit 6 or 7, more uses than the most, or either on
-## an item that does not wear refuses the slot. Nothing sets a rune or a second element yet.
+## an item that does not wear refuses the slot. The runes are the elites' talents (Talents: cut in alone, carried here); nothing sets a second element yet.
 ## The collection: its block in the surface's snapshot is COLLECTION_SIZE (292 B) whatever the table holds: 16 B the rows registered (row i in
 ## byte i / 8 at bit i % 8), 128 x u16 a row's count, u32 kills, 16 x u8 a class's chosen skill (Collection). It left the world message
 ## (`_rpc_tally`: then 10 B, u8 the altar's tier, u8 the bosses defeated, u32 host tick, u32 the clock; "The day" below) for a message of its own, the
@@ -385,12 +392,12 @@ extends RefCounted
 ## The choice slot (key 3): the skills message is SKILLS_SIZE 18 B (16 before): the cooldown of every slot, the choice slot's too (a u16
 ## each: the longest choice skill rests 1800 ticks), and the cells after them two bytes on (SKILLS_*_AT). A new request, CHOOSE (op 23, 2 B:
 ## u8 map, u8 the choice: 0 none, 1..Collection.CHOICE_MAX the number of one of the sender's class's choice skills). It needs no answer of
-## its own: the collection message carries every class's chosen skill. A host without the choice skills (NetSession.choice_on) refuses every
-## CHOOSE as it refuses key 3 (Skills.WHY_LOCKED).
+## its own: the collection message carries every class's chosen skill. A host refuses a CHOOSE of one the class's page has
+## not opened in its world as it refuses key 3 (Skills.WHY_SHUT).
 ## The day (the villagers, the merchant, the pilgrim road: WorldProgress): the world message goes on after its clock (WORLD_*_AT) with u32
 ## the day (1 the first), u8 the altar's tier at its start, u16 the villagers served on it (bit i = VillagerTalk.IDS[i]), u8 n + n x u16 the
 ## money the merchant bought today by lane, u8 m + m x u8 the favours each villager has had (VillagerTalk.IDS' order, up to the last who has
-## had any: no 0 at the end), u16 the pilgrim road (WorldProgress.road: four roads of four bits), u16 the tick this night's pilgrim set out at, u16 the village's lamps to be lit by hand (LampEvening.word) and the hare's bit (WORLD_HARE): WORLD_SIZE_MIN 34 B + 2 n + m (nine of
+## had any: no 0 at the end; one more than the table: the bell tower's number, Belfry.number), u16 the pilgrim road (WorldProgress.road: four roads of four bits), u16 the tick this night's pilgrim set out at, u16 the village's lamps to be lit by hand (LampEvening.word) and the hare's bit (WORLD_HARE): WORLD_SIZE_MIN 34 B + 2 n + m (nine of
 ## them the bosses' cells before the clock, below; the road was one byte, two roads, until the fourth road). The day's marks are the host's alone
 ## and are not sent. A message is walked by its two counts: one cut short, one with a byte after its end, a count past what it holds, a day
 ## 0 or past WORLD_DAY_MAX, a day's tier past the altar's most, a served bit or a favour of a villager past the table, a last favour of 0
@@ -403,8 +410,8 @@ extends RefCounted
 ## (ENEMY_KIND_AT 18: its index in HereticSim.KINDS; one past the table refuses the batch), so a kind table may grow past eight; its bit 7 (KIND_LADEN) is
 ## the load of the day (HereticSim.laden: a knife's alone, up and no elite, or the batch is refused), its bit 6 (KIND_KEEPER) a shrine's keeper
 ## (HereticSim.keeper: not in the second dungeon, up, no elite and without a load, or refused). The marks' bits
-## 3-5, where the kind was: MARK_TRICK (an elite with its kind's other trick, HereticSim.trick), MARK_PRAYING (the priest whose prayer runs,
-## HereticSim.prayer) and MARK_TORCH (it carries a procession's torch, HereticSim.torch). What the first two say more comes after the kind's own tail (EnemyState.more):
+## 3-5, where the kind was: MARK_TRICK (an elite with its kind's other trick, HereticSim.trick), MARK_PRAYING (the priest whose prayer runs, or
+## the elite who stands by a lamp to put it out, HereticSim.prayer) and MARK_TORCH (it carries a procession's torch, HereticSim.torch). What the first two say more comes after the kind's own tail (EnemyState.more):
 ## of a trick u8 what it is at (TRICK_DOES: the firebomb's ring, the flagellant's oath, the priest's raising, the root under the ground; TRICK_SPENT: the
 ## priest has raised one), and of a root under the ground u8 the ticks before it comes up and two u16 where; of a prayer u16 the host tick it began on (as
 ## far as it has come: a blow that sets it back moves that on). The world message has a cell for each of three
@@ -431,12 +438,12 @@ extends RefCounted
 ## u8 n + n x (f32 x, f32 y) the spots it comes down on, in order, and for star_rain n x (u8 CastFoe, u32 id) whom each is for: CAST_SIZE 22 B + 8 n
 ## (+ 5 n); its times and sizes are its row's), also to a newcomer while it is there; 25 = CAST_MARK, archer `owner` with star_rain in slot 3 hit a foe
 ## (u8 owner slot, u8 CastFoe, u32 its id, u32 tick: 11 B): his own machine shows whom a star would fall on. BOLT_STOPS and FOE_BOLT_STOPS gain "bulwark"
-## (a bulwark or a risen rock). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE; another bit refuses it).
+## (a bulwark or a risen rock), and FOE_BOLT_STOPS "struck" (a swing: its byte says whose). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE; another bit refuses it).
 ## The blows (docs/design/combat.md "세션에 붙이는 차례", 조각 3). A BURST's kind byte keeps its kind in the low six bits: bit 7 (BURST_BLOW) is a basic
 ## attack's third blow, bit 6 (BURST_WALLED) what a skill threw against a wall, neither a skill cast there (both at once refuse it). Two more shot
 ## events: 26 = NEAR_MISS, player `owner` dashed through a blow (u8 slot, u32 tick: 6 B); 27 = FIGHT, a leader fell, what one of those there did in
-## the fight (u8 the boss as WorldProgress counts them, 255 = the root in the tomb (FightRecord.TOMB), u8 slot, u8 1 = it had been called back, u8 the most players there, u32 its ticks, then u32 a
-## number of FightRecord.Did: 9 B + 4 each).
+## the fight (u8 the boss as WorldProgress counts them, 255 = the root in the tomb (FightRecord.TOMB), u8 slot, u8 1 = it had been called back, 2 = it is still on, u8 the most players there, u32 its
+## ticks, then u32 a number of FightRecord.Did: 9 B + 4 each). One still on goes to him alone (SessionHost._send_fights).
 ## The bag: a new request SWAP (op 25, 2 B: above) changes a slot past the hotbar with the one in hand (Main.click_slot). Its answer is the
 ## owner's inventory message, done or refused (SessionHost._swap).
 ## The names of deeds: the sign and, for each player, the roster end in one byte more (deed_byte), and a client signs again as its own changes.
@@ -459,23 +466,24 @@ const REFUSAL_NAMES: PackedStringArray = ["none", "full", "version", "class", "c
 ## M8b: BUY and SELL (the open shop panel's clicks). M9c: SKILL (the skill keys 1 2 3 R; the herbalist's key 1 is THROW).
 ## M10b: PRAY (an F tap at the altar) and ANSWER (a participant's answer to its turn). M11c: CAPTURE (a click with the snare).
 ## M13 review (v15): LEAVE = the client is leaving (no fields): the frames before it ran on the host first (SessionHost._leave).
-## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; a host without --test-choice takes none, SessionHost.run_frame). HAND (a villager's
+## v29: CHOOSE (the choice skill of key 3: InputFrame.slot is the choice; the host judges it, SessionHost._choose). HAND (a villager's
 ## request handed over: InputFrame.slot is the villager's place in VillagerTalk.IDS, InputFrame.count the low byte of the day it was asked on).
 enum Op { NONE, USE, PICKUP, SELECT, DROP, GIVE, TRAVEL, THROW, CRAFT, CHANNEL, ALTAR_LIFT, ALTAR_PLACE, DEMOLISH, DOOR, ARMOR,
-	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW, SUIT, LAMP, FILL }
+	CHEST, BUY, SELL, SKILL, PRAY, ANSWER, CAPTURE, LEAVE, CHOOSE, HAND, SWAP, STOW, SUIT, LAMP, FILL, AIM }
 const OP_NAMES: PackedStringArray = ["none", "use", "pickup", "select", "drop", "give", "travel", "throw", "craft", "channel",
 	"altar_lift", "altar_place", "demolish", "door", "armor", "chest", "buy", "sell", "skill", "pray", "answer", "capture", "leave", "choose",
-	"hand", "swap", "stow", "suit", "lamp", "fill"]
+	"hand", "swap", "stow", "suit", "lamp", "fill", "aim"]
 ## Field bytes per op (after the frame index and the op byte). M4b: USE + the aim byte.
 ## M7-rf review: DEMOLISH + the piece seen (6). M8b: BUY 6, SELL 7. M8 review: SELL + the item and grade seen (9). M9c: SKILL 11.
 ## M9 review: SKILL + the hotbar slot and the picked ally (13), THROW + the picked ally (12). M10b: PRAY 1, ANSWER 4. M11c: CAPTURE 9.
 ## M13 review: LEAVE 0. v29: CRAFT 3 (its recipe a u16), CHOOSE 2 (its map, the choice), HAND 3 (its map, the villager, the day's low byte).
+## v29: a USE's slot may be one past the hotbar: the drink key's potion.
 ## v29: ARMOR 2 (what, value). SWAP 2: the slot of the bag past the hotbar (InputFrame.slot) and the hotbar slot in the sender's hand
 ## (InputFrame.count) that change places (Inventory.swap_with_hand). STOW 7: a chest's tile and the slots of the bag to put away (InputFrame.count).
 ## SUIT 11: a chest's tile, the places to change (InputFrame.slot, Suit.mask) and the chest slot of each, seen empty or not (InputFrame.count, Suit.words).
 ## LAMP 2: its map, the lamp of the village to light (InputFrame.slot, LampEvening). FILL 9: a chest's tile, the hotbar slot (InputFrame.slot, NO_SLOT none),
-## the item (item_index) and how many of it are to be on him (InputFrame.count).
-const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2, 7, 11, 2, 9]
+## the item (item_index) and how many of it are to be on him (InputFrame.count). AIM 1: where the arrow on his string goes now (InputFrame.aim, DrawAim.turns).
+const OP_SIZES: PackedInt32Array = [0, 7, 5, 1, 7, 3, 5, 12, 3, 1, 5, 5, 6, 5, 2, 7, 6, 9, 13, 1, 4, 9, 0, 2, 3, 2, 7, 11, 2, 9, 1]
 ## A SUIT's InputFrame.count: the chest slots, Suit.SLOT_BITS for each of its seven places, and from this bit on one for each slot seen empty.
 const SUIT_BARE_AT: int = 28
 const SUIT_SLOTS: int = (1 << SUIT_BARE_AT) - 1
@@ -504,6 +512,9 @@ const CHEST_TAKE_HALF: int = 3
 ## (Config.MAP_COUNT is far below 16) and its bits 4-6 are spare: a state with one set is refused (bits 4-5 are kept for the held item's
 ## first element, docs/design/format.md "고른 것" 2).
 const CHANNEL_ACTION: int = 15
+## An action's frames so far take six bits of their byte (the longest is 48); over them which way of eight its blow goes (PlayerState.turn).
+const STATE_TICK_MASK: int = 0x3F
+const STATE_TURN_AT: int = 6
 const CARRYING_FLAG: int = 0x80
 const STATE_MAP_MASK: int = 0x0F
 const STATE_MAP_SPARE: int = 0x70
@@ -582,11 +593,13 @@ const CAST_SPOT_SIZE: int = 8
 const CAST_FOE_SIZE: int = 5
 const CAST_SPOTS_MAX: int = 16
 const CAST_MARK_SIZE: int = 11
-## v29: a burst that is no skill's cast (the bits over its kind), a near miss, one player's numbers of a won fight.
+## v29: a burst that is no skill's cast (the bits over its kind), a near miss, one player's numbers of a won fight or of one that is on.
 const BURST_KIND_MASK: int = 0x3F
 const BURST_WALLED: int = 0x40
 const BURST_BLOW: int = 0x80
 const NEAR_MISS_SIZE: int = 6
+const FIGHT_CALLED: int = 1
+const FIGHT_ON: int = 2
 const FIGHT_ROW_AT: int = 9
 const FIGHT_SIZE: int = FIGHT_ROW_AT + 4 * FightRecord.DID_COUNT
 ## v29: what an id in a CAST or a CAST_MARK is the id of (a boss has none: 0).
@@ -724,7 +737,7 @@ const SHOT_EVENTS_MAX: int = 255
 ## v29: a NOTE (event kind 28): words the host has every machine it is sent to say (Arena.told, SessionHost.tell): u8 which
 ## (Note: add new ones at the end only), u8 the map it is about, u16 u16 its tile there (NOTE_NOWHERE both: Walls.NO_CELL), u8 a number of its own. One this build does not
 ## know is passed over alone (NetCombat.on_shots), the events round it are taken.
-## TOMB_WARNED's number is the slot of who pressed. MEAL_REFUSED's that of who may not eat, and its tile's x says why (Meal.WHYS). RUNNER_*'s tile is where he set out: said to those near it only (Main._on_told).
+## TOMB_WARNED's number is the slot of who pressed and what is in the tomb (Tomb.warning). MEAL_REFUSED's that of who may not eat, and its tile's x says why (Meal.WHYS). RUNNER_*'s tile is where he set out: said to those near it only (Main._on_told).
 ## CALL_*: of the boss of the map it names, told on every map (REFUSED: on the payer's machine alone). STANDS and PAID: the number is the payer's slot; REFUSED: his slot too,
 ## the tile's x is which of Crafting.CALL_WHYS; SHARE_LEFT (of a first kill's relic too): the class (Config.CLASSES) whose share lies where it stood.
 ## CHAPEL_*'s tile is the priest's: said to who was near as it began, or is now. PROCESSION_*: told on every map; the number is which way from the altar
@@ -749,11 +762,14 @@ const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
 ## what a FOE_BOLT (`sub`: FoeShot) and a GROUND (`sub`: Ground; BREATH: a pool that comes up for Config.BREATH_RISE_TICKS first) is, why a bolt or a spit ended ("gone": its root left with the fight) and a
 ## bottle ("light": it broke in the altar light, no fire), and the longest ground a decoder takes (IMPL: above every Config ticks of one).
-enum FoeShot { BOLT, SPIT }
+## A bolt that begins to go slowly, or ceases to (Talents.SPITS), is a FOE_BOLT again: its id, that tick, where it was before it, how it goes on.
+enum FoeShot { BOLT, SPIT, SLOW_BOLT, SLOW_SPIT }
 enum Ground { FIRE, POOL, BREATH }
 const FOE_EVENT_NAMES: PackedStringArray = ["foe_bolt", "foe_bolt_end", "foe_bomb", "foe_bomb_end", "ground", "ground_end", "ash_shrine"]
 const FOE_EVENT_SIZES: PackedInt32Array = [20, 18, 25, 18, 21, 9, 10]
-const FOE_BOLT_STOPS: PackedStringArray = ["wall", "player", "light", "spent", "gone", "bulwark"]
+## "struck" (a swing knocked it out of the air: Swat) has the slot of whose swing it was in the high four bits of its byte.
+const FOE_BOLT_STOPS: PackedStringArray = ["wall", "player", "light", "spent", "gone", "bulwark", "struck"]
+const STRUCK_SLOT_SHIFT: int = 4
 const FOE_BOMB_STOPS: PackedStringArray = ["burst", "light"]
 const GROUND_TICKS_MAX: int = 1200
 ## Why a shot stopped (Arena.Shot.stopped_by), by wire index. M11c: "creature".
@@ -765,7 +781,7 @@ const HELLO_SIZE: int = 3
 const WELCOME_FIXED: int = 2 + 1 + 1 + 4 + 1 + 4 + 4 + 4 + 4 + 16 + 16 + 16 + 1 + 1
 ## format-29: where the welcome names the dungeons' generator (after the generator md5, the last of its fixed part).
 const WELCOME_DUNGEON_GEN_AT: int = WELCOME_FIXED - 2
-## v29: and its flags: bit 0 the choice skills play in this session (NetSession.choice_on); the others zero.
+## v29: and its flags: bit 0 every choice skill is open in this session, whatever the pages say (NetSession.choice_on); the others zero.
 const WELCOME_FLAGS_AT: int = WELCOME_FIXED - 1
 const WELCOME_FLAG_CHOICE: int = 0x01
 const INVENTORY_HEADER: int = 6
@@ -885,7 +901,7 @@ class InputFrame:
 		return o != null and op == o.op and slot == o.slot and cell == o.cell and count == o.count \
 			and item_index == o.item_index and grade == o.grade and (map == o.map or not NetProtocol.op_has_map(op)) \
 			and (op != Op.THROW or (NetProtocol.wire_point(cursor) == NetProtocol.wire_point(o.cursor) and pick == o.pick)) \
-			and (op != Op.CRAFT or recipe == o.recipe and blow == o.blow) and (op != Op.HAND or thing == o.thing) \
+			and (op != Op.CRAFT or recipe == o.recipe and blow == o.blow) and (op != Op.AIM or aim == o.aim) and (op != Op.HAND or thing == o.thing) \
 			and (op != Op.CHEST or chest_take == o.chest_take and chest_half == o.chest_half) and (op != Op.DEMOLISH or piece == o.piece) \
 			and (op != Op.SELL or sell_all == o.sell_all)
 
@@ -951,6 +967,8 @@ class InputFrame:
 				return "suit map=%d at=%d,%d places=%02x slots=%07x bare=%02x" % [map, cell.x, cell.y, slot, count & SUIT_SLOTS, count >> SUIT_BARE_AT]
 			Op.LAMP:
 				return "lamp map=%d lamp=%d" % [map, slot]
+			Op.AIM:
+				return "aim %d" % aim
 			Op.CHEST:
 				return "chest map=%d at=%d,%d %s%s slot=%d" % [map, cell.x, cell.y, "take" if chest_take else "store", " half" if chest_half else "",
 					slot]
@@ -976,6 +994,8 @@ class PlayerState:
 	## M2b: the body action playing (RigData action anim, -1 = none), its frames so far, the held item.
 	var action: int = -1
 	var action_tick: int = 0
+	## While it plays: which of the ways next to the facing the blow goes (WayShown.turn: -1, 0, 1). For the others' picture of him; no rule reads it.
+	var turn: int = 0
 	var held: StringName = &""
 	## M3b: the map the player is on.
 	var map: int = Config.MAP_SURFACE
@@ -988,7 +1008,7 @@ class PlayerState:
 
 	func same_as(o: PlayerState) -> bool:
 		return o != null and slot == o.slot and pos == o.pos and facing == o.facing and walking == o.walking \
-			and ack == o.ack and action == o.action and action_tick == o.action_tick and held == o.held and map == o.map \
+			and ack == o.ack and action == o.action and action_tick == o.action_tick and turn == o.turn and held == o.held and map == o.map \
 			and NetProtocol.same_vitals(vitals, o.vitals) and channel == o.channel and carrying == o.carrying
 
 	## The vitals (a fresh, full set when at rest).
@@ -1050,7 +1070,7 @@ class Welcome:
 	## format-29: the generator the host's dungeons were made by (the world file's DGEN). Not a diagnostic: a client that has not that
 	## generator takes no welcome (decode_welcome), so that nothing it makes from the seed can differ from the host's.
 	var dungeon_gen: int = WorldSave.DUNGEON_GEN
-	## v29: the choice skills play here (WELCOME_FLAG_CHOICE).
+	## v29: every choice skill is open here (WELCOME_FLAG_CHOICE).
 	var choice_on: bool = false
 	var players: Array[PlayerInfo] = []
 
@@ -1101,6 +1121,8 @@ class SheetMsg:
 	## v29: what is worn on the five other parts (CharacterSave.Sheet.worn) and whether the hat is hidden.
 	var worn: Array[ItemStack] = [null, null, null, null, null]
 	var hide_hat: bool = false
+	## v29: the elites it has felled, by kind (Talents.felled).
+	var felled: Dictionary[StringName, int] = {}
 	var seen: Array[StringName] = []
 	var name: String = ""
 	## R82 (p2-base-q2): the HP it was saved with.
@@ -1122,6 +1144,7 @@ class SheetMsg:
 		for i: int in c.worn.size():
 			c.worn[i] = worn[i].copy() if worn[i] != null else null  # v29
 		c.hide_hat = hide_hat
+		c.talents.felled = felled.duplicate()
 		c.seen = seen.duplicate()
 		c.hp = hp
 		return c
@@ -1183,7 +1206,7 @@ class EnemyState:
 	var does: bool = false
 	var spent: bool = false
 	var up_in: int = 0
-	## A priest whose prayer runs: the host tick (low 16 bits) it began on.
+	## A priest whose prayer runs (an elite: or who puts a lamp out): the host tick (low 16 bits) it began on.
 	var praying: bool = false
 	var prays_since: int = 0
 	## It carries a procession's torch (a body too: it goes out on the screen).
@@ -1238,7 +1261,7 @@ class EnemyState:
 	## Whether what it says of its trick, its prayer, its load and its shrine can be, on map `map`.
 	func fits(map: int) -> bool:
 		var up: bool = state != HereticSim.State.DEAD
-		if trick and not elite or praying and not (up and kind == HereticSim.PRIEST) or spent and kind != HereticSim.PRIEST \
+		if trick and not elite or praying and not (up and (kind == HereticSim.PRIEST or elite)) or spent and kind != HereticSim.PRIEST \
 				or laden and not (up and kind == HereticSim.KNIFE and not elite) \
 				or keeper and not (up and not elite and not laden and map != Config.MAP_DUNGEON2):
 			return false
@@ -1333,7 +1356,7 @@ class WorldState:
 	## The villagers go out to the lamps (LampHelp).
 	var help: bool = false
 
-	## How many favours villager `i` of VillagerTalk.IDS has had.
+	## How many favours villager `i` of VillagerTalk.IDS has had; past the last of them the bell tower's number (Belfry.number).
 	func tale_at(i: int) -> int:
 		return tales[i] if i >= 0 and i < tales.size() else 0
 
@@ -1393,7 +1416,7 @@ class ShotEvent:
 	## (CastFoe, id). CAST_MARK: `sub` (CastFoe) and `id` of the foe `owner` hit. NOTE: `sub` which (Note, or one unknown), `id` its map, `cell`, `count`.
 	var spots: PackedVector2Array = PackedVector2Array()
 	var foes: Array[Vector2i] = []
-	## v29: BURST: `flags` (BURST_*). FIGHT: `sub` the boss, `flags` 1 = called back, `count` the most players there, `ticks`, his numbers by Did.
+	## v29: BURST: `flags` (BURST_*). FIGHT: `sub` the boss, `flags` (FIGHT_*), `count` the most players there, `ticks`, his numbers by Did.
 	var row: PackedInt32Array = PackedInt32Array()
 
 	## 2-4a: "foe_bolt" ... "ash_shrine" (FOE_EVENT_NAMES) for a heretics' event, "" for the others.
@@ -1740,6 +1763,8 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 			out.encode_u8(at + 4, clampi(f.slot, 0, NO_SLOT))
 			out.encode_u8(at + 5, clampi(f.item_index, 0, 255))
 			out.encode_u16(at + 6, clampi(f.count, 0, 0xFFFF))
+		Op.AIM:
+			out.encode_u8(at, clampi(f.aim, 0, Combat.AIM_STEPS - 1))
 
 
 ## The op's fields at `at` into `f`; false when a field is out of range (map, slots, item, grade).
@@ -1755,7 +1780,7 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.slot = bytes.decode_u8(at)
 			f.cell = Vector2i(bytes.decode_s16(at + 1), bytes.decode_s16(at + 3))
 			f.aim = bytes.decode_u8(at + 5)
-			return f.slot < Config.HOTBAR_SLOTS
+			return f.slot < Config.INVENTORY_SLOTS  # v29: past the hotbar a healing potion only, which is the host's to say (SessionHost.run_frame)
 		Op.PICKUP, Op.TRAVEL, Op.ALTAR_LIFT, Op.ALTAR_PLACE, Op.DOOR:
 			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
 			return true
@@ -1853,7 +1878,7 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.slot = bytes.decode_u8(at) & ~HAND_THING  # v29: whether it is still that day is the host's to say
 			f.thing = bytes.decode_u8(at) & HAND_THING != 0
 			f.count = bytes.decode_u8(at + 1)
-			return f.slot < VillagerTalk.IDS.size()
+			return f.slot < VillagerTalk.IDS.size() * (1 if f.thing else 2)  # past the table: their shares of the bell tower
 		Op.SWAP:
 			f.slot = bytes.decode_u8(at)  # v29: a slot of the bag past the hotbar, and one of the hotbar
 			f.count = bytes.decode_u8(at + 1)
@@ -1868,6 +1893,9 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 			f.item_index = bytes.decode_u8(at + 5)
 			f.count = bytes.decode_u16(at + 6)
 			return (f.slot < Config.HOTBAR_SLOTS or f.slot == NO_SLOT) and f.item_index < ItemDB.count() and f.count >= 1 and f.count <= Loadout.MOST
+		Op.AIM:
+			f.aim = bytes.decode_u8(at)
+			return true
 		Op.SUIT:
 			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
 			f.slot = bytes.decode_u8(at + 4)
@@ -1984,7 +2012,7 @@ static func state_size_at(bytes: PackedByteArray, at: int) -> int:
 
 static func _put_state(out: PackedByteArray, at: int, s: PlayerState) -> void:
 	var action: int = s.action if RigData.is_action(s.action) else 0
-	var tick: int = s.action_tick if action != 0 else 0
+	var tick: int = clampi(s.action_tick, 0, STATE_TICK_MASK) | posmod(s.turn, 3) << STATE_TURN_AT if action != 0 else 0
 	if action == 0 and s.channel > 0:
 		action = CHANNEL_ACTION  # M5c: the channel rides in the action bits (it never runs with a body action)
 		tick = clampi(s.channel, 1, 255)
@@ -2036,8 +2064,12 @@ static func _get_state(bytes: PackedByteArray, at: int) -> PlayerState:
 	elif action == 0:
 		if tick != 0:
 			return null
-	elif not RigData.is_action(action) or tick >= PlayerSim.action_ticks(action):
-		return null
+	else:
+		var turn: int = tick >> STATE_TURN_AT
+		tick &= STATE_TICK_MASK
+		if not RigData.is_action(action) or tick >= PlayerSim.action_ticks(action) or turn > 2:
+			return null
+		s.turn = turn if turn < 2 else -1
 	if held == HELD_NEVER or held > ItemDB.count():
 		return null  # v29: 255 is no item whatever the table holds
 	s.action = action if action != 0 else -1
@@ -2408,6 +2440,9 @@ static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> Pack
 	for i: int in Config.INVENTORY_SLOTS:
 		write_slot(out, c.stacks[i] if i < c.stacks.size() else null)
 	write_worn(out, c.armor, c.worn, c.hide_hat)  # v29: six parts and the flags where the armour slot was
+	for kind: StringName in Talents.KINDS:
+		var n: int = c.talents.felled.get(kind, 0)
+		out.append(clampi(n, 0, 255))  # v29: what the host opens its talents by
 	write_seen(out, c.seen)
 	var name: PackedByteArray = name_bytes(c.name)  # R83 (v24): UTF-8, a Hangul syllable three bytes
 	out.append(name.size())
@@ -2418,8 +2453,8 @@ static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> Pack
 
 ## The sheet in `bytes` (SheetMsg), or ok = false with `why`: its size, its version (`version` is set whenever two bytes came, so the host
 ## can tell), the class index, the selection, the slot count, every slot as the file reader checks it (a known item, a count its stack
-## allows, a grade it can have, durability up to full; an empty slot with nothing else set), the armour slot (armour only), the seen bits,
-## the name (a save's name: SaveStore.name_refusal) and no byte left over.
+## allows, a grade it can have, durability up to full; an empty slot with nothing else set), the armour slot (armour only), the elites felled,
+## the seen bits, the name (a save's name: SaveStore.name_refusal) and no byte left over.
 static func decode_sheet(bytes: PackedByteArray) -> SheetMsg:
 	var m: SheetMsg = SheetMsg.new()
 	if bytes.size() > Config.NET_SHEET_MAX_BYTES:
@@ -2467,6 +2502,13 @@ static func decode_sheet(bytes: PackedByteArray) -> SheetMsg:
 	m.worn = pieces.slice(1)
 	m.hide_hat = worn_got[1]
 	at += worn_n
+	if bytes.size() < at + Talents.KINDS.size():
+		m.why = "the elites felled are cut short"
+		return m
+	for kind: StringName in Talents.KINDS:
+		if bytes[at] > 0:
+			m.felled[kind] = bytes[at]
+		at += 1
 	var seen_got: Array = read_seen(bytes, at)
 	var seen_n: int = seen_got[1]
 	if seen_n < 0:
@@ -2685,6 +2727,16 @@ static func read_worn(bytes: PackedByteArray, at: int) -> Array:
 	if bytes[at] & ~WORN_HIDE_HAT:
 		return [pieces, false, -1, "worn flags %d: only %d is this game's" % [bytes[at], WORN_HIDE_HAT]]
 	return [pieces, bytes[at] == WORN_HIDE_HAT, at + 1 - from, ""]
+
+
+## v29: the elite message: an elite of `kind` fell that its receiver fought.
+static func encode_your_elite(kind: StringName) -> PackedByteArray:
+	return PackedByteArray([Talents.KINDS.find(kind)])
+
+
+## v29: the kind the elite message in `bytes` names, &"" for one of another size or a kind this build has no talents for.
+static func decode_your_elite(bytes: PackedByteArray) -> StringName:
+	return Talents.KINDS[bytes[0]] if bytes.size() == 1 and bytes[0] < Talents.KINDS.size() else &""
 
 
 ## v29: the worn message: player `slot`'s worn look.
@@ -2937,7 +2989,7 @@ static func enemy_of(h: HereticSim, tick: int) -> EnemyState:
 	e.poisoned = h.alive() and h.poisoned()
 	e.stunned = h.stunned()  # M9c: the skill marks (alive only)
 	e.slowed = h.slowed()
-	e.taunted = h.taunted() or h.alive() and (h.errand or h.flees)  # all are drawn as the "!" over it (Heretic.show_sim)
+	e.taunted = h.taunted() or h.alive() and (h.errand or h.flees or h.startled > 0)  # all are drawn as the "!" over it (Heretic.show_sim)
 	e.kind = h.kind  # 2-4a
 	e.elite = h.elite
 	e.shielded = h.shielded()
@@ -3325,7 +3377,7 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 			out.encode_u8(at, ShotEvent.Kind.FIGHT)
 			out.encode_u8(at + 1, clampi(e.sub, 0, 255))
 			out.encode_u8(at + 2, clampi(e.owner, 0, 255))
-			out.encode_u8(at + 3, e.flags & 1)
+			out.encode_u8(at + 3, e.flags & (FIGHT_CALLED | FIGHT_ON))
 			out.encode_u8(at + 4, clampi(e.count, 0, 255))
 			out.encode_u32(at + 5, maxi(e.ticks, 0))
 			for k: int in FightRecord.DID_COUNT:
@@ -3534,7 +3586,7 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			e.ticks = bytes.decode_u32(at + 5)
 			for k: int in FightRecord.DID_COUNT:
 				e.row.append(bytes.decode_s32(at + FIGHT_ROW_AT + 4 * k))
-			if e.sub >= WorldProgress.BOSSES and e.sub != FightRecord.TOMB or e.owner >= Config.MAX_PLAYERS or e.flags > 1 or e.count < 1 or e.count > Config.MAX_PLAYERS \
+			if e.sub >= WorldProgress.BOSSES and e.sub != FightRecord.TOMB or e.owner >= Config.MAX_PLAYERS or e.flags > (FIGHT_CALLED | FIGHT_ON) or e.count < 1 or e.count > Config.MAX_PLAYERS \
 					or Array(e.row).any(func(n: int) -> bool: return n < 0):
 				return s
 			at += FIGHT_SIZE
@@ -3787,11 +3839,12 @@ static func _foe_event(kind: int, id: int, tick: int, pos: Vector2 = Vector2.ZER
 	return e
 
 
-## A crossbow's bolt or a root's spit (`sub`: FoeShot) as let go, whenever it is asked for (a late joiner gets the original start).
+## A crossbow's bolt or a root's spit (`sub`: FoeShot.BOLT, SPIT) as let go, or as it went on when a talent last slowed it or let it be, whenever it is asked for
+## (a late joiner gets the original start).
 static func foe_bolt_of(b: BossFight.Bolt, sub: int) -> ShotEvent:
-	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT, b.id, b.born, b.origin)
+	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT, b.id, b.turned if b.turned >= 0 else b.born, b.turned_at if b.turned >= 0 else b.origin)
 	e.angle = b.dir.angle()
-	e.sub = sub
+	e.sub = sub + FoeShot.SLOW_BOLT if b.dragged else sub
 	return e
 
 
@@ -3800,6 +3853,8 @@ static func foe_bolt_end_of(b: BossFight.Bolt, tick: int) -> ShotEvent:
 	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT_END, b.id, tick, b.pos)
 	var why: int = FOE_BOLT_STOPS.find(b.stopped_by)
 	e.why = why if why >= 0 else FOE_BOLT_STOPS.find("gone")
+	if b.stopped_by == "struck":
+		e.owner = b.knocked_by
 	return e
 
 
@@ -3865,7 +3920,10 @@ static func _put_foe_event(out: PackedByteArray, e: ShotEvent) -> void:
 		ShotEvent.Kind.FOE_BOLT:
 			out.encode_u16(at + 17, angle_code(e.angle))
 			out.encode_u8(at + 19, clampi(e.sub, 0, 255))
-		ShotEvent.Kind.FOE_BOLT_END, ShotEvent.Kind.FOE_BOMB_END:
+		ShotEvent.Kind.FOE_BOLT_END:
+			var whose: int = clampi(e.owner, 0, Config.MAX_PLAYERS - 1) if e.why == FOE_BOLT_STOPS.find("struck") else 0
+			out.encode_u8(at + 17, clampi(e.why, 0, 15) | whose << STRUCK_SLOT_SHIFT)
+		ShotEvent.Kind.FOE_BOMB_END:
 			out.encode_u8(at + 17, clampi(e.why, 0, 255))
 		ShotEvent.Kind.FOE_BOMB:
 			out.encode_float(at + 17, e.target.x)
@@ -3898,8 +3956,12 @@ static func _get_foe_event(bytes: PackedByteArray, at: int, e: ShotEvent, map: i
 			e.sub = bytes.decode_u8(at + 19)
 			return e.sub < FoeShot.size()
 		ShotEvent.Kind.FOE_BOLT_END:
-			e.why = bytes.decode_u8(at + 17)
-			return e.why < FOE_BOLT_STOPS.size()
+			e.why = bytes.decode_u8(at + 17) & ((1 << STRUCK_SLOT_SHIFT) - 1)
+			var whose: int = bytes.decode_u8(at + 17) >> STRUCK_SLOT_SHIFT
+			if e.why != FOE_BOLT_STOPS.find("struck"):
+				return e.why < FOE_BOLT_STOPS.size() and whose == 0
+			e.owner = whose
+			return whose < Config.MAX_PLAYERS
 		ShotEvent.Kind.FOE_BOMB_END:
 			e.why = bytes.decode_u8(at + 17)
 			return e.why < FOE_BOMB_STOPS.size()
@@ -4298,13 +4360,13 @@ static func served_bits(progress: WorldProgress) -> int:
 
 
 ## format-29: the favours the villagers have had as the world message's list: one of VillagerTalk.IDS a byte, in its order, up to the last
-## who has had any (nobody: empty).
+## who has had any (nobody: empty). Behind them all the bell tower's number (Belfry.number), once it has begun.
 static func tale_list(progress: WorldProgress) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	if progress == null:
 		return out
-	for i: int in VillagerTalk.IDS.size():
-		var n: int = clampi(progress.tale(VillagerTalk.IDS[i]), 0, WorldProgress.TALE_MAX)
+	for i: int in VillagerTalk.IDS.size() + 1:
+		var n: int = clampi(progress.tale(VillagerTalk.IDS[i]), 0, WorldProgress.TALE_MAX) if i < VillagerTalk.IDS.size() else Belfry.number(progress)
 		if n > 0:
 			out.resize(i + 1)
 			out[i] = n
@@ -4413,7 +4475,7 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	w.ok = w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT | DEFEATED_THIRD)) == 0 and cells \
 		and w.clock < DayClock.cycle() \
 		and w.day >= 1 and w.day <= WORLD_DAY_MAX and w.day_tier <= Config.ALTAR_TIER_MAX \
-		and (w.served >> VillagerTalk.IDS.size()) == 0 and villagers <= VillagerTalk.IDS.size() \
+		and (w.served >> VillagerTalk.IDS.size()) == 0 and villagers <= VillagerTalk.IDS.size() + 1 and Belfry.is_number(w.tale_at(VillagerTalk.IDS.size())) \
 		and (villagers == 0 or w.tales[villagers - 1] != 0) and lanes <= Config.SHOP_LANES.size() and (lanes == 0 or w.bought[lanes - 1] != 0)
 	return w
 
@@ -4422,3 +4484,16 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 static func _potion_at(index: int) -> StringName:
 	var id: StringName = ItemDB.id_at(index) if index < ItemDB.count() else &""
 	return id if not id.is_empty() and Potions.is_potion(id) else &""
+
+
+## A HAND's villager byte: his place in VillagerTalk.IDS, or, for his share of the bell tower (Belfry), so many places past the table's end.
+static func hand_slot(id: StringName, share: bool = false) -> int:
+	return VillagerTalk.IDS.find(id) + (VillagerTalk.IDS.size() if share else 0)
+
+
+static func hand_is_share(f: InputFrame) -> bool:
+	return f.op == Op.HAND and f.slot >= VillagerTalk.IDS.size()
+
+
+static func hand_to(f: InputFrame) -> StringName:
+	return VillagerTalk.IDS[f.slot % VillagerTalk.IDS.size()]

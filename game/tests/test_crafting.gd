@@ -16,6 +16,7 @@ var _nodes: Array[Node] = []
 func run() -> Array[String]:
 	_check_recipes()
 	_check_own_first()
+	_check_due_first()
 	_check_craft_rules()
 	_check_no_room()
 	_check_unlock()
@@ -80,7 +81,8 @@ static func inv_text(inv: Inventory) -> String:
 	return "%s | sel %d" % [inv.describe(), inv.selected]
 
 
-## The anvil's panel begins with the player's own weapon, whatever he has; the rest stands as it stood, and no index moves.
+## The anvil's panel begins with the player's own weapon, whatever he has, and ends with those that only others fight with; the rest stands as it stood, and no
+## index moves.
 func _check_own_first() -> void:
 	var index: Array = Crafting.recipes().map(func(r: Crafting.Recipe) -> StringName: return r.id)
 	var classes: Array[String] = [Thief.ID]
@@ -111,10 +113,75 @@ func _check_own_first() -> void:
 			var rest: Array = Crafting.shown_recipes(Crafting.ANVIL, inv).map(func(r: Crafting.Recipe) -> StringName: return r.id)
 			for id: StringName in orders[-1].slice(0, own):
 				rest.erase(id)
-			check_eq(orders[-1].slice(own), rest, "%s: the others as they stood" % class_id)
+			var others: Array = rest.filter(func(id: StringName) -> bool: return ["sword", "bow", "holy_light"].any(func(w: String) -> bool: return String(id).begins_with(w)))
+			check_eq(others.size(), 4 if class_id in ["paladin", "archer", "cleric"] else 6, "%s: the iron and the silver ones of the others" % class_id)
+			rest = rest.filter(func(id: StringName) -> bool: return not others.has(id))
+			check_eq(orders[-1].slice(own), rest + others, "%s: the tools and the armour as they stood, and the others' weapons last" % class_id)
 		check_eq(orders[0], orders[1], "%s: the same order with the materials and without" % class_id)
 	ItemDB.set_trial(false)
 	check_eq(Crafting.recipes().map(func(r: Crafting.Recipe) -> StringName: return r.id), index, "a CRAFT's index means what it did")
+
+
+## What the prompt beside the anvil counts is what its panel begins with (Gear.due): the most worn first, in their places while it is open, whatever is mended; a
+## scratched piece stays down where it was. It opens on the first of them there is the material for.
+func _check_due_first() -> void:
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.ANVIL
+	for class_id: String in Config.CLASS_WEAPONS:
+		var weapon: StringName = StringName("%s_t2" % Config.CLASS_WEAPONS[class_id])
+		var orders: Array[Array] = []
+		for worn: bool in [false, true]:
+			for silver: int in [0, 12] as Array[int]:
+				var inv: Inventory = Inventory.new()
+				for r: Crafting.Recipe in Crafting.recipes_for(Crafting.ANVIL):
+					for i: Crafting.Ingredient in r.inputs:
+						for item: StringName in i.items():
+							inv.seen[item] = true
+				for pair: Array in [[weapon, 45], [&"armor_t2", 0], [&"hat_t2", 30], [&"sword_t1" if weapon != &"sword_t2" else &"bow_t1", 90]]:
+					var id: StringName = pair[0]
+					var left: int = pair[1]
+					var s: ItemStack = ItemStack.new(Element.variant(id, Element.ALL[0]) if id == weapon else id, 1, 0)
+					s.durability = s.max_durability() * (left if worn else 100) / 100
+					inv.note_seen(id)
+					if Gear.is_armor(id):
+						inv.wear(s)
+					else:
+						inv.slots[inv.slots.find(null)] = s
+				inv.add(&"ingot_iron", 6)
+				inv.add(&"ingot_copper", 6)
+				inv.add(&"ingot_silver", silver)
+				var panel: CraftingPanel = CraftingPanel.new()
+				add_node(panel)
+				panel.open_for(at, inv, class_id)
+				var ids: Callable = func() -> Array: return panel.recipes.map(func(r: Crafting.Recipe) -> StringName: return r.id)
+				orders.append(ids.call())
+				if not worn:
+					check_eq(panel.rule_rect().size, Vector2i.ZERO, class_id + ": nothing to mend, no line")
+					continue
+				var label: String = "%s, %d silver" % [class_id, silver]
+				var top: Array = [&"repair_armor_t2", &"repair_hat_t2", StringName("repair_%s" % weapon)]
+				check(orders[-1].slice(0, 3) == top and Gear.to_repair(inv) == 3, "%s: the three he is told of, the broken one first (%s)" % [label, orders[-1].slice(0, 5)])
+				check(orders[-1].slice(3).filter(func(id: StringName) -> bool: return String(id).begins_with("repair")).size() == 1, label + ": the scratched one among the rest")
+				check_eq(orders[-1].slice(3).filter(func(id: StringName) -> bool: return not String(id).begins_with("repair")), orders[0], label + ": and the rest as without them")
+				var on: Crafting.Recipe = panel.selected_recipe()
+				if silver == 0:
+					check(not on.is_repair() and (Gear.base(on.output) == Combat.class_weapon(class_id) or not Crafting.OTHERS_WEAPONS.has(Gear.base(on.output))), "%s: nothing to mend them with, and no other's weapon (%s)" % [label, on.id])
+					continue
+				check_eq(on.id, top[0], label + ": it opens on the first")
+				check(panel.rule_rect().position.y == panel.row_rect(2).end.y and panel.rule_rect().end.y <= panel.row_rect(3).position.y, label + ": a line under the three, between two rows")
+				panel.first = 3
+				check_eq(panel.rule_rect().size, Vector2i.ZERO, label + ": rolled past them, none")
+				panel.first = 0
+				var before: Array = ids.call()
+				var after: Array = []
+				check(Crafting.craft(on, class_id, inv).ok(), "setup: mended")
+				panel.refresh()
+				after = ids.call()
+				check(after == before and panel.selected == 0, label + ": mended, it keeps its place while the window is open")
+				panel.close()
+				panel.open_for(at, inv, class_id)
+				var now: Array = ids.call()
+				check(now.slice(0, 2) == top.slice(1) and not now.has(top[0]), "%s: the next time the other two (%s)" % [label, now.slice(0, 3)])
 
 
 func _check_recipes() -> void:
@@ -125,7 +192,8 @@ func _check_recipes() -> void:
 		+ Config.SILVER_RECIPES.size() + Config.GEAR_REPAIR_SILVER.size() + Config.ALTAR_UPGRADE2_RECIPES.size() + Config.FARM_RECIPES.size()
 		+ Config.CIRCLE_RECIPES.size() + 13 * Element.ALL.size() + Config.DUST_RECIPES.size() + Config.CALL_RECIPES.size()  # R89: thirteen pieces of gear
 		+ Config.HAT_RECIPES.size() + Config.GEAR_REPAIR_HAT.size() + Config.HATS_HANDS.size() * Element.ALL.size() + Config.FOOD_RECIPES.size() + Config.VOWS.size() + Config.DAY_VOWS.size()
-		+ 8 * Element.ALL.size(),  # an element moved up: five weapons, two coats and a hat
+		+ 8 * Element.ALL.size()  # an element moved up: five weapons, two coats and a hat
+		+ 2 * (Config.CLASSES.size() + 2) + Config.CLASSES.size(),  # the elites' talents: two for each class's silver weapon, for the armour and for the hat; and the gleam of the name each class's goes by
 		"M7a: after them the chain's recipes and the repairs (M7b: then the build pieces, the axe; M11b: then the snare, the rare armour and its repair; M12a: the altar upgrade; 2-3: the silver rows, their repairs, the second upgrade; the hats, their repairs, their elements)")
 	var want: Dictionary[StringName, Array] = {  # id: [herb, potion, grade, herbalist only]
 		&"potion_healing_common": [&"wild_healing", &"potion_healing", ItemDB.Grade.COMMON, not Config.COMMON_POTIONS_ANYONE],

@@ -129,6 +129,36 @@ WATER = (
      'DIFFUSE_LIGHT += (0.07 * exp(-side * side * 2.2 - up * up * 1.2) + on * 0.16 * near) * min(ATTENUATION, 0.5) * LIGHT_COLOR / PI * 0.55 / ALBEDO;'),
 )
 
+# The holes for whoever stands behind go by the way the camera looks (MapCam.yaw), not by the map's south: name -> the line the include stands before, and
+# what is told anew.
+LOOK = {
+    "things.gdshader": ("global uniform float shine;", (
+        ("if (at.z < folk[i].y + 0.25 || at.y < 0.35) { continue; }", "vec2 near = by_look(at.xz - folk[i].xy);\n\t\tif (near.y < 0.25 || at.y < 0.35) { continue; }"),
+        ("vec3 p = at + (at - eye) * (at.z - folk[i].y) / (eye.z - at.z);", "vec3 p = at + (at - eye) * near.y / by_look(eye.xz - at.xz).y;"),
+        ("vec2((p.x - folk[i].x) / folk[i].z,", "vec2(by_look(p.xz - folk[i].xy).x / folk[i].z,"))),
+}
+# What is drawn in the rock over the stairs opens about people behind it (gate.gdshaderinc, the game's own): name -> the line its include stands before.
+GATED = {
+    "rock.gdshader": "uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_enable;",
+    "cut.gdshader": "uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;",
+    "day.gdshader": "void fragment() {", "shaft.gdshader": "void fragment() {",
+}
+
+
+def gated(text, name):
+    if name == "rock.gdshader":  # the round had it for this one alone, and for a camera in the south
+        text, n = re.subn(r"^uniform (?:vec4 gate|vec4 folk|int many)\b.*\n", "", text, flags=re.M)
+        text, k = re.subn(r"^\tif \(at\.x > gate\.x.*?^\t}\n", "", text, flags=re.M | re.S)
+        assert (n, k) == (3, 1), (n, k)
+    if "varying vec3 at;" not in text:
+        text = text.replace("void fragment() {", "varying vec3 at;\nvoid vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }\nvoid fragment() {", 1)
+        assert text.count("void vertex()") == 1, name
+    before = GATED[name] if GATED[name] != "void fragment() {" else "varying vec3 at;"
+    assert text.count("\n" + before + "\n") == 1, name
+    text = text.replace("\n" + before + "\n", '\n#include "res://view3d/deep/gate.gdshaderinc"\n' + before + "\n")
+    opens = "gate_open" if name == "rock.gdshader" else "arch_open"
+    return text.replace("void fragment() {\n", "void fragment() {\n\tif (%s(at, CAMERA_POSITION_WORLD)) { discard; }\n" % opens, 1)
+
 
 def shader(text, says, name):
     text = re.sub(r"^global uniform float bench_time;.*\n", "", text, flags=re.M)
@@ -156,6 +186,13 @@ def shader(text, says, name):
         for old, new in WATER:
             assert sum(l.strip() == old for l in out) == 1, old
             out = [l.replace(old, new) if l.strip() == old else l for l in out]
+    if name in LOOK:
+        before, news = LOOK[name]
+        out.insert(out.index(before), '#include "res://view3d/by_look.gdshaderinc"')
+        for old, new in news:
+            assert sum(old in l for l in out) == 1, old
+            out = [l.replace(old, new) for l in out]
+    if name in GATED: out = gated("\n".join(out), name).split("\n")
     if not says: out = [f"// Shared by the wide dungeons' shaders ({name})."] + out
     text = "\n".join(out)
     if name == "fire.gdshaderinc": text = re.sub(r"\btint\b", "warmth", text)  # things.gdshader's is another one

@@ -121,7 +121,7 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 		return
 	var at: Vector2 = (Vector2(e.cell) + Vector2(0.5, 1.6)) * Config.TILE  # where it stood
 	var before: Vector2 = at + Vector2(0.0, 0.5 * Config.TILE)  # its face, two tiles down
-	if v.main.player == null or Ground3D.on_screen(v.main.player.position - at).length() > NEAR_TILES * Config.TILE:
+	if v.main.player == null or Ground3D.on_screen(MapCam.now.in_picture(v.main.player.position - at)).length() > NEAR_TILES * Config.TILE:
 		return
 	if v.grows != null:
 		v.grows.edited(v, e, was)
@@ -298,7 +298,7 @@ static func _all_over(px: int) -> Array:
 ## Whether world px `at` is too far from the player for what flies there to be seen.
 func _far(at: Vector2) -> bool:
 	var v: View3D = View3D.live
-	return v != null and v.main.player != null and Ground3D.on_screen(v.main.player.position - at).length() > NEAR_TILES * Config.TILE
+	return v != null and v.main.player != null and Ground3D.on_screen(MapCam.now.in_picture(v.main.player.position - at)).length() > NEAR_TILES * Config.TILE
 
 
 ## The turn about the upright that sends along `way` what is thrown toward +z.
@@ -328,7 +328,7 @@ func mend(at: Vector2, amount: int) -> void:
 		return
 	if _bits == null:
 		_make()
-	_once(MEND_BITS, 0.9, _mend, _mote, ground.at(at) + Vector3(0.0, 0.6, 0.3), 0.75)
+	_once(MEND_BITS, 0.9, _mend, _mote, ground.at(at) + MapCam.now.turned(Vector3(0.0, 0.6, 0.3)), 0.75)
 	if View3D.live != null and View3D.live.glints != null:
 		View3D.live.glints.flash(at, 10.0, MEND_LIGHT, MEND_GLOW, MEND_SEC)
 
@@ -398,6 +398,7 @@ func _once(n: int, life: float, how: ParticleProcessMaterial, what: Mesh, at: Ve
 	p.process_material = how
 	p.draw_pass_1 = what
 	p.position = at
+	p.rotation.y = MapCam.now.yaw  # toward the camera, but for what flies its own way
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.restart()

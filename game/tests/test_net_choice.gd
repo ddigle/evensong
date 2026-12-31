@@ -1,9 +1,12 @@
 extends "res://tests/test_net_skills.gd"
-## docs/design/combat.md, the choice skills (key 3) in a session whose host has --test-choice, on the rig of tests/test_net_combat.gd (one
-## process, the host's messages captured). What a host without the flag does with them: tests/test_net_skills.gd (_check_choose_refused).
+## docs/design/combat.md, the choice skills (key 3) in a session, on the rig of tests/test_net_combat.gd (one process, the host's messages captured): how the
+## classes' pages open them (_check_doors), and with the host's --test-choice, which opens them all, what each does. A page that has opened none:
+## tests/test_net_skills.gd (_check_choose_refused).
 
 
 func run() -> Array[String]:
+	await _check_doors()
+	await _check_door_late()
 	rig_choice = true
 	_check_ways()
 	await _check_chosen()
@@ -48,7 +51,82 @@ func _check_ways() -> void:
 		check(back.dir.distance_to(c.dir) < 0.001, "way %d of 16: %s, there %s" % [i, c.dir, back.dir])
 
 
-## The welcome says the choice skills play, and everyone's key 3 is what his class chose in the host's world, or else the class's first.
+## What NetSession.choices_opened said on `on`, each as [from, to].
+static func told_on(on: NetSession) -> Array:
+	var told: Array = []
+	on.choices_opened.connect(func(from: int, to: int) -> void: told.append([from, to]))
+	return told
+
+
+## ● R113, R124: as a class's page fills in the host's world, its members' key 3 opens on the host, on its copy of them and on their own machines at once, by the
+## rule of a lone game: at three rows the first skill, kept as chosen and told of, at five the second to choose. Another class's rows open nothing.
+func _check_doors() -> void:
+	var r: Rig = _rig(MINER)
+	r.delay = 2
+	await await_frames(1)
+	var lit: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	var c: Client = _join(r, 101, PALADIN, lit)
+	var twin: Client = _join(r, 102, PALADIN, lit + Vector2(20, 0))
+	_tick(r, Config.COLLECTION_LOOK_TICKS + 8)
+	var col: Collection = r.host.collection()
+	var cell: int = Config.CLASSES.find(PALADIN)
+	var told: Array = told_on(c.s)
+	var twin_told: Array = told_on(twin.s)
+	var host_told: Array = told_on(r.s)
+	var rows: PackedInt32Array = Collection.page_rows(PALADIN)
+	check(not r.s.choice_on and not c.s.choice_on, "setup: no --test-choice")
+	for n: int in range(1, 6):
+		col.register(Collection.id_at(rows[n - 1]))
+		_tick(r, 2 * r.delay + 4)
+		var want: Array = [int(n >= 3) + int(n >= 5), Skills.BULWARK if n >= 3 else &"", "" if n >= 3 else Skills.WHY_SHUT]
+		for p: Player in [hm(r, c).player, c.s.local.player, hm(r, twin).player, twin.s.local.player] as Array[Player]:
+			check_eq([p.skills.door, p.skills.choice, Skills.refusal(p, Skills.Slot.CHOICE)], want, "%d rows: how many are open, what key 3 is, why not" % n)
+		check_eq([col.chosen_at(cell), c.s.client.collection.chosen_at(cell)], [int(n >= 3), int(n >= 3)], "%d rows: kept as chosen here and there" % n)
+		check(told == ([] if n < 3 else [[0, 1]] if n < 5 else [[0, 1], [1, 2]]) and twin_told == told, "%d rows: told once of each (%s, %s)" % [n, told, twin_told])
+	check(r.s.local.player.skills.door == 0 and r.s.local.player.skills.choice.is_empty() and host_told.is_empty(), "the miner's stays shut")
+	# Used, and changed, as one pleases.
+	watch(r, 4)
+	press(r, null, c, key_at(Skills.Slot.CHOICE, lit + Vector2(0, 40)))
+	check(tick_until(r, func() -> bool:
+		draw_all(r)
+		return not mirrored(twin).is_empty(), 90) < 90 and mirrored(twin)[0].skill == Skills.BULWARK, "key 3 plays it, and the other sees it")
+	twin.s.queue_op(Main.choose_request(2))
+	_tick(r, 2 * r.delay + 6)
+	check_eq([choice_of(hm(r, twin).player), choice_of(twin.s.local.player), choice_of(c.s.local.player), col.chosen_at(cell)], [Skills.JUDGEMENT, Skills.JUDGEMENT, Skills.JUDGEMENT, 2],
+		"the second chosen: the class's in this world, so his fellow's too")
+	# The host's own.
+	col.put_test_page(MINER, 5)
+	_tick(r, 2)
+	check_eq([r.s.local.player.skills.door, r.s.local.player.skills.choice, col.chosen_at(Config.CLASSES.find(MINER)), host_told], [2, Skills.UPHEAVAL, 1, [[0, 2]]],
+		"the host's own page, all at once: both open, the first on his key 3, told of both")
+	check(told.size() == 2 and twin_told.size() == 2, "which is no news to the paladins")
+	_free_rig(r)
+
+
+## Who comes to a world whose page is full: his key 3 is open as he arrives. Where nobody of his class has had it he is told; where one has, it is what he chose.
+func _check_door_late() -> void:
+	var r: Rig = _rig(MINER)
+	r.delay = 2
+	await await_frames(1)
+	var col: Collection = r.host.collection()
+	col.put_test_page(ARCHER)
+	col.put_test_page(PALADIN)
+	col.choose(Config.CLASSES.find(PALADIN), 2)
+	_tick(r, 4)
+	check_eq(col.chosen_at(Config.CLASSES.find(ARCHER)), 0, "no archer has come: nothing chosen for one")
+	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	for row: Array in [[ARCHER, Skills.SPIRIT_HERD, 1, [[0, 2]]], [PALADIN, Skills.JUDGEMENT, 2, []]]:
+		var cls: String = row[0]
+		var c: Client = _join(r, 101 + r.clients.size(), cls, base + Vector2(-30 * r.clients.size(), 0))
+		var told: Array = told_on(c.s)
+		_tick(r, 2 * r.delay + 4)
+		check_eq([c.s.local.player.skills.door, choice_of(c.s.local.player), choice_of(hm(r, c).player)], [2, row[1], row[1]], "%s: open as he comes" % cls)
+		_tick(r, Config.COLLECTION_LOOK_TICKS + 2 * r.delay + 2)
+		check_eq([choice_of(c.s.local.player), col.chosen_at(Config.CLASSES.find(cls)), told], [row[1], row[2], row[3]], "%s: kept, and told of if it was nobody's" % cls)
+	_free_rig(r)
+
+
+## The welcome says every choice skill is open, and everyone's key 3 is what his class chose in the host's world, or else the class's first.
 func _check_chosen() -> void:
 	var r: Rig = _rig(MINER)
 	await await_frames(1)

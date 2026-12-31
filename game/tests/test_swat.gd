@@ -13,6 +13,7 @@ var _all: Array[Player] = []
 
 func run() -> Array[String]:
 	_check_when()
+	_check_slowed()
 	_check_over()
 	_check_where()
 	_check_which()
@@ -55,6 +56,25 @@ func _fly(b: BossFight.Bolt, at: int, aim: Vector2, item: StringName = &"sword")
 	return b.stopped_by
 
 
+## A bolt that a talent slows near him (Talents.SPITS) is easier to take, but not by any swing, and one swing takes it once.
+func _check_slowed() -> void:
+	_setup()
+	var plain: int = _ticks(Vector2.RIGHT).size()
+	var hat: ItemStack = ItemStack.new(&"hat_t2", 1, 0)
+	hat.rune = Talents.SPITS
+	_p.gear_on = true
+	_p.talents = Talents.new()
+	_p.inventory.wear(hat)
+	var slow: int = _ticks(Vector2.RIGHT).size()
+	note("a sword takes a bolt at %d ticks, a slowed one at %d" % [plain, slow])
+	check(slow > plain and slow <= plain * 2, "a slowed one at more of the ticks, twice as many at the most (%d, %d)" % [plain, slow])
+	var before: int = _a.stat("bolt_struck")
+	var at: PackedInt32Array = _ticks(Vector2.RIGHT)
+	check_eq(_a.stat("bolt_struck") - before, at.size(), "each once")
+	_p.inventory.wear(ItemStack.new(&"hat_t2", 1, 0))
+	_p.talents = null
+
+
 ## The ticks at which a swing takes a bolt that comes along `way`.
 func _ticks(way: Vector2, item: StringName = &"sword") -> PackedInt32Array:
 	var out: PackedInt32Array = []
@@ -65,7 +85,7 @@ func _ticks(way: Vector2, item: StringName = &"sword") -> PackedInt32Array:
 
 
 func _check_when() -> void:
-	check(Arena.new().swat.ticks < 0, "no arena has it by itself: Main turns it on, a session's host does not")
+	check(Arena.new().swat.ticks < 0, "no arena has it by itself: Main and a session's host turn it on")
 	_setup()
 	check(_fly(_bolt(Vector2.LEFT, 80.0), -1, Vector2.RIGHT) == "player" and _p.vitals.hp < 100, "without a swing it hits him")
 	check(_fly(_bolt(Vector2.LEFT, 80.0), 20, Vector2.RIGHT) == "struck" and _p.vitals.hp == 100, "one in time takes it and he is not hurt")

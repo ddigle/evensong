@@ -76,6 +76,8 @@ static func inside(at: Vector2, area: Rect2, view: Vector2) -> Vector2:
 	var seen: Vector2 = view * _deep()
 	if MapCam.now.share == 0.0:
 		return clamp_center(at, area, seen)
+	if MapCam.now.turns != 0:
+		return at  # PROVISIONAL: what a turned picture shows is no box of the map's; past its edge there is the land's own end
 	var under: Vector2 = Ground3D.over_ground(Vector2(0.0, MapCam.now.below(view.y)))
 	var most: float = MapCam.PULL * seen.y
 	var to: Vector2 = clamp_center(at - under, area, seen) + under
@@ -90,9 +92,9 @@ static func _deep() -> Vector2:
 ## glance_shift on the ground: `view` and its margins are the screen's px.
 static func _shift(from: Vector2, at: Vector2, view: Vector2) -> Vector2:
 	var under: Vector2 = Vector2(0.0, MapCam.now.below(view.y))  # `from` is the player's place in the picture
-	var by: Vector2 = glance_shift(from / _deep() - under, at / _deep(), view)
+	var by: Vector2 = glance_shift(MapCam.now.in_picture(from) / _deep() - under, MapCam.now.in_picture(at) / _deep(), view)
 	by.y = maxf(by.y, minf(under.y + Config.GLANCE_KEEP_PX.y - view.y / 2.0, 0.0))
-	return Ground3D.over_ground(by)
+	return MapCam.now.on_map(Ground3D.over_ground(by))
 
 
 ## R79: shows map point `at` for `hold` seconds. Returns how long the camera takes to get there (sec); 0: no glance, `at` is well on the screen
@@ -172,7 +174,7 @@ func _step(delta: float) -> void:
 		want = lead_of(Pad.lean())
 	elif lead_on and not panel_open and p != null and p.mouse_used():
 		want = lead_of(get_global_mouse_position() - get_screen_center_position() - Vector2(0.0, MapCam.now.below(get_viewport_rect().size.y / zoom.y)))
-	_lead = _lead.lerp(Ground3D.over_ground(want), 1.0 - exp(-Config.CAMERA_LEAD_RATE * delta))
+	_lead = _lead.lerp(MapCam.now.on_map(Ground3D.over_ground(want)), 1.0 - exp(-Config.CAMERA_LEAD_RATE * delta))
 	trauma = maxf(trauma - Config.SHAKE_DECAY_PER_SEC * delta, 0.0)
 	raised = maxf(raised - Config.SHAKE_DECAY_PER_SEC * delta, 0.0)
 	var much: float = felt()

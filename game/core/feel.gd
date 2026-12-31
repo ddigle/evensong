@@ -63,7 +63,8 @@ const MAIL_BITS: Array[Rect2] = [Rect2(31, 13, 4, 3), Rect2(56, 14, 2, 1)]
 const MAIL_TURNS: Dictionary[int, Vector2] = {-1: Vector2(-0.85, -0.4), 0: Vector2(-1.1, 1.1), 1: Vector2(0.4, 0.85)}
 ## What a better weapon is made of is heard over his basic blow by hand (_metal; docs/design/gear.md "쇠로 때린 느낌", ○): by its tier, one sound a swing however many
 ## it met, and silver throws two of MAIL_BITS off the far side of the first of them. Nothing with a broken one, on the third blow (third_shown: that one has its own
-## picture), nor where the saint's pool took half (ward_hit rings already); no bits where the weapon's element tells (the spark's colour says so). METAL_HEARD: false =
+## picture), nor where the saint's pool took half (ward_hit rings already); no bits where the weapon's element tells (the spark's colour says so), but those of a name
+## with its gleam (gleam_of), which fly in its colour whatever the element, and off a foe met from afar too: a bow and a light have no metal to hear. METAL_HEARD: false =
 ## none of it. PROVISIONAL (measured, nobody has listened): the sounds are far over the thud (3 kHz and 6 kHz, 0.1 s) and far from a shield's (0.4 kHz), a turn (semitones)
 ## off the last one each time.
 const METAL_HEARD: bool = true
@@ -138,6 +139,11 @@ static var guess: Callable
 static var digs: Callable
 ## Whether the third blow of the local player's shows now (ThirdHit's burst; CombatView._tell_third).
 static var third_shown: bool = false
+## Whether his last that met somebody was the second of the three, where they are counted (ThirdHit.second; a guest's machine does not know).
+static var second_shown: bool = false
+## PROVISIONAL (nobody has listened yet): what a foe sounds like as his second blow in a row meets it, higher than ever, that the next is known to be the third
+## while he can still choose whom it meets. By the table's semitones: &"hit_second" 4, &"hit_second_3" 3; &"hit": as any other, off.
+const SECOND_HIT: StringName = &"hit_second"
 
 ## How many times each event happened (one EVENSONG_FEEL line when the node leaves: the record that the effects fired).
 var played: Dictionary[StringName, int] = {}
@@ -211,7 +217,7 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		else:
 			_live._count(&"own_far")
 			PlayerCamera.raise_trauma(shakes)
-		if own == HereticSim.Struck.BY_HAND and not warded:
+		if own == HereticSim.Struck.BY_HAND and not warded or own == HereticSim.Struck.AFAR and not warded and not poison and _shoots(me.action_item):
 			_live._metal(me, feet, up, tint == SPARK_FOE)
 		return Config.HITSTOP_TICKS if boss else weighs[2]  # a leader's warnings are read off his body
 	return Config.HITSTOP_TICKS
@@ -229,6 +235,11 @@ static func foe_held(host: CanvasItem, feet: Vector2, toward: Vector2, by: int, 
 	if own >= 0:
 		var holds: int = Config.BLOW_WEIGHTS[own][3]
 		_hold(me, holds / 2)
+
+
+## The sound of a foe that lost HP and lives, by who struck it and how (`poison`: that did).
+static func struck_sound(by: int, how: HereticSim.Struck, poison: bool) -> StringName:
+	return SECOND_HIT if second_shown and not poison and own_blow(local_player(), by, how) in [HereticSim.Struck.BY_HAND, HereticSim.Struck.AFAR] else &"hit"
 
 
 ## Whether a blow was the local player `me`'s: its HereticSim.Struck, or -1. `by` and `how`: HereticSim's hurt_by and hurt_how.
@@ -326,11 +337,11 @@ static func hurt_shake(lost: int) -> float:
 	return clampf(Config.SHAKE_HURT * sqrt(lost / HURT_MIDDLE), HURT_SHAKES.x, HURT_SHAKES.y)
 
 
-## Which of the eight ways `from` lies from somebody with feet at `feet`; ZERO: nowhere (INF: nothing struck him from a side; or right where he is).
+## Which of the picture's eight ways `from` lies from somebody with feet at `feet`; ZERO: nowhere (INF: nothing struck him from a side; or right where he is).
 static func side_of(from: Vector2, feet: Vector2) -> Vector2i:
 	if from == Vector2.INF or from.distance_to(feet) < 1.0:
 		return Vector2i.ZERO
-	return Vector2i(Vector2.from_angle(roundf((from - feet).angle() / (PI / 4.0)) * PI / 4.0).snapped(Vector2.ONE))
+	return Vector2i(Vector2.from_angle(roundf(MapCam.now.in_picture(from - feet).angle() / (PI / 4.0)) * PI / 4.0).snapped(Vector2.ONE))
 
 
 ## Player `p` dashed through a blow (Player.near_miss): a pale spark where they were, and a word.
@@ -399,7 +410,7 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	_live._chip_frame = Engine.get_process_frames()
 	var at: Vector2 = Vector2(c * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
 	_live._count(&"chip")
-	_live._spark(at + Vector2(_live._side_away(host as Player, at.x), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
+	_live._spark(at + Vector2(_live._side_away(host as Player, at), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
 	var me: Player = local_player()
 	if me == null:
 		return
@@ -458,9 +469,9 @@ func _room() -> bool:
 	return _spawned <= Config.FEEL_SPAWNS_PER_FRAME
 
 
-## HURT_SIDE_PX to the side of x `x` away from player `p` (null, or standing square on that x: either side).
-func _side_away(p: Player, x: float) -> float:
-	var off: float = p.sim_position.x - x if p != null else 0.0
+## HURT_SIDE_PX to that side of `at` in the picture that is away from player `p` (null, or standing square before it: either side).
+func _side_away(p: Player, at: Vector2) -> float:
+	var off: float = MapCam.now.in_picture(p.sim_position - at).x if p != null else 0.0
 	if absf(off) < 1.0:
 		return HURT_SIDE_PX if _rng.randi() % 2 == 0 else -HURT_SIDE_PX
 	return -signf(off) * HURT_SIDE_PX
@@ -541,26 +552,53 @@ static func metal_of(id: StringName, stack: ItemStack) -> StringName:
 	return METAL.get(Gear.tier(id), &"")
 
 
-## The basic blow by hand of the local player `me` met one with feet at `feet`, its middle `up` over them. `bits`: silver may throw its two.
+## Whether the basic blow of `item` flies: what else of his meets a foe from afar (a splash, a burst) is no blow of it.
+static func _shoots(item: StringName) -> bool:
+	var a: Combat.Attack = Combat.attack_for(item)
+	return a != null and a.kind != Combat.Kind.MELEE
+
+
+## The colour of the gleam on the name `me`'s silver weapon `id` goes by, that one still in hand and whole (NO_GLEAM: none).
+const NO_GLEAM: Color = Color.TRANSPARENT
+static func gleam_of(me: Player, id: StringName) -> Color:
+	var held: ItemStack = me.inventory.selected_stack()
+	if me.deed_names == null or held == null or held.id != id or held.broken() or not Vow.is_silver(id, me.class_id()) or not me.deed_names.gleams_on(id, me.class_id()):
+		return NO_GLEAM
+	return Vow.gleam(me.deed_names.goes_by(id, me.class_id()))
+
+
+## A name got its gleam at the station whose foot is at `foot`: what will fly off his foes flies up there.
+static func gleamed(host: CanvasItem, foot: Vector2, gleam: Color) -> void:
+	if not shown(host) or not _live._room():
+		return
+	_live._count(&"gleam")
+	for turn: float in [MAIL_TURNS[0].x, MAIL_TURNS[0].y]:
+		_live._bit(foot, BODY_UP, Vector2.UP.rotated(turn), gleam)
+
+
+## The basic blow of the local player `me`, by hand or from afar, met one with feet at `feet`, its middle `up` over them: the metal of what is one is heard, and two
+## bits fly off the far side, in the gleam of the name his weapon goes by or, with `bits`, of silver.
 func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 	var ev: StringName = metal_of(me.action_item, me.inventory.selected_stack())
+	var gleam: Color = gleam_of(me, me.action_item)
 	var now: int = Engine.get_physics_frames()
-	if ev.is_empty() or third_shown or now - _metal_frame < METAL_SWING_FRAMES:
+	if ev.is_empty() and gleam == NO_GLEAM or third_shown or now - _metal_frame < METAL_SWING_FRAMES:
 		return
 	_metal_frame = now
-	_metal_turn = (_metal_turn + 1) % METAL_PITCHES.size()
-	_count(ev)
-	Sfx.play(ev, feet, METAL_PITCHES[_metal_turn])
-	if not bits or ev != &"blow_silver" or not _room():
+	if not ev.is_empty():
+		_metal_turn = (_metal_turn + 1) % METAL_PITCHES.size()
+		_count(ev)
+		Sfx.play(ev, feet, SfxTable.semitones(SECOND_HIT) if second_shown else METAL_PITCHES[_metal_turn])
+	if gleam == NO_GLEAM and (not bits or ev != &"blow_silver") or not _room():
 		return
-	var away: Vector2 = me.sim_position.direction_to(feet)
+	var away: Vector2 = MapCam.now.in_picture(me.sim_position.direction_to(feet))
 	for turn: float in METAL_BITS:
-		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), MAIL_COLOURS[&"mail_silver"])
+		_bit(feet, up, (away if away != Vector2.ZERO else Vector2.UP).rotated(turn), MAIL_COLOURS[&"mail_silver"] if gleam == NO_GLEAM else gleam)
 
 
 ## `me` tried a weapon on what stands with its foot at `foot` (Straw): `amount` over it, two straws and a dull thump, and the weapon's metal (`metal`, &"": none)
-## by itself, without the sound of a foe struck. Nothing holds and nothing shakes.
-static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName) -> void:
+## by itself, without the sound of a foe struck. Nothing holds and nothing shakes. `id`: the weapon or the skill it was, for the gleam of the weapon's name.
+static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName, id: StringName = &"") -> void:
 	if not shown(me) or amount <= 0:
 		return
 	_live._count(&"straw")
@@ -570,11 +608,12 @@ static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName)
 		Sfx.play(metal, foot)
 	if not _live._room():
 		return
+	var gleam: Color = gleam_of(me, id)
 	for turn: float in METAL_BITS:
-		_live._bit(foot, Straw.MIDDLE_UP, me.sim_position.direction_to(foot).rotated(turn), STRAW)
+		_live._bit(foot, Straw.MIDDLE_UP, MapCam.now.in_picture(me.sim_position.direction_to(foot)).rotated(turn), STRAW if gleam == NO_GLEAM else gleam)
 
 
-## One of MAIL_BITS in `tint`, off the middle (`up` over the feet at `feet`) of a figure along `way`, under the numbers.
+## One of MAIL_BITS in `tint`, off the middle (`up` over the feet at `feet`) of a figure along `way` in the picture, under the numbers.
 func _bit(feet: Vector2, up: int, way: Vector2, tint: Color) -> void:
 	var s: Shard = Shard.new()
 	s.texture = STAR
@@ -591,7 +630,7 @@ func _bit(feet: Vector2, up: int, way: Vector2, tint: Color) -> void:
 func _shards(feet: Vector2, toward: Vector2) -> void:
 	if not _room():
 		return
-	var way: Vector2 = toward if toward != Vector2.ZERO else Vector2.UP
+	var way: Vector2 = MapCam.now.in_picture(toward) if toward != Vector2.ZERO else Vector2.UP
 	for i: int in SHARDS.size():
 		var s: Shard = Shard.new()
 		s.look.assign(SHARDS[i])

@@ -156,6 +156,10 @@ signal collection_grew(id: StringName, at: int)
 ## The local player's class chose choice skill `id`, on its key 3 from now on (the host's own as it is taken, a client's from the collection
 ## message), also when it is the one that was there unchosen.
 signal choice_filled(id: StringName)
+## The page of the local player's class has opened its choice skills from number `from` up to number `to` (0: the first) to key 3 in the host's world.
+signal choices_opened(from: int, to: int)
+## Client: an elite of `kind` fell that the local player fought (the host's word): his character counts it.
+signal elite_counted(kind: StringName)
 ## A leader fell where this machine's player is: what they did in the fight (FightRecord).
 signal fight_won(record: FightRecord, saint: bool)
 ## A client's: the tomb's root fell where he is, and what he did since it was opened (the host has that itself: Tomb.record).
@@ -179,7 +183,8 @@ var role: Role = Role.OFFLINE
 ## generates them all; a client has the surface and an empty dungeon world it fills on entering).
 var world: GameWorld
 var worlds: Dictionary[int, GameWorld] = {}
-## Key 3 holds a choice skill in this session (docs/design/combat.md §3): the host's --test-choice, a client's from the welcome.
+## Every choice skill is open to everyone's key 3 here (docs/design/combat.md §3): the host's --test-choice, a client's from the welcome. Without it the
+## page of each one's class in the host's world opens them, as alone (Skills.fill_choice).
 var choice_on: bool = false
 var options: CliOptions
 var transport: NetTransport
@@ -708,6 +713,14 @@ func _rpc_worn(payload: PackedByteArray) -> void:
 		client.on_worn(payload)
 
 
+## Client (v29): an elite this player fought fell (NetProtocol.encode_your_elite), to him alone. Its name sorts after `_rpc_worn`, so no older
+## RPC's number moved (tests/test_net.gd RPC_V28).
+@rpc("authority", "call_remote", "reliable", 0)
+func _rpc_your_elite(payload: PackedByteArray) -> void:
+	if role == Role.CLIENT:
+		client.on_your_elite(payload)
+
+
 @rpc("authority", "call_remote", "reliable", 0)
 func _rpc_go() -> void:
 	if role == Role.CLIENT:
@@ -870,6 +883,10 @@ func send_worn(peer: int, payload: PackedByteArray) -> void:
 	_rpc_worn.rpc_id(peer, payload)
 
 
+func send_your_elite(peer: int, payload: PackedByteArray) -> void:
+	_rpc_your_elite.rpc_id(peer, payload)
+
+
 func send_go(peer: int) -> void:
 	_rpc_go.rpc_id(peer)
 
@@ -992,6 +1009,14 @@ func positions_hash() -> String:
 
 func result(reason: String) -> Dictionary:
 	return SessionReport.build(self, reason)
+
+
+## The page of the local player's class had opened choice skills up to `was` (-1: nobody had looked yet) and has up to `now`; `first`: his class has just got
+## its first in this world, however far the page was. Says what is new to him (choices_opened).
+func tell_choices(was: int, now: int, first: bool) -> void:
+	var from: int = 0 if first else was if was >= 0 else now
+	if from < now:
+		choices_opened.emit(from, now)
 
 
 func log_event(event: String, text: String) -> void:

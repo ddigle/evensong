@@ -68,7 +68,7 @@ void vertex() {
 	shy = UV2.x < -0.5 ? 1.0 : 0.0;
 	VERTEX.z += clamp(VERTEX.z * 4.0, -1.0, 1.0) * spread;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	fore = smoothstep(4.6, 7.0, dot(LOOK_FROM, w - FEET)) * step(distance(CAMERA_POSITION_WORLD, FEET), PLAY_DEEP * 1.29);    // not from high up
+	fore = PLAY_BLUR * smoothstep(4.6, 7.0, dot(LOOK_FROM, w - FEET)) * step(distance(CAMERA_POSITION_WORLD, FEET), PLAY_DEEP * 1.29);    // not from high up
 	float sway = max(UV2.x, 0.0);
 	VERTEX.x += sway * sin(town_clock * 2.2 + w.x * 1.3 + w.z);
 	VERTEX.z += sway * 0.6 * sin(town_clock * 1.7 + w.x);

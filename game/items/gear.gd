@@ -389,13 +389,19 @@ static func first_silver(inv: Inventory, item: StringName) -> bool:
 ## How many pieces of `inv` (what is worn included) are worth a repair (the prompt beside an anvil): at REPAIR_WORTH_PCT of their durability
 ## or under. A repair costs the same however little is gone, so a scratched one is not told of.
 static func to_repair(inv: Inventory) -> int:
-	var n: int = 0
+	return due(inv).size()
+
+
+## Those pieces, the one with the least left of what it had first.
+static func due(inv: Inventory) -> Array[ItemStack]:
+	var out: Array[ItemStack] = []
 	if inv == null or not repair_on:
-		return n
+		return out
 	for s: ItemStack in all_of(inv):
 		if s != null and s.worn() and s.durability * 100 <= s.max_durability() * REPAIR_WORTH_PCT:
-			n += 1
-	return n
+			var at: int = out.find_custom(func(o: ItemStack) -> bool: return s.durability * o.max_durability() < o.durability * s.max_durability())
+			out.insert(at if at >= 0 else out.size(), s)
+	return out
 
 
 ## What `stack` would take the place of for the holder of `inv`, a player of `class_id` ("": not known): for an armour the piece worn on its part; for a weapon
@@ -549,13 +555,13 @@ static func follows(better: StringName, worse: StringName) -> bool:
 
 
 ## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;
-## a broken one only when there is no other (Crafting.refusal then says why not).
-static func to_enchant(inv: Inventory, ids: Array[StringName]) -> ItemStack:
+## a broken one only when there is no other (Crafting.refusal then says why not). `rune`: one that has this cut in already is passed over (Talents).
+static func to_enchant(inv: Inventory, ids: Array[StringName], rune: int = 0) -> ItemStack:
 	var all: Array[ItemStack] = [inv.stack_at(inv.selected)]
 	all.append_array(wearing(inv) + inv.slots)
 	var broken_one: ItemStack = null
 	for s: ItemStack in all:
-		if s == null or not ids.has(s.id):
+		if s == null or not ids.has(s.id) or rune > 0 and s.rune == rune:
 			continue
 		if not s.broken():
 			return s

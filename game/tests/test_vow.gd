@@ -29,7 +29,7 @@ func run() -> Array[String]:
 
 
 func _check_table() -> void:
-	var all: Array[Crafting.Recipe] = Crafting.recipes().slice(0, -Config.DAY_VOWS.size())  # the day's last of all: test_day_vow
+	var all: Array[Crafting.Recipe] = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return not r.day and not r.for_him())  # those came after: test_day_vow
 	var first: int = all.size() - Config.VOWS.size() - all.filter(func(r: Crafting.Recipe) -> bool: return r.moves()).size()
 	for i: int in all.size():
 		var after: bool = i >= first + Config.VOWS.size()
@@ -79,6 +79,10 @@ func _check_rules() -> void:
 
 
 func _check_words() -> void:
+	var bloated: FightRecord = FightRecord.new()
+	bloated.pack = Config.TOMB_TURNS.find([HereticSim.BLOATED])
+	check_eq([Vow.blows(TOMB, "miner", bloated), Vow.blows(TOMB, "archer", bloated), Vow.blows(TOMB, "miner", FightRecord.new()), Vow.blows(TOMB, "miner"), Vow.blows(&"remembers_iron", "miner", bloated)], [1, 2, 5, 5, 4],
+		"the tomb's vow with the bloated in it, with the hounds, at the bench; no boss's goes by that")
 	var bar: int = Hud.BOSS_BAR.x + 60
 	for id: StringName in Config.VOWS:
 		for class_id: String in _classes():
@@ -92,6 +96,13 @@ func _check_words() -> void:
 			check(NamesKo.recipe_does(Crafting.recipe(id), class_id).contains(put_on) and NamesKo.vow_does(NamesKo.VOW_DOES_SHORT, Crafting.recipe(id), class_id).contains("'%s' 이름만 붙" % NamesKo.VOWS[id]), "%s: %s" % [id, put_on])
 			for why: String in NamesKo.VOW_WHY:
 				check(not NamesKo.vow_broken(id, why, r, 1, class_id).contains("{"), "%s broken: %s" % [id, NamesKo.vow_broken(id, why, r, 1, class_id)])
+			if Vow.boss_of(id) == Config.TOMB_ROOT:
+				for turn: int in Config.TOMB_TURNS.size():
+					r.pack = turn
+					var most: int = Vow.blows(id, class_id, r)
+					check(most > 0 and most <= Vow.number(id, "blows", class_id) and NamesKo.vow_asks(id, class_id).contains("%d번" % most) and NamesKo.vow_now(id, r, 1, class_id).contains("0/%d" % most)
+						and NamesKo.vow_broken(id, "blows", r, 1, class_id).contains("%d번째" % (most + 1)), "%s, the %s, pack %d: %d in its card, on its line and as it breaks" % [id, class_id, turn, most])
+				check(Config.TOMB_VOW_BLOWS.keys().all(func(turn: int) -> bool: return NamesKo.VOW_PACKS.has(turn)), "a word for each of them")
 			var taken: String = NamesKo.VOW_TAKEN_TOMB if Vow.boss_of(id) == Config.TOMB_ROOT else NamesKo.VOW_TAKEN
 			check(UiText.width(taken.format({"asks": NamesKo.vow_asks(id, class_id)})) <= Hud.note_room(Vector2i(480, 270)), "%s: said on one line" % id)
 			for said: String in [line, NamesKo.VOW_TAKEN, NamesKo.VOW_KEPT, NamesKo.VOW_BROKEN, NamesKo.recipe_does(Crafting.recipe(id), class_id)] as Array[String]:
@@ -1009,6 +1020,29 @@ func _check_tomb() -> void:
 	_at_tomb(main)
 	_win_tomb(main)
 	check(_tomb_is(main) == WorldData.PLACEABLE_TOMB_EMPTY and main.vow.names.is_empty(), "won after that: no name")
+
+	# With other packs in it other numbers: on the line before it is opened and in the fight, and one more breaks it.
+	for turn: int in Config.TOMB_TURNS.size():
+		_vows(main)
+		main.world_progress().tales[Tomb.KEY] = turn
+		t = _at_tomb(main)
+		var with: FightRecord = FightRecord.new()
+		with.pack = turn
+		most = Vow.blows(TOMB, "paladin", with)
+		check(main.hud.tomb_line.contains("0/%d" % most), "pack %d: %d of them at most: %s" % [turn, most, main.hud.tomb_line])
+		_open_tomb(main)
+		check(main.vow.begun and t.record.pack == turn, "pack %d: begun, and its record knows" % turn)
+		p.blows_taken += most
+		main._physics_process(TICK)
+		main._physics_process(TICK)
+		check(main.vow.taken == TOMB and main.hud.tomb_line.contains("%d/%d" % [most, most]), "pack %d: the last it allows: %s" % [turn, main.hud.tomb_line])
+		p.blows_taken += 1
+		main._physics_process(TICK)
+		main._physics_process(TICK)
+		check(main.vow.taken.is_empty() and _said(main, "%d번째로 맞았습니다" % (most + 1)), "pack %d: one more: %s" % [turn, str(main.hud._note_texts)])
+		_set_tomb(main, WorldData.PLACEABLE_TOMB_EMPTY)
+		main.travel(Config.MAP_SURFACE)
+	main.world_progress().tales.erase(Tomb.KEY)
 
 	# Opened while he was not in its room, or empty as he comes: that is none of it, whatever he does there, and it waits for the next opening.
 	for state: int in [WorldData.PLACEABLE_TOMB_OPEN, WorldData.PLACEABLE_TOMB_EMPTY]:

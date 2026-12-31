@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_disabled;
 // What stands in a wide dungeon (DeepThings). COLOR.rgb = painted shade / 2, COLOR.a = 0: a carved picture, each dot with its own normal; UV2.x = sway, UV2.y = glow.
 uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
 uniform sampler2D carved : filter_nearest, repeat_disable;
+#include "res://view3d/by_look.gdshaderinc"
 global uniform float shine;
 uniform vec4 folk[12];
 uniform int many = 0;
@@ -23,9 +24,10 @@ void fragment() {
 	vec2 px = UV * size;
 	vec3 eye = CAMERA_POSITION_WORLD;
 	for (int i = 0; i < many; i++) {    // where the look through this dot meets the person's own plane
-		if (at.z < folk[i].y + 0.25 || at.y < 0.35) { continue; }
-		vec3 p = at + (at - eye) * (at.z - folk[i].y) / (eye.z - at.z);
-		vec2 q = vec2((p.x - folk[i].x) / folk[i].z, (p.y - folk[i].w * 0.5) / (folk[i].w * 0.62));
+		vec2 near = by_look(at.xz - folk[i].xy);
+		if (near.y < 0.25 || at.y < 0.35) { continue; }
+		vec3 p = at + (at - eye) * near.y / by_look(eye.xz - at.xz).y;
+		vec2 q = vec2(by_look(p.xz - folk[i].xy).x / folk[i].z, (p.y - folk[i].w * 0.5) / (folk[i].w * 0.62));
 		float r = dot(q, q);
 		vec2 dot_ = floor(px);
 		if (r < 1.0 || (r < 1.45 && mod(dot_.x + dot_.y, 2.0) < 0.5)) { discard; }

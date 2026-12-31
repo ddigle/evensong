@@ -44,7 +44,7 @@ extends Node
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
 ##            _held taken, the same card says what it asks; _row taken, the bench again: its own row says so;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _tomb that bench on the tomb's vow; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "door_bottle", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "talents", "talents_over", "talents_hat", "wear", "light", "light_on", "worn", "hint", "door", "door_bottle", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -68,12 +68,13 @@ var _since: int = 0
 var _blade: ItemStack
 
 
-static func start(p_main: Main, p_what: String, p_frames: int) -> void:
+static func start(p_main: Main, p_what: String, p_frames: int, p_picture: bool = false) -> void:
 	var s: GearShow = GearShow.new()
 	s.name = &"GearShow"
 	s.main = p_main
 	s.what = p_what
 	s.frames = p_frames
+	p_main.hud.crafting.set_process_input(not p_picture)  # the desk's mouse lies over some row or other
 	p_main.add_child(s)
 	s.set_up()
 
@@ -106,6 +107,22 @@ func set_up() -> void:
 			main.hud.pin_row(main.hud.crafting.selected)
 			if what == "pin":
 				main.close_crafting()
+		"talents", "talents_over":  # the hound's two open, at the anvil with a silver weapon (over: the other one is cut into it already)
+			var blade: ItemStack = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
+			blade.rune = Talents.FANGS if what == "talents_over" else Talents.NONE
+			p.inventory.slots[p.inventory.selected] = blade
+			p.inventory.add(&"crystal_fire", 2)
+			main.talents.felled[HereticSim.HOUND] = Config.TALENT_ELITES
+			main.talents.felled[HereticSim.BLOATED] = Config.TALENT_ELITES
+			open_on(StringName("talent_%d_%s" % [Talents.LEADER, blade.id]))
+		"talents_hat":  # all six open, and the silver hat's first chosen: far down the list
+			p.inventory.slots[p.inventory.selected] = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
+			for part: StringName in [&"armor_t2", &"hat_t2"] as Array[StringName]:
+				p.inventory.wear(ItemStack.new(part, 1, 0))
+			p.inventory.add(&"crystal_fire", 2)
+			for kind: StringName in Talents.KINDS:
+				main.talents.felled[kind] = Config.TALENT_ELITES
+			open_on(&"talent_%d_hat_t2" % Talents.SPITS)
 		"hammer", "hammered":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			open_on(&"repair_sword_t1")
@@ -428,7 +445,7 @@ func open_on(id: StringName) -> void:
 		return
 	main.open_crafting(at)
 	main.hud.crafting.selected = maxi(main.hud.crafting.recipes.find(r), 0)
-	main.hud.crafting.queue_redraw()
+	main.hud.crafting.move_selection(0)  # and rolls the list to it
 
 
 ## The leader dead once, called back at the relic bench; for the fight, beside him.

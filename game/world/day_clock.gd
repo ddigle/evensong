@@ -47,6 +47,11 @@ func darkness() -> float:
 	return darkness_at(ticks)
 
 
+## How far the day has gone, or by night the night (0 .. 1).
+func gone() -> float:
+	return float(ticks) / Config.DAY_TICKS if ticks < Config.DAY_TICKS else float(ticks - Config.DAY_TICKS) / Config.NIGHT_TICKS
+
+
 static func phase_at(t: int) -> int:
 	if t < Config.DAY_TICKS - Config.DUSK_TICKS:
 		return Phase.DAY

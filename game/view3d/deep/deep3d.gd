@@ -167,12 +167,9 @@ func _pictures() -> void:
 func _material(k: StringName) -> ShaderMaterial:
 	match k:
 		&"rock":
-			var gate: Vector4 = Vector4.ZERO
-			if plan.stairs.has_area():
-				gate = Vector4(plan.stairs.position.x - 1.0, plan.stairs.position.y - 2.0, plan.stairs.end.x + 1.0, plan.stairs.position.y - 0.02)
-			return _over_land(look.rock(gate))
+			return _gated(_over_land(look.rock()))
 		&"cut":
-			return _over_land(look.cut())
+			return _gated(_over_land(look.cut()))
 		&"dim":
 			return DeepLook.material("shade", {&"tone": look.color(DeepLook.FOOT_SHADE)})
 		&"sheet":
@@ -184,6 +181,14 @@ func _material(k: StringName) -> ShaderMaterial:
 		&"teeth":
 			return DeepLook.material("far", {&"sheet": look.own("far")})
 	return DeepLook.material(k.trim_suffix("s"))  # flame, halo, paint, dust
+
+
+## What is drawn in the rock round the stairs, and opens about people behind it (gate.gdshaderinc).
+func _gated(m: ShaderMaterial) -> ShaderMaterial:
+	if plan.stairs.has_area():
+		var s: Rect2i = plan.stairs
+		m.set_shader_parameter(&"gate", Vector4(s.position.x - 1.0, s.position.y - 2.0, s.end.x + 1.0, s.position.y - 0.02))
+	return m
 
 
 ## What the lamps' light over the rock lies on.
@@ -206,8 +211,10 @@ func _under_all() -> void:
 
 func _stairs() -> void:
 	if plan.stairs.has_area():
-		_node(DeepStairs.day(plan.stairs), DeepLook.material("day"), false)
-		_node(DeepStairs.shaft(plan.stairs), DeepLook.material("shaft"), false)
+		for k: StringName in [&"day", &"shaft"] as Array[StringName]:
+			_mats[k] = _gated(DeepLook.material(k))
+		_node(DeepStairs.day(plan.stairs), _mats[&"day"], false)
+		_node(DeepStairs.shaft(plan.stairs), _mats[&"shaft"], false)
 
 
 func _node(m: Mesh, with: Material, throws: bool) -> MeshInstance3D:
@@ -291,6 +298,7 @@ func _sparkle() -> void:
 		add_child(_glint)
 	var mm: MultiMesh = _glint.multimesh
 	mm.instance_count = all.size()
+	var cam: MapCam = MapCam.of(data)  # its own map's: built ahead, it is not the one looked through
 	for i: int in all.size():
 		var at: Vector3 = all[i][0]
 		var ore: int = all[i][1]
@@ -299,7 +307,7 @@ func _sparkle() -> void:
 		var near: float = INF
 		for c: Vector2i in plan.lamps:
 			near = minf(near, Vector2(at.x - c.x - 0.5, at.z - c.y - 1.5).length())
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(MapCam.CAVE.tilt)), at))
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, cam.yaw) * Basis(Vector3.RIGHT, -deg_to_rad(cam.tilt)), at))
 		mm.set_instance_color(i, GLINTS[ore])
 		mm.set_instance_custom_data(i, Color(DeepPlan.hash01(a, b), clampf(1.0 - near / GLINT_LIT, 0.0, 1.0), DeepPlan.hash01(a + 1, b)))
 
@@ -345,7 +353,7 @@ func follow() -> void:
 		_crack()
 
 
-## The floor (px) behind the arch of the stairs, whose rock has its full height whatever lies north of it; nothing: rock lies there.
+## The floor (px) behind the arch of the stairs, whose rock has its full height whatever lies north of it (and that rock); nothing: rock lies there.
 func behind_arch() -> Rect2:
 	return _behind
 
@@ -353,6 +361,8 @@ func behind_arch() -> Rect2:
 func _find_behind() -> void:
 	var s: Rect2i = plan.stairs
 	var area: Rect2i = Rect2i(s.position.x - 1, s.position.y - 2 - BEHIND, s.size.x + 2, BEHIND)
+	if plan.turned:  # to the west of it too
+		area = area.grow_individual(BEHIND, 0, 0, 2)
 	_behind = Rect2()
 	for y: int in range(area.position.y, area.end.y):
 		for x: int in range(area.position.x, area.end.x):
@@ -373,9 +383,10 @@ func shine(at: Vector3, hero: Vector3, folk: Array[Vector3], things: Array[Vecto
 			windows.append(Vector4(p.x, p.z, HALF * 2.0, DeepThings.H))
 	var many: int = windows.size()
 	windows.resize(WINDOWS)  # the rest is not read
-	for k: StringName in [&"rock", &"things"] as Array[StringName]:
-		_mats[k].set_shader_parameter(&"folk", windows)
-		_mats[k].set_shader_parameter(&"many", many)
+	for k: StringName in [&"rock", &"things", &"cut", &"day", &"shaft"] as Array[StringName]:
+		if _mats.has(k):  # no stairs, no day
+			_mats[k].set_shader_parameter(&"folk", windows)
+			_mats[k].set_shader_parameter(&"many", many)
 
 
 ## IMPL: so many friends' torches in hand are lamps here, the nearest: each takes a real light's place (DeepLamps.REAL), and nine would leave the walls none.
@@ -396,7 +407,7 @@ func burn(torches: Node, cards: Cards3D, ground: Ground3D, delta: float) -> void
 		var l: PointLight2D = n as PointLight2D
 		if l == null or not l.visible or not View3D.is_on(l) or l.name.begins_with("WallTorchLight_") or l.name.begins_with("ArrivalLight"):
 			continue
-		lamps.also(l, ground.at(l.position + Vector2(0.0, View3D.LAMP_UP_PX), View3D.LAMP_UP_PX) + Vector3(0.0, 0.0, 0.5))
+		lamps.also(l, ground.at(l.position + Vector2(0.0, View3D.LAMP_UP_PX), View3D.LAMP_UP_PX) + MapCam.now.turned(Vector3(0.0, 0.0, 0.5)))
 	var his: PointLight2D = (cards.hero as Player).body_light
 	lamps.own_on = View3D.is_on(his)
 	lamps.own_wide = TorchLight.wider(his)

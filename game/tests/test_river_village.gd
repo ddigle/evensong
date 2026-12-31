@@ -252,7 +252,7 @@ func _check_green(d: WorldData, green: Array[Vector2i]) -> void:
 	var bag: Inventory = Inventory.new()
 	bag.add(&"workbench", 1)
 	check_eq(Main.next_step(bag, true, null, [] as Array[StringName], false, false, false, false, [] as Array[StringName], {} as Dictionary[StringName, Array], true)[1],
-		NamesKo.NEXT_PLACE_BENCH_GREEN, "the workbench in the bag: the green south of the plaza is named")
+		NamesKo.next_place_bench_green(), "the workbench in the bag: the green south of the plaza is named")
 	check(NamesKo.next_place(Crafting.ANVIL, true, true).contains("광장 남쪽 풀밭") and NamesKo.next_place(Crafting.ANVIL, true).contains("마을 밖"), "and for the anvil")
 	var smith: Inventory = Inventory.new()
 	smith.add(Crafting.ANVIL, 1)
@@ -754,6 +754,28 @@ func _check_plain_guest() -> void:
 	Village.new_kind = Village.Kind.NONE
 
 
+## The bell tower at each stage: in the village's own pictures where the build has them, and else in the plain solids', bell and all.
+func _check_tower(main: Main, view: View3D) -> void:
+	var own: bool = view.town != null and view.town.tower != null
+	for stage: int in range(1, Belfry.STAGES + 2):
+		main.world_progress().tales[Belfry.KEY] = stage * Belfry.SIXTEEN
+		main.raise_village()
+		main.world.village.show_belfry(main.world_progress())
+		main.world.village.settle()
+		await await_frames(2)
+		var keys: Array[StringName] = []
+		for e: SolidStage.Seen in view.solids.shown:
+			if e.spec != null and (Solids3D.TOWERS.has(e.spec.key) or e.spec.key == Solids3D.BELL):
+				keys.append(e.spec.key)
+				check(view.solids.shown[e].visible != own, "stage %d: %s is seen, or its own picture is" % [stage, e.spec.key])
+		var due: Array[StringName] = [Solids3D.TOWERS[stage - 1]]
+		if stage > Belfry.STAGES:
+			due.append(Solids3D.BELL)
+		check_eq(keys, due, "stage %d of the bell tower stands there" % stage)
+		check(not own or view.town.tower.at == stage - 1, "stage %d: its own picture" % stage)
+	main.world_progress().tales.erase(Belfry.KEY)
+
+
 ## Plain ground for now, in the 2D scene and in the 3D view, its plots rising while it shows; and the map's own depth.
 func _check_shows() -> void:
 	Village.new_kind = kind
@@ -771,7 +793,7 @@ func _check_shows() -> void:
 	check_eq(main.hud.refused_now(), NamesKo.refusal(WorldItems.WHY_VILLAGE, "place", true), "a refusal on its ground names the green (Main.say_refused)")
 	main.player.inventory.add(Crafting.WORKBENCH, 1)
 	main._update_next_step()
-	check(main.hud.next_step.size() == 2 and main.hud.next_step[1] == NamesKo.NEXT_PLACE_BENCH_GREEN, "a workbench in his bag: the next step names it (%s)" % [main.hud.next_step])
+	check(main.hud.next_step.size() == 2 and main.hud.next_step[1] == NamesKo.next_place_bench_green(), "a workbench in his bag: the next step names it (%s)" % [main.hud.next_step])
 	_take(main.player.inventory, Crafting.WORKBENCH)
 	var relic_bench: StringName = Crafting.station_icon(Crafting.RELIC)
 	main.world_progress().altar_tier = Main.NEXT_STEP_LAST_TIER  # past the first hour: the second raise's steps (Main.tier2_step)
@@ -786,6 +808,8 @@ func _check_shows() -> void:
 	main.raise_village()
 	await await_frames(3)
 	check_eq(standing(main.world.data), TIER_PLOTS[2], "its plots rise")
+	if Belfry.AT.has(kind):
+		await _check_tower(main, view)
 	var water: Vector2i = Village.origin_of(main.world.data) + Village.layout(kind).anchor
 	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, water, WorldData.PLACEABLE_ICE))
 	await await_frames(2)

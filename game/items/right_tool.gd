@@ -3,7 +3,7 @@ extends RefCounted
 ## The tool that what he aims at asks for (● R124, one exception to R58's X = the weapon <-> the last tool): X with the weapon in hand, aimed at a tree, an ore or a
 ## ripe crop, takes that tool in hand; X again goes back to the weapon as ever (Main.swap_hotbar). Only what a click there would do: the tile in reach, a wall not
 ## above his class's hardness. Plain rock asks for none (○: in a narrow way every X would be a pickaxe, not the torch), nor does an ore he cannot see: X tells no
-## secret. What he has not in the hotbar is said in a line (NamesKo.no_tool, ○). View only: it selects a slot.
+## secret. With none in the hotbar X is as ever; what is missing is said in a line (NamesKo.no_tool, ○) only when that would do nothing. View only: it selects a slot.
 
 enum Lack { NONE, BAG, BROKEN }  ## he has none; one in the bag; broken ones only
 

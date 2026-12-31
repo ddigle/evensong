@@ -1049,6 +1049,33 @@ func _check_panel_layout() -> void:
 		var need: int = Collection.needed_for(which)
 		check(CollectionPanel.waits_text(which, need - 1).ends_with("1개 더") and CollectionPanel.waits_text(which, need) == NamesKo.BENEFIT_HELD
 			and CollectionPanel.waits_text(which, need + 3) == NamesKo.BENEFIT_HELD, "%s's line counts down to its own number, and is his from there on" % which)
+		_check_card(which, need)
+
+
+## The card of benefit `which`'s line: in full, with every number, what it takes, and that he has it.
+func _check_card(which: StringName, need: int) -> void:
+	var col: Collection = Collection.new()
+	var before: InfoCard.Content = InfoCard.of_benefit(which, col)
+	check(not str(before.blocks).contains("{") and before.says(NamesKo.benefit_does(which)), "%s: told in full: %s" % [which, before.blocks])
+	check(before.says(NamesKo.benefit_takes(which, need)) and NamesKo.benefit_takes(which, need).contains("%d개" % need) and before.says(NamesKo.deeds_now(0)), "%s: and what it takes" % which)
+	if Config.CLASSES.has(String(which)):
+		col.put_test_page(String(which))
+	else:
+		col.put_test(need, 0)
+	check(col.benefit(which) and InfoCard.of_benefit(which, col).says(NamesKo.BENEFIT_TAKEN), "%s: he has it" % which)
+	check(InfoCard.height_of(before, InfoCard.rows_of(before).size()) <= InfoCard.BESIDE_MAX_H, "%s: its card fits beside the panel" % which)
+
+
+## The mouse or the pad on a benefit's line: its card; the keys that go along the entries take it off again.
+func _check_pointed(panel: CollectionPanel, view: Vector2i) -> void:
+	var shown: Array[StringName] = panel.shown_benefits()
+	for j: int in shown.size():
+		panel.point_at(Rect2(CollectionPanel.benefit_rect(j, view)).get_center())
+		check_eq(panel.pointed, shown[j], "line %d is %s's" % [j, shown[j]])
+	panel.move_selection(1)
+	check_eq(panel.pointed, &"", "the keys go on along the entries")
+	panel.point_at(Rect2(CollectionPanel.cell_rect(0, view)).get_center())
+	check_eq(panel.pointed, &"", "a cell is no benefit's")
 
 
 func _main() -> Main:
@@ -1163,6 +1190,13 @@ func _check_panel() -> void:
 	press(main, &"collection")
 	check(main.collection_open() and panel.visible, "K opens it")
 	check_eq([panel.page, panel.selected, panel.selected_row()["id"]], ["archer", 0, &"take_lamp_fox"], "on the archer's own page")
+	_check_pointed(panel, main.hud.view_size())
+	panel.point_at(Rect2(CollectionPanel.benefit_rect(1, main.hud.view_size())).get_center())
+	check_eq(main.hud.card_now().title, NamesKo.benefit(&"all"), "the card is that line's")
+	for j: int in CollectionPanel.BENEFIT_LINES:
+		check(main.hud.pad_targets().has(CollectionPanel.benefit_rect(j, main.hud.view_size())), "the pad comes to line %d" % j)
+	panel.selected = 0
+	panel.pointed = &""
 	press(main, &"move_left")
 	check_eq([panel.page, panel.selected], ["miner", 4], "left of the first cell: the page before, its last one")
 	press(main, &"move_right")
@@ -1174,7 +1208,7 @@ func _check_panel() -> void:
 	press(main, &"move_right")
 	check_eq([panel.page, panel.selected], ["cleric", 0], "right of the last cell: the page after")
 	var tab: Vector2 = CollectionPanel.tab_rect(0, main.hud.view_size()).get_center()
-	check(main.hud.pad_targets().size() == 5 + 6 and panel.click_at(tab) and panel.page == "" and not panel.click_at(Vector2.ZERO), "a tab's click, everybody's")
+	check(main.hud.pad_targets().size() == 5 + 6 + CollectionPanel.BENEFIT_LINES and panel.click_at(tab) and panel.page == "" and not panel.click_at(Vector2.ZERO), "a tab's click, everybody's")
 	press(main, &"move_right")
 	press(main, &"move_down")
 	check_eq([panel.page, panel.selected, panel.selected_row()["id"]], ["", 6, &"favours_done"], "down: the one below")

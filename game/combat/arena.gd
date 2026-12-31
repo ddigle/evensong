@@ -101,6 +101,8 @@ class Shot:
 	var through: int = 0
 	## R89: the element of the weapon that let it go (&"" = none, a skill's; Element.blow).
 	var element: StringName = &""
+	## What is cut into it (Talents.with_blow).
+	var rune: int = Talents.NONE
 
 
 ## M6a: a thrown potion in flight (the herbalist's skill, items/potions.gd): lobbed over bodies along the
@@ -219,6 +221,9 @@ class Fire:
 	var saint: bool = false
 	## The saint's breath (Breath): so many of its first ticks it only comes up and hurts nobody.
 	var rise: int = 0
+	## Talents.WIDE: how many ticks it has lost to that, and whether the clients heard of it (_tell_dry).
+	var dried: int = 0
+	var told_dry: bool = false
 
 	func rising() -> bool:
 		return rise > 0 and age <= rise
@@ -301,6 +306,8 @@ var people: int = 1
 ## (the world file's ARNn; a file before version 7 has none and its map starts with the whole rest: WorldSave.apply_arena).
 var elite_rest: int = 0
 var third: ThirdHit = ThirdHit.new(self)
+## A session's host (SessionHost._setup_combat): it is kept where everybody was (FoeTrail).
+var trails: bool = false
 var swat: Swat = Swat.new()
 ## Words for those on this map (NetProtocol.Note; its tile, Walls.NO_CELL: none; a number of its own): Main says them, a session's host tells its
 ## members (SessionHost.tell).
@@ -319,11 +326,17 @@ var tomb: Tomb = null
 var breath: Breath = null
 ## The surface's procession (as chapel; null: none).
 var procession: Procession = null
+## The surface's (as procession): who puts out the lamps of the pilgrims' road.
+var snuffer: Snuffer = null
 ## The ways back of those drawn off their march, by the tile they go to (WayMap).
 ## The last one of a fight, who runs for help (the first dungeon; null: none do).
 var runner: Runner = null
 ## The first dungeon's (WorldRules.setup_arena): who carries a load there once a day; he comes only where a day is given him (Hauler.give).
 var hauler: Hauler = null
+## The second dungeon's (as ambush): the quiet thing of the day.
+var find: DayFind = null
+## What is new in the first dungeon comes one after the other on a world's first visit there (FirstVisit; null: elsewhere).
+var first_visit: FirstVisit = null
 ## The surface's (as procession): who keep its small shrines.
 var watch: ShrineWatch = null
 ## The first dungeon's loose roof (null: none; a guest's mirror has it too, told by the host).
@@ -333,6 +346,10 @@ var _way_maps: Dictionary[Vector2i, WayMap] = {}
 var tricks_on: bool = false
 ## Whether the lamps of the pilgrims' road keep enemies from coming up (kept_quiet): Main's alone, as a session shows nothing of that road yet.
 var road_on: bool = false
+## ● R124 (MixedDay): whether the second dungeon has its days with a heretics' kind among the corrupted (Main, SessionHost), and the kind a bot or a test has there
+## whatever the day (&"": the day's).
+var mixed_on: bool = false
+var mixed_as: StringName = &""
 ## PROVISIONAL (by eye): the ring under one about to be raised, and where a root comes up (px).
 const TRICK_MARK_PX: float = 12.0
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
@@ -423,6 +440,8 @@ var paladin_stands: bool = false
 ## View only (HereticSim.hurt_how): how the blows of now are struck; whoever strikes with what he holds, or a choice skill, says so and puts it back.
 var striking: HereticSim.Struck = HereticSim.Struck.AFAR
 var striking_from: Vector2 = Vector2.INF  # HereticSim.hurt_from
+## What is cut into the weapon whose basic attack is landing (Talents; NONE: anything else).
+var striking_rune: int = Talents.NONE
 ## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
 var foes_met: int = 0
 var bursts: Array[Burst] = []
@@ -931,7 +950,9 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		edits.append_array(boss.step(players))  # M12a: after the heretics, on its own stream
 	for s: Shot in shots:
 		striking = HereticSim.Struck.AFAR_SKILL if Skills.ALL.has(s.item) else HereticSim.Struck.AFAR
+		striking_rune = s.rune
 		edits.append_array(_step_shot(s, players))
+		striking_rune = Talents.NONE
 		striking = HereticSim.Struck.AFAR
 	var flying: Array[Shot] = []
 	for s: Shot in shots:
@@ -958,6 +979,9 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		roof.step(self, players)
 	casts.step(players)
 	third.clock += 1
+	for p: Player in players:
+		if p.talents != null:
+			p.talents.step()
 	_step_zones(players)
 	if breath != null and spawning and not players.is_empty():
 		breath.step(self, players)  # before the ground's tick, as whatever else leaves a pool
@@ -976,6 +1000,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		_grow_way_maps()
 	if spawning and not players.is_empty():
 		elite_rest = maxi(elite_rest - 1, 0)
+		if first_visit != null:
+			first_visit.step(self, players)
 		if ambush != null:
 			ambush.step(self, players)
 		if roamers != null:
@@ -988,10 +1014,16 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			edits.append_array(procession.step(self, players))
 			if procession.priest != null:
 				procession.priest.prayer = maxi(procession.prayed, 1) if procession.priest.praying else 0
+		if snuffer != null:
+			edits.append_array(snuffer.step(self, players))
+			if snuffer.him != null:
+				snuffer.him.prayer = snuffer.stood
 		if runner != null:
 			runner.step(self)
 		if hauler != null:
 			hauler.step(self, players)
+		if find != null:
+			edits.append_array(find.step(self, players))
 	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):
 		chapel.step(self, players)
 		if chapel.priest != null:
@@ -1007,11 +1039,42 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
 			leave_by_day(players)  # R83: the night's extra ones go first
+			MixedDay.leave(self, players)
 			try_spawn(players)
+	if trails:
+		_note_trails()
 	_fit_drops_due(edits, due)
 	_altar_regen(players)
 	_sweep_drops(edits)
 	return edits
+
+
+func _note_trails() -> void:
+	for h: HereticSim in heretics:
+		if h.trail == null:
+			h.trail = FoeTrail.new()
+		h.trail.note(h.pos)
+	for c: CreatureSim in hunted():
+		if c.trail == null:
+			c.trail = FoeTrail.new()
+		c.trail.note(c.pos)
+
+
+## The places a blow by hand of `p` meets one at `pos` in: there, and for a session's guest where his screen has it still (its `trail`).
+func _places(p: Player, pos: Vector2, trail: FoeTrail) -> PackedVector2Array:
+	var places: PackedVector2Array = [pos]
+	var late: Vector2 = trail.was(pos) if p.sees_late and trail != null else Vector2.INF
+	if late != Vector2.INF:
+		places.append(late)
+	return places
+
+
+## Whether a blow by hand of `p` along `dir` meets one at `pos` (Combat.melee_hits in one of its _places, the walls looked at for each).
+func _blow_meets(p: Player, dir: Vector2, pos: Vector2, trail: FoeTrail, reach: float, arc_deg: float) -> bool:
+	for at: Vector2 in _places(p, pos, trail):
+		if Combat.melee_hits(data, p.sim_position, dir, at, reach, arc_deg):
+			return true
+	return false
 
 
 ## R81 (사람이 정함 "제단 빛 안에서 천천히, 싸우는 중에는 멈춤"): every player up with its feet in the altar's light (safe) gets
@@ -1132,6 +1195,8 @@ func on_emptied() -> void:
 		roamers.emptied()
 	if hauler != null:
 		hauler.emptied(self)
+	if first_visit != null:
+		first_visit.emptied()
 	if watch != null:
 		watch.emptied()
 	if tomb != null:
@@ -1280,6 +1345,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		_tick_poison(h)  # M6a
 	if h.alert_ticks > 0:
 		h.alert_ticks -= 1  # R84: the shooter it noticed fades
+	h.startled = maxi(h.startled - 1, 0)
 	if h.taunt_ticks > 0:
 		h.taunt_ticks -= 1  # M9a: the taunt runs out
 		if h.taunt_ticks == 0 or not _up_here(h.taunt_by, players):
@@ -1497,7 +1563,7 @@ func _target_now(h: HereticSim, players: Array[Player]) -> Player:
 func _kept(h: HereticSim, p: Player) -> bool:
 	if not p.vitals.alive() or (not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position)):
 		return false
-	var reach: float = h.sight()
+	var reach: float = Talents.sight(self, h, p)
 	if h.alert_ticks > 0 and h.alert_by == p.get_instance_id():
 		reach = maxf(reach, Config.HERETIC_ALERT_SIGHT_PX)
 	return h.pos.distance_to(p.sim_position) <= reach
@@ -1598,7 +1664,7 @@ func heal_threat(healer_id: int, healed: Player, amount: int, players: Array[Pla
 
 
 func _in_sight(h: HereticSim, p: Player) -> bool:
-	var reach: float = h.sight()
+	var reach: float = Talents.sight(self, h, p)
 	if h.alert_ticks > 0 and h.alert_by == p.get_instance_id():
 		reach = maxf(reach, Config.HERETIC_ALERT_SIGHT_PX)  # R84: the one who hit it, noticed
 	return h.pos.distance_to(p.sim_position) <= reach \
@@ -1887,6 +1953,9 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 		h.killer = by
 		count("killed")
 		_on_killed(h)  # 2-3
+		return
+	if Talents.bites(self, h):
+		_sink(h)
 		return
 	if h.stun_ticks > 0:
 		_sink(h)
@@ -2249,9 +2318,10 @@ func creature_in_circle(at: Vector2, radius: float, c: CreatureSim) -> bool:
 ## (and the standing shrine) in it, a bow or holy light lets a shot go. Returns world edits (the shrine
 ## breaking). `owner_slot` (M4b): the attacker's session slot, for the shot events.
 ## M10a: a zealous player's damage is raised (Prayer.zeal_damage), its shot keeps the raised damage.
-## R89: `element` = the one that works on the weapon (Element.working): each thing it lands on takes Element.blow of the damage.
+## R89: `element` = the one that works on the weapon (Element.working): each thing it lands on takes Element.blow of the damage. `rune`: what is cut into it
+## (Talents.working), of a player with the rules on (Player.talents).
 func player_attack(p: Player, item: StringName, aim: int, players: Array[Player] = [], owner_slot: int = 255,
-		damage: int = -1, element: StringName = &"") -> Array[EditLog.WorldEdit]:
+		damage: int = -1, element: StringName = &"", rune: int = Talents.NONE) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
 	var a: Combat.Attack = Combat.attack_of(p, item)
 	if a == null:
@@ -2263,8 +2333,10 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	dmg = Prayer.zeal_damage(dmg, p)  # M10a: the prayer's zeal on every hit it lands (README "M10a 열정이 세는 피해")
 	var dir: Vector2 = Combat.aim_vector(aim)
 	count("player_attacks")
+	rune = p.talents.with_blow(rune) if p.talents != null else Talents.NONE
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
+		striking_rune = rune
 		striking = HereticSim.Struck.BY_HAND
 		swat.swung(p, dir, a)
 		var thief: bool = Thief.blades(p, item)
@@ -2272,7 +2344,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		var struck: Array[HereticSim] = []
 		var beasts: Array[CreatureSim] = []
 		for h: HereticSim in heretics:
-			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
+			if h.alive() and _blow_meets(p, dir, h.pos, h.trail, a.reach, a.arc_deg):
 				foes_met += 1
 				var had: int = h.hp
 				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id(), firm)
@@ -2281,7 +2353,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 				if h.hp < had:
 					struck.append(h)  # a priest's shield that takes it all keeps the third off him too (hit_heretic: no damage, no stagger)
 		for c: CreatureSim in hunted():  # M11a
-			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
+			if c.alive() and _blow_meets(p, dir, c.pos, c.trail, a.reach, a.arc_deg):
 				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
 				if firm:
 					knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
@@ -2295,6 +2367,9 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 			Thief.swung(p, met)
 		elif met and third.landed(p.get_instance_id()):
 			third.swing(p, item, dir, struck, beasts)
+		striking_rune = Talents.NONE
+		if met and rune == Talents.FANGS:
+			p.talents.spend()  # the one blow; one that met nobody leaves it
 		if Gear.base(item) == Mining.PICKAXE:
 			p.skills.on_pick_hit(p.class_id(), foes_met)
 		if Config.FRIENDLY_FIRE:
@@ -2312,6 +2387,9 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	# in the part the snare takes.
 	var s: Shot = _let_go(p, a.kind, item, _off_wall(p, aim, a.reach), dmg, a.speed, a.life_ticks(), owner_slot)
 	s.element = element
+	s.rune = rune
+	if rune == Talents.FANGS:
+		p.talents.spend()
 	s.plain = plain
 	return edits
 
@@ -2327,15 +2405,20 @@ func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 	var from: Vector2 = p.sim_position
 	var dir: Vector2 = Combat.aim_vector(aim)
 	for h: HereticSim in heretics:
-		if h.alive() and Combat.melee_hits(data, from, dir, h.pos, a.reach, Config.PICK_POINT_ARC_DEG) \
-				and Combat.points_at(from, dir, a.reach, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
+		if h.alive() and _pick_meets(p, dir, h.pos, h.trail, a.reach, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
 			return true
 	for c: CreatureSim in hunted():
-		if c.alive() and Combat.melee_hits(data, from, dir, c.pos, a.reach, Config.PICK_POINT_ARC_DEG) \
-				and Combat.points_at(from, dir, a.reach, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
+		if c.alive() and _pick_meets(p, dir, c.pos, c.trail, a.reach, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
 			return true
 	return boss != null and boss.in_arc(from, dir, a.reach, Config.PICK_POINT_ARC_DEG) and Combat.points_at(from, dir,
 		a.reach + boss.sim.own("melee_bonus_px"), boss.sim.pos, boss.sim.own("hit_radius_px"), boss.sim.own("hit_height_px"))
+
+
+func _pick_meets(p: Player, dir: Vector2, pos: Vector2, trail: FoeTrail, reach: float, radius: float, height: float) -> bool:
+	for at: Vector2 in _places(p, pos, trail):
+		if Combat.melee_hits(data, p.sim_position, dir, at, reach, Config.PICK_POINT_ARC_DEG) and Combat.points_at(p.sim_position, dir, reach, at, radius, height):
+			return true
+	return false
 
 
 ## Whether sickle `item` of player `p`, its marked tile `c`, cuts the crop there (or is refused it), on the map of arena `a` (null: none runs): not
@@ -2650,6 +2733,7 @@ func stun_heretic(h: HereticSim, ticks: int) -> bool:
 		h.state = HereticSim.State.CHASE if h.has_target else HereticSim.State.IDLE
 		h.state_ticks = 0
 	h.stun_ticks = maxi(h.stun_ticks, maxi(ticks, h.rest_left()))  # a short one does not cut a hound's rest
+	h.by_talent = false
 	h.walking = false
 	h.lunged = false  # R75: no landing left to show after it (the cooldown stands still meanwhile)
 	count("stunned")
@@ -2680,7 +2764,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 			continue
 		var leaping: bool = kind == BurstKind.SWEEP and h.kind == HereticSim.HOUND and h.state == HereticSim.State.ATTACK \
 			and Combat.melee_hits(data, p.sim_position, dir, h.pos, maxf(reach, Config.SWEEP_TRIPS_HOUND_PX), arc_deg)
-		var met: bool = Combat.melee_hits(data, p.sim_position, dir, h.pos, reach, arc_deg)
+		var met: bool = _blow_meets(p, dir, h.pos, h.trail, reach, arc_deg)
 		if met:
 			hit_heretic(h, damage, p.get_instance_id(), reels)
 			n += 1
@@ -2689,9 +2773,12 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 		if met and h.alive():
 			stun_heretic(h, stun)
 			slow_heretic(h, slow_pct, slow_ticks)
+			if kind == BurstKind.SWEEP and not (h.kind == HereticSim.HOUND and h.stunned()):  # one that was tripped lies there
+				var off: Vector2 = h.pos - p.sim_position
+				_push(h, off.normalized() if off.length_squared() > 0.0001 else dir, Skills.num_f(Skills.SWEEP, "push_px"))
 	foes_met = n
 	for c: CreatureSim in hunted():  # M11a: its stun and slow too (Creatures.stun, slow; a dead one takes neither)
-		if not c.alive() or not Combat.melee_hits(data, p.sim_position, dir, c.pos, reach, arc_deg):
+		if not c.alive() or not _blow_meets(p, dir, c.pos, c.trail, reach, arc_deg):
 			continue
 		if not creature_open(c, p.get_instance_id()):
 			continue
@@ -3514,9 +3601,21 @@ func mix_key() -> String:
 	return "surface_night" if night_now() else "surface_day"
 
 
+## The heretics' kind that is here among the corrupted today (&"": none): MixedDay.
+func mixed_kind() -> StringName:
+	if map_id != Config.MAP_DUNGEON2:
+		return &""
+	var p: WorldProgress = WorldProgress.of(data) if mixed_on else null
+	return mixed_as if mixed_as != &"" or p == null else MixedDay.kind_on(data.world_seed, p.day)
+
+
 ## 2-3: the kind of the heretic with id `id` (Config.HERETIC_MIX by weight, from a hash of the world, the map and the id).
 func roll_kind(id: int) -> StringName:
 	var mix: Dictionary = Config.HERETIC_MIX.get(mix_key(), {})
+	var more: StringName = mixed_kind()
+	if more != &"":
+		mix = mix.duplicate()
+		mix[more] = MixedDay.WEIGHT
 	var total: int = 0
 	for k: StringName in Config.HERETIC_KINDS:
 		var w: int = mix.get(k, 0)
@@ -3595,11 +3694,11 @@ func kept_quiet(feet: Vector2) -> bool:
 	return rooms_hold(feet) or lamps_hold(feet)
 
 
-## The part of kept_quiet that the chapel, the tomb, the heretics' altar and their leader do.
+## The part of kept_quiet that the chapel, the tomb, the heretics' altar, their leader and the day's lantern (DayFind) do.
 func rooms_hold(feet: Vector2) -> bool:
 	var c: Vector2i = Aim.feet_cell(feet)
 	return chapel != null and chapel.floor.has_point(c) or tomb != null and tomb.keeps(data, c) or watch != null and watch.holds(self, c) \
-		or boss != null and boss.sleeps_at(c)
+		or boss != null and boss.sleeps_at(c) or find != null and find.holds(c)
 
 
 ## The part of kept_quiet that the players' lamps and shelters do. Slow (a quarter of a millisecond in a dungeon: a room is walked round): not for many places in
@@ -4348,6 +4447,7 @@ func _on_killed(h: HereticSim) -> void:
 	if h.elite and Collection.of(data) != null:
 		Collection.of(data).did("", &"elite_down")
 	_drop_elite_reward(h)
+	Talents.fell(self, h)
 	if h.trick and h.kind == HereticSim.HOUND:
 		for o: HereticSim in heretics:
 			if o != h and o.kind == HereticSim.HOUND and o.alive() and o.pos.distance_to(h.pos) <= h.trick_num("calm_px") \
@@ -4680,11 +4780,26 @@ func _step_kind_fx(players: Array[Player]) -> void:
 			_burn(pool, players, "pool_hits", true)
 			pulsing = false
 		pool.age += 1
+		var dry: int = Talents.dries(pool, players)
+		pool.ticks -= dry
+		pool.dried += dry
 		if pool.age < pool.ticks:
 			lying.append(pool)
+		if logging and pool.dried > 0:
+			_tell_dry(pool)
 	if lying.size() != pools.size():
 		pools = lying
 		_sync_pools()
+
+
+## A client counts a pool's ticks itself: that this one goes sooner it hears as it begins to fade, and that it is gone.
+func _tell_dry(pool: Fire) -> void:
+	var left: int = pool.ticks - pool.age
+	if left <= 0:
+		shot_events.append(NetProtocol.ground_end_of(pool, now))
+	elif left <= HereticKindsView.POOL_FADE_TICKS and not pool.told_dry:
+		pool.told_dry = true
+		shot_events.append(NetProtocol.pool_of(pool))
 
 
 func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[BossFight.Bolt]:
@@ -4733,7 +4848,16 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 ## shot stops it before; the light stops it (the light rule: a heretic hurts nobody in it); the first player up whose drawn box it is inside
 ## takes it (a dodging one lets it pass); gone after its range.
 func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
-	var dist: float = b.speed / Config.NET_TICK_RATE
+	var slowly: bool = Talents.drags(b, players)
+	if slowly != b.dragged:
+		b.dragged = slowly
+		b.turned = now
+		b.turned_at = b.pos
+		if logging:
+			shot_events.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.SPIT if b in spits else NetProtocol.FoeShot.BOLT))
+	var share: float = Config.TALENT_DRAG_PCT / 100.0 if slowly else 1.0
+	b.owed += 1.0 - share  # it goes as far as the line on the ground said, only later
+	var dist: float = b.speed / Config.NET_TICK_RATE * share
 	var steps: int = maxi(ceili(dist / Config.SHOT_STEP_PX), 1)
 	for i: int in steps:
 		var from: Vector2 = b.pos
@@ -4756,6 +4880,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			return
 		var by: Player = null if b in spits else swat.takes(data, b)
 		if by != null:
+			b.knocked_by = slot_of(by.get_instance_id())
 			_stop_bolt(b, "struck")
 			by.show_swat(b.pos)
 			return
@@ -4777,7 +4902,10 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			count("player_hits_dodged")
 			near_miss(p)
 			b.dodged[pid] = true
-	b.left -= 1
+	if b.owed >= 1.0:
+		b.owed -= 1.0
+	else:
+		b.left -= 1
 	if b.left <= 0:
 		_stop_bolt(b, "spent")
 

@@ -1,0 +1,265 @@
+class_name TallSheet
+extends RefCounted
+## View only (● R124): the pictures of one class's figure for the turned look (MapCam.dotted), which shows them dot for dot: a dot of theirs is one of the
+## picture's, a quarter of a px of the game's, 64 to a tile. They are art/tall/<class>.png and .json. This repository has none (● R124: they stay out of
+## it): a class without them keeps its small body, and one alone may have them.
+##
+## The json (every measure in dots):
+##   dots_per_tile  64: no other density is taken
+##   foot           [x, y] in a cell: the middle between the feet, and the first row under the soles. x ends in .5 where the figure has a middle column
+##   top            how high it is over its feet as it stands, hat and all
+##   layers         the names of what it is drawn of, from the back to the front: "body" is one of them, its hands empty. "body:armed" is drawn in its place
+##                  in a movement that has it, while he has a weapon of its class there, whatever its tier: the body as it holds one, the basic one drawn in.
+##                  "back:iron", "front:iron" and the like are what is in its hand, of one kind: they are in it only as he has that one there (TallActs.held: one
+##                  of KINDS, or another thing by its name, "front:torch"), each as much of it as the hand and the body leave to be seen in that frame. A movement
+##                  without the better weapon has "basic"'s; of what it has none at all, its hand is empty (but in a movement that has "body:armed" alone he is seen
+##                  with his weapon, whatever he holds). "glow:iron", or "glow" that is always there: the dots
+##                  that shine by themselves, by night too (a lantern's panes, a torch's flame); as dark as they are by day
+##   rows           8: it has pictures of its own to the left too, in all of anims, and nothing of it is mirrored; without it, it has five of them, or three
+##   anims          by name; "idle" there must be, "walk" and "run" each stands in for the other, and idle for both. What it does goes by TallActs.SHOWN, and
+##                  by "dash", "drink", "hurt", and "down", or "death" where that is not; of what it has not, it stands. Of each:
+##     frames          how many
+##     ticks           how long each is shown (60 a second); or dots_per_cycle: how far it goes over the ground while all of them are shown once. What it does
+##                     needs neither: that is over with the rules'
+##     enter           of "down", which must say it: how many of its frames, the first ones, take it onto its knee, once; the others are shown over
+##                     and over, by `ticks`, as long as it stays there. It gets up by the first ones, the other way round
+##     enter_ticks     how long those first ones take, all together, down and up again; without it, ENTER_TICKS
+##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
+##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff
+##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes, each as
+##                     large as it is; []: none. Of "body" and "body:armed" one is enough, and that one has a picture in every frame
+## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
+## diagonals look to the right, and are mirrored for the left; or, of eight, after those five come the left side, the front turned to the left and the back turned
+## to the left, for a figure whose two sides are not alike. A cell is no larger than Cards3D.TALL round the foot.
+
+const DIR: String = "res://art/tall/"
+const DOT: float = 1.0 / MapCam.DOTS_PX
+const PER_TILE: int = 64
+## PROVISIONAL (by eye): how long it takes to go down on its knee, and as long to get up, where its sheet does not say.
+const ENTER_TICKS: int = 12
+const IDLE: StringName = &"idle"
+const WALK: StringName = &"walk"
+const RUN: StringName = &"run"
+const BODY: StringName = &"body"
+const ARMED: StringName = &"body:armed"
+const GLOW: String = "glow"
+## The weapon of its class as the smith leaves it (Gear.tier), and a hand with nothing in it.
+const NONE: StringName = &"none"
+const BASIC: StringName = &"basic"
+const KINDS: Array[StringName] = [BASIC, &"iron", &"silver"]
+## What is shown for a movement it has not: the first of these it has.
+const INSTEAD: Dictionary[StringName, Array] = {WALK: [RUN, IDLE], RUN: [WALK, IDLE]}
+## By the way it looks in the picture (Aim.Sector): its row.
+const ROWS: Array[int] = [0, 3, 1, 3, 0, 4, 2, 4]
+const ROWS_8: Array[int] = [0, 3, 1, 6, 5, 7, 2, 4]
+
+
+class Move:
+	extends RefCounted
+	var frames: int = 1
+	var ticks: int = 0  # a frame; 0: it goes by the way
+	var way: float = 0.0  # dots a cycle
+	var lands: PackedInt32Array = []  # of each row; none: nothing does
+	var muzzle: PackedVector2Array = []  # from the foot
+	var rows: int = 0
+	var src: Dictionary[StringName, Array] = {}  # layer -> of Rect2 in the texture (Rect2(): nothing there), row after row
+	var at: Dictionary[StringName, PackedVector2Array] = {}  # and its corner in the cell
+	var kinds: Array[StringName] = []  # what it has pictures of in its hand
+	var enter: int = 0  # so many frames once, in so many ticks, then the others over and over
+	var enter_ticks: int = ENTER_TICKS
+
+	## What is seen in its hand, of who holds `kind`: for a better weapon the basic one may stand.
+	func shows(kind: StringName) -> StringName:
+		return kind if kinds.has(kind) else BASIC if KINDS.has(kind) and kinds.has(BASIC) else NONE
+
+	## The layer that is its body then.
+	func body(kind: StringName) -> StringName:
+		return ARMED if src.has(ARMED) and (KINDS.has(kind) or not src.has(BODY)) else BODY
+
+
+## By class; null: it has none.
+static var _known: Dictionary[String, TallSheet] = {}
+
+var texture: Texture2D
+var foot: Vector2
+var top: float
+var both: bool = false  # it has eight rows: its left is drawn too
+var layers: Array[StringName] = []
+var moves: Dictionary[StringName, Move] = {}
+## By row, where its feet are as it stands (FootShade3D.feet_in, but from the foot); empty: its picture is still looked at.
+var feet: Array[Vector3] = []
+
+
+## What in its hand layer `l` belongs to; &"": it is always there, or a body.
+static func kind_of(l: StringName) -> StringName:
+	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") and l != ARMED else &""
+
+
+## Whether layer `l` shines by itself.
+static func shines(l: StringName) -> bool:
+	return String(l).get_slice(":", 0) == GLOW
+
+
+## The one that shows class `class_id`; null: it has its small body.
+static func of(class_id: String) -> TallSheet:
+	var who: String = Thief.look(class_id)
+	if not _known.has(who):
+		_known[who] = _read(who)
+	return _known[who]
+
+
+## Lets go of the textures.
+static func forget() -> void:
+	_known.clear()
+
+
+static func _read(who: String) -> TallSheet:
+	var file: String = DIR + who
+	if not ResourceLoader.exists(file + ".png") or not FileAccess.file_exists(file + ".json"):
+		return null
+	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(file + ".json"))
+	var said: Dictionary = read if read is Dictionary else {}
+	return made(load(file + ".png") as Texture2D, said, who)
+
+
+## Out of `said` (the json's); null, with a warning, if it is not one.
+static func made(p_texture: Texture2D, said: Dictionary, who: String) -> TallSheet:
+	var s: TallSheet = TallSheet.new()
+	s.texture = p_texture
+	var why: String = "no picture" if p_texture == null else s._take(said)
+	if why.is_empty() and not s._whole():
+		why = "not all of it is there"
+	if why.is_empty():
+		FootShade3D.look(p_texture, func(img: Image) -> void: s._find_feet(img))  # and keeps it till then
+		return s
+	push_warning("TallSheet %s: %s" % [who, why])
+	return null
+
+
+## Why it cannot be drawn by `said` ("": it can).
+func _take(said: Dictionary) -> String:
+	for key: String in ["foot", "top", "layers", "anims"]:
+		if not said.has(key):
+			return "no '%s'" % key
+	if _number(said, "dots_per_tile", PER_TILE) != PER_TILE:
+		return "not %d dots to a tile" % PER_TILE
+	if not said["foot"] is Array or not said["layers"] is Array or not said["anims"] is Dictionary:
+		return "not in its form"
+	var at: Array = said["foot"]
+	if at.size() != 2:
+		return "not a foot"
+	foot = Vector2(Village.real(at[0]), Village.real(at[1]))
+	top = _number(said, "top", 0.0)
+	both = said.has("rows") and Village.num(said["rows"]) == ROWS_8.size()
+	if said.has("rows") and not both and Village.num(said["rows"]) != 5:
+		return "%s rows" % said["rows"]
+	for l: Variant in said["layers"]:
+		layers.append(StringName(str(l)))
+	var all: Dictionary = said["anims"]
+	for m: String in all:
+		var row: Dictionary = all[m]
+		var why: String = _add(StringName(m), row)
+		if not why.is_empty():
+			return "%s: %s" % [m, why]
+	return "" if moves.has(IDLE) and layers.has(BODY) and moves.size() == all.size() else "nothing to stand by"
+
+
+## Whether there is a body in all of it, in the png and in a cell round the foot. A json that is not as it should be ends _take before it can say so.
+func _whole() -> bool:
+	var png: Rect2 = Rect2(Vector2.ZERO, texture.get_size())
+	var cell: Rect2 = Rect2(foot.floor() - Vector2(Cards3D.SMALL_FOOT) * MapCam.DOTS_PX, Cards3D.TALL)
+	for m: Move in moves.values():
+		for l: StringName in m.src:
+			for i: int in m.src[l].size():
+				var src: Rect2 = m.src[l][i]
+				if src.has_area() and not (png.encloses(src) and cell.encloses(Rect2(m.at[l][i], src.size))) or not src.has_area() and l in [BODY, ARMED]:
+					return false
+		if not m.src.has(BODY) and not m.src.has(ARMED):
+			return false
+	return moves.has(IDLE) and moves[IDLE].src.has(BODY)
+
+
+func _add(m: StringName, said: Dictionary) -> String:
+	var a: Move = Move.new()
+	a.frames = roundi(_number(said, "frames", 0))
+	a.ticks = roundi(_number(said, "ticks", 0))
+	a.way = _number(said, "dots_per_cycle", 0.0)
+	var cells: Dictionary = said.get("cells", {})
+	a.enter = roundi(_number(said, "enter", 0))
+	a.enter_ticks = roundi(_number(said, "enter_ticks", ENTER_TICKS))
+	if a.frames < 1 or m in [IDLE, WALK, RUN] and a.ticks < 1 and a.way <= 0.0 or m == TallActs.DOWN and (a.ticks < 1 or not (said.get("enter") is float or said.get("enter") is int)) or not (cells.has(String(BODY)) or cells.has(String(ARMED))):
+		return "no frames, no time or no body"
+	if a.enter < 0 or a.enter >= a.frames or a.enter_ticks < 1:
+		return "%d of %d frames to begin with, in %d ticks" % [a.enter, a.frames, a.enter_ticks]
+	for l: StringName in layers:
+		var of_it: Array = cells.get(String(l), [])
+		if of_it.is_empty():
+			continue
+		var src: Array[Rect2] = []
+		var at: PackedVector2Array = []
+		for c: Array in of_it:
+			src.append(Rect2(Village.real(c[0]), Village.real(c[1]), Village.real(c[2]), Village.real(c[3])) if c.size() == 6 else Rect2())
+			at.append(Vector2(Village.real(c[4]), Village.real(c[5])) if c.size() == 6 else Vector2.ZERO)
+		if a.rows == 0:
+			a.rows = src.size() / a.frames
+		if a.rows not in ([ROWS_8.size()] if both else [3, 5]) or src.size() != a.rows * a.frames:
+			return "%d pictures of '%s' for %d frames" % [src.size(), l, a.frames]
+		if src.any(func(r: Rect2) -> bool: return r.has_area()) and not kind_of(l).is_empty() and not a.kinds.has(kind_of(l)):
+			a.kinds.append(kind_of(l))
+		a.src[l] = src
+		a.at[l] = at
+	if said.get("lands", []) is Array:
+		var lands: Array = said.get("lands", [])
+		for of_row: Variant in lands:
+			a.lands.append(roundi(Village.real(of_row)))
+	else:
+		a.lands.resize(a.rows)
+		a.lands.fill(roundi(_number(said, "lands", 0.0)))
+	for at_frame: int in a.lands:
+		if at_frame < 0 or at_frame >= a.frames:
+			return "it lands in %s of %d frames" % [a.lands, a.frames]
+	if a.lands.size() not in [0, a.rows]:
+		return "it lands in %s for %d rows" % [a.lands, a.rows]
+	for p: Array in said.get("muzzle", []):
+		a.muzzle.append(Vector2(Village.real(p[0]), Village.real(p[1])) - foot)
+	if a.muzzle.size() not in [0, a.rows]:
+		return "%d muzzles for %d rows" % [a.muzzle.size(), a.rows]
+	moves[m] = a
+	return ""
+
+
+func _find_feet(img: Image) -> void:
+	var m: Move = moves[IDLE]
+	for row: int in m.rows:
+		var cell: Rect2 = m.src[BODY][row * m.frames]
+		var to: Vector2 = m.at[BODY][row * m.frames] - foot
+		var f: Vector3 = FootShade3D.feet_in(img, Rect2i(cell), MapCam.DOTS_PX)
+		feet.append(Vector3(f.x + to.x, f.y, -f.z - to.y))
+
+
+## The row in which it looks to `side` (Aim.Sector).
+func row_of(side: int) -> int:
+	return ROWS_8[side] if both else ROWS[side]
+
+
+## Whether that is another one's, mirrored.
+func mirrors(side: int) -> bool:
+	return not both and looks_left(side)
+
+
+static func looks_left(side: int) -> bool:
+	return side > Aim.Sector.SOUTH and side < Aim.Sector.NORTH
+
+
+static func _number(said: Dictionary, key: String, other: float) -> float:
+	return Village.real(said[key]) if said.has(key) else other
+
+
+## Which of its movements shows `m`.
+func shows(m: StringName) -> StringName:
+	if moves.has(m):
+		return m
+	for other: StringName in INSTEAD.get(m, []):
+		if moves.has(other):
+			return other
+	return IDLE

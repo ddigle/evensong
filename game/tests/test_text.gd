@@ -216,7 +216,7 @@ func _check_words() -> void:
 		bench[label] = r.id
 	var enchants: Dictionary[String, StringName] = {}
 	for r: Crafting.Recipe in Crafting.recipes():
-		if r.enchants() and not r.moves():
+		if r.enchants() and not r.moves() and not r.for_him():  # a talent's row says which (test_talents)
 			var label: String = NamesKo.recipe_label(r)
 			check(not enchants.has(label), "the circle's row '%s' is one thing's alone (%s, %s)" % [label, r.id, enchants.get(label, &"")])
 			check(label.begins_with(NamesKo.item(r.inputs[0].item)) and label.ends_with(NamesKo.ELEMENTS[Element.of(r.output)]), "it says what goes in and what goes on: '%s'" % label)
@@ -474,7 +474,8 @@ func _check_fits() -> void:
 		var grid_end: int = VIEW.x - Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x
 		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
 		for id: String in NamesKo.CLASSES:  # and with whose a row is behind its name: clear of it still, or every row stands above it
-			var more: int = wide + CraftingPanel.names_width(rows, id) - CraftingPanel.names_width(rows)
+			var his: Array[Crafting.Recipe] = rows.filter(func(r: Crafting.Recipe) -> bool: return not r.for_him() or r.allows(id))  # another's talents it never shows
+			var more: int = wide + CraftingPanel.names_width(his, id) - CraftingPanel.names_width(rows)
 			check(VIEW.x - CraftingPanel.MARGIN - more >= grid_end or CraftingPanel.rows_fit(VIEW, rows.size(), more) >= rows.size(),
 				"%s's panel for %s (%d px wide, %d rows) is clear of the grid (it ends at %d)" % [kind, id, more, rows.size(), grid_end])
 			check(VIEW.x - CraftingPanel.MARGIN - more >= InfoCard.WIDTH + 2 * InfoCard.MARGIN, "%s's panel for %s leaves room for its card" % [kind, id])
@@ -483,8 +484,10 @@ func _check_fits() -> void:
 	var dearest: int = Shop.offers().map(func(o: Shop.Offer) -> int: return str(o.price).length()).max()
 	check(Hud.SLOT + 2 + ShopPanel.COIN_SIZE + 4 * dearest <= ShopPanel.ENTRY_W and ShopPanel.COIN.size() == ShopPanel.COIN_SIZE, "the dearest price beside its coin fits its entry")
 	for which: StringName in Collection.benefits():
-		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width(CollectionPanel.waits_text(which, 0)) + 3 <= CollectionPanel.benefit_rect(0, VIEW).size.x,
-			"the benefit %s fits its line" % which)
+		for on: String in ["", String(which)]:
+			var apart: int = CollectionPanel.benefit_rect(0, VIEW).size.x - CollectionPanel.BENEFIT_TEXT_X - CollectionPanel.BENEFIT_END \
+				- UiText.width(NamesKo.benefit(which)) - UiText.width(CollectionPanel.waits_text(which, 0, on))
+			check(apart >= CollectionPanel.BENEFIT_APART, "what the benefit %s gives and what it waits for stand apart on page '%s': %d px" % [which, on, apart])
 	for saint: bool in [false, true]:
 		for exposed: bool in [false, true]:
 			for warded: bool in [false, true]:
@@ -546,14 +549,31 @@ func _check_milestone_fits() -> void:
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN, NamesKo.GROUND_BREATHES]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
+	for by: Array in NamesKo.AMBUSHED_BY.values():
+		lines.append_array(PackedStringArray(by))
 	for note: int in NetProtocol.Note.values():
 		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
 			for i: int in Config.CLASSES.size():
 				lines.append(NamesKo.told(note, i, map))
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.SEAL_HERE)
+	lines.append_array([NamesKo.ASH_LEFT.format({"n": 13}), NamesKo.RECLAIMED])
+	var nine: WorldProgress = WorldProgress.new()
+	nine.people = Config.MAX_PLAYERS
+	nine.tales[Belfry.KEY] = Belfry.STAGES * Belfry.SIXTEEN
+	for id: StringName in VillagerTalk.IDS:
+		var share: VillagerTalk.Request = Belfry.share(nine, id)
+		for left: int in 4:
+			lines.append_array([NamesKo.tower_gave(share, left), NamesKo.tower_by_other(id, left)])
+		lines.append(NamesKo.tower_hint(id))
+	for stage: int in range(1, Belfry.STAGES + 2):
+		lines.append(NamesKo.tower_dawn(stage, Vector2(1, 1)))
+	lines.append(NamesKo.TOWER_BELL)
+	for turn: int in NamesKo.COMPASS.size():
+		lines.append(NamesKo.RECLAIMED_GREW.format({"what": "약초와 버섯이", "way": NamesKo.COMPASS[turn]}))
 	lines.append(NamesKo.CALL_EACH)
 	lines.append(NamesKo.PACK_ROAMS)
+	lines.append_array(PackedStringArray(NamesKo.MIXED.values()))
 	for turn: int in NamesKo.COMPASS.size():
 		lines.append(NamesKo.HAULER_FAR.format({"at": NamesKo.bag_where(turn, 99, Config.MAP_DUNGEON)}))
 		lines.append(NamesKo.told(NetProtocol.Note.PACK_DEN, turn + 99 * NamesKo.COMPASS.size(), Config.MAP_DUNGEON2))
@@ -737,7 +757,7 @@ const CARD_TELLS: Dictionary[StringName, Array] = {
 
 func _check_cards_tell() -> void:
 	check_eq([NamesKo.skill_on_boss(&"rockfall"), NamesKo.skill_on_boss(&"sweep"), NamesKo.skill_on_boss(&"ground_slam")],
-		["우두머리는 0.4초만 기절합니다.", "우두머리는 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
+		["우두머리는 0.4초만 기절합니다.", "우두머리는 밀리지 않고 1.5초 동안 20%만 느려집니다.", "우두머리는 밀리지 않습니다."], "the leaders' line")
 	# Each class's answer to one kind of heretic (gameplay-design §8) is on one of its cards.
 	for row: Array in [["paladin", "쏘거나 던지는"], ["archer", "보호막은 한 번에"], ["cleric", "불과 오염 웅덩이"], ["miner", "돌진할 때 맞으면 1.7초 기절"], ["herbalist", "사제의 치유와 보호막"]]:
 		var cards: String = ""
@@ -896,7 +916,7 @@ func _check_hud() -> void:
 	var cp: CraftingPanel = hud.crafting
 	var anvil_rows: Array[Crafting.Recipe] = []
 	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.ANVIL):
-		if not r.is_repair():
+		if not r.is_repair() and (not r.for_him() or r.allows("miner")):  # another's talents it never shows
 			anvil_rows.append(r)
 	var bar_frame: int = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, VIEW).position.y - 1
 	var tall: Rect2i = CraftingPanel.panel_rect_for(VIEW, anvil_rows.size(), 3)
@@ -993,17 +1013,20 @@ func _check_notes(hud: Hud) -> void:
 		var rows: PackedStringArray = hud.note_rows()[0]
 		check_eq(" ".join(rows), long, "all of it is there, in %d rows" % rows.size())
 		for r: String in rows:
-			check(Hud.note_plate(hud.notes_at(), r, false).position.x >= Hud.BARS_END, "clear of the bars: %s" % r)
+			check(Hud.note_plate(hud.notes_at(), r, false).position.x >= Hud.bars_end(), "clear of the bars: %s" % r)
 	hud._note_texts = PackedStringArray([NamesKo.ENTRANCE2_HOLDS])
 	hud.show_boss(0.5, 1, false)
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
 	hud.player.vitals.life = Vitals.Life.DOWN
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
+	var widest: int = UiText.width(NamesKo.down_line(false))
+	for by: StringName in NamesKo.FELLED_BY:
+		widest = maxi(widest, UiText.width(NamesKo.down(by, 30)))
 	for boss: bool in [false, true]:
 		var top: int = Hud.DOWN_TOP + (Hud.DOWN_BOSS_DROP if boss else 0)
 		for risen: bool in [false, true]:
 			for gives_up: bool in [false, true]:
-				var block: Rect2i = Hud.down_plate(top, UiText.width(NamesKo.DOWN_ALONE), Hud.down_help_y(top, risen, gives_up), view)
+				var block: Rect2i = Hud.down_plate(top, widest, Hud.down_help_y(top, risen, gives_up), view)
 				check(Rect2i(Vector2i.ZERO, view).encloses(block) and block.end.y <= Hud.centre_stack_end(boss) and (not boss or block.position.y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y),
 					"its plate (boss %s, revived %s, giving up %s): under the boss bar, over the notes: %s" % [boss, risen, gives_up, block])
 	var named: int = UiText.LINE + 2 + Hud.DOWN_BAR.y + 3 + Hud.REVIVE_GAP + Hud.DOWN_BAR.y / 2 - 5  # the top of the revive bar's name
@@ -1161,6 +1184,8 @@ func _check_main() -> void:
 			var n: int = of[1]
 			p.inventory.add(id, n)
 		check_eq(Main.best_to_sell(p.inventory), &"wild_healing", "of a full bag: the herbs, not the anvil's things, his gear nor the fox's essence")
+		check_eq(Main.best_to_sell(p.inventory, null, 2), &"mushroom_a", "a herbalist's own herbs: the next best")
+		check_eq(Main.best_to_sell(p.inventory, null, 1), &"mushroom_a", "one to spare brings less than three mushrooms")
 		var today: WorldProgress = main.sale_day()
 		check(today != null and today == main.world_progress() and main.hud.shop.day == today, "alone the merchant's day is the world's")
 		today.bought[&"herb"] = Config.SHOP_DAY_BUYS[0]
@@ -1173,6 +1198,18 @@ func _check_main() -> void:
 		main.hud._note_until.clear()
 		main.shop_buy(0)
 		check(main.hud._note_texts.is_empty(), "once a sitting")
+		main._sells_told = false
+		var spent: Dictionary[StringName, int] = today.bought.duplicate()
+		today.bought.clear()
+		check(Shop.still_buys(&"wild_healing", today) > 0, "setup: he buys herbs again")
+		var was: String = p.character.class_id
+		p.character.class_id = "herbalist"
+		main.shop_buy(0)
+		check_eq(main.hud._note_texts, PackedStringArray([NamesKo.sells_how(&"", [&"wood"])]), "a herbalist without his three herbs: the logs, not the herbs")
+		p.character.class_id = was
+		today.bought = spent
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
 		# The day's money: a stack cut short says so, the next click is refused with tomorrow, the card says the same.
 		p.inventory.add(&"log", 60)
 		var logs: int = _slot_of(p.inventory, &"log")
@@ -1647,23 +1684,18 @@ func _check_request_hints() -> void:
 		_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0]],
 		[Skills.WHY_PRAYING, Skills.WHY_PRAYING, Skills.WHY_PRAYING], "praying: none of them, nor the armour off")
 	p.prayer_role = Prayer.Role.NONE
-	# v29: a CHOOSE (key 3's skill in a session): a host without the choice skills takes none, and the line says that; one with them judges it itself.
+	# v29: a CHOOSE (key 3's skill in a session): the panel has said what is against it (Main.choose_skill), the rest is the host's to judge.
 	for n: int in Collection.CHOICE_MAX + 1:
-		check_eq(Array(RequestHint.refused(p, Main.choose_request(n), around)), [Skills.WHY_LOCKED, "choose"], "a CHOOSE of %d: locked" % n)
-		p.choice_shared = true
-		check_eq(Array(RequestHint.refused(p, Main.choose_request(n), around)), ["", "choose"], "a CHOOSE of %d where they play: nothing said against it" % n)
-		p.choice_shared = false
-	var locked: String = NamesKo.refusal(Skills.WHY_LOCKED, "choose")
-	_korean(locked, "a CHOOSE refused")
-	check(locked != NamesKo.REFUSED_ANY and locked != NamesKo.skill_refusal(Skills.WHY_LOCKED, "archer") and locked.contains("선택 스킬"),
-		"it names the choice skill: neither the plain line nor the skill row's two words ('%s')" % locked)
-	check(UiText.width(locked) <= VIEW.x - 2 * InfoCard.MARGIN, "and fits a refusal's one line: %d px" % UiText.width(locked))
+		check_eq(Array(RequestHint.refused(p, Main.choose_request(n), around)), ["", "choose"], "a CHOOSE of %d: nothing said against it" % n)
 	# v29: a HAND (a villager's request handed over in a session): one each a day, for all who play.
 	around.progress = WorldProgress.new()
 	around.progress.served.append(&"smith")
 	for i: int in VillagerTalk.IDS.size():
 		check_eq(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, i, 3), around)[0], VillagerTalk.WHY_SERVED if VillagerTalk.IDS[i] == &"smith" else "",
 			"a HAND to %s" % VillagerTalk.IDS[i])
+	around.progress.tales[Belfry.KEY] = Belfry.SIXTEEN + 1
+	for id: StringName in VillagerTalk.IDS:
+		check_eq(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, NetProtocol.hand_slot(id, true), 3), around)[0], Belfry.WHY_NONE if id == &"farmer" else "", "a share to %s" % id)
 	around.progress = null
 	var at_stone: NetProtocol.InputFrame = Main.request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(&"smith"), 3)
 	at_stone.thing = true

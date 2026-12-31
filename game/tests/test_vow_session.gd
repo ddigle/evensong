@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## docs/design/gear-late.md "나" in a session. The host is asked for the plain call and his word that it was
-## paid takes the vow; a guest, whose boss is a shadow without a record, sees what is asked and hears with the win whether it was kept; he is to be there
+## paid takes the vow; a guest, whose boss is a shadow without a record, sees and breaks it by what the host last said of him, and hears with the win whether it was kept; he is to be there
 ## from the boss's waking on, and to give half of his part. As tests/test_session_notes.gd: main.tscn offline, made a client with nothing on the wire.
 
 const FEW: StringName = &"few_wounds"
@@ -44,6 +44,7 @@ func run() -> Array[String]:
 	_main.world_progress().heard_calls = 0
 	_check_asked()
 	_check_fought()
+	_check_heard()
 	_check_absent()
 	_check_saint()
 	_check_file()
@@ -187,7 +188,8 @@ func _check_cards() -> void:
 	for class_id: String in Config.CLASS_WEAPONS.keys() + [Thief.ID]:
 		panel.class_id = class_id
 		for id: StringName in Config.VOWS:
-			check(UiText.width(NamesKo.vow_held(id, class_id)) <= (280 if id == TOMB else 480 - 12), "%s, %s: on one line (%d)" % [id, class_id, UiText.width(NamesKo.vow_held(id, class_id))])
+			var line: String = NamesKo.vow_now(id, FightRecord.new(), 0, class_id)
+			check(UiText.width(line) <= (280 if id == TOMB else 480 - 12), "%s, %s: on one line (%d)" % [id, class_id, UiText.width(line)])
 			for i: int in 4:
 				_p.inventory.slots[9] = ItemStack.new(&"armor_t2", 1, 0) if i & 1 else null
 				_p.inventory.slots[8] = ItemStack.new(ItemDB.MONEY, 99, 0) if i & 2 else null
@@ -233,6 +235,7 @@ func _goes(state: BossSim.State, heard: bool = true, map: int = DOWN_THERE) -> v
 	combat.arena = Arena.mirror(_main.worlds[map].data)
 	combat.arena.boss = BossFight.mirror(combat.arena, _main.arenas[map].boss.site(), false, _main.arenas[map].boss.id)
 	combat.last_tick = 0 if heard else -1
+	combat.local_slot = ME
 	_main.net.client.combat = combat
 	_main.net.local.map_id = map
 	_main._show_map(map)
@@ -256,7 +259,7 @@ func _check_fought() -> void:
 		check_eq([_main.vow.taken, _main.vow.begun, _main.hud.vow_line], [FEW, false, ""], "he sleeps: it waits")
 		_looks(BossSim.State.CHASE)
 		check(_main.vow.begun and _main._vow_unsaved, "awake: it has begun, and his file is to know")
-		check_eq(_main.hud.vow_line, NamesKo.vow_held(FEW, _p.class_id()), "the line says what is asked")
+		check_eq(_main.hud.vow_line, NamesKo.vow_now(FEW, FightRecord.new(), id, _p.class_id()), "the line is there before the host's first word")
 		_main._vow_unsaved = false
 		_looks(BossSim.State.DEAD)
 		check_eq([_main.vow.taken, _main.hud.vow_line], [FEW, ""], "seen dead before the host's word: it waits for that")
@@ -264,6 +267,58 @@ func _check_fought() -> void:
 		_told(NetProtocol.Note.CALL_WON)
 		check_eq([_main.vow.names.has(FEW), _main.vow.taken, _main._vow_unsaved], [row.z == 1, &"", row.z == 1], "given %d of %d, %d blows" % [row.x, share, row.y])
 		check(not _said(NamesKo.VOW_WHY["absent"]), "and nothing more is said of it at his fall")
+	_main.vow = Vow.new()
+
+
+## The host's word of a fight that is on, as it comes over the wire: `r` has the numbers of the node with instance id `who`; `slot`: whose they are.
+func _hears(r: FightRecord, who: int, boss: int, on: bool = true, slot: int = ME) -> void:
+	var combat: NetCombat = _main.net.client.combat
+	var e: NetProtocol.ShotEvents = NetProtocol.decode_shots(NetProtocol.encode_shots(combat.map, [r.event(who, slot, boss, on)] as Array[NetProtocol.ShotEvent]))
+	check(e.ok and combat.on_shots(e), "setup: the word is read")
+
+
+## While they fight he sees what the host counts of him, and a blow too many breaks the vow there; the time runs on by itself, but only the host's says it is over.
+func _check_heard() -> void:
+	var id: int = _p.get_instance_id()
+	var most: int = Vow.number(FEW, "blows", _p.class_id())
+	for by: int in [ME, ME + 1] as Array[int]:
+		_main.vow = Vow.new()
+		_main.hud._note_texts.clear()
+		_takes(FEW)
+		_goes(BossSim.State.SLEEP)
+		_looks(BossSim.State.CHASE)
+		_hears(_record(0, id, most, 60), id, WorldProgress.BOSS_LEADER, true, by)
+		_looks(BossSim.State.CHASE)
+		check(_main.hud.vow_line.contains("%d/%d" % [most if by == ME else 0, most]), "told of slot %d: %s" % [by, _main.hud.vow_line])
+		var noted: int = _main.hud._note_texts.size()
+		_main.net.local_ops.clear()
+		_hears(_record(0, id, most + 1, 90), id, WorldProgress.BOSS_LEADER, true, by)
+		_looks(BossSim.State.CHASE)
+		check_eq([_main.vow.taken.is_empty(), _main.hud.vow_line.is_empty(), _said(NamesKo.VOW_WHY["blows"].format({"n": most + 1}))], [by == ME, by == ME, by == ME],
+			"one more, of slot %d: %s" % [by, str(_main.hud._note_texts)])
+		# A vow that breaks is his alone to hear of: a friend's leaves no word here, and his own machine sends none of it.
+		check(_main.hud._note_texts.size() == noted + int(by == ME) and _main.net.local_ops.is_empty(), "slot %d's: said to himself (%s)" % [by, str(_main.hud._note_texts)])
+	_main.vow = Vow.new()
+	_takes(ASIDE)
+	_goes(BossSim.State.SLEEP)
+	_looks(BossSim.State.CHASE)
+	var limit: int = Vow.number(ASIDE, "ticks", _p.class_id())
+	var seconds: int = limit / Config.NET_TICK_RATE
+	_hears(_record(0, id, 0, 0), id, WorldProgress.BOSS_LEADER)
+	_looks(BossSim.State.CHASE)
+	check(_main.hud.vow_line.contains("5/%d" % Vow.number(ASIDE, "near", _p.class_id())) and _main.hud.vow_line.contains("%d초" % seconds), "slipped past, and the time: %s" % _main.hud.vow_line)
+	var combat: NetCombat = _main.net.client.combat
+	combat._fight_heard[WorldProgress.BOSS_LEADER] -= 10 * Config.NET_TICK_RATE
+	_looks(BossSim.State.CHASE)
+	check(_main.hud.vow_line.contains("%d초" % (seconds - 10)), "ten seconds with no word: %s" % _main.hud.vow_line)
+	combat._fight_heard[WorldProgress.BOSS_LEADER] -= limit
+	_looks(BossSim.State.CHASE)
+	check(_main.vow.taken == ASIDE and _main.hud.vow_line.contains(" 0초"), "its own clock breaks nothing: %s" % _main.hud.vow_line)
+	_hears(_record(0, id, 0, limit + 1), id, WorldProgress.BOSS_LEADER)
+	_looks(BossSim.State.CHASE)
+	check(_main.vow.taken.is_empty() and _said(NamesKo.VOW_WHY["ticks"].format({"seconds": seconds})), "the host's does: %s" % str(_main.hud._note_texts))
+	_hears(_record(0, id, 0, limit + 1), id, WorldProgress.BOSS_LEADER, false)
+	check(combat.fight_on(WorldProgress.BOSS_LEADER, id) == null and combat.won != null, "won: nothing is on")
 	_main.vow = Vow.new()
 
 
@@ -417,8 +472,8 @@ func _check_tomb(host: bool) -> void:
 		_main.net.options = CliOptions.new()
 		_main.net.host = SessionHost.new(_main.net)
 		_main.net.host.arenas = _main.arenas
-	for how: String in ["kept", "kept, the numbers first", "share", "blows", "left", "no word", "another's opening", "not in the room"]:
-		if host and how in ["kept, the numbers first", "no word"]:
+	for how: String in ["kept", "kept, the numbers first", "share", "blows", "left", "told of", "no word", "another's opening", "not in the room"]:
+		if host and how in ["kept, the numbers first", "no word", "told of"]:
 			continue
 		var what: String = "%s, %s" % ["host" if host else "guest", how]
 		_set_tomb(below, WorldData.PLACEABLE_TOMB_SEALED)
@@ -436,7 +491,14 @@ func _check_tomb(host: bool) -> void:
 		if how == "not in the room":
 			_p.teleport(Arena.spawn_feet(t.floor.position - Vector2i(9, 9)))
 		_sees()
-		check_eq(_main.hud.tomb_line, "" if how == "not in the room" else NamesKo.vow_now(TOMB, FightRecord.new(), id, _p.class_id()), "%s: shut" % what)
+		var shut: FightRecord = FightRecord.new()
+		shut.pack = 0 if host else -1
+		check_eq(_main.hud.tomb_line, "" if how == "not in the room" else NamesKo.vow_now(TOMB, shut, id, _p.class_id()), "%s: shut" % what)
+		if how == "told of":  # a friend pressed F: who is in it, and so how many
+			_main._on_told(NetProtocol.Note.TOMB_WARNED, t.rect.position, Tomb.warning(3, 1), Config.MAP_DUNGEON2)
+			_sees()
+			shut.pack = 1
+			check(_main.hud.tomb_line == NamesKo.vow_now(TOMB, shut, id, _p.class_id()) and _main.hud.tomb_line.contains("0/%d" % Vow.blows(TOMB, _p.class_id(), shut)), "%s: %s" % [what, _main.hud.tomb_line])
 		if how == "another's opening":
 			_to(Config.MAP_SURFACE)
 			_sees()
@@ -455,7 +517,24 @@ func _check_tomb(host: bool) -> void:
 			check(_main.vow.taken == TOMB and not _said("깨졌습니다"), "%s: held for the next" % what)
 			continue
 		check(_main.vow.begun and _main._vow_unsaved, "%s: begun, and his file is to know" % what)
-		check_eq(_main.hud.tomb_line, NamesKo.vow_now(TOMB, t.record, id, _p.class_id()) if host else NamesKo.vow_held(TOMB, _p.class_id()), "%s: his line" % what)
+		t.record.pack = 1 if how == "told of" else 0
+		check_eq(_main.hud.tomb_line, NamesKo.vow_now(TOMB, t.record, id, _p.class_id()), "%s: his line" % what)
+		if how == "told of":
+			var most: int = Vow.blows(TOMB, _p.class_id(), t.record)
+			_hears(_at_tomb(id, 0, most), id, FightRecord.TOMB)
+			_sees()
+			check(_main.hud.tomb_line.contains("%d/%d" % [most, most]), "%s: %s" % [what, _main.hud.tomb_line])
+			_hears(_at_tomb(id, 0, most + 1), id, FightRecord.TOMB)
+			_sees()
+			check(_main.vow.taken.is_empty() and _said("%d번째로 맞았습니다" % (most + 1)), "%s: broken there: %s" % [what, str(_main.hud._note_texts)])
+			var note: NetProtocol.ShotEvent = SessionHost._note_event(NetProtocol.Note.TOMB_WON, t.rect.position, 0, Config.MAP_DUNGEON2)
+			_main.net.client.combat.on_shots(NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_DUNGEON2, [note] as Array[NetProtocol.ShotEvent])))
+			check(_main.net.client.combat.fight_on(FightRecord.TOMB, id) == null, "%s: won by others: the next one begins with nothing" % what)
+			for state: int in [WorldData.PLACEABLE_TOMB_EMPTY, WorldData.PLACEABLE_TOMB_SEALED]:
+				_set_tomb(below, state)
+				_sees()
+			check_eq(_main._tomb_told, -1, "%s: brought back, others may be in it" % what)
+			continue
 		if how == "left":
 			_p.teleport(Arena.spawn_feet(t.floor.position - Vector2i(9, 9)))
 			_sees()
@@ -533,6 +612,10 @@ func _check_host() -> void:
 	_main._watch_vow_in_session(_f)
 	var most: int = Vow.number(FEW, "blows", _p.class_id())
 	check(_main.vow.begun and _main.hud.vow_line.contains("0/%d" % most), "his line: %s" % _main.hud.vow_line)
+	var noted: int = _main.hud._note_texts.size()
+	_f.record.add(friend.get_instance_id(), Did.BLOWS, most + 1)
+	_main._watch_vow_in_session(_f)
+	check(_main.vow.begun and _main.hud._note_texts.size() == noted and _main.hud.vow_line.contains("0/%d" % most), "a friend's blow too many: nothing of it on the host's screen")
 	_f.record.add(_p.get_instance_id(), Did.BLOWS, most + 1)
 	_main._watch_vow_in_session(_f)
 	check(_main.vow.taken.is_empty() and _main.hud.vow_line.is_empty(), "a blow too many")

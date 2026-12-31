@@ -23,6 +23,7 @@ const OF: Dictionary[String, Vector4] = {
 	"bookClose": Vector4(-17.9, 0.9, 0.065, 0.231),
 	"bookOpen": Vector4(-34.4, -11.5, 0.014, 0.154),
 	"bow_fan": Vector4(-16.6, -0.7, 0.0, 0.36),
+	"bow_heavy": Vector4(-22.5, -3.2, 0.0, 0.6),
 	"chop": Vector4(-15.3, 0.5, 0.044, 0.24),
 	"cloth1": Vector4(-22.2, -3.5, 0.072, 0.661),
 	"cloth2": Vector4(-26.0, -7.9, 0.06, 0.415),

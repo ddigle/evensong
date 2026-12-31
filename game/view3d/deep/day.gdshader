@@ -1,7 +1,11 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled, cull_disabled;
 // The day at the top of a wide dungeon's stairs.
+#include "res://view3d/deep/gate.gdshaderinc"
+varying vec3 at;
+void vertex() { at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
+	if (arch_open(at, CAMERA_POSITION_WORLD)) { discard; }
 	vec2 d = floor(UV * vec2(64.0, 48.0));
 	float r = fract(sin(dot(d, vec2(12.9898, 78.233))) * 43758.5453);
 	float f = 1.15 - length((d - vec2(31.5, 44.0)) / vec2(36.0, 46.0)) + (r - 0.5) * 0.10;

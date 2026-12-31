@@ -9,6 +9,8 @@ extends RefCounted
 ## the tour, and (optional) semitones off the files' own pitch.
 enum Col { LEVEL, VOICES, WEIGHT, FILES, LABEL, SEMITONES }
 
+const STRUCK: String = "impactPunch_medium_000,impactPunch_medium_001,impactPunch_medium_002,impactPunch_medium_003,impactPunch_medium_004"
+
 const EVENTS: Dictionary[StringName, Array] = {
 	# a body: walking, weapons, tools
 	&"step_grass": [-40.0, 4, 0, "footstep_grass_000,footstep_grass_001,footstep_grass_002,footstep_grass_003,footstep_grass_004", "발걸음 (풀)"],
@@ -20,6 +22,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"swing": [-29.0, 3, 0, "swish_2,swish_4,swish_5,swish_6", "도구 헛손질"],
 	&"pickaxe_swing": [-26.0, 3, 1, "swish_4,swish_5,swish_6,swish_8", "곡괭이 휘두르기", -5.0],
 	&"bow_draw": [-33.0, 2, 0, "tree_creak", "활시위를 당김", 7.0],
+	&"bow_draw_third": [-28.0, 1, 1, "bow_heavy", "활시위를 당김 (셋째 화살)"],
 	&"bow": [-26.0, 3, 1, "pluck_001,pluck_002", "활 쏘기"],
 	&"magic": [-26.0, 3, 1, "glass_001,glass_002,glass_003", "인도자: 빛 쏘기"],
 	&"throw": [-28.0, 3, 1, "swish_4,swish_6", "병 던지기", -3.0],
@@ -35,7 +38,9 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"pour": [-27.0, 2, 1, "tiny_vial_glass_uncork_01", "성수 뿌리기"],
 	&"channel": [-25.0, 2, 1, "magical_3", "성기사 정화 기도"],
 	&"hit": [-21.0, 5, 1,
-		"impactPunch_medium_000,impactPunch_medium_001,impactPunch_medium_002,impactPunch_medium_003,impactPunch_medium_004", "적이 맞음"],
+		STRUCK, "적이 맞음"],
+	&"hit_second": [-21.0, 5, 1, STRUCK, "적이 맞음: 이어서 둘째 (다음이 셋째)", 4.0],
+	&"hit_second_3": [-21.0, 5, 1, STRUCK, "적이 맞음: 이어서 둘째, 덜 높게 (안 쓰임)", 3.0],
 	&"blow_iron": [-29.0, 1, 0, "wm_hammer_02", "때림: 철 무기 (맞는 소리 위에)", -8.0],
 	&"blow_silver": [-29.0, 1, 0, "wm_metal_hit_04", "때림: 은 무기 (맞는 소리 위에)", 4.0],
 	&"hurt": [-18.5, 3, 2, "impactPunch_heavy_000,impactPunch_heavy_001,impactPunch_heavy_002,impactPunch_heavy_003,impactPunch_heavy_004",
@@ -46,6 +51,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"death": [-19.5, 4, 1, "impactSoft_heavy_000,impactSoft_heavy_001,impactSoft_heavy_002,impactSoft_heavy_003,impactSoft_heavy_004", "쓰러짐"],
 	&"revive": [-21.0, 2, 2, "cure7", "다시 일어남"],
 	&"shot_wall": [-28.0, 3, 0, "wm_wood_hit_03,wm_wood_hit_04", "화살이 벽에 박힘"],
+	&"blade_stone": [-29.0, 1, 0, "wm_metal_hit_04,wm_hammer_02", "아무도 못 맞힌 칼끝이 벽에 닿음", -2.0],
 	&"light_wall": [-32.0, 2, 0, "glass_001,glass_002,glass_003", "인도자: 빛이 벽에 부서짐", 5.0],
 	&"light_stops": [-34.0, 1, 0, "glass_001,glass_002,glass_003", "제단의 빛이 석궁의 화살이나 돌진을 막음", 2.0],
 	# class skills
@@ -154,6 +160,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"stroke": [-27.0, 1, 1, "cure8", "함께 사는 생물을 쓰다듬음", 5.0],
 	&"star_falls": [-25.0, 1, 2, "cure8", "별똥별이 지나감", 3.0],
 	&"star_lands": [-19.0, 1, 2, "explosionCrunch_002", "별똥별이 떨어짐", -3.0],
+	&"belfry": [-20.0, 2, 1, "sfx1_bell_01", "마을의 종: 해가 짐", -14.0],
+	&"belfry_below": [-27.0, 2, 1, "sfx1_bell_01", "마을의 종: 던전에서 들림", -14.0],
 	&"pilgrim": [-26.0, 1, 1, "sign_hand_bell", "순례자의 손종: 제단에 닿음, 떠남"],
 	# the altar and the prayer
 	&"prayer_start": [-21.0, 1, 2, "bell_ding3", "기도 시작", -5.0],
@@ -201,7 +209,7 @@ const GROUPS: Dictionary[StringName, String] = {
 ## Bells and chimes keep their note (no pitch wobble).
 const TUNED: Array[StringName] = [
 	&"lamp_lit", &"prayer_start", &"prayer_turn", &"prayer_end", &"nightfall", &"dawn", &"oath", &"craft_relic", &"blessing", &"saint_warn_cross", &"note",
-	&"runner_call", &"pilgrim", &"vow_kept", &"vow_broken", &"hammer_hit",
+	&"runner_call", &"pilgrim", &"belfry", &"belfry_below", &"vow_kept", &"vow_broken", &"hammer_hit",
 ]
 ## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles, a zone
 ## that heals twice a second (heard every other time).

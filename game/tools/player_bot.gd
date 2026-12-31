@@ -936,22 +936,26 @@ static func _circle(key: int, left: int, cost: float, at: Vector2, radius: float
 
 
 ## A bolt let go in `left` ticks from ground point `from`: it is drawn higher and hits the drawn figure (Combat.shot_hits_body), so the feet it
-## hurts lie round a line that much lower, farther to the sides of a bolt that flies across the picture than of one that flies up or down it.
+## hurts lie round a line that much lower, farther to the sides of a bolt that flies across the picture than of one that flies up or down it
+## (up: Combat.lifted, whichever way of the map that is).
 func _shot(key: int, left: int, cost: float, from: Vector2, dir: Vector2, length: float, speed: float) -> Threat:
 	var t: Threat = Threat.new()
 	t.key = key
 	t.shape = Threat.Shape.LINE
 	t.cost = cost
-	t.at = from + Vector2(0.0, Config.BODY_HIT_HEIGHT_PX / 2.0 - Config.SHOT_DRAW_LIFT_PX)
+	t.at = from + Combat.lifted(Config.SHOT_DRAW_LIFT_PX - Config.BODY_HIT_HEIGHT_PX / 2.0)
 	t.dir = dir
 	t.length = length
-	t.half = Config.BODY_HIT_RADIUS_PX * absf(dir.y) + Config.BODY_HIT_HEIGHT_PX / 2.0 * absf(dir.x)
-	var box: Vector2 = Vector2(Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX / 2.0)
+	var up: Vector2 = Combat.lifted(1.0)
+	var box: Dictionary[Vector2, float] = {up.orthogonal(): Config.BODY_HIT_RADIUS_PX, up: Config.BODY_HIT_HEIGHT_PX / 2.0}
 	var to: Vector2 = _p.sim_position - t.at
 	var into: float = 0.0  # how far it flies till it is inside both ways
-	for axis: int in 2:
-		if absf(dir[axis]) > 0.01:
-			into = maxf(into, (to[axis] * signf(dir[axis]) - box[axis]) / absf(dir[axis]))
+	t.half = 0.0
+	for way: Vector2 in box:
+		var along: float = dir.dot(way)
+		t.half += box[way] * absf(dir.cross(way))
+		if absf(along) > 0.01:
+			into = maxf(into, (to.dot(way) * signf(along) - box[way]) / absf(along))
 	t.left = left + floori(minf(into, to.length()) / (speed * TICK))
 	return t
 

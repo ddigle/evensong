@@ -12,6 +12,7 @@ extends "res://tests/test_net_combat.gd"
 ##     it is, and everybody on the map is told as it is seen and as it ends
 ##   - the fights of the day's vows (DayFights), of the second dungeon's own: to a guest and to the host who are by the pack and in the ambush room they
 ##     begin, end and count, to one far off they do not
+##   - the second dungeon's quiet thing of the day (DayFind): the host lays it, a guest lights the lantern, and each machine sees that in its room
 ##   - a word's bytes; one this build does not know is passed over alone; one told everywhere
 
 ## What each machine was told: [note, tile, number, map].
@@ -31,6 +32,7 @@ func run() -> Array[String]:
 	await _check_runner()
 	await _check_hauler()
 	await _check_chapel()
+	await _check_find()
 	return failures
 
 
@@ -302,6 +304,18 @@ func _check_tomb() -> void:
 	var opened: Array = [NetProtocol.Note.TOMB_OPENED, t.rect.position, 0, Config.MAP_DUNGEON2]
 	check(_told[411] == [warned, opened] and t.is_open(a) and one.dungeon2.data.get_value(WorldData.Layer.PLACEABLE, t.rect.position) == WorldData.PLACEABLE_TOMB_OPEN,
 		"another's opens it, on every machine")
+	hm(r, one).player.take_hit(1)
+	_tick(r, 4)
+	for c: Client in [one, two] as Array[Client]:
+		var so_far: FightRecord = c.s.client.combat.fight_on(FightRecord.TOMB, c.s.local.player.get_instance_id())
+		check(so_far != null and so_far.of(c.s.local.player.get_instance_id(), FightRecord.Did.BLOWS) == t.record.of(hm(r, c).player.get_instance_id(), FightRecord.Did.BLOWS)
+			and t.record.of(hm(r, one).player.get_instance_id(), FightRecord.Did.BLOWS) > 0, "%d: hears while they fight what he took" % c.peer)
+	check(out.s.client.combat == null or out.s.client.combat.fights_on.is_empty(), "the one upstairs does not")
+	r.host.move_to_map(hm(r, out), Config.MAP_DUNGEON2)
+	_tick(r, 8)
+	check(not t.has_in(hm(r, out).player) and out.s.client.combat != null and out.s.client.combat.fights_on.is_empty(), "nor does he down there, far from it")
+	r.host.move_to_map(hm(r, out), Config.MAP_SURFACE)
+	_tick(r, 8)
 	var most: int = 0
 	var drops: int = a.data.drops.size()
 	for i: int in 60 * 60:
@@ -328,6 +342,7 @@ func _check_tomb() -> void:
 				check_eq(heard.of(own, what), rec.of(at_host, what), "%d: %s as the host has it" % [c.peer, FightRecord.Did.keys()[what]])
 			check_eq([heard.people, heard.ticks, Vow.missed(&"unburied", heard, own, "miner") == "share"], [3, rec.ticks, c == one], "%d: who gave nothing did not do his part" % c.peer)
 		check(rec.given(pid) > 0 and rec.of(pid, FightRecord.PART) == rec.given(pid) / 6, "half a part of three")
+	check(one.s.client.combat.fights_on.is_empty() and two.s.client.combat.fights_on.is_empty(), "won: nothing is on")
 	check_eq(most, Config.TOMB_PACK * 3, "a pack is three players'")
 	var won: Array = [NetProtocol.Note.TOMB_WON, t.rect.position, 0, Config.MAP_DUNGEON2]
 	check(_told[411] == [warned, opened, won] and _told[412] == [warned, opened, won] and _host_told == [warned, opened, won], "won: all hear it (%s)" % [_told])
@@ -351,11 +366,18 @@ func _check_tomb() -> void:
 	var mine: Inventory = one.s.local.player.inventory
 	check_eq([bag.count_of(&"crystal_fire"), bag.count_of(&"crystal_ice"), bag.count_of(&"crystal_earth"), mine.count_of(&"crystal_earth"), mine.count_of(&"crystal_fire")], [0, 0, 1, 1, 0], "five of his, and he sees it")
 	check(_host_told == [warned, opened, won] and t.sure == 0 and not t.is_open(a), "nobody is told but by the map, and it waits to be opened")
+	check_eq([r.host.world_progress().tale(Tomb.KEY), one.s.client.progress.tale(Tomb.KEY)], [1, 0], "counted once, in the host's world")
 	_tick(r, Tomb.SURE_FROM_TICKS + 2)
 	_press(r, one, cell)
 	_tick(r, Tomb.SURE_FROM_TICKS + 2)
 	_press(r, two, cell + Vector2i(1, 0))
 	check(t.is_open(a) and _host_told.size() == 5, "warned and opened as before")
+	var others: Array = [NetProtocol.Note.TOMB_WARNED, t.rect.position, Tomb.warning(slot, 1), Config.MAP_DUNGEON2]
+	check_eq([_host_told[3], _told[411][3], _told[412][3]], [others, others, others], "but who is in it now, on every machine")
+	_tick(r, Config.TOMB_RISE_TICKS + 5 * Config.TOMB_STAGGER_TICKS)
+	var up: Array = t.pack.map(func(h: HereticSim) -> StringName: return h.kind)
+	var seen: Array = _mirror(r, two).heretics.map(func(h: HereticSim) -> StringName: return h.kind)
+	check(up.size() >= Config.TOMB_PACK and up.all(func(k: StringName) -> bool: return k == HereticSim.BLOATED) and seen.count(HereticSim.BLOATED) == up.size(), "the bloated come, and a guest sees them (%s, %s)" % [up, seen])
 	check(t.record != rec and t.record.given(pid) == 0, "and counted anew")
 	_free_rig(r)
 	rig_tomb = false
@@ -424,6 +446,7 @@ func _check_hauler() -> void:
 	_tick(r, 8)
 	var h: Hauler = a.hauler
 	check(h != null and h.progress == day, "the host gives him its world's day")
+	check(a.first_visit.progress == day and a.first_visit.on(), "and it is all of theirs first visit (FirstVisit)")
 	var door: Vector2 = DungeonGen.arrival_point(a.data)
 	for kills: bool in [false, true]:
 		_host_told.clear()
@@ -548,3 +571,50 @@ func _check_chapel() -> void:
 static func _mirror(r: Rig, c: Client) -> Arena:
 	c.s.client.combat.sample(float(r.s.tick), SessionClient.interp_delay_ticks())
 	return c.s.client.combat.arena
+
+
+func _check_find() -> void:
+	rig_dungeon2 = true
+	rig_tomb = true
+	var r: Rig = _rig("paladin", true)
+	await await_frames(1)
+	var a: Arena = r.host.arenas[Config.MAP_DUNGEON2]
+	if not check(a.find != null and r.host.arenas[Config.MAP_DUNGEON].find == null and a.data.progress != null, "the host's second dungeon has it"):
+		_free_rig(r)
+		return
+	for i: int in 9:  # days: a lantern's is among them
+		if DayFind.kind_of(a.data.world_seed, a.data.progress.day) == DayFind.Kind.LAMP:
+			break
+		a.data.progress.day += 1
+	var one: Client = _join(r, 451, "paladin")
+	a.spawning = true
+	a.breath = null
+	r.host.move_to_map(hm(r, one), Config.MAP_DUNGEON2)
+	var spot: DayFind.Spot = DayFind.of_day(a.data, a.data.progress.day)
+	var him: Array[Player] = [hm(r, one).player]
+	him[0].teleport(Arena.spawn_feet(spot.cell + Vector2i.DOWN))
+	check(a.find._watched(a, him, spot), "setup: he has it in sight")
+	_tick(r, Config.NET_TICK_RATE + 8)
+	check(a.data.get_value(WorldData.Layer.PLACEABLE, spot.cell) == WorldData.PLACEABLE_NONE, "nothing is laid before his eyes")
+	for room: Rect2i in DungeonGen.build(a.data.world_seed, a.data.size, Config.MAP_DUNGEON2)[1].rooms:
+		if Movement.can_stand(a.data, Arena.spawn_feet(room.get_center())):
+			him[0].teleport(Arena.spawn_feet(room.get_center()))
+			if not a.find._watched(a, him, spot):
+				break
+	_tick(r, Config.NET_TICK_RATE + 8)
+	var theirs: WorldData = one.dungeon2.data
+	var same: DayFind.Spot = DayFind.of_day(theirs, a.data.progress.day)
+	check(same != null and same.cell == spot.cell and same.room == spot.room, "a guest's machine knows which it is")
+	check(a.data.get_value(WorldData.Layer.PLACEABLE, spot.cell) == WorldData.PLACEABLE_LANTERN_OUT
+		and theirs.get_value(WorldData.Layer.PLACEABLE, spot.cell) == WorldData.PLACEABLE_LANTERN_OUT, "it is laid, on his machine too")
+	check(theirs.progress != null and theirs.progress.day == a.data.progress.day, "whose day is the host's")
+	var watch: DayFind.Watch = DayFind.Watch.new()
+	hm(r, one).player.teleport(Arena.spawn_feet(spot.cell + Vector2i.DOWN))
+	_tick(r, 4)
+	check(not watch.lit(theirs, theirs.progress, hm(r, one).player.sim_position), "nothing is said yet")
+	_press(r, one, spot.cell)
+	check(theirs.get_value(WorldData.Layer.PLACEABLE, spot.cell) == WorldData.PLACEABLE_LANTERN and watch.lit(theirs, theirs.progress, hm(r, one).player.sim_position),
+		"his F lights it, and his machine tells him")
+	_tick(r, Config.NET_TICK_RATE)
+	check(a.kept_quiet(Arena.spawn_feet(spot.cell + Vector2i.DOWN)), "no foe comes up in there on the host's")
+	_free_rig(r)

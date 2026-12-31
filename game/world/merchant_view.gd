@@ -120,13 +120,13 @@ func show_prompt(on: bool) -> void:
 
 
 ## The way he looks with this machine's player's feet at `feet` and he on tile `tile` (PROVISIONAL, README "M8 상인이 보는
-## 쪽"): toward those feet by the larger axis (RigData.facing_toward: ties go north / south) while their feet tile is within the
+## 쪽"): toward those feet by the larger axis in the picture (RigData.facing_toward: ties go north / south) while their feet tile is within the
 ## open shop's reach of his tile (Merchant.in_shop_reach: Config.STATION_REACH_TILES), else south.
 static func facing_for(tile: Vector2i, feet: Vector2) -> int:
 	var at: Vector2 = Merchant.feet_of(tile)
 	if tile == Walls.NO_CELL or not Merchant.in_shop_reach(feet, tile) or feet.is_equal_approx(at):
 		return RigData.Dir.SOUTH
-	return RigData.facing_toward(at, feet)
+	return RigData.facing_toward(Vector2.ZERO, MapCam.now.in_picture(feet - at))
 
 
 ## Top-left of the prompt in frame coordinates for facing `dir` and breathing frame `f`: centred, its bottom row PROMPT_GAP px

@@ -805,8 +805,8 @@ const STATION_RECIPES: Array = [
 ]
 ## PROVISIONAL (● gameplay-design §3.0 R11: tier 1 is anyone's at the anvil, ○ §3.5 too; the items, numbers and kinds are not
 ## in the docs): each tier-1 weapon is its class's basic weapon made better (Config.CLASS_WEAPONS: same body action, same
-## attack shape, the miner's pickaxe mines exactly as the pickaxe does), by base item. Gear never changes looks (● game-concept
-## §12 R21 default looks): the picture is the base weapon's.
+## attack shape, the miner's pickaxe mines exactly as the pickaxe does), by base item. Gear never changes the small body's looks
+## (● game-concept §12 R21 default looks): the picture is the base weapon's. A tall figure's hand shows the tier (TallActs.held).
 const GEAR_T1_BASE: Dictionary[StringName, StringName] = {
 	&"sword_t1": &"sword", &"bow_t1": &"bow", &"holy_light_t1": &"holy_light", &"pickaxe_t1": &"pickaxe",
 	&"sickle_t1": &"sickle",
@@ -1183,7 +1183,8 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 ## - heavy_strike (광부 곡괭이 내리찍기): a melee arc of `reach_px` / `arc_deg`, `damage`; combat only: it never mines, even
 ##   aimed at a wall.
 ## - sweep (약초사 낫 휩쓸기): a wide melee arc of `reach_px` / `arc_deg`, `damage`, and each heretic left alive is slowed by
-##   `slow_pct` percent of its walking speed for `slow_ticks` (○ §2.4 herbalist status "둔화"; the slow rule below).
+##   `slow_pct` percent of its walking speed for `slow_ticks` (○ §2.4 herbalist status "둔화"; the slow rule below) and thrown `push_px` from his feet
+##   (○ combat.md "휩쓸기의 밀침"; no wall hurts it more, and a hound that has been tripped lies where it is).
 ## M9b, the signatures (key R: spend the class resource when they land, Config.SKILL_SIGNATURE_COST; not enough then = they fizzle,
 ## nothing spent, no cooldown):
 ## - guardian_oath (팔라딘 수호의 맹세, ● game-concept §3 "강공 억제·상쇄"): every player up within `radius_px` of the paladin's
@@ -1220,7 +1221,7 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"heavy_strike": {"cooldown": 6 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "damage": 22, "reach_px": 24.0,
 		"arc_deg": 90.0},
 	&"sweep": {"cooldown": 6 * 60, "anim": RigData.Anim.SICKLE, "impact": 3, "damage": 18, "reach_px": 26.0, "arc_deg": 240.0,
-		"slow_pct": 40, "slow_ticks": 3 * 60},
+		"slow_pct": 40, "slow_ticks": 3 * 60, "push_px": 16.0},
 	&"guardian_oath": {"cooldown": 20 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "radius_px": 64.0, "ward_pct": 50,
 		"ward_ticks": 8 * 60},
 	&"arrow_rain": {"cooldown": 15 * 60, "anim": RigData.Anim.BOW, "impact": 6, "range_px": 160.0, "radius_px": 32.0,
@@ -1233,8 +1234,8 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 		"range_px": THROW_RANGE_PX, "radius_px": 32.0, "duration_ticks": 5 * 60, "interval_ticks": 30, "heal_hp": 4},
 }
 ## PROVISIONAL (○ docs/design/combat.md §3, slot 3): the skills a class can put into the choice slot, the first one first. Apart from SKILL_KITS
-## and SKILLS: which one it is belongs to the player (SkillState.choice). Alone the collection opens them (CHOICE_OPENS); a session's slot stays locked
-## (Skills.slot_skill) but where the host has --test-choice, which opens them all.
+## and SKILLS: which one it is belongs to the player (SkillState.choice). The collection of the world opens them (CHOICE_OPENS), alone and in a
+## session (● R124); --test-choice opens them all.
 ## A saved world keeps the pick by its row's "number" (1 to 3 within its class, 0 = none), not by its place here: once given it never changes.
 const CHOICE_SKILLS: Dictionary[String, Array] = {"paladin": [&"bulwark", &"judgement"], "archer": [&"spirit_herd", &"star_rain"],
 	"cleric": [&"evening_bell", &"rose_window"], "miner": [&"upheaval", &"bright_vein"], "herbalist": [&"moon_caps", &"night_forest"]}
@@ -1879,6 +1880,17 @@ const FIRST_NAMES: Array[StringName] = [&"first_ambush", &"first_chapel", &"firs
 ## from the start, docs/design/balance.md). The ids are in the character files.
 const AFRESH_BOSS: StringName = CALL_SAINT
 const AFRESH_NAMES: Dictionary[StringName, int] = {&"empty_handed": 0, &"unstopped": 10}
+## A name's gleam (Vow.gleams; ○ 총괄, docs/design/gear-late.md "이름을 벼리기"): GLEAM_INGOTS of silver at the anvil, once for each name, and what flies off the foe
+## his silver weapon meets has its colour while it goes by that name (Feel). One for each sort of deed, by the boss the vow was for; DEED_DAY, DEED_AFRESH and
+## DEED_FIRST the others: fifteen could not be told apart. PROVISIONAL (chosen by their distance in OKLab, x100: 14 or more from each other, 8.8 from every colour
+## that says something, the elements, silver, the talents, the elites, a shield, the warnings, the numbers, but the saint's from the light of a healing, 6.9;
+## nobody has seen them in the game).
+const GLEAM_INGOTS: int = 1
+const DEED_DAY: StringName = &"day"
+const DEED_AFRESH: StringName = &"afresh"
+const DEED_FIRST: StringName = &"first"
+const GLEAMS: Dictionary[StringName, Color] = {CALL_LEADER: Color8(0x5a, 0x86, 0xff), CALL_SAINT: Color8(0xff, 0xf0, 0x00), TOMB_ROOT: Color8(0x58, 0xb0, 0x30),
+	DEED_DAY: Color8(0x2f, 0xbf, 0xb0), DEED_AFRESH: Color8(0xff, 0xc8, 0xa8), DEED_FIRST: Color8(0xa8, 0x66, 0x4a)}
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50
@@ -1890,6 +1902,10 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
 	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}},
 	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 4}}}
+## The tomb's, where another pack than the first is in it (TOMB_TURNS' index -> class -> the most blows, "" = every other class). PROVISIONAL (○ 총괄): the bloated strike
+## less often and harder, so by the numbers above 45 to 97 % of 40 fights a class kept it (the same bot in silver); by these 35 to 52 %. The root with hounds: 20 to 47 %
+## by those above.
+const TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {1: {"": 1, "archer": 2}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -1994,6 +2010,22 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
 ## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
 const ANY_CRYSTAL: StringName = &"any_crystal"
+## ● R124 (Talents, docs/design/gear-late.md "가"), the numbers PROVISIONAL: so many elites of a kind open its two; cutting one in takes so many silver ingots
+## and crystals of any kind. LEADER: ordinary foes so near (px, 3 tiles) a kill cower so long, each once in its life. FANGS: a blow within SLIP ticks of a foe's blow that passed through his dash
+## has an ordinary foe stand still so long. WIDE: ticks a pool he stands in loses beside its own one. SCATTERED: how far a foe sees him in a pool, in percent. HIDDEN: how far off he is told of an elite. SPITS: so near him a foe's
+## bolt goes at so much of its speed.
+const TALENT_ELITES: int = 3
+const TALENT_MARKS_TILES: int = 24
+const TALENT_DRAG_PX: float = 48.0
+const TALENT_DRAG_PCT: int = 60
+const TALENT_INGOTS: int = 1
+const TALENT_CRYSTALS: int = 2
+const TALENT_COWER_PX: float = 48.0
+const TALENT_COWER_TICKS: int = 60
+const TALENT_SLIP_TICKS: int = 90
+const TALENT_FANGS_TICKS: int = 40
+const TALENT_DRIES: int = 1
+const TALENT_HIDDEN_PCT: int = 50
 ## Named elites (○ docs/design/foes.md, 발굴 1; Arena.tricks_on): half the elites of each kind have this trick in place of the
 ## kind's first one (HERETIC_KINDS elite_*), rolled from the id; their HP and drops are the same. PROVISIONAL, all of it (px, ticks):
 ##   knife      after its slash it leaps leap_px back over leap ticks (the crouch and the leap fit into the slash's own frames: NetCombat.sample_foe counts on
@@ -2085,6 +2117,19 @@ const HERETIC_ELITE_REST_TICKS: int = 30 * 60
 ## in its corner: alone with the iron gear it lived through 13 / 16 of 20 in dungeon 1 (basic gear 13 / 16). Every fight was over within a minute.
 const AMBUSH: Dictionary[int, Array] = {MAP_DUNGEON: [&"knife", &"crossbow", &"flagellant"], MAP_DUNGEON2: [&"hound", &"root", &"hound", &"root", &"hound", &"hound",
 	&"hound", &"root", &"hound", &"root", &"hound", &"bloated"]}
+## PROVISIONAL (○ 총괄, docs/design/foes.md "날마다 다른 매복"): the other orders a dungeon's ambush comes in, by turns with AMBUSH's from the day after its world first
+## beat one there (Ambush.order_on). One is told from another by who comes first, and by the words as it is sprung (NamesKo.AMBUSHED_BY). The last is the elite: no hound
+## (DayFights takes an elite hound for a pack's leader), and no priest, who hurts nobody alone. "together" come at a time (without: as AMBUSH_TOGETHER), "gap" ticks
+## apart (without: as AMBUSH_GAPS; never fewer). The slow bodies set out so long before the hounds that they are in the room first in 33 of 40 rooms, else about with
+## them. HP lost alone (a bot with Ambush.always, the new worlds, six classes, 72 fights a number), AMBUSH's own last: dungeon 1, iron, a novice 21.3, 21.1, 22.7; dungeon
+## 2, silver over iron, who heeds half the warnings 57.9, 53.7, 55.8, a novice 96.2, 89.6, 96.5.
+const AMBUSH_OTHERS: Dictionary[int, Array] = {
+	MAP_DUNGEON: [
+		{"kinds": [&"priest", &"flagellant", &"crossbow"]},
+		{"kinds": [&"firebomb", &"flagellant", &"firebomb"]}],
+	MAP_DUNGEON2: [
+		{"kinds": [&"root", &"root", &"root", &"root", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"root"], "together": 4},
+		{"kinds": [&"bloated", &"bloated", &"bloated", &"bloated", &"hound", &"hound", &"hound", &"root", &"hound", &"hound", &"hound", &"root", &"hound", &"bloated"], "together": 4, "gap": 4 * 60}]}
 const AMBUSH_MIDDLE_TILES: int = 1
 const AMBUSH_WARN_TICKS: int = 60
 const AMBUSH_GAP_TICKS: int = 240
@@ -2146,10 +2191,18 @@ const ROAM_STRAY_PX: float = 5.0 * TILE
 ## So far behind the one before it each of the others walks, and so far from each other they stand (a hound is two tiles long).
 const ROAM_APART_TILES: int = 3
 const ROAM_APART_PX: float = 2.0 * TILE
+## PROVISIONAL (○ 총괄, docs/design/foes.md "부푼 자의 무리"): every so many days its leader drives bloated ones (Roamers.drives_on): not three, or the days of the
+## ambush's orders and MixedDay.EVERY would always meet the same. At their own speed (px/s), so near one behind the other: burst_radius_px reaches the next one,
+## not the one after it, and at 18 of 60 HP a burst fells only who was hurt before. Measured (tools/roam_bot.gd, the wide dungeon, silver, five classes x 12 worlds):
+## the longest chain of a fight one body in 90 of 120, two in 25, three in 2 (48 px apart, four called instead of six: 105, 4, 0); HP lost, the hounds' and theirs, 31 and 27 for who
+## heeds half the warnings, 90 and 54 for a novice. With no hound at their head whoever shoots is never touched, and one who strikes gets no elite: it bursts.
+const ROAM_DRIVE_EVERY: int = 2
+const ROAM_DRIVE_APART_PX: float = 22.0
+const ROAM_DRIVE_SPEED: float = 26.0
 const ROAM_SEEK_TILES: int = 6000
 const ROAM_STEP_TILES: int = 250
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 5): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
-## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (TOMB_PER_PLAYER_PCT
+## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK foes (TOMB_TURNS) for one player (TOMB_PER_PLAYER_PCT
 ## percent more for each of the others, TOMB_PLAYERS_MAX at most) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
 ## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came (TOMB_CROWD), an elite root with the last. The root dead, it is won, and TOMB_REWARD
 ## lies before the tomb. tools/tomb_bot.gd in iron, five classes with 4 worlds each, one who never dodges / one who does: 5 x 3 won 19 and 20 of 20 in
@@ -2159,11 +2212,16 @@ const TOMB_ROOM_MIN: Vector2i = Vector2i(7, 6)
 const TOMB_SURE_TICKS: int = 5 * 60
 const TOMB_RISE_TICKS: int = 90
 const TOMB_PACK: int = 5
+## PROVISIONAL (○ 총괄, docs/design/foes.md "봉인된 무덤"): who its packs are of, each over and over: as it is found, then each time it was brought back the next
+## of these, and round again (Tomb.turn_of). One is told from another by the first press's words (NamesKo.TOMB_INSIDE). HP lost alone, next to the hounds' (a bot in iron,
+## five classes, 80 fights each; +- one standard error): the bloated +3.5 +-4.0, a root to four hounds -4.4 +-3.4; a novice +11.1 +-5.2 and -21.9 +-4.9, who
+## falls in 24, 10 and 11 of the 80. By turns hounds and bloated, or roots, were much easier (a novice 42 and 38 less).
+const TOMB_TURNS: Array = [[&"hound"], [&"bloated"], [&"root", &"hound", &"hound", &"hound", &"hound"]]
 ## Measured (tools/party_bot.gd, seeds 1-17, the basic gear and the iron): with HERETIC_PER_PLAYER_PCT's 25 a player of two lost half of what one alone
 ## does, of four a sixth; with 100 as much, or half.
 const TOMB_PER_PLAYER_PCT: int = 100
 const TOMB_PLAYERS_MAX: int = 4
-## With more than so many hounds of it still up the next pack waits past its time: thirty at once is the most, whoever is slow (one alone never has more).
+## With more than so many of its packs still up the next pack waits past its time: thirty at once is the most, whoever is slow (one alone never has more).
 const TOMB_CROWD: int = 10
 const TOMB_PACKS: int = 3
 ## Of a pack TOMB_ABREAST come up every TOMB_STAGGER_TICKS, TOMB_APART tiles (across, down) from the others while there is room, or it is one heap.
@@ -2281,6 +2339,10 @@ const HAULER_DUST_TICKS: int = 15
 const HAULER_FOUND_PX: float = 3.0 * TILE
 const HAULER_LEFT_TICKS: int = 5 * 60
 const HAULER_DROPS: Array = [[&"ore_iron", 3]]
+## PROVISIONAL (○ docs/design/foes.md "날마다 하나"): the quiet thing of the day in the second dungeon (DayFind): so much silver ore lies before a rock with
+## so many blows in it (all but the last: the cracks at their widest). Worth what the hauler drops (30 at the merchant's), without a fight; the lantern gives nothing.
+const DAY_FIND_ORE: int = 1
+const DAY_FIND_ROCK_HITS: int = WALL_HITS_ROCK - 1
 ## PROVISIONAL (docs/design/foes.md "사당을 지키는 자들"; by bots, game/tools/shrine_bot.gd): who keep a small shrine of the surface (ShrineWatch), in the order they
 ## rise, WATCH_FIRST_TICKS after the first blow and then WATCH_GAP_TICKS apart, on corrupted ground within WATCH_FAR tiles of it and WATCH_OFF_PX off everybody.
 ## One at the first shrine of a world, all of them after it; more for more people (HERETIC_PER_PLAYER_PCT). While one is up it takes WATCH_PCT percent of a blow. ○ (총괄,

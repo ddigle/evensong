@@ -51,7 +51,7 @@ extends RefCounted
 ## wall mines instead, M4a's rule). Hits on players, revives (F held, Arena), deaths (the bag:
 ## WorldItems.death_drop, world edits) and respawns (PlayerSim.respawn at the member's spawn slot on the
 ## surface; from the dungeon the member is moved there and its client is sent the surface) all happen
-## here, on host time, with no rewind (README "M4b 판정"). M4-fix: while a member's timers run its frames
+## here, on host time, with no rewind but a guest's blow by hand (FoeTrail; README "M4b 판정"). M4-fix: while a member's timers run its frames
 ## are held to host time (run_client_frames: never ahead of it; more than Config.NET_HOST_STEPS_AFTER_TICKS
 ## behind, the host steps it itself), so a client can neither hold its down time, its invulnerability or its
 ## respawn by not sending (or by sending a frame now and then), nor cut its stagger or its dash cooldown
@@ -200,6 +200,8 @@ extends RefCounted
 ## does rides in its record of the batch, what it lets go or leaves is a shot event at its start and one at an early end
 ## (Arena.foe_snapshot_events for an arriving member, with the original starts). The world file gets the clock and the spread as they are.
 
+## The boss a FIGHT event names -> the one a vow names (_send_fights).
+const VOW_BOSS: Dictionary[int, StringName] = {WorldProgress.BOSS_LEADER: Config.CALL_LEADER, WorldProgress.BOSS_SAINT: Config.CALL_SAINT, FightRecord.TOMB: Config.TOMB_ROOT}
 ## M4b: why a request is refused while its player is down or dead.
 const WHY_DOWN: String = "down"
 ## M8 review: a SELL whose slot holds another item or grade than the one its sender showed there (NetProtocol.shows).
@@ -600,10 +602,12 @@ func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> 
 	var slot: int = roster.admit(peer_id, class_id)
 	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, look)
 	m.gate = InputGate.new()
+	m.player.sees_late = true
 	m.heard_tick = s.tick
 	_equip(m)
 	if sheet != null:
 		sheet.to_sheet().to_inventory(m.player.inventory)  # M13b: what it brought, in place of the start kit
+		m.player.talents.felled = sheet.felled.duplicate()  # which talents are open to him (_craft)
 		m.player.vitals.hp = sheet.hp  # R82 (p2-base-q2): the HP it left with (decode_sheet checked 1..max)
 		m.player.entered()
 		characters_in += 1
@@ -892,9 +896,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		and AltarMove.altar_in_reach(p.data, p.sim_position) else 0
 	if frame.op == NetProtocol.Op.LEAVE:
 		_leave(m)  # M13 review: before any refusal (down, carrying, praying: leaving is always allowed)
-	elif frame.op == NetProtocol.Op.CHOOSE and not s.choice_on:
-		# the choice skills are not in this session: refused as key 3 is, whatever it names and however its sender stands
-		_refuse_op(m, frame, Skills.WHY_LOCKED)
+	elif frame.op == NetProtocol.Op.AIM:
+		pass  # Player.step_frame, below: it turns the arrow on his string, or nothing
 	elif NetProtocol.op_has_map(frame.op) and frame.map != m.map_id:
 		_refuse_early(m, frame, WorldItems.WHY_WRONG_MAP)
 	elif NetProtocol.op_has_map(frame.op) and not p.vitals.alive():
@@ -948,6 +951,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_lamp(m, frame)
 	elif frame.op == NetProtocol.Op.CAPTURE:
 		_capture(m, frame)  # M11c
+	elif frame.op == NetProtocol.Op.USE and frame.slot >= p.inventory.hotbar_size and not Potions.heals_in(p.inventory, frame.slot):
+		_refuse_bag(m, frame)
 	elif frame.op == NetProtocol.Op.USE and WorldItems.placeable_in(p.inventory, frame.slot) != WorldData.PLACEABLE_NONE:
 		_place(m, frame)
 	elif frame.op == NetProtocol.Op.USE and not Building.piece_in(p.inventory, frame.slot).is_empty():
@@ -1056,7 +1061,7 @@ func _impact(m: NetMember) -> void:
 		_attack(m, item)
 
 
-## M4b: member `m`'s weapon lands on its map's arena (host state, host time: no rewind). M7c: with the damage of the stack
+## M4b: member `m`'s weapon lands on its map's arena (host state, host time: no rewind but FoeTrail's). M7c: with the damage of the stack
 ## that plays it (Gear.attack_damage: a tier-1 weapon's, while not broken) and its use wear (Gear.wear_weapon, offline
 ## Main._attack's rule); the owner gets its inventory when it wore.
 func _attack(m: NetMember, item: StringName) -> void:
@@ -1068,7 +1073,7 @@ func _attack(m: NetMember, item: StringName) -> void:
 	var stack: ItemStack = Gear.playing_stack(p.inventory, p.action_slot, item)
 	var damage: int = Gear.attack_damage(stack, Combat.attack_for(item).damage) if p.gear_on else -1
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(m.map_id), m.slot, damage,
-		Element.working(stack) if p.gear_on else &"")
+		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE)
 	if p.gear_on and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
@@ -1277,10 +1282,8 @@ static func busy(p: Player) -> bool:
 	return p.to_sim().busy_next() or p.vitals.dashing() or p.vitals.staggered()
 
 
-## M6b: hotbar slot `slot` of `p` holds a potion.
+## M6b: hotbar slot `slot` of `p` holds a potion, or the slot past it the drink key's (● R124: all that is used from there, run_frame).
 static func _potion_in(p: Player, slot: int) -> bool:
-	if slot < 0 or slot >= p.inventory.hotbar_size:
-		return false
 	var st: ItemStack = p.inventory.stack_at(slot)
 	return st != null and Potions.is_drink(st.id)  # M11a: the meat is eaten the same way
 
@@ -1301,6 +1304,14 @@ func _drink(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		return
 	frame.anim = Config.DRINK_ANIM
 	frame.item = st.id
+
+
+## A USE of a slot past the hotbar with no healing potion there: it went while the request was on its way (put elsewhere, given away), or a client
+## that asks for what no key does. Nothing is used; his own machine is told, for it had him begin.
+func _refuse_bag(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	_refuse_op(m, frame, Potions.WHY_GONE)
+	if m != s.local and _first_told(m, Potions.WHY_GONE):
+		_say_late(m, Potions.WHY_GONE)
 
 
 ## Why member `m` cannot eat dish `item` now, for his own machine to say: it let him begin, not knowing whom a foe is after, nor of a blow under way.
@@ -1561,8 +1572,11 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, "rate")
 		return
 	var r: Crafting.Recipe = Crafting.recipe_at(frame.recipe)
-	if r == null or r.tomb or r.day:  # the vow on the tomb is each machine's own, the day's for one alone: neither is asked of a host
+	if r == null or r.tomb or r.day or r.gleams:  # the vow on the tomb is each machine's own, the day's and a name's gleam for one alone: none is asked of a host
 		_refuse_op(m, frame, Crafting.WHY_BAD_RECIPE)
+		return
+	if r.rune > 0 and not p.talents.open(r.rune):
+		_refuse_op(m, frame, Crafting.WHY_LOCKED)  # his own machine shows no such row
 		return
 	var at: Crafting.StationAt = Crafting.station_of_kind_near(p.data, p.sim_position, r.station)
 	if at == null:
@@ -1603,11 +1617,13 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 
 
 ## A villager's request handed over (VillagerTalk): one a day for each villager, for all who play. The sender's bag pays and has the silver, and the farmer
-## waters the garden in return (VillageFavour); everyone hears that it is served with the next world message.
+## waters the garden in return (VillageFavour); everyone hears that it is served with the next world message. A villager's share of the bell tower goes the
+## same way (Belfry; NetProtocol.hand_is_share), once he has nothing else to ask for today: whole, for as many as play here now, and nothing is paid for it.
 func _hand(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var p: Player = m.player
 	var progress: WorldProgress = world_progress()
-	var id: StringName = VillagerTalk.IDS[frame.slot]
+	var id: StringName = NetProtocol.hand_to(frame)
+	var share: bool = NetProtocol.hand_is_share(frame)
 	var why: String = ""
 	var r: VillagerTalk.Request = null
 	if not m.take_op():
@@ -1620,17 +1636,26 @@ func _hand(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		why = VillagerTalk.WHY_OTHER_DAY
 	else:
 		r = VillagerTalk.request(id, p.data.world_seed, progress.day, progress.day_tier)
-		why = VillagerTalk.hand_over(id, r, p.inventory, progress) if r != null else VillagerTalk.WHY_SERVED
+		if share:
+			var first: bool = r != null and not progress.served.has(id)
+			r = Belfry.share(progress, id)
+			why = Belfry.WHY_NONE if first else Belfry.give(progress, id, p.inventory)
+		else:
+			why = VillagerTalk.hand_over(id, r, p.inventory, progress) if r != null else VillagerTalk.WHY_SERVED
 	if not why.is_empty():
 		_refuse_op(m, frame, why)
 		return
 	var watered: int = 0
-	if id == &"farmer":
+	if id == &"farmer" and not share:
 		watered = VillageFavour.water(p.data, farm_of(Config.MAP_SURFACE), func(e: EditLog.WorldEdit) -> void: apply_world_edit(e, Config.MAP_SURFACE))
 	p.inventory.changed.emit()
 	m.count_done("hand")
 	m.inventory_dirty = true
 	_changed = true
+	if share:
+		s.log_event("belfry", "slot=%d villager=%s item=%s n=%d stage=%d left=%d day=%d" % [m.slot, id, r.item, r.count, Belfry.stage(progress),
+			Belfry.left(progress).size(), progress.day])
+		return
 	s.log_event("favour", "slot=%d villager=%s item=%s n=%d silver=%d day=%d tale=%d watered=%d" % [m.slot, id, r.item, r.count, r.reward, progress.day,
 		progress.tale(id), watered])
 
@@ -1827,7 +1852,7 @@ func _local_frame(action: NetBot.Action) -> NetProtocol.InputFrame:
 	var p: Player = s.local.player
 	p.throws_far = action.far
 	var f: NetProtocol.InputFrame = p.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
-		action.use_held, action.dash, action.interact, action.skill, action.skill_slot)  # M9c: the keys 2 3 R too
+		action.use_held, action.dash, action.interact, action.skill, action.skill_slot, action.drink)  # M9c: the keys 2 3 R too
 	note_pick(s, f)  # M9 review
 	_attach_answer(p, f)  # M10b: praying, a key pressed in the window it shows is this player's ANSWER (as a client's)
 	attach_local_op(s, p, f, action)
@@ -1999,6 +2024,21 @@ func _send_worn() -> void:
 			s.send_worn(peer, payload)
 
 
+## The elites that fell this tick, to each client that fought them (Talents.fell counted them on its member): its own character's file keeps the number. The
+## host's own player counts on his character's at once (Main._watch_talents).
+func _send_elites() -> void:
+	var peers: Array[int] = remote_peers()
+	for slot: int in s.slots():
+		var m: NetMember = s.members[slot]
+		if m == s.local or m.player.talents == null or m.player.talents.news.is_empty():
+			continue
+		for kind: StringName in m.player.talents.news:
+			if peers.has(m.peer_id):
+				s.send_your_elite(m.peer_id, NetProtocol.encode_your_elite(kind))
+				s.log_event("talent", "slot=%d elite=%s" % [slot, kind])
+		m.player.talents.news.clear()
+
+
 # --- movement --------------------------------------------------------------------------------
 
 ## A client's input frames.
@@ -2100,10 +2140,12 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_send_enemies(batch_tick)
 	_send_creatures(batch_tick)  # M11c
 	_send_shot_events()
+	_send_fights()
 	_send_prayer()  # M10b
 	_send_world()  # M11c: the collection; M12c: and the world's progress
 	_send_inventories()
 	_send_worn()  # format-29
+	_send_elites()
 	if batch_tick:
 		_send_skills()  # M9c
 	s.bots.host_after_tick(now)
@@ -2263,6 +2305,7 @@ func _equip(m: NetMember) -> void:
 	Main.give_start_weapon(m.player, true)  # playtest start-1: in hand, as offline (the owner gets the selection with its inventory)
 	Main.give_start_torches(m.player)  # R82 (dungeon1-9), as offline
 	m.player.gear_on = true  # M7c: armour, its defence and its wear on knife hits, tier-1 damage and wear (the host's rules)
+	m.player.talents = Talents.new()  # what is cut into his gear works here too, and the elites he fights are counted (_send_elites)
 	m.player.skills_on = true  # M9c: the skill kit, its clock on host time (_tick_skills)
 	m.player.skills_clock_external = true
 	m.player.mark_provider = _has_mark.bind(m)
@@ -2317,11 +2360,15 @@ func _setup_combat() -> void:
 		a.logging = true
 		a.told.connect(tell.bind(map))
 		a.third.on = true
+		a.trails = true
+		a.swat.ticks = Swat.TICKS
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
 		if a.hauler != null:
 			Hauler.ways(w.data.world_seed, w.data.size)  # while the session opens, as Main.ensure_combat
 		if BossSim.who_on(map) != &"":
 			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds); 2-4c: the saint's too
+		a.mixed_on = true
+		a.mixed_as = s.options.test_mixed
 		if map == Config.MAP_SURFACE:
 			a.road_on = true
 			a.herd = Creatures.new()
@@ -2566,6 +2613,40 @@ func _send_shot_events() -> void:
 		a.shot_events.clear()
 
 
+## Each client in a fight a vow may be on (a called boss's, the opened tomb's) hears what he has done in it so far, he alone: as it begins, with every blow
+## he takes or slips past, and as the time one of its vows leaves is over (no time but the host's breaks one). Whether he holds a vow only his own machine knows.
+func _send_fights() -> void:
+	for map: int in arenas:
+		var on: Dictionary[int, FightRecord] = _fights_on(arenas[map])
+		if on.is_empty():
+			continue
+		for peer: int in peers_on(map):
+			var m: NetMember = s.members[roster.slot_of(peer)]
+			var id: int = m.player.get_instance_id()
+			for boss: int in on:
+				var r: FightRecord = on[boss]
+				if boss == FightRecord.TOMB and not r.has_here(id):
+					continue
+				var over: int = Vow.times_over(VOW_BOSS[boss], r.ticks, m.class_id)
+				var now: Vector3i = Vector3i(r.of(id, FightRecord.Did.BLOWS), r.of(id, FightRecord.Did.NEAR), over)
+				var was: Array = m.fights_told.get(boss, [])
+				if not was.is_empty() and was[0] == r and was[1] == now:
+					continue
+				m.fights_told[boss] = [r, now]
+				s.send_shots(peer, NetProtocol.encode_shots(map, [r.event(id, m.slot, boss, true)] as Array[NetProtocol.ShotEvent]))
+				shot_messages_sent += 1
+
+
+## The fights that go on in `a` and a vow may be on, by boss as a FIGHT event names it.
+static func _fights_on(a: Arena) -> Dictionary[int, FightRecord]:
+	var on: Dictionary[int, FightRecord] = {}
+	if a.boss != null and a.boss.called and a.boss.record != null and a.boss.sim.awake():
+		on[WorldProgress.BOSS_SAINT if a.boss.saint() else WorldProgress.BOSS_LEADER] = a.boss.record
+	if a.tomb != null and a.tomb.record != null and a.tomb.is_open(a):
+		on[FightRecord.TOMB] = a.tomb.record
+	return on
+
+
 ## Something fighting on a map with players (the traffic's "fight" bucket).
 func fighting() -> bool:
 	for map: int in arenas:
@@ -2650,7 +2731,8 @@ func _setup_spread() -> void:
 
 ## One tick of the surface's clock, whatever map anyone is on (none while --time pins it); a new phase is logged and goes to every client
 ## (_send_world). Past its end the night's procession is let go and a day begins, as alone (Main.step_day, WorldProgress.pass_time): its
-## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on. At dusk the next procession is called.
+## morning is put down on the surface (Morning) as edits like any other, whatever map anyone is on. At dusk the next procession is called, and
+## who puts out the lamps of the road.
 func _step_day() -> void:
 	var was: int = day.phase()
 	var before: int = day.ticks
@@ -2675,6 +2757,8 @@ func _step_day() -> void:
 			var from: Vector2 = walk.call_up(sa.spread, sa.data.world_seed, progress.day)
 			if from != Vector2.ZERO:
 				tell(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE, true)
+		if sa != null and sa.snuffer != null and progress != null and day.phase() == DayClock.Phase.DUSK:
+			sa.snuffer.call_up(sa.data.world_seed, progress.day)
 	if progress != null:
 		_mark_the_day(progress)
 	if walk != null:
@@ -2712,6 +2796,7 @@ func _mark_the_day(progress: WorldProgress) -> void:
 	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
 	if a != null and a.hauler != null:
 		a.hauler.give(progress)
+		a.first_visit.give(progress)
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
 	if a == null or a.mark == null or w == null or w.data == null:
 		return
@@ -3807,7 +3892,7 @@ func _skill(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 
 
 ## CHOOSE: what key 3 of member `m`'s class is in this world from now on (the collection's cell: it stays when he leaves), by the offline rule
-## (Skills.choose_refusal: one of his class's, in the altar's light, the slot not resting). The collection message is its answer.
+## (Skills.choose_refusal: one of his class's that its page has opened, in the altar's light, the slot not resting). The collection message is its answer.
 func _choose(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if not m.take_op():
 		_refuse_op(m, frame, "rate")
@@ -3826,12 +3911,25 @@ func _choose(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		s.choice_filled.emit(id)
 
 
-## Key 3 of member `m` is what his class chose in this world (Skills.choice_of), where the choice skills play.
+## Key 3 of member `m` is what his class chose in this world, once its page has opened one (Skills.fill_choice).
 func _fill_choice(m: NetMember) -> void:
-	m.player.choice_shared = s.choice_on
-	if not s.choice_on or collection() == null:
-		return
-	m.player.skills.choice = Skills.choice_of(m.class_id, collection().chosen_at(Config.CLASSES.find(m.class_id)))
+	Skills.fill_choice(m.player, collection(), s.choice_on)
+
+
+## ● R113, R124: the pages of the members' classes looked at, as alone (Main._look_door). The first skill a page opens is kept as what that class chose
+## here, so the collection message puts it on its key 3 and tells of it; the host's own player is told here.
+func _open_choices(col: Collection) -> void:
+	for slot: int in s.slots():
+		var m: NetMember = s.members[slot]
+		var was: int = m.player.skills.door
+		_fill_choice(m)
+		var now: int = m.player.skills.door
+		var cell: int = Config.CLASSES.find(m.class_id)
+		var first: bool = now > 0 and col.chosen_at(cell) == 0 and col.choose(cell, Skills.num_i(m.player.skills.choice, "number"))
+		if first or now > was:
+			s.log_event("choice", "slot=%d class=%s open=%d rows=%d" % [m.slot, m.class_id, now, col.page_count(m.class_id)])
+		if m == s.local:
+			s.tell_choices(was, now, first)
 
 
 ## Whether a star of member `m` had anybody to fall on now.
@@ -4042,6 +4140,8 @@ func _note_collection() -> void:
 		s.collection_grew.emit(fresh[i], col.count_with(fresh, i))
 	for which: StringName in col.take_lit():
 		s.log_event("collection", "benefit=%s at=%d" % [which, col.counted_for(which)])
+	if not fresh.is_empty() or s.tick % Config.COLLECTION_LOOK_TICKS == 0:
+		_open_choices(col)
 
 
 ## CAPTURE (a click with the snare at a creature): a dash pressed in the same frame refuses it (the dash wins, as for a skill), the request

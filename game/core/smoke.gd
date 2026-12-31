@@ -327,7 +327,7 @@ static func _check_items(r: Report) -> void:
 	r.expect_eq(tools, 48, "tools (M4a: + holy_light; M7a: + 5 tier-1 weapons; M7b: + the axe; R79: + 5 silver weapons; R89: the 10 with an element)")
 	for action: String in ["use_item", "hotbar_prev", "hotbar_next", "toggle_inventory", "debug_give", "debug_action",
 			"interact", "drop", "dash", "skill_1", "demolish", "craft_hand", "skill_2", "skill_3", "skill_signature", "collection",
-			"hotbar_swap"]:
+			"hotbar_swap", "drink_heal"]:
 		r.expect(InputMap.has_action(action), "input action %s missing" % action)
 	# M2b: every gatherable's world picture (the gatherable count is checked with the world).
 	for id: StringName in WorldItems.GATHERABLES:

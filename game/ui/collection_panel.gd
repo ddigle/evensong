@@ -14,8 +14,9 @@ extends Node2D
 ##   - 2-3: the selected entry (the mouse over it, or the move keys) has a gold frame; what it is, how it is registered and how far it is is
 ##     the HUD's card beside the panel (ui/info_card.gd).
 ##   - One line per benefit (class, all, world): its mark, what it gives (NamesKo.benefit) and that it is held; before that a lock, as the choice's rows under it have,
-##     and how many entries of which page it waits for. Over them, on a page that leaves a row of cells empty, what is
-##     counted there (NamesKo.BENEFITS_FOR): three who saw it first did not know of what "4개 더" was.
+##     and how many entries of which page it waits for (not "1/5": who saw that first took it for received). Over them, on a page that leaves a row of
+##     cells empty, what is counted there and what fills it (NamesKo.BENEFITS_FOR).
+##     The one under the mouse has a pale frame, and the card tells it in full (`pointed`, InfoCard.of_benefit).
 ## What it shows is read from the Collection (the world's); it redraws when that changes.
 
 const PAD: int = 4
@@ -27,6 +28,10 @@ const CELL: int = 36
 const CELL_GAP: int = 2
 const BENEFIT_GAP: int = 3
 const BENEFIT_H: int = 18
+## In a benefit's line: where what it gives begins, how far from its end what it waits for stops, and the least between the two, or they read as one sentence.
+const BENEFIT_TEXT_X: int = 20
+const BENEFIT_END: int = 3
+const BENEFIT_APART: int = 9
 const TITLE: String = "컬렉션"
 const MARGIN: int = 4
 const PIP: int = 2
@@ -63,6 +68,8 @@ var mine: String = ""
 var altar: int = 0
 ## 2-3: the entry of the page the card tells of.
 var selected: int = 0
+## The benefit whose line the mouse or the pad's frame is on (&"": none).
+var pointed: StringName = &""
 var _seen: int = -1
 
 
@@ -79,6 +86,7 @@ func open_for(c: Collection, class_id: String = "", altar_tier: int = Config.ALT
 	collection = c
 	altar = altar_tier
 	mine = class_id
+	pointed = &""
 	turn_to(mine if pages().has(mine) else "")
 	_seen = c.revision
 	visible = true
@@ -113,6 +121,7 @@ func selected_row() -> Dictionary:
 
 ## 2-3: the move keys (Main): left / right = 1, on to the page before or after past its ends; up / down = COLUMNS, staying on the entries.
 func move_selection(step: int) -> void:
+	pointed = &""
 	var to: int = selected + step
 	if to >= 0 and to < Collection.page_rows(page).size():
 		selected = to
@@ -131,6 +140,21 @@ func entry_at(point: Vector2) -> int:
 	return -1
 
 
+## The benefit whose line is at view point `point` (&"": none).
+func benefit_at(point: Vector2) -> StringName:
+	for j: int in BENEFIT_LINES:
+		if Rect2(benefit_rect(j, _view())).has_point(point):
+			return shown_benefits()[j]
+	return &""
+
+
+## The mouse, or the pad's frame, is at view point `point`.
+func point_at(point: Vector2) -> void:
+	if benefit_at(point) != pointed:
+		pointed = benefit_at(point)
+		queue_redraw()
+
+
 ## A click at view point `point`: on a tab it turns to its page. Whether it was one.
 func click_at(point: Vector2) -> bool:
 	var all: PackedStringArray = pages()
@@ -144,6 +168,8 @@ func click_at(point: Vector2) -> bool:
 func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventMouse:
 		return
+	if event is InputEventMouseMotion:
+		point_at(get_local_mouse_position())
 	var i: int = entry_at(get_local_mouse_position())
 	if event is InputEventMouseMotion and i >= 0 and i != selected:
 		selected = i
@@ -354,11 +380,14 @@ func shown_benefits() -> Array[StringName]:
 	return [StringName(whose if Config.CLASSES.has(whose) else Config.COLLECTION_CLASS), &"all", &"world"]
 
 
-## "아처 3개 더": how many more entries, and whose, benefit `which` waits for with `have` of them; "받음" once it is lit.
-static func waits_text(which: StringName, have: int) -> String:
+## "그림 3개 더" (on another page than the class's own "아처 3개 더"): how many more entries, and whose, benefit `which` waits for with `have` of them;
+## "받음" once it is lit.
+static func waits_text(which: StringName, have: int, on: String = "") -> String:
 	var n: int = Collection.needed_for(which) - have
-	return NamesKo.BENEFIT_WAITS.format({"page": NamesKo.page(String(which)) if Config.CLASSES.has(String(which)) else NamesKo.PAGES_TOGETHER, "n": n}) \
-		if n > 0 else NamesKo.BENEFIT_HELD
+	var whose: String = NamesKo.PAGES_TOGETHER
+	if Config.CLASSES.has(String(which)):
+		whose = NamesKo.PAGE_HERE if on == String(which) else NamesKo.page(String(which))
+	return NamesKo.BENEFIT_WAITS.format({"page": whose, "n": n}) if n > 0 else NamesKo.BENEFIT_HELD
 
 
 ## Benefit line `j`: its mark, what it gives and that he has it, framed like a registered cell (the brighter frame is the selected one's alone); dim and
@@ -368,10 +397,10 @@ func _benefit(j: int, view: Vector2i) -> void:
 	var which: StringName = shown_benefits()[j]
 	var lit: bool = collection.benefit(which)
 	draw_rect(Rect2(r), Hud.FILL if lit else CELL_DARK)
-	_frame(r, Hud.SELECT_INNER if lit else Hud.FRAME_DARK)
+	_frame(r, UiText.INK if which == pointed else Hud.SELECT_INNER if lit else Hud.FRAME_DARK)
 	draw_texture(mark_texture(which) if lit else SkillIcons.lock_texture(), Vector2(r.position + Vector2i(2, 1)))
-	UiText.draw(self, r.position + Vector2i(21, 3), NamesKo.benefit(which), UiText.INK if lit else UiText.DIM)
-	UiText.draw(self, Vector2i(r.end.x - 3, r.position.y + 3), waits_text(which, collection.counted_for(which)),
+	UiText.draw(self, r.position + Vector2i(BENEFIT_TEXT_X, 3), NamesKo.benefit(which), UiText.INK if lit else UiText.DIM)
+	UiText.draw(self, Vector2i(r.end.x - BENEFIT_END, r.position.y + 3), waits_text(which, collection.counted_for(which), page),
 		UiText.GOLD if lit else UiText.DIM, 2)
 
 

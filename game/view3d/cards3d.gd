@@ -15,6 +15,12 @@ const BIG: Vector2i = Vector2i(256, 204)
 const BIG_FOOT: Vector2i = Vector2i(128, 168)
 const BIG_COLS: int = 2
 const BIG_ROWS: int = 5
+## The cell of a figure of a class's own (TallFigure): a small one's, but a px in as many dots as the turned look has (MapCam.DOTS_PX). Rows of them lie under the
+## others once there is such a figure: as many as may play together (Config.MAX_PLAYERS), and one.
+const FINE: int = int(MapCam.DOTS_PX)
+const TALL: Vector2i = SMALL * FINE
+const TALL_COLS: int = 5
+const TALL_ROWS: int = 2
 ## What is nearer the camera's middle than this (px) has its card (the far side of the screen lies deeper). PROVISIONAL (the old maps' camera; a
 ## new one's: View3D).
 const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
@@ -84,11 +90,14 @@ class Card:
 	var frame: RID = RID()  # its cell on the sheet, which cuts off what does not fit
 	var item: RID = RID()   # in it, the canvas item the node's own hangs on
 	var big: bool = false
+	var who: Character  # a player's: whose figure it is
+	var tall: bool = false  # and it is one of his class's own (_grow): in a cell of TALL
 	var plain: bool = false
 	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
 	var rests: bool = false  # on the ground itself, under what is walked on over it
 	var under: float = 0.0  # the part of its picture that is under its foot, as the shader has it
+	var as_far: float = 0.0  # the shader's too (foot.gdshaderinc): a tall one's, whose every row is as far as his foot
 	var tex: Texture2D
 	var src: Rect2 = Rect2()
 	var lights: Array = []  # of PointLight2D; plain, as one of them may be freed first (so are the next two)
@@ -165,6 +174,9 @@ var row: float = 0.0
 ## map's, it lies) and where: its corner (world px) and its size (drawn px).
 var letter: float = 0.0
 var paper: Rect2 = Rect2()
+## Where the picture has dots (MapCam.dotted): how many it is drawn of, and how many of them a unit takes one unit before the camera (View3D._on_dots).
+var dots: Vector2 = Vector2.ZERO
+var lens: Vector2 = Vector2.ONE
 ## What is said is written on this layer of the window instead, over the lens, which smeared it toward the top and the bottom: the window (its own px), how many
 ## of its px a px of what is said takes, and how many of the screen's one of its own. The layer has the screen's px and stays; `voice` in it goes with the one who
 ## speaks: a layer's own offset is taken up to whole px of the window (snap_2d_transforms_to_pixel), and what is said would jump along beside him.
@@ -190,6 +202,7 @@ var _fresh: Array[Node2D] = []
 var _entities: Node2D
 var _free_small: Array[int] = []
 var _free_big: Array[int] = []
+var _free_tall: Array[int] = []
 var _turn: int = 0
 var _sheet_mat: ShaderMaterial
 var _mats: Dictionary[String, ShaderMaterial] = {}
@@ -284,6 +297,8 @@ func _left(n: Node) -> void:
 
 func _drop(c: Card, back: bool) -> void:
 	_far(c, back)
+	if back and c.tall and is_instance_valid(c.who):
+		c.who.be_tall(false)
 	if is_instance_valid(c.body):
 		c.body.queue_free()
 		if is_instance_valid(c.node):
@@ -305,7 +320,7 @@ func _drop(c: Card, back: bool) -> void:
 func _far(c: Card, back: bool) -> void:
 	if c.cell < 0:
 		return
-	(_free_big if c.big else _free_small).append(c.cell)
+	_free_of(c).append(c.cell)
 	c.cell = -1
 	if back and is_instance_valid(c.node) and is_instance_valid(_entities):
 		RenderingServer.canvas_item_set_parent(c.node.get_canvas_item(), _entities.get_canvas_item())
@@ -369,6 +384,7 @@ func _dress(n: Node2D) -> void:
 	c.mesh.visible = false
 	_take_lights(c)
 	c.big = _is_big(n)
+	c.who = (n as Player).character if n is Player else null
 	c.walks = FootShade3D.body_of(n)
 	c.glides = n is Heretic or n is CreatureView or n is VillagerView or n is BossView
 	if n is Heretic or n is CreatureView:
@@ -411,6 +427,7 @@ static func bodies() -> Dictionary[Texture2D, Array]:
 		_prop(FixtureView.ASH_SHRINE_BROKEN, &"ash_shrine_broken")
 		_prop(FixtureView.TOMB_SEALED, &"tomb_sealed")
 		_prop(FixtureView.TOMB_OPEN, &"tomb_open")
+		_prop(FixtureView.LOAD, &"pilgrim_load")
 		_prop(VillageView.TALES[&"farmer"], &"scarecrow")
 		_prop(VillageView.TALES[&"smith"], &"grindstone")
 		_prop(VillageView.TALES[&"miller"], &"pinwheel")
@@ -459,6 +476,24 @@ func _body_parts(c: Card, layer: int) -> void:
 		var part: CanvasItem = c.node.get_node_or_null(NodePath(n)) as CanvasItem
 		if part != null:
 			part.visibility_layer = layer
+	var g: Sprite2D = c.node.get_node_or_null(^"Glint") as Sprite2D
+	if layer == 1 and g != null and g.has_meta(&"flat"):
+		g.position = g.get_meta(&"flat")
+
+
+## The glint of a dead one's sack (FixtureView) is where the solid's mouth is seen, not on the picture's knot: that mouth is over the middle of its tile, and the card
+## stands at its foot.
+func _on_top(c: Card) -> void:
+	var g: Sprite2D = c.node.get_node_or_null(^"Glint") as Sprite2D
+	if g == null:
+		return
+	if not g.has_meta(&"flat"):
+		g.set_meta(&"flat", g.position)
+	var look: MapCam = MapCam.now
+	var box: AABB = c.body.mesh.get_aabb()
+	var off: Vector3 = c.body.transform * (box.position + box.size * Vector3(0.5, 1.0, 0.5)) - _foot(c, c.node.position)
+	var up: float = off.y - off.dot(look.turned(Vector3.BACK)) * tan(look.angle)
+	g.position = (Vector2(off.dot(look.turned(Vector3.RIGHT)), -up * look.rise) / Ground3D.PX - g.texture.get_size() / 2.0).round()
 
 
 ## Whether the node has nothing for the picture beside its solid.
@@ -490,6 +525,8 @@ func _show_body(c: Card) -> void:
 			c.body.mesh = own
 			c.body.scale = Vector3.ONE
 			c.body.position = deep.body_at(key, Vector2i((c.node.position / Config.TILE).floor()))
+		if key == &"sack":
+			_on_top(c)
 	var m: Color = c.of.modulate * c.node.modulate  # a hit's flash is on the one (pillars) or the other (shrines)
 	c.body.set_instance_shader_parameter(&"tint", Vector3(m.r, m.g, m.b))
 	if c.node.has_meta(CrystalLight.GLASS):
@@ -599,9 +636,19 @@ func _foot(c: Card, at: Vector2) -> Vector3:
 ## Lays card `c` so that the px box `box` (from the node's foot, y down) shows px `src` of its sheet.
 func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> void:
 	var look: MapCam = MapCam.now
-	var up: float = 1.0 / look.rise
-	c.mesh.position = _foot(c, at) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push
-	c.mesh.scale = Vector3(box.size.x * Ground3D.PX * (-1.0 if flip else 1.0), box.size.y * Ground3D.PX * up, 1.0)
+	var px: Vector2 = Vector2(1.0, 1.0 / look.rise) * Ground3D.PX
+	var foot: Vector3 = _foot(c, at)
+	var far: float = 0.0
+	if c.tall and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
+		foot = _on_dot(foot)
+		far = _deep(foot)
+		px = Vector2(1.0, 1.0 / cos(look.angle)) * MapCam.DOTS_PX * far / lens
+	if far != c.as_far:
+		c.as_far = far
+		c.mesh.set_instance_shader_parameter(&"as_far", far)
+	c.mesh.position = foot + look.turned(Vector3((box.position.x + box.size.x / 2.0) * px.x, -box.end.y * px.y, 0.0) + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push)
+	c.mesh.rotation.y = look.yaw
+	c.mesh.scale = Vector3(box.size.x * px.x * (-1.0 if flip else 1.0), box.size.y * px.y, 1.0)
 	var under: float = clampf(box.end.y / box.size.y, 0.0, 1.0) if c.lies else 0.0
 	if under != c.under:
 		c.under = under
@@ -609,6 +656,16 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	if src != c.src:
 		c.src = src
 		c.mesh.set_instance_shader_parameter(&"cell", Vector4(src.position.x, src.position.y, src.size.x, src.size.y))
+
+
+## The place nearest to `foot`, before the camera, that lies on a corner of the picture's dots.
+func _on_dot(foot: Vector3) -> Vector3:
+	var look: MapCam = MapCam.now
+	var one: Vector2 = Vector2.ONE * _deep(foot) / lens  # there, in units
+	var to: Vector3 = foot - eye
+	var p: Vector2 = dots / 2.0 + Vector2(to.dot(look.turned(Vector3.RIGHT)), -to.dot(look.turned(Vector3(0.0, cos(look.angle), -sin(look.angle))))) / one
+	var off: Vector2 = (p.round() - p) * one
+	return foot + look.turned(Vector3(off.x, -off.y * cos(look.angle), off.y * sin(look.angle)))
 
 
 func _show_plain(c: Card) -> void:
@@ -702,12 +759,15 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 				c.mesh.visible = false
 				_far(c, true)
 				continue
+		if c.who != null:
+			_grow(c)
 		if c.cell < 0 and not _near(c):
 			continue
 		var size: Vector2i = BIG if c.big else SMALL
 		var foot: Vector2i = BIG_FOOT if c.big else SMALL_FOOT
 		var corner: Vector2i = _corner(c)
-		RenderingServer.canvas_item_set_transform(c.item, Transform2D(0.0, Vector2(foot) - n.position))
+		var fine: int = FINE if c.tall else 1
+		RenderingServer.canvas_item_set_transform(c.item, Transform2D(0.0, Vector2.ONE * fine, 0.0, (Vector2(foot) - n.position) * fine))
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
@@ -730,7 +790,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		c.mesh.visible = there > 0.02
 		if n is Heretic:
 			_put_bar(c, n as Heretic)
-		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
+		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size * fine))
 		if embers != null and n is Heretic:
 			_brand(c, n as Heretic, at, Vector2(foot), there)
 		var ash: float = (n as Heretic).ash if n is Heretic else (n as CreatureView).ash if n is CreatureView else 0.0
@@ -747,13 +807,38 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 	shades.end()
 
 
+## Whoever has a figure of his class's own for this look is shown by it; he may take another class while he stands there.
+func _grow(c: Card) -> void:
+	var tall: bool = MapCam.now.dotted and TallSheet.of(c.who.class_id) != null
+	if tall == c.tall and tall == (c.who.tall != null):
+		if tall and c.walks != c.who.seen_body():  # of another tall class, or he took his weapon (TallSheet.ARMED): another picture
+			c.walks = c.who.seen_body()
+			for s: Sprite2D in c.who.tall.parts.values() if c.cell >= 0 else [] as Array[Sprite2D]:
+				_glow(s, c)
+		return
+	_far(c, true)
+	if tall and sheet.size == SHEET:
+		sheet.size.y += TALL.y * TALL_ROWS
+		for i: int in range(TALL_COLS * TALL_ROWS - 1, -1, -1):
+			_free_tall.append(i)
+	c.tall = tall
+	c.who.be_tall(tall)
+	c.walks = c.who.seen_body()
+	c.step = []
+	c.shade.x = INF
+
+
 ## The dark under the feet of `c`, who stands at `at`: `much` of it.
 func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	var b: Sprite2D = c.walks
 	if c.node is BossView:  # its picture's own was a black disc here; the tint that says it is exposed stays
 		(c.node as BossView).shadow.visible = (c.node as BossView).exposed
 	var now: Array = [b.texture, b.region_rect, b.frame, b.global_transform.x.x, b.global_position - c.node.global_position]
-	if now != c.step:
+	if c.tall:
+		if c.who.tall.feet() == FootShade3D.UNKNOWN:
+			return
+		c.feet = c.who.tall.feet()
+	elif now != c.step:
 		var feet: Vector3 = FootShade3D.under(c.node, b)
 		if feet != FootShade3D.UNKNOWN:
 			c.step = now
@@ -787,7 +872,7 @@ static func _marking() -> Shader:
 
 ## The bar of a foe right before the player goes under that foe's feet: over his head it lies on the player's face, for the player is the taller of the two.
 func _put_bar(c: Card, h: Heretic) -> void:
-	var off: Vector2 = c.at - hero_at
+	var off: Vector2 = MapCam.now.in_picture(c.at - hero_at)
 	var more: float = BAR_KEEP if c.low else 0.0
 	var reach: float = (-h.raised_y() - Heretic.BAR_SIZE.y - 1 - WAIST) * MapCam.now.along / MapCam.now.rise    # px of the ground
 	var low: bool = hero != null and hero.visible and absf(off.x) < BAR_ASIDE + more and off.y > -1.0 - more and off.y < reach + more
@@ -813,7 +898,7 @@ func _part_bars(delta: float) -> void:
 	_barred.sort_custom(func(a: Card, b: Card) -> bool:    # who has a row keeps it till he is BAR_KEEP px before the other
 		if a.low != b.low:
 			return a.low
-		var far: float = a.at.y - b.at.y + (absf(b.row) - absf(a.row)) / BAR_ROW * BAR_KEEP
+		var far: float = MapCam.now.in_picture(a.at - b.at).y + (absf(b.row) - absf(a.row)) / BAR_ROW * BAR_KEEP
 		return far > 0.0 if far != 0.0 else a.node.get_instance_id() < b.node.get_instance_id())
 	var taken: Array[Rect2] = []    # px of the upper picture: the low bars, then those over heads with the marks there
 	var lows: int = 0
@@ -890,13 +975,14 @@ func _brand(c: Card, h: Heretic, at: Vector2, foot: Vector2, there: float) -> vo
 ## see-through for somebody behind it (BossFightView.someone_behind): over it, or the two are one shape. The players and the foes there, all of them, in the
 ## order they stand in; nobody through a wall or a pillar between.
 static func before_boss(at: Vector2, boss: Vector2, on: WorldData) -> float:
-	var off: Vector2 = boss - at
+	var off: Vector2 = MapCam.now.in_picture(boss - at)
 	if off.y <= 0.0 or off.y > SHEER_REACH.y or absf(off.x) > SHEER_REACH.x:
 		return 0.0
 	if on != null:
-		for y: int in range(floori(at.y / Config.TILE), floori((boss.y - 1.0) / Config.TILE) + 1):
-			for x: int in range(floori((at.x - SHEER_HALF) / Config.TILE), floori((at.x + SHEER_HALF) / Config.TILE) + 1):
-				if Movement.is_blocked(on, Vector2i(x, y)):
+		for step: int in ceili(off.y * 2.0 / Config.TILE) + 1:
+			for side: float in ([-SHEER_HALF, SHEER_HALF] if MapCam.now.turns == 0 else [-SHEER_HALF, 0.0, SHEER_HALF]) as Array[float]:  # turned, a tile's corner fits between the two
+				var there: Vector2 = at + MapCam.now.on_map(Vector2(side, maxf(minf(step * Config.TILE / 2.0, off.y - 1.0), 0.0)))
+				if Movement.is_blocked(on, Vector2i((there / Config.TILE).floor())):
 					return 0.0
 	return off.y * Ground3D.PX / cos(MapCam.now.angle) * (1.0 - SHEER_ORDER) + SHEER_MORE
 
@@ -1034,13 +1120,13 @@ func _drawn(w: Vector3) -> Vector2:
 ## The same on a picture of it `size` px large.
 func _drawn_on(w: Vector3, size: Vector2) -> Vector2:
 	var to: Vector3 = w - eye
-	var up: Vector3 = Vector3(0, cos(MapCam.now.angle), -sin(MapCam.now.angle))
-	return size / 2.0 + Vector2(to.x, -to.dot(up)) * _lens(size.y) / _deep(w)
+	var up: Vector3 = MapCam.now.turned(Vector3(0, cos(MapCam.now.angle), -sin(MapCam.now.angle)))
+	return size / 2.0 + Vector2(to.dot(MapCam.now.turned(Vector3.RIGHT)), -to.dot(up)) * _lens(size.y) / _deep(w)
 
 
 ## How far before the camera `w` is.
 func _deep(w: Vector3) -> float:
-	return maxf((w - eye).dot(Vector3(0, -sin(MapCam.now.angle), -cos(MapCam.now.angle))), 0.1)
+	return maxf((w - eye).dot(MapCam.now.turned(Vector3(0, -sin(MapCam.now.angle), -cos(MapCam.now.angle)))), 0.1)
 
 
 ## How many px a unit takes one unit before the camera, on a picture `high` of them high.
@@ -1090,7 +1176,7 @@ func lies(p: Vector2) -> Vector3:
 	var look: MapCam = MapCam.now
 	var far: float = look.away(look.view_of(Vector2.ONE).y)
 	var off: Vector2 = ((p - paper.position) * letter - paper.size / 2.0) * far / _lens()
-	return eye + Vector3(off.x, 0, 0) - look.back() * far - Vector3(0, cos(look.angle), -sin(look.angle)) * off.y
+	return eye + look.turned(Vector3(off.x, 0, 0) - Vector3(0, cos(look.angle), -sin(look.angle)) * off.y) - look.back() * far
 
 
 ## Where row `y` (px) of the upper picture lies in the 3D view (z, units), on an old map.
@@ -1104,17 +1190,20 @@ func written_z(y: float) -> float:
 func pointed_at(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 	var out: Vector2 = Vector2.INF
 	var over: Vector2 = Combat.lifted(1.0)
-	var nearest: float = at.y  # whose feet are north of that stands behind what is met there
+	var nearest: float = -at.dot(over)  # whose feet are farther up the picture than that stands behind what is met there
+	var side: Vector3 = MapCam.now.turned(Vector3.RIGHT)
+	var face: Vector3 = MapCam.now.turned(Vector3.BACK)  # a card stands upright, across the camera's look
 	for c: Card in _alive:
 		var box: Vector2 = figure(c.node)
 		if box == Vector2.ZERO or c.node == hero or not c.mesh.visible or c.gone > 0.0 or c.at == Vector2.INF:
 			continue
 		var feet: Vector3 = ground.at(c.at)
-		var on: Vector3 = from + dir * ((feet.z - from.z) / dir.z)
-		var up: float = (on.y - feet.y) / Ground3D.PX * MapCam.now.rise
-		if absf(on.x - feet.x) <= box.x * Ground3D.PX and up >= 0.0 and up <= box.y and c.at.y >= nearest:
-			nearest = c.at.y
-			out = Vector2(on.x / Ground3D.PX + over.x * up, c.at.y + over.y * up)
+		var on: Vector3 = from + dir * ((feet - from).dot(face) / dir.dot(face)) - feet
+		var up: float = on.y / Ground3D.PX * MapCam.now.rise
+		var aside: float = on.dot(side) / Ground3D.PX
+		if absf(aside) <= box.x and up >= 0.0 and up <= box.y and -c.at.dot(over) >= nearest:
+			nearest = -c.at.dot(over)
+			out = c.at + Vector2(-over.y, over.x) * aside + over * up
 	return out
 
 
@@ -1149,6 +1238,8 @@ func shown(at: Vector2, high: float) -> Vector2:
 
 
 func _corner(c: Card) -> Vector2i:
+	if c.tall:
+		return Vector2i(0, SHEET.y) + Vector2i(c.cell % TALL_COLS, c.cell / TALL_COLS) * TALL
 	if c.big:
 		return Vector2i(SMALL.x * SMALL_COLS + (c.cell % BIG_COLS) * BIG.x, c.cell / BIG_COLS * BIG.y)
 	return Vector2i(c.cell % SMALL_COLS, c.cell / SMALL_COLS) * SMALL
@@ -1183,10 +1274,14 @@ func _last_flame(big: bool) -> Card:
 	return _last[big] if _last[big] == null or _last[big].cell >= 0 else null
 
 
+func _free_of(c: Card) -> Array[int]:
+	return _free_tall if c.tall else _free_big if c.big else _free_small
+
+
 ## Onto the sheet; false: it is full.
 func _near(c: Card) -> bool:
-	var from: Array[int] = _free_big if c.big else _free_small
-	if from.is_empty():
+	var from: Array[int] = _free_of(c)
+	if from.is_empty() and not c.tall:
 		_make_room(c)
 	if from.is_empty():
 		c.mesh.visible = false
@@ -1195,7 +1290,7 @@ func _near(c: Card) -> bool:
 	c.frame = RenderingServer.canvas_item_create()
 	RenderingServer.canvas_item_set_parent(c.frame, sheet.world_2d.canvas)
 	RenderingServer.canvas_item_set_transform(c.frame, Transform2D(0.0, Vector2(_corner(c))))
-	RenderingServer.canvas_item_set_custom_rect(c.frame, true, Rect2(Vector2.ZERO, BIG if c.big else SMALL))
+	RenderingServer.canvas_item_set_custom_rect(c.frame, true, Rect2(Vector2.ZERO, TALL if c.tall else BIG if c.big else SMALL))
 	RenderingServer.canvas_item_set_clip(c.frame, true)
 	c.item = RenderingServer.canvas_item_create()
 	RenderingServer.canvas_item_set_parent(c.item, c.frame)
@@ -1246,4 +1341,7 @@ func lights() -> Dictionary[PointLight2D, Card]:
 
 
 func count() -> Vector3i:
-	return Vector3i(_plain.size(), _alive.size(), SMALL_COLS * SMALL_ROWS + BIG_COLS * BIG_ROWS - _free_small.size() - _free_big.size())
+	var tall: int = 0
+	for c: Card in _alive:
+		tall += int(c.tall and c.cell >= 0)
+	return Vector3i(_plain.size(), _alive.size(), SMALL_COLS * SMALL_ROWS + BIG_COLS * BIG_ROWS - _free_small.size() - _free_big.size() + tall)

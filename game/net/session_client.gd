@@ -568,6 +568,17 @@ func on_worn(payload: PackedByteArray) -> void:
 	s.members[w.x].worn_look = w.y
 
 
+## v29: an elite the local player fought fell. One of another size or kind is counted and dropped.
+func on_your_elite(payload: PackedByteArray) -> void:
+	if not s.active:
+		return
+	var kind: StringName = NetProtocol.decode_your_elite(payload)
+	if kind.is_empty():
+		s.bad_messages += 1
+		return
+	s.elite_counted.emit(kind)
+
+
 func on_joined(payload: PackedByteArray) -> void:
 	if not s.active or s.bots.finish_wait >= 0:
 		return
@@ -688,6 +699,10 @@ func on_edit(payload: PackedByteArray) -> void:
 			var kin: StringName = WildGrowth.family(WorldItems.gatherable_for(edit.value))
 			if WildGrowth.is_by_entrance(w.data, edit.cell, edit.value):
 				kin = Morning.BY_ENTRANCE
+			elif Reclaimed.is_kind(WorldItems.gatherable_for(edit.value)) and Reclaimed.ground_of(w.data, edit.cell) != Walls.NO_CELL:
+				kin = Reclaimed.GREW
+				var by: Vector2i = Reclaimed.ground_of(w.data, edit.cell)
+				sprung[Reclaimed.AT] = by.y * w.data.size.x + by.x
 			sprung[kin] = sprung.get(kin, 0) + 1
 		if creeps:
 			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)
@@ -914,6 +929,7 @@ func _apply_states(payload: PackedByteArray) -> void:
 				_show_predicted(false)
 				_hear_cut(st)
 				_tell_swings(batch.tick, st.ack)
+				_tell_lead(batch.tick, st.ack)
 			if prediction.vitals_corrections > off:
 				s.log_event("vitals_correction", prediction.last_vitals_mismatch)
 			if st.map == s.local.map_id and s.local.player.carrying_altar != st.carrying:
@@ -996,8 +1012,50 @@ func _note_swing(me: Player, frame: NetProtocol.InputFrame) -> void:
 		for c: Vector2i in Mining.struck(me.data, me.sim_position, me.class_id(), me.action_cell):
 			_dug[c] = s.tick
 	var a: Combat.Attack = Combat.attack_of(me, me.action_item)
+	var bites: bool = combat != null and Talents.bites_for(me) > 0
 	if a != null and a.kind == Combat.Kind.MELEE:
 		_swings[frame.seq] = NetCombat.OwnBlow.by_hand(me.sim_position, Combat.aim_vector(me.action_aim), a)
+		_swings[frame.seq].slip = combat.slipped_at if bites else -1
+	elif a != null and bites:
+		_spend_slip(me)  # what is let go takes it along
+
+
+## docs/design/gear-late.md "가": the ticks his next blow bites yet (Talents.slipped; the light before his hand), as the host will have it when it comes to
+## what he does now: the host says when a blow passed through him (NEAR_MISS), and his frame of this tick is handled at its tick `s.tick + _lead`, the most of
+## the last LEADS its states told. So on an even line no light is left that would not bite; it goes out a few ticks early. A swing takes it once it is seen to
+## have met somebody.
+const LEADS: int = 6
+var _lead: int = 0
+var _leads: Array[int] = []
+var _made: Dictionary[int, int] = {}  # his frames the host has not told of yet, by number: this machine's tick
+
+
+func _count_slip(me: Player, frame: NetProtocol.InputFrame) -> void:
+	if frame != null:
+		_made[frame.seq] = s.tick
+	if me.talents == null:
+		return
+	if combat == null or _leads.is_empty():  # nothing he did has been told of yet: how far the host is ahead is not known
+		me.talents.slipped = 0
+		return
+	if combat.slipped_at >= 0 and combat.bit_slip == combat.slipped_at:
+		_spend_slip(me)
+	me.talents.slipped = maxi(combat.slipped_at + Config.TALENT_SLIP_TICKS - s.tick - _lead, 0) if combat.slipped_at >= 0 else 0
+
+
+func _spend_slip(me: Player) -> void:
+	combat.slipped_at = -1
+	me.talents.spend()
+
+
+func _tell_lead(tick: int, ack: int) -> void:
+	if _made.has(ack):
+		_leads.append(tick - _made[ack])
+		_leads = _leads.slice(-LEADS)
+		_lead = _leads.max()
+	for seq: int in _made.keys():
+		if seq <= ack:
+			_made.erase(seq)
 
 
 ## Whether the wall at tile `c`, which takes a blow now, was struck by this player.
@@ -1076,12 +1134,13 @@ func tick(action: NetBot.Action) -> void:
 	_show_crept()
 	me.throws_far = action.far
 	var f: NetProtocol.InputFrame = me.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
-		action.use_held, action.dash, action.interact, action.skill, action.skill_slot)  # M9c: the keys 2 3 R too
+		action.use_held, action.dash, action.interact, action.skill, action.skill_slot, action.drink)  # M9c: the keys 2 3 R too
 	SessionHost.note_pick(s, f)  # M9 review: the ally this machine's ring showed goes with a SKILL / THROW
 	prayer_net.attach_local(me, f, s.tick)  # M10b: praying, no move; a key in its window = the ANSWER
 	SessionHost.attach_local_op(s, me, f, action)
 	if f.op != NetProtocol.Op.NONE:
 		s.request_made.emit(f)  # 2-3
+	me.tell_draw(f)
 	var frame: NetProtocol.InputFrame = prediction.step_frame(f, me.dash_cost())
 	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
@@ -1089,8 +1148,10 @@ func tick(action: NetBot.Action) -> void:
 	elif frame != null and frame.op in [NetProtocol.Op.SWAP, NetProtocol.Op.STOW, NetProtocol.Op.SUIT, NetProtocol.Op.FILL]:
 		swaps[frame] = s.tick
 	_show_predicted(true)
+	me.look_on(f)
 	_feel_dust(me, f)
 	_feel_torch(me, f)
+	_count_slip(me, frame)
 	_note_swing(me, frame)
 	if prediction.step_events & PlayerSim.CHANNEL_DONE:
 		me.channel_done.emit(prediction.sim.channel_cell)  # before the host's edits come: Main says so when nothing is left to cleanse here
@@ -1148,6 +1209,7 @@ func draw_others() -> void:
 			m.player.visible = smp.map == s.local.map_id
 			m.player.state_held = smp.held
 			m.player.shown_casts = smp.action >= 0 and combat != null and combat.casts(slot, t - smp.action_tick, t + CAST_AHEAD_TICKS)
+			m.player.look_told(smp)
 			m.player.show_state(smp.pos, smp.facing, smp.walking, false, smp.action, smp.action_tick, smp.vitals, smp.channel)
 			if m.player.carrying_altar != smp.carrying:
 				m.player.set_carrying_altar(smp.carrying)  # M5c: the altar over its head
@@ -1218,6 +1280,10 @@ func _draw_combat(t_fresh: float) -> void:
 		if combat.bodies.has(slot):
 			s.members[slot].player.show_near_miss()
 	combat.passed.clear()
+	for b: NetCombat.SwattedBolt in combat.swatted:
+		if combat.bodies.has(b.slot):
+			s.members[b.slot].player.show_swat(b.at)
+	combat.swatted.clear()
 	# M9c: the wards over the players' heads (this player's at t_fresh like its own picture, the others' at t_draw).
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
@@ -1411,6 +1477,7 @@ func _keep_tales(c: NetProtocol.WorldState) -> void:
 	else:
 		progress.tales.erase(LostHare.KEY)
 	LampHelp.follow(progress, c.help)
+	Belfry.follow(progress, c.tale_at(VillagerTalk.IDS.size()))
 
 
 ## format-29: the mirror fight of the map this client is on was called back or not as the host's last world message says (`hour`). After a
@@ -1448,6 +1515,7 @@ func on_world_rows(payload: PackedByteArray) -> void:
 	rows_msgs += 1
 	var mine: int = Config.CLASSES.find(s.local.class_id) if s.local != null else -1
 	var was: int = collection.chosen_at(mine)
+	var door: int = s.local.player.skills.door if s.local != null else -1
 	collection.take_rows(c.kills, c.chosen, c.rows, c.registered, c.counts)
 	var at: int = collection.count()
 	var fresh: Array[StringName] = collection.take_fresh()
@@ -1455,19 +1523,17 @@ func on_world_rows(payload: PackedByteArray) -> void:
 		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, Collection.total(), c.kills])
 	_tell_collection()
 	_fill_choice()
-	if s.choice_on and rows_msgs > 1 and collection.chosen_at(mine) != was:  # his first choice may be the skill that was there already
-		s.choice_filled.emit(s.local.player.skills.choice)
+	if s.local != null and rows_msgs > 1:
+		if collection.chosen_at(mine) != was:  # his first choice may be the skill that was there already
+			s.choice_filled.emit(s.local.player.skills.choice)
+		s.tell_choices(door, s.local.player.skills.door, was == 0 and collection.chosen_at(mine) != 0)
 
 
-## Key 3 of the local player is what its class chose in the host's world, where the choice skills play (the host fills its own copy by the same
-## rule: SessionHost._fill_choice).
+## Key 3 of the local player is what its class chose in the host's world, once its page has opened one there (the host fills its own copy by the
+## same rule: SessionHost._fill_choice).
 func _fill_choice() -> void:
-	if s.local == null or collection == null:
-		return
-	s.local.player.choice_shared = s.choice_on
-	if not s.choice_on:
-		return
-	s.local.player.skills.choice = Skills.choice_of(s.local.class_id, collection.chosen_at(Config.CLASSES.find(s.local.class_id)))
+	if s.local != null:
+		Skills.fill_choice(s.local.player, collection, s.choice_on)
 
 
 ## M12c: the world message: the world's progress (a new tier redraws the surface's light and altar from the host's number) and, 2-4a, the

@@ -1,0 +1,2 @@
+shot|new|--class=paladin --test-collection=0,0 --bot=wait:30;collection;wait:300 --map=new --seed=8 --test-no-spawns --test-no-creatures --time=9000 --weather=clear
+shot|some|--class=paladin --test-collection=3,12 --bot=wait:30;collection;wait:300 --map=new --seed=8 --test-no-spawns --test-no-creatures --time=9000 --weather=clear

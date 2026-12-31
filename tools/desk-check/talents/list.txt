@@ -1,0 +1,6 @@
+shot|first|--map=new --seed=9 --time=9000 --class=paladin --test-gear=talents --test-altar-tier=2 --test-no-creatures --weather=clear
+shot|over|--map=new --seed=9 --time=9000 --class=archer --test-gear=talents_over --test-altar-tier=2 --test-no-creatures --weather=clear
+shot|hat|--map=new --seed=9 --time=9000 --class=paladin --test-gear=talents_hat --test-altar-tier=2 --test-no-creatures --weather=clear
+script|marks.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon2
+script|marks.gd|--class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon
+script|slow.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon2

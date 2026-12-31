@@ -72,6 +72,9 @@ class Layout:
 	## The open cells where a standing figure is a quarter or more behind a piece drawn in front of it (under the oak, behind the chapel and
 	## the houses; up to 3 cells outside the village too).
 	var covered: Dictionary[Vector2i, bool] = {}
+	## The river village's: the open cells where a small animal is hidden by two fifths or more behind a house, a stall or a crown, as either camera has it
+	## (hidden.json, which tools/village/hidden.gd makes of the scene). For what is only seen (VillageBeasts); the rules ask `covered`.
+	var hidden: Dictionary[Vector2i, bool] = {}
 	## The cells that go back to VILLAGE_FLOOR when what stood on them leaves (the floor and the altar's spot).
 	var under: Dictionary[Vector2i, bool] = {}
 	## The cells of `solid` (false) and `water` (true).
@@ -149,6 +152,10 @@ static func layout(kind: int) -> Layout:
 	l.trees = _vecs(d.get("trees", []))
 	for c: Vector2i in _vecs(d.get("covered", [])):
 		l.covered[c] = true
+	if kind == Kind.RIVER:
+		var by_look: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(l.art + "hidden.json"))
+		for c: Vector2i in _vecs(by_look["cells"]):
+			l.hidden[c] = true
 	for c: Vector2i in l.floor_cells:
 		l.under[c] = true
 	for y: int in Config.ALTAR_FOOTPRINT.y:
@@ -164,7 +171,16 @@ static func layout(kind: int) -> Layout:
 		l.plots.append(p)
 		for c: Vector2i in p.cells:
 			l.plot_at[c] = p
+	if Belfry.AT.has(kind):
+		var site: Plot = Plot.new()
+		site.id = Belfry.PLOT
+		site.tier = Config.ALTAR_TIER_MAX
+		site.cells = Belfry.cells(kind)
+		l.plots.append(site)
+		for c: Vector2i in site.cells:
+			l.plot_at[c] = site
 	l.villagers = d["villagers"]
+	VillagerWork.fit(kind, l.villagers)
 	for e: Variant in l.villagers:
 		var who: Dictionary = e
 		var walks: Array = who.get("day", [])
@@ -338,6 +354,12 @@ static func covered(data: WorldData, c: Vector2i) -> bool:
 	return kind != Kind.NONE and layout(kind).covered.has(c - origin_for(data.size, kind))
 
 
+## Whether what stands on cell `c` is hidden in the picture (Layout.hidden).
+static func hidden(data: WorldData, c: Vector2i) -> bool:
+	var kind: int = kind_of(data)
+	return kind != Kind.NONE and layout(kind).hidden.has(c - origin_for(data.size, kind))
+
+
 ## The altar's footprint on its village spot (every village's altar has the same place on the map).
 static func altar_rect_for(size: Vector2i, kind: int) -> Rect2i:
 	return Rect2i(origin_for(size, kind) + layout(kind).altar, Config.ALTAR_FOOTPRINT)
@@ -495,6 +517,21 @@ static func raised(data: WorldData, id: StringName) -> bool:
 	return true
 
 
+## Whether plot `p` of `data`'s village is to stand at altar tier `tier`: the bell tower's once the villagers have begun it (Belfry).
+static func _is_due(data: WorldData, p: Plot, tier: int) -> bool:
+	return p.tier <= tier and (p.id != Belfry.PLOT or Belfry.stage(WorldProgress.of(data)) > 0)
+
+
+## The map cells of plot `id` of `data`'s village (none: it has no such plot).
+static func tiles_of(data: WorldData, id: StringName) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var p: Plot = layout_of(data).plot(id)
+	if p != null:
+		for c: Vector2i in p.cells:
+			out.append(origin_of(data) + c)
+	return out
+
+
 ## Whether a plot due at altar tier `tier` does not stand yet.
 static func waiting(data: WorldData, tier: int) -> bool:
 	return not waiting_plots(data, tier).is_empty()
@@ -504,7 +541,7 @@ static func waiting(data: WorldData, tier: int) -> bool:
 static func waiting_plots(data: WorldData, tier: int) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for p: Plot in layout_of(data).plots:
-		if p.tier <= tier and not raised(data, p.id):
+		if _is_due(data, p, tier) and not raised(data, p.id):
 			out.append(p.id)
 	return out
 
@@ -523,7 +560,7 @@ static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [],
 	var spots: Array[Vector2] = WorldItems.reserved_feet(data)
 	var going_up: Dictionary[Vector2i, bool] = {}  # with the plots raised before it in this list
 	for p: Plot in l.plots:
-		if p.tier > tier or raised(data, p.id):
+		if not _is_due(data, p, tier) or raised(data, p.id):
 			continue
 		var cells: Array[Vector2i] = []
 		for c: Vector2i in p.cells:
@@ -531,13 +568,15 @@ static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [],
 		if not _clear(data, cells, going_up, bodies, players, predicted, spots):
 			continue
 		var moved: Array[EditLog.WorldEdit] = []
+		var taken: Dictionary[Vector2i, bool] = {}
 		var lie: int = 0
 		for id: int in data.drop_ids():
 			if not cells.has(data.drops[id].cell()):
 				continue
 			lie += 1
-			var to: Vector2i = _beside(data, data.drops[id].cell())
+			var to: Vector2i = _beside(data, data.drops[id].cell(), taken)
 			if to != Walls.NO_CELL:
+				taken[to] = true
 				var drop: WorldData.Drop = data.drops[id].copy()
 				drop.pos = to * Config.TILE + Vector2i(Config.TILE, Config.TILE) / 2
 				moved.append(EditLog.WorldEdit.drop_put(drop))
@@ -572,9 +611,13 @@ static func in_the_way(data: WorldData, id: StringName) -> StringName:
 	return &"altar" if not _clear(data, cells, {} as Dictionary[Vector2i, bool], [] as Array[Vector2], [] as Array[Vector2], [] as Array[Vector2], spots) else &""
 
 
-## Where what lies on plot cell `c` goes as the house rises: the nearest ground one walks to from there that is no plot's and on nobody's way, and no
-## corner that the houses shut in (NO_CELL: none about).
-static func _beside(data: WorldData, c: Vector2i) -> Vector2i:
+## Where what lies on plot cell `c` goes as the house rises: the nearest cell of the villagers' ways one walks to from there, where no bush grows over it
+## and neither a house nor what stands just south of it (the smith's anvil, a rail) hides it, each thing on its own (`taken`: those given away already);
+## else the nearest ground that is no plot's. Never a corner that the houses shut in (NO_CELL: none about).
+static func _beside(data: WorldData, c: Vector2i, taken: Dictionary[Vector2i, bool]) -> Vector2i:
+	var ways: Dictionary[Vector2i, bool] = layout_of(data).ways
+	var from_cell: Vector2i = origin_of(data)
+	var other: Vector2i = Walls.NO_CELL
 	var seen: Dictionary[Vector2i, bool] = {c: true}
 	var next: Array[Vector2i] = [c]
 	while not next.is_empty() and seen.size() < BESIDE_CELLS:
@@ -583,12 +626,18 @@ static func _beside(data: WorldData, c: Vector2i) -> Vector2i:
 			var to: Vector2i = from + way
 			if seen.has(to) or not data.in_bounds(to) or Movement.is_blocked(data, to):
 				continue
-			if not keeps_clear(data, to) and [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE_FLOOR].has(data.get_value(WorldData.Layer.PLACEABLE, to)) \
-					and _opens(data, to):
-				return to
 			seen[to] = true
 			next.append(to)
-	return Walls.NO_CELL
+			var open: bool = plot_at(data, to) == null \
+				and [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE_FLOOR].has(data.get_value(WorldData.Layer.PLACEABLE, to))
+			var before: Vector2i = to + Vector2i.DOWN
+			var on_way: bool = ways.has(to - from_cell) and not covered(data, to) and not taken.has(to) and data.drops_at(to).is_empty() \
+				and plot_at(data, before) == null and not Movement.is_blocked(data, before)
+			if open and (on_way or other == Walls.NO_CELL) and _opens(data, to):
+				if on_way:
+					return to
+				other = to
+	return other
 
 
 ## Whether one gets away from cell `c` with every plot built on: more than a yard's worth of ground is walked to from it.

@@ -93,8 +93,8 @@ func _check_rules() -> void:
 	for row: Array in GameSettings.ACTIONS:
 		var action: StringName = row[0]
 		var walk: bool = String(action).begins_with("move_")
-		check_eq(Pad.DEFAULTS.has(action), not walk, "%s: %s" % [action, "the stick" if walk else "a button"])
-		if walk:
+		check_eq(Pad.DEFAULTS.has(action), not walk and not Pad.FIXED.has(action), "%s: %s" % [action, "the stick" if walk else "a button"])
+		if walk or Pad.FIXED.has(action):
 			continue
 		var code: String = Pad.DEFAULTS[action]
 		check(not seen.has(code) and Pad.known(code) == code and code != Pad.START, "%s: %s is its own (%s)" % [action, code, seen.get(code, &"")])
@@ -544,14 +544,30 @@ func _check_main() -> void:
 	check_eq(main.hud.slot_at(main.hud.pad_at) % p.inventory.hotbar_size, at_first + 1, "left, a tap up, left still held: no third step")
 	tap(B)
 	await await_frames(2)
-	# The bag's card of the stack in hand tells of no button that does nothing there (the cross walks the slots).
+	# The bag's card tells of the button that puts the stack down (MARK: the cross walks the slots), and it does, any slot of the bag.
 	p.inventory.clear()
 	p.inventory.add(&"stone_a", 6)
 	p.inventory.select(0)
 	tap(JOY_BUTTON_BACK)
 	await await_frames(2)
 	var card: String = str(main.hud.card_now().blocks) if main.hud.card_now() != null else ""
-	check(main.hud.slot_at(main.hud.pad_at) == 0 and not card.is_empty() and not card.contains("내려놓기"), "the bag's card: no word of putting down (%s)" % card)
+	check(main.hud.slot_at(main.hud.pad_at) == 0 and card.contains("LT: 내려놓기") and not card.contains("십자"), "the bag's card: LT puts it down (%s)" % card)
+	p.inventory.slots[9] = ItemStack.new(&"stone_a", 4, 0)
+	main.hud.pad_at = Vector2(Hud.slot_origin(9, p.inventory.hotbar_size, main.hud.view_size())) + Vector2(9, 9)
+	var lying: int = main.world.data.drops.size()
+	axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await await_frames(2)
+	check(p.inventory.stack_at(9) == null and p.inventory.count_of(&"stone_a") == 6 and main.world.data.drops.size() == lying + 1, "LT in the bag: the framed stack goes down, not the one in hand")
+	check(main.hud.open and not Input.is_action_pressed(&"demolish"), "the bag stays open, nothing is taken down behind it")
+	main.hud.hover_at(main.hud.pad_at)
+	for rune: int in 2:  # what is inscribed never goes down: its card offers nothing
+		var sword: ItemStack = ItemStack.new(&"sword", 1, 0)
+		sword.rune = rune
+		p.inventory.slots[9] = sword
+		await await_frames(2)
+		check_eq(str(main.hud.card_now().blocks).contains("LT: 내려놓기"), rune == 0, "a sword with rune %d" % rune)
+	p.inventory.slots[9] = null
 	# Down with the bag open: it closes over the prompt, and A held gives up, as that says.
 	p.vitals.life = Vitals.Life.DOWN
 	p.vitals.life_ticks = 0
@@ -834,6 +850,9 @@ func _check_settings_panel() -> void:
 	axis(JOY_AXIS_LEFT_X, 0.72)
 	check_eq(Pad.move_dir(), Vector2i(1, 1), "back on the stick: still diagonal")
 	stick(false, Vector2.ZERO)
+	check(panel._rows[&"drop"].text == "가방: LT" and panel._rows[&"drop"].disabled and UiText.width(panel._rows[&"drop"].text) <= SettingsPanel.KEY_WIDTH - 6,
+		"putting down: the bag's own button, not to be picked (%d px)" % UiText.width(panel._rows[&"drop"].text))
+	check_eq(panel._rows[&"drink_heal"].text, "십자밑", "the drink key's")
 	panel._toggle_list()
 	check(panel._rows[&"dash"].text == "Space" and not panel._rows[&"move_up"].disabled, "the other list: the keys as before")
 	check(not panel._list.text.is_empty() and FileAccess.get_file_as_string(path).contains("[pad]"), "kept in the settings file")

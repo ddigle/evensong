@@ -122,7 +122,7 @@ static func on_screen(way: Vector2) -> Vector2:
 
 ## Which way (radians) what flies along `way` over the ground is seen to go: how its picture lies.
 static func lies_at(way: Vector2) -> float:
-	return on_screen(way).angle()
+	return on_screen(MapCam.now.in_picture(way)).angle()
 
 
 ## The other way: how far over the ground (world px) a way of so many px in the picture goes; up in it is north. Each one's own camera (PlayerCamera),

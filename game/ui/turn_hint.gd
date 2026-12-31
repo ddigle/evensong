@@ -2,7 +2,7 @@ class_name TurnHint
 extends RefCounted
 ## How the hotbar's slots are picked, left of them, for a character made just now (FirstKeys' way: this machine's, nothing saved): the mouse with its wheel
 ## lit, a controller's cross with its two sides lit, or the names of the two keys where something else turns it. It goes once he has turned the hotbar TURNS
-## times. Eight who saw the screen without it: none found how. All who saw the mouse or the cross did (judges: docs/design/art.md).
+## times; the mouse alone stays, in the turned look (Hud.turn_hint_rect). Eight who saw the screen without it: none found how. All who saw the mouse or the cross did (judges: docs/design/art.md).
 
 ## PROVISIONAL (by eye): a flick of the wheel is three or four.
 const TURNS: int = 4

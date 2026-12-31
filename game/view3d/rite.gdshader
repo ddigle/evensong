@@ -7,8 +7,8 @@ instance uniform float reach = 56.0;    // world px
 instance uniform float grow = 0.0;    // the circle: how much of the rite is done; the wave: how far it has run
 instance uniform float there = 1.0;
 instance uniform float turn = 0.0;
-instance uniform float wave = 0.0;    // 0 the rite's circle, 1 the wave that runs out when it is done
-instance uniform float flash = 0.0;    // the wave: how much all its ground lights up at first
+instance uniform float wave = 0.0;    // 0 the rite's circle, 1 the wave that runs out when it is done, 2 the edge of ground taken back
+instance uniform float flash = 0.0;    // the wave: how much all its ground lights up at first; the edge: how bright it is before the light comes by
 instance uniform vec3 hue = vec3(1.5, 1.05, 0.42);
 const float WRITTEN = 56.0;    // the letters, the rings and the space between are as wide as in a circle of this reach: a wider one has more letters, no larger ones
 varying vec3 at;
@@ -42,6 +42,21 @@ void fragment() {
 		float ray = step(0.5, fract((round_ - turn) * 12.0)) * step(0.3, r) * step(r, mix(0.3, 1.0 - 0.28 * wide / reach, grow));
 		a = max(a, 0.45 * ray);
 		a = max(a, 0.14 * grow * step(in_, 0.97));
+	} else if (wave > 1.5) {
+		// The tiles that count (Reclaimed.round_of), so many steps from the middle one at the most: the line goes round them tile by tile, for what lies past it
+		// may well be ash yet. The nearest tile that does not count is one of those a step farther.
+		vec2 q = abs(p);
+		int far = int(reach / 16.0 + 0.5);
+		float out_ = -99.0;    // px past the edge
+		for (int i = 0; i <= far; i++) {
+			vec2 off = max(vec2(float(i), float(far - i)) * 16.0 - 8.0 - q, vec2(0.0));
+			out_ = max(out_, -length(off));
+		}
+		float late = grow - round_;    // how long the light has been by
+		float lit = step(0.0, late) * (0.7 + 0.3 * smoothstep(0.16, 0.0, late) + 0.3 * step(1.0, grow));
+		a = step(-2.2, out_) * max(flash, lit);
+		a = max(a, smoothstep(-8.0, -2.0, out_) * 0.35 * lit);
+		a *= step(out_, -0.01);
 	} else {
 		float n = hash2(vec2(floor(round_ * 90.0), 3.0)) * 0.5 + hash2(vec2(floor(round_ * 260.0), 9.0)) * 0.5;
 		a = step(r, grow) * smoothstep(grow - 0.2 - 0.25 * n, grow, r);
@@ -50,5 +65,5 @@ void fragment() {
 	ivec2 b = ivec2(abs(px)) % 4;
 	a = floor(clamp(a, 0.0, 1.0) * 6.0 + (bayer[b.y * 4 + b.x] + 0.5) / 16.0) / 6.0;
 	ALBEDO = hue * a;
-	ALPHA = there * step(r, 1.02);
+	ALPHA = there * step(r, wave > 1.5 ? 1.05 : 1.02);    // (the edge is cut to its own shape)
 }

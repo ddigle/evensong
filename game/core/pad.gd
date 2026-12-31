@@ -12,7 +12,8 @@ extends Node
 ##                    at rest the aim is the last one, or straight ahead once the player walked on
 ##   an open window   (the bag, a station, the chest, the shop, the collection) left stick or cross = the next place that takes a click
 ##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close, Y in a crafting window = keep the recipe
-##                    on the screen (PIN), in the chest = stow what is alike, LT there = what the frame is on is to stay (MARK);
+##                    on the screen (PIN), in the chest = stow what is alike, LT there = what the frame is on is to stay (MARK), in the bag
+##                    alone = it goes down on the ground;
 ##                    the player stands still meanwhile, and a button held as the window closes does nothing until it is let go
 ##   menus of buttons (the start menu, the pause menu, the settings) Godot's own focus: cross or left stick, A, B
 ##
@@ -32,14 +33,18 @@ const START: String = "b:6"
 ## PROVISIONAL (R89): in the crafting panel, keeps the framed recipe on the screen (Hud.pin_row); the way of WORDS' A and X: a window's own button.
 const PIN: String = "b:3"
 ## PROVISIONAL (not in the docs): in the chest, what the frame is on is to stay in the bag when PIN stows, or no longer (Main.chest_stay): the button
-## that is the right click in the world (demolish), as the mouse's right click does it.
+## that is the right click in the world (demolish), as the mouse's right click does it. In the bag alone it puts what the frame is on down (Main.drop_slot):
+## with the cross's lower button given to the drink key (● R124, ○) that has no button in the world, nor one to pick (FIXED).
 const MARK: String = "t:4"
 ## PROVISIONAL (not in the docs): the first layout. Moving and aiming are the sticks'.
 const DEFAULTS: Dictionary[StringName, String] = {
 	&"use_item": "t:5", &"demolish": "t:4", &"interact": "b:0", &"dash": "b:1", &"skill_1": "b:2", &"skill_2": "b:3", &"skill_3": "b:9",
 	&"skill_signature": "b:10", &"toggle_inventory": "b:4", &"craft_hand": "b:8", &"collection": "b:7", &"hotbar_prev": "b:13",
-	&"hotbar_next": "b:14", &"hotbar_swap": "b:11", &"drop": "b:12",
+	&"hotbar_next": "b:14", &"hotbar_swap": "b:11", &"drink_heal": "b:12",
 }
+## The actions whose button is a window's own, not to be picked: the bag's.
+const FIXED: Dictionary[StringName, String] = {&"drop": MARK}
+const FIXED_IN: String = "가방: "
 ## PROVISIONAL: a stick counts past this share of its way; a trigger is pressed past PRESS and let go under RELEASE.
 const STICK_DEAD: float = 0.35
 const PRESS: float = 0.5
@@ -167,12 +172,14 @@ static func _take_aim() -> void:
 static func aim_point(p: Player) -> Vector2:
 	_take_aim()
 	var near: float = AIM_ARMED_PX if _armed(p) else AIM_NEAR_PX
-	return _aim_from(p) + Ground3D.over_ground(_way(p)).normalized() * (lerpf(near, AIM_FAR_PX, _tilt) if _aim != Vector2.ZERO else near)
+	if _aim == Vector2.ZERO:
+		return _aim_from(p) + _way(p) * near
+	return _aim_from(p) + MapCam.now.on_map(Ground3D.over_ground(_aim)).normalized() * lerpf(near, AIM_FAR_PX, _tilt)
 
 
-## The stick's way (length 1), or straight ahead.
+## The stick's way on the map (length 1; not how deep the picture shows the ground), or straight ahead.
 static func _way(p: Player) -> Vector2:
-	return _aim if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing))
+	return MapCam.now.on_map(_aim) if _aim != Vector2.ZERO else Vector2(p.looks()).normalized()
 
 
 static func _armed(p: Player) -> bool:
@@ -196,7 +203,7 @@ static func points(p: Player, mouse: Vector2) -> bool:
 	return on and p.test_aim == null and mouse == aim_point(p)
 
 
-## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle).
+## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle, in the picture).
 static func lean() -> Vector2:
 	_take_aim()
 	return _aim * lerpf(AIM_NEAR_PX, AIM_FAR_PX, _tilt) if aiming() else Vector2.ZERO
@@ -220,6 +227,8 @@ static func held_back() -> bool:
 
 ## The label of the button of `action` ("" = none: the walk, which is the stick's).
 static func label_of(action: StringName) -> String:
+	if FIXED.has(action):
+		return label(FIXED[action])
 	var code: String = binds.get(action, "")
 	return label(code)
 
@@ -531,6 +540,11 @@ static func can_stow() -> bool:
 	return binds.get(&"toggle_inventory", "") != PIN
 
 
+## Whether MARK puts down what the frame is on in the bag alone.
+static func can_drop() -> bool:
+	return not _opens(MARK)
+
+
 ## Likewise MARK's.
 static func can_mark() -> bool:
 	return can_stow() and binds.get(&"toggle_inventory", "") != MARK
@@ -555,6 +569,9 @@ func _window_button(code: String) -> void:
 		return
 	if code == MARK and main.chest_open() and can_mark():
 		main.chest_stay(main.hud.chest.inventory_slot_at(main.hud.pad_at))
+		return
+	if code == MARK and can_drop() and main.bag_alone():
+		main.drop_slot(main.hud.slot_at(main.hud.pad_at))
 		return
 	match code:
 		"b:0":

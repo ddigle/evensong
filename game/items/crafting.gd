@@ -85,6 +85,8 @@ const WHY_BAD_RECIPE: String = "no such recipe"
 const WHY_NOTHING_TO_REPAIR: String = "nothing to repair"
 const WHY_BROKEN_PIECE: String = "broken: repair it first"
 const WHY_HAS_ELEMENT: String = "it has that element already"
+const WHY_HAS_TALENT: String = "it has that talent already"
+const WHY_GLEAMS: String = "that name has its gleam already"
 ## M7-fix: a repair while Gear.repair_on is off (Config.GEAR_REPAIR_AT_ANVIL; M7-rf: on by the human's decision, so only a
 ## test that turns the switch off reaches it).
 const WHY_NO_REPAIR: String = "repair is the engineer's work"
@@ -151,6 +153,16 @@ class Recipe:
 	## R89: an enchant (its first input the piece of gear, its output the same with the element on it).
 	func enchants() -> bool:
 		return not inputs.is_empty() and inputs[0].stays
+
+	## What it cuts into that piece (Talents; 0 = none), whose element stays. The panel shows such a row only to whom it is open (CraftingPanel.talents), and a
+	## host is never asked for one.
+	var rune: int = 0
+	## It puts the gleam on the name that piece goes by (Vow.put_gleam), nothing on the piece.
+	var gleams: bool = false
+
+	## A row of the piece he has with him that says so itself, by what only his character knows: a talent's, a name's gleam (CraftingPanel.refresh shows it).
+	func for_him() -> bool:
+		return rune > 0 or gleams
 
 	## An enchant whose element comes off an older piece (its second input, which stays too, plain) and takes no crystals.
 	func moves() -> bool:
@@ -327,8 +339,52 @@ static func _build_chain() -> void:
 		_recipes[-1].day = true
 		_recipes[-1].vow = vow
 		_recipes[-1].id = vow
+	_add_talents()
+	for class_id: String in Config.CLASSES:
+		_add_gleam(Vow.silver(class_id), class_id)
 	if ItemDB.trial():
 		_build_blades()
+
+
+## A talent cut into a piece of silver gear, at the anvil (Talents): a row for each class's own weapon, for the armour and for the hat.
+static func _add_talents() -> void:
+	for rune: int in range(1, Talents.LAST + 1):
+		var owners: Dictionary[StringName, PackedStringArray] = {}
+		for class_id: String in Config.CLASSES:
+			for item: StringName in [Vow.silver(class_id), &"armor_t2", &"hat_t2"] as Array[StringName]:
+				if Talents.fits(item, rune):
+					owners[item] = PackedStringArray([class_id]) if not Gear.is_armor(item) else PackedStringArray()
+		for item: StringName in owners:
+			var r: Recipe = Recipe.new()
+			r.id = StringName("talent_%d_%s" % [rune, item])
+			r.station = ANVIL
+			r.rune = rune
+			r.output = item
+			r.classes = owners[item]
+			var piece: Ingredient = Ingredient.new(item, 1)
+			piece.stays = true
+			for element: StringName in Element.ALL:
+				piece.others.append(Element.variant(item, element))
+			var crystals: Ingredient = Ingredient.new(Element.CRYSTALS[0], Config.TALENT_CRYSTALS)
+			crystals.others.append_array(Element.CRYSTALS.slice(1))
+			r.inputs.append_array([piece, Ingredient.new(&"ingot_silver", Config.TALENT_INGOTS), crystals])
+			_recipes.append(r)
+
+
+## The gleam of the name `weapon`, the silver one of `class_id`, goes by (Vow.gleams), at the anvil.
+static func _add_gleam(weapon: StringName, class_id: String) -> void:
+	var r: Recipe = Recipe.new()
+	r.id = StringName("gleam_%s" % weapon)
+	r.station = ANVIL
+	r.gleams = true
+	r.output = weapon
+	r.classes = PackedStringArray([class_id])
+	var piece: Ingredient = Ingredient.new(weapon, 1)
+	piece.stays = true
+	for element: StringName in Element.ALL:
+		piece.others.append(Element.variant(weapon, element))
+	r.inputs.append_array([piece, Ingredient.new(&"ingot_silver", Config.GLEAM_INGOTS)])
+	_recipes.append(r)
 
 
 ## The thief's blades, after everything else: made, mended and enchanted as the swords whose rows they go by (Config.THIEF_GEAR).
@@ -345,6 +401,7 @@ static func _build_blades() -> void:
 		_add_repair(id, mend.inputs[0].item, mend.inputs[0].count)
 	_add_enchants(better)
 	_add_moves(better)
+	_add_gleam(Vow.silver(Thief.ID), Thief.ID)
 
 
 ## The item table changed (ItemDB.set_trial): the rows are made anew.
@@ -522,13 +579,52 @@ static func unlocked(r: Recipe, inv: Inventory) -> bool:
 	return Element.ALL.any(func(e: StringName) -> bool: return inv.has_seen(Element.variant(r.repair, e)))  # R89: only ever had with an element on
 
 
-## `rows` as a panel shows them to a player of `class_id`: his own weapon's first, the rest as they were. By his class alone, never by what he has: a row
-## stays where the hand learned it. An index (index_of: what is sent) is of recipes(), which this does not touch.
+## `rows` as a panel shows them to a player of `class_id`: his own weapon's first, then the rest as they were, the weapons that only other classes fight with
+## last (a pickaxe and a sickle are everybody's tools). By his class alone, never by what he has: a row stays where the hand learned it, but for what is to be
+## mended above them all (due_first). An index (index_of: what is sent) is of recipes(), which this does not touch.
 static func own_first(rows: Array[Recipe], class_id: String) -> Array[Recipe]:
 	var weapon: StringName = Combat.class_weapon(class_id)
-	var own: Callable = func(r: Recipe) -> bool: return not r.is_repair() and not r.enchants() and not weapon.is_empty() and Gear.base(r.output) == weapon
-	var out: Array[Recipe] = rows.filter(own)
-	out.append_array(rows.filter(func(r: Recipe) -> bool: return not own.call(r)))
+	var parts: Array[Array] = [[], [], []]
+	for r: Recipe in rows:
+		var base: StringName = Gear.base(r.output) if not r.is_repair() and not r.enchants() else &""
+		parts[0 if not weapon.is_empty() and base == weapon else 2 if not weapon.is_empty() and OTHERS_WEAPONS.has(base) else 1].append(r)
+	var out: Array[Recipe] = []
+	out.assign(parts[0] + parts[1] + parts[2])
+	return out
+
+
+const OTHERS_WEAPONS: Array[StringName] = [&"sword", &"bow", &"holy_light"]
+
+
+## The repairs station `kind` has for what the holder of `inv` is told of beside it (Gear.due), in that order, each once.
+static func due(kind: StringName, inv: Inventory) -> Array[Recipe]:
+	var out: Array[Recipe] = []
+	for s: ItemStack in Gear.due(inv):
+		var i: int = recipes().find_custom(func(r: Recipe) -> bool: return r.station == kind and r.repair == Element.plain(s.id))
+		if i >= 0 and not out.has(recipes()[i]):
+			out.append(recipes()[i])
+	return out
+
+
+## `rows` with those of `mends` that are among them on top, in their order.
+static func due_first(rows: Array[Recipe], mends: Array[Recipe]) -> Array[Recipe]:
+	var out: Array[Recipe] = mends.filter(func(r: Recipe) -> bool: return rows.has(r))
+	out.append_array(rows.filter(func(r: Recipe) -> bool: return not mends.has(r)))
+	return out
+
+
+## `rows` with the talents and the gleam `cuts` in them, each under the row that makes its piece (as a vow stands under its call); at the end where there is none.
+static func under_their_gear(rows: Array[Recipe], cuts: Array[Recipe]) -> Array[Recipe]:
+	var out: Array[Recipe] = []
+	var left: Array[Recipe] = cuts.duplicate()
+	for r: Recipe in rows:
+		out.append(r)
+		if r.is_repair() or r.enchants():
+			continue
+		var its: Array[Recipe] = left.filter(func(c: Recipe) -> bool: return c.output == r.output)
+		out.append_array(its)
+		left = left.filter(func(c: Recipe) -> bool: return not its.has(c))
+	out.append_array(left)
 	return out
 
 
@@ -537,8 +633,8 @@ static func own_first(rows: Array[Recipe], class_id: String) -> Array[Recipe]:
 static func shown_recipes(kind: StringName, inv: Inventory, progress: WorldProgress = null) -> Array[Recipe]:
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
-		if r.tomb or r.day:
-			continue  # with a vow only, as a call's (CraftingPanel.refresh)
+		if r.tomb or r.day or r.for_him():
+			continue  # with a vow only, as a call's, or his own to know (CraftingPanel.refresh)
 		if not r.call.is_empty():
 			if r.vow.is_empty() and progress != null and progress.can_call(r.call):
 				out.append(r)  # whoever killed it, whatever this player has held
@@ -1108,6 +1204,10 @@ static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: Worl
 			return why  # M12a: before the inputs: a host (M12c) or a maxed altar says why whatever is held
 	if r.is_repair() and Gear.most_worn(inv, r.repair) == null:
 		return WHY_NOTHING_TO_REPAIR  # its row too stays after it was made
+	if r.rune > 0 and Gear.to_enchant(inv, r.inputs[0].items(), r.rune) == null and Gear.to_enchant(inv, r.inputs[0].items()) != null:
+		return WHY_HAS_TALENT
+	if r.gleams and progress != null and progress.name_gleams:
+		return WHY_GLEAMS
 	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null and Gear.to_enchant(inv, [r.output] as Array[StringName]) != null:
 		return WHY_HAS_ELEMENT  # the row stays after it was made
 	for i: Ingredient in r.inputs:
@@ -1115,7 +1215,7 @@ static func _refusal(r: Recipe, class_id: String, inv: Inventory, progress: Worl
 			return WHY_MISSING
 	if r.is_repair():
 		return ""
-	if r.enchants() and r.inputs.any(func(i: Ingredient) -> bool: return i.stays and Gear.to_enchant(inv, i.items()).broken()):
+	if r.enchants() and r.inputs.any(func(i: Ingredient) -> bool: return i.stays and Gear.to_enchant(inv, i.items(), r.rune).broken()):
 		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
 	if r.is_upgrade() or r.enchants():
 		return ""  # no item out (R89: or none new): no room needed
@@ -1201,8 +1301,14 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		o.piece = target
 		return o
 	if r.enchants():
-		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
+		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items(), r.rune)
 		o.stored += _take_inputs(r, inv, chests)
+		if r.for_him():
+			piece.rune = r.rune if r.rune > 0 else piece.rune  # its element stays, and so does what is left of it; a gleam is the name's (Main)
+			inv.changed.emit()
+			o.item = piece.id
+			o.count = 1
+			return o
 		var old: ItemStack = Gear.to_enchant(inv, r.inputs[1].items()) if r.moves() else null
 		piece.id = r.output  # where it is and as worn as it is
 		if old != null:

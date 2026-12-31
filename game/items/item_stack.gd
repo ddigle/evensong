@@ -14,7 +14,7 @@ var durability: int = 0
 var tempered: int = 0
 ## format-29 (docs/design/format.md "새김"): what is cut into a piece. `rune` 0 = none, 1..RUNE_MAX (a number this build has no rule for is
 ## carried as it is); `element2`, a second element, 0 = none, 1..3 = Element.ALL's order. Only an item with durability has either or tempered
-## uses. No rule reads them yet: the wire and the files have the room (inscription(), one byte), and the game sets neither.
+## uses. The runes from 1 up are the elites' talents (Talents, whose numbers those are); no rule reads a second element yet.
 var rune: int = 0
 var element2: int = 0
 

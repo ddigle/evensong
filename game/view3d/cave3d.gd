@@ -286,7 +286,7 @@ func _stones(at: Vector2, pick: int) -> void:
 			var o: PackedFloat32Array = [out[k], out[k + 1], out[k + n.x + 2], out[k + n.x + 1]]
 			for t: Vector3i in [Vector3i(0, 1, 2), Vector3i(0, 2, 3)] as Array[Vector3i]:
 				_a.fan([_on_face(at, a[t.x], o[t.x]), _on_face(at, a[t.y], o[t.y]), _on_face(at, a[t.z], o[t.z])],
-					[at + a[t.x], at + a[t.y], at + a[t.z]], Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)))  # moved along the camera's look, each still faces it
+					[at + a[t.x], at + a[t.y], at + a[t.z]], MapCam.now.turned(Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle))))  # moved along the camera's look, each still faces it
 
 
 ## How far each corner of FALLEN's grid lies before the face: what is light in the picture is a stone, what is dark the gap between two; its rim is
@@ -405,9 +405,13 @@ func hit(from: Vector3, dir: Vector3) -> Vector2:
 	var high: float = up * Ground3D.PX
 	var p: Vector3 = from + dir * ((from.y - high) / -dir.y)
 	var step: Vector3 = dir * (0.05 / -dir.y)
+	var last: Vector2 = Vector2.ZERO
 	while p.y > 0.0:
 		var g: Vector2 = Ground3D.px_of(p)
 		if solid(g):
+			if MapCam.now.turns != 0 and last.y < south_of(data, Vector2i(floori(g.x / Config.TILE), floori((g.y - RISE) / Config.TILE))):
+				return Vector2(g.x, g.y - RISE)  # on its top, or through a side, which the flat game does not draw: that rock
 			return Vector2(g.x, g.y - p.y / Ground3D.PX * MapCam.now.rise)
+		last = g
 		p += step
 	return Ground3D.px_of(p - step * (p.y / step.y))

@@ -25,11 +25,24 @@ const SAIL_SPEED: float = 0.5
 const SAIL_GALE: float = 1.8
 ## The way the mill's sails face (degrees; layout.HOUSES["mill"]).
 const SAILS_TURN: float = 12.0
+## The village's bell tower (● R126) by its stage: the plot staked out, dug, the frame up, under its roof, done (belfry.py). Its foot is the plot's middle.
+const TOWERS: Array[StringName] = [&"belfry_0", &"belfry_1", &"belfry_2", &"belfry_3", &"belfry_4"]
+## The bell of the last: a model of its own round the point it swings from, which is so far from the tower's foot (SolidStage.Seen.hang; belfry.py HANGS, turned,
+## its depth as the map has it).
+const BELL: StringName = &"belfry_bell"
+const BELL_AT: Vector3 = Vector3(-2.2, -1.2, 68.5)
+## How far a stroke swings it (radians), how fast it goes to and fro (radians of its round a second), and how soon it is still (a second). PROVISIONAL (by eye).
+const BELL_SWING: float = 0.44
+const BELL_PACE: float = 4.4
+const BELL_REST: float = 1.4
+## The way the tower faces (degrees; belfry.py TURN).
+const BELL_TURN: float = 9.0
 
 static var _meshes: Dictionary[String, ArrayMesh] = {}  # by file and key
 static var _info: Dictionary[String, Dictionary] = {}  # by file
 static var _bin: Dictionary[String, PackedByteArray] = {}
 static var _mat: Dictionary[String, ShaderMaterial] = {}
+static var _read_out: Dictionary[String, Image] = {}
 ## Whether the trees wear CROWNS: a dungeon's go by the land over it.
 static var crowned: bool = false
 
@@ -55,6 +68,7 @@ var _turn: int = 0
 var _list: Array[SolidStage.Seen] = []
 var _sprites: Dictionary[int, bool] = {}
 var _spinning: Array[MeshInstance3D] = []
+var _bells: Dictionary[SolidStage.Seen, Vector2] = {}  # those that swing: how far they lean now, and how fast that changes (radians, a second)
 ## How much wind there is (0..1; View3D's sky, which comes up and goes slowly): the sails go by it.
 var wind: float = 0.0
 var _fires: Array[MeshInstance3D] = []
@@ -94,6 +108,16 @@ static func material(file: String = "solids") -> ShaderMaterial:
 		_mat[file].shader = View3D.shader("res://view3d/solid.gdshader")
 		_mat[file].set_shader_parameter(&"atlas", load(_path(file) + ".png") as Texture2D)
 	return _mat[file]
+
+
+## The picture tree `key`'s model is drawn with, to be read.
+static func picture_of(key: StringName) -> Image:
+	var file: String = _tree_file() if key.begins_with("tree_") else "solids"
+	if not _read_out.has(file):
+		_read_out[file] = (load(_path(file) + ".png") as Texture2D).get_image()
+		if _read_out[file].is_compressed():
+			_read_out[file].decompress()
+	return _read_out[file]
 
 
 ## For the land round a village of `kind`, before a map's solids are built.
@@ -163,6 +187,7 @@ func setup(p_stage: SolidStage, p_ground: Ground3D) -> void:
 	stage = p_stage
 	ground = p_ground
 	_rev = -1
+	stage.struck.clear()  # rung with nobody to see it
 
 
 ## Follows the list (at once when it changed) and, a part of it a frame, whether each still shows.
@@ -183,9 +208,35 @@ func follow(delta: float) -> void:
 	_blaze(delta)
 	for s: MeshInstance3D in _spinning:
 		s.rotate(Vector3(-sin(deg_to_rad(SAILS_TURN)), 0.0, cos(deg_to_rad(SAILS_TURN))), delta * lerpf(SAIL_SPEED, SAIL_GALE, wind))
+	_ring(delta)
 	var t: float = Time.get_ticks_msec() / 1000.0
 	for i: int in _fires.size():
 		_fires[i].scale = Vector3(1.0, 1.0 + 0.16 * sin(t * 9.0 + i * 2.3) + 0.08 * sin(t * 23.0 + i), 1.0)
+
+
+## A struck bell swings to its left and right, less and less. Struck again as it still goes, it goes on the way it was going.
+func _ring(delta: float) -> void:
+	for e: SolidStage.Seen in stage.struck:
+		var was: Vector2 = _bells.get(e, Vector2.ZERO)
+		_bells[e] = Vector2(was.x, BELL_SWING * BELL_PACE * (-1.0 if was.y < 0.0 else 1.0))
+	stage.struck.clear()
+	for e: SolidStage.Seen in _bells.keys():
+		var n: MeshInstance3D = shown.get(e, null)
+		var now: Vector2 = _bells[e]
+		now.y = (now.y - now.x * BELL_PACE * BELL_PACE * delta) * exp(-BELL_REST * delta)
+		now.x += now.y * delta
+		if n == null or absf(now.x) < 0.004 and absf(now.y) < 0.02:
+			now.x = 0.0
+			_bells.erase(e)
+		else:
+			_bells[e] = now
+		if n != null:
+			n.basis = Basis(Vector3(-sin(deg_to_rad(BELL_TURN)), 0.0, cos(deg_to_rad(BELL_TURN))), now.x)
+
+
+## How far bell `e` leans now (radians).
+func lean(e: SolidStage.Seen) -> float:
+	return _bells.get(e, Vector2.ZERO).x if e != null else 0.0
 
 
 func _sync() -> void:
@@ -252,7 +303,8 @@ func _look(e: SolidStage.Seen) -> void:
 	var n: MeshInstance3D = shown.get(e, null)
 	if n == null or not is_instance_valid(e.sprite):
 		return
-	var on: bool = e.sprite.is_visible_in_tree() and not (aside.is_valid() and aside.call(e))
+	var there: bool = e.sprite.is_visible_in_tree()
+	var on: bool = there and not (aside.is_valid() and aside.call(e))
 	if n.visible != on:
 		n.visible = on
 	if e.sprite.modulate.a != n.get_meta(&"thin", 1.0):
@@ -261,7 +313,7 @@ func _look(e: SolidStage.Seen) -> void:
 	if e.push != n.get_meta(&"push", 0.0):
 		n.position.x += (e.push - n.get_meta(&"push", 0.0)) * Ground3D.PX
 		n.set_meta(&"push", e.push)
-	if e.sprite.self_modulate.a < 1.0 and on and not rising.has(e):
+	if e.sprite.self_modulate.a < 1.0 and there and not rising.has(e):  # one kept aside too: what is drawn in its place goes by it (Tower3D)
 		rising[e] = n.position
 
 

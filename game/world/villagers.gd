@@ -21,6 +21,8 @@ extends RefCounted
 ## world as the day begins, till a while after he has spoken to it (VillagerHello.waits), and walks from there into its day, which is as ever from then on. So that morning alone the
 ## machines of a session may have it at two places: each waits for its own player.
 ##
+## VillagerWork: one of the day's stops may be where it works. A Spot says so (`works`) beside all it says of any stop.
+##
 ## light: an evening on which it goes to one of the village's lamps first (LampHelp) and from there to the altar. Nobody holds it up on that way.
 ##
 ## Hold is this machine's own picture on top: a villager its player stands by stops and turns to it. It does so by showing an earlier moment
@@ -35,6 +37,7 @@ const LOOKS: Array[int] = [RigData.Dir.SOUTH, RigData.Dir.EAST, RigData.Dir.SOUT
 ## PROVISIONAL (by eye): how fast it runs from the rain beside its walk, and within how long they all look up at the sky, going and coming (ticks).
 const RUN_PACE: float = 2.0
 const LOOK_UP_TICKS: int = 4 * 60
+const IDLE: int = -1
 
 
 ## One moment of a villager.
@@ -55,6 +58,9 @@ class Spot:
 	var hop: float = 0.0
 	## On its way to a lamp, or at it (LampHelp).
 	var busy: bool = false
+	## Where its work is (VillagerWork), and it looks this way at it (RigData.Dir); IDLE: it has none here. And what it is seen to do (&"": it stands or goes).
+	var works: int = IDLE
+	var does: StringName = &""
 
 
 ## One stretch of the day: from tick `from` (to the next leg's) along `path` (one point: it stands there).
@@ -72,6 +78,7 @@ class Leg:
 	var dances: bool = false
 	var pace: float = 1.0
 	var busy: bool = false
+	var works: int = IDLE
 
 	func length() -> float:
 		return marks[marks.size() - 1]
@@ -119,6 +126,7 @@ class Plan:
 		else:
 			s.pos = leg.path[leg.path.size() - 1]
 			s.facing = leg.facing
+			s.works = leg.works
 			var look: int = done / maxi(Config.VILLAGER_LOOK_TICKS, 1)
 			if leg.looks and look > 0:
 				s.facing = LOOKS[(look + leg.from + String(id).length()) % LOOKS.size()]
@@ -187,6 +195,7 @@ static func plan(entry: Dictionary, altar: Vector2i, tick_rate: int = Config.NET
 	for k: int in rounds * spots:
 		var i: int = k % spots
 		_rest(p, t)
+		p.legs[p.legs.size() - 1].works = _work_at(entry, day[i])
 		t += pauses[i] + spare * (k + 1) / (rounds * spots) - spare * k / (rounds * spots)
 		_go(p, t, day[i + 1])
 		t += _ticks(day[i + 1], p.speed)
@@ -201,6 +210,12 @@ static func plan(entry: Dictionary, altar: Vector2i, tick_rate: int = Config.NET
 	_go(p, p.home_at, home)
 	_stand(p, p.in_at, feet(door), RigData.Dir.SOUTH, false, false)
 	return p
+
+
+## Which way the one of `entry` looks at its work at the end of `way`; IDLE: it does none there.
+static func _work_at(entry: Dictionary, way: Leg) -> int:
+	var work: Vector3i = entry.get("work", Vector3i(0, 0, IDLE))
+	return work.z if feet(Vector2i(work.x, work.y)) == way.path[way.path.size() - 1] else IDLE
 
 
 ## The evening's dance from `place` by the altar and back there (Feast), `ring` being its place in the ring.
@@ -360,6 +375,7 @@ static func _back_into(p: Plan, legs: Array[Leg], ground: Dictionary[Vector2i, b
 		if out_way.length() > 0.0:
 			_go(p, until, out_way)
 		_stand(p, maxi(back, until), l.path[0], l.facing, l.looks)
+		p.legs[p.legs.size() - 1].works = l.works
 		p.legs.append_array(legs.slice(i + 1))
 		break
 

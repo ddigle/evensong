@@ -3,7 +3,10 @@ extends SceneTree
 ##   <godot> --headless --fixed-fps 60 --log-file /dev/null --path . --script res://tools/days_bot.gd -- --days-who=cares --days=6 --world=<own>
 ##       --no-save --bot=wait:1 --class=paladin --seed=1
 ## --days-who: "line" does only what the next step's line says, then the dungeon for ever; "row" what the row under it says too; "cares" asks each
-## villager each morning, does what they ask for, lights the pilgrim's lamps and is home for the dusk. --days=<n>: six take 15 to 40 minutes.
+## villager each morning, does what they ask for, lights the pilgrim's lamps, is home for the dusk and by night lights again what somebody put out (Snuffer;
+## he goes to the lamps, never after him). --days=<n>: six take 15 to 40 minutes. --days-nights=home: he stays by the altar all night, where the others go down
+## once: alone the surface stands still meanwhile, and what happens there by night is not seen. =behind: that, and he lights only what is too far from him
+## who puts them out for him to turn round (Snuffer.NOTICES_PX, and a tile).
 ## --days-raise=<d>: he cannot win the leader's fight, so on the evening of day d the leader is dead and the altar goes up by the game's own craft
 ## (Probe.raise); the days after it are the second week's. --days-raise2=<d>: and the corrupted saint on the evening of day d.
 ## --days-mends: he minds his things as a person does (Newcomer._things): mends at the anvil before he goes down what is half worn, comes up with a
@@ -12,11 +15,13 @@ extends SceneTree
 ## cares; 0.5 unless said, 1 is the ordinary hand of fight_bot.gd).
 ## What he cannot do: the leader, the second dungeon, silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
-## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd).
+## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd), and what the time went on and how the night of him who puts out the
+## lamps ended (night_log.gd). --days-snuffer=off: that one never comes; the rest of the world is the same, to set such a night beside.
 const Day1 = preload("res://tools/day1_bot.gd")
 const Soak = preload("res://tools/soak.gd")
 const PlayerBot = preload("res://tools/player_bot.gd")
 const PurseLog = preload("res://tools/purse_log.gd")
+const NightLog = preload("res://tools/night_log.gd")
 
 var who: String = "line"
 var days: int = 6
@@ -25,6 +30,8 @@ var raise_on: int = 0
 var raise2_on: int = 0
 var mends: bool = false
 var hand_is: float = 0.5
+var snuffer_off: bool = false
+var nights: String = ""  # "home", "behind": see above
 
 
 func _initialize() -> void:
@@ -40,6 +47,10 @@ func _initialize() -> void:
 				raise2_on = arg.get_slice("=", 1).to_int()
 			"--days-mends":
 				mends = true
+			"--days-nights":
+				nights = arg.get_slice("=", 1)
+			"--days-snuffer":
+				snuffer_off = arg.get_slice("=", 1) == "off"
 			"--days-hand":
 				hand_is = clampf(arg.get_slice("=", 1).to_float(), 0.0, 1.0)
 			"--seed":
@@ -98,10 +109,14 @@ class Probe:
 			day.follows = w == "row"
 			day.mends = t.get("mends")
 			day.hand_is = t.get("hand_is")
+			day.nights = t.get("nights")
 			watch.main = m
 			return
 		if day.over:
 			return
+		var ground: Arena = watch.main.arenas.get(Config.MAP_SURFACE, null)
+		if t.get("snuffer_off") and ground != null and ground.snuffer != null and ground.snuffer._day != 0 and ground.snuffer.him == null:
+			ground.snuffer._over()  # called at dusk, he sets out half a minute into the night
 		var p: WorldProgress = watch.main.world_progress()
 		var on: int = t.get("raise_on" if p.altar_tier == 0 else "raise2_on")
 		if on > 0 and p.altar_tier < Config.ALTAR_TIER_MAX and (p.day > on or p.day == on and watch.main.day_clock.ticks >= RAISE_FROM \
@@ -122,6 +137,8 @@ class Newcomer:
 	var follows: bool = false  # the line and the row under it, and nothing else
 	var mends: bool = false
 	var hand_is: float = 0.5
+	var nights: String = ""
+	const HERBS_FOR: int = 2 * 3600  # so long at a time he looks for a herbalist's three healing herbs, for which the line asks before the leader (Main.leader_step)
 	var _lamps_day: int = -1
 	var _read_at: int = -1  # the map he last read the line on
 	var _talked: Dictionary[String, int] = {}
@@ -160,7 +177,14 @@ class Newcomer:
 			out = _village()
 			if not out.is_empty():
 				return out
-		if step_id in ["leader", "herbs", ""] or step_id == "potions" and (main.current_map != Config.MAP_SURFACE or _clock() > Config.DAY_TICKS - 1800):
+		var late: bool = main.current_map != Config.MAP_SURFACE or _clock() > Config.DAY_TICKS - 1800
+		if step_id == "herbs" and not late and ticks - step_from > HERBS_FOR:  # none to be found: the potions still, of which the line speaks only after the herbs
+			var short: int = Main.LEADER_POTIONS - main.player.inventory.count_of(&"potion_healing")
+			out = _buy(&"potion_healing", short) if short > 0 and main.world_shop() != null and main.world_shop().left_of(&"potion_healing") > 0 else ""
+			if not out.is_empty():
+				return out
+			late = true
+		if step_id in ["leader", ""] or step_id in ["herbs", "potions"] and late:
 			return _trips() if cares else _go_down()
 		out = super()
 		if out.is_empty():
@@ -327,7 +351,7 @@ class Newcomer:
 				_going = -1
 			return _up() if ticks - _down_at > TRIP else _go_down()
 		_down_at = -1
-		var waits: bool = night and PilgrimRoad.comes(main.world_progress().day)
+		var waits: bool = night and (PilgrimRoad.comes(main.world_progress().day) or nights in ["home", "behind"])
 		var half: int = main.world_progress().day * 2 + int(night)
 		if main._bag_map == Config.MAP_DUNGEON and _once("bag trip", 2) or not waits and _once("night trip" if night else "day trip"):
 			_going = half
@@ -399,7 +423,17 @@ class Newcomer:
 						var dig: String = _errand(_wants(id).item, _short(_wants(id)))
 						if not dig.is_empty():
 							return dig
-			return _up() if evening or t < 12000 and not open.is_empty() else ""
+			# Twice a morning at most: who has something to ask may not be about yet, and there would be nothing for him up there but the way down again.
+			return _up() if evening or t < 12000 and not open.is_empty() and _once("up to ask", 2) else ""
+		var dark: Array[Vector2i] = []
+		for post: PilgrimRoad.Post in PilgrimRoad.posts(data()):
+			if post.out.x >= 0 and (nights != "behind" or _far_from_him(post.out)):
+				dark.append(post.out)
+		if t >= Config.DAY_TICKS and not dark.is_empty() and _once("relights", 40):
+			var by: Array[Array] = approaches(dark, 1, reachable(Soak.SEARCH_MAX))
+			if not by.is_empty():
+				act = "relights the road"
+				return "%s;pick;wait:10" % _walk(by[0], 3000)
 		if main.folk == null:
 			return ""
 		if not main.lamp_evening.waiting.is_empty() and _once("lamp", 30):
@@ -439,6 +473,11 @@ class Newcomer:
 			act = "about the village"
 			return "wait:120"
 		return ""
+
+	## Whether he who puts them out would not see lamp `c` lit again (Snuffer.NOTICES_PX, and a tile).
+	func _far_from_him(c: Vector2i) -> bool:
+		var z: Snuffer = main.arenas[Config.MAP_SURFACE].snuffer if main.arenas.has(Config.MAP_SURFACE) else null
+		return z == null or z.him == null or z.him.pos.distance_to(Arena.spawn_feet(c)) > Snuffer.NOTICES_PX + Config.TILE
 
 	## The easiest first; one he has been at for TURN ticks waits for the others' turns.
 	const EASE: Array[StringName] = [&"log", &"planks", &"stone_a", &"wild_healing", &"wild_buff", &"potion_healing", &"potion_buff", &"torch", &"crystal_fire",
@@ -627,11 +666,21 @@ class Newcomer:
 			return _at_station(WorldData.PLACEABLE_WORKBENCH, [&"planks", &"planks"]) if inv.count_of(&"log") > 1 else _fell()
 		return _pick_up(func(id: StringName) -> bool: return Config.STONES.has(id), "stones")
 
+	## He stood still so often as he set out for the same place: it is not to be got to, and each look goes over the whole map.
+	const SAME_LOOKS: int = 3
+	var _looked: Array = []
+	var _same_looks: int = 0
+
 	## Down there: what he has not seen, then round and round; never into the leader's room (this one knows no fight with him).
 	func _about() -> String:
 		if main.current_map == Config.MAP_SURFACE:
 			var out: String = super()
-			return out if not out.is_empty() else _roam()
+			var now: Array = [out, Aim.feet_cell(main.player.sim_position)]
+			_same_looks = _same_looks + 1 if now == _looked else 0
+			_looked = now
+			if _same_looks >= SAME_LOOKS:
+				_say("note", "cannot get on: %s" % out)
+			return out if not out.is_empty() and _same_looks < SAME_LOOKS else _roam()
 		act = "looks about"
 		var f: BossFight = main.boss_fight()
 		var near: Dictionary[Vector2i, int] = reachable(Soak.SEARCH_MAX)
@@ -639,6 +688,27 @@ class Newcomer:
 			if not _saw(c) and (f == null or f.room == null or not f.room.room.grow(1).has_point(c)):
 				return "walkpath:%d,%d,%d" % [c.x, c.y, Day1.GLANCE_TICKS]
 		return _roam()
+
+	## As walkpath goes (NetBot.find_path), which asks more than room to stand: between two trunks he may stand on both tiles and not get across. Without
+	## that he set out each tick for a place he had no way to.
+	func reachable(steps: int = Soak.SEARCH_STEPS) -> Dictionary[Vector2i, int]:
+		var d: WorldData = data()
+		var from: Vector2i = feet_cell()
+		var out: Dictionary[Vector2i, int] = {from: 0}
+		var queue: Array[Vector2i] = [from]
+		var i: int = 0
+		while i < queue.size() and out.size() < Soak.SEARCH_MAX:
+			var c: Vector2i = queue[i]
+			i += 1
+			if out[c] >= steps:
+				continue
+			for step: Vector2i in DungeonGen.STEPS:
+				var n: Vector2i = c + step
+				if out.has(n) or not d.in_bounds(n) or not Movement.passes(d, c, n, c == from):
+					continue
+				out[n] = out[c] + 1
+				queue.append(n)
+		return out
 
 	func _roam() -> String:
 		act = "roams"
@@ -648,8 +718,11 @@ class Newcomer:
 		for c: Vector2i in near:
 			if near[c] > 15 and (f == null or f.room == null or not f.room.room.grow(1).has_point(c)):
 				far.append(c)
-		if far.is_empty():
-			return ""
+		if far.is_empty():  # among trunks a body gets by though the middles of the tiles do not join: some steps as they come
+			var steps: PackedStringArray = []
+			for i: int in 6:
+				steps.append("move:%d,%d,20" % [rng.randi_range(-1, 1), rng.randi_range(-1, 1)])
+			return ";".join(steps)
 		var to: Vector2i = far[rng.randi() % far.size()]
 		return "walkpath:%d,%d,1200" % [to.x, to.y]
 
@@ -678,6 +751,7 @@ class Watch:
 	var act: String = ""
 	var room: int = 99
 	var purse: PurseLog = PurseLog.new()
+	var night: NightLog = NightLog.new()
 	var fast: bool = OS.get_cmdline_args().has("--fixed-fps")
 
 	func _ready() -> void:
@@ -711,6 +785,8 @@ class Watch:
 		_at = now
 		ticks += 1
 		purse.step(main)
+		for words: PackedStringArray in night.step(main, probe.day.act if probe.day != null else "", probe.day != null and probe.day.fighter != null):
+			say(words[0], words[1])
 		_notes()
 		_talk()
 		var g: String = " / ".join(main.hud.next_step) if main.hud.next_step_shown() else ""
@@ -728,6 +804,27 @@ class Watch:
 		if probe.day != null and probe.day.act != act:
 			act = probe.day.act
 			say("act", act)
+		if ticks % 20 == 0 and main.arenas.has(Config.MAP_SURFACE) and main.arenas[Config.MAP_SURFACE].snuffer != null:
+			var a: Arena = main.arenas[Config.MAP_SURFACE]
+			var z: Snuffer = a.snuffer
+			var lit: PackedInt32Array = [0, 0]
+			var out: int = 0
+			for post: PilgrimRoad.Post in PilgrimRoad.posts(main.worlds[Config.MAP_SURFACE].data if main.worlds.has(Config.MAP_SURFACE) else main.world.data):
+				if post.lamp.x >= 0:
+					lit[post.road] += 1
+				out += int(post.out.x >= 0)
+			var here: String = "day=%d called=%d him=%s hp=%d devout=%s after=%s left=%d lit=%s out=%d" % [main.world_progress().day, z._day, z.him != null, z.him.hp if z.him != null else -1,
+				z.him != null and z.him.devout, z.him != null and z.him.has_target,
+				z.lamps.size(), lit, out]
+			if z.him != null and not z.him.devout or z.him != null and z.him.startled > 0:
+				var me: Vector2 = main.player.sim_position
+				say("turned", "him %s me %s off %.1f clear=%s light=%s sight=%s startled=%d alert=%d state=%d hp=%d" % [Aim.feet_cell(z.him.pos), Aim.feet_cell(me),
+					z.him.pos.distance_to(me) / Config.TILE, Combat.line_clear(a.data, Combat.body_point(z.him.pos), Combat.body_point(me)), a.in_light(me),
+					a._in_sight(z.him, main.player), z.him.startled, z.him.alert_ticks, z.him.state, main.player.vitals.hp])
+			if here != _snuff:
+				_snuff = here
+				say("snuff", "%s dark=%d stood=%d on=%s off=%d clock=%d hp=%d" % [here, z._dark, z.stood, main.current_map,
+					roundi(z.him.pos.distance_to(main.player.sim_position) / Config.TILE) if z.him != null else -1, main.day_clock.ticks, main.player.vitals.hp])
 		if ticks % 10 != 0:
 			return
 		_village_day()
@@ -751,6 +848,7 @@ class Watch:
 					if c.alive() and c.pos.distance_to(main.player.sim_position) < 180.0:
 						_new("beast", c.kind)
 
+	var _snuff: String = ""
 	var _day: int = 0
 	var _heard: Dictionary[StringName, bool] = {}
 	var _served: Dictionary[StringName, bool] = {}

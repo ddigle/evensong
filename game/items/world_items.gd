@@ -91,6 +91,8 @@ const FOOTPRINT_OF: Dictionary[int, Vector2i] = {WorldData.PLACEABLE_ALCHEMY: Co
 ## M7a: a worn item (less than full durability) is not dropped with the debug drop (a drop keeps no durability: picking it
 ## up would repair it).
 const WHY_WORN: String = "worn gear stays"
+## A ground item has no cell for what is cut into a piece (format-29).
+const WHY_CUT_IN: String = "a piece with a talent stays"
 ## M4a: how far (tiles, rings around the death tile) the bag looks for a free tile.
 const BAG_SEARCH_TILES: int = 3
 ## Most of one item a single give request carries (its count is one byte on the wire); a bigger
@@ -469,7 +471,7 @@ static func drop_refusal(data: WorldData, feet: Vector2, inv: Inventory, slot: i
 		return WHY_BLOCKED  # M7b: nor an open door or its doorway; M12c-fix: nor a standing pillar (WorldData.blockers)
 	if data.drops.size() >= Config.MAX_DROPS:
 		return WHY_TOO_MANY
-	return WHY_WORN if stack.worn() else ""  # M7a
+	return WHY_CUT_IN if stack.inscription() != 0 else WHY_WORN if stack.worn() else ""  # M7a
 
 
 ## "Use" with hotbar slot `slot` toward tile `c`: the body action it plays (RigData anim), or -1 and

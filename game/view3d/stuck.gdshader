@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled, depth_draw_never, specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
+#include "by_look.gdshaderinc"
 // Stuck3D: the arrows that stand where they stopped, all in one draw. INSTANCE_CUSTOM: which picture (an arrow's column; ENEMY: the crossbow's, which the
 // instance turns), how much of it is there, how light it is, and how far from its middle toward its point it shows (px): the rest is in what it struck.
 const float ENEMY = 32.0;
@@ -55,7 +56,7 @@ void fragment() {
 	if (c.a < (stands_in ? 0.1 : 0.5)) {
 		discard;
 	}
-	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 0.75, 0.66, 0.0)).xyz);    // as card.gdshader's, however it is turned
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.66 * -look_turn.y, 0.75, 0.66 * look_turn.x, 0.0)).xyz);    // as card.gdshader's, however it is turned
 	ALBEDO = c.rgb * own.z * under_clouds(stands);
 	EMISSION = c.rgb * own.z * zone_light(stands);
 	ALPHA = own.y * (stands_in ? c.a : 1.0) * (1.0 - textureLod(signs, (floor(behind) + 0.5 - flat_at) / flat_size, 0.0).a);

@@ -18,6 +18,7 @@ extends RefCounted
 ##   --no-village                 a new world is the plain surface, without its start village (tests, bots: Village.new_kind)
 ##   --village=<none|front|oak|near>  R106: the start village a new world gets (a saved world keeps its own)
 ##   --map=<old|new>              R110, on trial: new = a new world gets the village laid out anew (Village.Kind.RIVER; a saved world keeps its own)
+##   --look=ma                    R124: a new map (--map=new, or a saved river village) seen with its ground turned by 45 degrees (MapCam.MA); a game alone
 ##   --low                        R101: the 3D picture drawn cheaper (the settings' 화질 "가볍게")
 ##   --dummies                    offline: the other classes stand on the next spawn slots (tests, screenshots; R92: a plain start has none)
 ##   --sfx-tour[=<event>,...]     2-3: instead of the game, every sound effect (or those named) one after another by name (core/sfx_tour.gd)
@@ -124,10 +125,13 @@ extends RefCounted
 ## combat.md §3 (offline and a host):
 ##   --test-choice[=dark]         key 3 has the skill the class chose in this world, or with none chosen its first choice skill (the collection
 ##                                panel, K, changes it, and what is chosen there is saved with the world); dark: the light goes down for a
-##                                moment before the big blow lands (to compare). Without the flag the class's page of the collection opens
-##                                them alone (Main._look_door), and in a session key 3 stays locked (Main.choice_plays). There
+##                                moment before the big blow lands (to compare). Without the flag the class's page of the world's collection
+##                                opens them (Main._look_door, Skills.fill_choice). In a session
 ##                                the host's flag counts for everyone (NetSession.choice_on), also for a client that lost its host and
 ##                                plays on alone; a client's own flag does nothing
+##   --test-draw=<off|all|near|held>  whether his own arrow goes with the mouse until it leaves the string (DrawAim): not at all (it flies where he pressed),
+##                                all the way, no further than 45 degrees from the press, or not in the last tenth of a second (as without it, and a
+##                                session's guest with all or near)
 ##   --test-thief                 play the thief (Thief), alone: nothing is saved, the screen says so all the while, and the flags that open or join a
 ##                                session, a world or a character or choose a class are refused beside it
 ## M9c (a host: its members):
@@ -150,6 +154,8 @@ extends RefCounted
 ##   --test-collection=<class>           that class's page full, its benefit lit
 ##   --test-road=<n>              a day the pilgrim is due, the first n lamps of his road standing (PilgrimRoad; with --time=<ticks>: by day
 ##                                the player stands by the next place, by night the pilgrim comes)
+##   --test-snuffer=<n>           two days after that, the same: he who puts the lamps out is on his way, the player by the outermost (Snuffer; n 4 or more, with
+##                                --time=night, and on the new map with --test-altar-tier=1: its first road has two; alone)
 ##   --test-shower[=<0..60>[:<0..1>]]   the day of the world's many stars (StarShower), so many seconds before the first is seen (5; 0: in its morning), and
 ##                                how far out in the picture that one sets out (Star3D.SETS_OUT); alone
 ##   --test-night-glow=<0..4>     how much of its own colours a heretic gives off at night and in a dungeon (Cards3D.OWN_LIGHT; 0: none), and the hare below
@@ -211,11 +217,11 @@ extends RefCounted
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
-##   --test-room=<ambush|ambush2|buried|chapel|hauler|mark|procession|roof|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
+##   --test-room=<ambush|ambush2|buried|chapel|find:0..1|hauler|mark|procession|roof|runner|tomb>  offline: start with the iron gear on the middle of the first (second) dungeon's ambush room, which springs,
 ##                                or before the second one's tomb, or in sight of the first one's chapel, those in it gathered, or (with --time=night) where the procession comes by,
 ##                                or beside the last one of a fight, who runs for help, or in sight of the elite of the day (whether anybody asks for it or not),
 ##                                or in sight of who carries the load of the day,
-##                                or before the ore with the buried room behind it
+##                                or before the ore with the buried room behind it, or in the room with the second one's quiet thing of a day (silver, a lantern)
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
 ##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
@@ -326,6 +332,8 @@ var test_resource: int = -1
 ## docs/design/combat.md §3: the choice slot is open (offline), and the light goes down before a big blow of its.
 var test_choice: bool = false
 var test_choice_dark: bool = false
+## A DrawAim.Follow, -1 as nobody said one (DrawAim.FOLLOWS).
+var test_draw: int = -1
 ## docs/design/combat.md "시프": play the thief (Thief), alone, on a world that is never saved.
 var test_thief: bool = false
 ## M9c, test only (the host): each named class's meter starts at that value when it joins (--test-start-resource).
@@ -360,6 +368,8 @@ var test_hello: StringName = &""
 var test_hello_north: bool = false
 var test_greet: String = ""  # "come" or "stroke"
 var test_hare: String = ""  # "below" or "home"
+## --test-mixed=<kind>: that kind of the first dungeon's is in the second one whatever the day (MixedDay; offline).
+var test_mixed: StringName = &""
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
 var test_near_creature: Array = []
@@ -368,6 +378,7 @@ var test_collection_kills: int = 0
 ## Its page full, its benefit lit ("": no).
 var test_collection_page: String = ""
 var test_road: int = -1
+var test_snuffer: int = 0
 ## --test-shower: the seconds before it (-1: no).
 var test_shower: int = -1
 var test_shower_out: float = -1.0
@@ -380,6 +391,8 @@ var test_bits_size: float = 1.0
 var test_hero_light: float = -1.0
 ## --test-words (0: MapCam.LETTER, made whole).
 var test_words: float = 0.0
+## --look (empty: as the map has it).
+var look: String = ""
 ## --test-cast-look (below 0: CastFx.Look.RULE).
 var test_cast_look: int = -1
 ## --test-arc (below 0: SkillVfx.ARC_SEEN).
@@ -479,7 +492,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	return out
 
 
-const TEST_ROOMS: PackedStringArray = ["ambush", "ambush2", "chapel", "procession", "runner", "tomb", "mark", "buried", "hauler", "roof"]
+const TEST_ROOMS: PackedStringArray = ["ambush", "ambush:1", "ambush:2", "ambush2", "ambush2:1", "ambush2:2", "chapel", "procession", "runner", "tomb", "tomb:1", "tomb:2", "mark", "buried", "hauler", "roof", "find:0", "find:1"]
 
 
 ## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.
@@ -843,6 +856,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_hare = "below" if value.is_empty() else value
 				if not o.test_hare in ["below", "home"]:
 					o.errors.append("%s: expected --test-hare[=home]" % raw)
+			"test-mixed":
+				o.test_mixed = StringName(value)
+				if not Config.HERETIC_MIX["dungeon"].has(o.test_mixed):
+					o.errors.append("%s: expected --test-mixed=<%s>" % [raw, "|".join(Config.HERETIC_MIX["dungeon"].keys())])
 			"test-no-creatures":
 				o.test_no_creatures = true
 			"test-room":
@@ -924,6 +941,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-hero-light=<0..9>" % raw)
 				else:
 					o.test_hero_light = value.to_float()
+			"look":
+				if value != "ma":
+					o.errors.append("%s: expected --look=ma" % raw)
+				else:
+					o.look = value
 			"test-words":
 				if not value.is_valid_float() or value.to_float() < 1.0 or value.to_float() > 20.0:
 					o.errors.append("%s: expected --test-words=<1..20>" % raw)
@@ -944,6 +966,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-road=<0..20>" % raw)
 				else:
 					o.test_road = value.to_int()
+			"test-snuffer":
+				if not value.is_valid_int() or value.to_int() < Snuffer.LAMPS_LEAST or value.to_int() > 20:
+					o.errors.append("%s: expected --test-snuffer=<%d..20>" % [raw, Snuffer.LAMPS_LEAST])
+				else:
+					o.test_snuffer = value.to_int()
 			"test-shower":
 				var of: PackedStringArray = (value if not value.is_empty() else "5").split(":")
 				if of.size() > 2 or not of[0].is_valid_int() or of[0].to_int() < 0 or of[0].to_int() > 60 \
@@ -982,6 +1009,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-choice[=dark]" % raw)
 				o.test_choice = true
 				o.test_choice_dark = value == "dark"
+			"test-draw":
+				if DrawAim.WORDS.has(value):
+					o.test_draw = DrawAim.WORDS[value]
+				else:
+					o.errors.append("%s: expected --test-draw=<off|all|near|held>" % raw)
 			"test-thief":
 				o.test_thief = true
 			"test-start-resource":
@@ -1032,6 +1064,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 	if o.join and not o.world_name.is_empty():
 		# M13b: ● R54 the world is the host's (a client plays the host's world and never writes it); a client brings its character.
 		o.errors.append("--world: the world is the host's (--host --world=<name>); a client joins with --character=<name>")
+	if not o.look.is_empty() and (o.host or o.join):
+		o.errors.append("--look: a game alone; not with --host / --join")
 	if o.map_new and (o.no_village or o.village >= 0):
 		o.errors.append("--map=new: brings its own village; not with --village / --no-village")
 	if not o.bench.is_empty():

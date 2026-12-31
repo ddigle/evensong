@@ -21,6 +21,9 @@ const VIEW: Vector2 = Vector2(512.0, 288.0)  # what those are for
 var under: SubViewport
 var above: SubViewport
 var signs: SubViewport
+## Whether anything was drawn on `signs` in the frame before: else what gives way to a warning need not ask for one, dot by dot. A warning so is a frame old
+## when they do.
+var any: bool = true
 var corner: Vector2 = Vector2.ZERO
 var size: Vector2i = SIZE
 ## `above`'s: another one where its px are not the ground's (Cards3D.written). A new map's `above` is as large as the drawn picture (write).
@@ -94,6 +97,17 @@ func follow(center: Vector2, above_center: Vector2) -> void:
 	signs.canvas_transform = Transform2D(0.0, -corner)
 	if not _reach.has_area():
 		above.canvas_transform = Transform2D(0.0, -above_corner)
+	any = RenderingServer.get_rendering_device() == null or RenderingServer.viewport_get_render_info(signs.get_viewport_rid(),
+		RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME) > 0  # what else draws may not count
+
+
+## What the shaders with warned.gdshaderinc in them go by, for this frame.
+func tell_signs(to: Array[ShaderMaterial]) -> void:
+	for m: ShaderMaterial in to:
+		m.set_shader_parameter(&"signs", signs.get_texture())
+		m.set_shader_parameter(&"flat_at", corner)
+		m.set_shader_parameter(&"flat_size", Vector2(size))
+		m.set_shader_parameter(&"signs_any", any)
 
 
 ## A new map's upper picture: a px of the drawn picture for each of its own, `big` of them to a px of the game's, from world px `sheet`'s corner on. What is

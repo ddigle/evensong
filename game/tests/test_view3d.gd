@@ -1147,8 +1147,51 @@ func _check_shed(view: View3D) -> void:
 
 
 
+## Ground taken back: a faint line round the shrine the row speaks of, on the ground's own tiles, and light round it once when the last ash is gone.
+func _check_edge(view: View3D) -> void:
+	var main: Main = view.main
+	var rite: Rite3D = view.rite
+	var c: Vector2i = Vector2i((main.player.position / Config.TILE).floor())
+	var before: int = rite.get_child_count()
+	rite.show_edge(c)
+	rite.show_edge(c)
+	check(rite.edge != null and rite.get_child_count() == before + 1, "one line, told each frame")
+	var mid: Vector2 = rite.edge.get_instance_shader_parameter(&"mid")
+	var reach: float = rite.edge.get_instance_shader_parameter(&"reach")
+	var inside: Array[Vector2i] = []
+	for y: int in range(-4, 5):
+		for x: int in range(-4, 5):
+			var q: Vector2 = ((Vector2(c + Vector2i(x, y)) + Vector2(0.5, 0.5)) * Config.TILE - mid).abs()
+			var far: int = int(reach / Config.TILE + 0.5)
+			if range(far + 1).all(func(i: int) -> bool: return (Vector2(i, far - i) * Config.TILE - Vector2(8, 8) - q).max(Vector2.ZERO).length() > 0.0):  # as in rite.gdshader
+				inside.append(c + Vector2i(x, y))
+	var count: Array[Vector2i] = Reclaimed.round_of(c)
+	check(inside.size() == count.size() and count.all(func(t: Vector2i) -> bool: return inside.has(t)), "round the middles of the tiles that count and no other's (%d, %d)" % [inside.size(), count.size()])
+	check_eq(rite.edge.get_instance_shader_parameter(&"grow"), 0.0, "no light has run yet")
+	var faint: MeshInstance3D = rite.edge
+	rite.take_back(c)
+	rite.show_edge(Walls.NO_CELL)
+	check(rite.runs == 1 and rite.edge == null and rite.run != null and faint.is_queued_for_deletion(), "taken back: the light's own line is there instead")
+	main.ash_back = c
+	view._follow_ash()
+	check(rite.runs == 2 and main.ash_back == Walls.NO_CELL and main.current_map == Config.MAP_SURFACE, "the game says so once")
+	var foe: HereticSim = HereticSim.new()
+	foe.state = HereticSim.State.CHASE
+	foe.pos = main.player.sim_position
+	main.arena_here().heretics.append(foe)
+	main.ash_back = c
+	view._follow_ash()
+	check(rite.run == null and rite.runs == 2 and main.ash_back == Walls.NO_CELL, "a fight: it goes, and none begins")
+	main.arena_here().heretics.erase(foe)
+	rite.runs = 1
+	rite.show_edge(c)
+	rite.show_edge(Walls.NO_CELL)
+	check(rite.edge == null and rite.runs == 1, "gone with the row, and no light for that")
+
+
 ## A purification: one wave for the tiles of one moment, none for those that wait for the altar's ring; its plants come up one by one.
 func _check_rite(view: View3D) -> void:
+	_check_edge(view)
 	var pv: PurifyView = view.world.purify_view
 	check(not pv.drawn and not pv.ash_layer.visible, "the flat lines are not drawn")
 	var c: Vector2i = Vector2i((view.main.player.position / Config.TILE).floor())
@@ -1272,6 +1315,62 @@ func _check_sails(view: View3D) -> void:
 	for i: int in 2:
 		parts[i].sprite.visible = hidden[i]
 		view.solids._look(parts[i])
+
+
+## The bell tower's stages stand in the plot, no higher than the last; its bell hangs in it, swings when it is struck, and comes to rest.
+func _check_bell(view: View3D) -> void:
+	var stage: SolidStage = view.solids.stage
+	var foot: Vector2 = view.main.player.sim_position
+	var tower: SolidStage.Seen = null
+	var tall: float = 0.0
+	for key: StringName in Solids3D.TOWERS:
+		if tower != null:
+			stage.drop(tower)
+			tower.sprite.free()
+		if not check(SolidArt.has(key) and Solids3D.mesh(key) != null, "%s is a solid" % key):
+			return
+		tower = stage.make(key, foot)
+		view.main.world.entities.add_child(tower.sprite)
+		view.solids.follow(0.0)
+		var box: AABB = view.solids.shown[tower].mesh.get_aabb()
+		check(box.position.x > -1.6 and box.end.x < 1.6 and box.position.z > -1.75 and box.end.z < 1.75 and box.position.y > -0.05, "%s stands in its 3 x 2 cells (%s)" % [key, box])
+		check(box.end.y >= tall, "and is no lower than the one before (%.2f)" % box.end.y)
+		tall = box.end.y
+	var bell: SolidStage.Seen = stage.make(Solids3D.BELL, foot)
+	tower.hang(bell.sprite, Solids3D.BELL_AT)
+	view.main.world.entities.add_child(bell.sprite)
+	view.solids.follow(0.0)
+	var n: MeshInstance3D = view.solids.shown[bell]
+	var up: float = n.position.y - view.solids.shown[tower].position.y
+	check(up > 4.0 and up < tall - 1.4, "the bell hangs under the roof (%.2f of %.2f)" % [up, tall])
+	view.solids.follow(0.1)
+	check(n.basis.is_equal_approx(Basis.IDENTITY), "still till it is struck")
+	var most: Array[float] = [0.0, 0.0]
+	stage.strike(bell)
+	for i: int in 600:
+		view.solids.follow(1.0 / 60.0)
+		most[int(i >= 120)] = maxf(most[int(i >= 120)], n.basis.get_rotation_quaternion().get_angle())
+	check(most[0] > 0.3 and most[0] < 0.5 and most[1] > 0.02 and most[1] < most[0] * 0.5, "struck: it swings (%.2f), then less (%.2f)" % most)
+	check(n.basis.is_equal_approx(Basis.IDENTITY) and view.solids._bells.is_empty(), "and is still again")
+	for i: int in 3:  # three strokes, 2.5 s apart
+		stage.strike(bell)
+		for k: int in 150:
+			view.solids.follow(1.0 / 60.0)
+			most[0] = maxf(most[0], n.basis.get_rotation_quaternion().get_angle())
+	check(most[0] < 0.6, "struck three times it goes no wilder (%.2f)" % most[0])
+	for i: int in 600:
+		view.solids.follow(1.0 / 60.0)
+	stage.strike(bell)
+	view.solids.setup(stage, view.solids.ground)
+	view.solids.follow(0.1)
+	check(n.basis.is_equal_approx(Basis.IDENTITY), "rung before anybody came to see it: still")
+	stage.strike(bell)
+	for e: SolidStage.Seen in [bell, tower] as Array[SolidStage.Seen]:
+		stage.drop(e)
+		e.sprite.free()
+	view.solids.follow(0.1)
+	view.solids.follow(0.1)
+	check(stage.struck.is_empty() and view.solids._bells.is_empty(), "taken down as it rings: nothing is left of it")
 
 
 ## The miller's pinwheel (VillageView.TALES): its sails sit on its hub, as round as they were made, turn by the wind and go with it.
@@ -1539,6 +1638,7 @@ func _check_game() -> void:
 	lit_one.free()
 	await await_frames(2)
 	check(me.glows.any(func(m: Variant) -> bool: return is_instance_valid(m) and m is AltarMark), "and so does the altar he carries")
+	check(me.glows.has(main.player.talent_light), "and the light of his talents before his hand")
 	var had: int = view.world.entities.get_child_count()
 	var flash: AltarRaise = AltarRaise.new(Vector2(100, 100), 90.0, true)
 	view.world.add_child(flash)
@@ -1567,6 +1667,7 @@ func _check_game() -> void:
 			break
 	check_eq(seen_up, 1, "the well was put up")
 	_check_sails(view)
+	_check_bell(view)
 	await _check_pinwheel(main, view)
 	_check_danced(view)
 	var tree_at: Vector2i = world.fixtures._turning.keys()[0]
@@ -2376,7 +2477,7 @@ func _check_takes(main: Main, view: View3D) -> void:
 	p.action_item = was[1]
 	p.action_tick = was[2]
 	p.facing = was[3]
-	check(Takes3D._may_cast("cleric") and not Takes3D._may_cast("miner"), "a cleric's heal looks as a drink does")
+	check(Takes3D.may_cast("cleric") and not Takes3D.may_cast("miner"), "a cleric's heal looks as a drink does")
 	for i: int in bag.size():
 		p.inventory.slots[i] = bag[i]
 	t.follow(p, 0.0)

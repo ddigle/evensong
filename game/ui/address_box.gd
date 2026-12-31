@@ -1,10 +1,17 @@
 class_name AddressBox
 extends VBoxContainer
-## 2-4: what a host tells friends: this machine's useful addresses (RoomAddress.local_rows), each with 복사 (the text 들어가기 takes), and the
-## port. On the start menu's 방 열기 screen and in a host's pause menu.
+## 2-4: what a host tells friends: this machine's useful addresses (RoomAddress.local_rows), each with 복사 (the text 들어가기 takes), and what a
+## friend elsewhere needs. On the start menu's 방 열기 screen and in a host's pause menu.
 
 ## How long 복사 says 복사됨 (PROVISIONAL).
 const COPIED_SEC: float = 1.5
+const FAR_READY: String = "떨어져 있으면 둘 다 Tailscale 앱을 켜 두어야 합니다"
+const FAR_NEEDS: String = "떨어져 있는 친구와는 둘 다 Tailscale 앱이 필요합니다"
+## Where each works, where there is little room.
+const SMALL: Dictionary[String, String] = {RoomAddress.TAILSCALE: "떨어진 친구", RoomAddress.LAN: "한집 친구"}
+
+## In the pause menu the room's list stands beside it (NamesKo.ROOM_LINE_MAX_W).
+var small: bool = false
 
 var _rows: GridContainer
 var _port: Label
@@ -31,14 +38,21 @@ func fill(rows: Array[Array], port: int) -> void:
 		var address: Label = MenuTheme.label(text)
 		address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_rows.add_child(address)
-		_rows.add_child(MenuTheme.label(str(row[1]), UiText.DIM))
+		var where: String = str(row[1])
+		if small and SMALL.has(where):
+			where = SMALL[where]
+		_rows.add_child(MenuTheme.label(where, UiText.DIM))
 		var b: Button = MenuTheme.button("복사", Callable(), 44)
 		b.pressed.connect(_copy.bind(b, text))
 		_rows.add_child(b)
 	_rows.visible = not rows.is_empty()
-	# The port also without an address: a friend on this machine (127.0.0.1) or one who knows the address still needs it.
-	var port_text: String = "포트 %d (UDP)" % port
-	_port.text = port_text if not rows.is_empty() else "쓸 수 있는 주소가 없습니다. Tailscale을 켜세요.\n" + port_text
+	# The port only where it is not the usual one, or without an address: a friend on this machine (127.0.0.1) or one who knows the address still needs it.
+	var port_text: String = "\n포트 %d (UDP)" % port
+	if rows.is_empty():
+		_port.text = "쓸 수 있는 주소가 없습니다. Tailscale을 켜세요." + port_text
+		return
+	var far: bool = rows.any(func(row: Array) -> bool: return str(row[1]) == RoomAddress.TAILSCALE)
+	_port.text = (FAR_READY if far else FAR_NEEDS).replace("둘 다 ", "둘 다\n" if small else "둘 다 ") + ("" if port == Config.DEFAULT_PORT else port_text)
 
 
 func _copy(b: Button, text: String) -> void:

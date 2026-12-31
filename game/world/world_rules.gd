@@ -107,6 +107,7 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 	a.tricks_on = true
 	if a.map_id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
+		a.snuffer = Snuffer.new()
 	if a.map_id != Config.MAP_DUNGEON2:
 		a.watch = ShrineWatch.new()
 	if a.map_id == Config.MAP_DUNGEON:
@@ -125,12 +126,15 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 		a.runner = Runner.new()
 		a.mark = DayMark.new()
 		a.hauler = Hauler.new()
+		a.first_visit = FirstVisit.new()
 		a.roof = LooseRoof.over(a.data)
 	if Tomb.on(a.data).has_area():
 		a.tomb = Tomb.new()
 		a.tomb.setup(Tomb.on(a.data), QuietRooms.tombs(a.data.world_seed, a.data.size, a.map_id))
 	if a.map_id == Config.MAP_DUNGEON2 and Config.BREATH:
 		a.breath = Breath.new()
+	if a.map_id == Config.MAP_DUNGEON2:
+		a.find = DayFind.new()
 
 
 ## A test flag's heretics on tiles `cells` of arena `a` (--test-heretic, --test-dungeon-heretic), each of its --test-heretic-kind.

@@ -122,6 +122,18 @@ func _check_shows(shows: PackedStringArray = GearShow.SHOWS) -> void:
 			"mend":
 				var mend: Crafting.Recipe = Crafting.recipe(&"repair_sword_t1")
 				check(main.crafting_open() and main.hud.crafting.selected_recipe() == mend and main.hud.crafting.mends_from_chest(mend, mend.inputs[0].item), "mend: the row, its iron the chest's")
+			"talents", "talents_over":
+				var cut: Crafting.Recipe = main.hud.crafting.selected_recipe() if main.crafting_open() else null
+				var four: int = main.hud.crafting.recipes.filter(func(r: Crafting.Recipe) -> bool: return r.rune > 0).size()
+				check(cut != null and cut.rune == Talents.LEADER and main.hud.card_now() != null and four == 2, "%s: its row and card, and the other's (%d)" % [what, four])
+				check_eq(main.hud.card_now().says(NamesKo.talent_goes(Talents.FANGS)), what == "talents_over", "%s: what it takes the place of" % what)
+				check(Crafting.refusal(cut, main.player.class_id(), main.player.inventory).is_empty(), "%s: he has what it takes" % what)
+				check(main.hud.crafting.in_view(main.hud.crafting.selected), "%s: the row is in the picture" % what)
+			"talents_hat":
+				var row: Crafting.Recipe = main.hud.crafting.selected_recipe() if main.crafting_open() else null
+				check(row != null and row.rune == Talents.SPITS and row.output == &"hat_t2" and main.hud.card_now() != null, "talents_hat: the hat's row and card")
+				check(main.hud.crafting.selected > 0 and main.hud.crafting.in_view(main.hud.crafting.selected), "talents_hat: the row is in the picture (%d)" % main.hud.crafting.selected)
+				check(Crafting.refusal(row, main.player.class_id(), main.player.inventory).is_empty(), "talents_hat: he has what it takes")
 			"hammer", "hammered":
 				var h: Hammer = main.hud.crafting.hammer
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)
