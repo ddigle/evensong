@@ -282,7 +282,7 @@ func _check_tune(main: Main, at: Crafting.StationAt, piece: ItemStack) -> void:
 ## A new piece is as hot as a mended one, whatever it is; nothing else is. The blow is on that very piece, makes no other, and left alone costs nothing.
 func _check_new(main: Main, at: Crafting.StationAt) -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
-		check_eq(Hammer.heats(r), r.station == Crafting.ANVIL and r.rune == 0 and Gear.max_durability(r.output) > 0, "%s: hot or not" % r.id)
+		check_eq(Hammer.heats(r), r.station == Crafting.ANVIL and not r.for_him() and Gear.max_durability(r.output) > 0, "%s: hot or not" % r.id)
 	var inv: Inventory = main.player.inventory
 	var kept: Array[ItemStack] = inv.slots.duplicate()
 	var panel: CraftingPanel = main.hud.crafting

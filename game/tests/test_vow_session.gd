@@ -491,7 +491,14 @@ func _check_tomb(host: bool) -> void:
 		if how == "not in the room":
 			_p.teleport(Arena.spawn_feet(t.floor.position - Vector2i(9, 9)))
 		_sees()
-		check_eq(_main.hud.tomb_line, "" if how == "not in the room" else NamesKo.vow_now(TOMB, FightRecord.new(), id, _p.class_id()), "%s: shut" % what)
+		var shut: FightRecord = FightRecord.new()
+		shut.pack = 0 if host else -1
+		check_eq(_main.hud.tomb_line, "" if how == "not in the room" else NamesKo.vow_now(TOMB, shut, id, _p.class_id()), "%s: shut" % what)
+		if how == "told of":  # a friend pressed F: who is in it, and so how many
+			_main._on_told(NetProtocol.Note.TOMB_WARNED, t.rect.position, Tomb.warning(3, 1), Config.MAP_DUNGEON2)
+			_sees()
+			shut.pack = 1
+			check(_main.hud.tomb_line == NamesKo.vow_now(TOMB, shut, id, _p.class_id()) and _main.hud.tomb_line.contains("0/%d" % Vow.blows(TOMB, _p.class_id(), shut)), "%s: %s" % [what, _main.hud.tomb_line])
 		if how == "another's opening":
 			_to(Config.MAP_SURFACE)
 			_sees()
@@ -510,9 +517,10 @@ func _check_tomb(host: bool) -> void:
 			check(_main.vow.taken == TOMB and not _said("깨졌습니다"), "%s: held for the next" % what)
 			continue
 		check(_main.vow.begun and _main._vow_unsaved, "%s: begun, and his file is to know" % what)
+		t.record.pack = 1 if how == "told of" else 0
 		check_eq(_main.hud.tomb_line, NamesKo.vow_now(TOMB, t.record, id, _p.class_id()), "%s: his line" % what)
 		if how == "told of":
-			var most: int = Vow.number(TOMB, "blows", _p.class_id())
+			var most: int = Vow.blows(TOMB, _p.class_id(), t.record)
 			_hears(_at_tomb(id, 0, most), id, FightRecord.TOMB)
 			_sees()
 			check(_main.hud.tomb_line.contains("%d/%d" % [most, most]), "%s: %s" % [what, _main.hud.tomb_line])
@@ -522,6 +530,10 @@ func _check_tomb(host: bool) -> void:
 			var note: NetProtocol.ShotEvent = SessionHost._note_event(NetProtocol.Note.TOMB_WON, t.rect.position, 0, Config.MAP_DUNGEON2)
 			_main.net.client.combat.on_shots(NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_DUNGEON2, [note] as Array[NetProtocol.ShotEvent])))
 			check(_main.net.client.combat.fight_on(FightRecord.TOMB, id) == null, "%s: won by others: the next one begins with nothing" % what)
+			for state: int in [WorldData.PLACEABLE_TOMB_EMPTY, WorldData.PLACEABLE_TOMB_SEALED]:
+				_set_tomb(below, state)
+				_sees()
+			check_eq(_main._tomb_told, -1, "%s: brought back, others may be in it" % what)
 			continue
 		if how == "left":
 			_p.teleport(Arena.spawn_feet(t.floor.position - Vector2i(9, 9)))

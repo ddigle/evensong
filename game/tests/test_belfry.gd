@@ -9,10 +9,12 @@ const NOON: int = 18000
 func run() -> Array[String]:
 	_check_shares()
 	_check_begins()
+	_check_number()
 	for kind: int in KINDS:
 		_check_site(kind)
 	_check_refit()
 	_check_talk()
+	await _check_asked()
 	for kind: int in KINDS:
 		await _check_played(kind)
 	return failures
@@ -92,8 +94,22 @@ func _check_begins() -> void:
 	check(not Belfry.dawn(d), "the houses are not up: the four do not live here yet")
 	d = _village(Village.Kind.OAK)
 	var put: Callable = func(e: EditLog.WorldEdit) -> void: EditLog.apply_to_data(d, e)
-	check(Morning.break_on(d, [], [], put).tower == 0 and Belfry.stage(d.progress) == 0, "a session's morning does not begin it")
-	check(Morning.break_on(d, [], [], put, false, true).tower == 1 and Belfry.stage(d.progress) == 1, "one alone does")
+	check(Morning.break_on(d, [], [], put).tower == 1 and Belfry.stage(d.progress) == 1, "its morning begins it")
+	check_eq([Morning.look(d, [], {}, 0).tower, Morning.look(d, [], {}, 1).tower, Morning.look(d, [], {}).tower], [1, 0, 0], "a guest who saw none before hears of it, one who did does not")
+
+
+## Its number as the guests of a session have it.
+func _check_number() -> void:
+	var p: WorldProgress = WorldProgress.new()
+	var its: WorldProgress = WorldProgress.new()
+	for row: Array in [[0, 0], [16, 16], [31, 31], [16 * 4 + 5, 69], [80, 80], [7, 0], [83, 80], [255, 80]]:
+		var had: int = row[0]
+		var goes: int = row[1]
+		p.tales[Belfry.KEY] = had
+		check(Belfry.number(p) == goes and Belfry.is_number(Belfry.number(p)), "%d goes out as %d" % [had, Belfry.number(p)])
+		Belfry.follow(its, Belfry.number(p))
+		check(Belfry.stage(its) == Belfry.stage(p) and Belfry.given_by(its) == Belfry.given_by(p) and its.tales.has(Belfry.KEY) == (Belfry.stage(p) > 0), "%d: the guest has the same" % had)
+	check([1, 15, 81, 255].all(func(n: int) -> bool: return not Belfry.is_number(n)), "what is none")
 
 
 ## Its site is taken by nothing else, waits till it has begun, and shuts nobody out of anything.
@@ -213,8 +229,140 @@ func _check_talk() -> void:
 	for i: int in 6:
 		for id: StringName in VillagerTalk.IDS:
 			var r: VillagerTalk.Reply = session.talk(id, p, bag, DayClock.Phase.DAY)
-			check(r.share == null and r.text != NamesKo.TOWER_BEGINS and not r.text.contains("종루"), "a session: %s says nothing of it (%s)" % [id, r.text])
-	check(bag.count_of(&"log") == 50 and session.prompt(&"farmer", p, bag) == NamesKo.TALK, "a session: nothing is handed over")
+			words.append(r.text)
+			check(r.share == null and (r.asked_share != null) == (i > 0 and VillagerTalk.held(bag, Belfry.ASKS[id]) >= Belfry.share(p, id).count and (id != &"miller" or i > 1)),
+				"a session: %s asks, then the host is to be asked (%d)" % [id, i])
+	check(words.count(NamesKo.TOWER_BEGINS) == 1 and bag.count_of(&"log") == 50 and Belfry.given_by(p).is_empty(), "a session: the miller begins there too, and nothing is taken here")
+	check_eq(session.prompt(&"farmer", p, bag), "건네기 · 통나무 20 · 종루", "a session: F says the same")
+
+
+func _reset(main: Main) -> void:
+	main.hud._note_texts.clear()
+	main.hud._kept_back.clear()
+
+
+## In a session (role set by hand: no peers needed for what is queued): F asks the host for it, he thanks once the host has it, and of what others give all hear.
+func _check_asked() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(3)
+	main.set_physics_process(false)
+	var p: WorldProgress = main.world_progress()
+	p.altar_tier = 2
+	main.raise_village()
+	for id: StringName in VillagerTalk.IDS:
+		p.serve(id)
+	p.tales[Belfry.KEY] = Belfry.SIXTEEN + 8  # the miller's was given before he came in
+	main.net.role = NetSession.Role.HOST
+	main._folk_data = null
+	main.day_clock.set_ticks(NOON)
+	_look(main)
+	_look(main)
+	var inv: Inventory = main.player.inventory
+	inv.add(&"log", 45)
+	_reset(main)
+	main._note_shares()
+	check(_told(main).is_empty(), "what was given before is no news")
+	main.talk_to(&"farmer")
+	main.talk_to(&"farmer")
+	main.talk_to(&"farmer")
+	var ops: Array[NetProtocol.InputFrame] = main.net.local_ops
+	check(ops.size() == 1 and NetProtocol.hand_is_share(ops[0]) and NetProtocol.hand_to(ops[0]) == &"farmer" and not ops[0].thing and ops[0].count == p.day & 0xFF and inv.count_of(&"log") == 45,
+		"F: one request to the host, and nothing done here (%d)" % ops.size())
+	var step: Callable = func(n: int) -> void:
+		for i: int in n:
+			main._ticks_run += 1
+			main._await_hand()
+			main._note_shares()
+	step.call(3)
+	check(main._asked != null and _told(main).is_empty(), "no answer yet")
+	VillagerTalk.take(inv, _share(&"log", 20))
+	step.call(2)
+	check(main._asked != null and _told(main).is_empty(), "the bag is here before the word of it: not yet")
+	p.tales[Belfry.KEY] = p.tale(Belfry.KEY) | Belfry._bit(&"farmer")
+	step.call(2)
+	check(main._asked == null and _told(main) == PackedStringArray([NamesKo.tower_gave(_share(&"log", 20), 2)]) and main._favour_unsaved, "thanked, once (%s)" % _told(main))
+	check(main.folk.views.any(func(v: VillagerView) -> bool: return v.bubble.words == NamesKo.TOWER_THANKS), "in his own words")
+	# the word of it before the bag
+	inv.add(&"planks", 20)
+	p.tales[Belfry.KEY] = p.tale(Belfry.KEY) & ~Belfry._bit(&"miller")
+	main._shares_told.erase(&"miller")
+	for i: int in 3:
+		main.talk_to(&"miller")
+	check(main._asked != null and main._asked.id == &"miller", "asked for the miller's")
+	_reset(main)
+	p.tales[Belfry.KEY] = p.tale(Belfry.KEY) | Belfry._bit(&"miller")
+	step.call(3)
+	check(main._asked != null and _told(main).is_empty(), "given, and the bag as it was: whose it is is not known yet (%s)" % _told(main))
+	inv.clear()
+	inv.add(&"log", 25)
+	step.call(2)
+	check(main._asked == null and _told(main) == PackedStringArray([NamesKo.tower_gave(_share(&"planks", 20), 2)]), "his own after all (%s)" % _told(main))
+	# another is first: the bag is as it was
+	main.talk_to(&"smith")
+	inv.add(&"ingot_copper", 3)
+	main.talk_to(&"smith")
+	check(main._asked != null and main._asked.id == &"smith", "asked for the smith's")
+	_reset(main)
+	p.tales[Belfry.KEY] = p.tale(Belfry.KEY) | Belfry._bit(&"smith")
+	step.call(Main.SILVER_LATE_TICKS + 3)
+	check(main._asked == null and _told(main) == PackedStringArray(["다른 이가 종루에 구리 주괴 몫을 보탰습니다 · 남은 몫 하나"]) and inv.count_of(&"ingot_copper") == 3, "another was first, told of once (%s)" % _told(main))
+	# the last of a stage, and the dawn that comes before the word of it
+	main.talk_to(&"innkeeper")
+	inv.add(ItemDB.MONEY, 100)
+	main.talk_to(&"innkeeper")
+	check(main._asked != null and main._asked.id == &"innkeeper", "asked for the innkeeper's")
+	_reset(main)
+	check_eq(Belfry.give(p, &"innkeeper", inv), "", "the host takes that")
+	p.tales[Belfry.KEY] = 2 * Belfry.SIXTEEN
+	step.call(2)
+	check(main._asked == null and _told(main) == PackedStringArray([NamesKo.TOWER_FULL]), "his was the last of them (%s)" % _told(main))
+	# the same villager's of the next stage, from another
+	_reset(main)
+	p.tales[Belfry.KEY] = p.tale(Belfry.KEY) | Belfry._bit(&"smith")
+	step.call(1)
+	check(_told(main) == PackedStringArray(["다른 이가 종루에 구리 주괴 몫을 보탰습니다 · 남은 몫 셋"]), "a new stage: told of anew (%s)" % _told(main))
+	p.tales[Belfry.KEY] = 2 * Belfry.SIXTEEN
+	# the host takes none of it
+	main.talk_to(&"farmer")
+	main.talk_to(&"farmer")
+	inv.add(&"log", 10)
+	main.talk_to(&"farmer")
+	_reset(main)
+	check(main._asked != null, "asked for the farmer's next")
+	step.call(Main.BLOW_WAIT_TICKS + 2)
+	check(main._asked == null and Belfry.given_by(p).is_empty() and inv.count_of(&"log") == 35, "no answer: F asks again")
+	# a guest gives: the host's machine writes that down too
+	main.world_name = "belfry"
+	main._save_task = 0  # one is under way: it waits, and nothing is written here
+	main._progress_seen = -1
+	main._tick_progress_saves()
+	main._favour_unsaved = false
+	main._tick_progress_saves()
+	check(not main._favour_unsaved, "nothing new: nothing to save")
+	p.tales[Belfry.KEY] = p.tale(Belfry.KEY) | Belfry._bit(&"miller")
+	main._tick_progress_saves()
+	check(main._favour_unsaved, "a guest's share: to be saved")
+	main._favour_unsaved = false
+	main._tick_progress_saves()
+	check(not main._favour_unsaved, "once")
+	# a guest who was below as it was finished, and comes up a day later: it rang last evening
+	var m: Morning = Morning.new()
+	m.tower = Belfry.STAGES + 1
+	main.take_morning(m)
+	check_eq(main.visit.tower_on, p.day, "heard of on the morning it stands")
+	main.visit.tower_on = p.day - 1
+	main.take_morning(m)
+	check_eq(main.visit.tower_on, p.day - 1, "heard of later: it stood already")
+	main._save_task = -1
+	main.world_name = ""
+	_check_guest_mornings(main, p)
+	main.net.client = null
+	main.net.role = NetSession.Role.OFFLINE
+	main.queue_free()
+	await await_frames(1)
+	Village.new_kind = Village.Kind.NONE
 
 
 func _look(main: Main) -> void:
@@ -232,6 +380,52 @@ func _dawn(main: Main) -> PackedStringArray:
 	_look(main)
 	main._note_daylight(DayClock.Phase.DAWN, DayClock.Phase.DAY)
 	return _told(main)
+
+
+## A guest finds out what the dawn built by the number his host sent (Main._look_for_morning): also when that comes a moment before his own clock turns over, and
+## when he comes up on a later day.
+func _check_guest_mornings(main: Main, p: WorldProgress) -> void:
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = SessionClient.new(main.net)
+	var hour: NetProtocol.WorldState = NetProtocol.WorldState.new()
+	hour.day = p.day
+	main.net.client.hour = hour
+	main._day_seen = 0
+	var dawn: Callable = func(stage: int, early: bool) -> void:
+		if early:
+			hour.day = p.day + 1
+			Belfry.follow(p, stage * Belfry.SIXTEEN)
+			main._look_for_morning()
+		p.begin_day(p.day + 1)
+		main._look_for_morning()
+		Belfry.follow(p, stage * Belfry.SIXTEEN)
+		hour.day = p.day
+		for i: int in Main.MORNING_WAIT_TICKS + 2:
+			main._look_for_morning()
+	var way: Vector2 = Belfry.foot(main.world.data) - main.player.sim_position
+	Belfry.follow(p, 2 * Belfry.SIXTEEN)
+	_reset(main)
+	for i: int in Main.MORNING_WAIT_TICKS + 2:
+		main._look_for_morning()
+	check(not _told(main).has(NamesKo.tower_dawn(2, way)), "the day he came in on: what stood then is no news (%s)" % _told(main))
+	dawn.call(3, false)
+	check(_told(main).has(NamesKo.tower_dawn(3, way)), "the next: a stage further (%s)" % _told(main))
+	_reset(main)
+	dawn.call(3, false)
+	check(not _told(main).has(NamesKo.tower_dawn(3, way)), "a dawn that built nothing (%s)" % _told(main))
+	_reset(main)
+	dawn.call(4, true)
+	check(_told(main).has(NamesKo.tower_dawn(4, way)), "the host's word a moment before his own clock (%s)" % _told(main))
+	_reset(main)
+	main.visit.tower_on = -1
+	main.current_map = Config.MAP_DUNGEON
+	dawn.call(5, false)
+	var stood: int = p.day
+	check(not _told(main).has(NamesKo.tower_dawn(5, way)), "below: he has yet to hear of it")
+	dawn.call(5, false)
+	main.current_map = Config.MAP_SURFACE
+	main._look_for_morning()
+	check(_told(main).has(NamesKo.tower_dawn(5, way)) and main.visit.tower_on == stood and p.day == stood + 1, "up a day later: told, and it rang last evening already (%s)" % _told(main))
 
 
 ## In the game: from the dawn that stakes the site out to the evening the bell rings, below too.

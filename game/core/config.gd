@@ -805,8 +805,8 @@ const STATION_RECIPES: Array = [
 ]
 ## PROVISIONAL (● gameplay-design §3.0 R11: tier 1 is anyone's at the anvil, ○ §3.5 too; the items, numbers and kinds are not
 ## in the docs): each tier-1 weapon is its class's basic weapon made better (Config.CLASS_WEAPONS: same body action, same
-## attack shape, the miner's pickaxe mines exactly as the pickaxe does), by base item. Gear never changes looks (● game-concept
-## §12 R21 default looks): the picture is the base weapon's.
+## attack shape, the miner's pickaxe mines exactly as the pickaxe does), by base item. Gear never changes the small body's looks
+## (● game-concept §12 R21 default looks): the picture is the base weapon's. A tall figure's hand shows the tier (TallActs.held).
 const GEAR_T1_BASE: Dictionary[StringName, StringName] = {
 	&"sword_t1": &"sword", &"bow_t1": &"bow", &"holy_light_t1": &"holy_light", &"pickaxe_t1": &"pickaxe",
 	&"sickle_t1": &"sickle",
@@ -1880,6 +1880,17 @@ const FIRST_NAMES: Array[StringName] = [&"first_ambush", &"first_chapel", &"firs
 ## from the start, docs/design/balance.md). The ids are in the character files.
 const AFRESH_BOSS: StringName = CALL_SAINT
 const AFRESH_NAMES: Dictionary[StringName, int] = {&"empty_handed": 0, &"unstopped": 10}
+## A name's gleam (Vow.gleams; ○ 총괄, docs/design/gear-late.md "이름을 벼리기"): GLEAM_INGOTS of silver at the anvil, once for each name, and what flies off the foe
+## his silver weapon meets has its colour while it goes by that name (Feel). One for each sort of deed, by the boss the vow was for; DEED_DAY, DEED_AFRESH and
+## DEED_FIRST the others: fifteen could not be told apart. PROVISIONAL (chosen by their distance in OKLab, x100: 14 or more from each other, 8.8 from every colour
+## that says something, the elements, silver, the talents, the elites, a shield, the warnings, the numbers, but the saint's from the light of a healing, 6.9;
+## nobody has seen them in the game).
+const GLEAM_INGOTS: int = 1
+const DEED_DAY: StringName = &"day"
+const DEED_AFRESH: StringName = &"afresh"
+const DEED_FIRST: StringName = &"first"
+const GLEAMS: Dictionary[StringName, Color] = {CALL_LEADER: Color8(0x5a, 0x86, 0xff), CALL_SAINT: Color8(0xff, 0xf0, 0x00), TOMB_ROOT: Color8(0x58, 0xb0, 0x30),
+	DEED_DAY: Color8(0x2f, 0xbf, 0xb0), DEED_AFRESH: Color8(0xff, 0xc8, 0xa8), DEED_FIRST: Color8(0xa8, 0x66, 0x4a)}
 ## PROVISIONAL (○): where two or more fought, a vow is kept only by one who did so much (percent) of his part, the boss's HP by as many as they were:
 ## damage dealt, HP healed and damage his oath kept from anyone (FightRecord.given). Standing far off is no way to take no blow.
 const VOW_SHARE_PCT: int = 50
@@ -1891,6 +1902,10 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
 	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}},
 	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 4}}}
+## The tomb's, where another pack than the first is in it (TOMB_TURNS' index -> class -> the most blows, "" = every other class). PROVISIONAL (○ 총괄): the bloated strike
+## less often and harder, so by the numbers above 45 to 97 % of 40 fights a class kept it (the same bot in silver); by these 35 to 52 %. The root with hounds: 20 to 47 %
+## by those above.
+const TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {1: {"": 1, "archer": 2}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -2187,7 +2202,7 @@ const ROAM_DRIVE_SPEED: float = 26.0
 const ROAM_SEEK_TILES: int = 6000
 const ROAM_STEP_TILES: int = 250
 ## PROVISIONAL (○ docs/design/foes.md, 발굴 5): the second dungeon's sealed tomb (Tomb), once a world. TOMB_FOOTPRINT tiles, two of floor
-## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK hounds for one player (TOMB_PER_PLAYER_PCT
+## round it in a room of TOMB_ROOM_MIN. F twice within TOMB_SURE_TICKS opens it; TOMB_RISE_TICKS later TOMB_PACK foes (TOMB_TURNS) for one player (TOMB_PER_PLAYER_PCT
 ## percent more for each of the others, TOMB_PLAYERS_MAX at most) come up round it, none nearer to a player than TOMB_CLEAR_PX while there is room; TOMB_PACKS packs in all, the next
 ## TOMB_RISE_TICKS after the one before is dead or TOMB_PACK_TICKS after it came (TOMB_CROWD), an elite root with the last. The root dead, it is won, and TOMB_REWARD
 ## lies before the tomb. tools/tomb_bot.gd in iron, five classes with 4 worlds each, one who never dodges / one who does: 5 x 3 won 19 and 20 of 20 in
@@ -2197,11 +2212,16 @@ const TOMB_ROOM_MIN: Vector2i = Vector2i(7, 6)
 const TOMB_SURE_TICKS: int = 5 * 60
 const TOMB_RISE_TICKS: int = 90
 const TOMB_PACK: int = 5
+## PROVISIONAL (○ 총괄, docs/design/foes.md "봉인된 무덤"): who its packs are of, each over and over: as it is found, then each time it was brought back the next
+## of these, and round again (Tomb.turn_of). One is told from another by the first press's words (NamesKo.TOMB_INSIDE). HP lost alone, next to the hounds' (a bot in iron,
+## five classes, 80 fights each; +- one standard error): the bloated +3.5 +-4.0, a root to four hounds -4.4 +-3.4; a novice +11.1 +-5.2 and -21.9 +-4.9, who
+## falls in 24, 10 and 11 of the 80. By turns hounds and bloated, or roots, were much easier (a novice 42 and 38 less).
+const TOMB_TURNS: Array = [[&"hound"], [&"bloated"], [&"root", &"hound", &"hound", &"hound", &"hound"]]
 ## Measured (tools/party_bot.gd, seeds 1-17, the basic gear and the iron): with HERETIC_PER_PLAYER_PCT's 25 a player of two lost half of what one alone
 ## does, of four a sixth; with 100 as much, or half.
 const TOMB_PER_PLAYER_PCT: int = 100
 const TOMB_PLAYERS_MAX: int = 4
-## With more than so many hounds of it still up the next pack waits past its time: thirty at once is the most, whoever is slow (one alone never has more).
+## With more than so many of its packs still up the next pack waits past its time: thirty at once is the most, whoever is slow (one alone never has more).
 const TOMB_CROWD: int = 10
 const TOMB_PACKS: int = 3
 ## Of a pack TOMB_ABREAST come up every TOMB_STAGGER_TICKS, TOMB_APART tiles (across, down) from the others while there is room, or it is one heap.

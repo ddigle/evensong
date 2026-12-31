@@ -457,7 +457,7 @@ static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> A
 		var mended: ItemStack = worn.copy()
 		mended.durability = mended.max_durability()
 		return compare(NamesKo.COMPARE_REPAIR, worn, mended, who)
-	if r.rune > 0:
+	if r.for_him():
 		return []  # no number of it changes
 	if r.enchants():
 		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
@@ -617,7 +617,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items(), r.rune)
 		if piece != null and Talents.fits(piece.id, piece.rune):
 			c.line(NamesKo.talent_goes(piece.rune), BAD)
-	elif not r.classes.is_empty() and r.allows(class_id):
+	elif not r.classes.is_empty() and r.allows(class_id) and not r.gleams:
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
 	var held: Array = Vow.holding(r.vow, who) if not r.vow.is_empty() and who != null and why.is_empty() else []
 	if Vow.number(r.vow, "bare", class_id) > 0:  # what he wears at the bench he takes off down there
@@ -628,7 +628,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if r.moves() and why.is_empty():
 		c.line(NamesKo.move_costs(r))
 	if why.is_empty():
-		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "talent" if r.rune > 0 else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "day" if r.tomb or r.day else ("raise" if r.is_upgrade() else "craft")), keys())
+		c.line(NamesKo.hint("repair" if r.is_repair() else "move" if r.moves() else "talent" if r.rune > 0 else "gleam" if r.gleams else "enchant" if r.enchants() else "call" if not r.call.is_empty() else "day" if r.tomb or r.day else ("raise" if r.is_upgrade() else "craft")), keys())
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	if not change.is_empty() and height_of(c, rows_of(c).size()) > BESIDE_MAX_H:

@@ -200,6 +200,8 @@ var purify_on: bool = false
 var gear_on: bool = false
 ## The talents cut into its silver gear work, and the elites it fells count for this character (null: neither; Talents).
 var talents: Talents = null
+## The names its deeds gave its weapon, some with their gleam (Vow; the local player's alone, null: none).
+var deed_names: Vow = null
 ## What it had on when it last went down (Gear.in_use): what a death wears, whatever it takes off or picks in the hotbar while down.
 var down_gear: Array[ItemStack] = []
 var channel_tick: int = 0
@@ -241,6 +243,8 @@ var action_target: Vector2 = Vector2.ZERO
 var effect_marks: EffectMarks
 ## Before the hand of the local player alone (Main._watch_talents).
 var talent_light: TalentLight
+## The band his blow leaves in the air, where his figure is a tall one.
+var swing_arc: SwingArc
 ## M9a (Main turns it on offline for its player and the allies; a session's players keep it off until M9c): the skill kit.
 ## `skills`: the cooldowns, the class meter, the HUD's refusal mark (actors/skill_state.gd).
 var skills_on: bool = false
@@ -353,6 +357,8 @@ func _init() -> void:
 	character = Character.new()
 	character.name = &"Character"
 	add_child(character)
+	swing_arc = SwingArc.new()
+	add_child(swing_arc)
 	effect_marks = EffectMarks.new()
 	add_child(effect_marks)
 	talent_light = TalentLight.new()
@@ -1367,6 +1373,18 @@ func seen_id() -> StringName:
 	return action_item if _drinks() else held_id()
 
 
+## What a tall figure (TallActs.held) has in its hand: in an act what he began it with, whatever slot he has gone to since; and in a skill the weapon of his class,
+## which most of them ask for nowhere (Skills.refusal). What he throws, he throws with an empty hand.
+func wielded_id() -> StringName:
+	if action_anim < 0 or held_from_state or action_item.is_empty():
+		return seen_id()
+	if action_skill.is_empty() or action_skill == Skills.POTION_THROW:
+		return action_item
+	var i: int = action_slot if action_skill_slot == Skills.Slot.WEAPON else Skills.best_slot(inventory, class_id())
+	var s: ItemStack = inventory.stack_at(i)
+	return s.id if s != null and Gear.base(s.id) == Combat.class_weapon(class_id()) else Combat.class_weapon(class_id())
+
+
 func _drinks() -> bool:
 	return action_anim == Config.DRINK_ANIM and Potions.is_drink(action_item)
 
@@ -1701,6 +1719,7 @@ func _sync_view() -> void:
 	_show_way()
 	if character.walking != walking or character.action < 0 and character.anim != (RigData.Anim.WALK if walking else RigData.Anim.IDLE):
 		character.walking = walking
+	character.wields = TallActs.held(class_id(), wielded_id()) if not carrying_altar else TallSheet.NONE
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
 	_light_body()
@@ -1733,6 +1752,7 @@ func _sync_view() -> void:
 		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
 	else:
 		character.end_action()
+	swing_arc.follow(self)
 	if action_anim < 0:
 		_let_go()
 	if _hold_to < 0 or action_tick >= _hold_to:

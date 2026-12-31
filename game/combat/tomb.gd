@@ -1,16 +1,18 @@
 class_name Tomb
 extends RefCounted
 ## The second dungeon's sealed tomb (docs/design/foes.md, 발굴 5; QuietRooms.tombs; Config.TOMB_*): shut until somebody presses F on it twice. Then its
-## candles go out and packs of hounds come up round it, inside its room, with the last of them an elite root; that one dead, the tomb is empty and its
-## reward lies before it, till crystals bring the root back (renew). Whatever hounds are left are ordinary ones. Stepped by its arena while someone is on
-## the map.
+## candles go out and packs come up round it, inside its room, with the last of them an elite root; that one dead, the tomb is empty and its reward lies
+## before it, till crystals bring the root back (renew). The first time they are hounds, then by turns others with them or in their place (turn_of,
+## Config.TOMB_TURNS). Whoever is left of them is an ordinary foe. Stepped by its arena while someone is on the map.
 ## All that is saved of it is what the map says (WorldData.PLACEABLE_TOMB_*): open means its root has not been killed yet. So the fight goes on by one
-## rule after a file was read and after its players fell and came back (_left_here): the root and the hounds in the room are the tomb's (nobody
+## rule after a file was read and after its players fell and came back (_left_here): the root and the others in the room are the tomb's (nobody
 ## else's come up there: Arena.kept_quiet) and one more pack comes, the root with it if it is not up; nobody there, and it all begins anew.
 
 ## A second F so soon after the first is the same press.
 const SURE_FROM_TICKS: int = 20
-## How often a hound that sees nobody looks for its way to him.
+## WorldProgress.tales: how many times it was brought back in this world (at most WorldProgress.TALE_MAX); it goes with the world, as who is in it does.
+const KEY: StringName = &"tomb"
+## How often one that sees nobody looks for its way to him.
 const DRIVE_TICKS: int = 20
 const VALUES: Array[int] = [WorldData.PLACEABLE_TOMB_SEALED, WorldData.PLACEABLE_TOMB_OPEN, WorldData.PLACEABLE_TOMB_EMPTY]
 
@@ -29,7 +31,7 @@ var _looked: bool = false
 ## The packs still to come, and the ticks to the next.
 var _packs: int = Config.TOMB_PACKS
 var _next_in: int = Config.TOMB_RISE_TICKS
-## Hounds of the pack coming up still under the ground, and the ticks to the next of them.
+## Of the pack coming up those still under the ground, and the ticks to the next of them.
 var _rising: int = 0
 var _rise_in: int = 0
 ## The tiles this pack has come up on so far.
@@ -53,6 +55,24 @@ static func sealed_at(d: WorldData, c: Vector2i) -> bool:
 ## Won and empty: crystals bring its root back (renew).
 static func spent_at(d: WorldData, c: Vector2i) -> bool:
 	return d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TOMB_EMPTY
+
+
+## Which of Config.TOMB_TURNS is in the tomb of the world with progress `p` (null: the first).
+static func turn_of(p: WorldProgress) -> int:
+	return p.tale(KEY) % Config.TOMB_TURNS.size() if p != null else 0
+
+
+## TOMB_WARNED's number: who pressed (15: nobody's slot) and what is in it, and back.
+static func warning(slot: int, turn: int) -> int:
+	return mini(slot, 15) + 16 * turn
+
+
+static func warned_by(n: int) -> int:
+	return n % 16
+
+
+static func warned_of(n: int) -> int:
+	return n / 16
 
 
 static func edits(at: Rect2i, value: int) -> Array[EditLog.WorldEdit]:
@@ -131,23 +151,27 @@ func fought(a: Arena, players: Array[Player]) -> bool:
 func press(a: Arena, who: Player) -> Array[EditLog.WorldEdit]:
 	if sure == 0:
 		sure = Config.TOMB_SURE_TICKS
-		a.told.emit(NetProtocol.Note.TOMB_WARNED, rect.position, a.slot_of(who.get_instance_id()))
+		a.told.emit(NetProtocol.Note.TOMB_WARNED, rect.position, warning(a.slot_of(who.get_instance_id()), turn_of(WorldProgress.of(a.data))))
 		return []
 	if sure > Config.TOMB_SURE_TICKS - SURE_FROM_TICKS:
 		return []
 	emptied()
 	_looked = true
 	record = FightRecord.new()
+	record.pack = turn_of(WorldProgress.of(a.data))
 	a.told.emit(NetProtocol.Note.TOMB_OPENED, rect.position, 0)
 	return edits(rect, WorldData.PLACEABLE_TOMB_OPEN)
 
 
 ## The empty one, by `who`, whose own screen asked him first (Main._offer_tomb): Config.TOMB_CRYSTALS of his crystals, and it is shut as it was found, to
-## be opened again (the edits; none: he has not so many, or it is not empty). The map says no more of it than before, so its reward is the same each time.
+## be opened again (the edits; none: he has not so many, or it is not empty). Its reward is the same each time, who comes up is not (KEY).
 func renew(a: Arena, who: Player) -> Array[EditLog.WorldEdit]:
 	if not spent_at(a.data, rect.position) or not Element.spend(who.inventory, Config.TOMB_CRYSTALS):
 		return []
 	a.count("tombs_renewed")
+	var p: WorldProgress = WorldProgress.of(a.data)
+	if p != null:
+		p.tales[KEY] = mini(p.tale(KEY) + 1, WorldProgress.TALE_MAX)
 	return edits(rect, WorldData.PLACEABLE_TOMB_SEALED)
 
 
@@ -174,20 +198,25 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if _rising == 0 and pack.all(func(h: HereticSim) -> bool: return not h.alive()):
 		_next_in = mini(_next_in, Config.TOMB_RISE_TICKS)
 	_next_in -= 1
-	if _next_in <= 0 and _hounds(a) <= Config.TOMB_CROWD:
+	if _next_in <= 0 and _crowd(a) <= Config.TOMB_CROWD:
 		_send(a, here)
 	return []
 
 
-## Its hounds still up, whichever pack they came with.
-func _hounds(a: Arena) -> int:
-	return a.heretics.filter(func(h: HereticSim) -> bool: return h.kind == HereticSim.HOUND and h.alive() and floor.has_point(Aim.feet_cell(h.home))).size()
+## Whether `h` is one of its packs, if it is one of its own at all: no elite root is (the tomb's, or one that had come up there by itself).
+static func _of_pack(h: HereticSim) -> bool:
+	return h.alive() and not (h.elite and h.rooted())
 
 
-## The tomb hides who stands behind it, and a hound that sees nobody lies down: the room's walk to the nearest one there instead, till they see him.
+## Its packs' still up, whichever they came with.
+func _crowd(a: Arena) -> int:
+	return a.heretics.filter(func(h: HereticSim) -> bool: return _of_pack(h) and floor.has_point(Aim.feet_cell(h.home))).size()
+
+
+## The tomb hides who stands behind it, and one that sees nobody lies down: the room's walk to the nearest one there instead, till they see him.
 func _drive(a: Arena, here: Array[Player]) -> void:
 	for h: HereticSim in a.heretics:
-		if h.kind != HereticSim.HOUND or not h.alive() or not floor.has_point(Aim.feet_cell(h.home)):
+		if h.rooted() or not h.alive() or not floor.has_point(Aim.feet_cell(h.home)):
 			continue
 		if floor.has_point(Aim.feet_cell(h.pos)):
 			h.home = h.pos  # nowhere to turn back to
@@ -206,7 +235,7 @@ func _here(players: Array[Player]) -> Array[Player]:
 	return players.filter(func(p: Player) -> bool: return p.vitals.alive() and floor.has_point(Aim.feet_cell(p.sim_position)))
 
 
-## The root and the hounds an earlier look at this fight left in the room (a dead root still lying there: it was killed, and the file written before
+## The root and those of the packs an earlier look at this fight left in the room (a dead root still lying there: it was killed, and the file written before
 ## the tomb knew). An elite root that had come up there by itself before it was opened is taken for it: rare, and the reward comes once all the same.
 func _left_here(a: Arena) -> void:
 	_looked = true
@@ -215,7 +244,7 @@ func _left_here(a: Arena) -> void:
 			continue
 		if h.kind == HereticSim.ROOT and h.elite and not h.trick:
 			root = h
-		elif h.kind == HereticSim.HOUND and h.alive():
+		elif _of_pack(h):
 			pack.append(h)
 	if root != null or not pack.is_empty():
 		_packs = 1
@@ -247,16 +276,27 @@ func _send(a: Arena, here: Array[Player]) -> void:
 	_rise(a, here)
 
 
-## The next few of the pack: all five at once were one heap (and one bite).
+## The next few of the pack: all five at once were one heap (and one bite). A root by itself, where somebody can see it: it stays there.
 func _rise(a: Arena, here: Array[Player]) -> void:
 	_rise_in = Config.TOMB_STAGGER_TICKS
-	for feet: Vector2 in _places(a, here, mini(_rising, Config.TOMB_ABREAST), false):
-		var h: HereticSim = a.spawn_heretic(feet, HereticSim.HOUND)
-		h.cooldown = h.cooldown_ticks() * (pack.size() + 1) / (pack.size() + _rising + 1)  # not all at once
-		_came(a, h, here)
-		_holes[Aim.feet_cell(feet)] = true
-		pack.append(h)
-		_rising -= 1
+	var kinds: Array = Config.TOMB_TURNS[turn_of(WorldProgress.of(a.data))]
+	var due: int = mini(_rising, Config.TOMB_ABREAST)
+	while due > 0:
+		var kind: StringName = kinds[pack.size() % kinds.size()]
+		var alike: int = 1
+		while alike < due and kind != HereticSim.ROOT and kinds[(pack.size() + alike) % kinds.size()] == kind:
+			alike += 1
+		var places: Array[Vector2] = _places(a, here, alike, kind == HereticSim.ROOT)
+		if places.is_empty():
+			return
+		for feet: Vector2 in places:
+			var h: HereticSim = a.spawn_heretic(feet, kind)
+			h.cooldown = h.cooldown_ticks() * (pack.size() + 1) / (pack.size() + _rising + 1)  # not all at once
+			_came(a, h, here)
+			_holes[Aim.feet_cell(feet)] = true
+			pack.append(h)
+			_rising -= 1
+		due -= alike
 
 
 func _came(a: Arena, h: HereticSim, here: Array[Player]) -> void:

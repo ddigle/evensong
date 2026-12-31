@@ -14,12 +14,11 @@ const BOSS_ROOM: int = 220
 const CLASS_INFO_WIDTH: int = 208
 const DIRS: PackedStringArray = ["res://actors", "res://combat", "res://core", "res://items", "res://net", "res://ui", "res://world"]
 ## WHY_* constants that answer no key press, so the HUD never says them: where the merchant may come down (items/merchant.gd: the rule
-## picks another place), why a lost host's altar was put back (a log line), and that a villager wants nothing more for the belfry (he talks of other things).
+## picks another place), and why a lost host's altar was put back (a log line).
 const NOT_A_KEY: Dictionary[String, Array] = {
 	"res://items/merchant.gd": ["WHY_SURFACE", "WHY_NO_ALTAR", "WHY_DARK", "WHY_ALTAR", "WHY_NOT_OPEN", "WHY_NOT_GRASS", "WHY_GROWING",
 		"WHY_DROP", "WHY_UNREACHABLE"],
 	"res://core/main.gd": ["WHY_RESTORED_HOST_LEFT"],
-	"res://world/belfry.gd": ["WHY_NONE"],
 }
 ## ● gameplay-design §7 R79: items of the altar's second tier.
 const R79: Array[StringName] = [&"ingot_silver", &"sword_t2", &"bow_t2", &"holy_light_t2", &"pickaxe_t2", &"sickle_t2", &"armor_t2"]
@@ -217,7 +216,7 @@ func _check_words() -> void:
 		bench[label] = r.id
 	var enchants: Dictionary[String, StringName] = {}
 	for r: Crafting.Recipe in Crafting.recipes():
-		if r.enchants() and not r.moves() and r.rune == 0:  # a talent's row says which (test_talents)
+		if r.enchants() and not r.moves() and not r.for_him():  # a talent's row says which (test_talents)
 			var label: String = NamesKo.recipe_label(r)
 			check(not enchants.has(label), "the circle's row '%s' is one thing's alone (%s, %s)" % [label, r.id, enchants.get(label, &"")])
 			check(label.begins_with(NamesKo.item(r.inputs[0].item)) and label.ends_with(NamesKo.ELEMENTS[Element.of(r.output)]), "it says what goes in and what goes on: '%s'" % label)
@@ -475,7 +474,7 @@ func _check_fits() -> void:
 		var grid_end: int = VIEW.x - Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x
 		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
 		for id: String in NamesKo.CLASSES:  # and with whose a row is behind its name: clear of it still, or every row stands above it
-			var his: Array[Crafting.Recipe] = rows.filter(func(r: Crafting.Recipe) -> bool: return r.rune == 0 or r.allows(id))  # another's talents it never shows
+			var his: Array[Crafting.Recipe] = rows.filter(func(r: Crafting.Recipe) -> bool: return not r.for_him() or r.allows(id))  # another's talents it never shows
 			var more: int = wide + CraftingPanel.names_width(his, id) - CraftingPanel.names_width(rows)
 			check(VIEW.x - CraftingPanel.MARGIN - more >= grid_end or CraftingPanel.rows_fit(VIEW, rows.size(), more) >= rows.size(),
 				"%s's panel for %s (%d px wide, %d rows) is clear of the grid (it ends at %d)" % [kind, id, more, rows.size(), grid_end])
@@ -559,6 +558,17 @@ func _check_milestone_fits() -> void:
 			lines.append(NamesKo.told(note, 0, map, NamesKo.friend_name("가".repeat(40), "archer")))
 	lines.append(NamesKo.SEAL_HERE)
 	lines.append_array([NamesKo.ASH_LEFT.format({"n": 13}), NamesKo.RECLAIMED])
+	var nine: WorldProgress = WorldProgress.new()
+	nine.people = Config.MAX_PLAYERS
+	nine.tales[Belfry.KEY] = Belfry.STAGES * Belfry.SIXTEEN
+	for id: StringName in VillagerTalk.IDS:
+		var share: VillagerTalk.Request = Belfry.share(nine, id)
+		for left: int in 4:
+			lines.append_array([NamesKo.tower_gave(share, left), NamesKo.tower_by_other(id, left)])
+		lines.append(NamesKo.tower_hint(id))
+	for stage: int in range(1, Belfry.STAGES + 2):
+		lines.append(NamesKo.tower_dawn(stage, Vector2(1, 1)))
+	lines.append(NamesKo.TOWER_BELL)
 	for turn: int in NamesKo.COMPASS.size():
 		lines.append(NamesKo.RECLAIMED_GREW.format({"what": "약초와 버섯이", "way": NamesKo.COMPASS[turn]}))
 	lines.append(NamesKo.CALL_EACH)
@@ -906,7 +916,7 @@ func _check_hud() -> void:
 	var cp: CraftingPanel = hud.crafting
 	var anvil_rows: Array[Crafting.Recipe] = []
 	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.ANVIL):
-		if not r.is_repair() and (r.rune == 0 or r.allows("miner")):  # another's talents it never shows
+		if not r.is_repair() and (not r.for_him() or r.allows("miner")):  # another's talents it never shows
 			anvil_rows.append(r)
 	var bar_frame: int = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, VIEW).position.y - 1
 	var tall: Rect2i = CraftingPanel.panel_rect_for(VIEW, anvil_rows.size(), 3)
@@ -1683,6 +1693,9 @@ func _check_request_hints() -> void:
 	for i: int in VillagerTalk.IDS.size():
 		check_eq(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, i, 3), around)[0], VillagerTalk.WHY_SERVED if VillagerTalk.IDS[i] == &"smith" else "",
 			"a HAND to %s" % VillagerTalk.IDS[i])
+	around.progress.tales[Belfry.KEY] = Belfry.SIXTEEN + 1
+	for id: StringName in VillagerTalk.IDS:
+		check_eq(RequestHint.refused(p, Main.request(NetProtocol.Op.HAND, NetProtocol.hand_slot(id, true), 3), around)[0], Belfry.WHY_NONE if id == &"farmer" else "", "a share to %s" % id)
 	around.progress = null
 	var at_stone: NetProtocol.InputFrame = Main.request(NetProtocol.Op.HAND, VillagerTalk.IDS.find(&"smith"), 3)
 	at_stone.thing = true

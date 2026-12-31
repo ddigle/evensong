@@ -388,6 +388,9 @@ var _tales_new: Dictionary[StringName, Vector2] = {}  # what a villager's tale b
 const MORNING_WAIT_TICKS: int = 60
 var _day_seen: int = 0
 var _stood_seen: Array[StringName] = []
+## And the bell tower's stage (Belfry) as he last saw it, and before the dawn he is to hear of.
+var _stage_seen: int = 0
+var _stage_stood: int = 0
 var _morning_stood: Array[StringName] = []
 var _morning_waits: int = 0
 var _morning_look: bool = false
@@ -810,6 +813,7 @@ func _physics_process(delta: float) -> void:
 			_await_hone()
 			_await_hand()
 			_note_served()
+			_note_shares()
 		_say_shut_out()  # 2-3
 		_note_lifted()  # playtest start-3: the host lifts the altar
 		_show_torches()
@@ -1533,6 +1537,8 @@ func _offer_tomb() -> bool:
 var _tomb_of: WorldData = null
 var _tomb_rect: Rect2i = Rect2i()
 var _tomb_was: int = WorldData.PLACEABLE_NONE
+## What a guest was told is in it (TOMB_WARNED; -1: nothing yet since he came, or since it was brought back).
+var _tomb_told: int = -1
 
 
 func _watch_tomb() -> void:
@@ -1542,6 +1548,7 @@ func _watch_tomb() -> void:
 		_tomb_offer = 0
 		_tomb_on = false
 		_tomb_place = null
+		_tomb_told = -1
 		_tomb_rect = Tomb.on(player.data) if player.data.map_id == Config.MAP_DUNGEON2 else Rect2i()
 		_tomb_was = WorldData.PLACEABLE_NONE
 	if not _tomb_rect.has_area():
@@ -1549,6 +1556,7 @@ func _watch_tomb() -> void:
 	var now: int = player.data.get_value(WorldData.Layer.PLACEABLE, _tomb_rect.position)
 	if _tomb_was == WorldData.PLACEABLE_TOMB_EMPTY and now == WorldData.PLACEABLE_TOMB_SEALED:
 		_tomb_offer = 0
+		_tomb_told = -1
 		hud.note(NamesKo.TOMB_RENEWED, Config.NOTE_GOAL_MS)
 		Sfx.play(&"tomb_open", Vector2(_tomb_rect.get_center()) * Config.TILE)
 	_tomb_was = now
@@ -2240,7 +2248,7 @@ func _break_day(stood: Array[StringName]) -> void:
 		land.apply_edit(e)
 		if farm != null and e.kind == EditLog.Kind.CELL:
 			farm.sync_cell(e.cell)
-	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open(), true))
+	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open()))
 
 
 ## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_daylight and _note_ring.
@@ -2255,7 +2263,7 @@ func take_morning(m: Morning) -> void:
 	_reclaimed_at = m.reclaimed_at
 	_tales_new = m.tales
 	_tower_new = m.tower
-	if visit != null and m.tower > Belfry.STAGES:
+	if visit != null and m.tower > Belfry.STAGES and visit.tower_on < 0:
 		visit.tower_on = world_progress().day
 	_ring_due = false
 
@@ -2274,8 +2282,11 @@ func _look_for_morning() -> void:
 		_morning_waits = MORNING_WAIT_TICKS
 		if not _morning_look:  # (else he is below since an earlier one, and has yet to hear of what that brought too)
 			_morning_stood = _stood_seen
+			_stage_stood = _stage_seen
 		_morning_look = false
-	_stood_seen = VillageTales.standing(p)
+	if net.client.hour.day <= p.day:  # (else the host's dawn is here before this machine's: what it brought is no news of yesterday's)
+		_stood_seen = VillageTales.standing(p)
+		_stage_seen = Belfry.stage(p)
 	if NoonFlock.is_time(day_clock.ticks):  # what came up at midday is none of the next morning's
 		for kin: StringName in NoonFlock.KEPT.keys() + [Reclaimed.GREW, Reclaimed.AT]:
 			net.client.sprung.erase(kin)
@@ -2283,6 +2294,8 @@ func _look_for_morning() -> void:
 		_morning_waits -= 1
 		if _morning_waits == 0:
 			var up: bool = current_map == Config.MAP_SURFACE
+			if visit != null and visit.tower_on < 0 and Belfry.stands(p) and _stage_stood <= Belfry.STAGES:
+				visit.tower_on = p.day  # he may come up, and hear of it, on a later one
 			hud.note(NamesKo.dawn(Morning.look(world.data, _morning_stood, net.client.sprung).grown if up else NamesKo.Grown.NONE), Config.DAWN_NOTE_MS)
 			_morning_look = true
 	if _morning_look and current_map == Config.MAP_SURFACE and player != null and player.data == world.data:
@@ -2290,7 +2303,7 @@ func _look_for_morning() -> void:
 		var by_entrance: Dictionary[StringName, int] = {Morning.BY_ENTRANCE: net.client.sprung.get(Morning.BY_ENTRANCE, 0)}
 		if net.client.sprung.has(Reclaimed.AT):
 			by_entrance[Reclaimed.AT] = net.client.sprung[Reclaimed.AT]
-		take_morning(Morning.look(world.data, _morning_stood, by_entrance))
+		take_morning(Morning.look(world.data, _morning_stood, by_entrance, _stage_stood))
 		_ring_due = true
 		net.client.sprung.clear()
 		_note_ring()
@@ -3051,19 +3064,24 @@ func talk_to(id: StringName) -> void:
 		_gave_share(id, r)
 	elif r.asked != null:
 		_ask_hand(id, r.asked)
+	elif r.asked_share != null:
+		_ask_share(id, r.asked_share)
 	elif r.gave != null:
 		_thanked(id, r, _favour(id))
 	else:
 		folk.say(id, r.text)
 
 
-## Villager `id` has his share of the bell tower (Belfry): it flies to him, he hops and thanks, and the note says how many are left.
-func _gave_share(id: StringName, r: VillagerTalk.Reply) -> void:
-	var left: int = Belfry.left(world_progress()).size()
-	print("EVENSONG_BELFRY share=%s item=%s n=%d stage=%d left=%d" % [id, r.share.item, r.share.count, Belfry.stage(world_progress()), left])
+## Villager `id` has his share of the bell tower (Belfry): it flies to him, he hops and thanks, and the note says how many are left. `stage`: whose shares it
+## was one of (0: this one's); a dawn that came before the word of it had them all.
+func _gave_share(id: StringName, r: VillagerTalk.Reply, stage: int = 0) -> void:
+	var at: int = Belfry.stage(world_progress())
+	var left: int = Belfry.left(world_progress()).size() if stage == 0 or stage == at else 0
+	print("EVENSONG_BELFRY share=%s item=%s n=%d stage=%d left=%d" % [id, r.share.item, r.share.count, stage if stage > 0 else at, left])
 	_favour_unsaved = true
-	folk.say(id, r.text)
-	_hand_over(id, r.share, false)
+	if folk != null and current_map == Config.MAP_SURFACE:
+		folk.say(id, r.text)
+		_hand_over(id, r.share, false)
 	if hud != null:
 		hud.note(NamesKo.tower_gave(r.share, left), Config.NOTE_GOAL_MS)
 
@@ -3112,6 +3130,9 @@ func _await_hand() -> void:
 	if _asked == null:
 		return
 	var a: VillagerTalk.Asked = _asked
+	if a.stage > 0:
+		_await_share(a)
+		return
 	var p: WorldProgress = world_progress()
 	var over: bool = p.day != a.day  # the night ended on the way back: who was served on that day is no longer known here, the silver is
 	if (over or p.served.has(a.id)) and Shop.money_in(player.inventory) >= a.money + a.r.reward:
@@ -3125,6 +3146,68 @@ func _await_hand() -> void:
 	elif _ticks_run >= a.until:
 		_asked = null
 		say_refused_text(NamesKo.REFUSED_ANY)
+
+
+## In a session: asks the host to take `id`'s share `r` of the bell tower (Belfry; SessionHost._hand), as _ask_hand does for a request.
+func _ask_share(id: StringName, r: VillagerTalk.Request) -> void:
+	_asked = VillagerTalk.Asked.new()
+	_asked.id = id
+	_asked.r = r
+	_asked.day = world_progress().day
+	_asked.stage = Belfry.stage(world_progress())
+	_asked.had = VillagerTalk.held(player.inventory, r.item)
+	_asked.until = _ticks_run + BLOW_WAIT_TICKS
+	net.queue_op(request(NetProtocol.Op.HAND, NetProtocol.hand_slot(id, true), world_progress().day & 0xFF))
+
+
+## The host's answer to that: his share is in, and less of it in the bag. In with the bag as it was, someone else was first (_note_shares tells of it).
+func _await_share(a: VillagerTalk.Asked) -> void:
+	var p: WorldProgress = world_progress()
+	var over: bool = Belfry.stage(p) != a.stage  # built on the way back: whose shares they were is no longer known here
+	var given: bool = over or Belfry.given(p, a.id)
+	var gone: int = a.had - VillagerTalk.held(player.inventory, a.r.item)
+	if given and gone > 0:
+		_asked = null
+		if not over:
+			_shares_told.append(a.id)
+		var r: VillagerTalk.Reply = VillagerTalk.Reply.new()
+		r.share = a.r
+		r.share.count = gone  # as many as the host counts players for
+		r.text = NamesKo.TOWER_THANKS
+		_gave_share(a.id, r, a.stage)
+	elif given and not over:
+		a.late += 1
+		_asked = null if a.late > SILVER_LATE_TICKS else a
+	elif _ticks_run >= a.until:
+		_asked = null
+		say_refused_text(NamesKo.REFUSED_ANY)
+
+
+## The shares of the stage that goes on which this machine has told of, and that stage (-1: not looked yet).
+var _shares_told: Array[StringName] = []
+var _shares_stage: int = -1
+
+
+## In a session: someone else gave a share of the bell tower. It flies to the villager like one's own, and everybody hears how many are left: the tower is the
+## whole village's. What was given before one came in is no news.
+func _note_shares() -> void:
+	var p: WorldProgress = world_progress()
+	if p == null or visit == null or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return
+	if _shares_stage != Belfry.stage(p):
+		_shares_told.clear()
+		if _shares_stage < 0:
+			_shares_told.append_array(Belfry.given_by(p))
+		_shares_stage = Belfry.stage(p)
+	for id: StringName in Belfry.given_by(p):
+		if _shares_told.has(id) or _asked != null and _asked.stage > 0 and _asked.id == id:
+			continue
+		_shares_told.append(id)
+		if folk != null and current_map == Config.MAP_SURFACE:
+			var r: VillagerTalk.Request = Belfry.wanted(p, id)
+			_show_brought(id, r, NamesKo.tower_ask(id, r))
+		if hud != null:
+			hud.note(NamesKo.tower_by_other(id, Belfry.left(p).size()), Config.NOTE_GOAL_MS)
 
 
 ## In a session: a villager was served by someone else. It is seen like one's own (what is brought flies to it from whoever stands nearest, and it hops), and
@@ -3154,10 +3237,15 @@ const BROUGHT_PX: float = 6.0 * Config.TILE
 
 func _show_served(id: StringName) -> void:
 	var r: VillagerTalk.Request = VillagerTalk.request(id, world.data.world_seed, world_progress().day, world_progress().day_tier)
+	_show_brought(id, r, visit.asks(id, r))
+
+
+## `r` was brought to villager `id` by someone else; `asks`: how he asks for it.
+func _show_brought(id: StringName, r: VillagerTalk.Request, asks: String) -> void:
 	for v: VillagerView in folk.views:
 		if v.id != id or not v.visible:
 			continue
-		if v.bubble.talking() and v.bubble.words == visit.asks(id, r):
+		if v.bubble.talking() and v.bubble.words == asks:
 			v.bubble.hush()  # it has what it asks for
 		var giver: Player = null
 		for q: Player in players_on(Config.MAP_SURFACE):
@@ -3777,6 +3865,7 @@ var talents: Talents = Talents.new()
 ## Whose rules they are now, and a word on each elite of the second dungeon felled until its kind's talents are open.
 func _watch_talents() -> void:
 	player.talents = talents
+	player.deed_names = vow
 	player.talent_light.step(player)
 	HereticKindsView.watched = player
 	var w: GameWorld = current_world()
@@ -3798,6 +3887,7 @@ var _vow_unsaved: bool = false
 ## A session's favour not in the world's file yet, and how many were served that day when last looked (_tick_progress_saves).
 var _favour_unsaved: bool = false
 var _served_saved: int = 0
+var _shares_saved: int = 0
 
 
 ## The world a vow is taken in, as the character's file has it (SaveStore.name_refusal): its name; a guest is told none of his host's, so its seed.
@@ -3834,6 +3924,8 @@ func turn_name() -> void:
 	if s == null:
 		return
 	vow.turn(s.id, player.class_id())
+	if crafting_open():
+		hud.crafting.refresh()  # the anvil's row is of the name it goes by now
 	print("EVENSONG_VOW named %s of %d" % [vow.goes_by(s.id, player.class_id()), vow.of_item(s.id, player.class_id()).size()])
 
 
@@ -4006,7 +4098,9 @@ func _watch_tomb_vow(was: int) -> void:
 		_tomb_on = true
 	if not vow.begun:
 		if inside:
-			hud.tomb_line = NamesKo.vow_now(vow.taken, FightRecord.new(), player.get_instance_id(), player.class_id()) \
+			var none: FightRecord = FightRecord.new()
+			none.pack = _tomb_told if net.role == NetSession.Role.CLIENT else Tomb.turn_of(world_progress())
+			hud.tomb_line = NamesKo.vow_now(vow.taken, none, player.get_instance_id(), player.class_id()) \
 				if _tomb_was == WorldData.PLACEABLE_TOMB_SEALED else NamesKo.VOW_TOMB_NEXT
 		return
 	if not _tomb_on:  # left in the middle of it
@@ -4043,6 +4137,8 @@ func _on_tomb_won(r: FightRecord) -> void:
 	if not _tomb_on or player == null or hud == null or Vow.boss_of(vow.taken) != Config.TOMB_ROOT:
 		return
 	_tomb_on = false
+	if net.role == NetSession.Role.CLIENT:
+		r.pack = maxi(_tomb_told, 0)
 	var what: Array = _vow_held()
 	var why: String = _vow_broken_by(r, what)
 	if why.is_empty():
@@ -4304,7 +4400,11 @@ func _vow_record(own: FightRecord, boss: int) -> FightRecord:
 	var r: FightRecord = own
 	if net.role == NetSession.Role.CLIENT:
 		r = net.client.combat.fight_on(boss, player.get_instance_id()) if net.client != null and net.client.combat != null else null
-	return r if r != null else FightRecord.new()
+	if r == null:
+		r = FightRecord.new()
+	if boss == FightRecord.TOMB and net.role == NetSession.Role.CLIENT:
+		r.pack = maxi(_tomb_told, 0)
+	return r
 
 
 ## The line of it on the screen, on which a guest's time runs on from that word.
@@ -4615,7 +4715,8 @@ func put_test_boss(options: CliOptions) -> void:
 	print("%s test at=%d,%d" % [_boss_tag(f), tile.x, tile.y])
 
 
-## --test-room (offline): in the iron gear in an ambush room (Ambush; with ":1" or ":2" its others come, Config.AMBUSH_OTHERS), about to spring.
+## --test-room (offline): in the iron gear in an ambush room (Ambush; with ":1" or ":2" its others come, Config.AMBUSH_OTHERS), about to spring. The tomb with
+## ":1" or ":2": as brought back so often (Config.TOMB_TURNS).
 func put_test_room(options: CliOptions) -> void:
 	if options.test_room.is_empty() or _in_session():
 		return
@@ -4625,8 +4726,10 @@ func put_test_room(options: CliOptions) -> void:
 	if not ensure_combat(map):
 		return
 	var a: Arena = arenas[map]
-	if options.test_room == "tomb":
+	if options.test_room.get_slice(":", 0) == "tomb":
 		if a.tomb != null:
+			if options.test_room.contains(":") and world_progress() != null:
+				world_progress().tales[Tomb.KEY] = options.test_room.get_slice(":", 1).to_int()
 			ready_kit(player)
 			player.teleport(Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y)))
 			camera.follow()
@@ -5249,12 +5352,14 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 			or note in [NetProtocol.Note.PACK_HOWLS, NetProtocol.Note.SHRINE_CRIES] and not near:
 		return
 	var friend: String = ""
-	if _in_session() and net.members.has(n) and net.members[n] != net.local:
-		var who: String = net.names.get(n, "")
-		friend = NamesKo.friend_name(who, net.members[n].class_id)
+	var by: int = Tomb.warned_by(n) if note == NetProtocol.Note.TOMB_WARNED else n
+	if _in_session() and net.members.has(by) and net.members[by] != net.local:
+		var who: String = net.names.get(by, "")
+		friend = NamesKo.friend_name(who, net.members[by].class_id)
 	match note:
 		NetProtocol.Note.TOMB_WARNED:
 			_tomb_sure = Config.TOMB_SURE_TICKS
+			_tomb_told = Tomb.warned_of(n)
 		NetProtocol.Note.TOMB_OPENED:
 			_tomb_sure = 0
 		NetProtocol.Note.MEAL_REFUSED:
@@ -6527,6 +6632,7 @@ func _go_offline_combat() -> void:
 	hud.vow_line = ""
 	_hone_asked = &""
 	_served_day = 0
+	_shares_stage = -1
 	if world_collection() != null:
 		world_collection().counts_here = true
 	# M6a: offline now, so potions work (and the throw's skill key).
@@ -7465,6 +7571,10 @@ func craft_row(i: int) -> void:
 		_take_vow(r)
 	elif o.ok() and r.day:
 		_take_day(r)
+	elif o.ok() and r.gleams:
+		var named: StringName = vow.put_gleam(r.output, player.class_id())
+		print("EVENSONG_VOW gleam %s" % named)
+		Feel.gleamed(player, _station_feet(), Vow.gleam(named))
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s stored=%d%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade], o.stored,
 			"" if o.steps.is_empty() else " first=%s" % ",".join(o.steps.map(func(by: Crafting.Recipe) -> String: return by.id))])
@@ -10727,7 +10837,10 @@ func _tick_progress_saves() -> void:
 	var now: int = progress.calls * 16 + progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
 	if _progress_seen >= 0 and net.is_host() and progress.served.size() > _served_saved:
 		_favour_unsaved = true
+	if _progress_seen >= 0 and net.is_host() and Belfry.given_by(progress).size() > _shares_saved:
+		_favour_unsaved = true
 	_served_saved = progress.served.size()
+	_shares_saved = Belfry.given_by(progress).size()
 	if _progress_seen >= 0 and now != _progress_seen:
 		save_now("progress")
 		_favour_unsaved = false

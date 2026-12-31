@@ -122,10 +122,33 @@ func _check_game(turned: bool) -> void:
 		check(MapCam.now == (MapCam.MA if turned else MapCam.LAND if map == Config.MAP_SURFACE else MapCam.CAVE), "map %d through its camera" % map)
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 	main.get_parent().remove_child(main)
 	main.free()
 	check(MapCam.now == MapCam.OLD and tree.root.scaling_3d_scale == 1.0 and tree.root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "closed: all given back")
 	check_eq(tree.root.content_scale_size, Config.VIEW_SIZE, "closed: the screen's layout too")
+
+
+## The glint of a dead one's sack is seen in its mouth, and in the flat game it is back on the picture's knot.
+func _check_sack(main: Main, view: View3D, where: String) -> void:
+	var c: Vector2i = Vector2i(main.player.position / Config.TILE) + Vector2i(1, 0)
+	var had: int = view.world.data.get_value(WorldData.Layer.PLACEABLE, c)
+	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_BAG))
+	var node: Node2D = view.world.fixtures.nodes[c]
+	var glint: Sprite2D = node.get_node(^"Glint") as Sprite2D
+	var flat: Vector2 = glint.position
+	await await_frames(2)
+	var card: Cards3D.Card = view.cards._of[node]
+	var box: AABB = card.body.mesh.get_aabb()
+	var mouth: Vector3 = card.body.global_transform * (box.position + box.size * Vector3(0.5, 1.0, 0.5))
+	var at: Vector2 = (glint.position + glint.texture.get_size() / 2.0) * Vector2(1.0, -1.0 / MapCam.now.rise) * Ground3D.PX
+	var seen: Vector3 = view.ground.at(node.position) + MapCam.now.turned(Vector3(at.x, at.y, 0.0))
+	var px: float = view.cam.unproject_position(mouth).distance_to(view.cam.unproject_position(mouth + MapCam.now.turned(Vector3.RIGHT) * Ground3D.PX))
+	var off: float = view.cam.unproject_position(seen).distance_to(view.cam.unproject_position(mouth)) / px
+	check(off < 1.5, "%s: the glint is on the sack's mouth (%.2f px off)" % [where, off])
+	view.cards._body_parts(card, 1)
+	check_eq(glint.position, flat, "%s: and as it was in the flat game" % where)
+	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, had))
 
 
 ## The trees past the map's edge hide nothing that lies on it: a line from the camera over any point of them meets the ground outside.
