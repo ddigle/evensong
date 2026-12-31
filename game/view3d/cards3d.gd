@@ -108,15 +108,11 @@ class Card:
 	var figure: TallView  # that one
 	var coarse: bool = false  # its picture is in the flat game's px where the dots are finer: finer.gdshaderinc
 	var plain: bool = false
-<<<<<<< HEAD
 	var fine_plant: bool = false  # FinePlants', or
 	var fine_drop: bool = false  # FineDrops', and in which look that was asked
 	var dots_of: MapCam
-	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
-=======
 	var push: Vector3 = Vector3.ZERO  # so far off its foot it is drawn (units): nearer the camera, on the same spot of the picture (what hangs on a wall), or on a wick
 	var wick: Vector3 = Vector3.INF  # where in the world its solid's fire burns, if one does
->>>>>>> feat/ma-sparks
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
 	var rests: bool = false  # on the ground itself, under what is walked on over it
 	var under: float = 0.0  # the part of its picture that is under its foot, as the shader has it
@@ -550,7 +546,8 @@ func _on_wick(c: Card, w: Vector3, px: Vector2) -> void:
 	c.wick = c.body.transform * (Vector3(w.x, w.y / MapCam.OLD.rise, w.z) * Ground3D.PX)
 	if look.turns != 0:
 		var flat: Vector2 = c.of.position + c.of.offset + px + Vector2(w.x, w.z * MapCam.OLD.sine - w.y)
-		c.push = c.wick - _foot(c, c.node.position) - look.turned(Vector3(flat.x, -flat.y / look.rise, 0.0) * Ground3D.PX)
+		var rise: float = cos(look.angle) if look.dotted else look.rise  # Card.coarse, once it is on the sheet
+		c.push = c.wick - _foot(c, c.node.position) - look.turned(Vector3(flat.x, -flat.y / rise, 0.0) * Ground3D.PX)
 
 
 ## Whether the node has nothing for the picture beside its solid.
@@ -728,11 +725,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 ## Where px `px` (from the node's foot) of card `c`'s picture is in the world.
 func spot(c: Card, px: Vector2) -> Vector3:
 	var look: MapCam = MapCam.now
-<<<<<<< HEAD
-	return _foot(c, c.at) + look.turned(Vector3(px.x, -px.y / (cos(look.angle) if c.coarse else look.rise), 0.0) * Ground3D.PX + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push)
-=======
-	return _foot(c, c.at) + look.turned(Vector3(px.x, -px.y / look.rise, 0.0) * Ground3D.PX) + c.push
->>>>>>> feat/ma-sparks
+	return _foot(c, c.at) + look.turned(Vector3(px.x, -px.y / (cos(look.angle) if c.coarse else look.rise), 0.0) * Ground3D.PX) + c.push
 
 
 ## The torches that are in the picture or near it, those in the air first (Flames3D).
