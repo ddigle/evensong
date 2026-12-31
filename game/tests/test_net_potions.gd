@@ -766,6 +766,7 @@ func _check_poison_kill() -> void:
 	var flask_ticks: int = 0
 	var flask_mismatch: int = 0
 	var drawn_flask: int = 0
+	var his: int = 0
 	var drawn_splash: int = 0
 	var marked: int = 0
 	for throw: int in 2:
@@ -779,8 +780,10 @@ func _check_poison_kill() -> void:
 				var tr: NetCombat.FlaskTrack = track(c, f.id)
 				if tr == null or tr.pos_at(float(r.s.tick)) != f.pos:
 					flask_mismatch += 1
+			c.s.client.combat.bodies[c.s.client.combat.local_slot] = c.s.local.player.get_instance_id()  # as every frame does (SessionClient)
 			c.s.client.combat.sample(float(r.s.tick), SessionClient.interp_delay_ticks())
 			drawn_flask += c.s.client.combat.arena.flasks.size()
+			his += c.s.client.combat.arena.flasks.filter(func(f: Arena.Flask) -> bool: return f.owner_id == c.s.local.player.get_instance_id()).size()
 			drawn_splash += c.s.client.combat.arena.splashes.size()
 			c.s.client.combat_view.sync([] as Array[Player])
 			var node: Heretic = c.s.client.combat_view.heretics.get(h.id, null)
@@ -797,6 +800,7 @@ func _check_poison_kill() -> void:
 	check(flask_ticks > 10 and flask_mismatch == 0, "every tick a bottle flew on the host (%d), the client's track had it at the host's point (%d off)" % [
 		flask_ticks, flask_mismatch])
 	check(drawn_flask > 10 and drawn_splash > 10, "the client drew the bottles (%d) and the splashes (%d)" % [drawn_flask, drawn_splash])
+	check_eq(his, drawn_flask, "and knew whose hand they left (CombatView.thrown_aside)")
 	check_eq([flask_events(c, NetProtocol.ShotEvent.Kind.THROW), flask_events(c, NetProtocol.ShotEvent.Kind.SPLASH)], [2, 2],
 		"the client got two thrown and two broke events")
 	var combat: NetCombat = c.s.client.combat

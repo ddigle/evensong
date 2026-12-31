@@ -150,23 +150,24 @@ static func expand(argv: PackedStringArray) -> PackedStringArray:
 ## run.sh and scene_flags.py) in the start village: a walled house with a door, floors, lanterns, ten fields, eight heretics of every kind
 ## (two elites) with the night's own spawns on, a herd, the altar at tier 2, the paladin fighting in a loop. Dungeon 1: the dungeon 1
 ## measurer's (runs.sh) miner and four allies at the leader's room past six heretics. Dungeon 2: README's --boss2 line, inside the room.
+## All three on the old map as it lies, whatever a game gets where nobody says (Config.NEW_MAPS_USUAL): their places are its places, and so are the numbers before.
 static func preset_args(name: String) -> PackedStringArray:
 	match name:
 		"surface_night":
 			var rounds: int = ceili(float(MAX_SECONDS * 2 * Engine.physics_ticks_per_second) / FIGHT_ROUND_TICKS) + 1
-			return PackedStringArray(["--class=paladin", "--time=night", "--test-altar-tier=2", "--test-at=64,58",
+			return PackedStringArray(["--map=old", "--look=old", "--seed=1", "--class=paladin", "--time=night", "--test-altar-tier=2", "--test-at=64,58",
 				"--test-heretic=60,62/63,63/66,62/68,64/58,64/62,66/66,66/70,62",
 				"--test-heretic-kind=knife:elite,crossbow,firebomb,flagellant:elite,priest,hound,bloated,root",
 				"--test-creature=hare:3,deer:2", "--test-select=8", "--test-build=" + "/".join(_surface_build()),
 				"--test-field=" + "/".join(_surface_fields()),
 				"--bot=select:8;aimfoe;" + ";".join(_repeat("fight:600,0,20;wait:20", rounds))])
 		"dungeon1_boss":
-			return PackedStringArray(["--class=miner", "--test-boss", "--test-ally=paladin,archer,cleric,herbalist",
+			return PackedStringArray(["--map=old", "--look=old", "--seed=1", "--class=miner", "--test-boss", "--test-ally=paladin,archer,cleric,herbalist",
 				"--test-dungeon-heretic=52,27/51,29/53,29/48,36/56,37/52,41",
 				"--test-heretic-kind=knife,crossbow,firebomb,flagellant,priest,knife", "--test-no-spawns", "--test-select=8",
 				"--bot=wait:300;walkpath:52,37;aimboss;bossfight:%d,14" % BOSS_FIGHT_TICKS])
 		"dungeon2_saint":
-			return PackedStringArray(["--class=paladin", "--seed=3", "--boss2=0,3",
+			return PackedStringArray(["--map=old", "--look=old", "--seed=3", "--class=paladin", "--boss2=0,3",
 				"--bot=aimboss;bossfight:%d,14" % BOSS_FIGHT_TICKS])
 	return PackedStringArray()
 
@@ -444,6 +445,9 @@ func _report(measured: bool) -> String:
 	var emulated: bool = arch == "x86_64" and (cpu.containsn("snapdragon") or cpu.containsn("qualcomm") or cpu.containsn("oryon"))
 	lines.append("build     %s %s, Godot %s, net v%d%s" % ["debug" if OS.is_debug_build() else "release", arch, info.get("string", "?"),
 		NetProtocol.VERSION, " (an x64 build on an ARM CPU: emulated)" if emulated else ""])
+	if _main != null and _main.world != null:
+		var land: WorldData = _main.world.data
+		lines.append("world     %s map, look %s, seed %d" % ["new" if Village.kind_of(land) == Village.Kind.RIVER else "old", "ma" if MapCam.of(land).turns != 0 else "old", land.world_seed])
 	var mem: Dictionary = OS.get_memory_info()
 	var ram: int = mem.get("physical", 0)
 	lines.append("machine   %s, %d threads, %.1f GB, %s %s" % [cpu, OS.get_processor_count(), ram / 1073741824.0,
@@ -467,7 +471,7 @@ func _report(measured: bool) -> String:
 			roundi(root.get_visible_rect().size.x), roundi(root.get_visible_rect().size.y), DisplayServer.screen_get_size(screen).x,
 			DisplayServer.screen_get_size(screen).y, DisplayServer.screen_get_refresh_rate(screen),
 			VSYNC_NAMES[vsync] if vsync >= 0 and vsync < VSYNC_NAMES.size() else str(vsync), Engine.max_fps])
-		lines.append("picture   %s" % ("low (--low)" if View3D.low else "full, step %d of %d (%.2f of the window)" % [View3D.eased, View3D.scales().size() - 1, View3D.scales()[View3D.eased]]))
+		lines.append("picture   %s" % ("low (--low)" if View3D.low else "full, step %d of %d (%.2f of the window)" % [View3D.eased, View3D.last_step(), root.scaling_3d_scale]))
 		if not CliOptions.current().bench_without.is_empty():
 			lines.append("without   %s (--bench-without)%s" % [", ".join(CliOptions.current().bench_without),
 				"; squares: this build has no %s" % Town3D.WHOLE if CliOptions.current().bench_without.has("squares") and not ResourceLoader.exists(Town3D.WHOLE) else ""])

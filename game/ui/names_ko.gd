@@ -1071,10 +1071,11 @@ const DEAD_WAITS: String = "누군가 제단을 들고 있습니다 · 제단이
 # --- playtest: guide (2026-12-11 first-hour playtest) ----------------------------------------------------------------------------
 ## The first hour's next step at the top middle (Main.next_step): {have}/{need} of a recipe's input; the craft lines follow the hand key.
 ## playtest2 start-2: the stones that count (R83: every kind, Config.STONES).
-const NEXT_STONES: String = "마을 밖 들에서 아무 돌이나 줍기 · {have}/{need}"
+## {gate}: where the picture shows the village's south gate from its square (its first stones lie before it: Config.GATE_STONES).
+const NEXT_STONES: String = "마을 {gate} 문 밖에서 아무 돌이나 줍기 · {have}/{need}"
 const NEXT_STONES_OPEN: String = "들에서 아무 돌이나 줍기 · {have}/{need}"  # a world with no start village
 const NEXT_AXE: String = "손 제작 · 도끼"
-const NEXT_LOGS: String = "마을 밖에서 도끼로 나무 베기 · 통나무 {have}/{need}"  # the front village's own trees are its pieces (Forest.WHY_VILLAGE)
+const NEXT_LOGS: String = "{gate} 문 밖에서 도끼로 나무 베기 · 통나무 {have}/{need}"  # the front village's own trees are its pieces (Forest.WHY_VILLAGE)
 const NEXT_LOGS_OPEN: String = "도끼로 나무 베기 · 통나무 {have}/{need}"  # no village, or R92 the oak one: a real wood round its edge
 const NEXT_BENCH: String = "손 제작 · 작업대"
 const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 마을 밖 빈 땅을 클릭해 놓기"  # the village's ground refuses it (WorldItems.WHY_VILLAGE)
@@ -1603,7 +1604,7 @@ static func to_mend(repairs: int) -> String:
 
 ## The next step's words with the facts they name.
 static func next_step(text: String, have: int = 0, need: int = 0) -> String:
-	return text.format({"have": have, "need": need})
+	return text.format({"have": have, "need": need, "gate": side(Aim.Sector.SOUTH)})
 
 
 ## `digger`: another player is the miner (else the merchant alone has iron for who is none). `way`: the dungeon's side of him (COMPASS; "": not said).
@@ -1783,6 +1784,7 @@ static func hat_note(id: StringName) -> String:
 ## waits there, said by itself a little later (Main._note_entrance2).
 const ENTRANCE2_OPEN: String = "{side}에 타락한 던전이 열렸습니다"
 const ENTRANCE2_HOLDS: String = "성자의 성유물이 타락한 던전에 있습니다"
+const VILLAGE_UNDRAWN: String = "이 버전에는 이 마을의 그림이 없어 집이 보이지 않습니다"
 ## Named elites (temporary names, 사람에게 물을 것): each kind's first trick and its other one (Config.HERETIC_TRICKS), at most 8 syllables (HeadName).
 const TRICKS: Dictionary[StringName, Array] = {
 	&"knife": ["두 번 베는 칼", "물러서는 칼"], &"crossbow": ["세 발 쏘는 활", "넓은 활"], &"firebomb": ["두 개의 불", "불의 고리"],
@@ -2008,7 +2010,11 @@ const ENTRANCE2_NEAR: float = 24.0
 
 
 static func entrance2_side(way: Vector2i) -> String:
-	return "%s %s" % [_compass(Vector2(way)), "먼 곳" if Vector2(way).length() > ENTRANCE2_NEAR else "가까운 곳"]
+	return "%s %s" % [_compass(Vector2(way)), "가까운 곳" if is_near2(way) else "먼 곳"]
+
+
+static func is_near2(way: Vector2i) -> bool:
+	return Vector2(way).length() <= ENTRANCE2_NEAR
 
 
 ## The boss (`saint`) went home and is whole again.
@@ -2159,11 +2165,11 @@ const REFUSALS: Dictionary[String, String] = {
 	Building.WHY_PAVED: "마을의 길과 집에는 할 수 없습니다 · 빈 풀밭을 고르세요",
 	Building.WHY_FLOOR_FIRST: "바닥은 벽보다 먼저 깔아야 합니다", Building.WHY_ON_TOP: "위에 놓인 것이 있습니다",
 	Building.WHY_TOP_CHANGED: "방금 바뀌었습니다 · 다시 누르세요", Building.WHY_GROWING: "밭이나 풀이 있습니다",
-	Building.WHY_DOOR_BELOW: "문 아래 칸이 비어 있어야 합니다", Building.WHY_HIDES: "벽이 아래 칸의 물건을 가립니다",
+	Building.WHY_DOOR_BELOW: "문 앞 칸이 비어 있어야 합니다", Building.WHY_HIDES: "벽이 앞 칸의 물건을 가립니다",
 	Building.WHY_SEALS: "사람이 갇히는 자리입니다", Building.WHY_NOT_BUILT: "철거할 것이 없습니다",
 	Building.WHY_NATURAL: "던전 벽은 곡괭이로 캡니다", Building.WHY_NO_DOOR: "문이 없습니다", Building.WHY_DOORWAY: "문간이 비어 있지 않습니다",
 	Building.WHY_DOOR_ANYONE: "내 문이 아닙니다", Building.WHY_NEAR: "누가 너무 가까이 있습니다",
-	Building.WHY_SELF_FACE: "벽·문 아래 칸에 서 있습니다 · 옆이나 위에서 지으세요",  # playtest2 base-1; review 12-12: a door's too
+	Building.WHY_SELF_FACE: "벽·문의 앞 칸에 서 있습니다 · 옆이나 뒤에서 지으세요",  # playtest2 base-1; review 12-12: a door's too
 	WorldItems.WHY_CHEST_HOLDS: "창고를 비워야 다시 주울 수 있습니다",  # R82 (start-11)
 	# Hunting and the snare.
 	Capture.WHY_NO_SNARE: "올가미가 없습니다", Capture.WHY_PREY: "흔한 짐승에게는 쓰지 않습니다 · 그냥 사냥하세요",
@@ -2472,6 +2478,17 @@ static func filled(m: Loadout.Filled) -> String:
 static func short_still(short: Dictionary[StringName, int]) -> String:
 	var id: StringName = short.keys()[0]
 	return "모자람: %s %d" % [item(id), short[id]] + (" 외 %d가지" % (short.size() - 1) if short.size() > 1 else "")
+
+
+## After the name of what is made at a station: so many are missing of what he takes along (Loadout). In words: of eight who saw it first (AI), "+3" was taken
+## for what it heals, "1/4" for how many one may carry.
+static func short_by(n: int) -> String:
+	return "%d개 모자람" % n
+
+
+## And on its card, of how many.
+static func takes_along(want: int, short: int) -> String:
+	return "늘 %d개 챙김 · %s" % [want, short_by(short)]
 
 
 ## What a Shift+click makes now (Crafting.batch): on a row of its own, or (`tight`) the one row for both keys.
@@ -2918,7 +2935,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["오늘은 밭일을 일찍 접으려고요. 저녁에 제단 앞에서 다 같이 춤추기로 했거든요.", {"feast": true, "at": _LIT}],
 		["발이 꼬여도 아무도 안 웃어요. 같이 도시지요.", {"feast": true, "at": _LATE}],
 		["그때 쥐고 온 씨앗이 아직도 이 밭에서 돌고 있습니다.", {"tale": VillageTales.BEGINS}],
-		["허수아비 옷은 제가 입던 거예요. 새들이 저인 줄 알더군요.", {"tale": VillageTales.GIVES + 1}],
+		["허수아비 옷은 집에 있던 헌 옷이에요. 새들이 사람인 줄 알더군요.", {"tale": VillageTales.GIVES + 1}],
 		["흙을 섞고 나니 밭 냄새가 고향하고 똑같아졌어요.", {"tale": VillageTales.ENDS}],
 	],
 	&"innkeeper": [
@@ -2973,12 +2990,12 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["기운 물약을 마시면 한동안 발이 빨라집니다. 급할 때 좋지요.", {}],
 		["{archer} 손에 잡힌 짐승은 가죽이 고와요. 저는 흉내도 못 냅니다.", {}],
 		["제단 단계가 오를수록 빛이 멀리 닿습니다. 풍차 위에서도 보여요.", {}],
-		["옷이 하얗다고 웃지 마세요. 이게 다 밀가루입니다.", {"at": _LIT}],
+		["소매가 하얗다고 웃지 마세요. 이게 다 밀가루입니다.", {"at": _LIT}],
 		["밤바람이 차네요. 저는 조금만 더 빛을 쬐다 들어가렵니다.", {"at": _LATE, "home": true}],
 		["밤에는 유난히 사나운 이단이 섞여 다닙니다. 혼자 멀리 가지 마세요.", {"at": _LATE}],
 		["여기에 다시 풍차가 돌 줄은 몰랐습니다. 고맙습니다.", {"tier": 2}],
 		["이단 사당을 부수면 그 구역은 더 번지지 않습니다. 풍차 위에서 다 보이지요.", {"saint": false}],
-		["성자가 잠든 뒤로 먼 하늘이 맑아졌습니다. 오래 살고 볼 일이에요.", {"saint": true}],
+		["성자가 잠든 뒤로 먼 하늘이 맑아졌습니다. 자꾸 올려다보게 되네요.", {"saint": true}],
 		["비가 오면 밀가루가 눅눅해집니다. 자루를 안으로 들여야겠어요.", {"sky": [Weather.Kind.RAIN]}],
 		["풍차 지붕을 두드리는 빗소리가 꼭 박수 같지 않습니까?", {"sky": [Weather.Kind.RAIN]}],
 		["안개 낀 날 풍차 위에 서면 구름 속에 있는 것 같아요.", {"sky": [Weather.Kind.FOG]}],
