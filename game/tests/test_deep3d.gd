@@ -257,6 +257,7 @@ func _check_guest(map: int) -> void:
 func _check_shown(map: int) -> void:
 	Village.new_kind = Village.Kind.RIVER
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--look=old"]))
 	add_node(main)
 	await await_frames(2)
 	var view: View3D = View3D.new(main)
@@ -527,6 +528,7 @@ static func _points(w: DeepWork, what: int) -> int:
 func _check_ahead() -> void:
 	Village.new_kind = Village.Kind.RIVER
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--look=old"]))
 	add_node(main)
 	await await_frames(2)
 	var view: View3D = View3D.new(main)
