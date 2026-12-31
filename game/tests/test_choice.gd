@@ -78,7 +78,7 @@ func _check_slot() -> void:
 	p.skills.choice = Skills.JUDGEMENT
 	check_eq(Skills.refusal(p, Skills.Slot.CHOICE), "", "with a skill in it: open")
 	p.skills_clock_external = true
-	check_eq(Skills.refusal(p, Skills.Slot.CHOICE), Skills.WHY_LOCKED, "a session's player: locked whatever is in it")
+	check_eq(Skills.refusal(p, Skills.Slot.CHOICE), "", "a session's player too")
 	p.skills_clock_external = false
 	check_eq(Skills.choose_refusal(p, Skills.JUDGEMENT, true), "", "in the light, rested")
 	check_eq(Skills.choose_refusal(p, Skills.JUDGEMENT, false), Skills.WHY_NO_LIGHT, "out of the light")
@@ -100,9 +100,24 @@ func _check_off_the_wire() -> void:
 	check(sent.ok and sent.state.cooldown(Skills.Slot.CHOICE) == 77, "slot 3's cooldown is sent (v29)")
 	var p: Player = player(C.open_world(), "paladin", C.feet(Vector2i(5, 5)), Skills.JUDGEMENT)
 	p.skills_clock_external = true
-	check_eq(Skills.slot_skill(p, Skills.Slot.CHOICE), &"", "a player in a session without the choice skills has none there")
-	p.choice_shared = true
-	check_eq(Skills.slot_skill(p, Skills.Slot.CHOICE), Skills.JUDGEMENT, "in one with them (NetSession.choice_on) he has")
+	check_eq(Skills.slot_skill(p, Skills.Slot.CHOICE), Skills.JUDGEMENT, "a player in a session has his there")
+	_check_held(p)
+
+
+## Key 3 in a session (Skills.fill_choice): by how far the class's page is, and what the class chose in that world.
+func _check_held(p: Player) -> void:
+	var c: Collection = Collection.new()
+	var cell: int = Config.CLASSES.find("paladin")
+	for row: Array in [[0, 0, 0, &""], [2, 0, 0, &""], [2, 2, 0, &""], [3, 0, 1, Skills.BULWARK], [3, 2, 1, Skills.BULWARK], [4, 1, 1, Skills.BULWARK],
+			[5, 0, 2, Skills.BULWARK], [5, 1, 2, Skills.BULWARK], [5, 2, 2, Skills.JUDGEMENT]]:
+		var rows: int = row[0]
+		var chose: int = row[1]
+		c.put_test_page("paladin", rows)
+		c.choose(cell, chose)
+		Skills.fill_choice(p, c, false)
+		check_eq([p.skills.door, p.skills.choice, c.chosen_at(cell)], [row[2], row[3], chose], "%d rows, chose %d: how many open, what key 3 is, the world as it was" % [rows, chose])
+	Skills.fill_choice(p, Collection.new(), true)
+	check_eq([p.skills.door, p.skills.choice], [-1, Skills.BULWARK], "--test-choice: every one, the first with none chosen")
 
 
 ## The numbers a saved world will hold (0 = none): agreed with the save format, never given to another skill.
@@ -962,9 +977,8 @@ func _check_no_mark_main() -> void:
 	a.hit_heretic(foe, 9999)
 	main.skill_impact(p, Skills.STAR_RAIN)
 	check(why == [told, told] and p.skills.cooldown(Skills.Slot.CHOICE) == 0, "main: it died meanwhile, he is told and it is still ready: %s" % [why])
-	# A client that lost its host plays on alone in the host's world (Main._go_offline_combat): key 3 as the host's game had it (NetSession.choice_on),
-	# with what his class chose there, or locked and the world's cell as it was. (review: the flag is not turned on by hand here: that passed for a
-	# game no start makes.)
+	# A client that lost its host plays on alone in the host's world (Main._go_offline_combat): key 3 as it was there, by the page of his class or by the
+	# host's --test-choice (NetSession.choice_on). (review: the flag is not turned on by hand here: that passed for a game no start makes.)
 	var archer: int = Config.CLASSES.find("archer")
 	p.skills.choice = Skills.SPIRIT_HERD
 	main._fill_choice(p)
@@ -973,15 +987,21 @@ func _check_no_mark_main() -> void:
 	p.skills.choice = &""  # SessionClient.on_welcome
 	main._fill_choice(p)
 	check_eq(p.skills.choice, &"", "nor does it fill an empty slot from the world's cell without the flag (nothing calls it then; asked here all the same)")
-	for shared: bool in [false, true]:
+	for row: Array in [[false, 0, &"", Skills.WHY_SHUT], [false, 5, Skills.STAR_RAIN, ""], [true, 5, Skills.STAR_RAIN, ""]]:
+		var shared: bool = row[0]
+		var rows: int = row[1]
 		main.net.choice_on = shared
+		main.world_collection().put_test_page("archer", rows)
+		Skills.fill_choice(p, main.world_collection(), shared)  # SessionClient._fill_choice
 		for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
 			var sig: Signal = pair[0]
 			var to: Callable = pair[1]
 			sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
 		main._go_offline_combat()
 		check_eq([main.choice_on, p.skills.choice, Skills.refusal(p, Skills.Slot.CHOICE), main.world_collection().chosen_at(archer)],
-			[shared, Skills.STAR_RAIN if shared else &"", "" if shared else Skills.WHY_LOCKED, 2], "the host lost, the choice skills in its game: %s" % shared)
+			[shared, row[2], row[3], 2], "the host lost, its --test-choice: %s, his page: %d" % [shared, rows])
+		main._look_door()
+		check_eq([p.skills.choice, main.world_collection().chosen_at(archer)], [row[2], 2], "and so it stays")
 
 
 ## ● R116: whom the window gets up as it ends: of those down in it then, the nearest to its middle; never its caster, who may be down by then.

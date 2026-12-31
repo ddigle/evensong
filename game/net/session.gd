@@ -156,6 +156,8 @@ signal collection_grew(id: StringName, at: int)
 ## The local player's class chose choice skill `id`, on its key 3 from now on (the host's own as it is taken, a client's from the collection
 ## message), also when it is the one that was there unchosen.
 signal choice_filled(id: StringName)
+## The page of the local player's class has opened its choice skills from number `from` up to number `to` (0: the first) to key 3 in the host's world.
+signal choices_opened(from: int, to: int)
 ## A leader fell where this machine's player is: what they did in the fight (FightRecord).
 signal fight_won(record: FightRecord, saint: bool)
 ## A client's: the tomb's root fell where he is, and what he did since it was opened (the host has that itself: Tomb.record).
@@ -179,7 +181,8 @@ var role: Role = Role.OFFLINE
 ## generates them all; a client has the surface and an empty dungeon world it fills on entering).
 var world: GameWorld
 var worlds: Dictionary[int, GameWorld] = {}
-## Key 3 holds a choice skill in this session (docs/design/combat.md §3): the host's --test-choice, a client's from the welcome.
+## Every choice skill is open to everyone's key 3 here (docs/design/combat.md §3): the host's --test-choice, a client's from the welcome. Without it the
+## page of each one's class in the host's world opens them, as alone (Skills.fill_choice).
 var choice_on: bool = false
 var options: CliOptions
 var transport: NetTransport
@@ -992,6 +995,14 @@ func positions_hash() -> String:
 
 func result(reason: String) -> Dictionary:
 	return SessionReport.build(self, reason)
+
+
+## The page of the local player's class had opened choice skills up to `was` (-1: nobody had looked yet) and has up to `now`; `first`: his class has just got
+## its first in this world, however far the page was. Says what is new to him (choices_opened).
+func tell_choices(was: int, now: int, first: bool) -> void:
+	var from: int = 0 if first else was if was >= 0 else now
+	if from < now:
+		choices_opened.emit(from, now)
 
 
 func log_event(event: String, text: String) -> void:
