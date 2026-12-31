@@ -4,6 +4,7 @@ extends "res://tests/test_net_kinds.gd"
 ## end; a pool that dries sooner goes on the client as well, fading first; the elites a hat tells of. In the rig: a guest's sword and the host's.
 
 const Talented := preload("res://tests/test_talents.gd")
+const TestNet := preload("res://tests/test_net.gd")
 ## The most a drawn bolt may be off the host's (px): what one tick more or less at the slow speed makes, and the wire's units.
 const DRAG_OFF_PX: float = 1.5
 
@@ -13,21 +14,34 @@ func run() -> Array[String]:
 		_check_slowed(HereticSim.CROSSBOW, lag_ms, 34.0)
 		_check_slowed(HereticSim.ROOT, lag_ms, 34.0)
 		_check_slowed(HereticSim.CROSSBOW, lag_ms, 0.0)
+	_check_late_word()
+	_check_turned_at_the_end()
 	_check_newcomer_slowed()
 	_check_pool_dries(0)
 	_check_pool_dries(200)
 	_check_told_of()
-	_check_clean()
 	await _check_blows()
 	return failures
 
 
-## A bolt flies by `aside` px from him who wears the hat (0: at him), over a link of `lag_ms`: where the client draws it is where the host had it at that tick.
-func _check_slowed(kind: StringName, lag_ms: int, aside: float) -> void:
-	var what: String = "%s %d ms %s" % [kind, lag_ms, "by him" if aside > 0.0 else "at him"]
-	var w: Wire = wire([], lag_ms)
-	if not check_eq(w.behind, lag_ms * 6 / 200, "%s: setup, so many ticks behind" % what):
-		return
+## How a bolt was drawn on a Wire's client against where the host had it at that tick.
+class Flight:
+	extends RefCounted
+	var bolt: BossFight.Bolt
+	var held: int = 0  ## words sent again
+	## The most it was off (px) with every word there, and while one was on its way again; the ticks it was drawn slow when it was not, or the other way.
+	var off: float = 0.0
+	var off_late: float = 0.0
+	var wrong: int = 0
+	var slow: int = 0
+	var seen: int = 0
+	var past: int = 0  ## drawn when the host had it no more, with every word there
+	var last: Vector2 = Vector2.INF
+
+
+## A bolt let go by a `kind`, that flies by `aside` px from him who wears the hat (0: at him).
+func _fly(w: Wire, kind: StringName, aside: float) -> Flight:
+	var f: Flight = Flight.new()
 	var h: HereticSim = w.host.spawn_heretic(CombatTest.feet(Vector2i(6, 10)), kind)
 	var p: Player = _player(w.host.data, h.pos + Vector2(100, aside))
 	p.gear_on = true
@@ -38,38 +52,93 @@ func _check_slowed(kind: StringName, lag_ms: int, aside: float) -> void:
 	w.step()
 	var b: BossFight.Bolt = w.host._bolt_of(h, Vector2.RIGHT)
 	b.born = w.tick + 1  # let go in the next step, as an attack does
+	f.bolt = b
 	var sub: int = NetProtocol.FoeShot.BOLT if kind == HereticSim.CROSSBOW else NetProtocol.FoeShot.SPIT
 	(w.host.bolts if sub == NetProtocol.FoeShot.BOLT else w.host.spits).append(b)
 	w.host.shot_events.append(NetProtocol.foe_bolt_of(b, sub))
 	var was: Dictionary[int, Array] = {}
-	var off: float = 0.0
-	var wrong: int = 0
-	var slow: int = 0
-	var seen: int = 0
-	var last: Vector2 = Vector2.INF
-	for i: int in 300:
+	for i: int in 400:
 		w.step()
 		if not b.done:
 			was[w.tick] = [b.pos, b.dragged]
 		var drawn: Array[BossFight.Bolt] = w.nc.arena.bolts if sub == NetProtocol.FoeShot.BOLT else w.nc.arena.spits
 		var then: int = w.tick - w.behind
+		var late: bool = not w.link._reliable.is_empty()
 		if drawn.is_empty():
-			if b.done and seen > 0:
+			if b.done and not late:
 				break
 			continue
-		seen += 1
-		last = drawn[0].pos
-		if check(was.has(then), "%s: drawn at tick %d, when the host has it" % [what, then]):
-			var at: Vector2 = was[then][0]
-			var slowly: bool = was[then][1]
-			off = maxf(off, drawn[0].pos.distance_to(at))
-			wrong += int(drawn[0].dragged != slowly)
-			slow += int(slowly)
-	note("%s: at most %.2f px off, slow for %d of %d ticks, ended %s" % [what, off, slow, seen, b.stopped_by])
-	check(off <= DRAG_OFF_PX and wrong == 0, "%s: drawn where it is (%.2f px off), slow when it is (%d ticks not)" % [what, off, wrong])
-	check(slow > 5 and slow < seen, "%s: slow a part of its way (%d of %d)" % [what, slow, seen])
-	check_eq(b.stopped_by, "player" if aside == 0.0 else "spent", "%s: how it ended" % what)
-	check(last.distance_to(b.pos) <= 4.0, "%s: and gone where it ended (%s, seen last at %s)" % [what, b.pos, last])
+		f.seen += 1
+		f.last = drawn[0].pos
+		if not was.has(then):
+			f.past += int(not late)
+			continue
+		var at: Vector2 = was[then][0]
+		var slowly: bool = was[then][1]
+		f.slow += int(slowly)
+		if late and w.link.loss_percent > 0.0:
+			f.off_late = maxf(f.off_late, drawn[0].pos.distance_to(at))
+		else:
+			f.off = maxf(f.off, drawn[0].pos.distance_to(at))
+			f.wrong += int(drawn[0].dragged != slowly)
+	f.held = w.link.resent
+	return f
+
+
+func _check_slowed(kind: StringName, lag_ms: int, aside: float) -> void:
+	var what: String = "%s %d ms %s" % [kind, lag_ms, "by him" if aside > 0.0 else "at him"]
+	var w: Wire = wire([], lag_ms)
+	if not check_eq(w.behind, lag_ms * 6 / 200, "%s: setup, so many ticks behind" % what):
+		return
+	var f: Flight = _fly(w, kind, aside)
+	note("%s: at most %.2f px off, slow for %d of %d ticks, ended %s" % [what, f.off, f.slow, f.seen, f.bolt.stopped_by])
+	check(f.off <= DRAG_OFF_PX and f.wrong == 0 and f.past == 0, "%s: drawn where it is (%.2f px off), slow when it is (%d ticks not), %d too long" % [what, f.off, f.wrong, f.past])
+	check(f.slow > 5 and f.slow < f.seen, "%s: slow a part of its way (%d of %d)" % [what, f.slow, f.seen])
+	check_eq(f.bolt.stopped_by, "player" if aside == 0.0 else "spent", "%s: how it ended" % what)
+	check(f.last.distance_to(f.bolt.pos) <= 4.0, "%s: and gone where it ended (%s, seen last at %s)" % [what, f.bolt.pos, f.last])
+
+
+## Over a link that loses three words in ten the word that it goes slowly comes when the client has flown it on, against the wall behind him even: from then on it is
+## where it is again.
+func _check_late_word() -> void:
+	for wall: bool in [false, true]:
+		var most: float = 0.0
+		var held: int = 0
+		for p_seed: int in 40:
+			var kind: StringName = HereticSim.CROSSBOW if p_seed % 2 == 0 else HereticSim.ROOT
+			var walls: Array[Vector2i] = []
+			if wall:
+				walls = [Vector2i(12, 9), Vector2i(12, 10)]
+			var f: Flight = _fly(wire(walls, 100, 30.0, p_seed + 1), kind, 34.0)
+			var what: String = "%s, seed %d%s" % [kind, p_seed, ", a wall" if wall else ""]
+			held += int(f.held > 0)
+			most = maxf(most, f.off_late)
+			check_eq(f.bolt.stopped_by, "wall" if wall else "spent", "%s: setup, how it ended" % what)
+			check(f.off <= DRAG_OFF_PX and f.wrong == 0 and f.past == 0, "%s: %.2f px off with every word there, %d ticks not as slow, %d too long" % [what, f.off, f.wrong, f.past])
+		check(held > 20 and most > 5.0, "setup: words came late (%d of 40), and it was seen elsewhere till then (%.1f px)" % [held, most])
+		note("late words%s: %d of 40, at most %.1f px off till they came" % [", a wall" if wall else "", held, most])
+
+
+## The word comes in the very tick in which the client has flown it into the wall and not yet let it go: it goes on, and as far as its range is from where it was let go.
+func _check_turned_at_the_end() -> void:
+	var w: Wire = wire([Vector2i(12, 9), Vector2i(12, 10)] as Array[Vector2i])
+	var h: HereticSim = w.host.spawn_heretic(CombatTest.feet(Vector2i(6, 10)), HereticSim.CROSSBOW)
+	var b: BossFight.Bolt = w.host._bolt_of(h, Vector2.RIGHT)
+	b.born = 1
+	var tr: NetCombat.FoeShotTrack = NetCombat.FoeShotTrack.new()
+	tr.setup(NetProtocol.decode_shots(NetProtocol.encode_shots(w.host.map_id, [NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.BOLT)])).events[0])
+	var full: int = tr.sim.left
+	var t: int = 0
+	while not tr.sim.done and t < 200:
+		t += 1
+		tr.fly(t, w.nc.arena)
+	check(tr.sim.done and tr.sim.stopped_by == "wall" and t > 6, "setup: flown into the wall (tick %d, %s)" % [t, tr.sim.stopped_by])
+	b.turned = t - 3
+	b.turned_at = tr.path[t - 5]
+	b.dragged = true
+	tr.turn(NetProtocol.decode_shots(NetProtocol.encode_shots(w.host.map_id, [NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.BOLT)])).events[0])
+	check(tr.sim.left < full - 5, "what it has flown is off its range (%d of %d ticks left)" % [tr.sim.left, full])
+	check(tr.fly(t, w.nc.arena) and tr.bolt.dragged and tr.bolt.pos.x < tr.path[tr.path.size() - 1].x, "in the air again, slow")
 
 
 ## Who comes while it goes slowly is told where it is and that it does.
@@ -140,24 +209,29 @@ func _check_told_of() -> void:
 	var told: Array[HereticSim] = Talents.marks(w.nc.arena, p)
 	check(told.size() == 1 and told[0].id == root.id and Talents.sunk(told).is_empty(), "the elite, not the other (%d)" % told.size())
 	root.trick = true
-	root.sink_in = 100
+	root.attack_at = root.pos
+	root.sink_in = roundi(root.trick_num("sink"))
 	for i: int in 12:
 		w.step()
 	check_eq(Talents.sunk(Talents.marks(w.nc.arena, p)), [Aim.feet_cell(root.pos)] as Array[Vector2i], "under the ground: where")
 
 
-## What a joiner brings is its own machine's word: a mark that is none of this build's, or on the wrong piece, goes.
-func _check_clean() -> void:
-	var inv: Inventory = Inventory.new()
-	inv.slots[0] = Talented.piece(&"sword_t2", Talents.LEADER)
-	inv.slots[1] = Talented.piece(&"sword_t2", Talents.WIDE)
-	inv.slots[2] = Talented.piece(&"sword_t1", Talents.LEADER)
-	inv.slots[3] = Talented.piece(&"sword_t2", Talents.LAST + 1)
-	inv.wear(Talented.piece(&"armor_t2", Talents.WIDE))
-	inv.wear(Talented.piece(&"hat_t2", Talents.FANGS))
-	check_eq(Talents.clean(inv), 4, "four go")
-	check_eq([inv.slots[0].rune, inv.slots[1].rune, inv.slots[2].rune, inv.slots[3].rune], [Talents.LEADER, 0, 0, 0], "the sword's own stays")
-	check_eq(Gear.wearing(inv).map(func(s: ItemStack) -> int: return s.rune), [Talents.WIDE, 0], "and the armour's")
+## What a joiner brings is its own machine's word: a mark that is none of this build's, or on the wrong piece, does nothing here and stays on it (another build
+## may know it, and the character goes home with what the host says it has).
+func _check_brought(r: Rig) -> void:
+	var c: CharacterSave.Sheet = TestNet.rich_sheet(CLERIC)
+	var marked: Array[ItemStack] = [Talented.piece(&"sword_t2", Talents.LEADER), Talented.piece(&"sword_t2", Talents.WIDE), Talented.piece(&"sword_t1", Talents.LEADER),
+		Talented.piece(&"sword_t2", Talents.LAST + 1)]
+	for i: int in marked.size():
+		c.stacks[i] = marked[i]
+	r.host.on_sheet(103, NetProtocol.encode_sheet(c))
+	r.host.on_hello(103, NetProtocol.encode_hello(NetProtocol.class_index(CLERIC)))
+	var m: NetMember = member_of_peer(r, 103)
+	if not check(m != null, "setup: she is in"):
+		return
+	var has: Array[ItemStack] = m.player.inventory.slots.slice(0, marked.size())
+	check_eq(has.map(func(s: ItemStack) -> int: return s.rune), marked.map(func(s: ItemStack) -> int: return s.rune), "every mark stays")
+	check_eq(has.map(func(s: ItemStack) -> int: return Talents.working(s)), [Talents.LEADER, 0, 0, 0], "the sword's own works")
 
 
 ## A blow of a guest's marked sword, and of the host's own, does on the host what it does alone.
@@ -189,4 +263,5 @@ func _check_blows() -> void:
 		pal.action = idle_for(pal.s.local.player)
 		_tick(r, 30)
 	check(guest.s.active, "the other guest is there still")
+	_check_brought(r)
 	_free_rig(r)

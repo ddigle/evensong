@@ -604,9 +604,6 @@ func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> 
 	_equip(m)
 	if sheet != null:
 		sheet.to_sheet().to_inventory(m.player.inventory)  # M13b: what it brought, in place of the start kit
-		var unknown: int = Talents.clean(m.player.inventory)
-		if unknown > 0:
-			s.log_event("sheet", "slot=%d runes dropped=%d" % [slot, unknown])
 		m.player.vitals.hp = sheet.hp  # R82 (p2-base-q2): the HP it left with (decode_sheet checked 1..max)
 		m.player.entered()
 		characters_in += 1

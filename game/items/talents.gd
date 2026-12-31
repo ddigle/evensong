@@ -127,16 +127,6 @@ static func drags(b: BossFight.Bolt, players: Array[Player]) -> bool:
 		return p.talents != null and p.vitals.alive() and p.sim_position.distance_to(b.pos) <= Config.TALENT_DRAG_PX and wears(p, SPITS))
 
 
-## Takes off `inv` what no talent of this build is, or not one of the piece it is on (a joiner's character is its own machine's word). How many.
-static func clean(inv: Inventory) -> int:
-	var n: int = 0
-	for s: ItemStack in inv.slots + inv.worn:
-		if s != null and s.rune != NONE and not fits(s.id, s.rune):
-			s.rune = NONE
-			n += 1
-	return n
-
-
 ## The elites up near `p` in `a`, whatever stands between, with HIDDEN on, the nearest first (view only: ShotMarks points to those out of the picture). One that has
 ## yet to come (the last of an ambush, a shut tomb's) is not there.
 static func marks(a: Arena, p: Player) -> Array[HereticSim]:
