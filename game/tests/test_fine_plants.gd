@@ -3,7 +3,7 @@ extends "res://tests/base_test.gd"
 ## sheet, nothing else has, and a plant stays the plant it is.
 
 
-func run() -> int:
+func run() -> Array[String]:
 	var sheet: Image = FinePlants.sheet().get_image()
 	check_eq(sheet.get_size(), Vector2i(FinePlants.WET_MOUND + 1, (Farming.KIND_COUNT - 1) * FinePlants.VARIANTS) * FinePlants.CELL, "the sheet's size")
 	var s: Sprite2D = Sprite2D.new()
@@ -37,7 +37,36 @@ func run() -> int:
 	check(rows.size() == FinePlants.VARIANTS and over.size() == 2, "by the tile it is one of %d, some turned over" % FinePlants.VARIANTS)
 	s.free()
 	_check_drops()
+	_check_flies()
 	return failures
+
+
+## What flies to the hand: in whole dots an icon's own ones, twice as many till it is nearly there; anywhere else the icon as it was, only smaller there.
+func _check_flies() -> void:
+	var ground: Ground3D = Ground3D.new()
+	for look: MapCam in [MapCam.LAND, MapCam.MA] as Array[MapCam]:
+		MapCam.use(look)
+		var t: Takes3D = add_node(Takes3D.new()) as Takes3D
+		t.setup(ground, func() -> float: return 0.0)
+		var p: Player = Player.new()
+		t._throw(&"log", Vector2(20.0, 20.0))
+		var pic: Sprite3D = t.flying[0].pic
+		t.follow(p, Takes3D.SEC * 0.3)
+		var first: ShaderMaterial = pic.material_override as ShaderMaterial
+		t.follow(p, Takes3D.SEC * 0.5)
+		var then: ShaderMaterial = pic.material_override as ShaderMaterial
+		if look.dotted:
+			var wide: int = pic.texture.get_width()
+			check_eq([_wide(first), _wide(then)], [wide * 2, wide], "in the picture's dots, smaller in the hand")
+		else:
+			check(first == null and then == null and pic.scale.x < 1.0, "a picture of its own size")
+		p.free()
+	MapCam.use(MapCam.OLD)
+
+
+static func _wide(m: ShaderMaterial) -> int:
+	var icon: Texture2D = m.get_shader_parameter(&"icon")
+	return icon.get_width()
 
 
 ## A dropped thing: its icon with the steps smoothed and nothing else: the middle dots are its own px, no colour is new, and a lone px, a row and a block keep

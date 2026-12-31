@@ -12,14 +12,39 @@ const ALIKE: int = 24
 const SIDE: float = 16.0 * TIMES / MapCam.DOTS_PX
 const BOX: Rect2 = Rect2(-SIDE / 2.0, -SIDE - 2.0, SIDE, SIDE)
 
-static var _made: Dictionary[Texture2D, Texture2D] = {}
+static var _made: Dictionary[Array, Texture2D] = {}
 
 
 ## The finer one of `icon`, made once.
 static func of(icon: Texture2D) -> Texture2D:
-	if not _made.has(icon):
-		_made[icon] = ImageTexture.create_from_image(finer(LightGen.to_rgba8(icon.get_image())))
-	return _made[icon]
+	return larger(icon, TIMES)
+
+
+## `icon` with `times` (1 .. 3) as many dots each way.
+static func larger(icon: Texture2D, times: int) -> Texture2D:
+	var key: Array = [icon, times]
+	if not _made.has(key):
+		var im: Image = LightGen.to_rgba8(icon.get_image())
+		_made[key] = ImageTexture.create_from_image(im if times == 1 else twice(im) if times == 2 else finer(im))
+	return _made[key]
+
+
+## `im` twice as large, without its steps (Scale2x).
+static func twice(im: Image) -> Image:
+	var size: Vector2i = im.get_size()
+	var out: Image = Image.create_empty(size.x * 2, size.y * 2, false, Image.FORMAT_RGBA8)
+	for y: int in size.y:
+		for x: int in size.x:
+			var n: Array[Color] = []  # over, left, right, under it
+			for by: Vector2i in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN] as Array[Vector2i]:
+				var p: Vector2i = Vector2i(x, y) + by
+				n.append(im.get_pixelv(p) if Rect2i(Vector2i.ZERO, size).has_point(p) else Color(0, 0, 0, 0))
+			for k: int in 4:
+				var v: Color = n[0] if k < 2 else n[3]
+				var h: Color = n[1] if k % 2 == 0 else n[2]
+				var slope: bool = _same(v, h) and not _same(v, n[2] if k % 2 == 0 else n[1]) and not _same(h, n[3] if k < 2 else n[0])
+				out.set_pixel(x * 2 + k % 2, y * 2 + k / 2, h if slope else im.get_pixel(x, y))
+	return out
 
 
 ## `im` three times as large, without its steps.
