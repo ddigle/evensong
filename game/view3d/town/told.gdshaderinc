@@ -12,12 +12,18 @@ float land_at(vec2 at) {
 }
 // Whether a dot at `p` (the world), seen from `eye`, stands before a warning. How high the ground behind it is, is asked where one looks past it from here.
 bool before_warning(vec3 p, vec3 eye) {
+	if (!signs_any) {
+		return false;
+	}
 	vec3 way = p - eye;
 	float high = land_at(p.xz + way.xz * (min(land_at(p.xz), p.y) - p.y) / min(way.y, -0.01));
 	return high < p.y + 0.2 && warned(ground_behind(p, eye, min(high, p.y), flat_origin, ground_depth)) > 0.4;
 }
 // How much of a warning lies at the place `p` of the ground, or of a bridge the player is on.
 float warning_at(vec3 p) {
+	if (!signs_any) {
+		return 0.0;
+	}
 	float over = min(abs(p.y - land_at(p.xz)), abs(p.y - FEET.y));
 	return over < 0.25 ? warned(p.xz * vec2(16.0, 16.0 * ground_depth) + flat_origin) * (1.0 - smoothstep(0.10, 0.25, over)) : 0.0;
 }
