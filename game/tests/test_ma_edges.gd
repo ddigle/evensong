@@ -59,12 +59,12 @@ func _check_told(view: GroundView, d: WorldData, when: String) -> void:
 			var red: int = view._land[(y * SIDE.x + x) * 2]
 			if red != (0 if is_now == Terrain.GRASS else 255 if is_now == Terrain.ASH else GroundView.FIELD):
 				wrong.append("%s is %d" % [c, red])
-			for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)] as Array[Vector2i]:
-				var by: Vector2i = c + o
+			for i: int in 9:
+				var by: Vector2i = c + Vector2i(i % 3 - 1, i / 3 - 1)
 				if d.in_bounds(by) and d.terrain_at(by) != Terrain.GRASS and view._land[(y * SIDE.x + x) * 2 + 1] != 255:
 					wrong.append("%s knows nothing of %s" % [c, by])
 	check(wrong.is_empty(), "%s: %s" % [when, ", ".join(wrong.slice(0, 6))])
-	check_eq(view._land_is.get_size(), Vector2(SIDE), "%s: a texel a tile" % when)
+	check_eq(view._land_is.get_size(), Vector2(SIDE), "%s: a texel a tile" % when)  # what it was given later cannot be read back without a window
 
 
 static func _worn(view: GroundView) -> int:
@@ -84,11 +84,15 @@ func _check_looks() -> void:
 		var view: View3D = View3D.new(main)
 		main.add_child(view)
 		await await_frames(4)
-		check((main.world.ground.wild != null) == (look == "ma"), "--look=%s" % look)
+		var above: GroundView = main.world.ground
+		check((above.wild != null) == (look == "ma"), "--look=%s" % look)
+		main.travel(Config.MAP_DUNGEON)
+		await await_frames(4)
+		check(main.world.ground != above and (above.wild != null) == (look == "ma"), "--look=%s: it waits above while he is below" % look)
 		main.remove_child(view)
 		view.free()
 		await await_frames(1)
-		check(main.world.ground.wild == null, "--look=%s: over with the view" % look)
+		check(above.wild == null and main.world.ground.wild == null, "--look=%s: over with the view, wherever he is" % look)
 		main.get_parent().remove_child(main)
 		main.free()
 	MapCam.asked = false

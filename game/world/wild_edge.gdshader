@@ -31,8 +31,23 @@ float noise(vec2 p, float n) {
 	return mix(mix(hash(a, n), hash(a + vec2(1.0, 0.0), n), f.x), mix(hash(a + vec2(0.0, 1.0), n), hash(a + vec2(1.0), n), f.x), f.y) * 2.0 - 1.0;
 }
 
+// Past the map it is meadow (WorldData.OUTSIDE_TERRAIN).
 float terrain(ivec2 c) {
-	return texelFetch(land, clamp(c, ivec2(0), textureSize(land, 0) - 1), 0).r;
+	return c == clamp(c, ivec2(0), textureSize(land, 0) - 1) ? texelFetch(land, c, 0).r : 0.0;
+}
+
+// Whether a px of tile `c` has an edge within its reach: green stays where there was one once, and is set deep in the corrupted land too.
+bool by_edge(ivec2 c) {
+	vec2 own = texelFetch(land, clamp(c, ivec2(0), textureSize(land, 0) - 1), 0).rg;
+	if (own.g < 0.5) {
+		return false;
+	}
+	for (int i = 0; i < 9; i++) {
+		if (abs(terrain(c + ivec2(i % 3 - 1, i / 3 - 1)) - own.r) > 0.1) {
+			return true;
+		}
+	}
+	return false;
 }
 
 // Whether px `at` is corrupted: 0 or 1; -1: a field is by it.
@@ -51,7 +66,7 @@ float bad(vec2 at) {
 
 void fragment() {
 	vec2 at = floor(world) + 0.5;
-	if (texelFetch(land, clamp(ivec2(floor(at / 16.0)), ivec2(0), textureSize(land, 0) - 1), 0).g > 0.5) {
+	if (by_edge(ivec2(floor(at / 16.0)))) {
 		float here = bad(at);
 		if (here > 0.5) {
 			float over = min(min(abs(bad(at - vec2(1.0, 0.0))), abs(bad(at - vec2(0.0, 1.0)))), abs(bad(at - vec2(1.0))));
