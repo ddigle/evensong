@@ -5277,7 +5277,7 @@ var _next_done: bool = false
 var _next_met: Array[StringName] = []
 var _relic_told: Dictionary[StringName, bool] = {}
 var _way2: Vector2i = Vector2i.ZERO  # _entrance2_way
-var _way2_altar: Rect2i = Rect2i()
+var _way2_from: Vector2i = Vector2i(-1, -1)
 ## The hand recipes the local bag has unlocked (Recipe ids), from its first look on (_note_new_hand_recipes).
 var _hand_known: Dictionary[StringName, bool] = {}
 var _hand_inv: Inventory = null
@@ -6473,17 +6473,27 @@ func _in_a_chest(relic: StringName) -> bool:
 	return false
 
 
-## The way from the altar to the second entrance (tiles, middle to middle; as _note_entrance2 says it), looked up again when the altar was moved.
+## The way to the second entrance (tiles; as _note_entrance2 says it) from where the player stands, or for who is below from the altar. Looked up again as
+## that place changes; the side once told stays as _way_to_leader's does.
 func _entrance2_way() -> Vector2i:
 	if world == null or world.data == null:
 		return Vector2i.ZERO
-	var from: Rect2i = world.last_altar_rect
-	if not from.has_area():  # carried by someone when this machine got the surface: from its home, or the map's middle
-		from = Village.altar_home(world.data) if Village.present(world.data) else Rect2i(world.data.size / 2, Vector2i.ONE)
-	if _way2_altar != from:
-		_way2_altar = from
+	var from: Vector2i
+	if player != null and player.data == world.data:
+		from = Vector2i((player.sim_position / Config.TILE).floor())
+	else:
+		var altar: Rect2i = world.last_altar_rect
+		if not altar.has_area():  # carried by someone when this machine got the surface: from its home, or the map's middle
+			altar = Village.altar_home(world.data) if Village.present(world.data) else Rect2i(world.data.size / 2, Vector2i.ONE)
+		from = altar.get_center()
+	if _way2_from != from:
+		_way2_from = from
 		var way_in: Rect2i = SurfaceGen.entrance2_rect(world.data)
-		_way2 = way_in.get_center() - from.get_center() if way_in.has_area() else Vector2i.ZERO
+		var way: Vector2i = way_in.get_center() - from if way_in.has_area() else Vector2i.ZERO
+		var told: float = Procession.compass(_way2) * PI / 4.0
+		if _way2 == Vector2i.ZERO or way == Vector2i.ZERO or NamesKo.is_near2(way) != NamesKo.is_near2(_way2) \
+				or absf(angle_difference(told, Vector2(way).angle())) > PI / 8.0 + SIDE_KEPT:
+			_way2 = way
 	return _way2
 
 

@@ -2008,7 +2008,11 @@ const ENTRANCE2_NEAR: float = 24.0
 
 
 static func entrance2_side(way: Vector2i) -> String:
-	return "%s %s" % [_compass(Vector2(way)), "먼 곳" if Vector2(way).length() > ENTRANCE2_NEAR else "가까운 곳"]
+	return "%s %s" % [_compass(Vector2(way)), "가까운 곳" if is_near2(way) else "먼 곳"]
+
+
+static func is_near2(way: Vector2i) -> bool:
+	return Vector2(way).length() <= ENTRANCE2_NEAR
 
 
 ## The boss (`saint`) went home and is whole again.
