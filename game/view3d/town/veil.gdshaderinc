@@ -2,12 +2,12 @@
 #define TOWN_VEIL
 #include "fade.gdshaderinc"
 varying flat float veil_b;    // how far the window about the player is open, 0 .. 1; 2 more: this is a part of the very building the player is behind
-const float WX[9] = float[9](2.00, -24.50, 11.50, 15.00, 19.50, 23.00, -14.50, 13.50, 18.50);    // chapel, farmhouse, inn, inn_wing, smithy, forge, windmill, house_w, house_e: middle of the foot
-const float WZ[9] = float[9](-6.70, 0.00, -2.90, -1.35, -2.90, -2.70, -11.20, -14.00, -14.60);
-const float WW[9] = float[9](2.50, 1.93, 1.93, 1.54, 1.93, 1.50, 2.10, 1.93, 1.93);    // half its breadth, half its depth
-const float WD[9] = float[9](2.00, 1.54, 1.54, 1.93, 1.54, 1.30, 2.10, 1.54, 1.54);
-const float WG[9] = float[9](0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1.20, 1.20, 1.20);
-const float WT[9] = float[9](4.90, 3.75, 3.91, 3.99, 3.73, 2.60, 8.40, 5.20, 4.96);
+const float WX[10] = float[10](2.00, -24.50, 11.50, 15.00, 19.50, 23.00, -14.50, 13.50, 18.50, -2.00);    // chapel, farmhouse, inn, inn_wing, smithy, forge, windmill, house_w, house_e, the bell tower: middle of the foot
+const float WZ[10] = float[10](-6.70, 0.00, -2.90, -1.35, -2.90, -2.70, -11.20, -14.00, -14.60, -12.50);
+const float WW[10] = float[10](2.50, 1.93, 1.93, 1.54, 1.93, 1.50, 2.10, 1.93, 1.93, 1.10);    // half its breadth, half its depth
+const float WD[10] = float[10](2.00, 1.54, 1.54, 1.93, 1.54, 1.30, 2.10, 1.54, 1.54, 0.98);
+const float WG[10] = float[10](0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1.20, 1.20, 1.20, 1.20);
+const float WT[10] = float[10](4.90, 3.75, 3.91, 3.99, 3.73, 2.60, 8.40, 5.20, 4.96, 6.30);
 const vec2 WINDOW_ = vec2(1.02, 1.08);    // half as wide and as high as the open window, units at the player's place
 const float WINDOW_EDGE = 0.10;
 #define TAN_ (LOOK_FROM.y / length(LOOK_FROM.xz))
@@ -30,9 +30,10 @@ vec2 house_veil(mat4 m, vec3 v) {
 	vec2 k = vec2(0.0);
 	float own_ = 0.0;
 	bool alone_ = false;
-	for (int i = 0; i < 9; i++) { alone_ = alone_ || distance(m[3].xz, vec2(WX[i], WZ[i])) < 0.3; }
-	for (int i = 0; i < 9; i++) {
+	for (int i = 0; i < 10; i++) { alone_ = alone_ || distance(m[3].xz, vec2(WX[i], WZ[i])) < 0.3; }
+	for (int i = 0; i < 10; i++) {
 		bool his = alone_ ? distance(m[3].xz, vec2(WX[i], WZ[i])) < 0.3 : abs(w.x - WX[i]) < WW[i] + 0.35 && abs(w.z - WZ[i]) < WD[i] + (w.y > WG[i] + 1.6 ? 0.50 : 0.10);
+		if (i == 9 && !his) continue;    // the tower: nothing but its own parts, for it may not have been built yet
 		vec2 one_ = house_seen(i, his);
 		k = max(k, one_);
 		if (his && one_.y > 0.02) { own_ = 2.0; }

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode ambient_light_disabled, cull_disabled, specular_disabled;
 #include "far.gdshaderinc"
+#include "told.gdshaderinc"
 uniform vec3 sky_a = vec3(0.0);
 uniform vec3 sky_b = vec3(0.0);
 uniform vec3 sky_c = vec3(0.0);
@@ -50,6 +51,7 @@ varying flat float gone;
 uniform vec2 gone_z = vec2(-15.0, -17.5);    // units: where that begins and is whole; another place gives its own
 varying flat vec2 span;    // size of the card in units, x mirrored where it is
 varying flat float turned;    // -1 on a mirrored card: its light must not be mirrored
+uniform vec4 bare = vec4(0.0);    // x, z and half breadth, half depth (units): ground that was cleared to build on (Tower3D): nothing grows there
 void vertex() {
 	vec2 size = round(vec2(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz)) * 32.0);
 	rect = vec4(abs(INSTANCE_CUSTOM.x), INSTANCE_CUSTOM.y, size);
@@ -84,6 +86,7 @@ void vertex() {
 		VERTEX.z += VERTEX.x * MODEL_MATRIX[0].x * side.y / MODEL_MATRIX[2].z;
 		VERTEX.x *= side.x;
 	}
+	VERTEX *= step(1.0, max(abs(at.x - bare.x) / max(bare.z, 0.0001), abs(at.z - bare.y) / max(bare.w, 0.0001)));
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 void fragment() {
@@ -91,6 +94,9 @@ void fragment() {
 	vec4 c = texelFetch(atlas, ivec2(rect.xy + clamp(p, vec2(0.0), rect.zw - 1.0)), 0);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	if (!IN_SHADOW_PASS && c.a >= 0.5 && before_warning((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD)) {
+		discard;
+	}
 	vec2 uv = (p + 0.5) / rect.zw;    // light by the dot, not by the pixel
 	vec2 q = uv * 2.0 - 1.0;
 	if (abs(own.y - 0.437) < 0.002) { q.x = 0.0; }

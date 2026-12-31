@@ -169,10 +169,10 @@ static func _is_live() -> bool:
 	return _live != null and is_instance_valid(_live)
 
 
-## Plays event `ev` at world point `at` (`semitones` off its own pitch: the prayer's lamps).
-static func play(ev: StringName, at: Vector2, semitones: float = 0.0) -> void:
+## Plays event `ev` at world point `at` (`semitones` off its own pitch: the prayer's lamps; `db` louder).
+static func play(ev: StringName, at: Vector2, semitones: float = 0.0, db: float = 0.0) -> void:
 	if _is_live():
-		_live._play(ev, at, false, semitones)
+		_live._play(ev, at, false, semitones, db)
 
 
 ## The same for what carries: heard as if only `carry` of the way off (0..1), from where it is.
@@ -261,7 +261,7 @@ static func _plain_counts(counts: Dictionary[StringName, int]) -> Dictionary[Str
 	return out
 
 
-func _play(ev: StringName, at: Vector2, flat: bool, semitones: float) -> void:
+func _play(ev: StringName, at: Vector2, flat: bool, semitones: float, db: float = 0.0) -> void:
 	if not open or ev.is_empty() or not SfxTable.EVENTS.has(ev):
 		return
 	var now: int = clock_ms if clock_ms >= 0 else Time.get_ticks_msec()
@@ -297,7 +297,7 @@ func _play(ev: StringName, at: Vector2, flat: bool, semitones: float) -> void:
 		return
 	v.world.global_position = _heard_at(at)
 	v.world.stream = _stream(file)
-	v.world.volume_db = SfxTable.gain_db(ev, file) + MIDDLE_DB
+	v.world.volume_db = SfxTable.gain_db(ev, file) + MIDDLE_DB + db
 	v.world.pitch_scale = pitch
 	v.world.play(m.z)
 

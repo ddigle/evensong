@@ -6,13 +6,17 @@ extends "res://tests/base_test.gd"
 const KIND: int = Village.Kind.RIVER
 const SHADERS: String = "res://view3d/town/"
 const NEAR: float = 0.002
+## The bell tower's plot in the village: its north-west tile of 3 x 2 (docs/design/life-days.md).
+const TOWER: Vector2 = Vector2(26, 8)
 
 
 func run() -> Array[String]:
 	_check_only_here()
+	_check_tower()
 	_check_feet()
 	_check_ring()
 	_check_north()
+	_check_told()
 	if not Town3D.is_drawn(KIND):
 		check(true, "no art here: nothing of it is asked")
 		return failures
@@ -63,8 +67,13 @@ func _check_veil() -> void:
 	var l: Village.Layout = Village.layout(KIND)
 	var x: PackedFloat64Array = _numbers("veil.gdshaderinc", "WX")
 	var z: PackedFloat64Array = _numbers("veil.gdshaderinc", "WZ")
-	check(x.size() == 9 and z.size() == 9, "nine houses")
-	for i: int in mini(x.size(), z.size()):
+	for row: String in ["WX", "WZ", "WW", "WD", "WG", "WT"]:
+		if not check(_numbers("veil.gdshaderinc", row).size() == 10, "%s: nine houses and the bell tower" % row):
+			return
+	var code: String = FileAccess.get_file_as_string(SHADERS + "veil.gdshaderinc")
+	check(code.count("i < 10") == 2 and not code.contains("i < 9"), "and all of them are gone through")
+	_near([x[9], z[9]], [TOWER.x + 1.5 - l.land.middle.x - 0.5, TOWER.y + 1.0 - l.land.middle.y - 0.5], "the bell tower's place")
+	for i: int in 9:
 		var c: Vector2i = Vector2i((Vector2(x[i], z[i]) + l.land.middle + Vector2(0.5, 0.5)).floor())
 		check(l.solid.has(c) or l.plot_at.has(c), "house %d stands on blocked ground (%s)" % [i, c])
 
@@ -77,6 +86,86 @@ func _check_files() -> void:
 	for f: String in TownTones3D.LOOKS:
 		var img: Image = load(Town3D.FOLDER + "lut_%s.webp" % f) as Image
 		check(img != null and img.get_size() == Vector2i(TownTones3D.N, TownTones3D.N * TownTones3D.N), "the colours of the %s" % f)
+
+
+## The bell tower in pictures of its own goes by the plain solids in its place: which stage shows, where, how far up it has come, how its bell leans. It is made here of
+## plain boxes: the true one is no part of the repository.
+func _check_tower() -> void:
+	var root: Node3D = Node3D.new()
+	for i: int in 6:
+		var g: MeshInstance3D = MeshInstance3D.new()
+		g.name = Tower3D.BELL if i == 5 else StringName("part_%d" % i)
+		g.set_meta(&"state", mini(i, 4))
+		var m: ShaderMaterial = ShaderMaterial.new()
+		m.shader = load(SHADERS + "chapel.gdshader") as Shader
+		if i == 4:
+			m.set_meta(&"hours", {"glow": [0.0, 0.5, 1.0]})
+		g.material_override = m
+		root.add_child(g)
+		g.owner = root
+	var scene: PackedScene = PackedScene.new()
+	scene.pack(root)
+	root.free()
+	var town: Node3D = Node3D.new()
+	town.position = Vector3(40.0, 0.0, 30.0)
+	add_node(town)
+	var tower: Tower3D = Tower3D.new()
+	tower.setup(scene)
+	town.add_child(tower)
+	var plants: ShaderMaterial = ShaderMaterial.new()
+	plants.shader = load(SHADERS + "plants.gdshader") as Shader
+	tower.plants.append(plants)
+	check_eq(tower.by_hour().size(), 1, "what changes with the hour is the village's to change")
+	var stage: SolidStage = SolidStage.new()
+	var solids: Solids3D = Solids3D.new()
+	add_node(solids)
+	solids.setup(stage, Ground3D.new())
+	solids.aside = Tower3D.holds
+	tower.follow(solids)
+	check(tower.at == -1 and _shown_of(tower).is_empty(), "nothing there: nothing shows")
+	var foot: Vector2 = Vector2(320.0, 160.0)
+	var seen: SolidStage.Seen = null
+	for i: int in Solids3D.TOWERS.size():
+		if seen != null:
+			stage.drop(seen)
+			seen.sprite.free()
+		seen = stage.make(Solids3D.TOWERS[i], foot)
+		add_node(seen.sprite)
+		solids.follow(0.0)
+		tower.follow(solids)
+		check(tower.at == i and _shown_of(tower).size() == (2 if i == 4 else 1), "stage %d: its own things (%s)" % [i, _shown_of(tower)])
+		check(not solids.shown[seen].visible, "and not the plain solid")
+		check(tower.global_position.is_equal_approx(solids.shown[seen].global_position), "in its place")
+		var bare: Vector4 = plants.get_shader_parameter(&"bare")
+		check(bare == (Vector4.ZERO if i < Tower3D.CLEARED else Vector4(tower.position.x, tower.position.z, Tower3D.PLOT.x, Tower3D.PLOT.y)), "stage %d: what grows there (%s)" % [i, bare])
+	var bell: SolidStage.Seen = stage.make(Solids3D.BELL, foot)
+	seen.hang(bell.sprite, Solids3D.BELL_AT)
+	add_node(bell.sprite)
+	stage.strike(bell)
+	for i: int in 12:
+		solids.follow(1.0 / 60.0)
+	tower.follow(solids)
+	var lean: float = tower._bell.get_shader_parameter(&"rest")
+	check(absf(lean) > 0.1 and lean == solids.lean(bell), "its bell leans as that one's does (%.2f)" % lean)
+	seen.sprite.self_modulate.a = 0.4
+	solids.follow(0.0)
+	solids.follow(0.0)
+	tower.follow(solids)
+	check(tower.position.y < -0.5 and tower.at == 4, "it comes up out of the ground with it (%.2f)" % tower.position.y)
+	seen.sprite.visible = false
+	solids.follow(0.0)
+	tower.follow(solids)
+	check(tower.at == -1 and _shown_of(tower).is_empty(), "hidden with it")
+	for n: Node in [seen.sprite, bell.sprite, solids, town] as Array[Node]:
+		n.queue_free()
+
+
+func _shown_of(tower: Tower3D) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for n: Node3D in tower._parts:
+		if n.visible:
+			out.append(n.name)
+	return out
 
 
 func _check_mixed() -> void:
@@ -95,7 +184,7 @@ func _check_mixed() -> void:
 		t.from = int(at.x)
 		t.to = t.from + 1
 		t.share = at.y
-		check_eq(t.lift(), at.z, "people take more of the light by day alone (%d, %.1f)" % [t.from, t.share])
+		check(absf(t.lift() - at.z) < 0.001, "people take more of the light by day alone (%d, %.1f)" % [t.from, t.share])
 	t.free()
 
 
@@ -182,6 +271,15 @@ func _check_north() -> void:
 	t.free()
 
 
+## A warning on the ground is covered by no plant and darkened by no tree: all that Town3D.TOLD names asks for it.
+func _check_told() -> void:
+	for file: String in Town3D.TOLD:
+		var code: String = FileAccess.get_file_as_string(SHADERS + file)
+		check("told.gdshaderinc" in code and ("before_warning(" in code or "warning_at(" in code), "%s asks for the warnings" % file)
+	var field: String = FileAccess.get_file_as_string("res://view3d/card.gdshader")
+	check("warned.gdshaderinc" in field and "warned(ground_behind(spot, " in field, "and the field's grass, where it is after it is turned")
+
+
 func _check_only_here() -> void:
 	check(not Town3D.is_drawn(Village.Kind.OAK) and not Town3D.is_drawn(Village.Kind.NONE), "no other village has it")
 
@@ -202,6 +300,13 @@ func _check_shown() -> void:
 	var here: Vector2 = main.player.position
 	check(view.ground_under(view.on_screen(here)).distance_to(here) < 2.0 * Config.TILE, "the mouse finds the ground for all that")
 	check(town.altar_here, "the altar in its place is the scene's")
+	for file: String in Town3D.TOLD:
+		var some: Array[ShaderMaterial] = town.told.filter(func(m: ShaderMaterial) -> bool: return m.shader.resource_path.get_file() == file)
+		check(not some.is_empty() and some.all(func(m: ShaderMaterial) -> bool: return m.get_shader_parameter(&"told_land") is Texture2D and m.get_shader_parameter(&"told_box") is Vector4), "%s gives way to a warning, however high the land" % file)
+	for m: ShaderMaterial in town.told + view.decor.told():
+		var signs: Texture2D = m.get_shader_parameter(&"signs")
+		var at: Vector2 = m.get_shader_parameter(&"flat_at")
+		check(signs == view.flat.signs.get_texture() and at == view.flat.corner, "%s knows where they lie" % m.shader.resource_path.get_file())
 	check(not view.solids.shown[main.world.altar.seen].visible, "not the game's own model")
 	var plots: Array[StringName] = []
 	for p: Town3D.Piece in town.pieces:

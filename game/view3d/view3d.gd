@@ -460,7 +460,7 @@ func _start() -> void:
 		var yard: VillageView = world.village
 		yard.tales_held.assign([&"farmer"] if town.scarecrow == null else [])
 		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.tale_things.has(&"farmer")
-		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e)
+		solids.aside = func(e: SolidStage.Seen) -> bool: return town.altar_here and world.altar != null and world.altar.holds(e) or town.tower != null and Tower3D.holds(e)
 	if not below:
 		decor = _decor_kept
 		_decor_kept = null
@@ -1340,7 +1340,8 @@ func _follow(delta: float) -> void:
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
 	var fight: Arena = main.arena_here()
-	stuck.follow(fight, flat, delta)
+	var shots: CombatView = main.combat_views.get(main.current_map)
+	stuck.follow(fight, flat, delta, shots)
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
@@ -1393,6 +1394,9 @@ func _follow(delta: float) -> void:
 	if town != null:
 		town.laid.set_shader_parameter(&"flat_at", flat.corner)
 		town.laid.set_shader_parameter(&"flat_size", Vector2(flat.size))
+		flat.tell_signs(town.told)
+	if decor != null:
+		flat.tell_signs(decor.told())
 	while _decked < ground.decks.size():  # the jetty comes with the solids
 		var planks: Rect2 = ground.decks[_decked]
 		_decked += 1
@@ -1420,6 +1424,8 @@ func _follow(delta: float) -> void:
 	if town != null:
 		town.show_lamps(main.lamp_evening.bright())
 		town.follow(delta)
+		if town.tower != null:
+			town.tower.follow(solids)
 		town.depth_into(env, cam, dist, _mist)
 		town.seen_from(foot, delta)
 	var at: Vector3 = ground.at(hero, 10.0)
