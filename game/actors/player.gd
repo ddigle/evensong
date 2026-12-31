@@ -1361,7 +1361,7 @@ func seen_id() -> StringName:
 
 
 ## What a tall figure (TallActs.held) has in its hand: in an act what he began it with, whatever slot he has gone to since; and in a skill the weapon of his class,
-## which most of them ask for nowhere (Skills.refusal). What he throws, he throws with an empty hand.
+## which most of them ask for nowhere (Skills.refusal). What he throws is in it as he does: his sheet's pictures let it go.
 func wielded_id() -> StringName:
 	if action_anim < 0 or held_from_state or action_item.is_empty():
 		return seen_id()
