@@ -224,6 +224,18 @@ look_turn={
 "type": "vec2",
 "value": Vector2(1, 0)
 }
+look_from={
+"type": "vec3",
+"value": Vector3(0, 0.4633, 0.8862)
+}
+play_cam={
+"type": "vec4",
+"value": Vector4(25.749, 1.12924, 1.1856, 1)
+}
+play_edge={
+"type": "vec2",
+"value": Vector2(6.943, 1.126)
+}
 look_sine={
 "type": "float",
 "value": 0.62

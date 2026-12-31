@@ -30,6 +30,11 @@ const POND_RIM: float = 2.0
 ## The water's height (units).
 const POND_Y: float = -0.13
 const EDGE_WOOD: int = 260
+## PROVISIONAL (by eye): with the ground turned (MapCam.turns) the picture shows what lies past every side of the map, but not as far: so many trees; how far out
+## they stand (px). On the two sides toward the camera each stands so far out that it hides nothing on the map (_hides).
+const TURNED_WOOD: int = 420
+const TURNED_WOOD_OUT: Vector2 = Vector2(12.0, 220.0)
+static var _hidden: Dictionary[String, float] = {}
 ## The render layer of whoever carries a light.
 const CARRIER: int = 4
 ## PROVISIONAL (by eye): a dungeon's light where no lamp is, a lamp's strength there, how many of the nearest lamps throw shadows.
@@ -366,6 +371,7 @@ func _start() -> void:
 	_data = world.data
 	_forget(false)
 	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
+	_lay_out()
 	_take_steps()
 	main.camera.follow()  # how much of the map it shows goes by it too
 	ground = Ground3D.new()
@@ -625,6 +631,12 @@ static func _show_sharp() -> void:
 	(Engine.get_main_loop() as SceneTree).root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS if _sharp > 0 else Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
+static func _lay_out() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	MapCam.window = root.size
+	root.content_scale_size = MapCam.now.screen()
+
+
 ## `for_good`: this view goes too, and nothing is kept.
 func _stop(for_good: bool = false) -> void:
 	if live != self:
@@ -688,6 +700,7 @@ func _stop(for_good: bool = false) -> void:
 	if MapCam.now.share > 0.0:
 		set_kinds()
 	MapCam.use(MapCam.OLD)
+	_lay_out()
 	_set_middle(Vector3.ZERO)
 	_lamps.clear()
 	_deeds.clear()
@@ -1078,6 +1091,17 @@ func _build_wood() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = world.data.world_seed
 	var map: Rect2 = world.map_rect_px()
+	if MapCam.now.turns != 0:
+		var half: Vector2 = map.size / 2.0 + Vector2.ONE * TURNED_WOOD_OUT.y
+		for i: int in TURNED_WOOD:
+			var way: Vector2 = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT][i % 4]
+			var tree: int = rng.randi_range(0, 9)
+			var from: float = TURNED_WOOD_OUT.x
+			if MapCam.now.in_picture(way).y > 0.0:
+				from = maxf(from, _hides(tree, way))
+			var out: float = from + rng.randf() * rng.randf() * (TURNED_WOOD_OUT.y - from)
+			_plant(map.get_center() + way * (map.size / 2.0 + Vector2.ONE * out) + way.orthogonal() * half * rng.randf_range(-1.0, 1.0), tree)
+		return
 	for i: int in EDGE_WOOD:
 		var out: float = 12.0 + rng.randf() * rng.randf() * 330.0
 		var p: Vector2 = Vector2(rng.randf_range(map.position.x - 300.0, map.end.x + 300.0), map.position.y - out * Ground3D.per_px())
@@ -1085,11 +1109,28 @@ func _build_wood() -> void:
 			p = Vector2(map.position.x - out, rng.randf_range(map.position.y, map.end.y))
 		elif i % 5 == 2:
 			p = Vector2(map.end.x + out, rng.randf_range(map.position.y, map.end.y))
-		var n: MeshInstance3D = MeshInstance3D.new()
-		n.mesh = Solids3D.mesh(StringName("tree_%d" % rng.randi_range(0, 9)))
-		n.position = ground.at(p)
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(n)
+		_plant(p, rng.randi_range(0, 9))
+
+
+## So far (px) from its foot toward the map's middle a tree on the side `way` hides the ground (MA: told of once).
+static func _hides(tree: int, way: Vector2) -> float:
+	var key: String = "%s %d %s" % [Solids3D.crowned, tree, way]
+	if not _hidden.has(key):
+		var down: Vector3 = MapCam.now.turned(Vector3.BACK) / tan(MapCam.now.angle)
+		var most: float = 0.0
+		var points: PackedVector3Array = Solids3D.mesh(StringName("tree_%d" % tree)).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for p: Vector3 in points:
+			most = maxf(most, (down * p.y - p).dot(Vector3(way.x, 0.0, way.y)))
+		_hidden[key] = most / Ground3D.PX
+	return _hidden[key]
+
+
+func _plant(at: Vector2, tree: int) -> void:
+	var n: MeshInstance3D = MeshInstance3D.new()
+	n.mesh = Solids3D.mesh(StringName("tree_%d" % tree))
+	n.position = ground.at(at)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
 
 
 func _build_lights() -> void:
@@ -1932,6 +1973,8 @@ func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
 	var most: float = w.get_visible_rect().size.y * w.get_final_transform().get_scale().y
 	w.scaling_3d_scale = MapCam.dots / most
 	MapCam.fit(most)  # from the next picture on
+	if get_tree().root.size != MapCam.window:
+		_lay_out()
 
 
 ## A new map's upper picture: upright before the camera, filling its view (`high` px of the game's), a px of it for each drawn one.

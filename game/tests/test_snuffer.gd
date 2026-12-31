@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_few()
 	_check_struck()
 	_check_once()
+	_check_turns()
 	_check_no_way()
 	_check_waits()
 	_check_dawn()
@@ -227,12 +228,49 @@ func _check_once() -> void:
 	var ps: Array[Player] = made.ps
 	var s: Snuffer = a.snuffer
 	var all: Array[Vector2i] = s.lamps.duplicate()
-	_run(a, ps, 30 * 60, func() -> bool: return s.lamps[0] == all[1])
+	_run(a, ps, 60 * 60, func() -> bool: return s.lamps[0] == all[2] and s.stood > 0)  # two on: too far to mind
 	a.data.set_value(WorldData.Layer.PLACEABLE, all[0], WorldData.PLACEABLE_LANTERN)
-	a.data.set_value(WorldData.Layer.PLACEABLE, all[2], WorldData.PLACEABLE_NONE)
+	a.data.set_value(WorldData.Layer.PLACEABLE, all[3], WorldData.PLACEABLE_NONE)
+	_run(a, ps, 2)
+	check(s.him.devout and s.him.startled == 0, "lit again a good way behind him: he goes on")
 	_run(a, ps, 120 * 60, func() -> bool: return s.him == null)
 	check(s.him == null and _lit(a.data).has(all[0]), "lit again, he leaves it alone")
-	check(a.stat("lamps_out") == HIS - 1 and a.data.get_value(WorldData.Layer.PLACEABLE, all[2]) == WorldData.PLACEABLE_NONE, "the one that is gone he passes by (%d out)" % a.stat("lamps_out"))
+	check(a.stat("lamps_out") == HIS - 1 and a.data.get_value(WorldData.Layer.PLACEABLE, all[3]) == WorldData.PLACEABLE_NONE, "the one that is gone he passes by (%d out)" % a.stat("lamps_out"))
+
+
+## Lit again right behind him: he turns on who did it, with a "!" over him; once that one is gone he goes on, to the next, and the one lit stays so.
+func _check_turns() -> void:
+	var made: Made = _on_his_way(Vector2(0, 24))
+	var a: Arena = made.a
+	var ps: Array[Player] = made.ps
+	var h: HereticSim = made.him
+	var s: Snuffer = a.snuffer
+	var all: Array[Vector2i] = s.lamps.duplicate()
+	_run(a, ps, 60 * 60, func() -> bool: return s.lamps[0] == all[1] and s.stood > 60)
+	var far: Player = Player.new()
+	far.setup(a.data, "archer", a.data.altar_center_px())
+	_nodes.append(far)
+	ps.push_front(far)
+	ps[1].sim_position = Villagers.feet(all[0]) + Vector2(0, 14)
+	_run(a, ps, 60)
+	check(h.devout and not h.has_target, "setup: he stands by the second")
+	a.data.set_value(WorldData.Layer.PLACEABLE, all[0], WorldData.PLACEABLE_LANTERN)
+	_run(a, ps, 1)
+	check(not h.devout and s.stood == 0 and h.alert_by == ps[1].get_instance_id() and h.startled > 0, "he turns on who lit it")
+	check(NetProtocol.enemy_of(h, 500).taunted and not h.taunted(), "the mark over him goes to the others too")
+	check(_run(a, ps, 180, func() -> bool: return h.has_target and h.target_id == ps[1].get_instance_id()), "and goes for them")
+	_run(a, ps, Snuffer.STARTLED_TICKS)
+	check(h.startled == 0, "the mark is gone again")
+	a.data.set_value(WorldData.Layer.PLACEABLE, all[0], WorldData.PLACEABLE_LANTERN_OUT)
+	s._dark_ones.append(all[0])
+	a.data.set_value(WorldData.Layer.PLACEABLE, all[0], WorldData.PLACEABLE_LANTERN)
+	_run(a, ps, 1)
+	ps[1].sim_position = a.data.altar_center_px()
+	check(_run(a, ps, 60 * 60, func() -> bool: return h.devout), "they ran: he lets it be")
+	_run(a, ps, 5)
+	check(h.devout and s.lamps[0] == all[1], "what was lit while he fought he does not mind; on to the next")
+	check(_run(a, ps, 60 * 60, func() -> bool: return a.data.get_value(WorldData.Layer.PLACEABLE, all[1]) == WorldData.PLACEABLE_LANTERN_OUT), "and puts it out")
+	check(_lit(a.data).has(all[0]), "the one lit again burns on")
 
 
 ## Walled in, a lamp is safe: he looks some times and goes on to the next.
@@ -275,9 +313,10 @@ func _check_dawn() -> void:
 	var made: Made = _on_his_way(Vector2(0, 400))
 	var a: Arena = made.a
 	var h: HereticSim = made.him
+	check(h.prayer > 0, "setup: a guest is told how long he has stood there")
 	a.day = K.pinned("day")
 	_run(a, made.ps, 2)
-	check(a.snuffer.him == null and not h.devout and a.stat("lamps_out") == 0, "the night over he lets it be")
+	check(a.snuffer.him == null and not h.devout and h.prayer == 0 and a.stat("lamps_out") == 0, "the night over he lets it be, and there is no ring any more")
 	a.day = K.pinned("night")
 	_run(a, made.ps, Snuffer.COMES_AFTER_TICKS + 120)
 	check(a.snuffer.him == null and a.stat("snuffers") == 1, "and the next night is not his unless he is called")
@@ -349,7 +388,7 @@ func _check_main() -> void:
 	main.net.world = main.world
 	main.net.day = DayClock.new()
 	main._call_snuffer()
-	check(a.snuffer._day == 0, "in a session nobody is, so far")
+	check(a.snuffer._day == 0, "in a session the host's own clock calls him")
 	main.net.role = NetSession.Role.OFFLINE
 	main.net.world = null
 	main.net.day = null
