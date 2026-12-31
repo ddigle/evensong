@@ -288,6 +288,7 @@ func _check_only_here() -> void:
 func _check_shown() -> void:
 	Village.new_kind = KIND
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--look=old"]))  # the one with a blur to put back
 	add_node(main)
 	await await_frames(2)
 	var view: View3D = View3D.new(main)

@@ -210,6 +210,7 @@ func _run_all() -> void:
 	var timeout_sec: float = timeout_text.to_float() if timeout_text.is_valid_float() else DEFAULT_TIMEOUT_SEC
 
 	NewMap.usual = args.get("usual", "new" if Config.NEW_MAPS_USUAL else "old") == "new"
+	CliOptions.current().world_seed = Config.DEFAULT_SEED  # the tests place things in seed 1's worlds, whichever seed a start without one has (NewMap.start_seed)
 
 	var files: PackedStringArray = discover(dir, prefix, only)
 	var port_problem: String = _choose_ports(args)
