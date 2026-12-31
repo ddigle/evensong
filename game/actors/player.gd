@@ -530,6 +530,11 @@ func sips() -> bool:
 		and not (held_from_state and _shown_item == _held_before and Takes3D.may_cast(class_id()))
 
 
+## Whether his weapon is out of his hands for as long as what he does lasts: he throws, drinks or eats.
+func empty_handed() -> bool:
+	return action_anim == RigData.Anim.THROW or sips()
+
+
 ## The tick on which a figure with a timing of its own (TallActs) is to be seen to strike; -1: he strikes nothing. A friend's skill is not told: where what is in his
 ## hand does not play this action, it is one of his class's that does, and they differ by a frame at most.
 func _seen_to_land() -> int:
@@ -1764,6 +1769,7 @@ func _sync_view() -> void:
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
 		if _plays.is_empty() or character.tall != null:
 			character.drinks = character.tall != null and sips()
+			character.eats = character.drinks and Potions.is_food(heard_item())
 			character.show_action(action_anim, f, null, shows, _seen_to_land() if character.tall != null else -1)
 		else:
 			ThiefArt.show(character, _plays, f)
