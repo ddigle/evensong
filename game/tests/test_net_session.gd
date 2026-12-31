@@ -1414,6 +1414,9 @@ func _launch_plain(dir: String, name: String, engine_args: Array, flags: Array) 
 	for a: Variant in engine_args:
 		args.append(str(a))
 	args.append_array(["--"] + _world_flags)
+	var said: String = " ".join(_world_flags + flags)
+	if not said.contains("--seed=") and not said.contains("--join="):
+		args.append("--seed=%d" % Config.DEFAULT_SEED)  # the bots know seed 1's ground, whichever seed a start without one has
 	for f: Variant in flags:
 		args.append(str(f))
 	inst.pid = OS.create_process(_exe, args, false)
