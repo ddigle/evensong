@@ -171,6 +171,8 @@ var debris: Debris3D
 var cards: Cards3D
 var walls: Walls3D
 var ghost: Ghost3D
+var aim_mark: AimMark3D  # these two only through a camera of whole dots (MapCam.dotted), else null
+var burning: BurningGround3D
 var cave: Cave3D  # null on the surface
 var delve: Deep3D  # it too, where a wide dungeon has its own picture (else null)
 var decor: Decor3D  # null in a dungeon
@@ -405,6 +407,13 @@ func _start() -> void:
 	ghost = Ghost3D.new()
 	add_child(ghost)
 	ghost.setup(ground, main.build_ghost, main.ghost)
+	if MapCam.now.dotted:
+		aim_mark = AimMark3D.new()
+		add_child(aim_mark)
+		aim_mark.setup(ground)
+		burning = BurningGround3D.new()
+		add_child(burning)
+		burning.setup(world.data, ground)
 	if below and _caves_kept.has(_data.map_id):
 		cave = _caves_kept[_data.map_id]
 		_caves_kept.erase(_data.map_id)
@@ -723,6 +732,8 @@ func _stop(for_good: bool = false) -> void:
 	cards = null
 	walls = null
 	ghost = null
+	aim_mark = null
+	burning = null
 	cave = null
 	delve = null
 	relics = null
@@ -1041,7 +1052,7 @@ func _over_mat(how: String, order: int) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = shader("res://view3d/%s.gdshader" % how)
 	m.set_shader_parameter(&"view", flat.above.get_texture())
-	m.render_priority = order
+	m.render_priority = order + (4 if MapCam.now.dotted else 0)  # there after the marks on the ground (AimMark3D.TURN)
 	return m
 
 
@@ -1447,6 +1458,10 @@ func _follow(delta: float) -> void:
 		_shine(ground.at(hero), delta)
 	elif cave != null:
 		_shadows(at)
+	if aim_mark != null:
+		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat)
+		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
+		burning.follow(fight, flat)
 	_calm_folk(delta)
 	_mark_lamps()
 
@@ -1461,7 +1476,8 @@ func _shine(feet: Vector3, delta: float) -> void:
 	if delve.behind_arch().has_area():
 		things.assign(cards.things_in(delve.behind_arch()).map(func(p: Vector2) -> Vector3: return ground.at(p)))
 	delve.shine(cam.position + axis * (cam.position.y / maxf(-axis.y, 0.05)), feet, folk, things, cheap())
-	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF, casts.lit)
+	delve.warn.follow(HereticKindsView.shown_arena(), cards.hero_at if cards.hero.is_visible_in_tree() else Vector2.INF, casts.lit,
+		not MapCam.now.dotted)
 	delve.stars.follow(world.dust_view, world.data)
 
 

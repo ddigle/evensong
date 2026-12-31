@@ -443,6 +443,17 @@ func _aim_shoots(skill: bool = false) -> bool:
 	return a != null and a.kind != Combat.Kind.MELEE
 
 
+## The aim code a blow or a shot begun now goes along: make_frame's, for what shows it (AimMark3D). With nothing in hand to strike by: a skill's.
+func aims() -> int:
+	var held: ItemStack = inventory.selected_stack()
+	return _aim_at(aim_point, held == null or Combat.attack_of(self, held.id) == null)
+
+
+## M4-fix: the drawn shot flies through the mouse.
+func _aim_at(at: Vector2, skill: bool) -> int:
+	return Combat.aim_code(at + (_aim_past if _aim_shoots(skill or action_skill == Skills.PIERCING_ARROW) else Vector2.ZERO) - Combat.aim_origin(sim_position))
+
+
 ## 2-1a: the player has moved the mouse at least once (no test aim): the camera may lean toward it (PlayerCamera).
 func mouse_used() -> bool:
 	return test_aim == null and _mouse_moved_msec > -1000000
@@ -780,7 +791,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif not interact:
 		_f_from_before = false
 	f.interact = interact and not (_f_from_before and vitals.life == Vitals.Life.DOWN)
-	f.aim = Combat.aim_code(mouse + (_aim_past if _aim_shoots(skill or action_skill == Skills.PIERCING_ARROW) else Vector2.ZERO) - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
+	f.aim = _aim_at(mouse, skill)
 	# M9c: a SKILL's and a THROW's point on the wire, in whole px (the host's near-cursor pick, a point skill's point, a throw's
 	# landing): the skill kit below works from it too, so offline and the host resolve a press alike.
 	f.cursor = Vector2(NetProtocol.wire_point(mouse))
