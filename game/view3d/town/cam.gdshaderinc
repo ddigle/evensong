@@ -23,6 +23,17 @@ float on_land(vec2 p, float soft) {
 	vec2 past = max(max(LAND.xy - p, p - LAND.zw), 0.0);
 	return 1.0 - smoothstep(0.0, soft, max(past.x, past.y));
 }
+float lumps_(vec2 p) {    // soft spots, 0 .. 1
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	vec4 h = fract(sin(vec4(dot(i, vec2(12.9898, 78.233)), dot(i + vec2(1.0, 0.0), vec2(12.9898, 78.233)), dot(i + vec2(0.0, 1.0), vec2(12.9898, 78.233)), dot(i + 1.0, vec2(12.9898, 78.233)))) * 43758.5453);
+	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+// The same for the light and the shade under the village's trees: to the west, the south and the east they end in lumps, as crowns throw them, not along the line of its land. PROVISIONAL (by eye).
+float under_trees(vec2 p) {
+	float in_ = min(min(p.x - LAND.x, LAND.z - p.x), LAND.w - p.y);
+	return (1.0 - smoothstep(0.0, 3.0, LAND.y - p.y)) * smoothstep(-0.7, 0.7, in_ + 1.6 - 4.6 * lumps_(p * 0.34) - 0.9 * lumps_(p * 1.3));
+}
 global uniform vec3 hero;    // the middle of the player's body (View3D): .625 over the feet
 #define FEET (hero - vec3(0.0, 0.625, 0.0))
 global uniform float town_clock;    // seconds
