@@ -3,8 +3,10 @@ extends RefCounted
 ## The heretic who puts out the lamps of the pilgrims' road (● R124; docs/design/foes.md "등불을 끄는 이단"): two nights after the pilgrim's an elite comes
 ## up out of the way down whose road has the most lamps lit, and goes along them inwards, the outermost first. He minds nobody, stands by each a while and
 ## it is out (WorldData.PLACEABLE_LANTERN_OUT): whoever hears of it lights it again with F, or the dawn does, and until then the night comes up along that
-## stretch again (PilgrimRoad.guards). A blow breaks it off: he fights, and left alone goes on. Each lamp once a night. Fewer than LAMPS_LEAST lit as he
-## sets out: nobody comes. Called at dusk (Main; offline so far), stepped by the surface's arena while someone is there. Nothing is saved: a world opened
+## stretch again (PilgrimRoad.guards). A blow breaks it off: he fights, and left alone goes on.
+## So does who lights one again while he is still near it, or he would only have to be followed. Each lamp once a night. Fewer than LAMPS_LEAST lit as he
+## sets out: nobody comes. Called at dusk (Main; a session's host), stepped by the surface's arena while someone is there. A guest is told how
+## long he has stood by a lamp as he is of a prayer (HereticSim.prayer). Nothing is saved: a world opened
 ## after dusk has none that night, and one who walks in it then is an ordinary heretic.
 
 ## PROVISIONAL, all of these: how many days after the pilgrim's he comes; from how many lamps on; how long after nightfall (the villagers' lamps have the
@@ -15,6 +17,9 @@ const COMES_AFTER_TICKS: int = 30 * 60
 const STANDS_TICKS: int = 10 * 60
 const THERE_PX: float = 20.0
 const QUIET_TICKS: int = 3 * 60
+## And how near (px) he must be to a lamp he put out to turn on who lights it again: the next one is about seven tiles on.
+const NOTICES_PX: float = 8.0 * Config.TILE
+const STARTLED_TICKS: int = 2 * 60  # the "!" over him
 const LOOKS: int = 3
 const LOOK_TICKS: int = 60
 ## Who comes, another by the night: nobody who prays.
@@ -28,6 +33,8 @@ var him: HereticSim = null
 var lamps: Array[Vector2i] = []
 ## How long he has stood by the one he is at.
 var stood: int = 0
+## Those he has put out and that are dark still.
+var _dark_ones: Array[Vector2i] = []
 ## The day he was called for (0: nobody comes, or nobody any more), and how long it has been night since.
 var _day: int = 0
 var _dark: int = 0
@@ -72,6 +79,7 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		_over()
 		return []
 	var struck: bool = him.hp < _hp or him.taunted()
+	var lit_by: Player = _lit_again(a, players)
 	_hp = him.hp
 	if not him.devout:
 		_quiet = 0 if struck or him.has_target or him.state == HereticSim.State.HURT or him.state == HereticSim.State.ATTACK else _quiet + 1
@@ -81,7 +89,12 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			him.state_ticks = 0
 			_go_on(a)
 		return []
-	if struck:
+	if lit_by != null:
+		him.alert_by = lit_by.get_instance_id()
+		him.alert_ticks = Config.HERETIC_ALERT_TICKS
+		him.look_now = true
+		him.startled = STARTLED_TICKS
+	if lit_by != null or struck:
 		stood = 0
 		him.devout = false
 		him.march.clear()
@@ -90,6 +103,25 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		_quiet = 0
 		return []
 	return _see_to(a)
+
+
+## Who has just lit one of those he put out, near him: whoever stands nearest to it (null: nobody).
+func _lit_again(a: Arena, players: Array[Player]) -> Player:
+	var out: Player = null
+	for i: int in range(_dark_ones.size() - 1, -1, -1):
+		var c: Vector2i = _dark_ones[i]
+		var now: int = a.data.get_value(WorldData.Layer.PLACEABLE, c)
+		if now == WorldData.PLACEABLE_LANTERN_OUT:
+			continue
+		_dark_ones.remove_at(i)
+		var foot: Vector2 = Arena.spawn_feet(c)
+		var who: Player = null
+		for p: Player in players:
+			if p.vitals.alive() and (who == null or p.sim_position.distance_to(foot) < who.sim_position.distance_to(foot)):
+				who = p
+		if now == WorldData.PLACEABLE_LANTERN and him.pos.distance_to(foot) <= NOTICES_PX:
+			out = who
+	return out
 
 
 ## Out of the way down of the road with the most lamps lit (of two alike the second: by the river nobody gets round to the first in time), once nobody stands on its very step (Config.PROCESSION_HOLD_PX), or after
@@ -132,6 +164,7 @@ func _see_to(a: Arena) -> Array[EditLog.WorldEdit]:
 			return []
 		var out: Array[EditLog.WorldEdit] = [EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, lamps[0], WorldData.PLACEABLE_LANTERN_OUT)]
 		a.count("lamps_out")
+		_dark_ones.append(lamps[0])
 		_next(a)
 		return out
 	stood = 0
@@ -183,10 +216,12 @@ func ring_px() -> float:
 
 func _over() -> void:
 	if him != null:
+		him.prayer = 0
 		him.devout = false
 		him.home = him.pos
 	him = null
 	lamps.clear()
+	_dark_ones.clear()
 	stood = 0
 	_day = 0
 	_dark = 0
