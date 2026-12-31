@@ -176,6 +176,7 @@ func setup(p_stage: SolidStage, p_ground: Ground3D) -> void:
 	stage = p_stage
 	ground = p_ground
 	_rev = -1
+	stage.struck.clear()  # rung with nobody to see it
 
 
 ## Follows the list (at once when it changed) and, a part of it a frame, whether each still shows.
