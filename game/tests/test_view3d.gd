@@ -1290,7 +1290,7 @@ func _check_bell(view: View3D) -> void:
 		view.main.world.entities.add_child(tower.sprite)
 		view.solids.follow(0.0)
 		var box: AABB = view.solids.shown[tower].mesh.get_aabb()
-		check(box.position.x > -1.6 and box.end.x < 1.6 and box.position.z > -1.75 and box.end.z < 1.9 and box.position.y > -0.05, "%s stands in its 3 x 2 cells (%s)" % [key, box])
+		check(box.position.x > -1.6 and box.end.x < 1.6 and box.position.z > -1.75 and box.end.z < 1.75 and box.position.y > -0.05, "%s stands in its 3 x 2 cells (%s)" % [key, box])
 		check(box.end.y >= tall, "and is no lower than the one before (%.2f)" % box.end.y)
 		tall = box.end.y
 	var bell: SolidStage.Seen = stage.make(Solids3D.BELL, foot)
@@ -1589,6 +1589,7 @@ func _check_game() -> void:
 	lit_one.free()
 	await await_frames(2)
 	check(me.glows.any(func(m: Variant) -> bool: return is_instance_valid(m) and m is AltarMark), "and so does the altar he carries")
+	check(me.glows.has(main.player.talent_light), "and the light of his talents before his hand")
 	var had: int = view.world.entities.get_child_count()
 	var flash: AltarRaise = AltarRaise.new(Vector2(100, 100), 90.0, true)
 	view.world.add_child(flash)
@@ -2427,7 +2428,7 @@ func _check_takes(main: Main, view: View3D) -> void:
 	p.action_item = was[1]
 	p.action_tick = was[2]
 	p.facing = was[3]
-	check(Takes3D._may_cast("cleric") and not Takes3D._may_cast("miner"), "a cleric's heal looks as a drink does")
+	check(Takes3D.may_cast("cleric") and not Takes3D.may_cast("miner"), "a cleric's heal looks as a drink does")
 	for i: int in bag.size():
 		p.inventory.slots[i] = bag[i]
 	t.follow(p, 0.0)

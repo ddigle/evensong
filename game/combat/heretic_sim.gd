@@ -175,6 +175,8 @@ var elite: bool = false
 var met: Dictionary[int, bool] = {}
 ## Talents.LEADER: it cowered at another's fall once (not saved).
 var cowed: bool = false
+## What it was stunned by last is a talent (its stars are in their colour, Heretic; not saved, nor known to a session's client).
+var by_talent: bool = false
 ## Named elites (Config.HERETIC_TRICKS): this elite has its kind's other trick (Arena.tricks_on; not saved: rolled from the id again).
 ## oath: this crouch is the flagellant's short one; ring: the firebomb lays its fires round itself; spent: the priest has raised one;
 ## sinks: how often the root sank, sink_in: ticks before it comes up at attack_at (0: it stands). format-29: spent and sinks are saved

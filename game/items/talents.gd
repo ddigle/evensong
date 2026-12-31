@@ -27,6 +27,8 @@ var fresh: Array[StringName] = []
 var news: Array[StringName] = []
 ## Ticks in which the next blow has FANGS' bite (slip).
 var slipped: int = 0
+## How many blows had it so far (spend): the light before his hand flies off with each (TalentLight).
+var bitten: int = 0
 
 
 static func kind_of(rune: int) -> StringName:
@@ -85,6 +87,19 @@ func with_blow(rune: int) -> int:
 	return NONE if rune == FANGS and slipped == 0 else rune
 
 
+## A blow with FANGS met somebody, or an arrow with it was let go: it was the one.
+func spend() -> void:
+	slipped = 0
+	bitten += 1
+
+
+## For how many ticks yet `p`'s next blow bites, with what he has in hand (0: it does not).
+static func bites_for(p: Player) -> int:
+	if p.talents == null or p.talents.slipped == 0 or not p.gear_on or not p.vitals.alive():
+		return 0
+	return p.talents.slipped if working(p.inventory.selected_stack()) == FANGS else 0
+
+
 ## Heretic `h` was killed in `a` (Arena._on_killed): an elite counts for everybody who fought it, and killed by a blow with LEADER (Arena.striking_rune) the
 ## ordinary foes that see it fall cower, each once in its life.
 static func fell(a: Arena, h: HereticSim) -> void:
@@ -99,6 +114,7 @@ static func fell(a: Arena, h: HereticSim) -> void:
 		if o != h and o.alive() and not o.elite and not o.cowed and o.pos.distance_to(h.pos) <= Config.TALENT_COWER_PX \
 				and Combat.line_clear(a.data, Combat.body_point(h.pos), Combat.body_point(o.pos)) and a.stun_heretic(o, Config.TALENT_COWER_TICKS):
 			o.cowed = true
+			o.by_talent = true
 			a.count("talent_cowed")
 
 
@@ -106,6 +122,7 @@ static func fell(a: Arena, h: HereticSim) -> void:
 static func bites(a: Arena, h: HereticSim) -> bool:
 	if a.striking_rune != FANGS or h.elite or not a.stun_heretic(h, Config.TALENT_FANGS_TICKS):
 		return false
+	h.by_talent = true
 	a.count("talent_bitten")
 	return true
 
@@ -118,7 +135,11 @@ static func sight(a: Arena, h: HereticSim, p: Player) -> float:
 
 ## How many ticks more corruption pool `pool` loses in this one: with WIDE on somebody who stands in it.
 static func dries(pool: Arena.Fire, players: Array[Player]) -> int:
-	return Config.TALENT_DRIES if players.any(func(p: Player) -> bool: return p.talents != null and _in(pool, p) and wears(p, WIDE)) else 0
+	return Config.TALENT_DRIES if players.any(func(p: Player) -> bool: return drying(pool, p)) else 0
+
+
+static func drying(pool: Arena.Fire, p: Player) -> bool:
+	return p.talents != null and _in(pool, p) and wears(p, WIDE)
 
 
 ## Whether foe's bolt `b` goes slowly this tick, TALENT_DRAG_PCT of its way: near somebody up with SPITS on (Arena's own bolts and spits: a boss's are

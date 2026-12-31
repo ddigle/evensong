@@ -9,8 +9,9 @@ from things import stakes
 
 TURN = 9; W, D = 13.5, 12.5         # half its breadth and depth over the stone foot
 FOOT, STONE, LOFT, PLATE, TIP = 4, 29, 47, 75, 98        # heights: the foot's top, the stone's, the bell floor, the plate under the roof, the roof's tip
-HANGS = (-2.5, 2.5, PLATE - 6.5)       # low enough to be seen under the eaves, and beside the near post from a corner
-HX, HY = 23, 24                     # half the plot: stakes and scaffold
+BACK = 4                            # the tower stands so far back in its plot: the bell waits before it
+HANGS = (-2.5, 2.5 - BACK, PLATE - 6.5)       # low enough to be seen under the eaves, and beside the near post from a corner
+HX, HY = 19.8, 20.8                 # the stakes: the plot is 24 px and 25.8 to each side (its depth is the map's over ray.A), and the model stands turned in it
 
 
 def pegs(s, sag=.7):
@@ -37,7 +38,7 @@ def m_dug(fa, p, h): n = hsh(fl(p[:, 0] / 2 + 60), fl(p[:, 1] / 2 + 60)); return
 
 def dug(s):
     pegs(s); r = random.Random(3)
-    s.box((0, 0, .25), (18, 18, .5), DIRT, base=4, mat=m_dug, g=1101); [s.box((r.uniform(-15, 15), a * 18, .2), (r.uniform(2, 4), 1.4, .45), DIRT, base=4, mat=m_dug, g=1101) for a in (-1, 1) for _ in range(4)]
+    s.box((0, 0, .25), (17.4, 17.6, .5), DIRT, base=4, mat=m_dug, g=1101); [s.box((r.uniform(-15, 15), a * 17.6, .2), (r.uniform(2, 4), 1.4, .45), DIRT, base=4, mat=m_dug, g=1101) for a in (-1, 1) for _ in range(4)]
     # the first course, not yet closed on the near right
     for a, b, u in ((-1, 0, 5), (0, -1, 6), (1, 0, 2), (0, 1, 3)):
         for k in range(u):
@@ -106,15 +107,15 @@ def roof(s, tip=True):
 
 def scaffold(s, high):
     """poles and boards on the west and the near side"""
-    X, Y = W + 7.4, D + 8; levels = (24, 46, 66)[:3 if high else 2]; top = levels[-1] + 12
+    X, Y = W + 6, D + 7.6; levels = (24, 46, 66)[:3 if high else 2]; top = levels[-1] + 12
     for x, y in ((-X, -D), (-X, Y), (0, Y), (X, Y)): s.rod((x, y, 0), (x + .4, y, top), 1.1, PALE, base=1, g=1980)
     for z in levels:
-        s.rod((-X - 2, Y, z - 1.4), (X + 2, Y, z - 1.4), .9, PALE, base=1.4, g=1981); s.rod((-X, -D - 2, z - 1.4), (-X, Y + 2, z - 1.4), .9, PALE, base=1.4, g=1981)
+        s.rod((-X - 1.4, Y, z - 1.4), (X + 1.4, Y, z - 1.4), .9, PALE, base=1.4, g=1981); s.rod((-X, -D - 2, z - 1.4), (-X, Y + 2, z - 1.4), .9, PALE, base=1.4, g=1981)
         s.box((-X + 3, (Y - D) / 2, z), (3, (Y + D) / 2, .7), PALE, base=1, mat=m_plank(3, 0), g=1982)
         if z != levels[0]: s.box((0, Y - 3, z), (X, 3, .7), PALE, base=1.2, mat=m_plank(3, 1), g=1983)
-    s.rod((-X, Y, 2), (0, Y, levels[1] - 3), .9, PALE, base=1.7, g=1984)
-    for a in (-1.8, 1.8): s.rod((X - 5 + a, Y + 5, 0), (X - 5 + a, Y - 1, levels[1] + 6), .8, base=1.1, g=1985)       # the ladder
-    for k in range(int(levels[1] // 5)): t = (k * 5 + 4) / (levels[1] + 6); s.rod((X - 7, Y + 5 - 6 * t, k * 5 + 4), (X - 3, Y + 5 - 6 * t, k * 5 + 4), .6, base=1.3, g=1985)
+    s.rod((0, Y, 26), (X, Y, levels[1] - 3), .9, PALE, base=1.7, g=1984)
+    for a in (-1.8, 1.8): s.rod((5 - X + a, Y + 5, 0), (5 - X + a, Y - 1, levels[1] + 6), .8, base=1.1, g=1985)       # the ladder
+    for k in range(int(levels[1] // 5)): t = (k * 5 + 4) / (levels[1] + 6); s.rod((3 - X, Y + 5 - 6 * t, k * 5 + 4), (7 - X, Y + 5 - 6 * t, k * 5 + 4), .6, base=1.3, g=1985)
 
 
 def bell(s, straps=5):
@@ -126,18 +127,22 @@ def bell(s, straps=5):
 
 def laid_bell(s, x, y):
     with at(s, x, y, 14.4, 0): bell(s, 0)
-    s.free = False; s.box((x, y - 1, .8), (8, 1.4, .8), PALE, base=1.2); s.box((x, y + 4, .8), (8, 1.4, .8), PALE, base=1)
+    s.free = False; s.box((x, y - 3, .8), (7, 1.4, .8), PALE, base=1.2); s.box((x, y + 3, .8), (7, 1.4, .8), PALE, base=1)
 
 
 def belfry(s, stage=4):
     if stage == 0: return plot(s)
     if stage == 1: return dug(s)
-    foot(s)
-    if stage == 2: stone(s, STONE - 8, True); frame(s, PALE, 1); [s.beam((a * (W - .6), b * (D - .6), STONE - 9), (a * (W - .6), b * (D - .6), STONE + 1), 3, PALE, base=1, g=1905) for a in (-1, 1) for b in (-1, 1)]; scaffold(s, False); heap(s, 19, 6, 6, 9, 3); return
-    stone(s); way_in(s); frame(s); loft(s, stage == 4); roof(s, stage == 4)
-    if stage == 3: scaffold(s, True); laid_bell(s, 9, D + 15); return
-    s.box((-11, D + 6.4, 5), (5.4, 1.7, .8), WOOD, base=1); [s.box((-11 + a, D + 6.4, 2.2), (.9, 1.6, 2.2), WOOD, base=2) for a in (-4, 4)]      # a bench beside the door
-    s.beam((9, D, 24), (9, D + 5, 24), 1.4, base=1.2); s.box((9, D + 4.4, 19.6), (1.5, 1.5, 2.2), FIRE, base=1.2, glow=True, g=1917); s.box((9, D + 4.4, 22.4), (2.2, 2.2, .7), BLUE, base=2.8, g=1918); s.box((9, D + 4.4, 17), (1.9, 1.9, .6), BLUE, base=3, g=1918)
+    with at(s, 0, -BACK):
+        foot(s)
+        if stage == 2:
+            stone(s, STONE - 8, True); frame(s, PALE, 1); scaffold(s, False); heap(s, 15, 17, 6, 9, 3)
+            for a in (-1, 1): [s.beam((a * (W - .6), b * (D - .6), STONE - 9), (a * (W - .6), b * (D - .6), STONE + 1), 3, PALE, base=1, g=1905) for b in (-1, 1)]
+            return
+        stone(s); way_in(s); frame(s); loft(s, stage == 4); roof(s, stage == 4)
+        if stage == 3: scaffold(s, True); laid_bell(s, 10.4, D + 10); return
+        s.box((-11, D + 6.4, 5), (5.4, 1.7, .8), WOOD, base=1); [s.box((-11 + a, D + 6.4, 2.2), (.9, 1.6, 2.2), WOOD, base=2) for a in (-4, 4)]      # a bench beside the door
+        s.beam((9, D, 24), (9, D + 5, 24), 1.4, base=1.2); s.box((9, D + 4.4, 19.6), (1.5, 1.5, 2.2), FIRE, base=1.2, glow=True, g=1917); s.box((9, D + 4.4, 22.4), (2.2, 2.2, .7), BLUE, base=2.8, g=1918); s.box((9, D + 4.4, 17), (1.9, 1.9, .6), BLUE, base=3, g=1918)
 
 
 ALL = dict(belfry=belfry, belfry_bell=bell)

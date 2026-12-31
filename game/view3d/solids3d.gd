@@ -30,11 +30,11 @@ const TOWERS: Array[StringName] = [&"belfry_0", &"belfry_1", &"belfry_2", &"belf
 ## The bell of the last: a model of its own round the point it swings from, which is so far from the tower's foot (SolidStage.Seen.hang; belfry.py HANGS, turned,
 ## its depth as the map has it).
 const BELL: StringName = &"belfry_bell"
-const BELL_AT: Vector3 = Vector3(-2.9, 1.3, 68.5)
+const BELL_AT: Vector3 = Vector3(-2.2, -1.2, 68.5)
 ## How far a stroke swings it (radians), how fast it goes to and fro (radians of its round a second), and how soon it is still (a second). PROVISIONAL (by eye).
 const BELL_SWING: float = 0.44
 const BELL_PACE: float = 4.4
-const BELL_REST: float = 0.7
+const BELL_REST: float = 1.4
 ## The way the tower faces (degrees; belfry.py TURN).
 const BELL_TURN: float = 9.0
 

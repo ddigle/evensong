@@ -1,0 +1,4 @@
+script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon2
+script|film.gd|--map=new --seed=9 --time=17000 --class=paladin --test-no-spawns --test-no-creatures --weather=clear
+script|film.gd|--map=new --seed=2 --class=paladin --test-no-spawns --test-no-creatures --start-map=dungeon
+script|film.gd|--map=new --class=paladin --test-no-spawns --test-no-creatures --test-boss=0,4 --test-boss-attack=cleave

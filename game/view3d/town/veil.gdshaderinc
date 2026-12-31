@@ -53,9 +53,20 @@ float house_near(vec3 p, vec3 eye, float open_) {
 	vec2 q = vec2(dot(at_.xz, look_turn), dot(at_, up_)) / WINDOW_;
 	return clamp((open_ * (1.0 + WINDOW_EDGE) - length(q)) / WINDOW_EDGE, 0.0, 1.0);
 }
+// The stall between the field and the square: from the turned look its awning lies over the field's two near beds. Who is at the field sees them; posts, boards and
+// goods stay, and the awning's shade.
+const vec4 STALL = vec4(9.0, 1.9, 1.8, 1.6);    // middle, and half its breadth and depth
+const float AWNING = 1.32;    // the stall's cloth begins so high
+const vec4 FIELD = vec4(6.5, 1.0, 2.0, 3.5);    // the beds and a tile round them, likewise
+float awning_gone(vec3 w) {
+	if (look_turn.y == 0.0 || w.y < AWNING || any(greaterThan(abs(w.xz - STALL.xy), STALL.zw))) return 0.0;
+	vec2 off = abs(FEET.xz - FIELD.xy) - FIELD.zw;
+	return 1.0 - smoothstep(0.0, 0.6, max(off.x, off.y));
+}
 bool house_open(vec3 v, mat4 inv, vec2 px) {
-	if ((veil_k < 0.02 && veil_b < 0.02) || dot(inv[2].xyz, LOOK_FROM) < 0.995) return false;    // only for the play camera's own look: shadows stay
-	float k = max(veil_k, house_near((inv * vec4(v, 1.0)).xyz, inv[3].xyz, veil_b));
+	if ((veil_k < 0.02 && veil_b < 0.02 && look_turn.y == 0.0) || dot(inv[2].xyz, LOOK_FROM) < 0.995) return false;    // only for the play camera's own look: shadows stay
+	vec3 w = (inv * vec4(v, 1.0)).xyz;
+	float k = max(max(veil_k, awning_gone(w)), house_near(w, inv[3].xyz, veil_b));    // (which is 0 where no window is open)
 	return k > 0.02 && k > fract(52.9829 * fract(dot(floor(px), vec2(0.06711056, 0.00583715)))) * 0.98;
 }
 float house_gone(vec3 p, vec3 eye, float k, float b) { return max(k, house_near(p, eye, b)); }
