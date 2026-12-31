@@ -241,7 +241,7 @@ func motes(box: Rect2, n: int, hue: Color) -> void:
 	p.local_coords = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.process_material = _motes[hue]
-	p.draw_pass_1 = _mote
+	p.draw_pass_1 = Debris3D._fine(View3D.Bit.GRAIN, _mote)
 	# the material is every wave's: how wide it comes up is the node's own
 	p.scale = Vector3(box.size.x * 0.42 * Ground3D.PX, 1.0, box.size.y * 0.42 / Ground3D.A * Ground3D.PX)
 	p.position = ground.at(box.get_center())

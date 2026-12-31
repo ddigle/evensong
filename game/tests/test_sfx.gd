@@ -844,6 +844,17 @@ func _check_arrows() -> void:
 			check(ev.is_empty() and heard().size() == 1 or count(ev) == 1, "%s (%s): let go, heard once: %s" % [item, who, _sfx.played])
 			view.sync(party)
 			far.sync([] as Array[Player])
+	forget()
+	for id: int in [-1, 0, -1, -2, -3, 0, -3]:  # a guest's own, out of sight in between till the host tells of it (NetCombat.OwnTrack)
+		client.arena.shots.clear()
+		if id < 0:
+			var s: Arena.Shot = Arena.Shot.new()
+			s.id = id
+			s.item = Skills.PIERCING_ARROW
+			client.arena.shots.append(s)
+		far.ears.hear(client.arena, true)
+		_sfx.clock_ms += 500
+	check_eq(count(&"arrow_pierce"), 3, "three of a guest's own, two of them seen twice: each heard once: %s" % [_sfx.played])
 	view.get_parent().queue_free()
 	far.get_parent().queue_free()
 
