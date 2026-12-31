@@ -1,0 +1,2 @@
+script|film.gd|--look=ma --map=new --seed=8 --class=cleric --test-ally=paladin --time=day --weather=clear --test-no-spawns --test-no-creatures
+script|film.gd|--look=ma --map=new --seed=8 --class=paladin --test-ally=cleric --time=night --weather=clear --test-no-spawns --test-no-creatures

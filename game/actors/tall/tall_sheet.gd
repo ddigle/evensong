@@ -1,0 +1,177 @@
+class_name TallSheet
+extends RefCounted
+## View only (● R124): the pictures of one class's figure for the turned look (MapCam.dotted), which shows them dot for dot: a dot of theirs is one of the
+## picture's, a quarter of a px of the game's, 64 to a tile. They are art/tall/<class>.png and .json. This repository has none (● R124: they stay out of
+## it): a class without them keeps its small body, and one alone may have them.
+##
+## The json (every measure in dots):
+##   dots_per_tile  64: no other density is taken
+##   foot           [x, y] in a cell: the middle between the feet, and the first row under the soles. x ends in .5 where the figure has a middle column
+##   top            how high it is over its feet as it stands, hat and all
+##   layers         the names of what it is drawn of, from the back to the front: "body" is one of them
+##   anims          by name; "idle" there must be, "walk" and "run" each stands in for the other, and idle for both. Of each:
+##     frames          how many
+##     ticks           how long each is shown (60 a second); or dots_per_cycle: how far it goes over the ground while all of them are shown once
+##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes; []: none
+## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
+## diagonals look to the right, and are mirrored for the left. A cell is no larger than Cards3D.TALL round the foot.
+
+const DIR: String = "res://art/tall/"
+const DOT: float = 1.0 / MapCam.DOTS_PX
+const PER_TILE: int = 64
+const IDLE: StringName = &"idle"
+const WALK: StringName = &"walk"
+const RUN: StringName = &"run"
+const BODY: StringName = &"body"
+## What is shown for a movement it has not: the first of these it has.
+const INSTEAD: Dictionary[StringName, Array] = {WALK: [RUN, IDLE], RUN: [WALK, IDLE]}
+## By the way it looks in the picture (Aim.Sector): its row.
+const ROWS: Array[int] = [0, 3, 1, 3, 0, 4, 2, 4]
+
+
+class Move:
+	extends RefCounted
+	var frames: int = 1
+	var ticks: int = 0  # a frame; 0: it goes by the way
+	var way: float = 0.0  # dots a cycle
+	var rows: int = 0
+	var src: Dictionary[StringName, Array] = {}  # layer -> of Rect2 in the texture (Rect2(): nothing there), row after row
+	var at: Dictionary[StringName, PackedVector2Array] = {}  # and its corner in the cell
+
+
+## By class; null: it has none.
+static var _known: Dictionary[String, TallSheet] = {}
+
+var texture: Texture2D
+var foot: Vector2
+var top: float
+var layers: Array[StringName] = []
+var moves: Dictionary[StringName, Move] = {}
+## By row, where its feet are as it stands (FootShade3D.feet_in, but from the foot); empty: its picture is still looked at.
+var feet: Array[Vector3] = []
+
+
+## The one that shows class `class_id`; null: it has its small body.
+static func of(class_id: String) -> TallSheet:
+	var who: String = Thief.look(class_id)
+	if not _known.has(who):
+		_known[who] = _read(who)
+	return _known[who]
+
+
+## Lets go of the textures.
+static func forget() -> void:
+	_known.clear()
+
+
+static func _read(who: String) -> TallSheet:
+	var file: String = DIR + who
+	if not ResourceLoader.exists(file + ".png") or not FileAccess.file_exists(file + ".json"):
+		return null
+	var read: Variant = JSON.parse_string(FileAccess.get_file_as_string(file + ".json"))
+	var said: Dictionary = read if read is Dictionary else {}
+	return made(load(file + ".png") as Texture2D, said, who)
+
+
+## Out of `said` (the json's); null, with a warning, if it is not one.
+static func made(p_texture: Texture2D, said: Dictionary, who: String) -> TallSheet:
+	var s: TallSheet = TallSheet.new()
+	s.texture = p_texture
+	var why: String = "no picture" if p_texture == null else s._take(said)
+	if why.is_empty() and not s._whole():
+		why = "not all of it is there"
+	if why.is_empty():
+		FootShade3D.look(p_texture, func(img: Image) -> void: s._find_feet(img))  # and keeps it till then
+		return s
+	push_warning("TallSheet %s: %s" % [who, why])
+	return null
+
+
+## Why it cannot be drawn by `said` ("": it can).
+func _take(said: Dictionary) -> String:
+	for key: String in ["foot", "top", "layers", "anims"]:
+		if not said.has(key):
+			return "no '%s'" % key
+	if _number(said, "dots_per_tile", PER_TILE) != PER_TILE:
+		return "not %d dots to a tile" % PER_TILE
+	if not said["foot"] is Array or not said["layers"] is Array or not said["anims"] is Dictionary:
+		return "not in its form"
+	var at: Array = said["foot"]
+	if at.size() != 2:
+		return "not a foot"
+	foot = Vector2(Village.real(at[0]), Village.real(at[1]))
+	top = _number(said, "top", 0.0)
+	for l: Variant in said["layers"]:
+		layers.append(StringName(str(l)))
+	var all: Dictionary = said["anims"]
+	for m: String in all:
+		var row: Dictionary = all[m]
+		var why: String = _add(StringName(m), row)
+		if not why.is_empty():
+			return "%s: %s" % [m, why]
+	return "" if moves.has(IDLE) and layers.has(BODY) and moves.size() == all.size() else "nothing to stand by"
+
+
+## Whether there is a body in all of it, in the png and in a cell round the foot. A json that is not as it should be ends _take before it can say so.
+func _whole() -> bool:
+	var png: Rect2 = Rect2(Vector2.ZERO, texture.get_size())
+	var cell: Rect2 = Rect2(foot.floor() - Vector2(Cards3D.SMALL_FOOT) * MapCam.DOTS_PX, Cards3D.TALL)
+	for m: Move in moves.values():
+		for l: StringName in m.src:
+			for i: int in m.src[l].size():
+				var src: Rect2 = m.src[l][i]
+				if src.has_area() and not (png.encloses(src) and cell.encloses(Rect2(m.at[l][i], src.size))) or not src.has_area() and l == BODY:
+					return false
+		if not m.src.has(BODY):
+			return false
+	return moves.has(IDLE)
+
+
+func _add(m: StringName, said: Dictionary) -> String:
+	var a: Move = Move.new()
+	a.frames = roundi(_number(said, "frames", 0))
+	a.ticks = roundi(_number(said, "ticks", 0))
+	a.way = _number(said, "dots_per_cycle", 0.0)
+	var cells: Dictionary = said.get("cells", {})
+	if a.frames < 1 or a.ticks < 1 and a.way <= 0.0 or not cells.has(String(BODY)):
+		return "no frames, no time or no body"
+	for l: StringName in layers:
+		var of_it: Array = cells.get(String(l), [])
+		if of_it.is_empty():
+			continue
+		var src: Array[Rect2] = []
+		var at: PackedVector2Array = []
+		for c: Array in of_it:
+			src.append(Rect2(Village.real(c[0]), Village.real(c[1]), Village.real(c[2]), Village.real(c[3])) if c.size() == 6 else Rect2())
+			at.append(Vector2(Village.real(c[4]), Village.real(c[5])) if c.size() == 6 else Vector2.ZERO)
+		if a.rows == 0:
+			a.rows = src.size() / a.frames
+		if a.rows not in [3, 5] or src.size() != a.rows * a.frames:
+			return "%d pictures of '%s' for %d frames" % [src.size(), l, a.frames]
+		a.src[l] = src
+		a.at[l] = at
+	moves[m] = a
+	return ""
+
+
+func _find_feet(img: Image) -> void:
+	var m: Move = moves[IDLE]
+	for row: int in m.rows:
+		var cell: Rect2 = m.src[BODY][row * m.frames]
+		var to: Vector2 = m.at[BODY][row * m.frames] - foot
+		var f: Vector3 = FootShade3D.feet_in(img, Rect2i(cell), MapCam.DOTS_PX)
+		feet.append(Vector3(f.x + to.x, f.y, -f.z - to.y))
+
+
+static func _number(said: Dictionary, key: String, other: float) -> float:
+	return Village.real(said[key]) if said.has(key) else other
+
+
+## Which of its movements shows `m`.
+func shows(m: StringName) -> StringName:
+	if moves.has(m):
+		return m
+	for other: StringName in INSTEAD.get(m, []):
+		if moves.has(other):
+			return other
+	return IDLE
