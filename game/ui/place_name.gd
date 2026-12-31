@@ -11,7 +11,7 @@ var eye: Callable = Callable()
 var at: Vector2 = Vector2.INF
 var middle: Vector2 = Vector2.INF
 var high: float = 0.0
-var top: float = 0.0
+var peak: float = 0.0
 
 
 func _init() -> void:
@@ -23,7 +23,7 @@ func _init() -> void:
 func _process(_delta: float) -> void:
 	if visible and eye.is_valid():
 		if MapCam.now.dotted:  # no px of the screen is one of the thing's there: over its top as it is seen
-			var over: Vector2 = eye.call(middle, top)
+			var over: Vector2 = eye.call(middle, peak)
 			position = (over - Vector2(0.0, TOP_Y + UiText.LINE)).round()
 			var foot: Vector2 = eye.call(middle, 0.0)
 			if get_viewport_rect().has_point(foot):  # a high one far up the picture has its top out of it: its name stays, under the lines there
@@ -34,10 +34,10 @@ func _process(_delta: float) -> void:
 
 
 ## Shows `words` over the thing that covers cells `rect`; none for "".
-func show_over(words: String, rect: Rect2i, p_high: float, p_top: float) -> void:
+func show_over(words: String, rect: Rect2i, p_high: float, p_peak: float) -> void:
 	if not words.is_empty():
 		at = Vector2(rect.position.x + rect.size.x / 2.0, rect.end.y) * Config.TILE
 		middle = (Vector2(rect.position) + Vector2(rect.size) / 2.0) * Config.TILE
 		high = p_high
-		top = p_top
+		peak = p_peak
 	show_name(words, eye.is_valid() and not words.is_empty(), Hud.WARN_INK)
