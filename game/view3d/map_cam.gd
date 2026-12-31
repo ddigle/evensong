@@ -124,6 +124,7 @@ static func use(cam: MapCam) -> void:
 	now = cam
 	RenderingServer.global_shader_parameter_set(&"ground_depth", cam.depth)
 	RenderingServer.global_shader_parameter_set(&"look_sine", cam.sine)
+	RenderingServer.global_shader_parameter_set(&"look_dots", DOTS_PX if cam.dotted else 1.0)
 	RenderingServer.global_shader_parameter_set(&"look_turn", Vector2(cos(cam.yaw), -sin(cam.yaw)))
 	if cam.share > 0.0:
 		cam.tell()

@@ -13,6 +13,7 @@ uniform float turns = 0.0;    // so many pictures a second, over and over; 0: on
 uniform float glows = 1.0;    // 0: by the light that falls on it, as a leaf
 uniform float much = 1.0;    // of its colour (CastFx.crowded)
 uniform vec3 other = vec3(1.0);    // times this is the colour of some of them
+instance uniform vec3 tint = vec3(1.0);    // of all of one throw (Debris3D._tint)
 varying flat vec2 middle;
 varying flat ivec2 cell;
 varying flat vec3 hue;
@@ -22,7 +23,7 @@ void vertex() {
 	float odd = fract(float(INSTANCE_ID) * 0.61803);
 	int shown = turns > 0.0 ? int(mod(TIME * turns * (0.8 + 0.4 * odd) + odd * 8.0, 8.0)) : clamp(int(INSTANCE_CUSTOM.y * 8.0), 0, 7);
 	cell = ivec2(shown, row + int(odd * 5.0) % rows);
-	hue = COLOR.rgb * mix(vec3(1.0), other, fract(odd * 7.0));
+	hue = COLOR.rgb * tint * mix(vec3(1.0), other, fract(odd * 7.0));
 	stands = flat_px(MODEL_MATRIX[3].xyz);
 	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
 	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);

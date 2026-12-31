@@ -3,7 +3,7 @@
 #   ../fire_f01.png  칸 64x64 × 16: 횃불의 불꽃 여덟 장, 던진 횃불이 도는 여덟 장 (view3d/flames3d.gd)
 #   ../star_f01.png  칸 41x41 × 5: 재능의 별, 살이 긴 것부터 (actors/talent_light.gd)
 #   ../call_f01.png  칸 192x192 × 8: 도발하는 칼끝의 빛 (actors/tall/tall_figure.gd)
-#   ../bits_f01.png  칸 15x15 × 8 × 다섯 줄: 도는 잎, 십자, 빛 알, 작은 별, 회복하는 자리의 십자. 밝기만 있고 색은 게임이 준다 (view3d/speck.gdshader)
+#   ../bits_f01.png  칸 15x15 × 8 × 15줄: 도는 잎, 십자, 빛 알, 작은 별, 회복하는 자리의 십자, 반딧불이, 먼지, 재, 흙먼지, 돌 셋, 빛 조각 셋. 밝기만 있고 색은 게임이 준다 (view3d/speck.gdshader)
 #   ../lamp_f01.png  12x22: 순례자가 든 등불 (world/pilgrim_view.gd)
 # 게임이 밤에 빛나는 것의 색을 거의 두 배로 올린다. 그래서 불의 색은 보이려는 것보다 어둡다.
 """What shines, at four dots to a px: a torch's flame and a torch in the air, the talents' star, the light at the end of a blade held up, loose bits, a lamp."""
@@ -271,6 +271,52 @@ ASH = [
 ]
 
 
+# What breaks off and flies, over and over itself: a lump, a splinter, a stone. Light on the side that is up, whichever that is by now.
+CHIP = [
+    [".77.", "7553", ".533"],
+    ["77.", "755", "533", ".3."],
+    [".75.", "7553", "3330"],
+    [".7.", "755", "553", "330"],
+    ["775.", "5553", ".330"],
+    [".77", "755", "533", "30."],
+    ["7755", "5530"],
+    ["77.", "553", "533", ".0."],
+]
+SPLINTER = [["75", "53"], ["753"], [".7", "53"], ["7", "5", "3"], ["75", "30"], ["553"], ["7.", "53"], ["75", ".3"]]
+LUMP = [
+    [".777..", "755553", "555330", ".3300."],
+    [".77..", "75553", "75533", "55330", ".330."],
+    ["..77.", ".7555", "75553", "55330", ".300."],
+    [".777.", "75553", "55533", ".5330", "..00."],
+    [".7775.", "755533", "553330", "..300."],
+    ["..77.", "77553", "75533", "55330", ".00.."],
+    [".77.", "7553", "7553", "5533", "5330", ".30."],
+    [".777.", "77553", "75533", ".5330", "..30."],
+]
+# What breaks off light: a shard that is bright as it leaves and burns down.
+EMBER = [
+    ["..7..", ".797.", "79997", ".797.", "..7.."],
+    [".77.", "7997", "7997", ".77."],
+    [".7.", "797", "797", ".7."],
+    [".7.", "797", ".7."],
+    ["77", "97"],
+    ["7", "7"],
+    ["5"],
+    ["3"],
+]
+GLEED = [["797", "797"], [".7", "97", "7."], ["97", "7."], ["77"], ["7", "5"], ["5"], ["5"], ["3"]]
+STREAK = [
+    ["....7", "..797", ".797.", "797..", "7...."],
+    ["...7", ".797", "797.", "7..."],
+    ["..7", "797", "7.."],
+    [".79", "97."],
+    ["97"],
+    ["75"],
+    ["5"],
+    ["3"],
+]
+
+
 def puff(k, big, worn, seed):
     """Dust at eighth `k` of its life, up to `big` dots wide: balls that part as it grows, light from the upper left, and from `worn` on holes in it."""
     t = k / (FRAMES - 1)
@@ -354,6 +400,7 @@ def sheets():
         "star_f01": [[lined(star(r, ROSE, STAR_CELL), STAR_CELL, STAR_CELL) for r in RAYS]],
         "call_f01": [[call(k) for k in range(FRAMES)]],
         "bits_f01": [[bit(r) for r in rows] for rows in (LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH)]
-                    + [[puff(k, 11, 0.45, 3) for k in range(FRAMES)]],
+                    + [[puff(k, 11, 0.45, 3) for k in range(FRAMES)]]
+                    + [[bit(r) for r in rows] for rows in (CHIP, SPLINTER, LUMP, EMBER, GLEED, STREAK)],
         "lamp_f01": [[lamp()]],
     }

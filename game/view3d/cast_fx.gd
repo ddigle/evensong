@@ -28,6 +28,9 @@ const PLUSES: float = 4.0
 const PLUSES_MOST: int = 16
 const PLUS_RISES: float = 1.4
 const PLUS_ENDS: float = 0.2  # so long before a blow in the same place the last is gone: a plus among shards says both
+## Where the picture is of whole dots, lit bits under so many px are flakes (ThiefScenes' husk), of so many and more dust, between them stones (_cube).
+const FLAKY: float = 1.5
+const DUSTY: float = 3.0
 ## --test-cast-look: the pictures as they were, the rule with the forest's old green, the rule.
 enum Look { OLD, GREEN, RULE }
 
@@ -319,6 +322,8 @@ static func _flight(hue: Color, way: Vector3, o: Dictionary) -> ParticleProcessM
 
 
 static func _cube(px: float, lit: bool) -> Mesh:
+	if MapCam.now.dotted:
+		return Debris3D._fine(View3D.Bit.EMBER if not lit else View3D.Bit.ASH if px < FLAKY else View3D.Bit.CHIP if px < DUSTY else View3D.Bit.DUST)
 	var key: String = "cube %.1f %s" % [px, lit]
 	if not _sheets.has(key):
 		var b: BoxMesh = BoxMesh.new()
@@ -436,32 +441,105 @@ static func voxels(rows: PackedStringArray, pal: Dictionary, deep: float = 2.0, 
 	var full: PackedStringArray = []
 	for r: String in rows:  # `half`: the left half with the middle column last
 		full.append(r + r.substr(0, r.length() - 1).reverse() if half else r)
+	var one: float = PX
+	if MapCam.now.dotted:
+		full = _finer(_finer(full))
+		one /= 4.0
 	var w: int = full[0].length()
 	var h: int = full.size()
 	var m: Maker = Maker.new()
 	var at: Callable = func(x: int, y: int) -> bool: return x >= 0 and y >= 0 and x < w and y < h and pal.has(full[y][x])
 	var z: float = deep / 2.0 * PX
-	for y: int in h:
-		for x: int in w:
-			if not at.call(x, y):
-				continue
-			var hue: Color = pal[full[y][x]]
-			var l: float = (x - w / 2.0) * PX
-			var r2: float = l + PX
-			var t: float = (h - y) * PX
-			var b: float = t - PX
-			m.quad(Vector3(l, t, z), Vector3(r2, t, z), Vector3(r2, b, z), Vector3(l, b, z), hue)
-			m.quad(Vector3(r2, t, -z), Vector3(l, t, -z), Vector3(l, b, -z), Vector3(r2, b, -z), hue)
-			var dark: Color = Color(hue.darkened(0.25), hue.a)
-			if not at.call(x, y - 1):
-				m.quad(Vector3(l, t, -z), Vector3(r2, t, -z), Vector3(r2, t, z), Vector3(l, t, z), Color(hue.lightened(0.2), hue.a))
-			if not at.call(x, y + 1):
-				m.quad(Vector3(l, b, z), Vector3(r2, b, z), Vector3(r2, b, -z), Vector3(l, b, -z), dark)
-			if not at.call(x - 1, y):
-				m.quad(Vector3(l, t, -z), Vector3(l, t, z), Vector3(l, b, z), Vector3(l, b, -z), dark)
-			if not at.call(x + 1, y):
-				m.quad(Vector3(r2, t, z), Vector3(r2, t, -z), Vector3(r2, b, -z), Vector3(r2, b, z), dark)
+	var lap: float = one * 0.02 if MapCam.now.dotted else 0.0  # plates of unlike sizes meet without a gap between them
+	for r: Rect2i in _plates(full, pal, MapCam.now.dotted):
+		var hue: Color = pal[full[r.position.y][r.position.x]]
+		var dark: Color = Color(hue.darkened(0.25), hue.a)
+		var l: float = (r.position.x - w / 2.0) * one
+		var r2: float = l + r.size.x * one
+		var t: float = (h - r.position.y) * one
+		var b: float = t - r.size.y * one
+		m.quad(Vector3(l, t, z), Vector3(r2 + lap, t, z), Vector3(r2 + lap, b - lap, z), Vector3(l, b - lap, z), hue)
+		m.quad(Vector3(r2 + lap, t, -z), Vector3(l, t, -z), Vector3(l, b - lap, -z), Vector3(r2 + lap, b - lap, -z), hue)
+		for run: Vector2i in _bare(r.position.x, r.size.x, func(x: int) -> bool: return at.call(x, r.position.y - 1)):
+			var from: float = (run.x - w / 2.0) * one
+			var to: float = from + run.y * one
+			m.quad(Vector3(from, t, -z), Vector3(to, t, -z), Vector3(to, t, z), Vector3(from, t, z), Color(hue.lightened(0.2), hue.a))
+		for run: Vector2i in _bare(r.position.x, r.size.x, func(x: int) -> bool: return at.call(x, r.end.y)):
+			var from: float = (run.x - w / 2.0) * one
+			var to: float = from + run.y * one
+			m.quad(Vector3(from, b, z), Vector3(to, b, z), Vector3(to, b, -z), Vector3(from, b, -z), dark)
+		for run: Vector2i in _bare(r.position.y, r.size.y, func(y: int) -> bool: return at.call(r.position.x - 1, y)):
+			var from: float = (h - run.x) * one
+			var to: float = from - run.y * one
+			m.quad(Vector3(l, from, -z), Vector3(l, from, z), Vector3(l, to, z), Vector3(l, to, -z), dark)
+		for run: Vector2i in _bare(r.position.y, r.size.y, func(y: int) -> bool: return at.call(r.end.x, y)):
+			var from: float = (h - run.x) * one
+			var to: float = from - run.y * one
+			m.quad(Vector3(r2, from, z), Vector3(r2, from, -z), Vector3(r2, to, -z), Vector3(r2, to, z), dark)
 	return m.done()
+
+
+## The letters of `rows` that `pal` has as rectangles of one letter each, or one by one: fine ones by themselves were thirty thousand corners a shield.
+static func _plates(rows: PackedStringArray, pal: Dictionary, wide: bool) -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	var taken: PackedByteArray = []
+	var w: int = rows[0].length()
+	taken.resize(w * rows.size())
+	for y: int in rows.size():
+		for x: int in w:
+			var c: String = rows[y][x]
+			if taken[y * w + x] != 0 or not pal.has(c):
+				continue
+			var n: int = 1
+			while wide and x + n < w and rows[y][x + n] == c and taken[y * w + x + n] == 0:
+				n += 1
+			var row: String = rows[y].substr(x, n)
+			var k: int = 1
+			while wide and y + k < rows.size() and rows[y + k].substr(x, n) == row:
+				k += 1
+			for j: int in k:
+				for i: int in n:
+					taken[(y + j) * w + x + i] = 1
+			out.append(Rect2i(x, y, n, k))
+	return out
+
+
+## Of the `n` from `from` on, the stretches (where, how many) that have none beside them.
+static func _bare(from: int, n: int, beside: Callable) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for i: int in range(from, from + n):
+		if beside.call(i):
+			continue
+		if not out.is_empty() and out[-1].x + out[-1].y == i:
+			out[-1].y += 1
+		else:
+			out.append(Vector2i(i, 1))
+	return out
+
+
+## `rows` with four letters for each, its steps cut into finer ones: finer.gdshaderinc's rule.
+static func _finer(rows: PackedStringArray) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var w: int = rows[0].length()
+	for y: int in rows.size():
+		var up: String = ""
+		var low: String = ""
+		for x: int in w:
+			var c: String = rows[y][x]
+			var n: String = rows[y - 1][x] if y > 0 else "."
+			var s: String = rows[y + 1][x] if y + 1 < rows.size() else "."
+			var a: String = rows[y][x - 1] if x > 0 else "."
+			var e: String = rows[y][x + 1] if x + 1 < w else "."
+			up += (n if n == a and n != e and a != s else c) + (n if n == e and n != a and e != s else c)
+			low += (s if s == a and s != e and a != n else c) + (s if s == e and s != a and e != n else c)
+		out.append(up)
+		out.append(low)
+	return out
+
+
+## What each look has a mesh of its own of is kept under (voxels).
+static func by_look(key: String) -> String:
+	return key + " fine" if MapCam.now.dotted else key
 
 
 ## A turned solid: `profile` rows of (radius, height) from the foot up (units), a colour for each row. `soft`: lit round, no facets.

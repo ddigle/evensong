@@ -187,7 +187,7 @@ func taken(at: Vector2, c: Color) -> void:
 		return
 	if _bits == null:
 		_make()
-	_tint(_once(TAKEN_BITS, TAKEN_SEC, _picks, _box, ground.at(at) + Vector3(0.0, TAKEN_UP, 0.0)), lit(c))
+	_tint(_once(TAKEN_BITS, TAKEN_SEC, _picks, _fine(View3D.Bit.CHIP, _box), ground.at(at) + Vector3(0.0, TAKEN_UP, 0.0)), lit(c))
 
 
 static func _tint(bits: GPUParticles3D, colour: Color) -> void:
@@ -209,7 +209,7 @@ func burst(at: Vector2, n: int, stone: Color, dusty: bool, up: float = 0.8, smal
 		_make()
 	var foot: Vector3 = ground.at(at)
 	if n > 0:
-		_tint(_once(n, 0.45 if small else 0.7, _hops if small else _bits, _box, foot + Vector3(0.0, up, 0.0)), stone)
+		_tint(_once(n, 0.45 if small else 0.7, _hops if small else _bits, _fine(View3D.Bit.CHIP, _box), foot + Vector3(0.0, up, 0.0)), stone)
 	if dusty:
 		_dim(_puff)
 		_once(DUST, 0.75, _dust, _fine(View3D.Bit.DUST, _puff), foot + Vector3(0.0, 0.15, 0.1))
@@ -248,7 +248,7 @@ func shed(at: Vector2, way: Vector2, cloth: bool) -> void:
 		_make()
 	var foot: Vector3 = ground.at(at)
 	var turn: float = _turn(way)
-	var p: GPUParticles3D = _once(shed_bits if cloth else ceili(shed_bits / 2.0), SHED_SEC, _flung, _box, foot + Vector3(0.0, SHED_UP if cloth else SHED_UP / 2.0, 0.0))
+	var p: GPUParticles3D = _once(shed_bits if cloth else ceili(shed_bits / 2.0), SHED_SEC, _flung, _fine(View3D.Bit.ASH, _box), foot + Vector3(0.0, SHED_UP if cloth else SHED_UP / 2.0, 0.0))
 	p.rotation.y = turn
 	_tint(p, CLOTH if cloth else FUR)
 	if not View3D.cheap():
@@ -280,9 +280,10 @@ func land(b: Arena.Burst) -> void:
 	else:
 		how.assign(_all_over(roundi(b.radius)))
 	var foot: Vector3 = ground.at(at)
-	var p: GPUParticles3D = _once(n, LANDS_SEC, how[0], _box, foot + Vector3(0.0, 0.15, 0.0))
-	p.rotation.y = turn
-	_tint(p, colour)
+	if not Burst3D.has(b.kind):  # else its own picture has the lumps
+		var p: GPUParticles3D = _once(n, LANDS_SEC, how[0], _fine(View3D.Bit.LEAF if b.kind == Arena.BurstKind.SWEEP else View3D.Bit.CHIP, _box), foot + Vector3(0.0, 0.15, 0.0))
+		p.rotation.y = turn
+		_tint(p, colour)
 	if not View3D.cheap():
 		_dim(_puff)
 		_once(dusty, LANDS_SEC, how[1], _fine(View3D.Bit.DUST, _puff), foot + Vector3(0.0, 0.1, 0.05)).rotation.y = turn
@@ -351,7 +352,7 @@ func chips(d: WorldData, c: Vector2i, at: Vector2, up: float, way: Vector2) -> v
 		_make()
 	var of: Color = made_of(d, c)
 	for far: bool in [true, false]:
-		var p: GPUParticles3D = _once(CHIPS_FAR if far else CHIPS - CHIPS_FAR, CHIPS_SEC, _chip_far if far else _chip, _box, ground.at(at, up / MapCam.now.rise))
+		var p: GPUParticles3D = _once(CHIPS_FAR if far else CHIPS - CHIPS_FAR, CHIPS_SEC, _chip_far if far else _chip, _fine(View3D.Bit.CHIP, _box), ground.at(at, up / MapCam.now.rise))
 		p.rotation.y = _turn(-way)
 		_tint(p, Color(of.r * FRESH, of.g * FRESH, of.b * FRESH))
 
