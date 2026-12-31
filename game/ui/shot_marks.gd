@@ -3,6 +3,7 @@ extends Node2D
 ## docs/design/foes.md 2 (view only): a heretic out of the picture aims a shot at the local player (a crossbow, a root): an ember at the picture's
 ## edge on its side, with a point toward it, brighter until the shot leaves. The shot itself then flies into the picture.
 ## And the elites that a talent tells him of (Talents.HIDDEN), out of the picture as well: a star in place of the ember, the nearest STARS of them.
+## Who has just noticed him out there (Woken): the ember's point alone, for a moment.
 
 ## PROVISIONAL (by eye, on the desktop: the smallest that reads at night and in a cave): its colours and size.
 const PLATE: Color = Color(0.098, 0.063, 0.059, 0.9)
@@ -11,6 +12,10 @@ const HOT: Color = Color8(0xff, 0xa8, 0x3c)
 const RIM: Color = Color8(0xf4, 0xb8, 0x86)
 const RADIUS: int = 7
 const POINT: int = 6
+## How high over its feet a foe's chest is (px), and what `picture` is asked for in place of a share of the aiming: an elite's star, the point alone.
+const CHEST_PX: float = 18.0
+const STAR: float = -1.0
+const NOTICED: float = -2.0
 ## Its picture is drawn once for each of so many ways and steps of the aiming.
 const WAYS: int = 32
 const STEPS: int = 6
@@ -32,6 +37,7 @@ const REACH_MORE_PX: float = 16.0
 
 var foes: Array[HereticSim] = []  # Main._note_shots, every tick
 var elites: Array[HereticSim] = []  # Main._watch_talents, the nearest first
+var woken: Woken = Woken.new()  # Main._note_shots, every tick
 ## Where world px stand in the picture (View3D.on_screen); not set: no picture, no marks.
 var eye: Callable = Callable()
 ## The local player's feet (world px), and what of the picture the slots cover: who stands behind them is not seen.
@@ -45,7 +51,7 @@ func _init() -> void:
 
 
 func _process(_delta: float) -> void:
-	var any: bool = eye.is_valid() and not (foes.is_empty() and elites.is_empty())
+	var any: bool = eye.is_valid() and not (foes.is_empty() and elites.is_empty() and woken.foes.is_empty())
 	if any or visible:
 		visible = any
 		queue_redraw()
@@ -59,12 +65,14 @@ func _draw() -> void:
 	var hidden: Array[HereticSim] = told(view)
 	var at: PackedVector2Array = []
 	for h: HereticSim in hidden:
-		var there: Vector2 = eye.call(h.pos)
-		at.append(there)
+		at.append(_there(h))
 	var marks: PackedVector2Array = marks_at(at, from, view)
 	for i: int in marks.size():
-		var share: float = float(hidden[i].state_ticks) / maxi(hidden[i].telegraph(), 1) if foes.has(hidden[i]) else -1.0
+		var share: float = float(hidden[i].state_ticks) / maxi(hidden[i].telegraph(), 1) if foes.has(hidden[i]) else STAR
 		draw_texture(picture(at[i] - from, share), marks[i] - Vector2.ONE * (RADIUS + POINT + 1))
+	var points: Dictionary[HereticSim, Vector2] = points_in(hidden, marks, from, view)
+	for h: HereticSim in points:
+		draw_texture(picture(_there(h) - from, NOTICED), points[h] - Vector2.ONE * (RADIUS + POINT + 1), Color(1.0, 1.0, 1.0, woken.strength[h.id]))
 
 
 ## Who has a mark in a picture of size `view`: those about to shoot, then the elites that are not at that.
@@ -81,9 +89,33 @@ func told(view: Vector2) -> Array[HereticSim]:
 	return out
 
 
+## Where the points to those that have noticed him stand: none for one of `hidden`, whose marks are at `marks`, nor beside another mark: one tells of all that way.
+func points_in(hidden: Array[HereticSim], marks: PackedVector2Array, from: Vector2, view: Vector2) -> Dictionary[HereticSim, Vector2]:
+	var out: Dictionary[HereticSim, Vector2] = {}
+	var taken: Array = Array(marks)
+	for h: HereticSim in woken.foes:
+		var at: Vector2 = marks_at([_there(h)], from, view)[0]
+		if not hidden.has(h) and not taken.any(func(t: Vector2) -> bool: return t.distance_to(at) < APART):
+			taken.append(at)
+			out[h] = at
+	return out
+
+
+## Whether nothing of `h` is in the picture, neither its waist nor its chest: below the picture's edge the feet are out before the head is (Woken). No picture: no.
+func out_of_it(h: HereticSim) -> bool:
+	if not eye.is_valid() or not is_inside_tree():
+		return false
+	var view: Vector2 = get_viewport_rect().size
+	var chest: Vector2 = eye.call(h.pos, CHEST_PX)
+	return _away(h, view) and not seen(chest, view, bar)
+
+
 func _away(h: HereticSim, view: Vector2) -> bool:
-	var there: Vector2 = eye.call(h.pos)
-	return not seen(there, view, bar)
+	return not seen(_there(h), view, bar)
+
+
+func _there(h: HereticSim) -> Vector2:
+	return eye.call(h.pos)
 
 
 ## Whether who stands at `at` in the picture is seen: in it, and not behind the slots (`covered`).
@@ -173,13 +205,14 @@ static func _dirs(h: HereticSim) -> Array[Vector2]:
 	return Arena.spit_dirs(h) if h.kind == HereticSim.ROOT else Arena.shot_dirs(h)  # a named elite's fan too
 
 
-## The ember pointing `way`, `share` of the aiming over: whole px, a dark edge round it, a bright rim, and a heart that grows. Less than 0: an elite's star.
+## The ember pointing `way`, `share` of the aiming over: whole px, a dark edge round it, a bright rim, and a heart that grows. STAR, NOTICED: another.
 static func picture(way: Vector2, share: float) -> ImageTexture:
 	var turn: int = posmod(roundi(way.angle() / TAU * WAYS), WAYS)
-	var step: int = clampi(int(share * STEPS), 0, STEPS - 1) if share >= 0.0 else STEPS
-	var key: int = turn * (STEPS + 1) + step
+	var step: int = clampi(int(share * STEPS), 0, STEPS - 1) if share >= 0.0 else STEPS if share == STAR else STEPS + 1
+	var key: int = turn * (STEPS + 2) + step
 	if not _pictures.has(key):
-		var image: Image = _drawn(Vector2.RIGHT.rotated(TAU * turn / WAYS), float(step) / (STEPS - 1) if step < STEPS else -1.0)
+		var way_: Vector2 = Vector2.RIGHT.rotated(TAU * turn / WAYS)
+		var image: Image = _pointer(way_) if share == NOTICED else _drawn(way_, float(step) / (STEPS - 1) if step < STEPS else STAR)
 		_pictures[key] = ImageTexture.create_from_image(image)
 	return _pictures[key]
 
@@ -211,3 +244,25 @@ static func _drawn(way: Vector2, share: float) -> Image:
 static func _in_shape(p: Vector2, way: Vector2) -> bool:
 	var t: float = p.dot(way)
 	return p.length() <= RADIUS + 0.4 or t >= 4.0 and t <= RADIUS + POINT and absf(p.cross(way)) <= (RADIUS + POINT - t) * 0.6 + 0.3
+
+
+## The point alone, where the ember's is, notched behind: it lights up as the ember comes to it.
+static func _pointer(way: Vector2) -> Image:
+	var c: int = RADIUS + POINT + 1
+	var img: Image = Image.create_empty(c * 2 + 1, c * 2 + 1, false, Image.FORMAT_RGBA8)
+	for y: int in range(-c, c + 1):
+		for x: int in range(-c, c + 1):
+			var p: Vector2 = Vector2(x, y)
+			var tone: Color = Color.TRANSPARENT
+			if _in_point(p, way):
+				tone = COLD.lerp(HOT, 0.35)
+			elif [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN].any(func(d: Vector2) -> bool: return _in_point(p + d, way)):
+				tone = PLATE
+			img.set_pixel(x + c, y + c, tone)
+	return img
+
+
+static func _in_point(p: Vector2, way: Vector2) -> bool:
+	var t: float = p.dot(way)
+	var off: float = absf(p.cross(way))
+	return t <= RADIUS + POINT and off <= (RADIUS + POINT - t) * 0.6 + 0.3 and t >= RADIUS - 3.0 + maxf(3.0 - off, 0.0)

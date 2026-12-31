@@ -1,0 +1,198 @@
+extends "res://tests/base_test.gd"
+## Woken: a foe that notices the player out of his picture has a mark, for a moment, if it does not come in at once (ShotMarks draws it).
+
+const PM := preload("res://tests/test_prayer_main.gd")
+
+var _out: Dictionary[int, bool] = {}
+
+
+func run() -> Array[String]:
+	_check_times()
+	_check_whose()
+	_check_picture()
+	await _check_main()
+	return failures
+
+
+func _foe(id: int, at: Vector2 = Vector2(100.0, 0.0)) -> HereticSim:
+	var h: HereticSim = HereticSim.new()
+	h.make(HereticSim.KNIFE, false)
+	h.id = id
+	h.pos = at
+	_out[id] = true
+	return h
+
+
+func _step(w: Woken, all: Array[HereticSim], times: int = 1, others: Array[Vector2] = [], map: int = 0) -> void:
+	for i: int in times:
+		w.step(all, map, Vector2.ZERO, others, func(h: HereticSim) -> bool: return _out[h.id])
+
+
+## A foe that was at its place and wakes, seen for a tick before.
+func _woke(id: int, w: Woken, state: int = HereticSim.State.CHASE) -> Array[HereticSim]:
+	var all: Array[HereticSim] = [_foe(id)]
+	_step(w, all)
+	all[0].state = state
+	_step(w, all)
+	return all
+
+
+## How many ticks on end it has a mark, from now on.
+func _lasts(w: Woken, all: Array[HereticSim]) -> int:
+	var n: int = 0
+	while n < 500 and not w.foes.is_empty():
+		n += 1
+		_step(w, all)
+	return n
+
+
+func _check_times() -> void:
+	var w: Woken = Woken.new()
+	var all: Array[HereticSim] = _woke(1, w)
+	check(w.foes.is_empty(), "no mark at once")
+	_step(w, all, Woken.AFTER - 1)
+	check(w.foes.is_empty(), "nor till it is long enough out of the picture")
+	_step(w, all)
+	check_eq(w.foes, all, "then it has one")
+	check(w.strength[1] > 0.0 and w.strength[1] < 1.0, "that comes")
+	_step(w, all, Woken.COMES)
+	check_eq(w.strength[1], 1.0, "and is there")
+	check_eq(_lasts(w, all) + Woken.COMES, Woken.MOST, "as long as it may")
+	_step(w, all, Woken.AGAIN * 2)
+	check(w.foes.is_empty(), "and not again while it is after him")
+
+	all[0].state = HereticSim.State.RETURN
+	_step(w, all)
+	all[0].state = HereticSim.State.CHASE
+	_step(w, all, Woken.AFTER + 1)
+	check_eq(w.foes, all, "long after, it went home and woke: another")
+
+	w = Woken.new()
+	all = _woke(2, w)
+	_step(w, all, Woken.AFTER)
+	_out[2] = false
+	check_eq(_lasts(w, all), Woken.LEAST, "it comes in right then: no mere flash")
+	all[0].state = HereticSim.State.IDLE
+	_out[2] = true
+	_step(w, all)
+	all[0].state = HereticSim.State.CHASE
+	_step(w, all, Woken.AFTER * 2)
+	check(w.foes.is_empty(), "lost him and woke again soon: he knows of it")
+
+	w = Woken.new()
+	all = _woke(3, w)
+	_step(w, all, Woken.AFTER)
+	_step(w, all, Woken.LEAST + 4)
+	_out[3] = false
+	_step(w, all)
+	check(w.foes.is_empty(), "it comes in later: gone with that")
+
+	w = Woken.new()
+	all = _woke(4, w)
+	_step(w, all, 5)
+	_out[4] = false
+	_step(w, all)
+	_out[4] = true
+	_step(w, all, Woken.AFTER + 2)
+	check(w.foes.is_empty(), "he saw it before the mark was due: none, though it goes out again")
+
+	w = Woken.new()
+	all = _woke(5, w)
+	_step(w, all, Woken.AFTER + 5)
+	all[0].hp = 0
+	all[0].state = HereticSim.State.DEAD
+	_step(w, all)
+	check(w.foes.is_empty(), "a dead one has none")
+
+
+func _check_whose() -> void:
+	var w: Woken = Woken.new()
+	_step(w, _woke(1, w, HereticSim.State.HURT), Woken.AFTER * 2)
+	check(w.foes.is_empty(), "struck awake: whoever did it knows")
+	w = Woken.new()
+	_step(w, _woke(1, w, HereticSim.State.ATTACK), Woken.AFTER)
+	check_eq(w.foes.size(), 1, "awake and at it at once: a mark")
+
+	w = Woken.new()
+	var all: Array[HereticSim] = [_foe(1)]
+	all[0].state = HereticSim.State.CHASE
+	_step(w, all, Woken.AFTER * 2)
+	check(w.foes.is_empty(), "awake when he came: none")
+	all.append(_foe(2))
+	all[1].state = HereticSim.State.CHASE
+	_step(w, all, Woken.AFTER * 2)
+	check(w.foes.is_empty(), "nor for one that comes awake")
+
+	for row: Array in [[Vector2(60.0, 0.0), 0], [Vector2(-150.0, 0.0), 1]]:
+		var other: Array[Vector2] = [row[0]]
+		w = Woken.new()
+		all = [_foe(1)]
+		_step(w, all, 1, other)
+		all[0].state = HereticSim.State.CHASE
+		_step(w, all, Woken.AFTER + 1, other)
+		check_eq(w.foes.size(), row[1], "a friend at %s: it is after the nearest" % row[0])
+
+	w = Woken.new()
+	all = _woke(1, w)
+	_step(w, all, Woken.AFTER + 2)
+	_step(w, all, 1, [], -1)
+	check(w.foes.is_empty(), "he lies there: none")
+	_step(w, all, Woken.AFTER * 2)
+	check(w.foes.is_empty(), "up again: it was awake when he came")
+	_step(w, all, 1, [], 1)
+	check(w.foes.is_empty(), "on another map: none of the first one's")
+
+
+func _check_picture() -> void:
+	var c: int = ShotMarks.RADIUS + ShotMarks.POINT + 1
+	var point: Image = ShotMarks.picture(Vector2.DOWN, ShotMarks.NOTICED).get_image()
+	var ember: Image = ShotMarks.picture(Vector2.DOWN, 0.0).get_image()
+	check(point.get_pixel(c, c).a == 0.0 and ember.get_pixel(c, c).a > 0.5, "the point alone, without the ember it belongs to")
+	check(point.get_pixel(c, c + ShotMarks.RADIUS + ShotMarks.POINT).a > 0.5 and point.get_pixel(c, 0).a == 0.0, "it points his way, as far as the ember's")
+	check(ShotMarks.picture(Vector2.DOWN, ShotMarks.STAR).get_image().get_pixel(c, c) == DustView.STAR_LIGHT, "an elite's star is what it was")
+
+	var marks: ShotMarks = ShotMarks.new()
+	add_node(marks)
+	var view: Vector2 = Vector2(480.0, 270.0)
+	marks.eye = func(at: Vector2, up: float = 8.0) -> Vector2: return view / 2.0 + at - Vector2(0.0, up)
+	var a: HereticSim = _foe(1, Vector2(900.0, 0.0))
+	var b: HereticSim = _foe(2, Vector2(910.0, 6.0))
+	var d: HereticSim = _foe(3, Vector2(-900.0, 0.0))
+	marks.woken.foes = [a, b, d]
+	var points: Dictionary[HereticSim, Vector2] = marks.points_in([], PackedVector2Array(), view / 2.0, view)
+	check_eq(points.keys(), [a, d], "one mark for all that way")
+	check(points[a].x > view.x / 2.0 and points[d].x < view.x / 2.0, "each on its side")
+	check_eq(marks.points_in([d] as Array[HereticSim], PackedVector2Array([Vector2(16.0, 60.0)]), view / 2.0, view).keys(), [a], "one that aims has its ember alone, wherever others moved it")
+	check_eq(marks.points_in([], PackedVector2Array([points[a] + Vector2(0.0, 4.0)]), view / 2.0, view).keys(), [d], "nor beside another's")
+	var window: Vector2 = marks.get_viewport_rect().size
+	marks.eye = func(at: Vector2, up: float = 8.0) -> Vector2: return window / 2.0 + at - Vector2(0.0, up)
+	for row: Array in [[0.0, false], [window.y / 2.0 + 14.0 - 6.0, false], [window.y / 2.0 + 30.0, true], [-window.y / 2.0 - 1.0, true]]:
+		var below: float = row[0]
+		a.pos = Vector2(0.0, below)
+		check_eq(marks.out_of_it(a), row[1], "%s px below him: out of the picture %s (its chest shows longest)" % [row[0], row[1]])
+	marks.eye = Callable()
+	check(not marks.out_of_it(a), "no picture: nobody is out of it")
+
+
+func _check_main() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	for id: int in main.arenas:
+		main.arenas[id].spawning = false
+	PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	PM.step_main(main, 1)
+	var marks: ShotMarks = main.hud.shot_marks
+	var was: Callable = marks.eye
+	marks.eye = func(_at: Vector2, _up: float = 8.0) -> Vector2: return Vector2(-500.0, 100.0)
+	var a: Arena = main.arenas[main.current_map]
+	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(60.0, 0.0), HereticSim.KNIFE)
+	main._note_shots()
+	h.state = HereticSim.State.CHASE
+	for i: int in Woken.AFTER + 1:
+		main._note_shots()
+	check(marks.woken.foes.has(h), "Main tells the HUD who has noticed the player")
+	a.remove_heretics([h.id] as Array[int])
+	main._note_shots()
+	check(marks.woken.foes.is_empty(), "gone with it")
+	marks.eye = was
