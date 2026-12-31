@@ -1,6 +1,6 @@
 extends SceneTree
 ## Films the local player handing over what a villager asked for: it flies there, the villager hops, the money flies back (Takes3D.handed). For list.txt:
-##   script|film.gd|--map=new --seed=8 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
+##   script|film.gd|--map=new --seed=8 --time=21000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
 ## Pictures: OUT/hand_<village>_<villager>_<ticks since he gave it>.png
 const AGES: PackedInt32Array = [-1, 6, 14, 22, 30, 36, 44, 52, 70]
 const WHO: Array[StringName] = [&"farmer", &"smith"]

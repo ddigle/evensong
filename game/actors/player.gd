@@ -384,7 +384,6 @@ func class_id() -> String:
 
 func _physics_process(delta: float) -> void:
 	begin_tick()
-	_step_torch_glow()
 	if local_input and data != null:
 		if controls:
 			throws_far = TorchThrow.wanted()
@@ -393,6 +392,7 @@ func _physics_process(delta: float) -> void:
 				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), aim.read(self))
 		else:
 			apply_input(read_input(), delta)
+	_step_torch_glow()
 
 
 func _notification(what: int) -> void:
@@ -852,7 +852,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif free and use_pressed and throw_cell != TorchThrow.NOWHERE:
 		var why_far: String = TorchThrow.refusal(data, sim_position, throw_cell)
 		if why_far.is_empty():
-			f.op = NetProtocol.Op.USE
+			f.op = NetProtocol.Op.THROW
 			f.slot = inventory.selected
 			f.cell = throw_cell
 			f.anim = RigData.Anim.THROW
@@ -1199,7 +1199,6 @@ func start_action(anim: int, item: StringName = &"") -> void:
 	action_cell = aim_cell
 	facing = Aim.facing(aim_point - sim_position, facing)
 	walking = false
-	_torch_gone = false  # a throw begun in the tick the last one ended
 	_sync_view()
 	action_started.emit(item, anim, action_cell)
 
@@ -1470,27 +1469,23 @@ static func draw_position(from: Vector2, to: Vector2, fraction: float) -> Vector
 	return from.lerp(to, clampf(fraction, 0.0, 1.0)).round()
 
 
-## How much of the light of a torch in his hand there is by now (0..1): what he sees himself, no rule's.
+## How much of the light of a torch in his hand there is by now (0..1): what is seen, his own or a friend's, no rule's.
 var torch_glow: float = 0.0
-var _torch_gone: bool = false  # it left his hand with the throw under way
 
 
 func _step_torch_glow() -> void:
-	_torch_gone = _torch_gone and action_anim >= 0
-	var there: bool = controls and not _torch_gone and vitals.alive() and not carrying_altar and held_id() == TorchThrow.TORCH
-	torch_glow = move_toward(torch_glow, float(there), 1.0 / Config.HELD_TORCH_LIGHT_TICKS)
+	if action_anim == RigData.Anim.THROW and heard_item() == TorchThrow.TORCH and action_tick >= impact_tick_of(TorchThrow.TORCH, action_anim):
+		torch_glow = 0.0  # it is in the air, its light with it (TorchThrow.Flight): his hand has none till the throw is over
+	else:
+		torch_glow = move_toward(torch_glow, float(vitals.alive() and not carrying_altar and held_id() == TorchThrow.TORCH), 1.0 / Config.HELD_TORCH_LIGHT_TICKS)
 	_light_body()
 
 
-## The torch he threw is in the air, its light with it (TorchThrow.Flight): his hand has none till the throw is over.
-func torch_left() -> void:
-	torch_glow = 0.0
-	_torch_gone = true
-	_light_body()
-
-
+## Above ground his own is View3D.near_lamp, and a friend has none but his torch's.
 func _light_body() -> void:
-	TorchLight.set_body_light(body_light, controls and gear_on and Element.glows(inventory), torch_glow)  # R89: seen by himself, on the host too
+	var below: bool = data != null and data.map_id != Config.MAP_SURFACE
+	TorchLight.set_body_light(body_light, controls and gear_on and Element.glows(inventory), torch_glow, below)  # R89: seen by himself, on the host too
+	body_light.enabled = data != null and vitals.life != Vitals.Life.DEAD and (below or torch_glow > 0.0 and not controls)
 
 
 func _sync_view() -> void:
@@ -1506,7 +1501,6 @@ func _sync_view() -> void:
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
 	_light_body()
-	body_light.enabled = data != null and data.map_id != Config.MAP_SURFACE and vitals.life != Vitals.Life.DEAD
 	var kinds: Array[int] = EffectMarks.kinds_of(vitals)  # M6a
 	if skills_on and skills.warded() and vitals.life != Vitals.Life.DEAD:
 		kinds.append(EffectMarks.Kind.WARD)  # M9b: the paladin's oath wards this player

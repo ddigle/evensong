@@ -1351,7 +1351,8 @@ class ShotEvent:
 	var kind: int = Kind.SPAWN
 	var id: int = 0
 	## SPAWN: the weapon item, the shooter's slot (255 = none), the aim code. THROW / SPLASH: the potion item;
-	## THROW: the thrower's slot.
+	## THROW: the thrower's slot. A torch's THROW (TorchThrow.event_of): `target` is a point of the tile it goes to, `id` 0; no SPLASH follows, but the
+	## tile's own edit.
 	var item: StringName = &""
 	var owner: int = 255
 	var aim: int = 0
@@ -1413,6 +1414,7 @@ class ShotEvents:
 	var ok: bool = false
 	var map: int = Config.MAP_SURFACE
 	var events: Array[ShotEvent] = []
+	var strange: int = 0  ## events of an item that is none of their kind's (a later build's): each is left out alone, the others count
 
 
 ## M10b: one event of the prayer message (see the class comment; the fields a kind does not carry stay as they are).
@@ -3381,14 +3383,17 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 				return s
 			if e.kind == ShotEvent.Kind.SKILL_SHOT:
 				e.item = Skills.ALL[item] if item < Skills.ALL.size() else &""
-				if e.item.is_empty() or not Skills.shoots(e.item):
-					return s
+				if not e.item.is_empty() and not Skills.shoots(e.item):
+					e.item = &""
 			else:
 				e.item = ItemDB.id_at(item) if item < ItemDB.count() else &""
 				var a: Combat.Attack = Combat.attack_for(e.item) if not e.item.is_empty() else null
 				if a == null or a.kind == Combat.Kind.MELEE:
-					return s
+					e.item = &""
 			at += SHOT_SPAWN_SIZE
+			if e.item.is_empty():
+				s.strange += 1
+				continue
 		elif e.kind == ShotEvent.Kind.END:
 			if at + SHOT_END_SIZE > bytes.size():
 				return s
@@ -3403,17 +3408,21 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			if at + FLASK_THROW_SIZE > bytes.size():
 				return s
 			e.id = bytes.decode_u32(at + 1)
-			e.item = _potion_at(bytes.decode_u8(at + 5))
+			var index: int = bytes.decode_u8(at + 5)
+			e.item = TorchThrow.TORCH if index == ItemDB.index_of(TorchThrow.TORCH) else _potion_at(index)
 			e.owner = bytes.decode_u8(at + 6)
 			e.tick = bytes.decode_u32(at + 7)
 			e.pos = Vector2(bytes.decode_float(at + 11), bytes.decode_float(at + 15))
 			e.target = Vector2(bytes.decode_float(at + 19), bytes.decode_float(at + 23))
 			e.follow = bytes.decode_u8(at + 27)
-			if e.item.is_empty() or not (is_finite(e.pos.x) and is_finite(e.pos.y) and is_finite(e.target.x) \
+			if not (is_finite(e.pos.x) and is_finite(e.pos.y) and is_finite(e.target.x) \
 					and is_finite(e.target.y)) or e.pos.distance_to(e.target) > Config.THROW_RANGE_PX + FLASK_RANGE_SLACK_PX \
 					or not slot_or_none(e.follow):
 				return s
 			at += FLASK_THROW_SIZE
+			if e.item.is_empty():
+				s.strange += 1
+				continue
 		elif e.kind == ShotEvent.Kind.SPLASH:
 			if at + FLASK_SPLASH_SIZE > bytes.size():
 				return s
@@ -3422,9 +3431,12 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			e.tick = bytes.decode_u32(at + 6)
 			e.pos = Vector2(bytes.decode_float(at + 10), bytes.decode_float(at + 14))
 			e.why = bytes.decode_u8(at + 18)
-			if e.item.is_empty() or e.why >= FLASK_STOPS.size() or not (is_finite(e.pos.x) and is_finite(e.pos.y)):
+			if e.why >= FLASK_STOPS.size() or not (is_finite(e.pos.x) and is_finite(e.pos.y)):
 				return s
 			at += FLASK_SPLASH_SIZE
+			if e.item.is_empty():
+				s.strange += 1
+				continue
 		elif e.kind == ShotEvent.Kind.BURST:
 			if at + BURST_SIZE > bytes.size():
 				return s

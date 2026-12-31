@@ -524,6 +524,7 @@ func _check_table(kind: int) -> void:
 	main.raise_village(true)
 	var shut: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE].duplicate()
 	main.put_test_tale(&"innkeeper")
+	main.day_clock.set_ticks(VillagerTalk.LATE_AT)  # all of them know by now what they want
 	main.step_folk()
 	check(d.layers[WorldData.Layer.PLACEABLE] == shut, "%s: no tile of the world changes for it" % name)
 	var its: Array[Vector2i] = VillageTales.tiles(d, &"innkeeper")

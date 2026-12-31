@@ -38,6 +38,11 @@ func met(id: StringName, day: int) -> void:
 	_met[id] = day
 
 
+## `id` has something new to say today: it says hello once more.
+func forget(id: StringName) -> void:
+	_met.erase(id)
+
+
 ## `id` has seen that he has all of what it asked for on `day`.
 func knows(id: StringName, day: int) -> void:
 	_known[id] = day

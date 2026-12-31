@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films the innkeeper's table (VillageTales): what she says of it, the table by day before F and with the day's requests on the card, two of them in the bag and
 ## one served, then the table alone and at dusk. For list.txt, once for each village:
-##   script|film.gd|--map=new --seed=9 --time=9000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
+##   script|film.gd|--map=new --seed=9 --time=21000 --test-altar-tier=2 --test-no-spawns --test-no-creatures --weather=clear
 ## Pictures: OUT/table_<village>_<gives | before | card | away | dusk>.png
 var _out: String = ""
 var _blind: bool = false
