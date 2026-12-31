@@ -1,7 +1,7 @@
 extends SceneTree
 ## Two players' blows and walks the picture's eight ways, on the host's screen (a paladin, his sword) and on a guest's (an archer, his bow) at the same
 ## time: in each picture either should look the way he strikes, shoots or walks, on his own screen and on the other's. For list.txt, four lines that start
-## together: a session as it is played now (now_*), and one with its ground turned (film3.gd: ma_*; --look=ma is for a game alone, so the film asks for it).
+## together: a session as it is played now (now_*), and one whose host has its ground turned (film3.gd: ma_*; --look=ma).
 ## Pictures: OUT/<now | ma>_<host | guest>_<blow | walk>_<right | down_right | down | down_left | left | up_left | up | up_right>.png, each at the same
 ## tick of the day on both.
 const NAMES: PackedStringArray = ["right", "down_right", "down", "down_left", "left", "up_left", "up", "up_right"]
@@ -29,12 +29,11 @@ func _go() -> void:
 	_blind = DisplayServer.get_name() == "headless" or _out.is_empty()  # then only the course is run
 	while not current_scene is Main:
 		await process_frame
-	MapCam.asked = _look == "ma"  # before the picture is built (View3D._start)
 	while (current_scene as Main).player == null or View3D.live == null and not _blind:
 		await process_frame
 	_main = current_scene
-	if _blind and MapCam.asked:
-		MapCam.now = MapCam.of(_main.world.data)
+	if MapCam.asked != (_look == "ma"):
+		print("FILM %s: bad, not the look it is to show" % _look)
 	_who = "host" if _main.net.is_host() else "guest"
 	while _main.net.slots().size() < 2:
 		await physics_frame
