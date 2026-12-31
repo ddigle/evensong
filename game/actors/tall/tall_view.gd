@@ -140,7 +140,7 @@ func _choose(m: TallSheet.Move, holds: StringName) -> void:
 		if m.src.has(l) and (l == bodied if TallSheet.is_body(l) else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
 			_on.append(l)
 			parts[l].texture = sheet.owner(m, l).texture
-			if not TallSheet.shines(l):
+			if not TallSheet.shines(l) and parts[l].material != m.paints.get(l):
 				parts[l].material = m.paints.get(l)
 
 

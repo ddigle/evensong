@@ -2,7 +2,7 @@ extends SceneTree
 ## What it costs to lay the pieces of nine over each other as they are drawn (TallParts), beside what they are now, a sheet for each class, and beside the same
 ## suits put into one picture each when they are put on. Nine run in rings; each has eight pieces: the seven there are pictures of, and for a cloak, of which
 ## there are none, the long coat once more. OUT/cost.txt, and the same on the console:
-##   draws, objects   of the figures' board, a frame; cpu, gpu: what the renderer needs for it (ms); frame: the whole frame (ms). Only in a window
+##   draws, objects   of the figures' board, a frame; cpu, gpu: what the renderer needs for it (ms; a cpu of 0.000: D3D12 does not measure it); frame: the whole frame (ms). Only in a window
 ##   put              what the game's own code needs to lay nine anew (ms): a movement's next frame of each
 ##   read, bytes      a sheet's or a piece's picture and json, by itself; its size as the card holds it (4 bytes a dot)
 ##   put on           what it takes till one is seen in other pieces that have been read: laid over each other, or all their frames put into one picture first
@@ -156,8 +156,8 @@ func _measure(what: String) -> void:
 			sum[1] += RenderingServer.viewport_get_render_info(board, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS, RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME)
 			sum[2] += RenderingServer.viewport_get_measured_render_time_cpu(board)
 			sum[3] += RenderingServer.viewport_get_measured_render_time_gpu(board)
-		_say("  draws %.1f, objects %.1f, cpu %.3f ms, gpu %.3f ms, frame %.2f ms; the card holds %d MB of textures" % [sum[0] / FRAMES, sum[1] / FRAMES, sum[2] / FRAMES,
-			sum[3] / FRAMES, (Time.get_ticks_usec() - t) / 1000.0 / FRAMES, int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)) >> 20])
+		_say("  draws %.1f, objects %.1f, cpu %.3f ms, gpu %.3f ms, frame %.2f ms" % [sum[0] / FRAMES, sum[1] / FRAMES, sum[2] / FRAMES,
+			sum[3] / FRAMES, (Time.get_ticks_usec() - t) / 1000.0 / FRAMES])
 	var from: int = Time.get_ticks_usec()
 	for n: int in 1000:
 		for p: Player in _all:
