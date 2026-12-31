@@ -7,7 +7,7 @@ extends SceneTree
 ##   map in his head. --day1-way: how he looks for the leader (and a miner for iron) down there: "said" sooner on the side the line names, "near" for the
 ##   nearest floor he has not seen (the tables up to main 6191c5ee), "known", as with --day1-eyes=knows, straight to the leader's room. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
 ##   it lies. --day1-to: he is done when he has first stood in the first dungeon / has the weapon the line asks for and goes down / is before the leader /
-##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader, and stands still once he is in his room or has seen all the floor there is).
+##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader, and stands still once he has seen all the floor there is, or with "known" once he is in his room).
 ## One world a run (the game reads the same command line). Lines: "EVENSONG_DAY1 step" at each new line of the HUD, "stuck" for every STUCK_TICKS on one,
 ## "note" for what happened to him, and "done" with the whole. What it cannot say: he reads, thinks and opens panels in no time, knows
 ## what sells and for how much, makes out whatever is on his screen (behind a house, by night), and does no more than he is told: a person takes longer. He
@@ -293,6 +293,7 @@ class Day:
 				if to == "dungeon" or to == "weapon" and step_id in ["leader", "potions", "herbs"]:
 					finish("down")
 			_was_map = main.current_map
+			_saw_new = true
 		var f: BossFight = main.boss_fight() if to in ["leader", "night"] and not over and main.current_map == Config.MAP_DUNGEON else null
 		if f != null and f.room != null and f.room.holds(main.player.sim_position):
 			finish("leader")
