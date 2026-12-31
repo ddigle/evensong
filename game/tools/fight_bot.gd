@@ -3,10 +3,12 @@ extends SceneTree
 ## every hand, gear, class and seed, a line for each and a table for each hand. A bot extends this and says where it is (map), who is there (set_up), what
 ## it does beside him (each_tick) and when he has won (won).
 ##   ... -- [--hands=novice,ordinary] [--classes=paladin,archer] [--gears=basic,iron,silver] [--seeds=1,2,3,4] [--potions=3] [--poison=0] [--herbs=0] [--react=20] [--dash=0.7]
-##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels[=after]] [--minds=1.0] [--cares=1.0] [--soup] [--page] [--zeal=0] [--maps=old] [--stats] [--views] [--eyes=now] [--closes[=off]] [--leads] [--taunts] [--swings]
+##          [--choice=upheaval] [--only=sweep] [--never=heal,blessing] [--stand=84] [--cancels[=after]] [--minds=1.0] [--cares=1.0] [--soup] [--page] [--zeal=0] [--maps=old|new] [--look=old|ma] [--stats] [--views] [--eyes=now] [--closes[=off]] [--leads] [--taunts] [--swings]
 ## --classes: also thief (the trial class), --gears: also iron-weapon and iron-armour, the one without the other, silver-weapon, silver-iron (that weapon over iron armour and hat), iron-top and iron-hat, that weapon and the one piece. --hands: of PlayerBot.HANDS, --potions: healing potions, --poison and --herbs: the herbalist's own bottles, and herbs for the mist
 ## (three each; with none of either a herbalist has the weapon's skill alone), --react: how many ticks he takes to see what is coming, --dash: how often he manages the dash he needs,
 ## --views: a line for every blow, with whether its dealer was on the screen as it began (view_log.gd), --eyes: he notices only what that picture of it shows,
+## --look: ma = a new map seen with its ground turned, which turns where a shot meets a body too (MapCam, Combat.lifted); without it as a game is, as without --maps
+## (Config.NEW_MAPS_USUAL: say both, for a table is held against another of the same map alone),
 ## --closes: a fighter steps up to who walks away from him and swings only what still reaches it, as an ordinary hand does by himself since 2026-12-31 and a novice does not (=off: nobody does, as in the tables before that), --leads: what falls later goes where his foe will be by then,
 ## --taunts: a paladin taunts whenever he can and somebody is near (left to himself he never does, alone), --swings: what his plain blows came to (swing_log.gd),
 ## --choice: the skill in slot 3 (of the class or classes that have it), --only: the one skill he casts, --never: those he leaves alone,
@@ -40,6 +42,9 @@ var leads: bool = false
 var taunts: bool = false
 var page: bool = false
 var zeal: int = 0
+## Why this seed has no such fight (set_up says it at once, each_tick by the end): a line instead of a row in the table.
+var left_out: String = ""
+var look: String = ""  # --look, as it was given
 var stand: float = PlayerBot.FAR_PX
 var max_seconds: int = 120
 
@@ -152,6 +157,11 @@ func _initialize() -> void:
 					_wrong("%s: old or new" % arg)
 					return
 				Village.new_kind = Village.Kind.RIVER if value == "new" else Village.Kind.OAK
+			"--look":
+				if not value in ["old", "ma"]:
+					_wrong("%s: old or ma" % arg)
+					return
+				look = arg
 			"--zeal":
 				zeal = value.to_int()
 			"--stats", "--views", "--swings":
@@ -160,6 +170,12 @@ func _initialize() -> void:
 				if not own_flag(arg.get_slice("=", 0), value):
 					_wrong("there is no %s" % arg)
 					return
+	if not own_wrong().is_empty():
+		_wrong(own_wrong())
+		return
+	if look == "--look=ma" and Village.new_kind != Village.Kind.RIVER:
+		_wrong("--look=ma: only a new map is turned (--maps=new)")
+		return
 	if not (_known("--hands", hands, PackedStringArray(PlayerBot.HANDS.keys())) and _known("--classes", classes, Config.CLASSES + PackedStringArray([Thief.ID]))
 			and _known("--gears", gears, PackedStringArray(["basic"] + PlayerBot.HALF_GEAR.keys() + Config.READY_GEAR.keys()))):
 		return
@@ -176,6 +192,11 @@ func _initialize() -> void:
 			_wrong("--seeds=%s: whole numbers" % s)
 			return
 	_go.call_deferred()
+
+
+## What is wrong with the flags of its own taken together, "" for nothing.
+func own_wrong() -> String:
+	return ""
 
 
 func _known(flag: String, given: PackedStringArray, known: PackedStringArray) -> bool:
@@ -201,15 +222,19 @@ func _go() -> void:
 					if f == null:
 						quit(1)
 						return
+					if not left_out.is_empty():
+						print("EVENSONG_BOT %s left out: class=%s gear=%s seed=%s %s" % [title(), c, gear, s, left_out])
+						continue
 					print(f.line("%s hand=%s" % [title(), hand]))
 					fights.append(f)
-		print("\n%s, %s, react %d, minds %s, cares %s, %d potions, soup %s, page %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand, react, minds, cares if cares >= 0.0 else minds, potions, soup, page, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights)])
+		print("\n%s, %s, %s, react %d, minds %s, cares %s, %d potions, soup %s, page %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n%s\n" % [title(), hand,
+			PlayerBot.seen_as(), react, minds, cares if cares >= 0.0 else minds, potions, soup, page, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights), PlayerBot.said()])
 	quit(0)
 
 
 func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot.Fight:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = PlayerBot.flags(c, PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear",
+	main.save_flags = PlayerBot.flags(c, PackedStringArray(["--world=FightBot", "--no-save", "--seed=%d" % world_seed, "--weather=clear"] + ([] if look.is_empty() else [look]) + [
 		"--save-dir=" + OS.get_temp_dir().path_join("evensong_fight_bot_%d" % OS.get_process_id())]))
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	root.add_child(main)
@@ -227,11 +252,16 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	a.elite_rest = 0
 	var why: String = PlayerBot.dress(p, gear, {&"potion_healing": potions,
 		&"potion_poison": poison if c == Potions.HERB_CLASS else 0, Config.HERBALIST_MATERIAL_ITEM: herbs if c == Potions.HERB_CLASS else 0})
+	left_out = ""
 	if why.is_empty():
 		why = set_up(a, p, world_seed)
 	if not why.is_empty():
 		_wrong("%s %s seed %d: %s" % [c, gear, world_seed, why])
 		return null
+	if not left_out.is_empty():
+		root.remove_child(main)
+		main.free()
+		return PlayerBot.Fight.new()
 	var bot: PlayerBot = player(main, a, p, hand, gear, world_seed)
 	bot.react = react
 	bot.dash_chance = dash_chance

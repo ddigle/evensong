@@ -1606,11 +1606,10 @@ func _check_friend_down(main: Main) -> void:
 		var mark: Vector2 = FriendMarks.edge(at, view)
 		check(not FriendMarks.seen(at, view) and Rect2(FriendMarks.INSET, view - 2.0 * FriendMarks.INSET).grow(0.01).has_point(mark)
 			and (mark - view / 2.0).normalized().dot((at - view / 2.0).normalized()) > 0.999, "a friend at %s of the picture: the mark at %s" % [at, mark])
-	for at: Vector2 in [Vector2(240, 135), Vector2(8, 12), Vector2(470, 260)] as Array[Vector2]:
-		var mark: Vector2 = FriendMarks.over(at, false, view)
-		check(FriendMarks.seen(at, view) and Rect2(Vector2.ZERO, view).grow(-FriendMarks.RADIUS).has_point(mark), "in the picture at %s: whole in it, at %s" % [at, mark])
-	check_eq([FriendMarks.over(Vector2(240, 135), false, view), FriendMarks.over(Vector2(240, 135), true, view)],
-		[Vector2(240, 135 - FriendMarks.OVER), Vector2(240, 135 - FriendMarks.OVER - FriendMarks.OVER_NAME)], "over them, and over their name")
+	for top: Vector2 in [Vector2(240, 135), Vector2(8, 12), Vector2(470, 260), Vector2(240, -4)] as Array[Vector2]:
+		var mark: Vector2 = FriendMarks.over(top, view)
+		check(Rect2(Vector2.ZERO, view).grow(-FriendMarks.RADIUS).has_point(mark), "over what ends at %s of the picture: whole in it, at %s" % [top, mark])
+	check(FriendMarks.over(Vector2(240, 135), view).y + FriendMarks.TIP <= 135.0 - 1.0, "and its point stays off that")
 	PM.clear_allies(main)
 	PM.step_main(main, 1)
 	check(main.hud.friend_marks.friends.is_empty(), "gone: no mark")
