@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	_check_flown_by()
 	_check_skills()
 	_check_skill_bounds()
+	_check_guest_skills()
 	_check_anew()
 	await _check_game()
 	return failures
@@ -321,6 +322,49 @@ func _check_skill_bounds() -> void:
 		a.bursts.clear()
 	p.get_parent().remove_child(p)
 	p.free()
+	feel.get_parent().remove_child(feel)
+	feel.free()
+
+
+## On a guest's machine: the blows he is told of (new objects every frame), his own alone, each once.
+func _check_guest_skills() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var d: WorldData = _village(Village.Kind.OAK)
+	var at: Vector2 = Straw.foot(d)
+	for every: int in [1, 3] as Array[int]:
+		for owner: int in [1, 2] as Array[int]:
+			var p: Player = _holds("cleric", ItemStack.new(&"holy_light_t1", 1, 0))
+			var nc: NetCombat = NetCombat.new()
+			nc.reset(Config.MAP_SURFACE, d)
+			nc.local_slot = 1
+			nc.bodies = {1: p.get_instance_id(), 2: 22}
+			var b: NetCombat.BurstTrack = NetCombat.BurstTrack.new()
+			b.id = 4
+			b.kind = Arena.BurstKind.HOLY
+			b.owner = owner
+			b.pos = at
+			b.radius = 24.0
+			b.tick = 100
+			nc.bursts[4] = b
+			var bell: NetCombat.CastTrack = NetCombat.CastTrack.new()
+			bell.owner = owner
+			bell.tick = 100
+			bell.cast = ChoiceCasts.Cast.new()
+			bell.cast.id = 5
+			bell.cast.skill = Skills.EVENING_BELL
+			ChoiceCasts._measure(bell.cast)
+			for i: int in 3:
+				bell.cast.spots.append(at)
+			nc.casts_on[5] = bell
+			var straw: Straw = Straw.new()
+			feel.played.clear()
+			for now: int in range(100, 320, every):
+				nc.sample(now, 0.0)
+				feel._frame = -1
+				straw.look(nc.arena, p)
+			check_eq(feel.played.get(&"straw", 0), 4 if owner == 1 else 0, "a look every %d ticks: the burst and three tolls of %d" % [every, owner])
+			p.get_parent().remove_child(p)
+			p.free()
 	feel.get_parent().remove_child(feel)
 	feel.free()
 
