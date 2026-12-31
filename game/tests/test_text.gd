@@ -544,7 +544,7 @@ func _check_milestone_fits() -> void:
 	stowed_lines.append(NamesKo.stowed(stowed))
 	stowed.full = false
 	stowed_lines.append(NamesKo.stowed(stowed))
-	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
+	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.VILLAGE_UNDRAWN, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN, NamesKo.GROUND_BREATHES]
 	lines.append_array(stowed_lines)
@@ -571,6 +571,8 @@ func _check_milestone_fits() -> void:
 	lines.append(NamesKo.TOWER_BELL)
 	for turn: int in NamesKo.COMPASS.size():
 		lines.append(NamesKo.RECLAIMED_GREW.format({"what": "약초와 버섯이", "way": NamesKo.COMPASS[turn]}))
+		for ore: StringName in [&"ore_copper", &"ore_iron", &"ore_silver"] as Array[StringName]:
+			lines.append_array([NamesKo.sensed(99, 98, ore, turn, 12), NamesKo.sensed(99, 99, ore, turn, 12)])
 	lines.append(NamesKo.CALL_EACH)
 	lines.append(NamesKo.PACK_ROAMS)
 	lines.append_array(PackedStringArray(NamesKo.MIXED.values()))

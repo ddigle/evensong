@@ -1,0 +1,156 @@
+extends "res://tests/base_test.gd"
+## The fine pictures of what grows and what was dropped, for the turned look (view3d/fine_plants.gd, fine_drops.gd): every crop at every stage and every herb of the open has one of its own on the
+## sheet, nothing else has, and a plant stays the plant it is.
+
+
+func run() -> Array[String]:
+	var sheet: Image = FinePlants.sheet().get_image()
+	check_eq(sheet.get_size(), Vector2i(FinePlants.WET_MOUND + 1, (Farming.KIND_COUNT - 1) * FinePlants.VARIANTS) * FinePlants.CELL, "the sheet's size")
+	var s: Sprite2D = Sprite2D.new()
+	var seen: Dictionary[Rect2, String] = {}
+	for kind: int in range(1, Farming.KIND_COUNT):
+		var row: Array[String] = []
+		for wet: bool in [false, true] as Array[bool]:
+			for stage: int in Farming.STAGES + 1:
+				var f: Farming.Field = Farming.Field.new(kind, mini(stage, Farming.STAGES - 1), wet, false, stage == Farming.STAGES)
+				s.texture = FieldView.crop_sheet(wet)
+				s.region_enabled = true
+				s.region_rect = Rect2(FieldView.crop_region(f))
+				_check_cell(s, sheet, seen, "%d at %s" % [kind, "%d" % stage if stage > 0 or not wet else "0, watered"])
+		s.region_enabled = false
+		s.texture = ItemView.world_picture(Farming.HERBS[kind])
+		_check_cell(s, sheet, seen, "%s in the open" % Farming.HERBS[kind])
+	check_eq(seen.size(), (Farming.KIND_COUNT - 1) * (FinePlants.WET_MOUND + 1), "each has its own")
+	for i: int in (Farming.KIND_COUNT - 1) * FinePlants.VARIANTS * (FinePlants.WET_MOUND + 1):
+		var at: Vector2i = Vector2i(i % (FinePlants.WET_MOUND + 1), i / (FinePlants.WET_MOUND + 1))
+		_check_whole(sheet, Rect2i(at * FinePlants.CELL, Vector2i.ONE * FinePlants.CELL), "the plant at %s" % at)
+	for id: StringName in WorldItems.GATHERABLES:
+		s.texture = ItemView.world_picture(id)
+		check_eq(FinePlants.cell_of(s).has_area(), Farming.HERBS.has(id), "%s in the open" % id)
+	for id: StringName in [&"wild_healing", &"seed_healing"] as Array[StringName]:
+		s.texture = ItemIcons.texture_for(id)
+		check(not FinePlants.cell_of(s).has_area(), "%s dropped is what was dropped" % id)
+	s.texture = ItemView.world_picture(&"wild_buff")
+	var rows: Dictionary[float, bool] = {}
+	var over: Dictionary[bool, bool] = {}
+	for x: int in 40:
+		s.position = FieldView.crop_position(Vector2i(x, 7))
+		rows[FinePlants.cell_of(s).position.y] = true
+		over[FinePlants.turned(s)] = true
+	check(rows.size() == FinePlants.VARIANTS and over.size() == 2, "by the tile it is one of %d, some turned over" % FinePlants.VARIANTS)
+	s.free()
+	_check_drops()
+	_check_corners()
+	_check_flies()
+	return failures
+
+
+## Two like px that meet at a corner of another fill it, at each of the four alike; and the outline goes by what can be seen, not by the colour of what cannot.
+func _check_corners() -> void:
+	var im: Image = Image.create_empty(3, 3, false, Image.FORMAT_RGBA8)
+	im.fill(Color.BLUE)
+	for at: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)] as Array[Vector2i]:
+		im.set_pixelv(at, Color.RED)
+	im.set_pixel(2, 1, Color.GREEN)
+	for turns: int in 4:
+		for times: int in [2, 3] as Array[int]:
+			var out: Image = FineDrops.twice(im) if times == 2 else FineDrops.finer(im)
+			for i: int in turns:
+				out.rotate_90(COUNTERCLOCKWISE)
+			var middle: Image = out.get_region(Rect2i(times, times, times, times))
+			var red: int = 0
+			for k: int in times * times:
+				red += int(middle.get_pixel(k % times, k / times) == Color.RED)
+			check(red == 1 and middle.get_pixel(0, 0) == Color.RED and middle.get_pixel(times - 1, times - 1) == Color.BLUE, "%d times, turned %d times: one corner (%d)" % [times, turns, red])
+		im.rotate_90(CLOCKWISE)
+	for id: StringName in [&"bow", &"wild_poison"] as Array[StringName]:
+		var icon: Image = LightGen.to_rgba8(ItemIcons.texture_for(id).get_image())
+		var bare: Image = icon.duplicate()
+		for y: int in icon.get_height():
+			for x: int in icon.get_width():
+				if icon.get_pixel(x, y).a == 0.0:
+					bare.set_pixel(x, y, Color(0, 0, 0, 0))
+		check(_seen(FineDrops.finer(icon)) == _seen(FineDrops.finer(bare)) and _seen(FineDrops.twice(icon)) == _seen(FineDrops.twice(bare)), "%s: its outline" % id)
+
+
+static func _seen(im: Image) -> PackedByteArray:
+	var out: PackedByteArray = []
+	for y: int in im.get_height():
+		for x: int in im.get_width():
+			out.append(im.get_pixel(x, y).a8)
+	return out
+
+
+## What flies to the hand: in whole dots an icon's own ones, twice as many till it is nearly there; anywhere else the icon as it was, only smaller there.
+func _check_flies() -> void:
+	var ground: Ground3D = Ground3D.new()
+	for look: MapCam in [MapCam.LAND, MapCam.MA] as Array[MapCam]:
+		MapCam.use(look)
+		var t: Takes3D = add_node(Takes3D.new()) as Takes3D
+		t.setup(ground, func() -> float: return 0.0)
+		var p: Player = Player.new()
+		t._throw(&"log", Vector2(20.0, 20.0))
+		var pic: Sprite3D = t.flying[0].pic
+		t.follow(p, Takes3D.SEC * 0.3)
+		var first: ShaderMaterial = pic.material_override as ShaderMaterial
+		t.follow(p, Takes3D.SEC * 0.5)
+		var then: ShaderMaterial = pic.material_override as ShaderMaterial
+		if look.dotted:
+			var wide: int = pic.texture.get_width()
+			check_eq([_wide(first), _wide(then)], [wide * 2, wide], "in the picture's dots, smaller in the hand")
+		else:
+			check(first == null and then == null and pic.scale.x < 1.0, "a picture of its own size")
+		p.free()
+	MapCam.use(MapCam.OLD)
+
+
+static func _wide(m: ShaderMaterial) -> int:
+	var icon: Texture2D = m.get_shader_parameter(&"icon")
+	return icon.get_width()
+
+
+## A dropped thing: its icon with the steps smoothed and nothing else: the middle dots are its own px, no colour is new, and a lone px, a row and a block keep
+## their shape.
+func _check_drops() -> void:
+	for id: StringName in [&"log", &"sword", &"herb_clump", &"potion_healing"] as Array[StringName]:
+		var icon: Image = LightGen.to_rgba8(ItemIcons.texture_for(id).get_image())
+		var fine: Image = FineDrops.finer(icon)  # a renderer without a window keeps a texture's first px (none here), whatever it is given later
+		check(fine.get_size() == icon.get_size() * FineDrops.TIMES and Vector2(fine.get_size()) == FineDrops.of(ItemIcons.texture_for(id)).get_size(), "%s: its size" % id)
+		var colours: Dictionary[Color, bool] = {}
+		var other: int = 0
+		var turned: int = 0
+		for y: int in icon.get_height():
+			for x: int in icon.get_width():
+				colours[icon.get_pixel(x, y)] = true
+				other += int(fine.get_pixel(x * 3 + 1, y * 3 + 1) != icon.get_pixel(x, y))
+		for y: int in fine.get_height():
+			for x: int in fine.get_width():
+				turned += int(fine.get_pixel(x, y).a8 + icon.get_pixel(x / 3, y / 3).a8 > 0 and fine.get_pixel(x, y) != icon.get_pixel(x / 3, y / 3))
+				if fine.get_pixel(x, y).a > 0.0 and not colours.has(fine.get_pixel(x, y)):
+					other += 1
+		check(other == 0 and turned > 40, "%s: smoothed (%d dots) out of its own colours (%d others)" % [id, turned, other])
+	var plain: Image = Image.create_empty(5, 5, false, Image.FORMAT_RGBA8)
+	plain.fill_rect(Rect2i(1, 1, 3, 1), Color.RED)
+	plain.fill_rect(Rect2i(2, 3, 1, 1), Color.BLUE)
+	var out: Image = FineDrops.finer(plain)
+	for y: int in 15:
+		for x: int in 15:
+			check(out.get_pixel(x, y) == plain.get_pixel(x / 3, y / 3), "a row and a lone px are as they were (%d, %d)" % [x, y])
+
+
+## The plant `s` shows is on the sheet: whole within its cell, on its foot.
+func _check_cell(s: Sprite2D, sheet: Image, seen: Dictionary[Rect2, String], what: String) -> void:
+	s.position = FieldView.crop_position(Vector2i(3, 4))
+	var cell: Rect2 = FinePlants.cell_of(s)
+	if not check(cell.has_area() and Rect2(Vector2.ZERO, sheet.get_size()).encloses(cell), "%s: on the sheet (%s)" % [what, cell]):
+		return
+	var of_it: String = seen.get(cell, what)
+	check(of_it == what, "%s: not the one of %s" % [what, of_it])
+	seen[cell] = what
+	_check_whole(sheet, Rect2i(cell), what)
+
+
+func _check_whole(sheet: Image, cell: Rect2i, what: String) -> void:
+	var used: Rect2i = sheet.get_region(cell).get_used_rect()
+	check(used.size.x > 12 and used.size.y > 6 and used.end.y >= FinePlants.CELL - 5 and used.position.y > 0 and used.position.x > 0 and used.end.x < FinePlants.CELL,
+		"%s: a plant on its foot, whole (%s)" % [what, used])

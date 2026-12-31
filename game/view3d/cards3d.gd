@@ -67,10 +67,21 @@ const TURN_STONE: float = PI / 2.0
 const TURN_MUSHROOM: float = 0.35
 ## Solids lower than this (px) have no hole where the player stands behind them: he looks over them. PROVISIONAL (by eye).
 const LOW_PX: float = 33.0
-## Where a solid's fire burns (px toward the camera from its origin, FLAME in the models' src): the picture with the flame lies that deep, so that it
-## stays on its wick from every side.
+## How far toward the viewer (px) a solid's own fire burns, from its origin (FLAMES in the models' src): the picture with the flame lies that deep.
 const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0,
 	&"evening_pot": -2.7}
+## The models are made so tall, of what the flat game's picture would have them (BMID in their src): what is said of their heights in its px is so much lower on them.
+const MADE_TALL: float = 0.92
+## The fires of solids that are Flames3D's in whole dots and on no card: the child that is one in the flat game, where on the solid it burns (px from its origin: right,
+## up as the flat game draws it, toward who looks from the front), which of Flames3D's it is, and so much before that place (px), on whichever side it is seen from.
+const FIRES: Dictionary[StringName, Array] = {
+	&"floor_torch": [[&"Flame", Vector3(0.0, 14.4, -2.6), Flames3D.TORCH, 0.0]],
+	&"wall_torch": [[&"Flame", Vector3(0.0, 19.7, 3.2), Flames3D.TORCH, 0.0]],
+	&"relic_bench": [[&"Flame", Vector3(14.0, 20.8, -12.7), Flames3D.CANDLE, 0.0]],
+	&"evening_pot": [[&"Flame", Vector3(0.2, 1.0, -6.5), Flames3D.HEARTH, 3.8]],
+	&"shrine": [[&"FlameLeft", Vector3(-15.0, 17.2, -3.4), Flames3D.HERESY, 0.0], [&"FlameRight", Vector3(16.0, 17.2, -3.4), Flames3D.HERESY, 0.0],
+		[&"FlameTop", Vector3(0.7, 30.6, -4.4), Flames3D.HERESY_SMALL, 0.0]],
+}
 ## The pot the villagers hang before the altar (docs/design/life.md): its foot is at 24, 45 of the picture. Its fire is a picture of its own over it,
 ## evening_pot_fire_f01.png: 5 frames of 13x8, the 5th the embers, the frame's top left at 18, 34 of the pot's.
 const EVENING_POT: String = "res://art/env/evening_pot_f01.png"
@@ -100,12 +111,15 @@ class Card:
 	var on_sheet: Rect2 = Rect2()
 	var fine: int = 1
 	var big: bool = false
+	var fine_plant: bool = false  # FinePlants', or
+	var fine_drop: bool = false  # FineDrops', and in which look that was asked
+	var dots_of: MapCam
 	var grows: bool = false  # one who may have a figure of his own (TallView)
 	var tall: bool = false  # and he is seen by it (_grow): in a cell of TALL, or
 	var middle: bool = false  # of MIDDLE
 	var figure: TallView  # that one
 	var plain: bool = false
-	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
+	var push: Vector3 = Vector3.ZERO  # so far off its foot it is drawn (units): nearer the camera, on the same spot of the picture (what hangs on a wall)
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
 	var rests: bool = false  # on the ground itself, under what is walked on over it
 	var under: float = 0.0  # the part of its picture that is under its foot, as the shader has it
@@ -126,6 +140,10 @@ class Card:
 	var hides: Array = []  # names of the children the solid has in it
 	var on_wall: bool = false  # it hangs on a rock's face, or stands at its foot
 	var wheel: MeshInstance3D  # what turns on it (WHEELS), a child of `body`
+	var flames: Array[Sprite2D] = []  # those of its solid (FIRES) that are not on the card but Flames3D's, where in the world each burns, and as what
+	var wicks: Array[Vector3] = []
+	var burns: Array[int] = []
+	var thrown: bool = false  # a torch in the air (TorchThrow.Flight), drawn by that too
 	var turned: float = 0.0
 	var alone: bool = false  # the solid is all there is to see: no picture needed
 	var alone_of: int = -1  # `alone` was looked at with this many children
@@ -418,6 +436,7 @@ func _dress(n: Node2D) -> void:
 	elif n is CreatureView and (deep != null or cave != null):
 		c.mesh.set_instance_shader_parameter(&"own", own_light(true) * BEAST_BELOW)
 	_give_body(c)
+	c.thrown = n.has_meta(TorchThrow.TURNED)
 	_alive.append(c)
 
 
@@ -479,6 +498,13 @@ func _give_body(c: Card) -> void:
 			c.hides = is_a[4]
 			if deep != null and Deep3D.shrine_has(c.node):
 				c.hides = c.node.get_children().filter(func(f: Node) -> bool: return f != s and f is Sprite2D).map(func(f: Node) -> StringName: return f.name)  # its flames
+			elif Flames3D.draws() and FIRES.has(is_a[0]):
+				c.hides = c.hides.duplicate()  # (the table's is everybody's)
+				for one: Array in FIRES[is_a[0]]:
+					var child: StringName = one[0]
+					c.flames.append(c.node.get_node_or_null(NodePath(child)) as Sprite2D)
+					c.burns.append(one[2])
+					c.hides.append_array([child, StringName(child + "Glow")])
 			c.on_wall = is_a[2] != ON_GROUND
 			c.body.scale = MapCam.now.model()
 			if is_a[3] == "dungeon":
@@ -486,7 +512,7 @@ func _give_body(c: Card) -> void:
 			elif cave != null and LAMPS.has(is_a[0]):
 				c.body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(c.body)
-			c.push = FIRE_AT[is_a[0]] * Ground3D.PX / cos(MapCam.now.angle) if FIRE_AT.has(is_a[0]) else 1.0
+			c.push = _toward() * (FIRE_AT[is_a[0]] * Ground3D.PX / cos(MapCam.now.angle) if FIRE_AT.has(is_a[0]) else 1.0)
 			c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_body_parts(c, Flat3D.NOWHERE)
 			return
@@ -520,6 +546,21 @@ func _on_top(c: Card) -> void:
 	g.position = (Vector2(off.dot(look.turned(Vector3.RIGHT)), -up * look.rise) / Ground3D.PX - g.texture.get_size() / 2.0).round()
 
 
+## The camera's way from what it sees.
+static func _toward() -> Vector3:
+	var look: MapCam = MapCam.now
+	return look.turned(Vector3(0.0, sin(look.angle), cos(look.angle)))
+
+
+## Where the fires of the solid of `c` burn, which is a `key`.
+func _light_wicks(c: Card, key: StringName) -> void:
+	c.wicks.clear()
+	for one: Array in FIRES[key] if FIRES.has(key) and not c.flames.is_empty() else []:
+		var at: Vector3 = one[1]
+		var before: float = one[3]
+		c.wicks.append(c.body.transform * (Vector3(at.x, at.y * MADE_TALL / MapCam.OLD.rise, at.z) * Ground3D.PX) + MapCam.now.turned(Vector3.BACK) * before * Ground3D.PX)
+
+
 ## Whether the node has nothing for the picture beside its solid.
 func _alone(c: Card) -> bool:
 	if c.alone_of != c.node.get_child_count():
@@ -551,6 +592,7 @@ func _show_body(c: Card) -> void:
 			c.body.position = deep.body_at(key, Vector2i((c.node.position / Config.TILE).floor()))
 		if key == &"sack":
 			_on_top(c)
+		_light_wicks(c, key)
 	var m: Color = c.of.modulate * c.node.modulate  # a hit's flash is on the one (pillars) or the other (shrines)
 	c.body.set_instance_shader_parameter(&"tint", Vector3(m.r, m.g, m.b))
 	if c.node.has_meta(CrystalLight.GLASS):
@@ -663,6 +705,9 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	var px: Vector2 = Vector2(1.0, 1.0 / look.rise) * Ground3D.PX
 	var foot: Vector3 = _foot(c, at)
 	var far: float = 0.0
+	if c.fine_plant or c.fine_drop:  # as high as it is drawn, as the figures are; its shader brings it to the picture's dots, for it is not laid anew every frame
+		px = Vector2(1.0, 1.0 / cos(look.angle)) * Ground3D.PX
+		far = -1.0
 	if c.tall and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
 		if look != _looked:
 			_looked = look
@@ -675,7 +720,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	if far != c.as_far:
 		c.as_far = far
 		c.mesh.set_instance_shader_parameter(&"as_far", far)
-	c.mesh.position = foot + look.turned(Vector3((box.position.x + box.size.x / 2.0) * px.x, -box.end.y * px.y, 0.0) + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push)
+	c.mesh.position = foot + look.turned(Vector3((box.position.x + box.size.x / 2.0) * px.x, -box.end.y * px.y, 0.0)) + c.push
 	c.mesh.rotation.y = look.yaw
 	c.mesh.scale = Vector3(box.size.x * px.x * (-1.0 if flip else 1.0), box.size.y * px.y, 1.0)
 	var under: float = clampf(box.end.y / box.size.y, 0.0, 1.0) if c.lies else 0.0
@@ -685,6 +730,23 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	if src != c.src:
 		c.src = src
 		c.mesh.set_instance_shader_parameter(&"cell", Vector4(src.position.x, src.position.y, src.size.x, src.size.y))
+
+
+## Where px `px` (from the node's foot) of card `c`'s picture is in the world.
+func spot(c: Card, px: Vector2) -> Vector3:
+	var look: MapCam = MapCam.now
+	return _foot(c, c.at) + look.turned(Vector3(px.x, -px.y / look.rise, 0.0) * Ground3D.PX) + c.push
+
+
+## Who has a fire of Flames3D's and is in the picture or near it, torches in the air first.
+func fires() -> Array[Card]:
+	var out: Array[Card] = []
+	for c: Card in _alive:
+		if c.thrown and c.node.visible and c.at != Vector2.INF:
+			out.push_front(c)
+		elif not c.wicks.is_empty() and c.body.visible:
+			out.append(c)
+	return out
 
 
 ## The place nearest to `foot`, as far before the camera, that lies on a corner of the picture's dots, each `one` large there (units).
@@ -704,16 +766,26 @@ func _show_plain(c: Card) -> void:
 	if bodies().has(s.texture):
 		_show_found(c, s)
 		return
-	if c.tex != s.texture:
+	if c.tex != s.texture or c.dots_of != MapCam.now:
 		c.tex = s.texture
+		c.dots_of = MapCam.now
+		c.fine_plant = MapCam.now.dotted and FinePlants.cell_of(s).has_area()
+		c.fine_drop = MapCam.now.dotted and not c.fine_plant and not s.region_enabled and s.texture.get_width() == Config.TILE \
+			and (s.name.begins_with("Drop_") or s.name.begins_with("Gather_"))
 		var plant: bool = s.name.begins_with("VillagePlant")
 		c.rests = plant  # the bank's reeds under the jetty, not on it
 		var grows: bool = plant or s.name.begins_with("Gather_") or s.name.begins_with("Crop_")
-		c.mesh.material_override = material(s.texture, PLANT_SWAY if grows else 0.0)
+		c.mesh.material_override = material(FinePlants.sheet() if c.fine_plant else FineDrops.of(s.texture) if c.fine_drop else s.texture, PLANT_SWAY if grows else 0.0)
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if s.modulate.a != c.there:  # a building or tree picture before someone behind it (VillageView.show_behind)
 		c.there = s.modulate.a
 		c.mesh.set_instance_shader_parameter(&"there", c.there)
+	if c.fine_plant:
+		_lay(c, s.position, FinePlants.BOX, FinePlants.cell_of(s), FinePlants.turned(s))
+		return
+	if c.fine_drop:
+		_lay(c, s.position, FineDrops.BOX, Rect2(Vector2.ZERO, FineDrops.of(s.texture).get_size()))
+		return
 	var src: Rect2 = s.region_rect
 	if not s.region_enabled:
 		var one: Vector2 = s.texture.get_size() / Vector2(s.hframes, s.vframes)

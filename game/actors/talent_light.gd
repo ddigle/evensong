@@ -22,6 +22,10 @@ const BY_END: Array[StringName] = [&"sword"]
 ## Its rays (px) with all its time left, and how often they beat (ticks).
 const RAYS: int = 4
 const BEAT: int = 10
+## On a tall figure it is ShotArt's "star", dot for dot: cells of STAR, its rays from the longest on; and which of them is as large as RAYS and as the dots that fly.
+const STAR: int = 41
+const STARS: Array[int] = [4, 3, 2, 1, 0]
+const FLYING: Array[int] = [4, 4, 4, 3]
 ## The dots that fly off with the blow: how many, how wide apart (radians), how far (px) and how long (ticks).
 const FLY_DOTS: int = 5
 const FLY_WIDE: float = 0.38
@@ -32,6 +36,8 @@ static var light: Color = ROSE
 ## What is shown (tests read it): the ticks the next blow bites yet, the ticks since the last one that did flew off (-1: none).
 var hand: int = 0
 var flying: int = -1
+## A tall figure throws, drinks or eats, or is shown throwing for what it has no picture of (TallActs.SHOWN): its hands have no weapon for it to be on.
+var away: bool = false
 var _way: Vector2 = Vector2.RIGHT
 var _clock: int = 0
 var _at: Vector2 = Vector2.ZERO  # where it is (px from his feet, in the picture); what flies off flies from where it was
@@ -62,10 +68,11 @@ func step(p: Player) -> void:
 	if way.length() > 1.0 and flying <= 0:
 		_way = way.normalized()
 	hand = Talents.bites_for(p)
+	away = p.character.tall != null and (p.empty_handed() or p.character.tall.seen_move() == TallActs.THROW)
 	if flying <= 0:
 		_at = _place(p)
 	var was: bool = visible
-	visible = hand > 0 or flying >= 0
+	visible = hand > 0 and not away or flying >= 0
 	if visible or was:
 		queue_redraw()
 
@@ -88,19 +95,25 @@ func _draw() -> void:
 		for i: int in FLY_DOTS:
 			var way: Vector2 = _way.rotated((i - FLY_DOTS / 2) * FLY_WIDE)
 			_dot(at + way * FLY_PX * (1.0 - (1.0 - gone) * (1.0 - gone)), 3 if gone < 0.35 else 2 if gone < 0.7 else 1)
-	elif hand > 0:
+	elif hand > 0 and not away:
 		var ray: int = ceili(float(RAYS * hand) / Config.TALENT_SLIP_TICKS) - int(_clock / (BEAT / 2) % 2 == 1)
 		_star(at, maxi(ray, 1))
 
 
 ## `size` px across, its line about it.
 func _dot(at: Vector2, size: int) -> void:
+	if _grain < 1.0:
+		_fine_star(at, FLYING[size])
+		return
 	var box: Rect2 = Rect2(at.snappedf(_grain) - Vector2.ONE * floorf(size / 2.0), Vector2.ONE * size)
 	draw_rect(box.grow(1.0), LINE)
 	draw_rect(box, light)
 
 
 func _star(at: Vector2, ray: int) -> void:
+	if _grain < 1.0:
+		_fine_star(at, STARS[ray])
+		return
 	for pass_: Color in [LINE, light] as Array[Color]:
 		var more: float = 1.0 if pass_ == LINE else 0.0
 		draw_rect(Rect2(at - Vector2(ray + 1, 0), Vector2(2 * ray + 3, 1)).grow(more), pass_)
@@ -108,3 +121,9 @@ func _star(at: Vector2, ray: int) -> void:
 		draw_rect(Rect2(at - Vector2.ONE, Vector2.ONE * 3).grow(more), pass_)
 	draw_rect(Rect2(at - Vector2(1, 0), Vector2(3, 1)), CORE)
 	draw_rect(Rect2(at - Vector2(0, 1), Vector2(1, 3)), CORE)
+
+
+func _fine_star(at: Vector2, which: int) -> void:
+	var size: Vector2 = Vector2.ONE * STAR
+	draw_texture_rect_region(ShotArt.sheet("star"), Rect2(at.snappedf(_grain) - Vector2.ONE * (STAR / 2) * _grain, size * _grain), Rect2(Vector2(which * STAR, 0), size),
+		light / ROSE)
