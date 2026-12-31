@@ -20,6 +20,7 @@ var _blind: bool = false
 var _sheet: Image
 var _taken: int = 0
 var _mid: Vector2  # what lies in the middle of a cut (world px)
+var _stood: int = 0  # ticks that were counted while the game stood still for a picture
 var _white: PackedStringArray = []  # of each cut, the share of it (%) whose brightest colour is full: burnt out
 
 
@@ -107,7 +108,7 @@ func _skill(p: Player, slot: int, id: StringName, side: Vector2, tail: String = 
 	var later: int = Skills.num_i(id, "delay_ticks")
 	if later > 6:
 		for t: int in [2, 8, 16, 40] as Array[int]:
-			ages.append(hand + later + t)
+			ages.append(hand + later - 1 + t)  # it comes down on the tick before
 	elif Skills.num_i(id, "duration_ticks") > 0 or line:
 		for t: int in [24, 40, 70, 110] as Array[int]:
 			ages.append(hand + t)
@@ -117,6 +118,7 @@ func _skill(p: Player, slot: int, id: StringName, side: Vector2, tail: String = 
 	_sheet = Image.create_empty(CUT.x * COLUMNS, CUT.y * ceili(ages.size() / float(COLUMNS)), false, Image.FORMAT_RGB8)
 	_taken = 0
 	_white.clear()
+	_stood = 0
 	_mid = p.sim_position.lerp(to, 0.5)
 	p.vitals.hp = 40
 	Input.action_press(KEYS[slot])
@@ -130,7 +132,7 @@ func _skill(p: Player, slot: int, id: StringName, side: Vector2, tail: String = 
 	var from: int = Engine.get_physics_frames() - p.action_tick
 	var over: String = ""
 	for age: int in ages:
-		while Engine.get_physics_frames() - from < age:
+		while Engine.get_physics_frames() - from - _stood < age:
 			_hold(foes, hp, spots)
 			await physics_frame
 		await _shot()
@@ -189,6 +191,7 @@ func _wait(n: int) -> void:
 func _shot() -> void:
 	if _blind:
 		return
+	var since: int = Engine.get_physics_frames()
 	paused = true
 	for i: int in 2:
 		await process_frame
@@ -203,6 +206,7 @@ func _shot() -> void:
 	_sheet.blit_rect(cut, Rect2i(Vector2i.ZERO, CUT), Vector2i(_taken % COLUMNS * CUT.x, _taken / COLUMNS * CUT.y))
 	_taken += 1
 	paused = false
+	_stood += Engine.get_physics_frames() - since
 
 
 static func _burnt(cut: Image) -> int:

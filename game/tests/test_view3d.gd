@@ -2558,6 +2558,7 @@ func _check_in_dots(a: Arena, p: Player, view: View3D) -> void:
 			view.casts.follow(a, true, 0.016)
 			for foe: HereticSim in foes:
 				a.heretics.erase(foe)
+		_check_lands(a, p, view, dots, where)
 		# 번쩍임 줄이기 (the settings): held down in either, and half of what is left.
 		CastFx.less = true
 		view.casts.crowded([], [CastFx.BEAM, CastFx.SOLID], CastFx.CROWD_SEC)
@@ -2569,11 +2570,51 @@ func _check_in_dots(a: Arena, p: Player, view: View3D) -> void:
 		check_eq([view.casts.crowd, view.casts.shader(CastFx.BEAM).get_shader_parameter(&"low")], [1.0, CastFx.LOW * CastFx.LESS], "%s, less of it: the sheets" % where)
 		check(is_equal_approx(CastFx._bit_mat(false).albedo_color.r, CastFx.CROWD_BITS * CastFx.LESS) and is_equal_approx(faint.light_energy, 3.0 * CastFx.CROWD_LAMPS * CastFx.LESS)
 			and is_equal_approx(glows, CastFx.DOTS_SHINE * CastFx.LESS), "%s, less of it: the specks, the lamps and what is solid (%.2f)" % [where, glows])
+		_check_lands(a, p, view, false, where + ", less of it")
 		faint.free()
 		block.free()
 		CastFx.less = false
 	MapCam.now = was
 	view.casts.crowded([], [CastFx.BEAM, CastFx.MARK, Casts3D.DOME, Casts3D.ROSE_FLOOR, CastFx.SOLID], 1.0)
+
+
+## The caps' burst and each of the rocks are not held down for the instant they come up (CastFx.lands), if `shine`, and are soon after; less of it among many.
+func _check_lands(a: Arena, p: Player, view: View3D, shine: bool, where: String) -> void:
+	for id: StringName in [Skills.MOON_CAPS, Skills.UPHEAVAL] as Array[StringName]:
+		p.skills.choice = id
+		p.action_target = p.sim_position + Vector2(48, 0)
+		var c: ChoiceCasts.Cast = a.casts.begin(id, p, 1)
+		view.casts.follow(a, true, 0.016)
+		var its: CastFx.Show = view.casts._shows[c.id]
+		while its.done == 0:
+			a.casts.step()
+			view.casts.follow(a, true, 0.016)
+		var ought: float = 0.0 if not shine else CastFx.LANDS_WIDE if id == Skills.MOON_CAPS else 1.0
+		check(is_equal_approx(_hottest(its.root), ought), "%s, %s: it comes up %.2f hot, not %.2f" % [where, id, _hottest(its.root), ought])
+		for t: Tween in view.get_tree().get_processed_tweens():
+			t.custom_step(CastFx.LANDS_SEC + CastFx.ROCK_COOLS + 0.01)
+		check_eq(_hottest(its.root), 0.0, "%s, %s: and is held down soon after" % [where, id])
+		a.casts.clear()
+		view.casts.follow(a, true, 0.016)
+	if shine:
+		var rock: MeshInstance3D = view.casts.solid(CastScenes.shield_mesh(), Vector3.ZERO)
+		view.casts.many = 0.5
+		view.casts.lands(rock)
+		check(is_equal_approx(_hot(rock), 0.5), "%s: half as hot among two players' skills" % where)
+		view.casts.many = 0.0
+		rock.free()
+
+
+static func _hottest(root: Node3D) -> float:
+	var most: float = 0.0
+	for n: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		most = maxf(most, _hot(n))
+	return most
+
+
+static func _hot(n: MeshInstance3D) -> float:
+	var much: Variant = n.get_instance_shader_parameter(&"hot")
+	return much if much is float else 0.0
 
 
 ## What strikes is sharp, what heals lets pluses rise (CastFx.Look): of all choice skills the rose window alone has them, as long as it heals and no longer; a
