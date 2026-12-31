@@ -32,6 +32,9 @@ const int FEET = 16;    // Decor3D.FEET
 const float ON_FINE = 0.5;    // PROVISIONAL: so much of the coal's red falls on him where the picture is of whole dots (Embers3D.ON_FOLK): red all over, a plain one was an elite
 uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
 uniform int feet_n = 0;
+const int LIES = 16;    // Decor3D.PRESSED
+uniform vec4 lies[LIES];    // what lies in the grass: x and z in the world, and how far the grass is down there (0 .. 1)
+uniform int lies_n = 0;
 const float CLEAR = 0.15;    // PROVISIONAL (by eye): so far (units) before his own shadow he is lit
 varying flat vec4 box;
 varying float beside;    // how far from the middle of his feet (units, in the world)
@@ -68,9 +71,17 @@ void vertex() {
 			lean += n * clamp(off.x / 0.3, -1.0, 1.0);    // through upright, so that no blade jumps across
 			low = max(low, n);
 		}
+		float down_ = 0.0;
+		for (int i = 0; i < lies_n; i++) {
+			vec2 off = here - lies[i].xy;
+			float n = (1.0 - smoothstep(0.45, 0.95, length(off))) * lies[i].z;
+			lean += n * clamp(off.x / 0.3, -1.0, 1.0);
+			down_ = max(down_, n);
+		}
+		VERTEX.y *= still ? 1.0 : 1.0 - 0.85 * down_;    // PROVISIONAL (by eye)
 		VERTEX.x += clamp(lean, -1.0, 1.0) * VERTEX.y * (still ? 0.0 : fine ? 0.25 : 0.6);
 		VERTEX.y *= 1.0 - (fine ? 0.75 : 0.5) * low;
-		VERTEX.x *= fine ? 1.0 - 0.65 * low : 1.0;    // smaller, not flat: pressed flowers lay round his feet like plates
+		VERTEX.x *= fine ? 1.0 - 0.65 * max(low, down_) : 1.0;    // smaller, not flat: pressed flowers lay round his feet like plates
 	}
 	beside = 0.0;
 	vec2 turned = vec2(0.0);

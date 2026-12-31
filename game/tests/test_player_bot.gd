@@ -6,6 +6,7 @@ extends "res://tests/base_test.gd"
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
 const PlayerBot := preload("res://tools/player_bot.gd")
+const Day1 := preload("res://tools/day1_bot.gd")
 const ViewLog := preload("res://tools/view_log.gd")
 const FAR: Dictionary[StringName, float] = {&"knife": 20.0, &"crossbow": 90.0, &"firebomb": 80.0, &"flagellant": 80.0, &"hound": 40.0, &"bloated": 20.0, &"root": 90.0}
 const ASIDE: Array[float] = [0.0, 6.0, 12.0, 18.0, 26.0]
@@ -68,6 +69,9 @@ func _check_screen(cam: MapCam) -> void:
 		check_eq(cam.key(Pad.dir8(PadHands.walked(way, false))), way, "%s: the stick walks %s" % [look, way])
 	for way: Vector2i in Prayer.DIR_VECTORS:
 		check_eq(Pad.dir4(PadHands.walked(way, true)), way, "%s: a prayer's answer is the arrow %s" % [look, way])
+	for way: int in NamesKo.COMPASS.size():
+		check(Day1.Day.side_said("%s 깊은 곳에서" % NamesKo.side(way)).distance_to(Vector2.from_angle(way * PI / 4.0)) < 0.001, "%s: the line says %s" % [look, NamesKo.side(way)])
+	check_eq(Day1.Day.side_said("던전 깊은 곳에서"), Vector2.ZERO, "%s: the line names no side" % look)
 	MapCam.now = was
 
 
