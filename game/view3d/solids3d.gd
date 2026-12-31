@@ -168,7 +168,16 @@ static func mesh(key: StringName, file: String = "solids") -> ArrayMesh:
 	return _meshes[id]
 
 
-static func _read(e: Dictionary, file: String) -> ArrayMesh:
+## Mesh `key` without what burns on it: where the picture is of whole dots its fire is Flames3D's (Cards3D.FIRES), not a cone of the model's own px.
+static func cold(key: StringName, file: String) -> ArrayMesh:
+	var id: String = "%s/%s cold" % [file, key]
+	if not _meshes.has(id):
+		var e: Dictionary = info(file)["meshes"][String(key)]
+		_meshes[id] = _read(e, file, true)
+	return _meshes[id]
+
+
+static func _read(e: Dictionary, file: String, burnt_out: bool = false) -> ArrayMesh:
 	var bin: PackedByteArray = _bin[file]
 	var at: int = Village.num(e["at"])
 	var n: int = Village.num(e["verts"])
@@ -187,7 +196,15 @@ static func _read(e: Dictionary, file: String) -> ArrayMesh:
 		col.append(Color(v, v, v))
 	at += n * 4
 	arr[Mesh.ARRAY_COLOR] = col
-	arr[Mesh.ARRAY_INDEX] = bin.slice(at, at + Village.num(e["tris"]) * 12).to_int32_array()
+	var index: PackedInt32Array = bin.slice(at, at + Village.num(e["tris"]) * 12).to_int32_array()
+	if burnt_out:
+		var shines: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
+		var left: PackedInt32Array = []
+		for i: int in range(0, index.size(), 3):
+			if shines[index[i]].y == 0.0:
+				left.append_array(index.slice(i, i + 3))
+		index = left
+	arr[Mesh.ARRAY_INDEX] = index
 	var m: ArrayMesh = ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	m.surface_set_material(0, material(file))

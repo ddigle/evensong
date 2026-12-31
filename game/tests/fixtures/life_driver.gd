@@ -73,7 +73,7 @@ func _go() -> void:
 
 func _on_debris(n: Node) -> void:
 	var p: GPUParticles3D = n as GPUParticles3D
-	if p != null and p.draw_pass_1 == Debris3D._box:
+	if p != null and p.draw_pass_1 in [Debris3D._box, Debris3D._quads.get(View3D.Bit.CHIP)]:  # the second in a picture of whole dots
 		_tell_bits.call_deferred(p)  # it has its colour then
 
 

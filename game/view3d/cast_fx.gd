@@ -17,6 +17,15 @@ const CROWD_PX: float = 240.0
 const CROWD_BITS: float = 0.42
 const CROWD_LAMPS: float = 0.4
 const CROWD_SEC: float = 0.25
+## In a picture of whole dots (MapCam.dotted) one player's are held down as a crowd's are, and nothing solid shines brighter than this (what shines most of it is then
+## as bright as white): the glow there spreads twice as wide over a body, and the wide dungeons' is added to the picture, where these were made for one that is not.
+## The bulwark's end was white over 56% of the picture's middle, 10 to 12% by day in the old one. PROVISIONAL (by eye, tools/desk-check/skills_ma/light.gd).
+const DOTS_CROWD: float = 1.0
+const DOTS_SHINE: float = 0.6
+## The settings' 번쩍임 줄이기 (GameSettings.less_flash), for eyes that bear no flashes: held down in any look, and this much of what is left then. The rings that say
+## where it falls, the marks on whoever it hits and the numbers are as ever. PROVISIONAL (by eye).
+const LESS: float = 0.5
+const LOW: float = 0.7  # ceiling.gdshaderinc's
 
 ## PROVISIONAL (○, by eye): what strikes is sharp, and what heals lets pluses rise. The blows of key 3 and the thief's: their rings break into shards, with
 ## no flower and no light that floats (1, 2 and R keep their strips: they were read right as they are). All that heals: while it does, green pluses rise
@@ -28,11 +37,14 @@ const PLUSES: float = 4.0
 const PLUSES_MOST: int = 16
 const PLUS_RISES: float = 1.4
 const PLUS_ENDS: float = 0.2  # so long before a blow in the same place the last is gone: a plus among shards says both
+## Where the picture is of whole dots, lit bits under so many px are flakes (ThiefScenes' husk), of so many and more dust, between them stones (_cube).
+const FLAKY: float = 1.5
+const DUSTY: float = 3.0
 ## --test-cast-look: the pictures as they were, the rule with the forest's old green, the rule.
 enum Look { OLD, GREEN, RULE }
 
 enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL, AIM }
-enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW }
+enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW, STAR }
 
 ## A light in the air. `bright` is its own strength, what is set and eased; it shines with its share of that (share_light).
 class Glow:
@@ -69,12 +81,25 @@ var _glows: Array[Glow] = []  # those that are lit
 ## 0: one player's skills at the most, and they shine as they were made; 1: three players' in one place or more, all under a lower ceiling
 ## (ceiling.gdshaderinc). `lit`: 1 with anybody's at all (DeepWarn: the warnings hide the light they lie on).
 var crowd: float = 0.0
+var many: float = 0.0  # the same, but for what a picture of whole dots holds down anyway (DOTS_CROWD)
 var lit: float = 0.0
+## Whether what is made now is made for a picture of whole dots; `for_dots`: false shows it as it was there (tools/desk-check).
+static var for_dots: bool = true
+static var less: bool = false
 static var _mats: Dictionary[String, Material] = {}
 ## One of each, however many are drawn: the flat sheets the light is on, the specks' cubes and ways of flying.
 static var _sheets: Dictionary[String, Mesh] = {}
 static var _flights: Dictionary[String, ParticleProcessMaterial] = {}
 static var _fades: CurveTexture
+
+
+static func in_dots() -> bool:
+	return for_dots and MapCam.now.dotted
+
+
+## What the settings leave of a flash.
+static func leaves() -> float:
+	return LESS if less else 1.0
 
 
 func put(n: Node3D) -> void:
@@ -145,7 +170,7 @@ func share_light() -> void:
 			var its: float = o.bright * smoothstep(reach, reach * NEAR, l.position.distance_to(o.position))
 			sum += its
 			most = maxf(most, its)
-		l.share = (most / sum if sum > 0.0 else 1.0) * lerpf(1.0, CROWD_LAMPS, crowd)
+		l.share = (most / sum if sum > 0.0 else 1.0) * lerpf(1.0, CROWD_LAMPS, crowd) * leaves()
 	for l: Glow in _glows:
 		l.bright = l.bright
 
@@ -160,14 +185,17 @@ func crowded(list: Array[ChoiceCasts.Cast], sheets: Array[String], delta: float)
 			if o.from.distance_to(c.from) <= CROWD_PX:
 				who[o.owner_id] = true
 		most = maxi(most, who.size())
-	crowd = move_toward(crowd, clampf((most - 1) / 2.0, 0.0, 1.0), delta / CROWD_SEC)
+	many = move_toward(many, clampf((most - 1) / 2.0, 0.0, 1.0), delta / CROWD_SEC)
+	crowd = maxf(many, 1.0 if less else DOTS_CROWD if in_dots() else 0.0)
 	lit = move_toward(lit, minf(most, 1.0), delta / CROWD_SEC)
 	for path: String in sheets:
 		shader(path).set_shader_parameter(&"crowd", crowd)
-	var left: float = lerpf(1.0, CROWD_BITS, crowd)
+		shader(path).set_shader_parameter(&"low", LOW * leaves())
+	var left: float = lerpf(1.0, CROWD_BITS, crowd) * leaves()
 	_bit_mat(false).albedo_color = Color(left, left, left)
 	if MapCam.now.dotted:
-		View3D.bit_look(View3D.Bit.PLUS).set_shader_parameter(&"much", left)
+		View3D.bit_look(View3D.Bit.EMBER).set_shader_parameter(&"much", left)  # nothing else throws these (_cube)
+		View3D.bit_look(View3D.Bit.PLUS).set_shader_parameter(&"much", lerpf(1.0, CROWD_BITS, many))  # no glow to hold down: it is to be read
 
 
 func mark(kind: Mark, at: Vector2, reach: float, hue: Vector3) -> MeshInstance3D:
@@ -237,7 +265,7 @@ static func _sheet(which: String) -> Mesh:
 ## Upright light with its foot at `foot`.
 func beam(kind: Beam, foot: Vector3, size: Vector2, hue: Vector3) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
-	n.mesh = _sheet("middle" if kind == Beam.SLASH or kind == Beam.GLOW else "foot")
+	n.mesh = _sheet("middle" if kind in [Beam.SLASH, Beam.GLOW, Beam.STAR] else "foot")
 	n.scale = Vector3(size.x, size.y, 1.0)
 	n.material_override = shader(BEAM)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -250,6 +278,13 @@ func beam(kind: Beam, foot: Vector3, size: Vector2, hue: Vector3) -> MeshInstanc
 	return n
 
 
+## A star of four points in whole dots, square to the look, its middle at `at`.
+func star(at: Vector3, wide: float, hue: Vector3) -> MeshInstance3D:
+	var n: MeshInstance3D = beam(Beam.STAR, at, Vector2(wide, wide), hue)
+	n.rotation.x = -MapCam.now.angle
+	return n
+
+
 func pillar(foot: Vector3, wide: float, high: float, hue: Vector3, sec: float) -> void:
 	var n: MeshInstance3D = beam(Beam.PILLAR, foot, Vector2(wide, high), hue)
 	run(n, &"grow", 0.0, 1.0, sec * 0.15)
@@ -257,7 +292,8 @@ func pillar(foot: Vector3, wide: float, high: float, hue: Vector3, sec: float) -
 	drop(n, sec + 0.05)
 
 
-## `n` bits flying from `at`: hue over 1 glows. `o`: up (speed up), out (sideways), box (Vector3), g (gravity), size (px), solid (lit stone).
+## `n` bits flying from `at`: hue over 1 glows. `o`: up (speed up), out (sideways), box (Vector3), g (gravity), size (px), solid (lit stone),
+## ring (units: they start on a circle so wide, not in the box).
 func bits(at: Vector3, n: int, hue: Color, life: float, o: Dictionary = {}) -> GPUParticles3D:
 	var p: GPUParticles3D = GPUParticles3D.new()
 	p.amount = maxi(n / 2, 1) if View3D.cheap() else n
@@ -298,6 +334,12 @@ static func _flight(hue: Color, way: Vector3, o: Dictionary) -> ParticleProcessM
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	var box: Vector3 = o.get("box", Vector3(0.2, 0.2, 0.2))
 	m.emission_box_extents = box
+	if o.has("ring"):
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+		m.emission_ring_axis = Vector3.UP
+		m.emission_ring_height = box.y
+		m.emission_ring_radius = _num(o, "ring", 1.0)
+		m.emission_ring_inner_radius = _num(o, "ring", 1.0) * 0.8
 	m.direction = way
 	m.spread = _num(o, "spread", 60.0)
 	m.initial_velocity_min = _num(o, "slow", 1.0)
@@ -319,6 +361,8 @@ static func _flight(hue: Color, way: Vector3, o: Dictionary) -> ParticleProcessM
 
 
 static func _cube(px: float, lit: bool) -> Mesh:
+	if MapCam.now.dotted:
+		return Debris3D._fine(View3D.Bit.EMBER if not lit else View3D.Bit.ASH if px < FLAKY else View3D.Bit.CHIP if px < DUSTY else View3D.Bit.DUST)
 	var key: String = "cube %.1f %s" % [px, lit]
 	if not _sheets.has(key):
 		var b: BoxMesh = BoxMesh.new()
@@ -370,7 +414,7 @@ func solid(m: Mesh, at: Vector3, big: float = 1.0) -> MeshInstance3D:
 
 
 func look(n: GeometryInstance3D, glow: float, rim: Vector3 = Vector3.ZERO, tint: Vector3 = Vector3.ONE) -> void:
-	n.set_instance_shader_parameter(&"glow", glow)
+	n.set_instance_shader_parameter(&"glow", minf(glow, DOTS_SHINE * leaves()) if in_dots() or less else glow)
 	n.set_instance_shader_parameter(&"rim", rim)
 	n.set_instance_shader_parameter(&"tint", tint)
 
@@ -436,32 +480,105 @@ static func voxels(rows: PackedStringArray, pal: Dictionary, deep: float = 2.0, 
 	var full: PackedStringArray = []
 	for r: String in rows:  # `half`: the left half with the middle column last
 		full.append(r + r.substr(0, r.length() - 1).reverse() if half else r)
+	var one: float = PX
+	if MapCam.now.dotted:
+		full = _finer(_finer(full))
+		one /= 4.0
 	var w: int = full[0].length()
 	var h: int = full.size()
 	var m: Maker = Maker.new()
 	var at: Callable = func(x: int, y: int) -> bool: return x >= 0 and y >= 0 and x < w and y < h and pal.has(full[y][x])
 	var z: float = deep / 2.0 * PX
-	for y: int in h:
-		for x: int in w:
-			if not at.call(x, y):
-				continue
-			var hue: Color = pal[full[y][x]]
-			var l: float = (x - w / 2.0) * PX
-			var r2: float = l + PX
-			var t: float = (h - y) * PX
-			var b: float = t - PX
-			m.quad(Vector3(l, t, z), Vector3(r2, t, z), Vector3(r2, b, z), Vector3(l, b, z), hue)
-			m.quad(Vector3(r2, t, -z), Vector3(l, t, -z), Vector3(l, b, -z), Vector3(r2, b, -z), hue)
-			var dark: Color = Color(hue.darkened(0.25), hue.a)
-			if not at.call(x, y - 1):
-				m.quad(Vector3(l, t, -z), Vector3(r2, t, -z), Vector3(r2, t, z), Vector3(l, t, z), Color(hue.lightened(0.2), hue.a))
-			if not at.call(x, y + 1):
-				m.quad(Vector3(l, b, z), Vector3(r2, b, z), Vector3(r2, b, -z), Vector3(l, b, -z), dark)
-			if not at.call(x - 1, y):
-				m.quad(Vector3(l, t, -z), Vector3(l, t, z), Vector3(l, b, z), Vector3(l, b, -z), dark)
-			if not at.call(x + 1, y):
-				m.quad(Vector3(r2, t, z), Vector3(r2, t, -z), Vector3(r2, b, -z), Vector3(r2, b, z), dark)
+	var lap: float = one * 0.02 if MapCam.now.dotted else 0.0  # plates of unlike sizes meet without a gap between them
+	for r: Rect2i in _plates(full, pal, MapCam.now.dotted):
+		var hue: Color = pal[full[r.position.y][r.position.x]]
+		var dark: Color = Color(hue.darkened(0.25), hue.a)
+		var l: float = (r.position.x - w / 2.0) * one
+		var r2: float = l + r.size.x * one
+		var t: float = (h - r.position.y) * one
+		var b: float = t - r.size.y * one
+		m.quad(Vector3(l, t, z), Vector3(r2 + lap, t, z), Vector3(r2 + lap, b - lap, z), Vector3(l, b - lap, z), hue)
+		m.quad(Vector3(r2 + lap, t, -z), Vector3(l, t, -z), Vector3(l, b - lap, -z), Vector3(r2 + lap, b - lap, -z), hue)
+		for run: Vector2i in _bare(r.position.x, r.size.x, func(x: int) -> bool: return at.call(x, r.position.y - 1)):
+			var from: float = (run.x - w / 2.0) * one
+			var to: float = from + run.y * one
+			m.quad(Vector3(from, t, -z), Vector3(to, t, -z), Vector3(to, t, z), Vector3(from, t, z), Color(hue.lightened(0.2), hue.a))
+		for run: Vector2i in _bare(r.position.x, r.size.x, func(x: int) -> bool: return at.call(x, r.end.y)):
+			var from: float = (run.x - w / 2.0) * one
+			var to: float = from + run.y * one
+			m.quad(Vector3(from, b, z), Vector3(to, b, z), Vector3(to, b, -z), Vector3(from, b, -z), dark)
+		for run: Vector2i in _bare(r.position.y, r.size.y, func(y: int) -> bool: return at.call(r.position.x - 1, y)):
+			var from: float = (h - run.x) * one
+			var to: float = from - run.y * one
+			m.quad(Vector3(l, from, -z), Vector3(l, from, z), Vector3(l, to, z), Vector3(l, to, -z), dark)
+		for run: Vector2i in _bare(r.position.y, r.size.y, func(y: int) -> bool: return at.call(r.end.x, y)):
+			var from: float = (h - run.x) * one
+			var to: float = from - run.y * one
+			m.quad(Vector3(r2, from, z), Vector3(r2, from, -z), Vector3(r2, to, -z), Vector3(r2, to, z), dark)
 	return m.done()
+
+
+## The letters of `rows` that `pal` has as rectangles of one letter each, or one by one: fine ones by themselves were thirty thousand corners a shield.
+static func _plates(rows: PackedStringArray, pal: Dictionary, wide: bool) -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	var taken: PackedByteArray = []
+	var w: int = rows[0].length()
+	taken.resize(w * rows.size())
+	for y: int in rows.size():
+		for x: int in w:
+			var c: String = rows[y][x]
+			if taken[y * w + x] != 0 or not pal.has(c):
+				continue
+			var n: int = 1
+			while wide and x + n < w and rows[y][x + n] == c and taken[y * w + x + n] == 0:
+				n += 1
+			var row: String = rows[y].substr(x, n)
+			var k: int = 1
+			while wide and y + k < rows.size() and rows[y + k].substr(x, n) == row:
+				k += 1
+			for j: int in k:
+				for i: int in n:
+					taken[(y + j) * w + x + i] = 1
+			out.append(Rect2i(x, y, n, k))
+	return out
+
+
+## Of the `n` from `from` on, the stretches (where, how many) that have none beside them.
+static func _bare(from: int, n: int, beside: Callable) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for i: int in range(from, from + n):
+		if beside.call(i):
+			continue
+		if not out.is_empty() and out[-1].x + out[-1].y == i:
+			out[-1].y += 1
+		else:
+			out.append(Vector2i(i, 1))
+	return out
+
+
+## `rows` with four letters for each, its steps cut into finer ones: finer.gdshaderinc's rule.
+static func _finer(rows: PackedStringArray) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var w: int = rows[0].length()
+	for y: int in rows.size():
+		var up: String = ""
+		var low: String = ""
+		for x: int in w:
+			var c: String = rows[y][x]
+			var n: String = rows[y - 1][x] if y > 0 else "."
+			var s: String = rows[y + 1][x] if y + 1 < rows.size() else "."
+			var a: String = rows[y][x - 1] if x > 0 else "."
+			var e: String = rows[y][x + 1] if x + 1 < w else "."
+			up += (n if n == a and n != e and a != s else c) + (n if n == e and n != a and e != s else c)
+			low += (s if s == a and s != e and a != n else c) + (s if s == e and s != a and e != n else c)
+		out.append(up)
+		out.append(low)
+	return out
+
+
+## What each look has a mesh of its own of is kept under (voxels).
+static func by_look(key: String) -> String:
+	return key + " fine" if MapCam.now.dotted else key
 
 
 ## A turned solid: `profile` rows of (radius, height) from the foot up (units), a colour for each row. `soft`: lit round, no facets.

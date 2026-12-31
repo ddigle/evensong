@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "res://view3d/zone.gdshaderinc"
+#include "res://view3d/by_look.gdshaderinc"
 // Casts3D: solids of coloured px (swords, rocks, crystals). COLOR.a: half of how much of `glow` that part takes (0 to 2).
 instance uniform vec3 tint = vec3(1.0);
 instance uniform float glow = 0.0;
@@ -26,7 +27,7 @@ void vertex() {
 
 void fragment() {
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float h = hash3(floor(here * 16.0 - out_way * 0.4 + 0.01));
+	float h = hash3(floor(here * 16.0 * look_grains() - out_way * 0.4 + 0.01));
 	if (h < gone || UV2.x > grown) {
 		discard;
 	}

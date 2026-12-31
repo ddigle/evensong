@@ -64,6 +64,11 @@ const SCALE_SLACK_PX: float = 3.0
 ## IMPL: how wide an arc a strip draws (degrees), for one a narrower blow borrows: that shows only as much of it as it strikes (cut).
 const ARC_DEG: Dictionary[StringName, float] = {&"sweep": 240.0}
 
+## Those that are drawn anew at so many dots to a px, by the same cells and frames, for a picture of whole dots (MapCam.dotted; assets/concept/03-pixel/
+## fable-skill-vfx/src/fine.py): the old ones' lines are four dots wide there, and a blade's crescent hid whom it struck. The others' px are cut (look).
+const FINE: Array[StringName] = [&"crush", &"sweep", &"heavy", &"heal", &"shield_break", &"daze"]
+const FINE_DOTS: int = 4
+
 const MIST_LIT: Color = Color(0.66, 0.92, 0.45)  ## PROVISIONAL (by eye), and so is
 const MIST_DARK: Color = Color(0.1, 0.24, 0.1)
 
@@ -76,13 +81,19 @@ static func path(sheet: StringName) -> String:
 	return (CORRUPTED_DIR if CORRUPTED.has(sheet) else DIR) + String(sheet) + "_f01.png"
 
 
+## Whether `sheet` is shown as FINE has it.
+static func is_fine(sheet: StringName) -> bool:
+	return MapCam.now.dotted and FINE.has(sheet)
+
+
 ## The strip's texture.
 static func texture(sheet: StringName) -> Texture2D:
 	if sheet == &"mist" and CliOptions.current().test_cast_look != 0:
 		return _green_mist()
-	if not _textures.has(sheet):
-		_textures[sheet] = load(path(sheet)) as Texture2D
-	return _textures[sheet]
+	var key: StringName = StringName(sheet + "_fine") if is_fine(sheet) else sheet
+	if not _textures.has(key):
+		_textures[key] = load(DIR + key + "_f01.png" if key != sheet else path(sheet)) as Texture2D
+	return _textures[key]
 
 
 ## The healing mist's ring in the green of what heals (CastFx.PLUS_HUES), with nothing in it: its pluses are Casts3D's. As it was drawn, a red ring with red
@@ -109,7 +120,7 @@ static func _green_mist() -> Texture2D:
 static func cut(sheet: StringName, arc_deg: float) -> Texture2D:
 	if arc_deg >= ARC_DEG.get(sheet, 0.0):
 		return texture(sheet)
-	var key: String = "%s/%d" % [sheet, roundi(arc_deg)]
+	var key: String = "%s/%d%s" % [sheet, roundi(arc_deg), " fine" if is_fine(sheet) else ""]
 	if not _cuts.has(key):
 		var img: Image = texture(sheet).get_image().duplicate()
 		if img.is_compressed():
@@ -117,10 +128,10 @@ static func cut(sheet: StringName, arc_deg: float) -> Texture2D:
 		img.convert(Image.FORMAT_RGBA8)
 		var wide: int = img.get_width() / frames(sheet)
 		var middle: Vector2 = Vector2(wide - 1, img.get_height() - 1) / 2.0
-		for y: int in img.get_height():
-			for x: int in img.get_width():
-				if absf((Vector2(x % wide, y) - middle).angle()) > deg_to_rad(arc_deg) / 2.0:
-					img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 0.0))
+		for y: int in img.get_height():  # a row at a time, not a px: it is made in the middle of a fight
+			var first: int = clampi(ceili(middle.x + absf(y - middle.y) / tan(deg_to_rad(arc_deg) / 2.0)), 0, wide)
+			for i: int in frames(sheet):
+				img.fill_rect(Rect2i(i * wide, y, first, 1), Color.TRANSPARENT)
 		_cuts[key] = ImageTexture.create_from_image(img)
 	return _cuts[key]
 
@@ -183,9 +194,9 @@ static func scale_for(sheet: StringName, radius: float) -> float:
 	return radius / drawn
 
 
-## What the strip `tex` over the picture is drawn with, unshaded: where that is of whole dots its px are cut finer (finer.gdshader), for they are four of those wide.
-static func look(tex: Texture2D) -> Material:
-	if not MapCam.now.dotted:
+## What the strip `tex` over the picture is drawn with, unshaded: where that is of whole dots its px are cut finer (finer.gdshader), for they are four of those wide (`fine`: they are not, FINE).
+static func look(tex: Texture2D, fine: bool = false) -> Material:
+	if fine or not MapCam.now.dotted:
 		return FixtureView.unshaded_material()
 	if not _finer.has(tex):
 		var m: ShaderMaterial = ShaderMaterial.new()
@@ -212,4 +223,4 @@ static func show(sprite: Sprite2D, sheet: StringName, frame: int, lift: float = 
 	sprite.frame = clampi(frame, 0, frames(sheet) - 1)
 	sprite.position = Vector2(0.0, -lift)
 	sprite.rotation = angle
-	sprite.scale = Vector2(scale, scale)
+	sprite.scale = Vector2(scale, scale) / (FINE_DOTS if is_fine(sheet) else 1)
