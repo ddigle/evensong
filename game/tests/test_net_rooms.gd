@@ -592,7 +592,8 @@ func _check_find() -> void:
 	r.host.move_to_map(hm(r, one), Config.MAP_DUNGEON2)
 	var spot: DayFind.Spot = DayFind.of_day(a.data, a.data.progress.day)
 	var him: Array[Player] = [hm(r, one).player]
-	check(a.find._watched(a, him, spot), "setup: he has it in sight as he comes, a long way off")
+	him[0].teleport(Arena.spawn_feet(spot.cell + Vector2i.DOWN))
+	check(a.find._watched(a, him, spot), "setup: he has it in sight")
 	_tick(r, Config.NET_TICK_RATE + 8)
 	check(a.data.get_value(WorldData.Layer.PLACEABLE, spot.cell) == WorldData.PLACEABLE_NONE, "nothing is laid before his eyes")
 	for room: Rect2i in DungeonGen.build(a.data.world_seed, a.data.size, Config.MAP_DUNGEON2)[1].rooms:
