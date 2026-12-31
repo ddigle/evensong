@@ -4,10 +4,8 @@ extends RefCounted
 ## Not a root's spit (nobody has measured it), nor the leader's bolts (● R61: a boss's blows are its own), nor a flask, and no skill does it. The arena holds one
 ## (Arena.swat).
 
-## PROVISIONAL (○ docs/design/combat.md; bots, 12-31): how far a bolt has flown before a swing takes it.
-const FLOWN_PX: float = 24.0
-## PROVISIONAL (the same): how long after a swing has landed it still takes what comes into its arc: a sword's then has about 13 ticks for a bolt that
-## flies at who swings it.
+## PROVISIONAL (○ docs/design/combat.md; bots, 12-31): how long after a swing has landed it still takes what comes into its arc: a sword's then has about
+## 13 ticks for a bolt that flies at who swings it.
 const TICKS: int = 6
 ## Off to the side it goes, from the way back (radians), one this way and the next the other.
 const ASIDE: float = 0.9
@@ -20,6 +18,12 @@ class Swing:
 	var reach: float = 0.0
 	var arc_deg: float = 0.0
 	var left: int = 0
+
+
+## Whether a swing of `p`'s with `item` can knock one away: a blow at arm's length.
+static func can(p: Player, item: StringName) -> bool:
+	var a: Combat.Attack = Combat.attack_of(p, Gear.base(item))
+	return a != null and a.kind == Combat.Kind.MELEE
 
 
 ## How long after it lands a swing still takes what comes (-1: no swing takes anything).
@@ -48,11 +52,8 @@ func step() -> void:
 			_swings.remove_at(i)
 
 
-## Whose swing takes `b`, where it is now; null: nobody's. Not one that has only just been let go (FLOWN_PX): whoever stands before a crossbow and strikes
-## at him would take most of what he shoots without a thought.
+## Whose swing takes `b`, where it is now; null: nobody's.
 func takes(data: WorldData, b: BossFight.Bolt) -> Player:
-	if _swings.is_empty() or b.pos.distance_squared_to(b.origin) < FLOWN_PX * FLOWN_PX:
-		return null
 	var at: Vector2 = b.pos
 	for s: Swing in _swings:
 		if is_instance_valid(s.p) and s.p.vitals.alive():

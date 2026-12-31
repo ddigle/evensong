@@ -2369,6 +2369,8 @@ const THIRD_HITS: Dictionary[StringName, String] = {
 	&"pickaxe": "세 번 이어 맞히면 마지막 타격에 적이 비틀거립니다.",
 	&"sickle": "세 번 이어 맞히면 마지막 타격에 적이 1초 동안 느려집니다.",
 }
+## Under that on the card of one that is swung (Swat).
+const SWAT: String = "때맞춰 휘두르면 날아오는 화살을 쳐 냅니다."
 
 
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},

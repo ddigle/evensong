@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_where()
 	_check_which()
 	_check_seen()
+	_check_card()
 	return failures
 
 
@@ -43,6 +44,7 @@ func _bolt(way: Vector2, far: float) -> BossFight.Bolt:
 func _fly(b: BossFight.Bolt, at: int, aim: Vector2, item: StringName = &"sword") -> String:
 	_p.vitals.hp = 100
 	_p.vitals.invuln_ticks = 0
+	_a.swat._swings.clear()
 	for t: int in 80:
 		if t == at:
 			_a.player_attack(_p, item, Combat.aim_code(aim), _all)
@@ -88,7 +90,6 @@ func _check_over() -> void:
 	check(_a.swat._swings.is_empty(), "no swing is left when it is over (%d)" % _a.swat._swings.size())
 	_p.vitals.hp = 100
 	var b: BossFight.Bolt = _bolt(Vector2.LEFT, 14.0)
-	b.origin -= b.dir * 100.0  # as if it came from afar: FLOWN_PX does not hide it
 	for t: int in 6:
 		_a.step(_all)
 	check(b.stopped_by == "player" and _p.vitals.hp < 100, "an old swing takes nothing (%s)" % b.stopped_by)
@@ -98,8 +99,8 @@ func _check_where() -> void:
 	_setup()
 	check(_fly(_bolt(Vector2.LEFT, 80.0), 22, Vector2.LEFT) == "player", "not one that comes from behind")
 	check(_fly(_bolt(Vector2.LEFT, 80.0), 22, Vector2(0.6, 0.8)) == "struck", "one from the side of where he swings does")
-	for t: int in 12:
-		check(_fly(_bolt(Vector2.LEFT, 22.0), t, Vector2.RIGHT) == "player", "not one let go right before him (tick %d)" % t)
+	check(_fly(_bolt(Vector2.LEFT, 22.0), 2, Vector2.RIGHT) == "struck", "one let go right before him as well, as he swings")
+	check(_fly(_bolt(Vector2.LEFT, 22.0), 30, Vector2.RIGHT) == "player", "but not by itself")
 	for c: Vector2i in [HERE + Vector2i(1, 0)] as Array[Vector2i]:
 		C.wall(_a.data, c)
 	check(_fly(_bolt(Vector2.LEFT, 80.0), 20, Vector2.RIGHT) == "wall", "nor through a wall")
@@ -156,3 +157,23 @@ func _check_seen() -> void:
 	check(absf(lies.y) < 0.6, "along the floor (%s)" % lies)
 	s.follow(_a, null, Stuck3D.LIES)
 	check(s.arrows.is_empty(), "and is soon gone")
+
+
+## The card of a weapon that can says so, and only where it works: not with one that shoots, nor for a session's players, nor what is to be made.
+func _check_card() -> void:
+	for with: Array in [["paladin", &"sword"], ["miner", &"pickaxe_t2"], ["herbalist", &"sickle"], ["thief", &"dagger"], ["archer", &"bow"], ["cleric", &"holy_light_t2"]]:
+		var class_id: String = with[0]
+		var item: StringName = with[1]
+		_setup(class_id)
+		var s: ItemStack = ItemStack.new(item, 1, 0)
+		var can: bool = class_id not in ["archer", "cleric"]
+		_p.swat_on = true
+		check((InfoCard.swat_line(s, _p) == NamesKo.SWAT) == can and Swat.can(_p, item) == can, "%s's %s: %s" % [class_id, item, can])
+		if Gear.base(item) == item:
+			check(InfoCard.of_gear(s, _p.inventory, _p).says(NamesKo.SWAT) == can, "%s's %s: on its card" % [class_id, item])
+		_p.swat_on = false
+		check(not InfoCard.of_gear(s, _p.inventory, _p).says(NamesKo.SWAT), "%s: not where it does nothing" % item)
+	_p.swat_on = true
+	for r: Crafting.Recipe in Crafting.recipes():
+		if Swat.can(_p, r.output):
+			check(not InfoCard.of_recipe(r, "paladin", _p.inventory, null).says(NamesKo.SWAT), "%s: not on what is to be made" % r.output)
