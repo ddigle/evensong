@@ -103,7 +103,11 @@ static func _room(world_seed: int, size: Vector2i) -> Rect2i:
 	var boss: Rect2i = BossRoom.choose(data, gen, world_seed).room
 	if not boss.has_area():
 		return Rect2i()
-	var picks: QuietRooms.Picks = QuietRooms.of(world_seed, size, Config.MAP_DUNGEON)
+	return room_in(data, gen, boss, QuietRooms.of(world_seed, size, Config.MAP_DUNGEON))
+
+
+## The same of dungeon `data` as generated, its rooms picked so far (QuietRooms asks before the chapel has one near the arrival).
+static func room_in(data: WorldData, gen: DungeonGen.Layout, boss: Rect2i, picks: QuietRooms.Picks) -> Rect2i:
 	var him: Vector2i = BossRoom.walk_of(boss).get_center()
 	var down: Dictionary[Vector2i, int] = _steps(data, picks.arrival)
 	var up: Dictionary[Vector2i, int] = _steps(data, him)

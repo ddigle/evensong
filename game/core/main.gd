@@ -477,6 +477,7 @@ func _ready() -> void:
 		var picture: View3D = View3D.new(self)  # R96, R101: the game's picture
 		add_child(picture)
 		hud.friend_marks.eye = picture.on_screen
+		hud.friend_marks.hung = picture.hung
 		hud.shrine_name.eye = picture.on_screen
 		hud.shot_marks.eye = picture.on_screen
 	marker = TargetMarker.new()
@@ -2497,7 +2498,7 @@ func step_folk() -> void:
 		if Village.grows(kind):
 			var l: Village.Layout = Village.layout_of(world.data)
 			folk = VillagerFolk.new()
-			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar)
+			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar, world.data.world_seed)
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		feast = false
 		_feast_wait = 0
@@ -6783,7 +6784,8 @@ func _throw_torch(cell: Vector2i) -> void:
 	if not Potions.take_one(player.inventory, player.action_slot, TorchThrow.TORCH, player.action_grade):
 		return
 	land_torch()
-	torch_out = TorchThrow.Flight.new(current_world(), Combat.body_point(player.sim_position), cell)
+	var from: Vector2 = Combat.body_point(player.sim_position)
+	torch_out = TorchThrow.Flight.new(current_world(), from, cell, 0, CombatView.thrown_aside(player, from))
 	torches_thrown += 1
 
 
@@ -6800,7 +6802,19 @@ func _on_torch_let_go(map: int, from: Vector2, cell: Vector2i, mine: bool, late:
 	if mine:
 		torches_thrown += 1
 	if map == current_map and current_world() != null and current_world().data != null:
-		torches_shown.append(TorchThrow.Flight.new(current_world(), from, cell, late))
+		torches_shown.append(TorchThrow.Flight.new(current_world(), from, cell, late, CombatView.thrown_aside(player if mine else _threw_from(from), from)))
+
+
+## Another's torch was let go at `from`: he who is seen there (a little behind, NetCombat), for it does not say whose it is.
+func _threw_from(from: Vector2) -> Player:
+	var near: float = Config.TILE
+	var out: Player = null
+	for p: Player in players_on(current_map):
+		var off: float = Combat.body_point(p.sim_position).distance_to(from)
+		if p != player and off < near:
+			near = off
+			out = p
+	return out
 
 
 func _show_torches() -> void:
@@ -7446,6 +7460,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.deeds = vow
 	hud.crafting.talents = talents
 	hud.crafting.whence = _whence()
+	hud.crafting.loadout = hud.chest.loadout
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
 		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
