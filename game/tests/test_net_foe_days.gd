@@ -71,17 +71,51 @@ func _check_snuffer() -> void:
 	check(d.get_value(WorldData.Layer.PLACEABLE, lamp) == WorldData.PLACEABLE_LANTERN_OUT and guest.surface.data.content_hash() == d.content_hash(), "the lamp is dark on both")
 	check(PilgrimRoad.posts(guest.surface.data).any(func(p: PilgrimRoad.Post) -> bool: return p.out == lamp), "and the guest's own machine knows of it")
 	var m: NetMember = hm(r, guest)
-	m.player.teleport(Arena.spawn_feet(lamp) + Vector2(0, 14))
-	for i: int in 60 * 60:
-		_quiet_tick(r, a, 1)
-		if s.stood >= 60:
-			break
-	r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, lamp, WorldData.PLACEABLE_LANTERN), Config.MAP_SURFACE, true)
+	var his: Array[Vector2i] = [lamp]
+	his.append_array(s.lamps)
+	_until(r, a, func() -> bool: return s.lamps[0] == his[2] and s.stood >= 60)
+	_guest_lights(r, m, lamp)
+	_quiet_tick(r, a, 8)
+	check(d.get_value(WorldData.Layer.PLACEABLE, lamp) == WorldData.PLACEABLE_LANTERN and guest.surface.data.content_hash() == d.content_hash(), "the guest's F lights it, on both")
+	check(s.lamps == ([his[2], lamp, his[3]] as Array[Vector2i]) and s.him.devout and s.him.startled == 0, "far from him: he comes back to it after the one he is at (%s)" % [s.lamps])
+	m.player.teleport(d.altar_center_px())
+	_until(r, a, func() -> bool: return d.get_value(WorldData.Layer.PLACEABLE, lamp) == WorldData.PLACEABLE_LANTERN_OUT)
+	_quiet_tick(r, a, 12)
+	check(guest.surface.data.get_value(WorldData.Layer.PLACEABLE, lamp) == WorldData.PLACEABLE_LANTERN_OUT and guest.surface.data.content_hash() == d.content_hash(), "nobody there: dark once more, on both")
+	_guest_lights(r, m, lamp)
 	_quiet_tick(r, a, 8)
 	there = _mirror(r, guest)
 	check(not s.him.devout and s.him.alert_by == m.player.get_instance_id() and there.heretics.any(func(h: HereticSim) -> bool: return h.id == s.him.id and h.taunted()),
 		"lit again near him: he turns on the guest, whose machine has the mark over him")
+	check(not s.lamps.has(lamp), "but put out twice it calls him no more")
+	m.player.teleport(d.altar_center_px())
+	_until(r, a, func() -> bool: return s.him.devout and s.him.startled == 0)
+	_guest_lights(r, m, his[2])
+	_quiet_tick(r, a, 8)
+	check(s.lamps.has(his[2]), "another one calls him")
+	var him: HereticSim = s.him
+	r.host.day.set_ticks(DayClock.cycle() - 2)
+	_quiet_tick(r, a, 12)
+	check(r.host.day.phase() == DayClock.Phase.DAY and s.him == null and s.lamps.is_empty() and not him.devout and him.prayer == 0 and him.startled == 0,
+		"the day breaks on his way: he is done, and the lamps the dawn lights call nobody")
+	_quiet_tick(r, a, 30 * 60)
+	check(his.all(func(c: Vector2i) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_LANTERN) and guest.surface.data.content_hash() == d.content_hash(), "all four burn by day, on both")
 	_free_rig(r)
+
+
+## F at lamp `c` by who stands before it.
+func _guest_lights(r: Rig, m: NetMember, c: Vector2i) -> void:
+	m.player.teleport(Arena.spawn_feet(c) + Vector2(0, 14))
+	m.refill_ops()
+	r.host.run_frame(m, _op(NetProtocol.Op.DOOR, Config.MAP_SURFACE, c))
+
+
+func _until(r: Rig, a: Arena, done: Callable) -> void:
+	for i: int in 90 * 60:
+		_quiet_tick(r, a, 1)
+		if done.call():
+			return
+	check(false, "setup: a minute and a half went by")
 
 
 ## `n` ticks with nobody else coming up, and nobody hurt.
