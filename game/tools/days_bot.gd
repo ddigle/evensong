@@ -129,7 +129,7 @@ class Newcomer:
 	var mends: bool = false
 	var hand_is: float = 0.5
 	var nights: String = ""
-	const HERB_TRIES: int = 25  # a day, a walk each: a herbalist's three healing herbs, for which the line asks before the leader (Main.leader_step)
+	const HERBS_FOR: int = 2 * 3600  # so long at a time he looks for a herbalist's three healing herbs, for which the line asks before the leader (Main.leader_step)
 	var _lamps_day: int = -1
 	var _read_at: int = -1  # the map he last read the line on
 	var _talked: Dictionary[String, int] = {}
@@ -169,11 +169,12 @@ class Newcomer:
 			if not out.is_empty():
 				return out
 		var late: bool = main.current_map != Config.MAP_SURFACE or _clock() > Config.DAY_TICKS - 1800
-		if step_id == "herbs" and not late and not _once("herbs", HERB_TRIES):  # not in sight of anywhere he went: the potions still, which the line comes to last
+		if step_id == "herbs" and not late and ticks - step_from > HERBS_FOR:  # none to be found: the potions still, of which the line speaks only after the herbs
 			var short: int = Main.LEADER_POTIONS - main.player.inventory.count_of(&"potion_healing")
-			late = short <= 0 or main.world_shop() == null or main.world_shop().left_of(&"potion_healing") == 0
-			if not late:
-				return _buy(&"potion_healing", short)
+			out = _buy(&"potion_healing", short) if short > 0 and main.world_shop() != null and main.world_shop().left_of(&"potion_healing") > 0 else ""
+			if not out.is_empty():
+				return out
+			late = true
 		if step_id in ["leader", ""] or step_id in ["herbs", "potions"] and late:
 			return _trips() if cares else _go_down()
 		out = super()

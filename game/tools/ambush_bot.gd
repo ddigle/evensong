@@ -23,7 +23,7 @@ const PACED: int = 5
 const LAST_TICKS: int = 15 * 60
 
 const LOOKS_FROM: int = 30 * Config.NET_TICK_RATE
-const WAY_FAR: int = 20000  # as hour_bot.gd's: who gave him up can stand past Movement's own reach (world 29's last), and he never went for him
+const WAY_FAR: int = 20000  # as hour_bot.gd's: who gave him up can stand past PlayerBot.WAY_TILES (world 29's last), and he never went for him
 
 var dungeon: int = Config.MAP_DUNGEON
 var sweep: bool = false
