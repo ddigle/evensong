@@ -6,7 +6,8 @@ extends RefCounted
 ## nothing while broken; another cut in takes its place. No damage and no defence, and nothing on a boss himself.
 ##
 ## This object is one character's: how many of each kind he felled (the character file's "talents"). A player whose `Player.talents` is null has none of the
-## rules: a session's (Main sets it offline only), so there a piece keeps its mark and it does nothing.
+## rules (an ally of the tests). In a session everybody has one for the rules (SessionHost._equip, Main._watch_talents), which counts for nobody's character yet:
+## the elites felled there and cutting one in are still of the game alone.
 
 ## What ItemStack.rune says. Two to a kind of KINDS, in its order, each named after the trick it is (NamesKo.TRICKS, the kind's first and its other). The files
 ## carry these numbers: append only.
@@ -119,10 +120,11 @@ static func dries(pool: Arena.Fire, players: Array[Player]) -> int:
 	return Config.TALENT_DRIES if players.any(func(p: Player) -> bool: return p.talents != null and _in(pool, p) and wears(p, WIDE)) else 0
 
 
-## What share of its way foe's bolt `b` goes this tick: less of it near somebody up with SPITS on (Arena's own bolts and spits: a boss's are BossFight's).
-static func drag(b: BossFight.Bolt, players: Array[Player]) -> float:
-	return Config.TALENT_DRAG_PCT / 100.0 if players.any(func(p: Player) -> bool:
-		return p.talents != null and p.vitals.alive() and p.sim_position.distance_to(b.pos) <= Config.TALENT_DRAG_PX and wears(p, SPITS)) else 1.0
+## Whether foe's bolt `b` goes slowly this tick, TALENT_DRAG_PCT of its way: near somebody up with SPITS on (Arena's own bolts and spits: a boss's are
+## BossFight's). With nobody given as it went before: a session's client flies it by what the host said (NetCombat.FoeShotTrack).
+static func drags(b: BossFight.Bolt, players: Array[Player]) -> bool:
+	return b.dragged if players.is_empty() else players.any(func(p: Player) -> bool:
+		return p.talents != null and p.vitals.alive() and p.sim_position.distance_to(b.pos) <= Config.TALENT_DRAG_PX and wears(p, SPITS))
 
 
 ## The elites up near `p` in `a`, whatever stands between, with HIDDEN on, the nearest first (view only: ShotMarks points to those out of the picture). One that has

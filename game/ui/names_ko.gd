@@ -1773,7 +1773,6 @@ const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} �
 const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"
 const TALENT_ROW_W: int = 55
-const TALENT_ALONE: String = " (혼자 할 때만)"
 const TALENT_GOES: String = "{name} 대신 새깁니다."
 const TALENT_COUNT: String = "정예 {kind} {n}/{need} · 다 잡으면 재능이 열립니다"
 const TALENT_OPEN: String = "{kind}의 재능 둘이 열렸습니다 · 모루에서 은 {part}에 새기세요"
@@ -1789,9 +1788,9 @@ static func talent_does(rune: int, whole: bool = false) -> String:
 		"drag": roundi(Config.TALENT_DRAG_PX / Config.TILE), "marks": Config.TALENT_MARKS_TILES, "cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (float(Config.TALENT_SLIP_TICKS) / Config.NET_TICK_RATE)})
 
 
-## What is cut into `s`, for its card ("": nothing, or nothing this build knows). `alone`: it does nothing where he is.
-static func talent_of(s: ItemStack, alone: bool = false) -> String:
-	return TALENT_ROW % talent(s.rune) + (TALENT_ALONE if alone else "") if Talents.fits(s.id, s.rune) else ""
+## What is cut into `s`, for its card ("": nothing, or nothing this build knows).
+static func talent_of(s: ItemStack) -> String:
+	return TALENT_ROW % talent(s.rune) if Talents.fits(s.id, s.rune) else ""
 
 
 static func talent_goes(rune: int) -> String:

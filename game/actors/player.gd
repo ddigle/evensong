@@ -290,6 +290,8 @@ var sim_position: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
 ## One of eight: the way he is shown looking (looks).
 var shown: WayShown = WayShown.new()
+## Whether his arrow goes with the mouse until it leaves.
+var drawing: DrawAim = DrawAim.new()
 var last_input: Vector2i = Vector2i.ZERO
 ## Walk animation (input held), idle otherwise.
 var walking: bool = false
@@ -778,7 +780,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif not interact:
 		_f_from_before = false
 	f.interact = interact and not (_f_from_before and vitals.life == Vitals.Life.DOWN)
-	f.aim = Combat.aim_code(mouse + (_aim_past if _aim_shoots(skill) else Vector2.ZERO) - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
+	f.aim = Combat.aim_code(mouse + (_aim_past if _aim_shoots(skill or action_skill == Skills.PIERCING_ARROW) else Vector2.ZERO) - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
 	# M9c: a SKILL's and a THROW's point on the wire, in whole px (the host's near-cursor pick, a point skill's point, a throw's
 	# landing): the skill kit below works from it too, so offline and the host resolve a press alike.
 	f.cursor = Vector2(NetProtocol.wire_point(mouse))
@@ -958,6 +960,17 @@ func looks() -> Vector2i:
 	return PlayerSim.facing_vector(facing) if MapCam.now.turns == 0 else Aim.SECTOR_OFFSETS[shown.sector]
 
 
+## The arrow on his string goes with the mouse up to the tick it leaves; a controller's while the stick is pushed, and nothing goes with either in a window.
+func _draw_on(frame: NetProtocol.InputFrame, begun: bool) -> void:
+	if begun:
+		drawing.from = action_aim
+	var left: int = _lands_at(action_item) - action_tick
+	if begun or left < 0 or ui_locked or Pad.on and not Pad.aiming():
+		return
+	action_aim = drawing.at(action_aim, frame.aim, left)
+	facing = Aim.facing(Combat.aim_vector(action_aim), facing)
+
+
 ## After a tick of `frame`: his blow's way, his dash's, the mouse's while he aims (on his own machine: a host hears of it with a blow), else the way he
 ## walks.
 func look_on(frame: NetProtocol.InputFrame) -> void:
@@ -1039,6 +1052,8 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 		action_skill_target = 0
 		action_capture = 0
 		skills.end_hold(false)
+	if drawing.follow != DrawAim.Follow.OFF and action_anim >= 0 and DrawAim.draws(action_item, action_skill):
+		_draw_on(frame, events & PlayerSim.STARTED != 0)
 	Thief.step(self)
 	if events & PlayerSim.DASHED:
 		Thief.dashed(self)

@@ -264,7 +264,7 @@ extends RefCounted
 ##               of a turn), the firebomb u16 x, u16 y the ground spot it throws at (1/16 px). A knife's bytes are v17's
 ## Shot events, 2-4a (v18), the heretics' things that fly or lie (the host's arena writes them; each once at its start, once at an early end: a
 ##               client computes the middle and an end by age itself). Their ids count apart from the heretics' and the players' shots':
-##               16 = a crossbow's bolt or a root's spit let go (u32 id, u32 tick, f32 x, f32 y, u16 angle, u8 FoeShot: 20 B; it flies its
+##               16 = a crossbow's bolt or a root's spit let go (u32 id, u32 tick, f32 x, f32 y, u16 angle, u8 FoeShot: 20 B; again when it begins or ceases to go slowly; it flies its
 ##               kind's bolt_speed up to bolt_range_px), 17 = it stopped (u32 id, u32 tick, f32 x, f32 y, u8 why: FOE_BOLT_STOPS: 18 B), 18 = a
 ##               firebomb's bottle thrown (u32 id, u32 tick, f32 x, f32 y, f32 x, f32 y (where it lands at most): 25 B; it flies like a thrown
 ##               potion, Arena.flask_points), 19 = it broke (u32 id, u32 tick, f32 x, f32 y, u8 why: FOE_BOMB_STOPS: 18 B), 20 = burning
@@ -754,7 +754,8 @@ const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
 ## what a FOE_BOLT (`sub`: FoeShot) and a GROUND (`sub`: Ground; BREATH: a pool that comes up for Config.BREATH_RISE_TICKS first) is, why a bolt or a spit ended ("gone": its root left with the fight) and a
 ## bottle ("light": it broke in the altar light, no fire), and the longest ground a decoder takes (IMPL: above every Config ticks of one).
-enum FoeShot { BOLT, SPIT }
+## A bolt that begins to go slowly, or ceases to (Talents.SPITS), is a FOE_BOLT again: its id, that tick, where it was before it, how it goes on.
+enum FoeShot { BOLT, SPIT, SLOW_BOLT, SLOW_SPIT }
 enum Ground { FIRE, POOL, BREATH }
 const FOE_EVENT_NAMES: PackedStringArray = ["foe_bolt", "foe_bolt_end", "foe_bomb", "foe_bomb_end", "ground", "ground_end", "ash_shrine"]
 const FOE_EVENT_SIZES: PackedInt32Array = [20, 18, 25, 18, 21, 9, 10]
@@ -3798,11 +3799,12 @@ static func _foe_event(kind: int, id: int, tick: int, pos: Vector2 = Vector2.ZER
 	return e
 
 
-## A crossbow's bolt or a root's spit (`sub`: FoeShot) as let go, whenever it is asked for (a late joiner gets the original start).
+## A crossbow's bolt or a root's spit (`sub`: FoeShot.BOLT, SPIT) as let go, or as it went on when a talent last slowed it or let it be, whenever it is asked for
+## (a late joiner gets the original start).
 static func foe_bolt_of(b: BossFight.Bolt, sub: int) -> ShotEvent:
-	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT, b.id, b.born, b.origin)
+	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT, b.id, b.turned if b.turned >= 0 else b.born, b.turned_at if b.turned >= 0 else b.origin)
 	e.angle = b.dir.angle()
-	e.sub = sub
+	e.sub = sub + FoeShot.SLOW_BOLT if b.dragged else sub
 	return e
 
 

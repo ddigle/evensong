@@ -376,7 +376,7 @@ func _sync_bursts() -> void:
 		var sheet: StringName = SkillVfx.burst_sheet(b.kind, b.radius)
 		if sheet != &"":  # 2-3 R73: its strip (an arc turned to its aim)
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
-				Combat.aim_vector(b.aim).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
+				MapCam.now.in_picture(Combat.aim_vector(b.aim)).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
 			n.set_meta(BLADE, SkillVfx.is_blade(sheet, sprite.frame))
 			if SkillVfx.GROUND.has(sheet):
 				_show_burst_ground(b, n, sprite, sheet)
@@ -403,7 +403,7 @@ func _show_burst_ground(b: Arena.Burst, n: Node2D, sprite: Sprite2D, sheet: Stri
 	var on: Vector2 = n.position + lands
 	if not n.get_meta(BLADE, false):  # the blade goes round the striker
 		n.position = on
-		sprite.position -= lands
+		sprite.position -= MapCam.now.in_picture(lands).round()
 	SkillVfx.show(_burst_ground(b, on).get_node(^"Sprite") as Sprite2D, strip, SkillVfx.once_frame(strip, b.age, Config.SKILL_BURST_TICKS),
 		0.0, 0.0, scale)
 

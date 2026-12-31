@@ -949,6 +949,7 @@ func spawn(local_class: String) -> void:
 	player.heal_key_on = true
 	player.farming_on = true  # M5a (M5c: a session's local player too, _on_local_player_ready)
 	player.purify_on = true  # M5b (M5c: likewise)
+	player.drawing.follow = maxi(CliOptions.current().test_draw, save_flags.test_draw if save_flags != null else 0) as DrawAim.Follow
 	player.gear_on = true  # M7a (M7c: a session's local player too)
 	player.setup(world.data, local_class, world.spawn_point(0), Config.SPAWN_FACING)
 	give_start_weapon(player, true)  # playtest start-1: in hand
@@ -3712,7 +3713,10 @@ var talents: Talents = Talents.new()
 
 ## Whose rules they are now, and a word on each elite of the second dungeon felled until its kind's talents are open.
 func _watch_talents() -> void:
-	player.talents = null if _in_session() else talents
+	if not _in_session():
+		player.talents = talents
+	elif player.talents == null or player.talents == talents:
+		player.talents = Talents.new()  # what is cut into his gear works; what falls there is not counted for his character yet
 	var w: GameWorld = current_world()
 	hud.shot_marks.elites = Talents.marks(arena_here(), player)
 	if w != null and w.dust_view != null:

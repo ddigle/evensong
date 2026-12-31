@@ -305,7 +305,8 @@ static func draw_debris(ci: CanvasItem, d: BossFight.Debris) -> void:
 ## Whether what bursts at `at` is behind his figure standing at `feet`: it is drawn under him, or it would look like a blow he took. (A bolt in the air
 ## is always drawn over him: it hurts.)
 static func behind(at: Vector2, feet: Vector2) -> bool:
-	return absf(at.x - feet.x) < COVER_HALF_PX and at.y < feet.y and at.y - Config.SHOT_DRAW_LIFT_PX > feet.y - COVER_UP_PX
+	var off: Vector2 = MapCam.now.in_picture(at - feet)
+	return absf(off.x) < COVER_HALF_PX and off.y < 0.0 and off.y - Config.SHOT_DRAW_LIFT_PX > -COVER_UP_PX
 
 
 ## Where a bolt ended, `age` ticks ago: its burst, or (`out`: nothing stopped it, its range was over or he died) only a puff going out.
