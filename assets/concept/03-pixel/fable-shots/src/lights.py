@@ -256,7 +256,8 @@ def plus(arm):
 PLUS = [plus(a) for a in (2, 4, 6, 6, 6, 5, 3, 2)]
 
 
-FLY = [["3"], ["7"], [".3.", "393", ".3."], ["..3..", ".353.", "35953", ".353.", "..3.."], ["..3..", ".353.", "35953", ".353.", "..3.."], [".3.", "393", ".3."], ["7"], ["3"]]
+FLY_FAR = ["...3...", "...5...", "..393..", "3599953", "..393..", "...5...", "...3..."]
+FLY = [["7"], [".3.", "393", ".3."], ["..3..", ".353.", "35953", ".353.", "..3.."], FLY_FAR, FLY_FAR, ["..3..", ".353.", "35953", ".353.", "..3.."], [".3.", "393", ".3."], ["7"]]
 MOTE = [["5"], ["53"], ["5"], ["3", "5"], ["5"], ["35"], ["7"], ["5", "3"]]
 ASH = [
     [".55.", "5533", ".3.."],
@@ -271,7 +272,7 @@ ASH = [
 
 
 def puff(k, big, worn, seed):
-    """Smoke or dust at eighth `k` of its life, up to `big` dots wide: balls that part as it grows, light from the upper left, and from `worn` on holes in it."""
+    """Dust at eighth `k` of its life, up to `big` dots wide: balls that part as it grows, light from the upper left, and from `worn` on holes in it."""
     t = k / (FRAMES - 1)
     wide = big * (0.45 + 0.55 * math.sqrt(t))
     balls = []
@@ -353,6 +354,6 @@ def sheets():
         "star_f01": [[lined(star(r, ROSE, STAR_CELL), STAR_CELL, STAR_CELL) for r in RAYS]],
         "call_f01": [[call(k) for k in range(FRAMES)]],
         "bits_f01": [[bit(r) for r in rows] for rows in (LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH)]
-                    + [[puff(k, 11, 0.45, 3) for k in range(FRAMES)], [puff(k, 15, 0.5, 40) for k in range(FRAMES)]],
+                    + [[puff(k, 11, 0.45, 3) for k in range(FRAMES)]],
         "lamp_f01": [[lamp()]],
     }

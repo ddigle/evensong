@@ -27,7 +27,7 @@ func run() -> Array[String]:
 func _check_bits() -> void:
 	for look: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.MA] as Array[MapCam]:
 		MapCam.use(look)
-		for bit: View3D.Bit in [View3D.Bit.LEAF, View3D.Bit.CROSS, View3D.Bit.SPARK, View3D.Bit.PLUS, View3D.Bit.FLY, View3D.Bit.SMOKE] as Array[View3D.Bit]:
+		for bit: View3D.Bit in [View3D.Bit.LEAF, View3D.Bit.CROSS, View3D.Bit.SPARK, View3D.Bit.PLUS, View3D.Bit.FLY, View3D.Bit.DUST] as Array[View3D.Bit]:
 			var p: GPUParticles3D = View3D._specks(4, 1.0, 0.1, Color.WHITE, bit)
 			var m: Material = (p.draw_pass_1 as QuadMesh).material
 			check((m is ShaderMaterial) == look.dotted and (not look.dotted or m == View3D.bit_look(bit)), "bit %d has its picture in whole dots alone" % bit)
@@ -39,7 +39,7 @@ func _check_bits() -> void:
 		var plain_puff: QuadMesh = QuadMesh.new()
 		check((Debris3D._fine(View3D.Bit.DUST, plain_puff) == plain_puff) == not look.dotted, "and dust off the ground, by the look of now")
 	var bits: Vector2i = Vector2i(ShotArt.sheet("bits").get_size())
-	check_eq(bits, Vector2i(8, View3D.Bit.SMOKE + 1) * 15, "a row for each, by speck.gdshader's cells")
+	check_eq(bits, Vector2i(8, View3D.Bit.DUST + 1) * 15, "a row for each, by speck.gdshader's cells")
 	MapCam.use(MapCam.OLD)
 
 
@@ -159,13 +159,14 @@ func _check_fires(turned: bool) -> void:
 	check(view.flames.visible and view.flames.burning.size() == view.cards.fires().size() and view.flames.burning.size() >= 2, "both burn (%d)" % view.flames.burning.size())
 	check(fire.visibility_layer != 1 and card.cell < 0 and not card.mesh.visible and not flying.visible, "and on no card: the torch needs none any more")
 	check(int(view.flames.looks[0].r) >= Flames3D.THROWN, "the one in the air first")
+	check((view._flies.draw_pass_1 as QuadMesh).material == View3D.bit_look(View3D.Bit.FLY), "and the fireflies are fireflies")
 	var i: int = view.cards.fires().find(card)
 	var up: Vector3 = Vector3(0.0, Flames3D.FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)
 	check(view.flames.burning[i].origin.is_equal_approx(card.wicks[0] + up) and view.flames.looks[i].r < Flames3D.FRAMES and view.flames.looks[i].g == 0.0,
 		"on its wick, in its own colour (%s)" % view.flames.looks[i])
-	var body: AABB = card.body.global_transform * card.body.mesh.get_aabb()
+	var body: AABB = card.body.transform * card.body.mesh.get_aabb()
 	var foot: Vector3 = view.flames.burning[i].origin - up
-	check(foot.y > body.position.y + body.size.y * 0.5 and foot.y < body.end.y + 0.3, "at its head (%.2f of %.2f .. %.2f)" % [foot.y, body.position.y, body.end.y])
+	check(foot.y > body.position.y + body.size.y * 0.5 and foot.y < body.end.y + 0.3 * Ground3D.PX, "at its head (%.2f of %.2f .. %.2f)" % [foot.y, body.position.y, body.end.y])
 	check(absf((foot - body.get_center()).dot(MapCam.now.turned(Vector3.RIGHT))) < 3.0 * Ground3D.PX, "and over it, not beside it (%s)" % (foot - body.get_center()))
 	var n: int = 1
 	for item: StringName in CrystalLight.COLOURS:
@@ -203,7 +204,7 @@ func _check_others(view: View3D, w: GameWorld, bench: Rect2i, at: Vector2) -> vo
 	var right: Vector3 = MapCam.now.turned(Vector3.RIGHT)
 	var c: Cards3D.Card = view.cards._of.get(w.fixtures.nodes.get(bench.position))
 	if check(c != null and c.wicks.size() == 1 and _burn(view, c) == [Flames3D.CANDLE], "the candle burns (%s)" % [_burn(view, c) if c != null else []]):
-		check(c.cell < 0 and (c.body.global_transform * c.body.mesh.get_aabb()).grow(0.1).has_point(c.wicks[0]), "on the bench, and on no card")
+		check(c.cell < 0 and absf((c.body.transform * c.body.mesh.get_aabb()).end.y - c.wicks[0].y) < 0.3 * Ground3D.PX, "on its candle's very top, and on no card")
 	var pot: EveningPot = EveningPot.new()
 	pot.show(true, w.entities, w.data)
 	if check(is_instance_valid(pot.view), "setup: there is a place for the pot"):
@@ -220,7 +221,7 @@ func _check_others(view: View3D, w: GameWorld, bench: Rect2i, at: Vector2) -> vo
 	await await_frames(3)
 	c = view.cards._of.get(w.fixtures.nodes.get(shrine.position))
 	if check(c != null and _burn(view, c) == [Flames3D.HERESY, Flames3D.HERESY, Flames3D.HERESY_SMALL], "a shrine's three burn"):
-		var box: AABB = (c.body.global_transform * c.body.mesh.get_aabb()).grow(0.2)
+		var box: AABB = (c.body.transform * c.body.mesh.get_aabb()).grow(0.5 * Ground3D.PX)
 		check(box.has_point(c.wicks[0]) and box.has_point(c.wicks[1]) and box.has_point(c.wicks[2]), "on it")
 		check(c.wicks[0].dot(right) < c.wicks[2].dot(right) and c.wicks[2].dot(right) < c.wicks[1].dot(right) and c.wicks[2].y > c.wicks[0].y + 0.3, "two beside and one over them")
 

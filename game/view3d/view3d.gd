@@ -45,12 +45,12 @@ const SKY_SEC: float = 2.5
 const LEAVES: int = 170
 const LEAVES_IN_WIND: int = 700
 ## What a speck is in whole dots (bit_look), by its row of ShotArt's "bits": a leaf that turns as it falls, a small cross or a grain of light of what heals, a spark of the
-## holy light's, a plus of a place that heals, a firefly that lights up and goes out, dust in still air, a flake of ash, dust off the ground, smoke.
-enum Bit { NONE = -1, LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH, DUST, SMOKE }
+## holy light's, a plus of a place that heals, a firefly that lights up and goes out, dust in still air, a flake of ash, dust off the ground.
+enum Bit { NONE = -1, LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH, DUST }
 ## PROVISIONAL (by eye): how fast a leaf turns (pictures a second), and what the colour of some is times that of the others.
 const LEAF_TURNS: float = 6.0
 const TURNS: Dictionary[Bit, float] = {Bit.LEAF: LEAF_TURNS, Bit.FLY: 3.5, Bit.MOTE: 1.5, Bit.ASH: 6.0}  # PROVISIONAL (by eye): the others show theirs once in their life
-const BY_LIGHT: Array[Bit] = [Bit.LEAF, Bit.ASH, Bit.DUST, Bit.SMOKE]  # they do not shine
+const BY_LIGHT: Array[Bit] = [Bit.LEAF, Bit.ASH, Bit.DUST]  # they do not shine
 const LEAF_OTHER: Vector3 = Vector3(0.9, 1.7, 1.0)
 static var _bits: Dictionary[int, ShaderMaterial] = {}
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
@@ -1347,7 +1347,7 @@ static func bit_look(bit: Bit) -> ShaderMaterial:
 
 
 func _chimney() -> GPUParticles3D:
-	var p: GPUParticles3D = _specks(44, 5.0, 0.15, Color(0.86, 0.8, 0.76, 0.34), Bit.SMOKE)
+	var p: GPUParticles3D = _specks(44, 5.0, 0.15, Color(0.86, 0.8, 0.76, 0.34))
 	var m: ParticleProcessMaterial = p.process_material as ParticleProcessMaterial
 	m.direction = Vector3(0.45, 1.0, 0.0)
 	m.spread = 14.0
@@ -1657,8 +1657,7 @@ func _light(_delta: float) -> void:
 				add_child(_smoke[n])
 			_smoke[n].visible = n.is_visible_in_tree() and n.self_modulate.a >= 1.0  # not before its house stands
 			var puff: StandardMaterial3D = (_smoke[n].draw_pass_1 as QuadMesh).material as StandardMaterial3D
-			if puff != null:  # (in whole dots it goes by the light itself)
-				puff.albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), _hour)
+			puff.albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), _hour)
 
 
 ## What the altar's own drawing shows of a lamp that is not lit during a prayer (Altar.Look): an ember, soot, a guttering flame.

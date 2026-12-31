@@ -70,6 +70,8 @@ const LOW_PX: float = 33.0
 ## How far toward the viewer (px) a solid's own fire burns, from its origin (FLAMES in the models' src): the picture with the flame lies that deep.
 const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0,
 	&"evening_pot": -2.7}
+## The models are made so tall, of what the flat game's picture would have them (BMID in their src): what is said of their heights in its px is so much lower on them.
+const MADE_TALL: float = 0.92
 ## The fires of solids that are Flames3D's in whole dots and on no card: the child that is one in the flat game, where on the solid it burns (px from its origin: right,
 ## up as the flat game draws it, toward who looks from the front), which of Flames3D's it is, and so much before that place (px), on whichever side it is seen from.
 const FIRES: Dictionary[StringName, Array] = {
@@ -553,7 +555,7 @@ func _light_wicks(c: Card, key: StringName) -> void:
 	for one: Array in FIRES[key] if FIRES.has(key) and not c.flames.is_empty() else []:
 		var at: Vector3 = one[1]
 		var before: float = one[3]
-		c.wicks.append(c.body.transform * (Vector3(at.x, at.y / MapCam.OLD.rise, at.z) * Ground3D.PX) + MapCam.now.turned(Vector3.BACK) * before * Ground3D.PX)
+		c.wicks.append(c.body.transform * (Vector3(at.x, at.y * MADE_TALL / MapCam.OLD.rise, at.z) * Ground3D.PX) + MapCam.now.turned(Vector3.BACK) * before * Ground3D.PX)
 
 
 ## Whether the node has nothing for the picture beside its solid.
