@@ -14,8 +14,8 @@ extends Node2D
 ##   - 2-3: the selected entry (the mouse over it, or the move keys) has a gold frame; what it is, how it is registered and how far it is is
 ##     the HUD's card beside the panel (ui/info_card.gd).
 ##   - One line per benefit (class, all, world): its mark, what it gives (NamesKo.benefit) and that it is held; before that a lock, as the choice's rows under it have,
-##     and how many entries of which page it waits for. Over them, on a page that leaves a row of cells empty, what is
-##     counted there (NamesKo.BENEFITS_FOR): three who saw it first did not know of what "4개 더" was.
+##     and how many entries of which page it waits for (not "1/5": who saw that first took it for received). Over them, on a page that leaves a row of
+##     cells empty, what is counted there and what fills it (NamesKo.BENEFITS_FOR).
 ## What it shows is read from the Collection (the world's); it redraws when that changes.
 
 const PAD: int = 4
@@ -27,6 +27,10 @@ const CELL: int = 36
 const CELL_GAP: int = 2
 const BENEFIT_GAP: int = 3
 const BENEFIT_H: int = 18
+## In a benefit's line: where what it gives begins, how far from its end what it waits for stops, and the least between the two, or they read as one sentence.
+const BENEFIT_TEXT_X: int = 20
+const BENEFIT_END: int = 3
+const BENEFIT_APART: int = 9
 const TITLE: String = "컬렉션"
 const MARGIN: int = 4
 const PIP: int = 2
@@ -354,11 +358,14 @@ func shown_benefits() -> Array[StringName]:
 	return [StringName(whose if Config.CLASSES.has(whose) else Config.COLLECTION_CLASS), &"all", &"world"]
 
 
-## "아처 3개 더": how many more entries, and whose, benefit `which` waits for with `have` of them; "받음" once it is lit.
-static func waits_text(which: StringName, have: int) -> String:
+## "그림 3개 더" (on another page than the class's own "아처 3개 더"): how many more entries, and whose, benefit `which` waits for with `have` of them;
+## "받음" once it is lit.
+static func waits_text(which: StringName, have: int, on: String = "") -> String:
 	var n: int = Collection.needed_for(which) - have
-	return NamesKo.BENEFIT_WAITS.format({"page": NamesKo.page(String(which)) if Config.CLASSES.has(String(which)) else NamesKo.PAGES_TOGETHER, "n": n}) \
-		if n > 0 else NamesKo.BENEFIT_HELD
+	var whose: String = NamesKo.PAGES_TOGETHER
+	if Config.CLASSES.has(String(which)):
+		whose = NamesKo.PAGE_HERE if on == String(which) else NamesKo.page(String(which))
+	return NamesKo.BENEFIT_WAITS.format({"page": whose, "n": n}) if n > 0 else NamesKo.BENEFIT_HELD
 
 
 ## Benefit line `j`: its mark, what it gives and that he has it, framed like a registered cell (the brighter frame is the selected one's alone); dim and
@@ -370,8 +377,8 @@ func _benefit(j: int, view: Vector2i) -> void:
 	draw_rect(Rect2(r), Hud.FILL if lit else CELL_DARK)
 	_frame(r, Hud.SELECT_INNER if lit else Hud.FRAME_DARK)
 	draw_texture(mark_texture(which) if lit else SkillIcons.lock_texture(), Vector2(r.position + Vector2i(2, 1)))
-	UiText.draw(self, r.position + Vector2i(21, 3), NamesKo.benefit(which), UiText.INK if lit else UiText.DIM)
-	UiText.draw(self, Vector2i(r.end.x - 3, r.position.y + 3), waits_text(which, collection.counted_for(which)),
+	UiText.draw(self, r.position + Vector2i(BENEFIT_TEXT_X, 3), NamesKo.benefit(which), UiText.INK if lit else UiText.DIM)
+	UiText.draw(self, Vector2i(r.end.x - BENEFIT_END, r.position.y + 3), waits_text(which, collection.counted_for(which), page),
 		UiText.GOLD if lit else UiText.DIM, 2)
 
 

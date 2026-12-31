@@ -19,6 +19,8 @@ func run() -> Array[String]:
 	_check_fangs()
 	_check_wide()
 	_check_scattered()
+	_check_spits()
+	_check_hidden()
 	_check_file()
 	_check_words()
 	_check_host()
@@ -64,17 +66,17 @@ static func _row(rune: int, item: StringName) -> Crafting.Recipe:
 
 func _check_rows() -> void:
 	var rows: Array[Crafting.Recipe] = Crafting.recipes().filter(func(r: Crafting.Recipe) -> bool: return r.rune > 0)
-	check_eq(rows.size(), 12, "two for each class's silver weapon, two for the silver armour")
-	check_eq(Crafting.index_of(rows[0].id), Crafting.recipe_count() - 12, "after everything else: a CRAFT index keeps its meaning")
+	check_eq(rows.size(), 14, "two for each class's silver weapon, two for the silver armour, two for the hat")
+	check_eq(Crafting.index_of(rows[0].id), Crafting.recipe_count() - 14, "after everything else: a CRAFT index keeps its meaning")
 	for r: Crafting.Recipe in rows:
 		check(r.station == Crafting.ANVIL and r.enchants() and Talents.fits(r.output, r.rune) and not Hammer.heats(r) and not Crafting.makes_many(r)
 			and not Crafting.pinnable(r, "paladin"), "%s: at the anvil, one at a time, no metal to beat" % r.id)
 		check(Gear.is_armor(r.output) == r.classes.is_empty(), "%s: a weapon's is its own class's" % r.id)
-	check_eq([Talents.FANGS, Talents.LEADER, Talents.WIDE, Talents.SCATTERED], [1, 2, 3, 4], "the files carry these numbers")
-	check_eq([Talents.kind_of(1), Talents.kind_of(2), Talents.kind_of(3), Talents.kind_of(4), Talents.kind_of(0), Talents.kind_of(5)],
-		[&"hound", &"hound", &"bloated", &"bloated", &"", &""], "two to a kind")
+	check_eq([Talents.FANGS, Talents.LEADER, Talents.WIDE, Talents.SCATTERED, Talents.SPITS, Talents.HIDDEN], [1, 2, 3, 4, 5, 6], "the files carry these numbers")
+	check_eq([Talents.kind_of(1), Talents.kind_of(2), Talents.kind_of(3), Talents.kind_of(4), Talents.kind_of(5), Talents.kind_of(6), Talents.kind_of(0), Talents.kind_of(7)],
+		[&"hound", &"hound", &"bloated", &"bloated", &"root", &"root", &"", &""], "two to a kind")
 	for row: Array in [[&"sword_t2", 1, true], [&"sword_t2_fire", 2, true], [&"sword_t1", 1, false], [&"sword_t2", 3, false], [&"armor_t2", 3, true], [&"armor_t2", 1, false],
-			[&"armor_rare", 3, false], [&"hat_t2", 3, false], [&"sword_t2", 0, false], [&"sword_t2", 15, false]]:
+			[&"armor_rare", 3, false], [&"hat_t2", 3, false], [&"hat_t2", 5, true], [&"hat_t2_ice", 6, true], [&"hat_t1", 5, false], [&"sword_t2", 0, false], [&"sword_t2", 15, false]]:
 		var item: StringName = row[0]
 		var rune: int = row[1]
 		check_eq(Talents.fits(item, rune), row[2], "%s with %d" % [item, rune])
@@ -301,6 +303,111 @@ func _check_scattered() -> void:
 	check_eq(sees.call(struck), [true, true], "who strikes it is noticed as ever")
 
 
+## Bolts of a crossbow at him from a distance: when they get to him, and how fast they go by.
+func _check_spits() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 20))
+	var took: Dictionary[String, int] = {}
+	for how: String in ["bare", "hat", "broken", "at rest"] as Array[String]:
+		var a: Arena = K.kind_arena(d)
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), HereticSim.CROSSBOW)
+		var p: Player = _player(d, h.pos + Vector2(140, 0))
+		if how != "bare":
+			p.inventory.wear(piece(&"hat_t2", Talents.SPITS, 0 if how == "broken" else -1))
+		if how == "at rest":
+			p.talents = null
+		a.bolts.append(a._bolt_of(h, Vector2.RIGHT))
+		a.heretics.clear()
+		var b: BossFight.Bolt = a.bolts[0]
+		var fastest: float = 0.0
+		var slowest: float = 99.0
+		for i: int in 200:
+			if b.done:
+				break
+			var was: Vector2 = b.pos
+			a.step([p] as Array[Player])
+			took[how] = took.get(how, 0) + 1
+			if not b.done:
+				fastest = maxf(fastest, b.pos.distance_to(was))
+				slowest = minf(slowest, b.pos.distance_to(was))
+		check_eq(b.stopped_by, "player", "%s: it still gets to him" % how)
+		check_eq(slowest < fastest * 0.9, how == "hat", "%s: slower at the end (%.2f of %.2f px)" % [how, slowest, fastest])
+	check(took["hat"] > took["bare"] and took["broken"] == took["bare"] and took["at rest"] == took["bare"], "later with the hat alone: %s" % took)
+	# One that goes by beside him: as far as the line on the ground said, later; its trail of light only while it is slow.
+	var ends: Dictionary[String, Vector2] = {}
+	var ticks: Dictionary[String, int] = {}
+	for how: String in ["bare", "hat"] as Array[String]:
+		var a: Arena = K.kind_arena(d)
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), HereticSim.CROSSBOW)
+		var p: Player = _player(d, h.pos + Vector2(90, 34))
+		if how == "hat":
+			p.inventory.wear(piece(&"hat_t2", Talents.SPITS))
+		var b: BossFight.Bolt = a._bolt_of(h, Vector2.RIGHT)
+		a.bolts.append(b)
+		a.heretics.clear()
+		var folk: Node2D = Node2D.new()
+		var ground: Node2D = Node2D.new()
+		add_node(folk)
+		add_node(ground)
+		var view: HereticKindsView = HereticKindsView.new()
+		view.setup(a, folk, ground)
+		var slow: Array[bool] = []
+		while not b.done and ticks.get(how, 0) < 400:
+			a.step([p] as Array[Player])
+			ticks[how] = ticks.get(how, 0) + 1
+			if not b.done:
+				var n: Node2D = _trail(folk, view, a, b)
+				check(n != null and b.dragged == n.visible, "%s: the light behind it at %s" % [how, b.pos])
+				if ticks[how] == 1 and n != null:
+					var cards: Cards3D = Cards3D.new()
+					var card: Cards3D.Card = Cards3D.Card.new()
+					cards._glow(n, card)
+					check_eq(card.glows, [n], "a light in a dark dungeon too, from its first tick")
+					cards.free()
+				if slow.is_empty() or slow[-1] != b.dragged:
+					slow.append(b.dragged)
+		check_eq([b.stopped_by, slow], ["spent", [false, true, false] if how == "hat" else [false]], "%s: past him, slow only near him" % how)
+		ends[how] = b.pos
+	check(ends["hat"].distance_to(ends["bare"]) <= 3.0 and ticks["hat"] > ticks["bare"], "to the same place (%s, %s), later (%s)" % [ends["bare"], ends["hat"], ticks])
+
+
+## What is behind bolt `b` in the picture now.
+static func _trail(folk: Node2D, view: HereticKindsView, a: Arena, b: BossFight.Bolt) -> Node2D:
+	view.sync()
+	var n: Node = folk.get_node_or_null("HereticBolt_%d" % b.id)
+	return n.get_node_or_null(HereticKindsView.DRAG) as Node2D if n != null and a.bolts.has(b) else null
+
+
+func _check_hidden() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 30))
+	for y: int in range(6, 15):
+		C.wall(d, Vector2i(14, y))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = _player(d, C.feet(Vector2i(10, 10)))
+	a.spawn_heretic(C.feet(Vector2i(18, 10)), HereticSim.HOUND, true)
+	a.spawn_heretic(C.feet(Vector2i(17, 12)), HereticSim.HOUND)
+	a.spawn_heretic(C.feet(Vector2i(10 + Config.TALENT_MARKS_TILES + 1, 10)), HereticSim.ROOT, true)
+	var none: Array[Vector2i] = []
+	check_eq(Talents.marks(a, p), none, "no hat: nothing")
+	p.inventory.wear(piece(&"hat_t2", Talents.SPITS))
+	check_eq(Talents.marks(a, p), none, "the other talent: nothing")
+	p.inventory.wear(piece(&"hat_t2", Talents.HIDDEN))
+	check_eq(Talents.marks(a, p), [Vector2i(18, 10)] as Array[Vector2i], "the elite behind the wall, not the ordinary one, nor one too far")
+	p.talents = null
+	check_eq(Talents.marks(a, p), none, "his talents at rest: nothing")
+	check_eq(Talents.marks(null, p), none, "nor where nobody fights")
+	var dust: DustView = DustView.new()
+	add_node(dust)
+	dust.data = d
+	dust.mark([Vector2i(18, 10)] as Array[Vector2i])
+	var stars: DeepStars = DeepStars.new()
+	add_node(stars)
+	stars.follow(dust, d)
+	check(stars.visible and stars.cells == ({Vector2i(18, 10): DustView.MARK} as Dictionary[Vector2i, Color]), "through a wide dungeon's rock as well")
+	dust.mark(none)
+	stars.follow(dust, d)
+	check(not stars.visible, "and gone")
+
+
 func _check_file() -> void:
 	var c: CharacterSave.Sheet = CharacterSave.Sheet.new()
 	c.name = "Talent"
@@ -422,11 +529,33 @@ func _check_game() -> void:
 	main.open_crafting(station)
 	var now: Array[Crafting.Recipe] = _shown(main)
 	check_eq(now.map(func(r: Crafting.Recipe) -> int: return r.rune), [Talents.FANGS, Talents.LEADER], "three: both of the hound's, for his weapon")
+	check_eq(main.hud.crafting.selected_recipe().rune, 0, "none of them is the row it opens on")
 	main.craft_row(main.hud.crafting.recipes.find(now[1]))
 	check_eq(p.inventory.selected_stack().rune, Talents.LEADER, "a press cuts it in")
 	check(p.inventory.count_of(&"ingot_silver") == 0 and p.inventory.count_of(&"crystal_fire") == 0 and main.hud.crafting.hammer == null, "and takes its price")
 	check_eq(_shown(main).size(), 2, "the rows stay: the other is there to be had")
 	main.close_crafting()
+	# each kind's two stand under the row that makes their piece, wherever that is, and are in view there for the weapon
+	for kind: StringName in Talents.KINDS:
+		main.talents.felled[kind] = Config.TALENT_ELITES
+	for id: StringName in [&"armor_t2", &"hat_t2", &"ingot_silver", &"ingot_iron", &"ingot_copper", &"planks", &"leather", &"hide", &"crystal_fire"] as Array[StringName]:
+		p.inventory.note_seen(id)
+	p.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
+	p.inventory.wear(ItemStack.new(&"hat_t2", 1, 0))
+	main.open_crafting(station)
+	for i: int in 3:
+		var of: StringName = [silver, &"armor_t2", &"hat_t2"][i]
+		var list: Array[Crafting.Recipe] = main.hud.crafting.recipes
+		var made_at: int = list.find(Crafting.recipe(of))
+		if check(made_at >= 0 and made_at + 2 < list.size(), "setup: the row that makes %s (%d of %d)" % [of, made_at, list.size()]):
+			check_eq([list[made_at + 1].id, list[made_at + 2].id], [StringName("talent_%d_%s" % [2 * i + 1, of]), StringName("talent_%d_%s" % [2 * i + 2, of])], "its two under it")
+	check(main.hud.crafting.in_view(main.hud.crafting.recipes.find(_row(Talents.LEADER, silver))), "the weapon's are in view as the window opens")
+	check_eq(_shown(main).size(), 6, "six, each once")
+	main.hud.crafting.refresh()
+	check_eq(_shown(main).size(), 6, "and looked at again as well")
+	main.close_crafting()
+	for part: int in p.inventory.worn.size():
+		p.inventory.worn[part] = null
 	# what he swings with goes to the blow (Main._attack), and none of it in a session
 	main.ensure_combat(Config.MAP_SURFACE)
 	var arena: Arena = main.arenas[Config.MAP_SURFACE]
@@ -448,9 +577,14 @@ func _check_game() -> void:
 			arena.heretics.erase(h)
 		main.net.role = was
 	main._watch_talents()
-	main.talents.count(HereticSim.ROOT)
+	# the hat's own: the elite's tile in the view, and gone with the hat
+	var far: HereticSim = arena.spawn_heretic(p.sim_position + Vector2(100, 0), HereticSim.HOUND, true)
+	p.inventory.wear(piece(&"hat_t2", Talents.HIDDEN))
 	main._watch_talents()
-	check(main.talents.felled[HereticSim.ROOT] == 1 and main.talents.news.is_empty(), "the root's are counted for later, and nothing is said")
+	check_eq(main.current_world().dust_view.marked, [Aim.feet_cell(far.pos)] as Array[Vector2i], "a star on the elite's tile")
+	arena.heretics.erase(far)
+	main._watch_talents()
+	check(main.current_world().dust_view.marked.is_empty(), "none left: no star")
 	main.get_parent().remove_child(main)
 	main.free()
 

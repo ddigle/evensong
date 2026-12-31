@@ -233,19 +233,21 @@ const DEEDS: Dictionary[StringName, String] = {
 	&"behind": "{thief}가 파고들기로 적 {need}명을 등 뒤에서 벱니다. 같은 적은 한 번만 셉니다.",
 	&"finish": "{thief}가 마무리 일격으로 적 {need}명을 쓰러뜨립니다.",
 }
-## What the units of the entries are called, and what the benefits that count every page's say before their numbers.
+## What the units of the entries are called, and what the benefits say before their numbers: the ones that count every page, and the class's own on its page
+## (not "이 쪽", "모든 쪽": all four who saw those first took them for a direction, and for so many on each page).
 const UNITS: Dictionary[String, String] = {"creature": "생물", "resource": "자원", "achievement": "업적"}
-const PAGES_TOGETHER: String = "전체"
+const PAGES_TOGETHER: String = "아무 그림"
+const PAGE_HERE: String = "그림"
 ## A benefit's line at its end: how many entries of which page it still waits for, and that it is his.
 const BENEFIT_WAITS: String = "{page} {n}개 더"
-## Over those lines: what is counted.
-const BENEFITS_FOR: String = "그림을 채우면 받는 것"
+## Over those lines: what is counted, and what fills it.
+const BENEFITS_FOR: String = "그림의 할 일을 해내면 받는 것"
 const BENEFIT_HELD: String = "받음"
 ## 2-3: what each benefit (Collection.benefits) gives, as one line of the panel, and as it is lit. PROVISIONAL words.
 const BENEFITS: Dictionary[StringName, String] = {
-	&"archer": "화살 피해 +{arrow}%", &"paladin": "맞아도 정화 안 끊김", &"miner": "땅 울리기가 바위도 깸",
-	&"cleric": "치유로 불·웅덩이 끔", &"herbalist": "물뿌리개·낫이 세 칸",
-	&"all": "모두의 방어 +{all_defence}", &"world": "상인 물건 빨리 보충",
+	&"archer": "화살 피해 +{arrow}%", &"paladin": "맞아도 계속 정화함", &"miner": "땅 울리기로 바위 깸",
+	&"cleric": "치유로 불·웅덩이 끔", &"herbalist": "세 칸씩 물 주고 벰",
+	&"all": "모두의 방어 +{all_defence}", &"world": "상인이 빨리 채움",
 }
 const BENEFITS_LIT: Dictionary[StringName, String] = {
 	&"archer": "{archer} · 이제 화살 피해가 {arrow}% 늘었습니다", &"paladin": "{paladin} · 이제 맞아도 정화가 끊기지 않습니다",
@@ -1711,9 +1713,10 @@ const TRICKS: Dictionary[StringName, Array] = {
 	&"bloated": ["넓은 웅덩이", "흩어지는 몸"], &"root": ["세 갈래 침", "숨는 뿌리"]}
 ## The talents (Talents), each named after the trick it is. ○ words.
 const TALENT_DOES: Array[String] = ["", "대시로 피한 뒤의 첫 타격이 보통 적을 멈춥니다.",
-	"쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다.", "내가 밟고 선 웅덩이는 두 배로 빨리 마릅니다.", "웅덩이 안에서는 적이 나를 절반 거리에서 알아봅니다."]
+	"쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다.", "내가 밟고 선 웅덩이는 두 배로 빨리 마릅니다.", "웅덩이 안에서는 적이 나를 절반 거리에서 알아봅니다.",
+	"내 {drag}칸 안에 든 화살과 침이 느려집니다.", "{marks}칸 안 정예의 자리가 벽 너머로도 보입니다."]
 ## And what the piece's own card has the room to add.
-const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} 안에.", " 기본 공격만, 적마다 한 번.", "", ""]
+const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} 안에.", " 기본 공격만, 적마다 한 번.", "", "", " 보스의 것은 그대로입니다.", ""]
 const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"
 const TALENT_ROW_W: int = 55
@@ -1730,7 +1733,7 @@ static func talent(rune: int) -> String:
 
 static func talent_does(rune: int, whole: bool = false) -> String:
 	return (TALENT_DOES[rune] + (TALENT_MORE[rune] if whole else "")).format({"tiles": roundi(Config.TALENT_COWER_PX / Config.TILE),
-		"cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (float(Config.TALENT_SLIP_TICKS) / Config.NET_TICK_RATE)})
+		"drag": roundi(Config.TALENT_DRAG_PX / Config.TILE), "marks": Config.TALENT_MARKS_TILES, "cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (float(Config.TALENT_SLIP_TICKS) / Config.NET_TICK_RATE)})
 
 
 ## What is cut into `s`, for its card ("": nothing, or nothing this build knows). `alone`: it does nothing where he is.
