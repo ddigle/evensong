@@ -71,6 +71,10 @@ const LOW_PX: float = 33.0
 ## picture with the flame lies that deep, and in a turned look also where the wick is seen from there. A shrine's are three: the middle one's place.
 const WICKS: Dictionary[StringName, Vector3] = {&"relic_bench": Vector3(14.0, 20.8, -12.7), &"floor_torch": Vector3(0.0, 14.4, -2.6),
 	&"wall_torch": Vector3(0.0, 19.7, 3.2), &"shrine": Vector3(0.7, 30.6, -3.8), &"sack": Vector3.ZERO, &"evening_pot": Vector3(0.2, 1.0, -2.7)}
+## The models are made so tall, of what the flat game's picture would have them (BMID in their src): what is said of their heights in its px is so much lower on them.
+const MADE_TALL: float = 0.92
+## So much of that (px toward who looks) is before the fire's middle and not a place on the solid: a turned look has it on its own side.
+const BEFORE: Dictionary[StringName, float] = {&"evening_pot": 3.8}
 ## The pot the villagers hang before the altar (docs/design/life.md): its foot is at 24, 45 of the picture. Its fire is a picture of its own over it,
 ## evening_pot_fire_f01.png: 5 frames of 13x8, the 5th the embers, the frame's top left at 18, 34 of the pot's.
 const EVENING_POT: String = "res://art/env/evening_pot_f01.png"
@@ -535,13 +539,13 @@ static func _toward() -> Vector3:
 	return look.turned(Vector3(0.0, sin(look.angle), cos(look.angle)))
 
 
-## The fire that burns at `w` (WICKS) of the solid of `c`, whose origin is px `px` of its picture: that place, and in a turned look the card laid so that the
+## The fire that burns at `w` (WICKS, `before` of it BEFORE) of the solid of `c`, whose origin is px `px` of its picture: that place, and in a turned look the card laid so that the
 ## flat game's flame has its foot there. (A picture of the front is right from the front alone: from a corner a candle's flame hung beside it in the air.)
-func _on_wick(c: Card, w: Vector3, px: Vector2) -> void:
+func _on_wick(c: Card, w: Vector3, before: float, px: Vector2) -> void:
 	var look: MapCam = MapCam.now
-	c.wick = c.body.transform * (Vector3(w.x, w.y / MapCam.OLD.rise, w.z) * Ground3D.PX)
+	c.wick = c.body.transform * (Vector3(w.x, w.y * MADE_TALL / MapCam.OLD.rise, w.z - before) * Ground3D.PX) + look.turned(Vector3.BACK) * before * Ground3D.PX
 	if look.turns != 0:
-		var flat: Vector2 = c.of.position + c.of.offset + px + Vector2(w.x, w.z * MapCam.OLD.sine - w.y)
+		var flat: Vector2 = c.of.position + c.of.offset + px + Vector2(w.x, w.z * MapCam.OLD.sine - w.y * MADE_TALL)
 		c.push = c.wick - _foot(c, c.node.position) - look.turned(Vector3(flat.x, -flat.y / look.rise, 0.0) * Ground3D.PX)
 
 
@@ -577,7 +581,7 @@ func _show_body(c: Card) -> void:
 		if key == &"sack":
 			_on_top(c)
 		elif WICKS.has(key) and own == null:
-			_on_wick(c, WICKS[key], px)
+			_on_wick(c, WICKS[key], BEFORE[key] if BEFORE.has(key) else 0.0, px)
 	var m: Color = c.of.modulate * c.node.modulate  # a hit's flash is on the one (pillars) or the other (shrines)
 	c.body.set_instance_shader_parameter(&"tint", Vector3(m.r, m.g, m.b))
 	if c.node.has_meta(CrystalLight.GLASS):
