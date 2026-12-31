@@ -17,12 +17,12 @@ const LEFT: Dictionary[StringName, Array] = {&"sword": [Aim.Sector.NORTH_EAST], 
 ## By weapon: how far from his feet its end comes (px, §8), how thick the band is at the most (dots).
 const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0}
 const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0}
-## PROVISIONAL (by eye, over the pictures of 2026-12-31: the tool's end as the blow lands and in the picture before it). A sword's and a sickle's, by the way his
+## PROVISIONAL (by eye, over the pictures of 2027-01-01: the tool's end as the blow lands and in the picture before it). A sword's and a sickle's, by the way his
 ## picture looks: how high over the ground he holds it (dots) and how far its way leans (0: level, 90: straight down, under 0: up; where it would be seen on its
 ## edge, a thread, more or less than his picture has it), and for all of them from where to where it goes (degrees from where he strikes, toward the hand's side).
 ## The pickaxe's: the height of the shoulder it turns about, how far up from there its end comes and from where to where it turns (degrees over level). On the
 ## diagonals his pictures hold it so much farther out. Where he looks at the eye or from it, how far to his right it is as it starts and as it lands (straight
-## down before his face it was a spear), and from where on it is seen to come down.
+## down before his face it was a spear), and from where on it is seen to come down; aslant from the eye his pictures bring it down farther out to that side.
 const HIGH: Dictionary[StringName, Array] = {&"sword": [54.0, 54.0, 54.0, 54.0, 54.0, 54.0, 54.0, 54.0],
 	&"sickle": [38.0, 58.0, 60.0, 38.0, 38.0, 48.0, 60.0, 57.0]}
 const LEAN: Dictionary[StringName, Array] = {&"sword": [70.0, 72.0, 32.0, 40.0, 40.0, 28.0, 12.0, -12.0],
@@ -32,7 +32,8 @@ const SHOULDER: float = 46.0
 const UP: float = 44.0
 const FALLS: Vector2 = Vector2(92.0, -44.0)
 const ASLANT: float = 1.17
-const ASIDE: Dictionary[int, Vector2] = {Aim.Sector.SOUTH: Vector2(26.0, -4.0), Aim.Sector.NORTH: Vector2(4.0, -10.0)}
+const ASIDE: Dictionary[int, Vector2] = {Aim.Sector.SOUTH: Vector2(26.0, -4.0), Aim.Sector.NORTH: Vector2(4.0, -10.0),
+	Aim.Sector.NORTH_WEST: Vector2(0.0, -20.0), Aim.Sector.NORTH_EAST: Vector2(0.0, 22.0)}
 const FOLDS: float = 0.34
 ## The first of them where the band is new, the second where it goes; silver's are brighter.
 const TONES: Array[Color] = [Color8(0xee, 0xf0, 0xee), Color8(0xb4, 0xbb, 0xc2)]

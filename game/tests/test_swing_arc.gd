@@ -11,8 +11,9 @@ const ENDS: Dictionary[StringName, float] = {&"sword": 80.0, &"sickle": 64.0}  #
 const ENDS_AT: Dictionary[StringName, Array] = {
 	&"sword": [Vector2(73, 56), Vector2(55, 2), Vector2(50, 2), Vector2(-55, -4), Vector2(-78, 29), Vector2(-59, 60), Vector2(14, 100), Vector2(57, 91)],
 	&"sickle": [Vector2(59, 53), Vector2(51, 18), Vector2(-24, 19), Vector2(-37, 9), Vector2(-52, 35), Vector2(-58, 65), Vector2(-15, 97), Vector2(44, 68)],
+	&"pickaxe": [Vector2(53, 4), Vector2(50, 3), Vector2(-1, -20), Vector2(-39, -1), Vector2(-54, 11), Vector2(-44, 15), Vector2(-1, 72), Vector2(48, 13)],
 }
-## Dots: how near the band passes by it (farthest: the sword down to his left, 18), and how wide it is at the least.
+## Dots: how near the band passes by it (farthest: the sword down to his left, 16), and how wide it is at the least.
 const NEAR: float = 20.0
 const WIDE: float = 5.0
 const WHOSE: Dictionary[StringName, String] = {&"sword": "paladin", &"sickle": "herbalist", &"pickaxe": "miner"}
@@ -59,6 +60,12 @@ func _check_shape() -> void:
 					if with != &"pickaxe":
 						far = maxf(far, _on_ground(at, with, way, left).length())
 				middle.append(sum)
+			var lands: Vector2 = ENDS_AT[with][way]
+			var off: float = 1000.0
+			for n: int in 2:
+				for at: Vector2 in SwingArc.band(with, way, left, n, 0):
+					off = minf(off, at.distance_to(Vector2(lands.x, -lands.y)))
+			check(off < NEAR, "%s, way %d: by where his picture has its end as it lands (%.0f dots off)" % [with, way, off])
 			if with == &"pickaxe":
 				check(middle[2].y > middle[0].y + 8.0, "%s, way %d: it comes down (%s)" % [with, way, middle])
 				if absf(ahead.x) > 0.1:
@@ -71,12 +78,6 @@ func _check_shape() -> void:
 			check(ground.all(func(g: Vector2) -> bool: return g.dot(ahead) > 0.0), "%s, way %d: before him (%s)" % [with, way, ground])
 			# from above, y down: clockwise goes from his left to his right
 			check((ahead.angle_to(ground[2]) > ahead.angle_to(ground[0])) == left, "%s, way %d: from the %s hand's side to the other" % [with, way, "left" if left else "right"])
-			var lands: Vector2 = ENDS_AT[with][way]
-			var off: float = 1000.0
-			for n: int in 2:
-				for at: Vector2 in SwingArc.band(with, way, left, n, 0):
-					off = minf(off, at.distance_to(Vector2(lands.x, -lands.y)))
-			check(off < NEAR, "%s, way %d: by where his picture has its end as it lands (%.0f dots off)" % [with, way, off])
 	check(SwingArc.band(&"sword", 0, false, 2, 0).is_empty() and not SwingArc.band(&"sword", 0, false, 2, 1).is_empty(), "the last of it is all in the paler tone")
 	var pale: Array[Color] = SwingArc.TONES + SwingArc.SILVER
 	check(pale.all(func(c: Color) -> bool: return c.a == 1.0 and c.s < 0.15), "whole dots, and no colour of anything else's (TalentLight)")
