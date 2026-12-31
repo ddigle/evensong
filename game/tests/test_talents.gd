@@ -4,6 +4,7 @@ extends "res://tests/base_test.gd"
 
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
+const TallTest := preload("res://tests/test_tall.gd")
 const SessionHostScript := preload("res://net/session_host.gd")
 const PORT: int = 24694
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
@@ -23,6 +24,7 @@ func run() -> Array[String]:
 	_check_spits()
 	_check_hidden()
 	_check_light()
+	_check_light_place()
 	_check_file()
 	_check_words()
 	_check_host()
@@ -434,6 +436,43 @@ func _check_hidden() -> void:
 	dust.mark([] as Array[Vector2i])
 	stars.follow(dust, d)
 	check(not stars.visible, "and gone")
+
+
+## Where the light is: before a small body, and on the weapon in a tall one's hand (TallFigure.weapon); what flies off flies from there.
+func _check_light_place() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var at: Vector2 = C.feet(Vector2i(12, 10))
+	var p: Player = _player(d, at)
+	var l: TalentLight = p.talent_light
+	p.aim_point = at + Vector2(40, 0)
+	p.inventory.slots[p.inventory.selected] = piece(&"sword_t2", Talents.FANGS)
+	p.talents.slip()
+	l.step(p)
+	var before: Vector2 = Vector2(TalentLight.REACH, -TalentLight.UP)
+	check(l._at == before and l._grain == 1.0, "a small body's: before him, where he aims, on whole px (%s, %s)" % [l._at, l._grain])
+	var kept: Dictionary[String, TallSheet] = TallSheet._known
+	TallSheet._known = {"paladin": TallTest.bladed()}
+	p.character.side = Aim.Sector.EAST
+	p.character.wields = &"silver"
+	p.character.be_tall(true)
+	p.character.tall.set_process(false)
+	p.character.tall.show_now()
+	l.step(p)
+	var end: Vector2 = p.character.tall.weapon(true)
+	check(end != Vector2.INF and l._at.distance_to(end) < 0.3 and l._at.distance_to(before) > 3.0 and l._grain == TallSheet.DOT, "a tall one's: on the end of the blade (%s, %s)" % [l._at, end])
+	p.character.tall._clock = 72.0
+	p.talents.bitten += 1
+	l.step(p)
+	check(l.flying == 0, "the bite")
+	var from: Vector2 = l._at
+	p.character.tall.show_now()
+	l.step(p)
+	check(l.flying == 1 and l._at == from and p.character.tall.weapon(true).distance_to(from) > 1.0, "what flies off does not go with the blade")
+	p.inventory.slots[p.inventory.selected] = piece(&"sword_t2", Talents.LEADER)
+	l.flying = -1
+	l.step(p)
+	check_eq(l._at, Vector2(TalentLight.REACH, -TalentLight.UP - p.character.tall.over() / 2), "with a weapon that has no light it is not looked for")
+	TallSheet._known = kept
 
 
 ## What they show him: the light before his hand, the stars over whom one of them stopped, the rim of the pool he dries.
