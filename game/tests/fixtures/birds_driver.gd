@@ -1,8 +1,8 @@
 extends SceneTree
 ## Tells what this machine's picture shows of the sparrows in the trees in a session (tests/test_net_life.gd), in a game played by its own flags and bot:
 ##   godot --headless --path game --script res://tests/fixtures/birds_driver.gd -- <flags of a host or a guest>
-## The host puts a tree by either player's place, each with something to pick a way off (TREES). Each bot's last command but one is its blow: it waits with that,
-## the axe in its hand, till every machine shows sparrows in both trees (the marker `perched`, in --net-out). Lines:
+## The host puts a tree by either player's place, each with something to pick a way off (TREES). Each bot's last three commands are its aim at its tree, its blow
+## and the look after it: it waits before them, the axe in its hand, till every machine shows sparrows in both trees (the marker `perched`, in --net-out). Lines:
 ##   BIRDS flew <tree> to <tile>   the sparrows of that tree set out for that tile here
 
 ## The day of the host's world, and by a tile it has drawn (TreeBirds.drawn; tests/test_net_life.gd asks for it of its seed) where its tree leads.
@@ -18,10 +18,10 @@ class Feller:
 	var told: bool = false
 
 	func step(feet: Vector2 = Vector2.ZERO) -> NetBot.Action:
-		if index != commands.size() - 2 or _left >= 0:
+		if index != commands.size() - 3:
 			return super.step(feet)
 		var still: NetBot.Action = NetBot.Action.new()
-		_fill_aim(still, feet)
+		still.mouse = feet
 		var bag: Inventory = main.player.inventory
 		for i: int in Config.HOTBAR_SLOTS:
 			var s: ItemStack = bag.stack_at(i)

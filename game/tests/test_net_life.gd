@@ -18,7 +18,7 @@ const Driver: GDScript = preload("res://tests/fixtures/life_driver.gd")
 const DawnDriver: GDScript = preload("res://tests/fixtures/dawn_driver.gd")
 const BirdsDriver: GDScript = preload("res://tests/fixtures/birds_driver.gd")
 ## Each to his tree, an axe, one blow (the driver holds it back), and the look after it.
-const BIRDS_BOTS: PackedStringArray = ["wait:60;walkto:68,51;give:axe;aimat:69,51;use:4;wait:240", "wait:60;walkto:60,51;give:axe;aimat:59,51;use:4;wait:240"]
+const BIRDS_BOTS: PackedStringArray = ["wait:60;walkpath:68,51;give:axe;aimat:69,51;use:4;wait:240", "wait:60;walkpath:60,51;give:axe;aimat:59,51;use:4;wait:240"]
 ## The day stands still so long before its end till both are there, and from then on the bots go a few steps and wait (ticks).
 const BEFORE_DAWN: int = 180
 ## They stay till the second word of the morning (Main.MORNING_WORD_TICKS after the first).
