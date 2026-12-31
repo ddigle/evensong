@@ -18,9 +18,11 @@ const THROWN: float = 8.0
 const FALL_TICKS: float = 30.0
 const FALL_STEP: float = PI / 12.0
 const LIES: float = 16.0
-## PROVISIONAL (by eye): how long it takes to go down on its knee where its sheet has that (TallActs.DOWN), and to get up again if he lets it (ticks).
-const KNEEL_TICKS: float = 24.0
-const RISE_TICKS: float = 18.0
+## PROVISIONAL (by eye): how much wider the dark under it is while it is on its knee (TallActs.DOWN), with that and the foot behind on the ground too.
+const KNEELS_WIDE: float = 1.3
+## PROVISIONAL (by eye): how long its lantern, that flared up as a light left it, takes to burn as before (ticks), and which frame that is if its sheet does not say.
+const FLARE_TICKS: float = 12.0
+const FLARE_FRAME: int = 3
 ## IMPL: more ticks than anything it does takes.
 const LONG_AGO: float = 1e6
 
@@ -37,6 +39,7 @@ var _was: Vector2 = Vector2.INF
 var _row: int = 0  # as it was last drawn: the sheet's row, whether mirrored, how far over it lies (0 .. 1)
 var _mirrored: bool = false
 var _lies: float = 0.0
+var _kneels: float = 0.0  # how far down on its knee (0 .. 1)
 
 
 func _init(p_who: Character) -> void:
@@ -98,12 +101,13 @@ func seen_move() -> StringName:
 
 ## Whether it is still getting up: he is on his feet, but has not gone or done anything since.
 func _rises() -> bool:
-	return _up < RISE_TICKS and who.action < 0 and _leaps < 0.0 and gait.move == TallSheet.IDLE and sheet.moves.has(TallActs.DOWN) and sheet.moves[TallActs.DOWN].enter > 0
+	var m: TallSheet.Move = sheet.moves.get(TallActs.DOWN)
+	return m != null and m.enter > 0 and _up < m.enter_ticks and who.action < 0 and _leaps < 0.0 and gait.move == TallSheet.IDLE
 
 
 func _frame(m: TallSheet.Move) -> int:
 	if m == sheet.moves.get(TallActs.DOWN):
-		return TallActs.down(m, _since, KNEEL_TICKS) if who.action >= 0 else TallActs.up(m, _up, RISE_TICKS)
+		return TallActs.down(m, _since) if who.action >= 0 else TallActs.up(m, _up)
 	if m == sheet.moves.get(TallActs.DASH):
 		return TallActs.frame(m, _leaps, Config.DASH_TICKS)
 	if who.action < 0 or m == sheet.moves[TallSheet.IDLE]:
@@ -128,7 +132,8 @@ func muzzle() -> Vector2:
 
 func show_now() -> void:
 	if who.action != _does:
-		_up = RISE_TICKS * (1.0 - minf(_since / KNEEL_TICKS, 1.0)) if _does == RigData.Anim.DEATH else LONG_AGO  # helped up at once: from as far as he had come
+		var knee: TallSheet.Move = sheet.moves.get(TallActs.DOWN)
+		_up = maxf(knee.enter_ticks - _since, 0.0) if knee != null and _does == RigData.Anim.DEATH else LONG_AGO  # helped up at once: from as far as he had come
 		_does = who.action
 		_since = 0.0
 	if not _rises():  # and once he has gone he does not begin again
@@ -150,6 +155,9 @@ func show_now() -> void:
 	scale = Vector2(-DOT if _mirrored else DOT, DOT)
 	rotation = 0.0
 	_lies = 0.0
+	_kneels = 0.0
+	if m == sheet.moves.get(TallActs.DOWN):
+		_kneels = 1.0 if m.enter == 0 else minf(_since / m.enter_ticks, 1.0) if who.action >= 0 else 1.0 - minf(_up / m.enter_ticks, 1.0)
 	# in dots; mirrored, the middle column would lie on the other side of the node
 	var to: Vector2 = Vector2(2.0 * fposmod(sheet.foot.x, 1.0) if _mirrored else 0.0, who.rig.position.y / DOT)
 	var ahead: Vector2 = Vector2.from_angle(side * PI / 4.0)
@@ -170,6 +178,25 @@ func show_now() -> void:
 		s.position += to
 
 
+## Where the middle of what shines in its hand is (px from its feet, in the picture); INF: nothing does.
+func lantern() -> Vector2:
+	for l: StringName in parts:
+		if TallSheet.shines(l) and parts[l].visible:
+			return transform.basis_xform(parts[l].position + parts[l].region_rect.size / 2.0)
+	return Vector2.INF
+
+
+## How far up its lantern flares (0 .. 1) as a light leaves it: it rises through the frame before, is brightest on that tick, and goes back in FLARE_TICKS.
+func flares() -> float:
+	if who.action != RigData.Anim.MAGIC or who.drinks or who.land <= 0 or lantern() == Vector2.INF:
+		return 0.0
+	if who.tick >= who.land:
+		return maxf(1.0 - (who.tick - who.land) / FLARE_TICKS, 0.0)
+	var m: TallSheet.Move = sheet.moves[seen_move()]
+	var rises: float = float(who.land) / maxi(m.lands[_row] if _row < m.lands.size() else FLARE_FRAME, 1)
+	return maxf(1.0 - (who.land - who.tick) / rises, 0.0)
+
+
 ## The picture of its body, the one that is seen.
 func body() -> Sprite2D:
 	return parts[TallSheet.ARMED] if parts.has(TallSheet.ARMED) and parts[TallSheet.ARMED].visible else parts[TallSheet.BODY]
@@ -180,7 +207,7 @@ func feet() -> Vector3:
 	if sheet.feet.is_empty():
 		return FootShade3D.UNKNOWN
 	var f: Vector3 = sheet.feet[_row if _row < sheet.feet.size() else 0] * DOT
-	return Vector3(-f.x if _mirrored else f.x, f.y, maxf(-who.rig.position.y, 0.0)).lerp(Vector3(0.0, sheet.top * 0.7 * DOT, 0.0), _lies)
+	return Vector3(-f.x if _mirrored else f.x, f.y * lerpf(1.0, KNEELS_WIDE, _kneels), maxf(-who.rig.position.y, 0.0)).lerp(Vector3(0.0, sheet.top * 0.7 * DOT, 0.0), _lies)
 
 
 ## How many px higher than over the tallest of the small bodies' hats what is worn over its head goes (EffectMarks), on the figure's own card.

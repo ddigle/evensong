@@ -47,16 +47,16 @@ static func held(class_id: String, item: StringName) -> StringName:
 	return TallSheet.KINDS[clampi(Gear.tier(plain), 0, TallSheet.KINDS.size() - 1)]
 
 
-## The frame of `m`, its DOWN, `since` so many ticks: onto its knee in `kneels` of them, and there it breathes.
-static func down(m: TallSheet.Move, since: float, kneels: float) -> int:
-	if m.enter > 0 and since < kneels:
-		return clampi(floori(since * m.enter / kneels), 0, m.enter - 1)
-	return m.enter + posmod(floori((since - (kneels if m.enter > 0 else 0.0)) / m.ticks), m.frames - m.enter)
+## The frame of `m`, its DOWN, `since` so many ticks: onto its knee, and there it breathes.
+static func down(m: TallSheet.Move, since: float) -> int:
+	if m.enter > 0 and since < m.enter_ticks:
+		return clampi(floori(since * m.enter / m.enter_ticks), 0, m.enter - 1)
+	return m.enter + posmod(floori((since - (m.enter_ticks if m.enter > 0 else 0)) / m.ticks), m.frames - m.enter)
 
 
-## And that as it gets up from there, `since` so many of the `rises` it takes: the way it went down, back.
-static func up(m: TallSheet.Move, since: float, rises: float) -> int:
-	return clampi(m.enter - 1 - floori(since * m.enter / rises), 0, maxi(m.enter - 1, 0))
+## And that as it gets up from there, `since` so many: the way it went down, back.
+static func up(m: TallSheet.Move, since: float) -> int:
+	return clampi(m.enter - 1 - floori(since * m.enter / m.enter_ticks), 0, maxi(m.enter - 1, 0))
 
 
 ## The frame of `m`, in its row `row`, at `tick` of what `lasts` so many and lands on `land` (-1: nothing does): all of them within that time, and held on the last.

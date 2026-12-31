@@ -21,8 +21,9 @@ extends RefCounted
 ##     frames          how many
 ##     ticks           how long each is shown (60 a second); or dots_per_cycle: how far it goes over the ground while all of them are shown once. What it does
 ##                     needs neither: that is over with the rules'
-##     enter           of "down", which must say it: how many of its frames, the first ones, take it onto its knee, once, in TallFigure.KNEEL_TICKS; the others are shown over and
-##                     over, by `ticks`, as long as it stays there. It gets up by the first ones, the other way round
+##     enter           of "down", which must say it: how many of its frames, the first ones, take it onto its knee, once; the others are shown over
+##                     and over, by `ticks`, as long as it stays there. It gets up by the first ones, the other way round
+##     enter_ticks     how long those first ones take, all together, down and up again; without it, ENTER_TICKS
 ##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
 ##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff
 ##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes, each as
@@ -34,6 +35,8 @@ extends RefCounted
 const DIR: String = "res://art/tall/"
 const DOT: float = 1.0 / MapCam.DOTS_PX
 const PER_TILE: int = 64
+## PROVISIONAL (by eye): how long it takes to go down on its knee, and as long to get up, where its sheet does not say.
+const ENTER_TICKS: int = 12
 const IDLE: StringName = &"idle"
 const WALK: StringName = &"walk"
 const RUN: StringName = &"run"
@@ -62,7 +65,8 @@ class Move:
 	var src: Dictionary[StringName, Array] = {}  # layer -> of Rect2 in the texture (Rect2(): nothing there), row after row
 	var at: Dictionary[StringName, PackedVector2Array] = {}  # and its corner in the cell
 	var kinds: Array[StringName] = []  # what it has pictures of in its hand
-	var enter: int = 0  # so many frames once, then the others over and over
+	var enter: int = 0  # so many frames once, in so many ticks, then the others over and over
+	var enter_ticks: int = ENTER_TICKS
 
 	## What is seen in its hand, of who holds `kind`: for a better weapon the basic one may stand.
 	func shows(kind: StringName) -> StringName:
@@ -182,10 +186,11 @@ func _add(m: StringName, said: Dictionary) -> String:
 	a.way = _number(said, "dots_per_cycle", 0.0)
 	var cells: Dictionary = said.get("cells", {})
 	a.enter = roundi(_number(said, "enter", 0))
+	a.enter_ticks = roundi(_number(said, "enter_ticks", ENTER_TICKS))
 	if a.frames < 1 or m in [IDLE, WALK, RUN] and a.ticks < 1 and a.way <= 0.0 or m == TallActs.DOWN and (a.ticks < 1 or not (said.get("enter") is float or said.get("enter") is int)) or not (cells.has(String(BODY)) or cells.has(String(ARMED))):
 		return "no frames, no time or no body"
-	if a.enter < 0 or a.enter >= a.frames:
-		return "%d of %d frames to begin with" % [a.enter, a.frames]
+	if a.enter < 0 or a.enter >= a.frames or a.enter_ticks < 1:
+		return "%d of %d frames to begin with, in %d ticks" % [a.enter, a.frames, a.enter_ticks]
 	for l: StringName in layers:
 		var of_it: Array = cells.get(String(l), [])
 		if of_it.is_empty():

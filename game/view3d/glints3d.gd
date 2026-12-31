@@ -1,6 +1,7 @@
 class_name Glints3D
 extends Node3D
-## View only: the light a hit spark (Feel.Spark) throws on the ground and on whoever stands round it. A few lamps that take turns.
+## View only: the light a hit spark (Feel.Spark) throws on the ground and on whoever stands round it. A few lamps that take turns. And one more for the lantern
+## of a guide who casts (cast): in the turned look he hardly moves for it.
 
 ## PROVISIONAL (by eye): how many at once, how long (s), how wide (units), how bright at night and by day.
 const MOST: int = 4
@@ -21,6 +22,13 @@ const BURST_SEC: float = 0.45
 ## PROVISIONAL (by eye): a basic blow's burst (Arena.Burst.blow) lights at most this part of what the skill's whose picture it borrows does.
 const BLOW_MOST: float = 0.4
 
+## PROVISIONAL (by eye, and measured: the ground round him is at most 1.3 times as bright): what a lantern that flares adds (TallFigure.flares), by day and at night, and
+## how far it reaches (units).
+const CAST: Vector2 = Vector2(0.5, 0.5)
+const CAST_REACH: float = 5.0
+const CAST_HUE: Color = Color(1.0, 0.85, 0.66)
+
+var lantern: OmniLight3D
 var _lamps: Array[OmniLight3D] = []
 var _left: PackedFloat32Array = []  # 1 .. 0
 var _most: PackedFloat32Array = []
@@ -44,6 +52,14 @@ func setup(ground: Ground3D, hour: Callable) -> void:
 		_left.append(0.0)
 		_most.append(0.0)
 		_sec.append(SEC)
+	lantern = OmniLight3D.new()
+	lantern.omni_attenuation = 1.2
+	lantern.omni_range = CAST_REACH
+	lantern.light_color = CAST_HUE
+	lantern.shadow_enabled = false
+	lantern.visible = false
+	lantern.add_to_group(View3D.DEEDS)
+	add_child(lantern)
 
 
 ## A skill's burst of `kind`, `radius` px wide, that begins at `feet` on the map `host` draws. `blow`: a basic blow's.
@@ -104,6 +120,24 @@ func _light(i: int, feet: Vector2, up: float, tint: Color, size: float, sec: flo
 	_most[i] = lerpf(DAY, NIGHT, h) * size
 	_left[i] = 1.0
 	_sec[i] = sec
+
+
+## The lantern of whoever of `folk` lets a light go; of more than one, that of who has just done it. A skill lights the ground itself (CastScenes).
+func cast(folk: Array[Player]) -> void:
+	var most: float = 0.0
+	var by: Player = null
+	for p: Player in folk:
+		var much: float = p.character.tall.flares() if p.character.tall != null and p.action_skill.is_empty() else 0.0
+		if much > most:
+			most = much
+			by = p
+	lantern.visible = by != null
+	if by == null:
+		return
+	var off: Vector2 = by.character.tall.lantern()
+	var h: float = _hour.call()
+	lantern.position = _ground.at(Cards3D.between(by), maxf(-off.y, 6.0) / MapCam.now.rise) + MapCam.now.turned(Vector3(off.x * Ground3D.PX, 0.0, 0.5))
+	lantern.light_energy = lerpf(CAST.x, CAST.y, h) * most
 
 
 func follow(delta: float) -> void:
