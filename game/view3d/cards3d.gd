@@ -105,6 +105,9 @@ class Card:
 	var middle: bool = false  # of MIDDLE
 	var figure: TallView  # that one
 	var plain: bool = false
+	var fine_plant: bool = false  # FinePlants', or
+	var fine_drop: bool = false  # FineDrops', and in which look that was asked
+	var dots_of: MapCam
 	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
 	var rests: bool = false  # on the ground itself, under what is walked on over it
@@ -663,6 +666,8 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	var px: Vector2 = Vector2(1.0, 1.0 / look.rise) * Ground3D.PX
 	var foot: Vector3 = _foot(c, at)
 	var far: float = 0.0
+	if c.fine_plant or c.fine_drop:  # as high as it is drawn, as the figures are
+		px = Vector2(1.0, 1.0 / cos(look.angle)) * Ground3D.PX
 	if c.tall and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
 		if look != _looked:
 			_looked = look
@@ -704,16 +709,26 @@ func _show_plain(c: Card) -> void:
 	if bodies().has(s.texture):
 		_show_found(c, s)
 		return
-	if c.tex != s.texture:
+	if c.tex != s.texture or c.dots_of != MapCam.now:
 		c.tex = s.texture
+		c.dots_of = MapCam.now
+		c.fine_plant = MapCam.now.dotted and FinePlants.cell_of(s).has_area()
+		c.fine_drop = MapCam.now.dotted and not c.fine_plant and not s.region_enabled and s.texture.get_width() == Config.TILE \
+			and (s.name.begins_with("Drop_") or s.name.begins_with("Gather_"))
 		var plant: bool = s.name.begins_with("VillagePlant")
 		c.rests = plant  # the bank's reeds under the jetty, not on it
 		var grows: bool = plant or s.name.begins_with("Gather_") or s.name.begins_with("Crop_")
-		c.mesh.material_override = material(s.texture, PLANT_SWAY if grows else 0.0)
+		c.mesh.material_override = material(FinePlants.sheet() if c.fine_plant else FineDrops.of(s.texture) if c.fine_drop else s.texture, PLANT_SWAY if grows else 0.0)
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if s.modulate.a != c.there:  # a building or tree picture before someone behind it (VillageView.show_behind)
 		c.there = s.modulate.a
 		c.mesh.set_instance_shader_parameter(&"there", c.there)
+	if c.fine_plant:
+		_lay(c, s.position, FinePlants.BOX, FinePlants.cell_of(s), FinePlants.turned(s))
+		return
+	if c.fine_drop:
+		_lay(c, s.position, FineDrops.BOX, Rect2(Vector2.ZERO, FineDrops.of(s.texture).get_size()))
+		return
 	var src: Rect2 = s.region_rect
 	if not s.region_enabled:
 		var one: Vector2 = s.texture.get_size() / Vector2(s.hframes, s.vframes)

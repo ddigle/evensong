@@ -1,0 +1,82 @@
+extends "res://tests/base_test.gd"
+## The fine pictures of what grows and what was dropped, for the turned look (view3d/fine_plants.gd, fine_drops.gd): every crop at every stage and every herb of the open has one of its own on the
+## sheet, nothing else has, and a plant stays the plant it is.
+
+
+func run() -> int:
+	var sheet: Image = FinePlants.sheet().get_image()
+	check_eq(sheet.get_size(), Vector2i(FinePlants.WET_MOUND + 1, (Farming.KIND_COUNT - 1) * FinePlants.VARIANTS) * FinePlants.CELL, "the sheet's size")
+	var s: Sprite2D = Sprite2D.new()
+	var seen: Dictionary[Rect2, String] = {}
+	for kind: int in range(1, Farming.KIND_COUNT):
+		var row: Array[String] = []
+		for wet: bool in [false, true] as Array[bool]:
+			for stage: int in Farming.STAGES + 1:
+				var f: Farming.Field = Farming.Field.new(kind, mini(stage, Farming.STAGES - 1), wet, false, stage == Farming.STAGES)
+				s.texture = FieldView.crop_sheet(wet)
+				s.region_enabled = true
+				s.region_rect = Rect2(FieldView.crop_region(f))
+				_check_cell(s, sheet, seen, "%d at %s" % [kind, "%d" % stage if stage > 0 or not wet else "0, watered"])
+		s.region_enabled = false
+		s.texture = ItemView.world_picture(Farming.HERBS[kind])
+		_check_cell(s, sheet, seen, "%s in the open" % Farming.HERBS[kind])
+	check_eq(seen.size(), (Farming.KIND_COUNT - 1) * (FinePlants.WET_MOUND + 1), "each has its own")
+	for id: StringName in WorldItems.GATHERABLES:
+		s.texture = ItemView.world_picture(id)
+		check_eq(FinePlants.cell_of(s).has_area(), Farming.HERBS.has(id), "%s in the open" % id)
+	for id: StringName in [&"wild_healing", &"seed_healing"] as Array[StringName]:
+		s.texture = ItemIcons.texture_for(id)
+		check(not FinePlants.cell_of(s).has_area(), "%s dropped is what was dropped" % id)
+	s.texture = ItemView.world_picture(&"wild_buff")
+	var rows: Dictionary[float, bool] = {}
+	var over: Dictionary[bool, bool] = {}
+	for x: int in 40:
+		s.position = FieldView.crop_position(Vector2i(x, 7))
+		rows[FinePlants.cell_of(s).position.y] = true
+		over[FinePlants.turned(s)] = true
+	check(rows.size() == FinePlants.VARIANTS and over.size() == 2, "by the tile it is one of %d, some turned over" % FinePlants.VARIANTS)
+	s.free()
+	_check_drops()
+	return failures
+
+
+## A dropped thing: its icon with the steps smoothed and nothing else: the middle dots are its own px, no colour is new, and a lone px, a row and a block keep
+## their shape.
+func _check_drops() -> void:
+	for id: StringName in [&"log", &"sword", &"herb_clump", &"potion_healing"] as Array[StringName]:
+		var icon: Image = LightGen.to_rgba8(ItemIcons.texture_for(id).get_image())
+		var fine: Image = LightGen.to_rgba8(FineDrops.of(ItemIcons.texture_for(id)).get_image())
+		check_eq(fine.get_size(), icon.get_size() * FineDrops.TIMES, "%s: its size" % id)
+		var colours: Dictionary[Color, bool] = {}
+		var other: int = 0
+		var turned: int = 0
+		for y: int in icon.get_height():
+			for x: int in icon.get_width():
+				colours[icon.get_pixel(x, y)] = true
+				other += int(fine.get_pixel(x * 3 + 1, y * 3 + 1) != icon.get_pixel(x, y))
+		for y: int in fine.get_height():
+			for x: int in fine.get_width():
+				turned += int(fine.get_pixel(x, y) != icon.get_pixel(x / 3, y / 3))
+				if not colours.has(fine.get_pixel(x, y)):
+					other += 1
+		check(other == 0 and turned > 40, "%s: smoothed (%d dots) out of its own colours (%d others)" % [id, turned, other])
+	var plain: Image = Image.create_empty(5, 5, false, Image.FORMAT_RGBA8)
+	plain.fill_rect(Rect2i(1, 1, 3, 1), Color.RED)
+	plain.fill_rect(Rect2i(2, 3, 1, 1), Color.BLUE)
+	var out: Image = FineDrops.finer(plain)
+	for y: int in 15:
+		for x: int in 15:
+			check(out.get_pixel(x, y) == plain.get_pixel(x / 3, y / 3), "a row and a lone px are as they were (%d, %d)" % [x, y])
+
+
+## The plant `s` shows is on the sheet: whole within its cell, on its foot.
+func _check_cell(s: Sprite2D, sheet: Image, seen: Dictionary[Rect2, String], what: String) -> void:
+	s.position = FieldView.crop_position(Vector2i(3, 4))
+	var cell: Rect2 = FinePlants.cell_of(s)
+	if not check(cell.has_area() and Rect2(Vector2.ZERO, sheet.get_size()).encloses(cell), "%s: on the sheet (%s)" % [what, cell]):
+		return
+	check(seen.get(cell, what) == what, "%s: not the one of %s" % [what, seen.get(cell, "")])
+	seen[cell] = what
+	var used: Rect2i = sheet.get_region(Rect2i(cell)).get_used_rect()
+	check(used.size.x > 12 and used.size.y > 6 and used.end.y >= FinePlants.CELL - 5 and used.position.y > 0 and used.position.x > 0 and used.end.x < FinePlants.CELL,
+		"%s: a plant on its foot, whole (%s)" % [what, used])

@@ -1,0 +1,56 @@
+class_name FinePlants
+extends RefCounted
+## View only: what grows on a field and the herbs in the open, 64 dots to a tile, in the place of their 16 px pictures where the picture is in whole dots
+## (MapCam.dotted; docs/design/art.md): beside the figures there those were the coarsest thing to be seen. The nodes and what they show are the flat game's own
+## (FieldView, ItemView); a card only takes its picture from here.
+## The sheet (assets/concept/04-env/fine-plants src/build.py): VARIANTS rows for each herb, a plant of its own each; columns the stages 0..4, withered, the wild one,
+## and the seed's mound on watered soil.
+
+const SHEET: String = "res://art/fable/plants_f01.png"
+const CELL: int = 80
+const DOT: float = 1.0 / MapCam.DOTS_PX  # px
+## A cell from the plant's place, the bottom middle of its tile (px).
+const BOX: Rect2 = Rect2(-CELL * DOT / 2.0, -CELL * DOT, CELL * DOT, CELL * DOT)
+const VARIANTS: int = 3
+const WITHERED: int = 5
+const WILD: int = 6
+const WET_MOUND: int = 7
+
+static var _sheet: Texture2D
+
+
+static func sheet() -> Texture2D:
+	if _sheet == null:
+		_sheet = load(SHEET) as Texture2D
+	return _sheet
+
+
+## Where the plant that `s` shows is on the sheet; empty: it is none.
+static func cell_of(s: Sprite2D) -> Rect2:
+	var row: int = -1
+	var column: int = WILD
+	if s.region_enabled:
+		var wet: bool = s.texture == FieldView.crop_sheet(true)
+		if not wet and s.texture != FieldView.crop_sheet(false):
+			return Rect2()
+		var at: Vector2i = Vector2i(s.region_rect.position) / FieldView.CELL
+		row = at.y
+		column = WITHERED if at.x == FieldView.COLUMN_WITHERED else WET_MOUND if at.x == 0 and wet else at.x
+	else:
+		for kind: int in range(1, Farming.HERBS.size()):
+			if s.texture == ItemView.world_picture(Farming.HERBS[kind]):
+				row = kind - 1
+	if row < 0:
+		return Rect2()
+	return Rect2(Vector2(column, row * VARIANTS + int(_drawn(s, 0) * VARIANTS)) * CELL, Vector2(CELL, CELL))
+
+
+## Whether it is turned over: twice as many plants.
+static func turned(s: Sprite2D) -> bool:
+	return _drawn(s, 1) < 0.5
+
+
+## By its tile: the same plant as long as it stands, on every machine.
+static func _drawn(s: Sprite2D, what: int) -> float:
+	var tile: Vector2i = Vector2i((s.position / Config.TILE - Vector2(0.0, 0.5)).floor())
+	return WangTable.hash01(tile.x + 613 + 97 * what, tile.y + 227)
