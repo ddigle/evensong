@@ -181,7 +181,8 @@ func crowded(list: Array[ChoiceCasts.Cast], sheets: Array[String], delta: float)
 	var left: float = lerpf(1.0, CROWD_BITS, crowd)
 	_bit_mat(false).albedo_color = Color(left, left, left)
 	if MapCam.now.dotted:
-		View3D.bit_look(View3D.Bit.PLUS).set_shader_parameter(&"much", left)
+		for bit: View3D.Bit in [View3D.Bit.PLUS, View3D.Bit.EMBER] as Array[View3D.Bit]:  # nothing else throws these (_cube)
+			View3D.bit_look(bit).set_shader_parameter(&"much", left)
 
 
 func mark(kind: Mark, at: Vector2, reach: float, hue: Vector3) -> MeshInstance3D:

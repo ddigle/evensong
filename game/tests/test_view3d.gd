@@ -2506,6 +2506,12 @@ static func _pluses(under: Node) -> int:
 	return under.find_children("*", "GPUParticles3D", true, false).filter(func(g: GPUParticles3D) -> bool: return g.draw_pass_1 == CastFx._plus() and g.emitting).size()
 
 
+## How much of its colour a lit speck of a skill has.
+static func _spark(dots: bool) -> float:
+	var much: float = View3D.bit_look(View3D.Bit.EMBER).get_shader_parameter(&"much") if dots else CastFx._bit_mat(false).albedo_color.r
+	return much
+
+
 ## In a picture of whole dots one player's skills are held down as a crowd's (CastFx.DOTS_CROWD): the sheets, the specks, the lamps and what is solid; the archer's stars
 ## are stars there, one over each foe; the bulwark's specks fly out of the dome, not out of him. In the other pictures nothing of it is so.
 func _check_in_dots(a: Arena, p: Player, view: View3D) -> void:
@@ -2517,7 +2523,7 @@ func _check_in_dots(a: Arena, p: Player, view: View3D) -> void:
 		var lamp: CastFx.Glow = view.casts.lamp(Vector3(500.0, 0.0, 0.0), Color.WHITE, 3.0, 6.0)
 		view.casts.share_light()
 		check_eq([view.casts.crowd, view.casts.shader(CastFx.BEAM).get_shader_parameter(&"crowd")], [CastFx.DOTS_CROWD if dots else 0.0, CastFx.DOTS_CROWD if dots else 0.0], "%s: how far it is held down" % where)
-		check(is_equal_approx(CastFx._bit_mat(false).albedo_color.r, CastFx.CROWD_BITS if dots else 1.0) and is_equal_approx(lamp.light_energy, 3.0 * (CastFx.CROWD_LAMPS if dots else 1.0)),
+		check(is_equal_approx(_spark(dots), CastFx.CROWD_BITS if dots else 1.0) and is_equal_approx(lamp.light_energy, 3.0 * (CastFx.CROWD_LAMPS if dots else 1.0)),
 			"%s: the specks and the lamps" % where)
 		lamp.free()
 		for id: StringName in [Skills.STAR_RAIN, Skills.BULWARK] as Array[StringName]:
