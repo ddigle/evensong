@@ -31,7 +31,7 @@ func _check_row(view: Vector2i) -> void:
 	var names: GameSettings = GameSettings.new()
 	for wide: bool in [false, true] as Array[bool]:
 		if wide:
-			for row: Array in [[&"skill_1", KEY_SPACE], [&"skill_2", KEY_SHIFT], [&"skill_3", KEY_ENTER], [&"skill_signature", KEY_SPACE], [&"drink_heal", KEY_SHIFT]]:
+			for row: Array in [[&"skill_1", KEY_SPACE], [&"skill_2", KEY_SHIFT], [&"skill_3", KEY_ENTER], [&"skill_signature", KEY_BACKSPACE], [&"drink_heal", KEY_CAPSLOCK]]:
 				var action: StringName = row[0]
 				var code: Key = row[1]
 				var key: InputEventKey = InputEventKey.new()
@@ -72,8 +72,9 @@ func _check_meter(view: Vector2i) -> void:
 		var cap: int = Skills.resource_cap(class_id)
 		check(x > SkillRow.METER.position.x and x < SkillRow.METER.end.x, "%s: the line on the meter" % class_id)
 		if cap > 0:
-			var full: Callable = func(n: int) -> int: return SkillRow.METER.position.x + ceili(float(n) / cap * SkillRow.METER.size.x)
-			check(int(full.call(cost)) == x and int(full.call(cost - 2)) < x, "%s: what pays for R ends at it, what does not ends before it" % class_id)
+			var paid: int = ceili(float(cost) / cap * SkillRow.METER.size.x)
+			var short: int = ceili(float(cost - 2) / cap * SkillRow.METER.size.x)
+			check(SkillRow.METER.position.x + paid == x and short < paid, "%s: what pays for R ends at it, what does not ends before it" % class_id)
 		else:
 			check_eq(x, SkillRow.METER.position.x + cost * SkillRow.LEAF_STEP - 1, "%s: after the last leaf R takes" % class_id)
 		var key: Rect2i = SkillRow.cost_key(class_id)

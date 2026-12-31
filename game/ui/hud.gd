@@ -2620,9 +2620,9 @@ func _draw_heal_slot() -> void:
 	if next != null:
 		if next.grade == ItemDB.Grade.FINE:
 			canvas.draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), FINE_MARK)
-		draw_count(canvas, Potions.heal_count(inventory), o + HEAL_COUNT_AT)
+		draw_count(canvas, Potions.heal_count(inventory), r.position + SkillRow.HEAL_COUNT_AT if SkillRow.on() else o + HEAL_COUNT_AT)
 		if not vow_mark(next).is_empty():
-			draw_breaks(canvas, o)
+			draw_breaks(canvas, o - Vector2i(SkillRow.BREAKS_LEFT if SkillRow.on() else 0, 0))
 	if not SkillRow.on():
 		_draw_key_small(o, skill_key_small(key_name(HEAL_ACTION)))
 	var plate: Rect2i = heal_key_plate(inventory.hotbar_size, view)
