@@ -1624,13 +1624,20 @@ func shrine_hp_at(t: float) -> int:
 	return hp
 
 
-## The priest at prayer, the chapel's or the procession's, for those who draw his ring and his halo (ring_px, fill): the mirror's are never stepped.
+## The priest at prayer, the chapel's or the procession's, and who puts a lamp out, for those who draw his ring and his halo (ring_px, fill): the mirror's are never stepped.
 func _sample_prayer() -> void:
 	var him: HereticSim = null
 	for h: HereticSim in arena.heretics:
 		if h.prayer > 0:
 			him = h
 	if map == Config.MAP_SURFACE:
+		var snuffs: bool = him != null and him.kind != HereticSim.PRIEST
+		if arena.snuffer == null:
+			arena.snuffer = Snuffer.new()
+		arena.snuffer.him = him if snuffs else null
+		arena.snuffer.stood = mini(him.prayer, Snuffer.STANDS_TICKS) if snuffs else 0
+		if snuffs:
+			him = null
 		if arena.procession == null:
 			arena.procession = Procession.new()
 		arena.procession.priest = him

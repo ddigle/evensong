@@ -118,12 +118,14 @@ var march: PackedVector2Array = []
 var pace: float = 1.0
 ## It prays and sees nobody (Chapel, Procession; the host's AI only, not saved).
 var praying: bool = false
-## How long the prayer has run whose ring closes on this priest (ticks; 0: none; Arena.step from Chapel.prayed or Procession.prayed; sent). Not saved.
+## How long the prayer has run whose ring closes on this priest (ticks; 0: none; Arena.step from Chapel.prayed or Procession.prayed; of who puts a lamp out Snuffer.stood; sent). Not saved.
 var prayer: int = 0
 ## It minds nobody and goes its march (Procession's priest; not saved).
 var devout: bool = false
 ## It runs for help and minds nobody on its way (Runner); it ran or was called once (both not saved).
 var errand: bool = false
+## The "!" over it for this many ticks more: it has just turned on somebody (Snuffer; not saved).
+var startled: int = 0
 ## It carries the load of the day (Hauler), and runs with it (both not saved: neither is he).
 var laden: bool = false
 var flees: bool = false

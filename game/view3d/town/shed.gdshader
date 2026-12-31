@@ -79,7 +79,7 @@ void vertex() {
 	vec2 veil_q = house_veil(MODEL_MATRIX, VERTEX); veil_k = veil_q.x; veil_b = veil_q.y;
 	lp = VERTEX;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	fore = smoothstep(4.6, 7.0, dot(LOOK_FROM, w - FEET)) * step(distance(CAMERA_POSITION_WORLD, FEET), PLAY_DEEP * 1.29);    // not from high up
+	fore = PLAY_BLUR * smoothstep(4.6, 7.0, dot(LOOK_FROM, w - FEET)) * step(distance(CAMERA_POSITION_WORLD, FEET), PLAY_DEEP * 1.29);    // not from high up
 	clear_ = clears.x > 0.0 && (PROJECTION_MATRIX[3][3] > 0.5 || distance(CAMERA_POSITION_WORLD, FEET) < PLAY_DEEP * 1.29) ? 1.0 : 0.0;
 	float sway = max(UV2.x, 0.0);
 	VERTEX.x += sway * sin(town_clock * 2.2 + w.x * 1.3 + w.z);
