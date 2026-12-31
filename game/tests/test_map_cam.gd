@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	if check(View3D.live == view and MapCam.now == MapCam.LAND, "the village has the land's camera"):
 		await _check_heads(main, view, "in the open")
 		_check_bare_ground(main, view, "in the open")
+		_check_banks(main, view)
 		main.travel(Config.MAP_DUNGEON)
 		await await_frames(3)
 		check(MapCam.now == MapCam.CAVE and view.cave != null and main.current_world().data.size == Config.WIDE_DUNGEON_SIZE, "its dungeon the cave's")
@@ -94,6 +95,33 @@ static func _hits(from: Vector2, mouse: Vector2, feet: Vector2) -> bool:
 	return Combat.points_at(from, Combat.aim_vector(Combat.aim_code(mouse - Combat.aim_origin(from))), 200.0, feet, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX)
 
 
+## By how many degrees, from where it begins, a shot from `start` along `way` is seen to pass beside the mouse: over a bank its picture is no straight line.
+static func beside(view: View3D, start: Vector2, way: Vector2, mouse: Vector2) -> float:
+	var at: PackedVector2Array = PackedVector2Array()
+	for i: int in 65:
+		at.append(view.cam.unproject_position(view.ground.at(start + way * i * 4.0, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise) + view.position))
+	var near: float = INF
+	for i: int in 64:
+		near = minf(near, Geometry2D.get_closest_point_to_segment(mouse, at[i], at[i + 1]).distance_to(mouse))
+	return rad_to_deg(atan(near / mouse.distance_to(at[0])))
+
+
+## The same where a bank rises before him and one falls away behind him, as by the river (the village's own art has such; without it the land is flat).
+func _check_banks(main: Main, view: View3D) -> void:
+	var hm: PackedFloat32Array = PackedFloat32Array()
+	for j: int in 81:
+		for i: int in 81:
+			hm.append(14.0 * smoothstep(46.0, 50.0, i) + 10.0 * (1.0 - smoothstep(28.0, 34.0, j)) - 8.0 * smoothstep(46.0, 49.0, j))
+	var hill: Ground3D = Ground3D.new()
+	hill.set_heights(hm, 81, 81, 4.0, Vector2(320, 320), main.player.sim_position - Vector2(160, 160))
+	var was: Ground3D = view.ground
+	view.ground = hill
+	_check_bare_ground(main, view, "among banks")
+	view.ground = was
+	view._off = Vector2.INF
+	view._follow(1.0)
+
+
 ## An arrow, and the staff's light, at bare ground is seen to go through the mouse, near as far. (A swing takes the ground itself, as every tile and every point does.)
 func _check_bare_ground(main: Main, view: View3D, where: String) -> void:
 	main.process_mode = Node.PROCESS_MODE_DISABLED
@@ -123,8 +151,7 @@ func _check_bare_ground(main: Main, view: View3D, where: String) -> void:
 				continue  # rock, a bank or somebody before it; or on himself, where a px is many degrees
 			p.inventory.selected = 0
 			var way: Vector2 = Combat.aim_vector(p.make_frame(Vector2i.ZERO, meant, true, false, false).aim)
-			var seen: Vector2 = view.cam.unproject_position(view.ground.at(Combat.body_point(feet) + way * 40.0, lift) + view.position) - from
-			off = maxf(off, absf(rad_to_deg(seen.angle_to(mouse - from))))
+			off = maxf(off, beside(view, Combat.body_point(feet), way, mouse))
 			tries += 1
 			var shoots: int = p.make_frame(Vector2i.ZERO, meant, true, false, false).aim
 			p.inventory.selected = 2
@@ -141,7 +168,7 @@ func _check_bare_ground(main: Main, view: View3D, where: String) -> void:
 	p._aim_past = Vector2.ZERO
 	p.inventory.slots = bag
 	p.inventory.selected = hand
-	check(tries > 200 and worst < 2.0, "%s: a shot at bare ground goes through the mouse (%d tries, degrees off at most, %s)" % [where, tries, ", ".join(said)])
+	check(tries > 200 and worst < 1.5, "%s: a shot at bare ground goes through the mouse (%d tries, degrees off at most, %s)" % [where, tries, ", ".join(said)])
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 
 
