@@ -1,0 +1,2 @@
+shot|first|--map=new --seed=9 --time=9000 --class=paladin --test-gear=talents --test-altar-tier=2 --test-no-creatures --weather=clear
+shot|over|--map=new --seed=9 --time=9000 --class=archer --test-gear=talents_over --test-altar-tier=2 --test-no-creatures --weather=clear

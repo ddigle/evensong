@@ -3,7 +3,7 @@ extends Control
 ## 2-2 (game-concept §14 "시작 메뉴(월드·캐릭터 만들기와 고르기)", 판정 "명령줄 없이 혼자 시작하는가"): the root of scenes/title.tscn, the
 ## project's main scene. With any command-line flag (tests, bots, sessions, screenshots: CliOptions.wants_title) it hands over to
 ## scenes/main.tscn at once, as the game started before; with none (or --title) it is the start menu:
-##   첫 화면: 시작하기 / 설정 / 끝내기
+##   첫 화면: 시작하기 / 설정 / 게임 끄기
 ##   캐릭터 고르기: the saved characters (name · class; one that does not load is shown and cannot be picked), 새 캐릭터, 지우기 (twice; R91: one that
 ##     holds a boss's relic asks once more, with what goes with it)
 ##   새 캐릭터: name, class (● §2: fixed for good), hair and outfit colour (● brief §5.6 R64, BodyColors) with a walking preview
@@ -24,7 +24,7 @@ const NAME_HEIGHT: int = 40
 const TEXT_WIDTH: int = 274
 ## A save in the lists that does not load; one that is whole and that only this build cannot read (a newer one wrote it: _why_not).
 const NOT_LOADING: String = "열 수 없음"
-const OTHER_BUILD: String = "이 빌드로는 열 수 없음"
+const OTHER_BUILD: String = "이 버전으로는 열 수 없음"
 ## R91 (사람이 정함): said before a character that holds a boss's relic is deleted ({relic} with its particle): the boss does not come back.
 const RELIC_GOES: String = "이 캐릭터가 {relic} 가지고 있습니다. 지우면 함께 사라집니다. 우두머리는 다시 나오지 않으므로 그 월드의 제단을 더 올리지 못할 수 있습니다."
 const NOT_DELETED: String = "지우지 못했습니다. 다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요."
@@ -262,7 +262,7 @@ func _build_main() -> Control:
 	p.add_child(box)
 	box.add_child(MenuTheme.button("시작하기", show_screen.bind(Screen.CHARACTERS)))
 	box.add_child(MenuTheme.button("설정", show_screen.bind(Screen.SETTINGS)))
-	box.add_child(MenuTheme.button("끝내기", get_tree().quit))
+	box.add_child(MenuTheme.button("게임 끄기", get_tree().quit))
 	if not last_error.is_empty():
 		box.add_child(MenuTheme.label(MenuTheme.wrap(last_error, TEXT_WIDTH), MenuTheme.ERROR_INK))
 		last_error = ""
@@ -325,7 +325,7 @@ func _build_room() -> Control:
 	box.add_child(_room_title)
 	_room_addresses = AddressBox.new()
 	box.add_child(_room_addresses)
-	box.add_child(MenuTheme.label("모두 같은 빌드, 서로 다른 직업이어야 합니다", UiText.DIM))
+	box.add_child(MenuTheme.label("모두 게임 버전이 같고 직업은 서로 달라야 합니다", UiText.DIM))
 	box.add_child(MenuTheme.label("처음 열 때 방화벽 창이 뜨면 허용하세요", UiText.DIM))
 	_room_error = _quiet_label(box, MenuTheme.ERROR_INK)
 	var row: HBoxContainer = HBoxContainer.new()
@@ -343,7 +343,7 @@ func _build_join() -> Control:
 	box.add_child(_join_title)
 	box.add_child(MenuTheme.label("방을 연 친구가 알려 준 주소", UiText.DIM))
 	_join_address = LineEdit.new()
-	_join_address.placeholder_text = "예: 100.x.x.x"
+	_join_address.placeholder_text = "예: 100.64.0.7"
 	_join_address.max_length = 120
 	_join_address.keep_editing_on_text_submit = true  # Enter on a bad address: the next key still goes into the field
 	_join_address.text_submitted.connect(func(_t: String) -> void: join())
@@ -439,13 +439,13 @@ func _build_new_character() -> Control:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(left)
 	_char_name = LineEdit.new()
-	_char_name.placeholder_text = "이름 (한글·영문 소문자·숫자)"
+	_char_name.placeholder_text = "캐릭터 이름 (한글·영문 소문자·숫자)"
 	_char_name.max_length = Config.SAVE_NAME_MAX
 	_char_name.keep_editing_on_text_submit = true  # playtest 12-11: Enter on a refused name, the next key still goes into the field
 	_char_name.text_submitted.connect(func(_t: String) -> void: create_character())
 	_typed_at_once(_char_name)
 	left.add_child(_char_name)
-	left.add_child(MenuTheme.label("직업 (바꿀 수 없음)", UiText.DIM))
+	left.add_child(MenuTheme.label("직업 (만든 뒤에는 바꿀 수 없음)", UiText.DIM))
 	var classes: GridContainer = GridContainer.new()
 	classes.columns = 3
 	left.add_child(classes)
@@ -499,14 +499,14 @@ func _build_new_world() -> Control:
 	var box: VBoxContainer = _panel(220)
 	box.add_child(MenuTheme.label("새 월드", UiText.GOLD))
 	_world_name = LineEdit.new()
-	_world_name.placeholder_text = "이름 (한글·영문 소문자·숫자)"
+	_world_name.placeholder_text = "월드 이름 (한글·영문 소문자·숫자)"
 	_world_name.max_length = Config.SAVE_NAME_MAX
 	_world_name.keep_editing_on_text_submit = true  # playtest 12-11: like the character's name; Enter tries it like 만들기
 	_world_name.text_submitted.connect(func(_t: String) -> void: create_world())
 	_typed_at_once(_world_name)
 	box.add_child(_world_name)
 	_world_seed = LineEdit.new()
-	_world_seed.placeholder_text = "시드 (비우면 무작위)"
+	_world_seed.placeholder_text = "지형 번호 (비우면 새 지형)"
 	_world_seed.max_length = 18
 	_world_seed.keep_editing_on_text_submit = true
 	_world_seed.text_submitted.connect(func(_t: String) -> void: create_world())
@@ -666,7 +666,7 @@ func world_rows() -> Array[Array]:
 	var out: Array[Array] = []
 	for n: String in store.world_names():
 		var s: WorldSave.Saved = WorldSave.load_from(store.world_path(n))
-		var what: String = "시드 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
+		var what: String = "지형 번호 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
 		out.append([n, "%s · %s" % [cut_name(n), what], s.ok()])
 	return out
 
@@ -948,7 +948,7 @@ func create_world() -> bool:
 	var why: String = _name_refusal(n, SaveStore.name_refusal(n).is_empty() and SaveStore.exists(store.world_path(n)))
 	var seed_text: String = _world_seed.text.strip_edges()
 	if why.is_empty() and not seed_text.is_empty() and not seed_text.is_valid_int():
-		why = "시드는 숫자로"
+		why = "지형 번호는 숫자로"
 	_world_error.text = why
 	if not why.is_empty():
 		return false

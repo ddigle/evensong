@@ -326,7 +326,7 @@ static func item_warns(id: StringName) -> String:
 static func used_at(id: StringName) -> String:
 	var out: PackedStringArray = []
 	for r: Crafting.Recipe in Crafting.recipes():
-		if r.is_repair() or r.sets_fight() or out.has(station(r.station)):  # money is no material, and a call (the tomb's too) is a secret till then
+		if r.is_repair() or r.sets_fight() or r.rune > 0 or out.has(station(r.station)):  # money is no material, and a call (the tomb's too) is a secret till then
 			continue
 		for i: Crafting.Ingredient in r.inputs:
 			if i.items().has(id):
@@ -355,6 +355,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
 		"hand": GameSettings.action_label(&"craft_hand"), "swap": GameSettings.action_label(&"hotbar_swap"),
+		"heal_key": GameSettings.action_label(&"drink_heal"),
 		"pad_pin": Pad.label(Pad.PIN), "pad_mark": Pad.label(Pad.MARK),
 		"skill_1": GameSettings.action_label(&"skill_1"),  # playtest 12-11: the herbalist's throw on the potions' cards
 	}
@@ -523,7 +524,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS]
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 한꺼번에 5회까지", "craft_or_many": "클릭: 1회 · Shift+클릭: 5회", "craft_n": "Shift+클릭: {n}회", "craft_n_spares": "Shift+클릭: {n}회 · 상급은 남김", "craft_or_n": "클릭: 1회 · Shift+클릭: {n}회", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
+	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 한꺼번에 5회까지", "craft_or_many": "클릭: 1회 · Shift+클릭: 5회", "craft_n": "Shift+클릭: {n}회", "craft_n_spares": "Shift+클릭: {n}회 · 상급은 남김", "craft_or_n": "클릭: 1회 · Shift+클릭: {n}회", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "talent": "클릭 · {f} · Enter: 새기기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
 	"pin": "{drop}: 재료 메모", "unpin": "{drop}: 메모 끄기", "pad_pin": "{pad_pin}: 재료 메모", "pad_unpin": "{pad_pin}: 메모 끄기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기", "wear": "Shift+클릭: 입기",
@@ -533,6 +534,8 @@ const HINTS: Dictionary[String, String] = {
 	"suit": "{hand}: 갈아입기", "suit_short": "{hand}: 입기",
 	"stay": "우클릭: 가방에 남겨 두기", "unstay": "우클릭: 남겨 두지 않기", "pad_stay": "{pad_mark}: 가방에 남겨 두기", "pad_unstay": "{pad_mark}: 남겨 두지 않기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
+	"pad_drop": "{pad_mark}: 내려놓기",
+	"heal": "{heal_key}: 무기를 든 채 마시기",  # ● R124
 }
 ## Where a Shift+click on armour puts it on at once (Main.wear_slot), before its hint on the empty armour slot's card (InfoCard.of_armor):
 ## the whole bag (format-29: in a session too, where it was the hotbar alone).
@@ -820,6 +823,8 @@ static func recipe(r: Crafting.Recipe) -> String:
 		return ALTAR_RAISE % (r.from_tier() + 1)
 	if r.is_repair():
 		return item(r.repair) + " " + REPAIR
+	if r.rune > 0:
+		return item(r.output) + " · " + talent(r.rune)
 	return item(r.output, r.out_grade) + (" ×%d" % r.out_count if r.out_count > 1 else "")
 
 
@@ -842,6 +847,9 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 	if r.is_repair():
 		var words: PackedStringArray = item(r.repair).split(" ", false)
 		return words[words.size() - 1] + " " + REPAIR
+	if r.rune > 0:  # its own name, as wide as the anvil's window has room for beside three materials; its card says the rest
+		var name_of: String = talent(r.rune)
+		return name_of if UiText.width(name_of) <= TALENT_ROW_W else name_of.replace("두 번", "두번")
 	if r.moves():
 		return MOVE_ROW % ELEMENTS[Element.of(r.output)]
 	if r.enchants():  # R89: "은 검 · 불", with its tier: the bag may hold an iron one too, and both rows stand there
@@ -922,6 +930,8 @@ static func recipe_does(r: Crafting.Recipe, class_id: String = "") -> String:
 		return "닳은 장비의 내구를 모두 채웁니다."
 	if r.moves():
 		return MOVE_DOES
+	if r.rune > 0:
+		return talent_does(r.rune)
 	if r.enchants():
 		return element_does(r.output) + " " + ELEMENT_GOES
 	if not r.is_upgrade():
@@ -1699,6 +1709,46 @@ const TRICKS: Dictionary[StringName, Array] = {
 	&"knife": ["두 번 베는 칼", "물러서는 칼"], &"crossbow": ["세 발 쏘는 활", "넓은 활"], &"firebomb": ["두 개의 불", "불의 고리"],
 	&"flagellant": ["두 번의 돌진", "피의 서약"], &"priest": ["여럿을 덮는 손", "일으키는 기도"], &"hound": ["두 번의 이빨", "우두머리"],
 	&"bloated": ["넓은 웅덩이", "흩어지는 몸"], &"root": ["세 갈래 침", "숨는 뿌리"]}
+## The talents (Talents), each named after the trick it is. ○ words.
+const TALENT_DOES: Array[String] = ["", "대시로 피한 뒤의 첫 타격이 보통 적을 멈춥니다.",
+	"쓰러뜨리면 {tiles}칸 안의 보통 적이 {cower} 움츠립니다.", "내가 밟고 선 웅덩이는 두 배로 빨리 마릅니다.", "웅덩이 안에서는 적이 나를 절반 거리에서 알아봅니다."]
+## And what the piece's own card has the room to add.
+const TALENT_MORE: Array[String] = ["", " 기본 공격만, 피한 지 {slip} 안에.", " 기본 공격만, 적마다 한 번.", "", ""]
+const TALENT_STAYS: String = "부서져도 남습니다."
+const TALENT_ROW: String = "재능 · %s"
+const TALENT_ROW_W: int = 55
+const TALENT_ALONE: String = " (혼자 할 때만)"
+const TALENT_GOES: String = "{name} 대신 새깁니다."
+const TALENT_COUNT: String = "정예 {kind} {n}/{need} · 다 잡으면 재능이 열립니다"
+const TALENT_OPEN: String = "{kind}의 재능 둘이 열렸습니다 · 모루에서 은 {part}에 새기세요"
+const TALENT_KINDS: Dictionary[StringName, String] = {&"hound": "타락한 개", &"bloated": "부푼 자", &"root": "뿌리 아가리"}
+
+
+static func talent(rune: int) -> String:
+	return TRICKS[Talents.kind_of(rune)][(rune - 1) % 2]
+
+
+static func talent_does(rune: int, whole: bool = false) -> String:
+	return (TALENT_DOES[rune] + (TALENT_MORE[rune] if whole else "")).format({"tiles": roundi(Config.TALENT_COWER_PX / Config.TILE),
+		"cower": span(Config.TALENT_COWER_TICKS), "slip": "%.1f초" % (float(Config.TALENT_SLIP_TICKS) / Config.NET_TICK_RATE)})
+
+
+## What is cut into `s`, for its card ("": nothing, or nothing this build knows). `alone`: it does nothing where he is.
+static func talent_of(s: ItemStack, alone: bool = false) -> String:
+	return TALENT_ROW % talent(s.rune) + (TALENT_ALONE if alone else "") if Talents.fits(s.id, s.rune) else ""
+
+
+static func talent_goes(rune: int) -> String:
+	return TALENT_GOES.format({"name": talent(rune)})
+
+
+## The `n`th elite of `kind` fell.
+static func talent_count(kind: StringName, n: int) -> String:
+	var part: int = Talents.PART_OF[Talents.KINDS.find(kind)]
+	return (TALENT_COUNT if n < Config.TALENT_ELITES else TALENT_OPEN).format({"kind": TALENT_KINDS[kind], "n": n, "need": Config.TALENT_ELITES,
+		"part": "무기" if part < 0 else PARTS[Gear.PARTS[part]]})
+
+
 ## A relic came into the bag: what it is for (Hud._watch_relics), and why a click with one in hand does nothing.
 const RELIC_GOT: Dictionary[StringName, String] = {
 	Config.BOSS_RELIC: "성유물을 얻었습니다 · 성물 제작대에서 제단을 1단계로 올리세요",
@@ -1930,7 +1980,7 @@ const SKILL_REFUSALS: Dictionary[String, String] = {
 	Skills.WHY_FULL_HP: "체력 가득", Skills.WHY_NO_ARENA: "쓸 수 없음", Skills.WHY_BROKEN: "무기가 부서짐", Skills.WHY_PRAYING: "기도 중",
 	Skills.WHY_CUT: "맞아서 끊김 · 다시 쓸 수 있음",  # playtest2 dungeon2-q5
 	Skills.WHY_NO_FOE: "겨눈 곳에 적이 없음", Skills.WHY_NO_ROOM: "적의 뒤로 갈 길이 없음", Skills.WHY_NONE_IN_REACH: "닿는 적이 없음",
-	Potions.WHY_NOT_POTION: "던질 물약을 손에 드세요", Potions.WHY_HERBALIST: "약초사만", Potions.WHY_GONE: "물약 없음",
+	Potions.WHY_NOT_POTION: "던질 물약을 손에 드세요", Potions.WHY_HERBALIST: "약초사만", Potions.WHY_GONE: "물약 없음", Potions.WHY_NO_HEAL: "회복 물약 없음",
 	Potions.WHY_NOT_UP: "쓰러짐", Potions.WHY_STRONGER: "더 센 효과 중", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
 }
 const RESOURCES: Dictionary[String, String] = {
@@ -1981,7 +2031,7 @@ const REFUSALS: Dictionary[String, String] = {
 	WorldItems.WHY_NO_ROOM: "둘레에 내려놓을 자리가 없습니다", WorldItems.WHY_BODY: "누가 서 있습니다",
 	WorldItems.WHY_BOSS_HOME: "쓰러진 방 주인의 자리입니다 · 비워 두세요",
 	WorldItems.WHY_TOO_CLOSE: "같은 것이 너무 가까이 있습니다", WorldItems.WHY_RESERVED: "사람이 나타나는 자리입니다",
-	WorldItems.WHY_WORN: "닳은 장비는 내려놓을 수 없습니다", SessionHost.WHY_SLOT_CHANGED: "가방이 방금 바뀌었습니다 · 다시 누르세요",
+	WorldItems.WHY_WORN: "닳은 장비는 내려놓을 수 없습니다", WorldItems.WHY_CUT_IN: "재능을 새긴 장비는 내려놓을 수 없습니다", SessionHost.WHY_SLOT_CHANGED: "가방이 방금 바뀌었습니다 · 다시 누르세요",
 	# playtest: interact (craft-2)
 	WorldItems.WHY_SELF: "한 칸 물러서서 놓으세요", WorldItems.WHY_VILLAGE: "마을의 길과 집에는 놓을 수 없습니다 · 빈 풀밭에 놓으세요",
 	Gear.WHY_NOT_ARMOR: "입는 것이 아닙니다", Gear.WHY_NO_ARMOR: "입은 것이 없습니다", Gear.WHY_BROKEN: "부서졌습니다 · 모루에서 고치세요",
@@ -2022,7 +2072,7 @@ const REFUSALS: Dictionary[String, String] = {
 	# Crafting.
 	Crafting.WHY_NO_STATION: "제작대 곁이 아닙니다", Crafting.WHY_LOCKED: "아직 모르는 제작법입니다 · 재료를 먼저 얻으세요",
 	Crafting.WHY_MISSING: "재료가 모자랍니다", Crafting.WHY_NO_ROOM: "넣을 자리가 없습니다", Crafting.WHY_BAD_RECIPE: "없는 제작법입니다",
-	Crafting.WHY_NOTHING_TO_REPAIR: "고칠 것이 없습니다", Crafting.WHY_BROKEN_PIECE: "부서진 장비입니다. 모루에서 먼저 고치세요", Crafting.WHY_HAS_ELEMENT: "이미 이 원소를 입혔습니다",
+	Crafting.WHY_NOTHING_TO_REPAIR: "고칠 것이 없습니다", Crafting.WHY_BROKEN_PIECE: "부서진 장비입니다. 모루에서 먼저 고치세요", Crafting.WHY_HAS_ELEMENT: "이미 이 원소를 입혔습니다", Crafting.WHY_HAS_TALENT: "이미 이 재능을 새겼습니다",
 	Crafting.WHY_NO_REPAIR: "지금은 고칠 수 없습니다",
 	Crafting.WHY_NO_CALL: "여기서는 아직 부를 수 없습니다", Crafting.WHY_CALLED: "이미 제 방에서 기다립니다", Crafting.WHY_CALL_PAID: "값을 이미 냈습니다 · 제 방에서 기다립니다", Crafting.WHY_CALL_AWAKE: "싸우는 중입니다 · 잠들면 낼 수 있습니다",
 	Crafting.WHY_ROOM_TAKEN: "그 방에 누가 있습니다 · 나온 다음 부르세요", Crafting.WHY_ROOM_BUILT: "방 주인과 기둥이 설 자리에 놓인 것을 치우세요",
@@ -2047,7 +2097,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Purify.WHY_FLINCH: "움찔하는 중에는 정화할 수 없습니다 · 잠시 뒤에 누르세요",  # playtest2 dungeon2-1
 	Purify.WHY_FLINCH_POOL: "움찔하는 중에는 정화할 수 없습니다 · 웅덩이에서 나오세요",
 	Purify.WHY_CLEARED: "그새 오염이 사라졌습니다",  # playtest2 dungeon2-q2
-	Potions.WHY_NOT_POTION: "물약이 아닙니다", Potions.WHY_FULL_HP: "체력이 이미 가득합니다", Potions.WHY_STRONGER: "더 센 효과가 남아 있습니다",
+	Potions.WHY_NOT_POTION: "물약이 아닙니다", Potions.WHY_FULL_HP: "체력이 이미 가득합니다", Potions.WHY_NO_HEAL: "회복 물약이 없습니다", Potions.WHY_STRONGER: "더 센 효과가 남아 있습니다",
 	Potions.WHY_NOT_DRINKABLE: "마실 수 없는 물약입니다",
 	Potions.WHY_GONE: "물약이 없습니다",
 	Meal.WHY_FOES: "적이 쫓는 동안에는 먹을 수 없습니다 · 급하면 물약이나 날고기", Meal.WHY_HURT: "맞은 뒤 {meal_wait} 동안은 먹을 수 없습니다", Meal.WHY_EATING: "먹은 것이 아직 체력을 채우고 있습니다", Meal.WHY_FED: "아직 든든합니다 · {soup_again} 아래로 남으면 또 먹습니다",
@@ -2489,9 +2539,12 @@ const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 ## The panel that chooses it: a row with nothing in it yet, and where it is changed.
 const CHOICE_ROW_NONE: String = "아직 없음"
-## At the end of a row of the choice panel: the one key 3 is, one it can be, one that still waits for so many cells of the page. PROVISIONAL words.
+## At the end of a row of the choice panel: the one key 3 is, one it can be, one he can change to where he stands (the altar's light), one that still
+## waits for so many cells of the page. PROVISIONAL words.
 const CHOICE_ROW_WORN: String = "{three} 키에 있음"
-const CHOICE_ROW_OPEN: String = "제단 빛 안에서 바꾸기"
+const CHOICE_ROW_OPEN: String = "제단 빛 안에 서야 바꿈"
+const CHOICE_ROW_NOW: String = "{three} 키 눌러 바꾸기"
+const CHOICE_ROW_NOW_PAD: String = "골라서 A로 바꾸기"  # in a window the shoulders turn the hotbar (Pad._window_button)
 const CHOICE_ROW_WAITS: String = "그림 {n}개 더 채우기"
 ## A choice skill his page has not opened yet (Config.CHOICE_OPENS), on the locked slot's card and on its own. PROVISIONAL words, as the two below.
 const CHOICE_SHUT: String = "컬렉션({key}) · {page} 쪽의 그림 {need}개를 채우면 열립니다 · 지금 {have}개"

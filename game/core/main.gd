@@ -936,6 +936,7 @@ func spawn(local_class: String) -> void:
 	player.name = &"LocalPlayer"
 	player.controls = true
 	player.potions_on = true  # M6a: offline only until M6b
+	player.heal_key_on = true
 	player.farming_on = true  # M5a (M5c: a session's local player too, _on_local_player_ready)
 	player.purify_on = true  # M5b (M5c: likewise)
 	player.gear_on = true  # M7a (M7c: a session's local player too)
@@ -1026,6 +1027,7 @@ func _bind(p: Player) -> void:
 			hud.chest.suit = character.suit.copy()
 			hud.chest.loadout = character.loadout.copy()
 			vow = character.vow.copy()
+			talents = character.talents.copy()
 		hud.vow = vow
 	marker.player = p
 	marker.map_cells = current_world().data.size
@@ -1863,20 +1865,30 @@ var _halves_until: int = 0
 ## R83 (together-8): G puts the held stack down on the aimed tile (it was the debug F7), Shift+G half of it (rounded up), so a friend can be
 ## handed part of one.
 func drop_selected(half: bool = false) -> void:
-	if not player.vitals.alive():
+	drop_slot(player.inventory.selected, half)
+
+
+## Whether the bag is open and no window with it.
+func bag_alone() -> bool:
+	return hud != null and hud.open and not crafting_open() and not chest_open() and not shop_open() and not collection_open()
+
+
+## The same of slot `slot` of the bag (a controller's, Pad.MARK).
+func drop_slot(slot: int, half: bool = false) -> void:
+	if slot < 0 or not player.vitals.alive():
 		return
-	var held: ItemStack = player.inventory.stack_at(player.inventory.selected)
+	var held: ItemStack = player.inventory.stack_at(slot)
 	var count: int = Storage.half_of(held.count) if half and held != null else 0
 	if _in_session():
 		if count > 0:
 			count = _half_sent(held)
 			if count == 0:
 				return
-		net.queue_op(request(NetProtocol.Op.DROP, player.inventory.selected, count))
+		net.queue_op(request(NetProtocol.Op.DROP, slot, count))
 		return
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	_apply_offline(WorldItems.drop(current_world().data, player.sim_position, player.inventory,
-		player.inventory.selected, count, cell), "drop", cell)
+		slot, count, cell), "drop", cell)
 
 
 ## A session's Shift+G: a request names how many, and the bag here changes only with the host's answer. Pressed again before that, half of what
@@ -3496,7 +3508,7 @@ func _attack(p: Player, item: StringName) -> void:
 		damage = Thief.damage(stack, p.skills.resource)
 		wears = Thief.second(p.skills)  # two of his blades are one blow of another's
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(current_map), 255, damage,
-		Element.working(stack) if p.gear_on else &"")
+		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE)
 	if p.gear_on and wears and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
@@ -3673,6 +3685,23 @@ func _log_boss(a: Arena) -> void:
 
 ## The deeds of this character, and the vow a boss was called back with (Vow; the character's file keeps both).
 var vow: Vow = Vow.new()
+## The talents open to this character, and the elites on the way to them (the character's file keeps it). In a session there are none of the rules yet.
+var talents: Talents = Talents.new()
+
+
+## Whose rules they are now, and a word on each elite of the second dungeon felled until its kind's talents are open.
+func _watch_talents() -> void:
+	player.talents = null if _in_session() else talents
+	for kind: StringName in talents.news:
+		var n: int = talents.felled[kind]
+		print("EVENSONG_TALENT %s %d of %d" % [kind, n, Config.TALENT_ELITES])
+		if Talents.known(kind) and n <= Config.TALENT_ELITES:
+			hud.note(NamesKo.talent_count(kind, n), Config.NOTE_GOAL_MS if n == Config.TALENT_ELITES else Config.NOTE_MS)
+			if crafting_open():
+				hud.crafting.refresh()
+	talents.news.clear()
+
+
 ## Its fight has begun since the last save: the files are to know (_tick_progress_saves), or closing the game by force would give the vow back.
 var _vow_unsaved: bool = false
 ## A session's favour not in the world's file yet, and how many were served that day when last looked (_tick_progress_saves).
@@ -4748,6 +4777,7 @@ func toggle_collection() -> void:
 		return
 	hud.collection.open_for(col, player.class_id(), hud.altar_tier)
 	if choice_plays():
+		hud.choice.in_light = in_altar_light
 		hud.choice.open_for(player)
 		if not hud.choice.chosen.is_connected(choose_skill):
 			hud.choice.chosen.connect(choose_skill)
@@ -4778,12 +4808,17 @@ func _collection_input(event: InputEvent) -> void:
 		player.take_presses()  # else the key is refused too: the panel is open
 
 
+## Whether the player stands in the altar's light, where key 3's skill is changed.
+func in_altar_light() -> bool:
+	var here: Arena = arena_here()
+	return here != null and player != null and here.in_light(player.sim_position)
+
+
 ## Choice skill `id` goes into the player's slot 3, or the panel says why not.
 func choose_skill(id: StringName) -> void:
 	if id.is_empty() or not hud.choice.visible:
 		return
-	var here: Arena = arena_here()
-	var why: String = Skills.choose_refusal(player, id, here != null and here.in_light(player.sim_position))
+	var why: String = Skills.choose_refusal(player, id, in_altar_light())
 	hud.choice.say(NamesKo.skill_refusal(why, player.class_id()) if not why.is_empty() else "")
 	if why.is_empty() and _in_session():
 		var col: Collection = world_collection()
@@ -6344,6 +6379,7 @@ func _go_offline_combat() -> void:
 		world_collection().counts_here = true
 	# M6a: offline now, so potions work (and the throw's skill key).
 	player.potions_on = true
+	player.heal_key_on = true
 	if not player.potion_refused.is_connected(_on_potion_refused):
 		player.potion_refused.connect(_on_potion_refused)
 	# M5-fix: the host went while someone else carried the altar (the host itself, or another client): this world has no
@@ -7116,6 +7152,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.chests = _craft_chests(at)
 	hud.crafting.vows = _vows_open()
 	hud.crafting.deeds = vow
+	hud.crafting.talents = null if _in_session() else talents
 	hud.crafting.whence = _whence()
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
@@ -7173,6 +7210,7 @@ func close_crafting() -> void:
 ## panel likewise (Storage.still_at). playtest2 base-2: a blow (Vitals.struck: also one a hat held against) closes the crafting, chest and shop panels (review
 ## 12-12: and the collection), which hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
 func _check_crafting() -> void:
+	_watch_talents()
 	_await_blow()
 	_watch_made()
 	_watch_chain()
@@ -10447,12 +10485,14 @@ func _character_part(why: String) -> SaveStore.Part:
 		character.suit = hud.chest.suit.copy()
 		character.loadout = hud.chest.loadout.copy()
 		character.vow = vow.copy()
+		character.talents = talents.copy()
 	elif before != null:
 		character.pinned = before.pinned
 		character.stays = before.stays.duplicate()
 		character.suit = before.suit.copy()
 		character.loadout = before.loadout.copy()
 		character.vow = before.vow.copy()
+		character.talents = before.talents.copy()
 	if before != null:
 		character.gifts = before.gifts.duplicate()
 		character.kept = before.kept.duplicate(true)

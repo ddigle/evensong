@@ -189,7 +189,7 @@ func _check_settings() -> void:
 	check_eq(GameSettings.load_from(torn).sfx, 55, "the file gone (cut off while it was put in place): the one before it")
 	# loop 12-23: a file from before an action had its key (R83: drop took G): the player's choice stays and no key does two things.
 	for row: Array in [[{"dash": "key:71"}, "dash", "drop", "Space"], [{"dash": "key:71", "interact": "key:32"}, "dash", "drop", "F"],
-			[{"interact": "key:71", "dash": "key:71"}, "dash", "drop", "Space"]]:
+			[{"interact": "key:71", "dash": "key:71"}, "dash", "drop", "Space"], [{"dash": "key:52"}, "dash", "drink_heal", "Space"]]:
 		var kept: Dictionary = row[0]
 		var cfg: ConfigFile = ConfigFile.new()
 		for action: String in kept:
@@ -499,7 +499,7 @@ func _check_title_and_start() -> void:
 	var listed: bool = rows.size() == 1 and str(rows[0][1]) == "안나 · 아처" and str(rows[0][2]) == "true"
 	check(listed, "the menu lists 안나 · 아처: %s" % str(rows))
 	var wrows: Array[Array] = t.world_rows()
-	check(wrows.size() == 1 and str(wrows[0][1]) == "w1 · 시드 7", "and w1 · 시드 7: %s" % str(wrows))
+	check(wrows.size() == 1 and str(wrows[0][1]) == "w1 · 지형 번호 7", "and w1 · 지형 번호 7: %s" % str(wrows))
 	var saved: CharacterSave.Result = CharacterSave.load_from(t.store.character_path("안나"))
 	check(saved.ok() and saved.character.hair == 2, "the colours are in 안나's file")
 	# A saved character and world: no --class, no colours, no seed (theirs).
@@ -912,6 +912,17 @@ func _check_addresses() -> void:
 		box.fill(some, 25003)
 		check(box._port.text.contains("포트 25003 (UDP)") and box._port.text.contains("Tailscale을 켜세요") == some.is_empty(),
 			"the port is told with %d address(es): %s" % [some.size(), box._port.text])
+	box.fill(RoomAddress.rank(rows), Config.DEFAULT_PORT)
+	check_eq(box._port.text, AddressBox.FAR_READY, "the usual port is nobody's to type")
+	box.fill([["192.168.0.1", RoomAddress.LAN]] as Array[Array], Config.DEFAULT_PORT)
+	check_eq(box._port.text, AddressBox.FAR_NEEDS, "without a Tailscale address: what a friend elsewhere needs")
+	var beside: AddressBox = AddressBox.new()  # the pause menu's, with the longest line of who is in the room at its side
+	beside.small = true
+	beside.theme = MenuTheme.get_theme()
+	add_node(beside)
+	beside.fill([["100.100.100.100", RoomAddress.TAILSCALE], ["192.168.100.112", RoomAddress.LAN]] as Array[Array], Config.DEFAULT_PORT)
+	var wide: float = beside.get_combined_minimum_size().x + PauseMenu.ROOM_GAP + NamesKo.ROOM_LINE_MAX_W + 2.0 * MenuTheme.get_theme().get_stylebox(&"panel", &"PanelContainer").get_minimum_size().x
+	check(wide <= 480.0, "a host's pause menu fits the screen (%d px)" % wide)
 	var path: String = GameSettings.file_for(_dir)
 	var s: GameSettings = GameSettings.load_from(path)
 	check(s.addresses.is_empty(), "no address yet")
@@ -938,8 +949,8 @@ func _client_session() -> NetSession:
 
 func _check_reasons() -> void:
 	var taken: PackedStringArray = ["paladin", "archer"]
-	for row: Array in [[NetProtocol.Refusal.FULL, "가득"], [NetProtocol.Refusal.VERSION, "모두 같은 빌드"], [NetProtocol.Refusal.CLASS_TAKEN, "다른 캐릭터로"],
-			[NetProtocol.Refusal.CHARACTER, "이 캐릭터를 읽지 못했습니다"], [NetProtocol.Refusal.CLASS, "같은 빌드"], [NetProtocol.Refusal.BAD_HELLO, "같은 빌드"]]:
+	for row: Array in [[NetProtocol.Refusal.FULL, "가득"], [NetProtocol.Refusal.VERSION, "모두 게임 버전이 같아야"], [NetProtocol.Refusal.CLASS_TAKEN, "다른 캐릭터로"],
+			[NetProtocol.Refusal.CHARACTER, "이 캐릭터를 읽지 못했습니다"], [NetProtocol.Refusal.CLASS, "게임 버전이 같아야"], [NetProtocol.Refusal.BAD_HELLO, "게임 버전이 같아야"]]:
 		var refusal: NetProtocol.Refusal = row[0]
 		var s: NetSession = _client_session()
 		s.client.on_refused(NetProtocol.encode_refusal(refusal, taken, "slot 3: unknown item 200"))
@@ -962,7 +973,7 @@ func _check_reasons() -> void:
 	late.client.receiver.chunks = 3
 	check(RoomText.ended(late, late.end_reason, NetSession.EXIT_FAILED).contains("월드를 다 받지"), "the world did not come whole")
 	check(RoomText.ended(late, "lost the host", NetSession.EXIT_FAILED).contains("끊겼습니다"), "the host went while joining")
-	check(RoomText.ended(late, "world mismatch: x", NetSession.EXIT_WORLD_MISMATCH).contains("같은 빌드"), "another world")
+	check(RoomText.ended(late, "world mismatch: x", NetSession.EXIT_WORLD_MISMATCH).contains("게임 버전이 같아야"), "another world")
 	check_eq(RoomText.ended(late, "left", NetSession.EXIT_OK), "", "left or cancelled: nothing to say")
 	# format-29 (review 6): a welcome this build does not read: another build's words, here one that names a dungeon generator this game has
 	# not. On a real join the world's chunks came before it, so the count of them must not make it "the world did not come whole".
