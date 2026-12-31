@@ -9,8 +9,8 @@ const STAR_LIGHT: Color = Color8(0xe4, 0xee, 0xe8)
 ## How far (px) a frozen tile's plate reaches over the wet pixels of the bank beside it.
 const BANK_PX: int = 6
 const ORE_COLORS: Array[Color] = [Color.TRANSPARENT, Color8(0xe0, 0x86, 0x3a), Color8(0xd8, 0xbf, 0x96), Color8(0xe4, 0xee, 0xf4)]
-## An elite's (mark).
-const MARK: Color = Color8(0xe8, 0x5c, 0x7c)
+## An elite's (mark, ShotMarks). PROVISIONAL (by eye).
+const MARK: Color = Color8(0xff, 0x7a, 0x94)
 const STAR: PackedStringArray = ["..o..", "..o..", "oooOo", "..o..", "..o.."]
 
 var data: WorldData
@@ -24,7 +24,7 @@ var sensed: Array[Vector2i] = []
 var sense_left: int = 0
 ## Of a room in the rock (BuriedRoom.sensed): what lies there.
 var buried: Dictionary[Vector2i, StringName] = {}
-## The elites he is shown through the rock (Talents.marks).
+## Where an elite he is told of is under the ground (Talents.sunk).
 var marked: Array[Vector2i] = []
 static var _ice: Dictionary[Vector2i, Texture2D] = {}
 static var _ice_size: Vector3i = Vector3i.ZERO  # the map's size and which village it holds
@@ -188,7 +188,7 @@ func _draw_stars() -> void:
 		if Walls.is_wall(data, c):  # they glow as one, the crystal in its own colour and with longer rays
 			_draw_star(c, posmod(sense_left / 24, 2) == 0, buried_colour(c), Element.CRYSTALS.has(buried[c]))
 	for c: Vector2i in marked:
-		_draw_star(c, true, MARK)
+		_draw_star(c, true, MARK, true)
 
 
 func buried_colour(c: Vector2i) -> Color:

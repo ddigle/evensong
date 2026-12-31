@@ -3682,9 +3682,9 @@ var talents: Talents = Talents.new()
 func _watch_talents() -> void:
 	player.talents = null if _in_session() else talents
 	var w: GameWorld = current_world()
+	hud.shot_marks.elites = Talents.marks(arena_here(), player)
 	if w != null and w.dust_view != null:
-		var a: Arena = arenas.get(current_map)
-		w.dust_view.mark(Talents.marks(a, player))
+		w.dust_view.mark(Talents.sunk(hud.shot_marks.elites))
 	for kind: StringName in talents.news:
 		var n: int = talents.felled[kind]
 		print("EVENSONG_TALENT %s %d of %d" % [kind, n, Config.TALENT_ELITES])
@@ -9721,7 +9721,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], options.test_dungeon2_heretics, options)  # 2-4b (a host: SessionHost)
 		combat_views[Config.MAP_DUNGEON2].sync(players_on(Config.MAP_DUNGEON2))
 	if not options.test_gear.is_empty() and not _in_session():
-		GearShow.start(self, options.test_gear, options.frames)
+		GearShow.start(self, options.test_gear, options.frames, not options.screenshot.is_empty())
 	marker.refresh()
 
 
