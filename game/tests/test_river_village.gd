@@ -528,7 +528,6 @@ static func _mid(c: Vector2i) -> Vector2:
 	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
 
 
-## Both entrances, the ash zones with their shrines, the rare zone, the merchant, a first chest, on thirty seeds and those that were wrong once.
 ## What a step sounds like: the cobbles round the altar and the stairs up the hill are stone, the bridges and the dock wood, the lawn and the earth grass; a
 ## floor piece somebody lays is stone, as all below ground is.
 func _check_tread() -> void:
@@ -553,6 +552,7 @@ func _check_tread() -> void:
 	check_eq(Village.tread(null, Vector2.ZERO), &"step_grass", "nowhere yet")
 
 
+## Both entrances, the ash zones with their shrines, the rare zone, the merchant, a first chest, on thirty seeds and those that were wrong once.
 func _check_seeds() -> void:
 	var seeds: PackedInt32Array = NewWorldsTest.WRONG_WITH.duplicate()
 	for s: int in range(1, SEEDS + 1):
