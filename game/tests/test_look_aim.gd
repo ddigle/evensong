@@ -1,9 +1,10 @@
 extends "res://tests/base_test.gd"
 ## ● R124: a whole game with --look=ma (test_look_ma has its camera, test_turned the ways): what the hands mean is where the picture shows it, on the surface
 ## and in a dungeon. The mouse on a figure hits it, on bare ground the shot goes that way, on rock and on a wall it takes that stone; the keys walk up,
-## down and aside in the picture; and what a session's host reckons to be in sight is all that the picture shows.
+## down and aside in the picture, the stick shoots its own way there; and what a session's host reckons to be in sight is all that the picture shows.
 
 const C := preload("res://tests/test_combat.gd")
+const M := preload("res://tests/test_map_cam.gd")
 const WINDOWS: Array[Vector2] = [Vector2(1280, 720), Vector2(1920, 1080), Vector2(2560, 1440), Vector2(2880, 1920), Vector2(3440, 1440)]
 
 
@@ -46,8 +47,11 @@ func run() -> Array[String]:
 
 
 func _check_all(main: Main, view: View3D, where: String) -> void:
+	main.player.inventory.slots[0] = ItemStack.new(&"bow", 1, 0)
+	main.player.inventory.selected = 0
 	await _check_heads(main, view, where)
 	_check_ground(main, view, where)
+	_check_stick(main, view, where)
 	if view.cave != null:
 		_stand_by_rock(main)
 		await await_frames(3)
@@ -90,14 +94,15 @@ func _check_heads(main: Main, view: View3D, where: String) -> void:
 			for up: float in [3.0, 14.0, 25.0]:
 				var foot: Vector3 = view.ground.at(h.pos)
 				var on: Vector2 = view.cam.unproject_position(foot + view.position + (MapCam.now.turned(Vector3.RIGHT) * aside + Vector3.UP * up / MapCam.now.rise) * Ground3D.PX)
-				var meant: Vector2 = view.meant_at(on)
+				M._put_mouse(view, on)
+				var meant: Vector2 = main.player.mouse_world()
 				tries += 1
 				worst = maxf(worst, meant.distance_to(h.pos + right * aside + Combat.lifted(up)))
 				arena.heretics.assign([h])
 				h.hp = Config.HERETIC_HP
 				h.pos = at
 				arena.shots.clear()
-				arena.player_attack(main.player, &"bow", Combat.aim_code(meant - Combat.aim_origin(feet)))
+				arena.player_attack(main.player, &"bow", main.player.make_frame(Vector2i.ZERO, meant, true, false, false).aim)
 				for t: int in 120:
 					if arena.shots.is_empty():
 						break
@@ -121,23 +126,22 @@ func _check_ground(main: Main, view: View3D, where: String) -> void:
 	var said: PackedStringArray = []
 	var worst: float = 0.0
 	var tries: int = 0
-	main.player.inventory.slots[0] = ItemStack.new(&"bow", 1, 0)
-	main.player.inventory.selected = 0
 	for far: float in [24.0, 32.0, 48.0, 64.0, 112.0, 160.0]:
 		var off: float = 0.0
 		for i: int in 72:
 			var at: Vector2 = feet + Vector2.from_angle(TAU * i / 72.0) * far
 			var mouse: Vector2 = _on(view, at)
-			var meant: Vector2 = view.meant_at(mouse)
+			M._put_mouse(view, mouse)
+			var meant: Vector2 = main.player.mouse_world()
 			var from: Vector2 = _on(view, start, lift)
 			if meant.distance_to(at) > 1.0 or view.past == Vector2.ZERO or mouse.distance_to(from) < 12.0 * view.get_viewport().get_visible_rect().size.y / MapCam.now.view_of(Vector2.ONE).y:
 				continue  # rock or a wall before it; or on himself, where a px is many degrees
 			tries += 1
-			main.player._aim_past = view.past
 			var way: Vector2 = Combat.aim_vector(main.player.make_frame(Vector2i.ZERO, meant, true, false, false).aim)
 			off = maxf(off, absf(rad_to_deg((_on(view, start + way * 40.0, lift) - from).angle_to(mouse - from))))
 		said.append("%.0f px: %.1f" % [far, off])
 		worst = maxf(worst, off)
+	M._put_mouse(view, Vector2.ZERO)
 	main.player._aim_past = Vector2.ZERO
 	check(tries > 120 and worst < 2.0, "%s: a shot at bare ground goes where the mouse is (%d tries, degrees off at most, %s)" % [where, tries, ", ".join(said)])
 
@@ -263,7 +267,27 @@ func _check_by_wall() -> void:
 				if h.hp == Config.HERETIC_HP:
 					missed.append("wall %d, %.0f px, %.0f up" % [side, dist, lift])
 		p.free()
+	check(Combat.lifted(1.0).is_equal_approx(Vector2(-1, -1).normalized()), "setup: and the ground was turned all the while")
 	check(missed.is_empty(), "%d shots at a heretic along a wall: every one hits (missed %s)" % [tries, ", ".join(missed.slice(0, 8))])
+
+
+## The controller's right stick: an arrow is drawn flying the stick's own way.
+func _check_stick(main: Main, view: View3D, where: String) -> void:
+	var p: Player = main.player
+	var start: Vector2 = Combat.body_point(p.sim_position)
+	var from: Vector2 = _on(view, start, Config.SHOT_DRAW_LIFT_PX)
+	var off: float = 0.0
+	Pad.on = true
+	for i: int in 24:
+		Pad.right = Vector2.from_angle(TAU * i / 24.0)
+		Pad._turned = true
+		var way: Vector2 = Combat.aim_vector(p.make_frame(Vector2i.ZERO, p.mouse_world(), true, false, false).aim)
+		off = maxf(off, absf(rad_to_deg((_on(view, start + way * 40.0, Config.SHOT_DRAW_LIFT_PX) - from).angle_to(Pad.right))))
+	Pad.on = false
+	Pad.right = Vector2.ZERO
+	Pad._aim = Vector2.ZERO
+	Pad._tilt = 0.0
+	check(off < 2.0, "%s: the stick shoots its own way in the picture (%.1f degrees off at most)" % [where, off])
 
 
 ## The four keys walk up, down and aside in the picture, on the map's diagonals.

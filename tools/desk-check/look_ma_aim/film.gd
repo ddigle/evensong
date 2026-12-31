@@ -81,14 +81,12 @@ func _go() -> void:
 	p.teleport(Arena.spawn_feet(FIELD))
 	await _wait(20)
 	await _shot("walk_0")
-	var from: Vector2 = _view.on_screen(p.sim_position)
 	var was: Vector2 = p.sim_position
 	Input.action_press(&"move_right")
 	await _wait(40)
 	Input.action_release(&"move_right")
 	print("FILM   he went %s on the map" % (p.sim_position - was))
 	await _shot("walk_1")
-	print("FILM   on the picture, from %s" % from)
 	print("FILM done")
 	quit()
 
@@ -104,11 +102,11 @@ func _mouse(on: Vector2) -> void:
 	var p: Player = _main.player
 	var meant: Vector2 = _view.meant_at(on)
 	p.test_aim = meant + (_view.past if p._aim_shoots() else Vector2.ZERO) - p.sim_position
-	_cross.position = on / _cross.get_viewport_transform().get_scale()
+	_cross.position = on
 	_cross.queue_redraw()
 
 
-## Lets an arrow go, and takes the picture where it is drawn nearest to the mouse.
+## Lets an arrow go, and takes the picture where it is drawn nearest to the mouse (it goes 4 px of the ground a tick).
 func _shoot(what: String) -> void:
 	var a: Arena = _main.arena_here()
 	a.shots.clear()
@@ -118,10 +116,12 @@ func _shoot(what: String) -> void:
 	var off: float = INF
 	for i: int in 90:
 		if not a.shots.is_empty():
-			var now: float = _drawn(a.shots[0]).distance_to(_on)
-			if now > off:
+			var s: Arena.Shot = a.shots[0]
+			var way: Vector2 = _drawn(s, s.speed / Config.NET_TICK_RATE) - _drawn(s)
+			off = absf((_on - _drawn(s)).cross(way.normalized()))
+			if (_on - _drawn(s)).dot(way) < way.length_squared() / 2.0:
+				print("FILM   it goes past %.1f px beside the mouse" % off)
 				break
-			off = now
 		elif off < INF:
 			break  # it has hit
 		await physics_frame
@@ -129,8 +129,8 @@ func _shoot(what: String) -> void:
 	await _wait(40)
 
 
-func _drawn(s: Arena.Shot) -> Vector2:
-	return _view.cam.unproject_position(_view.ground.at(s.pos, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise) + _view.position)
+func _drawn(s: Arena.Shot, on: float = 0.0) -> Vector2:
+	return _view.cam.unproject_position(_view.ground.at(s.pos + s.dir * on, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise) + _view.position)
 
 
 func _shot(what: String) -> void:
@@ -138,8 +138,6 @@ func _shot(what: String) -> void:
 	var p: Player = _main.player
 	print("FILM %s: mouse %s meant %s aim %d shot %s cell %s" % [what, _on.round(), (_view.meant_at(_on) - p.sim_position).round(), p.action_aim,
 		(a.shots[0].pos - p.sim_position).round() if not a.shots.is_empty() else "none", p.aim_cell])
-	if not a.shots.is_empty():
-		print("FILM   the arrow is drawn %.1f px from the mouse, in a window %.0f high" % [_drawn(a.shots[0]).distance_to(_on), root.get_visible_rect().size.y])
 	if _blind:
 		return
 	await RenderingServer.frame_post_draw
