@@ -1,0 +1,4 @@
+script|film.gd|--host=24664 --net-start=1 --class=paladin --map=new --seed=8 --weather=clear --test-no-spawns --test-no-creatures
+script|film2.gd|--join=127.0.0.1:24664 --class=archer
+script|film3.gd|--host=24665 --net-start=1 --class=paladin --map=new --seed=8 --weather=clear --test-no-spawns --test-no-creatures
+script|film4.gd|--join=127.0.0.1:24665 --class=archer
