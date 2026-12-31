@@ -68,6 +68,7 @@ void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz;
 	vec2 here = at.xz + side * ((UV.x - 0.5) * MODEL_MATRIX[0].x);
 	pool = textureLod(pools, (here / 1.59375 - pool_box.xy) / pool_box.zw, 0.0).r * 2.0 - 1.0;
+	pool *= 1.0 - VEILED * overcast;
 	cream = step(fract(sin(dot(floor(at.xz / 1.3), vec2(41.3, 17.7))) * 9631.7) * 0.6 + fract(sin(dot(at.xz, vec2(27.1, 61.9))) * 7151.3) * 0.4, petals_night.x);
 	gone = smoothstep(gone_z.x, gone_z.y, at.z);
 	VERTEX.y -= 0.65 * north * smoothstep(3.4, 4.8, by_look(at.xz - FEET.xz).y);    // past the village's north edge: the brush that is a blur at the picture's foot stands lower

@@ -33,8 +33,8 @@ void vertex() {
 
 // How much of it is at dot `d` from where it fell (to the right, down).
 float dots(vec2 d) {
-	float ring = abs(length(d * vec2(1.0, 2.0)) - 1.5 - 7.0 * k);
-	float much = step(ring, 0.95) * (1.0 - k) * 0.6;
+	float ring = abs(length(d * vec2(1.0, 2.0)) - 1.5 - 5.5 * k);
+	float much = step(ring, 0.95) * (1.0 - k) * 0.45;
 	for (int i = 0; i < 3; i++) {
 		float side = float(i) - 1.0 + 0.9 * (fract(high * (7.3 + 3.1 * float(i))) - 0.5);
 		vec2 at = floor(vec2(side * 7.0 * k, -(1.0 + high) * (i == 1 ? 7.0 : 5.0) * k * (1.0 - k) * 1.6));
