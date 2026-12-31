@@ -1,8 +1,9 @@
 class_name RightTool
 extends RefCounted
-## The tool that what he aims at asks for (● R124, one exception to R58's X = the weapon <-> the last tool): X with the weapon in hand, aimed at a tree, a wall he can
-## dig or a ripe crop, takes that tool in hand; X again goes back to the weapon as ever (Main.swap_hotbar). Only what a click there would do: the tile in reach,
-## a wall not above his class's hardness. What he has not in the hotbar is said in a line (NamesKo.no_tool, ○). View only: it selects a slot.
+## The tool that what he aims at asks for (● R124, one exception to R58's X = the weapon <-> the last tool): X with the weapon in hand, aimed at a tree, an ore or a
+## ripe crop, takes that tool in hand; X again goes back to the weapon as ever (Main.swap_hotbar). Only what a click there would do: the tile in reach, a wall not
+## above his class's hardness. Plain rock asks for none (○: in a narrow way every X would be a pickaxe, not the torch), nor does an ore he cannot see: X tells no
+## secret. What he has not in the hotbar is said in a line (NamesKo.no_tool, ○). View only: it selects a slot.
 
 enum Lack { NONE, BAG, BROKEN }  ## he has none; one in the bag; broken ones only
 
@@ -16,7 +17,17 @@ static func wanted(d: WorldData, feet: Vector2, class_id: String, c: Vector2i) -
 	if Farming.harvest_refusal(d, feet, c).is_empty():
 		return Farming.SICKLE
 	var wall: Vector2i = Walls.owner_of(d, c)
-	return Mining.PICKAXE if wall != Walls.NO_CELL and Walls.hardness(d, wall) <= Mining.hardness_cap(class_id) else &""
+	return Mining.PICKAXE if wall != Walls.NO_CELL and shows(d, wall) and Walls.hardness(d, wall) <= Mining.hardness_cap(class_id) else &""
+
+
+## Whether rock `wall` shows that there is something to dig: an ore or the cracks of a blow, with open ground on one of its four sides (DeepVeins draws no other).
+static func shows(d: WorldData, wall: Vector2i) -> bool:
+	if Walls.ore_at(d, wall) == Walls.ORE_NONE and Walls.hits_at(d, wall) == 0:
+		return false
+	for way: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT] as Array[Vector2i]:
+		if d.in_bounds(wall + way) and not Walls.is_wall(d, wall + way):
+			return true
+	return false
 
 
 ## The hotbar slot of the best whole `tool` (Gear.base; the first of equals), -1: none. No such work wears it, so the best costs nothing.

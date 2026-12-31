@@ -9,6 +9,7 @@ const EAST: Vector2i = HERE + Vector2i.RIGHT
 
 func run() -> Array[String]:
 	_check_wanted()
+	_check_buried()
 	_check_slot()
 	_check_words()
 	await _check_game()
@@ -28,9 +29,12 @@ static func _lay(d: WorldData, c: Vector2i, what: String) -> void:
 			d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE)
 		"house":
 			d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_VILLAGE)
-		"rock", "iron":
-			d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_ROCK, 0))
-			d.set_value(WorldData.Layer.ORE, c, Walls.ORE_IRON if what == "iron" else Walls.ORE_NONE)
+		"rock", "iron", "copper", "silver", "cracked":
+			d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_ROCK, int(what == "cracked")))
+			var ore: int = {"iron": Walls.ORE_IRON, "copper": Walls.ORE_COPPER, "silver": Walls.ORE_SILVER}.get(what, Walls.ORE_NONE)
+			d.set_value(WorldData.Layer.ORE, c, ore)
+		"built":
+			d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_STONE, 0))
 		"bedrock":
 			d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_BEDROCK, 0))
 		"ripe", "young", "withered":
@@ -40,7 +44,7 @@ static func _lay(d: WorldData, c: Vector2i, what: String) -> void:
 
 func _check_wanted() -> void:
 	var d: WorldData = C.open_world(OPEN)
-	for row: Array in [["tree", &"axe"], ["rock", &"pickaxe"], ["ripe", &"sickle"], ["nothing", &""], ["house", &""], ["bedrock", &""], ["young", &""], ["withered", &""]]:
+	for row: Array in [["tree", &"axe"], ["copper", &"pickaxe"], ["silver", &"pickaxe"], ["cracked", &"pickaxe"], ["ripe", &"sickle"], ["rock", &""], ["nothing", &""], ["built", &""], ["house", &""], ["bedrock", &""], ["young", &""], ["withered", &""]]:
 		var what: String = row[0]
 		_lay(d, EAST, what)
 		for class_id: String in ["paladin", "miner"] as Array[String]:
@@ -50,6 +54,34 @@ func _check_wanted() -> void:
 	_lay(d, EAST, "iron")
 	check_eq([RightTool.wanted(d, _feet(HERE), "paladin", EAST), RightTool.wanted(d, _feet(HERE), "miner", EAST)], [&"", &"pickaxe"], "iron is for the miner")
 	check_eq(RightTool.wanted(d, _feet(HERE), "miner", Vector2i(-1, 3)), &"", "off the map")
+	# an ore nobody sees tells nothing: rock on its four sides, met aslant; one side open and it is plain to see
+	var corner: Vector2i = HERE + Vector2i(1, 1)
+	for c: Vector2i in [corner + Vector2i.UP, corner + Vector2i.DOWN, corner + Vector2i.LEFT, corner + Vector2i.RIGHT] as Array[Vector2i]:
+		_lay(d, c, "rock")
+	for what: String in ["silver", "copper", "cracked"] as Array[String]:
+		_lay(d, corner, what)
+		check_eq(RightTool.wanted(d, _feet(HERE), "miner", corner), &"", "%s with rock on every side: X tells no secret" % what)
+	for c: Vector2i in [corner + Vector2i.UP, corner + Vector2i.DOWN, corner + Vector2i.LEFT, corner + Vector2i.RIGHT] as Array[Vector2i]:
+		_lay(d, c, "nothing")
+		check_eq(RightTool.wanted(d, _feet(HERE), "miner", corner), &"pickaxe", "one side open (%s): it is seen" % (c - corner))
+		_lay(d, c, "rock")
+
+
+## The room buried in the rock (BuriedRoom): nothing of the wall over it asks for a pickaxe but the ore everybody sees, or X would point to it.
+func _check_buried() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var asked: int = 0
+	var plain: int = 0
+	for c: Vector2i in Walls.wall_cells(d):
+		for way: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT] as Array[Vector2i]:
+			var from: Vector2i = c + way
+			if Movement.can_stand(d, _feet(from)):
+				var tool: StringName = RightTool.wanted(d, _feet(from), "miner", c)
+				asked += int(not tool.is_empty())
+				plain += int(tool.is_empty())
+				if (tool == &"pickaxe") != (Walls.ore_at(d, c) != Walls.ORE_NONE):
+					check(false, "rock %s from %s: '%s'" % [c, from, tool])
+	check(asked > 0 and plain > asked * 5, "a new dungeon: only its ores ask (%d, not %d)" % [asked, plain])
 
 
 func _check_slot() -> void:
@@ -103,12 +135,19 @@ func _check_game() -> void:
 	p.controls = false  # the aim is the test's
 	var at: Vector2i = Aim.feet_cell(p.sim_position) + Vector2i.RIGHT
 	p.aim_cell = at
-	inv.slots[6] = ItemStack.new(&"hoe", 1, 0)
-	inv.slots[7] = ItemStack.new(&"axe", 1, 0)
-	inv.slots[5] = ItemStack.new(&"sickle_t1", 1, 0)
-	inv.select(6)
+	var free: Array[int] = []
+	for i: int in inv.hotbar_size:
+		if i != weapon:
+			free.append(i)
+	var hoe: int = free[0]
+	var axe: int = free[1]
+	var sickle: int = free[2]
+	inv.slots[hoe] = ItemStack.new(&"hoe", 1, 0)
+	inv.slots[axe] = ItemStack.new(&"axe", 1, 0)
+	inv.slots[sickle] = ItemStack.new(&"sickle_t1", 1, 0)
+	inv.select(hoe)
 	main._select_slot(weapon)
-	for row: Array in [["tree", 7], ["ripe", 5], ["nothing", 5]]:
+	for row: Array in [["tree", axe], ["ripe", sickle], ["nothing", sickle], ["rock", sickle]]:
 		var what: String = row[0]
 		_lay(d, at, what)
 		check_eq(inv.selected, weapon, "%s: setup: the weapon" % what)
@@ -120,34 +159,45 @@ func _check_game() -> void:
 	check_eq(inv.selected, weapon, "and X goes back to the weapon")
 	# another tool in his hand: X is the weapon's as ever
 	_lay(d, at, "tree")
-	inv.select(6)
+	inv.select(hoe)
 	_key(KEY_X)
 	await await_frames(1)
 	check_eq(inv.selected, weapon, "the hoe before a tree: the weapon first")
 	# none to take: he keeps the weapon, and the line says what is missing
 	for how: Array in [[null, RightTool.Lack.NONE], [ItemStack.new(&"sickle_t1", 1, 0), RightTool.Lack.BROKEN]]:
 		_lay(d, at, "ripe")
-		inv.slots[5] = how[0]
-		if inv.slots[5] != null:
-			inv.slots[5].durability = 0
+		inv.slots[sickle] = how[0]
+		if inv.slots[sickle] != null:
+			inv.slots[sickle].durability = 0
 		var lack: RightTool.Lack = how[1]
 		main.hud._refused_until = 0
 		_key(KEY_X)
 		await await_frames(1)
 		check_eq([inv.selected, main.hud.refused_now()], [weapon, NamesKo.no_tool(Farming.SICKLE, lack)], "no sickle: said")
 	# F on the crop names the key when X would take the sickle
-	inv.slots[5].durability = 1
+	inv.slots[sickle].durability = 1
 	check(main._x_takes(Farming.SICKLE) and not main._x_takes(Mining.PICKAXE), "X would take the sickle, no pickaxe is there")
+	# a blow on an ore names the key when it would help, and not when the axe struck it
+	inv.slots[axe] = ItemStack.new(&"pickaxe_t1", 1, 0)
+	_lay(d, at, "copper")
+	for by: StringName in [inv.selected_stack().id, &"axe"] as Array[StringName]:
+		main._ore_quiet_until = 0
+		main.hud._refused_until = 0
+		main._say_ore(by, at)
+		var line: String = NamesKo.refusal(Mining.WHY_PICK)
+		check_eq(main.hud.refused_now(), line if by == &"axe" else NamesKo.with_swap(line), "%s on copper" % by)
+	inv.slots[axe] = null
+	_lay(d, at, "ripe")
 	# the weapon that is the tool itself: nothing better to take, the last tool as ever
 	inv.slots[weapon] = ItemStack.new(&"sickle", 1, 0)
-	inv.slots[5] = null
-	inv.select(6)
+	inv.slots[sickle] = null
+	inv.select(hoe)
 	main._select_slot(weapon)
 	var own: int = Main.weapon_slot(inv, p.class_id())
 	check_eq(own, weapon, "setup: a sickle is his only weapon")
 	_key(KEY_X)
 	await await_frames(1)
-	check_eq(inv.selected, 6, "a sickle in hand before a ripe crop: X as ever")
+	check_eq(inv.selected, hoe, "a sickle in hand before a ripe crop: X as ever")
 	_lay(d, at, "nothing")
 	main.get_parent().remove_child(main)
 	main.free()

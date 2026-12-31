@@ -1284,7 +1284,7 @@ func select_hotbar(step: int) -> void:
 
 ## 2-1b (gameplay-design §1 ●, R58): X = the weapon <-> the last other thing held. Holding something else it goes to the weapon
 ## (remembering that slot); holding the weapon it goes back to the remembered slot. Nothing to swap to: nothing happens.
-## ● R124: the weapon in hand, aimed at a tree, a wall or a ripe crop, it goes to the tool that is for (RightTool), or says which one he lacks.
+## ● R124: the weapon in hand, aimed at a tree, an ore or a ripe crop, it goes to the tool that is for (RightTool), or says which one he lacks.
 func swap_hotbar() -> void:
 	var inv: Inventory = player.inventory
 	if inv.selected == weapon_slot(inv, player.class_id()):
