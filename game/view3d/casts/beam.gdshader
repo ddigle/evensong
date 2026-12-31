@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled;
 #include "res://view3d/casts/ceiling.gdshaderinc"
+#include "res://view3d/by_look.gdshaderinc"
 // Casts3D: upright light. kind 0 a pillar, 1 shafts from the sky, 2 a falling streak (its head below), 3 a slash (a crescent), 4 a glow, 5 a star in
 // the picture's own dots, with a dark edge: `size` is from point to point.
 instance uniform vec3 hue = vec3(1.0);
@@ -28,7 +29,7 @@ float soft(float x, float t) {    // noise along x that slides
 	return mix(hash2(vec2(i, t)), hash2(vec2(i + 1.0, t)), smoothstep(0.0, 1.0, x - i));
 }
 void fragment() {
-	vec2 cells = floor(size * 16.0);
+	vec2 cells = floor(size * 16.0 * look_dots);
 	vec2 px = floor(UV * cells);
 	vec2 p = (px + 0.5) / cells;
 	float up = 1.0 - p.y;
@@ -38,7 +39,7 @@ void fragment() {
 		float wide = there * (0.75 + 0.25 * hash2(vec2(floor(TIME * 24.0), 1.0)));
 		a = smoothstep(wide, wide * 0.25, x);
 		a += 0.7 * step(x, wide * 0.35);
-		a *= 0.7 + 0.5 * hash2(vec2(px.x, floor(px.y / 9.0 + TIME * 40.0)));
+		a *= 0.7 + 0.5 * hash2(vec2(floor(px.x / look_grains()), floor(px.y / look_grains() / 9.0 + TIME * 40.0)));
 		a *= step(up, grow) * (1.0 - 0.75 * up);
 	} else if (kind == 1) {
 		float slant = p.x * 9.0 + up * 1.6;

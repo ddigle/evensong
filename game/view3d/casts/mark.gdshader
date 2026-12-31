@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled;
 #include "res://view3d/casts/ceiling.gdshaderinc"
 #include "res://view3d/zone.gdshaderinc"
+#include "res://view3d/by_look.gdshaderinc"
 // Casts3D: light drawn on the ground in the ground's own px. Its reach is measured as the rules do, in the flat map's px, so a circle's edge is
 // where the skill's is. mid: the middle in the world (units).
 instance uniform vec3 mid;
@@ -45,13 +46,14 @@ float star(vec2 p, float n, float skip, float r, float w) {
 	return best;
 }
 void fragment() {
-	vec2 px = floor(flat_px(at)) + 0.5;
+	vec2 px = (floor(flat_px(at) * look_dots) + 0.5) / look_dots;
 	vec2 p = (px - flat_px(mid)) / 16.0;
 	float len = length(along);
 	float ahead = len > 0.0 ? dot(p, along) / len : 0.0;
 	float r = length(p - (len > 0.0 ? along / len * clamp(ahead, -len * 0.5, len * 0.5) : vec2(0.0))) / reach;
 	float ang = atan(p.y, p.x);
-	float one = 0.045 / reach;
+	float thin = look_dots > 1.0 ? 0.6 : 1.0;    // a line two px wide is eight dots
+	float one = 0.045 / reach * thin;
 	float a = 0.0;
 	float dim = 1.0;    // after the dots are set, or a faint light were fewer of them, as bright
 	if (kind == 0 || kind == 4) {
@@ -66,7 +68,7 @@ void fragment() {
 		float ink = step(0.5, hash2(vec2(mirrored, g.y) + floor(c) * 7.7)) * step(1.0, mirrored) * step(0.0, g.y) * step(g.y, 5.0);
 		a = max(a, ink * step(floor(c) / n, grow));
 		if (kind == 0) {
-			a = max(a, star(p, points, floor(points / 2.0), reach * 0.75, 0.05));
+			a = max(a, star(p, points, floor(points / 2.0), reach * 0.75, 0.05 * thin));
 		} else {
 			float rays = step(0.5, fract(ang / 6.28318 * 18.0 + turn)) * step(0.4, r) * step(r, 0.4 + 0.33 * grow * (0.6 + 0.4 * step(0.5, fract(ang / 6.28318 * 9.0 + turn * 0.5))));
 			a = max(a, rays * 0.8);
@@ -110,7 +112,7 @@ void fragment() {
 	} else {
 		a = pow(max(1.0 - r, 0.0), 1.6) * grow;
 	}
-	ivec2 b = ivec2(abs(px)) % 4;
+	ivec2 b = ivec2(abs(px) * look_grains()) % 4;
 	a = floor(clamp(a, 0.0, 1.6) * 6.0 + (bayer_of(b) + 0.5) / 16.0) / 6.0 * dim;
 	ALBEDO = held(hue * a * there * step(r, 1.02));
 	ALPHA = gives_way(ALBEDO);

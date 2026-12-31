@@ -33,6 +33,9 @@ const PLUSES: float = 4.0
 const PLUSES_MOST: int = 16
 const PLUS_RISES: float = 1.4
 const PLUS_ENDS: float = 0.2  # so long before a blow in the same place the last is gone: a plus among shards says both
+## Where the picture is of whole dots, lit bits under so many px are flakes (ThiefScenes' husk), of so many and more dust, between them stones (_cube).
+const FLAKY: float = 1.5
+const DUSTY: float = 3.0
 ## --test-cast-look: the pictures as they were, the rule with the forest's old green, the rule.
 enum Look { OLD, GREEN, RULE }
 
@@ -344,6 +347,8 @@ static func _flight(hue: Color, way: Vector3, o: Dictionary) -> ParticleProcessM
 
 
 static func _cube(px: float, lit: bool) -> Mesh:
+	if MapCam.now.dotted:
+		return Debris3D._fine(View3D.Bit.EMBER if not lit else View3D.Bit.ASH if px < FLAKY else View3D.Bit.CHIP if px < DUSTY else View3D.Bit.DUST)
 	var key: String = "cube %.1f %s" % [px, lit]
 	if not _sheets.has(key):
 		var b: BoxMesh = BoxMesh.new()
@@ -461,6 +466,10 @@ static func voxels(rows: PackedStringArray, pal: Dictionary, deep: float = 2.0, 
 	var full: PackedStringArray = []
 	for r: String in rows:  # `half`: the left half with the middle column last
 		full.append(r + r.substr(0, r.length() - 1).reverse() if half else r)
+	var one: float = PX
+	if MapCam.now.dotted:
+		full = _finer(_finer(full))
+		one /= 4.0
 	var w: int = full[0].length()
 	var h: int = full.size()
 	var m: Maker = Maker.new()
@@ -471,10 +480,10 @@ static func voxels(rows: PackedStringArray, pal: Dictionary, deep: float = 2.0, 
 			if not at.call(x, y):
 				continue
 			var hue: Color = pal[full[y][x]]
-			var l: float = (x - w / 2.0) * PX
-			var r2: float = l + PX
-			var t: float = (h - y) * PX
-			var b: float = t - PX
+			var l: float = (x - w / 2.0) * one
+			var r2: float = l + one
+			var t: float = (h - y) * one
+			var b: float = t - one
 			m.quad(Vector3(l, t, z), Vector3(r2, t, z), Vector3(r2, b, z), Vector3(l, b, z), hue)
 			m.quad(Vector3(r2, t, -z), Vector3(l, t, -z), Vector3(l, b, -z), Vector3(r2, b, -z), hue)
 			var dark: Color = Color(hue.darkened(0.25), hue.a)
@@ -487,6 +496,31 @@ static func voxels(rows: PackedStringArray, pal: Dictionary, deep: float = 2.0, 
 			if not at.call(x + 1, y):
 				m.quad(Vector3(r2, t, z), Vector3(r2, t, -z), Vector3(r2, b, -z), Vector3(r2, b, z), dark)
 	return m.done()
+
+
+## `rows` with four letters for each, its steps cut into finer ones: finer.gdshaderinc's rule.
+static func _finer(rows: PackedStringArray) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var w: int = rows[0].length()
+	for y: int in rows.size():
+		var up: String = ""
+		var low: String = ""
+		for x: int in w:
+			var c: String = rows[y][x]
+			var n: String = rows[y - 1][x] if y > 0 else "."
+			var s: String = rows[y + 1][x] if y + 1 < rows.size() else "."
+			var a: String = rows[y][x - 1] if x > 0 else "."
+			var e: String = rows[y][x + 1] if x + 1 < w else "."
+			up += (n if n == a and n != e and a != s else c) + (n if n == e and n != a and e != s else c)
+			low += (s if s == a and s != e and a != n else c) + (s if s == e and s != a and e != n else c)
+		out.append(up)
+		out.append(low)
+	return out
+
+
+## What each look has a mesh of its own of is kept under (voxels).
+static func by_look(key: String) -> String:
+	return key + " fine" if MapCam.now.dotted else key
 
 
 ## A turned solid: `profile` rows of (radius, height) from the foot up (units), a colour for each row. `soft`: lit round, no facets.

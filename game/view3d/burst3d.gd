@@ -1,0 +1,113 @@
+class_name Burst3D
+extends Splash3D
+## View only, as Splash3D: the bursts (Arena.Burst) that are drawn anew for a picture of whole dots, each kind by one of these, in place of its strip, which
+## CombatView leaves out there. The ring on the ground (SkillVfx.GROUND) stays.
+
+## Burst kind -> its pictures: of each its sheet of ShotArt, its cell and its foot (px, as CELL and FOOT) and, where a kind has two, for a burst of which radius (px)
+## it is drawn (the nearest is taken; NAN: for any, beside its others), and where such ones are (Where).
+##   sack   a bloated one bursts: the light in him comes out through the rents, what filled him runs out over the rules' circle and no farther, and his sack comes
+##          down in flaps. It soon is bare in the middle: the pool lies there, and whoever stands behind is seen.
+##   splat  a root's spit that ended (HereticKindsView.splashes: no burst of the arena's): where it flew, and its drops on the ground under that
+##   dug    the ground breaks open: earth, and torn roots
+##   clear  a corruption pool cleansed: it burns away in light from its rim in, and thin steam goes up
+##   doused burning ground put out: its flames sink to embers, a few threads of smoke
+##   heave  the ground slammed: heaps of earth all round, that run out to the circle as its ring does (SkillVfx "slam_ground")
+##   kick, shatter   what the arrows of the rain and the rocks do to the ground, each where it came down
+##   cross, glint    the oath: at his feet, and along the rim
+##   holy   the light breaks: rays along the ground to the circle, motes that rise
+enum Where { MIDDLE, SPOTS, RIM, FRONT }
+const SPLAT: int = -1
+const OF: Dictionary[int, Array] = {Arena.BurstKind.BODY_BURST: [["sack", 288.0 / MapCam.DOTS_PX, 44.0 / MapCam.DOTS_PX, 32.0]],
+	SPLAT: [["splat", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 0.0]], Arena.BurstKind.ROOT_DUG: [["dug", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 16.0]],
+	Arena.BurstKind.POOL_CLEAN: [["clear_small", 176.0 / MapCam.DOTS_PX, 30.0 / MapCam.DOTS_PX, 16.0], ["clear", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 22.0], ["clear_big", 320.0 / MapCam.DOTS_PX, 48.0 / MapCam.DOTS_PX, 34.0]],
+	Arena.BurstKind.FIRE_OUT: [["doused", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 20.0]],
+	Arena.BurstKind.SLAM: [["heave", 64.0 / MapCam.DOTS_PX, 12.0 / MapCam.DOTS_PX, NAN, Where.FRONT]],
+	Arena.BurstKind.RAIN: [["kick", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
+	Arena.BurstKind.ROCKS: [["shatter", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
+	Arena.BurstKind.OATH: [["cross", 128.0 / MapCam.DOTS_PX, 24.0 / MapCam.DOTS_PX, NAN, Where.MIDDLE], ["glint", 48.0 / MapCam.DOTS_PX, 14.0 / MapCam.DOTS_PX, NAN, Where.RIM]],
+	Arena.BurstKind.HOLY: [["holy", 240.0 / MapCam.DOTS_PX, 34.0 / MapCam.DOTS_PX, 24.0]]}
+## PROVISIONAL (by eye): how far apart two are along the rim, and along the front when it has come to it (px); the front's way out, as that ring's (measured).
+const RIM_STEP: float = 22.0
+const FRONT_STEP: float = 8.4
+const FRONT_EASES: float = 2.2
+const SHAPES: int = 4  ## of the heaps and of the motes: a row of their sheet for each
+const AT_MOST: int = 72
+const SPLAT_TICKS: int = 18  ## as long as its strip (HereticArt "spit_hit": six frames, three ticks each)
+
+var kind: int
+var which: int  ## of its kind's pictures
+var where: Where = Where.MIDDLE
+var view: CombatView  ## whose spits have ended (SPLAT; null: nobody's)
+
+
+func _init(p_kind: int, p_which: int = 0) -> void:
+	var row: Array = OF[p_kind][p_which]
+	var sheet: String = row[0]
+	var cell: float = row[1]
+	var foot: float = row[2]
+	super(sheet, cell, foot, AT_MOST)
+	if row.size() > 4:
+		where = row[4]
+	name = StringName("Burst3D_%s" % sheet)
+	kind = p_kind
+	which = p_which
+
+
+## Whether a burst of `kind` is drawn by one of these.
+static func has(p_kind: int) -> bool:
+	return draws() and OF.has(p_kind)
+
+
+func _look_for(arena: Arena, ground: Ground3D) -> void:
+	if kind == SPLAT:
+		if view == null or view.kinds_view == null:
+			return
+		var over: HereticKindsView = view.kinds_view
+		for s: Node2D in over.splashes:
+			_breaks(s.position, clampi(over.now_ticks(over.splashes[s]) * COLUMNS / SPLAT_TICKS, 0, COLUMNS - 1), ground, int(s.position.x) % 2 == 1)
+		return
+	for b: Arena.Burst in arena.bursts:
+		if b.kind != kind or not _for(b.radius):
+			continue
+		var frame: int = clampi(b.age * COLUMNS / maxi(Config.SKILL_BURST_TICKS, 1), 0, COLUMNS - 1)
+		match where:
+			Where.MIDDLE:
+				_breaks(b.pos, frame, ground, b.id % 2 == 1)  # two at once are not twins
+			Where.SPOTS:
+				for at: Vector2i in CombatView.fall_spots(b.radius):
+					_breaks(b.pos + Vector2(at), frame, ground, (at.x + at.y) % 2 != 0)
+			_:
+				_round(arena, b, frame, ground)
+
+
+## `b`'s all along its circle, or as far out as it has come; none where nobody can stand: in a wall, on the water.
+func _round(arena: Arena, b: Arena.Burst, frame: int, ground: Ground3D) -> void:
+	var n: int = maxi(roundi(TAU * b.radius / (FRONT_STEP if where == Where.FRONT else RIM_STEP)), 6)
+	var out: float = b.radius * (out_at(b.age) if where == Where.FRONT else 1.0)
+	for i: int in n:
+		var at: Vector2 = b.pos + Vector2.from_angle((i + 0.5) * TAU / n) * out
+		var c: Vector2i = Aim.cell_of(at)
+		if arena.data == null or arena.data.in_bounds(c) and not Movement.is_blocked(arena.data, c):
+			_breaks(at, (i * 5 / 3 + b.id) % SHAPES * COLUMNS + frame, ground, i % 2 == 1)
+
+
+## How much of its way the front has gone `age` ticks after the blow.
+static func out_at(age: int) -> float:
+	return 1.0 - pow(1.0 - clampf((age + 0.5) / Config.SKILL_BURST_TICKS, 0.0, 1.0), FRONT_EASES)
+
+
+func _for(radius: float) -> bool:
+	var of: float = OF[kind][which][3]
+	return is_nan(of) or nearest(kind, radius) == which
+
+
+## Which of `kind`'s pictures a burst of `radius` has.
+static func nearest(p_kind: int, radius: float) -> int:
+	var best: int = 0
+	var least: float = INF
+	for i: int in OF[p_kind].size():
+		var of: float = OF[p_kind][i][3]
+		if absf(of - radius) < least:  # never NAN
+			best = i
+			least = absf(of - radius)
+	return best

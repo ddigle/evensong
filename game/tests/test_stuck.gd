@@ -256,6 +256,12 @@ func _check_all_that_flies() -> void:
 		bomb.pos = bomb.origin + Vector2(Stuck3D.BURN_STEP_PX * 3.5, 0)
 		bomb.target = bomb.origin + Vector2(Stuck3D.BURN_STEP_PX * 7.0, 0)
 		_a.bombs.append(bomb)
+		var spit: BossFight.Bolt = BossFight.Bolt.new()
+		spit.id = 9002
+		spit.dir = Vector2.LEFT
+		spit.origin = _p.sim_position + Vector2(80, 0)
+		spit.pos = spit.origin + Vector2(-Stuck3D.SPIT_STEP_PX * 2.5, 0)
+		_a.spits.append(spit)
 		var rain: Arena.Strike = _a.add_strike(Arena.StrikeKind.ARROWS, _p.sim_position + Vector2(40, 40), 32.0, Config.SKILL_FALL_TICKS, 1, 0, 0)
 		var rocks: Arena.Strike = _a.add_strike(Arena.StrikeKind.ROCKS, _p.sim_position + Vector2(-40, 40), 28.0, Config.SKILL_FALL_TICKS / 2, 1, 0, 0)
 		var later: Arena.Strike = _a.add_strike(Arena.StrikeKind.ROCKS, _p.sim_position, 28.0, Config.SKILL_FALL_TICKS + 1, 1, 0, 0)
@@ -271,8 +277,9 @@ func _check_all_that_flies() -> void:
 				check((view.flasks[f.id].get_node(^"Sprite") as Sprite2D).visible, "what is no potion keeps its item's picture")
 		var glows: Sprite2D = view.kinds_view.bombs[9001].get_node_or_null(^"Glow") as Sprite2D
 		check(glows == null or glows.visible == (look == MapCam.OLD), "nor its flame twice")
+		cards.append((view.kinds_view.spits[9002].get_node(^"Sprite") as Sprite2D).visible)
 		cards.append_array([(view.kinds_view.bombs[9001].get_node(^"Sprite") as Sprite2D).visible, view.strike_falls[rain.id].visible, view.strike_falls[rocks.id].visible])
-		check_eq(cards, [look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD], "each drawn once")
+		check_eq(cards, [look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD, look == MapCam.OLD], "each drawn once")
 		check(not view.strike_falls[later.id].visible, "and nothing before it falls")
 		if look == MapCam.OLD:
 			check(_s.flying.is_empty(), "none of them here")
@@ -282,7 +289,7 @@ func _check_all_that_flies() -> void:
 		var count: Dictionary[int, int] = {}
 		for s: Stuck3D.Arrow in _s.flying:
 			var first: int = 0
-			for from: int in [Stuck3D.FLASKS, Stuck3D.BOMBS, Stuck3D.LIGHTS, Stuck3D.ROCKS] as Array[int]:
+			for from: int in [Stuck3D.FLASKS, Stuck3D.BOMBS, Stuck3D.LIGHTS, Stuck3D.ROCKS, Stuck3D.SPITS] as Array[int]:
 				if s.picture >= from:
 					first = from
 			if first == 0 and s.trail == Stuck3D.Trail.RAIN:
@@ -290,8 +297,8 @@ func _check_all_that_flies() -> void:
 			count[first] = count.get(first, 0) + 1
 			seen[first] = s
 			check(s.look.is_equal_approx(Color(s.picture, s.flown, s.angle, float(s.trail))), "the shader is told (%s)" % s.look)
-		check_eq(count, {0: 1, Stuck3D.LIGHTS: 1, Stuck3D.FLASKS: 1, Stuck3D.BOMBS: 1, -1: CombatView.STRIKE_SHAPES, Stuck3D.ROCKS: CombatView.STRIKE_SHAPES}, "one of each, and what a strike brings")
-		if count.size() < 6:
+		check_eq(count, {0: 1, Stuck3D.LIGHTS: 1, Stuck3D.FLASKS: 1, Stuck3D.BOMBS: 1, -1: CombatView.STRIKE_SHAPES, Stuck3D.ROCKS: CombatView.STRIKE_SHAPES, Stuck3D.SPITS: 1}, "one of each, and what a strike brings")
+		if count.size() < 7:
 			continue
 		var up: float = 1.0 / look.rise
 		var arrow: Arena.Shot = _a.shots[0]
@@ -301,6 +308,8 @@ func _check_all_that_flies() -> void:
 		check(seen[Stuck3D.LIGHTS].trail == Stuck3D.Trail.LIGHT and seen[Stuck3D.LIGHTS].picture < Stuck3D.LIGHTS + Stuck3D.LIGHT_FRAMES, "the light's")
 		check_eq(int(seen[Stuck3D.FLASKS].picture - Stuck3D.FLASKS) / ShotArt.FLASK_FRAMES, Potions.Effect.POISON, "the poison's bottle")
 		check(int(seen[Stuck3D.BOMBS].picture) == Stuck3D.BOMBS + 3 and seen[Stuck3D.BOMBS].place.origin.is_equal_approx(_s._ground.at(bomb.pos, CombatView.flask_lift(0.5) * up)), "the fire's, at the top of its way")
+		var slime: Stuck3D.Arrow = seen[Stuck3D.SPITS]
+		check(int(slime.picture) == Stuck3D.SPITS + 2 and slime.trail == Stuck3D.Trail.SLIME and slime.at == spit.pos and is_equal_approx(slime.angle, Ground3D.lies_at(Vector2.LEFT)), "what the root spat, and its slime behind it")
 		for s: Stuck3D.Arrow in _s.flying:
 			if s.trail == Stuck3D.Trail.RAIN:
 				check(s.at.distance_to(rain.pos) <= rain.radius and s.high >= CombatView.fall_offset(rain.left()) and int(s.picture) == ShotArt.DIRS / 4, "straight down into the circle")

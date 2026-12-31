@@ -27,7 +27,7 @@ func run() -> Array[String]:
 func _check_bits() -> void:
 	for look: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.MA] as Array[MapCam]:
 		MapCam.use(look)
-		for bit: View3D.Bit in [View3D.Bit.LEAF, View3D.Bit.CROSS, View3D.Bit.SPARK, View3D.Bit.PLUS, View3D.Bit.FLY, View3D.Bit.DUST] as Array[View3D.Bit]:
+		for bit: View3D.Bit in [View3D.Bit.LEAF, View3D.Bit.CROSS, View3D.Bit.SPARK, View3D.Bit.PLUS, View3D.Bit.FLY, View3D.Bit.DUST, View3D.Bit.CHIP, View3D.Bit.EMBER] as Array[View3D.Bit]:
 			var p: GPUParticles3D = View3D._specks(4, 1.0, 0.1, Color.WHITE, bit)
 			var m: Material = (p.draw_pass_1 as QuadMesh).material
 			check((m is ShaderMaterial) == look.dotted and (not look.dotted or m == View3D.bit_look(bit)), "bit %d has its picture in whole dots alone" % bit)
@@ -38,8 +38,15 @@ func _check_bits() -> void:
 		check((Debris3D._fine(View3D.Bit.SPARK) == null) == not look.dotted, "a spark too")
 		var plain_puff: QuadMesh = QuadMesh.new()
 		check((Debris3D._fine(View3D.Bit.DUST, plain_puff) == plain_puff) == not look.dotted, "and dust off the ground, by the look of now")
+		var thrown: Array[Mesh] = [CastFx._cube(1.6, false), CastFx._cube(CastFx.FLAKY - 0.1, true), CastFx._cube(CastFx.DUSTY - 0.1, true), CastFx._cube(CastFx.DUSTY, true)]
+		if look.dotted:
+			for i: int in thrown.size():
+				var its: View3D.Bit = [View3D.Bit.EMBER, View3D.Bit.ASH, View3D.Bit.CHIP, View3D.Bit.DUST][i]
+				check(thrown[i] == Debris3D._fine(its), "what a skill throws, %d: a shard of light, a flake, a stone, dust" % i)
+		else:
+			check(thrown.all(func(m: Mesh) -> bool: return m is BoxMesh), "what a skill throws: cubes elsewhere")
 	var bits: Vector2i = Vector2i(ShotArt.sheet("bits").get_size())
-	check_eq(bits, Vector2i(8, View3D.Bit.DUST + 1) * 15, "a row for each, by speck.gdshader's cells")
+	check_eq(bits, Vector2i(8, View3D.Bit.EMBER + View3D.ROWS[View3D.Bit.EMBER]) * 15, "a row for each, by speck.gdshader's cells")
 	MapCam.use(MapCam.OLD)
 
 
