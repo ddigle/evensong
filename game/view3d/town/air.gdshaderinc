@@ -10,21 +10,6 @@ uniform float gain = 0.0;
 uniform float dust = 0.0;
 varying flat float here;
 #include "veil.gdshaderinc"
-vec2 house_of(int i) {
-	vec2 k = vec2(0.0);
-	{
-		float d = WZ[i] - FEET.z;
-		if (d < WD[i] - 0.4) return k;
-		bool his = true;
-		if (his && d > WD[i]) k.x = max(k.x, smoothstep(-0.35, 0.15, d + WD[i] - PLAY_EDGE.x - PLAY_EDGE.y * (mix(WG[i], WT[i], 0.45) - FEET.y)));
-		if (his && d > WD[i] && FEET.y - WG[i] > 0.9) k.x = max(k.x, smoothstep(5.0, 6.4, abs(FEET.x - WX[i])));
-		float hides = WT[i] - FEET.y - d * TAN_;    // so much of the player's own height lies behind the ridge
-		float before_ = (1.0 - smoothstep(WW[i] - 0.05, WW[i] + 0.60, abs(FEET.x - WX[i]))) * smoothstep(WD[i] - 0.35, WD[i] + 0.10, d);
-		k.y = max(k.y, before_ * smoothstep(0.05, 0.60, hides));
-		if (his) k.x = max(k.x, before_ * smoothstep(-0.25, 0.20, -hides));
-	}
-	return k;
-}
 varying flat float kind;
 varying flat float own;
 varying flat vec2 seed;

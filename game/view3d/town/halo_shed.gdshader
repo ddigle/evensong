@@ -11,7 +11,7 @@ varying flat float left_;
 void vertex() {
 	vec3 c = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	vec2 veil_q = house_veil(MODEL_MATRIX, vec3(0.0)); veil_k = house_gone(c, CAMERA_POSITION_WORLD, veil_q.x, veil_q.y);
-	left_ = veil_k > 0.5 ? 0.0 : gone.x < 0.0 ? 1.0 - gate_gone(FEET, gone.x > -1.5) : gone.y > 0.0 ? 1.0 - smoothstep(gone.x, gone.y, dot(LOOK_FROM, c - FEET)) : 1.0;
+	left_ = veil_k > 0.5 ? 0.0 : gone.x < 0.0 ? 1.0 - gate_gone(FEET, gone.x > -1.5) : gone.y > 0.0 ? 1.0 - PLAY_BLUR * smoothstep(gone.x, gone.y, dot(LOOK_FROM, c - FEET)) : 1.0;
 	c += normalize(CAMERA_POSITION_WORLD - c) * 0.16;
 	vec3 w = c + INV_VIEW_MATRIX[0].xyz * VERTEX.x + INV_VIEW_MATRIX[1].xyz * VERTEX.y;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(w, 1.0);

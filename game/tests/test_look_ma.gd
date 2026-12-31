@@ -9,11 +9,16 @@ func run() -> Array[String]:
 	_check_ways()
 	_check_flag()
 	_check_before()
+	_check_rock()
+	_check_windows()
 	Village.new_kind = Village.Kind.RIVER
+	var was: Vector2i = tree.root.size
+	tree.root.size = Config.WINDOW_SIZE
 	for turned: bool in [true, false] as Array[bool]:
 		await _check_game(turned)
 	Village.new_kind = Village.Kind.NONE
 	MapCam.asked = false
+	tree.root.size = was
 	return failures
 
 
@@ -54,6 +59,51 @@ func _check_before() -> void:
 	MapCam.now = MapCam.OLD
 
 
+## No rock of a wide dungeon hides more than the first stones of a floor behind it, a room's corner neither (the arch of the stairs opens: gate.gdshaderinc).
+func _check_rock() -> void:
+	for look: MapCam in [MapCam.CAVE, MapCam.MA] as Array[MapCam]:
+		MapCam.now = look
+		var way: Vector2i = -look.key(Vector2i.UP)  # toward the camera
+		var asked: int = 0
+		var wrong: Array[Vector2i] = []
+		for world_seed: int in [3, 8] as Array[int]:
+			var plan: DeepPlan = DeepPlan.new(DungeonGen.generate(world_seed), null, DeepPlan.Buried.new())
+			plan.turned = look.turns != 0
+			for y: int in plan.size.y:
+				for x: int in plan.size.x:
+					if plan.rock(x, y):
+						continue
+					for k: int in range(1, DeepPlan.MOST + 1):
+						var c: Vector2i = Vector2i(x, y) + way * k
+						if plan.rock(c.x, c.y) and not plan.by_the_arch(c.x, c.y):
+							asked += 1
+							var high: Vector2 = plan.high(c.x, c.y)
+							if maxf(high.x, high.y) > DeepPlan.FIRST + k * DeepPlan.COURSE + 0.001:
+								wrong.append(Vector2i(x, y))
+		check(asked > 1000 and wrong.is_empty(), "%d turns: rock before %d of %d floors is too high: %s" % [look.turns, wrong.size(), asked, wrong.slice(0, 5)])
+	MapCam.now = MapCam.OLD
+	var deep: WorldData = DungeonGen.generate(3, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON])
+	for turned: bool in [true, false] as Array[bool]:
+		MapCam.asked = turned
+		check_eq(DeepPlan.new(deep, null, DeepPlan.Buried.new()).turned, turned, "a dungeon that is built ahead goes by its own map's camera")
+	MapCam.asked = false
+
+
+## The screen's layout fills the window's height as well as the flat game's would, the finer one wherever both do.
+func _check_windows() -> void:
+	var was: Vector2i = MapCam.window
+	for row: Array in [[1920, 1080, true], [2560, 1440, true], [3840, 2160, true], [1280, 720, true], [1920, 1200, true], [2560, 1600, true], [1440, 810, false], [960, 540, false], [480, 270, false]]:
+		var wide: int = row[0]
+		var high: int = row[1]
+		var fine: bool = row[2]
+		MapCam.window = Vector2i(wide, high)
+		check_eq(MapCam.MA.screen(), MapCam.SCREEN if fine else Config.VIEW_SIZE, "a window of %s" % MapCam.window)
+		check_eq(MapCam.LAND.screen(), Config.VIEW_SIZE, "the straight look in one of %s" % MapCam.window)
+		var times: int = mini(MapCam.window.x / MapCam.MA.screen().x, MapCam.window.y / MapCam.MA.screen().y)
+		check(times * MapCam.MA.screen().y >= MapCam.window.y * 0.9, "%s: no black bars worth a word" % MapCam.window)
+	MapCam.window = was
+
+
 func _check_game(turned: bool) -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--test-no-spawns"] + (["--look=ma"] if turned else [])))
@@ -63,15 +113,43 @@ func _check_game(turned: bool) -> void:
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
 	await await_frames(3)
+	if turned:
+		_check_wood(main, view)
 	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON]:
 		if map != main.current_map:
 			main.travel(map)
 			await await_frames(3)
 		check(MapCam.now == (MapCam.MA if turned else MapCam.LAND if map == Config.MAP_SURFACE else MapCam.CAVE), "map %d through its camera" % map)
+		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 	main.get_parent().remove_child(main)
 	main.free()
 	check(MapCam.now == MapCam.OLD and tree.root.scaling_3d_scale == 1.0 and tree.root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "closed: all given back")
+	check_eq(tree.root.content_scale_size, Config.VIEW_SIZE, "closed: the screen's layout too")
+
+
+## The trees past the map's edge hide nothing that lies on it: a line from the camera over any point of them meets the ground outside.
+func _check_wood(main: Main, view: View3D) -> void:
+	var map: Rect2 = main.world.map_rect_px().grow(-1.0)
+	var down: Vector3 = MapCam.MA.turned(Vector3.BACK) / tan(MapCam.MA.angle)
+	var sides: Array[int] = [0, 0]  # past the south's edge, and the east's
+	var over: Array[Vector2] = []
+	for tree: int in 10:
+		var points: PackedVector3Array = Solids3D.mesh(StringName("tree_%d" % tree)).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for n: Node in view.get_children():
+			if not n is MeshInstance3D or (n as MeshInstance3D).mesh != Solids3D.mesh(StringName("tree_%d" % tree)):
+				continue
+			var at: Vector3 = (n as MeshInstance3D).position
+			var foot: Vector2 = Vector2(at.x, at.z) / Ground3D.PX
+			if map.has_point(foot) or foot.y < map.end.y and foot.x < map.end.x:
+				continue
+			sides[int(foot.x > map.end.x)] += 1
+			for i: int in range(0, points.size(), 7):
+				var p: Vector3 = points[i] - down * points[i].y
+				if map.has_point(foot + Vector2(p.x, p.z) / Ground3D.PX):
+					over.append(foot)
+					break
+	check(sides[0] > 60 and sides[1] > 60 and over.is_empty(), "%s trees to the south and the east, %d hide a part of the map: %s" % [sides, over.size(), over.slice(0, 4)])
 
 
 ## Cards3D reckons by itself where a place is seen; the camera must say the same. A card's breadth lies along the picture's.
