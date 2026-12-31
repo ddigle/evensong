@@ -811,7 +811,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 func _grow(c: Card) -> void:
 	var tall: bool = MapCam.now.dotted and TallSheet.of(c.who.class_id) != null
 	if tall == c.tall and tall == (c.who.tall != null):
-		if tall and c.walks != c.who.seen_body():  # another tall class: another picture
+		if tall and c.walks != c.who.seen_body():  # of another tall class, or he took his weapon (TallSheet.ARMED): another picture
 			c.walks = c.who.seen_body()
 			for s: Sprite2D in c.who.tall.parts.values() if c.cell >= 0 else [] as Array[Sprite2D]:
 				_glow(s, c)

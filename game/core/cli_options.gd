@@ -129,8 +129,9 @@ extends RefCounted
 ##                                opens them (Main._look_door, Skills.fill_choice). In a session
 ##                                the host's flag counts for everyone (NetSession.choice_on), also for a client that lost its host and
 ##                                plays on alone; a client's own flag does nothing
-##   --test-draw=<off|all|near|held>  offline: whether his arrow goes with the mouse until it leaves the string (DrawAim): not at all (it flies where he
-##                                pressed), all the way, no further than 45 degrees from the press, or not in the last tenth of a second (as without it)
+##   --test-draw=<off|all|near|held>  whether his own arrow goes with the mouse until it leaves the string (DrawAim): not at all (it flies where he pressed),
+##                                all the way, no further than 45 degrees from the press, or not in the last tenth of a second (as without it, and a
+##                                session's guest with all or near)
 ##   --test-thief                 play the thief (Thief), alone: nothing is saved, the screen says so all the while, and the flags that open or join a
 ##                                session, a world or a character or choose a class are refused beside it
 ## M9c (a host: its members):
@@ -331,7 +332,7 @@ var test_resource: int = -1
 ## docs/design/combat.md §3: the choice slot is open (offline), and the light goes down before a big blow of its.
 var test_choice: bool = false
 var test_choice_dark: bool = false
-## A DrawAim.Follow, -1 as nobody said one (DrawAim.ALONE).
+## A DrawAim.Follow, -1 as nobody said one (DrawAim.FOLLOWS).
 var test_draw: int = -1
 ## docs/design/combat.md "시프": play the thief (Thief), alone, on a world that is never saved.
 var test_thief: bool = false

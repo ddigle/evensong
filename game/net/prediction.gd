@@ -146,6 +146,8 @@ func step_frame(frame: NetProtocol.InputFrame, dash_cost: int = Config.DASH_STAM
 	var idle_before: bool = sim.vit.idle()
 	step_events = sim.step(data, frame.dir, frame.look, frame.anim, frame.cell, Config.NET_TICK, frame.dash, frame.interact,
 		frame.aim, channel_on_map(frame), dash_cost)
+	if frame.op == NetProtocol.Op.AIM:
+		sim.turn_arrow(frame.item, frame.aim)
 	_after_step(step_events)
 	# M5c: every frame of a purification channel too (they are the host's clock of it, like an action's).
 	var recorded: bool = frame.dir != Vector2i.ZERO or _last_dir != Vector2i.ZERO or frame.op != NetProtocol.Op.NONE \
@@ -314,8 +316,11 @@ func switch_map(p_data: WorldData, p_map: int, state: NetProtocol.PlayerState) -
 func _replay(from: PlayerSim) -> void:
 	sim = from.copy()
 	for p: Pending in pending:
-		_after_step(sim.step(data, p.frame.dir, p.frame.look, anim_on_map(p.frame), p.frame.cell, Config.NET_TICK,
-			p.frame.dash, p.frame.interact, p.frame.aim, channel_on_map(p.frame), p.dash_cost), false)
+		var events: int = sim.step(data, p.frame.dir, p.frame.look, anim_on_map(p.frame), p.frame.cell, Config.NET_TICK,
+			p.frame.dash, p.frame.interact, p.frame.aim, channel_on_map(p.frame), p.dash_cost)
+		if p.frame.op == NetProtocol.Op.AIM:
+			sim.turn_arrow(p.frame.item, p.frame.aim)
+		_after_step(events, false)
 		p.after = sim.copy()
 
 

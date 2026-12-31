@@ -307,3 +307,58 @@ func _check_main() -> void:
 	p.vitals.hp = 30
 	p.tick_controls(Vector2i.ZERO, p.sim_position + Vector2(40, 0), true, false, false, TICK, false, false, false, -1, true)
 	check_eq(main.hud.refused_now(), "회복 물약이 없습니다", "none: said")
+	await _check_dry(main)
+
+
+## `ticks` of the HUD's own with foes after him or not, `out` in the night or not. Whether the slot blinks after them.
+static func _run_on(hud: Hud, ticks: int, foes: bool, out: bool) -> bool:
+	for i: int in ticks:
+		hud.calm(foes)
+		hud.watch_dry(out)
+	var lit: bool = hud._dry_step() > 0
+	hud._dry_until = 0
+	return lit
+
+
+## The last one gone, the slot blinks twice once the fight is over: once, and only out in the night or in a dungeon.
+func _check_dry(main: Main) -> void:
+	var hud: Hud = main.hud
+	var inv: Inventory = main.player.inventory
+	_run_on(hud, 600, false, true)
+	hud._heals_bag = null
+	hud._heals_were = 3
+	check(not _run_on(hud, 200, false, true), "another bag with none in it: nothing is gone")
+	_put(inv, 20, HEAL, 1, COMMON)
+	_run_on(hud, 1, true, true)
+	inv.slots[20] = null
+	check(not _run_on(hud, 300, true, true), "the last one gone in a fight: not now")
+	_run_on(hud, Hud.DRY_CALM_TICKS - 1, false, true)
+	check(not _run_on(hud, 2, true, true) and not _run_on(hud, Hud.DRY_CALM_TICKS - 1, false, true), "nor with a foe after him again")
+	check(_run_on(hud, 1, false, true), "a second after the last of them")
+	check(not _run_on(hud, 600, false, true), "once")
+	_put(inv, 20, HEAL, 1, COMMON)
+	_run_on(hud, 1, false, true)
+	inv.slots[20] = null
+	check(not _run_on(hud, 5, false, true), "setup: gone again")
+	_put(inv, 20, HEAL, 1, COMMON)
+	check(not _run_on(hud, 300, false, true), "one found in time: nothing")
+	# As the game itself runs it.
+	main.day_clock.set_ticks(100)
+	await _physics(2)
+	inv.slots[20] = null
+	await _physics(Hud.DRY_CALM_TICKS + 10)
+	check_eq(hud._dry_step(), 0, "by day in the village: nothing")
+	main.day_clock.set_ticks(Config.DAY_TICKS + 100)
+	await _physics(3)
+	await await_frames(1)
+	check(hud._dry_step() > 0, "the night comes, and he has none")
+	hud._dry_until += 100000
+	await _physics(1)
+	await await_frames(1)
+	var key: String = hud._shown
+	hud._dry_until = 0
+	await _physics(1)
+	await await_frames(1)
+	check(hud._shown != key, "the slot is drawn anew as it blinks")
+	hud._dry_until = Time.get_ticks_msec() + Hud.DRY_FLASH_MS
+	check_eq([hud._dry_step(), Hud.DRY_FLASH_MS / Hud.WEAR_BLINK_MS], [3, 4], "lit, dark, lit, dark")

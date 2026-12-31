@@ -155,8 +155,8 @@ static func plate(ci: CanvasItem, r: Rect2i, color: Color, cut: int = CUT) -> vo
 
 
 ## A skill's frame: its dark edge, its rim, its bed.
-static func frame(ci: CanvasItem, r: Rect2i, rim: Color) -> void:
-	plate(ci, r, Hud.FRAME_DARK)
+static func frame(ci: CanvasItem, r: Rect2i, rim: Color, edge: Color = Hud.FRAME_DARK) -> void:
+	plate(ci, r, edge)
 	plate(ci, r.grow(-1), rim)
 	plate(ci, r.grow(-2), BED, CUT - 1)
 

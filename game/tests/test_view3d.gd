@@ -1147,8 +1147,59 @@ func _check_shed(view: View3D) -> void:
 
 
 
+## Ground taken back: a faint line round the shrine the row speaks of, on the ground's own tiles, and light round it once when the last ash is gone.
+func _check_edge(view: View3D) -> void:
+	var main: Main = view.main
+	var rite: Rite3D = view.rite
+	var c: Vector2i = Vector2i((main.player.position / Config.TILE).floor())
+	var before: int = rite.get_child_count()
+	rite.show_edge(c)
+	rite.show_edge(c)
+	check(rite.edge != null and rite.get_child_count() == before + 1, "one line, told each frame")
+	var mid: Vector2 = rite.edge.get_instance_shader_parameter(&"mid")
+	var reach: float = rite.edge.get_instance_shader_parameter(&"reach")
+	var inside: Array[Vector2i] = []
+	for y: int in range(-4, 5):
+		for x: int in range(-4, 5):
+			var q: Vector2 = ((Vector2(c + Vector2i(x, y)) + Vector2(0.5, 0.5)) * Config.TILE - mid).abs()
+			var far: int = int(reach / Config.TILE + 0.5)
+			if range(far + 1).all(func(i: int) -> bool: return (Vector2(i, far - i) * Config.TILE - Vector2(8, 8) - q).max(Vector2.ZERO).length() > 0.0):  # as in rite.gdshader
+				inside.append(c + Vector2i(x, y))
+	var count: Array[Vector2i] = Reclaimed.round_of(c)
+	check(inside.size() == count.size() and count.all(func(t: Vector2i) -> bool: return inside.has(t)), "round the middles of the tiles that count and no other's (%d, %d)" % [inside.size(), count.size()])
+	check_eq(rite.edge.get_instance_shader_parameter(&"grow"), 0.0, "no light has run yet")
+	var faint: MeshInstance3D = rite.edge
+	var d: WorldData = main.world.data
+	var kept: Array[int] = []
+	for t: Vector2i in count:
+		kept.append(d.get_value(WorldData.Layer.CORRUPTION, t))
+		d.set_value(WorldData.Layer.CORRUPTION, t, 1 if t in [c + Vector2i(0, -2), c + Vector2i(1, 0)] else 0)
+	check_eq(Rite3D.ash_bits(d, c), 1 << 2 | 1 << 13, "which of them have ash yet")
+	for i: int in count.size():
+		d.set_value(WorldData.Layer.CORRUPTION, count[i], kept[i])
+	rite.take_back(c)
+	rite.show_edge(Walls.NO_CELL)
+	check(rite.runs == 1 and rite.edge == null and rite.run != null and faint.is_queued_for_deletion(), "taken back: the light's own line is there instead")
+	main.ash_back = c
+	view._follow_ash()
+	check(rite.runs == 2 and main.ash_back == Walls.NO_CELL and main.current_map == Config.MAP_SURFACE, "the game says so once")
+	var foe: HereticSim = HereticSim.new()
+	foe.state = HereticSim.State.CHASE
+	foe.pos = main.player.sim_position
+	main.arena_here().heretics.append(foe)
+	main.ash_back = c
+	view._follow_ash()
+	check(rite.run == null and rite.runs == 2 and main.ash_back == Walls.NO_CELL, "a fight: it goes, and none begins")
+	main.arena_here().heretics.erase(foe)
+	rite.runs = 1
+	rite.show_edge(c)
+	rite.show_edge(Walls.NO_CELL)
+	check(rite.edge == null and rite.runs == 1, "gone with the row, and no light for that")
+
+
 ## A purification: one wave for the tiles of one moment, none for those that wait for the altar's ring; its plants come up one by one.
 func _check_rite(view: View3D) -> void:
+	_check_edge(view)
 	var pv: PurifyView = view.world.purify_view
 	check(not pv.drawn and not pv.ash_layer.visible, "the flat lines are not drawn")
 	var c: Vector2i = Vector2i((view.main.player.position / Config.TILE).floor())

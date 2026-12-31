@@ -330,6 +330,14 @@ var _wear_seen: Dictionary[StringName, PackedInt32Array] = {}
 var _wear_flash: Dictionary[StringName, int] = {}
 const WEAR_FLASH_MS: int = 1200
 const WEAR_BLINK_MS: int = 200
+## The last healing potion is gone (docs/design/combat.md "회복 물약의 키"): the drink key's slot blinks as they do, twice, once he was so long without a foe
+## after him, for most who went on without one fell after that fight and not in it. No word and no sound. PROVISIONAL (ticks).
+const DRY_CALM_TICKS: int = 60
+const DRY_FLASH_MS: int = 4 * WEAR_BLINK_MS
+var _dry: int = -1  # ticks without a foe since it went; -1: nothing to show
+var _dry_until: int = 0  # msec
+var _heals_were: int = 0
+var _heals_bag: Inventory = null
 ## Playtest 12-11 (_watch_relics): the relics already said for the bag shown (by id; a new bag starts it again).
 var _relic_told: Dictionary[StringName, bool] = {}
 ## The tier of the altar here (Main._guide_tick): a relic it is past is not told to raise it.
@@ -660,7 +668,7 @@ func _process(_delta: float) -> void:
 		_watch_first_keys()
 		_keep_off_speech()
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
-			+ "|%d/%d|%s|%s|%s|%d" % [time_phase, time_step, effects_key(), signs(), first_key_lines(), _blink_step()]
+			+ "|%d/%d|%s|%s|%s|%d/%d" % [time_phase, time_step, effects_key(), signs(), first_key_lines(), _blink_step(), _dry_step()]
 		if key != _shown:
 			_shown = key
 			_dirty = true
@@ -1216,6 +1224,29 @@ func _blink_step(id: StringName = &"") -> int:
 			var left: int = _wear_flash[plain] - now
 			sum += (left - 1) / WEAR_BLINK_MS if left > 0 else 0
 	return sum
+
+
+## Once a tick after calm (Main._guide_tick), `out`: he is where he may want one, in a dungeon or in the night.
+func watch_dry(out: bool) -> void:
+	if not heal_shown():
+		return
+	var n: int = Potions.heal_count(inventory)
+	if _heals_bag != inventory or n > 0:
+		_dry = -1
+	elif _heals_were > 0:
+		_dry = 0
+	elif _dry >= 0:
+		_dry = _dry + 1 if _since_fight > 0 and player.vitals.alive() else 0
+		if out and _dry >= DRY_CALM_TICKS:
+			_dry = -1
+			_dry_until = Time.get_ticks_msec() + DRY_FLASH_MS
+	_heals_bag = inventory
+	_heals_were = n
+
+
+## Which step that blink is at, as _blink_step has it.
+func _dry_step() -> int:
+	return maxi(_dry_until - Time.get_ticks_msec() - 1, 0) / WEAR_BLINK_MS
 
 
 ## Playtest 12-11 (dungeon1-2, dungeon2-3): a relic came into the bag (a boss's kill gives it straight there): says what it is for, the
@@ -2626,13 +2657,14 @@ func _draw_heal_slot() -> void:
 	var r: Rect2i = heal_slot_rect(inventory.hotbar_size, view)
 	var o: Vector2i = r.position
 	var next: ItemStack = heal_next()
+	var dry: bool = _dry_step() % 2 == 1
 	if SkillRow.on():
-		SkillRow.frame(canvas, r, SELECT if player.waits_to_drink() else FRAME)
+		SkillRow.frame(canvas, r, DUR_LOW if dry else SELECT if player.waits_to_drink() else FRAME, DUR_LOW if dry else FRAME_DARK)
 		o += SkillRow.ICON_AT - Vector2i.ONE  # as a slot whose picture is there
 	else:
 		canvas.draw_rect(Rect2(r), FILL)
-		_frame(r, SELECT if player.waits_to_drink() else FRAME_DARK)
-		_frame(r.grow(-1), FRAME)
+		_frame(r, DUR_LOW if dry else SELECT if player.waits_to_drink() else FRAME_DARK)
+		_frame(r.grow(-1), DUR_LOW if dry else FRAME)
 	canvas.draw_texture(ItemIcons.texture_for(HEAL_ITEM), Vector2(o + Vector2i(1, 1)), Color.WHITE if next != null else Color(1, 1, 1, SKILL_DIM_ALPHA))
 	if next != null:
 		if next.grade == ItemDB.Grade.FINE:
