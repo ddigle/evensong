@@ -15,7 +15,7 @@ func _film(north: Vector2) -> void:
 		p.vitals.stamina = Config.STAMINA_MAX
 		p.skills.cooldowns.fill(0)
 		p.skills.resource = Skills.resource_cap(p.class_id())
-		p.test_aim = Vector2(0, 30)
+		p.test_aim = _on_it(north) if id in [Skills.PIERCING_ARROW, Skills.FAN_SHOT] else Vector2(0, 30)
 		_main.camera.follow()
 		await _wait(100)
 		Feel._live.played.clear()

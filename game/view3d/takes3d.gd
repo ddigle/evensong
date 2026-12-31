@@ -18,10 +18,14 @@ const HAND_UP: float = 11.0
 const BACK: float = 0.45
 const MOST_PLACES: int = 9
 const DRINK_SIZE: float = 0.5
+## PROVISIONAL (by eye): in whole dots (MapCam.dotted) a thing flies twice as many dots large as its icon and, from here on its way (0..1), as many: that is what
+## a hand holds.
+const IN_HAND: float = 0.6
 
 ## What a PLACEABLE tile is after something was taken from it.
 const GONE: Array[int] = [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_VILLAGE]
 
+static var _dots: Dictionary[Array, ShaderMaterial] = {}
 var flying: Array[Flight] = []
 var _drinks: Dictionary[int, Sprite3D] = {}  # by the player's instance id
 var _ground: Ground3D
@@ -122,7 +126,10 @@ func follow(p: Player, delta: float) -> void:
 			var way: float = f.t * f.t * (3.0 - 2.0 * f.t)
 			var out: bool = f.to.is_finite()
 			f.pic.position = _ground.at(f.from.lerp(f.to if out else p.position, way), lerpf(HAND_UP if out else 5.0, HAND_UP, way) + HOP * sin(f.t * PI)) + MapCam.now.turned(Vector3(0.0, 0.0, 0.3))
-			f.pic.scale = Vector3.ONE * lerpf(1.0, 0.45, smoothstep(0.6, 1.0, f.t))
+			if MapCam.now.dotted:
+				f.pic.material_override = in_dots(f.pic.texture, 2 if f.t < IN_HAND else 1)
+			else:
+				f.pic.scale = Vector3.ONE * lerpf(1.0, 0.45, smoothstep(0.6, 1.0, f.t))
 
 
 func _look(p: Player) -> void:
@@ -214,6 +221,17 @@ func _picture(tex: Texture2D, size: float) -> Sprite3D:
 	pic.modulate = Color.WHITE.lerp(Color(0.72, 0.7, 0.8), hour)  # no light falls on it: a little darker at night
 	add_child(pic)
 	return pic
+
+
+## What draws `icon` in the picture's own dots, `times` as many of them as it has.
+static func in_dots(icon: Texture2D, times: int) -> ShaderMaterial:
+	var key: Array = [icon, times]
+	if not _dots.has(key):
+		var m: ShaderMaterial = ShaderMaterial.new()
+		m.shader = View3D.shader("res://view3d/fine_icon.gdshader")
+		m.set_shader_parameter(&"icon", FineDrops.larger(icon, times))
+		_dots[key] = m
+	return _dots[key]
 
 
 func _throw(id: StringName, from: Vector2, to: Vector2 = Vector2.INF) -> void:

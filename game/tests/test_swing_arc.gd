@@ -9,10 +9,11 @@ const ANIMS: Dictionary[StringName, int] = {&"sword": RigData.Anim.SWORD, &"sick
 const ENDS: Dictionary[StringName, float] = {&"sword": 80.0, &"sickle": 64.0}  # dots: docs/design/combat-motion.md §8
 ## Where his pictures have the tool's end as the blow lands (dots from his feet, up), by the way he looks: measured, like ENDS a thing the band is made to fit.
 const ENDS_AT: Dictionary[StringName, Array] = {
-	&"sword": [Vector2(74, 55), Vector2(56, 2), Vector2(50, 1), Vector2(-55, -6), Vector2(-79, 28), Vector2(-60, 60), Vector2(-46, 75), Vector2(57, 78)],
-	&"sickle": [Vector2(64, 23), Vector2(50, 16), Vector2(-36, 16), Vector2(-43, 10), Vector2(-64, 18), Vector2(-52, 71), Vector2(-54, 68), Vector2(46, 80)],
+	&"sword": [Vector2(73, 56), Vector2(55, 2), Vector2(50, 2), Vector2(-55, -4), Vector2(-78, 29), Vector2(-59, 60), Vector2(14, 100), Vector2(57, 91)],
+	&"sickle": [Vector2(59, 53), Vector2(51, 18), Vector2(-24, 19), Vector2(-37, 9), Vector2(-52, 35), Vector2(-58, 65), Vector2(-15, 97), Vector2(44, 68)],
+	&"pickaxe": [Vector2(53, 4), Vector2(50, 3), Vector2(-1, -20), Vector2(-39, -1), Vector2(-54, 11), Vector2(-44, 15), Vector2(-1, 72), Vector2(48, 13)],
 }
-## Dots: how near the band passes by it (farthest: the sword down to his left, 18), and how wide it is at the least.
+## Dots: how near the band passes by it (farthest: the sword down to his left, 16), and how wide it is at the least.
 const NEAR: float = 20.0
 const WIDE: float = 5.0
 const WHOSE: Dictionary[StringName, String] = {&"sword": "paladin", &"sickle": "herbalist", &"pickaxe": "miner"}
@@ -38,7 +39,7 @@ func _check_shape() -> void:
 	var card: Rect2 = Rect2(-foot, Vector2(Cards3D.TALL))
 	for with: StringName in ANIMS:
 		for way: int in 8:
-			var left: bool = way in SwingArc.LEFT[WHOSE[with]]
+			var left: bool = way in SwingArc.LEFT[with]
 			var ahead: Vector2 = Vector2.from_angle(way * PI / 4.0)
 			var middle: Array[Vector2] = []
 			var far: float = 0.0
@@ -59,6 +60,12 @@ func _check_shape() -> void:
 					if with != &"pickaxe":
 						far = maxf(far, _on_ground(at, with, way, left).length())
 				middle.append(sum)
+			var lands: Vector2 = ENDS_AT[with][way]
+			var off: float = 1000.0
+			for n: int in 2:
+				for at: Vector2 in SwingArc.band(with, way, left, n, 0):
+					off = minf(off, at.distance_to(Vector2(lands.x, -lands.y)))
+			check(off < NEAR, "%s, way %d: by where his picture has its end as it lands (%.0f dots off)" % [with, way, off])
 			if with == &"pickaxe":
 				check(middle[2].y > middle[0].y + 8.0, "%s, way %d: it comes down (%s)" % [with, way, middle])
 				if absf(ahead.x) > 0.1:
@@ -71,12 +78,6 @@ func _check_shape() -> void:
 			check(ground.all(func(g: Vector2) -> bool: return g.dot(ahead) > 0.0), "%s, way %d: before him (%s)" % [with, way, ground])
 			# from above, y down: clockwise goes from his left to his right
 			check((ahead.angle_to(ground[2]) > ahead.angle_to(ground[0])) == left, "%s, way %d: from the %s hand's side to the other" % [with, way, "left" if left else "right"])
-			var lands: Vector2 = ENDS_AT[with][way]
-			var off: float = 1000.0
-			for n: int in 2:
-				for at: Vector2 in SwingArc.band(with, way, left, n, 0):
-					off = minf(off, at.distance_to(Vector2(lands.x, -lands.y)))
-			check(off < NEAR, "%s, way %d: by where his picture has its end as it lands (%.0f dots off)" % [with, way, off])
 	check(SwingArc.band(&"sword", 0, false, 2, 0).is_empty() and not SwingArc.band(&"sword", 0, false, 2, 1).is_empty(), "the last of it is all in the paler tone")
 	var pale: Array[Color] = SwingArc.TONES + SwingArc.SILVER
 	check(pale.all(func(c: Color) -> bool: return c.a == 1.0 and c.s < 0.15), "whole dots, and no colour of anything else's (TalentLight)")
@@ -168,16 +169,32 @@ func _check_when() -> void:
 		check_eq(_seen(p), [] as Array[int], "%s: the small body has its own" % with)
 		_end(p)
 	var q: Player = _hand(&"sword")
-	for row: Array in [[&"sword", &"crushing_blow", "a skill that shows its own blade"], [&"torch", &"", "no weapon"], [&"pickaxe", &"", "another class's"], [&"", &"", "nothing in his hand"]]:
+	for row: Array in [[&"sword", &"crushing_blow", "a skill that shows its own blade"], [&"torch", &"", "no weapon"], [&"", &"", "nothing in his hand"]]:
 		var item: StringName = row[0]
 		var skill: StringName = row[1]
 		_begin(q, item, skill)
 		check_eq(_seen(q), [] as Array[int], "%s: none" % row[2])
 	_end(q)
-	for class_id: String in ["archer", "cleric"]:
-		var o: Player = _hand(&"sword", true, class_id)
-		check_eq(_seen(o), [] as Array[int], "%s with a sword: none" % class_id)
-		_end(o)
+	_check_whoever()
+
+
+## How one strikes is his weapon's, not his class's: whoever has it in his hand leaves its band, by his pictures of that blow or with none of any. Where another
+## tool's stand in for it (TallActs.SHOWN) the band would not go where that goes: none.
+func _check_whoever() -> void:
+	var known: Dictionary[String, TallSheet] = TallSheet._known
+	for class_id: String in Config.CLASSES:
+		for with: StringName in ANIMS:
+			for drawn: StringName in [&"", with, &"axe"] as Array[StringName]:
+				var moves: Dictionary[String, Array] = {"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0]}
+				if not drawn.is_empty():
+					moves[String(drawn)] = [8, 0.0, 0.0]
+				TallSheet._known = {Thief.look(class_id): TALL.sheet(moves)}
+				var p: Player = _hand(with, true, class_id)
+				var land: int = Player.impact_tick_of(with, p.action_anim)
+				check_eq(_seen(p), [] as Array[int] if drawn == &"axe" else range(land, land + SwingArc.STEP_TICKS * SwingArc.STEPS.size()),
+					"%s with a %s, drawn striking with '%s'" % [class_id, with, drawn])
+				_end(p)
+	TallSheet._known = known
 
 
 ## A friend's, of whom a state tells: what he holds and what he does, never where he aims.
@@ -221,7 +238,7 @@ func _check_skill(turns: int) -> void:
 			a.show_arc(kind, p, Combat.aim_code(MapCam.now.on_map(to)), 26.0, 120.0)
 			v.sync()
 			var sp: Sprite2D = v.bursts[a.bursts[0].id].get_node(^"Sprite") as Sprite2D
-			var right: bool = with == &"sword" and way != Aim.Sector.NORTH_EAST or with == &"sickle" and way in [Aim.Sector.SOUTH_EAST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST, Aim.Sector.NORTH]
+			var right: bool = with == &"sword" and way != Aim.Sector.NORTH_EAST or with == &"sickle" and way in [Aim.Sector.SOUTH_EAST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST]
 			check_eq(sp.flip_v, tall and right, "%d turns, %s, tall %s, looking %d: from his right" % [turns, with, tall, way])
 		_end(p)
 	all.get_parent().remove_child(all)

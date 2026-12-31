@@ -96,8 +96,9 @@ func _last() -> void:
 	more = ground.picture(ground.more)
 
 
-## Takes what the world has edited (DeepPlan.changed) and begins to build, if any of it shows. Only when idle.
-func begin(cells: Array[Vector2i]) -> void:
+## Takes what the world has edited (DeepPlan.changed) and begins to build, if any of it shows. Only when idle. False: more than `most` tiles of rock have come or
+## gone; it builds nothing, and is right no longer.
+func begin(cells: Array[Vector2i], most: int = 1 << 30) -> bool:
 	var parts: Dictionary[Vector2i, int] = {}
 	_shapes.clear()
 	_grounds.clear()
@@ -115,14 +116,17 @@ func begin(cells: Array[Vector2i]) -> void:
 				_dirty(parts, Rect2i(LITTLE.position + c, LITTLE.size), DeepLot.FLOOR | DeepLot.THINGS)
 	if not cells.is_empty() and plan.opened():
 		_dirty(parts, plan.buried.at, DeepLot.FLOOR | DeepLot.THINGS)
+	if _shapes.size() > most:
+		return false
 	if parts.is_empty():
-		return
+		return true
 	fresh = []
 	for k: Vector2i in parts:
 		if lots.has(k):
 			fresh.append(DeepLot.new(k, parts[k]))
 	step = Step.GROUND
 	_task = WorkerThreadPool.add_task(_ground, true)
+	return true
 
 
 static func _dirty(parts: Dictionary[Vector2i, int], area: Rect2i, part: int) -> void:

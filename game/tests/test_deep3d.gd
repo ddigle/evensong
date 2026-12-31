@@ -257,6 +257,7 @@ func _check_guest(map: int) -> void:
 func _check_shown(map: int) -> void:
 	Village.new_kind = Village.Kind.RIVER
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--look=old"]))
 	add_node(main)
 	await await_frames(2)
 	var view: View3D = View3D.new(main)
@@ -527,6 +528,7 @@ static func _points(w: DeepWork, what: int) -> int:
 func _check_ahead() -> void:
 	Village.new_kind = Village.Kind.RIVER
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--look=old"]))
 	add_node(main)
 	await await_frames(2)
 	var view: View3D = View3D.new(main)
@@ -558,6 +560,39 @@ func _check_ahead() -> void:
 	check(view.delve == made and view._delve_kept == null, "that one is shown")
 	var fresh: DeepWork = Deep3D.made(under.data, Deep3D.lair_of(under.data), DeepPlan.Buried.of(under.data), Deep3D.relief_of(under.data), DeepWork.THREADS, true)
 	check(made.plan.dug(at.x, at.y) and _sum(fresh) == _sum(made.work), "as if built anew, with the hole")
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	view._delve_kept.free()
+	view._delve_kept = null
+	# A session's guest has not got it yet: from the seed, and what the host's has by then is built as he comes.
+	var not_yet: GameWorld = GameWorld.new()
+	var due: WorldData = DeepAhead.due(on, {Config.MAP_DUNGEON: not_yet} as Dictionary[int, GameWorld], way, true)
+	check(DeepAhead.due(on, {Config.MAP_DUNGEON: not_yet} as Dictionary[int, GameWorld], way) == null, "alone, after his host has gone, nobody gets it")
+	not_yet.free()
+	check(due != null and due != under.data and due.world_seed == on.world_seed and due.size == under.data.size and Walls.is_wall(due, at), "a guest's: as it was made")
+	view._ahead = DeepAhead.new(due)
+	for i: int in 2000:
+		if view._ahead == null:
+			break
+		await await_frames(1)
+	made = view._delve_kept
+	check(made != null and not made.plan.dug(at.x, at.y) and made.plan.boss_room >= 0, "whole before he goes, its boss's room too")
+	main.travel(Config.MAP_DUNGEON)
+	await await_frames(3)
+	check(view.delve == made and made.plan.dug(at.x, at.y) and _sum(made.work) == _sum(fresh), "and then the host's, with the hole")
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	var holes: int = 0
+	for i: int in under.data.size.x * under.data.size.y:  # and after much has been dug: a new one, which is there sooner than all of that in this one
+		var c: Vector2i = Vector2i(i % under.data.size.x, i / under.data.size.x)
+		if holes <= Deep3D.MANY_DUG and c.x > 4 and c.y > 4 and Walls.is_wall(under.data, c):
+			under.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0))
+			holes += 1
+	var old: int = made.get_instance_id()
+	main.travel(Config.MAP_DUNGEON)
+	await await_frames(3)
+	fresh = Deep3D.made(under.data, Deep3D.lair_of(under.data), DeepPlan.Buried.of(under.data), Deep3D.relief_of(under.data), DeepWork.THREADS, true)
+	check(view.delve != null and view.delve.get_instance_id() != old and _sum(view.delve.work) == _sum(fresh), "much dug: built anew, with all of it")
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
 	view._delve_kept.free()

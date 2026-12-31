@@ -35,16 +35,15 @@ func _check_ways() -> void:
 		check(Vector2(ma.key(way)).normalized().is_equal_approx(ma.on_map(way).normalized()), "%s: the key goes where the stick goes" % way)
 		check(ma.in_picture(ma.on_map(way)).is_equal_approx(way), "%s: there and back" % way)
 	check(absf(ma.share - 0.1636) < 0.0002 or not is_equal_approx(MapCam.dots, 540.0), "a figure's share of the picture (%.4f)" % ma.share)
-	var was: float = MapCam.dots
-	for row: Vector2 in [Vector2(720, 720), Vector2(1080, 540), Vector2(1440, 720), Vector2(2160, 540)] as Array[Vector2]:
-		MapCam.fit(row.x)
-		check_eq(MapCam.dots, row.y, "a window %d high" % row.x)
-	MapCam.larger = MapCam.LARGER
-	for row: Vector3 in [Vector3(720, 480, 1), Vector3(810, 540, 1), Vector3(1080, 540, 0), Vector3(1440, 576, 1), Vector3(1920, 1920 / 3.5, 1), Vector3(2160, 480, 1)] as Array[Vector3]:
-		MapCam.fit(row.x)
-		check(is_equal_approx(MapCam.dots, row.y) and MapCam.may_grow() == (row.z > 0.0), "a window %d high on the last step: %.0f lines of dots" % [row.x, MapCam.dots])
-	MapCam.larger = 0.0
-	MapCam.fit(was)
+	for row: Vector3 in [Vector3(1280, 720, 540), Vector3(1440, 810, 540), Vector3(1920, 1080, 540), Vector3(2560, 1440, 540), Vector3(3440, 1440, 540), Vector3(2880, 1920, 640),
+			Vector3(1280, 1024, 768)] as Array[Vector3]:
+		MapCam.fit(Vector2(row.x, row.y))
+		check(is_equal_approx(MapCam.dots, row.z), "a window of %dx%d: %.1f lines of dots" % [row.x, row.y, MapCam.dots])
+		MapCam.larger = MapCam.LARGER
+		MapCam.fit(Vector2(row.x, row.y))
+		check(is_equal_approx(MapCam.dots, row.z / MapCam.LARGER), "and on the last step %.1f" % MapCam.dots)
+		MapCam.larger = 1.0
+	MapCam.fit(MapCam.PICTURE)
 
 
 func _check_flag() -> void:
@@ -131,8 +130,15 @@ func _check_game(turned: bool) -> void:
 		check(MapCam.now == (MapCam.MA if turned else MapCam.LAND if map == Config.MAP_SURFACE else MapCam.CAVE), "map %d through its camera" % map)
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+		if map == Config.MAP_SURFACE:
+			await _check_fine(main, view, "turned" if turned else "straight")
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+	if turned:  # another world whose village is still read: he may walk in the dark, by the keys of what he will see; and he gives it up
+		view._stop()
+		check(MapCam.now == MapCam.OLD, "setup: nothing is shown")
+		view._wait(main.worlds[Config.MAP_SURFACE].data, 0.1)
+		check(MapCam.now == MapCam.MA and tree.root.content_scale_size == MapCam.SCREEN, "while it waits the keys are the turned ground's")
 	main.get_parent().remove_child(main)
 	main.free()
 	check(MapCam.now == MapCam.OLD and tree.root.scaling_3d_scale == 1.0 and tree.root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "closed: all given back")
@@ -233,11 +239,10 @@ func _check_sack(main: Main, view: View3D, where: String) -> void:
 ## A machine this is too much for: the shadows' edge goes, the glow, and last, where the window has dots to spare, their number. "가볍게" is all of it.
 func _check_steps(view: View3D, where: String) -> void:
 	const DUE: float = 1000.0 / 60.0
-	var high: float = MapCam.high_px
 	var glows: bool = view.env.glow_enabled
-	for window: float in [810.0, 1080.0] as Array[float]:
-		var last: int = View3D.DOT_LARGER if window < 1000.0 else View3D.DOT_CHEAP
-		MapCam.larger = 0.0
+	for window: Vector2 in [Vector2(1440, 810), Vector2(1920, 1080)] as Array[Vector2]:
+		var last: int = View3D.DOT_LARGER
+		MapCam.larger = 1.0
 		MapCam.fit(window)
 		View3D.eased = 0
 		view._set_low()
@@ -248,8 +253,8 @@ func _check_steps(view: View3D, where: String) -> void:
 			if View3D.eased != seen.back():
 				seen.append(View3D.eased)
 				check(view.env.glow_enabled == (glows and View3D.eased < View3D.DOT_CHEAP) and View3D.cheap() == (View3D.eased >= View3D.DOT_CHEAP), "%s: step %d and the glow" % [where, View3D.eased])
-				check(MapCam.larger == (MapCam.LARGER if View3D.eased == View3D.DOT_LARGER else 0.0), "%s: step %d and the dots" % [where, View3D.eased])
-		check_eq(seen, range(last + 1).filter(func(step: int) -> bool: return view.delve == null or step != View3D.DOT_PLAIN), "%s: %d lines, one step after the other" % [where, window])
+				check(MapCam.larger == (MapCam.LARGER if View3D.eased == View3D.DOT_LARGER else 1.0), "%s: step %d and the dots" % [where, View3D.eased])
+		check_eq(seen, range(last + 1).filter(func(step: int) -> bool: return view.delve == null or step != View3D.DOT_PLAIN), "%s: %s, one step after the other" % [where, window])
 		View3D.eased = 0
 		view._ease_begin()
 		for i: int in View3D.EASE_SKIP + View3D.NEW_FRAMES * View3D.NEW_TIMES:
@@ -261,12 +266,13 @@ func _check_steps(view: View3D, where: String) -> void:
 	View3D.low = true
 	check(not view.env.glow_enabled and MapCam.larger == MapCam.LARGER, "%s: the light picture has it all" % where)
 	View3D.low = false
-	check(view.env.glow_enabled == glows and MapCam.larger == 0.0, "%s: and back" % where)
-	MapCam.fit(high)
+	check(view.env.glow_enabled == glows and MapCam.larger == 1.0, "%s: and back" % where)
+	MapCam.fit(MapCam.PICTURE)
 	view._ease_begin()
 
 
-## The step is what is drawn: whole dots until the last, and then fewer of them, smoothed. Whatever scale is asked of the engine by another way is not kept.
+## The step is what is drawn: as many dots in any window, the edges of those that are no whole px of it made even until that costs too much (then they are smoothed), and
+## fewer on the last. Whatever scale is asked of the engine by another way is not kept.
 func _check_drawn(view: View3D, where: String) -> void:
 	var root: Window = view.get_window()
 	var was: Vector2i = root.size
@@ -278,9 +284,20 @@ func _check_drawn(view: View3D, where: String) -> void:
 			view._off = Vector2.INF
 			view._follow(1.0)
 		var high: float = view._whole_picture().y
-		var dot: float = 1.5 if step == View3D.DOT_LARGER else 1.0
-		check_eq([root.scaling_3d_mode, snappedf(root.scaling_3d_scale, 0.001), roundi(MapCam.dots)], [Viewport.SCALING_3D_MODE_BILINEAR if dot > 1.0 else Viewport.SCALING_3D_MODE_NEAREST,
+		var dot: float = 1.5 * (MapCam.LARGER if step == View3D.DOT_LARGER else 1.0)
+		check_eq([root.scaling_3d_mode, snappedf(root.scaling_3d_scale, 0.001), roundi(MapCam.dots)], [Viewport.SCALING_3D_MODE_NEAREST if step == 0 else Viewport.SCALING_3D_MODE_BILINEAR,
 			snappedf(1.0 / dot, 0.001), roundi(high / dot)], "%s: step %d in a window of %s" % [where, step, root.size])
+	check(view._even.get_index() == 0, "%s: its edges are made even under all that lies on the picture" % where)
+	for row: Array in [[Vector2i(1440, 810), true, Vector2(960, 540)], [Vector2i(1920, 1080), false, Vector2(960, 540)], [Vector2i(3440, 1440), true, Vector2(1290, 540)], [Vector2i(480, 270), false, Vector2(960, 540)]]:
+		var size: Vector2i = row[0]
+		var other: bool = root.size != size
+		root.size = size
+		check(not other or not view._even.visible, "%s: a window that changes is not made even by the old one's dots" % where)
+		for i: int in 3:
+			view._off = Vector2.INF
+			view._follow(1.0)
+		var dots: Vector2 = (view._even.material as ShaderMaterial).get_shader_parameter(&"dots")
+		check_eq([view._even.visible, dots], [row[1], row[2]], "%s: the edges in a window of %s" % [where, root.size])
 	root.size = was
 	for i: int in 3:
 		view._off = Vector2.INF
@@ -332,7 +349,7 @@ func _check_glance(main: Main) -> void:
 					var c: Vector2i = Vector2i(x + i % wide, y + i / wide) - Vector2i.ONE * Config.STATION_REACH_TILES
 					if Arena.terrain_can_stand(d, Arena.spawn_feet(c)):
 						from[c] = true
-	for fewer: float in [1.0, MapCam.DOTS_LEAST / 540.0] as Array[float]:  # also the smallest picture a window may have
+	for fewer: float in [1.0, 1.0 / MapCam.LARGER] as Array[float]:  # also the smallest picture a window may have
 		camera.zoom = zoom / fewer
 		var half: Vector2 = camera.get_viewport_rect().size / camera.zoom / 2.0
 		var low: Vector2 = Vector2(0.0, MapCam.now.below(half.y * 2.0))  # his place in the picture, from its middle
@@ -393,6 +410,32 @@ func _check_wood(main: Main, view: View3D) -> void:
 	check(sides[0] > 60 and sides[1] > 60 and over.is_empty(), "%s trees to the south and the east, %d hide a part of the map: %s" % [sides, over.size(), over.slice(0, 4)])
 
 
+## A crop and a thing somebody dropped: in the turned look out of the fine sheets, dot for dot; in the straight one the flat game's own pictures.
+func _check_fine(main: Main, view: View3D, where: String) -> void:
+	var w: GameWorld = main.current_world()
+	var c: Vector2i = Aim.cell_of(main.player.position) + Vector2i(2, 1)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, c, Terrain.SOIL))
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, Farming.Field.new(1, 2, false, false, false).value()))
+	w.data.drops[990002] = WorldData.Drop.new(990002, &"log", 1, 0, (c + Vector2i(1, 0)) * Config.TILE)
+	w.items.update_drop(990002)
+	await await_frames(3)
+	var found: int = 0
+	for card: Cards3D.Card in view.cards._plain:
+		var s: Sprite2D = card.node as Sprite2D
+		var crop: bool = s.region_enabled and s.texture == FieldView.crop_sheet(false) and Aim.cell_of(s.position - Vector2(0.0, 1.0)) == c
+		if not crop and s.name != &"Drop_990002":
+			continue
+		found += 1
+		var worn: Texture2D = (card.mesh.material_override as ShaderMaterial).get_shader_parameter(&"sheet")
+		var turned: bool = MapCam.now.dotted
+		check(worn == (s.texture if not turned else FinePlants.sheet() if crop else FineDrops.of(s.texture)), "%s: %s out of its own sheet" % [where, s.name])
+		check(card.as_far == (-1.0 if turned else 0.0), "%s: %s dot for dot" % [where, s.name])
+	check_eq(found, 2, "%s: the crop and the log have cards" % where)
+	w.apply_edit(EditLog.WorldEdit.drop_remove(990002))
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
+	await await_frames(1)
+
+
 ## Cards3D reckons by itself where a place is seen; the camera must say the same. A card's breadth lies along the picture's.
 func _check_cards(main: Main, view: View3D, where: String) -> void:
 	main.process_mode = Node.PROCESS_MODE_DISABLED
@@ -411,6 +454,9 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 	if check(own != null, "%s: the player has a card" % where):
 		var along: Vector3 = own.mesh.global_basis.x.normalized()
 		check(absf(along.dot(view.cam.global_basis.x) - 1.0) < 0.001, "%s: his card faces the camera (%s)" % [where, along])
+	for m: ShaderMaterial in [Solids3D.material("props"), Solids3D.material("dungeon"), view.walls._mat] as Array[ShaderMaterial]:
+		var worn: Texture2D = m.get_shader_parameter(&"atlas")
+		check(("_fine" in worn.resource_path) == MapCam.now.dotted, "%s: the solids and the walls wear %s" % [where, worn.resource_path])
 	check((view.cam.attributes == null and not view.lens.visible) or not MapCam.now.dotted, "%s: whole dots have no blur over them" % where)
 	if MapCam.now.dotted:
 		var marks: ShaderMaterial = view.aim_mark._mats[0]

@@ -2821,10 +2821,17 @@ func fan_shot(p: Player, item: StringName, aim: int, damage: int, arrows: int, s
 	var out: Array[Shot] = []
 	var life: int = ceili(reach / speed * Config.NET_TICK_RATE) if speed > 0.0 else 0
 	var mid: int = _off_wall(p, aim, reach)  # the fan turns as one
-	for i: int in arrows:
-		var offset: int = (2 * i - (arrows - 1)) * spread / 2
+	for offset: int in fan_of(arrows, spread):
 		out.append(_let_go(p, Combat.Kind.ARROW, item, mid + offset, damage, speed, life, owner_slot))
 	count("fan_shots")
+	return out
+
+
+## How far (aim steps) each arrow of a fan is turned from its middle.
+static func fan_of(arrows: int, spread: int) -> Array[int]:
+	var out: Array[int] = []
+	for i: int in arrows:
+		out.append((2 * i - (arrows - 1)) * spread / 2)
 	return out
 
 

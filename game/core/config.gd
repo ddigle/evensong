@@ -1902,6 +1902,11 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
 	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}},
 	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 4}}}
+## A class's own numbers in a world of wide dungeons (Vow.wide), before those of VOW_CLASS: vow -> class -> the same keys. PROVISIONAL (○ balance.md "지도자의 다짐, 새 지도": in silver,
+## an ordinary hand, 60 fights a class, one fewer counted for the bot as above): by the narrow ones' numbers 3 to 7 % of these four's fights kept it, by these
+## 20 to 35 %; the archer's and the cleric's, who strike from afar, stay as they were (28 and 32 %).
+const WIDE_VOW_CLASS: Dictionary[StringName, Dictionary] = {
+	&"stepped_aside": {"paladin": {"near": 4}, "miner": {"near": 3}, "herbalist": {"near": 3}, "thief": {"near": 4}}}
 ## The tomb's, where another pack than the first is in it (TOMB_TURNS' index -> class -> the most blows, "" = every other class). PROVISIONAL (○ 총괄): the bloated strike
 ## less often and harder, so by the numbers above 45 to 97 % of 40 fights a class kept it (the same bot in silver); by these 35 to 52 %. The root with hounds: 20 to 47 %
 ## by those above.
@@ -2822,9 +2827,11 @@ const VILLAGER_FIRST_REQUEST: Dictionary[StringName, StringName] = {&"farmer": &
 
 ## IMPL: seed used when no --seed is given.
 const DEFAULT_SEED: int = 1
-## docs/design/life-first.md "기본을 바꾸는 날" (○, the user's to say): whether a new map (--map=new) and its turned look (--look=ma) are what a game gets where
-## nobody says. This one word turns all of it (NewMap). It stands here, for what reads it as a script loads (Village.new_kind) may lead to nothing else.
-const NEW_MAPS_USUAL: bool = false
+## docs/design/life-first.md "새 모습이 기본이다" (● R130): a new map (--map=new) and its turned look (--look=ma) are what a game gets where nobody says. This one
+## word turns all of it (NewMap). It stands here, for what reads it as a script loads (Village.new_kind) may lead to nothing else.
+const NEW_MAPS_USUAL: bool = true
+## The picture of the river village (Town3D.SCENE). The public repository has none.
+const RIVER_TOWN: String = "res://art/river_village/town/town.scn"
 ## IMPL: ground view chunk size in display cells (TileMapLayer per chunk, spike RESULTS §3).
 const GROUND_CHUNK: int = 32
 ## IMPL: TileMapLayer rendering quadrant for ground chunks (a canvas item takes at most 15 lights,
@@ -3141,6 +3148,12 @@ const EXIT_SAVE_REFUSED: int = 3
 const NET_SHEET_MAX_BYTES: int = 512
 ## IMPL (M13b): the longest reason text a "character" refusal carries to the client (ASCII; cut there).
 const NET_REFUSAL_WHY_MAX: int = 120
+
+
+## Whether a new world is the river village's where nobody says. A build without its picture makes the oak village's: there one would walk an empty meadow
+## and into houses nobody sees. (--map=new makes it all the same: Cli.)
+static func river_is_usual() -> bool:
+	return NEW_MAPS_USUAL and ResourceLoader.exists(RIVER_TOWN)
 
 
 static func safe_radius_px() -> float:
