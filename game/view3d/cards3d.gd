@@ -203,9 +203,9 @@ const HIDES: float = 0.6
 const HIDES_STILL: float = 0.45
 ## And for so many ticks on end: a hound that only leaps past before him hides him for 1 to 7, and blinked at each leap (measured).
 const HIDES_TICKS: float = 8.0
-## PROVISIONAL (by eye, on a frame of a hound on him): so much of him is drawn then, and all of his outline. A boss's VillageView.BEHIND_ALPHA without one left of a hound
+## PROVISIONAL (by eye, on a film of a hound on him: at 0.55 it was still faint): so much of him is drawn then, and all of his outline. A boss's VillageView.BEHIND_ALPHA without one left of a hound
 ## no more than dots strewn over the stones.
-const VEIL: float = 0.55
+const VEIL: float = 0.7
 ## Whoever is see-through in this frame and was in the last one: a boss, or a foe (_veil).
 var _sheer: Array[Card] = []
 var _sheer_was: Array[Card] = []
