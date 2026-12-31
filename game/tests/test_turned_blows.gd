@@ -1,7 +1,7 @@
 extends "res://tests/base_test.gd"
 ## With the ground turned (MapCam.turns) what is drawn upright of a blow goes the way the blow goes in the picture: the blade of a skill round him and the stones where it
-## lands, the bits off a shield and an armour, the rays on the side he was struck from, the chip beside the wall, what bursts behind the leader. And it is heard
-## from there. With the ground as it was all of it is as the map says.
+## lands, the bits off a shield and an armour, the rays on the side he was struck from, the chip beside the wall, what bursts behind the leader; a heretic's coal
+## hangs at his hand. And it is heard from there. With the ground as it was all of it is as the map says.
 
 const C := preload("res://tests/test_combat.gd")
 
@@ -13,6 +13,7 @@ func run() -> Array[String]:
 		_check_blade()
 		_check_bits()
 		_check_heard()
+		_check_coal()
 	MapCam.now = was
 	return failures
 
@@ -86,3 +87,10 @@ func _check_heard() -> void:
 		check(sfx._heard_at(middle + MapCam.now.on_map(to)).distance_to(middle + to) < 0.1, "%d turns, %s: heard from where it is seen" % [MapCam.now.turns, way])
 	cam.queue_free()
 	sfx.queue_free()
+
+
+func _check_coal() -> void:
+	var h: Heretic = add_node(Heretic.new()) as Heretic
+	h.facing = RigData.Dir.EAST
+	var at: Vector3 = Embers3D.off(h).rotated(Vector3.UP, -MapCam.now.yaw)  # as the camera has it
+	check(absf(at.x - Embers3D.HAND.x * Ground3D.PX) < 0.001 and absf(at.z) < 0.001, "%d turns: his coal is to the picture's right of him (%s)" % [MapCam.now.turns, at])
