@@ -484,12 +484,14 @@ func _check_work_shown() -> void:
 	folk.step(t + 5, none, beside)
 	check(folk._last[0].does == &"" and folk._last[0].facing == RigData.Dir.WEST, "no picture of its work: it turns to who stands by")
 	var kept: Dictionary[String, TallSheet] = TallSheet._known
-	TallSheet._known = {"farmer": TallTest.sheet({"idle": [1, 24.0, 0.0], "work": [6, 8.0, 0.0]}), "innkeeper": TallTest.whole()}
-	check(not VillagerWork.seen(&"farmer"), "nor in a look without such figures")
+	TallSheet._known = {"farmer": TallTest.sheet({"idle": [1, 24.0, 0.0], "work": [6, 8.0, 0.0]}), "innkeeper": TallTest.whole(), "farmer_a": null, "farmer_b": null,
+		"innkeeper_a": null, "innkeeper_b": null}
+	check(not VillagerWork.seen(farmer), "nor in a look without such figures")
 	MapCam.use(MapCam.MA)
-	check(VillagerWork.seen(&"farmer") and not VillagerWork.seen(&"innkeeper"), "only who has a picture of it")
+	check(VillagerWork.seen(farmer) and not VillagerWork.seen(folk.views[1]), "only who has a picture of it")
 	folk.step(t + 6, none, beside)
 	check(folk._last[0].does == VillagerWork.WORK and folk._last[0].facing == RigData.Dir.EAST, "with one: it works on, whoever stands by")
+	check_eq(farmer.does, VillagerWork.WORK, "and is seen to")
 	folk.say(&"farmer", "하나.")
 	folk.step(t + 7, none, beside)
 	check(folk._last[0].does == &"" and folk._last[0].facing == RigData.Dir.WEST, "spoken to it leaves off and turns to him")

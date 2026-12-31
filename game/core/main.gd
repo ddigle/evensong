@@ -2490,7 +2490,7 @@ func step_folk() -> void:
 		if Village.grows(kind):
 			var l: Village.Layout = Village.layout_of(world.data)
 			folk = VillagerFolk.new()
-			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar)
+			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar, world.data.world_seed)
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		feast = false
 		_feast_wait = 0
