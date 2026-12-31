@@ -1339,6 +1339,7 @@ func _follow(delta: float) -> void:
 	rite.follow()
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
+	glints.cast(cards.folk(), cave != null)
 	var fight: Arena = main.arena_here()
 	var shots: CombatView = main.combat_views.get(main.current_map)
 	stuck.follow(fight, flat, delta, shots)

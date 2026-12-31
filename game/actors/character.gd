@@ -209,7 +209,7 @@ func be_tall(on: bool) -> void:
 
 ## What is drawn as its body.
 func seen_body() -> Sprite2D:
-	return tall.parts[TallSheet.BODY] if tall != null else body
+	return tall.body() if tall != null else body
 
 
 func sheet_row() -> int:
