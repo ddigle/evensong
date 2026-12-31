@@ -70,13 +70,16 @@ static func on(h: Heretic) -> float:
 	return ON_HOUND if h.kind == HereticSim.HOUND else ON_HIM
 
 
+## Where his coal is from his feet in the 3D view (units): place() as the camera has it.
+static func off(h: Heretic) -> Vector3:
+	var at: Vector2 = place(h) * Ground3D.PX
+	return MapCam.now.turned(Vector3(at.x, -at.y / MapCam.now.rise, 0.0))
+
+
 ## One for `h`, who stands at `foot` and of whom `there` is drawn.
 func carry(h: Heretic, foot: Vector3, there: float) -> void:
 	if _n >= MOST:
 		return
-	var look: MapCam = MapCam.now
-	var at: Vector2 = place(h) * Ground3D.PX
-	var p: Vector3 = foot + Vector3(at.x, -at.y / look.rise, 0.0)
-	multimesh.set_instance_transform(_n, Transform3D(Basis.IDENTITY, p))
+	multimesh.set_instance_transform(_n, Transform3D(Basis.IDENTITY, foot + off(h)))
 	multimesh.set_instance_custom_data(_n, Color(fposmod(h.sim_id * 0.37, 1.0), there, float(h.kind == HereticSim.HOUND or _torch(h)), 0.0))
 	_n += 1
