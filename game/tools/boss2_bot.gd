@@ -3,7 +3,7 @@ extends "res://tools/fight_bot.gd"
 ## their HP: he starts beside it, it wakes, and the time counts from there.
 ##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader] [--hp=2100] [--water=3] [--max-seconds=600] (and fight_bot.gd's flags)
 ## Its lines end with what is left of it, when (seconds) it was at half its health, the blows it took and how often it was left alone and healed (such a
-## fight's time says nothing), what the vows on it ask (Config.VOWS): the blows he took and those he dashed through, then what each of its attacks cost him (by=attack:blows/HP lost; others: the called ones, and what the arena counts, a
+## fight's time says nothing), what the vows on it ask (Config.VOWS): the blows he took and those he dashed through, as the vow counts them (since it woke last, and the one that felled him is not in), then what each of its attacks cost him (by=attack:blows/HP lost; others: the called ones, and what the arena counts, a
 ## pool's pulses too) and the last that hurt him. --water: holy water.
 ##
 ## Besides what every bot's player does he sees the warnings of the leader's own (circles, beams, fire bolts, the blow round itself, the pillars), keeps

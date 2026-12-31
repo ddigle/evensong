@@ -94,6 +94,10 @@ func own_flag(flag: String, value: String) -> bool:
 	return false
 
 
+func own_wrong() -> String:
+	return "--late and --wait are of --chase=dash" if not _dashes and (_late > 0 or _wait > 0) else ""
+
+
 func map() -> int:
 	return Config.MAP_DUNGEON
 

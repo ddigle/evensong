@@ -2,7 +2,7 @@ extends "res://tools/fight_bot.gd"
 ## The first dungeon's chapel (Chapel, Config.CHAPEL_*): one player alone in sight of those at prayer goes for the priest once he is near him, else for the
 ## nearest. Won: nobody of them is left.
 ##   godot --headless --path game --script res://tools/chapel_bot.gd -- (fight_bot.gd's flags)
-## (Two seeds whose rooms are alike round where he starts give the same fight.) Its lines end with when (seconds) the prayer was seen, broken off or done.
+## A seed whose dungeon has none is left out (new maps: 1, 10 and 23). (Two seeds whose rooms are alike round where he starts give the same fight.) Its lines end with when (seconds) the prayer was seen, broken off or done.
 
 
 var _said: Array[int] = []
@@ -18,7 +18,8 @@ func map() -> int:
 
 func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 	if a.chapel == null:
-		return "no chapel"
+		left_out = "its first dungeon has no chapel"
+		return ""
 	p.teleport(a.chapel.gather_for_test(a))
 	_said.clear()
 	a.told.connect(func(note: int, _cell: Vector2i, _n: int) -> void: _said.append(note))

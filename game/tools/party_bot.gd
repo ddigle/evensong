@@ -131,7 +131,7 @@ func _go() -> void:
 				"+".join(party), gear, hand, habit, s, t.result, t.seconds, t.downs, t.taunts, t.peels, t.peeled, t.boss, t.open * PlayerBot.TICK / maxf(t.seconds, 0.1), t.gained, t.by_taunt,
 				"/".join(t.taken), "" if t.given.is_empty() else " given=%s vows=%s" % ["/".join(t.given), ",".join(t.asked)]])
 		rows.append(_row(habit, all))
-	print("\n%s, %s, %s, %s, %s, react %d, minds %s, %d potions, %d seeds\n%s\n" % [at, PlayerBot.seen_as(), "+".join(party), gear, hand, react, minds, potions, seeds.size(), "\n".join(rows)])
+	print("\n%s, %s, %s, %s, %s, react %d, minds %s, %d potions, %d seeds\n%s\n%s\n" % [at, PlayerBot.seen_as(), "+".join(party), gear, hand, react, minds, potions, seeds.size(), "\n".join(rows), PlayerBot.said()])
 	quit(0)
 
 

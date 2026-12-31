@@ -42,6 +42,8 @@ var leads: bool = false
 var taunts: bool = false
 var page: bool = false
 var zeal: int = 0
+## Why this seed has no such fight (set_up says it at once, each_tick by the end): a line instead of a row in the table.
+var left_out: String = ""
 var look: String = ""  # --look, as it was given
 var stand: float = PlayerBot.FAR_PX
 var max_seconds: int = 120
@@ -168,6 +170,9 @@ func _initialize() -> void:
 				if not own_flag(arg.get_slice("=", 0), value):
 					_wrong("there is no %s" % arg)
 					return
+	if not own_wrong().is_empty():
+		_wrong(own_wrong())
+		return
 	if look == "--look=ma" and Village.new_kind != Village.Kind.RIVER:
 		_wrong("--look=ma: only a new map is turned (--maps=new)")
 		return
@@ -187,6 +192,11 @@ func _initialize() -> void:
 			_wrong("--seeds=%s: whole numbers" % s)
 			return
 	_go.call_deferred()
+
+
+## What is wrong with the flags of its own taken together, "" for nothing.
+func own_wrong() -> String:
+	return ""
 
 
 func _known(flag: String, given: PackedStringArray, known: PackedStringArray) -> bool:
@@ -212,10 +222,13 @@ func _go() -> void:
 					if f == null:
 						quit(1)
 						return
+					if not left_out.is_empty():
+						print("EVENSONG_BOT %s left out: class=%s gear=%s seed=%s %s" % [title(), c, gear, s, left_out])
+						continue
 					print(f.line("%s hand=%s" % [title(), hand]))
 					fights.append(f)
-		print("\n%s, %s, %s, react %d, minds %s, cares %s, %d potions, soup %s, page %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n" % [title(), hand,
-			PlayerBot.seen_as(), react, minds, cares if cares >= 0.0 else minds, potions, soup, page, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights)])
+		print("\n%s, %s, %s, react %d, minds %s, cares %s, %d potions, soup %s, page %s, zeal %d, %d poison, %d herbs, %d seeds\n%s\n%s\n" % [title(), hand,
+			PlayerBot.seen_as(), react, minds, cares if cares >= 0.0 else minds, potions, soup, page, zeal, poison, herbs, seeds.size(), PlayerBot.table(fights), PlayerBot.said()])
 	quit(0)
 
 
@@ -239,11 +252,16 @@ func _fight(hand: String, c: String, gear: String, world_seed: int) -> PlayerBot
 	a.elite_rest = 0
 	var why: String = PlayerBot.dress(p, gear, {&"potion_healing": potions,
 		&"potion_poison": poison if c == Potions.HERB_CLASS else 0, Config.HERBALIST_MATERIAL_ITEM: herbs if c == Potions.HERB_CLASS else 0})
+	left_out = ""
 	if why.is_empty():
 		why = set_up(a, p, world_seed)
 	if not why.is_empty():
 		_wrong("%s %s seed %d: %s" % [c, gear, world_seed, why])
 		return null
+	if not left_out.is_empty():
+		root.remove_child(main)
+		main.free()
+		return PlayerBot.Fight.new()
 	var bot: PlayerBot = player(main, a, p, hand, gear, world_seed)
 	bot.react = react
 	bot.dash_chance = dash_chance
