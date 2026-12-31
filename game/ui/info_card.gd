@@ -770,6 +770,15 @@ static func of_choice(id: StringName, who: Player) -> Content:
 	return c
 
 
+## Benefit `which` of the collection `col` (CollectionPanel.pointed): in full, and what it takes.
+static func of_benefit(which: StringName, col: Collection) -> Content:
+	var c: Content = Content.new(NamesKo.benefit(which))
+	c.picture = CollectionPanel.mark_texture(which)
+	c.line(NamesKo.benefit_does(which))
+	c.line(NamesKo.benefit_takes(which, col.counted_for(which), Collection.needed_for(which)), UiText.GOLD if col.benefit(which) else UiText.DIM)
+	return c
+
+
 ## The crafting panel with nothing to make yet.
 static func of_empty_station(kind: StringName) -> Content:
 	var c: Content = Content.new(NamesKo.station(kind), Crafting.station_icon(kind))
