@@ -245,9 +245,24 @@ func _check_waits() -> void:
 	var lost: Array[String] = []
 	for id: int in heap.drop_ids():
 		var at: Vector2i = heap.drops[id].cell()
-		if heap.drops[id].count != 2 or not walk.has(at) or Village.keeps_clear(heap, at):
-			lost.append("%s walk=%s clear=%s" % [at - Village.origin_of(heap), walk.has(at), Village.keeps_clear(heap, at)])
-	check(lay > 30 and heap.drops.size() == lay and lost.is_empty(), "and the %d things lie beside them, on no plot nor way (%s)" % [lay, lost])
+		if heap.drops[id].count != 2 or not walk.has(at) or Village.plot_at(heap, at) != null or Village.covered(heap, at):
+			lost.append("%s walk=%s hidden=%s" % [at - Village.origin_of(heap), walk.has(at), Village.covered(heap, at)])
+	check(lay > 30 and heap.drops.size() == lay and lost.is_empty(), "and the %d things lie beside them, on no plot and behind no house (%s)" % [lay, lost])
+	# A few of them, in every village that grows: each by itself, on the villagers' ways, where no bush grows over it.
+	for kind: int in [Village.Kind.RIVER, Village.Kind.OAK, Village.Kind.NEAR]:
+		var few: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, kind)
+		var o: Vector2i = Village.origin_of(few)
+		for i: int in 4:
+			EditLog.apply_to_data(few, EditLog.WorldEdit.drop_put(WorldData.Drop.new(few.new_drop_id(), &"stone_a", 1, 0,
+				(o + Village.layout(kind).plot(&"smithy").cells[i / 2]) * Config.TILE + Vector2i(8, 8))))
+		var were: int = few.drops.size()
+		NewWorldsTest.put(few, Village.raise_edits(few, 1))
+		var ways_got: Dictionary[Vector2i, bool] = {}
+		for id: int in few.drop_ids():
+			var at: Vector2i = few.drops[id].cell()
+			if Village.layout(kind).ways.has(at - o) and not Village.covered(few, at):
+				ways_got[at] = true
+		check(Village.raised(few, &"smithy") and few.drops.size() == were and ways_got.size() == 4, "village %d: four things on four cells of the ways (%s)" % [kind, ways_got.keys()])
 	# Nowhere to lay it: it stays, and so does the plot as it is.
 	var shut: WorldData = oak()
 	var ground: Array[Vector2i] = Village.layout_of(shut).plot(&"smithy").cells
