@@ -1014,8 +1014,8 @@ func tell_draw(frame: NetProtocol.InputFrame) -> void:
 	if drawing.follow == DrawAim.Follow.OFF or frame.op != NetProtocol.Op.NONE or frame.aim < 0 or frame.aim == action_aim or ui_locked \
 			or not DrawAim.turns(action_item, action_anim, action_tick + 1) or Pad.on and not Pad.aiming():
 		return
-	var shows: int = Aim.sector(Combat.aim_vector(action_aim))
-	if _lands_at(action_item) - action_tick - 1 < DrawAim.HELD_TICKS + DrawAim.LAST_WORD or Aim.sector(Combat.aim_vector(frame.aim), shows) != shows:
+	var to: Vector2 = Combat.aim_vector(frame.aim)
+	if _lands_at(action_item) - action_tick - 1 < DrawAim.HELD_TICKS + DrawAim.LAST_WORD or Aim.facing(to, facing) != facing or shown.turned_by(to):
 		frame.op = NetProtocol.Op.AIM
 		frame.item = action_item
 

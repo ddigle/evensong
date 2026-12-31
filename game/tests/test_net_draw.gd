@@ -69,14 +69,17 @@ func _check_draws() -> void:
 		var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
 		var lands: int = Player.impact_tick_of(item, RigData.Anim.BOW if item == &"bow" else RigData.Anim.SWORD)
 		var before: Array[int] = [c.s.client.prediction.facing_corrections, c.s.client.prediction.action_corrections]
+		var goes: bool = follow == DrawAim.Follow.HELD and item == &"bow"
 		var pressed: Array[int] = []
 		var rests: Array[int] = []  # by his machine: the aim of his mouse as the arrow came to rest, and the arrow's as it left
 		var left: Array[int] = []
 		var flew: Array[int] = []  # by the host: the aim of the arrow
 		var known: Dictionary[int, bool] = {}
 		var told: Dictionary[int, bool] = {}
-		var turns: Array[int] = [0, 0, 0]  # while it is drawn, from one way of the eight to another: his mouse, he, and he as another sees him
-		var was: Array[int] = [-1, -1, -1]
+		var turns: Array[Array] = [[], []]  # draw by draw, the ways he is shown while it is drawn, one after the other: on his own machine, as another sees him
+		var ticks: Array[int] = [1000, 1000]
+		var alone := WayShown.new()  # as he would be shown with the mouse told in every tick
+		var late: int = 0
 		for t: int in 420:
 			press(r, null, c, _mouse(mine.sim_position, t * 2.7, t < 320))
 			var aim: int = Combat.aim_code(_mouse(mine.sim_position, t * 2.7, false).mouse - Combat.aim_origin(mine.sim_position))
@@ -94,24 +97,40 @@ func _check_draws() -> void:
 				if not known.has(shot.id):
 					known[shot.id] = true
 					flew.append(Combat.aim_code(shot.dir))
-			draw_at_rig_time(r, w)
-			for k: int in 3:
-				var who: Player = his if k == 2 else mine
-				var way: int = -1
-				if who.action_anim >= 0 and who.action_tick <= lands - DrawAim.HELD_TICKS:
-					way = Aim.sector(Combat.aim_vector(aim if k == 0 else mine.action_aim)) if k < 2 else his.shown.sector
-				turns[k] += int(way != was[k] and way >= 0 and was[k] >= 0)
-				was[k] = way
+			w.s.client.clock.known = true  # the host's time as it comes over so long a wire (RemoteClock)
+			w.s.client.clock.offset = float(r.s.tick - LATE) - Interpolation.RemoteClock.now_ticks()
+			w.s.client.draw_others()
+			if mine.action_anim >= 0 and mine.action_tick <= lands - DrawAim.HELD_TICKS:
+				var to: Vector2 = Combat.aim_vector(aim if goes else mine.action_aim)
+				if mine.action_tick == 0:
+					alone.sector = mine.shown.sector
+				alone.aims(to, Aim.facing(to, mine.facing))
+				late += int(mine.shown.sector != alone.sector or mine.facing != Aim.facing(to, mine.facing))
+			for k: int in 2:
+				var who: Player = [mine, his][k]
+				var tick: int = who.action_tick if who.action_anim >= 0 else 1000
+				if tick < ticks[k]:
+					turns[k].append([])
+				ticks[k] = tick
+				if tick < lands:
+					var ways: Array = turns[k].back()
+					var way: Vector2i = Vector2i(who.shown.sector, who.facing)
+					if ways.is_empty() or ways.back() != way:
+						ways.append(way)
 		check(pressed.size() >= 4 and rests.size() == pressed.size(), what + "setup: he strikes again and again (%d)" % pressed.size())
-		var goes: bool = follow == DrawAim.Follow.HELD and item == &"bow"
 		check_eq(left, rests if goes else pressed, what + "what leaves goes for where the mouse %s" % ("came to rest" if goes else "was as he pressed"))
 		if item == &"bow":
 			check_eq(flew, left, what + "and the host lets the same arrows go")
 		check_eq([c.s.client.prediction.facing_corrections, c.s.client.prediction.action_corrections], before, what + "his machine foresaw it all")
 		check(m.ops_refused.is_empty(), what + "the host refuses none of it: %s" % m.ops_refused)
 		check(told.is_empty() if not goes else told.size() >= pressed.size() and told.size() <= pressed.size() * 6, what + "told %d times" % told.size())
-		check(turns[0] >= 6 and (turns[1] >= turns[0] - 1 and turns[2] >= turns[1] - 1 if goes else turns[1] + turns[2] == 0),
-			what + "his mouse turns, he with it, and another sees it: %s" % [turns])
+		check_eq(late, 0, what + "he is shown as if the mouse were told in every tick")
+		var ways: int = turns[0].reduce(func(n: int, of: Array) -> int: return n + of.size(), 0)
+		check(ways >= turns[0].size() * 2 if goes else ways == turns[0].size(), what + "he turns %d times in %d draws" % [ways - turns[0].size(), turns[0].size()])
+		for of: Array in turns:  # so near the edge of two ways that it goes by what he did before, the host may begin with the other one
+			for shows: Array in of:
+				shows[0] = (shows[0] as Vector2i).y
+		check_eq(turns[1], turns[0], what + "and another sees each of his turns")
 		_free_rig(r)
 
 

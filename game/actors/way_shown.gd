@@ -49,8 +49,13 @@ func _between(facing: int) -> void:
 
 
 func _look(to: Vector2) -> void:
-	if to != Vector2.ZERO and absf(angle_difference(sector * PI / 4.0, to.angle())) > PI / 8.0 + EDGE:
+	if turned_by(to):
 		sector = Aim.sector(to, sector)
+
+
+## Whether he is shown another way once he looks `to`.
+func turned_by(to: Vector2) -> bool:
+	return to != Vector2.ZERO and absf(angle_difference(sector * PI / 4.0, to.angle())) > PI / 8.0 + EDGE
 
 
 ## A foe, a beast or one of the village at `at`, who faces `facing` by the rules: which of the four pictures to draw him with. He is seen to go the way he moves

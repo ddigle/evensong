@@ -5,7 +5,7 @@ extends RefCounted
 ## others): measured, ALL and HELD are the same to a fight, and with HELD a mouse that is on its way to the next foe does not take the arrow along. A blade's or
 ## a pickaxe's blow stays where it was begun.
 ## A session's guest tells his host (Op.AIM, Player.tell_draw), and the frame that says it turns the arrow on both machines (PlayerSim.turn_arrow): each time
-## it points another way of the eight, for the others to see, and as it comes to rest. That is HELD, whichever of them was asked for.
+## he turns with it as the others see him (his facing, or WayShown's eight ways), and as it comes to rest. That is HELD, whichever of them was asked for.
 
 enum Follow { OFF, ALL, NEAR, HELD }
 const FOLLOWS: Follow = Follow.HELD
