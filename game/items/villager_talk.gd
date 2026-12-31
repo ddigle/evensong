@@ -56,6 +56,8 @@ class Reply:
 	## Its tale ended with this (VillageTales): `text` is that, whatever else it did in return, and these came into the bag.
 	var ends: bool = false
 	var gifts: Array = []
+	## His share of the bell tower was handed over (Belfry).
+	var share: Request = null
 
 
 ## A hand-over the host was asked for (Main._ask_hand): whose, what, the silver in the bag then, the dry plots of the garden then, and until when an
@@ -115,6 +117,11 @@ class Visit:
 	## The side deer cross the fields from tomorrow (DeerHerd.side_of; -1: none do): the innkeeper has a word for it, or the farmer until she lives here.
 	var deer_tomorrow: int = -1
 	var _deer_told: int = -1
+	## The day the bell tower came to stand (Main.take_morning; -1: not in this run), and what was told of the tower: the stage each told his share of last,
+	## and whether the miller told that they build it, and that it stands (Belfry).
+	var tower_on: int = -1
+	var _shares: Dictionary[StringName, int] = {}
+	var _tower_told: int = 0
 	## Whether he told of the rare kinds the altar brought (tells_of_new_rare).
 	var _rare_told: bool = false
 	## The elite of the day, while it is to be found (Main._mark_the_day; null: none).
@@ -367,11 +374,38 @@ class Visit:
 	## What F says it does at `id` with bag `inv`: "말 걸기", once the request is known with how much of it is in the bag, and with enough "건네기 · ...".
 	func prompt(id: StringName, p: WorldProgress, inv: Inventory) -> String:
 		var r: Request = open_request(id, p) if told(id, p) else null
+		var part: Request = open_share(id, p) if _shares.get(id, 0) == Belfry.stage(p) else null
+		if part != null and inv != null:
+			return NamesKo.tower_share(part, VillagerTalk.held(inv, part.item))
 		if r == null or inv == null:
 			return NamesKo.TALK
 		var have: int = VillagerTalk.held(inv, r.item)
 		return (NamesKo.HAND_OVER if have >= r.count else NamesKo.TALK_WANTS).format(
 			{"item": NamesKo.wanted(r.item), "have": mini(have, r.count), "need": r.count})
+
+	## The share of the bell tower `id` asks for now (Belfry; null: none): after his request of the day, which goes first. Alone so far.
+	func open_share(id: StringName, p: WorldProgress) -> Request:
+		return Belfry.share(p, id) if alone and p != null and open_request(id, p) == null and not waits(id, p) else null
+
+	## Whose share of the tower the bag `inv` holds whole, and he can be found (`outside`: id -> bool; &"": nobody's).
+	func share_held(p: WorldProgress, inv: Inventory, outside: Callable) -> StringName:
+		for id: StringName in IDS:
+			var part: Request = open_share(id, p) if inv != null else null
+			if part != null and VillagerTalk.held(inv, part.item) >= part.count and outside.call(id):
+				return id
+		return &""
+
+	## What the miller has to say of the bell tower itself, each once: that they mean to build it, and on the day it stands ("": nothing).
+	func tells_of_tower(id: StringName, p: WorldProgress) -> String:
+		if id != Belfry.HOST or not alone or p == null:
+			return ""
+		if Belfry.stage(p) == 1 and _tower_told < 1:
+			_tower_told = 1
+			return NamesKo.TOWER_BEGINS
+		if Belfry.stands(p) and tower_on == p.day and _tower_told < 2:
+			_tower_told = 2
+			return NamesKo.TOWER_STANDS
+		return ""
 
 	## F at `id` in phase `phase` (DayClock.Phase) under `sky` (Weather.Kind): hands the request's things over when it is known and they are in the bag; else tells the request
 	## (at first, then every other time), else makes a remark.
@@ -387,8 +421,21 @@ class Visit:
 			else:
 				out.asked = r
 			return out
+		var part: Request = open_share(id, p)
+		if part != null and inv != null and _shares.get(id, 0) == Belfry.stage(p) and Belfry.give(p, id, inv).is_empty():
+			out.share = part
+			out.text = NamesKo.TOWER_THANKS
+			return out
+		out.text = tells_of_tower(id, p)
+		if not out.text.is_empty():
+			return out
 		var turn: int = _turns.get(id, 0)
 		_turns[id] = turn + 1
+		if part != null and (_shares.get(id, 0) != Belfry.stage(p) or turn % 2 == 0):
+			_shares[id] = Belfry.stage(p)
+			_turns[id] = 1
+			out.text = NamesKo.tower_ask(id, part)
+			return out
 		if r != null and (not told(id, p) or turn % 2 == 0):
 			if not told(id, p):
 				_turns[id] = 1
@@ -750,7 +797,7 @@ static func refusal(r: Request, inv: Inventory, gifts: Array = []) -> String:
 	if held(inv, r.item) < r.count:
 		return WHY_SHORT
 	var trial: Inventory = Crafting.copy_of(inv)
-	_take(trial, r)
+	take(trial, r)
 	if trial.add(ItemDB.MONEY, r.reward) > 0:
 		return WHY_FULL
 	return "" if _give(trial, gifts) == 0 else WHY_FULL_GIFT
@@ -776,7 +823,7 @@ static func hand_over(id: StringName, r: Request, inv: Inventory, p: WorldProgre
 	var why: String = refusal(r, inv, gifts)
 	if not why.is_empty():
 		return why
-	_take(inv, r)
+	take(inv, r)
 	var missed: int = inv.add(ItemDB.MONEY, r.reward) + _give(inv, gifts)
 	assert(missed == 0, "refusal checked the room")
 	p.serve(id)
@@ -785,7 +832,7 @@ static func hand_over(id: StringName, r: Request, inv: Inventory, p: WorldProgre
 
 ## Takes the request's things out of `inv`: the plainest grade first, from the last slot on (the hotbar's stay longest, as Shop.take_money). Of the
 ## crystals an odd one first: those of a pair are kept for an enchant (Config.ELEMENT_CRYSTALS of one element).
-static func _take(inv: Inventory, r: Request) -> void:
+static func take(inv: Inventory, r: Request) -> void:
 	var need: int = r.count
 	var ids: Array[StringName] = answers(r.item)
 	if Element.CRYSTALS.has(r.item):

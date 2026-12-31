@@ -771,6 +771,7 @@ func _physics_process(delta: float) -> void:
 	step_road()
 	step_lamps()
 	_note_thanks()
+	_ring_bell()
 	step_folk()  # R92: in a session too (each machine by the clock it has)
 	if _ticks_run % ERRAND_TICKS == 0:
 		_note_errands()
@@ -2232,7 +2233,7 @@ func _break_day(stood: Array[StringName]) -> void:
 		land.apply_edit(e)
 		if farm != null and e.kind == EditLog.Kind.CELL:
 			farm.sync_cell(e.cell)
-	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open()))
+	take_morning(Morning.break_on(land.data, stood, bodies, put, spread != null and not spread.entrance_open(), true))
 
 
 ## What this morning brought (alone, the host's: NetSession.day_broke, a guest's: _look_for_morning): told of by _note_daylight and _note_ring.
@@ -2245,6 +2246,9 @@ func take_morning(m: Morning) -> void:
 	if m.herbs_at.is_finite() and not _herbs_told:
 		_herbs_at = m.herbs_at
 	_tales_new = m.tales
+	_tower_new = m.tower
+	if visit != null and m.tower > Belfry.STAGES:
+		visit.tower_on = world_progress().day
 	_ring_due = false
 
 
@@ -2463,6 +2467,7 @@ func step_folk() -> void:
 		feast = false
 		_feast_wait = 0
 		_village_calls = &""
+		_tower_calls = &""
 		_step_table(false)
 		return  # hidden, or the host's hour is not here yet (_show_daylight)
 	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
@@ -2489,8 +2494,10 @@ func step_folk() -> void:
 			visit.deer_tomorrow = DeerHerd.side_of(world.data.world_seed, visit.today + 1) if visit.today >= 0 and DeerHerd.comes_on(visit.today + 1) else -1
 			visit.mind(world_progress())
 		_village_calls = visit.calls(world_progress(), folk.outside, day_clock.phase() == DayClock.Phase.DUSK) if visit != null and not _first_morning() else &""
+		_tower_calls = visit.share_held(world_progress(), player.inventory, folk.outside) if visit != null else &""
 		for id: StringName in VillageTales.THINGS:
 			world.village.show_tale(id, VillageTales.stands(world_progress(), id))
+		world.village.show_belfry(world_progress())
 	if visit != null:
 		visit.step()
 	folk.light(lamp_evening.errands)
@@ -3030,12 +3037,25 @@ func talk_to(id: StringName) -> void:
 	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase(), weather().kind())
 	if visit.brings(id, world_progress(), player.inventory):
 		hello.knows(id, world_progress().day)
-	if r.asked != null:
+	if r.share != null:
+		_gave_share(id, r)
+	elif r.asked != null:
 		_ask_hand(id, r.asked)
 	elif r.gave != null:
 		_thanked(id, r, _favour(id))
 	else:
 		folk.say(id, r.text)
+
+
+## Villager `id` has his share of the bell tower (Belfry): it flies to him, he hops and thanks, and the note says how many are left.
+func _gave_share(id: StringName, r: VillagerTalk.Reply) -> void:
+	var left: int = Belfry.left(world_progress()).size()
+	print("EVENSONG_BELFRY share=%s item=%s n=%d stage=%d left=%d" % [id, r.share.item, r.share.count, Belfry.stage(world_progress()), left])
+	_favour_unsaved = true
+	folk.say(id, r.text)
+	_hand_over(id, r.share, false)
+	if hud != null:
+		hud.note(NamesKo.tower_gave(r.share, left), Config.NOTE_GOAL_MS)
 
 
 ## Villager `id` has what it asked for and says so: `r`, or its favour's words `favour` (VillageFavour, "": none).
@@ -3188,10 +3208,10 @@ var _day_mark_gone: int = -1
 
 
 ## View only: what villager `id` asked for flies to him, he hops as he has it, and the money flies back (Takes3D).
-func _hand_over(id: StringName, r: VillagerTalk.Request) -> void:
+func _hand_over(id: StringName, r: VillagerTalk.Request, pays: bool = true) -> void:
 	for v: VillagerView in folk.views:
 		if v.id == id:
-			Takes3D.handed(r.item, r.count, player.position, v.position)
+			Takes3D.handed(r.item, r.count, player.position, v.position, pays)
 	folk.hop(id, roundi(Takes3D.SEC * Config.NET_TICK_RATE))
 
 
@@ -3314,8 +3334,10 @@ func _note_daylight(was: int, now: int) -> void:
 			hud.note(NamesKo.DUSK_SAFE)
 			hud.warn(NamesKo.DUSK_FIRST)  # the newest stands on top
 		else:
-			hud.warn(NamesKo.DUSK)
+			hud.warn(NamesKo.TOWER_BELL if Belfry.stands(world_progress()) and current_map != Config.MAP_SURFACE else NamesKo.DUSK)
 		_first_dusk_said = true
+		if Belfry.stands(world_progress()):
+			_tolls = Belfry.FIRST_TOLL + Belfry.TOLLS * Belfry.TOLL_TICKS
 		_call_procession()
 		_call_snuffer()
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
@@ -3338,6 +3360,25 @@ const DEER_SEEN_PX: float = 10.0 * Config.TILE
 const FLOCK_LOOK_TICKS: int = 60
 
 
+## The village's bell rings (Belfry): so many ticks of its ringing are left. On the surface it is heard from its side, in a dungeon from above, softly.
+var _tolls: int = 0
+## What this morning brought of the tower (Morning.tower).
+var _tower_new: int = 0
+
+
+func _ring_bell() -> void:
+	if _tolls <= 0:
+		return
+	if _tolls % Belfry.TOLL_TICKS == 0:
+		var land: GameWorld = _live_world(Config.MAP_SURFACE)
+		if current_map != Config.MAP_SURFACE:
+			Sfx.ui(&"belfry_below")
+		elif land != null and player != null:
+			var at: Vector2 = Belfry.foot(land.data)
+			Sfx.carried(&"belfry", at, 0.0, minf(1.0, Belfry.HEARD_FROM / maxf(at.distance_to(player.sim_position), 1.0)))
+	_tolls -= 1
+
+
 ## This morning's ring of mushrooms, the one herbs came up in, the herbs by the entrance and what a tale brought (VillageTales): each has its word once, on the
 ## surface (who spent the morning below hears of them as he comes up), one at a time as the rest has been read (_tell_of).
 func _note_ring() -> void:
@@ -3355,6 +3396,10 @@ func _note_ring() -> void:
 		var foot: Array[Vector2i] = [Aim.feet_cell(_tales_new[id])]
 		_tell_of(_tales_new[id], func() -> Array[Vector2i]: return foot, func(way: Vector2) -> String: return NamesKo.tale_new(id, way))
 	_tales_new.clear()
+	if _tower_new > 0:
+		var stage: int = _tower_new
+		_tell_of(Belfry.foot(land), func() -> Array[Vector2i]: return Village.tiles_of(land, Belfry.PLOT), func(way: Vector2) -> String: return NamesKo.tower_dawn(stage, way))
+	_tower_new = 0
 	_ring_at = Vector2.INF
 	_kept_at = Vector2.INF
 	_herbs_at = Vector2.INF
@@ -5473,6 +5518,8 @@ func _update_next_step() -> void:
 
 ## What the village has for him today (VillagerTalk.Visit.calls; looked for with the feast): from a new world's second day on, the first has enough to say.
 var _village_calls: StringName = &""
+## Whose share of the bell tower is in the bag whole (VillagerTalk.Visit.share_held): the row when nobody has anything new to ask.
+var _tower_calls: StringName = &""
 
 
 ## The row under the line: what `e` says of the thing the line asks for. Up on the surface with no foe about, what the village has for him today comes before
@@ -5492,8 +5539,10 @@ func _row_under(e: Errand) -> String:
 ## What the village has for him today, in the words of that row ("": nothing, or foes are about).
 func _village_says() -> String:
 	var arena: Arena = arena_here()
-	if _village_calls.is_empty() or arena == null or Breath.in_fight(arena, player):
+	if _village_calls.is_empty() and _tower_calls.is_empty() or arena == null or Breath.in_fight(arena, player):
 		return ""
+	if _village_calls.is_empty():
+		return NamesKo.tower_hint(_tower_calls)
 	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
 
 

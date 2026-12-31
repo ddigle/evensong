@@ -1270,7 +1270,7 @@ const PLOT_WAITS_FOR: Dictionary[StringName, String] = {
 ## A house rose where things lay (Main._note_moved).
 const DROPS_MOVED: String = "집터에 떨어져 있던 물건은 집 옆으로 옮겨 두었습니다"
 const PLOTS: Dictionary[StringName, String] = {&"inn": "여관", &"smithy": "대장간", &"mill": "풍차", &"house_w": "집", &"house_e": "집",
-	&"lamps1": "등불", &"lamps2": "등불"}
+	&"lamps1": "등불", &"lamps2": "등불", Belfry.PLOT: TOWER}
 ## The rare zone entered the first time (● game-concept §4: its rare creatures are the archer's).
 const RARE_ZONE: String = "희귀 생물 구역 · {archer}만 사냥하거나 산 채로 잡습니다"
 ## Eight ways from east, clockwise on the screen (y grows south): the map's, which rules and messages count by, and the picture's, which is said (side).
@@ -2757,6 +2757,30 @@ const LANES: Dictionary[StringName, String] = {&"stone": "돌", &"mushroom": "�
 const STILL_BUYS: String = "{lane} · 오늘 {left}닢어치 더 삽니다"
 const SOLD_TODAY: String = "{lane} · 오늘은 더 사지 않습니다 · 내일 다시 삽니다"
 const SOLD_PART: String = "오늘은 여기까지 삽니다 · 남은 것은 내일 다시 삽니다"
+## The bell tower the village builds together (Belfry): the miller's word as they begin and on the day it stands, what each asks for his share, the thanks,
+## F beside him, the note after a share and after the last of a stage, and the row when the bag holds one. PROVISIONAL words and name (life.md, 38).
+const TOWER: String = "종루"
+const TOWER_BEGINS: String = "저녁이 온 줄 모르고 늦게 오시는 분이 많더군요. 다 같이 종을 하나 달려고 합니다. 함께 지어 주시겠어요?"
+const TOWER_STANDS: String = "오늘 저녁에 처음 울립니다. 던전 안에서도 들릴 거예요."
+const TOWER_ASKS: Dictionary[StringName, String] = {
+	&"farmer": "종을 받칠 기둥으로 쓸 거예요. {item} {n}개를 부탁드려요. 되는 날 주시면 돼요.",
+	&"innkeeper": "종값을 모으고 있어요. {item} {n}닢만 보태 주실래요?",
+	&"smith": "종을 걸 고리는 제가 만들겠습니다. {item} {n}개를 구해 주십시오.",
+	&"miller": "종루에 오를 층계를 짜려고요. {item} {n}개가 필요합니다. 서두르지 않으셔도 됩니다.",
+}
+const TOWER_THANKS: String = "고맙습니다. 종루에 잘 쓰겠습니다."
+const TOWER_HAND: String = "건네기 · {item} {n} · 종루"
+const TOWER_WANTS: String = "말 걸기 · 종루 · {item} {have}/{n}"
+const TOWER_GAVE: String = "종루에 {item} {n}개를 보탰습니다 · 남은 몫 {left}"
+const TOWER_GAVE_MONEY: String = "종루에 {item} {n}닢을 보탰습니다 · 남은 몫 {left}"
+const TOWER_FULL: String = "종루에 들 몫이 모두 찼습니다 · 새벽에 한 단계 올라갑니다"
+const TOWER_LEFT: PackedStringArray = ["", "하나", "둘", "셋"]
+const HINT_TOWER: String = "종루에 보탤 것이 가방에 다 모였습니다 · {who}"
+## What the dawn brought of it, by the stage that begins then (Belfry.stage).
+const TOWER_DAWN: PackedStringArray = ["", "마을에 종루를 지을 터를 잡았습니다 · {way}", "종루의 터를 닦았습니다", "종루의 뼈대가 섰습니다", "종루에 지붕을 올렸습니다",
+	"종루를 다 지었습니다 · 해 질 녘마다 종이 울립니다"]
+## In a dungeon as the evening begins, once it stands: instead of DUSK.
+const TOWER_BELL: String = "마을의 종이 울립니다 · 곧 밤입니다"
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
@@ -3047,6 +3071,29 @@ static func crop_grows(ripe: int, wet: int) -> String:
 ## A remark's words with their numbers and names.
 static func villager_line(text: String) -> String:
 	return text.format(facts())
+
+
+static func tower_ask(id: StringName, r: VillagerTalk.Request) -> String:
+	return TOWER_ASKS[id].format({"item": item(r.item), "n": r.count})
+
+
+static func tower_share(r: VillagerTalk.Request, have: int) -> String:
+	return (TOWER_HAND if have >= r.count else TOWER_WANTS).format({"item": item(r.item), "have": have, "n": r.count})
+
+
+## The note once share `r` was given and `left` more are open.
+static func tower_gave(r: VillagerTalk.Request, left: int) -> String:
+	if left == 0:
+		return TOWER_FULL
+	return (TOWER_GAVE_MONEY if r.item == ItemDB.MONEY else TOWER_GAVE).format({"item": item(r.item), "n": r.count, "left": TOWER_LEFT[left]})
+
+
+static func tower_dawn(stage: int, way: Vector2) -> String:
+	return TOWER_DAWN[stage].format({"way": _compass(way)})
+
+
+static func tower_hint(who: StringName) -> String:
+	return HINT_TOWER.format({"who": villager(who)})
 
 
 ## The thing a request names ("아무 돌", "아무 결정": any stone, any crystal does).
