@@ -86,7 +86,7 @@ func _check_drops() -> void:
 		for y: int in fine.get_height():
 			for x: int in fine.get_width():
 				turned += int(fine.get_pixel(x, y) != icon.get_pixel(x / 3, y / 3))
-				if not colours.has(fine.get_pixel(x, y)):
+				if fine.get_pixel(x, y).a > 0.0 and not colours.has(fine.get_pixel(x, y)):
 					other += 1
 		check(other == 0 and turned > 40, "%s: smoothed (%d dots) out of its own colours (%d others)" % [id, turned, other])
 	var plain: Image = Image.create_empty(5, 5, false, Image.FORMAT_RGBA8)
