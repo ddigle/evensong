@@ -521,7 +521,7 @@ func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2
 	s.modulate = tint
 	s.texture = star() if size >= 1.0 else SPARK
 	var fine: int = finer() if size >= 1.0 else 1    # the small one's px are dots as they are
-	s.scale = Vector2(size, size) / fine
+	s.scale = Vector2(size, size) * (as_dots() if fine > 1 else 1.0)
 	s.offset = -SPARK_ORIGIN * fine
 	add_child(s)
 	if glow.is_valid():
@@ -536,6 +536,11 @@ static func star() -> Texture2D:
 
 static func finer() -> int:
 	return FINE if MapCam.now.dotted else 1
+
+
+## The scale at which a px of STAR_FINE is one dot, whatever the window's shape: what is written over the picture has two or three to a px (MapCam.letter).
+static func as_dots() -> float:
+	return 1.0 / MapCam.now.letter(MapCam.dots) if MapCam.now.dotted else 1.0
 
 
 ## What is not drawn anew has its steps cut into those dots (SkillVfx.look).
@@ -554,7 +559,7 @@ func _struck(feet: Vector2, side: Vector2i, oath: bool) -> void:
 		_cut(s, OATH)
 	else:
 		s.fine = finer()
-		s.scale = Vector2.ONE / s.fine
+		s.scale = Vector2.ONE * as_dots()
 	s.side = side
 	s.feet = feet
 	s.start = (feet - Vector2(0, BODY_UP) + (Vector2(side).normalized() * OATH_PX if oath else Vector2(side) * STRUCK_OFF)).round()
@@ -652,7 +657,7 @@ func _bit(feet: Vector2, up: int, way: Vector2, tint: Color) -> void:
 	var s: Shard = Shard.new()
 	s.texture = star()
 	s.fine = finer()
-	s.scale = Vector2.ONE / s.fine
+	s.scale = Vector2.ONE * as_dots()
 	s.modulate = tint
 	s.look.assign(MAIL_BITS)
 	s.feet = feet

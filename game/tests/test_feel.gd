@@ -553,6 +553,13 @@ func _check_fine_star() -> void:
 	var spark: Feel.Spark = _feel.get_child(0) as Feel.Spark
 	if check(spark != null and spark.texture == Feel.STAR_FINE, "a foe that is struck there: the fine star"):
 		check(spark.scale * Feel.FINE == Vector2.ONE and (spark.offset * spark.scale).is_equal_approx(-Feel.SPARK_ORIGIN), "as large, on the same middle")
+	for high: float in [540.0, 640.0] as Array[float]:  # a window of 16:9, one of 3:2
+		MapCam.dots = high
+		_clear()
+		_blow(_foe, 9)
+		spark = _feel.get_child(0) as Feel.Spark
+		check((spark.scale * MapCam.MA.letter(high)).is_equal_approx(Vector2.ONE) and spark.offset == -Feel.SPARK_ORIGIN * Feel.FINE, "a picture %d dots high: each of its px is a dot, its middle where it was" % int(high))
+	MapCam.dots = 540.0
 	_clear()
 	_feel._frame = -1
 	_feel._struck(AT, Vector2i.RIGHT, false)
@@ -569,7 +576,13 @@ func _check_fine_star() -> void:
 	var part: Rect2 = Feel.MAIL_BITS[0]
 	check(bit.texture == Feel.STAR_FINE and bit.region_rect == Rect2(part.position * Feel.FINE, part.size * Feel.FINE) and not fine.get_region(Rect2i(bit.region_rect)).is_invisible(),
 		"a bit off his armour: the same piece of it (%s)" % bit.region_rect)
+	check(bit.scale * Feel.FINE == Vector2.ONE, "as large")
 	check(not fine.get_region(Rect2i(Rect2(Feel.MAIL_BITS[1].position * Feel.FINE, Feel.MAIL_BITS[1].size * Feel.FINE))).is_invisible(), "and what is left of it is not nothing")
+	_clear()
+	_feel._frame = -1
+	_feel._shards(AT, Vector2.RIGHT)
+	var off: Feel.Shard = _feel.get_child(0) as Feel.Shard
+	check(off.texture == Feel.SHARD and off.material == SkillVfx.look(Feel.SHARD) and not off.use_parent_material, "a bit off a shield: its own picture, cut finer")
 	_clear()
 	MapCam.use(MapCam.OLD)
 
