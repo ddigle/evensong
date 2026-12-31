@@ -51,7 +51,7 @@ extends RefCounted
 ## wall mines instead, M4a's rule). Hits on players, revives (F held, Arena), deaths (the bag:
 ## WorldItems.death_drop, world edits) and respawns (PlayerSim.respawn at the member's spawn slot on the
 ## surface; from the dungeon the member is moved there and its client is sent the surface) all happen
-## here, on host time, with no rewind (README "M4b 판정"). M4-fix: while a member's timers run its frames
+## here, on host time, with no rewind but a guest's blow by hand (FoeTrail; README "M4b 판정"). M4-fix: while a member's timers run its frames
 ## are held to host time (run_client_frames: never ahead of it; more than Config.NET_HOST_STEPS_AFTER_TICKS
 ## behind, the host steps it itself), so a client can neither hold its down time, its invulnerability or its
 ## respawn by not sending (or by sending a frame now and then), nor cut its stagger or its dash cooldown
@@ -600,6 +600,7 @@ func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> 
 	var slot: int = roster.admit(peer_id, class_id)
 	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, look)
 	m.gate = InputGate.new()
+	m.player.sees_late = true
 	m.heard_tick = s.tick
 	_equip(m)
 	if sheet != null:
@@ -1056,7 +1057,7 @@ func _impact(m: NetMember) -> void:
 		_attack(m, item)
 
 
-## M4b: member `m`'s weapon lands on its map's arena (host state, host time: no rewind). M7c: with the damage of the stack
+## M4b: member `m`'s weapon lands on its map's arena (host state, host time: no rewind but FoeTrail's). M7c: with the damage of the stack
 ## that plays it (Gear.attack_damage: a tier-1 weapon's, while not broken) and its use wear (Gear.wear_weapon, offline
 ## Main._attack's rule); the owner gets its inventory when it wore.
 func _attack(m: NetMember, item: StringName) -> void:
@@ -2343,6 +2344,7 @@ func _setup_combat() -> void:
 		a.logging = true
 		a.told.connect(tell.bind(map))
 		a.third.on = true
+		a.trails = true
 		a.swat.ticks = Swat.TICKS
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
 		if a.hauler != null:
