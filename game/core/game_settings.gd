@@ -12,6 +12,7 @@ extends RefCounted
 ## from before R67, is not read: there is one set.)
 ## [screen] shake = 50 or 0: the camera shakes half as much, or never (PlayerCamera.shake_share); without it as it is meant to. The foes' own
 ## shudder, the held pose and the sounds stay.
+## [screen] flash = false: 번쩍임 줄이기 (CastFx.less): a skill's burst and a rite's wave come up fainter.
 ## [play] rumble = false: the controller never shakes in the hand (Rumble.on), whatever the camera does.
 ## [play] aim_skills = true: 스킬 키를 누르고 있으면 겨눔 (SkillAim); without it a skill goes at the press.
 ## R91 (사람이 정함): [screen] mode = "full" or "window", what the player picked; a file without it: the full screen where the default window
@@ -57,6 +58,8 @@ var low: bool = false
 ## --low: the cheap picture for this run alone, until the player picks one (pick_low). Never written.
 var low_flag: bool = false
 var shake: int = SHAKES[0]
+## CastFx.less: the skills' and the rites' light flashes less.
+var less_flash: bool = false
 ## SkillAim.on: a skill's key shows where it goes while it is down, and lets it go when it comes up.
 var aim_skills: bool = false
 ## Rumble.on: the controller shakes in the hand.
@@ -139,6 +142,7 @@ func _take(cfg: ConfigFile) -> void:
 	low = str(cfg.get_value("screen", "low", false)) == "true"
 	var shaken: int = _pct(cfg.get_value("screen", "shake", SHAKES[0]))
 	shake = shaken if SHAKES.has(shaken) else SHAKES[0]
+	less_flash = str(cfg.get_value("screen", "flash", true)) == "false"
 	aim_skills = str(cfg.get_value("play", "aim_skills", false)) == "true"
 	rumble = str(cfg.get_value("play", "rumble", true)) != "false"
 	var mode: String = str(cfg.get_value("screen", "mode", ""))
@@ -261,6 +265,8 @@ func _file() -> ConfigFile:
 		cfg.set_value("screen", "low", true)
 	if shake != SHAKES[0]:
 		cfg.set_value("screen", "shake", shake)
+	if less_flash:
+		cfg.set_value("screen", "flash", false)
 	if aim_skills:
 		cfg.set_value("play", "aim_skills", true)
 	if not rumble:
@@ -284,6 +290,7 @@ func apply() -> void:
 	_set_volume(SFX_BUS, sfx)
 	View3D.low = cheap()
 	PlayerCamera.shake_share = shake / 100.0
+	CastFx.less = less_flash
 	SkillAim.on = aim_skills
 	Rumble.on = rumble
 	if not rumble:
