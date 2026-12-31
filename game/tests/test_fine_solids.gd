@@ -18,6 +18,7 @@ func run() -> Array[String]:
 			var tex: Texture2D = Solids3D.sheet(file)
 			check(tex.resource_path == "res://art/hd2d/%s%s.png" % [file, "_fine" if fine else ""], "%s: %s" % [file, tex.resource_path])
 			var worn: Texture2D = Solids3D.material(file).get_shader_parameter(&"atlas")
+			check_eq(Solids3D.material(file).get_shader_parameter(&"fine"), 4.0 if fine else 1.0, "%s: how many px of it are one" % file)
 			check(worn == tex, "%s: what is made already wears it too" % file)
 		check((Walls3D.sheet() == BuildView.sheet()) != look.dotted, "the walls' as well")
 	MapCam.use(MapCam.OLD)
@@ -39,11 +40,11 @@ func _check_same(was: String, now: String) -> void:
 			var own: Color = a.get_pixel(x, y)
 			for k: int in 4:
 				var c: Color = b.get_pixel(x * TIMES + (k * 5 + x) % TIMES, y * TIMES + k)
-				if c == own:
+				if c == own or c.a8 == 0 and own.a8 == 0:  # what cannot be seen has its neighbours' colours (the import's fix_alpha_border)
 					continue
 				other += 1
 				cut += int(c.a > 0.5) - int(own.a > 0.5)
-				var near: bool = false
+				var near: bool = c.a8 == 0 and a.get_region(Rect2i(x - 1, y - 1, 3, 3)).detect_alpha() != Image.ALPHA_NONE
 				for i: int in 9:
 					near = near or c == a.get_pixel(x - 1 + i % 3, y - 1 + i / 3)
 				odd += int(not near)

@@ -112,7 +112,7 @@ func _show(m: ArrayMesh, file: String, at: Vector3, allowed: bool) -> void:
 	if not _mats.has(tex):
 		_mats[tex] = ShaderMaterial.new()
 		_mats[tex].shader = View3D.shader("res://view3d/ghost.gdshader")
-		_mats[tex].set_shader_parameter(&"atlas", tex)
+		Solids3D.wear(_mats[tex], tex)
 	_mats[tex].set_shader_parameter(&"refused", 0.0 if allowed else 1.0)
 	shown.mesh = m
 	shown.scale = MapCam.now.model() if file == "props" else Vector3.ONE

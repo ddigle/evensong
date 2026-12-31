@@ -10,6 +10,8 @@ const DIR: String = "res://art/hd2d/"
 ## part of the repository): a build without it, and every other world, has the old crowns, which go with the old meadow.
 const CROWNS: String = "res://art/river_village/town/crowns"
 const TURNED: Color = Color(0.72, 0.36, 0.1)  # the leaves of the old crowns (light, not a colour's number)
+## Whose leaves are a clear green (red under green), beside gold, straw and pale stone, which the river village's green (Town3D.LEAF) turned to a sour one.
+const GREENS: Array[String] = ["props", "dungeon"]
 ## Lying on the water or over it: they keep to height 0, not to the ground under them.
 const AFLOAT: Array[StringName] = [&"jetty", &"boat"]
 ## No shadow of their own: small, or flames.
@@ -106,7 +108,8 @@ static func material(file: String = "solids") -> ShaderMaterial:
 	if not _mat.has(file):
 		_mat[file] = ShaderMaterial.new()
 		_mat[file].shader = View3D.shader("res://view3d/solid.gdshader")
-		_mat[file].set_shader_parameter(&"atlas", sheet(file))
+		_mat[file].set_shader_parameter(&"reddest", 1.0 if file in GREENS else 2.0)
+		wear(_mat[file], sheet(file))
 	return _mat[file]
 
 
@@ -119,7 +122,13 @@ static func sheet(file: String = "solids") -> Texture2D:
 ## As the camera changes (MapCam.use): what was made for another map stays, and takes the sheet of this one's.
 static func dress() -> void:
 	for file: String in _mat:
-		_mat[file].set_shader_parameter(&"atlas", sheet(file))
+		wear(_mat[file], sheet(file))
+
+
+## Material `m` (solid.gdshader's or ghost.gdshader's) shows `tex`.
+static func wear(m: ShaderMaterial, tex: Texture2D) -> void:
+	m.set_shader_parameter(&"atlas", tex)
+	m.set_shader_parameter(&"fine", 4.0 if "_fine" in tex.resource_path else 1.0)
 
 
 ## The picture tree `key`'s model is drawn with, to be read.

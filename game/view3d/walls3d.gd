@@ -32,7 +32,8 @@ func setup(p_builds: BuildView, p_ground: Ground3D) -> void:
 	ground = p_ground
 	_mat = ShaderMaterial.new()
 	_mat.shader = View3D.shader("res://view3d/solid.gdshader")
-	_mat.set_shader_parameter(&"atlas", sheet())
+	_mat.set_shader_parameter(&"reddest", 1.0)  # as Solids3D.GREENS
+	Solids3D.wear(_mat, sheet())
 	for c: Vector2i in builds.cells:
 		_stale[BuildView.square_of(c)] = true
 	builds.edited.connect(_edited)
