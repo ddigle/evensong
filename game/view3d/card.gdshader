@@ -24,10 +24,12 @@ instance uniform vec2 turns : instance_index(10) = vec2(0.0);    // who stands o
 global uniform vec3 town_sun;    // where the sun or the moon stands, on every map; the shorter, the less they turn to it (View3D._light)
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
 uniform float now = 0.0;    // Decor3D's clock
-uniform float fine_from = 1e6;    // from this px of the sheet on: the river village's own plants (FieldPlants), in its own colours
+uniform float fine_from = 1e6;    // from this px of the sheet on: the river village's own plants (FieldPlants) and the fine dead ones, in their own colours
+uniform float still_from = 1e6;    // and from this one what no wind moves nor any foot bends (Decor3D.DEAD_STILL)
 instance uniform float fore : instance_index(9) = 0.0;    // this much nearer in depth alone: who stands behind a boss who is seen through (Cards3D.before_boss)
 const float BEHIND = 0.1;    // PROVISIONAL (measured): the shadow map has it so far (units) behind itself, on the side away from the light: its own shadow lay on it as a net
 const int FEET = 16;    // Decor3D.FEET
+const float ON_FINE = 0.5;    // PROVISIONAL: so much of the coal's red falls on him where the picture is of whole dots (Embers3D.ON_FOLK): red all over, a plain one was an elite
 uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
 uniform int feet_n = 0;
 const float CLEAR = 0.15;    // PROVISIONAL (by eye): so far (units) before his own shadow he is lit
@@ -45,7 +47,8 @@ void vertex() {
 	root = at.y;
 	box = many ? INSTANCE_CUSTOM : cell;
 	float hand = as_far < 0.0 && dot(MODEL_MATRIX[0].xz, look_turn) < 0.0 ? -1.0 : 1.0;    // one that is turned over leans with the wind all the same
-	VERTEX.x += hand * sway * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9)));
+	bool still = many && INSTANCE_CUSTOM.x >= still_from;
+	VERTEX.x += hand * (still ? 0.0 : sway) * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9)));
 	if (many) {
 		box.y = 0.0;
 		if (INSTANCE_CUSTOM.y > 0.0) {
@@ -54,7 +57,7 @@ void vertex() {
 			VERTEX.x *= INSTANCE_CUSTOM.x < fine_from ? 1.0 : smoothstep(0.0, 0.5, k);    // a wide clump: no flat streak on the ground first
 		}
 		vec2 here = at.xz + flat_origin / vec2(16.0, 16.0 * ground_depth);
-		bool fine = INSTANCE_CUSTOM.x >= fine_from;    // a clump, wider than a tuft: it gives way from farther off, and lower, so that who stands in a bed keeps his feet
+		bool fine = INSTANCE_CUSTOM.x >= fine_from && !still;    // a clump, wider than a tuft: it gives way from farther off, and lower, so that who stands in a bed keeps his feet
 		float lean = 0.0;
 		float low = 0.0;
 		for (int i = 0; i < feet_n; i++) {
@@ -65,7 +68,7 @@ void vertex() {
 			lean += n * clamp(off.x / 0.3, -1.0, 1.0);    // through upright, so that no blade jumps across
 			low = max(low, n);
 		}
-		VERTEX.x += clamp(lean, -1.0, 1.0) * VERTEX.y * (fine ? 0.25 : 0.6);
+		VERTEX.x += clamp(lean, -1.0, 1.0) * VERTEX.y * (still ? 0.0 : fine ? 0.25 : 0.6);
 		VERTEX.y *= 1.0 - (fine ? 0.75 : 0.5) * low;
 		VERTEX.x *= fine ? 1.0 - 0.65 * low : 1.0;    // smaller, not flat: pressed flowers lay round his feet like plates
 	}
@@ -160,9 +163,10 @@ void fragment() {
 		vec2 here = floor(px) + 0.5;
 		float open = step(textureLod(sheet, (here - vec2(0.0, 1.0)) / size, 0.0).a, 0.5) + 0.7 * step(textureLod(sheet, (here + vec2(1.0, 0.0)) / size, 0.0).a, 0.5);
 		vec2 off = (here - box.xy - brand.xy) * (as_far > 0.0 && coarse <= 0.0 ? 0.25 : 1.0);    // Cards3D.FINE: a figure of his own
-		float red = brand.z * exp(-dot(off, off) / 260.0);    // on his edge it goes farther than on his robe
+		float much = brand.z * (as_far > 0.0 ? ON_FINE : 1.0);
+		float red = much * exp(-dot(off, off) / 260.0);    // on his edge it goes farther than on his robe
 		EMISSION += mix(vec3(0.42, 0.48, 0.66), vec3(3.2, 0.30, 0.14), red) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
-		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * brand.z * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);
+		EMISSION += vec3(0.60, 0.05, 0.03) * (0.06 + dot(c.rgb, vec3(0.3, 0.6, 0.1))) * much * exp(-dot(off, off) / 70.0) * smoothstep(1.0, 1.9, shine);
 	}
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;

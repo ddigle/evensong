@@ -15,6 +15,7 @@ instance uniform float points = 9.0;   // of the star; of a shock ring, the shar
 instance uniform int kind = 0;         // 0 a magic circle, 1 a shock ring, 2 cracks, 3 a pool of light, 4 a sun wheel, 5 the place a skill is aimed at
 instance uniform vec2 along = vec2(0.0);    // from its one end to the other (units of the flat map): a strip as wide as its reach, round `mid`
 instance uniform float cut = 1000.0;    // of a strip: how far past `mid` it goes, along that
+instance uniform float hot = 0.0;    // of a whole shock ring: as white as the picture gets, so far out (CastFx.lands)
 varying vec3 at;
 
 float bayer_of(ivec2 b) {
@@ -116,4 +117,8 @@ void fragment() {
 	a = floor(clamp(a, 0.0, 1.6) * 6.0 + (bayer_of(b) + 0.5) / 16.0) / 6.0 * dim;
 	ALBEDO = held(hue * a * there * step(r, 1.02));
 	ALPHA = gives_way(ALBEDO);
+	if (hot > 0.0 && r + (bayer_of(b) / 16.0 - 0.5) * 0.12 < min(hot, grow)) {
+		ALBEDO = vec3(1.0);
+		ALPHA = 1.0;
+	}
 }

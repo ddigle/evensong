@@ -15,6 +15,7 @@ instance uniform float grain = 0.22;
 // shields white.
 uniform float crowd = 0.0;
 uniform float takes = 0.2;    // PROVISIONAL (by eye)
+instance uniform float hot = 0.0;    // but for the instant it comes up (CastFx.lands)
 varying vec3 here;
 varying vec3 out_way;
 
@@ -35,7 +36,7 @@ void fragment() {
 		discard;
 	}
 	vec3 c = COLOR.rgb * tint * (1.0 + grain * (h * 2.0 - 1.0));
-	ALBEDO = c * mix(1.0, takes, crowd);
+	ALBEDO = c * mix(1.0, takes, crowd * (1.0 - hot));
 	float edge = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
 	EMISSION = c * (glow * COLOR.a * 2.0 + zone_light(flat_px(w)) * 0.6) + rim * step(UV2.y, 0.5) * floor(edge * 4.0 + 0.5) / 4.0;
 	EMISSION += rim * 3.0 * (1.0 - smoothstep(0.0, 0.14, h - gone)) * step(0.001, gone);

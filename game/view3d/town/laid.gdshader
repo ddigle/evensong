@@ -1,17 +1,14 @@
 shader_type spatial;
 render_mode blend_premul_alpha, depth_draw_never, specular_disabled, diffuse_lambert_wrap;
 #include "res://view3d/zone.gdshaderinc"
+#include "res://view3d/signed.gdshaderinc"
 // What the game draws lying on the river village's land (Flat3D's picture, from which VillageFloor has cut the grass): tilled and watered soil, ash, blood, drops' shades,
 // and over it, without light, its signs (as ground.gdshader has them); and what the rain and the edge of the altar's safe zone do to the land. The land itself is drawn under it. UV is in world px.
 uniform sampler2D flat_view : filter_linear, repeat_disable;
-uniform sampler2D signs : source_color, filter_nearest, repeat_disable;
-uniform vec2 flat_at;    // world px of the picture's corner
-uniform vec2 flat_size;
 uniform vec2 rim_lies;    // how high the feet are at the lower and the upper water's rim (VillageLand): no zone's edge is drawn there, on the waves it is only noise
 varying float high;
 global uniform float shine;
 global uniform float wet;
-const float LINE_SHADE = 0.75;    // ground.gdshader's
 const float RAIN_SHADE = 0.24;    // how much darker the wet land is. PROVISIONAL (by eye)
 const float EDGE = 2.4;    // of zone_light(), on the land the altar's safe zone ends on: its own painting is lit by the town's lamps, so only the last EDGE_PX show the rule's edge. PROVISIONAL (by eye)
 const float EDGE_PX = 40.0;
@@ -46,15 +43,11 @@ void fragment() {
 	vec2 q = (px - flat_at) / flat_size;
 	vec2 in_view = step(vec2(0.0), q) * step(q, vec2(1.0));
 	float drawn = in_view.x * in_view.y;
-	vec4 v = textureLod(flat_view, q, 0.0) * drawn;
+	vec4 v = (signs_fine ? finer(flat_view, UV - flat_at, ivec4(ivec2(0), textureSize(flat_view, 0))) : textureLod(flat_view, q, 0.0)) * drawn;    // a pool's rim has teeth too
 	vec3 c = v.rgb / max(v.a, 0.01);    // over nothing each drawing left its colour times its alpha
 	c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)) * (1.0 - 0.3 * wet);
-	vec2 at = (floor(px) + 0.5 - flat_at) / flat_size;
-	vec4 s = textureLod(signs, at, 0.0) * drawn;
-	vec2 one = 1.0 / flat_size;
-	float line = max(max(textureLod(signs, at + vec2(one.x, 0.0), 0.0).a, textureLod(signs, at - vec2(one.x, 0.0), 0.0).a),
-			max(textureLod(signs, at + vec2(0.0, one.y), 0.0).a, textureLod(signs, at - vec2(0.0, one.y), 0.0).a));
-	float dark = LINE_SHADE * drawn * step(0.9, line);    // a dark px round every line
+	float dark = 0.0;
+	vec4 s = sign_at(UV, dark);
 	float there = max(v.a, dark);
 	float left = 1.0 - s.a;
 	vec2 cell = floor(UV);

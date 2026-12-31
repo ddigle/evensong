@@ -83,24 +83,36 @@ func setup(p_data: WorldData) -> void:
 		return
 	_buried = BuriedRoom.site(data)
 	_in_it = BuriedRoom.relics(data)
-	var spots: PackedByteArray = cave_spots(data.size) if data.map_id == Config.MAP_DUNGEON else PackedByteArray()  # made here, not on the first blow
+	if data.map_id == Config.MAP_SURFACE:
+		for y: int in range(0, data.size.y, SQUARE):
+			for x: int in range(0, data.size.x, SQUARE):
+				_mark(Vector2i(x, y))
+		for y: int in data.size.y:
+			for x: int in data.size.x:
+				if _has_some(Vector2i(x, y)):
+					_update_grass(Vector2i(x, y))
+		return
+	var spots: PackedByteArray = cave_spots(data.size)  # made here, not on the first blow
 	for y: int in data.size.y:
 		for x: int in data.size.x:
-			if data.map_id != Config.MAP_DUNGEON:
-				update_cell(Vector2i(x, y))
-			elif spots[y * data.size.x + x] != 0 or _in_it.has(Vector2i(x, y)):
+			if spots[y * data.size.x + x] != 0 or _in_it.has(Vector2i(x, y)):
 				_update_cave(Vector2i(x, y))
 
 
 ## The decor picture tile `c` shows (an index into PATHS), or -1.
 static func pick(p_data: WorldData, c: Vector2i) -> int:
-	if not free_grass(p_data, c) or WangTable.hash01(c.x + 7919, c.y + 104729) >= DENSITY or Village.near(p_data, c):
+	if not _has_some(c) or not free_grass(p_data, c) or Village.near(p_data, c):
 		return -1  # 2-2c: the start village has its own stamps (VillageView)
 	var k: float = WangTable.hash01(c.x * 3 + 11, c.y * 5 + 17)
 	if k < TUFT_SHARE:
 		return mini(TUFTS - 1, int(k / TUFT_SHARE * TUFTS))
 	var others: int = PATHS.size() - TUFTS
 	return TUFTS + mini(others - 1, int((k - TUFT_SHARE) / (1.0 - TUFT_SHARE) * others))
+
+
+## Whether surface tile `c` has decor where it is free grass.
+static func _has_some(c: Vector2i) -> bool:
+	return WangTable.hash01(c.x + 7919, c.y + 104729) < DENSITY
 
 
 ## Tile `c` and its 8 neighbours are grass and `c` holds nothing.
@@ -139,6 +151,10 @@ func update_cell(c: Vector2i) -> void:
 	_mark(c + Vector2i(0, 1))  # a built wall's face covers it
 	for d: Vector2i in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)] as Array[Vector2i]:
 		_mark((c + d * AROUND).clamp(Vector2i.ZERO, data.size - Vector2i.ONE))  # R107: what grows round it (Decor3D._growing)
+	_update_grass(c)
+
+
+func _update_grass(c: Vector2i) -> void:
 	var want: int = pick(data, c)
 	var s: Sprite2D = sprites.get(c, null)
 	if want < 0:

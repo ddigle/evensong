@@ -1,10 +1,17 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, fog_disabled, cull_disabled, shadows_disabled, depth_draw_never;
-// What a heretic is seen by at night (Embers3D): a coal in an iron cup with two sparks and the red air round it, or that air alone. Dots as large as his own.
+// What a heretic is seen by at night (Embers3D): a coal in an iron cup with two sparks and the red air round it, or that air alone. Dots as large as his own:
+// where he is four times as fine (MapCam.dotted), the cup is a picture, a dot of it one of the drawn ones.
 global uniform float shine;
 const float DOTS = 16.0;    // a unit
+uniform bool fine = false;
+uniform float air_much = 1.0;    // how much of the red air there is where this draws (Embers3D._apart)
+uniform sampler2D coal : source_color, filter_nearest, repeat_disable;    // coal.py's: CELLS of them in a row
+const ivec3 CELL = ivec3(24, 44, 8);
+const ivec2 HEART = ivec2(11, 27);    // of a cell: the middle of the coals
 varying flat vec3 who;    // his number, how much of him is there, whether it is the air alone
 varying vec2 at;    // dots from it, y up
+varying flat vec2 middle;    // the drawn dot it is at, where it is fine
 
 void vertex() {
 	who = INSTANCE_CUSTOM.rgb;
@@ -15,6 +22,8 @@ void vertex() {
 	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 1.1, 1.0);    // nearer in depth only: neither the ground nor the flowers at his feet cut it off
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
+	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
+	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);
 }
 
 void fragment() {
@@ -28,7 +37,28 @@ void fragment() {
 	float air = max(0.0, 1.0 - length(at) / (DOTS * 1.3));
 	vec3 c = vec3(0.66, 0.030, 0.024) * (0.26 * air * air + 0.55 * pow(air, 5.0)) * beat;
 	float a = 0.50 * air * air;    // it takes some of what lies behind, or on bright grass red and green are orange, a lamp's
-	if (who.z < 0.5) {
+	c *= air_much;
+	a *= air_much;
+	if (who.z < 0.5 && fine) {
+		ivec2 q = ivec2(floor(FRAGCOORD.xy) - middle);
+		ivec2 on = q + HEART;
+		if (all(greaterThanEqual(on, ivec2(0))) && all(lessThan(on, CELL.xy))) {
+			vec4 dot_there = texelFetch(coal, on + ivec2(int(mod(t * 9.0, float(CELL.z))) * CELL.x, 0), 0);
+			if (dot_there.a > 0.5) {
+				bool burns = dot_there.r > 0.25;    // coal.py: the iron is darker, however it is lit
+				c = burns ? dot_there.rgb * vec3(3.4, 2.6, 2.2) * beat : dot_there.rgb + c * 0.25;
+				a = 1.0;
+			}
+		}
+		for (int k = 0; k < 4; k++) {    // sparks off it
+			float age = fract(t * 0.4 + float(k) * 0.25);
+			vec2 s = floor(vec2(sin(age * 6.0 + float(k) * 2.4 + who.x * 9.0) * (4.0 + 7.0 * age) + float(k - 1) * 3.0, -8.0 - age * 58.0));
+			if (vec2(q) == s && age < 0.8) {
+				c = vec3(2.6, 0.50, 0.14) * (1.0 - age);
+				a = 1.0 - age;
+			}
+		}
+	} else if (who.z < 0.5) {
 		float far = abs(d.x) + abs(d.y);
 		if (far <= 2.0 && d.y > -2.0 && abs(d.x) < 2.0) {
 			c = (far < 0.5 ? vec3(3.4, 0.95, 0.30) : vec3(2.4, 0.22, 0.08)) * beat;

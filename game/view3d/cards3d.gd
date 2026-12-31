@@ -42,6 +42,8 @@ const WAIST: float = 6.0
 ## under that foe's feet and sinks, where his bar is over his head too: of two foes side by side one's went down, the other's up onto the face, "the player's own".
 const CHIN: float = 9.0
 const BAR_KEEP: float = 3.0
+## PROVISIONAL (by eye): how wide a player's figure is for a name to lie on it (px of the upper picture; his hair and shoulders, not his weapon).
+const HERO_WIDE: float = 18.0
 const LOW_BAR_Y: int = 1
 const BAR_UNDER: float = LOW_BAR_Y + Heretic.BAR_SIZE.y + 1.0    # where it ends, with its edge
 ## Bars that would lie on each other stand in rows this far apart (px), and go to the next row so fast (px/s; to one farther off the faster,
@@ -81,7 +83,11 @@ const FIRES: Dictionary[StringName, Array] = {
 	&"evening_pot": [[&"Flame", Vector3(0.2, 1.0, -6.5), Flames3D.HEARTH, 3.8]],
 	&"shrine": [[&"FlameLeft", Vector3(-15.0, 17.2, -3.4), Flames3D.HERESY, 0.0], [&"FlameRight", Vector3(16.0, 17.2, -3.4), Flames3D.HERESY, 0.0],
 		[&"FlameTop", Vector3(0.7, 30.6, -4.4), Flames3D.HERESY_SMALL, 0.0]],
+	&"ash_shrine": [[&"Glow", Vector3(7.6, 11.6, -12.6), Flames3D.HERESY, 0.0]],
+	&"ash_shrine_cracked": [[&"Glow", Vector3(7.4, 11.8, -11.8), Flames3D.HERESY_SMALL, 0.0]],
 }
+## Those of them that have their fire in the model too: it is left out where it is Flames3D's (Solids3D.cold).
+const BURNS_ITSELF: Array[StringName] = [&"ash_shrine", &"ash_shrine_cracked"]
 ## The pot the villagers hang before the altar (docs/design/life.md): its foot is at 24, 45 of the picture. Its fire is a picture of its own over it,
 ## evening_pot_fire_f01.png: 5 frames of 13x8, the 5th the embers, the frame's top left at 18, 34 of the pot's.
 const EVENING_POT: String = "res://art/env/evening_pot_f01.png"
@@ -242,6 +248,7 @@ var _last: Dictionary[bool, Card] = {}  # _last_flame, by the size of cell, of f
 var _last_on: int = -1
 var _over: Array[Card] = []   # OVERLAYS
 var _barred: Array[Card] = []  # of _alive, this frame: the foes whose bar shows
+var _named: Array[Card] = []  # and those with a name over their head: one, or none
 var _lows: Array[Card] = []  # and those whose damage numbers start under their feet
 var _loose: Array[Card] = []  # lights that lie there by themselves
 var _fresh: Array[Node2D] = []
@@ -572,6 +579,8 @@ static func _toward() -> Vector3:
 func _light_wicks(c: Card, key: StringName) -> void:
 	c.wicks.clear()
 	for one: Array in FIRES[key] if FIRES.has(key) and not c.flames.is_empty() else []:
+		var kind: int = one[2]
+		c.burns[c.wicks.size()] = kind  # a shrine that is cracked burns lower
 		var at: Vector3 = one[1]
 		var before: float = one[3]
 		c.wicks.append(c.body.transform * (Vector3(at.x, at.y * MADE_TALL / MapCam.OLD.rise, at.z) * Ground3D.PX) + MapCam.now.turned(Vector3.BACK) * before * Ground3D.PX)
@@ -595,7 +604,7 @@ func _show_body(c: Card) -> void:
 		var key: StringName = is_a[0]
 		var px: Vector2 = is_a[1]
 		var file: String = is_a[3]
-		c.body.mesh = Solids3D.mesh(key, file)
+		c.body.mesh = Solids3D.cold(key, file) if Flames3D.draws() and BURNS_ITSELF.has(key) else Solids3D.mesh(key, file)
 		c.body.set_instance_shader_parameter(&"veils", _veils(c.body.mesh))
 		c.body.set_instance_shader_parameter(&"veins", 1.0 if String(key).begins_with("pillar_saint") else 0.0)
 		_give_wheel(c, key)
@@ -853,6 +862,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		embers.begin()
 	shades.begin()
 	_barred.clear()
+	_named.clear()
 	_lows.clear()
 	_sheer_was = _sheer
 	_sheer = []
@@ -916,6 +926,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.walks != null and c.mesh.visible and c.walks.is_visible_in_tree():  # a dead player's body is gone, his card is not
 			_shade(c, at, there * (1.0 - ash), delta)
 	_part_bars(delta)
+	_thin_names(delta)
 	if embers != null:
 		embers.end()
 	shades.end()
@@ -1015,6 +1026,8 @@ func _put_bar(c: Card, h: Heretic) -> void:
 	var barred: bool = h.bar.visible and c.mesh.visible and c.loft.is_valid()
 	if barred:
 		_barred.append(c)
+	if h.trick_name != null and h.trick_name.visible and c.mesh.visible and c.loft.is_valid():
+		_named.append(c)
 	var goes_up: float = (h.number_over() + Config.NUMBER_RISE_PX + Config.NUMBER_LINE_PX - CHIN) * MapCam.now.along / MapCam.now.rise
 	var still: float = BAR_KEEP if h.bar_under > 0.0 else 0.0
 	h.bar_under = 0.0
@@ -1029,7 +1042,7 @@ func _put_bar(c: Card, h: Heretic) -> void:
 
 ## Bars that would lie on each other, or a low one on a hurt foe who stands before its own, go into rows: the foremost foe's is the nearest to his own figure,
 ## the others' farther under his feet, or with the name farther up, over the marks too, which stay. One over a head that meets a low one goes down onto that
-## head. So each is seen, and none is taken for another's.
+## head. So each is seen, and none is taken for another's. The name of the elite who is near lies on none either: those behind him go over it.
 func _part_bars(delta: float) -> void:
 	_barred.sort_custom(func(a: Card, b: Card) -> bool:    # who has a row keeps it till he is BAR_KEEP px before the other
 		if a.low != b.low:
@@ -1039,6 +1052,10 @@ func _part_bars(delta: float) -> void:
 	var taken: Array[Rect2] = []    # px of the upper picture: the low bars, then those over heads with the marks there
 	var lows: int = 0
 	var down: Array[Rect2] = []    # the low bars and those that went down under one
+	var names: Array[Rect2] = []
+	for c: Card in _named:
+		if not _barred.has(c):
+			names.append(_name_place(c, 0.0))
 	for c: Card in _barred:
 		var h: Heretic = c.node
 		var own: float = (c.at - up_of(c.at)).y + LOW_BAR_Y if c.low else c.loft_at.y + h.bar_y()
@@ -1059,6 +1076,10 @@ func _part_bars(delta: float) -> void:
 						y = it.end.y + 2.0
 				elif y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y - with < it.end.y + 2.0 + keep:
 					y = minf(y, minf(it.position.y, own - over if over > 0.0 else INF) - 4.0)
+			for it: Rect2 in names:
+				if not c.low and absf(it.get_center().x - c.loft_at.x) < (it.size.x + Heretic.BAR_SIZE.x) / 2.0 + 1.0 + keep \
+						and y > it.position.y - 4.0 - (keep if over > 0.0 else 0.0) and y - with < it.end.y + 2.0 + keep:
+					y = minf(y, minf(it.position.y, own - over if over > 0.0 else INF) - 4.0)
 			if y == was:
 				break
 		taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, y - 1.0 - with, Heretic.BAR_SIZE.x + 2, Heretic.BAR_SIZE.y + 2 + with))
@@ -1068,6 +1089,8 @@ func _part_bars(delta: float) -> void:
 		if over > 0.0:
 			taken.append(Rect2(c.loft_at.x - Heretic.BAR_SIZE.x / 2.0 - 1.0, own - over, Heretic.BAR_SIZE.x + 2, over - 2.0))
 		c.row = y - own
+		if _named.has(c):
+			names.append(_name_place(c, minf(c.row, 0.0)))
 		if not c.low and c.row_now != 0.0 and c.row_now != INF:    # the bar goes on from where it is seen, though his arm goes up or down
 			c.row_now += c.bar_was - h.bar_y()
 		c.bar_was = h.bar_y()
@@ -1093,6 +1116,39 @@ func _part_bars(delta: float) -> void:
 				k = 0
 		if c.low and not h.bar.visible and h.bar_under > BAR_UNDER:    # the bar this blow brings
 			h.bar_under += BAR_ROW
+
+
+## An elite's name that lies on this machine's player, on the marks over his head or on what is told of him there lets them be seen (HeadName.make_way).
+func _thin_names(delta: float) -> void:
+	if _named.is_empty():
+		return
+	var his: Array[Rect2] = []
+	var own: Card = _of.get(hero) if hero != null and is_instance_valid(hero) and hero.is_visible_in_tree() else null
+	if own != null:
+		his = Feel.told_of(hero)
+		his.append(_hero_place(own))
+	for c: Card in _named:
+		var h: Heretic = c.node
+		var its: Rect2 = _name_place(c, -h.bar_up)
+		h.trick_name.make_way(his.any(func(r: Rect2) -> bool: return r.intersects(its)), delta)
+
+
+## What the player of `c` takes of the upper picture (px): his figure from the feet to the top of his head, and the marks over it.
+func _hero_place(c: Card) -> Rect2:
+	var foot: float = (c.at - up_of(c.at)).y
+	var over: Vector2 = c.at - up_of(c.at, head())
+	var top: float = over.y - head()
+	var marks: EffectMarks = (c.node as Player).effect_marks if c.node is Player else null
+	if marks != null and not marks.shown.is_empty():
+		top = minf(top, over.y + marks.position.y + EffectMarks.MARK_Y + EffectMarks.SIZE - EffectMarks.FABLE_SIZE)
+	return Rect2(over.x - HERO_WIDE / 2.0, top, HERO_WIDE, maxf(foot - top, 0.0))
+
+
+## Where the name over the foe of `c` is in the upper picture (px), his bar `up` from its place (below 0: over it).
+static func _name_place(c: Card, up: float) -> Rect2:
+	var its: Rect2 = (c.node as Heretic).trick_name.place()
+	its.position += c.loft_at + Vector2(0.0, up)
+	return its
 
 
 ## The coal in the hand of heretic `h`, its red on his card, and his shape where he is hidden.

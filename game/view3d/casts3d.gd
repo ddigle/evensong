@@ -398,6 +398,7 @@ func _rise(c: ChoiceCasts.Cast, s: Show) -> void:
 		var rock: MeshInstance3D = solid(_spires[rng.randi() % SPIRES], over(at + Vector2(cos(a), sin(a) * Ground3D.A) * r / PX, -high), high)
 		rock.rotation = Vector3(sin(a) * r * 0.2, rng.randf() * TAU, c.dir.x * -0.22 - cos(a) * r * 0.16)
 		ease_to(rock, ^"position:y", rock.position.y + high - 0.1, 0.12 + rng.randf() * 0.05, Tween.TRANS_BACK)
+		lands(rock, 1.0, ROCK_COOLS)
 		s.rocks.append(rock)
 	if s.glow == null:
 		s.glow = lamp(over(at, 0.8), Color(1.0, 0.6, 0.25), 7.0, 5.0)
