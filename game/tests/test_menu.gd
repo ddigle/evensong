@@ -511,6 +511,11 @@ func _check_title_and_start() -> void:
 	check(listed, "the menu lists 안나 · 아처: %s" % str(rows))
 	var wrows: Array[Array] = t.world_rows()
 	check(wrows.size() == 1 and str(wrows[0][1]) == "w1 · 지형 번호 7", "and w1 · 지형 번호 7: %s" % str(wrows))
+	Village.new_kind = Village.Kind.RIVER
+	check_eq(str(t.world_rows()[0][1]), "w1 · 지형 번호 7 · 옛 마을", "R130: where a new world is the river village's, another says so")
+	var longest: String = "%s · 지형 번호 %d · %s" % [TitleMenu.cut_name("가".repeat(Config.SAVE_NAME_MAX)), 999999999999999999, NamesKo.OLD_VILLAGE]
+	check(UiText.width(longest) <= 400, "the longest such row stands in the list beside 지우기 (%d px)" % UiText.width(longest))
+	Village.new_kind = Village.Kind.NONE
 	var saved: CharacterSave.Result = CharacterSave.load_from(t.store.character_path("안나"))
 	check(saved.ok() and saved.character.hair == 2, "the colours are in 안나's file")
 	# A saved character and world: no --class, no colours, no seed (theirs).
