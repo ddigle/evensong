@@ -14,6 +14,7 @@ func run() -> Array[String]:
 	_check_byte()
 	_check_laid()
 	_check_unseen()
+	_check_load()
 	_check_silver()
 	_check_lamp()
 	_check_told()
@@ -28,8 +29,16 @@ func run() -> Array[String]:
 
 func _check_kinds() -> void:
 	for s: int in range(1, 21):
+		var pairs: Dictionary[Vector2i, bool] = {}
 		for day: int in range(1, 28):
 			check(DayFind.kind_of(s, day) != DayFind.kind_of(s, day + 1), "seed %d day %d: not the day before's" % [s, day])
+			pairs[Vector2i(posmod(day, 3), DayFind.kind_of(s, day))] = true
+		for from: int in [3, 6, 21]:
+			var three: Dictionary[int, bool] = {}
+			for day: int in range(from, from + 3):
+				three[DayFind.kind_of(s, day)] = true
+			check_eq(three.size(), 3, "seed %d: each once in three days" % s)
+		check_eq(pairs.size(), 9, "seed %d: with whatever else goes by threes each comes" % s)
 
 
 func _check_places(wide: bool) -> void:
@@ -56,6 +65,8 @@ func _check_places(wide: bool) -> void:
 			check(spot.room.has_point(spot.floor_cell()) and Movement.can_stand(d, Arena.spawn_feet(spot.floor_cell())), "%s: one can stand before it" % what)
 			check(not picks.ambushes.has(spot.room) and not (tomb.has_area() and spot.room.encloses(tomb)) and not spot.room.intersects(boss)
 				and not spot.room.has_point(start), "%s: in a room of its own (%s; ambushes %s, tomb %s, boss %s, start %s)" % [what, spot.room, picks.ambushes, tomb, boss, start])
+			if spot.kind == DayFind.Kind.LOAD:
+				check(DungeonGen.STEPS.any(func(step: Vector2i) -> bool: return Movement.is_blocked(d, spot.cell + step)), "%s: set down by a wall" % what)
 			if spot.kind == DayFind.Kind.LAMP:
 				EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, spot.cell, WorldData.PLACEABLE_LANTERN_OUT))
 				check_eq(_walked(d, start), before - 1, "%s: it shuts nobody's way" % what)
@@ -152,7 +163,7 @@ func _check_laid() -> void:
 		m.d.progress.day += 1
 		var next: DayFind.Spot = m.spot()
 		check(next.kind != kind and m.second() > 0 and not DayFind.fits(m.d, next), "%s: the next day's is laid" % what)
-		check(DayFind.fits(m.d, spot) == (kind == DayFind.Kind.LAMP), "%s: only the lantern leaves its place free (loose ore lies on)" % what)
+		check(DayFind.fits(m.d, spot) == (kind == DayFind.Kind.LAMP), "%s: only the lantern leaves its place free (loose ore and a load lie on)" % what)
 		if kind == DayFind.Kind.SILVER:
 			check(Walls.hits_at(m.d, spot.cell) == 0 and Walls.kind_at(m.d, spot.cell) == Walls.KIND_ROCK, "the rock is whole again")
 
@@ -172,6 +183,52 @@ func _check_unseen() -> void:
 		m.d.progress.day += 1
 		m.ps[0].sim_position = Arena.spawn_feet(spot.floor_cell() + (Vector2i.DOWN if kind == DayFind.Kind.LAMP else Vector2i.ZERO))
 		check_eq(m.second(), 0, "nor is it taken away before somebody's eyes")
+
+
+func _check_load() -> void:
+	var m: Down = _down(DayFind.Kind.LOAD)
+	var spot: DayFind.Spot = m.spot()
+	var bag: Vector2i = spot.room.get_center() if spot.room.get_center() != spot.cell else spot.room.get_center() + Vector2i.LEFT
+	m.d.set_value(WorldData.Layer.PLACEABLE, bag, WorldData.PLACEABLE_BAG)
+	m.second()
+	check(m.value(spot.cell) == WorldData.PLACEABLE_NONE, "somebody's bag lies in that room: none beside it")
+	m.d.set_value(WorldData.Layer.PLACEABLE, bag, WorldData.PLACEABLE_NONE)
+	m.a.drops_due.resize(Config.MAX_DROPS - m.d.drops.size() - Config.DAY_FIND_LOAD.size() + 1)
+	m.second()
+	check(m.value(spot.cell) == WorldData.PLACEABLE_NONE, "no room on the ground for all of it: none")
+	m.a.drops_due.clear()
+	m.second()
+	check(m.value(spot.cell) == WorldData.PLACEABLE_LOAD and m.d.drops_at(spot.cell).size() == Config.DAY_FIND_LOAD.size(), "a pilgrim's things")
+	check(Movement.can_stand(m.d, Arena.spawn_feet(spot.cell)), "it is in nobody's way")
+	check(WorldItems.oldest_plain_drops(m.d, 9).is_empty(), "nor cleared away for others' things")
+	var day: int = m.d.progress.day
+	for i: int in 9:  # days: the next load's is among them
+		m.d.progress.day += 1
+		m.second()
+		if m.spot().kind == DayFind.Kind.LOAD:
+			break
+	check(m.spot().kind == DayFind.Kind.LOAD and m.d.progress.day > day, "setup: the next one's day")
+	check(m.value(spot.cell) == WorldData.PLACEABLE_LOAD and m.d.layers[WorldData.Layer.PLACEABLE].count(WorldData.PLACEABLE_LOAD) == 1, "%d days later it lies there, and no other" % (m.d.progress.day - day))
+	var p: Player = m.ps[0]
+	p.sim_position = Arena.spawn_feet(spot.cell)
+	var had: Array[int] = []
+	for row: Array in Config.DAY_FIND_LOAD:
+		var item: StringName = row[0]
+		had.append(p.inventory.count_of(item))
+	var o: WorldItems.Outcome = WorldItems.pickup(m.d, p.sim_position, "paladin", p.inventory, spot.cell)
+	check(o.ok(), "F takes it (%s)" % o.why)
+	for e: EditLog.WorldEdit in o.edits:
+		EditLog.apply_to_data(m.d, e)
+	for i: int in Config.DAY_FIND_LOAD.size():
+		var item: StringName = Config.DAY_FIND_LOAD[i][0]
+		var n: int = Config.DAY_FIND_LOAD[i][1]
+		check_eq(p.inventory.count_of(item) - had[i], n, "%s" % item)
+	check(m.value(spot.cell) == WorldData.PLACEABLE_NONE and m.d.drops_at(spot.cell).is_empty(), "nothing is left")
+	for d: int in 9:
+		p.sim_position = m.door
+		m.d.progress.day += 1
+		m.second()
+	check(m.d.layers[WorldData.Layer.PLACEABLE].has(WorldData.PLACEABLE_LOAD), "taken, another comes")
 
 
 func _check_silver() -> void:
@@ -280,6 +337,16 @@ func _check_main() -> void:
 		main.player.teleport(Arena.spawn_feet(beside))
 		main._physics_process(1.0 / 60.0)
 		check(not main.hud._note_texts.has(NamesKo.FIND_LIT), "nothing is said of it")
+		if kind == DayFind.Kind.LOAD:
+			var word: PackedStringArray = main.prompt_for(main.player)
+			check(word.has("줍기 · " + NamesKo.FIND_LOAD), "F's word for the load (%s)" % word)
+			var seen: FixtureView = main.current_world().fixtures
+			check(seen.nodes.has(spot.cell) and String(seen.nodes[spot.cell].name).begins_with("Load_"), "one sees it")
+			seen.setup(seen.data, seen.entities, seen.decals, seen.lights)
+			check(seen.nodes.has(spot.cell), "and does in a world that opens with it")
+			main.pick_up()
+			main._physics_process(1.0 / 60.0)
+			check(d.get_value(WorldData.Layer.PLACEABLE, spot.cell) == WorldData.PLACEABLE_NONE and not seen.nodes.has(spot.cell), "F takes it")
 		if kind == DayFind.Kind.LAMP:
 			main.toggle_door(spot.cell)
 			main._physics_process(1.0 / 60.0)

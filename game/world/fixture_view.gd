@@ -151,7 +151,7 @@ const TREE_REACH: Vector2i = Vector2i(5, 7)
 ## Placeables drawn one tile at a time (update_cell).
 const TILE_FIXTURES: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_BAG,
 	WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_LANTERN_OUT, WorldData.PLACEABLE_MERCHANT,
-	WorldData.PLACEABLE_ASH_SHRINE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN]
+	WorldData.PLACEABLE_ASH_SHRINE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN, WorldData.PLACEABLE_LOAD]
 
 var data: WorldData
 var entities: Node2D
@@ -357,6 +357,8 @@ func _draw_cell(c: Vector2i) -> void:
 			_add_tree(c, p == WorldData.PLACEABLE_STUMP)
 		WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_LANTERN_OUT:
 			_add_lantern(c, p == WorldData.PLACEABLE_LANTERN_OUT)
+		WorldData.PLACEABLE_LOAD:
+			_add_load(c)
 		WorldData.PLACEABLE_MERCHANT:
 			_add_merchant(c)
 		WorldData.PLACEABLE_ASH_SHRINE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
@@ -1131,7 +1133,7 @@ func verify() -> Dictionary[String, int]:
 			var key: StringName = _tree_key(c, grid[i] == WorldData.PLACEABLE_STUMP)
 			if not nodes.has(c) or light_nodes.has(c) or not _turning.has(c) or _turning[c].spec.key != key:
 				bad += 1
-		elif grid[i] == WorldData.PLACEABLE_BAG:
+		elif grid[i] in WorldData.BAGS:
 			want += 1
 			bags += 1
 			if not nodes.has(c) or light_nodes.has(c):

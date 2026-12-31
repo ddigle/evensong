@@ -39,7 +39,7 @@ const BESIDE_CELLS: int = 400
 
 ## The village a world made now gets (GameWorld.generate). --no-village and the test runner set Kind.NONE: tests place things on tiles of the plain
 ## surface and set a village where they are about one.
-static var new_kind: int = Kind.RIVER if NewMap.USUAL else Kind.OAK
+static var new_kind: int = Kind.RIVER if Config.NEW_MAPS_USUAL else Kind.OAK
 
 
 ## R92: one thing the oak village gains (a house with its yard, a round of lamps): its cells block once it stands, from altar tier `tier` on.

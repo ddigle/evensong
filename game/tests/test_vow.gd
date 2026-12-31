@@ -16,7 +16,9 @@ func run() -> Array[String]:
 	DirAccess.make_dir_recursive_absolute(_dir)
 	_check_table()
 	_check_rules()
-	_check_words()
+	for wide: bool in [true, false] as Array[bool]:  # the tomb's has numbers of its own in wide dungeons
+		Vow.wide = wide
+		_check_words()
 	_check_file()
 	await _check_named()
 	await _check_seen()
@@ -81,8 +83,9 @@ func _check_rules() -> void:
 func _check_words() -> void:
 	var bloated: FightRecord = FightRecord.new()
 	bloated.pack = Config.TOMB_TURNS.find([HereticSim.BLOATED])
-	check_eq([Vow.blows(TOMB, "miner", bloated), Vow.blows(TOMB, "archer", bloated), Vow.blows(TOMB, "miner", FightRecord.new()), Vow.blows(TOMB, "miner"), Vow.blows(&"remembers_iron", "miner", bloated)], [1, 2, 5, 5, 4],
-		"the tomb's vow with the bloated in it, with the hounds, at the bench; no boss's goes by that")
+	if not Vow.wide:
+		check_eq([Vow.blows(TOMB, "miner", bloated), Vow.blows(TOMB, "archer", bloated), Vow.blows(TOMB, "miner", FightRecord.new()), Vow.blows(TOMB, "miner"), Vow.blows(&"remembers_iron", "miner", bloated)], [1, 2, 5, 5, 4],
+			"the tomb's vow with the bloated in it, with the hounds, at the bench; no boss's goes by that")
 	var bar: int = Hud.BOSS_BAR.x + 60
 	for id: StringName in Config.VOWS:
 		for class_id: String in _classes():
@@ -100,9 +103,10 @@ func _check_words() -> void:
 				for turn: int in Config.TOMB_TURNS.size():
 					r.pack = turn
 					var most: int = Vow.blows(id, class_id, r)
-					check(most > 0 and most <= Vow.number(id, "blows", class_id) and NamesKo.vow_asks(id, class_id).contains("%d번" % most) and NamesKo.vow_now(id, r, 1, class_id).contains("0/%d" % most)
+					check(most > 0 and (Vow.wide or most <= Vow.number(id, "blows", class_id)) and (NamesKo.vow_asks(id, class_id).contains("%d번" % most) or NamesKo.vow_asks(id, class_id).contains("(%s %d, " % [NamesKo.VOW_PACKS.get(turn, ""), most]))
+						and NamesKo.vow_now(id, r, 1, class_id).contains("0/%d" % most)
 						and NamesKo.vow_broken(id, "blows", r, 1, class_id).contains("%d번째" % (most + 1)), "%s, the %s, pack %d: %d in its card, on its line and as it breaks" % [id, class_id, turn, most])
-				check(Config.TOMB_VOW_BLOWS.keys().all(func(turn: int) -> bool: return NamesKo.VOW_PACKS.has(turn)), "a word for each of them")
+				check(range(1, Config.TOMB_TURNS.size()).all(func(turn: int) -> bool: return NamesKo.VOW_PACKS.has(turn)), "a word for each of them")
 			var taken: String = NamesKo.VOW_TAKEN_TOMB if Vow.boss_of(id) == Config.TOMB_ROOT else NamesKo.VOW_TAKEN
 			check(UiText.width(taken.format({"asks": NamesKo.vow_asks(id, class_id)})) <= Hud.note_room(Vector2i(480, 270)), "%s: said on one line" % id)
 			for said: String in [line, NamesKo.VOW_TAKEN, NamesKo.VOW_KEPT, NamesKo.VOW_BROKEN, NamesKo.recipe_does(Crafting.recipe(id), class_id)] as Array[String]:

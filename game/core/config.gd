@@ -1907,8 +1907,12 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 ## by those above.
 const TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {1: {"": 1, "archer": 2}}
 ## The tomb's in a world of wide dungeons (Vow.wide), the first pack's too: by the pack, then the class. Who is not here goes by those above; a pack in neither has
-## the first's. PROVISIONAL (balance.md, measured there).
-const WIDE_TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {}
+## the first's. PROVISIONAL (○ balance.md "무덤의 다짐, 새 지도": the number nearest one fight in three kept, in silver with three potions, in 78 worlds; with
+## the bloated one for everybody, though for four classes none at all came nearest: 56 to 79 % of theirs are kept).
+const WIDE_TOMB_VOW_BLOWS: Dictionary[int, Dictionary] = {
+	0: {"paladin": 2, "archer": 2, "cleric": 1, "miner": 8, "herbalist": 7, "thief": 3},
+	1: {"": 1},
+	2: {"paladin": 2, "archer": 2, "cleric": 1, "miner": 5, "herbalist": 6, "thief": 4}}
 const ALTAR_TIER_MAX: int = 2
 const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
@@ -2344,8 +2348,10 @@ const HAULER_LEFT_TICKS: int = 5 * 60
 const HAULER_DROPS: Array = [[&"ore_iron", 3]]
 ## PROVISIONAL (○ docs/design/foes.md "날마다 하나"): the quiet thing of the day in the second dungeon (DayFind): so much silver ore lies before a rock with
 ## so many blows in it (all but the last: the cracks at their widest). Worth what the hauler drops (30 at the merchant's), without a fight; the lantern gives nothing.
+## And what the load of a pilgrim who went before holds (18).
 const DAY_FIND_ORE: int = 1
 const DAY_FIND_ROCK_HITS: int = WALL_HITS_ROCK - 1
+const DAY_FIND_LOAD: Array = [[&"potion_healing", 1], [&"torch", 2]]
 ## PROVISIONAL (docs/design/foes.md "사당을 지키는 자들"; by bots, game/tools/shrine_bot.gd): who keep a small shrine of the surface (ShrineWatch), in the order they
 ## rise, WATCH_FIRST_TICKS after the first blow and then WATCH_GAP_TICKS apart, on corrupted ground within WATCH_FAR tiles of it and WATCH_OFF_PX off everybody.
 ## One at the first shrine of a world, all of them after it; more for more people (HERETIC_PER_PLAYER_PCT). While one is up it takes WATCH_PCT percent of a blow. ○ (총괄,
@@ -2816,6 +2822,9 @@ const VILLAGER_FIRST_REQUEST: Dictionary[StringName, StringName] = {&"farmer": &
 
 ## IMPL: seed used when no --seed is given.
 const DEFAULT_SEED: int = 1
+## docs/design/life-first.md "기본을 바꾸는 날" (○, the user's to say): whether a new map (--map=new) and its turned look (--look=ma) are what a game gets where
+## nobody says. This one word turns all of it (NewMap). It stands here, for what reads it as a script loads (Village.new_kind) may lead to nothing else.
+const NEW_MAPS_USUAL: bool = false
 ## IMPL: ground view chunk size in display cells (TileMapLayer per chunk, spike RESULTS §3).
 const GROUND_CHUNK: int = 32
 ## IMPL: TileMapLayer rendering quadrant for ground chunks (a canvas item takes at most 15 lights,

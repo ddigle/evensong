@@ -180,22 +180,23 @@ static func _row(id: StringName) -> Dictionary:
 ## Number `what` of vow `id` for a player of `class_id` ("blows": the most taken, "near": the fewest dashed through, "ticks": the longest it may last; 0 = it
 ## asks nothing of that kind).
 static func number(id: StringName, what: String, class_id: String) -> int:
-	if what == "blows" and boss_of(id) == Config.TOMB_ROOT and _in_wide(0).has(class_id):
-		return _in_wide(0)[class_id]
+	if what == "blows" and boss_of(id) == Config.TOMB_ROOT and _in_wide(class_id, 0) > 0:
+		return _in_wide(class_id, 0)
 	var own: Dictionary = Config.VOW_CLASS.get(id, {})
 	var mine: Dictionary = own.get(class_id, {})
 	return mine.get(what, _row(id).get(what, 0))
 
 
-## The tomb's numbers with pack `pack` in it that are a wide dungeon's own (class -> the most blows).
-static func _in_wide(pack: int) -> Dictionary:
-	return Config.WIDE_TOMB_VOW_BLOWS.get(pack, {}) if wide else {}
+## The tomb's number for one of `class_id` with pack `pack` in it that is a wide dungeon's own (0: there is none, or this world's are narrow).
+static func _in_wide(class_id: String, pack: int) -> int:
+	var own: Dictionary = Config.WIDE_TOMB_VOW_BLOWS.get(pack, {}) if wide else {}
+	return own.get(class_id, own.get("", 0))
 
 
 ## The most blows vow `id` leaves one of `class_id` in fight `r` (null: any): the tomb's by who is in it (Config.TOMB_VOW_BLOWS).
 static func blows(id: StringName, class_id: String, r: FightRecord = null) -> int:
-	if r != null and boss_of(id) == Config.TOMB_ROOT and _in_wide(r.pack).has(class_id):
-		return _in_wide(r.pack)[class_id]
+	if r != null and boss_of(id) == Config.TOMB_ROOT and _in_wide(class_id, r.pack) > 0:
+		return _in_wide(class_id, r.pack)
 	if r != null and boss_of(id) == Config.TOMB_ROOT and Config.TOMB_VOW_BLOWS.has(r.pack):
 		var own: Dictionary = Config.TOMB_VOW_BLOWS[r.pack]
 		return own.get(class_id, own[""])

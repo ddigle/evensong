@@ -71,7 +71,7 @@ func _check_tomb() -> void:
 					continue
 				var own: Dictionary = Config.WIDE_TOMB_VOW_BLOWS.get(pack, {})
 				var first: Dictionary = Config.WIDE_TOMB_VOW_BLOWS.get(0, {}) if not Config.TOMB_VOW_BLOWS.has(pack) else {}  # who has no number of his own with it has the first's
-				check_eq(most, own.get(id, first.get(id, old[Vector2i(i, pack)])), "%s, pack %d: a wide dungeon's number, or the other's where none was measured" % [id, pack])
+				check_eq(most, own.get(id, own.get("", first.get(id, old[Vector2i(i, pack)]))), "%s, pack %d: a wide dungeon's number, or the other's where none was measured" % [id, pack])
 	Vow.wide = false
 
 
