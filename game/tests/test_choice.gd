@@ -449,8 +449,14 @@ func _check_panel() -> void:
 	panel.ids = [Skills.JUDGEMENT, Skills.UPHEAVAL] as Array[StringName]
 	check_eq(panel.next(), Skills.UPHEAVAL, "two: the other")
 	check_eq([panel.says(0), panel.says(1)], ["3 키에 있음", NamesKo.CHOICE_ROW_OPEN], "each says how it stands")
+	panel.in_light = func() -> bool: return true
+	check_eq([panel.says(0), panel.says(1)], ["3 키에 있음", "3 키 눌러 바꾸기"], "in the altar's light the other says with what")
+	Pad.on = true
+	check_eq(panel.says(1), NamesKo.CHOICE_ROW_NOW_PAD, "with the controller in hand: with A, for LB turns the hotbar in a window")
+	Pad.on = false
+	panel.in_light = Callable()
 	for id: StringName in Config.CHOICE_ROWS:
-		for says: String in [NamesKo.CHOICE_ROW_OPEN, NamesKo.CHOICE_ROW_WAITS.format({"n": 5}), panel.says(0)]:
+		for says: String in [NamesKo.CHOICE_ROW_OPEN, NamesKo.CHOICE_ROW_NOW.format({"three": "3"}), NamesKo.CHOICE_ROW_NOW_PAD, NamesKo.CHOICE_ROW_WAITS.format({"n": 5}), panel.says(0)]:
 			check(22 + UiText.width(NamesKo.skill(id)) + 8 + UiText.width(says) + 4 <= ChoicePanel.row_rect(0, view).size.x, "%s: '%s' has room behind its name" % [id, says])
 		var c: InfoCard.Content = InfoCard.of_choice(id, p)
 		check(c.picture != null and NamesKo.CHOICE_SKILLS.has(id) and not str(c.blocks).contains("{"), "%s: a name, a picture, every number" % id)
