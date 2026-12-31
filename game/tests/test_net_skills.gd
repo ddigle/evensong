@@ -487,10 +487,13 @@ func _check_blows_codec() -> void:
 		check(not NetProtocol.decode_shots(bytes.slice(0, n)).ok, "cut to %d B: refused" % n)
 	var told: FightRecord = FightRecord.told(back.events[4], 42)
 	check(told.ticks == r.ticks and told.called and told.people == 4 and told.by[42] == r.by[7], "the record as the host had it, under this machine's player")
+	var on: NetProtocol.ShotEvents = NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_DUNGEON, [r.event(7, 5, WorldProgress.BOSS_SAINT, true)] as Array[NetProtocol.ShotEvent]))
+	check(on.ok and on.events[0].flags == NetProtocol.FIGHT_CALLED | NetProtocol.FIGHT_ON and FightRecord.told(on.events[0], 42).called and events[4].flags == NetProtocol.FIGHT_CALLED,
+		"one that is on says so, and is called all the same")
 	var at_tomb: NetProtocol.ShotEvents = NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_DUNGEON2, [r.event(7, 5, FightRecord.TOMB)] as Array[NetProtocol.ShotEvent]))
 	check(at_tomb.ok and at_tomb.events[0].sub == FightRecord.TOMB, "the tomb's in a boss's place")
 	for row: Array in [[events[1], 5, 0xC0, "a blow and a wall at once"], [near, 1, 9, "a near miss of no slot"], [events[4], 1, WorldProgress.BOSSES, "no such boss"],
-			[events[4], 2, 9, "numbers of no slot"], [events[4], 3, 2, "neither called nor not"], [events[4], 4, 0, "a fight of nobody"],
+			[events[4], 2, 9, "numbers of no slot"], [events[4], 3, 4, "a flag of no meaning"], [events[4], 4, 0, "a fight of nobody"],
 			[events[4], 4, Config.MAX_PLAYERS + 1, "of too many"], [events[4], NetProtocol.FIGHT_ROW_AT + 3, 0x80, "a number under nothing"]]:
 		var one: NetProtocol.ShotEvent = row[0]
 		var at: int = row[1]

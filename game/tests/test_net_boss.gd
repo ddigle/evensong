@@ -99,6 +99,11 @@ static func _waits(mf: BossFight, f: BossFight) -> bool:
 	return mf.sim.state == BossSim.State.SLEEP and mf.sim.pos == f.sim.home and mf.sim.hp == f.sim.hp and mf.sim.hp_max == f.sim.hp_max
 
 
+## The skill events of name `what` client `c` has counted on its map (NetCombat.skill_events).
+static func _words(c: SessionClient, what: String) -> int:
+	return c.combat.skill_events.get(what, 0)
+
+
 ## The pillars' picture states of fight `f` ("0123").
 static func looks(f: BossFight) -> String:
 	return SessionHost._looks(f)
@@ -1390,12 +1395,34 @@ func _check_called_boss() -> void:
 		lc._combat_on(Config.MAP_DUNGEON, late.dungeon)
 		var anew: BossFight = lc.combat.arena.boss
 		check(anew != null and anew != late_mf and anew.called and lc.tally_msgs == told and _waits(anew, f), "its mirror made anew sleeps there before any message comes")
-	# Awake and killed: dead on both, one who had not a body of the fight too.
+	# Awake: a vow may be on it now, so each guest there hears what he does in it, he alone; of the first fight, which nobody called, he did not.
+	var me: int = first.s.local.player.get_instance_id()
+	check_eq([_words(c, "fight"), _words(c, "fight_on"), c.combat.fights_on.size()], [1, 0, 0], "the first: its win alone")
 	f.wake(r.host.players_on(Config.MAP_DUNGEON))
+	_tick(r, 2 * r.delay + 4)
+	var heard: FightRecord = c.combat.fight_on(WorldProgress.BOSS_LEADER, me)
+	check(heard != null and heard.of(me, FightRecord.Did.BLOWS) == 0 and _words(c, "fight_on") == 1, "awake: told of nothing yet (%s)" % [c.combat.skill_events])
+	hm(r, first).player.take_hit(1)
+	f.record.add(hm(r, first).player.get_instance_id(), FightRecord.Did.NEAR)
+	f.record.add(hm(r, first).player.get_instance_id(), FightRecord.Did.DAMAGE, 5)
+	_tick(r, 2 * r.delay + 4)
+	heard = c.combat.fight_on(WorldProgress.BOSS_LEADER, me)
+	check(heard != null and [heard.of(me, FightRecord.Did.BLOWS), heard.of(me, FightRecord.Did.NEAR), _words(c, "fight_on")] == [1, 1, 2], "a blow taken and one slipped: told once (%s)" % [c.combat.skill_events])
+	f.record.add(hm(r, first).player.get_instance_id(), FightRecord.Did.DAMAGE, 5)
+	var others: FightRecord = lc.combat.fight_on(WorldProgress.BOSS_LEADER, late.s.local.player.get_instance_id())
+	check(others != null and others.by.size() == 1 and others.of(late.s.local.player.get_instance_id(), FightRecord.Did.BLOWS) == 0 and _words(lc, "fight_on") == 1,
+		"the other guest hears of himself only")
+	var limit: int = Vow.number(&"stepped_aside", "ticks", PALADIN)
+	f.record.ticks = limit - 2
+	_tick(r, 2 * r.delay + 20)
+	heard = c.combat.fight_on(WorldProgress.BOSS_LEADER, me)
+	check(heard != null and heard.ticks == limit + 1 and _words(c, "fight_on") == 3, "the tick after a vow's whole time: told, once (%d of %d, %s)" % [heard.ticks if heard != null else -1, limit, c.combat.skill_events])
+	# Killed: dead on both, one who had not a body of the fight too.
 	f.hit(f.sim.hp, r.s.local.player.get_instance_id())
 	_tick(r, NetProtocol.boss_death_ticks() + 2 * r.delay + 10)
 	check(c.hour.called == 0 and c.hour.paid == PackedInt32Array([0, 0, 0]) and c.progress.heard_calls == 0 and not mf.called and _mirror(r, first).sim.state == BossSim.State.DEAD
 		and lc.combat != null and not lc.combat.arena.boss.called and _mirror(r, late).sim.state == BossSim.State.DEAD, "killed again: dead on every machine, the payments gone")
+	check_eq([_words(c, "fight"), _words(c, "fight_on"), c.combat.fights_on.size()], [2, 3, 0], "and the word of the win ends what was told")
 	# The call and its end heard with no body between (every batch of the fight lost), then a body of the first death come late.
 	var nb: NetBoss = lc.combat.boss
 	nb.on_called(true)

@@ -660,6 +660,9 @@ var _boss_hp: int = -1
 var won: NetProtocol.ShotEvent = null
 ## The same of the fight at the tomb (FightRecord.TOMB).
 var won_tomb: NetProtocol.ShotEvent = null
+## And of a fight that is on, as the host last said them (NetProtocol.FIGHT_ON; the boss the event names -> it), and the physics frame each came in.
+var fights_on: Dictionary[int, NetProtocol.ShotEvent] = {}
+var _fight_heard: Dictionary[int, int] = {}
 var _t_fresh: float = 0.0
 ## IMPL (struck_from): a blow on a player is looked for among those of so many ticks before the word of what it took came (and as many after: the batches do
 ## not come in step), so much farther than it reaches; two from sides farther apart than this (radians) tell nothing.
@@ -725,6 +728,8 @@ func reset(p_map: int, p_data: WorldData) -> void:
 	passed.clear()
 	_near.clear()
 	won = null
+	won_tomb = null
+	fights_on.clear()
 	wards.clear()
 	shrine.clear()
 	shrine_hit_tick = -1000000
@@ -850,6 +855,8 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 		if e.kind == NetProtocol.ShotEvent.Kind.NOTE:
 			if e.sub < NetProtocol.Note.size():
 				told.append(e)
+				if e.sub == NetProtocol.Note.TOMB_WON:
+					fights_on.erase(FightRecord.TOMB)  # one who was not in the room hears no numbers
 			else:
 				told_unknown += 1
 			continue
@@ -1077,17 +1084,34 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			_count_skill_event("near_miss")
 			_near.append(Vector2i(e.owner, e.tick))
 		NetProtocol.ShotEvent.Kind.FIGHT:
-			_count_skill_event("fight")
-			if e.owner == local_slot and e.sub == FightRecord.TOMB:
-				won_tomb = e
+			var on: bool = e.flags & NetProtocol.FIGHT_ON != 0
+			_count_skill_event("fight_on" if on else "fight")
+			if e.owner == local_slot and on:
+				fights_on[e.sub] = e
+				_fight_heard[e.sub] = Engine.get_physics_frames()
 			elif e.owner == local_slot:
-				won = e
+				fights_on.erase(e.sub)
+				if e.sub == FightRecord.TOMB:
+					won_tomb = e
+				else:
+					won = e
 		NetProtocol.ShotEvent.Kind.WARD:
 			_count_skill_event("ward")
 			for slot: int in Config.MAX_PLAYERS:
 				if e.slots & (1 << slot):
 					wards[slot] = PackedInt32Array([e.tick, e.ticks, e.pct])
 					warded_seen[slot] = true
+
+
+## What the local player, whose node has instance id `who`, has done in the fight with `boss` that is on (WorldProgress.BOSS_*, FightRecord.TOMB), as the host last
+## said it; null: no word of it.
+func fight_on(boss: int, who: int) -> FightRecord:
+	return FightRecord.told(fights_on[boss], who) if fights_on.has(boss) else null
+
+
+## The ticks since that word.
+func fight_since(boss: int) -> int:
+	return Engine.get_physics_frames() - _fight_heard[boss] if fights_on.has(boss) else 0
 
 
 func _count_skill_event(name: String) -> void:
