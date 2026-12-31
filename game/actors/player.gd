@@ -198,6 +198,8 @@ var farming_on: bool = false
 var purify_on: bool = false
 ## M7a: armour, its defence and its wear on knife hits (Main turns it on offline; M7c: the session's players too).
 var gear_on: bool = false
+## The talents cut into its silver gear work, and the elites it fells count for this character (null: neither; Talents).
+var talents: Talents = null
 ## What it had on when it last went down (Gear.in_use): what a death wears, whatever it takes off or picks in the hotbar while down.
 var down_gear: Array[ItemStack] = []
 var channel_tick: int = 0
@@ -1128,6 +1130,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Eleme
 	var cut_slot: int = action_skill_slot
 	var events: int = st.hurt(amount, steady, pool)
 	if events == 0:
+		if talents != null and armored and not pool and not Arena.pulsing and vitals.alive() and vitals.dashing():
+			talents.slip()
 		return 0
 	blows_taken += 1
 	_dealt = amount

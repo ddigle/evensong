@@ -44,7 +44,7 @@ extends Node
 ##            _kept he has fallen and the silver weapon goes by its new name, _names the card of its row in the worn gear's panel, with two to choose from;
 ##            _held taken, the same card says what it asks; _row taken, the bench again: its own row says so;
 ##            _saint the bench on the saint's call in iron alone, silver on him: the card says what breaks it; _tomb that bench on the tomb's vow; _told the same by his room, he asleep
-const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "wear", "light", "light_on", "worn", "hint", "door", "door_bottle", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
+const SHOWS: PackedStringArray = ["vow", "vow_many", "vow_fight", "vow_broken", "vow_kept", "vow_names", "vow_held", "vow_row", "vow_saint", "vow_tomb", "vow_told", "marks", "marks_card", "marks_fight", "compare", "low", "broke", "broke_spare", "pin", "pinned", "hammer", "hammered", "talents", "talents_over", "wear", "light", "light_on", "worn", "hint", "door", "door_bottle", "first", "chest", "many", "batch", "stow", "refill", "refilled", "stow_left", "beside", "mend", "peek", "shop", "sell",
 	"slots", "slots_empty", "slots_full", "slots_pad", "slots_named", "slots_named_full", "slots_two", "slots_pad_empty", "slots_named_empty", "slots_named_pad",
 	"hat", "hat_iron", "hat_silver", "hat_ice", "hat_earth", "hat_on", "hat_none", "hat_sell",
 	"makes", "makes_chest", "makes_sell", "makes_pad", "makes_many", "makes_named", "makes_log", "makes_log_own", "cost", "cost_worn", "better", "better_chest", "better_pad", "better_sell", "better_tool", "find", "find_chest", "find_shop"]
@@ -106,6 +106,14 @@ func set_up() -> void:
 			main.hud.pin_row(main.hud.crafting.selected)
 			if what == "pin":
 				main.close_crafting()
+		"talents", "talents_over":  # the hound's two open, at the anvil with a silver weapon (over: the other one is cut into it already)
+			var blade: ItemStack = ItemStack.new(Vow.silver(p.class_id()), 1, 0)
+			blade.rune = Talents.FANGS if what == "talents_over" else Talents.NONE
+			p.inventory.slots[p.inventory.selected] = blade
+			p.inventory.add(&"crystal_fire", 2)
+			main.talents.felled[HereticSim.HOUND] = Config.TALENT_ELITES
+			main.talents.felled[HereticSim.BLOATED] = Config.TALENT_ELITES
+			open_on(StringName("talent_%d_%s" % [Talents.LEADER, blade.id]))
 		"hammer", "hammered":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			open_on(&"repair_sword_t1")

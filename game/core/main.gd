@@ -1027,6 +1027,7 @@ func _bind(p: Player) -> void:
 			hud.chest.suit = character.suit.copy()
 			hud.chest.loadout = character.loadout.copy()
 			vow = character.vow.copy()
+			talents = character.talents.copy()
 		hud.vow = vow
 	marker.player = p
 	marker.map_cells = current_world().data.size
@@ -2267,9 +2268,10 @@ func _look_for_morning() -> void:
 		_note_road_morning()
 
 
-## The day the pilgrims' road goes by (-1: none): the sky's, and with --test-road (alone) the world's own, for a screenshot too.
+## The day the pilgrims' road goes by (-1: none): the sky's, and with --test-road or --test-snuffer (alone) the world's own, for a screenshot too.
 func _road_day() -> int:
-	return world_progress().day if CliOptions.current().test_road >= 0 and world_progress() != null and not _in_session() else sky_day()
+	var asked: bool = CliOptions.current().test_road >= 0 or CliOptions.current().test_snuffer > 0
+	return world_progress().day if asked and world_progress() != null and not _in_session() else sky_day()
 
 
 ## One tick of the pilgrims' road on the surface shown: the pilgrim, and twice a second where a lamp is wanted: on a day he is due till nightfall, and
@@ -3293,6 +3295,7 @@ func _note_daylight(was: int, now: int) -> void:
 			hud.warn(NamesKo.DUSK)
 		_first_dusk_said = true
 		_call_procession()
+		_call_snuffer()
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		if net != null and net.role == NetSession.Role.CLIENT:
 			return  # what came up is on its way: _look_for_morning says it
@@ -3506,7 +3509,7 @@ func _attack(p: Player, item: StringName) -> void:
 		damage = Thief.damage(stack, p.skills.resource)
 		wears = Thief.second(p.skills)  # two of his blades are one blow of another's
 	var edits: Array[EditLog.WorldEdit] = a.player_attack(p, item, p.action_aim, players_on(current_map), 255, damage,
-		Element.working(stack) if p.gear_on else &"")
+		Element.working(stack) if p.gear_on else &"", Talents.working(stack) if p.gear_on else Talents.NONE)
 	if p.gear_on and wears and stack != null and stack.max_durability() > 0:
 		var was_broken: bool = stack.broken()
 		Gear.wear_weapon(p.inventory, p.action_slot, item)
@@ -3683,6 +3686,23 @@ func _log_boss(a: Arena) -> void:
 
 ## The deeds of this character, and the vow a boss was called back with (Vow; the character's file keeps both).
 var vow: Vow = Vow.new()
+## The talents open to this character, and the elites on the way to them (the character's file keeps it). In a session there are none of the rules yet.
+var talents: Talents = Talents.new()
+
+
+## Whose rules they are now, and a word on each elite of the second dungeon felled until its kind's talents are open.
+func _watch_talents() -> void:
+	player.talents = null if _in_session() else talents
+	for kind: StringName in talents.news:
+		var n: int = talents.felled[kind]
+		print("EVENSONG_TALENT %s %d of %d" % [kind, n, Config.TALENT_ELITES])
+		if Talents.known(kind) and n <= Config.TALENT_ELITES:
+			hud.note(NamesKo.talent_count(kind, n), Config.NOTE_GOAL_MS if n == Config.TALENT_ELITES else Config.NOTE_MS)
+			if crafting_open():
+				hud.crafting.refresh()
+	talents.news.clear()
+
+
 ## Its fight has begun since the last save: the files are to know (_tick_progress_saves), or closing the game by force would give the vow back.
 var _vow_unsaved: bool = false
 ## A session's favour not in the world's file yet, and how many were served that day when last looked (_tick_progress_saves).
@@ -4758,6 +4778,7 @@ func toggle_collection() -> void:
 		return
 	hud.collection.open_for(col, player.class_id(), hud.altar_tier)
 	if choice_plays():
+		hud.choice.in_light = in_altar_light
 		hud.choice.open_for(player)
 		if not hud.choice.chosen.is_connected(choose_skill):
 			hud.choice.chosen.connect(choose_skill)
@@ -4788,12 +4809,17 @@ func _collection_input(event: InputEvent) -> void:
 		player.take_presses()  # else the key is refused too: the panel is open
 
 
+## Whether the player stands in the altar's light, where key 3's skill is changed.
+func in_altar_light() -> bool:
+	var here: Arena = arena_here()
+	return here != null and player != null and here.in_light(player.sim_position)
+
+
 ## Choice skill `id` goes into the player's slot 3, or the panel says why not.
 func choose_skill(id: StringName) -> void:
 	if id.is_empty() or not hud.choice.visible:
 		return
-	var here: Arena = arena_here()
-	var why: String = Skills.choose_refusal(player, id, here != null and here.in_light(player.sim_position))
+	var why: String = Skills.choose_refusal(player, id, in_altar_light())
 	hud.choice.say(NamesKo.skill_refusal(why, player.class_id()) if not why.is_empty() else "")
 	if why.is_empty() and _in_session():
 		var col: Collection = world_collection()
@@ -5059,6 +5085,14 @@ func _call_procession() -> void:
 		_on_told(NetProtocol.Note.PROCESSION_COMES, Walls.NO_CELL, Procession.compass(from), Config.MAP_SURFACE)
 
 
+## Dusk: whether somebody comes tonight to put out the lamps of the pilgrims' road (Snuffer; alone so far). Nothing is said: the first dark lamp is
+## (_note_road). A world opened after dusk calls nobody.
+func _call_snuffer() -> void:
+	var a: Arena = arenas.get(Config.MAP_SURFACE, null) if not _in_session() else null
+	if a != null and a.snuffer != null:
+		a.snuffer.call_up(world_seed(), sky_day())
+
+
 ## The first time a roaming pack is within hearing (Roamers.growls), once a game.
 var _pack_noted: bool = false
 
@@ -5220,7 +5254,7 @@ func _update_trick_names() -> void:
 		var node: Heretic = v.heretics.get(h.id, null)
 		if h == praying and node != null:
 			var tells: bool = a.tricks_on and h.elite and not (h.devout if net.client == null else h.torch)
-			node.show_trick(NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
+			node.show_trick(NamesKo.SNUFFER if a.snuffer != null and h == a.snuffer.him else NamesKo.at_prayer(NamesKo.trick(h) if tells else ""), true, Hud.WARN_INK)
 		elif node != null and (h.elite or node.trick_name != null):
 			node.show_trick(NamesKo.trick(h), h.id == best)
 
@@ -7118,6 +7152,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.chests = _craft_chests(at)
 	hud.crafting.vows = _vows_open()
 	hud.crafting.deeds = vow
+	hud.crafting.talents = null if _in_session() else talents
 	hud.crafting.whence = _whence()
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
@@ -7175,6 +7210,7 @@ func close_crafting() -> void:
 ## panel likewise (Storage.still_at). playtest2 base-2: a blow (Vitals.struck: also one a hat held against) closes the crafting, chest and shop panels (review
 ## 12-12: and the collection), which hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
 func _check_crafting() -> void:
+	_watch_talents()
 	_await_blow()
 	_watch_made()
 	_watch_chain()
@@ -9517,6 +9553,29 @@ func put_test_road(n: int) -> void:
 		camera.follow()
 
 
+## --test-snuffer: a night after the pilgrim's with the first `n` lamps of his road standing: who puts them out is on his way, the local player by the
+## outermost.
+func put_test_snuffer(n: int) -> void:
+	if _in_session():
+		return
+	put_test_road(n)
+	world_progress().day += Snuffer.AFTER_DAYS
+	if not ensure_combat(Config.MAP_SURFACE):
+		return
+	var a: Arena = arenas[Config.MAP_SURFACE]
+	a.snuffer.start_for_test(a)
+	if a.snuffer.him == null:
+		push_warning("--test-snuffer: fewer than %d lamps of the road are lit" % Snuffer.LAMPS_LEAST)
+	elif player.data == a.data and CliOptions.current().test_at == null:
+		var by: Vector2 = Arena.spawn_feet(a.snuffer.lamps[0])
+		for t: int in 16:
+			var feet: Vector2 = by + Vector2(0.0, 4.0 * Config.TILE).rotated(TAU * t / 16.0)
+			if Movement.can_stand(a.data, feet):
+				player.teleport(feet)
+				camera.follow()
+				break
+
+
 ## --test-shower: the day of the world's many stars, `secs` before the first is seen (0: that day's morning, for the farmer's word).
 func put_test_shower(secs: int) -> void:
 	var land: GameWorld = _live_world(Config.MAP_SURFACE)
@@ -9604,6 +9663,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		_settle_herd()
 	if options.test_road >= 0 and world_progress() != null:
 		put_test_road(options.test_road)
+	if options.test_snuffer > 0 and world_progress() != null:
+		put_test_snuffer(options.test_snuffer)
 	if options.test_shower >= 0 and world_progress() != null:
 		put_test_shower(options.test_shower)
 		print("EVENSONG_TEST_SHOWER day=%d tick=%d" % [world_progress().day, day_clock.ticks])
@@ -10424,12 +10485,14 @@ func _character_part(why: String) -> SaveStore.Part:
 		character.suit = hud.chest.suit.copy()
 		character.loadout = hud.chest.loadout.copy()
 		character.vow = vow.copy()
+		character.talents = talents.copy()
 	elif before != null:
 		character.pinned = before.pinned
 		character.stays = before.stays.duplicate()
 		character.suit = before.suit.copy()
 		character.loadout = before.loadout.copy()
 		character.vow = before.vow.copy()
+		character.talents = before.talents.copy()
 	if before != null:
 		character.gifts = before.gifts.duplicate()
 		character.kept = before.kept.duplicate(true)

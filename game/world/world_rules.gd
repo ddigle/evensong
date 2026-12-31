@@ -107,6 +107,7 @@ static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: Cl
 	a.tricks_on = true
 	if a.map_id == Config.MAP_SURFACE:
 		a.procession = Procession.new()
+		a.snuffer = Snuffer.new()
 	if a.map_id != Config.MAP_DUNGEON2:
 		a.watch = ShrineWatch.new()
 	if a.map_id == Config.MAP_DUNGEON:

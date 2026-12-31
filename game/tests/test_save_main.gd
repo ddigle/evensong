@@ -886,6 +886,7 @@ func _check_choice_kept() -> void:
 	var revision: int = a.world_collection().revision
 	a.toggle_collection()
 	check(a.hud.choice.visible and a.arenas[Config.MAP_SURFACE].in_light(a.player.sim_position), "setup: the panel is open, in the altar's light")
+	check_eq(a.hud.choice.says(a.hud.choice.ids.find(a.hud.choice.next())), NamesKo.CHOICE_ROW_NOW.format({"three": "3"}), "the other row says with what it is changed")
 	a.choose_skill(Skills.JUDGEMENT)
 	check_eq([a.world_collection().chosen_at(paladin), a.player.skills.choice, a.world_collection().revision], [2, Skills.JUDGEMENT, revision + 1],
 		"the judgement chosen: the world's cell holds its number, the slot the skill")
