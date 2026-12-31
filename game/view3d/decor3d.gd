@@ -28,6 +28,13 @@ const TALL_KINDS: int = 6
 const DEAD: String = "res://art/fable/decor_ash_f01.png"  # assets/concept/04-env/ash-ground/ash_growth.py: grass x3, thorns x2, ribs
 const DEAD_KINDS: int = 6
 const DEAD_FROM: float = 0.52
+## The same where the picture is of whole dots (MapCam.dotted), four times as fine (assets/concept/04-env/ash-ground/ash_fine.py): a row for the grass, the thorns
+## and the ribs, IN_ROW of each, every one on its cell's foot.
+const DEAD_FINE: String = "res://art/fable/decor_ash_fine_f01.png"
+const DEAD_CELL: Vector2i = Vector2i(72, 56)
+const DEAD_ROWS: PackedInt32Array = [0, 0, 0, 1, 1, 2]  # by DEAD's kind
+const DEAD_IN_ROW: int = 8
+const DEAD_STILL: int = 2  # this row stands still in the wind: bone
 ## The flowers a drift may be of (DecorView.PATHS): not the ones that look like an herb to pick or stand out from afar.
 const DRIFT_FLOWERS: Array[int] = [3, 4, 7, 8, 9, 10]
 const FERN: int = 12
@@ -79,6 +86,7 @@ var _clock: float = 1.0
 var drifts: Dictionary[Vector2i, int] = {}  # by square: how many of its cards are cards_at's and ash_at's
 static var _kinds: Dictionary[Texture2D, int] = {}
 static var _mat: ShaderMaterial
+static var _dead: Array[Rect2i] = []  # by row and place in it: where DEAD_FINE's are on the sheet
 var _fine: bool = false  # FieldPlants grow here
 var _lit: Vector3 = Vector3.ZERO  # the altar's light they were grown by: its middle (world px) and radius
 
@@ -105,9 +113,37 @@ func setup(p_view: DecorView, p_ground: Ground3D, cards: Cards3D) -> void:
 		sheet.blit_rect(one, Rect2i(Vector2i.ZERO, one.get_size()), Vector2i(i * CELL, 0))
 		if not LIES.has(i):
 			_kinds[all[i]] = i
-	_mat = cards.material(ImageTexture.create_from_image(FieldPlants.after(sheet)), SWAY)
+	_mat = cards.material(ImageTexture.create_from_image(_with_dead(FieldPlants.after(sheet))), SWAY)
 	_mat.set_shader_parameter(&"many", true)
+	_mat.set_shader_parameter(&"still_from", float(_dead[DEAD_STILL * DEAD_IN_ROW].position.x))
 	_mat.set_shader_parameter(&"fine_from", float(sheet.get_width()))
+
+
+## `sheet` with DEAD_FINE's after what is on it, side by side from its upper edge down.
+static func _with_dead(sheet: Image) -> Image:
+	var all: Image = LightGen.to_rgba8((load(DEAD_FINE) as Texture2D).get_image())
+	var from: Array[Rect2i] = []
+	var wide: int = sheet.get_width()
+	_dead.clear()
+	for i: int in all.get_height() / DEAD_CELL.y * DEAD_IN_ROW:
+		var cell: Rect2i = Rect2i(Vector2i(i % DEAD_IN_ROW, i / DEAD_IN_ROW) * DEAD_CELL, DEAD_CELL)
+		var used: Rect2i = all.get_region(cell).get_used_rect()
+		from.append(Rect2i(cell.position + used.position, used.size))
+		_dead.append(Rect2i(Vector2i(wide, 0), used.size))
+		wide += used.size.x
+	var out: Image = Image.create_empty(wide, maxi(sheet.get_height(), DEAD_CELL.y), false, Image.FORMAT_RGBA8)
+	out.blit_rect(sheet, Rect2i(Vector2i.ZERO, sheet.get_size()), Vector2i.ZERO)
+	for i: int in from.size():
+		out.blit_rect(all, from[i], _dead[i].position)
+	return out
+
+
+## Where on the sheet picture `e` (cards_at's and ash_at's) of tile `c` is, in whole dots; none where there is none so fine.
+static func dead_cell(e: Vector3i, c: Vector2i) -> Rect2i:
+	var kind: int = e.x - DecorView.PATHS.size() - TALL_KINDS
+	if not MapCam.now.dotted or kind < 0:
+		return Rect2i()
+	return _dead[DEAD_ROWS[kind] * DEAD_IN_ROW + int(WangTable.hash01(c.x * 3 + e.y * 19, c.y * 23 + e.z) * DEAD_IN_ROW)]
 
 
 ## Whether it is the meadow of `w`.
@@ -269,6 +305,12 @@ func _row(j: Job) -> bool:
 			grown = ash_at(c)
 		for e: Vector3i in grown:
 			j.grown += 1
+			var dead: Rect2i = dead_cell(e, c)
+			if dead.has_area():
+				var dot: float = Ground3D.PX / MapCam.DOTS_PX
+				j.add(Vector3(dead.size.x * dot, dead.size.y * dot / cos(MapCam.now.angle), 1.0), ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z)),
+					Color(dead.position.x, born, dead.size.x, dead.size.y))  # dot for dot: not foreshortened
+				continue
 			var tall: bool = e.x >= DecorView.PATHS.size()
 			var px: Vector2 = Vector2(CELL, CELL) if tall else DecorView.textures()[e.x].get_size()
 			j.add(Vector3(px.x, px.y / MapCam.now.rise, CELL) * Ground3D.PX, ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z)), Color(e.x * CELL, born, px.x, px.y))
