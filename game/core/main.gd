@@ -613,6 +613,7 @@ func _ready() -> void:
 	_character_live = true
 	_show_daylight()  # 2-3: the first frame at the clock's hour
 	_note_backup()
+	_note_undrawn()
 	_begin_afresh()
 	_write_new()  # M13a: a world or character made now is written at once
 
@@ -1111,6 +1112,7 @@ func _on_local_player_ready(p: Player) -> void:
 		# (_tick_session_saves): its character is written only from then on.
 		_started = true
 		_note_backup()
+		_note_undrawn()
 		if net.is_host():
 			_character_live = true
 			_take_loaded_bag()  # loop 12-24: before the first write, which would drop it
@@ -5278,7 +5280,7 @@ var _next_done: bool = false
 var _next_met: Array[StringName] = []
 var _relic_told: Dictionary[StringName, bool] = {}
 var _way2: Vector2i = Vector2i.ZERO  # _entrance2_way
-var _way2_altar: Rect2i = Rect2i()
+var _way2_from: Vector2i = Vector2i(-1, -1)
 ## The hand recipes the local bag has unlocked (Recipe ids), from its first look on (_note_new_hand_recipes).
 var _hand_known: Dictionary[StringName, bool] = {}
 var _hand_inv: Inventory = null
@@ -6181,7 +6183,8 @@ var _fell_map: int = -1
 var _fell_cell: Vector2i = Vector2i.ZERO
 var _fell_ores: Array[StringName] = []
 var _ores_held: Dictionary[StringName, int] = {}
-## PROVISIONAL (not in the docs): what the screen shows of the surface round him (tiles): so far to either side, north and south.
+## PROVISIONAL (not in the docs): what the screen shows of the surface round him (tiles): so far to either side, north and south. Without a picture only
+## (tests); it is as the old camera has it.
 const ON_SCREEN: Vector3i = Vector3i(14, 12, 6)
 var _way_in: Rect2i = Rect2i()
 var _way_in_of: WorldData = null
@@ -6271,10 +6274,12 @@ func _way_down() -> String:
 		_way_in = SurfaceGen.entrance_rect(player.data)
 	if not _way_in.has_area():
 		return ""
-	var way: Vector2 = Vector2(_way_in.get_center()) - player.sim_position / Config.TILE
-	if absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z:
-		return ""
-	return NamesKo.side(Procession.compass(way))
+	var at: Vector2 = Vector2(_way_in.get_center()) * Config.TILE
+	var way: Vector2 = (at - player.sim_position) / Config.TILE
+	var seen: bool = absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
+	if View3D.live != null:
+		seen = View3D.pictured(at)
+	return "" if seen else NamesKo.side(Procession.compass(way))
 
 
 ## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
@@ -6474,17 +6479,27 @@ func _in_a_chest(relic: StringName) -> bool:
 	return false
 
 
-## The way from the altar to the second entrance (tiles, middle to middle; as _note_entrance2 says it), looked up again when the altar was moved.
+## The way to the second entrance (tiles; as _note_entrance2 says it) from where the player stands, or for who is below from the altar. Looked up again as
+## that place changes; the side once told stays as _way_to_leader's does.
 func _entrance2_way() -> Vector2i:
 	if world == null or world.data == null:
 		return Vector2i.ZERO
-	var from: Rect2i = world.last_altar_rect
-	if not from.has_area():  # carried by someone when this machine got the surface: from its home, or the map's middle
-		from = Village.altar_home(world.data) if Village.present(world.data) else Rect2i(world.data.size / 2, Vector2i.ONE)
-	if _way2_altar != from:
-		_way2_altar = from
+	var from: Vector2i
+	if player != null and player.data == world.data:
+		from = Vector2i((player.sim_position / Config.TILE).floor())
+	else:
+		var altar: Rect2i = world.last_altar_rect
+		if not altar.has_area():  # carried by someone when this machine got the surface: from its home, or the map's middle
+			altar = Village.altar_home(world.data) if Village.present(world.data) else Rect2i(world.data.size / 2, Vector2i.ONE)
+		from = altar.get_center()
+	if _way2_from != from:
+		_way2_from = from
 		var way_in: Rect2i = SurfaceGen.entrance2_rect(world.data)
-		_way2 = way_in.get_center() - from.get_center() if way_in.has_area() else Vector2i.ZERO
+		var way: Vector2i = way_in.get_center() - from if way_in.has_area() else Vector2i.ZERO
+		var told: float = Procession.compass(_way2) * PI / 4.0
+		if _way2 == Vector2i.ZERO or way == Vector2i.ZERO or NamesKo.is_near2(way) != NamesKo.is_near2(_way2) \
+				or absf(angle_difference(told, Vector2(way).angle())) > PI / 8.0 + SIDE_KEPT:
+			_way2 = way
 	return _way2
 
 
@@ -6625,6 +6640,7 @@ func _note_mixed() -> void:
 func _note_friends_down() -> void:
 	var now: Dictionary[int, int] = {}
 	hud.friend_marks.friends.clear()
+	hud.friend_marks.standing.clear()
 	for o: Player in players_on(player.data.map_id):
 		if o == player:
 			continue
@@ -6632,6 +6648,8 @@ func _note_friends_down() -> void:
 		now[id] = o.vitals.life
 		if o.vitals.life == Vitals.Life.DOWN and player.vitals.alive():  # down yourself: nobody to go to
 			hud.friend_marks.friends.append(o)
+		elif o.vitals.alive():
+			hud.friend_marks.standing.append(o)
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
 			hud.warn(NamesKo.friend_down(o.class_id(), player.vitals.alive(), Skills.raises_afar(player)))  # down yourself: only who fell
 	_lives_seen = now
@@ -10626,6 +10644,14 @@ func _tell_keys() -> void:
 func _note_backup() -> void:
 	if hud != null and not (_rotate_world and _rotate_character):
 		hud.note("저장 파일이 깨져 그 전 저장을 열었습니다")
+
+
+## A world or a host's with the river village, on a build without its picture (Town3D.is_drawn): its walls stand unseen, so he is told.
+func _note_undrawn() -> void:
+	if hud == null or world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE:
+		return
+	if Village.kind_of(world.data) == Village.Kind.RIVER and not Town3D.is_drawn(Village.Kind.RIVER):
+		hud.note(NamesKo.VILLAGE_UNDRAWN, Config.NOTE_GOAL_MS)
 
 
 ## Whether this game writes anything (a started one with a name open, without --no-save).

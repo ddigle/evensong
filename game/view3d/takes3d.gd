@@ -167,7 +167,8 @@ func _look(p: Player) -> void:
 		_late = 0.0
 
 
-## Whoever drinks or eats holds it to the mouth until it works (its own figure's hands are empty).
+## Whoever drinks or eats holds it to the mouth until it works (its own figure's hands are empty; but a tall one's may have the bottle: TallFigure.to_mouth).
+## At a tall one's it is as fine as he is, a dot of its picture one of his, and is not tipped, which would break its dots.
 func drinks(folk: Array[Player]) -> void:
 	var on: Dictionary[int, bool] = {}
 	for p: Player in folk:
@@ -175,18 +176,23 @@ func drinks(folk: Array[Player]) -> void:
 		if p.action_anim != Config.DRINK_ANIM or not Potions.is_drink(id) or not p.visible or p.held_from_state and may_cast(p.class_id()):
 			continue
 		var t: float = float(p.action_tick) / maxf(Potions.impact_tick(Config.DRINK_ANIM), 1.0)
-		if t >= 1.0 or p.character.direction == RigData.Dir.NORTH:  # empty; or behind the head
+		var tall: TallFigure = p.character.tall
+		var lift: float = smoothstep(0.0, 0.6, t)
+		var there: Vector2 = tall.to_mouth(lift) if tall != null else Vector2.ZERO
+		if t >= 1.0 or tall == null and p.character.direction == RigData.Dir.NORTH or not there.is_finite():  # empty; or behind the head
 			continue
 		var me: int = p.get_instance_id()
 		on[me] = true
 		if not _drinks.has(me):
 			_drinks[me] = _picture(ItemIcons.texture_for(id), DRINK_SIZE)
 			_drinks[me].billboard = BaseMaterial3D.BILLBOARD_DISABLED  # it tips
-		var side: float = PlayerSim.facing_vector(p.character.direction).x
-		var lift: float = smoothstep(0.0, 0.6, t)
-		var up: float = lerpf(8.0, 13.0 if side != 0.0 else 9.5, lift) / MapCam.now.rise  # as the figure's own card is stretched
-		_drinks[me].position = _ground.at(Cards3D.between(p), up) + MapCam.now.turned(Vector3(lerpf(9.0, 6.0, lift) * side * Ground3D.PX, 0.0, 0.0) \
-			+ Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)) * 1.1)  # straight toward the eye: before the body
+		var side: float = PlayerSim.facing_vector(p.character.direction).x if tall == null else 0.0
+		if tall == null:
+			there = Vector2(lerpf(9.0, 6.0, lift) * side, -lerpf(8.0, 13.0 if side != 0.0 else 9.5, lift))
+		_drinks[me].pixel_size = Ground3D.PX * (DRINK_SIZE if tall == null else TallSheet.DOT)
+		_drinks[me].position = _ground.at(Cards3D.between(p), -there.y / MapCam.now.rise) \
+			+ MapCam.now.turned(Vector3(there.x * Ground3D.PX, 0.0, 0.0) \
+			+ Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)) * 1.1)  # as high as the figure's own card is stretched; straight toward the eye: before the body
 		_drinks[me].rotation = Vector3(-MapCam.now.angle, MapCam.now.yaw, lift * 1.1 * side)
 	for me: int in _drinks.keys():
 		if not on.has(me):
