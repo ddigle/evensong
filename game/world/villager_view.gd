@@ -20,7 +20,8 @@ var id: StringName = &""
 ## Runs the pictures in _process (tests set it off and set `frame`).
 var animate: bool = true
 var walking: bool = false
-var facing: int = RigData.Dir.SOUTH
+var facing: int = RigData.Dir.SOUTH  # as drawn: with the ground turned, by WayShown
+var _looks: WayShown = WayShown.new()
 var frame: int = 0
 var rig: Node2D
 var body: Sprite2D
@@ -79,7 +80,7 @@ func show_spot(s: Villagers.Spot, origin: Vector2) -> void:
 		frame = 0
 		_time = 0.0
 	pace = s.pace
-	facing = s.facing
+	facing = _looks.of(s.pos, s.facing, Vector2.ZERO, not s.walking)
 	rig.position.y = -roundf(s.hop)
 	if not visible:
 		bubble.hush()

@@ -14,6 +14,7 @@ const OF_FACING: Dictionary[int, int] = {RigData.Dir.SOUTH: Aim.Sector.SOUTH, Ri
 
 var sector: int = Aim.Sector.SOUTH
 var _way: Vector2 = Vector2.ZERO
+var _at: Vector2 = Vector2.INF
 
 
 ## `ticks` on the way `dir` over the map.
@@ -32,6 +33,24 @@ func aims(to: Vector2) -> void:
 func _look(to: Vector2) -> void:
 	if to != Vector2.ZERO and absf(angle_difference(sector * PI / 4.0, to.angle())) > PI / 8.0 + EDGE:
 		sector = Aim.sector(to, sector)
+
+
+## A foe, a beast or one of the village at `at`, who faces `facing` by the rules: which of the four pictures to draw him with. He is seen to go the way he moves
+## (backwards, with his face to whom he backs away from), unless he strikes (`to`) or does not go by himself (`still`: thrown, or fallen).
+func of(at: Vector2, facing: int, to: Vector2 = Vector2.ZERO, still: bool = false) -> int:
+	if MapCam.now.turns == 0:
+		return facing
+	var by: Vector2 = at - _at if _at.is_finite() else Vector2.ZERO
+	_at = at
+	if to != Vector2.ZERO:
+		aims(to)
+	elif not still and by.length_squared() > 0.0001:
+		goes(by if by.dot(Vector2(PlayerSim.facing_vector(facing))) >= 0.0 else -by)
+	var off: int = posmod(sector - OF_FACING[facing] + 4, 8) - 4
+	if absi(off) == 2:  # a quarter: whom he looks at is about between the two, and the rules' facing goes to and fro
+		sector = posmod(OF_FACING[facing] + signi(off), 8)
+	keep(facing)
+	return picture(facing)
 
 
 ## Which side of the rules' `facing` it is: -1 the way before it (Aim.Sector: against the clock), 0 the same, 1 the one after.
