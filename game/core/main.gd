@@ -461,18 +461,21 @@ func _ready() -> void:
 		# host, a downed player dies) and every way out of it quits.
 		_owns_close = true
 		get_tree().set_auto_accept_quit(false)
+		Opening.at("Main is reached")
 	hud = Hud.new()
 	hud.ask_alone = nobody_to_raise
 	hud.torch_tip = func() -> bool: return torches_thrown < TorchThrow.TIPS and TorchThrow.offered()
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
+	Opening.at("hud, pause menu")
 	View3D.low = pause_menu.settings.cheap()  # R101: a game started by flags too
 	add_child(Pad.new(self))  # R89: the controller
 	pause_menu.resumed.connect(hud.canvas.queue_redraw)  # the skill row shows the keys picked in 설정
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
 	add_child(SfxScene.new(self))  # 2-3: the prayer, the altar, nightfall, travel and refusals heard (view only)
 	add_child(Feel.new())  # 2-1a: sparks, damage numbers, the shake and the hit pause (view only)
+	Opening.at("sounds, pad, feel")
 	if DisplayServer.get_name() != "headless":
 		var picture: View3D = View3D.new(self)  # R96, R101: the game's picture
 		add_child(picture)
@@ -480,6 +483,7 @@ func _ready() -> void:
 		hud.friend_marks.hung = picture.hung
 		hud.shrine_name.eye = picture.on_screen
 		hud.shot_marks.eye = picture.on_screen
+		Opening.at("View3D made")
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
 	world.add_child(marker)
@@ -502,6 +506,7 @@ func _ready() -> void:
 	world.altar_moved.connect(_on_altar_moved)
 	world.altar_raised.connect(_on_altar_raised)  # 2-3: here or, in a session, by anyone
 	worlds[Config.MAP_SURFACE] = world
+	Opening.at("marks on the ground")
 	var session_flags: CliOptions = save_flags if save_flags != null else options  # 2-4: --host / --join from the process or the start menu
 	MapCam.asked = not session_flags.join and NewMap.turned([session_flags, options] as Array[CliOptions])  # a guest's is the host's (SessionClient.on_welcome)
 	if session_flags.host or session_flags.join:
@@ -577,6 +582,8 @@ func _ready() -> void:
 	var flags: CliOptions = save_flags if save_flags != null else options
 	if not open_saves(flags):
 		return  # refused (logged): the process quits with the code
+	_alone = true
+	Opening.at("saves opened")
 	if loaded != null:
 		world.load_data(loaded.maps[Config.MAP_SURFACE])  # M13a: the saved maps replace the generated ones
 		add_dungeon(false)
@@ -593,8 +600,10 @@ func _ready() -> void:
 	_look_through()
 	_add_dungeon2()
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
+	Opening.at("tomb, spread")
 	var start_class: String = character.class_id if character != null else flags.class_id
 	spawn(start_class if not start_class.is_empty() else Config.DEFAULT_CLASS)
+	Opening.at("player")
 	setup_combat()
 	setup_farming()
 	setup_forests()  # M7b
@@ -604,6 +613,7 @@ func _ready() -> void:
 	_apply_test_options(options)
 	raise_village(true)  # R92: with everyone the world holds in place, before the merchant looks for his
 	setup_shop()  # M8a. M8 review: after the test options, as a host does (the merchant's tile keeps off their pieces and bodies)
+	Opening.at("farms to shop")
 	_resume_place()  # R85
 	if not options.bot.is_empty():
 		bot = NetBot.new()
@@ -616,6 +626,7 @@ func _ready() -> void:
 	_note_undrawn()
 	_begin_afresh()
 	_write_new()  # M13a: a world or character made now is written at once
+	Opening.at("daylight, first save")
 
 
 ## 2-3 (● R75): the second dungeon's world: the file's map, or (a new world, a file without one) the seed's. 2-4b: offline and on a host.
@@ -643,12 +654,30 @@ func add_dungeon(generate: bool = true, map: int = Config.MAP_DUNGEON) -> void:
 	w.auto_generate = generate
 	w.dungeons = DungeonSet.under(world.data)  # R112: a new map has wide ones
 	w.visible = false
+	w.cave_later = _alone
 	add_child(w)
 	if not generate:
 		w.lighting.set_evening(not CliOptions.current().no_evening)
 	move_child(w, world.get_index() + 1)
 	w.wall_rang.connect(_on_wall_rang.bind(w))
 	worlds[map] = w
+
+
+## PROVISIONAL (IMPL): how long a tick may go on with a dungeon's flat picture (us). Both take 0.2 s in all.
+const CAVES_USEC: int = 1000
+## This world opened for one who plays alone.
+var _alone: bool = false
+
+
+## The flat pictures of the dungeons nobody has gone down to yet, a little each tick, but not while a foe is after somebody by the player. Whoever
+## goes down before they are whole waits for the rest (GameWorld._notification).
+func _draw_caves() -> void:
+	if player.meal.foes:
+		return
+	for id: int in worlds:
+		var w: GameWorld = _live_world(id)
+		if w != null and w.cave != null and not w.visible and w.cave.draw_on(CAVES_USEC):
+			return
 
 
 ## The first blow near the room in the rock of world `w` (BuriedRoom), its middle at `at`.
@@ -858,6 +887,7 @@ func _physics_process(delta: float) -> void:
 	_show_boss_bar()  # M12a
 	_say_shut_out()  # 2-3
 	_tick_saves()  # M13a: the world's age, the autosave
+	_draw_caves()
 
 
 ## What bot `b` may know before its step: the foes, the prey, the boss, the friends down, the prayer.
@@ -2133,6 +2163,7 @@ func ensure_combat(id: int) -> bool:
 	_share_progress(w)  # M12a
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
+	Opening.at("arena", id)
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
 	a.told.connect(_on_told.bind(id))
 	if a.hauler != null:
@@ -2155,12 +2186,14 @@ func ensure_combat(id: int) -> bool:
 		a.herd.setup(w.data, world_seed(), not CliOptions.current().test_no_creatures)
 		w.show_rare_zone()  # M11b: the herd placed it
 	arenas[id] = a
+	Opening.at("rules, boss, herd", id)
 	v = CombatView.new()
 	v.name = &"Combat"
 	v.creatures_by_owner = true  # perf [2]: step_creatures shows the herd after its step
 	w.add_child(v)
 	v.setup(a, w.entities)
 	combat_views[id] = v
+	Opening.at("fight's pictures", id)
 	return true
 
 
