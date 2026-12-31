@@ -58,6 +58,11 @@ const POST_NEAR: float = 0.1
 const FIRES: PackedStringArray = ["flame.gdshader", "glow.gdshader"]
 ## The lamps' halos, one square each in few meshes; and the dark box before a lamp's glass that is out: a little larger than that (units; by eye).
 const HALOS: String = "halos.gdshader"
+## What leaves a warning on the ground in sight (told.gdshaderinc): the low plants, the grass between the stones, and the shade of the trees.
+const TOLD: Array[String] = ["plants.gdshader", "tuft.gdshader", "sprigs.gdshader", POOLS]
+const POOLS: String = "pools.gdshader"
+## How high the land is: told.gdshaderinc's names, and POOLS's.
+const TOLD_LAND: Dictionary[StringName, StringName] = {&"told_land": &"ground", &"told_box": &"box", &"told_hill": &"hill"}
 const GLASS: Vector3 = Vector3(0.255, 0.30, 0.255)
 const GLASS_OUT: Color = Color(0.075, 0.065, 0.08)
 ## How often it looks whether a plot has gone up (seconds), and how long that takes to see (as VillageView's).
@@ -111,6 +116,8 @@ var altar_here: bool = false
 var scarecrow: Piece
 var scarecrow_new: Callable = Callable()
 var _scarecrow_gone: bool = false
+## Of TOLD, its materials (Flat3D.tell_signs).
+var told: Array[ShaderMaterial] = []
 ## What lies on its land (laid.gdshader).
 var laid: ShaderMaterial
 var _data: WorldData
@@ -205,6 +212,7 @@ func setup(data: WorldData) -> void:
 	var known: Dictionary[Material, bool] = {}
 	var shade: ShaderMaterial = ShaderMaterial.new()
 	shade.shader = preload("res://view3d/town/trunk_shadow.gdshader")
+	var land: ShaderMaterial = null
 	for n: Node3D in scene.get_children() as Array[Node]:
 		var p: Piece = _piece(n)
 		pieces.append(p)
@@ -222,6 +230,10 @@ func setup(data: WorldData) -> void:
 		var m: ShaderMaterial = g.material_override as ShaderMaterial
 		if m != null and m.shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u["name"] == "away"):
 			_far_mats.append(m)
+		if m != null and m.shader.resource_path.get_file() in TOLD:
+			told.append(m)
+			if m.shader.resource_path.get_file() == POOLS:
+				land = m
 		if m != null and m.shader.resource_path.get_file() == HALOS:
 			_halos.append(m)
 		if m != null and m.has_meta(&"hours"):
@@ -231,6 +243,10 @@ func setup(data: WorldData) -> void:
 				_moonlit(by)
 			if str(n.get_meta(&"of", "")) == FORGE and by.has("lit_tone"):
 				_forge.append(m)
+	for m: ShaderMaterial in told if land != null else [] as Array[ShaderMaterial]:  # they ask how high the land is as the shade does
+		for what: StringName in TOLD_LAND:
+			if land.get_shader_parameter(TOLD_LAND[what]) != null:
+				m.set_shader_parameter(what, land.get_shader_parameter(TOLD_LAND[what]))
 	if Tower3D.is_there():
 		wear(load(Tower3D.SCENE) as PackedScene)
 	print("EVENSONG_TOWN scarecrow %s" % (scarecrow.node.name if scarecrow != null else &"not found"))
