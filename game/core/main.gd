@@ -6640,6 +6640,7 @@ func _note_mixed() -> void:
 func _note_friends_down() -> void:
 	var now: Dictionary[int, int] = {}
 	hud.friend_marks.friends.clear()
+	hud.friend_marks.standing.clear()
 	for o: Player in players_on(player.data.map_id):
 		if o == player:
 			continue
@@ -6647,6 +6648,8 @@ func _note_friends_down() -> void:
 		now[id] = o.vitals.life
 		if o.vitals.life == Vitals.Life.DOWN and player.vitals.alive():  # down yourself: nobody to go to
 			hud.friend_marks.friends.append(o)
+		elif o.vitals.alive():
+			hud.friend_marks.standing.append(o)
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
 			hud.warn(NamesKo.friend_down(o.class_id(), player.vitals.alive(), Skills.raises_afar(player)))  # down yourself: only who fell
 	_lives_seen = now
