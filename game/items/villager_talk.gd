@@ -109,6 +109,9 @@ class Visit:
 	var _lamps_go: int = -1  # a session's guest: whether they do, as he knew last (-1: not yet)
 	var _lamps_told: int = -1
 	const LAMPS: StringName = &"lamps"
+	## How last night ended for the lamps of the pilgrims' road, and the day after it: whoever he meets first has a word for it (LampNight).
+	var night_end: LampNight.End = LampNight.End.NONE
+	var night_told_on: int = -1
 	## The side deer cross the fields from tomorrow (DeerHerd.side_of; -1: none do): the innkeeper has a word for it, or the farmer until she lives here.
 	var deer_tomorrow: int = -1
 	var _deer_told: int = -1
@@ -402,6 +405,8 @@ class Visit:
 		if out.text.is_empty():
 			out.text = tells_of_deer(id, p)
 		if out.text.is_empty():
+			out.text = tells_of_night(p)
+		if out.text.is_empty():
 			out.text = _chapter(id, p)
 		if out.text.is_empty():
 			out.text = _notice(id, p)
@@ -464,6 +469,16 @@ class Visit:
 			return ""
 		_deer_told = _day(p)
 		return NamesKo.deer_tomorrow(deer_tomorrow)
+
+
+	## What whoever he meets first says of last night's lamps, on the day after only, once ("": nothing): after what there is to say of this day itself.
+	func tells_of_night(p: WorldProgress) -> String:
+		if night_end == LampNight.End.NONE or _day(p) != night_told_on:
+			return ""
+		var line: String = _freshest(PackedStringArray(NamesKo.NIGHT_ENDED[night_end]))
+		night_end = LampNight.End.NONE
+		hears(line)
+		return line
 
 
 	## What `id` says of the rare kinds that came with the altar's tier (Creatures.tier_of): the farmer, from the morning after it went up on, once, as long
