@@ -21,6 +21,9 @@ const SPARK: Texture2D = preload("res://art/vfx/hit_spark.png")
 ## PROVISIONAL (chosen blind by three, 12-30): one of full size lies on the body it is at, so it is a star with little in its middle: the other's
 ## filled disc hid the foe for 0.2 s, all through a flurry.
 const STAR: Texture2D = preload("res://art/vfx/hit_star.png")
+## The same where the picture is of whole dots (MapCam.dotted), which are half a px of what is written over it: drawn so much finer, and as large and no less bright.
+const STAR_FINE: Texture2D = preload("res://art/vfx/hit_star_fine.png")
+const FINE: int = 2
 ## The sheet: 3 x 2 cells of 26 x 27, frames left to right then down, 71 ms each (the fifth is blank), the burst's middle
 ## at (13, 14) of a cell.
 const SPARK_GRID: Vector2i = Vector2i(3, 2)
@@ -516,12 +519,35 @@ func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2
 	s.start = (at + (_scatter() * size).round()).round()
 	s.position = s.start - raised(s.feet, s.feet.y - s.start.y)
 	s.modulate = tint
-	s.scale = Vector2(size, size)
-	s.texture = STAR if size >= 1.0 else SPARK
+	s.texture = star() if size >= 1.0 else SPARK
+	var fine: int = finer() if size >= 1.0 else 1    # the small one's px are dots as they are
+	s.scale = Vector2(size, size) * (as_dots() if fine > 1 else 1.0)
+	s.offset = -SPARK_ORIGIN * fine
 	add_child(s)
 	if glow.is_valid():
 		glow.call(s.feet, s.feet.y - at.y, tint, size)
 	return s
+
+
+## The star's picture, and how many of its px are one of STAR's.
+static func star() -> Texture2D:
+	return STAR_FINE if MapCam.now.dotted else STAR
+
+
+static func finer() -> int:
+	return FINE if MapCam.now.dotted else 1
+
+
+## The scale at which a px of STAR_FINE is one dot, whatever the window's shape: what is written over the picture has two or three to a px (MapCam.letter).
+static func as_dots() -> float:
+	return 1.0 / MapCam.now.letter(MapCam.dots) if MapCam.now.dotted else 1.0
+
+
+## What is not drawn anew has its steps cut into those dots (SkillVfx.look).
+static func _cut(s: Sprite2D, tex: Texture2D) -> void:
+	if MapCam.now.dotted:
+		s.use_parent_material = false
+		s.material = SkillVfx.look(tex)
 
 
 func _struck(feet: Vector2, side: Vector2i, oath: bool) -> void:
@@ -529,6 +555,11 @@ func _struck(feet: Vector2, side: Vector2i, oath: bool) -> void:
 		return
 	var s: Struck = Struck.new()
 	s.oath = oath
+	if oath:
+		_cut(s, OATH)
+	else:
+		s.fine = finer()
+		s.scale = Vector2.ONE * as_dots()
 	s.side = side
 	s.feet = feet
 	s.start = (feet - Vector2(0, BODY_UP) + (Vector2(side).normalized() * OATH_PX if oath else Vector2(side) * STRUCK_OFF)).round()
@@ -624,7 +655,9 @@ static func straw_hit(me: Player, foot: Vector2, amount: int, metal: StringName,
 ## One of MAIL_BITS in `tint`, off the middle (`up` over the feet at `feet`) of a figure along `way` in the picture, under the numbers.
 func _bit(feet: Vector2, up: int, way: Vector2, tint: Color) -> void:
 	var s: Shard = Shard.new()
-	s.texture = STAR
+	s.texture = star()
+	s.fine = finer()
+	s.scale = Vector2.ONE * as_dots()
 	s.modulate = tint
 	s.look.assign(MAIL_BITS)
 	s.feet = feet
@@ -642,6 +675,7 @@ func _shards(feet: Vector2, toward: Vector2) -> void:
 	for i: int in SHARDS.size():
 		var s: Shard = Shard.new()
 		s.look.assign(SHARDS[i])
+		_cut(s, SHARD)
 		s.feet = feet
 		s.way = way.rotated((i - 1) * HELD_SPREAD)
 		s.start = feet - Vector2(0, BODY_UP) + s.way * HELD_RIM_PX
@@ -756,6 +790,7 @@ class Struck:
 	extends Sprite2D
 
 	var oath: bool = false
+	var fine: int = 1
 	var side: Vector2i = Vector2i.ZERO
 	var feet: Vector2 = Vector2.ZERO
 	var start: Vector2 = Vector2.ZERO
@@ -778,10 +813,10 @@ class Struck:
 		else:
 			var keep: Rect2 = Feel.STRUCK[side]
 			var cell: Vector2 = Feel.STAR.get_size() / Vector2(Feel.SPARK_GRID)
-			texture = Feel.STAR
+			texture = Feel.STAR if fine == 1 else Feel.STAR_FINE
 			modulate = Feel.SPARK_HURT
-			region_rect = Rect2(cell * Vector2(f % Feel.SPARK_GRID.x, f / Feel.SPARK_GRID.x) + keep.position, keep.size)
-			offset = keep.position - Feel.SPARK_ORIGIN
+			region_rect = Rect2((cell * Vector2(f % Feel.SPARK_GRID.x, f / Feel.SPARK_GRID.x) + keep.position) * fine, keep.size * fine)
+			offset = (keep.position - Feel.SPARK_ORIGIN) * fine
 		position = start - (get_parent() as Feel).raised(feet, feet.y - start.y)
 
 
@@ -790,6 +825,7 @@ class Shard:
 	extends Sprite2D
 
 	var look: Array[Rect2] = []
+	var fine: int = 1  ## of its picture's px in one of `look`'s
 	var feet: Vector2 = Vector2.ZERO
 	var start: Vector2 = Vector2.ZERO
 	var way: Vector2 = Vector2.ZERO
@@ -806,7 +842,8 @@ class Shard:
 		if gone >= 1.0:
 			queue_free()
 			return
-		region_rect = look[0 if gone < 0.5 else 1]
+		var of: Rect2 = look[0 if gone < 0.5 else 1]
+		region_rect = Rect2(of.position * fine, of.size * fine)
 		offset = -(region_rect.size / 2.0).floor()  # whole pixels
 		var left: float = 1.0 - gone
 		position = (start + way * Feel.HELD_FLY_PX * (1.0 - left * left)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
