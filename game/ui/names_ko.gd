@@ -1847,6 +1847,8 @@ const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어�
 ## run fills, and the word over his head when a blow broke it.
 const THIEF: String = "시프"
 const TRIAL: String = "시험 판 · 저장하지 않습니다"
+## R130, in the list of worlds: one that has not the village a new world gets.
+const OLD_VILLAGE: String = "옛 마을"
 const THIEF_START: String = "시프: 맞힐수록 연계가 쌓여 피해가 오르고, 맞으면 끊깁니다"
 const THIEF_SKILLS: Dictionary[StringName, String] = {&"slip_behind": "파고들기", &"flurry": "연속 베기", &"finisher": "마무리 일격",
 	&"shadow_chain": "그림자 잇기", &"shed_skin": "허물벗기"}

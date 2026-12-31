@@ -1,13 +1,12 @@
 class_name NewMap
 extends RefCounted
-## docs/design/life-first.md "기본을 바꾸는 날" (○): what a game gets where nobody says. One word decides all of it, Config.NEW_MAPS_USUAL: the map of a new world and its look, the
-## title's picture and the figure in the character maker, and the seed of a game started without one. Whether it is turned is the user's to say; till then
-## it is false, and a game is as it ever was.
+## docs/design/life-first.md "새 모습이 기본이다" (● R130): what a game gets where nobody says. One word decides all of it, Config.NEW_MAPS_USUAL: the map of a new world and its look,
+## the title's picture and the figure in the character maker, and the seed of a game started without one. The map waits for its picture (Config.river_is_usual).
 ##
 ## A saved world keeps its own village (Village.kind_of), and with it its dungeons and its camera: the look of the new map is a new map's alone (MapCam.of).
 ## What was measured in dungeons of one size goes by the dungeons, not by this (Vow.wide).
 ##
-## --map=<old|new> and --look=<old|ma> say it for one start, on either side of that day.
+## --map=<old|new> and --look=<old|ma> say it for one start, either way.
 
 ## IMPL: what stands for that word in this process: the test runner turns it (--usual=new), and a test that is about one of the two.
 static var usual: bool = Config.NEW_MAPS_USUAL

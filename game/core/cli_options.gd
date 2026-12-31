@@ -17,8 +17,8 @@ extends RefCounted
 ##   --no-evening                 start with the evening darkness and the altar light off (F4 toggles)
 ##   --no-village                 a new world is the plain surface, without its start village (tests, bots: Village.new_kind)
 ##   --village=<none|front|oak|near>  R106: the start village a new world gets (a saved world keeps its own)
-##   --map=<old|new>              R110, on trial: new = a new world gets the village laid out anew (Village.Kind.RIVER; a saved world keeps its own); old = the
-##                                oak village (without either: Config.NEW_MAPS_USUAL)
+##   --map=<old|new>              R110: new = a new world gets the river village (Village.Kind.RIVER; a saved world keeps its own); old = the oak village
+##                                (without either: new since R130, old in a build without the river village's picture: Config.river_is_usual)
 ##   --look=<old|ma>              R124: ma = a new map (--map=new, or a saved river village) seen with its ground turned by 45 degrees (MapCam.MA); old = as it
 ##                                lies (without either: Config.NEW_MAPS_USUAL). A session's is its host's, and every guest sees it so; not with --join
 ##   --low                        R101: the 3D picture drawn cheaper (the settings' 화질 "가볍게")

@@ -564,7 +564,8 @@ func _check_processes() -> void:
 	var second: Array = await _game(base + ["--world=real", "--character=runner"])
 	var log2: String = second[1]
 	check_eq(second[0], 0, "opened again: exit 0")
-	check(log2.contains("EVENSONG_SAVE world loaded name=real file=real.evw seed=1"), "the world loaded from its file")
+	var seed_said: int = NewMap.SEED if Config.NEW_MAPS_USUAL else Config.DEFAULT_SEED  # a game of its own knows nothing of the runner's --usual
+	check(log2.contains("EVENSONG_SAVE world loaded name=real file=real.evw seed=%d" % seed_said), "the world loaded from its file")
 	check(log2.contains("EVENSONG_SAVE character loaded name=runner file=runner.json class=cleric") and log2.contains("money=12"),
 		"the character loaded with its class and money")
 	var good: PackedByteArray = FileAccess.get_file_as_bytes(store.world_path("real"))
