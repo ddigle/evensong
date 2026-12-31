@@ -10,6 +10,7 @@ func run() -> Array[String]:
 	var was: Array[Vector2i] = _places()
 	for view: Vector2i in [MapCam.SCREEN, Vector2i(860, 360), Vector2i(640, 480)] as Array[Vector2i]:
 		check(not SkillRow.on(), "a wide window alone does not lay it out so")
+		MapCam.window = Config.WINDOW_SIZE
 		MapCam.now = MapCam.MA
 		check(SkillRow.on(), "the turned look does")
 		_check_row(view)
