@@ -18,14 +18,14 @@ const HAND_UP: float = 11.0
 const BACK: float = 0.45
 const MOST_PLACES: int = 9
 const DRINK_SIZE: float = 0.5
-## PROVISIONAL (by eye): in whole dots (MapCam.dotted) a thing flies twice as many dots large as its icon and, from here on its way (0..1), as many: that is what
-## a hand holds.
+## PROVISIONAL (by eye): in whole dots (MapCam.dotted) a thing flies as large as it lay there (FineDrops.dropped) and, from here on its way (0..1), as many dots large
+## as its icon: that is what a hand holds.
 const IN_HAND: float = 0.6
 
 ## What a PLACEABLE tile is after something was taken from it.
 const GONE: Array[int] = [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_VILLAGE]
 
-static var _dots: Dictionary[Array, ShaderMaterial] = {}
+static var _dots: Dictionary[Texture2D, ShaderMaterial] = {}
 var flying: Array[Flight] = []
 var _drinks: Dictionary[int, Sprite3D] = {}  # by the player's instance id
 var _ground: Ground3D
@@ -41,6 +41,7 @@ var _late: float = 0.0  # so much later (s) what comes next sets out
 
 class Flight:
 	extends RefCounted
+	var id: StringName
 	var pic: Sprite3D
 	var from: Vector2
 	var to: Vector2 = Vector2.INF  # INF: into the player's hands, wherever he goes
@@ -97,7 +98,7 @@ static func place_of(d: WorldData, e: EditLog.WorldEdit) -> Vector2:
 		EditLog.Kind.DROP_REMOVE, EditLog.Kind.DROP_PUT:  # some of it, too, when the bag is full
 			var lies: WorldData.Drop = d.drops.get(e.drop.id if e.kind == EditLog.Kind.DROP_PUT and e.drop != null else e.drop_id)
 			if lies != null and (e.kind == EditLog.Kind.DROP_REMOVE or e.drop.count < lies.count):
-				return Vector2(lies.pos) + Vector2(0.0, 0.5 * Config.TILE)
+				return Vector2(lies.pos) + Vector2(0.0, 0.0 if MapCam.now.dotted else 0.5 * Config.TILE)
 		EditLog.Kind.CELL:
 			var gone: bool = false  # not a hit that breaks nothing, a crop that grows, a door, what is put there
 			match e.layer:
@@ -127,7 +128,7 @@ func follow(p: Player, delta: float) -> void:
 			var out: bool = f.to.is_finite()
 			f.pic.position = _ground.at(f.from.lerp(f.to if out else p.position, way), lerpf(HAND_UP if out else 5.0, HAND_UP, way) + HOP * sin(f.t * PI)) + MapCam.now.turned(Vector3(0.0, 0.0, 0.3))
 			if MapCam.now.dotted:
-				f.pic.material_override = in_dots(f.pic.texture, 2 if f.t < IN_HAND else 1)
+				f.pic.material_override = in_dots(FineDrops.dropped(f.id) if f.t < IN_HAND else f.pic.texture)
 			else:
 				f.pic.scale = Vector3.ONE * lerpf(1.0, 0.45, smoothstep(0.6, 1.0, f.t))
 
@@ -223,15 +224,14 @@ func _picture(tex: Texture2D, size: float) -> Sprite3D:
 	return pic
 
 
-## What draws `icon` in the picture's own dots, `times` as many of them as it has.
-static func in_dots(icon: Texture2D, times: int) -> ShaderMaterial:
-	var key: Array = [icon, times]
-	if not _dots.has(key):
+## What draws `icon` in the picture's own dots.
+static func in_dots(icon: Texture2D) -> ShaderMaterial:
+	if not _dots.has(icon):
 		var m: ShaderMaterial = ShaderMaterial.new()
 		m.shader = View3D.shader("res://view3d/fine_icon.gdshader")
-		m.set_shader_parameter(&"icon", FineDrops.larger(icon, times))
-		_dots[key] = m
-	return _dots[key]
+		m.set_shader_parameter(&"icon", icon)
+		_dots[icon] = m
+	return _dots[icon]
 
 
 func _throw(id: StringName, from: Vector2, to: Vector2 = Vector2.INF) -> void:
@@ -239,6 +239,7 @@ func _throw(id: StringName, from: Vector2, to: Vector2 = Vector2.INF) -> void:
 	if flying.size() >= MOST or tex == null:
 		return
 	var f: Flight = Flight.new()
+	f.id = id
 	f.pic = _picture(tex, 0.7)
 	f.pic.visible = false
 	f.from = from + Vector2(randf_range(-4.0, 4.0), 0.0)

@@ -836,6 +836,15 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 	view.decor.tread({1: Vector2(100, 100), 2: Vector2(300, 100)}, 0.1)
 	view.decor.tread({1: Vector2(110, 100)}, 0.1)
 	check(view.decor._trod.size() == 1 and view.decor._trod[1].x > 100.0 and view.decor._trod[1].x < 110.0, "the trodden place comes after the walker (%s)" % view.decor._trod)
+	# it lies down where something was dropped, soon, and rises when that is gone; the nearest are told of, another map's never
+	view.decor.press({7: Vector2(100, 100)}, Decor3D.DOWN_SEC * 0.5)
+	check(is_equal_approx(view.decor._pressed[7].z, 0.5), "half down (%s)" % view.decor._pressed)
+	view.decor.press({7: Vector2(100, 100)}, 1.0)
+	check(is_equal_approx(view.decor._pressed[7].z, 1.0), "all the way and no farther")
+	view.decor.press({}, Decor3D.UP_SEC * 0.5)
+	check(is_equal_approx(view.decor._pressed[7].z, 0.5) and view.decor._lain == 1, "half up again")
+	view.decor.press({}, Decor3D.UP_SEC)
+	check(view.decor._pressed.is_empty() and view.decor._lain == 0, "nothing lies there now")
 	# a tree by a square's edge: the next square knows of it; what grows at its foot stays when it is felled or burnt
 	for c: Vector2i in view.world.fixtures.nodes:
 		if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and c.x % DecorView.SQUARE == DecorView.SQUARE - 1 and not Village.near(d, c):
