@@ -1541,7 +1541,13 @@ func _check_welcome_codec() -> void:
 	flagged[NetProtocol.WELCOME_FLAGS_AT] = NetProtocol.WELCOME_FLAG_CHOICE
 	check(NetProtocol.encode_welcome(w) == flagged and NetProtocol.decode_welcome(flagged).ok and NetProtocol.decode_welcome(flagged).choice_on, "they play: its flag")
 	w.choice_on = false
-	for flag: int in [2, 3, 0x80]:
+	check(not back.turned, "and the ground lies as it is")
+	w.turned = true
+	flagged[NetProtocol.WELCOME_FLAGS_AT] = NetProtocol.WELCOME_FLAG_TURNED
+	check(NetProtocol.encode_welcome(w) == flagged and NetProtocol.decode_welcome(flagged).ok and NetProtocol.decode_welcome(flagged).turned
+		and not NetProtocol.decode_welcome(flagged).choice_on, "turned under the camera: its flag")
+	w.turned = false
+	for flag: int in [4, 5, 0x80]:
 		flagged[NetProtocol.WELCOME_FLAGS_AT] = flag
 		check(not NetProtocol.decode_welcome(flagged).ok, "flags of %d: refused" % flag)
 	check(back.slot == 3 and back.max_players == 4 and back.tick == 77 and back.bots_started and back.edit_position == 2,

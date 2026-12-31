@@ -449,6 +449,7 @@ var _spread_entrance_noted: bool = false
 
 func _ready() -> void:
 	Combat.look_from(null)
+	Vow.wide = false
 	ItemDB.set_trial((save_flags if save_flags != null else CliOptions.current()).test_thief)
 	if world.data == null:
 		world.generate(save_flags.world_seed if save_flags != null else CliOptions.current().world_seed)
@@ -476,6 +477,7 @@ func _ready() -> void:
 		var picture: View3D = View3D.new(self)  # R96, R101: the game's picture
 		add_child(picture)
 		hud.friend_marks.eye = picture.on_screen
+		hud.friend_marks.hung = picture.hung
 		hud.shrine_name.eye = picture.on_screen
 		hud.shot_marks.eye = picture.on_screen
 	marker = TargetMarker.new()
@@ -501,7 +503,7 @@ func _ready() -> void:
 	world.altar_raised.connect(_on_altar_raised)  # 2-3: here or, in a session, by anyone
 	worlds[Config.MAP_SURFACE] = world
 	var session_flags: CliOptions = save_flags if save_flags != null else options  # 2-4: --host / --join from the process or the start menu
-	MapCam.asked = not (session_flags.host or session_flags.join) and "ma" in [session_flags.look, options.look]
+	MapCam.asked = not session_flags.join and NewMap.turned([session_flags, options] as Array[CliOptions])  # a guest's is the host's (SessionClient.on_welcome)
 	if session_flags.host or session_flags.join:
 		if from_title and session_flags.join:
 			add_child(JoinCover.new(self))  # 2-4: "접속 중…" until the host lets this player in
@@ -565,6 +567,9 @@ func _ready() -> void:
 			world_ticks = loaded.ticks  # M13 review: the world's age goes on (offline: _apply_loaded)
 		while not session_flags.test_join_when.is_empty() and not FileAccess.file_exists(session_flags.test_join_when):
 			await get_tree().process_frame
+		if session_flags.host:
+			Combat.look_from(world.data)
+			_look_through()
 		net.start(world, session_flags)
 		return
 	if options.list_worlds or options.list_characters:
@@ -584,6 +589,7 @@ func _ready() -> void:
 	else:
 		add_dungeon()
 	Combat.look_from(world.data)
+	Vow.wide = DungeonSet.under(world.data).wide
 	_look_through()
 	_add_dungeon2()
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
@@ -652,13 +658,13 @@ func _on_wall_rang(at: Vector2, w: GameWorld) -> void:
 	hud.note(NamesKo.WALL_RINGS, Config.NOTE_GOAL_MS)
 
 
-## The world the local player is on.
 ## With --look=ma and no picture (headless) the keys and the words go by the map's camera all the same; else that is View3D's (_start).
 func _look_through() -> void:
 	if MapCam.asked and View3D.live == null and DisplayServer.get_name() == "headless":
 		MapCam.now = MapCam.of(current_world().data)
 
 
+## The world the local player is on.
 func current_world() -> GameWorld:
 	var w: GameWorld = worlds.get(current_map, world)
 	return w
@@ -1077,6 +1083,8 @@ func _draw_follow() -> DrawAim.Follow:
 ## (M3-fix: before, only spawn() connected them, so a client that lost its host could not mine).
 func _on_local_player_ready(p: Player) -> void:
 	player = p
+	Vow.wide = DungeonSet.under(world.data).wide  # a guest has the host's surface by now
+	_look_through()  # a guest knows only now
 	p.potions_on = true  # M6b: drinking and throwing in sessions (the host decides the effect)
 	p.heal_key_on = true
 	p.farming_on = true  # M5c: farming, purifying and carrying the altar in sessions (the host decides the result)
@@ -2490,7 +2498,7 @@ func step_folk() -> void:
 		if Village.grows(kind):
 			var l: Village.Layout = Village.layout_of(world.data)
 			folk = VillagerFolk.new()
-			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar)
+			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar, world.data.world_seed)
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		feast = false
 		_feast_wait = 0
@@ -6779,7 +6787,8 @@ func _throw_torch(cell: Vector2i) -> void:
 	if not Potions.take_one(player.inventory, player.action_slot, TorchThrow.TORCH, player.action_grade):
 		return
 	land_torch()
-	torch_out = TorchThrow.Flight.new(current_world(), Combat.body_point(player.sim_position), cell)
+	var from: Vector2 = Combat.body_point(player.sim_position)
+	torch_out = TorchThrow.Flight.new(current_world(), from, cell, 0, CombatView.thrown_aside(player, from))
 	torches_thrown += 1
 
 
@@ -6796,7 +6805,19 @@ func _on_torch_let_go(map: int, from: Vector2, cell: Vector2i, mine: bool, late:
 	if mine:
 		torches_thrown += 1
 	if map == current_map and current_world() != null and current_world().data != null:
-		torches_shown.append(TorchThrow.Flight.new(current_world(), from, cell, late))
+		torches_shown.append(TorchThrow.Flight.new(current_world(), from, cell, late, CombatView.thrown_aside(player if mine else _threw_from(from), from)))
+
+
+## Another's torch was let go at `from`: he who is seen there (a little behind, NetCombat), for it does not say whose it is.
+func _threw_from(from: Vector2) -> Player:
+	var near: float = Config.TILE
+	var out: Player = null
+	for p: Player in players_on(current_map):
+		var off: float = Combat.body_point(p.sim_position).distance_to(from)
+		if p != player and off < near:
+			near = off
+			out = p
+	return out
 
 
 func _show_torches() -> void:
@@ -7442,6 +7463,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 	hud.crafting.deeds = vow
 	hud.crafting.talents = talents
 	hud.crafting.whence = _whence()
+	hud.crafting.loadout = hud.chest.loadout
 	if hud.pinned != null and hud.pinned.station == at.kind:
 		hud.pin_station = at
 		hud.pin_chests = Crafting.stores(hud.pinned, hud.crafting.chests)
@@ -10904,8 +10926,10 @@ func _tick_progress_saves() -> void:
 ## Quitting (get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written, unless they just were
 ## (_saved_to_leave: the window closed, back to the start menu, a session's end).
 func _exit_tree() -> void:
+	Vow.wide = false
 	if MapCam.asked:
 		MapCam.asked = false
+		Combat.look_from(null)
 		MapCam.now = MapCam.OLD
 	_join_save(false)  # perf [13]: an autosave under way is finished before anything quits
 	if _started and not _quit_saved:

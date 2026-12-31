@@ -330,6 +330,8 @@ func on_welcome(payload: PackedByteArray) -> void:
 		_world_failed(receiver.error)
 		return
 	_keep_progress(data)  # M12c: before the world is built (its light reads the tier)
+	MapCam.asked = w.turned  # the host's, whatever this machine would have: he judges by it, and what is built reads it
+	Combat.look_from(data)
 	s.world.load_data(data)
 	s.worlds[Config.MAP_SURFACE] = s.world
 	s.world.show_rare_zone()  # M11c: from the snapshot, never from this machine's generator

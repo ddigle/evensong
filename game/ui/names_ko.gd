@@ -619,9 +619,9 @@ const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니
 	"absent": "처음부터 끝까지 싸우지 않았습니다", "share": "제 몫 {given}/{share}"}
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해·치유·막기로 제 몫 절반을 채웁니다"
-## In what the tomb's asks, "others": where another number goes for another pack (Config.TOMB_VOW_BLOWS).
-const VOW_FOR_PACK: String = "({who} {n}번)"
-const VOW_PACKS: Dictionary[int, String] = {1: "부푼 자"}
+## In what the tomb's asks, "others": where another number goes for another pack (Config.TOMB_VOW_BLOWS, WIDE_TOMB_VOW_BLOWS), one after another.
+const VOW_FOR_PACKS: String = "({each}번)"
+const VOW_PACKS: Dictionary[int, String] = {1: "부푼 자", 2: "뿌리"}
 const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
 const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
 ## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
@@ -696,14 +696,14 @@ static func vow_asks(id: StringName, class_id: String) -> String:
 		return "%s %s" % [_day_how(id, class_id), DAY_FIGHTS[Vow.boss_of(id)]]
 	var asks: String = VOW_ASKS.get(id, "")
 	var days: Variant = Config.DAY_NAMES.find_key(id)
-	var others: String = ""
+	var others: PackedStringArray = []
 	if Vow.boss_of(id) == Config.TOMB_ROOT:
 		var r: FightRecord = FightRecord.new()
-		for turn: int in Config.TOMB_VOW_BLOWS:
+		for turn: int in VOW_PACKS:
 			r.pack = turn
 			if Vow.blows(id, class_id, r) != Vow.number(id, "blows", class_id):
-				others += VOW_FOR_PACK.format({"who": VOW_PACKS[turn], "n": Vow.blows(id, class_id, r)})
-	return asks.format({"boss": _afresh_boss(), "most": Config.AFRESH_NAMES.get(id, 0), "days": days if days != null else 0, "blows": Vow.number(id, "blows", class_id), "others": others, "near": Vow.number(id, "near", class_id),
+				others.append("%s %d" % [VOW_PACKS[turn], Vow.blows(id, class_id, r)])
+	return asks.format({"boss": _afresh_boss(), "most": Config.AFRESH_NAMES.get(id, 0), "days": days if days != null else 0, "blows": Vow.number(id, "blows", class_id), "others": "" if others.is_empty() else VOW_FOR_PACKS.format({"each": ", ".join(others)}), "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE})
 
 
@@ -2475,6 +2475,17 @@ static func short_still(short: Dictionary[StringName, int]) -> String:
 	return "모자람: %s %d" % [item(id), short[id]] + (" 외 %d가지" % (short.size() - 1) if short.size() > 1 else "")
 
 
+## After the name of what is made at a station: so many are missing of what he takes along (Loadout). In words: of eight who saw it first (AI), "+3" was taken
+## for what it heals, "1/4" for how many one may carry.
+static func short_by(n: int) -> String:
+	return "%d개 모자람" % n
+
+
+## And on its card, of how many.
+static func takes_along(want: int, short: int) -> String:
+	return "늘 %d개 챙김 · %s" % [want, short_by(short)]
+
+
 ## What a Shift+click makes now (Crafting.batch): on a row of its own, or (`tight`) the one row for both keys.
 static func batch(b: Crafting.Batch, tight: bool = false) -> String:
 	return hint("craft_or_n" if tight else "craft_n_spares" if b.spares else "craft_n").format({"n": b.times})
@@ -2919,7 +2930,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["오늘은 밭일을 일찍 접으려고요. 저녁에 제단 앞에서 다 같이 춤추기로 했거든요.", {"feast": true, "at": _LIT}],
 		["발이 꼬여도 아무도 안 웃어요. 같이 도시지요.", {"feast": true, "at": _LATE}],
 		["그때 쥐고 온 씨앗이 아직도 이 밭에서 돌고 있습니다.", {"tale": VillageTales.BEGINS}],
-		["허수아비 옷은 제가 입던 거예요. 새들이 저인 줄 알더군요.", {"tale": VillageTales.GIVES + 1}],
+		["허수아비 옷은 집에 있던 헌 옷이에요. 새들이 사람인 줄 알더군요.", {"tale": VillageTales.GIVES + 1}],
 		["흙을 섞고 나니 밭 냄새가 고향하고 똑같아졌어요.", {"tale": VillageTales.ENDS}],
 	],
 	&"innkeeper": [
@@ -2974,12 +2985,12 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["기운 물약을 마시면 한동안 발이 빨라집니다. 급할 때 좋지요.", {}],
 		["{archer} 손에 잡힌 짐승은 가죽이 고와요. 저는 흉내도 못 냅니다.", {}],
 		["제단 단계가 오를수록 빛이 멀리 닿습니다. 풍차 위에서도 보여요.", {}],
-		["옷이 하얗다고 웃지 마세요. 이게 다 밀가루입니다.", {"at": _LIT}],
+		["소매가 하얗다고 웃지 마세요. 이게 다 밀가루입니다.", {"at": _LIT}],
 		["밤바람이 차네요. 저는 조금만 더 빛을 쬐다 들어가렵니다.", {"at": _LATE, "home": true}],
 		["밤에는 유난히 사나운 이단이 섞여 다닙니다. 혼자 멀리 가지 마세요.", {"at": _LATE}],
 		["여기에 다시 풍차가 돌 줄은 몰랐습니다. 고맙습니다.", {"tier": 2}],
 		["이단 사당을 부수면 그 구역은 더 번지지 않습니다. 풍차 위에서 다 보이지요.", {"saint": false}],
-		["성자가 잠든 뒤로 먼 하늘이 맑아졌습니다. 오래 살고 볼 일이에요.", {"saint": true}],
+		["성자가 잠든 뒤로 먼 하늘이 맑아졌습니다. 자꾸 올려다보게 되네요.", {"saint": true}],
 		["비가 오면 밀가루가 눅눅해집니다. 자루를 안으로 들여야겠어요.", {"sky": [Weather.Kind.RAIN]}],
 		["풍차 지붕을 두드리는 빗소리가 꼭 박수 같지 않습니까?", {"sky": [Weather.Kind.RAIN]}],
 		["안개 낀 날 풍차 위에 서면 구름 속에 있는 것 같아요.", {"sky": [Weather.Kind.FOG]}],

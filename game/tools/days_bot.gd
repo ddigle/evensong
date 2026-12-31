@@ -781,7 +781,9 @@ class Watch:
 			if main.hud._record_until > 0:
 				main.hud._record_until += by
 		else:
-			say("start", "class=%s seed=%d clock=%d fast=%s" % [main.player.class_id(), main.world.data.world_seed, main.day_clock.ticks, fast])
+			var land: WorldData = main.world.data
+			say("start", "class=%s seed=%d village=%s look=%s clock=%d fast=%s" % [main.player.class_id(), land.world_seed, Village.Kind.keys()[Village.kind_of(land)] if Village.present(land) else "none",
+				"ma" if MapCam.of(land).turns != 0 else "old", main.day_clock.ticks, fast])
 		_at = now
 		ticks += 1
 		purse.step(main)

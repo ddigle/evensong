@@ -2,7 +2,7 @@ extends SceneTree
 ## A party of player_bot.gd's players in one arena of the real game offline (nothing goes over a wire, nothing is written): an ambush of the first dungeon,
 ## its leader, the saint of the second or its sealed tomb. Its foes are as many and as strong as for that many people (Arena.step counts them).
 ##   godot --headless --path game --script res://tools/party_bot.gd -- [--at=ambush|leader|saint|tomb] [--party=paladin,archer,cleric,miner] [--gear=iron] [--hand=ordinary]
-##         [--seeds=1,2,3] [--taunts=never,ready,guard] [--react=20] [--potions=3] [--poison=0] [--herbs=0] [--max-seconds=300] [--minds=1.0] [--stays]
+##         [--seeds=1,2,3] [--taunts=never,ready,guard] [--react=20] [--potions=3] [--poison=0] [--herbs=0] [--max-seconds=300] [--minds=1.0] [--stays] [--maps=old|new] [--look=old|ma]
 ## A line a fight, for every habit of the paladin with his taunt ("ready": as soon as it is and somebody is near; "guard": when somebody it reaches is after
 ## another), and a table. Lost: all of them are down at once. What it counts of the taunts (docs/design/combat.md, "떼어 내기"):
 ##   taunts   how often he taunted, peels: how often at least one it reached was after another who is up, peeled / boss: how many of them were heretics / the leader
@@ -11,7 +11,7 @@ extends SceneTree
 ## and against a boss, at the line's end, how much of his part each gave (given) and what the vows count (vows: blows/dashed through/bottles).
 ## At the tomb the same of its own vow (Vow &"unburied"): given: percent of an even part of all that was given; vows: blows / what broke it ("": kept; left: out of
 ## the room and its doorway, down). --stays: they keep to the room, as whoever has the vow does (tomb_bot.gd).
-## --minds: fight_bot.gd's, for all of them (0 a novice, 1 the ordinary hand). --gear: iron-weapon too.
+## --minds, --maps, --look: fight_bot.gd's, for all of them (0 a novice, 1 the ordinary hand). --gear: iron-weapon too.
 ## A herbalist has the weapon's skill alone without --poison or --herbs. Who is not lifted in 30 s is out. They do not talk, nor share out who takes whom: people do better.
 
 const PlayerBot = preload("res://tools/player_bot.gd")
@@ -31,6 +31,7 @@ var herbs: int = 0
 var max_seconds: int = 300
 var minds: float = 1.0
 var stays: bool = false
+var turned: bool = false
 
 
 class Tally:
@@ -77,6 +78,16 @@ func _initialize() -> void:
 				poison = value.to_int()
 			"--stays":
 				stays = true
+			"--maps":
+				if not value in ["old", "new"]:
+					_wrong("%s: old or new" % arg)
+					return
+				Village.new_kind = Village.Kind.RIVER if value == "new" else Village.Kind.OAK
+			"--look":  # Main reads it itself (NewMap.turned)
+				if not value in ["old", "ma"]:
+					_wrong("%s: old or ma" % arg)
+					return
+				turned = value == "ma"
 			"--herbs":
 				herbs = value.to_int()
 			"--max-seconds":
@@ -89,6 +100,9 @@ func _initialize() -> void:
 			_:
 				_wrong("there is no %s" % arg)
 				return
+	if turned and Village.new_kind != Village.Kind.RIVER:
+		_wrong("--look=ma: only a new map is turned (--maps=new)")
+		return
 	var strange: Array = Array(party).filter(func(c: String) -> bool: return not c in Config.CLASSES and c != Thief.ID)
 	if not PlayerBot.HANDS.has(hand) or not MAPS.has(at) or not strange.is_empty() or party.size() < 2 or Array(party).count("paladin") > 1 or gear != "basic" and not Config.READY_GEAR.has(gear) and not PlayerBot.HALF_GEAR.has(gear) \
 			or not Array(habits).all(func(h: String) -> bool: return h in ["never", "ready", "guard"]):
@@ -117,7 +131,7 @@ func _go() -> void:
 				"+".join(party), gear, hand, habit, s, t.result, t.seconds, t.downs, t.taunts, t.peels, t.peeled, t.boss, t.open * PlayerBot.TICK / maxf(t.seconds, 0.1), t.gained, t.by_taunt,
 				"/".join(t.taken), "" if t.given.is_empty() else " given=%s vows=%s" % ["/".join(t.given), ",".join(t.asked)]])
 		rows.append(_row(habit, all))
-	print("\n%s, %s, %s, %s, react %d, minds %s, %d potions, %d seeds\n%s\n" % [at, "+".join(party), gear, hand, react, minds, potions, seeds.size(), "\n".join(rows)])
+	print("\n%s, %s, %s, %s, %s, react %d, minds %s, %d potions, %d seeds\n%s\n%s\n" % [at, PlayerBot.seen_as(), "+".join(party), gear, hand, react, minds, potions, seeds.size(), "\n".join(rows), PlayerBot.said()])
 	quit(0)
 
 

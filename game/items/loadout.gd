@@ -87,13 +87,17 @@ func slot_of(id: StringName) -> int:
 	return NO_SLOT
 
 
-## What of it is not on him: item -> how many, every grade of it counted alike.
-func short_of(inv: Inventory) -> Dictionary[StringName, int]:
+## What of it is not on him, nor in `chests`: item -> how many, every grade of it counted alike.
+func short_of(inv: Inventory, chests: Array[WorldData.Chest] = []) -> Dictionary[StringName, int]:
 	var want: Dictionary[StringName, int] = wanted()
 	var out: Dictionary[StringName, int] = {}
 	for id: StringName in want:
-		if counts(id) and inv.count_of(id) < want[id]:
-			out[id] = want[id] - inv.count_of(id)
+		var has: int = inv.count_of(id)
+		for chest: WorldData.Chest in chests:
+			for s: ItemStack in chest.slots:
+				has += s.count if s != null and s.id == id else 0
+		if counts(id) and has < want[id]:
+			out[id] = want[id] - has
 	return out
 
 
