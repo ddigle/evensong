@@ -2,11 +2,11 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 // Now and then a small star over what somebody dropped (FineDrops.glint), in the picture's own dots: so small a thing is not found in the grass by its colour.
 uniform vec3 tint : source_color = vec3(1.0);
-// PROVISIONAL (by eye): how often and how long (s), how long its arms get (dots), and how much nearer than the thing it is in depth alone (units), before the grass.
+// PROVISIONAL (by eye): how often and how long (s), how long its arms get (dots), and how much nearer than the thing it is in depth alone (units), before the grass and what lies with it.
 const float EVERY = 2.6;
 const float LASTS = 0.5;
 const float ARM = 3.0;
-const float NEARER = 0.6;
+const float NEARER = 0.9;
 varying flat vec2 middle;
 varying flat float arm;
 

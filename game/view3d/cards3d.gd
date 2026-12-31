@@ -18,6 +18,8 @@ const BIG_ROWS: int = 5
 ## The cell of a figure of a class's own (TallFigure): a small one's, but a px in as many dots as the turned look has (MapCam.DOTS_PX). Rows of them lie under the
 ## others once there is such a figure: as many as may play together (Config.MAX_PLAYERS), and one.
 const FINE: int = int(MapCam.DOTS_PX)
+## PROVISIONAL: what lies farther than this from the player (px) presses no grass down: it is out of the picture.
+const LIES_WITHIN: float = 224.0
 const TALL: Vector2i = SMALL * FINE
 const TALL_COLS: int = 5
 const TALL_ROWS: int = 2
@@ -243,6 +245,7 @@ var eye: Vector3 = Vector3.ZERO
 var near: Rect2 = NEAR
 var _of: Dictionary[Node2D, Card] = {}
 var _plain: Array[Card] = []
+var _fallen: Array[Card] = []  # of _plain: what somebody dropped, in the picture's own dots
 var _alive: Array[Card] = []
 var _last: Dictionary[bool, Card] = {}  # _last_flame, by the size of cell, of frame
 var _last_on: int = -1
@@ -331,6 +334,7 @@ func leave() -> void:
 		_drop(c, true)
 	_of.clear()
 	_plain.clear()
+	_fallen.clear()
 	_alive.clear()
 	_over.clear()
 	_loose.clear()
@@ -351,6 +355,7 @@ func _left(n: Node) -> void:
 		var c: Card = _of[node]
 		_of.erase(node)
 		_plain.erase(c)
+		_fallen.erase(c)
 		_alive.erase(c)
 		_over.erase(c)
 		_loose.erase(c)
@@ -803,6 +808,12 @@ func _show_plain(c: Card) -> void:
 			if c.glint != null:
 				c.glint.free()
 			c.glint = FineDrops.glint(c.mesh) if c.fallen != null else null
+			if c.fallen != null:
+				_fallen.append(c)
+			else:
+				_fallen.erase(c)
+		if c.fallen != null:  # over a large thing in the very same place
+			c.mesh.set_instance_shader_parameter(&"fore", 0.0 if FineDrops.big(item) else FineDrops.PALM_NEARER)
 		var plant: bool = s.name.begins_with("VillagePlant")
 		c.rests = plant  # the bank's reeds under the jetty, not on it
 		var grows: bool = plant or s.name.begins_with("Gather_") or s.name.begins_with("Crop_")
@@ -1223,6 +1234,18 @@ func walkers() -> Dictionary[int, Vector2]:
 	for c: Card in _alive:
 		if c.mesh.visible and is_instance_valid(c.node) and (c.node is Player or c.node is Heretic or c.node is CreatureView):
 			out[c.node.get_instance_id()] = c.at
+	return out
+
+
+## What lies about near the player and presses the grass down (Decor3D.press): the nearest first, `most` of them. By instance id: where it is.
+func lying(most: int) -> Dictionary[int, Vector2]:
+	var near: Array[Card] = _fallen.filter(func(c: Card) -> bool: return is_instance_valid(c.node) and c.node.position.distance_to(hero_at) < LIES_WITHIN)
+	if near.size() > most:
+		near.sort_custom(func(a: Card, b: Card) -> bool: return a.node.position.distance_squared_to(hero_at) < b.node.position.distance_squared_to(hero_at))
+		near.resize(most)
+	var out: Dictionary[int, Vector2] = {}
+	for c: Card in near:
+		out[c.node.get_instance_id()] = c.node.position - Vector2(0.0, 0.5 * Config.TILE)
 	return out
 
 

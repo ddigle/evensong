@@ -503,7 +503,10 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, Farming.Field.new(1, 2, false, false, false).value()))
 	w.data.drops[990002] = WorldData.Drop.new(990002, &"log", 1, 0, (c + Vector2i(1, 0)) * Config.TILE)
 	w.items.update_drop(990002)
+	w.data.drops[990003] = WorldData.Drop.new(990003, &"crystal_earth", 1, 0, (c + Vector2i(1, 0)) * Config.TILE)  # in the very same place
+	w.items.update_drop(990003)
 	await await_frames(3)
+	_check_lying(view, where, (c + Vector2i(1, 0)) * Config.TILE)
 	var found: int = 0
 	for card: Cards3D.Card in view.cards._plain:
 		var s: Sprite2D = card.node as Sprite2D
@@ -518,8 +521,30 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 		check(card.as_far == (-1.0 if turned else 0.0), "%s: %s dot for dot" % [where, s.name])
 	check_eq(found, 2, "%s: the crop and the log have cards" % where)
 	w.apply_edit(EditLog.WorldEdit.drop_remove(990002))
+	w.apply_edit(EditLog.WorldEdit.drop_remove(990003))
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
 	await await_frames(1)
+	check(view.cards._fallen.is_empty() and view.cards.lying(4).is_empty(), "%s: nothing lies there any more" % where)
+
+
+## A log and a crystal dropped at `at`: over that place in the picture, as large as they are, the small one before the large one, on grass that lies down.
+func _check_lying(view: View3D, where: String, at: Vector2) -> void:
+	var fore: Dictionary[StringName, float] = {}
+	for c: Cards3D.Card in view.cards._fallen:
+		var off: Vector3 = c.mesh.position - view.ground.at(at)
+		var tilt: Basis = Basis(Vector3.UP, MapCam.now.yaw) * Basis(Vector3.RIGHT, -MapCam.now.angle)
+		check(absf(off.dot(tilt.x)) < 0.02 and absf(off.dot(tilt.y)) < 0.15, "%s: %s lies where it was dropped (%.2f, %.2f)" % [where, c.node.name, off.dot(tilt.x), off.dot(tilt.y)])
+		var much: Variant = c.mesh.get_instance_shader_parameter(&"fore")
+		fore[c.node.name] = much
+		check_eq(c.mesh.scale.x, 0.5 if c.node.name == &"Drop_990002" else 0.25, "%s: %s: a dot of it a dot of the picture" % [where, c.node.name])
+	check_eq(fore.size(), 2 if MapCam.now.dotted else 0, "%s: how many lie there" % where)
+	if fore.size() == 2:
+		check(fore[&"Drop_990003"] > fore[&"Drop_990002"], "%s: the crystal is seen on the log" % where)
+	if view.decor == null:
+		return
+	check_eq(view.decor._pressed.size(), fore.size(), "%s: the grass knows of them" % where)
+	var told: Variant = Decor3D._mat.get_shader_parameter(&"lies_n")
+	check_eq(told, fore.size(), "%s: so does its material" % where)
 
 
 ## What the signs on the ground lie on knows where their picture lies, and cuts its steps where the dots are finer than its px (signed.gdshaderinc).

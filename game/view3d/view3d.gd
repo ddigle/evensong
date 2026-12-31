@@ -1527,6 +1527,7 @@ func _follow(delta: float) -> void:
 	cards.speech.visible = not _dusk.visible
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
+		decor.press(cards.lying(Decor3D.PRESSED), delta)
 	cards.follow(middle, delta)
 	flames.follow(cards)  # after them: a torch that has just come down has its fire at once
 	grows.follow(self, delta)

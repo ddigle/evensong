@@ -12,6 +12,8 @@ const IN_ARMS: Array[ItemDB.Kind] = [ItemDB.Kind.TOOL, ItemDB.Kind.ARMOR, ItemDB
 const IN_ARMS_TOO: Array[StringName] = [&"log", &"planks", &"stone_block", &"hide_fine", &"hide_worn"]
 const IN_PALM: Array[StringName] = [&"torch"]
 ## A dot of the outline is no brighter than this (its red, green and blue, 0..255, together).
+## PROVISIONAL (by eye): how much nearer (units, in depth alone) what fits a palm is drawn, so that it is seen on a large thing dropped in the same place.
+const PALM_NEARER: float = 0.2
 const DARK: int = 210
 ## Colours nearer than this (of 255, all channels together) are one line's.
 const ALIKE: int = 24

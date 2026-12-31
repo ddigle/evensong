@@ -16,6 +16,10 @@ const FILL_USEC: int = 1800
 ## What a map shows from its first frame on: the squares this near its middle (parts of the picture's size, each way): what the leaning camera sees and a little more. The whole map at once took 0.24 s.
 const FIRST: Vector2 = Vector2(0.73, 0.83)
 const FEET: int = 16  # card.gdshader's
+const PRESSED: int = 16  # card.gdshader's LIES
+const DOWN_SEC: float = 0.12  # PROVISIONAL (by eye): how long the grass takes to lie down under what is dropped, and
+const UP_SEC: float = 0.6  # to rise when it is picked up
+const BEFORE_IT: float = 5.0  # PROVISIONAL (by eye): the grass lies down round a place so far (px) toward the camera from it: that is the grass that hides it
 const RISE: float = 2.2  # PROVISIONAL (by eye): how fast the grass rises behind someone (a second)
 ## PROVISIONAL (by eye): over how long the plants of cleansed land (and the dead ones of land just taken) come up, each tile at a time of its own (seconds).
 const COMES_UP: float = 1.6
@@ -71,6 +75,8 @@ var view: DecorView
 var _data: WorldData
 var ground: Ground3D
 var _rev: int = 0
+var _pressed: Dictionary[int, Vector3] = {}  # by instance id: where something lies and how far the grass is down there (0 .. 1)
+var _lain: int = -1  # how many the grass was told of; -1: the material is all maps' and may still know of another's
 var _trod: Dictionary[int, Vector2] = {}  # by instance id: a foe is gone when it dies
 var _due: Array[Vector2i] = []
 var _came: bool = true  # the next frame is the map's first
@@ -242,6 +248,31 @@ static func _off(k: Vector2i, here: Vector2i) -> int:
 ## What gives way to a warning on the ground (Flat3D.tell_signs).
 func told() -> Array[ShaderMaterial]:
 	return [_mat]
+
+
+## The grass lies down where something small was dropped (`what`: Cards3D.lying), which it would hide, and rises when that is gone.
+func press(what: Dictionary[int, Vector2], delta: float) -> void:
+	if what.is_empty() and _pressed.is_empty() and _lain == 0:
+		return
+	for n: int in what:
+		var k: float = _pressed[n].z if _pressed.has(n) else 0.0
+		_pressed[n] = Vector3(what[n].x, what[n].y, minf(k + delta / DOWN_SEC, 1.0))
+	var lies: PackedVector4Array = []
+	for n: int in _pressed.keys():
+		var p: Vector3 = _pressed[n]
+		if not what.has(n):
+			p.z -= delta / UP_SEC
+			_pressed[n] = p
+			if p.z <= 0.0:
+				_pressed.erase(n)
+				continue
+		if lies.size() < PRESSED:
+			var here: Vector3 = ground.at(Vector2(p.x, p.y) + MapCam.now.on_map(Vector2(0.0, BEFORE_IT)))
+			lies.append(Vector4(here.x, here.z, p.z, 0.0))
+	_lain = lies.size()
+	_mat.set_shader_parameter(&"lies_n", _lain)
+	lies.resize(PRESSED)
+	_mat.set_shader_parameter(&"lies", lies)
 
 
 ## The grass gives way to whoever walks through it (`who`: Cards3D.walkers), and rises again behind them: each has a place that comes after them.
