@@ -128,7 +128,7 @@ func muzzle() -> Vector2:
 
 func show_now() -> void:
 	if who.action != _does:
-		_up = 0.0 if _does == RigData.Anim.DEATH else LONG_AGO
+		_up = RISE_TICKS * (1.0 - minf(_since / KNEEL_TICKS, 1.0)) if _does == RigData.Anim.DEATH else LONG_AGO  # helped up at once: from as far as he had come
 		_does = who.action
 		_since = 0.0
 	if not _rises():  # and once he has gone he does not begin again

@@ -356,7 +356,7 @@ static func bodied() -> Dictionary:
 	of["layers"] = ["back:torch", "body", "body:armed", "front:iron", "front:torch", "glow:torch"]
 	var all: Array = of["anims"]["sword"]["cells"]["body"]
 	of["anims"]["sword"]["cells"] = {"body:armed": all}
-	of["anims"]["idle"]["cells"]["body:armed"] = all
+	of["anims"]["idle"]["cells"]["body:armed"] = all.duplicate(true)
 	for l: String in ["back:torch", "front:iron", "front:torch", "glow:torch"]:
 		of["anims"]["idle"]["cells"][l] = range(10).map(func(i: int) -> Array: return [1.0, float(i), 12.0, 40.0, 90.0, 30.0])
 	return of
@@ -398,7 +398,8 @@ func _check_bodies() -> void:
 	var gap: Dictionary = bodied()
 	gap["anims"]["sword"]["cells"]["body:armed"][3] = []
 	var unarmed: Dictionary = bodied()
-	unarmed["anims"]["idle"]["cells"].erase("body")
+	var idle: Dictionary = unarmed["anims"]["idle"]["cells"]
+	idle.erase("body")
 	check(bare(gap) == null and bare(unarmed) == null, "a frame of it without a body, or nothing to stand by with empty hands: it is none")
 
 
@@ -412,8 +413,9 @@ func _check_down() -> void:
 	var m: TallSheet.Move = s.moves[TallActs.DOWN]
 	check_eq([0, 5, 6, 23, 24, 43, 44, 63, 64, 84].map(func(t: int) -> int: return TallActs.down(m, t, 24.0)), [0, 0, 1, 3, 4, 4, 5, 5, 4, 5], "down once, and then it breathes")
 	check_eq([0, 4, 5, 17, 99].map(func(t: int) -> int: return TallActs.up(m, t, 18.0)), [3, 3, 2, 0, 0], "up: the same, back")
-	for wrong: Array in [["enter", 6.0], ["enter", -1.0], ["ticks", 0.0]]:
+	for wrong: Array in [["enter", 6.0], ["enter", -1.0], ["enter", null], ["enter", "4"], ["ticks", 0.0]]:
 		var bad: Dictionary = said({"idle": [2, 24.0, 0.0], "down": [6, 20.0, 0.0]})
+		bad["anims"]["down"]["enter"] = 4.0
 		bad["anims"]["down"][wrong[0]] = wrong[1]
 		check(TallSheet.made(picture(bad), bad, "test") == null, "down with %s %s: it is none" % wrong)
 	TallSheet._known[WHO] = s
@@ -452,10 +454,23 @@ func _check_down() -> void:
 		f.went(Vector2(6.0, 0.0), 1.0 / 60.0, Vector2.RIGHT, false)
 	f.show_now()
 	check(f.seen_move() == TallSheet.IDLE, "and where he stops he does not get up again")
+	for ticks: float in [1.0, 13.0] as Array[float]:  # of the 24 it takes down, and back in 18
+		c.show_action(RigData.Anim.DEATH, 0)
+		f.show_now()
+		f._process(ticks / Config.NET_TICK_RATE)
+		var deep: int = TallActs.down(m, ticks, TallFigure.KNEEL_TICKS)
+		c.end_action()
+		f.show_now()
+		check(c.seen_body().region_rect == _shows(m, deep), "helped up after %d ticks he rises from where he had come to, frame %d" % [ticks, deep])
+	c.show_action(RigData.Anim.HURT, 0)
+	f.show_now()
+	c.end_action()
+	f.show_now()
+	check(f.seen_move() == TallSheet.IDLE, "struck as he rises, he does not begin again")
 	c.show_action(RigData.Anim.DEATH, 0)
 	c.be_tall(false)
 	c.be_tall(true)
-	check(c.tall.seen_move() == TallActs.DOWN and c.seen_body().region_rect.position.y >= _shows(m, 4).position.y, "who was never seen up is there already")
+	check(c.tall.seen_move() == TallActs.DOWN and c.seen_body().region_rect in [_shows(m, 4), _shows(m, 5)], "who was never seen up is there already")
 	_end(c)
 
 
@@ -597,6 +612,23 @@ func _check_hand(p: Player) -> void:
 	check_eq(_seen(p.character), staff, "and his own again")
 
 
+## What he throws is in his hand till it flies; what he only makes with a throw's movement does not leave it.
+func _check_throw(p: Player) -> void:
+	p.action_anim = RigData.Anim.THROW
+	p.action_item = TorchThrow.TORCH
+	p.action_skill = &""
+	var flies: int = Player.impact_tick_of(TorchThrow.TORCH, RigData.Anim.THROW)
+	for row: Array in [[flies - 1, TorchThrow.TORCH], [flies, &""], [flies + 9, &""]]:
+		p.action_tick = row[0]
+		check_eq(p.wielded_id(), row[1], "a torch, thrown on tick %d, on tick %d" % [flies, row[0]])
+	p.action_skill = &"healing_mist"
+	check_eq(TallActs.held(WHO, p.wielded_id()), &"basic", "his weapon stays")
+	p.action_anim = -1
+	p.action_tick = 0
+	p.action_item = &""
+	p.action_skill = &""
+
+
 ## So many ticks of the rules in which `p` does nothing (his own input is off here), and a frame after them.
 func _ticks(p: Player, n: int) -> void:
 	for i: int in n:
@@ -678,9 +710,19 @@ func _check_turned(main: Main, view: View3D) -> void:
 	await await_frames(2)
 	await _check_hand(p)
 	check(mine.glows.has(p.character.tall.parts[&"glow:basic"]) and not mine.glows.has(p.character.tall.parts[&"front:basic"]), "what shines of his staff does on his card, and no more")
+	# The body that holds his staff, and with a torch the other: his card goes by the one that is seen.
+	TallSheet._known[WHO] = bare(bodied())
+	p.character.tall.wear()
+	for row: Array in [[&"basic", TallSheet.ARMED, false], [&"torch", TallSheet.BODY, true]]:
+		p.character.wields = row[0]
+		await await_frames(2)
+		check_eq([p.character.seen_body(), mine.walks], [p.character.tall.parts[row[1]], p.character.tall.parts[row[1]]], "with %s in his hand" % row[0])
+		check_eq(p.character.tall.parts[&"glow:torch"].visible, row[2], "and its flame")
+	check(mine.glows.has(p.character.tall.parts[&"glow:torch"]) and mine.shade.w > 0.5, "which shines, over the dark at his feet")
 	TallSheet._known[WHO] = whole()
 	p.character.tall.wear()
 	await await_frames(2)
+	_check_throw(p)
 	main.travel(Config.MAP_DUNGEON)
 	await await_frames(4)
 	check(MapCam.now == MapCam.MA and main.player.character.tall != null and view.cards._of[main.player].tall, "on another map too")

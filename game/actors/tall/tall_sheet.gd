@@ -12,7 +12,8 @@ extends RefCounted
 ##                  in a movement that has it, while he has a weapon of its class there, whatever its tier: the body as it holds one, the basic one drawn in.
 ##                  "back:iron", "front:iron" and the like are what is in its hand, of one kind: they are in it only as he has that one there (TallActs.held: one
 ##                  of KINDS, or another thing by its name, "front:torch"), each as much of it as the hand and the body leave to be seen in that frame. A movement
-##                  without the better weapon has "basic"'s; of what it has none at all, its hand is empty. "glow:iron", or "glow" that is always there: the dots
+##                  without the better weapon has "basic"'s; of what it has none at all, its hand is empty (but in a movement that has "body:armed" alone he is seen
+##                  with his weapon, whatever he holds). "glow:iron", or "glow" that is always there: the dots
 ##                  that shine by themselves, by night too (a lantern's panes, a torch's flame); as dark as they are by day
 ##   rows           8: it has pictures of its own to the left too, in all of anims, and nothing of it is mirrored; without it, it has five of them, or three
 ##   anims          by name; "idle" there must be, "walk" and "run" each stands in for the other, and idle for both. What it does goes by TallActs.SHOWN, and
@@ -20,7 +21,7 @@ extends RefCounted
 ##     frames          how many
 ##     ticks           how long each is shown (60 a second); or dots_per_cycle: how far it goes over the ground while all of them are shown once. What it does
 ##                     needs neither: that is over with the rules'
-##     enter           of "down": how many of its frames, the first ones, take it onto its knee, once, in TallFigure.KNEEL_TICKS; the others are shown over and
+##     enter           of "down", which must say it: how many of its frames, the first ones, take it onto its knee, once, in TallFigure.KNEEL_TICKS; the others are shown over and
 ##                     over, by `ticks`, as long as it stays there. It gets up by the first ones, the other way round
 ##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
 ##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff
@@ -181,7 +182,7 @@ func _add(m: StringName, said: Dictionary) -> String:
 	a.way = _number(said, "dots_per_cycle", 0.0)
 	var cells: Dictionary = said.get("cells", {})
 	a.enter = roundi(_number(said, "enter", 0))
-	if a.frames < 1 or m in [IDLE, WALK, RUN] and a.ticks < 1 and a.way <= 0.0 or m == TallActs.DOWN and a.ticks < 1 or not (cells.has(String(BODY)) or cells.has(String(ARMED))):
+	if a.frames < 1 or m in [IDLE, WALK, RUN] and a.ticks < 1 and a.way <= 0.0 or m == TallActs.DOWN and (a.ticks < 1 or not (said.get("enter") is float or said.get("enter") is int)) or not (cells.has(String(BODY)) or cells.has(String(ARMED))):
 		return "no frames, no time or no body"
 	if a.enter < 0 or a.enter >= a.frames:
 		return "%d of %d frames to begin with" % [a.enter, a.frames]
