@@ -92,9 +92,9 @@ func paths() -> PackedStringArray:
 	return out
 
 
-func rock(gate: Vector4) -> ShaderMaterial:
+func rock() -> ShaderMaterial:
 	return material("rock", {&"atlas": own("stones"), &"ways": own("stones", "_n"), &"top_": own("top"), &"top_n": own("top", "_n"), &"raw_": own("raw"), &"raw_n": own("raw", "_n"),
-		&"near_": 1.5, &"air": 0.30, &"night": color(NIGHT), &"lip": Vector2(0.9, 3.0), &"gate": gate})
+		&"near_": 1.5, &"air": 0.30, &"night": color(NIGHT), &"lip": Vector2(0.9, 3.0)})
 
 
 func cut() -> ShaderMaterial:
