@@ -14,11 +14,12 @@ const BOSS_ROOM: int = 220
 const CLASS_INFO_WIDTH: int = 208
 const DIRS: PackedStringArray = ["res://actors", "res://combat", "res://core", "res://items", "res://net", "res://ui", "res://world"]
 ## WHY_* constants that answer no key press, so the HUD never says them: where the merchant may come down (items/merchant.gd: the rule
-## picks another place), and why a lost host's altar was put back (a log line).
+## picks another place), why a lost host's altar was put back (a log line), and that a villager wants nothing more for the belfry (he talks of other things).
 const NOT_A_KEY: Dictionary[String, Array] = {
 	"res://items/merchant.gd": ["WHY_SURFACE", "WHY_NO_ALTAR", "WHY_DARK", "WHY_ALTAR", "WHY_NOT_OPEN", "WHY_NOT_GRASS", "WHY_GROWING",
 		"WHY_DROP", "WHY_UNREACHABLE"],
 	"res://core/main.gd": ["WHY_RESTORED_HOST_LEFT"],
+	"res://world/belfry.gd": ["WHY_NONE"],
 }
 ## ● gameplay-design §7 R79: items of the altar's second tier.
 const R79: Array[StringName] = [&"ingot_silver", &"sword_t2", &"bow_t2", &"holy_light_t2", &"pickaxe_t2", &"sickle_t2", &"armor_t2"]
