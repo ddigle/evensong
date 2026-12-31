@@ -8,12 +8,16 @@ const FOE: String = "foe_knife"
 func run() -> Array[String]:
 	var kept: Dictionary[String, TallSheet] = TallSheet._known
 	TallSheet._known = none()
+	for kind: StringName in Config.HERETIC_KINDS:  # these names are asked for by themselves
+		for which: String in ["", "_elite", "_a", "_b", "_elite_a", "_elite_b"] as Array[String]:
+			TallSheet._known["foe_%s%s" % [kind, which]] = null
 	_check_form()
 	var kind_was: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
 	MapCam.asked = true
 	MapCam.use(MapCam.MA)
 	_check_foe()
+	_check_two()
 	_check_folk()
 	_check_faces()
 	MapCam.asked = false
@@ -200,6 +204,66 @@ func _check_foe() -> void:
 		"as he is now, and not as he was when he took the other (%s)" % [back])
 	v.queue_free()
 	_check_kinds()
+
+
+## ● R131: two figures of a kind, mixed in one pack by their ids alone.
+func _check_two() -> void:
+	for by: int in [1, 2] as Array[int]:  # a pack comes up with one id after another, or in turn with others of another kind
+		for first: int in range(1, 41):
+			var faces: Array = range(4).map(func(i: int) -> int: return TallFoe.face_of(first + i * by))
+			check(faces.count(0) == 2 and faces.count(1) == 2, "four from %d on, %d apart: two and two (%s)" % [first, by, faces])
+	check(TallFoe.face_of(0xFFFFFFFF) in [0, 1], "the last id there can be")
+	var ones: Array[Heretic] = [_one(4), _one(6)]
+	check(TallFoe.face_of(4) == 0 and TallFoe.face_of(6) == 1 and TallView.sheet_of(ones[0]) == null and TallView.sheet_of(ones[1]) == null, "no sheet: small bodies")
+	var a: TallSheet = _made(foe())
+	var b: TallSheet = _made(foe())
+	var plain: TallSheet = _made(foe())
+	TallSheet._known[FOE + "_b"] = b
+	check(TallView.sheet_of(ones[0]) == b and TallView.sheet_of(ones[1]) == b, "one of the two: it shows them all")
+	TallSheet._known[FOE] = plain
+	check(TallView.sheet_of(ones[0]) == plain and TallView.sheet_of(ones[1]) == b, "the one of no face for who has not his own")
+	TallSheet._known[FOE + "_a"] = a
+	check(TallView.sheet_of(ones[0]) == a and TallView.sheet_of(ones[1]) == b, "both: each his own")
+	var early: Dictionary = foe()
+	early["anims"]["attack"]["lands"] = 0.0
+	TallSheet._known[FOE + "_b"] = _made(early)
+	TallSheet._known[FOE] = null
+	check(TallView.sheet_of(ones[1]) == a, "his does not show his arm go up: the other's, which does")
+	TallSheet._known[FOE + "_a"] = _made(_with(foe(), "back:load"))
+	TallSheet._known[FOE + "_b"] = b
+	check(TallView.sheet_of(ones[1]) == b, "with nothing on his back")
+	ones[1]._sim.laden = true
+	ones[1].show_sim(ones[1]._sim)
+	check(TallView.sheet_of(ones[1]) == TallSheet._known[FOE + "_a"], "and with a load that his sheet has not: the other's, which has it")
+	ones[0]._sim.elite = true
+	ones[0].show_sim(ones[0]._sim)
+	check(TallView.sheet_of(ones[0]) == null, "an elite is not shown by an ordinary one's")
+	TallSheet._known[FOE + "_elite_b"] = plain
+	check(TallView.sheet_of(ones[0]) == plain, "by an elite's of the other face")
+	TallSheet._known[FOE + "_elite_a"] = b
+	check(TallView.sheet_of(ones[0]) == b, "and by his own")
+	for v: Heretic in ones:
+		v.queue_free()
+	for which: String in ["_a", "_b", "_elite_a", "_elite_b"] as Array[String]:
+		TallSheet._known[FOE + which] = null
+	for elite: bool in [false, true]:
+		var all: Array[String] = TallFoe.names_of(HereticSim.HOUND, elite, 0)
+		var kept: Array = all.map(func(who: String) -> TallSheet: return TallSheet._known[who])
+		for who: String in all:
+			TallSheet._known.erase(who)
+		TallFoe.warm([HereticSim.HOUND])
+		check(all.size() == 3 and all.all(func(who: String) -> bool: return TallSheet._known.has(who)), "all of them are read before the first comes (%s)" % [all])
+		for i: int in all.size():
+			TallSheet._known[all[i]] = kept[i]
+
+
+## One with that id, seen.
+func _one(id: int) -> Heretic:
+	var h: HereticSim = _sim(HereticSim.KNIFE)
+	h.id = id
+	var v: Heretic = add_node(Heretic.new()) as Heretic
+	v.show_sim(h)
+	return v
 
 
 ## Every kind, with what its blow is: seen to land when it does, and no error in whatever it does.
