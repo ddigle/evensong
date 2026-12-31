@@ -339,7 +339,7 @@ var _way_maps: Dictionary[Vector2i, WayMap] = {}
 var tricks_on: bool = false
 ## Whether the lamps of the pilgrims' road keep enemies from coming up (kept_quiet): Main's alone, as a session shows nothing of that road yet.
 var road_on: bool = false
-## ● R124 (MixedDay): whether the second dungeon has its days with a heretics' kind among the corrupted (offline so far), and the kind a bot or a test has there
+## ● R124 (MixedDay): whether the second dungeon has its days with a heretics' kind among the corrupted (Main, SessionHost), and the kind a bot or a test has there
 ## whatever the day (&"": the day's).
 var mixed_on: bool = false
 var mixed_as: StringName = &""
@@ -1009,6 +1009,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 				procession.priest.prayer = maxi(procession.prayed, 1) if procession.priest.praying else 0
 		if snuffer != null:
 			edits.append_array(snuffer.step(self, players))
+			if snuffer.him != null:
+				snuffer.him.prayer = snuffer.stood
 		if runner != null:
 			runner.step(self)
 		if hauler != null:
@@ -1304,6 +1306,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		_tick_poison(h)  # M6a
 	if h.alert_ticks > 0:
 		h.alert_ticks -= 1  # R84: the shooter it noticed fades
+	h.startled = maxi(h.startled - 1, 0)
 	if h.taunt_ticks > 0:
 		h.taunt_ticks -= 1  # M9a: the taunt runs out
 		if h.taunt_ticks == 0 or not _up_here(h.taunt_by, players):

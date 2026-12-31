@@ -47,12 +47,15 @@ func _near(got: PackedFloat64Array, want: PackedFloat64Array, what: String) -> v
 
 func _check_camera() -> void:
 	var cam: MapCam = MapCam.LAND
-	_near(_numbers("cam.gdshaderinc", "LOOK_FROM"), [0.0, sin(cam.angle), cos(cam.angle)], "the way to the camera")
-	var deep: float = MapCam.FIGURE_PX * Ground3D.PX * cos(cam.angle) / (cam.share * 2.0 * tan(deg_to_rad(cam.fov / 2.0)))
-	_near(_numbers("cam.gdshaderinc", "PLAY_DEEP"), [deep], "how far before the camera the player stands")
+	var from: Vector3 = cam.back()
+	_near([from.x, from.y, from.z], [0.0, 0.46330, 0.88620], "the way to the camera, as the art was made with")
+	var play: Vector4 = cam.play()
+	_near([play.x, play.y, play.z, play.w], [25.749, 1.12924, 1.18560, 1.0], "how deep the player stands, how deep and how far hidden what lies behind him, a blur")
+	_near([cam.edge().x, cam.edge().y], [6.943, 1.126], "the picture's lower edge")
+	check_eq(MapCam.MA.play().w, 0.0, "the turned look has no blur")
 	var l: Village.Layout = Village.layout(KIND)
-	var from: Vector2 = -l.land.middle - Vector2(0.5, 0.5)
-	_near(_numbers("cam.gdshaderinc", "LAND"), [from.x, from.y, from.x + l.size.x, from.y + l.size.y], "the village's land")
+	var at: Vector2 = -l.land.middle - Vector2(0.5, 0.5)
+	_near(_numbers("cam.gdshaderinc", "LAND"), [at.x, at.y, at.x + l.size.x, at.y + l.size.y], "the village's land")
 
 
 ## The houses' places in the window's shader are the layout's: each foot blocks.

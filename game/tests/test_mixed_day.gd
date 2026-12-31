@@ -86,7 +86,7 @@ func _check_rolls() -> void:
 	var plain: Arena = _arena(4, day)
 	plain.mixed_on = false
 	var as_ever: Dictionary[StringName, int] = _shares(plain)
-	check(plain.mixed_kind() == &"" and as_ever.size() == 3 and not as_ever.has(kind), "not switched on (a session's): as ever (%s)" % [as_ever])
+	check(plain.mixed_kind() == &"" and as_ever.size() == 3 and not as_ever.has(kind), "not switched on: as ever (%s)" % [as_ever])
 	a.data.progress.day = _next(4, day, false)
 	check(a.mixed_kind() == &"" and _shares(a) == as_ever, "another day: as ever")
 	a.mixed_as = HereticSim.PRIEST
