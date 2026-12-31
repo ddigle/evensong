@@ -7,7 +7,7 @@ extends RefCounted
 ##   --join=<address>[:<port>]    join a session
 ##   --class=<name>               local player class: paladin | miner | archer | cleric | herbalist
 ##                                (default Config.DEFAULT_CLASS)
-##   --seed=<n>                   world seed (default NewMap.start_seed)
+##   --seed=<n>                   world seed (default Config.DEFAULT_SEED)
 ##   --screenshot=<file.png>      save the root viewport after --frames frames, then quit
 ##   --frames=<n>                 frames to wait before the screenshot (default 10)
 ##   --scale=<n>                  window size = 480x270 x n (ignored with --headless)
@@ -259,7 +259,7 @@ var join: bool = false
 var port: int = Config.DEFAULT_PORT
 var join_address: String = ""
 var class_id: String = ""
-var world_seed: int = NewMap.start_seed()
+var world_seed: int = Config.DEFAULT_SEED
 var screenshot: String = ""
 var frames: int = DEFAULT_FRAMES
 var scale: int = 0

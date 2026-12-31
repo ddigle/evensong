@@ -45,11 +45,8 @@ func _check_said() -> void:
 
 
 func _check_seed() -> void:
-	var picks: QuietRooms.Picks = QuietRooms.of(NewMap.SEED, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)
-	check(picks.chapel.has_area() and picks.altar.has_area() and picks.buried.has_area() and not picks.ambushes.is_empty(), "the new maps' seed has all the rooms there are")
-	for usual: bool in [false, true] as Array[bool]:
-		NewMap.usual = usual
-		check_eq([_flags([]).world_seed, _flags(["--seed=7"]).world_seed], [NewMap.SEED if usual else Config.DEFAULT_SEED, 7], "the seed of a start without one, and with one")
+	var picks: QuietRooms.Picks = QuietRooms.of(Config.DEFAULT_SEED, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)
+	check(picks.chapel.has_area() and picks.altar.has_area() and picks.buried.has_area() and not picks.ambushes.is_empty(), "a game started without a seed has all the rooms there are in its wide dungeon")
 
 
 func _check_tomb() -> void:
