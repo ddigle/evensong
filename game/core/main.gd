@@ -369,6 +369,7 @@ var road_wanted: Array[Vector2i] = []
 var _road_places: Array = []  # the places those are for
 var _road_lit: Dictionary[Vector2i, bool] = {}  # its places, and whether a lamp stood by each when last looked
 var _road_out: Dictionary[Vector2i, bool] = {}  # those whose lamp was put out by then (R124)
+var lamp_night: LampNight = LampNight.new()
 var _road_told: Vector2i = Vector2i(-1, Pilgrim.Night.NONE)  # the night's day and how it stood when last told of
 var _thanked_in: WorldProgress = null  # the world whose pilgrim's thanks were last seen, those (WorldProgress.road), and the day of one still to be told of
 var _thanked_for: int = 0
@@ -2222,6 +2223,9 @@ func _break_day(stood: Array[StringName]) -> void:
 	for p: Player in players_on(Config.MAP_SURFACE):
 		bodies.append(p.sim_position)
 	var farm: Farm = farms.get(Config.MAP_SURFACE)
+	if visit != null:
+		visit.night_end = lamp_night.ends(land.data)
+		visit.night_told_on = sky_day()
 	var put: Callable = func(e: EditLog.WorldEdit) -> void:
 		land.apply_edit(e)
 		if farm != null and e.kind == EditLog.Kind.CELL:
@@ -2314,6 +2318,9 @@ func step_road() -> void:
 			if c.x >= 0:
 				road_wanted.append(c)
 	_note_road(all, day)
+	var a: Arena = arenas.get(Config.MAP_SURFACE, null)
+	if a != null and a.snuffer != null and day_clock.ticks >= Config.DAY_TICKS:
+		lamp_night.look(a.snuffer.him, _road_out.size())
 
 
 ## What the pilgrim left as he went (PilgrimRoad.thank), alone, on a host and on a guest: the world remembers one more place he thanked for. Whichever map
@@ -2442,6 +2449,7 @@ func step_folk() -> void:
 			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
 			hello = VillagerHello.new()
 			straw_word = StrawWord.new()
+			lamp_night = LampNight.new()
 			_plots_told.clear()
 			_plots_waited = 0
 		_folk_kind = kind
@@ -2652,6 +2660,8 @@ func _step_hello(here: bool) -> void:
 		tonight = visit.tells_of_new_rare(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_deer(id, p)
+	if tonight.is_empty() and not asks:  # who wants something of him says that first
+		tonight = visit.tells_of_night(p)
 	if tonight.is_empty():
 		tonight = NamesKo.villager_hello(id, asks, day_clock.phase(), weather().kind(), visit.today)
 		if asks and visit.hears(tonight) and _may_remark(id):
@@ -4523,11 +4533,11 @@ func put_test_boss(options: CliOptions) -> void:
 	print("%s test at=%d,%d" % [_boss_tag(f), tile.x, tile.y])
 
 
-## --test-room (offline): in the iron gear in an ambush room (Ambush), about to spring.
+## --test-room (offline): in the iron gear in an ambush room (Ambush; with ":1" or ":2" its others come, Config.AMBUSH_OTHERS), about to spring.
 func put_test_room(options: CliOptions) -> void:
 	if options.test_room.is_empty() or _in_session():
 		return
-	var map: int = {"ambush2": Config.MAP_DUNGEON2, "tomb": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room, Config.MAP_DUNGEON)
+	var map: int = {"ambush2": Config.MAP_DUNGEON2, "tomb": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room.get_slice(":", 0), Config.MAP_DUNGEON)
 	if current_map != map:
 		travel(map)
 	if not ensure_combat(map):
@@ -4579,6 +4589,7 @@ func put_test_room(options: CliOptions) -> void:
 	elif options.test_room == "runner":
 		player.teleport(a.runner.end_of_fight_for_test(a))
 	else:
+		a.ambush.always = options.test_room.get_slice(":", 1).to_int() if options.test_room.contains(":") else -1
 		player.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	camera.follow()
 
