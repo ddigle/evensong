@@ -337,12 +337,12 @@ static func _build_chain() -> void:
 		_build_blades()
 
 
-## A talent cut into a piece of silver gear, at the anvil (Talents): a row for each class's own weapon and for the armour.
+## A talent cut into a piece of silver gear, at the anvil (Talents): a row for each class's own weapon, for the armour and for the hat.
 static func _add_talents() -> void:
 	for rune: int in range(1, Talents.LAST + 1):
 		var owners: Dictionary[StringName, PackedStringArray] = {}
 		for class_id: String in Config.CLASSES:
-			for item: StringName in [Vow.silver(class_id), &"armor_t2"] as Array[StringName]:
+			for item: StringName in [Vow.silver(class_id), &"armor_t2", &"hat_t2"] as Array[StringName]:
 				if Talents.fits(item, rune):
 					owners[item] = PackedStringArray([class_id]) if not Gear.is_armor(item) else PackedStringArray()
 		for item: StringName in owners:
@@ -560,6 +560,21 @@ static func own_first(rows: Array[Recipe], class_id: String) -> Array[Recipe]:
 	var own: Callable = func(r: Recipe) -> bool: return not r.is_repair() and not r.enchants() and not weapon.is_empty() and Gear.base(r.output) == weapon
 	var out: Array[Recipe] = rows.filter(own)
 	out.append_array(rows.filter(func(r: Recipe) -> bool: return not own.call(r)))
+	return out
+
+
+## `rows` with the talents `cuts` in them, each under the row that makes its piece (as a vow stands under its call); at the end where there is none.
+static func under_their_gear(rows: Array[Recipe], cuts: Array[Recipe]) -> Array[Recipe]:
+	var out: Array[Recipe] = []
+	var left: Array[Recipe] = cuts.duplicate()
+	for r: Recipe in rows:
+		out.append(r)
+		if r.is_repair() or r.enchants():
+			continue
+		var its: Array[Recipe] = left.filter(func(c: Recipe) -> bool: return c.output == r.output)
+		out.append_array(its)
+		left = left.filter(func(c: Recipe) -> bool: return not its.has(c))
+	out.append_array(left)
 	return out
 
 
