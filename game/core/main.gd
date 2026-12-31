@@ -5497,6 +5497,7 @@ func _update_trick_names() -> void:
 ## PROVISIONAL (by eye): a heretics' shrine that stands so near (tiles) has its name over it, so high over its near edge (px), looked for every so many ticks.
 const SHRINE_NAME_TILES: int = 7
 const SHRINE_HIGH: Dictionary[int, float] = {WorldData.PLACEABLE_SHRINE: 62.0, WorldData.PLACEABLE_ASH_SHRINE: 24.0}
+const SHRINE_TOP: Dictionary[int, float] = {WorldData.PLACEABLE_SHRINE: 54.0, WorldData.PLACEABLE_ASH_SHRINE: 20.0}  # of the solid itself, px over its ground
 const SHRINE_LOOK_TICKS: int = 10
 
 
@@ -5508,11 +5509,13 @@ func _name_shrine() -> void:
 		if _spread_runs() and player.vitals.alive() else Rect2i()
 	var words: String = ""
 	var high: float = 0.0
+	var top: float = 0.0
 	if at.has_area():
 		var kind: int = player.data.get_value(WorldData.Layer.PLACEABLE, at.position)
 		words = NamesKo.SHRINE_NAMES[kind]
 		high = SHRINE_HIGH[kind]
-	hud.shrine_name.show_over(words, at, high)
+		top = SHRINE_TOP[kind]
+	hud.shrine_name.show_over(words, at, high, top)
 
 
 ## The cells of the heretics' shrine that stands nearest to `c` in `d`, its middle within `reach` tiles (none: no area).
