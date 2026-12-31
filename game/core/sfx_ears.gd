@@ -371,9 +371,13 @@ static func _placeable_event(now: int, was: int) -> StringName:
 		return &"tree_fall"
 	if now == WorldData.PLACEABLE_SHRINE_BROKEN or now == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 		return &"shrine_break"
+	if now == WorldData.PLACEABLE_LANTERN_OUT:
+		return &"lamp_out"
+	if was == WorldData.PLACEABLE_LANTERN_OUT and now == WorldData.PLACEABLE_LANTERN:
+		return &"lamp_lit"
 	if PUT.has(now):
 		return PUT[now]
-	return &"demolish" if PUT.has(was) else &""
+	return &"demolish" if PUT.has(was) or was == WorldData.PLACEABLE_LANTERN_OUT else &""
 
 
 static func _field_event(now: Farming.Field, was: Farming.Field) -> StringName:

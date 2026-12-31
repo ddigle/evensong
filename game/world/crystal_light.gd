@@ -21,6 +21,9 @@ const CORES: Dictionary[StringName, Color] = {&"crystal_fire": Color(1.0, 0.86, 
 	&"crystal_earth": Color(0.84, 1.0, 0.92)}
 ## Set on a lamp's node: the crystal its solid's pane shines like (&"": its own; solid.gdshader).
 const GLASS: StringName = &"glass"
+## In the crystal's place: the lamp is out, its pane is dark. PROVISIONAL, by eye: what is left of its shine.
+const OUT: StringName = &"out"
+const OUT_PANE: Color = Color(0.16, 0.15, 0.17)
 
 static var _flames: Dictionary[Array, ImageTexture] = {}
 
@@ -80,6 +83,8 @@ static func light(data: WorldData, item: StringName) -> Color:
 
 ## The hue of `item`'s light at full strength (black: no crystal's).
 static func hue(item: StringName) -> Color:
+	if item == OUT:
+		return OUT_PANE
 	if not COLOURS.has(item):
 		return Color.BLACK
 	var c: Color = COLOURS[item]
@@ -88,7 +93,7 @@ static func hue(item: StringName) -> Color:
 
 
 static func core(item: StringName) -> Color:
-	return CORES.get(item, Color.WHITE)
+	return OUT_PANE if item == OUT else CORES.get(item, Color.WHITE)
 
 
 ## Picture `tex` of a flame or a lit pane in `item`'s hue: every px as bright as it was, and as pale.
