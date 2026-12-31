@@ -1,0 +1,276 @@
+# 새 구도(MapCam.dotted)의 빛나는 것들: 한 px이 네 도트인 화면이라 네 배 잘게 그린다. build.py가 부른다.
+# 원본: 이 파일의 글자 지도와 그리는 규칙뿐이다(생성 0회). 출력:
+#   ../fire_f01.png  칸 64x64 × 16: 횃불의 불꽃 여덟 장, 던진 횃불이 도는 여덟 장 (view3d/flames3d.gd)
+#   ../star_f01.png  칸 41x41 × 5: 재능의 별, 살이 긴 것부터 (actors/talent_light.gd)
+#   ../call_f01.png  칸 192x192 × 8: 도발하는 칼끝의 빛 (actors/tall/tall_figure.gd)
+#   ../bits_f01.png  칸 15x15 × 8 × 다섯 줄: 도는 잎, 십자, 빛 알, 작은 별, 회복하는 자리의 십자. 밝기만 있고 색은 게임이 준다 (view3d/speck.gdshader)
+#   ../lamp_f01.png  12x22: 순례자가 든 등불 (world/pilgrim_view.gd)
+# 게임이 밤에 빛나는 것의 색을 거의 두 배로 올린다. 그래서 불의 색은 보이려는 것보다 어둡다.
+"""What shines, at four dots to a px: a torch's flame and a torch in the air, the talents' star, the light at the end of a blade held up, loose bits, a lamp."""
+import math
+from PIL import Image
+
+INK = (25, 16, 15)
+ROSE = [(255, 250, 255), (255, 196, 234), (255, 143, 208)]
+GOLD = [(255, 250, 228), (255, 236, 160), (251, 214, 96)]
+FIRE = [(255, 243, 200), (255, 210, 98), (240, 150, 44), (204, 92, 22), (140, 44, 16)]    # the first two as the old flame's
+WOOD = [(128, 84, 58), (94, 60, 44), (64, 40, 34)]    # as dark as the one in his hand
+WRAP = [(84, 72, 66), (52, 44, 44)]    # charred
+FIRE_CELL, STAR_CELL, CALL_CELL, BIT_CELL = 64, 41, 192, 15
+FRAMES = 8
+RAYS = (17, 14, 11, 8, 5)
+
+
+def chance(n):
+    return math.modf(abs(math.sin(n * 12.9898) * 43758.5453))[0]
+
+
+def blank(w, h):
+    return Image.new("RGBA", (w, h), (0, 0, 0, 0))
+
+
+def lined(on, w, h):
+    """The dots `on` {(x, y): colour}, a dark line round all of them."""
+    im = blank(w, h)
+    for (x, y), c in on.items():
+        for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if q not in on and 0 <= q[0] < w and 0 <= q[1] < h:
+                im.putpixel(q, INK + (255,))
+    for (x, y), c in on.items():
+        if 0 <= x < w and 0 <= y < h:
+            im.putpixel((x, y), c + (255,))
+    return im
+
+
+def star(ray, tones, cell, side=0.42):
+    """Four long rays that thin out, four short ones between them."""
+    m, on = cell // 2, {}
+    for y in range(cell):
+        for x in range(cell):
+            a, b = abs(x - m), abs(y - m)
+            r = math.hypot(a, b)
+            long_ = min(a, b) * (2.6 + 3.4 * max(a, b) / ray) + max(a, b)
+            p, q = abs(a - b) / math.sqrt(2), (a + b) / math.sqrt(2)
+            k = min(long_ / ray, (min(p, q) * 4.0 + max(p, q)) / (ray * side))
+            if k <= 1.0 or r <= 1.5:
+                on[(x, y)] = tones[0 if r < ray * 0.16 + 0.8 else 1 if k < 0.62 and r < ray * 0.42 else 2]
+    return on
+
+
+# ---- fire
+def tongue(foot, mid, k, big=1.0):
+    """{(x, y): colour} of a flame that stands on (mid, foot): a round foot, a leaning tip, two tongues beside it, and what comes loose of it. Loops."""
+    t, on = k / FRAMES * math.tau, {}
+    tall = (33 + 3.0 * math.sin(t) + 1.6 * math.sin(2 * t + 1.0)) * big
+
+    def body(x, y, tall, wide, lean, ph):
+        u = (foot - y) / tall
+        if u < -0.05 or u > 1 or y > foot + 1:
+            return 9.0
+        sway = (lean * u * u + 1.6 * u * math.sin(u * 6.0 - t + ph)) * big
+        half = wide * (math.sqrt(max(0.0, 1 - (1 - (u + 0.06) / 0.32) ** 2)) if u < 0.26 else max(0.0, 1 - (u - 0.26) / 0.74) ** 0.92)
+        return abs(x - mid - sway) / max(half, 0.01) + max(0.0, u - 0.15) * 0.42
+
+    for y in range(int(foot - 42 * big), int(foot) + 2):
+        for x in range(int(mid - 18 * big), int(mid + 18 * big) + 1):
+            d = min(body(x, y, tall, 11.0 * big, 5.0 * math.sin(t + 0.6), 0.0),
+                    body(x + 5.0 * big, y, tall * (0.56 + 0.1 * math.sin(t + 2.4)), 6.4 * big, -4.0, 1.7) + 0.16,
+                    body(x - 5.4 * big, y, tall * (0.5 + 0.12 * math.sin(t + 4.4)), 6.0 * big, 4.0, 3.1) + 0.16)
+            if d > 1.0:
+                continue
+            core = body(x, y - 1, tall * 0.62, 6.4 * big, 2.4 * math.sin(t + 0.6), 0.4)
+            tone = 4 if d > 0.86 else 3 if d > 0.66 else 2 if d > 0.42 else 1
+            if core < 0.5 and y < foot - 1:
+                tone = 0
+            elif core < 0.95:
+                tone = min(tone, 1)
+            on[(x, y)] = FIRE[tone]
+    for j in range(2):
+        f = (k / FRAMES + j * 0.5) % 1.0
+        x, y = mid + ((4.0 if j else -3.0) + 3.0 * math.sin(f * 5 + j * 2)) * big, foot - tall * 0.86 - f * 13 * big
+        r = 2.6 * (1 - f) + 0.3
+        for yy in range(int(y - 4), int(y + 5)):
+            for xx in range(int(x - 4), int(x + 5)):
+                if abs(xx - x) * 1.3 + abs(yy - y) * 0.75 <= r:
+                    on.setdefault((xx, yy), FIRE[2 if f < 0.4 else 3])
+    return on
+
+
+FOOT = 20    # Flames3D.FOOT: so many dots under the cell's middle the flame stands
+STICK = (-20, 11)    # along it, from the middle it turns about: its lower end, where the wrapping ends
+
+
+def flame(k):
+    im = blank(FIRE_CELL, FIRE_CELL)
+    for (x, y), c in tongue(FIRE_CELL // 2 + FOOT, FIRE_CELL / 2 - 0.5, k).items():
+        if 0 <= x < FIRE_CELL and 0 <= y < FIRE_CELL:
+            im.putpixel((x, y), c + (255,))
+    return im
+
+
+def thrown(k):
+    """A burning stick, `k` eighths of a turn (clockwise) from upright; its fire goes up whatever way it points."""
+    a = k / FRAMES * math.tau - math.pi / 2
+    c, s, h = math.cos(a), math.sin(a), FIRE_CELL // 2
+    up = 1 if c > 0 or (abs(c) < 1e-6 and s > 0) else -1
+    on = {}
+    for y in range(-h, h):
+        for x in range(-h, h):
+            px, py = x + 0.5, y + 0.5
+            u, v = px * c + py * s, (-px * s + py * c) * up
+            if STICK[0] <= u <= STICK[1] and abs(v) <= (1.9 if u < 3 else 3.1):
+                on[(x + h, y + h)] = (WOOD[0 if v < -0.6 else 1 if v < 0.8 else 2] if u < 3 else WRAP[0 if v < 0 else 1])
+    im = lined(on, FIRE_CELL, FIRE_CELL)
+    head = (h + c * 8.0, h + s * 8.0)
+    for (x, y), col in tongue(round(head[1] + 5), head[0] - 0.5, k, 0.62).items():
+        if 0 <= x < FIRE_CELL and 0 <= y < FIRE_CELL:
+            im.putpixel((x, y), col + (255,))
+    return im
+
+
+# ---- the call: from the end of the blade, which is the middle of the cell
+def call(k):
+    """A star that opens at once, rays let go up and to the sides, sparks that fall. Under the hand is nothing but them: the face stays free."""
+    f, m = k / (FRAMES - 1), CALL_CELL // 2
+    size = (10, 26, 34, 30, 22, 14, 8, 4)[k]
+    on = star(size, GOLD, CALL_CELL, 0.55)
+    im = lined(on, CALL_CELL, CALL_CELL)
+
+    def dot(x, y, tone):
+        if 0 <= x < CALL_CELL and 0 <= y < CALL_CELL:
+            im.putpixel((x, y), GOLD[tone] + (255,))
+
+    for i in range(13) if 0 < k < FRAMES - 1 else ():
+        a = math.radians(-90 + (i - 6) * 16 + chance(i) * 6)
+        far, long_, wide = (18 + 58 * (1 - (1 - f) ** 2.2)) * (0.8 + 0.35 * chance(i + 3)), (15 * (1 - f) + 2) * (0.7 + 0.6 * chance(i + 9)), 2.2 * (1 - f) + 0.5
+        for q in range(int(long_ * 2)):
+            r = far - q * 0.5
+            for o in (-1, 0, 1):
+                if abs(o) <= wide / 2 + 0.2:
+                    dot(round(m + math.cos(a) * r - math.sin(a) * o), round(m + math.sin(a) * r + math.cos(a) * o), 0 if q < 3 else 1 if q < long_ else 2)
+    for i in range(9):
+        b = f * 1.15 - chance(i) * 0.25
+        if not 0.05 < b < 1:
+            continue
+        a, r = math.radians(-90 + (i - 4) * 34), 20 + 30 * chance(i + 5)
+        x, y, z = m + math.cos(a) * r * b * 1.6, m + math.sin(a) * r * b * 1.3 + 38 * b * b, (1 - b) * 3.8
+        for yy in range(int(y - 4), int(y + 5)):
+            for xx in range(int(x - 4), int(x + 5)):
+                u, v = abs(xx - x), abs(yy - y)
+                if min(u * 3 + v, u + v * 3) <= z:
+                    dot(xx, yy, 0 if u + v < 1.2 else 2)
+    return im
+
+
+# ---- loose bits: how light each dot is ("5" as light as the colour the game gives it)
+TONES = {"9": 255, "7": 228, "5": 200, "3": 124, "0": 44}
+LEAF = [
+    ["...77.", "..755.", ".7553.", ".553..", "3....."],
+    ["..775.", ".75553", "3553.."],
+    [".75553", "3....."],
+    ["75....", ".755..", "..5553", "...33."],
+    [".77...", ".557..", ".3557.", "..355.", ".....3"],
+    ["..7..", ".75..", ".755.", ".553.", "..3..", "..3.."],
+    [".7.", ".5.", ".5.", ".3.", ".3."],
+    ["....75", "..755.", "3555..", ".33..."],
+]
+CROSS = [
+    ["5"],
+    [".5.", "575", ".5."],
+    ["..5..", "..7..", "57975", "..7..", "..5.."],
+    ["...5...", "...7...", "...9...", "5799975", "...9...", "...7...", "...5..."],
+    ["...5...", "...7...", "...9...", "5799975", "...9...", "...7...", "...5..."],
+    ["..5..", "..7..", "57975", "..7..", "..5.."],
+    [".5.", "575", ".5."],
+    ["5"],
+]
+GRAIN = [
+    ["5"],
+    ["75", "55"],
+    [".5.", "597", ".5."],
+    [".55.", "5975", "5775", ".55."],
+    [".55.", "5975", "5775", ".55."],
+    [".5.", "597", ".5."],
+    ["75", "55"],
+    ["5"],
+]
+SPARK = [
+    ["..7..", "..9..", "79997", "..9..", "..7.."],
+    ["..7..", ".797.", "79997", ".797.", "..7.."],
+    [".7.", "797", ".7."],
+    [".7..", "797.", ".795", "..5."],
+    [".7.", "795", ".5."],
+    ["75", "5."],
+    ["7"],
+    ["5"],
+]
+
+
+def plus(arm):
+    """So many dots from the middle to the end of each arm, three wide, a dark line round it."""
+    n = 2 * arm + 3
+    on = {(x, y) for x in range(n) for y in range(n) if min(abs(x - arm - 1), abs(y - arm - 1)) <= 1 and max(abs(x - arm - 1), abs(y - arm - 1)) <= arm}
+    near = {(x + a, y + b) for x, y in on for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))} - on
+    return ["".join("." if (x, y) not in on | near else "0" if (x, y) in near else "9" if min(abs(x - arm - 1), abs(y - arm - 1)) == 0 and max(abs(x - arm - 1), abs(y - arm - 1)) < arm
+            else "5" for x in range(n)) for y in range(n)]
+
+
+PLUS = [plus(a) for a in (2, 4, 6, 6, 6, 5, 3, 2)]
+
+
+def bit(rows):
+    im = blank(BIT_CELL, BIT_CELL)
+    left, top = (BIT_CELL - len(rows[0])) // 2, (BIT_CELL - len(rows)) // 2
+    for y, r in enumerate(rows):
+        assert len(r) == len(rows[0]), r
+        for x, ch in enumerate(r):
+            if ch != ".":
+                im.putpixel((left + x, top + y), (TONES[ch],) * 3 + (255,))
+    return im
+
+
+LAMP = [
+    "....kkkk....",
+    "...kmmmmk...",
+    "..kmk..kmk..",
+    "..km....mk..",
+    "...k....k...",
+    "...kkkkkk...",
+    "..kommnnnk..",
+    ".kommmmnnnk.",
+    ".kkkkkkkkkk.",
+    ".kbbkbbkbbk.",
+    ".kbakaakabk.",
+    ".kaakyykaak.",
+    ".kaykwwkyak.",
+    ".kaykwwkyak.",
+    ".kaykwwkyak.",
+    ".kaakyykaak.",
+    ".kbakaakabk.",
+    ".kkkkkkkkkk.",
+    ".kommmmnnnk.",
+    "..kommnnnk..",
+    "..kk....kk..",
+    "............",
+]
+LAMP_PAL = {"k": INK, "o": (214, 170, 92), "m": (156, 112, 54), "n": (98, 66, 34), "b": FIRE[3], "a": FIRE[2], "y": FIRE[1], "w": FIRE[0]}
+
+
+def lamp():
+    im = blank(len(LAMP[0]), len(LAMP))
+    for y, r in enumerate(LAMP):
+        assert len(r) == len(LAMP[0]), r
+        for x, ch in enumerate(r):
+            if ch != ".":
+                im.putpixel((x, y), LAMP_PAL[ch] + (255,))
+    return im
+
+
+def sheets():
+    return {
+        "fire_f01": [[flame(k) for k in range(FRAMES)] + [thrown(k) for k in range(FRAMES)]],
+        "star_f01": [[lined(star(r, ROSE, STAR_CELL), STAR_CELL, STAR_CELL) for r in RAYS]],
+        "call_f01": [[call(k) for k in range(FRAMES)]],
+        "bits_f01": [[bit(r) for r in rows] for rows in (LEAF, CROSS, GRAIN, SPARK, PLUS)],
+        "lamp_f01": [[lamp()]],
+    }

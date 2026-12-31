@@ -113,6 +113,7 @@ var _always: Dictionary[StringName, bool] = {}
 var feet: Array[Vector3] = []
 var _read_out: Image = null  # its picture, once spot() was asked for; and what that found: [where in the picture, where in the cell, by_end] -> dots
 var _asked: bool = false
+var reads: bool = false  # asked for, and not come yet: spot() finds nothing till then
 var _spots: Dictionary[Array, Vector2] = {}
 
 
@@ -278,7 +279,10 @@ func _find_feet(img: Image) -> void:
 func spot(src: Rect2, at: Vector2, by_end: bool) -> Vector2:
 	if not _asked:
 		_asked = true
-		FootShade3D.look(texture, func(img: Image) -> void: _read_out = img)
+		reads = true
+		FootShade3D.look(texture, func(img: Image) -> void:
+			_read_out = img
+			reads = false)
 	if _read_out == null:
 		return Vector2.INF
 	var key: Array = [src.position, at, by_end]

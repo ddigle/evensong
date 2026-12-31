@@ -15,6 +15,9 @@ const KNEELS_WIDE: float = 1.3
 ## PROVISIONAL (by eye): how long its lantern, that flared up as a light left it, takes to burn as before (ticks), and which frame that is if its sheet does not say.
 const FLARE_TICKS: float = 12.0
 const FLARE_FRAME: int = 3
+## The light of its call (calls): ShotArt's "call", so many pictures; over its head by so much (px) if it has no blade to hold up.
+const CALL_FRAMES: int = 8
+const CALL_OVER: float = 6.0
 ## PROVISIONAL (by eye), of its whole height: how far before its middle as it looks aside, and how high over its feet, it holds what it eats (before its
 ## chest: its arms hang, and farther out it would be in the air), and has it at its mouth.
 const HOLDS: Vector2 = Vector2(0.09, 0.5)
@@ -32,12 +35,22 @@ var _was: Vector2 = Vector2.INF
 var _kneels: float = 0.0  # how far down on its knee (0 .. 1)
 var _shows: TallSheet.Move = null  # the movement it was last drawn in, and which of its frames
 var _shown: int = 0
+var cry: Sprite2D = Sprite2D.new()  # calls(), and where that is (px from its feet, in the picture)
+var _cry_at: Vector2 = Vector2.ZERO
 
 
 func _init(p_who: Character) -> void:
 	super()
 	who = p_who
 	_does = who.action
+	cry.name = &"Call"
+	cry.texture = ShotArt.sheet("call")
+	cry.hframes = CALL_FRAMES
+	cry.light_mask = Config.LIGHT_LAYER_ACTORS
+	cry.material = FixtureView.unshaded_material()
+	cry.visible = false
+	cry.z_index = 1  # over all it is drawn of, whatever is added later
+	add_child(cry)
 	wear()
 
 
@@ -107,6 +120,23 @@ func muzzle() -> Vector2:
 	return m.muzzle[_row] * DOT * Vector2(-1.0 if _mirrored else 1.0, 1.0) if _row < m.muzzle.size() else Vector2.INF
 
 
+## It calls its foes (a taunt), `t` (0 .. 1) of the time that is seen for; below 0: no more. A star opens at the end of the blade it holds up, and stays where it
+## opened as the blade comes down.
+func calls(t: float) -> void:
+	if t >= 0.0 and not cry.visible:
+		_cry_at = weapon(true)
+		if _cry_at == Vector2.INF and not sheet.reads:  # while it does, some frames, nobody knows where his blade ends
+			_cry_at = Vector2(0.0, -sheet.top * DOT - CALL_OVER)
+	cry.visible = t >= 0.0 and _cry_at != Vector2.INF
+	if cry.visible:
+		cry.frame = clampi(int(t * CALL_FRAMES), 0, CALL_FRAMES - 1)
+		_place_cry()
+
+
+func _place_cry() -> void:
+	cry.position = (transform.affine_inverse().basis_xform(_cry_at)).round()
+
+
 func show_now() -> void:
 	if who.action != _does:
 		var knee: TallSheet.Move = sheet.moves.get(TallActs.DOWN)
@@ -134,6 +164,8 @@ func show_now() -> void:
 	_shows = m
 	_shown = _frame(m)
 	put(m, _shown, side, who.wields, to, falls, -who.rig.position.y / DOT)
+	if cry.visible:
+		_place_cry()  # it may look the other way now
 
 
 ## Where the middle of what shines in its hand is (px from its feet, in the picture); INF: nothing does.
@@ -146,14 +178,17 @@ func lantern() -> Vector2:
 
 ## Where the weapon of its class in its hand is (px from its feet, in the picture): the end of it if `by_end`, else the middle of what the smith gave it
 ## (TallSheet.spot), and of what shines that (lantern). In a step that hides it (a herbalist's sickle) it is where the next one that does not has it. INF: none of
-## them shows any of it.
+## them shows any of it. The first blade a class has is drawn with the arm that holds it, and has no picture of its own: it lies where a better one would.
 func weapon(by_end: bool) -> Vector2:
 	if lantern() != Vector2.INF:
 		return lantern()
-	var kind: StringName = _shows.shows(who.wields)
+	var kinds: Array[StringName] = [_shows.shows(who.wields)]
+	if kinds[0] == TallSheet.NONE and TallSheet.KINDS.has(who.wields):
+		kinds = TallSheet.KINDS
 	for n: int in _shows.frames:
 		var i: int = _row * _shows.frames + (_shown + n) % _shows.frames
-		for l: StringName in [StringName("front:%s" % kind), StringName("back:%s" % kind)] as Array[StringName]:
+		for k: int in kinds.size() * 2:
+			var l: StringName = StringName(("back:%s" if k % 2 == 1 else "front:%s") % kinds[k / 2])
 			if _shows.src.has(l) and _shows.src[l][i] != Rect2():
 				var src: Rect2 = _shows.src[l][i]
 				var to: Vector2 = sheet.spot(src, _shows.at[l][i], by_end)
