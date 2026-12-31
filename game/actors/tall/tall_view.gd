@@ -129,7 +129,7 @@ func _choose(m: TallSheet.Move, holds: StringName) -> void:
 	_on.clear()
 	for l: StringName in parts:
 		parts[l].visible = false
-		if m.src.has(l) and (l == bodied if l in [TallSheet.BODY, TallSheet.ARMED] else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
+		if m.src.has(l) and (l == bodied if TallSheet.is_body(l) else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
 			_on.append(l)
 
 
