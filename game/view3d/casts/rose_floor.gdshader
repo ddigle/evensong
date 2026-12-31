@@ -3,6 +3,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 #include "res://view3d/casts/ceiling.gdshaderinc"
 #include "res://view3d/zone.gdshaderinc"
 #include "rose.gdshaderinc"
+#include "res://view3d/by_look.gdshaderinc"
 // CastScenes: the window's light on the ground, in the ground's own px and as wide as the rules' circle. It runs down from the window's foot.
 instance uniform vec3 mid;
 instance uniform float reach = 2.5;    // units (16 px)
@@ -14,7 +15,7 @@ void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	vec2 px = floor(flat_px(at)) + 0.5;
+	vec2 px = (floor(flat_px(at) * look_dots) + 0.5) / look_dots;
 	vec2 p = (px - flat_px(mid)) / 16.0 / reach;
 	float r = length(p);
 	vec4 g = rose_glass(p, 9.0);

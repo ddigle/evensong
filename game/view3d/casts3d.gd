@@ -87,7 +87,7 @@ var _let_at: int = -1
 ## For a picture without it (tools/desk-check).
 static var from_press: bool = true
 var _no_fight: ChoiceCasts = ChoiceCasts.new(null)  # a session: Main has no arena there
-static var _sword: ArrayMesh
+static var _swords: Dictionary[String, ArrayMesh] = {}  # by look
 static var _spires: Array[ArrayMesh] = []
 static var _teeth: Array[ArrayMesh] = []  # the forest's
 static var _coil: ArrayMesh
@@ -97,17 +97,23 @@ func setup(p_ground: Ground3D) -> void:
 	ground = p_ground
 
 
+static func sword_mesh() -> ArrayMesh:
+	var key: String = by_look("sword")
+	if not _swords.has(key):
+		_swords[key] = voxels(SWORD, SWORD_HUES, 2.0, true)
+	return _swords[key]
+
+
 ## Makes what the first cast would stop the game for: the meshes and, small and out of sight under the ground, one of each thing drawn.
 func ready_all() -> void:
 	_warm = true
-	if _sword == null:
-		_sword = voxels(SWORD, SWORD_HUES, 2.0, true)
+	if _spires.is_empty():
 		for i: int in SPIRES:
 			_spires.append(spire(1.0, 0.2, Color(0.3, 0.23, 0.2, 0.0), Color(0.84, 0.73, 0.59, 0.0), i + 1))
 			_teeth.append(spire(1.0, 0.17, BARK, Color(0.74, 0.56, 0.34, 0.0), i + 11))
 	var at: Vector2 = Vector2.ZERO if View3D.live == null else View3D.live.main.player.position
 	var one: Array[Node3D] = [mark(Mark.CIRCLE, at, 0.1, Vector3.ZERO), beam(Beam.PILLAR, over(at), Vector2(0.1, 0.1), Vector3.ZERO),
-		solid(_sword, over(at, -1.0), 0.02), solid(_spires[0], over(at, -1.0), 0.02), bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1}),
+		solid(sword_mesh(), over(at, -1.0), 0.02), solid(_spires[0], over(at, -1.0), 0.02), bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1}),
 		bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1, "solid": true, "box": Vector3.ONE * 0.1}), mend(at, 0.1)]
 	one[-1].position.y -= 1.5
 	for r: Array in HERD:
@@ -286,7 +292,7 @@ func _hang(c: ChoiceCasts.Cast, s: Show) -> void:
 	run(s.ring, &"turn", 0.0, 0.8, sec * 3.0)
 	s.sky = beam(Beam.SHAFTS, over(at) + MapCam.now.turned(Vector3(0, 0, -1.0)), Vector2(c.radius * PX * 2.2, 13.0), GOLD * 0.35)
 	run(s.sky, &"there", 0.0, 1.0, sec * 0.8)
-	s.blade = solid(_sword, over(at, HANGS), BLADE)
+	s.blade = solid(sword_mesh(), over(at, HANGS), BLADE)
 	s.blade.rotation = Vector3(0.0, 0.5 + MapCam.now.yaw, 0.0)
 	look(s.blade, 1.0, GOLD * 0.7)
 	s.blade.set_instance_shader_parameter(&"grain", 0.08)

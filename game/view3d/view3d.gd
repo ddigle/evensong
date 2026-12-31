@@ -46,12 +46,14 @@ const LEAVES: int = 170
 const LEAVES_IN_WIND: int = 700
 ## What a speck is in whole dots (bit_look), by its row of ShotArt's "bits": a leaf that turns as it falls, a small cross or a grain of light of what heals, a spark of the
 ## holy light's, a plus of a place that heals, a firefly that lights up and goes out, dust in still air, a flake of ash, dust off the ground.
-enum Bit { NONE = -1, LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH, DUST }
+enum Bit { NONE = -1, LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH, DUST, CHIP, EMBER = CHIP + 3 }
+const ROWS: Dictionary[Bit, int] = {Bit.CROSS: 2, Bit.CHIP: 3, Bit.EMBER: 3}  ## the sheet's rows each has, from its own on
 ## PROVISIONAL (by eye): how fast a leaf turns (pictures a second), and what the colour of some is times that of the others.
 const LEAF_TURNS: float = 6.0
-const TURNS: Dictionary[Bit, float] = {Bit.LEAF: LEAF_TURNS, Bit.FLY: 3.5, Bit.MOTE: 1.5, Bit.ASH: 6.0}  # PROVISIONAL (by eye): the others show theirs once in their life
-const BY_LIGHT: Array[Bit] = [Bit.LEAF, Bit.ASH, Bit.DUST]  # they do not shine
+const TURNS: Dictionary[Bit, float] = {Bit.LEAF: LEAF_TURNS, Bit.FLY: 3.5, Bit.MOTE: 1.5, Bit.ASH: 6.0, Bit.CHIP: 11.0}  # PROVISIONAL (by eye): the others show theirs once in their life
+const BY_LIGHT: Array[Bit] = [Bit.LEAF, Bit.ASH, Bit.DUST, Bit.CHIP]  # they do not shine
 const LEAF_OTHER: Vector3 = Vector3(0.9, 1.7, 1.0)
+const CHIP_OTHER: Vector3 = Vector3(0.66, 0.66, 0.7)
 static var _bits: Dictionary[int, ShaderMaterial] = {}
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
 const TURN_NO_MORE: float = 0.8  ## PROVISIONAL (by eye): from the dusk (0.5) to here the figures' shadows on the old maps go back to their flat cards'
@@ -1386,8 +1388,9 @@ static func bit_look(bit: Bit) -> ShaderMaterial:
 		m.set_shader_parameter(&"glows", 0.0 if BY_LIGHT.has(bit) else 1.0)
 		if bit == Bit.LEAF:
 			m.set_shader_parameter(&"other", LEAF_OTHER)
-		elif bit == Bit.CROSS:
-			m.set_shader_parameter(&"rows", 2)
+		elif bit == Bit.CHIP:
+			m.set_shader_parameter(&"other", CHIP_OTHER)
+		m.set_shader_parameter(&"rows", ROWS.get(bit, 1))
 		_bits[bit] = m
 	return _bits[bit]
 

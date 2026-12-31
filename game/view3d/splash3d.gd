@@ -4,7 +4,7 @@ extends MultiMeshInstance3D
 ## one, which CombatView leaves out there. It stands on the ground in the world: what is nearer than its middle is before it, and its ring lies round the feet.
 ## All in one draw, by the shader of what flies (Stuck3D): ShotArt's "smash", a row for each Potions.Effect. Burst3D is the same of other pictures.
 
-const MOST: int = 16  ## at once; any more are not drawn. PROVISIONAL (nine players throw no more in so short a time)
+const MOST: int = 16  ## at once; any more are not drawn. PROVISIONAL (nine players throw no more in so short a time). Burst3D has more
 const COLUMNS: int = 8  ## the pictures of one
 const CELL: float = 224.0 / MapCam.DOTS_PX  ## px
 const FOOT: float = 24.0 / MapCam.DOTS_PX  ## px: so far under its cell's middle the ground it broke on is
@@ -19,11 +19,13 @@ var lies: PackedFloat32Array = []
 var cells: PackedInt32Array = []
 ## Whether it is seen the other way round.
 var turned: Array[bool] = []
+var most: int
 var _foot: float
 
 
 ## `sheet` of ShotArt, its cell and its foot (as CELL and FOOT).
-func _init(sheet: String = "smash", cell: float = CELL, foot: float = FOOT) -> void:
+func _init(sheet: String = "smash", cell: float = CELL, foot: float = FOOT, p_most: int = MOST) -> void:
+	most = p_most
 	name = &"Splash3D"
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	visible = false
@@ -34,7 +36,7 @@ func _init(sheet: String = "smash", cell: float = CELL, foot: float = FOOT) -> v
 		look.set_shader_parameter(&"fine", ShotArt.sheet(sheet))
 		look.set_shader_parameter(&"reach", cell * SPARE / 2.0 * Ground3D.PX)
 		_looks[sheet] = look
-	multimesh = Stuck3D.many(MOST, _looks[sheet], cell * SPARE)
+	multimesh = Stuck3D.many(most, _looks[sheet], cell * SPARE)
 	(multimesh.mesh as QuadMesh).subdivide_depth = 1  # as what flies
 
 
@@ -64,7 +66,7 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 
 
 func _breaks(at: Vector2, cell: int, ground: Ground3D, other_way: bool = false) -> void:
-	if broken.size() < MOST:
+	if broken.size() < most:
 		var up: Vector3 = Vector3(0.0, _foot / cos(MapCam.now.angle) * Ground3D.PX, 0.0)  # a picture dot for dot is not foreshortened
 		broken.append(Transform3D(Stuck3D.faces(1.0 / cos(MapCam.now.angle), 0.0), ground.at(at) + up))
 		lies.append(ground.height(at))

@@ -64,9 +64,10 @@ func ready_scenes() -> Array[Node3D]:
 # --- meshes, each made once ----------------------------------------------------------------------------------------------------------------
 
 static func shield_mesh() -> ArrayMesh:
-	if not _made.has("shield"):
-		_made["shield"] = voxels(SHIELD, SHIELD_HUES, 2.0, true)
-	return _made["shield"]
+	var key: String = by_look("shield")
+	if not _made.has(key):
+		_made[key] = voxels(SHIELD, SHIELD_HUES, 2.0, true)
+	return _made[key]
 
 
 static func bell_mesh() -> ArrayMesh:
@@ -109,7 +110,7 @@ static func stone_mesh(i: int) -> ArrayMesh:
 
 
 static func flower_mesh(i: int) -> ArrayMesh:
-	var key: String = "flower_%d" % (i % PETALS.size())
+	var key: String = by_look("flower_%d" % (i % PETALS.size()))
 	if not _made.has(key):
 		_made[key] = voxels(FLOWER, {"p": PETALS[i % PETALS.size()], "y": Color(1.0, 0.75, 0.3, 1.6), "s": Color(0.45, 0.6, 0.25, 0.3)}, 1.0)
 	return _made[key]
