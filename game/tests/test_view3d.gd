@@ -1391,7 +1391,7 @@ func _check_bell(view: View3D) -> void:
 func _check_pinwheel(main: Main, view: View3D) -> void:
 	var pot: Array = Cards3D.bodies().get(load(Cards3D.EVENING_POT), [&""])
 	var is_a: StringName = pot[0]
-	check(is_a == &"evening_pot" and Solids3D.mesh(is_a, "props") != null and Cards3D.FIRE_AT.has(is_a), "the evening's pot is a solid, its fire before it")
+	check(is_a == &"evening_pot" and Solids3D.mesh(is_a, "props") != null and Cards3D.FIRES.has(is_a), "the evening's pot is a solid, its fire before it")
 	var thing: Node2D = Node2D.new()
 	var sp: Sprite2D = Sprite2D.new()
 	sp.texture = VillageView.TALES[&"miller"]

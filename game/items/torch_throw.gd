@@ -13,6 +13,10 @@ const TIPS: int = 3
 const TIP_MS: int = 3200
 ## IMPL (view): the way it flies between two quarter turns.
 const TURN_PX: float = 12.0
+## Of its node: how far it has turned the way the clock does, TURNS to a whole turn (Flames3D, whose picture of it is finer), and it goes a quarter turn's way
+## for each two of those.
+const TURNED: StringName = &"turned"
+const TURNS: int = 8
 ## A session (view): so long a Flight that is down waits for the host's word of the torch on its tile (Config.NET_TICK_RATE a second).
 const WAIT_TICKS: int = 40
 
@@ -138,6 +142,7 @@ class Flight:
 		pos = from
 		node = Node2D.new()
 		node.name = &"ThrownTorch"
+		node.set_meta(TURNED, 0)
 		var picture: Sprite2D = Sprite2D.new()
 		picture.name = &"Sprite"
 		picture.texture = ItemIcons.texture_for(TORCH)
@@ -185,8 +190,10 @@ class Flight:
 		node.position = (pos + Vector2(0.0, (Config.TILE / 2.0 - 1.0) * t)).round()
 		picture.position = Vector2(0.0, -roundf(lerpf(Config.SHOT_DRAW_LIFT_PX, picture.texture.get_height() / 2.0, t) + Config.THROW_ARC_PX * sin(t * PI))) \
 			+ CombatView.eased(from_hand, origin, pos, TorchThrow.middle(cell)).round()
-		var turns: int = int(origin.distance_to(pos) / TURN_PX)
-		picture.rotation = (turns if MapCam.now.in_picture(TorchThrow.middle(cell) - origin).x >= 0.0 else -turns) % 4 * PI / 2.0
+		var way: int = 1 if MapCam.now.in_picture(TorchThrow.middle(cell) - origin).x >= 0.0 else -1
+		picture.rotation = way * int(origin.distance_to(pos) / TURN_PX) % 4 * PI / 2.0
+		node.set_meta(TURNED, way * int(origin.distance_to(pos) / TURN_PX * TURNS / 4.0))
+		picture.visible = not Flames3D.draws()
 		light.position = pos + FixtureView.torch_light_off()
 		node.visible = wait <= 0
 		light.visible = node.visible
