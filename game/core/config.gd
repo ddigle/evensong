@@ -2318,6 +2318,10 @@ const HAULER_DUST_TICKS: int = 15
 const HAULER_FOUND_PX: float = 3.0 * TILE
 const HAULER_LEFT_TICKS: int = 5 * 60
 const HAULER_DROPS: Array = [[&"ore_iron", 3]]
+## PROVISIONAL (○ docs/design/foes.md "날마다 하나"): the quiet thing of the day in the second dungeon (DayFind): so much silver ore lies before a rock with
+## so many blows in it (all but the last: the cracks at their widest). Worth what the hauler drops (30 at the merchant's), without a fight; the lantern gives nothing.
+const DAY_FIND_ORE: int = 1
+const DAY_FIND_ROCK_HITS: int = WALL_HITS_ROCK - 1
 ## PROVISIONAL (docs/design/foes.md "사당을 지키는 자들"; by bots, game/tools/shrine_bot.gd): who keep a small shrine of the surface (ShrineWatch), in the order they
 ## rise, WATCH_FIRST_TICKS after the first blow and then WATCH_GAP_TICKS apart, on corrupted ground within WATCH_FAR tiles of it and WATCH_OFF_PX off everybody.
 ## One at the first shrine of a world, all of them after it; more for more people (HERETIC_PER_PLAYER_PCT). While one is up it takes WATCH_PCT percent of a blow. ○ (총괄,

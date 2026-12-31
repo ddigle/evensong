@@ -4558,7 +4558,7 @@ func put_test_boss(options: CliOptions) -> void:
 func put_test_room(options: CliOptions) -> void:
 	if options.test_room.is_empty() or _in_session():
 		return
-	var map: int = {"ambush2": Config.MAP_DUNGEON2, "tomb": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room.get_slice(":", 0), Config.MAP_DUNGEON)
+	var map: int = {"ambush2": Config.MAP_DUNGEON2, "tomb": Config.MAP_DUNGEON2, "find": Config.MAP_DUNGEON2, "procession": Config.MAP_SURFACE}.get(options.test_room.get_slice(":", 0), Config.MAP_DUNGEON)
 	if current_map != map:
 		travel(map)
 	if not ensure_combat(map):
@@ -4568,6 +4568,15 @@ func put_test_room(options: CliOptions) -> void:
 		if a.tomb != null:
 			ready_kit(player)
 			player.teleport(Arena.spawn_feet(Vector2i(a.tomb.rect.position.x + 1, a.tomb.rect.end.y)))
+			camera.follow()
+		return
+	if options.test_room.begins_with("find"):
+		var found: DayFind.Spot = DayFind.for_test(a.data, options.test_room.get_slice(":", 1).to_int())
+		if found != null:
+			for e: EditLog.WorldEdit in DayFind.lay(a.data, found):
+				current_world().apply_edit(e)
+			ready_kit(player)
+			player.teleport(Arena.spawn_feet(found.room.get_center()))
 			camera.follow()
 		return
 	if options.test_room == "buried":
@@ -6689,6 +6698,8 @@ func toggle_door(cell: Vector2i) -> void:
 	for e: EditLog.WorldEdit in o.edits:
 		w.apply_edit(e)
 	print("EVENSONG_BUILD door %s at=%d,%d" % [o.item, o.edits[0].cell.x, o.edits[0].cell.y])
+	if o.item == &"lit" and DayFind.lamp_at(w.data, world_progress(), cell):
+		hud.note(NamesKo.FIND_LIT, Config.NOTE_GOAL_MS)
 
 
 ## A forest for every map (offline only, like the farms).

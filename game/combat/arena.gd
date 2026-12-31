@@ -333,6 +333,8 @@ var snuffer: Snuffer = null
 var runner: Runner = null
 ## The first dungeon's (WorldRules.setup_arena): who carries a load there once a day; he comes only where a day is given him (Hauler.give).
 var hauler: Hauler = null
+## The second dungeon's (as ambush): the quiet thing of the day.
+var find: DayFind = null
 ## What is new in the first dungeon comes one after the other on a world's first visit there (FirstVisit; null: elsewhere).
 var first_visit: FirstVisit = null
 ## The surface's (as procession): who keep its small shrines.
@@ -1020,6 +1022,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			runner.step(self)
 		if hauler != null:
 			hauler.step(self, players)
+		if find != null:
+			edits.append_array(find.step(self, players))
 	if chapel != null and not players.is_empty() and (spawning or chapel.gathered()):
 		chapel.step(self, players)
 		if chapel.priest != null:
@@ -3687,11 +3691,11 @@ func kept_quiet(feet: Vector2) -> bool:
 	return rooms_hold(feet) or lamps_hold(feet)
 
 
-## The part of kept_quiet that the chapel, the tomb, the heretics' altar and their leader do.
+## The part of kept_quiet that the chapel, the tomb, the heretics' altar, their leader and the day's lantern (DayFind) do.
 func rooms_hold(feet: Vector2) -> bool:
 	var c: Vector2i = Aim.feet_cell(feet)
 	return chapel != null and chapel.floor.has_point(c) or tomb != null and tomb.keeps(data, c) or watch != null and watch.holds(self, c) \
-		or boss != null and boss.sleeps_at(c)
+		or boss != null and boss.sleeps_at(c) or find != null and find.holds(c)
 
 
 ## The part of kept_quiet that the players' lamps and shelters do. Slow (a quarter of a millisecond in a dungeon: a room is walked round): not for many places in

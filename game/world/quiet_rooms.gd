@@ -24,6 +24,8 @@ class Picks:
 	var tombs: Array[Rect2i] = []
 	## The second dungeon's rooms a roaming pack walks between (Roamers).
 	var roams: Array[Rect2i] = []
+	## The second dungeon's rooms the ambushes left, for the quiet thing of the day (DayFind); the tomb is in one of them.
+	var finds: Array[DayFind.Nook] = []
 	## The first dungeon's places for the elite of the day (DayMark), the roomiest first, and the arrival's tile.
 	var marks: Array[Vector2i] = []
 	var arrival: Vector2i = Vector2i.ZERO
@@ -121,6 +123,9 @@ static func _pick(world_seed: int, size: Vector2i, map: int) -> Picks:
 	if map == Config.MAP_DUNGEON2:
 		out.tombs = _tombs(gen, rows.slice(most))
 		out.roams = _joined(gen, rows, from_arrival, by, boss)
+		for row: Array in rows.slice(most):
+			var at: int = row[3]
+			out.finds.append(DayFind.nook(data, BossRoom.walk_of(gen.rooms[at])))
 	if map == Config.MAP_DUNGEON:
 		out.marks = _marks(data, map, boss, out, from_arrival, by.elite_from)
 		_bury(data, boss, out, from_arrival, by.spawn_from)
