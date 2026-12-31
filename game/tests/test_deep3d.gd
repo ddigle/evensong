@@ -393,7 +393,7 @@ func _check_own(main: Main, view: View3D, map: int) -> void:
 	TorchLight.set_body_light(me.body_light, false, 1.0)
 	burn.call()
 	var held: float = lamps.own.omni_range
-	check(held > DeepLamps.OWN_REACH * 1.3 and held < fire and held < DeepLamps.REACHES.y, "map %d: a torch's in his hand less far, and less than one on the ground (%.1f, %.1f, %.1f)" % [map, held, fire, DeepLamps.REACHES.y])
+	check(held > DeepLamps.OWN_REACH * 1.3 and is_equal_approx(held, fire), "map %d: a torch's in his hand as far (%.1f, %.1f); weaker than one on the ground: test_torch_held" % [map, held, fire])
 	TorchLight.set_body_light(me.body_light, false, 0.5)
 	burn.call()
 	check(lamps.own.omni_range > DeepLamps.OWN_REACH * 1.1 and lamps.own.omni_range < held * 0.9, "map %d: half up, half the way (%.1f)" % [map, lamps.own.omni_range])

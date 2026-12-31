@@ -10,6 +10,7 @@ func run() -> Array[String]:
 	_check_hand()
 	_check_friend()
 	_check_bearers()
+	_check_deep()
 	_check_rules()
 	await _check_thrown()
 	return failures
@@ -167,6 +168,44 @@ func _check_bearers() -> void:
 	check_eq(Deep3D.bearers(all.slice(6), Vector2.ZERO).size(), 1, "one of two")
 	for p: Player in all:
 		p.free()
+
+
+## In a wide dungeon's lamps (they need no art), where nothing else burns: more of it on the floor under it than of his own, less than under a torch on the
+## ground. Its bare force is no measure: the second dungeon's own is the stronger one, but hangs higher and falls faster.
+func _check_deep() -> void:
+	for second: bool in [false, true] as Array[bool]:
+		var lamps: DeepLamps = DeepLamps.new(second)
+		add_node(lamps)
+		var l: PointLight2D = TorchLight.body_light()
+		var far: Array[float] = []
+		var under: Array[float] = []
+		for held: float in [0.0, 1.0] as Array[float]:
+			TorchLight.set_body_light(l, false, held)
+			lamps.own_wide = TorchLight.wider(l)
+			lamps.follow(Vector3.ZERO, Vector3.ZERO, ShaderMaterial.new(), false)
+			under.append(_under(lamps.own.light_energy, lamps.own.omni_attenuation, lamps.own.omni_range, lamps.own.position.y))
+			far.append(_floor_at(lamps.own, 4.0))
+		var stands: PointLight2D = TorchLight.make(Config.TORCH_LIGHT_RADIUS_PX, Config.TORCH_LIGHT_ENERGY, Vector2.ZERO)
+		lamps.begin()
+		lamps.also(stands, Vector3(0.0, View3D.LAMP_UP_PX * Ground3D.PX, 0.5))  # as Deep3D.burn has it
+		lamps.done(DeepLamps.OUT_SEC)
+		var it: DeepLamps.Lamp = lamps.others[0]
+		var ground: float = _under(it.force, DeepLamps.FADE, it.reach, it.at.y)
+		check(under[0] < under[1] and under[1] < ground * 0.8, "second %s: on the floor under it bare %.2f, held %.2f, a torch on the ground %.2f" % [second, under[0], under[1], ground])
+		check(far[1] > far[0] * 1.3, "second %s: and four tiles off more than bare (%.3f, %.3f)" % [second, far[0], far[1]])
+		l.free()
+		stands.free()
+
+
+## What a light so strong, falling so fast and reaching so far gives the floor `up` units right under it.
+static func _under(force: float, fade: float, reach: float, up: float) -> float:
+	return force * pow(1.0 - pow(up / reach, 4.0), 2.0) * pow(up, -fade)
+
+
+## And the one light `l` gives it `off` units aside.
+static func _floor_at(l: OmniLight3D, off: float) -> float:
+	var d: float = Vector2(off, l.position.y).length()
+	return 0.0 if d >= l.omni_range else _under(l.light_energy, l.omni_attenuation, l.omni_range, d) * l.position.y / d
 
 
 ## It is light to see by: what asks whether a place is lit, safe or a shelter answers as with a sword in his hand.
