@@ -123,10 +123,59 @@ func _check_game(turned: bool) -> void:
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 	main.get_parent().remove_child(main)
 	main.free()
 	check(MapCam.now == MapCam.OLD and tree.root.scaling_3d_scale == 1.0 and tree.root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "closed: all given back")
 	check_eq(tree.root.content_scale_size, Config.VIEW_SIZE, "closed: the screen's layout too")
+
+
+## The lamp of a friend who lies there (FriendMarks) hangs right over their bar, or their name, in either look: it covers neither, wherever in the picture they are.
+func _check_down(main: Main, view: View3D, where: String) -> void:
+	var a: Player = main.add_ally("archer", false)
+	if a.get_parent() != main.current_world().entities:
+		a.reparent(main.current_world().entities)
+	a.set_world(main.current_world().data, main.player.sim_position + Vector2(20, 12))
+	a.take_hit(Config.PLAYER_HP_MAX * 2)
+	var bar: Cards3D.Card = null
+	for i: int in 120:  # a drawn frame may have no tick in it
+		await await_frames(1)
+		for c: Cards3D.Card in view.cards._over:
+			bar = c if c.node.name.begins_with("DownBar_") else bar
+		if bar != null and main.hud.friend_marks.friends.has(a):
+			break
+	if check(bar != null and a.vitals.life == Vitals.Life.DOWN and main.hud.friend_marks.friends.has(a), "%s: a friend is down, with a bar and a mark" % where):
+		var screen: Vector2 = view.get_viewport().get_visible_rect().size
+		var marks: FriendMarks = main.hud.friend_marks
+		marks.hung = view.hung
+		var named: HeadName = HeadName.new()
+		named.show_name("Nora", true)
+		var most: float = 0.0
+		for off: Vector2 in [Vector2.ZERO, Vector2(40, 24), Vector2(-50, 10), Vector2(10, -40)] as Array[Vector2]:
+			var at: Vector2 = main.player.position + off
+			bar.node.position = at
+			a.position = at
+			a.head_name = null
+			var top: Vector2 = _seen_at(view, at + view.cards.over(bar.node, bar.high, 90.0).origin + Vector2(0.0, CombatView.DOWN_BAR_Y - 1))
+			most = maxf(most, top.distance_to(marks.top_of(a)))
+			var mark: Vector2 = FriendMarks.over(marks.top_of(a), screen)
+			var free: float = top.y - mark.y - FriendMarks.TIP
+			check(free >= 1.0 and free <= 3.0 and absf(mark.x - top.x) <= 1.0, "%s: %s of the player, right over the bar (%s, %s)" % [where, off, mark, top])
+			a.head_name = named
+			var hangs: Vector2 = at - view.cards.up_of(at, Cards3D.head())  # as Cards3D has it
+			most = maxf(most, _seen_at(view, hangs + Vector2(0.0, HeadName.TOP_Y + named.position.y)).distance_to(marks.top_of(a)))
+			check(_seen_at(view, hangs + Vector2(0.0, HeadName.BARE_BOTTOM)).y <= top.y and marks.top_of(a).y < top.y - UiText.LINE / 2.0, "%s: %s of the player, over their name, which is over the bar" % [where, off])
+		check(most < 0.1, "%s: the bar and the name are where they are taken to be (%.2f px off)" % [where, most])
+		a.head_name = null
+		named.free()
+	main.allies.erase(a)
+	a.queue_free()
+	await await_frames(2)
+
+
+## Where in the picture `p` of what is drawn over all is seen.
+static func _seen_at(view: View3D, p: Vector2) -> Vector2:
+	return view.cam.unproject_position(view.cards.lies(p) + view.position)
 
 
 ## The glint of a dead one's sack is seen in its mouth, and in the flat game it is back on the picture's knot.
