@@ -893,6 +893,7 @@ func set_new_class(id: String) -> void:
 	_class_only.text = Pad.words(info[1])
 	_preview.class_id = id
 	_preview.be_tall(NewMap.shows_tall(id, options_override if options_override != null else CliOptions.current()))
+	_preview.scale = Vector2.ONE * (MapCam.DOTS_PX if _preview.tall != null else 2.0)  # a px for each dot
 	_show_colors()
 
 

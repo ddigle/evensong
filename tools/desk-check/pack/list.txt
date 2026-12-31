@@ -1,2 +1,2 @@
 script|film.gd|--map=new --class=paladin --test-room=tomb --test-no-creatures --weather=clear --test-no-spawns
-script|film.gd|--class=paladin --test-room=tomb --test-no-creatures --weather=clear --test-no-spawns
+script|film.gd|--map=old --class=paladin --test-room=tomb --test-no-creatures --weather=clear --test-no-spawns

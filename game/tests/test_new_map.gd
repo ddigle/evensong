@@ -87,6 +87,7 @@ func _check_maker() -> void:
 		for id: String in ["paladin", "archer", "paladin"] as Array[String]:
 			t.set_new_class(id)
 			seen.append(t._preview.tall != null)
+			check(is_equal_approx(t._preview.scale.x * (TallSheet.DOT if seen[-1] else 0.5), 1.0), "%s: a px of the menu's for each dot of it" % id)
 		check_eq(seen, [row[2], false, row[2]], "%s: his tall figure, and the small body of a class that has none" % [row])
 		t.get_parent().remove_child(t)
 		t.free()

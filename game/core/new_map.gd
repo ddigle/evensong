@@ -1,6 +1,6 @@
 class_name NewMap
 extends RefCounted
-## docs/design/spine.md "기본을 바꾸는 날" (○): what a game gets where nobody says. One word decides all of it, USUAL: the map of a new world and its look, the
+## docs/design/life-first.md "기본을 바꾸는 날" (○): what a game gets where nobody says. One word decides all of it, USUAL: the map of a new world and its look, the
 ## title's picture and the figure in the character maker, the seed of a game started without one, and the numbers that were measured on one map alone. Whether
 ## it is turned is the user's to say; till then it is false, and a game is as it ever was.
 ##
