@@ -218,7 +218,7 @@ static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		return Outcome.refused(WHY_REACH)
 	if is_portal(data, c):
 		return Outcome.refused(WHY_PORTAL)
-	if data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_BAG:
+	if data.get_value(WorldData.Layer.PLACEABLE, c) in WorldData.BAGS:
 		return open_bag(data, inv, c)
 	var o: Outcome = Outcome.new()
 	var plant: StringName = plant_to_take(data, class_id, inv, c)
@@ -282,7 +282,7 @@ static func pickup_check(data: WorldData, feet: Vector2, c: Vector2i) -> String:
 		return WHY_REACH
 	if is_portal(data, c):
 		return WHY_PORTAL
-	if data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_BAG or not gatherable_at(data, c).is_empty() \
+	if data.get_value(WorldData.Layer.PLACEABLE, c) in WorldData.BAGS or not gatherable_at(data, c).is_empty() \
 			or not data.drops_at(c).is_empty():
 		return ""
 	return WHY_NOTHING
@@ -394,7 +394,7 @@ static func oldest_plain_drops(data: WorldData, n: int, taken: Dictionary[int, b
 		var d: WorldData.Drop = data.drops[id]
 		if taken.has(id) or ItemDB.get_def(d.item) == null or ItemDB.get_def(d.item).kind == ItemDB.Kind.RELIC:
 			continue
-		if data.get_value(WorldData.Layer.PLACEABLE, d.pos / Config.TILE) == WorldData.PLACEABLE_BAG:
+		if data.get_value(WorldData.Layer.PLACEABLE, d.pos / Config.TILE) in WorldData.BAGS:
 			continue
 		if CrystalLight.by_lamp(data, d):
 			by_lamps.append(id)

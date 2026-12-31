@@ -350,7 +350,7 @@ func _growing(k: Vector2i) -> Dictionary[Vector2i, float]:
 				continue
 			var stands: int = view.data.get_value(WorldData.Layer.PLACEABLE, c)
 			var tree: bool = stands in TRUNKS
-			if not tree and stands != WorldData.PLACEABLE_BAG and view.data.get_value(WorldData.Layer.VEGETATION, c) == 0:
+			if not tree and stands not in WorldData.BAGS and view.data.get_value(WorldData.Layer.VEGETATION, c) == 0:
 				continue
 			var r: int = reach if tree else 1
 			for dy: int in range(-r, r + 1):
