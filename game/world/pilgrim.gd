@@ -114,6 +114,7 @@ func step(parent: Node2D, data: WorldData, p_day: int, ticks: int, me: Vector2 =
 	if view == null or not is_instance_valid(view) or view.get_parent() != parent:
 		hide()
 		view = PilgrimView.new()
+		view.face = Villagers.face_of(data.world_seed, view.id, (day - PilgrimRoad.FIRST_DAY) / PilgrimRoad.COMES_EVERY)
 		_shown = false
 		parent.add_child(view)
 	var walked: bool = view.walking

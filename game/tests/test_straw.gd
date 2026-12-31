@@ -390,7 +390,7 @@ func _check_game() -> void:
 	var was: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--test-no-spawns", "--test-no-creatures"]))
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--look=old", "--test-no-spawns", "--test-no-creatures"]))  # he aims due south
 	add_node(main)
 	await await_frames(2)
 	main._apply_test_options(CliOptions.parse(PackedStringArray(["--test-no-spawns", "--test-no-creatures", "--time=9000"])))

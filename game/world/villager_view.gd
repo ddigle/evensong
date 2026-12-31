@@ -27,7 +27,9 @@ var rig: Node2D
 var body: Sprite2D
 ## His figure for the turned look, in the small body's place (be_tall); null: he has none.
 var tall: TallFolk = null
-## What that one shows him do where he stands, while he says nothing (TallFolk.WORK, PRAY); &"": he stands.
+## Which of the two figures of his that is (Villagers.face_of).
+var face: StringName = &""
+## What that one shows him do where he stands, while he says nothing (TallFolk.WORK, PRAY; Villagers.Spot.does); &"": he stands.
 var does: StringName = &""
 var _at: Vector2 = Vector2.ZERO  # where he is, not on whole px
 var tag: HeadName
@@ -107,6 +109,9 @@ func show_spot(s: Villagers.Spot, origin: Vector2) -> void:
 		frame = 0
 		_time = 0.0
 	pace = s.pace
+	does = s.does
+	if does == TallFolk.WORK:
+		_looks.told(s.facing, 0)  # its picture is of that way, not of the one he came by
 	facing = _looks.of(s.pos, s.facing, Vector2.ZERO, not s.walking)
 	rig.position.y = -roundf(s.hop)
 	if not visible:
