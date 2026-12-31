@@ -41,8 +41,8 @@ static func sheet_of(n: Node2D) -> TallSheet:
 	if n is Heretic:
 		return TallFoe.sheet_for(n as Heretic)
 	if n is VillagerView:
-		return TallSheet.named((n as VillagerView).id)
-	return TallSheet.named("merchant") if n is MerchantView else null
+		return TallFolk.sheet_for((n as VillagerView).face, (n as VillagerView).id)
+	return TallFolk.sheet_for((n as MerchantView).face, &"merchant") if n is MerchantView else null
 
 
 ## The one he has; null: he is in his small body.

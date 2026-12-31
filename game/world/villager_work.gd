@@ -26,9 +26,9 @@ const WORK: StringName = &"work"
 const PRAY: StringName = &"pray"
 
 
-## Whether villager `id` has a picture of its work to show, in the look there is now.
-static func seen(id: StringName) -> bool:
-	var sheet: TallSheet = TallSheet.of(id) if MapCam.now.dotted else null
+## Whether villager `v` has a picture of its work to show, in the look there is now.
+static func seen(v: VillagerView) -> bool:
+	var sheet: TallSheet = TallView.sheet_of(v) if MapCam.now.dotted else null
 	return sheet != null and sheet.moves.has(WORK)
 
 
