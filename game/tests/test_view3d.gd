@@ -168,6 +168,7 @@ func _check_held(casts: Casts3D) -> void:
 		check(code.contains("ALBEDO = held(") and code.contains("ALPHA = gives_way(ALBEDO)"), path)
 	check(is_equal_approx(CastFx._bit_mat(false).albedo_color.r, CastFx.CROWD_BITS), "the specks too")
 	check_eq(casts.shader(CastFx.SOLID).get_shader_parameter(&"crowd"), 1.0, "what is solid")
+	check(casts.shader(CastFx.SOLID).shader.code.contains("window_at(w, CAMERA_POSITION_WORLD, hero)"), "and whoever stands behind it is seen, as behind a house")
 	var glow: CastFx.Glow = casts.lamp(Vector3(500.0, 0.0, 0.0), Color.WHITE, 3.0, 6.0)
 	casts.share_light()
 	check(is_equal_approx(glow.light_energy, 3.0 * CastFx.CROWD_LAMPS), "and the lamps (%.2f)" % glow.light_energy)
