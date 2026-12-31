@@ -1,7 +1,8 @@
 extends SceneTree
 ## What lies on the ground in the flat game's px, seen in the turned look: the skills' rings (SkillVfx.GROUND), the zones, the warnings before a strike, and
-## tilled soil, on the open grass south of the river village and on its plaza. OUT/<day | night>_<what>.png
-const PLACES: Dictionary[String, Vector2i] = {"grass": Vector2i(60, 74), "plaza": Vector2i(69, 53)}
+## tilled soil, on the open grass south of the river village, on its plaza and in a tree's shade. OUT/<day | night>_<what>.png
+const PLACES: Dictionary[String, Vector2i] = {"grass": Vector2i(60, 74), "plaza": Vector2i(69, 53), "shade": Vector2i.ZERO}
+const VILLAGE: Rect2i = Rect2i(38, 30, 52, 36)  # seed 8
 const KINDS: Array[int] = [Arena.BurstKind.SLAM, Arena.BurstKind.HOLY, Arena.BurstKind.TAUNT, Arena.BurstKind.OATH, Arena.BurstKind.RAIN, Arena.BurstKind.ROCKS, Arena.BurstKind.HEAVY,
 	Arena.BurstKind.BODY_BURST]
 var _main: Main
@@ -29,13 +30,14 @@ func _go() -> void:
 	p.local_input = false
 	var a: Arena = _main.arena_here()
 	for where: String in PLACES:
-		var at: Vector2 = Arena.spawn_feet(PLACES[where])
-		print("EVENSONG_FILM %s %s stands %s" % [_look, where, Arena.terrain_can_stand(p.data, at)])
+		var c: Vector2i = PLACES[where] if PLACES[where] != Vector2i.ZERO else _shaded(p.data)
+		var at: Vector2 = Arena.spawn_feet(c)
+		print("EVENSONG_FILM %s %s at %s stands %s" % [_look, where, c, Arena.terrain_can_stand(p.data, at)])
 		p.teleport(at)
 		_main.camera.follow()
-		if where == "grass":
+		if where != "shade":
 			for i: int in 9:
-				_main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, PLACES[where] + Vector2i(3 + i % 3, i / 3), Terrain.SOIL))
+				_main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, c + Vector2i(3 + i % 3, i / 3), Terrain.SOIL))
 		await _wait(60)
 		for kind: int in KINDS:
 			if where == "grass" or kind in [Arena.BurstKind.SLAM, Arena.BurstKind.OATH]:
@@ -69,6 +71,16 @@ func _go() -> void:
 			await _wait(5)
 	print("EVENSONG_FILM done")
 	quit()
+
+
+## Beside a tree of the village, on the side its shade falls on at noon (north, a little east of it).
+func _shaded(d: WorldData) -> Vector2i:
+	for y: int in range(VILLAGE.position.y, VILLAGE.end.y):
+		for x: int in range(VILLAGE.position.x, VILLAGE.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and Arena.terrain_can_stand(d, Arena.spawn_feet(c + Vector2i(1, -1))):
+				return c + Vector2i(1, -1)
+	return PLACES["plaza"]
 
 
 func _burst(a: Arena, p: Player, where: String, kind: int, at: Vector2) -> void:

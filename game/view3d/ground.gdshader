@@ -47,7 +47,7 @@ void fragment() {
 	vec2 in_map = step(vec2(0.0), UV) * step(UV, map_size);
 	vec2 q = (px - flat_at) / flat_size;
 	vec2 in_view = step(vec2(0.0), q) * step(q, vec2(1.0));
-	vec4 v = textureLod(flat_view, q, 0.0);
+	vec4 v = signs_fine ? finer(flat_view, UV - flat_at, ivec4(ivec2(0), textureSize(flat_view, 0))) : textureLod(flat_view, q, 0.0);    // as town/laid.gdshader: a pool's rim, a field's
 	float drawn = in_view.x * in_view.y * in_map.x * in_map.y;
 	c = mix(c, v.rgb, drawn * step(0.5, v.a));
 	c = leafy(c);

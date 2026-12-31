@@ -450,6 +450,7 @@ func _check_signs(view: View3D, where: String, turned: bool) -> void:
 		check(signs == view.flat.signs.get_texture(), "%s: %s has the signs' picture" % [where, what])
 		check_eq([m.get_shader_parameter(&"flat_at"), m.get_shader_parameter(&"flat_size")], [view.flat.corner, Vector2(view.flat.size)], "%s: %s knows where it lies" % [where, what])
 		check_eq(m.get_shader_parameter(&"signs_fine"), turned, "%s: %s has it in the picture's dots" % [where, what])
+		check(m.shader.get_shader_uniform_list().any(func(u: Dictionary) -> bool: return u.name == "signs_fine"), "%s: %s asks for it" % [where, what])
 
 
 ## Cards3D reckons by itself where a place is seen; the camera must say the same. A card's breadth lies along the picture's.
