@@ -7,15 +7,7 @@ const FOE: String = "foe_knife"
 
 func run() -> Array[String]:
 	var kept: Dictionary[String, TallSheet] = TallSheet._known
-	TallSheet._known = {}
-	for class_id: String in Config.CLASSES:
-		TallSheet._known[Thief.look(class_id)] = null
-	for kind: StringName in Config.HERETIC_KINDS:
-		TallSheet._known["foe_%s" % kind] = null
-		TallSheet._known["foe_%s_elite" % kind] = null
-	for id: String in ["farmer", "innkeeper", "smith", "miller", "pilgrim", "merchant"] as Array[String]:
-		for which: String in ["", "_a", "_b"] as Array[String]:
-			TallSheet._known[id + which] = null
+	TallSheet._known = none()
 	_check_form()
 	var kind_was: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER

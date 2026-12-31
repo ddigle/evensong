@@ -45,10 +45,12 @@ const SKY_SEC: float = 2.5
 const LEAVES: int = 170
 const LEAVES_IN_WIND: int = 700
 ## What a speck is in whole dots (bit_look), by its row of ShotArt's "bits": a leaf that turns as it falls, a small cross or a grain of light of what heals, a spark of the
-## holy light's, a plus of a place that heals.
-enum Bit { NONE = -1, LEAF, CROSS, GRAIN, SPARK, PLUS }
+## holy light's, a plus of a place that heals, a firefly that lights up and goes out, dust in still air, a flake of ash, dust off the ground, smoke.
+enum Bit { NONE = -1, LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH, DUST, SMOKE }
 ## PROVISIONAL (by eye): how fast a leaf turns (pictures a second), and what the colour of some is times that of the others.
 const LEAF_TURNS: float = 6.0
+const TURNS: Dictionary[Bit, float] = {Bit.LEAF: LEAF_TURNS, Bit.FLY: 3.5, Bit.MOTE: 1.5, Bit.ASH: 6.0}  # PROVISIONAL (by eye): the others show theirs once in their life
+const BY_LIGHT: Array[Bit] = [Bit.LEAF, Bit.ASH, Bit.DUST, Bit.SMOKE]  # they do not shine
 const LEAF_OTHER: Vector3 = Vector3(0.9, 1.7, 1.0)
 static var _bits: Dictionary[int, ShaderMaterial] = {}
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
@@ -1250,7 +1252,7 @@ func _omni(reach: float, c: Color) -> OmniLight3D:
 
 func _build_air() -> void:
 	if cave != null:  # dust in the still air
-		_flies = _specks(70, 9.0, 0.045, Color(0.62, 0.55, 0.47, 0.5))
+		_flies = _specks(70, 9.0, 0.045, Color(0.62, 0.55, 0.47, 0.5), Bit.MOTE)
 		var dm: ParticleProcessMaterial = _flies.process_material as ParticleProcessMaterial
 		dm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 		dm.emission_box_extents = Vector3(18.0, 1.1, 18.0)
@@ -1276,7 +1278,7 @@ func _build_air() -> void:
 	_leaves.preprocess = 8.0
 	add_child(_leaves)
 	hold("leaves", lm)
-	_flies = _specks(110, 6.0, 0.05, Color(2.6, 2.1, 0.8, 1.0))
+	_flies = _specks(110, 6.0, 0.05, Color(2.6, 2.1, 0.8, 1.0), Bit.FLY)
 	var fm: ParticleProcessMaterial = _flies.process_material as ParticleProcessMaterial
 	fm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	fm.emission_box_extents = Vector3(26.0, 0.7, 28.0)
@@ -1334,9 +1336,9 @@ static func bit_look(bit: Bit) -> ShaderMaterial:
 		m.shader = shader("res://view3d/speck.gdshader")
 		m.set_shader_parameter(&"bits", ShotArt.sheet("bits"))
 		m.set_shader_parameter(&"row", bit)
+		m.set_shader_parameter(&"turns", TURNS.get(bit, 0.0))
+		m.set_shader_parameter(&"glows", 0.0 if BY_LIGHT.has(bit) else 1.0)
 		if bit == Bit.LEAF:
-			m.set_shader_parameter(&"turns", LEAF_TURNS)
-			m.set_shader_parameter(&"glows", 0.0)
 			m.set_shader_parameter(&"other", LEAF_OTHER)
 		elif bit == Bit.CROSS:
 			m.set_shader_parameter(&"rows", 2)
@@ -1345,7 +1347,7 @@ static func bit_look(bit: Bit) -> ShaderMaterial:
 
 
 func _chimney() -> GPUParticles3D:
-	var p: GPUParticles3D = _specks(44, 5.0, 0.15, Color(0.86, 0.8, 0.76, 0.34))
+	var p: GPUParticles3D = _specks(44, 5.0, 0.15, Color(0.86, 0.8, 0.76, 0.34), Bit.SMOKE)
 	var m: ParticleProcessMaterial = p.process_material as ParticleProcessMaterial
 	m.direction = Vector3(0.45, 1.0, 0.0)
 	m.spread = 14.0
@@ -1655,7 +1657,8 @@ func _light(_delta: float) -> void:
 				add_child(_smoke[n])
 			_smoke[n].visible = n.is_visible_in_tree() and n.self_modulate.a >= 1.0  # not before its house stands
 			var puff: StandardMaterial3D = (_smoke[n].draw_pass_1 as QuadMesh).material as StandardMaterial3D
-			puff.albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), _hour)
+			if puff != null:  # (in whole dots it goes by the light itself)
+				puff.albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), _hour)
 
 
 ## What the altar's own drawing shows of a lamp that is not lit during a prayer (Altar.Look): an ember, soot, a guttering flame.

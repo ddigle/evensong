@@ -9,9 +9,7 @@ const PLACE: Vector2i = Vector2i(3, 0)  # from the player's tile
 
 func run() -> Array[String]:
 	var kept: Dictionary[String, TallSheet] = TallSheet._known
-	TallSheet._known = {}
-	for class_id: String in Config.CLASSES:
-		TallSheet._known[Thief.look(class_id)] = null
+	TallSheet._known = none()
 	var kind: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
 	_check_bits()
@@ -29,7 +27,7 @@ func run() -> Array[String]:
 func _check_bits() -> void:
 	for look: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.MA] as Array[MapCam]:
 		MapCam.use(look)
-		for bit: View3D.Bit in [View3D.Bit.LEAF, View3D.Bit.CROSS, View3D.Bit.SPARK, View3D.Bit.PLUS] as Array[View3D.Bit]:
+		for bit: View3D.Bit in [View3D.Bit.LEAF, View3D.Bit.CROSS, View3D.Bit.SPARK, View3D.Bit.PLUS, View3D.Bit.FLY, View3D.Bit.SMOKE] as Array[View3D.Bit]:
 			var p: GPUParticles3D = View3D._specks(4, 1.0, 0.1, Color.WHITE, bit)
 			var m: Material = (p.draw_pass_1 as QuadMesh).material
 			check((m is ShaderMaterial) == look.dotted and (not look.dotted or m == View3D.bit_look(bit)), "bit %d has its picture in whole dots alone" % bit)
@@ -38,8 +36,10 @@ func _check_bits() -> void:
 		check((plain.draw_pass_1 as QuadMesh).material is StandardMaterial3D, "what is no such bit is a square anywhere")
 		plain.free()
 		check((Debris3D._fine(View3D.Bit.SPARK) == null) == not look.dotted, "a spark too")
+		var plain_puff: QuadMesh = QuadMesh.new()
+		check((Debris3D._fine(View3D.Bit.DUST, plain_puff) == plain_puff) == not look.dotted, "and dust off the ground, by the look of now")
 	var bits: Vector2i = Vector2i(ShotArt.sheet("bits").get_size())
-	check_eq(bits, Vector2i(8, View3D.Bit.PLUS + 1) * 15, "a row for each, by speck.gdshader's cells")
+	check_eq(bits, Vector2i(8, View3D.Bit.SMOKE + 1) * 15, "a row for each, by speck.gdshader's cells")
 	MapCam.use(MapCam.OLD)
 
 
@@ -152,9 +152,8 @@ func _check_fires(turned: bool) -> void:
 	var fire: Sprite2D = node.get_node(^"Flame") as Sprite2D
 	var flying: Sprite2D = main.torch_out.node.get_node(^"Sprite") as Sprite2D
 	check(card.body.visible, "it is a solid")
-	_check_candle(view, w)
 	if not turned:
-		check(view.flames.burning.is_empty() and not view.flames.visible and card.flame == null and card.cell >= 0 and fire.visibility_layer == 1 and flying.visible, "the flat game's fire, on its card")
+		check(view.flames.burning.is_empty() and not view.flames.visible and card.flames.is_empty() and card.cell >= 0 and fire.visibility_layer == 1 and flying.visible, "the flat game's fire, on its card")
 		_leave(main, view)
 		return
 	check(view.flames.visible and view.flames.burning.size() == view.cards.fires().size() and view.flames.burning.size() >= 2, "both burn (%d)" % view.flames.burning.size())
@@ -162,7 +161,7 @@ func _check_fires(turned: bool) -> void:
 	check(int(view.flames.looks[0].r) >= Flames3D.THROWN, "the one in the air first")
 	var i: int = view.cards.fires().find(card)
 	var up: Vector3 = Vector3(0.0, Flames3D.FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)
-	check(view.flames.burning[i].origin.is_equal_approx(card.wick + up) and view.flames.looks[i].r < Flames3D.FRAMES and view.flames.looks[i].g == 0.0,
+	check(view.flames.burning[i].origin.is_equal_approx(card.wicks[0] + up) and view.flames.looks[i].r < Flames3D.FRAMES and view.flames.looks[i].g == 0.0,
 		"on its wick, in its own colour (%s)" % view.flames.looks[i])
 	var body: AABB = card.body.global_transform * card.body.mesh.get_aabb()
 	var foot: Vector3 = view.flames.burning[i].origin - up
@@ -174,6 +173,7 @@ func _check_fires(turned: bool) -> void:
 		view.flames.follow(view.cards)
 		check_eq(int(view.flames.looks[i].g), n, "in %s's hue" % item)
 		n += 1
+	await _check_others(view, w, on, Arena.spawn_feet(c + Vector2i(0, 5)))
 	main.land_torch()
 	w.data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_NONE)
 	w.fixtures.update_cell(c)
@@ -198,20 +198,42 @@ func _check_fires(turned: bool) -> void:
 	_leave(main, view)
 
 
-## The candle of the relic bench burns on its wick, seen from the front or from a corner: the flame is the flat game's picture, the candle a solid.
-func _check_candle(view: View3D, w: GameWorld) -> void:
-	for n: Node2D in w.fixtures.nodes.values():
-		if n.name.begins_with("RelicBench"):
-			var c: Cards3D.Card = view.cards._of.get(n)
-			if not check(c != null and c.body.visible and c.wick.is_finite(), "setup: the bench is a solid"):
-				return
-			var f: Sprite2D = n.get_node(^"Flame") as Sprite2D
-			var off: Vector3 = view.cards.spot(c, f.position + Vector2(2.0, 7.0)) - c.wick
-			var look: MapCam = MapCam.now
-			check(absf(off.dot(look.turned(Vector3.RIGHT))) < 1.0 * Ground3D.PX and absf(off.y * cos(look.angle) - off.dot(look.turned(Vector3.BACK)) * sin(look.angle)) < 2.0 * Ground3D.PX,
-				"its flame is on its candle (%s px)" % (off / Ground3D.PX))
-			return
-	check(false, "setup: a relic bench stands there")
+## The candle of the relic bench on `bench`, the evening's pot at `at` and a heretics' shrine beyond it: each of their fires is on its own place of the solid.
+func _check_others(view: View3D, w: GameWorld, bench: Rect2i, at: Vector2) -> void:
+	var right: Vector3 = MapCam.now.turned(Vector3.RIGHT)
+	var c: Cards3D.Card = view.cards._of.get(w.fixtures.nodes.get(bench.position))
+	if check(c != null and c.wicks.size() == 1 and _burn(view, c) == [Flames3D.CANDLE], "the candle burns (%s)" % [_burn(view, c) if c != null else []]):
+		check(c.cell < 0 and (c.body.global_transform * c.body.mesh.get_aabb()).grow(0.1).has_point(c.wicks[0]), "on the bench, and on no card")
+	var pot: EveningPot = EveningPot.new()
+	pot.show(true, w.entities, w.data)
+	if check(is_instance_valid(pot.view), "setup: there is a place for the pot"):
+		pot.view.position = at
+		await await_frames(3)
+		c = view.cards._of.get(pot.view)
+		if check(c != null and _burn(view, c) == [Flames3D.HEARTH], "the pot's fire burns"):
+			var off: Vector3 = c.wicks[0] - c.body.transform * Vector3(0.0, 0.0, -6.5 * Ground3D.PX)
+			check(absf(off.dot(right)) < 1.0 * Ground3D.PX and off.dot(MapCam.now.turned(Vector3.BACK)) > 2.0 * Ground3D.PX, "under it and before the logs, from here too (%s px)" % (off / Ground3D.PX))
+	pot.hide()
+	var shrine: Rect2i = Rect2i(Vector2i((at / Config.TILE).floor()) + Vector2i(3, 0), Config.SHRINE_FOOTPRINT)
+	w.data.put_placeable(shrine, WorldData.PLACEABLE_SHRINE)
+	w.fixtures.update_cell(shrine.position)
+	await await_frames(3)
+	c = view.cards._of.get(w.fixtures.nodes.get(shrine.position))
+	if check(c != null and _burn(view, c) == [Flames3D.HERESY, Flames3D.HERESY, Flames3D.HERESY_SMALL], "a shrine's three burn"):
+		var box: AABB = (c.body.global_transform * c.body.mesh.get_aabb()).grow(0.2)
+		check(box.has_point(c.wicks[0]) and box.has_point(c.wicks[1]) and box.has_point(c.wicks[2]), "on it")
+		check(c.wicks[0].dot(right) < c.wicks[2].dot(right) and c.wicks[2].dot(right) < c.wicks[1].dot(right) and c.wicks[2].y > c.wicks[0].y + 0.3, "two beside and one over them")
+
+
+## What burns on the wicks of `c`: the first picture of each.
+func _burn(view: View3D, c: Cards3D.Card) -> Array[int]:
+	var out: Array[int] = []
+	var up: Vector3 = Vector3(0.0, Flames3D.FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)
+	for at: Vector3 in c.wicks:
+		for i: int in view.flames.burning.size():
+			if view.flames.burning[i].origin.is_equal_approx(at + up):
+				out.append(int(view.flames.looks[i].r) / Flames3D.FRAMES * Flames3D.FRAMES)
+	return out
 
 
 func _leave(main: Main, view: View3D) -> void:

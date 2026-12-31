@@ -14,6 +14,8 @@ INK = (25, 16, 15)
 ROSE = [(255, 250, 255), (255, 196, 234), (255, 143, 208)]
 GOLD = [(255, 250, 228), (255, 236, 160), (251, 214, 96)]
 FIRE = [(255, 243, 200), (255, 210, 98), (240, 150, 44), (204, 92, 22), (140, 44, 16)]    # the first two as the old flame's
+HERESY = [(255, 154, 58), (255, 122, 26), (216, 66, 28), (163, 34, 26), (90, 16, 16)]    # the heretics' fire, as the old one's
+CANDLE = [(255, 246, 220), (244, 201, 93), (201, 147, 43)]
 WOOD = [(128, 84, 58), (94, 60, 44), (64, 40, 34)]    # as dark as the one in his hand
 WRAP = [(84, 72, 66), (52, 44, 44)]    # charred
 FIRE_CELL, STAR_CELL, CALL_CELL, BIT_CELL = 64, 41, 192, 15
@@ -58,7 +60,7 @@ def star(ray, tones, cell, side=0.42):
 
 
 # ---- fire
-def tongue(foot, mid, k, big=1.0):
+def tongue(foot, mid, k, big=1.0, tones=FIRE):
     """{(x, y): colour} of a flame that stands on (mid, foot): a round foot, a leaning tip, two tongues beside it, and what comes loose of it. Loops."""
     t, on = k / FRAMES * math.tau, {}
     tall = (33 + 3.0 * math.sin(t) + 1.6 * math.sin(2 * t + 1.0)) * big
@@ -84,7 +86,7 @@ def tongue(foot, mid, k, big=1.0):
                 tone = 0
             elif core < 0.95:
                 tone = min(tone, 1)
-            on[(x, y)] = FIRE[tone]
+            on[(x, y)] = tones[tone]
     for j in range(2):
         f = (k / FRAMES + j * 0.5) % 1.0
         x, y = mid + ((4.0 if j else -3.0) + 3.0 * math.sin(f * 5 + j * 2)) * big, foot - tall * 0.86 - f * 13 * big
@@ -92,7 +94,7 @@ def tongue(foot, mid, k, big=1.0):
         for yy in range(int(y - 4), int(y + 5)):
             for xx in range(int(x - 4), int(x + 5)):
                 if abs(xx - x) * 1.3 + abs(yy - y) * 0.75 <= r:
-                    on.setdefault((xx, yy), FIRE[2 if f < 0.4 else 3])
+                    on.setdefault((xx, yy), tones[2 if f < 0.4 else 3])
     return on
 
 
@@ -100,12 +102,48 @@ FOOT = 20    # Flames3D.FOOT: so many dots under the cell's middle the flame sta
 STICK = (-20, 11)    # along it, from the middle it turns about: its lower end, where the wrapping ends
 
 
-def flame(k):
+def shown(on):
     im = blank(FIRE_CELL, FIRE_CELL)
-    for (x, y), c in tongue(FIRE_CELL // 2 + FOOT, FIRE_CELL / 2 - 0.5, k).items():
+    for (x, y), c in on.items():
         if 0 <= x < FIRE_CELL and 0 <= y < FIRE_CELL:
             im.putpixel((x, y), c + (255,))
     return im
+
+
+def flame(k, big=1.0, tones=FIRE):
+    return shown(tongue(FIRE_CELL // 2 + FOOT, FIRE_CELL / 2 - 0.5, k, big, tones))
+
+
+def hearth(k):
+    """A low wide fire of small tongues over a bed of glow: under a pot."""
+    foot, on = FIRE_CELL // 2 + FOOT, {}
+    for x in range(-22, 23):
+        for y in range(-8, 2):
+            d = (x / 22.5) ** 2 + ((y + 3.2) / 4.6) ** 2
+            if d <= 1:
+                on[(FIRE_CELL // 2 + x, foot + y)] = FIRE[1 if d < 0.5 else 2 if d < 0.86 else 3]
+    for i, (x, big) in enumerate(((-16, 0.62), (16, 0.58), (-6, 0.86), (6, 0.76))):
+        one = tongue(foot - 1, FIRE_CELL / 2 - 0.5 + x, (k + i * 3) % FRAMES, big)
+        for q, c in one.items():
+            if q not in on or FIRE.index(c) < FIRE.index(on[q]):
+                on[q] = c
+    return shown(on)
+
+
+def candle(k):
+    """A small still flame that only leans a little and grows and shrinks."""
+    t, foot, on = k / FRAMES * math.tau, FIRE_CELL // 2 + FOOT, {}
+    tall, lean = 19 + 2.0 * math.sin(t) + 1.0 * math.sin(2 * t + 1), 1.8 * math.sin(t + 0.7)
+    for y in range(foot - 24, foot + 1):
+        u = (foot - y) / tall
+        if u > 1:
+            continue
+        half = 4.4 * (math.sqrt(max(0.0, 1 - (1 - (u + 0.08) / 0.36) ** 2)) if u < 0.28 else (1 - (u - 0.28) / 0.72) ** 0.9)
+        for x in range(-7, 8):
+            d = abs(x + 0.5 - lean * u * u) / max(half, 0.01)
+            if d <= 1:
+                on[(FIRE_CELL // 2 + x, y)] = CANDLE[2 if d > 0.78 and u > 0.12 else 0 if d < 0.62 and u < 0.62 else 1]
+    return shown(on)
 
 
 def thrown(k):
@@ -163,7 +201,7 @@ def call(k):
 
 
 # ---- loose bits: how light each dot is ("5" as light as the colour the game gives it)
-TONES = {"9": 255, "7": 228, "5": 200, "3": 124, "0": 44}
+TONES = {"9": 255, "7": 228, "5": 200, "P": 172, "3": 124, "0": 44}
 LEAF = [
     ["...77.", "..755.", ".7553.", ".553..", "3....."],
     ["..775.", ".75553", "3553.."],
@@ -218,6 +256,47 @@ def plus(arm):
 PLUS = [plus(a) for a in (2, 4, 6, 6, 6, 5, 3, 2)]
 
 
+FLY = [["3"], ["7"], [".3.", "393", ".3."], ["..3..", ".353.", "35953", ".353.", "..3.."], ["..3..", ".353.", "35953", ".353.", "..3.."], [".3.", "393", ".3."], ["7"], ["3"]]
+MOTE = [["5"], ["53"], ["5"], ["3", "5"], ["5"], ["35"], ["7"], ["5", "3"]]
+ASH = [
+    [".55.", "5533", ".3.."],
+    ["555.", ".553"],
+    ["55553"],
+    ["..55", "553."],
+    [".55.", "3553", "..3."],
+    ["553", ".55", "..3"],
+    [".5.", "55.", ".53", "..3"],
+    ["55.", "553", ".33"],
+]
+
+
+def puff(k, big, worn, seed):
+    """Smoke or dust at eighth `k` of its life, up to `big` dots wide: balls that part as it grows, light from the upper left, and from `worn` on holes in it."""
+    t = k / (FRAMES - 1)
+    wide = big * (0.45 + 0.55 * math.sqrt(t))
+    balls = []
+    for i in range(5):
+        a = math.tau * (i / 5 + chance(seed + i) * 0.12)
+        r = wide * (0.24 + 0.08 * chance(seed + 7 + i))
+        far = (wide / 2 - r) * (0.75 + 0.25 * chance(seed + 13 + i))
+        balls.append((BIT_CELL / 2 + math.cos(a) * far, BIT_CELL / 2 + math.sin(a) * far * 0.85, r))
+    im = blank(BIT_CELL, BIT_CELL)
+    for y in range(BIT_CELL):
+        for x in range(BIT_CELL):
+            best = None
+            for cx, cy, r in balls:
+                dx, dy = x + 0.5 - cx, y + 0.5 - cy
+                if dx * dx + dy * dy <= r * r and (best is None or r * r - dx * dx - dy * dy > best[0]):
+                    best = (r * r - dx * dx - dy * dy, 0.35 * (dx + dy) / r + 0.8 * (x + y + 1 - BIT_CELL) / wide)
+            if best is None:
+                continue
+            edge = best[0] / (wide * wide / 16)
+            if t > worn and edge < (t - worn) / (1 - worn) * 1.3 and chance(x // 2 * 7 + y // 2 * 131 + seed) < 0.35 + 0.6 * (t - worn) / (1 - worn):
+                continue
+            im.putpixel((x, y), (TONES["7" if best[1] < -0.55 else "5" if best[1] < 0.5 else "P"],) * 3 + (255,))
+    return im
+
+
 def bit(rows):
     im = blank(BIT_CELL, BIT_CELL)
     left, top = (BIT_CELL - len(rows[0])) // 2, (BIT_CELL - len(rows)) // 2
@@ -268,9 +347,12 @@ def lamp():
 
 def sheets():
     return {
-        "fire_f01": [[flame(k) for k in range(FRAMES)] + [thrown(k) for k in range(FRAMES)]],
+        "fire_f01": [[flame(k) for k in range(FRAMES)] + [thrown(k) for k in range(FRAMES)],
+                     [flame(k, 1.06, HERESY) for k in range(FRAMES)] + [flame(k, 0.62, HERESY) for k in range(FRAMES)],
+                     [hearth(k) for k in range(FRAMES)] + [candle(k) for k in range(FRAMES)]],
         "star_f01": [[lined(star(r, ROSE, STAR_CELL), STAR_CELL, STAR_CELL) for r in RAYS]],
         "call_f01": [[call(k) for k in range(FRAMES)]],
-        "bits_f01": [[bit(r) for r in rows] for rows in (LEAF, CROSS, GRAIN, SPARK, PLUS)],
+        "bits_f01": [[bit(r) for r in rows] for rows in (LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH)]
+                    + [[puff(k, 11, 0.45, 3) for k in range(FRAMES)], [puff(k, 15, 0.5, 40) for k in range(FRAMES)]],
         "lamp_f01": [[lamp()]],
     }

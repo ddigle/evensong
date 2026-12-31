@@ -1,14 +1,14 @@
 class_name Flames3D
 extends MultiMeshInstance3D
-## View only, through a camera of whole dots (MapCam.dotted): the fire on every torch that stands or hangs as a solid, and a torch thrown (TorchThrow), four times
-## as fine as the flat game's pictures of them, which Cards3D leaves out there. All in one draw, by the shader of what flies (Stuck3D): ShotArt's "fire", a flame's
-## pictures and then those of the burning stick. The solid is the flat game's, and so is the light.
+## View only, through a camera of whole dots (MapCam.dotted): the fire of every solid that has one (Cards3D.FIRES), and a torch thrown (TorchThrow), four times
+## as fine as the flat game's pictures of them, which Cards3D leaves out there. All in one draw, by the shader of what flies (Stuck3D): ShotArt's "fire", eight
+## pictures of each. The solid is the flat game's, and so is the light.
 
 const MOST: int = 256  ## at once; any more are not drawn. PROVISIONAL (a base full of torches: 140 in the world, 40 in the picture)
 const COLUMNS: int = 16
 const CELL: float = 64.0 / MapCam.DOTS_PX  ## px
 const FRAMES: int = 8
-const THROWN: int = 8  ## the stick's first; as many turns of it as TorchThrow has
+enum {TORCH = 0, THROWN = 8, HERESY = 16, HERESY_SMALL = 24, HEARTH = 32, CANDLE = 40}  ## the first of each; of the stick thrown as many turns as TorchThrow has
 const FOOT: float = 20.0 / MapCam.DOTS_PX  ## px: so far under its cell's middle a flame stands
 const FRAME_MS: int = 95  ## PROVISIONAL (by eye)
 
@@ -42,7 +42,7 @@ func _init() -> void:
 	(multimesh.mesh as QuadMesh).subdivide_depth = 1  # as what flies
 
 
-## Whether a torch's fire is drawn here, not on its card.
+## Whether the fires are drawn here, not on the cards.
 static func draws() -> bool:
 	return MapCam.now.dotted
 
@@ -52,16 +52,19 @@ func follow(cards: Cards3D) -> void:
 	looks.clear()
 	if draws():
 		var t: int = Time.get_ticks_msec() / FRAME_MS
+		var up: Vector3 = Vector3(0.0, FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)  # a picture dot for dot is not foreshortened
 		for c: Cards3D.Card in cards.fires():
-			if burning.size() >= MOST:
+			if burning.size() + maxi(c.wicks.size(), 1) > MOST:
 				break
-			if c.flame != null:
-				var phase: int = c.flame.get_meta(&"phase", 0)
-				var up: Vector3 = Vector3(0.0, FOOT / cos(MapCam.now.angle) * Ground3D.PX, 0.0)  # a picture dot for dot is not foreshortened
-				_burns(c.wick + up, (t + phase * 3) % FRAMES, _hue(c.node))
-			else:
+			if c.thrown:
 				var turned: int = c.node.get_meta(TorchThrow.TURNED)
 				_burns(cards.spot(c, (c.node.get_node(^"Sprite") as Sprite2D).position), THROWN + posmod(turned, TorchThrow.TURNS), 0)
+				continue
+			for i: int in c.wicks.size():
+				var flame: Sprite2D = c.flames[i] if is_instance_valid(c.flames[i]) else null
+				if flame != null and flame.visible:
+					var phase: int = flame.get_meta(&"phase", 0)
+					_burns(c.wicks[i] + up, c.burns[i] + (t + phase * 3) % FRAMES, _hue(c.node))
 	visible = not burning.is_empty()
 	for i: int in burning.size():
 		multimesh.set_instance_transform(i, burning[i])
