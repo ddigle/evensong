@@ -13,7 +13,7 @@ extends RefCounted
 ##                  in a movement that has it, while he has a weapon of its class there, whatever its tier: the body as it holds one, the basic one drawn in.
 ##                  And "body:torch", "body:watering_can" and the like, while he has that very thing there, drawn in too: his arm is another then.
 ##                  "back:iron", "front:iron" and the like are what is in its hand, of one kind: they are in it only as he has that one there (TallActs.held: one
-##                  of KINDS, or another thing by its name, "front:torch"), each as much of it as the hand and the body leave to be seen in that frame. A movement
+##                  of KINDS, or another thing by its name, "front:torch"; a better one, "front:pickaxe_t1", or in a movement without it "front:pickaxe"), each as much of it as the hand and the body leave to be seen in that frame. A movement
 ##                  without the better weapon has "basic"'s; of what it has none at all, its hand is empty (but in a movement that has "body:armed" alone he is seen
 ##                  with his weapon, whatever he holds). "glow:iron", or "glow" that is always there: the dots
 ##                  that shine by themselves, by night too (a lantern's panes, a torch's flame); as dark as they are by day
@@ -82,14 +82,19 @@ class Move:
 	var enter: int = 0  # so many frames once, in so many ticks, then the others over and over
 	var enter_ticks: int = ENTER_TICKS
 
-	## What is seen in its hand, of who holds `kind`: for a better weapon the basic one may stand.
+	## What is seen in its hand, of who holds `kind`: for a better one the basic one may stand.
 	func shows(kind: StringName) -> StringName:
-		return kind if kinds.has(kind) else BASIC if KINDS.has(kind) and kinds.has(BASIC) else NONE
+		for own: StringName in [kind, Gear.base(kind)] as Array[StringName]:
+			if kinds.has(own):
+				return own
+		return BASIC if KINDS.has(kind) and kinds.has(BASIC) else NONE
 
 	## The layer that is its body then.
 	func body(kind: StringName) -> StringName:
-		var own: StringName = StringName("%s:%s" % [BODY, kind])
-		return own if src.has(own) else ARMED if src.has(ARMED) and (KINDS.has(kind) or not src.has(BODY)) else BODY
+		for own: StringName in [StringName("%s:%s" % [BODY, kind]), StringName("%s:%s" % [BODY, Gear.base(kind)])] as Array[StringName]:
+			if src.has(own):
+				return own
+		return ARMED if src.has(ARMED) and (KINDS.has(kind) or not src.has(BODY)) else BODY
 
 
 ## By class; null: it has none.
