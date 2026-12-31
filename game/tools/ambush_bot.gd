@@ -3,7 +3,7 @@ extends "res://tools/fight_bot.gd"
 ##   godot --headless --path game --script res://tools/ambush_bot.gd -- [--dungeon=1|2] [--order=0|1|2] [--wait=middle|corner] (and fight_bot.gd's flags)
 ## one player alone who springs it and for the first half minute waits in the middle or in the corner for whom he does not see, then goes looking.
 ## --order: that wave of the days' (Ambush.order_on), whatever the day. felled= says who felled him.
-## Won: the wave is beaten (with --maps=new none comes in seed 2, no way into its first room, and there the roaming pack does: leave it out); and
+## Won: the wave is beaten (a seed where none came is left out); and
 ##   ... -- --sweep [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody who only stands there while a wave of each comes (the middle, the room's corners, 0 to 5 tiles outside it, far off): who was within 24 px of him
 ## and had not struck two seconds later, who saw and lost him PACED times and more with no blow between, and who still walks,
@@ -84,6 +84,7 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	bot.stay = Arena.spawn_feet(a.ambush.places[0].floor.position if corner else a.ambush.places[0].floor.get_center())
 	bot.seeks_from = LOOKS_FROM
 	bot.way_tiles = WAY_FAR
+	left_out = "no wave came" if a.ambush.sprung == 0 else ""
 	bot.fight.note = "blows=%d order=%d felled=%s" % [bot.player().blows_taken, a.ambush.order, bot.player().felled_by]
 
 
@@ -200,7 +201,7 @@ func _stand(world_seed: int) -> void:
 					outside.append("%s %s" % [spot, h.kind])
 				if h.alive() and not h.has_target and walked.has(h.id):
 					walking.append("%s %s" % [spot, h.kind])
-	print("EVENSONG_AMBUSH sweep map=%d seed=%d: %d places, %d came; went by without a blow %d %s; never struck %d %s; paced %d %s; to and fro at the end %d %s; still walking %d %s; outside %d %s" % [dungeon, world_seed, stands,
+	print("EVENSONG_AMBUSH sweep %s map=%d seed=%d: %d places, %d came; went by without a blow %d %s; never struck %d %s; paced %d %s; to and fro at the end %d %s; still walking %d %s; outside %d %s" % [PlayerBot.seen_as(), dungeon, world_seed, stands,
 		came, passed.size(), passed.slice(0, 6), idle.size(), idle.slice(0, 6), paced.size(), paced.slice(0, 6), fro.size(), fro.slice(0, 6), walking.size(), walking.slice(0, 6), outside.size(), outside.slice(0, 6)])
 	_close(main)
 
@@ -260,7 +261,7 @@ func _peek(world_seed: int) -> void:
 					outside.append("%s@%s %s" % [world_seed, Aim.feet_cell(h.pos), h.kind])
 					gave_up += int(tired.has(h.id))
 	off.sort()
-	print("EVENSONG_AMBUSH peek=%d,%d map=%d seed=%d: %d rounds, %d left; outside %d (gave up %d) %s; from the places they were given %d px, who did not give up at most %d" % [peek[0], peek[1], dungeon, world_seed, rounds, left, outside.size(), gave_up,
+	print("EVENSONG_AMBUSH peek=%d,%d %s map=%d seed=%d: %d rounds, %d left; outside %d (gave up %d) %s; from the places they were given %d px, who did not give up at most %d" % [peek[0], peek[1], PlayerBot.seen_as(), dungeon, world_seed, rounds, left, outside.size(), gave_up,
 		outside.slice(0, 6), roundi(off[off.size() / 2]) if not off.is_empty() else 0, roundi(kept)])
 	_close(main)
 
@@ -328,7 +329,7 @@ func _snipe(world_seed: int) -> void:
 			lost += took
 			cost += touched
 			free += int(took > 0 and touched == 0)
-	print("EVENSONG_AMBUSH snipe=%d,%d map=%d seed=%d: %d waves, %d foes; hurt %d waves, %d hp, %d fell; %d attacks, he lost %d hp; %d waves never touched him" % [snipe[0], snipe[1], dungeon, world_seed, waves, foes, hurt, lost, fell, attacks, cost, free])
+	print("EVENSONG_AMBUSH snipe=%d,%d %s map=%d seed=%d: %d waves, %d foes; hurt %d waves, %d hp, %d fell; %d attacks, he lost %d hp; %d waves never touched him" % [snipe[0], snipe[1], PlayerBot.seen_as(), dungeon, world_seed, waves, foes, hurt, lost, fell, attacks, cost, free])
 	_close(main)
 
 

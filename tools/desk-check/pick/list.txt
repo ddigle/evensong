@@ -1,5 +1,5 @@
 script|film.gd|--map=new --seed=8 --time=9000 --test-no-spawns --test-no-creatures --weather=clear
-script|film.gd|--seed=8 --time=9000 --test-no-spawns --test-no-creatures --weather=clear
+script|film.gd|--map=old --seed=8 --time=9000 --test-no-spawns --test-no-creatures --weather=clear
 script|film.gd|--map=new --seed=8 --time=9000 --test-no-spawns --test-no-creatures --weather=clear --test-bits=0
 script|film.gd|--map=new --seed=8 --time=9000 --test-no-spawns --test-no-creatures --weather=clear --test-bits=0.35
 script|film.gd|--map=new --seed=8 --time=9000 --test-no-spawns --test-no-creatures --weather=clear --test-bits=0.55

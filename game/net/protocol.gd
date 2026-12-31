@@ -159,7 +159,7 @@ extends RefCounted
 ##               16 B world md5, diagnostic: 16 B generator md5 (the host's generator's world for
 ##               the seed in the snapshot header, before any edit), format-29: u8 the dungeons' generator
 ##               (the world file's DGEN, WorldSave.DUNGEON_GEN: one this build has not refuses the
-##               welcome), u8 flags (WELCOME_FLAG_CHOICE), u8 player count + player infos. WELCOME_FIXED 75 B before the count
+##               welcome), u8 flags (WELCOME_FLAG_*), u8 player count + player infos. WELCOME_FIXED 75 B before the count
 ## Refused       u8 reason (Refusal). M13b (v15): CLASS_TAKEN + u16 the classes connected players hold now (bit i = Config.CLASSES[i]),
 ##               CHARACTER + u8 length + the reason (ASCII, at most Config.NET_REFUSAL_WHY_MAX); every other reason stays 1 B (a VERSION
 ##               refusal is what an older or newer build must still read)
@@ -438,7 +438,8 @@ extends RefCounted
 ## u8 n + n x (f32 x, f32 y) the spots it comes down on, in order, and for star_rain n x (u8 CastFoe, u32 id) whom each is for: CAST_SIZE 22 B + 8 n
 ## (+ 5 n); its times and sizes are its row's), also to a newcomer while it is there; 25 = CAST_MARK, archer `owner` with star_rain in slot 3 hit a foe
 ## (u8 owner slot, u8 CastFoe, u32 its id, u32 tick: 11 B): his own machine shows whom a star would fall on. BOLT_STOPS and FOE_BOLT_STOPS gain "bulwark"
-## (a bulwark or a risen rock), and FOE_BOLT_STOPS "struck" (a swing: its byte says whose). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE; another bit refuses it).
+## (a bulwark or a risen rock), and FOE_BOLT_STOPS "struck" (a swing: its byte says whose). The welcome says whether the choice skills play here (WELCOME_FLAG_CHOICE) and
+## whether the host's world is seen with its ground turned (WELCOME_FLAG_TURNED); another bit refuses it.
 ## The blows (docs/design/combat.md "세션에 붙이는 차례", 조각 3). A BURST's kind byte keeps its kind in the low six bits: bit 7 (BURST_BLOW) is a basic
 ## attack's third blow, bit 6 (BURST_WALLED) what a skill threw against a wall, neither a skill cast there (both at once refuse it). Two more shot
 ## events: 26 = NEAR_MISS, player `owner` dashed through a blow (u8 slot, u32 tick: 6 B); 27 = FIGHT, a leader fell, what one of those there did in
@@ -781,9 +782,11 @@ const HELLO_SIZE: int = 3
 const WELCOME_FIXED: int = 2 + 1 + 1 + 4 + 1 + 4 + 4 + 4 + 4 + 16 + 16 + 16 + 1 + 1
 ## format-29: where the welcome names the dungeons' generator (after the generator md5, the last of its fixed part).
 const WELCOME_DUNGEON_GEN_AT: int = WELCOME_FIXED - 2
-## v29: and its flags: bit 0 every choice skill is open in this session, whatever the pages say (NetSession.choice_on); the others zero.
+## v29: and its flags: bit 0 every choice skill is open in this session, whatever the pages say (NetSession.choice_on); bit 1 the host sees his world through
+## MapCam.MA, and so do all (where a shot and the mouse meet a body goes by it: Combat.look_from); the others zero.
 const WELCOME_FLAGS_AT: int = WELCOME_FIXED - 1
 const WELCOME_FLAG_CHOICE: int = 0x01
+const WELCOME_FLAG_TURNED: int = 0x02
 const INVENTORY_HEADER: int = 6
 ## The map entry with an at-rest state (+ VITALS_SIZE with a vitals block, M4b).
 const MAP_ENTRY_SIZE: int = 1 + 4 + 4 + 4 + 4 + 16 + 16 + STATE_SIZE
@@ -1072,6 +1075,8 @@ class Welcome:
 	var dungeon_gen: int = WorldSave.DUNGEON_GEN
 	## v29: every choice skill is open here (WELCOME_FLAG_CHOICE).
 	var choice_on: bool = false
+	## v29: the ground is turned under the camera here (WELCOME_FLAG_TURNED).
+	var turned: bool = false
 	var players: Array[PlayerInfo] = []
 
 
@@ -2590,7 +2595,7 @@ static func encode_welcome(w: Welcome) -> PackedByteArray:
 	_put_md5(out, 41, w.world_md5)
 	_put_md5(out, 57, w.generator_md5)
 	out.encode_u8(WELCOME_DUNGEON_GEN_AT, w.dungeon_gen)
-	out.encode_u8(WELCOME_FLAGS_AT, WELCOME_FLAG_CHOICE if w.choice_on else 0)
+	out.encode_u8(WELCOME_FLAGS_AT, (WELCOME_FLAG_CHOICE if w.choice_on else 0) | (WELCOME_FLAG_TURNED if w.turned else 0))
 	out.append(w.players.size())
 	for info: PlayerInfo in w.players:
 		out.append_array(encode_info(info))
@@ -2616,6 +2621,7 @@ static func decode_welcome(bytes: PackedByteArray) -> Welcome:
 	w.dungeon_gen = bytes.decode_u8(WELCOME_DUNGEON_GEN_AT)
 	var flags: int = bytes.decode_u8(WELCOME_FLAGS_AT)
 	w.choice_on = flags & WELCOME_FLAG_CHOICE != 0
+	w.turned = flags & WELCOME_FLAG_TURNED != 0
 	var at: int = WELCOME_FIXED
 	var count: int = bytes.decode_u8(at)
 	at += 1
@@ -2633,7 +2639,7 @@ static func decode_welcome(bytes: PackedByteArray) -> Welcome:
 	# Chunk size is the host's (WorldSnapshot.chunk_bytes): the receiver checks the exact count.
 	w.ok = w.slot < Config.MAX_PLAYERS and w.max_players >= 1 and w.max_players <= Config.MAX_PLAYERS \
 		and w.packed_size > 0 and w.chunk_count >= WorldSnapshot.chunks_for(w.packed_size, Config.NET_SNAPSHOT_CHUNK_BYTES) \
-		and w.chunk_count <= w.packed_size and w.dungeon_gen == WorldSave.DUNGEON_GEN and flags & ~WELCOME_FLAG_CHOICE == 0
+		and w.chunk_count <= w.packed_size and w.dungeon_gen == WorldSave.DUNGEON_GEN and flags & ~(WELCOME_FLAG_CHOICE | WELCOME_FLAG_TURNED) == 0
 	return w
 
 

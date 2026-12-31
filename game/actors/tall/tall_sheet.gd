@@ -11,6 +11,7 @@ extends RefCounted
 ##   top            how high it is over its feet as it stands, hat and all
 ##   layers         the names of what it is drawn of, from the back to the front: "body" is one of them, its hands empty. "body:armed" is drawn in its place
 ##                  in a movement that has it, while he has a weapon of its class there, whatever its tier: the body as it holds one, the basic one drawn in.
+##                  And "body:torch", "body:watering_can" and the like, while he has that very thing there, drawn in too: his arm is another then.
 ##                  "back:iron", "front:iron" and the like are what is in its hand, of one kind: they are in it only as he has that one there (TallActs.held: one
 ##                  of KINDS, or another thing by its name, "front:torch"), each as much of it as the hand and the body leave to be seen in that frame. A movement
 ##                  without the better weapon has "basic"'s; of what it has none at all, its hand is empty (but in a movement that has "body:armed" alone he is seen
@@ -28,7 +29,7 @@ extends RefCounted
 ##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
 ##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff
 ##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes, each as
-##                     large as it is; []: none. Of "body" and "body:armed" one is enough, and that one has a picture in every frame
+##                     large as it is; []: none. Of "body" and "body:armed" one is enough, and each body there is has a picture in every frame
 ## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
 ## diagonals look to the right, and are mirrored for the left; a movement may have one row alone (a fall), the same whichever way it looks, or of a figure with eight
 ## two, the front turned to the right and to the left (its work); or, of eight, after those five come the left side, the front turned to the left and the back turned
@@ -87,7 +88,8 @@ class Move:
 
 	## The layer that is its body then.
 	func body(kind: StringName) -> StringName:
-		return ARMED if src.has(ARMED) and (KINDS.has(kind) or not src.has(BODY)) else BODY
+		var own: StringName = StringName("%s:%s" % [BODY, kind])
+		return own if src.has(own) else ARMED if src.has(ARMED) and (KINDS.has(kind) or not src.has(BODY)) else BODY
 
 
 ## By class; null: it has none.
@@ -111,7 +113,12 @@ var _spots: Dictionary[Array, Vector2] = {}
 
 ## What in its hand layer `l` belongs to; &"": it is always there, or a body.
 static func kind_of(l: StringName) -> StringName:
-	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") and l != ARMED else &""
+	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") and not is_body(l) else &""
+
+
+## Whether layer `l` is all of him, of which one alone is seen (Move.body).
+static func is_body(l: StringName) -> bool:
+	return String(l).get_slice(":", 0) == String(BODY)
 
 
 ## Whether layer `l` shines by itself.
@@ -196,7 +203,7 @@ func _whole(middle: bool) -> bool:
 		for l: StringName in m.src:
 			for i: int in m.src[l].size():
 				var src: Rect2 = m.src[l][i]
-				if src.has_area() and not (png.encloses(src) and cell.encloses(Rect2(m.at[l][i], src.size))) or not src.has_area() and l in [BODY, ARMED]:
+				if src.has_area() and not (png.encloses(src) and cell.encloses(Rect2(m.at[l][i], src.size))) or not src.has_area() and is_body(l):
 					return false
 		if not m.src.has(BODY) and not m.src.has(ARMED):
 			return false

@@ -123,7 +123,7 @@ func _check_rooms() -> void:
 			for r: Rect2i in QuietRooms.ambushes(s, size, Config.MAP_DUNGEON):
 				ok = ok and not r.intersects(c)
 			check(ok and not Arena.terrain_blocked(d, c.get_center()), "seed %d %s: its chapel %s, no other's room" % [s, size, c])
-	check_eq(none, 2, "two wide ones have none: the one room fit for it is the ambush's (tests/test_ambush.gd)")
+	check_eq(none, 0, "every one of them has one (of the worlds that have none: tests/test_quiet_rooms.gd)")
 	check(not QuietRooms.chapel(1, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON2], Config.MAP_DUNGEON2).has_area(), "none in the second dungeon")
 
 

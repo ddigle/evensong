@@ -13,9 +13,9 @@ func run() -> Array[String]:
 	for kind: StringName in Config.HERETIC_KINDS:
 		TallSheet._known["foe_%s" % kind] = null
 		TallSheet._known["foe_%s_elite" % kind] = null
-	for id: StringName in [&"farmer", &"innkeeper", &"smith", &"miller", &"pilgrim"] as Array[StringName]:
-		TallSheet._known[String(id)] = null
-	TallSheet._known["merchant"] = null
+	for id: String in ["farmer", "innkeeper", "smith", "miller", "pilgrim", "merchant"] as Array[String]:
+		for which: String in ["", "_a", "_b"] as Array[String]:
+			TallSheet._known[id + which] = null
 	_check_form()
 	var kind_was: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	MapCam.use(MapCam.MA)
 	_check_foe()
 	_check_folk()
+	_check_faces()
 	MapCam.asked = false
 	MapCam.use(MapCam.OLD)
 	await _check_cells()
@@ -394,6 +395,46 @@ func _check_folk() -> void:
 	m.queue_free()
 	TallSheet._known["farmer"] = null
 	TallSheet._known["merchant"] = null
+
+
+## ● R129: two figures of each of them, and the world's seed says which one lives in it: the pilgrims take turns. Who has not that one is shown by the one
+## under his plain name, and who has neither by his small body.
+func _check_faces() -> void:
+	var ids: Array[StringName] = [&"farmer", &"innkeeper", &"smith", &"miller", &"merchant"]
+	var met: Dictionary[String, int] = {}
+	for id: StringName in ids:
+		var firsts: int = 0
+		for world_seed: int in range(1, 201):
+			firsts += int(Villagers.face_of(world_seed, id) == StringName("%s_a" % id))
+		check(firsts > 70 and firsts < 130, "%s: either in about half of all worlds (%d of 200)" % [id, firsts])
+	for world_seed: int in range(1, 201):
+		met["".join(ids.map(func(id: StringName) -> String: return String(Villagers.face_of(world_seed, id)).right(1)))] = world_seed
+	check(met.size() > 25, "each by himself: %d of the 32 ways to mix five" % met.size())
+	check(Villagers.face_of(7, &"smith", 1) != Villagers.face_of(7, &"smith") and Villagers.face_of(7, &"smith", 2) == Villagers.face_of(7, &"smith"), "by turns")
+	var data: WorldData = SurfaceGen.generate(7, Config.MAP_SIZE, Village.Kind.RIVER)
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var folk: VillagerFolk = VillagerFolk.new()
+	var l: Village.Layout = Village.layout_of(data)
+	folk.setup(root, l.villagers, Village.origin_of(data), l.altar, data.world_seed)
+	for v: VillagerView in folk.views:
+		check_eq(v.face, Villagers.face_of(7, v.id), "%s is the one of this world" % v.id)
+	var smith: VillagerView = folk.views[folk.views.find_custom(func(v: VillagerView) -> bool: return v.id == &"smith")]
+	var plain: TallSheet = _made(said({"idle": [1, 24.0, 0.0]}))
+	var own: TallSheet = _made(said({"idle": [1, 24.0, 0.0]}))
+	check(TallView.sheet_of(smith) == null, "neither: his small body")
+	TallSheet._known["smith"] = plain
+	check(TallView.sheet_of(smith) == plain, "the plain one, as there is no other")
+	TallSheet._known[String(Villagers.face_of(7, &"smith", 1))] = own
+	check(TallView.sheet_of(smith) == plain, "the other one is another world's")
+	TallSheet._known[String(smith.face)] = own
+	check(TallView.sheet_of(smith) == own, "his own before the plain one")
+	TallSheet._known["smith"] = null
+	var fixtures: FixtureView = FixtureView.new()
+	fixtures.setup(data, root, root, root)
+	fixtures._add_merchant(Vector2i(4, 4))
+	check_eq(fixtures.merchant_at(Vector2i(4, 4)).face, Villagers.face_of(7, &"merchant"), "and so the merchant")
+	fixtures.free()
+	root.queue_free()
 
 
 ## More of them than there are cells: a row more for as long as there is room, and then small bodies; nobody is not seen.

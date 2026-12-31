@@ -242,7 +242,9 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 			one.flown = Ground3D.on_screen(MapCam.now.in_picture(s.pos - s.origin)).length() * MapCam.DOTS_PX
 	for f: Arena.Flask in a.flasks:
 		if Potions.effect_of(f.item) >= 0:
-			_flies(f.pos, FLASKS + Potions.effect_of(f.item) * ShotArt.FLASK_FRAMES + ShotArt.turned(f), CombatView.flask_lift(f.progress()))
+			var aside: Vector2 = view.aside_of_flask(f) if view != null else Vector2.ZERO
+			_flies(f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), FLASKS + Potions.effect_of(f.item) * ShotArt.FLASK_FRAMES + ShotArt.turned(f),
+				CombatView.flask_lift(f.progress()) - aside.y)
 	for s: Arena.Strike in a.strikes:
 		_falls(s)
 

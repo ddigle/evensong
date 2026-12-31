@@ -138,6 +138,13 @@ class Plan:
 		return s
 
 
+## Which of the two there are of `id` (Villagers, &"pilgrim", &"merchant") lives in the world of `world_seed`: the name of his sheet, &"farmer_a" or &"farmer_b"
+## (● R129: both are used, and villages differ in who is who). Whoever has the seed has the same one, a guest too. `turn`: with every step it is the other
+## one's turn: a pilgrim's nights (Pilgrim), and so the number of a village, once a world has more than one.
+static func face_of(world_seed: int, id: StringName, turn: int = 0) -> StringName:
+	return StringName("%s_%s" % [id, "ab"[posmod(hash([world_seed, String(id), "face"]) + turn, 2)]])
+
+
 ## The feet's place on village cell `c` (px).
 static func feet(c: Vector2i) -> Vector2:
 	return Vector2((c.x + 0.5) * Config.TILE, (c.y + 1) * Config.TILE - Config.ARRIVAL_FEET_INSET_PX)
