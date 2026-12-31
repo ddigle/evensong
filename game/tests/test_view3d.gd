@@ -822,6 +822,13 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 		if near.get(tile + Vector2i(1, 1), 0.0) != -1.0 and (tile + Vector2i(1, 1)) / DecorView.SQUARE == tile / DecorView.SQUARE:
 			wrong.append(str(tile))
 	check(wrong.is_empty(), "every herb keeps its tiles clear (%s)" % ", ".join(wrong))
+	for lies: int in WorldData.BAGS:
+		var spot: Vector2i = view.world.items.plants.keys()[0] / DecorView.SQUARE * DecorView.SQUARE + Vector2i.ONE * (DecorView.SQUARE / 2)
+		while near_of(view, spot) == -1.0 or d.get_value(WorldData.Layer.PLACEABLE, spot) != WorldData.PLACEABLE_NONE:
+			spot += Vector2i.RIGHT
+		d.set_value(WorldData.Layer.PLACEABLE, spot, lies)
+		check_eq(near_of(view, spot), -1.0, "and so does what holds things (%s)" % WorldData.PLACEABLE_NAMES[lies])
+		d.set_value(WorldData.Layer.PLACEABLE, spot, WorldData.PLACEABLE_NONE)
 	# the grass gives way to who walks through it and rises behind them; who is gone leaves nothing
 	view.decor.tread({1: Vector2(100, 100), 2: Vector2(300, 100)}, 0.1)
 	view.decor.tread({1: Vector2(110, 100)}, 0.1)
@@ -836,6 +843,11 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 			check(view.decor._growing(c / DecorView.SQUARE) == foot, "and its undergrowth stays")
 			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE))
 			break
+
+
+## Decor3D._growing of tile `c`.
+static func near_of(view: View3D, c: Vector2i) -> float:
+	return view.decor._growing(c / DecorView.SQUARE).get(c, 0.0)
 
 
 ## The river village's own plants on its open land (FieldPlants): flowers tell of healed land, a bed is of two colours at most, no more is drawn than of
