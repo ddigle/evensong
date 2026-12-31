@@ -64,9 +64,10 @@ const FABLE_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 30, HereticSi
 const STAND_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 22, HereticSim.CROSSBOW: 20, HereticSim.FIREBOMB: 24,
 	HereticSim.FLAGELLANT: 20, HereticSim.PRIEST: 21, HereticSim.HOUND: 27, HereticSim.BLOATED: 24, HereticSim.ROOT: 25}
 const LIFT_PX: float = 2.0
-## PROVISIONAL (by eye): so far over the head of a figure of his own (tall) is the middle of the stars about it: the one that goes by in front is on his hair and
-## not before his eyes.
-const STARS_OVER: float = 3.0
+## Where the marks are written over him (Cards3D.signs) the stars go round over his bar, under the marks, and are the only sign of a stun: how many rows of their
+## strip they fill in all, and how many are free under the last of those.
+const STARS_HIGH: int = 13
+const STARS_FREE: int = 1
 ## The load of the day's laden one (HereticSim.laden; docs/design/foes.md "달아나는 자"): a basket of ore on its back (its cell: LOAD_FRAME; made by
 ## assets/concept/03-pixel/fable-heretics/src/load.py), its middle so far from the feet by facing
 ## (looking west: the rig turned round), before the body only when that looks away; and how far over the feet bar and marks sit then. PROVISIONAL (by eye).
@@ -222,14 +223,23 @@ func show_prayer(fill: float) -> void:
 	halo.show_fill(fill, CombatView.steps)
 
 
-## The lower edge of what stands over the bar, or over the halo.
-func _marks_y() -> int:
+## The lower edge of what stands over the bar, or over the halo: the stars', where they are over the bar.
+func _stars_y() -> int:
 	return bar_y() - 2 - (PrayerHalo.HEIGHT if halo != null and halo.visible else 0)
 
 
-## How far over the bar's place the marks reach that stand there now (px; 0: none).
+## The marks', over those.
+func _marks_y() -> int:
+	return _stars_y() - (STARS_HIGH + EffectMarks.GAP if _stars_over() else 0)
+
+
+func _stars_over() -> bool:
+	return stun_stars.visible and Cards3D.signs()
+
+
+## How far over the bar's place the marks and the stars reach that stand there now (px; 0: none).
 func marks_over_bar() -> int:
-	return 0 if marks.shown.is_empty() else bar_y() - _marks_y() + EffectMarks.FABLE_SIZE
+	return bar_y() - _marks_y() + EffectMarks.FABLE_SIZE if not marks.shown.is_empty() else bar_y() - _stars_y() + STARS_HIGH if _stars_over() else 0
 
 
 ## The lower edge of what stands over the marks.
@@ -345,11 +355,13 @@ func show_sim(h: HereticSim) -> void:
 		kinds.append(EffectMarks.Kind.POISON)
 	if mask & 2:
 		kinds.append(EffectMarks.Kind.TAUNT)  # M9a: the paladin's taunt forces it; or it runs, for help (Runner) or off with its load (Hauler)
-	if mask & 4:
-		kinds.append(EffectMarks.Kind.STUN)  # M9b
 	stun_stars.visible = h.alive() and h.stunned() and SkillVfx.texture(&"stun_stars") != null
+	if mask & 4 and not _stars_over():
+		kinds.append(EffectMarks.Kind.STUN)  # M9b
 	if stun_stars.visible:
-		SkillVfx.show(stun_stars, &"stun_stars", SkillVfx.loop_frame(&"stun_stars", h.clock), size * SkillVfx.STUN_STARS_LIFT_PX if tall == null else _stands(kind) + STARS_OVER)
+		SkillVfx.show(stun_stars, &"stun_stars", SkillVfx.loop_frame(&"stun_stars", h.clock), size * SkillVfx.STUN_STARS_LIFT_PX)
+		if _stars_over():
+			stun_stars.position.y = _stars_y() + STARS_FREE - stun_stars.texture.get_height() / 2.0
 		stun_stars.modulate = TalentLight.light if h.by_talent else Color.WHITE
 	if mask & 8:
 		kinds.append(EffectMarks.Kind.SLOW)  # M9b

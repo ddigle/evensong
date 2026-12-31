@@ -896,7 +896,7 @@ func _check_turned(main: Main, view: View3D) -> void:
 	check(low >= Cards3D.SHEET.y and view.cards.sheet.size.y >= low + Cards3D.TALL.y, "in a cell under the others (%d of %s; the villagers' own are there too where their art is)" % [low, view.cards.sheet.size])
 	check(p.character.wields == TallActs.held(WHO, p.held_id()) and p.character.wields == TallSheet.BASIC, "with his staff in his hand (%s)" % p.held_id())
 	check(mine.src.size == Vector2(Cards3D.TALL), "as fine as the picture (%s)" % mine.src)
-	check(p.effect_marks.position.y - ally.effect_marks.position.y == -p.character.tall.over(), "his marks as much lower as he is")
+	check(p.effect_marks.position == ally.effect_marks.position and mine.high == his.high, "what is written over them is held to their heads: his marks no higher for his own height")
 	TallSheet._known[OTHER] = whole()
 	for off: Vector2 in [Vector2.ZERO, Vector2(-60, -60), Vector2(35, 50)] as Array[Vector2]:  # up the picture, and down
 		ally.teleport(p.position + off)
