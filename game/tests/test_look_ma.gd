@@ -261,8 +261,9 @@ func _check_drawn(view: View3D, where: String) -> void:
 	check(view._even.get_index() == 0, "%s: its edges are made even under all that lies on the picture" % where)
 	for row: Array in [[Vector2i(1440, 810), true, Vector2(960, 540)], [Vector2i(1920, 1080), false, Vector2(960, 540)], [Vector2i(3440, 1440), true, Vector2(1290, 540)], [Vector2i(480, 270), false, Vector2(960, 540)]]:
 		var size: Vector2i = row[0]
+		var other: bool = root.size != size
 		root.size = size
-		check(not view._even.visible, "%s: a window that changes is not made even by the old one's dots" % where)
+		check(not other or not view._even.visible, "%s: a window that changes is not made even by the old one's dots" % where)
 		for i: int in 3:
 			view._off = Vector2.INF
 			view._follow(1.0)

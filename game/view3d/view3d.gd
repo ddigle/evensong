@@ -2057,7 +2057,7 @@ func _whole_picture() -> Vector2:
 
 ## The window has another size, and in a paused game no picture is laid out for it (_on_dots): till the next is, the engine smooths MA's.
 func _smooth() -> void:
-	if live == self and _even.visible:
+	if live == self and is_instance_valid(_even) and _even.visible:  # it begins with a layout of its own, before it has one
 		_even.visible = false
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 
