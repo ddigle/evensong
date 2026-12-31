@@ -546,8 +546,7 @@ func _on_wick(c: Card, w: Vector3, px: Vector2) -> void:
 	c.wick = c.body.transform * (Vector3(w.x, w.y / MapCam.OLD.rise, w.z) * Ground3D.PX)
 	if look.turns != 0:
 		var flat: Vector2 = c.of.position + c.of.offset + px + Vector2(w.x, w.z * MapCam.OLD.sine - w.y)
-		var rise: float = cos(look.angle) if look.dotted else look.rise  # Card.coarse, once it is on the sheet
-		c.push = c.wick - _foot(c, c.node.position) - look.turned(Vector3(flat.x, -flat.y / rise, 0.0) * Ground3D.PX)
+		c.push = c.wick - _foot(c, c.node.position) - look.turned(Vector3(flat.x, -flat.y / look.rise, 0.0) * Ground3D.PX)
 
 
 ## Whether the node has nothing for the picture beside its solid.
@@ -706,7 +705,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 			_ahead = look.turned(Vector3(0.0, -sin(look.angle), -cos(look.angle)))
 		far = maxf((foot - eye).dot(_ahead), 0.1)
 		foot = _on_dot(foot, Vector2(far, far) / lens)
-		px = Vector2(1.0, 1.0 / cos(look.angle)) * MapCam.DOTS_PX * far / lens
+		px = Vector2(1.0, 1.0 / (look.rise if c.coarse else cos(look.angle))) * MapCam.DOTS_PX * far / lens  # the flat game's: as high as ever, for all that is hung over them, and the mouse, goes by that
 	if far != c.as_far:
 		c.as_far = far
 		c.mesh.set_instance_shader_parameter(&"as_far", far)
@@ -725,7 +724,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 ## Where px `px` (from the node's foot) of card `c`'s picture is in the world.
 func spot(c: Card, px: Vector2) -> Vector3:
 	var look: MapCam = MapCam.now
-	return _foot(c, c.at) + look.turned(Vector3(px.x, -px.y / (cos(look.angle) if c.coarse else look.rise), 0.0) * Ground3D.PX) + c.push
+	return _foot(c, c.at) + look.turned(Vector3(px.x, -px.y / look.rise, 0.0) * Ground3D.PX) + c.push
 
 
 ## The torches that are in the picture or near it, those in the air first (Flames3D).
@@ -856,10 +855,10 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
-			c.loft_at = _whole(at - (_up(c, at) if letter == 0.0 or not _named_low(n) else up_of(at)))
+			c.loft_at = _whole(at - up_of(at, c.high if letter == 0.0 or not _named_low(n) else 0.0))
 			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, c.loft_at))
 			if is_instance_valid(c.says) and c.says.visible:  # one speaks at a time (SpeechBubble.say)
-				voice.position = ((shown(at, _high(c)) + Vector2(0.0, c.high)) * said * screen).round()
+				voice.position = ((shown(at, c.high) + Vector2(0.0, c.high)) * said * screen).round()
 		var there: float = _thin(n)
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
@@ -1166,17 +1165,6 @@ func _where(c: Card, delta: float) -> Vector2:
 	else:
 		c.at = c.node.position
 	return c.at
-
-
-## How high over the feet of card `c` (px, as the ground's are) that is seen which is drawn c.high over them: where its px are square in the picture (_lay) they
-## are more than that.
-func _high(c: Card) -> float:
-	return c.high * MapCam.now.rise / cos(MapCam.now.angle) if c.coarse else c.high
-
-
-## up_of for what is written over it.
-func _up(c: Card, at: Vector2) -> Vector2:
-	return up_of(at, _high(c)) + Vector2(0.0, _high(c) - c.high)
 
 
 func _raise_words(c: Card) -> void:

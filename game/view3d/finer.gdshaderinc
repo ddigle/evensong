@@ -18,6 +18,12 @@ vec4 half_of(sampler2D tex, ivec2 h, ivec4 cell) {    // cut once: a px has 2x2 
 
 // What picture `tex` shows at `px` (its own px, and parts of one), of nothing but its `cell` (x, y, w, h).
 vec4 finer(sampler2D tex, vec2 px, ivec4 cell) {
+	ivec2 p = ivec2(floor(px));
+	vec4 c = px_of(tex, p, cell);
+	if (c == px_of(tex, p + ivec2(1, 0), cell) && c == px_of(tex, p - ivec2(1, 0), cell) && c == px_of(tex, p + ivec2(0, 1), cell)
+			&& c == px_of(tex, p - ivec2(0, 1), cell)) {
+		return c;    // nothing to cut: most of a card is empty
+	}
 	ivec2 q = ivec2(floor(px * 4.0));    // cut twice
 	ivec2 h = q >> 1;
 	ivec2 to = (q & 1) * 2 - 1;

@@ -445,7 +445,7 @@ func _check_cards(main: Main, view: View3D, where: String) -> void:
 			var foot: Vector3 = own.mesh.global_position
 			var one: Vector2 = Vector2(view.cam.unproject_position(foot).distance_to(view.cam.unproject_position(foot + own.mesh.global_basis.x)) / own.box.size.x,
 				view.cam.unproject_position(foot).distance_to(view.cam.unproject_position(foot + own.mesh.global_basis.y)) / own.box.size.y) * MapCam.dots / size.y
-			check((one - Vector2.ONE * MapCam.DOTS_PX).length() < 0.15, "%s: each is so many of them wide and high (%s)" % [where, one])
+			check((one - Vector2(1.0, cos(MapCam.now.angle) / MapCam.now.rise) * MapCam.DOTS_PX).length() < 0.15, "%s: each is so many of them wide, and as high as all that goes by it takes it to be (%s)" % [where, one])
 	check((SkillVfx.look() == FixtureView.unshaded_material()) != MapCam.now.dotted, "%s: and those of a skill's strip" % where)
 	check((view.cam.attributes == null and not view.lens.visible) or not MapCam.now.dotted, "%s: whole dots have no blur over them" % where)
 	if MapCam.now.dotted:
