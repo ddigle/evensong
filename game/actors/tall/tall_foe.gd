@@ -13,6 +13,9 @@ const LOAD: StringName = &"load"
 const SHOWN: Dictionary[String, Array] = {"attack": [ATTACK], "throw": [ATTACK], "windup": [ATTACK], "cast": [ATTACK], "charge": [CHARGE, TallSheet.RUN, TallSheet.WALK, ATTACK],
 	"stun": [STUN, TallActs.HURT], "hurt": [TallActs.HURT], "death": [TallActs.DEATH]}
 
+static var _names: Dictionary[StringName, String] = {}
+static var _elites: Dictionary[StringName, String] = {}
+
 var _was: Vector2 = Vector2.INF
 
 
@@ -24,25 +27,32 @@ func _init(p_sheet: TallSheet) -> void:
 
 ## The one that shows `h`; null: there is none, or it does not tell what is to be seen of him: the arm he lifts, an elite's own colours, the load of who has one.
 static func sheet_for(h: Heretic) -> TallSheet:
-	var s: TallSheet = TallSheet.named("foe_%s%s" % [h.kind, "_elite" if h.elite else ""], true)
+	var s: TallSheet = TallSheet.named(_name_of(h.kind, h.elite), true)
 	if s == null or not s.moves.has(ATTACK) or s.moves[ATTACK].lands.is_empty() or s.moves[ATTACK].lands.has(0) or h.carried != null and not s.always(LOAD):
 		return null
 	return s
 
 
+static func _name_of(kind: StringName, elite: bool) -> String:
+	var names: Dictionary[StringName, String] = _elites if elite else _names
+	if not names.has(kind):  # it is asked for in every frame
+		names[kind] = "foe_%s%s" % [kind, "_elite" if elite else ""]
+	return names[kind]
+
+
 ## Reads those of `kinds` now, not on the frame in which the first of them comes (as HereticArt.warm).
 static func warm(kinds: Array) -> void:
 	for kind: StringName in kinds:
-		for whose: String in ["", "_elite"]:
-			TallSheet.named("foe_%s%s" % [kind, whose], true)
+		for elite: bool in [false, true]:
+			TallSheet.named(_name_of(kind, elite), true)
 
 
-## As `h` is now, who looks to `side` (Aim.Sector, in the picture), `off` (px) from his place: a blow shook him, or he is a root (Heretic.ROOT_SORT_UP_PX).
-func show_sim(h: HereticSim, side: int, off: Vector2) -> void:
+## As `h` is now, in `pose` (HereticArt.pose's), who looks to `side` (Aim.Sector, in the picture), `off` (px) from his place: a blow shook him, or he is a
+## root (Heretic.ROOT_SORT_UP_PX).
+func show_sim(h: HereticSim, pose: String, side: int, off: Vector2) -> void:
 	if _was != Vector2.INF:
 		gait.went(h.pos - _was, float(CombatView.steps) / Config.NET_TICK_RATE, Vector2(PlayerSim.facing_vector(h.facing)))
 	_was = h.pos
-	var pose: String = HereticArt.pose(h)[0]
 	var name_of: StringName = sheet.shows(gait.move if pose == "walk" else TallSheet.IDLE)
 	for m: StringName in SHOWN.get(pose, []):
 		if sheet.moves.has(m):
@@ -56,10 +66,8 @@ func show_sim(h: HereticSim, side: int, off: Vector2) -> void:
 		falls = falling(float(h.state_ticks) / HereticSim.death_ticks())
 	elif pose == "hurt" and stands:
 		to += thrown(side, 0.0 if h.stunned() else float(h.state_ticks) / HereticSim.hurt_ticks())
+	_dark = h.spent
 	put(m, _frame(h, m, name_of, sheet.row_in(m, side)), side, LOAD if h.laden and h.alive() else TallSheet.NONE, to, falls, -off.y / DOT)
-	if h.spent:
-		for l: StringName in parts:
-			parts[l].visible = parts[l].visible and not TallSheet.shines(l)
 
 
 func _frame(h: HereticSim, m: TallSheet.Move, name_of: StringName, row: int) -> int:

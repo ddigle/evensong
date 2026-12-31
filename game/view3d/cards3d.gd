@@ -868,7 +868,7 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	var b: Sprite2D = c.walks
 	if c.node is BossView:  # its picture's own was a black disc here; the tint that says it is exposed stays
 		(c.node as BossView).shadow.visible = (c.node as BossView).exposed
-	var now: Array = [b.texture, b.region_rect, b.frame, b.global_transform.x.x, b.global_position - c.node.global_position]
+	var now: Array = [b.texture, b.region_rect, b.frame, b.global_transform.x.x, b.global_position - c.node.global_position] if not c.tall else c.step
 	if c.tall:
 		c.feet = TallView.of(c.node).feet()
 		if c.feet == FootShade3D.UNKNOWN:

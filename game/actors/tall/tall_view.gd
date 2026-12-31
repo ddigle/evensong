@@ -21,6 +21,11 @@ var _mirrored: bool = false
 var _side: int = Aim.Sector.SOUTH
 var _lies: float = 0.0
 var _high: float = 0.0
+## Nothing of him shines: his coal is out.
+var _dark: bool = false
+var _body: Sprite2D  # body()
+var _on: Array[StringName] = []  # the layers there are of what he does and holds
+var _put: Array = []  # what put() was last asked for: mostly the same again
 
 
 func _init() -> void:
@@ -68,6 +73,7 @@ func take(now: TallSheet) -> void:
 		remove_child(s)
 		s.queue_free()
 	parts.clear()
+	_put.clear()
 	for l: StringName in sheet.layers:
 		var s: Sprite2D = Sprite2D.new()
 		s.name = String(l).replace(":", "_")
@@ -79,25 +85,24 @@ func take(now: TallSheet) -> void:
 			s.material = FixtureView.unshaded_material()
 		add_child(s)
 		parts[l] = s
+	_body = parts[TallSheet.BODY]
 
 
 ## He is seen in frame `frame` of `m`, looking to `side` (Aim.Sector), with `holds` in his hand (TallActs.held), `to` (dots, in the picture) from his place, of
 ## which the part over his place is `up` (below 0: under it, as a root's). `falls` (radians, 0 to a quarter): so far over he is; a picture that does not show it is turned.
 func put(m: TallSheet.Move, frame: int, side: int, holds: StringName, to: Vector2, falls: float = 0.0, up: float = 0.0) -> void:
+	var now: Array = [m, holds, _dark, frame, side, to, falls, up]
+	if now == _put:
+		return
+	if _put.is_empty() or now.slice(0, 3) != _put.slice(0, 3):
+		_choose(m, holds)
+	_put = now
 	_row = sheet.row_in(m, side)
 	_mirrored = sheet.mirrors(m, side)
 	_side = side
 	_high = up * DOT
 	_lies = sin(falls)
 	var i: int = _row * m.frames + frame
-	var kind: StringName = m.shows(holds)
-	var bodied: StringName = m.body(holds)
-	for l: StringName in parts:
-		var s: Sprite2D = parts[l]
-		s.visible = m.src.has(l) and m.src[l][i] != Rect2() and (l == bodied if l in [TallSheet.BODY, TallSheet.ARMED] else TallSheet.kind_of(l) in [&"", kind])
-		if s.visible:
-			s.region_rect = m.src[l][i]
-			s.position = m.at[l][i] - sheet.foot.floor()
 	scale = Vector2(-DOT if _mirrored else DOT, DOT)
 	rotation = 0.0
 	to += Vector2(2.0 * fposmod(sheet.foot.x, 1.0) if _mirrored else 0.0, -up)  # mirrored, the middle column would lie on the other side of the node
@@ -105,9 +110,26 @@ func put(m: TallSheet.Move, frame: int, side: int, holds: StringName, to: Vector
 		var turn: float = falls * (-1.0 if TallSheet.looks_left(side) else 1.0)
 		rotation = -turn
 		to += Vector2(sin(turn) * sheet.top * 0.4, -_lies * LIES)
-	to = (transform.affine_inverse().basis_xform(to) * DOT).round()
-	for s: Sprite2D in parts.values():
-		s.position += to
+	to = (transform.affine_inverse().basis_xform(to) * DOT).round() - sheet.foot.floor()
+	for l: StringName in _on:
+		var s: Sprite2D = parts[l]
+		var src: Rect2 = m.src[l][i]
+		s.visible = src.has_area()
+		if s.visible:
+			s.region_rect = src
+			s.position = m.at[l][i] + to
+
+
+## Of what there is to draw of him, that which is seen in `m` with `holds` in his hand; the rest is hidden.
+func _choose(m: TallSheet.Move, holds: StringName) -> void:
+	var kind: StringName = m.shows(holds)
+	var bodied: StringName = m.body(holds)
+	_body = parts[bodied]
+	_on.clear()
+	for l: StringName in parts:
+		parts[l].visible = false
+		if m.src.has(l) and (l == bodied if l in [TallSheet.BODY, TallSheet.ARMED] else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
+			_on.append(l)
 
 
 ## How far over he is, `t` (0 .. 1) of the time he falls in.
@@ -131,7 +153,7 @@ func left() -> bool:
 
 ## The picture of his body, the one that is seen.
 func body() -> Sprite2D:
-	return parts[TallSheet.ARMED] if parts.has(TallSheet.ARMED) and parts[TallSheet.ARMED].visible else parts[TallSheet.BODY]
+	return _body
 
 
 ## Where he touches the ground, as FootShade3D.under has it: by the feet he stands on, whatever step he shows, or the shade would go in and out with each.

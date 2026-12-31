@@ -224,8 +224,11 @@ func _check_kinds() -> void:
 		v.show_sim(h)
 		check(not v.tall.parts[&"glow"].visible, "and does not when it is out")
 		h.spent = false
+		v.show_sim(h)
+		check(v.tall.parts[&"glow"].visible, "and again")
 		h.stun_ticks = 20
 		v.show_sim(h)
+		check(v.stun_stars.position.y == -ceili(HIGH * TallSheet.DOT) - Heretic.STARS_OVER, "the stars go round his own head")
 		check(_frame(v, &"hurt") == 0, "a %s, stunned, is held as he was struck" % kind)
 		h.stun_ticks = 0
 		v.queue_free()

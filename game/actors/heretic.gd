@@ -64,6 +64,9 @@ const FABLE_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 30, HereticSi
 const STAND_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 22, HereticSim.CROSSBOW: 20, HereticSim.FIREBOMB: 24,
 	HereticSim.FLAGELLANT: 20, HereticSim.PRIEST: 21, HereticSim.HOUND: 27, HereticSim.BLOATED: 24, HereticSim.ROOT: 25}
 const LIFT_PX: float = 2.0
+## PROVISIONAL (by eye): so far over the head of a figure of his own (tall) is the middle of the stars about it: the one that goes by in front is on his hair and
+## not before his eyes.
+const STARS_OVER: float = 3.0
 ## The load of the day's laden one (HereticSim.laden; docs/design/foes.md "달아나는 자"): a basket of ore on its back (its cell: LOAD_FRAME; made by
 ## assets/concept/03-pixel/fable-heretics/src/load.py), its middle so far from the feet by facing
 ## (looking west: the rig turned round), before the body only when that looks away; and how far over the feet bar and marks sit then. PROVISIONAL (by eye).
@@ -190,7 +193,7 @@ func be_tall(on: bool) -> void:
 		add_child(tall)
 		move_child(tall, rig.get_index() + 1)  # under a shield's light
 		if _sim != null:  # and as he is now: he may have his arm up
-			_show_tall(_sim)
+			_show_tall(_sim, HereticArt.pose(_sim))
 	else:
 		remove_child(tall)
 		tall.queue_free()
@@ -199,9 +202,10 @@ func be_tall(on: bool) -> void:
 	_shown_key = -1
 
 
-func _show_tall(h: HereticSim) -> void:
+func _show_tall(h: HereticSim, pose: Array) -> void:
+	var what: String = pose[0]
 	tall.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else Color.WHITE
-	tall.show_sim(h, MapCam.now.side(_shown.sector), rig.position)
+	tall.show_sim(h, what, MapCam.now.side(_shown.sector), rig.position)
 
 
 ## How far its prayer has come (0..1; below 0: none is under way), as a halo over its head. Before show_sim, which puts the marks over it.
@@ -300,14 +304,14 @@ func show_sim(h: HereticSim) -> void:
 	var strikes: bool = h.state == HereticSim.State.ATTACK
 	facing = _shown.of(h.pos, h.facing, h.attack_dir if strikes else Vector2.ZERO, _thrown(h) or strikes)
 	_sim = h
+	var pose: Array = HereticArt.pose(h)
 	if tall != null:
-		_show_tall(h)
+		_show_tall(h, pose)
 	var row: int = RigData.sheet_row(facing)
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.
 	var fx_on: bool = h.shielded() or h.alive() and (h.heal_ticks > 0 or h.stunned())
 	var mask: int = (1 if h.poisoned() else 0) | (2 if h.taunted() or h.errand or h.flees or h.startled > 0 else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0) if h.alive() else 0
-	var pose: Array = HereticArt.pose(h)
 	var lifted: bool = _lift_bar(h)
 	var mirrored: bool = _looks_left(h)
 	var key: int = row | (1 if mirrored else 0) << 2 | (1 if h.flash_ticks > 0 and not _held else 0) << 3 \
@@ -342,7 +346,7 @@ func show_sim(h: HereticSim) -> void:
 		kinds.append(EffectMarks.Kind.STUN)  # M9b
 	stun_stars.visible = h.alive() and h.stunned() and SkillVfx.texture(&"stun_stars") != null
 	if stun_stars.visible:
-		SkillVfx.show(stun_stars, &"stun_stars", SkillVfx.loop_frame(&"stun_stars", h.clock), size * SkillVfx.STUN_STARS_LIFT_PX)
+		SkillVfx.show(stun_stars, &"stun_stars", SkillVfx.loop_frame(&"stun_stars", h.clock), size * SkillVfx.STUN_STARS_LIFT_PX if tall == null else _stands(kind) + STARS_OVER)
 		stun_stars.modulate = TalentLight.light if h.by_talent else Color.WHITE
 	if mask & 8:
 		kinds.append(EffectMarks.Kind.SLOW)  # M9b
