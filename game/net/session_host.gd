@@ -892,9 +892,6 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		and AltarMove.altar_in_reach(p.data, p.sim_position) else 0
 	if frame.op == NetProtocol.Op.LEAVE:
 		_leave(m)  # M13 review: before any refusal (down, carrying, praying: leaving is always allowed)
-	elif frame.op == NetProtocol.Op.CHOOSE and not s.choice_on:
-		# the choice skills are not in this session: refused as key 3 is, whatever it names and however its sender stands
-		_refuse_op(m, frame, Skills.WHY_LOCKED)
 	elif NetProtocol.op_has_map(frame.op) and frame.map != m.map_id:
 		_refuse_early(m, frame, WorldItems.WHY_WRONG_MAP)
 	elif NetProtocol.op_has_map(frame.op) and not p.vitals.alive():
@@ -3815,7 +3812,7 @@ func _skill(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 
 
 ## CHOOSE: what key 3 of member `m`'s class is in this world from now on (the collection's cell: it stays when he leaves), by the offline rule
-## (Skills.choose_refusal: one of his class's, in the altar's light, the slot not resting). The collection message is its answer.
+## (Skills.choose_refusal: one of his class's that its page has opened, in the altar's light, the slot not resting). The collection message is its answer.
 func _choose(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if not m.take_op():
 		_refuse_op(m, frame, "rate")
@@ -3834,12 +3831,25 @@ func _choose(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		s.choice_filled.emit(id)
 
 
-## Key 3 of member `m` is what his class chose in this world (Skills.choice_of), where the choice skills play.
+## Key 3 of member `m` is what his class chose in this world, once its page has opened one (Skills.fill_choice).
 func _fill_choice(m: NetMember) -> void:
-	m.player.choice_shared = s.choice_on
-	if not s.choice_on or collection() == null:
-		return
-	m.player.skills.choice = Skills.choice_of(m.class_id, collection().chosen_at(Config.CLASSES.find(m.class_id)))
+	Skills.fill_choice(m.player, collection(), s.choice_on)
+
+
+## ● R113, R124: the pages of the members' classes looked at, as alone (Main._look_door). The first skill a page opens is kept as what that class chose
+## here, so the collection message puts it on its key 3 and tells of it; the host's own player is told here.
+func _open_choices(col: Collection) -> void:
+	for slot: int in s.slots():
+		var m: NetMember = s.members[slot]
+		var was: int = m.player.skills.door
+		_fill_choice(m)
+		var now: int = m.player.skills.door
+		var cell: int = Config.CLASSES.find(m.class_id)
+		var first: bool = now > 0 and col.chosen_at(cell) == 0 and col.choose(cell, Skills.num_i(m.player.skills.choice, "number"))
+		if first or now > was:
+			s.log_event("choice", "slot=%d class=%s open=%d rows=%d" % [m.slot, m.class_id, now, col.page_count(m.class_id)])
+		if m == s.local:
+			s.tell_choices(was, now, first)
 
 
 ## Whether a star of member `m` had anybody to fall on now.
@@ -4050,6 +4060,8 @@ func _note_collection() -> void:
 		s.collection_grew.emit(fresh[i], col.count_with(fresh, i))
 	for which: StringName in col.take_lit():
 		s.log_event("collection", "benefit=%s at=%d" % [which, col.counted_for(which)])
+	if not fresh.is_empty() or s.tick % Config.COLLECTION_LOOK_TICKS == 0:
+		_open_choices(col)
 
 
 ## CAPTURE (a click with the snare at a creature): a dash pressed in the same frame refuses it (the dash wins, as for a skill), the request

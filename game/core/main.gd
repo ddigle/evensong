@@ -247,9 +247,7 @@ var prayer: Prayer
 var prayer_on: bool = false
 ## Every choice skill is open to key 3 (offline, --test-choice; docs/design/combat.md §3). Without it the class's page opens them (_look_door).
 var choice_on: bool = false
-## This game went on alone from a session: key 3 stays as that room had it (choice_on).
-var _was_room: bool = false
-## A choice skill his page has opened to choose, not told of yet: that waits till he stands in the altar's light, where he can (_look_door).
+## A choice skill his page has opened to choose, not told of yet: that waits till he stands in the altar's light, where he can (_tell_more).
 var _door_more: StringName = &""
 var prayer_view: PrayerView
 ## Playtest 12-11 (_say_prayer): the prayer as its words were last said here: which Prayer, the number whose gather was said, the result
@@ -527,6 +525,7 @@ func _ready() -> void:
 		net.deeds_told.connect(_on_deeds_told)
 		net.collection_grew.connect(_note_entry)  # loop 12-24
 		net.choice_filled.connect(_on_choice_filled)
+		net.choices_opened.connect(_tell_choices)
 		net.told.connect(_on_told)
 		net.fight_won.connect(_on_fight_won)
 		net.tomb_won.connect(_on_tomb_won)
@@ -770,6 +769,7 @@ func _physics_process(delta: float) -> void:
 	_note_flock()
 	_look_for_shelter()
 	_say_arrows()
+	_tell_more()
 	step_beasts()
 	step_hare()
 	step_fawn()
@@ -2096,6 +2096,8 @@ func ensure_combat(id: int) -> bool:
 	a.third.on = true
 	a.swat.ticks = Swat.TICKS
 	a.road_on = true
+	a.mixed_on = true
+	a.mixed_as = CliOptions.current().test_mixed
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
@@ -4802,29 +4804,22 @@ func choose_skill(id: StringName) -> void:
 	print("EVENSONG_CHOICE %s%s" % [id, " refused: " + why if not why.is_empty() else ""])
 
 
-## Whether key 3's choice skills are in this game: alone always (● R113: his class's page opens them, SkillState.door), in a session where the host
-## has --test-choice (NetSession.choice_on): there both sides fill the slot (SessionHost._fill_choice, SessionClient._fill_choice). A session
-## without the flag has none of them, and what the world's file holds as chosen stays there untouched. A client that lost its host plays on as
-## that room was.
+## Whether key 3's choice skills are in this game: always (● R113, R124: his class's page of the world opens them, SkillState.door) but for a class that
+## is only tried out. In a session both sides fill the slot (Skills.fill_choice), and a client that lost its host plays on with its copy of that world.
 func choice_plays() -> bool:
-	if _in_session():
-		return net.choice_on
-	return choice_on or player != null and player.skills.door >= 0
+	return _in_session() or choice_on or player != null and player.skills.door >= 0
 
 
 ## ● R113 (docs/design/spine.md 3): how many choice skills the page of the player's class has opened in this world, alone (Skills.choices_open). The
 ## first to open goes into his slot by itself, is kept as chosen, and is told of; one after it is told of as he next stands in the altar's light, where he
-## can choose it (its row and the class's benefit have their notes first). A world whose page was that far before there was a door has nothing chosen
+## can choose it (_tell_more; its row and the class's benefit have their notes first). A world whose page was that far before there was a door has nothing chosen
 ## yet (0) and is told once, when it is opened.
 func _look_door() -> void:
-	if _in_session() or choice_on or _was_room or player == null or not Config.CLASSES.has(player.class_id()):
+	if _in_session() or choice_on or player == null or not Config.CLASSES.has(player.class_id()):
 		return
 	var col: Collection = world_collection()
 	var was: int = player.skills.door
 	var now: int = Skills.choices_open(player.class_id(), col)
-	if not _door_more.is_empty() and hud != null and arenas.has(current_map) and arenas[current_map].in_light(player.sim_position):
-		hud.note_later(NamesKo.choice_more(_door_more))
-		_door_more = &""
 	if now == was:
 		return
 	player.skills.door = now
@@ -4834,12 +4829,28 @@ func _look_door() -> void:
 	if first:
 		col.choose(cell, Skills.num_i(can[0], "number"))
 	_fill_choice(player)
-	for i: int in range(0 if first else was if was >= 0 else now, now):  # opened again as it was: nothing new to tell
-		print("EVENSONG_CHOICE open %s rows=%d" % [can[i], col.page_count(player.class_id())])
+	_tell_choices(0 if first else was if was >= 0 else now, now)  # opened again as it was: nothing new to tell
+
+
+## His page has opened his class's choice skills from number `from` up to `to` (0: the first; a session: NetSession.choices_opened).
+func _tell_choices(from: int, to: int) -> void:
+	var can: Array[StringName] = Skills.choices(player.class_id())
+	for i: int in range(from, to):
+		print("EVENSONG_CHOICE open %s rows=%d" % [can[i], world_collection().page_count(player.class_id())])
 		if i > 0:
 			_door_more = can[i]
 		elif hud != null:
 			hud.note(NamesKo.choice_opened(can[i]), Config.NOTE_GOAL_MS)
+
+
+## And one he has to choose, once he stands where he can.
+func _tell_more() -> void:
+	if _door_more.is_empty() or hud == null or _ticks_run % Config.COLLECTION_LOOK_TICKS != 0:
+		return
+	var here: Arena = arena_here()
+	if here != null and here.in_light(player.sim_position):
+		hud.note_later(NamesKo.choice_more(_door_more))
+		_door_more = &""
 
 
 ## The fight on the map shown here, whoever runs it: Main alone, the host, a client's mirror (null: none here).
@@ -4881,7 +4892,7 @@ func kept_choice(p: Player) -> StringName:
 
 ## Player `p`'s slot 3, alone, where a choice skill is open to him: the skill his class has chosen in this world (kept_choice), or with none chosen, or one
 ## that is not open yet (chosen with --test-choice), the first of his class, in his slot only. Elsewhere his slot is left as it is (nothing open:
-## empty, and the world's cell as the file had it; a session: Skills.slot_skill).
+## empty, and the world's cell as the file had it; a session: Skills.fill_choice).
 func _fill_choice(p: Player) -> void:
 	if _in_session() or not choice_on and p.skills.door <= 0:
 		return
@@ -5276,6 +5287,7 @@ func _guide_tick() -> void:
 		hud.down_alone = nobody_to_raise(player)
 	hud.raising = _light_over(player) if player.vitals.life == Vitals.Life.DOWN else 0.0
 	_check_rare_zone()
+	_note_mixed()
 	_note_friends_down()
 	_note_shots()
 	_name_shrine()
@@ -5686,8 +5698,11 @@ func _watch_leader() -> void:
 var _earth_told: bool = false
 
 
-## Whether a weapon of `class_id` in `inv` could have an element and none of them has earth.
+## Whether a weapon of `class_id` in `inv` could have an element and none of them has earth. Not before he has had a crystal: the words name the
+## element and the circle, which mean nothing to him till then (the circle's recipe opens with it).
 static func wants_earth(inv: Inventory, class_id: String) -> bool:
+	if not Element.CRYSTALS.any(func(id: StringName) -> bool: return inv.seen.has(id)):
+		return false
 	var mine: Array[ItemStack] = Gear.all_of(inv).filter(func(s: ItemStack) -> bool:
 		return s != null and Gear.base(s.id) == Combat.class_weapon(class_id) and Gear.tier(s.id) >= 1)
 	return not mine.is_empty() and not mine.any(func(s: ItemStack) -> bool: return Element.of(s.id) == Element.EARTH)
@@ -6259,6 +6274,28 @@ func _check_rare_zone() -> void:
 		hud.note(NamesKo.rare_zone())
 
 
+## The day and world it was last looked up for whether heretics are among the corrupted (_note_mixed).
+var _mixed_told: Array[int] = []
+
+
+## ● R124 (MixedDay): once a day who is in the second dungeon besides those who live there, by the way down to it, or down there who did not hear it above.
+func _note_mixed() -> void:
+	var p: WorldProgress = world_progress()
+	if p == null or _in_session():
+		return
+	var today: Array[int] = [world.data.world_seed, p.day]
+	if _mixed_told == today:
+		return
+	var kind: StringName = CliOptions.current().test_mixed
+	if kind == &"":
+		kind = MixedDay.kind_on(world.data.world_seed, p.day)
+	if kind != &"" and current_map != Config.MAP_DUNGEON2 and not (current_map == Config.MAP_SURFACE and MixedDay.by_the_way(world.data, player.sim_position)):
+		return
+	_mixed_told = today
+	if kind != &"":
+		hud.note(NamesKo.MIXED[kind], Config.NOTE_GOAL_MS)
+
+
 ## playtest together-2: another player on this map going down (or found down) is said to everyone here, wherever on the map he lies (offline
 ## the --test-ally players; in a session the members this machine has on its map, their vitals from the host's states).
 func _note_friends_down() -> void:
@@ -6339,7 +6376,6 @@ func _go_offline_combat() -> void:
 	# M9a: and the skill kit. M9c: the meter and the cooldowns go on from the host's last skills message (offline from now on).
 	player.skills_clock_external = false
 	choice_on = net.choice_on
-	_was_room = true
 	_fill_choice(player)
 	player.party_provider = _local_party  # audit 1211 #50: the session's reads NetMember.map_id, which nothing moves offline
 	_connect_skills(player)

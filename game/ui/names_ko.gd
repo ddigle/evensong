@@ -100,7 +100,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"ingot_iron": ["장비와 창고 상자에 드는 주괴입니다.", "모루에서 철광석을 녹입니다."],
 	&"log": ["작업대와 널빤지를 만드는 나무입니다.", "도끼로 나무를 베어 얻습니다."],
 	&"planks": ["문, 창고, 장비에 두루 드는 나무판입니다.", "작업대에서 통나무를 켭니다."],
-	&"torch": ["바닥에 놓으면 둘레를 밝힙니다.", "닫힌 방을 밝히면 그 안에는 적이 생기지 않습니다. {demolish}: 다시 줍기"],
+	&"torch": ["들거나 바닥에 놓으면 둘레를 밝힙니다.", "닫힌 방을 밝히면 그 안에는 적이 생기지 않습니다. {demolish}: 다시 줍기"],
 	&"alchemy_table": ["곁에서 {tab}: 약초로 물약을 만듭니다.", "누구나 씁니다. 상급은 {herbalist}만 만듭니다. {demolish}: 다시 줍기"],
 	&"workbench": ["곁에서 {tab}: 널빤지, 벽, 바닥을 만듭니다. 재료를 얻으면 문, 모루도 만듭니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
 	&"anvil": ["곁에서 {tab}: 광석을 녹이고 장비를 만들고 고칩니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
@@ -385,6 +385,10 @@ static func fed(ticks: int) -> String:
 
 static func entry(id: StringName) -> String:
 	return ENTRIES.get(id, String(id))
+
+
+## The refusal of what the merchant has none left of, under the line which says when he has more (InfoCard.of_offer).
+const SOLD_OUT: String = "다 팔렸습니다"
 
 
 ## The note of entries `ids`, new in the collection, which has `at` with them: of several the first by name, "컬렉션 · 첫 정예 외 둘 (5/84)".
@@ -1046,7 +1050,7 @@ const NEXT_PLACE_OPEN: String = "{what} 들고 곁의 빈 땅을 클릭해 놓�
 const NEXT_PLACE_GREEN: String = "{what} 들고 광장 남쪽 풀밭을 클릭해 놓기"
 const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
-const NEXT_LEADER: String = "{where}의 이단의 지도자 쓰러뜨리기"  # PROVISIONAL, as the next six
+const NEXT_LEADER: String = "{where}에서 이단의 지도자 쓰러뜨리기"  # PROVISIONAL, as the next six
 ## Before him, to a herbalist: what his mist is made of, and the row under it. PROVISIONAL words.
 const NEXT_HERBS: String = "{mist}에 쓸 {herb} 모으기 · {have}/{need}"
 const HINT_HERBS: String = "들에서 줍기 · {key} 한 번 쓸 만큼 · 없이 가도 됩니다"
@@ -1109,7 +1113,7 @@ const DOWN_WAKE: String = "제단에서 깨어나기"
 const PROMPT_PRAY: String = "기도 시작"
 const PROMPT_PRAY_SHORT: String = "기도 시작 · 신앙 {have}/{need}"
 ## Under the respawn countdown when a bag fell (● gameplay-design §2.6).
-const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리에 떨어뜨렸습니다 · 가서 되찾으세요"
+const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리에 떨어뜨렸습니다"
 ## The surface's evening (the world's first one says what the night does, in two notes), and the morning.
 const DUSK_FIRST: String = "해가 집니다 · 밤에는 이단이 늘어납니다"
 const NIGHT_JOINED: String = "밤입니다 · 이단이 늘어나 있습니다"
@@ -1212,7 +1216,7 @@ const SHELTER_BY_BOSS: String = "우두머리의 방 곁은 쉼터가 될 수 �
 ## The first rain of a game (Weather: it waters the crops).
 const RAIN_FIRST: String = "비가 옵니다 · 심은 작물이 저절로 젖습니다"
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
-const DARK_FIRST: String = "어둡습니다 · 횃불을 바닥에 놓으세요 (상인이 팝니다)"
+const DARK_FIRST: String = "어둡습니다 · 횃불을 들거나 바닥에 놓으세요 (상인이 팝니다)"
 ## R92: a house of the oak village is due and something lies on its ground (Main._note_waiting_plots); by the plot's id.
 const PLOT_WAITS: String = "{what} 터가 막혀 있습니다 · 터 곁에서 비켜서고 가방과 벽, 제단은 치우세요"
 ## The same for one plot when the map shows what it is (Village.in_the_way), with the way to it.
@@ -1225,7 +1229,7 @@ const DROPS_MOVED: String = "집터에 떨어져 있던 물건은 집 옆으로 
 const PLOTS: Dictionary[StringName, String] = {&"inn": "여관", &"smithy": "대장간", &"mill": "풍차", &"house_w": "집", &"house_e": "집",
 	&"lamps1": "등불", &"lamps2": "등불"}
 ## The rare zone entered the first time (● game-concept §4: its rare creatures are the archer's).
-const RARE_ZONE: String = "희귀 생물 구역 · 희귀 생물은 {archer}만 사냥하고 잡습니다"
+const RARE_ZONE: String = "희귀 생물 구역 · {archer}만 사냥하거나 산 채로 잡습니다"
 ## Eight ways from east, clockwise on the screen (y grows south): the map's, which rules and messages count by, and the picture's, which is said (side).
 const COMPASS: PackedStringArray = ["동쪽", "남동쪽", "남쪽", "남서쪽", "서쪽", "북서쪽", "북쪽", "북동쪽"]
 ## Where a bag on another map than the respawn's lies.
@@ -1776,6 +1780,11 @@ const AMBUSHED: String = "발소리가 다가옵니다"
 const AMBUSH_BEATEN: String = "발소리가 그쳤습니다"
 ## The first growl of an elite hound on its way within hearing (Roamers; 임시 글).
 const PACK_ROAMS: String = "으르렁거리는 소리가 돌아다닙니다"
+## ● R124 (MixedDay; 임시 글): which heretics are among the corrupted of the second dungeon today, said by the way down to it.
+const MIXED: Dictionary[StringName, String] = {
+	&"knife": "오늘은 타락한 던전에 칼을 든 이단이 섞여 있습니다", &"crossbow": "오늘은 타락한 던전에 석궁을 든 이단이 섞여 있습니다",
+	&"firebomb": "오늘은 타락한 던전에 불을 던지는 이단이 섞여 있습니다", &"flagellant": "오늘은 타락한 던전에 달려드는 이단이 섞여 있습니다",
+	&"priest": "오늘은 타락한 던전에 이단의 사제가 섞여 있습니다"}
 ## A shrine was struck: who keep it rise (ShrineWatch; 임시 글); the heretics' altar in the first dungeon.
 const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
 const ALTAR_CRIES: String = "제단이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
@@ -2042,7 +2051,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Potions.WHY_GONE: "물약이 없습니다",
 	Meal.WHY_FOES: "적이 쫓는 동안에는 먹을 수 없습니다 · 급하면 물약이나 날고기", Meal.WHY_HURT: "맞은 뒤 {meal_wait} 동안은 먹을 수 없습니다", Meal.WHY_EATING: "먹은 것이 아직 체력을 채우고 있습니다", Meal.WHY_FED: "아직 든든합니다 · {soup_again} 아래로 남으면 또 먹습니다",
 	# The merchant and the storage chest.
-	Shop.WHY_MONEY: "은화가 모자랍니다", Shop.WHY_SOLD_OUT: "다 팔렸습니다 · 나중에 다시 들어옵니다", Shop.WHY_FULL: "가방이 가득 찼습니다",
+	Shop.WHY_MONEY: "은화가 모자랍니다", Shop.WHY_SOLD_OUT: SOLD_OUT + " · 나중에 다시 들어옵니다", Shop.WHY_FULL: "가방이 가득 찼습니다",
 	Shop.WHY_NOT_BOUGHT: "상인이 사지 않는 물건입니다", Shop.WHY_WORN_OUT: "다 닳아서 값을 쳐주지 않습니다", Shop.WHY_EMPTY: "빈 칸입니다",
 	Shop.WHY_DAY: "오늘은 이런 물건을 더 사지 않습니다 · 내일 다시 삽니다",
 	Shop.WHY_NOT_SOLD: "상인이 팔지 않는 물건입니다", Shop.WHY_NO_MERCHANT: "상인이 그 자리에 없습니다",
@@ -2070,7 +2079,6 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	"hunt": {Capture.WHY_NOT_ARCHER: "희귀 생물은 {archer}만 사냥합니다"},
 	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다 · {miner}가 무너뜨리면 우두머리가 깔립니다"},  # playtest (dungeon1-12)
 	"use": {WorldItems.WHY_EMPTY: "손에 든 것이 없습니다"},
-	"choose": {Skills.WHY_LOCKED: "같이 할 때는 아직 선택 스킬을 바꿀 수 없습니다"},  # v29: a CHOOSE request (RequestHint)
 }
 ## The same reasons said in a village whose lawn is its own but for a green (Village.has_green, the river village): "빈 풀밭" would send him to grass
 ## that refuses too, so the green is named. PROVISIONAL words.

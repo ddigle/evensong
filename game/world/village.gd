@@ -575,8 +575,8 @@ static func in_the_way(data: WorldData, id: StringName) -> StringName:
 
 
 ## Where what lies on plot cell `c` goes as the house rises: the nearest cell of the villagers' ways one walks to from there, where no bush grows over it
-## and no house hides it, each thing on its own (`taken`: those given away already); else the nearest ground that is no plot's. Never a corner that the houses
-## shut in (NO_CELL: none about).
+## and neither a house nor what stands just south of it (the smith's anvil, a rail) hides it, each thing on its own (`taken`: those given away already);
+## else the nearest ground that is no plot's. Never a corner that the houses shut in (NO_CELL: none about).
 static func _beside(data: WorldData, c: Vector2i, taken: Dictionary[Vector2i, bool]) -> Vector2i:
 	var ways: Dictionary[Vector2i, bool] = layout_of(data).ways
 	var from_cell: Vector2i = origin_of(data)
@@ -593,7 +593,9 @@ static func _beside(data: WorldData, c: Vector2i, taken: Dictionary[Vector2i, bo
 			next.append(to)
 			var open: bool = plot_at(data, to) == null \
 				and [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE_FLOOR].has(data.get_value(WorldData.Layer.PLACEABLE, to))
-			var on_way: bool = ways.has(to - from_cell) and not covered(data, to) and not taken.has(to) and data.drops_at(to).is_empty()
+			var before: Vector2i = to + Vector2i.DOWN
+			var on_way: bool = ways.has(to - from_cell) and not covered(data, to) and not taken.has(to) and data.drops_at(to).is_empty() \
+				and plot_at(data, before) == null and not Movement.is_blocked(data, before)
 			if open and (on_way or other == Walls.NO_CELL) and _opens(data, to):
 				if on_way:
 					return to

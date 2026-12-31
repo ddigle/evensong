@@ -333,6 +333,10 @@ var _way_maps: Dictionary[Vector2i, WayMap] = {}
 var tricks_on: bool = false
 ## Whether the lamps of the pilgrims' road keep enemies from coming up (kept_quiet): Main's alone, as a session shows nothing of that road yet.
 var road_on: bool = false
+## ● R124 (MixedDay): whether the second dungeon has its days with a heretics' kind among the corrupted (offline so far), and the kind a bot or a test has there
+## whatever the day (&"": the day's).
+var mixed_on: bool = false
+var mixed_as: StringName = &""
 ## PROVISIONAL (by eye): the ring under one about to be raised, and where a root comes up (px).
 const TRICK_MARK_PX: float = 12.0
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
@@ -1007,6 +1011,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
 			leave_by_day(players)  # R83: the night's extra ones go first
+			MixedDay.leave(self, players)
 			try_spawn(players)
 	_fit_drops_due(edits, due)
 	_altar_regen(players)
@@ -3514,9 +3519,21 @@ func mix_key() -> String:
 	return "surface_night" if night_now() else "surface_day"
 
 
+## The heretics' kind that is here among the corrupted today (&"": none): MixedDay.
+func mixed_kind() -> StringName:
+	if map_id != Config.MAP_DUNGEON2:
+		return &""
+	var p: WorldProgress = WorldProgress.of(data) if mixed_on else null
+	return mixed_as if mixed_as != &"" or p == null else MixedDay.kind_on(data.world_seed, p.day)
+
+
 ## 2-3: the kind of the heretic with id `id` (Config.HERETIC_MIX by weight, from a hash of the world, the map and the id).
 func roll_kind(id: int) -> StringName:
 	var mix: Dictionary = Config.HERETIC_MIX.get(mix_key(), {})
+	var more: StringName = mixed_kind()
+	if more != &"":
+		mix = mix.duplicate()
+		mix[more] = MixedDay.WEIGHT
 	var total: int = 0
 	for k: StringName in Config.HERETIC_KINDS:
 		var w: int = mix.get(k, 0)

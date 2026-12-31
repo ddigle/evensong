@@ -252,17 +252,23 @@ func _check_waits() -> void:
 	for kind: int in [Village.Kind.RIVER, Village.Kind.OAK, Village.Kind.NEAR]:
 		var few: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE, kind)
 		var o: Vector2i = Village.origin_of(few)
+		# Where the anvil comes to stand: a way runs just north of it, which its picture hides (the river's stands off the ways: any of the plot).
+		var floor_of: Array[Vector2i] = Village.layout(kind).plot(&"smithy").cells
+		var anvil: Array[Vector2i] = floor_of.filter(func(c: Vector2i) -> bool: return Village.layout(kind).ways.has(c + Vector2i.UP))
+		check(anvil.is_empty() == (kind == Village.Kind.RIVER), "village %d: setup: a way behind the anvil" % kind)
+		if anvil.is_empty():
+			anvil = floor_of.slice(0, 2)
 		for i: int in 4:
 			EditLog.apply_to_data(few, EditLog.WorldEdit.drop_put(WorldData.Drop.new(few.new_drop_id(), &"stone_a", 1, 0,
-				(o + Village.layout(kind).plot(&"smithy").cells[i / 2]) * Config.TILE + Vector2i(8, 8))))
+				(o + anvil[i % anvil.size()]) * Config.TILE + Vector2i(8, 8))))
 		var were: int = few.drops.size()
 		NewWorldsTest.put(few, Village.raise_edits(few, 1))
 		var ways_got: Dictionary[Vector2i, bool] = {}
 		for id: int in few.drop_ids():
 			var at: Vector2i = few.drops[id].cell()
-			if Village.layout(kind).ways.has(at - o) and not Village.covered(few, at):
+			if Village.layout(kind).ways.has(at - o) and not Village.covered(few, at) and not Movement.is_blocked(few, at + Vector2i.DOWN):
 				ways_got[at] = true
-		check(Village.raised(few, &"smithy") and few.drops.size() == were and ways_got.size() == 4, "village %d: four things on four cells of the ways (%s)" % [kind, ways_got.keys()])
+		check(Village.raised(few, &"smithy") and few.drops.size() == were and ways_got.size() == 4, "village %d: four things on four cells of the ways, none behind the anvil (%s)" % [kind, ways_got.keys()])
 	# Nowhere to lay it: it stays, and so does the plot as it is.
 	var shut: WorldData = oak()
 	var ground: Array[Vector2i] = Village.layout_of(shut).plot(&"smithy").cells

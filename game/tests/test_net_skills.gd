@@ -809,70 +809,48 @@ func _check_day_cells() -> void:
 	_free_rig(r)
 
 
-## v29: no host takes a choice yet. A world whose classes chose while it was played alone, their pages full (● R113 opens key 3 alone: Main._look_door),
-## is hosted with those cells as they are; nobody's
-## key 3 holds a skill there; a CHOOSE, the host's own or a client's, whatever it names and however its sender stands, is refused as key 3 is
-## and changes nothing; the cooldown every skills message carries for that slot is 0.
+## ● R113, R124: a class whose page has opened none has nothing on key 3 in a session either, whatever its cell in the world says (it was chosen with
+## --test-choice): the key is shut on every machine, a CHOOSE of either skill is refused so, and none of it changes the world or rests the slot. What a page
+## opens: tests/test_net_choice.gd (_check_doors).
 func _check_choose_refused() -> void:
 	var r: Rig = _rig(PALADIN)
 	await await_frames(1)
 	var col: Collection = r.host.collection()
 	var paladin: int = Config.CLASSES.find(PALADIN)
 	var archer: int = Config.CLASSES.find(ARCHER)
-	check(col != null and col.choose(paladin, 2) and col.choose(archer, 1), "setup: the world's paladin and archer chose their skills, alone")
+	check(col != null and col.choose(paladin, 2) and col.choose(archer, 1), "setup: the world's paladin and archer have a skill in their cells")
 	for page: String in [PALADIN, ARCHER] as Array[String]:
-		col.put_test_page(page)
-		check_eq(Skills.choices_open(page, col), 2, "setup: the %s's page has opened both" % page)
+		col.put_test_page(page, Config.CHOICE_OPENS[0] - 1)
+		check_eq(Skills.choices_open(page, col), 0, "setup: the %s's page is one row short of the first" % page)
 	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
 	var ac: Client = _join(r, 101, ARCHER, base + Vector2(-60, 0))
 	var am: NetMember = hm(r, ac)
-	_tick(r, 4)
+	_tick(r, Config.COLLECTION_LOOK_TICKS + 2 * r.delay + 4)
 	var cells: PackedByteArray = col.chosen()
-	check(ac.s.client.collection.chosen() == cells and cells[paladin] == 2 and cells[archer] == 1, "the client has the world's chosen skills")
-	check_eq([r.s.local.player.skills.choice, am.player.skills.choice, ac.s.local.player.skills.choice], [&"", &"", &""],
-		"and nobody's key 3 holds one: the host's player, its player of the client, the client's own")
-	check_eq([r.s.local.player.skills.door, am.player.skills.door, ac.s.local.player.skills.door], [-1, -1, -1], "nor does a page open anything here")
-	# Whatever stands in the slot on the host, key 3 starts nothing and the slot never rests: the client's player there, and the host's own
-	# with the very skill its class chose in this world.
-	var locked: int = 0
+	check(ac.s.client.collection.chosen() == cells and cells[paladin] == 2 and cells[archer] == 1, "the client has the world's cells, which are as they were")
+	for p: Player in [r.s.local.player, am.player, ac.s.local.player] as Array[Player]:
+		check_eq([p.skills.door, p.skills.choice, Skills.refusal(p, Skills.Slot.CHOICE)], [0, &"", Skills.WHY_SHUT], "%s: none open, none held, shut" % p.class_id())
 	for m: NetMember in [am, r.s.local]:
-		var cls: String = m.player.class_id()
-		m.player.skills.choice = Skills.choice_numbered(cls, col.chosen_at(Config.CLASSES.find(cls)))
-		locked = m.refused(Skills.WHY_LOCKED)
+		var shut: int = m.refused(Skills.WHY_SHUT)
 		skill_frame(r, m, _skill(Config.MAP_SURFACE, beside(m), Skills.Slot.CHOICE, m.player.sim_position + Vector2(0, 80)))
-		check(Skills.is_choice(m.player.skills.choice) and m.refused(Skills.WHY_LOCKED) == locked + 1 and m.player.action_anim < 0
-			and m.player.skills.cooldown(Skills.Slot.CHOICE) == 0, "key 3 with the %s's chosen skill put into the host's slot: locked all the same" % cls)
-		m.player.skills.choice = &""
-	# A client's CHOOSE and the host's own, through their frames.
+		check(m.refused(Skills.WHY_SHUT) == shut + 1 and m.player.action_anim < 0, "the %s's key 3 all the same: the host refuses it" % m.player.class_id())
 	var revision: int = col.revision
 	var sent: int = r.host.collection_msgs_sent
-	locked = am.refused(Skills.WHY_LOCKED)
-	ac.s.queue_op(Main.choose_request(2))
-	_tick(r, 2 * r.delay + 4)
-	check_eq(am.refused(Skills.WHY_LOCKED) - locked, 1, "a client's CHOOSE reaches the host and is refused as key 3 is")
-	check(Array(r.s.logged).any(func(line: String) -> bool: return line.begins_with("request_refused slot=%d choose map=%d choice=2: %s" % [
-		am.slot, Config.MAP_SURFACE, Skills.WHY_LOCKED])), "said so in the host's log, with the choice it named")
-	var own: int = r.s.local.refused(Skills.WHY_LOCKED)
+	for row: Array in [[0, Config.MAP_SURFACE, Skills.WHY_NO_SKILL], [1, Config.MAP_SURFACE, Skills.WHY_SHUT], [2, Config.MAP_SURFACE, Skills.WHY_SHUT],
+			[3, Config.MAP_SURFACE, Skills.WHY_NO_SKILL], [2, Config.MAP_DUNGEON, WorldItems.WHY_WRONG_MAP]]:
+		var n: int = row[0]
+		var map: int = row[1]
+		var why: String = row[2]
+		var before: int = am.refused(why)
+		am.op_budget = NetMember.OP_BUDGET_MAX
+		r.host.run_frame(am, _op(NetProtocol.Op.CHOOSE, map, Vector2i.ZERO, n))
+		check(am.refused(why) == before + 1, "a CHOOSE of %d on map %d: %s (%s)" % [n, map, why, am.ops_refused])
+	var own: int = r.s.local.refused(Skills.WHY_SHUT)
 	r.s.queue_op(Main.choose_request(1))
-	_tick(r, 4)
-	check_eq(r.s.local.refused(Skills.WHY_LOCKED) - own, 1, "the host's own CHOOSE too")
-	# Every one: none (0), a choice the class has not (3), another map's, a downed player's. Locked comes before any other answer.
-	locked = am.refused(Skills.WHY_LOCKED)
-	var others: int = am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN)
-	var budget: int = am.op_budget
-	for n: int in [0, 3]:
-		r.host.run_frame(am, _op(NetProtocol.Op.CHOOSE, Config.MAP_SURFACE, Vector2i.ZERO, n))
-	r.host.run_frame(am, _op(NetProtocol.Op.CHOOSE, Config.MAP_DUNGEON, Vector2i.ZERO, 2))
-	am.player.take_hit(Config.PLAYER_HP_MAX)
-	r.host.run_frame(am, _op(NetProtocol.Op.CHOOSE, Config.MAP_SURFACE, Vector2i.ZERO, 2))
-	check(am.player.vitals.life == Vitals.Life.DOWN and am.refused(Skills.WHY_LOCKED) - locked == 4
-		and am.refused(WorldItems.WHY_WRONG_MAP) + am.refused(SessionHost.WHY_DOWN) == others and am.op_budget == budget,
-		"none, a third choice, another map's, a downed player's: locked each time, never another answer, no budget spent (%s)" % [am.ops_refused])
 	_tick(r, 2 * r.delay + 4)
+	check_eq(r.s.local.refused(Skills.WHY_SHUT) - own, 1, "the host's own CHOOSE too")
 	check(col.chosen() == cells and col.revision == revision and r.host.collection_msgs_sent == sent
 		and ac.s.client.collection.chosen() == cells, "nothing changed: the chosen skills, the collection's revision, no message of it")
-	check_eq([r.s.local.player.skills.choice, am.player.skills.choice, ac.s.local.player.skills.choice], [&"", &"", &""],
-		"nor anybody's key 3")
 	# The skills messages of all this: 18 B each, the choice slot's cooldown 0 on the host and on the client's copy.
 	var msg: PackedByteArray = NetProtocol.encode_skills(r.s.tick, am.player.skills, false, am.player.vitals.alive())
 	var skills_bytes: int = r.bytes_by_kind.get("skills", 0)
@@ -880,7 +858,7 @@ func _check_choose_refused() -> void:
 		"setup: the client got its skills messages (%d of %d B)" % [r.host.skills_msgs_sent, NetProtocol.SKILLS_SIZE])
 	check_eq([am.player.skills.cooldown(Skills.Slot.CHOICE), msg.decode_u16(NetProtocol.SKILLS_COOLDOWNS_AT + 2 * Skills.Slot.CHOICE),
 		ac.s.local.player.skills.cooldown(Skills.Slot.CHOICE), r.s.local.player.skills.cooldown(Skills.Slot.CHOICE)], [0, 0, 0, 0],
-		"the choice slot never rests in a session: 0 on the host, in its message, on the client, for the host's own player")
+		"a shut slot never rests: 0 on the host, in its message, on the client, for the host's own player")
 	_free_rig(r)
 
 
@@ -914,7 +892,7 @@ func _check_skill_requests() -> void:
 	skill_frame(r, am, _skill(Config.MAP_SURFACE, beside(am), Skills.Slot.SIGNATURE, cm.player.sim_position))
 	check_eq(am.refused(Skills.WHY_RESOURCE), 1, "his key R without the focus: not enough")
 	skill_frame(r, am, _skill(Config.MAP_SURFACE, beside(am), Skills.Slot.CHOICE, cm.player.sim_position))
-	check_eq(am.refused(Skills.WHY_LOCKED), 1, "key 3: the choice slot is locked")
+	check_eq(am.refused(Skills.WHY_SHUT), 1, "key 3: his page has not opened it")
 	skill_frame(r, am, _skill(Config.MAP_SURFACE, beside(am), Skills.Slot.WEAPON, cm.player.sim_position, 0, 0))
 	check_eq(am.refused(Skills.WHY_NO_WEAPON), 1, "key 2 naming a hotbar slot without the class weapon: refused (hold your class weapon)")
 	# M9 review: the request's hotbar slot decides, not the host's selection (a SELECT queued behind the key on the sender's

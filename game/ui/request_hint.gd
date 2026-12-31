@@ -76,7 +76,7 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			why = p.channel_wait(f.dir)
 		NetProtocol.Op.CHOOSE:
 			what = "choose"
-			why = "" if p.choice_shared else Skills.WHY_LOCKED  # a host with the choice skills judges it (SessionHost._choose)
+			why = ""  # the panel it was chosen in has said it (Main.choose_skill)
 		NetProtocol.Op.HAND:
 			if f.thing:
 				why = VillageTales.hone_refusal(around.progress, p.inventory.selected_stack())

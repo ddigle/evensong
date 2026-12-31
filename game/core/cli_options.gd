@@ -124,8 +124,8 @@ extends RefCounted
 ## combat.md §3 (offline and a host):
 ##   --test-choice[=dark]         key 3 has the skill the class chose in this world, or with none chosen its first choice skill (the collection
 ##                                panel, K, changes it, and what is chosen there is saved with the world); dark: the light goes down for a
-##                                moment before the big blow lands (to compare). Without the flag the class's page of the collection opens
-##                                them alone (Main._look_door), and in a session key 3 stays locked (Main.choice_plays). There
+##                                moment before the big blow lands (to compare). Without the flag the class's page of the world's collection
+##                                opens them (Main._look_door, Skills.fill_choice). In a session
 ##                                the host's flag counts for everyone (NetSession.choice_on), also for a client that lost its host and
 ##                                plays on alone; a client's own flag does nothing
 ##   --test-thief                 play the thief (Thief), alone: nothing is saved, the screen says so all the while, and the flags that open or join a
@@ -360,6 +360,8 @@ var test_hello: StringName = &""
 var test_hello_north: bool = false
 var test_greet: String = ""  # "come" or "stroke"
 var test_hare: String = ""  # "below" or "home"
+## --test-mixed=<kind>: that kind of the first dungeon's is in the second one whatever the day (MixedDay; offline).
+var test_mixed: StringName = &""
 ## M11b test flags: tiles from the zone's middle (null = none); [kind, percent] ([] = none); entries (-1 = none) and kills.
 var test_at_zone: Variant = null
 var test_near_creature: Array = []
@@ -843,6 +845,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_hare = "below" if value.is_empty() else value
 				if not o.test_hare in ["below", "home"]:
 					o.errors.append("%s: expected --test-hare[=home]" % raw)
+			"test-mixed":
+				o.test_mixed = StringName(value)
+				if not Config.HERETIC_MIX["dungeon"].has(o.test_mixed):
+					o.errors.append("%s: expected --test-mixed=<%s>" % [raw, "|".join(Config.HERETIC_MIX["dungeon"].keys())])
 			"test-no-creatures":
 				o.test_no_creatures = true
 			"test-room":
