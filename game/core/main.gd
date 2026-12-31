@@ -5639,15 +5639,23 @@ func _update_next_step() -> void:
 var _ash_by: Vector2i = Walls.NO_CELL
 
 
+## What the view shows of that on the ground (Rite3D.show_edge, take_back): the shrine the row speaks of (Walls.NO_CELL: no row), and the one whose last ash
+## just went, till the view has taken it.
+var ash_ring: Vector2i = Walls.NO_CELL
+var ash_back: Vector2i = Walls.NO_CELL
+
+
 ## That row by a broken shrine: how much ash is left close round it ("": none, or foes are about). Once the last is gone, he is told what that brings.
 func _ash_row() -> String:
 	var at: Vector2i = Reclaimed.broken_by(player.data, Aim.feet_cell(player.sim_position))
 	var left: int = Reclaimed.ash_left(player.data, at) if at != Walls.NO_CELL else 0
 	if left == 0 and at != Walls.NO_CELL and at == _ash_by:
 		hud.note(NamesKo.RECLAIMED)
+		ash_back = at
 	_ash_by = at if left > 0 else Walls.NO_CELL
 	var arena: Arena = arena_here()
-	return NamesKo.ASH_LEFT.format({"n": left}) if left > 0 and arena != null and not Breath.in_fight(arena, player) else ""
+	ash_ring = at if left > 0 and arena != null and not Breath.in_fight(arena, player) else Walls.NO_CELL
+	return NamesKo.ASH_LEFT.format({"n": left}) if ash_ring != Walls.NO_CELL else ""
 
 
 ## What the village has for him today (VillagerTalk.Visit.calls; looked for with the feast): from a new world's second day on, the first has enough to say.
