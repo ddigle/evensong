@@ -325,7 +325,7 @@ func _entry(i: int, o: Shop.Offer, money: int, marked: bool) -> void:
 		draw_better(self, o_slot)
 	if marked:
 		Hud.draw_needed(self, o_slot)
-	Hud.draw_digits(self, left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT, true)
+	Hud.draw_count(self, left, o_slot + Vector2i(Hud.SLOT - 3, Hud.SLOT - 3), SHORT if left <= 0 else Hud.DIGIT)
 	var coin: Vector2i = coin_at(i)
 	var left_of_it: float = 1.0 if money >= o.price else SHORT_OF
 	_map(COIN, coin, COIN_COLORS, left_of_it)
