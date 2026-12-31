@@ -4764,6 +4764,7 @@ func toggle_collection() -> void:
 		return
 	hud.collection.open_for(col, player.class_id(), hud.altar_tier)
 	if choice_plays():
+		hud.choice.in_light = in_altar_light
 		hud.choice.open_for(player)
 		if not hud.choice.chosen.is_connected(choose_skill):
 			hud.choice.chosen.connect(choose_skill)
@@ -4794,12 +4795,17 @@ func _collection_input(event: InputEvent) -> void:
 		player.take_presses()  # else the key is refused too: the panel is open
 
 
+## Whether the player stands in the altar's light, where key 3's skill is changed.
+func in_altar_light() -> bool:
+	var here: Arena = arena_here()
+	return here != null and player != null and here.in_light(player.sim_position)
+
+
 ## Choice skill `id` goes into the player's slot 3, or the panel says why not.
 func choose_skill(id: StringName) -> void:
 	if id.is_empty() or not hud.choice.visible:
 		return
-	var here: Arena = arena_here()
-	var why: String = Skills.choose_refusal(player, id, here != null and here.in_light(player.sim_position))
+	var why: String = Skills.choose_refusal(player, id, in_altar_light())
 	hud.choice.say(NamesKo.skill_refusal(why, player.class_id()) if not why.is_empty() else "")
 	if why.is_empty() and _in_session():
 		var col: Collection = world_collection()
