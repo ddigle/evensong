@@ -248,6 +248,7 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 		c.line(NamesKo.talent_of(s, who != null and who.talents == null), UiText.GOLD if not s.broken() else UiText.DIM)
 		c.line(NamesKo.talent_does(s.rune))
 	c.line(third_line(s, who))
+	c.line(swat_line(s, who))
 	c.line(NamesKo.item_note(s.id), UiText.DIM)
 	c.line(NamesKo.item_warns(s.id), BAD)
 	c.line(_used_line(s), UiText.DIM)
@@ -262,6 +263,11 @@ static func of_stack(s: ItemStack, who: Player = null) -> Content:
 ## What the third blow in a row with `s` does, where it works for `who` (ThirdHit). The first line to go where a card is too tall.
 static func third_line(s: ItemStack, who: Player) -> String:
 	return NamesKo.THIRD_HITS.get(Gear.base(s.id), "") if who != null and who.third_on and not Thief.blades(who, s.id) else ""
+
+
+## That a swing with `s` knocks a bolt out of the air, where it does for `who` (Swat). Goes before that one.
+static func swat_line(s: ItemStack, who: Player) -> String:
+	return NamesKo.SWAT if who != null and who.swat_on and Swat.can(who, s.id) else ""
 
 
 ## Beside the panel while the metal of a repair is hot (Hammer).
@@ -359,7 +365,7 @@ static func _fit(c: Content, most: int, texts: PackedStringArray) -> void:
 ## Card `c` of stack `s` ends with `line`, for which its own words make room (BAG_MAX_H).
 static func end_with(c: Content, line: String, s: ItemStack, inv: Inventory, who: Player) -> void:
 	c.line(line, BAD)
-	_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+	_fit(c, BAG_MAX_H, [swat_line(s, who), third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 
 
 static func _better(by: int) -> Color:
@@ -394,7 +400,7 @@ static func of_gear(s: ItemStack, inv: Inventory, who: Player = null, chests: Ar
 	var rows: Array = compare(_against(inv, mine), mine, s, who)
 	if mine != null and mine.max_durability() <= 0:
 		rows = rows.filter(func(seg: Array) -> bool: return seg[0] != "내구 %d" % s.durability)  # its own line has it
-	var spare: PackedStringArray = [third_line(s, who), with_hat(s, inv), deed]
+	var spare: PackedStringArray = [swat_line(s, who), third_line(s, who), with_hat(s, inv), deed]
 	if rows.size() > 1:
 		c.leave_out([_used_line(s)])
 		if s.durability != mine.durability and mine.max_durability() > 0 and not _low(s):
@@ -805,12 +811,12 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day
 	var each: int = Shop.pays_for_stack(s)
 	if each <= 0:
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
-		_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+		_fit(c, BAG_MAX_H, [swat_line(s, who), third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 		return c
 	var still: int = Shop.still_buys(s.id, day)
 	if still <= 0:
 		c.line(NamesKo.still_buys(Shop.lane_of(s.id), 0), BAD)
-		_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+		_fit(c, BAG_MAX_H, [swat_line(s, who), third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 		return c
 	var n: int = mini(s.count, Shop.takes(still, each))
 	if s.count == 1:
@@ -820,7 +826,7 @@ static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null, day
 	if day != null:
 		c.line(NamesKo.still_buys(Shop.lane_of(s.id), still), UiText.DIM)
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), keys(inv == null or Shop.sell_refusal(inv, inv.slots.find(s), false, day).is_empty()))
-	_fit(c, BAG_MAX_H, [third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
+	_fit(c, BAG_MAX_H, [swat_line(s, who), third_line(s, who), with_hat(s, inv), note_of(s, inv), NamesKo.item_does(s.id, s.grade)])
 	return c
 
 

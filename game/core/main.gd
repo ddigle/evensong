@@ -748,6 +748,7 @@ func _physics_process(delta: float) -> void:
 	_update_head_names()  # R84
 	_update_trick_names()
 	player.third_on = _in_session() or arenas.has(current_map) and arenas[current_map].third.on
+	player.swat_on = not _in_session() and arenas.has(current_map) and arenas[current_map].swat.ticks >= 0
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -1285,12 +1286,28 @@ func select_hotbar(step: int) -> void:
 
 ## 2-1b (gameplay-design §1 ●, R58): X = the weapon <-> the last other thing held. Holding something else it goes to the weapon
 ## (remembering that slot); holding the weapon it goes back to the remembered slot. Nothing to swap to: nothing happens.
+## ● R124: the weapon in hand, aimed at a tree, an ore or a ripe crop, it goes to the tool that is for (RightTool), or says which one he lacks.
 func swap_hotbar() -> void:
 	var inv: Inventory = player.inventory
+	if inv.selected == weapon_slot(inv, player.class_id()):
+		var tool: StringName = RightTool.wanted(player.data, player.sim_position, player.class_id(), player.aim_cell)
+		if not tool.is_empty() and tool != Gear.base(inv.selected_stack().id):
+			var there: int = RightTool.slot_of(inv, tool)
+			if there >= 0:
+				_select_slot(there)
+			else:
+				say_refused_text(NamesKo.no_tool(tool, RightTool.lack(inv, tool)))
+			return
 	_mark_tool()
 	var to: int = swap_slot(inv, player.class_id(), _last_tool_slot)
 	if to >= 0:
 		_select_slot(to)
+
+
+## Whether X takes the tool `tool` in hand here and now, aimed at what it is for.
+func _x_takes(tool: StringName) -> bool:
+	var inv: Inventory = player.inventory
+	return hud != null and inv.selected == weapon_slot(inv, player.class_id()) and Gear.base(inv.selected_stack().id) != tool and RightTool.slot_of(inv, tool) >= 0
 
 
 ## 2-1b: the hotbar slot X selects from inventory `inv` of class `class_id` (-1 = none): the weapon slot (weapon_slot) unless that
@@ -1355,7 +1372,7 @@ func pick_up() -> bool:
 	if revive_wins(player, does):
 		return true  # quality 12-11: taken by the revive's hold (no window, no prayer tap)
 	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
-		say_refused_text(NamesKo.F_CROP)  # playtest (craft-5): F on a ripe crop is taken (no meditation): the sickle harvests
+		say_refused_text(NamesKo.with_swap(NamesKo.F_CROP) if _x_takes(Farming.SICKLE) else NamesKo.F_CROP)  # playtest (craft-5): F on a ripe crop is taken (no meditation): the sickle harvests
 		return true
 	if does == FKey.Does.STATION:
 		open_crafting(Crafting.station_aimed(current_world().data, player.sim_position, cell))  # R82 (craft-5): offline and in a session
@@ -1926,6 +1943,9 @@ func _say_ore(item: StringName, target: Vector2i) -> void:
 	if why.is_empty() or heretics_on(current_map).any(func(feet: Vector2) -> bool: return feet.distance_to(player.sim_position) < ORE_FOE_PX):
 		return
 	_ore_quiet_until = _ticks_run + ORE_AGAIN_TICKS
+	if why == Mining.WHY_PICK and _x_takes(Mining.PICKAXE) and player.inventory.selected_stack().id == item:
+		hud.refuse(NamesKo.with_swap(NamesKo.refusal(why)), false)
+		return
 	say_refused(why, "", false)
 
 
@@ -1974,7 +1994,8 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		return
 	if Gear.base(item) != Mining.PICKAXE:
 		return  # M7a: the tier-1 pickaxe mines as the pickaxe (no wear: mining power and cost unchanged)
-	var r: Mining.Result = Mining.strike(w.data, player.sim_position, player.class_id(), player.inventory, target)
+	var r: Mining.Result = Mining.strike(w.data, player.sim_position, player.class_id(), player.inventory, target,
+		Gear.playing_stack(player.inventory, player.action_slot, item))
 	if r.why == Mining.WHY_NO_WALL:
 		return  # a swing at open ground (the surface): nothing to report, as in M2
 	w.apply_edits(r.edits)  # perf [6]: the cave redrawn once for the strike
@@ -2059,6 +2080,7 @@ func ensure_combat(id: int) -> bool:
 	if a.hauler != null:
 		Hauler.ways(w.data.world_seed, w.data.size)  # while the world opens: 70 ms, up to 100, on the wide one
 	a.third.on = true
+	a.swat.ticks = Swat.TICKS
 	a.road_on = true
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)

@@ -137,7 +137,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | 마우스 + 좌클릭 | 조준, 든 것 쓰기 (누르고 있으면 반복). 물약은 마시기, 설치물은 놓기. 횃불을 들고 Shift + 클릭 = 여섯 칸 안의 마우스 밑으로 던져 세우기(`items/torch_throw.gd`, 켤 때마다 세 번 던질 때까지 든 이름 곁에 알려 준다. 필름은 `tools/desk-check/torch/`, 창 둘은 `torch_session/`). 세션에서는 요청 THROW가 칸을 싣고 호스트가 세운다(`SessionHost.torches`). 횃불은 들고만 있어도 둘레가 밝고 동료의 것도 보인다(`Player.torch_glow`: 보이는 것뿐, 어떤 규칙도 세지 않는다) |
 | 우클릭 | 지은 조각 철거 |
 | Q / E, 마우스 휠 | 핫바 왼쪽 / 오른쪽. 클래스 무기는 8번 칸 |
-| X | 무기(부서진 것보다 성한 것 먼저) ↔ 마지막에 든 다른 것 |
+| X | 무기(부서진 것보다 성한 것 먼저) ↔ 마지막에 든 다른 것. 무기를 든 채 나무, 보이는 광맥이나 금이 간 벽, 다 자란 작물을 겨누면 거기 맞는 연장(`items/right_tool.gd`, R124: 핫바의 성한 것 가운데 가장 좋은 것, 없으면 무엇이 없는지 한 줄). 보통 벽은 아무것도 부르지 않는다 |
 | G / Shift+G | 고른 칸 내려놓기 / 반만 (R83) |
 | Space | 대시. 휘두르기·마시기·스킬 동작 중에도 끊고 나간다(대시 캔슬) |
 | F | 줍기, 던전 입구·계단, 상인, 창고(칸 클릭 = 옮기기, Shift+클릭 = 반, G = 가방의 재료를 같은 것이 든 이 창고와 곁의 창고로 모두, 패드 Y: `Storage.stow`, 세션에서는 `Storage.stow_at`(요청 STOW). 넣을 것이 없으면 같은 키가 던전에 늘 챙기던 만큼 꺼낸다: `items/loadout.gd`, 세션에서는 `Loadout.fill_at`(요청 FILL, 물건마다 하나), 그림은 `tools/desk-check/refill/`와 `refill_session/`. 늘 챙기던 회복 물약이 하나도 없으면 던전 문이 말한다: `Loadout.out_of`, 그림은 `before_down/`. 가방 칸 우클릭, 패드 LT = 그때 남겨 둘 것: `ChestPanel.stays`. C(패드 R3) = 입은 한 벌과 이 창고에 마지막으로 벗어 둔 한 벌을 통째로 바꾸고, 한 번 더 누르면 처음으로(혼자 할 때 입은 것 말고 상의가 두 가지 이상 든 창고면 누를 때마다 다음 상의로 돈다: `Suit.in_turn`. 다음 상의와 그 재주가 줄 밑에 보인다): `items/suit.gd`, 캐릭터 파일의 `"suit"`, 세션에서는 요청 SUIT. 벗어 둔 것이 없으면 줄이 없고, 쫓는 적이 가까우면 안 된다. 찍는 것은 `tools/desk-check/suit/`. 겨누기만 해도 안내 글 옆에 가장 많이 든 것 셋이 보인다: `Storage.most_of`, 세션에서도), 문. 다운 중 1초 = 포기, 다운된 동료 옆에서 누르고 있기 = 소생 |
@@ -473,6 +473,7 @@ func run() -> Array[String]:
 - 효과음은 CC0 소리(`art/sfx/`, 출처는 `art/sfx/LICENSE.txt`, 화면 쪽에서만)다. 소리마다 크기는 `core/sfx_table.gd` 한 줄. `-- --sfx-tour`는 게임 대신 모든 소리를 이름과 함께 차례로 들려주고(Enter로 표시한 줄을 콘솔에), `uv run tools/sfx/measure.py --check`는 표와 파일의 크기를 맞춰 본다. 배경음은 아직 없다(§13 R59). 아무도 들어 보지 않았다. 끝날 때 콘솔에 `EVENSONG_SFX played ...` 한 줄
 - 우리가 만든 효과음(`uv run tools/sfx/signs.py`): 알리러 뛰는 이단의 뿔피리(`runner_call`, 그쪽에서 들리되 여섯 칸보다 멀게는 들리지 않는다), 순례자의 손종, 다짐을 지킨 종과 깨진 종. 이것과 무덤이 열리는 돌문, 끝난 이단의 기도, 부른 보스, 요리의 끓는 소리를 이어서 듣기: `--sfx-tour=runner_call,craft_food,tomb_open,dark_prayer,boss_called,vow_broken,vow_kept,pilgrim`
 - 갑옷이 막아 낸 한 방(`Feel.MAIL`): 맞는 소리 위에 얹히는 갑옷의 소리를 견주어 듣기: `--sfx-tour=hurt,mail_iron,mail_hide,mail_silver`. 그림: `tools/desk-check/hits/mail.txt`, 입힌 원소가 더 덜어 낸 한 방의 색은 `hits/guard.txt`
+- 은 곡괭이(R124, `Mining.fells`): 친 뒤에 남은 타격이 둘 이하인 벽은 그 자리에서 무너진다(`SILVER_PICK_LEFT_HITS`). 혼자 할 때와 호스트가 같은 `Mining.strike`를 부르고, 쥔 칸의 곡괭이를 넘긴다
 - 철과 은 무기의 기본 공격(`Feel.METAL`): 맞는 소리 위에 얹히는 쇠의 소리를 견주어 듣기: `--sfx-tour=hit,blow_iron,blow_silver,clink,shield_hit`. 셋째 타에서는 쉰다(`Feel.third_shown`: 화면이 제 셋째 타의 그림을 보고 안다, 손님도). 그림: `tools/desk-check/hits/metal.txt`
 - 허수아비에 시험 베기(`combat/straw.gd`, `Feel.straw_hit`, 화면 쪽에서만): 새 마을의 허수아비는 막힌 밀밭 안에 있어 북쪽 가장자리에서만 닿고, 화살은 밀밭 앞에서 멈춘 자리에서 이어 본다. 그림: `tools/desk-check/straw/`
 - 허수아비 곁 농부의 한마디(`world/straw_word.gd`, `Main._step_straw`, 화면 쪽에서만): 시험 베기의 숫자가 뜰 때 농부가 바깥에, 여덟 칸 안에 있으면 말한다. 그날 처음 칠 때 하나(`NamesKo.STRAW_FIRST`, 안 한 말부터), 같은 종류의 다른 무기로 바꿔 쳤을 때 어느 쪽이 나은지 하나, 하루 둘까지다. 무기 자체의 피해와 숫자가 같은 쪽일 때만 견준다: 기도의 힘이 끝났거나 무기가 부서져 숫자만 뒤집힌 때는 말하지 않는다. 누가 말하는 동안에는 하지 않고 다음에 칠 때 한다. 저장도 전송도 없다. 그림: `tools/desk-check/straw_words/`
