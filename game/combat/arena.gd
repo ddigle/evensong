@@ -221,6 +221,9 @@ class Fire:
 	var saint: bool = false
 	## The saint's breath (Breath): so many of its first ticks it only comes up and hurts nobody.
 	var rise: int = 0
+	## Talents.WIDE: how many ticks it has lost to that, and whether the clients heard of it (_tell_dry).
+	var dried: int = 0
+	var told_dry: bool = false
 
 	func rising() -> bool:
 		return rise > 0 and age <= rise
@@ -328,6 +331,8 @@ var snuffer: Snuffer = null
 var runner: Runner = null
 ## The first dungeon's (WorldRules.setup_arena): who carries a load there once a day; he comes only where a day is given him (Hauler.give).
 var hauler: Hauler = null
+## What is new in the first dungeon comes one after the other on a world's first visit there (FirstVisit; null: elsewhere).
+var first_visit: FirstVisit = null
 ## The surface's (as procession): who keep its small shrines.
 var watch: ShrineWatch = null
 ## The first dungeon's loose roof (null: none; a guest's mirror has it too, told by the host).
@@ -991,6 +996,8 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		_grow_way_maps()
 	if spawning and not players.is_empty():
 		elite_rest = maxi(elite_rest - 1, 0)
+		if first_visit != null:
+			first_visit.step(self, players)
 		if ambush != null:
 			ambush.step(self, players)
 		if roamers != null:
@@ -1152,6 +1159,8 @@ func on_emptied() -> void:
 		roamers.emptied()
 	if hauler != null:
 		hauler.emptied(self)
+	if first_visit != null:
+		first_visit.emptied()
 	if watch != null:
 		watch.emptied()
 	if tomb != null:
@@ -4726,12 +4735,26 @@ func _step_kind_fx(players: Array[Player]) -> void:
 			_burn(pool, players, "pool_hits", true)
 			pulsing = false
 		pool.age += 1
-		pool.ticks -= Talents.dries(pool, players)
+		var dry: int = Talents.dries(pool, players)
+		pool.ticks -= dry
+		pool.dried += dry
 		if pool.age < pool.ticks:
 			lying.append(pool)
+		if logging and pool.dried > 0:
+			_tell_dry(pool)
 	if lying.size() != pools.size():
 		pools = lying
 		_sync_pools()
+
+
+## A client counts a pool's ticks itself: that this one goes sooner it hears as it begins to fade, and that it is gone.
+func _tell_dry(pool: Fire) -> void:
+	var left: int = pool.ticks - pool.age
+	if left <= 0:
+		shot_events.append(NetProtocol.ground_end_of(pool, now))
+	elif left <= HereticKindsView.POOL_FADE_TICKS and not pool.told_dry:
+		pool.told_dry = true
+		shot_events.append(NetProtocol.pool_of(pool))
 
 
 func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[BossFight.Bolt]:
@@ -4780,8 +4803,14 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 ## shot stops it before; the light stops it (the light rule: a heretic hurts nobody in it); the first player up whose drawn box it is inside
 ## takes it (a dodging one lets it pass); gone after its range.
 func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
-	var share: float = Talents.drag(b, players)
-	b.dragged = share < 1.0
+	var slowly: bool = Talents.drags(b, players)
+	if slowly != b.dragged:
+		b.dragged = slowly
+		b.turned = now
+		b.turned_at = b.pos
+		if logging:
+			shot_events.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.SPIT if b in spits else NetProtocol.FoeShot.BOLT))
+	var share: float = Config.TALENT_DRAG_PCT / 100.0 if slowly else 1.0
 	b.owed += 1.0 - share  # it goes as far as the line on the ground said, only later
 	var dist: float = b.speed / Config.NET_TICK_RATE * share
 	var steps: int = maxi(ceili(dist / Config.SHOT_STEP_PX), 1)

@@ -122,7 +122,8 @@ var _falls: Vector2 = Vector2.ZERO
 ## The sim's animation (HereticSim.Anim) at the last show: FixtureView.fade_trees reads it (awake or not), and tests.
 var anim: int = HereticSim.Anim.IDLE
 ## The way it faced at the last show (RigData.Dir): Embers3D hangs its coal there (a hound's red is on its head: rig.scale.x).
-var facing: int = RigData.Dir.SOUTH
+var facing: int = RigData.Dir.SOUTH  # as drawn: with the ground turned, by WayShown
+var _shown: WayShown = WayShown.new()
 var hp_ratio: float = 1.0
 ## perf [5]: what the last show set (its facing and marks packed, the feet, the HP, the kind, the pose, the swelling); -1 = nothing yet.
 var _shown_key: int = -1
@@ -249,8 +250,9 @@ func show_sim(h: HereticSim) -> void:
 			_held = true
 			Feel.foe_held(self, h.pos, -Fall.way(h.pos, h.hurt_by, h.hurt_from, h.facing), h.hurt_by, h.hurt_how)
 	elif _snd_id != h.id:
+		_shown = WayShown.new()
 		_left = waits_left(h)  # a pack that waits does not look all one way
-		_left_x = h.pos.x
+		_left_x = _across(h)
 		_hitstop = 0
 		_held = false
 		_falls = Vector2.ZERO
@@ -269,8 +271,9 @@ func show_sim(h: HereticSim) -> void:
 	var slid: Vector2 = Vector2.ZERO if h.alive() or _falls == Vector2.ZERO else Fall.gone(_falls, h.state_ticks)
 	var feet: Vector2 = (h.pos + slid).round() - sort_up
 	anim = h.anim()
-	facing = h.facing
-	var row: int = RigData.sheet_row(h.facing)
+	var strikes: bool = h.state == HereticSim.State.ATTACK
+	facing = _shown.of(h.pos, h.facing, h.attack_dir if strikes else Vector2.ZERO, _thrown(h) or strikes)
+	var row: int = RigData.sheet_row(facing)
 	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
 	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.
 	var fx_on: bool = h.shielded() or h.alive() and (h.heal_ticks > 0 or h.stunned())
@@ -328,26 +331,37 @@ static func waits_left(h: HereticSim) -> bool:
 	return (h.chance() >> 8) % 2 == 1
 
 
+## Thrown back, or sliding from its leap: it did not turn.
+static func _thrown(h: HereticSim) -> bool:
+	return h.state == HereticSim.State.HURT or h.stunned() or h.rest_left() > 0 or not h.alive()
+
+
+## How far to the picture's right it stands.
+static func _across(h: HereticSim) -> float:
+	return MapCam.now.in_picture(h.pos).x
+
+
 ## Whether its picture is turned round: facing west, and SIDELONG.
 func _looks_left(h: HereticSim) -> bool:
-	if h.facing == RigData.Dir.EAST or h.facing == RigData.Dir.WEST:
-		_left = RigData.is_mirrored(h.facing)
-		_left_x = h.pos.x
+	var x: float = _across(h)
+	if facing == RigData.Dir.EAST or facing == RigData.Dir.WEST:
+		_left = RigData.is_mirrored(facing)
+		_left_x = x
 		return _left
 	if not SIDELONG.has(h.kind):
 		return false
 	if h.state == HereticSim.State.ATTACK and h.attack_dir != Vector2.ZERO:
-		var aside: float = h.attack_dir.normalized().x
+		var aside: float = MapCam.now.in_picture(h.attack_dir.normalized()).x
 		if absf(aside) >= AIM_ASIDE:
 			_left = aside < 0.0
-		_left_x = h.pos.x
-	elif h.state == HereticSim.State.HURT or h.stunned() or h.rest_left() > 0 or not h.alive():  # thrown back, or sliding from its leap: it did not turn
-		_left_x = h.pos.x
-	elif (h.pos.x - _left_x) * (-1.0 if _left else 1.0) >= 0.0:
-		_left_x = h.pos.x
-	elif absf(h.pos.x - _left_x) >= TURN_PX:
+		_left_x = x
+	elif _thrown(h):
+		_left_x = x
+	elif (x - _left_x) * (-1.0 if _left else 1.0) >= 0.0:
+		_left_x = x
+	elif absf(x - _left_x) >= TURN_PX:
 		_left = not _left
-		_left_x = h.pos.x
+		_left_x = x
 	return _left
 
 
@@ -396,10 +410,10 @@ func _show_load(h: HereticSim) -> void:
 		rig.add_child(carried)
 	carried.visible = on
 	if on:
-		carried.frame = LOAD_FRAME[h.facing]
-		carried.position = LOAD_AT[h.facing] - Vector2(0, fable_column % 2 if h.anim() == HereticSim.Anim.WALK else 0)
+		carried.frame = LOAD_FRAME[facing]
+		carried.position = LOAD_AT[facing] - Vector2(0, fable_column % 2 if h.anim() == HereticSim.Anim.WALK else 0)
 		carried.modulate = body.modulate
-		rig.move_child(carried, -1 if h.facing == RigData.Dir.NORTH else 0)
+		rig.move_child(carried, -1 if facing == RigData.Dir.NORTH else 0)
 
 
 func _show_torch(on: bool) -> void:
@@ -504,7 +518,7 @@ static func recoil(h: HereticSim) -> Vector2:
 	var since: int = HereticArt.blow_ticks(h, h.state_ticks) - h.telegraph()
 	if since < 0 or since >= RECOIL_PX.size() * RECOIL_STEP_TICKS:
 		return Vector2.ZERO
-	return (-h.attack_dir.normalized() * RECOIL_PX[since / RECOIL_STEP_TICKS]).round()
+	return (-MapCam.now.in_picture(h.attack_dir.normalized()) * RECOIL_PX[since / RECOIL_STEP_TICKS]).round()
 
 
 ## How far the bar and the name are drawn over their place, for another foe's are there (Cards3D._part_bars; px).

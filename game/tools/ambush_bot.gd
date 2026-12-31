@@ -1,7 +1,8 @@
 extends "res://tools/fight_bot.gd"
 ## The ambush rooms (Ambush, Config.AMBUSH). Two things to count again after a change:
-##   godot --headless --path game --script res://tools/ambush_bot.gd -- [--dungeon=1|2] [--wait=middle|corner] (and fight_bot.gd's flags)
+##   godot --headless --path game --script res://tools/ambush_bot.gd -- [--dungeon=1|2] [--order=0|1|2] [--wait=middle|corner] (and fight_bot.gd's flags)
 ## one player alone who springs it and for the first half minute waits in the middle or in the corner for whom he does not see, then goes looking.
+## --order: that wave of the days' (Ambush.order_on), whatever the day. felled= says who felled him.
 ## Won: the wave is beaten (with --maps=new none comes in seed 2, no way into its first room, and there the roaming pack does: leave it out); and
 ##   ... -- --sweep [--dungeon=1|2] [--seeds=1,2,3,4,5,6,7,8]
 ## somebody who only stands there while a wave of each comes (the middle, the room's corners, 0 to 5 tiles outside it, far off): who was within 24 px of him
@@ -22,10 +23,12 @@ const PACED: int = 5
 const LAST_TICKS: int = 15 * 60
 
 const LOOKS_FROM: int = 30 * Config.NET_TICK_RATE
+const WAY_FAR: int = 20000  # as hour_bot.gd's: who gave him up can stand past PlayerBot.WAY_TILES (world 29's last), and he never went for him
 
 var dungeon: int = Config.MAP_DUNGEON
 var sweep: bool = false
 var corner: bool = false
+var order: int = -1
 var peek: PackedInt32Array = []
 var snipe: PackedInt32Array = []
 
@@ -38,6 +41,9 @@ func own_flag(flag: String, value: String) -> bool:
 		"--wait":
 			corner = value == "corner"
 			return value in ["middle", "corner"]
+		"--order":
+			order = value.to_int()
+			return value.is_valid_int() and order >= 0 and order < maxi(Ambush.orders(Config.MAP_DUNGEON), Ambush.orders(Config.MAP_DUNGEON2))
 		"--sweep":
 			sweep = true
 			return true
@@ -59,7 +65,7 @@ static func _two(value: String) -> PackedInt32Array:
 
 
 func title() -> String:
-	return "ambush%d@%s" % [2 if dungeon == Config.MAP_DUNGEON2 else 1, "corner" if corner else "middle"]
+	return "ambush%d%s@%s" % [2 if dungeon == Config.MAP_DUNGEON2 else 1, "" if order < 0 else "." + str(order), "corner" if corner else "middle"]
 
 
 func map() -> int:
@@ -68,6 +74,7 @@ func map() -> int:
 
 func set_up(a: Arena, p: Player, _world_seed: int) -> String:
 	a.spawning = true
+	a.ambush.always = order
 	p.teleport(Arena.spawn_feet(a.ambush.places[0].floor.get_center()))
 	return ""
 
@@ -76,7 +83,8 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	a.spawn_timer = 1  # nobody but the wave
 	bot.stay = Arena.spawn_feet(a.ambush.places[0].floor.position if corner else a.ambush.places[0].floor.get_center())
 	bot.seeks_from = LOOKS_FROM
-	bot.fight.note = "blows=%d" % bot.player().blows_taken
+	bot.way_tiles = WAY_FAR
+	bot.fight.note = "blows=%d order=%d felled=%s" % [bot.player().blows_taken, a.ambush.order, bot.player().felled_by]
 
 
 func won(a: Arena) -> bool:

@@ -29,6 +29,8 @@ const SALT: int = 0x1A3F
 const BESIDE: Array[Vector2i] = [Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(1, 1), Vector2i(0, -1), Vector2i(-1, -1), Vector2i(1, -1)]
 
 var him: HereticSim = null
+## His id, once he has done with the lamps too, and a guest's who saw him by one: he keeps his name (is_he).
+var id: int = 0
 ## The lamps he has not seen to yet, the next first (tiles).
 var lamps: Array[Vector2i] = []
 ## How long he has stood by the one he is at.
@@ -144,6 +146,7 @@ func _set_out(a: Arena, players: Array[Player]) -> void:
 	lamps.assign(by_road[road])
 	him = a.spawn_heretic(from, KINDS[posmod(hash([a.data.world_seed, SALT, _day]), KINDS.size())], true)
 	him.devout = true
+	id = him.id
 	_hp = him.hp
 	a.elite_rest = Config.HERETIC_ELITE_REST_TICKS
 	a.count("snuffers")
@@ -203,6 +206,10 @@ func _go_on(a: Arena) -> void:
 	_goal = open[_looks % open.size()] if not open.is_empty() else Vector2.INF
 	him.astray = not open.is_empty()
 	him.march = PackedVector2Array([_goal]) if him.astray else PackedVector2Array()
+
+
+static func is_he(a: Arena, h: HereticSim) -> bool:
+	return a.snuffer != null and a.snuffer.id != 0 and a.snuffer.id == h.id
 
 
 ## How far the lamp he stands by has gone (0..1), and the ring round him meanwhile, as Chapel.fill and Chapel.ring_px (0: he stands by none).

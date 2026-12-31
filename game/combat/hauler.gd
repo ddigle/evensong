@@ -134,6 +134,12 @@ func give(p: WorldProgress) -> void:
 
 
 func step(a: Arena, players: Array[Player]) -> void:
+	if a.first_visit != null and a.first_visit.holds(FirstVisit.HAULER):
+		if him != null and does == Does.WAITS and him.alive() and him.hp == _hp and a.first_visit.may_go(a, players, [him] as Array[HereticSim]):
+			a.remove_heretics([him.id] as Array[int])  # the day's load is still to come
+			him = null
+		if him == null:
+			return
 	if him == null:
 		if progress != null and a.spawn_timer % Config.NET_TICK_RATE == 0 and not progress.marked(WorldProgress.MARK_LADEN):
 			_come(a, players)
@@ -148,6 +154,8 @@ func step(a: Arena, players: Array[Player]) -> void:
 				_begin(a, players)
 				a.told.emit(NetProtocol.Note.HAULER_RUNS, Aim.feet_cell(him.pos), 0)
 				a.count("haulers")
+				if a.first_visit != null:
+					a.first_visit.begun(FirstVisit.HAULER)
 		Does.STARTS:
 			if _search != null and _search.grow(a.data, Config.HAULER_LOOK_STEP):
 				_found = _search.way

@@ -5,7 +5,8 @@ extends SceneTree
 ## --days-who: "line" does only what the next step's line says, then the dungeon for ever; "row" what the row under it says too; "cares" asks each
 ## villager each morning, does what they ask for, lights the pilgrim's lamps, is home for the dusk and by night lights again what somebody put out (Snuffer;
 ## he goes to the lamps, never after him). --days=<n>: six take 15 to 40 minutes. --days-nights=home: he stays by the altar all night, where the others go down
-## once: alone the surface stands still meanwhile, and what happens there by night is not seen.
+## once: alone the surface stands still meanwhile, and what happens there by night is not seen. =behind: that, and he lights only what is too far from him
+## who puts them out for him to turn round (Snuffer.NOTICES_PX, and a tile).
 ## --days-raise=<d>: he cannot win the leader's fight, so on the evening of day d the leader is dead and the altar goes up by the game's own craft
 ## (Probe.raise); the days after it are the second week's. --days-raise2=<d>: and the corrupted saint on the evening of day d.
 ## --days-mends: he minds his things as a person does (Newcomer._things): mends at the anvil before he goes down what is half worn, comes up with a
@@ -27,7 +28,7 @@ var raise_on: int = 0
 var raise2_on: int = 0
 var mends: bool = false
 var hand_is: float = 0.5
-var nights: String = ""  # "home": see above
+var nights: String = ""  # "home", "behind": see above
 
 
 func _initialize() -> void:
@@ -129,6 +130,7 @@ class Newcomer:
 	var mends: bool = false
 	var hand_is: float = 0.5
 	var nights: String = ""
+	const HERBS_FOR: int = 2 * 3600  # so long at a time he looks for a herbalist's three healing herbs, for which the line asks before the leader (Main.leader_step)
 	var _lamps_day: int = -1
 	var _read_at: int = -1  # the map he last read the line on
 	var _talked: Dictionary[String, int] = {}
@@ -167,7 +169,14 @@ class Newcomer:
 			out = _village()
 			if not out.is_empty():
 				return out
-		if step_id in ["leader", "herbs", ""] or step_id == "potions" and (main.current_map != Config.MAP_SURFACE or _clock() > Config.DAY_TICKS - 1800):
+		var late: bool = main.current_map != Config.MAP_SURFACE or _clock() > Config.DAY_TICKS - 1800
+		if step_id == "herbs" and not late and ticks - step_from > HERBS_FOR:  # none to be found: the potions still, of which the line speaks only after the herbs
+			var short: int = Main.LEADER_POTIONS - main.player.inventory.count_of(&"potion_healing")
+			out = _buy(&"potion_healing", short) if short > 0 and main.world_shop() != null and main.world_shop().left_of(&"potion_healing") > 0 else ""
+			if not out.is_empty():
+				return out
+			late = true
+		if step_id in ["leader", ""] or step_id in ["herbs", "potions"] and late:
 			return _trips() if cares else _go_down()
 		out = super()
 		if out.is_empty():
@@ -334,7 +343,7 @@ class Newcomer:
 				_going = -1
 			return _up() if ticks - _down_at > TRIP else _go_down()
 		_down_at = -1
-		var waits: bool = night and (PilgrimRoad.comes(main.world_progress().day) or nights == "home")
+		var waits: bool = night and (PilgrimRoad.comes(main.world_progress().day) or nights in ["home", "behind"])
 		var half: int = main.world_progress().day * 2 + int(night)
 		if main._bag_map == Config.MAP_DUNGEON and _once("bag trip", 2) or not waits and _once("night trip" if night else "day trip"):
 			_going = half
@@ -410,7 +419,7 @@ class Newcomer:
 			return _up() if evening or t < 12000 and not open.is_empty() and _once("up to ask", 2) else ""
 		var dark: Array[Vector2i] = []
 		for post: PilgrimRoad.Post in PilgrimRoad.posts(data()):
-			if post.out.x >= 0:
+			if post.out.x >= 0 and (nights != "behind" or _far_from_him(post.out)):
 				dark.append(post.out)
 		if t >= Config.DAY_TICKS and not dark.is_empty() and _once("relights", 40):
 			var by: Array[Array] = approaches(dark, 1, reachable(Soak.SEARCH_MAX))
@@ -456,6 +465,11 @@ class Newcomer:
 			act = "about the village"
 			return "wait:120"
 		return ""
+
+	## Whether he who puts them out would not see lamp `c` lit again (Snuffer.NOTICES_PX, and a tile).
+	func _far_from_him(c: Vector2i) -> bool:
+		var z: Snuffer = main.arenas[Config.MAP_SURFACE].snuffer if main.arenas.has(Config.MAP_SURFACE) else null
+		return z == null or z.him == null or z.him.pos.distance_to(Arena.spawn_feet(c)) > Snuffer.NOTICES_PX + Config.TILE
 
 	## The easiest first; one he has been at for TURN ticks waits for the others' turns.
 	const EASE: Array[StringName] = [&"log", &"planks", &"stone_a", &"wild_healing", &"wild_buff", &"potion_healing", &"potion_buff", &"torch", &"crystal_fire",
@@ -745,7 +759,7 @@ class Watch:
 		if probe.day != null and probe.day.act != act:
 			act = probe.day.act
 			say("act", act)
-		if ticks % 60 == 0 and main.arenas.has(Config.MAP_SURFACE) and main.arenas[Config.MAP_SURFACE].snuffer != null:
+		if ticks % 20 == 0 and main.arenas.has(Config.MAP_SURFACE) and main.arenas[Config.MAP_SURFACE].snuffer != null:
 			var a: Arena = main.arenas[Config.MAP_SURFACE]
 			var z: Snuffer = a.snuffer
 			var lit: PackedInt32Array = [0, 0]
@@ -754,8 +768,14 @@ class Watch:
 				if post.lamp.x >= 0:
 					lit[post.road] += 1
 				out += int(post.out.x >= 0)
-			var here: String = "day=%d called=%d him=%s hp=%d left=%d lit=%s out=%d" % [main.world_progress().day, z._day, z.him != null, z.him.hp if z.him != null else -1,
+			var here: String = "day=%d called=%d him=%s hp=%d devout=%s after=%s left=%d lit=%s out=%d" % [main.world_progress().day, z._day, z.him != null, z.him.hp if z.him != null else -1,
+				z.him != null and z.him.devout, z.him != null and z.him.has_target,
 				z.lamps.size(), lit, out]
+			if z.him != null and not z.him.devout or z.him != null and z.him.startled > 0:
+				var me: Vector2 = main.player.sim_position
+				say("turned", "him %s me %s off %.1f clear=%s light=%s sight=%s startled=%d alert=%d state=%d hp=%d" % [Aim.feet_cell(z.him.pos), Aim.feet_cell(me),
+					z.him.pos.distance_to(me) / Config.TILE, Combat.line_clear(a.data, Combat.body_point(z.him.pos), Combat.body_point(me)), a.in_light(me),
+					a._in_sight(z.him, main.player), z.him.startled, z.him.alert_ticks, z.him.state, main.player.vitals.hp])
 			if here != _snuff:
 				_snuff = here
 				say("snuff", "%s dark=%d stood=%d on=%s off=%d clock=%d hp=%d" % [here, z._dark, z.stood, main.current_map,
