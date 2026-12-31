@@ -215,13 +215,21 @@ static func _drop(data: WorldData, item: StringName, n: int, c: Vector2i) -> Edi
 		c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)))
 
 
-## The day's before (null: none): the lantern, lit or not, and the cracks. The ore stays where it lies, as any on the ground, and so does a load.
+## The day's before (null: none): the lantern, lit or not, and the cracks. The ore stays where it lies, as any on the ground, and so does a load. One put out
+## is only ever his, so it goes wherever it stands: where the tomb came into an older file the rooms are others than when it was laid (QuietRooms).
 static func _taken_away(data: WorldData, was: Spot) -> Array[EditLog.WorldEdit]:
 	if was == null:
 		return []
-	var there: int = data.get_value(WorldData.Layer.PLACEABLE, was.cell)
-	if was.kind == Kind.LAMP and (there == WorldData.PLACEABLE_LANTERN or there == WorldData.PLACEABLE_LANTERN_OUT):
-		return [EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, was.cell, WorldData.PLACEABLE_NONE)]
+	if was.kind == Kind.LAMP:
+		var out: Array[EditLog.WorldEdit] = []
+		var on: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
+		var i: int = on.find(WorldData.PLACEABLE_LANTERN_OUT)
+		while i >= 0:
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(i % data.size.x, i / data.size.x), WorldData.PLACEABLE_NONE))
+			i = on.find(WorldData.PLACEABLE_LANTERN_OUT, i + 1)
+		if data.get_value(WorldData.Layer.PLACEABLE, was.cell) == WorldData.PLACEABLE_LANTERN:
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, was.cell, WorldData.PLACEABLE_NONE))
+		return out
 	if was.kind == Kind.SILVER and data.get_value(WorldData.Layer.WALL, was.cell) == Walls.pack(Walls.KIND_ROCK, Config.DAY_FIND_ROCK_HITS):
 		return [EditLog.WorldEdit.new(WorldData.Layer.WALL, was.cell, Walls.KIND_ROCK)]
 	return []

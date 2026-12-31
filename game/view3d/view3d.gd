@@ -2031,6 +2031,12 @@ func on_screen(p: Vector2) -> Vector2:
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 
+## Where in the picture the place `up` px over the feet of him at world px `p` is, in what is drawn over all there and is held to him `high` px over them
+## (Cards3D.OVERLAYS; a name: Cards3D.head()): such a px is as large in every look, and he is not.
+func hung(p: Vector2, high: float, up: float) -> Vector2:
+	return cam.unproject_position(cards.lies(p - cards.up_of(p, high) - Vector2(0.0, up)) + position)
+
+
 ## The picture's size in px of the window, without its black bars.
 func _whole_picture() -> Vector2:
 	var w: Viewport = get_viewport()
