@@ -26,6 +26,11 @@ const DOTS_SHINE: float = 0.6
 ## where it falls, the marks on whoever it hits and the numbers are as ever. PROVISIONAL (by eye).
 const LESS: float = 0.5
 const LOW: float = 0.7  # ceiling.gdshaderinc's
+## What a picture of whole dots holds down is let go for the three ticks it lands in (lands), where no white star says that it struck: a burst is white so far out
+## (of its reach), and what comes up out of the ground takes all of the light about it, and cools in so long (sec). PROVISIONAL (by eye, tools/desk-check/skills_ma/light.gd).
+const LANDS_SEC: float = 0.05
+const LANDS_WIDE: float = 0.4
+const ROCK_COOLS: float = 0.2
 
 ## PROVISIONAL (○, by eye): what strikes is sharp, and what heals lets pluses rise. The blows of key 3 and the thief's: their rings break into shards, with
 ## no flower and no light that floats (1, 2 and R keep their strips: they were read right as they are). All that heals: while it does, green pluses rise
@@ -218,13 +223,20 @@ static func plain() -> Look:
 	return asked as Look if asked >= 0 else Look.RULE
 
 
+## `n` as bright as it lands, then as all the others in `cools` (sec). Less of it among several players' skills, and none with 번쩍임 줄이기.
+func lands(n: GeometryInstance3D, much: float = 1.0, cools: float = LANDS_SEC) -> void:
+	if in_dots() and not less:
+		run(n, &"hot", much * (1.0 - many), 0.0, cools, LANDS_SEC)
+
+
 ## A ring that runs out from `at`: a blow's, in shards. `whole`: nothing is struck by it.
-func shock(at: Vector2, reach: float, hue: Vector3, sec: float = 0.55, whole: bool = false) -> void:
+func shock(at: Vector2, reach: float, hue: Vector3, sec: float = 0.55, whole: bool = false) -> MeshInstance3D:
 	var n: MeshInstance3D = mark(Mark.SHOCK, at, reach, hue)
 	n.set_instance_shader_parameter(&"points", 0.0 if whole or plain() == Look.OLD else maxf(2.0 * roundf(PI * reach), 8.0))
 	run(n, &"grow", 0.05, 1.0, sec)
 	run(n, &"there", 1.0, 0.0, sec * 0.6, sec * 0.4)
 	drop(n, sec + 0.05)
+	return n
 
 
 ## The ground splits as wide as a blow.

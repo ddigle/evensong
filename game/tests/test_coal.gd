@@ -30,4 +30,26 @@ func run() -> Array[String]:
 		check_eq(Embers3D.place(h), Vector2(Embers3D.HIP.x * (1.0 if side == Aim.Sector.EAST else -1.0), -Embers3D.HIP.y), "a tall one's hangs from his hand (%d)" % side)
 	check(Embers3D.HIP.y * MapCam.DOTS_PX > img.get_height() - 27.5, "and off the ground")
 	MapCam.use(MapCam.OLD)
+	_check_apart()
 	return failures
+
+
+## Over the folk's own cards there is less of the red air, round them all of it; an old look has one of all.
+func _check_apart() -> void:
+	for look: MapCam in [MapCam.MA, MapCam.LAND] as Array[MapCam]:
+		MapCam.use(look)
+		var e: Embers3D = add_node(Embers3D.new()) as Embers3D
+		var one: ShaderMaterial = e.material_override as ShaderMaterial
+		var on: ShaderMaterial = one.next_pass as ShaderMaterial
+		if not check((on != null) == look.dotted and one.shader.code.contains("stencil_mode read, compare_not_equal, 1;") == look.dotted, "round the folk"):
+			continue
+		if on == null:
+			continue
+		var much: float = on.get_shader_parameter(&"air_much")
+		var round_him: Variant = one.get_shader_parameter(&"air_much")
+		check(on.shader.code.contains("stencil_mode read, compare_equal, 1;") and is_equal_approx(much, Embers3D.ON_FOLK) and typeof(round_him) == TYPE_NIL,
+			"and on them")
+		var coal: Texture2D = on.get_shader_parameter(&"coal")
+		var coal_round: Texture2D = one.get_shader_parameter(&"coal")
+		check(coal != null and coal == coal_round and on.render_priority == one.render_priority, "the coal itself is the same")
+	MapCam.use(MapCam.OLD)
