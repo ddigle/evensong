@@ -123,11 +123,14 @@ extends RefCounted
 ##               the others see of what it wears, Gear.look_of: any value) + state (21, 37 or 44 B), in welcome and joined
 ## Worn          host -> clients (v29, reliable, new RPC `_rpc_worn`): u8 slot, u16 that player's worn look, to everyone when it changes
 ##               (WORN_SIZE 3 B). The bits' meaning is gear's to give: any value is taken, and nothing changes it yet
+## Your elite    host -> one client (v29, reliable, new RPC `_rpc_your_elite`): u8 kind (Talents.KINDS), an elite of it fell that this player fought: his own
+##               character counts it (Talents.count)
 ## Hello         u16 version, u8 class index (M13b: still 3 B, so an older or newer host still reads the version and refuses it)
 ## Sheet         client -> host (M13b, v15, reliable, sent just before its hello, only by a client that brings a saved character): its
 ##               character as its file has it: u16 version, u8 class index, u8 selected hotbar slot, u8 slot count (Config.INVENTORY_SLOTS),
 ##               per slot the inventory message's slot form (below), the armour slot in that form (v29: the six worn slots and the flags,
-##               as the inventory message has them), u8 seen bytes (seen_bytes()) + the seen
+##               as the inventory message has them), a u8 for each of Talents.KINDS: how many elites of it he has felled (at most 255 told), u8 seen
+##               bytes (seen_bytes()) + the seen
 ##               bits (bit i of byte i / 8 = ItemDB index i: Inventory.seen), u8 name length (0..Config.SAVE_NAME_MAX) + the name (a-z
 ##               0-9 _ -, the file's; the host's log only). At most Config.NET_SHEET_MAX_BYTES. The host reads it at the hello, after the
 ##               version (decode_sheet: every value in range, the item ids and counts the file reader allows, the class the hello's), and
@@ -1103,6 +1106,8 @@ class SheetMsg:
 	## v29: what is worn on the five other parts (CharacterSave.Sheet.worn) and whether the hat is hidden.
 	var worn: Array[ItemStack] = [null, null, null, null, null]
 	var hide_hat: bool = false
+	## v29: the elites it has felled, by kind (Talents.felled).
+	var felled: Dictionary[StringName, int] = {}
 	var seen: Array[StringName] = []
 	var name: String = ""
 	## R82 (p2-base-q2): the HP it was saved with.
@@ -1124,6 +1129,7 @@ class SheetMsg:
 		for i: int in c.worn.size():
 			c.worn[i] = worn[i].copy() if worn[i] != null else null  # v29
 		c.hide_hat = hide_hat
+		c.talents.felled = felled.duplicate()
 		c.seen = seen.duplicate()
 		c.hp = hp
 		return c
@@ -2410,6 +2416,9 @@ static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> Pack
 	for i: int in Config.INVENTORY_SLOTS:
 		write_slot(out, c.stacks[i] if i < c.stacks.size() else null)
 	write_worn(out, c.armor, c.worn, c.hide_hat)  # v29: six parts and the flags where the armour slot was
+	for kind: StringName in Talents.KINDS:
+		var n: int = c.talents.felled.get(kind, 0)
+		out.append(clampi(n, 0, 255))  # v29: what the host opens its talents by
 	write_seen(out, c.seen)
 	var name: PackedByteArray = name_bytes(c.name)  # R83 (v24): UTF-8, a Hangul syllable three bytes
 	out.append(name.size())
@@ -2420,8 +2429,8 @@ static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> Pack
 
 ## The sheet in `bytes` (SheetMsg), or ok = false with `why`: its size, its version (`version` is set whenever two bytes came, so the host
 ## can tell), the class index, the selection, the slot count, every slot as the file reader checks it (a known item, a count its stack
-## allows, a grade it can have, durability up to full; an empty slot with nothing else set), the armour slot (armour only), the seen bits,
-## the name (a save's name: SaveStore.name_refusal) and no byte left over.
+## allows, a grade it can have, durability up to full; an empty slot with nothing else set), the armour slot (armour only), the elites felled,
+## the seen bits, the name (a save's name: SaveStore.name_refusal) and no byte left over.
 static func decode_sheet(bytes: PackedByteArray) -> SheetMsg:
 	var m: SheetMsg = SheetMsg.new()
 	if bytes.size() > Config.NET_SHEET_MAX_BYTES:
@@ -2469,6 +2478,13 @@ static func decode_sheet(bytes: PackedByteArray) -> SheetMsg:
 	m.worn = pieces.slice(1)
 	m.hide_hat = worn_got[1]
 	at += worn_n
+	if bytes.size() < at + Talents.KINDS.size():
+		m.why = "the elites felled are cut short"
+		return m
+	for kind: StringName in Talents.KINDS:
+		if bytes[at] > 0:
+			m.felled[kind] = bytes[at]
+		at += 1
 	var seen_got: Array = read_seen(bytes, at)
 	var seen_n: int = seen_got[1]
 	if seen_n < 0:
@@ -2687,6 +2703,16 @@ static func read_worn(bytes: PackedByteArray, at: int) -> Array:
 	if bytes[at] & ~WORN_HIDE_HAT:
 		return [pieces, false, -1, "worn flags %d: only %d is this game's" % [bytes[at], WORN_HIDE_HAT]]
 	return [pieces, bytes[at] == WORN_HIDE_HAT, at + 1 - from, ""]
+
+
+## v29: the elite message: an elite of `kind` fell that its receiver fought.
+static func encode_your_elite(kind: StringName) -> PackedByteArray:
+	return PackedByteArray([Talents.KINDS.find(kind)])
+
+
+## v29: the kind the elite message in `bytes` names, &"" for one of another size or a kind this build has no talents for.
+static func decode_your_elite(bytes: PackedByteArray) -> StringName:
+	return Talents.KINDS[bytes[0]] if bytes.size() == 1 and bytes[0] < Talents.KINDS.size() else &""
 
 
 ## v29: the worn message: player `slot`'s worn look.

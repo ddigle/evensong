@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_pool_dries(200)
 	_check_told_of()
 	await _check_blows()
+	await _check_counted()
 	return failures
 
 
@@ -264,4 +265,55 @@ func _check_blows() -> void:
 		_tick(r, 30)
 	check(guest.s.active, "the other guest is there still")
 	_check_brought(r)
+	_free_rig(r)
+
+
+## An elite counts for each who fought it, on his own machine: the host's player at once, a guest as the word comes, and nobody else.
+func _check_counted() -> void:
+	var r: Rig = _rig(PALADIN)
+	r.delay = 3
+	await await_frames(1)
+	var f: Vector2 = spot(r)
+	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var c: CharacterSave.Sheet = TestNet.rich_sheet(CLERIC)
+	c.talents.felled = {HereticSim.HOUND: 2}
+	r.host.on_sheet(103, NetProtocol.encode_sheet(c))
+	var archer: Client = _join(r, 101, ARCHER, f + Vector2(-60, 0))
+	var brought: Client = _join(r, 103, CLERIC, f)
+	var gone: Client = _join(r, 104, ARCHER, f + Vector2(0, 40))
+	var heard: Dictionary[int, Array] = {101: [], 103: [], 104: []}
+	for g: Client in [archer, brought, gone] as Array[Client]:
+		g.s.elite_counted.connect(func(kind: StringName) -> void: heard[g.peer].append(kind))
+	var her: Player = hm(r, brought).player
+	var own: Player = r.s.local.player
+	check(her.talents.felled == ({HereticSim.HOUND: 2} as Dictionary[StringName, int]) and not her.talents.open(Talents.LEADER), "the host knows what her character brought (%s)" % her.talents.felled)
+	var fell: Callable = func(kind: StringName, elite: bool, by: Array[Player]) -> void:
+		var h: HereticSim = a.spawn_heretic(f + Vector2(80, 0), kind, elite)
+		for p: Player in by:
+			a.hit_heretic(h, 1, p.get_instance_id())
+		a.hit_heretic(h, 9999, by[0].get_instance_id())
+		check(not h.alive(), "setup: it fell")
+		_tick(r)
+	fell.call(HereticSim.HOUND, true, [her, own] as Array[Player])
+	check(own.talents.felled == ({HereticSim.HOUND: 1} as Dictionary[StringName, int]) and her.talents.open(Talents.LEADER), "the host's own, and hers is open now")
+	check_eq(heard[103], [], "not yet there")
+	_tick(r, r.delay)
+	check_eq([heard[103], heard[101]], [[HereticSim.HOUND], []], "she hears of it once, he who did not fight it never")
+	fell.call(HereticSim.HOUND, false, [her] as Array[Player])
+	fell.call(HereticSim.CROSSBOW, true, [her] as Array[Player])
+	fell.call(HereticSim.ROOT, true, [hm(r, archer).player] as Array[Player])
+	_tick(r, r.delay + 2)
+	check_eq([heard[103], heard[101]], [[HereticSim.HOUND], [HereticSim.ROOT]], "an ordinary one, and a kind without talents: no word")
+	# who left before it fell
+	var late: HereticSim = a.spawn_heretic(f + Vector2(80, 0), HereticSim.BLOATED, true)
+	a.hit_heretic(late, 1, hm(r, gone).player.get_instance_id())
+	r.host.on_peer_disconnected(104)
+	r.clients.erase(gone)
+	a.hit_heretic(late, 9999, her.get_instance_id())
+	_tick(r, r.delay + 2)
+	check_eq([heard[103], heard[104]], [[HereticSim.HOUND, HereticSim.BLOATED], []], "one of two has left: the other's counts")
+	var bad: int = archer.s.bad_messages
+	for bytes: PackedByteArray in [PackedByteArray(), PackedByteArray([Talents.KINDS.size()]), PackedByteArray([0, 0])] as Array[PackedByteArray]:
+		archer.s.client.on_your_elite(bytes)
+	check(archer.s.bad_messages == bad + 3 and heard[101].size() == 1, "another size or kind: dropped")
 	_free_rig(r)
