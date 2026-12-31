@@ -10,7 +10,7 @@ const ENDS: Dictionary[StringName, float] = {&"sword": 80.0, &"sickle": 64.0}  #
 ## Where his pictures have the tool's end as the blow lands (dots from his feet, up), by the way he looks: measured, like ENDS a thing the band is made to fit.
 const ENDS_AT: Dictionary[StringName, Array] = {
 	&"sword": [Vector2(74, 55), Vector2(56, 2), Vector2(50, 1), Vector2(-55, -6), Vector2(-79, 28), Vector2(-60, 60), Vector2(-46, 75), Vector2(57, 78)],
-	&"sickle": [Vector2(64, 23), Vector2(50, 16), Vector2(-38, 7), Vector2(-43, 10), Vector2(-64, 18), Vector2(-52, 71), Vector2(23, 14), Vector2(46, 80)],
+	&"sickle": [Vector2(64, 23), Vector2(50, 16), Vector2(-36, 16), Vector2(-43, 10), Vector2(-64, 18), Vector2(-52, 71), Vector2(23, 14), Vector2(46, 80)],
 }
 ## Dots: how near the band passes by it (farthest: the sickle of one who looks straight away is before his legs), and how wide it is at the least.
 const NEAR: float = 28.0
