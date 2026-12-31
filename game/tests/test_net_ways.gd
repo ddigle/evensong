@@ -41,6 +41,7 @@ func _check_ways() -> void:
 	_tick(r, 40)
 	var mine: Player = c.s.local.player
 	var his: Player = w.s.members[m.slot].player
+	var home: Vector2 = m.player.sim_position
 	var swing: int = PlayerSim.action_ticks(RigData.Anim.SWORD)
 	for before: int in 2:  # whichever way he came
 		for i: int in 8:
@@ -48,6 +49,8 @@ func _check_ways() -> void:
 			var way: Vector2i = MapCam.now.key(seen)
 			var sector: int = Aim.sector(Vector2(way))
 			var what: String = "%s of the picture" % seen
+			m.player.teleport(home)  # open ground: along a wall another sees him go the way he slides
+			_tick(r, 30)
 			press(r, null, c, _aim(way, mine.sim_position, true))
 			check_eq(mine.shown.sector, sector, what + ": he strikes there on his own machine")
 			var right: int = 0

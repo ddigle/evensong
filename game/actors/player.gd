@@ -975,7 +975,8 @@ func look_on(frame: NetProtocol.InputFrame) -> void:
 var _told_at: float = 0.0
 
 
-## Another's player as his states show him, before they do (show_state): his blow's way is told with it, and where he walks is seen.
+## Another's player as his states show him, before they do (show_state): his blow's way is told with it, and where he walks is seen
+## (along a wall that is the way he slides, not the key he holds).
 func look_told(at: Interpolation.Snap) -> void:
 	if at.vitals != null and at.vitals.dashing():
 		shown.aims(Vector2(at.vitals.dash_dir))
