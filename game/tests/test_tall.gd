@@ -780,20 +780,20 @@ func _check_turned(main: Main, view: View3D) -> void:
 	check(mine.glows.has(p.character.tall.parts[&"glow:torch"]) and mine.shade.w > 0.5, "which shines, over the dark at his feet")
 	p.character.show_action(RigData.Anim.MAGIC, 0, null, 18, 18)
 	p.character.tall.show_now()
-	view.glints.cast(view.cards.folk())
+	view.glints.cast(view.cards.folk(), false)
 	var lamp: OmniLight3D = view.glints.lantern
 	var from: Vector3 = lamp.position - view.ground.at(p.position)
 	check(lamp.visible and lamp.light_energy > 0.0 and Vector2(from.x, from.z).length() < 2.5 and from.y > 0.3, "as it leaves his lantern, a light falls on the ground round him (%s)" % from)
 	var full: float = lamp.light_energy
 	p.character.show_action(RigData.Anim.MAGIC, 0, null, 24, 18)
-	view.glints.cast(view.cards.folk())
+	view.glints.cast(view.cards.folk(), false)
 	check(is_equal_approx(lamp.light_energy, full * 0.5), "and goes back")
 	p.action_skill = &"healing_mist"
-	view.glints.cast(view.cards.folk())
+	view.glints.cast(view.cards.folk(), false)
 	check(not lamp.visible, "a skill has a light of its own")
 	p.action_skill = &""
 	p.character.end_action()
-	view.glints.cast(view.cards.folk())
+	view.glints.cast(view.cards.folk(), false)
 	check(not lamp.visible, "and who does nothing none")
 	TallSheet._known[WHO] = whole()
 	p.character.tall.wear()

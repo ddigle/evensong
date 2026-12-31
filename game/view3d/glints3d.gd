@@ -22,9 +22,9 @@ const BURST_SEC: float = 0.45
 ## PROVISIONAL (by eye): a basic blow's burst (Arena.Burst.blow) lights at most this part of what the skill's whose picture it borrows does.
 const BLOW_MOST: float = 0.4
 
-## PROVISIONAL (by eye, and measured: the ground round him is at most 1.3 times as bright): what a lantern that flares adds (TallFigure.flares), by day and at night, and
-## how far it reaches (units).
-const CAST: Vector2 = Vector2(0.5, 0.5)
+## PROVISIONAL: what a lantern that flares adds (TallFigure.flares), by day, at night and below ground, and how far it reaches (units). Measured in the
+## picture (2026-12-31): where it is brightest the ground is 1.27, 1.30 and 1.27 times as bright as without it.
+const CAST: Vector3 = Vector3(2.0, 0.5, 2.0)
 const CAST_REACH: float = 5.0
 const CAST_HUE: Color = Color(1.0, 0.85, 0.66)
 
@@ -123,7 +123,7 @@ func _light(i: int, feet: Vector2, up: float, tint: Color, size: float, sec: flo
 
 
 ## The lantern of whoever of `folk` lets a light go; of more than one, that of who has just done it. A skill lights the ground itself (CastScenes).
-func cast(folk: Array[Player]) -> void:
+func cast(folk: Array[Player], below: bool) -> void:
 	var most: float = 0.0
 	var by: Player = null
 	for p: Player in folk:
@@ -136,8 +136,9 @@ func cast(folk: Array[Player]) -> void:
 		return
 	var off: Vector2 = by.character.tall.lantern()
 	var h: float = _hour.call()
+	var full: float = CAST.z if below else lerpf(CAST.x, CAST.y, h)
 	lantern.position = _ground.at(Cards3D.between(by), maxf(-off.y, 6.0) / MapCam.now.rise) + MapCam.now.turned(Vector3(off.x * Ground3D.PX, 0.0, 0.5))
-	lantern.light_energy = lerpf(CAST.x, CAST.y, h) * most
+	lantern.light_energy = full * most
 
 
 func follow(delta: float) -> void:
