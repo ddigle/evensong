@@ -4,6 +4,7 @@ render_mode unshaded, blend_mul, depth_test_disabled, cull_disabled, shadows_dis
 // shade falls blue and deep at the foot of things and leaves the heads alone, a sunlit pool is a little lighter and warmer.
 #include "cam.gdshaderinc"
 #include "far.gdshaderinc"
+#include "told.gdshaderinc"
 uniform sampler2D depth : hint_depth_texture, filter_nearest;
 uniform sampler2D pools : filter_linear, repeat_disable;
 uniform vec4 box;    // x0, z0, wide, deep: units
@@ -53,5 +54,5 @@ void fragment() {
 	float far_off = 24.82 + (-v.z / v.w - PLAY_DEEP) / PLAY_SLOPE;
 	float low_cam = 1.0 - smoothstep(19.0, 23.0, CAMERA_POSITION_WORLD.y);    // only for a camera as near as the play camera (17 high): a picture from far above has no last band
 	k *= mix(mix(vec3(1.0), edge_a, low_cam * smoothstep(edge_at.x, edge_at.y, far_off)), edge_b, low_cam * smoothstep(edge_at.z, edge_at.w, far_off));
-	ALBEDO = k;
+	ALBEDO = mix(k, vec3(1.0), warning_at(p));
 }
