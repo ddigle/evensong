@@ -306,10 +306,9 @@ func _check_keys(main: Main, view: View3D) -> void:
 
 ## In every window all the ground of the picture, its camera pulled aside as far as it goes, lies in what the host tells a guest of (PlayerCamera.widest).
 func _check_sight() -> void:
-	var was: float = MapCam.dots
 	var area: Rect2 = Rect2(-4000, -4000, 8000, 8000)
 	for window: Vector2 in WINDOWS:
-		MapCam.fit(window.y)
+		MapCam.fit(window)
 		var view: Vector2 = MapCam.now.view_of(window)
 		var box: Rect2 = PlayerCamera.widest(Vector2.ZERO, area, MapCam.now.told())
 		var all: Rect2 = Rect2()
@@ -317,4 +316,4 @@ func _check_sight() -> void:
 			for i: int in 8:
 				all = all.expand(corner + Vector2.from_angle(i * PI / 4.0) * Config.CAMERA_LEAD_MAX_PX)
 		check(box.encloses(all), "a window of %s: it shows %s, told of %s" % [window, all, box])
-	MapCam.fit(was)
+	MapCam.fit(MapCam.PICTURE)

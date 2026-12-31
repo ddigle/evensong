@@ -127,7 +127,7 @@ func _check_caller() -> void:
 ## A torch put down and one in the air: in whole dots their fire is Flames3D's and nowhere else, where the solid's wick is; else it is on the card.
 func _check_fires(turned: bool) -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--class=" + WHO, "--test-no-spawns", "--test-no-creatures"] + (["--look=ma"] if turned else [])))
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--map=new", "--class=" + WHO, "--test-no-spawns", "--test-no-creatures"] + ["--look=ma" if turned else "--look=old"]))
 	add_node(main)
 	await await_frames(2)
 	var view: View3D = View3D.new(main)

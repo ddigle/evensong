@@ -113,8 +113,8 @@ const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.45, 0.45]
 const NEW_BARE: int = 4
 const NEW_LOW: float = 0.5
 ## R130: a picture in whole dots (MapCam.dotted) is as large as its dots make it, whatever the step is, and has no blur, so it has steps of its own: the sun's shadows with a
-## plain edge (DOT_PLAIN; not in a wide dungeon, where no sun throws any), the cheap one without the glow (DOT_CHEAP), and, in a window that has many of them, a dot half a px larger (DOT_LARGER,
-## MapCam.larger: 540 for 810). That saves the most but shows less of the world, so it is the last. PROVISIONAL (docs/design/art.md).
+## plain edge (DOT_PLAIN; not in a wide dungeon, where no sun throws any), the cheap one without the glow (DOT_CHEAP), and larger dots (DOT_LARGER, MapCam.larger).
+## That shows less of the world, so it is the last. PROVISIONAL (docs/design/art.md).
 const DOT_PLAIN: int = 1
 const DOT_CHEAP: int = 2
 const DOT_LARGER: int = 3
@@ -235,6 +235,7 @@ var altar_lamp: OmniLight3D
 var near_lamp: OmniLight3D  # a faint one the player carries, so that he is never lost in the dark
 var lens: Lens3D
 var _lens_layer: CanvasLayer
+var _even: ColorRect  # MA's picture where its dots are no whole px of the window
 var _over: MeshInstance3D
 var _over_near: MeshInstance3D  # a new map's while it is blurred: the part of it over what stands nearer than the player
 var _over_plain: Material
@@ -548,6 +549,15 @@ func _start() -> void:
 	_lens_layer = CanvasLayer.new()
 	_lens_layer.layer = -2  # over the 3D picture, under what is said and the HUD
 	add_child(_lens_layer)
+	_even = ColorRect.new()
+	_even.material = ShaderMaterial.new()
+	(_even.material as ShaderMaterial).shader = shader("res://view3d/even.gdshader")
+	_even.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_even.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_even.visible = false  # (_on_dots)
+	_lens_layer.add_child(_even)
+	if not get_viewport().size_changed.is_connected(_smooth):
+		get_viewport().size_changed.connect(_smooth)
 	lens = Lens3D.new()
 	_lens_layer.add_child(lens)
 	if delve != null:
@@ -790,7 +800,7 @@ static func _is_new() -> bool:
 
 
 static func last_step() -> int:
-	return (DOT_LARGER if MapCam.may_grow() else DOT_CHEAP) if MapCam.now.dotted else scales().size() - 1
+	return DOT_LARGER if MapCam.now.dotted else scales().size() - 1
 
 
 ## Whose steps are kept apart: a camera's, and where one looks at every map, those of the dungeons (they are lighter) from the surface's.
@@ -827,7 +837,7 @@ static func bare() -> bool:
 ## How the picture is drawn: as it is meant to be, or cheap.
 func _set_low() -> void:
 	var dotted: bool = MapCam.now.dotted
-	MapCam.larger = MapCam.LARGER if dotted and (low or eased >= DOT_LARGER) else 0.0
+	MapCam.larger = MapCam.LARGER if dotted and (low or eased >= DOT_LARGER) else 1.0
 	if not dotted:  # (_on_dots)
 		get_viewport().scaling_3d_scale = (NEW_LOW if _is_new() else LOW_SCALE) if low else scales()[eased]
 	var whole: bool = not low and eased < (DOT_PLAIN if dotted else EASE_PLAIN)
@@ -957,7 +967,9 @@ func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
 	eased = step
 	eased_when.append([Time.get_ticks_msec(), step, mean, gpu])
 	_set_low()
-	print("EVENSONG_VIEW3D eased step=%d of %d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, last_step(), 1.0 / MapCam.dot() if MapCam.now.dotted else get_viewport().scaling_3d_scale, mean, gpu, get_window().size.x,
+	if MapCam.now.dotted:
+		MapCam.fit(_whole_picture())
+	print("EVENSONG_VIEW3D eased step=%d of %d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, last_step(), 1.0 / MapCam.dot_px if MapCam.now.dotted else get_viewport().scaling_3d_scale, mean, gpu, get_window().size.x,
 		get_window().size.y])
 	_ease_begin()
 
@@ -2085,7 +2097,14 @@ func _whole_picture() -> Vector2:
 	return w.get_visible_rect().size * w.get_final_transform().get_scale()
 
 
-## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit; not on the last step: there it is smoothed). The eye goes from dot to dot with the player's
+## The window has another size, and in a paused game no picture is laid out for it (_on_dots): till the next is, the engine smooths MA's.
+func _smooth() -> void:
+	if live == self and is_instance_valid(_even) and _even.visible:  # it begins with a layout of its own, before it has one
+		_even.visible = false
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+
+
+## MA's picture is drawn small and enlarged (MapCam.fit): where a dot is no whole px of the window by _even, or, once that costs too much, smoothed. The eye goes from dot to dot with the player's
 ## feet always on the corner of one, so that no dot of a figure is ever cut; `high`: the picture's height in px of the game's.
 func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
 	var w: Viewport = get_viewport()
@@ -2108,11 +2127,14 @@ func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
 	sun.directional_shadow_max_distance = reach.y
 	sun.directional_shadow_fade_start = 0.8 if wide else 0.98
 	var dot: float = most.y / MapCam.dots
-	var mode: Viewport.Scaling3DMode = Viewport.SCALING_3D_MODE_NEAREST if is_equal_approx(dot, roundf(dot)) else Viewport.SCALING_3D_MODE_BILINEAR
+	var whole: bool = is_equal_approx(dot, roundf(dot))
+	_even.visible = not whole and dot > 1.0 and not cheap() and not CliOptions.current().bench_without.has("even")
+	(_even.material as ShaderMaterial).set_shader_parameter(&"dots", cards.dots)
+	var mode: Viewport.Scaling3DMode = Viewport.SCALING_3D_MODE_NEAREST if whole or _even.visible else Viewport.SCALING_3D_MODE_BILINEAR
 	if w.scaling_3d_mode != mode:
 		w.scaling_3d_mode = mode
 	w.scaling_3d_scale = MapCam.dots / most.y
-	MapCam.fit(most.y)  # from the next picture on
+	MapCam.fit(most)  # from the next picture on
 	if get_tree().root.size != MapCam.window:
 		_lay_out()
 
