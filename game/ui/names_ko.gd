@@ -2209,7 +2209,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
 	# The villagers' requests (R92; the full bag is the shop's line).
 	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
-	VillagerTalk.WHY_OTHER_DAY: "날이 바뀌어 부탁도 바뀌었습니다",
+	VillagerTalk.WHY_OTHER_DAY: "날이 바뀌어 부탁도 바뀌었습니다", Belfry.WHY_NONE: "종루에 보탤 몫이 이미 찼습니다",
 	VillagerTalk.WHY_FULL_GIFT: "선물을 받을 자리가 가방에 모자랍니다",
 	# The smith's grindstone (VillageTales.hone_refusal). PROVISIONAL words.
 	VillageTales.WHY_DONE: "오늘은 이미 손질했습니다 · 내일 아침에 다시", VillageTales.WHY_HAND: "손질할 무기나 연장을 손에 드세요",
@@ -2819,6 +2819,7 @@ const TOWER_HAND: String = "건네기 · {item} {n} · 종루"
 const TOWER_WANTS: String = "말 걸기 · 종루 · {item} {have}/{n}"
 const TOWER_GAVE: String = "종루에 {item} {n}개를 보탰습니다 · 남은 몫 {left}"
 const TOWER_GAVE_MONEY: String = "종루에 {item} {n}닢을 보탰습니다 · 남은 몫 {left}"
+const TOWER_BY_OTHER: String = "다른 이가 종루에 {item} 몫을 보탰습니다 · 남은 몫 {left}"
 const TOWER_FULL: String = "종루에 들 몫이 모두 찼습니다 · 새벽에 한 단계 올라갑니다"
 const TOWER_LEFT: PackedStringArray = ["", "하나", "둘", "셋"]
 const HINT_TOWER: String = "종루에 보탤 것이 가방에 다 모였습니다 · {who}"
@@ -3132,6 +3133,11 @@ static func tower_gave(r: VillagerTalk.Request, left: int) -> String:
 	if left == 0:
 		return TOWER_FULL
 	return (TOWER_GAVE_MONEY if r.item == ItemDB.MONEY else TOWER_GAVE).format({"item": item(r.item), "n": r.count, "left": TOWER_LEFT[left]})
+
+
+## In a session: `id`'s share was given by someone else, and `left` more are open.
+static func tower_by_other(id: StringName, left: int) -> String:
+	return TOWER_FULL if left == 0 else TOWER_BY_OTHER.format({"item": item(Belfry.ASKS[id]), "left": TOWER_LEFT[left]})
 
 
 static func tower_dawn(stage: int, way: Vector2) -> String:

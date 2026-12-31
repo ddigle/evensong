@@ -718,7 +718,14 @@ func _check_hand_codec() -> void:
 	var no_map: PackedByteArray = good.duplicate()
 	no_map[at] = Config.MAP_COUNT
 	check(not NetProtocol.decode_inputs(no_map).ok, "a HAND naming no map is refused")
-	for past: int in [VillagerTalk.IDS.size(), 255]:
+	for id: StringName in VillagerTalk.IDS:
+		var share: PackedByteArray = good.duplicate()
+		share[at + 1] = NetProtocol.hand_slot(id, true)
+		var given: NetProtocol.InputPacket = NetProtocol.decode_inputs(share)
+		check(share[at + 1] == VillagerTalk.IDS.find(id) + 4 and given.ok and NetProtocol.hand_is_share(given.frames[0]) and NetProtocol.hand_to(given.frames[0]) == id
+			and not given.frames[0].thing and NetProtocol.encode_inputs(given.frames) == share, "his share of the bell tower: %s's place and four more" % id)
+	check(not NetProtocol.hand_is_share(literal) and NetProtocol.hand_to(literal) == VillagerTalk.IDS[2], "(a request of the day is none)")
+	for past: int in [2 * VillagerTalk.IDS.size(), 127, VillagerTalk.IDS.size() | NetProtocol.HAND_THING, 255]:
 		var b: PackedByteArray = good.duplicate()
 		b[at + 1] = past
 		check(not NetProtocol.decode_inputs(b).ok, "a HAND to villager %d, whom the table has not, is refused (the whole packet)" % past)
