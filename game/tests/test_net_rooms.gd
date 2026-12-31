@@ -309,6 +309,11 @@ func _check_tomb() -> void:
 		check(so_far != null and so_far.of(c.s.local.player.get_instance_id(), FightRecord.Did.BLOWS) == t.record.of(hm(r, c).player.get_instance_id(), FightRecord.Did.BLOWS)
 			and t.record.of(hm(r, one).player.get_instance_id(), FightRecord.Did.BLOWS) > 0, "%d: hears while they fight what he took" % c.peer)
 	check(out.s.client.combat == null or out.s.client.combat.fights_on.is_empty(), "the one upstairs does not")
+	r.host.move_to_map(hm(r, out), Config.MAP_DUNGEON2)
+	_tick(r, 8)
+	check(not t.has_in(hm(r, out).player) and out.s.client.combat != null and out.s.client.combat.fights_on.is_empty(), "nor does he down there, far from it")
+	r.host.move_to_map(hm(r, out), Config.MAP_SURFACE)
+	_tick(r, 8)
 	var most: int = 0
 	var drops: int = a.data.drops.size()
 	for i: int in 60 * 60:
