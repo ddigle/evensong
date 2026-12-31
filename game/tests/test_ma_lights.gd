@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	var kind: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
 	_check_bits()
+	_check_plates()
 	_check_call()
 	for turned: bool in [true, false] as Array[bool]:
 		await _check_fires(turned)
@@ -47,6 +48,42 @@ func _check_bits() -> void:
 			check(thrown.all(func(m: Mesh) -> bool: return m is BoxMesh), "what a skill throws: cubes elsewhere")
 	var bits: Vector2i = Vector2i(ShotArt.sheet("bits").get_size())
 	check_eq(bits, Vector2i(8, View3D.Bit.EMBER + View3D.ROWS[View3D.Bit.EMBER]) * 15, "a row for each, by speck.gdshader's cells")
+	MapCam.use(MapCam.OLD)
+
+
+## A mesh of px: in the turned look in plates of one colour, not px by px, and yet its faces cover what they did, on every side.
+func _check_plates() -> void:
+	var rows: PackedStringArray = ["..aab", ".aaab", "aab.b", "aabbb", "..a.."]
+	var hues: Dictionary = {"a": Color.RED, "b": Color.BLUE}
+	for look: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
+		MapCam.use(look)
+		var full: PackedStringArray = CastFx._finer(CastFx._finer(rows)) if look.dotted else rows
+		var one: float = CastFx.PX / 4.0 if look.dotted else CastFx.PX
+		var ought: Dictionary[Vector3i, float] = {}
+		for y: int in full.size():
+			for x: int in full[y].length():
+				if full[y][x] == ".":
+					continue
+				for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN] as Array[Vector2i]:
+					var by: Vector2i = Vector2i(x, y) + way
+					if by.y < 0 or by.y >= full.size() or by.x < 0 or by.x >= full[y].length() or full[by.y][by.x] == ".":
+						var side: Vector3i = Vector3i(way.x, -way.y, 0)
+						ought[side] = ought.get(side, 0.0) + one * 2.0 * CastFx.PX
+				for z: int in [1, -1] as Array[int]:
+					ought[Vector3i(0, 0, z)] = ought.get(Vector3i(0, 0, z), 0.0) + one * one
+		var arr: Array = CastFx.voxels(rows, hues).surface_get_arrays(0)
+		var pos: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var is_: Dictionary[Vector3i, float] = {}
+		for i: int in range(0, pos.size(), 3):
+			var side: Vector3i = Vector3i(nrm[i].round())
+			is_[side] = is_.get(side, 0.0) + (pos[i + 1] - pos[i]).cross(pos[i + 2] - pos[i]).length() / 2.0
+		check_eq(is_.size(), 6, "six sides")
+		for side: Vector3i in ought:
+			var whole: float = is_.get(side, 0.0)
+			check(absf(whole - ought[side]) < ought[side] * 0.02, "its side %s is whole (%.5f of %.5f)" % [side, whole, ought[side]])
+		var px: int = roundi(ought[Vector3i(0, 0, 1)] / (one * one))
+		check(pos.size() < px * 8 if look.dotted else pos.size() >= px * 12, "of far fewer corners than one by one (%d of %d px)" % [pos.size(), px])
 	MapCam.use(MapCam.OLD)
 
 

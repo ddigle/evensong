@@ -105,6 +105,7 @@ func _check_fine() -> void:
 			var far: float = _farthest(tex, SkillVfx.frames(sheet), SkillVfx.BLADES[sheet] if sheet == &"heavy" else 4) / SkillVfx.FINE_DOTS
 			check(far <= SkillVfx.drawn_radius(sheet) and far > SkillVfx.drawn_radius(sheet) * 0.7, "%s: the blade goes as far as it strikes (%.1f px)" % [sheet, far])
 	check(SkillVfx.cut(&"sweep", 120.0).get_size() == SkillVfx.texture(&"sweep").get_size() and SkillVfx.cut(&"sweep", 120.0) != SkillVfx.texture(&"sweep"), "a narrower one is cut of it")
+	_check_cut()
 	MapCam.use(MapCam.OLD)
 	check(SkillVfx.cut(&"sweep", 120.0).get_size() == SkillVfx.texture(&"sweep").get_size(), "and of the old one in the old look")
 
