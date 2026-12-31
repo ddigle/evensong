@@ -241,6 +241,7 @@ func run() -> Array[String]:
 	await _check_leave_still_connected()
 	await _check_select_through_dropout()
 	await _check_two_fight_one()
+	await _check_late_blow()
 	await _check_hand_known()
 	await _check_dug()
 	await _check_arrow_kill()
@@ -927,6 +928,61 @@ func _check_two_fight_one() -> void:
 	check(last.enemies.is_empty() or last.enemies[0].state == HereticSim.State.DEAD, "its last batch: the heretic dead or gone")
 	check_prediction("two fight one / client", c)
 	_free_rig(r)
+
+
+## A foe walks off as a guest swings: on the host it is just out of his sword's reach as the blow lands, FoeTrail.TICKS before it was in it. It is met
+## (tests/test_late_blow.gd has the rule), he knows the blow for his own, and it is not met when the host does not know him for a guest.
+func _check_late_blow() -> void:
+	for row: Array in [[0, true], [3, true], [0, false]]:
+		var known: bool = row[1]
+		var r: Rig = _rig("cleric")
+		r.delay = row[0]
+		await await_frames(1)
+		r.s.local.player.teleport(r.surface.data.altar_center_px())
+		var at: Vector2 = spot(r)
+		var c: Client = _join(r, 101, "paladin", at)
+		_tick(r, 12)
+		var on_host: Player = hm(r, c).player
+		check(on_host.sees_late and not r.s.local.player.sees_late, "late blow: the host knows its guest, and its own player")
+		on_host.sees_late = known
+		var h: HereticSim = r.host.arenas[Config.MAP_SURFACE].spawn_heretic(at + Vector2(80, 0), HereticSim.CROSSBOW)
+		h.stun_ticks = 600
+		_tick(r, 12 + 2 * r.delay)
+		var sword: Combat.Attack = Combat.attack_of(on_host, &"sword")
+		var was: int = h.hp
+		var pressed: bool = false
+		# the way there and back, as the host lands the blow that much after the press, is not made up for: he stands so much nearer
+		var starts: float = sword.reach + 2.0 - (Player.impact_tick_of(&"sword", RigData.Anim.SWORD) + 2 * r.delay) * 40.0 / 60.0
+		h.pos = at + Vector2(starts - 40.0 / 60.0 * 10, 0)
+		for i: int in 10 + 40 + 2 * r.delay:
+			h.pos.x += 40.0 / 60.0
+			if i == 9:
+				var a: NetBot.Action = swing_at(at + Vector2(40, 0))
+				a.use_held = false
+				a.use_pressed = true
+				c.action = a
+				pressed = true
+			_tick(r)
+			if pressed:
+				c.action = null
+			if h.hp < was:
+				break
+		check_eq(h.hp < was, known, "late blow, %d ticks away%s: the foe %.1f px off, a sword's reach %.0f" % [r.delay, "" if known else ", not known for a guest",
+			h.pos.x - on_host.sim_position.x, sword.reach])
+		if known:
+			var his: bool = false
+			for i: int in 40:
+				c.s.client.combat.bodies[c.s.client.combat.local_slot] = c.s.local.player.get_instance_id()  # as every frame does (SessionClient)
+				_drawn_foe(r, c, h.id, h.pos)
+				for d: HereticSim in c.s.client.combat.arena.heretics:
+					his = his or d.id == h.id and d.hurt_by == c.s.local.player.get_instance_id()
+				h.pos.x += 40.0 / 60.0
+				_tick(r)
+			check(his, "late blow, %d ticks away: his machine knows it for his own" % r.delay)
+			r.host.move_to_map(hm(r, c), Config.MAP_DUNGEON)
+			_tick(r, 6 + r.delay)
+			check(hm(r, c).player.sees_late, "late blow: a guest is one in the dungeon too")
+		_free_rig(r)
 
 
 ## The heretic as client `c` draws it now (its position), or `fallback` when it has none.

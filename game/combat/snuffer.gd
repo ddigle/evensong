@@ -1,6 +1,6 @@
 class_name Snuffer
 extends RefCounted
-## The heretic who puts out the lamps of the pilgrims' road (● R124; docs/design/foes.md "등불을 끄는 이단"): two nights after the pilgrim's an elite comes
+## The heretic who puts out the lamps of the pilgrims' road (● R124; docs/design/foes.md "등불을 끄는 이단"): two nights after every other pilgrim's an elite comes
 ## up out of the way down whose road has the most lamps lit, and goes along them inwards, the outermost first. He minds nobody, stands by each a while and
 ## it is out (WorldData.PLACEABLE_LANTERN_OUT): whoever hears of it lights it again with F, or the dawn does, and until then the night comes up along that
 ## stretch again (PilgrimRoad.guards). A blow breaks it off: he fights, and left alone goes on.
@@ -10,6 +10,9 @@ extends RefCounted
 ## arena while someone is there. A guest is told how long he has stood by a lamp as he is of a prayer (HereticSim.prayer). Nothing is saved: a world opened
 ## after dusk has none that night, and one who walks in it then is an ordinary heretic.
 
+## ● one night in eight, once in two of the pilgrim's visits (the human's word, 2026-12-31); which of the two is ○: the later one, as the first time the pilgrim
+## comes few of the lamps are lit yet, and the road is known before somebody puts it out.
+const EVERY_VISITS: int = 2
 ## PROVISIONAL, all of these: how many days after the pilgrim's he comes; from how many lamps on; how long after nightfall (the villagers' lamps have the
 ## dusk); how long he stands by a lamp; how near its foot (px); how long he must be left alone to go on; how often he looks for a way to a lamp, how far apart.
 const AFTER_DAYS: int = 2
@@ -54,13 +57,14 @@ var _held: int = 0
 var _goal: Vector2 = Vector2.INF
 
 
-## Whether he comes on the night of `day`: two after the pilgrim's, and where that is a procession's (Procession.comes) the one after it.
+## Whether he comes on the night of `day`: two after every EVERY_VISITS-th of the pilgrim's, and where that is a procession's (Procession.comes) the one after it.
 static func comes(world_seed: int, day: int) -> bool:
 	return _due(day) and not Procession.comes(world_seed, day) or _due(day - 1) and Procession.comes(world_seed, day - 1)
 
 
 static func _due(day: int) -> bool:
-	return PilgrimRoad.comes(day - AFTER_DAYS)
+	var visit: int = day - AFTER_DAYS
+	return PilgrimRoad.comes(visit) and (visit - PilgrimRoad.FIRST_DAY) / PilgrimRoad.COMES_EVERY % EVERY_VISITS == EVERY_VISITS - 1
 
 
 ## Dusk of day `day`. The lamps are counted as he sets out.

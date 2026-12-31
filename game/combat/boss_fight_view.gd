@@ -455,6 +455,13 @@ static func moved(at: Vector2, high: float) -> Vector2:
 	return -up
 
 
+## How far over the ground from under a bolt the line that tells of it is drawn (a crossbow's, the volley's lanes): where the bolt is seen, lifted like a
+## shot. With the ground turned under the camera (● R124) the map's north is no way up in the picture: that line lay along one edge of where the bolt hits.
+## There it goes from feet to feet (as DeepWarn's), in the middle of it.
+static func line_off() -> Vector2:
+	return Vector2(0.0, -Config.SHOT_DRAW_LIFT_PX) if MapCam.now.turns == 0 else Vector2.ZERO
+
+
 static func _dot(ci: CanvasItem, at: Vector2, c: Color) -> void:
 	ci.draw_rect(Rect2(at.floor(), Vector2.ONE), c)
 

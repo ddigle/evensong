@@ -14,6 +14,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_hands()
 	_check_mouse()
+	_check_lines()
 	_check_looks()
 	MapCam.now = _was
 	Combat.look_from(null)
@@ -174,6 +175,27 @@ func _check_mouse() -> void:
 			var got: Vector2 = cards.pointed_at(eye, eye.direction_to(spot), Vector2(300, 100) if cam.turns == 0 else all[0].at + cam.on_map(Vector2(0, -90)))
 			check(got.distance_to(all[0].at + cam.on_map(Vector2(at.x, -at.y))) < 0.01, "turned %d: %s of him is %s" % [cam.turns, at, got])
 		cards._alive.assign(all)
+	Combat.look_from(null)
+
+
+## Whoever has his feet on the line a crossbow lays down or within 5 px of it is hit by its bolt, whichever way it goes, and nobody 24 px to either side.
+func _check_lines() -> void:
+	MapCam.now = MapCam.OLD
+	check(BossFightView.line_off() == Vector2(0.0, -Config.SHOT_DRAW_LIFT_PX), "straight: it goes where the bolt is drawn")
+	MapCam.now = _turned()
+	Combat._up = MapCam.now.on_map(Vector2.UP)
+	var wrong: PackedStringArray = []
+	for i: int in 16:
+		var dir: Vector2 = Vector2.from_angle(i * TAU / 16.0)
+		var from: Vector2 = Vector2(400, 300)
+		var feet: Vector2 = from + dir * 60.0 + BossFightView.line_off() - Combat.body_point(Vector2.ZERO)
+		for aside: float in [-24.0, -5.0, 0.0, 5.0, 24.0]:
+			var hit: bool = false
+			for d: int in 121:
+				hit = hit or Combat.shot_hits_body(from + dir * d, feet + dir.orthogonal() * aside)
+			if hit != (absf(aside) < 10.0):
+				wrong.append("%d degrees, %d px beside it" % [roundi(rad_to_deg(dir.angle())), int(aside)])
+	check(wrong.is_empty(), "turned: who stands on the line is hit, and who is well beside it is not (%s)" % ", ".join(wrong))
 	Combat.look_from(null)
 
 
