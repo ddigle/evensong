@@ -219,6 +219,11 @@ const BOSS_PIP: Vector2i = Vector2i(4, 4)
 const BOSS_PHASES: int = 2
 ## 2-2: the input action of each skill slot (Skills.Slot order), for the key it shows.
 const SKILL_ACTIONS: Array[StringName] = [&"skill_1", &"skill_2", &"skill_3", &"skill_signature"]
+const HEAL_ACTION: StringName = &"drink_heal"
+const HEAL_ITEM: StringName = &"potion_healing"
+## IMPL: the last pixel of the count in the drink key's slot: over the key's cap (KEY_CAP_H), under the vow's cross.
+const HEAL_COUNT_AT: Vector2i = Vector2i(SLOT - 3, SLOT - 6)
+const CROSS_SIGNS: Dictionary[String, String] = {"십자위": "▲", "십자밑": "▼", "십자왼": "◀", "십자오": "▶"}
 const DIGITS: Array[Array] = [
 	["111", "101", "101", "101", "111"], ["010", "110", "010", "010", "111"], ["111", "001", "111", "100", "111"],
 	["111", "001", "011", "001", "111"], ["101", "101", "111", "001", "001"], ["111", "100", "111", "001", "111"],
@@ -1730,6 +1735,8 @@ func card_now() -> InfoCard.Content:
 	var skill: int = skill_slot_at(hover_point)
 	if skill >= 0:
 		return InfoCard.of_skill(player.class_id(), skill, player.inventory.selected_stack(), player)  # playtest 12-11: with the bag open or closed
+	if over_heal(hover_point):
+		return heal_card()
 	if not open or inventory == null:
 		return board
 	var slot: int = hovered_slot()
@@ -1752,6 +1759,10 @@ func card_now() -> InfoCard.Content:
 			c2.line(NamesKo.hint("swap"), InfoCard.keys())
 		elif slot == inventory.selected and not stack.worn() and stack.inscription() == 0 and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN), nor a talent; a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), InfoCard.keys())  # R83 (together-8): the held stack goes down on the aimed tile
+		if Pad.on and Pad.can_drop() and not stack.worn() and stack.inscription() == 0 and not crafting.is_open():
+			c2.line(NamesKo.hint("pad_drop"), InfoCard.keys())  # its own button: any slot of the bag
+		if player.heal_key_on and Potions.effect_of(stack.id) == Potions.Effect.HEAL:
+			c2.line(NamesKo.hint("heal"), InfoCard.keys())
 		if Gear.is_armor(stack.id):
 			c2.line(NamesKo.hint("wear"), InfoCard.keys())  # format-29: from any slot of the bag, in a session too
 		return _vowed(c2, stack)
@@ -1811,6 +1822,30 @@ func skill_slot_at(point: Vector2) -> int:
 	return -1
 
 
+## ● R124: the slot right of the skills, what the drink key takes next (Potions.heal_slot) and how many healing potions are left: from the first he ever had
+## on, dim while he has none.
+func heal_shown() -> bool:
+	return player != null and is_instance_valid(player) and player.heal_key_on and player.skills_on and inventory != null and inventory.has_seen(HEAL_ITEM)
+
+
+func over_heal(point: Vector2) -> bool:
+	return heal_shown() and not collection.is_open() \
+		and Rect2(Rect2i(heal_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(point)
+
+
+func heal_next() -> ItemStack:
+	return inventory.stack_at(Potions.heal_slot(inventory, player.vitals.hp))
+
+
+func heal_card() -> InfoCard.Content:
+	var next: ItemStack = heal_next()
+	var c: InfoCard.Content = InfoCard.of_stack(next if next != null else ItemStack.new(HEAL_ITEM, 1, ItemDB.Grade.COMMON), player)
+	if next == null:
+		c.line(NamesKo.refusal(Potions.WHY_NO_HEAL), SKILL_TEXT_REFUSED)
+	c.line(NamesKo.hint("heal"), InfoCard.keys(next != null))
+	return _vowed(c, next) if next != null else c
+
+
 ## What card `c` tells of ("" = no card).
 static func _subject(c: InfoCard.Content) -> String:
 	return "%s|%s" % [c.icon, c.title] if c != null else ""
@@ -1861,7 +1896,7 @@ func _refresh_card() -> void:
 		return
 	var view: Vector2i = view_size()
 	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
-	if skill_slot_at(hover_point) >= 0 and not collection.is_open():  # there the card is the entry's
+	if (skill_slot_at(hover_point) >= 0 or over_heal(hover_point)) and not collection.is_open():  # there the card is the entry's
 		# playtest 12-11: a skill's card stands over the skill row (its line too), its right edge at the view's margin
 		var x: int = mini(skill_slot_origin(0, hotbar, view).x, view.x - InfoCard.MARGIN - InfoCard.WIDTH)
 		card.show_content(c, Vector2i(x, skill_text_at(hotbar, view).y - skill_text_lift(hotbar, view) - SKILL_CARD_GAP), false)
@@ -2242,6 +2277,9 @@ func skills_key() -> String:
 	for slot: int in SkillState.SLOT_COUNT:
 		_skill_dims[slot] = skill_dim(player, slot)
 		parts.append("%d/%d/%d" % [skill_veil_rows(player, slot), 1 if player.skills.shows_refusal(slot) else 0, 1 if _skill_dims[slot] else 0])
+	if heal_shown():
+		var next: ItemStack = heal_next()
+		parts.append("heal%d/%d/%s/%s" % [Potions.heal_count(inventory), next.grade if next != null else -1, player.waits_to_drink(), vow_mark(next) if next != null else ""])
 	return "/".join(parts)
 
 
@@ -2336,6 +2374,7 @@ func _draw_hud() -> void:
 	_draw_vitals()
 	_draw_time_mark()  # 2-3
 	_draw_skill_row()  # M9a
+	_draw_heal_slot()
 	_draw_prayer_prompt()  # M10a
 	_draw_prayer_lamps()  # M10-fix
 	_draw_boss_bar()  # M12a
@@ -2404,6 +2443,11 @@ static func skill_slot_origin(slot: int, hotbar: int, view: Vector2i) -> Vector2
 	return Vector2i(last.x + SLOT + SKILL_GAP + slot * (SLOT + GAP), last.y)
 
 
+## The top-left of the drink key's slot (heal_shown), SKILL_GAP right of the skill row.
+static func heal_slot_origin(hotbar: int, view: Vector2i) -> Vector2i:
+	return skill_slot_origin(SkillState.SLOT_COUNT - 1, hotbar, view) + Vector2i(SLOT + SKILL_GAP, 0)
+
+
 ## M9a: the resource bar's inside (its 1 px dark frame around it): over the skill row, one px in from its ends.
 static func skill_bar_rect(hotbar: int, view: Vector2i) -> Rect2i:
 	var o: Vector2i = skill_slot_origin(0, hotbar, view)
@@ -2411,11 +2455,11 @@ static func skill_bar_rect(hotbar: int, view: Vector2i) -> Rect2i:
 	return Rect2i(Vector2i(o.x + 1, o.y - SKILL_BAR_GAP - 1 - SKILL_BAR_H), Vector2i(w - 2, SKILL_BAR_H))
 
 
-## What the slots at the picture's bottom cover, the hotbar's and the skills' with their bar: down to the edge (ShotMarks).
+## What the slots at the picture's bottom cover, the hotbar's, the skills' with their bar and the drink key's: down to the edge (ShotMarks).
 static func bar_covers(hotbar: int, view: Vector2i) -> Rect2:
 	var from: Vector2i = slot_origin(0, hotbar, view)
-	var skills: Rect2i = skill_bar_rect(hotbar, view)
-	return Rect2(from.x, skills.position.y - 1, skills.end.x + 1 - from.x, view.y - skills.position.y + 1)
+	var top: int = skill_bar_rect(hotbar, view).position.y - 1
+	return Rect2(from.x, top, heal_slot_origin(hotbar, view).x + SLOT - from.x, view.y - top)
 
 
 ## M9a: how many herb pips fit the bar.
@@ -2522,6 +2566,30 @@ func _draw_skill_row() -> void:
 	_draw_cost_way(way)
 
 
+## The drink key's slot (heal_shown): the potion it takes next, what is left of all of them, over the cap of its key.
+func _draw_heal_slot() -> void:
+	if not heal_shown():
+		return
+	var view: Vector2i = view_size()
+	var o: Vector2i = heal_slot_origin(inventory.hotbar_size, view)
+	var r: Rect2i = Rect2i(o, Vector2i(SLOT, SLOT))
+	var next: ItemStack = heal_next()
+	canvas.draw_rect(Rect2(r), FILL)
+	_frame(r, SELECT if player.waits_to_drink() else FRAME_DARK)
+	_frame(r.grow(-1), FRAME)
+	canvas.draw_texture(ItemIcons.texture_for(HEAL_ITEM), Vector2(o + Vector2i(1, 1)), Color.WHITE if next != null else Color(1, 1, 1, SKILL_DIM_ALPHA))
+	if next != null:
+		if next.grade == ItemDB.Grade.FINE:
+			canvas.draw_rect(Rect2(Vector2(o + Vector2i(2, 2)), Vector2(2, 2)), FINE_MARK)
+		draw_digits(canvas, Potions.heal_count(inventory), o + HEAL_COUNT_AT)
+		if not vow_mark(next).is_empty():
+			draw_breaks(canvas, o)
+	_draw_key_small(o, skill_key_small(key_name(HEAL_ACTION)))
+	var plate: Rect2i = heal_key_plate(inventory.hotbar_size, view)
+	if plate.has_area():
+		_draw_key_plate(plate, skill_key_text(key_name(HEAL_ACTION)))
+
+
 ## The key `text` of the skill slot at `o` on a cap over the slot's lower edge ("": it stands above the slot, _draw_key_plate). In the corner and bare, as it
 ## was, it was a stack's count to who saw it first: "one fire arrow left".
 func _draw_key_small(o: Vector2i, text: String) -> void:
@@ -2568,7 +2636,13 @@ const SKILL_KEY_PLATE_UP: int = 11
 
 ## The name of skill slot `slot`'s key (GameSettings.action_label), whole: the names that begin alike keep what tells them apart (마우스 8 and 9, the cross's four).
 static func skill_key_name(slot: int) -> String:
-	return GameSettings.action_label(SKILL_ACTIONS[slot]).replace("마우스 ", "마").replace("십자", "")
+	return key_name(SKILL_ACTIONS[slot])
+
+
+## The cross's four are their arrows, which go on a small cap.
+static func key_name(action: StringName) -> String:
+	var text: String = GameSettings.action_label(action).replace("마우스 ", "마")
+	return CROSS_SIGNS.get(text, text)
 
 
 ## It as it is shown.
@@ -2621,11 +2695,25 @@ static func skill_key_plates(hotbar: int, view: Vector2i) -> Array[Rect2i]:
 	return out
 
 
+## The same over the drink key's slot (no area: it is on a small one), a row higher where it would run into the signature's.
+static func heal_key_plate(hotbar: int, view: Vector2i) -> Rect2i:
+	var name_: String = key_name(HEAL_ACTION)
+	if name_.is_empty() or not skill_key_small(name_).is_empty():
+		return Rect2i()
+	var plate: Rect2i = skill_key_plate(heal_slot_origin(hotbar, view), skill_key_text(name_))
+	var beside: Rect2i = skill_key_plates(hotbar, view)[-1]
+	if beside.has_area() and beside.grow(1).intersects(plate):
+		plate.position.y = beside.position.y - plate.size.y - 1
+	return plate
+
+
 ## How much higher the row's line of words stands over such plates.
 static func skill_text_lift(hotbar: int, view: Vector2i) -> int:
 	var top: int = skill_text_at(hotbar, view).y + UiText.LINE + SKILL_TEXT_GAP
 	var least: int = top
-	for plate: Rect2i in skill_key_plates(hotbar, view):
+	var plates: Array[Rect2i] = skill_key_plates(hotbar, view)
+	plates.append(heal_key_plate(hotbar, view))
+	for plate: Rect2i in plates:
 		if plate.has_area():
 			least = mini(least, plate.position.y)
 	return top - least
@@ -2695,7 +2783,7 @@ func over_bag(point: Vector2) -> bool:
 
 ## What a mouse button may be bound to that works with the bag open (Main), and what the player polls (Player.read), which a click on the bag is not.
 const BAG_ACTIONS: Array[StringName] = [&"toggle_inventory", &"craft_hand", &"collection", &"hotbar_prev", &"hotbar_next", &"hotbar_swap", &"drop"]
-const PRESSES: Array[StringName] = [&"dash", &"skill_1", &"skill_2", &"skill_3", &"skill_signature"]
+const PRESSES: Array[StringName] = [&"dash", &"skill_1", &"skill_2", &"skill_3", &"skill_signature", &"drink_heal"]
 
 
 ## M7a: a click on the armour slot while the inventory is open takes off the piece it shows, one on a part's slot in the worn gear's panel that one

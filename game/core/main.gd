@@ -936,6 +936,7 @@ func spawn(local_class: String) -> void:
 	player.name = &"LocalPlayer"
 	player.controls = true
 	player.potions_on = true  # M6a: offline only until M6b
+	player.heal_key_on = true
 	player.farming_on = true  # M5a (M5c: a session's local player too, _on_local_player_ready)
 	player.purify_on = true  # M5b (M5c: likewise)
 	player.gear_on = true  # M7a (M7c: a session's local player too)
@@ -1052,6 +1053,7 @@ func _bind(p: Player) -> void:
 func _on_local_player_ready(p: Player) -> void:
 	player = p
 	p.potions_on = true  # M6b: drinking and throwing in sessions (the host decides the effect)
+	p.heal_key_on = true
 	p.farming_on = true  # M5c: farming, purifying and carrying the altar in sessions (the host decides the result)
 	p.purify_on = true
 	p.gear_on = true  # M7c: the armour click is an ARMOR request (the host puts it on, wears it, sends its durability)
@@ -1864,20 +1866,30 @@ var _halves_until: int = 0
 ## R83 (together-8): G puts the held stack down on the aimed tile (it was the debug F7), Shift+G half of it (rounded up), so a friend can be
 ## handed part of one.
 func drop_selected(half: bool = false) -> void:
-	if not player.vitals.alive():
+	drop_slot(player.inventory.selected, half)
+
+
+## Whether the bag is open and no window with it.
+func bag_alone() -> bool:
+	return hud != null and hud.open and not crafting_open() and not chest_open() and not shop_open() and not collection_open()
+
+
+## The same of slot `slot` of the bag (a controller's, Pad.MARK).
+func drop_slot(slot: int, half: bool = false) -> void:
+	if slot < 0 or not player.vitals.alive():
 		return
-	var held: ItemStack = player.inventory.stack_at(player.inventory.selected)
+	var held: ItemStack = player.inventory.stack_at(slot)
 	var count: int = Storage.half_of(held.count) if half and held != null else 0
 	if _in_session():
 		if count > 0:
 			count = _half_sent(held)
 			if count == 0:
 				return
-		net.queue_op(request(NetProtocol.Op.DROP, player.inventory.selected, count))
+		net.queue_op(request(NetProtocol.Op.DROP, slot, count))
 		return
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	_apply_offline(WorldItems.drop(current_world().data, player.sim_position, player.inventory,
-		player.inventory.selected, count, cell), "drop", cell)
+		slot, count, cell), "drop", cell)
 
 
 ## A session's Shift+G: a request names how many, and the bag here changes only with the host's answer. Pressed again before that, half of what
@@ -6367,6 +6379,7 @@ func _go_offline_combat() -> void:
 		world_collection().counts_here = true
 	# M6a: offline now, so potions work (and the throw's skill key).
 	player.potions_on = true
+	player.heal_key_on = true
 	if not player.potion_refused.is_connected(_on_potion_refused):
 		player.potion_refused.connect(_on_potion_refused)
 	# M5-fix: the host went while someone else carried the altar (the host itself, or another client): this world has no
