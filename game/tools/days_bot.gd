@@ -15,11 +15,13 @@ extends SceneTree
 ## cares; 0.5 unless said, 1 is the ordinary hand of fight_bot.gd).
 ## What he cannot do: the leader, the second dungeon, silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
-## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd).
+## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd), and what the time went on and how the night of him who puts out the
+## lamps ended (night_log.gd). --days-snuffer=off: that one never comes; the rest of the world is the same, to set such a night beside.
 const Day1 = preload("res://tools/day1_bot.gd")
 const Soak = preload("res://tools/soak.gd")
 const PlayerBot = preload("res://tools/player_bot.gd")
 const PurseLog = preload("res://tools/purse_log.gd")
+const NightLog = preload("res://tools/night_log.gd")
 
 var who: String = "line"
 var days: int = 6
@@ -28,6 +30,7 @@ var raise_on: int = 0
 var raise2_on: int = 0
 var mends: bool = false
 var hand_is: float = 0.5
+var snuffer_off: bool = false
 var nights: String = ""  # "home", "behind": see above
 
 
@@ -46,6 +49,8 @@ func _initialize() -> void:
 				mends = true
 			"--days-nights":
 				nights = arg.get_slice("=", 1)
+			"--days-snuffer":
+				snuffer_off = arg.get_slice("=", 1) == "off"
 			"--days-hand":
 				hand_is = clampf(arg.get_slice("=", 1).to_float(), 0.0, 1.0)
 			"--seed":
@@ -109,6 +114,9 @@ class Probe:
 			return
 		if day.over:
 			return
+		var ground: Arena = watch.main.arenas.get(Config.MAP_SURFACE, null)
+		if t.get("snuffer_off") and ground != null and ground.snuffer != null and ground.snuffer._day != 0 and ground.snuffer.him == null:
+			ground.snuffer._over()  # called at dusk, he sets out half a minute into the night
 		var p: WorldProgress = watch.main.world_progress()
 		var on: int = t.get("raise_on" if p.altar_tier == 0 else "raise2_on")
 		if on > 0 and p.altar_tier < Config.ALTAR_TIER_MAX and (p.day > on or p.day == on and watch.main.day_clock.ticks >= RAISE_FROM \
@@ -709,6 +717,7 @@ class Watch:
 	var act: String = ""
 	var room: int = 99
 	var purse: PurseLog = PurseLog.new()
+	var night: NightLog = NightLog.new()
 	var fast: bool = OS.get_cmdline_args().has("--fixed-fps")
 
 	func _ready() -> void:
@@ -742,6 +751,8 @@ class Watch:
 		_at = now
 		ticks += 1
 		purse.step(main)
+		for words: PackedStringArray in night.step(main, probe.day.act if probe.day != null else "", probe.day != null and probe.day.fighter != null):
+			say(words[0], words[1])
 		_notes()
 		_talk()
 		var g: String = " / ".join(main.hud.next_step) if main.hud.next_step_shown() else ""
