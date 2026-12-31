@@ -1539,6 +1539,7 @@ func _check_game() -> void:
 	lit_one.free()
 	await await_frames(2)
 	check(me.glows.any(func(m: Variant) -> bool: return is_instance_valid(m) and m is AltarMark), "and so does the altar he carries")
+	check(me.glows.has(main.player.talent_light), "and the light of his talents before his hand")
 	var had: int = view.world.entities.get_child_count()
 	var flash: AltarRaise = AltarRaise.new(Vector2(100, 100), 90.0, true)
 	view.world.add_child(flash)

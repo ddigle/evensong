@@ -239,6 +239,8 @@ var action_slot: int = 0
 var action_grade: int = ItemDB.Grade.NONE
 var action_target: Vector2 = Vector2.ZERO
 var effect_marks: EffectMarks
+## Before the hand of the local player alone (Main._watch_talents).
+var talent_light: TalentLight
 ## M9a (Main turns it on offline for its player and the allies; a session's players keep it off until M9c): the skill kit.
 ## `skills`: the cooldowns, the class meter, the HUD's refusal mark (actors/skill_state.gd).
 var skills_on: bool = false
@@ -353,6 +355,8 @@ func _init() -> void:
 	add_child(character)
 	effect_marks = EffectMarks.new()
 	add_child(effect_marks)
+	talent_light = TalentLight.new()
+	add_child(talent_light)
 	altar_mark = AltarMark.new()
 	add_child(altar_mark)
 	prayer_mark = PrayerMark.new()

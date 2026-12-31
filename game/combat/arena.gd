@@ -2365,7 +2365,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 			third.swing(p, item, dir, struck, beasts)
 		striking_rune = Talents.NONE
 		if met and rune == Talents.FANGS:
-			p.talents.slipped = 0  # the one blow; one that met nobody leaves it
+			p.talents.spend()  # the one blow; one that met nobody leaves it
 		if Gear.base(item) == Mining.PICKAXE:
 			p.skills.on_pick_hit(p.class_id(), foes_met)
 		if Config.FRIENDLY_FIRE:
@@ -2385,7 +2385,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	s.element = element
 	s.rune = rune
 	if rune == Talents.FANGS:
-		p.talents.slipped = 0
+		p.talents.spend()
 	s.plain = plain
 	return edits
 
@@ -2729,6 +2729,7 @@ func stun_heretic(h: HereticSim, ticks: int) -> bool:
 		h.state = HereticSim.State.CHASE if h.has_target else HereticSim.State.IDLE
 		h.state_ticks = 0
 	h.stun_ticks = maxi(h.stun_ticks, maxi(ticks, h.rest_left()))  # a short one does not cut a hound's rest
+	h.by_talent = false
 	h.walking = false
 	h.lunged = false  # R75: no landing left to show after it (the cooldown stands still meanwhile)
 	count("stunned")
