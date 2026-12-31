@@ -129,7 +129,8 @@ func _check_draws() -> void:
 		check(ways >= turns[0].size() * 2 if goes else ways == turns[0].size(), what + "he turns %d times in %d draws" % [ways - turns[0].size(), turns[0].size()])
 		for of: Array in turns:  # so near the edge of two ways that it goes by what he did before, the host may begin with the other one
 			for shows: Array in of:
-				shows[0] = (shows[0] as Vector2i).y
+				var first: Vector2i = shows[0]
+				shows[0] = first.y
 		check_eq(turns[1], turns[0], what + "and another sees each of his turns")
 		_free_rig(r)
 
