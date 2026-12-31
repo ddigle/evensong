@@ -73,7 +73,7 @@ const SHARD_LIGHT: float = 0.16
 const SHRINES: Dictionary[int, int] = {WorldData.PLACEABLE_SHRINE: WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE: WorldData.PLACEABLE_ASH_SHRINE_BROKEN}
 ## What a player puts down and takes up again.
 const THINGS: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_ALCHEMY, WorldData.PLACEABLE_WORKBENCH, WorldData.PLACEABLE_ANVIL,
-	WorldData.PLACEABLE_CHEST, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_CIRCLE, WorldData.PLACEABLE_RELIC]
+	WorldData.PLACEABLE_CHEST, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_LANTERN_OUT, WorldData.PLACEABLE_CIRCLE, WorldData.PLACEABLE_RELIC]
 const ORES: Array[Color] = [ROCK, Color(0.85, 0.42, 0.2), Color(0.62, 0.66, 0.74), Color(0.86, 0.88, 0.95)]  # by Walls.ORE_*
 
 enum Kind { NONE, HIT, BREAK, PUT }

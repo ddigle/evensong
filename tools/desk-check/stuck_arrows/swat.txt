@@ -1,0 +1,1 @@
+script|swat.gd|--map=new --seed=8 --class=paladin --start-map=dungeon --test-no-spawns --test-no-creatures

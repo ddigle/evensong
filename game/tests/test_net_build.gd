@@ -723,6 +723,14 @@ func _check_build_requests() -> void:
 	check(m.refused(WorldItems.WHY_REACH) - reach_f == 1 and not Walls.is_open_door(data, Vector2i(67, 53)),
 		"F on a door 3 tiles off: out of reach (from the host's player), still closed")
 	m.player.teleport(feet_in(Vector2i(66, 54)))
+	# R124: the same request at a lantern that was put out lights it, for everybody.
+	var lantern: Vector2i = Vector2i(65, 54)
+	var stood: int = data.get_value(WorldData.Layer.PLACEABLE, lantern)
+	r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, lantern, WorldData.PLACEABLE_LANTERN_OUT), Config.MAP_SURFACE)
+	refill(m)
+	run_one(r, m, req(NetProtocol.Op.DOOR, lantern))
+	check(stood == WorldData.PLACEABLE_NONE and data.get_value(WorldData.Layer.PLACEABLE, lantern) == WorldData.PLACEABLE_LANTERN, "F lit the lantern that was out")
+	r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, lantern, WorldData.PLACEABLE_NONE), Config.MAP_SURFACE)
 	var wrong_f: int = m.refused(WorldItems.WHY_WRONG_MAP)
 	var fmap: NetProtocol.InputFrame = req(NetProtocol.Op.DOOR, Vector2i(67, 53))
 	fmap.map = Config.MAP_DUNGEON
