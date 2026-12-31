@@ -26,6 +26,7 @@ func _go() -> void:
 	var tag: String = "night" if "--time=night" in OS.get_cmdline_args() + OS.get_cmdline_user_args() else "day"
 	await _wait(200)
 	var tower: SolidStage.Seen = null
+	var hung: SolidStage.Seen = null
 	for i: int in Solids3D.TOWERS.size():
 		if tower != null:
 			stage.drop(tower)
@@ -33,7 +34,7 @@ func _go() -> void:
 		tower = stage.make(Solids3D.TOWERS[i], foot)
 		_main.world.entities.add_child(tower.sprite)
 		if i == Solids3D.TOWERS.size() - 1:
-			var hung: SolidStage.Seen = stage.make(Solids3D.BELL, foot)
+			hung = stage.make(Solids3D.BELL, foot)
 			tower.hang(hung.sprite, Solids3D.BELL_AT)
 			_main.world.entities.add_child(hung.sprite)
 		for what: String in FROM:
@@ -46,7 +47,7 @@ func _go() -> void:
 			await _shot("%s_%d_%s" % [tag, i, what])
 	p.teleport(Arena.spawn_feet(o + FROM["front"]))
 	await _wait(50)
-	stage.strike(stage.all().back())
+	stage.strike(hung)
 	for i: int in 6:
 		await _wait(12)
 		await _shot("%s_ring_%d" % [tag, i])

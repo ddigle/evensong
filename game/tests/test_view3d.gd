@@ -1290,7 +1290,7 @@ func _check_bell(view: View3D) -> void:
 		view.main.world.entities.add_child(tower.sprite)
 		view.solids.follow(0.0)
 		var box: AABB = view.solids.shown[tower].mesh.get_aabb()
-		check(box.position.x > -1.6 and box.end.x < 1.6 and box.position.z > -1.75 and box.end.z < 1.9 and box.position.y > -0.05, "%s stands in its 3 x 2 cells (%s)" % [key, box])
+		check(box.position.x > -1.6 and box.end.x < 1.6 and box.position.z > -1.75 and box.end.z < 1.75 and box.position.y > -0.05, "%s stands in its 3 x 2 cells (%s)" % [key, box])
 		check(box.end.y >= tall, "and is no lower than the one before (%.2f)" % box.end.y)
 		tall = box.end.y
 	var bell: SolidStage.Seen = stage.make(Solids3D.BELL, foot)
