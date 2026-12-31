@@ -1,7 +1,7 @@
 class_name Belfry
 extends RefCounted
-## The village's great favour (docs/design/life-days.md; that it is a bell tower ● R126, the rest ○): once all four villagers live in the village and the altar
-## is at its last tier, a site is staked out at dawn, and for each of STAGES stages each of the four asks for one share, handed over whole, to him, in any
+## The village's great favour (docs/design/life-days.md; that it is a bell tower ● R126, the rest ○): the dawn after all four villagers have come to live in the
+## village (the altar's second tier) a site is staked out, and for each of STAGES stages each of the four asks for one share, handed over whole, to him, in any
 ## order. With the four of a stage given the tower is a stage further at the next dawn. No day limit, nothing fails, nothing is lost. When it stands, its bell
 ## rings as every evening begins, and is heard in the dungeons too. The bell tells the hour and does nothing else (● R126).
 ## One number among the villagers' favours says it all (WorldProgress.tales by KEY, as LampHelp's): the stage whose shares come in now times SIXTEEN, and a bit
@@ -107,7 +107,7 @@ static func dawn(data: WorldData) -> bool:
 	if p == null or not AT.has(Village.kind_of(data)) or stands(p):
 		return false
 	var at: int = stage(p)
-	if at == 0 and not (p.altar_tier >= Config.ALTAR_TIER_MAX and VillagerTalk.IDS.all(func(id: StringName) -> bool: return VillagerTalk.lives(data, id))):
+	if at == 0 and not VillagerTalk.IDS.all(func(id: StringName) -> bool: return VillagerTalk.lives(data, id)):
 		return false
 	if at > 0 and not left(p).is_empty():
 		return false

@@ -208,7 +208,7 @@ func show_tale(id: StringName, on: bool) -> void:
 ## The bell tower at the stage `p` has it at, with this stage's shares lying before it, once its site is staked out (Belfry). A stage that came while it is
 ## looked at rises like a house.
 func show_belfry(p: WorldProgress) -> void:
-	var at: int = Belfry.stage(p) if kind != Village.Kind.NONE and _raised.get(Belfry.PLOT, false) else 0
+	var at: int = maxi(Belfry.stage(p), 1) if kind != Village.Kind.NONE and _raised.get(Belfry.PLOT, false) else 0  # (a session's guest is not told the stage yet)
 	var given: Array[StringName] = []
 	if at > 0:
 		given = Belfry.given_by(p)

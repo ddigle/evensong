@@ -234,7 +234,16 @@ func _check_played(kind: int) -> void:
 	main.talk_to(&"farmer")
 	_look(main)
 	check(Belfry.given(p, &"farmer") and yard._tower_piles.size() == 1 and _told(main).has(NamesKo.tower_gave(_share(&"log", 20), 3)), "%s: his share lies there" % name)
+	check(main._favour_unsaved, "%s: and is written down" % name)
 	check(not _dawn(main).has(NamesKo.tower_dawn(2, way)) and yard._tower == 1, "%s: a dawn with three open: no further" % name)
+	var saved: WorldSave.Saved = WorldSave.read(main.capture_world())
+	var again: WorldData = saved.maps[Config.MAP_SURFACE]
+	check(saved.ok() and not Village.refit(again) and Village.raised(again, Belfry.PLOT) and again.progress.tale(Belfry.KEY) == p.tale(Belfry.KEY),
+		"%s: saved and read: the site and his share are there (%d, %d)" % [name, again.progress.tale(Belfry.KEY), p.tale(Belfry.KEY)])
+	p.tales.erase(Belfry.KEY)
+	_look(main)
+	check(yard._tower == 1, "%s: a guest, who is not told its stage, sees at least the stakes" % name)
+	p.tales[Belfry.KEY] = again.progress.tale(Belfry.KEY)
 	for stage: int in range(1, Belfry.STAGES + 1):
 		for id: StringName in Belfry.left(p):
 			var r: VillagerTalk.Request = Belfry.share(p, id)

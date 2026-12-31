@@ -3051,6 +3051,7 @@ func talk_to(id: StringName) -> void:
 func _gave_share(id: StringName, r: VillagerTalk.Reply) -> void:
 	var left: int = Belfry.left(world_progress()).size()
 	print("EVENSONG_BELFRY share=%s item=%s n=%d stage=%d left=%d" % [id, r.share.item, r.share.count, Belfry.stage(world_progress()), left])
+	_favour_unsaved = true
 	folk.say(id, r.text)
 	_hand_over(id, r.share, false)
 	if hud != null:
