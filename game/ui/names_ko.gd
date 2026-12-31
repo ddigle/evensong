@@ -1150,6 +1150,9 @@ const ROAD_GIFT: String = "순례자가 제단 곁에 {item} 두고 떠났습니
 const ROAD_SILVER: String = "은화 {n}닢을"  # in place of the item, on a night he has no lamp to thank for
 const ROAD_LAMP: String = "순례길에 등불이 섰습니다 · 이 구간에 {n}개 남았습니다"
 const ROAD_STRETCH: String = "순례길 한 구간이 밝아졌습니다"
+## R124: a lamp of it was put out, which way from him and how it burns again; and it does, by somebody's hand. PROVISIONAL words.
+const ROAD_OUT: String = "순례길의 등불이 꺼졌습니다 · {way} · 곁에서 {key}로 다시 켭니다"
+const ROAD_RELIT: String = "순례길의 등불을 다시 켰습니다"
 ## What he tells: a line of his night's own first, then these in turn.
 const PILGRIM_TALES: Array[String] = [
 	"누가 이 등불을 세웠습니까? 멀리서 보고 따라왔습니다.",
@@ -1211,6 +1214,10 @@ const COMPASS: PackedStringArray = ["동쪽", "남동쪽", "남쪽", "남서쪽"
 ## Where a bag on another map than the respawn's lies.
 const BAG_MAPS: Dictionary[int, String] = {Config.MAP_SURFACE: "지상", Config.MAP_DUNGEON: "던전 안", Config.MAP_DUNGEON2: "타락한 던전 안"}
 const BAG_NEAR: String = "바로 곁"
+
+
+static func road_out(way: Vector2) -> String:
+	return ROAD_OUT.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())], "key": GameSettings.action_label(&"interact")})
 
 
 ## The note for the plots `ids` that wait (each name once).

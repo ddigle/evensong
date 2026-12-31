@@ -11,7 +11,7 @@ extends RefCounted
 ## stroked (VillageBeasts), on this machine only too. GRINDSTONE, PINWHEEL: the smith's and the miller's new things (VillageTales): the first the
 ## host's to give in a session (SessionHost._hone), the second on this machine only. TABLE: the innkeeper's, likewise (Main.read_table). TOMB:
 ## the second dungeon's tomb, shut (Tomb.press) or empty (Tomb.renew): in a session the host's, asked for as a pick up.
-enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE, PINWHEEL, TOMB, TABLE, LAMP }
+enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE, PINWHEEL, TOMB, TABLE, LAMP, LANTERN }
 ## What F does at a villager's new thing (VillageTales.PRESSED), by whose it is.
 const THINGS: Dictionary[StringName, Does] = {&"smith": Does.GRINDSTONE, &"miller": Does.PINWHEEL, &"innkeeper": Does.TABLE}
 
@@ -36,6 +36,8 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 		return Does.CHEST
 	if Building.door_cell(d, c) != Walls.NO_CELL:
 		return Does.DOOR
+	if Building.lamp_out(d, c):
+		return Does.LANTERN
 	if Crafting.station_aimed(d, p.sim_position, c) != null:
 		return Does.STATION
 	if Tomb.sealed_at(d, c):
