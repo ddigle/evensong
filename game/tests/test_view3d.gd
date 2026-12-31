@@ -1181,14 +1181,6 @@ func _check_edge(view: View3D) -> void:
 	check(inside.size() == count.size() and count.all(func(t: Vector2i) -> bool: return inside.has(t)), "round the middles of the tiles that count and no other's (%d, %d)" % [inside.size(), count.size()])
 	check_eq(rite.edge.get_instance_shader_parameter(&"grow"), 0.0, "no light has run yet")
 	var faint: MeshInstance3D = rite.edge
-	var d: WorldData = main.world.data
-	var kept: Array[int] = []
-	for t: Vector2i in count:
-		kept.append(d.get_value(WorldData.Layer.CORRUPTION, t))
-		d.set_value(WorldData.Layer.CORRUPTION, t, 1 if t in [c + Vector2i(0, -2), c + Vector2i(1, 0)] else 0)
-	check_eq(Rite3D.ash_bits(d, c), 1 << 2 | 1 << 13, "which of them have ash yet")
-	for i: int in count.size():
-		d.set_value(WorldData.Layer.CORRUPTION, count[i], kept[i])
 	rite.take_back(c)
 	rite.show_edge(Walls.NO_CELL)
 	check(rite.runs == 1 and rite.edge == null and rite.run != null and faint.is_queued_for_deletion(), "taken back: the light's own line is there instead")

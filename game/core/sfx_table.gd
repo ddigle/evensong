@@ -9,6 +9,8 @@ extends RefCounted
 ## the tour, and (optional) semitones off the files' own pitch.
 enum Col { LEVEL, VOICES, WEIGHT, FILES, LABEL, SEMITONES }
 
+const STRUCK: String = "impactPunch_medium_000,impactPunch_medium_001,impactPunch_medium_002,impactPunch_medium_003,impactPunch_medium_004"
+
 const EVENTS: Dictionary[StringName, Array] = {
 	# a body: walking, weapons, tools
 	&"step_grass": [-40.0, 4, 0, "footstep_grass_000,footstep_grass_001,footstep_grass_002,footstep_grass_003,footstep_grass_004", "발걸음 (풀)"],
@@ -20,6 +22,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"swing": [-29.0, 3, 0, "swish_2,swish_4,swish_5,swish_6", "도구 헛손질"],
 	&"pickaxe_swing": [-26.0, 3, 1, "swish_4,swish_5,swish_6,swish_8", "곡괭이 휘두르기", -5.0],
 	&"bow_draw": [-33.0, 2, 0, "tree_creak", "활시위를 당김", 7.0],
+	&"bow_draw_third": [-28.0, 1, 1, "bow_heavy", "활시위를 당김 (셋째 화살)"],
 	&"bow": [-26.0, 3, 1, "pluck_001,pluck_002", "활 쏘기"],
 	&"magic": [-26.0, 3, 1, "glass_001,glass_002,glass_003", "인도자: 빛 쏘기"],
 	&"throw": [-28.0, 3, 1, "swish_4,swish_6", "병 던지기", -3.0],
@@ -35,7 +38,9 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"pour": [-27.0, 2, 1, "tiny_vial_glass_uncork_01", "성수 뿌리기"],
 	&"channel": [-25.0, 2, 1, "magical_3", "성기사 정화 기도"],
 	&"hit": [-21.0, 5, 1,
-		"impactPunch_medium_000,impactPunch_medium_001,impactPunch_medium_002,impactPunch_medium_003,impactPunch_medium_004", "적이 맞음"],
+		STRUCK, "적이 맞음"],
+	&"hit_second": [-21.0, 5, 1, STRUCK, "적이 맞음: 이어서 둘째 (다음이 셋째)", 4.0],
+	&"hit_second_3": [-21.0, 5, 1, STRUCK, "적이 맞음: 이어서 둘째, 덜 높게 (안 쓰임)", 3.0],
 	&"blow_iron": [-29.0, 1, 0, "wm_hammer_02", "때림: 철 무기 (맞는 소리 위에)", -8.0],
 	&"blow_silver": [-29.0, 1, 0, "wm_metal_hit_04", "때림: 은 무기 (맞는 소리 위에)", 4.0],
 	&"hurt": [-18.5, 3, 2, "impactPunch_heavy_000,impactPunch_heavy_001,impactPunch_heavy_002,impactPunch_heavy_003,impactPunch_heavy_004",

@@ -139,6 +139,11 @@ static var guess: Callable
 static var digs: Callable
 ## Whether the third blow of the local player's shows now (ThirdHit's burst; CombatView._tell_third).
 static var third_shown: bool = false
+## Whether his last that met somebody was the second of the three, where they are counted (ThirdHit.second; a guest's machine does not know).
+static var second_shown: bool = false
+## PROVISIONAL (nobody has listened yet): what a foe sounds like as his second blow in a row meets it, higher than ever, that the next is known to be the third
+## while he can still choose whom it meets. By the table's semitones: &"hit_second" 4, &"hit_second_3" 3; &"hit": as any other, off.
+const SECOND_HIT: StringName = &"hit_second"
 
 ## How many times each event happened (one EVENSONG_FEEL line when the node leaves: the record that the effects fired).
 var played: Dictionary[StringName, int] = {}
@@ -200,11 +205,15 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	var far: float = me.sim_position.distance_to(feet)
 	if boss and killed and far <= Config.SHAKE_NEAR_PX:
 		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)
+		if mine and not poison:
+			Rumble.feel(Rumble.Motor.MINE, Config.SHAKE_BOSS_DEATH)
 	elif mine:
 		var weighs: Array = Config.BLOW_WEIGHTS[own]
 		var kills: float = weighs[1]
 		var shakes: float = kills if killed else weighs[0]
 		var holds: int = weighs[3]
+		if not poison:
+			Rumble.feel(Rumble.Motor.MINE, shakes)
 		if holds > 0:
 			_live._count(&"own_hit")
 			_hold(me, holds)
@@ -230,6 +239,11 @@ static func foe_held(host: CanvasItem, feet: Vector2, toward: Vector2, by: int, 
 	if own >= 0:
 		var holds: int = Config.BLOW_WEIGHTS[own][3]
 		_hold(me, holds / 2)
+
+
+## The sound of a foe that lost HP and lives, by who struck it and how (`poison`: that did).
+static func struck_sound(by: int, how: HereticSim.Struck, poison: bool) -> StringName:
+	return SECOND_HIT if second_shown and not poison and own_blow(local_player(), by, how) in [HereticSim.Struck.BY_HAND, HereticSim.Struck.AFAR] else &"hit"
 
 
 ## Whether a blow was the local player `me`'s: its HereticSim.Struck, or -1. `by` and `how`: HereticSim's hurt_by and hurt_how.
@@ -319,8 +333,10 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 			_live._mail(p, side_of(from, p.sim_position))
 	if me and downed:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED)
+		Rumble.feel(Rumble.Motor.TAKEN, Config.SHAKE_DOWNED)
 	elif me:
 		PlayerCamera.add_trauma(hurt_shake(before - hp), HURT_SHAKES.y)
+		Rumble.feel(Rumble.Motor.TAKEN, hurt_shake(before - hp))
 
 
 static func hurt_shake(lost: int) -> float:
@@ -355,6 +371,7 @@ static func swatted(p: Player, at: Vector2) -> void:
 		var holds: int = weighs[3]
 		p.hold_pose(holds)
 		PlayerCamera.raise_trauma(shakes)
+		Rumble.feel(Rumble.Motor.MINE, shakes)
 
 
 ## The hat of `p` kept on what he was at when a blow landed (Player._show_held): said over the number of what it took, for himself only.
@@ -408,6 +425,7 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 			and me.sim_position.distance_to(at) <= Config.OWN_HIT_REACH_PX + Config.TILE:
 		_live._count(&"own_chip")
 		PlayerCamera.add_trauma(Config.SHAKE_CHIP)
+		Rumble.feel(Rumble.Motor.MINE, Config.SHAKE_CHIP)
 
 
 ## A loss of `amount` HP on a foe poisoned now or at the last look is taken for its poison tick (PROVISIONAL: no client sees
@@ -578,7 +596,7 @@ func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 	if not ev.is_empty():
 		_metal_turn = (_metal_turn + 1) % METAL_PITCHES.size()
 		_count(ev)
-		Sfx.play(ev, feet, METAL_PITCHES[_metal_turn])
+		Sfx.play(ev, feet, SfxTable.semitones(SECOND_HIT) if second_shown else METAL_PITCHES[_metal_turn])
 	if gleam == NO_GLEAM and (not bits or ev != &"blow_silver") or not _room():
 		return
 	var away: Vector2 = MapCam.now.in_picture(me.sim_position.direction_to(feet))
