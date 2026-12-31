@@ -3,8 +3,9 @@ extends MultiMeshInstance3D
 ## View only: an arrow that met a wall, a tree or a pillar stays in it a while, and one that flew its whole way stands in the ground: the fight leaves its
 ## traces, and he sees by them where he shot past (docs/design/combat.md, "박힌 화살"). The crossbows' too, darker than any that still flies. Nothing else
 ## knows of them: nobody picks one up, none is saved or sent. A guest sees them by the ends of the shots he is told of anyway.
-## Through a camera of whole dots (MapCam.dotted) it draws those that fly as well, all of them four times as fine (ShotArt's "fine", fine_arrow.gdshader).
-## All in one draw (stuck.gdshader). What it stood in gone, it goes too. A warning on the ground lies over them: the flat game's by that shader, a wide
+## Through a camera of whole dots (MapCam.dotted) it draws those that fly as well, all of them four times as fine (ShotArt's "fine",
+## fine_arrow.gdshader, fine_flight.gdshader).
+## All that stand in one draw (stuck.gdshader). What it stood in gone, it goes too. A warning on the ground lies over them: the flat game's by that shader, a wide
 ## dungeon's (DeepWarn) for being drawn after them.
 
 ## PROVISIONAL (to be seen: 4 and 8): how long one stays, the last of it fading (seconds). Static, for the films.
@@ -48,7 +49,6 @@ const UNEVEN: Array[float] = [0.0, 2.0, -2.0, 1.0, -1.0]
 const SIDE: float = 27.0  # stuck.gdshader's CELL
 const ENEMY: float = 32.0  # its picture; from STANDS on standing()'s: the player's, then the foes'
 const STANDS: float = 64.0
-const FLIES: float = 2.0  # fine_arrow.gdshader's
 const WOOD: Array[Color] = [Color("ce965e"), Color("ae7344")]  # as the flying ones have them: the shaft, and it between the feathers
 const FEATHERS: Array[Color] = [Color("f9edd5"), Color("f1ddb3")]
 const FEATHERS_FOE: Array[Color] = [Color("c42a24"), Color("8f1a1a")]
@@ -77,6 +77,7 @@ const NONE: Vector2i = Vector2i(-1, -1)
 
 static var _look: ShaderMaterial
 static var _fine: ShaderMaterial
+static var _flight: ShaderMaterial
 static var _standing: ImageTexture
 
 var arrows: Array[Arrow] = []
@@ -90,12 +91,16 @@ var _bolts: Dictionary[int, BossFight.Bolt] = {}
 var _charging: Dictionary[int, Vector2] = {}  # which way
 var _clock: float = 0.0
 var _stood: int = 0
+var _air: MultiMeshInstance3D = MultiMeshInstance3D.new()  # those that fly
 
 
 func _init() -> void:
 	name = &"Stuck3D"
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	visible = false
+	_air.name = &"Air"
+	_air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_air)
 
 
 func setup(data: WorldData, ground: Ground3D) -> void:
@@ -107,20 +112,31 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 		_look.set_shader_parameter(&"arrows", ShotArt.sheet("arrow"))
 		_look.set_shader_parameter(&"standing", standing())
 		_look.set_shader_parameter(&"enemy", HereticArt.texture(HereticArt.text(HereticArt.fx_row("bolt"), "file")))
-		_fine = ShaderMaterial.new()
-		_fine.shader = View3D.shader("res://view3d/fine_arrow.gdshader")
-		_fine.set_shader_parameter(&"fine", ShotArt.sheet("fine"))
-		_fine.set_shader_parameter(&"dots", MapCam.DOTS_PX)
+		_fine = _dotted("res://view3d/fine_arrow.gdshader")
+		_flight = _dotted("res://view3d/fine_flight.gdshader")
+	multimesh = _many(MOST, _look)
+	_air.multimesh = _many(FLYING, _flight)
+
+
+static func _dotted(by: String) -> ShaderMaterial:
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = View3D.shader(by)
+	m.set_shader_parameter(&"fine", ShotArt.sheet("fine"))
+	m.set_shader_parameter(&"dots", MapCam.DOTS_PX)
+	return m
+
+
+static func _many(count: int, look: ShaderMaterial) -> MultiMesh:
 	var q: QuadMesh = QuadMesh.new()
 	q.size = Vector2.ONE * SIDE * Ground3D.PX
-	q.material = _look
+	q.material = look
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = q
-	mm.instance_count = MOST + FLYING
+	mm.instance_count = count
 	mm.visible_instance_count = 0
-	multimesh = mm
+	return mm
 
 
 ## The frame's look at arena `a`: what flew the last time and flies no more stands where it stopped. `view`: whose pictures of the shots may stand aside.
@@ -184,12 +200,12 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 	flying.clear()
 	if a == null or not MapCam.now.dotted:
 		return
+	for b: BossFight.Bolt in a.bolts:  # first: if there are too many, he sees those that come at him
+		_flies(b.pos, b.dir, true)
 	for s: Arena.Shot in a.shots:
 		if draws(s):
 			var aside: Vector2 = view.aside_of(s) if view != null else Vector2.ZERO
 			_flies(s.pos, s.dir, false, MapCam.now.on_map(aside * Vector2(1.0, 0.0)), -aside.y)
-	for b: BossFight.Bolt in a.bolts:
-		_flies(b.pos, b.dir, true)
 
 
 ## One that flies along `way` over `at`, drawn `off` (world px) and `over` (px) from there.
@@ -342,7 +358,8 @@ func _lay() -> void:
 		var high: float = s.high if s.cell != NONE else lerpf(Config.SHOT_DRAW_LIFT_PX, 0.0, k)
 		# its middle: back from where it goes in, along the picture
 		var back: Vector2 = Vector2.from_angle(angle) * (IN_WALL if s.cell != NONE else BACK * k)
-		var where: Vector3 = _ground.at(at, high * up) + MapCam.now.turned(Vector3(-back.x, back.y * up, 0.0)) * Ground3D.PX
+		var rises: float = 1.0 / cos(MapCam.now.angle) if MapCam.now.dotted else up  # a picture dot for dot is not foreshortened
+		var where: Vector3 = _ground.at(at, high * up) + MapCam.now.turned(Vector3(-back.x, back.y * rises, 0.0)) * Ground3D.PX
 		s.place = Transform3D(_faces(up, angle if turned else 0.0), where)
 		s.look = Color(picture, clampf((stay_of(s) - age) / FADE, 0.0, 1.0), FOES if s.foes else MINE_DOWN if stands else MINE, IN_WALL if s.cell != NONE else SIDE)
 		multimesh.set_instance_transform(i, s.place)
@@ -350,10 +367,11 @@ func _lay() -> void:
 	for i: int in flying.size():
 		var s: Arrow = flying[i]
 		s.place = Transform3D(_faces(up, 0.0), _ground.at(s.at, s.high * up))
-		s.look = Color(_picture(s, ShotArt.column_of(s.way)), 1.0, FLIES + 1.0, SIDE)
-		multimesh.set_instance_transform(arrows.size() + i, s.place)
-		multimesh.set_instance_custom_data(arrows.size() + i, s.look)
-	multimesh.visible_instance_count = arrows.size() + flying.size()
+		s.look = Color(_picture(s, ShotArt.column_of(s.way)), 1.0, 1.0, SIDE)
+		_air.multimesh.set_instance_transform(i, s.place)
+		_air.multimesh.set_instance_custom_data(i, s.look)
+	multimesh.visible_instance_count = arrows.size()
+	_air.multimesh.visible_instance_count = flying.size()
 
 
 ## Which picture `s` has as it flies along `column`'s way: a crossbow's has one for all of them, but in whole dots.
