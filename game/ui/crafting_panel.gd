@@ -78,7 +78,7 @@ const SKILL_ROW_GAP: int = 2
 const MORE_H: int = 12
 const MORE_UP: String = "▲ %d"
 const MORE_DOWN: String = "▼ %d"
-## IMPL (by eye): a new row (FreshRows): a bar at its left and a tint, much brighter for so many ticks after it came. No word on it: with one the panel
+## PROVISIONAL (not seen on a screen yet): a new row (FreshRows): a bar at its left and a tint, much brighter for so many ticks after it came. No word on it: with one the panel
 ## reaches over the bag, and shows two rows less (measured: 8 of the anvil's 18, not 10).
 const NEW_BAR_W: int = 2
 const NEW_TINT: float = 0.14

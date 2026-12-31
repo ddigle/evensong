@@ -9,6 +9,7 @@ const VIEW: Vector2i = Vector2i(480, 270)
 func run() -> Array[String]:
 	_check_what_is_new()
 	_check_who_knows()
+	_check_guest()
 	_check_in_place()
 	_check_second_click()
 	_check_marks()
@@ -82,6 +83,33 @@ func _check_who_knows() -> void:
 	bare.note_seen(&"ore_copper")
 	rows.look(bare, "paladin")
 	check_eq(rows.count(Crafting.ANVIL), 1, "once he has, it has")
+
+
+## A guest: what the host's inventories bring, as they are sent (SessionClient.take_inventory), with his character loaded here before them and without; and what he has made there,
+## which comes with a later one, his window open.
+func _check_guest() -> void:
+	for loaded: bool in [true, false]:
+		var label: String = "a guest, his character %s" % ("loaded" if loaded else "not here yet")
+		var hosts: Inventory = _bag([&"ore_silver"] as Array[StringName])
+		hosts.add(&"ore_silver", 3)
+		var mine: Inventory = _bag([&"ore_silver"] as Array[StringName]) if loaded else Inventory.new()
+		mine.note_seen(&"sword")
+		var rows: FreshRows = FreshRows.new()
+		rows.look(mine, "paladin")
+		SessionClient.take_inventory(mine, NetProtocol.decode_inventory(NetProtocol.encode_inventory(hosts, 0)), 0)
+		rows.look(mine, "paladin")
+		check(rows.count(Crafting.ANVIL) == 0 and rows.count(Crafting.WORKBENCH) == 0, label + ": nothing is new as he comes in")
+		var panel: CraftingPanel = _panel(mine, "paladin", rows)
+		mine.changed.connect(panel.refresh)  # as the HUD does
+		var bar: Crafting.Recipe = Crafting.recipe(&"ingot_silver")
+		panel.selected = panel.recipes.find(bar)
+		var at: Vector2 = Vector2(panel.row_rect(panel.selected).get_center())
+		check(Crafting.craft(bar, "paladin", hosts).ok(), "setup: the host made it")
+		SessionClient.take_inventory(mine, NetProtocol.decode_inventory(NetProtocol.encode_inventory(hosts, 0)), 0)
+		panel.came(rows.look(mine, "paladin"))
+		check_eq(rows.count(Crafting.ANVIL), SILVER.size() + 1, label + ": what the host made for him opens its rows")
+		check(panel.recipes[panel.row_at(at)] == bar and panel.recipes[panel.row_at(at) + 1].id == &"sword_t2", label + ": under the one he pressed, which stays where it was")
+		panel.close()
 
 
 func _rows(names: String) -> Array[Crafting.Recipe]:
