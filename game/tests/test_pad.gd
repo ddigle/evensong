@@ -560,6 +560,14 @@ func _check_main() -> void:
 	await await_frames(2)
 	check(p.inventory.stack_at(9) == null and p.inventory.count_of(&"stone_a") == 6 and main.world.data.drops.size() == lying + 1, "LT in the bag: the framed stack goes down, not the one in hand")
 	check(main.hud.open and not Input.is_action_pressed(&"demolish"), "the bag stays open, nothing is taken down behind it")
+	main.hud.hover_at(main.hud.pad_at)
+	for rune: int in 2:  # what is inscribed never goes down: its card offers nothing
+		var sword: ItemStack = ItemStack.new(&"sword", 1, 0)
+		sword.rune = rune
+		p.inventory.slots[9] = sword
+		await await_frames(2)
+		check_eq(str(main.hud.card_now().blocks).contains("LT: 내려놓기"), rune == 0, "a sword with rune %d" % rune)
+	p.inventory.slots[9] = null
 	# Down with the bag open: it closes over the prompt, and A held gives up, as that says.
 	p.vitals.life = Vitals.Life.DOWN
 	p.vitals.life_ticks = 0

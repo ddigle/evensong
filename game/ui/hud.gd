@@ -1759,7 +1759,7 @@ func card_now() -> InfoCard.Content:
 			c2.line(NamesKo.hint("swap"), InfoCard.keys())
 		elif slot == inventory.selected and not stack.worn() and not Pad.on and not crafting.is_open():  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), InfoCard.keys())  # R83 (together-8): the held stack goes down on the aimed tile
-		if Pad.on and Pad.can_drop() and not stack.worn() and not crafting.is_open():
+		if Pad.on and Pad.can_drop() and not stack.worn() and stack.inscription() == 0 and not crafting.is_open():
 			c2.line(NamesKo.hint("pad_drop"), InfoCard.keys())  # its own button: any slot of the bag
 		if player.heal_key_on and Potions.effect_of(stack.id) == Potions.Effect.HEAL:
 			c2.line(NamesKo.hint("heal"), InfoCard.keys())
