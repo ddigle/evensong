@@ -2,7 +2,7 @@
 
 생성 도구 없이 코드로 만들었다(생성 0회). 건물·나무·소품·제단은 입체 모형을 1픽셀에 한 번씩 찍은 것이고, 바닥은 832x576 한 장이다. 작은 꽃·풀·밀만 우리 PixelLab 소품(2026-12, `fable-draft/props_small`)을 마을 색으로 바꿔 줄인 것이다.
 
-- `src/ray.py` 입체를 찍는 법(상자·원기둥·원뿔·공, 햇빛과 그림자, 외곽선), `src/kit.py` 색과 재질, `src/houses.py` 건물·풍차 날개·대장간 불, `src/things.py` 소품과 제단 세 단계·불꽃, `src/nature.py` 참나무·나무 10종·덤불·돌, `src/plants.py` 꽃과 풀
+- `src/ray.py` 입체를 찍는 법(상자·원기둥·원뿔·공, 햇빛과 그림자, 외곽선), `src/kit.py` 색과 재질, `src/houses.py` 건물·풍차 날개·대장간 불, `src/things.py` 소품과 제단 세 단계·불꽃, `src/nature.py` 참나무·나무 10종·덤불·돌, `src/plants.py` 꽃과 풀, `src/belfry.py` 종루(● R126)의 다섯 단계 `belfry_0`~`belfry_4`와 따로 흔들리는 종 `belfry_bell`(배치에는 없고 게임이 세운다)
 - `src/ground.py` 바닥 한 장(`ground.png`)과 이어 붙는 풀밭(`grass_macro.png`, 512x512), `src/layout.py` 무엇이 어디에 어느 쪽을 보고 서는가, `src/bake.py` 각도별 그림 묶음, `src/film.py` 미리보기와 걷는 영상(만든 파일만 읽음)
 - `cd src && uv run -q --python 3.14.6 --with pillow --with numpy build.py [--copy] [--debug] [--table] [--fast]` → 검사 → `preview_tier0~2.png`(제단 단계별 낮) → `--copy`면 `game/art/oak_village/`. `!`로 시작하는 줄이 하나라도 있으면 복사하지 않는다. 처음에 40초쯤, 그 뒤에는 바뀐 모형만 다시 찍는다(시스템 임시 폴더의 `oak_village_cache`)
   - 검사: 모든 문·길 끝·부두·우물·게시판·시작 자리에 걸어서 닿는지(4px 칸, 집이 하나도 없을 때와 다 섰을 때), 집터끼리·물·제단과 겹치지 않는지, 텃밭이 제단 빛 안인지, 제단과 문을 가리는 것이 없는지, 물 위나 길 한가운데에 놓인 것이 없는지, 앞뒤 순서가 어긋나지 않는지, 옛 마을과 구별하는 기준 칸

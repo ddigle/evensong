@@ -1,0 +1,2 @@
+script|film.gd|--village=oak --seed=8 --class=paladin --time=day --weather=clear --test-altar-tier=2 --test-no-spawns --test-no-creatures
+script|film.gd|--village=oak --seed=8 --class=paladin --time=night --weather=clear --test-altar-tier=2 --test-no-spawns --test-no-creatures

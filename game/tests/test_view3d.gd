@@ -1274,6 +1274,56 @@ func _check_sails(view: View3D) -> void:
 		view.solids._look(parts[i])
 
 
+## The bell tower's stages stand in the plot, no higher than the last; its bell hangs in it, swings when it is struck, and comes to rest.
+func _check_bell(view: View3D) -> void:
+	var stage: SolidStage = view.solids.stage
+	var foot: Vector2 = view.main.player.sim_position
+	var tower: SolidStage.Seen = null
+	var tall: float = 0.0
+	for key: StringName in Solids3D.TOWERS:
+		if tower != null:
+			stage.drop(tower)
+			tower.sprite.free()
+		if not check(SolidArt.has(key) and Solids3D.mesh(key) != null, "%s is a solid" % key):
+			return
+		tower = stage.make(key, foot)
+		view.main.world.entities.add_child(tower.sprite)
+		view.solids.follow(0.0)
+		var box: AABB = view.solids.shown[tower].mesh.get_aabb()
+		check(box.position.x > -1.6 and box.end.x < 1.6 and box.position.z > -1.75 and box.end.z < 1.9 and box.position.y > -0.05, "%s stands in its 3 x 2 cells (%s)" % [key, box])
+		check(box.end.y >= tall, "and is no lower than the one before (%.2f)" % box.end.y)
+		tall = box.end.y
+	var bell: SolidStage.Seen = stage.make(Solids3D.BELL, foot)
+	tower.hang(bell.sprite, Solids3D.BELL_AT)
+	view.main.world.entities.add_child(bell.sprite)
+	view.solids.follow(0.0)
+	var n: MeshInstance3D = view.solids.shown[bell]
+	var up: float = n.position.y - view.solids.shown[tower].position.y
+	check(up > 4.0 and up < tall - 1.4, "the bell hangs under the roof (%.2f of %.2f)" % [up, tall])
+	view.solids.follow(0.1)
+	check(n.basis.is_equal_approx(Basis.IDENTITY), "still till it is struck")
+	var most: Array[float] = [0.0, 0.0]
+	stage.strike(bell)
+	for i: int in 600:
+		view.solids.follow(1.0 / 60.0)
+		most[int(i >= 120)] = maxf(most[int(i >= 120)], n.basis.get_rotation_quaternion().get_angle())
+	check(most[0] > 0.3 and most[0] < 0.5 and most[1] > 0.02 and most[1] < most[0] * 0.5, "struck: it swings (%.2f), then less (%.2f)" % most)
+	check(n.basis.is_equal_approx(Basis.IDENTITY) and view.solids._bells.is_empty(), "and is still again")
+	for i: int in 3:  # three strokes, 2.5 s apart
+		stage.strike(bell)
+		for k: int in 150:
+			view.solids.follow(1.0 / 60.0)
+			most[0] = maxf(most[0], n.basis.get_rotation_quaternion().get_angle())
+	check(most[0] < 0.6, "struck three times it goes no wilder (%.2f)" % most[0])
+	stage.strike(bell)
+	for e: SolidStage.Seen in [bell, tower] as Array[SolidStage.Seen]:
+		stage.drop(e)
+		e.sprite.free()
+	view.solids.follow(0.1)
+	view.solids.follow(0.1)
+	check(stage.struck.is_empty() and view.solids._bells.is_empty(), "taken down as it rings: nothing is left of it")
+
+
 ## The miller's pinwheel (VillageView.TALES): its sails sit on its hub, as round as they were made, turn by the wind and go with it.
 func _check_pinwheel(main: Main, view: View3D) -> void:
 	var pot: Array = Cards3D.bodies().get(load(Cards3D.EVENING_POT), [&""])
@@ -1567,6 +1617,7 @@ func _check_game() -> void:
 			break
 	check_eq(seen_up, 1, "the well was put up")
 	_check_sails(view)
+	_check_bell(view)
 	await _check_pinwheel(main, view)
 	_check_danced(view)
 	var tree_at: Vector2i = world.fixtures._turning.keys()[0]
