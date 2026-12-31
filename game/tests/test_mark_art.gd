@@ -14,7 +14,7 @@ const FILES: Dictionary[String, Array] = {
 	"shots/arrow": ["03-pixel/fable-shots", Vector2i(17 * 32, 17)], "shots/pierce": ["03-pixel/fable-shots", Vector2i(47 * 32, 47 * 3)],
 	"shots/bolt": ["03-pixel/fable-shots", Vector2i(39 * 32, 39 * 4)], "shots/flask": ["03-pixel/fable-shots", Vector2i(16 * 8, 16 * 3)],
 	"shots/splash": ["03-pixel/fable-shots", Vector2i(55 * 6, 55 * 3)], "shots/fall_arrow": ["03-pixel/fable-shots", Vector2i(5, 15)],
-	"shots/fall_rock": ["03-pixel/fable-shots", Vector2i(27, 9)],
+	"shots/fine": ["03-pixel/fable-shots", Vector2i(96 * 32, 96 * 4)], "shots/fall_rock": ["03-pixel/fable-shots", Vector2i(27, 9)],
 }
 
 

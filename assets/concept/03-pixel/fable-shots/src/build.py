@@ -12,6 +12,7 @@
 import math, shutil, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+import fine
 
 SRC = Path(__file__).parent
 OUT = SRC.parent
@@ -482,6 +483,7 @@ def build():
         "fall_arrow_f01": [[image(FALL_ARROW)]],
         "fall_rock_f01": [[image(r) for r in ROCKS]],
         "splash_f01": [[splash(e, f) for f in range(SPLASH_FRAMES)] for e in range(3)],
+        "fine_f01": fine.rows(),
     }
     for name, rows in sheets.items():
         grid(rows).save(OUT / f"{name}.png")
@@ -589,6 +591,8 @@ def contact(sheets):
         y = put(f"던진 물약: {ko} (4배)", sheets["flask_f01"][e], y, 4) if e == 0 else put(f"{ko} (2배)", sheets["flask_f01"][e], y, 2)
     y = put("떨어지는 돌 (4배)", sheets["fall_rock_f01"][0], y, 4)
     y = put("떨어지는 화살 (4배)", sheets["fall_arrow_f01"][0], y, 4)
+    for i, ko in enumerate(("화살", "석궁 화살", "땅에 선 화살", "땅에 선 석궁 화살")):
+        y = put(f"새 구도: {ko} (32방향 중 8, 2배)", sheets["fine_f01"][i], y, 2, 4)
     for e, ko in enumerate(("회복", "기운", "독")):
         y = put(f"물약이 터짐: {ko} (3배)", sheets["splash_f01"][e], y, 3)
     out.crop((0, 0, out.width, y)).save(OUT / "contact_f01.png")
