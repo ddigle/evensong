@@ -44,6 +44,15 @@ const SKY_SEC: float = 2.5
 ## PROVISIONAL (by eye): the leaves in the air on a still day, and in a full wind.
 const LEAVES: int = 170
 const LEAVES_IN_WIND: int = 700
+## What a speck is in whole dots (bit_look), by its row of ShotArt's "bits": a leaf that turns as it falls, a small cross or a grain of light of what heals, a spark of the
+## holy light's, a plus of a place that heals, a firefly that lights up and goes out, dust in still air, a flake of ash, dust off the ground.
+enum Bit { NONE = -1, LEAF, CROSS, GRAIN, SPARK, PLUS, FLY, MOTE, ASH, DUST }
+## PROVISIONAL (by eye): how fast a leaf turns (pictures a second), and what the colour of some is times that of the others.
+const LEAF_TURNS: float = 6.0
+const TURNS: Dictionary[Bit, float] = {Bit.LEAF: LEAF_TURNS, Bit.FLY: 3.5, Bit.MOTE: 1.5, Bit.ASH: 6.0}  # PROVISIONAL (by eye): the others show theirs once in their life
+const BY_LIGHT: Array[Bit] = [Bit.LEAF, Bit.ASH, Bit.DUST]  # they do not shine
+const LEAF_OTHER: Vector3 = Vector3(0.9, 1.7, 1.0)
+static var _bits: Dictionary[int, ShaderMaterial] = {}
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
 const TURN_NO_MORE: float = 0.8  ## PROVISIONAL (by eye): from the dusk (0.5) to here the figures' shadows on the old maps go back to their flat cards'
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
@@ -103,11 +112,19 @@ const EASE_MOST: float = 2.0
 const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.45, 0.45]
 const NEW_BARE: int = 4
 const NEW_LOW: float = 0.5
-## PROVISIONAL: MA's camera is far off with a narrow look (MapCam.away): the nearest it draws, as a share of that way, and how far behind the player it and the sun's shadows
-## still reach (units).
-const DOTS_NEAR: float = 0.3
+## R130: a picture in whole dots (MapCam.dotted) is as large as its dots make it, whatever the step is, and has no blur, so it has steps of its own: the sun's shadows with a
+## plain edge (DOT_PLAIN; not in a wide dungeon, where no sun throws any), the cheap one without the glow (DOT_CHEAP), and larger dots (DOT_LARGER, MapCam.larger).
+## That shows less of the world, so it is the last. PROVISIONAL (docs/design/art.md).
+const DOT_PLAIN: int = 1
+const DOT_CHEAP: int = 2
+const DOT_LARGER: int = 3
+## PROVISIONAL: MA's camera is far off with a narrow look (MapCam.away): how far behind the player it still draws (units); how high a thing may stand on the ground at the
+## picture's lower edge, and how low that may lie at its upper one, for the sun's shadows to be right there (_shade_reach).
 const DOTS_FAR: float = 150.0
-const DOTS_SUN: float = 40.0
+const DOTS_TALL: float = 16.0
+const DOTS_LOW: float = 5.0
+## What they reached before that, of the camera's way and behind the player: the whole empty air before it, for which all that stands under it was drawn into them too.
+const DOTS_WAS: Vector2 = Vector2(0.3, 40.0)
 ## From here on the sun's shadows have a plain edge there, and the blur is a box, not a hexagon: in a picture so small it hardly shows.
 const NEW_PLAIN_SHADE: int = 2
 const NEW_PLAIN_BLUR: int = 3
@@ -140,12 +157,15 @@ static var low: bool = false:
 			eased_when.clear()
 		low = v
 		if live != null:
-			live._set_low()  # at once, in a paused game too
+			live._set_low()  # at once, in a paused game too (but for the size of MA's dots: from the next picture on)
+## The sun's shadows over all the air before MA's camera, as they were (BenchTown weighs it).
+static var wide_shade: bool = false
 ## The step of EASE_SCALES it is on: kept over the maps, begun again with another window size.
 static var eased: int = 0
 ## Where another new map stood when it was left; `eased` goes by the steps of the map that is shown.
 static var _eased_on: Dictionary[MapCam, int] = {}
 static var _eased_new: bool = false
+static var _eased_dots: bool = false  # by the steps of a picture in whole dots, which are others than those of the same map seen straight
 ## The window size it was seen in (one picked in the start menu, between two games, begins it again too).
 static var _eased_in: Vector2i = Vector2i.ZERO
 ## When it came down, for the bench's report: [Time.get_ticks_msec(), the step, ms a frame, the graphics card's ms (a full frame at most)].
@@ -195,6 +215,8 @@ var rite: Rite3D
 var fall: Fall3D
 var glints: Glints3D
 var stuck: Stuck3D
+var flames: Flames3D
+var splash: Splash3D
 var takes: Takes3D
 var grows: Grows3D
 var casts: Casts3D
@@ -213,6 +235,7 @@ var altar_lamp: OmniLight3D
 var near_lamp: OmniLight3D  # a faint one the player carries, so that he is never lost in the dark
 var lens: Lens3D
 var _lens_layer: CanvasLayer
+var _even: ColorRect  # MA's picture where its dots are no whole px of the window
 var _over: MeshInstance3D
 var _over_near: MeshInstance3D  # a new map's while it is blurred: the part of it over what stands nearer than the player
 var _over_plain: Material
@@ -278,6 +301,8 @@ func _init(p_main: Main) -> void:
 
 func _exit_tree() -> void:
 	_stop(true)
+	if live == null:
+		_go_by(MapCam.OLD)  # he left while it waited
 	TallSheet.forget()
 	_forget(true)
 	if _town_kept != null:
@@ -308,9 +333,7 @@ func _process(delta: float) -> void:
 		_stop()  # another map, or another world was loaded
 	if on != (live == self):
 		if on and _town_kept == null and not Town3D.is_read(now.data):
-			_curtain.visible = true  # its village comes from the disk, on another thread: the game goes on, the picture is dark
-			_hush(delta)
-			_say_waiting(delta)
+			_wait(now.data, delta)
 			return
 		if on:
 			_start()
@@ -328,6 +351,28 @@ func _process(delta: float) -> void:
 		elif _dusk.visible:  # by short steps: the frame that builds a map is a long one
 			_dusk.color.a = move_toward(_dusk.color.a, 0.0, minf(delta, 1.0 / 30.0) / DUSK_SEC)
 			_dusk.visible = _dusk.color.a > 0.0
+
+
+## The village of `data` comes from the disk, on another thread: the game goes on, the picture is dark. Who walks meanwhile does so by the keys of what he will see.
+func _wait(data: WorldData, delta: float) -> void:
+	_curtain.visible = true
+	_go_by(MapCam.of(data))
+	_ask_friends()
+	_hush(delta)
+	_say_waiting(delta)
+
+
+## In a session anybody may come, as any class.
+func _ask_friends() -> void:
+	if MapCam.now.dotted and main.net != null and main.net.role != NetSession.Role.OFFLINE:
+		TallSheet.ask(Config.CLASSES)
+
+
+## The keys, the words and the window's layout are `look`'s.
+static func _go_by(look: MapCam) -> void:
+	if MapCam.now != look:
+		MapCam.use(look)
+		_lay_out()
 
 
 ## What the HUD says under the curtain is there to read afterwards.
@@ -374,6 +419,7 @@ func _start() -> void:
 	_data = world.data
 	_forget(false)
 	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
+	Solids3D.dress()
 	_lay_out()
 	_take_steps()
 	main.camera.follow()  # how much of the map it shows goes by it too
@@ -483,6 +529,10 @@ func _start() -> void:
 	add_child(stuck)
 	stuck.setup(world.data, ground)
 	stuck.debris = debris
+	flames = Flames3D.new()
+	add_child(flames)
+	splash = Splash3D.new()
+	add_child(splash)
 	casts = Casts3D.new()
 	add_child(casts)
 	casts.setup(ground)
@@ -521,6 +571,15 @@ func _start() -> void:
 	_lens_layer = CanvasLayer.new()
 	_lens_layer.layer = -2  # over the 3D picture, under what is said and the HUD
 	add_child(_lens_layer)
+	_even = ColorRect.new()
+	_even.material = ShaderMaterial.new()
+	(_even.material as ShaderMaterial).shader = shader("res://view3d/even.gdshader")
+	_even.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_even.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_even.visible = false  # (_on_dots)
+	_lens_layer.add_child(_even)
+	if not get_viewport().size_changed.is_connected(_smooth):
+		get_viewport().size_changed.connect(_smooth)
 	lens = Lens3D.new()
 	_lens_layer.add_child(lens)
 	if delve != null:
@@ -538,6 +597,7 @@ func _start() -> void:
 	cards.voice = Node2D.new()
 	cards.speech.add_child(cards.voice)
 	add_child(cards.speech)
+	_ask_friends()
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	_off = Vector2.INF
@@ -584,7 +644,7 @@ func _look_ahead() -> void:
 		if made != null:
 			_keep_delve(made)
 	elif Engine.get_process_frames() % AHEAD_FRAMES == 0:
-		var to: WorldData = DeepAhead.due(_data, main.worlds, main.player.position)
+		var to: WorldData = DeepAhead.due(_data, main.worlds, main.player.position, main.net != null and main.net.role == NetSession.Role.CLIENT)
 		if to != null and (_delve_kept == null or not _delve_kept.is_of(to)):
 			_ahead = DeepAhead.new(to)
 
@@ -651,6 +711,8 @@ static func _lay_out() -> void:
 func _stop(for_good: bool = false) -> void:
 	if live != self:
 		return
+	if _is_new():
+		_eased_on[_place()] = eased
 	live = null
 	if town != null and not for_good:
 		remove_child(town)
@@ -705,8 +767,6 @@ func _stop(for_good: bool = false) -> void:
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	BossFightView.up_of = Callable()
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
-	if _is_new():
-		_eased_on[MapCam.now] = eased
 	if MapCam.now.share > 0.0:
 		set_kinds()
 	MapCam.use(MapCam.OLD)
@@ -727,6 +787,8 @@ func _stop(for_good: bool = false) -> void:
 	fall = null
 	glints = null
 	stuck = null
+	flames = null
+	splash = null
 	takes = null
 	grows = null
 	casts = null
@@ -760,20 +822,34 @@ static func _is_new() -> bool:
 	return MapCam.now.share > 0.0 and not CliOptions.current().bench_without.has("steps")
 
 
+static func last_step() -> int:
+	return DOT_LARGER if MapCam.now.dotted else scales().size() - 1
+
+
+## Whose steps are kept apart: a camera's, and where one looks at every map, those of the dungeons (they are lighter) from the surface's.
+static func _place() -> MapCam:
+	return MapCam.CAVE if MapCam.now.dotted and live != null and live._data.map_id != Config.MAP_SURFACE else MapCam.now
+
+
 ## A map begins on its own steps: an old one where the last old one was, a new one where it was itself, or a step over the other's.
 static func _take_steps() -> void:
 	var fresh: bool = _is_new()
-	if fresh != _eased_new:
+	var dotted: bool = MapCam.now.dotted
+	if dotted != _eased_dots:
+		_eased_on.clear()
+	if fresh != _eased_new or dotted != _eased_dots:
 		eased = 0
 		eased_when.clear()
 	if fresh:
-		eased = _eased_on.get(MapCam.now, maxi(eased - 1, 0))
+		var had: int = _eased_on.get(_place(), 0 if dotted else maxi(eased - 1, 0))
+		eased = mini(had, last_step())
 	_eased_new = fresh
+	_eased_dots = dotted
 
 
 ## Whether the picture is the cheap one: picked, or come down to.
 static func cheap() -> bool:
-	return low or eased >= scales().size() - 1
+	return low or eased >= (DOT_CHEAP if MapCam.now.dotted else scales().size() - 1)
 
 
 ## Whether a new map is without its blur: in whole dots (MapCam.dotted) always, for it would lie between them.
@@ -783,8 +859,11 @@ static func bare() -> bool:
 
 ## How the picture is drawn: as it is meant to be, or cheap.
 func _set_low() -> void:
-	get_viewport().scaling_3d_scale = (NEW_LOW if _is_new() else LOW_SCALE) if low else scales()[eased]
-	var whole: bool = not low and eased < EASE_PLAIN
+	var dotted: bool = MapCam.now.dotted
+	MapCam.larger = MapCam.LARGER if dotted and (low or eased >= DOT_LARGER) else 1.0
+	if not dotted:  # (_on_dots)
+		get_viewport().scaling_3d_scale = (NEW_LOW if _is_new() else LOW_SCALE) if low else scales()[eased]
+	var whole: bool = not low and eased < (DOT_PLAIN if dotted else EASE_PLAIN)
 	env.ssao_enabled = whole and delve == null
 	env.glow_enabled = not cheap() and (town == null or town.glows())
 	lens.visible = not cheap() and not MapCam.now.dotted and town == null and delve == null
@@ -803,7 +882,12 @@ static func set_ways(shade: bool = true, blur: bool = true) -> void:
 	var without: PackedStringArray = CliOptions.current().bench_without
 	shade = shade and not without.has("shade")
 	blur = blur and not without.has("blur")
-	set_kinds(shade and _is_new() and (low or eased >= NEW_PLAIN_SHADE), blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
+	set_kinds(shade and plain_shade(), blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
+
+
+## Whether the sun's shadows have a plain edge on this step.
+static func plain_shade() -> bool:
+	return _is_new() and (low or eased >= (DOT_PLAIN if MapCam.now.dotted else NEW_PLAIN_SHADE))
 
 
 ## The engine's ways with the sun's shadows and its own blur, that hold for all it draws: only the new maps have this blur, so it is the quickest there, which is not
@@ -823,11 +907,13 @@ static func eased_to(step: int, ms: float, gpu_ms: float, due: float) -> int:
 	var full: bool = gpu_ms > due * EASE_FULL and ms > due * EASE_OVER
 	if gpu_ms < EASE_GPU_MS or ms < due * EASE_LATE and not full:
 		return step
-	return mini(step + (2 if ms > due * EASE_FAR and not _is_new() else 1), scales().size() - 1)
+	return mini(step + (2 if ms > due * EASE_FAR and not _is_new() else 1), last_step())
 
 
 ## A new map's step for a card that takes `card_ms` on step `step`, where `due` are wanted.
 static func step_for(step: int, card_ms: float, due: float) -> int:
+	if MapCam.now.dotted:
+		return mini(step + 2, last_step())
 	var to: int = step
 	while to < NEW_BARE - 1 and card_ms * (NEW_FIXED + (1.0 - NEW_FIXED) * pow(NEW_SCALES[to] / NEW_SCALES[step], 2.0)) > due * NEW_FILL:
 		to += 1
@@ -876,7 +962,7 @@ func _ease() -> void:
 ## A frame `ms` after the one before, the graphics card busy `gpu_ms` of it, where `due` ms are wanted: comes down a step when they have
 ## been late for EASE_TIMES * EASE_FRAMES frames. Never up by itself: it would go back and forth.
 func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
-	if low or held or eased >= scales().size() - 1:
+	if low or held or eased >= last_step():
 		return
 	_ease_n += 1
 	if _ease_n <= 0:
@@ -892,6 +978,8 @@ func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
 	var step: int = eased_to(eased, mean, gpu, due)
 	if far or _is_new() and step > eased and mean > due * EASE_FAR:
 		step = step_for(eased, _ease_card / _ease_n, due)
+	if MapCam.now.dotted and delve != null and eased < DOT_PLAIN and step == DOT_PLAIN:
+		step = DOT_CHEAP
 	_ease_n = 0
 	_ease_ms = 0.0
 	_ease_gpu = 0.0
@@ -902,7 +990,10 @@ func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
 	eased = step
 	eased_when.append([Time.get_ticks_msec(), step, mean, gpu])
 	_set_low()
-	print("EVENSONG_VIEW3D eased step=%d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, scales()[step], mean, gpu, get_window().size.x, get_window().size.y])
+	if MapCam.now.dotted:
+		MapCam.fit(_whole_picture())
+	print("EVENSONG_VIEW3D eased step=%d of %d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, last_step(), 1.0 / MapCam.dot_px if MapCam.now.dotted else get_viewport().scaling_3d_scale, mean, gpu, get_window().size.x,
+		get_window().size.y])
 	_ease_begin()
 
 
@@ -1201,7 +1292,7 @@ func _omni(reach: float, c: Color) -> OmniLight3D:
 
 func _build_air() -> void:
 	if cave != null:  # dust in the still air
-		_flies = _specks(70, 9.0, 0.045, Color(0.62, 0.55, 0.47, 0.5))
+		_flies = _specks(70, 9.0, 0.045, Color(0.62, 0.55, 0.47, 0.5), Bit.MOTE)
 		var dm: ParticleProcessMaterial = _flies.process_material as ParticleProcessMaterial
 		dm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 		dm.emission_box_extents = Vector3(18.0, 1.1, 18.0)
@@ -1215,7 +1306,7 @@ func _build_air() -> void:
 		add_child(_flies)
 		hold("cave dust", dm)
 		return
-	_leaves = _specks(LEAVES_IN_WIND, 9.0, 0.075, Color(0.72, 0.33, 0.1, 1.0))
+	_leaves = _specks(LEAVES_IN_WIND, 9.0, 0.075, Color(0.72, 0.33, 0.1, 1.0), Bit.LEAF)
 	var lm: ParticleProcessMaterial = _leaves.process_material as ParticleProcessMaterial
 	lm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	lm.emission_box_extents = Vector3(30.0, 2.0, 30.0)
@@ -1227,7 +1318,7 @@ func _build_air() -> void:
 	_leaves.preprocess = 8.0
 	add_child(_leaves)
 	hold("leaves", lm)
-	_flies = _specks(110, 6.0, 0.05, Color(2.6, 2.1, 0.8, 1.0))
+	_flies = _specks(110, 6.0, 0.05, Color(2.6, 2.1, 0.8, 1.0), Bit.FLY)
 	var fm: ParticleProcessMaterial = _flies.process_material as ParticleProcessMaterial
 	fm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	fm.emission_box_extents = Vector3(26.0, 0.7, 28.0)
@@ -1241,7 +1332,8 @@ func _build_air() -> void:
 	hold("flies", fm)
 
 
-static func _specks(n: int, life: float, size: float, col: Color) -> GPUParticles3D:
+## Loose specks of colour `col`, squares `size` units wide; through a camera of whole dots those that are a `bit` have its small picture instead (speck.gdshader).
+static func _specks(n: int, life: float, size: float, col: Color, bit: Bit = Bit.NONE) -> GPUParticles3D:
 	var p: GPUParticles3D = GPUParticles3D.new()
 	p.amount = n
 	p.lifetime = life
@@ -1263,6 +1355,10 @@ static func _specks(n: int, life: float, size: float, col: Color) -> GPUParticle
 	p.process_material = m
 	var q: QuadMesh = QuadMesh.new()
 	q.size = Vector2(size, size)
+	p.draw_pass_1 = q
+	if bit != Bit.NONE and MapCam.now.dotted:
+		q.material = bit_look(bit)
+		return p
 	var sm: StandardMaterial3D = StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -1270,8 +1366,24 @@ static func _specks(n: int, life: float, size: float, col: Color) -> GPUParticle
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	hold("specks", sm)
 	q.material = sm
-	p.draw_pass_1 = q
 	return p
+
+
+## The look of bit `bit` in whole dots.
+static func bit_look(bit: Bit) -> ShaderMaterial:
+	if not _bits.has(bit):
+		var m: ShaderMaterial = ShaderMaterial.new()
+		m.shader = shader("res://view3d/speck.gdshader")
+		m.set_shader_parameter(&"bits", ShotArt.sheet("bits"))
+		m.set_shader_parameter(&"row", bit)
+		m.set_shader_parameter(&"turns", TURNS.get(bit, 0.0))
+		m.set_shader_parameter(&"glows", 0.0 if BY_LIGHT.has(bit) else 1.0)
+		if bit == Bit.LEAF:
+			m.set_shader_parameter(&"other", LEAF_OTHER)
+		elif bit == Bit.CROSS:
+			m.set_shader_parameter(&"rows", 2)
+		_bits[bit] = m
+	return _bits[bit]
 
 
 func _chimney() -> GPUParticles3D:
@@ -1344,6 +1456,7 @@ func _follow(delta: float) -> void:
 	var fight: Arena = main.arena_here()
 	var shots: CombatView = main.combat_views.get(main.current_map)
 	stuck.follow(fight, flat, delta, shots)
+	splash.follow(fight, ground)
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
@@ -1389,6 +1502,7 @@ func _follow(delta: float) -> void:
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
+	flames.follow(cards)  # after them: a torch that has just come down has its fire at once
 	grows.follow(self, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_signs_mat.set_shader_parameter(&"flat_at", flat.corner)
@@ -1884,8 +1998,9 @@ func meant_at(screen: Vector2) -> Vector2:
 	var who: Vector2 = cards.pointed_at(from, dir, at)
 	if who != Vector2.INF:
 		return who
-	var over: float = ground.at(at, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise).y
-	past = Ground3D.px_of(from + dir * ((from.y - over) / -dir.y)) + Combat.lifted(Config.SHOT_DRAW_LIFT_PX) - at
+	var over: Vector2 = ground.hit(from - Vector3(0.0, Config.SHOT_DRAW_LIFT_PX / MapCam.now.rise * Ground3D.PX, 0.0), dir)  # the ground itself, so far up: on a bank it is not flat
+	if over != Vector2.INF:
+		past = over + Combat.lifted(Config.SHOT_DRAW_LIFT_PX) - at
 	return at
 
 
@@ -1980,12 +2095,12 @@ static func pictured(p: Vector2) -> bool:
 	return live == null or not live.is_inside_tree() or live.get_viewport().get_visible_rect().has_point(live.on_screen(p))
 
 
-## Where a figure whose feet are at world px `p` stands in the picture (about its waist). Behind the camera, or without a picture yet: on the side
+## Where a figure whose feet are at world px `p` stands in the picture (about its waist; what is so many px `up` over the ground there). Behind the camera, or without a picture yet: on the side
 ## it lies on, far out.
-func on_screen(p: Vector2) -> Vector2:
+func on_screen(p: Vector2, up: float = 8.0) -> Vector2:
 	var middle: Vector2 = get_viewport().get_visible_rect().size / 2.0
 	if cam != null and cam.is_inside_tree() and ground != null:
-		var at: Vector3 = ground.at(p, 8.0)
+		var at: Vector3 = ground.at(p, up)
 		if (cam.transform.affine_inverse() * at).z < -1.0:
 			return cam.unproject_position(at + position)
 	if not is_instance_valid(main.player):  # the moment a session ends
@@ -1999,11 +2114,24 @@ func hung(p: Vector2, high: float, up: float) -> Vector2:
 	return cam.unproject_position(cards.lies(p - cards.up_of(p, high) - Vector2(0.0, up)) + position)
 
 
-## MA's picture is drawn small, a dot of it whole px of the window (MapCam.fit). The eye goes from dot to dot with the player's feet always on the corner of one, so
-## that no dot of a figure is ever cut; `high`: the picture's height in px of the game's.
+## The picture's size in px of the window, without its black bars.
+func _whole_picture() -> Vector2:
+	var w: Viewport = get_viewport()
+	return w.get_visible_rect().size * w.get_final_transform().get_scale()
+
+
+## The window has another size, and in a paused game no picture is laid out for it (_on_dots): till the next is, the engine smooths MA's.
+func _smooth() -> void:
+	if live == self and is_instance_valid(_even) and _even.visible:  # it begins with a layout of its own, before it has one
+		_even.visible = false
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+
+
+## MA's picture is drawn small and enlarged (MapCam.fit): where a dot is no whole px of the window by _even, or, once that costs too much, smoothed. The eye goes from dot to dot with the player's
+## feet always on the corner of one, so that no dot of a figure is ever cut; `high`: the picture's height in px of the game's.
 func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
 	var w: Viewport = get_viewport()
-	var most: Vector2 = w.get_visible_rect().size * w.get_final_transform().get_scale()
+	var most: Vector2 = _whole_picture()
 	cards.dots = (most * MapCam.dots / most.y + Vector2.ONE * 0.001).floor()  # the engine cuts it to whole ones, and shows as much in them
 	cards.lens = Vector2(cards.dots.x * most.y / most.x, cards.dots.y) * cards._lens(1.0)
 	var feet: Vector3 = ground.at(hero) * Vector3(1, 0, 1) + Vector3(0, _high, 0)
@@ -2015,15 +2143,30 @@ func _on_dots(look: MapCam, high: float, hero: Vector2) -> void:
 		off += way * (snappedf(off.dot(way) - middle, dot) + middle - off.dot(way))
 	cards.eye = feet + off
 	var dist: float = look.away(high)
-	cam.near = dist * DOTS_NEAR
+	var wide: bool = wide_shade or CliOptions.current().bench_without.has("reach")
+	var reach: Vector2 = Vector2(dist * DOTS_WAS.x, dist + DOTS_WAS.y) if wide else _shade_reach(look, high, dist)
+	cam.near = reach.x
 	cam.far = dist + DOTS_FAR
-	sun.directional_shadow_max_distance = dist + DOTS_SUN
-	if w.scaling_3d_mode != Viewport.SCALING_3D_MODE_NEAREST:
-		w.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
+	sun.directional_shadow_max_distance = reach.y
+	sun.directional_shadow_fade_start = 0.8 if wide else 0.98
+	var dot: float = most.y / MapCam.dots
+	var whole: bool = is_equal_approx(dot, roundf(dot))
+	_even.visible = not whole and dot > 1.0 and not cheap() and not CliOptions.current().bench_without.has("even")
+	(_even.material as ShaderMaterial).set_shader_parameter(&"dots", cards.dots)
+	var mode: Viewport.Scaling3DMode = Viewport.SCALING_3D_MODE_NEAREST if whole or _even.visible else Viewport.SCALING_3D_MODE_BILINEAR
+	if w.scaling_3d_mode != mode:
+		w.scaling_3d_mode = mode
 	w.scaling_3d_scale = MapCam.dots / most.y
-	MapCam.fit(most.y)  # from the next picture on
+	MapCam.fit(most)  # from the next picture on
 	if get_tree().root.size != MapCam.window:
 		_lay_out()
+
+
+## From where to where before the camera (units) there is something to see in MA's picture, `high` px of the game's high, the player `dist` off. The sun's shadows are drawn
+## for just that: their one picture spans it, however much of it is air.
+static func _shade_reach(look: MapCam, high: float, dist: float) -> Vector2:
+	var whole: float = high * Ground3D.PX
+	return Vector2(maxf(dist - (1.0 - look.feet) * whole / tan(look.angle) - DOTS_TALL / look.sine, dist * DOTS_WAS.x), dist + look.feet * whole / tan(look.angle) + DOTS_LOW / look.sine)
 
 
 ## A new map's upper picture: upright before the camera, filling its view (`high` px of the game's), a px of it for each drawn one.

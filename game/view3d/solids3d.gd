@@ -10,6 +10,8 @@ const DIR: String = "res://art/hd2d/"
 ## part of the repository): a build without it, and every other world, has the old crowns, which go with the old meadow.
 const CROWNS: String = "res://art/river_village/town/crowns"
 const TURNED: Color = Color(0.72, 0.36, 0.1)  # the leaves of the old crowns (light, not a colour's number)
+## Whose leaves are a clear green (red under green), beside gold, straw and pale stone, which the river village's green (Town3D.LEAF) turned to a sour one.
+const GREENS: Array[String] = ["props", "dungeon"]
 ## Lying on the water or over it: they keep to height 0, not to the ground under them.
 const AFLOAT: Array[StringName] = [&"jetty", &"boat"]
 ## No shadow of their own: small, or flames.
@@ -106,8 +108,27 @@ static func material(file: String = "solids") -> ShaderMaterial:
 	if not _mat.has(file):
 		_mat[file] = ShaderMaterial.new()
 		_mat[file].shader = View3D.shader("res://view3d/solid.gdshader")
-		_mat[file].set_shader_parameter(&"atlas", load(_path(file) + ".png") as Texture2D)
+		_mat[file].set_shader_parameter(&"reddest", 1.0 if file in GREENS else 2.0)
+		wear(_mat[file], sheet(file))
 	return _mat[file]
+
+
+## What the models of `file` are drawn with: through a camera of whole dots the same atlas in dots as small as those (hd2d-dungeon/src/finer.py), if there is one.
+static func sheet(file: String = "solids") -> Texture2D:
+	var fine: String = _path(file) + "_fine.png"
+	return load(fine if MapCam.now.dotted and ResourceLoader.exists(fine) else _path(file) + ".png") as Texture2D
+
+
+## As the camera changes (MapCam.use): what was made for another map stays, and takes the sheet of this one's.
+static func dress() -> void:
+	for file: String in _mat:
+		wear(_mat[file], sheet(file))
+
+
+## Material `m` (solid.gdshader's or ghost.gdshader's) shows `tex`.
+static func wear(m: ShaderMaterial, tex: Texture2D) -> void:
+	m.set_shader_parameter(&"atlas", tex)
+	m.set_shader_parameter(&"fine", 4.0 if "_fine" in tex.resource_path else 1.0)
 
 
 ## The picture tree `key`'s model is drawn with, to be read.
@@ -399,7 +420,7 @@ func _burn(m: MeshInstance3D) -> void:
 	b.fire.set_shader_parameter(&"atlas", (m.mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter(&"atlas"))
 	b.fire.set_shader_parameter(&"top", b.top)
 	m.material_override = b.fire
-	b.embers = View3D._specks(80, 1.1, 0.1, Color(2.2, 0.6, 0.1, 1.0))
+	b.embers = View3D._specks(80, 1.1, 0.1, Color(2.2, 0.6, 0.1, 1.0), View3D.Bit.SPARK)
 	b.embers.explosiveness = 0.0
 	var p: ParticleProcessMaterial = b.embers.process_material as ParticleProcessMaterial
 	p.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -447,7 +468,9 @@ static func _leaf(key: StringName) -> Color:
 
 ## The leaves a crown throws up when it comes down, `dim` as bright as by day.
 static func burst(dim: float, leaf: Color = TURNED) -> GPUParticles3D:
-	var p: GPUParticles3D = View3D._specks(70, 1.7, 0.12, leaf * Color(dim, dim, dim))
+	if MapCam.now.dotted:
+		dim = 1.0  # they are lit as what else is there
+	var p: GPUParticles3D = View3D._specks(70, 1.7, 0.12, leaf * Color(dim, dim, dim), View3D.Bit.LEAF)
 	p.one_shot = true
 	p.emitting = false
 	p.explosiveness = 0.95

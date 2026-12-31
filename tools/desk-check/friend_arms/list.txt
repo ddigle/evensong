@@ -1,0 +1,2 @@
+script|film.gd|--host=24680 --net-start=1 --look=ma --class=miner --map=new --seed=8 --weather=clear --test-no-spawns --test-no-creatures
+script|film2.gd|--join=127.0.0.1:24680 --class=archer

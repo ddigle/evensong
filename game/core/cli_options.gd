@@ -7,7 +7,7 @@ extends RefCounted
 ##   --join=<address>[:<port>]    join a session
 ##   --class=<name>               local player class: paladin | miner | archer | cleric | herbalist
 ##                                (default Config.DEFAULT_CLASS)
-##   --seed=<n>                   world seed (default NewMap.start_seed)
+##   --seed=<n>                   world seed (default Config.DEFAULT_SEED)
 ##   --screenshot=<file.png>      save the root viewport after --frames frames, then quit
 ##   --frames=<n>                 frames to wait before the screenshot (default 10)
 ##   --scale=<n>                  window size = 480x270 x n (ignored with --headless)
@@ -17,8 +17,8 @@ extends RefCounted
 ##   --no-evening                 start with the evening darkness and the altar light off (F4 toggles)
 ##   --no-village                 a new world is the plain surface, without its start village (tests, bots: Village.new_kind)
 ##   --village=<none|front|oak|near>  R106: the start village a new world gets (a saved world keeps its own)
-##   --map=<old|new>              R110, on trial: new = a new world gets the village laid out anew (Village.Kind.RIVER; a saved world keeps its own); old = the
-##                                oak village (without either: Config.NEW_MAPS_USUAL)
+##   --map=<old|new>              R110: new = a new world gets the river village (Village.Kind.RIVER; a saved world keeps its own); old = the oak village
+##                                (without either: new since R130, old in a build without the river village's picture: Config.river_is_usual)
 ##   --look=<old|ma>              R124: ma = a new map (--map=new, or a saved river village) seen with its ground turned by 45 degrees (MapCam.MA); old = as it
 ##                                lies (without either: Config.NEW_MAPS_USUAL). A session's is its host's, and every guest sees it so; not with --join
 ##   --low                        R101: the 3D picture drawn cheaper (the settings' 화질 "가볍게")
@@ -259,7 +259,7 @@ var join: bool = false
 var port: int = Config.DEFAULT_PORT
 var join_address: String = ""
 var class_id: String = ""
-var world_seed: int = NewMap.start_seed()
+var world_seed: int = Config.DEFAULT_SEED
 var screenshot: String = ""
 var frames: int = DEFAULT_FRAMES
 var scale: int = 0

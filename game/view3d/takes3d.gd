@@ -18,10 +18,14 @@ const HAND_UP: float = 11.0
 const BACK: float = 0.45
 const MOST_PLACES: int = 9
 const DRINK_SIZE: float = 0.5
+## PROVISIONAL (by eye): in whole dots (MapCam.dotted) a thing flies twice as many dots large as its icon and, from here on its way (0..1), as many: that is what
+## a hand holds.
+const IN_HAND: float = 0.6
 
 ## What a PLACEABLE tile is after something was taken from it.
 const GONE: Array[int] = [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_VILLAGE]
 
+static var _dots: Dictionary[Array, ShaderMaterial] = {}
 var flying: Array[Flight] = []
 var _drinks: Dictionary[int, Sprite3D] = {}  # by the player's instance id
 var _ground: Ground3D
@@ -122,7 +126,10 @@ func follow(p: Player, delta: float) -> void:
 			var way: float = f.t * f.t * (3.0 - 2.0 * f.t)
 			var out: bool = f.to.is_finite()
 			f.pic.position = _ground.at(f.from.lerp(f.to if out else p.position, way), lerpf(HAND_UP if out else 5.0, HAND_UP, way) + HOP * sin(f.t * PI)) + MapCam.now.turned(Vector3(0.0, 0.0, 0.3))
-			f.pic.scale = Vector3.ONE * lerpf(1.0, 0.45, smoothstep(0.6, 1.0, f.t))
+			if MapCam.now.dotted:
+				f.pic.material_override = in_dots(f.pic.texture, 2 if f.t < IN_HAND else 1)
+			else:
+				f.pic.scale = Vector3.ONE * lerpf(1.0, 0.45, smoothstep(0.6, 1.0, f.t))
 
 
 func _look(p: Player) -> void:
@@ -160,26 +167,32 @@ func _look(p: Player) -> void:
 		_late = 0.0
 
 
-## Whoever drinks or eats holds it to the mouth until it works (its own figure's hands are empty).
+## Whoever drinks or eats holds it to the mouth until it works (its own figure's hands are empty; but a tall one's may have the bottle: TallFigure.to_mouth).
+## At a tall one's it is as fine as he is, a dot of its picture one of his, and is not tipped, which would break its dots.
 func drinks(folk: Array[Player]) -> void:
 	var on: Dictionary[int, bool] = {}
 	for p: Player in folk:
 		var id: StringName = p.heard_item()
-		if p.action_anim != Config.DRINK_ANIM or not Potions.is_drink(id) or not p.visible or p.held_from_state and may_cast(p.class_id()):
+		if not p.sips() or not p.visible:
 			continue
 		var t: float = float(p.action_tick) / maxf(Potions.impact_tick(Config.DRINK_ANIM), 1.0)
-		if t >= 1.0 or p.character.direction == RigData.Dir.NORTH:  # empty; or behind the head
+		var tall: TallFigure = p.character.tall
+		var lift: float = smoothstep(0.0, 0.6, t)
+		var there: Vector2 = tall.to_mouth(lift) if tall != null else Vector2.ZERO
+		if t >= 1.0 or tall == null and p.character.direction == RigData.Dir.NORTH or not there.is_finite():  # empty; or behind the head
 			continue
 		var me: int = p.get_instance_id()
 		on[me] = true
 		if not _drinks.has(me):
 			_drinks[me] = _picture(ItemIcons.texture_for(id), DRINK_SIZE)
 			_drinks[me].billboard = BaseMaterial3D.BILLBOARD_DISABLED  # it tips
-		var side: float = PlayerSim.facing_vector(p.character.direction).x
-		var lift: float = smoothstep(0.0, 0.6, t)
-		var up: float = lerpf(8.0, 13.0 if side != 0.0 else 9.5, lift) / MapCam.now.rise  # as the figure's own card is stretched
-		_drinks[me].position = _ground.at(Cards3D.between(p), up) + MapCam.now.turned(Vector3(lerpf(9.0, 6.0, lift) * side * Ground3D.PX, 0.0, 0.0) \
-			+ Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)) * 1.1)  # straight toward the eye: before the body
+		var side: float = PlayerSim.facing_vector(p.character.direction).x if tall == null else 0.0
+		if tall == null:
+			there = Vector2(lerpf(9.0, 6.0, lift) * side, -lerpf(8.0, 13.0 if side != 0.0 else 9.5, lift))
+		_drinks[me].pixel_size = Ground3D.PX * (DRINK_SIZE if tall == null else TallSheet.DOT)
+		_drinks[me].position = _ground.at(Cards3D.between(p), -there.y / MapCam.now.rise) \
+			+ MapCam.now.turned(Vector3(there.x * Ground3D.PX, 0.0, 0.0) \
+			+ Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)) * 1.1)  # as high as the figure's own card is stretched; straight toward the eye: before the body
 		_drinks[me].rotation = Vector3(-MapCam.now.angle, MapCam.now.yaw, lift * 1.1 * side)
 	for me: int in _drinks.keys():
 		if not on.has(me):
@@ -187,7 +200,7 @@ func drinks(folk: Array[Player]) -> void:
 			_drinks.erase(me)
 
 
-## Whether that class has a skill that looks as a drink does: of a friend's only the hotbar is known when it begins, so theirs is not shown.
+## Whether that class has a skill that looks as a drink does (Player.sips).
 static func may_cast(cls: String) -> bool:
 	for slot: int in SkillState.SLOT_COUNT:
 		var id: StringName = Skills.kit_skill(cls, slot)
@@ -208,6 +221,17 @@ func _picture(tex: Texture2D, size: float) -> Sprite3D:
 	pic.modulate = Color.WHITE.lerp(Color(0.72, 0.7, 0.8), hour)  # no light falls on it: a little darker at night
 	add_child(pic)
 	return pic
+
+
+## What draws `icon` in the picture's own dots, `times` as many of them as it has.
+static func in_dots(icon: Texture2D, times: int) -> ShaderMaterial:
+	var key: Array = [icon, times]
+	if not _dots.has(key):
+		var m: ShaderMaterial = ShaderMaterial.new()
+		m.shader = View3D.shader("res://view3d/fine_icon.gdshader")
+		m.set_shader_parameter(&"icon", FineDrops.larger(icon, times))
+		_dots[key] = m
+	return _dots[key]
 
 
 func _throw(id: StringName, from: Vector2, to: Vector2 = Vector2.INF) -> void:
