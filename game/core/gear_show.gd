@@ -68,12 +68,13 @@ var _since: int = 0
 var _blade: ItemStack
 
 
-static func start(p_main: Main, p_what: String, p_frames: int) -> void:
+static func start(p_main: Main, p_what: String, p_frames: int, p_picture: bool = false) -> void:
 	var s: GearShow = GearShow.new()
 	s.name = &"GearShow"
 	s.main = p_main
 	s.what = p_what
 	s.frames = p_frames
+	p_main.hud.crafting.set_process_input(not p_picture)  # the desk's mouse lies over some row or other
 	p_main.add_child(s)
 	s.set_up()
 

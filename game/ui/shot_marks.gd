@@ -2,6 +2,7 @@ class_name ShotMarks
 extends Node2D
 ## docs/design/foes.md 2 (view only): a heretic out of the picture aims a shot at the local player (a crossbow, a root): an ember at the picture's
 ## edge on its side, with a point toward it, brighter until the shot leaves. The shot itself then flies into the picture.
+## And the elites that a talent tells him of (Talents.HIDDEN), out of the picture as well: a star in place of the ember, the nearest STARS of them.
 
 ## PROVISIONAL (by eye, on the desktop: the smallest that reads at night and in a cave): its colours and size.
 const PLATE: Color = Color(0.098, 0.063, 0.059, 0.9)
@@ -13,10 +14,13 @@ const POINT: int = 6
 ## Its picture is drawn once for each of so many ways and steps of the aiming.
 const WAYS: int = 32
 const STEPS: int = 6
+const STARS: int = 3
 ## How far in from the picture's edges they stand: beside, above (the bars), below (over the line that says why a key was refused).
 const FREE_SIDE: float = 16.0
 const FREE_TOP: float = 54.0
 const FREE_BOTTOM: float = 72.0
+## The effects begin so much lower in the turned look, under R's key (SkillRow): the embers stand as far under the first of them as elsewhere.
+const FREE_TOP_APART: float = 76.0
 const APART: float = RADIUS * 2.0 + 3.0
 ## The player that near the picture's edge: they stand this far from him instead, and never nearer the edge than EDGE.
 const FROM_ME: float = 24.0
@@ -27,6 +31,7 @@ const NEAR_PX: float = 14.0
 const REACH_MORE_PX: float = 16.0
 
 var foes: Array[HereticSim] = []  # Main._note_shots, every tick
+var elites: Array[HereticSim] = []  # Main._watch_talents, the nearest first
 ## Where world px stand in the picture (View3D.on_screen); not set: no picture, no marks.
 var eye: Callable = Callable()
 ## The local player's feet (world px), and what of the picture the slots cover: who stands behind them is not seen.
@@ -40,7 +45,7 @@ func _init() -> void:
 
 
 func _process(_delta: float) -> void:
-	var any: bool = eye.is_valid() and not foes.is_empty()
+	var any: bool = eye.is_valid() and not (foes.is_empty() and elites.is_empty())
 	if any or visible:
 		visible = any
 		queue_redraw()
@@ -51,17 +56,34 @@ func _draw() -> void:
 		return
 	var view: Vector2 = get_viewport_rect().size
 	var from: Vector2 = eye.call(me)
-	var hidden: Array[HereticSim] = []
+	var hidden: Array[HereticSim] = told(view)
 	var at: PackedVector2Array = []
-	for h: HereticSim in foes:
+	for h: HereticSim in hidden:
 		var there: Vector2 = eye.call(h.pos)
-		if not seen(there, view, bar):
-			hidden.append(h)
-			at.append(there)
+		at.append(there)
 	var marks: PackedVector2Array = marks_at(at, from, view)
 	for i: int in marks.size():
-		var share: float = float(hidden[i].state_ticks) / maxi(hidden[i].telegraph(), 1)
+		var share: float = float(hidden[i].state_ticks) / maxi(hidden[i].telegraph(), 1) if foes.has(hidden[i]) else -1.0
 		draw_texture(picture(at[i] - from, share), marks[i] - Vector2.ONE * (RADIUS + POINT + 1))
+
+
+## Who has a mark in a picture of size `view`: those about to shoot, then the elites that are not at that.
+func told(view: Vector2) -> Array[HereticSim]:
+	var out: Array[HereticSim] = []
+	for h: HereticSim in foes:
+		if _away(h, view):
+			out.append(h)
+	var stars: int = 0
+	for h: HereticSim in elites:
+		if stars < STARS and not foes.has(h) and _away(h, view):
+			out.append(h)
+			stars += 1
+	return out
+
+
+func _away(h: HereticSim, view: Vector2) -> bool:
+	var there: Vector2 = eye.call(h.pos)
+	return not seen(there, view, bar)
 
 
 ## Whether who stands at `at` in the picture is seen: in it, and not behind the slots (`covered`).
@@ -72,7 +94,8 @@ static func seen(at: Vector2, view: Vector2, covered: Rect2) -> bool:
 ## Where the embers of the foes at `at` in the picture stand: on the way from the player at `from` to each, at the edge of what is kept free for them,
 ## moved along it until they are APART.
 static func marks_at(at: PackedVector2Array, from: Vector2, view: Vector2) -> PackedVector2Array:
-	var free: Rect2 = Rect2(FREE_SIDE, FREE_TOP, view.x - FREE_SIDE * 2.0, view.y - FREE_TOP - FREE_BOTTOM)
+	var top: float = FREE_TOP_APART if SkillRow.on() else FREE_TOP
+	var free: Rect2 = Rect2(FREE_SIDE, top, view.x - FREE_SIDE * 2.0, view.y - top - FREE_BOTTOM)
 	var me_in: Vector2 = from.clamp(Vector2.ONE * EDGE, view - Vector2.ONE * EDGE)
 	free = free.merge(Rect2(me_in, Vector2.ZERO).grow(FROM_ME)).intersection(Rect2(Vector2.ZERO, view).grow(-EDGE))
 	var along: PackedFloat32Array = []
@@ -150,20 +173,21 @@ static func _dirs(h: HereticSim) -> Array[Vector2]:
 	return Arena.spit_dirs(h) if h.kind == HereticSim.ROOT else Arena.shot_dirs(h)  # a named elite's fan too
 
 
-## The ember pointing `way`, `share` of the aiming over: whole px, a dark edge round it, a bright rim, and a heart that grows.
+## The ember pointing `way`, `share` of the aiming over: whole px, a dark edge round it, a bright rim, and a heart that grows. Less than 0: an elite's star.
 static func picture(way: Vector2, share: float) -> ImageTexture:
 	var turn: int = posmod(roundi(way.angle() / TAU * WAYS), WAYS)
-	var step: int = clampi(int(share * STEPS), 0, STEPS - 1)
-	var key: int = turn * STEPS + step
+	var step: int = clampi(int(share * STEPS), 0, STEPS - 1) if share >= 0.0 else STEPS
+	var key: int = turn * (STEPS + 1) + step
 	if not _pictures.has(key):
-		_pictures[key] = ImageTexture.create_from_image(_drawn(Vector2.RIGHT.rotated(TAU * turn / WAYS), float(step) / (STEPS - 1)))
+		var image: Image = _drawn(Vector2.RIGHT.rotated(TAU * turn / WAYS), float(step) / (STEPS - 1) if step < STEPS else -1.0)
+		_pictures[key] = ImageTexture.create_from_image(image)
 	return _pictures[key]
 
 
 static func _drawn(way: Vector2, share: float) -> Image:
 	var c: int = RADIUS + POINT + 1
 	var img: Image = Image.create_empty(c * 2 + 1, c * 2 + 1, false, Image.FORMAT_RGBA8)
-	var glow: Color = COLD.lerp(HOT, share)
+	var glow: Color = COLD.lerp(HOT, share) if share >= 0.0 else DustView.MARK
 	for y: int in range(-c, c + 1):
 		for x: int in range(-c, c + 1):
 			var p: Vector2 = Vector2(x, y)
@@ -173,7 +197,9 @@ static func _drawn(way: Vector2, share: float) -> Image:
 				if r > RADIUS + 0.4:
 					tone = glow
 				elif r > RADIUS - 0.7:
-					tone = RIM
+					tone = RIM if share >= 0.0 else glow.darkened(0.3)
+				elif share < 0.0:
+					tone = DustView.STAR_LIGHT if absi(x) + absi(y) <= 1 else glow if absi(x) * absi(y) <= 1 and absi(x) + absi(y) <= 4 else PLATE
 				else:
 					tone = glow if r <= lerpf(2.4, RADIUS - 1.6, share) else PLATE
 			elif [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN].any(func(d: Vector2) -> bool: return _in_shape(p + d, way)):
