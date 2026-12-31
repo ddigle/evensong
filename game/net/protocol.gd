@@ -734,7 +734,7 @@ const SHOT_EVENTS_MAX: int = 255
 ## v29: a NOTE (event kind 28): words the host has every machine it is sent to say (Arena.told, SessionHost.tell): u8 which
 ## (Note: add new ones at the end only), u8 the map it is about, u16 u16 its tile there (NOTE_NOWHERE both: Walls.NO_CELL), u8 a number of its own. One this build does not
 ## know is passed over alone (NetCombat.on_shots), the events round it are taken.
-## TOMB_WARNED's number is the slot of who pressed. MEAL_REFUSED's that of who may not eat, and its tile's x says why (Meal.WHYS). RUNNER_*'s tile is where he set out: said to those near it only (Main._on_told).
+## TOMB_WARNED's number is the slot of who pressed and what is in the tomb (Tomb.warning). MEAL_REFUSED's that of who may not eat, and its tile's x says why (Meal.WHYS). RUNNER_*'s tile is where he set out: said to those near it only (Main._on_told).
 ## CALL_*: of the boss of the map it names, told on every map (REFUSED: on the payer's machine alone). STANDS and PAID: the number is the payer's slot; REFUSED: his slot too,
 ## the tile's x is which of Crafting.CALL_WHYS; SHARE_LEFT (of a first kill's relic too): the class (Config.CLASSES) whose share lies where it stood.
 ## CHAPEL_*'s tile is the priest's: said to who was near as it began, or is now. PROCESSION_*: told on every map; the number is which way from the altar

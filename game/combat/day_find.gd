@@ -109,7 +109,16 @@ static func fits(data: WorldData, s: Spot) -> bool:
 			return rock_fits(data, s.cell)
 		Kind.LAMP:
 			return lamp_fits(data, s.cell)
-	return is_free(data, s.cell)
+	return is_free(data, s.cell) and not _bag_in(data, s.room)
+
+
+## Whether somebody's death bag lies in room `r`: a load beside it could be taken for his.
+static func _bag_in(data: WorldData, r: Rect2i) -> bool:
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
+			if data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_BAG:
+				return true
+	return false
 
 
 ## Shifted by one every three days: else each kind had the same ambush (Ambush) and the same guests (MixedDay) with it for good, which go by threes too.
@@ -168,7 +177,7 @@ func step(a: Arena, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var room: int = Config.MAX_DROPS - a.data.drops.size() - a.drops_due.size()
 	if today.kind == Kind.LOAD and a.data.layers[WorldData.Layer.PLACEABLE].has(WorldData.PLACEABLE_LOAD):
 		laid(p)  # nobody took the last one: no other
-	elif fits(a.data, today) and room >= Config.DAY_FIND_LOAD.size():  # else none while what was built there stands
+	elif fits(a.data, today) and room >= Config.DAY_FIND_LOAD.size():  # else none while what was built there stands, or a bag lies by the load
 		out.append_array(lay(a.data, today))
 		laid(p)
 	return out

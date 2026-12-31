@@ -590,7 +590,7 @@ const VOWS: Dictionary[StringName, String] = {&"few_wounds": "온전한", &"step
 const VOW_ASKS: Dictionary[StringName, String] = {
 	&"few_wounds": "{blows}번까지만 맞고 이기기", &"stepped_aside": "아슬아슬 {near}번 피하고 {seconds}초 안에 이기기",
 	&"short_night": "{seconds}초 안에 이기기", &"dry_flask": "병과 음식 없이, {blows}번까지만 맞고 이기기", &"remembers_iron": "철 장비만 지니고, {blows}번까지만 맞고 이기기",
-	&"unburied": "방을 나서지 않고, {blows}번까지만 맞고 이기기", &"worn_in": "오늘의 차림을 {days}번 해내기", &"unchanging": "오늘의 차림을 {days}번 해내기",
+	&"unburied": "방 안에서 {blows}번{others}만 맞고 이기기", &"worn_in": "오늘의 차림을 {days}번 해내기", &"unchanging": "오늘의 차림을 {days}번 해내기",
 	&"empty_handed": "빈손으로 새 월드에서 {boss} 이기기", &"unstopped": "빈손으로 새 월드에서 {most}일 안에 {boss} 이기기",
 	&"first_ambush": "던전의 매복 이기기", &"first_chapel": "던전의 기도 끊기", &"first_leader": "이단의 지도자 꺾기", &"first_procession": "행렬의 사제 잡기", &"first_shrines": "사당 모두 부수기"}
 ## Its row at the relic bench: what it asks, for the pictures and the prices there are alike (the name it gives is on the card). PROVISIONAL words; no numbers,
@@ -619,6 +619,9 @@ const VOW_WHY: Dictionary[String, String] = {"blows": "{n}번째로 맞았습니
 	"absent": "처음부터 끝까지 싸우지 않았습니다", "share": "제 몫 {given}/{share}"}
 ## In a session, on the row's card and as it is taken: what more it asks where two or more fight.
 const VOW_SHARE: String = "여럿이면 피해·치유·막기로 제 몫 절반을 채웁니다"
+## In what the tomb's asks, "others": where another number goes for another pack (Config.TOMB_VOW_BLOWS).
+const VOW_FOR_PACK: String = "({who} {n}번)"
+const VOW_PACKS: Dictionary[int, String] = {1: "부푼 자"}
 const VOW_ROOM: String = "방을 나서면 깨짐"  # on the tomb's line all through the fight: the room is left sooner than the blows are full
 const VOW_SHARE_SHORT: String = "여럿이면 제 몫의 절반도 채웁니다"  # on a card with no row left for all of it: he hears that as he takes it
 ## The same on the card of a vow that counts blows dashed through: the boss looks at one at a time, and the others have few to dash through.
@@ -693,7 +696,14 @@ static func vow_asks(id: StringName, class_id: String) -> String:
 		return "%s %s" % [_day_how(id, class_id), DAY_FIGHTS[Vow.boss_of(id)]]
 	var asks: String = VOW_ASKS.get(id, "")
 	var days: Variant = Config.DAY_NAMES.find_key(id)
-	return asks.format({"boss": _afresh_boss(), "most": Config.AFRESH_NAMES.get(id, 0), "days": days if days != null else 0, "blows": Vow.number(id, "blows", class_id), "near": Vow.number(id, "near", class_id),
+	var others: String = ""
+	if Vow.boss_of(id) == Config.TOMB_ROOT:
+		var r: FightRecord = FightRecord.new()
+		for turn: int in Config.TOMB_VOW_BLOWS:
+			r.pack = turn
+			if Vow.blows(id, class_id, r) != Vow.number(id, "blows", class_id):
+				others += VOW_FOR_PACK.format({"who": VOW_PACKS[turn], "n": Vow.blows(id, class_id, r)})
+	return asks.format({"boss": _afresh_boss(), "most": Config.AFRESH_NAMES.get(id, 0), "days": days if days != null else 0, "blows": Vow.number(id, "blows", class_id), "others": others, "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE})
 
 
@@ -733,8 +743,8 @@ static func afresh_offer(fewest: int) -> String:
 ## gone by since `r` (a guest's, NetCombat.fight_since).
 static func vow_now(id: StringName, r: FightRecord, who: int, class_id: String, since: int = 0) -> String:
 	var parts: PackedStringArray = [VOWS.get(id, "")]
-	var blows: int = Vow.number(id, "blows", class_id)
-	if blows > 0:
+	var blows: int = Vow.blows(id, class_id, r)
+	if blows > 0 and r.pack >= 0:  # else a guest nobody has told yet who is in the tomb
 		parts.append("맞은 수 %d/%d" % [r.of(who, FightRecord.Did.BLOWS), blows])
 	var near: int = Vow.number(id, "near", class_id)
 	if near > 0:
@@ -805,7 +815,7 @@ static func would_break(what: Array, day: bool = false) -> String:
 
 ## Why vow `id` was broken (Vow.missed's words, "drank", "held", "worn", "fell", "reset") in fight `r` (null: it is gone), `what` held.
 static func vow_broken(id: StringName, why: String, r: FightRecord, who: int, class_id: String, what: Array = []) -> String:
-	return (DAY_BROKEN if Vow.of_day(id) else VOW_BROKEN).format({"why": VOW_WHY[why].format({"held": held(what) if not what.is_empty() else "", "worn": josa(held(what), "을", "를") if not what.is_empty() else "", "n": Vow.number(id, "blows", class_id) + 1, "near": Vow.number(id, "near", class_id),
+	return (DAY_BROKEN if Vow.of_day(id) else VOW_BROKEN).format({"why": VOW_WHY[why].format({"held": held(what) if not what.is_empty() else "", "worn": josa(held(what), "을", "를") if not what.is_empty() else "", "n": Vow.blows(id, class_id, r) + 1, "near": Vow.number(id, "near", class_id),
 		"seconds": Vow.number(id, "ticks", class_id) / Config.NET_TICK_RATE, "near_now": r.of(who, FightRecord.Did.NEAR) if r != null else 0,
 		"given": r.given(who) if r != null else 0, "share": Vow.part(id, r, who) if r != null else 0})})
 
@@ -1438,7 +1448,9 @@ static func told(note: int, n: int, map: int, friend: String = "") -> String:
 		words = ALTAR_CRIES
 	elif note == NetProtocol.Note.AMBUSHED and AMBUSHED_BY.has(map) and n >= 1 and n <= AMBUSHED_BY[map].size():
 		words = AMBUSHED_BY[map][n - 1]
-	return words.format({"who": friend, "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
+	elif note == NetProtocol.Note.TOMB_WARNED and friend.is_empty() and Tomb.warned_of(n) in range(1, TOMB_INSIDE.size() + 1):
+		words = TOMB_INSIDE[Tomb.warned_of(n) - 1]
+	return words.format({"who": friend, "held": TOMB_HELD[clampi(Tomb.warned_of(n), 0, TOMB_HELD.size() - 1)], "boss": BOSS_NAMES[Config.CALL_SAINT if map == Config.MAP_DUNGEON2 else Config.CALL_LEADER],
 		"class": class_name_of(Config.CLASSES[clampi(n, 0, Config.CLASSES.size() - 1)]), "way": side(n), "n": n,
 		"at": bag_where(posmod(n, COMPASS.size()), n / COMPASS.size(), map)})
 
@@ -1866,8 +1878,12 @@ const FIND_LIT: String = "등불이 켜졌습니다 · 오늘은 이 방에서 �
 ## The sealed tomb (Tomb; 임시 글): what F does at it before and after the first press, what is said.
 const PROMPT_TOMB: Array[String] = ["봉인된 무덤", "무덤 열기"]
 const TOMB_WARNED: String = "안에서 개 떼가 긁는 소리가 납니다 · 열면 이길 때까지 닫히지 않습니다"
-## The same on the others' screens: who pressed.
-const TOMB_FRIEND: String = "{who} 님이 무덤을 열려고 합니다"
+## Brought back, others are in it (Config.TOMB_TURNS from the second on).
+const TOMB_INSIDE: Array[String] = ["안에서 부푼 것들이 뒤척입니다 · 열면 이길 때까지 닫히지 않습니다",
+	"안에서 뿌리가 뻗고 개 떼가 긁습니다 · 열면 이길 때까지 닫히지 않습니다"]
+## The same on the others' screens: who pressed, and who is in it (by its turn), for they choose together.
+const TOMB_FRIEND: String = "{who} 님이 무덤을 열려고 합니다 · 안에 {held}"
+const TOMB_HELD: Array[String] = ["개 떼", "부푼 것들", "뿌리와 개 떼"]
 const TOMB_OPENED: String = "촛불이 꺼지고 땅이 흔들립니다"
 const TOMB_WON: String = "뿌리가 말라 무덤이 비었습니다 · 무덤 앞에 부장품이 있습니다"
 ## The empty one (Main._offer_tomb): what F does before and after the first press; what the crystals do, and which of his go; too few; done.
