@@ -754,6 +754,28 @@ func _check_plain_guest() -> void:
 	Village.new_kind = Village.Kind.NONE
 
 
+## The bell tower at each stage: in the village's own pictures where the build has them, and else in the plain solids', bell and all.
+func _check_tower(main: Main, view: View3D) -> void:
+	var own: bool = view.town != null and view.town.tower != null
+	for stage: int in range(1, Belfry.STAGES + 2):
+		main.world_progress().tales[Belfry.KEY] = stage * Belfry.SIXTEEN
+		main.raise_village()
+		main.world.village.show_belfry(main.world_progress())
+		main.world.village.settle()
+		await await_frames(2)
+		var keys: Array[StringName] = []
+		for e: SolidStage.Seen in view.solids.shown:
+			if e.spec != null and (Solids3D.TOWERS.has(e.spec.key) or e.spec.key == Solids3D.BELL):
+				keys.append(e.spec.key)
+				check(view.solids.shown[e].visible != own, "stage %d: %s is seen, or its own picture is" % [stage, e.spec.key])
+		var due: Array[StringName] = [Solids3D.TOWERS[stage - 1]]
+		if stage > Belfry.STAGES:
+			due.append(Solids3D.BELL)
+		check_eq(keys, due, "stage %d of the bell tower stands there" % stage)
+		check(not own or view.town.tower.at == stage - 1, "stage %d: its own picture" % stage)
+	main.world_progress().tales.erase(Belfry.KEY)
+
+
 ## Plain ground for now, in the 2D scene and in the 3D view, its plots rising while it shows; and the map's own depth.
 func _check_shows() -> void:
 	Village.new_kind = kind
@@ -786,6 +808,8 @@ func _check_shows() -> void:
 	main.raise_village()
 	await await_frames(3)
 	check_eq(standing(main.world.data), TIER_PLOTS[2], "its plots rise")
+	if Belfry.AT.has(kind):
+		await _check_tower(main, view)
 	var water: Vector2i = Village.origin_of(main.world.data) + Village.layout(kind).anchor
 	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, water, WorldData.PLACEABLE_ICE))
 	await await_frames(2)
