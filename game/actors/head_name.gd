@@ -66,6 +66,11 @@ func rest_on(marks: bool, altar: bool, prays: bool = false) -> void:
 	position.y = 0.0 if altar or prays else (EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE - EffectMarks.GAP if marks else BARE_BOTTOM) - UiText.LINE - TOP_Y
 
 
+## How far over the feet it ends.
+func top() -> float:
+	return -(TOP_Y + position.y)
+
+
 func _draw() -> void:
 	if _ink == Hud.WARN_INK:  # one to be struck: as the warning that tells of him (Hud.warn), a sword before it
 		var mark: int = EffectMarks.FABLE_SIZE + 2

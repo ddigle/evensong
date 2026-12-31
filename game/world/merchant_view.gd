@@ -54,6 +54,8 @@ var rig: Node2D
 var body: Sprite2D
 ## His figure for the turned look, in the small body's place (be_tall); null: he has none.
 var tall: TallFolk = null
+## Which of the two figures of his that is (Villagers.face_of).
+var face: StringName = &""
 var prompt: Sprite2D
 var _time: float = 0.0
 
