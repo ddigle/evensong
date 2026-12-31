@@ -171,6 +171,14 @@ static func layout(kind: int) -> Layout:
 		l.plots.append(p)
 		for c: Vector2i in p.cells:
 			l.plot_at[c] = p
+	if Belfry.AT.has(kind):
+		var site: Plot = Plot.new()
+		site.id = Belfry.PLOT
+		site.tier = Config.ALTAR_TIER_MAX
+		site.cells = Belfry.cells(kind)
+		l.plots.append(site)
+		for c: Vector2i in site.cells:
+			l.plot_at[c] = site
 	l.villagers = d["villagers"]
 	for e: Variant in l.villagers:
 		var who: Dictionary = e
@@ -508,6 +516,21 @@ static func raised(data: WorldData, id: StringName) -> bool:
 	return true
 
 
+## Whether plot `p` of `data`'s village is to stand at altar tier `tier`: the bell tower's once the villagers have begun it (Belfry).
+static func _is_due(data: WorldData, p: Plot, tier: int) -> bool:
+	return p.tier <= tier and (p.id != Belfry.PLOT or Belfry.stage(WorldProgress.of(data)) > 0)
+
+
+## The map cells of plot `id` of `data`'s village (none: it has no such plot).
+static func tiles_of(data: WorldData, id: StringName) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var p: Plot = layout_of(data).plot(id)
+	if p != null:
+		for c: Vector2i in p.cells:
+			out.append(origin_of(data) + c)
+	return out
+
+
 ## Whether a plot due at altar tier `tier` does not stand yet.
 static func waiting(data: WorldData, tier: int) -> bool:
 	return not waiting_plots(data, tier).is_empty()
@@ -517,7 +540,7 @@ static func waiting(data: WorldData, tier: int) -> bool:
 static func waiting_plots(data: WorldData, tier: int) -> Array[StringName]:
 	var out: Array[StringName] = []
 	for p: Plot in layout_of(data).plots:
-		if p.tier <= tier and not raised(data, p.id):
+		if _is_due(data, p, tier) and not raised(data, p.id):
 			out.append(p.id)
 	return out
 
@@ -536,7 +559,7 @@ static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [],
 	var spots: Array[Vector2] = WorldItems.reserved_feet(data)
 	var going_up: Dictionary[Vector2i, bool] = {}  # with the plots raised before it in this list
 	for p: Plot in l.plots:
-		if p.tier > tier or raised(data, p.id):
+		if not _is_due(data, p, tier) or raised(data, p.id):
 			continue
 		var cells: Array[Vector2i] = []
 		for c: Vector2i in p.cells:

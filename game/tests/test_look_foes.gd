@@ -23,6 +23,7 @@ static func _turned() -> MapCam:
 
 
 func _check_of() -> void:
+	const OPPOSITE: Dictionary[int, int] = {RigData.Dir.SOUTH: RigData.Dir.NORTH, RigData.Dir.NORTH: RigData.Dir.SOUTH, RigData.Dir.EAST: RigData.Dir.WEST, RigData.Dir.WEST: RigData.Dir.EAST}
 	MapCam.now = MapCam.LAND
 	var straight: WayShown = WayShown.new()
 	check(range(40).all(func(i: int) -> bool: return straight.of(Vector2(i, i), i % 4, Vector2.LEFT) == i % 4), "the ground as it was: the rules' facing, whatever he does")
@@ -43,6 +44,27 @@ func _check_of() -> void:
 			at.append(stands.of(Vector2.ZERO, both[i % 2]))
 		check(at.slice(2).all(func(f: int) -> bool: return f == PICTURES[seen]), "%s: one that only stands and looks" % seen)
 		check_eq(WayShown.new().of(Vector2.ZERO, both[0], way), PICTURES[seen], "%s: his blow's way, at once" % seen)
+		var on: WayShown = WayShown.new()
+		on.of(Vector2.ZERO, both[0], way)
+		var back: int = OPPOSITE[both[0]]
+		for i: int in 40:
+			on.of(-way * i, back)
+		check_eq(on.of(-way * 40.0, back), PICTURES[-seen], "%s: then he goes back, and is seen to" % seen)
+		for aside: Vector2i in [Vector2i(seen.y, -seen.x), Vector2i(-seen.y, seen.x)] as Array[Vector2i]:  # to a side the same facing has
+			var off: Vector2 = Vector2(MapCam.now.key(aside)).normalized()
+			var face: int = RigData.facing_toward(Vector2.ZERO, way + off)
+			var goes: WayShown = WayShown.new()
+			goes.of(Vector2.ZERO, face, way)
+			var walks: WayShown = WayShown.new()
+			walks.aims(way, face)
+			for i: int in 40:
+				goes.of(off * i, face)
+				walks.goes(off)
+			check(goes.of(off * 40.0, face) == PICTURES[aside] and walks.picture(face) == PICTURES[aside], "%s: a blow, and then he walks %s and is seen to" % [seen, aside])
+		var turned: WayShown = WayShown.new()
+		turned.aims(way, both[0])
+		turned.keep(back)
+		check_eq(turned.picture(back), back, "%s: turned about by the rules after a blow" % seen)
 		var hit: WayShown = WayShown.new()
 		hit.of(Vector2.ZERO, both[0], way)
 		check_eq(hit.of(way.orthogonal() * 6.0, both[0], Vector2.ZERO, true), PICTURES[seen], "%s: thrown aside he has not turned" % seen)

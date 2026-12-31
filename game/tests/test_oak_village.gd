@@ -110,7 +110,8 @@ func _check_kept() -> void:
 	var l: Village.Layout = Village.layout(kind)
 	var plots: Array = []
 	for p: Village.Plot in l.plots:
-		plots.append([String(p.id), p.tier, p.cells])
+		if p.id != Belfry.PLOT:  # floor in every world till its people build there (test_belfry)
+			plots.append([String(p.id), p.tier, p.cells])
 	var cells: String = var_to_str([l.size, l.altar, l.anchor, l.slots, l.solid, l.water, l.floor_cells, l.soil, l.trees, plots, l.fine])
 	if KEPT.has(kind):
 		check_eq(cells.md5_text(), KEPT[kind], "the village's cells are those the worlds made before were given")
@@ -203,7 +204,7 @@ func _check_raise() -> void:
 		check_eq(d.content_hash(), before, "raise_edits only reads")
 		var cells: int = 0
 		for p: Village.Plot in Village.layout_of(d).plots:
-			cells += p.cells.size() if p.tier <= tier else 0
+			cells += p.cells.size() if p.tier <= tier and p.id != Belfry.PLOT else 0
 		check_eq(edits.size(), cells, "tier %d: every cell of its plots" % tier)
 		NewWorldsTest.put(d, edits)
 		check(standing(d) == TIER_PLOTS[tier] and not Village.waiting(d, tier), "tier %d: %s stand" % [tier, standing(d)])
@@ -523,6 +524,8 @@ func _check_view() -> void:
 func _check_shown(w: GameWorld, tier: int, what: String) -> void:
 	var wrong: PackedStringArray = []
 	for p: Village.Plot in Village.layout(kind).plots:
+		if p.id == Belfry.PLOT:
+			continue
 		var up: bool = p.tier <= tier
 		var own: Vector2i = _shown(w.village, p.id)
 		var stakes: Vector2i = _shown(w.village, p.id, true)
