@@ -228,6 +228,11 @@ func _check_night() -> void:
 				check(not one.view.walking and far > Config.PRAYER_CIRCLE_RADIUS_PX and far < Config.PRAYER_CIRCLE_RADIUS_PX + 3.0 * Config.TILE,
 					"he stands by the altar, out of the prayer's circle: %.0f px (seed %d)" % [far, world_seed])
 			t += 1
+		var faces: Array[StringName] = []
+		for night: int in [3, 7, 11] as Array[int]:
+			one.step(parent, d, night, Pilgrim.SETS_OUT)
+			faces.append(one.view.face)
+		check(faces[0] != faces[1] and faces[0] == faces[2] and faces[0] == Villagers.face_of(world_seed, &"pilgrim"), "two of them by turns (seed %d: %s)" % [world_seed, faces])
 		check(leaps == 0 and gifts == 1, "no leap, one gift (seed %d: %d, %d)" % [world_seed, leaps, gifts])
 		check_eq(blocked, 0, "his feet keep to open ground (seed %d)" % world_seed)
 		check(prayed > 120 * Config.NET_TICK_RATE and astray == 0, "he prays all the while before the altar, and nowhere else (seed %d: %d, %d)" % [world_seed, prayed, astray])

@@ -273,6 +273,7 @@ func _check_acts() -> void:
 		TallActs.of(s, RigData.Anim.WATERING, false)], [&"sword", &"sword", &"drink", TallSheet.IDLE, TallSheet.IDLE], "its own, the nearest, and else it stands: who drinks casts nothing")
 	for anim: int in RigData.ACTION_ANIMS + RigData.POSE_ANIMS:
 		check(TallActs.SHOWN.has(anim) and TallActs.of(whole(), anim, false) == TallSheet.IDLE, "%s: with no picture of it he stands" % RigData.ANIM_NAMES[anim])
+	_check_stand_ins()
 	var m: TallSheet.Move = s.moves[&"sword"]
 	for lasts: int in [12, 24, 30]:
 		for land: int in [1, 7, 11]:
@@ -352,6 +353,33 @@ func _check_acts() -> void:
 	_end(c)
 
 
+## Of what its sheet has no blow and no cast for, a throw is seen, and it lands as that does; what is shot, watered and drunk is no throw.
+func _check_stand_ins() -> void:
+	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "bow": [4, 0.0, 0.0], "throw": [8, 0.0, 0.0], "drink": [3, 0.0, 0.0]})
+	of["anims"]["throw"]["lands"] = [3.0, 4.0, 5.0, 3.0, 4.0]
+	var s: TallSheet = TallSheet.made(picture(of), of, "test")
+	if not check(s != null, "one that throws and strikes with nothing is taken"):
+		return
+	TallSheet._known[WHO] = s
+	var c: Character = add_node(Character.new()) as Character
+	c.class_id = WHO
+	c.animate = false
+	c.wields = &"axe"
+	c.be_tall(true)
+	c.tall.set_process(false)
+	for anim: int in [RigData.Anim.PICKAXE, RigData.Anim.AXE, RigData.Anim.HOE, RigData.Anim.SICKLE, RigData.Anim.SWORD, RigData.Anim.MAGIC]:
+		for way: Vector2i in [Vector2i(Aim.Sector.EAST, 3), Vector2i(Aim.Sector.SOUTH, 4), Vector2i(Aim.Sector.NORTH, 5)] as Array[Vector2i]:
+			c.side = way.x
+			for tick: int in [13, 14]:
+				c.show_action(anim, 0, null, tick, 14)
+				c.tall.show_now()
+				check(c.tall.seen_move() == &"throw" and (c.tall._shown == way.y) == (tick == 14) and c.tall._shown <= way.y, "%s, way %d, tick %d: a throw that lands with it (%s, %d)" % [RigData.ANIM_NAMES[anim],
+					way.x, tick, c.tall.seen_move(), c.tall._shown])
+	check_eq([TallActs.of(s, RigData.Anim.BOW, false), TallActs.of(s, RigData.Anim.WATERING, false), TallActs.of(s, RigData.Anim.MAGIC, true)], [&"bow", TallSheet.IDLE, &"drink"], "and what is not like one is none")
+	check_eq([TallActs.of(doing(), RigData.Anim.HOE, false), TallActs.of(doing(), RigData.Anim.SICKLE, false)], [&"sword", &"sword"], "who has a blow strikes with that")
+	_end(c)
+
+
 ## One with its class's weapon in its hand: behind it a basic one and an iron, before it a basic one, of another size than the body; drinking there is none.
 static func armed() -> TallSheet:
 	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "run": [2, 0.0, 160.0], "drink": [1, 0.0, 0.0]})
@@ -424,10 +452,11 @@ func _check_held() -> void:
 ## A body of its own for who holds a weapon of his class: it stands with a torch too, it runs with nothing to be seen of either, and it only strikes armed.
 static func bodied() -> Dictionary:
 	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "run": [2, 0.0, 160.0], "sword": [2, 0.0, 0.0]})
-	of["layers"] = ["back:torch", "body", "body:armed", "front:iron", "front:torch", "glow:torch"]
+	of["layers"] = ["back:torch", "body", "body:armed", "body:watering_can", "front:iron", "front:torch", "glow:torch"]
 	var all: Array = of["anims"]["sword"]["cells"]["body"]
 	of["anims"]["sword"]["cells"] = {"body:armed": all}
 	of["anims"]["idle"]["cells"]["body:armed"] = all.duplicate(true)
+	of["anims"]["idle"]["cells"]["body:watering_can"] = all.duplicate(true)
 	for l: String in ["back:torch", "front:iron", "front:torch", "glow:torch"]:
 		of["anims"]["idle"]["cells"][l] = range(10).map(func(i: int) -> Array: return [1.0, float(i), 12.0, 40.0, 90.0, 30.0])
 	return of
@@ -448,7 +477,7 @@ func _check_bodies() -> void:
 	c.side = Aim.Sector.EAST
 	c.be_tall(true)
 	c.tall.set_process(false)
-	for row: Array in [[&"basic", ["body:armed"]], [&"iron", ["body:armed", "front:iron"]], [&"silver", ["body:armed"]], [&"none", ["body"]], [&"hoe", ["body"]],
+	for row: Array in [[&"basic", ["body:armed"]], [&"iron", ["body:armed", "front:iron"]], [&"silver", ["body:armed"]], [&"none", ["body"]], [&"hoe", ["body"]], [&"watering_can", ["body:watering_can"]],
 			[&"torch", ["back:torch", "body", "front:torch", "glow:torch"]]]:
 		c.wields = row[0]
 		c.tall.show_now()
@@ -460,18 +489,22 @@ func _check_bodies() -> void:
 		c.tall.show_now()
 		check_eq(_seen(c), ["body:armed"], "a movement that has one body has that whatever he holds (%s)" % hand)
 	c.end_action()
-	c.wields = &"iron"
-	for i: int in 12:
-		c.tall.went(Vector2(i * 2.0, 0.0), 1.0 / 60.0, Vector2.RIGHT, false)
-	c.tall.show_now()
-	check(c.tall.seen_move() == TallSheet.RUN and _seen(c) == ["body"], "of which there is none that holds it as he runs: the other (%s)" % [_seen(c)])
+	for hand: StringName in [&"iron", &"watering_can"] as Array[StringName]:
+		c.wields = hand
+		for i: int in 12:
+			c.tall.went(Vector2(i * 2.0, 0.0), 1.0 / 60.0, Vector2.RIGHT, false)
+		c.tall.show_now()
+		check(c.tall.seen_move() == TallSheet.RUN and _seen(c) == ["body"], "of which there is none that holds %s as he runs: the other (%s)" % [hand, _seen(c)])
 	_end(c)
 	var gap: Dictionary = bodied()
 	gap["anims"]["sword"]["cells"]["body:armed"][3] = []
+	var hole: Dictionary = bodied()
+	hole["anims"]["idle"]["cells"]["body:watering_can"][3] = []
 	var unarmed: Dictionary = bodied()
 	var idle: Dictionary = unarmed["anims"]["idle"]["cells"]
 	idle.erase("body")
-	check(bare(gap) == null and bare(unarmed) == null, "a frame of it without a body, or nothing to stand by with empty hands: it is none")
+	check_eq([TallSheet.kind_of(&"body:torch"), TallSheet.kind_of(TallSheet.ARMED), TallSheet.kind_of(&"glow:torch")], [&"", &"", &"torch"], "a body is not what it holds")
+	check(bare(gap) == null and bare(hole) == null and bare(unarmed) == null, "a frame of it without a body, or nothing to stand by with empty hands: it is none")
 
 
 ## Down, on one knee: once down to it, there as long as it lasts, and up again the same way, unless he goes.
@@ -683,6 +716,59 @@ func _check_falls() -> void:
 	_end(c)
 
 
+## What a tall figure throws leaves the hand he throws with, a bottle and a torch, and comes down where the rules have it; another's as before.
+func _check_thrown(main: Main, solid: View3D, p: Player, ally: Player) -> void:
+	p.character.show_action(RigData.Anim.THROW, 3)
+	p.character.tall.show_now()
+	var origin: Vector2 = Combat.body_point(p.sim_position)
+	var feet: Vector2 = MapCam.now.in_picture(origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
+	var hand: Vector2 = CombatView.hand(WHO, p.character.side) * TallSheet.DOT
+	var from: Vector2 = CombatView.thrown_aside(p, origin)
+	check((feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + from).is_equal_approx(hand), "way %d: from his hand (%s)" % [p.character.side, from])
+	check_eq([CombatView.thrown_aside(ally, origin), CombatView.thrown_aside(null, origin)], [Vector2.ZERO, Vector2.ZERO], "a small body's and nobody's: as before")
+	var side: int = p.character.side
+	for way: int in 8:
+		p.character.side = way
+		var at: Vector2 = feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + CombatView.thrown_aside(p, origin)
+		check(absf(at.x) > 4.0 and (at.x > 0.0) == (way in [0, 1, 2, 6, 7]) and at.y < -6.0 and at.y > -21.0, "way %d: out on that side, between his belt and his head (%s)" % [way, at])
+	p.character.side = side
+	check(CombatView.hand(OTHER, Aim.Sector.NORTH).x < 0.0, "the cleric alone throws up the picture with the right hand")
+	var a: Arena = main.arenas[main.current_map]
+	var view: CombatView = main.combat_views[main.current_map]
+	for far: float in [90.0, 24.0]:
+		for who: Player in [p, ally] as Array[Player]:
+			var f: Arena.Flask = a.throw_potion(who, &"potion_poison", 0, origin + Vector2(far, 0.0))
+			for k: float in [0.0, 0.5, 1.0]:
+				f.pos = f.origin.lerp(f.target, k)
+				view.sync([p, ally])
+				var bottle: Sprite2D = view.flasks[f.id].get_node(^"Sprite")
+				var off: Vector2 = bottle.position - Vector2(CombatView.flask_offset(k))
+				var left: float = 0.0 if who == ally else maxf(1.0 - k * far / minf(CombatView.SHOT_EASE_PX, far), 0.0)
+				check(off.distance_to(from * left) < 1.0, "%.0f px, at %.1f of it: %s off its line" % [far, k, off])
+				solid.stuck.follow(a, null, 1.0 / 60.0, view)  # who draws it here, dot by dot
+				var drawn: Array[Stuck3D.Arrow] = solid.stuck.flying.filter(func(s: Stuck3D.Arrow) -> bool: return s.picture >= Stuck3D.FLASKS and s.picture < Stuck3D.BOMBS)
+				if check_eq(drawn.size(), 1, "one bottle"):
+					var there: Vector2 = MapCam.now.in_picture(drawn[0].at - f.pos) - Vector2(0.0, drawn[0].high - CombatView.flask_lift(k))
+					check(there.distance_to(from * left) < 0.01 and not bottle.visible, "and so it is drawn (%s)" % there)
+			a.flasks.clear()
+			view.sync([p, ally])
+	var there: Vector2i = Aim.cell_of(origin + Vector2(64, 0))
+	var torch: TorchThrow.Flight = TorchThrow.Flight.new(main.current_world(), origin, there, 0, from)
+	var plain: TorchThrow.Flight = TorchThrow.Flight.new(main.current_world(), origin, there)
+	for tick: int in 60:
+		var off: Vector2 = (torch.node.get_node(^"Sprite") as Sprite2D).position - (plain.node.get_node(^"Sprite") as Sprite2D).position
+		if tick == 0:
+			check(off.distance_to(from) < 1.0, "a torch too (%s)" % off)
+		plain.step()
+		if torch.step():
+			check_eq((torch.node.get_node(^"Sprite") as Sprite2D).position, (plain.node.get_node(^"Sprite") as Sprite2D).position, "and it stands where it did")
+			break
+	torch.gone()
+	plain.gone()
+	check(main._threw_from(Combat.body_point(ally.sim_position) + Vector2(5, 0)) == ally and main._threw_from(origin + Vector2(500, 0)) == null, "whose a torch is that another threw: who stands there")
+	p.character.end_action()
+
+
 func _check_world() -> void:
 	for turned: bool in [true, false]:
 		TallSheet._known[WHO] = whole()
@@ -824,6 +910,7 @@ func _check_turned(main: Main, view: View3D) -> void:
 	shot.owner_id = ally.get_instance_id()
 	check(CombatView._aside(shot, [p, ally]) == Vector2.ZERO, "and his friend's, close by, does not leave it")
 	p.character.end_action()
+	_check_thrown(main, view, p, ally)
 	_check_told(ally)
 	TallSheet._known[WHO] = whole()
 	p.character.be_tall(false)

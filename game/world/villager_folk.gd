@@ -38,8 +38,8 @@ var _hails: Dictionary[int, int] = {}
 
 
 ## Puts the villagers of `entries` (the layout's) under `parent` (the y-sorted entities) for a village whose cell (0, 0) lies on map cell
-## `at` and whose altar place is village cell `altar`.
-func setup(parent: Node2D, entries: Array, at: Vector2i, altar: Vector2i) -> void:
+## `at` and whose altar place is village cell `altar`, in the world of `world_seed`.
+func setup(parent: Node2D, entries: Array, at: Vector2i, altar: Vector2i, world_seed: int = 0) -> void:
 	clear()
 	origin = Vector2(at * Config.TILE)
 	_home = Rect2i(altar, Config.ALTAR_FOOTPRINT)
@@ -51,6 +51,7 @@ func setup(parent: Node2D, entries: Array, at: Vector2i, altar: Vector2i) -> voi
 			push_error("VillagerFolk: no villager '%s'" % p.id)
 			continue
 		var v: VillagerView = VillagerView.new(p.id)
+		v.face = Villagers.face_of(world_seed, p.id)
 		parent.add_child(v)
 		_entries.append(entry)
 		_last.append(null)
@@ -170,7 +171,7 @@ func step(ticks: int, raised: Array[StringName], player_feet: Vector2 = Vector2.
 		if _last[i] != null and not jumped:
 			s = _eased(_last[i], s)
 		s.does = &""
-		if s.works != Villagers.IDLE and not _hails.has(i) and not views[i].bubble.talking() and VillagerWork.seen(views[i].id):
+		if s.works != Villagers.IDLE and not _hails.has(i) and not views[i].bubble.talking() and VillagerWork.seen(views[i]):
 			s.does = VillagerWork.WORK
 			s.facing = s.works
 		if _hails.has(i):

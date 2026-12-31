@@ -1,7 +1,7 @@
 class_name TallFolk
 extends TallView
-## View only (● R124): one of the village, or the merchant, as the turned look shows him (VillagerView.be_tall, MerchantView.be_tall), out of art/tall/<id>
-## (every Villagers id, "farmer") or art/tall/merchant.
+## View only (● R124): one of the village, or the merchant, as the turned look shows him (VillagerView.be_tall, MerchantView.be_tall), out of art/tall/<face>
+## (Villagers.face_of: "farmer_a"), or art/tall/<id> ("farmer", "merchant") where that is not.
 
 ## What he does where he stands: he says something, his hand up; is at his work; is on his knees before the altar. Without the one asked for he stands.
 const TALK: StringName = &"talk"
@@ -15,6 +15,11 @@ var _was: Vector2 = Vector2.INF
 func _init(p_sheet: TallSheet) -> void:
 	super()
 	take(p_sheet)
+
+
+static func sheet_for(face: StringName, id: StringName) -> TallSheet:
+	var own: TallSheet = TallSheet.named(face) if not face.is_empty() else null
+	return own if own != null else TallSheet.named(id)
 
 
 ## He is at `at` (px on the map) after `sec`, looks to `side` (Aim.Sector, in the picture), has jumped `up` (px) and `does` one of those (&"": none).

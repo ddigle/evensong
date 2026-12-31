@@ -1,0 +1,2 @@
+script|far.gd|--class=archer --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=volley
+script|far.gd|--class=archer --test-no-spawns --test-no-creatures --map=new --test-boss=0,4 --test-boss-attack=volley --look=ma
