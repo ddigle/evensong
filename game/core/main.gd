@@ -6098,6 +6098,8 @@ static func station_step(what: StringName, inv: Inventory, miner: bool, stores: 
 		var smelted: Crafting.Ingredient = station_input(id, &"ore_copper" if id == &"ingot_copper" else &"ore_iron", false)
 		if what == Crafting.ANVIL and id == &"ore_iron":
 			var line: String = NamesKo.next_anvil(have, ing.count, miner, digger, errand.iron_way() if errand != null and miner else "")
+			if errand != null and miner and errand.spares(id, ing.count - have, Shop.money_in(inv)):
+				errand.ask(id, true)
 			if errand != null and not miner:
 				errand.ask(id, digger)
 				if errand.must_wait():
@@ -6182,6 +6184,11 @@ class Errand:
 	func ask(id: StringName, p_others: bool) -> void:
 		wants = id if Shop.offer_of(id) != null else &""
 		others = p_others
+
+	## The merchant can spare him `n` of `id`, all he is short of, and `money` pays for them: he need not go down for any. PROVISIONAL (○):
+	## the miner is told so besides his own way to the iron, for he goes down there without a weapon, and the wounds of it bring him down later.
+	func spares(id: StringName, n: int, money: int) -> bool:
+		return up and (shop == null or shop.left_of(id) >= n) and money >= n * Shop.price_of(id)
 
 	## The row has nothing to say, or what he can go without: the potions and the herbs for the leader.
 	func advises() -> bool:

@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_words_fit()
 	_check_hints()
 	_check_sold_out()
+	_check_miner_buys()
 	await _check_main()
 	return failures
 
@@ -398,6 +399,29 @@ func _check_hints() -> void:
 	check_eq(Main.sells_for(inv, day), 3 * Shop.pays_for(&"log") + 3, "of the herbs what his day's money still takes, both kinds of one lane")
 	shop.clock = Shop.restock_ticks - 90
 	check_eq([shop.back_in(), Shop.new().back_in()], [90, Shop.restock_ticks], "till the stock comes back")
+
+
+## The miner's iron is the merchant's too while he has all that is short and the money pays for it: the line stays the miner's, the row says the price.
+func _check_miner_buys() -> void:
+	var price: int = Shop.price_of(&"ore_iron")
+	for row: Array in [  # iron and money in the bag, the merchant's stock, up on the surface: told?
+			[0, 2 * price, 3, true, true], [0, 2 * price - 1, 3, true, false], [1, price, 1, true, true], [0, 2 * price, 1, true, false],
+			[0, 2 * price, 0, true, false], [0, 2 * price, 3, false, false]]:
+		var have: int = row[0]
+		var money: int = row[1]
+		var stock: int = row[2]
+		var e: Main.Errand = Main.Errand.new()
+		e.shop = Shop.new()
+		e.shop.stock[&"ore_iron"] = stock
+		e.up = row[3]
+		e.money = money
+		var inv: Inventory = Inventory.new()
+		inv.add(ItemDB.MONEY, money)
+		inv.add(&"ore_iron", have)
+		var told: bool = row[4]
+		check_eq([Main.station_step(Crafting.ANVIL, inv, true, {}, true, e), e.hint()],
+			[NamesKo.next_anvil(have, 2, true), NamesKo.HINT_BUY.format({"price": price, "money": money}) if told else ""], "the miner's row: %s" % [row])
+		check_eq(e.advises(), not told, "and the village's row waits for it alone: %s" % [row])
 
 
 ## The merchant has no iron and nobody digs: the line goes on with what else the station takes, and says when only the iron is left.
