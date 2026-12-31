@@ -3930,7 +3930,7 @@ func _in_tomb_room() -> bool:
 
 ## Each tick, after _watch_tomb (`was`: what the tomb was before it): the vow on the tomb's root (Crafting.Recipe.tomb), alone and in a session. It waits for the
 ## tomb to be opened, by whomever, while he is in its room; one opened without him is none of it. From then on the fight is his room's, its doorway too, until
-## the root is dead. What he did is in the tomb's own record (Tomb.record); a client has none: his line says what is asked, and the numbers come with the win.
+## the root is dead. What he did is in the tomb's own record (Tomb.record), of which his host tells a client (_vow_record).
 func _watch_tomb_vow(was: int) -> void:
 	hud.tomb_line = ""
 	if Vow.boss_of(vow.taken) != Config.TOMB_ROOT or vow.world != _vow_world():
@@ -3950,11 +3950,12 @@ func _watch_tomb_vow(was: int) -> void:
 		_vow_broken("left", null)
 		return
 	var there: Arena = arena_here() if net.role != NetSession.Role.CLIENT else null
-	var r: FightRecord = there.tomb.record if there != null and there.tomb != null else null
+	var own: FightRecord = there.tomb.record if there != null and there.tomb != null else null
 	if _tomb_was == WorldData.PLACEABLE_TOMB_EMPTY:
-		if r != null:
-			_on_tomb_won(r)
+		if own != null:
+			_on_tomb_won(own)
 		return  # a client: till his host's word (_on_tomb_won, _tomb_unfought)
+	var r: FightRecord = _vow_record(own, FightRecord.TOMB)
 	var what: Array = _vow_held()
 	var why: String = _vow_broken_by(r, what)
 	if why.is_empty() and not inside:
@@ -3963,8 +3964,7 @@ func _watch_tomb_vow(was: int) -> void:
 		_tomb_on = false
 		_vow_broken(why, r, what)
 	else:
-		hud.tomb_line = NamesKo.vow_now(vow.taken, r, player.get_instance_id(), player.class_id()) if r != null \
-			else NamesKo.vow_held(vow.taken, player.class_id())
+		hud.tomb_line = _vow_line(r, FightRecord.TOMB)
 
 
 ## A client's: the root fell, and no numbers of his came with that word (they stand before it: SessionClient.on_shots): his host did not have him in the room.
@@ -4198,8 +4198,8 @@ func _look_at_vows() -> void:
 		hud.crafting.refresh()
 
 
-## A session's _watch_vow, of the fight on this machine's map (`f`; null: none. A guest's is a shadow of the host's, without its record: his line says what
-## is asked, and he hears of the numbers with the win, _vow_won). Dead, it waits for that word.
+## A session's _watch_vow, of the fight on this machine's map (`f`; null: none. A guest's is a shadow of the host's: its record is what the host last said
+## of him, _vow_record). Dead, it waits for the word of the win (_vow_won).
 func _watch_vow_in_session(f: BossFight) -> void:
 	if hud == null or player == null:
 		return
@@ -4226,13 +4226,28 @@ func _watch_vow_in_session(f: BossFight) -> void:
 		vow.begun = true
 		_vow_unsaved = true
 		_vow_bottles = player.bottles_used
-	var why: String = _vow_broken_by(f.record, what)
+	var boss: int = WorldProgress.BOSS_SAINT if f.saint() else WorldProgress.BOSS_LEADER
+	var r: FightRecord = _vow_record(f.record, boss)
+	var why: String = _vow_broken_by(r, what)
 	if not why.is_empty():
-		_vow_broken(why, f.record, what)
-	elif f.record != null:
-		hud.vow_line = NamesKo.vow_now(vow.taken, f.record, player.get_instance_id(), player.class_id())
+		_vow_broken(why, r, what)
 	else:
-		hud.vow_line = NamesKo.vow_held(vow.taken, player.class_id())
+		hud.vow_line = _vow_line(r, boss)
+
+
+## What the player has done in the fight with `boss` (WorldProgress.BOSS_*, FightRecord.TOMB) that is on where he is, for his vow on it: `own` counts it on this
+## machine; a guest's is as his host last said (NetCombat.fight_on), nothing before the first word. The time in it is the host's too: only that breaks a vow.
+func _vow_record(own: FightRecord, boss: int) -> FightRecord:
+	var r: FightRecord = own
+	if net.role == NetSession.Role.CLIENT:
+		r = net.client.combat.fight_on(boss, player.get_instance_id()) if net.client != null and net.client.combat != null else null
+	return r if r != null else FightRecord.new()
+
+
+## The line of it on the screen, on which a guest's time runs on from that word.
+func _vow_line(r: FightRecord, boss: int) -> String:
+	var since: int = net.client.combat.fight_since(boss) if net.role == NetSession.Role.CLIENT and net.client != null and net.client.combat != null else 0
+	return NamesKo.vow_now(vow.taken, r, player.get_instance_id(), player.class_id(), since)
 
 
 ## The called boss of dungeon `map` fell in a session: a vow still held on it was taken by one who was not at the fight (_vow_won has the others').

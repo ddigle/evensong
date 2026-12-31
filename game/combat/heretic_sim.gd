@@ -48,6 +48,7 @@ const IDLE_FRAME_TICKS: int = 12
 
 var id: int = 0
 var pos: Vector2 = Vector2.ZERO
+var trail: FoeTrail = null  # a session's host: Arena.trails
 ## R93: where the last step of Arena._move_toward began (not saved, not sent: only so that a slide is not walked back and forth).
 var step_from: Vector2 = Vector2.INF
 ## Beside finely divided walls (Arena._move_toward): where it is bound for, how near it has come, and the steps aside since that brought it no nearer.
