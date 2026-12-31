@@ -952,7 +952,8 @@ func spawn(local_class: String) -> void:
 	player.heal_key_on = true
 	player.farming_on = true  # M5a (M5c: a session's local player too, _on_local_player_ready)
 	player.purify_on = true  # M5b (M5c: likewise)
-	player.drawing.follow = maxi(CliOptions.current().test_draw, save_flags.test_draw if save_flags != null else 0) as DrawAim.Follow
+	var draw: int = save_flags.test_draw if save_flags != null and save_flags.test_draw >= 0 else CliOptions.current().test_draw
+	player.drawing.follow = (draw if draw >= 0 else DrawAim.ALONE) as DrawAim.Follow
 	player.gear_on = true  # M7a (M7c: a session's local player too)
 	player.setup(world.data, local_class, world.spawn_point(0), Config.SPAWN_FACING)
 	give_start_weapon(player, true)  # playtest start-1: in hand
