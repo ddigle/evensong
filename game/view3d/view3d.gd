@@ -424,6 +424,7 @@ func _start() -> void:
 	_data = world.data
 	_forget(false)
 	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
+	world.ground.run_wild(MapCam.now.dotted)
 	Solids3D.dress()
 	_lay_out()
 	_take_steps()
@@ -782,6 +783,8 @@ func _stop(for_good: bool = false) -> void:
 	_layers.clear()
 	if is_instance_valid(world):
 		world.lighting.visible = true
+	for w: GameWorld in main.worlds.values() if for_good else [] as Array[GameWorld]:
+		w.ground.run_wild(false)  # else it stays on the land above while he is below
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
