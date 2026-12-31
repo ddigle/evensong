@@ -35,9 +35,9 @@ static func of(sheet: TallSheet, anim: int, drinks: bool) -> StringName:
 
 ## The frame of `m`, in its row `row`, at `tick` of what `lasts` so many and lands on `land` (-1: nothing does): all of them within that time, and held on the last.
 static func frame(m: TallSheet.Move, tick: float, lasts: float, land: int = -1, row: int = 0) -> int:
-	var at: int = m.lands[row] if row < m.lands.size() else 0
-	if at > 0 and land > 0 and land < lasts:
+	if row < m.lands.size() and land > 0 and land < lasts:
+		var at: int = m.lands[row]
 		if tick < land:
-			return clampi(floori(tick * at / land), 0, at - 1)
+			return clampi(floori(tick * at / land), 0, maxi(at - 1, 0))
 		return clampi(at + floori((tick - land) * (m.frames - at) / (lasts - land)), at, m.frames - 1)
 	return clampi(floori(tick * m.frames / maxf(lasts, 1.0)), 0, m.frames - 1)

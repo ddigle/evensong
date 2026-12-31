@@ -225,6 +225,7 @@ func _check_acts() -> void:
 	c.show_action(RigData.Anim.SWORD, 3, null, 13, 13)
 	c.tall.show_now()
 	check(b.region_rect == _shows(m, 4) and _drawn(b, c).origin.is_equal_approx(stands), "his blow lands in its picture, and he stands where he stood")
+	c.drinks = true  # as he drank
 	c.show_action(RigData.Anim.HURT, 0)
 	c.tall.show_now()
 	check(b.region_rect == _shows(s.moves[&"hurt"], 0) and _drawn(b, c).origin.is_equal_approx(stands), "struck, by his own picture: he is not thrown back besides")
@@ -249,6 +250,8 @@ func _check_acts() -> void:
 		c.tall.show_now()
 		var at: Vector2 = (Vector2(80.5, 66.0) if side == Aim.Sector.SOUTH_EAST else Vector2(90.5, 60.0)) - FOOT
 		check(c.tall.muzzle().is_equal_approx(at * TallSheet.DOT * Vector2(-1.0 if side == Aim.Sector.WEST else 1.0, 1.0)), "way %d: a shot leaves the bow (%s)" % [side, c.tall.muzzle()])
+	s.moves[&"bow"].muzzle = s.moves[&"bow"].muzzle.slice(0, 3)
+	check(c.tall.muzzle() == Vector2.INF, "of a way his sheet does not tell it of: nothing, and no error")
 	c.end_action()
 	c.tall.show_now()
 	check(c.tall.muzzle() == Vector2.INF, "standing he lets none go")
@@ -262,7 +265,8 @@ func _check_acts() -> void:
 	c.side = Aim.Sector.EAST
 	c.tall.show_now()
 	stands = _drawn(b, c).origin
-	for row: Vector3i in [Vector3i(12, 13, 0), Vector3i(13, 13, int(TallFigure.LEANS)), Vector3i(23, 13, 0), Vector3i(13, -1, 0)] as Array[Vector3i]:
+	var ends: int = RigData.frame_count(RigData.Anim.SWORD) * Config.ACTION_FRAME_TICKS - 1
+	for row: Vector3i in [Vector3i(12, 13, 0), Vector3i(13, 13, int(TallFigure.LEANS)), Vector3i(ends, 13, 0), Vector3i(13, -1, 0)] as Array[Vector3i]:
 		c.show_action(RigData.Anim.SWORD, 0, null, row.x, row.y)
 		c.tall.show_now()
 		check(_drawn(b, c).origin.is_equal_approx(stands + Vector2(row.z * TallSheet.DOT, 0.0)), "tick %d of a blow on %d: he leans %d dots into it" % [row.x, row.y, row.z])
@@ -284,8 +288,14 @@ func _check_falls() -> void:
 	check(_drawn(b, c).origin.is_equal_approx(stands - Vector2(0.0, TallFigure.THROWN * TallSheet.DOT)), "struck from the front it is thrown back (%s)" % _drawn(b, c))
 	var steps: Dictionary[float, bool] = {}
 	for i: int in Config.HURT_TICKS + 1:
+		c.show_action(RigData.Anim.HURT, 0, null, i)
+		c.tall.show_now()
 		steps[stands.y - _drawn(b, c).origin.y] = true
-		c.tall._process(1.0 / Config.NET_TICK_RATE)
+	c.show_action(RigData.Anim.HURT, 0, null, 2)
+	c.tall.show_now()
+	check(_drawn(b, c).origin.y < stands.y, "struck again before he stands, he is thrown back again")
+	c.show_action(RigData.Anim.HURT, 0, null, Config.HURT_TICKS)
+	c.tall.show_now()
 	check(steps.size() > 5 and _drawn(b, c).origin.is_equal_approx(stands), "dot by dot, and stands there again (%s)" % [steps.keys()])
 	c.rig.position.y = -5.0
 	c.tall.show_now()
@@ -381,12 +391,14 @@ func _check_turned(main: Main, view: View3D) -> void:
 	p.character.tall.show_now()
 	var shot: Arena.Shot = Arena.Shot.new()
 	shot.origin = Combat.body_point(p.sim_position)
+	shot.owner_id = p.get_instance_id()
 	var way: Vector2 = CombatView._aside(shot, [ally, p])
 	var feet: Vector2 = MapCam.now.in_picture(shot.origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
 	check((feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + way).is_equal_approx(p.character.tall.muzzle()), "his shot leaves the bow (%s)" % way)
-	shot.origin += Vector2(40, 0)
-	check(CombatView._aside(shot, [ally, p]) == Vector2.ZERO, "and nobody's leaves where it did")
+	shot.owner_id = ally.get_instance_id()
+	check(CombatView._aside(shot, [p, ally]) == Vector2.ZERO, "and his friend's, close by, does not leave it")
 	p.character.end_action()
+	_check_told(ally)
 	TallSheet._known[WHO] = whole()
 	p.character.be_tall(false)
 	# Another class while he stands there.
@@ -399,6 +411,34 @@ func _check_turned(main: Main, view: View3D) -> void:
 	main.travel(Config.MAP_DUNGEON)
 	await await_frames(4)
 	check(MapCam.now == MapCam.MA and main.player.character.tall != null and view.cards._of[main.player].tall, "on another map too")
+
+
+## Of a friend on another machine only what is in his hand is told, not his skill.
+func _check_told(ally: Player) -> void:
+	var was: String = ally.class_id()
+	var held: bool = ally.held_from_state
+	ally.held_from_state = true
+	for row: Array in [["archer", RigData.Anim.BOW, &"potion_healing", 36], ["archer", RigData.Anim.BOW, &"bow", Player.impact_tick_of(&"bow", RigData.Anim.BOW)],
+			["cleric", RigData.Anim.MAGIC, &"potion_healing", Skills.impact_tick(&"heal")], ["miner", RigData.Anim.MAGIC, &"potion_healing", -1]]:
+		var cls: String = row[0]
+		var anim: int = row[1]
+		var hand: StringName = row[2]
+		var lands: int = row[3]
+		ally.character.class_id = cls
+		ally.action_anim = anim
+		ally._shown_item = hand
+		check_eq(ally._seen_to_land(), lands, "%s with %s in hand, action %d: when it is seen to land" % [cls, hand, anim])
+	check(ally._sips(), "a miner's is a drink")
+	ally.character.class_id = "cleric"
+	check(not ally._sips(), "a cleric's may be a prayer")
+	ally.held_from_state = false
+	ally.action_item = &"potion_healing"
+	check(ally._sips() and ally._seen_to_land() == -1, "but not to himself: he drinks, and strikes nothing")
+	ally.action_anim = -1
+	ally.action_item = &""
+	ally._shown_item = &""
+	ally.held_from_state = held
+	ally.character.class_id = was
 
 
 ## A dot of his is a dot of the picture's, and lies on one: in a picture of `odd` rows too.

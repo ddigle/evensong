@@ -50,6 +50,8 @@ var own_sheet: Texture2D = null
 ## The tick it is in, and the one its blow lands on (-1: not told), for a figure with a timing of its own (TallActs).
 var tick: int = -1
 var land: int = -1
+## And whether it drinks: that plays the action of a cast (Config.DRINK_ANIM).
+var drinks: bool = false
 var signature: RigData.Signature
 ## 2-2: BodyColors preset indices (set_colors).
 var hair_color: int = 0

@@ -14,9 +14,8 @@ extends Node
 ## M11a: the surface's creatures (sync_creatures: a CreatureView per creature of Arena.herd, under the entities like a heretic).
 ## M12a: the arena's boss fight (Arena.boss) through a BossFightView child (combat/boss_fight_view.gd), made in setup, synced with the rest.
 
-## PROVISIONAL (by eye): in how many px of its way a shot comes from the bow of a tall figure onto its line. IMPL: whose shot it is stands within so many (_aside).
+## PROVISIONAL (by eye): in how many px of its way a shot comes from the bow of a tall figure onto its line (_aside).
 const SHOT_EASE_PX: float = 40.0
-const SHOOTER_PX: float = 12.0
 ## IMPL: bars over a downed player (bleed-out, revive): width, place above the feet.
 const DOWN_BAR_WIDTH: int = 16
 const DOWN_BAR_Y: int = -22
@@ -348,20 +347,14 @@ func sync_creatures(force: bool = false) -> void:
 			creatures.erase(id)
 
 
-## How far in the picture from where shot `s` is drawn the bow or the staff of a tall figure (● R124) lets it go; only the picture: its line stays the rules'. Whose
-## it is goes by the place: a guest is not told more of another's shot.
+## How far in the picture from where shot `s` is drawn the bow or the staff of a tall figure (● R124) lets it go; only the picture: its line stays the rules'.
 static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
-	var out: Vector2 = Vector2.ZERO
-	var nearest: float = SHOOTER_PX
 	for p: Player in players:
-		if not is_instance_valid(p) or p.character.tall == null:
-			continue
-		var off: float = Combat.body_point(p.sim_position).distance_to(s.origin)
-		var from: Vector2 = p.character.tall.muzzle()
-		if off < nearest and from != Vector2.INF:
-			nearest = off
-			out = from + Vector2(0, Config.SHOT_DRAW_LIFT_PX) - MapCam.now.in_picture(s.origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
-	return out
+		if is_instance_valid(p) and p.get_instance_id() == s.owner_id and p.character.tall != null:
+			var from: Vector2 = p.character.tall.muzzle()
+			if from != Vector2.INF:
+				return from + Vector2(0, Config.SHOT_DRAW_LIFT_PX) - MapCam.now.in_picture(s.origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
+	return Vector2.ZERO
 
 
 func _shot_node(s: Arena.Shot) -> Node2D:

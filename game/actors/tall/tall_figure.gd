@@ -82,7 +82,7 @@ func went(to: Vector2, sec: float, ahead: Vector2, leaps: bool) -> void:
 ## Which of its sheet's movements it is in.
 func seen_move() -> StringName:
 	if who.action >= 0:
-		return TallActs.of(sheet, who.action, who.action == Config.DRINK_ANIM and not who.hands_lit)
+		return TallActs.of(sheet, who.action, who.action == Config.DRINK_ANIM and who.drinks)
 	return TallActs.DASH if _leaps >= 0.0 and sheet.moves.has(TallActs.DASH) else sheet.shows(gait.move)
 
 
@@ -91,8 +91,10 @@ func _frame(m: TallSheet.Move) -> int:
 		return TallActs.frame(m, _leaps, Config.DASH_TICKS)
 	if who.action < 0 or m == sheet.moves[TallSheet.IDLE]:
 		return gait.frame(m, _clock)
-	if RigData.is_pose(who.action):  # by its own time: of his wait to get up 20 s may go at once
-		return TallActs.frame(m, _since, float(Config.HURT_TICKS) if who.action == RigData.Anim.HURT else FALL_TICKS)
+	if who.action == RigData.Anim.DEATH:  # by its own time: of his wait to get up 20 s may go at once
+		return TallActs.frame(m, _since, FALL_TICKS)
+	if who.action == RigData.Anim.HURT:
+		return TallActs.frame(m, who.tick, Config.HURT_TICKS)
 	return TallActs.frame(m, who.tick, _lasts(), who.land, _row)
 
 
@@ -104,7 +106,7 @@ func _lasts() -> int:
 ## Where what it lets go is seen to leave it (px from its feet, in the picture); INF: its sheet does not tell.
 func muzzle() -> Vector2:
 	var m: TallSheet.Move = sheet.moves[seen_move()]
-	return m.muzzle[_row] * DOT * Vector2(-1.0 if _left else 1.0, 1.0) if not m.muzzle.is_empty() else Vector2.INF
+	return m.muzzle[_row] * DOT * Vector2(-1.0 if _left else 1.0, 1.0) if _row < m.muzzle.size() else Vector2.INF
 
 
 func show_now() -> void:
@@ -139,7 +141,7 @@ func show_now() -> void:
 			rotation = -turn
 			to += Vector2(sin(turn) * sheet.top * 0.4, -_lies * LIES)
 	elif who.action == RigData.Anim.HURT and stands:
-		to -= (ahead * THROWN * maxf(1.0 - _since / Config.HURT_TICKS, 0.0)).round()
+		to -= (ahead * THROWN * maxf(1.0 - float(who.tick) / Config.HURT_TICKS, 0.0)).round()
 	elif who.action >= 0 and stands and who.land > 0 and who.tick >= who.land and who.tick * 2 < who.land + _lasts():
 		to += (ahead * LEANS).round()
 	to = (transform.affine_inverse().basis_xform(to) * DOT).round()
