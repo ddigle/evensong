@@ -10,6 +10,7 @@ extends "res://tests/base_test.gd"
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 const ShopTest := preload("res://tests/test_shop.gd")
+const TallTest := preload("res://tests/test_tall.gd")
 const LAYOUT: String = "res://art/oak_village/layout.json"
 const OTHERS: Dictionary[int, String] = {Village.Kind.NEAR: "res://art/near_village/layout.json", Village.Kind.RIVER: "res://art/river_village/layout.json"}
 const ART: String = "assets/concept/03-pixel/oak-folk"
@@ -19,17 +20,19 @@ var _kind: int = Village.Kind.OAK
 
 
 func run() -> Array[String]:
-	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
+	_read(Village.Kind.OAK, LAYOUT)
 	_check_day()
+	_check_work()
 	for kind: int in OTHERS:  # R106: the same people's day there
-		_kind = kind
-		_layout = JSON.parse_string(FileAccess.get_file_as_string(OTHERS[kind]))
+		_read(kind, OTHERS[kind])
 		_check_day()
+		_check_work()
+		if kind == Village.Kind.RIVER:
+			_check_work_shown()
 		_check_away()
 		_check_rain()
 		_check_welcome()
-	_kind = Village.Kind.OAK
-	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
+	_read(Village.Kind.OAK, LAYOUT)
 	_check_away()
 	_check_rain()
 	_check_welcome()
@@ -51,6 +54,14 @@ func run() -> Array[String]:
 	_check_life_save()
 	await _check_main()
 	return failures
+
+
+## The layout as Village.layout has it, with everyone's work in it.
+func _read(kind: int, file: String) -> void:
+	_kind = kind
+	_layout = JSON.parse_string(FileAccess.get_file_as_string(file))
+	var entries: Array = _layout["villagers"]
+	VillagerWork.fit(kind, entries)
 
 
 func _altar() -> Vector2i:
@@ -395,6 +406,111 @@ func _check_hold() -> void:
 	for i: int in 60:
 		still = h.step(p, p.out_at + 200)
 	check(not still.walking and still.pos == p.at(p.out_at + 200).pos, "a pinned clock: it stands")
+
+
+## Each works at the one stop of its day the table names, standing, by day, looking to where its one picture shows a face, and again after the rain; the day is
+## the same as without.
+func _check_work() -> void:
+	var file: String = OTHERS.get(_kind, LAYOUT)
+	var made: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file))
+	var entries: Array = _layout["villagers"]
+	var table: Dictionary = VillagerWork.AT.get(_kind, {})
+	for n: int in entries.size():
+		var entry: Dictionary = entries[n]
+		var raw: Dictionary = made["villagers"][n]
+		var id: StringName = StringName(str(entry["id"]))
+		var p: Villagers.Plan = Villagers.plan(entry, _altar())
+		var was: Villagers.Plan = Villagers.plan(raw, _altar())
+		var work: Vector3i = table.get(id, Vector3i(0, 0, Villagers.IDLE))
+		var works: int = 0
+		var wrong: int = 0
+		var other: int = 0
+		for t: int in DayClock.cycle():
+			var s: Villagers.Spot = p.at(t)
+			var b: Villagers.Spot = was.at(t)
+			other += int(s.pos != b.pos or s.facing != b.facing or s.walking != b.walking or s.outdoors != b.outdoors)
+			if s.works == Villagers.IDLE:
+				continue
+			works += 1
+			wrong += int(s.pos != Villagers.feet(Vector2i(work.x, work.y)) or s.works != work.z or s.walking or not s.outdoors or t >= p.dusk_at)
+		check_eq(other, 0, "%s: its day is as the layout has it" % id)
+		if not table.has(id):
+			check_eq(works, 0, "%s has no work here" % id)
+			continue
+		check(works > 60 * Config.NET_TICK_RATE and wrong == 0, "%s works a while of the day, there and by day (%d ticks, %d wrong)" % [id, works, wrong])
+		var wet: int = 0
+		var idle: int = 0
+		var back: int = 0  # it came right to its work from its door
+		for ends: int in range(11000, 17000, 500):
+			var rainy: Villagers.Plan = Villagers.plan(entry, _altar())
+			Villagers.keep_dry(rainy, entry, [Vector2i(9000, ends)], n)
+			var stood: bool = false
+			for t: int in range(9000 + Villagers.LOOK_UP_TICKS, rainy.dusk_at, 10):
+				var s: Villagers.Spot = rainy.at(t)
+				var there: bool = not s.walking and s.pos == Villagers.feet(Vector2i(work.x, work.y))
+				wet += int(s.works != Villagers.IDLE and t < ends)
+				idle += int(there and s.works == Villagers.IDLE)
+				back += int(there and not stood)
+				stood = stood or t > ends + Villagers.LOOK_UP_TICKS and not s.walking
+		check(wet == 0 and idle == 0 and back > 0, "%s: not in the rain, and again after it (%d, %d, %d)" % [id, wet, idle, back])
+		check(work.z in [RigData.Dir.EAST, RigData.Dir.SOUTH], "%s: its face is seen at it" % id)
+		# with the altar on its ways it stays at its door, and does nothing there
+		var away: Dictionary = Villagers.away_entry(entry, Rect2i(Villagers._cell(entry["day"][1][-1]), Config.ALTAR_FOOTPRINT))
+		var shut: Villagers.Plan = Villagers.plan(away, _altar(), Config.NET_TICK_RATE, true) if not away.is_empty() else null
+		check(shut == null or range(0, DayClock.cycle(), 20).all(func(t: int) -> bool: return shut.at(t).works == Villagers.IDLE), "%s: no work at its door" % id)
+
+
+## Only who has a picture of its work is seen at it: that one goes on whoever stands by, and turns to him as it is spoken to or glad. Without: as ever.
+func _check_work_shown() -> void:
+	var root: Node2D = Node2D.new()
+	add_node(root)
+	var folk: VillagerFolk = VillagerFolk.new()
+	var entries: Array = _layout["villagers"]
+	folk.setup(root, entries, Vector2i.ZERO, _altar())
+	var none: Array[StringName] = []
+	var plan: Villagers.Plan = folk.plans[0]
+	var t: int = plan.out_at
+	while plan.at(t).works == Villagers.IDLE and t < plan.dusk_at:
+		t += 1
+	if not check(t < plan.dusk_at, "the farmer works"):
+		return
+	var leaves: int = t
+	while plan.at(leaves).works != Villagers.IDLE:
+		leaves += 1
+	var beside: Vector2 = plan.at(t).pos + Vector2(-12, 0)
+	var farmer: VillagerView = folk.views[0]
+	farmer.animate = false
+	folk.step(t - 1, none)
+	folk.step(t + 5, none, beside)
+	check(folk._last[0].does == &"" and folk._last[0].facing == RigData.Dir.WEST, "no picture of its work: it turns to who stands by")
+	var kept: Dictionary[String, TallSheet] = TallSheet._known
+	TallSheet._known = {"farmer": TallTest.sheet({"idle": [1, 24.0, 0.0], "work": [6, 8.0, 0.0]}), "innkeeper": TallTest.whole()}
+	check(not VillagerWork.seen(&"farmer"), "nor in a look without such figures")
+	MapCam.use(MapCam.MA)
+	check(VillagerWork.seen(&"farmer") and not VillagerWork.seen(&"innkeeper"), "only who has a picture of it")
+	folk.step(t + 6, none, beside)
+	check(folk._last[0].does == VillagerWork.WORK and folk._last[0].facing == RigData.Dir.EAST, "with one: it works on, whoever stands by")
+	folk.say(&"farmer", "하나.")
+	folk.step(t + 7, none, beside)
+	check(folk._last[0].does == &"" and folk._last[0].facing == RigData.Dir.WEST, "spoken to it leaves off and turns to him")
+	farmer.bubble.hush()
+	folk.step(t + 8, none, beside)
+	check(folk._last[0].does == VillagerWork.WORK, "and goes on after its word")
+	folk.hop(&"farmer")
+	folk.step(t + 9, none, beside)
+	check(folk._last[0].does == &"" and folk._last[0].facing == RigData.Dir.WEST, "glad of what it got: it leaves off")
+	for i: int in VillagerHello.TURN_TICKS + 1:
+		folk.step(t + 10 + i, none, beside)
+	for k: int in range(t + 10 + VillagerHello.TURN_TICKS + 1, leaves + 100):
+		folk.step(k, none, beside)
+	check(folk._last[0].does == VillagerWork.WORK and folk._last[0].pos == plan.at(t).pos, "while somebody stands by it does not walk off, and works")
+	for k: int in range(leaves + 100, leaves + 300):
+		folk.step(k, none)
+	check(folk._last[0].does == &"" and folk._last[0].pos != plan.at(t).pos, "left alone it walks on, and does nothing on its way")
+	MapCam.use(MapCam.OLD)
+	TallSheet._known = kept
+	folk.clear()
+	root.queue_free()
 
 
 func _check_pictures() -> void:
