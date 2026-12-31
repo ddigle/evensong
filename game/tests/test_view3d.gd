@@ -1589,6 +1589,7 @@ func _check_game() -> void:
 	lit_one.free()
 	await await_frames(2)
 	check(me.glows.any(func(m: Variant) -> bool: return is_instance_valid(m) and m is AltarMark), "and so does the altar he carries")
+	check(me.glows.has(main.player.talent_light), "and the light of his talents before his hand")
 	var had: int = view.world.entities.get_child_count()
 	var flash: AltarRaise = AltarRaise.new(Vector2(100, 100), 90.0, true)
 	view.world.add_child(flash)
@@ -2427,7 +2428,7 @@ func _check_takes(main: Main, view: View3D) -> void:
 	p.action_item = was[1]
 	p.action_tick = was[2]
 	p.facing = was[3]
-	check(Takes3D._may_cast("cleric") and not Takes3D._may_cast("miner"), "a cleric's heal looks as a drink does")
+	check(Takes3D.may_cast("cleric") and not Takes3D.may_cast("miner"), "a cleric's heal looks as a drink does")
 	for i: int in bag.size():
 		p.inventory.slots[i] = bag[i]
 	t.follow(p, 0.0)

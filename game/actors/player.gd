@@ -239,6 +239,8 @@ var action_slot: int = 0
 var action_grade: int = ItemDB.Grade.NONE
 var action_target: Vector2 = Vector2.ZERO
 var effect_marks: EffectMarks
+## Before the hand of the local player alone (Main._watch_talents).
+var talent_light: TalentLight
 ## M9a (Main turns it on offline for its player and the allies; a session's players keep it off until M9c): the skill kit.
 ## `skills`: the cooldowns, the class meter, the HUD's refusal mark (actors/skill_state.gd).
 var skills_on: bool = false
@@ -353,6 +355,8 @@ func _init() -> void:
 	add_child(character)
 	effect_marks = EffectMarks.new()
 	add_child(effect_marks)
+	talent_light = TalentLight.new()
+	add_child(talent_light)
 	altar_mark = AltarMark.new()
 	add_child(altar_mark)
 	prayer_mark = PrayerMark.new()
@@ -506,6 +510,25 @@ func landed_within(ticks: int) -> bool:
 func _landing_tick() -> int:
 	var item: StringName = heard_item()
 	return _lands_at(item) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
+
+
+## Whether he drinks or eats, as far as this machine knows: of a friend only what is in his hand, so one who may cast is not said to (Takes3D).
+func _sips() -> bool:
+	return action_anim == Config.DRINK_ANIM and Potions.is_drink(heard_item()) and not (held_from_state and Takes3D.may_cast(class_id()))
+
+
+## The tick on which a figure with a timing of its own (TallActs) is to be seen to strike; -1: he strikes nothing. A friend's skill is not told: where what is in his
+## hand does not play this action, it is one of his class's that does, and they differ by a frame at most.
+func _seen_to_land() -> int:
+	if _sips():
+		return -1
+	var in_hand: ItemDB.ItemDef = ItemDB.get_def(heard_item())
+	if held_from_state and (in_hand == null or in_hand.action != action_anim):
+		for slot: int in SkillState.SLOT_COUNT:
+			var id: StringName = Skills.kit_skill(class_id(), slot)
+			if not id.is_empty() and Skills.anim(id) == action_anim:
+				return Skills.impact_tick(id)
+	return _landing_tick()
 
 
 ## impact_tick_of for the action under way, played with `item`: of a flurry's blows the last that has landed by now.
@@ -1679,18 +1702,21 @@ func _sync_view() -> void:
 			RigData.frame_count(RigData.Anim.DEATH) - 1))
 	elif vitals.hurt_ticks > 0:
 		character.show_action(RigData.Anim.HURT, mini((Config.HURT_TICKS - vitals.hurt_ticks) / Config.HURT_FRAME_TICKS,
-			RigData.frame_count(RigData.Anim.HURT) - 1))
+			RigData.frame_count(RigData.Anim.HURT) - 1), null, Config.HURT_TICKS - vitals.hurt_ticks)
 	elif action_anim >= 0:
 		if action_tick < _hold_from:  # another one
 			_let_go()
-		var f: int = _shown_tick() / Config.ACTION_FRAME_TICKS
+		var shows: int = _shown_tick()
+		var f: int = shows / Config.ACTION_FRAME_TICKS
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
-		if _plays.is_empty():
-			character.show_action(action_anim, f)
+		if _plays.is_empty() or character.tall != null:
+			character.drinks = character.tall != null and _sips()
+			character.show_action(action_anim, f, null, shows, _seen_to_land() if character.tall != null else -1)
 		else:
 			ThiefArt.show(character, _plays, f)
 	elif channel_tick > 0:
 		character.hands_lit = true
+		character.drinks = false
 		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
 	else:
 		character.end_action()

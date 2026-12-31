@@ -26,11 +26,15 @@ func _go() -> void:
 		print("FILM this build has not the village's art: the farmer's new scarecrow is put there")
 		_main.world.data.progress.tales[&"farmer"] = VillageTales.ENDS
 	var north: Vector2 = Straw.foot(_main.world.data) + Vector2(0, -30)
+	await _film(north)
+	quit()
+
+
+func _film(north: Vector2) -> void:
 	for id: StringName in KINDS:
 		await _use(String(Gear.base(id)), id, north, Vector2(0, 24))
 	await _use("bow_far", &"bow_t1", north + Vector2(0, -32), Vector2(0, 60))
 	await _use("away", &"sword_t2", north, Vector2(0, -24))
-	quit()
 
 
 func _use(named: String, id: StringName, feet: Vector2, way: Vector2) -> void:
