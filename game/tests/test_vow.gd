@@ -79,6 +79,10 @@ func _check_rules() -> void:
 
 
 func _check_words() -> void:
+	var bloated: FightRecord = FightRecord.new()
+	bloated.pack = Config.TOMB_TURNS.find([HereticSim.BLOATED])
+	check_eq([Vow.blows(TOMB, "miner", bloated), Vow.blows(TOMB, "archer", bloated), Vow.blows(TOMB, "miner", FightRecord.new()), Vow.blows(TOMB, "miner"), Vow.blows(&"remembers_iron", "miner", bloated)], [1, 2, 5, 5, 4],
+		"the tomb's vow with the bloated in it, with the hounds, at the bench; no boss's goes by that")
 	var bar: int = Hud.BOSS_BAR.x + 60
 	for id: StringName in Config.VOWS:
 		for class_id: String in _classes():
