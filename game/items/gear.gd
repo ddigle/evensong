@@ -570,6 +570,11 @@ static func to_enchant(inv: Inventory, ids: Array[StringName], rune: int = 0) ->
 	return broken_one
 
 
+## Whether an enchant that takes one of `ids` has a choice to make: of two whole ones or more, worn or in the bag.
+static func two_to_enchant(inv: Inventory, ids: Array[StringName]) -> bool:
+	return (wearing(inv) + inv.slots).filter(func(s: ItemStack) -> bool: return s != null and ids.has(s.id) and not s.broken()).size() > 1
+
+
 ## What `inv` wears in one line for logs.
 static func describe_worn(inv: Inventory) -> String:
 	return "none" if wearing(inv).is_empty() else ", ".join(wearing(inv).map(describe))

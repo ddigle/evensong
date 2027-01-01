@@ -128,22 +128,36 @@ func _check_guest() -> void:
 		panel.close()
 
 
-## The anvil as the ore of the first silver weapon opens it: on that weapon for the miner and the herbalist, whose list has it near enough to the other
-## silver rows, the axe's at their foot or not.
+## The anvil as the first silver ore opens it: his own silver weapon is in view, and the frame on it once the ore is enough; who has had one sees as many of
+## the new rows as there is room for.
 func _check_first_silver() -> void:
 	for class_id: String in Config.CLASS_WEAPONS:
-		var inv: Inventory = _bag([&"armor_t1", &"hat_t1"] as Array[StringName])
-		inv.add(&"planks", 2)
-		var rows: FreshRows = FreshRows.new()
-		rows.look(inv, class_id)
-		inv.add(&"ore_silver", 4)
-		rows.look(inv, class_id)
-		var panel: CraftingPanel = _panel(inv, class_id, rows)
-		var axe: int = panel.recipes.find(Crafting.recipe(&"axe_t2"))
-		check(axe == panel.recipes.find(Crafting.recipe(&"hat_t2")) + 1, class_id + ": the silver axe under the silver hat")
-		if class_id in ["miner", "herbalist"]:
-			check_eq(panel.recipes[panel.selected].id, Vow.silver(class_id), class_id + ": on his own silver weapon")
-		panel.close()
+		var own: StringName = Vow.silver(class_id)
+		for ores: int in [1, 4]:
+			var panel: CraftingPanel = _first_silver(class_id, ores)
+			var at: int = panel.recipes.find(Crafting.recipe(own))
+			check(panel.in_view(at) and panel.fresh.has(panel.recipes[at]), "%s, %d ores: his own silver weapon is in view" % [class_id, ores])
+			check_eq(panel.recipes[panel.selected].id, own if ores == 4 else &"ingot_silver", "%s, %d ores: and the frame is on what they make" % [class_id, ores])
+			check_eq(panel.recipes.find(Crafting.recipe(&"axe_t2")), panel.recipes.find(Crafting.recipe(&"hat_t2")) + 1, class_id + ": the silver axe under the silver hat")
+			panel.close()
+		var had: CraftingPanel = _first_silver(class_id, 1, own)
+		var most: int = 0
+		for to: int in had.recipes.size() - had.fit() + 1:
+			most = maxi(most, had._fresh_among(to, to + had.fit()))
+		check_eq(had._fresh_among(had.first, had.first + had.fit()), most, class_id + ": one who has had it sees the most of them")
+		had.close()
+
+
+func _first_silver(class_id: String, ores: int, had: StringName = &"") -> CraftingPanel:
+	var inv: Inventory = _bag([&"armor_t1", &"hat_t1"] as Array[StringName])
+	inv.add(&"planks", 2)
+	if not had.is_empty():
+		inv.note_seen(had)
+	var rows: FreshRows = FreshRows.new()
+	rows.look(inv, class_id)
+	inv.add(&"ore_silver", ores)
+	rows.look(inv, class_id)
+	return _panel(inv, class_id, rows)
 
 
 func _rows(names: String) -> Array[Crafting.Recipe]:

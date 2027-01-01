@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	_check_wake_and_scaling()
 	_check_no_meal()
 	_check_cleave()
+	_check_cleave_out()
 	_check_volley()
 	_check_burn()
 	_check_choice()
@@ -468,6 +469,32 @@ func _check_cleave() -> void:
 		a2.step(two)
 	check_eq(back.vitals.hp, Config.PLAYER_HP_MAX, "behind it: untouched")
 	check_eq(front.vitals.hp, Config.PLAYER_HP_MAX, "a dash away before the blow: untouched")
+
+
+## What who fell to the sweep is told (NamesKo.DOWN_HOW): a dash out of its fan is in time in every tick of its warning, near or far in it, in the middle of a swing too.
+## One at him is not from just outside of it: it ends at his feet.
+func _check_cleave_out() -> void:
+	var all: int = BossSim.attack_int(BossSim.Attack.CLEAVE, "telegraph")
+	for row: Array in [[14, Vector2i.RIGHT, true], [34, Vector2i.RIGHT, true], [34, Vector2i.RIGHT, false], [14, Vector2i.DOWN, true], [34, Vector2i.DOWN, true], [40, Vector2i.LEFT, false]] as Array[Array]:
+		var far: int = row[0]
+		var dir: Vector2i = row[1]
+		var swings: bool = row[2]
+		var safe: int = 0
+		for at: int in all:
+			var d: WorldData = open_dungeon()
+			var a: Arena = fight_on(d, test_room())
+			var p: Player = player(d, "paladin", near_home(a, Vector2(far, 0)))
+			p.inventory.slots[0] = ItemStack.new(&"sword", 1, 0)
+			p.inventory.select(0)
+			a.boss.wake([p] as Array[Player])
+			a.boss.begin_attack(BossSim.Attack.CLEAVE, p, [p] as Array[Player])
+			for t: int in all + 1:
+				p.begin_tick()
+				p.tick_controls(dir if t == at else Vector2i.ZERO, a.boss.sim.pos, true, swings and t == maxi(at - 1, 0), false, 1.0 / Config.NET_TICK_RATE, t == at)
+				a.step([p] as Array[Player])
+			safe += int(p.vitals.hp == Config.PLAYER_HP_MAX)
+		check(safe == all if dir.x >= 0 else safe <= Config.DASH_TICKS, "the sweep, %d px from him, a dash %s%s: unhurt in %d of its %d ticks" % [far,
+			"away" if dir.x > 0 else "at him" if dir.x < 0 else "aside", " in a swing" if swings else "", safe, all])
 
 
 func _check_volley() -> void:

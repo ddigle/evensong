@@ -1129,6 +1129,83 @@ func _check_first_dodge(main: Main) -> void:
 	main.current_map = map
 
 
+## The saint's slam or beam under him: the same word, to who got out of the leader's signs too, only while it lies there, till a dash has taken him out of one.
+func _check_first_slam(main: Main) -> void:
+	var p: Player = main.player
+	var stood: Vector2 = p.sim_position
+	var map: int = main.current_map
+	var had: Arena = main.arenas.get(Config.MAP_DUNGEON2)
+	var a: Arena = preload("res://tests/test_boss2.gd").saint_on()
+	var f: BossFight = a.boss
+	main.arenas[Config.MAP_DUNGEON2] = a
+	main.current_map = Config.MAP_DUNGEON2
+	main.first_dodge.knows = true
+	f.wake([p] as Array[Player])
+	var under: Vector2 = f.sim.pos + Vector2(24, 0)
+	var beside: Vector2 = f.sim.pos + Vector2(70, 40)
+	for attack: int in [BossSim.Attack.SLAM, BossSim.Attack.CROSS] as Array[int]:
+		var kind: String = BossSim.ATTACK_NAMES[attack]
+		main.first_slam = FirstDodge.new(true)
+		p.sim_position = under
+		main._watch_leader()
+		check(not _word_over(p), "%s: nothing yet, no word" % kind)
+		f.sim.crosses = 0
+		f.begin_attack(attack, p, [p] as Array[Player])
+		p.sim_position = beside
+		main._watch_leader()
+		check(not _word_over(p), "%s: beside it, no word" % kind)
+		p.sim_position = under
+		main._watch_leader()
+		check(_word_over(p) and p.head_name.text == NamesKo.get_out(), "%s: under it, the word" % kind)
+		p.sim_position = beside
+		main._watch_leader()
+		check(not _word_over(p) and not main.first_slam.knows, "%s: walked out of it: he may not know how" % kind)
+		p.sim_position = under
+		p.vitals.dash_ticks = 2
+		main._watch_leader()
+		check(_word_over(p) and not main.first_slam.knows, "%s: a dash that leaves him in it teaches nothing" % kind)
+		p.vitals.dash_ticks = 0
+		p.sim_position = beside
+		main._watch_leader()
+		check(main.first_slam.knows and not _word_over(p), "%s: out of it by a dash: he knows" % kind)
+		p.sim_position = under
+		main._watch_leader()
+		check(not _word_over(p), "%s: and is not told again" % kind)
+		main.first_slam = FirstDodge.new(true)
+		main._watch_leader()
+		f.sim.state = BossSim.State.CHASE
+		f.beams.clear()
+		main._watch_leader()
+		check(not _word_over(p), "%s: it has struck: the word goes with it" % kind)
+		f.begin_attack(attack, p, [p] as Array[Player])
+		for i: int in FirstDodge.SHOWN_TICKS:
+			main._watch_leader()
+		check(not _word_over(p), "%s: seen for a while, no more" % kind)
+		f.sim.state = BossSim.State.CHASE
+		f.beams.clear()
+	main.first_slam = FirstDodge.new(true)
+	f.begin_attack(BossSim.Attack.SCATTER, p, [p] as Array[Player])
+	f.circles[0].pos = under
+	main._watch_leader()
+	check(not _word_over(p), "what falls here and there: no word")
+	f.circles.clear()
+	f.sim.state = BossSim.State.CHASE
+	main.world_progress().boss2_defeated = true
+	f.begin_attack(BossSim.Attack.SLAM, p, [p] as Array[Player])
+	main._watch_leader()
+	check(not _word_over(p), "it has fallen once: who calls it back knows")
+	main.world_progress().boss2_defeated = false
+	p.sim_position = stood
+	main.first_slam = FirstDodge.new(true)
+	main.first_dodge = FirstDodge.new()
+	if had != null:
+		main.arenas[Config.MAP_DUNGEON2] = had
+	else:
+		main.arenas.erase(Config.MAP_DUNGEON2)
+	main.current_map = map
+	main._watch_leader()
+
+
 ## What a friend calls down on him the first time is said to do him no harm (FriendSkill); not his own, not where a foe's sign lies too.
 func _check_friend_skill(main: Main) -> void:
 	var p: Player = main.player
@@ -1669,6 +1746,7 @@ func _check_next_step_line(main: Main) -> void:
 	_check_iron_way(main)
 	_check_leader_met(main)
 	_check_first_dodge(main)
+	_check_first_slam(main)
 	_check_friend_skill(main)
 	_check_others_stations(main)
 	# loop 12-23: the leader's relic on the ground (the bag was full) is said once, and stays the line until it is taken up.
