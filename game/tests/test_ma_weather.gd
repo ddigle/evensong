@@ -20,6 +20,14 @@ func run() -> Array[String]:
 			var feet: FootShade3D = FootShade3D.new(false)
 			check(feet.sorting_offset + 8.0 < w.sheets[0].sorting_offset and feet.sorting_offset - 8.0 > Pools3D.FIRST, "the shade at the feet: over the pools, under the fog")
 			feet.free()
+			for file: String in Town3D.FEET + (["ground.gdshader"] as Array[String]):
+				var g: MeshInstance3D = MeshInstance3D.new()
+				var m: ShaderMaterial = ShaderMaterial.new()
+				m.shader = load("res://view3d/town/" + file)
+				g.material_override = m
+				Town3D._lay_low(g)
+				check_eq(g.sorting_offset, 0.0 if file == "ground.gdshader" else FootShade3D.BEFORE_FOG, "%s of the village: under the fog, if it is a shade" % file)
+				g.free()
 			check(w.sheets[0].custom_aabb.has_point(Vector3.ZERO) and w.sheets[0].custom_aabb.size.x > 100.0, "never out of the picture")
 			_check_follow(w)
 	MapCam.use(MapCam.MA)
