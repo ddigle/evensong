@@ -42,7 +42,7 @@ void fragment() {
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float lamp = clamp(UV2.y * smoothstep(0.35, 1.0, shine), 0.0, 1.0);    // a lit pane takes less of the light round it: its own, right before it, would double it
 	ALBEDO = c.rgb * (1.0 - 0.16 * wet) * COLOR.r * tint * under_clouds(flat_px(w)) * (1.0 - 0.6 * lamp);
-	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + zone_dots(flat_px(w), floor(UV * vec2(textureSize(atlas, 0)) / fine)) * COLOR.r) + hot(pane(c.rgb) * UV2.y * shine);
+	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + (look_dots > 1.5 ? zone_steps(flat_px(w)) : zone_dots(flat_px(w), floor(UV * vec2(textureSize(atlas, 0)) / fine))) * COLOR.r) + hot(pane(c.rgb) * UV2.y * shine);
 	if (veins > 0.5) {
 		vec2 px = floor(flat_px(w) + vec2(0.0, w.y * 32.0));    // up along the pillar
 		EMISSION += vein_light(px, TIME) * vein_of(c.rgb) * 0.22;
