@@ -405,7 +405,7 @@ func _draw_ground() -> void:
 				if t < BossSim.strike_tick(b.attack):
 					if not DeepWarn.tells:
 						LeaderArt.warn_cleave(ground, b)
-				else:
+				elif not OurRings3D.draws():
 					LeaderArt.draw_sweep(ground, b, t - BossSim.strike_tick(b.attack), boss.mirrored())
 			BossSim.Attack.VOLLEY:
 				if t < BossSim.strike_tick(b.attack) and not DeepWarn.tells:
@@ -413,6 +413,8 @@ func _draw_ground() -> void:
 	for c: BossFight.Circle in fight.circles:
 		if DeepWarn.tells and not c.erupted:
 			continue  # R112: a wide dungeon's picture draws the warnings itself
+		if c.erupted and not c.pool and Burst3D.draws():
+			continue  # it stands there: what is drawn here lies on the floor
 		if c.pool:
 			_circle(c)
 		else:
@@ -429,6 +431,8 @@ func gathers_at() -> Vector2:
 
 ## The bursts behind his figure (the ground layer, under him) or the others (over the figures).
 func _draw_bursts(ci: CanvasItem, behind: bool) -> void:
+	if Burst3D.draws():
+		return
 	for b: Burst in bursts:
 		if LeaderArt.behind(b.pos, fight.sim.pos) == behind:
 			LeaderArt.draw_burst(ci, b.pos + (Vector2.ZERO if behind else moved(b.pos, Config.SHOT_DRAW_LIFT_PX, b.aside)), b.age, b.out)
@@ -478,10 +482,10 @@ func _draw_above() -> void:
 	if fight.saint():
 		SaintView.draw_above(above, fight, thrown)  # 2-3
 	var b: BossSim = fight.sim
-	if not fight.saint() and b.state == BossSim.State.ATTACK and not b.stunned() and b.state_ticks < BossSim.picture_blow_tick(b.attack):
+	if not fight.saint() and LeaderArt.gathers(b) and not Burst3D.draws():
 		LeaderArt.draw_fx(above, LeaderArt.GATHER, (ticks / LeaderArt.FRAME_TICKS) % LeaderArt.frames(LeaderArt.GATHER),
 			gathers_at())
-	for bolt: BossFight.Bolt in fight.bolts:
+	for bolt: BossFight.Bolt in fight.bolts if not Stuck3D.draws() else [] as Array[BossFight.Bolt]:
 		var from: Vector2 = bolts_from.get(bolt.id, bolt.pos)
 		LeaderArt.draw_bolt(above, bolt, from.distance_to(bolt.pos), ticks, aside_of)
 	_draw_bursts(above, false)

@@ -5,7 +5,7 @@ extends MultiMeshInstance3D
 ## knows of them: nobody picks one up, none is saved or sent. A guest sees them by the ends of the shots he is told of anyway.
 ## Through a camera of whole dots (MapCam.dotted) it draws all that flies as well, four times as fine (ShotArt's "fine", fine_arrow.gdshader,
 ## fine_flight.gdshader): the arrows, the holy light, the thrown bottles, what a strike brings down out of the sky, a loose roof's stones and a
-## boss's pillar's, and what the corrupted saint throws.
+## boss's pillar's, what the corrupted saint throws and the leader's fire.
 ## All that stand in one draw (stuck.gdshader). What it stood in gone, it goes too. A warning on the ground lies over them: the flat game's by that shader, a wide
 ## dungeon's (DeepWarn) for being drawn after them.
 
@@ -63,6 +63,10 @@ const SPITS: int = ROCKS + ROCK_SHAPES * ROCK_TURNS
 const SPIT_FRAMES: int = 8
 const CLOTS: int = SPITS + SPIT_FRAMES
 const CLOT_FRAMES: int = 4
+const BALLS: int = ShotArt.DIRS * 6  # the seventh row: the leader's ball of fire
+const BALL_FRAMES: int = 8
+const BALL_STEP_PX: float = 5.5  # of its way for each picture: three ticks
+const BLAZES: int = 3  # its trail's colours (fine_tail.gdshaderinc), in the place of Arrow.charm
 ## What one leaves behind it in the air (fine_tail.gdshaderinc), and how wide that is drawn (px).
 enum Trail { NONE, FLAME, LIGHT, RAIN, ROCK, SLIME, WISP, CLOT }
 ## The element on the weapon it left is told with it: so many times one more than its place in Element.ALL. An arrow has a WISP for it alone, the holy light's tail
@@ -126,7 +130,7 @@ var flying: Array[Arrow] = []  # as they are drawn now: none but in whole dots
 var _ways: Dictionary[Vector3i, TickWay] = {}
 var _had: Dictionary[Vector3i, TickWay] = {}
 var _between: bool = true  # false: a guest's (TickWay.on)
-enum Flies { BOLT, SPIT, BOMB, SHOT, FLASK, RISE, FALL, STONE, LOB, CLOT }
+enum Flies { BOLT, SPIT, BOMB, SHOT, FLASK, RISE, FALL, STONE, LOB, CLOT, FIRE }
 var debris: Debris3D  # what flies as one stops (null: nothing)
 var _ground: Ground3D
 var _data: WorldData
@@ -262,6 +266,16 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 			Config.SHOT_DRAW_LIFT_PX - aside.y), Trail.SLIME, b.dir, b.pos - b.origin)
 	if a.boss != null and a.boss.saint():
 		_clots(a.boss, view.boss_view.thrown if view != null and view.boss_view != null else {} as Dictionary[int, Vector3])
+	elif a.boss != null:
+		var bolts: BossFightView = view.boss_view if view != null else null
+		for b: BossFight.Bolt in a.boss.bolts:
+			var aside: Vector2 = bolts.aside_of(b, b.pos) if bolts != null else Vector2.ZERO
+			var far: Vector2 = b.pos - b.origin
+			var one: Arrow = _flies(Vector3i(Flies.FIRE, b.id, 0), b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)),
+				BALLS + (int(far.length() / BALL_STEP_PX) + b.id) % BALL_FRAMES, Config.SHOT_DRAW_LIFT_PX - aside.y)
+			_trails(one, Trail.FLAME, b.dir, far)
+			if one != null:
+				one.charm = BLAZES
 	for f: Arena.Flask in a.bombs:
 		var aside: Vector2 = view.aside_of_bomb(f) if view != null else Vector2.ZERO
 		_flies(Vector3i(Flies.BOMB, f.id, 0), f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), BOMBS + int(f.pos.distance_to(f.origin) / BURN_STEP_PX) % ShotArt.FLASK_FRAMES,
