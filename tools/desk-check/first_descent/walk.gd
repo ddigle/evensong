@@ -6,6 +6,8 @@ extends SceneTree
 ##   script|jump.gd|--map=new --look=ma --no-save
 ## Printed: DESCENT lines. The walk: how long until the dungeon is built, the longest frame before, during and after that. Then for down, up and
 ## down again: travel() itself, the rest of its frame and the frames after it (ms), and where it goes (Opening: ms since the last, ms in all, what).
+## First of all how many 3D shaders the disk had before the game read any, and with each way how many pipelines were made in it: on 2027-01-01 some runs took a
+## second over each way and others, of the same code, a tenth of one; why is not known.
 
 const SETTLE: float = 6.0
 const STAY: float = 3.0
@@ -15,9 +17,11 @@ var to: int = Config.MAP_DUNGEON
 var on_foot: bool = true
 
 var _main: Main
+var _kept: int = 0
 
 
 func _initialize() -> void:
+	_kept = DirAccess.get_directories_at("user://shader_cache/SceneForwardClusteredShaderRD").size()
 	change_scene_to_file("res://scenes/main.tscn")
 	_go()
 
@@ -30,6 +34,7 @@ func _go() -> void:
 	if to == Config.MAP_DUNGEON2:
 		_main.world_progress().altar_tier = Config.ENTRANCE2_TIER
 		_main.world.altar_tier_changed()
+	_say("%d 3D shaders on the disk before, %d pipelines made by now" % [_kept, _made()])
 	await _longest(SETTLE)
 	_say("standing: the longest frame of %.0f s %.1f ms" % [STAY, await _longest(STAY)])
 	if on_foot:
@@ -73,6 +78,7 @@ func _walk() -> void:
 
 func _pass(turn: String, map: int) -> void:
 	Opening.begin()
+	var made: int = _made()
 	var last: int = Time.get_ticks_usec()
 	var went: bool = _main.travel(map)
 	Opening.at("travel()")
@@ -85,10 +91,18 @@ func _pass(turn: String, map: int) -> void:
 			Opening.at("the rest of the frame")
 		elif i == 1:
 			Opening.at("the frame after")
-	_say("%s: went %s; travel(), the rest of its frame, the frames after: %s ms" % [turn, went, " ".join(ms)])
+	_say("%s: went %s; travel(), the rest of its frame, the frames after: %s ms; %d pipelines made" % [turn, went, " ".join(ms), _made() - made])
 	for line: String in Opening.told():
 		_say("%s: %s" % [turn, line])
 	_say("%s: then the longest frame of %.0f s %.1f ms" % [turn, STAY, await _longest(STAY)])
+
+
+## How many 3D pipelines were made since the start.
+func _made() -> int:
+	return RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH) \
+		+ RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE) \
+		+ RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW) \
+		+ RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION)
 
 
 func _say(line: String) -> void:

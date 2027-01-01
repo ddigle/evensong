@@ -10,8 +10,9 @@ extends RefCounted
 ## blur      the blur as the engine has it (finer, a hexagon)
 ## corners   the darker corners laid over the whole picture
 ## even      the edges of the turned look's dots where they are no whole px of the window (View3D._even): smoothed as the engine does it
+## folk      the trees' shade laid once more over the folk by day (Town3D._spare_folk): without it they stand in the whole of it, and that layer is not drawn
 ## reach     the sun's shadows for all the air before the turned look's camera (View3D._shade_reach)
-const SAVINGS: PackedStringArray = ["squares", "steps", "shade", "blur", "corners", "even", "reach", "halves"]
+const SAVINGS: PackedStringArray = ["squares", "steps", "shade", "blur", "corners", "even", "reach", "halves", "folk"]
 
 ## Shaders by the row they are weighed in; what is not here is a house or a thing of the yards.
 const KINDS: Dictionary[String, Array] = {

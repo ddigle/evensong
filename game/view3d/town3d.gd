@@ -278,7 +278,7 @@ func setup(data: WorldData) -> void:
 		for what: StringName in TOLD_LAND:
 			if land.get_shader_parameter(TOLD_LAND[what]) != null:
 				m.set_shader_parameter(what, land.get_shader_parameter(TOLD_LAND[what]))
-	if land != null and MapCam.now.dotted:
+	if land != null and MapCam.now.dotted and not CliOptions.current().bench_without.has("folk"):
 		_spare_folk(land)
 	if MapCam.now.turns != 0:
 		_hang_air()

@@ -958,8 +958,8 @@ static func set_ways(shade: bool = true, blur: bool = true) -> void:
 	set_kinds(shade and plain_shade(), blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
 
 
-## Whether the sun's shadows have a plain edge: where the light picture was picked, and on the later steps of a new map in the straight look. Not on those of the
-## turned one: there it saved nothing to speak of (the Surface on 12-31: 0.02 of 8 ms), and the change halts the game for a second (_tell_edge), in a fight too.
+## Whether the sun's shadows on a new map have a plain edge: where the light picture was picked, and in the straight look on the later steps. Not on those of the
+## turned one: there it saved nothing to speak of (the Surface on 12-31: 0.02 of 8 ms), and the change has every 3D pipeline made again (_tell_edge), in a fight too.
 static func plain_shade() -> bool:
 	return _is_new() and (low or not MapCam.now.dotted and eased >= NEW_PLAIN_SHADE)
 
@@ -968,8 +968,9 @@ static var _edge: int = -1  # the quality of the sun's shadows the engine has (_
 static var edges_told: int = 0  # so often it was told one
 
 
-## Each time the engine is told this, the same as it has or not, it throws away all the pipelines it has made, and makes them again for the next picture: over a
-## second on the desktop, each time somebody went down into a dungeon or came up. So only what is new to it, and nothing between two maps (_stop).
+## Each time the engine is told this, the same as it has or not, it throws away all the 3D pipelines it has made, and makes them again for the next picture: up
+## to 200 of them on the desktop, some tens of ms, each time somebody went down into a dungeon or came up. So only what is new to it: between two maps nothing, but where one of them has an edge
+## of its own (plain_shade: in the straight look their steps differ).
 static func _tell_edge(edge: RenderingServer.ShadowQuality) -> void:
 	var has: int = _edge
 	if has < 0:
