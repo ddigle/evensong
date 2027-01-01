@@ -13,6 +13,7 @@ var _begun: int = 0
 
 func run() -> Array[String]:
 	_check_walks_up()
+	_check_first_press()
 	_check_mashes()
 	_check_keeps_off()
 	_check_click()
@@ -57,18 +58,30 @@ func _hold(p: Player, n: int, dir: Vector2i, at: Callable, press: bool = true, e
 	return _begun - was
 
 
-## One that stands five tiles off: the press cuts the air, then he walks, and the next begins as soon as it is under his blade.
+## One that stands six tiles off: the press cuts the air, then he walks, and the next begins as soon as it is under his blade. Nearer the first is that one.
 func _check_walks_up() -> void:
 	for id: StringName in [&"sword", &"pickaxe", &"sickle"] as Array[StringName]:
 		for was: bool in [true, false] as Array[bool]:
 			HeldBlow.off = was
+			var b: Arena = K.kind_arena(C.open_world(Vector2i(30, 20)))
+			var q: Player = _hand(b, id)
+			var near: HereticSim = b.spawn_heretic(q.sim_position + Vector2(HeldBlow.NEAR_PX - 2.0, 0))
+			var on: Callable = func() -> Vector2: return Combat.body_centre(near.pos)
+			if was:
+				check_eq(_hold(q, 1, Vector2i.RIGHT, on), 1, "%s, as it was: the press is a blow, whoever is near" % id)
+			else:
+				var reach: float = Combat.attack_for(id).reach
+				check_eq(_hold(q, floori((HeldBlow.NEAR_PX - 2.0 - reach) / (Config.WALK_SPEED * TICK)), Vector2i.RIGHT, on), 0, "%s: no blow on the way to one that is near" % id)
+				check_eq(_hold(q, 4, Vector2i.RIGHT, on, false), 1, "%s: the first as he comes to it" % id)
+				check(near.pos.distance_to(q.sim_position) <= reach, "%s: and it meets it (%.1f px)" % [id, near.pos.distance_to(q.sim_position)])
+			_gone(q)
 			var a: Arena = K.kind_arena(C.open_world(Vector2i(30, 20)))
 			var p: Player = _hand(a, id)
-			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(80, 0))
+			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(96, 0))
 			var at: Callable = func() -> Vector2: return Combat.body_centre(foe.pos)
 			var swing: int = Player.action_ticks(ItemDB.get_def(id).action)
 			check_eq(_hold(p, swing, Vector2i.RIGHT, at), 1, "%s: the press is a blow at once" % id)
-			var more: int = _hold(p, 70, Vector2i.RIGHT, at, false)
+			var more: int = _hold(p, 84, Vector2i.RIGHT, at, false)
 			var far: float = foe.pos.distance_to(p.sim_position)
 			if was:
 				check(more > 0 and far > 75.0, "%s, as it was: he stands and cuts the air (%d blows, %.0f px off)" % [id, more, far])
@@ -76,6 +89,42 @@ func _check_walks_up() -> void:
 				check(more == 1 and far <= Combat.attack_for(id).reach and far > Combat.attack_for(id).reach - 3.0, "%s: one more, and that as he comes to it (%d, %.1f px)" % [id, more, far])
 			_gone(p)
 	HeldBlow.off = false
+
+
+## Somebody near whom he does not reach yet, and the button down for so many ticks: let go soon it was a click, and the blow goes then; later it owes him none.
+## It is shown to wait as long as it does, and never while he stands, or with nobody before him.
+func _check_first_press() -> void:
+	for row: Array in [["let go soon", 5, 66.0, Vector2i.RIGHT, 5], ["let go at the last", HeldBlow.HELD_TICKS - 1, 76.0, Vector2i.RIGHT, HeldBlow.HELD_TICKS - 1], ["let go late", HeldBlow.HELD_TICKS + 2, 78.0, Vector2i.RIGHT, -1],
+			["nobody near", 40, HeldBlow.NEAR_PX + 4.0, Vector2i.RIGHT, 0], ["he stands", 40, 66.0, Vector2i.ZERO, 0], ["behind him", 40, -66.0, Vector2i.RIGHT, 0]] as Array[Array]:
+		var what: String = row[0]
+		var down: int = row[1]
+		var far: float = row[2]
+		var dir: Vector2i = row[3]
+		var goes: int = row[4]
+		var a: Arena = K.kind_arena(C.open_world(Vector2i(40, 20)))
+		var p: Player = _hand(a, &"sword")
+		var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(far, 0))
+		var began: int = -1
+		var lit: int = 0
+		for t: int in down + 6:
+			p.begin_tick()
+			p.tick_controls(dir, Combat.body_centre(foe.pos), true, t == 0, t < down, TICK)
+			lit += int(p.click_waits)
+			if p.action_anim >= 0:
+				began = t
+				break
+		check_eq(began, goes, "%s: its blow" % what)
+		check_eq(lit, goes if goes >= 0 else down, "%s: shown to wait" % what)
+		_gone(p)
+	var b: Arena = K.kind_arena(C.open_world(Vector2i(40, 20)))
+	var q: Player = _hand(b, &"sword")
+	var gone: HereticSim = b.spawn_heretic(q.sim_position + Vector2(70, 0))
+	var at: Callable = func() -> Vector2: return Combat.body_centre(gone.pos)
+	_hold(q, HeldBlow.HELD_TICKS + 1, Vector2i.RIGHT, at)
+	gone.hp = 0
+	gone.state = HereticSim.State.DEAD
+	check_eq(_hold(q, 30, Vector2i.RIGHT, at, false), 0, "it fell to somebody else: no blow at the air")
+	_gone(q)
 
 
 ## Clicks one upon another are the button held on; one by itself, and nobody close before him, is a blow.
@@ -133,7 +182,7 @@ func _check_click() -> void:
 	for id: StringName in [&"sword", &"pickaxe", &"sickle"] as Array[StringName]:
 		var reach: float = Combat.attack_for(id).reach
 		for row: Array in [["a step short", reach + 14.0, 0.0, Vector2i.RIGHT], ["it backs off", reach - 3.0, 0.5, Vector2i.RIGHT], ["it runs as fast", reach - 3.0, 1.2, Vector2i.RIGHT],
-				["far off", reach + HeldBlow.CLICK_PX + 3.0, 0.0, Vector2i.RIGHT], ["he stands", reach + 14.0, 0.0, Vector2i.ZERO], ["he walks away", reach + 14.0, 0.0, Vector2i.LEFT],
+				["two steps more", reach + HeldBlow.CLICK_PX + 3.0, 0.0, Vector2i.RIGHT], ["far off", HeldBlow.NEAR_PX + 3.0, 0.0, Vector2i.RIGHT], ["he stands", reach + 14.0, 0.0, Vector2i.ZERO], ["he walks away", reach + 14.0, 0.0, Vector2i.LEFT],
 				["in his reach", reach - 4.0, 0.0, Vector2i.RIGHT], ["he dashes", reach + 14.0, 0.0, Vector2i.RIGHT], ["he stops", reach + 14.0, 0.0, Vector2i.RIGHT]] as Array[Array]:
 			var what: String = row[0]
 			var far: float = row[1]
@@ -148,6 +197,8 @@ func _check_click() -> void:
 			match what:
 				"a step short":
 					check(t > 5 and t < 16 and lands <= reach, "%s, %s: as he comes to it (tick %d, %.1f px)" % [id, what, t, lands])
+				"two steps more":  # within the click's own way by the time it is let go
+					check(t > 15 and t < HeldBlow.CLICK_TICKS and lands <= reach, "%s, %s: as he comes to it (tick %d, %.1f px)" % [id, what, t, lands])
 				"it backs off":
 					check(t > 0 and t < HeldBlow.CLICK_TICKS and lands <= reach, "%s, %s: when it will meet it (tick %d, %.1f px)" % [id, what, t, lands])
 				"it runs as fast":
