@@ -112,14 +112,14 @@ static func spoken_for(arena: Arena, p: Player) -> bool:
 	return stands_in(arena, from, dir, reach, arc, marked[0])
 
 
-## Whether a blow from feet `from` along `dir`, for tile `cell`, meets what is neither a foe nor an animal: the boss, a pillar, a shrine, the scarecrow.
-static func stands_in(arena: Arena, from: Vector2, dir: Vector2, reach: float, arc: float, cell: Vector2i) -> bool:
+## Whether a blow from feet `from` along `dir`, for tile `cell`, meets what is neither a foe nor an animal: the boss, a pillar, a shrine (not without `shrines`), the scarecrow.
+static func stands_in(arena: Arena, from: Vector2, dir: Vector2, reach: float, arc: float, cell: Vector2i, shrines: bool = true) -> bool:
 	if arena.boss != null and (arena.boss.in_arc(from, dir, reach, arc) or not arena.boss.pillars_in_arc(from, dir, reach, arc, cell).is_empty()):
 		return true
 	var shrine: Rect2i = arena.shrine_rect()
-	if shrine.has_area() and Combat.melee_hits_rect(arena.data, from, dir, shrine, reach, arc, cell):
+	if shrines and shrine.has_area() and Combat.melee_hits_rect(arena.data, from, dir, shrine, reach, arc, cell):
 		return true
-	if arena.spreading():
+	if shrines and arena.spreading():
 		for i: int in arena.spread.standing_shrines():
 			if Combat.melee_hits_rect(arena.data, from, dir, arena.spread.sources[i].rect, reach, arc, cell):
 				return true

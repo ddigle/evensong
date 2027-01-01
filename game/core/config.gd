@@ -1857,7 +1857,7 @@ const BOSS_CALL_REWARD: Dictionary[StringName, Array] = {
 ## 4 dashed through (the paladin and the cleric), 3 (the others) in 30 to 43 %, one more asked of a player, who can wait for the blow; none took 78 s:
 ## the time only keeps him from dashing about a leader he does not strike. The saint's: 60 fights a class, the thief too, by a bot that walks round his
 ## pools: the time is the fastest third's in silver; without a bottle, or in iron, the blows are what is hard (each half second in burning ground is
-## one): the number nearest one fight in three, 28 to 42 % of them. The tomb's (its "boss" TOMB_ROOT, the fight from the tomb's opening on): the number
+## one): the number nearest one fight in three, 28 to 42 % of them (the archer's time anew, with the bow of 18 ticks: 98 % by 100 s, 35 % by 84). The tomb's (its "boss" TOMB_ROOT, the fight from the tomb's opening on): the number
 ## nearest one fight in three of 60 a class, in silver, by a bot that stays in the room (23 to 41 %).
 const VOWS: Dictionary[StringName, Dictionary] = {
 	&"few_wounds": {"boss": CALL_LEADER, "blows": 1},
@@ -1913,15 +1913,20 @@ const VOW_SHARE_PCT: int = 50
 const VOW_TELL_TILES: int = 4
 const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"stepped_aside": {"miner": {"near": 4}, "archer": {"near": 4}, "herbalist": {"near": 4}},
-	&"short_night": {"cleric": {"ticks": 88 * 60}, "miner": {"ticks": 98 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 98 * 60}},
+	&"short_night": {"archer": {"ticks": 84 * 60}, "cleric": {"ticks": 88 * 60}, "miner": {"ticks": 98 * 60}, "herbalist": {"ticks": 117 * 60}, "thief": {"ticks": 98 * 60}},
 	&"dry_flask": {"miner": {"blows": 3}, "herbalist": {"blows": 4}},
 	&"remembers_iron": {"archer": {"blows": 4}, "miner": {"blows": 4}, "herbalist": {"blows": 6}},
 	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 4}}}
 ## A class's own numbers in a world of wide dungeons (Vow.wide), before those of VOW_CLASS: vow -> class -> the same keys. PROVISIONAL (○ balance.md "지도자의 다짐, 새 지도": in silver,
 ## an ordinary hand, 60 fights a class, one fewer counted for the bot as above): by the narrow ones' numbers 3 to 7 % of these four's fights kept it, by these
-## 20 to 35 %; the archer's and the cleric's, who strike from afar, stay as they were (28 and 32 %).
+## 20 to 35 %; the archer's and the cleric's, who strike from afar, stay as they were (28 and 32 %). The saint's three (○, balance.md "성자의 다짐, 새 지도": 60 fights
+## a class): in the wide room those two are struck least (1.4 and 1.5 times, 2.6 and 2.1 in the narrow one), and 50 to 100 % of these classes' fights kept it by the narrow ones' numbers, 28 to 42 %
+## by these; the archer's and the cleric's without a bottle 53 %, for 1 is the least there is: a 0 asks nothing (Vow.number). Who is not here kept 27 to 45 % by the old ones.
 const WIDE_VOW_CLASS: Dictionary[StringName, Dictionary] = {
-	&"stepped_aside": {"paladin": {"near": 4}, "miner": {"near": 3}, "herbalist": {"near": 3}, "thief": {"near": 4}}}
+	&"stepped_aside": {"paladin": {"near": 4}, "miner": {"near": 3}, "herbalist": {"near": 3}, "thief": {"near": 4}},
+	&"short_night": {"paladin": {"ticks": 95 * 60}, "archer": {"ticks": 81 * 60}, "cleric": {"ticks": 84 * 60}, "herbalist": {"ticks": 110 * 60}},
+	&"dry_flask": {"archer": {"blows": 1}, "cleric": {"blows": 1}, "miner": {"blows": 2}, "herbalist": {"blows": 3}},
+	&"remembers_iron": {"archer": {"blows": 1}, "cleric": {"blows": 1}, "herbalist": {"blows": 5}}}
 ## The tomb's, where another pack than the first is in it (TOMB_TURNS' index -> class -> the most blows, "" = every other class). PROVISIONAL (○ 총괄): the bloated strike
 ## less often and harder, so by the numbers above 45 to 97 % of 40 fights a class kept it (the same bot in silver); by these 35 to 52 %. The root with hounds: 20 to 47 %
 ## by those above.

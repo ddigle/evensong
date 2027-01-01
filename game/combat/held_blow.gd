@@ -36,6 +36,8 @@ const SKILLS: Array[StringName] = [Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Sk
 ## its own so long after the press would be nobody's.
 const SKILL_TICKS: int = 90
 const SKILL_NEAR_PX: float = 112.0
+## PROVISIONAL: how wide around the mouse's way somebody is whom he walks at (the eighth the tile beside him is marked in).
+const CHASE_ARC_DEG: float = 45.0
 ## PROVISIONAL: who has let go of the walk keys for so long (ticks) means it for where he stands: from one way to another they are up for less.
 const STOOD_TICKS: int = 6
 
@@ -95,18 +97,31 @@ func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bo
 		return true
 	if blow.kind != Combat.Kind.MELEE:
 		return false
-	if Farming.is_harvest_swing(a.data, item, cell) or Combat.is_mining_swing(a.data, item, cell):
-		return false
 	var dir: Vector2 = Combat.aim_vector(aim)
+	var mines: bool = Combat.is_mining_swing(a.data, item, cell)
+	if (mines or Farming.is_harvest_swing(a.data, item, cell)) \
+			and not _chases(a, p, dir, mines and Walls.hardness(a.data, Walls.owner_of(a.data, cell)) > Mining.hardness_cap(p.class_id())):
+		return false
 	var ticks: int = Combat.impact_tick(item) / (Config.THIEF_PACE if Thief.blades(p, item) else 1)
 	var digs: bool = BossFight.miner_blow(p, item)  # Arena.dig_roots: a blade on the tile beside a root meets nothing
 	for h: HereticSim in a.heretics:
-		if h.alive() and (digs and h.rooted() and BladeWall.next_to(Aim.feet_cell(h.pos), cell) or _meets(a, p, dir, h.id, h.pos, blow, ticks)):
+		if h.alive() and (digs and h.rooted() and BladeWall.next_to(Aim.feet_cell(h.pos), cell) and Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(h.pos)) \
+				or _meets(a, p, dir, h.id, h.pos, blow, ticks)):
 			return false
 	for c: CreatureSim in a.hunted():
 		if c.alive() and _meets(a, p, dir, -1 - c.id, c.pos, blow, ticks):
 			return false
-	return not BladeWall.stands_in(a, p.sim_position, dir, blow.reach, blow.arc_deg, cell)
+	return not BladeWall.stands_in(a, p.sim_position, dir, blow.reach, blow.arc_deg, cell, not _chases(a, p, dir, false))
+
+
+## Whether he walks at somebody along `dir` and not at the wall, the ripe crop or the shrine beside him, which the blow would take. Who held the button down after one that
+## keeps its distance stood at the first corner of rock between, and dug. `hard`: nothing he swings breaks that wall, so he is on his way round it, whoever is behind.
+## An animal is nobody here: a deer on the far side of a field is no reason to leave the crop.
+func _chases(a: Arena, p: Player, dir: Vector2, hard: bool) -> bool:
+	for h: HereticSim in a.heretics:
+		if h.alive() and Combat.in_arc(p.sim_position, dir, h.pos, SKILL_NEAR_PX, CHASE_ARC_DEG) and (hard or _sees(a, p, h.pos)):
+			return true
+	return a.boss != null and a.boss.in_arc(p.sim_position, dir, SKILL_NEAR_PX, CHASE_ARC_DEG)
 
 
 ## Whether a click by itself on the walk `dir` waits: somebody he walks to is before him, no farther off than he gets in `left` ticks, and the blow would not
@@ -142,7 +157,7 @@ func skill_waits(a: Arena, p: Player, id: StringName, aim: int) -> bool:
 	var dir: Vector2 = Combat.aim_vector(aim)
 	var reach: float = Skills.num_f(id, "reach_px")
 	var arc: float = Skills.num_f(id, "arc_deg") + BladeWall.SPARE_DEG
-	if BladeWall.stands_in(a, p.sim_position, dir, reach, arc, Walls.NO_CELL):
+	if BladeWall.stands_in(a, p.sim_position, dir, reach, arc, Walls.NO_CELL, not _chases(a, p, dir, false)):
 		return false
 	if LooseRoof.SHAKERS.has(id) and a.roof != null and not a.roof.felt(a.data, p.sim_position, Skills.num_f(id, LooseRoof.SHAKERS[id])).is_empty():
 		return false
