@@ -30,6 +30,7 @@ func run() -> Array[String]:
 	_check_file()
 	_check_words()
 	_check_which()
+	_check_row()
 	_check_host()
 	await _check_game()
 	await _check_room()
@@ -718,6 +719,23 @@ func _check_which() -> void:
 			bag.note_seen(r.output)
 			bag.select(6)
 			check(InfoCard.of_recipe(r, owner, bag, null).says(NamesKo.CUTS_INTO[&"worn"] % NamesKo.item(r.output)), "%s: the one he wears" % r.id)
+
+
+## The row under the next step's line that tells of an open talent: of his own silver only, and no more once one piece of it has one.
+func _check_row() -> void:
+	var t: Talents = Talents.new()
+	for kind: StringName in Talents.KINDS:
+		t.felled[kind] = Config.TALENT_ELITES
+	for class_id: String in Config.CLASSES:
+		var inv: Inventory = _bag([piece(Vow.silver(class_id), 0, 40)] as Array[ItemStack])
+		check_eq(Main.talent_to_cut(inv, t, class_id), Talents.kind_of(1), "%s: his silver weapon has none" % class_id)
+		inv.slots[0].rune = 2
+		check_eq(Main.talent_to_cut(inv, t, class_id), &"", "%s: it has one" % class_id)
+		for tool: StringName in [&"pickaxe_t2", &"sickle_t2", &"axe_t2", Element.variant(Vow.silver(class_id), &"fire")] as Array[StringName]:
+			inv.slots[5] = ItemStack.new(tool, 1, 0)
+			check_eq(Main.talent_to_cut(inv, t, class_id), &"", "%s: nor for a %s beside it" % [class_id, tool])
+		inv.slots[6] = piece(&"armor_t2", 0, 40)
+		check_eq(Main.talent_to_cut(inv, t, class_id), Talents.kind_of(3), "%s: his armour has none" % class_id)
 
 
 func _check_words() -> void:

@@ -5931,7 +5931,7 @@ func _aside(silver: bool) -> String:
 func _after_silver(up: bool) -> String:
 	var name_row: String = ""
 	if up:
-		var kind: StringName = talent_to_cut(player.inventory, talents)
+		var kind: StringName = talent_to_cut(player.inventory, talents, player.class_id())
 		if not kind.is_empty():
 			return NamesKo.hint_talent(kind)
 		var next: StringName = _next_silver() if _relic_stands and not vow.names.any(func(id: StringName) -> bool: return Config.VOWS.has(id)) else &""
@@ -5956,12 +5956,17 @@ func _after_silver(up: bool) -> String:
 	return "" if hud.notes_or_will(count) else count  # the note of the first says the same: after it
 
 
-## The first kind whose talents are open to `t`'s character while the silver piece in bag `inv` they go into has none, and what one takes is there (&"": none).
-static func talent_to_cut(inv: Inventory, t: Talents) -> StringName:
+## The first kind whose talents are open to `t`'s character while no silver piece of `class_id`'s own in bag `inv` they go into has one, and what one takes is
+## there (&"": none). Of two such pieces one with a talent is enough; another class's silver tool is no weapon of his (the anvil has no row for it).
+static func talent_to_cut(inv: Inventory, t: Talents, class_id: String) -> StringName:
 	if inv.count_of(&"ingot_silver") + inv.count_of(&"ore_silver") < Config.TALENT_INGOTS or Element.spare(inv, Config.TALENT_CRYSTALS).is_empty():
 		return &""
 	for rune: int in range(1, Talents.LAST + 1, 2):
-		if t.open(rune) and Gear.all_of(inv).any(func(s: ItemStack) -> bool: return s != null and Talents.fits(s.id, rune) and not s.broken() and s.rune == Talents.NONE):
+		if not t.open(rune):
+			continue
+		var of: Array[ItemStack] = Gear.all_of(inv).filter(func(s: ItemStack) -> bool: return s != null and Talents.fits(s.id, rune) and not s.broken())
+		of = of.filter(func(s: ItemStack) -> bool: return Gear.is_armor(s.id) or Vow.is_silver(s.id, class_id))
+		if not of.is_empty() and of.all(func(s: ItemStack) -> bool: return s.rune == Talents.NONE):
 			return Talents.kind_of(rune)
 	return &""
 
