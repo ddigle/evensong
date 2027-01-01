@@ -794,7 +794,8 @@ func _stop(for_good: bool = false) -> void:
 		world.lighting.visible = true
 	for w: GameWorld in main.worlds.values() if for_good else [] as Array[GameWorld]:
 		w.ground.run_wild(false)  # else it stays on the land above while he is below
-		w.builds.run_paved(false)
+		if w.builds != null:  # a guest's map he has not been to has none yet
+			w.builds.run_paved(false)
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
