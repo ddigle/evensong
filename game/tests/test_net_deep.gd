@@ -233,23 +233,26 @@ func _check_pools(h: KindsTest) -> void:
 	var root: HereticSim = a.spawn_heretic(m.player.sim_position + way * 110.0, HereticSim.ROOT)
 	var belly: HereticSim = a.spawn_heretic(m.player.sim_position + way * 80.0, HereticSim.BLOATED)  # near the root: in the line to either of them
 	a.stun_heretic(belly, 100000)
+	var burst: int = a.stat("bodies_burst")
 	var flew: int = 0
 	var past: float = -INF
-	t = h.tick_until(r, func() -> bool:
+	# The guest sees all of it later than it happens (r.delay): he is watched till the body has burst, which is later still.
+	t = 0
+	while t < 400 and a.stat("bodies_burst") == burst:
+		h._tick(r, 1)
+		t += 1
 		for b: BossFight.Bolt in h.seen_now(r, c).spits:
 			flew += 1
 			past = maxf(past, (belly.pos - b.pos).dot(way))
-		return not belly.alive(), 400)
-	for i: int in 30:
-		h._tick(r, 1)
-		for b: BossFight.Bolt in h.seen_now(r, c).spits:
-			past = maxf(past, (belly.pos - b.pos).dot(way))
-	check(t < 400 and flew > 0, "setup: it spat, and the guest saw it fly (%d ticks)" % t)
+	check(t < 400 and a.stat("bolt_foe") == 1 and flew > 0, "setup: it spat, the guest saw it fly (%d ticks of it), and the body burst (%d ticks, %s)" % [flew, t, a.stats])
 	check(past < 12.0, "the guest's ends in the bloated one (%.1f px past it)" % past)
 	a.heretics.erase(root)
 	a.heretics.erase(belly)
-	a.pools.clear()
+	t = h.tick_until(r, func() -> bool: return a.pools.is_empty() and a.spits.is_empty(), 1200)
 	h._tick(r, r.delay + 2)
+	h.seen_now(r, c)
+	h.seen_now(r, o)
+	check(t < 1200 and c.dungeon2.data.pools.is_empty(), "setup: and what it left is dry, on his machine too")
 	# Holy water on a pool with no corrupted tile under it.
 	var spot: Vector2i = Aim.feet_cell(m.player.sim_position) + Vector2i(0, 2)
 	clean_around(r, spot, Config.HOLY_WATER_RADIUS_TILES + 2)
