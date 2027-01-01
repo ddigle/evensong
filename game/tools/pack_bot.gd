@@ -1,14 +1,16 @@
 extends "res://tools/fight_bot.gd"
-## One player alone against a pack of heretics that does not let him go: above ground at night, in a room of the first dungeon, or shut in with them
+## One player alone against a pack of heretics that does not let him go: above ground at night, in a room of the first dungeon or of the second (room2), or shut in with them
 ## in one of --where=<tiles wide>x<tiles high> walled there.
-##   godot --headless --path game --script res://tools/pack_bot.gd -- [--where=night|room|7x7] [--foes=5] [--kind=crossbow] [--third=0] [--heal] (and fight_bot.gd's flags)
-## --kind: all of them of that kind (else as the place has them). --third: ThirdHit on or off. --heal: he is whole again after every hit, so that a fight always ends and its time can be held against another's.
+##   godot --headless --path game --script res://tools/pack_bot.gd -- [--where=night|room|room2|7x7] [--foes=5] [--kind=crossbow] [--with=root] [--elite] [--third=0] [--heal] (and fight_bot.gd's flags)
+## --kind: all of them of that kind (else as the place has them). --with: one of them is of that kind, whatever the rest are. --elite: that one (without --with the first) is an elite. --third: ThirdHit on or off. --heal: he is whole again after every hit, so that a fight always ends and its time can be held against another's.
 
 const FOES: int = 5
 
 var where: String = "night"
 var foes: int = FOES
 var kind: StringName = &""
+var with_: StringName = &""
+var elite: bool = false
 var third: bool = true
 var heals: bool = false
 var _shut: Rect2i = Rect2i()  # the walled room's floor in tiles
@@ -18,13 +20,19 @@ func own_flag(flag: String, value: String) -> bool:
 	match flag:
 		"--where":
 			where = value
-			return value in ["night", "room"] or _room_size().x > 0 and _room_size().y > 0
+			return value in ["night", "room", "room2"] or _room_size().x > 0 and _room_size().y > 0
 		"--foes":
 			foes = value.to_int()
 			return foes > 0
 		"--kind":
 			kind = StringName(value)
 			return kind in HereticSim.KINDS
+		"--with":
+			with_ = StringName(value)
+			return with_ in HereticSim.KINDS
+		"--elite":
+			elite = true
+			return true
 		"--third":
 			third = value != "0"
 			return true
@@ -42,15 +50,16 @@ func _room_size() -> Vector2i:
 
 
 func title() -> String:
-	return "pack%d%s@%s%s%s" % [foes, kind, where, "" if third else " third=0", " healed" if heals else ""]
+	return "pack%d%s%s%s@%s%s%s" % [foes, kind, "" if with_.is_empty() else "+%s" % with_, "*" if elite else "", where, "" if third else " third=0", " healed" if heals else ""]
 
 
 func map() -> int:
-	return Config.MAP_SURFACE if where == "night" else Config.MAP_DUNGEON
+	return Config.MAP_SURFACE if where == "night" else Config.MAP_DUNGEON2 if where == "room2" else Config.MAP_DUNGEON
 
 
 func set_up(a: Arena, p: Player, world_seed: int) -> String:
 	a.third.on = third
+	a.mixed_on = false  # the second dungeon's own, whatever day the world begins on
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash([world_seed, where])  # the same ground and pack for every class and hand, with and without
 	_shut = _wall_in(a) if where.contains("x") else Rect2i()
@@ -109,7 +118,7 @@ func _place(a: Arena, p: Player, rng: RandomNumberGenerator) -> bool:
 		p.teleport(at)
 		for i: int in foes:
 			var rolled: StringName = a.roll_kind(rng.randi_range(1, 10000))
-			var h: HereticSim = a.spawn_heretic(spots[i], kind if kind != &"" else rolled)
+			var h: HereticSim = a.spawn_heretic(spots[i], with_ if i == 0 and with_ != &"" else kind if kind != &"" else rolled, elite and i == 0)
 			h.alert_by = p.get_instance_id()
 		return true
 	return false
