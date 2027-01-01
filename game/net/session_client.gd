@@ -361,6 +361,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 		_came_in(m, info.state)
 		if info.state.slot == w.slot:
 			s.local = m
+			m.player.told_worn = -1
 		else:
 			_as_remote(m, info.state)
 			m.interp.push(w.tick, info.state)
@@ -555,8 +556,15 @@ func on_refused(payload: PackedByteArray) -> void:
 func _member_of(info: NetProtocol.PlayerInfo) -> NetMember:
 	var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
 		info.state.facing, info.state.map, info.look)
-	m.worn_look = info.worn
+	_sees_worn(m, info.worn)
 	return m
+
+
+## `m` is seen to wear `look`: a friend's bag is not known here. His own player goes by his own.
+func _sees_worn(m: NetMember, look: int) -> void:
+	m.worn_look = look
+	if m != s.local:
+		m.player.told_worn = look
 
 
 ## format-29: a player's worn look changed (the worn message). One of another size, or of a player who is not here, is counted and dropped.
@@ -567,7 +575,7 @@ func on_worn(payload: PackedByteArray) -> void:
 	if w.x < 0 or not s.members.has(w.x):
 		s.bad_messages += 1
 		return
-	s.members[w.x].worn_look = w.y
+	_sees_worn(s.members[w.x], w.y)
 
 
 ## v29: an elite the local player fought fell. One of another size or kind is counted and dropped.

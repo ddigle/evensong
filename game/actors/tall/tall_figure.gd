@@ -4,7 +4,7 @@ extends TallView
 ## Character.side: which of the eight ways it looks in the picture); how it goes it is told (went).
 ## Of what its sheet has no picture of (TallActs) it is seen to do as much as a standing one can: it leans into its blow; struck, it is thrown back, and down, it
 ## falls over and lies there. Struck from a side it goes the other way, whatever its sheet has.
-## In its hand it has what he holds (Character.wields), as far as its sheet has pictures of it.
+## In its hand it has what he holds (Character.wields), and on it what he wears (Character.wears), as far as its sheet has pictures of it.
 ## ● R128: his hair and clothes have their class's colours; there are none to choose (BodyColors is the small body's).
 ## PROVISIONAL: what of him stays behind in a dash is still the small body's (ThiefScenes).
 
@@ -186,6 +186,7 @@ func show_now() -> void:
 		to = leaning(side)
 	_shows = m
 	_shown = _frame(m)
+	_wears = who.wears
 	put(m, _shown, side, TallActs.with_own(who, _in, m), to, falls, -who.rig.position.y / DOT)
 	if cry.visible:
 		_place_cry()  # it may look the other way now

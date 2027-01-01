@@ -1578,8 +1578,9 @@ func _check_worn_flow() -> void:
 		and hinv.armor != null, "taken off by its part: into the bag, the top still on, on both")
 	# The worn look.
 	var host_slot: int = r.s.local.slot
-	check_eq([m.worn_look, r.s.local.worn_look, c.s.members[m.slot].worn_look, c.s.members[host_slot].worn_look, Gear.look_of(hinv)], [0, 0, 0, 0, 0],
-		"nothing to show of what anyone wears: every worn look is 0, on the host and as the client has it")
+	var iron: int = Gear.look_of(hinv)
+	check_eq([iron, m.worn_look, r.s.local.worn_look, c.s.members[m.slot].worn_look, c.s.members[host_slot].worn_look], [1 << 4, iron, 0, iron, 0],
+		"the iron top of the client's own, and nothing on the host: as each of them has it")
 	var bad_before: int = c.s.bad_messages
 	m.worn_look = 0x1234
 	r.s.local.worn_look = 0xBEEF
@@ -1587,10 +1588,17 @@ func _check_worn_flow() -> void:
 	c.s.members[host_slot].worn_look = 7
 	check_eq([m.info().worn, r.s.local.info().worn], [0x1234, 0xBEEF], "(by hand: a member's info names the look it has)")
 	_tick(r, 3)
-	check_eq([m.worn_look, r.s.local.worn_look, c.s.members[m.slot].worn_look, c.s.members[host_slot].worn_look], [0, 0, 0, 0],
+	check_eq([m.worn_look, r.s.local.worn_look, c.s.members[m.slot].worn_look, c.s.members[host_slot].worn_look], [iron, 0, iron, 0],
 		"a look that is not what the host reckons: it tells everyone its own (the worn message), the client's own player's and the host's")
 	_tick(r, 3)
 	check_eq(c.s.bad_messages, bad_before, "none of it a bad message")
+	r.s.local.player.inventory.armor = ItemStack.new(&"armor_t2", 1, ItemDB.Grade.NONE, 44)
+	_tick(r, 3)
+	check_eq([c.s.members[host_slot].player.told_worn, c.s.local.player.told_worn, m.player.told_worn], [3 << 4, -1, -1],
+		"the host puts on a silver top: the client is told; its own player goes by its own bag, and on the host everyone does")
+	r.s.local.player.inventory.armor = null
+	_tick(r, 3)
+	check_eq(c.s.members[host_slot].player.told_worn, 0, "and takes it off")
 	c.s.client.on_worn(NetProtocol.encode_worn(host_slot, 0x0A0B))
 	check_eq(c.s.members[host_slot].worn_look, 0x0A0B, "a worn message is taken as it says (any look: its bits are gear's to name)")
 	for bad: PackedByteArray in [PackedByteArray([host_slot, 1]), NetProtocol.encode_worn(Config.MAX_PLAYERS - 1, 5), NetProtocol.encode_worn(Config.MAX_PLAYERS, 5)]:

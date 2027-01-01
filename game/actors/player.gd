@@ -142,6 +142,8 @@ const HIT_FLASH: Color = Color(1.0, 0.55, 0.45)
 @export var controls: bool = false
 
 var inventory: Inventory = Inventory.new()
+## On a guest's machine, of a friend, whose bag is not known there: what he is seen to wear, as the host told it (Gear.look_of). -1: his bag says.
+var told_worn: int = -1
 ## Aim (updated each controls tick): the mouse in world px, its sector and target tile, and whether
 ## the player is aiming (facing the mouse).
 var aim_point: Vector2 = Vector2.ZERO
@@ -1796,6 +1798,7 @@ func _sync_view() -> void:
 		character.walking = walking
 	character.wields = TallActs.held(class_id(), wielded_id()) if not carrying_altar else TallSheet.NONE
 	if character.tall != null:
+		character.wears = told_worn if told_worn >= 0 else Gear.look_of(inventory)
 		character.arms = character.wields if TallSheet.KINDS.has(character.wields) else TallActs.held(class_id(), own_weapon_id())
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE

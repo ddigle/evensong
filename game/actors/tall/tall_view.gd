@@ -25,6 +25,8 @@ var _aside: float = 0.0  # how far to the right of its node its feet are (px), w
 var _off: Vector2 = Vector2.ZERO  # how far his pictures are from where they are in the cell, its foot on his own place (dots)
 ## Nothing of him shines: his coal is out.
 var _dark: bool = false
+## What he is seen to wear (Gear.look_of).
+var _wears: int = 0
 var _body: Sprite2D  # body()
 var _on: Array[StringName] = []  # the layers there are of what he does and holds
 var _put: Array = []  # what put() was last asked for: mostly the same again
@@ -94,10 +96,10 @@ func take(now: TallSheet) -> void:
 ## He is seen in frame `frame` of `m`, looking to `side` (Aim.Sector), with `holds` in his hand (TallActs.held), `to` (dots, in the picture) from his place, of
 ## which the part over his place is `up` (below 0: under it, as a root's). `falls` (radians, 0 to a quarter): so far over he is; a picture that does not show it is turned.
 func put(m: TallSheet.Move, frame: int, side: int, holds: StringName, to: Vector2, falls: float = 0.0, up: float = 0.0) -> void:
-	var now: Array = [m, holds, _dark, frame, side, to, falls, up]
+	var now: Array = [m, holds, _dark, _wears, frame, side, to, falls, up]
 	if now == _put:
 		return
-	if _put.is_empty() or now.slice(0, 3) != _put.slice(0, 3):
+	if _put.is_empty() or now.slice(0, 4) != _put.slice(0, 4):
 		_choose(m, holds)
 	_put = now
 	_seen.clear()
@@ -134,11 +136,12 @@ func leaves(m: TallSheet.Move) -> Vector2:
 func _choose(m: TallSheet.Move, holds: StringName) -> void:
 	var kind: StringName = m.shows(holds)
 	var bodied: StringName = m.body(holds)
+	var worn: Array = TallActs.worn(_wears).map(TallSheet.over.bind(bodied))
 	_body = parts[bodied]
 	_on.clear()
 	for l: StringName in parts:
 		parts[l].visible = false
-		if m.src.has(l) and not TallSheet.is_worn(l) and (l == bodied if TallSheet.is_body(l) else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
+		if m.src.has(l) and (l == bodied if TallSheet.is_body(l) else l in worn if TallSheet.is_worn(l) else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
 			_on.append(l)
 
 

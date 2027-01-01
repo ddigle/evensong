@@ -40,6 +40,11 @@ const PART_GLOVES: int = 2
 const PART_BOTTOM: int = 3
 const PART_SHOES: int = 4
 const PART_CLOAK: int = 5
+## look_of: by its number there. An element changes nothing of it.
+const LOOK_HATS: Array[StringName] = [&"", &"hat_t1", &"hat_t2"]
+const LOOK_TOPS: Array[StringName] = [&"", &"armor_t1", &"armor_rare", &"armor_t2"]
+const LOOK_HIDES_HAT: int = 1 << 3
+const LOOK_TOP_AT: int = 4
 
 ## M7-fix: Config.GEAR_BROKEN_UNUSABLE as unusable() reads it (tests turn it on to check the host refuses a broken item's
 ## use, and put it back).
@@ -86,10 +91,15 @@ static func part_of(item: StringName) -> int:
 	return def.part if def != null and def.is_armor() and def.part >= 0 and def.part < PARTS.size() else -1
 
 
-## format-29: what the others see of what `inv` wears (a session's player info and the worn message carry it: sixteen bits, any value).
-## The bits' meaning is gear's to give with its pieces; until then there is nothing to show.
-static func look_of(_inv: Inventory) -> int:
-	return 0
+## format-29: what is seen of what `inv` wears (a session's player info and the worn message carry it: sixteen bits, any value; docs/design/gear.md):
+## bits 0-2 the hat (LOOK_HATS), 3 that it is worn but not shown, 4-6 the top (LOOK_TOPS), 7-14 the gloves, bottom, shoes and cloak, of which there are none yet.
+static func look_of(inv: Inventory) -> int:
+	var hat: ItemStack = inv.piece(PART_HAT)
+	var top: ItemStack = inv.piece(PART_TOP)
+	var out: int = maxi(LOOK_HATS.find(Element.plain(hat.id)), 0) if hat != null else 0
+	if out > 0 and inv.hide_hat:
+		out |= LOOK_HIDES_HAT
+	return out | (maxi(LOOK_TOPS.find(Element.plain(top.id)), 0) << LOOK_TOP_AT if top != null else 0)
 
 
 ## format-29: why `stack` cannot be what is worn on part `part` ("" = it can; null: nothing is worn there): one piece of armour of that part.

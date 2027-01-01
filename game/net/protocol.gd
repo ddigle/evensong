@@ -432,7 +432,7 @@ extends RefCounted
 ## Config.NET_SHEET_MAX_BYTES is 512. An ARMOR request is 2 B (what, value: above) and names any slot of the bag, a part to take off, or
 ## the hat to show or hide. A player info is 21 B (INFO_SIZE): a u16 worn look after the look (INFO_WORN_AT), and a new message tells
 ## everyone when it changes (new RPC `_rpc_worn`, which sorts after `_rpc_world_rows`). The hats (gear.md 1) came
-## into the first of the five slots with nothing changed here; Gear.look_of is 0, so the worn look is 0 and the worn message never sent.
+## into the first of the five slots with nothing changed here. The worn look says the hat and the top (Gear.look_of); a build before that took any value and drew none.
 ## The choice skills' casts (docs/design/combat.md "세션에 붙이는 차례"). Two shot events after RISE: 24 = CAST, a choice skill at work (u32 id, u8 the
 ## skill (Skills.choice_code), u8 owner slot, u32 tick of age 0, f32 x, f32 y where its caster stood, u16 the angle it goes along (0: it goes nowhere),
 ## u8 n + n x (f32 x, f32 y) the spots it comes down on, in order, and for star_rain n x (u8 CastFoe, u32 id) whom each is for: CAST_SIZE 22 B + 8 n

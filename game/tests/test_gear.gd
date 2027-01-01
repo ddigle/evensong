@@ -541,7 +541,23 @@ func _check_parts() -> void:
 	check_eq(Gear.worn_refusal(top, Gear.PART_HAT), "hat holds armor_t1, which is worn as armor", "a top is no hat")
 	check_eq(Gear.worn_refusal(ItemStack.new(&"sword_t1", 1, 0), Gear.PART_CLOAK), "cloak holds sword_t1, which is no armour", "a sword is no cloak")
 	check_eq(Gear.worn_refusal(ItemStack.new(&"armor_t1", 2, 0), Gear.PART_TOP), "armor holds armor_t1, which is no armour", "two pieces are not one")
-	check_eq(Gear.look_of(inv), 0, "what the others see of it: nothing yet")
+	# What is seen of it.
+	check_eq(Gear.look_of(inv), 1 << 4, "an iron top, and no hat that could be hidden")
+	inv.put_on(Gear.PART_HAT, ItemStack.new(Element.variant(&"hat_t2", Element.FIRE), 1, 0, 9))
+	check_eq([Gear.look_of(inv), TallActs.worn(Gear.look_of(inv))], [1 << 4 | 1 << 3 | 2, [&"top:iron"]], "a silver hat with an element, hidden")
+	inv.hide_hat = false
+	for row: Array in [[&"armor_t1", 1, &"top:iron"], [&"armor_rare", 2, &"top:hide"], [&"armor_t2", 3, &"top:silver"]]:
+		var id: StringName = row[0]
+		var n: int = row[1]
+		inv.armor = ItemStack.new(id, 1, 0, 9)
+		check_eq([Gear.look_of(inv), TallActs.worn(Gear.look_of(inv))], [n << 4 | 2, [row[2], &"hat:silver"]], "%s and a silver hat" % id)
+	for id: StringName in ItemDB.ids():
+		if Gear.is_armor(id):
+			check((Gear.LOOK_HATS if Gear.part_of(id) == Gear.PART_HAT else Gear.LOOK_TOPS).has(Element.plain(id)), "%s is seen on him" % id)
+	check_eq([TallActs.worn(0), TallActs.worn(0xFFFF), TallActs.worn(7 << 4 | 7)], [[], [], []], "of nothing, and of what another build may have, nothing is shown")
+	inv.armor = top
+	inv.put_on(Gear.PART_HAT, null)
+	inv.hide_hat = true
 	# The click puts a hat on its own part and takes it off from there.
 	check_eq([Gear.part_of(&"hat_t2"), Gear.worn_refusal(hat, Gear.PART_HAT), Gear.worn_refusal(hat, Gear.PART_TOP)],
 		[Gear.PART_HAT, "", "armor holds hat_t2, which is worn as hat"], "a hat is a hat, and no top")
