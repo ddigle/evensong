@@ -43,4 +43,7 @@ void fragment() {
 	float edge = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
 	EMISSION = c * (glow * COLOR.a * 2.0 + zone_light(flat_px(w)) * 0.6) + rim * step(UV2.y, 0.5) * floor(edge * 4.0 + 0.5) / 4.0;
 	EMISSION += rim * 3.0 * (1.0 - smoothstep(0.0, 0.14, h - gone)) * step(0.001, gone);
+	float cut = by_cut(hole, h, w);
+	ALBEDO *= cut;
+	EMISSION *= cut;
 }
