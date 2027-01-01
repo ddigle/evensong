@@ -6,7 +6,7 @@ extends RefCounted
 ## host (SessionHost._setup_combat; its clients are told of what it shows, Arena.burst_event). Each arena counts its own; not saved.
 
 ## PROVISIONAL (due): so long till what is now begun has met somebody: a bow's draw, and an arrow's way over half its reach.
-const DUE_AHEAD: int = 58
+const DUE_AHEAD: int = 40
 
 var on: bool = false
 ## The arena's steps (its own `now` is a session's).

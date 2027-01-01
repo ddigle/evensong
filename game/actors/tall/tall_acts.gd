@@ -28,7 +28,10 @@ const SHOWN: Dictionary[int, Array] = {
 
 
 ## The movement of `sheet` that shows action or pose `anim`; IDLE: it has none. `drinks`: what is drunk plays the action of a cast (Config.DRINK_ANIM).
-static func of(sheet: TallSheet, anim: int, drinks: bool) -> StringName:
+## `stroke`: which of a weapon's blows it is (Strokes.shows), if the sheet has it.
+static func of(sheet: TallSheet, anim: int, drinks: bool, stroke: StringName = &"") -> StringName:
+	if not stroke.is_empty() and sheet.moves.has(stroke):
+		return stroke
 	var all: Array = [DRINK] if drinks else SHOWN.get(anim, [])
 	for m: StringName in all:
 		if sheet.moves.has(m):
@@ -57,6 +60,15 @@ static func down(m: TallSheet.Move, since: float) -> int:
 ## And that as it gets up from there, `since` so many: the way it went down, back.
 static func up(m: TallSheet.Move, since: float) -> int:
 	return clampi(m.enter - 1 - floori(since * m.enter / m.enter_ticks), 0, maxi(m.enter - 1, 0))
+
+
+## The tick of a movement that `lasts` so many and lands on `land`, that is to be seen `since` so many ticks after one began what goes on far longer: he raises what he
+## holds as ever and then keeps it up, where his clothes still go, to and fro, and never comes to his way back. PROVISIONAL (by eye): STAYS of what is left of it, and a
+## tick of that for each STAYS_TICKS.
+const STAYS: float = 0.75
+const STAYS_TICKS: int = 4
+static func kept(since: int, lasts: int, land: int) -> int:
+	return since if since < land else land + int(pingpong((since - land) / STAYS_TICKS, floorf((lasts - land) * STAYS)))
 
 
 ## The frame of `m`, in its row `row`, at `tick` of what `lasts` so many and lands on `land` (-1: nothing does): all of them within that time, and held on the last.

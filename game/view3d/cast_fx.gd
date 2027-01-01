@@ -67,12 +67,14 @@ class Show:
 	extends RefCounted
 	## Everything of it hangs on this, and goes with it.
 	var root: Node3D = Node3D.new()
+	var of: ChoiceCasts.Cast
 	var done: int = 0
 	var blade: MeshInstance3D
 	var ring: MeshInstance3D
 	var sky: MeshInstance3D
 	var glow: Glow
 	var rocks: Array[MeshInstance3D] = []
+	var runs: Array[Tween] = []  # spirit_herd: each of the herd's
 	var yoke: Node3D
 	var mending: GPUParticles3D
 	## What has struck it and was shown.

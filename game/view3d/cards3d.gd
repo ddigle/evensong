@@ -121,11 +121,13 @@ class Card:
 	var on_sheet: Rect2 = Rect2()
 	var fine: int = 1
 	var big: bool = false
+	var fine_find: bool = false  # FineFinds',
 	var fine_plant: bool = false  # FinePlants', or
 	var fine_drop: bool = false  # FineDrops', and in which look that was asked
 	var fallen: Texture2D  # what it shows of a thing somebody dropped there (FineDrops.dropped), and its glint
 	var glint: MeshInstance3D
 	var dots_of: MapCam
+	var shown: Rect2  # its cell on FineFinds' or FinePlants' sheet; empty: none, or not to be seen
 	var grows: bool = false  # one who may have a figure of his own (TallView)
 	var tall: bool = false  # and he is seen by it (_grow): in a cell of TALL, or
 	var middle: bool = false  # of MIDDLE
@@ -198,6 +200,8 @@ var deep: Deep3D  # null but in a wide dungeon with its picture
 var sheet: SubViewport
 var embers: Embers3D = null  # on the surface only
 var shades: FootShade3D
+var under_plain: FootShade3D  # under what grows and lies in the open, in the picture's own dots
+var _under_old: bool = true  # one of those is another now
 var _behind: ShaderMaterial = null  # too: a heretic's, where he is hidden
 static var _marks: Shader = null
 var data: WorldData  # of the map
@@ -313,6 +317,9 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	_sheet_mat = material(sheet.get_texture(), 0.0)
 	shades = FootShade3D.new(cave != null or deep != null)
 	add_child(shades)
+	under_plain = FootShade3D.new(cave != null or deep != null, FootShade3D.MOST_LYING)
+	(under_plain.material_override as ShaderMaterial).set_shader_parameter(&"in_sun", 0.8)  # PROVISIONAL (by eye): the sun throws none of theirs
+	add_child(under_plain)
 	if cave == null and deep == null:
 		embers = Embers3D.new()
 		add_child(embers)
@@ -357,6 +364,7 @@ func _left(n: Node) -> void:
 		var c: Card = _of[node]
 		_of.erase(node)
 		_plain.erase(c)
+		_under_old = _under_old or c.shown.has_area()
 		_fallen.erase(c)
 		_alive.erase(c)
 		_over.erase(c)
@@ -737,7 +745,7 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	var px: Vector2 = Vector2(1.0, 1.0 / look.rise) * Ground3D.PX
 	var foot: Vector3 = _foot(c, at)
 	var far: float = 0.0
-	if c.fine_plant or c.fine_drop:  # as high as it is drawn, as the figures are; its shader brings it to the picture's dots, for it is not laid anew every frame
+	if c.fine_find or c.fine_plant or c.fine_drop:  # as high as it is drawn, as the figures are; its shader brings it to the picture's dots, for it is not laid anew every frame
 		px = Vector2(1.0, 1.0 / cos(look.angle)) * Ground3D.PX
 		far = -1.0
 	if (c.tall or c.coarse) and dots.y > 0.0:  # its dots are the picture's own, wherever it stands
@@ -794,15 +802,18 @@ func _show_plain(c: Card) -> void:
 	var on: bool = s.visible and s.texture != null and s.modulate.a > 0.02
 	c.mesh.visible = on
 	if not on:
+		_shows(c, Rect2())
 		return
-	if bodies().has(s.texture):
+	var finds: bool = MapCam.now.dotted and FineFinds.cell_of(s).has_area()
+	if not finds and bodies().has(s.texture):
 		_show_found(c, s)
 		return
 	if c.tex != s.texture or c.dots_of != MapCam.now:
 		c.tex = s.texture
 		c.dots_of = MapCam.now
-		c.fine_plant = MapCam.now.dotted and FinePlants.cell_of(s).has_area()
-		c.fine_drop = MapCam.now.dotted and not c.fine_plant and not s.region_enabled and s.texture.get_width() == Config.TILE \
+		c.fine_find = finds
+		c.fine_plant = MapCam.now.dotted and not finds and FinePlants.cell_of(s).has_area()
+		c.fine_drop = MapCam.now.dotted and not finds and not c.fine_plant and not s.region_enabled and s.texture.get_width() == Config.TILE \
 			and (s.name.begins_with("Drop_") or s.name.begins_with("Gather_"))
 		var item: StringName = s.get_meta(&"item", &"")
 		c.fallen = FineDrops.dropped(item) if c.fine_drop and s.name.begins_with("Drop_") else null
@@ -818,14 +829,19 @@ func _show_plain(c: Card) -> void:
 			c.mesh.set_instance_shader_parameter(&"fore", 0.0 if FineDrops.big(item) else FineDrops.PALM_NEARER)
 		var plant: bool = s.name.begins_with("VillagePlant")
 		c.rests = plant  # the bank's reeds under the jetty, not on it
-		var grows: bool = plant or s.name.begins_with("Gather_") or s.name.begins_with("Crop_")
-		c.mesh.material_override = material(FinePlants.sheet() if c.fine_plant else c.fallen if c.fallen != null else FineDrops.of(s.texture) if c.fine_drop else s.texture, PLANT_SWAY if grows else 0.0)
+		var grows: bool = plant or s.name.begins_with("Gather_") and not finds or s.name.begins_with("Crop_")
+		c.mesh.material_override = material(FineFinds.sheet() if finds else FinePlants.sheet() if c.fine_plant else c.fallen if c.fallen != null else FineDrops.of(s.texture) if c.fine_drop else s.texture, PLANT_SWAY if grows else 0.0)
+		c.mesh.set_instance_shader_parameter(&"turns", Vector2(0.0, -1.0 if finds or c.fine_plant else 0.0))
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if s.modulate.a != c.there:  # a building or tree picture before someone behind it (VillageView.show_behind)
 		c.there = s.modulate.a
 		c.mesh.set_instance_shader_parameter(&"there", c.there)
+	_shows(c, FineFinds.cell_of(s) if finds else FinePlants.cell_of(s) if c.fine_plant else Rect2())
+	if finds:
+		_lay(c, s.position, FineFinds.BOX, c.shown)
+		return
 	if c.fine_plant:
-		_lay(c, s.position, FinePlants.BOX, FinePlants.cell_of(s), FinePlants.turned(s))
+		_lay(c, s.position, FinePlants.BOX, c.shown, FinePlants.turned(s))
 		return
 	if c.fallen != null:
 		_lay(c, FineDrops.foot(c.fallen, s.position - Vector2(0.0, 0.5 * Config.TILE)), FineDrops.box(c.fallen), Rect2(Vector2.ZERO, c.fallen.get_size()))
@@ -840,6 +856,35 @@ func _show_plain(c: Card) -> void:
 	_lay(c, s.position, s.get_rect(), src, s.flip_h)
 
 
+func _shows(c: Card, cell: Rect2) -> void:
+	if cell != c.shown:
+		c.shown = cell
+		_under_old = true
+
+
+## The dark under what grows and lies in the open, in the place of the sun's shadow: that of a thing so low began a hand's breadth away from it, and it hung in the
+## air.
+func _shade_plain() -> void:
+	_under_old = false
+	under_plain.begin()
+	for c: Card in _plain:
+		if not c.shown.has_area():
+			continue
+		var spot: Transform3D = _under(c)
+		under_plain.put(spot.origin, spot.basis.orthonormalized(), spot.basis.x.length(), 1.0)
+	under_plain.end()
+
+
+## What of the ground is under such a card: where the middle of its feet is, the ground's two directions there, and the first as long as they are wide (units).
+func _under(c: Card) -> Transform3D:
+	var at: Vector2 = c.node.position
+	var feet: Vector3 = FineFinds.feet(c.shown) if c.fine_find else FinePlants.feet(c.shown)
+	var turn: Basis = Basis(Vector3.UP, MapCam.now.yaw)
+	var lies: Basis = ground.lies(at, FootShade3D.SLOPE_PX) * turn
+	lies.x *= feet.y * Ground3D.PX
+	return Transform3D(lies, _foot(c, at) + turn.x * feet.x * (-1.0 if c.mesh.scale.x < 0.0 else 1.0) * Ground3D.PX)
+
+
 ## Plain picture `n` stands `much` as high as it is for this frame, and the wider the lower (Grows3D). Null, or one without a card: nothing.
 func stretch(n: Sprite2D, much: float) -> void:
 	var c: Card = _of.get(n) if n != null else null
@@ -851,7 +896,7 @@ func stretch(n: Sprite2D, much: float) -> void:
 	c.mesh.scale *= Vector3(1.0 + (1.0 - much) * 0.35, much, 1.0)
 
 
-## A stone or a mushroom to be picked up: a solid by itself, no picture.
+## A stone or a mushroom to be picked up: a solid by itself, no picture (but for FineFinds').
 func _show_found(c: Card, s: Sprite2D) -> void:
 	if c.tex != s.texture:
 		c.tex = s.texture
@@ -952,6 +997,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 	if embers != null:
 		embers.end()
 	shades.end()
+	if _under_old:
+		_shade_plain()
 
 
 ## Whoever has a figure of his own for this look is shown by it, if there is a cell for it. He may take another class while he stands there.
@@ -1022,10 +1069,10 @@ func _shade(c: Card, at: Vector2, much: float, delta: float) -> void:
 	if not turns.is_equal_approx(c.turns):
 		c.turns = turns
 		c.mesh.set_instance_shader_parameter(&"turns", turns)
-	var on: Vector2 = at + Vector2(c.shade.x, c.shade.y)
+	var on: Vector2 = at + MapCam.now.on_map(Vector2(c.shade.x, c.shade.y))
 	if on.distance_squared_to(c.slope_at) > FootShade3D.SLOPE_PX * FootShade3D.SLOPE_PX:
 		c.slope_at = on
-		c.slope = ground.lies(on, FootShade3D.SLOPE_PX)
+		c.slope = ground.lies(on, FootShade3D.SLOPE_PX) * Basis(Vector3.UP, MapCam.now.yaw)  # wide along the picture, not along the map
 	shades.put(_foot(c, on), c.slope, c.shade.z * Ground3D.PX, c.shade.w * much)
 
 

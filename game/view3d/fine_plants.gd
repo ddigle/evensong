@@ -17,6 +17,7 @@ const WILD: int = 6
 const WET_MOUND: int = 7
 
 static var _sheet: Texture2D
+static var _feet: Dictionary[Rect2, Vector3] = {}
 static var _flat: Array[Texture2D] = []  # FieldView's, dry and watered: kept, or the one no field shows now would be read from the disk for every card
 
 
@@ -45,15 +46,34 @@ static func cell_of(s: Sprite2D) -> Rect2:
 				row = kind - 1
 	if row < 0:
 		return Rect2()
-	return Rect2(Vector2(column, row * VARIANTS + int(_drawn(s, 0) * VARIANTS)) * CELL, Vector2(CELL, CELL))
+	return Rect2(Vector2(column, row * VARIANTS + int(drawn(s, 0) * VARIANTS)) * CELL, Vector2(CELL, CELL))
+
+
+## FootShade3D.feet_in() of `cell`, from its middle (world px).
+static func feet(cell: Rect2) -> Vector3:
+	if _feet.is_empty():
+		_feet = all_feet(sheet(), CELL)
+	return _feet.get(cell, Vector3.ZERO)
+
+
+## The same of every cell of `tex`, each `side` dots.
+static func all_feet(tex: Texture2D, side: int) -> Dictionary[Rect2, Vector3]:
+	var out: Dictionary[Rect2, Vector3] = {}
+	var img: Image = tex.get_image()
+	for y: int in img.get_height() / side:
+		for x: int in img.get_width() / side:
+			var cell: Rect2i = Rect2i(Vector2i(x, y) * side, Vector2i(side, side))
+			var feet_: Vector3 = FootShade3D.feet_in(img, cell, MapCam.DOTS_PX)
+			out[Rect2(cell)] = Vector3(feet_.x - side / 2.0, feet_.y, feet_.z) * DOT
+	return out
 
 
 ## Whether it is turned over: twice as many plants.
 static func turned(s: Sprite2D) -> bool:
-	return _drawn(s, 1) < 0.5
+	return drawn(s, 1) < 0.5
 
 
 ## By its tile: the same plant as long as it stands, on every machine.
-static func _drawn(s: Sprite2D, what: int) -> float:
+static func drawn(s: Sprite2D, what: int) -> float:
 	var tile: Vector2i = Vector2i((s.position / Config.TILE - Vector2(0.0, 0.5)).floor())
 	return WangTable.hash01(tile.x + 613 + 97 * what, tile.y + 227)

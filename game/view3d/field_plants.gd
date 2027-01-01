@@ -33,6 +33,13 @@ const BED_TILES: float = 13.0
 const BEDS: Array[Vector2i] = [Vector2i(Kind.BLUE, Kind.WHITE), Vector2i(Kind.YELLOW, Kind.WHITE), Vector2i(Kind.RED, Kind.RED)]
 const HEALED_BEDS: int = 2  # the first ones: red ones round a broken shrine looked like blood and fire (four of four who were asked)
 
+## Where a clump's foot (or its side) runs so level for so many dots it looks cut off: leaves hang there by as many dots as these, one to three of them wide
+## (only where the picture is of whole dots, MapCam.dotted).
+const LEVEL: int = 6
+const BITES: PackedInt32Array = [0, 2, 1, 3, 0, 1, 2, 0, 3, 1, 0, 2, 1]
+const CORNER: int = 3  # dots: how far its ends are rounded
+const SIDE_MOST: int = 2
+
 static var _at: Array[Array] = []  # by Kind: where its clumps are on Decor3D's sheet (Rect2i)
 
 
@@ -46,6 +53,8 @@ static func after(sheet: Image) -> Image:
 	if not ResourceLoader.exists(SHEET):
 		return sheet
 	var all: Image = LightGen.to_rgba8((load(SHEET) as Texture2D).get_image())
+	if MapCam.now.dotted:
+		all = frayed(all)
 	var from: Array[Rect2i] = []
 	var wide: int = sheet.get_width()
 	for y: int in all.get_height() / CELL.y:
@@ -67,6 +76,51 @@ static func after(sheet: Image) -> Image:
 			out.blit_rect(all, from[n], r.position)
 			n += 1
 	return out
+
+
+## `all` (cells of CELL) with the level feet and sides of its clumps in leaves.
+static func frayed(all: Image) -> Image:
+	var wide: int = all.get_width()
+	var d: PackedByteArray = all.get_data()
+	for i: int in all.get_height() / CELL.y * (wide / CELL.x):
+		var cell: Rect2i = Rect2i(Vector2i(i % (wide / CELL.x), i / (wide / CELL.x)) * CELL, CELL)
+		var used: Rect2i = all.get_region(cell).get_used_rect()
+		if not used.has_area():
+			continue
+		used.position += cell.position
+		_fray(d, wide, Vector2i(used.position.x, used.end.y - 1), Vector2i.RIGHT, Vector2i.UP, used.size, i, CORNER)
+		_fray(d, wide, used.end - Vector2i.ONE, Vector2i.UP, Vector2i.LEFT, Vector2i(used.size.y, used.size.x), i, SIDE_MOST)
+		_fray(d, wide, Vector2i(used.position.x, used.end.y - 1), Vector2i.UP, Vector2i.RIGHT, Vector2i(used.size.y, used.size.x), i + 1, SIDE_MOST)
+	return Image.create_from_data(wide, all.get_height(), false, Image.FORMAT_RGBA8, d)
+
+
+## One edge of a clump in `d` (RGBA, `wide` px a row), `size`.x long from `from` on `along` it, the clump lying `into` it: no more than `most` of it goes.
+static func _fray(d: PackedByteArray, wide: int, from: Vector2i, along: Vector2i, into: Vector2i, size: Vector2i, seed_: int, most: int) -> void:
+	var edge: PackedInt32Array = []
+	for i: int in size.x:
+		var n: int = 0
+		while n < size.y and d[_alpha(from + along * i + into * n, wide)] < 128:
+			n += 1
+		edge.append(n)
+	var at: int = 0
+	while at < size.x:
+		var end: int = at
+		while end < size.x and edge[end] == edge[at]:
+			end += 1
+		if end - at >= LEVEL and edge[at] < size.y:
+			var k: int = seed_
+			var leaf: int = at
+			for i: int in range(at, end):
+				if i >= leaf + 1 + (k * 7 + seed_) % 3:
+					leaf = i
+					k += 1
+				for n: int in mini(mini(maxi(BITES[k % BITES.size()], CORNER - mini(i - at, end - 1 - i)), most), size.y - edge[i]):
+					d[_alpha(from + along * i + into * (edge[i] + n), wide)] = 0
+		at = end
+
+
+static func _alpha(p: Vector2i, wide: int) -> int:
+	return (p.y * wide + p.x) * 4 + 3
 
 
 ## Where clump `e` (on()'s and instead()'s) is on the sheet.

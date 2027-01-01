@@ -17,6 +17,8 @@ const ACTION_EVENTS: Dictionary[int, StringName] = {
 	RigData.Anim.BOW: &"bow", RigData.Anim.MAGIC: &"magic", RigData.Anim.THROW: &"throw", RigData.Anim.AXE: &"axe",
 	RigData.Anim.WATERING: &"water",
 }
+## A sword's other blows (Config.WEAPON_STROKES): three of them in turn are heard as three.
+const STROKE_EVENTS: Dictionary[StringName, StringName] = {&"side": &"sword_side", &"thrust": &"sword_thrust"}
 ## The skills whose own effect is heard where it lands (SfxEars): their action's frame is silent.
 const HEARD_WHERE_THEY_LAND: Array[StringName] = [
 	&"taunt", &"heal", &"ground_slam", &"crushing_blow", &"holy_burst", &"heavy_strike", &"sweep", &"guardian_oath", &"arrow_rain",
@@ -210,7 +212,8 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 
 ## The event of body action `anim` done with `item` (&"" = none: walking, hurt, a skill heard where it lands; of another
 ## machine's player only what the hand holds is known: a drink, no skill). `bites`: the pickaxe or the axe meets a wall or a tree.
-static func action_event(anim: int, item: StringName = &"", bites: bool = true) -> StringName:
+## `stroke`: which of a sword's blows he is seen to make (Strokes), where his pictures have more than the one.
+static func action_event(anim: int, item: StringName = &"", bites: bool = true, stroke: StringName = &"") -> StringName:
 	if item in HEARD_WHERE_THEY_LAND:
 		return &""
 	var own: Combat.Attack = Combat.attack_for(item) if anim == RigData.Anim.MAGIC else null
@@ -225,6 +228,8 @@ static func action_event(anim: int, item: StringName = &"", bites: bool = true) 
 			return &"pour"
 	if (anim == RigData.Anim.PICKAXE or anim == RigData.Anim.AXE) and not bites:
 		return &"swing" if anim == RigData.Anim.AXE else &"pickaxe_swing"
+	if anim == RigData.Anim.SWORD and STROKE_EVENTS.has(stroke):
+		return STROKE_EVENTS[stroke]
 	return ACTION_EVENTS.get(anim, &"")
 
 

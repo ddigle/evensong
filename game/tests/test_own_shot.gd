@@ -41,6 +41,7 @@ func run() -> Array[String]:
 	_check_friend()
 	_check_bottle()
 	_check_skills()
+	_check_stays()
 	return failures
 
 
@@ -429,6 +430,160 @@ func _check_skill(id: StringName, late: int, word: int, hit: int) -> void:
 			what + "the same as there (%s %s %.0f %d %.0f)" % [his.kind, his.pos, his.radius, his.aim, his.arc_deg])
 	_nc.sample(T0 + NetCombat.OWN_KEEP_AT_MOST + 1, 6.0, {}, T0 + NetCombat.OWN_KEEP_AT_MOST + 1)
 	check(_nc.bursts.is_empty(), what + "nothing is left of it")
+
+
+## And what stays on the ground: it is there as his hand comes down, one from first to last, never gets younger, comes down and ends when the host's does, and where
+## the host never had it goes out as it came.
+func _check_stays() -> void:
+	var all: Array[StringName] = []
+	all.append_array(NetCombat.OWN_STRIKES.keys())
+	all.append_array(NetCombat.OWN_ZONES.keys())
+	all.append_array(Config.CHOICE_ROWS.keys())
+	for id: StringName in all:
+		for row: Array in [[0, 0, -1], [6, 0, -1], [12, 0, -1], [15, 3, -1], [12, 20, -1], [12, 6, 5], [12, -1, 5], [12, -1, -1]] as Array[Array]:
+			var late: int = row[0]
+			var word: int = row[1]
+			var hit: int = row[2]
+			_check_stay(id, late, word, hit)
+	_world()
+	_ready_for(Skills.ARROW_RAIN, null)
+	_p.skills.resource = 0
+	_nc.sample(T0, 6.0, {}, T0)
+	_nc.let_go(_p, Skills.ARROW_RAIN, 0, 7)
+	_ready_for(Skills.STAR_RAIN, null)
+	_nc.let_go(_p, Skills.STAR_RAIN, 0, 7)
+	check(_nc.strikes.is_empty() and _nc.casts_on.is_empty(), "nor what he has too little for, nor stars with nobody to fall on")
+	_check_stars_grow()
+
+
+## Both of him stand ready for `id`; `foe`: he has hit that one.
+func _ready_for(id: StringName, foe: HereticSim) -> void:
+	for p: Player in [_p, _there] as Array[Player]:
+		for c: String in Config.CLASSES:
+			if Skills.slot_of(c, id) >= 0 or Skills.choices(c).has(id):
+				p.character.class_id = c
+		p.skills.resource = 100
+		p.skills.choice = id if Skills.is_choice(id) else &""
+		p.inventory.add(Config.HERBALIST_MATERIAL_ITEM, 20)
+		p.action_tick = 4
+		p.action_aim = 9
+		p.action_skill = id
+		p.action_target = _p.sim_position + Vector2(60, 12)
+	_host.slots = {_there.get_instance_id(): SLOT}
+	if foe != null:
+		var word: PackedByteArray = NetProtocol.encode_enemies(T0 - 10, _host.map_id, 0, _host.enemy_states(T0 - 10))
+		_nc.on_batch(NetProtocol.decode_enemies(word), word, false)
+		_host.casts.note(_there.get_instance_id(), foe)
+		_nc.marks[ChoiceCasts.name_of(foe)] = T0 - 10
+
+
+## The host has `id` come down and tells of it.
+func _host_lands(id: StringName, tick: int, what: String) -> Array[NetProtocol.ShotEvent]:
+	_host.now = tick
+	_host.shot_events.clear()
+	check(Skills.land(_there, id, _host, [_there], SLOT).ok(), what + "setup: it lands")
+	_host.announce_skill_events()
+	return _host.shot_events.filter(func(e: NetProtocol.ShotEvent) -> bool:
+		return e.kind in [NetProtocol.ShotEvent.Kind.STRIKE, NetProtocol.ShotEvent.Kind.ZONE, NetProtocol.ShotEvent.Kind.CAST])
+
+
+func _told(events: Array[NetProtocol.ShotEvent]) -> void:
+	var news: NetProtocol.ShotEvents = NetProtocol.ShotEvents.new()
+	news.ok = true
+	news.map = _host.map_id
+	news.events = events
+	_nc.on_shots(news)
+
+
+## Skill `id` as _check_skill's.
+func _check_stay(id: StringName, late: int, word: int, hit: int) -> void:
+	_world()
+	_ready_for(id, _host.spawn_heretic(FEET + Vector2(40, 0)))
+	var what: String = "%s, %d late, its word %d after%s: " % [id, late, word, ", struck" if hit > 0 else ""]
+	var ids: Dictionary[int, bool] = {}
+	var ages: Array[int] = []
+	var downs: Array[int] = []  # when each blow of a cast came down
+	var most: int = 0
+	var events: Array[NetProtocol.ShotEvent] = []
+	var place: Vector2 = Vector2.INF
+	for i: int in 420:
+		if i == 0:
+			_nc.sample(T0, 6.0, {}, T0)
+			_nc.let_go(_p, id, _p.action_aim, 7)
+		if i == late:
+			_nc.handled(7, T0 + i, hit)
+			if word >= 0:
+				events = _host_lands(id, T0 + i, what)
+		if i == late + word and word >= 0:
+			_told(events)
+		_nc.sample(T0 + i, 6.0, {}, T0 + i)
+		var age: int = -1
+		var n: int = 0
+		for s: Arena.Strike in _nc.arena.strikes:
+			ids[s.id] = true
+			n += 1
+			age = s.age
+			place = s.pos
+		for z: Arena.Zone in _nc.arena.zones:
+			ids[z.id] = true
+			n += 1
+			age = z.age
+			place = z.pos
+		for c: ChoiceCasts.Cast in _nc.arena.casts.list:
+			ids[c.id] = true
+			n += 1
+			age = c.age
+			place = c.spots[0]
+			while downs.size() < c.done:
+				downs.append(i)
+		most = maxi(most, n)
+		ages.append(age)
+	check(ids.size() == 1 and most == 1 and ages[0] == 0, what + "one, as his hand comes down (%d, %d at once, %d old)" % [ids.size(), most, ages[0]])
+	var back: int = 0
+	var last: int = -1
+	var till: int = 0
+	for i: int in ages.size():
+		if ages[i] >= 0:
+			back += int(ages[i] < last)
+			last = ages[i]
+			till = i
+	if word < 0:
+		var gone: int = late + (0 if hit > 0 else NetCombat.OWN_WAIT_TICKS)
+		check(till >= gone - 2 and till <= gone + 8, what + "it is gone by itself soon after (%d, %d)" % [till, gone])
+		check(_nc.strikes.is_empty() and _nc.zones.is_empty() and _nc.casts_on.is_empty(), what + "nothing is left of it")
+		return
+	var e: NetProtocol.ShotEvent = events[0]
+	check(place.distance_to(e.spots[0] if e.kind == NetProtocol.ShotEvent.Kind.CAST else e.pos) < 1.0, what + "where the host has it (%s)" % place)
+	var ends: int = e.ticks
+	if e.kind == NetProtocol.ShotEvent.Kind.CAST:
+		var c: ChoiceCasts.Cast = ChoiceCasts.shown(e)
+		ends = c.over_at()
+		check_eq(downs.size(), c.spots.size(), what + "every blow comes down")
+		for k: int in downs.size():
+			var there: int = late + c.lands_at(k)
+			check(downs[k] == there or 2 * c.lands_at(k) < there and downs[k] < there or downs[k] <= late + word, what + "blow %d with the host's (%d, %d)" % [k, downs[k], there])
+	if word < ends:
+		check_eq(till, late + ends - 1, what + "it ends when the host's does")
+	if late + word < late + NetCombat.OWN_WAIT_TICKS and hit < 0:
+		check_eq(back, 0, what + "it never gets younger")
+
+
+## He hit one more before the host had him loose the stars: they are as many as the host says, and it is the same rain.
+func _check_stars_grow() -> void:
+	_world()
+	var first: HereticSim = _host.spawn_heretic(FEET + Vector2(40, 0))
+	var other: HereticSim = _host.spawn_heretic(FEET + Vector2(0, 40))
+	_ready_for(Skills.STAR_RAIN, first)
+	_nc.sample(T0, 6.0, {}, T0)
+	_nc.let_go(_p, Skills.STAR_RAIN, 0, 7)
+	_nc.sample(T0, 6.0, {}, T0)
+	var one: ChoiceCasts.Cast = _nc.arena.casts.list[0]
+	check(one.spots.size() == 1 and one.guess, "one star, over the one he knows he hit")
+	_host.casts.note(_there.get_instance_id(), other)
+	_nc.handled(7, T0 + 6, -1)
+	_told(_host_lands(Skills.STAR_RAIN, T0 + 6, "stars: "))
+	_nc.sample(T0 + 6, 6.0, {}, T0 + 6)
+	check(_nc.arena.casts.list.size() == 1 and _nc.arena.casts.list[0] == one and one.spots.size() == 2 and one.foes.size() == 2 and not one.guess, "two as the host has two, in the same rain")
 
 
 func _friend(hp: int) -> Player:

@@ -17,11 +17,10 @@ extends Node
 ## PROVISIONAL (by eye): in how many px of its way a shot comes from the bow of a tall figure onto its line (_aside).
 const SHOT_EASE_PX: float = 40.0
 const CALLER: StringName = &"caller"  # of a burst's node: the TallFigure (its instance id) that does it itself (_calls)
-## PROVISIONAL (measured on the five classes' pictures of 2026-12-31, which differ by a few dots but for the cleric's back, HAND_CLERIC_UP): where a tall figure's hand is as it lets a bottle or a torch
+## PROVISIONAL (measured on the five classes' pictures of 2027-01-01, which differ by a few dots): where a tall figure's hand is as it lets a bottle or a torch
 ## go, by the way he looks (Aim.Sector): dots to the picture's right and down from his feet. A sheet that tells it itself (TallSheet, muzzle) comes first.
-const HANDS: PackedVector2Array = [Vector2(45, -62), Vector2(39, -30), Vector2(24, -26), Vector2(-38, -32), Vector2(-46, -54), Vector2(-32, -72), Vector2(-32, -66),
+const HANDS: PackedVector2Array = [Vector2(45, -62), Vector2(39, -30), Vector2(24, -26), Vector2(-38, -32), Vector2(-46, -54), Vector2(-32, -72), Vector2(14, -85),
 	Vector2(33, -71)]
-const HAND_CLERIC_UP: Vector2 = Vector2(17, -82)  # with the other hand
 ## IMPL: bars over a downed player (bleed-out, revive): width, place above the feet.
 const DOWN_BAR_WIDTH: int = 16
 const DOWN_BAR_Y: int = -22
@@ -398,15 +397,11 @@ static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
 static func thrown_aside(p: Player, origin: Vector2) -> Vector2:
 	if p == null or p.character.tall == null:
 		return Vector2.ZERO
-	var from: Vector2 = p.character.tall.muzzle()
+	var from: Vector2 = p.character.tall.muzzle() if p.character.tall.seen_move() == TallActs.THROW else Vector2.INF  # of another movement it is his weapon's end
 	if from == Vector2.INF:
 		var way: int = p.character.side if p.character.side >= 0 else WayShown.OF_FACING[p.character.direction]
-		from = hand(p.character.class_id, way) * TallSheet.DOT
+		from = HANDS[way] * TallSheet.DOT
 	return off(p.sim_position, origin, from)
-
-
-static func hand(class_id: String, way: int) -> Vector2:
-	return HAND_CLERIC_UP if class_id == "cleric" and way == Aim.Sector.NORTH else HANDS[way]
 
 
 ## What is left of `from` (thrown_aside) at `pos` of the way: it comes onto its line in SHOT_EASE_PX, or by where it lands.
@@ -471,7 +466,6 @@ func _sync_bursts() -> void:
 				MapCam.now.in_picture(Combat.aim_vector(b.aim)).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
 			sprite.material = SkillVfx.look(sprite.texture, SkillVfx.is_fine(sheet))
 			sprite.visible = not _calls(b, n) and not Burst3D.has(b.kind)
-			sprite.flip_v = SkillVfx.FROM_LEFT.has(sheet) and SwingArc.from_right(instance_from_id(b.owner_id) as Player, b.aim)
 			n.set_meta(BLADE, SkillVfx.is_blade(sheet, sprite.frame))
 			if SkillVfx.GROUND.has(sheet):
 				_show_burst_ground(b, n, sprite, sheet)

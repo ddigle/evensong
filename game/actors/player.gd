@@ -166,6 +166,8 @@ var _held_before: StringName = &""  # and before that, at rest: the key that dri
 ## Whether its action is a skill's (NetCombat.casts; view only: what it holds is not what is heard), and whether the swing met something when it began.
 var shown_casts: bool = false
 var _shown_bites: bool = true
+## Which of his weapon's blows he is seen in.
+var strokes: Strokes = Strokes.new()
 ## IMPL: the picture has an action some ticks before the way it faces and what it holds (Interpolation.sample: those are the older state's): one
 ## state's time (Config.NET_STATE_HZ).
 const SHOWN_LATE_TICKS: int = Config.NET_TICK_RATE / Config.NET_STATE_HZ
@@ -479,12 +481,13 @@ func mouse_used() -> bool:
 
 
 ## 2-1a (Feel): its own hit landed: the frame of the pose that is shown now stays `ticks` syncs longer than it would have. (From the blow on they would
-## not be seen: a frame lasts Config.ACTION_FRAME_TICKS as it is.) A flurry's blows leave no time for it.
+## not be seen: a frame lasts Config.ACTION_FRAME_TICKS as it is.) A tall figure's pictures go by faster, and its blow leaves a band that goes too (SwingArc):
+## it stops at once, as what it struck shudders. A flurry's blows leave no time for it.
 func hold_pose(ticks: int = Config.HITSTOP_TICKS) -> void:
 	_hold = maxi(_hold, ticks)
 	if action_anim >= 0 and _hold_to < 0 and heard_item() != Thief.FLURRY:
 		_hold_from = action_tick
-		_hold_to = (action_frame() + 1) * Config.ACTION_FRAME_TICKS
+		_hold_to = (action_frame() + 1) * Config.ACTION_FRAME_TICKS if character == null or character.tall == null else action_tick + 1
 
 
 ## The tick of the action under way that its picture shows, once a sync: its own, but for a pose that is held. What comes after that goes by the
@@ -514,11 +517,11 @@ func landed_within(ticks: int) -> bool:
 		return true
 	if action_anim < 0:
 		return false
-	var land: int = _landing_tick()
+	var land: int = landing_tick()
 	return action_tick >= land and action_tick - land <= ticks
 
 
-func _landing_tick() -> int:
+func landing_tick() -> int:
 	var item: StringName = heard_item()
 	return _lands_at(item) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
 
@@ -546,7 +549,7 @@ func _seen_to_land() -> int:
 			var id: StringName = Skills.kit_skill(class_id(), slot)
 			if not id.is_empty() and Skills.anim(id) == action_anim:
 				return Skills.impact_tick(id)
-	return _landing_tick()
+	return landing_tick()
 
 
 ## impact_tick_of for the action under way, played with `item`: of a flurry's blows the last that has landed by now.
@@ -1397,7 +1400,7 @@ func seen_id() -> StringName:
 ## What a tall figure (TallActs.held) has in its hand: in an act what he began it with, whatever slot he has gone to since; and in a skill the weapon of his class,
 ## which most of them ask for nowhere (Skills.refusal). What he throws is in it till it flies.
 func wielded_id() -> StringName:
-	if action_anim == RigData.Anim.THROW and action_tick >= _landing_tick() and (action_skill.is_empty() or action_skill == Skills.POTION_THROW) \
+	if action_anim == RigData.Anim.THROW and action_tick >= landing_tick() and (action_skill.is_empty() or action_skill == Skills.POTION_THROW) \
 			and Gear.base(heard_item()) != Combat.class_weapon(class_id()):
 		return &""
 	if _casts_unsaid():
@@ -1758,7 +1761,9 @@ func _light_body() -> void:
 func _sync_view() -> void:
 	_near_missed = _near_missed and vitals.dashing()
 	position = sim_position.round()
+	strokes.see(self, Engine.get_physics_frames())
 	_sounds()
+	character.stroke = strokes.shows
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle
 	# that is not the one shown, goes through (the same value redraws what is already drawn).
 	_show_way()
@@ -1795,7 +1800,10 @@ func _sync_view() -> void:
 	elif channel_tick > 0:
 		character.hands_lit = true
 		character.drinks = false
-		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
+		if character.tall != null:
+			character.show_action(Config.PURIFY_ANIM, 0, null, TallActs.kept(channel_tick - 1, action_ticks(Config.PURIFY_ANIM), RITE_RAISED), RITE_RAISED)
+		else:
+			character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
 	else:
 		character.end_action()
 	swing_arc.follow(self)
@@ -1855,7 +1863,10 @@ func _sounds() -> void:
 			Sfx.play(&"channel", sim_position)  # 2-3: the paladin's purification starts
 		if vitals.life == _snd_life or downed:
 			# Poison staggers nobody and shields from nothing; a blow a hat held against (Gear.firm_against) shields all the same.
-			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln, downed)
+			var poison: bool = vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln
+			if vitals.hp < _snd_hp and not poison:
+				character.shoved = Feel.sent(self)
+			Feel.player_hp(self, _snd_hp, poison, downed)
 			_show_held(not downed and vitals.hp < _snd_hp and vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks > _snd_invuln)
 		if (vitals.dashing() or Thief.sliding(self)) and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
@@ -1868,13 +1879,13 @@ func _sounds() -> void:
 			if held_from_state and (from < 0 or action_tick <= SHOWN_LATE_TICKS):
 				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
 			_third_heard = _third_heard and from >= 0
-			if third_due and not _third_heard and ThirdHit.num(action_item, "through") > 0.0 and _landing_tick() - action_tick >= DrawAim.HELD_TICKS:
+			if third_due and not _third_heard and ThirdHit.num(action_item, "through") > 0.0 and landing_tick() - action_tick >= DrawAim.HELD_TICKS:
 				_third_heard = true
 				Sfx.play(&"bow_draw_third", sim_position)
 			elif from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
 				Sfx.play(&"bow_draw", sim_position)
-			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites()) if not shown_casts else &""
-			var land: int = _landing_tick()
+			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites(), strokes.seen_on(character)) if not shown_casts else &""
+			var land: int = landing_tick()
 			if not ev.is_empty() and from < land and land <= action_tick:
 				Sfx.play(ev, sim_position)
 				_land_age = action_tick - land
@@ -1916,19 +1927,29 @@ func _tool_bites() -> bool:
 
 ## Whether what it holds would meet a wall or a tree on one of the three tiles before it.
 func _front_bites() -> bool:
-	if data == null:
-		return true
-	var on: Vector2i = Aim.feet_cell(sim_position)
+	return data == null or _front().any(func(c: Vector2i) -> bool:
+		return Combat.is_mining_swing(data, _shown_item, c) or Forest.chop_refusal(data, sim_position, _shown_item, c).is_empty())
+
+
+func _front() -> Array[Vector2i]:
 	var ahead: Vector2i = FRONT[facing]
-	for side: int in [0, -1, 1]:
-		var c: Vector2i = on + ahead + Vector2i(ahead.y, ahead.x) * side
-		if Combat.is_mining_swing(data, _shown_item, c) or Forest.chop_refusal(data, sim_position, _shown_item, c).is_empty():
-			return true
-	return false
+	var on: Vector2i = Aim.feet_cell(sim_position) + ahead
+	var across: Vector2i = Vector2i(ahead.y, ahead.x)
+	return [on, on - across, on + across]
+
+
+## Whether the sickle is at a crop, and strikes nobody; of another machine's player, whether there is one before it.
+func reaps() -> bool:
+	return data != null and (_front() if held_from_state else [action_cell] as Array[Vector2i]).any(func(c: Vector2i) -> bool:
+		return Farming.is_harvest_swing(data, heard_item(), c))
 
 
 ## The tile before a body, by RigData.Dir.
 const FRONT: Array[Vector2i] = [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT]
+
+
+## PROVISIONAL (by eye): a tall figure has what it holds up so many ticks after a channel began, as in a cast, and keeps it there (TallActs.kept).
+const RITE_RAISED: int = 18
 
 
 ## M5b: the frame of Config.PURIFY_ANIM a channel `ticks` in shows (the action looped, Config.ACTION_FRAME_TICKS a
