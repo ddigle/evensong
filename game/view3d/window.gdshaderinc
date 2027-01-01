@@ -40,14 +40,15 @@ float rim_at(float tone, vec3 w) {
 bool opens(float open_by, float tone, vec3 w) {
 	return open_by > RIM_FROM.x && open_by > rim_at(tone, w);
 }
-// PROVISIONAL (by eye): how much of its light the cut through a thing keeps, and how far off (of the window's own measure) a dot is at the most still the next one.
-const vec2 CUT = vec2(0.3, 0.22);
-// What is left of the light of a dot of stone or wood that stays: beside the opening it is the cut itself, a dot wide and dark, else the hole looked rubbed out. Not to be asked in a
-// branch of its own: it goes by the dots beside it.
+// PROVISIONAL (by eye): how much of its light the cut through a thing keeps, and how far (of the window's own measure) it is from one dot to the next, at the window's ends
+// and in its middle: reckoned from how steep it is there, for the dots beside one may be gone and then tell nothing.
+const vec3 CUT = vec3(0.3, 0.04, 0.12);
+// What is left of the light of a dot of stone or wood that stays: beside the opening it is the cut itself, a dot wide and dark, else the hole looked rubbed out.
 float by_cut(float open_by, float tone, vec3 w) {
-	float to = rim_at(0.0, w) - open_by;
-	float one = min(length(vec2(dFdx(to), dFdy(to))), CUT.y);
-	return look_dots > 1.5 && open_by > 0.0 && to + RIM_FROM.y * clamp(tone, 0.0, 1.0) < one ? CUT.x : 1.0;
+	if (look_dots < 1.5 || open_by <= 0.0) {
+		return 1.0;
+	}
+	return rim_at(tone, w) - open_by < mix(CUT.y, CUT.z, 2.0 * sqrt(open_by * (1.0 - min(open_by, 1.0)))) ? CUT.x : 1.0;
 }
 // The same no larger than he is himself, for a thing one is to know by its shape.
 float body_at(vec3 w, vec3 cam, vec3 hero_) {
