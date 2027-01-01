@@ -1130,6 +1130,16 @@ const HOW_WITHOUT: String = "없이 가도 됩니다"
 ## The same row where that is only advice, or nothing: what the village has today that he was not told of yet (VillagerTalk.Visit.calls).
 const HINT_ASKS: String = "{who}의 부탁을 들어주면 은화를 받습니다"
 const HINT_LAMPS: String = "오늘 해 질 녘에 마을의 등을 켭니다"
+## The farmer's three seeds (FirstField). PROVISIONAL words, all of them (docs/design/life.md 44).
+const FIELD_GIVEN: String = "씨앗이 셋 남았는데, 텃밭에 심어 보시겠어요? 물은 제가 댈게요."
+const FIELD_SICKLE: String = "씨앗이 셋 남았는데, 텃밭에 심어 보시겠어요? 물은 제가 댈게요. 쓰던 낫도 드릴게요."
+const FIELD_SOW: String = "{way} 텃밭에 씨앗 심기 · {n}/{all}"
+const FIELD_SOW_HERE: String = "씨앗을 들고 텃밭의 빈 땅을 클릭해 심기 · {n}/{all}"
+const FIELD_RIPE: String = "마을 텃밭의 약초가 다 익었습니다 · 낫으로 거두세요"
+const FIELD_REAP: String = "{way} 텃밭의 익은 약초 거두기 · 남은 {n}칸"
+const FIELD_REAP_HERE: String = "낫을 들고 익은 약초를 클릭해 거두기 · 남은 {n}칸"
+const FIELD_PRAISE: String = "잘 키우셨네요! 이제 저보다 나으신데요."
+const FIELD_DONE: String = "첫 수확 · 조제대에서 약초 둘로 회복 물약 하나를 만듭니다"
 ## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
@@ -2331,6 +2341,12 @@ static func no_tool(tool: StringName, lack: RightTool.Lack) -> String:
 	if lack == RightTool.Lack.NONE:
 		return NO_TOOL.get(tool, "")
 	return josa(item(tool), "이", "가") + (TOOL_IN_BAG if lack == RightTool.Lack.BAG else TOOL_BROKEN)
+
+
+## The row under the next step's line while the farmer's seeds are to be sown or cut: `way`: where the garden lies ("": on his screen), `n` done or left.
+static func field_row(at: FirstField.At, way: String, n: int) -> String:
+	var line: String = (FIELD_SOW_HERE if way.is_empty() else FIELD_SOW) if at == FirstField.At.GIVEN else FIELD_REAP_HERE if way.is_empty() else FIELD_REAP
+	return line.format({"way": way, "n": n, "all": FirstField.SEEDS})
 
 
 static func with_swap(line: String) -> String:

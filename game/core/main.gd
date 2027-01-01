@@ -3115,7 +3115,11 @@ func talk_to(id: StringName) -> void:
 	elif r.asked_share != null:
 		_ask_share(id, r.asked_share)
 	elif r.gave != null:
-		_thanked(id, r, _favour(id))
+		var seeds: Array = FirstField.gifts(world.data, player.inventory) if id == FirstField.WHO else []
+		if not seeds.is_empty():
+			FirstField.give(world_progress(), player.inventory, seeds)
+			r.gifts = r.gifts + seeds
+		_thanked(id, r, _favour(id) if seeds.is_empty() else NamesKo.FIELD_SICKLE if seeds.size() > 1 else NamesKo.FIELD_GIVEN)
 	else:
 		folk.say(id, r.text)
 
@@ -5591,6 +5595,7 @@ func _guide_tick() -> void:
 			net.tell_deeds(vow)
 	_note_loaded_bag()
 	_tell_what_waits()
+	_step_first_field()
 	_note_breath()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
@@ -5761,10 +5766,10 @@ func _row_under(e: Errand) -> String:
 ## What the village has for him today, in the words of that row ("": nothing, or foes are about).
 func _village_says() -> String:
 	var arena: Arena = arena_here()
-	if _village_calls.is_empty() and _tower_calls.is_empty() or arena == null or Breath.in_fight(arena, player):
+	if arena == null or Breath.in_fight(arena, player):
 		return ""
 	if _village_calls.is_empty():
-		return NamesKo.tower_hint(_tower_calls)
+		return NamesKo.tower_hint(_tower_calls) if not _tower_calls.is_empty() else _field_row
 	return NamesKo.HINT_LAMPS if _village_calls == VillagerTalk.Visit.LAMPS else asks_row(_village_calls)
 
 
@@ -5781,13 +5786,74 @@ func _tell_what_waits() -> void:
 	if current_map == Config.MAP_SURFACE or day_clock.phase() != DayClock.Phase.DAY:
 		_waits_told = true
 		return
-	var d: WorldData = player.data
-	var f: BossFight = boss_fight()
-	if d.drops.values().any(func(o: WorldData.Drop) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, o.cell()) == WorldData.PLACEABLE_BAG) \
-			or f != null and f.room != null and f.room.has_room() and player.sim_position.distance_to(f.room.home_feet()) < WAITS_LEADER_TILES * Config.TILE:
+	if not _may_call_up():
 		return
 	_waits_told = true
 	hud.note_while(_what_waits)
+
+
+## Nothing keeps him below: no bag lies there, and he is not by the leader's room.
+func _may_call_up() -> bool:
+	var d: WorldData = player.data
+	var f: BossFight = boss_fight()
+	return not (d.drops.values().any(func(o: WorldData.Drop) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, o.cell()) == WorldData.PLACEABLE_BAG) \
+			or f != null and f.room != null and f.room.has_room() and player.sim_position.distance_to(f.room.home_feet()) < WAITS_LEADER_TILES * Config.TILE)
+
+
+## The farmer's three seeds (FirstField), alone: the day this machine saw last, and what the row under the line says of them.
+var _field_day: int = -1
+var _field_row: String = ""
+var _field_side: int = -1
+## For so many looks more the farmer has his praise to say, once nobody speaks and he sees him; PROVISIONAL: about ten seconds.
+const PRAISE_LOOKS: int = 20
+var _field_praise: int = 0
+
+
+func _step_first_field() -> void:
+	var p: WorldProgress = world_progress()
+	if _field_praise > 0 and _ticks_run % ERRAND_LOOK_TICKS == 0:
+		_field_praise -= 1
+		if folk != null and player.data == world.data and folk.can_say(FirstField.WHO, player.sim_position, StrawWord.SEES_PX):
+			_field_praise = 0
+			folk.hail(FirstField.WHO, NamesKo.FIELD_PRAISE)
+	if not FirstField.runs(p) or _in_session():
+		_field_row = ""
+		_field_day = -1
+		return
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if _ticks_run % ERRAND_LOOK_TICKS != 0 or land == null or land.data == null or not ensure_farm(Config.MAP_SURFACE):
+		return
+	if _field_day >= 0 and p.day > _field_day:
+		FirstField.night_over(p)
+	_field_day = p.day
+	var was: FirstField.At = FirstField.at(p)
+	if was != FirstField.At.RIPE:
+		VillageFavour.water(land.data, farms[Config.MAP_SURFACE], land.apply_edit)
+	var garden: Vector3i = FirstField.plots(land.data)
+	# what is ripe by night is told of in the morning, and not in the middle of what keeps him below
+	var may_tell: bool = day_clock.phase() == DayClock.Phase.DAY and (current_map == Config.MAP_SURFACE or _may_call_up())
+	var now: FirstField.At = FirstField.step(p, garden, player.inventory.count_of(FirstField.SEED), may_tell)
+	_field_row = _field_says(land.data, now, garden) if player.data == land.data else ""
+	if now == was:
+		return
+	print("EVENSONG_FIELD %s day=%d at=%d garden=%s" % [FirstField.At.keys()[now], p.day, day_clock.ticks, garden])
+	if now == FirstField.At.RIPE:
+		hud.note_while(func() -> String: return NamesKo.FIELD_RIPE if FirstField.at(world_progress()) == FirstField.At.RIPE else "")
+	elif now == FirstField.At.OVER and garden.z == 0 and world_collection().progress_of(&"crops_reaped") > 0:
+		hud.note_while(func() -> String: return NamesKo.FIELD_DONE)
+		_field_praise = PRAISE_LOOKS
+
+
+func _field_says(d: WorldData, at: FirstField.At, garden: Vector3i) -> String:
+	if at != FirstField.At.GIVEN and at != FirstField.At.RIPE:
+		return ""
+	var tool: StringName = FirstField.SEED if at == FirstField.At.GIVEN else Farming.SICKLE
+	var inv: Inventory = player.inventory
+	if not range(inv.hotbar_size).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == tool):
+		return NamesKo.no_tool(tool, RightTool.lack(inv, tool))
+	var c: Vector2i = FirstField.middle(d)
+	_field_side = _side_of(c, _field_side)
+	return NamesKo.field_row(at, "" if _pictured(Villagers.feet(c)) else NamesKo.side(_field_side), mini(garden.y + garden.z, FirstField.SEEDS) if at == FirstField.At.GIVEN else garden.z)
 
 
 ## Those words as they are now ("": nothing waits for him, or he is up).
@@ -6376,11 +6442,13 @@ func _way_down() -> String:
 	if not _way_in.has_area():
 		return ""
 	var at: Vector2 = Vector2(_way_in.get_center()) * Config.TILE
+	return "" if _pictured(at) else NamesKo.side(Procession.compass(at - player.sim_position))
+
+
+## Whether `at` (px) is on the local player's screen.
+func _pictured(at: Vector2) -> bool:
 	var way: Vector2 = (at - player.sim_position) / Config.TILE
-	var seen: bool = absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
-	if View3D.live != null:
-		seen = View3D.pictured(at)
-	return "" if seen else NamesKo.side(Procession.compass(way))
+	return View3D.pictured(at) if View3D.live != null else absf(way.x) <= ON_SCREEN.x and way.y >= -ON_SCREEN.y and way.y <= ON_SCREEN.z
 
 
 ## The player has stood in the leader's room (this sitting): he finds it himself from then on. Till then, the side it lay on last. That its corner is on his
@@ -9991,7 +10059,7 @@ func put_test_hello(id: StringName) -> void:
 
 ## --test-favour: (the farmer's) the village's garden sown and dry, the local player beside villager `id` where the clock has it, and its request handed over.
 ## `hands`: false leaves him before that, with it in his bag.
-func put_test_favour(id: StringName, hands: bool = true) -> void:
+func put_test_favour(id: StringName, hands: bool = true, sown: bool = true) -> void:
 	raise_village(true)
 	step_folk()
 	var its: Array[VillagerView] = []
@@ -10002,7 +10070,7 @@ func put_test_favour(id: StringName, hands: bool = true) -> void:
 		print("EVENSONG_TEST_FAVOUR none")
 		return
 	var d: WorldData = world.data
-	for off: Vector2i in Village.layout(Village.kind_of(d)).soil if id == &"farmer" else [] as Array[Vector2i]:
+	for off: Vector2i in Village.layout(Village.kind_of(d)).soil if id == &"farmer" and sown else [] as Array[Vector2i]:
 		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, off + Village.origin_for(d.size, Village.kind_of(d)), Farming.Field.new(1, 1).value()))
 	for off: Vector2 in [Vector2(20, 0), Vector2(-20, 0), Vector2(0, 20), Vector2(0, -20)] as Array[Vector2]:
 		var c: Vector2i = Aim.feet_cell(its[0].position + off)
@@ -10015,6 +10083,26 @@ func put_test_favour(id: StringName, hands: bool = true) -> void:
 	if hands:
 		talk_to(id)
 	print("EVENSONG_TEST_FAVOUR id=%s at=%s" % [id, Aim.feet_cell(player.sim_position)])
+
+
+## --test-seeds: the farmer's seeds (FirstField) as he gives them, or ripe (`ripe`) and the local player by them.
+func put_test_seeds(ripe: bool) -> void:
+	var p: WorldProgress = world_progress()
+	p.day = maxi(p.day, FirstField.FROM_DAY)
+	if not ripe:
+		put_test_favour(FirstField.WHO, true, false)
+		return
+	raise_village(true)
+	p.served.append(FirstField.WHO)  # or the row would be his request's
+	FirstField.give(p, player.inventory, [[Farming.SICKLE, 1]])
+	var garden: Array[Vector2i] = VillageFavour._garden(world.data)
+	for i: int in mini(FirstField.SEEDS, garden.size()):
+		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, garden[i], Farming.Field.new(Farming.seed_kind(FirstField.SEED), Farming.RIPE_STAGE).value()))
+	for step: Vector2i in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0)] as Array[Vector2i]:
+		if not garden.is_empty() and not Movement.is_blocked(world.data, garden[0] + step):
+			player.teleport(Villagers.feet(garden[0] + step))
+			camera.follow()
+			break
 
 
 ## --test-road: a day the pilgrim is due, with the first `n` lamps of his road standing. By day the local player stands by the next place wanted (the last
@@ -10192,6 +10280,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_hello(options.test_hello)
 	if not options.test_favour.is_empty():
 		put_test_favour(options.test_favour)
+	if not options.test_seeds.is_empty():
+		put_test_seeds(options.test_seeds == "ripe")
 	for d: Vector2i in options.test_durability:
 		var st: ItemStack = player.inventory.stack_at(d.x)  # M7a: a worn item for screenshots and tests
 		if st != null and st.max_durability() > 0:
