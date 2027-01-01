@@ -332,6 +332,33 @@ func _check_seen() -> void:
 	LooseRoofView.look(on, _a.data, _a.roof)
 	check(s.region_rect.position.x > hanging, "its other picture, the rubble")
 	check(LooseRoofView.picture(SITE, false).get_data() != LooseRoofView.picture(SITE, false, true).get_data(), "which is another one")
+	_check_rubble(on, s)
+
+
+## Where the picture is of whole dots the stones are not painted: they lie there, those of the rubble once it came down, and none where something was built.
+func _check_rubble(on: Node2D, s: Sprite2D) -> void:
+	var was: MapCam = MapCam.now
+	var painted: PackedByteArray = s.texture.get_image().get_data() if s.texture != null else PackedByteArray()
+	for look: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
+		MapCam.now = look
+		LooseRoofView.look(on, _a.data, _a.roof)
+		var stones: bool = s.get_meta(&"stones")
+		check(stones != look.dotted and (not look.dotted or s.texture.get_image().get_data() != painted), "painted for its own look")
+		painted = s.texture.get_image().get_data()
+		var one: Burst3D = add_node(Burst3D.new(Burst3D.LIES)) as Burst3D
+		one.follow(_a, Ground3D.new())
+		var all: int = 0
+		for site: Vector2i in _a.roof.places:
+			all += LooseRoofView.pieces(site, LooseRoofView.lies(_a.roof, site)).size()
+		check_eq(one.cells.size(), all if look.dotted else 0, "the pieces of both places")
+		one.queue_free()
+	for fallen: bool in [false, true] as Array[bool]:
+		var large: int = 0
+		for p: Vector3 in LooseRoofView.pieces(SITE, fallen):
+			check(Vector2(p.x, p.y).length() < LooseRoofView.HALF and p.z < Burst3D.COLUMNS, "within its dark, by a cell there is")
+			large += int(p.z < LooseRoofView.LARGE)
+		check((large > 0) == fallen, "the large stones only once they fell (%d)" % large)
+	MapCam.now = was
 
 
 ## The dust that trickles is of more and smaller grains where the picture is of whole dots, and of the same ones as ever elsewhere.

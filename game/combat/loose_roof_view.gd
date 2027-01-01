@@ -21,6 +21,13 @@ const RUBBLE_BIG: int = 9
 const RUBBLE_HEAP: Vector2 = Vector2(17.0, 11.0)
 const RUBBLE: Array[Color] = [Color8(0x57, 0x53, 0x52), Color8(0xa3, 0x9e, 0x97), Color8(0xe2, 0xdd, 0xd2)]
 const RUBBLE_TALL: float = 1.7
+## Where the picture is of whole dots, the stones are not painted on the floor but lie there (Burst3D.LIES), by the cells of their sheet: the large ones, the middling,
+## the crumbs, the heap. PROVISIONAL (by eye).
+const LARGE: int = 3
+const MIDDLING: int = 2
+const CRUMBS: int = 2
+
+static var _pieces: Dictionary[Vector3i, PackedVector3Array] = {}
 
 
 ## The places of the map `d` (none but in the first dungeon).
@@ -35,11 +42,7 @@ static func sites(d: WorldData) -> Array[Vector2i]:
 static func lay(on: Node2D, d: WorldData) -> void:
 	for c: Vector2i in sites(d):
 		var s: Sprite2D = Sprite2D.new()
-		var linear: bool = DungeonSet.of(d.size) == DungeonSet.WIDE
-		var both: Image = Image.create_empty(HALF * 4, HALF * 2, false, Image.FORMAT_RGBA8)
-		both.blit_rect(picture(c, linear), Rect2i(0, 0, HALF * 2, HALF * 2), Vector2i.ZERO)
-		both.blit_rect(picture(c, linear, true), Rect2i(0, 0, HALF * 2, HALF * 2), Vector2i(HALF * 2, 0))
-		s.texture = ImageTexture.create_from_image(both)
+		_paint(s, d, c)
 		s.region_enabled = true
 		s.region_rect = Rect2(0, 0, HALF * 2, HALF * 2)
 		s.position = LooseRoof.middle(c)
@@ -48,13 +51,53 @@ static func lay(on: Node2D, d: WorldData) -> void:
 		on.add_child(s)
 
 
+## Both its pictures, side by side.
+static func _paint(s: Sprite2D, d: WorldData, c: Vector2i) -> void:
+	var linear: bool = DungeonSet.of(d.size) == DungeonSet.WIDE
+	var stones: bool = not Burst3D.draws()
+	var both: Image = Image.create_empty(HALF * 4, HALF * 2, false, Image.FORMAT_RGBA8)
+	both.blit_rect(picture(c, linear, false, stones), Rect2i(0, 0, HALF * 2, HALF * 2), Vector2i.ZERO)
+	both.blit_rect(picture(c, linear, true, stones), Rect2i(0, 0, HALF * 2, HALF * 2), Vector2i(HALF * 2, 0))
+	s.texture = ImageTexture.create_from_image(both)
+	s.set_meta(&"stones", stones)
+
+
 ## Something may have been built on one, or it came down (`roof`; null: nothing ever does).
 static func look(on: Node2D, d: WorldData, roof: LooseRoof) -> void:
 	for s: Node in on.get_children():
 		if s is Sprite2D:
 			var c: Vector2i = s.get_meta(&"site")
 			(s as Sprite2D).visible = LooseRoof.bare(d, c)
-			(s as Sprite2D).region_rect.position.x = HALF * 2.0 if roof != null and roof.age(c) >= Config.ROOF_WARN_TICKS else 0.0
+			(s as Sprite2D).region_rect.position.x = HALF * 2.0 if lies(roof, c) else 0.0
+			var painted: bool = s.get_meta(&"stones", Burst3D.draws())
+			if painted == Burst3D.draws():  # it was laid for another look
+				_paint(s as Sprite2D, d, c)
+
+
+## Whether what hung over `site` lies there.
+static func lies(roof: LooseRoof, site: Vector2i) -> bool:
+	return roof != null and roof.age(site) >= Config.ROOF_WARN_TICKS
+
+
+## What lies at `site` (`fallen`: once it came down): of each where, px from its middle, and its cell of the sheet.
+static func pieces(site: Vector2i, fallen: bool) -> PackedVector3Array:
+	var key: Vector3i = Vector3i(site.x, site.y, int(fallen))
+	if not _pieces.has(key):
+		if _pieces.size() > 64:
+			_pieces.clear()
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = hash([site.x, site.y, 992])
+		var out: PackedVector3Array = [Vector3(0.0, 0.0, LARGE + MIDDLING + CRUMBS)]
+		var turn: float = rng.randf() * TAU
+		var large: int = 6 if fallen else 0
+		var middling: int = 5 if fallen else 4
+		for i: int in large + middling + (9 if fallen else 7):
+			var far: float = rng.randf_range(5.0, 17.0) if i < large else rng.randf_range(13.0, 24.0) if i < large + middling else rng.randf_range(12.0, HALF - 5.0)
+			var at: Vector2 = Vector2.from_angle(turn + i * 2.4 + rng.randf_range(-0.3, 0.3)) * far
+			var cell: int = i % LARGE if i < large else LARGE + i % MIDDLING if i < large + middling else LARGE + MIDDLING + i % CRUMBS
+			out.append(Vector3(at.x, at.y, cell))
+		_pieces[key] = out
+	return _pieces[key]
 
 
 ## The falls of which more is to be seen than the rubble.
@@ -117,8 +160,8 @@ static func draw_stones(ci: CanvasItem, roof: LooseRoof) -> void:
 
 
 ## `linear`: for a floor that mixes its drawings in as light (laid.gdshader, the wide dungeon's), where the same alpha darkens far less.
-## `fallen`: after it came down, the rubble.
-static func picture(site: Vector2i, linear: bool, fallen: bool = false) -> Image:
+## `fallen`: after it came down, the rubble. Without `stones` only the dark of it and the grains.
+static func picture(site: Vector2i, linear: bool, fallen: bool = false, stones: bool = true) -> Image:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = hash([site.x, site.y, 991])
 	var img: Image = Image.create_empty(HALF * 2, HALF * 2, false, Image.FORMAT_RGBA8)
@@ -131,10 +174,12 @@ static func picture(site: Vector2i, linear: bool, fallen: bool = false) -> Image
 			if at.length() < edge:
 				img.set_pixel(x, y, Color(SHADE, _dark(SHADE_IN if at.length() < edge - 6.0 and not fallen else SHADE_OUT, linear)))
 			var heap: float = (at / (RUBBLE_HEAP if fallen else HEAP)).length() + 0.16 * sin(a * 4.0 + turn)
-			if heap < 1.0:
+			if heap < 1.0 and stones:
 				img.set_pixel(x, y, DUST[2 if heap < 0.42 and at.y < 1.0 and not fallen else 1 if heap < 0.78 else 0])
-			elif heap < 2.6 and rng.randf() < 0.3 * (2.6 - heap) / 1.6:
+			elif heap >= 1.0 and heap < 2.6 and rng.randf() < 0.3 * (2.6 - heap) / 1.6:
 				img.set_pixel(x, y, DUST[0])
+	if not stones:
+		return img
 	if fallen:
 		_rubble(img, linear, rng)
 		return img
