@@ -99,8 +99,9 @@ func take(now: TallSheet) -> void:
 
 ## He is seen in frame `frame` of `m`, looking to `side` (Aim.Sector), with `holds` in his hand (TallActs.held), `to` (dots, in the picture) from his place, of
 ## which the part over his place is `up` (below 0: under it, as a root's). `falls` (radians, 0 to a quarter): so far over he is; a picture that does not show it is turned.
-func put(m: TallSheet.Move, frame: int, side: int, holds: StringName, to: Vector2, falls: float = 0.0, up: float = 0.0) -> void:
-	var now: Array = [m, holds, _dark, frame, side, to, falls, up]
+## `under`: so many dots of him are still in the ground.
+func put(m: TallSheet.Move, frame: int, side: int, holds: StringName, to: Vector2, falls: float = 0.0, up: float = 0.0, under: int = 0) -> void:
+	var now: Array = [m, holds, _dark, frame, side, to, falls, up, under]
 	if now == _put:
 		return
 	if _put.is_empty() or now.slice(0, 3) != _put.slice(0, 3):
@@ -127,7 +128,10 @@ func put(m: TallSheet.Move, frame: int, side: int, holds: StringName, to: Vector
 		s.visible = src.has_area()
 		if s.visible:
 			s.region_rect = src
-			s.position = m.at[l][i] - sheet.foot.floor() + _off
+			s.position = m.at[l][i] - sheet.foot.floor() + _off + Vector2(0.0, under)
+			if under > 0:  # the ground is before it
+				s.region_rect.size.y = minf(src.size.y, _off.y - s.position.y)
+				s.visible = s.region_rect.size.y > 0.0
 
 
 ## Where what he lets go in `m` is seen to leave him as he looks now (px from his feet, in the picture); INF: his sheet does not tell.

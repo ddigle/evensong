@@ -15,6 +15,8 @@ const MOTES: int = 6
 const WARD_RING_PX: float = 18.0
 ## The rising picture's frame on which its roots hide a whole body (below).
 const ROOT_UP_FRAME: int = 2
+## PROVISIONAL (by eye): in so many ticks it is up where it comes out of the ground itself (risen), long before it may spit (Config.SAINT_ROOT_RISE_TICKS).
+const UP_TICKS: int = 16
 ## IMPL: a scatter's blob is seen falling this many ticks, from this high (px).
 const DROP_TICKS: int = 24
 const DROP_HEIGHT_PX: float = 96.0
@@ -153,6 +155,8 @@ static func slams(b: BossSim) -> bool:
 
 ## Over the figures: the scatter's blobs coming down on their circles, or, of one whose hand is known (BossFightView.thrown), from there.
 static func draw_above(ci: CanvasItem, fight: BossFight, thrown: Dictionary[int, Vector3]) -> void:
+	if Stuck3D.draws():
+		return  # it flies them itself
 	for c: BossFight.Circle in fight.circles:
 		var from: Vector3 = thrown.get(c.id, Vector3.INF)
 		var seen: Vector3 = blob_at(c, from)
@@ -164,17 +168,22 @@ static func draw_above(ci: CanvasItem, fight: BossFight, thrown: Dictionary[int,
 
 
 ## The place on the ground under circle `c`'s blob and how high it is over that (px); INF: it is not in the air. `from`: the same of the hand it left (INF: it
-## only comes down).
-static func blob_at(c: BossFight.Circle, from: Vector3) -> Vector3:
+## only comes down). `later`: so many ticks from now, of one that is in the air now.
+static func blob_at(c: BossFight.Circle, from: Vector3, later: int = 0) -> Vector3:
 	if not c.pool or c.erupted:
 		return Vector3.INF
 	if from != Vector3.INF:
-		var t: float = inverse_lerp(BossSim.picture_blow_tick(BossSim.Attack.SCATTER), c.telegraph, c.age)
+		var t: float = inverse_lerp(BossSim.picture_blow_tick(BossSim.Attack.SCATTER), c.telegraph, c.age + later)
 		return from.lerp(Vector3(c.pos.x, c.pos.y, 0.0), t) + Vector3(0.0, 0.0, THROW_HEIGHT_PX * 4.0 * t * (1.0 - t))
 	if c.left() > DROP_TICKS:
 		return Vector3.INF
-	var share: float = float(c.left()) / DROP_TICKS
-	return Vector3(c.pos.x, c.pos.y, DROP_HEIGHT_PX * share * share)
+	var share: float = float(c.left() - later) / DROP_TICKS
+	return Vector3(c.pos.x, c.pos.y, DROP_HEIGHT_PX * share * absf(share))
+
+
+## For how many ticks that blob, which is in the air, has been there.
+static func blob_ticks(c: BossFight.Circle, from: Vector3) -> int:
+	return c.age - BossSim.picture_blow_tick(BossSim.Attack.SCATTER) if from != Vector3.INF else DROP_TICKS - c.left()
 
 
 ## A beam's warning: its two edges and its middle line, the middle's dots running out, and its strip filling up from the body (full: it strikes).
@@ -233,9 +242,10 @@ static func _frame(ci: CanvasItem, fx: String, tex: Texture2D, f: int, at: Vecto
 	ci.draw_texture_rect_region(tex, Rect2(at.round() - Vector2(SaintArt.fx_anchor(fx)), src.size), src)
 
 
-## The roots bursting out of a pool round the one that grows there: a y-sorted figure just in front of it, or null (over).
+## The roots bursting out of a pool round the one that grows there: a y-sorted figure just in front of it, or null (over, or the picture is of whole dots: there
+## the ground breaks open as it does for every other root, Burst3D, and it comes up out of it, risen).
 static func rise_sprite(f: BossFight.Flash) -> Node2D:
-	if f.what != &"rise" or SaintArt.fx_frame(SaintArt.RISE, f.age) >= SaintArt.fx_frames(SaintArt.RISE):
+	if Burst3D.draws() or f.what != &"rise" or SaintArt.fx_frame(SaintArt.RISE, f.age) >= SaintArt.fx_frames(SaintArt.RISE):
 		return null
 	var n: Node2D = Node2D.new()
 	n.name = StringName("RootRise_%d" % f.id)
@@ -253,12 +263,21 @@ static func rise_sprite(f: BossFight.Flash) -> Node2D:
 
 ## The one growing out of the pool at `at` is still below: the roots round it (rise_sprite) are not up yet (RISE's frames before ROOT_UP_FRAME).
 static func below(fight: BossFight, at: Vector2) -> bool:
-	if fight == null:
+	if fight == null or Burst3D.draws():
 		return false
 	for f: BossFight.Flash in fight.flashes:
-		if f.what == &"rise" and f.pos == at and SaintArt.fx_frame(SaintArt.RISE, f.age) < ROOT_UP_FRAME:
+		if f.what == &"rise" and f.pos.distance_to(at) < 2.0 and SaintArt.fx_frame(SaintArt.RISE, f.age) < ROOT_UP_FRAME:
 			return true
 	return false
+
+
+## How much (0 .. 1) of the root that grows out of the pool at `at` is over the ground where the picture is of whole dots; 1: it stands, as every other.
+static func risen(fight: BossFight, at: Vector2) -> float:
+	if fight != null and Burst3D.draws():
+		for f: BossFight.Flash in fight.flashes:
+			if f.what == &"rise" and f.pos.distance_to(at) < 2.0:
+				return 1.0 - pow(1.0 - clampf(float(f.age) / UP_TICKS, 0.0, 1.0), 2.0)
+	return 1.0
 
 
 ## Moves `n` (rise_sprite's) on to `f`'s frame now. Returns false once it is over.

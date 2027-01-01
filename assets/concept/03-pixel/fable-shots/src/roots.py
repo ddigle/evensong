@@ -1,5 +1,6 @@
 """구도 "마"의 뿌리 아가리의 것들 (네 배로 잔 도트). build.py가 부른다.
 
+clot: 타락한 성자가 던지는 덩어리 넉 장(그 줄의 끝). 커도 48도트 안이다: 사람이 86도트다.
 spit: 뱉은 진물 덩이 여덟 장(fine_f01의 마지막 줄에 들어간다. 뒤에 끌리는 줄기는 셰이더 fine_tail.gdshaderinc). splat: 그것이 부딪혀 터지는 것, 한가운데는 땅에서 LIFT 위.
 dug: 뿌리가 뽑히거나 땅에서 솟을 때 튀는 흙. 땅을 30도로 내려다보므로 반경 16 px = 가로 64, 세로 32도트.
 """
@@ -36,6 +37,33 @@ def spit(k):
             if fold > 0.86 and 1 < c < 4 and r > 4:
                 c -= 1
             if math.hypot(x + 4.6, y + 5.2) < 2.7 or math.hypot(x + 0.2, y + 8.2) < 1.2:
+                c = 0
+            out[(i, j)] = GLOW[c]
+    return out
+
+
+CLOTS = 4
+
+
+def clot(k):
+    """What the corrupted saint throws: of the same stuff as spit, half as large again, and heavier: it sags and rolls over as it flies."""
+    w = math.tau * k / CLOTS
+    out = {}
+    for j in range(-23, 23):
+        for i in range(-23, 23):
+            x, y = i + 0.5, j + 0.5
+            a, r = math.atan2(y, x), math.hypot(x, y)
+            edge = 18.6 + 1.9 * math.sin(a * 2 + w) + 1.5 * math.sin(a * 3 - w + 1) + 0.8 * math.sin(a * 5 + w * 2)
+            if r > edge:
+                continue
+            q = (x * 0.62 + y * 0.78) / edge
+            fold = math.sin(r * 0.5 + a * 2 - w)
+            c = 1 if q < -0.44 else 2 if q < 0.14 else 3 if q < 0.6 else 4
+            if fold > 0.84 and 1 < c < 4 and r > 5:
+                c -= 1
+            elif fold < -0.93 and c < 4 and r > 8:
+                c += 1
+            if math.hypot(x + 6.6, y + 7.6) < 3.4 or math.hypot(x + 0.4, y + 11.8) < 1.6:
                 c = 0
             out[(i, j)] = GLOW[c]
     return out
