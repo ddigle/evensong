@@ -71,6 +71,8 @@ const TURN_STONE: float = PI / 2.0
 const TURN_MUSHROOM: float = 0.35
 ## Solids lower than this (px) have no hole where the player stands behind them: he looks over them. PROVISIONAL (by eye).
 const LOW_PX: float = 33.0
+## PROVISIONAL (by eye): a foe so near the player (px) is seen through what stands by itself before both (_open_wide).
+const FOE_BESIDE: float = 48.0
 ## How far toward the viewer (px) a solid's own fire burns, from its origin (FLAMES in the models' src): the picture with the flame lies that deep.
 const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0,
 	&"evening_pot": -2.7}
@@ -164,6 +166,7 @@ class Card:
 	var burns: Array[int] = []
 	var thrown: bool = false  # a torch in the air (TorchThrow.Flight), drawn by that too
 	var turned: float = 0.0
+	var opens: float = 0.0  # a solid's: solid.gdshaderinc's `veils` (_open_wide)
 	var alone: bool = false  # the solid is all there is to see: no picture needed
 	var alone_of: int = -1  # `alone` was looked at with this many children
 	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
@@ -173,7 +176,6 @@ class Card:
 	var there: float = 1.0  # card.gdshader's
 	var fore: float = 0.0  # too
 	var whole: float = 0.0  # too
-	var opens: float = 0.0  # a solid's: solid.gdshaderinc's `veils` (_open_wide)
 	var veils: bool = false  # a foe's: he hides this machine's player (_veil), and how much of him inside his outline is drawn for it
 	var veil: float = 1.0
 	var hid_for: float = 0.0  # ticks
@@ -223,8 +225,6 @@ const HIDES: float = 0.6
 const HIDES_STILL: float = 0.45
 ## And for so many ticks on end: a hound that only leaps past before him hides him for 1 to 7, and blinked at each leap (measured).
 const HIDES_TICKS: float = 8.0
-## PROVISIONAL (by eye): a foe so near the player (px) is seen through what stands by itself before both (_open_wide).
-const FOE_BESIDE: float = 48.0
 ## PROVISIONAL (by eye, on a film of a hound on him: at 0.55 it was still faint): so much of him is drawn then, and all of his outline. A boss's VillageView.BEHIND_ALPHA without one left of a hound
 ## no more than dots strewn over the stones.
 const VEIL: float = 0.7
