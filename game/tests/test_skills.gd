@@ -1281,6 +1281,7 @@ func _check_throw_retarget() -> void:
 	var pz: NetProtocol.InputFrame = press(herb, Skills.Slot.IDENTITY, cursor)
 	check(pz.skill_target == 0 and pz.throw_to == Potions.throw_target(origin, cursor).round(), "poison: aimed at the cursor point")
 	_check_throw_handy()
+	_check_cuts_swing()
 	# Skills off (a session's player until M9c): M6's aimed throw, untouched.
 	var old: Player = player(d, "herbalist", Vector2(300, 100))
 	old.skills_on = false
@@ -1320,6 +1321,77 @@ func _check_throw_handy() -> void:
 	check(inv.slots[4].count == 1 and inv.slots[inv.hotbar_size].count == 2 and inv.slots[2].count == 2 and inv.slots[0].id == &"sickle", "one bottle of that slot is gone, and nothing else")
 	inv.select(2)
 	check_eq(Skills.throw_slot(herb), 2, "a potion in his hand is the one he means")
+
+
+## With the attack held down, key `slot` is pressed once when the swing has played `k` ticks (-1: never). When each action began, in ticks from the first
+## swing's first: a swing's as it is, a skill's negative.
+func _begins(p: Player, slot: int, k: int, ticks: int, after: Callable = Callable()) -> Array[int]:
+	var out: Array[int] = []
+	var t0: int = -1
+	var pressed: bool = k < 0
+	for t: int in ticks:
+		var key: bool = not pressed and p.action_anim >= 0 and p.action_tick == k
+		pressed = pressed or key
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, p.sim_position + Vector2(30, 0), true, t == 0, true, TICK, false, false, key and slot == Skills.Slot.IDENTITY, slot if key and slot != Skills.Slot.IDENTITY else -1)
+		if p.action_anim >= 0 and p.action_tick == 0:
+			t0 = t if t0 < 0 else t0
+			out.append(t - t0 if p.action_skill.is_empty() else -(t - t0))
+		if after.is_valid():
+			after.call(p)
+	return out
+
+
+## A skill begins as soon as the swing playing has landed, in the place of the rest of it, and the next swing comes when it would have come after both.
+func _check_cuts_swing() -> void:
+	for class_id: String in Config.CLASSES.slice(0, 5):
+		var d: WorldData = open_world()
+		var a: Arena = arena_for(d)
+		var p: Player = player(d, class_id, Arena.spawn_feet(Vector2i(10, 10)))
+		wire(p, a, [p] as Array[Player])
+		var weapon: StringName = Combat.class_weapon(class_id)
+		var inv: Inventory = p.inventory
+		var slot: int = Skills.Slot.WEAPON
+		var anim: int = ItemDB.get_def(weapon).action
+		var lands: int = Player.impact_tick_of(weapon, anim)
+		var whole: int = Player.action_ticks(anim)
+		for k: int in [2, lands - 1, lands, lands + 7, whole - 1]:
+			inv.slots.fill(null)
+			inv.slots[0] = ItemStack.new(weapon, 1, ItemDB.Grade.NONE)
+			inv.select(0)
+			p.skills.start_cooldown(slot, 0)
+			p.load_sim(PlayerSim.new())
+			p.sim_position = Arena.spawn_feet(Vector2i(10, 10))
+			p.vitals = Vitals.new()
+			p.owed = 0
+			p.clear_input_buffer()
+			var goes: int = maxi(k, lands) + 1
+			var lasts: int = Player.action_ticks(Skills.anim(Skills.slot_skill(p, slot)))
+			check_eq(_begins(p, slot, k, whole * 2 + lasts + 10), [0, -goes, whole + lasts, whole * 2 + lasts] as Array[int], "%s, pressed %d ticks into a swing that lands on its %dth" % [class_id, k, lands])
+			check(p.action_skill.is_empty(), "%s: setup, it is over" % class_id)
+	var d2: WorldData = open_world()
+	var a2: Arena = arena_for(d2)
+	var one: Player = player(d2, "paladin", Arena.spawn_feet(Vector2i(10, 10)))
+	wire(one, a2, [one] as Array[Player])
+	one.inventory.slots.fill(null)
+	one.inventory.slots[0] = ItemStack.new(&"sword", 1, ItemDB.Grade.NONE)
+	one.inventory.select(0)
+	var hit: Array[int] = [0]
+	var hurt_once: Callable = func(p: Player) -> void:
+		if hit[0] == 0 and not p.action_skill.is_empty() and p.action_tick == 30:
+			hit[0] = 1
+			p.take_hit(1)
+	var begun: Array[int] = _begins(one, Skills.Slot.WEAPON, 20, 120, hurt_once)
+	check(hit[0] == 1 and begun.size() >= 3 and begun[2] == -begun[1] + 30 + Config.HURT_TICKS + 1, "a blow he reels from ends the wait, as it ends the swing (%s)" % [begun])
+	# The rest of a skill is not cut, nor is what is no swing: a drink.
+	one.skills.start_cooldown(Skills.Slot.WEAPON, 0)
+	one.clear_input_buffer()
+	for t: int in 120:
+		tick(one)
+	press(one, Skills.Slot.WEAPON, one.sim_position + Vector2(30, 0))
+	for t: int in 40:
+		tick(one)
+	check(one.mid_action() and not one.swing_over() and Skills.refusal(one, Skills.Slot.IDENTITY) == Skills.WHY_BUSY, "a skill plays to its end")
 
 
 # --- the HUD row's rules -------------------------------------
