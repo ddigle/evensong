@@ -66,8 +66,9 @@ const AIR_OF_DOOR: Array[Vector3] = [Vector3(2.26, 1.22, -1.94), Vector3(2.26, 1
 ## The lamps' halos, one square each in few meshes; and the dark box before a lamp's glass that is out: a little larger than that (units; by eye).
 const HALOS: String = "halos.gdshader"
 ## What leaves a warning on the ground in sight (told.gdshaderinc): the low plants, the grass between the stones, and the shade of the trees.
-const TOLD: Array[String] = ["plants.gdshader", "tuft.gdshader", "sprigs.gdshader", POOLS]
+const TOLD: Array[String] = [BEDS, "tuft.gdshader", "sprigs.gdshader", POOLS]
 const POOLS: String = "pools.gdshader"
+const BEDS: String = "plants.gdshader"
 ## How high the land is: told.gdshaderinc's names, and POOLS's.
 const TOLD_LAND: Dictionary[StringName, StringName] = {&"told_land": &"ground", &"told_box": &"box", &"told_hill": &"hill"}
 const GLASS: Vector3 = Vector3(0.255, 0.30, 0.255)
@@ -131,6 +132,8 @@ var scarecrow_new: Callable = Callable()
 var _scarecrow_gone: bool = false
 ## Of TOLD, its materials (Flat3D.tell_signs).
 var told: Array[ShaderMaterial] = []
+## Of its low plants: what gives way to who walks there.
+var beds: Array[ShaderMaterial] = []
 ## What lies on its land (laid.gdshader).
 var laid: ShaderMaterial
 var _data: WorldData
@@ -255,6 +258,8 @@ func setup(data: WorldData) -> void:
 			_far_mats.append(m)
 		if m != null and m.shader.resource_path.get_file() in TOLD:
 			told.append(m)
+			if m.shader.resource_path.get_file() == BEDS:
+				beds.append(m)
 			if m.shader.resource_path.get_file() == POOLS:
 				land = m
 		if m != null and m.shader.resource_path.get_file() == HALOS:
@@ -405,7 +410,7 @@ func wear(scene_of_it: PackedScene) -> void:
 	tower = Tower3D.new()
 	tower.setup(scene_of_it)
 	for m: ShaderMaterial in _mats:
-		if m.shader.resource_path.get_file() == "plants.gdshader":
+		if m.shader.resource_path.get_file() == BEDS:
 			tower.plants.append(m)
 	add_child(tower)
 	_mats.append_array(tower.by_hour())
@@ -638,6 +643,14 @@ func lay(ground: Ground3D, flat: Flat3D, builds: BuildView) -> void:
 			n.material_override = laid
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(n)
+
+
+## Its beds give way to who walks through them (`feet`: Decor3D.feet), where the picture is drawn in dots.
+func tread(feet: PackedVector4Array, many: int) -> void:
+	for m: ShaderMaterial in beds:
+		m.set_shader_parameter(&"trod_n", many if MapCam.now.dotted else 0)
+		if MapCam.now.dotted:
+			m.set_shader_parameter(&"trod_by", feet)
 
 
 ## The haze and the blur behind and before the player, who stands `deep` before the camera; `mist` 0..1 brings the haze near.

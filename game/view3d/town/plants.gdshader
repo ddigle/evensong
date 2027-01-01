@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode ambient_light_disabled, cull_disabled, specular_disabled;
 #include "far.gdshaderinc"
 #include "told.gdshaderinc"
+#include "trod.gdshaderinc"
 uniform vec3 sky_a = vec3(0.0);
 uniform vec3 sky_b = vec3(0.0);
 uniform vec3 sky_c = vec3(0.0);
@@ -48,6 +49,7 @@ varying flat vec4 rect;
 varying flat vec4 inst;
 varying flat vec4 own;
 varying flat float gone;
+varying flat float sunk;    // so many of its dots are in the ground: it gives way to someone (trod.gdshaderinc)
 uniform vec2 gone_z = vec2(-15.0, -17.5);    // units: where that begins and is whole; another place gives its own
 varying flat vec2 span;    // size of the card in units, x mirrored where it is
 varying flat float turned;    // -1 on a mirrored card: its light must not be mirrored
@@ -87,13 +89,19 @@ void vertex() {
 		VERTEX.z += VERTEX.x * MODEL_MATRIX[0].x * side.y / MODEL_MATRIX[2].z;
 		VERTEX.x *= side.x;
 	}
+	sunk = 0.0;
+	if (lone && trod_n > 0) {    // by whole dots of its own, which stay as they are: pressed flat they were slivers
+		float high = MODEL_MATRIX[1].y / max(up, 0.5);
+		sunk = round((high - stands_at(at, high, fract(sin(dot(at.xz, vec2(53.7, 91.3))) * 5471.3))) / high * size.y);
+		VERTEX.y -= sunk / size.y / max(up, 0.5);
+	}
 	VERTEX *= step(1.0, max(abs(at.x - bare.x) / max(bare.z, 0.0001), abs(at.z - bare.y) / max(bare.w, 0.0001)));
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 void fragment() {
 	vec2 p = floor(UV * rect.zw);
 	vec4 c = texelFetch(atlas, ivec2(rect.xy + clamp(p, vec2(0.0), rect.zw - 1.0)), 0);
-	ALPHA = c.a;
+	ALPHA = min(p.y, rect.w - 1.0) < rect.w - sunk ? c.a : 0.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	if (!IN_SHADOW_PASS && c.a >= 0.5 && before_warning((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD)) {
 		discard;

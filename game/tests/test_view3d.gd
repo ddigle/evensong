@@ -837,6 +837,10 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 	view.decor.tread({1: Vector2(100, 100), 2: Vector2(300, 100)}, 0.1)
 	view.decor.tread({1: Vector2(110, 100)}, 0.1)
 	check(view.decor._trod.size() == 1 and view.decor._trod[1].x > 100.0 and view.decor._trod[1].x < 110.0, "the trodden place comes after the walker (%s)" % view.decor._trod)
+	var trod_at: Vector3 = view.ground.at(Vector2(110, 100))
+	var trod_told: Vector4 = view.decor.feet[0]
+	check(view.decor.walk == 1 and view.decor.feet.size() == Decor3D.FEET and Vector2(trod_told.x, trod_told.y).is_equal_approx(Vector2(trod_at.x, trod_at.z)) and trod_told.z < trod_told.x,
+			"and the village's beds are told the same (%s)" % trod_told)
 	# it lies down where something was dropped, soon, and rises when that is gone; the nearest are told of, another map's never
 	view.decor.press({7: Vector2(100, 100)}, Decor3D.DOWN_SEC * 0.5)
 	check(is_equal_approx(view.decor._pressed[7].z, 0.5), "half down (%s)" % view.decor._pressed)
