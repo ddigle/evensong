@@ -4,7 +4,8 @@ extends Node2D
 ## have none: the small bodies' have it drawn in. From the tick the blow lands on, for STEPS steps, where the rules strike: a cut goes aslant from over his
 ## right shoulder down before him to his left, a blow to the side level round him from his left to his right, a thrust leaves the two edges of a lance along its
 ## blade, a pickaxe comes from over his head down before him; each to where his picture has it stop (TIPS). Its outer edge comes to where the tool's end belongs
-## (§8), whatever the tool in his hand is drawn like. Behind him where he strikes away from the picture's eye. Its two tones are whole dots: a card has nothing half clear (card.gdshader).
+## (§8), whatever the tool in his hand is drawn like. Behind him where he strikes away from the picture's eye. Its two tones
+## are whole dots: a card has nothing half clear (card.gdshader).
 ## It goes by the way his picture looks, one of eight, and by the tick that is shown of him, so a hold and a friend's blow need nothing of their own.
 
 ## PROVISIONAL (by eye, over the pictures): how many ticks a step stays, and of each step where on its way the band begins and ends (0 .. 1) and how thick it is.
@@ -20,8 +21,8 @@ const CUT: StringName = &"cut"
 const SIDE: StringName = &"side"
 const THRUST: StringName = &"thrust"
 const FALL: StringName = &"fall"
-## Measured on the pictures of 2027-01-01 (the second of that day: three ways of striking, ●), by weapon and blow, and by the way he looks in the picture (Aim.Sector): where the tool's end is as the blow lands,
-## dots to the right of his feet and up. For other pictures measure them again, and the bands end there.
+## Measured on the pictures of 2027-01-01 (the second of that day: three ways of striking, ●), by weapon and blow, and by the way he looks in the picture
+## (Aim.Sector): where the tool's end is as the blow lands, dots to the right of his feet and up. For other pictures measure them again, and the bands end there.
 const TIPS: Dictionary[StringName, Dictionary] = {
 	&"sword": {
 		CUT: [Vector2(60, -1), Vector2(56, 2), Vector2(44, -9), Vector2(-56, -5), Vector2(-56, -2), Vector2(-56, 4), Vector2(-38, 5), Vector2(28, -1)],
