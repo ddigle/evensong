@@ -8,11 +8,12 @@ extends Node3D
 ## a shrine for each who keeps it (ShrineWard.rings), whole and violet; it warns of nothing. It follows the ground; what stands before it hides it; a warning is over it.
 ## And what a blow of ours leaves on the ground while it is seen (BLOWS, our_blow.gdshader), in place of the flat game's strip of it (SkillVfx.GROUND).
 
-enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT, SLAM, HEAVY}
+enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT, SLAM, HEAVY, HOLY, RAIN_LANDS, ROCKS_LAND, OATH, TAUNT}
 
 ## Arena.BurstKind -> what of it is drawn here.
-const BLOWS: Dictionary[int, Kind] = {Arena.BurstKind.SLAM: Kind.SLAM, Arena.BurstKind.HEAVY: Kind.HEAVY}
-const DISC_PX: float = 8.0  ## a blow's is on all of the ground within its circle: rows so far apart, to OVER_PX past that
+const BLOWS: Dictionary[int, Kind] = {Arena.BurstKind.SLAM: Kind.SLAM, Arena.BurstKind.HEAVY: Kind.HEAVY, Arena.BurstKind.HOLY: Kind.HOLY,
+	Arena.BurstKind.RAIN: Kind.RAIN_LANDS, Arena.BurstKind.ROCKS: Kind.ROCKS_LAND, Arena.BurstKind.OATH: Kind.OATH, Arena.BurstKind.TAUNT: Kind.TAUNT}
+const DISC_PX: float = 8.0  ## a blow's is on all of the ground within its circle: rows so far apart (a wide one's an eighth of its reach), to OVER_PX past that; so long are its pieces
 const OVER_PX: float = 3.0
 
 const UP: float = 0.035  ## over the ground (units)
@@ -110,7 +111,7 @@ func _show(key: int, kind: Kind, pos: Vector2, radius: float, soon: float, there
 	var now: Vector3 = Vector3(pos.x, pos.y, radius)
 	if was != now:
 		_at[key] = now
-		var level: bool = _is_level(pos, radius)
+		var level: bool = _is_level(pos, radius) and (kind < Kind.SLAM or _is_level(pos, radius / 2.0))
 		if not level or not _level.get(key, false) or was.z != radius:
 			_lay(ring, pos, _disc(radius) if kind >= Kind.SLAM else _band(radius))
 		ring.position = _ground.at(pos) + Vector3(0.0, UP, 0.0)
@@ -136,7 +137,7 @@ static func _band(radius: float) -> PackedFloat32Array:
 
 static func _disc(radius: float) -> PackedFloat32Array:
 	var out: PackedFloat32Array = []
-	var n: int = maxi(ceili((radius + OVER_PX) / DISC_PX), 1)
+	var n: int = maxi(ceili((radius + OVER_PX) / maxf(DISC_PX, radius / 8.0)), 1)
 	for i: int in n + 1:
 		out.append((radius + OVER_PX) * i / n)
 	return out
@@ -144,7 +145,7 @@ static func _disc(radius: float) -> PackedFloat32Array:
 
 ## The ground between the circles `rows` (px) round `pos`, which the ring is on; UV: how far (px) from the middle.
 func _lay(m: MeshInstance3D, pos: Vector2, rows: PackedFloat32Array) -> void:
-	var n: int = ceili(TAU * rows[-1] / PIECE_PX)
+	var n: int = ceili(TAU * rows[-1] / (maxf(DISC_PX, rows[1]) if rows[0] == 0.0 else PIECE_PX))
 	var middle: Vector3 = _ground.at(pos)
 	var at: PackedVector3Array = []
 	var uv: PackedVector2Array = []

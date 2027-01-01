@@ -83,6 +83,12 @@ func _check_blows(rings: OurRings3D, a: Arena, flat: Flat3D) -> void:
 	a.bursts.clear()
 	rings.follow(a, flat)
 	check(rings._rings.is_empty(), "and gone with it")
+	var source: String = FileAccess.get_file_as_string("res://view3d/our_blow.gdshader")
+	for kind: int in OurRings3D.BLOWS:
+		check(source.contains("kind == %d" % OurRings3D.BLOWS[kind]), "burst %d: the shader has a picture for it" % kind)
+	for kind: int in SkillVfx.BURSTS:
+		if kind != Arena.BurstKind.BODY_BURST:  # a foe's own
+			check_eq(OurRings3D.BLOWS.has(kind), SkillVfx.GROUND.has(SkillVfx.BURSTS[kind][0]), "burst %d: none of ours is left with the flat game's" % kind)
 
 
 ## A prayer's circle: the rules' own, its dashes creep on while one may join and stop where they are when the turns begin.
