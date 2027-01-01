@@ -32,7 +32,7 @@ S = 16
 #   "t1:<base>"   = the base weapon's icon made a tier better (tier1() below)
 #   "t2:<base>"   = the base weapon's icon in silver (tier2() below)
 ICONS = {
-    "pickaxe": "b0", "hoe": "c6", "sickle": "c33", "watering_can": "b12", "sword": "b6", "bow": "hand",  # the bow: bows.py, its tiers too
+    "pickaxe": "b0", "hoe": "hand", "sickle": "c33", "watering_can": "b12", "sword": "b6", "bow": "hand",  # the bow: bows.py, its tiers too
     "stone_block": "hand",
     "wild_healing": "hand", "wild_buff": "c45", "wild_poison": "b32", "herb_clump": "c28",
     "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "hand", "mushroom_ash": "world",
@@ -223,7 +223,7 @@ def tier1(base_id, base):
 BRONZE = [(52, 28, 20), (85, 57, 35), (114, 78, 56), (156, 108, 75), (206, 150, 94), (199, 164, 130)]
 GLEAM = (241, 221, 179)
 GLEAMS = {"sword": [], "dagger": [], "pickaxe": [(7, 2), (9, 3), (12, 6)], "sickle": [(13, 5), (13, 6), (13, 7)],
-          "axe": [(13, 5), (13, 6), (13, 7), (12, 8)], "hoe": [(9, 3), (10, 3), (10, 4), (10, 5)]}
+          "axe": [(13, 5), (13, 6), (13, 7), (12, 8)]}
 GRIP0 = {"sword": [(52, 28, 20), (68, 31, 14), (93, 39, 8), (127, 57, 7)], "sickle": [(52, 28, 20), (101, 49, 10), (127, 57, 7), (145, 66, 7)]}
 GRIP0["dagger"] = GRIP0["sword"]
 
@@ -291,24 +291,6 @@ def tier2(base_id, base):
 DERIVED = {"t1:": tier1, "t2:": tier2}
 
 
-# Quality pass 1211 (art review #10: on the HUD slot's dark grey at 1x the hoe's thin dark handle and the iron ore's grey were lost; the ash
-# mushroom's caps are lit in its world picture, fable-surface ash_caps_lit). All colours from PAL.
-HANDLE_LIGHT = [(188, 132, 64), (174, 115, 68), (174, 115, 68), (174, 115, 68), (155, 102, 58), (155, 102, 58), (155, 102, 58),
-                (155, 102, 58)]                                    # #bc8440 #ae7344 #9b663a: the pickaxe handle's own lights
-
-
-def hoe_handle(im):
-    """A 1px light line down the hoe's handle (its right column, rows 5-12), like the pickaxe's lit handle."""
-    im = im.copy()
-    for i, c in enumerate(HANDLE_LIGHT):
-        assert im.getpixel((6, 5 + i))[3], "the hoe's handle moved"
-        im.putpixel((6, 5 + i), c + (255,))
-    return im
-
-
-FIXES = {"hoe": hoe_handle}
-
-
 def build_one(item, done):
     src = ICONS[item]
     if src == "hand":
@@ -327,8 +309,6 @@ def build_one(item, done):
         im = snap(im)
     if item in NEEDS_OUTLINE:
         im = outline_out(im)
-    if item in FIXES:
-        im = FIXES[item](im)
     return im, None
 
 

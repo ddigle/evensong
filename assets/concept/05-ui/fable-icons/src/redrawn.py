@@ -7,7 +7,8 @@ potion_healing, and only their colours to tell them by, and ore_iron was ore_cop
 in a slot looked switched off.
 Run: python3 assets/concept/05-ui/fable-icons/src/redrawn.py [--copy], then Godot --import.
 The cuirass has the cut of armor_t2's with an open neck, in the iron and the gold of hat_t1; the herb has its leaves apart and its berries under them, as on the seed's bag; the
-snare is a coil of thick rope, its strands apart and its end loose (one thin ring is a letter, a loop on top a basket's handle); the hide has the outline of
+snare is a noose of thick rope with its running knot and a loose end, to the left, for to the right it is a Q (a thin one is a letter, a coil was a fist or a basket, a knot in
+another colour a bead on a string); the hoe has one broad blade that hangs from a bent neck (a small one at the top of a pole was a tool, nobody knew which); the hide has the outline of
 hide_fine's, with a bite out of one side and no hole (with one it is a stump); the holy water has square shoulders and blue water, as no potion has, and the four-pointed
 star of the holy light (no cross: an upside down one is the saint's); the potions keep their herbs' colours, and each has a bottle and a stopper
 of its own: round, tall, three-cornered with a froth; the money is two coins with a rim and a bar of light, in plain grey, for the silver ingot is blue; the relic bench
@@ -61,22 +62,39 @@ REDRAWN = {
 ......egde......
 ......eee.......
 ................"""),
-    "snare": ({"k": "341c14", "T": "8a4f22", "u": "c98a48", "U": "e8b878"}, """
+    "hoe": ({"k": "361c0f", "w": "6b3112", "W": "8a4f22", "V": "c98a48", "n": "5a4636", "N": "86705a", "c": "9a6a4a", "C": "c8946a", "D": "e6c29a", "E": "fbeed2"}, """
 ................
-..........kkkk..
-.........kUUuuk.
-........kuTkkTk.
-...kkkkkkkkkkUk.
-..kUUUuuUUukkUk.
-.kUUTkkkkkuTuTk.
-.kUTkUUTUUukUuk.
-.kUukkkkkkkkUuk.
-.kTuuUUTuuUuTTk.
-.kUkkkkkkkkkkuk.
-.kuUUuTUUUTuuTk.
-.kTuukkkkkuuTk..
-..kkuuTuuuTkk...
-....kkkkkkk.....
+................
+..........kkk...
+.........kVWnk..
+........kVWnNk..
+.......kVWkkNDk.
+......kVWk.kDCk.
+.....kVWk..kDCk.
+....kVWk..kDCck.
+...kVWk...kDCck.
+..kVWk...kDCCck.
+.kVWk....kDCcck.
+.kWk.....kEEEEk.
+.kk......kkkkkk.
+................
+................"""),
+    "snare": ({"k": "2a1510", "T": "8a4f22", "u": "c98a48", "U": "f0c888", "n": "4a2412", "N": "8f5426", "M": "e0aa6a"}, """
+................
+.....kkkkkk.....
+...kkUUuTUUkk...
+..kTuTkkkkuTuk..
+.kUUk......kUTk.
+.kuTk......kTUk.
+.kTUk......kuTk.
+.kUuk......kUuk.
+..kUTkk..kkTUk..
+...kuTUnMUuTk...
+....kknNMNkk....
+....kkTnnNk.....
+...kkTUuTkk.....
+..kUuTUUkk......
+..kkkkkkk.......
 ................"""),
     "hide_worn": ({"k": "2a1a14", "c": "866046", "d": "a07a58", "e": "c4a27c"}, """
 ................
