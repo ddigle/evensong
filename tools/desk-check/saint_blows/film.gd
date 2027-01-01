@@ -6,6 +6,7 @@ const AGES: Array[int] = [0, 3, 6, 10, 14, 20]
 const STANDS: Vector2 = Vector2(0, 58)  # the player from him (px)
 var _out: String = ""
 var _blind: bool = false
+var _kept: Dictionary[String, Image] = {}  # written at the end: writing one holds the game up, and the ticks it owes then run all at once
 var _main: Main
 
 
@@ -29,32 +30,38 @@ func _go() -> void:
 	await _wait(f, 240)
 	for which: String in ["first", "again"] as Array[String]:
 		_begin(f, BossSim.Attack.SLAM)
-		while f.sim.state_ticks < BossSim.strike_tick(BossSim.Attack.SLAM) - 8:
-			await _wait(f, 1)
+		await _till(f, func() -> bool: return f.sim.state_ticks >= BossSim.strike_tick(BossSim.Attack.SLAM) - 8)
 		await _times(f, which)
 		await _wait(f, 90)
 	_begin(f, BossSim.Attack.SLAM)
-	while not f.flashes.any(func(l: BossFight.Flash) -> bool: return l.what == &"slam"):
-		await _wait(f, 1)
+	await _till(f, func() -> bool: return f.flashes.any(func(l: BossFight.Flash) -> bool: return l.what == &"slam"))
 	await _series(f, "slam")
 	for name: String in ["cross", "cross2"] as Array[String]:
 		_begin(f, BossSim.Attack.CROSS)
-		while not f.beams.any(func(b: BossFight.Beam) -> bool: return b.struck):
-			await _wait(f, 1)
+		await _till(f, func() -> bool: return f.beams.any(func(b: BossFight.Beam) -> bool: return b.struck))
 		await _series(f, name)
 	_begin(f, BossSim.Attack.SCATTER)
-	while not f.flashes.any(func(l: BossFight.Flash) -> bool: return l.what == &"land"):
-		await _wait(f, 1)
+	await _till(f, func() -> bool: return f.flashes.any(func(l: BossFight.Flash) -> bool: return l.what == &"land"))
 	await _series(f, "land")
 	_main.arena_here().pools.clear()
 	_main.arena_here().add_burst(Arena.BurstKind.BODY_BURST, f.sim.home + Vector2(50, 50), 32.0)
 	await _series(f, "sack")
+	for name: String in _kept:
+		_kept[name].save_png("%s/%s.png" % [_out, name])
 	print("FILM done")
 	quit()
 
 
 func _begin(f: BossFight, attack: int) -> void:
 	f.begin_attack(attack, _main.player, _main.players_on(_main.current_map))
+
+
+func _till(f: BossFight, so: Callable) -> void:
+	for i: int in 300:
+		if so.call():
+			return
+		await _wait(f, 1)
+	print("FILM it never came")
 
 
 ## Each frame's time from now till twenty ticks are over.
@@ -82,11 +89,8 @@ func _series(f: BossFight, name: String) -> void:
 		print("FILM %s_%02d drawn %d" % [name, due, View3D.live.our_rings.get_child_count()])
 		if _blind:
 			continue
-		paused = true
-		await process_frame
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("%s/%s_%02d.png" % [_out, name, due])
-		paused = false
+		_kept["%s_%02d" % [name, due]] = root.get_texture().get_image()
 	await _wait(f, 60)
 
 
