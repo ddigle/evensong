@@ -5,6 +5,7 @@ extends "res://tests/test_tall.gd"
 ##   ways     asleep, going, struck, stunned, dead; the light that is out while he sleeps
 ##   heights  the marks and the numbers over him, his arms up or not
 ##   lets go  the bolts and the clots leave him at his sheet's place, as the picture shows it; who stands behind him
+##   clots    what the saint throws is flown by the 3D view in whole dots, no larger than he can lift
 ##   guest    a session's mirror shows the same picture on the same tick
 ##   card     his cell on the figures' board, taken and given back
 
@@ -34,6 +35,7 @@ func run() -> Array[String]:
 	_check_ways_of()
 	_check_heights()
 	_check_lets_go()
+	_check_clots_fly()
 	_check_gathers()
 	_check_behind()
 	_check_guest()
@@ -402,6 +404,61 @@ func _see_clots(s: Stage, out: Vector2, nm: String) -> void:
 	s.view.sync()
 	check(not s.view.thrown.has(7777), "%s: but not one of another attack" % nm)
 	f.circles.erase(other)
+
+
+## Each clot is drawn once, by Stuck3D where the picture is of whole dots: on the rules' way, with its slime behind it, till it lands. Its picture is no larger than
+## CLOT_MOST dots and keeps to its cell.
+const CLOT_MOST: int = 48
+
+func _check_clots_fly() -> void:
+	var img: Image = ShotArt.sheet("fine").get_image()
+	var side: int = img.get_width() / ShotArt.DIRS
+	check(Stuck3D.CLOTS + Stuck3D.CLOT_FRAMES <= ShotArt.DIRS * img.get_height() / side, "the sheet has cells for them")
+	for i: int in Stuck3D.CLOT_FRAMES:
+		var cell: int = Stuck3D.CLOTS + i
+		var on: Rect2i = img.get_region(Rect2i(Vector2i(cell % ShotArt.DIRS, cell / ShotArt.DIRS) * side, Vector2i(side, side))).get_used_rect()
+		check(on.size.x > 30 and maxi(on.size.x, on.size.y) <= CLOT_MOST, "clot %d is %s dots" % [i, on.size])
+	for tall: bool in [true, false]:
+		var a: Arena = _fight(BossSim.SAINT)
+		var s: Stage = _stage(a)
+		var p: Player = _enemy(a, Vector2(60, 0))
+		var party: Array[Player] = [p]
+		a.boss.wake(party)
+		s.view.boss.be_tall(tall)
+		var view: CombatView = add_node(CombatView.new()) as CombatView
+		view.boss_view = s.view
+		var air: Stuck3D = add_node(Stuck3D.new()) as Stuck3D
+		air.setup(a.data, Ground3D.new())
+		a.boss.begin_attack(BossSim.Attack.SCATTER, p, party)
+		var flown: float = -1.0
+		var ups: Array[bool] = []
+		var nm: String = "from his hand" if tall else "down out of the dark"
+		var all: int = Config.BOSS2_ATTACKS[&"scatter"]["telegraph"]
+		for t: int in all + 1:
+			B.run_world(a, party, 1)
+			s.view.sync()
+			air.follow(a, null, 1.0 / 60.0, view)
+			var due: Array[Vector3] = []
+			for c: BossFight.Circle in a.boss.circles:
+				var at: Vector3 = SaintView.blob_at(c, _hand(s, c))
+				if at != Vector3.INF:
+					due.append(at)
+			check_eq(air.flying.size(), due.size(), "%s: as many as are in the air" % nm)
+			for i: int in mini(due.size(), air.flying.size()):
+				var one: Stuck3D.Arrow = air.flying[i]
+				check((one.at - one.late).distance_to(Vector2(due[i].x, due[i].y)) < 0.01, "%s: over the same ground (%s, %s)" % [nm, one.at - one.late, due[i]])
+				check(int(one.picture) >= Stuck3D.CLOTS and int(one.picture) < Stuck3D.CLOTS + Stuck3D.CLOT_FRAMES and one.trail == Stuck3D.Trail.CLOT, "%s: as what it is" % nm)
+			if not air.flying.is_empty():
+				check(air.flying[0].flown > flown, "%s: its slime grows out of it" % nm)
+				flown = air.flying[0].flown
+				ups.append(sin(air.flying[0].angle) < 0.0)
+		check(ups.size() > 20 and ups[0] == tall and not ups[-1], "%s: %s" % [nm, "up, and down again" if tall else "down all the way"])
+		check(air.flying.is_empty(), "%s: landed, there is none" % nm)
+		view.boss_view = null
+		for n: Node in [view, air, s.host, p] as Array[Node]:
+			if n == s.host:
+				s.view.clear()
+			_end(n)
 
 
 ## The sparks he gathers are on his fire, the small one's too: in the picture, whichever way the ground is turned under it.

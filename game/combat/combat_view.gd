@@ -264,6 +264,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 			if _fade_new and not force and arena.map_id == Config.MAP_SURFACE:
 				_fade_in(node)  # R83 (night-4): one spawned on screen no longer pops up
 		node.show_prayer(HereticKindsView.prayer(arena) if h == praying else -1.0)
+		node.risen = SaintView.risen(arena.boss, h.pos) if h.kind == HereticSim.ROOT else 1.0
 		node.show_sim(h)
 		node.visible = h.kind != &"root" or not SaintView.below(arena.boss, h.pos)  # 2-3: one the saint called comes up inside its roots
 	for id: int in heretics.keys():
