@@ -50,9 +50,37 @@ func run() -> Array[String]:
 	rings.follow(a, flat)
 	check(rings._rings.is_empty() and rings._at.is_empty(), "and it goes with what it was for")
 	rings.follow(null, flat)
+	_check_prayer(rings, flat)
 	MapCam.use(MapCam.OLD)
 	flat.free()
 	return failures
+
+
+## A prayer's circle: the rules' own, its dashes creep on while one may join and stop where they are when the turns begin.
+func _check_prayer(rings: OurRings3D, flat: Flat3D) -> void:
+	var view: PrayerView = PrayerView.new()
+	view.show_circle(true, Vector2(240, 240), 30)
+	check(view.shown and not view.visible, "here the flat game draws no circle")
+	rings.follow(null, flat, null, view)
+	var m: MeshInstance3D = rings._rings[OurRings3D.PRAYER]
+	check_eq(m.get_instance_shader_parameter(&"kind"), int(OurRings3D.Kind.PRAYER), "it is the prayer's")
+	_check_band(m, Config.PRAYER_CIRCLE_RADIUS_PX)
+	var from: float = _own(m).z
+	for s: int in [31, 0, 1, 2] as Array[int]:
+		view.show_circle(true, Vector2(240, 240), s)
+		for i: int in 40:
+			rings.follow(null, flat, null, view)
+	check(absf((_own(m).z - from) * (PrayerView.DASH + PrayerView.GAP) - 4.0) < 0.01, "four steps on, over the end of its count too (%s)" % _own(m))
+	view.show_circle(true, Vector2(240, 240), 20)
+	rings.follow(null, flat, null, view)
+	var there: float = _own(m).z
+	view.show_circle(true, Vector2(240, 240), 0)
+	rings.follow(null, flat, null, view)
+	check(absf(_own(m).z - there) < 1e-3, "the turns begin: they stay as they are")
+	view.show_circle(false)
+	rings.follow(null, flat, null, view)
+	check(rings._rings.is_empty(), "and it goes with the prayer")
+	view.free()
 
 
 static func _own(m: MeshInstance3D) -> Vector4:
