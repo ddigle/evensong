@@ -93,14 +93,23 @@ const HAMMER_SPARKS: int = 4
 ## Struck in time one after another at an open anvil (CraftingPanel.in_time, which the notes go up by), each throws one pair more than the last to both
 ## sides, up to so many (half of the first silver's). PROVISIONAL (by eye).
 const HAMMER_PAIRS: int = 3
-## The first silver gear made (docs/design/gear.md): small sparks thrown from round the station's body, in pairs to both sides, one pair every
-## FIRST_GAP_SEC, and a harder shake. PROVISIONAL (by eye): the half circle over it they start on (FIRST_FROM, about FIRST_UP px over its
-## feet: the body stays bare) and how much farther they fly (FIRST_FLY). FIRST_ORDER: each pair's place, 0 out to the side .. 5 up.
+## The first silver gear made (docs/design/gear.md): embers thrown off the anvil's top, in pairs to both sides, one pair every FIRST_GAP_SEC, and a harder
+## shake. FIRST_ORDER: each pair's place, 0 out to the side .. 5 up.
 const FIRST_ORDER: Array[int] = [2, 0, 4, 1, 5, 3]
 const FIRST_GAP_SEC: float = 0.05
-const FIRST_FROM: Vector2 = Vector2(26, 18)
-const FIRST_FLY: Vector2 = Vector2(26, 20)
-const FIRST_UP: int = 8
+## What flies off struck metal (Ember): a streak with the dark rim of STAR's rays, from the edge of the star there outward, then
+## down; each has a smaller one behind it, EMBER_TURN (radians) higher. PROVISIONAL (by eye, on the desktop's picture of 2027-01-01: with no rim, as streaks or
+## as dots, they are lost before the flowers): where they start round it, how far they fly and fall (px), how long they are and last, and the colours they
+## cool through.
+const EMBER_FROM: Vector2 = Vector2(15, 12)
+const EMBER_FLY: Vector2 = Vector2(28, 22)
+const EMBER_FALL: float = 17.0
+const EMBER_LONG: float = 7.0
+const EMBER_MS: int = 360
+const EMBER_SMALL: float = 0.65
+const EMBER_TURN: float = 0.3
+const EMBER_RIM: Color = Color8(0x24, 0x14, 0x16)
+const EMBER_COOLS: Array[Color] = [Color8(0xff, 0xfc, 0xe0), Color8(0xff, 0xe2, 0x80), Color8(0xff, 0xa8, 0x38), Color8(0xe2, 0x5c, 0x1c), Color8(0x96, 0x30, 0x18)]
 const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
 const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
 const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
@@ -288,39 +297,48 @@ static func gear_broke(p: Player) -> void:
 	PlayerCamera.add_trauma(Config.SHAKE_OWN_HIT)
 
 
-## Player `p` struck the repaired metal at its moment (Hammer): sparks fly at `at` (the anvil's feet, world px), their light with them. `run`: how many he
-## struck in time right before it.
-static func hammered(p: Player, at: Vector2, run: int = 0) -> void:
+## Player `p` struck the repaired metal at its moment (Hammer): sparks fly off it, `up` px over the ground at `at` (world px), their light with them. `run`:
+## how many he struck in time right before it.
+static func hammered(p: Player, at: Vector2, up: int, run: int = 0) -> void:
 	if p == null or not is_instance_valid(p) or not shown(p):
 		return
 	for i: int in HAMMER_SPARKS:
-		_live._spark(at - Vector2(0, BURN_UP), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at)
+		_live._spark(at - Vector2(0, up), SPARK_BURN if i % 2 == 1 else SPARK_FOE, 1.0, at)
 	for i: int in mini(run, HAMMER_PAIRS):
 		_live._count(&"hammer_pair")
 		if _live.is_inside_tree():
-			_live.get_tree().create_timer(FIRST_GAP_SEC * (i + 1)).timeout.connect(_live._first_pair.bind(i, at))
+			_live.get_tree().create_timer(FIRST_GAP_SEC * (i + 1)).timeout.connect(_live._ember_pair.bind(i, at, up))
 	PlayerCamera.add_trauma(Config.SHAKE_CHIP)
 
 
-## The first silver gear of player `p` made at `at` (the station's feet, world px): sparks fly off it to both sides.
-static func first_silver(p: Player, at: Vector2) -> void:
+## The first silver gear of player `p` made `up` px over the ground at `at` (world px): sparks fly off it to both sides.
+static func first_silver(p: Player, at: Vector2, up: int) -> void:
 	if p == null or not is_instance_valid(p) or not shown(p):
 		return
 	for i: int in FIRST_ORDER.size():
 		if i == 0 or not _live.is_inside_tree():
-			_live._first_pair(i, at)
+			_live._ember_pair(i, at, up)
 		else:
-			_live.get_tree().create_timer(FIRST_GAP_SEC * i).timeout.connect(_live._first_pair.bind(i, at))
+			_live.get_tree().create_timer(FIRST_GAP_SEC * i).timeout.connect(_live._ember_pair.bind(i, at, up))
 	PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL)
 
 
-func _first_pair(i: int, at: Vector2) -> void:
-	var up: float = PI / 2.0 * (FIRST_ORDER[i] + 0.5) / FIRST_ORDER.size()
+func _ember_pair(i: int, at: Vector2, up: int) -> void:
+	if not _room():
+		return
 	for side: float in [-1.0, 1.0]:
-		var way: Vector2 = Vector2(side * cos(up), -sin(up))
-		var s: Spark = _spark(at - Vector2(0, FIRST_UP) + way * FIRST_FROM, SPARK_BURN if i % 2 == 1 else SPARK_FOE, BURN_SCALE, at)
-		if s != null:
-			s.fly = way * FIRST_FLY
+		for small: bool in [true, false]:
+			var turn: float = PI / 2.0 * (FIRST_ORDER[i] + 0.5) / FIRST_ORDER.size() + (EMBER_TURN if small else 0.0)
+			var way: Vector2 = Vector2(side * cos(turn), -sin(turn))
+			var e: Ember = Ember.new()
+			e.feet = at
+			e.start = at - Vector2(0, up) + way * EMBER_FROM
+			e.size = EMBER_SMALL if small else 1.0
+			e.fly = way * EMBER_FLY * e.size
+			add_child(e)
+			e._process(0.0)
+	if glow.is_valid():
+		glow.call(at, float(up), SPARK_BURN, BURN_SCALE)
 
 
 ## The spark of a blow with `item`, `stack` in hand, on a `foe`: its element's colour where the element tells.
@@ -682,7 +700,7 @@ static func gleam_of(me: Player, id: StringName) -> Color:
 	return Vow.gleam(me.deed_names.goes_by(id, me.class_id()))
 
 
-## A name got its gleam at the station whose foot is at `foot`: what will fly off his foes flies up there.
+## A name got its gleam at the circle whose middle on the ground is `foot`: what will fly off his foes flies up there.
 static func gleamed(host: CanvasItem, foot: Vector2, gleam: Color) -> void:
 	if not shown(host) or not _live._room():
 		return
@@ -856,8 +874,6 @@ class Spark:
 
 	var start: Vector2 = Vector2.ZERO
 	var feet: Vector2 = Vector2.ZERO
-	## How far it flies while it plays (px), fast at first.
-	var fly: Vector2 = Vector2.ZERO
 	var _born: int = Time.get_ticks_msec()
 
 	func _init() -> void:
@@ -874,8 +890,49 @@ class Spark:
 			queue_free()
 		else:
 			frame = f
-			var left: float = 1.0 - float(age) / (Feel.SPARK_FRAMES * Feel.SPARK_FRAME_MS)
-			position = start + (fly * (1.0 - left * left)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
+			position = start - (get_parent() as Feel).raised(feet, feet.y - start.y)
+
+
+## One that flies off struck metal (EMBER_FROM).
+class Ember:
+	extends Node2D
+
+	var feet: Vector2 = Vector2.ZERO
+	var start: Vector2 = Vector2.ZERO
+	var fly: Vector2 = Vector2.ZERO
+	var size: float = 1.0
+	var _born: int = Time.get_ticks_msec()
+	var _gone: float = 0.0
+
+	func _init() -> void:
+		use_parent_material = true
+
+	func _process(_delta: float) -> void:
+		_gone = float(Time.get_ticks_msec() - _born) / Feel.EMBER_MS
+		if _gone >= 1.0:
+			queue_free()
+			return
+		var left: float = 1.0 - _gone
+		var at: Vector2 = start + fly * (1.0 - left * left) + Vector2(0.0, Feel.EMBER_FALL * _gone * _gone)
+		position = at.snapped(Vector2.ONE * Feel.as_dots()) - (get_parent() as Feel).raised(feet, feet.y - start.y)
+		queue_redraw()
+
+	## Its head is here. Cells of one dot: along it one after another, the rim under them all.
+	func _draw() -> void:
+		var dot: float = Feel.as_dots()
+		var way: Vector2 = (fly * 2.0 * (1.0 - _gone) + Vector2(0.0, 2.0 * Feel.EMBER_FALL * _gone)).normalized()
+		var long: int = maxi(roundi(Feel.EMBER_LONG * size * (1.0 - 0.7 * _gone) / dot), 2)
+		var wide: int = 2 if size == 1.0 and dot < 1.0 and _gone < 0.65 else 1
+		var thick: Vector2 = Vector2(1, wide) if absf(way.x) >= absf(way.y) else Vector2(wide, 1)
+		for rim: bool in [true, false]:
+			for i: int in long:
+				var cell: Vector2 = (-way * i).round()
+				if rim:
+					draw_rect(Rect2((cell - Vector2(1, 0)) * dot, (thick + Vector2(2, 0)) * dot), Feel.EMBER_RIM)
+					draw_rect(Rect2((cell - Vector2(0, 1)) * dot, (thick + Vector2(0, 2)) * dot), Feel.EMBER_RIM)
+				else:
+					var cool: int = roundi(_gone * (Feel.EMBER_COOLS.size() - 2) + 1.5 * i / long)
+					draw_rect(Rect2(cell * dot, thick * dot), Feel.EMBER_COOLS[mini(cool, Feel.EMBER_COOLS.size() - 1)])
 
 
 ## A blow on a player (STRUCK, OATH).
