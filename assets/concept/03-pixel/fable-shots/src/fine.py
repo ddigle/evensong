@@ -5,6 +5,7 @@
 """The arrow and the crossbow's bolt at four dots to a px, for each of 32 ways; and each as it stands in the ground (Stuck3D). The thrown bottles, the holy light
 and the rocks. What each leaves behind it in the air is the game's shader's."""
 import math
+import random
 from PIL import Image
 import roots
 
@@ -161,40 +162,53 @@ def flask(of, k):
     return on(CELL, out)
 
 
-CLAY = [(140, 80, 60), (108, 54, 40), (84, 38, 30), (58, 25, 22), (38, 18, 19)]
-RING = [(120, 112, 112), (78, 70, 72), (46, 40, 44)]
+CLAY = [(112, 70, 46), (86, 48, 33), (62, 32, 24), (45, 22, 18), (31, 16, 15)]    # the game's light nearly doubles them by night
+RAG = [(156, 138, 106), (118, 100, 72), (80, 64, 46)]
 FLAME = [(255, 246, 206), (255, 214, 96), (255, 156, 30), (232, 92, 20), (150, 44, 16)]
+POT = 9.4    # its belly (dots): under a head's breadth
+NECK, TOP = 11.6, 25.0    # how far over the belly's middle the rag is bound, and its flame ends
+
+ENDS = [(2, -8, 1), (3, -8, 0), (3, -7, 0), (4, -7, 1), (4, -6, 0), (5, -6, 1), (4, -5, 0), (5, -5, 1), (5, -4, 1), (3, -6, 3), (3, -5, 3), (4, -4, 3), (5, -3, 3),
+    (-2, -8, 0), (-3, -7, 0), (-2, -7, 1), (-3, -6, 1), (-2, -6, 3), (-3, -5, 3)]    # of the rag, hanging, and what they shade (from the belly's middle)
 
 
 def bomb(k):
     """The heretics': a clay pot, upright, whose rag burns."""
     w = math.tau * k / TURNS
-    out = {}
+    grain = random.Random(7)
+    fire, out = {}, {}
     for y in range(-CELL // 2, CELL // 2):
         for x in range(-CELL // 2, CELL // 2):
-            px, py = x + 0.5, y + 0.5 - 8
-            r = math.hypot(px, py * 1.02)
+            px, py = x + 0.5, y + 0.5 - 6
+            rough = grain.random()
+            r = math.hypot(px, py * 1.04)
             col = None
-            up = -py - 21.0    # over its rim
-            if -1 <= up <= 17:
-                t = max(up, 0) / 17.0
-                mid = 3.2 * math.sin(w + t * 3.4) * t
-                wide = (5.6 * (1.0 - t) ** 0.8 + 0.8 * math.sin(2 * w + t * 7)) * min(1.0, 0.7 + t * 2.4)
+            t = (-py - NECK) / (TOP - NECK)    # how far up its flame
+            if -0.1 <= t <= 1.0:
+                t = max(t, 0.0)
+                mid = 2.6 * math.sin(w + t * 3.2) * t
+                wide = (4.7 * (1.0 - t) ** 0.85 + 0.7 * math.sin(2 * w + t * 7)) * min(1.0, 0.72 + t * 2.2)
                 d = abs(px - mid) / max(wide, 0.3)
                 if d <= 1.0:
                     q = d * 0.6 + t * 0.72
-                    col = FLAME[0 if q < 0.3 else 1 if q < 0.55 else 2 if q < 0.85 else 3]
-            if r <= 16.0:
-                far = math.hypot(px + 5.0, py + 6.0)
-                tone = 0 if far < 4.5 else 1 if far < 11.0 else 2 if far < 17.0 else 3 if far < 21.5 else 4
-                if abs(py - 3.0 + px * px * 0.02) < 0.8 or abs(py - 6.0 + px * px * 0.02) < 0.8:    # two lines scratched round it
+                    fire[(x, y)] = FLAME[0 if q < 0.3 else 1 if q < 0.55 else 2 if q < 0.85 else 3]
+            if r <= POT:
+                lit = -(px * 0.64 + py * 0.77) / POT + 0.22 * (rough - 0.5)
+                tone = 0 if lit > 0.62 else 1 if lit > 0.18 else 2 if lit > -0.28 else 3 if lit > -0.66 else 4
+                if abs(py - 2.0 + px * px * 0.035) < 0.6:    # a line scratched round it
                     tone = min(tone + 1, 4)
+                if px > 0.0 and r > POT - 1.6 and py < -2.0:    # its own fire on its shoulder
+                    tone = max(tone - 1, 1)
                 col = CLAY[tone]
-            if 14.0 < -py <= 21.0 and abs(px) <= (6.6 if -py > 17.5 else 5.2):
-                col = RING[0 if px < -2.4 else 1 if px < 2.6 else 2]
+            if 7.6 < -py <= NECK and abs(px) <= (3.6 if -py < 9.6 else 4.8):    # the rag, bound round its neck
+                col = RAG[2 if 8.6 < -py <= 9.6 else 0 if px < -1.2 else 1]
             if col:
                 out[(x, y)] = col
-    return on(CELL, out)
+    for x, y, tone in ENDS:
+        out[(x, y + 6)] = RAG[tone] if tone < 3 else CLAY[4]
+    im = on(CELL, fire, FLAME[4])
+    im.alpha_composite(on(CELL, out))
+    return im
 
 
 # ---- the holy light: a core that never changes, its four rays and the four between them by turns
