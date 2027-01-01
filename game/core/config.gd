@@ -1919,9 +1919,14 @@ const VOW_CLASS: Dictionary[StringName, Dictionary] = {
 	&"unburied": {"miner": {"blows": 5}, "herbalist": {"blows": 5}, "thief": {"blows": 4}}}
 ## A class's own numbers in a world of wide dungeons (Vow.wide), before those of VOW_CLASS: vow -> class -> the same keys. PROVISIONAL (○ balance.md "지도자의 다짐, 새 지도": in silver,
 ## an ordinary hand, 60 fights a class, one fewer counted for the bot as above): by the narrow ones' numbers 3 to 7 % of these four's fights kept it, by these
-## 20 to 35 %; the archer's and the cleric's, who strike from afar, stay as they were (28 and 32 %).
+## 20 to 35 %; the archer's and the cleric's, who strike from afar, stay as they were (28 and 32 %). The saint's three (○, balance.md "성자의 다짐, 새 지도": 60 fights
+## a class): in the wide room, by a hand that lets go of a swing for a skill, 50 to 100 % of these classes' fights kept it by the narrow ones' numbers, 28 to 42 %
+## by these; the archer's and the cleric's without a bottle 53 %, for 1 is the least there is: a 0 asks nothing (Vow.number). Who is not here kept 27 to 45 % by the old ones.
 const WIDE_VOW_CLASS: Dictionary[StringName, Dictionary] = {
-	&"stepped_aside": {"paladin": {"near": 4}, "miner": {"near": 3}, "herbalist": {"near": 3}, "thief": {"near": 4}}}
+	&"stepped_aside": {"paladin": {"near": 4}, "miner": {"near": 3}, "herbalist": {"near": 3}, "thief": {"near": 4}},
+	&"short_night": {"paladin": {"ticks": 95 * 60}, "archer": {"ticks": 81 * 60}, "cleric": {"ticks": 84 * 60}, "herbalist": {"ticks": 110 * 60}},
+	&"dry_flask": {"archer": {"blows": 1}, "cleric": {"blows": 1}, "miner": {"blows": 2}, "herbalist": {"blows": 3}},
+	&"remembers_iron": {"archer": {"blows": 1}, "cleric": {"blows": 1}, "herbalist": {"blows": 5}}}
 ## The tomb's, where another pack than the first is in it (TOMB_TURNS' index -> class -> the most blows, "" = every other class). PROVISIONAL (○ 총괄): the bloated strike
 ## less often and harder, so by the numbers above 45 to 97 % of 40 fights a class kept it (the same bot in silver); by these 35 to 52 %. The root with hounds: 20 to 47 %
 ## by those above.

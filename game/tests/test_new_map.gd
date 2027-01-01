@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_seed()
 	_check_tomb()
 	_check_aside()
+	_check_saint()
 	await _check_maker()
 	await _check_saved()
 	NewMap.usual = was
@@ -90,6 +91,46 @@ func _check_aside() -> void:
 			r.add(7, FightRecord.Did.NEAR, 1)
 			check_eq([short, Vow.missed(ASIDE, r, 7, id)], ["near", ""], "%s, wide %s: one fewer is not enough, and so many are" % [id, wide])
 			check(NamesKo.vow_now(ASIDE, r, 7, id).contains("%d/%d" % [near, near]), "%s, wide %s: his line: %s" % [id, wide, NamesKo.vow_now(ASIDE, r, 7, id)])
+	Vow.wide = false
+
+
+## The saint's three: each class's number in narrow dungeons and in wide ones, what breaks it at each, and what he is told. None of a wide dungeon's is 0, which would
+## ask nothing; the vows of the day have no numbers of a dungeon's.
+func _check_saint() -> void:
+	const WANT: Dictionary[StringName, Dictionary] = {
+		&"short_night": {"paladin": [100, 95], "archer": [100, 81], "cleric": [88, 84], "miner": [98, 98], "herbalist": [117, 110], "thief": [98, 98]},
+		&"dry_flask": {"paladin": [2, 2], "archer": [2, 1], "cleric": [2, 1], "miner": [3, 2], "herbalist": [4, 3], "thief": [2, 2]},
+		&"remembers_iron": {"paladin": [3, 3], "archer": [4, 1], "cleric": [3, 1], "miner": [4, 4], "herbalist": [6, 5], "thief": [3, 3]}}
+	for vow: StringName in WANT:
+		var what: String = "ticks" if vow == &"short_night" else "blows"
+		for id: String in WANT[vow]:
+			for wide: bool in [false, true] as Array[bool]:
+				Vow.wide = wide
+				var row: Array = WANT[vow][id]
+				var most: int = row[int(wide)]
+				check_eq(Vow.number(vow, what, id), most * (60 if what == "ticks" else 1), "%s, %s, wide %s" % [vow, id, wide])
+				var r: FightRecord = FightRecord.new()
+				if what == "ticks":
+					r.ticks = most * 60
+				else:
+					r.add(7, FightRecord.Did.BLOWS, most)
+				var held: String = Vow.broken(vow, r, 7, id)
+				if what == "ticks":
+					r.ticks += 1
+				else:
+					r.add(7, FightRecord.Did.BLOWS, 1)
+				check_eq([held, Vow.broken(vow, r, 7, id)], ["", what], "%s, %s, wide %s: so much is kept, one more breaks it" % [vow, id, wide])
+				check(NamesKo.vow_asks(vow, id).contains("%d%s" % [most, "초" if what == "ticks" else "번"]), "%s, %s, wide %s: the card: %s" % [vow, id, wide, NamesKo.vow_asks(vow, id)])
+	for vow: StringName in Config.WIDE_VOW_CLASS:
+		for id: String in Config.WIDE_VOW_CLASS[vow]:
+			var own: Dictionary = Config.WIDE_VOW_CLASS[vow][id]
+			check(own.values().all(func(n: int) -> bool: return n > 0), "%s, %s: a 0 would ask nothing" % [vow, id])
+	for vow: StringName in Config.DAY_VOWS:
+		var both: Array = []
+		for wide: bool in [false, true] as Array[bool]:
+			Vow.wide = wide
+			both.append(["blows", "near", "ticks", "dry", "iron", "bare"].map(func(k: String) -> int: return Vow.number(vow, k, "archer")))
+		check_eq(both[0], both[1], "%s: the day's asks the same in any dungeon" % vow)
 	Vow.wide = false
 
 
