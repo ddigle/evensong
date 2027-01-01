@@ -2122,6 +2122,8 @@ const SKILL_REFUSALS: Dictionary[String, String] = {
 	Potions.WHY_NOT_POTION: "던질 물약을 손에 드세요", Potions.WHY_HERBALIST: "약초사만", Potions.WHY_GONE: "물약 없음", Potions.WHY_NO_HEAL: "회복 물약 없음",
 	Potions.WHY_NOT_UP: "전투불능", Potions.WHY_STRONGER: "더 센 효과 중", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
 }
+## PROVISIONAL (docs/design/combat.md): the throw refused with no potion in the bag at all, as it is for a new herbalist until he has been to the merchant.
+const SKILL_NO_POTION: String = "물약 없음 · 상인이 팝니다"
 const RESOURCES: Dictionary[String, String] = {
 	"paladin": "신념", "archer": "집중", "cleric": "신앙", "miner": "지구력", "herbalist": "회복 약초",
 }

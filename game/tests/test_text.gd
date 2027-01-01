@@ -659,6 +659,7 @@ func _check_prompt_row() -> void:
 		lines.append(NamesKo.skill_refusal(why, ""))
 	for class_id: String in Config.CLASSES:
 		lines.append(NamesKo.skill_refusal(Skills.WHY_RESOURCE, class_id))
+	lines.append(NamesKo.SKILL_NO_POTION)
 	for line: String in lines:
 		var at: Vector2i = Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW)
 		var plate: Rect2i = Hud.note_plate(at, line, true)
