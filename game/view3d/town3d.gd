@@ -660,7 +660,12 @@ func lay(ground: Ground3D, flat: Flat3D, builds: BuildView, fields: FieldView) -
 		laid = ShaderMaterial.new()
 		laid.shader = View3D.shader("res://view3d/town/laid.gdshader")
 		laid.render_priority = -1  # on the ground itself: under the feet's shade (FootShade3D) and all else one looks through
-		laid.set_shader_parameter(&"rim_lies", Village.layout_of(_data).land.water + Vector2.ONE * VillageLand.RIM_UP)
+		var ends: ShaderMaterial = ShaderMaterial.new()
+		ends.shader = View3D.shader("res://view3d/town/zone_rim.gdshader")
+		ends.render_priority = -2  # lights the land, not what lies on it
+		laid.next_pass = ends
+		for m: ShaderMaterial in [laid, ends] as Array[ShaderMaterial]:
+			m.set_shader_parameter(&"rim_lies", Village.layout_of(_data).land.water + Vector2.ONE * VillageLand.RIM_UP)
 		bars = Puddles.bars(_data)
 		laid.set_shader_parameter(&"bars", ImageTexture.create_from_image(bars))
 		var whole: Rect2 = Rect2(Village.rect(_data))
