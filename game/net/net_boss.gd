@@ -200,12 +200,27 @@ static func bolt_life() -> int:
 ## falls on a place.
 func struck_at(feet: Vector2, t_fresh: float) -> Array[Vector2]:
 	var out: Array[Vector2] = []
+	for a: AttackTrack in _struck(feet, t_fresh):
+		out.append(a.pos)
+	return out
+
+
+## How each of those came to him (BossFight.HITS), in the same order.
+func struck_how(feet: Vector2, t_fresh: float) -> Array[Element.Hit]:
+	var out: Array[Element.Hit] = []
+	for a: AttackTrack in _struck(feet, t_fresh):
+		out.append(BossFight.HITS.get(BossSim.ATTACK_NAMES[a.attack], Element.Hit.NONE))
+	return out
+
+
+func _struck(feet: Vector2, t_fresh: float) -> Array[AttackTrack]:
+	var out: Array[AttackTrack] = []
 	for a: AttackTrack in attacks:
 		var reach: String = STRUCK_REACH.get(a.attack, "")
 		var struck: int = a.tick + BossSim.strike_tick(a.attack)
 		if not reach.is_empty() and absf(t_fresh - struck) <= NetCombat.STRUCK_TICKS and (a.stop < 0 or a.stop > struck) \
 				and a.pos.distance_to(feet) <= BossSim.attack_num(a.attack, reach) + NetCombat.STRUCK_SLACK_PX:
-			out.append(a.pos)
+			out.append(a)
 	return out
 
 

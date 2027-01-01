@@ -1804,7 +1804,33 @@ func _spoil(tr: FoeTrack, h: HereticSim) -> void:
 ## Where who struck a player with feet at `feet` just now is, as far as this machine can tell (the host does not say): a knife that came down within reach of him, a
 ## charge that ended on him, a bolt that stopped at him (Feel.guess). Of several the nearest; INF where there is none, or they lie on sides that do not agree.
 func struck_from(feet: Vector2) -> Vector2:
-	var found: Array[Vector2] = []
+	var near: Vector2 = Vector2.INF
+	var found: Array[Array] = _strikes(feet)
+	for row: Array in found:
+		var from: Vector2 = row[0]
+		if near == Vector2.INF or from.distance_to(feet) < near.distance_to(feet):
+			near = from
+	for row: Array in found:
+		var from: Vector2 = row[0]
+		if absf((from - feet).angle_to(near - feet)) > STRUCK_AGREE:
+			return Vector2.INF
+	return near
+
+
+## How that came to him (Feel.guess_how): NONE where there is none, or they came in more ways than one.
+func struck_how(feet: Vector2) -> Element.Hit:
+	var how: Element.Hit = Element.Hit.NONE
+	for row: Array in _strikes(feet):
+		var one: Element.Hit = row[1]
+		if how != Element.Hit.NONE and one != how:
+			return Element.Hit.NONE
+		how = one
+	return how
+
+
+## Each of them: where from, and how (Element.Hit).
+func _strikes(feet: Vector2) -> Array[Array]:
+	var found: Array[Array] = []
 	for tr: FoeTrack in foes.values():
 		var at: FoeAttack = tr.attacks.back() if not tr.attacks.is_empty() else null
 		if at == null:
@@ -1812,26 +1838,22 @@ func struck_from(feet: Vector2) -> Vector2:
 		if tr.knife():
 			var struck: int = at.since + tr.as_kind.telegraph()
 			if _just_now(struck) and (at.end == null or at.end.tick >= struck) and at.last.e.pos.distance_to(feet) <= Config.HERETIC_HIT_REACH_PX + STRUCK_SLACK_PX:
-				found.append(at.last.e.pos)
+				found.append([at.last.e.pos, Element.Hit.BLOW])
 		elif tr.as_kind.charges() and at.end != null and _just_now(at.end.tick) \
 				and at.end.e.pos.distance_to(feet) <= tr.as_kind.num("hit_radius_px") + STRUCK_SLACK_PX:
-			found.append(feet + (at.first.e.pos - at.end.e.pos).normalized() * Config.TILE)
+			found.append([feet + (at.first.e.pos - at.end.e.pos).normalized() * Config.TILE, Element.Hit.BLOW])
 	for s: Array in _stopped_at:
 		var when: int = s[0]
 		var where: Vector2 = s[1]
 		var way: Vector2 = s[2]
 		if _just_now(when) and Combat.shot_hits_body(where, feet):
-			found.append(feet - way * Config.TILE)
+			found.append([feet - way * Config.TILE, Element.Hit.SHOT])
 	if boss != null:
-		found.append_array(boss.struck_at(feet, _t_fresh))
-	var near: Vector2 = Vector2.INF
-	for from: Vector2 in found:
-		if near == Vector2.INF or from.distance_to(feet) < near.distance_to(feet):
-			near = from
-	for from: Vector2 in found:
-		if absf((from - feet).angle_to(near - feet)) > STRUCK_AGREE:
-			return Vector2.INF
-	return near
+		var at: Array[Vector2] = boss.struck_at(feet, _t_fresh)
+		var how: Array[Element.Hit] = boss.struck_how(feet, _t_fresh)
+		for i: int in at.size():
+			found.append([at[i], how[i]])
+	return found
 
 
 func stopped_at_player(e: NetProtocol.ShotEvent, way: Vector2) -> void:

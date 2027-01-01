@@ -197,22 +197,36 @@ func _check_struck_from() -> void:
 					var truly: Vector2i = Feel.side_of(p.sim_position - dirs[0] * Config.TILE, p.sim_position)  # a hound comes round
 					check(kind == HereticSim.HOUND or truly == side, "setup: from there (%s)" % truly)
 					check_eq(Feel.side_of(w.nc.struck_from(p.sim_position), p.sim_position), truly, "%s: told" % what)
+					check_eq(w.nc.struck_how(p.sim_position), Element.Hit.SHOT if kind == HereticSim.CROSSBOW else Element.Hit.BLOW, "%s: and how it came" % what)
 					for t: int in 30:
 						w.host.heretics.clear()
 						w.step()
 					check_eq(w.nc.struck_from(p.sim_position), Vector2.INF, "%s: half a second later nobody" % what)
+					check_eq(w.nc.struck_how(p.sim_position), Element.Hit.NONE, "%s: nor anyhow" % what)
 	var two: Wire = wire()
 	var q: Player = _player(two.host.data, CombatTest.feet(Vector2i(14, 12)))
 	two.players = [q]
 	for off: float in [-20.0, 20.0]:
 		two.host.spawn_heretic(q.sim_position + Vector2(off, 0), HereticSim.KNIFE)
 	check(_until_struck(two, q) and two.nc.struck_from(q.sim_position) == Vector2.INF, "two knives, either side of him: no side")
+	check_eq(two.nc.struck_how(q.sim_position), Element.Hit.BLOW, "and blows both")
+	two.nc.stopped_at_player(_stop_at(two.nc, q), Vector2.RIGHT)
+	check_eq(two.nc.struck_how(q.sim_position), Element.Hit.NONE, "a bolt with them: one way or the other, not told")
 	var burnt: Wire = wire()
 	var b: Player = _player(burnt.host.data, CombatTest.feet(Vector2i(14, 12)))
 	burnt.players = [b]
 	burnt.host.spawn_heretic(b.sim_position + Vector2(20, 0), HereticSim.KNIFE).stun_ticks = 600
 	burnt.host._lay_fire(b.sim_position, 4)
 	check(_until_struck(burnt, b) and burnt.nc.struck_from(b.sim_position) == Vector2.INF, "fire under him, a dazed knife beside: no side")
+	check_eq(burnt.nc.struck_how(b.sim_position), Element.Hit.NONE, "nor anyhow")
+
+
+## A bolt that stops in the middle of `p` just now.
+func _stop_at(nc: NetCombat, p: Player) -> NetProtocol.ShotEvent:
+	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	e.tick = roundi(nc._t_fresh)
+	e.pos = Combat.body_point(p.sim_position)
+	return e
 
 
 ## Until `p` lost HP and the client has the host's next word after it. `dirs` takes the way `h` struck.

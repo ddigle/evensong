@@ -1280,6 +1280,7 @@ func _check_throw_retarget() -> void:
 	var cursor: Vector2 = ally.sim_position + Vector2(4, -6)
 	var pz: NetProtocol.InputFrame = press(herb, Skills.Slot.IDENTITY, cursor)
 	check(pz.skill_target == 0 and pz.throw_to == Potions.throw_target(origin, cursor).round(), "poison: aimed at the cursor point")
+	_check_throw_handy()
 	# Skills off (a session's player until M9c): M6's aimed throw, untouched.
 	var old: Player = player(d, "herbalist", Vector2(300, 100))
 	old.skills_on = false
@@ -1292,6 +1293,33 @@ func _check_throw_retarget() -> void:
 		and of.throw_to == Potions.throw_target(Combat.body_point(old.sim_position), mouse).round(),
 		"skills off: M6's throw at the mouse point (the session path)")
 	check(old.party().size() == 1 and old.party()[0] == old, "no party provider: alone")
+
+
+## Key 1 with his weapon in hand: the poison on the hotbar goes, and the weapon stays in his hand; poison in the bag below does not, nor does a potion for friends.
+func _check_throw_handy() -> void:
+	var d: WorldData = open_world()
+	var a: Arena = arena_for(d)
+	var herb: Player = player(d, "herbalist", Vector2(100, 100))
+	var party: Array[Player] = [herb]
+	wire(herb, a, party)
+	var inv: Inventory = herb.inventory
+	inv.slots.fill(null)
+	inv.slots[0] = ItemStack.new(&"sickle", 1, ItemDB.Grade.NONE)
+	inv.slots[2] = ItemStack.new(&"potion_healing", 2, ItemDB.Grade.COMMON)
+	inv.slots[inv.hotbar_size] = ItemStack.new(&"potion_poison", 2, ItemDB.Grade.FINE)
+	inv.select(0)
+	check(Skills.throw_slot(herb) == 0 and Hud.skill_dim(herb, Skills.Slot.IDENTITY), "no poison on the hotbar: nothing to throw, the key is dim")
+	var none: NetProtocol.InputFrame = press(herb, Skills.Slot.IDENTITY, Vector2(150, 100))
+	check(none.op != NetProtocol.Op.THROW and herb.skills.shows_refusal(Skills.Slot.IDENTITY), "and refused")
+	inv.slots[4] = ItemStack.new(&"potion_poison", 2, ItemDB.Grade.COMMON)
+	check(Skills.throw_slot(herb) == 4 and not Hud.skill_dim(herb, Skills.Slot.IDENTITY), "poison on the hotbar: the key is lit")
+	var f: NetProtocol.InputFrame = press(herb, Skills.Slot.IDENTITY, Vector2(150, 100))
+	check(f.op == NetProtocol.Op.THROW and f.slot == 4 and f.item == &"potion_poison" and inv.selected == 0, "it goes, from its own slot, the sickle still chosen")
+	for t: int in 60:
+		tick(herb)
+	check(inv.slots[4].count == 1 and inv.slots[inv.hotbar_size].count == 2 and inv.slots[2].count == 2 and inv.slots[0].id == &"sickle", "one bottle of that slot is gone, and nothing else")
+	inv.select(2)
+	check_eq(Skills.throw_slot(herb), 2, "a potion in his hand is the one he means")
 
 
 # --- the HUD row's rules -------------------------------------

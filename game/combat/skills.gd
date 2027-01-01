@@ -401,6 +401,19 @@ static func held_stack(p: Player, hotbar_slot: int = -1) -> ItemStack:
 	return p.inventory.stack_at(hotbar_slot) if hotbar_slot < p.inventory.hotbar_size else null
 
 
+## PROVISIONAL (○ docs/design/combat.md): the hotbar slot a throw of `p`'s takes its potion from: the one in his hand, or with none there the first poison on
+## the hotbar, so that his weapon stays in his hand as it does in every other class's key 1. The request names the slot, as it did (THROW).
+static func throw_slot(p: Player) -> int:
+	var inv: Inventory = p.inventory
+	var held: ItemStack = inv.selected_stack()
+	if held == null or not Potions.is_potion(held.id):
+		for i: int in inv.hotbar_size:
+			var s: ItemStack = inv.stack_at(i)
+			if s != null and Potions.is_potion(s.id) and Potions.effect_of(s.id) == Potions.Effect.POISON:
+				return i
+	return inv.selected
+
+
 ## An action will still play on the next frame, or a dash or a stagger is under way (no action can start then).
 static func busy(p: Player) -> bool:
 	return p.mid_action() or p.vitals.dashing() or p.vitals.staggered()
@@ -578,7 +591,7 @@ static func aim_target(p: Player, party: Array[Player], cursor: Vector2) -> Play
 	if id == HEAL and built(HEAL) and p.skills.cooldown(Slot.IDENTITY) == 0:
 		return pick_ally(party, p, cursor, num_f(HEAL, "range_px"))
 	if id == POTION_THROW:
-		var s: ItemStack = p.inventory.selected_stack()
+		var s: ItemStack = p.inventory.stack_at(throw_slot(p))
 		if s != null and throw_picks_ally(s.id):
 			return pick_ally(party, p, cursor, Config.THROW_RANGE_PX)
 	return null
@@ -641,8 +654,9 @@ class Prepared:
 	var why: String = ""
 	## The ally it goes to (the heal, a healing or buff throw), or null.
 	var target: Player
-	## The herbalist's throw: the potion, the point it is thrown at (whole px). M9b: a point skill's point (reach_point).
+	## The herbalist's throw: the potion, the hotbar slot it is in (throw_slot), the point it is thrown at (whole px). M9b: a point skill's point (reach_point).
 	var item: StringName = &""
+	var potion_slot: int = -1
 	var throw_to: Vector2 = Vector2.ZERO
 	## The foe a thief slips behind (instance id; 0: none), to `throw_to`.
 	var foe: int = 0
@@ -653,7 +667,7 @@ class Prepared:
 
 ## Player `p` pressed the key of slot `slot` with the mouse at `cursor`; `party` = the players on its map (pick_ally). The
 ## common refusals, then the skill's own: the heal needs an ally near the cursor (nobody = refused, nothing spent) who is not
-## at full HP; the herbalist's throw needs a potion selected (Potions.throw_refusal) and, for a healing or buff potion, an ally
+## at full HP; the herbalist's throw needs a potion (throw_slot, Potions.throw_refusal) and, for a healing or buff potion, an ally
 ## near the cursor within the throw's range (● R42: it goes to that ally); a poison potion stays aimed at the cursor (M6).
 ## M9 review: `hotbar_slot` = the hotbar slot the press holds (refusal; -1 = the selected one), `hint` = the ally the sender's
 ## machine picked (the host's SKILL / THROW: pick_with_hint; null offline and on the client).
@@ -677,7 +691,8 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 			elif r.target.vitals.hp >= Config.PLAYER_HP_MAX:
 				r.why = WHY_FULL_HP
 		POTION_THROW:
-			var s: ItemStack = held_stack(p, hotbar_slot)
+			r.potion_slot = hotbar_slot if hotbar_slot >= 0 else throw_slot(p)
+			var s: ItemStack = held_stack(p, r.potion_slot)
 			r.why = Potions.throw_refusal(p.class_id(), s)
 			if not r.ok():
 				return r
