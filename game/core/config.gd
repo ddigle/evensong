@@ -296,7 +296,7 @@ const DASH_CANCEL_FROM_TICK: int = 0
 ## pressed before it; those two and Space pressed while he reels from it (HURT_TICKS) start when he stands. A skill's key also waits for a cooldown
 ## that is over less than this many ticks after he could begin (Player.ready_soon).
 const INPUT_BUFFER_TICKS: int = 12
-## PROVISIONAL (○ docs/design/combat.md "스킬이 휘두르기의 남은 동작을 끊는다"): a skill's key begins as soon as the swing playing has landed, in the place of
+## PROVISIONAL (○ docs/design/combat.md "스킬이 휘두르기의 남은 동작을 끊는다"): a skill's key or a drink begins as soon as the swing playing has landed, in the place of
 ## what is left of it, and the next swing waits that much longer (Player.owed): as many swings and skills in a minute as without.
 const SKILL_CUTS_SWING: bool = true
 ## PROVISIONAL (docs/design/combat.md): Space pressed this many ticks or fewer before the end of a stagger dashes when it is over (HURT_TICKS: whenever
@@ -2102,6 +2102,11 @@ const BURST_HURTS_FOES: bool = true
 ## PROVISIONAL (○ docs/design/foes.md, "적끼리 맞는다"; sessions too, the host decides): a flagellant's run hurts the heretics and corrupted it runs through as
 ## it does a player, each once a run, and goes on (credited to whom it runs at: he drew it there). Not a hound's leap.
 const CHARGE_HURTS_FOES: bool = true
+## PROVISIONAL (○ docs/design/foes.md, "침이 부푼 자를 터뜨린다"; sessions too, the host decides): a root's spit that meets a bloated one on its way ends in its
+## belly, and that one swells and bursts as a killed one does (credited to whom the root spat at: he had it stand there). Past any other foe it flies on, and past the last of an ambush that
+## has not begun an attack yet (HereticSim.untried): without that it was burst so, its reward given for nothing, in 21 of 80 ambushes of AMBUSH's own order (an ordinary hand that knows
+## nothing of this, silver, the new worlds).
+const SPIT_BURSTS_BLOATED: bool = true
 ## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
 ## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a
 ## shield shows while it lasts).
@@ -2155,6 +2160,12 @@ const AMBUSH_OTHERS: Dictionary[int, Array] = {
 		{"kinds": [&"root", &"root", &"root", &"root", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"hound", &"root"], "together": 4},
 		{"kinds": [&"bloated", &"bloated", &"bloated", &"bloated", &"hound", &"hound", &"hound", &"root", &"hound", &"hound", &"hound", &"root", &"hound", &"bloated"], "together": 4, "gap": 4 * 60}]}
 const AMBUSH_MIDDLE_TILES: int = 1
+## PROVISIONAL (○ 총괄, docs/design/foes.md "한 물결 더"): an ambush beaten there leaves a ring on the room's middle for AMBUSH_MORE_TICKS. Whoever steps on it, all who stand being in the
+## room, calls the next of the orders, as often in a row as there are numbers here: so much silver ore lies on the ring when that wave is beaten. While the elites rest it is a promise,
+## kept as they have rested. Once a day (Ambush.called_day): who called it in both rooms whenever they had rested would have half as much silver again (the ceiling, where
+## each falls as he comes: 80 ore an hour from the elites, with this 121, once a day 94).
+const AMBUSH_MORE: Dictionary[int, Array] = {MAP_DUNGEON2: [1, 2]}
+const AMBUSH_MORE_TICKS: int = 20 * 60
 const AMBUSH_WARN_TICKS: int = 60
 const AMBUSH_GAP_TICKS: int = 240
 ## The second dungeon's comes AMBUSH_TOGETHER at a time, AMBUSH_GAPS apart, each from another side (of the AMBUSH_SIDES nearest places); its hounds are
@@ -2957,8 +2968,9 @@ const NET_REFUSE_GRACE_SEC: float = 2.0
 ## map is no dead one), and how often (ms) it is asked.
 const NET_GHOST_SEC: float = 4.0
 const NET_GHOST_ASK_MS: int = 250
-## PROVISIONAL (01-01): after how long without a word from the host's machine a guest reads that he waits for it (SessionClient.waits). A host who goes down
-## for the first time stands still for 2.2 s: nothing is said of that.
+## PROVISIONAL (01-01): after how long without a word from the host's machine a guest reads that he waits for it (SessionClient.waits). A machine
+## that walks down stands still for 1.2 s each time and for 1.3 s on the way up, 2.2 s when it is moved there at once (alone, the desktop, 01-01; a host who
+## walks down with guests was not measured): nothing is said of that.
 const NET_WAIT_TICKS: int = 3 * NET_TICK_RATE
 ## IMPL: class of the local player when --class is not given.
 const DEFAULT_CLASS: String = "paladin"

@@ -561,7 +561,7 @@ static func recipes_for(kind: StringName) -> Array[Recipe]:
 	return out
 
 
-## Whether `inv`'s player has unlocked recipe `r` (Config.RECIPES_UNLOCK_ON_FIRST_GET: had every input item). M7a: a
+## Whether `inv`'s player has unlocked recipe `r` (Config.RECIPES_UNLOCK_ON_FIRST_GET: had every input item, or the ore of a bar: knows). M7a: a
 ## repair recipe also needs its item seen.
 static func unlocked(r: Recipe, inv: Inventory) -> bool:
 	if not Config.RECIPES_UNLOCK_ON_FIRST_GET:
@@ -569,7 +569,7 @@ static func unlocked(r: Recipe, inv: Inventory) -> bool:
 	for i: Ingredient in r.inputs:
 		var seen_one: bool = false
 		for id: StringName in i.items():
-			seen_one = seen_one or inv.has_seen(id)
+			seen_one = seen_one or knows(inv, id)
 		if i.stays and inv.has_seen(r.output):
 			seen_one = true  # he had it with this very element on (another's work): broken and mended it is the plain piece he never got
 		if not seen_one:
@@ -577,6 +577,24 @@ static func unlocked(r: Recipe, inv: Inventory) -> bool:
 	if not r.is_repair() or inv.has_seen(r.repair):
 		return true
 	return Element.ALL.any(func(e: StringName) -> bool: return inv.has_seen(Element.variant(r.repair, e)))  # R89: only ever had with an element on
+
+
+## Whether `inv`'s player knows material `id`: he had it, or the ore it is the bar of. The same anvil melts that, and makes the sword of it in one press
+## (Chain): with the bar alone to unlock them an anvil told him of no sword, nor of silver gear, before he had melted one (docs/gameplay-design.md §3.5).
+static func knows(inv: Inventory, id: StringName) -> bool:
+	return inv.has_seen(id) or inv.has_seen(ore_of(id))
+
+
+## The ore that `bar` alone is melted from (&"": it is no bar).
+static func ore_of(bar: StringName) -> StringName:
+	if _ores.is_empty():
+		for r: Recipe in recipes():
+			if r.station == ANVIL and r.inputs.size() == 1 and not r.is_repair() and str(r.inputs[0].item).begins_with("ore_"):
+				_ores[r.output] = r.inputs[0].item
+	return _ores.get(bar, &"")
+
+
+static var _ores: Dictionary[StringName, StringName] = {}
 
 
 ## `rows` as a panel shows them to a player of `class_id`: his own weapon's first, then the rest as they were, the weapons that only other classes fight with

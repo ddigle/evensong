@@ -231,6 +231,9 @@ var _buffer_drink: int = 0  # the drink key
 var _buffer_skill: int = 0
 var _buffer_skill_key: int = -1
 var _buffer_skill_slot: int = -1
+var _skill_walk: int = 0  # so many ticks yet may a skill pressed on the walk wait for somebody it meets (HeldBlow.skill_waits)
+var _skill_walks: bool = false  # and does
+var _skill_stood: int = 0  # the ticks he has stood since
 const BUFFER_KEY_1: int = -2
 var _reeled: bool = false  # staggered when the last frame was made
 ## A press of the use button that was not for the held item: the HUD took it (take_use, read by the next make_frame), and the button is
@@ -273,6 +276,8 @@ var mark_provider: Callable = Callable()
 ## The fight of the map it is on (Main; Arena; a guest's: as he is shown it), for a skill that picks a foe at the press (Thief.pick) or lands on the
 ## ground (Skills.on_ground).
 var arena_provider: Callable = Callable()
+## The attack held down while he walks (HeldBlow).
+var held_blow: HeldBlow = HeldBlow.new()
 ## M9a: the skill the playing action is (&"" = none), its slot and the ally it goes to (node instance id, 0 = none).
 var action_skill: StringName = &""
 var action_skill_slot: int = -1
@@ -494,9 +499,11 @@ func pose_held() -> bool:
 	return _hold_to >= 0
 
 
-## The tick of the action under way that its picture shows, once a sync: its own, but for a pose that is held. What comes after that goes by the
+## The tick of the action under way that its picture shows, once a sync: its own, but for a snare's (Capture.seen_tick) and for a pose that is held. What comes after that goes by the
 ## faster and ends with the action, which knows nothing of it.
 func _shown_tick() -> int:
+	if action_anim == Config.CAPTURE_ANIM and Capture.is_snare(heard_item()):
+		return Capture.seen_tick(action_tick)
 	if _hold_to < 0 or action_tick < _hold_to:
 		return action_tick
 	if _hold > 0:
@@ -781,6 +788,9 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_keys_taken = -1
 	_hold_taken = use_held and (_press_taken or carrying_altar or (_hold_taken and not use_pressed))
 	use_pressed = use_pressed and not _press_taken
+	var mashes: bool = held_blow.mashes(use_pressed)
+	var fight: Arena = arena_provider.call() if (use_held or mashes or skill or skill_slot >= 0 or _buffer_skill > 0) and arena_provider.is_valid() else null
+	held_blow.watch(fight, sim_position)
 	_press_taken = false
 	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
 	# as pressed, so a refusal still shows).
@@ -809,18 +819,29 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			_buffer_skill = hold
 			_buffer_skill_key = skill_slot if skill_slot >= 0 else BUFFER_KEY_1
 			_buffer_skill_slot = inventory.selected
+			_skill_walk = HeldBlow.SKILL_TICKS if input != Vector2i.ZERO else 0
+			_skill_stood = 0
 		elif _buffer_skill_key == BUFFER_KEY_1 and _buffer_skill_slot != inventory.selected \
 				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
 			_buffer_skill = 0  # nor was that throw for this potion
 		var owes: bool = owes_swing(inventory.selected_stack())
 		var skill_waits: bool = _skill_waits()
-		if dash and _buffer_skill == 1:
+		if dash and (_buffer_skill == 1 or _skill_walks):
 			_buffer_skill = 0  # he gets away instead
 			skill_waits = false
-		var skill_fires: bool = not skill_waits and _buffer_fires(_buffer_skill, (act_ready or swing_over()) and not dash)
+		var over: bool = act_ready or swing_over()
+		_skill_stood = _skill_stood + 1 if input == Vector2i.ZERO else 0
+		if _skill_stood >= HeldBlow.STOOD_TICKS:
+			_skill_walk = 0  # here, then
+		if _skill_walk > 0:
+			_skill_walk -= 1
+			if _skill_walk == 0 and _skill_walks:
+				_buffer_skill = 0  # he did not come to anybody: it stays his
+		_skill_walks = not skill_waits and over and not dash and _skill_walks_on(fight, mouse)
+		var skill_fires: bool = not skill_waits and not _skill_walks and _buffer_fires(_buffer_skill, over and not dash)
 		skill = skill_fires and _buffer_skill_key == BUFFER_KEY_1
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
-		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 1 if skill_waits else 0)
+		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 1 if skill_waits or _skill_walks else 0)
 		# The dash wins a tick (PlayerSim), a skill key too: the click waits it out (a key refused starts nothing, so the click goes next).
 		var drink_waits: bool = _buffer_use == 1 and (_drink_waits() or owes)
 		if dash and _buffer_use == 1:
@@ -829,7 +850,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		# Nor does one start in the last ticks of the cooldown a key waits for: the skill would wait for the whole of it too.
 		var makes_way: bool = skill_waits and act_ready
 		aiming = aiming or use_held  # (he keeps facing the mouse)
-		use_held = use_held and not makes_way and not owes
+		use_held = use_held and not makes_way and not owes and not _skill_walks
 		# The drink key goes before a click (with the attack held down it is the drink that starts, not the next blow), and says at once what is against it.
 		if drink:
 			var why_not_heal: String = heal_refusal()
@@ -840,9 +861,9 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		if dash and _buffer_drink == 1:
 			_buffer_drink = 0
 		var heal_waits: bool = _buffer_drink == 1 and (skill_fires or makes_way or _heal_waits())
-		drink = not heal_waits and _buffer_fires(_buffer_drink, act_ready and not dash and not skill_fires and not makes_way)
+		drink = not heal_waits and _buffer_fires(_buffer_drink, over and not dash and not skill_fires and not makes_way)
 		_buffer_drink = 0 if drink else 1 if heal_waits else maxi(_buffer_drink - 1, 0)
-		use_pressed = not drink_waits and _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires and not makes_way and not owes)
+		use_pressed = not drink_waits and _buffer_fires(_buffer_use, (act_ready or over and _drinks_by_hand()) and not dash and not skill_fires and not makes_way and not owes)
 		_buffer_use = 0 if use_pressed else 1 if drink_waits else maxi(_buffer_use - 1, 0)
 	f.dash = dash
 	# F still held from before going down (a revive, the altar's lift) is no give-up: that takes a new press.
@@ -862,6 +883,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	aim_sector = Aim.sector(to_mouse, aim_sector) if Pad.points(self, mouse) else Aim.mouse_sector(sim_position, mouse, aim_sector)
 	aim_cell = Aim.target_cell(sim_position, aim_sector)
 	var free: bool = vitals.alive() and not mid_action()
+	var may_drink: bool = free or vitals.alive() and swing_over()
 	var selected: ItemStack = inventory.selected_stack()
 	throw_cell = TorchThrow.aimed(sim_position, mouse) if (_click_far if use_pressed else throws_far) and selected != null \
 			and selected.id == TorchThrow.TORCH and data != null and vitals.alive() and not carrying_altar and not ui_locked else TorchThrow.NOWHERE
@@ -918,7 +940,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			f.throw_to = Potions.throw_point(data, Combat.body_point(sim_position), mouse)
 		else:
 			potion_refused.emit("throw", why_throw)
-	elif free and drink:
+	elif may_drink and drink:
 		var why_heal: String = heal_refusal()
 		if why_heal.is_empty():
 			f.op = NetProtocol.Op.USE
@@ -926,9 +948,10 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			f.cell = aim_cell
 			f.anim = Config.DRINK_ANIM
 			f.item = inventory.stack_at(f.slot).id
+			f.cuts = mid_action()
 		else:
 			potion_refused.emit("drink", why_heal)
-	elif free and potions_on and use_pressed and selected != null and Potions.is_drink(selected.id):  # M11a: the meat too
+	elif may_drink and potions_on and use_pressed and selected != null and Potions.is_drink(selected.id):  # M11a: the meat too
 		var why_drink: String = Potions.drink_refusal(selected.id, selected.grade, vitals, meal)
 		if why_drink.is_empty():
 			f.op = NetProtocol.Op.USE
@@ -936,6 +959,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			f.cell = aim_cell
 			f.anim = Config.DRINK_ANIM
 			f.item = selected.id
+			f.cuts = mid_action()
 		else:
 			potion_refused.emit("drink", why_drink)
 	elif free and capture_on and use_pressed and selected != null and Capture.is_snare(selected.id):
@@ -989,7 +1013,9 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif free and gear_on and (use_pressed or use_held) and Gear.unusable(selected):
 		if use_pressed:
 			gear_refused.emit("use", Gear.WHY_BROKEN)  # M7a, Config.GEAR_BROKEN_UNUSABLE
-	elif free and (use_pressed or (use_held and not _hold_taken and Config.ACTION_REPEAT_WHILE_HELD)):
+	elif free and (use_pressed or (use_held and not _hold_taken and Config.ACTION_REPEAT_WHILE_HELD)) \
+			and not ((mashes or not use_pressed) and f.dir != Vector2i.ZERO \
+			and (held_blow.waits(fight, self, selected, f.aim, aim_cell) or RightTool.idle(data, sim_position, selected, aim_cell))):
 		var why_use: Array[String] = []
 		var anim: int = WorldItems.use_action(sim_position, inventory, inventory.selected, aim_cell, why_use)
 		if anim >= 0:
@@ -1533,6 +1559,7 @@ func clear_input_buffer() -> void:
 	_buffer_dash = 0
 	_buffer_skill = 0
 	_buffer_skill_key = -1
+	_skill_walks = false
 	_buffer_drink = 0
 
 
@@ -1545,17 +1572,28 @@ func _skill_waits() -> bool:
 		and Skills.refusal(self, slot) in ["", Skills.WHY_BUSY, Skills.WHY_COOLDOWN]
 
 
-## Whether the swing playing has landed, so that a skill may begin in the place of the rest of it (Config.SKILL_CUTS_SWING). A skill's own rest stays.
+## Whether the skill in the buffer, which could go now, is for somebody he still walks to.
+func _skill_walks_on(fight: Arena, mouse: Vector2) -> bool:
+	if not skills_on or _buffer_skill <= 0 or _skill_walk <= 0:
+		return false
+	var slot: int = _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
+	var id: StringName = Skills.slot_skill(self, slot)
+	if not id in HeldBlow.SKILLS or not Skills.refusal(self, slot) in ["", Skills.WHY_BUSY]:
+		return false
+	return held_blow.skill_waits(fight, self, id, _aim_at(mouse, false))
+
+
+## Whether the swing playing has landed, so that a skill or a drink may begin in the place of the rest of it (Config.SKILL_CUTS_SWING). Their own rest stays.
 func swing_over() -> bool:
 	return Config.SKILL_CUTS_SWING and mid_action() and action_skill.is_empty() and Combat.attack_for(action_item) != null and action_tick >= _lands_at(action_item)
 
 
-## The ticks the next swing still waits for what a skill cut off the last one. They run while he does nothing else; a blow he reels from ends them, as it
+## The ticks the next swing still waits for what a skill or a drink cut off the last one. They run while he does nothing else; a blow he reels from ends them, as it
 ## would have ended that swing. Each machine counts its own (never sent): a session's host by its clock, as the cooldowns (SessionHost._tick_skills).
 var owed: int = 0
 
 
-## A skill begins now in the place of the rest of the swing playing.
+## A skill or a drink begins now in the place of the rest of the swing playing.
 func owe() -> void:
 	owed = _busy_left()
 
@@ -1588,8 +1626,13 @@ func ready_soon(slot: int) -> bool:
 ## The same of a click with something to drink in hand. A weapon's does not wait: who clicks for each blow would strike once more after his last.
 func _drink_waits() -> bool:
 	var held: ItemStack = inventory.selected_stack()
-	return potions_on and (mid_action() or vitals.staggered()) and held != null and Potions.is_drink(held.id) \
-		and Potions.drink_refusal(held.id, held.grade, vitals, meal).is_empty()
+	return _drinks_by_hand() and (mid_action() and not swing_over() or vitals.staggered()) and Potions.drink_refusal(held.id, held.grade, vitals, meal).is_empty()
+
+
+## Whether what a click would use is drunk or eaten.
+func _drinks_by_hand() -> bool:
+	var held: ItemStack = inventory.selected_stack()
+	return potions_on and held != null and Potions.is_drink(held.id)
 
 
 ## Why the drink key would drink nothing now ("": it would).
@@ -1603,7 +1646,7 @@ func heal_refusal() -> String:
 
 ## The same of the drink key, a dash too. Not while he drinks: pressed twice in need it would take two.
 func _heal_waits() -> bool:
-	return (mid_action() and not _drinks() or vitals.staggered() or vitals.dashing()) and heal_refusal().is_empty()
+	return (mid_action() and not _drinks() and not swing_over() or vitals.staggered() or vitals.dashing()) and heal_refusal().is_empty()
 
 
 ## Whether the drink key was pressed and goes as soon as it can, for the HUD.
@@ -1613,7 +1656,7 @@ func waits_to_drink() -> bool:
 
 ## The skill slot whose key was pressed and goes as soon as it can (_skill_waits; -1: none), for the HUD.
 func waiting_skill() -> int:
-	if not _skill_waits():
+	if not _skill_waits() and not _skill_walks:
 		return -1
 	return _buffer_skill_key if _buffer_skill_key != BUFFER_KEY_1 else int(Skills.Slot.IDENTITY)
 
@@ -1670,9 +1713,15 @@ func show_head_name(name_text: String, near: bool, ink: Color = UiText.INK) -> v
 var felled_by: StringName = &""
 ## PROVISIONAL (docs/design/combat.md): what took the most in so many ticks before he fell is what put him down, not the last scratch.
 const FELLED_TICKS: int = 3 * 60
+## PROVISIONAL (docs/design/combat.md): who has not dashed in so many ticks before he fell is told that a dash goes through it (missed_the_dash).
+const DASH_KNOWN_TICKS: int = 10 * 60
+## And what no dash helps against: the ground, which one walks out of.
+const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits"]
 var _blows: Array[Blow] = []  # of the last FELLED_TICKS, the oldest first
 var _dealt: int = 0  # by the last take_hit that landed
 var _clock: int = 0
+var _up_at: int = 0  # the last tick he was on his feet
+var _dashed_at: int = -DASH_KNOWN_TICKS
 
 
 class Blow:
@@ -1712,6 +1761,15 @@ func struck_by(what: StringName, ev: int) -> void:
 func begin_tick() -> void:
 	tick_from = sim_position
 	_clock += 1
+	if vitals.alive():
+		_up_at = _clock
+	if vitals.dashing():
+		_dashed_at = _clock
+
+
+## Whether what put him down was a blow that he could have dashed through, and he had not dashed at all for a while.
+func missed_the_dash() -> bool:
+	return not felled_by in NO_DASH_HELPS and _up_at - _dashed_at >= DASH_KNOWN_TICKS
 
 
 ## One simulation tick with an 8-way input (-1/0/1 per axis) and nothing else (the M1 frame: no

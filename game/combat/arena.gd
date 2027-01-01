@@ -3945,6 +3945,7 @@ func _has_turn(h: HereticSim) -> bool:
 func _start_attack(h: HereticSim, d: Vector2) -> void:
 	h.state = HereticSim.State.ATTACK
 	h.state_ticks = 0
+	h.untried = false
 	h.losses = 0
 	h.spoiled.clear()
 	h.gulped = false
@@ -4270,6 +4271,7 @@ func _shoot_bolt(h: HereticSim, dir: Vector2) -> void:
 func _spit(h: HereticSim) -> void:
 	for dir: Vector2 in spit_dirs(h):
 		var b: BossFight.Bolt = _bolt_of(h, dir)
+		b.meant_for = h.target_id if h.has_target else 0
 		spits.append(b)
 		if logging:
 			shot_events.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.SPIT))  # 2-4a
@@ -4833,11 +4835,7 @@ func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[B
 ## Audit 1211: nothing between = Combat.ground_clear (a middle left at feet flush on a wall's line, or a player standing there, still counts).
 func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: bool = false) -> void:
 	for p: Player in players:
-		if not p.vitals.alive() or p.sim_position.distance_to(fire.pos) > fire.radius:
-			continue
-		if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
-			continue
-		if not Combat.ground_clear(data, fire.pos, p.sim_position):
+		if not p.vitals.alive() or not _burns_at(fire, p.sim_position):
 			continue
 		var pid: int = p.get_instance_id()
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
@@ -4857,6 +4855,16 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 		p.struck_by(StringName(key), ev)
 		if ev & PlayerSim.DOWNED:
 			count("downed")
+
+
+func _burns_at(fire: Fire, feet: Vector2) -> bool:
+	return feet.distance_to(fire.pos) <= fire.radius and (Config.HERETIC_ENTERS_LIGHT or not in_light(feet)) and Combat.ground_clear(data, fire.pos, feet)
+
+
+## Whether `p` stands in a fire or a pool that will hurt him and have him reel (a pool has not who is steady, Gear.steady).
+func burns(p: Player) -> bool:
+	return fires.any(func(f: Fire) -> bool: return _burns_at(f, p.sim_position)) or not (p.gear_on and Gear.steady(p.inventory)) \
+			and pools.any(func(f: Fire) -> bool: return not f.rising() and _burns_at(f, p.sim_position))
 
 
 ## 2-3 (BossFight._step_bolt adapted): one tick of a crossbow bolt: its speed in steps of at most Config.SHOT_STEP_PX; a tile that stops a
@@ -4925,12 +4933,25 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			count("player_hits_dodged")
 			near_miss(p)
 			b.dodged[pid] = true
+		if Config.SPIT_BURSTS_BLOATED and b in spits and _in_belly(b):
+			return
 	if b.owed >= 1.0:
 		b.owed -= 1.0
 	else:
 		b.left -= 1
 	if b.left <= 0:
 		_stop_bolt(b, "spent")
+
+
+## Config.SPIT_BURSTS_BLOATED: whether spit `b` has come to a bloated one, in which it ends. (A guest's machine does not ask: no spit it flies by itself is in
+## `spits`, and it is told where each ended.)
+func _in_belly(b: BossFight.Bolt) -> bool:
+	for h: HereticSim in heretics:
+		if h.kind == HereticSim.BLOATED and h.alive() and not h.untried and Combat.shot_hits_body(b.pos, h.pos) and _gets_at(b.pos, h.pos):
+			_stop_bolt(b, "foe")
+			hit_heretic(h, h.hp, b.meant_for)
+			return true
+	return false
 
 
 func _stop_bolt(b: BossFight.Bolt, why: String) -> void:
@@ -4993,6 +5014,16 @@ func _lay_fire(feet: Vector2, damage: int, ticks: int = 0) -> void:
 ## Whether the elite of the first dungeon whose drops begin at serial `serial` has iron on it (Config.ELITE_IRON_ONE_IN), mixed as Element.elite_crystal is.
 static func iron_on(serial: int) -> bool:
 	return absi(hash(Vector2i(serial, Config.ELITE_IRON_ONE_IN))) % Config.ELITE_IRON_ONE_IN == 0
+
+
+## `n` of `item` on tile `c`, or as near to it as one may lie (MAX_DROPS: not at all).
+func drop_on(c: Vector2i, item: StringName, n: int) -> void:
+	if data.drops.size() + drops_due.size() >= Config.MAX_DROPS:
+		count("drops_lost")
+		return
+	var free: Vector2i = WorldItems.bag_cell(data, spawn_feet(c))
+	drops_due.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, n, ItemDB.normalize_grade(item),
+		(c if free == Walls.NO_CELL else free) * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2))))
 
 
 ## 2-3 (● §9 R70 "정예는 … 보상이 더 크다"): an elite killed leaves Config.HERETIC_ELITE_DROPS on its tile (the bag's tile rule, a creature's

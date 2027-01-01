@@ -56,6 +56,7 @@ const LEAF_OTHER: Vector3 = Vector3(0.9, 1.7, 1.0)
 const CHIP_OTHER: Vector3 = Vector3(0.66, 0.66, 0.7)
 static var _bits: Dictionary[int, ShaderMaterial] = {}
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
+const SPARED: float = 0.5  ## PROVISIONAL (judges; three quarters and all of it looked yellow there): so much of the sun whoever stands on feet keeps in the shade: at noon a dark cloak was lost in it
 const TURN_NO_MORE: float = 0.8  ## PROVISIONAL (by eye): from the dusk (0.5) to here the figures' shadows on the old maps go back to their flat cards'
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
 const CAVE_LAMP_GAIN: float = 4.6
@@ -114,8 +115,8 @@ const EASE_MOST: float = 2.0
 const NEW_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.5, 0.5, 0.45, 0.45]
 const NEW_BARE: int = 4
 const NEW_LOW: float = 0.5
-## R130: a picture in whole dots (MapCam.dotted) is as large as its dots make it, whatever the step is, and has no blur, so it has steps of its own: the sun's shadows with a
-## plain edge and no leaf cut finer (DOT_PLAIN, cuts_dots; not in a wide dungeon, where there are neither), the cheap one without the glow (DOT_CHEAP), and larger dots (DOT_LARGER, MapCam.larger).
+## R130: a picture in whole dots (MapCam.dotted) is as large as its dots make it, whatever the step is, and has no blur, so it has steps of its own: no leaf
+## cut finer (DOT_PLAIN, cuts_dots; not in a wide dungeon, where none is), the cheap one without the glow (DOT_CHEAP), and larger dots (DOT_LARGER, MapCam.larger).
 ## That shows less of the world, so it is the last. PROVISIONAL (docs/design/art.md).
 const DOT_PLAIN: int = 1
 const DOT_CHEAP: int = 2
@@ -193,6 +194,7 @@ var debris: Debris3D
 var cards: Cards3D
 var walls: Walls3D
 var ghost: Ghost3D
+var warn: DeepWarn  # the warnings over the ground where it is not a wide dungeon's floor, which has its own (Deep3D.warn); with the next
 var aim_mark: AimMark3D  # these two only through a camera of whole dots (MapCam.dotted), else null
 var burning: BurningGround3D
 var our_rings: OurRings3D
@@ -212,12 +214,14 @@ var crumbs: Crumbs3D  # null on the surface
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
 var ward: Ward3D
+var snare: Snare3D
 var shower: Array[Star3D] = []  # on the night many fall (StarShower)
 var road: Road3D  # as well
 var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
 var rite: Rite3D
 var raised: Raise3D
+var more_ring: MoreRing3D
 var fall: Fall3D
 var glints: Glints3D
 var stuck: Stuck3D
@@ -521,6 +525,11 @@ func _start() -> void:
 		crumbs.setup(world.data, ground)
 	else:
 		_build_wood()
+	if MapCam.now.dotted and delve == null:
+		warn = DeepWarn.new()
+		add_child(warn)
+		warn.over(ground)
+		DeepWarn.tells = true
 	solids.players = cards.players
 	var d: WorldData = world.data
 	solids.burnt = func(foot: Vector2) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, Vector2i(((foot - Vector2(0.0, 1.0)) / Config.TILE).floor())) == WorldData.PLACEABLE_BURNT
@@ -558,6 +567,9 @@ func _start() -> void:
 	raised = Raise3D.new()
 	add_child(raised)
 	raised.setup(ground, rite)
+	more_ring = MoreRing3D.new()
+	add_child(more_ring)
+	more_ring.setup(ground)
 	glints = Glints3D.new()
 	add_child(glints)
 	glints.setup(ground, func() -> float: return _hour)
@@ -580,6 +592,9 @@ func _start() -> void:
 	takes = Takes3D.new()
 	add_child(takes)
 	takes.setup(ground, func() -> float: return _hour)
+	snare = Snare3D.new()
+	add_child(snare)
+	snare.setup(ground)
 	ward = Ward3D.new()
 	add_child(ward)
 	ward.setup(ground)
@@ -649,6 +664,8 @@ func _start() -> void:
 	_ease_begin()
 	_set_low()
 	Opening.at("3D: camera, lens, village finished")
+	add_child(Ready3D.new())  # last: the light picture, where it was picked, has thrown away what was ready by now
+	Opening.at("3D: what a fight will draw")
 
 
 ## Lets go of what was kept of a map that is not there any more (another world was loaded), or of everything.
@@ -819,7 +836,7 @@ func _stop(for_good: bool = false) -> void:
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	BossFightView.up_of = Callable()
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
-	if MapCam.now.share > 0.0:
+	if for_good:
 		set_kinds()
 	MapCam.use(MapCam.OLD)
 	_lay_out()
@@ -837,6 +854,7 @@ func _stop(for_good: bool = false) -> void:
 	debris = null
 	rite = null
 	raised = null
+	more_ring = null
 	fall = null
 	glints = null
 	stuck = null
@@ -849,6 +867,9 @@ func _stop(for_good: bool = false) -> void:
 	cards = null
 	walls = null
 	ghost = null
+	if warn != null:
+		DeepWarn.tells = false
+	warn = null
 	aim_mark = null
 	burning = null
 	our_rings = null
@@ -864,6 +885,7 @@ func _stop(for_good: bool = false) -> void:
 	weather = null
 	star = null
 	ward = null
+	snare = null
 	shower.clear()
 	feast = null
 	wild = null
@@ -935,6 +957,8 @@ func _set_low() -> void:
 	altar_lamp.shadow_enabled = whole and town == null
 	if MapCam.now.share > 0.0:
 		set_ways()
+	else:
+		set_kinds()
 	if town != null:
 		env.ssao_enabled = false
 		town.set_cheap(bare(), cam)
@@ -948,9 +972,28 @@ static func set_ways(shade: bool = true, blur: bool = true) -> void:
 	set_kinds(shade and plain_shade(), blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
 
 
-## Whether the sun's shadows have a plain edge on this step.
+## Whether the sun's shadows on a new map have a plain edge: where the light picture was picked, and in the straight look on the later steps. Not on those of the
+## turned one: there it saved nothing to speak of (the Surface on 12-31: 0.02 of 8 ms), and the change has every 3D pipeline made again (_tell_edge), in a fight too.
 static func plain_shade() -> bool:
-	return _is_new() and (low or eased >= (DOT_PLAIN if MapCam.now.dotted else NEW_PLAIN_SHADE))
+	return _is_new() and (low or not MapCam.now.dotted and eased >= NEW_PLAIN_SHADE)
+
+
+static var _edge: int = -1  # the quality of the sun's shadows the engine has (_tell_edge); -1: the project's, for it was told none yet
+static var edges_told: int = 0  # so often it was told one
+
+
+## Each time the engine is told this, the same as it has or not, it throws away all the 3D pipelines it has made, and makes them again for the next picture: up
+## to 200 of them on the desktop, some tens of ms, each time somebody went down into a dungeon or came up. So only what is new to it: between two maps nothing, but where one of them has an edge
+## of its own (plain_shade: in the straight look their steps differ).
+static func _tell_edge(edge: RenderingServer.ShadowQuality) -> void:
+	var has: int = _edge
+	if has < 0:
+		has = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality")
+	if edge == has:
+		return
+	_edge = edge
+	edges_told += 1
+	RenderingServer.directional_soft_shadow_filter_set_quality(edge)
 
 
 ## The engine's ways with the sun's shadows and its own blur, that hold for all it draws: only the new maps have this blur, so it is the quickest there, which is not
@@ -960,7 +1003,7 @@ static func set_kinds(plain_shade: bool = false, quick_blur: bool = false, box: 
 	var blur: RenderingServer.DOFBlurQuality = ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_bokeh_quality")
 	var shape: RenderingServer.DOFBokehShape = ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_bokeh_shape")
 	var jitter: bool = ProjectSettings.get_setting("rendering/camera/depth_of_field/depth_of_field_use_jitter")
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD if plain_shade else soft)
+	_tell_edge(RenderingServer.SHADOW_QUALITY_HARD if plain_shade else soft)
 	RenderingServer.camera_attributes_set_dof_blur_quality(RenderingServer.DOF_BLUR_QUALITY_VERY_LOW if quick_blur else blur, jitter)
 	RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_BOX if box else shape)
 
@@ -1530,6 +1573,7 @@ func _follow(delta: float) -> void:
 	splash.follow(fight, ground)
 	for b: Burst3D in bursts:
 		b.view = shots
+		b.hero = hero
 		b.follow(fight, ground)
 		flat.tell_signs(b.told())
 	casts.follow(fight, main.choice_plays(), delta)
@@ -1543,7 +1587,8 @@ func _follow(delta: float) -> void:
 		_dusk.visible = true
 	ghost.data = world.data
 	ghost.deep = delve != null
-	ghost.threat = delve != null and delve.warn.warns
+	var signs: DeepWarn = delve.warn if delve != null else warn
+	ghost.threat = signs != null and signs.warns
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
 	ghost.point(main.marker, world.data)
 	flat.tell_signs(ghost.told())
@@ -1606,6 +1651,8 @@ func _follow(delta: float) -> void:
 		var planks: Rect2 = ground.decks[_decked]
 		_decked += 1
 		_sign_sheet(Rect2(planks.position + Vector2(0, 4), planks.size - Vector2(0, 8)), Ground3D.DECK_TOP)
+		if warn != null:
+			warn.raised(planks)
 	if look.share == 0.0:
 		_over.position = cards.lies(flat.above_corner + Vector2(flat.size) / 2.0)
 	cam.position = cards.eye
@@ -1655,6 +1702,8 @@ func _follow(delta: float) -> void:
 		_follow_shower(middle, view_px)
 	if ward != null:
 		ward.follow(HereticKindsView.shown_arena())
+	if snare != null:
+		snare.follow(fight.herd if fight != null else null, delta * Config.NET_TICK_RATE, cards)
 	if road != null:
 		road.follow(main.road_wanted + main.lamps_out)
 		for foot_px: Vector2 in main.lamp_evening.waves:
@@ -1675,14 +1724,19 @@ func _follow(delta: float) -> void:
 		_shine(ground.at(hero), delta)
 	elif cave != null:
 		_shadows(at)
+	if warn != null:
+		warn.follow(HereticKindsView.shown_arena(), hero, casts.lit, false)
 	if aim_mark != null:
 		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat, ghost.place(), ghost.may(), ghost.home())
 		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
 		burning.follow(fight, flat)
-		our_rings.follow(fight, flat, cards, main.prayer_view if main.current_map == Config.MAP_SURFACE else null, main.ghost)
+		our_rings.follow(fight, flat, cards, main.prayer_view if main.current_map == Config.MAP_SURFACE else null, main.ghost,
+			shots.boss_view if shots != null else null)
 		pools.follow(fight, flat)
 	if raised != null:
 		raised.follow(world.raise_view if is_instance_valid(world.raise_view) else null, flat)
+	if more_ring != null:
+		more_ring.follow(main.ambush_ring, main.current_map, main.ticks_run(), flat, delta)
 	_calm_folk(delta)
 	_mark_lamps()
 
@@ -1711,6 +1765,12 @@ func _darken(share: float) -> void:
 	env.ambient_light_energy = _plain.y * (1.0 - share)
 
 
+## card.gdshader's folk_spared at this hour (0 day, 0.5 dusk, 1 night): by the moon nobody is spared, whoever goes in the dark is to be dark; nor `below`, where
+## there is no sun, nor in the other looks.
+static func spared_at(hour: float, below: bool) -> float:
+	return 0.0 if below or not MapCam.now.dotted else SPARED * clampf(2.0 - 2.0 * hour, 0.0, 1.0)
+
+
 ## The hour and every lamp as the flat game's Lighting has them.
 func _light(_delta: float) -> void:
 	var l: Lighting = world.lighting
@@ -1727,6 +1787,7 @@ func _light(_delta: float) -> void:
 		if town == null:  # else Town3D.air_into's. By this night's faint moon nobody turns to it (card.gdshader): his own lamp would light one side of him
 			var turning: float = smoothstep(TURN_NO_MORE, 0.5, hour) if sun.visible and sun.shadow_enabled else 0.0
 			RenderingServer.global_shader_parameter_set(&"town_sun", sun.global_basis.z * turning)
+		RenderingServer.global_shader_parameter_set(&"folk_spared", spared_at(hour, cave != null))
 		_set_sky()
 	if casts.dark != _dark:
 		_darken(casts.dark)

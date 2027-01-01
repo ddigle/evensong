@@ -68,6 +68,8 @@ const HALOS: String = "halos.gdshader"
 ## What leaves a warning on the ground in sight (told.gdshaderinc): the low plants, the grass between the stones, and the shade of the trees.
 const TOLD: Array[String] = [BEDS, "tuft.gdshader", "sprigs.gdshader", POOLS]
 const POOLS: String = "pools.gdshader"
+## The shade at the feet of houses, things and stones: what darkens the ground lies under the fog, as the figures' own does (FootShade3D).
+const FEET: Array[String] = ["foot.gdshader", "under.gdshader", "rock_foot.gdshader"]
 const BEDS: String = "plants.gdshader"
 ## How high the land is: told.gdshaderinc's names, and POOLS's.
 const TOLD_LAND: Dictionary[StringName, StringName] = {&"told_land": &"ground", &"told_box": &"box", &"told_hill": &"hill"}
@@ -130,6 +132,7 @@ var _ground: Ground3D
 var scarecrow: Piece
 var scarecrow_new: Callable = Callable()
 var _scarecrow_gone: bool = false
+static var _pools_on_folk: Shader
 ## Of TOLD, its materials (Flat3D.tell_signs).
 var told: Array[ShaderMaterial] = []
 ## Of its low plants: what gives way to who walks there.
@@ -227,6 +230,13 @@ static func middle_of(data: WorldData) -> Vector3:
 	return Vector3(at.x, 0.0, at.y / Ground3D.A)
 
 
+## Of FEET: under the fog, where one sheet of it lies over the whole picture.
+static func _lay_low(g: GeometryInstance3D) -> void:
+	var m: ShaderMaterial = g.material_override as ShaderMaterial
+	if MapCam.now.dotted and m != null and m.shader.resource_path.get_file() in FEET:
+		g.sorting_offset = FootShade3D.BEFORE_FOG
+
+
 ## Lays it on the village of `data`.
 func setup(data: WorldData) -> void:
 	name = &"Town3D"
@@ -252,7 +262,10 @@ func setup(data: WorldData) -> void:
 			_far.append(n)
 		if g != null and g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and g.material_override is BaseMaterial3D:
 			g.material_override = shade
-		if g == null or g.material_override == null or known.has(g.material_override):
+		if g == null or g.material_override == null:
+			continue
+		_lay_low(g)
+		if known.has(g.material_override):
 			continue
 		known[g.material_override] = true
 		var m: ShaderMaterial = g.material_override as ShaderMaterial
@@ -277,6 +290,8 @@ func setup(data: WorldData) -> void:
 		for what: StringName in TOLD_LAND:
 			if land.get_shader_parameter(TOLD_LAND[what]) != null:
 				m.set_shader_parameter(what, land.get_shader_parameter(TOLD_LAND[what]))
+	if land != null and MapCam.now.dotted and not CliOptions.current().bench_without.has("folk"):
+		_spare_folk(land)
 	if MapCam.now.turns != 0:
 		_hang_air()
 	if Tower3D.is_there():
@@ -288,6 +303,23 @@ func setup(data: WorldData) -> void:
 		for k: int in range(pieces.size() - 1, -1, -1):
 			pieces[k].node.owner = null
 			scene.remove_child(pieces[k].node)
+
+
+## The trees' shade (`pools`) is laid over the finished picture, the folk in it too, on top of the sun's shadow: laid once more where their cards' mark is
+## (Cards3D._marking), it gives them back as much of it as they keep of the sun (View3D.SPARED).
+func _spare_folk(pools: ShaderMaterial) -> void:
+	if _pools_on_folk == null:
+		_pools_on_folk = Shader.new()
+		_pools_on_folk.code = pools.shader.code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode read, compare_equal, 1;\n#define ON_FOLK").replace(
+			"#include \"", "#include \"res://view3d/town/")
+	var on: ShaderMaterial = pools.duplicate() as ShaderMaterial
+	on.shader = _pools_on_folk
+	pools.next_pass = on
+	for all: Array[ShaderMaterial] in [_mats, _far_mats, told] as Array[Array]:
+		if all.has(pools):
+			all.append(on)
+	if pools.has_meta(&"hours"):
+		on.set_meta(&"hours", pools.get_meta(&"hours"))
 
 
 ## The light in the air of every lamp, as the turned look has it.

@@ -1,0 +1,145 @@
+class_name HeldBlow
+extends RefCounted
+## The attack held down while he walks (docs/design/combat.md, "누른 채 다가가기", ○): his next basic blow by hand waits, and he walks on, for as long as it would
+## meet nobody and nothing. A blow holds the feet till it ends (Config.ACTION_LOCKS_MOVEMENT) and a held button began the next one in the same tick, so who held
+## it from three tiles off stood where he was and cut the air, and never came to one that keeps its distance. Who clicks as fast as he can did the same: a click
+## so soon after the last one (MASH_TICKS) is the button held on.
+## And whatever his weapon, in a fire or a pool on the ground he walks out first: that has him reel every half second, each blow begun in between held him there
+## for the next, and so he never came out of it ("불에서 먼저 나온다").
+##   not      a click by itself (it swings at once, as ever), nor the button held while he stands still
+##   nor      elsewhere what flies (a bow, a staff), nor what is no weapon (an axe, a hoe)
+## A skill by hand (SKILLS) whose key he presses as he walks waits the same way, but for SKILL_TICKS at the most ("걸으며 누른 스킬"): it holds the feet too, and
+## pressed two tiles too early it was gone for as long as it takes to be ready again, and had met nobody. Its slot is framed the while (Player.waiting_skill).
+## Asked by the machine whose hand it is as it makes its frame (Player.make_frame): of a frame without a blow nobody else hears, so no rule and no wire knows.
+
+## PROVISIONAL: how long it watches a foe's walk to say where it will be as the blade comes down (ticks): a step of its eight ways, not a flinch.
+const WATCH_TICKS: int = 6
+## PROVISIONAL: and that it may be so much nearer the end of his reach than it is (px): what it does in the meantime nobody knows.
+const SPARE_PX: float = 2.0
+## Farther off than this (px) nobody is watched: no weapon by hand reaches half of it.
+const NEAR_PX: float = 80.0
+## PROVISIONAL: a click less than this after the one before (ticks) is no blow he timed: the quickest of them lasts longer.
+const MASH_TICKS: int = 24
+## The swings. Not the ground slam: waiting, it pushed them off at the edge of its circle before they had begun to strike.
+const SKILLS: Array[StringName] = [Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Skills.SWEEP]
+## PROVISIONAL: how long one waits (ticks), and for whom: as far off as he walks to in that time (px). Then the key is let go, and the skill is still his: a swing of
+## its own so long after the press would be nobody's.
+const SKILL_TICKS: int = 90
+const SKILL_NEAR_PX: float = 112.0
+## PROVISIONAL: who has let go of the walk keys for so long (ticks) means it for where he stands: from one way to another they are up for less.
+const STOOD_TICKS: int = 6
+
+static var off: bool = false  # the tests and the bots: as it was
+
+var _walks: Dictionary[int, PackedVector2Array] = {}  # by a foe's id, an animal's below 0: where it was, the oldest first
+var _since: int = MASH_TICKS  # ticks since he clicked
+var _mashes: bool = false
+
+
+## A tick of his hand; `clicks`: the button went down in it. Whether the last click was the button held on, and that not long ago.
+func mashes(clicks: bool) -> bool:
+	_since = mini(_since + 1, MASH_TICKS)
+	if clicks:
+		_mashes = _since < MASH_TICKS
+		_since = 0
+	return _mashes and _since < MASH_TICKS
+
+
+## A tick of his, his feet at `at`; `a`: the fight of his map while the button is held or mashed, else null.
+func watch(a: Arena, at: Vector2) -> void:
+	var walks: Dictionary[int, PackedVector2Array] = {}
+	if a == null:
+		_walks.clear()
+		return
+	for h: HereticSim in a.heretics:
+		if h.alive() and h.pos.distance_squared_to(at) < NEAR_PX * NEAR_PX:
+			walks[h.id] = _on(h.id, h.pos)
+	for c: CreatureSim in a.hunted():
+		if c.alive() and c.pos.distance_squared_to(at) < NEAR_PX * NEAR_PX:
+			walks[-1 - c.id] = _on(-1 - c.id, c.pos)
+	_walks = walks
+
+
+func _on(id: int, pos: Vector2) -> PackedVector2Array:
+	var walk: PackedVector2Array = _walks.get(id, PackedVector2Array())
+	walk.append(pos)
+	if walk.size() > WATCH_TICKS + 1:
+		walk.remove_at(0)
+	return walk
+
+
+## Whether the next blow of `p` with `held` along aim code `aim`, for tile `cell`, waits.
+func waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i) -> bool:
+	var item: StringName = held.id if held != null else &""
+	var blow: Combat.Attack = Combat.attack_of(p, item)
+	if off or a == null or blow == null:
+		return false
+	if a.burns(p):
+		return true
+	if blow.kind != Combat.Kind.MELEE:
+		return false
+	if Farming.is_harvest_swing(a.data, item, cell) or Combat.is_mining_swing(a.data, item, cell):
+		return false
+	var dir: Vector2 = Combat.aim_vector(aim)
+	var ticks: int = Combat.impact_tick(item) / (Config.THIEF_PACE if Thief.blades(p, item) else 1)
+	for h: HereticSim in a.heretics:
+		if h.alive() and (h.rooted() and BladeWall.next_to(Aim.feet_cell(h.pos), cell) or _meets(a, p, dir, h.id, h.pos, blow, ticks)):
+			return false
+	for c: CreatureSim in a.hunted():
+		if c.alive() and _meets(a, p, dir, -1 - c.id, c.pos, blow, ticks):
+			return false
+	return not BladeWall.stands_in(a, p.sim_position, dir, blow.reach, blow.arc_deg, cell)
+
+
+## Whether skill `id`, its key down on the walk, waits: somebody he sees is near whom it does not meet yet, and nobody whom it does, nor a loose roof to shake.
+## Sooner than a blow: it goes as soon as somebody walks into it by the time it comes down.
+func skill_waits(a: Arena, p: Player, id: StringName, aim: int) -> bool:
+	if off or a == null or not id in SKILLS:
+		return false
+	var dir: Vector2 = Combat.aim_vector(aim)
+	var reach: float = Skills.num_f(id, "reach_px")
+	var arc: float = Skills.num_f(id, "arc_deg") + BladeWall.SPARE_DEG
+	if BladeWall.stands_in(a, p.sim_position, dir, reach, arc, Walls.NO_CELL):
+		return false
+	if LooseRoof.SHAKERS.has(id) and a.roof != null and not a.roof.felt(a.data, p.sim_position, Skills.num_f(id, LooseRoof.SHAKERS[id])).is_empty():
+		return false
+	var near: bool = a.boss != null and a.boss.in_circle(p.sim_position, SKILL_NEAR_PX)
+	for h: HereticSim in a.heretics:
+		if h.alive() and _sees(a, p, h.pos):
+			near = true
+			if _comes_under(a, p, dir, h.id, h.pos, reach, arc, Skills.num_i(id, "impact") * Config.ACTION_FRAME_TICKS):
+				return false
+	for c: CreatureSim in a.hunted():
+		if c.alive() and _sees(a, p, c.pos):
+			near = true
+			if _comes_under(a, p, dir, -1 - c.id, c.pos, reach, arc, Skills.num_i(id, "impact") * Config.ACTION_FRAME_TICKS):
+				return false
+	return near
+
+
+func _sees(a: Arena, p: Player, pos: Vector2) -> bool:
+	return pos.distance_to(p.sim_position) < SKILL_NEAR_PX and Combat.line_clear(a.data, Combat.body_point(p.sim_position), Combat.body_point(pos))
+
+
+## `ticks` from now, walking on as it does.
+func _comes_under(a: Arena, p: Player, dir: Vector2, id: int, pos: Vector2, reach: float, arc: float, ticks: int) -> bool:
+	var on: Vector2 = _goes(id, pos) * ticks
+	var there: Vector2 = pos + on
+	if on.dot(pos - p.sim_position) < 0.0 and pos.distance_to(p.sim_position) <= reach:
+		there = pos  # it comes to him, and goes no farther than that
+	return Combat.melee_hits(a.data, p.sim_position, dir, there, reach - (SPARE_PX if there != pos else 0.0), arc)
+
+
+## How it walks (px a tick).
+func _goes(id: int, pos: Vector2) -> Vector2:
+	var walk: PackedVector2Array = _walks.get(id, PackedVector2Array())
+	return (pos - walk[0]) / (walk.size() - 1) if walk.size() > 1 else Vector2.ZERO
+
+
+## It is under his blade now, and walking on as it does it will be when that comes down. To the side he is not so strict: the mouse is on its way too.
+func _meets(a: Arena, p: Player, dir: Vector2, id: int, pos: Vector2, blow: Combat.Attack, ticks: int) -> bool:
+	var arc: float = blow.arc_deg + BladeWall.SPARE_DEG
+	if not Combat.melee_hits(a.data, p.sim_position, dir, pos, blow.reach, arc):
+		return false
+	var on: Vector2 = _goes(id, pos) * ticks
+	return (pos + on).distance_to(p.sim_position) <= blow.reach - SPARE_PX or on.dot(pos - p.sim_position) <= 0.0

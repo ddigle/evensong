@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_ring()
 	_check_north()
 	_check_told()
+	_check_spare()
 	_check_beds()
 	_check_air()
 	await _check_let_go()
@@ -100,6 +101,18 @@ func _check_veil() -> void:
 			return
 	var code: String = FileAccess.get_file_as_string(SHADERS + "veil.gdshaderinc")
 	check(code.count("i < 10") == 2 and not code.contains("i < 9"), "and all of them are gone through")
+	for f: String in ["house", "shed", "chapel", "chapel_stand"]:
+		var at: String = FileAccess.get_file_as_string(SHADERS + f + ".gdshader")
+		check(at.contains("float sawn = house_left(VERTEX, INV_VIEW_MATRIX, FRAGCOORD.xy);") and at.contains("if (sawn == 0.0) { discard; }") and at.count("*= sawn") == 2 and not at.contains("house_near("), "%s: cut by house_left, darker where it is cut" % f)
+	var low: PackedFloat64Array = _numbers("veil.gdshaderinc", "WG")
+	var top: PackedFloat64Array = _numbers("veil.gdshaderinc", "WT")
+	for i: int in 10:
+		check(top[i] > low[i] + 1.0, "house %d goes from its ridge down to its floor" % i)
+	# the number of its building is laid over how far its window is open, 4 for each, and everybody takes it off again; a shadow's own look is never cut
+	check(code.contains("own_ + 4.0 * which_") and code.contains("open_ = mod(open_, 4.0);") and code.contains("mod(veil_b, 4.0) < 0.02") and code.contains("int(veil_b / 4.0) - 1"), "the building's number")
+	check(code.contains("|| dot(inv[2].xyz, LOOK_FROM) < 0.995) return 1.0;"), "a shadow stays whole")
+	var goes: PackedFloat64Array = _numbers("veil.gdshaderinc", "GOES")
+	check(goes.size() == 2 and goes[0] < 0.5 and goes[1] > 0.5, "what goes at once goes while the house does")
 	_near([x[9], z[9]], [TOWER.x + 1.5 - l.land.middle.x - 0.5, TOWER.y + 1.0 - l.land.middle.y - 0.5], "the bell tower's place")
 	for i: int in 9:
 		var c: Vector2i = Vector2i((Vector2(x[i], z[i]) + l.land.middle + Vector2(0.5, 0.5)).floor())
@@ -348,6 +361,25 @@ func _check_told() -> void:
 	var field: String = FileAccess.get_file_as_string("res://view3d/card.gdshader")
 	check(FileAccess.get_file_as_string("res://view3d/town/told.gdshaderinc").count("if (!signs_any)") == 2, "and none asks while there is none")
 	check("warned.gdshaderinc" in field and "warned(ground_behind(spot, " in field, "and the field's grass, where it is after it is turned")
+
+
+## The trees' shade lies over the whole picture: laid once more where the folk's mark is, it gives them back their part of it, and goes with the hours as the first.
+func _check_spare() -> void:
+	var t: Town3D = Town3D.new()
+	var pools: ShaderMaterial = ShaderMaterial.new()
+	pools.shader = load("res://view3d/town/pools.gdshader") as Shader
+	pools.set_shader_parameter(&"crown", 0.5)
+	pools.set_meta(&"hours", {"crown": [0.5, 0.2, 0.0]})
+	t._mats.append(pools)
+	t.told.append(pools)
+	t._spare_folk(pools)
+	var on: ShaderMaterial = pools.next_pass as ShaderMaterial
+	check("stencil_mode read, compare_equal, 1;\n#define ON_FOLK" in on.shader.code and not "#include \"cam" in on.shader.code, "it is laid on the folk alone")
+	check_eq(on.get_shader_parameter(&"crown"), 0.5, "as deep as the first")
+	check_eq(on.get_meta(&"hours"), pools.get_meta(&"hours"), "and by the same hours")
+	check(t._mats.has(on) and t.told.has(on) and not t._far_mats.has(on), "whoever tells the first tells it too")
+	check(not "stencil_mode" in pools.shader.code, "and the first is as it was: it asks for nobody")
+	t.free()
 
 
 ## The village's beds give way to who walks there as the field's grass does, told by the same feet; only where the picture is drawn in dots.

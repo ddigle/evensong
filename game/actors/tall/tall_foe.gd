@@ -26,6 +26,8 @@ static var _elites: Dictionary[StringName, Array] = {}
 ## How high over his feet he stands and how high his arm goes (px).
 var stands: int = 0
 var raised: int = 0
+## How much of him is over the ground (0 .. 1).
+var risen: float = 1.0
 var _was: Vector2 = Vector2.INF
 
 
@@ -95,7 +97,8 @@ func show_sim(h: HereticSim, pose: String, side: int, off: Vector2) -> void:
 	elif pose == "hurt" and idles:
 		to += thrown(side, 0.0 if h.stunned() else float(h.state_ticks) / HereticSim.hurt_ticks())
 	_dark = h.spent
-	put(m, _frame(h, m, name_of, sheet.row_in(m, side)), side, LOAD if h.laden and h.alive() else TallSheet.NONE, to, falls, -off.y / DOT)
+	put(m, _frame(h, m, name_of, sheet.row_in(m, side)), side, LOAD if h.laden and h.alive() else TallSheet.NONE, to, falls, -off.y / DOT,
+		ceili((1.0 - risen) * sheet.top))
 	if h.kind == HereticSim.ROOT:
 		var down: Vector2 = Heretic.root_down()  # the dark under it is laid on the map, as far from its node as its picture is
 		_aside = down.x

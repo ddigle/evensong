@@ -12,6 +12,7 @@ func run() -> Array[String]:
 	_check_buried()
 	_check_slot()
 	_check_words()
+	_check_held()
 	await _check_game()
 	return failures
 
@@ -227,3 +228,92 @@ func _check_game() -> void:
 	_lay(d, at, "nothing")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+# --- the tool held down while he walks (RightTool.idle) ----------------------------------------------------------------
+
+const TICK: float = 1.0 / Config.NET_TICK_RATE
+var _swings: int = 0
+var _idle: int = 0  # of those, with nothing there for it
+
+
+## Lit grass, a player with `item` on HERE, and what his swings do done to the ground as the game does it.
+func _worker(item: StringName) -> Player:
+	var d: WorldData = WorldData.new(OPEN)
+	d.map_id = Config.MAP_SURFACE
+	for y: int in OPEN.y:
+		for x: int in OPEN.x:
+			d.set_terrain(Vector2i(x, y), Terrain.GRASS)
+	d.altar_rect = Rect2i(HERE + Vector2i(3, -4), Vector2i(2, 2))
+	var farm: Farm = Farm.new(d)
+	var woods: Forest = Forest.new(d)
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(d, "paladin", _feet(HERE))
+	p.inventory.slots[0] = ItemStack.new(item, 1, 0)
+	p.inventory.selected = 0
+	_swings = 0
+	_idle = 0
+	p.action_started.connect(func(_i: StringName, _a: int, c: Vector2i) -> void:
+		_swings += 1
+		_idle += int(RightTool.idle(d, p.sim_position, p.inventory.slots[0], c)))
+	p.action_impact.connect(func(_i: StringName, _a: int, c: Vector2i) -> void:
+		var edits: Array[EditLog.WorldEdit] = woods.chop(p.sim_position, p.inventory, item, c).edits if item == &"axe" \
+			else farm.till(p.sim_position, c).edits if item == &"hoe" else farm.water(p.sim_position, c).edits
+		for e: EditLog.WorldEdit in edits:
+			EditLog.apply_to_data(d, e))
+	add_node(p)
+	return p
+
+
+## `n` ticks with the button held, pressed on the first and then each `every` ticks (0: never again), the walk keys at `dir`, the mouse `to` from his feet.
+func _work(p: Player, n: int, dir: Vector2i, to: Vector2, every: int = 0) -> void:
+	for t: int in n:
+		p.begin_tick()
+		p.tick_controls(dir, p.sim_position + to, true, t == 0 or every > 0 and t % every == 0, every == 0, TICK)
+
+
+func _check_held() -> void:
+	var ahead: Vector2 = Vector2(20, 0)
+	for item: StringName in [&"hoe", &"watering_can", &"axe"] as Array[StringName]:
+		for every: int in [0, 10] as Array[int]:
+			var said: String = "%s %s" % [item, "held" if every == 0 else "clicked and clicked"]
+			var p: Player = _worker(item)
+			var row: Array[Vector2i] = [HERE + Vector2i(3, 0), HERE + Vector2i(4, 0), HERE + Vector2i(5, 0), HERE + Vector2i(6, 0)]
+			if item == &"axe":
+				row = [HERE + Vector2i(5, 0)]
+				_lay(p.data, row[0], "tree")
+			elif item == &"watering_can":
+				for c: Vector2i in row:
+					p.data.set_terrain(c, Terrain.SOIL)
+			_work(p, 420, Vector2i.RIGHT, ahead, every)
+			var left: Array = row.filter(func(c: Vector2i) -> bool: return Forest.is_tree(p.data, c) if item == &"axe" else Farming.till_refusal(p.data, _feet(c + Vector2i.LEFT), c).is_empty() \
+				if item == &"hoe" else Farming.field_at(p.data, c) == null or not Farming.field_at(p.data, c).wet)
+			check(left.is_empty(), "%s as he walks: all of it is done (left %s)" % [said, left])
+			check(_idle <= 1, "%s: nothing but the press itself is in vain (%d of %d)" % [said, _idle, _swings])
+			_done_with(p)
+	# open grass has something for the hoe on each tile: each once, and he gets on
+	var q: Player = _worker(&"hoe")
+	_work(q, 200, Vector2i.RIGHT, ahead)
+	check(q.sim_position.x > _feet(HERE).x + 3 * Config.TILE and _swings >= 4 and _idle == 0, "a hoe held on open grass: a furrow as he walks (%d swings, %d in vain, %.0f px)" % [_swings, _idle, q.sim_position.x - _feet(HERE).x])
+	_done_with(q)
+	# to the right in the turned picture is across the map's tiles: he gets on there as well
+	q = _worker(&"hoe")
+	_work(q, 260, Vector2i(1, -1), Vector2(20, -20))
+	check(q.sim_position.x > _feet(HERE).x + 2 * Config.TILE and _swings >= 5 and _idle == 0, "across the tiles: a furrow two wide, and on (%d swings, %d in vain)" % [_swings, _idle])
+	_done_with(q)
+	# who stands still, and who clicks once, has what he had
+	for item: StringName in [&"hoe", &"watering_can", &"axe"] as Array[StringName]:
+		var long: int = Player.action_ticks(ItemDB.get_def(item).action)
+		var p: Player = _worker(item)
+		p.data.set_terrain(EAST, Terrain.SOIL if item == &"hoe" else Terrain.GRASS)
+		_work(p, 3 * long, Vector2i.ZERO, ahead)
+		check_eq(_swings, 3, "%s held, he stands: swing upon swing, whatever is there" % item)
+		_work(p, 60, Vector2i.RIGHT, ahead, 30)
+		check(_swings > 3, "%s, a click by itself: a swing at once" % item)
+		_done_with(p)
+
+
+func _done_with(p: Player) -> void:
+	p.get_parent().remove_child(p)
+	p.free()

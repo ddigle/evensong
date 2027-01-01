@@ -138,6 +138,7 @@ func _check_game(turned: bool) -> void:
 		check_eq(tree.root.content_scale_size, Vector2i(640, 360) if turned else Config.VIEW_SIZE, "map %d: the screen's layout" % map)
 		await _check_cards(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		_check_sign_dots(view, "map %d%s" % [map, ", turned" if turned else ""], turned)
+		_check_warns(main, view, turned)
 		if map == Config.MAP_SURFACE:
 			await _check_fine(main, view, "turned" if turned else "straight")
 			await _check_signs(main, view, turned)
@@ -145,6 +146,15 @@ func _check_game(turned: bool) -> void:
 			await _check_thin(main, view, turned)
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
+	for light: bool in [true, false] as Array[bool]:  # the light picture, whose edge is not the project's, and the full one
+		View3D.low = light
+		main.travel(Config.MAP_SURFACE)
+		await _a_while(3)
+		var told: int = View3D.edges_told
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_SURFACE, Config.MAP_DUNGEON] as Array[int]:
+			main.travel(map)
+			await _a_while(3)
+		check_eq(View3D.edges_told, told, "turned %s, light %s: down and up again, and the engine keeps the pipelines it has made" % [turned, light])
 	if turned:  # another world whose village is still read: he may walk in the dark, by the keys of what he will see; and he gives it up
 		view._stop()
 		check(MapCam.now == MapCam.OLD, "setup: nothing is shown")
@@ -218,6 +228,33 @@ func _check_signs(main: Main, view: View3D, turned: bool) -> void:
 	check_eq(int(main.player.effect_marks.position.y) + EffectMarks.MARK_Y + EffectMarks.SIZE, EffectMarks.FABLE_BOTTOM, "%s: over his head, and a friend's bar, not twice as high" % where)
 	a.heretics.clear()
 	main.player.vitals.buff_ticks = 0
+	main.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## A foe's warning is drawn alike wherever the picture is of whole dots (DeepWarn), and the flat game's own of it rests then; what gives way to it is told where it is.
+func _check_warns(main: Main, view: View3D, turned: bool) -> void:
+	var where: String = "map %d, turned %s" % [main.current_map, turned]
+	var w: DeepWarn = view.delve.warn if view.delve != null else view.warn
+	check_eq([w != null, DeepWarn.tells], [turned or view.delve != null, turned or view.delve != null], "%s: who draws the warnings" % where)
+	check(view.warn == null or view.delve == null, "%s: never both" % where)
+	if view.warn == null:
+		return
+	var a: Arena = main.arenas[main.current_map]
+	a.heretics.clear()
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	view.warn.follow(a, Vector2.INF, 0.0, false)
+	check(not view.warn.warns and view.warn.mask.signs.is_empty(), "%s: nobody threatens" % where)
+	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(60, 0), HereticSim.CROSSBOW)
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = 8
+	h.attack_dir = Vector2.LEFT
+	view.warn.follow(a, Vector2.INF, 0.0, false)
+	check(view.warn.warns and view.warn.multimesh.visible_instance_count >= 1, "%s: the bolt's way" % where)
+	check_eq(view.warn.mask.signs.size(), view.warn.multimesh.visible_instance_count, "%s: told to all that gives way" % where)
+	check(view.warn.material_override.render_priority > view.aim_mark.ring.material_override.render_priority, "%s: over his own ring" % where)
+	a.heretics.clear()
+	view.warn.follow(a, Vector2.INF, 0.0, false)
+	check(view.warn.mask.signs.is_empty(), "%s: and over" % where)
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 
 
@@ -375,7 +412,7 @@ func _check_sack(main: Main, view: View3D, where: String) -> void:
 	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, had))
 
 
-## A machine this is too much for: the shadows' edge goes, the glow, and last, where the window has dots to spare, their number. "가볍게" is all of it.
+## A machine this is too much for: the leaves' halves go, the glow, and last, where the window has dots to spare, their number. "가볍게" is all of it.
 func _check_steps(view: View3D, where: String) -> void:
 	const DUE: float = 1000.0 / 60.0
 	var glows: bool = view.env.glow_enabled
@@ -394,6 +431,7 @@ func _check_steps(view: View3D, where: String) -> void:
 				check(view.env.glow_enabled == (glows and View3D.eased < View3D.DOT_CHEAP) and View3D.cheap() == (View3D.eased >= View3D.DOT_CHEAP), "%s: step %d and the glow" % [where, View3D.eased])
 				check(MapCam.larger == (MapCam.LARGER if View3D.eased == View3D.DOT_LARGER else 1.0), "%s: step %d and the dots" % [where, View3D.eased])
 				check_eq(View3D.cuts_dots(), View3D.eased < View3D.DOT_PLAIN, "%s: step %d and the leaves' halves" % [where, View3D.eased])
+				check(not View3D.plain_shade(), "%s: step %d and the shadows' edge, whose change would halt the game" % [where, View3D.eased])
 		check_eq(seen, range(last + 1).filter(func(step: int) -> bool: return view.delve == null or step != View3D.DOT_PLAIN), "%s: %s, one step after the other" % [where, window])
 		View3D.eased = 0
 		view._ease_begin()

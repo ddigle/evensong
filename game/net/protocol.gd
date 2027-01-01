@@ -753,11 +753,12 @@ const SHOT_EVENTS_MAX: int = 255
 ## SHRINE_CRIES (ShrineWatch): a small shrine or the first dungeon's altar was struck, its first tile; said to who is near.
 ## FELLED: for the machine of the one whose slot is the number, who has just gone down: the "tile" is by what (SessionHost.FELLED_WHYS). No line of its own:
 ## the one over his down bars says it.
+## AMBUSH_MORE: the ring an ambush won leaves (Ambush.Ring), its room's middle; which of them and how many waves it has called (Ambush.told_of).
 enum Note { AMBUSHED, AMBUSH_BEATEN, TOMB_WARNED, TOMB_OPENED, TOMB_WON, RUNNER_RUNS, RUNNER_CAUGHT, RUNNER_CAME,
 	MEAL_REFUSED, CALL_STANDS, CALL_PAID, CALL_REFUSED, CALL_WON, CALL_SHARE_LEFT,
 	CHAPEL_SEEN, CHAPEL_BROKEN, CHAPEL_DONE,
 	PROCESSION_COMES, PROCESSION_PRAYS, PROCESSION_STOPPED, PROCESSION_DONE, PROCESSION_NONE, DAY_MARK_FELL,
-	CAME_TO_NOTHING, PACK_HOWLS, HAULER_RUNS, HAULER_CAUGHT, HAULER_GONE, PACK_DEN, DEN_QUIET, DEER_PASS, SHRINE_CRIES, FELLED }
+	CAME_TO_NOTHING, PACK_HOWLS, HAULER_RUNS, HAULER_CAUGHT, HAULER_GONE, PACK_DEN, DEN_QUIET, DEER_PASS, SHRINE_CRIES, FELLED, AMBUSH_MORE }
 const NOTE_SIZE: int = 8
 const NOTE_NOWHERE: int = 0xFFFF
 ## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
@@ -872,7 +873,7 @@ class InputFrame:
 	var skill: StringName = &""
 	var skill_slot: int = -1
 	var skill_target: int = 0
-	## Resolved, not sent: that skill begins in the place of the rest of a swing (Player.swing_over).
+	## Resolved, not sent: that skill, or a drink, begins in the place of the rest of a swing (Player.swing_over).
 	var cuts: bool = false
 	## M11b: the creature a snare is thrown at (Creatures.by_id). M11c: sent with a CAPTURE; the host looks it up itself.
 	var capture_id: int = 0
@@ -3856,10 +3857,11 @@ static func foe_bolt_of(b: BossFight.Bolt, sub: int) -> ShotEvent:
 	return e
 
 
-## Its end on host tick `tick`, where it is, why (Bolt.stopped_by; one that stopped by nothing is "gone").
+## Its end on host tick `tick`, where it is, why (Bolt.stopped_by; one that stopped by nothing is "gone"; a spit in a bloated one's belly, "foe", goes as one that came to its end:
+## a guest sees it splash there).
 static func foe_bolt_end_of(b: BossFight.Bolt, tick: int) -> ShotEvent:
 	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT_END, b.id, tick, b.pos)
-	var why: int = FOE_BOLT_STOPS.find(b.stopped_by)
+	var why: int = FOE_BOLT_STOPS.find("spent" if b.stopped_by == "foe" else b.stopped_by)
 	e.why = why if why >= 0 else FOE_BOLT_STOPS.find("gone")
 	if b.stopped_by == "struck":
 		e.owner = b.knocked_by

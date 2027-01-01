@@ -296,6 +296,24 @@ func _one(id: int) -> Heretic:
 	return v
 
 
+## A root that comes up: as much of it as is over the ground, the top first, its foot where it will stand.
+func _check_rising(v: Heretic, h: HereticSim) -> void:
+	var line: float = v.tall.body().position.y + v.tall.body().region_rect.size.y
+	var whole: Rect2 = v.tall.body().region_rect
+	var at: Vector2 = v.tall.body().position
+	var feet: Vector3 = v.tall.feet()
+	for up: float in [0.0, 0.25, 0.7, 1.0] as Array[float]:
+		v.risen = up
+		v.show_sim(h)
+		var b: Sprite2D = v.tall.body()
+		check(b.visible == (up > 0.0), "%.2f of it: seen" % up)
+		if b.visible:
+			check(b.region_rect.position == whole.position and absf(b.region_rect.size.y - whole.size.y * up) <= 1.0, "%.2f of it, from the top (%s of %s)" % [up, b.region_rect, whole])
+			check(is_equal_approx(b.position.y + b.region_rect.size.y, line) and b.position.x == at.x, "%.2f of it: down to the ground and no farther" % up)
+		check(v.tall.feet() == feet, "its shade lies where it will stand")
+	check(v.tall.body().region_rect == whole and v.tall.body().position == at, "up, it is as it was")
+
+
 ## Every kind, with what its blow is: seen to land when it does, and no error in whatever it does.
 func _check_kinds() -> void:
 	for kind: StringName in Config.HERETIC_KINDS:
@@ -308,6 +326,8 @@ func _check_kinds() -> void:
 		var aside: float = v.tall._aside
 		var feet: Vector2 = v.position + MapCam.now.on_map(Vector2(aside, -v.tall.feet().z))
 		check(feet.distance_to(h.pos) < 1.5 and (kind == HereticSim.ROOT or aside == 0.0), "a %s's feet are where the rules have them (%s)" % [kind, feet - h.pos])
+		if kind == HereticSim.ROOT:
+			_check_rising(v, h)
 		h.state = HereticSim.State.ATTACK
 		h.attack_dir = Vector2.RIGHT
 		for t: int in ([0, h.telegraph() - 1, h.telegraph()] if kind != HereticSim.BLOATED else [0, h.telegraph() - 1]) as Array[int]:  # that is gone then

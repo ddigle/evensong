@@ -40,11 +40,21 @@ const int LIES = 16;    // Decor3D.PRESSED
 uniform vec4 lies[LIES];    // what lies in the grass: x and z in the world, and how far the grass is down there (0 .. 1)
 uniform int lies_n = 0;
 const float CLEAR = 0.15;    // PROVISIONAL (by eye): so far (units) before his own shadow he is lit
+global uniform float folk_spared;    // how much of the sun whoever stands on feet keeps in the shade of what else stands about (View3D.SPARED)
+varying flat float spared;
 varying flat vec4 box;
 varying float beside;    // how far from the middle of his feet (units, in the world)
 varying vec3 spot;    // where in the world this dot of a MultiMesh's card is: VERTEX is where it would be before the card is turned
 varying flat float root;    // how high its foot is
 varying flat vec2 stands;    // the px its foot is on (of a MultiMesh too, whose NODE_POSITION_WORLD is the whole's)
+
+const vec2 FLAKE = vec2(7.0, 5.0);    // PROVISIONAL (by eye): so wide and so high (dots) a flake is of what goes to ash. Dot by dot it was grey noise
+float flakes(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	vec4 h = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 43758.5);
+	return clamp((mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y) - 0.5) * 1.4 + 0.5, 0.0, 1.0);
+}
 
 void vertex() {
 	NORMAL = normalize(vec3(0.0, 0.75, 0.66));
@@ -88,6 +98,7 @@ void vertex() {
 		VERTEX.x *= fine ? 1.0 - 0.65 * max(low, down_) : 1.0;    // smaller, not flat: pressed flowers lay round his feet like plates
 	}
 	beside = 0.0;
+	spared = turns.y > 0.0 ? folk_spared : 0.0;
 	vec2 turned = vec2(0.0);
 	bool sunny = IN_SHADOW_PASS && PROJECTION_MATRIX[3][3] > 0.5;    // the sun's map, not a lamp's
 	float turning = turns.y * min(length(town_sun), 1.0);
@@ -165,9 +176,11 @@ void fragment() {
 	if (!IN_SHADOW_PASS && bit_of > veil.x && UV.y * box.w >= veil.y && !outline(ivec2(bare), ivec4(box))) {
 		discard;
 	}
-	if (gone > 0.0) {    // px by px, the upper ones first
+	if (gone > 0.0) {    // px by px, a figure of fine ones a flake at a time, the upper ones first
 		vec2 bit = floor(px) - box.xy;
-		float last = 0.75 * fract(sin(dot(bit, vec2(12.99, 78.23))) * 43758.5) + 0.25 * bit.y / box.w;
+		float grit = fract(sin(dot(bit, vec2(12.99, 78.23))) * 43758.5);
+		bool lumps = look_dots > 1.5 && as_far > 0.0 && coarse <= 0.0;
+		float last = (lumps ? 0.15 * grit + 0.6 * flakes(bit / FLAKE) : 0.75 * grit) + 0.25 * bit.y / box.w;
 		if (last < gone) {
 			discard;
 		}
@@ -202,4 +215,11 @@ void fragment() {
 	}
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
+}
+
+// The engine's own (diffuse_lambert_wrap), but for what `spared` keeps of the sun.
+void light() {
+	float open = LIGHT_IS_DIRECTIONAL ? mix(ATTENUATION, 1.0, spared) : ATTENUATION;
+	float wrap = (1.0 + ROUGHNESS) * (1.0 + ROUGHNESS);
+	DIFFUSE_LIGHT += LIGHT_COLOR * (max((dot(NORMAL, LIGHT) + ROUGHNESS) / wrap, 0.0) / PI * open);
 }

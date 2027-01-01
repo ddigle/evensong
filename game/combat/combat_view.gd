@@ -264,6 +264,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 			if _fade_new and not force and arena.map_id == Config.MAP_SURFACE:
 				_fade_in(node)  # R83 (night-4): one spawned on screen no longer pops up
 		node.show_prayer(HereticKindsView.prayer(arena) if h == praying else -1.0)
+		node.risen = SaintView.risen(arena.boss, h.pos) if h.kind == HereticSim.ROOT else 1.0
 		node.show_sim(h)
 		node.visible = h.kind != &"root" or not SaintView.below(arena.boss, h.pos)  # 2-3: one the saint called comes up inside its roots
 	for id: int in heretics.keys():
@@ -399,13 +400,15 @@ static func _aside(s: Arena.Shot, players: Array[Player]) -> Vector2:
 
 ## The same of what `p` throws from `origin`: from the hand he throws with.
 static func thrown_aside(p: Player, origin: Vector2) -> Vector2:
-	if p == null or p.character.tall == null:
-		return Vector2.ZERO
+	return off(p.sim_position, origin, throwing_hand(p)) if p != null and p.character.tall != null else Vector2.ZERO
+
+
+## Where the hand is from which `p`, who has a tall figure, throws (px from his feet, in the picture).
+static func throwing_hand(p: Player) -> Vector2:
 	var from: Vector2 = p.character.tall.muzzle() if p.character.tall.seen_move() == TallActs.THROW else Vector2.INF  # of another movement it is his weapon's end
-	if from == Vector2.INF:
-		var way: int = p.character.side if p.character.side >= 0 else WayShown.OF_FACING[p.character.direction]
-		from = HANDS[way] * TallSheet.DOT
-	return off(p.sim_position, origin, from)
+	if from != Vector2.INF:
+		return from
+	return HANDS[p.character.side if p.character.side >= 0 else WayShown.OF_FACING[p.character.direction]] * TallSheet.DOT
 
 
 ## What is left of `from` (thrown_aside) at `pos` of the way: it comes onto its line in SHOT_EASE_PX, or by where it lands.
@@ -521,10 +524,9 @@ func _cuts(b: Arena.Burst) -> bool:
 func _show_burst_ground(b: Arena.Burst, n: Node2D, sprite: Sprite2D, sheet: StringName) -> void:
 	var row: Array = SkillVfx.GROUND[sheet]
 	var strip: StringName = row[0]
-	var far: float = row[1]
 	var scale: float = SkillVfx.scale_for(sheet, b.radius)
-	var lands: Vector2 = (Combat.aim_vector(b.aim) * far * scale).round()
-	var on: Vector2 = n.position + lands
+	var on: Vector2 = SkillVfx.lands(b)
+	var lands: Vector2 = on - n.position
 	if not n.get_meta(BLADE, false):  # the blade goes round the striker
 		n.position = on
 		sprite.position -= MapCam.now.in_picture(lands).round()
@@ -538,6 +540,7 @@ func _burst_ground(b: Arena.Burst, at: Vector2) -> Node2D:
 	if n == null:
 		n = _sprite_node("BurstGround_%d" % b.id, _ground_layer())
 		burst_grounds[b.id] = n
+	(n.get_node(^"Sprite") as Sprite2D).visible = not OurRings3D.has_blow(b.kind)
 	n.position = at
 	return n
 

@@ -163,7 +163,8 @@ func ready_all() -> void:
 	var at: Vector2 = Vector2.ZERO if View3D.live == null else View3D.live.main.player.position
 	var one: Array[Node3D] = [mark(Mark.CIRCLE, at, 0.1, Vector3.ZERO), beam(Beam.PILLAR, over(at), Vector2(0.1, 0.1), Vector3.ZERO),
 		solid(sword_mesh(), over(at, -1.0), 0.02), solid(_spires[0], over(at, -1.0), 0.02), bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1}),
-		bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1, "solid": true, "box": Vector3.ONE * 0.1}), mend(at, 0.1)]
+		bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1, "solid": true, "box": Vector3.ONE * 0.1}),
+		bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1, "ring": 0.1}), mend(at, 0.1)]  # from a ring they fly by another shader than out of a box
 	one[-1].position.y -= 1.5
 	for r: Array in HERD:
 		var kind: StringName = r[0]

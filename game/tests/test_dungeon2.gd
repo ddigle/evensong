@@ -32,6 +32,7 @@ func run() -> Array[String]:
 	_check_bloated()
 	_check_bloated_south_wall()
 	_check_burst_foes()
+	_check_spit_in_belly()
 	_check_pool_clearing()
 	_check_pool_clearing_south_wall()
 	_check_root()
@@ -43,6 +44,7 @@ func run() -> Array[String]:
 	_check_art_seam()
 	_check_session()
 	await _check_main()
+	await _check_belly_note()
 	await _check_format3()
 	SaveWorldTest._remove_dir(_dir)
 	for n: Node in _nodes:
@@ -605,6 +607,67 @@ func _check_burst_foes() -> void:
 		check(not body.alive() and hurt.hp < hurt.max_hp(), "setup: it burst beside the root (by itself: %s)" % by_itself)
 		check_eq([hurt.threat_of(p.get_instance_id()), hurt.threat_of(other.get_instance_id())], [0, 0 if by_itself else body.num_i("damage")],
 			"by itself %s: whose burst it is" % by_itself)
+
+
+## Config.SPIT_BURSTS_BLOATED: a root's spit ends in the bloated one that stands between it and whom it spits at, who takes nothing of it; that one swells and bursts, for
+## him. Another foe there, or a bloated one beside the way, and it goes on to him.
+func _check_spit_in_belly() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for row: Array in [[HereticSim.BLOATED, 0.0, true], [HereticSim.BLOATED, 30.0, false], [HereticSim.ROOT, 0.0, false], [HereticSim.HOUND, 0.0, false]]:
+		var kind: StringName = row[0]
+		var beside: float = row[1]
+		var ends: bool = row[2]
+		var what: String = "%s %d px beside its way" % [kind, beside]
+		var a: Arena = K.kind_arena(d)
+		var root: HereticSim = a.spawn_heretic(C.feet(Vector2i(8, 10)), HereticSim.ROOT)
+		var p: Player = player(d, "paladin", root.pos + Vector2(120, 0))
+		var between: HereticSim = a.spawn_heretic(root.pos + Vector2(60, beside), kind)
+		between.elite = true
+		between.hp = between.max_hp()
+		a.stun_heretic(between, 100000)
+		var ps: Array[Player] = [p]
+		var spit: BossFight.Bolt = null
+		for i: int in 400:
+			K.ticks(a, ps, 1)
+			spit = a.spits[0] if spit == null and not a.spits.is_empty() else spit
+			if spit != null and spit.done:
+				break
+		check(spit != null and spit.done, "%s: setup: it spat" % what)
+		check_eq(spit.stopped_by, "foe" if ends else "player", "%s: where the spit ends" % what)
+		check_eq(NetProtocol.FOE_BOLT_STOPS[NetProtocol.foe_bolt_end_of(spit, 1).why], "spent" if ends else "player", "%s: as a guest is told (\"gone\" has no splash)" % what)
+		check_eq(p.vitals.hp, Config.PLAYER_HP_MAX - (0 if ends else root.num_i("damage")), "%s: what he takes of it" % what)
+		check_eq([between.alive(), between.burst_in > 0, a.stat("elite_kills")], [not ends, ends, int(ends)], "%s: whether it swells, one elite killed" % what)
+		check(not ends or between.killer == p.get_instance_id() and absf(spit.pos.x - between.pos.x) <= Config.BODY_HIT_RADIUS_PX + 2.0, "%s: for him, and in its belly (%s)" % [what, spit.pos])
+		K.ticks(a, ps, between.num_i("death_swell") + 1 if ends else 1)
+		check_eq([a.stat("bodies_burst"), a.pools.size()], [int(ends), int(ends)], "%s: and it bursts as a killed one" % what)
+	# The last of an ambush (HereticSim.untried) lets it by till it has begun an attack.
+	for tried: bool in [false, true]:
+		var a3: Arena = K.kind_arena(d)
+		var spits: HereticSim = a3.spawn_heretic(C.feet(Vector2i(8, 10)), HereticSim.ROOT)
+		var p3: Player = player(d, "paladin", spits.pos + Vector2(120, 0))
+		var last: HereticSim = a3.spawn_heretic(spits.pos + Vector2(60, 0), HereticSim.BLOATED)
+		last.untried = true
+		if tried:
+			a3._start_attack(last, Vector2.RIGHT)
+		a3.stun_heretic(last, 100000)
+		for i: int in 400:
+			K.ticks(a3, [p3] as Array[Player], 1)
+			if p3.vitals.hp < Config.PLAYER_HP_MAX or not last.alive():
+				break
+		check_eq([last.alive(), p3.vitals.hp < Config.PLAYER_HP_MAX], [not tried, not tried], "an ambush's last, its first attack begun: %s" % tried)
+	# A spit whose root fell meanwhile is his still.
+	var a2: Arena = K.kind_arena(d)
+	var far: HereticSim = a2.spawn_heretic(C.feet(Vector2i(8, 10)), HereticSim.ROOT)
+	var p2: Player = player(d, "paladin", far.pos + Vector2(120, 0))
+	var body: HereticSim = a2.spawn_heretic(far.pos + Vector2(80, 0), HereticSim.BLOATED)
+	a2.stun_heretic(body, 100000)
+	for i: int in 400:
+		K.ticks(a2, [p2] as Array[Player], 1)
+		if not a2.spits.is_empty():
+			a2.hit_heretic(far, 999, 0)
+		if not body.alive():
+			break
+	check(not far.alive() and body.killer == p2.get_instance_id(), "the root dead, its spit still counts for him it was meant for")
 
 
 ## Audit 1211 #3, #23: against blocking tiles to the south (walked flush: the feet on their tile line). A bloated one's burst hurts the player
@@ -1262,6 +1325,41 @@ func _check_main() -> void:
 
 static func corrupted_by(d: WorldData, zone: int) -> int:
 	return d.layers[WorldData.Layer.CORRUPTION].count(zone)
+
+
+## The solo game says once what it was when a root's spit burst a bloated one, and only of one in his sight (Main._note_belly).
+func _check_belly_note() -> void:
+	var main: Main = await _open(["--world=Belly", "--no-save", "--test-no-spawns", "--class=paladin"])
+	main.travel(Config.MAP_DUNGEON2)
+	main.ensure_combat(Config.MAP_DUNGEON2)
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	var at: Vector2 = main.player.sim_position
+	var far: Vector2 = a.boss.sim.home
+	for row: Array in [[far, "foe", 0], [at, "player", 0], [at, "foe", 1], [at, "foe", 1]]:
+		var where: Vector2 = row[0]
+		var root: HereticSim = a.spawn_heretic(where, HereticSim.ROOT)
+		a._start_attack(root, Vector2.RIGHT)
+		a._spit(root)
+		var spit: BossFight.Bolt = a.spits[-1]
+		main.combat_views[Config.MAP_DUNGEON2].sync(main.players_on(Config.MAP_DUNGEON2))
+		a._stop_bolt(spit, str(row[1]))
+		a.spits.clear()
+		main.combat_views[Config.MAP_DUNGEON2].sync(main.players_on(Config.MAP_DUNGEON2))
+		main._guide_tick()
+		check_eq(main.hud._note_texts.count(NamesKo.SPIT_BURST), row[2], "a spit that ended by \"%s\" %s: said so often" % [row[1], "far off" if where == far else "in sight"])
+	# A guest's machine hears only that it came to its end, and sees who stands there.
+	var view: HereticKindsView = main.combat_views[Config.MAP_DUNGEON2].kinds_view
+	for kind: StringName in [HereticSim.HOUND, HereticSim.BLOATED]:
+		a.heretics.clear()
+		a.spawn_heretic(at, kind)
+		var heard: BossFight.Bolt = BossFight.Bolt.new()
+		heard.stopped_by = "spent"
+		for up: float in [0.0, Config.BODY_HIT_HEIGHT_PX - 2.0]:
+			heard.pos = at + Combat.lifted(up) - Combat.lifted(Config.SHOT_DRAW_LIFT_PX)
+			check_eq(view.in_belly(heard), kind == HereticSim.BLOATED, "a guest: a spit that ended %.0f px up a %s" % [up, kind])
+		heard.pos = at + Vector2(60, 0)
+		check(not view.in_belly(heard), "a guest: one that ended beside a %s" % kind)
+	_quit(main)
 
 
 ## The format 3 fixture opened offline: its spread goes on as saved beside the new source. The seal broken, the second entrance spreads and the

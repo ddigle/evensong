@@ -72,6 +72,7 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 			radius = 0.0 if is_nan(radius) else radius
 			var where: Burst3D.Where = row[4] if row.size() > 4 else Burst3D.Where.MIDDLE
 			var rows: int = Burst3D.SHAPES if where == Burst3D.Where.RIM or where == Burst3D.Where.FRONT else 1
+			rows = {"flare": 2, "blaze": 3}.get(sheet, rows)  # struck and spent; the flames' heights
 			check_eq(Vector2i(ShotArt.sheet(sheet).get_size()), Vector2i(Burst3D.COLUMNS, rows) * int(cell * MapCam.DOTS_PX), "%s: by the same cells" % sheet)
 			check(foot + radius * sin(MapCam.MA.angle) < cell / 2.0 and radius < cell / 2.0, "%s: its circle has room" % sheet)
 	a.bursts.clear()
@@ -84,7 +85,7 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 		var flat: Sprite2D = view.bursts[b.id].get_node(^"Sprite") as Sprite2D
 		check(flat.visible == (not look.dotted or b.kind != Arena.BurstKind.BODY_BURST), "the old strip, but not where it is drawn anew (%d)" % b.kind)
 		if b.kind == Arena.BurstKind.BODY_BURST:
-			check(view.burst_grounds.has(b.id) and view.burst_grounds[b.id].visible, "the ring on the ground is there in every look")
+			check(view.burst_grounds.has(b.id) and (view.burst_grounds[b.id].get_node(^"Sprite") as Sprite2D).visible != look.dotted, "and its ring on the ground (OurRings3D)")
 	var sack: Burst3D = add_node(Burst3D.new(Arena.BurstKind.BODY_BURST)) as Burst3D
 	var stands: float = Burst3D.OF[sack.kind][0][2]
 	sack.follow(a, ground)
@@ -98,6 +99,41 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 	dug.follow(a, ground)
 	check_eq(dug.cells, PackedInt32Array([0]) if look.dotted else PackedInt32Array(), "the ground that breaks open, and no other burst")
 	check((view.bursts[a.bursts[-1].id].get_node(^"Sprite") as Sprite2D).visible != look.dotted, "its strip elsewhere")
+	a.bursts.pop_back()
+	a.boss = BossFight.new()  # a root the saint calls breaks the same ground open
+	for age: int in [0, Config.SKILL_BURST_TICKS - 1, Config.SKILL_BURST_TICKS]:
+		var f: BossFight.Flash = BossFight.Flash.new()
+		f.what = &"rise"
+		f.age = age
+		f.pos = C.feet(Vector2i(30 + age, 16))
+		a.boss.flashes.append(f)
+	var slam: BossFight.Flash = BossFight.Flash.new()
+	slam.what = &"slam"
+	a.boss.flashes.append(slam)
+	dug.follow(a, ground)
+	check_eq(dug.cells, PackedInt32Array([0, Burst3D.COLUMNS - 1]) if look.dotted else PackedInt32Array(), "a called root's, as long as any other, and no other blow's")
+	check((SaintView.rise_sprite(a.boss.flashes[0]) == null) == look.dotted, "the large roots round it are of the other looks")
+	check(SaintView.below(a.boss, a.boss.flashes[0].pos) != look.dotted, "and hide it there")
+	var ups: Array[float] = []
+	for at: BossFight.Flash in a.boss.flashes.slice(0, 3):
+		ups.append(SaintView.risen(a.boss, at.pos))
+	check_eq(ups, [0.0, 1.0, 1.0] as Array[float] if look.dotted else [1.0, 1.0, 1.0] as Array[float], "here it comes up out of the ground, and is up before that is over")
+	a.boss.flashes[0].age = 4
+	check((SaintView.risen(a.boss, a.boss.flashes[0].pos) > 0.3) and SaintView.risen(a.boss, Vector2(1, 1)) == 1.0, "quickly; another stands as it stood")
+	var heaps: Burst3D = add_node(Burst3D.new(Arena.BurstKind.SLAM)) as Burst3D
+	slam.pos = C.feet(Vector2i(20, 15))
+	slam.radius = 48.0
+	var far: Array[float] = []
+	for age: int in [0, 4, Config.SKILL_BURST_TICKS - 1, Config.SKILL_BURST_TICKS]:
+		slam.age = age
+		heaps.follow(a, ground)
+		check(heaps.cells.is_empty() == (not look.dotted or age == Config.SKILL_BURST_TICKS), "the saint's slam heaps the ground up, %d ticks after it" % age)
+		if not heaps.broken.is_empty():
+			far.append((heaps.broken[0].origin - ground.at(slam.pos)).slide(Vector3.UP).length() * Config.TILE)
+	check(not look.dotted or far[0] > 15.0 and far[0] < far[1] and far[1] < far[2] and far[2] < slam.radius, "out to its circle and no farther (%s)" % [far])
+	heaps.get_parent().remove_child(heaps)
+	heaps.free()
+	a.boss = null
 	dug.get_parent().remove_child(dug)
 	dug.free()
 	var small: float = Config.HERETIC_TRICKS[HereticSim.BLOATED]["pool_px"]

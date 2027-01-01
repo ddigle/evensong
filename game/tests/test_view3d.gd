@@ -9,6 +9,7 @@ func run() -> Array[String]:
 	_check_ground()
 	_check_meshes()
 	_check_places()
+	_check_spared()
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	_check_title()
 	await _check_game()
@@ -70,6 +71,23 @@ func _places(path: String, of: Dictionary[int, String], clash: PackedStringArray
 		var at: int = m.get_string(2).to_int()
 		if of.get_or_add(at, m.get_string(1)) != m.get_string(1):
 			clash.append("%s and %s on %d" % [of[at], m.get_string(1), at])
+
+
+## In the shade by day whoever stands on feet keeps a part of the sun, less and less from the dusk on, and none of the moon.
+func _check_spared() -> void:
+	var was: MapCam = MapCam.now
+	MapCam.now = MapCam.MA
+	check(View3D.SPARED > 0.0 and View3D.SPARED < 1.0, "he keeps a part of it")
+	check_eq(View3D.spared_at(0.0, false), View3D.SPARED, "all day long")
+	check_eq(View3D.spared_at(0.5, false), View3D.SPARED, "until the dusk")
+	check_between(View3D.spared_at(0.75, false), 0.01, View3D.SPARED - 0.01, "less as it gets dark")
+	check_eq(View3D.spared_at(1.0, false), 0.0, "and at night he is as dark as what is round him")
+	check_eq(View3D.spared_at(0.0, true), 0.0, "below there is no sun to keep")
+	MapCam.now = MapCam.OLD
+	check_eq(View3D.spared_at(0.0, false), 0.0, "and the old look is the engine's own light")
+	MapCam.now = was
+	var plain: Dictionary = ProjectSettings.get_setting("shader_globals/folk_spared")
+	check_eq(plain.get("value"), 0.0, "where nobody says so it is the engine's own light")
 
 
 ## A player takes no more lamplight than so much, but all of a flash; with 0, and where there is less, all there is. So does a friend; no foe.
@@ -1713,6 +1731,17 @@ func _check_game() -> void:
 	felled.sprite.modulate.a = 0.4
 	view.solids._look(felled)
 	check(is_equal_approx(Village.real(trunk.get_meta(&"thin")), 0.4), "one with an enemy behind it is thinned")
+	check(FileAccess.get_file_as_string("res://view3d/solid.gdshaderinc").contains("LEAST = %.1f;" % VillageView.BEHIND_ALPHA), "as little as a tree before a foe is left of, in the shader too")
+	# through a camera of whole dots a tree that gives way goes from its top down (solid.gdshaderinc's gives_way): how high each is, and nothing but a tree is told
+	for e: SolidStage.Seen in view.solids.shown:
+		var n: MeshInstance3D = view.solids.shown[e] as MeshInstance3D
+		if n == null:
+			continue
+		var told: Variant = n.get_instance_shader_parameter(&"tree_tall")
+		if String(e.spec.key).begins_with("tree_"):
+			check(typeof(told) == TYPE_FLOAT and is_equal_approx(Village.real(told), n.mesh.get_aabb().end.y), "%s: as high as its model" % e.spec.key)
+		elif Village.real(told) != 0.0:
+			fail("%s: it is no tree" % e.spec.key)
 	felled.sprite.modulate.a = 1.0
 	# felled: its stump is there at once, and it goes over, lies and is gone
 	world.data.set_value(WorldData.Layer.PLACEABLE, tree_at, WorldData.PLACEABLE_STUMP)
@@ -1723,7 +1752,21 @@ func _check_game() -> void:
 	check(view.solids.falling.size() == 1 and not view.solids.shown.has(felled) and is_instance_valid(trunk), "a felled tree does not vanish")
 	view.solids.follow(Solids3D.FALL_TIME)
 	check(trunk.basis.y.normalized().y < 0.6 and trunk.basis.y.x < 0.0, "it goes over, away from the nearest player")
-	view.solids.follow(Solids3D.LIE_TIME + Solids3D.GONE_TIME + 0.01)
+	var lay: float = trunk.position.y
+	view.solids.follow(Solids3D.LIE_TIME + Solids3D.GONE_TIME * 0.5)
+	check_eq(trunk.position.y, lay, "thinned out where it lies")
+	var thinned: float = Village.real((trunk as MeshInstance3D).get_instance_shader_parameter(&"risen"))
+	check_between(thinned, 0.3, 0.7, "by half now")
+	var cam: MapCam = MapCam.now
+	MapCam.now = MapCam.MA
+	view.solids.follow(0.0)
+	var half: float = trunk.position.y
+	view.solids.follow(Solids3D.GONE_TIME * 0.45)
+	var top: AABB = trunk.transform * (trunk as MeshInstance3D).mesh.get_aabb()
+	check(half < lay - 0.1 and top.end.y < lay + 0.4 and trunk.position.y < half, "in a picture of whole dots it goes down into the ground (%.2f, %.2f, %.2f)" % [lay, half, trunk.position.y])
+	check_eq(Village.real((trunk as MeshInstance3D).get_instance_shader_parameter(&"risen")), thinned, "and is thinned out no further")
+	MapCam.now = cam
+	view.solids.follow(Solids3D.GONE_TIME * 0.05 + 0.01)
 	await await_frames(2)
 	check(view.solids.falling.is_empty() and not is_instance_valid(trunk), "and is gone")
 	var other: Vector2i = world.fixtures._turning.keys()[0]

@@ -108,11 +108,12 @@ func _check_all_or_nothing() -> void:
 	var kept: String = text_of(tight)
 	check(Crafting.enough(by_planks, tight) and Crafting.steps(by_planks, "paladin", tight).is_empty(), "setup: enough for a door, and no step of it offered")
 	check(Crafting.craft(by_planks, "paladin", tight).why == Crafting.WHY_NO_ROOM and text_of(tight) == kept, "no room for what it is all for: no log cut")
-	# Never held a bar: the sword is not known yet.
+	# Never held a bar: the ore told him of it (Crafting.knows).
 	var new_here: Inventory = Inventory.new()
 	new_here.add(&"ore_iron", 5)
 	new_here.add(&"planks", 5)
-	check_eq(Crafting.refusal(sword, "paladin", new_here), Crafting.WHY_LOCKED, "a bar never held: the first one is melted by hand")
+	check_eq(Crafting.refusal(sword, "paladin", new_here), "", "a bar never held: made of the ore all the same")
+	check(not Crafting.steps(sword, "paladin", new_here).is_empty(), "and melted first")
 	# Bars from a friend, but never an ore in his hand: what is short is short, as before.
 	var given: Inventory = bag_for(sword)
 	given.seen.erase(&"ore_iron")
@@ -220,7 +221,51 @@ func _check_cards() -> void:
 	panel.inventory = bag_for(sword)
 	panel.inventory.remove(panel.inventory.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"planks"), 1)
 	check_eq(panel.raw_of(sword, sword.inputs[0]), &"", "the row is dim, short of planks: nothing is made first")
+	tree.root.add_child(panel)  # where a row is hangs on the view
+	_check_slots(panel, sword)
 	panel.free()
+
+
+## What the slots of a row show is what goes as it is pressed: the ore in the bar's place, or behind the bars there are where the row has room for both.
+func _check_slots(panel: CraftingPanel, sword: Crafting.Recipe) -> void:
+	var bench: Crafting.Recipe = Crafting.recipe(&"relic_bench")
+	panel.recipes = [sword, bench, Crafting.recipes()[Crafting.recipes().find_custom(func(r: Crafting.Recipe) -> bool: return r.repair == SWORD)]] as Array[Crafting.Recipe]
+	panel.inventory = bag_for(sword)
+	panel.inventory.add(&"ore_iron", 5)
+	check_eq(_slots(panel, 0), [[&"ore_iron", 2], [&"planks", 1]], "no bar: the ore that goes")
+	check_eq(panel.slot_of(0, 1), panel.input_slot(0, 1), "the planks behind it")
+	panel.inventory.add(&"ingot_iron", 1)
+	check_eq(_slots(panel, 0), [[&"ingot_iron", 1], [&"ore_iron", 1], [&"planks", 1]], "one bar: it, and one of the ore")
+	check_eq(panel.slot_of(0, 1), panel.input_slot(0, 2), "the planks behind both")
+	panel.inventory.add(&"ingot_iron", 1)
+	check_eq(_slots(panel, 0), [[&"ingot_iron", 2], [&"planks", 1]], "bars enough")
+	panel.inventory = bag_for(bench)
+	for id: StringName in [&"ore_iron", &"ore_copper", &"ingot_copper"] as Array[StringName]:
+		panel.inventory.add(id, 1)
+	check_eq(_slots(panel, 1), [[&"planks", 4], [&"ingot_copper", 2], [&"ore_iron", 1]], "three inputs: no room for both")
+	var most: int = 0
+	for r: Crafting.Recipe in Crafting.recipes():
+		if r.is_repair() or r.inputs.is_empty() or r.station != Crafting.ANVIL and r.station != Crafting.WORKBENCH:
+			continue
+		panel.recipes = [r, bench] as Array[Crafting.Recipe]
+		for had: int in 3:
+			panel.inventory = bag_for(r, had, 3)
+			most = maxi(most, _slots(panel, 0).size())
+			check(_slots(panel, 0).size() <= panel.inputs_max(), "%s with %d there: clear of the arrow" % [r.id, had])
+	check_eq(most, 3, "some of them show both")
+
+
+## What row `i` shows: [item, count] a slot.
+func _slots(panel: CraftingPanel, i: int) -> Array:
+	var r: Crafting.Recipe = panel.recipes[i]
+	var free: int = panel.inputs_max() - CraftingPanel.inputs_shown(r)
+	var out: Array = []
+	for ing: Crafting.Ingredient in r.inputs:
+		var parts: Array[Array] = panel.parts_of(r, ing, free, panel.raw_of(r, ing))
+		free -= parts.size() - 1
+		for part: Array in parts:
+			out.append([part[0], part[1]])
+	return out
 
 
 ## How many of them said that they take what the kept one needs.
