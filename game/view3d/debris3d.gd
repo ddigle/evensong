@@ -120,6 +120,11 @@ static func kind_of(was: int, now: int) -> Kind:
 	return Kind.PUT if Walls.is_built_kind(b) and not Walls.is_built_kind(a) else Kind.NONE
 
 
+## Where (world px) something flies up from what grows on tile `c`: a little before its foot, where that is at the lower edge; else from the foot (Cards3D.foot_on).
+static func on_tile(c: Vector2i) -> Vector2:
+	return (Vector2(c) + Vector2(0.5, 0.5 if MapCam.now.dotted else 0.7)) * Config.TILE
+
+
 ## World `w` took edit `e`; the cell was `was` before.
 static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 	var v: View3D = View3D.live
@@ -139,9 +144,9 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 		elif THINGS.has(was) != THINGS.has(e.value):
 			v.debris.burst((Vector2(e.cell) + Vector2(0.5, 1.0)) * Config.TILE, 0, DARK, true)
 	elif takes(e, was):
-		v.debris.taken((Vector2(e.cell) + Vector2(0.5, 0.7)) * Config.TILE, field_colour(e, was))
+		v.debris.taken(on_tile(e.cell), field_colour(e, was))
 	elif field_colour(e, was).a > 0.0:
-		v.debris.burst((Vector2(e.cell) + Vector2(0.5, 0.7)) * Config.TILE, FIELD_BITS, field_colour(e, was), false, FIELD_UP, true)
+		v.debris.burst(on_tile(e.cell), FIELD_BITS, field_colour(e, was), false, FIELD_UP, true)
 	elif e.layer == WorldData.Layer.WALL:
 		var stone: Color = BUILT if Walls.is_built_kind(was & Walls.KIND_MASK) else ROCK_2 if w.data.map_id == Config.MAP_DUNGEON2 else ROCK
 		match kind_of(was, e.value):

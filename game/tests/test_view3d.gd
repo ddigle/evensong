@@ -1114,7 +1114,7 @@ func _check_grows(view: View3D) -> void:
 	var far: float = 0.0
 	var left_out: float = INF
 	for c: Vector2i in were:
-		var off: float = Grows3D._at(c).distance_to(view.main.player.position)
+		var off: float = Debris3D.on_tile(c).distance_to(view.main.player.position)
 		if g.plots.has(c):
 			far = maxf(far, off)
 		else:
