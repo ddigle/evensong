@@ -2,7 +2,12 @@
 #include "by_look.gdshaderinc"
 #ifdef FLIES
 #include "fine_tail.gdshaderinc"
+#endif
+#if defined(FLIES) || defined(LIES)
 global uniform float look_sine;    // MapCam.sine
+#endif
+#ifdef LIES
+const float LIT = 1.5;    // so much lighter is what lies than what flies: that shines by itself. PROVISIONAL (by eye)
 #endif
 // Stuck3D's arrows and all else that flies, through a camera whose picture is of whole dots (MapCam.dotted), dot for dot (ShotArt's "fine", four dots to a px of
 // the game). INSTANCE_CUSTOM: which cell of it, and of one that stands (a row for what it is, a column for its way): how much of it is there, how light it is,
@@ -41,8 +46,12 @@ varying flat vec2 stands;    // the px it stands on
 void vertex() {
 	own = INSTANCE_CUSTOM;
 	stands = flat_px(MODEL_MATRIX[3].xyz);
+#ifdef LIES
+	float nearer = 0.1;    // whoever stands among them, and what fell there, is before all but those well in front of them
+#else
 	float nearer = 0.5;    // in depth alone, as every card: or whom it flies from, and the face it is in, would hide it
-#ifdef FLIES
+#endif
+#if defined(FLIES) || defined(LIES)
 	// as foot.gdshaderinc: what is seen of it below the ground it is over (its tail, as it flies up the picture) has the depth of the ground there
 #ifdef SPLASHES
 	float ground = own.y;
@@ -94,7 +103,7 @@ void fragment() {
 		c = line && t.a < 0.1 ? c : t;
 	}
 #endif
-#ifndef FLIES
+#if !defined(FLIES) && !defined(LIES)
 	float way = mod(own.x, COLUMNS) / COLUMNS * TAU;
 	if (dot(vec2(d) + 0.5, vec2(cos(way), sin(way))) > own.w * dots) {
 		discard;
@@ -107,6 +116,10 @@ void fragment() {
 #ifdef FLIES
 	ALBEDO = c.rgb * under_clouds(stands) * folk_lift;
 	EMISSION = c.rgb * (zone_light(stands) + shine);
+#elif defined(LIES)
+	ALBEDO = c.rgb * LIT * under_clouds(stands);
+	EMISSION = c.rgb * LIT * zone_light(stands);
+	ALPHA = c.a * (1.0 - warned(behind));
 #else
 	ALBEDO = c.rgb * own.z * under_clouds(stands);
 	EMISSION = c.rgb * own.z * zone_light(stands);

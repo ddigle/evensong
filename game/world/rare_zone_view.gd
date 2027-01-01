@@ -40,6 +40,7 @@ var flames: Node2D
 ## The stones that stand (stand), and among whom.
 var standing: Array[Sprite2D] = []
 var _among: Node2D
+var _seen: int = -1  # GameWorld.revision the last time they gave way
 
 
 func _init() -> void:
@@ -87,6 +88,7 @@ func _raise() -> void:
 	for s: Sprite2D in standing:
 		s.queue_free()
 	standing.clear()
+	_seen = -1
 	stones.visible = _among == null
 	flames.visible = _among == null
 	if _among == null:
@@ -110,11 +112,16 @@ static func marker_spots(data: WorldData, z: RareZone) -> Array[Vector2i]:
 		var dir: Vector2 = Vector2.from_angle(TAU * i / Config.RARE_ZONE_MARKERS)
 		for back: int in 3:
 			var c: Vector2i = Aim.cell_of(mid + dir * (z.radius_px() - Config.TILE * (back + 0.5)))
-			if RareZone.open_tile(data, c) and data.get_value(WorldData.Layer.VEGETATION, c) == 0 \
-					and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE:
+			if is_free(data, c):
 				out.append(c)
 				break
 	return out
+
+
+## Whether tile `c` is open and holds nothing.
+static func is_free(data: WorldData, c: Vector2i) -> bool:
+	return RareZone.open_tile(data, c) and data.get_value(WorldData.Layer.VEGETATION, c) == 0 \
+			and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE
 
 
 ## Whether the tint covers picture point (`x`, `y`), `d` px from the middle of a disc of `half` px: nothing outside, all of it inside
@@ -155,6 +162,16 @@ static func image(flame_only: bool = false) -> Image:
 			if ItemIcons.PALETTE.has(ch) and (not flame_only or (y == FLAME_ROW and FLAME.contains(ch))):
 				img.set_pixel(x, y, ItemIcons.PALETTE[ch])
 	return img
+
+
+## One that stands is not to be seen while something is on its tile that came there later (built, sown or grown): that stands on the same foot. `revision`:
+## GameWorld.revision, for nothing is looked at while none of `data` changed. One that lies is under it.
+func give_way(data: WorldData, revision: int) -> void:
+	if revision == _seen:
+		return
+	_seen = revision
+	for i: int in standing.size():
+		standing[i].visible = is_free(data, spots[i])
 
 
 static func picture() -> ImageTexture:

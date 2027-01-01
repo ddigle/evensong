@@ -1238,7 +1238,6 @@ func move_to_map(m: NetMember, to: int) -> void:
 	var from: int = m.map_id
 	m.map_id = to
 	if arenas.has(from):
-		arenas[from].third.forget(m.player.get_instance_id())
 		arenas[from].casts.forget(m.player.get_instance_id())
 	NetSession.move_player_node(m, w)
 	m.player.set_world(w.data, w.arrival_point(from))

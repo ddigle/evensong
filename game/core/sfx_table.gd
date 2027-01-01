@@ -84,6 +84,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"flask_break": [-23.0, 3, 1, "bfh1_glass_breaking_01,bfh1_glass_breaking_05", "약병 깨짐"],
 	&"daze": [-24.0, 2, 1, "sfx1_bell_01", "적이 기절함", -7.0],
 	# heretics and beasts: the warning, then the act
+	&"foe_wakes": [-30.0, 1, 0, "tiny_soil_steps_01", "화면 밖의 적이 알아차림 (예고보다 작게)", -3.0],
 	&"knife_ready": [-25.0, 2, 2, "tiny_knife_unsheathe_02,rsp_unsheathe2,rsp_unsheathe4", "단검 이단: 예고"],
 	&"knife_swing": [-26.0, 3, 1, "swish_10,swish_11,swish_12", "단검 이단: 베기"],
 	&"crossbow_wind": [-24.0, 2, 2, "winch", "석궁 이단: 감기 (예고)"],
@@ -207,7 +208,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 }
 ## The tour's headings: the first event of each group.
 const GROUPS: Dictionary[StringName, String] = {
-	&"step_grass": "몸과 도구", &"taunt": "직업 기술", &"knife_ready": "이단과 타락한 것들", &"boss_wake": "보스 1 이단 지도자", &"saint_wake": "보스 2 타락한 성자",
+	&"step_grass": "몸과 도구", &"taunt": "직업 기술", &"foe_wakes": "이단과 타락한 것들", &"boss_wake": "보스 1 이단 지도자", &"saint_wake": "보스 2 타락한 성자",
 	&"door_open": "세계", &"prayer_start": "제단과 기도", &"pickup": "가방, 창, 제작",
 }
 ## Bells and chimes keep their note (no pitch wobble).
@@ -218,7 +219,7 @@ const TUNED: Array[StringName] = [
 ## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles, a zone
 ## that heals twice a second (heard every other time).
 const GAP_MS: Dictionary[StringName, int] = {
-	&"refuse": 380, &"hound_growl": 160, &"knife_ready": 120, &"boss_erupt": 70, &"purify": 110, &"fire_out": 110, &"heal": 110, &"swell": 120, &"heal_pulse": 900,
+	&"refuse": 380, &"foe_wakes": 1500, &"hound_growl": 160, &"knife_ready": 120, &"boss_erupt": 70, &"purify": 110, &"fire_out": 110, &"heal": 110, &"swell": 120, &"heal_pulse": 900,
 	&"light_stops": 500, &"mail_iron": 160, &"mail_hide": 160, &"mail_silver": 160,
 	&"ward_hit": 120, &"boss_volley": 90, &"craft_anvil": 260, &"craft_wood": 260, &"craft_food": 260, &"select": 60, &"note": 250,
 }

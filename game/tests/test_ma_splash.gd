@@ -106,6 +106,7 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 		_check_cleared(a, view, ground, look, radius)
 	_check_lands(a, view, ground, look)
 	_check_splat(a, view, ground, look)
+	_check_fall(a, ground, look)
 	sack.get_parent().remove_child(sack)
 	sack.free()
 	a.bursts.clear()
@@ -145,6 +146,64 @@ func _check_splat(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) ->
 		check(seen.is_empty(), "none here")
 	splat.get_parent().remove_child(splat)
 	splat.free()
+
+
+## A loose roof comes down: its stones fly in the world and break where each landed, and its dust rolls out from the middle; on the other looks the flat game draws them.
+func _check_fall(a: Arena, ground: Ground3D, look: MapCam) -> void:
+	var was: LooseRoof = a.roof
+	a.roof = LooseRoof.new()
+	a.roof.places = [Vector2i(20, 15)]
+	var middle: Vector2 = LooseRoof.middle(a.roof.places[0])
+	a.shake(middle, 10.0, 0)
+	if not check(a.roof.falls.has(a.roof.places[0]), "it comes loose"):
+		return
+	var stones: Stuck3D = add_node(Stuck3D.new()) as Stuck3D
+	stones.setup(a.data, ground)
+	var n: int = BossFightView.PEBBLES.size()
+	stones._see_flying(a, null)
+	check_eq(stones.flying.size(), n if look.dotted else 0, "its stones on their way")
+	for s: Stuck3D.Arrow in stones.flying:
+		check(s.at.distance_to(middle) <= LooseRoof.radius_px() and s.high > 20.0 and s.trail == Stuck3D.Trail.ROCK, "each over where it lands (%.1f)" % s.high)
+	a.roof.falls[a.roof.places[0]].age = Config.ROOF_WARN_TICKS
+	stones._see_flying(a, null)
+	check(stones.flying.is_empty(), "landed")
+	check_eq(_falls_seen(a, ground), {"roof": 1, "shatter": n} if look.dotted else {}, "then its dust, and each stone in pieces")
+	a.roof.falls[a.roof.places[0]].age += BossFight.DEBRIS_SHOW_TICKS
+	check_eq(_falls_seen(a, ground), {}, "and it has settled")
+	var d: BossFight.Debris = BossFight.Debris.new()
+	d.pos = middle
+	d.radius = Config.SAINT_FALL_RADIUS_PX
+	a.boss = BossFight.new()
+	a.boss.debris.append(d)
+	check(LeaderArt.falls_flat() != look.dotted, "the flat game draws them, or these do")
+	var pillar: BossFight.Pillar = BossFight.Pillar.new()
+	pillar.tile = Vector2i(24, 15)
+	pillar.fall_radius = Config.SAINT_FALL_RADIUS_PX
+	for falling: int in [-1, 24, 0] as Array[int]:
+		pillar.falling = falling
+		pillar.fallen = falling == 0
+		a.boss.pillars.assign([pillar])
+		stones._see_flying(a, null)
+		check_eq(stones.flying.size(), n if look.dotted and falling > 0 else 0, "a pillar that stands, comes down (%d), lies there" % falling)
+		for s: Stuck3D.Arrow in stones.flying:
+			check(s.at.distance_to(pillar.centre()) <= pillar.fall_radius and s.high > 5.0, "its stones over its circle (%.1f)" % s.high)
+	check_eq(_falls_seen(a, ground), {"roof_big": 1, "shatter": n} if look.dotted else {}, "a pillar of the saint's: as wide as its circle")
+	a.boss = null
+	a.roof = was
+	stones.get_parent().remove_child(stones)
+	stones.free()
+
+
+func _falls_seen(a: Arena, ground: Ground3D) -> Dictionary:
+	var out: Dictionary = {}
+	for i: int in Burst3D.OF[Burst3D.FALL].size():
+		var one: Burst3D = add_node(Burst3D.new(Burst3D.FALL, i)) as Burst3D
+		one.follow(a, ground)
+		if not one.cells.is_empty():
+			out[str(Burst3D.OF[Burst3D.FALL][i][0])] = one.cells.size()
+		one.get_parent().remove_child(one)
+		one.free()
+	return out
 
 
 ## A pool that is cleansed and a fire that is put out: one picture each, a large pool's the large one.

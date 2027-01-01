@@ -184,6 +184,14 @@ static func carried(ev: StringName, at: Vector2, semitones: float, carry: float)
 		_live._play(ev, cam.get_screen_center_position().lerp(at, carry) if cam != null else at, false, semitones)
 
 
+## Whether something in the world that must be heard (weight 2: a warning, a blow on a player, a turn of the fight) is sounding now.
+static func warning() -> bool:
+	if not _is_live():
+		return false
+	var now: int = _live.clock_ms if _live.clock_ms >= 0 else Time.get_ticks_msec()
+	return _live._voices.any(func(v: Voice) -> bool: return v.weight == 2 and v.busy(now))
+
+
 ## Plays event `ev` flat (the HUD, the panels, what is heard everywhere).
 static func ui(ev: StringName, semitones: float = 0.0) -> void:
 	if _is_live():

@@ -160,6 +160,8 @@ class Newcomer:
 		if not out.is_empty():
 			return out
 		out = _follow() if follows else ""
+		if out.is_empty() and (follows or cares):
+			out = _field()
 		if not out.is_empty():
 			return out
 		out = _back_for_it()
@@ -568,6 +570,22 @@ class Newcomer:
 		if VillagerTalk.held(main.player.inventory, r.item) >= r.count:
 			return _talk_to(v, "hands it over") if _once("give", 4) else ""
 		return _errand(r.item, _short(r)) if t < dusk - 1800 and _once("errand", 60) else ""
+
+	## What the row says of the farmer's seeds (FirstField): one sown, or one cut.
+	func _field() -> String:
+		var at: FirstField.At = FirstField.at(main.world_progress())
+		if main._field_row.is_empty() or not (main.hud.next_hint + "".join(main.hud.next_step)).contains(main._field_row) or not _once("field", 12):
+			return ""
+		var sows: bool = at == FirstField.At.GIVEN
+		var its: Array[Vector2i] = VillageFavour._garden(data()).filter(func(c: Vector2i) -> bool:
+			var f: Farming.Field = Farming.field_at(data(), c)
+			return f == null or f.kind == Farming.KIND_NONE if sows else f != null and f.ripe())
+		var to: Array[Array] = approaches(its, 1, reachable(Soak.SEARCH_MAX))
+		var hand: String = _hand(FirstField.SEED if sows else Farming.SICKLE)
+		if to.is_empty() or hand.is_empty():
+			return ""
+		act = "sows" if sows else "reaps"
+		return "%s;%suse:2;wait:40;pick" % [_walk(to[0]), hand]
 
 	func _view(id: StringName) -> VillagerView:
 		for v: VillagerView in main.folk.views:

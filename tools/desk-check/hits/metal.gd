@@ -24,17 +24,17 @@ func _go() -> void:
 		if arg.begins_with("--tag="):
 			tag = arg.get_slice("=", 1) + "_"
 	var plain: StringName = Combat.class_weapon(p.class_id())
-	var third: ThirdHit = _main.arenas[_main.current_map].third
 	for what: String in ["basic", "iron", "silver", "fire", "third"]:
 		var item: StringName = {"basic": plain, "iron": StringName("%s_t1" % plain), "fire": StringName("%s_t2_fire" % plain)}.get(what, StringName("%s_t2" % plain))
 		p.inventory.slots[p.inventory.selected] = ItemStack.new(item, 1, 0, Gear.max_durability(item) if Gear.max_durability(item) > 0 else -1)
 		for way: String in WAYS if what == "silver" else {"e": 0.0}:
 			_way = Vector2.from_angle(deg_to_rad(WAYS[way]))
 			for age: int in AGES:
-				third.forget()
+				p.strokes = Strokes.new()
 				if what == "third":
 					for i: int in 2:
-						third.landed(p.get_instance_id())
+						p.strokes.begins(plain, p.own_clock)
+						p.strokes.lands(plain, p.own_clock)
 				await _held(p, spot, 0, age, "%s%s_%s_%s_%d" % [tag, p.class_id(), what, way, age])
 				print("METAL %s: %s" % [what, _heard()])
 	print("METAL done")

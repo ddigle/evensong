@@ -1503,6 +1503,7 @@ func _follow(delta: float) -> void:
 	for b: Burst3D in bursts:
 		b.view = shots
 		b.follow(fight, ground)
+		flat.tell_signs(b.told())
 	casts.follow(fight, main.choice_plays(), delta)
 	casts.husk(p, hero, fight)
 	casts.show_aim(main.player, fight, main.player.mouse_world() if main.player.aim.slot >= 0 else Vector2.ZERO)
@@ -1784,9 +1785,11 @@ func _candles() -> void:
 	var feet: PackedVector3Array = []
 	var wicks: PackedVector2Array = []
 	if world.rare_view != null:
+		world.rare_view.give_way(world.data, world.revision)
 		for s: Sprite2D in world.rare_view.standing:
-			feet.append(ground.at(s.position))
-			wicks.append(FineFinds.top(FineFinds.cell_of(s)))
+			if s.visible:
+				feet.append(ground.at(s.position))
+				wicks.append(FineFinds.top(FineFinds.cell_of(s)))
 	flames.candles = feet
 	flames.wicks = wicks
 
