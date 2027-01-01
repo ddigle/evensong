@@ -1033,7 +1033,7 @@ func _check_notes(hud: Hud) -> void:
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
 	hud.down_alone = true
 	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "alone, and nobody knows by what")
-	hud.player.felled_by = &"cleave"
+	hud.player.felled_by = &"knife"
 	check(hud.down_help().contains(GameSettings.action_label(&"dash")) and hud.down_help() != NamesKo.DOWN_ALONE, "to a blow without a dash: what would have helped (%s)" % hud.down_help())
 	var widest: int = maxi(UiText.width(NamesKo.down_line(false)), UiText.width(hud.down_help()))
 	for by: StringName in NamesKo.DOWN_HOW:
@@ -1064,7 +1064,7 @@ func _check_notes(hud: Hud) -> void:
 	hud.dead_bag = true
 	check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + UiText.LINE, "dead with a bag: the notes under its line: %s"
 		% hud.notes_at())
-	hud.player.worst = &"cleave"
+	hud.player.worst = &"burn"
 	hud.player.worst_blows = 12
 	check_eq(hud.dead_lines(), PackedStringArray([NamesKo.DEAD_BAG]), "what the down screen cannot tell him how to get out of: nothing more")
 	for by: StringName in NamesKo.DOWN_HOW:
