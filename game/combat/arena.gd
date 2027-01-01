@@ -97,7 +97,8 @@ class Shot:
 	## creature's id negated, the two count from 1 apart).
 	var pierce: bool = false
 	var pierced: Dictionary[int, bool] = {}
-	## ThirdHit: the foe it flew on through (its instance id; 0: none).
+	## ThirdHit: which of its shooter's three it is (Strokes.of_three, as it left; a skill's: 0), and the foe it flew on through (its instance id; 0: none).
+	var of_three: int = 0
 	var through: int = 0
 	## R89: the element of the weapon that let it go (&"" = none, a skill's; Element.blow).
 	var element: StringName = &""
@@ -978,7 +979,6 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	if roof != null:
 		roof.step(self, players)
 	casts.step(players)
-	third.clock += 1
 	for p: Player in players:
 		if p.talents != null:
 			p.talents.step()
@@ -1187,7 +1187,6 @@ func idle_tick() -> void:
 ## arrives, Config.HERETIC_SPAWN_INTERVAL_TICKS) and nothing counts as a fresh attack. Dead heretics lie on
 ## (their corpse time runs when the map is stepped again).
 func on_emptied() -> void:
-	third.forget()
 	_way_maps.clear()
 	if ambush != null:
 		ambush.emptied()
@@ -2333,6 +2332,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	dmg = Prayer.zeal_damage(dmg, p)  # M10a: the prayer's zeal on every hit it lands (README "M10a 열정이 세는 피해")
 	var dir: Vector2 = Combat.aim_vector(aim)
 	count("player_attacks")
+	p.strokes.strikes(item, p.own_clock)
 	rune = p.talents.with_blow(rune) if p.talents != null else Talents.NONE
 	if a.kind == Combat.Kind.MELEE:
 		foes_met = 0
@@ -2358,14 +2358,14 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 				if firm:
 					knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
 				if not c.rare():
-					beasts.append(c)  # a rare one feels no third, nor is it one of the three (_step_shot: the same)
+					beasts.append(c)  # a rare one feels no third (_step_shot: the same)
 		if boss != null:
 			foes_met += boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
 		var met: bool = foes_met > 0 or not beasts.is_empty()
 		if thief:
 			Thief.swung(p, met)
-		elif met and third.landed(p.get_instance_id()):
+		elif met and third.met(p.get_instance_id(), p.strokes.of_three()):
 			third.swing(p, item, dir, struck, beasts)
 		striking_rune = Talents.NONE
 		if met and rune == Talents.FANGS:
@@ -2386,6 +2386,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	# loop 12-24: the rare kinds' HP is fitted to the bows' own damage (Config.CAPTURE_HP_PCT): a point of zeal more and no arrow would land
 	# in the part the snare takes.
 	var s: Shot = _let_go(p, a.kind, item, _off_wall(p, aim, a.reach), dmg, a.speed, a.life_ticks(), owner_slot)
+	s.of_three = p.strokes.of_three()
 	s.element = element
 	s.rune = rune
 	if rune == Talents.FANGS:
@@ -3153,7 +3154,7 @@ func ward_events(players: Array[Player], tick: int) -> Array[NetProtocol.ShotEve
 
 ## A weapon's shot `s` struck foe `foe` at `at`: whether it flies on (ThirdHit; what it meets behind is no blow of its own).
 func _third(s: Shot, foe: int, at: Vector2) -> bool:
-	if s.through != 0 or not third.landed(s.owner_id) or not third.shot(s, foe, at):
+	if s.through != 0 or not third.met(s.owner_id, s.of_three) or not third.shot(s, foe, at):
 		return false
 	s.through = foe
 	return true
@@ -3245,7 +3246,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if boss != null and boss.shot_hits(s.pos):
 			boss.hit(Element.blow(s.damage, s.element, Element.Foe.BOSS), s.owner_id)  # M12a
 			if not Skills.ALL.has(s.item) and s.through == 0:
-				third.landed(s.owner_id)
+				third.met(s.owner_id, s.of_three)
 			_stop(s, "boss")
 			return edits
 		if Config.FRIENDLY_FIRE:

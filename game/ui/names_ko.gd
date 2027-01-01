@@ -2610,13 +2610,13 @@ static func gear_broken(id: StringName) -> String:
 	return "부서져서 %s만큼만 아프게 합니다. 모루에서 고치세요." % item(Gear.base(id))
 
 
-## What the third blow in a row does (Config.THIRD_HITS), on the weapon's card.
+## What the third blow in a row does where it meets somebody (Config.THIRD_HITS), on the weapon's card.
 const THIRD_HITS: Dictionary[StringName, String] = {
-	&"sword": "세 번 이어 맞히면 마지막 타격이 적을 멀리 밀칩니다.",
-	&"bow": "세 번 이어 맞히면 마지막 화살이 뒤의 적 하나까지 꿰뚫습니다.",
-	&"holy_light": "세 번 이어 맞히면 마지막 빛이 옆의 적 둘에게도 절반의 피해를 줍니다.",
-	&"pickaxe": "세 번 이어 맞히면 마지막 타격에 적이 비틀거립니다.",
-	&"sickle": "세 번 이어 맞히면 마지막 타격에 적이 1초 동안 느려집니다.",
+	&"sword": "이어서 셋째로 친 것이 맞으면 적을 멀리 밀칩니다.",
+	&"bow": "이어서 셋째로 쏜 화살이 맞으면 뒤의 적 하나까지 꿰뚫습니다.",
+	&"holy_light": "이어서 셋째로 쏜 빛이 맞으면 옆의 적 둘에게도 절반의 피해를 줍니다.",
+	&"pickaxe": "이어서 셋째로 친 것이 맞으면 적이 비틀거립니다.",
+	&"sickle": "이어서 셋째로 친 것이 맞으면 적이 1초 동안 느려집니다.",
 }
 ## Under that on the card of one that is swung (Swat).
 const SWAT: String = "때맞춰 휘두르면 날아오는 화살을 쳐 냅니다."
