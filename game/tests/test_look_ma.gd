@@ -144,6 +144,7 @@ func _check_game(turned: bool) -> void:
 			await _check_signs(main, view, turned)
 			await _check_name(main, view, turned)
 			await _check_thin(main, view, turned)
+		_check_broken(view, "map %d%s" % [map, ", turned" if turned else ""], turned)
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 	for light: bool in [true, false] as Array[bool]:  # the light picture, whose edge is not the project's, and the full one
@@ -668,6 +669,56 @@ func _check_fine(main: Main, view: View3D, where: String) -> void:
 	var his: Cards3D.Card = view.cards._of[main.player]
 	check(his.slope.x.normalized().dot(MapCam.now.turned(Vector3.RIGHT)) > 0.95, "%s: the dark under his feet is wide along the picture (%s)" % [where, his.slope.x])
 	check(view.cards._fallen.is_empty() and view.cards.lying(4).is_empty(), "%s: nothing lies there any more" % where)
+
+
+## A wall that is broken or built, as the edit tells it: in the turned look its lumps come down at the foot of its own face, which the rock of a wide dungeon has on its
+## own edge, and what somebody built two tiles down; a door is wood, and a pickaxe brings down less than a foe. (What the dungeon still shows is waited for: test_ma_splash.)
+func _check_broken(view: View3D, where: String, turned: bool) -> void:
+	var there: int = DeepLook._there
+	var falls: Array[Debris3D.Crumble] = view.debris.falls
+	var me: Player = view.main.player
+	var c: Vector2i = Aim.feet_cell(me.sim_position) + Vector2i(2, 0)
+	var wall: int = WorldData.Layer.WALL
+	var deep: Deep3D = Deep3D.new()  # one that is at work on that tile
+	deep._building.append(c)
+	for wide: int in [0, 1] as Array[int]:
+		DeepLook._there = wide
+		var edge: float = 1.0 if turned and Deep3D.is_drawn(view.world.data) else 2.0
+		var at: String = "%s, %s" % [where, "a wide dungeon's" if edge == 1.0 else "another's"]
+		for row: Array in [[Walls.KIND_ROCK, maxf(edge, Debris3D.FOOTING)], [Walls.KIND_STONE, 2.0]] as Array[Array]:
+			for swings: bool in [false, true] as Array[bool]:
+				view.debris._frame = -1  # as another frame
+				falls.clear()
+				var was: int = row[0]
+				var down: float = row[1]
+				var built: bool = was == Walls.KIND_STONE
+				me.action_anim = RigData.Anim.PICKAXE if swings else -1
+				Debris3D.edited(view.world, EditLog.WorldEdit.new(WorldData.Layer.ORE, c, Walls.ORE_NONE), Walls.ORE_NONE + 1)
+				Debris3D.edited(view.world, EditLog.WorldEdit.new(wall, c, 0), was)
+				me.action_anim = -1
+				if not check_eq(falls.size(), 1 if turned else 0, "%s: a wall comes down with its ore" % at) or not turned:
+					continue
+				check(falls[0].at.is_equal_approx((Vector2(c) + Vector2(0.5, down)) * Config.TILE), "%s: %s at its face's foot (%s)" % [at, "a built one" if built else "rock", falls[0].at])
+				check(falls[0].ore.a > 0.0 and falls[0].small == (swings and not built), "%s: with its ore, and less of it for a pickaxe in rock" % at)
+				check_eq(falls[0].row(), falls[0].stone + (Debris3D.STONES.size() if swings and not built else 0), "%s: by its row of the sheet" % at)
+				check_eq(view.debris.follow(deep), built, "%s: what was built is gone at once, rock when the dungeon shows it" % at)
+				var dust: Vector3 = (view.debris.get_child(-1) as Node3D).position
+				if not built:
+					check(dust.distance_to(view.ground.at((Vector2(c) + Vector2(0.5, 0.1 + edge)) * Config.TILE)) < 1.0, "%s: and bits fly off its face at once (%s)" % [at, dust])
+		view.debris._frame = -1
+		falls.clear()
+		Debris3D.edited(view.world, EditLog.WorldEdit.new(wall, c, 0), Walls.KIND_DOOR)
+		check(falls.is_empty(), "%s: a door has no stones" % at)
+		Debris3D.edited(view.world, EditLog.WorldEdit.new(wall, c, Walls.KIND_STONE), 0)
+		var puff: Vector3 = (view.debris.get_child(-1) as Node3D).position
+		check(puff.distance_to(view.ground.at((Vector2(c) + Vector2(0.5, 2.1)) * Config.TILE)) < 0.3, "%s: one that is built raises dust before it (%s)" % [at, puff])
+	falls.clear()
+	deep.free()
+	DeepLook._there = there
+	if turned:
+		var ahead: Vector2 = MapCam.now.on_map(Vector2(0.0, 1.0))
+		check_eq(Burst3D.before_wall(-ahead * 20.0), Burst3D.WALL_BEFORE, "%s: behind the wall" % where)
+		check(Burst3D.before_wall(ahead * 6.0) < 6.0 and Burst3D.before_wall(ahead * 40.0) == Burst3D.WALL_BEFORE, "%s: it never comes down before him who stands before it" % where)
 
 
 ## A log and a crystal dropped at `at`: over that place in the picture, as large as they are, the small one before the large one, on grass that lies down.

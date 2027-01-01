@@ -56,7 +56,7 @@ var _bodies: Dictionary[StringName, ArrayMesh] = {}
 ## Its files from the disk, if they were read before it was wanted (DeepAhead).
 var files: Array[Resource] = []
 var _waiting: Array[Vector2i] = []
-var _building: Array[Vector2i] = []  # what `work` is at: the old picture still shows there
+var _building: Array[Vector2i] = []  # what `work` is at: the old rock still shows there
 var _behind: Rect2 = Rect2()
 var _to_do: Array[Callable] = []  # what is left of furnish()
 
@@ -361,7 +361,7 @@ func follow() -> void:
 		_crack()
 
 
-## Whether what was edited on tile `c` does not show yet.
+## Whether what was edited of the rock on tile `c` does not show yet (what somebody built is Walls3D's, and is right at once).
 func still_stands(c: Vector2i) -> bool:
 	return _building.has(c) or _waiting.has(c)
 

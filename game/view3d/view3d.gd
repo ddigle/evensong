@@ -1607,13 +1607,13 @@ func _follow(delta: float) -> void:
 			delve.follow_flat(flat)
 		else:
 			relics.follow()
+			drips.follow(flat)
+		if crumbs != null:
+			crumbs.follow(fight.roof if fight != null else null, flat)
 	if debris.follow(delve):  # in the frame in which the wall is gone
 		for b: Burst3D in bursts:
 			if b.kind == Burst3D.WALL:
 				b.follow(fight, ground)
-			drips.follow(flat)
-		if crumbs != null:
-			crumbs.follow(fight.roof if fight != null else null, flat)
 	if decor != null:
 		decor.hold(rite.held)
 		decor.follow(middle, shows)

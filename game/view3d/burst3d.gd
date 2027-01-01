@@ -65,6 +65,7 @@ const BLAZES_LOWER: float = 0.5
 const BLAZES_BEFORE: float = 1.0
 const BLAZES_NEAR: float = 6.0  ## px: and so near to the circle too, or one who has just got out of it behind is hid
 const WALL_BEFORE: float = 10.0  ## PROVISIONAL (by eye): px that a wall's lumps come down nearer than it stood, in depth alone: the walls beside it would hide half of them
+const WALL_WIDE: float = 28.0  ## px: so far to the side of them nobody is covered
 const SPLAT_TICKS: int = 18  ## as long as its strip (HereticArt "spit_hit": six frames, three ticks each)
 
 var kind: int
@@ -93,6 +94,12 @@ static func has(p_kind: int) -> bool:
 	return draws() and OF.has(p_kind)
 
 
+## So far before a wall its lumps come down, for the hero at `off` (px) from there: never before him who stands before it.
+static func before_wall(off: Vector2) -> float:
+	var seen: Vector2 = MapCam.now.in_picture(off)
+	return clampf(seen.y - 1.0, 0.0, WALL_BEFORE) if seen.y > 0.0 and absf(seen.x) < WALL_WIDE else WALL_BEFORE
+
+
 func _look_for(arena: Arena, ground: Ground3D) -> void:
 	if kind == SPLAT:
 		if view == null or view.kinds_view == null:
@@ -105,10 +112,11 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 		_lie(arena, ground)
 		return
 	if kind == WALL:
-		for f: Debris3D.Fall in debris.falls if debris != null else [] as Array[Debris3D.Fall]:
+		for f: Debris3D.Crumble in debris.falls if debris != null else [] as Array[Debris3D.Crumble]:
 			if f.stone >= 0 and f.age() >= 0:
-				_breaks(f.at + MapCam.now.on_map(Vector2(0.0, WALL_BEFORE)), f.stone * COLUMNS + clampi(f.age() * COLUMNS / Debris3D.FALL_TICKS, 0, COLUMNS - 1), ground,
-					(f.cell.x + f.cell.y) % 2 != 0, WALL_BEFORE * tan(MapCam.now.angle))
+				var near: float = before_wall(hero - f.at)
+				_breaks(f.at + MapCam.now.on_map(Vector2(0.0, near)), f.row() * COLUMNS + clampi(f.age() * COLUMNS / f.ticks(), 0, COLUMNS - 1), ground,
+					(f.cell.x + f.cell.y) % 2 != 0, near * tan(MapCam.now.angle))
 		return
 	if kind in [FLARE, BLAZE, GATHER]:
 		if arena.boss != null and not arena.boss.saint():

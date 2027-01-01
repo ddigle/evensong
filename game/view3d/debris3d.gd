@@ -86,6 +86,9 @@ const ORES: Array[Color] = [ROCK, Color(0.85, 0.42, 0.2), Color(0.62, 0.66, 0.74
 const STONES: Array[Color] = [ROCK, ROCK_2, BUILT]
 const FALL_TICKS: int = 40
 const HELD_TICKS: int = 60
+const PICKED_TICKS: int = 26
+const PICK_TILES: float = 5.0  ## a miner's swing takes three tiles by three, away from him
+const FOOTING: float = 1.3  ## PROVISIONAL (by eye): tiles down; the rock of a wide dungeon has stones at its foot, and its lumps come down on those
 
 enum Kind { NONE, HIT, BREAK, PUT }
 
@@ -93,7 +96,7 @@ var ground: Ground3D
 var _frame: int = -1
 var _now: int = 0
 ## The walls that come down, or have been broken and still stand in the picture.
-var falls: Array[Fall] = []
+var falls: Array[Crumble] = []
 var _sheds: Array[Vector2i] = []  # the frame and the time (ms) of those that still fly
 var _lands: PackedInt32Array = []  # when each skill's that still fly began (ms)
 var _dashed: Dictionary[int, Vector2] = {}  # where each that dashes left dust last, by its instance id
@@ -160,26 +163,43 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 	elif field_colour(e, was).a > 0.0:
 		v.debris.burst(on_tile(e.cell), FIELD_BITS, field_colour(e, was), false, FIELD_UP, true)
 	elif e.layer == WorldData.Layer.WALL:
-		var stone: Color = BUILT if Walls.is_built_kind(was & Walls.KIND_MASK) else ROCK_2 if w.data.map_id == Config.MAP_DUNGEON2 else ROCK
+		var built: bool = Walls.is_built_kind(was & Walls.KIND_MASK)
+		var stone: Color = BUILT if built else ROCK_2 if w.data.map_id == Config.MAP_DUNGEON2 else ROCK
+		var depth: float = depth_of(w.data, not built and not Walls.is_built_kind(e.value & Walls.KIND_MASK))
+		before.y -= (2.0 - depth) * Config.TILE
 		match kind_of(was, e.value):
 			Kind.HIT:
 				v.debris.burst(before, HIT_BITS, stone, false)
 			Kind.BREAK:
 				if MapCam.now.dotted and (was & Walls.KIND_MASK) not in [Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN]:
-					v.debris.fall_of(e.cell).stone = STONES.find(stone)
+					var f: Crumble = v.debris.fall_of(e.cell)
+					f.stone = STONES.find(stone)
+					f.at.y = (e.cell.y + maxf(depth, FOOTING)) * Config.TILE
+					f.small = not built and picked(v.main.players_on(w.data.map_id), e.cell)
 					v.debris.burst(before, HIT_BITS, stone, false)
 				else:
-					v.debris.burst(at, BREAK_BITS, stone, true)
+					v.debris.burst(at, BREAK_BITS, WOOD if MapCam.now.dotted else stone, true)  # (in whole dots: a door)
 			Kind.PUT:
 				v.debris.burst(before, 0, stone, true)
 
 
+## How many tiles down from the north edge of its tile the face of a wall stands: it goes over the tile below too, but the `rock` of a wide dungeon (Deep3D) ends with its own
+## (the other looks keep to two).
+static func depth_of(d: WorldData, rock: bool) -> float:
+	return 1.0 if rock and MapCam.now.dotted and Deep3D.is_drawn(d) else 2.0
+
+
+## Whether one of `who` swings a pickaxe at tile `c` of rock: he brings down tile after tile, so each falls lower and sooner than what a foe breaks.
+static func picked(who: Array[Player], c: Vector2i) -> bool:
+	return who.any(func(p: Player) -> bool: return p.action_anim == RigData.Anim.PICKAXE and p.sim_position.distance_to((Vector2(c) + Vector2(0.5, 1.0)) * Config.TILE) < PICK_TILES * Config.TILE)
+
+
 ## The fall of the wall at tile `c`, just broken.
-func fall_of(c: Vector2i) -> Fall:
-	for f: Fall in falls:
-		if f.cell == c and f.began < 0:
+func fall_of(c: Vector2i) -> Crumble:
+	for f: Crumble in falls:
+		if f.cell == c and not f.down:
 			return f
-	var f: Fall = Fall.new()
+	var f: Crumble = Crumble.new()
 	f.cell = c
 	f.at = (Vector2(c) + Vector2(0.5, 2.0)) * Config.TILE
 	falls.append(f)
@@ -191,11 +211,12 @@ func follow(deep: Deep3D) -> bool:
 	var now: int = Engine.get_physics_frames()
 	var any: bool = false
 	for i: int in range(falls.size() - 1, -1, -1):
-		var f: Fall = falls[i]
-		if f.began >= 0:
-			if f.age() >= FALL_TICKS:
+		var f: Crumble = falls[i]
+		if f.down:
+			if f.age() >= f.ticks():
 				falls.remove_at(i)
-		elif deep == null or not deep.still_stands(f.cell) or now - f.told > HELD_TICKS:
+		elif deep == null or f.stone == STONES.find(BUILT) or not deep.still_stands(f.cell) or now - f.told > HELD_TICKS:
+			f.down = true
 			f.began = now
 			any = true
 			if f.ore.a > 0.0:
@@ -577,17 +598,26 @@ static func _make() -> void:
 	gleams.free()
 
 
-## A tile of wall that somebody broke: of which stone (STONES; -1: nothing of it shows), its ore's colour (clear: none), since when it comes down (-1: it still
-## stands in the picture).
-class Fall:
+## A tile of wall that somebody broke: of which stone (STONES; -1: nothing of it shows), its ore's colour (clear: none), whether it comes down (else it still
+## stands in the picture) and since when.
+class Crumble:
 	extends RefCounted
 
 	var cell: Vector2i
-	var at: Vector2  # px: the foot of its face
+	var at: Vector2  # px: where its lumps come down
 	var stone: int = -1
 	var ore: Color = Color.TRANSPARENT
 	var told: int = Engine.get_physics_frames()
-	var began: int = -1
+	var small: bool = false  # picked()
+	var down: bool = false
+	var began: int = 0
+
+	func ticks() -> int:
+		return PICKED_TICKS if small else FALL_TICKS
+
+	## Which of the sheet's rows (breaks.py): the small ones, of rock alone, after the large.
+	func row() -> int:
+		return stone + (STONES.size() if small else 0)
 
 	func age() -> int:
-		return Engine.get_physics_frames() - began if began >= 0 else -1
+		return Engine.get_physics_frames() - began if down else -1

@@ -513,6 +513,20 @@ func _said() -> Array:
 	return _numbers().map(func(n: Feel.Number) -> String: return n.text)
 
 
+## Where a chip flies off the rock in the turned look: the side that is seen, not the middle of its top.
+func _check_face() -> void:
+	var d: WorldData = WorldData.new(Vector2i(12, 12))
+	var c: Vector2i = Vector2i(5, 5)
+	for at: Vector2i in [c, c + Vector2i(0, 1)] as Array[Vector2i]:
+		d.set_value(WorldData.Layer.WALL, at, Walls.pack(Walls.KIND_STONE, 0))
+	check_eq(Feel.face_of(d, c + Vector2i(0, 1), 2.0), Vector2(5.5, 8.0) * Config.TILE, "its south side, two tiles down")
+	check_eq(Feel.face_of(d, c + Vector2i(0, 1), 1.0), Vector2(5.5, 7.0) * Config.TILE, "in a wide dungeon on its own edge")
+	check_eq(Feel.face_of(d, c, 2.0), Vector2(6.0, 6.5) * Config.TILE, "rock before that: its east side")
+	check_eq(Debris3D.depth_of(d, true), 2.0, "no wide dungeon: two")
+	d.set_value(WorldData.Layer.WALL, c + Vector2i(1, 0), Walls.pack(Walls.KIND_STONE, 0))
+	check_eq(Feel.face_of(d, c, 2.0), Vector2.INF, "and before both: neither")
+
+
 func _clear() -> void:
 	for n: Node in _feel.get_children():
 		_feel.remove_child(n)
@@ -691,6 +705,7 @@ func _check_fine_star() -> void:
 	check_eq(FileAccess.get_md5(Feel.STAR_FINE.resource_path), FileAccess.get_md5(src), "a byte copy of fable-hit-star's fine one")
 	check_eq(FileAccess.get_md5(Feel.STAR_SMALL.resource_path), FileAccess.get_md5(src.replace("hit_star_fine", "hit_star_small")), "and of its small one")
 	check_eq(Feel.STAR_SMALL.get_size(), Feel.SPARK.get_size(), "which is on SPARK's own grid")
+	_check_face()
 	for look: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
 		MapCam.use(look)
 		var small: Feel.Spark = _feel._spark(Vector2(40, 40), Feel.CHIP_STONE, Feel.HURT_SCALE)

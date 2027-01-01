@@ -73,7 +73,7 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 			radius = 0.0 if is_nan(radius) else radius
 			var where: Burst3D.Where = row[4] if row.size() > 4 else Burst3D.Where.MIDDLE
 			var rows: int = Burst3D.SHAPES if where == Burst3D.Where.RIM or where == Burst3D.Where.FRONT else 1
-			rows = {"flare": 2, "blaze": 3, "crumble": Debris3D.STONES.size()}.get(sheet, rows)  # struck and spent; the flames' heights
+			rows = {"flare": 2, "blaze": 3, "crumble": 2 * Debris3D.STONES.size() - 1}.get(sheet, rows)  # struck and spent; the flames' heights
 			check_eq(Vector2i(ShotArt.sheet(sheet).get_size()), Vector2i(Burst3D.COLUMNS, rows) * int(cell * MapCam.DOTS_PX), "%s: by the same cells" % sheet)
 			check(foot + radius * sin(MapCam.MA.angle) < cell / 2.0 and radius < cell / 2.0, "%s: its circle has room" % sheet)
 	a.bursts.clear()
