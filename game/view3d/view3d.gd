@@ -1549,6 +1549,8 @@ func _follow(delta: float) -> void:
 	cards.speech.visible = not _dusk.visible
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
+		if town != null:
+			town.tread(decor.feet, decor.walk)
 		var flat_grass: Dictionary[int, Vector2] = ghost.under()
 		flat_grass.merge(cards.lying(maxi(Decor3D.PRESSED - flat_grass.size(), 0)))
 		decor.press(flat_grass, delta)

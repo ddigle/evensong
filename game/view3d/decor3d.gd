@@ -77,6 +77,9 @@ var ground: Ground3D
 var _rev: int = 0
 var _pressed: Dictionary[int, Vector3] = {}  # by instance id: where something lies and how far the grass is down there (0 .. 1)
 var _lain: int = -1  # how many the grass was told of; -1: the material is all maps' and may still know of another's
+## Who walks through the grass, as its shader knows them (FEET of them, the first `walk` are somebody): x and z where they are, and of where it has not risen yet behind them.
+var feet: PackedVector4Array = []
+var walk: int = 0
 var _trod: Dictionary[int, Vector2] = {}  # by instance id: a foe is gone when it dies
 var _due: Array[Vector2i] = []
 var _came: bool = true  # the next frame is the map's first
@@ -282,7 +285,7 @@ func tread(who: Dictionary[int, Vector2], delta: float) -> void:
 	for n: int in _trod.keys():
 		if not who.has(n):
 			_trod.erase(n)
-	var feet: PackedVector4Array = []
+	feet = PackedVector4Array()
 	for n: int in who:
 		var at: Vector2 = _trod.get(n, who[n])
 		at = who[n] if at.distance_to(who[n]) > 64.0 else at.lerp(who[n], 1.0 - exp(-delta * RISE))
@@ -291,7 +294,8 @@ func tread(who: Dictionary[int, Vector2], delta: float) -> void:
 			var here: Vector3 = ground.at(who[n])
 			var back: Vector3 = ground.at(at)
 			feet.append(Vector4(here.x, here.z, back.x, back.z))
-	_mat.set_shader_parameter(&"feet_n", feet.size())
+	walk = feet.size()
+	_mat.set_shader_parameter(&"feet_n", walk)
 	feet.resize(FEET)
 	_mat.set_shader_parameter(&"feet", feet)
 
