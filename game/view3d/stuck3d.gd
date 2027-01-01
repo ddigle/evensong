@@ -62,7 +62,10 @@ const ROCK_TURNS: int = 4
 const SPITS: int = ROCKS + ROCK_SHAPES * ROCK_TURNS
 const SPIT_FRAMES: int = 8
 ## What one leaves behind it in the air (fine_tail.gdshaderinc), and how wide that is drawn (px).
-enum Trail { NONE, FLAME, LIGHT, RAIN, ROCK, SLIME }
+enum Trail { NONE, FLAME, LIGHT, RAIN, ROCK, SLIME, WISP }
+## The element on the weapon it left is told with it: so many times one more than its place in Element.ALL. An arrow has a WISP for it alone, the holy light's tail
+## ends in its colour; a skill's has none.
+const CHARMED: int = 8
 const AIR: float = 48.0
 ## PROVISIONAL (by eye): px the holy light goes for each of its frames, and the fire for each of its; ticks for each of a falling rock's turns.
 const LIGHT_STEP_PX: float = 7.0
@@ -102,6 +105,7 @@ class Arrow:
 	var late: Vector2  # how far it is drawn from where the tick has it
 	var angle: float = 0.0
 	var trail: Trail = Trail.NONE
+	var charm: int = -1  # in Element.ALL: what is on the weapon it left; -1: nothing
 
 const NONE: Vector2i = Vector2i(-1, -1)
 
@@ -259,8 +263,11 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 		var light: bool = s.kind != Combat.Kind.ARROW
 		var one: Arrow = _flies(Vector3i(Flies.SHOT, s.id, 0), s.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)),
 			LIGHTS + int(s.pos.distance_to(s.origin) / LIGHT_STEP_PX) % LIGHT_FRAMES if light else ShotArt.column_of(s.dir), Config.SHOT_DRAW_LIFT_PX - aside.y)
-		if light or s.pierce:
-			_trails(one, Trail.LIGHT if light else Trail.FLAME, s.dir, s.pos - s.origin)
+		var charm: int = Element.ALL.find(Element.of(s.item)) if not s.pierce else -1  # by what it is of: a friend's is told that much
+		if light or s.pierce or charm >= 0:
+			_trails(one, Trail.LIGHT if light else Trail.FLAME if s.pierce else Trail.WISP, s.dir, s.pos - s.origin)
+		if one != null:
+			one.charm = charm
 	for f: Arena.Flask in a.flasks:
 		if Potions.effect_of(f.item) >= 0:
 			var aside: Vector2 = view.aside_of_flask(f) if view != null else Vector2.ZERO
@@ -522,7 +529,7 @@ func _lay() -> void:
 	for i: int in flying.size():
 		var s: Arrow = flying[i]
 		s.place = Transform3D(faces(up, 0.0), _ground.at(s.at, s.high * up))
-		s.look = Color(s.picture, s.flown, s.angle, float(s.trail))
+		s.look = Color(s.picture, s.flown, s.angle, float(s.trail + CHARMED * (s.charm + 1)))
 		_air.multimesh.set_instance_transform(i, s.place)
 		_air.multimesh.set_instance_custom_data(i, s.look)
 	multimesh.visible_instance_count = arrows.size()

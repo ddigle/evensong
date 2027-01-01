@@ -65,13 +65,18 @@ const MAIL_COLOURS: Dictionary[StringName, Color] = {&"mail_iron": Color8(0xb4, 
 const MAIL_BITS: Array[Rect2] = [Rect2(31, 13, 4, 3), Rect2(56, 14, 2, 1)]
 ## PROVISIONAL (nobody has listened): how much lower what he takes off sounds than it did when he put it on (dressed), in semitones.
 const TAKEN_OFF_LOWER: float = -3.0
+## A dash the rare armour makes lighter (Player.light_dash) sounds so much higher (semitones), and leaves half the dust (Debris3D.dashes). PROVISIONAL: nobody has listened.
+const LIGHT_DASH: float = 3.0
+## The silver armour keeps him from flinching in a corruption pool (Gear.steady): its sound and its two bits at the first pulse, then not before he has been
+## out of one for so many physics frames (a pool's pulses are 30 apart). PROVISIONAL.
+const STOOD_FRAMES: int = 90
 const MAIL_TURNS: Dictionary[int, Vector2] = {-1: Vector2(-0.85, -0.4), 0: Vector2(-1.1, 1.1), 1: Vector2(0.4, 0.85)}
 ## What a better weapon is made of is heard over his basic blow by hand (_metal; docs/design/gear.md "쇠로 때린 느낌", ○): by its tier, one sound a swing however many
 ## it met, and silver throws two of MAIL_BITS off the far side of the first of them. Nothing with a broken one, on the third blow (third_shown: that one has its own
 ## picture), nor where the saint's pool took half (ward_hit rings already); no bits where the weapon's element tells (the spark's colour says so), but those of a name
-## with its gleam (gleam_of), which fly in its colour whatever the element, and off a foe met from afar too: a bow and a light have no metal to hear. METAL_HEARD: false =
-## none of it. PROVISIONAL (measured, nobody has listened): the sounds are far over the thud (3 kHz and 6 kHz, 0.1 s) and far from a shield's (0.4 kHz), a turn (semitones)
-## off the last one each time.
+## with its gleam (gleam_of), which fly in its colour whatever the element. A bow and a light have no metal to hear: of silver, what they shot throws the two bits alone
+## (silver_shot). METAL_HEARD: false = none of it. PROVISIONAL (measured, nobody has listened): the sounds are far over the thud (3 kHz and 6 kHz, 0.1 s) and far from
+## a shield's (0.4 kHz), a turn (semitones) off the last one each time.
 const METAL_HEARD: bool = true
 const METAL: Dictionary[int, StringName] = {1: &"blow_iron", 2: &"blow_silver"}
 const METAL_WEAPONS: Array[StringName] = [&"sword", &"pickaxe", &"sickle"]
@@ -158,6 +163,7 @@ var _spawned: int = 0
 var _chip_frame: int = -1
 var _metal_frame: int = -METAL_SWING_FRAMES
 var _metal_turn: int = 0
+var _stood_frame: int = -STOOD_FRAMES
 
 
 func _init() -> void:
@@ -337,6 +343,8 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 	if pulse:
 		_live._count(&"player_burn")
 		_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_BURN, BURN_SCALE, p.sim_position)
+		if me and p.gear_on:
+			_live._stood(p)
 	else:
 		_live._count(&"player_hurt")
 		var from: Vector2 = blow_from(p)
@@ -426,11 +434,14 @@ static func shed(p: Player) -> void:
 ## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken
 ## standing there: the arena says so while its pulse hurts (Arena.pulsing: offline and a host, whose arenas step their ground). A pool's
 ## pulse on the silver armour comes with `poison` (no flinch) and is still one. A session client's arenas are mirrors that never pulse
-## (Arena.ground_frame stays old): there it goes by the feet in a fire or a pool, as before (no pulse times on the wire), never for a poison tick.
+## (Arena.ground_frame stays old): there it goes by the feet in a fire or a pool, as before (no pulse times on the wire), never for a poison tick: that
+## one's own, in silver in a pool, looks like one and is none while no poison is on him.
 static func by_pulse(p: Player, poison: bool) -> bool:
 	if Engine.get_physics_frames() - Arena.ground_frame <= GROUND_FRAMES:
 		return Arena.pulsing
-	return not poison and HereticKindsView.burning_at(p.sim_position)
+	if poison:
+		return p.vitals.poison_ticks <= 0 and p.gear_on and Gear.steady(p.inventory) and HereticKindsView.pool_at(p.sim_position)
+	return HereticKindsView.burning_at(p.sim_position)
 
 
 ## A wall (or, `wood`, a tree) at tile `c` took a swing; a small shake when it was the local player's. One chip a frame (the
@@ -606,6 +617,23 @@ func _mail(p: Player, side: Vector2i) -> void:
 		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev] if p.guarded.is_empty() else SPARK_ELEMENT[Element.ALL.find(p.guarded)])
 
 
+## A pulse hurt `p`: in a corruption pool, in the armour that keeps him from flinching there, it shows that it does (STOOD_FRAMES).
+func _stood(p: Player) -> void:
+	if not Gear.steady(p.inventory) or not HereticKindsView.pool_at(p.sim_position):
+		return
+	var since: int = Engine.get_physics_frames() - _stood_frame
+	_stood_frame = Engine.get_physics_frames()
+	if since < STOOD_FRAMES:
+		return
+	var ev: StringName = MAIL[Element.plain(p.inventory.armor.id)]
+	_count(&"stood")
+	Sfx.play(ev, p.sim_position)
+	if not _room():
+		return
+	for turn: float in [MAIL_TURNS[0].x, MAIL_TURNS[0].y]:
+		_bit(p.sim_position, BODY_UP, Vector2.UP.rotated(turn), MAIL_COLOURS[ev])
+
+
 ## The local player `p` put armour `id` on, or (not `on`) took it off: it sounds as it will when it takes its part of a blow (MAIL), and put on, two bits in
 ## its colour fly up off him. A broken one, which takes none, only rustles.
 static func dressed(p: Player, id: StringName, on: bool) -> void:
@@ -624,6 +652,11 @@ static func metal_of(id: StringName, stack: ItemStack) -> StringName:
 	if not METAL_HEARD or stack == null or stack.id != id or stack.broken() or Gear.base(id) not in METAL_WEAPONS:
 		return &""
 	return METAL.get(Gear.tier(id), &"")
+
+
+## Whether what `id` in stack `stack` shot as a basic blow shows its silver where it strikes.
+static func silver_shot(id: StringName, stack: ItemStack) -> bool:
+	return METAL_HEARD and stack != null and stack.id == id and not stack.broken() and METAL.get(Gear.tier(id), &"") == &"blow_silver" and _shoots(id)
 
 
 ## Whether the basic blow of `item` flies: what else of his meets a foe from afar (a splash, a burst) is no blow of it.
@@ -654,16 +687,17 @@ static func gleamed(host: CanvasItem, foot: Vector2, gleam: Color) -> void:
 ## bits fly off the far side, in the gleam of the name his weapon goes by or, with `bits`, of silver.
 func _metal(me: Player, feet: Vector2, up: int, bits: bool) -> void:
 	var ev: StringName = metal_of(me.action_item, me.inventory.selected_stack())
+	var silver: bool = ev == &"blow_silver" or silver_shot(me.action_item, me.inventory.selected_stack())
 	var gleam: Color = gleam_of(me, me.action_item)
 	var now: int = Engine.get_physics_frames()
-	if ev.is_empty() and gleam == NO_GLEAM or third_shown or now - _metal_frame < METAL_SWING_FRAMES:
+	if ev.is_empty() and not silver and gleam == NO_GLEAM or third_shown or now - _metal_frame < METAL_SWING_FRAMES:
 		return
 	_metal_frame = now
 	if not ev.is_empty():
 		_metal_turn = (_metal_turn + 1) % METAL_PITCHES.size()
 		_count(ev)
 		Sfx.play(ev, feet, SfxTable.semitones(SECOND_HIT) if second_shown else METAL_PITCHES[_metal_turn])
-	if gleam == NO_GLEAM and (not bits or ev != &"blow_silver") or not _room():
+	if gleam == NO_GLEAM and not (bits and silver) or not _room():
 		return
 	var away: Vector2 = MapCam.now.in_picture(me.sim_position.direction_to(feet))
 	for turn: float in METAL_BITS:

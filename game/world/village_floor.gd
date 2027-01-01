@@ -59,6 +59,7 @@ var _glints: Node2D
 var _step: int = -1
 var _spots: Array[Vector2i] = []
 var _bare: bool = false  # nothing is painted here, the grass is cut out
+var _fine: bool = false
 
 
 func _init() -> void:
@@ -82,7 +83,19 @@ func setup(p_data: WorldData, p_ground: GroundView) -> void:
 		_build(ImageTexture.create_from_image(Image.create_empty(_layout.size.x * Config.TILE, _layout.size.y * Config.TILE, false, Image.FORMAT_L8)))
 	if Village.is_modelled(_layout.kind) and not _layout.solids.is_empty() and ResourceLoader.exists(path):
 		_build(load(path) as Texture2D)
+	visible = not (_bare and _fine)
 	_follow_visibility()
+
+
+## View only: whether the ground itself leaves out what is painted in the village's land (wild_edge.gdshader): then there is nothing to cut.
+func run_fine(on: bool) -> void:
+	_fine = on
+	visible = not (_bare and _fine)
+
+
+## Whether tile `c` of `p_data` is soil in the painted land of a 3D village: the start's garden.
+static func paints(p_data: WorldData, c: Vector2i) -> bool:
+	return Town3D.is_drawn(Village.kind_of(p_data)) and Village.start_soil(p_data, c)
 
 
 func _build(tex: Texture2D) -> void:

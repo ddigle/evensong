@@ -78,6 +78,8 @@ var foes: Dictionary[int, Heretic] = {}
 var fire_lights: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the `_clock` they started at.
 var splashes: Dictionary[Node2D, int] = {}
+## The bursts of Arena.BurstKind.GULP whose splash has begun, by id.
+var gulps: Dictionary[int, bool] = {}
 var _drawn_any: bool = false
 var _fell: bool = false
 ## perf [4]: what the burning ground, the pools and the warnings' circles showed at the last redraw (_ground_key).
@@ -280,6 +282,14 @@ static func pool_fx(radius: float) -> String:
 	return "pool" if near <= absf(HereticArt.num(HereticArt.fx_row("pool_big"), "radius") - radius) else "pool_big"
 
 
+## Where `h` of arena `a` threatens from in the picture shown (TallFoe.threatens: px from his feet); INF: nobody says.
+static func threatens(a: Arena, h: HereticSim) -> Vector2:
+	var ref: Object = _shown.get_ref() if _shown != null else null
+	var view: HereticKindsView = ref as HereticKindsView
+	var v: Heretic = view.foes.get(h.id, null) if view != null and view.arena == a else null
+	return v.tall.threatens() if v != null and v.tall != null else Vector2.INF
+
+
 ## How far in the picture from its line what a foe of `kind` let go at `origin` begins (CombatView.off): in the bow, the mouth or the hand his own sheet has
 ## for him. By where he stands, for a guest hears of a shot, not whose it is.
 func _leaves(kind: StringName, origin: Vector2) -> Vector2:
@@ -347,12 +357,9 @@ func _sync_spits() -> void:
 	for id: int in spits:
 		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
 		if not seen.has(id) and ended.done and not unseen:
-			var s: Node2D = _sprite("SpitHit_%d" % id, "spit_hit")
-			s.position = ended.pos.round()
-			(s.get_node(^"Sprite") as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
-			(s.get_node(^"Sprite") as Sprite2D).offset = _fx_offset("spit_hit")
-			splashes[s] = _clock
+			_splash("SpitHit_%d" % id, ended.pos)
 	_drop_missing(spits, seen)
+	_sync_gulps(unseen)
 	for s: Node2D in splashes.keys():
 		var frame: Rect2i = HereticArt.fx_once_rect("spit_hit", _clock - splashes[s])
 		if frame.has_area() and not unseen:
@@ -361,6 +368,25 @@ func _sync_spits() -> void:
 		else:
 			splashes.erase(s)
 			_free(s)
+
+
+func _splash(node_name: String, at: Vector2) -> void:
+	var s: Node2D = _sprite(node_name, "spit_hit")
+	s.position = at.round()
+	(s.get_node(^"Sprite") as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
+	(s.get_node(^"Sprite") as Sprite2D).offset = _fx_offset("spit_hit")
+	splashes[s] = _clock
+
+
+## The spit that bursts in a root's own mouth (Gulp): the splash of one that ended, at its mouth.
+func _sync_gulps(unseen: bool) -> void:
+	var now: Dictionary[int, bool] = {}
+	for b: Arena.Burst in arena.bursts:
+		if b.kind == Arena.BurstKind.GULP:
+			now[b.id] = true
+			if not gulps.has(b.id) and not unseen:
+				_splash("Gulp_%d" % b.id, b.pos)
+	gulps = now
 
 
 ## The light behind a bolt that flies along `way`, whose picture is `n`: a few dots along the way it came, shown while a talent slows it (Talents.SPITS). There
@@ -483,9 +509,17 @@ static func _under_feet(fire: Arena.Fire) -> bool:
 ## Playtest night-5: whether feet at `feet` stand in a fire or a pool on the map shown (the arena's own reach: within the radius).
 static func burning_at(feet: Vector2) -> bool:
 	var a: Arena = shown_arena()
-	if a == null:
-		return false
-	for f: Arena.Fire in a.fires + a.pools:
+	return a != null and _reached(a.fires + a.pools, feet)
+
+
+## Whether they stand in a corruption pool there.
+static func pool_at(feet: Vector2) -> bool:
+	var a: Arena = shown_arena()
+	return a != null and _reached(a.pools, feet)
+
+
+static func _reached(ground_of: Array[Arena.Fire], feet: Vector2) -> bool:
+	for f: Arena.Fire in ground_of:
 		if not f.rising() and feet.distance_to(f.pos) <= f.radius:
 			return true
 	return false

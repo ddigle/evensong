@@ -175,9 +175,9 @@ class Hit:
 ## kinds_on): a priest's shield broken by any blow (SHIELD_BREAK, on the heretic), burning ground put out by the
 ## holy burst (FIRE_OUT, `radius` the fire's), a flagellant's long stun from the rockfall (DAZE, on the heretic). R75:
 ## a corruption pool cleared (POOL_CLEAN, `radius` the pool's), a bloated one bursting (BODY_BURST, `radius` its burst's), a root dug out by
-## the miner's pickaxe (ROOT_DUG, on the root).
+## the miner's pickaxe (ROOT_DUG, on the root). GULP: a root swallows its spit (Gulp; at its mouth).
 enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE, POOL_CLEAN,
-	BODY_BURST, ROOT_DUG }
+	BODY_BURST, ROOT_DUG, GULP }
 
 
 class Burst:
@@ -441,6 +441,7 @@ var paladin_stands: bool = false
 ## View only (HereticSim.hurt_how): how the blows of now are struck; whoever strikes with what he holds, or a choice skill, says so and puts it back.
 var striking: HereticSim.Struck = HereticSim.Struck.AFAR
 var striking_from: Vector2 = Vector2.INF  # HereticSim.hurt_from
+var striking_way: Vector2 = Vector2.ZERO  # of a shot: the way it flies (Gulp)
 ## What is cut into the weapon whose basic attack is landing (Talents; NONE: anything else).
 var striking_rune: int = Talents.NONE
 ## The heretics and leaders the last arc or circle met (no creature): what a class's meter fills by.
@@ -952,7 +953,9 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	for s: Shot in shots:
 		striking = HereticSim.Struck.AFAR_SKILL if Skills.ALL.has(s.item) else HereticSim.Struck.AFAR
 		striking_rune = s.rune
+		striking_way = s.dir
 		edits.append_array(_step_shot(s, players))
+		striking_way = Vector2.ZERO
 		striking_rune = Talents.NONE
 		striking = HereticSim.Struck.AFAR
 	var flying: Array[Shot] = []
@@ -1929,6 +1932,8 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0, reels: bool = true) ->
 	h.hurt_from = striking_from
 	if amount <= 0:
 		return  # all of it: no damage, no stagger (shown: Feel.foe_held)
+	if Gulp.takes(self, h, by):
+		amount += h.num_i("damage")
 	add_threat(h, by, damage_threat(by, mini(amount, h.hp)))  # M9a (threat_on): what it loses, not what a shield took
 	if tomb != null:
 		tomb.hurt(h, by, mini(amount, h.hp))
@@ -3941,6 +3946,8 @@ func _start_attack(h: HereticSim, d: Vector2) -> void:
 	h.state = HereticSim.State.ATTACK
 	h.state_ticks = 0
 	h.losses = 0
+	h.spoiled.clear()
+	h.gulped = false
 	h.attack_dir = d.normalized() if d.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(h.facing))
 	h.facing = RigData.facing_toward(h.pos, h.pos + h.attack_dir)
 	h.extra_left = 1 if h.again() and h.charges() else 0
@@ -4003,6 +4010,7 @@ func _step_kind_attack(h: HereticSim, players: Array[Player]) -> void:
 		h.state = HereticSim.State.CHASE
 		h.state_ticks = 0
 		h.cooldown = roundi(h.trick_num("cooldown")) if h.trick and h.kind == HereticSim.KNIFE else h.cooldown_ticks()
+		h.cooldown += Gulp.CHOKES if h.gulped else 0
 
 
 ## 2-3: heretic `h`'s target among `players` while it is still one it may go for (can_target), else null.
