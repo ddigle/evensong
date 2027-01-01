@@ -8,6 +8,7 @@ var _main: Main = null
 func run() -> Array[String]:
 	_check_what()
 	_check_answers()
+	_check_specks()
 	_check_flight()
 	await _check_window()
 	return failures
@@ -55,6 +56,31 @@ func _check_answers() -> void:
 		check(not seen.has(colours), "%s: a colour of its own" % what)
 		seen.append(colours)
 	check_eq(MadeView.answer(Crafting.CIRCLE, &"dust_ice")["colours"], MadeView.answer(Crafting.CIRCLE, Element.variant(&"sword_t2", &"ice"))["colours"], "the element's, on dust or on a sword")
+
+
+## Nothing that flies off is wider than one px: a stroke is that many, each beside the last, whichever way it flies.
+func _check_specks() -> void:
+	for turn: int in 32:
+		for long: int in [1, MadeView.SHORT, MadeView.LONG] as Array[int]:
+			var cells: PackedVector2Array = MadeView.stroke(Vector2(10.4, 9.6), Vector2.from_angle(TAU * turn / 32.0) * 40.0, long)
+			var held: bool = cells.size() == long and cells[0] == Vector2(10, 10)
+			for i: int in range(1, cells.size()):
+				var off: Vector2 = (cells[i] - cells[i - 1]).abs()
+				held = held and maxf(off.x, off.y) == 1.0
+			check(held, "turn %d, %d long: one line (%s)" % [turn, long, cells])
+	check_eq(MadeView.stroke(Vector2(3, 3), Vector2.ZERO, 2).size(), 2, "one that stands still: no error")
+	for k: int in CraftingPanel.HAMMER_SPECKS:
+		for left: float in [1.0, 0.6, 0.2, 0.0] as Array[float]:
+			check(CraftingPanel.hammer_speck(k, Vector2(20, 20), left).size() in range(1, MadeView.LONG + 1), "the good blow's %d with %.1f left" % [k, left])
+	var v: MadeView = add_node(MadeView.new()) as MadeView
+	v.set_process(false)
+	for kind: StringName in [Crafting.ANVIL, Crafting.ALCHEMY, Crafting.CIRCLE] as Array[StringName]:
+		v.clear()
+		v._answers(kind, &"potion_healing" if kind == Crafting.ALCHEMY else &"ingot_iron", Vector2(50, 50))
+		var of: int = v.specks[0].cells().size()
+		check_eq([of, v.specks[1].cells().size()], [MadeView.LONG, MadeView.SHORT] if kind == Crafting.ANVIL else [4 if kind == Crafting.ALCHEMY else 5, 1], "%s: its own shape" % kind)
+		v.step(MadeView.SPECK_MS * 0.9)
+		check(v.specks.all(func(s: MadeView.Speck) -> bool: return s.cells().size() == 1), "%s: a px as it goes out" % kind)
 
 
 func _check_flight() -> void:
