@@ -1549,7 +1549,7 @@ func _follow(delta: float) -> void:
 		decor.tread(cards.walkers(), delta)
 		decor.press(cards.lying(Decor3D.PRESSED), delta)
 	cards.follow(middle, delta)
-	flames.candles = _candles()
+	_candles()
 	flames.follow(cards)  # after them: a torch that has just come down has its fire at once
 	grows.follow(self, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
@@ -1779,14 +1779,16 @@ func _mark_lamps() -> void:
 		_marks[i].visible = false
 
 
-## Where the candles burn on the stones round the rare zone (RareZoneView): no solid has them.
-func _candles() -> PackedVector3Array:
-	var out: PackedVector3Array = []
+## The candles on the stones round the rare zone (RareZoneView): no solid has them.
+func _candles() -> void:
+	var feet: PackedVector3Array = []
+	var wicks: PackedVector2Array = []
 	if world.rare_view != null:
 		for s: Sprite2D in world.rare_view.standing:
-			var wick: Vector2 = FineFinds.top(FineFinds.cell_of(s)) * Ground3D.PX
-			out.append(ground.at(s.position) + MapCam.now.turned(Vector3.RIGHT) * wick.x + Vector3(0.0, wick.y / cos(MapCam.now.angle), 0.0))
-	return out
+			feet.append(ground.at(s.position))
+			wicks.append(FineFinds.top(FineFinds.cell_of(s)))
+	flames.candles = feet
+	flames.wicks = wicks
 
 
 ## The ground round a broken shrine (Main._ash_row): its edge while the row is up, the light round it once it is taken back; none of it in a fight.
