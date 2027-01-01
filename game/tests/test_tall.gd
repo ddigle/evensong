@@ -714,6 +714,12 @@ func _check_back() -> void:
 	c.end_action()
 	f.went(Vector2(6.0, 0.0), tick, Vector2.RIGHT, true)
 	check_eq(after.call(1), [-1], "nor for who dashes off")
+	f.went(Vector2(6.0, 0.0), tick, Vector2.RIGHT, false)
+	blow.call(0, 30)
+	c.end_action()
+	TallSheet._known[WHO] = TallSheet.made(picture(said({"idle": [2, 24.0, 0.0]})), said({"idle": [2, 24.0, 0.0]}), "test")
+	f.wear()
+	check(f._struck.is_empty() and f.seen_move() == TallSheet.IDLE, "nor for who has become another as it ends: that one may have no such blow (%s)" % f._struck)
 	_end(c)
 
 
