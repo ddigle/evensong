@@ -5831,8 +5831,11 @@ func _aside(silver: bool) -> String:
 			_aside_said = NamesKo.next_place(CIRCLE_ROW, Village.present(player.data) and not Village.has_open_ground(kind), Village.has_green(kind))
 		elif not _circle_stands and not _standing.has(Crafting.WORKBENCH):
 			_aside_said = ""  # the circle is made there
-	if _aside_said.is_empty() and silver_wanted(inv, player.class_id()).is_empty():
+	var next: StringName = silver_wanted(inv, player.class_id())
+	if _aside_said.is_empty() and next.is_empty():
 		_aside_said = _after_silver(player.data.map_id == Config.MAP_SURFACE)
+	elif _aside_said.is_empty() and player.data.map_id == Config.MAP_SURFACE and world_progress() != null and world_progress().altar_tier >= Config.ENTRANCE2_TIER and not _held_to_iron():
+		_aside_said = silver_way(inv, next, _station_chests, Config.MAP_SURFACE, true)
 	return _aside_said
 
 
@@ -6242,8 +6245,9 @@ func _held_to_iron() -> bool:
 
 
 ## What is told of silver to who never had the piece `item` of it ("": he had, or up here not ore enough yet): down in its dungeon what its walls are good
-## for and how far he is with it; once he has enough, where to, or what it takes besides. An ore counts as its bar.
-static func silver_way(inv: Inventory, item: StringName, stores: Dictionary[StringName, Array], map: int) -> String:
+## for and how far he is with it; once he has enough, where to, or what it takes besides. An ore counts as its bar. `last`: nothing else is left for the row,
+## so up here he is told how far he is as well, and where the rest is.
+static func silver_way(inv: Inventory, item: StringName, stores: Dictionary[StringName, Array], map: int, last: bool = false) -> String:
 	var r: Crafting.Recipe = Crafting.recipe(item) if not item.is_empty() else null
 	if r == null:
 		return ""
@@ -6256,7 +6260,9 @@ static func silver_way(inv: Inventory, item: StringName, stores: Dictionary[Stri
 			if had < more.count:
 				return NamesKo.HINT_SILVER_SHORT.format({"item": NamesKo.item(item), "more": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(more), "have": had, "need": more.count})})
 		return NamesKo.HINT_SILVER_ALL.format({"where": NamesKo.station(Crafting.ANVIL) if map == Config.MAP_SURFACE else NamesKo.UP_ANVIL, "item": NamesKo.with_key(NamesKo.item(item))})
-	return (NamesKo.HINT_SILVER_TOO if Gear.is_armor(item) else NamesKo.HINT_SILVER).format({"item": NamesKo.item(item), "have": have, "need": bars.count}) if down else ""
+	if not down and not last:
+		return ""
+	return (NamesKo.HINT_SILVER_UP if not down else NamesKo.HINT_SILVER_TOO if Gear.is_armor(item) else NamesKo.HINT_SILVER).format({"item": NamesKo.item(item), "have": have, "need": bars.count})
 
 
 ## What is told of the elements to who has a crystal and whose best weapon of his own class, iron or silver, has none on it ("": nothing to tell, or
