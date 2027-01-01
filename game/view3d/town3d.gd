@@ -139,7 +139,7 @@ var told: Array[ShaderMaterial] = []
 var beds: Array[ShaderMaterial] = []
 ## What lies on its land (laid.gdshader).
 var laid: ShaderMaterial
-## Where rain may stand on it (Puddles.bars).
+## Where rain may stand on it, and where it is paved (Puddles.bars).
 var bars: Image
 var _data: WorldData
 var _tier: int = -1
