@@ -1,8 +1,8 @@
 class_name Woken
 extends RefCounted
-## View only (docs/design/foes.md 2): the foes that have just noticed the player at this machine and are out of his picture. Nothing is heard of a foe that wakes, and in
-## the turned look (● R130) one in five wakes where he does not see it. ShotMarks points to each for a moment. All of it is read off what the figures show (their state),
-## so a session's guest has it for his own picture as the host has.
+## View only (docs/design/foes.md 2): the foes that have just noticed the player at this machine and are out of his picture: in the turned look (● R130) one in five wakes
+## where he does not see it. Each is heard as it does (`woke`, Main), and ShotMarks points to it for a moment if it stays out. All of it is read off what the figures show
+## (their state), so a session's guest has it for his own picture as the host has.
 
 ## PROVISIONAL (measured: newcomers' ten minutes alone in the turned look): of the foes that wake where nothing of them is seen seven in ten in the first dungeon and six in ten
 ## in the second are in the picture 0.3 s later. Those that still are not AFTER ticks have a mark (five and twenty in ten minutes, a pack's in one place) till they come in:
@@ -15,6 +15,9 @@ const AGAIN: int = 300
 ## PROVISIONAL: so many ticks after he comes to a map, or gets up, whoever is awake there was so before (a guest is told of them bit by bit). Later one that is awake as
 ## it is first seen has only just come, and for him.
 const SETTLES: int = 60
+## PROVISIONAL (measured, the same plays): one that could strike in fewer ticks than these, both walking up, is not heard as it wakes: its own warning, louder, is next. Seven in
+## ten that wake out of the picture in the first dungeon are crossbows, and wind a quarter of a second later; a hound growls after 0.9 s, a bloated one swells after 1.9.
+const AHEAD: int = 24
 ## PROVISIONAL (by eye): how long it comes and goes (ticks).
 const COMES: int = 3
 const GOES: int = 8
@@ -26,6 +29,7 @@ class Notice:
 	var since: int = -1  # ticks since it noticed him, -1: not of late, or he has seen it
 	var shown: int = -1  # and since its mark is there
 	var told: int = AGAIN  # and since the last one
+	var rest: int = AGAIN  # ticks it has minded nobody, till now
 	var far: float = 0.0  # how far off it was as the mark came (px)
 	var ends: int = MOST  # when the mark goes: soon after it is in the picture
 
@@ -34,6 +38,9 @@ class Notice:
 ## jump from one to another.
 var foes: Array[HereticSim] = []
 var strength: Dictionary[int, float] = {}
+## Who has noticed him this tick, out of his picture, and is heard: of several the nearest, null: nobody. Not one that lost him and has him again within AGAIN, nor one that
+## warns of its blow at once.
+var woke: HereticSim = null
 var _known: Dictionary[int, Notice] = {}
 var _on: int = -1
 var _ticks: int = 0  # since he is on it
@@ -44,6 +51,7 @@ var _ticks: int = 0  # since he is on it
 func step(all: Array[HereticSim], map: int, me: Vector2, others: Array[Vector2], away: Callable) -> void:
 	foes.clear()
 	strength.clear()
+	woke = null
 	if map != _on:
 		_known.clear()
 		_on = map
@@ -59,6 +67,9 @@ func step(all: Array[HereticSim], map: int, me: Vector2, others: Array[Vector2],
 			n.calm = _ticks > SETTLES or calm(h)
 		here[h.id] = n
 		_step(n, h, me, others, away)
+		if n.since == 0 and n.rest >= AGAIN and not warns_soon(h, me) and (woke == null or h.pos.distance_squared_to(me) < woke.pos.distance_squared_to(me)):
+			woke = h
+		n.rest = mini(n.rest + 1, AGAIN) if n.calm else 0
 		if n.shown >= 0:
 			foes.append(h)
 			strength[h.id] = minf(minf((n.shown + 1.0) / COMES, float(n.ends - n.shown) / GOES), 1.0)
@@ -101,6 +112,11 @@ func _step(n: Notice, h: HereticSim, me: Vector2, others: Array[Vector2], away: 
 ## It minds nobody: a dead one, one at its place, on its way there or on its round.
 static func calm(h: HereticSim) -> bool:
 	return not h.alive() or h.state in [HereticSim.State.IDLE, HereticSim.State.RETURN]
+
+
+## Whether `h`, after him at `me`, can be where it strikes from within AHEAD ticks (a priest strikes nobody: when it chants hangs on its friends).
+static func warns_soon(h: HereticSim, me: Vector2) -> bool:
+	return h.kind != HereticSim.PRIEST and h.pos.distance_to(me) - h.first_strike_px() < (h.base_speed() + Config.WALK_SPEED) * AHEAD / Config.NET_TICK_RATE
 
 
 ## Whether one at `at` that wakes does so for him at `me`: the nearest one (whom it is after no guest is told).

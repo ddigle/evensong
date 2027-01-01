@@ -1,0 +1,4 @@
+script|chain.gd|--look=ma --class=paladin --map=new --seed=8 --weather=clear --phase=day --test-no-spawns --test-no-creatures
+script|chain.gd|--look=ma --class=herbalist --map=new --seed=8 --weather=clear --phase=day --test-no-spawns --test-no-creatures
+script|chain.gd|--look=ma --host=24672 --net-start=1 --class=paladin --map=new --seed=8 --weather=clear --test-no-spawns --test-no-creatures
+script|chain2.gd|--join=127.0.0.1:24672 --class=archer

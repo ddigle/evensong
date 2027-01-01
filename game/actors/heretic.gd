@@ -249,6 +249,12 @@ func _name_y() -> int:
 	return _marks_y() - (0 if marks.shown.is_empty() else EffectMarks.FABLE_SIZE + EffectMarks.GAP)
 
 
+## How far a root's picture is put back onto its feet (px of the picture), from a node that is ROOT_SORT_UP_PX up the map: as the picture shows that way, or it
+## would grow beside its place where the land is turned.
+static func root_down() -> Vector2:
+	return (MapCam.now.in_picture(Vector2(0.0, ROOT_SORT_UP_PX)) / Vector2(1.0, Ground3D.per_px())).round()
+
+
 ## How far over its sim's feet its damage number starts (a root's picture is put higher than its feet); below 0: under the bars down there (bar_under).
 func _number_up() -> int:
 	return (int(ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else 0) + (-ceili(bar_under) - UiText.LINE if bar_under > 0.0 else number_over())
@@ -313,8 +319,7 @@ func show_sim(h: HereticSim) -> void:
 	_snd_poisoned = h.poisoned()
 	_snd_flash = h.flash_ticks
 	_held = _held and h.flash_ticks > 0
-	var sort_up: Vector2 = Vector2(0.0, ROOT_SORT_UP_PX) if h.kind == HereticSim.ROOT else Vector2.ZERO  # playtest p2-dungeon2-3
-	var down: Vector2 = (MapCam.now.in_picture(sort_up) / Vector2(1.0, Ground3D.per_px())).round()  # as the picture shows that way, or it would grow beside its place
+	var down: Vector2 = root_down() if h.kind == HereticSim.ROOT else Vector2.ZERO  # playtest p2-dungeon2-3
 	rig.position = Feel.jitter(_hitstop) + down + recoil(h)  # R85: the crossbow's kick
 	kind_sign.position = down
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
@@ -324,7 +329,7 @@ func show_sim(h: HereticSim) -> void:
 	elif _falls != Vector2.ZERO:
 		slid = Fall.gone(_falls, h.state_ticks)
 	_rocks_left = maxi(_rocks_left - CombatView.steps, 0)
-	var feet: Vector2 = (h.pos + slid).round() - sort_up
+	var feet: Vector2 = (h.pos + slid).round() - (Vector2(0.0, ROOT_SORT_UP_PX) if h.kind == HereticSim.ROOT else Vector2.ZERO)
 	anim = h.anim()
 	var strikes: bool = h.state == HereticSim.State.ATTACK
 	facing = _shown.of(h.pos, h.facing, h.attack_dir if strikes else Vector2.ZERO, _thrown(h) or strikes)

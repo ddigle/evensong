@@ -249,8 +249,9 @@ SHAPES = [    # (how far to each corner, by equal turns), how wide and high; whe
 ]
 
 
-def rock(shape, k):
+def rock(shape, k, size=1.0):
     far, wide, high, ridge = SHAPES[shape]
+    far, ridge = [f * size for f in far], tuple(r * size for r in ridge)
     turned = math.tau * k / 4 / len(far) * 1.7 + k * math.pi / 2
     n = len(far)
     corners = [(f * wide * math.cos(turned + math.tau * i / n), f * high * math.sin(turned + math.tau * i / n)) for i, f in enumerate(far)]

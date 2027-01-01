@@ -168,6 +168,8 @@ var shown_casts: bool = false
 var _shown_bites: bool = true
 ## Which of his weapon's blows he is seen in.
 var strokes: Strokes = Strokes.new()
+## The ticks of his own that strokes are counted by: of his frames where he is played (step_frame), of the game where he is shown.
+var own_clock: int = 0
 ## IMPL: the picture has an action some ticks before the way it faces and what it holds (Interpolation.sample: those are the older state's): one
 ## state's time (Config.NET_STATE_HZ).
 const SHOWN_LATE_TICKS: int = Config.NET_TICK_RATE / Config.NET_STATE_HZ
@@ -254,10 +256,6 @@ var swing_arc: SwingArc
 var skills_on: bool = false
 ## ThirdHit works where he is (Main), so his weapon's card tells of it.
 var third_on: bool = false
-## ThirdHit.due, for the one who plays at this machine (Main; a session's guest is not told of his run): the string of his bow is heard to be heavier as soon as
-## that is sure, for the arrow still goes with his mouse then (DrawAim). A blade goes where it was begun: to hear of it then would be too late.
-var third_due: bool = false
-var _third_heard: bool = false
 ## So does a swing that knocks a bolt away (Swat).
 var swat_on: bool = false
 ## On a session's host, a guest: the foes are behind on the screen he swings at (FoeTrail).
@@ -1084,6 +1082,7 @@ func _show_way() -> void:
 ## and shows the result. Emits action_finished, then action_started. Returns the step's event bits
 ## (PlayerSim.STARTED, DIED, RESPAWN ...; M4b: the host handles a death and a respawn with them).
 func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
+	own_clock += 1
 	last_input = frame.dir
 	interact_held = frame.interact
 	var before: int = action_anim
@@ -1698,6 +1697,7 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 	channel_tick = maxi(p_channel, 0) if action_anim < 0 else 0
 	if channel_tick > 0:
 		channel_cell = Aim.feet_cell(pos)
+	own_clock = Engine.get_physics_frames()
 	_sync_view()
 
 
@@ -1715,6 +1715,7 @@ func set_world(p_data: WorldData, feet: Vector2) -> void:
 	vitals.dash_dir = Vector2i.ZERO
 	channel_tick = 0  # M5b: another map ends a purification channel
 	clear_input_buffer()  # 2-1b: a press held for the old map starts nothing on this one
+	strokes = Strokes.new()
 	aim.slot = -1
 	teleport(feet)
 
@@ -1769,7 +1770,7 @@ func _light_body() -> void:
 func _sync_view() -> void:
 	_near_missed = _near_missed and vitals.dashing()
 	position = sim_position.round()
-	strokes.see(self, Engine.get_physics_frames())
+	strokes.see(self, own_clock)
 	_sounds()
 	character.stroke = strokes.shows
 	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle
@@ -1886,12 +1887,8 @@ func _sounds() -> void:
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if held_from_state and (from < 0 or action_tick <= SHOWN_LATE_TICKS):
 				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
-			_third_heard = _third_heard and from >= 0
-			if third_due and not _third_heard and ThirdHit.num(action_item, "through") > 0.0 and landing_tick() - action_tick >= DrawAim.HELD_TICKS:
-				_third_heard = true
-				Sfx.play(&"bow_draw_third", sim_position)
-			elif from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
-				Sfx.play(&"bow_draw", sim_position)
+			if from < 0 and action_anim == RigData.Anim.BOW and action_tick <= SHOWN_LATE_TICKS:
+				Sfx.play(&"bow_draw_third" if third_drawn() else &"bow_draw", sim_position)
 			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites(), strokes.seen_on(character)) if not shown_casts else &""
 			var land: int = landing_tick()
 			if not ev.is_empty() and from < land and land <= action_tick:
@@ -1944,6 +1941,17 @@ func _front() -> Array[Vector2i]:
 	var on: Vector2i = Aim.feet_cell(sim_position) + ahead
 	var across: Vector2i = Vector2i(ahead.y, ahead.x)
 	return [on, on - across, on + across]
+
+
+## Whether this swing is at a crop or, of one played here, at a wall, and strikes nobody unless it points at him (Strokes.strikes).
+func works() -> bool:
+	return reaps() or not held_from_state and data != null and Combat.is_mining_swing(data, action_item, action_cell)
+
+
+## Whether the arrow he draws is his third (ThirdHit), which goes on through the one it meets, as far as he who draws it is concerned: his string is heard to be
+## heavier, for the arrow still goes with his mouse then (DrawAim). A blade goes where it was begun: to hear of it then would be too late.
+func third_drawn() -> bool:
+	return third_on and strokes.of_three() == 2 and ThirdHit.num(action_item, "through") > 0.0
 
 
 ## Whether the sickle is at a crop, and strikes nobody; of another machine's player, whether there is one before it.

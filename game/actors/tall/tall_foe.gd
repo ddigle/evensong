@@ -93,7 +93,9 @@ func show_sim(h: HereticSim, pose: String, side: int, off: Vector2) -> void:
 	_dark = h.spent
 	put(m, _frame(h, m, name_of, sheet.row_in(m, side)), side, LOAD if h.laden and h.alive() else TallSheet.NONE, to, falls, -off.y / DOT)
 	if h.kind == HereticSim.ROOT:
-		_high = -Heretic.ROOT_SORT_UP_PX  # the dark under it is laid on the map, that far from its node
+		var down: Vector2 = Heretic.root_down()  # the dark under it is laid on the map, as far from its node as its picture is
+		_aside = down.x
+		_high = -down.y * Ground3D.per_px()
 
 
 func _frame(h: HereticSim, m: TallSheet.Move, name_of: StringName, row: int) -> int:

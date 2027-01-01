@@ -523,6 +523,8 @@ func _check_row(main: Main) -> void:
 		return main._row_under(e)
 	p.served.clear()
 	p.day += 1
+	p.tales[FirstField.KEY] = FirstField.At.OVER  # his seeds have a row of their own (tests/test_first_field.gd)
+	main._field_row = ""
 	var asks: String = NamesKo.HINT_ASKS.format({"who": farmer})
 	check_eq(row.call(), asks, "nothing under the line: the farmer's request")
 	main._update_next_step()

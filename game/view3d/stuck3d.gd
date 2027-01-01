@@ -4,7 +4,8 @@ extends MultiMeshInstance3D
 ## traces, and he sees by them where he shot past (docs/design/combat.md, "박힌 화살"). The crossbows' too, darker than any that still flies. Nothing else
 ## knows of them: nobody picks one up, none is saved or sent. A guest sees them by the ends of the shots he is told of anyway.
 ## Through a camera of whole dots (MapCam.dotted) it draws all that flies as well, four times as fine (ShotArt's "fine", fine_arrow.gdshader,
-## fine_flight.gdshader): the arrows, the holy light, the thrown bottles, what a strike brings down out of the sky.
+## fine_flight.gdshader): the arrows, the holy light, the thrown bottles, what a strike brings down out of the sky, a loose roof's stones and a
+## boss's pillar's.
 ## All that stand in one draw (stuck.gdshader). What it stood in gone, it goes too. A warning on the ground lies over them: the flat game's by that shader, a wide
 ## dungeon's (DeepWarn) for being drawn after them.
 
@@ -15,7 +16,7 @@ const GROUND: float = 0.5
 const FADE: float = 1.0
 ## The most at once: then the oldest goes. PROVISIONAL.
 const MOST: int = 24
-const FLYING: int = 64  # and of those that fly: any more are not drawn. PROVISIONAL (a full fight had 14 at once; a strike brings seven)
+const FLYING: int = 96  # and of those that fly: any more are not drawn. PROVISIONAL (a full fight had 14 at once; a strike brings seven, a pillar or a loose roof eight)
 ## PROVISIONAL (by eye): how light they are beside one that flies, which shines by itself; a foe's darker still, from the moment it stands.
 const MINE: float = 0.85
 const FOES: float = 0.5
@@ -257,6 +258,12 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 	for s: Arena.Strike in a.strikes:
 		_rises(s)
 		_falls(s)
+	for p: BossFight.Pillar in LooseRoofView.falling(a.roof):
+		_stones(p)
+	if a.boss != null:
+		for p: BossFight.Pillar in a.boss.pillars:
+			if p.falling >= 0 and not p.fallen:
+				_stones(p)
 	for z: Arena.Zone in a.zones:
 		_lobbed(z)
 	for id: int in _left.keys():
@@ -341,6 +348,17 @@ func _falls(s: Arena.Strike) -> void:
 		if one == null:
 			return
 		one.trail = Trail.RAIN if arrows_fall else Trail.ROCK
+		one.angle = PI / 2.0
+
+
+## The stones of `p` (a boss's pillar, or a loose roof as one), which comes down.
+func _stones(p: BossFight.Pillar) -> void:
+	for i: int in BossFightView.PEBBLES.size():
+		var one: Arrow = _flies(LeaderArt.rock_place(p, i), float(ROCKS + i % ROCK_SHAPES * ROCK_TURNS + (i + p.falling / ROCK_TICKS) % ROCK_TURNS),
+			LeaderArt.rock_high(p, i) + ROCK_HALF)
+		if one == null:
+			return
+		one.trail = Trail.ROCK
 		one.angle = PI / 2.0
 
 

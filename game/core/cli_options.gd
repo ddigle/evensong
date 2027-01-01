@@ -111,6 +111,8 @@ extends RefCounted
 ##                                kind lamp_fox, silver_stag or ash_owl (the other two are put in the world's collection for it: with --save saved so)
 ##   --test-favour=<villager>     the local player beside that villager (farmer, innkeeper, smith or miller; who is out at --time and lives here at
 ##                                --test-altar-tier), its request just handed over: what it does in return (VillageFavour; the farmer's garden is sown and dry for it)
+##   --test-seeds=<given|ripe>    the second day: the farmer has given his three seeds (FirstField) just now, or they are ripe and the local player stands by
+##                                them with his sickle
 ##   --test-hello=<villager>[:north]   the local player three tiles from that villager (as --test-favour's), who says hello to him (VillagerHello);
 ##                                :north: behind it, where its words may lie over him
 ##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
@@ -369,6 +371,7 @@ var test_dance_px: float = 0.0
 var test_tracks: bool = false
 var test_tracks_of: StringName = &""
 var test_favour: StringName = &""
+var test_seeds: String = ""
 var test_hello: StringName = &""
 var test_hello_north: bool = false
 var test_greet: String = ""  # "come" or "stroke"
@@ -852,6 +855,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_favour = StringName(value)
 				if not VillagerTalk.knows(o.test_favour):
 					o.errors.append("%s: expected --test-favour=<farmer|innkeeper|smith|miller>" % raw)
+			"test-seeds":
+				o.test_seeds = value
+				if value not in ["given", "ripe"]:
+					o.errors.append("%s: expected --test-seeds=<given|ripe>" % raw)
 			"test-hello":
 				o.test_hello = StringName(value.trim_suffix(":north"))
 				o.test_hello_north = value.ends_with(":north")

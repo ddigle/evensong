@@ -1625,20 +1625,24 @@ func _check_near_miss_shown() -> void:
 	_free_rig(r)
 
 
-## Up or down the stairs the count of the third blow starts over, though somebody stays behind (Arena forgets all when nobody does).
+## Up or down the stairs the count of the third blow starts over, and who stays behind goes on with his. The host counts a guest's as the guest does.
 func _check_third_left_behind() -> void:
 	var r: Rig = _rig("cleric")
 	await await_frames(1)
 	var c: Client = _join(r, 101, "miner", spot(r))
 	_tick(r, 3)
 	var m: NetMember = hm(r, c)
-	var third: ThirdHit = r.host.arenas[Config.MAP_SURFACE].third
-	var ids: Array[int] = [m.player.get_instance_id(), r.s.local.player.get_instance_id()]
-	for id: int in ids:
-		check(third.on and not third.landed(id) and not third.landed(id), "setup: two blows")
+	check(r.host.arenas[Config.MAP_SURFACE].third.on, "setup: it is counted")
+	var both: Array[Player] = [m.player, r.s.local.player]
+	for p: Player in both:
+		for i: int in 2:
+			p.strokes.begins(&"sword", p.own_clock)
+			p.strokes.lands(&"sword", p.own_clock)
 	r.host.move_to_map(m, Config.MAP_DUNGEON)
 	r.host.move_to_map(m, Config.MAP_SURFACE)
-	check_eq(ids.map(third.landed), [false, true], "the next is his first; of the one who stayed it is the third")
+	for p: Player in both:
+		p.strokes.begins(&"sword", p.own_clock)
+	check_eq(both.map(func(p: Player) -> int: return p.strokes.of_three()), [0, 2], "the next is his first; of the one who stayed it is the third")
 	_free_rig(r)
 
 

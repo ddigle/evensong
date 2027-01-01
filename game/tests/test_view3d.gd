@@ -1810,6 +1810,8 @@ func _check_game() -> void:
 	bubble._process(0.0)
 	var feet: Vector2 = view.cam.unproject_position(view.ground.at(speaker.position))
 	check(bubble.shown_at().y + bubble.place().position.y >= feet.y and bubble.shown_at().y + bubble.place().position.y < feet.y + 8.0, "up there it stands under the feet (%s, %s)" % [bubble.shown_at() + Vector2(bubble.place().position), feet])
+	_check_bubble_corners(main, view, speaker, bubble)
+	await _check_hello_in_picture(main)
 	# with a panel open at the right it is folded to the room left of that and its card, and unfolded as that is closed
 	main.player.inventory.add(&"log", 1)
 	main.toggle_hand()
@@ -1984,6 +1986,75 @@ func _check_game() -> void:
 	main.get_parent().remove_child(main)
 	check(View3D.live == null and win.content_scale_mode == scale_was, "the game closed: nothing holds on to it")
 	main.free()
+
+
+## Nobody says hello from outside the picture, however near he is: he waits till he is in it.
+func _check_hello_in_picture(main: Main) -> void:
+	main.raise_village(true)
+	main.day_clock.set_ticks(9000)
+	main.step_folk()
+	if not check(main.folk != null and not main.folk.views.filter(func(v: VillagerView) -> bool: return v.visible).is_empty(), "somebody is about"):
+		return
+	var his: VillagerView = main.folk.views.filter(func(v: VillagerView) -> bool: return v.visible)[0]
+	var only_he: Callable = func(id: StringName) -> bool: return id == his.id
+	var stood: Vector2 = main.player.sim_position
+	for far: bool in [false, true]:
+		main.player.teleport(his.position + (Vector2(24, 0) if not far else Vector2(900, 0) * (1.0 if his.position.x < main.world.data.size.x * Config.TILE / 2.0 else -1.0)))
+		main.camera.follow()
+		await await_frames(3)
+		if is_instance_valid(SpeechBubble._last):
+			SpeechBubble._last.hush()
+		var feet: Vector2 = his.position + Vector2(24, 0)
+		check_eq([View3D.pictured(his.position), main.folk.greeter(main.world.data, feet, only_he) == his.id, main.folk.can_say(his.id, feet, 64.0)], [not far, not far, not far], "%s, the player far off: %s" % [his.id, far])
+	main.player.teleport(stood)
+	main.camera.follow()
+	await await_frames(3)
+
+
+## Whoever speaks at an edge or in a corner of the picture, what he says lies on nothing the HUD has in its top corners; out of the picture it is not shown,
+## keeps its time and is there again as he comes back.
+func _check_bubble_corners(main: Main, view: View3D, speaker: Node2D, bubble: SpeechBubble) -> void:
+	var hud: Hud = main.hud
+	var fed: int = main.player.meal.soup
+	main.player.meal.soup = 36000
+	for text: String in ["해가 집니다 · 밤에는 이단이 늘어납니다", "제단 빛 안은 안전합니다", "마을 텃밭의 약초가 다 익었습니다 · 낫으로 거두세요"]:
+		hud.note(text, 60000)
+	var window: Vector2 = view.get_viewport().get_visible_rect().size
+	var whole: Rect2i = Rect2i(Vector2i.ZERO, Vector2i(window))
+	check(hud.top_corners().size() >= 5, "the corners are full (%s)" % [hud.top_corners()])
+	var moved: int = 0
+	var px_was: float = view.cards.said
+	for px: float in [1.0, 5.0 / 3.0] as Array[float]:  # a small window's, and a full one's, where the two sizes of px do not meet
+		view.cards.said = px
+		for part: Vector2 in [Vector2(0.02, 0.06), Vector2(0.98, 0.06), Vector2(0.02, 0.98), Vector2(0.98, 0.98), Vector2(0.5, 0.06), Vector2(0.5, 0.98), Vector2(0.02, 0.5), Vector2(0.98, 0.5), \
+				Vector2(0.15, 0.2), Vector2(0.2, 0.4), Vector2(0.05, 0.4), Vector2(0.3, 0.1), Vector2(0.8, 0.3), Vector2(0.85, 0.15)] as Array[Vector2]:
+			speaker.position = view.ground_under(window * part)
+			bubble.say("안녕하세요! 바쁘지 않으시면 저 좀 도와주실래요?")
+			bubble._process(0.0)
+			var on: Rect2i = Rect2i(Rect2((Vector2(bubble.place().position) + bubble.shown_at()) * px, Vector2(bubble.place().size) * px))
+			var hit: Array[Rect2i] = hud.top_corners().filter(func(r: Rect2i) -> bool: return r.intersects(on))
+			moved += 1 if bubble._off != Vector2.ZERO else 0
+			check(not bubble._away and SpeechBubble.anyone(speaker.get_parent()) and hit.is_empty() and whole.encloses(on), "said at %s of the picture (%.2f) it lies on nothing there (%s on %s)" % [part, px, on, hit])
+	view.cards.said = px_was
+	check(moved >= 3, "some had to go aside (%d)" % moved)
+	for part: Vector2 in [Vector2(-0.3, 0.4), Vector2(1.3, 0.4), Vector2(0.5, -0.3), Vector2(0.5, 1.5)] as Array[Vector2]:
+		speaker.position = view.ground_under(window * Vector2(0.5, 0.5))
+		bubble.say("안녕하세요.")
+		bubble._process(0.5)
+		var left: float = bubble.left
+		var stood: Rect2i = bubble.place()
+		speaker.position = view.ground_under(window * part)
+		bubble._process(1.0)
+		check(bubble._away and bubble.modulate.a == 0.0 and bubble.left == left and not SpeechBubble.anyone(speaker.get_parent()), "out of the picture at %s: not shown, its time stands still, nobody waits for it" % part)
+		speaker.position = view.ground_under(window * Vector2(0.5, 0.5))
+		bubble._process(0.1)
+		check(not bubble._away and bubble.modulate.a > 0.0 and bubble.left < left and bubble.place() == stood, "back in it, it goes on where it stood (%s, %s)" % [bubble.place(), stood])
+	speaker.position = view.ground_under(window * Vector2(1.3, 0.4))
+	bubble._process(SpeechBubble.WAITS + 0.1)
+	check(not bubble.visible and not bubble.told, "gone too long: nothing more of it, and it was not heard out")
+	main.player.meal.soup = fed
+	hud._note_texts.clear()
+	hud._note_until.clear()
 
 
 ## Below, as _check_dungeon left it: what a map's picture is made of is kept while another map is shown, and what changed meanwhile is built when he is back.

@@ -23,6 +23,7 @@ const FILES: Dictionary[String, Array] = {
 	"shots/clear_big": ["03-pixel/fable-shots", Vector2i(320 * 8, 320)], "shots/doused": ["03-pixel/fable-shots", Vector2i(224 * 8, 224)],
 	"shots/heave": ["03-pixel/fable-shots", Vector2i(64 * 8, 64 * 4)], "shots/glint": ["03-pixel/fable-shots", Vector2i(48 * 8, 48 * 4)], "shots/kick": ["03-pixel/fable-shots", Vector2i(96 * 8, 96)],
 	"shots/shatter": ["03-pixel/fable-shots", Vector2i(96 * 8, 96)], "shots/cross": ["03-pixel/fable-shots", Vector2i(128 * 8, 128)], "shots/holy": ["03-pixel/fable-shots", Vector2i(240 * 8, 240)],
+	"shots/roof": ["03-pixel/fable-shots", Vector2i(320 * 8, 320)], "shots/rubble": ["03-pixel/fable-shots", Vector2i(96 * 8, 96)], "shots/roof_big": ["03-pixel/fable-shots", Vector2i(384 * 8, 384)],
 }
 
 
