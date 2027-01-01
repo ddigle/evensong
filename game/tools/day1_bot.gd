@@ -7,7 +7,7 @@ extends SceneTree
 ##   map in his head. --day1-way: how he looks for the leader (and a miner for iron) down there: "said" sooner on the side the line names, "near" for the
 ##   nearest floor he has not seen (the tables up to main 6191c5ee), "known", as with --day1-eyes=knows, straight to the leader's room. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
 ##   it lies. --day1-to: he is done when he has first stood in the first dungeon / has the weapon the line asks for and goes down / is before the leader /
-##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader: he goes back to his room, up to him, and falls there).
+##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader: he goes back to his room, up to him, and falls there, again and again: what "end" counts of falls and blows is mostly that).
 ## One world a run (the game reads the same command line). Lines: "EVENSONG_DAY1 step" at each new line of the HUD, "stuck" for every STUCK_TICKS on one,
 ## "note" for what happened to him, and "done" with the whole. What it cannot say: he reads, thinks and opens panels in no time, knows
 ## what sells and for how much, makes out whatever is on his screen (behind a house, by night), and does no more than he is told: a person takes longer. He
@@ -529,7 +529,7 @@ class Day:
 			if cost < least and (room.holds(feet_at(c)) if room != null else not _saw(c)):
 				least = cost
 				best = c
-		if best.x < 0 and room == null and his != null and goes_back:
+		if best.x < 0 and room == null and his != null and goes_back and to == "end":
 			_was_in = true  # all of it seen, so his room too
 			return _nearest_new(near)
 		return best

@@ -191,10 +191,10 @@ var _way_to: Vector2i = Walls.NO_CELL
 var _no_way: Dictionary[int, int] = {}
 var _was: Vector2 = Vector2.INF
 var _was_at: int = 0
-## Till when he goes round to one he sees.
 var _goes: Vector2i = Vector2i.ZERO  # where he walked last, as he weighed it
 ## On burning ground he turned straight round: what he weighs is of steps of many ticks, and by a wall one pixel turns it over, so he stood in the fire, to and fro. Out of it the shortest way.
 var _torn: bool = false
+## Till when he goes round to one he sees.
 var _round_till: int = 0
 ## The health of the one he is at, and since when it has not gone down though he strikes.
 var _foe_hp: int = 0
