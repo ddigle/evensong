@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_check_light_on_zone()
 	_check_test_creatures()
 	_check_view()
+	_check_standing()
 	await _check_main()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -468,6 +469,37 @@ func _check_test_creatures() -> void:
 
 
 # --- the picture -----------------------------------------------------------------------------------------
+
+## Among what stands (View3D), and back on the ground.
+func _check_standing() -> void:
+	var d: WorldData = open_world()
+	d.rare_zone = RareZone.new(Vector2i(50, 30), 9)
+	var among: Node2D = add_node(Node2D.new()) as Node2D
+	var view: RareZoneView = add_node(RareZoneView.new()) as RareZoneView
+	view.setup(d)
+	check(view.standing.is_empty() and view.stones.visible and view.flames.visible, "they lie as the flat game draws them")
+	view.stand(among)
+	check(view.standing.size() == view.spots.size() and among.get_child_count() == view.spots.size(), "else each stands")
+	check(not view.stones.visible and not view.flames.visible and view.tint.visible, "and none lies; the ground keeps its tint")
+	for i: int in view.standing.size():
+		check(Aim.cell_of(view.standing[i].position - Vector2(0.0, 1.0)) == view.spots[i], "on its own tile (%s)" % view.standing[i].position)
+	d.rare_zone = RareZone.new(Vector2i(40, 30), 9)
+	view.setup(d)
+	check(view.standing.size() == view.spots.size() and Aim.cell_of(view.standing[0].position - Vector2(0.0, 1.0)) == view.spots[0], "they go with the zone")
+	d.set_value(WorldData.Layer.PLACEABLE, view.spots[1], WorldData.PLACEABLE_TORCH)
+	view.give_way(d, 1)
+	check(not view.standing[1].visible and view.standing[0].visible and view.standing[2].visible, "one gives way to what is put on its tile")
+	d.set_value(WorldData.Layer.PLACEABLE, view.spots[1], WorldData.PLACEABLE_NONE)
+	view.give_way(d, 1)
+	check(not view.standing[1].visible, "nothing is looked at while nothing changed")
+	view.give_way(d, 2)
+	check(view.standing[1].visible, "and it is back when that is gone")
+	d.rare_zone = null
+	view.setup(d)
+	check(view.standing.is_empty() and view.spots.is_empty(), "and with none there are none")
+	view.stand(null)
+	check(view.stones.visible and view.flames.visible, "back on the ground")
+
 
 func _check_view() -> void:
 	# The stone and its flame.

@@ -86,6 +86,7 @@ var dust_view: DustView
 var builds: BuildView
 ## M11b: the rare zone's picture (show_rare_zone, once the herd has placed it).
 var rare_view: RareZoneView
+var zone_stands: bool = false
 ## A rare creature's tracks this morning (show_tracks), beside it.
 var tracks: TracksView
 ## 2-3: the last raise being shown (null or freed: none).
@@ -231,6 +232,14 @@ func show_rare_zone() -> void:
 		add_child(rare_view)
 		move_child(rare_view, decals.get_index())
 	rare_view.setup(data)
+	rare_view.stand(entities if zone_stands else null)
+
+
+## View only: whether the stones round it stand among what stands here (View3D), now and once there is one.
+func stand_zone(on: bool) -> void:
+	zone_stands = on
+	if rare_view != null:
+		rare_view.stand(entities if on else null)
 
 
 ## A rare creature's tracks (RareTracks): above the fields, below the decals.

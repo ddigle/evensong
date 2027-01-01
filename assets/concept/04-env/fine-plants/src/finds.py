@@ -1,4 +1,4 @@
-"""The stones and mushrooms that lie in the open, as fine as the turned look's figures (64 dots to a tile). By code alone.
+"""The stones and mushrooms that lie in the open, and the stones with a candle round the rare zone, as fine as the turned look's figures (64 dots to a tile). By code alone.
 
   python finds.py            -> finds_f01.png beside src/
   python finds.py --copy     -> and into game/art/fable/
@@ -16,7 +16,7 @@ from PIL import Image
 CELL = 48
 FOOT = 2
 VARIANTS = 3
-KINDS = ["stone_a", "stone_b", "stone_c", "stone_mossy", "stone_veined", "stone_mould", "mushroom_a", "mushroom_b", "mushroom_c", "mushroom_d", "mushroom_ash"]
+KINDS = ["stone_a", "stone_b", "stone_c", "stone_mossy", "stone_veined", "stone_mould", "mushroom_a", "mushroom_b", "mushroom_c", "mushroom_d", "mushroom_ash", "waystone"]
 HERE = Path(__file__).resolve().parent.parent
 MOST = 215  # as the plants: nothing alive is as bright as the altar's fire
 DOWN = math.radians(30)
@@ -35,6 +35,8 @@ BROWN = ["#27100a", "#48200f", "#6e3317", "#944e24", "#b8713c", "#d79a62"]
 ORANGE = ["#54140a", "#8a270a", "#bf430c", "#e56519", "#f58c38", "#fcba70"]
 TAN = ["#38261a", "#60442d", "#8a6643", "#b08a5e", "#cdaa7b", "#e3c89c"]
 ASHEN = ["#24262c", "#454852", "#6e727e", "#989ca7", "#c0c3ca", "#dfe1e5"]
+GILT = ["#3a2409", "#6b4413", "#a06c1c", "#cf9a2c", "#f0c74e", "#fbe179"]
+WAX = ["#5a4630", "#8d7552", "#bda47a", "#dccaa2", "#efe3c2", "#f9edd5"]
 STEM = ["#46382b", "#75624c", "#a38f72", "#c8b596", "#dfd0b4", "#ece2cc"]
 
 
@@ -246,7 +248,64 @@ def mouldy(rng):
     return more
 
 
+def sign(rng, moss):
+    """Moss about its foot and on its shoulders, and the lamp's sign cut in the side that is seen, gilt."""
+    grow = mossy(rng)
+    edge = Noise(rng, 3.0)
+
+    def more(p, n, t, which):
+        low = (p[..., 2] < 3.2 + 2.2 * edge.at(p)) | ((n[..., 2] > 0.5) & (edge.at(p) > 0.25 - moss))
+        which, t = np.where(low, 1, which), np.where(low, 1.4 + 2.2 * np.clip(n @ LIGHT, 0, 1) + 0.8 * edge.at(p), t)
+        across = (p[..., 0] * np.sign(n[..., 0]) + p[..., 1]) / math.sqrt(2)   # from the middle of the side, whichever of the two
+        z = p[..., 2] - 12.5
+        wide = np.where(z < 0, np.sqrt(np.clip(2.9 ** 2 - z * z, 0, None)), 2.9 * np.clip(1 - z / 6.5, 0, None))
+        cut = (n[..., 1] < -0.3) & (np.abs(n[..., 0]) > 0.3) & (n[..., 2] < 0.5) & (np.abs(across) < wide)
+        return np.where(cut, 2, which), np.where(cut, 4.0 - 1.3 * (n[..., 0] > 0) - 1.4 * (np.hypot(across, z + 0.4) < 1.1), t)
+
+    return more
+
+
+def post(rng, half, high, ramp, moss, lean):
+    """A standing stone, narrower to its top, its edges broken."""
+    faces = [(-1, -1, 0.10), (1, -1, 0.10), (-1, 1, 0.10), (1, 1, 0.10), (lean, -0.06, 1.0), (-0.6, -0.6, 0.75), (0.6, -0.6, 0.75), (-1, 0, 0.10), (1, 0, 0.10), (0, -1, 0.10)]
+    ns = np.array([np.array(v, float) / np.linalg.norm(v) for v in faces])
+    ds = np.array([half] * 4 + [high, high * 0.66 + half * 0.66, high * 0.66 + half * 0.66] + [half * 1.3] * 3) + rng.uniform(-0.4, 0.4, len(faces))
+    blot, grain, chip = Noise(rng, 5.0), Noise(rng, 1.7), Noise(rng, 3.4)
+    own = rng.uniform(-0.25, 0.25, len(ns))
+    side = lambda p: ds - p @ ns.T + 0.5 * chip.at(p)[..., None]
+    more = sign(rng, moss)
+
+    def tone(p, n):
+        k = side(p).argmin(-1)
+        t = 1.25 + 2.9 * np.clip(ns[k] @ LIGHT, -0.25, 1) + own[k] + 0.5 * blot.at(p) + 0.4 * grain.at(p) - 0.9 * np.clip(1 - p[..., 2] / 3.0, 0, 1)
+        return more(p, ns[k], t, np.zeros(t.shape, int))
+
+    return Body(lambda p: np.minimum(side(p).min(-1), p[..., 2] + 0.01), tone, (ramp, MOSS, GILT), lambda p: side(p).argmin(-1))
+
+
+def disc(rng, z, r, h, ramp, base=1.9):
+    def inside(p):
+        return np.minimum(r - np.hypot(p[..., 0], p[..., 1]), np.minimum(p[..., 2] - z, z + h - p[..., 2]))
+    return Body(inside, lambda p, n: (np.zeros(p.shape[:-1], int), base + 2.6 * np.clip(n @ LIGHT, -0.3, 1)), (ramp,))
+
+
+def waystone(v):
+    rng = np.random.default_rng([41, v])
+    u = rng.uniform
+    high = [23.0, 21.0, 24.0][v]
+    out = [post(rng, [6.4, 7.0, 6.0][v], high, GREY, [0.0, 0.25, 0.1][v], [0.05, -0.08, 0.02][v])]
+    out.append(disc(rng, high - 0.6, 4.6, 1.6, GILT))
+    out.append(disc(rng, high + 1.0, 1.9, 5.0, WAX, 2.2))
+    s = [-1, 1, -1][v]
+    out.append(stone(rng, (s * 8.5, -5, 1), (4.2, 3.6, 3.8), GREY, 11))
+    if v != 1:
+        out.append(stone(rng, (-s * 8, -3, 0.5), (3.2, 2.8, 2.6), GREY, 11))
+    return look(out)
+
+
 def find(kind, v):
+    if kind == "waystone":
+        return waystone(v)
     rng = np.random.default_rng([KINDS.index(kind), v, 7])
     u = rng.uniform
     if kind == "stone_a":

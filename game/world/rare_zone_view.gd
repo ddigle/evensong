@@ -4,7 +4,7 @@ extends Node2D
 ## what the generator made): a faint gold tint over the disc, dithered away over its last EDGE_PX, and Config.RARE_ZONE_MARKERS boundary
 ## stones around the rim, each a small grey stone with a lamp on top. The tint and the stones are shaded like the ground (the
 ## evening darkens them); the lamp flames are unshaded, so the rim reads at dusk. It sits above the ground and below the entities. A real
-## picture replaces image() and tint_image() alone.
+## picture replaces image() and tint_image() alone. Through a camera of whole dots (View3D) the stones stand, each with its candle (stand, FineFinds, Flames3D).
 
 ## IMPL: the tint (§4 faith gold, faint), the rim's dithered band.
 const TINT: Color = Color(0.957, 0.788, 0.365, 0.10)
@@ -37,6 +37,10 @@ var spots: Array[Vector2i] = []
 var tint: Sprite2D
 var stones: Node2D
 var flames: Node2D
+## The stones that stand (stand), and among whom.
+var standing: Array[Sprite2D] = []
+var _among: Node2D
+var _seen: int = -1  # GameWorld.revision the last time they gave way
 
 
 func _init() -> void:
@@ -61,14 +65,42 @@ func setup(data: WorldData) -> void:
 	zone = data.rare_zone if data != null else null
 	visible = zone != null
 	spots.clear()
+	if zone != null:
+		spots = marker_spots(data, zone)
+	_raise()
 	if zone == null:
 		return
-	spots = marker_spots(data, zone)
 	var half: int = roundi(zone.radius_px())
 	tint.texture = tint_texture(half)
 	tint.position = zone.center_px() - Vector2(half, half)
 	stones.queue_redraw()
 	flames.queue_redraw()
+
+
+## They stand among `entities` (null: they lie on the ground, as the flat game draws them).
+func stand(entities: Node2D) -> void:
+	if entities != _among:
+		_among = entities
+		_raise()
+
+
+func _raise() -> void:
+	for s: Sprite2D in standing:
+		s.queue_free()
+	standing.clear()
+	_seen = -1
+	stones.visible = _among == null
+	flames.visible = _among == null
+	if _among == null:
+		return
+	for c: Vector2i in spots:
+		var s: Sprite2D = Sprite2D.new()
+		s.name = "Waystone_%d_%d" % [c.x, c.y]
+		s.texture = picture()
+		s.offset = Vector2(0.0, -STONE.size() / 2.0)
+		s.position = Vector2(c.x + 0.5, c.y + 1.0) * Config.TILE
+		_among.add_child(s)
+		standing.append(s)
 
 
 ## The tiles the boundary stones stand on: Config.RARE_ZONE_MARKERS spaced around the rim, each the first of the tile under the rim
@@ -80,11 +112,16 @@ static func marker_spots(data: WorldData, z: RareZone) -> Array[Vector2i]:
 		var dir: Vector2 = Vector2.from_angle(TAU * i / Config.RARE_ZONE_MARKERS)
 		for back: int in 3:
 			var c: Vector2i = Aim.cell_of(mid + dir * (z.radius_px() - Config.TILE * (back + 0.5)))
-			if RareZone.open_tile(data, c) and data.get_value(WorldData.Layer.VEGETATION, c) == 0 \
-					and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE:
+			if is_free(data, c):
 				out.append(c)
 				break
 	return out
+
+
+## Whether tile `c` is open and holds nothing.
+static func is_free(data: WorldData, c: Vector2i) -> bool:
+	return RareZone.open_tile(data, c) and data.get_value(WorldData.Layer.VEGETATION, c) == 0 \
+			and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE
 
 
 ## Whether the tint covers picture point (`x`, `y`), `d` px from the middle of a disc of `half` px: nothing outside, all of it inside
@@ -127,6 +164,22 @@ static func image(flame_only: bool = false) -> Image:
 	return img
 
 
+## One that stands is not to be seen while something is on its tile that came there later (built, sown or grown): that stands on the same foot. `revision`:
+## GameWorld.revision, for nothing is looked at while none of `data` changed. One that lies is under it.
+func give_way(data: WorldData, revision: int) -> void:
+	if revision == _seen:
+		return
+	_seen = revision
+	for i: int in standing.size():
+		standing[i].visible = is_free(data, spots[i])
+
+
+static func picture() -> ImageTexture:
+	if _stone == null:
+		_stone = ImageTexture.create_from_image(image())
+	return _stone
+
+
 ## Where the stone's picture's top-left goes for spot `c`.
 static func stone_at(c: Vector2i) -> Vector2:
 	var first: String = STONE[0]
@@ -134,10 +187,8 @@ static func stone_at(c: Vector2i) -> Vector2:
 
 
 func _draw_stones() -> void:
-	if _stone == null:
-		_stone = ImageTexture.create_from_image(image())
 	for c: Vector2i in spots:
-		stones.draw_texture(_stone, stone_at(c))
+		stones.draw_texture(picture(), stone_at(c))
 
 
 func _draw_flames() -> void:

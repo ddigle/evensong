@@ -427,6 +427,7 @@ func _start() -> void:
 	_forget(false)
 	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
 	world.ground.run_wild(MapCam.now.dotted)
+	world.stand_zone(MapCam.now.dotted)
 	world.builds.run_paved(MapCam.now.dotted and world.data.map_id == Config.MAP_SURFACE)
 	Solids3D.dress()
 	_lay_out()
@@ -794,6 +795,7 @@ func _stop(for_good: bool = false) -> void:
 		world.lighting.visible = true
 	for w: GameWorld in main.worlds.values() if for_good else [] as Array[GameWorld]:
 		w.ground.run_wild(false)  # else it stays on the land above while he is below
+		w.stand_zone(false)
 		if w.builds != null:  # a guest's map he has not been to has none yet
 			w.builds.run_paved(false)
 	if is_inside_tree():
@@ -1553,6 +1555,7 @@ func _follow(delta: float) -> void:
 		flat_grass.merge(cards.lying(maxi(Decor3D.PRESSED - flat_grass.size(), 0)))
 		decor.press(flat_grass, delta)
 	cards.follow(middle, delta)
+	_candles()
 	flames.follow(cards)  # after them: a torch that has just come down has its fire at once
 	grows.follow(self, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
@@ -1780,6 +1783,20 @@ func _mark_lamps() -> void:
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = _mark_color(look)
 	for i: int in range(n, _marks.size()):
 		_marks[i].visible = false
+
+
+## The candles on the stones round the rare zone (RareZoneView): no solid has them.
+func _candles() -> void:
+	var feet: PackedVector3Array = []
+	var wicks: PackedVector2Array = []
+	if world.rare_view != null:
+		world.rare_view.give_way(world.data, world.revision)
+		for s: Sprite2D in world.rare_view.standing:
+			if s.visible:
+				feet.append(ground.at(s.position))
+				wicks.append(FineFinds.top(FineFinds.cell_of(s)))
+	flames.candles = feet
+	flames.wicks = wicks
 
 
 ## The ground round a broken shrine (Main._ash_row): its edge while the row is up, the light round it once it is taken back; none of it in a fight.

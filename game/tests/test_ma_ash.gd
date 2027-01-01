@@ -74,6 +74,7 @@ func _check_land(turned: bool) -> void:
 	await await_frames(4)
 	_check_dead(view, turned)
 	await _check_shrine(main, view, turned)
+	await _check_candles(view, turned)
 	main.remove_child(view)
 	view.free()
 	_end(main)
@@ -195,3 +196,24 @@ static func _hot(key: StringName) -> AABB:
 	for p: Vector3 in lit:
 		box = box.expand(p)
 	return box
+
+
+## The stones round the rare zone stand in whole dots alone, and the candle of each burns on its wick: counted in dots from the stone's foot, as its card is laid (fine_arrow.gdshaderinc).
+func _check_candles(view: View3D, turned: bool) -> void:
+	var w: GameWorld = view.world
+	w.data.rare_zone = RareZone.new(Aim.feet_cell(view.main.player.sim_position), 9)
+	w.show_rare_zone()
+	await await_frames(3)
+	check(not w.rare_view.spots.is_empty(), "setup: a rare zone with its stones")
+	check_eq(w.rare_view.standing.size(), w.rare_view.spots.size() if turned else 0, "its stones stand in whole dots alone")
+	var lit: Array[int] = []
+	for i: int in view.flames.burning.size():
+		if int(view.flames.looks[i].r) >= Flames3D.CANDLE:
+			lit.append(i)
+	check_eq(lit.size(), w.rare_view.standing.size(), "a candle on each")
+	for i: int in mini(lit.size(), w.rare_view.standing.size()):
+		var s: Sprite2D = w.rare_view.standing[i]
+		var over: Vector2 = Vector2(view.flames.looks[lit[i]].b, view.flames.looks[lit[i]].a)
+		check_eq(over, FineFinds.top(FineFinds.cell_of(s)) * MapCam.DOTS_PX + Vector2(0.0, 20.0), "whole dots over its foot")
+		var at: Vector3 = view.ground.at(s.position) + MapCam.now.turned(Vector3.RIGHT) * over.x / 64.0 + Vector3(0.0, over.y / 64.0 / cos(MapCam.now.angle), 0.0)
+		check(view.flames.burning[lit[i]].origin.distance_to(at) < 1e-4, "and there it burns (%s)" % view.flames.burning[lit[i]].origin)

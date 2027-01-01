@@ -1,7 +1,7 @@
 class_name Flames3D
 extends MultiMeshInstance3D
 ## View only, through a camera of whole dots (MapCam.dotted): the fire of every solid that has one (Cards3D.FIRES), and a torch thrown (TorchThrow), four times
-## as fine as the flat game's pictures of them, which Cards3D leaves out there. All in one draw, by the shader of what flies (Stuck3D): ShotArt's "fire", eight
+## as fine as the flat game's pictures of them, which Cards3D leaves out there; and the candles of no solid (`candles`: the rare zone's stones). All in one draw, by the shader of what flies (Stuck3D): ShotArt's "fire", eight
 ## pictures of each. The solid is the flat game's, and so is the light.
 
 const MOST: int = 256  ## at once; any more are not drawn. PROVISIONAL (a base full of torches: 140 in the world, 40 in the picture)
@@ -15,9 +15,12 @@ const FRAME_MS: int = 95  ## PROVISIONAL (by eye)
 static var _look: ShaderMaterial
 
 ## What is drawn now (tests read it): where in the world, and the shader's INSTANCE_CUSTOM: the cell, the crystal whose hue it has (1: the first of
-## CrystalLight.COLOURS; 0: its own).
+## CrystalLight.COLOURS; 0: its own), and a candle's middle over its foot (dots).
 var burning: Array[Transform3D] = []
 var looks: Array[Color] = []
+## Those others (View3D): where in the world the foot of what each is on is, and how far over that its wick ends (px, to the right and up).
+var candles: PackedVector3Array = []
+var wicks: PackedVector2Array = []
 
 
 func _init() -> void:
@@ -65,6 +68,9 @@ func follow(cards: Cards3D) -> void:
 				if flame != null and flame.visible:
 					var phase: int = flame.get_meta(&"phase", 0)
 					_burns(c.wicks[i] + up, c.burns[i] + (t + phase * 3) % FRAMES, _hue(c.node))
+		for i: int in mini(candles.size(), MOST - burning.size()):
+			var over: Vector2 = wicks[i] + Vector2(0.0, FOOT)
+			_burns(candles[i] + MapCam.now.turned(Vector3.RIGHT) * over.x * Ground3D.PX + up * (over.y / FOOT), CANDLE + (t + i * 3) % FRAMES, 0, over * MapCam.DOTS_PX)
 	visible = not burning.is_empty()
 	for i: int in burning.size():
 		multimesh.set_instance_transform(i, burning[i])
@@ -72,9 +78,9 @@ func follow(cards: Cards3D) -> void:
 	multimesh.visible_instance_count = burning.size()
 
 
-func _burns(at: Vector3, cell: int, hue: int) -> void:
+func _burns(at: Vector3, cell: int, hue: int, over: Vector2 = Vector2.ZERO) -> void:
 	burning.append(Transform3D(Stuck3D.faces(1.0 / MapCam.now.rise, 0.0), at))
-	looks.append(Color(cell, hue, 0.0, 0.0))
+	looks.append(Color(cell, hue, over.x, over.y))
 
 
 static func _hue(lamp: Node2D) -> int:

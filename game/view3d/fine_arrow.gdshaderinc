@@ -15,7 +15,9 @@ const float LIT = 1.5;    // so much lighter is what lies than what flies: that 
 // on the floor behind one is not drawn over it (DeepWarn), and bright as one (card.gdshader); of these it is how far it has flown (dots), which way (radians, in
 // the picture), and what it leaves behind it (Stuck3D.Trail).
 #ifdef BURNS
-// Flames3D's fire, bright as what flies; of INSTANCE_CUSTOM only the cell, and the crystal whose hue it has (0: its own).
+// Flames3D's fire, bright as what flies; of INSTANCE_CUSTOM the cell, the crystal whose hue it has (0: its own), and of a candle on a card that is dot for dot
+// (foot.gdshaderinc, on_dots) how far over its foot its middle is (dots, to the right and up): it goes to its dot from there as the card does, or it would be
+// beside its wick toward the picture's edges, where what is higher is nearer.
 const float COLUMNS = 16.0;
 uniform vec3 hues[3];    // CrystalLight.COLOURS'
 uniform vec3 cores[3];
@@ -63,6 +65,13 @@ void vertex() {
 #endif
 	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
 	middle = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);
+#ifdef BURNS
+	if (own.w > 0.5) {
+		vec3 foot = MODEL_MATRIX[3].xyz - (vec3(look_turn.x, 0.0, look_turn.y) * own.z + vec3(0.0, own.w / sqrt(1.0 - look_sine * look_sine), 0.0)) / (dots * 16.0);
+		vec4 f = PROJECTION_MATRIX * VIEW_MATRIX * vec4(foot, 1.0);
+		middle = floor((f.xy / f.w * 0.5 + 0.5) * VIEWPORT_SIZE + 0.5) + own.zw * sign(vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]));
+	}
+#endif
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	at.xz -= INV_VIEW_MATRIX[2].xz * at.y / INV_VIEW_MATRIX[2].y;
 	behind = flat_px(at);
@@ -87,13 +96,14 @@ void fragment() {
 		c.rgb = hued(c.rgb, int(own.y + 0.5) - 1);
 	}
 #endif
-#ifdef FLIES
+#if defined(FLIES) && !defined(BURNS)
 	bool line = c.a > 0.1 && own.w > 4.5 && c.g < 0.06;    // the dark one round what a root spat: it runs into its slime, with none between them
 	if (own.w > 0.5 && (c.a < 0.1 || line)) {
 		vec4 t = tail(int(own.w + 0.5), vec2(d) + 0.5, own.z, own.y);
 		c = line && t.a < 0.1 ? c : t;
 	}
-#elif !defined(LIES)
+#endif
+#if !defined(FLIES) && !defined(LIES)
 	float way = mod(own.x, COLUMNS) / COLUMNS * TAU;
 	if (dot(vec2(d) + 0.5, vec2(cos(way), sin(way))) > own.w * dots) {
 		discard;

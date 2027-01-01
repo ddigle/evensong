@@ -51,7 +51,8 @@ func run() -> Array[String]:
 ## A stone or a mushroom of the open: each kind and each of its three is another picture, whole within its cell and on its foot; what was dropped is none.
 func _check_finds(s: Sprite2D) -> void:
 	var sheet: Image = FineFinds.sheet().get_image()
-	check_eq(sheet.get_size(), Vector2i(FineFinds.KINDS.size(), FineFinds.VARIANTS) * FineFinds.CELL, "the finds' sheet")
+	check_eq(sheet.get_size(), Vector2i(FineFinds.WAYSTONE + 1, FineFinds.VARIANTS) * FineFinds.CELL, "the finds' sheet")
+	check_eq(FineFinds.WAYSTONE, FineFinds.KINDS.size(), "the waystones after them")
 	var pictures: Dictionary[PackedByteArray, bool] = {}
 	for i: int in FineFinds.KINDS.size() * FineFinds.VARIANTS:
 		var at: Vector2i = Vector2i(i % FineFinds.KINDS.size(), i / FineFinds.KINDS.size())
@@ -61,6 +62,19 @@ func _check_finds(s: Sprite2D) -> void:
 		check(used.size.x >= 20 and used.size.x <= 34 and used.size.y >= 10 and used.size.y <= 28 and used.end.y == FineFinds.CELL - 2, "%s, %d: no larger than it should be, on its foot (%s)" % [FineFinds.KINDS[at.x], at.y, used])
 		check(absi(used.position.x + used.end.x - FineFinds.CELL) <= 1, "%s, %d: in the middle (%s)" % [FineFinds.KINDS[at.x], at.y, used])
 	check_eq(pictures.size(), FineFinds.KINDS.size() * FineFinds.VARIANTS, "each another picture")
+	s.texture = RareZoneView.picture()
+	var tall: Dictionary[Rect2, bool] = {}
+	for x: int in 40:
+		s.position = FieldView.crop_position(Vector2i(x, 7))
+		var of: Rect2 = FineFinds.cell_of(s)
+		if tall.has(of):
+			continue
+		tall[of] = true
+		var used: Rect2i = sheet.get_region(Rect2i(of)).get_used_rect()
+		check(of.position.x == FineFinds.WAYSTONE * FineFinds.CELL and used.size.y >= 26 and used.size.y <= 34 and used.end.y == FineFinds.CELL - 2, "a waystone is over his knee and under his chin, on its foot (%s)" % used)
+		var wick: Vector2 = FineFinds.top(of) / FineFinds.DOT
+		check(wick.y == FineFinds.CELL - used.position.y and absf(wick.x) <= 3.0, "its candle is its top (%s)" % wick)
+	check_eq(tall.size(), FineFinds.VARIANTS, "three of them")
 	for id: StringName in WorldItems.GATHERABLES:
 		s.texture = ItemView.world_picture(id)
 		var rows: Dictionary[float, bool] = {}
