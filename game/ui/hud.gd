@@ -1595,7 +1595,7 @@ func _sounds() -> void:
 		_watch_relics(_snd_items, items)
 		# R89: only its element came or went (the circle, the break): nothing was put on.
 		if on != _snd_worn and (on_plain != _snd_worn_plain or Sfx.gained(_snd_items, items)):
-			Sfx.ui(&"equip")
+			_dressed(on)
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
 			_bag_sounds(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
@@ -1611,6 +1611,14 @@ func _sounds() -> void:
 	_snd_items = items
 	_snd_slots = slots
 	_snd_gone = gone
+
+
+## What he wears is `on` now, and was _snd_worn: the piece that came, or, where none did, the one that went, is heard as what it is made of.
+func _dressed(on: Array[StringName]) -> void:
+	var came: Array[StringName] = on.filter(func(id: StringName) -> bool: return not _snd_worn.has(id))
+	var went: Array[StringName] = _snd_worn.filter(func(id: StringName) -> bool: return not on.has(id))
+	if not came.is_empty() or not went.is_empty():
+		Feel.dressed(player, (came if not came.is_empty() else went)[0], not came.is_empty())
 
 
 ## The sound of what was made waits for the one of what was made first for it (made_first).
