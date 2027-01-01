@@ -27,6 +27,8 @@ extends RefCounted
 ##                     and over, by `ticks`, as long as it stays there. It gets up by the first ones, the other way round
 ##     enter_ticks     how long those first ones take, all together, down and up again; without it, ENTER_TICKS
 ##     lands           of a blow, a shot, a cast: the frame (from 0) in which it lands; or one for each row
+##     back            of one that lands: how many of its frames, the last ones, bring it back to how it stands; without it, none. They are shown once the rules' is over,
+##                     if it stands there then: till then it keeps the one before them, and from that it goes straight into the next blow (TallFigure)
 ##     muzzle          of a shot: [x, y] in a cell for each row: where it leaves the bow or the staff, and a foe's what he shoots, spits or throws. Of "idle",
 ##                     "walk" and "run": where the end of his weapon is, if "body:armed" has all of it drawn in (TallFigure.weapon)
 ##     cells           by layer: frames after frames for each row, [x, y, w, h, left, top]: where the picture is in the png and where in a cell it goes, each as
@@ -82,6 +84,7 @@ class Move:
 	var kinds: Array[StringName] = []  # what it has pictures of in its hand
 	var enter: int = 0  # so many frames once, in so many ticks, then the others over and over
 	var enter_ticks: int = ENTER_TICKS
+	var back: int = 0  # so many, the last, are its way back
 
 	## What is seen in its hand, of who holds `kind`: for a better one the basic one may stand.
 	func shows(kind: StringName) -> StringName:
@@ -314,6 +317,9 @@ func _add(m: StringName, said: Dictionary) -> String:
 			return "it lands in %s of %d frames" % [a.lands, a.frames]
 	if a.lands.size() not in [0, a.rows]:
 		return "it lands in %s for %d rows" % [a.lands, a.rows]
+	a.back = roundi(_number(said, "back", 0))
+	if a.back < 0 or Array(a.lands).any(func(at_frame: int) -> bool: return at_frame + a.back >= a.frames):
+		return "%d of %d frames to come back in, and it lands in %s" % [a.back, a.frames, a.lands]
 	for p: Array in said.get("muzzle", []):
 		a.muzzle.append(Vector2(Village.real(p[0]), Village.real(p[1])) - foot)
 	if a.muzzle.size() not in [0, a.rows]:

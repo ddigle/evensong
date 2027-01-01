@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	_check_weapon()
 	_check_bodies()
 	_check_down()
+	_check_back()
 	_check_flare()
 	_check_wanted()
 	var kind: int = Village.new_kind
@@ -642,6 +643,76 @@ func _check_down() -> void:
 	c.be_tall(false)
 	c.be_tall(true)
 	check(c.tall.seen_move() == TallActs.DOWN and c.seen_body().region_rect in [_shows(m, 4), _shows(m, 5)], "who was never seen up is there already")
+	_end(c)
+
+
+## A blow whose sheet says how it comes back: it ends in the pose it struck in, the next begins from there, and only who stands there after it comes back, once.
+func _check_back() -> void:
+	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "run": [2, 0.0, 160.0], "sword": [8, 0.0, 0.0]})
+	of["anims"]["sword"]["lands"] = 2.0
+	TallSheet._known[WHO] = TallSheet.made(picture(of), of, "test")
+	check_eq([0, 11, 12, 18, 24, 30, 36, 42, 47].map(func(t: int) -> int: return TallActs.frame(TallSheet._known[WHO].moves[&"sword"], t, 48, 12)), [0, 1, 2, 3, 4, 5, 6, 7, 7], "one that does not say: all within the blow")
+	of["anims"]["sword"]["back"] = 2.0
+	var s: TallSheet = TallSheet.made(picture(of), of, "test")
+	var m: TallSheet.Move = s.moves[&"sword"]
+	check_eq([0, 11, 12, 18, 24, 30, 36, 42, 47].map(func(t: int) -> int: return TallActs.frame(m, t, 48, 12)), [0, 1, 2, 3, 4, 5, 5, 5, 5], "one that does keeps the last before them, and what comes before is as it was")
+	for wrong: float in [-1.0, 6.0]:
+		var bad: Dictionary = of.duplicate(true)
+		bad["anims"]["sword"]["back"] = wrong
+		check(TallSheet.made(picture(bad), bad, "test") == null, "%d frames to come back in, of a blow that lands in the third of eight: it is none" % wrong)
+	TallSheet._known[WHO] = s
+	var c: Character = add_node(Character.new()) as Character
+	c.class_id = WHO
+	c.set_process(false)
+	c.side = Aim.Sector.EAST
+	c.be_tall(true)
+	var f: TallFigure = c.tall
+	f.set_process(false)
+	var tick: float = 1.0 / Config.NET_TICK_RATE
+	var blow: Callable = func(from: int, to: int) -> Array[int]:  # its frames from tick `from` of it up to `to`
+		var out: Array[int] = []
+		for t: int in range(from, to):
+			c.show_action(RigData.Anim.SWORD, t / Config.ACTION_FRAME_TICKS, null, t, 12)
+			f._process(tick)
+			out.append(f._shown)
+		return out
+	var after: Callable = func(ticks: int) -> Array[int]:  # which of them each tick after it shows (-1: he stands)
+		var out: Array[int] = []
+		for t: int in ticks:
+			f._process(tick)
+			out.append(f._shown if f.seen_move() == &"sword" else -1)
+		return out
+	var two: Array[int] = blow.call(0, 48) + blow.call(0, 48)
+	check(two[47] == 5 and two[48] == 0 and not 6 in two and not 7 in two, "two in a row: from the end of the one into the start of the other")
+	c.end_action()
+	check_eq(after.call(14), [6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, -1, -1], "he stands there then: back, once")
+	blow.call(0, 48)
+	c.end_action()
+	after.call(3)
+	f.went(Vector2.ZERO, tick, Vector2.RIGHT, false)
+	for i: int in 4:
+		f.went(Vector2(i * 2.0, 0.0), tick, Vector2.RIGHT, false)
+	f.show_now()
+	check_eq(f.seen_move(), TallSheet.RUN, "who goes at once goes")
+	for i: int in 12:
+		f.went(Vector2(6.0, 0.0), tick, Vector2.RIGHT, false)
+	f.show_now()
+	check_eq(f.seen_move(), TallSheet.IDLE, "and where he stops he does not come back from it any more")
+	blow.call(0, 48)
+	c.end_action()
+	after.call(2)
+	check_eq(blow.call(0, 2), [0, 0] as Array[int], "a blow as he comes back: from its start")
+	c.end_action()
+	check_eq(after.call(2), [-1, -1], "broken off before it came down there is nothing to come back from")
+	blow.call(0, 30)
+	c.show_action(RigData.Anim.HURT, 0)
+	f._process(tick)
+	c.end_action()
+	check_eq(after.call(2), [-1, -1], "nor is there for who was struck after it")
+	blow.call(0, 48)
+	c.end_action()
+	f.went(Vector2(6.0, 0.0), tick, Vector2.RIGHT, true)
+	check_eq(after.call(1), [-1], "nor for who dashes off")
 	_end(c)
 
 
