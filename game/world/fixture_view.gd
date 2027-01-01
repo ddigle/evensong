@@ -154,6 +154,9 @@ const ARRIVAL_LIGHT_UP_PX: float = 8.0
 const TREE_SCAN_TICKS: int = 6
 ## R93: how many tiles to a side and below him a solid tree can stand and still hide someone (the widest 105 px, the tallest 86).
 const TREE_REACH: Vector2i = Vector2i(5, 7)
+## trunk_before: how far its middle is at the most to a side of him and before him (px, as the camera has it), and the tiles that is. PROVISIONAL (by eye).
+const TRUNK_NEAR: Vector2 = Vector2(20.0, 2.4 * Config.TILE)
+const TRUNK_REACH: int = 3
 ## Placeables drawn one tile at a time (update_cell).
 const TILE_FIXTURES: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_BAG,
 	WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_LANTERN_OUT, WorldData.PLACEABLE_MERCHANT,
@@ -577,6 +580,19 @@ static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 			if s != null and off.y < 0.0 and s.covers(off / Vector2(1.0, deep) - Vector2(0.0, 8.0)):
 				out.append(c)
 	return out
+
+
+## Whether a trunk stands right before who has the feet at `feet`, or a little to a side, as the camera has it: it hides his sword or an arm.
+static func trunk_before(d: WorldData, feet: Vector2) -> bool:
+	var at: Vector2i = Aim.cell_of(feet)
+	for y: int in range(maxi(at.y - TRUNK_REACH, 0), mini(at.y + TRUNK_REACH + 1, d.size.y)):
+		for x: int in range(maxi(at.x - TRUNK_REACH, 0), mini(at.x + TRUNK_REACH + 1, d.size.x)):
+			if d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) != WorldData.PLACEABLE_TREE:
+				continue
+			var off: Vector2 = MapCam.now.in_picture(tree_foot(Vector2i(x, y)) - Vector2(0.0, Config.TILE / 2) - feet)
+			if absf(off.x) < TRUNK_NEAR.x and off.y > 0.0 and off.y < TRUNK_NEAR.y:
+				return true
+	return false
 
 
 ## M7b: a chop landed on the tree on tile `c`: its picture shakes (PLACEHOLDER, SHAKE_STEPS).

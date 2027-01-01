@@ -175,7 +175,7 @@ class Card:
 	var way: TickWay = null
 	var there: float = 1.0  # card.gdshader's
 	var fore: float = 0.0  # too
-	var roofed: bool = false  # what a roof hides of him shows through it (Roofs)
+	var roofed: bool = false  # what a roof hides of him shows through it (Roofs), or the trunk right before him
 	var whole: float = 0.0  # too
 	var veils: bool = false  # a foe's: he hides this machine's player (_veil), and how much of him inside his outline is drawn for it
 	var veil: float = 1.0
@@ -300,6 +300,7 @@ var _ahead: Vector3
 var _turn: int = 0
 var _sheet_mat: ShaderMaterial
 var _sheer_mat: ShaderMaterial  ## the same for who is seen through, where the picture is of whole dots
+var _trunk: bool = false    # a tree's trunk stands right before this machine's player (FixtureView.trunk_before)
 var _roofed_mats: Array[ShaderMaterial] = []  ## and for who is behind a roof there, and a foe who is
 var _mats: Dictionary[String, ShaderMaterial] = {}
 ## What turns on a solid: its own solid (props) and where its hub is on the other (px of the model, x, up, to the front), and how fast without wind and in
@@ -1060,7 +1061,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 				comes = 0.0 if (n as Heretic).warned else 1.0 - there
 				there = 1.0
 		var fore: float = _fore(c) if not _sheer_was.is_empty() and (n is Player or n is Heretic or n is CreatureView) else 0.0
-		var roofed: bool = _past > 0.0 and (n is Player or n is Heretic or n is CreatureView) and at.distance_to(hero_at) < ROOF_NEAR * (ROOF_KEEPS if c.roofed else 1.0) and _behind_roof(at)
+		var roofed: bool = n == hero and _trunk or _past > 0.0 and (n is Player or n is Heretic or n is CreatureView) and at.distance_to(hero_at) < ROOF_NEAR * (ROOF_KEEPS if c.roofed else 1.0) and _behind_roof(at)
 		if roofed != c.roofed:
 			c.roofed = roofed
 			c.mesh.sorting_offset = 0.0 if not roofed else SHOWN.y if n == hero else SHOWN.x
@@ -1380,12 +1381,14 @@ func _see_through(c: Card, from: float) -> void:
 	c.mesh.material_override = _roofed_mats[int(c.node is Heretic)] if c.roofed else _sheer_mat if c.veil < 1.0 and MapCam.now.dotted else _sheet_mat
 
 
-## Whether this machine's player is behind a roof: he shows through it then, and with him who is near him and what warns of something (past_roof).
+## Whether this machine's player is behind a roof: he shows through it then, and with him who is near him and what warns of something (past_roof). And whether a
+## trunk stands right before him.
 func _look_past() -> void:
 	var past: float = Roofs.PAST if town != null and MapCam.now.dotted and hero != null and is_instance_valid(hero) and hero.is_visible_in_tree() and _behind_roof(hero_at) else 0.0
 	if past != _past:
 		_past = past
 		RenderingServer.global_shader_parameter_set(&"past_roof", past)
+	_trunk = MapCam.now.dotted and cave == null and deep == null and hero != null and is_instance_valid(hero) and FixtureView.trunk_before(data, hero_at)
 
 
 func _behind_roof(at: Vector2) -> bool:
