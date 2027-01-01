@@ -13,8 +13,8 @@ const IN_ARMS_TOO: Array[StringName] = [&"log", &"planks", &"stone_block", &"hid
 const IN_PALM: Array[StringName] = [&"torch"]
 ## PROVISIONAL (by eye): how much nearer (units, in depth alone) what fits a palm is drawn, so that it is seen on a large thing dropped in the same place.
 const PALM_NEARER: float = 0.2
-## PROVISIONAL (by eye, and the judges': docs/design/art.md): the line, one dot wide, round what fits a palm. Its own outline is dark, and so is a good half of what
-## it lies on: grass, a shaded path, a cave's floor.
+## PROVISIONAL (by eye, and the judges': docs/design/art.md): the light, one dot wide, that falls on what fits a palm from above and the left. Its own outline is
+## dark, and so is a good half of what it lies on: grass, a shaded path, a cave's floor. All round it, it was a sticker.
 const RIM: Color = Color8(240, 226, 186)
 ## A dot of the outline is no brighter than this (its red, green and blue, 0..255, together).
 const DARK: int = 210
@@ -106,7 +106,7 @@ static func _kept(key: Array, icon: Texture2D, size: Vector2i, how: Callable) ->
 	return _made[key]
 
 
-## `im` with a light line round it (RIM), and so a dot wider on every side.
+## `im` with a light line on its upper left (RIM), and a dot wider on every side.
 static func rimmed(im: Image) -> Image:
 	var size: Vector2i = im.get_size()
 	var out: Image = Image.create_empty(size.x + 2, size.y + 2, false, Image.FORMAT_RGBA8)
@@ -115,7 +115,7 @@ static func rimmed(im: Image) -> Image:
 			var p: Vector2i = Vector2i(x - 1, y - 1)
 			if _there(im, p):
 				out.set_pixel(x, y, im.get_pixelv(p))
-			elif SIDES.any(func(by: Vector2i) -> bool: return _there(im, p + by)):
+			elif _there(im, p + Vector2i.DOWN) or _there(im, p + Vector2i.RIGHT):
 				out.set_pixel(x, y, RIM)
 	return out
 

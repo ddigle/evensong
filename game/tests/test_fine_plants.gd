@@ -257,7 +257,7 @@ func _check_dropped() -> void:
 	MapCam.use(MapCam.OLD)
 
 
-## What fits a palm has a light line round it, a dot wide, and is else the icon itself.
+## What fits a palm has a light line over it and on its left, a dot wide, and is else the icon itself.
 func _check_rim(id: StringName, icon: Image) -> void:
 	var out: Image = FineDrops.rimmed(icon)
 	var wrong: int = 0
@@ -266,11 +266,11 @@ func _check_rim(id: StringName, icon: Image) -> void:
 		var p: Vector2i = Vector2i(i % out.get_width(), i / out.get_width())
 		var was: Vector2i = p - Vector2i.ONE
 		var here: bool = FineDrops._there(icon, was)
-		var beside: bool = FineDrops.SIDES.any(func(by: Vector2i) -> bool: return FineDrops._there(icon, was + by))
+		var beside: bool = FineDrops._there(icon, was + Vector2i.DOWN) or FineDrops._there(icon, was + Vector2i.RIGHT)
 		var c: Color = out.get_pixelv(p)
 		lit += int(not here and beside)
 		wrong += int(c != icon.get_pixelv(was) if here else c != FineDrops.RIM if beside else c.a8 > 0)
-	check(wrong == 0 and lit > 12, "%s: a line of %d dots round it, %d dots are wrong" % [id, lit, wrong])
+	check(wrong == 0 and lit > 12, "%s: a line of %d dots on it, %d dots are wrong" % [id, lit, wrong])
 
 
 ## How many pieces `im` is in (dots that touch, by a corner too, are one).
