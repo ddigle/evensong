@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_check_guard()
 	_check_texts()
 	_check_which()
+	_check_which_others()
 	_check_broken()
 	_check_saved()
 	_check_session()
@@ -53,6 +54,25 @@ func _check_which() -> void:
 				check(_first(r, inv).ends_with(NamesKo.ENCHANTS_HOLD), label + ": two, and neither in hand")
 				inv.slots[4].durability = 0
 				check(not _says_which(r, inv), label + ": the other broken")
+
+
+## The other rows that take a piece and leave it (an element moved, a talent, a name's gleam) say what they do with two pieces there as with one.
+func _check_which_others() -> void:
+	var n: int = 0
+	for r: Crafting.Recipe in Crafting.recipes():
+		if not r.enchants() or not r.moves() and not r.for_him():
+			continue
+		n += 1
+		var inv: Inventory = bag()
+		for i: int in r.inputs.size():
+			for id: StringName in r.inputs[i].items():
+				inv.note_seen(id)
+		inv.slots[3] = ItemStack.new(r.inputs[0].item, 1, 0)
+		inv.slots[4] = ItemStack.new(r.inputs[0].item, 1, 0)
+		for hand: int in [4, 6]:
+			inv.select(hand)
+			check_eq(_first(r, inv), NamesKo.recipe_does(r, "paladin"), "%s, two pieces: what it does" % r.id)
+	check(n > 40, "setup: %d rows" % n)
 
 
 func _says_which(r: Crafting.Recipe, inv: Inventory) -> bool:

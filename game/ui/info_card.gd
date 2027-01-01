@@ -586,7 +586,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var c: Content = Content.new(NamesKo.recipe(r), r.icon())
 	var does: String = NamesKo.recipe_does(r, class_id)
 	var does_short: String = NamesKo.element_does(r.output) if r.enchants() else ""
-	if r.enchants() and Gear.two_to_enchant(inv, r.inputs[0].items()):  # which of them, in the place of what becomes of it once broken
+	if r.enchants() and not r.moves() and not r.for_him() and Gear.two_to_enchant(inv, r.inputs[0].items()):  # which of them, in the place of what becomes of it once broken
 		var held: ItemStack = inv.stack_at(inv.selected)
 		does_short += " " + (NamesKo.ENCHANTS_HELD if held != null and held == Gear.to_enchant(inv, r.inputs[0].items()) else NamesKo.ENCHANTS_HOLD)
 		does = does_short
