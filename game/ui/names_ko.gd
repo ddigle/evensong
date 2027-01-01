@@ -1118,7 +1118,8 @@ const NEXT_INPUT_ORE: String = "{what} 재료 · {of} {have}/{need} · {from}"
 const ORE_ANYONE: String = "던전이나 상인"  # {from}: copper is anyone's, iron the miner's
 const ORE_IRON: String = "광부나 상인"
 const ORE_IRON_MINER: String = "던전 벽"
-const ORE_BOUGHT: String = "상인에게 {price}닢"  # the merchant alone: iron with no miner about, copper without a pickaxe. PROVISIONAL words
+const ORE_SHOP: String = "상인"  # the merchant alone: iron with no miner about, copper without a pickaxe. What it costs is in the row under the line
+const ORE_BOUGHT: String = "상인에게 {price}닢"  # the same with its price, on a card. PROVISIONAL words
 const NEXT_INPUT_PLANKS: String = "작업대에서 널빤지 만들기 · {have}/{need}"
 const NEXT_INPUT_SMELT: String = "모루에서 {of} 만들기 · {have}/{need}"
 const NEXT_MAKE_ANVIL: String = "작업대에서 모루 만들기"
@@ -2518,16 +2519,20 @@ static func hammer_then() -> String:
 	return "고친 뒤 가장 밝을 때 한 번 더 누르면 %d번은 닳지 않습니다." % Config.HAMMER_KEEPS
 
 
-static func first_silver(id: StringName) -> String:
-	return "첫 은 장비: %s" % item(id)
+## `how`: what became of it (taken_how), once it is on him or in its place.
+static func first_silver(id: StringName, how: String = "") -> String:
+	return "첫 은 장비: %s" % item(id) + ("" if how.is_empty() else " · " + how)
 
 
 ## What he just made is on him, or in the place of his weapon (Main._take_up): in hand, or `slot` of the hotbar (from 0; -1: in hand).
 static func taken_up(id: StringName, slot: int = -1) -> String:
+	return "만든 %s %s" % [josa(item(id), "을", "를"), taken_how(id, slot)]
+
+
+static func taken_how(id: StringName, slot: int = -1) -> String:
 	if slot >= 0:
-		return "만든 %s %d번 칸에 놓았습니다" % [josa(item(id), "을", "를"), slot + 1]
-	var how: String = "들었습니다" if not Gear.is_armor(id) else "썼습니다" if Gear.part_of(id) == Gear.PART_HAT else "입었습니다"
-	return "만든 %s 바로 %s" % [josa(item(id), "을", "를"), how]
+		return "%d번 칸에 놓았습니다" % (slot + 1)
+	return "바로 " + ("들었습니다" if not Gear.is_armor(id) else "썼습니다" if Gear.part_of(id) == Gear.PART_HAT else "입었습니다")
 
 
 static func hammered(id: StringName) -> String:
@@ -2957,7 +2962,7 @@ const TOWER_BELL: String = "마을의 종이 울립니다 · 곧 밤입니다"
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
-const TALE_GIFT: String = "선물로 {items}를 받았습니다"
+const PAID_GIFT: String = "은화 {money}닢과 함께 {items}를 받았습니다"
 const VILLAGER_BAG_FULL_GIFT: String = "오늘은 따로 드릴 것도 있는데 가방에 자리가 모자라네요. 두어 칸 비우고 다시 말씀해 주세요."
 ## A villager's tale (VillageTales), by the number of favours it takes. PROVISIONAL words, all of them, and what they say of his past is the
 ## person's to settle (life.md, what is to be chosen).
@@ -3371,10 +3376,12 @@ static func villager_tale(id: StringName, at: int) -> String:
 	return its.get(at, "")
 
 
-## What the note says of a tale's gifts (VillageTales.gifts).
-static func tale_gift(gifts: Array) -> String:
+## What the note says of a villager's `money` silver, with a tale's `gifts` (VillageTales.gifts) if there are any.
+static func paid(money: int, gifts: Array = []) -> String:
+	if gifts.is_empty():
+		return VILLAGER_PAID.format({"money": money})
 	var its: PackedStringArray = []
 	for row: Array in gifts:
 		var id: StringName = row[0]
 		its.append("%s %d개" % [item(id), row[1]])
-	return TALE_GIFT.format({"items": ", ".join(its)})
+	return PAID_GIFT.format({"money": money, "items": ", ".join(its)})

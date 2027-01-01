@@ -1958,7 +1958,7 @@ func _check_main() -> void:
 	_tap(main)
 	check(VillagerTalk.held(p.inventory, r.item) == 0 and Shop.money_in(p.inventory) == r.reward and progress.served == ([&"farmer"] as Array[StringName]),
 		"the next hands it over for %d silver" % r.reward)
-	check(main.hud._note_texts.has(NamesKo.VILLAGER_PAID.format({"money": r.reward})), "and a note says what it paid")
+	check(main.hud._note_texts.has(NamesKo.paid(r.reward, [[&"seed_healing", 3], [Farming.SICKLE, 1]])), "and one note says what it paid, with the farmer's seeds (%s)" % main.hud._note_texts)
 	check_eq(main.prompt_for(p)[1], NamesKo.TALK, "served: only talk")
 	# a downed ally beside him: F is the revive's
 	var ally: Player = main.add_ally("cleric", true)

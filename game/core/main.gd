@@ -2651,7 +2651,8 @@ func _look_for_pot() -> void:
 	if served and _pot_served != p.day:
 		_pot_served = p.day
 		if not hung:
-			hud.note(NamesKo.POT_TONIGHT, Config.NOTE_GOAL_MS)
+			var day: int = p.day  # after the thanks for the last one
+			hud.note_while(func() -> String: return NamesKo.POT_TONIGHT if world_progress() == p and p.day == day and _pot_hung != day else "")
 	if hung and _pot_hung != p.day:
 		_pot_hung = p.day
 		hud.note_while(_pot_words.bind(p.day))  # the procession of that dusk comes first
@@ -3189,9 +3190,7 @@ func _thanked(id: StringName, r: VillagerTalk.Reply, favour: String) -> void:
 		visit.told_favour(id, world_progress(), same)
 	if hud != null:
 		hud.bag_paid = true
-		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))
-		if not r.gifts.is_empty():
-			hud.note(NamesKo.tale_gift(r.gifts), Config.NOTE_GOAL_MS)
+		hud.note(NamesKo.paid(r.gave.reward, r.gifts), Config.NOTE_MS if r.gifts.is_empty() else Config.NOTE_GOAL_MS)
 
 
 ## The hand-over a session's host was asked for (null: none), and those served today that this machine knows of, on which day.
@@ -6445,10 +6444,10 @@ static func station_step(what: StringName, inv: Inventory, miner: bool, stores: 
 			var short: int = (ing.count - have) * smelted.count
 			if ore >= short:
 				return NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, what, NamesKo.item(id), have, ing.count)
-			var from: String = NamesKo.ORE_IRON_MINER if miner else NamesKo.ORE_IRON if digger else NamesKo.ore_bought(&"ore_iron")
+			var from: String = NamesKo.ORE_IRON_MINER if miner else NamesKo.ORE_IRON if digger else NamesKo.ORE_SHOP
 			var bought: StringName = &"ore_iron" if not miner and not digger else &""
 			if id == &"ingot_copper":
-				from = NamesKo.ORE_ANYONE if Mining.has_pick(inv) else NamesKo.ore_bought(&"ore_copper")
+				from = NamesKo.ORE_ANYONE if Mining.has_pick(inv) else NamesKo.ORE_SHOP
 				bought = &"" if Mining.has_pick(inv) else &"ore_copper"
 			var line: String = NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, what, NamesKo.ingredient(smelted), ore, short, from)
 			if errand != null and not bought.is_empty():
@@ -7033,14 +7032,20 @@ func _note_new_recipes(inv: Inventory) -> void:
 		return
 	if crafting_open():
 		hud.crafting.came(fresh)
-	var by_hand: PackedStringArray = []
-	for r: Crafting.Recipe in fresh:
-		if r.station == Crafting.HAND:
-			by_hand.append(NamesKo.recipe_label(r))
-		elif r.id == CIRCLE_ROW:
-			by_hand.append(NamesKo.AT_STATION % [NamesKo.recipe_label(r), NamesKo.station(r.station)])
-	if not by_hand.is_empty():
-		hud.note(NamesKo.NEW_RECIPE % " · ".join(by_hand))
+	var rows: Array[Crafting.Recipe] = fresh.filter(func(r: Crafting.Recipe) -> bool: return r.station == Crafting.HAND or r.id == CIRCLE_ROW)
+	if not rows.is_empty():
+		hud.note_while(_recipe_words.bind(rows, rows.filter(func(r: Crafting.Recipe) -> bool: return not inv.has_seen(r.output))))
+
+
+## The note on `rows`, once what came with them is read: the first log finishes an errand and turns the next step's line, all at once. "": he has made one of
+## `new` (those he had never had) meanwhile, so he has found them.
+func _recipe_words(rows: Array[Crafting.Recipe], new: Array[Crafting.Recipe]) -> String:
+	if new.any(func(r: Crafting.Recipe) -> bool: return player.inventory.has_seen(r.output)):
+		return ""
+	var its: PackedStringArray = []
+	for r: Crafting.Recipe in rows:
+		its.append(NamesKo.recipe_label(r) if r.station == Crafting.HAND else NamesKo.AT_STATION % [NamesKo.recipe_label(r), NamesKo.station(r.station)])
+	return NamesKo.NEW_RECIPE % " · ".join(its)
 
 
 func _station_prompt(kind: StringName, p: Player) -> String:
@@ -8312,7 +8317,9 @@ func _say_up(id: StringName) -> void:
 	if not Gear.is_armor(id):
 		Sfx.ui(&"equip")  # what he puts on the bag tells of (Hud._sounds)
 	if not _up_told[id]:
-		hud.note(NamesKo.taken_up(id, -1 if Gear.is_armor(id) or _up_slot == player.inventory.selected else _up_slot))
+		var slot: int = -1 if Gear.is_armor(id) or _up_slot == player.inventory.selected else _up_slot
+		if not hud.reword(NamesKo.first_silver(id), NamesKo.first_silver(id, NamesKo.taken_how(id, slot))):
+			hud.note(NamesKo.taken_up(id, slot))
 
 
 ## How many of gear `item` he has, what is worn included.
@@ -8410,7 +8417,15 @@ func _station_feet() -> Vector2:
 func _say_move(r: Crafting.Recipe) -> void:
 	var move: Crafting.Recipe = Crafting.move_to(r.output, player.inventory) if not r.enchants() and not r.is_repair() else null
 	if move != null:
-		hud.note(NamesKo.move_note(move), Config.NOTE_GOAL_MS)
+		hud.note_while(_move_words.bind(r.output))
+
+
+## Those words for the piece `item` once the rest has been read ("": the row under the next step's line says so already, or it was moved).
+func _move_words(item: StringName) -> String:
+	var move: Crafting.Recipe = Crafting.move_to(item, player.inventory)
+	if move == null or hud.next_hint == NamesKo.hint_move(move) or hud.next_step.has(NamesKo.hint_move(move)):
+		return ""
+	return NamesKo.move_note(move)
 
 
 ## The first silver gear made (Gear.first_silver) at an anvil whose foot is at `at`: it rings, a bell after it, and sparks all about. View only.
