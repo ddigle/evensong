@@ -34,8 +34,8 @@ S = 16
 ICONS = {
     "pickaxe": "b0", "hoe": "hand", "sickle": "c33", "watering_can": "b12", "sword": "b6", "bow": "hand",  # the bow: bows.py, its tiers too
     "stone_block": "hand",
-    "wild_healing": "hand", "wild_buff": "c45", "wild_poison": "b32", "herb_clump": "c28",
-    "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "hand", "mushroom_ash": "world",
+    "wild_healing": "hand", "wild_buff": "c45", "wild_poison": "hand", "herb_clump": "c28",
+    "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "hand", "mushroom_ash": "hand",
     "stone_a": "hand", "stone_b": "hand", "stone_c": "hand", "stone_mossy": "world", "stone_veined": "world",
     "stone_mould": "hand",
     "ore_copper": "hand", "ore_iron": "hand", "ore_silver": "d0",
