@@ -903,10 +903,11 @@ func on_state(payload: PackedByteArray) -> void:
 	s.link.pass_through(_apply_states.bind(payload), Time.get_ticks_msec())
 
 
+## Reliable, and as late as the rest: one that came sooner would set the clock ahead (RemoteClock), and every friend's picture would skip ticks and go back.
 func on_keyframe(payload: PackedByteArray) -> void:
 	if not s.active:
 		return
-	_apply_states(payload)
+	s.link.delay(_apply_states.bind(payload), Time.get_ticks_msec())
 
 
 func _apply_states(payload: PackedByteArray) -> void:
@@ -1337,10 +1338,11 @@ func on_enemies(payload: PackedByteArray) -> void:
 	s.link.pass_through(_apply_enemies.bind(payload, false), Time.get_ticks_msec())
 
 
+## As late as the rest too (on_keyframe).
 func on_enemy_keyframe(payload: PackedByteArray) -> void:
 	if not s.active:
 		return
-	_apply_enemies(payload, true)
+	s.link.delay(_apply_enemies.bind(payload, true), Time.get_ticks_msec())
 
 
 func _apply_enemies(payload: PackedByteArray, keyframe: bool) -> void:
@@ -1447,7 +1449,7 @@ func on_wild(payload: PackedByteArray) -> void:
 func on_wild_keyframe(payload: PackedByteArray) -> void:
 	if not s.active:
 		return
-	_apply_wild(payload, true)
+	s.link.delay(_apply_wild.bind(payload, true), Time.get_ticks_msec())
 
 
 func _apply_wild(payload: PackedByteArray, keyframe: bool) -> void:
