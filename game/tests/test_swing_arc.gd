@@ -6,7 +6,7 @@ const C := preload("res://tests/test_combat.gd")
 const TALL := preload("res://tests/test_tall.gd")
 const HERE: Vector2i = Vector2i(10, 10)
 const ANIMS: Dictionary[StringName, int] = {&"sword": RigData.Anim.SWORD, &"sickle": RigData.Anim.SICKLE, &"pickaxe": RigData.Anim.PICKAXE}
-const ENDS: Dictionary[StringName, float] = {&"sword": 80.0, &"sickle": 64.0}  # dots: docs/design/combat-motion.md §8
+const ENDS: Dictionary[StringName, float] = {&"sword": 80.0, &"sickle": 64.0, &"pickaxe": 64.0, Skills.CRUSHING_BLOW: 88.0}  # dots: docs/design/combat-motion.md §8
 ## Dots: how near the band passes by where his picture has the tool's end as it lands (SwingArc.TIPS), a cut's or a level blow's, which end there, and another's;
 ## and how wide it is at the least, seen from above as it is.
 const ENDS_BY: float = 6.0
@@ -33,8 +33,8 @@ func run() -> Array[String]:
 func _check_shape() -> void:
 	var foot: Vector2 = Vector2(Cards3D.SMALL_FOOT) * MapCam.DOTS_PX
 	var card: Rect2 = Rect2(-foot, Vector2(Cards3D.TALL))
-	for with: StringName in ANIMS:
-		for does: StringName in SwingArc.TIPS[with]:
+	for with: StringName in ENDS:
+		for does: StringName in SwingArc.TIPS[with] if SwingArc.TIPS.has(with) else {SwingArc.CUT: 0}:
 			for way: int in 8:
 				var what: String = "%s, %s, way %d: " % [with, does, way]
 				var middle: Array[Vector2] = []
@@ -177,7 +177,36 @@ func _check_when() -> void:
 		check_eq(_seen(p), [] as Array[int], "%s: the small body has its own" % with)
 		_end(p)
 	var q: Player = _hand(&"sword")
-	for row: Array in [[&"sword", &"crushing_blow", "a skill that shows its own blade"], [&"torch", &"", "no weapon"], [&"", &"", "nothing in his hand"]]:
+	_begin(q, &"sword", Skills.CRUSHING_BLOW)
+	var from: int = Player.impact_tick_of(Skills.CRUSHING_BLOW, q.action_anim)
+	check_eq(_seen(q), range(from, from + lasts), "a crushing blow: as long as any, from the tick it lands on")
+	_begin(q, &"sword", Skills.CRUSHING_BLOW)
+	q.action_tick = from
+	q._sync_view()
+	check_eq([q.swing_arc.weapon, q.swing_arc.blow], [Skills.CRUSHING_BLOW, SwingArc.CUT], "a crushing blow: a cut, and its own")
+	var view: CombatView = CombatView.new()
+	add_node(view)
+	var ents: Node2D = Node2D.new()
+	add_node(ents)
+	var a: Arena = Arena.new()
+	a.setup(C.open_world(Vector2i(30, 20)), 1)
+	view.setup(a, ents)
+	var none: Array[Player] = []
+	for tall: bool in [true, false] as Array[bool]:
+		q.character.be_tall(tall)
+		_begin(q, &"sword", Skills.CRUSHING_BLOW)
+		q.action_tick = from
+		q._sync_view()
+		var b: Arena.Burst = a.add_burst(Arena.BurstKind.CRUSH, q.position, 28.0, 0, q.get_instance_id())
+		view.sync(none)
+		var strip: Sprite2D = view.bursts[b.id].get_node(^"Sprite") as Sprite2D
+		check_eq([q.swing_arc.visible, strip.visible], [tall, not tall], "a crushing blow, tall %s: its band, or for a small body the strip" % tall)
+		q.action_anim = -1
+		q._sync_view()
+		view.sync(none)
+		check_eq(strip.visible, not tall, "and still, when he has done")
+	q.character.be_tall(true)
+	for row: Array in [[&"sword", &"sweep", "a skill that shows its own blade"], [&"torch", &"", "no weapon"], [&"", &"", "nothing in his hand"]]:
 		var item: StringName = row[0]
 		var skill: StringName = row[1]
 		_begin(q, item, skill)
@@ -219,6 +248,19 @@ func _check_friend() -> void:
 	p.shown_casts = true
 	check_eq(_seen(p), [] as Array[int], "a friend's skill: none")
 	_end(p)
+	var q: Player = _hand(&"sword")
+	q.held_from_state = true
+	q._shown_item = &"sword"
+	q.action_item = &""
+	q.shown_casts = true
+	check(not _seen(q).is_empty() and q.swing_arc.visible == false, "a friend's crushing blow: seen")
+	_begin(q, &"sword")
+	q.action_item = &""
+	q.shown_casts = true
+	q.action_tick = q._seen_to_land()
+	q._sync_view()
+	check_eq(q.swing_arc.weapon, Skills.CRUSHING_BLOW, "a friend's crushing blow: its own band, which skill it is not told")
+	_end(q)
 
 
 ## Blow after blow it is the one his pictures show (Strokes), and a cut where they have but that.
