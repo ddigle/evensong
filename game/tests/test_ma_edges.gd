@@ -227,7 +227,12 @@ func _check_bars(d: WorldData) -> void:
 	check_between(free, 600.0, 1400.0, "but on the open ground")
 	check(map.get_pixelv(Vector2i(12, 23)).r < 0.5 and map.get_pixelv(Vector2i(10, 16)).r > 0.5, "on the lawn by the cottage, not on the way up the hill")
 	check(map.get_pixel(0, 26).b < 0.01 and map.get_pixel(20, 20).b > 0.99, "at its edge its puddles are the open land's")
+	# And how the safe zone's end is shown there (laid.gdshader): a film on what is paved, which over the garden's furrows was all there was to see.
+	check(l.trodden.keys().all(func(c: Vector2i) -> bool: return map.get_pixelv(c).a > 0.99), "the paving and the planks are known for that")
+	check(not l.soil.is_empty() and l.soil.all(func(c: Vector2i) -> bool: return map.get_pixelv(c).a < 0.01), "the garden is none of them")
 	check(Puddles.bars(WorldData.new(Vector2i(8, 8))) == null, "no village, no map")
+	var rim: String = FileAccess.get_file_as_string("res://view3d/town/zone_rim.gdshaderinc")
+	check("smoothstep(0.04, 0.27, zone.w)" in rim and Config.ALTAR_LIGHT_DAY_ENERGY * View3D.ZONE_GAIN * 0.35 < 0.04, "by day that end is as faint as it was")
 	# A step asks as the picture does: in the wide one by the cottage, and never where the map bars it round about.
 	check(Puddles.stands(d, Vector2(45.6, 49.0) * Config.TILE, 1.0, map), "in the wide puddle by the cottage")
 	var wet: int = 0
