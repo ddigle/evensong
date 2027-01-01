@@ -15,8 +15,8 @@ const BIG: Vector2i = Vector2i(256, 204)
 const BIG_FOOT: Vector2i = Vector2i(128, 168)
 const BIG_COLS: int = 2
 const BIG_ROWS: int = 5
-## The cell of a figure of a class's own (TallFigure): a small one's, but a px in as many dots as the turned look has (MapCam.DOTS_PX). Rows of them lie under the
-## others once there is such a figure: as many as may play together (Config.MAX_PLAYERS), and one.
+## The cell of a figure of a class's own (TallFigure), or of a boss's (TallBoss): a small one's, but a px in as many dots as the turned look has (MapCam.DOTS_PX). Rows of
+## them lie under the others once there is such a figure: as many as may play together (Config.MAX_PLAYERS), and the boss.
 const FINE: int = int(MapCam.DOTS_PX)
 ## PROVISIONAL: what lies farther than this from the player (px) presses no grass down: it is out of the picture.
 const LIES_WITHIN: float = 224.0
@@ -463,10 +463,10 @@ func _dress(n: Node2D) -> void:
 	c.mesh.visible = false
 	_take_lights(c)
 	c.big = _is_big(n)
-	c.grows = n is Player or n is Heretic or n is VillagerView or n is MerchantView
+	c.grows = n is Player or n is Heretic or n is VillagerView or n is MerchantView or n is BossView
 	if c.grows and MapCam.now.dotted:
 		TallView.sheet_of(n)  # read now, not when he comes near
-	c.middle = not n is Player
+	c.middle = not n is Player and not n is BossView
 	c.walks = FootShade3D.body_of(n)
 	c.glides = n is Heretic or n is CreatureView or n is VillagerView or n is BossView
 	if n is Heretic or n is CreatureView:

@@ -523,11 +523,22 @@ func _check_ties() -> void:
 	ward.follow(null)
 	ward.follow(_a)
 	check_eq(ward.shown(), 0, "nobody keeps it: no tie")
+	var flat: Flat3D = Flat3D.new()
+	var rings: OurRings3D = add_node(OurRings3D.new()) as OurRings3D
+	rings.setup(_a.data, Ground3D.new())
 	_a.damage_ash_shrine(_i, 1)
 	_step(Config.WATCH_FIRST_TICKS + 2 * Config.WATCH_GAP_TICKS)
 	for left: int in [3, 2, 1] as Array[int]:
 		ward.follow(_a)
 		check_eq(ward.shown(), left, "a tie for each up")
+		for cam: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
+			MapCam.use(cam)
+			rings.follow(_a, flat)
+			check_eq(rings._rings.size(), left if cam.dotted else 0, "and a ring, in whole dots where the picture is of those")
+		MapCam.use(MapCam.OLD)
+		for k: int in rings._rings:
+			check_eq(rings._rings[k].get_instance_shader_parameter(&"kind"), int(OurRings3D.Kind.KEPT), "which is theirs")
+			check(Vector2(rings._at[k].x, rings._at[k].y).distance_to(_s.centre_px()) < 4.0 and rings._at[k].z >= ShrineWard.RING_PX, "about the shrine (%s)" % rings._at[k])
 		for n: int in left:
 			var m: ShaderMaterial = (ward.get_child(n) as MeshInstance3D).material_override
 			var head: Vector3 = m.get_shader_parameter(&"head")
@@ -539,6 +550,11 @@ func _check_ties() -> void:
 	ward.follow(_a)
 	check_eq(ward.shown(), 0, "none up: none")
 	ward.free()
+	MapCam.use(MapCam.MA)
+	rings.follow(_a, flat)
+	check(rings._rings.is_empty(), "and no ring")
+	MapCam.use(MapCam.OLD)
+	flat.free()
 
 
 ## A blow on a kept shrine sounds as one on a shield.

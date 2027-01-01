@@ -1,7 +1,7 @@
 class_name TallView
 extends Node2D
-## View only (● R124): somebody as the turned look shows him, out of a TallSheet, in his small body's place: a player (TallFigure), a foe (TallFoe), one of the
-## village or the merchant (TallFolk). The middle between his feet lies on the node's own place, mirrored too, and his soles on the node's row. The figures' board
+## View only (● R124): somebody as the turned look shows him, out of a TallSheet, in his small body's place: a player (TallFigure), a foe (TallFoe), a boss (TallBoss), one
+## of the village or the merchant (TallFolk). The middle between his feet lies on the node's own place, mirrored too, and his soles on the node's row. The figures' board
 ## sets every node down on a whole px of the game's (Cards3D), four dots: so whatever moves him by less moves his pictures.
 ## Who has one and when is Cards3D's to see to; everybody without a sheet keeps his small body.
 
@@ -42,6 +42,8 @@ static func sheet_of(n: Node2D) -> TallSheet:
 		return TallSheet.of((n as Player).character.class_id)
 	if n is Heretic:
 		return TallFoe.sheet_for(n as Heretic)
+	if n is BossView:
+		return TallBoss.sheet_for((n as BossView).who())
 	if n is VillagerView:
 		return TallFolk.sheet_for((n as VillagerView).face, (n as VillagerView).id)
 	return TallFolk.sheet_for((n as MerchantView).face, &"merchant") if n is MerchantView else null
@@ -53,6 +55,8 @@ static func of(n: Node2D) -> TallView:
 		return (n as Player).character.tall
 	if n is Heretic:
 		return (n as Heretic).tall
+	if n is BossView:
+		return (n as BossView).tall
 	if n is VillagerView:
 		return (n as VillagerView).tall
 	return (n as MerchantView).tall if n is MerchantView else null
@@ -63,6 +67,8 @@ static func give(n: Node2D, on: bool) -> void:
 		(n as Player).character.be_tall(on)
 	elif n is Heretic:
 		(n as Heretic).be_tall(on)
+	elif n is BossView:
+		(n as BossView).be_tall(on)
 	elif n is VillagerView:
 		(n as VillagerView).be_tall(on)
 	elif n is MerchantView:
@@ -138,7 +144,7 @@ func _choose(m: TallSheet.Move, holds: StringName) -> void:
 	_on.clear()
 	for l: StringName in parts:
 		parts[l].visible = false
-		if m.src.has(l) and (l == bodied if TallSheet.is_body(l) else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
+		if m.src.has(l) and not TallSheet.is_worn(l) and (l == bodied if TallSheet.is_body(l) else TallSheet.kind_of(l) in [&"", kind]) and not (_dark and TallSheet.shines(l)):
 			_on.append(l)
 
 
@@ -159,6 +165,11 @@ static func leaning(side: int) -> Vector2:
 ## Whether he looks to the picture's left.
 func left() -> bool:
 	return TallSheet.looks_left(_side)
+
+
+## Whether what is seen is another way's picture turned round.
+func mirrored() -> bool:
+	return _mirrored
 
 
 ## The middle of what shines of him in the frame that is seen (px from his feet, in the picture, wherever `put` has shifted him to); INF: nothing does.

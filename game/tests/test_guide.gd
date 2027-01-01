@@ -330,6 +330,25 @@ func _check_tier1_steps() -> void:
 	check_eq(Main.next_step(Inventory.new(), true, fresh, [], false, true)[1], NamesKo.NEXT_RELIC_LIES, "for a newcomer without a bench too")
 
 
+## What the row names while the potions are out: the nearest way to armour that what he has now leads to.
+func _check_coat_way() -> void:
+	var none: Dictionary[StringName, Array] = {}
+	var price: int = Shop.price_of(&"armor_t1")
+	var inv: Inventory = Inventory.new()
+	check_eq(Main.coat_way(inv, none, true, price - 1, 0), "", "nothing towards it: the old words")
+	check_eq(Main.coat_way(inv, none, true, price, 0), "상인에게 %d닢" % price, "the money for it")
+	check_eq(Main.coat_way(inv, none, true, price - 5, 5), NamesKo.HOW_BAG.format({"n": 5}), "what the bag brings")
+	check_eq(Main.coat_way(inv, none, false, price, 0), "", "he has none left either")
+	inv.add(&"ore_iron", 1)
+	check_eq(Main.coat_way(inv, none, false, price, 0), "철 주괴 1/2", "one of the two irons: an ore is as good")
+	inv.add(&"ingot_iron", 1)
+	check_eq(Main.coat_way(inv, none, true, 0, 0), "구리 주괴 0/1", "the copper yet")
+	inv.add(&"ore_copper", 1)
+	check_eq(Main.coat_way(inv, none, true, price, 0), NamesKo.HOW_ANVIL, "all of it: the anvil before the merchant")
+	inv.add(&"armor_t1", 1)
+	check_eq(Main.coat_way(inv, none, true, price, 0), "", "in the bag already")
+
+
 ## The row under the line: the price, his money and what brings the rest; no wider than the line may be.
 func _check_hints() -> void:
 	var shop: Shop = Shop.new()
@@ -376,9 +395,17 @@ func _check_hints() -> void:
 	e.money = 99
 	e.ask(&"potion_healing", true)
 	check_eq(e.hint(), NamesKo.HINT_POTIONS_OUT, "no potions left: go without")
+	e.coat = NamesKo.HOW_ANVIL
+	check_eq(e.hint(), "철 갑옷이면 덜 아픕니다 · 모루에서", "or with armour, for who has none")
+	e.up = false
+	check_eq(e.hint(), "", "not down there")
+	e.up = true
+	e.coat = ""
+	_check_coat_way()
 	e.ask(&"dagger_t1", true)
 	check(e.wants.is_empty() and e.hint().is_empty(), "the thief's blades he never had: not sold out")
-	var widest: Array[String] = [NamesKo.HINT_POTIONS_OUT, NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": Shop.price_of(&"potion_healing")})}), NamesKo.HINT_OUT, NamesKo.hint_back_in(10), NamesKo.hint_back_in(-1),
+	var widest: Array[String] = [NamesKo.HINT_POTIONS_OUT, NamesKo.HINT_COAT.format({"how": NamesKo.HOW_BAG.format({"n": 300})}),
+		NamesKo.HINT_COAT.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.item(&"ingot_copper"), "have": 0, "need": 1})}), NamesKo.HINT_POTIONS.format({"how": NamesKo.HOW_PRICE.format({"price": Shop.price_of(&"potion_healing")})}), NamesKo.HINT_OUT, NamesKo.hint_back_in(10), NamesKo.hint_back_in(-1),
 		NamesKo.HINT_FELL.format({"where": "북서쪽 " + NamesKo.bag_where(-1, 0, Config.MAP_DUNGEON)}), NamesKo.HINT_FELL.format({"where": NamesKo.bag_where(5, 134, 0)})]
 	for id: StringName in [&"ore_iron", &"armor_t1"] as Array[StringName]:
 		var price: int = Shop.price_of(id)

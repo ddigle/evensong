@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_over()
 	_check_where()
 	_check_which()
+	_check_arrow()
 	_check_seen()
 	_check_card()
 	return failures
@@ -150,6 +151,47 @@ func _check_which() -> void:
 	check(_a.swat.takes(_a.data, first) == _p, "his")
 	_p.vitals.life = Vitals.Life.DOWN
 	check(_a.swat.takes(_a.data, first) == null, "not one's who is down")
+
+
+## An archer's arrow along `aim` at tick `at` while bolt `b` comes: what stopped the bolt. `item`: the piercing arrow, or the plain one of his bow.
+func _meet(b: BossFight.Bolt, at: int, aim: Vector2, pierces: bool) -> String:
+	_p.vitals.hp = 100
+	_p.vitals.invuln_ticks = 0
+	for t: int in 80:
+		if t == at:
+			_a.skill_shot(_p, Skills.PIERCING_ARROW, Combat.aim_code(aim), 13, Skills.num_f(Skills.PIERCING_ARROW, "reach_px"), Skills.num_f(Skills.PIERCING_ARROW, "speed"), pierces)
+		_a.step(_all)
+		if b.done:
+			break
+	return b.stopped_by
+
+
+## The piercing arrow breaks a bolt it meets, far from him, and flies on; a plain arrow does not, nor one that goes another way, nor does any break a root's spit.
+func _check_arrow() -> void:
+	_setup("archer")
+	var foe: HereticSim = _a.spawn_heretic(_p.sim_position + Vector2(140, 0), HereticSim.CROSSBOW)
+	foe.stun_ticks = 600
+	var was: int = foe.hp
+	var b: BossFight.Bolt = _bolt(Vector2.LEFT, 130.0)
+	check_eq(_meet(b, 2, Vector2.RIGHT, true), "struck", "it meets the bolt")
+	check(_p.vitals.hp == 100 and b.pos.distance_to(_p.sim_position) > 40.0, "far from him (%.0f px)" % b.pos.distance_to(_p.sim_position))
+	check(b.knocked.is_normalized() and b.knocked.dot(b.dir) < -0.5, "the bolt goes back, to a side (%s)" % b.knocked)
+	for t: int in 40:
+		_a.step(_all)
+	check(foe.hp < was, "and the arrow flies on into who shot it")
+	_setup("archer")
+	check_eq(_meet(_bolt(Vector2.LEFT, 130.0), 2, Vector2.RIGHT, false), "player", "a plain arrow passes it by")
+	_setup("archer")
+	check_eq(_meet(_bolt(Vector2.LEFT, 130.0), 2, Vector2(0.9, 0.435), true), "player", "nor does one shot past it")
+	_setup("archer")
+	_a.swat.ticks = -1
+	check_eq(_meet(_bolt(Vector2.LEFT, 130.0), 2, Vector2.RIGHT, true), "player", "not where no swing would (a guest's own arena: the host says)")
+	_setup("archer")
+	var spit: BossFight.Bolt = _bolt(Vector2.LEFT, 130.0)
+	_a.bolts.clear()
+	_a.spits.append(spit)
+	check_eq(_meet(spit, 2, Vector2.RIGHT, true), "player", "nor a root's spit")
+	check(NamesKo.skill_does(Skills.PIERCING_ARROW).contains("석궁의 화살"), "its card says so")
 
 
 func _check_seen() -> void:

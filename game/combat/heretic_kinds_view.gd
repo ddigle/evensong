@@ -587,7 +587,7 @@ func _draw_ground() -> void:
 		if _drying(pool):
 			BossFightView._ring(ground, pool.pos, pool.radius + 1.0, TalentLight.LINE, 1.0)
 			BossFightView._ring(ground, pool.pos, pool.radius, TalentLight.light, 1.0)
-	if ShrineWard.any(arena):
+	if not MapCam.now.dotted:
 		ShrineWard.draw_rings(ground, arena)
 	if arena.roof != null:
 		LooseRoofView.draw_falls(ground, arena.roof, not DeepWarn.tells)

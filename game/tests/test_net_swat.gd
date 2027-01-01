@@ -129,4 +129,32 @@ func _check_two() -> void:
 			c.s.client.combat.swatted.clear()
 		var want: Array[int] = [slot]
 		check(b.stopped_by == "struck" and told == want, "slot %d's: %s, told of %s" % [slot, b.stopped_by, told])
+	# The same of a piercing arrow (Swat.meets), the host's own and a guest's: whose it was and where, and the broken bolt is not seen to fly on.
+	for slot: int in [r.s.local.slot, c.s.local.slot] as Array[int]:
+		var shooter: Player = r.s.members[slot].player
+		var bolt: BossFight.Bolt = _let_go(r, shooter.sim_position)
+		(r.host.arenas[Config.MAP_SURFACE] as Arena).skill_shot(shooter, Skills.PIERCING_ARROW, Combat.aim_code(Combat.body_point(shooter.sim_position).direction_to(bolt.pos)), 13,
+			Skills.num_f(Skills.PIERCING_ARROW, "reach_px"), Skills.num_f(Skills.PIERCING_ARROW, "speed"), true, slot)
+		var nc: NetCombat = c.s.client.combat
+		var of_whom: Array[int] = []
+		var where: Vector2 = Vector2.ZERO
+		var nearest: float = INF
+		var flew: int = 0
+		for t: int in 60:
+			_tick(r)
+			nc.sample(float(r.s.tick), SessionClient.interp_delay_ticks())
+			for seen: BossFight.Bolt in nc.arena.bolts:
+				flew += 1
+				nearest = minf(nearest, seen.pos.distance_to(shooter.sim_position))
+				check(of_whom.is_empty(), "slot %d's arrow: no bolt in the air once it is broken" % slot)
+			for s: NetCombat.SwattedBolt in nc.swatted:
+				of_whom.append(s.slot)
+				where = s.at
+			nc.swatted.clear()
+		var whose: Array[int] = [slot]
+		check(bolt.stopped_by == "struck" and of_whom == whose and where.distance_to(bolt.pos) < 1.0, "slot %d's arrow: %s, told of %s at %s (%s)" % [slot, bolt.stopped_by, of_whom, where, bolt.pos])
+		check(flew > 0 and nearest > bolt.pos.distance_to(shooter.sim_position) - 4.0, "slot %d's arrow: the guest saw the bolt come, never nearer than where it broke (%.0f, %.0f)" % [slot, nearest, bolt.pos.distance_to(shooter.sim_position)])
+		_tick(r, 20)
+		nc.sample(float(r.s.tick), SessionClient.interp_delay_ticks())
+		nc.swatted.clear()
 	_free_rig(r)
