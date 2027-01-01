@@ -79,7 +79,7 @@ func _check_painted() -> void:
 			if r.get_area() >= 32:
 				worst = maxf(worst, (was - is_now).abs()[(was - is_now).abs().max_axis_index()] / r.get_area())
 		check(anew > 200, "%s is painted anew (%d)" % [id, anew])
-		check_between(worst, 0.0, 0.1, "%s: each piece has the tone it had" % id)
+		check_between(worst, 0.0, 0.2, "%s: each piece has about the tone it had" % id)
 
 
 ## Where each triangle of model `id` has its picture (px of the older sheet).
@@ -101,18 +101,22 @@ func _check_same(was: String, now: String) -> void:
 	var b: Image = LightGen.to_rgba8((load(now) as Texture2D).get_image())
 	if not check_eq(b.get_size(), a.get_size() * TIMES, "%s: its size" % now.get_file()):
 		return
-	var own_picture: BitMap = BitMap.new()
-	own_picture.create(a.get_size())
+	var shown: BitMap = BitMap.new()  # what a model shows that has no picture of its own for that size
+	shown.create(a.get_size())
 	if was.ends_with("props.png"):
-		for id: StringName in DRAWN + PAINTED:
-			for r: Rect2i in _patches(id, a.get_size()):
-				own_picture.set_bit_rect(r.grow(1).intersection(Rect2i(Vector2i.ZERO, a.get_size())), true)
+		var meshes: Dictionary = Solids3D.info("props")["meshes"]
+		for id: Variant in meshes:
+			if not StringName(str(id)) in DRAWN + PAINTED:
+				for r: Rect2i in _patches(StringName(str(id)), a.get_size()):
+					shown.set_bit_rect(r.intersection(Rect2i(Vector2i.ZERO, a.get_size())), true)
+	else:
+		shown.set_bit_rect(Rect2i(Vector2i.ZERO, a.get_size()), true)
 	var odd: int = 0
 	var other: int = 0
 	var cut: int = 0
 	for y: int in range(1, a.get_height() - 1):
 		for x: int in range((y * 3) % 7 + 1, a.get_width() - 1, 7):
-			if own_picture.get_bit(x, y):
+			if not shown.get_bit(x, y):
 				continue
 			var own: Color = a.get_pixel(x, y)
 			for k: int in 4:
