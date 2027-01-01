@@ -477,6 +477,8 @@ static func by_pulse(p: Player, poison: bool) -> bool:
 ## The foot (px) of the side of the rock at tile `c` that is seen where the ground is turned: the south one (Debris3D.depth_of: `deep` tiles down), or the east one;
 ## INF: rock lies before both. A chip flies off it, FACE_UP px up (PROVISIONAL, by eye: the middle of a face).
 const FACE_UP: float = 10.0
+## And a trunk's bark so far (px) from its middle, on the side of who swings at it, as high. PROVISIONAL (by eye).
+const BARK_PX: float = 6.0
 
 
 static func face_of(data: WorldData, c: Vector2i, deep: float) -> Vector2:
@@ -487,7 +489,8 @@ static func face_of(data: WorldData, c: Vector2i, deep: float) -> Vector2:
 
 ## A wall (or, `wood`, a tree) at tile `c` took a swing; a small shake when it was the local player's. One chip a frame (the
 ## miner's swing hits a whole patch of walls at once: the first one shows it). Playtest p2-start-1: the hurt spark's half size
-## beside the tile's middle (a swinger south of it has his head there), away from `host` when it is the swinger (a tree's), else either side.
+## beside the tile's middle (a swinger south of it has his head there), away from `host` when it is the swinger (a tree's), else either side. Where the ground is turned it
+## flies off what is struck (face_of, BARK_PX).
 static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	if not shown(host) or _live._chip_frame == Engine.get_process_frames():
 		return
@@ -497,8 +500,10 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	var face: Vector2 = Vector2.INF
 	if MapCam.now.dotted and not wood and host is GameWorld:
 		face = face_of((host as GameWorld).data, c, Debris3D.depth_of((host as GameWorld).data, true))
+	elif MapCam.now.dotted and wood and host is Player:  # beside the middle it lay on the ground behind the trunk there
+		face = at + at.direction_to((host as Player).sim_position) * BARK_PX
 	if face != Vector2.INF:
-		_live._spark(face - Vector2(0.0, FACE_UP), CHIP_STONE, HURT_SCALE, face)
+		_live._spark(face - Vector2(0.0, FACE_UP), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE, face)
 	else:
 		_live._spark(at + Vector2(_live._side_away(host as Player, at), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
 	var me: Player = local_player()
