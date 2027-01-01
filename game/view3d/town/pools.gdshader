@@ -5,8 +5,9 @@ render_mode unshaded, blend_mul, depth_test_disabled, cull_disabled, shadows_dis
 #include "cam.gdshaderinc"
 #include "far.gdshaderinc"
 #include "told.gdshaderinc"
-#ifdef ON_FOLK    // laid once more, over those who stand on feet alone (Town3D._spare_folk): it gives back of the shade what they keep of the sun in it
+#ifdef ON_FOLK    // laid once more, only where a card left its mark (Town3D._spare_folk): it gives back of the shade what they keep of the sun in it
 global uniform float folk_spared;
+const float NEARER = 0.5;    // card.gdshader writes a card so much nearer than it stands (units)
 #endif
 uniform sampler2D depth : hint_depth_texture, filter_nearest;
 uniform sampler2D pools : filter_linear, repeat_disable;
@@ -48,8 +49,16 @@ void fragment() {
 	vec3 k = mix(vec3(1.0), mix(shade, shade * sand_dark, bare), max(smoothstep(0.46, 0.08, f) * low, smoothstep(0.46, 0.08, high) * crown * (1.0 - low)) * dry);
 	float lies = max(under_trees(p.xz) * grove_shade(p.z), (1.0 - away) * step(p.z, LAND.y));    // the wood behind the village lies in its shade
 #ifdef ON_FOLK
+	vec3 own = k;
+#ifndef TRY_HALF
+	vec4 feet = texture(pools, (p.xz - LOOK_FROM.xz * NEARER - box.xy) / box.zw);    // the sun is low: over feet in a pool of it the field had the shade beside it on the face
+	float f_ = max(f, mix(feet.r, 0.5, VEILED * overcast)), high_ = max(high, mix(feet.b, 0.5, VEILED * overcast));
+	own = mix(vec3(1.0), mix(shade, shade * sand_dark, bare), max(smoothstep(0.46, 0.08, f_) * low, smoothstep(0.46, 0.08, high_) * crown * (1.0 - low)) * dry);
+	own = mix(k, own, min(folk_spared * 2.0, 1.0));    // not by night
+#endif
 	k = mix(vec3(1.0), k, lies);
-	ALBEDO = mix(mix(k, vec3(1.0), folk_spared) / k, vec3(1.0), warning_at(p));
+	own = mix(vec3(1.0), own, lies);
+	ALBEDO = mix(mix(own, vec3(1.0), folk_spared) / k, vec3(1.0), warning_at(p));
 #else
 	k *= mix(vec3(1.0), sun, max(smoothstep(0.55, 0.95, f) * body, smoothstep(0.55, 0.95, high) * crown_sun * (1.0 - body)) * dry);
 	k *= mix(vec3(1.0), sand_tone, bare * smoothstep(0.40, 0.60, f) * smoothstep(0.55, 0.75, abs(normalize(cross(dFdx(p), dFdy(p))).y)));

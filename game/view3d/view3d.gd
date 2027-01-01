@@ -1712,9 +1712,10 @@ func _darken(share: float) -> void:
 	env.ambient_light_energy = _plain.y * (1.0 - share)
 
 
-## card.gdshader's folk_spared at this hour (0 day, 0.5 dusk, 1 night): by the moon nobody is spared, whoever goes in the dark is to be dark.
-static func spared_at(hour: float) -> float:
-	return SPARED * clampf(2.0 - 2.0 * hour, 0.0, 1.0)
+## card.gdshader's folk_spared at this hour (0 day, 0.5 dusk, 1 night): by the moon nobody is spared, whoever goes in the dark is to be dark; nor `below`, where
+## there is no sun, nor in the other looks.
+static func spared_at(hour: float, below: bool) -> float:
+	return 0.0 if below or not MapCam.now.dotted else SPARED * clampf(2.0 - 2.0 * hour, 0.0, 1.0)
 
 
 ## The hour and every lamp as the flat game's Lighting has them.
@@ -1733,7 +1734,7 @@ func _light(_delta: float) -> void:
 		if town == null:  # else Town3D.air_into's. By this night's faint moon nobody turns to it (card.gdshader): his own lamp would light one side of him
 			var turning: float = smoothstep(TURN_NO_MORE, 0.5, hour) if sun.visible and sun.shadow_enabled else 0.0
 			RenderingServer.global_shader_parameter_set(&"town_sun", sun.global_basis.z * turning)
-		RenderingServer.global_shader_parameter_set(&"folk_spared", spared_at(hour) if cave == null and MapCam.now.dotted else 0.0)
+		RenderingServer.global_shader_parameter_set(&"folk_spared", spared_at(hour, cave != null))
 		_set_sky()
 	if casts.dark != _dark:
 		_darken(casts.dark)
