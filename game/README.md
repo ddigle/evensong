@@ -274,7 +274,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 사슴 떼가 오기 전날의 말(`VillagerTalk.Visit.tells_of_deer`, `deer_tomorrow`): 여관 주인이 살면 여관 주인이, 아직이면 농부가 어느 쪽에서 오는지 하루 한 번 말한다. 별과 등불과 새 희귀 생물의 말 다음이다. 세션에서도 기계마다 스스로 셈한다. 보기: `tools/desk-check/deer_word/`
 - 뒤처진 새끼 사슴(`world/lost_fawn.gd`, 혼자 하는 판): 셋째 떼부터 떼와 함께 오고, 떼가 둘째 들을 떠날 때 남는다. 따라오는 규칙은 던전의 토끼의 것(`LostHare._after_him`)이고 그림뿐이다(`CreatureView.FAWN`: 규칙의 표 `Config.CREATURES`에는 없다). 떼에 돌아가면 `DeerHerd.trusts`가 켜져 무기를 들거나 하나가 맞을 때까지 떼가 사람을 보고 놀라지 않는다. 저장하는 것은 없다. 보기: `tools/desk-check/lost_fawn/`
 - 아침의 알림: "날이 밝았습니다"가 지나간 뒤 그 아침에 난 것(`Main._note_ring`: 고리, 고리의 약초, 입구의 약초, 이웃의 새 물건), 순례자, 등불 기둥을 만드는 법이 하나씩 나온다. 모두 `Hud.note_while`에 맡기고, 쪽은 말할 때 선 자리에서 셈하며(`Main._tell_of`), 기다리는 동안 다 캤거나 두 칸 안까지 다녀온 것은 말하지 않는다. 던전에 있던 사람은 순례자의 말만 먼저 듣고 나머지는 올라와서 듣는다. 호스트, 손님, 혼자 하는 판이 같다
-- 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
+- 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가, 구도 "마"의 참새는 같은 곳의 `sparrow.py`가 그린다
 - 줍는 손맛(`Debris3D.PICKED`): 들의 약초, 버섯, 돌을 주우면 그 자리에서 제 빛깔의 조각이 튄다(밭에서 거둘 때와 같은 튐). 월드의 편집을 보고 그리므로 세션에서는 남이 주울 때도 보이고, 아침에 다시 돋을 때는 튀지 않는다. 촬영은 `tools/desk-check/pick/`
 - 줍거나 거둘 때의 조각(`Debris3D.taken`)은 괭이의 흙이나 물뿌리개의 물보다 높고 넓게 튀고, 제 빛깔을 흰 쪽으로 당긴다(`TAKEN_LIGHT`): 땅 위에서 묻히지 않게. 눈으로 고르기: `--test-bits=<밝기 0..1>[:<크기>]`
 - 익은 밭의 참새(`Wild3D.ripe_fields`): 붙은 칸을 한 밭으로 보고, 익은 칸이 셋 이상이고 어느 칸 곁에도 아무도 없으면 한 무리가 내려앉는다(화면에 많아야 두 무리, 가까운 밭부터). 다가가거나 다 거두면 날아오르고, 앉은 칸만 거두면 남은 칸으로 옮겨 앉는다. 작물은 줄지 않고, 주민은 새를 쫓지 않는다
