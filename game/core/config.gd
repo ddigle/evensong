@@ -2103,9 +2103,9 @@ const BURST_HURTS_FOES: bool = true
 ## it does a player, each once a run, and goes on (credited to whom it runs at: he drew it there). Not a hound's leap.
 const CHARGE_HURTS_FOES: bool = true
 ## PROVISIONAL (○ docs/design/foes.md, "적이 바위를 친다"; sessions too, the host decides): in the dungeons the rock a flagellant runs into comes down, and so does the one tile of it nearest
-## to a bloated one that bursts, of those its burst reaches; ore in it falls. Not iron (the miner's), bedrock, what was built, nor within BOSS_ROCK_TILES of a
-## boss's room. Counted before it was made (30 runs of ten minutes, an ordinary hand that knows nothing of it, the new worlds): 2.5 tiles in the first dungeon (0 to 7), 7.7 in the second
-## (2 to 18), and no new way in any.
+## to a bloated one that bursts, of those its burst reaches; ore in it falls. Not iron (the miner's), bedrock, what was built or a torch
+## hangs on, nor within BOSS_ROCK_TILES of a boss's room, nor round the buried room before somebody has dug into it. Counted (30 runs of ten minutes, an ordinary hand that knows nothing of
+## it, the new worlds): @1@ tiles in the first dungeon, @2@ in the second, in a fight mostly one, and no new way in any.
 const FOES_BREAK_ROCK: bool = true
 const BOSS_ROCK_TILES: int = 2
 ## So long after the burst, that it is seen to come of it (what is run into comes down at once).

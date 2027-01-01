@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	_check_burst()
 	_check_stays()
 	_check_boss_room()
+	_check_buried()
 	_check_full()
 	_check_dug()
 	_check_ways()
@@ -179,6 +180,19 @@ func _check_boss_room() -> void:
 	boss.room.walk = BossRoom.walk_of(boss.room.room)
 	check_eq(_burst(d, [C.feet(Vector2i(5, 9))], boss), [] as Array[Vector2i], "a boss's room keeps its walls")
 	check_eq(_burst(d, [C.feet(Vector2i(24, 9))], boss), [Vector2i(25, 9)] as Array[Vector2i], "away from it they fall")
+
+
+## The room in the rock opens to who digs there, not to a fight beside it.
+func _check_buried() -> void:
+	var d: WorldData = DungeonGen.build(3, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON], Config.MAP_DUNGEON)[0]
+	var at: Rect2i = BuriedRoom.site(d)
+	var beside: Vector2 = BuriedRoom.stand_for_test(d)
+	if not check(BuriedRoom.sealed(d), "setup: a buried room"):
+		return
+	var fell: Array[Vector2i] = _burst(d, [beside])
+	check(BuriedRoom.sealed(d) and not fell.any(func(c: Vector2i) -> bool: return BuriedRoom.touches(at, c)), "a burst beside the buried room leaves it shut (%s)" % [fell])
+	EditLog.apply_to_data(d, EditLog.WorldEdit.new(WALL, QuietRooms.of(d.world_seed, d.size, d.map_id).buried_ore, 0))
+	check_eq(_burst(d, [beside]).size(), 1, "once somebody has dug there, the rock round it falls like any")
 
 
 func _check_full() -> void:

@@ -4339,7 +4339,8 @@ func _crack_rock(cells: Array[Vector2i], from: Vector2, in_ticks: int) -> void:
 	var least: float = INF
 	for of: Vector2i in cells:
 		var c: Vector2i = Walls.owner_of(data, of)
-		if not _falls(c) or boss != null and boss.room != null and boss.room.has_room() and boss.room.room.grow(Config.BOSS_ROCK_TILES).has_point(c):
+		if not _falls(c) or boss != null and boss.room != null and boss.room.has_room() and boss.room.room.grow(Config.BOSS_ROCK_TILES).has_point(c) \
+				or BuriedRoom.touches(BuriedRoom.site(data), c) and BuriedRoom.sealed(data):  # that one is for who digs
 			continue
 		var corner: Vector2 = Vector2(c * Config.TILE)
 		var off: float = from.distance_squared_to(from.clamp(corner, corner + Vector2(Config.TILE, Config.TILE * (2 if Walls.is_face(data, c + Vector2i(0, 1)) else 1))))

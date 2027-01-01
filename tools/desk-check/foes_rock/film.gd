@@ -26,25 +26,29 @@ func _go() -> void:
 	while View3D.live == null or _main.arena_here() == null or _main.arena_here().ambush == null:
 		await process_frame
 	var a: Arena = _main.arena_here()
-	var middle: Vector2i = a.ambush.places[0].floor.get_center()
+	var room: Rect2i = a.ambush.places[0].floor
 	a.ambush = null  # nobody comes
 	a.spawning = false
-	await _scene(a, "run_north", middle, Vector2i.UP)
-	await _scene(a, "run_east", middle, Vector2i.RIGHT)
-	await _scene(a, "burst_west", middle, Vector2i.LEFT)
-	await _scene(a, "burst_south", middle, Vector2i.DOWN)
+	await _scene(a, "run_north", room, Vector2i.UP)
+	await _scene(a, "run_east", room, Vector2i.RIGHT)
+	await _scene(a, "burst_west", room, Vector2i.LEFT)
+	await _scene(a, "burst_south", room, Vector2i.DOWN)
 	for name: String in _kept:
 		_kept[name].save_png("%s/%s.png" % [_out, name])
 	print("FILM done")
 	quit()
 
 
-func _scene(a: Arena, name: String, middle: Vector2i, way: Vector2i) -> void:
+func _scene(a: Arena, name: String, room: Rect2i, way: Vector2i) -> void:
 	a.heretics.clear()
 	a.pools.clear()
-	var edge: Vector2i = middle
-	while not Movement.is_blocked(a.data, edge + way):
-		edge += way
+	var edge: Vector2i = room.get_center()
+	for off: int in [0, 2, -2, 4, -4] as Array[int]:  # not through a doorway
+		edge = room.get_center() + Vector2i(way.y, way.x) * off
+		while not Movement.is_blocked(a.data, edge + way):
+			edge += way
+		if room.grow(1).has_point(edge):
+			break
 	var rock: Vector2i = Walls.owner_of(a.data, edge + way)
 	var near: Vector2 = Arena.spawn_feet(edge)
 	var aside: Vector2 = Arena.spawn_feet(edge - way * 3 + Vector2i(way.y, -way.x).abs() * 3)
@@ -58,6 +62,7 @@ func _scene(a: Arena, name: String, middle: Vector2i, way: Vector2i) -> void:
 			await _wait(1)
 		_stands = aside
 	else:
+		a.stun_heretic(h, 1000)  # it stays there
 		await _wait(20)
 		a.hit_heretic(h, 9999, _main.player.get_instance_id())
 	await _wait(10)
