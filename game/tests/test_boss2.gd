@@ -376,11 +376,11 @@ func _check_slam() -> void:
 	check(lost(p) == 0 and a.boss.sim.state == BossSim.State.CHASE, "one blow")
 
 
-## What who fell to the slam is told (NamesKo.DOWN_HOW), and who fell to a beam is not (Player.NO_DASH_HELPS): out of the slam's circle a dash is in time in every tick
-## of its warning, in the middle of a swing too; at him it is not, nor along a beam.
+## What who fell to the slam or to a beam is told (NamesKo.DOWN_HOW), and not that a dash through it helps (Player.NO_DASH_HELPS): out of the slam's circle, or between two
+## of the beams, a dash is in time in every tick of its warning, in the middle of a swing too; at him it is not, nor along a beam.
 func _check_way_out() -> void:
 	for row: Array in [[SLAM, Vector2i.RIGHT, false, true], [SLAM, Vector2i.RIGHT, true, true], [SLAM, Vector2i.LEFT, false, false], [CROSS, Vector2i.LEFT, false, false],
-			[CROSS, Vector2i.RIGHT, false, false]] as Array[Array]:
+			[CROSS, Vector2i.RIGHT, false, false], [CROSS, Vector2i.DOWN, false, true], [CROSS, Vector2i.DOWN, true, true], [CROSS, Vector2i.UP, true, true]] as Array[Array]:
 		var what: int = row[0]
 		var dir: Vector2i = row[1]
 		var swings: bool = row[2]
@@ -398,7 +398,7 @@ func _check_way_out() -> void:
 				p.tick_controls(dir if t == at else Vector2i.ZERO, a.boss.sim.pos, true, swings and t == maxi(at - 1, 0), false, 1.0 / Config.NET_TICK_RATE, t == at)
 				a.step([p] as Array[Player])
 			safe += int(lost(p) == 0)
-		check(safe == all if row[3] else safe <= Config.DASH_TICKS, "%s, a dash %s%s: unhurt in %d of its %d ticks" % [BossSim.ATTACK_NAMES[what], "out" if dir.x > 0 else "at him",
+		check(safe == all if row[3] else safe <= Config.DASH_TICKS, "%s, a dash %s%s: unhurt in %d of its %d ticks" % [BossSim.ATTACK_NAMES[what], "out" if dir.x > 0 else "at him" if dir.x < 0 else "aside",
 			" in a swing" if swings else "", safe, all])
 
 

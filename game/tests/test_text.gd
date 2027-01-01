@@ -1041,8 +1041,8 @@ func _check_notes(hud: Hud) -> void:
 		check(hud.down_help().contains(GameSettings.action_label(&"dash")) and not hud.down_help() in [NamesKo.DOWN_ALONE, NamesKo.DOWN_DASH.format({"dash": GameSettings.action_label(&"dash")})],
 			"to the %s: what is never struck by it (%s)" % [by, hud.down_help()])
 		widest = maxi(widest, UiText.width(hud.down_help()))
-	hud.player.felled_by = &"cross"
-	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "to a beam: nothing that would not have helped")
+	hud.player.felled_by = &"burst_hits"
+	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "to one that burst: nothing that would not have helped")
 	hud.raising = 0.5
 	check_eq(hud.down_help(), NamesKo.DOWN_LIGHT, "but not while a light is about to raise him")
 	hud.raising = 0.0

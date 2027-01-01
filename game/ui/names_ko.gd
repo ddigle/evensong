@@ -1221,8 +1221,10 @@ const DOWN_ALONE: String = "곁에 아무도 없습니다"
 ## In its place for who fell to a blow without having dashed (Player.missed_the_dash): he has time to read it now. PROVISIONAL words.
 const DOWN_DASH: String = "{dash} 대시로 지나가면 맞지 않습니다"
 ## By what put him down (Player.felled_by), whether he dashed or not: what is never struck. The saint's slam goes off once, when the circle round him is full: a dash out
-## of it is in time in every tick of it, in the middle of a swing too; one through him is struck in most, and who swings cannot walk. PROVISIONAL words.
-const DOWN_HOW: Dictionary[StringName, String] = {&"slam": "성자 둘레 바닥의 테가 다 차기 전에 테 밖으로 {dash} 대시 · 휘두르던 중에도 됩니다"}
+## of it is in time in every tick of it, in the middle of a swing too; one through him is struck in most, and who swings cannot walk. So with his beams and a dash
+## between two of them: at him or away from him it stays on the line. PROVISIONAL words.
+const DOWN_HOW: Dictionary[StringName, String] = {&"slam": "성자 둘레 바닥의 테가 다 차기 전에 테 밖으로 {dash} 대시 · 휘두르던 중에도 됩니다",
+	&"cross": "바닥의 빛줄기 넷이 다 차기 전에 그 사이로 {dash} 대시 · 휘두르던 중에도 됩니다"}
 ## Without the friend's key: it is told on the friend's own screen (friend_down), and on this one F held gives up (DOWN_GIVE_UP). While it stood here both judges
 ## who were to press something at once held F to get up.
 const DOWN_HELP: String = "그 전에 동료가 곁에서 일으켜 주면 이 자리에서 일어납니다"

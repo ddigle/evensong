@@ -1739,7 +1739,7 @@ const FELLED_TICKS: int = 3 * 60
 ## PROVISIONAL (docs/design/combat.md): who has not dashed in so many ticks before he fell is told that a dash goes through it (missed_the_dash).
 const DASH_KNOWN_TICKS: int = 10 * 60
 ## And what no dash through it helps against: the ground, which one walks out of; and what goes off all around its maker or along a line from it, where a dash
-## at it ends still inside (the slam has words of its own: NamesKo.DOWN_HOW).
+## at it ends still inside (the saint's two have words of their own: NamesKo.DOWN_HOW).
 const NO_DASH_HELPS: Array[StringName] = [&"", &"fire_hits", &"pool_hits", &"burst_hits", &"cross", &"slam"]
 var _blows: Array[Blow] = []  # of the last FELLED_TICKS, the oldest first
 var _dealt: int = 0  # by the last take_hit that landed
