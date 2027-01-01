@@ -36,6 +36,8 @@ func _check_steps() -> void:
 	check_eq(to.call(At.RIPE, Vector3i(8, 2, 0), 3), At.OVER, "all cut, sown anew or not")
 	check_eq(to.call(At.RIPE, Vector3i(7, 0, 3), 3, true, FirstField.MOST_NIGHTS), At.OVER, "never cut: no longer asked for")
 	check(not FirstField.runs(p) and FirstField.at(p) == At.OVER, "and that is for good")
+	for row: String in [NamesKo.field_row(At.GIVEN, "", 2), NamesKo.field_row(At.GIVEN, "남서쪽", 2), NamesKo.field_row(At.RIPE, "", 10), NamesKo.field_row(At.RIPE, "남서쪽", 10)]:
+		check(UiText.width(row) + 2 * Hud.NEXT_STEP_PAD <= Config.VIEW_SIZE.x / 2, "'%s' stays in the middle half (%d px)" % [row, UiText.width(row)])
 	check_eq([Shop.pays_for(Farming.SICKLE), Shop.offer_of(Farming.SICKLE)], [0, null], "his sickle is worth no silver")
 
 
@@ -112,6 +114,10 @@ func _check_played(who: String) -> void:
 	check_eq([inv.count_of(&"wild_healing") - herbs, FirstField.at(p), main._field_row], [3 * Config.CROP_HARVEST_HERBS, At.OVER, ""], "%s: six herbs, and it is over" % who)
 	check_eq(told.call(NamesKo.FIELD_DONE), 1, "%s: what they are good for" % who)
 	check(Crafting.recipe(&"potion_healing_common").classes.is_empty() and 3 * Config.POTION_HERBS == 3 * Config.CROP_HARVEST_HERBS, "anyone brews three potions of them")
+	p.tales.erase(FirstField.KEY)
+	main.put_test_seeds(true)
+	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
+	check_eq(main._field_row, NamesKo.field_row(At.RIPE, "", 3), "%s: --test-seeds=ripe: by them" % who)
 	main.queue_free()
 	await await_frames(2)
 

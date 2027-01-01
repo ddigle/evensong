@@ -10054,7 +10054,7 @@ func put_test_hello(id: StringName) -> void:
 
 ## --test-favour: (the farmer's) the village's garden sown and dry, the local player beside villager `id` where the clock has it, and its request handed over.
 ## `hands`: false leaves him before that, with it in his bag.
-func put_test_favour(id: StringName, hands: bool = true) -> void:
+func put_test_favour(id: StringName, hands: bool = true, sown: bool = true) -> void:
 	raise_village(true)
 	step_folk()
 	var its: Array[VillagerView] = []
@@ -10065,7 +10065,7 @@ func put_test_favour(id: StringName, hands: bool = true) -> void:
 		print("EVENSONG_TEST_FAVOUR none")
 		return
 	var d: WorldData = world.data
-	for off: Vector2i in Village.layout(Village.kind_of(d)).soil if id == &"farmer" else [] as Array[Vector2i]:
+	for off: Vector2i in Village.layout(Village.kind_of(d)).soil if id == &"farmer" and sown else [] as Array[Vector2i]:
 		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, off + Village.origin_for(d.size, Village.kind_of(d)), Farming.Field.new(1, 1).value()))
 	for off: Vector2 in [Vector2(20, 0), Vector2(-20, 0), Vector2(0, 20), Vector2(0, -20)] as Array[Vector2]:
 		var c: Vector2i = Aim.feet_cell(its[0].position + off)
@@ -10078,6 +10078,25 @@ func put_test_favour(id: StringName, hands: bool = true) -> void:
 	if hands:
 		talk_to(id)
 	print("EVENSONG_TEST_FAVOUR id=%s at=%s" % [id, Aim.feet_cell(player.sim_position)])
+
+
+## --test-seeds: the farmer's seeds (FirstField) as he gives them, or ripe (`ripe`) and the local player by them.
+func put_test_seeds(ripe: bool) -> void:
+	var p: WorldProgress = world_progress()
+	p.day = maxi(p.day, FirstField.FROM_DAY)
+	if not ripe:
+		put_test_favour(FirstField.WHO, true, false)
+		return
+	raise_village(true)
+	FirstField.give(p, player.inventory, [[Farming.SICKLE, 1]])
+	var garden: Array[Vector2i] = VillageFavour._garden(world.data)
+	for i: int in mini(FirstField.SEEDS, garden.size()):
+		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, garden[i], Farming.Field.new(Farming.seed_kind(FirstField.SEED), Farming.RIPE_STAGE).value()))
+	for step: Vector2i in [Vector2i(0, 1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0)] as Array[Vector2i]:
+		if not garden.is_empty() and not Movement.is_blocked(world.data, garden[0] + step):
+			player.teleport(Villagers.feet(garden[0] + step))
+			camera.follow()
+			break
 
 
 ## --test-road: a day the pilgrim is due, with the first `n` lamps of his road standing. By day the local player stands by the next place wanted (the last
@@ -10255,6 +10274,8 @@ func _apply_test_options(options: CliOptions) -> void:
 		put_test_hello(options.test_hello)
 	if not options.test_favour.is_empty():
 		put_test_favour(options.test_favour)
+	if not options.test_seeds.is_empty():
+		put_test_seeds(options.test_seeds == "ripe")
 	for d: Vector2i in options.test_durability:
 		var st: ItemStack = player.inventory.stack_at(d.x)  # M7a: a worn item for screenshots and tests
 		if st != null and st.max_durability() > 0:
