@@ -1,4 +1,5 @@
 // What a fight writes on a wide dungeon's floor (DeepWarn). INSTANCE_CUSTOM = shape (DeepSign.Shape), filled 0..1, size, second size; COLOR = way (rg), length, strength.
+#include "res://view3d/by_look.gdshaderinc"
 uniform vec3 tone : source_color = vec3(1.0, 0.16, 0.50);
 uniform vec3 pale : source_color = vec3(1.0, 0.86, 0.93);
 uniform vec3 ring : source_color = vec3(1.0, 0.95, 0.85);
@@ -76,9 +77,10 @@ void fragment() {
 		ALPHA = k_.a;
 	} else {
 		vec2 d = floor(wp.xz * 32.0);
-		vec2 q = (d + 0.5) / 32.0 - from_.xz;
+		bool dots = look_dots > 1.5;    // in a picture of whole dots a place is as small as those, and no px that lie askew in it
+		vec2 q = (dots ? wp.xz : (d + 0.5) / 32.0) - from_.xz;
 		vec2 dir = normalize(k_.rg + vec2(1e-5, 0.0));
-		float odd = mod(d.x + d.y, 2.0);
+		float odd = dots ? 0.5 : mod(d.x + d.y, 2.0);
 		if (kind <= 1) {
 			float u = (dot(q, dir) + k_.b * 0.5) * 32.0;
 			float v = abs(dot(q, vec2(-dir.y, dir.x))) * 32.0;
@@ -89,7 +91,8 @@ void fragment() {
 				line = in_ * step(v, 1.05) * max(done, 0.80);
 				line = max(line, in_ * done * step(v, 2.1) * 0.45);
 				float tip = abs(u - fill * L) + v;    // the running head
-				line = max(line, step(tip, 5.0));
+				float ahead = fill * L + 5.0 - u;    // of dots: a point that runs ahead (a square on its corner lay there as a brick)
+				line = max(line, dots ? step(0.0, ahead) * step(ahead, 12.0) * step(v, ahead * 0.42) : step(tip, 5.0));
 				glow = in_ * exp(-max(v - 5.0, 0.0) / 5.0) * mix(0.35, 1.0, done);
 				veil = in_ * step(v, 6.0) * mix(0.10, 0.34, done) * mix(0.5, 1.0, odd);
 				dark = in_ * step(v, 3.4) * (1.0 - step(v, 2.1)) * 0.5;
