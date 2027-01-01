@@ -1,6 +1,8 @@
 class_name LostHare
 extends RefCounted
-## A hare that ran down into the first dungeon (docs/design/life-first.md 1, ○). From day FROM_DAY on it sits in a room on the way to the leader. Whom it was
+## A hare that ran down into the first dungeon (docs/design/life-first.md 1, ○). From day FROM_DAY on it sits in a room on the way to the leader; once he is
+## beaten and the second entrance is open, on the way to the saint in the second instead, from day FROM_DAY_WON on (map_of: who won goes down the first no
+## more), but where it was left behind it waits. Whom it was
 ## stroked by (F) it comes after, by the very way he walks but slower: he can clear the way for it first, or slip past the foes and wait for it. While a foe is
 ## after him it cowers where it is; where it lost him it waits till he is back: he walked on, he fell, he went up without it (till the game is closed: then it
 ## is back in its room). Who goes up the stairs with it behind him has it live in the village from then on, by the farmer's garden. So whoever plays has a beast in the village once: the rare ones only an archer
@@ -16,6 +18,7 @@ const KIND: StringName = &"hare"
 ## Config.WALK_SPEED), how near it comes up to him (px: farther than F strokes from, VillageBeasts.STROKE_PX), how much of his way it may be behind before it
 ## waits, from how near it sees him again (px).
 const FROM_DAY: int = 5
+const FROM_DAY_WON: int = 4
 const SPEED: float = 48.0
 const HEEL_PX: float = 1.75 * Config.TILE
 const LOST_PX: float = 8.0 * Config.TILE
@@ -57,7 +60,7 @@ var does: Does = Does.SITS
 ## Where it sits while it goes after nobody (px; INF: nowhere), on which map.
 var seat: Vector2 = Vector2.INF
 var _data: WorldData
-## Where it waits in the first dungeon that was shown last (INF: in its room), and that dungeon.
+## Where it waits in the dungeon that was shown last (INF: in its room), and that dungeon.
 var _left: Vector2 = Vector2.INF
 var _left_in: WorldData
 var _at: Vector2 = Vector2.INF
@@ -75,7 +78,7 @@ var _clock: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
-static var _rooms: Dictionary[Vector3i, Rect2i] = {}
+static var _rooms: Dictionary[Vector4i, Rect2i] = {}
 
 
 ## Whether it lives in the village of the world `p` is the progress of.
@@ -83,27 +86,45 @@ static func lives(p: WorldProgress) -> bool:
 	return p != null and p.tale(KEY) > 0
 
 
-## The floor of the first dungeon's room it sits in (no area: `size` is no first dungeon's): of those that nothing else happens in (QuietRooms; there are one
-## to three) one the leader does not see into from his place, who would wake as one walks in, if there is such a one, and rather one the way from the
+## The dungeon it runs down into in the world with progress `p`.
+static func map_of(p: WorldProgress) -> int:
+	return Config.MAP_DUNGEON2 if p != null and p.boss_defeated and p.altar_tier >= Config.ENTRANCE2_TIER else Config.MAP_DUNGEON
+
+
+## Whether it has by now, and nobody brought it back yet.
+static func gone(p: WorldProgress) -> bool:
+	return p != null and not lives(p) and p.day >= (FROM_DAY_WON if map_of(p) == Config.MAP_DUNGEON2 else FROM_DAY)
+
+
+## The dungeon it is in: where it comes after him or was left (he was told that it waits there), else map_of.
+func below_in(p: WorldProgress) -> int:
+	if is_out() and _data != null and _data.map_id != Config.MAP_SURFACE:
+		return _data.map_id
+	return _left_in.map_id if _left.is_finite() and _left_in != null and _left_in.progress == p else map_of(p)
+
+
+## The floor of dungeon `map`'s room it sits in (no area: `size` is not that dungeon's): of those that nothing else happens in (QuietRooms; there are one
+## to three) one the boss does not see into from his place, who would wake as one walks in, if there is such a one, and rather one the way from the
 ## arrival to him goes through or hardly leaves, about DOWN down it.
-static func room(world_seed: int, size: Vector2i) -> Rect2i:
-	var key: Vector3i = Vector3i(world_seed, size.x, size.y)
+static func room(world_seed: int, size: Vector2i, map: int = Config.MAP_DUNGEON) -> Rect2i:
+	var key: Vector4i = Vector4i(world_seed, size.x, size.y, map)
 	if not _rooms.has(key):
-		_rooms.clear()  # one world at a time
-		_rooms[key] = _room(world_seed, size)
+		if _rooms.keys().any(func(k: Vector4i) -> bool: return k.x != world_seed):
+			_rooms.clear()  # one world at a time
+		_rooms[key] = _room(world_seed, size, map)
 	return _rooms[key]
 
 
-static func _room(world_seed: int, size: Vector2i) -> Rect2i:
-	if DungeonSet.of(size).sizes[Config.MAP_DUNGEON] != size:
+static func _room(world_seed: int, size: Vector2i, map: int) -> Rect2i:
+	if DungeonSet.of(size).sizes[map] != size:
 		return Rect2i()
-	var built: Array = DungeonGen.as_made(world_seed, size, Config.MAP_DUNGEON)
+	var built: Array = DungeonGen.as_made(world_seed, size, map)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
-	var boss: Rect2i = BossRoom.choose(data, gen, world_seed).room
+	var boss: Rect2i = gen.rooms[gen.boss_room] if gen.boss_room >= 0 else BossRoom.choose(data, gen, world_seed).room
 	if not boss.has_area():
 		return Rect2i()
-	return room_in(data, gen, boss, QuietRooms.of(world_seed, size, Config.MAP_DUNGEON))
+	return room_in(data, gen, boss, QuietRooms.of(world_seed, size, map))
 
 
 ## The same of dungeon `data` as generated, its rooms picked so far (QuietRooms asks before the chapel has one near the arrival).
@@ -117,7 +138,8 @@ static func room_in(data: WorldData, gen: DungeonGen.Layout, boss: Rect2i, picks
 	var least: float = INF
 	for i: int in gen.rooms.size():
 		var floor: Rect2i = BossRoom.walk_of(gen.rooms[i])
-		if i in [gen.arrival_room, gen.shrine_room] or gen.rooms[i] == boss or floor == picks.chapel or picks.ambushes.has(floor):
+		if i in [gen.arrival_room, gen.shrine_room] or gen.rooms[i] == boss or floor == picks.chapel or picks.ambushes.has(floor) \
+				or not picks.tombs.is_empty() and floor == picks.tombs[0]:
 			continue
 		var by: int = down[him] + 1000
 		var deep: int = 0
@@ -130,7 +152,7 @@ static func room_in(data: WorldData, gen: DungeonGen.Layout, boss: Rect2i, picks
 		if by >= down[him] + 1000:
 			continue
 		var costs: float = maxf(by - down[him] - DETOUR, 0.0) * 10.0 + absf(deep - DOWN * down[him])
-		if QuietRooms._boss_sees_into(data, Config.MAP_DUNGEON, boss, gen.rooms[i]):
+		if QuietRooms._boss_sees_into(data, data.map_id, boss, gen.rooms[i]):
 			costs += 100000.0
 		if costs < least:
 			least = costs
@@ -156,7 +178,7 @@ static func _steps(data: WorldData, start: Vector2i) -> Dictionary[Vector2i, int
 
 ## The tile of the room it sits on in the dungeon `data` as it is now ((-1, -1): none): the open one with open ones about it nearest to the room's middle.
 static func nest(data: WorldData) -> Vector2i:
-	var floor: Rect2i = room(data.world_seed, data.size)
+	var floor: Rect2i = room(data.world_seed, data.size, data.map_id)
 	return _nearest(data, floor, Vector2(floor.get_center()), true) if floor.has_area() else Vector2i(-1, -1)
 
 
@@ -217,7 +239,7 @@ static func _is_way(data: WorldData, a: Vector2, b: Vector2, half: float = HALF_
 	return true
 
 
-## One tick on the first dungeon's map `data`, which is shown, its picture under `parent`; his feet at `feet` (INF: he is down); `foes`: one is after him.
+## One tick on the map `data` of the dungeon it is in (below_in), which is shown, its picture under `parent`; his feet at `feet` (INF: he is down); `foes`: one is after him.
 ## True as it falls behind and waits.
 func below(parent: Node2D, data: WorldData, feet: Vector2, foes: bool) -> bool:
 	_clock += 1
@@ -318,6 +340,11 @@ func stroke(day: int) -> void:
 		_trail = [_at]
 
 
+## Whether it comes after whom it is stroked by now: below, in its room or where it waits.
+func would_come() -> bool:
+	return _data != null and _data.map_id != Config.MAP_SURFACE and does in [Does.SITS, Does.WAITS]
+
+
 ## He takes the stairs: whether it goes with him, even if it still has some of his way to go (else it waits below). `feet`: his.
 func goes_up(feet: Vector2) -> bool:
 	return does == Does.COMES or does == Does.COWERS and _at.distance_to(feet) <= SEES_PX
@@ -337,6 +364,7 @@ static func settle(p: WorldProgress) -> void:
 ## It has come up the stairs with him, to `feet` on the surface `data`: it runs home from there while he sees it.
 func runs_home(parent: Node2D, data: WorldData, feet: Vector2) -> void:
 	_begins(parent, data)
+	_left = Vector2.INF  # it waits nowhere any more
 	var c: Vector2i = den(data)
 	seat = Villagers.feet(c) if c.x >= 0 else Vector2.INF
 	_at = seat
@@ -446,7 +474,7 @@ func near(from: Vector2, toward: Vector2) -> bool:
 
 ## It is not on the map that is shown: gone from its picture, and where it waits, or in its room or by its den, when it is again.
 func rest() -> void:
-	if _data != null and _data.map_id == Config.MAP_DUNGEON:
+	if _data != null and _data.map_id != Config.MAP_SURFACE:
 		_left = _at if is_out() else Vector2.INF
 		_left_in = _data
 	if me != null and is_instance_valid(me.view):

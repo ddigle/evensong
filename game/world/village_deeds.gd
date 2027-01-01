@@ -10,7 +10,7 @@ const ROAD: StringName = &"road"
 const SHELTER: StringName = &"shelter"
 const RING: StringName = &"ring"
 const RIPE: StringName = &"ripe"
-## The hare (LostHare): it lives in the village, or it ran down into the first dungeon and nobody brought it back yet.
+## The hare (LostHare): it lives in the village, or it ran down into a dungeon and nobody brought it back yet.
 const HARE: StringName = LostHare.KEY
 const HARE_GONE: StringName = &"hare_gone"
 ## PROVISIONAL: from so many plots on it is worth a word.
@@ -99,7 +99,7 @@ static func _all(data: WorldData, shelter: bool) -> Array[StringName]:
 static func _hare(data: WorldData) -> StringName:
 	if LostHare.lives(data.progress):
 		return HARE
-	return HARE_GONE if data.progress != null and data.progress.day >= LostHare.FROM_DAY else &""
+	return HARE_GONE if LostHare.gone(data.progress) else &""
 
 
 static func has_road(data: WorldData) -> bool:
