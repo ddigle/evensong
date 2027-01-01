@@ -28,11 +28,11 @@ S = 16
 #   "piece"       = drawn with the thing that is put down itself: assets/concept/04-env/fable-stations/icon_<id>_f01.png (its src/icons.py)
 #   "a12" / "b3"  = a PixelLab candidate (src/raw/<cell>.png), snapped to PAL (THREAT kept as drawn), NEEDS_OUTLINE outlined
 #   "world"       = the fable world picture game/art/fable/item_<id>_f01.png byte for byte (the gatherables drawn in 2-2b)
-#   "hand"        = drawn by hand in redrawn.py or staffs.py, which writes it: left as it is
+#   "hand"        = drawn by hand in redrawn.py, staffs.py or bows.py, which writes it: left as it is
 #   "t1:<base>"   = the base weapon's icon made a tier better (tier1() below)
 #   "t2:<base>"   = the base weapon's icon in silver (tier2() below)
 ICONS = {
-    "pickaxe": "b0", "hoe": "c6", "sickle": "c33", "watering_can": "b12", "sword": "b6", "bow": "b10",
+    "pickaxe": "b0", "hoe": "c6", "sickle": "c33", "watering_can": "b12", "sword": "b6", "bow": "hand",  # the bow: bows.py, its tiers too
     "stone_block": "hand",
     "wild_healing": "hand", "wild_buff": "c45", "wild_poison": "b32", "herb_clump": "c28",
     "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "hand", "mushroom_ash": "world",
@@ -46,7 +46,7 @@ ICONS = {
     "holy_water": "hand",
     "log": "a15", "planks": "hand", "ingot_copper": "b58", "ingot_iron": "b59",
     "workbench": "b22", "anvil": "b24", "relic_bench": "hand", "storage_chest": "b53",
-    "sword_t1": "t1:sword", "bow_t1": "t1:bow", "holy_light_t1": "hand", "pickaxe_t1": "t1:pickaxe",
+    "sword_t1": "t1:sword", "bow_t1": "hand", "holy_light_t1": "hand", "pickaxe_t1": "t1:pickaxe",
     "sickle_t1": "t1:sickle",
     "armor_t1": "hand",
     "axe": "b9",
@@ -55,7 +55,7 @@ ICONS = {
     "hide_fine": "b48", "hide_worn": "hand", "meat": "b46",
     "snare": "hand", "rare_essence": "a19", "armor_rare": "a53",
     "boss_relic": "a44", "saint_relic": "e0",
-    "ingot_silver": "f27", "sword_t2": "t2:sword", "bow_t2": "t2:bow", "holy_light_t2": "hand",
+    "ingot_silver": "f27", "sword_t2": "t2:sword", "bow_t2": "hand", "holy_light_t2": "hand",
     "pickaxe_t2": "t2:pickaxe", "sickle_t2": "t2:sickle", "armor_t2": "f22",
 }
 # Threat side (brief §5.6 R19): kept in their own colours (the boss relic's demon orange and clotted blood, the saint relic's bruise violet); not snapped.
@@ -163,9 +163,7 @@ def outline_out(im, colour=TOOL_OUTLINE):
 # icon with its metal and its wood on IRON, a few gold fittings (GOLD1), and a small gold diamond at the top left like the old set's
 # tier mark.
 IRON = [(50, 45, 45), (81, 77, 73), (111, 113, 113), (152, 154, 150), (183, 185, 186), (230, 229, 224)]  # src/redrawn.py's armor_t1
-GOLD1 = {"pickaxe": {(10, 3): (208, 153, 2), (11, 3): (246, 189, 19), (12, 3): (208, 153, 2)},
-         "bow": {(4, 1): (208, 153, 2), (5, 1): (246, 189, 19), (4, 13): (208, 153, 2), (4, 14): (168, 122, 8), (10, 7): (246, 189, 19),
-                 (10, 8): (208, 153, 2)}}
+GOLD1 = {"pickaxe": {(10, 3): (208, 153, 2), (11, 3): (246, 189, 19), (12, 3): (208, 153, 2)}}
 TIER_MARK = ["..k..", ".kgk.", "kgGgk", ".kgk.", "..k.."]
 TIER_COLOURS = {"k": OUTLINE, "g": (246, 197, 103), "G": (251, 225, 121)}
 
@@ -209,8 +207,6 @@ def tier1(base_id, base):
                 pass  # the outline stays
             elif _is_metal(c):
                 px[x, y] = _ramp(IRON, (lum - 20) / (top - 20) * 0.99) + (255,)
-            elif base_id == "bow":
-                px[x, y] = _ramp(IRON, (lum - 10) / 190) + (255,)
             elif _is_wood(c):
                 px[x, y] = _ramp(IRON[:4], (lum - 25) / 130) + (255,)
     for q, c in GOLD1.get(base_id, {}).items():
@@ -254,16 +250,14 @@ def bronze(item, im):
 
 # Tier 2 (R79, the anvil's 은 weapons): the base icon again, its metal on the SILVER ramp stretched to near white by the icon's own
 # brightest metal (cool blue-white against iron's neutral grey), a blade's middle line darker (FULLER),
-# the wooden handle wrapped in slate blue (GRIP), a bow's limbs silver, a few gold
+# the wooden handle wrapped in slate blue (GRIP), a few gold
 # fittings (GOLD2); and its own mark: two of tier 1's gold stars, one over the other at the top left. (They were silver: a gold one over
 # two silver ones is how medals go, and silver on silver could not be counted.)
 MARK2 = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]
 MARK2_COLOURS = {"k": SILVER[0], "S": TIER_COLOURS["g"], "W": TIER_COLOURS["G"]}
 GRIP = [(31, 36, 50), (45, 54, 84), (64, 82, 128), (92, 114, 162), (135, 158, 200)]
 FULLER = {(207, 227, 187): SILVER[4]}
-GOLD2 = {"pickaxe": {(10, 3): (216, 169, 67), (11, 3): (246, 197, 103), (12, 3): (216, 169, 67)},
-         "bow": {(10, 7): (246, 197, 103), (10, 8): (216, 169, 67), (4, 1): (216, 169, 67), (5, 1): (246, 197, 103),
-                 (4, 13): (216, 169, 67), (4, 14): (216, 169, 67)}}
+GOLD2 = {"pickaxe": {(10, 3): (216, 169, 67), (11, 3): (246, 197, 103), (12, 3): (216, 169, 67)}}
 
 
 def tier2(base_id, base):
@@ -276,9 +270,7 @@ def tier2(base_id, base):
             if not c[3]:
                 continue
             lum = _lum(c)
-            if base_id == "bow":
-                px[x, y] = (_ramp(SILVER, (lum + 25) / 185) if lum >= 45 else SILVER[0]) + (255,)
-            elif lum < 42:
+            if lum < 42:
                 pass  # the outline stays
             elif c[:3] in FULLER:
                 px[x, y] = FULLER[c[:3]] + (255,)
