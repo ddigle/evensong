@@ -2642,12 +2642,12 @@ const SWAT: String = "때맞춰 휘두르면 날아오는 화살을 쳐 냅니�
 ## {heal_hp}, ... as they are, a *_ticks one as a span ({stun_ticks} = "1초"), a *_px one in tiles ({radius_px} = "4칸").
 const SKILL_INFO: Dictionary[StringName, String] = {
 	&"taunt": "둘레 {pull_radius_px}의 적이 {taunt_ticks} 동안 나만 노리고 다가옵니다.",
-	&"piercing_arrow": "적을 꿰뚫는 화살을 쏩니다. 맞는 적마다 피해 {damage}.",
+	&"piercing_arrow": "기본 화살보다 멀리 {reach_px}을 날며 적을 꿰뚫습니다. 맞는 적마다 피해 {damage}.",
 	&"heal": "마우스로 가리킨 동료를 {heal_hp} 치유합니다. 가리킨 동료가 없으면 나를 치유합니다.",
 	&"ground_slam": "둘레의 적을 밀쳐 내고 피해 {damage}. 벽에 부딪힌 적은 더 다칩니다.",
 	&"potion_throw": "손에 든 물약을 던집니다. 회복·기운 물약은 마우스 가까운 동료가 받습니다.",
 	&"crushing_blow": "앞을 내려쳐 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
-	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}.",
+	&"fan_shot": "화살 {arrows}발을 부채꼴로 쏩니다. 한 발에 피해 {damage}, 두 칸 안의 적은 {arrows}발을 다 맞습니다.",
 	&"holy_burst": "마우스 자리에서 성광이 터져 피해 {damage}. 불과 오염 웅덩이가 꺼집니다.",
 	&"heavy_strike": "앞을 세게 내리찍어 피해 {damage}.",
 	&"sweep": "둘레를 넓게 베어 밀어내고 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다. 뛰어드는 개는 넘어집니다.",
