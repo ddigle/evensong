@@ -177,8 +177,9 @@ func _ready() -> void:
 	_read_ahead()
 
 
-## Where new worlds have the river village its pictures are read while the player is here, from when this screen can be seen.
+## Where new worlds have the river village its pictures are read while the player is here, from when this screen can be seen; and everywhere what a fight is drawn with.
 func _read_ahead() -> void:
+	Ready3D.read_ahead(get_tree())
 	if Village.new_kind == Village.Kind.RIVER:
 		await RenderingServer.frame_post_draw
 		Town3D.ask()

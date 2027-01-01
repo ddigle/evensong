@@ -9,6 +9,7 @@ const STANDS: Vector2 = Vector2(0, 52)  # the player from him (px)
 const ROOTS: Array[Vector2] = [Vector2(-44, 40), Vector2(40, 44), Vector2(-6, 84)]
 var _out: String = ""
 var _blind: bool = false
+var _kept: Dictionary[String, Image] = {}  # written at the end: writing one holds the game up, and the ticks it owes then run all at once
 var _main: Main
 
 
@@ -35,7 +36,9 @@ func _go() -> void:
 		f.circles.clear()
 		f.begin_attack(BossSim.Attack.SCATTER, _main.player, party)
 		for left: int in LEFT:
-			while f.circles.is_empty() or f.circles[0].left() > left:
+			var waited: int = 0
+			while waited < 200 and (f.circles.is_empty() or f.circles[0].left() > left):
+				waited += 1
 				await _wait(f, 1)
 				if from_hand:
 					_throw(f)
@@ -49,6 +52,8 @@ func _go() -> void:
 		await _wait(f, due - age)
 		age = due
 		await _shot("root_%02d" % due, "up %.2f" % SaintView.risen(f, f.sim.home + ROOTS[0]))
+	for name: String in _kept:
+		_kept[name].save_png("%s/%s.png" % [_out, name])
 	print("FILM done")
 	quit()
 
@@ -77,8 +82,5 @@ func _shot(name: String, says: String) -> void:
 	print("FILM %s %s" % [name, says])
 	if _blind:
 		return
-	paused = true
-	await process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("%s/%s.png" % [_out, name])
-	paused = false
+	_kept[name] = root.get_texture().get_image()

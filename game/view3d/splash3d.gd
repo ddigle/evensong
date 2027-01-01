@@ -68,10 +68,11 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 			_breaks(z.pos, cell_of(Potions.Effect.HEAL, z.age - Sent.TICKS), ground)
 
 
-func _breaks(at: Vector2, cell: int, ground: Ground3D, other_way: bool = false) -> void:
+## `high`: so many px over the ground.
+func _breaks(at: Vector2, cell: int, ground: Ground3D, other_way: bool = false, high: float = 0.0) -> void:
 	if broken.size() < most:
 		var up: Vector3 = Vector3(0.0, _foot / cos(MapCam.now.angle) * Ground3D.PX, 0.0)  # a picture dot for dot is not foreshortened
-		broken.append(Transform3D(Stuck3D.faces(1.0 / cos(MapCam.now.angle), 0.0), ground.at(at) + up))
+		broken.append(Transform3D(Stuck3D.faces(1.0 / cos(MapCam.now.angle), 0.0), ground.at(at, high / MapCam.now.rise) + up))
 		lies.append(ground.height(at))
 		cells.append(cell)
 		turned.append(other_way)

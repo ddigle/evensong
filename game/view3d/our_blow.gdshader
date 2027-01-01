@@ -7,7 +7,10 @@ render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disable
 // of a sword has the slam's, 14 px wide). A foe's warning is over it. PROVISIONAL (by eye), all of it.
 instance uniform vec4 own;    // phase, how far it reaches (px), its age (0 .. 1), how much of it is there
 instance uniform int kind = 7;    // OurRings3D.Kind: 7 the ground slammed, 8 the heavy blow, 9 the light broke, 10 the arrows came down, 11 the rocks, 12 the oath, 13 the taunt, 14 an animal is
-                                   // caught, 15 a snare can take this one (no blow: for as long as it can; the third counts half seconds)
+                                   // caught, 15 a snare can take this one (no blow: for as long as it can; the third counts half seconds).
+                                   // And the foes': 16 the corrupted saint's slam, 17 where what he threw landed, 18 a bloated one burst, 19 a beam of his
+                                   // cross (UV: px along it and off its middle; own: phase, its length, its age, half its width), 20 the fire the leader's staff leaves
+                                   // (own: which way its fan lies, its reach, its age, half the fan; below 0: it goes round the other way), 21 what burns under his circle's flames
 
 // The cracks, in px round where it landed for a blow of 24: each piece from (x, y) to (z, w), and how far along the crack it begins and ends.
 const int PIECES = 28;
@@ -34,6 +37,15 @@ const vec3 CREAM = vec3(0.86, 0.77, 0.60);
 const vec3 HEMP = vec3(0.61, 0.48, 0.32);
 varying vec2 at;    // px from its middle
 varying vec2 map;
+
+// What is in the corrupted, and the violet of what it does to the stone: as one picks them (LINEAR at the end).
+const vec3 PALE = vec3(0.96, 0.97, 0.78);
+const vec3 LIME = vec3(0.886, 0.910, 0.502);
+const vec3 LEAF = vec3(0.690, 0.769, 0.282);
+const vec3 MOSS = vec3(0.471, 0.573, 0.196);
+const vec3 VIOLET = vec3(0.58, 0.38, 0.76);
+const vec3 PLUM = vec3(0.30, 0.17, 0.42);
+const vec3 BLAZE[5] = { vec3(1.000, 0.863, 0.541), vec3(1.000, 0.627, 0.243), vec3(0.957, 0.439, 0.110), vec3(0.808, 0.227, 0.102), vec3(0.478, 0.102, 0.086) };    // fine_tail.gdshaderinc's
 
 float h1(float x) { return fract(sin(x * 12.9898) * 43758.5453); }
 
@@ -204,7 +216,104 @@ void fragment() {
 		float piece = round_ * 12.0;
 		bool lit = mod(floor(piece) + floor(own.z), 2.0) < 0.5;
 		ring(on, (r - reach) / one, lit ? 3.0 : 2.0, lit ? vec3(0.98, 0.82, 0.40) : vec3(0.66, 0.47, 0.19), abs(fract(piece) - 0.5) < 0.34, 0.6, 1.0);
+	} else if (kind == 16) {    // it hurt all within at once: the front is out in nine ticks (Burst3D.slam_out), the cracks are lit by what came down, and go cold
+		float front = reach * (0.42 + 0.58 * (1.0 - pow(1.0 - min(age * 24.0 / 9.0, 1.0), 2.2)));
+		float large = reach / 24.0 * 1.28;
+		vec3 c = cracks(here, to_dots, large, own.x * TAU, front / large, vec2(5.2, 0.27), false);
+		float stays = 1.0 - max(0.0, (age - 0.6) / 0.4) * 0.8;
+		put(on, c.x > 0.0 && c.x <= 1.6, vec3(0.07, 0.05, 0.08), 0.75 * stays);
+		float mid = clamp(1.0 - age * 3.2, 0.0, 1.0);
+		float glow = r / reach + 0.05 * sin(round_ * TAU * 11.0 + own.x * 9.0);
+		put(on, glow < 0.34 * mid, glow < 0.14 * mid ? PALE : glow < 0.24 * mid ? LIME : LEAF, 1.0);
+		float hot = 1.3 - 1.25 * age - c.y / LONG * 0.5 - c.x * 0.05;
+		put(on, c.x <= 0.0, hot > 0.8 ? PALE : hot > 0.5 ? LIME : hot > 0.2 ? VIOLET : PLUM, stays);
+		float clod = floor(round_ * 96.0);
+		float torn = (h1(clod + own.x * 37.0) - 0.5) * 3.0;
+		ring(on, (r - front * 0.82) / one + torn * 0.7, 1.5, MOSS, age < 0.5 && h1(clod + own.x * 19.0) > 0.3, 0.0, 0.8);
+		vec3 hue = h1(clod + own.x * 71.0) > 0.5 ? (age < 0.3 ? LIME : LEAF) : age < 0.2 ? PALE : age < 0.5 ? LIME : MOSS;
+		ring(on, (r - front) / one + torn, (age < 0.2 ? 7.0 : age < 0.4 ? 5.0 : age < 0.7 ? 3.0 : 2.0) * (0.7 + 0.6 * h1(floor(round_ * 24.0) + own.x * 11.0)), hue,
+				h1(clod + own.x * 53.0) > 0.03 + max(0.0, age - 0.6) * 1.6, 0.6, 1.0);
+		on.a *= 1.0 - clamp((age - 0.8) / 0.2, 0.0, 1.0) * 0.7;
+	} else if (kind == 17) {    // it runs out, and drops fly off it; bare in the middle: the pool lies there from the same tick on
+		float front = reach * (0.3 + 0.7 * (1.0 - pow(1.0 - min(age * 24.0 / 9.0, 1.0), 2.0)));
+		float lobe = 0.5 + 0.5 * sin(round_ * TAU * 9.0 + own.x * 40.0) * sin(round_ * TAU * 4.0 + own.x * 17.0 + 1.0);
+		float wet = mix(20.0, 2.6, min(age * 1.9, 1.0)) * (0.5 + 0.8 * lobe);
+		float past = (r - front * (0.84 + 0.16 * lobe)) / one;
+		float in_ = -past / max(wet, 1.0);
+		ring(on, past, wet, in_ < 0.3 ? (age < 0.55 ? LIME : LEAF) : in_ < 0.7 ? (age < 0.2 ? PALE : LEAF) : MOSS, h1(floor(round_ * 44.0) + own.x * 13.0) > max(0.0, age - 0.5) * 1.7, 0.6, 1.0);
+		for (int i = 0; i < 11; i++) {
+			float n = float(i);
+			float way = (n + h1(n + own.x * 9.0) * 0.7) / 11.0 * TAU;
+			float gone = min(age * 24.0 / (9.0 + 7.0 * h1(n * 3.1)), 1.0);
+			float far = reach * (0.25 + 0.68 * (1.0 - (1.0 - gone) * (1.0 - gone))) * (0.8 + 0.2 * h1(n * 1.7));
+			vec2 off = here - to_dots * (vec2(cos(way), sin(way)) * far) + vec2(0.0, 18.0 * sin(gone * PI));
+			float size = (5.0 - 2.2 * gone) * (0.7 + 0.5 * h1(n * 5.3)) * (age < 0.7 ? 1.0 : 0.6);
+			float d = length(off * vec2(1.0, gone < 1.0 ? 1.0 : 1.7));
+			put(on, d > size && d <= size + 1.0, vec3(0.118, 0.165, 0.078), 0.8);
+			put(on, d <= size, off.x + off.y < -size * 0.3 ? LIME : LEAF, 1.0);
+		}
+		on.a *= 1.0 - clamp((age - 0.7) / 0.3, 0.0, 1.0) * 0.7;
+	} else if (kind == 18) {    // the front of what filled him (Burst3D "sack" is the rest)
+		float front = reach * (0.35 + 0.65 * (1.0 - pow(1.0 - min(age * 1.7, 1.0), 2.0)));
+		float bit = floor(round_ * 80.0);
+		float torn = (h1(bit + own.x * 37.0) - 0.5) * 2.4 + 1.6 * sin(round_ * TAU * 7.0 + own.x * 9.0);
+		ring(on, (r - front) / one + torn + 1.6, (age < 0.3 ? 6.0 : age < 0.6 ? 4.0 : 2.0) * (0.7 + 0.6 * h1(floor(round_ * 30.0) + own.x * 11.0)),
+				h1(bit + own.x * 71.0) > 0.55 || age >= 0.6 ? LEAF : LIME, h1(bit + own.x * 53.0) > 0.06 + max(0.0, age - 0.55) * 1.5, 0.55, 1.0);
+		on.a *= 1.0 - clamp((age - 0.75) / 0.25, 0.0, 1.0) * 0.6;
+	} else if (kind == 19) {    // as wide as it hurts when it strikes; then it thins, and a scorched line is left
+		float u = at.x;
+		float off = at.y;
+		float px = max(length(vec2(dFdx(off), dFdy(off))), 1e-4);
+		float thins = clamp((age - 0.14) / 0.72, 0.0, 1.0);
+		float wide = own.w * (1.0 - pow(thins, 0.8) * 0.93);
+		wide *= 1.0 - 0.16 * min(thins * 4.0, 1.0) * (1.0 + sin(u * 0.41 - age * 23.0 + own.x * 9.0) * sin(u * 0.17 + age * 9.0));
+		wide *= sqrt(clamp((reach - u) / 5.0, 0.0, 1.0));
+		bool on_it = u >= 0.0 && u <= reach;
+		float q = abs(off) / max(wide, 0.01);
+		float past = (abs(off) - wide) / px;
+		float crawl = 0.9 * sin(u * 0.33 + own.x * 31.0) + 0.7 * sin(u * 0.87 + own.x * 5.0);
+		put(on, on_it && abs(off - crawl) / px < (age < 0.8 ? 1.6 : 0.8) && h1(floor(u / 3.0) + own.x * 7.0) > 0.12 + max(0.0, age - 0.7), PLUM, 0.9);
+		put(on, on_it && past > 0.0 && past <= 1.0, vec3(0.10, 0.07, 0.10), 0.75);
+		bool live = on_it && past <= 0.0 && h1(floor(u / 4.0) + own.x * 29.0) > max(0.0, age - 0.6) * 2.4;
+		put(on, live, q < 0.30 ? PALE : q < 0.56 ? LIME : q < 0.82 ? LEAF : MOSS, 1.0);
+		for (int i = 0; i < 2; i++) {    // the corruption winds round it
+			float turn = u * (i == 0 ? 0.21 : 0.27) + own.x * 20.0 + float(i) * 2.4 + age * (i == 0 ? 11.0 : -9.0);
+			put(on, live && age > 0.1 && cos(turn) > -0.35 && abs(off - wide * 0.78 * sin(turn)) / px < 1.5, VIOLET, 1.0);
+		}
+		float line = floor(off / px);
+		put(on, live && past <= -2.0 && q > 0.3 && mod(line, 3.0) < 0.5 && fract(u / 23.0 - age * 2.1 + floor(line / 3.0) * 0.37) < 0.16, PALE, 1.0);
+		on.a *= 1.0 - clamp((age - 0.8) / 0.2, 0.0, 1.0) * 0.5;
+	} else if (kind == 20) {
+		float half_ = abs(own.w);
+		float turn = mod(atan(at.y, at.x) - own.x + PI, TAU) - PI;
+		float k = (sign(own.w) * turn + half_) / (2.0 * half_);    // 0 where it began
+		bool there = k >= 0.0 && k <= min(1.0, (age * 18.0 + 1.5) / 5.0) && r <= reach;
+		float old = clamp(age - k * 0.2, 0.0, 1.0);
+		float wave = sin(k * 21.0 + own.x * 3.0 - age * 5.0) * 0.5 + sin(k * 47.0 + own.x * 7.0 + age * 9.0) * 0.3 + sin(k * 90.0 + own.x * 5.0) * 0.2;
+		float thick = max(reach * (0.46 - 0.40 * pow(old, 0.8)) * pow(clamp(k * 5.0 + 0.15, 0.0, 1.0), 0.6) * (1.0 + 0.34 * wave), 0.01);
+		float q = (reach - r) / thick;
+		float bit = h1(floor(k * 60.0) + floor(r / 1.2) * 3.7);
+		float hot = q * 0.75 + old * 1.05 + 0.10 * sin(k * 60.0 + r);
+		put(on, there && q <= 1.0 && bit > clamp((old - 0.42) * 1.9, 0.0, 1.0), BLAZE[hot < 0.30 ? 0 : hot < 0.55 ? 1 : hot < 0.82 ? 2 : hot < 1.1 ? 3 : 4], 1.0);
+		float past = (thick - (reach - r)) / one;
+		put(on, there && past < 0.0 && past > -1.2 && old < 0.6, vec3(0.10, 0.05, 0.05), 0.7);
+		put(on, there && reach - r < one * (age < 0.4 ? 1.6 : 0.8) && bit > clamp(old - 0.3, 0.0, 1.0), BLAZE[age < 0.35 ? 1 : 3], 1.0);
+		for (int i = 0; i < 14; i++) {    // embers it dropped
+			float n = float(i);
+			float on_way = h1(n * 2.3);
+			float since = age - on_way * 0.2;
+			if (on_way * 5.0 <= age * 18.0 + 1.5 && since >= 0.0 && since <= 0.9) {
+				float way = own.x + (on_way * 2.0 - 1.0) * own.w;
+				vec2 d = abs(here - to_dots * (vec2(cos(way), sin(way)) * reach * (0.35 + 0.5 * h1(n * 4.1))) + vec2(0.0, 14.0 * sin(min(since * 2.0, 1.0) * PI)));
+				put(on, d.x + d.y <= 2.4 * (1.0 - since), BLAZE[since < 0.4 ? 1 : 3], 1.0);
+			}
+		}
+	} else if (kind == 21) {    // all of it at once; it dies down in patches
+		float edge = reach * (1.0 + 0.035 * sin(round_ * TAU * 11.0 + age * 8.0) + 0.03 * sin(round_ * TAU * 17.0 - age * 16.0));
+		float hot = r / reach + 0.13 * sin(at.x * 0.76 + age * 10.0) * sin(at.y * 0.76 - age * 8.0) + 1.2 * age;
+		float worn = 0.5 + 0.5 * sin(at.x * 1.2 + 2.0 * sin(at.y * 0.9)) * sin(at.y * 1.3 + 1.5 * sin(at.x * 0.7));
+		put(on, r <= edge && worn >= (age - 0.42) * 1.6, BLAZE[hot < 0.5 ? 0 : hot < 0.8 ? 1 : hot < 1.05 ? 2 : hot < 1.34 ? 3 : 4], 1.0);
 	}
-	ALBEDO = on.rgb;
-	ALPHA = on.a * own.w * (1.0 - step(0.4, warned(map)));
+	ALBEDO = kind >= 16 ? pow((on.rgb + 0.055) / 1.055, vec3(2.4)) : on.rgb;
+	ALPHA = on.a * (kind == 19 || kind == 20 ? 1.0 : own.w) * (1.0 - step(0.4, warned(map)));
 }

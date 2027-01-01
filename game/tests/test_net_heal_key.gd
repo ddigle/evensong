@@ -9,6 +9,7 @@ const AT: int = 12
 func run() -> Array[String]:
 	_check_wire()
 	await _check_guest_drinks()
+	await _check_cuts_swing()
 	await _check_moved()
 	await _check_wrong_slots()
 	await _check_host_drinks()
@@ -76,6 +77,46 @@ func _check_guest_drinks() -> void:
 		check_eq([m.player.vitals.hp, c.s.client.prediction.sim.vit.hp], [40 + Config.POTION_HEAL_HP[ItemDB.Grade.COMMON], 40 + Config.POTION_HEAL_HP[ItemDB.Grade.COMMON]], "healed, there and here")
 		check_eq([m.player.inventory.count_of(HEAL), mine.inventory.count_of(HEAL), m.player.bottles_used, mine.bottles_used], [1, 1, 1, 1], "one gone, there and here, and counted")
 		check_eq([m.player.inventory.selected, mine.inventory.selected, _refused(m)], [0, 0, 0], "the sword still in his slot, nothing refused")
+		_free_rig(r)
+
+
+## Pressed when his swing has landed, a guest's drink begins in the place of the rest of it on the host as on his screen, and the swing after it comes as much later.
+func _check_cuts_swing() -> void:
+	for delay: int in [0, 5]:
+		var r: Rig = _rig(HERB, false, {"paladin": 40})
+		await await_frames(1)
+		var c: Client = _join(r, 101, "paladin", Arena.spawn_feet(south_of_altar(r, 3)), false)
+		var m: NetMember = hm(r, c)
+		_load_up(m, 2)
+		_tick(r, 20)
+		r.delay = delay
+		_tick(r, 40)
+		var mine: Player = c.s.local.player
+		mine.heal_key_on = true
+		var lands: int = Player.impact_tick_of(&"sword", RigData.Anim.SWORD)
+		var swing: int = PlayerSim.action_ticks(RigData.Anim.SWORD)
+		var began: Array[Array] = [[], []]  # on his screen, on the host: [what, at which tick]
+		for t: int in 2 * swing + PlayerSim.action_ticks(Config.DRINK_ANIM) + 20:
+			var a: NetBot.Action = _drink_key() if began[0].size() == 1 and mine.action_anim == RigData.Anim.SWORD and mine.action_tick == lands + 3 else NetBot.Action.new()
+			a.mouse = mine.sim_position + Vector2(0, 30)
+			a.aiming = true
+			a.use_held = true
+			press(r, null, c, a)
+			for i: int in 2:
+				var p: Player = [mine, m.player][i]
+				if p.action_anim >= 0 and p.action_tick == 0 and (began[i].is_empty() or began[i].back()[1] != r.s.tick - 1 or p.action_item != began[i].back()[0]):
+					began[i].append([p.action_item, r.s.tick])
+		var what: String = "%d ticks away: %s, %s" % [delay, began[0], began[1]]
+		if not check(began[0].size() >= 3 and began[1].size() >= 3, "setup, " + what):
+			continue
+		for i: int in 2:
+			var at: Array = began[i]
+			var drinks_at: int = at[1][1] - at[0][1]
+			var strikes_at: int = at[2][1] - at[0][1]
+			var does: Array[StringName] = [at[1][0], at[2][0]]
+			check(does[0] == HEAL and absi(drinks_at - lands - 4) <= 1, "he drinks when the blow has landed, " + what)
+			check(does[1] == &"sword" and absi(strikes_at - swing - PlayerSim.action_ticks(Config.DRINK_ANIM)) <= 1, "and strikes again no sooner, " + what)
+		check_eq([m.player.vitals.hp > 40, _refused(m), c.s.client.prediction.action_corrections], [true, 0, 0], "healed, nothing refused, all foreseen, " + what)
 		_free_rig(r)
 
 

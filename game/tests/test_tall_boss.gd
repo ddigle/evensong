@@ -36,6 +36,7 @@ func run() -> Array[String]:
 	_check_heights()
 	_check_lets_go()
 	_check_clots_fly()
+	_check_fire()
 	_check_gathers()
 	_check_behind()
 	_check_guest()
@@ -459,6 +460,91 @@ func _check_clots_fly() -> void:
 			if n == s.host:
 				s.view.clear()
 			_end(n)
+
+
+## The leader's fire, each of it drawn once, by the picture of whole dots: the sparks at his fire till he lets go, a ball with its tail for each bolt, over the rules' way,
+## and what it ends in, as high as it flew.
+func _check_fire() -> void:
+	var a: Arena = _fight(BossSim.LEADER)
+	var s: Stage = _stage(a)
+	var p: Player = _enemy(a, Vector2(60, 0))
+	var party: Array[Player] = [p]
+	var g: Ground3D = Ground3D.new()
+	a.boss.wake(party)
+	var view: CombatView = add_node(CombatView.new()) as CombatView
+	view.boss_view = s.view
+	var air: Stuck3D = add_node(Stuck3D.new()) as Stuck3D
+	air.setup(a.data, g)
+	var of: Dictionary[int, Burst3D] = {}
+	for kind: int in [Burst3D.FLARE, Burst3D.BLAZE, Burst3D.GATHER]:
+		of[kind] = add_node(Burst3D.new(kind, 0)) as Burst3D
+		of[kind].view = view
+	a.boss.begin_attack(BossSim.Attack.VOLLEY, p, party)
+	var blow: int = BossSim.picture_blow_tick(BossSim.Attack.VOLLEY)
+	var flew: int = 0
+	var ended: int = 0
+	for t: int in blow + 180:
+		B.run_world(a, party, 1)
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		s.view.sync()
+		air.follow(a, null, 1.0 / 60.0, view)
+		for kind: int in of:
+			of[kind].follow(a, g)
+		if a.boss.sim.attack == BossSim.Attack.VOLLEY and a.boss.sim.state == BossSim.State.ATTACK:
+			check_eq(of[Burst3D.GATHER].broken.size(), int(a.boss.sim.state_ticks < blow), "the sparks come in till he lets go (%d)" % a.boss.sim.state_ticks)
+		else:
+			a.boss.sim.recover = 100
+		check_eq(air.flying.size(), a.boss.bolts.size(), "a ball for each bolt")
+		for i: int in mini(air.flying.size(), a.boss.bolts.size()):
+			var one: Stuck3D.Arrow = air.flying[i]
+			check(int(one.picture) >= Stuck3D.BALLS and int(one.picture) < Stuck3D.BALLS + Stuck3D.BALL_FRAMES and one.trail == Stuck3D.Trail.FLAME and one.charm == Stuck3D.BLAZES, "as what it is")
+			flew += 1
+		check_eq(of[Burst3D.FLARE].broken.size(), s.view.bursts.size(), "and one for each that ended")
+		for i: int in mini(s.view.bursts.size(), of[Burst3D.FLARE].broken.size()):
+			var b: BossFightView.Burst = s.view.bursts[i]
+			check_eq(of[Burst3D.FLARE].cells[i] / Burst3D.COLUMNS, int(b.out), "on what it struck, or spent")
+			check(absf(of[Burst3D.FLARE].broken[i].origin.y - (Config.SHOT_DRAW_LIFT_PX - b.aside.y) / MapCam.now.rise * Ground3D.PX) < 1e-3, "as high as it flew (%s)" % of[Burst3D.FLARE].broken[i].origin)
+			ended += 1
+	check(flew > 20 and ended > 10, "setup: they flew and ended (%d, %d)" % [flew, ended])
+	_check_flames(a, of[Burst3D.BLAZE], g)
+	view.boss_view = null
+	for n: Node in [view, air, p, s.host] as Array[Node]:
+		if n == s.host:
+			s.view.clear()
+		_end(n)
+	for kind: int in of:
+		_end(of[kind])
+
+
+## A circle of his that went up: its flames stand within it, and before the hero who is in it they are the low ones, behind him they are not.
+func _check_flames(a: Arena, one: Burst3D, g: Ground3D) -> void:
+	var c: BossFight.Circle = BossFight.Circle.new()
+	c.id = 3
+	c.pos = a.boss.sim.home + Vector2(40, 40)
+	c.radius = 18.0
+	c.telegraph = 60
+	c.show = 24
+	c.age = 50
+	a.boss.circles = [c] as Array[BossFight.Circle]
+	one.follow(a, g)
+	check(one.broken.is_empty(), "none while it is only told of")
+	c.age = 70
+	c.erupted = true
+	for hero: Vector2 in [Vector2.INF, c.pos, c.pos + Vector2(60, 60)] as Array[Vector2]:
+		one.hero = hero
+		one.follow(a, g)
+		check_eq(one.broken.size(), Burst3D.BLAZES, "all its flames")
+		var low: int = 0
+		for i: int in one.broken.size():
+			var at: Vector2 = Vector2(one.broken[i].origin.x, one.broken[i].origin.z * Ground3D.A) / Ground3D.PX
+			check(at.distance_to(c.pos) <= c.radius, "within it (%s)" % at)
+			var held: bool = one.cells[i] / Burst3D.COLUMNS == 2
+			check_eq(held, hero == c.pos and MapCam.now.in_picture(at - hero).y > Burst3D.BLAZES_BEFORE, "low before him who is in it, and nowhere else (%s)" % at)
+			low += int(held)
+		check(low > 3 and low < Burst3D.BLAZES - 3 if hero == c.pos else low == 0, "%d of them low" % low)
+	a.boss.circles.clear()
+	one.follow(a, g)
+	check(one.broken.is_empty(), "gone with it")
 
 
 ## The sparks he gathers are on his fire, the small one's too: in the picture, whichever way the ground is turned under it.

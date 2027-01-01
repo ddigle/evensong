@@ -1,0 +1,7 @@
+script|film.gd|--time=night --look=ma --map=new --seed=8 --class=paladin --weather=clear --test-no-spawns --test-no-creatures
+script|film.gd|--time=night --look=ma --map=new --seed=8 --class=miner --weather=clear --test-no-spawns --test-no-creatures
+script|before.gd|--time=night --look=ma --map=new --seed=8 --class=paladin --weather=clear --test-no-spawns --test-no-creatures
+script|before.gd|--time=night --look=ma --map=new --seed=8 --class=miner --weather=clear --test-no-spawns --test-no-creatures
+script|film.gd|--time=night --look=ma --map=new --seed=8 --class=archer --weather=clear --test-no-spawns --test-no-creatures
+script|film.gd|--time=night --look=ma --map=new --seed=8 --class=cleric --weather=clear --test-no-spawns --test-no-creatures
+script|film.gd|--time=night --look=ma --map=new --seed=8 --class=herbalist --weather=clear --test-no-spawns --test-no-creatures

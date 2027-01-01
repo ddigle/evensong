@@ -1084,6 +1084,7 @@ func _check_thrown(main: Main, solid: View3D, p: Player, ally: Player) -> void:
 	var hand: Vector2 = CombatView.HANDS[p.character.side] * TallSheet.DOT
 	var from: Vector2 = CombatView.thrown_aside(p, origin)
 	check(_leaves_at(p.sim_position, origin, from).distance_to(hand) < 0.01, "way %d: from his hand (%s)" % [p.character.side, from])
+	check(_from_feet(solid.ground, p.sim_position, solid.ground.at(p.sim_position) + Snare3D.hand(p)).distance_to(hand) < TallSheet.DOT, "a snare's rope too, to the dot")
 	check_eq([CombatView.thrown_aside(ally, origin), CombatView.thrown_aside(null, origin)], [Vector2.ZERO, Vector2.ZERO], "a small body's and nobody's: as before")
 	var side: int = p.character.side
 	for way: int in 8:
