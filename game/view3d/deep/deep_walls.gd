@@ -8,6 +8,7 @@ extends RefCounted
 const ROUND: int = 24
 const FACE_ROWS: float = 96.0
 const RAW_STEP: float = 0.3125
+const BRIM: float = 0.5  ## PROVISIONAL (by eye): so far (units) down from its upper edge a broken face shows stone and no wide joint (rock.gdshader)
 const DARK_ON_FOOTING: float = 0.186
 const FOOTING: float = 0.62
 ## The arch over the stairs: the wall behind it begins over it (dots).
@@ -179,12 +180,19 @@ func _raw(side: DeepCut.Facing, plane: float, s0: int, k: int, l0: Vector3, l1: 
 			m = m.normalized() if m.length() > 0.0001 else out
 			if m.dot(out) < 0.0:
 				m = -m
+			cut.solid.brim = Vector4(_brim(h0.y - va), _brim(h1.y - vb), _brim(h1.y - tb), _brim(h0.y - ta))
 			cut.solid.quad(pa, pb, qb, qa, (out + m * 0.45).normalized(), DeepCut.uv(u, row - _fold(va * 32.0)), DeepCut.uv(u + 8, row - _fold(vb * 32.0)),
 				DeepCut.uv(u + 8, row - _fold(tb * 32.0)), DeepCut.uv(u, row - _fold(ta * 32.0)), ca, ca, cb, cb, DeepCut.turned(side))
 		pa = qa
 		pb = qb
 		va = ta
 		vb = tb
+	cut.solid.brim = Vector4.ZERO
+
+
+## 1 at the upper edge of a broken face, 0 from BRIM under it on.
+static func _brim(under: float) -> float:
+	return clampf(1.0 - under / BRIM, 0.0, 1.0)
 
 
 ## Over the picture's height it comes back down.
