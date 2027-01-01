@@ -67,6 +67,7 @@ func wear() -> void:
 		return
 	take(now)
 	_struck = &""
+	_shows = null  # in the middle of a blow (ClassPeek): it does not come back from one the new sheet may not have
 	show_now()
 
 

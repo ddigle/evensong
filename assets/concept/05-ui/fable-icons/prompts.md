@@ -272,3 +272,10 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 - 처음 보는 평가자(AI) 둘: 다른 물건 다섯과 섞어 이름 없이 물으니 둘 다 마법 지팡이(확신 4). 별을 지운 세 단의 순서도 둘 다 맞혔다(확신 4~5). 곁다리로 나온 것: 창, 푸른 불의 횃불(은)
 - 옛 몸의 등에 메는 그림(`04-env/fable-surface/sig_cleric_staff_f01.png`)도 같은 지팡이다
 - 다시 만들기: `uv run -q --no-project --with pillow python -B assets/concept/05-ui/fable-icons/src/staffs.py --copy` → Godot `--import`
+
+## 활 셋 (2027-01-01, 생성 0회)
+
+`bow_f01.png`, `bow_t1_f01.png`, `bow_t2_f01.png`. 곧게 선 활은 작은 칸에서 글자 D로 읽혔다. 다른 무기처럼 비스듬히 눕히고 시위를 당겨 화살을 메겼다. `src/bows.py`가 절반만 찍고 나머지는 화살을 접는 선으로 비춘다. 단마다 활대만 다르고(나무, 철 갑옷의 회색, 푸른 은) 금빛 끝은 은에만 있다. 왼쪽 위의 별은 다른 무기와 같다
+- 버린 판: 시위가 곧은 것(작게 보면 곡괭이와 닮음), 회색 활에도 금빛 끝을 단 것(은과 헷갈림)
+- 처음 보는 평가자(AI) 한 명: 다른 물건 다섯과 섞어 이름 없이 물으니 화살을 메긴 나무 활(확신 5). 별을 지운 세 단의 순서는 맞혔으나 철과 은의 앞뒤는 확신 2라 회색의 금빛 끝을 뺐다. 뺀 뒤에는 다시 묻지 않았다
+- 다시 만들기: `uv run -q --no-project --with pillow python -B assets/concept/05-ui/fable-icons/src/bows.py --copy` → Godot `--import`. 그다음 대조표는 `build.py sheet`
