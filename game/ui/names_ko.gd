@@ -3015,6 +3015,27 @@ const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
 		["둥글게 돋은 버섯 보셨습니까? 어릴 때는 그 안에 들어가면 안 된다고 들었습니다.", &"ring"],
 	],
 }
+## What each says of what the player carries (Renown), by its kind. A name that was earned is told of as that; a gleam, which is paid for, only as what it
+## does. {weapon} = it, as that deed names it. PROVISIONAL words, all of them.
+const VILLAGER_RENOWN: Dictionary[StringName, Dictionary] = {
+	&"farmer": {
+		Renown.FIRST: "{weapon}, 이름 들었어요. 처음 해내신 일이 그대로 이름이 됐다면서요?",
+	},
+	&"innkeeper": {
+		Renown.VOW: "{weapon}, 손님들이 그 이름을 다 알아요. 다짐을 끝까지 지키셨다면서요?",
+		Renown.RARE: "입으신 갑옷, 처음 보는 가죽이네요. 손님들이 자꾸 쳐다봐요.",
+	},
+	&"smith": {
+		Renown.VOW: "{weapon}. 다짐을 지켜서 얻은 이름이라지요. 그런 이름은 모루에서 나오지 않습니다.",
+		Renown.FIRST: "{weapon}, 다들 그렇게 부르더군요. 철 무기로 해내신 일이 이름이 됐습니다.",
+		Renown.GLEAM: "이름에 은을 먹이셨더군요. 이제 때린 자리에서 그 빛이 튈 겁니다.",
+		Renown.SILVER: "은 무기를 드셨군요. 고칠 때도 은이 듭니다. 주괴 하나는 남겨 두십시오.",
+	},
+	&"miller": {
+		Renown.DAY: "{weapon}, 좋은 이름입니다. 하루하루 해내신 일이 쌓여 이름이 됐다지요.",
+		Renown.AFRESH: "빈손으로 시작해 얻으신 이름이라지요. {weapon}, 다들 그렇게 부릅니다.",
+	},
+}
 const VILLAGER_LINES: Dictionary[StringName, Array] = {
 	&"farmer": [
 		["마을 텃밭은 빛이 없어도 되지만, 다른 밭은 제단 빛이 떠나면 시들어요.", {}],

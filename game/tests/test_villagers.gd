@@ -45,6 +45,7 @@ func run() -> Array[String]:
 	_check_true_lines()
 	_check_deeds()
 	_check_notices()
+	_check_renown()
 	_check_requests()
 	_check_no_profit()
 	_check_hand_over()
@@ -1038,6 +1039,81 @@ func _finished(text: String, what: String) -> void:
 	check(not text.is_empty() and not text.contains("{") and not text.contains("!") and text.right(1) in [".", "?"], "%s is a finished line: '%s'" % [what, text])
 	var lines: PackedStringArray = SpeechBubble.lines_of(text)
 	check(lines.size() <= 4 and " ".join(lines) == text and SpeechBubble.size_of(lines).x <= Config.BUBBLE_TEXT_W + 2 * SpeechBubble.PAD.x, "%s fits four short lines (%d): '%s'" % [what, lines.size(), text])
+
+
+## What he carries (Renown): a name is told of once by each who has a word for its kind, while his weapon goes by it and he has it with him; a gleam is no deed.
+func _check_renown() -> void:
+	var texts: Dictionary[String, bool] = {}
+	var kinds: Dictionary[StringName, bool] = {}
+	for id: StringName in NamesKo.VILLAGER_RENOWN:
+		check(VillagerTalk.IDS.has(id), "%s lives here" % id)
+		for kind: StringName in NamesKo.VILLAGER_RENOWN[id]:
+			var raw: String = NamesKo.VILLAGER_RENOWN[id][kind]
+			check(not texts.has(raw), "a line of its own: %s" % raw)
+			texts[raw] = true
+			kinds[kind] = true
+			for name: StringName in NamesKo.VOWS:
+				for class_id: String in Config.CLASSES:
+					if Renown.kind_of(name) == kind or not raw.contains("{weapon}"):
+						_finished(raw.format({"weapon": NamesKo.item_of_deed(Vow.silver(class_id), 0, name, class_id)}), String(id))
+	check_eq(kinds.size(), 7, "somebody has a word for each kind: %s" % [kinds.keys()])
+	var d: WorldData = _oak(1)
+	d.progress = _progress(2)
+	var p: WorldProgress = d.progress
+	p.served.assign(VillagerTalk.IDS)
+	var inv: Inventory = Inventory.new()
+	inv.slots[0] = ItemStack.new(&"sword_t1", 1, 0)
+	var vow: Vow = Vow.new()
+	vow.names.append(&"first_ambush")
+	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(1, true, d)
+	v.renown.mind(vow, "paladin", null)
+	var says: Callable = func(id: StringName) -> String:
+		v.renown.mind(vow, "paladin", inv)
+		return v.tells_of_arms(id, p, inv)
+	check_eq([says.call(&"farmer"), says.call(&"smith")], ["", ""], "what he came with is no news")
+	vow.done_first(&"first_leader")
+	var name: String = NamesKo.item_of_deed(&"sword_t1", 0, &"first_leader", "paladin")
+	check(name != NamesKo.item(&"sword_t1") and v.talk(&"farmer", p, inv, DayClock.Phase.DAY).text != "", "he says something")
+	v.renown.mind(vow, "paladin", inv)
+	check(v.talk(&"smith", p, inv, DayClock.Phase.DAY).text.contains(name), "a name won in iron, at the first talk after it")
+	check_eq(says.call(&"smith"), "", "and once")
+	p.day += 1
+	inv.slots[5] = ItemStack.new(&"sword_t2", 1, 0)
+	check_eq(says.call(&"smith"), NamesKo.VILLAGER_RENOWN[&"smith"][Renown.SILVER], "the first silver weapon")
+	vow.put_gleam(&"sword_t2", "paladin")
+	check_eq(says.call(&"smith"), "", "one such word a day")
+	p.day += 1
+	check_eq(says.call(&"smith"), NamesKo.VILLAGER_RENOWN[&"smith"][Renown.GLEAM], "what was paid for: what it does, no praise")
+	p.day += 1
+	vow.take(&"short_night", "w")
+	vow.keep()
+	var silver: ItemStack = inv.slots[5]
+	inv.slots[5] = null
+	check_eq([says.call(&"smith"), says.call(&"innkeeper")], ["", ""], "a vow's name is the silver one's: not with that given away")
+	inv.slots[5] = silver
+	vow.turn(&"sword_t2", "paladin")
+	check_eq(says.call(&"innkeeper"), "", "nor while it goes by another")
+	while vow.goes_by(&"sword_t2", "paladin") != &"short_night":
+		vow.turn(&"sword_t2", "paladin")
+	name = NamesKo.item_of_deed(&"sword_t2", 0, &"short_night", "paladin")
+	check(str(says.call(&"smith")).contains(name) and str(says.call(&"innkeeper")).contains(name) and str(says.call(&"miller")).is_empty(), "then those who have a word for a vow")
+	inv.slots[6] = ItemStack.new(&"armor_rare", 1, 0)
+	p.day += 1
+	check_eq(says.call(&"innkeeper"), "", "the rare armour in the bag")
+	inv.put_on(Gear.PART_TOP, ItemStack.new(&"armor_rare", 1, 0))
+	check_eq(says.call(&"innkeeper"), NamesKo.VILLAGER_RENOWN[&"innkeeper"][Renown.RARE], "and on him")
+	# opened anew: a name of before is spoken of now and then, in the old things' turn
+	v = VillagerTalk.Visit.new(1, true, d)
+	v.renown.mind(vow, "paladin", inv)
+	var told: int = 0
+	for i: int in 2 * VillagerTalk.OLD_DAYS:
+		p.day += 1
+		var today: int = 0
+		for n: int in 12:
+			today += int(v.talk(&"innkeeper", p, inv, DayClock.Phase.DAY).text.contains(name))
+		check(today <= 1, "no more than once a day")
+		told += today
+	check_eq(told, 2, "every %d days" % VillagerTalk.OLD_DAYS)
 
 
 func _check_lines() -> void:
