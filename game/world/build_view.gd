@@ -57,6 +57,9 @@ var draws: int = 0
 ## the two holders.
 var _floor_chunks: Dictionary[Vector2i, Chunk] = {}
 var _wall_chunks: Dictionary[Vector2i, Chunk] = {}
+## View only (run_paved): a texel a tile, 0 or 1 + its floor piece's sides (floor_mask); null: every floor piece is drawn as it is.
+var paved: ImageTexture
+var _paved_due: bool = false
 var _floors: Node2D
 var _walls: Node2D
 
@@ -74,6 +77,7 @@ class Chunk:
 		key = p_key
 		floors = p_floors
 		name = "%s_%d_%d" % ["F" if floors else "W", key.x, key.y]
+		use_parent_material = floors
 		light_mask = Config.LIGHT_LAYER_WORLD
 
 	## What it draws, in order: [sheet rect, world rect, tile].
@@ -137,6 +141,8 @@ func setup(p_data: WorldData) -> void:
 			var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
 			cells[c] = true
 			_chunks_for(c)
+	if paved != null:
+		_send_paved()
 
 
 ## Audit 1211 #54: the square of Config.GROUND_QUADRANT x GROUND_QUADRANT tiles tile `c` lies in.
@@ -166,6 +172,35 @@ func _chunks_for(c: Vector2i) -> void:
 			_wall_chunks[k] = ch
 
 
+## View only: whether the floor pieces are left to who reads the flat picture (paved_flat.gdshader, ash.gdshaderinc), which draws them in dots finer than its px.
+func run_paved(on: bool) -> void:
+	if on == (paved != null) or data == null:
+		return
+	paved = null
+	_floors.material = null
+	if on:
+		paved = ImageTexture.create_from_image(_paved_now())
+		var flat: ShaderMaterial = ShaderMaterial.new()
+		flat.shader = load("res://world/paved_flat.gdshader") as Shader
+		_floors.material = flat
+
+
+func _paved_now() -> Image:
+	var out: PackedByteArray = []
+	out.resize(data.size.x * data.size.y)
+	for c: Vector2i in cells:
+		if data.in_bounds(c) and data.has_floor_piece(c):
+			out[c.y * data.size.x + c.x] = 1 + floor_mask(data, c)
+	return Image.create_from_data(data.size.x, data.size.y, false, Image.FORMAT_R8, out)
+
+
+## At the end of the frame, once for all that changed in it.
+func _send_paved() -> void:
+	_paved_due = false
+	if paved != null:
+		paved.set_image(_paved_now())
+
+
 ## Whether tile `c` of `p_data` holds anything this view draws: a built wall or door, or (M7-rf) a floor piece.
 static func is_built_tile(p_data: WorldData, c: Vector2i) -> bool:
 	return Walls.is_built(p_data, c) or p_data.has_floor_piece(c)
@@ -188,6 +223,9 @@ func update_cell(c: Vector2i) -> void:
 	else:
 		cells.erase(c)
 	edited.emit(c)
+	if paved != null and not _paved_due:
+		_paved_due = true
+		_send_paved.call_deferred()
 	var done: Dictionary[Vector2i, bool] = {}
 	for y: int in range(c.y - 1, c.y + 3):
 		for x: int in range(c.x - 1, c.x + 2):
