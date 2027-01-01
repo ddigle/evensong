@@ -1255,7 +1255,7 @@ func _check_turned(main: Main, view: View3D) -> void:
 	p.local_input = false
 	for i: int in 20:
 		p.apply_input(Vector2i(1, -1), 1.0 / 60.0)
-		await await_frames(1)
+		await main.get_tree().physics_frame  # not a picture each: one that takes long on a busy computer makes a walk of it
 	check_eq([p.character.side, p.character.tall.seen_move()], [Aim.Sector.EAST, TallSheet.RUN], "up and right on the map he runs to the right in the picture")
 	check(mine.shade.z > 2.0 and mine.shade.z < 8.0, "the dark under him is as wide as his feet (%s)" % mine.shade)
 	# A shot of his leaves the bow, wherever the picture has it, and comes onto the rules' line.
