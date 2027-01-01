@@ -1,19 +1,22 @@
-"""What the relic bench's cloth and the magic circle's line are in fine dots, mesh3d.FINE to a px: pictures of their own for props_fine.png (mesh3d.drawn), which only
+"""What the relic bench's cloth and the magic circle's lines are in fine dots, mesh3d.FINE to a px: pictures of their own for props_fine.png (mesh3d.drawn), which only
 the look of whole dots shows. In props.png, for the older look, the same models stay as they were. Every function here is a box's "fine": (the box, the side's axis
 and sign, the dots' places in the model, the picture's shape) -> rgba.
 
-The colours are paler and cooler than they look in the game: its sun turns a white a deep cream, and what lies level takes twice the light of the side in the shade."""
+The colours are paler and cooler than they look in the game: by day (measured in the desk's picture, linear) what lies level comes out 1.35, 1.25 and 0.77 times as
+bright in red, green and blue, the front 0.72, 0.66, 0.61, the side away from the sun 0.44, 0.42, 0.51. What shines after dark is a sheet of its own a hair before
+what it lies on (a face shines or does not, solid.gdshader), and no light: a base may have many benches."""
 import numpy as np
 import finer, mesh3d
 from kit import fl, hsh
 
 rgb = lambda *h: np.array([[int(q[i:i + 2], 16) for i in (0, 2, 4)] for q in h], np.uint8)
-TOP = rgb("dccfbd", "cfc1ad", "c0b09b", "ab9a86")          # the cloth where it lies
-FRONT = rgb("ecdcc2", "e0cdae", "cdb797", "b09879", "8f7862")       # where it hangs: the front, and the side away from the sun
-SIDE = rgb("f2e2c6", "e9d6b6", "d8c19f", "bca383", "9a836a")
+TOP = rgb("d6cfca", "c9c0b9", "b9aea7", "a4978f")          # the cloth where it lies
+FRONT = rgb("f4e8d2", "e8d8bd", "d3bf9f", "b59d7f", "927b66")       # where it hangs: the front, and the side away from the sun
+SIDE = rgb("f8e9cb", "eedcbb", "dcc6a3", "bfa686", "9c856c")
 THREAD = rgb("f0cf74", "d8a943", "b57f3a", "8a5a34")         # its gold
 WOOD = rgb("a06a45", "875539", "6c4130", "4d2d26")
-CHALK = rgb("c9beac", "b0a492", "948776")
+LIP, GROOVE = rgb("d2c4ae", "b5a794"), rgb("5a4a48", "453838", "3a2f31")          # the lines between the crystals: the edge in the sun, the groove
+HUES = rgb("462610", "243618", "1e323e").astype(float)          # and what shines in them, fire, poison and ice: dark by day, for it is lit as well
 HALF, BACK = 20.2, -19.8          # the cloth: X to both sides, Y to the back; its front edge is at .2, its top at 13
 HEM, FRINGE = 5.9, 1.5            # how high over the ground its hem is, and how long the threads under it
 GATHERS = (-15.5, -9.4, -3.1, 3.6, 9.8, 15.2), (-17.2, -11.8, -6.1, -2.1)      # where it hangs in folds, along X and along Y
@@ -56,11 +59,33 @@ def lies(o, axis, sign, p, shape):
     line = ((edge > 1.5) & (edge < 2.1)) | ((edge > 3.9) & (edge < 4.3)); return rgba(shape, np.where(line[:, None], level(THREAD, 1 - (hsh(fl(x * .8 + 90), fl(y * .8 + 90), 13) < .3) * .8), c))
 
 
+def near(p, candle, r0):
+    """whether a dot is within about r0 of the candle: the edge of a round comes apart into dots"""
+    return np.linalg.norm(p - candle, axis=1) + 2.2 * (hsh(*(fl(p[:, i] * 4 + 400) for i in range(3)), 3) - .5) < r0
+
+
 def lit(candle, r0):
     """the cloth round a candle again, for a round of light on it: as it is by day"""
     def f(o, axis, sign, p, shape):
-        a = lies(o, axis, sign, p, shape); d = np.hypot(p[:, 0] - candle[0], p[:, 1] - candle[1]) + .5 * hsh(fl(p[:, 0] * 2 + 99), fl(p[:, 1] * 2 + 99), 3)
-        a[..., 3] *= ((d < r0) & (np.abs(p[:, 0]) < HALF) & (p[:, 1] < .2) & (p[:, 1] > BACK)).reshape(shape); return a
+        a = lies(o, axis, sign, p, shape); q = np.array([*candle[:2], p[0, 2]])
+        a[..., 3] *= (near(p, q, r0) & (np.abs(p[:, 0]) < HALF) & (p[:, 1] < .2) & (p[:, 1] > BACK)).reshape(shape); return a
+    return f
+
+
+def again(of, candle, r0):
+    """the side of the box `of` toward a candle once more, as far as its light reaches"""
+    def f(o, axis, sign, p, shape):
+        if (axis, sign) != (0, 1): return nothing(o, axis, sign, p, shape)
+        nv, nu = shape; q = p.reshape(nv, nu, 3)[2::4, 2::4].reshape(-1, 3) - .125 - of["c"]; q[:, 0] = of["h"][0]
+        a = finer.finer(mesh3d.paint(of, np.zeros(len(q), int), q, (nv // 4, nu // 4))); a[..., 3] *= near(p, candle, r0).reshape(shape); return a
+    return f
+
+
+def disc(c, r, ramp, candle, r0):
+    """the same of a round end: what of it is within r of its middle c (Y, Z), paler above"""
+    def f(o, axis, sign, p, shape):
+        if (axis, sign) != (0, 1): return nothing(o, axis, sign, p, shape)
+        d = np.hypot(p[:, 1] - c[0], p[:, 2] - c[1]); return rgba(shape, level(ramp, (d > r - .5) * 1.), (d < r) & near(p, candle, r0))
     return f
 
 
@@ -71,18 +96,38 @@ def leg(o, axis, sign, p, shape):
     return rgba(shape, level(WOOD, v))
 
 
-def chalked(plain, corners):
-    """the circle's stone as `plain` has it, and the triangle drawn on it from crystal to crystal: two or three dots wide in the picture whichever way it runs, worn
-    thin and broken where the stone is rough"""
-    a = np.array(corners, float)
+def along(p, corners, i):
+    """of the line from crystal i to the next: how far along it a dot of the slab is and how long it is (px), how far beside it (dots of the picture as the turned
+    camera sees it, over 0 on the side that looks at the sun)"""
+    a = np.array(corners, float); e = a[(i + 1) % 3] - a[i]; L = np.hypot(*e); e = e / L; n = np.array([-e[1], e[0]]); n = n if n @ (.8, -.6) > 0 else -n; d = p[:, :2] - a[i]
+    return d @ e, L, d @ n / (np.hypot(2.83 * (e[0] - e[1]), 1.41 * (e[0] + e[1])) / 8)
+
+
+def worn(t, i): return hsh(fl(t * .9 + 70), i, 23) < .05      # where the stone has chipped and the line is gone
+
+
+def cut(plain, corners):
+    """the circle's stone as `plain` has it, and the triangle cut into it from crystal to crystal: two dots of groove, dark, and beside them its edge, which has the sun"""
     def f(o, axis, sign, p, shape):
-        nv, nu = shape; h, c = o["h"], o["c"]; mesh3d_p = p.reshape(nv, nu, 3)[2::4, 2::4].reshape(-1, 3) - .125 - c
-        out = finer.finer(mesh3d.paint(dict(o, mat=plain), np.full(len(mesh3d_p), axis), mesh3d_p, (nv // 4, nu // 4)))
+        nv, nu = shape; h, c = o["h"], o["c"]; q = p.reshape(nv, nu, 3)[2::4, 2::4].reshape(-1, 3) - .125 - c
+        out = finer.finer(mesh3d.paint(dict(o, mat=plain), np.full(len(q), axis), q, (nv // 4, nu // 4)))
         if axis != 2: return out
+        flat = out.reshape(-1, 4)
         for i in range(3):
-            q0, q1 = a[i], a[(i + 1) % 3]; e = q1 - q0; L = np.hypot(*e); e = e / L; d = p[:, :2] - q0; t = d @ e; s = d @ np.array([-e[1], e[0]])
-            wide = np.hypot(2.83 * (e[0] - e[1]), 1.41 * (e[0] + e[1])) / 8 * 3 / 2          # half of it, px: three dots as the turned camera sees it
-            rough = hsh(fl(t * 1.3 + 50), i, 21); tooth = speck(p, 2, 22); on = (np.abs(s + .25 * np.sin(t * .7 + i)) < wide * (1.05 - .4 * (rough < .22))) & (t > 1.6) & (t < L - 1.6) & (tooth > np.where(rough < .22, .3, .04)) & (hsh(fl(t * .9 + 70), i, 23) > .05)
-            out.reshape(-1, 4)[on, :3] = level(CHALK, (tooth < .25) * 1. + (rough < .22) * .8)[on]
+            t, L, s = along(p, corners, i); on = (t > 1.6) & (t < L - 1.6) & ~worn(t, i); tooth = speck(p, 1, 22)
+            lip = on & (s >= 1) & (s < 2) & (hsh(fl(t * 1.3 + 50), i, 21) > .12); flat[lip, :3] = level(LIP, (tooth < .3) * 1.)[lip]
+            groove = on & (np.abs(s) < 1); flat[groove, :3] = level(GROOVE, (s < 0) * 1. + (tooth < .2) * 1.)[groove]
         return out
+    return f
+
+
+def glows(corners, hues):
+    """the groove once more, for what shines in it after dark: from each crystal's colour to the next one's"""
+    def f(o, axis, sign, p, shape):
+        if (axis, sign) != (2, 1): return nothing(o, axis, sign, p, shape)
+        c = np.zeros((len(p), 3)); on = np.zeros(len(p), bool)
+        for i in range(3):
+            t, L, s = along(p, corners, i); m = (t > 1.6) & (t < L - 1.6) & ~worn(t, i) & (np.abs(s) < 1); k = np.clip(t / L + .25 * (speck(p, 1, 24) - .5), 0, 1)[:, None]
+            mid = abs(t / L - .5) * 2; c = np.where(m[:, None], (hues[i] * (1 - k) + hues[(i + 1) % 3] * k) * (.72 + .28 * mid * mid)[:, None] * np.where(s < 0, 1., .8)[:, None], c); on |= m
+        return rgba(shape, np.round(c).astype(np.uint8), on)
     return f

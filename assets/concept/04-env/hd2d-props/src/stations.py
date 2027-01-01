@@ -20,6 +20,7 @@ AMBER = Ramp("b9c6bd", "e8d3ab", "9c948c", "f6c567", "e99e4d", "d7804e")
 HERB = Ramp("6a8f3c", "46692e", "2f4a22")
 WAX = Ramp("e8d3ab", "d8bf96", "c7a482")
 GOLD = Ramp("f5d972", "f6c567", "d8a943", "cc8630", "ae7344", "582e26", "3f221f")
+LIGHT = (9, .05), (6.4, .09), (4, .15)          # the rounds of its light on the cloth: how far, how bright
 FLAME = (14, -12.7, 20.8)          # the foot of the relic bench's flame: sprite px (38, 19), the middle of the lower edge of its 4x7 frame at (36, 12)
 
 
@@ -170,12 +171,16 @@ def relic_bench(s):
     legs(s, OAK, 4, -15.5, 16.5, -1.2, 11, mat=lambda fa, p, h: (hsh(fl(p[:, 0] + 50), fl(p[:, 2] / 3 + 50)) < .3) * 1., g=400); bx(s, -19.6, 19.6, -21, -1.5, 11, 12.4, OAK, base=4, mat=grain(1), g=404)
     bx(s, -20, 20, -19.6, 0, 12, 13, DRAPE, lambda fa, p, h: np.where((fa == 2) & (np.abs(p[:, 0]) < h[0] - 1), hsh(fl(p[:, 0] / 3 + 50), fl(p[:, 1] + 50), 4) < .05, 1), base=0, g=410); n = len(s.o); hang(s)
     for o in s.o[:4]: o["fine"] = dots.leg
-    for o in s.o[5:n] + [o for o in s.o[n:] if max(o["c"][0], o["c"][1] + 18) > 17.5]: o["fine"] = dots.nothing      # (the sides nobody sees still throw the shadow)
+    for o in s.o[4:n] + [o for o in s.o[n:] if max(o["c"][0], o["c"][1] + 18) > 17.5]: o["fine"] = dots.nothing      # (the sides nobody sees still throw the shadow)
     def sheet(*a, fine, glow=False): bx(s, *a, DRAPE, glow=glow, g=410); s.o[-1].update(fine=fine, only=True)
     sheet(-20.2, 20.2, -19.8, .2, 12.9, 13.1, fine=dots.lies); sheet(-20.2, 20.2, 0, .2, 0, 13.1, fine=dots.hangs); sheet(20, 20.2, -19.8, .2, 0, 13.1, fine=dots.hangs)
-    for k, (r, glow) in enumerate(((9, .05), (6.4, .1), (4.2, .17))): sheet(*(FLAME[0] + a * r for a in (-1, 1)), *(FLAME[1] + a * r for a in (-1, 1)), 13.1, 13.12 + .02 * k, fine=dots.lit(FLAME, r), glow=glow)
-    chalice(s); casket(s)
-    x, y, z = FLAME; s.cyl((x, y, 13.4), 3.2, .4, GOLD, base=0, mat=lambda fa, p, h: np.where(fa == 2, np.where(np.hypot(p[:, 0], p[:, 1]) > 2.2, 1, 3), 2), g=430); s.cyl((x, y, 14.3), 1.9, .5, GOLD, base=2, g=430)
+    chalice(s); n = len(s.o); casket(s); x, y, z = FLAME
+    for k, (r, glow) in enumerate(LIGHT): sheet(x - r - 1, x + r + 1, y - r - 1, y + r + 1, 13.1, 13.13 + .03 * k, fine=dots.lit(FLAME, r), glow=glow)
+    sheet(5, 6.04, -14.7, -9.7, 13.4, 18.4, fine=dots.again(s.o[n], (x, y, z + 2), 12.6), glow=.1); sheet(5, 6.24, -15, -9.4, 15.4, 21, fine=dots.disc((-12.2, 18.2), 2.7, CASK.rgb[:2], (x, y, z + 2), 12.6), glow=.1)      # the casket's end
+    dish = lambda fa, p, h: np.where(fa == 2, np.where(np.hypot(p[:, 0], p[:, 1]) > 2.2, 1, 3), 2)
+    for at_, r, half, pal, base, mat, glow in ((13.4, 3.23, .43, GOLD, 0, dish, .12), (14.3, 1.93, .53, GOLD, 2, plain, .2), (z - .7, 1.24, .72, WAX, 0, plain, .36), (z - 2.2, 1.23, .8, WAX, 0, plain, .17), (z - 3.9, 1.22, .9, WAX, 0, plain, .07)):
+        s.cyl((x, y, at_), r, half, pal, base=base, mat=mat, glow=glow, g=431); s.o[-1]["only"] = True      # (its dish and its wax have the light too)
+    s.cyl((x, y, 13.4), 3.2, .4, GOLD, base=0, mat=dish, g=430); s.cyl((x, y, 14.3), 1.9, .5, GOLD, base=2, g=430)
     s.cyl((x, y, (14.4 + z) / 2), 1.2, (z - 14.4) / 2, WAX, base=0, mat=lambda fa, p, h: np.where(fa == 2, 0, np.where(fl(angle(p) * 2 + 9) % 4 == 0, 2, 0)), g=431)
 
 

@@ -127,7 +127,7 @@ GEMS = ((0, -18.8, EMBER), (-11, -8.6, LEAFY), (12, -8.6, ICE))
 
 
 def sigil(fa, q, drawn=True):
-    """the dais' top: worn stone, a groove, a thinner one in it, the pale triangle between the crystals (drawn: with it; in fine dots it is dots.chalked's)"""
+    """the dais' top: worn stone, a groove, a thinner one in it, the pale triangle between the crystals (drawn: with it; in fine dots it is dots.cut's)"""
     x, y = q[:, 0], q[:, 1] - YC; n = hsh(fl(x / 3 + 60), fl(y / 2 + 60)); m = hsh(fl(x + 60), fl(y + 60), 5); r = np.where(n < .2 - y * .025, 1, 2.) + np.where(m < .05, 1, 0)
     a, b = np.hypot(x / 15.6, y / 8.7), np.hypot(x / 10.4, y / 6); r = np.where(np.abs(a - 1) < .06, 4, r); r = np.where((np.abs(b - 1) < .085) & (hsh(fl(angle(np.stack([x / RX, y / RY], 1)) * 2.2 + 9)) > .3), 3.4, r)
     tri = np.array([(g[0], g[1] - YC) for g in GEMS]); d = np.full(len(x), 1e9)
@@ -144,7 +144,8 @@ def magic_circle(s):
         dx, dy = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dy); top = TOP + .1 + .04 * (i % 2); R = Rz(math.degrees(math.atan2(dy, dx))); mid = (np.array(a) + b) / 2; n = np.array([dy, -dx]) / L; n = n * (1 if np.dot(n, mid - (0, YC)) > 0 else -1)
         for z0, z1, w, inn, cap in ((0, 4.2, 1.6, .3, False), (4.2, top, .9, 0, True)): s.box((*(mid - n * (inn + w)), (z0 + z1) / 2), (L / 2 + .1, w, (z1 - z0) / 2), STONE, base=1 if cap else 1.7, mat=hewn(i + 20 * cap, cap), R=R, g=80)
     E = [-10.6, -9.6, -8, -6, -4, 0, 4, 6, 8, 9.6, 10.6]
-    for a, b in zip(E, E[1:]): w = (RX - .8) * math.sqrt(1 - (max(abs(a), abs(b)) / (RY + .1)) ** 2); span(s, (-round(w), YC + a, 4), (round(w), YC + b, TOP), CHALK, sigil, base=0, g=80); s.o[-1]["fine"] = dots.chalked(placed(s.o[-1]["c"], lambda fa, q: sigil(fa, q, False)), [g[:2] for g in GEMS])
+    for a, b in zip(E, E[1:]): w = (RX - .8) * math.sqrt(1 - (max(abs(a), abs(b)) / (RY + .1)) ** 2); span(s, (-round(w), YC + a, 4), (round(w), YC + b, TOP), CHALK, sigil, base=0, g=80); s.o[-1]["fine"] = dots.cut(placed(s.o[-1]["c"], lambda fa, q: sigil(fa, q, False)), [g[:2] for g in GEMS])
+    s.box((0, YC, TOP + .02), (14, 7, .02), CHALK, glow=4., g=80); s.o[-1].update(fine=dots.glows([g[:2] for g in GEMS], dots.HUES), only=True)
     for x, y, pal in GEMS:
         cut = lambda fa, p, h: np.where(fl((angle(p) + math.pi) / math.pi * 3) % 2 == 0, -.5, .5) + np.where(p[:, 2] < -h[2] * .3, 1, 0)
         s.cyl((x, y, TOP + .1), 1.9, .12, STONE, base=4, g=81); s.cyl((x, y, TOP + 1.7), 1.45, 1.7, pal, base=1, mat=cut, g=82); s.cone((x, y, TOP + 4.1), 1.45, .7, pal, base=.3, g=82)

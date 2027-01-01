@@ -76,11 +76,17 @@ class Mesh:
 
 def drawn(o, axis, sign, p, shape, points):
     """a box's side: its picture, and its own in fine dots if the box has a "fine": a function (the box, axis, sign, the dots' places in the model, shape) -> rgba.
-    "only": there is nothing of it in the other picture"""
+    "only": there is nothing of it in the other picture. None: there is nothing in either"""
     a = paint(o, np.full(len(p), axis), p, shape)
     if "fine" not in o: return AT.add(a)
     if o.get("only"): a[..., 3] = 0
-    return AT.add(a, o["fine"](o, axis, sign, points(FINE) @ o["R"].T + o["c"], (shape[0] * FINE, shape[1] * FINE)))
+    b = o["fine"](o, axis, sign, points(FINE) @ o["R"].T + o["c"], (shape[0] * FINE, shape[1] * FINE)); return AT.add(a, b) if a[..., 3].any() or b[..., 3].any() else None
+
+
+def whole(o, a):
+    """a round one's picture; "only": there is nothing of it but in fine dots"""
+    if not o.get("only"): return AT.add(a)
+    b = a.copy(); b[..., 3] = 0; return AT.add(b, a.repeat(FINE, 0).repeat(FINE, 1))
 
 
 def grid(n, half): return -half + (np.arange(n) + .5) * 2 * half / n
@@ -97,18 +103,20 @@ def add_box(M, o, sway):
         for sg in (-1, 1):
             n = R[:, a] * sg
             if n[2] < UNDER: continue
-            nu, nv = max(1, round(2 * h[u])), max(1, round(2 * h[v])); 
+            nu, nv = max(1, round(2 * h[u])), max(1, round(2 * h[v]))
 
             def points(k):
                 gu, gv = np.meshgrid(grid(nu * k, h[u]), grid(nv * k, h[v])); p = np.zeros((nu * nv * k * k, 3)); p[:, u], p[:, v], p[:, a] = gu.ravel(), gv.ravel(), sg * h[a]; return p
-            t = drawn(o, a, sg, points(1), (nv, nu), points); q = np.zeros((4, 3)); q[:, u] = np.array([-1, 1, 1, -1]) * h[u]; q[:, v] = np.array([-1, -1, 1, 1]) * h[v]; q[:, a] = sg * h[a]
+            t = drawn(o, a, sg, points(1), (nv, nu), points)
+            if t is None: continue
+            q = np.zeros((4, 3)); q[:, u] = np.array([-1, 1, 1, -1]) * h[u]; q[:, v] = np.array([-1, -1, 1, 1]) * h[v]; q[:, a] = sg * h[a]
             M.face(c + q @ R.T, n, [(0, 0), (nu, 0), (nu, nv), (0, nv)], t, float(o["glow"]), sway)
 
 
 def add_round(M, o, sway):
     h, R, c = o["h"], o["R"], o["c"]; r, hz = h[0], h[2]; cone = o["k"] == "cone"; n = 6 if r < 1.6 else 8 if r < 5 else 14; rad = lambda z: r * (hz - z) / (2 * hz) if cone else r
     nu, nv = max(4, round(2 * math.pi * r)), max(1, round(2 * hz)); gu, gv = np.meshgrid((np.arange(nu) + .5) / nu * 2 * math.pi - math.pi, grid(nv, hz)); q = np.array([rad(z) for z in gv.ravel()])
-    p = np.stack([np.cos(gu.ravel()) * q, np.sin(gu.ravel()) * q, gv.ravel()], 1); t = AT.add(paint(o, np.zeros(len(p), int), p, (nv, nu))); k = r / (2 * hz) if cone else 0.
+    p = np.stack([np.cos(gu.ravel()) * q, np.sin(gu.ravel()) * q, gv.ravel()], 1); t = whole(o, paint(o, np.zeros(len(p), int), p, (nv, nu))); k = r / (2 * hz) if cone else 0.
     for i in range(n):
         a, b = (2 * math.pi * j / n - math.pi for j in (i, i + 1)); P, N, UV = [], [], []
         for th, z in ((a, -hz), (b, -hz), (b, hz), (a, hz)):
@@ -119,7 +127,7 @@ def add_round(M, o, sway):
     for sg in ((-1,) if cone else (-1, 1)):
         nn = R[:, 2] * sg
         if nn[2] < UNDER: continue
-        m = max(1, round(2 * r)); gu, gv = np.meshgrid(grid(m, r), grid(m, r)); p = np.stack([gu.ravel(), gv.ravel(), np.full(m * m, sg * hz)], 1); t = AT.add(paint(o, np.full(len(p), 2), p, (m, m)))
+        m = max(1, round(2 * r)); gu, gv = np.meshgrid(grid(m, r), grid(m, r)); p = np.stack([gu.ravel(), gv.ravel(), np.full(m * m, sg * hz)], 1); t = whole(o, paint(o, np.full(len(p), 2), p, (m, m)))
         ring = [(math.cos(2 * math.pi * j / n) * r, math.sin(2 * math.pi * j / n) * r, sg * hz) for j in range(n)]; M.face(c + np.array(ring) @ R.T, nn, [((x + r) / (2 * r) * m, (y + r) / (2 * r) * m) for x, y, _ in ring], t, float(o["glow"]), sway)
 
 
