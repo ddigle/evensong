@@ -780,7 +780,7 @@ func _inputs(i: int, short: Array[Crafting.Ingredient] = []) -> void:
 	var from: Array[WorldData.Chest] = Crafting.stores(r, chests)
 	var free: int = inputs_max() - inputs_shown(r)
 	for ing: Crafting.Ingredient in r.inputs:
-		var piece: ItemStack = Gear.to_enchant(inventory, ing.items()) if ing.stays else null  # R89: as worn as it is
+		var piece: ItemStack = Gear.to_enchant(inventory, ing.items(), r.rune) if ing.stays else null  # R89: as worn as it is
 		var parts: Array[Array] = parts_of(r, ing, free, raw_of(r, ing) if short.is_empty() else &"")
 		free -= parts.size() - 1
 		for part: Array in parts:
@@ -816,7 +816,8 @@ func parts_of(r: Crafting.Recipe, ing: Crafting.Ingredient, free: int, raw: Stri
 		return out
 	var there: int = Crafting.have_input(inventory, ing, from)
 	if raw.is_empty() or there > 0:
-		out.append([Crafting.shown_input(inventory, ing, from), ing.count if raw.is_empty() or free < 1 else there, ing])
+		var goes_on: ItemStack = Gear.to_enchant(inventory, ing.items(), r.rune) if r.rune > 0 and ing.stays else null  # the very one it is cut into
+		out.append([goes_on.id if goes_on != null else Crafting.shown_input(inventory, ing, from), ing.count if raw.is_empty() or free < 1 else there, ing])
 	if not raw.is_empty() and (there == 0 or free > 0):
 		var by: Crafting.Recipe = Crafting.made_here(r, ing)
 		var goes: Crafting.Ingredient = Crafting.input_of(by.inputs[0], Crafting.times_first(by, ing, inventory, from))
