@@ -8,6 +8,7 @@ extends Node2D
 ##   Flare   the one-shot strip over the raised altar (FLARE, PixelLab vfx_workbench: assets/concept/04-env/fable-structures): cells of
 ##           FLARE_CELL side by side, a cell's middle on the footprint's middle, over Config.ALTAR_RAISE_FLARE_TICKS. Only at tier 2 (it is cut to
 ##           that picture).
+## Through a camera of whole dots (MapCam.dotted) the 3D view draws both (Raise3D) and this only keeps their time.
 ## GameWorld.show_altar_raise puts one under the characters (the flare goes over them) and it frees itself when both are over. Ages advance
 ## one per physics tick (`auto_tick`; tests advance() by hand). Nothing the simulation, the wire or a save sees.
 
@@ -32,6 +33,7 @@ var from_radius: float = 0.0
 var on_start: Callable = Callable()
 ## Null: no flare (not the picture it is cut to).
 var flare: Sprite2D = null
+var whole: bool = false  # the last tier's
 ## R93: where the halo of the altar shown is from that picture's (Altar.halo_shift; invalid: right there).
 var halo_shift: Callable = Callable()
 
@@ -40,6 +42,7 @@ func _init(at: Vector2, p_radius: float, with_flare: bool) -> void:
 	name = &"AltarRaise"
 	position = at
 	radius = p_radius
+	whole = with_flare
 	material = Altar.unshaded_material()
 	if with_flare:
 		flare = Sprite2D.new()
@@ -94,7 +97,7 @@ func advance(n: int) -> void:
 	if light != null and is_instance_valid(light):
 		light.show_reach(maxf(reach(age), from_radius))
 	if flare != null:
-		flare.visible = age >= 0 and age < Config.ALTAR_RAISE_FLARE_TICKS
+		flare.visible = age >= 0 and age < Config.ALTAR_RAISE_FLARE_TICKS and not MapCam.now.dotted
 		if halo_shift.is_valid():
 			var at: Vector2 = halo_shift.call()
 			flare.offset = at
@@ -122,7 +125,7 @@ func arrives(c: Vector2i) -> int:
 
 
 func _draw() -> void:
-	if age < 0 or age >= Config.ALTAR_RAISE_RING_TICKS:
+	if age < 0 or age >= Config.ALTAR_RAISE_RING_TICKS or MapCam.now.dotted:
 		return
 	var r: float = reach(age)
 	var left: float = 1.0 - float(age) / Config.ALTAR_RAISE_RING_TICKS
