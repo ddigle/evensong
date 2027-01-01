@@ -18,6 +18,7 @@ func run() -> Array[String]:
 		check(true, "no art here: nothing else of it is asked")
 		return failures
 	_check_files()
+	_check_thin()
 	for map: int in MAPS:
 		for s: int in SEEDS:
 			_check_map(map, s)
@@ -109,6 +110,18 @@ static func _pull(at: PackedVector3Array, spot: Vector2, eye: Transform3D, lens:
 			deep += w * share[k]
 		return deep - lens.w.z / (depth.x / depth.y + lens.z.z)
 	return NAN
+
+
+## The hole about somebody behind a thing (things.gdshader) is cut in what hides him, and not in a torch's post.
+func _check_thin() -> void:
+	DeepPieces.load_all()
+	for key: StringName in [&"torch0", &"torch1", &"brazier", &"pots1"] as Array[StringName]:
+		var lot: DeepLot = DeepLot.new(Vector2i.ZERO)
+		lot.put(key, Vector3.ZERO)
+		var whole: int = 0
+		for u: Vector2 in lot.things.uv2:
+			whole += int(u.x > DeepLot.WHOLE.x / 2.0)
+		check_eq(whole, lot.things.uv2.size() if key in DeepLot.THIN else 0, "%s stays whole: %s" % [key, key in DeepLot.THIN])
 
 
 func _check_files() -> void:

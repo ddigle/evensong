@@ -9,6 +9,9 @@ const ROCK: int = 1
 const FLOOR: int = 2
 const THINGS: int = 4
 const ALL: int = 7
+## On a post so thin nobody is hidden by it: where the picture is of whole dots no hole is cut in it (things.gdshader), which left a string of crumbs.
+const THIN: Array[StringName] = [&"torch0", &"torch1"]
+const WHOLE: Vector2 = Vector2(100, 0)  ## so much more in UV2, that it is known by
 
 var square: Vector2i
 var parts: int
@@ -116,7 +119,7 @@ func put(key: StringName, at: Vector3, mirrored: bool = false, big: float = 1.0,
 		things.at.append_array(t * piece.at)
 		things.normal.append_array(Transform3D(b, Vector3.ZERO) * piece.normal)
 		things.uv.append_array(piece.uv)
-		things.uv2.append_array(piece.uv2)
+		things.uv2.append_array(piece.uv2 if key not in THIN else Transform2D(0.0, WHOLE) * piece.uv2)
 		things.tint.append_array(piece.tint)
 	for f: DeepPieces.Fire in piece.fires:
 		var fire: Fire = Fire.new()

@@ -38,7 +38,7 @@ vec3 way(vec3 d, vec3 n, float much) {
 	return normalize(n * max(d.z, 0.2) + (t * d.x + b * d.y) * much);
 }
 void fragment() {
-	if (gate_open(at, CAMERA_POSITION_WORLD)) { discard; }
+	float by = gate_by(at, CAMERA_POSITION_WORLD);
 	vec4 m = texture(land, (at.xz - frame.xy) / frame.zw);
 	bool above = UV.y * float(textureSize(atlas, 0).y) < 767.9;
 	vec4 c;
@@ -92,7 +92,8 @@ void fragment() {
 	}
 	vec3 k = COLOR.rgb;
 	if (above) k = mix(k, k / vec3(0.62, 0.60, 0.62), smoothstep(1.012, 1.022, k.r / max(k.g, 1e-4)));
-	ALBEDO = c.rgb * k;
+	if (by > 0.0 && holed(by, c.rgb, at)) { discard; }
+	ALBEDO = c.rgb * k * hole_cut(by, c.rgb, at);
 	// the rock is a frame, not a place: lit at its lip, gone two tiles further in, in whole dots. In front of a room it climbs along the look, so there it stays lit for longer.
 	vec2 q = floor(at.xz * 32.0);
 	float grain = fract(sin(dot(floor(q / 2.0), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
