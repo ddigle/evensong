@@ -121,6 +121,7 @@ class Probe:
 			var s: int = t.get("seed_said")
 			day = Newcomer.new(m, "surface", s)
 			day.to = "end"
+			day.goes_back = false
 			day.hand = "ordinary"
 			var w: String = t.get("who")
 			day.cares = w == "cares"
