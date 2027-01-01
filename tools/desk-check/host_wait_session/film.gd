@@ -4,7 +4,7 @@ extends SceneTree
 ## were last told), the guest gone a little down meanwhile, the line over his open bag, and the fight going on. The lines "FILM guest" say where he and the
 ## knives stand in each, and "bad" when the line is not there as it should be.
 const FIELD: Vector2i = Vector2i(60, 76)
-const STILL_MS: int = 4700
+const STILL_MS: int = 7000
 var _blind: bool = false
 var _main: Main
 var _who: String = "host"
