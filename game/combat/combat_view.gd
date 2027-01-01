@@ -665,6 +665,11 @@ func _sync_zones() -> void:
 			zones[z.id] = n
 		n.position = z.pos.round()
 		n.visible = not MapCam.now.dotted  # there OurRings3D draws it
+		if Sent.flies(z):
+			n.set_meta(&"flies", true)
+		elif n.has_meta(&"flies"):  # its bottle breaks
+			n.remove_meta(&"flies")
+			Glints3D.splash(entities, z.pos, Potions.Effect.HEAL)
 		var loop: StringName = SkillVfx.zone_sheet(z.kind)
 		SkillVfx.show(n.get_node(^"Sprite") as Sprite2D, loop, SkillVfx.loop_frame(loop, z.age), 0.0, 0.0, SkillVfx.scale_for(loop, z.radius))
 	for id: int in zones.keys():

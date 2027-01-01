@@ -92,6 +92,8 @@ var _now: Dictionary[int, bool] = {}
 var _foes_now: Dictionary[int, Foe] = {}
 ## The zones at the last look (one's last heal comes on the tick it ends).
 var _zones: Array[Arena.Zone] = []
+## The mists on their way (Sent): whether each is to be heard as it gets there.
+var _sent: Dictionary[int, bool] = {}
 ## The shots and bolts in flight at the last look (an arrow that ended in a wall is heard).
 var _flying: Dictionary[int, Arena.Shot] = {}
 var _spits: Dictionary[int, BossFight.Bolt] = {}
@@ -129,7 +131,15 @@ func hear(a: Arena, aloud: bool) -> void:
 		if c.done == c.spots.size() and CAST_ENDS.has(c.skill):
 			_new(_key(Thing.CAST_END, c.id), CAST_ENDS[c.skill], c.spots[c.done - 1], play)
 	for z: Arena.Zone in a.zones:
-		_new(_key(Thing.ZONE, z.id), _of(ZONES, z.kind), z.pos, _begins(z.id) and play)
+		if Sent.flies(z):
+			if not _sent.has(z.id):
+				_sent[z.id] = play and _begins(z.id)
+			continue  # its bottle has not broken
+		var begins: bool = play and (_sent[z.id] if _sent.has(z.id) else _begins(z.id))
+		_sent.erase(z.id)
+		_new(_key(Thing.ZONE, z.id), _of(ZONES, z.kind), z.pos, begins)
+		if z.kind == Arena.ZoneKind.MIST and Stuck3D.draws():
+			_new(_key(Thing.SPLASH, z.id), &"flask_break", z.pos, begins)
 	for sp: Arena.Splash in a.splashes:
 		_new(_key(Thing.SPLASH, sp.id), &"flask_break", sp.pos, play)
 	for f: Arena.Fire in a.fires:
