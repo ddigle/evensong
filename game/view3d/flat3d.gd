@@ -18,6 +18,8 @@ const SIZE: Vector2i = Vector2i(1024, 640)
 const UP_PX: int = 70
 const VIEW: Vector2 = Vector2(512.0, 288.0)  # what those are for
 const ASH_DOTS: String = "res://art/fable/ash_dots_f01.png"
+const MEADOW_DOTS: String = "res://art/fable/meadow_dots_f01.png"
+const SOIL_DOTS: String = "res://art/fable/soil_dots_f01.png"
 
 var under: SubViewport
 var above: SubViewport
@@ -110,9 +112,11 @@ func lend_signs(m: ShaderMaterial) -> void:
 
 ## To a floor above ground: the corrupted land's own dots, and those of the floor pieces of `builds`, where the flat picture has one colour for them (GroundView.run_wild,
 ## BuildView.run_paved).
-func lend_ash(m: ShaderMaterial, builds: BuildView) -> void:
+func lend_ash(m: ShaderMaterial, builds: BuildView, fields: FieldView) -> void:
 	m.set_shader_parameter(&"slabs", Walls3D.sheet() if MapCam.now.dotted else null)
 	m.set_shader_parameter(&"paved", builds.paved)
+	m.set_shader_parameter(&"tilled", fields.tilled)
+	m.set_shader_parameter(&"soil_dots", load(SOIL_DOTS) as Texture2D if MapCam.now.dotted else null)
 	m.set_shader_parameter(&"ash_fine", MapCam.now.dotted)
 	m.set_shader_parameter(&"ash_dots", load(ASH_DOTS) as Texture2D if MapCam.now.dotted else null)
 

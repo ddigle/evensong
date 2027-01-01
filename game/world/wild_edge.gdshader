@@ -1,17 +1,17 @@
 shader_type canvas_item;
-// The edge between the meadow and the corrupted land where the picture is of whole dots (GroundView.run_wild). A tile's own edge goes by the grid: single tiles were
-// beads on a string, and the flower in every one of them stood in rows. Here both paintings go right up to it, and it wanders: the place asked for is a few px off, by a
-// noise. What is near no edge, and what touches a field, stays as the tiles have it. The corrupted land itself is one colour here (ash_flat.gdshaderinc).
+// What the ground is where the picture is of whole dots (GroundView.run_wild): the tiles' own px are not shown at all. The corrupted land is one colour here, tilled soil
+// the same (ash_flat.gdshaderinc), for the floors have their dots (ash.gdshaderinc), and the meadow is nothing, for it lies under this picture (ground.gdshader; the river
+// village's painted land). The edge between the meadow and the corrupted land wanders: a tile's own goes by the grid, and single tiles were beads on a string. The place
+// asked for is a few px off, by a noise. A field keeps to its tiles, only its rim is uneven.
 #include "ash_flat.gdshaderinc"
-uniform sampler2D land : filter_nearest, repeat_disable;    // a texel a tile: red its terrain (0 meadow, 1 corrupted, between them a field), green: an edge may be near
-uniform sampler2D meadow : source_color, filter_nearest, repeat_enable;
+uniform sampler2D land : filter_nearest, repeat_disable;    // a texel a tile: red its terrain (0 meadow, 1 corrupted, between them tilled), green: an edge may be near
 // PROVISIONAL, all of these (by eye). How far it wanders (px), by a slow noise and a quick one, and over how many px those change. Together under 7: `green` knows of the
 // tiles right beside alone.
 const vec2 WANDER = vec2(5.0, 1.8);
 const vec2 OVER = vec2(19.0, 5.0);
 const float CUT = 0.42;    // under a half: a single tile is no less than it was
-const vec3 LIP = vec3(0.62, 0.72, 0.6);    // the meadow's last px where the land beyond it is nearer to the camera (right and down on the map), and the bare ground's
-// first beneath it. On its other side blades stand before the land (ash.gdshaderinc).
+const float LIP = 0.34;    // how much darker the meadow's last px is where the land beyond it is nearer to the camera (right and down on the map), and UNDER the bare
+// ground's first beneath it. On its other side blades stand before the land (ash.gdshaderinc).
 const float UNDER = 0.72;
 varying vec2 world;
 
@@ -65,26 +65,46 @@ float bad(vec2 at) {
 	return step(CUT, mix(mix(t.x, t.y, f.x), mix(t.z, t.w, f.x), f.y));
 }
 
-// A px of the corrupted land as the tiles paint it: grey, or violet.
-bool ashen(vec3 c) {
-	return c.g < c.r && c.r - c.b < 0.11;
+// How far a field's rim lies within its tiles where it ends (px): at least, and as much more by a noise. PROVISIONAL (by eye).
+const vec2 RIM_IN = vec2(0.3, 1.7);
+
+bool field(ivec2 c) {
+	return abs(terrain(c) - 0.5) < 0.3;
+}
+
+// Whether px `at` is of a field: 0 or 1.
+float tilled(vec2 at) {
+	ivec2 c = ivec2(floor(at / 16.0));
+	if (!field(c)) {
+		return 0.0;
+	}
+	vec2 f = at - vec2(c) * 16.0;
+	float rim = RIM_IN.x + RIM_IN.y * (0.5 + 0.5 * noise(at / 3.3, 5.0));
+	vec4 to = vec4(f.x, 16.0 - f.x, f.y, 16.0 - f.y) + 16.0 * vec4(float(field(c - ivec2(1, 0))), float(field(c + ivec2(1, 0))), float(field(c - ivec2(0, 1))),
+			float(field(c + ivec2(0, 1))));    // how far to each side it ends on
+	float corner = min(to.x, to.y) + min(to.z, to.w);    // a corner is round
+	return step(rim, min(min(to.x, to.y), min(to.z, to.w))) * step(rim + 2.5, corner);
 }
 
 void fragment() {
 	vec2 at = floor(world) + 0.5;
-	bool its = terrain(ivec2(floor(at / 16.0))) > 0.9;
-	if (by_edge(ivec2(floor(at / 16.0)))) {
-		float here = bad(at);
+	ivec2 c = ivec2(floor(at / 16.0));
+	bool its = terrain(c) > 0.9;
+	float here = by_edge(c) ? bad(at) : -1.0;
+	if (here > -0.5) {
 		if (here > 0.5) {
 			float over = min(min(abs(bad(at - vec2(1.0, 0.0))), abs(bad(at - vec2(0.0, 1.0)))), abs(bad(at - vec2(1.0))));
 			COLOR = vec4(ASH_FLAT * mix(UNDER, 1.0, over), ASH_SHARE);
-		} else if (here > -0.5) {
+		} else {
 			float by = max(bad(at + vec2(1.0, 0.0)), bad(at + vec2(0.0, 1.0)));
-			COLOR.rgb = textureLod(meadow, at / 512.0, 0.0).rgb * mix(vec3(1.0), LIP, max(by, 0.0));
-		} else if (its && ashen(COLOR.rgb)) {
-			COLOR = vec4(ASH_FLAT, ASH_SHARE);
+			COLOR = vec4(vec3(0.0), LIP * max(by, 0.0));
 		}
 	} else if (its) {
 		COLOR = vec4(ASH_FLAT, ASH_SHARE);
+	} else if (tilled(at) > 0.5) {
+		float over = min(min(tilled(at - vec2(1.0, 0.0)), tilled(at - vec2(0.0, 1.0))), tilled(at - vec2(1.0)));
+		COLOR = vec4(ASH_FLAT * mix(UNDER, 1.0, over), ASH_SHARE);
+	} else {
+		COLOR = vec4(vec3(0.0), LIP * max(tilled(at + vec2(1.0, 0.0)), tilled(at + vec2(0.0, 1.0))));
 	}
 }

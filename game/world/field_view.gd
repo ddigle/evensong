@@ -54,6 +54,13 @@ var crops: Dictionary[Vector2i, Sprite2D] = {}
 ## Quadrants a wet tile could not take from a watered tile (its display cell shows no soil tile): 0 in a valid world.
 var missing_quads: int = 0
 
+## View only (run_fine): a texel a tile: 0, 1 tilled, 2 watered too, for the floors that have the soil's dots (ash.gdshaderinc); null: the soil is as its tiles have it.
+## The garden that is painted in the village's land (VillageFloor.paints) is 0: watered, that is only darker.
+var tilled: ImageTexture
+var _tilled: PackedByteArray = []  # what it is given
+var _tilled_due: bool = false
+static var _shade: ShaderMaterial  # of a watered tile of that garden
+
 static var _wet_textures: Dictionary[String, Texture2D] = {}
 ## Perf (polish 1211, as the ground's packed atlas, perf [1]): the watered copies side by side in one texture, and where each part starts
 ## in it, so every wet tile's quadrants come from one texture and batch.
@@ -67,8 +74,79 @@ func setup(p_data: WorldData, p_ground: GroundView, p_entities: Node2D) -> void:
 	data = p_data
 	ground = p_ground
 	entities = p_entities
+	if tilled != null:
+		_till_all()  # first: the land may be larger than the last one
+		_send_tilled()
 	for c: Vector2i in Farming.field_cells(data):
 		update_cell(c)
+
+
+## View only: whether the soil is left to who reads the flat picture.
+func run_fine(on: bool) -> void:
+	if on == (tilled != null) or data == null:
+		return
+	tilled = null
+	if on:
+		_till_all()
+		tilled = ImageTexture.create_from_image(_tilled_now())
+	for c: Vector2i in wet:
+		_wear(c)
+
+
+func _till_all() -> void:
+	_tilled.clear()
+	_tilled.resize(data.size.x * data.size.y)
+	for y: int in data.size.y:
+		for x: int in data.size.x:
+			_till(Vector2i(x, y))
+
+
+## Whether tile `c` is another one than it was told of.
+func _till(c: Vector2i) -> bool:
+	if not data.in_bounds(c):
+		return false
+	var is_now: int = 0
+	if data.terrain_at(c) == Terrain.SOIL and not VillageFloor.paints(data, c):
+		var f: Farming.Field = Farming.field_at(data, c)
+		is_now = 2 if f != null and f.wet else 1
+	var at: int = c.y * data.size.x + c.x
+	if _tilled[at] == is_now:
+		return false
+	_tilled[at] = is_now
+	return true
+
+
+func _till_again(c: Vector2i) -> void:
+	if tilled != null and _till(c) and not _tilled_due:
+		_tilled_due = true
+		_send_tilled.call_deferred()
+
+
+func _tilled_now() -> Image:
+	return Image.create_from_data(data.size.x, data.size.y, false, Image.FORMAT_R8, _tilled)
+
+
+## At the end of the frame, once for all that changed in it.
+func _send_tilled() -> void:
+	_tilled_due = false
+	if tilled == null:
+		return
+	if Vector2i(tilled.get_size()) == data.size:
+		tilled.update(_tilled_now())
+	else:
+		tilled.set_image(_tilled_now())
+
+
+## How the watered tile `c` is drawn: its own px, or where the floors have the soil's dots nothing, but a shade on the painted garden.
+func _wear(c: Vector2i) -> void:
+	var painted: bool = tilled != null and VillageFloor.paints(data, c)
+	wet[c].visible = tilled == null or painted
+	wet[c].material = null
+	if painted:
+		if _shade == null:
+			_shade = ShaderMaterial.new()
+			_shade.shader = load("res://world/wet_shade.gdshader") as Shader
+		wet[c].material = _shade
 
 
 func clear() -> void:
@@ -85,6 +163,7 @@ func clear() -> void:
 func update_cell(c: Vector2i) -> void:
 	var f: Farming.Field = Farming.field_at(data, c)
 	_update_wet(c, f != null and f.wet)
+	_till_again(c)
 	if crops.has(c):
 		_remove(crops[c])
 		crops.erase(c)
@@ -105,6 +184,7 @@ func update_cell(c: Vector2i) -> void:
 
 ## A floor edit at vertex `v` (tilled): the wet tiles whose quadrants come from the display cells around it.
 func update_floor(v: Vector2i) -> void:
+	_till_again(v)
 	for y: int in range(v.y - 1, v.y + 2):
 		for x: int in range(v.x - 1, v.x + 2):
 			var c: Vector2i = Vector2i(x, y)
@@ -134,6 +214,7 @@ func _update_wet(c: Vector2i, on: bool) -> void:
 		patch.targets.append(Vector2(q * QUAD))
 	add_child(patch)
 	wet[c] = patch
+	_wear(c)
 
 
 ## The quadrant `q` (0/1, 0/1 = the tile's NW / NE / SW / SE quarter) of wet tile `c`: [watered texture, source rect], or
