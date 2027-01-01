@@ -93,6 +93,12 @@ func answers(_peer_id: int) -> bool:
 	return true
 
 
+## Whether anything at all has come since this was last asked (true: the transport cannot tell). Not only the session's messages: a host sends none
+## while nothing changes, but his machine still answers the connection's own pings, and one that stands still does not.
+func word_came() -> bool:
+	return true
+
+
 func pop_stats() -> Stats:
 	return Stats.new()
 

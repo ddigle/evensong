@@ -382,7 +382,7 @@ static func refusal(p: Player, slot: int, hotbar_slot: int = -1) -> String:
 		return WHY_PRAYING  # M10a
 	if p.ui_locked:
 		return WHY_PANEL
-	if busy(p):
+	if busy(p) and not p.swing_over():
 		return WHY_BUSY
 	return not_ready(p, slot)
 
