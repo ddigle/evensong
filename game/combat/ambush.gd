@@ -335,6 +335,7 @@ func _one(a: Arena, players: Array[Player], room: Rect2i, from: Vector2i) -> voi
 	h.bearer = last and not deep
 	h.fierce = Config.AMBUSH_TOGETHER.has(a.map_id)
 	h.crowd = h.fierce
+	h.untried = last
 	if h.rooted():
 		h.cooldown = h.cooldown_ticks()
 		a.add_burst(Arena.BurstKind.ROOT_DUG, at, float(Config.TILE))

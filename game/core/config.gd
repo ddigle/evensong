@@ -2103,7 +2103,9 @@ const BURST_HURTS_FOES: bool = true
 ## it does a player, each once a run, and goes on (credited to whom it runs at: he drew it there). Not a hound's leap.
 const CHARGE_HURTS_FOES: bool = true
 ## PROVISIONAL (○ docs/design/foes.md, "침이 부푼 자를 터뜨린다"; sessions too, the host decides): a root's spit that meets a bloated one on its way ends in its
-## belly, and that one swells and bursts as a killed one does (credited to whom the root spat at: he had it stand there). Past any other foe it flies on.
+## belly, and that one swells and bursts as a killed one does (credited to whom the root spat at: he had it stand there). Past any other foe it flies on, and past the last of an ambush that
+## has not begun an attack yet (HereticSim.untried): without that it was burst so, its reward given for nothing, in 21 of 80 ambushes of AMBUSH's own order (an ordinary hand that knows
+## nothing of this, silver, the new worlds).
 const SPIT_BURSTS_BLOATED: bool = true
 ## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
 ## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a
