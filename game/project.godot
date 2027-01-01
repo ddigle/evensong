@@ -224,6 +224,10 @@ look_dots={
 "type": "float",
 "value": 1.0
 }
+dots_cut={
+"type": "bool",
+"value": false
+}
 look_turn={
 "type": "vec2",
 "value": Vector2(1, 0)

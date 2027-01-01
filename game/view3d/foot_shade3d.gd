@@ -86,7 +86,7 @@ static func body_of(n: Node2D) -> Sprite2D:
 	if n is MerchantView:
 		return (n as MerchantView).body if (n as MerchantView).tall == null else (n as MerchantView).tall.body()
 	if n is BossView:
-		return (n as BossView).body
+		return (n as BossView).body if (n as BossView).tall == null else (n as BossView).tall.body()
 	return null
 
 

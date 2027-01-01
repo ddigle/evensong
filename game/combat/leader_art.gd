@@ -337,14 +337,17 @@ static func burst_ticks(out: bool) -> int:
 	return (OUT_FRAMES if out else frames(IMPACT)) * FRAME_TICKS
 
 
-## A fire bolt: its ball, and behind it, as far as it has flown (`flown` px), puffs going out.
-static func draw_bolt(ci: CanvasItem, bolt: BossFight.Bolt, flown: float, ticks: int) -> void:
+## A fire bolt: its ball, and behind it, as far as it has flown (`flown` px), puffs going out. `aside_of`: how far from its line it is seen there
+## (BossFightView.aside_of).
+static func draw_bolt(ci: CanvasItem, bolt: BossFight.Bolt, flown: float, ticks: int, aside_of: Callable) -> void:
 	var at: Vector2 = (bolt.pos - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)).round()
 	var beat: int = ticks / FRAME_TICKS + bolt.id
 	for k: int in [3, 2, 1, 0]:
 		if 5.0 + 4.0 * k > flown:
 			continue
 		var sway: Vector2 = bolt.dir.orthogonal() * [0.0, 1.0, 0.0, -1.0][(beat + k) % 4]
-		draw_fx(ci, TAIL, k + (4 if (beat + k) % 3 == 0 else 0), at - bolt.dir * (5.0 + 4.0 * k) + sway
-			+ BossFightView.moved(bolt.pos - bolt.dir * (5.0 + 4.0 * k), Config.SHOT_DRAW_LIFT_PX))
-	draw_fx(ci, BOLT, beat % frames(BOLT), at + BossFightView.moved(bolt.pos, Config.SHOT_DRAW_LIFT_PX))
+		var back: Vector2 = bolt.dir * (5.0 + 4.0 * k)
+		var off: Vector2 = aside_of.call(bolt, bolt.pos - back)
+		draw_fx(ci, TAIL, k + (4 if (beat + k) % 3 == 0 else 0), at - back + sway + BossFightView.moved(bolt.pos - back, Config.SHOT_DRAW_LIFT_PX, off))
+	var aside: Vector2 = aside_of.call(bolt, bolt.pos)
+	draw_fx(ci, BOLT, beat % frames(BOLT), at + BossFightView.moved(bolt.pos, Config.SHOT_DRAW_LIFT_PX, aside))

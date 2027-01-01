@@ -2,9 +2,10 @@ class_name Gulp
 extends RefCounted
 ## A root (HereticSim.ROOT) struck in its mouth while that is full swallows its own spit (○ 2027-01-01, docs/design/foes.md: "뿌리 아가리"): that spit does not leave it, an elite's
 ## none of the three, and does to the root itself what it would have done to a player. In the mouth: from before it, as it aims. One blow a spit: who struck
-## from there before the mouth was full has spoiled it for himself, and it opens no farther then (TallFoe), so a full one is always one to be struck.
+## from there before the mouth was full has spoiled it for himself, and on his own screen it opens no farther then (TallFoe), so a full one is always one to be struck.
 ## Who stands near strikes as he sees it open; who shoots from afar has to know when it spits next: always as long after the last.
-## Only alone so far (Arena.logging is a host's): in a session a root is what it was.
+## In a session the host alone says what is swallowed, by its own time as with every blow. Nothing is sent for it: a guest sees the attack jump to where the mouth
+## shuts (its `since`) and the burst, and knows of his own early blows himself (NetCombat._spoil).
 
 ## PROVISIONAL (by its picture: the last third of the telegraph is the last of the three before it spits): from what part of it on the mouth is full.
 const FULL_FROM: float = 2.0 / 3.0
@@ -19,19 +20,23 @@ const SHUTS: int = 8
 const CHOKES: int = 12
 
 
-## Whether the mouth of `h` is full, a tick of its telegraph's last part.
+## The tick of its telegraph from which on the mouth of `h` is full.
+static func full_at(h: HereticSim) -> int:
+	return ceili(h.telegraph() * FULL_FROM)
+
+
 static func full(h: HereticSim) -> bool:
-	return h.rooted() and h.telegraphing() and h.state_ticks >= ceili(h.telegraph() * FULL_FROM)
+	return h.rooted() and h.telegraphing() and h.state_ticks >= full_at(h)
 
 
-## Whether its mouth opens only half way: struck too early.
-static func spoiled(h: HereticSim) -> bool:
-	return h.rooted() and not h.spoiled.is_empty() and h.telegraphing()
+## Whether its mouth opens only half way on the screen of `who`, who has struck it too early. A friend beside him has his own chance, and sees it full.
+static func spoiled(h: HereticSim, who: Player) -> bool:
+	return who != null and h.rooted() and h.telegraphing() and h.spoiled.has(who.get_instance_id())
 
 
 ## A blow of the player with node instance id `by` gets through to `h` in arena `a` (hit_heretic). True: it swallows its spit, and is over that already.
 static func takes(a: Arena, h: HereticSim, by: int) -> bool:
-	if a.logging or not h.rooted() or not h.telegraphing() or not _before(h, _from(a, h, by)):
+	if not h.rooted() or not h.telegraphing() or not before(h, _from(a, h, by)):
 		return false
 	if not full(h):
 		h.spoiled[by] = true
@@ -58,5 +63,6 @@ static func _from(a: Arena, h: HereticSim, by: int) -> Vector2:
 	return p.sim_position if p != null and a.striking in [HereticSim.Struck.BY_HAND, HereticSim.Struck.HAND_SKILL] else Vector2.INF
 
 
-static func _before(h: HereticSim, at: Vector2) -> bool:
+## Whether what comes from `at` (px) comes from before it.
+static func before(h: HereticSim, at: Vector2) -> bool:
 	return at.is_finite() and at.distance_to(h.pos) > ABOVE_PX and absf(h.attack_dir.angle_to(at - h.pos)) <= deg_to_rad(WITHIN_DEG)

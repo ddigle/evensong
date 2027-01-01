@@ -1,12 +1,14 @@
 class_name Swat
 extends RefCounted
 ## A plain swing knocks a crossbow's bolt out of the air: what is in its arc as it lands, or comes into it in the `ticks` after, falls there and hurts nobody.
-## Not a root's spit (nobody has measured it), nor the leader's bolts (● R61: a boss's blows are its own), nor a flask, and no skill does it. The arena holds one
-## (Arena.swat).
+## Not a root's spit (nobody has measured it), nor the leader's bolts (● R61: a boss's blows are its own), nor a flask. Of the skills the archer's piercing arrow
+## does it, wherever it meets one on its way (meets), and flies on. The arena holds one (Arena.swat).
 
 ## PROVISIONAL (○ docs/design/combat.md; bots, 12-31): how long after a swing has landed it still takes what comes into its arc: a sword's then has about
 ## 13 ticks for a bolt that flies at who swings it.
 const TICKS: int = 6
+## PROVISIONAL (○ docs/design/combat.md): how near to a bolt a piercing arrow passes that breaks it (px): a body's half width. In a tick the two come 7 px nearer.
+const MEETS_PX: float = 8.0
 ## Off to the side it goes, from the way back (radians), one this way and the next the other.
 const ASIDE: float = 0.9
 
@@ -55,6 +57,17 @@ func step() -> void:
 ## Which way bolt `id` goes, knocked away at `at` by one whose body is at `from`.
 static func knocked(id: int, from: Vector2, at: Vector2) -> Vector2:
 	return from.direction_to(at).rotated(ASIDE if id % 2 == 0 else -ASIDE)
+
+
+## Which piercing arrow of `shots` meets `b`, where the two are now; null: none.
+func meets(shots: Array[Arena.Shot], b: BossFight.Bolt) -> Arena.Shot:
+	if ticks < 0:
+		return null
+	for s: Arena.Shot in shots:
+		if s.pierce and not s.done and s.pos.distance_to(b.pos) <= MEETS_PX:
+			b.knocked = knocked(b.id, s.pos - s.dir, s.pos)
+			return s
+	return null
 
 
 ## Whose swing takes `b`, where it is now; null: nobody's.

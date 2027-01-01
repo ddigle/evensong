@@ -35,7 +35,7 @@ void fragment() {
 	float h = hash3(floor(here * 16.0 * look_grains() - out_way * 0.4 + 0.01));
 	ivec2 dot_ = ivec2(FRAGCOORD.xy) % 4;
 	float hole = slim > 0.5 ? body_at(w, CAMERA_POSITION_WORLD, hero) * step(UV2.y, 1.5) : window_at(w, CAMERA_POSITION_WORLD, hero);
-	if (h < gone || UV2.x > grown || hole > (bayer[dot_.y * 4 + dot_.x] + 0.5) / 16.0) {
+	if (h < gone || UV2.x > grown || (look_dots > 1.5 ? opens(hole, h, w) : hole > (bayer[dot_.y * 4 + dot_.x] + 0.5) / 16.0)) {
 		discard;
 	}
 	vec3 c = COLOR.rgb * tint * (1.0 + grain * (h * 2.0 - 1.0));

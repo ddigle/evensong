@@ -447,6 +447,7 @@ func _check_held() -> void:
 		check(item.is_empty() or Config.THIEF_GEAR.has(item) or ItemDB.get_def(item) != null, "%s is an item" % item)  # his daggers are the trial's alone
 		check_eq(TallActs.held(cls, item), row[2], "a %s's figure with %s in his hand" % [cls, item])
 	_check_better()
+	_check_worn()
 	var lit: StringName = Element.variant(&"sword_t2", Element.FIRE)
 	check_eq(TallActs.held("paladin", lit), &"silver", "with an element on it too (%s)" % lit)
 	var s: TallSheet = armed()
@@ -508,6 +509,31 @@ static func bodied() -> Dictionary:
 
 static func bare(of: Dictionary) -> TallSheet:
 	return TallSheet.made(ImageTexture.create_from_image(Image.create_empty(PIC.x, 30 * PIC.y, false, Image.FORMAT_RGBA8)), of, "test")
+
+
+## What he has on is not what he holds, though both are of iron: a sheet with it is seen as the one without, whatever is in his hand.
+func _check_worn() -> void:
+	var seen: Array[Array] = []
+	for worn: Array in [[], ["top:iron", "top:silver", "top:hide", "hat:iron", "hat:silver", "top:iron@armed", "top:iron@torch", "hat:iron@torch"]]:
+		var of: Dictionary = bodied()
+		of["layers"] += worn
+		var all: Array = of["anims"]["sword"]["cells"]["body:armed"]
+		for m: String in of["anims"]:
+			for l: String in worn:
+				of["anims"][m]["cells"][l] = all.duplicate(true)
+		var s: TallSheet = bare(of)
+		if not check(s != null, "one with %s is taken" % [worn]):
+			return
+		var v: TallView = add_node(TallView.new()) as TallView
+		v.take(s)
+		var rows: Array = []
+		for m: StringName in s.moves:
+			for hand: StringName in [&"none", &"basic", &"iron", &"silver", &"torch", &"watering_can", &"hide"]:
+				v._choose(s.moves[m], hand)
+				rows.append([m, hand, s.moves[m].shows(hand), s.always(hand), v._on.duplicate()])
+		seen.append(rows)
+		_end(v)
+	check(seen[0].size() == 21 and seen[0] == seen[1], "what is seen with things to wear in the sheet: %s, without them %s" % [seen[1], seen[0]])
 
 
 ## A tool that is no weapon of his class, by its tier; where a movement has none of that one, the basic one.

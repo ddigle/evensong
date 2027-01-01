@@ -2,7 +2,7 @@ class_name TallSheet
 extends RefCounted
 ## View only (● R124): the pictures of one figure for the turned look (MapCam.dotted), which shows them dot for dot: a dot of theirs is one of the
 ## picture's, a quarter of a px of the game's, 64 to a tile. They are art/tall/<name>.png and .json: a class's by its own, "foe_knife" and "foe_knife_elite" (every
-## HereticSim kind), "farmer" (every Villagers id) and "merchant". This repository has none (● R124: they stay out of
+## HereticSim kind), "farmer" (every Villagers id), "merchant", and "boss_leader" and "boss_saint". This repository has none (● R124: they stay out of
 ## it): who is without them keeps his small body, and one alone may have them.
 ##
 ## The json (every measure in dots):
@@ -17,6 +17,8 @@ extends RefCounted
 ##                  without the better weapon has "basic"'s; of what it has none at all, its hand is empty (but in a movement that has "body:armed" alone he is seen
 ##                  with his weapon, whatever he holds). "glow:iron", or "glow" that is always there: the dots
 ##                  that shine by themselves, by night too (a lantern's panes, a torch's flame); as dark as they are by day
+##                  "top:iron", "hat:silver" and the like are what he has on, over "body"; "top:iron@torch" over "body:torch". The iron is not that in his hand.
+##                  None of it is shown yet
 ##   rows           8: it has pictures of its own to the left too, in all of anims, and nothing of it is mirrored; without it, it has five of them, or three
 ##   anims          by name; "idle" there must be, "walk" and "run" each stands in for the other, and idle for both. What it does goes by TallActs.SHOWN, and
 ##                  by "dash", "drink", "hurt", and "down", or "death" where that is not; of what it has not, it stands. Of each:
@@ -36,9 +38,9 @@ extends RefCounted
 ## The rows: the side, the front, the back; and, or it stands in one of those on the diagonals too, the front and the back turned half aside. The side and the two
 ## diagonals look to the right, and are mirrored for the left; a movement may have one row alone (a fall), the same whichever way it looks, or of a figure with eight
 ## two, the front turned to the right and to the left (its work); or, of eight, after those five come the left side, the front turned to the left and the back turned
-## to the left, for a figure whose two sides are not alike. A cell is no larger than Cards3D.TALL round the foot, of all but the classes than Cards3D.MIDDLE.
+## to the left, for a figure whose two sides are not alike. A cell is no larger than Cards3D.TALL round the foot, of all but the classes and the bosses than Cards3D.MIDDLE.
 ## A foe's movements are "attack", which there must be, with "lands": its frames before that are his raised arm, held till the blow; "hurt", "death", and "charge"
-## and "stun" of who does that (TallFoe). "back:load", "front:load": the load of one who carries it off. The village's: "talk", "work", "pray" (TallFolk).
+## and "stun" of who does that (TallFoe). "back:load", "front:load": the load of one who carries it off. A boss's: TallBoss. The village's: "talk", "work", "pray" (TallFolk).
 
 const DIR: String = "res://art/tall/"
 const DOT: float = 1.0 / MapCam.DOTS_PX
@@ -51,6 +53,7 @@ const RUN: StringName = &"run"
 const BODY: StringName = &"body"
 const ARMED: StringName = &"body:armed"
 const GLOW: String = "glow"
+const WORN: PackedStringArray = ["top", "hat"]
 ## The weapon of its class as the smith leaves it (Gear.tier), and a hand with nothing in it.
 const NONE: StringName = &"none"
 const BASIC: StringName = &"basic"
@@ -127,14 +130,19 @@ var reads: bool = false  # asked for, and not come yet: spot() finds nothing til
 var _spots: Dictionary[Array, Vector2] = {}
 
 
-## What in its hand layer `l` belongs to; &"": it is always there, or a body.
+## What in its hand layer `l` belongs to; &"": it is always there, or a body, or what he has on.
 static func kind_of(l: StringName) -> StringName:
-	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") and not is_body(l) else &""
+	return StringName(String(l).get_slice(":", 1)) if String(l).contains(":") and not is_body(l) and not is_worn(l) else &""
 
 
 ## Whether layer `l` is all of him, of which one alone is seen (Move.body).
 static func is_body(l: StringName) -> bool:
 	return String(l).get_slice(":", 0) == String(BODY)
+
+
+## Whether layer `l` is what he has on.
+static func is_worn(l: StringName) -> bool:
+	return WORN.has(String(l).get_slice(":", 0))
 
 
 ## Whether layer `l` shines by itself.
@@ -147,11 +155,16 @@ static func of(class_id: String) -> TallSheet:
 	return named(Thief.look(class_id))
 
 
-## The one in art/tall/ by this name, or null: of all but the classes it has to go into a cell of Cards3D.MIDDLE.
+## The one in art/tall/ by this name, or null: of all but the classes and the bosses it has to go into a cell of Cards3D.MIDDLE.
 static func named(who: String) -> TallSheet:
 	if not _known.has(who):
-		_known[who] = _read(who, not Config.CLASSES.has(who))
+		_known[who] = _read(who, not in_large(who))
 	return _known[who]
+
+
+## Whether `who` is drawn in a cell of Cards3D.TALL: a class or a boss.
+static func in_large(who: String) -> bool:
+	return Config.CLASSES.has(who) or TallBoss.SHEETS.find_key(who) != null
 
 
 ## Has the pictures of `classes` read on another thread, before the first of them comes: a friend's would hold up the frame in which he does.
