@@ -2,8 +2,9 @@ class_name HeldBlow
 extends RefCounted
 ## The attack held down while he walks (docs/design/combat.md, "누른 채 다가가기", ○): his next basic blow by hand waits, and he walks on, for as long as it would
 ## meet nobody and nothing. A blow holds the feet till it ends (Config.ACTION_LOCKS_MOVEMENT) and a held button began the next one in the same tick, so who held
-## it from three tiles off stood where he was and cut the air, and never came to one that keeps its distance.
-##   not      a press (it swings at once, as ever), nor the button held while he stands still
+## it from three tiles off stood where he was and cut the air, and never came to one that keeps its distance. Who clicks as fast as he can did the same: a click
+## so soon after the last one (MASH_TICKS) is the button held on.
+##   not      a click by itself (it swings at once, as ever), nor the button held while he stands still
 ##   nor      what flies (a bow, a staff), nor what is no weapon (an axe, a hoe)
 ## Asked by the machine whose hand it is as it makes its frame (Player.make_frame): of a frame without a blow nobody else hears, so no rule and no wire knows.
 
@@ -13,13 +14,26 @@ const WATCH_TICKS: int = 6
 const SPARE_PX: float = 2.0
 ## Farther off than this (px) nobody is watched: no weapon by hand reaches half of it.
 const NEAR_PX: float = 80.0
+## PROVISIONAL: a click less than this after the one before (ticks) is no blow he timed: the quickest of them lasts longer.
+const MASH_TICKS: int = 24
 
 static var off: bool = false  # the tests and the bots: as it was
 
 var _walks: Dictionary[int, PackedVector2Array] = {}  # by a foe's id, an animal's below 0: where it was, the oldest first
+var _since: int = MASH_TICKS  # ticks since he clicked
+var _mashes: bool = false
 
 
-## A tick of his, his feet at `at`; `a`: the fight of his map while the button is held, else null.
+## A tick of his hand; `clicks`: the button went down in it. Whether the last click was the button held on, and that not long ago.
+func mashes(clicks: bool) -> bool:
+	_since = mini(_since + 1, MASH_TICKS)
+	if clicks:
+		_mashes = _since < MASH_TICKS
+		_since = 0
+	return _mashes and _since < MASH_TICKS
+
+
+## A tick of his, his feet at `at`; `a`: the fight of his map while the button is held or mashed, else null.
 func watch(a: Arena, at: Vector2) -> void:
 	var walks: Dictionary[int, PackedVector2Array] = {}
 	if a == null:

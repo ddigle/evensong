@@ -785,6 +785,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_keys_taken = -1
 	_hold_taken = use_held and (_press_taken or carrying_altar or (_hold_taken and not use_pressed))
 	use_pressed = use_pressed and not _press_taken
+	var mashes: bool = held_blow.mashes(use_pressed)
 	_press_taken = false
 	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
 	# as pressed, so a refusal still shows).
@@ -869,7 +870,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	var free: bool = vitals.alive() and not mid_action()
 	var may_drink: bool = free or vitals.alive() and swing_over()
 	var selected: ItemStack = inventory.selected_stack()
-	var fight: Arena = arena_provider.call() if use_held and arena_provider.is_valid() else null
+	var fight: Arena = arena_provider.call() if (use_held or mashes) and arena_provider.is_valid() else null
 	held_blow.watch(fight, sim_position)
 	throw_cell = TorchThrow.aimed(sim_position, mouse) if (_click_far if use_pressed else throws_far) and selected != null \
 			and selected.id == TorchThrow.TORCH and data != null and vitals.alive() and not carrying_altar and not ui_locked else TorchThrow.NOWHERE
@@ -999,7 +1000,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif free and gear_on and (use_pressed or use_held) and Gear.unusable(selected):
 		if use_pressed:
 			gear_refused.emit("use", Gear.WHY_BROKEN)  # M7a, Config.GEAR_BROKEN_UNUSABLE
-	elif free and (use_pressed or (use_held and not _hold_taken and Config.ACTION_REPEAT_WHILE_HELD and not (f.dir != Vector2i.ZERO and held_blow.waits(fight, self, selected, f.aim, aim_cell)))):
+	elif free and (use_pressed or (use_held and not _hold_taken and Config.ACTION_REPEAT_WHILE_HELD)) \
+			and not ((mashes or not use_pressed) and f.dir != Vector2i.ZERO and held_blow.waits(fight, self, selected, f.aim, aim_cell)):
 		var why_use: Array[String] = []
 		var anim: int = WorldItems.use_action(sim_position, inventory, inventory.selected, aim_cell, why_use)
 		if anim >= 0:

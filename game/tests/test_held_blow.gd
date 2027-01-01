@@ -12,6 +12,7 @@ var _begun: int = 0
 
 func run() -> Array[String]:
 	_check_walks_up()
+	_check_mashes()
 	_check_keeps_off()
 	_check_as_ever()
 	_check_what_stands()
@@ -68,6 +69,23 @@ func _check_walks_up() -> void:
 				check(more == 1 and far <= Combat.attack_for(id).reach and far > Combat.attack_for(id).reach - 3.0, "%s: one more, and that as he comes to it (%d, %.1f px)" % [id, more, far])
 			_gone(p)
 	HeldBlow.off = false
+
+
+## Clicks one upon another are the button held on; one by itself is a blow, whoever is there.
+func _check_mashes() -> void:
+	for every: int in [10, HeldBlow.MASH_TICKS - 1, HeldBlow.MASH_TICKS, 60] as Array[int]:
+		var a: Arena = K.kind_arena(C.open_world(Vector2i(30, 20)))
+		var p: Player = _hand(a, &"sword")
+		var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(80, 0))
+		for t: int in 125:
+			p.begin_tick()
+			p.tick_controls(Vector2i.RIGHT, Combat.body_centre(foe.pos), true, t % every == 0, false, TICK)
+		var far: float = foe.pos.distance_to(p.sim_position)
+		if every < HeldBlow.MASH_TICKS:
+			check(_begun == 2 and far <= Combat.attack_for(&"sword").reach, "a click every %d ticks: the first, and one as he comes to it (%d, %.1f px)" % [every, _begun, far])
+		else:
+			check_eq(_begun, 3, "a click every %d ticks: a blow each time he can" % every)
+		_gone(p)
 
 
 ## One that backs off as he comes: not while it would be out of his reach by then, and as soon as it stands.
