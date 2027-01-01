@@ -1232,7 +1232,8 @@ const DOWN_LIGHT: String = "빛이 끝나면 이 자리에서 일어납니다"
 const DOWN_RISING: String = "동료가 나를 일으키고 있습니다"
 const DOWN_REVIVE: String = "소생"
 const DOWN_GIVE_UP: String = "포기하고 제단으로"
-const DOWN_WAKE: String = "제단에서 깨어나기"
+## Nobody can come: F held only saves the wait (then the five seconds of DEAD). In the words of DOWN ("제단에서 깨어나기") a judge could not tell waiting from pressing.
+const DOWN_WAKE: String = "기다리지 않고 제단으로"
 ## A cleric in the circle with somebody to pray with; the second while the faith does not reach (F would be refused). PROVISIONAL words.
 const PROMPT_PRAY: String = "기도 시작"
 const PROMPT_PRAY_SHORT: String = "기도 시작 · 신앙 {have}/{need}"
