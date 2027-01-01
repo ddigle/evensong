@@ -86,4 +86,24 @@ func _check_walls() -> void:
 			check((w._pos[i].z > w._pos[i + 1].z) == east, "and the right way round")
 		check(is_equal_approx(long, 36.0) and w._pos.size() == 18, "all along it, a piece for each tile (%s)" % long)
 		w.free()
+	# where grass grows before a wall it stands at its foot, in front of the stone and lit as the ground is; gone with it
+	var data: WorldData = WorldData.new(Vector2i(8, 8))
+	data.map_id = Config.MAP_SURFACE
+	var builds: BuildView = BuildView.new()
+	builds.data = data
+	var made: Walls3D = Walls3D.new()
+	made.builds = builds
+	made._grass(Vector2i(3, 5), 3, Vector3(3.0, 0.0, 5.0), Vector3(4.0, 0.0, 5.0), 0.0, Config.TILE)
+	check(made._lawn[Vector2i(3, 5)] and made._pos.size() == 6 and made._nrm[0] == Vector3.UP, "grass at its foot")
+	made.follow(1)
+	check(made._lawn.has(Vector2i(3, 5)), "it stays while it grows there")
+	data.set_value(WorldData.Layer.FLOOR, Vector2i(3, 5), Terrain.ASH)
+	made.follow(1)
+	check(made._lawn.has(Vector2i(3, 5)), "nobody looks while the world is the same")
+	made.follow(2)
+	check(not made._lawn.has(Vector2i(3, 5)), "burnt: the wall is made anew without it")
+	made._grass(Vector2i(3, 5), 3, Vector3(3.0, 0.0, 5.0), Vector3(4.0, 0.0, 5.0), 0.0, Config.TILE)
+	check(made._pos.size() <= 6 and not made._lawn[Vector2i(3, 5)], "none on burnt land")
+	made.free()
+	builds.free()
 	MapCam.use(MapCam.OLD)

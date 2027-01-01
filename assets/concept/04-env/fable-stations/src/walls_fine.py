@@ -1,5 +1,5 @@
 """The built walls and doors where the picture is of whole dots (view "ma", MapCam.dotted), four dots to a px: the tops, the faces and the doors of
-build_fine_f01.png drawn anew. Its floors stay finer.py's (hd2d-dungeon/src). The sheet's layout is build_f01.png's (game/world/build_view.gd).
+build_fine_f01.png drawn anew, and the grass at a wall's foot (after the faces: Walls3D.GRASS). Its floors stay finer.py's (hd2d-dungeon/src). The sheet's layout is build_f01.png's (game/world/build_view.gd).
 A wall has no black line round it: its edges are its own stones, some chipped. Every pattern comes round after 3 tiles across (the tops' after 2 down).
 Run after finer.py: uv run --with pillow --with numpy python assets/concept/04-env/fable-stations/src/walls_fine.py [--copy]"""
 import sys
@@ -13,9 +13,12 @@ SHEET = HERE.parent / "build_fine_f01.png"
 GAME = HERE.parents[4] / "game/art/fable/stations/build_fine_f01.png"
 T = 64  # a tile, dots
 TOPS, FACES, DOORS = 0, 512, 608
+EDGE = 0.55  # dots of a tile's edge that Walls3D cuts off (its -0.13 px): the joints that lie there are as much broader
 STONE = [np.array(c, float) for c in ((66, 52, 50), (84, 68, 63), (101, 84, 76), (118, 100, 88), (136, 117, 101), (156, 136, 115), (178, 157, 130))]
-MORTAR, GAP = np.array((58, 45, 45), float), np.array((38, 29, 31), float)
-MOSS = [np.array(c, float) for c in ((62, 72, 40), (82, 94, 48), (108, 118, 58))]
+MORTAR, GAP = np.array((70, 56, 53), float), np.array((48, 37, 38), float)
+GRASS = [np.array(c, float) for c in ((60, 62, 25), (82, 84, 32), (106, 108, 41), (130, 132, 51), (160, 162, 66))]
+# What is greener than it is red has the meadow's tint in the game (zone.gdshaderinc leafy(), Walls3D's `reddest`): the grass, whose middle is the meadow's own, not the moss.
+MOSS = [np.array(c, float) for c in ((74, 72, 40), (96, 93, 49), (122, 117, 62))]
 WOOD = [np.array(c, float) for c in ((58, 32, 28), (82, 46, 34), (104, 61, 40), (126, 78, 48), (150, 98, 60))]
 IRON = [np.array(c, float) for c in ((44, 42, 48), (72, 70, 76), (106, 104, 108), (146, 142, 140))]
 
@@ -45,6 +48,10 @@ def lay(w, h, stones, seed, base, gap=1.5, soft=4.0):
         for off in (-w, 0, w):
             cx, cy, hw, hh = (x0 + x1) / 2 + off, (y0 + y1) / 2, (x1 - x0) / 2 - gap, (y1 - y0) / 2 - gap
             dx, dy = xx - cx, yy - cy
+            if y0 % T == 0:  # a tile's edge: the same joint on both sides of it
+                cy, hh = cy + EDGE / 2, hh - EDGE / 2; dy = yy - cy
+            if y1 % T == 0:
+                cy, hh = cy - EDGE / 2, hh - EDGE / 2; dy = yy - cy
             if cx + hw < -3 or cx - hw > w + 3:
                 continue
             k = min(soft, hw, hh)
@@ -168,7 +175,7 @@ def faces():
     w = 3 * T
     out = np.zeros((96, 12 * T, 4)); out[..., 3] = 255
     for kind in range(4):  # BuildView.Face: LONE, LEFT_END, MIDDLE, RIGHT_END
-        img, best = lay(w, 96, courses(w, ROWS, 11, 38), 110, 2.5, 1.5, 4.0)
+        img, best = lay(w, 96, courses(w, ROWS, 11, 38), 110, 2.6, 1.25, 4.0)
         parts = []
         for k in range(3):
             one, b = img[:, k * T:(k + 1) * T].copy(), best[:, k * T:(k + 1) * T].copy()
@@ -180,6 +187,26 @@ def faces():
         whole, b = np.concatenate([p[0] for p in parts], 1), np.concatenate([p[1] for p in parts], 1)
         finish(whole, b, 150)
         out[:, kind * w:(kind + 1) * w, :3] = whole
+    return out
+
+
+def grass():
+    """Blades in tufts at a wall's foot, a round of 3 tiles, seen through between them."""
+    w = 3 * T
+    out = np.zeros((96, w, 4))
+    r = np.random.default_rng(31)
+    thick = noise(w, 1, 15, 32)[0]
+    for _ in range(330):
+        x = int(r.integers(0, w))
+        if thick[x] < r.uniform(0.28, 0.75):
+            continue
+        tall, lean, tone = r.uniform(4, 9) + 9 * max(thick[x] - 0.45, 0) * r.uniform(0.4, 1.8), r.uniform(-0.32, 0.32), r.integers(0, 2)
+        for i in range(int(tall)):
+            y, at = 95 - i, int(np.floor(x + lean * i * (0.5 + i / tall) + 0.5)) % w
+            c = GRASS[min(int(tone + i / tall * 3.2), 4)]
+            out[y, at, :3], out[y, at, 3] = c, 255
+            if i < tall * 0.45:
+                out[y, (at + 1) % w, :3], out[y, (at + 1) % w, 3] = GRASS[max(int(tone + i / tall * 3.2) - 1, 0)], 255
     return out
 
 
@@ -267,6 +294,7 @@ if __name__ == "__main__":
     im = np.array(Image.open(SHEET).convert("RGBA")).astype(float)
     im[TOPS:TOPS + 6 * T] = tops()
     im[FACES:FACES + 96, :12 * T] = faces()
+    im[FACES:FACES + 96, 12 * T:15 * T] = grass()
     im[DOORS:DOORS + 96, :8 * T] = doors()
     Image.fromarray(np.clip(np.round(im), 0, 255).astype(np.uint8)).save(SHEET, optimize=True)
     if "--copy" in sys.argv:
