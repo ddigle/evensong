@@ -15,6 +15,11 @@ var _anim: int = -1
 var _tick: int = 0
 
 
+## The one that is to be seen of `c`, whose strokes these are: his sheet may have but the cut (&""), and a small body has no other.
+func seen_on(c: Character) -> StringName:
+	return shows if c.tall != null and c.tall.sheet.moves.has(shows) else &""
+
+
 ## `p` is seen as he is now, `now` by a clock of game ticks.
 func see(p: Player, now: int) -> void:
 	shows = &""
