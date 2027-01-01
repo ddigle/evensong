@@ -144,7 +144,7 @@ void fragment() {
 	}
 	ALPHA = t.a > 0.5 ? 1.0 : 0.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
-	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at(wp, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
+	float seen_ = IN_SHADOW_PASS ? 0.0 : window_through(wp, CAMERA_POSITION_WORLD, hero, true);    // the player behind it shows
 	if (look_dots > 1.5 ? far_open(gone_k, FRAGCOORD.xy) || opens(seen_, t.r, wp) : far_open(max(gone_k, seen_), FRAGCOORD.xy)) discard;
 	if (!IN_SHADOW_PASS) {
 		vec4 a = rule_a[row];
