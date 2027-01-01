@@ -393,6 +393,7 @@ func _check_steps(view: View3D, where: String) -> void:
 				seen.append(View3D.eased)
 				check(view.env.glow_enabled == (glows and View3D.eased < View3D.DOT_CHEAP) and View3D.cheap() == (View3D.eased >= View3D.DOT_CHEAP), "%s: step %d and the glow" % [where, View3D.eased])
 				check(MapCam.larger == (MapCam.LARGER if View3D.eased == View3D.DOT_LARGER else 1.0), "%s: step %d and the dots" % [where, View3D.eased])
+				check_eq(View3D.cuts_dots(), View3D.eased < View3D.DOT_PLAIN, "%s: step %d and the leaves' halves" % [where, View3D.eased])
 		check_eq(seen, range(last + 1).filter(func(step: int) -> bool: return view.delve == null or step != View3D.DOT_PLAIN), "%s: %s, one step after the other" % [where, window])
 		View3D.eased = 0
 		view._ease_begin()
@@ -403,9 +404,9 @@ func _check_steps(view: View3D, where: String) -> void:
 	View3D.eased = 0
 	View3D.eased_when.clear()
 	View3D.low = true
-	check(not view.env.glow_enabled and MapCam.larger == MapCam.LARGER, "%s: the light picture has it all" % where)
+	check(not view.env.glow_enabled and not View3D.cuts_dots() and MapCam.larger == MapCam.LARGER, "%s: the light picture has it all" % where)
 	View3D.low = false
-	check(view.env.glow_enabled == glows and MapCam.larger == 1.0, "%s: and back" % where)
+	check(view.env.glow_enabled == glows and View3D.cuts_dots() and MapCam.larger == 1.0, "%s: and back" % where)
 	MapCam.fit(MapCam.PICTURE)
 	view._ease_begin()
 

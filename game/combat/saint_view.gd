@@ -18,6 +18,8 @@ const ROOT_UP_FRAME: int = 2
 ## IMPL: a scatter's blob is seen falling this many ticks, from this high (px).
 const DROP_TICKS: int = 24
 const DROP_HEIGHT_PX: float = 96.0
+## PROVISIONAL (not seen in a window yet): how high over the way from his hand to where it lands a thrown blob goes, in the middle of it.
+const THROW_HEIGHT_PX: float = 48.0
 ## IMPL: the cross's warning: the dots' spacing along a beam's two edges and its middle line.
 const LINE_DOT_PX: float = 3.0
 ## IMPL: what fills each warning up as its blow comes (the slam's circle, the beams' strips, the scatter's circles).
@@ -68,6 +70,10 @@ func _init() -> void:
 	add_child(ward)
 
 
+func who() -> StringName:
+	return BossSim.SAINT
+
+
 func _make_light() -> PointLight2D:
 	var l: PointLight2D = TorchLight.make(Config.SAINT_LIGHT_RADIUS_PX, Config.SAINT_LIGHT_ENERGY, Vector2(0.0, -HALO_UP))
 	l.color = Config.SAINT_LIGHT_COLOR
@@ -114,7 +120,7 @@ func _draw_ward() -> void:
 			ward.draw_rect(Rect2(at.round(), Vector2(2, 2)), WARD)
 	if ward_ticks > 0:
 		var share: float = float(ward_ticks) / Config.SAINT_WARD_SHOW_TICKS
-		var middle: Vector2 = Vector2(0.0, -BossView.FEEL_BODY_UP)
+		var middle: Vector2 = Vector2(0.0, -middle_up())
 		BossFightView._ring(ward, middle, WARD_RING_PX + 8.0 * share, WARD, 2.0)
 		BossFightView._ring(ward, middle, WARD_RING_PX + 8.0 * share - 1.0, Color(WARD, 0.5), 2.0)
 
@@ -145,15 +151,30 @@ static func slams(b: BossSim) -> bool:
 	return b.state == BossSim.State.ATTACK and b.attack == BossSim.Attack.SLAM and not b.stunned() and b.state_ticks < BossSim.strike_tick(b.attack)
 
 
-## Over the figures: the scatter's blobs coming down on their circles.
-static func draw_above(ci: CanvasItem, fight: BossFight) -> void:
+## Over the figures: the scatter's blobs coming down on their circles, or, of one whose hand is known (BossFightView.thrown), from there.
+static func draw_above(ci: CanvasItem, fight: BossFight, thrown: Dictionary[int, Vector3]) -> void:
 	for c: BossFight.Circle in fight.circles:
-		if not c.pool or c.erupted or c.left() > DROP_TICKS:
+		var from: Vector3 = thrown.get(c.id, Vector3.INF)
+		var seen: Vector3 = blob_at(c, from)
+		if seen == Vector3.INF:
 			continue
-		var share: float = float(c.left()) / DROP_TICKS
-		var high: float = DROP_HEIGHT_PX * share * share
-		var at: Vector2 = (c.pos - Vector2(0.0, high)).round() + BossFightView.moved(c.pos, high)
+		var on: Vector2 = Vector2(seen.x, seen.y)
+		var at: Vector2 = (on - Vector2(0.0, seen.z)).round() + BossFightView.moved(on, seen.z)
 		_frame(ci, SaintArt.DROP, SaintArt.strip(SaintArt.DROP), SaintArt.fx_frame(SaintArt.DROP, c.age) % SaintArt.fx_frames(SaintArt.DROP), at)
+
+
+## The place on the ground under circle `c`'s blob and how high it is over that (px); INF: it is not in the air. `from`: the same of the hand it left (INF: it
+## only comes down).
+static func blob_at(c: BossFight.Circle, from: Vector3) -> Vector3:
+	if not c.pool or c.erupted:
+		return Vector3.INF
+	if from != Vector3.INF:
+		var t: float = inverse_lerp(BossSim.picture_blow_tick(BossSim.Attack.SCATTER), c.telegraph, c.age)
+		return from.lerp(Vector3(c.pos.x, c.pos.y, 0.0), t) + Vector3(0.0, 0.0, THROW_HEIGHT_PX * 4.0 * t * (1.0 - t))
+	if c.left() > DROP_TICKS:
+		return Vector3.INF
+	var share: float = float(c.left()) / DROP_TICKS
+	return Vector3(c.pos.x, c.pos.y, DROP_HEIGHT_PX * share * share)
 
 
 ## A beam's warning: its two edges and its middle line, the middle's dots running out, and its strip filling up from the body (full: it strikes).
