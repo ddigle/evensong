@@ -68,12 +68,13 @@ float awning_gone(vec3 w) {
 }
 // PROVISIONAL (by eye): what is left of the light of a wall or a roof just where it is cut.
 const float SAWN = 0.3;
+const vec2 GOES = vec2(0.3, 0.7);    // PROVISIONAL (by eye): between these of veil_k a house goes: in a few steps, for one who stops in them looks into an empty house without a roof
 // Where the picture is of whole dots: how many of them the point `w` lies within what is left out (below 0: so many before it). By a net of dots a roof's edge was worm-eaten,
 // and a house that gives way a grey gauze. So the window has a clean edge, a house goes from its ridge down, and the stall's cloth is drawn aside.
 float house_out(vec3 w, vec3 eye) {
 	float out_ = (house_near(w, eye, veil_b) - 0.5) * WINDOW_EDGE * WINDOW_.x * 64.0;
 	int i = int(veil_b / 4.0) - 1;
-	if (veil_k > 0.02 && i >= 0) { out_ = max(out_, (w.y - mix(WT[i] + 0.1, WG[i] - 0.1, veil_k)) * 64.0 * length(LOOK_FROM.xz)); }
+	if (veil_k > GOES.x && i >= 0) { out_ = max(out_, (w.y - mix(WT[i] + 0.1, WG[i] - 0.1, smoothstep(GOES.x, GOES.y, veil_k))) * 64.0 * length(LOOK_FROM.xz)); }
 	float cloth = awning_gone(w);
 	if (cloth > 0.0) { out_ = max(out_, (cloth * 2.1 * STALL.z - (w.x - STALL.x + STALL.z)) * 64.0); }
 	return out_;
