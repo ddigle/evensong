@@ -1,7 +1,7 @@
 class_name Weather3D
 extends Node3D
 ## View only: the rain over the surface (Weather): streaks that fall round the look (rain.gdshader moves them), splashes where
-## drops meet the ground, sheets of fog,
+## drops meet the ground and feet come down in the water that stands there, sheets of fog,
 ## and in a wind lines that run with it and leaves along the ground. The wet ground and its puddles are ground.gdshader's (`wet`), the wind in grass and trees card's and solid's (`gale`); how
 ## the light, the fog and the leaves change is View3D's.
 
@@ -13,9 +13,15 @@ const GUST_PIECES: int = 18
 ## A wind under this is the rain's own: no lines, no leaves along the ground.
 const BLOWS_AT: float = 0.4
 const LEAVES: int = 150
-const SPLASHES: int = 150
+const SPLASHES: int = 200  ## so many that none is taken anew before a foot's is over (splash.gdshader, LASTS_FOOT)
 const SPLASHES_A_SECOND: float = 430.0
 const SPLASH_REACH: Vector2 = Vector2(17.0, 15.0)
+## How high the drops fly that a foot throws up (splash.gdshader), how far ahead of his middle it comes down and how far to one side and then the other (px); who came
+## further than this in one picture was put there.
+const FOOT_HIGH: Vector2 = Vector2(1.6, 2.6)
+const FOOT_AHEAD: float = 4.0
+const FOOT_ASIDE: float = 1.5
+const FOOT_LEAP: float = 48.0
 ## The sheets of fog: how high each lies (units), and the fog's colour by day and by night.
 const SHEETS: Array[float] = [0.35, 1.3]
 const FOG: Color = Color(0.84, 0.87, 0.9)
@@ -38,6 +44,11 @@ var _land: ImageTexture
 var _land_at: Rect2
 var _next: int = 0
 var _due: float = 0.0
+## Who walks on this land (Cards3D.walkers): where each was (x, y) and how far he has come since his last step (z), and which foot is next.
+var _walks: Dictionary[int, Vector3] = {}
+var _left: bool = false
+## Where the last foot came down in water (world px; tests read it).
+var waded: Vector2 = Vector2.INF
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -188,20 +199,50 @@ func follow(w: Weather, ground: Ground3D, look: Vector3, dark: float, delta: flo
 		leaves.position = look + Vector3(-9.0, 1.2, 0.0)
 		leaves.amount_ratio = maxf(blows, 0.05)
 	streaks.visible = w.rain > 0.0
-	splashes.visible = w.rain > 0.0
-	if w.rain <= 0.0:
+	splashes.visible = w.rain > 0.0 or w.damp > 0.0 and MapCam.now.dotted
+	if not splashes.visible:
 		return
 	var tone: Color = TONE.lerp(TONE_NIGHT, dark)
-	_rain.set_shader_parameter(&"look", look)
-	_rain.set_shader_parameter(&"much", w.rain)
-	_rain.set_shader_parameter(&"tone", tone)
 	_splash.set_shader_parameter(&"tone", tone)
 	_now += delta
 	_splash.set_shader_parameter(&"now", _now)
+	if w.rain <= 0.0:
+		return
+	_rain.set_shader_parameter(&"look", look)
+	_rain.set_shader_parameter(&"much", w.rain)
+	_rain.set_shader_parameter(&"tone", tone)
 	_due = minf(_due + delta * SPLASHES_A_SECOND * w.rain, SPLASHES / 4.0)
 	while _due >= 1.0:
 		_due -= 1.0
 		var px: Vector2 = Ground3D.px_of(look + Vector3(_rng.randf_range(-1.0, 1.0) * SPLASH_REACH.x, 0.0, _rng.randf_range(-1.0, 1.0) * SPLASH_REACH.y)).floor()
-		splashes.multimesh.set_instance_transform(_next, Transform3D(Basis.IDENTITY, ground.at(px, 0.3)))
-		splashes.multimesh.set_instance_custom_data(_next, Color(_now, _rng.randf_range(1.0, 3.4), 0.0, 0.0))
-		_next = (_next + 1) % SPLASHES
+		_throw(px, _rng.randf_range(1.0, 3.4), 0.0, ground)
+
+
+func _throw(px: Vector2, high: float, foot: float, ground: Ground3D) -> void:
+	splashes.multimesh.set_instance_transform(_next, Transform3D(Basis.IDENTITY, ground.at(px, 0.3)))
+	splashes.multimesh.set_instance_custom_data(_next, Color(_now, high, foot, 0.0))
+	_next = (_next + 1) % SPLASHES
+
+
+## After follow(), where the picture is in whole dots: each step of `feet` (Cards3D.walkers) in standing water throws some of it up. `bars`: Town3D's.
+func wade(feet: Dictionary[int, Vector2], data: WorldData, damp: float, bars: Image, ground: Ground3D) -> void:
+	if damp <= 0.0:
+		_walks.clear()
+		return
+	for id: int in _walks.keys():
+		if not feet.has(id):
+			_walks.erase(id)
+	for id: int in feet:
+		var at: Vector2 = feet[id]
+		var was: Vector3 = _walks.get(id, Vector3(at.x, at.y, 0.0))
+		var way: Vector2 = at - Vector2(was.x, was.y)
+		var come: float = was.z + way.length() if way.length() < FOOT_LEAP else 0.0
+		if come >= Config.STEP_PX:
+			come = 0.0
+			_left = not _left
+			way = way.normalized()
+			var foot: Vector2 = at + way * FOOT_AHEAD + way.orthogonal() * (FOOT_ASIDE if _left else -FOOT_ASIDE)
+			if Puddles.stands(data, foot, damp, bars):
+				waded = foot
+				_throw(foot, _rng.randf_range(FOOT_HIGH.x, FOOT_HIGH.y), 1.0, ground)
+		_walks[id] = Vector3(at.x, at.y, come)

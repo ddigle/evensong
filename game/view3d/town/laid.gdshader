@@ -4,13 +4,24 @@ render_mode blend_premul_alpha, depth_draw_never, specular_disabled, diffuse_lam
 #include "res://view3d/signed.gdshaderinc"
 #include "res://view3d/veins.gdshaderinc"
 #include "res://view3d/ash.gdshaderinc"
+uniform sampler2D bars : filter_linear, repeat_disable, hint_default_white;    // Puddles.bars
+uniform vec4 bars_at = vec4(0.0, 0.0, 1.0, 1.0);    // world px: its corner and its size
+// How much less water stands at `px` than its noise would have: none where the map bars it, with round corners; a little more inside the village, or its small lawns had none.
+// PROVISIONAL (by eye).
+float barred(vec2 px) {
+	vec3 b = textureLod(bars, (px - bars_at.xy) / bars_at.zw, 0.0).rgb;
+	return max(b.r - 0.35, 0.0) + 0.45 * b.g - 0.1 * b.b;
+}
+#define BARRED barred
+#include "res://view3d/puddle.gdshaderinc"
+uniform float rain = 0.0;    // as ground.gdshader's
+uniform float moon = 0.0;
 // What the game draws lying on the river village's land (Flat3D's picture, from which VillageFloor has cut the grass): tilled and watered soil, ash, blood, drops' shades,
 // and over it, without light, its signs (as ground.gdshader has them); and what the rain and the edge of the altar's safe zone do to the land. The land itself is drawn under it. UV is in world px.
 uniform sampler2D flat_view : filter_linear, repeat_disable;
 uniform vec2 rim_lies;    // how high the feet are at the lower and the upper water's rim (VillageLand): no zone's edge is drawn there, on the waves it is only noise
 varying float high;
 global uniform float shine;
-global uniform float wet;
 const float RAIN_SHADE = 0.24;    // how much darker the wet land is. PROVISIONAL (by eye)
 const float EDGE = 2.4;    // of zone_light(), on the land the altar's safe zone ends on: its own painting is lit by the town's lamps, so only the last EDGE_PX show the rule's edge. PROVISIONAL (by eye)
 const float EDGE_PX = 40.0;
@@ -66,15 +77,19 @@ void fragment() {
 	vec3 ends = zone_crumbs(cell);
 	vec3 rim = ends * smoothstep(zone.z - EDGE_PX, zone.z, distance(cell + 0.5, zone.xy)) * EDGE * vec3(0.10, 0.09, 0.05);
 	rim *= step(0.02, min(abs(high - rim_lies.x), abs(high - rim_lies.y)));
-	float rain = RAIN_SHADE * wet * (1.0 - there);
-	if (max(max(there, s.a), max(rain, rim.r)) < 0.004) {
+	vec4 water = vec4(0.0, 0.0, 0.0, 1.0);
+	if (wet > 0.0 && look_dots > 1.5 && there < 0.5) {
+		water = puddle(UV, rain, moon);
+	}
+	float soaks = (1.0 - (1.0 - RAIN_SHADE * wet) * water.a) * (1.0 - there);
+	if (max(max(there, s.a), max(soaks, rim.r)) < 0.004) {
 		discard;
 	}
 	vec3 glows = vec3(shine * (1.0 - smoothstep(0.01, 0.04, abs(v.a - 0.9))));    // glow_mark.gdshader's
 	if (ash > 0.0) {
 		glows += vein_light(floor(UV * 4.0) * 0.25, TIME) * vein_of(c) * veins / max(dot(c, vec3(0.4)), 0.05);
 	}
-	ALBEDO = c * v.a * (1.0 - dark) * left;
+	ALBEDO = (c * v.a * (1.0 - dark) + water.rgb * (1.0 - there)) * left;
 	EMISSION = ALBEDO * (ends + glows) + s.rgb + rim * (1.0 - there);
-	ALPHA = 1.0 - (1.0 - there) * left * (1.0 - rain);
+	ALPHA = 1.0 - (1.0 - there) * left * (1.0 - soaks);
 }

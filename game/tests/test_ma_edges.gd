@@ -209,6 +209,27 @@ func _check_garden(world: GameWorld) -> void:
 	check(world.fields.wet[c].visible and world.fields.wet[c].material == FieldView._shade and FieldView._shade != null, "it is only darker")
 
 
+## Where rain may stand in the village: on its lawns and ways, not on the paving, the planks, a slope, beside the water or where a house is to rise.
+func _check_bars(d: WorldData) -> void:
+	var l: Village.Layout = Village.layout_of(d)
+	var map: Image = Puddles.bars(d)
+	check_eq(map.get_size(), l.size, "a texel a cell")
+	var free: int = 0
+	var wrong: Array[Vector2i] = []
+	for y: int in l.size.y:
+		for x: int in l.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			if map.get_pixel(x, y).r < 0.5:
+				free += 1
+				if l.trodden.has(c) or l.plot_at.has(c) or l.soil.has(c) or l.solid_at.has(c):
+					wrong.append(c)
+	check(wrong.is_empty(), "none stands at %s" % [wrong.slice(0, 5)])
+	check_between(free, 600.0, 1400.0, "but on the open ground")
+	check(map.get_pixelv(Vector2i(12, 23)).r < 0.5 and map.get_pixelv(Vector2i(10, 16)).r > 0.5, "on the lawn by the cottage, not on the way up the hill")
+	check(map.get_pixel(0, 26).b < 0.01 and map.get_pixel(20, 20).b > 0.99, "at its edge its puddles are the open land's")
+	check(Puddles.bars(WorldData.new(Vector2i(8, 8))) == null, "no village, no map")
+
+
 static func _told(view: FieldView) -> Dictionary[Vector2i, int]:
 	var out: Dictionary[Vector2i, int] = {}
 	for i: int in view._tilled.size():
@@ -274,6 +295,7 @@ func _check_looks() -> void:
 			view._set_hour(hour)
 			var moon: float = view._floor_mat.get_shader_parameter(&"moon")
 			check_between(moon, hour * 2.0 - 1.001, hour * 2.0 - 0.999, "--look=%s: what it makes of the moon's light waits for the night" % look)
+		_check_bars(main.world.data)
 		if view.town != null:
 			check(main.world.village_floor.visible == (look != "ma"), "--look=%s: nothing of the ground is left to cut out of the village's" % look)
 			if look == "ma":

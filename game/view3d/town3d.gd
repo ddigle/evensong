@@ -136,6 +136,8 @@ var told: Array[ShaderMaterial] = []
 var beds: Array[ShaderMaterial] = []
 ## What lies on its land (laid.gdshader).
 var laid: ShaderMaterial
+## Where rain may stand on it (Puddles.bars).
+var bars: Image
 var _data: WorldData
 var _tier: int = -1
 var _raised: Dictionary[StringName, bool] = {}
@@ -627,6 +629,10 @@ func lay(ground: Ground3D, flat: Flat3D, builds: BuildView, fields: FieldView) -
 		laid.shader = View3D.shader("res://view3d/town/laid.gdshader")
 		laid.render_priority = -1  # on the ground itself: under the feet's shade (FootShade3D) and all else one looks through
 		laid.set_shader_parameter(&"rim_lies", Village.layout_of(_data).land.water + Vector2.ONE * VillageLand.RIM_UP)
+		bars = Puddles.bars(_data)
+		laid.set_shader_parameter(&"bars", ImageTexture.create_from_image(bars))
+		var whole: Rect2 = Rect2(Village.rect(_data))
+		laid.set_shader_parameter(&"bars_at", Vector4(whole.position.x, whole.position.y, whole.size.x, whole.size.y) * Config.TILE)
 	laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	flat.lend_signs(laid)
 	flat.lend_ash(laid, builds, fields)
