@@ -13,8 +13,8 @@ extends Node2D
 const STEP_TICKS: int = 3
 const STEPS: Array[Vector3] = [Vector3(0.0, 1.0, 1.0), Vector3(0.4, 1.0, 0.7), Vector3(0.74, 1.0, 0.4)]
 ## By weapon: how far from his feet its end comes (px, §8), how thick the band is at the most (dots).
-const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0}
-const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0}
+const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0, Skills.CRUSHING_BLOW: 22.0}
+const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0, Skills.CRUSHING_BLOW: 26.0}
 ## What his picture shows of a weapon's blow: SIDE and THRUST by the movement's own name (Config.WEAPON_STROKES), and what goes by the weapon's: a pickaxe FALLs,
 ## any other CUTs.
 const CUT: StringName = &"cut"
@@ -67,9 +67,13 @@ const FOLDS: float = 0.34
 const TONES: Array[Color] = [Color8(0xee, 0xf0, 0xee), Color8(0xb4, 0xbb, 0xc2)]
 const SILVER: Array[Color] = [Color8(0xff, 0xff, 0xff), Color8(0xcc, 0xd8, 0xe4)]
 const SILVER_TIER: int = 2
+## The crushing blow's, its strip's own (SkillVfx, crush): it is a sword's cut that reaches farther, and the strip went level round him the other way.
+## And how much of its newer half, from its edge in, is the brightest of them.
+const GOLD: Array[Color] = [Color8(0xfc, 0xd8, 0x76), Color8(0xde, 0xa0, 0x3e), Color8(0xff, 0xfa, 0xe2)]
+const EDGE: float = 0.35
 const PARTS: int = 24
 ## The skills whose own picture is the blade on its way (SkillVfx.BLADES).
-const OWN: Array[StringName] = [&"crushing_blow", &"heavy_strike", &"sweep"]
+const OWN: Array[StringName] = [&"heavy_strike", &"sweep"]
 
 ## What is shown (tests read it): the weapon (&"": nothing), which of its blows, the way, the step.
 var weapon: StringName = &""
@@ -115,11 +119,15 @@ func follow(p: Player) -> void:
 
 ## The weapon that `p` swings, whoever he is (● of 2027-01-01: how one strikes is his weapon's, not his class's), by his pictures of that or, if he
 ## has none of any blow, as he leans into it. With another tool's in its place there is none (&""), as for nothing swung, for what shows itself and for a small body.
+## A crushing blow by its own name.
 static func swung(p: Player) -> StringName:
 	var c: Character = p.character
-	if c.tall == null or c.action < 0 or c.land < 0 or p.action_anim != c.action or p.shown_casts or p.action_skill in OWN:
+	if c.tall == null or c.action < 0 or c.land < 0 or p.action_anim != c.action or p.action_skill in OWN:
 		return &""
 	var item: StringName = Gear.base(Element.plain(p.heard_item()))
+	if p.action_skill == Skills.CRUSHING_BLOW or p.shown_casts:  # which skill a friend does is not told: the only one of his class's that is done as a sword's blow
+		var his: StringName = Skills.kit_skill(p.class_id(), Skills.Slot.WEAPON)
+		return his if his == Skills.CRUSHING_BLOW and Skills.anim(his) == c.action and blow_of(c, &"sword") == CUT else &""
 	return item if TIPS.has(item) and TIPS[item].has(blow_of(c, item)) else &""
 
 
@@ -132,17 +140,20 @@ static func blow_of(c: Character, with: StringName) -> StringName:
 func _draw() -> void:
 	if weapon.is_empty():
 		return
-	var tones: Array[Color] = SILVER if _bright else TONES
-	for tone: int in tones.size():
-		var at: PackedVector2Array = band(weapon, blow, side, step, tone)
+	var tones: Array[Color] = GOLD if weapon == Skills.CRUSHING_BLOW else SILVER if _bright else TONES
+	for hue: int in tones.size():
+		var at: PackedVector2Array = band(weapon, blow, side, step, hue % 2)
 		if at.is_empty():
 			continue
+		if hue > 1:
+			for i: int in range(0, at.size(), 2):
+				at[i + 1] = at[i].lerp(at[i + 1], EDGE)
 		var all: PackedInt32Array = []
 		for i: int in range(0, at.size() - 2, 2):
 			all.append_array([i, i + 1, i + 2, i + 1, i + 3, i + 2])
 		var hues: PackedColorArray = []
 		hues.resize(at.size())
-		hues.fill(tones[tone])
+		hues.fill(tones[hue])
 		for i: int in at.size():
 			at[i] *= TallSheet.DOT
 		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), all, at, hues)
@@ -230,7 +241,7 @@ static func _edge(with: StringName, way: int, t: float, left: float, thick: floa
 
 
 static func tip_of(with: StringName, does: StringName, way: int) -> Vector2:
-	var all: Array = TIPS[with][does]
+	var all: Array = TIPS[&"sword" if with == Skills.CRUSHING_BLOW else with][does]
 	return all[way]
 
 
