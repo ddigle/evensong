@@ -11,6 +11,7 @@ func run() -> Array[String]:
 	var kind: Village.Kind = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER
 	await _check_played("paladin")
+	Village.new_kind = Village.Kind.OAK
 	await _check_played("herbalist")
 	Village.new_kind = kind
 	return failures
@@ -27,6 +28,7 @@ func _check_steps() -> void:
 	check_eq(to.call(At.GIVEN, Vector3i(9, 1, 0), 0), At.GROWS, "the rest sold: what is sown counts")
 	check_eq(to.call(At.GIVEN, Vector3i(10, 0, 0), 0), At.OVER, "all sold or thrown away: over")
 	check_eq(to.call(At.GIVEN, Vector3i(10, 0, 0), 3, true, FirstField.SOWS_NIGHTS), At.OVER, "never sown: over after some nights")
+	check_eq(to.call(At.GIVEN, Vector3i(0, 2, 0), 1), At.GROWS, "no room in the garden for the last")
 	check_eq(to.call(At.GROWS, Vector3i(7, 1, 2), 0), At.GROWS, "one grows yet")
 	check_eq(to.call(At.GROWS, Vector3i(7, 0, 3), 0, false), At.GROWS, "ripe by night, or in the middle of something: not told yet")
 	check_eq(to.call(At.GROWS, Vector3i(7, 0, 3), 0), At.RIPE, "told when he may be")
@@ -76,6 +78,8 @@ func _check_played(who: String) -> void:
 	serve.call(2, 1)  # one of them is left, so its slot stays taken
 	check(FirstField.at(p) == At.NONE and inv.count_of(FirstField.SEED) == 0 and p.served.has(&"farmer"), "%s: no room in the bag: his plain thanks, and another day" % who)
 	inv.clear()
+	_check_gifts(main)
+	inv.clear()
 	main.give_start_weapon(main.player, true)
 	serve.call(3)
 	var had: bool = who == Farming.HERB_CLASS
@@ -102,6 +106,9 @@ func _check_played(who: String) -> void:
 	_use(main, FirstField.SEED, garden[2])
 	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
 	check_eq([FirstField.at(p), main._field_row], [At.GROWS, ""], "%s: all sown: nothing more to do here" % who)
+	var kept: WorldSave.Saved = WorldSave.read(main.capture_world())
+	var again: WorldData = kept.maps[Config.MAP_SURFACE]
+	check(FirstField.at(again.progress) == At.GROWS and FirstField.plots(again) == FirstField.plots(d), "%s: the world's file has it" % who)
 	# Below meanwhile.
 	main.travel(Config.MAP_DUNGEON)
 	for id: int in main.arenas:
@@ -124,11 +131,55 @@ func _check_played(who: String) -> void:
 	check_eq(told.call(NamesKo.FIELD_DONE), 1, "%s: what they are good for" % who)
 	check(Crafting.recipe(&"potion_healing_common").classes.is_empty() and 3 * Config.POTION_HERBS == 3 * Config.CROP_HARVEST_HERBS, "anyone brews three potions of them")
 	p.tales.erase(FirstField.KEY)
+	check(FirstField.gifts(d, inv).is_empty(), "%s: who has reaped here needs none" % who)
+	# His praise: only of one he sees.
+	for by: bool in [true, false]:
+		var his: VillagerView = main.folk.views.filter(func(v: VillagerView) -> bool: return v.id == &"farmer")[0]
+		his.bubble.hush()
+		main.player.teleport(his.position + Vector2(20, 0) if by else Vector2(SurfaceGen.entrance_rect(d).get_center() * Config.TILE) + Vector2(0, 3 * Config.TILE))
+		p.tales[FirstField.KEY] = At.RIPE
+		var said: Callable = func() -> bool:
+			his.bubble._process(1.0 / 60.0)
+			return his.bubble.visible and his.bubble.words == NamesKo.FIELD_PRAISE
+		check_eq([PM.step_until(main, said, Main.PRAISE_LOOKS * Main.ERRAND_LOOK_TICKS), FirstField.at(p)], [by, At.OVER], "%s: his praise, by him, after his hello: %s" % [who, by])
+	p.tales.erase(FirstField.KEY)
 	main.put_test_seeds(true)
 	PM.step_main(main, Main.ERRAND_LOOK_TICKS)
-	check_eq(main._field_row, NamesKo.field_row(At.RIPE, "", 3), "%s: --test-seeds=ripe: by them" % who)
+	main._update_next_step()
+	check_eq(main.hud.next_hint, NamesKo.field_row(At.RIPE, "", 3), "%s: --test-seeds=ripe: by them, and the screen says so" % who)
+	main.net.role = NetSession.Role.HOST
+	PM.step_main(main, 0)
+	main._step_first_field()
+	check(main._field_row.is_empty() and FirstField.at(p) == At.RIPE, "%s: nothing of it in a session" % who)
+	main.net.role = NetSession.Role.OFFLINE
 	main.queue_free()
 	await await_frames(2)
+
+
+## What he gives to whom (FirstField.gifts), on a day he gives.
+func _check_gifts(main: Main) -> void:
+	var d: WorldData = main.world.data
+	var seeds: Array = [FirstField.SEED, FirstField.SEEDS]
+	var sickle: Array = [Farming.SICKLE, 1]
+	var its: Callable = func(tool: StringName, broken: bool = false) -> Array:
+		var inv: Inventory = Inventory.new()
+		if not tool.is_empty():
+			inv.add(tool, 1)
+			if broken:
+				inv.stack_at(0).durability = 0
+		return FirstField.gifts(d, inv)
+	check_eq(its.call(&""), [seeds, sickle], "no sickle: his")
+	check_eq(its.call(&"sickle_t1"), [seeds], "one of iron is a sickle")
+	check_eq(its.call(&"sickle_t1", true), [seeds, sickle], "a broken one is none")
+	var garden: Array[Vector2i] = VillageFavour._garden(d)
+	var was: PackedInt32Array = []
+	for i: int in garden.size() - FirstField.SEEDS + 1:
+		was.append(d.get_value(WorldData.Layer.VEGETATION, garden[i]))
+		d.set_value(WorldData.Layer.VEGETATION, garden[i], Farming.Field.new(1, 0).value())
+	check_eq(its.call(&""), [], "no room in the garden: another day")
+	for i: int in was.size():
+		d.set_value(WorldData.Layer.VEGETATION, garden[i], was[i])
+	check(SpeechBubble.lines_of(NamesKo.FIELD_SICKLE).size() <= 4 and SpeechBubble.lines_of(NamesKo.FIELD_GIVEN).size() <= 4, "his words fit in four lines")
 
 
 ## `item` in hand, one click on tile `c`, played to its end.

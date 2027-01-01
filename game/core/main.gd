@@ -5806,10 +5806,18 @@ func _may_call_up() -> bool:
 var _field_day: int = -1
 var _field_row: String = ""
 var _field_side: int = -1
+## For so many looks more the farmer has his praise to say, once nobody speaks and he sees him; PROVISIONAL: about ten seconds.
+const PRAISE_LOOKS: int = 20
+var _field_praise: int = 0
 
 
 func _step_first_field() -> void:
 	var p: WorldProgress = world_progress()
+	if _field_praise > 0 and _ticks_run % ERRAND_LOOK_TICKS == 0:
+		_field_praise -= 1
+		if folk != null and player.data == world.data and folk.can_say(FirstField.WHO, player.sim_position, StrawWord.SEES_PX):
+			_field_praise = 0
+			folk.hail(FirstField.WHO, NamesKo.FIELD_PRAISE)
 	if not FirstField.runs(p) or _in_session():
 		_field_row = ""
 		_field_day = -1
@@ -5833,10 +5841,9 @@ func _step_first_field() -> void:
 	print("EVENSONG_FIELD %s day=%d at=%d garden=%s" % [FirstField.At.keys()[now], p.day, day_clock.ticks, garden])
 	if now == FirstField.At.RIPE:
 		hud.note_while(func() -> String: return NamesKo.FIELD_RIPE if FirstField.at(world_progress()) == FirstField.At.RIPE else "")
-	elif now == FirstField.At.OVER and world_collection().progress_of(&"crops_reaped") > 0:
+	elif now == FirstField.At.OVER and garden.z == 0 and world_collection().progress_of(&"crops_reaped") > 0:
 		hud.note_while(func() -> String: return NamesKo.FIELD_DONE)
-		if folk != null and player.data == land.data:
-			folk.hail(FirstField.WHO, NamesKo.FIELD_PRAISE)
+		_field_praise = PRAISE_LOOKS
 
 
 func _field_says(d: WorldData, at: FirstField.At, garden: Vector3i) -> String:
@@ -10088,6 +10095,7 @@ func put_test_seeds(ripe: bool) -> void:
 		put_test_favour(FirstField.WHO, true, false)
 		return
 	raise_village(true)
+	p.served.append(FirstField.WHO)  # or the row would be his request's
 	FirstField.give(p, player.inventory, [[Farming.SICKLE, 1]])
 	var garden: Array[Vector2i] = VillageFavour._garden(world.data)
 	for i: int in mini(FirstField.SEEDS, garden.size()):
