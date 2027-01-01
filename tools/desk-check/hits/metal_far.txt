@@ -1,0 +1,2 @@
+script|metal.gd|--class=archer --test-no-spawns --test-no-creatures --map=new --time=day --tag=day --blow=basic --far=70
+script|metal.gd|--class=cleric --test-no-spawns --test-no-creatures --map=new --time=night --tag=night --blow=basic --far=70

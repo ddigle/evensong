@@ -138,9 +138,7 @@ func _check_blows() -> void:
 					out.append((n as Feel.Shard).modulate)
 			return out
 		var plain: Color = Feel.MAIL_COLOURS[&"mail_silver"]
-		var bare: Array[Color] = []
-		if not afar:
-			bare.assign([plain, plain])
+		var bare: Array[Color] = [plain, plain]
 		var none: Array[Color] = []
 		check_eq(blow.call(silver), bare, "%s, nobody's names: silver's own" % class_id)
 		p.deed_names = _named([&"few_wounds"])
@@ -153,7 +151,7 @@ func _check_blows() -> void:
 			check_eq(blow.call(Element.variant(silver, element)), two, "%s, %s: whatever the element" % [class_id, element])
 		check_eq(blow.call(silver, how, true), none, "%s: not where the pool took half" % class_id)
 		check_eq(blow.call(silver, how, false, false, 0), none, "%s: not a broken one" % class_id)
-		check_eq(blow.call(silver, other), bare if afar and other == HereticSim.Struck.BY_HAND and Feel.metal_of(silver, p.inventory.selected_stack()) != &"" else two if afar else none,
+		check_eq(blow.call(silver, other), two if afar else none,
 			"%s: met the other way" % class_id)
 		check_eq(blow.call(silver, HereticSim.Struck.AFAR_SKILL), none, "%s: no skill's" % class_id)
 		if afar:
