@@ -254,6 +254,7 @@ func _check_tune(main: Main, at: Crafting.StationAt, piece: ItemStack) -> void:
 	main.open_crafting(at)
 	var panel: CraftingPanel = main.hud.crafting
 	var heard: Array[int] = []
+	var thrown: Array[int] = []
 	for what: String in ["hit", "hit", "cool", "hit", "hit", "hit", "miss", "hit", "hit", "close", "hit"] as Array[String]:
 		if what == "close":
 			main.close_crafting()
@@ -264,14 +265,19 @@ func _check_tune(main: Main, at: Crafting.StationAt, piece: ItemStack) -> void:
 		sfx.clock_ms += 5000
 		main.craft_row(panel.recipes.find(row))
 		PM.step_main(main, Config.HAMMER_FROM_TICKS if what == "hit" else Config.HAMMER_GRACE_TICKS)
+		var pairs: int = Feel._live.played.get(&"hammer_pair", 0)
 		if what != "cool":
 			main.craft_row(panel.recipes.find(row))
+		if what == "hit":
+			thrown.append(Feel._live.played.get(&"hammer_pair", 0) - pairs)
+			check_eq(Array(main.hud._note_texts).count(NamesKo.hammered(&"sword_t1")), 1, "one note, however many were struck")
 		if what == "hit":
 			for v: Sfx.Voice in sfx._ui:
 				if v.ev == &"hammer_hit" and v.from_ms == sfx.clock_ms:
 					heard.append(roundi(12.0 * log(v.flat.pitch_scale) / log(2.0) - SfxTable.semitones(&"hammer_hit")))
 		PM.step_main(main, Config.HAMMER_TICKS + Config.HAMMER_REST_TICKS)
 	check_eq(heard, [0, 2, 4, 7, 7, 0, 2, 0] as Array[int], "the notes of the blows in time")
+	check_eq(thrown, [0, 1, 2, 3, 3, 0, 1, 0] as Array[int], "and the pairs of sparks each throws over the first's")
 	sfx.clock_ms = -1
 	sfx.open = was_open
 	main.close_crafting()
