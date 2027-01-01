@@ -8,6 +8,7 @@ const C := preload("res://tests/test_combat.gd")
 
 ## Sheet -> [its folder in assets/concept, its size].
 const FILES: Dictionary[String, Array] = {
+	"marks/trade_fine": ["05-ui/fable-marks", Vector2i(34, 32)],
 	"marks/marks": ["05-ui/fable-marks", Vector2i(72, 9)], "marks/prayer": ["05-ui/fable-marks", Vector2i(44, 11)],
 	"marks/prompt": ["05-ui/fable-marks", Vector2i(216, 27)], "marks/spark": ["05-ui/fable-marks", Vector2i(18, 9)],
 	"marks/altar_mark": ["05-ui/fable-marks", Vector2i(13, 12)], "marks/altar_mark_fine": ["05-ui/fable-marks", Vector2i(92, 45)],
