@@ -5,6 +5,7 @@ extends SceneTree
 const AGES: Array[int] = [0, 3, 6, 10, 14, 20]
 var _out: String = ""
 var _blind: bool = false
+var _kept: Dictionary[String, Image] = {}  # written at the end: writing one holds the game up, and the ticks it owes then run all at once
 var _main: Main
 var _stands: Vector2 = Vector2(0, 30)  # the hero from him (px)
 
@@ -48,6 +49,8 @@ func _go() -> void:
 	_begin(f, BossSim.Attack.BURN)
 	await _till(f, func() -> bool: return f.circles.any(func(c: BossFight.Circle) -> bool: return c.erupted))
 	await _series(f, "fire", AGES)
+	for name: String in _kept:
+		_kept[name].save_png("%s/%s.png" % [_out, name])
 	print("FILM done")
 	quit()
 
@@ -80,11 +83,8 @@ func _series(f: BossFight, name: String, ages: Array[int], rest: int = 60) -> vo
 		print("FILM %s_%02d on the ground %d, in the air %d, standing %d" % [name, due, View3D.live.our_rings.get_child_count(), View3D.live.stuck.flying.size(), burning])
 		if _blind:
 			continue
-		paused = true
-		await process_frame
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("%s/%s_%02d.png" % [_out, name, due])
-		paused = false
+		_kept["%s_%02d" % [name, due]] = root.get_texture().get_image()
 	await _wait(f, rest)
 
 
