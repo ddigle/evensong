@@ -17,6 +17,8 @@ const DOTS: float = MapCam.DOTS_PX / Ground3D.PX  ## dots to a unit
 const RING: float = DeepWarn.OWN_RING * MapCam.DOTS_PX
 const RING_DEEP: float = 0.62
 const RING_LAND: float = 0.45
+## And while a click of his waits till he has come near enough (Player.click_waits): taken, and not yet a blow. All of it is the tip's gold then. PROVISIONAL.
+const RING_WAITS: float = 1.0
 ## The tip (dots): how long and half as wide, how much of it lies within the ring, how deep the notch behind it is. PROVISIONAL (by eye).
 const TIP_LONG: float = 17.0
 const TIP_HALF: float = 5.6
@@ -123,7 +125,8 @@ func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Are
 		for m: MeshInstance3D in [ring, ring_behind] as Array[MeshInstance3D]:
 			var mat: ShaderMaterial = m.material_override
 			mat.set_shader_parameter(&"drawn", pic)
-			mat.set_shader_parameter(&"strength", RING_DEEP if deep else RING_LAND)
+			mat.set_shader_parameter(&"strength", RING_WAITS if p.click_waits else RING_DEEP if deep else RING_LAND)
+			mat.set_shader_parameter(&"line", TargetMarker.GOLD if p.click_waits else PALE)
 			mat.set_shader_parameter(&"rim", lit)
 			_lay(m, hero)
 	var on_top: bool = puts and target.visible and top != Vector3.INF
