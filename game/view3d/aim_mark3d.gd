@@ -36,8 +36,8 @@ const PALE: Color = Color(1.0, 0.95, 0.85)
 const UP: float = 0.04  ## over the ground (units): under the warnings (DeepWarn.UP)
 const TILE: float = float(Config.TILE)
 ## IMPL: its turn among what is half clear: after all that lies there (the burning ground, the light of skills), and after the river village's trees' shade and
-## shafts of light (the passes of its scene, up to 22), which are laid over the whole picture: under a tree the gold sank into the green. Before the upper
-## picture (View3D._over_mat).
+## shafts of light (the passes of its scene, up to 22), which are laid over the whole picture: under a tree the gold sank into the green. Before what is about to
+## be put down there (Ghost3D: the two turns after this), and the upper picture (View3D._over_mat).
 const TURN: int = 23
 ## Channels of a picture: the line, its rim (seen over the light of the skills' pictures), what is bright, its edge.
 const ON_LINE: Color = Color(1, 0, 0, 0)
@@ -58,6 +58,7 @@ var _rings: Dictionary[Vector2i, ImageTexture] = {}  # by the way and the ring's
 var _mats: Array[ShaderMaterial] = []
 var _corners: PackedVector2Array = []
 var _look: TargetMarker.Look = TargetMarker.Look.AIM
+var _rimmed: bool = false
 
 
 func setup(p_ground: Ground3D) -> void:
@@ -97,13 +98,17 @@ func _sheet(tone: Color, through: float = -1.0) -> MeshInstance3D:
 
 
 ## `p` stands at `hero` (world px) and `target` is his mark (when it shows and which tile, as ever); `top`: of the wall that tile is (Ghost3D.top_at; INF: none).
-## `a`: the fight there (null: none); `deep`: in a wide dungeon; `lit`: as DeepWarn.follow has it; `flat`: what has the warnings.
-func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Arena, deep: bool, lit: float, flat: Flat3D) -> void:
+## `a`: the fight there (null: none); `deep`: in a wide dungeon; `lit`: as DeepWarn.follow has it; `flat`: what has the warnings. `place`: the tiles that what he is
+## about to put down would take (Ghost3D.place), outlined instead of the one he points at, and `may`: whether it may go there.
+func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Arena, deep: bool, lit: float, flat: Flat3D, place: Rect2i = Rect2i(), may: bool = true) -> void:
 	flat.tell_signs(_mats)
 	var here: bool = MapCam.now.dotted and p.is_visible_in_tree()
 	shown = What.NONE
 	if here and target.visible:
 		shown = What.TILE if target.look != TargetMarker.Look.AIM else what(p, a, p.action_cell if p.action_anim >= 0 else p.aim_cell, code(p))
+	var puts: bool = here and place.has_area()
+	if puts:
+		shown = What.TILE
 	way = seen_way(Combat.aim_vector(code(p))) if shown == What.WAY else -1
 	ring.visible = here and (deep or shown == What.WAY)
 	ring_behind.visible = way >= 0
@@ -117,7 +122,9 @@ func follow(p: Player, hero: Vector2, target: TargetMarker, top: Vector3, a: Are
 			mat.set_shader_parameter(&"strength", RING_DEEP if deep else RING_LAND)
 			mat.set_shader_parameter(&"rim", lit)
 			_lay(m, hero)
-	if tile.visible:
+	if puts:
+		_lay_tile(Vector2(place.position * Config.TILE), Vector3.INF, TargetMarker.Look.AIM if may else TargetMarker.Look.REFUSED, place.size)
+	elif tile.visible:
 		_lay_tile(target.position, top, target.look)
 
 
@@ -140,21 +147,24 @@ func _lay(m: MeshInstance3D, at: Vector2) -> void:
 	m.transform = Transform3D(ground.lies(at, TILE / 2.0), ground.at(at) + Vector3(0.0, UP, 0.0))
 
 
-func _lay_tile(corner: Vector2, top: Vector3, look: TargetMarker.Look) -> void:
-	var mid: Vector2 = corner + Vector2.ONE * TILE / 2.0
+## `size` (tiles): of what would be put down there, which has a rim; (0, 0): the tile he points at.
+func _lay_tile(corner: Vector2, top: Vector3, look: TargetMarker.Look, size: Vector2i = Vector2i.ZERO) -> void:
+	var tiles: Vector2i = size.max(Vector2i.ONE)
+	var mid: Vector2 = corner + Vector2(tiles) * TILE / 2.0
 	var high: PackedFloat32Array = [0.0, 0.0, 0.0, 0.0]
 	if top == Vector3.INF:
 		_lay(tile, mid)
 		for i: int in 4:
-			high[i] = ground.height(corner + SQUARE[i] * TILE) - ground.height(mid)
+			high[i] = ground.height(corner + SQUARE[i] * Vector2(tiles) * TILE) - ground.height(mid)
 	else:
 		tile.transform = Transform3D(Basis.IDENTITY, top)
 	tile_behind.transform = tile.transform
-	var to: PackedVector2Array = corners(high)
-	if to != _corners or look != _look:
+	var to: PackedVector2Array = corners(high, tiles)
+	if to != _corners or look != _look or (size != Vector2i.ZERO) != _rimmed:
 		_corners = to
 		_look = look
-		var pic: ImageTexture = ImageTexture.create_from_image(tile_picture(to, SPOT if look != TargetMarker.Look.AIM else 0))
+		_rimmed = size != Vector2i.ZERO
+		var pic: ImageTexture = ImageTexture.create_from_image(tile_picture(to, SPOT if look != TargetMarker.Look.AIM and not _rimmed else 0, _rimmed))
 		for m: MeshInstance3D in [tile, tile_behind] as Array[MeshInstance3D]:
 			var mat: ShaderMaterial = m.material_override
 			mat.set_shader_parameter(&"drawn", pic)
@@ -291,31 +301,40 @@ static func tip(p_way: int, wide: int, high: int) -> Array[Vector2i]:
 const SQUARE: Array[Vector2] = [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
 
 
-## A tile's four corners on the picture, each `high` units over its middle: on level ground lines of two dots a step where the ground is turned.
-static func corners(high: PackedFloat32Array) -> PackedVector2Array:
+## The four corners of `tiles` tiles on the picture, each `high` units over their middle: on level ground lines of two dots a step where the ground is turned.
+static func corners(high: PackedFloat32Array, tiles: Vector2i = Vector2i.ONE) -> PackedVector2Array:
 	var out: PackedVector2Array = []
 	var cam: MapCam = MapCam.now
+	var long: Vector2 = Vector2(tiles) * TILE * MapCam.DOTS_PX  # its two sides
 	for i: int in 4:
-		var seen: Vector2 = ((SQUARE[i] - Vector2.ONE / 2.0) * TILE * MapCam.DOTS_PX).rotated(cam.yaw)
-		seen.y = signf(seen.y) * floorf(absf(seen.y) * cam.sine) if absf(seen.y) > 0.5 else 0.0
-		seen.x = signf(seen.x) * (floorf(TILE * MapCam.DOTS_PX * sqrt(0.5) * cam.sine) * 2.0 if cam.turns != 0 else TILE * MapCam.DOTS_PX / 2.0) if absf(seen.x) > 0.5 else 0.0
+		var seen: Vector2 = (SQUARE[i] - Vector2.ONE / 2.0) * long
+		if cam.turns != 0:
+			var on: Vector2 = (SQUARE[i] - Vector2.ONE / 2.0) * (long * sqrt(0.5) * cam.sine).floor()  # how far down the picture each goes
+			seen = (on.x * Vector2.RIGHT.rotated(cam.yaw).sign() + on.y * Vector2.DOWN.rotated(cam.yaw).sign()) * Vector2(2.0, 1.0)
+			seen.y = roundf(seen.y)
+		else:
+			seen.y = signf(seen.y) * floorf(absf(seen.y) * cam.sine)
 		out.append(seen - Vector2(0.0, roundf(high[i] * DOTS * cos(cam.angle))))
 	return out
 
 
-## `spot`: half as wide as the spot in its middle (dots; 0: none).
-static func tile_picture(to: PackedVector2Array, spot: int = 0) -> Image:
+## `spot`: half as wide as the spot in its middle (dots; 0: none). `rimmed`: all of it is as bright as the corners and has a dark edge.
+static func tile_picture(to: PackedVector2Array, spot: int = 0, rimmed: bool = false) -> Image:
 	var half: Vector2i = Vector2i.ONE * 2
 	for c: Vector2 in to:
 		half = half.max(Vector2i(c.abs()) + Vector2i.ONE * 2)
 	var img: Image = Image.create_empty(half.x * 2 + 1, half.y * 2 + 1, false, Image.FORMAT_RGBA8)
+	for i: int in 4 if rimmed else 0:
+		for d: Vector2i in line(Vector2i(to[i]), Vector2i(to[(i + 1) % 4])):
+			for by: Vector2i in SIDES:
+				img.set_pixelv(half + d + by, ON_EDGE)
 	for pass_: int in 2:  # the corners over the lines
 		for i: int in 4:
 			var from: Vector2i = Vector2i(to[i])
 			var dots: Array[Vector2i] = line(from, Vector2i(to[(i + 1) % 4]))
 			for n: int in dots.size():
 				var near: int = mini(n, dots.size() - 1 - n)
-				if pass_ == 0 or near < CORNER:
+				if pass_ == 0 or near < CORNER or rimmed:
 					img.set_pixelv(half + dots[n], ON_LINE if pass_ == 0 else ON_BRIGHT)
 	if spot > 0:
 		for d: Vector2i in oval(spot * 2 + 1, spot + 1):

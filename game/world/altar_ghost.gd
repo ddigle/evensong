@@ -20,6 +20,12 @@ var radius: float = Config.safe_radius_px()
 var home: Rect2i = Rect2i():
 	set = set_home
 
+## The 3D view draws its footprint's outline, through a camera of whole dots (AimMark3D).
+var outlined: bool = false:
+	set(v):
+		outlined = v
+		queue_redraw()
+
 
 func _init() -> void:
 	name = &"AltarGhost"
@@ -54,7 +60,7 @@ func _draw() -> void:
 	if not rect.has_area():
 		return
 	var c: Color = GOLD if allowed else RED
-	for p: Vector2i in outline_pixels(rect):
+	for p: Vector2i in outline_pixels(rect) if not outlined else [] as Array[Vector2i]:
 		draw_rect(Rect2(Vector2(p), Vector2.ONE), c)
 	for p2: Vector2i in light_dots(rect, radius):
 		draw_rect(Rect2(Vector2(p2), Vector2.ONE), c)

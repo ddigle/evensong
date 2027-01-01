@@ -32,6 +32,11 @@ var stands: bool = false:
 	set(v):
 		stands = v
 		_redraw()
+## And through a camera of whole dots that lays these as well, in its own: nothing is drawn here.
+var lies: bool = false:
+	set(v):
+		lies = v
+		_redraw()
 
 static var _images: Dictionary[String, ImageTexture] = {}
 
@@ -87,7 +92,16 @@ func hide_ghost() -> void:
 	key = []
 
 
+## The tiles it would take (none: hidden): a station's footprint, a piece's outline_rect.
+func tiles() -> Rect2i:
+	if not visible:
+		return Rect2i()
+	return rect if placeable != WorldData.PLACEABLE_NONE else Rect2i(cell, outline_rect(piece).size / Config.TILE)
+
+
 func _draw() -> void:
+	if lies:
+		return
 	if placeable != WorldData.PLACEABLE_NONE:
 		_draw_station()
 		return
@@ -98,6 +112,8 @@ func _draw() -> void:
 
 ## playtest2 base-7: the outline child's drawing (outline_points, gold or red).
 func _draw_outline() -> void:
+	if lies:
+		return
 	var c: Color = GOLD if allowed else RED
 	for p: Vector2i in outline_points():
 		outline.draw_rect(Rect2(Vector2(p), Vector2.ONE), c)
