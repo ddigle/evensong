@@ -173,8 +173,9 @@ func click_waits(a: Arena, p: Player, held: ItemStack, aim: int, cell: Vector2i,
 
 
 ## Whether skill `id`, its key down on the walk, waits: somebody he sees is near whom it does not meet yet, and nobody whom it does, nor a loose roof to shake.
-## Sooner than a blow: it goes as soon as somebody walks into it by the time it comes down.
-func skill_waits(a: Arena, p: Player, id: StringName, aim: int) -> bool:
+## Sooner than a blow: it goes as soon as somebody walks into it by the time it comes down. `on`: it waited already. Then it does not go at nobody when he whom it was
+## for is round a corner for a moment, or fell to somebody else: half of those pressed on the way round one struck the rock.
+func skill_waits(a: Arena, p: Player, id: StringName, aim: int, on: bool = false) -> bool:
 	if off or a == null or not id in SKILLS:
 		return false
 	var dir: Vector2 = Combat.aim_vector(aim)
@@ -184,7 +185,7 @@ func skill_waits(a: Arena, p: Player, id: StringName, aim: int) -> bool:
 		return false
 	if LooseRoof.SHAKERS.has(id) and a.roof != null and not a.roof.felt(a.data, p.sim_position, Skills.num_f(id, LooseRoof.SHAKERS[id])).is_empty():
 		return false
-	var near: bool = a.boss != null and a.boss.in_circle(p.sim_position, SKILL_NEAR_PX)
+	var near: bool = on or a.boss != null and a.boss.in_circle(p.sim_position, SKILL_NEAR_PX)
 	for h: HereticSim in a.heretics:
 		if h.alive() and _sees(a, p, h.pos):
 			near = true

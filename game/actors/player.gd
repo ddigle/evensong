@@ -1602,7 +1602,7 @@ func _skill_walks_on(fight: Arena, mouse: Vector2) -> bool:
 	var id: StringName = Skills.slot_skill(self, slot)
 	if not id in HeldBlow.SKILLS or not Skills.refusal(self, slot) in ["", Skills.WHY_BUSY]:
 		return false
-	return held_blow.skill_waits(fight, self, id, _aim_at(mouse, false))
+	return held_blow.skill_waits(fight, self, id, _aim_at(mouse, false), _skill_walks)
 
 
 ## Whether the swing playing has landed, so that a skill or a drink may begin in the place of the rest of it (Config.SKILL_CUTS_SWING). Their own rest stays.

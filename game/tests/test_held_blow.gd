@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	_check_skills()
 	_check_skill_at_once()
 	_check_skill_given_up()
+	_check_skill_lost_sight()
 	_check_guest()
 	return failures
 
@@ -490,6 +491,32 @@ func _check_skill_given_up() -> void:
 						check(p.vitals.staggered(), "%s: he reels" % id)
 					check_eq(_press(p, -1, HeldBlow.SKILL_TICKS + 30, func() -> Vector2: return p.sim_position + Vector2(40, 0), Vector2i.ZERO), -1, "%s, he %s: never after" % [id, what])
 					check_eq([p.waiting_skill(), Skills.refusal(p, _slot(id))], [-1, ""], "%s, he %s: and it is still his" % [id, what])
+			_gone(p)
+
+
+## He whom it was for is out of his sight, or falls to somebody else: it does not go at nobody, but at him as he comes round, or not at all.
+func _check_skill_lost_sight() -> void:
+	for id: StringName in HeldBlow.SKILLS:
+		for falls: bool in [false, true] as Array[bool]:
+			var d: WorldData = C.open_world(Vector2i(60, 20))
+			var a: Arena = K.kind_arena(d)
+			var p: Player = _caster(a, id)
+			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(90, 0))
+			var at: Callable = func() -> Vector2: return Combat.body_centre(foe.pos)
+			check_eq(_press(p, _slot(id), 5, at), -1, "%s: he waits" % id)
+			if falls:
+				foe.hp = 0
+				foe.state = HereticSim.State.DEAD
+				check(not foe.alive(), "%s: it fell" % id)
+				check_eq(_press(p, -1, HeldBlow.SKILL_TICKS + 30, at), -1, "%s, it fell: not at all" % id)
+				check_eq([p.waiting_skill(), Skills.refusal(p, _slot(id))], [-1, ""], "%s, it fell: and it is still his" % id)
+			else:
+				var rock: Vector2i = HERE + Vector2i(3, 0)
+				C.wall(d, rock)
+				check_eq(_press(p, -1, 10, at), -1, "%s, rock between: he waits on" % id)
+				d.set_value(WorldData.Layer.WALL, rock, 0)
+				var t: int = _press(p, -1, HeldBlow.SKILL_TICKS, at)
+				check(t > 0 and foe.pos.distance_to(p.sim_position) <= Skills.num_f(id, "reach_px"), "%s, and round it: as he comes to him (tick %d)" % [id, t])
 			_gone(p)
 
 
