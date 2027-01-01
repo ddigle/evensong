@@ -11,16 +11,42 @@ func run() -> Array[String]:
 		add_node(w)
 		var fine: bool = cam.dotted
 		check_eq(w.streaks.multimesh.instance_count, Weather3D.STREAKS_FINE if fine else Weather3D.STREAKS, "dotted %s: the streaks" % fine)
+		check_eq(w.sheets.size(), 1 if fine else Weather3D.SHEETS.size(), "dotted %s: how many lay the fog" % fine)
 		for i: int in w.sheets.size():
 			var look: ShaderMaterial = w.sheets[i].material_override
 			check_eq(look.shader.resource_path.get_file(), "fog_dots.gdshader" if fine else "fog.gdshader", "dotted %s: sheet %d" % [fine, i])
-			var lies: Variant = look.get_shader_parameter(&"lies")
-			check_eq(lies, Weather3D.SHEETS[i] if fine else null, "dotted %s: sheet %d knows how high it lies" % [fine, i])
+			check(look.render_priority == 0 and w.sheets[i].sorting_offset > -50.0 and w.sheets[i].sorting_offset < 1.0, "dotted %s: after the pools of poison, before the signs" % fine)
+		if fine:
+			var feet: FootShade3D = FootShade3D.new(false)
+			check(feet.sorting_offset + 8.0 < w.sheets[0].sorting_offset and feet.sorting_offset - 8.0 > Pools3D.FIRST, "the shade at the feet: over the pools, under the fog")
+			feet.free()
+			check(w.sheets[0].custom_aabb.has_point(Vector3.ZERO) and w.sheets[0].custom_aabb.size.x > 100.0, "never out of the picture")
+			_check_follow(w)
 	MapCam.use(MapCam.MA)
 	_check_numbers()
 	_check_wade()
 	MapCam.use(was)
 	return failures
+
+
+## It comes with the fog, in its colour, knows how high the land is, and leaves one layer out where the picture has to be cheap.
+func _check_follow(w: Weather3D) -> void:
+	var air: Weather = Weather.new()
+	w.follow(air, Ground3D.new(), Vector3.ZERO, 0.0, 0.1)
+	check(not w.sheets[0].visible, "a clear day: none")
+	air.fog = 0.8
+	w.follow(air, Ground3D.new(), Vector3(5.0, 0.0, 7.0), 0.0, 0.1)
+	var look: ShaderMaterial = w.sheets[0].material_override
+	check(w.sheets[0].visible, "fog")
+	check_eq([look.get_shader_parameter(&"much"), look.get_shader_parameter(&"tone"), look.get_shader_parameter(&"thrifty")], [0.8, Weather3D.FOG, View3D.cheap()], "as much as there is, by day")
+	var land: Variant = look.get_shader_parameter(&"land")
+	check(typeof(land) == TYPE_OBJECT, "over the land")
+	var ground: Ground3D = Ground3D.new()
+	var img: Image = w._heights(ground)
+	check_eq(Vector2(img.get_size()), w._land_at.size, "a dot of it for a unit")
+	var px: Vector2i = img.get_size() / 2
+	var there: Vector3 = Vector3(w._land_at.position.x + px.x + 0.5, 0.0, w._land_at.position.y + px.y + 0.5)
+	check(absf(img.get_pixelv(px).r - ground.bed(Ground3D.px_of(there))) < 0.001, "as high as the land is there")
 
 
 ## Puddles asks with the shaders' own numbers.
