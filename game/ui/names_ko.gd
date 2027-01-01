@@ -1170,6 +1170,7 @@ const HINT_COAT: String = "철 갑옷이면 덜 아픕니다 · {how}"  # shorte
 ## Under the saint's line down there, and under the way to her: what silver is for, to who never had a silver weapon of his own (Main.silver_way). PROVISIONAL words.
 const HINT_SILVER: String = "이곳 벽의 은광석으로 은 장비를 만듭니다 · {have}/{need}"
 const HINT_SILVER_TOO: String = "이곳 벽의 은광석으로 {item}도 만듭니다 · {have}/{need}"  # the armour and the hat, once he has the weapon
+const HINT_SILVER_UP: String = "{item}의 은광석 {have}/{need} · 타락한 던전에서 캡니다"  # up on the surface, where nothing else is to be said
 const HINT_SILVER_ALL: String = "은이 모였습니다 · {where}에서 {item}"
 const HINT_SILVER_SHORT: String = "은이 모였습니다 · {item}에는 {more}"
 const UP_ANVIL: String = "지상의 모루"
@@ -2016,6 +2017,11 @@ const MIXED: Dictionary[StringName, String] = {
 	&"knife": "오늘은 타락한 던전에 칼을 든 이단이 섞여 있습니다", &"crossbow": "오늘은 타락한 던전에 석궁을 든 이단이 섞여 있습니다",
 	&"firebomb": "오늘은 타락한 던전에 불을 던지는 이단이 섞여 있습니다", &"flagellant": "오늘은 타락한 던전에 달려드는 이단이 섞여 있습니다",
 	&"priest": "오늘은 타락한 던전에 이단의 사제가 섞여 있습니다"}
+## Who most of those in the first dungeon are today (DayPair; 임시 글), said by the way down to it.
+const PAIRS: Dictionary[StringName, String] = {
+	&"priest_flagellant": "오늘은 던전에 이단의 사제와 달려드는 이단이 많습니다", &"firebomb_flagellant": "오늘은 던전에 불을 던지는 이단과 달려드는 이단이 많습니다",
+	&"knife_firebomb": "오늘은 던전에 칼을 든 이단과 불을 던지는 이단이 많습니다", &"knife_crossbow": "오늘은 던전에 칼과 석궁을 든 이단이 많습니다",
+	&"crossbow_priest": "오늘은 던전에 석궁을 든 이단과 이단의 사제가 많습니다"}
 ## A shrine was struck: who keep it rise (ShrineWatch; 임시 글); the heretics' altar in the first dungeon.
 const SHRINE_CRIES: String = "사당이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
 const ALTAR_CRIES: String = "제단이 울부짖습니다 · 지키는 자가 서 있는 동안은 단단합니다"
@@ -3013,6 +3019,27 @@ const VILLAGER_NOTICES: Dictionary[StringName, Array] = {
 		["순례길에 등불이 켜지니 땅에도 별자리가 생긴 것 같습니다.", &"road"],
 		["둥글게 돋은 버섯 보셨습니까? 어릴 때는 그 안에 들어가면 안 된다고 들었습니다.", &"ring"],
 	],
+}
+## What each says of what the player carries (Renown), by its kind. A name that was earned is told of as that; a gleam, which is paid for, only as what it
+## does. {weapon} = it, as that deed names it. PROVISIONAL words, all of them.
+const VILLAGER_RENOWN: Dictionary[StringName, Dictionary] = {
+	&"farmer": {
+		Renown.FIRST: "{weapon}, 이름 들었어요. 처음 해내신 일이 그대로 이름이 됐다면서요?",
+	},
+	&"innkeeper": {
+		Renown.VOW: "{weapon}, 손님들이 그 이름을 다 알아요. 다짐을 끝까지 지키셨다면서요?",
+		Renown.RARE: "입으신 갑옷, 처음 보는 가죽이네요. 손님들이 자꾸 쳐다봐요.",
+	},
+	&"smith": {
+		Renown.VOW: "{weapon}. 다짐을 지켜서 얻은 이름이라지요. 그런 이름은 모루에서 나오지 않습니다.",
+		Renown.FIRST: "{weapon}, 다들 그렇게 부르더군요. 철 무기로 해내신 일이 이름이 됐습니다.",
+		Renown.GLEAM: "이름에 은을 먹이셨더군요. 이제 때린 자리에서 그 빛이 튈 겁니다.",
+		Renown.SILVER: "은 무기를 드셨군요. 고칠 때도 은이 듭니다. 주괴 하나는 남겨 두십시오.",
+	},
+	&"miller": {
+		Renown.DAY: "{weapon}, 좋은 이름입니다. 하루하루 해내신 일이 쌓여 이름이 됐다지요.",
+		Renown.AFRESH: "빈손으로 시작해 얻으신 이름이라지요. {weapon}, 다들 그렇게 부릅니다.",
+	},
 }
 const VILLAGER_LINES: Dictionary[StringName, Array] = {
 	&"farmer": [

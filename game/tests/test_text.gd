@@ -582,6 +582,7 @@ func _check_milestone_fits() -> void:
 	lines.append(NamesKo.CALL_EACH)
 	lines.append(NamesKo.PACK_ROAMS)
 	lines.append_array(PackedStringArray(NamesKo.MIXED.values()))
+	lines.append_array(PackedStringArray(NamesKo.PAIRS.values()))
 	for turn: int in NamesKo.COMPASS.size():
 		lines.append(NamesKo.HAULER_FAR.format({"at": NamesKo.bag_where(turn, 99, Config.MAP_DUNGEON)}))
 		lines.append(NamesKo.told(NetProtocol.Note.PACK_DEN, turn + 99 * NamesKo.COMPASS.size(), Config.MAP_DUNGEON2))

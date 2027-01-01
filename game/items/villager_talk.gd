@@ -9,6 +9,7 @@ extends RefCounted
 ## A notice (Visit._notice): a line of NamesKo.VILLAGER_NOTICES on something the players did (VillageDeeds), before the remarks: what is new since the last
 ## talk with anybody (a creature from the day after it came), and else one every OLD_DAYS, each in its turn. No line twice a day, none while they gather to
 ## dance or the altar is carried.
+## A word on what the player carries himself (Visit.tells_of_arms, Renown): the name his weapon got, before all else, once.
 ## A request (request): one a day for each villager, worked out from the world's seed, the day (WorldProgress.day) and the villager, so nothing of
 ## it is stored but the day and who was served: a row of Config.VILLAGER_REQUESTS the day's first altar tier allows, each in its turn (never the
 ## same two days running), and a number between the row's two. Any stone answers a request for stone, any grade one for herbs or potions.
@@ -140,6 +141,8 @@ class Visit:
 	## What was to be seen at the last talk (VillageDeeds; _looked: there was one) and ever, what of it each has not spoken of since it was new, and the
 	## day each last spoke of an old thing and said each line.
 	var _eyes: VillageDeeds = VillageDeeds.new()
+	## What they know of the player's own weapon and armour.
+	var renown: Renown = Renown.new()
 	var _looked: bool = false
 	var _seen: Array[StringName] = []
 	var _ever: Dictionary[StringName, bool] = {}
@@ -434,7 +437,9 @@ class Visit:
 			else:
 				out.asked_share = part
 			return out
-		out.text = tells_of_tower(id, p)
+		out.text = tells_of_arms(id, p, inv)
+		if out.text.is_empty():
+			out.text = tells_of_tower(id, p)
 		if not out.text.is_empty():
 			return out
 		var turn: int = _turns.get(id, 0)
@@ -464,7 +469,7 @@ class Visit:
 		if out.text.is_empty():
 			out.text = _chapter(id, p)
 		if out.text.is_empty():
-			out.text = _notice(id, p)
+			out.text = _notice(id, p, inv)
 		if not out.text.is_empty():
 			_turns[id] = turn  # it takes no remark's turn
 			return out
@@ -536,6 +541,15 @@ class Visit:
 		return line
 
 
+	## What `id` says of something new he carries in `inv` (Renown; "": nothing, or they dance). It is that day's old thing for it too: no more words than else.
+	func tells_of_arms(id: StringName, p: WorldProgress, inv: Inventory) -> String:
+		var line: String = renown.tells(id, inv, _day(p)) if not feast else ""
+		if not line.is_empty():
+			_noticed[id] = _day(p)
+			_lines[line] = _day(p)
+		return line
+
+
 	## What `id` says of the rare kinds that came with the altar's tier (Creatures.tier_of): the farmer, from the morning after it went up on, once, as long
 	## as none of them was taken yet ("": nothing). Which morning that is needs no saving: the day's tier (WorldProgress.day_tier) is the dawn's.
 	func tells_of_new_rare(id: StringName, p: WorldProgress) -> String:
@@ -563,7 +577,7 @@ class Visit:
 
 
 	## What `id` says today of something the players did ("": nothing now).
-	func _notice(id: StringName, p: WorldProgress) -> String:
+	func _notice(id: StringName, p: WorldProgress, inv: Inventory = null) -> String:
 		var day: int = _day(p)
 		if data == null or feast or not data.altar_rect.has_area():
 			return ""
@@ -571,6 +585,9 @@ class Visit:
 		_look(day)
 		var all: Array = NamesKo.VILLAGER_NOTICES.get(id, [])
 		var rows: Array = all.filter(func(row: Array) -> bool: return _seen.has(row[1]) and _lines.get(row[0], -1) != day)
+		var named: String = renown.of_old(id, inv)
+		if not named.is_empty() and _lines.get(named, -1) != day:
+			rows.append([named, &""])
 		var news: Array = _news.get(id, [])
 		var fresh: Array = rows.filter(func(row: Array) -> bool: return news.has(row[1]))
 		var row: Array = []

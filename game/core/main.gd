@@ -2173,6 +2173,8 @@ func ensure_combat(id: int) -> bool:
 	a.road_on = true
 	a.mixed_on = true
 	a.mixed_as = CliOptions.current().test_mixed
+	a.pairs_on = true
+	a.pair_as = CliOptions.current().test_pair
 	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
@@ -2554,6 +2556,8 @@ func step_folk() -> void:
 			visit.alone = not _in_session()
 		else:
 			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
+			if visit != null:
+				visit.renown.mind(vow, player.class_id(), null)  # what he does below before he is first up here is news
 			hello = VillagerHello.new()
 			straw_word = StrawWord.new()
 			lamp_night = LampNight.new()
@@ -2594,6 +2598,7 @@ func step_folk() -> void:
 				and day_clock.ticks < Config.DAY_TICKS
 			visit.deer_tomorrow = DeerHerd.side_of(world.data.world_seed, visit.today + 1) if visit.today >= 0 and DeerHerd.comes_on(visit.today + 1) else -1
 			visit.mind(world_progress())
+			visit.renown.mind(vow, player.class_id(), player.inventory)
 		_village_calls = visit.calls(world_progress(), folk.outside, day_clock.phase() == DayClock.Phase.DUSK) if visit != null and not _first_morning() else &""
 		_tower_calls = visit.share_held(world_progress(), player.inventory, folk.outside) if visit != null else &""
 		for id: StringName in VillageTales.THINGS:
@@ -2766,6 +2771,8 @@ func _step_hello(here: bool) -> void:
 		tonight = visit.tells_of_lamps(id, p)
 	if tonight.is_empty():
 		tonight = visit.tells_of_promise()
+	if tonight.is_empty():
+		tonight = visit.tells_of_arms(id, p, player.inventory)
 	if tonight.is_empty():
 		tonight = visit.tells_of_new_rare(id, p)
 	if tonight.is_empty():
@@ -5651,6 +5658,7 @@ func _guide_tick() -> void:
 	hud.raising = _light_over(player) if player.vitals.life == Vitals.Life.DOWN else 0.0
 	_check_rare_zone()
 	_note_mixed()
+	_note_pair()
 	_note_friends_down()
 	_note_shots()
 	_name_shrine()
@@ -5832,8 +5840,11 @@ func _aside(silver: bool) -> String:
 			_aside_said = NamesKo.next_place(CIRCLE_ROW, Village.present(player.data) and not Village.has_open_ground(kind), Village.has_green(kind))
 		elif not _circle_stands and not _standing.has(Crafting.WORKBENCH):
 			_aside_said = ""  # the circle is made there
-	if _aside_said.is_empty() and silver_wanted(inv, player.class_id()).is_empty():
+	var next: StringName = silver_wanted(inv, player.class_id())
+	if _aside_said.is_empty() and next.is_empty():
 		_aside_said = _after_silver(player.data.map_id == Config.MAP_SURFACE)
+	elif _aside_said.is_empty() and player.data.map_id == Config.MAP_SURFACE and world_progress() != null and world_progress().altar_tier >= Config.ENTRANCE2_TIER and not _held_to_iron():
+		_aside_said = silver_way(inv, next, _station_chests, Config.MAP_SURFACE, true)
 	return _aside_said
 
 
@@ -6246,8 +6257,9 @@ func _held_to_iron() -> bool:
 
 
 ## What is told of silver to who never had the piece `item` of it ("": he had, or up here not ore enough yet): down in its dungeon what its walls are good
-## for and how far he is with it; once he has enough, where to, or what it takes besides. An ore counts as its bar.
-static func silver_way(inv: Inventory, item: StringName, stores: Dictionary[StringName, Array], map: int) -> String:
+## for and how far he is with it; once he has enough, where to, or what it takes besides. An ore counts as its bar. `last`: nothing else is left for the row,
+## so up here he is told how far he is as well, and where the rest is.
+static func silver_way(inv: Inventory, item: StringName, stores: Dictionary[StringName, Array], map: int, last: bool = false) -> String:
 	var r: Crafting.Recipe = Crafting.recipe(item) if not item.is_empty() else null
 	if r == null:
 		return ""
@@ -6260,7 +6272,9 @@ static func silver_way(inv: Inventory, item: StringName, stores: Dictionary[Stri
 			if had < more.count:
 				return NamesKo.HINT_SILVER_SHORT.format({"item": NamesKo.item(item), "more": NamesKo.HOW_MORE.format({"of": NamesKo.ingredient(more), "have": had, "need": more.count})})
 		return NamesKo.HINT_SILVER_ALL.format({"where": NamesKo.station(Crafting.ANVIL) if map == Config.MAP_SURFACE else NamesKo.UP_ANVIL, "item": NamesKo.with_key(NamesKo.item(item))})
-	return (NamesKo.HINT_SILVER_TOO if Gear.is_armor(item) else NamesKo.HINT_SILVER).format({"item": NamesKo.item(item), "have": have, "need": bars.count}) if down else ""
+	if not down and not last:
+		return ""
+	return (NamesKo.HINT_SILVER_UP if not down else NamesKo.HINT_SILVER_TOO if Gear.is_armor(item) else NamesKo.HINT_SILVER).format({"item": NamesKo.item(item), "have": have, "need": bars.count})
 
 
 ## What is told of the elements to who has a crystal and whose best weapon of his own class, iron or silver, has none on it ("": nothing to tell, or
@@ -7097,6 +7111,26 @@ func _note_mixed() -> void:
 	if kind != &"":
 		HereticArt.warm([kind])  # a guest never drew one down there
 		hud.note(NamesKo.MIXED[kind], Config.NOTE_GOAL_MS)
+
+
+## The day and world it was last looked up for who is the most of the first dungeon's (_note_pair).
+var _pair_told: Array[int] = []
+
+
+## DayPair: once a day who most of those in the first dungeon are, by the way down to it, or down there who did not hear it above.
+func _note_pair() -> void:
+	var p: WorldProgress = world_progress()
+	if p == null or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return  # a guest does not know the day yet
+	var today: Array[int] = [world.data.world_seed, p.day]
+	if _pair_told == today or current_map != Config.MAP_DUNGEON and not (current_map == Config.MAP_SURFACE and DayPair.by_the_way(world.data, player.sim_position)):
+		return
+	_pair_told = today
+	var pair: StringName = CliOptions.current().test_pair
+	if pair == &"":
+		pair = DayPair.on(world.data.world_seed, p.day)
+	if pair != &"":
+		hud.note(NamesKo.PAIRS[pair], Config.NOTE_GOAL_MS)
 
 
 ## playtest together-2: another player on this map going down (or found down) is said to everyone here, wherever on the map he lies (offline
