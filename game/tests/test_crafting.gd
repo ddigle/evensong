@@ -233,6 +233,7 @@ func _check_recipes() -> void:
 		+ Config.CIRCLE_RECIPES.size() + 13 * Element.ALL.size() + Config.DUST_RECIPES.size() + Config.CALL_RECIPES.size()  # R89: thirteen pieces of gear
 		+ Config.HAT_RECIPES.size() + Config.GEAR_REPAIR_HAT.size() + Config.HATS_HANDS.size() * Element.ALL.size() + Config.FOOD_RECIPES.size() + Config.VOWS.size() + Config.DAY_VOWS.size()
 		+ 8 * Element.ALL.size()  # an element moved up: five weapons, two coats and a hat
+		+ Config.SILVER_TOOL_RECIPES.size()
 		+ 2 * (Config.CLASSES.size() + 2) + Config.CLASSES.size(),  # the elites' talents: two for each class's silver weapon, for the armour and for the hat; and the gleam of the name each class's goes by
 		"M7a: after them the chain's recipes and the repairs (M7b: then the build pieces, the axe; M11b: then the snare, the rare armour and its repair; M12a: the altar upgrade; 2-3: the silver rows, their repairs, the second upgrade; the hats, their repairs, their elements)")
 	var want: Dictionary[StringName, Array] = {  # id: [herb, potion, grade, herbalist only]

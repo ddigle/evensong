@@ -95,6 +95,11 @@ static func wanted(p: WorldProgress, id: StringName) -> VillagerTalk.Request:
 	return r
 
 
+## Whether wood is asked for and silver is likely to lie about: from the second stage on, while the logs or the planks are not given (the silver axe's card).
+static func wants_wood(p: WorldProgress) -> bool:
+	return stage(p) >= 2 and left(p).any(func(id: StringName) -> bool: return ASKS[id] in [&"log", &"planks"])
+
+
 ## Hands `id`'s share over from `inv`, whole. Returns why not ("" = done).
 static func give(p: WorldProgress, id: StringName, inv: Inventory) -> String:
 	var r: VillagerTalk.Request = share(p, id)

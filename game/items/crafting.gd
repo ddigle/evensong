@@ -264,20 +264,22 @@ static func recipes() -> Array[Recipe]:
 	return _recipes.duplicate()
 
 
+## What each potion is brewed of.
+const HERB_OF: Dictionary[StringName, StringName] = {&"potion_healing": &"wild_healing", &"potion_buff": &"wild_buff", &"potion_poison": &"wild_poison"}
+
+
 static func _build_potions() -> void:
-	var herbs: Array[StringName] = [&"wild_healing", &"wild_buff", &"wild_poison"]
-	var potions: Array[StringName] = [&"potion_healing", &"potion_buff", &"potion_poison"]
-	for i: int in herbs.size():
+	for potion: StringName in HERB_OF:
 		for grade: int in [ItemDB.Grade.COMMON, ItemDB.Grade.FINE]:
 			var r: Recipe = Recipe.new()
-			r.id = StringName("%s_%s" % [potions[i], ItemDB.GRADE_NAMES[grade]])
+			r.id = StringName("%s_%s" % [potion, ItemDB.GRADE_NAMES[grade]])
 			r.station = ALCHEMY
-			var herb: Ingredient = Ingredient.new(herbs[i], Config.POTION_HERBS, grade)
+			var herb: Ingredient = Ingredient.new(HERB_OF[potion], Config.POTION_HERBS, grade)
 			herb.or_finer = grade == ItemDB.Grade.COMMON  # R83
 			r.inputs.append(herb)
-			r.output = potions[i]
+			r.output = potion
 			r.out_grade = grade
-			r.classes = herbalist_only(potions[i], grade)
+			r.classes = herbalist_only(potion, grade)
 			_recipes.append(r)
 
 
@@ -342,6 +344,7 @@ static func _build_chain() -> void:
 	_add_talents()
 	for class_id: String in Config.CLASSES:
 		_add_gleam(Vow.silver(class_id), class_id)
+	_add_rows(Config.SILVER_TOOL_RECIPES)
 	if ItemDB.trial():
 		_build_blades()
 
