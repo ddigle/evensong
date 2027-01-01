@@ -271,7 +271,11 @@ func _check_others(view: View3D, w: GameWorld, bench: Rect2i, at: Vector2) -> vo
 		check(FileAccess.get_file_as_string("res://view3d/solid.gdshaderinc").contains("mix(by, body_at(w, cam, hero), veils - 1.0)"), "which is what the shader makes of a 2")
 		var behind: Vector2 = c.node.position + MapCam.now.on_map(Vector2(0.0, -14.0))
 		var foe: HereticSim = view.main.arena_here().spawn_heretic(behind + MapCam.now.on_map(Vector2(20.0, 0.0)), HereticSim.HOUND)
-		await await_frames(3)
+		for i: int in 60:
+			if not view.cards.foes_at().is_empty():
+				break
+			await await_frames(1)
+		check_eq(view.cards.foes_at().size(), 1, "setup: one foe is drawn")
 		var was: Vector2 = view.cards.hero_at
 		for row: Array in [[behind, 1.0], [behind + MapCam.now.on_map(Vector2(-60.0, 0.0)), 2.0], [behind, 1.0]]:
 			view.cards.hero_at = row[0]
