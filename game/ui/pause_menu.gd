@@ -71,6 +71,7 @@ func _init(p_main: Main) -> void:
 	row.add_theme_constant_override(&"separation", ROOM_GAP)
 	_menu.add_child(row)
 	var box: VBoxContainer = VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # alone, as wide as the panel: it was bare to the right of the buttons
 	row.add_child(box)
 	_title = MenuTheme.label("일시정지", UiText.GOLD)
 	box.add_child(_title)
