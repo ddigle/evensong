@@ -32,6 +32,11 @@ static func mirrored(c: Client) -> Array[ChoiceCasts.Cast]:
 	return c.s.client.combat.arena.casts.list
 
 
+## Whether client `c` has the host's word of a cast: until then it shows its own (NetCombat._stays).
+static func told_of(c: Client) -> bool:
+	return c.s.client.combat.casts_on.values().any(func(ct: NetCombat.CastTrack) -> bool: return ct.told)
+
+
 ## Ticks the rig `n` times, every client drawing after each.
 func watch(r: Rig, n: int) -> void:
 	for i: int in n:
@@ -255,7 +260,7 @@ func _check_marks() -> void:
 	press(r, null, c, key_at(Skills.Slot.CHOICE, h.pos))
 	tick_until(r, func() -> bool:
 		draw_all(r)
-		return not mirrored(c).is_empty(), 60)
+		return told_of(c), 60)
 	check(not mirrored(c).is_empty() and c.s.client.combat.marks.is_empty(), "the stars called: his marks are spent")
 	arena.hit_heretic(h, 1, hm(r, c).player.get_instance_id())
 	watch(r, 2)
@@ -395,8 +400,9 @@ func _check_sword() -> void:
 	watch(r, r.delay + 1)
 	for c: Client in [pal, arc]:
 		check(skill_events_of(c, NetProtocol.ShotEvent.Kind.CAST).size() == 1, "%s: told once" % c.s.local.class_id)
-	check(mirrored(pal).size() == 1 and mirrored(pal)[0].id == cast.id and mirrored(pal)[0].spots == cast.spots and mirrored(pal)[0].age == cast.age
-		and mirrored(pal)[0].owner_id == pal.s.local.player.get_instance_id(), "his machine: the same sword over the same place at the host's age, his own")
+	check(mirrored(pal).size() == 1 and mirrored(pal)[0].id < 0 and mirrored(pal)[0].spots == cast.spots and mirrored(pal)[0].age > 0
+		and mirrored(pal)[0].owner_id == pal.s.local.player.get_instance_id(), "his machine: the same sword over the same place, the one he saw as his hand came down")
+	check(told_of(pal) and not mirrored(pal)[0].guess, "and the host's by now")
 	var seen: ChoiceCasts.Cast = mirrored(pal)[0]
 	var fell: Dictionary[int, int] = {}
 	var struck: int = -1
@@ -538,7 +544,7 @@ func _check_class(cls: String) -> void:
 				landed.append(r.s.tick)
 			if mine == null and not mirrored(c).is_empty():
 				mine = mirrored(c)[0]
-				told = r.s.tick
+			told = r.s.tick if told == 0 and told_of(c) else told
 			while mine != null and shown.size() < mine.done:
 				shown.append(r.s.tick)
 				if met_at < 0 and not mine.met.is_empty():
@@ -554,7 +560,7 @@ func _check_class(cls: String) -> void:
 		check(range(cast.spots.size()).all(func(i: int) -> bool: return mine.spots[i].distance_to(cast.spots[i]) < 1.0), "%s: in the same places (%s, %s)" % [id, mine.spots, cast.spots])
 		check(mine.dir.distance_to(cast.dir) < 0.001 and mine.radius == cast.radius and mine.reach == cast.reach and mine.cover == cast.cover, "%s: the same way and as wide" % id)
 		check(landed.size() == cast.spots.size() and shown.size() == landed.size() and range(landed.size()).all(func(i: int) -> bool:
-			return shown[i] == maxi(landed[i], told)), "%s: every blow on the host's tick, or as the word of it comes (%s, %s, %d)" % [id, shown, landed, told])
+			return shown[i] == landed[i] or shown[i] <= told + 2 and landed[i] <= told), "%s: every blow on the host's tick, or as the word of it comes (%s, %s, %d)" % [id, shown, landed, told])
 		check_eq([bolts, mine.broken.size()], [cast.broken.size(), cast.broken.size()], "%s: what broke on it, and nothing twice (%s)" % [id, arena.stats])
 		if id not in [Skills.STAR_RAIN, Skills.EVENING_BELL]:  # these two show nothing of whom they met
 			check_eq(mine.met.size(), cast.met.size(), "%s: it met the same foes" % id)

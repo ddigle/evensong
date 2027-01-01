@@ -115,10 +115,10 @@ func hear(a: Arena, aloud: bool) -> void:
 		_new(_key(Thing.BURST, b.id), &"heal_pulse" if pulse else _of(BURSTS, b.kind), b.pos, play)
 	_zones.assign(a.zones)
 	for s: Arena.Strike in a.strikes:
-		_new(_key(Thing.STRIKE, s.id), _of(STRIKES, s.kind), s.pos, play)
+		_new(_key(Thing.STRIKE, s.id), _of(STRIKES, s.kind), s.pos, play and _begins(s.id))
 	for c: ChoiceCasts.Cast in a.casts.list:
 		if CAST_STARTS.has(c.skill):
-			_new(_key(Thing.CAST_START, c.id), CAST_STARTS[c.skill], c.spots[0], play)
+			_new(_key(Thing.CAST_START, c.id), CAST_STARTS[c.skill], c.spots[0], play and _begins(c.id))
 		var ev: StringName = CASTS.get(c.skill, &"")
 		for i: int in c.broken.size():  # what broke on a bulwark
 			_new(_key(Thing.CAST_BROKEN, c.id * BROKEN_KEPT + mini(i, BROKEN_KEPT - 1)), &"shot_wall", c.broken[i], play)
@@ -129,7 +129,7 @@ func hear(a: Arena, aloud: bool) -> void:
 		if c.done == c.spots.size() and CAST_ENDS.has(c.skill):
 			_new(_key(Thing.CAST_END, c.id), CAST_ENDS[c.skill], c.spots[c.done - 1], play)
 	for z: Arena.Zone in a.zones:
-		_new(_key(Thing.ZONE, z.id), _of(ZONES, z.kind), z.pos, play)
+		_new(_key(Thing.ZONE, z.id), _of(ZONES, z.kind), z.pos, play and _begins(z.id))
 	for sp: Arena.Splash in a.splashes:
 		_new(_key(Thing.SPLASH, sp.id), &"flask_break", sp.pos, play)
 	for f: Arena.Fire in a.fires:
@@ -234,6 +234,17 @@ static func _hear_shield(h: HereticSim, was: Foe) -> void:
 ## Whether tick `at` lies after `from` and not after `to`.
 static func _passed(from: int, to: int, at: int) -> bool:
 	return from < at and at <= to
+
+
+var _own_begun: int = 0
+
+
+## Not for a guest's own that was heard to begin and is back in sight, as _own_heard.
+func _begins(id: int) -> bool:
+	if id >= 0 or id < _own_begun:
+		_own_begun = mini(_own_begun, id)
+		return true
+	return false
 
 
 var _own_heard: int = 0  # the last of a guest's own (NetCombat._own_id goes down): one may be out of sight till the host's word of it comes, and has been heard

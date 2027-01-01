@@ -153,8 +153,8 @@ static func effects_close(p: Vitals, h: Vitals, slack: int) -> bool:
 ## at rest, would draw an old state for good (a mark that has ended still shown).
 static func draw_at_rig_time(r: Rig, c: Client) -> void:
 	c.s.client.clock.known = true
-	c.s.client.clock.offset = float(r.s.tick) - Interpolation.RemoteClock.now_ticks()
-	c.s.client.draw_others()
+	c.s.client.clock.offset = 0.0
+	c.s.client.draw_others(float(r.s.tick))  # its own ticks are the rig's too, or what is his would hardly age
 
 
 ## Ticks until player `p` plays no action (a throw finished).

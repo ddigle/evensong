@@ -51,7 +51,7 @@ extends RefCounted
 
 ## M9c: a strike on its way (Arena.Strike: it lands at tick + delay).
 class StrikeTrack:
-	extends RefCounted
+	extends OwnTrack
 	var id: int = 0
 	var kind: int = 0
 	var owner: int = NetProtocol.NO_SLOT
@@ -59,6 +59,12 @@ class StrikeTrack:
 	var pos: Vector2 = Vector2.ZERO
 	var radius: float = 0.0
 	var delay: int = 0
+
+	func age(t: float, now: float) -> int:
+		return mini(aged(t, tick, now), delay - 1)
+
+	func over(t: float, now: float) -> bool:
+		return never_came(now) if not told else floori(t) - tick >= delay
 
 
 ## What a guest lets go leaves his hand here at once (let_go), not when the host's word of it is here, a way there and back later: it goes at OWN_PACE of its
@@ -100,6 +106,17 @@ class OwnTrack:
 		went = clampf(to, went, went + maxf(now - went_at, 0.0) * OWN_HASTE)
 		went_at = now
 		return went
+
+	## How old (ticks) what stays a while, begun at the host's tick `began`, is seen at its time `t`, `now` by _own_now: his own from when his hand came down, at
+	## OWN_PACE until the host's is as old, so it strikes and ends when that does; it never goes back, whatever that time does. One the host has not leaves as it
+	## came, back to nought and out of sight below that.
+	func aged(t: float, began: int, now: float) -> int:
+		var real: int = floori(t) - began
+		if since == INF:
+			return real
+		if unseen(now):
+			return floori(went - (now - due) * OWN_HASTE)
+		return floori(goes(maxf(real if told else 0, ahead(now)), now))
 
 	func is_now(was: OwnTrack) -> void:
 		since = was.since
@@ -145,7 +162,7 @@ class BurstTrack:
 
 ## M9c: a healing zone (Arena.Zone: until tick + duration, or its early end).
 class ZoneTrack:
-	extends RefCounted
+	extends OwnTrack
 	var id: int = 0
 	var kind: int = 0
 	var owner: int = NetProtocol.NO_SLOT
@@ -155,6 +172,9 @@ class ZoneTrack:
 	var radius: float = 0.0
 	var duration: int = 0
 	var end_tick: int = -1
+
+	func over(t: float, now: float) -> bool:
+		return never_came(now) if not told else floori(t) - tick >= duration or end_tick >= 0 and floori(t) >= end_tick
 
 ## M6b: one thrown potion as the host's events tell it. `path` = where it is after each host tick from the tick it
 ## left the hand (Arena.flask_points, the host's own steps), up to the tick it lands on its target.
@@ -568,11 +588,14 @@ class CreatureTrack:
 
 ## A choice skill's cast as the host told of it: the one the mirror arena shows, of whom and since when.
 class CastTrack:
-	extends RefCounted
+	extends OwnTrack
 	var cast: ChoiceCasts.Cast
 	var owner: int = NetProtocol.NO_SLOT
 	var tick: int = 0
 	var seen: bool = false
+
+	func over(t: float, now: float) -> bool:
+		return never_came(now) if not told else floori(t) - tick >= cast.over_at()
 
 
 class ShotTrack:
@@ -1069,10 +1092,56 @@ func _shows(p: Player, id: StringName, seq: int) -> void:
 	bursts[b.shown_id] = b
 
 
+## And what stays on the ground a while: a strike yet to come down, a zone, a choice skill's cast.
+const OWN_STRIKES: Dictionary[StringName, Arena.StrikeKind] = {Skills.ARROW_RAIN: Arena.StrikeKind.ARROWS, Skills.ROCKFALL: Arena.StrikeKind.ROCKS}
+const OWN_ZONES: Dictionary[StringName, Arena.ZoneKind] = {Skills.BLESSING: Arena.ZoneKind.BLESSING, Skills.HEALING_MIST: Arena.ZoneKind.MIST}
+
+
+func _stays(p: Player, id: StringName, seq: int) -> void:
+	if Skills.is_choice(id):
+		var ct: CastTrack = CastTrack.new()
+		ct.cast = arena.casts.plan(id, p, p.action_target)
+		if id == Skills.STAR_RAIN and ct.cast.marks.is_empty():
+			return  # nor has the host anybody for it
+		for foe: int in ct.cast.marks:
+			ct.cast.foes.append(ChoiceCasts.name_of(instance_from_id(foe)))
+		ct.cast.marks.clear()  # a mirror's goes by the names
+		ct.owner = local_slot
+		_leaves(ct, id, seq, p.action_tick)
+		ct.cast.id = ct.shown_id
+		ct.cast.guess = true
+		casts_on[ct.shown_id] = ct
+		return
+	if not Skills.can_spend_signature(p):
+		return  # the host will hardly have it come down
+	if OWN_STRIKES.has(id):
+		var st: StrikeTrack = StrikeTrack.new()
+		st.kind = OWN_STRIKES[id]
+		st.owner = local_slot
+		st.pos = p.action_target
+		st.radius = Skills.num_f(id, "radius_px")
+		st.delay = Skills.num_i(id, "delay_ticks")
+		_leaves(st, id, seq, p.action_tick)
+		strikes[st.shown_id] = st
+		return
+	var z: ZoneTrack = ZoneTrack.new()
+	z.kind = OWN_ZONES[id]
+	z.owner = local_slot
+	z.follow = local_slot if id == Skills.BLESSING else NetProtocol.NO_SLOT
+	z.pos = p.sim_position if id == Skills.BLESSING else p.action_target
+	z.radius = Skills.num_f(id, "radius_px")
+	z.duration = Skills.num_i(id, "duration_ticks")
+	_leaves(z, id, seq, p.action_tick)
+	zones[z.shown_id] = z
+
+
 ## His frame `seq` let go what `p`, this player as predicted here, had on the string or in his hand: a weapon's shot, a skill's, or a bottle for `at` (after the
 ## ally of slot `follow`).
 func let_go(p: Player, item: StringName, aim: int, seq: int, at: Vector2 = Vector2.ZERO, follow: int = NetProtocol.NO_SLOT) -> void:
 	var from: Vector2 = Combat.body_point(p.sim_position)
+	if OWN_STRIKES.has(item) or OWN_ZONES.has(item) or Skills.is_choice(item):
+		_stays(p, item, seq)
+		return
 	if p.action_anim == RigData.Anim.THROW:
 		if Potions.effect_of(item) < 0:
 			return
@@ -1131,7 +1200,7 @@ func _known(t: OwnTrack, tick: int, all: Dictionary) -> int:
 ## The host had handled his frames up to `ack` at its tick `tick`: what one of them let go is told of by now, or soon; or he was struck there with frame
 ## `struck` (-1: not), after he had begun and before it left his hand: then it never did.
 func handled(ack: int, tick: int, struck: int) -> void:
-	for all: Dictionary in [shots, flasks, bursts] as Array[Dictionary]:
+	for all: Dictionary in [shots, flasks, bursts, strikes, zones, casts_on] as Array[Dictionary]:
 		for o: OwnTrack in all.values():
 			if not o.told and o.seq <= ack and o.done_at < 0:
 				o.done_at = tick
@@ -1280,7 +1349,7 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 					arena.roof.told(e)
 				return
 			_count_skill_event("strike")
-			var st: StrikeTrack = StrikeTrack.new()
+			var st: StrikeTrack = strikes.get(e.id, StrikeTrack.new())
 			st.id = e.id
 			st.kind = e.sub
 			st.owner = e.owner
@@ -1288,6 +1357,9 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			st.pos = e.pos
 			st.radius = e.radius
 			st.delay = e.ticks
+			st.item = OWN_STRIKES.find_key(st.kind)
+			if st.owner == local_slot and not strikes.has(e.id):
+				strikes.erase(_known(st, st.tick, strikes))
 			strikes[e.id] = st
 		NetProtocol.ShotEvent.Kind.ZONE:
 			_count_skill_event("zone")
@@ -1300,6 +1372,9 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			z.pos = e.pos
 			z.radius = e.radius
 			z.duration = e.ticks
+			z.item = OWN_ZONES.find_key(z.kind)
+			if z.owner == local_slot and not zones.has(e.id):
+				zones.erase(_known(z, z.tick, zones))
 			zones[e.id] = z
 		NetProtocol.ShotEvent.Kind.ZONE_END:
 			_count_skill_event("zone_end")
@@ -1313,6 +1388,11 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			ct.cast = ChoiceCasts.shown(e)
 			ct.owner = e.owner
 			ct.tick = e.tick
+			ct.item = e.item
+			var before: CastTrack = casts_on.get(_known(ct, ct.tick, casts_on), null) if ct.owner == local_slot else null
+			if before != null:
+				ct.cast = before.cast.is_told(ct.cast, before.unseen(_own_now))
+				casts_on.erase(before.shown_id)
 			casts_on[e.id] = ct
 			if e.item == Skills.STAR_RAIN and e.owner == local_slot:
 				marks.clear()  # spent
@@ -1836,11 +1916,11 @@ func broke(at: Vector2) -> void:
 func _on_beat(b: BurstTrack) -> bool:
 	for z: ZoneTrack in zones.values():
 		var skill: StringName = Skills.BLESSING if z.kind == Arena.ZoneKind.BLESSING else Skills.HEALING_MIST
-		if z.owner == b.owner and b.tick > z.tick and (b.tick - z.tick) % maxi(Skills.num_i(skill, "interval_ticks"), 1) == 0:
+		if z.told and z.owner == b.owner and b.tick > z.tick and (b.tick - z.tick) % maxi(Skills.num_i(skill, "interval_ticks"), 1) == 0:
 			return true
 	for ct: CastTrack in casts_on.values():
 		var every: int = Skills.num_i(ct.cast.skill, "heal_every")
-		if every > 0 and ct.owner == b.owner and b.tick > ct.tick and (b.tick - ct.tick) % every == 0:
+		if ct.told and every > 0 and ct.owner == b.owner and b.tick > ct.tick and (b.tick - ct.tick) % every == 0:
 			return true
 	return false
 
@@ -1874,14 +1954,14 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 	for id: int in strikes.keys():
 		var st: StrikeTrack = strikes[id]
 		var t2: float = t_fresh if st.owner == local_slot else t_draw
-		var age2: int = floori(t2) - st.tick
-		if age2 >= st.delay:
+		if st.over(t2, _own_now):
 			strikes.erase(id)
 			continue
+		var age2: int = st.age(t2, _own_now)
 		if age2 < 0:
 			continue
 		var s: Arena.Strike = Arena.Strike.new()
-		s.id = st.id
+		s.id = st.shown_id if st.shown_id != 0 else st.id
 		s.kind = st.kind
 		s.pos = st.pos
 		s.radius = st.radius
@@ -1893,14 +1973,14 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 	for id: int in zones.keys():
 		var zt: ZoneTrack = zones[id]
 		var t3: float = t_fresh if zt.owner == local_slot or (zt.follow == local_slot and local_slot >= 0) else t_draw
-		var age3: int = floori(t3) - zt.tick
-		if age3 >= zt.duration or (zt.end_tick >= 0 and floori(t3) >= zt.end_tick):
+		if zt.over(t3, _own_now):
 			zones.erase(id)
 			continue
+		var age3: int = zt.aged(t3, zt.tick, _own_now)
 		if age3 < 0:
 			continue
 		var z: Arena.Zone = Arena.Zone.new()
-		z.id = zt.id
+		z.id = zt.shown_id if zt.shown_id != 0 else zt.id
 		z.kind = zt.kind
 		z.pos = positions.get(zt.follow, zt.pos) if zt.follow != NetProtocol.NO_SLOT else zt.pos
 		z.radius = zt.radius
@@ -1910,12 +1990,14 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 	arena.casts.list.clear()
 	for id: int in casts_on.keys():
 		var ct: CastTrack = casts_on[id]
-		var age4: int = floori(t_fresh if ct.owner == local_slot else t_draw) - ct.tick
-		if age4 >= ct.cast.over_at():
+		var t4: float = t_fresh if ct.owner == local_slot else t_draw
+		if ct.over(t4, _own_now):
 			casts_on.erase(id)
 			continue
-		if age4 < 0:
+		var age4: int = ct.aged(t4, ct.tick, _own_now)
+		if age4 < 0 or ct.unseen(_own_now):
 			continue
+		ct.cast.pace = OWN_PACE if ct.since != INF and (not ct.told or age4 > floori(t4) - ct.tick) else 1.0
 		if not ct.seen and not ChoiceCasts.begun(ct.cast, age4):  # it was over before this machine came
 			casts_on.erase(id)
 			continue
