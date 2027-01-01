@@ -372,7 +372,7 @@ func _see_bolts(s: Stage, out: Vector2, nm: String) -> void:
 			var due: Vector2 = _pic(at, lift)
 			if out != Vector2.INF:
 				due += (_pic(f.sim.pos, 0.0) + out - _pic(b.origin, lift)) * maxf(1.0 - gone / CombatView.SHOT_EASE_PX, 0.0)
-			check(seen.distance_to(due) < 0.2, "%s: %d px on it is seen at %s, not %s" % [nm, gone, due, seen])
+			check(seen.distance_to(due) < 0.01, "%s: %d px on it is seen at %s, not %s" % [nm, gone, due, seen])
 	if out != Vector2.INF:
 		check(s.view.bolts_aside.values().all(func(v: Vector2) -> bool: return v.length() > 1.0), "%s: that is not where they left the small one" % nm)
 
