@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_check_skills()
 	_check_skill_at_once()
 	_check_skill_given_up()
+	_check_guest()
 	return failures
 
 
@@ -375,3 +376,30 @@ func _check_boss() -> void:
 		p.held_blow.watch(a, p.sim_position)
 		check_eq(p.held_blow.waits(a, p, p.inventory.selected_stack(), Combat.aim_code(Vector2.RIGHT), Aim.feet_cell(p.sim_position) + Vector2i.RIGHT), far > 50.0, "the leader %.0f px off" % far)
 	_gone(p)
+
+
+## A guest waits for one that backs off till it is so much nearer as it has walked off by then over there, but never for one nearer than CLOSE_PX; as late as he is
+## on a line without delay, he does as the host; and what stands is struck from as far off, however late he is.
+func _check_guest() -> void:
+	var at_: Dictionary[Array, float] = {}
+	for pace: float in [0.0, 0.5] as Array[float]:
+		for late: int in [0, HeldBlow.LATE_COVERED, HeldBlow.LATE_COVERED + 8, 60] as Array[int]:
+			var a: Arena = K.kind_arena(C.open_world(Vector2i(60, 20)))
+			var p: Player = _hand(a, &"sword")
+			p.held_blow.late = late
+			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, 0))
+			for t: int in 90:
+				foe.pos.x += pace
+				p.begin_tick()
+				p.tick_controls(Vector2i.RIGHT, Combat.body_centre(foe.pos), true, false, true, TICK)
+				if p.action_anim >= 0:
+					at_[[pace, late]] = foe.pos.x - p.sim_position.x
+					break
+			_gone(p)
+	check(at_.size() == 8, "each of them strikes in the end (%s)" % at_)
+	for late: int in [HeldBlow.LATE_COVERED, HeldBlow.LATE_COVERED + 8, 60] as Array[int]:
+		check_eq(at_.get([0.0, late]), at_[[0.0, 0]], "one that stands, %d ticks late: from as far off" % late)
+	check_eq(at_.get([0.5, HeldBlow.LATE_COVERED]), at_[[0.5, 0]], "one that backs off, no later than his reach makes up for: as the host")
+	var nearer: float = at_[[0.5, 0]] - at_[[0.5, HeldBlow.LATE_COVERED + 8]]
+	check(absf(nearer - 4.0) < 1.3, "eight ticks later: nearer by what it walks in them (%.1f px)" % nearer)
+	check(absf(at_[[0.5, 60]] - HeldBlow.CLOSE_PX) < 1.3, "a second late: no nearer than near enough (%.1f px)" % at_[[0.5, 60]])
