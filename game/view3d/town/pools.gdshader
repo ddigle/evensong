@@ -56,7 +56,8 @@ void fragment() {
 	own = mix(k, own, min(folk_spared * 2.0, 1.0));    // less and less in the evening, as the rest of it
 	k = mix(vec3(1.0), k, lies);
 	own = mix(vec3(1.0), own, lies);
-	ALBEDO = mix(mix(own, vec3(1.0), folk_spared) / k, vec3(1.0), warning_at(p));
+	float w = warning_at(p);    // the first layer gives way to a warning by as much
+	ALBEDO = mix(mix(own, vec3(1.0), folk_spared), vec3(1.0), w) / mix(k, vec3(1.0), w);
 #else
 	k *= mix(vec3(1.0), sun, max(smoothstep(0.55, 0.95, f) * body, smoothstep(0.55, 0.95, high) * crown_sun * (1.0 - body)) * dry);
 	k *= mix(vec3(1.0), sand_tone, bare * smoothstep(0.40, 0.60, f) * smoothstep(0.55, 0.75, abs(normalize(cross(dFdx(p), dFdy(p))).y)));
