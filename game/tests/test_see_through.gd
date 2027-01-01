@@ -109,6 +109,10 @@ func _check_seen() -> void:
 	check(Cards3D.clear().code.contains("stencil_mode write, compare_always, 1;"), "and leaves the folk's mark: what is laid over the ground next to him and not over him stays off him")
 	check_eq(inside.get_shader_parameter(&"sheet"), cards.sheet.get_texture(), "of the same picture")
 	check(foes[0].whole > 0.0 and h.bar.get_parent() == h and h.bar.modulate.a == 1.0 and h.modulate.a == 1.0, "and his bar")
+	for struck: bool in [true, false] as Array[bool]:
+		foes[0].figure.modulate = Player.HIT_FLASH if struck else Color.WHITE
+		cards.follow(cards.hero_at, 1.0 / Config.NET_TICK_RATE)
+		check_eq(foes[0].mesh.get_instance_shader_parameter(&"veil"), Vector2(1.0 if struck else Cards3D.VEIL, foes[0].whole), "struck he flashes whole, and is see-through again after it (%s)" % struck)
 	_stand(cards, foes, [Vector2(0, 20), far, far])
 	check_eq(foes[0].veil, Cards3D.VEIL, "a little farther before him, still over half of him: he stays so")
 	_stand(cards, foes, [Vector2(0, 30), far, far])

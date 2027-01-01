@@ -176,6 +176,7 @@ class Card:
 	var veils: bool = false  # a foe's: he hides this machine's player (_veil), and how much of him inside his outline is drawn for it
 	var veil: float = 1.0
 	var hid_for: float = 0.0  # ticks
+	var struck: bool = false  # too: he flashes from a blow, and is whole while he does (half clear over grass the red of it was brown)
 	var gone: float = 0.0  # too
 	var brand: Vector3 = Vector3.ZERO  # too
 	var low: bool = false  # a heretic's: his bar is under his feet (_put_bar)
@@ -1310,14 +1311,16 @@ func _veil(c: Card, him: TallView, delta: float) -> void:
 	elif was == 1.0:
 		return
 	var whole: float = maxf((c.node as Heretic).bar_y() - c.box.position.y, 0.0) * c.fine
-	if whole != c.whole or was != c.veil:
+	var struck: bool = MapCam.now.dotted and c.figure != null and c.figure.modulate == Player.HIT_FLASH
+	if whole != c.whole or was != c.veil or struck != c.struck:
 		c.whole = whole
+		c.struck = struck
 		_see_through(c, whole)
 
 
 ## Draws card `c` as see-through as it is now, below row `from` of its cell.
 func _see_through(c: Card, from: float) -> void:
-	c.mesh.set_instance_shader_parameter(&"veil", Vector2(c.veil, from))
+	c.mesh.set_instance_shader_parameter(&"veil", Vector2(1.0 if c.struck else c.veil, from))
 	c.mesh.material_override = _sheer_mat if c.veil < 1.0 and MapCam.now.dotted else _sheet_mat
 
 
