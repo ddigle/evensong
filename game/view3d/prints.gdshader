@@ -12,7 +12,7 @@ instance uniform vec4 own;    // which way it points on the map, its column, how
 instance uniform vec2 spot;    // where on the map it is (px)
 // PROVISIONAL (by eye), all of these.
 const vec3 EARTH = vec3(0.030, 0.021, 0.019);
-const vec3 RIM = vec3(0.62, 0.55, 0.36);
+const vec3 RAISED = vec3(0.62, 0.55, 0.36);
 const float DEEP = 0.86;
 const float HIGH = 0.34;
 const float GLIMMER = 0.9;
@@ -50,8 +50,8 @@ void fragment() {
 	if (c.r > 0.0) {
 		much = DEEP * c.r;
 	} else if (c.g > 0.0) {
-		ALBEDO = RIM * under_clouds(map);
-		EMISSION = RIM * zone_light(map);
+		ALBEDO = RAISED * under_clouds(map);
+		EMISSION = RAISED * zone_light(map);
 		much = HIGH;
 	} else if (c.b > 0.0) {
 		float on = max(sin(TIME * 1.7 + c.b * 40.0), 0.0);
