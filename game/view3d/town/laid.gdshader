@@ -28,10 +28,9 @@ uniform sampler2D flat_view : filter_linear, repeat_disable;
 global uniform float shine;
 const float RAIN_SHADE = 0.24;    // how much darker the wet land is. PROVISIONAL (by eye)
 // Of zone_light(), on the land the altar's safe zone ends on: its own painting is lit by the town's lamps, so only the last EDGE_PX show the rule's edge. PROVISIONAL (by
-// eye). Where zone_rim.gdshader lights them too it is less, and least on earth and grass (x; y: on stone and planks): the same light on
-// dark furrows and bright ones was a brown film over both.
+// eye). Where zone_rim.gdshader lights them too, EDGE_FINE of it is left on earth and grass: the same light on dark furrows and on bright ones was a brown film over both.
 const float EDGE = 2.4;
-const vec2 EDGE_FINE = vec2(0.4, 1.9);
+const float EDGE_FINE = 0.4;
 uniform float veins = 0.0;    // as ground.gdshader's
 uniform float nearer = 0.12;    // in depth only: it lies on every stone of the paving, and no blade of grass under it shows through (units)
 
@@ -68,7 +67,7 @@ void fragment() {
 	float left = 1.0 - s.a;
 	vec2 cell = floor(UV);
 	vec3 ends = zone_crumbs(cell);
-	vec3 rim = ends * rim_at(cell) * mix(EDGE, mix(EDGE_FINE.x, EDGE_FINE.y, textureLod(bars, (cell + 0.5 - bars_at.xy) / bars_at.zw, 0.0).a), rim_lights()) * vec3(0.10, 0.09, 0.05);
+	vec3 rim = ends * rim_at(cell) * mix(EDGE, EDGE_FINE, rim_lights() * (1.0 - textureLod(bars, (cell + 0.5 - bars_at.xy) / bars_at.zw, 0.0).a)) * vec3(0.10, 0.09, 0.05);
 	vec4 water = vec4(0.0, 0.0, 0.0, 1.0);
 	if (wet > 0.0 && look_dots > 1.5 && there < 0.5) {
 		water = puddle(UV, rain, moon);
