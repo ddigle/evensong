@@ -6,8 +6,14 @@ extends Node3D
 ## tells it from the others on it, and nothing inside. And the circle of a prayer under way (PrayerView), of dashes that creep round while one may still join,
 ## and how far the light of the altar that is carried would reach from where it would stand (AltarGhost), of short ones. And one ring that is the heretics': round
 ## a shrine for each who keeps it (ShrineWard.rings), whole and violet; it warns of nothing. It follows the ground; what stands before it hides it; a warning is over it.
+## And what a blow of ours leaves on the ground while it is seen (BLOWS, our_blow.gdshader), in place of the flat game's strip of it (SkillVfx.GROUND).
 
-enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT}
+enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT, KEPT, SLAM, HEAVY}
+
+## Arena.BurstKind -> what of it is drawn here.
+const BLOWS: Dictionary[int, Kind] = {Arena.BurstKind.SLAM: Kind.SLAM, Arena.BurstKind.HEAVY: Kind.HEAVY}
+const DISC_PX: float = 8.0  ## a blow's is on all of the ground within its circle: rows so far apart, to OVER_PX past that
+const OVER_PX: float = 3.0
 
 const UP: float = 0.035  ## over the ground (units)
 ## How far in and out of the rules' circle there is anything of it, in three rows, and how long a piece of it is (px): so finely it follows the ground.
@@ -21,10 +27,12 @@ const PRAYER: int = 1 << 40  ## the prayer's key: no zone has it and no strike
 const LIGHT: int = 1 << 41
 const KEPT: int = 1 << 42  ## and with where it lies and how wide it is, those of a kept shrine
 const CREEPS: float = 0.25  ## of what its dashes have still to go (steps of PrayerView) so much in a frame: they go evenly, not by steps
+const BLOW: int = 1 << 43  ## and with its id, a blow's
 const LEVEL: int = 24  ## at so many places round it the ground is asked for its height: where all of it is level the ring is only moved
 
 var _ground: Ground3D
 var _look: ShaderMaterial
+var _blow_look: ShaderMaterial
 var _rings: Dictionary[int, MeshInstance3D] = {}  # by what it belongs to (key)
 var _at: Dictionary[int, Vector3] = {}  # where each was laid and how wide (world px): the blessing goes with whom it is on, the altar's light grows with its tier
 var _level: Dictionary[int, bool] = {}  # and whether on level ground
@@ -38,6 +46,13 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 	_look = ShaderMaterial.new()
 	_look.shader = View3D.shader("res://view3d/our_ring.gdshader")
 	_look.set_shader_parameter(&"open_air", data.map_id == Config.MAP_SURFACE)
+	_blow_look = ShaderMaterial.new()
+	_blow_look.shader = View3D.shader("res://view3d/our_blow.gdshader")
+
+
+## Whether what a burst of `kind` leaves on the ground is drawn here.
+static func has_blow(kind: int) -> bool:
+	return MapCam.now.dotted and BLOWS.has(kind)
 
 
 ## `a`: the fight on the map shown (null: none); `cards`: who is drawn, for one that goes with him (null: it is where the rules have it, which is ahead of him);
@@ -65,6 +80,9 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = 
 		for s: Arena.Strike in a.strikes:
 			var soon: float = clampf((s.age + 1.0) / maxi(s.delay, 1), 0.0, 1.0)
 			_show(s.id * 2 + 1, Kind.RAIN if s.kind == Arena.StrikeKind.ARROWS else Kind.ROCKS, s.pos, s.radius, soon, minf((s.age + 1.0) / COMES, 1.0), seen)
+		for b: Arena.Burst in a.bursts:
+			if BLOWS.has(b.kind):
+				_show(BLOW | b.id, BLOWS[b.kind], SkillVfx.lands(b), b.radius, (b.age + 0.5) / maxi(Config.SKILL_BURST_TICKS, 1), 1.0, seen)
 		for r: Vector3 in ShrineWard.rings(a):
 			_show(KEPT | int(r.y) << 21 | int(r.x) << 7 | int(r.z), Kind.KEPT, Vector2(r.x, r.y), r.z, 0.0, 1.0, seen)
 	for k: int in _rings.keys():
@@ -74,7 +92,7 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = 
 			_at.erase(k)
 			_level.erase(k)
 	if not seen.is_empty():
-		flat.tell_signs([_look] as Array[ShaderMaterial])
+		flat.tell_signs([_look, _blow_look] as Array[ShaderMaterial])
 
 
 func _show(key: int, kind: Kind, pos: Vector2, radius: float, soon: float, there: float, seen: Dictionary[int, bool]) -> void:
@@ -82,7 +100,7 @@ func _show(key: int, kind: Kind, pos: Vector2, radius: float, soon: float, there
 	if not _rings.has(key):
 		var m: MeshInstance3D = MeshInstance3D.new()
 		m.mesh = ArrayMesh.new()
-		m.material_override = _look
+		m.material_override = _blow_look if kind >= Kind.SLAM else _look
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.sorting_offset = FIRST
 		add_child(m)
@@ -94,7 +112,7 @@ func _show(key: int, kind: Kind, pos: Vector2, radius: float, soon: float, there
 		_at[key] = now
 		var level: bool = _is_level(pos, radius)
 		if not level or not _level.get(key, false) or was.z != radius:
-			_lay(ring, pos, radius)
+			_lay(ring, pos, _disc(radius) if kind >= Kind.SLAM else _band(radius))
 		ring.position = _ground.at(pos) + Vector3(0.0, UP, 0.0)
 		_level[key] = level
 	ring.set_instance_shader_parameter(&"kind", int(kind))
@@ -109,22 +127,37 @@ func _is_level(pos: Vector2, radius: float) -> bool:
 	return true
 
 
-## The band of the ground the ring is on; UV: how far (px) from the middle.
-func _lay(m: MeshInstance3D, pos: Vector2, radius: float) -> void:
-	var n: int = ceili(TAU * radius / PIECE_PX)
+static func _band(radius: float) -> PackedFloat32Array:
+	var out: PackedFloat32Array = []
+	for row: float in ROWS:
+		out.append(radius + row)
+	return out
+
+
+static func _disc(radius: float) -> PackedFloat32Array:
+	var out: PackedFloat32Array = []
+	var n: int = maxi(ceili((radius + OVER_PX) / DISC_PX), 1)
+	for i: int in n + 1:
+		out.append((radius + OVER_PX) * i / n)
+	return out
+
+
+## The ground between the circles `rows` (px) round `pos`, which the ring is on; UV: how far (px) from the middle.
+func _lay(m: MeshInstance3D, pos: Vector2, rows: PackedFloat32Array) -> void:
+	var n: int = ceili(TAU * rows[-1] / PIECE_PX)
 	var middle: Vector3 = _ground.at(pos)
 	var at: PackedVector3Array = []
 	var uv: PackedVector2Array = []
 	var index: PackedInt32Array = []
 	for i: int in n + 1:
 		var way: Vector2 = Vector2.from_angle(TAU * i / n)
-		for k: int in ROWS.size():
-			var off: Vector2 = way * (radius + ROWS[k])
+		for k: int in rows.size():
+			var off: Vector2 = way * rows[k]
 			at.append(_ground.at(pos + off) - middle)
 			uv.append(off)
-			if i < n and k < ROWS.size() - 1:
-				var o: int = i * ROWS.size() + k
-				index.append_array([o, o + 1, o + ROWS.size(), o + 1, o + ROWS.size() + 1, o + ROWS.size()])
+			if i < n and k < rows.size() - 1:
+				var o: int = i * rows.size() + k
+				index.append_array([o, o + 1, o + rows.size(), o + 1, o + rows.size() + 1, o + rows.size()])
 	var parts: Array = []
 	parts.resize(Mesh.ARRAY_MAX)
 	parts[Mesh.ARRAY_VERTEX] = at
