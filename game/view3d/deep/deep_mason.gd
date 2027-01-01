@@ -19,6 +19,9 @@ const LARGE: Vector2i = Vector2i(24, 45)
 const RIM: Vector2i = Vector2i(12, 40)
 const ARCH_FREE: float = 2.2  ## stones lower than this (units) end beside the arch
 const RAW_BACK: float = 0.72
+## PROVISIONAL (by eye): so far (dots) the stones reach over broken rock beside them, row about row: cut off straight the ore was a board set into the wall. Its lumps
+## begin a little farther in.
+const TEETH: Array[Vector2i] = [Vector2i(0, 2), Vector2i(6, 11)]
 
 var cut: DeepCut
 var plan: DeepPlan
@@ -86,10 +89,12 @@ func _rows(l: Vector2, s0: int, low: float) -> void:
 			if row % 2 == 1:
 				_large(s0, row, v0, v1, key, high >= (v1 + ROW) * DOT - 0.01)
 		else:
-			var js: PackedInt32Array = _joints_of(s0, _run(v1 * DOT), row, key, SMALL, not DeepCut.across(_side))
+			var run: Vector2i = _run(v1 * DOT)
+			var js: PackedInt32Array = _joints_of(s0, run, row, key, SMALL, not DeepCut.across(_side))
+			var ends: Vector2i = _toothed(run, v1 * DOT, row, key)
 			for i: int in js.size() - 1:
 				if js[i] >= s0 * TILE and js[i] < s0 * TILE + TILE:
-					_stone(js[i], js[i + 1], v0, v1, &"half" if row == 0 else &"stone", js[i] * 3 + row, key)
+					_stone(js[i] if i > 0 else ends.x, js[i + 1] if i < js.size() - 2 else ends.y, v0, v1, &"half" if row == 0 else &"stone", js[i] * 3 + row, key)
 
 
 func _over_the_arch(s0: int, v0: int, v1: int, key: int) -> void:
@@ -102,7 +107,9 @@ func _over_the_arch(s0: int, v0: int, v1: int, key: int) -> void:
 
 ## Two courses at once: one large block, or one long stone over or under two short ones.
 func _large(s0: int, row: int, v0: int, v1: int, key: int, both: bool) -> void:
-	var js: PackedInt32Array = _joints_of(s0, _run(v1 * DOT), row, key, LARGE, not DeepCut.across(_side))
+	var run: Vector2i = _run(v1 * DOT)
+	var js: PackedInt32Array = _joints_of(s0, run, row, key, LARGE, not DeepCut.across(_side))
+	var ends: Array[Vector2i] = [_toothed(run, v1 * DOT, row, key), _toothed(run, (v1 + ROW) * DOT, row + 1, key)]
 	for i: int in js.size() - 1:
 		var a: int = js[i]
 		var b: int = js[i + 1]
@@ -112,14 +119,16 @@ func _large(s0: int, row: int, v0: int, v1: int, key: int, both: bool) -> void:
 		var chance: float = DeepPlan.hash01(a + 5, key + row)
 		var parted: int = a + int((b - a) * (0.36 + 0.28 * DeepPlan.hash01(a, key + 3)))
 		if both and chance < 0.45:
-			_stone(a, b, v0, v0 + 2 * ROW, &"block", which, key)
+			_stone(a if i > 0 else ends[1].x, b if i < js.size() - 2 else ends[1].y, v0, v0 + 2 * ROW, &"block", which, key)
 			continue
 		for k: int in 2 if both else 1:
+			var from: int = a if i > 0 else ends[k].x
+			var to: int = b if i < js.size() - 2 else ends[k].y
 			if (k == 0) == (chance < 0.72) and b - a > 29:
-				_stone(a, parted, v0 + k * ROW, v1 + k * ROW, &"stone", which + k, key)
-				_stone(parted, b, v0 + k * ROW, v1 + k * ROW, &"stone", which + k + 50, key)
+				_stone(from, parted, v0 + k * ROW, v1 + k * ROW, &"stone", which + k, key)
+				_stone(parted, to, v0 + k * ROW, v1 + k * ROW, &"stone", which + k + 50, key)
 			else:
-				_stone(a, b, v0 + k * ROW, v1 + k * ROW, &"stone", which + k + 90, key)
+				_stone(from, to, v0 + k * ROW, v1 + k * ROW, &"stone", which + k + 90, key)
 
 
 ## Worn lighter stones along the upper edge; where it climbs they lie along the slope (steps would show the viewer nothing but their ends, like cards).
@@ -193,6 +202,26 @@ func _run(need: float) -> Vector2i:
 			return false
 		var l: Vector2 = cut.edge(c.x, c.y, _side)
 		return minf(l.x, l.y) >= need - 0.01)
+
+
+## `run` of row `row`, and how far its stones reach over the broken rock at either end, where that is as high as they are.
+func _toothed(run: Vector2i, need: float, row: int, key: int) -> Vector2i:
+	var far: Vector2i = TEETH[posmod(row, 2)]
+	return Vector2i(run.x - (_tooth(far, run.x, row + key) if _broken(run.x / TILE - 1, need) else 0), run.y + (_tooth(far, run.y, row + key) if _broken(run.y / TILE, need) else 0))
+
+
+static func _tooth(far: Vector2i, at: int, which: int) -> int:
+	return far.x + int(DeepPlan.hash01(at + 7, which * 5 + 3) * (far.y - far.x + 1))
+
+
+## Whether the rock `s` tiles along this wall is broken there, flush with it and `need` units high.
+func _broken(s: int, need: float) -> bool:
+	var c: Vector2i = Vector2i(s, _tile.y) if DeepCut.across(_side) else Vector2i(_tile.x, s)
+	var before: Vector2i = c + DeepShape.STEPS[_side]
+	if not plan.inside(c.x, c.y) or not plan.rock(c.x, c.y) or cut.hewn(c.x, c.y, _side) or plan.rock(before.x, before.y):
+		return false
+	var l: Vector2 = cut.edge(c.x, c.y, _side)
+	return minf(l.x, l.y) >= need - 0.01
 
 
 ## The ends of the upper edge that runs on level: a rim stone never reaches over a step of the wall.
