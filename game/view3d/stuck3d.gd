@@ -99,6 +99,7 @@ class Arrow:
 	var look: Color
 	var picture: float = -1.0  # of one that flies: its cell of the fine sheet; and how far it has flown (dots), which way (radians, in the picture)
 	var flown: float = 0.0
+	var late: Vector2  # how far it is drawn from where the tick has it
 	var angle: float = 0.0
 	var trail: Trail = Trail.NONE
 
@@ -111,6 +112,17 @@ static var _standing: ImageTexture
 
 var arrows: Array[Arrow] = []
 var flying: Array[Arrow] = []  # as they are drawn now: none but in whole dots
+## What flies is drawn on its way from where the last tick had it to where this one has, as he who stands at this machine is (Player.drawn_between): on a screen that
+## shows more frames than there are ticks he ran on, and an arrow stood for a frame and leapt the next. By what it is, its id and which of several (Flies): where it
+## was and is (x, y, px high). A guest's stand in every frame where they are in it (NetCombat.sample).
+var _was: Dictionary[Vector3i, Vector3] = {}
+var _is: Dictionary[Vector3i, Vector3] = {}
+var _tick: int = -1
+var _ticks: int = 1  # from the frame that saw `_was` to this
+var _between: bool = true
+## Tests: how far from the one to the other it is now (-1: as the engine has it).
+var part: float = -1.0
+enum Flies { BOLT, SPIT, BOMB, SHOT, FLASK, RISE, FALL, STONE, LOB }
 var debris: Debris3D  # what flies as one stops (null: nothing)
 var _ground: Ground3D
 var _data: WorldData
@@ -179,6 +191,7 @@ func follow(a: Arena, flat: Flat3D, delta: float, view: CombatView = null) -> vo
 		_shots.clear()
 		_bolts.clear()
 		_charging.clear()
+		_is.clear()
 	if a != null:
 		var shots: Dictionary[int, Arena.Shot] = {}
 		for s: Arena.Shot in a.shots:
@@ -231,29 +244,37 @@ static func draws() -> bool:
 func _see_flying(a: Arena, view: CombatView) -> void:
 	flying.clear()
 	if a == null or not draws():
+		_is.clear()
 		return
+	_between = not a.casts.mirror
+	var tick: int = Engine.get_physics_frames()
+	if tick != _tick:
+		_ticks = maxi(tick - _tick, 1)
+		_tick = tick
+		_was = _is
+		_is = {}
 	for b: BossFight.Bolt in a.bolts:  # first: if there are too many, he sees those that come at him
 		var aside: Vector2 = view.aside_of_bolt(b) if view != null else Vector2.ZERO
-		_flies(b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), ENEMY + ShotArt.column_of(b.dir), Config.SHOT_DRAW_LIFT_PX - aside.y)
+		_flies(Vector3i(Flies.BOLT, b.id, 0), b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), ENEMY + ShotArt.column_of(b.dir), Config.SHOT_DRAW_LIFT_PX - aside.y)
 	for b: BossFight.Bolt in a.spits:
 		var aside: Vector2 = view.aside_of_bolt(b) if view != null else Vector2.ZERO
-		_trails(_flies(b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), SPITS + int(b.pos.distance_to(b.origin) / SPIT_STEP_PX) % SPIT_FRAMES,
+		_trails(_flies(Vector3i(Flies.SPIT, b.id, 0), b.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), SPITS + int(b.pos.distance_to(b.origin) / SPIT_STEP_PX) % SPIT_FRAMES,
 			Config.SHOT_DRAW_LIFT_PX - aside.y), Trail.SLIME, b.dir, b.pos - b.origin)
 	for f: Arena.Flask in a.bombs:
 		var aside: Vector2 = view.aside_of_bomb(f) if view != null else Vector2.ZERO
-		_flies(f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), BOMBS + int(f.pos.distance_to(f.origin) / BURN_STEP_PX) % ShotArt.FLASK_FRAMES,
+		_flies(Vector3i(Flies.BOMB, f.id, 0), f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), BOMBS + int(f.pos.distance_to(f.origin) / BURN_STEP_PX) % ShotArt.FLASK_FRAMES,
 			CombatView.flask_lift(f.progress()) - aside.y)
 	for s: Arena.Shot in a.shots:
 		var aside: Vector2 = view.aside_of(s) if view != null else Vector2.ZERO
 		var light: bool = s.kind != Combat.Kind.ARROW
-		var one: Arrow = _flies(s.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)),
+		var one: Arrow = _flies(Vector3i(Flies.SHOT, s.id, 0), s.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)),
 			LIGHTS + int(s.pos.distance_to(s.origin) / LIGHT_STEP_PX) % LIGHT_FRAMES if light else ShotArt.column_of(s.dir), Config.SHOT_DRAW_LIFT_PX - aside.y)
 		if light or s.pierce:
 			_trails(one, Trail.LIGHT if light else Trail.FLAME, s.dir, s.pos - s.origin)
 	for f: Arena.Flask in a.flasks:
 		if Potions.effect_of(f.item) >= 0:
 			var aside: Vector2 = view.aside_of_flask(f) if view != null else Vector2.ZERO
-			_flies(f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), FLASKS + Potions.effect_of(f.item) * ShotArt.FLASK_FRAMES + ShotArt.turned(f),
+			_flies(Vector3i(Flies.FLASK, f.id, 0), f.pos + MapCam.now.on_map(aside * Vector2(1.0, 0.0)), FLASKS + Potions.effect_of(f.item) * ShotArt.FLASK_FRAMES + ShotArt.turned(f),
 				CombatView.flask_lift(f.progress()) - aside.y)
 	for s: Arena.Strike in a.strikes:
 		_rises(s)
@@ -292,7 +313,7 @@ func _rises(s: Arena.Strike) -> void:
 			return
 		var step: Vector2 = at.direction_to(s.pos) * Sent.ON_PX + MapCam.now.on_map(Vector2((i - (Sent.ARROWS - 1) / 2.0) * Sent.APART_PX, 0.0))
 		var way: float = (Ground3D.on_screen(MapCam.now.in_picture(step)) + Vector2(0.0, -Sent.UP_PX)).angle()
-		var one: Arrow = _flies(at + step * since, posmod(roundi(way / TAU * ShotArt.DIRS), ShotArt.DIRS), from.z + Sent.UP_PX * since)
+		var one: Arrow = _flies(Vector3i(Flies.RISE, s.id, i), at + step * since, posmod(roundi(way / TAU * ShotArt.DIRS), ShotArt.DIRS), from.z + Sent.UP_PX * since)
 		if one == null:
 			return
 		one.trail = Trail.RAIN
@@ -311,19 +332,30 @@ func _lobbed(z: Arena.Zone) -> void:
 	f.target = z.pos
 	var t: float = float(z.age) / Sent.TICKS
 	f.pos = f.origin.lerp(f.target, t)
-	_flies(f.pos, FLASKS + Potions.Effect.HEAL * ShotArt.FLASK_FRAMES + ShotArt.turned(f), from.z * (1.0 - t) + Config.THROW_ARC_PX * sin(t * PI))
+	_flies(Vector3i(Flies.LOB, z.id, 0), f.pos, FLASKS + Potions.Effect.HEAL * ShotArt.FLASK_FRAMES + ShotArt.turned(f), from.z * (1.0 - t) + Config.THROW_ARC_PX * sin(t * PI))
 
 
 ## One that flies `high` px over `at`, as cell `picture` of the fine sheet has it; null: there are too many.
-func _flies(at: Vector2, picture: float, high: float) -> Arrow:
+func _flies(who: Vector3i, at: Vector2, picture: float, high: float) -> Arrow:
 	if flying.size() >= FLYING:
 		return null
 	var s: Arrow = Arrow.new()
-	s.at = at
+	var now: Vector3 = _on_its_way(who, Vector3(at.x, at.y, high))
+	s.at = Vector2(now.x, now.y)
+	s.late = s.at - at
 	s.picture = picture
-	s.high = high
+	s.high = now.z
 	flying.append(s)
 	return s
+
+
+## Where `who`, which the tick has at `at` (x, y, px high), is between that and the tick before. Where it is first seen it stands for a tick, as his hand does that let it go.
+func _on_its_way(who: Vector3i, at: Vector3) -> Vector3:
+	_is[who] = at
+	if not _between or not _was.has(who):
+		return at
+	var from: Vector3 = _was[who].lerp(at, 1.0 - 1.0 / _ticks)  # fewer frames than ticks: from the last of them
+	return from.lerp(at, part if part >= 0.0 else clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
 
 
 ## `one` (null: none), which flies along `way` and has come `far` on the map, leaves `what` behind it.
@@ -331,7 +363,7 @@ func _trails(one: Arrow, what: Trail, way: Vector2, far: Vector2) -> void:
 	if one != null:
 		one.trail = what
 		one.angle = Ground3D.lies_at(way)
-		one.flown = Ground3D.on_screen(MapCam.now.in_picture(far)).length() * MapCam.DOTS_PX
+		one.flown = Ground3D.on_screen(MapCam.now.in_picture(far + one.late)).length() * MapCam.DOTS_PX
 
 
 ## What strike `s` brings down, each onto its spot of the circle.
@@ -343,8 +375,8 @@ func _falls(s: Arena.Strike) -> void:
 	var spots: Array[Vector2i] = CombatView.fall_spots(s.radius)
 	for i: int in spots.size():
 		var high: float = drop * (1.0 + LATER * (i % 4))
-		var one: Arrow = _flies(s.pos + Vector2(spots[i]), float(ShotArt.DIRS / 4), high + ARROW_HALF) if arrows_fall else \
-			_flies(s.pos + Vector2(spots[i]), float(ROCKS + i % ROCK_SHAPES * ROCK_TURNS + (i + s.left() / ROCK_TICKS) % ROCK_TURNS), high + ROCK_HALF)
+		var one: Arrow = _flies(Vector3i(Flies.FALL, s.id, i), s.pos + Vector2(spots[i]), float(ShotArt.DIRS / 4), high + ARROW_HALF) if arrows_fall else \
+			_flies(Vector3i(Flies.FALL, s.id, i), s.pos + Vector2(spots[i]), float(ROCKS + i % ROCK_SHAPES * ROCK_TURNS + (i + s.left() / ROCK_TICKS) % ROCK_TURNS), high + ROCK_HALF)
 		if one == null:
 			return
 		one.trail = Trail.RAIN if arrows_fall else Trail.ROCK
@@ -354,7 +386,7 @@ func _falls(s: Arena.Strike) -> void:
 ## The stones of `p` (a boss's pillar, or a loose roof as one), which comes down.
 func _stones(p: BossFight.Pillar) -> void:
 	for i: int in BossFightView.PEBBLES.size():
-		var one: Arrow = _flies(LeaderArt.rock_place(p, i), float(ROCKS + i % ROCK_SHAPES * ROCK_TURNS + (i + p.falling / ROCK_TICKS) % ROCK_TURNS),
+		var one: Arrow = _flies(Vector3i(Flies.STONE, p.tile.x << 16 | p.tile.y, i), LeaderArt.rock_place(p, i), float(ROCKS + i % ROCK_SHAPES * ROCK_TURNS + (i + p.falling / ROCK_TICKS) % ROCK_TURNS),
 			LeaderArt.rock_high(p, i) + ROCK_HALF)
 		if one == null:
 			return
