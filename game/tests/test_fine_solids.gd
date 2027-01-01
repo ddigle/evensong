@@ -72,6 +72,8 @@ func _check_remade() -> void:
 		check(b.position.x > a.position.x - 0.1 and b.end.x < a.end.x + 0.1 and b.position.z > a.position.z - 0.1 and b.end.z < a.end.z + 0.1, "%s: %s on the ground of %s" % [id, b, a])
 		check_between(b.end.y, 0.6 * a.end.y, a.end.y, "%s: no higher" % id)
 		check_between(b.position.y, -0.1, 0.0, "%s: it stands on the ground or a root of it in that" % id)
+	MapCam.use(MapCam.MA)
+	check_between(Solids3D.mesh(&"anvil", "props").get_aabb().end.y * MapCam.now.model().y / Ground3D.PX, FixtureView.anvil_top().y - 1.0, FixtureView.anvil_top().y + 1.0, "the hammer's sparks start at the anvil's top")
 	MapCam.use(MapCam.OLD)
 
 
