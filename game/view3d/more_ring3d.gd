@@ -18,7 +18,6 @@ func setup(ground: Ground3D) -> void:
 	_ground = ground
 	_look = ShaderMaterial.new()
 	_look.shader = View3D.shader("res://view3d/more_ring.gdshader")
-	_look.set_shader_parameter(&"half_", HALF_PX)
 
 
 ## One frame on map `map`, at tick `tick` of this machine's.
@@ -45,5 +44,6 @@ func _lay(at: Vector2i) -> void:
 		ring.queue_free()
 	_at = at
 	there = 0.0
+	_look.set_shader_parameter(&"spot", WayMap.middle_of(at))
 	ring = BurningGround3D.cloth(_ground, WayMap.middle_of(at), HALF_PX, _look)
 	add_child(ring)

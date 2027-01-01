@@ -1,5 +1,5 @@
 extends SceneTree
-## --look=ma --test-room=ambush2 --test-ally=archer: the footprints an ambush of the second dungeon leaves (MoreRing3D): with him on them as they come, whole, half gone, then stepped on
+## --look=ma --test-room=ambush2: the footprints an ambush of the second dungeon leaves (MoreRing3D): with him on them as they come, whole, half gone, then stepped on
 ## with the friend outside the room (they stay as they were, and it is said why), nearly gone, stepped on with both inside: waiting till the elites have rested, the wave on its way, and
 ## with the silver of the wave that was called on them. At the end a root's spit that bursts a bloated one, and what is said of it.
 ## OUT/<on | open | half | apart | last | waits_1..3 | comes | silver | spit>.png.
@@ -29,6 +29,7 @@ func _go() -> void:
 	var a: Arena = _main.arena_here()
 	var middle: Vector2 = Arena.spawn_feet(a.ambush.places[0].floor.get_center())
 	_stands = middle
+	_main.add_ally("archer", false)  # not by --test-ally: that one stays above ground
 	_friend = middle + MapCam.now.on_map(Vector2(40.0, 24.0))
 	await _beat(a)
 	await _wait(a, 40)
@@ -72,6 +73,7 @@ func _go() -> void:
 func _spit(a: Arena, middle: Vector2) -> void:
 	a.heretics.clear()
 	_stands = middle + MapCam.now.on_map(Vector2(60.0, 20.0))
+	_friend = middle + MapCam.now.on_map(Vector2(0.0, 44.0))
 	var root_at: HereticSim = a.spawn_heretic(middle + MapCam.now.on_map(Vector2(-60.0, -20.0)), HereticSim.ROOT)
 	var belly: HereticSim = a.spawn_heretic((root_at.pos + _stands) / 2.0, HereticSim.BLOATED)
 	a.stun_heretic(belly, 100000)
@@ -114,7 +116,8 @@ func _wait(_a: Arena, ticks: int) -> void:
 
 func _shot(name: String, a: Arena) -> void:
 	await process_frame
-	print("FILM %s ring %d, left %.2f, seen %.2f, drops %d" % [name, a.ambush.ring, _main.ambush_ring.left(_main.ticks_run()), View3D.live.more_ring.there, a.data.drops.size()])
+	print("FILM %s ring %d, left %.2f, seen %.2f, drops %d, here %d, the friend %.0f px off, says %s" % [name, a.ambush.ring, _main.ambush_ring.left(_main.ticks_run()), View3D.live.more_ring.there, a.data.drops.size(),
+		_main.players_on(Config.MAP_DUNGEON2).size(), _main.allies[0].sim_position.distance_to(_main.player.sim_position), _main.hud._note_texts])
 	if _blind:
 		return
 	await RenderingServer.frame_post_draw

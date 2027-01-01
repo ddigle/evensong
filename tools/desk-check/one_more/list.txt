@@ -1,1 +1,1 @@
-script|film.gd|--look=ma --map=new --seed=3 --class=paladin --test-room=ambush2 --test-ally=archer --test-no-creatures
+script|film.gd|--look=ma --map=new --seed=3 --class=paladin --test-room=ambush2 --test-no-creatures
