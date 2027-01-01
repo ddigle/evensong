@@ -16,9 +16,17 @@ extends Splash3D
 ##          which has the slam's or the rain's ring, but a third as wide (Config.THIRD_HITS)
 ##   cross, glint    the oath: at his feet, and along the rim
 ##   holy   the light breaks: rays along the ground to the circle, motes that rise
+##   roof, roof_big   a loose roof or a boss's pillar came down (no burst either: LooseRoofView.landed, BossFight.debris): its dust rolls out to the circle, and soon is bare in
+##          the middle; each of its stones breaks as the rocks do
+##   rubble what lies where the roof hangs loose, and what lies there when it came down (LooseRoofView.pieces): each piece is before whoever stands well behind it, and under every warning
 enum Where { MIDDLE, SPOTS, RIM, FRONT }
 const SPLAT: int = -1
+const FALL: int = -2
+const LIES: int = -3
 const OF: Dictionary[int, Array] = {Arena.BurstKind.BODY_BURST: [["sack", 288.0 / MapCam.DOTS_PX, 44.0 / MapCam.DOTS_PX, 32.0]],
+	FALL: [["roof", 320.0 / MapCam.DOTS_PX, 48.0 / MapCam.DOTS_PX, 32.0], ["roof_big", 384.0 / MapCam.DOTS_PX, 56.0 / MapCam.DOTS_PX, 40.0],
+		 ["shatter", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
+	LIES: [["rubble", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
 	SPLAT: [["splat", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 0.0]], Arena.BurstKind.ROOT_DUG: [["dug", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 16.0]],
 	Arena.BurstKind.POOL_CLEAN: [["clear_small", 176.0 / MapCam.DOTS_PX, 30.0 / MapCam.DOTS_PX, 16.0], ["clear", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 22.0], ["clear_big", 320.0 / MapCam.DOTS_PX, 48.0 / MapCam.DOTS_PX, 34.0]],
 	Arena.BurstKind.FIRE_OUT: [["doused", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 20.0]],
@@ -34,6 +42,8 @@ const FRONT_EASES: float = 2.2
 const INSIDE: Dictionary[int, float] = {Where.FRONT: 5.0, Where.RIM: 2.0}  ## their feet stay so far within the circle (px): what flies off them does too
 const SHAPES: int = 4  ## of the heaps and of the motes: a row of their sheet for each
 const AT_MOST: int = 72
+const LIE_AT_MOST: int = 140  ## PROVISIONAL: six loose roofs' pieces, within LIE_NEAR of each other
+const LIE_NEAR: float = 22.0 * Config.TILE  ## px from the hero: what lies farther is out of the picture
 const SPLAT_TICKS: int = 18  ## as long as its strip (HereticArt "spit_hit": six frames, three ticks each)
 
 var kind: int
@@ -47,7 +57,7 @@ func _init(p_kind: int, p_which: int = 0) -> void:
 	var sheet: String = row[0]
 	var cell: float = row[1]
 	var foot: float = row[2]
-	super(sheet, cell, foot, AT_MOST)
+	super(sheet, cell, foot, LIE_AT_MOST if p_kind == LIES else AT_MOST, p_kind == LIES)
 	if row.size() > 4:
 		where = row[4]
 	name = StringName("Burst3D_%s" % sheet)
@@ -67,6 +77,20 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 		var over: HereticKindsView = view.kinds_view
 		for s: Node2D in over.splashes:
 			_breaks(s.position, clampi(over.now_ticks(over.splashes[s]) * COLUMNS / SPLAT_TICKS, 0, COLUMNS - 1), ground, int(s.position.x) % 2 == 1)
+		return
+	if kind == LIES:
+		_lie(arena, ground)
+		return
+	if kind == FALL:
+		for d: BossFight.Debris in fallen(arena):
+			if not _for(d.radius):
+				continue
+			var age: int = clampi(d.age * COLUMNS / BossFight.DEBRIS_SHOW_TICKS, 0, COLUMNS - 1)
+			if where == Where.MIDDLE:
+				_breaks(d.pos, age, ground)
+				continue
+			for i: int in BossFightView.PEBBLES.size():
+				_breaks(d.pos + LeaderArt.rock_off(d.radius, i), age, ground, i % 2 == 1)
 		return
 	for b: Arena.Burst in arena.bursts:
 		if (Arena.BurstKind.RAIN if b.blow and b.kind == Arena.BurstKind.SLAM else b.kind) != kind or not _for(b.radius):
@@ -96,6 +120,36 @@ func _round(arena: Arena, b: Arena.Burst, frame: int, ground: Ground3D) -> void:
 ## How much of its way the front has gone `age` ticks after the blow.
 static func out_at(age: int) -> float:
 	return 1.0 - pow(1.0 - clampf((age + 0.5) / Config.SKILL_BURST_TICKS, 0.0, 1.0), FRONT_EASES)
+
+
+## What lies under each loose roof of `arena`.
+func _lie(arena: Arena, ground: Ground3D) -> void:
+	if arena.roof == null or arena.data == null:
+		return
+	var hero: Player = View3D.live.main.player if View3D.live != null else null
+	for site: Vector2i in arena.roof.places:
+		var at: Vector2 = LooseRoof.middle(site)
+		if LooseRoof.bare(arena.data, site) and (hero == null or hero.position.distance_to(at) < LIE_NEAR):
+			for p: Vector3 in LooseRoofView.pieces(site, LooseRoofView.lies(arena.roof, site)):
+				var c: Vector2i = Aim.cell_of(at + Vector2(p.x, p.y))
+				if arena.data.in_bounds(c) and not Movement.is_blocked(arena.data, c):  # a wall may have been built beside it
+					_breaks(at + Vector2(p.x, p.y), int(p.z), ground)
+
+
+## What gives way to the warnings of the flat game (Flat3D.tell_signs); what is in the air does not.
+func told() -> Array[ShaderMaterial]:
+	var out: Array[ShaderMaterial] = []
+	if kind == LIES and visible:
+		out.append(_looks["rubble"])
+	return out
+
+
+## What came down in `arena` and is still seen to.
+static func fallen(arena: Arena) -> Array[BossFight.Debris]:
+	var out: Array[BossFight.Debris] = LooseRoofView.landed(arena.roof)
+	if arena.boss != null:
+		out.append_array(arena.boss.debris)
+	return out
 
 
 func _for(radius: float) -> bool:

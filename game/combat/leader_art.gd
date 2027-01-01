@@ -281,12 +281,24 @@ static func warn_fall(ci: CanvasItem, p: BossFight.Pillar) -> void:
 		ci.draw_rect(Rect2((rock_place(p, i) - Vector2(w / 2.0, 1.0)).floor(), Vector2(w, 2.0)), ROCK_SHADOW)
 
 
-## The stones coming down on it (over the figures).
+## The stones coming down on it (over the figures); through a camera of whole dots they fly in the world (Stuck3D).
 static func draw_rocks(ci: CanvasItem, p: BossFight.Pillar, ticks: int) -> void:
+	if not falls_flat():
+		return
 	for i: int in BossFightView.PEBBLES.size():
-		var left: float = clampf(fall_left(p) - 0.06 * (i % 3), 0.0, 1.0)
-		var high: float = ROCK_HEIGHT_PX * left * (0.4 + 0.6 * left)
+		var high: float = rock_high(p, i)
 		draw_fx(ci, ROCK, (i % 3) * 2 + (ticks / 5 + i) % 2, rock_place(p, i) - Vector2(0.0, high) + BossFightView.moved(rock_place(p, i), high))
+
+
+## Whether what comes down is drawn here, in px: else Stuck3D and Burst3D have it.
+static func falls_flat() -> bool:
+	return not MapCam.now.dotted
+
+
+## How high (px) stone `i` still is.
+static func rock_high(p: BossFight.Pillar, i: int) -> float:
+	var left: float = clampf(fall_left(p) - 0.06 * (i % 3), 0.0, 1.0)
+	return ROCK_HEIGHT_PX * left * (0.4 + 0.6 * left)
 
 
 static func fall_left(p: BossFight.Pillar) -> float:
@@ -294,11 +306,18 @@ static func fall_left(p: BossFight.Pillar) -> float:
 
 
 static func rock_place(p: BossFight.Pillar, i: int) -> Vector2:
-	return p.centre() + Vector2(BossFightView.PEBBLES[i]) * (p.fall_radius / 22.0)
+	return p.centre() + rock_off(p.fall_radius, i)
 
 
-## The stones landed: the dust rolling out to the circle's edge.
+## How far from the middle of a fall circle of `radius` stone `i` comes down.
+static func rock_off(radius: float, i: int) -> Vector2:
+	return Vector2(BossFightView.PEBBLES[i]) * (radius / 22.0)
+
+
+## The stones landed: the dust rolling out to the circle's edge (Burst3D.FALL, through a camera of whole dots).
 static func draw_debris(ci: CanvasItem, d: BossFight.Debris) -> void:
+	if not falls_flat():
+		return
 	draw_fx(ci, DEBRIS, d.age * frames(DEBRIS) / BossFight.DEBRIS_SHOW_TICKS, d.pos, grow_for(DEBRIS, d.radius))
 
 
