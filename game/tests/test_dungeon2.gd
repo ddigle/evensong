@@ -44,6 +44,7 @@ func run() -> Array[String]:
 	_check_art_seam()
 	_check_session()
 	await _check_main()
+	await _check_belly_note()
 	await _check_format3()
 	SaveWorldTest._remove_dir(_dir)
 	for n: Node in _nodes:
@@ -1324,6 +1325,41 @@ func _check_main() -> void:
 
 static func corrupted_by(d: WorldData, zone: int) -> int:
 	return d.layers[WorldData.Layer.CORRUPTION].count(zone)
+
+
+## The solo game says once what it was when a root's spit burst a bloated one, and only of one in his sight (Main._note_belly).
+func _check_belly_note() -> void:
+	var main: Main = await _open(["--world=Belly", "--no-save", "--test-no-spawns", "--class=paladin"])
+	main.travel(Config.MAP_DUNGEON2)
+	main.ensure_combat(Config.MAP_DUNGEON2)
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	var at: Vector2 = main.player.sim_position
+	var far: Vector2 = a.boss.sim.home
+	for row: Array in [[far, "foe", 0], [at, "player", 0], [at, "foe", 1], [at, "foe", 1]]:
+		var where: Vector2 = row[0]
+		var root: HereticSim = a.spawn_heretic(where, HereticSim.ROOT)
+		a._start_attack(root, Vector2.RIGHT)
+		a._spit(root)
+		var spit: BossFight.Bolt = a.spits[-1]
+		main.combat_views[Config.MAP_DUNGEON2].sync(main.players_on(Config.MAP_DUNGEON2))
+		a._stop_bolt(spit, str(row[1]))
+		a.spits.clear()
+		main.combat_views[Config.MAP_DUNGEON2].sync(main.players_on(Config.MAP_DUNGEON2))
+		main._guide_tick()
+		check_eq(main.hud._note_texts.count(NamesKo.SPIT_BURST), row[2], "a spit that ended by \"%s\" %s: said so often" % [row[1], "far off" if where == far else "in sight"])
+	# A guest's machine hears only that it came to its end, and sees who stands there.
+	var view: HereticKindsView = main.combat_views[Config.MAP_DUNGEON2].kinds_view
+	for kind: StringName in [HereticSim.HOUND, HereticSim.BLOATED]:
+		a.heretics.clear()
+		a.spawn_heretic(at, kind)
+		var heard: BossFight.Bolt = BossFight.Bolt.new()
+		heard.stopped_by = "spent"
+		for up: float in [0.0, Config.BODY_HIT_HEIGHT_PX - 2.0]:
+			heard.pos = at + Combat.lifted(up) - Combat.lifted(Config.SHOT_DRAW_LIFT_PX)
+			check_eq(view.in_belly(heard), kind == HereticSim.BLOATED, "a guest: a spit that ended %.0f px up a %s" % [up, kind])
+		heard.pos = at + Vector2(60, 0)
+		check(not view.in_belly(heard), "a guest: one that ended beside a %s" % kind)
+	_quit(main)
 
 
 ## The format 3 fixture opened offline: its spread goes on as saved beside the new source. The seal broken, the second entrance spreads and the
