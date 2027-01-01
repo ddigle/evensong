@@ -141,10 +141,11 @@ static func draw_ground(ci: CanvasItem, fight: BossFight) -> void:
 		BossFightView._ring(ci, b.pos, r * share, BossFightView.SCARLET, 2.0)
 	for m: BossFight.Beam in fight.beams:
 		if m.struck:
-			_light(ci, m)
+			if not OurRings3D.draws():
+				_light(ci, m)
 		elif not told:
 			_line(ci, m)
-	for f: BossFight.Flash in fight.flashes:
+	for f: BossFight.Flash in fight.flashes if not OurRings3D.draws() else [] as Array[BossFight.Flash]:
 		_flash(ci, f)
 
 

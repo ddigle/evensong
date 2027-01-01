@@ -72,6 +72,7 @@ func _check_project_settings() -> void:
 	check_eq(ProjectSettings.get_setting("rendering/2d/snap/snap_2d_vertices_to_pixel"), true, "snap vertices")
 	check_eq(ProjectSettings.get_setting("rendering/renderer/rendering_method"), "forward_plus", "renderer")
 	check_eq(ProjectSettings.get_setting("autoload/Cli"), "*res://core/cli.gd", "Cli autoload")
+	_check_pipelines_kept()
 	_check_driver()
 	for setting: String in WARNING_SETTINGS:
 		check_eq(ProjectSettings.get_setting(setting), 2, "%s = error" % setting)
@@ -461,6 +462,18 @@ static func _scripts_under(dir: String) -> PackedStringArray:
 	for sub: String in DirAccess.get_directories_at(dir):
 		out.append_array(_scripts_under(dir.path_join(sub)))
 	return out
+
+
+## The engine (4.7.2, RendererSceneRenderRD::_update_shader_quality_settings) throws away every 3D pipeline it has made at each of these calls, some of them with
+## the value it has: over a second to make them again. One place of the game calls one of them, and only with what is new (View3D._tell_edge).
+func _check_pipelines_kept() -> void:
+	var flush: RegEx = RegEx.create_from_string("RenderingServer\\.(\\w*soft_shadow_filter_set_quality|decals_set_filter|light_projectors_set_filter|lightmaps_set_bicubic_filter|material_set_use_debanding)\\(")
+	var at: PackedStringArray = []
+	for path: String in _scripts_under("res://"):
+		if not path.begins_with("res://tests/"):
+			for m: RegExMatch in flush.search_all(FileAccess.get_file_as_string(path)):
+				at.append("%s %s" % [path, m.get_string(1)])
+	check_eq(at, PackedStringArray(["res://view3d/view3d.gd directional_soft_shadow_filter_set_quality"]), "who makes the engine throw its pipelines away")
 
 
 ## A Snapdragon draws with D3D12, whichever build it runs; the other machines keep Vulkan.
