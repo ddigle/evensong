@@ -113,6 +113,7 @@ void vertex() {
 		float near = max(crisp.x + (VIEW_MATRIX * vec4(heart, 1.0)).z, 0.0);    // soft start: a crown only a little too near hardly moves, so it keeps its order against its neighbours
 		float back = min(near * near / (near + 1.2) * crisp.y, max(wp.y - MODEL_MATRIX[1].z - 1.0, 0.0) * 1.08);
 		gone_k = max(gone_k, dot(INV_VIEW_MATRIX[2].xyz, LOOK_FROM) > 0.995 ? crown_gone(heart) : 0.0);
+		gone_k = look_dots > 1.5 ? float(sunk_to(gone_k, from_top(at.y - heart.y, CROWN_HIGH))) : gone_k;
 		VERTEX = gone_k > 0.99 ? CAMERA_POSITION_WORLD : CAMERA_POSITION_WORLD + (wp - CAMERA_POSITION_WORLD) * (1.0 - back / (VIEW_MATRIX * vec4(at, 1.0)).z);
 	}
 	NORMAL = INV_VIEW_MATRIX[2].xyz;

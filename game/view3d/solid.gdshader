@@ -32,7 +32,10 @@ vec3 hot(vec3 c) {
 	return most <= 1.0 ? c : mix(mix(min(c, 1.0), c / most, TRUE_HUE), c, step(most - 0.001, c));
 }
 
+varying vec3 own_at;    // where it is in the model (units)
+
 void vertex() {
+	own_at = VERTEX;
 	VERTEX.x += sway(VERTEX, MODEL_MATRIX[3].xyz, UV2.x, TIME);
 }
 
@@ -47,7 +50,8 @@ void fragment() {
 		vec2 px = floor(flat_px(w) + vec2(0.0, w.y * 32.0));    // up along the pillar
 		EMISSION += vein_light(px, TIME) * vein_of(c.rgb) * 0.22;
 	}
-	float cut = cut_of(w, CAMERA_POSITION_WORLD, c.rgb);
+	float open_by = open_at(w, CAMERA_POSITION_WORLD);
+	float cut = cut_of(open_by, w, c.rgb);
 	ALBEDO *= cut;
 	EMISSION *= cut;
 	ALPHA = c.a;
@@ -56,7 +60,7 @@ void fragment() {
 	if (grain > risen) {
 		discard;
 	}
-	if (!IN_SHADOW_PASS && (grain > thin || holed(w, CAMERA_POSITION_WORLD, grain, c.rgb))) {
+	if (!IN_SHADOW_PASS && (gives_way(grain, own_at, w) || holed(open_by, w, grain, c.rgb))) {
 		discard;
 	}
 }

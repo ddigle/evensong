@@ -20,6 +20,7 @@ varying flat float kind;
 varying vec3 real_n;
 #include "cam.gdshaderinc"
 varying flat float gone_k;
+varying float goes_;    // how much of the tree is gone before this is (from_top)
 #include "far.gdshaderinc"
 #include "res://view3d/window.gdshaderinc"
 float crown_gone(vec3 heart) {
@@ -29,6 +30,7 @@ float crown_gone(vec3 heart) {
 void vertex() {
 	gone_k = wood_gone(CUSTOM0.z);
 	kind = UV2.x;
+	goes_ = from_top(VERTEX.y - CUSTOM0.y, kind > 1.5 && kind < 2.5 ? 2.0 * (CUSTOM0.y - CUSTOM0.w) : CROWN_HIGH);    // a conifer is a crown from its foot up
 	if (UV2.x > 1.5 && UV2.x < 2.5) {
 		VERTEX.x += pow(max(VERTEX.y, 0.0) / 5.0, 1.5) * 0.04 * sin(town_clock * 2.244 - VERTEX.x * 0.36);
 	}
@@ -41,12 +43,13 @@ void vertex() {
 }
 void fragment() {
 	vec3 at_ = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	bool leaf = kind > 1.5 && kind < 2.5;
 	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at(at_, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
 	float tone_ = 0.0;
 	if (look_dots > 1.5) {
-		if (far_open(gone_k, FRAGCOORD.xy)) discard;
+		if (gone_k > 0.0 && sunk_to(gone_k, goes_ + (leaf ? 0.16 * (bays(at_, WANDER.y) - 0.5) : 0.0))) discard;
 		if (seen_ > 0.0) {
-			vec4 own_ = kind > 1.5 && kind < 2.5 ? textureLod(needles, UV, 0.0) : kind > 0.5 && kind < 1.5 ? textureLod(birch, UV, 0.0) : textureLod(bark, UV, 0.0);
+			vec4 own_ = leaf ? textureLod(needles, UV, 0.0) : kind > 0.5 && kind < 1.5 ? textureLod(birch, UV, 0.0) : textureLod(bark, UV, 0.0);
 			tone_ = RIM_TONE * own_.g;
 		}
 		if (opens(seen_, tone_, at_)) discard;
@@ -56,7 +59,6 @@ void fragment() {
 	real_n = NORMAL;
 	vec3 nw = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	vec4 n = texture(needles, UV);
-	bool leaf = kind > 1.5 && kind < 2.5;
 	ALPHA = leaf ? n.a : 1.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	float crease = COLOR.r / 0.8;
