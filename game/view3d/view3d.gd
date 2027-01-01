@@ -56,6 +56,7 @@ const LEAF_OTHER: Vector3 = Vector3(0.9, 1.7, 1.0)
 const CHIP_OTHER: Vector3 = Vector3(0.66, 0.66, 0.7)
 static var _bits: Dictionary[int, ShaderMaterial] = {}
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
+const SPARED: float = 0.5  ## PROVISIONAL (judges; three quarters and all of it looked yellow there): so much of the sun whoever stands on feet keeps in the shade: at noon a dark cloak was lost in it
 const TURN_NO_MORE: float = 0.8  ## PROVISIONAL (by eye): from the dusk (0.5) to here the figures' shadows on the old maps go back to their flat cards'
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
 const CAVE_LAMP_GAIN: float = 4.6
@@ -966,8 +967,8 @@ static func set_ways(shade: bool = true, blur: bool = true) -> void:
 	set_kinds(shade and plain_shade(), blur, blur and _is_new() and eased >= NEW_PLAIN_BLUR)
 
 
-## Whether the sun's shadows have a plain edge: where the light picture was picked, and on the later steps of a new map in the straight look. Not on those of the
-## turned one: there it saved nothing to speak of (the Surface on 12-31: 0.02 of 8 ms), and the change halts the game for a second (_tell_edge), in a fight too.
+## Whether the sun's shadows on a new map have a plain edge: where the light picture was picked, and in the straight look on the later steps. Not on those of the
+## turned one: there it saved nothing to speak of (the Surface on 12-31: 0.02 of 8 ms), and the change has every 3D pipeline made again (_tell_edge), in a fight too.
 static func plain_shade() -> bool:
 	return _is_new() and (low or not MapCam.now.dotted and eased >= NEW_PLAIN_SHADE)
 
@@ -976,8 +977,9 @@ static var _edge: int = -1  # the quality of the sun's shadows the engine has (_
 static var edges_told: int = 0  # so often it was told one
 
 
-## Each time the engine is told this, the same as it has or not, it throws away all the pipelines it has made, and makes them again for the next picture: over a
-## second on the desktop, each time somebody went down into a dungeon or came up. So only what is new to it, and nothing between two maps (_stop).
+## Each time the engine is told this, the same as it has or not, it throws away all the 3D pipelines it has made, and makes them again for the next picture: up
+## to 200 of them on the desktop, some tens of ms, each time somebody went down into a dungeon or came up. So only what is new to it: between two maps nothing, but where one of them has an edge
+## of its own (plain_shade: in the straight look their steps differ).
 static func _tell_edge(edge: RenderingServer.ShadowQuality) -> void:
 	var has: int = _edge
 	if has < 0:
@@ -1756,6 +1758,12 @@ func _darken(share: float) -> void:
 	env.ambient_light_energy = _plain.y * (1.0 - share)
 
 
+## card.gdshader's folk_spared at this hour (0 day, 0.5 dusk, 1 night): by the moon nobody is spared, whoever goes in the dark is to be dark; nor `below`, where
+## there is no sun, nor in the other looks.
+static func spared_at(hour: float, below: bool) -> float:
+	return 0.0 if below or not MapCam.now.dotted else SPARED * clampf(2.0 - 2.0 * hour, 0.0, 1.0)
+
+
 ## The hour and every lamp as the flat game's Lighting has them.
 func _light(_delta: float) -> void:
 	var l: Lighting = world.lighting
@@ -1772,6 +1780,7 @@ func _light(_delta: float) -> void:
 		if town == null:  # else Town3D.air_into's. By this night's faint moon nobody turns to it (card.gdshader): his own lamp would light one side of him
 			var turning: float = smoothstep(TURN_NO_MORE, 0.5, hour) if sun.visible and sun.shadow_enabled else 0.0
 			RenderingServer.global_shader_parameter_set(&"town_sun", sun.global_basis.z * turning)
+		RenderingServer.global_shader_parameter_set(&"folk_spared", spared_at(hour, cave != null))
 		_set_sky()
 	if casts.dark != _dark:
 		_darken(casts.dark)

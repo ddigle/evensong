@@ -35,6 +35,7 @@ func _go() -> void:
 		for x: int in on.size.x:
 			for y: int in on.size.y:
 				w.fixtures.update_cell(on.position + Vector2i(x, y))
+				w.decor.update_cell(on.position + Vector2i(x, y))  # no tuft through it: as where the game puts it down (GameWorld.apply_edit)
 		if kind == WorldData.PLACEABLE_CHEST:
 			chest = on
 	await _wait(240)  # the picture comes up out of the dark at the start
