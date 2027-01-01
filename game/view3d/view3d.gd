@@ -1186,7 +1186,7 @@ func _over_mat(how: String, order: int) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = shader("res://view3d/%s.gdshader" % how)
 	m.set_shader_parameter(&"view", flat.above.get_texture())
-	m.render_priority = order + (4 if MapCam.now.dotted else 0)  # there after the marks on the ground (AimMark3D.TURN)
+	m.render_priority = order + (6 if MapCam.now.dotted else 0)  # there after the marks on the ground (AimMark3D.TURN) and Ghost3D
 	return m
 
 
@@ -1514,8 +1514,11 @@ func _follow(delta: float) -> void:
 		_dusk.color.a = 1.0
 		_dusk.visible = true
 	ghost.data = world.data
+	ghost.deep = delve != null
+	ghost.threat = delve != null and delve.warn.warns
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
 	ghost.point(main.marker, world.data)
+	flat.tell_signs(ghost.told())
 	if cave != null:
 		cave.follow()
 		if delve != null:
@@ -1548,7 +1551,9 @@ func _follow(delta: float) -> void:
 	cards.speech.visible = not _dusk.visible
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
-		decor.press(cards.lying(Decor3D.PRESSED), delta)
+		var flat_grass: Dictionary[int, Vector2] = ghost.under()
+		flat_grass.merge(cards.lying(maxi(Decor3D.PRESSED - flat_grass.size(), 0)))
+		decor.press(flat_grass, delta)
 	cards.follow(middle, delta)
 	_candles()
 	flames.follow(cards)  # after them: a torch that has just come down has its fire at once
@@ -1632,7 +1637,7 @@ func _follow(delta: float) -> void:
 	elif cave != null:
 		_shadows(at)
 	if aim_mark != null:
-		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat)
+		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat, ghost.place(), ghost.may(), ghost.home())
 		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
 		burning.follow(fight, flat)
 		our_rings.follow(fight, flat, cards, main.prayer_view if main.current_map == Config.MAP_SURFACE else null)
