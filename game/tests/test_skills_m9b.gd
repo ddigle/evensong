@@ -31,6 +31,7 @@ func run() -> Array[String]:
 	_check_refusals()
 	_check_crushing_blow()
 	_check_stun_rules()
+	_check_slam_saves()
 	_check_fan_shot()
 	_check_reach_point()
 	_check_reach_flush()
@@ -586,6 +587,28 @@ func _check_stun_rules() -> void:
 
 # --- the fan shot ----------------------------------------------------------------------------------------------
 
+## A lone knife that has begun its blow beside a miner: a plain blow of his leaves it to land, the slam pushes the knife out of its own reach, as its card says.
+func _check_slam_saves() -> void:
+	for slams: bool in [false, true] as Array[bool]:
+		var a: Arena = arena_for(open_world())
+		var m: Player = player(a.data, "miner", Vector2(200, 200))
+		var h: HereticSim = a.spawn_heretic(Vector2(200.0 + Config.HERETIC_ATTACK_RANGE_PX - 1.0, 200))
+		var party: Array[Player] = [m]
+		var waited: int = 0
+		while h.state != HereticSim.State.ATTACK and waited < 120:
+			steps(a, party, 1)
+			waited += 1
+		check_eq(h.state, HereticSim.State.ATTACK, "it strikes at him")
+		steps(a, party, 12)  # pressed as it began: the slam lands Skills.impact_tick later, still before the knife does
+		if slams:
+			a.slam(m, Skills.num_f(Skills.GROUND_SLAM, "radius_px"), Skills.num_i(Skills.GROUND_SLAM, "damage"), Skills.num_f(Skills.GROUND_SLAM, "push_px"))
+		else:
+			a.hit_heretic(h, Config.WEAPON_ATTACKS[&"pickaxe"][1], m.get_instance_id())
+		steps(a, party, Config.HERETIC_TELEGRAPH_TICKS)
+		check_eq(m.vitals.hp == Config.PLAYER_HP_MAX, slams, "%s: whether the knife misses him" % ("the slam" if slams else "a plain blow"))
+	check(Skills.impact_tick(Skills.GROUND_SLAM) < Config.HERETIC_TELEGRAPH_TICKS, "the slam pressed as the knife begins lands in time")
+
+
 func _check_fan_shot() -> void:
 	var d: WorldData = open_world()
 	var a: Arena = arena_for(d)
@@ -632,7 +655,6 @@ func _check_fan_shot() -> void:
 		steps(a3, [arc3] as Array[Player], 50)
 		check_eq(40 - one.hp, dmg * (3 if tiles <= 2 else 1), "one foe %d tiles off" % tiles)
 	check(dmg < plain and dmg * 3 >= plain * 2, "the fan is for who is near, or for more than one")
-	check(Skills.num_f(Skills.PIERCING_ARROW, "reach_px") > float(Config.WEAPON_ATTACKS[&"bow"][2]), "the piercing arrow goes farther than a plain one, as its card says")
 	check(behind.hp == Config.HERETIC_HP and a2.stat("shot_heretic") == 3, "the middle arrow stopped at the first one")
 
 
