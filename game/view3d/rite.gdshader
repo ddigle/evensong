@@ -45,7 +45,7 @@ float letter(vec2 p, float n, vec2 half_) {
 float in_dots(vec2 p) {
 	float r = length(p);
 	vec2 seen = by_look(p) / max(r, 0.01);
-	float one = length(seen * vec2(0.25, 0.5));    // px to the next dot, outward
+	float one = length(seen * vec2(0.25, 0.5));    // how much r grows from a dot to the next, at the most
 	float round_ = fract(atan(p.x, -p.y) / 6.28318);
 	float a = 0.0;
 	if (wave < 0.5) {
@@ -55,11 +55,12 @@ float in_dots(vec2 p) {
 		a = step(reach - 2.0 * one, r) * step(r, reach) * (0.3 + 0.7 * done);
 		float past = abs(r - (reach - band)) / one;
 		a = max(a, step(past, 0.5) * 0.6 * done);
-		float n = floor(34.0 * reach / wide);
+		float n = round(34.0 * reach / wide);
 		float c = fract(round_ + turn) * n;
 		vec2 q = vec2((fract(c) - 0.5) * 6.28318 * r / n, r - reach + band * 0.5 + 0.4);
 		a = max(a, step(letter(q, floor(c) + 3.0, vec2(wide * 0.045, wide * 0.055)), 0.42) * 0.85 * done);
 		// Rays: long ones and short ones by turns, each narrow at both ends with a bright thread in it.
+		float across = 0.5 * length(seen.yx * vec2(0.25, 0.5));    // half a dot, beside its middle: a thread thinner than that breaks where it lies along the rows
 		float ray = (round_ - turn) * 24.0;
 		float which = floor(ray);
 		float odd = mod(which, 2.0);
@@ -71,7 +72,7 @@ float in_dots(vec2 p) {
 		float inside = step(0.0, k) * step(k, 1.0);
 		float fades = 1.0 - floor(k * 4.0) * 0.2;
 		a = max(a, inside * step(off, thick) * 0.24 * fades);
-		a = max(a, inside * step(off, max(thick * 0.3, 0.16)) * step(k, 0.9) * 0.6 * fades);
+		a = max(a, inside * step(off, max(thick * 0.3, across)) * step(k, 0.9) * 0.6 * fades);
 		a = max(a, step(abs(r - wide * 0.2) / one, 0.5) * 0.5 * smoothstep(0.0, 0.1, grow));
 		a = max(a, 0.07 * grow * step(r, reach));
 	} else if (wave > 1.5) {
