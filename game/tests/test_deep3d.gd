@@ -264,6 +264,7 @@ func _check_teeth(map: int) -> void:
 	var over_nothing: int = 0
 	var straight: int = 0
 	var above: int = 0
+	var too_high: int = 0
 	for y: int in d.size.y:
 		for x: int in d.size.x:
 			for side: DeepCut.Facing in [DeepCut.Facing.SOUTH, DeepCut.Facing.EAST] as Array[DeepCut.Facing]:
@@ -293,6 +294,7 @@ func _check_teeth(map: int) -> void:
 							ends[roundi(out / DeepMason.DOT)] = true
 							above += int(p.y > minf(rock.x, rock.y) + 0.02)
 					if broken:
+						too_high += int(mason._broken(s0 + e, minf(rock.x, rock.y) + 0.1))  # no wall of these maps stands higher than the ore in it: one that is dug may
 						toothed += int(ends.size() > 1)
 						straight += int(minf(minf(rock.x, rock.y), minf(own.x, own.y)) > 2.0 and ends.keys().all(func(dots: int) -> bool: return dots <= DeepMason.TEETH[0].y))
 					else:
@@ -302,7 +304,7 @@ func _check_teeth(map: int) -> void:
 	check(toothed > 4, "map %d: stones of more than one length reach over the broken rock beside them (%d walls)" % [map, toothed])
 	check_eq(over_nothing, 0, "map %d: no stone hangs where no rock is" % map)
 	check_eq(far, 0, "map %d: none reaches into the ore" % map)
-	check_eq([straight, above], [0, 0], "map %d: walls beside high broken rock whose stones all end short, and stones over the top of it" % map)
+	check_eq([straight, above, too_high], [0, 0, 0], "map %d: walls beside high broken rock whose stones all end short, stones over the top of it, and rock that would hold them" % map)
 
 
 ## Two strips of a broken face share the column between them: what the one's ends at, the other's begins with, point for point. Else the void shows through.
