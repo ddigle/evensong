@@ -22,20 +22,20 @@ vec3 ash_under(vec3 c, float left, vec2 px) {
 // The meadow's last blades, which stand up before the land behind them: one in each column of dots, in tufts. PROVISIONAL (by eye): up to seven dots high.
 float ash_hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 
-// What of the meadow hides the land at `px` in the flat picture `flat` (whose corner is at `corner`): its alpha is 0 where nothing does. Where the meadow is cut out
+// What of the meadow hides the land at `px` in the flat game's `picture` (whose corner is at `corner`): its alpha is 0 where nothing does. Where the meadow is cut out
 // of the picture (VillageFloor), `cut` is true: the painting beneath it is to be seen.
-vec4 ash_blade(sampler2D flat, vec2 corner, vec2 px, out bool cut) {
+vec4 ash_blade(sampler2D picture, vec2 corner, vec2 px, out bool cut) {
 	float column = floor(by_look(px).x * 4.0);
 	float tuft = ash_hash(floor(column / 6.0) + 31.0);
 	float high = 3.6 * tuft * (0.35 + 0.65 * ash_hash(column));    // px of the ground: two dots each
 	vec2 down = vec2(-look_turn.y, look_turn.x);
-	ivec2 most = textureSize(flat, 0) - 1;
-	vec4 root = texelFetch(flat, clamp(ivec2(floor(px + down * high - corner)), ivec2(0), most), 0);
+	ivec2 most = textureSize(picture, 0) - 1;
+	vec4 root = texelFetch(picture, clamp(ivec2(floor(px + down * high - corner)), ivec2(0), most), 0);
 	cut = root.a == 0.0;
 	if (cut || root.a < 0.999 || root.g < 0.7 * root.r || root.b > 0.75 * root.g) {
 		return vec4(0.0);    // the land goes on, or a field or a floor lies there
 	}
-	vec4 c = texelFetch(flat, clamp(ivec2(floor(px + down * (high + 2.0) - corner)), ivec2(0), most), 0);
+	vec4 c = texelFetch(picture, clamp(ivec2(floor(px + down * (high + 2.0) - corner)), ivec2(0), most), 0);
 	c = c.a < 0.999 || c.b > 0.75 * c.g ? root : c;
 	return vec4(c.rgb * mix(0.8, 1.25, ash_hash(column + 7.0)), 1.0);
 }
