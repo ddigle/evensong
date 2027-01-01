@@ -31,9 +31,23 @@ vec4 crisp(sampler2D tex, vec2 uv) {
 	px = seam + clamp((px - seam) / max(w, vec2(1e-5)), -0.5, 0.5);
 	return textureLod(tex, px / size, max(log2(max(w.x, w.y)), 0.0));
 }
+// The two stones at the foot of the signpost by the square: from the turned look each ended on its right in a straight upright line, as if it had been sawn off. There each lies
+// turned round its own middle. The rectangle that holds both (middle, half), what parts them (z), their middles, and how far (radians; PROVISIONAL, by eye).
+const vec4 SAWN_OFF = vec4(2.97, 6.268, 0.45, 0.25);
+const float PARTED = 6.32;
+const vec4 MIDDLES = vec4(2.83, 6.158, 3.24, 6.43);
+const float ROUND_BY = 1.13;
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	if (look_turn.y != 0.0 && all(lessThan(abs(wp.xz - SAWN_OFF.xy), SAWN_OFF.zw))) {
+		mat2 by = mat2(vec2(cos(ROUND_BY), -sin(ROUND_BY)), vec2(sin(ROUND_BY), cos(ROUND_BY)));
+		vec2 mid = wp.z < PARTED ? MIDDLES.xy : MIDDLES.zw;
+		wp.xz = mid + by * (wp.xz - mid);
+		wn.xz = by * wn.xz;
+		VERTEX = (inverse(MODEL_MATRIX) * vec4(wp, 1.0)).xyz;
+		NORMAL = normalize(inverse(mat3(MODEL_MATRIX)) * wn);
+	}
 }
 void fragment() {
 	vec3 c = crisp(atlas, UV).rgb;

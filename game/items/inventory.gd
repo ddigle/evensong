@@ -187,6 +187,12 @@ func note_seen(id: StringName) -> void:
 	changed.emit()
 
 
+## Item `id` was made here and goes into something else at once (Crafting.Tray): known and had, as if it had lain in a slot.
+func note_made(id: StringName) -> void:
+	seen[id] = true
+	gained[id] = true
+
+
 ## M6a: whether item `id` was ever added (seen).
 func has_seen(id: StringName) -> bool:
 	return seen.has(id)
