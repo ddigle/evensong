@@ -4,6 +4,7 @@ render_mode specular_disabled, diffuse_lambert_wrap;
 #include "veins.gdshaderinc"
 #include "signed.gdshaderinc"    // Flat3D.signs, over it and without light
 #include "ash.gdshaderinc"
+#include "puddle.gdshaderinc"
 // The floor: what the game draws lying on the ground (Flat3D's picture), the meadow where that does not reach. UV is in world px.
 uniform sampler2D flat_view : source_color, filter_linear, repeat_disable;
 uniform sampler2D meadow : source_color, filter_linear, repeat_enable;
@@ -18,7 +19,6 @@ uniform float veins = 0.0;    // how much the violet lines live: 1 in the second
 uniform sampler2D rock : source_color, filter_nearest, repeat_disable;    // the tileset: ROCK_AT is a plain 16 px piece of the rock's top
 const ivec2 ROCK_AT = ivec2(0, 96);
 global uniform float shine;
-global uniform float wet;    // how much rain lies on it (Weather.damp)
 uniform vec2 map_size;
 
 vec2 crisp(vec2 px) {
@@ -26,12 +26,12 @@ vec2 crisp(vec2 px) {
 	return seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
 }
 
-// Rain on the ground at px `px`: darker all over, water in the hollows with the sky in it, and rings where drops fall while it rains. PROVISIONAL (by eye).
-const vec3 SKY = vec3(0.36, 0.42, 0.5);
+// Rain on the ground at px `px`, where the picture is not of whole dots (there: puddle()): water in the hollows with the sky in it, and rings where drops fall while it
+// rains. PROVISIONAL (by eye).
 uniform float rain = 0.0;
+const vec3 SKY = vec3(0.36, 0.42, 0.5);
 
 vec3 rained(vec3 c, vec2 px) {
-	c *= 1.0 - 0.3 * wet;
 	float low = textureLod(cloud_noise, px / 170.0 + vec2(0.31, 0.07), 0.0).r + 0.12 * textureLod(cloud_noise, px / 45.0, 0.0).r;
 	float deep = low - mix(0.9, 0.76, wet) - 0.05 * smoothstep(0.95, 1.15, c.g / max(c.r, 0.001));
 	if (deep < 0.0) {
@@ -97,7 +97,14 @@ void fragment() {
 	c *= 1.0 - dark * drawn;
 	vec2 cell = floor(UV);
 	if (wet > 0.0 && cave < 0.5) {
-		c = rained(c, cell);
+		c *= 1.0 - 0.3 * wet;
+		if (look_dots < 1.5) {
+			c = rained(c, cell);
+		} else if (!made && (ash > 0.0 || blade.a > 0.0 || v.a * drawn < 0.5)) {    // none stands on a laid floor or a field, nor over what hurts
+			vec4 water = puddle(UV, rain, moon);
+			c = c * water.a + water.rgb * (1.0 - dark * drawn);
+			grass *= step(0.5, water.a);
+		}
 	}
 	ALBEDO = c * mix(vec3(1.0), MOONLIT, moon * grass) * (1.0 - s.a) * under_clouds(cell);
 	vec3 lit = zone_dots(cell + 0.5, cell);
