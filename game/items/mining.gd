@@ -178,6 +178,24 @@ static func quaked(data: WorldData, feet: Vector2, radius: float) -> Array[Vecto
 	return cells
 
 
+## A foe brings tile `c` down whole (Config.FOES_BREAK_ROCK): what a pickaxe of no miner's can (not iron, bedrock or what was built) falls. Nobody's work. What was in it
+## lies on the first floor there is from it toward `from`, where it was struck from: the tile itself is mostly the face of the rock over it by then.
+static func foe_breaks(data: WorldData, c: Vector2i, from: Vector2) -> Result:
+	var r: Result = Result.new()
+	_break(data, [c] as Array[Vector2i], "", null, r, Walls.max_hits(data, c))
+	var middle: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+	var lands: Vector2i = Aim.feet_cell(from)
+	for i: int in 8:
+		var at: Vector2i = Vector2i((middle.lerp(Combat.body_point(from), i / 8.0) / Config.TILE).floor())
+		if (at == c or not Walls.is_wall(data, at)) and (at + Vector2i.UP == c or not Walls.is_wall(data, at + Vector2i.UP)) and not WorldData.placeable_blocks(data.get_value(WorldData.Layer.PLACEABLE, at)):
+			lands = at
+			break
+	for e: EditLog.WorldEdit in r.edits:
+		if e.kind == EditLog.Kind.DROP_PUT and e.drop.pos == Vector2i(middle):
+			e.drop.pos += (lands - c) * Config.TILE
+	return r
+
+
 ## One blow of a player of `class_id` on each of `cells`: what it does goes into `r`. A wall left with `left` hits or fewer falls too (fells).
 static func _break(data: WorldData, cells: Array[Vector2i], class_id: String, inv: Inventory, r: Result, left: int = 0) -> void:
 	var hits: int = power(class_id)
@@ -203,7 +221,7 @@ static func _break(data: WorldData, cells: Array[Vector2i], class_id: String, in
 			r.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, 0))  # a wall torch falls with its wall
 		var crystal: StringName = Element.crystal_in(data, c, ore != Walls.ORE_NONE) if crystals_on else &""  # R89
 		for got_item: StringName in ([item] if crystal.is_empty() else [item, crystal]) as Array[StringName]:
-			if inv.add(got_item, 1) == 0:
+			if inv != null and inv.add(got_item, 1) == 0:
 				var got: int = r.gained.get(got_item, 0)
 				r.gained[got_item] = got + 1
 			elif drops_left > 0:

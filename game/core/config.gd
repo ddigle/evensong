@@ -2102,6 +2102,14 @@ const BURST_HURTS_FOES: bool = true
 ## PROVISIONAL (○ docs/design/foes.md, "적끼리 맞는다"; sessions too, the host decides): a flagellant's run hurts the heretics and corrupted it runs through as
 ## it does a player, each once a run, and goes on (credited to whom it runs at: he drew it there). Not a hound's leap.
 const CHARGE_HURTS_FOES: bool = true
+## PROVISIONAL (○ docs/design/foes.md, "적이 바위를 친다"; sessions too, the host decides): in the dungeons the rock a flagellant runs into comes down, and so does the one tile of it nearest
+## to a bloated one that bursts, of those its burst reaches; ore in it falls. Not iron (the miner's), bedrock, what was built, nor within BOSS_ROCK_TILES of a
+## boss's room. Counted before it was made (30 runs of ten minutes, an ordinary hand that knows nothing of it, the new worlds): 2.5 tiles in the first dungeon (0 to 7), 7.7 in the second
+## (2 to 18), and no new way in any.
+const FOES_BREAK_ROCK: bool = true
+const BOSS_ROCK_TILES: int = 2
+## So long after the burst, that it is seen to come of it (what is run into comes down at once).
+const BURST_ROCK_TICKS: int = 8
 ## PROVISIONAL (○ docs/design/foes.md, "침이 부푼 자를 터뜨린다"; sessions too, the host decides): a root's spit that meets a bloated one on its way ends in its
 ## belly, and that one swells and bursts as a killed one does (credited to whom the root spat at: he had it stand there). Past any other foe it flies on, and past the last of an ambush that
 ## has not begun an attack yet (HereticSim.untried): without that it was burst so, its reward given for nothing, in 21 of 80 ambushes of AMBUSH's own order (an ordinary hand that knows
