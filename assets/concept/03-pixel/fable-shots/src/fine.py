@@ -98,15 +98,15 @@ def standing(kind, k):
 # ---- the thrown bottles: build.py's, turning an eighth a frame, their liquid with them
 TURNS = 8
 LIGHT = (-0.64, -0.77)    # where it comes from in the picture
-GLASS = [(240, 240, 248), (176, 179, 188), (120, 121, 132), (74, 74, 88)]    # darker than they are to look: the game's light nearly doubles them by night
+GLASS = [(226, 228, 238), (142, 146, 158), (98, 100, 114), (62, 62, 78)]    # darker than they are to look: the game's light nearly doubles them
 CORK = [(251, 225, 121), (236, 176, 60), (170, 104, 40)]
 LIQUIDS = [    # healing, buff, poison: pale, lit, plain, dark, deep; and its specks
-    [(240, 84, 76), (221, 25, 35), (182, 6, 18), (128, 6, 18), (84, 6, 16), None],
-    [(255, 180, 60), (250, 136, 14), (214, 84, 10), (160, 54, 10), (106, 34, 10), None],
-    [(214, 204, 84), (180, 168, 32), (142, 130, 22), (96, 90, 22), (60, 58, 20), (134, 56, 16)],
+    [(214, 72, 66), (184, 20, 30), (150, 6, 18), (106, 6, 18), (72, 6, 16), None],
+    [(230, 156, 52), (212, 112, 12), (178, 70, 10), (132, 46, 10), (88, 30, 10), None],
+    [(176, 192, 66), (124, 146, 26), (92, 114, 20), (62, 82, 20), (38, 52, 18), (112, 48, 14)],    # as green as what the roots spit (fine_tail.gdshaderinc, SLIME)
 ]
-BELLY, WALL, LEVEL = 5.0, 1.15, 1.4    # its radius, its glass, how far up it is full (dots): a bottle as large as the hand that throws it can hold
-MIDDLE = 2.2    # how far from the belly's middle it turns about
+BELLY, WALL, LEVEL = 7.3, 1.3, 2.0    # its radius, its glass, how far up it is full (dots)
+MIDDLE = 3.2    # how far from the belly's middle it turns about
 
 
 def on(cell, dots, colour=INK):
@@ -120,36 +120,38 @@ def on(cell, dots, colour=INK):
 
 
 def flask(of, k):
-    """15 dots from its foot to its cork, a dark line round it and all."""
+    """22 dots from its foot to its cork, a dark line round it and all."""
     a = math.tau * k / TURNS - math.pi / 2
     c, s = math.cos(a), math.sin(a)
     out = {}
-    for y in range(-12, 12):
-        for x in range(-12, 12):
+    for y in range(-17, 17):
+        for x in range(-17, 17):
             px, py = x + 0.5 + MIDDLE * c, y + 0.5 + MIDDLE * s    # from the belly's middle
             u, v = px * c + py * s, -px * s + py * c
             r = math.hypot(px, py)
             lit = (px * LIGHT[0] + py * LIGHT[1]) / BELLY
             aside = v * (-s * LIGHT[0] + c * LIGHT[1])    # of the neck: the half to the light is over 0
             col = None
-            if 6.9 < u <= 9.1 and abs(v) <= 1.5:
-                col = CORK[0 if aside > 0.4 else 1 if aside > -0.6 else 2]
-            elif 5.9 < u <= 6.9 and abs(v) <= 2.1:    # the lip
-                col = GLASS[0 if aside > 0.3 else 1]
-            elif 4.0 < u <= 5.9 and abs(v) <= 1.5:
-                col = GLASS[0 if aside > 0.3 else 1 if aside > -0.7 else 2]
+            if 10.2 < u <= 13.4 and abs(v) <= 2.0:
+                col = CORK[0 if aside > 0.7 else 1 if aside > -0.7 else 2]
+            elif 8.9 < u <= 10.2 and abs(v) <= 3.0:    # the lip
+                col = GLASS[0 if aside > 0.5 else 1 if aside > -1.4 else 2]
+            elif 5.6 < u <= 8.9 and abs(v) <= 2.0:
+                col = GLASS[0 if aside > 0.6 else 1 if aside > -0.8 else 2]
             if r <= BELLY:
                 if r > BELLY - WALL:
-                    col = GLASS[1 if lit > 0.35 else 2 if lit > -0.45 else 3]
-                elif u > LEVEL + 0.9:
-                    col = GLASS[1 if lit > 0.0 else 2]
+                    col = GLASS[1 if lit > 0.45 else 2 if lit > -0.45 else 3]
+                elif u > LEVEL + 1.0:
+                    col = GLASS[1 if lit > 0.2 else 2]
                 elif u > LEVEL:
                     col = of[0]    # the liquid's own face
                 else:
-                    col = of[1 if lit > 0.12 else 2 if lit > -0.42 else 3]
-                    if of[5] and (math.hypot(u + 2.2, v - 1.2) <= 0.8 or math.hypot(u + 0.4, v + 1.9) <= 0.8):
+                    col = of[1 if lit > 0.16 else 2 if lit > -0.30 else 3 if lit > -0.62 else 4]
+                    if of[5] and any(math.hypot(u - p, v - q) <= w for p, q, w in ((-3.4, 1.8, 1.2), (-0.6, -2.8, 1.0), (-0.9, 3.3, 0.8))):
                         col = of[5]
-                if math.hypot(px + 2.1, py + 2.3) <= 0.95:
+                    elif math.hypot(px - 2.2, py - 3.6) <= 1.0:    # what light has gone through it
+                        col = of[0]
+                if math.hypot(px + 3.0, py + 3.5) <= 1.35 or math.hypot(px + 4.5, py + 1.1) <= 0.75:
                     col = (255, 255, 255)
             if col:
                 out[(x, y)] = col
