@@ -5,7 +5,7 @@ extends MultiMeshInstance3D
 
 ## How many of each kind the shader knows: the thread's grains, those of the two beside it, the puff's, stones.
 const GRAINS: Array[int] = [22, 9, 9, 10, 3]
-const FINE: Array[int] = [110, 30, 30, 36, 4]  ## PROVISIONAL (by eye): where the picture is of whole dots (MapCam.dotted)
+const FINE: Array[int] = [190, 44, 44, 36, 4]  ## PROVISIONAL (by eye): where the picture is of whole dots (MapCam.dotted)
 
 static var _shapes: Dictionary[bool, ArrayMesh] = {}
 

@@ -16,9 +16,14 @@ extends Splash3D
 ##          which has the slam's or the rain's ring, but a third as wide (Config.THIRD_HITS)
 ##   cross, glint    the oath: at his feet, and along the rim
 ##   holy   the light breaks: rays along the ground to the circle, motes that rise
+##   roof, roof_big   a loose roof or a boss's pillar came down (no burst either: LooseRoofView.landed, BossFight.debris): its dust rolls out to the circle, and soon is bare in
+##          the middle; each of its stones breaks as the rocks do
 enum Where { MIDDLE, SPOTS, RIM, FRONT }
 const SPLAT: int = -1
+const FALL: int = -2
 const OF: Dictionary[int, Array] = {Arena.BurstKind.BODY_BURST: [["sack", 288.0 / MapCam.DOTS_PX, 44.0 / MapCam.DOTS_PX, 32.0]],
+	FALL: [["roof", 320.0 / MapCam.DOTS_PX, 48.0 / MapCam.DOTS_PX, 32.0], ["roof_big", 384.0 / MapCam.DOTS_PX, 56.0 / MapCam.DOTS_PX, 40.0],
+		 ["shatter", 96.0 / MapCam.DOTS_PX, 18.0 / MapCam.DOTS_PX, NAN, Where.SPOTS]],
 	SPLAT: [["splat", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 0.0]], Arena.BurstKind.ROOT_DUG: [["dug", 192.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 16.0]],
 	Arena.BurstKind.POOL_CLEAN: [["clear_small", 176.0 / MapCam.DOTS_PX, 30.0 / MapCam.DOTS_PX, 16.0], ["clear", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 22.0], ["clear_big", 320.0 / MapCam.DOTS_PX, 48.0 / MapCam.DOTS_PX, 34.0]],
 	Arena.BurstKind.FIRE_OUT: [["doused", 224.0 / MapCam.DOTS_PX, 38.0 / MapCam.DOTS_PX, 20.0]],
@@ -68,6 +73,17 @@ func _look_for(arena: Arena, ground: Ground3D) -> void:
 		for s: Node2D in over.splashes:
 			_breaks(s.position, clampi(over.now_ticks(over.splashes[s]) * COLUMNS / SPLAT_TICKS, 0, COLUMNS - 1), ground, int(s.position.x) % 2 == 1)
 		return
+	if kind == FALL:
+		for d: BossFight.Debris in fallen(arena):
+			if not _for(d.radius):
+				continue
+			var age: int = clampi(d.age * COLUMNS / BossFight.DEBRIS_SHOW_TICKS, 0, COLUMNS - 1)
+			if where == Where.MIDDLE:
+				_breaks(d.pos, age, ground)
+				continue
+			for i: int in BossFightView.PEBBLES.size():
+				_breaks(d.pos + LeaderArt.rock_off(d.radius, i), age, ground, i % 2 == 1)
+		return
 	for b: Arena.Burst in arena.bursts:
 		if (Arena.BurstKind.RAIN if b.blow and b.kind == Arena.BurstKind.SLAM else b.kind) != kind or not _for(b.radius):
 			continue
@@ -96,6 +112,14 @@ func _round(arena: Arena, b: Arena.Burst, frame: int, ground: Ground3D) -> void:
 ## How much of its way the front has gone `age` ticks after the blow.
 static func out_at(age: int) -> float:
 	return 1.0 - pow(1.0 - clampf((age + 0.5) / Config.SKILL_BURST_TICKS, 0.0, 1.0), FRONT_EASES)
+
+
+## What came down in `arena` and is still seen to.
+static func fallen(arena: Arena) -> Array[BossFight.Debris]:
+	var out: Array[BossFight.Debris] = LooseRoofView.landed(arena.roof)
+	if arena.boss != null:
+		out.append_array(arena.boss.debris)
+	return out
 
 
 func _for(radius: float) -> bool:

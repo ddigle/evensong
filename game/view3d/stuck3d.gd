@@ -255,6 +255,12 @@ func _see_flying(a: Arena, view: CombatView) -> void:
 				CombatView.flask_lift(f.progress()) - aside.y)
 	for s: Arena.Strike in a.strikes:
 		_falls(s)
+	for p: BossFight.Pillar in LooseRoofView.falling(a.roof):
+		_stones(p)
+	if a.boss != null:
+		for p: BossFight.Pillar in a.boss.pillars:
+			if p.falling >= 0 and not p.fallen:
+				_stones(p)
 
 
 ## One that flies `high` px over `at`, as cell `picture` of the fine sheet has it; null: there are too many.
@@ -291,6 +297,17 @@ func _falls(s: Arena.Strike) -> void:
 		if one == null:
 			return
 		one.trail = Trail.RAIN if arrows_fall else Trail.ROCK
+		one.angle = PI / 2.0
+
+
+## The stones of `p` (a boss's pillar, or a loose roof as one), which comes down.
+func _stones(p: BossFight.Pillar) -> void:
+	for i: int in BossFightView.PEBBLES.size():
+		var one: Arrow = _flies(LeaderArt.rock_place(p, i), float(ROCKS + i % ROCK_SHAPES * ROCK_TURNS + (i + p.falling / ROCK_TICKS) % ROCK_TURNS),
+			LeaderArt.rock_high(p, i) + ROCK_HALF)
+		if one == null:
+			return
+		one.trail = Trail.ROCK
 		one.angle = PI / 2.0
 
 

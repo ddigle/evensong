@@ -277,7 +277,9 @@ func _check_kinds() -> void:
 		v.show_sim(h)
 		v.be_tall(true)
 		v.show_sim(h)
-		check_eq(v.position.y - v.tall.feet().z, h.pos.round().y, "a %s's feet are where the rules have them" % kind)
+		var aside: float = v.tall._aside
+		var feet: Vector2 = v.position + MapCam.now.on_map(Vector2(aside, -v.tall.feet().z))
+		check(feet.distance_to(h.pos) < 1.5 and (kind == HereticSim.ROOT or aside == 0.0), "a %s's feet are where the rules have them (%s)" % [kind, feet - h.pos])
 		h.state = HereticSim.State.ATTACK
 		h.attack_dir = Vector2.RIGHT
 		for t: int in ([0, h.telegraph() - 1, h.telegraph()] if kind != HereticSim.BLOATED else [0, h.telegraph() - 1]) as Array[int]:  # that is gone then

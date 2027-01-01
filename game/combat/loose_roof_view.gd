@@ -76,6 +76,28 @@ static func _as_pillar(site: Vector2i, left: int) -> BossFight.Pillar:
 	return p
 
 
+## Those on their way down, each as draw_falls has it.
+static func falling(roof: LooseRoof) -> Array[BossFight.Pillar]:
+	var out: Array[BossFight.Pillar] = []
+	for site: Vector2i in moving(roof):
+		if roof.left(site) > 0:
+			out.append(_as_pillar(site, roof.left(site)))
+	return out
+
+
+## Those that came down, while their dust rolls.
+static func landed(roof: LooseRoof) -> Array[BossFight.Debris]:
+	var out: Array[BossFight.Debris] = []
+	for site: Vector2i in moving(roof):
+		if roof.left(site) == 0:
+			var d: BossFight.Debris = BossFight.Debris.new()
+			d.pos = LooseRoof.middle(site)
+			d.radius = LooseRoof.radius_px()
+			d.age = roof.age(site) - Config.ROOF_WARN_TICKS
+			out.append(d)
+	return out
+
+
 ## On the floor: the circle it comes down on (`warns`: nobody else draws the warnings), then the dust rolling out of it.
 static func draw_falls(ci: CanvasItem, roof: LooseRoof, warns: bool) -> void:
 	for site: Vector2i in moving(roof):
@@ -83,12 +105,8 @@ static func draw_falls(ci: CanvasItem, roof: LooseRoof, warns: bool) -> void:
 		if left > 0 and warns:
 			LeaderArt.fall_dust(ci, _as_pillar(site, left))
 			LeaderArt.warn_fall(ci, _as_pillar(site, left))
-		elif left == 0:
-			var d: BossFight.Debris = BossFight.Debris.new()
-			d.pos = LooseRoof.middle(site)
-			d.radius = LooseRoof.radius_px()
-			d.age = roof.age(site) - Config.ROOF_WARN_TICKS
-			LeaderArt.draw_debris(ci, d)
+	for d: BossFight.Debris in landed(roof):
+		LeaderArt.draw_debris(ci, d)
 
 
 ## Over the figures: the stones on their way.
