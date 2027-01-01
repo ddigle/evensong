@@ -28,7 +28,10 @@ const SHOWN: Dictionary[int, Array] = {
 
 
 ## The movement of `sheet` that shows action or pose `anim`; IDLE: it has none. `drinks`: what is drunk plays the action of a cast (Config.DRINK_ANIM).
-static func of(sheet: TallSheet, anim: int, drinks: bool) -> StringName:
+## `stroke`: which of a weapon's blows it is (Strokes.shows), if the sheet has it.
+static func of(sheet: TallSheet, anim: int, drinks: bool, stroke: StringName = &"") -> StringName:
+	if not stroke.is_empty() and sheet.moves.has(stroke):
+		return stroke
 	var all: Array = [DRINK] if drinks else SHOWN.get(anim, [])
 	for m: StringName in all:
 		if sheet.moves.has(m):

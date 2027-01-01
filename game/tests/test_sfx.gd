@@ -9,6 +9,7 @@ const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
 const B := preload("res://tests/test_boss.gd")
 const B2 := preload("res://tests/test_boss2.gd")
+const T := preload("res://tests/test_tall.gd")
 const TICK: float = 1.0 / 60.0
 ## The folders whose scripts ask for sounds.
 const CODE: PackedStringArray = ["res://view3d", "res://actors", "res://combat", "res://core", "res://items", "res://net", "res://ui", "res://world"]
@@ -31,6 +32,7 @@ func run() -> Array[String]:
 	_check_purify()
 	_check_actions()
 	_check_shown()
+	_check_strokes()
 	_check_bag()
 	_check_kinds()
 	_check_pack()
@@ -424,6 +426,41 @@ func _check_actions() -> void:
 		check(Sfx.HEARD_WHERE_THEY_LAND.has(skill) != (not Sfx.action_event(anim, skill).is_empty()), "%s: heard once" % skill)
 
 
+## A sword's three blows in turn are heard as what is seen of them: a sheet without one of them shows, and sounds, a cut, as a small body does.
+func _check_strokes() -> void:
+	var known: Dictionary[String, TallSheet] = TallSheet._known.duplicate()
+	for row: Array in [[["side", "thrust"], [&"sword", &"sword_side", &"sword_thrust", &"sword"]], [["side"], [&"sword", &"sword_side", &"sword", &"sword"]], [[], [&"sword", &"sword", &"sword", &"sword"]]]:
+		var has: Array = row[0]
+		var moves: Dictionary[String, Array] = {"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0], "sword": [6, 0.0, 0.0]}
+		for move: String in has:
+			moves[move] = [6, 0.0, 0.0]
+		var of: Dictionary = T.said(moves)
+		TallSheet._known["paladin"] = null if has.is_empty() else TallSheet.made(T.picture(of), of, "test")
+		for friend: bool in [false, true]:
+			var p: Player = player(B.open_dungeon(), "paladin", Arena.spawn_feet(Vector2i(20, 20)))
+			add_node(p)
+			p.character.be_tall(not has.is_empty())
+			check((p.character.tall != null) != has.is_empty(), "setup: as tall as his sheet lets him")
+			p.held_from_state = friend
+			p.state_held = &"sword"
+			p.inventory.clear()
+			p.inventory.slots[0] = ItemStack.new(&"sword", 1, 0)
+			p.inventory.select(0)
+			p.show_state(p.sim_position, RigData.Dir.EAST, false)
+			var all: Array[StringName] = []
+			for blow: int in 4:
+				forget()
+				for t: int in 48:
+					if friend:
+						p.show_state(p.sim_position, RigData.Dir.EAST, false, false, RigData.Anim.SWORD, t)
+					else:
+						p.tick_controls(Vector2i.ZERO, p.sim_position + Vector2(80, 0), true, true, false, Config.NET_TICK, false, false, false, -1)
+				check(_sfx.played.size() == 1, "one sound a blow (%s)" % [heard()])
+				all.append_array(heard())
+			check_eq(all, row[1], "a sheet with %s, a friend's %s" % [has, friend])
+	TallSheet._known = known
+
+
 ## Another machine's player: the held item says when its action lands and what is heard, the tiles before it whether a pickaxe meets something,
 ## the skill events whether it was a cast.
 func _check_shown() -> void:
@@ -432,7 +469,7 @@ func _check_shown() -> void:
 	var d: WorldData = B.open_dungeon()
 	var p: Player = player(d, "archer", Arena.spawn_feet(Vector2i(20, 20)))
 	add_node(p)
-	var rows: Array[Array] = [[&"bow", RigData.Anim.BOW, &"bow", 6 * Config.ACTION_FRAME_TICKS, false],
+	var rows: Array[Array] = [[&"bow", RigData.Anim.BOW, &"bow", Combat.impact_tick(&"bow"), false],
 		[&"pickaxe", RigData.Anim.PICKAXE, &"pickaxe_swing", Mining.impact_tick(), false], [&"pickaxe", RigData.Anim.PICKAXE, &"pickaxe", Mining.impact_tick(), true]]
 	p.held_from_state = true
 	for row: Array in rows:

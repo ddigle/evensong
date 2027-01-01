@@ -128,11 +128,14 @@ func _check_draws() -> void:
 		check_eq(late, 0, what + "he is shown as if the mouse were told in every tick")
 		var ways: int = turns[0].reduce(func(n: int, of: Array) -> int: return n + of.size(), 0)
 		check(ways >= turns[0].size() * 2 if goes else ways == turns[0].size(), what + "he turns %d times in %d draws" % [ways - turns[0].size(), turns[0].size()])
-		for of: Array in turns:  # so near the edge of two ways that it goes by what he did before, the host may begin with the other one
-			for shows: Array in of:
-				var first: Vector2i = shows[0]
-				shows[0] = first.y
-		check_eq(turns[1], turns[0], what + "and another sees each of his turns")
+		check_eq(turns[1].size(), turns[0].size(), what + "another sees as many draws")
+		for i: int in mini(turns[0].size(), turns[1].size()):
+			var own: Array = turns[0][i]
+			var seen: Array = turns[1][i]  # so near the edge of two ways that it goes by what he did before, the host may begin with the other one; and of two turns within a state's time (Config.NET_STATE_HZ) there is but one to see
+			var ends: Array[Vector2i] = [own.back(), seen.back()]
+			check(ends[0] == ends[1] or seen.size() == 1 and ends[0].y == ends[1].y, what + "where he looks as it leaves (draw %d: %s)" % [i, ends])
+			check(seen.slice(1).all(func(way: Vector2i) -> bool: return own.has(way)) and seen.size() >= own.size() - 1,
+				what + "and each of his turns (draw %d: %s, %s)" % [i, own, seen])
 		_free_rig(r)
 
 

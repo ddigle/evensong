@@ -159,6 +159,16 @@ static func frame_count(anim: int) -> int:
 	return FRAME_COUNTS[anim]
 
 
+## PROVISIONAL. The pictures of an action whose sheet was drawn to other times, one for each of its frames (Config.ACTION_FRAME_TICKS): the arrow is off the
+## string on the bow's 7th, and the rules let it go on the action's 4th.
+const PLAYS: Dictionary[int, Array] = {Anim.BOW: [1, 2, 4, 6, 6, 6, 7, 7]}
+
+
+## The picture of action or pose `anim` that frame `frame` of it shows.
+static func picture(anim: int, frame: int) -> int:
+	return PLAYS[anim][frame] if PLAYS.has(anim) else frame
+
+
 ## Seconds per frame. Actions: Config.ACTION_FRAME_TICKS simulation ticks.
 static func frame_time(anim: int) -> float:
 	match anim:

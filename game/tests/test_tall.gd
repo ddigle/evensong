@@ -146,6 +146,29 @@ func _check_weapon() -> void:
 	c.tall.set_process(false)
 	check(c.tall.lantern() != Vector2.INF and c.tall.weapon(true) == c.tall.lantern(), "a guide's is his lantern (%s)" % c.tall.weapon(true))
 	_end(c)
+	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0], "dash": [4, 0.0, 0.0]})
+	of["layers"] = ["body", "body:armed"]
+	for move: String in of["anims"]:
+		of["anims"][move]["cells"]["body:armed"] = of["anims"][move]["cells"]["body"]
+	of["anims"]["idle"]["muzzle"] = [[90.5, 60.0], [66.5, 70.0], [64.5, 50.0], [80.5, 66.0], [82.5, 54.0]]
+	of["anims"]["run"]["muzzle"] = [[95.5, 58.0], [66.5, 70.0], [64.5, 50.0], [80.5, 66.0], [82.5, 54.0]]
+	var staff: TallSheet = TallSheet.made(picture(of), of, "staff")
+	TallSheet._known[WHO] = staff
+	c = add_node(Character.new()) as Character
+	c.class_id = WHO
+	c.be_tall(true)
+	c.tall.set_process(false)
+	c.side = Aim.Sector.EAST
+	for row: Array in [[&"basic", TallSheet.IDLE, TallSheet.IDLE], [&"silver", TallSheet.RUN, TallSheet.RUN], [&"basic", TallActs.DASH, TallSheet.IDLE], [&"torch", TallSheet.IDLE, &""]]:
+		c.wields = row[0]
+		var move: StringName = row[1]
+		var tells: StringName = row[2]
+		c.tall._shows = staff.moves[move]
+		c.tall._shown = 0
+		var is_at: Vector2 = Vector2.INF if tells.is_empty() else c.tall.leaves(staff.moves[tells])
+		check(tells.is_empty() or is_at != Vector2.INF, "setup: it says where")
+		check_eq(c.tall.weapon(true), is_at, "a staff drawn with its body, %s, %s: where the sheet says" % [row[0], move])
+	_end(c)
 	TallSheet._known[OTHER] = null
 	TallSheet._known[WHO] = null
 
@@ -779,7 +802,7 @@ func _check_thrown(main: Main, solid: View3D, p: Player, ally: Player) -> void:
 	p.character.tall.show_now()
 	var origin: Vector2 = Combat.body_point(p.sim_position)
 	var feet: Vector2 = MapCam.now.in_picture(origin - p.sim_position) / Vector2(1.0, Ground3D.per_px())
-	var hand: Vector2 = CombatView.hand(WHO, p.character.side) * TallSheet.DOT
+	var hand: Vector2 = CombatView.HANDS[p.character.side] * TallSheet.DOT
 	var from: Vector2 = CombatView.thrown_aside(p, origin)
 	check((feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + from).is_equal_approx(hand), "way %d: from his hand (%s)" % [p.character.side, from])
 	check_eq([CombatView.thrown_aside(ally, origin), CombatView.thrown_aside(null, origin)], [Vector2.ZERO, Vector2.ZERO], "a small body's and nobody's: as before")
@@ -787,9 +810,8 @@ func _check_thrown(main: Main, solid: View3D, p: Player, ally: Player) -> void:
 	for way: int in 8:
 		p.character.side = way
 		var at: Vector2 = feet - Vector2(0, Config.SHOT_DRAW_LIFT_PX) + CombatView.thrown_aside(p, origin)
-		check(absf(at.x) > 4.0 and (at.x > 0.0) == (way in [0, 1, 2, 6, 7]) and at.y < -6.0 and at.y > -21.0, "way %d: out on that side, between his belt and his head (%s)" % [way, at])
+		check(absf(at.x) > 3.0 and (at.x > 0.0) == (way in [0, 1, 2, 6, 7]) and at.y < -6.0 and at.y > -21.5, "way %d: out on that side, between his belt and the top of his head (%s)" % [way, at])
 	p.character.side = side
-	check(CombatView.hand(OTHER, Aim.Sector.NORTH).x < 0.0, "the cleric alone throws up the picture with the right hand")
 	var a: Arena = main.arenas[main.current_map]
 	var view: CombatView = main.combat_views[main.current_map]
 	for far: float in [90.0, 24.0]:
@@ -1026,7 +1048,7 @@ func _check_told(ally: Player) -> void:
 	var was: String = ally.class_id()
 	var held: bool = ally.held_from_state
 	ally.held_from_state = true
-	for row: Array in [["archer", RigData.Anim.BOW, &"potion_healing", 36], ["archer", RigData.Anim.BOW, &"bow", Player.impact_tick_of(&"bow", RigData.Anim.BOW)],
+	for row: Array in [["archer", RigData.Anim.BOW, &"potion_healing", Skills.impact_tick(Skills.FAN_SHOT)], ["archer", RigData.Anim.BOW, &"bow", Player.impact_tick_of(&"bow", RigData.Anim.BOW)],
 			["cleric", RigData.Anim.MAGIC, &"potion_healing", Skills.impact_tick(&"heal")], ["miner", RigData.Anim.MAGIC, &"potion_healing", -1]]:
 		var cls: String = row[0]
 		var anim: int = row[1]

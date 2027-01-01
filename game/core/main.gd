@@ -3479,6 +3479,8 @@ func _note_daylight(was: int, now: int) -> void:
 				_:
 					hud.note(NamesKo.DAWN_JOINED)  # loop 12-24: the gameplay night lasts to the morning
 			_first_dusk_said = true
+		elif now == DayClock.Phase.DAY and loaded != null:
+			_note_road_morning()  # opened again on the day of it
 		return
 	if now == DayClock.Phase.DUSK:
 		# once a run too: a session's client keeps no world age (world_ticks stays 0 there), so it would say it every evening
@@ -5294,7 +5296,7 @@ func _on_respawn_due(p: Player) -> void:
 			if _bag_map >= 0:
 				hud.note(bag_words(p.sim_position, _bag_map, _bag_cell))  # playtest night-6
 		_mind_bag()
-		_bag_map = -1
+		_keep_bag()
 	print("EVENSONG_DEATH respawn who=%s feet=%d,%d" % [p.name, roundi(p.sim_position.x), roundi(p.sim_position.y)])
 
 
@@ -5313,6 +5315,9 @@ var _bag_map: int = -1
 var _bag_cell: Vector2i = Vector2i.ZERO
 ## playtest2 menus-1b: the loaded character's bag (_bag_map / _bag_cell) is still to be named (_note_loaded_bag).
 var _bag_note_due: bool = false
+## That bag once it is named (_keep_bag): as long as it lies there the character's file keeps it, so each time the world opens it is named again.
+var _named_bag_map: int = -1
+var _named_bag_cell: Vector2i = Vector2i.ZERO
 ## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands (playtest2
 ## dungeon1-2: past it, the world's altar at tier 1).
 var _next_done: bool = false
@@ -5609,10 +5614,18 @@ func _guide_tick() -> void:
 
 
 ## Whether the local player's bag still lies where it fell, as far as this machine knows (another may have taken it up).
-func _bag_lies() -> bool:
-	var w: GameWorld = worlds.get(_bag_map, null)
-	return w == null or (w.data != null and w.data.in_bounds(_bag_cell)
-		and w.data.get_value(WorldData.Layer.PLACEABLE, _bag_cell) == WorldData.PLACEABLE_BAG)
+func _bag_lies(map: int = _bag_map, cell: Vector2i = _bag_cell) -> bool:
+	var w: GameWorld = worlds.get(map, null)
+	return w == null or (w.data != null and w.data.in_bounds(cell)
+		and w.data.get_value(WorldData.Layer.PLACEABLE, cell) == WorldData.PLACEABLE_BAG)
+
+
+## The local player's bag, if he has one, has been named.
+func _keep_bag() -> void:
+	if _bag_map >= 0:
+		_named_bag_map = _bag_map
+		_named_bag_cell = _bag_cell
+	_bag_map = -1
 
 
 ## The loaded character's bag, if it fell in this world: to be named (_note_loaded_bag). Alone and as a host.
@@ -5623,8 +5636,7 @@ func _take_loaded_bag() -> void:
 		_bag_note_due = true
 
 
-## playtest2 menus-1b: the bag the loaded character dropped on leaving (or quitting while dead) said once, as a respawn says it, when it
-## still lies there (another may have taken it up); then it is gone from the character (the next save writes none).
+## playtest2 menus-1b: the loaded character's bag said once, as a respawn says it, when it still lies there (another may have taken it up).
 func _note_loaded_bag() -> void:
 	if not _bag_note_due:
 		return
@@ -5635,7 +5647,7 @@ func _note_loaded_bag() -> void:
 		_fell_cell = _bag_cell
 		_fell_looked = -ERRAND_LOOK_TICKS
 		_fell_ores = FELL_ORES.duplicate()  # what is in it is seen when it is asked (_fell_with): a loaded world is this machine's own
-	_bag_map = -1
+	_keep_bag()
 
 
 ## How far a rose window's light over the fallen player `p` of this machine's map has come (ChoiceCasts.raising).
@@ -9719,7 +9731,7 @@ func _watch_respawn() -> void:
 			hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
 			print("EVENSONG_DEATH bag said map=%d at=%d,%d" % [_bag_map, _bag_cell.x, _bag_cell.y])
 		_mind_bag()
-		_bag_map = -1
+		_keep_bag()
 	_life_seen = life
 
 
@@ -11005,12 +11017,13 @@ func _character_part(why: String) -> SaveStore.Part:
 	character.hair = player.character.hair_color  # 2-2: the look is the body's
 	character.outfit = player.character.outfit_color
 	character.hp = CharacterSave.hp_to_save(player.vitals)  # R82 (p2-base-q2)
-	# playtest2 menus-1b: a bag no respawn named yet (a death on leaving, a quit while dead) goes with the character; one in another world stays.
+	# playtest2 menus-1b: the last bag goes with the character while it lies there, named or not; one in another world stays.
 	# loop 12-24: a host's too (a client's world has no name here).
-	if _bag_map >= 0 and not world_name.is_empty():
+	var unnamed: bool = _bag_map >= 0
+	if not world_name.is_empty() and (unnamed or _named_bag_map >= 0 and _bag_lies(_named_bag_map, _named_bag_cell)):
 		character.bag_world = world_name
-		character.bag_map = _bag_map
-		character.bag_cell = _bag_cell
+		character.bag_map = _bag_map if unnamed else _named_bag_map
+		character.bag_cell = _bag_cell if unnamed else _named_bag_cell
 	elif before != null and not before.bag_world.is_empty() and before.bag_world != world_name:
 		character.bag_world = before.bag_world
 		character.bag_map = before.bag_map

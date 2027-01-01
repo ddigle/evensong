@@ -42,8 +42,6 @@ const GROUND: Dictionary[StringName, Array] = {&"heavy": [&"heavy_ground", 15.0]
 ## look meets it at ARC_SEEN degrees: 90 is upright, facing the camera; the camera's own (MapCam) or less is level. The heavy blow's others are the star and
 ## the stones where it lands: they stand.
 const BLADES: Dictionary[StringName, int] = {&"crush": 6, &"sweep": 6, &"heavy": 1}
-## The blades drawn as they go from a man's left hand to his right: turned over for a blow from the right hand (SwingArc.from_right).
-const FROM_LEFT: Array[StringName] = [&"crush", &"sweep"]
 ## PROVISIONAL (by eye, the desktop 12-30, of 90, 40 and 0): upright the blade goes past his feet where it should go through him, level it is a thread to the
 ## north and the south.
 const ARC_SEEN: float = 40.0

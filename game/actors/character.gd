@@ -47,6 +47,8 @@ var anim: int = RigData.Anim.IDLE
 var action: int = -1
 ## In the place of the body's own sheet while an action is shown (null: its own; ThiefArt).
 var own_sheet: Texture2D = null
+## Which of its weapon's blows it is (Strokes.shows), for such a figure; no small body has more than one.
+var stroke: StringName = &""
 ## The tick it is in, and the one its blow lands on (-1: not told), for a figure with a timing of its own (TallActs).
 var tick: int = -1
 var land: int = -1
@@ -168,7 +170,7 @@ func set_frame(value: int) -> void:
 	_refresh()
 
 
-## Shows frame `p_frame` (clamped to the action's frames) of body action `p_anim` (a RigData action;
+## Shows what frame `p_frame` (clamped to the action's frames) has for a picture (RigData.picture) of body action `p_anim` (a RigData action;
 ## M4a: or a pose, hurt / death), out of `p_sheet` if one is given; `p_tick`, `p_land`: see tick, land.
 func show_action(p_anim: int, p_frame: int, p_sheet: Texture2D = null, p_tick: int = -1, p_land: int = -1) -> void:
 	if not RigData.is_action(p_anim) and not RigData.is_pose(p_anim):
@@ -180,7 +182,7 @@ func show_action(p_anim: int, p_frame: int, p_sheet: Texture2D = null, p_tick: i
 	land = p_land
 	anim = p_anim
 	_time = 0.0
-	frame = clampi(p_frame, 0, RigData.frame_count(p_anim) - 1)
+	frame = RigData.picture(p_anim, clampi(p_frame, 0, RigData.frame_count(p_anim) - 1))
 
 
 ## Back to walk / idle (by `walking`) from frame 0. Nothing if no action is shown.

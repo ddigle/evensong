@@ -14,6 +14,7 @@ var figure: Character = null
 var card: InfoCard = InfoCard.new()  # whoever builds this puts it over everything else
 var _buttons: Array[Button] = []
 var _told: int = -1  # which of them the card is of
+var _turn: int = 0  # which of its weapon's blows comes next (Config.WEAPON_STROKES)
 var _does: StringName = &""  # what the figure does now, by which action (-1: it walks) and for how long (ticks)
 var _anim: int = -1
 var _land: int = -1  # the tick it lands on
@@ -78,6 +79,9 @@ func play(what: StringName) -> void:
 	_anim = ItemDB.get_def(what).action if strikes else Skills.anim(what)
 	_land = Player.impact_tick_of(what, _anim) if strikes else Skills.impact_tick(what)
 	_tick = 0.0
+	var all: Array = Config.WEAPON_STROKES.get(what, [&""]) if strikes else [Config.CAST_STROKES.get(_anim, &"")]
+	figure.stroke = all[_turn % all.size()]
+	_turn += int(strikes)
 	_show()
 
 

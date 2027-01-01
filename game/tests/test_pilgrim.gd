@@ -551,6 +551,14 @@ func _check_main() -> void:
 	check(made.station == Crafting.WORKBENCH and made.inputs.size() == 2 and made.inputs[0].item == &"planks" and made.inputs[1].items().has(Config.MINED_ROCK_ITEM), "and so it is made")
 	main.player.inventory.seen[&"lantern"] = true
 	check_eq(main.hud._words_of(main.hud._kept_back[-1]), "", "who had one is not told")
+	var opened: Callable = func(phase: DayClock.Phase) -> bool:
+		main.hud._kept_back.clear()
+		main._note_daylight(-1, phase)
+		return main.hud._kept_back.map(main.hud._words_of).any(func(said: String) -> bool: return said.contains("등불 기둥 3개를 세워"))
+	check_eq(opened.call(DayClock.Phase.DAY), false, "a new world says nothing of him as it opens")
+	main.loaded = WorldSave.Saved.new()
+	check_eq([opened.call(DayClock.Phase.DAY), opened.call(DayClock.Phase.NIGHT)], [true, false], "one opened again by day, the day he is due: told again")
+	main.loaded = null
 	main.hud._kept_back.clear()
 	main._ticks_run = 0
 	main.step_road()

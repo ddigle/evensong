@@ -1,33 +1,59 @@
 class_name SwingArc
 extends Node2D
 ## View only (docs/design/combat-motion.md §5): the white band a blow of a class's own weapon leaves in the air, for a tall figure (TallFigure), whose pictures
-## have none: the small bodies' have it drawn in. From the tick the blow lands on, for STEPS steps, round him where the rules strike: a sword and a sickle go
-## from over the hand's side aslant to the other, a pickaxe from over his head down before him, each to where his picture has it stop. Its outer edge comes to where the tool's end belongs (§8), whatever the tool
-## in his hand is drawn like. Behind him where he strikes away from the picture's eye. Its two tones are whole dots: a card has nothing half clear (card.gdshader).
+## have none: the small bodies' have it drawn in. From the tick the blow lands on, for STEPS steps, where the rules strike: a cut goes from over his head down
+## before him, a blow to the side level round him from his left to his right, a thrust leaves the two edges of a lance along its blade, a pickaxe comes from over
+## his head down before him; each to where his picture has it stop (TIPS). Its outer edge comes to where the tool's end belongs (§8), whatever the tool in his
+## hand is drawn like. Behind him where he strikes away from the picture's eye. Its two tones are whole dots: a card has nothing half clear (card.gdshader).
 ## It goes by the way his picture looks, one of eight, and by the tick that is shown of him, so a hold and a friend's blow need nothing of their own.
 
 ## PROVISIONAL (by eye, over the pictures): how many ticks a step stays, and of each step where on its way the band begins and ends (0 .. 1) and how thick it is.
 ## The whole of it at once: in some ways his picture has the tool on the far side already as it lands.
 const STEP_TICKS: int = 3
 const STEPS: Array[Vector3] = [Vector3(0.0, 1.0, 1.0), Vector3(0.4, 1.0, 0.7), Vector3(0.74, 1.0, 0.4)]
-## The ways his picture looks (Aim.Sector) in which he strikes with his left; in the others with his right. By which side of him
-## his pictures bring it from: of some of them the hand they have it in says the other.
-const LEFT: Dictionary[StringName, Array] = {&"sword": [Aim.Sector.NORTH_EAST], &"pickaxe": [], &"sickle": [Aim.Sector.EAST, Aim.Sector.SOUTH, Aim.Sector.SOUTH_WEST,
-	Aim.Sector.NORTH, Aim.Sector.NORTH_EAST]}
 ## By weapon: how far from his feet its end comes (px, §8), how thick the band is at the most (dots).
 const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0}
 const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0}
-## PROVISIONAL (by eye, over the pictures of 2027-01-01: the tool's end as the blow lands and in the picture before it). A sword's and a sickle's, by the way his
-## picture looks: how high over the ground he holds it (dots) and how far its way leans (0: level, 90: straight down, under 0: up; where it would be seen on its
-## edge, a thread, more or less than his picture has it), and for all of them from where to where it goes (degrees from where he strikes, toward the hand's side).
-## The pickaxe's: the height of the shoulder it turns about, how far up from there its end comes and from where to where it turns (degrees over level). On the
+## What his picture shows of a weapon's blow: SIDE and THRUST by the movement's own name (Config.WEAPON_STROKES), and what goes by the weapon's: a pickaxe FALLs,
+## any other CUTs.
+const CUT: StringName = &"cut"
+const SIDE: StringName = &"side"
+const THRUST: StringName = &"thrust"
+const FALL: StringName = &"fall"
+## Measured on the pictures of 2027-01-01, by weapon and blow, and by the way he looks in the picture (Aim.Sector): where the tool's end is as the blow lands,
+## dots to the right of his feet and up. For other pictures measure them again, and the bands end there.
+const TIPS: Dictionary[StringName, Dictionary] = {
+	&"sword": {
+		CUT: [Vector2(60, 0), Vector2(55, 2), Vector2(-52, -5), Vector2(-55, -4), Vector2(-55, -1), Vector2(-55, 5), Vector2(54, -3), Vector2(64, 0)],
+		SIDE: [Vector2(68, 31), Vector2(-61, 8), Vector2(-66, 46), Vector2(-60, 33), Vector2(-57, 56), Vector2(62, 57), Vector2(70, 42), Vector2(72, 57)],
+		THRUST: [Vector2(82, 51), Vector2(73, 1), Vector2(0, -22), Vector2(-71, 6), Vector2(-79, 50), Vector2(-48, 106), Vector2(15, 95), Vector2(64, 90)],
+	},
+	&"sickle": {
+		CUT: [Vector2(32, 13), Vector2(44, 5), Vector2(-44, 4), Vector2(-48, 14), Vector2(-43, 8), Vector2(-21, 7), Vector2(32, 5), Vector2(40, 14)],
+		SIDE: [Vector2(46, 44), Vector2(-56, 24), Vector2(-59, 55), Vector2(-57, 52), Vector2(-59, 54), Vector2(46, 50), Vector2(45, 54), Vector2(44, 6)],
+	},
+	&"pickaxe": {
+		FALL: [Vector2(53, 4), Vector2(50, 3), Vector2(-1, -16), Vector2(-39, 0), Vector2(-54, 12), Vector2(-44, 15), Vector2(-1, 72), Vector2(48, 12)],
+	},
+}
+## Of a thrust, by the same: where its blade points (degrees over the picture's right).
+const POINTS: Array[float] = [0.0, -33.0, -90.0, -149.0, 179.0, 132.0, 90.0, 34.0]
+## PROVISIONAL (by eye, over those pictures). Of a cut and of a level blow: how high over his feet the middle of its round is (dots). A cut turns in the picture,
+## from so many degrees over level, past the top of his head, down to its tip. A level blow goes over the ground from so many degrees to his left of where he
+## strikes, or from nearer, so that all of it is no more than ROUND: it would come from behind him.
+const CHEST: float = 46.0
+const RAISED: float = 105.0
+const LEVEL: float = 90.0
+const ROUND: float = 150.0
+## Of a thrust: its steps (with the others' the last of them looked like an arrow's head); and, in dots, how far behind its tip its two edges begin and how far
+## before it they meet, how far from the blade they are, nearer as they go, and how thick.
+const LUNGE: Array[Vector3] = [Vector3(0.0, 1.0, 1.0), Vector3(0.22, 1.0, 0.65), Vector3(0.45, 1.0, 0.35)]
+const LANCE: Vector2 = Vector2(62.0, 7.0)
+const LANCE_WIDE: float = 9.0
+const LANCE_THICK: float = 5.0
+## Of a pickaxe: the height of the shoulder it turns about, how far up from there its end comes and from where to where it turns (degrees over level). On the
 ## diagonals his pictures hold it so much farther out. Where he looks at the eye or from it, how far to his right it is as it starts and as it lands (straight
 ## down before his face it was a spear), and from where on it is seen to come down; aslant from the eye his pictures bring it down farther out to that side.
-const HIGH: Dictionary[StringName, Array] = {&"sword": [54.0, 54.0, 54.0, 54.0, 54.0, 54.0, 54.0, 54.0],
-	&"sickle": [38.0, 58.0, 60.0, 38.0, 38.0, 48.0, 60.0, 57.0]}
-const LEAN: Dictionary[StringName, Array] = {&"sword": [70.0, 72.0, 32.0, 40.0, 40.0, 28.0, 12.0, -12.0],
-	&"sickle": [35.0, 72.0, 28.0, 8.0, 25.0, 5.0, -30.0, -14.0]}
-const SWEEP: Vector2 = Vector2(100.0, -40.0)
 const SHOULDER: float = 46.0
 const UP: float = 44.0
 const FALLS: Vector2 = Vector2(92.0, -44.0)
@@ -43,11 +69,11 @@ const PARTS: int = 24
 ## The skills whose own picture is the blade on its way (SkillVfx.BLADES).
 const OWN: Array[StringName] = [&"crushing_blow", &"heavy_strike", &"sweep"]
 
-## What is shown (tests read it): the weapon (&"": nothing), the way, the step.
+## What is shown (tests read it): the weapon (&"": nothing), which of its blows, the way, the step.
 var weapon: StringName = &""
+var blow: StringName = &""
 var side: int = 0
 var step: int = -1
-var _left: bool = false
 var _bright: bool = false
 
 
@@ -67,17 +93,19 @@ func follow(p: Player) -> void:
 		if visible:
 			visible = false
 			weapon = &""
+			blow = &""
 			step = -1
 		return
+	var does: StringName = blow_of(c, with)
 	var way: int = c.side if c.side >= 0 else WayShown.OF_FACING[c.direction]
 	var silver: bool = Gear.tier(Element.plain(p.heard_item())) >= SILVER_TIER
-	if visible and with == weapon and way == side and now == step and silver == _bright:
+	if visible and with == weapon and does == blow and way == side and now == step and silver == _bright:
 		return
 	weapon = with
+	blow = does
 	side = way
 	step = now
 	_bright = silver
-	_left = way in LEFT[with]
 	show_behind_parent = way > Aim.Sector.WEST
 	visible = true
 	queue_redraw()
@@ -90,13 +118,13 @@ static func swung(p: Player) -> StringName:
 	if c.tall == null or c.action < 0 or c.land < 0 or p.action_anim != c.action or p.shown_casts or p.action_skill in OWN:
 		return &""
 	var item: StringName = Gear.base(Element.plain(p.heard_item()))
-	return item if REACH.has(item) and c.tall.seen_move() in [item, TallSheet.IDLE] else &""
+	return item if TIPS.has(item) and TIPS[item].has(blow_of(c, item)) else &""
 
 
-## Whether a blow of `p` toward `aim` (Combat.aim_code) goes from his right hand, as his tall figure is drawn (a small one says nothing: false).
-static func from_right(p: Player, aim: int) -> bool:
-	var with: StringName = Combat.class_weapon(p.class_id()) if p != null and p.character.tall != null else &""
-	return LEFT.has(with) and not MapCam.now.side(Aim.sector(Combat.aim_vector(aim))) in LEFT[with]
+## Which blow of `with` the pictures of `c`, a tall one, show; of what stands in for it, that movement's name.
+static func blow_of(c: Character, with: StringName) -> StringName:
+	var seen: StringName = c.tall.seen_move()
+	return (FALL if with == &"pickaxe" else CUT) if seen in [with, TallSheet.IDLE] else seen
 
 
 func _draw() -> void:
@@ -104,7 +132,7 @@ func _draw() -> void:
 		return
 	var tones: Array[Color] = SILVER if _bright else TONES
 	for tone: int in tones.size():
-		var at: PackedVector2Array = band(weapon, side, _left, step, tone)
+		var at: PackedVector2Array = band(weapon, blow, side, step, tone)
 		if at.is_empty():
 			continue
 		var all: PackedInt32Array = []
@@ -119,9 +147,9 @@ func _draw() -> void:
 
 
 ## The part of the band in tone `tone` (0: its newer half) at step `n`: its outer and its inner edge by turns, in dots from his feet as the picture has them.
-static func band(with: StringName, way: int, left: bool, n: int, tone: int) -> PackedVector2Array:
-	var s: Vector3 = STEPS[n]
-	if with == &"pickaxe" and way == Aim.Sector.NORTH:
+static func band(with: StringName, does: StringName, way: int, n: int, tone: int) -> PackedVector2Array:
+	var s: Vector3 = LUNGE[n] if does == THRUST else STEPS[n]
+	if does == FALL and way == Aim.Sector.NORTH:
 		s.x = maxf(s.x, FOLDS)  # till there it is seen to rise, the way it comes down
 	var turn: float = lerpf(s.x, s.y, 0.5) if n + 1 < STEPS.size() else s.y  # the last of it is all going
 	var from: float = turn if tone == 0 else s.x
@@ -132,25 +160,51 @@ static func band(with: StringName, way: int, left: bool, n: int, tone: int) -> P
 	for i: int in PARTS + 1:
 		var t: float = lerpf(from, to, float(i) / PARTS)
 		var k: float = (t - s.x) / (s.y - s.x)
-		var thick: float = THICK[with] * s.z * sin(PI * pow(k, 1.7))  # from nothing at its tail, soon to nothing again at its head
-		out.append_array(_across(with, way, left, t, thick))
+		if does == THRUST:
+			out.append_array(_edge(with, way, t, s.z, sin(PI * k), 1.0))
+		else:
+			out.append_array(_across(with, does, way, t, THICK[with] * s.z * sin(PI * pow(k, 1.7))))  # from nothing at its tail, soon to nothing again at its head
+	if does == THRUST:  # and back along the other edge
+		for i: int in PARTS + 1:
+			var t: float = lerpf(to, from, float(i) / PARTS)
+			out.append_array(_edge(with, way, t, s.z, sin(PI * (t - s.x) / (s.y - s.x)), -1.0))
 	return out
 
 
 ## Where `t` of the way the outer and the inner edge are, `thick` dots from each other.
-static func _across(with: StringName, way: int, left: bool, t: float, thick: float) -> PackedVector2Array:
+static func _across(with: StringName, does: StringName, way: int, t: float, thick: float) -> PackedVector2Array:
 	var reach: float = REACH[with] / TallSheet.DOT
-	if with != &"pickaxe":
-		var at: float = deg_to_rad(lerpf(SWEEP.x, SWEEP.y, t))
-		var leans: float = LEAN[with][way]
-		var high: float = HIGH[with][way]
-		var lean: float = deg_to_rad(leans)
-		var to: Vector2 = Vector2(cos(at), sin(at) * cos(lean) * (-1.0 if left else 1.0)).rotated(way * PI / 4.0)
-		var up: float = sin(at) * sin(lean)
-		return [_seen(to * reach, high + up * reach), _seen(to * (reach - thick), high + up * (reach - thick))]
-	var end: Vector2 = _falling(way, reach, t)
-	var goes: Vector2 = (_falling(way, reach, t + 0.01) - end).normalized()
-	return [end, end + goes.orthogonal() * thick * (1.0 if way in [Aim.Sector.SOUTH_WEST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST] else -1.0)]
+	if does == FALL:
+		var end: Vector2 = _falling(way, reach, t)
+		var goes: Vector2 = (_falling(way, reach, t + 0.01) - end).normalized()
+		return [end, end + goes.orthogonal() * thick * (1.0 if way in [Aim.Sector.SOUTH_WEST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST] else -1.0)]
+	var tip: Vector2 = tip_of(with, does, way)
+	if does == CUT:
+		var over: float = lerpf(deg_to_rad(RAISED), atan2(tip.y - CHEST, absf(tip.x)), t)
+		var to: Vector2 = Vector2(cos(over) * signf(tip.x), -sin(over))
+		return [to * reach - Vector2(0.0, CHEST), to * (reach - thick) - Vector2(0.0, CHEST)]
+	var till: float = level_end(tip, way)
+	var on: Vector2 = Vector2.from_angle(way * PI / 4.0 + lerpf(-minf(deg_to_rad(LEVEL), deg_to_rad(ROUND) - till), till, t))
+	return [_seen(on * reach, CHEST), _seen(on * (reach - thick), CHEST)]
+
+
+## How far to his right of where he strikes a level blow with its tip at `tip` stops (radians over the ground).
+static func level_end(tip: Vector2, way: int) -> float:
+	return Vector2.from_angle(way * PI / 4.0).angle_to(Vector2(tip.x, (CHEST - tip.y) / MapCam.MA.sine))
+
+
+## The same as _across() of an edge of the lance a thrust leaves (`hand`: 1 or -1), of which so much is left and which is there so thick (0 .. 1).
+static func _edge(with: StringName, way: int, t: float, left: float, thick: float, hand: float) -> PackedVector2Array:
+	var points: Vector2 = Vector2.from_angle(-deg_to_rad(POINTS[way]))
+	var at: Vector2 = tip_of(with, THRUST, way) * Vector2(1.0, -1.0) + points * lerpf(-LANCE.x, LANCE.y, t)
+	var aside: Vector2 = points.orthogonal() * hand
+	var wide: float = LANCE_WIDE * lerpf(0.5, 1.0, left) * sqrt(1.0 - t * t)
+	return [at + aside * wide, at + aside * maxf(wide - LANCE_THICK * left * thick, 0.0)]
+
+
+static func tip_of(with: StringName, does: StringName, way: int) -> Vector2:
+	var all: Array = TIPS[with][does]
+	return all[way]
 
 
 static func _falling(way: int, reach: float, t: float) -> Vector2:
