@@ -76,8 +76,9 @@ func _host() -> void:
 
 func _guest() -> void:
 	var me: Player = _main.player
-	var ids: Array[StringName] = [Skills.kit_skill(me.class_id(), Skills.Slot.SIGNATURE)]
-	ids.append_array(Skills.choices(me.class_id()))
+	var ids: Array[StringName] = Skills.choices(me.class_id()).duplicate()
+	if Skills.kit_skill(me.class_id(), Skills.Slot.SIGNATURE) != Skills.GUARDIAN_OATH:  # that one stays on him, not on the ground
+		ids.push_front(Skills.kit_skill(me.class_id(), Skills.Slot.SIGNATURE))
 	me.test_aim = AIM
 	await _wait(60)
 	for id: StringName in ids:
@@ -90,7 +91,7 @@ func _guest() -> void:
 			await physics_frame
 		for tail: String in ["lands", "cut"]:
 			await _skill(me, id, slot, tail)
-	print("FILM done, bad=%d" % _main.net.bad_messages)
+	print("FILM done, bad=%d, %d s of play" % [_main.net.bad_messages, Engine.get_physics_frames() / Config.NET_TICK_RATE])
 
 
 func _skill(me: Player, id: StringName, slot: int, tail: String) -> void:
