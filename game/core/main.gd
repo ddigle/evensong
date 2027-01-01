@@ -2519,6 +2519,22 @@ func _note_gulp() -> void:
 	hud.note(NamesKo.ROOT_GULPED, Config.NOTE_GOAL_MS)
 
 
+## The first time a root's spit bursts a bloated one in the local player's sight (Config.SPIT_BURSTS_BLOATED), once a game: what that was, and how it is had on purpose.
+var _belly_noted: bool = false
+
+
+func _note_belly() -> void:
+	if _belly_noted or current_map != Config.MAP_DUNGEON2 or arena_here() == null:
+		return
+	var v: CombatView = _combat_view_of(current_map) if net == null or net.client == null else net.client.combat_view
+	if v == null or v.kinds_view == null or v.kinds_view.belly_at == Vector2.INF:
+		return
+	if Breath.in_view(arena_here(), player, v.kinds_view.belly_at):
+		_belly_noted = true
+		hud.note(NamesKo.SPIT_BURST, Config.NOTE_GOAL_MS)
+	v.kinds_view.belly_at = Vector2.INF
+
+
 ## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
 ## surface opened or received (its data is new) gets them anew; in a session the host takes what is handed over (VillagerTalk.Visit.alone off). They block nothing.
 func step_folk() -> void:
@@ -5465,6 +5481,11 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 		var over: String = _told_as.get(NamesKo.TOLD_ENDS[note], "")
 		hud.unsay(over)
 	var words: String = NamesKo.told(note, n, map, friend)
+	if note == NetProtocol.Note.AMBUSH_MORE:
+		ambush_ring.hear(n, cell, map, _ticks_run)
+		if words.is_empty():
+			_told_as.erase(note)
+			return
 	if note == NetProtocol.Note.HAULER_RUNS:
 		if not near:  # a friend found him: which way that is
 			words = NamesKo.HAULER_FAR.format({"at": bag_place(player.sim_position, map, map, cell)})
@@ -5499,8 +5520,15 @@ func _on_told(note: int, cell: Vector2i, n: int, map: int) -> void:
 const RUNNER_CALL_PX: float = 6.0 * Config.TILE
 
 
+## Ticks this machine has run (for what is shown by the time since it was heard).
+func ticks_run() -> int:
+	return _ticks_run
+
+
 ## Ticks left in which one more F opens the tomb, as this machine was told (Tomb.sure): the prompt's words.
 var _tomb_sure: int = 0
+## The ring of the ambush won last, as it was told here.
+var ambush_ring: AmbushRing = AmbushRing.new()
 ## Whether the heretic who ran for help last (Runner: one at a time) ran from a fight near the local player: how it ends is told him too, wherever he
 ## has got to after him.
 var _runner_ours: bool = false
@@ -5612,6 +5640,7 @@ func _guide_tick() -> void:
 	_step_first_field()
 	_note_breath()
 	_note_gulp()
+	_note_belly()
 	_watch_leader()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()

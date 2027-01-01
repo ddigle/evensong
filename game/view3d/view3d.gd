@@ -220,6 +220,7 @@ var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
 var rite: Rite3D
 var raised: Raise3D
+var more_ring: MoreRing3D
 var fall: Fall3D
 var glints: Glints3D
 var stuck: Stuck3D
@@ -561,6 +562,9 @@ func _start() -> void:
 	raised = Raise3D.new()
 	add_child(raised)
 	raised.setup(ground, rite)
+	more_ring = MoreRing3D.new()
+	add_child(more_ring)
+	more_ring.setup(ground)
 	glints = Glints3D.new()
 	add_child(glints)
 	glints.setup(ground, func() -> float: return _hour)
@@ -849,6 +853,7 @@ func _stop(for_good: bool = false) -> void:
 	debris = null
 	rite = null
 	raised = null
+	more_ring = null
 	fall = null
 	glints = null
 	stuck = null
@@ -1724,6 +1729,8 @@ func _follow(delta: float) -> void:
 		pools.follow(fight, flat)
 	if raised != null:
 		raised.follow(world.raise_view if is_instance_valid(world.raise_view) else null, flat)
+	if more_ring != null:
+		more_ring.follow(main.ambush_ring, main.current_map, main.ticks_run(), flat, delta)
 	_calm_folk(delta)
 	_mark_lamps()
 

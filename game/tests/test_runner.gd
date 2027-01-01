@@ -300,12 +300,16 @@ func _check_main() -> void:
 	main.hud._note_texts.clear()
 	main._on_told(NetProtocol.Note.RUNNER_CAUGHT, here + Vector2i(40, 0), 0, Config.MAP_DUNGEON)
 	check(main.hud._note_texts.has(NamesKo.RUNNER_CAUGHT), "who ran after him hears how it ended")
+	var ring: int = NetProtocol.Note.AMBUSH_MORE  # its number says which ring it is, and it takes its own place
 	for note: int in NamesKo.TOLD_ENDS:
+		var before: int = NamesKo.TOLD_ENDS[note]
 		main.hud._note_texts.clear()
 		main.hud._note_until.clear()
-		main._on_told(NamesKo.TOLD_ENDS[note], here, 0, Config.MAP_DUNGEON)
+		main._on_told(before, here, Ambush.told_of(Ambush.Ring.OPEN, 0) if before == ring else 0, Config.MAP_DUNGEON)
+		if not check(main.hud._note_texts.size() == 1, "setup: note %d says something" % before):
+			continue
 		var was: String = main.hud._note_texts[0]
-		main._on_told(note, here, 0, Config.MAP_DUNGEON)
+		main._on_told(note, here, Ambush.told_of(Ambush.Ring.PROMISED, 0) if note == ring else 0, Config.MAP_DUNGEON)
 		check(main.hud._note_texts.size() == 1 and not main.hud.noting(was), "%s: in the place of \"%s\"" % [main.hud._note_texts[0], was])
 	main.get_parent().remove_child(main)
 	main.free()
