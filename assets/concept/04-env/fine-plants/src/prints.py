@@ -24,11 +24,12 @@ def egg(x, y, at, rx, ry, turn=0.0):
 
 
 def fox(x, y):
-    """A pad of three lobes, four toes, their claws."""
+    """A small pad of three lobes, four toes, the two in the middle well before the others, and no more of the claws than their points: with long claws and a broad
+    pad it was read as a bear's."""
     s = abs(x)
-    return max(egg(x, y, (0, 1.9), 1.75, 1.25), egg(s, y, (1.25, 2.7), 1.05, 1.0),
-               egg(s, y, (1.05, -1.55), 0.85, 1.25, 0.12), egg(s, y, (2.75, 0.05), 0.8, 1.15, 0.42),
-               stroke(s, y, (1.15, -3.25), (1.2, -3.85), 0.32, 0.2), stroke(s, y, (3.35, -1.55), (3.6, -2.05), 0.3, 0.2))
+    return max(egg(x, y, (0, 1.75), 1.3, 1.1), egg(s, y, (0.95, 2.5), 0.85, 0.85),
+               egg(s, y, (0.95, -1.95), 0.8, 1.3, 0.08), egg(s, y, (2.25, 0.05), 0.75, 1.25, 0.3),
+               stroke(s, y, (1.05, -3.75), (1.06, -3.9), 0.2, 0.16), stroke(s, y, (2.8, -1.65), (2.85, -1.8), 0.2, 0.16))
 
 
 def stag(x, y):
