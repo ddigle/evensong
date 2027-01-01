@@ -1,0 +1,2 @@
+script|session.gd|--host=24671 --net-start=1 --class=paladin --map=new --seed=8 --weather=clear --test-no-spawns --test-no-creatures
+script|session2.gd|--join=127.0.0.1:24671 --class=archer

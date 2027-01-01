@@ -1876,24 +1876,33 @@ static func sample_creature(tr: CreatureTrack, t_draw: float, positions: Diction
 	return c
 
 
-## Whether the player of `slot` cast a skill that is heard where it lands (Sfx.HEARD_WHERE_THEY_LAND) between host ticks `from` and `to`. The
-## heals of a blessing or a mist that stands are none (BurstTrack.pulse).
+## The host tick, of those from `from` to `to`, on which the player of `slot` first cast a skill that is heard where it lands (Sfx.HEARD_WHERE_THEY_LAND); -1: he did not.
+## The heals of a blessing or a mist that stands are none (BurstTrack.pulse).
 const CAST_BURSTS: Array[int] = [Arena.BurstKind.TAUNT, Arena.BurstKind.SLAM, Arena.BurstKind.HEAL, Arena.BurstKind.OATH, Arena.BurstKind.HOLY,
 	Arena.BurstKind.CRUSH, Arena.BurstKind.HEAVY, Arena.BurstKind.SWEEP]
-func casts(slot: int, from: float, to: float) -> bool:
+func cast_at(slot: int, from: float, to: float) -> int:
+	var all: Array[int] = []
 	for z: ZoneTrack in zones.values():
-		if z.owner == slot and z.kind == Arena.ZoneKind.BLESSING and z.tick >= from and z.tick <= to:
-			return true
+		if z.owner == slot and z.kind == Arena.ZoneKind.BLESSING:
+			all.append(z.tick)
 	for st: StrikeTrack in strikes.values():
-		if st.owner == slot and st.tick >= from and st.tick <= to:
-			return true
+		if st.owner == slot:
+			all.append(st.tick)
 	for ct: CastTrack in casts_on.values():
-		if ct.owner == slot and ct.tick >= from and ct.tick <= to:
-			return true
+		if ct.owner == slot:
+			all.append(ct.tick)
 	for b: BurstTrack in bursts.values():
-		if b.owner == slot and b.tick >= from and b.tick <= to and CAST_BURSTS.has(b.kind) and not b.pulse and b.after == 0:
-			return true
-	return false
+		if b.owner == slot and CAST_BURSTS.has(b.kind) and not b.pulse and b.after == 0:
+			all.append(b.tick)
+	var first: int = -1
+	for at: int in all:
+		if at >= from and at <= to and (first < 0 or at < first):
+			first = at
+	return first
+
+
+func casts(slot: int, from: float, to: float) -> bool:
+	return cast_at(slot, from, to) >= 0
 
 
 ## Something that flew in broke at `at` (the host's word, body height) on the nearest of the casts that stop shots: for the picture.

@@ -122,6 +122,15 @@ static func slot_skill(p: Player, slot: int) -> StringName:
 	return p.skills.choice
 
 
+## Every skill of a class: those that it has, then those that it chooses from.
+static func of_class(class_id: String) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for slot: int in SkillState.SLOT_COUNT:
+		if slot != Slot.CHOICE and not kit_skill(class_id, slot).is_empty():
+			out.append(kit_skill(class_id, slot))
+	return out + choices(class_id)
+
+
 ## The skills class `class_id` can choose for slot 3, the first one first.
 static func choices(class_id: String) -> Array[StringName]:
 	var out: Array[StringName] = []

@@ -1265,6 +1265,22 @@ func _check_told(ally: Player) -> void:
 		ally._held_before = hand
 		check_eq(ally._seen_to_land(), lands, "%s with %s in hand, action %d: when it is seen to land" % [cls, hand, anim])
 	check(ally.sips(), "a miner's is a drink")
+	for cls: String in Config.CLASSES:  # whichever it is, once what it does is told (a tick off, as that may be): on its own tick; till then none that lands sooner is taken for it
+		ally.character.class_id = cls
+		for id: StringName in Skills.of_class(cls):
+			var at: int = Skills.impact_tick(id)
+			ally.action_anim = Skills.anim(id)
+			for hand: StringName in [Config.CLASS_WEAPONS[cls], &"torch"] as Array[StringName]:
+				ally._shown_item = hand
+				check(ally._seen_to_land() >= at or hand != &"torch", "%s's %s, not told yet, with %s: no sooner than it does" % [cls, id, hand])
+				ally.shown_casts = true
+				for off: int in [-1, 0, 1]:
+					ally.shown_land = at + off
+					check_eq(ally._seen_to_land(), at, "%s's %s, told, with %s" % [cls, id, hand])
+				ally.shown_casts = false
+	ally.character.class_id = "miner"
+	ally.action_anim = RigData.Anim.MAGIC
+	ally._shown_item = &"potion_healing"
 	ally.character.class_id = "cleric"
 	check(not ally.sips(), "a cleric's may be a prayer, with the bottle in the hand all along")
 	for row: Array in [[&"sword", &"potion_healing", true], [&"potion_healing", &"potion_healing", false], [&"holy_light", &"holy_light", false]]:
