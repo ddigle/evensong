@@ -550,10 +550,14 @@ func _check_milestone_fits() -> void:
 		NamesKo.ROOT_GULPED, NamesKo.SPIT_BURST]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
-	lines.append_array(NamesKo.AMBUSH_MORE.values())
+	for ring: int in NamesKo.AMBUSH_MORE:
+		for called: int in 2:
+			lines.append(NamesKo.told(NetProtocol.Note.AMBUSH_MORE, Ambush.told_of(ring, called), Config.MAP_DUNGEON2))
 	for by: Array in NamesKo.AMBUSHED_BY.values():
 		lines.append_array(PackedStringArray(by))
 	for note: int in NetProtocol.Note.values():
+		if note == NetProtocol.Note.AMBUSH_MORE:
+			continue  # above: its end says nothing
 		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
 			for i: int in Config.CLASSES.size():
 				lines.append(NamesKo.told(note, i, map))

@@ -33,7 +33,6 @@ func _player(d: WorldData, at: Vector2) -> Player:
 func _arena(map: int = Config.MAP_DUNGEON2) -> Arena:
 	var d: WorldData = DungeonGen.build(Config.DEFAULT_SEED, DungeonSet.WIDE.sizes[map], map)[0]
 	var a: Arena = K.game_arena(d, K.pinned("day"))
-	a.spawning = false
 	a.ambush = Ambush.new()
 	a.ambush.setup(QuietRooms.ambushes(d.world_seed, d.size, map))
 	_says = []
@@ -58,6 +57,7 @@ static func _tick(a: Arena, ps: Array[Player], n: int) -> void:
 	for i: int in n:
 		for p: Player in ps:
 			p.vitals.hp = Config.PLAYER_HP_MAX
+		a.spawn_timer = 0  # nobody but the wave
 		K.ticks(a, ps, 1)
 
 
@@ -77,7 +77,9 @@ static func _beat(a: Arena, ps: Array[Player]) -> int:
 func _silver(a: Arena) -> int:
 	var n: int = 0
 	for e: EditLog.WorldEdit in a.drops_due:
-		n += e.drop.count if e.drop.item == &"ore_silver" else 0
+		if e.drop.item == &"ore_silver":
+			check(Ambush._on_middle(a.ambush.places[0].floor, e.drop.pos / Config.TILE), "it lies on the ring (%s)" % e.drop.pos)
+			n += e.drop.count
 	return n
 
 
@@ -110,9 +112,8 @@ func _check_thrice() -> void:
 		a.drops_due.clear()
 		var elites: int = a.stat("elite_kills") + a.stat("bearer_kills")
 		check(_beat(a, ps) > 0, "%s: setup: beaten" % where)
-		var own: int = a.stat("elite_kills")
 		check_eq(a.stat("elite_kills") + a.stat("bearer_kills") - elites, 1, "%s: one who leaves something" % where)
-		check_eq(_silver(a) - int(own > 0), [0, 1, 2][called], "%s: the silver on the ring, beside the elite's own" % where)
+		check_eq(_silver(a), [0, 1, 2][called], "%s: the silver on the ring" % where)  # the elite's own went with the step before
 		check_eq(_says[-1], [MORE, Ambush.told_of(Ambush.Ring.OPEN, called)] if called < 2 else [NetProtocol.Note.AMBUSH_BEATEN, 0], "%s: the ring once more, but after the third" % where)
 	check(a.ambush.ring == Ambush.Ring.NONE and a.ambush.places[0].rest > Config.AMBUSH_REST_TICKS - 90 * 60, "then the room rests (%d)" % a.ambush.places[0].rest)
 	p.teleport(_aside(a))
@@ -171,8 +172,9 @@ func _check_apart() -> void:
 	a = w[0]
 	ps = w[1]
 	ps[1].teleport(out)
-	ps[1].vitals.hp = 0
+	ps[1].take_hit(Config.PLAYER_HP_MAX)
 	ps[0].teleport(_middle(a))
+	a.spawn_timer = 0
 	K.ticks(a, ps, 1)
 	check(not ps[1].vitals.alive() and a.ambush.ring == Ambush.Ring.PROMISED, "one who is down outside keeps nobody from it")
 
