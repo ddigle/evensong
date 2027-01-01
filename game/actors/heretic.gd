@@ -126,6 +126,8 @@ var ash: float = 0.0
 ## Fall: the ground under it (its feet's way as it falls), and how far it slides in all.
 var data: WorldData
 var _falls: Vector2 = Vector2.ZERO
+var _rocks: Vector2 = Vector2.ZERO  # Fall.rocked, and the ticks it still does
+var _rocks_left: int = 0
 ## The sim's animation (HereticSim.Anim) at the last show: FixtureView.fade_trees reads it (awake or not), and tests.
 var anim: int = HereticSim.Anim.IDLE
 ## The way it faced at the last show (RigData.Dir): Embers3D hangs its coal there (a hound's red is on its head: rig.scale.x).
@@ -287,10 +289,14 @@ func show_sim(h: HereticSim) -> void:
 			Sfx.play(Feel.struck_sound(h.hurt_by, h.hurt_how, Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)), h.pos)
 		if lost > 0:
 			var poison: bool = Feel.poison_tick(_snd_poisoned or h.poisoned(), lost)
-			if not h.alive() and not poison and h.kind not in Fall.STAYS:
-				var way: Vector2 = Fall.way(h.pos, h.hurt_by, h.hurt_from, h.facing)
-				_falls = Fall.reach(data, h.pos, way, h.hurt_how)
-				Fall.shed(self, h.pos, way, true)
+			if not poison and h.kind != HereticSim.ROOT and (h.alive() or h.kind not in Fall.STAYS):
+				var way: Vector2 = Fall.struck(h.pos, h.hurt_by, h.hurt_from, h.facing, h.hurt_how)
+				if h.alive():
+					_rocks = Fall.reach(data, h.pos, way, h.hurt_how)
+					_rocks_left = Fall.ROCK_TICKS
+				else:
+					_falls = Fall.reach(data, h.pos, way, h.hurt_how)
+					Fall.shed(self, h.pos, way, true)
 			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), poison, Feel.BODY_UP, _number_up(), false, false,
 				Element.Foe.HERETIC, h.hurt_by, h.hurt_how)
 			_held = false
@@ -304,6 +310,7 @@ func show_sim(h: HereticSim) -> void:
 		_hitstop = 0
 		_held = false
 		_falls = Vector2.ZERO
+		_rocks_left = 0
 		_lift = -1.0
 	_show_torch(h.torch and h.alive())
 	_snd_id = h.id
@@ -316,7 +323,12 @@ func show_sim(h: HereticSim) -> void:
 	rig.position = Feel.jitter(_hitstop) + down + recoil(h)  # R85: the crossbow's kick
 	kind_sign.position = down
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
-	var slid: Vector2 = Vector2.ZERO if h.alive() or _falls == Vector2.ZERO else Fall.gone(_falls, h.state_ticks)
+	var slid: Vector2 = Vector2.ZERO
+	if h.alive():
+		slid = Fall.rocked(_rocks, _rocks_left)
+	elif _falls != Vector2.ZERO:
+		slid = Fall.gone(_falls, h.state_ticks)
+	_rocks_left = maxi(_rocks_left - CombatView.steps, 0)
 	var feet: Vector2 = (h.pos + slid).round() - (Vector2(0.0, ROOT_SORT_UP_PX) if h.kind == HereticSim.ROOT else Vector2.ZERO)
 	anim = h.anim()
 	var strikes: bool = h.state == HereticSim.State.ATTACK

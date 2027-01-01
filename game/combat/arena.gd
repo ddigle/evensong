@@ -3994,6 +3994,7 @@ func _step_kind_attack(h: HereticSim, players: Array[Player]) -> void:
 				h.state_ticks = 0
 				_end_poison(h)
 				h.end_skill_effects()
+				Talents.fought(h)
 				_burst_body(h, players)
 			return
 		HereticSim.ROOT:

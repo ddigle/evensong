@@ -1818,7 +1818,7 @@ const TALENT_STAYS: String = "부서져도 남습니다."
 const TALENT_ROW: String = "재능 · %s"
 const TALENT_ROW_W: int = 55
 const TALENT_GOES: String = "{name} 대신 새깁니다."
-const TALENT_COUNT: String = "정예 {kind} {n}/{need} · 다 잡으면 재능이 열립니다"
+const TALENT_COUNT: String = "정예 {kind} {n}/{need} · 다 채우면 재능이 열립니다"
 const TALENT_OPEN: String = "{kind}의 재능 둘이 열렸습니다 · 모루에서 은 {part}에 새기세요"
 const TALENT_KINDS: Dictionary[StringName, String] = {&"hound": "타락한 개", &"bloated": "부푼 자", &"root": "뿌리 아가리"}
 

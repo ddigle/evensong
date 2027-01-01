@@ -481,12 +481,13 @@ func mouse_used() -> bool:
 
 
 ## 2-1a (Feel): its own hit landed: the frame of the pose that is shown now stays `ticks` syncs longer than it would have. (From the blow on they would
-## not be seen: a frame lasts Config.ACTION_FRAME_TICKS as it is.) A flurry's blows leave no time for it.
+## not be seen: a frame lasts Config.ACTION_FRAME_TICKS as it is.) A tall figure's pictures go by faster, and its blow leaves a band that goes too (SwingArc):
+## it stops at once, as what it struck shudders. A flurry's blows leave no time for it.
 func hold_pose(ticks: int = Config.HITSTOP_TICKS) -> void:
 	_hold = maxi(_hold, ticks)
 	if action_anim >= 0 and _hold_to < 0 and heard_item() != Thief.FLURRY:
 		_hold_from = action_tick
-		_hold_to = (action_frame() + 1) * Config.ACTION_FRAME_TICKS
+		_hold_to = (action_frame() + 1) * Config.ACTION_FRAME_TICKS if character == null or character.tall == null else action_tick + 1
 
 
 ## The tick of the action under way that its picture shows, once a sync: its own, but for a pose that is held. What comes after that goes by the
@@ -1799,7 +1800,10 @@ func _sync_view() -> void:
 	elif channel_tick > 0:
 		character.hands_lit = true
 		character.drinks = false
-		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
+		if character.tall != null:
+			character.show_action(Config.PURIFY_ANIM, 0, null, TallActs.kept(channel_tick - 1, action_ticks(Config.PURIFY_ANIM), RITE_RAISED), RITE_RAISED)
+		else:
+			character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
 	else:
 		character.end_action()
 	swing_arc.follow(self)
@@ -1859,7 +1863,10 @@ func _sounds() -> void:
 			Sfx.play(&"channel", sim_position)  # 2-3: the paladin's purification starts
 		if vitals.life == _snd_life or downed:
 			# Poison staggers nobody and shields from nothing; a blow a hat held against (Gear.firm_against) shields all the same.
-			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln, downed)
+			var poison: bool = vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks <= _snd_invuln
+			if vitals.hp < _snd_hp and not poison:
+				character.shoved = Feel.sent(self)
+			Feel.player_hp(self, _snd_hp, poison, downed)
 			_show_held(not downed and vitals.hp < _snd_hp and vitals.hurt_ticks <= _snd_hurt and vitals.invuln_ticks > _snd_invuln)
 		if (vitals.dashing() or Thief.sliding(self)) and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
@@ -1939,6 +1946,10 @@ func reaps() -> bool:
 
 ## The tile before a body, by RigData.Dir.
 const FRONT: Array[Vector2i] = [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT]
+
+
+## PROVISIONAL (by eye): a tall figure has what it holds up so many ticks after a channel began, as in a cast, and keeps it there (TallActs.kept).
+const RITE_RAISED: int = 18
 
 
 ## M5b: the frame of Config.PURIFY_ANIM a channel `ticks` in shows (the action looped, Config.ACTION_FRAME_TICKS a

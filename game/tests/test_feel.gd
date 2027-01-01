@@ -3,6 +3,7 @@ extends "res://tests/base_test.gd"
 ## numbers come to rest on each other.
 
 const C := preload("res://tests/test_combat.gd")
+const T := preload("res://tests/test_tall.gd")
 const AT: Vector2 = Vector2(400, 400)
 
 var _feel: Feel
@@ -22,7 +23,9 @@ func run() -> Array[String]:
 	_check_whose()
 	_check_guest()
 	_check_pose()
+	_check_tall_pose()
 	_check_falls()
+	_check_rocks()
 	_check_held()
 	_check_struck()
 	_check_metal()
@@ -53,6 +56,54 @@ func _check_pose() -> void:
 	var sword: Array = ["a sword", &"sword_t1", RigData.Anim.SWORD]
 	check(_frames_of(sword, 4, 20).count(3) == Config.ACTION_FRAME_TICKS + 4, "a guest's, who hears of it later: the frame he is at then")
 	check(_frames_of(sword, 4, 46).size() == Player.action_ticks(RigData.Anim.SWORD), "at its very end: no longer for that")
+
+
+## A tall figure stops in the very picture in which its blow lands, with all of the band that leaves, for as long as what it struck shudders; then the rest goes by
+## the faster, nothing of it left out, and ends with the action. Who strikes nobody is seen as ever.
+func _check_tall_pose() -> void:
+	var known: Dictionary[String, TallSheet] = TallSheet._known.duplicate()
+	for row: Array in [["paladin", &"sword_t1", RigData.Anim.SWORD, "sword", 2], ["herbalist", &"sickle_t1", RigData.Anim.SICKLE, "sickle", 2], ["miner", &"pickaxe_t1", RigData.Anim.PICKAXE, "pickaxe", 3]]:
+		var class_id: String = row[0]
+		var move: String = row[3]
+		var in_it: int = row[4]
+		var of: Dictionary = T.said({"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0], move: [8, 0.0, 0.0]})
+		of["anims"][move]["lands"] = float(in_it)
+		TallSheet._known[class_id] = TallSheet.made(T.picture(of), of, "test")
+		for holds: int in [0, 4, 6]:
+			for late: int in [0, 5]:
+				var p: Player = Player.new()
+				p.setup(C.open_world(Vector2i(40, 30)), class_id, AT)
+				add_node(p)
+				p.character.be_tall(true)
+				p.character.tall.set_process(false)
+				p.action_item = row[1]
+				p.action_anim = row[2]
+				var all: int = Player.action_ticks(p.action_anim)
+				var struck: int = p.landing_tick() + late
+				var ticks: PackedInt32Array = []
+				var whole: int = 0
+				var lands: int = 0
+				for t: int in all:
+					p.action_tick = t
+					if holds > 0 and t == struck:
+						p.hold_pose(holds)
+					p._sync_view()
+					p.character.tall.show_now()
+					ticks.append(p.character.tick)
+					whole += 1 if p.swing_arc.visible and p.swing_arc.step == 0 else 0
+					lands += 1 if p.character.tall._shown == in_it else 0
+				var what: String = "%s, held %d, %d after it landed" % [class_id, holds, late]
+				check_eq(ticks.slice(0, struck), PackedInt32Array(range(struck)), "%s: the same till then" % what)
+				check_eq(ticks.count(struck), 1 + holds, "%s: and there it stops" % what)
+				for i: int in range(1, all):
+					check(ticks[i] - ticks[i - 1] in [0, 1, 2], "%s: nothing is left out (%s)" % [what, ticks])
+				check(ticks[-1] >= all - 2, "%s: to its end (%d)" % [what, ticks[-1]])
+				if late == 0:
+					check_eq(whole, SwingArc.STEP_TICKS + holds, "%s: the whole band, ticks" % what)
+					check(lands > holds, "%s: in the picture of its blow (%d)" % [what, lands])
+				p.get_parent().remove_child(p)
+				p.free()
+	TallSheet._known = known
 
 
 func _lands(row: Array) -> int:
@@ -250,6 +301,97 @@ func _check_falls() -> void:
 		view.free()
 		a.heretics.clear()
 	check_eq(Fall.way(AT, -1, Vector2.INF, RigData.Dir.WEST), Vector2.RIGHT, "not told who: backwards")
+	p.free()
+
+
+## One that lives rocks back from the blow and stands again where it stood (the picture only), a blade swung level sends it aside as well, and what poison takes,
+## what grows there and what a wall stands behind does not go.
+func _check_rocks() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	var p: Player = Player.new()
+	p.setup(d, "paladin", AT)
+	add_node(p)
+	var me: int = p.get_instance_id()
+	for up: int in 2:
+		C.wall(d, Aim.cell_of(AT + Vector2(-40, 0)) - Vector2i(0, up))
+	var beside: Vector2 = Vector2(float(Aim.cell_of(AT + Vector2(-40, 0)).x + 1) * Config.TILE + Config.FEET_HALF_WIDTH, AT.y)  # his back to the wall
+	var far: float = _slide(HereticSim.Struck.BY_HAND) * Fall.ROCKS
+	var known: Dictionary[String, TallSheet] = TallSheet._known.duplicate()
+	var of: Dictionary = T.said({"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0], "sword": [6, 0.0, 0.0], "side": [6, 0.0, 0.0]})
+	TallSheet._known["paladin"] = TallSheet.made(T.picture(of), of, "test")
+	p.character.be_tall(true)
+	var herd: Creatures = Creatures.new()
+	herd.setup(d, 1, false)
+	for row: Array in [["a cut", Vector2(24, 0), HereticSim.KNIFE, &"cut", HereticSim.Struck.BY_HAND, Vector2(far, 0)], ["a level one", Vector2(24, 0), HereticSim.KNIFE, &"side", HereticSim.Struck.BY_HAND, Vector2(far, 0).rotated(Fall.ACROSS)],
+			["a level one to the north", Vector2(0, -24), HereticSim.KNIFE, &"side", HereticSim.Struck.BY_HAND, Vector2(0, -far).rotated(Fall.ACROSS)],
+			["a thrust he has no picture of", Vector2(24, 0), HereticSim.KNIFE, &"thrust", HereticSim.Struck.BY_HAND, Vector2(far, 0)], ["a skill", Vector2(24, 0), HereticSim.KNIFE, &"side", HereticSim.Struck.HAND_SKILL, Vector2(_slide(HereticSim.Struck.HAND_SKILL) * Fall.ROCKS, 0)],
+			["one that will burst", Vector2(24, 0), HereticSim.BLOATED, &"cut", HereticSim.Struck.BY_HAND, Vector2(far, 0)], ["a root", Vector2(24, 0), HereticSim.ROOT, &"cut", HereticSim.Struck.BY_HAND, Vector2.ZERO],
+			["against a wall", beside - AT, HereticSim.KNIFE, &"cut", HereticSim.Struck.BY_HAND, Vector2.ZERO], ["a deer", Vector2(24, 0), &"deer", &"side", HereticSim.Struck.BY_HAND, Vector2(far, 0).rotated(Fall.ACROSS)]]:
+		var off_him: Vector2 = row[1]
+		var at: Vector2 = AT + off_him
+		var kind: StringName = row[2]
+		var goes: Vector2 = row[5]
+		p.strokes.shows = row[3]
+		a.striking = row[4]
+		var c: CreatureSim = herd.spawn(kind, at) if kind == &"deer" else null
+		var h: HereticSim = a.spawn_heretic(at, kind) if c == null else null
+		var beast: CreatureView = add_node(CreatureView.new()) as CreatureView if c != null else null
+		var man: Heretic = add_node(Heretic.new()) as Heretic if h != null else null
+		var view: Node2D = beast if c != null else man
+		var up: Vector2 = Vector2(0.0, Heretic.ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else Vector2.ZERO
+		for t: int in Fall.ROCK_TICKS + 2:
+			if t == 1:
+				if c != null:
+					c.hurt_by = me
+					c.hurt_how = row[4]
+					c.hp -= 1
+				else:
+					h.hurt_by = me
+					h.hurt_how = row[4]
+					h.hp -= 1
+			if c != null:
+				beast.data = d
+				beast.show_sim(c)
+			else:
+				man.data = d
+				man.show_sim(h)
+			var off: Vector2 = view.position + up - at.round()
+			if t == 0:
+				check_eq(off, Vector2.ZERO, "%s: where it stands" % row[0])
+			elif t <= Config.HITSTOP_TICKS:
+				check(off.distance_to(goes) <= 0.8, "%s: goes %s as it is struck, tick %d (%s)" % [row[0], goes, t, off])
+			else:
+				check(off.length() <= goes.length() + 0.8, "%s: no farther (%s)" % [row[0], off])
+		check_eq(view.position + up, at.round(), "%s: and stands there again" % row[0])
+		check_eq(c.pos if c != null else h.pos, at, "%s: the rules know nothing of it" % row[0])
+		view.get_parent().remove_child(view)
+		view.free()
+	a.striking = HereticSim.Struck.AFAR
+	var ill: HereticSim = a.spawn_heretic(AT + Vector2(24, 0), HereticSim.KNIFE)
+	var sick: Heretic = add_node(Heretic.new()) as Heretic
+	sick.data = d
+	a.poison_heretic(ill, 3, 600, me)
+	sick.show_sim(ill)
+	for t: int in 90:
+		var was: int = ill.hp
+		a._tick_poison(ill)
+		sick.show_sim(ill)
+		if ill.hp < was:
+			check_eq(sick.position, ill.pos.round(), "poison does not shove it")
+	check(ill.hp < ill.max_hp(), "setup: it was poisoned")
+	p._sync_view()
+	for row: Array in [["a knife", Vector2(20, 0), Vector2.LEFT], ["one from behind", Vector2(0, -20), Vector2.DOWN], ["fire under him", Vector2.INF, Vector2.ZERO], ["a blow right where he is", Vector2.ZERO, Vector2.ZERO]]:
+		var from: Vector2 = row[1]
+		var goes: Vector2 = row[2]
+		p.vitals.reset()
+		p._sync_view()
+		p.take_hit(6, false, false, Element.Hit.NONE, AT + from if from.is_finite() else from)
+		check(p.vitals.hurt_ticks > 0 and p.character.shoved.distance_to(MapCam.now.in_picture(goes)) < 0.01, "%s: he is sent %s (%s)" % [row[0], goes, p.character.shoved])
+	TallSheet._known = known
+	p.get_parent().remove_child(p)
 	p.free()
 
 

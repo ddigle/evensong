@@ -2,6 +2,7 @@ extends "res://tests/base_test.gd"
 ## ● R124: a class's own figure in the turned look (actors/tall/). The repository has none, so all of it goes by a sheet made here of plain colours: what is
 ## taken for one and what is not, the way it looks and stands and goes, and that everybody without one stays as he was, in every look.
 
+const Combats := preload("res://tests/test_combat.gd")
 const WHO: String = "cleric"
 const OTHER: String = "paladin"
 const HIGH: int = 88
@@ -18,6 +19,7 @@ func run() -> Array[String]:
 	_check_ways()
 	_check_gait()
 	_check_falls()
+	_check_rite()
 	_check_acts()
 	_check_held()
 	_check_weapon()
@@ -777,6 +779,21 @@ func _check_falls() -> void:
 	c.show_action(RigData.Anim.HURT, 0, null, Config.HURT_TICKS)
 	c.tall.show_now()
 	check(steps.size() > 5 and _drawn(b, c).origin.is_equal_approx(stands), "dot by dot, and stands there again (%s)" % [steps.keys()])
+	_check_sent(c, b, stands)
+	TallSheet._known[WHO] = doing()
+	c.be_tall(false)
+	c.be_tall(true)
+	c.tall.set_process(false)
+	c.tall.show_now()
+	check(c.tall.sheet.moves.has(&"hurt"), "setup: one that has a picture of it")
+	_check_sent(c, c.seen_body(), _drawn(c.seen_body(), c).origin)
+	TallSheet._known[WHO] = whole()
+	c.be_tall(false)
+	c.be_tall(true)
+	c.tall.set_process(false)
+	c.tall.show_now()
+	b = c.seen_body()
+	stands = _drawn(b, c).origin
 	c.rig.position.y = -5.0
 	c.tall.show_now()
 	check(_drawn(b, c).origin.is_equal_approx(stands - Vector2(0.0, 5.0)) and c.tall.feet().z == 5.0, "it leaps as high as the small one, and the dark under it knows")
@@ -794,6 +811,60 @@ func _check_falls() -> void:
 	c.be_tall(true)
 	check(is_equal_approx(absf(c.tall.rotation), PI / 2.0), "who was never seen up lies there already")
 	_end(c)
+
+
+## Who purifies raises his blade once and keeps it up till it is done: every picture in which it is up, one after the other, and not the way back.
+func _check_rite() -> void:
+	var known: Dictionary[String, TallSheet] = TallSheet._known.duplicate()
+	var of: Dictionary = said({"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0], "magic": [8, 0.0, 0.0]})
+	of["anims"]["magic"]["lands"] = 3.0
+	TallSheet._known["paladin"] = TallSheet.made(picture(of), of, "test")
+	var p: Player = Player.new()
+	p.setup(Combats.open_world(), "paladin", Vector2(240, 160))
+	add_node(p)
+	p.character.be_tall(true)
+	p.character.tall.set_process(false)
+	var seen: PackedInt32Array = []
+	for t: int in range(1, Config.PURIFY_CHANNEL_TICKS):
+		p.channel_tick = t
+		p._sync_view()
+		p.character.tall.show_now()
+		check(p.character.tall.seen_move() == &"magic", "tick %d: with the movement of a cast" % t)
+		seen.append(p.character.tall._shown)
+	check_eq(seen.slice(0, Player.RITE_RAISED), PackedInt32Array(range(Player.RITE_RAISED).map(func(t: int) -> int: return t * 3 / Player.RITE_RAISED)), "he raises it")
+	var up: PackedInt32Array = seen.slice(Player.RITE_RAISED)
+	var all: Dictionary[int, bool] = {}
+	for i: int in up.size():
+		all[up[i]] = true
+		check(i == 0 and up[i] == 3 or i > 0 and absi(up[i] - up[i - 1]) <= 1, "then goes from one to the next (%s)" % up)
+	var kept: Array = all.keys()
+	kept.sort()
+	check_eq(kept, [3, 4, 5, 6], "and never lowers it")
+	p.channel_tick = 0
+	p._sync_view()
+	p.character.tall.show_now()
+	check_eq(p.character.tall.seen_move(), TallSheet.IDLE, "till it is over")
+	TallSheet._known = known
+	p.get_parent().remove_child(p)
+	p.free()
+
+
+## `c`, whose body `b` is drawn at `stands` while he stands, struck from each side: away from there as far as a foe goes of it, for as long, and back.
+func _check_sent(c: Character, b: Sprite2D, stands: Vector2) -> void:
+	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2(1, 1).normalized()] as Array[Vector2]:
+		c.shoved = way
+		c.show_action(RigData.Anim.HURT, 0, null, 0)
+		c.tall.show_now()
+		var off: Vector2 = _drawn(b, c).origin - stands
+		var goes: Vector2 = Ground3D.on_screen(way * TallFigure.REELS * Fall.ROCKS)
+		check(off.distance_to(goes) <= TallSheet.DOT, "struck that way %s it goes there (%s: %s)" % [way, off, goes])
+		c.show_action(RigData.Anim.HURT, 0, null, Fall.ROCK_TICKS)
+		c.tall.show_now()
+		check(_drawn(b, c).origin.is_equal_approx(stands), "and stands again before it can do anything (%s)" % [_drawn(b, c).origin - stands])
+	check(Fall.ROCK_TICKS < Config.HURT_TICKS, "setup: that is before the stagger is over")
+	c.shoved = Vector2.ZERO
+	c.end_action()
+	c.tall.show_now()
 
 
 ## What a tall figure throws leaves the hand he throws with, a bottle and a torch, and comes down where the rules have it; another's as before.

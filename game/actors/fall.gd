@@ -8,7 +8,13 @@ extends RefCounted
 ## to choose by), after Config.HITSTOP_TICKS (first the blow is felt) and for so many ticks (it lies still before its death's frames are over).
 static var much: float = 1.0
 const TICKS: int = 12
-## What does not: grown into the ground, or about to burst where it stands.
+## PROVISIONAL (by eye): one that lives rocks back instead, so much of that way, at once and for as long as the blow is felt, and stands where it stood when so
+## many ticks are over.
+const ROCKS: float = 0.3
+const ROCK_TICKS: int = 12
+## PROVISIONAL (by eye): a blow that is seen to go level from the striker's left to his right (Strokes) sends it so far round that way (clockwise over the ground).
+const ACROSS: float = PI / 4.0
+## What does not fall: grown into the ground (nor does that rock), or about to burst where it stands.
 const STAYS: Array[StringName] = [HereticSim.ROOT, HereticSim.BLOATED]
 
 
@@ -22,6 +28,18 @@ static func way(at: Vector2, by: int, from: Vector2, facing: int) -> Vector2:
 	if off.length() < 1.0 and p != null:
 		off = at - p.sim_position
 	return off.normalized() if off.length() >= 1.0 else -Vector2(PlayerSim.facing_vector(facing)).normalized()
+
+
+## The way a blow struck `how` is seen to send one: `way`, and aside with a blade that `by` swings so.
+static func struck(at: Vector2, by: int, from: Vector2, facing: int, how: HereticSim.Struck) -> Vector2:
+	var out: Vector2 = way(at, by, from, facing)
+	var p: Player = Creatures.player_of(by) if by > 0 and how == HereticSim.Struck.BY_HAND else null
+	return out.rotated(ACROSS) if p != null and p.strokes.seen_on(p.character) == SwingArc.SIDE else out
+
+
+## Where one that lives is of `whole`, as far as it would have slid, `left` ticks before it is over (ROCK_TICKS as it is struck).
+static func rocked(whole: Vector2, left: int) -> Vector2:
+	return whole * ROCKS * smoothstep(0.0, 1.0, float(left) / (ROCK_TICKS - Config.HITSTOP_TICKS))
 
 
 ## How far from `at` it goes that way in all: to where its feet could not stand (Movement.can_stand), as far as one struck `how` does at most.
