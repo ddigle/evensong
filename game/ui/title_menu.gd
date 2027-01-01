@@ -22,10 +22,11 @@ const LIST_ROWS: int = 7
 const NAME_HEIGHT: int = 40
 ## 2-4: how wide the lines of the room and address screens' texts are.
 const TEXT_WIDTH: int = 274
-## PROVISIONAL (by eye): the room of the figure in the character maker, which stands in the middle of it, and how far down its feet are. A tall one's blade
-## reaches 47 px to the left of it at rest and 53 to the right in a blow.
+## PROVISIONAL (by eye): the room of the figure in the character maker, and how far down its feet are. A small one stands in the middle of it. A tall one's
+## blade reaches 47 px to the left of it at rest and what it leaves in the air (SwingArc) 89 to the right: it stands TALL_X in.
 const STAGE: Vector2 = Vector2(72, 96)
-const STAGE_TALL: Vector2 = Vector2(110, 96)
+const STAGE_TALL: Vector2 = Vector2(136, 96)
+const TALL_X: float = 50.0
 const FEET_Y: float = 86.0
 ## A save in the lists that does not load; one that is whole and that only this build cannot read (a newer one wrote it: _why_not).
 const NOT_LOADING: String = "열 수 없음"
@@ -928,7 +929,7 @@ func set_new_class(id: String) -> void:
 	_preview.be_tall(_shows_tall(id))
 	_preview.scale = Vector2.ONE * (MapCam.DOTS_PX if _preview.tall != null else 2.0)  # a px for each dot
 	_stage.custom_minimum_size = STAGE_TALL if _preview.tall != null else STAGE
-	_preview.position = Vector2(_stage.custom_minimum_size.x / 2.0, FEET_Y)
+	_preview.position = Vector2(TALL_X if _preview.tall != null else STAGE.x / 2.0, FEET_Y)
 	_say_class(id)
 	for shown: Label in [_hair_label, _outfit_label] as Array[Label]:
 		(shown.get_parent() as Control).visible = _preview.tall == null  # ● R128: the tall figure's colours are its own
