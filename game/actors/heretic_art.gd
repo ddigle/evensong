@@ -36,6 +36,9 @@ const STUN_FRAME_TICKS: int = 8
 ## R75 IMPL: a lunge over, the bite's column and the next (landing, low on its legs) show this long, the landing till its rest is over.
 const LAND_TICKS: int = 12
 const FX_FRAME_TICKS: int = 6
+## The effects that are on him, drawn anew dot for dot for who is shown by his own figure (TallFoe): of each how many frames, square, in one row, all of it
+## shining (fx_<name>_fine_f01.png, assets/concept/03-pixel/fable-heretics/src/fine.py).
+const FX_FINE: Dictionary[String, int] = {"shield": 12, "heal": 8}
 ## A mask pixel at least this opaque glows (the boss's rule, BossView.GLOW_MIN_ALPHA).
 const GLOW_MIN_ALPHA: int = 128
 ## The glow sheets baked by that rule (tools/bake_glows.gd; tests/test_glow_bake.gd fails when one no longer matches its sheet and mask):
@@ -311,6 +314,15 @@ static func cell_offset(cell: int) -> Vector2i:
 ## Frame `i` of effect `fx` (its region in the strip) at `ticks` when it loops.
 static func fx_rect(fx: String, ticks: int) -> Rect2i:
 	return _fx_frame(fx, (ticks / FX_FRAME_TICKS) % maxi(num(fx_row(fx), "frames", 1), 1))
+
+
+## The same of effect `fx` as FX_FINE has it.
+static func fine_rect(fx: String, ticks: int) -> Rect2i:
+	return cell_rect(fine_fx(fx).get_height(), 0, (ticks / FX_FRAME_TICKS) % FX_FINE[fx])
+
+
+static func fine_fx(fx: String) -> Texture2D:
+	return texture("fx_%s_fine_f01.png" % fx)
 
 
 ## R75: an effect that plays once at its own "fps": its region `ticks` after it started (no area once it is over).

@@ -6,7 +6,7 @@ render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled, fog_disable
 // (162 of 255 as it is seen). PROVISIONAL (by eye), all of it.
 instance uniform vec4 own;    // phase, how far it reaches (px), how soon it lands (0 .. 1), how much of it is there
 instance uniform int kind = 0;    // OurRings3D.Kind: 0 blessing, 1 mist, 2 arrow rain, 3 rockfall, 4 a prayer's circle (of `own` the third is how far it has crept, dashes), 5 the
-                                   // edge of the light an altar would give (the third: 1 where it may not stand)
+                                   // edge of the light an altar would give (the third: 1 where it may not stand), 6 a kept shrine's
 uniform vec3 ivory : source_color = vec3(0.60, 0.56, 0.44);
 uniform vec3 gold : source_color = vec3(0.62, 0.46, 0.18);
 uniform vec3 candle : source_color = vec3(0.68, 0.53, 0.24);
@@ -14,6 +14,7 @@ uniform vec3 refused : source_color = vec3(0.55, 0.13, 0.10);
 uniform vec3 leaf : source_color = vec3(0.42, 0.65, 0.30);
 uniform vec3 bone : source_color = vec3(0.58, 0.54, 0.46);
 uniform vec3 sand : source_color = vec3(0.60, 0.49, 0.35);
+uniform vec3 violet : source_color = vec3(0.50, 0.37, 0.64);
 uniform bool open_air = false;    // on grass in the sun they were lost
 const float LIGHTER = 1.3;    // so much are they there
 const vec2 EDGE = vec2(0.45, 0.65);    // how dark the ground is right beside a line, below ground and there
@@ -74,6 +75,10 @@ void fragment() {
 		line = whole * step(-2.0, past) * step(past, 0.0);
 		dark = step(off, 0.34) * step(-3.0, past) * step(past, 1.0);
 		hue = mix(candle, refused, own.z);
+	} else if (kind == 6) {
+		line = step(-2.0, past) * step(past, 0.0);
+		dark = step(-3.0, past) * step(past, 1.0);
+		hue = violet;
 	} else {
 		hue = kind == 2 ? bone : sand;
 		float torn = kind == 2 ? 0.0 : (h1(floor(round_ * 60.0) + own.x * 37.0) - 0.5) * 3.0;
@@ -106,7 +111,7 @@ void fragment() {
 	} else if (kind == 4) {
 		on = step(a.x + a.y, 2.5);
 		dark = max(dark, step(a.x + a.y, 3.5));
-	} else if (kind == 5) {
+	} else if (kind >= 5) {
 		on = 0.0;
 	} else {    // a stone that hops the higher the sooner it is
 		d.y += floor(abs(sin(TIME * 14.0 + seed * 40.0)) * (1.0 + 2.5 * own.z) * seed);
