@@ -159,6 +159,8 @@ var cancels: bool = false
 ## So does he, but only once the swing is over (AFTER_TICKS after it at most; none for one that was cut off before it landed).
 var after: bool = false
 var _landed_at: int = -AFTER_TICKS
+## He casts in the place of what is left of a swing of his that has landed (Player.swing_over), and does not wait it out.
+var casts_over: bool = false
 ## The one skill he casts (&"": all he has).
 var only: StringName = &""
 ## Those he leaves alone.
@@ -422,9 +424,15 @@ func _act() -> void:
 				mouse = use
 			elif skill >= 0:
 				mouse = _skill_mouse(Skills.slot_skill(_p, skill))
-			elif sees and _in_reach() and _lands(Combat.impact_tick(_weapon), ItemDB.get_def(_weapon).action, due, Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1):
+			elif sees and _in_reach() and _lands(_p.owed + Combat.impact_tick(_weapon), ItemDB.get_def(_weapon).action, due, Config.THIEF_PACE if Thief.blades(_p, _weapon) else 1):
 				click = true
 				mouse = _at()
+	elif casts_over and casts and not dash and not lifts and _p.swing_over() and _has_foe() and _may_begin() and _tick >= _nearer_till and not _burns(_p.sim_position):
+		var due: int = _danger(threats)
+		_off_by_dash = threats.all(func(t: Threat) -> bool: return t.left > due or not t.hurts(_p.sim_position) or _means_to_dash(t))
+		skill = _skill(sees, due)
+		if skill >= 0:
+			mouse = _skill_mouse(Skills.slot_skill(_p, skill))
 	_p.tick_controls(dir, _by_hand(mouse), true, click, click, TICK, dash, false, false, skill)
 
 

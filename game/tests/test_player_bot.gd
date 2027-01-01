@@ -45,6 +45,7 @@ func run() -> Array[String]:
 	_check_back()
 	_check_fire()
 	_check_hand()
+	_check_over()
 	_check_all()
 	for cam: MapCam in [MapCam.OLD, MapCam.LAND, MapCam.CAVE, MapCam.MA] as Array[MapCam]:
 		_check_screen(cam)
@@ -211,6 +212,40 @@ func _check_hand() -> void:
 		sum += rad_to_deg((bot._by_hand(Vector2(400, 320)) - p.sim_position).angle()) ** 2
 	check(absf(sqrt(sum / 6000.0) - 4.0) < 0.5, "it shakes %.1f degrees" % sqrt(sum / 6000.0))
 	p.free()
+
+
+## A skill that is ready as he swings: after the swing, or (--over) in the place of the rest of it, and never before that has landed.
+func _check_over() -> void:
+	var at: Array[int] = []
+	for over: bool in [false, true]:
+		var d: WorldData = C.open_world(Vector2i(40, 40))
+		var p: Player = Player.new()
+		p.setup(d, "paladin", Vector2(20.5, 20.5) * Config.TILE)
+		p.inventory.add(&"sword", 1)
+		PlayerBot.dress(p, "basic", {})
+		p.skills_on = true
+		var a: Arena = K.kind_arena(d)
+		var bot: PlayerBot = PlayerBot.new(null, a, p, "novice", "basic", 1)
+		bot.casts_over = over
+		var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(20, 0), &"knife")
+		foe.hp = 10000
+		for slot: int in Skills.Slot.values():
+			p.skills.cooldowns[slot] = 100000
+		var swings: int = -1
+		for t: int in 200:
+			foe.pos = p.sim_position + Vector2(20, 0)
+			foe.state = HereticSim.State.IDLE
+			bot.play()
+			if swings < 0 and p.action_anim >= 0:
+				swings = t
+				p.skills.cooldowns[Skills.Slot.WEAPON] = 0
+			if not p.action_skill.is_empty():
+				at.append(t - swings)
+				break
+		p.free()
+	check_eq(at.size(), 2, "he cast both times")
+	if at.size() == 2:
+		check(at[1] >= Combat.impact_tick(&"sword") and at[1] < at[0], "over the rest of the swing %d, else after it %d" % [at[1], at[0]])
 
 
 func _check_kind(kind: StringName, elite: bool, slow: int, dead: bool = false, rune: int = Talents.NONE) -> void:
