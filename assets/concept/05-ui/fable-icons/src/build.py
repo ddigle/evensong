@@ -39,14 +39,14 @@ ICONS = {
     "stone_a": "hand", "stone_b": "hand", "stone_c": "hand", "stone_mossy": "world", "stone_veined": "world",
     "stone_mould": "hand",
     "ore_copper": "hand", "ore_iron": "hand", "ore_silver": "d0",
-    "torch": "piece", "holy_light": "b14",
+    "torch": "piece", "holy_light": "hand",  # the cleric's staff: staffs.py, its tiers too
     "potion_healing": "a24", "potion_buff": "hand", "potion_poison": "hand",
     "alchemy_table": "a32",
     "seed_healing": "a27", "seed_buff": "a28", "seed_poison": "a29",
     "holy_water": "hand",
     "log": "a15", "planks": "hand", "ingot_copper": "b58", "ingot_iron": "b59",
     "workbench": "b22", "anvil": "b24", "relic_bench": "hand", "storage_chest": "b53",
-    "sword_t1": "t1:sword", "bow_t1": "t1:bow", "holy_light_t1": "t1:holy_light", "pickaxe_t1": "t1:pickaxe",
+    "sword_t1": "t1:sword", "bow_t1": "t1:bow", "holy_light_t1": "hand", "pickaxe_t1": "t1:pickaxe",
     "sickle_t1": "t1:sickle",
     "armor_t1": "hand",
     "axe": "b9",
@@ -55,7 +55,7 @@ ICONS = {
     "hide_fine": "b48", "hide_worn": "hand", "meat": "b46",
     "snare": "hand", "rare_essence": "a19", "armor_rare": "a53",
     "boss_relic": "a44", "saint_relic": "e0",
-    "ingot_silver": "f27", "sword_t2": "t2:sword", "bow_t2": "t2:bow", "holy_light_t2": "t2:holy_light",
+    "ingot_silver": "f27", "sword_t2": "t2:sword", "bow_t2": "t2:bow", "holy_light_t2": "hand",
     "pickaxe_t2": "t2:pickaxe", "sickle_t2": "t2:sickle", "armor_t2": "f22",
 }
 # Threat side (brief §5.6 R19): kept in their own colours (the boss relic's demon orange and clotted blood, the saint relic's bruise violet); not snapped.
@@ -161,7 +161,7 @@ def outline_out(im, colour=TOOL_OUTLINE):
 # bronze, tier 1 the iron armour's grey, tier 2 silver's blue. (The plain ones were steel too: only the star told iron from them.)
 # Tier 1 (the anvil's 쇠 weapons, Config.GEAR_T1_BASE; ● R21 the body keeps the base's look, only the icon tells them apart): the base
 # icon with its metal and its wood on IRON, a few gold fittings (GOLD1), and a small gold diamond at the top left like the old set's
-# tier mark. Holy light has no metal: its eight rays (_ray) are taken for it, round a gold heart that stays.
+# tier mark.
 IRON = [(50, 45, 45), (81, 77, 73), (111, 113, 113), (152, 154, 150), (183, 185, 186), (230, 229, 224)]  # src/redrawn.py's armor_t1
 GOLD1 = {"pickaxe": {(10, 3): (208, 153, 2), (11, 3): (246, 189, 19), (12, 3): (208, 153, 2)},
          "bow": {(4, 1): (208, 153, 2), (5, 1): (246, 189, 19), (4, 13): (208, 153, 2), (4, 14): (168, 122, 8), (10, 7): (246, 189, 19),
@@ -195,10 +195,6 @@ def _brightest_metal(im):
     return max([_lum(c) for c in im.get_flattened_data() if c[3] and _is_metal(c)] or [255])
 
 
-def _ray(x, y):
-    return max(abs(x - 7.5), abs(y - 7.5)) > 2.6
-
-
 def tier1(base_id, base):
     im = base.copy()
     px = im.load()
@@ -209,10 +205,7 @@ def tier1(base_id, base):
             if not c[3]:
                 continue
             lum = _lum(c)
-            if base_id == "holy_light":
-                if _ray(x, y):
-                    px[x, y] = _ramp(IRON, (lum - 30) / 200) + (255,)
-            elif lum < 42:
+            if lum < 42:
                 pass  # the outline stays
             elif _is_metal(c):
                 px[x, y] = _ramp(IRON, (lum - 20) / (top - 20) * 0.99) + (255,)
@@ -234,7 +227,7 @@ def tier1(base_id, base):
 BRONZE = [(52, 28, 20), (85, 57, 35), (114, 78, 56), (156, 108, 75), (206, 150, 94), (199, 164, 130)]
 GLEAM = (241, 221, 179)
 GLEAMS = {"sword": [], "dagger": [], "pickaxe": [(7, 2), (9, 3), (12, 6)], "sickle": [(13, 5), (13, 6), (13, 7)],
-          "axe": [(13, 5), (13, 6), (13, 7), (12, 8)], "hoe": [(9, 3), (10, 3), (10, 4), (10, 5)], "holy_light": []}
+          "axe": [(13, 5), (13, 6), (13, 7), (12, 8)], "hoe": [(9, 3), (10, 3), (10, 4), (10, 5)]}
 GRIP0 = {"sword": [(52, 28, 20), (68, 31, 14), (93, 39, 8), (127, 57, 7)], "sickle": [(52, 28, 20), (101, 49, 10), (127, 57, 7), (145, 66, 7)]}
 GRIP0["dagger"] = GRIP0["sword"]
 
@@ -248,10 +241,7 @@ def bronze(item, im):
             c = px[x, y]
             if not c[3]:
                 continue
-            if item == "holy_light":
-                if _ray(x, y):
-                    px[x, y] = _ramp(BRONZE, (_lum(c) - 20) / 190) + (255,)
-            elif c[:3] in FULLER and item != "axe":
+            if c[:3] in FULLER and item != "axe":
                 px[x, y] = GLEAM + (255,)
             elif _is_metal(c):
                 px[x, y] = _ramp(BRONZE, (_lum(c) - 20) / (top - 20) * 0.99) + (255,)
@@ -264,7 +254,7 @@ def bronze(item, im):
 
 # Tier 2 (R79, the anvil's 은 weapons): the base icon again, its metal on the SILVER ramp stretched to near white by the icon's own
 # brightest metal (cool blue-white against iron's neutral grey), a blade's middle line darker (FULLER),
-# the wooden handle wrapped in slate blue (GRIP), a bow's limbs silver, holy light's rays silver round its gold heart, a few gold
+# the wooden handle wrapped in slate blue (GRIP), a bow's limbs silver, a few gold
 # fittings (GOLD2); and its own mark: two of tier 1's gold stars, one over the other at the top left. (They were silver: a gold one over
 # two silver ones is how medals go, and silver on silver could not be counted.)
 MARK2 = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]
@@ -286,10 +276,7 @@ def tier2(base_id, base):
             if not c[3]:
                 continue
             lum = _lum(c)
-            if base_id == "holy_light":
-                if _ray(x, y):
-                    px[x, y] = _ramp(SILVER, (lum - 60) / 175) + (255,)
-            elif base_id == "bow":
+            if base_id == "bow":
                 px[x, y] = (_ramp(SILVER, (lum + 25) / 185) if lum >= 45 else SILVER[0]) + (255,)
             elif lum < 42:
                 pass  # the outline stays
@@ -303,8 +290,8 @@ def tier2(base_id, base):
         px[q] = c + (255,)
     for my, row in enumerate(MARK2):
         for mx, ch in enumerate(row):
-            # its dark line only on the empty side, but on holy light over the rays too (silver on silver)
-            if ch in MARK2_COLOURS and (ch != "k" or not px[mx, my][3] or base_id == "holy_light"):
+            # its dark line only on the empty side
+            if ch in MARK2_COLOURS and (ch != "k" or not px[mx, my][3]):
                 px[mx, my] = MARK2_COLOURS[ch] + (255,)
     return im
 

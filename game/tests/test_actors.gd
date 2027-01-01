@@ -32,7 +32,7 @@ const ORDER: Dictionary[String, Array] = {
 	"paladin": [[&"body", &"arm"], [&"body", &"arm"], [&"body", &"arm"], [&"body", &"arm"]],
 	"miner": [[&"back", &"body"], [&"back", &"body"], [&"body", &"back"], [&"back", &"body"]],
 	"archer": [[&"back", &"body"], [&"back", &"body"], [&"body", &"back"], [&"back", &"body"]],
-	"cleric": [[&"back", &"body"], [&"back", &"body"], [&"body", &"back"], [&"back", &"body"]],  # the lamp staff, on the back
+	"cleric": [[&"back", &"body"], [&"back", &"body"], [&"body", &"back"], [&"back", &"body"]],  # the staff, on the back
 	"herbalist": [[&"body", &"waist"], [&"body", &"waist"], [&"body", &"waist"], [&"body", &"waist"]],
 }
 ## Re-pivot x (south, east, north): the sheets are drawn with the feet on the frame bottom, so none.
@@ -129,9 +129,9 @@ func _check_body() -> void:
 	check(c.signature_sprite().visible, "the signature layer shows in an action")
 	_check_hand_light(c)
 	c.end_action()
-	for dir: int in 4:  # the cleric's lamp staff (its class since _check_hand_light) is worn on the back: behind the body but facing north
+	for dir: int in 4:  # the cleric's staff (its class since _check_hand_light) is worn on the back: behind the body but facing north
 		c.direction = dir as RigData.Dir
-		check_eq(c.draw_order(), [&"body", &"back"] if dir == RigData.Dir.NORTH else [&"back", &"body"], "%s lamp staff" % RigData.DIR_NAMES[dir])
+		check_eq(c.draw_order(), [&"body", &"back"] if dir == RigData.Dir.NORTH else [&"back", &"body"], "%s staff" % RigData.DIR_NAMES[dir])
 	c.free()
 	# the swap: each ramp colour is on the body (BodyColors sources), and the presets name the same colours by index
 	var walk: Image = RigData.WALK_SHEET.get_image()
@@ -201,7 +201,7 @@ func _check_hand_light(c: Character) -> void:
 		check(c.hand_light.visible and c.hand_light.region_rect == c.body.region_rect and c.hand_light.offset == c.body.position
 			and c.hand_light.scale == c.rig.scale, "hand light %s: on the body's cell" % RigData.DIR_NAMES[dir])
 		check(not sheet.get_region(Rect2i(c.hand_light.region_rect)).is_invisible(), "hand light %s: there on the casting frame" % RigData.DIR_NAMES[dir])
-	check_eq(c.draw_order().size(), 2, "hand light: not a rig layer (body and lamp staff)")
+	check_eq(c.draw_order().size(), 2, "hand light: not a rig layer (body and staff)")
 	c.hands_lit = false
 	c.show_action(RigData.Anim.MAGIC, 3)
 	check(not c.hand_light.visible, "hand light: off while drinking")
