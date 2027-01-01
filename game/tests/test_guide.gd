@@ -207,6 +207,7 @@ func _check_next_step() -> void:
 			check_eq(Main.next_step(bought).is_empty(), made, "%s worn: the same" % id)
 	_check_tier1_steps()
 	_check_tier2_steps()
+	_check_silver_row()
 	_check_stored_steps()
 	# playtest2 start-2: the line names the stones that count (Config.STONES; the mossy and mouldy ones do not).
 	for line: String in [NamesKo.NEXT_STONES, NamesKo.NEXT_STONES_OPEN]:  # R83: every stone counts (Config.STONES)
@@ -400,6 +401,12 @@ func _check_hints() -> void:
 	e.up = false
 	check_eq(e.hint(), "", "not down there")
 	e.up = true
+	e.ask(&"", true)
+	check_eq(e.hint(), "", "with nothing asked for, not on any line but the leader's")
+	e.ready = true
+	check_eq(e.hint(), "철 갑옷이면 덜 아픕니다 · 모루에서", "to the leader with his potions: the armour is what is left")
+	check(e.advises(), "and it is advice: what the village has for him comes first")
+	e.ready = false
 	e.coat = ""
 	_check_coat_way()
 	e.ask(&"dagger_t1", true)
@@ -580,6 +587,39 @@ func _check_stored_steps() -> void:
 
 ## QA 12-15 (사람이 정함): past the tier-1 raise the line leads on to the tier-2 raise (the second entrance, the saint, his relic at the relic
 ## bench); over at tier 2.
+## Under the saint's line: what silver is for and how far he is with it, till he had the silver weapon of his own. Up here only once he has ore enough.
+func _check_silver_row() -> void:
+	var progress: WorldProgress = WorldProgress.new()
+	progress.raise_altar()
+	var none: Dictionary[StringName, Array] = {}
+	var row: Callable = func(inv: Inventory, class_id: String, map: int) -> String:
+		var e: Main.Errand = Main.Errand.new()
+		e.silver = Main.weapon_wanted(inv, class_id, 2)
+		Main.tier2_step(inv, progress, map, Vector2i.ZERO, false, false, [] as Array[StringName], false, false, none, false, true, e)
+		return e.tells
+	for class_id: String in Config.CLASSES:
+		var inv: Inventory = Inventory.new()
+		var silver: StringName = StringName("%s_t2" % Combat.class_weapon(class_id))
+		var need: int = Crafting.recipe(silver).inputs[0].count
+		inv.add(StringName("%s_t1" % Combat.class_weapon(class_id)), 1)
+		inv.note_seen(&"planks")
+		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], ["", NamesKo.HINT_SILVER.format({"have": 0, "need": need})], "%s, iron alone: down there what its walls are good for" % class_id)
+		inv.add(&"ore_silver", need - 2)
+		inv.add(&"ingot_silver", 1)
+		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], ["", NamesKo.HINT_SILVER.format({"have": need - 1, "need": need})], "%s: a bar counts as its ore" % class_id)
+		inv.add(&"ore_silver", 1)
+		var says: Array[String] = [row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)]
+		check(says[0].contains(" · 모루에서 " + NamesKo.item(silver)) and says[1].contains(" · 지상의 모루에서 " + NamesKo.item(silver)), "%s: enough: to the anvil (%s)" % [class_id, says])
+		for text: String in says:
+			check(UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "'%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
+		check(Crafting.refusal(Crafting.recipe(silver), class_id, inv) == Crafting.WHY_MISSING, "setup: no planks yet")
+		inv.add(&"planks", 1)
+		check_eq(Crafting.refusal(Crafting.recipe(silver), class_id, inv), "", "%s: and there it is made of that" % class_id)
+		inv.add(silver, 1)
+		check_eq([row.call(inv, class_id, Config.MAP_SURFACE), row.call(inv, class_id, Config.MAP_DUNGEON2)], ["", ""], "%s: he had one: no more of it" % class_id)
+	check(NamesKo.HINT_SILVER_ALL.format({"where": "", "weapon": NamesKo.with_key(NamesKo.item(&"bow_t2"))}).ends_with("은 활로"), "the particle after ㄹ")
+
+
 func _check_tier2_steps() -> void:
 	var progress: WorldProgress = WorldProgress.new()
 	var inv: Inventory = Inventory.new()
@@ -656,9 +696,15 @@ func _check_weapon_step(inv: Inventory, progress: WorldProgress) -> void:
 	check_eq(Main.lacks(bag), &"potion_healing", "potions first")
 	var asks: Main.Errand = Main.Errand.new()
 	check_eq([Main.leader_step(bag, false, asks), asks.wants], [NamesKo.next_leader(), &"potion_healing"], "two potions: the line does not count them, the row under it speaks of them")
+	check(not asks.ready, "and of no armour yet")
 	check_eq([Main.leader_step(bag, true, asks), asks.wants], [NamesKo.next_leader(), &""], "in his room: no word of them")
+	asks.up = false
+	Main.leader_step(bag, true, asks)
+	check(not asks.ready, "nor down there of an armour")
+	asks.up = true
 	bag.add(&"potion_healing", 1, ItemDB.Grade.FINE)
 	check_eq([Main.leader_step(bag, false, asks), asks.wants], [NamesKo.next_leader(), &""], "three, of any grade: no word of them")
+	check(asks.ready, "the armour then")
 	bag.remove(bag.slots.find_custom(func(s: ItemStack) -> bool: return s != null and s.id == &"potion_healing" and s.grade == ItemDB.Grade.FINE), 1)
 	check(Main.LEADER_POTIONS == 3 and Shop.price_of(&"potion_healing") > 0 and NamesKo.hold_out(&"potion_healing").contains("셋이면"), "as many as it says, and sold")
 	bag.add(&"potion_healing", 1)
@@ -1255,6 +1301,12 @@ func _check_both_told(main: Main, line: Callable) -> void:
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()], [NamesKo.next_herbs(0, 3), NamesKo.hint_herbs()]], "three potions: the herbs")
 	bag.add(Config.HERBALIST_MATERIAL_ITEM, Main.LEADER_HERBS)
 	check_eq(line.call(), [leader, ""], "all three: the leader")
+	var worn: ItemStack = bag.armor
+	bag.armor = null
+	bag.add(&"ore_copper", 1)  # no iron: with that his anvil comes first
+	check_eq(line.call(), [leader, NamesKo.HINT_COAT.format({"how": NamesKo.HOW_MORE.format({"of": NamesKo.item(&"ingot_iron"), "have": 0, "need": 2})})], "no armour, and some of it there: what is short yet")
+	bag.armor = worn
+	_without(bag, [&"ore_copper"])
 	_without(bag, [Config.HERBALIST_MATERIAL_ITEM])  # a mist takes them
 	check_eq([line.call(), line.call(NetSession.Role.CLIENT)], [[leader, ""], [leader, ""]], "spent: he is not sent for them again")
 	_without(bag, [&"potion_healing"])
@@ -1533,6 +1585,13 @@ func _check_recipe_note(main: Main) -> void:
 	said = shown(main)
 	check(said.size() == 1 and said[0].contains(NamesKo.item(Crafting.WORKBENCH)), "the first log: one note for its recipes (%s)" % [said])
 	clear_notes(main)
+	for id: StringName in [&"ore_iron", &"crystal_ice", &"crystal_fire"] as Array[StringName]:
+		p.inventory.add(id, 1)
+		PM.step_main(main, 1)
+		said = shown(main)
+		check_eq(said, PackedStringArray([NamesKo.NEW_RECIPE % "마법진 (작업대)"]) if id == &"crystal_ice" else PackedStringArray(),
+			"%s: of what the stations make only the circle is told, by the first crystal alone" % id)
+		clear_notes(main)
 
 
 ## night-7: the down screen's prompt and line say whether anyone could come.

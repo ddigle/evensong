@@ -5729,6 +5729,7 @@ func _update_next_step() -> void:
 		errand = _errand()
 		var gone: Array[StringName] = _stations_gone()
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
+			errand.silver = weapon_wanted(inv, player.class_id(), 2)
 			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
 				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)), _station_chests,
@@ -6051,8 +6052,12 @@ static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: V
 		return relic_step(inv)
 	match tier2_stage(inv, progress, map, relic_stored):
 		Tier2.ENTER:
+			if errand != null:
+				errand.tells = silver_way(inv, errand.silver, stores, map)
 			return PackedStringArray(["", NamesKo.next_enter2(way)])
 		Tier2.SAINT:
+			if errand != null:
+				errand.tells = silver_way(inv, errand.silver, stores, map)
 			return PackedStringArray(["", NamesKo.NEXT_SAINT])
 		Tier2.RAISE:
 			if gone.has(Crafting.RELIC):  # taken up again, or never made in this world
@@ -6122,6 +6127,7 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 	var potions: int = LEADER_POTIONS if there else inv.count_of(&"potion_healing")
 	if errand != null:
 		errand.ask(&"potion_healing" if potions < LEADER_POTIONS and errand.up else &"", true)
+		errand.ready = errand.up and errand.wants.is_empty()
 		var short: bool = inv.count_of(Config.HERBALIST_MATERIAL_ITEM) < errand.herbs
 		errand.herbs_had = errand.herbs_had or errand.herbs > 0 and not short
 		if errand.up and not there and short and not errand.herbs_had:
@@ -6131,13 +6137,27 @@ static func leader_step(inv: Inventory, there: bool, errand: Errand) -> String:
 	return NamesKo.next_leader(errand.way if errand != null else "", errand.deep if errand != null else "")
 
 
-## The better weapon of class `class_id` that bag `inv` never had any of (&"": it had one, or a better one still).
-static func weapon_wanted(inv: Inventory, class_id: String) -> StringName:
+## The weapon of `tier` of class `class_id` that bag `inv` never had any of (&"": it had one, or a better one still).
+static func weapon_wanted(inv: Inventory, class_id: String, tier: int = 1) -> StringName:
 	var own: StringName = Combat.class_weapon(class_id)
 	for id: StringName in inv.seen:
-		if Gear.tier(id) > 0 and Gear.base(id) == own:
+		if Gear.tier(id) >= tier and Gear.base(id) == own:
 			return &""
-	return StringName("%s_t1" % own)
+	return StringName("%s_t%d" % [own, tier])
+
+
+## What is told of silver to who never had the silver weapon `weapon` ("": he had, or up here not ore enough yet): down in its dungeon what its walls are good
+## for and how far he is with it; once he has enough, where to. An ore counts as its bar.
+static func silver_way(inv: Inventory, weapon: StringName, stores: Dictionary[StringName, Array], map: int) -> String:
+	var r: Crafting.Recipe = Crafting.recipe(weapon) if not weapon.is_empty() else null
+	if r == null:
+		return ""
+	var bars: Crafting.Ingredient = r.inputs[0]
+	var have: int = count_with(stores, weapon, inv, bars) + count_with(stores, bars.item, inv, Crafting.recipe(bars.item).inputs[0])
+	var down: bool = map == Config.MAP_DUNGEON2
+	if have >= bars.count:
+		return NamesKo.HINT_SILVER_ALL.format({"where": NamesKo.UP_ANVIL if down else NamesKo.station(Crafting.ANVIL), "weapon": NamesKo.with_key(NamesKo.item(weapon))})
+	return NamesKo.HINT_SILVER.format({"have": have, "need": bars.count}) if down else ""
 
 
 ## PROVISIONAL (docs/design/balance.md, the leader against each first gear: three help more than the weapon or the armour): the healing potions to
@@ -6329,8 +6349,11 @@ class Errand:
 	var herbs: int = 0
 	var herbs_had: bool = false  # once he had them all: neither line nor row speaks of them again (docs/design/life-first.md, ○)
 	var tells: String = ""
-	## While the merchant's potions are out: how he who has no armour comes by it (coat_way; "": he has some, or nothing towards it).
+	var silver: StringName = &""  # the silver weapon of his own he never had (weapon_wanted)
+	## While the merchant's potions are out, or once he has them (`ready`): how he who has no armour comes by it (coat_way; "": he has some, or nothing
+	## towards it).
 	var coat: String = ""
+	var ready: bool = false  # to the leader, and nothing of the merchant's asked for: he is up, with his potions
 	var in_turn: String = ""  # what the row says next, when it says two things by turns (Main._errand_hint): their plate is as wide as the wider needs
 
 	## The side the miner's line names: up here the dungeon's, down there the iron's.
@@ -6365,6 +6388,8 @@ class Errand:
 
 	func hint() -> String:
 		var potion: bool = wants == &"potion_healing"
+		if wants.is_empty() and ready and not coat.is_empty():
+			return NamesKo.HINT_COAT.format({"how": coat})
 		if wants.is_empty() or not up and not fell.has(wants):
 			return ""
 		if sold_out():
@@ -6457,14 +6482,15 @@ const HINT_TURN_TICKS: int = 8 * 60
 ## tell besides, the two by turns.
 func _errand_hint(e: Errand) -> String:
 	if e.wants.is_empty():
-		return e.tells
+		if e.tells.is_empty() and e.ready:
+			_look_for_coat(e)
+		return e.tells if not e.tells.is_empty() else e.hint()
 	if e.sold_out():
 		if e.must_wait() and not _guest():
 			var ticks: int = e.shop.back_in(world_collection())
 			e.back_in = ceili(ticks / (60.0 * Config.NET_TICK_RATE)) if ticks >= 0 else -1
 		elif e.up and e.wants == &"potion_healing":
-			_count_money(e, &"armor_t1")
-			e.coat = coat_way(player.inventory, _station_chests, e.shop.left_of(&"armor_t1") > 0, e.money, e.goods)
+			_look_for_coat(e)
 	elif e.up:
 		_count_money(e, e.wants)
 	if e.tells.is_empty():
@@ -6472,6 +6498,11 @@ func _errand_hint(e: Errand) -> String:
 	var second: bool = _ticks_run % (2 * HINT_TURN_TICKS) >= HINT_TURN_TICKS
 	e.in_turn = e.hint() if second else e.tells
 	return e.tells if second else e.hint()
+
+
+func _look_for_coat(e: Errand) -> void:
+	_count_money(e, &"armor_t1")
+	e.coat = coat_way(player.inventory, _station_chests, e.shop != null and e.shop.left_of(&"armor_t1") > 0, e.money, e.goods)
 
 
 ## Into `e`: his money, and if it does not pay for `item`, what would bring more.
@@ -6483,7 +6514,7 @@ func _count_money(e: Errand, item: StringName) -> void:
 	if _ticks_run - _worth_looked >= ERRAND_LOOK_TICKS or _worth_with != e.money:
 		_worth_looked = _ticks_run
 		_worth_with = e.money
-		_worth = Vector3i(sells_for(inv, sale_day(), e.herbs if e.wants == &"potion_healing" else 0), 0, mini(Shop.pays_for(&"wild_healing"), Shop.still_buys(&"wild_healing", sale_day())))
+		_worth = Vector3i(sells_for(inv, sale_day(), e.herbs if e.ready or e.wants == &"potion_healing" else 0), 0, mini(Shop.pays_for(&"wild_healing"), Shop.still_buys(&"wild_healing", sale_day())))
 		if range(inv.size()).any(func(i: int) -> bool: return inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == Forest.AXE):
 			_worth.y = mini(Config.TREE_LOGS * Shop.pays_for(&"log"), Shop.still_buys(&"log", sale_day()))
 	e.goods = _worth.x
@@ -6820,7 +6851,7 @@ static func count_any(inv: Inventory, ing: Crafting.Ingredient) -> int:
 ## most: a craft takes from one's). Only of what the bag has held: before that the station lists no row for it (Crafting.unlocked).
 static func count_with(stores: Dictionary[StringName, Array], output: StringName, inv: Inventory, ing: Crafting.Ingredient) -> int:
 	var stored: int = 0
-	var r: Crafting.Recipe = Crafting.recipe(output) if not stores.is_empty() and ing.items().any(inv.has_seen) else null
+	var r: Crafting.Recipe = Crafting.recipe(output) if not stores.is_empty() and ing.items().any(func(id: StringName) -> bool: return Crafting.knows(inv, id)) else null
 	if r != null and stores.has(r.station):
 		for near: Array[WorldData.Chest] in stores[r.station]:
 			stored = maxi(stored, Crafting.chests_have(ing, near))
@@ -6828,7 +6859,9 @@ static func count_with(stores: Dictionary[StringName, Array], output: StringName
 
 
 ## playtest start-1: a hand recipe the bag's things just unlocked says so once (a loaded character and a guest know their own: FreshRows.look). Those of
-## the stations wait there: beside one the prompt counts them, and its window marks them.
+## the stations wait there: beside one the prompt counts them, and its window marks them. But the circle, which a first crystal brings: nothing else says
+## what that is for before he looks at its card (docs/design/gear.md).
+const CIRCLE_ROW: StringName = &"magic_circle"
 func _note_new_recipes(inv: Inventory) -> void:
 	var fresh: Array[Crafting.Recipe] = fresh_rows.look(inv, player.class_id())
 	if fresh.is_empty():
@@ -6839,6 +6872,8 @@ func _note_new_recipes(inv: Inventory) -> void:
 	for r: Crafting.Recipe in fresh:
 		if r.station == Crafting.HAND:
 			by_hand.append(NamesKo.recipe_label(r))
+		elif r.id == CIRCLE_ROW:
+			by_hand.append(NamesKo.AT_STATION % [NamesKo.recipe_label(r), NamesKo.station(r.station)])
 	if not by_hand.is_empty():
 		hud.note(NamesKo.NEW_RECIPE % " · ".join(by_hand))
 

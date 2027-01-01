@@ -6,7 +6,12 @@ const TIMES: int = 4
 const PAIRS: Dictionary[String, String] = {"res://art/hd2d/props.png": "res://art/hd2d/props_fine.png", "res://art/hd2d/dungeon.png": "res://art/hd2d/dungeon_fine.png"}
 
 
+## The models with pictures of their own in the fine sheet (hd2d-props/src/dots.py).
+const DRAWN: Array[StringName] = [&"relic_bench", &"magic_circle"]
+
+
 func run() -> Array[String]:
+	_check_drawn()
 	for was: String in PAIRS:
 		_check_same(was, PAIRS[was])
 	_check_walls()
@@ -26,17 +31,59 @@ func run() -> Array[String]:
 	return failures
 
 
+## What a model has only in the fine sheet is not to be seen in the other, so the older look is as it was; and what shines of it is of that kind: the round of light
+## by the candle, the lines of the circle.
+func _check_drawn() -> void:
+	var old: Image = LightGen.to_rgba8((load("res://art/hd2d/props.png") as Texture2D).get_image())
+	var now: Image = LightGen.to_rgba8((load("res://art/hd2d/props_fine.png") as Texture2D).get_image())
+	for id: StringName in DRAWN:
+		var arr: Array = Solids3D.mesh(String(id), "props").surface_get_arrays(0)
+		var shines: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
+		var index: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var rects: Array[Rect2i] = _patches(id, old.get_size())
+		var only: int = 0
+		var lit: int = 0
+		for i: int in rects.size():
+			if not old.get_region(rects[i]).is_invisible():
+				check_eq(shines[index[i * 3]].y, 0.0, "%s: nothing shines in the older look" % id)
+			elif not now.get_region(Rect2i(rects[i].position * TIMES, rects[i].size * TIMES)).is_invisible():
+				only += 1
+				lit += int(shines[index[i * 3]].y > 0.0)
+		check(only > 0 and lit > 0, "%s: %d pieces of its own, %d of them shine" % [id, only, lit])
+
+
+## Where each triangle of model `id` has its picture (px of the older sheet).
+func _patches(id: StringName, sheet: Vector2i) -> Array[Rect2i]:
+	var arr: Array = Solids3D.mesh(String(id), "props").surface_get_arrays(0)
+	var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var index: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var out: Array[Rect2i] = []
+	for i: int in range(0, index.size(), 3):
+		var r: Rect2 = Rect2(uv[index[i]] * Vector2(sheet), Vector2.ZERO).expand(uv[index[i + 1]] * Vector2(sheet)).expand(uv[index[i + 2]] * Vector2(sheet))
+		var from: Vector2i = Vector2i((r.position + Vector2(0.01, 0.01)).floor())
+		out.append(Rect2i(from, Vector2i((r.end - Vector2(0.01, 0.01)).ceil()) - from))
+	return out
+
+
 ## Four times as large, and each dot of a px has the colour of it or of one beside it: the picture is the same, and so is its outline.
 func _check_same(was: String, now: String) -> void:
 	var a: Image = LightGen.to_rgba8((load(was) as Texture2D).get_image())
 	var b: Image = LightGen.to_rgba8((load(now) as Texture2D).get_image())
 	if not check_eq(b.get_size(), a.get_size() * TIMES, "%s: its size" % now.get_file()):
 		return
+	var own_picture: BitMap = BitMap.new()
+	own_picture.create(a.get_size())
+	if was.ends_with("props.png"):
+		for id: StringName in DRAWN:
+			for r: Rect2i in _patches(id, a.get_size()):
+				own_picture.set_bit_rect(r.grow(1).intersection(Rect2i(Vector2i.ZERO, a.get_size())), true)
 	var odd: int = 0
 	var other: int = 0
 	var cut: int = 0
 	for y: int in range(1, a.get_height() - 1):
 		for x: int in range((y * 3) % 7 + 1, a.get_width() - 1, 7):
+			if own_picture.get_bit(x, y):
+				continue
 			var own: Color = a.get_pixel(x, y)
 			for k: int in 4:
 				var c: Color = b.get_pixel(x * TIMES + (k * 5 + x) % TIMES, y * TIMES + k)

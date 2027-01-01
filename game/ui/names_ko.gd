@@ -1146,6 +1146,10 @@ const HOW_PRICE: String = "상인에게 {price}닢씩"
 const HINT_POTIONS_OUT: String = "상인의 물약이 다 팔렸습니다 · 없이 가도 됩니다"
 ## Instead of that, to who has no armour and something towards it (Main.coat_way). PROVISIONAL words, as the two ways after it.
 const HINT_COAT: String = "철 갑옷이면 덜 아픕니다 · {how}"  # shorter than LACKS_ARMOR: what the bag brings may have three figures
+## Under the saint's line down there, and under the way to her: what silver is for, to who never had a silver weapon of his own (Main.silver_way). PROVISIONAL words.
+const HINT_SILVER: String = "이곳 벽의 은광석으로 은 장비를 만듭니다 · {have}/{need}"
+const HINT_SILVER_ALL: String = "은이 모였습니다 · {where}에서 {weapon}"
+const UP_ANVIL: String = "지상의 모루"
 const HOW_ANVIL: String = "모루에서"
 const HOW_MORE: String = "{of} {have}/{need}"
 const HINT_OUT: String = "상인의 것은 다 팔렸습니다"  # there is another way to it
@@ -1172,6 +1176,7 @@ const NEXT_SAINT: String = "타락한 던전의 타락한 성자 쓰러뜨리기
 const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
 const NEW_RECIPE: String = "새 제작법 · %s"
+const AT_STATION: String = "%s (%s)"  # the circle, which the first crystal brings: no other station's rows are told of from afar
 ## Under the down bars: nobody else on the map, or someone who could come, or a rose window's light over him that gets him up; the revive bar's
 ## label; F held while down.
 const DOWN_ALONE: String = "곁에 아무도 없습니다"

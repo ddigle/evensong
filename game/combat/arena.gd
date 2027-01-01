@@ -4835,11 +4835,7 @@ func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[B
 ## Audit 1211: nothing between = Combat.ground_clear (a middle left at feet flush on a wall's line, or a player standing there, still counts).
 func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: bool = false) -> void:
 	for p: Player in players:
-		if not p.vitals.alive() or p.sim_position.distance_to(fire.pos) > fire.radius:
-			continue
-		if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
-			continue
-		if not Combat.ground_clear(data, fire.pos, p.sim_position):
+		if not p.vitals.alive() or not _burns_at(fire, p.sim_position):
 			continue
 		var pid: int = p.get_instance_id()
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
@@ -4859,6 +4855,16 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 		p.struck_by(StringName(key), ev)
 		if ev & PlayerSim.DOWNED:
 			count("downed")
+
+
+func _burns_at(fire: Fire, feet: Vector2) -> bool:
+	return feet.distance_to(fire.pos) <= fire.radius and (Config.HERETIC_ENTERS_LIGHT or not in_light(feet)) and Combat.ground_clear(data, fire.pos, feet)
+
+
+## Whether `p` stands in a fire or a pool that will hurt him and have him reel (a pool has not who is steady, Gear.steady).
+func burns(p: Player) -> bool:
+	return fires.any(func(f: Fire) -> bool: return _burns_at(f, p.sim_position)) or not (p.gear_on and Gear.steady(p.inventory)) \
+			and pools.any(func(f: Fire) -> bool: return not f.rising() and _burns_at(f, p.sim_position))
 
 
 ## 2-3 (BossFight._step_bolt adapted): one tick of a crossbow bolt: its speed in steps of at most Config.SHOT_STEP_PX; a tile that stops a
