@@ -4,17 +4,17 @@ extends Node3D
 ## he may stand anywhere on his own tile: it leaves the spout where his sheet says that is (TallSheet's "muzzle" of "watering") and comes down in the middle of the tile. With no
 ## such sheet there is none. What flies up as the tile gets wet is Debris3D's; it comes while this still falls.
 
-## The ticks before and after the one it lands on that it leaves the spout: about as long as he holds the can low (○). PROVISIONAL (by eye): how long it falls, and
+## The ticks before and after the one it lands on that it leaves the spout: as long as he holds the can low (○), less what the last of it takes to come down. PROVISIONAL (by eye): how long it falls, and
 ## what it throws up where it comes down takes of that.
 const BEFORE: int = 12
-const AFTER: int = 11
+const AFTER: int = 9
 const FALLS: float = 8.0
 const HOPS: float = 0.4
-## PROVISIONAL (by eye): how many threads, how far (units) the outer ones come down from the middle, the drops of each on its way, and how many pour at a time.
+## PROVISIONAL (by eye): how many threads, how far (units) the outer ones come down from the middle, and the drops of each on its way.
 const THREADS: int = 3
 const APART: float = 0.11
 const DROPS: int = 20
-const MOST: int = 4
+const MOST: int = Config.MAX_PLAYERS
 ## IMPL: how far (units) toward the camera it is drawn when it goes that way: a figure's card is half a unit before his feet (card.gdshader).
 const BEFORE_HIM: float = 0.6
 
@@ -51,7 +51,7 @@ func setup(ground: Ground3D) -> void:
 func follow(folk: Array[Player]) -> void:
 	drops.clear()
 	for p: Player in folk:
-		if drops.size() < MOST * THREADS * DROPS and p.character.is_visible_in_tree():
+		if drops.size() + THREADS * DROPS <= MOST * THREADS * DROPS and p.character.is_visible_in_tree():
 			_pours(p)
 	_all.visible_instance_count = drops.size()
 	for i: int in drops.size():
@@ -77,7 +77,7 @@ static func far(i: int, tick: float, land: int) -> float:
 
 func _pours(p: Player) -> void:
 	var him: Character = p.character
-	if him.action != RigData.Anim.WATERING or him.tall == null or him.tick < 0:
+	if him.action != RigData.Anim.WATERING or him.tall == null or him.tick < 0 or him.tall.seen_move() != &"watering":  # else it is a weapon's end that his picture tells of
 		return
 	var from: Vector3 = Sent.leaves(p.get_instance_id(), false) if him.tall.muzzle() != Vector2.INF else Vector3.INF
 	if from == Vector3.INF:
@@ -85,6 +85,7 @@ func _pours(p: Player) -> void:
 	var land: int = him.land if him.land > 0 else RigData.frame_count(RigData.Anim.WATERING) * Config.ACTION_FRAME_TICKS * 5 / 8
 	var middle: Vector2 = (Vector2(cell_of(p)) + Vector2(0.5, 0.5)) * Config.TILE
 	var spout: Vector3 = _ground.at(Vector2(from.x, from.y), from.z * MapCam.now.rise)
+	spout.y += _ground.at(p.sim_position).y - _ground.at(Vector2(from.x, from.y)).y  # his picture stands on the ground at his feet
 	var down: Vector3 = _ground.at(middle)
 	var right: Vector3 = MapCam.now.turned(Vector3.RIGHT)
 	var near: float = BEFORE_HIM if MapCam.now.in_picture(middle - p.sim_position).y > -1.0 else 0.0

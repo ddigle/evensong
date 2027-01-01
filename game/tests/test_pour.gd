@@ -53,11 +53,21 @@ func _check_time(p: Player, pour: Pour3D) -> void:
 	for tick: int in range(0, 48):
 		var many: int = _at(p, pour, tick).size()
 		most = maxi(most, many)
-		if tick < land - Pour3D.BEFORE - 1 or tick > land + Pour3D.AFTER + ceili(Pour3D.FALLS * (1.0 + Pour3D.HOPS)):
-			check_eq(many, 0, "tick %d: none yet, or none any more" % tick)
+		if tick < land - Pour3D.BEFORE - 1:
+			check_eq(many, 0, "tick %d: none yet" % tick)
 		elif tick >= land and tick <= land + Pour3D.AFTER:
 			check(many > Pour3D.DROPS, "tick %d: it runs (%d)" % [tick, many])
 	check(most <= Pour3D.THREADS * Pour3D.DROPS, "no more than there is room for")
+	var in_air: int = 0
+	for d: Pour3D.Drop in pour.drops:
+		in_air += int(d.at.y > 0.3)
+	check_eq(in_air, 0, "as he is done none is still on its way down")
+	var all: Array[Player] = []
+	for i: int in Config.MAX_PLAYERS + 1:
+		all.append(p)
+	_at(p, pour, land)
+	pour.follow(all)
+	check(pour.drops.size() <= Pour3D.MOST * Pour3D.THREADS * Pour3D.DROPS and pour.drops.size() > most * (Config.MAX_PLAYERS - 1), "room for all nine (%d)" % pour.drops.size())
 	p.start_action(RigData.Anim.HOE, Farming.HOE)
 	check(_at(p, pour, 30).is_empty(), "a hoe: none")
 
@@ -72,7 +82,12 @@ func _check_ways(p: Player, pour: Pour3D, ground: Ground3D) -> void:
 				p.start_action(RigData.Anim.WATERING, Farming.WATERING_CAN)
 				p.action_cell = to if told else Vector2i.ZERO
 				p.facing = facing
-				p.shown.aims(Vector2(Aim.SECTOR_OFFSETS[side]), facing)
+				if told:  # he clicked near the tile's edge: seen from his chest that is the next way
+					p.action_aim = Combat.aim_code(Vector2(Aim.SECTOR_OFFSETS[(side + 1) % 8]))
+					p.look_on(NetProtocol.InputFrame.new(0, Vector2i.ZERO))
+					check_eq(p.shown.sector, side, "way %d: the can points at the tile, and so do others see it" % side)
+				else:
+					p.shown.aims(Vector2(Aim.SECTOR_OFFSETS[side]), facing)
 				check_eq(Pour3D.cell_of(p), to, "way %d, told %s: his tile" % [side, told])
 				var middle: Vector3 = ground.at((Vector2(to) + Vector2(0.5, 0.5)) * Config.TILE)
 				var first: Pour3D.Drop = null

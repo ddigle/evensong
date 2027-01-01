@@ -16,6 +16,7 @@ void vertex() {
 	stands = flat_px(at);
 	vec4 m = PROJECTION_MATRIX * VIEW_MATRIX * vec4(at, 1.0);
 	vec4 near = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(at, 1.0) + vec4(0.0, 0.0, INSTANCE_CUSTOM.z, 0.0));
+	VERTEX = vec3(0.0);    // lit as where it is
 	foot = floor((m.xy / m.w * 0.5 + 0.5) * VIEWPORT_SIZE);
 	float up = sign(PROJECTION_MATRIX[1][1]);    // the picture may be drawn upside down
 	POSITION = vec4((foot + 0.5 + vec2(UV.x - 0.5, up * ((1.0 - UV.y) * drop.x - 0.5))) / VIEWPORT_SIZE * 2.0 - 1.0, near.z / near.w, 1.0);
