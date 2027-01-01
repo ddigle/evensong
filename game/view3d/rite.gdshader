@@ -90,8 +90,8 @@ float in_dots(vec2 p) {
 	} else {
 		float front = grow * reach;
 		float n = hash2(vec2(floor(round_ * 130.0), 3.0)) * 0.6 + hash2(vec2(floor(round_ * 420.0), 9.0)) * 0.4;    // streaks that it leaves behind it
-		float tail = (front - r) / (reach * (0.1 + 0.34 * n));
-		a = step(0.0, tail) * max(ceil((1.0 - tail) * 4.0) * 0.14, 0.0);
+		float tail = (front - r) / (reach * (0.06 + 0.34 * n));
+		a = step(0.0, tail) * max(ceil((1.0 - tail) * 4.0) * 0.115, 0.0);
 		a = max(a, step(front - 2.0 * one, r) * step(r, front));
 		a += floor(flash * (1.0 - grow) * (1.0 - grow) * 16.0 + 0.5) / 16.0 * step(r, reach);
 	}
