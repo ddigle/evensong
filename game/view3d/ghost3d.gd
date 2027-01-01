@@ -96,6 +96,16 @@ func place() -> Rect2i:
 	return build.tiles() if build.is_visible_in_tree() else Rect2i()
 
 
+## Where the grass lies down for it (Decor3D.press: by any number that is no instance's), as it will be gone once that stands there: the middles of its tiles. It goes
+## with him from tile to tile, so a number is a tile's turn and not its place.
+func under() -> Dictionary[int, Vector2]:
+	var out: Dictionary[int, Vector2] = {}
+	var tiles: Rect2i = place() if MapCam.now.dotted else Rect2i()
+	for i: int in tiles.get_area():
+		out[-1 - i] = (Vector2(tiles.position + Vector2i(i % tiles.size.x, i / tiles.size.x)) + Vector2.ONE / 2.0) * Config.TILE
+	return out
+
+
 ## What gives way to a warning (Flat3D.tell_signs).
 func told() -> Array[ShaderMaterial]:
 	var out: Array[ShaderMaterial] = []

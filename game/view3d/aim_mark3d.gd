@@ -318,7 +318,7 @@ static func corners(high: PackedFloat32Array, tiles: Vector2i = Vector2i.ONE) ->
 	return out
 
 
-## `spot`: half as wide as the spot in its middle (dots; 0: none). `rimmed`: all of it is as bright as the corners and has a dark edge.
+## `spot`: half as wide as the spot in its middle (dots; 0: none). `rimmed`: all of it is as bright as the corners, two dots thick, and has a dark edge.
 static func tile_picture(to: PackedVector2Array, spot: int = 0, rimmed: bool = false) -> Image:
 	var half: Vector2i = Vector2i.ONE * 2
 	for c: Vector2 in to:
@@ -328,6 +328,7 @@ static func tile_picture(to: PackedVector2Array, spot: int = 0, rimmed: bool = f
 		for d: Vector2i in line(Vector2i(to[i]), Vector2i(to[(i + 1) % 4])):
 			for by: Vector2i in SIDES:
 				img.set_pixelv(half + d + by, ON_EDGE)
+				img.set_pixelv(half + d + by + Vector2i.DOWN, ON_EDGE)
 	for pass_: int in 2:  # the corners over the lines
 		for i: int in 4:
 			var from: Vector2i = Vector2i(to[i])
@@ -336,6 +337,8 @@ static func tile_picture(to: PackedVector2Array, spot: int = 0, rimmed: bool = f
 				var near: int = mini(n, dots.size() - 1 - n)
 				if pass_ == 0 or near < CORNER or rimmed:
 					img.set_pixelv(half + dots[n], ON_LINE if pass_ == 0 else ON_BRIGHT)
+					if rimmed:
+						img.set_pixelv(half + dots[n] + Vector2i.DOWN, ON_BRIGHT)
 	if spot > 0:
 		for d: Vector2i in oval(spot * 2 + 1, spot + 1):
 			img.set_pixelv(half + d, ON_EDGE)

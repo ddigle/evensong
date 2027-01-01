@@ -37,24 +37,30 @@ func _check_ghost(dotted: bool) -> void:
 			var red: float = seen.get_shader_parameter(&"refused")
 			check_eq(red, 0.0 if may else 1.0, "red where it may not stand")
 			check_eq(g.told().size(), 1 if dotted else 0, "it gives way to warnings")
+			var mids: Array[Vector2] = []
+			for i: int in g.place().size.y if dotted else 0:
+				mids.append((Vector2(AT + Vector2i(0, i)) + Vector2.ONE / 2.0) * Config.TILE)
+			check_eq(g.under().values(), mids, "the grass lies down on its tiles")
 			if dotted:
 				check(AimMark3D.TURN < first.render_priority and first.render_priority < seen.render_priority and seen.render_priority < 26, "after the outline, before the names over all")
 	build.show_at(Building.STONE_FLOOR, AT, true)
 	g.follow(0)
 	check(not g.shown.visible and g.place() == Rect2i(AT, Vector2i.ONE), "a floor piece does not stand")
-	_check_laid(g, [AT] as Array[Vector2i] if dotted else [] as Array[Vector2i], "a floor piece")
+	var one: Array[Vector2i] = [AT]
+	var none: Array[Vector2i] = []
+	_check_laid(g, one if dotted else none, "a floor piece")
 	var bad: Array[Vector2i] = [AT, AT + Vector2i(1, 0)]
 	var bench: Rect2i = Rect2i(AT, WorldItems.footprint_of(WorldData.PLACEABLE_WORKBENCH))
 	build.show_station(WorldData.PLACEABLE_WORKBENCH, bench, false, bad)
 	g.follow(0)
 	check(g.shown.visible and g.place() == bench and not g.may(), "a bench on its tiles")
-	_check_laid(g, bad if dotted else [] as Array[Vector2i], "what is in its way")
+	_check_laid(g, bad if dotted else none, "what is in its way")
 	build.show_station(WorldData.PLACEABLE_WORKBENCH, bench, true, [] as Array[Vector2i])
 	g.follow(0)
 	_check_laid(g, [] as Array[Vector2i], "nothing in its way")
 	build.hide_ghost()
 	g.follow(0)
-	check(not g.place().has_area() and not g.shown.visible, "put away")
+	check(not g.place().has_area() and not g.shown.visible and g.under().is_empty(), "put away")
 	altar.show_at(Rect2i(AT, Vector2i(3, 2)), true)
 	check(g.place() == altar.rect and g.may(), "the altar in his arms")
 	g.leave()
