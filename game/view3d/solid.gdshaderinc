@@ -2,7 +2,7 @@
 #include "window.gdshaderinc"
 global uniform vec3 hero;
 global uniform float gale;    // the wind over the ordinary (Weather)
-instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it; 2: it stands by itself, and the hole is no larger than he is (Cards3D._veils)
+instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it; 2: it stands by itself, and the hole is no larger than he is, and between them on its way (Cards3D._open_wide)
 instance uniform float thin = 1.0;    // a tree with an enemy behind it: how much of it is drawn
 instance uniform float tree_tall = 0.0;    // a tree: how high its model is (units); else 0
 // Where its middle is (z: the models stand on the back edge of their tile), PROVISIONAL (by eye): so far round it what is seen of a tree is its trunk; up to where that is
@@ -63,7 +63,8 @@ float open_at(vec3 w, vec3 at, vec3 cam) {
 		return window_at(w, cam, hero);
 	}
 	if (tree_tall <= 0.0) {
-		return veils > 1.5 ? body_at(w, cam, hero) : wall_at(w, cam, hero);
+		float by = wall_at(w, cam, hero);
+		return veils > 1.0 ? mix(by, body_at(w, cam, hero), veils - 1.0) : by;
 	}
 	vec2 aside = at.xz - vec2(0.0, TRUNK.x);    // (a tree that stands is not turned)
 	bool stem = length(aside) < TRUNK.y && at.y < TRUNK.w;

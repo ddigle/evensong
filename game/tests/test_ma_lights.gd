@@ -268,7 +268,21 @@ func _check_others(view: View3D, w: GameWorld, bench: Rect2i, at: Vector2) -> vo
 		var box: AABB = (c.body.transform * c.body.mesh.get_aabb()).grow(0.5 * Ground3D.PX)
 		check(box.has_point(c.wicks[0]) and box.has_point(c.wicks[1]) and box.has_point(c.wicks[2]), "on it")
 		check_eq(c.body.get_instance_shader_parameter(&"veils"), 2.0, "who stands behind it is seen through a hole no larger than he is")
-		check(FileAccess.get_file_as_string("res://view3d/solid.gdshaderinc").contains("veils > 1.5 ? body_at("), "which is what the shader makes of a 2")
+		check(FileAccess.get_file_as_string("res://view3d/solid.gdshaderinc").contains("mix(by, body_at(w, cam, hero), veils - 1.0)"), "which is what the shader makes of a 2")
+		var behind: Vector2 = c.node.position + MapCam.now.on_map(Vector2(0.0, -14.0))
+		var foe: HereticSim = view.main.arena_here().spawn_heretic(behind + MapCam.now.on_map(Vector2(20.0, 0.0)), HereticSim.HOUND)
+		await await_frames(3)
+		var was: Vector2 = view.cards.hero_at
+		for row: Array in [[behind, 1.0], [behind + MapCam.now.on_map(Vector2(-60.0, 0.0)), 2.0], [behind, 1.0]]:
+			view.cards.hero_at = row[0]
+			view.cards._open_wide(c, c.node.position, 1.0)
+			check_eq(c.body.get_instance_shader_parameter(&"veils"), row[1], "as wide as a wall's while a foe is behind it beside him (%s)" % [row])
+		view.main.arena_here().heretics.erase(foe)
+		await await_frames(3)
+		view.cards.hero_at = behind
+		view.cards._open_wide(c, c.node.position, 1.0)
+		check_eq(c.opens, 2.0, "and no wider once that is gone")
+		view.cards.hero_at = was
 		check_eq(view.cards._veils(BoxMesh.new()), 0.0, "what is low has none")
 		check(c.wicks[0].dot(right) < c.wicks[2].dot(right) and c.wicks[2].dot(right) < c.wicks[1].dot(right) and c.wicks[2].y > c.wicks[0].y + 0.3, "two beside and one over them")
 

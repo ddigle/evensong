@@ -173,6 +173,7 @@ class Card:
 	var there: float = 1.0  # card.gdshader's
 	var fore: float = 0.0  # too
 	var whole: float = 0.0  # too
+	var opens: float = 0.0  # a solid's: solid.gdshaderinc's `veils` (_open_wide)
 	var veils: bool = false  # a foe's: he hides this machine's player (_veil), and how much of him inside his outline is drawn for it
 	var veil: float = 1.0
 	var hid_for: float = 0.0  # ticks
@@ -222,6 +223,8 @@ const HIDES: float = 0.6
 const HIDES_STILL: float = 0.45
 ## And for so many ticks on end: a hound that only leaps past before him hides him for 1 to 7, and blinked at each leap (measured).
 const HIDES_TICKS: float = 8.0
+## PROVISIONAL (by eye): a foe so near the player (px) is seen through what stands by itself before both (_open_wide).
+const FOE_BESIDE: float = 48.0
 ## PROVISIONAL (by eye, on a film of a hound on him: at 0.55 it was still faint): so much of him is drawn then, and all of his outline. A boss's VillageView.BEHIND_ALPHA without one left of a hound
 ## no more than dots strewn over the stones.
 const VEIL: float = 0.7
@@ -630,7 +633,8 @@ func _show_body(c: Card) -> void:
 		var px: Vector2 = is_a[1]
 		var file: String = is_a[3]
 		c.body.mesh = Solids3D.cold(key, file) if Flames3D.draws() and BURNS_ITSELF.has(key) else Solids3D.mesh(key, file)
-		c.body.set_instance_shader_parameter(&"veils", _veils(c.body.mesh))
+		c.opens = _veils(c.body.mesh)
+		c.body.set_instance_shader_parameter(&"veils", c.opens)
 		c.body.set_instance_shader_parameter(&"veins", 1.0 if String(key).begins_with("pillar_saint") else 0.0)
 		_give_wheel(c, key)
 		var how: int = is_a[2]
@@ -669,6 +673,18 @@ func _give_wheel(c: Card, key: StringName) -> void:
 func _turn_wheel(c: Card, delta: float) -> void:
 	c.turned = fposmod(c.turned + delta * lerpf(WHEEL_SPEED, WHEEL_GALE, solids.wind if solids != null else 0.0), TAU)
 	c.wheel.basis = Basis.from_scale(Vector3.ONE / c.body.scale) * Basis(Vector3.BACK, -c.turned)
+
+
+## The hole in solid `c`, which stands by itself at `at`: as wide as a wall's while a foe is behind it beside this machine's player, or that foe came out of the stone.
+func _open_wide(c: Card, at: Vector2, delta: float) -> void:
+	var to: float = 2.0
+	if at.distance_to(hero_at) < FOE_BESIDE * 2.0:
+		for foe: Vector2 in foes_at():
+			if foe.distance_to(hero_at) < FOE_BESIDE and MapCam.now.in_picture(foe - at).y < 0.0:
+				to = 1.0
+	if to != c.opens:
+		c.opens = move_toward(c.opens, to, VillageView.BEHIND_STEP * Config.NET_TICK_RATE * delta)
+		c.body.set_instance_shader_parameter(&"veils", c.opens)
 
 
 ## solid.gdshaderinc's `veils` of solid `m`, which stands by itself: 0 if it is too low to hide who stands behind it, else 2, a hole as large as he is and no larger.
@@ -977,6 +993,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.body != null:
 			c.body.visible = true
 			_show_body(c)
+			if c.opens > 0.0 and MapCam.now.dotted:
+				_open_wide(c, at, delta)
 			if c.wheel != null:
 				_turn_wheel(c, delta)
 			if _alone(c):
