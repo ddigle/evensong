@@ -1092,6 +1092,8 @@ func tell_draw(frame: NetProtocol.InputFrame) -> void:
 func look_on(frame: NetProtocol.InputFrame) -> void:
 	if vitals.dashing():
 		shown.aims(Vector2(vitals.dash_dir), facing)
+	elif action_anim == RigData.Anim.WATERING:  # a tile is found from his feet, a blow's way from his chest: the can points at what gets wet
+		shown.aims(Vector2(action_cell - Aim.feet_cell(sim_position)), facing)
 	elif action_anim >= 0:
 		shown.aims(Combat.aim_vector(action_aim), facing)
 	elif _aim_input:

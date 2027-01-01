@@ -16,7 +16,7 @@ instance uniform vec4 cell : instance_index(0);    // x, y, w, h in px of the sh
 instance uniform float rim : instance_index(1) = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
 instance uniform float there : instance_index(2) = 1.0;    // how much of it is drawn: less where someone stands behind it
 instance uniform vec2 veil : instance_index(13) = vec2(1.0, 0.0);    // a foe before the player (Cards3D._veil): how much of him inside his outline is drawn, below this row of his cell (px)
-instance uniform float gone : instance_index(3) = 0.0;    // a corpse: how far it has fallen to ash
+instance uniform float gone : instance_index(3) = 0.0;    // a corpse: how far it has fallen to ash; below 0: how much is still wanting of who comes
 instance uniform vec2 own : instance_index(5) = vec2(0.0);    // how much its own colours shine: by the night, and by whatever light (4 is foot.gdshaderinc's)
 instance uniform float calm : instance_index(6) = 1.0;    // how much of the light that falls on it it takes: a player's and a heretic's less, by the lamps round him (View3D.calm)
 instance uniform vec3 body : instance_index(7) = vec3(0.0);    // the light it has of itself, the same all over it: a player's in a wide dungeon (View3D.bears)
@@ -176,15 +176,16 @@ void fragment() {
 	if (!IN_SHADOW_PASS && bit_of > veil.x && UV.y * box.w >= veil.y && !outline(ivec2(bare), ivec4(box))) {
 		discard;
 	}
-	if (gone > 0.0) {    // px by px, a figure of fine ones a flake at a time, the upper ones first
+	if (gone != 0.0) {    // px by px, a figure of fine ones a flake at a time, the upper ones first
 		vec2 bit = floor(px) - box.xy;
 		float grit = fract(sin(dot(bit, vec2(12.99, 78.23))) * 43758.5);
 		bool lumps = look_dots > 1.5 && as_far > 0.0 && coarse <= 0.0;
-		float last = (lumps ? 0.15 * grit + 0.6 * flakes(bit / FLAKE) : 0.75 * grit) + 0.25 * bit.y / box.w;
-		if (last < gone) {
+		float lump = lumps ? 0.2 * grit + 0.8 * flakes(bit / FLAKE) : grit;
+		float last = mix(lump, bit.y / box.w, gone < 0.0 ? 0.7 : 0.25);    // who comes stands on his feet first: his head hung in the air before them
+		if (last < abs(gone)) {
 			discard;
 		}
-		c.rgb = mix(c.rgb, vec3(0.19, 0.17, 0.17), smoothstep(0.35, 0.0, last - gone) * min(gone * 6.0, 1.0));
+		c.rgb = mix(c.rgb, vec3(0.19, 0.17, 0.17), smoothstep(0.35, 0.0, last - gone) * clamp(gone * 6.0, 0.0, 1.0));
 	}
 	if (many && box.x < fine_from) {
 		c.rgb = leafy(c.rgb);

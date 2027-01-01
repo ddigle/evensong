@@ -8,6 +8,7 @@ global uniform float shine;
 uniform sampler2D sheet : source_color, filter_nearest, repeat_disable;
 instance uniform vec4 cell : instance_index(0);    // the same places as in card.gdshader: one mesh has them both
 instance uniform float there : instance_index(2) = 1.0;    // card.gdshader's
+instance uniform float gone : instance_index(3) = 0.0;    // too: below 0, so much is still wanting of who comes
 instance uniform vec3 brand : instance_index(8) = vec3(0.0);    // too
 
 void vertex() {
@@ -23,7 +24,7 @@ void fragment() {
 	vec2 size = vec2(textureSize(sheet, 0));
 	vec2 px = clamp(UV * cell.zw, vec2(0.01), cell.zw - 0.01) + cell.xy;
 	vec4 c = coarse > 0.0 ? finer(sheet, px, ivec4(cell)) : textureLod(sheet, px / size, 0.0);
-	float night = smoothstep(1.0, 1.9, shine) * brand.z * there;
+	float night = smoothstep(1.0, 1.9, shine) * brand.z * there * (1.0 + min(gone, 0.0));
 	if (c.a < 0.5 || night < 0.01) {
 		discard;
 	}

@@ -49,6 +49,7 @@ const ON: Dictionary[String, Array] = {
 	"res://view3d/our_blow.gdshader": [On.CLOTH],
 	"res://view3d/our_ring.gdshader": [On.CLOTH],
 	"res://view3d/pool.gdshader": [On.CLOTH],
+	"res://view3d/pour.gdshader": [On.ENGINE],
 	"res://view3d/prints.gdshader": [On.CLOTH],
 	"res://view3d/raise_light.gdshader": [On.ENGINE],
 	"res://view3d/raise_ring.gdshader": [On.CLOTH],

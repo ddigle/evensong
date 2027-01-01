@@ -127,6 +127,7 @@ class Card:
 	var fine_find: bool = false  # FineFinds',
 	var fine_plant: bool = false  # FinePlants', or
 	var fine_drop: bool = false  # FineDrops', and in which look that was asked
+	var of_tile: bool = false  # it belongs to a tile (foot_on)
 	var fallen: Texture2D  # what it shows of a thing somebody dropped there (FineDrops.dropped), and its glint
 	var glint: MeshInstance3D
 	var dots_of: MapCam
@@ -459,6 +460,7 @@ func _dress(n: Node2D) -> void:
 	add_child(c.mesh)
 	_of[n] = c
 	if c.plain:
+		c.of_tile = n.name.begins_with("Crop_") or n.name.begins_with("Gather_") or n.name.begins_with("Waystone_")
 		_plain.append(c)
 		_show_plain(c)
 		return
@@ -805,6 +807,12 @@ func _on_dot(foot: Vector3, one: Vector2) -> Vector3:
 	return foot + _right * off.x - _upward * off.y
 
 
+## The foot (world px) of what belongs to tile `c` and is no solid: a crop, what is to be gathered. The flat game draws it from the tile's lower edge; in whole dots that edge is
+## the lower left one of the picture, and a plant stood half on the next tile.
+static func foot_on(c: Vector2i) -> Vector2:
+	return (Vector2(c) + Vector2(0.5, 0.5 if MapCam.now.dotted else 1.0)) * Config.TILE
+
+
 func _show_plain(c: Card) -> void:
 	var s: Sprite2D = c.node as Sprite2D
 	var on: bool = s.visible and s.texture != null and s.modulate.a > 0.02
@@ -847,22 +855,22 @@ func _show_plain(c: Card) -> void:
 		c.mesh.set_instance_shader_parameter(&"there", c.there)
 	_shows(c, FineFinds.cell_of(s) if finds else FinePlants.cell_of(s) if c.fine_plant else Rect2(Vector2.ZERO, c.fallen.get_size()) if c.fallen != null else Rect2())
 	if finds:
-		_lay(c, s.position, FineFinds.BOX, c.shown)
+		_lay(c, _stands(c), FineFinds.BOX, c.shown)
 		return
 	if c.fine_plant:
-		_lay(c, s.position, FinePlants.BOX, c.shown, FinePlants.turned(s))
+		_lay(c, _stands(c), FinePlants.BOX, c.shown, FinePlants.turned(s))
 		return
 	if c.fallen != null:
 		_lay(c, _stands(c), FineDrops.box(c.fallen), c.shown)
 		return
 	if c.fine_drop:
-		_lay(c, s.position, FineDrops.BOX, Rect2(Vector2.ZERO, FineDrops.of(s.texture).get_size()))
+		_lay(c, _stands(c), FineDrops.BOX, Rect2(Vector2.ZERO, FineDrops.of(s.texture).get_size()))
 		return
 	var src: Rect2 = s.region_rect
 	if not s.region_enabled:
 		var one: Vector2 = s.texture.get_size() / Vector2(s.hframes, s.vframes)
 		src = Rect2(Vector2(s.frame_coords) * one, one)
-	_lay(c, s.position, s.get_rect(), src, s.flip_h)
+	_lay(c, _stands(c), s.get_rect(), src, s.flip_h)
 
 
 func _shows(c: Card, cell: Rect2) -> void:
@@ -899,6 +907,8 @@ func _under(c: Card) -> Transform3D:
 
 ## Where on the map the foot of such a card is, and the feet in its picture (FootShade3D.feet_in, from its middle).
 func _stands(c: Card) -> Vector2:
+	if c.of_tile:
+		return foot_on(Vector2i(((c.node.position - Vector2(0.0, 1.0)) / Config.TILE).floor()))
 	return c.node.position if c.fallen == null else FineDrops.foot(c.fallen, c.node.position - Vector2(0.0, 0.5 * Config.TILE))
 
 
@@ -931,7 +941,7 @@ func _show_found(c: Card, s: Sprite2D) -> void:
 		c.mesh.set_instance_shader_parameter(&"veils", _veils(c.mesh.mesh))
 		c.mesh.rotation.y = (WangTable.hash01(tile.x + 401, tile.y + 811) * 2.0 - 1.0) * (TURN_STONE if String(key).begins_with("stone") else TURN_MUSHROOM)
 		var middle: Vector3 = c.mesh.mesh.get_aabb().get_center() * Vector3(1, 0, 1)  # it turns where it lies
-		c.mesh.position = _stand(s.position + s.offset + px, ON_GROUND) + middle - c.mesh.basis * middle
+		c.mesh.position = _stand(_stands(c) + s.offset + px, ON_GROUND) + middle - c.mesh.basis * middle
 	c.mesh.set_instance_shader_parameter(&"tint", Vector3(s.modulate.r, s.modulate.g, s.modulate.b))
 
 
@@ -986,12 +996,16 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			if is_instance_valid(c.says) and c.says.visible:  # one speaks at a time (SpeechBubble.say)
 				voice.position = ((shown(at, c.high) + Vector2(0.0, c.high)) * said * screen).round()
 		var there: float = _thin(n)
+		var comes: float = 0.0
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
 			if there < 1.0:
 				_sheer.append(c)
 		elif n is Heretic:
 			_veil(c, him, delta)
+			if MapCam.now.dotted:  # who comes (CombatView._fade_in) gathers from his feet up, as he goes to ash from his head down: thinned out he was a net
+				comes = 0.0 if (n as Heretic).warned else 1.0 - there
+				there = 1.0
 		var fore: float = _fore(c) if not _sheer_was.is_empty() and (n is Player or n is Heretic or n is CreatureView) else 0.0
 		if fore != c.fore:
 			c.fore = fore
@@ -999,20 +1013,22 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if there != c.there:
 			c.there = there
 			c.mesh.set_instance_shader_parameter(&"there", there)
-		c.mesh.visible = there > 0.02
+		c.mesh.visible = there - comes > 0.02
 		if n is Heretic:
 			_put_bar(c, n as Heretic)
 		_lay(c, at, c.box, c.on_sheet)
 		if embers != null and n is Heretic:
-			_brand(c, n as Heretic, at, there)
+			_brand(c, n as Heretic, at, there - comes)
 		var ash: float = (n as Heretic).ash if n is Heretic else (n as CreatureView).ash if n is CreatureView else 0.0
+		if ash == 0.0:
+			ash = -comes
 		if ash != c.gone:
-			if c.gone == 0.0 and View3D.live != null and View3D.live.debris != null:
+			if c.gone <= 0.0 and ash > 0.0 and View3D.live != null and View3D.live.debris != null:
 				View3D.live.debris.ash(at)
 			c.gone = ash
 			c.mesh.set_instance_shader_parameter(&"gone", ash)
 		if c.walks != null and c.mesh.visible and c.walks.is_visible_in_tree():  # a dead player's body is gone, his card is not
-			_shade(c, at, there * (1.0 - ash), delta)
+			_shade(c, at, there * (1.0 - absf(ash)), delta)
 	_part_bars(delta)
 	_thin_names(delta)
 	if embers != null:
