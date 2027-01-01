@@ -258,10 +258,18 @@ func _show_new() -> void:
 		selected = first_pick(first, first + fit())
 
 
+## The new rows, as many as it can show; while his own silver weapon is one of them and he has had none, only as far as leaves that in view: the silver
+## makes it before all else, and it stands at the top of the list with the other silver rows at its foot.
 func _show_fresh() -> void:
 	var from: int = first
+	var own: int = recipes.find_custom(func(r: Crafting.Recipe) -> bool: return r.id == Vow.silver(class_id))
+	var held: bool = own >= 0 and fresh != null and fresh.has(recipes[own]) and not inventory.has_seen(recipes[own].output)
+	if held:
+		first = clampi(first, maxi(own - fit() + 1, 0), own)
 	var most: int = _fresh_among(first, first + fit())
 	for to: int in range(0, maxi(recipes.size() - fit(), 0) + 1):
+		if held and (to > own or to + fit() <= own):
+			continue
 		var n: int = _fresh_among(to, to + fit())
 		if n > most or (n == most and absi(to - from) < absi(first - from)):
 			first = to
@@ -270,14 +278,9 @@ func _show_fresh() -> void:
 		selected = first_pick(first, first + fit())
 
 
-## How many of the rows from `from` to before `to` are new; his own weapon's is as good as two: with the silver axe at their foot the silver rows rolled the
-## miner's and the herbalist's own silver weapon out of the window the first ore opens.
+## How many of the rows from `from` to before `to` are new.
 func _fresh_among(from: int, to: int) -> int:
-	var n: int = 0
-	for r: Crafting.Recipe in recipes.slice(from, to):
-		if fresh != null and fresh.has(r):
-			n += 2 if Gear.base(r.output) == Combat.class_weapon(class_id) else 1
-	return n
+	return recipes.slice(from, to).filter(fresh.has).size() if fresh != null else 0
 
 
 ## Recipe id -> ticks its row still glows for having come (cool_rows).

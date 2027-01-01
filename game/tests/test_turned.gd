@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_mouse()
 	_check_lines()
 	_check_looks()
+	_check_dashes()
 	MapCam.now = _was
 	Combat.look_from(null)
 	return failures
@@ -197,6 +198,62 @@ func _check_lines() -> void:
 				wrong.append("%d degrees, %d px beside it" % [roundi(rad_to_deg(dir.angle())), int(aside)])
 	check(wrong.is_empty(), "turned: who stands on the line is hit, and who is well beside it is not (%s)" % ", ".join(wrong))
 	Combat.look_from(null)
+
+
+## Whoever dashes while he aims another way is drawn going the way he dashes, and the rules have him face the mouse all along; over, he is drawn to the mouse again.
+func _check_dashes() -> void:
+	const TICK: float = 1.0 / Config.NET_TICK_RATE
+	const OWN: Dictionary[int, int] = {0: RigData.Dir.EAST, 2: RigData.Dir.SOUTH, 4: RigData.Dir.WEST, 6: RigData.Dir.NORTH}  # Aim.Sector's straight ones
+	var d: WorldData = C.open_world(Vector2i(60, 60))
+	for turned: bool in [false, true]:
+		MapCam.now = _turned() if turned else MapCam.LAND
+		var wrong: PackedStringArray = []
+		var backward: int = 0
+		for class_id: String in ["paladin", "archer"] as Array[String]:
+			for way: int in 8:
+				for mouse: int in 8:
+					for strikes: bool in [false, true]:
+						var p: Player = Player.new()
+						p.setup(d, class_id, Vector2(480, 480))
+						p.inventory.slots[0] = ItemStack.new(Combat.class_weapon(class_id), 1, ItemDB.Grade.NONE)
+						p.inventory.select(0)
+						var what: String = "%s %s dashes %d, the mouse at %d%s: " % ["turned" if turned else "straight", class_id, way, mouse, ", striking" if strikes else ""]
+						var to: Vector2 = Vector2(Aim.SECTOR_OFFSETS[mouse]).normalized() * 90.0
+						for i: int in 8:
+							p.tick_controls(Vector2i.ZERO, Combat.aim_origin(p.sim_position) + to, true, strikes and i == 0, strikes, TICK)
+						var stood: Array[int] = [p.shown.sector, p.character.direction, p.character.side]
+						p.tick_controls(Aim.SECTOR_OFFSETS[way], Combat.aim_origin(p.sim_position) + to, true, false, false, TICK, true)
+						if not p.vitals.dashing():
+							wrong.append(what + "no dash")
+						while p.vitals.dashing():
+							var faces: Vector2 = Vector2(PlayerSim.facing_vector(p.facing))
+							backward += int(faces.dot(Vector2(Aim.SECTOR_OFFSETS[way])) < 0.0)
+							if faces.dot(to) < 0.0:
+								wrong.append(what + "the rules turned him from the mouse")
+							if p.shown.sector != way or p.character.side != (MapCam.now.side(way) if turned else -1):
+								wrong.append(what + "shown %d" % p.shown.sector)
+							var seen: int = MapCam.now.side(way)
+							var pictures: Array = [OWN[seen]] if seen % 2 == 0 else [OWN[way]] if turned else [OWN[seen - 1], OWN[(seen + 1) % 8]]
+							if not pictures.has(p.character.direction):
+								wrong.append(what + "the picture %d" % p.character.direction)
+							p.tick_controls(Vector2i.ZERO, Combat.aim_origin(p.sim_position) + to, true, false, false, TICK)
+						p.tick_controls(Vector2i.ZERO, Combat.aim_origin(p.sim_position) + to, true, false, false, TICK)
+						var after: Array[int] = [p.shown.sector, p.character.direction, p.character.side]
+						if after != stood:
+							wrong.append(what + "after it %s, not %s" % [after, stood])
+						for i: int in Config.DASH_COOLDOWN_TICKS + Config.DASH_TICKS:
+							p.tick_controls(Vector2i.ZERO, Combat.aim_origin(p.sim_position) + to, true, false, false, TICK)
+						p.vitals.stamina = Config.STAMINA_MAX
+						p.tick_controls(Aim.SECTOR_OFFSETS[way], Combat.aim_origin(p.sim_position) + to, true, false, false, TICK, true)
+						while p.vitals.dashing():  # and the mouse let be before it is over: he stands as the rules have him
+							p.tick_controls(Vector2i.ZERO, Combat.aim_origin(p.sim_position) + to, false, false, false, TICK)
+						var plain: WayShown = WayShown.new()
+						plain.sector = p.shown.sector
+						if p.character.direction != (plain.picture(p.facing) if turned else p.facing) or absi(posmod(p.shown.sector - WayShown.OF_FACING[p.facing] + 4, 8) - 4) > 1:
+							wrong.append(what + "left standing, the picture %d, he looks %d" % [p.character.direction, p.shown.sector])
+						p.free()
+		check(wrong.is_empty() and backward > 0, "%s: a dash is drawn the way it goes (%d ticks of them with his back to the mouse): %d wrong %s" % [
+			"turned" if turned else "straight", backward, wrong.size(), wrong.slice(0, 6)])
 
 
 ## With the ground turned the rules' four ways are the picture's diagonals (WayShown): what is drawn, a standing dash and a controller at rest go by the

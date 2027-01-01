@@ -53,6 +53,9 @@ const ELEMENT_GOES: String = "부서지면 원소가 사라집니다."
 const MOVE_ROW: String = "%s 옮기기"
 const MOVE_DOES: String = "결정 없이 원소를 옮깁니다."  # one row: with a long name's rows under it no more fits (InfoCard.BESIDE_MAX_H)
 const MOVE_COSTS: String = "{from} 원소가 없어지고, 되돌릴 수 없습니다."
+## Which of two pieces an enchant goes on (Gear.to_enchant): the one in hand, or, with neither there, how to choose.
+const ENCHANTS_HELD: String = "손에 쥔 것에 입힙니다."
+const ENCHANTS_HOLD: String = "손에 쥐면 그것에 입힙니다."
 const MOVE_NOTE: String = "마법진에서 {from}의 {element} 원소를 {to} 옮길 수 있습니다"
 
 ## 2-3: [what it does, who uses it / where it comes from] of every item. The stations it is a material for are added from the recipes
@@ -115,13 +118,13 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"seed_poison": ["갈아 둔 밭에 심고 물을 주면 독초가 됩니다.", "{herbalist}만 심습니다."],
 	&"holy_water": ["뿌린 곳 둘레 {holy}칸의 오염을 씻습니다.", "누구나 씁니다. 상인이 팝니다."],
 	&"money": ["상인과 주고받는 돈입니다.", "모은 것을 상인에게 팔아 법니다. 은 장비 재료가 아닙니다."],
-	&"hide_fine": ["상하지 않은 가죽입니다.", "{archer}의 사냥에서만 나옵니다."],
-	&"hide_worn": ["흠집이 난 가죽입니다.", "{archer} 말고 다른 직업이 사냥하면 나옵니다. 상인도 조금 팝니다."],
+	&"hide_fine": ["‹올가미와 ›희귀 갑옷에 드는 가죽입니다.", "{archer}의 사냥에서만 나옵니다."],
+	&"hide_worn": ["‹올가미의 재료입니다.› 희귀 갑옷도 고칩니다.", "{archer} 말고 다른 직업이 사냥하면 나옵니다. 상인도 조금 팝니다."],
 	&"meat": ["먹으면 체력이 {meat} 찹니다.", "사냥에서 나옵니다. 상인도 조금 팝니다."],
 	&"roast_meat": ["먹으면 {roast_time}에 걸쳐 체력이 {roast} 찹니다.", "적이 쫓을 때와 맞은 뒤 {meal_wait} 동안은 못 먹습니다. 버섯 수프와 함께 듣습니다."],
 	&"mushroom_soup": ["먹으면 {soup_time} 동안 {soup_every}마다 체력이 1씩 찹니다.", "적이 쫓을 때는 못 먹습니다. 맞으면 {meal_wait} 쉬고, 쉼터에서는 두 배로 찹니다. 반이 지나면 또 먹어 다시 {soup_time}으로 늘립니다."],
 	&"pot_stew": ["먹으면 둘레 {stew}칸 안의 모두가 버섯 수프를 먹은 것이 됩니다.", "적이 쫓을 때와 맞은 뒤 {meal_wait} 동안은 못 먹습니다. 혼자라면 버섯 수프로 충분합니다."],
-	&"snare": ["지친 희귀 생물을 산 채로 잡습니다.", "{archer}만 씁니다. 체력이 {cap}% 아래여야 잡힙니다."],
+	&"snare": ["지친 희귀 생물을 산 채로 잡아 희귀 갑옷의 재료를 얻습니다.", "{archer}만 씁니다. 체력이 {cap}% 아래여야 잡힙니다."],
 	&"rare_essence": ["‹희귀 갑옷에 꼭 드는 재료입니다.›", "{archer}가 희귀 생물을 올가미로 잡으면 나옵니다."],
 	&"boss_relic": ["성물 제작대에서 제단을 1단계로 올립니다.", "이단의 지도자가 남깁니다. 죽어도 잃지 않습니다."],
 	&"saint_relic": ["제단을 2단계로 올리는 성유물입니다.", "타락한 성자가 남깁니다. 죽어도 잃지 않습니다."],
@@ -139,7 +142,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"crystal_fire": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 불을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"crystal_ice": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 얼음을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
 	&"crystal_earth": ["마법진에서 모루로 만든 무기, 갑옷, 모자에 땅을 입힙니다. 있던 원소는 바뀝니다.", "{crystal_from}"],
-	&"dust_fire": ["둘레의 나무를 태워 {burnt} 동안 길을 냅니다.", "곁의 나무를 겨누고 클릭해 씁니다. 통나무는 나오지 않습니다."],
+	&"dust_fire": ["둘레의 나무를 태워 {burnt} 동안 길을 냅니다.", "나무를 겨누고 클릭해 씁니다. 통나무는 안 나옵니다."],
 	&"dust_ice": ["물을 {ice_time} 동안 얼려 건널 수 있게 합니다.", "곁의 연못이나 냇물을 겨누고 클릭해 씁니다."],
 	&"dust_earth": ["둘레 벽 속의 광석을 {sense} 동안 보여 줍니다.", "던전에서 클릭해 씁니다. 나에게만 보입니다."],
 	&"magic_circle": ["곁에서 {tab}: 결정으로 모루에서 만든 장비에 원소를 입힙니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
@@ -568,6 +571,8 @@ const SEAL_HERE: String = "무너진 사당 곁에서 정화하면 훨씬 넓게
 const PROMPT_PURIFY_WIDE: String = "넓게 정화"
 ## Everywhere else. It names the ground: "정화" alone, a shrine in sight, read as something done to the shrine.
 const PROMPT_PURIFY: String = "오염된 땅 정화"
+## The note the two bring once where it is so (Purify.comes_back). PROVISIONAL words.
+const PURIFY_IN_VAIN: String = "이단 사당이 서 있으면 다시 번집니다"
 ## The same while the ring on the ground shows how far (Main._tells_reach): alone, nothing said that the ring was F's.
 const PROMPT_IN_RING: Dictionary[String, String] = {PROMPT_PURIFY: "원 안의 오염된 땅 정화", PROMPT_PURIFY_WIDE: "원 안을 넓게 정화"}
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
@@ -577,7 +582,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## Those of them that wait for the end of a fight and till the rest is read: what a shrine does he can read by it later; the pillars' warns him of the
 ## fight he is in.
-const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS]
+const PROMPT_NOTES_WAIT: Array[String] = [SHRINE_STOPS, ASH_SHRINE_STOPS, PURIFY_IN_VAIN]
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "craft_many": "Shift+클릭: 한꺼번에 5회까지", "craft_or_many": "클릭: 1회 · Shift+클릭: 5회", "craft_n": "Shift+클릭: {n}회", "craft_n_spares": "Shift+클릭: {n}회 · 상급은 남김", "craft_or_n": "클릭: 1회 · Shift+클릭: {n}회", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "talent": "클릭 · {f} · Enter: 새기기", "gleam": "클릭 · {f} · Enter: 벼리기", "move": "클릭 · {f} · Enter: 옮기기", "raise": "클릭 · {f} · Enter: 올리기", "call": "클릭 · {f} · Enter: 부르기", "day": "클릭 · {f} · Enter: 걸기",
@@ -1053,6 +1058,10 @@ static func torch_tip(named: String) -> String:
 	return "%s · Shift+%s: 던지기" % [named, GameSettings.action_label(&"use_item")]
 
 
+static func field_done(table: bool) -> String:
+	return FIELD_DONE.format({"seeds": josa(PEOPLE[Config.CROP_HARVEST_SEEDS - 1], "과", "와"), "herbs": PEOPLE[Config.CROP_HARVEST_HERBS - 1], "use": FIELD_USE[int(table)]})
+
+
 static func hint(what: String) -> String:
 	var text: String = HINTS.get(what, "")
 	if not Pad.on:
@@ -1187,8 +1196,9 @@ const FIELD_RIPE: String = "마을 텃밭의 약초가 다 익었습니다 · �
 const FIELD_REAP: String = "{way} 텃밭의 익은 약초 거두기 · 남은 {n}칸"
 const FIELD_REAP_HERE: String = "낫을 들고 익은 약초를 클릭해 거두기 · 남은 {n}칸"
 const FIELD_PRAISE: String = "잘 키우셨네요! 이제 저보다 나으신데요."
-const FIELD_DONE: String = "첫 수확 · 조제대에서 약초 둘로 회복 물약 하나를 만듭니다"
-const FIELD_DONE_TABLE: String = "첫 수확 · 작업대에서 조제대를 만들면 약초로 물약을 만듭니다"  # he has had no such table
+## The first harvest: what each tile gave, which is why one sows again, and what the herbs are good for (by whether he has had an alchemy table).
+const FIELD_DONE: String = "첫 수확 · 한 칸에 씨앗 {seeds} 약초 {herbs} · {use}"
+const FIELD_USE: Array[String] = ["조제대를 만들면 물약이 됩니다", "조제대에서 물약이 됩니다"]
 ## Under the leader's line while he has fewer than Main.LEADER_POTIONS: a word of advice, not a count (taken for a thing he must have; art.md).
 const HINT_POTIONS: String = "물약은 셋쯤 챙기면 든든합니다 · {how}"
 const HOW_PRICE: String = "상인에게 {price}닢씩"
@@ -1248,8 +1258,11 @@ const DOWN_ALONE: String = "곁에 아무도 없습니다"
 const DOWN_DASH: String = "{dash} 대시로 지나가면 맞지 않습니다"
 ## By what put him down (Player.felled_by), whether he dashed or not: what is never struck. The saint's slam goes off once, when the circle round him is full: a dash out
 ## of it is in time in every tick of it, in the middle of a swing too; one through him is struck in most, and who swings cannot walk. So with his beams and a dash
-## between two of them: at him or away from him it stays on the line. "다음에는": without it a judge took it for a way to get up now. PROVISIONAL words.
-const DOWN_HOW: Dictionary[StringName, String] = {&"slam": "다음에는 바닥의 테가 다 차기 전에, 휘두르던 중이라도 테 밖으로 {dash} 대시",
+## between two of them: at him or away from him it stays on the line. The leader's sweep is a fan before him that fills: out of it is in time whenever, and through him too
+## but from its edge, where that ends at his feet. "다음에는": without it a judge took it for a way to get up now. PROVISIONAL words.
+const DOWN_HOW: Dictionary[StringName, String] = {
+	&"cleave": "다음에는 바닥의 부채꼴이 다 차기 전에, 휘두르던 중이라도 그 밖으로 {dash} 대시",
+	&"slam": "다음에는 바닥의 테가 다 차기 전에, 휘두르던 중이라도 테 밖으로 {dash} 대시",
 	&"cross": "다음에는 바닥의 빛줄기 넷이 다 차기 전에, 휘두르던 중이라도 그 사이로 {dash} 대시"}
 ## Without the friend's key: it is told on the friend's own screen (friend_down), and on this one F held gives up (DOWN_GIVE_UP). While it stood here both judges
 ## who were to press something at once held F to get up.
