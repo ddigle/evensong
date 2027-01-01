@@ -237,6 +237,8 @@ func _check_wall(a: Arena, ground: Ground3D, look: MapCam) -> void:
 	debris.ground = ground
 	var one: Burst3D = add_node(Burst3D.new(Burst3D.WALL)) as Burst3D
 	one.debris = debris
+	var drawn: String = (Splash3D._looks["crumble"] as ShaderMaterial).shader.code
+	check(drawn.contains("depth_draw_never") and drawn.contains("#define UNDER"), "a warning is drawn over its dust")
 	var deep: Deep3D = Deep3D.new()
 	var c: Vector2i = Vector2i(12, 12)
 	debris.fall_of(c).stone = 1

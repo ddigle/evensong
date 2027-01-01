@@ -81,7 +81,7 @@ func _init(p_kind: int, p_which: int = 0) -> void:
 	var sheet: String = row[0]
 	var cell: float = row[1]
 	var foot: float = row[2]
-	super(sheet, cell, foot, LIE_AT_MOST if p_kind == LIES else AT_MOST, p_kind == LIES)
+	super(sheet, cell, foot, LIE_AT_MOST if p_kind == LIES else AT_MOST, "lie" if p_kind == LIES else "under" if p_kind == WALL else "splash")
 	if row.size() > 4:
 		where = row[4]
 	name = StringName("Burst3D_%s" % sheet)

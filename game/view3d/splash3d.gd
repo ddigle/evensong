@@ -23,8 +23,8 @@ var most: int
 var _foot: float
 
 
-## `sheet` of ShotArt, its cell and its foot (as CELL and FOOT). `stays`: it lies there (fine_lie.gdshader).
-func _init(sheet: String = "smash", cell: float = CELL, foot: float = FOOT, p_most: int = MOST, stays: bool = false) -> void:
+## `sheet` of ShotArt, its cell and its foot (as CELL and FOOT), and the shader it is drawn by (fine_*.gdshader).
+func _init(sheet: String = "smash", cell: float = CELL, foot: float = FOOT, p_most: int = MOST, drawn: String = "splash") -> void:
 	most = p_most
 	name = &"Splash3D"
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -32,7 +32,7 @@ func _init(sheet: String = "smash", cell: float = CELL, foot: float = FOOT, p_mo
 	_foot = foot
 	if not _looks.has(sheet):
 		var look: ShaderMaterial = ShaderMaterial.new()
-		look.shader = View3D.shader("res://view3d/fine_lie.gdshader" if stays else "res://view3d/fine_splash.gdshader")
+		look.shader = View3D.shader("res://view3d/fine_%s.gdshader" % drawn)
 		look.set_shader_parameter(&"fine", ShotArt.sheet(sheet))
 		look.set_shader_parameter(&"reach", cell * SPARE / 2.0 * Ground3D.PX)
 		_looks[sheet] = look
