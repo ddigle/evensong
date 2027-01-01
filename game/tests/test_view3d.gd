@@ -323,6 +323,39 @@ func _check_coal(main: Main, view: View3D) -> void:
 	a.heretics.assign(had)
 
 
+## A foe who has just come: in a picture of whole dots he gathers flake by flake, and is whole once he makes ready to strike; in any other he is thinned out.
+func _check_comes(main: Main, view: View3D) -> void:
+	var a: Arena = main.arena_here()
+	var had: Array[HereticSim] = a.heretics.duplicate()
+	var h: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(40.0, 0.0), &"flagellant", false)
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+	var node: Heretic = main.combat_views[main.current_map].heretics[h.id]
+	var was: MapCam = MapCam.now
+	for dots: bool in [true, false] as Array[bool]:
+		MapCam.now = MapCam.MA if dots else MapCam.OLD
+		node.warned = false
+		node.modulate.a = 0.25
+		view.cards.follow(main.player.position, 0.016)
+		var c: Cards3D.Card = view.cards._of[node]
+		check_eq([c.gone, c.there], [-0.75, 1.0] if dots else [0.0, 0.25], "in dots %s: a quarter of him is there" % dots)
+		check(c.mesh.visible, "in dots %s: and seen" % dots)
+		node.warned = true
+		view.cards.follow(main.player.position, 0.016)
+		check_eq([c.gone, c.there], [0.0, 1.0] if dots else [0.0, 0.25], "in dots %s: as he makes ready to strike" % dots)
+	MapCam.now = was
+	for ticks: int in [1, h.telegraph() + 1] as Array[int]:
+		h.state = HereticSim.State.ATTACK
+		h.state_ticks = ticks
+		node.warned = false
+		node.show_sim(h)
+		check(node.warned, "%d ticks into his attack his node is told" % ticks)
+	node.modulate.a = 1.0
+	a.heretics.assign(had)
+	main._physics_process(1.0 / 60.0)
+	view._process(1.0 / 60.0)
+
+
 ## Everybody in the picture who stands on feet darkens the ground under them, all in one draw.
 func _check_foot_shade(main: Main, view: View3D) -> void:
 	main._physics_process(1.0 / 60.0)
@@ -1571,6 +1604,7 @@ func _check_game() -> void:
 	_check_bank_walls(world, view)
 	_check_coal(main, view)
 	_check_foot_shade(main, view)
+	_check_comes(main, view)
 	_check_low_bar(main, view)
 	_check_torches(main, view)
 	_check_lamplight(main, view)
