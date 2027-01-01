@@ -20,6 +20,23 @@ static func wanted(d: WorldData, feet: Vector2, class_id: String, c: Vector2i) -
 	return Mining.PICKAXE if wall != Walls.NO_CELL and shows(d, wall) and Walls.hardness(d, wall) <= Mining.hardness_cap(class_id) else &""
 
 
+## Whether the tool `held` (null: an empty hand) kept going while he walks has nothing to do on tile `c` (○, docs/design/life.md 6, as HeldBlow for a blow): then its next swing waits and he
+## walks on. A swing holds the feet and the button began the next in the same tick, so a row of a field ended at its first tile. Only the axe, the hoe and the
+## can: of a wet tile the can has had its say, though a click may wet it again. Asked where HeldBlow is, as the frame is made: no rule and no wire knows.
+static func idle(d: WorldData, feet: Vector2, held: ItemStack, c: Vector2i) -> bool:
+	if d == null or held == null:
+		return false
+	match Gear.base(held.id):
+		Forest.AXE:
+			return not Forest.chop_refusal(d, feet, held.id, c).is_empty()
+		&"hoe":
+			return not Farming.till_refusal(d, feet, c).is_empty()
+		&"watering_can":
+			var f: Farming.Field = Farming.field_at(d, c)
+			return f != null and f.wet or not Farming.water_refusal(d, feet, c).is_empty()
+	return false
+
+
 ## Whether rock `wall` shows that there is something to dig: an ore or the cracks of a blow, with open ground on one of its four sides (DeepVeins draws no other).
 static func shows(d: WorldData, wall: Vector2i) -> bool:
 	if Walls.ore_at(d, wall) == Walls.ORE_NONE and Walls.hits_at(d, wall) == 0:
