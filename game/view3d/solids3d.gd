@@ -12,6 +12,8 @@ const CROWNS: String = "res://art/river_village/town/crowns"
 const TURNED: Color = Color(0.72, 0.36, 0.1)  # the leaves of the old crowns (light, not a colour's number)
 ## Whose leaves are a clear green (red under green), beside gold, straw and pale stone, which the river village's green (Town3D.LEAF) turned to a sour one.
 const GREENS: Array[String] = ["props", "dungeon"]
+## Behind the key of a model made for the look whose picture is of whole dots, which stands there in the other's place (hd2d-props/src/benches.py).
+const OF_DOTS: String = "_ma"
 ## Lying on the water or over it: they keep to height 0, not to the ground under them.
 const AFLOAT: Array[StringName] = [&"jetty", &"boat"]
 ## No shadow of their own: small, or flames.
@@ -163,15 +165,17 @@ static func _path(file: String) -> String:
 	return CROWNS if file == "crowns" else DIR + file
 
 
-## The mesh of solid `key` (null: it has none; the tower is part of the chapel's).
+## The mesh of solid `key` (null: it has none; the tower is part of the chapel's), in the look of whole dots the one made for it (OF_DOTS).
 static func mesh(key: StringName, file: String = "solids") -> ArrayMesh:
 	if file == "solids" and key.begins_with(SolidArt.NEAR):
 		file = "near"
 	elif file == "solids" and key.begins_with("tree_"):
 		file = _tree_file()
+	var all: Dictionary = info(file)["meshes"]
+	if MapCam.now.dotted and all.has(key + OF_DOTS):
+		key = key + OF_DOTS
 	var id: String = file + "/" + key
 	if not _meshes.has(id):
-		var all: Dictionary = info(file)["meshes"]
 		var e: Dictionary = all.get(String(key), {})
 		_meshes[id] = _read(e, file) if not e.is_empty() else null
 	return _meshes[id]

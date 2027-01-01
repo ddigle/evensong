@@ -79,6 +79,7 @@ const FABLE_FURNITURE: Dictionary[int, Texture2D] = {
 ## The middle of the top of the anvil, of the circle and of the smith's grindstone (VillageTales): so far north of its foot over the ground, and so high (px, as Cards3D's models
 ## of them are: art/hd2d/props.bin).
 const ANVIL_TOP: Vector2i = Vector2i(6, 19)
+const ANVIL_TOP_MA: Vector2i = Vector2i(6, 12)  # of the lower one of the look of whole dots (Solids3D.OF_DOTS)
 const CIRCLE_TOP: Vector2i = Vector2i(8, 9)
 const GRINDSTONE_TOP: Vector2i = Vector2i(5, 16)
 ## The chest with its lid thrown back (the same box, pixel for pixel): while this machine's player has its window open (show_chest_open).
@@ -434,6 +435,11 @@ func _add_tables() -> void:
 				f.material = unshaded_material()
 				f.set_meta(&"phase", posmod(rect.position.x * 7 + rect.position.y * 3, FLAME_LOOP))
 				_flames.append(f)
+
+
+## The top of the anvil that stands there in the look of now (ANVIL_TOP).
+static func anvil_top() -> Vector2i:
+	return ANVIL_TOP_MA if MapCam.now.dotted else ANVIL_TOP
 
 
 ## M6a: top-left (world px) of the table art on footprint `rect`: centred, its opaque bottom row on the

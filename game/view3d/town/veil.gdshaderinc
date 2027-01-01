@@ -12,6 +12,9 @@ const float WD[10] = float[10](2.00, 1.54, 1.54, 1.93, 1.54, 1.30, 2.10, 1.54, 1
 const float WG[10] = float[10](0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 1.20, 1.20, 1.20, 1.20);
 const float WT[10] = float[10](4.90, 3.75, 3.91, 3.99, 3.73, 2.60, 8.40, 5.20, 4.96, 6.30);
 const vec2 WINDOW_ = vec2(1.02, 1.08);    // half as wide and as high as the open window, units at the player's place
+// Where the picture is of whole dots: his own size and a little. PROVISIONAL (judges): the round one took the ridge, the chimney and the bell with it, though none of them was before him.
+const vec2 WINDOW_HIS = vec2(0.66, 0.93);
+#define WINDOW_OPEN (look_dots > 1.5 ? WINDOW_HIS : WINDOW_)
 const float WINDOW_EDGE = 0.10;
 #define TAN_ (LOOK_FROM.y / length(LOOK_FROM.xz))
 // of the camera's tilt
@@ -56,14 +59,14 @@ float house_near(vec3 p, vec3 eye, float open_) {
 	vec3 way = p - eye;
 	vec3 at_ = eye + way * dot(mid_ - eye, LOOK_FROM) / min(dot(way, LOOK_FROM), -0.001) - mid_;
 	vec3 up_ = vec3(look_turn.y * LOOK_FROM.y, length(LOOK_FROM.xz), -look_turn.x * LOOK_FROM.y);
-	vec2 q = vec2(dot(at_.xz, look_turn), dot(at_, up_)) / WINDOW_;
+	vec2 q = vec2(dot(at_.xz, look_turn), dot(at_, up_)) / WINDOW_OPEN;
 	return clamp((open_ * (1.0 + WINDOW_EDGE) - length(q)) / WINDOW_EDGE, 0.0, 1.0);
 }
-// The stall between the field and the square: from the turned look its awning lies over the field's two near beds. Who is at the field sees them; posts, boards and
-// goods stay, and the awning's shade.
+// The stall between the field and the square: from the turned look its awning lies over the field's two near beds and over who stands between it and them. For who works there it
+// goes; posts, boards and goods stay, and the awning's shade. Not for the row where the merchant is, nor beyond: each who came to buy saw a stall without a roof.
 const vec4 STALL = vec4(9.0, 1.9, 1.8, 1.6);    // middle, and half its breadth and depth
 const float AWNING = 1.32;    // the stall's cloth begins so high
-const vec4 FIELD = vec4(6.5, 1.0, 2.0, 3.5);    // the beds and a tile round them, likewise
+const vec4 FIELD = vec4(7.575, 0.05, 1.725, 1.35);    // the cells from which it goes, likewise
 float awning_gone(vec3 w) {
 	if (look_turn.y == 0.0 || w.y < AWNING || any(greaterThan(abs(w.xz - STALL.xy), STALL.zw))) return 0.0;
 	vec2 off = abs(FEET.xz - FIELD.xy) - FIELD.zw;
@@ -86,7 +89,7 @@ float tall_goes(float open_, float rise) {
 	vec3 low_ = vec3(TALL_[i].x, TALL_[i].z, TALL_[i].y) - FEET - vec3(0.0, 0.80, 0.0);
 	float from_ = dot(low_, up_);
 	vec2 q = vec2(max(abs(dot(low_.xz, look_turn)) - STANDS.w, 0.0), clamp(0.0, from_, from_ + (TALL_[i].w - TALL_[i].z + rise) * up_.y));
-	return 1.0 - smoothstep(1.0, 1.25, length(q / mix(HIM, WINDOW_ * (1.0 + 0.5 * WINDOW_EDGE), clamp(open_, 0.0, 1.0))));
+	return 1.0 - smoothstep(1.0, 1.25, length(q / mix(HIM, WINDOW_OPEN * (1.0 + 0.5 * WINDOW_EDGE), clamp(open_, 0.0, 1.0))));
 }
 // PROVISIONAL (by eye): what is left of the light of a wall or a roof just where it is cut.
 const float SAWN = 0.3;
@@ -97,7 +100,7 @@ float house_out(vec3 w, vec3 eye) {
 	int i = int(veil_b / 4.0) - 1;
 	float roof_ = i < 0 ? 0.0 : TALL_[i].z + RUNS_[i] * (w.z - TALL_[i].y);
 	bool tall_ = i >= 0 && TALL_[i].w > 0.0 && w.y > roof_ + 0.03 && w.y < TALL_[i].w + 0.1 && all(lessThan(abs(w.xz - TALL_[i].xy), vec2(i == 0 || w.y > TALL_[i].w - STANDS.z ? STANDS.y : STANDS.x)));
-	float out_ = tall_ ? (w.y - mix(TALL_[i].w + 0.2, roof_, tall_goes(veil_b, 0.0))) * 64.0 * length(LOOK_FROM.xz) : (house_near(w, eye, veil_b) - 0.5) * WINDOW_EDGE * WINDOW_.x * 64.0;
+	float out_ = tall_ ? (w.y - mix(TALL_[i].w + 0.2, roof_, tall_goes(veil_b, 0.0))) * 64.0 * length(LOOK_FROM.xz) : (house_near(w, eye, veil_b) - 0.5) * WINDOW_EDGE * WINDOW_OPEN.x * 64.0;
 	if (veil_k > GOES.x && i >= 0) { out_ = max(out_, (w.y - mix(WT[i] + 1.0, WG[i] - 0.1, smoothstep(GOES.x, GOES.y, veil_k))) * 64.0 * length(LOOK_FROM.xz)); }
 	float cloth = awning_gone(w);
 	if (cloth > 0.0) { out_ = max(out_, (cloth * 2.1 * STALL.z - (w.x - STALL.x + STALL.z)) * 64.0); }
