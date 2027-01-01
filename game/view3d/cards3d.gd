@@ -1452,6 +1452,14 @@ func foes() -> Array[Card]:
 	return out
 
 
+## Where they stand (world px).
+func foes_at() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for c: Card in foes():
+		out.append(c.at)
+	return out
+
+
 ## Where player `p` is between two ticks: as Player.update_draw, but not on whole px, which are several of the window's.
 static func between(p: Player) -> Vector2:
 	if p.drawn_between():

@@ -23,6 +23,8 @@ const GONE_TIME: float = 0.6
 ## PROVISIONAL (by eye, three ways side by side): through a camera of whole dots it then goes down into the ground, and no faster at first than one sees: thinned out it was a net
 ## of dots on the grass, and cut away from its top or along it a torn rag.
 const SINKS: float = 1.6
+## PROVISIONAL (by eye): what stands so near to where a crown lies is hidden by it, in px of the picture's ground: to either side, behind, before.
+const CROWN_HIDES: Vector3 = Vector3(26.0, 64.0, 6.0)
 ## How long a tree burns (the fire dust, R89). PROVISIONAL (by eye): seconds.
 const BURN_TIME: float = 1.5
 ## How fast the mill's sails turn when no wind blows and when it blows its most (radians a second). PROVISIONAL (by eye).
@@ -58,6 +60,8 @@ var shown: Dictionary[SolidStage.Seen, MeshInstance3D] = {}
 var lifts: Dictionary[Node2D, Vector3] = {}
 ## Tells where the players on this map are (world px; Cards3D.players).
 var players: Callable = Callable()
+## The same of its foes (Cards3D.foes_at).
+var foes: Callable = Callable()
 ## Tells whether something else draws a solid now (Town3D the altar in its place).
 var aside: Callable = Callable()
 var falling: Array[Falling] = []
@@ -400,23 +404,48 @@ func _whole(m: MeshInstance3D) -> void:
 		m.set_instance_shader_parameter(&"thin", 1.0)
 
 
+## Which way a tree on `foot` goes over that somebody at `who` felled: away from him, and across the picture, not at it; of those ways the one on which its crown, so
+## many px off (`far`), comes to lie before the fewest of `them`.
+static func goes(foot: Vector2, who: Vector2, far: float = 0.0, them: Array[Vector2] = []) -> Vector3:
+	var away: Vector2 = MapCam.now.in_picture(foot - who)
+	var own: float = clampf(away.y / maxf(absf(away.x), 1.0), -0.6, 0.6)
+	var best: Vector3 = Vector3.ZERO
+	var fewest: int = them.size() + 1
+	for down: float in [own, 0.0, -0.6, 0.6] as Array[float]:
+		var way: Vector2 = Vector2(-1.0 if away.x < 0.0 else 1.0, down).normalized()
+		if down != own and way.dot(away) < 0.0:  # to his own side of it
+			continue
+		var hidden: int = 0
+		for p: Vector2 in them:
+			var off: Vector2 = MapCam.now.in_picture(p - foot) - way * far
+			hidden += int(absf(off.x) < CROWN_HIDES.x and off.y > -CROWN_HIDES.y and off.y < CROWN_HIDES.z)
+		if hidden < fewest:
+			fewest = hidden
+			best = MapCam.now.turned(Vector3(way.x, 0.0, way.y))
+	return best
+
+
 func _fell(m: MeshInstance3D, foot: Vector2, leaf: Color) -> void:
 	_whole(m)
 	var f: Falling = Falling.new()
 	f.mesh = m
 	f.leaf = leaf
 	f.at = m.basis
-	var away: Vector2 = Vector2.RIGHT
+	var who: Vector2 = foot + Vector2.LEFT
 	var near: float = INF
 	for p: Vector2 in (players.call() if players.is_valid() else []):  # the nearest one felled it: nobody tells
 		if foot.distance_to(p) < near:
 			near = foot.distance_to(p)
-			away = foot - p
-	var to: Vector3 = Vector3(-1.0 if away.x < 0.0 else 1.0, 0.0, clampf(away.y / maxf(absf(away.x), 1.0), -0.6, 0.6)).normalized()  # across the picture, not at it
-	f.axis = Vector3.UP.cross(to)
+			who = p
 	var box: AABB = m.get_aabb()
-	f.to = PI / 2.0 - atan2(box.size.x * 0.36, box.end.y * 0.62)
-	f.top = m.position + to * box.end.y * 0.62 + Vector3(0.0, 0.8, 0.0)
+	var far: float = box.end.y * 0.62
+	var them: Array[Vector2] = []
+	if MapCam.now.dotted and foes.is_valid():
+		them = foes.call()
+	var to: Vector3 = goes(foot, who, far / Ground3D.PX, them)
+	f.axis = Vector3.UP.cross(to)
+	f.to = PI / 2.0 - atan2(box.size.x * 0.36, far)
+	f.top = m.position + to * far + Vector3(0.0, 0.8, 0.0)
 	falling.append(f)
 
 

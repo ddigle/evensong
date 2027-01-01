@@ -1,3 +1,4 @@
 script|film.gd|--map=new --seed=8 --test-hare --time=night --test-no-spawns
 script|film.gd|--map=new --seed=8 --test-hare=home --time=300 --test-no-creatures
 script|film.gd|--map=new --seed=8 --test-hare --time=night --test-no-spawns --test-night-glow=1.5
+script|film.gd|--look=ma --map=new --seed=8 --test-hare --test-altar-tier=1 --time=night --test-no-spawns
