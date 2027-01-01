@@ -3,9 +3,10 @@ extends Node3D
 ## View only, through a camera whose picture is of whole dots (MapCam.dotted): the rings our own side has on the ground for longer than a blow, the blessing's
 ## and the healing mist's as long as they heal, the arrow rain's and the rockfall's till they land. The flat game's pictures of them were four to six dots thick
 ## there and brighter than a foe's warning, which has three. Each is a line of a dot or two as far out as it reaches (Arena.Zone.radius, Strike.radius), with what
-## tells it from the others on it, and nothing inside. And the circle of a prayer under way (PrayerView), of dashes that creep round while one may still join. It follows the ground; what stands before it hides it; a warning is over it.
+## tells it from the others on it, and nothing inside. And the circle of a prayer under way (PrayerView), of dashes that creep round while one may still join,
+## and how far the light of the altar that is carried would reach from where it would stand (AltarGhost), of short ones. It follows the ground; what stands before it hides it; a warning is over it.
 
-enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER}
+enum Kind {BLESSING, MIST, RAIN, ROCKS, PRAYER, LIGHT}
 
 const UP: float = 0.035  ## over the ground (units)
 ## How far in and out of the rules' circle there is anything of it, in three rows, and how long a piece of it is (px): so finely it follows the ground.
@@ -16,6 +17,7 @@ const COMES: float = 8.0  ## ticks till it is all there
 const GOES: float = 20.0  ## and from so many before its end it fades, not to nothing: it heals on its last tick
 const LAST: float = 0.5
 const PRAYER: int = 1 << 40  ## the prayer's key: no zone has it and no strike
+const LIGHT: int = 1 << 41
 const CREEPS: float = 0.25  ## of what its dashes have still to go (steps of PrayerView) so much in a frame: they go evenly, not by steps
 const LEVEL: int = 24  ## at so many places round it the ground is asked for its height: where all of it is level the ring is only moved
 
@@ -37,8 +39,8 @@ func setup(data: WorldData, ground: Ground3D) -> void:
 
 
 ## `a`: the fight on the map shown (null: none); `cards`: who is drawn, for one that goes with him (null: it is where the rules have it, which is ahead of him);
-## `prayer`: the circle round the altar (null: not on this map).
-func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = null) -> void:
+## `prayer`: the circle round the altar (null: not on this map); `carried`: the altar he carries.
+func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = null, carried: AltarGhost = null) -> void:
 	var seen: Dictionary[int, bool] = {}
 	if prayer != null and prayer.shown and MapCam.now.dotted:
 		var by: int = posmod(prayer.shift - _shift, PrayerView.DASH + PrayerView.GAP)
@@ -47,6 +49,8 @@ func follow(a: Arena, flat: Flat3D, cards: Cards3D = null, prayer: PrayerView = 
 			_creep += by
 		_crept = lerpf(_crept, _creep, CREEPS)
 		_show(PRAYER, Kind.PRAYER, prayer.centre, Config.PRAYER_CIRCLE_RADIUS_PX, _crept / (PrayerView.DASH + PrayerView.GAP), 1.0, seen)
+	if carried != null and carried.is_visible_in_tree() and carried.rect.has_area() and MapCam.now.dotted:
+		_show(LIGHT, Kind.LIGHT, AltarMove.centre_px(carried.rect), carried.radius, 0.0 if carried.allowed else 1.0, 1.0, seen)
 	if a != null and MapCam.now.dotted:
 		for z: Arena.Zone in a.zones:
 			if Sent.flies(z):

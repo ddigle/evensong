@@ -24,7 +24,7 @@ func _check_ghost(dotted: bool) -> void:
 	g.data = WorldData.new(Vector2i(30, 30))
 	g.follow(0)
 	check(not g.place().has_area() and g.told().is_empty() and not g.shown.visible, "nothing in hand: nothing is shown")
-	check(build.stands and build.lies == dotted and altar.outlined == dotted, "whole dots: the flat ghost draws nothing but the altar's light")
+	check(build.stands and build.lies == dotted and altar.outlined == dotted, "whole dots: the flat ghosts draw nothing")
 	for piece: StringName in [Building.STONE_WALL, Building.DOOR, Building.LANTERN] as Array[StringName]:
 		for may: bool in [true, false] as Array[bool]:
 			build.show_at(piece, AT, may)

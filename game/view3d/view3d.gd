@@ -526,6 +526,7 @@ func _start() -> void:
 	if not below and Town3D.is_drawn(village):
 		town = _kept_town()
 		town.lay(ground, flat, world.builds)
+		ghost.town = town
 		var yard: VillageView = world.village
 		yard.tales_held.assign([&"farmer"] if town.scarecrow == null else [])
 		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.tale_things.has(&"farmer")
@@ -1640,7 +1641,7 @@ func _follow(delta: float) -> void:
 		aim_mark.follow(p, hero, main.marker, ghost.top_at, fight, delve != null, casts.lit, flat, ghost.place(), ghost.may(), ghost.home())
 		aim_mark.follow_friends([main.ally_mark, main.raise_mark] as Array[AllyMark], p)
 		burning.follow(fight, flat)
-		our_rings.follow(fight, flat, cards, main.prayer_view if main.current_map == Config.MAP_SURFACE else null)
+		our_rings.follow(fight, flat, cards, main.prayer_view if main.current_map == Config.MAP_SURFACE else null, main.ghost)
 		pools.follow(fight, flat)
 	_calm_folk(delta)
 	_mark_lamps()

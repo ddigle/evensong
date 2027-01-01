@@ -51,6 +51,7 @@ func run() -> Array[String]:
 	check(rings._rings.is_empty() and rings._at.is_empty(), "and it goes with what it was for")
 	rings.follow(null, flat)
 	_check_prayer(rings, flat)
+	_check_light(rings, flat)
 	MapCam.use(MapCam.OLD)
 	flat.free()
 	return failures
@@ -81,6 +82,25 @@ func _check_prayer(rings: OurRings3D, flat: Flat3D) -> void:
 	rings.follow(null, flat, null, view)
 	check(rings._rings.is_empty(), "and it goes with the prayer")
 	view.free()
+
+
+## The altar that is carried: how far its light would reach, where it would stand, and whether it may.
+func _check_light(rings: OurRings3D, flat: Flat3D) -> void:
+	var carried: AltarGhost = add_node(AltarGhost.new()) as AltarGhost
+	carried.radius = 144.0
+	rings.follow(null, flat, null, null, carried)
+	check(rings._rings.is_empty(), "nothing is carried: no ring")
+	for may: bool in [true, false] as Array[bool]:
+		carried.show_at(Rect2i(14, 14, 3, 3), may)
+		rings.follow(null, flat, null, null, carried)
+		var m: MeshInstance3D = rings._rings[OurRings3D.LIGHT]
+		check_eq(m.get_instance_shader_parameter(&"kind"), int(OurRings3D.Kind.LIGHT), "it is the light's")
+		_check_band(m, 144.0)
+		check_eq(_own(m).z, 0.0 if may else 1.0, "and says whether it may stand there")
+		check_eq(rings._at[OurRings3D.LIGHT], Vector2(248, 248), "round its middle")
+	carried.show_at(Rect2i(), false)
+	rings.follow(null, flat, null, null, carried)
+	check(rings._rings.is_empty(), "set down: it goes")
 
 
 static func _own(m: MeshInstance3D) -> Vector4:

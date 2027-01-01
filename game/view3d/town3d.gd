@@ -107,6 +107,7 @@ class Piece:
 	var burns: float = 1.0  # one of the village's lamps, on their evening (show_lamps)
 	var stands: bool = true
 	var home: float = 0.0
+	var place: Vector3 = Vector3.ZERO  # in the scene
 	var come: float = 1.0  # how far it has come up
 
 
@@ -120,8 +121,10 @@ var tones: TownTones3D
 var pieces: Array[Piece] = []
 ## Null: a build without its pictures.
 var tower: Tower3D
-## The altar stands in its place, so this draws it (Solids3D does not).
+## The altar is this scene's (Solids3D draws none): in its place, and through a camera of whole dots wherever it was carried (AltarMove), `altar_off` from there.
 var altar_here: bool = false
+var altar_off: Vector3 = Vector3.ZERO
+var _ground: Ground3D
 ## The scene's old scarecrow (null: not found), and whether the farmer's new one stands in its place (VillageView): it is not drawn then.
 var scarecrow: Piece
 var scarecrow_new: Callable = Callable()
@@ -413,6 +416,7 @@ func _piece(n: Node3D) -> Piece:
 	p.node = n
 	p.levels = n.get_meta(&"levels", 7)
 	p.home = n.position.y
+	p.place = n.position
 	var of: String = n.get_meta(&"of", "")
 	p.altar = of == ALTAR
 	if p.levels != 7 and n.has_meta(&"at"):
@@ -453,8 +457,13 @@ func look(at_once: bool = false) -> void:
 		_raised[p.id] = up
 	_altar_at = _data.altar_rect
 	var here: bool = _altar_at.has_area() and _altar_at.position == Village.origin_of(_data) + l.altar
-	changed = changed or altar_here != here
+	var off: Vector3 = Vector3.ZERO
+	if _altar_at.has_area() and not here and _ground != null and MapCam.now.dotted:
+		here = true
+		off = _ground.rest(_data.altar_center_px()) - position
+	changed = changed or altar_here != here or altar_off != off
 	altar_here = here
+	altar_off = off
 	var gone: bool = _gone_scarecrow()
 	changed = changed or gone != _scarecrow_gone
 	_scarecrow_gone = gone
@@ -466,6 +475,8 @@ func look(at_once: bool = false) -> void:
 		if p.stands and not was and not at_once and not p.plot.is_empty() and p.lamp == null:
 			p.come = 0.0
 			_rising.append(p)
+		if p.altar:
+			p.node.position = p.place + altar_off
 		_show(p)
 
 
@@ -527,9 +538,21 @@ func set_altar_light(much: float) -> void:
 			_show(p)
 
 
+## The scene's own altar of tier `tier`, as what it will be elsewhere is drawn (Ghost3D): its mesh, whose corners' colours are twice as dark as another
+## solid's, and its picture; empty: there is none.
+func altar_model(tier: int) -> Array:
+	for p: Piece in pieces:
+		var m: MeshInstance3D = p.node as MeshInstance3D if p.altar and p.levels & (1 << tier) != 0 else null
+		var look: ShaderMaterial = m.material_override as ShaderMaterial if m != null else null
+		if look != null and look.shader.resource_path.get_file() == "altar.gdshader" and m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			var atlas: Texture2D = look.get_shader_parameter(&"atlas")
+			return [m.mesh, atlas]
+	return []
+
+
 ## Where the altar's lamp `i` shows how the prayer goes (units from the map's corner).
 func lamp_at(i: int) -> Vector3:
-	return position + (CUP_FROM if Flames3D.draws() else LAMP_FROM) + Vector3(LAMP_STEP * i, 0.0, 0.0)
+	return position + altar_off + (CUP_FROM if Flames3D.draws() else LAMP_FROM) + Vector3(LAMP_STEP * i, 0.0, 0.0)
 
 
 ## The hour `v` (View3D's): the looks it lies between.
@@ -591,6 +614,8 @@ func air_into(env: Environment, sun: DirectionalLight3D, dawn: bool) -> void:
 
 ## Lays what the flat game draws on the ground (and the ice on the water) over the land: `flat`'s pictures, on `ground`'s heights.
 func lay(ground: Ground3D, flat: Flat3D, builds: BuildView) -> void:
+	_ground = ground
+	look(true)
 	var known: bool = laid != null  # the land keeps its heights
 	if not known:
 		laid = ShaderMaterial.new()
