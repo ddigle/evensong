@@ -26,7 +26,7 @@ void vertex() {
 // A shaft `wide` dots to each side of its middle, `x` dots from it: which tone (0 none, 1 deep .. 4 white).
 float tone(float x, float wide) {
 	float a = abs(x) / max(wide, 0.5);
-	return wide < 0.5 ? 0.0 : a < 0.4 ? 4.0 : a < 0.72 ? 3.0 : a < 1.0 ? 2.0 : a < 1.5 ? 1.0 : 0.0;
+	return wide < 0.5 ? 0.0 : a < 0.34 ? 4.0 : a < 0.66 ? 3.0 : a < 1.0 ? 2.0 : a < 1.7 ? 1.0 : 0.0;
 }
 
 void fragment() {
@@ -39,21 +39,21 @@ void fragment() {
 
 	float of = tone(d.x + ragged * wide * 0.2, wide);
 	float high = up;
+	float low = 0.0;    // where it stands: the slim ones round the altar, so the outer ones lower in the picture
 	for (int i = 0; i < 2; i++) {    // and the slim ones beside it, each lower
 		float off = abs(d.x) - (i == 0 ? 2.3 : 3.5) * WIDE * much * (0.75 + 0.25 * smoothstep(0.0, 0.5, gone));
 		float t = tone(off, wide * (i == 0 ? 0.3 : 0.17));
 		if (t > of) {
 			of = t;
 			high = up * (i == 0 ? 0.62 : 0.4);
+			low = i == 0 ? -16.0 : -30.0;
 		}
 	}
 	float left = 1.0 - clamp(d.y / max(high, 1.0), 0.0, 1.0);    // it thins out upward, in steps
 	left = ceil(left * 6.0) / 6.0 * step(d.y, high);
-	float foot = length(vec2(d.x, min(d.y, 0.0) * 2.0)) / max(wide * 1.6, 1.0);    // rounded where it stands
-	left *= step(foot, 1.0) + step(0.0, d.y) * step(1.0, foot);
+	float foot = low < 0.0 ? step(low, d.y) : d.y < 0.0 ? step(length(vec2(d.x, d.y * 2.0)), wide * 1.6) : 1.0;    // the broad one is rounded there
 	float alpha = of > 3.5 ? 0.96 : of > 2.5 ? 0.82 : of > 1.5 ? 0.6 : of > 0.5 ? 0.26 : 0.0;
-	alpha *= step(0.0, d.y) + step(d.y, -1.0) * step(foot, 1.0);
-	alpha *= min(left * 1.5, 1.0);
+	alpha *= foot * min(left * 1.5, 1.0);
 	vec3 hue = of > 3.5 ? white : of > 2.5 ? pale : of > 1.5 ? gold : deep;
 
 	float glow = length(vec2(d.x, d.y * 1.9)) / max(95.0 * much * open, 1.0);
