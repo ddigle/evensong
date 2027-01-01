@@ -547,12 +547,17 @@ func _check_milestone_fits() -> void:
 	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.VILLAGE_UNDRAWN, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE, NamesKo.AMBUSHED, NamesKo.AMBUSH_BEATEN, NamesKo.GROUND_BREATHES,
-		NamesKo.ROOT_GULPED]
+		NamesKo.ROOT_GULPED, NamesKo.SPIT_BURST]
 	lines.append_array(stowed_lines)
 	lines.append_array(NamesKo.RELIC_GOT.values())
+	for ring: int in NamesKo.AMBUSH_MORE:
+		for called: int in 2:
+			lines.append(NamesKo.told(NetProtocol.Note.AMBUSH_MORE, Ambush.told_of(ring, called), Config.MAP_DUNGEON2))
 	for by: Array in NamesKo.AMBUSHED_BY.values():
 		lines.append_array(PackedStringArray(by))
 	for note: int in NetProtocol.Note.values():
+		if note == NetProtocol.Note.AMBUSH_MORE:
+			continue  # above: its end says nothing
 		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
 			for i: int in Config.CLASSES.size():
 				lines.append(NamesKo.told(note, i, map))
@@ -1024,7 +1029,16 @@ func _check_notes(hud: Hud) -> void:
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
 	hud.player.vitals.life = Vitals.Life.DOWN
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
-	var widest: int = UiText.width(NamesKo.down_line(false))
+	hud.down_alone = true
+	check_eq(hud.down_help(), NamesKo.DOWN_ALONE, "alone, and nobody knows by what")
+	hud.player.felled_by = &"cleave"
+	check(hud.down_help().contains(GameSettings.action_label(&"dash")) and hud.down_help() != NamesKo.DOWN_ALONE, "to a blow without a dash: what would have helped (%s)" % hud.down_help())
+	var widest: int = maxi(UiText.width(NamesKo.down_line(false)), UiText.width(hud.down_help()))
+	hud.raising = 0.5
+	check_eq(hud.down_help(), NamesKo.DOWN_LIGHT, "but not while a light is about to raise him")
+	hud.raising = 0.0
+	hud.down_alone = false
+	check_eq(hud.down_help(), NamesKo.DOWN_HELP, "nor with a friend who could come")
 	for by: StringName in NamesKo.FELLED_BY:
 		widest = maxi(widest, UiText.width(NamesKo.down(by, 30)))
 	for boss: bool in [false, true]:
