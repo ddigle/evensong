@@ -1026,7 +1026,7 @@ func _check_told(ally: Player) -> void:
 	var was: String = ally.class_id()
 	var held: bool = ally.held_from_state
 	ally.held_from_state = true
-	for row: Array in [["archer", RigData.Anim.BOW, &"potion_healing", 36], ["archer", RigData.Anim.BOW, &"bow", Player.impact_tick_of(&"bow", RigData.Anim.BOW)],
+	for row: Array in [["archer", RigData.Anim.BOW, &"potion_healing", Skills.impact_tick(Skills.FAN_SHOT)], ["archer", RigData.Anim.BOW, &"bow", Player.impact_tick_of(&"bow", RigData.Anim.BOW)],
 			["cleric", RigData.Anim.MAGIC, &"potion_healing", Skills.impact_tick(&"heal")], ["miner", RigData.Anim.MAGIC, &"potion_healing", -1]]:
 		var cls: String = row[0]
 		var anim: int = row[1]

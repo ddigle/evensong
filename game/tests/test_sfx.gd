@@ -432,7 +432,7 @@ func _check_shown() -> void:
 	var d: WorldData = B.open_dungeon()
 	var p: Player = player(d, "archer", Arena.spawn_feet(Vector2i(20, 20)))
 	add_node(p)
-	var rows: Array[Array] = [[&"bow", RigData.Anim.BOW, &"bow", 6 * Config.ACTION_FRAME_TICKS, false],
+	var rows: Array[Array] = [[&"bow", RigData.Anim.BOW, &"bow", Combat.impact_tick(&"bow"), false],
 		[&"pickaxe", RigData.Anim.PICKAXE, &"pickaxe_swing", Mining.impact_tick(), false], [&"pickaxe", RigData.Anim.PICKAXE, &"pickaxe", Mining.impact_tick(), true]]
 	p.held_from_state = true
 	for row: Array in rows:
