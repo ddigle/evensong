@@ -133,6 +133,8 @@ var ash: float = 0.0
 ## Heretic's.
 var data: WorldData
 var _falls: Vector2 = Vector2.ZERO
+var _rocks: Vector2 = Vector2.ZERO  # Fall.rocked, and the ticks it still does
+var _rocks_left: int = 0
 ## IMPL (f02): the glow's strength, one step every GLOW_BREATH_TICKS of the creature's clock (a slow breath, never out).
 const GLOW_BREATH: Array[float] = [1.0, 0.94, 0.86, 0.8, 0.86, 0.94]
 const GLOW_BREATH_TICKS: int = 14
@@ -352,27 +354,38 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 			Sfx.play(&"hit" if c.rare() else Feel.struck_sound(c.hurt_by, c.hurt_how, Feel.poison_tick(_snd_poisoned or c.poisoned(), lost)), c.pos)
 		if lost > 0:
 			var poison: bool = Feel.poison_tick(_snd_poisoned or c.poisoned(), lost)
-			if not c.alive() and not poison:
-				var way: Vector2 = Fall.way(c.pos, c.hurt_by, c.hurt_from, c.facing)
-				_falls = Fall.reach(data, c.pos, way, c.hurt_how)
-				Fall.shed(self, c.pos, way, false)
+			if not poison:
+				var way: Vector2 = Fall.struck(c.pos, c.hurt_by, c.hurt_from, c.facing, c.hurt_how)
+				if c.alive():
+					_rocks = Fall.reach(data, c.pos, way, c.hurt_how)
+					_rocks_left = Fall.ROCK_TICKS
+				else:
+					_falls = Fall.reach(data, c.pos, way, c.hurt_how)
+					Fall.shed(self, c.pos, way, false)
 			_hitstop = Feel.foe_hit(self, c.pos, lost, not c.alive(), poison,
 				Feel.BODY_UP, height_of(c.kind) + BAR_GAP + BAR_HEIGHT + 4, false, false, Element.foe_of(c), c.hurt_by, c.hurt_how)
 	elif _snd_id != c.id:
 		_looks = WayShown.new()
 		_hitstop = 0
 		_falls = Vector2.ZERO
+		_rocks_left = 0
 	_snd_id = c.id
 	_snd_hp = c.hp
 	_snd_alive = c.alive()
 	_snd_poisoned = c.poisoned()
 	if once:
 		_hitstop = maxi(_hitstop - CombatView.steps, 0)
+		_rocks_left = maxi(_rocks_left - CombatView.steps, 0)
 	rig.position = Feel.jitter(_hitstop)
 	_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	kind = c.kind
 	var feet: Vector2 = c.pos.round()
-	var slid: Vector2 = Vector2.ZERO if c.alive() or _falls == Vector2.ZERO else Fall.gone(_falls, c.state_ticks).round()
+	var slid: Vector2 = Vector2.ZERO
+	if c.alive():
+		slid = Fall.rocked(_rocks, _rocks_left).round()
+	elif _falls != Vector2.ZERO:
+		slid = Fall.gone(_falls, c.state_ticks).round()
+	_rocks_left = maxi(_rocks_left - CombatView.steps, 0)
 	var facing: int = _looks.of(c.pos, c.facing, Vector2.ZERO, c.stunned() or c.held() or not c.alive())
 	row = RigData.sheet_row(facing)
 	frame = c.frame()
@@ -401,7 +414,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	_shown_hp = c.hp
 	_shown_hp_max = c.hp_max()
 	_shown_kind = kind
-	position = feet
+	position = feet if dead else feet + slid
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(facing) else 1.0, 1.0)
 	var tex: Texture2D = corpse_texture(kind) if dead else (IDLES[kind] if idle_frame > 0 else sheet(kind, frame, running))
 	if body.texture != tex:

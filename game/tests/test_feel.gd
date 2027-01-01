@@ -3,6 +3,7 @@ extends "res://tests/base_test.gd"
 ## numbers come to rest on each other.
 
 const C := preload("res://tests/test_combat.gd")
+const T := preload("res://tests/test_tall.gd")
 const AT: Vector2 = Vector2(400, 400)
 
 var _feel: Feel
@@ -23,6 +24,7 @@ func run() -> Array[String]:
 	_check_guest()
 	_check_pose()
 	_check_falls()
+	_check_rocks()
 	_check_held()
 	_check_struck()
 	_check_metal()
@@ -250,6 +252,89 @@ func _check_falls() -> void:
 		view.free()
 		a.heretics.clear()
 	check_eq(Fall.way(AT, -1, Vector2.INF, RigData.Dir.WEST), Vector2.RIGHT, "not told who: backwards")
+	p.free()
+
+
+## One that lives rocks back from the blow and stands again where it stood (the picture only), a blade swung level sends it aside as well, and what poison takes,
+## what grows there and what a wall stands behind does not go.
+func _check_rocks() -> void:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	var p: Player = Player.new()
+	p.setup(d, "paladin", AT)
+	add_node(p)
+	var me: int = p.get_instance_id()
+	for up: int in 2:
+		C.wall(d, Aim.cell_of(AT + Vector2(-40, 0)) - Vector2i(0, up))
+	var beside: Vector2 = Vector2(float(Aim.cell_of(AT + Vector2(-40, 0)).x + 1) * Config.TILE + Config.FEET_HALF_WIDTH, AT.y)  # his back to the wall
+	var far: float = _slide(HereticSim.Struck.BY_HAND) * Fall.ROCKS
+	var known: Dictionary[String, TallSheet] = TallSheet._known.duplicate()
+	var of: Dictionary = T.said({"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0], "sword": [6, 0.0, 0.0], "side": [6, 0.0, 0.0]})
+	TallSheet._known["paladin"] = TallSheet.made(T.picture(of), of, "test")
+	p.character.be_tall(true)
+	var herd: Creatures = Creatures.new()
+	herd.setup(d, 1, false)
+	for row: Array in [["a cut", Vector2(24, 0), HereticSim.KNIFE, &"cut", HereticSim.Struck.BY_HAND, Vector2(far, 0)], ["a level one", Vector2(24, 0), HereticSim.KNIFE, &"side", HereticSim.Struck.BY_HAND, Vector2(far, 0).rotated(Fall.ACROSS)],
+			["a level one to the north", Vector2(0, -24), HereticSim.KNIFE, &"side", HereticSim.Struck.BY_HAND, Vector2(0, -far).rotated(Fall.ACROSS)],
+			["a thrust he has no picture of", Vector2(24, 0), HereticSim.KNIFE, &"thrust", HereticSim.Struck.BY_HAND, Vector2(far, 0)], ["a skill", Vector2(24, 0), HereticSim.KNIFE, &"side", HereticSim.Struck.HAND_SKILL, Vector2(_slide(HereticSim.Struck.HAND_SKILL) * Fall.ROCKS, 0)],
+			["one that will burst", Vector2(24, 0), HereticSim.BLOATED, &"cut", HereticSim.Struck.BY_HAND, Vector2(far, 0)], ["a root", Vector2(24, 0), HereticSim.ROOT, &"cut", HereticSim.Struck.BY_HAND, Vector2.ZERO],
+			["against a wall", beside - AT, HereticSim.KNIFE, &"cut", HereticSim.Struck.BY_HAND, Vector2.ZERO], ["a deer", Vector2(24, 0), &"deer", &"side", HereticSim.Struck.BY_HAND, Vector2(far, 0).rotated(Fall.ACROSS)]]:
+		var off_him: Vector2 = row[1]
+		var at: Vector2 = AT + off_him
+		var kind: StringName = row[2]
+		var goes: Vector2 = row[5]
+		p.strokes.shows = row[3]
+		a.striking = row[4]
+		var c: CreatureSim = herd.spawn(kind, at) if kind == &"deer" else null
+		var h: HereticSim = a.spawn_heretic(at, kind) if c == null else null
+		var beast: CreatureView = add_node(CreatureView.new()) as CreatureView if c != null else null
+		var man: Heretic = add_node(Heretic.new()) as Heretic if h != null else null
+		var view: Node2D = beast if c != null else man
+		var up: Vector2 = Vector2(0.0, Heretic.ROOT_SORT_UP_PX) if kind == HereticSim.ROOT else Vector2.ZERO
+		for t: int in Fall.ROCK_TICKS + 2:
+			if t == 1:
+				if c != null:
+					c.hurt_by = me
+					c.hurt_how = row[4]
+					c.hp -= 1
+				else:
+					h.hurt_by = me
+					h.hurt_how = row[4]
+					h.hp -= 1
+			if c != null:
+				beast.data = d
+				beast.show_sim(c)
+			else:
+				man.data = d
+				man.show_sim(h)
+			var off: Vector2 = view.position + up - at.round()
+			if t == 0:
+				check_eq(off, Vector2.ZERO, "%s: where it stands" % row[0])
+			elif t <= Config.HITSTOP_TICKS:
+				check(off.distance_to(goes) <= 0.8, "%s: goes %s as it is struck, tick %d (%s)" % [row[0], goes, t, off])
+			else:
+				check(off.length() <= goes.length() + 0.8, "%s: no farther (%s)" % [row[0], off])
+		check_eq(view.position + up, at.round(), "%s: and stands there again" % row[0])
+		check_eq(c.pos if c != null else h.pos, at, "%s: the rules know nothing of it" % row[0])
+		view.get_parent().remove_child(view)
+		view.free()
+	a.striking = HereticSim.Struck.AFAR
+	var ill: HereticSim = a.spawn_heretic(AT + Vector2(24, 0), HereticSim.KNIFE)
+	var sick: Heretic = add_node(Heretic.new()) as Heretic
+	sick.data = d
+	a.poison_heretic(ill, 3, 600, me)
+	sick.show_sim(ill)
+	for t: int in 90:
+		var was: int = ill.hp
+		a._tick_poison(ill)
+		sick.show_sim(ill)
+		if ill.hp < was:
+			check_eq(sick.position, ill.pos.round(), "poison does not shove it")
+	check(ill.hp < ill.max_hp(), "setup: it was poisoned")
+	TallSheet._known = known
+	p.get_parent().remove_child(p)
 	p.free()
 
 
