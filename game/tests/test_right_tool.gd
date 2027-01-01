@@ -297,6 +297,11 @@ func _check_held() -> void:
 	_work(q, 200, Vector2i.RIGHT, ahead)
 	check(q.sim_position.x > _feet(HERE).x + 3 * Config.TILE and _swings >= 4 and _idle == 0, "a hoe held on open grass: a furrow as he walks (%d swings, %d in vain, %.0f px)" % [_swings, _idle, q.sim_position.x - _feet(HERE).x])
 	_done_with(q)
+	# to the right in the turned picture is across the map's tiles: he gets on there as well
+	q = _worker(&"hoe")
+	_work(q, 260, Vector2i(1, -1), Vector2(20, -20))
+	check(q.sim_position.x > _feet(HERE).x + 2 * Config.TILE and _swings >= 5 and _idle == 0, "across the tiles: a furrow two wide, and on (%d swings, %d in vain)" % [_swings, _idle])
+	_done_with(q)
 	# who stands still, and who clicks once, has what he had
 	for item: StringName in [&"hoe", &"watering_can", &"axe"] as Array[StringName]:
 		var long: int = Player.action_ticks(ItemDB.get_def(item).action)
