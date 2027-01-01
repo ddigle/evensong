@@ -1,7 +1,7 @@
 class_name AltarMark
 extends Sprite2D
 ## M5b: a small altar over the head of the player carrying the altar (PATH: hand-placed pixels, assets/concept/05-ui/fable-marks).
-## Unshaded so it reads in the dark (the carried altar gives no light). The node is a child of the Player (on the feet): right over the head,
+## Unshaded so it reads in the dark (the carried altar gives no light); of a tall figure's only its flames are (FINE). The node is a child of the Player (on the feet): right over the head,
 ## above the effect marks only while the player shows some (raise).
 
 const PATH: String = "res://art/fable/marks/altar_mark_f01.png"
