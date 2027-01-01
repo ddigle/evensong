@@ -1467,6 +1467,9 @@ func pick_up() -> bool:
 	if does == FKey.Does.TOMB:
 		_press_tomb(cell)
 		return true
+	if does == FKey.Does.AGAIN:
+		_press_again()
+		return true
 	if does == FKey.Does.GRINDSTONE:
 		hone()
 		return true
@@ -1574,6 +1577,47 @@ func _offer_tomb() -> bool:
 	return true
 
 
+## Ticks left in which one more F by the door of a dead boss's room pays for its call.
+var _again_sure: int = 0
+
+
+## Whether F here takes the broken vow again (Vow.lies_open). Alone so far: a session's host would have to be asked for the call.
+func _vow_again() -> bool:
+	return not vow.again.is_empty() and not _in_session() and arenas.has(current_map) and arenas[current_map].boss != null \
+		and vow.lies_open(arenas[current_map].boss, player, _vow_world())
+
+
+## F there, as at the empty tomb: the first says what it asks and costs, the second, as soon after, pays.
+func _press_again() -> void:
+	var r: Crafting.Recipe = Crafting.recipe(vow.again)
+	var price: int = call_price(vow.again)
+	var money: int = Shop.money_in(player.inventory)
+	if money < price:
+		say_refused_text(NamesKo.AGAIN_SHORT.format({"price": price, "have": money}))
+		return
+	if _again_sure == 0:
+		_again_sure = Config.TOMB_SURE_TICKS
+		hud.note(NamesKo.AGAIN_OFFER.format({"asks": NamesKo.vow_asks(r.vow, player.class_id()), "price": price}), Config.NOTE_GOAL_MS)
+		return
+	if _again_sure > Config.TOMB_SURE_TICKS - Tomb.SURE_FROM_TICKS:
+		return
+	_again_sure = 0
+	_vows_open()  # the world is told he holds none now, as when the bench opens (WorldProgress.vow_held)
+	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), world.data if world != null else null)
+	if o.ok():
+		_boss_called(r, o)
+	else:
+		say_refused(o.why, "recipe")
+
+
+## A call paid for by the local player, alone: with a vow or without.
+func _boss_called(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
+	print("EVENSONG_CRAFT called recipe=%s first=%s" % [r.id, o.first])
+	_on_told(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, 0,
+		Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON)
+	_take_vow(r)
+
+
 ## The tomb of the map the player is on, and what it was when last looked at: whoever brings its root back, all there hear it (nothing is sent of it but the
 ## map's own change).
 var _tomb_of: WorldData = null
@@ -1611,7 +1655,7 @@ func _pressed(p: Player, cell: Vector2i) -> FKey.Does:
 	var things: Dictionary[Vector2i, StringName] = {}
 	if world != null and world.village != null:
 		things = world.village.tale_tiles
-	return FKey.press(p, cell, folk, beasts, things, _small_one(p, cell), lamp_evening)
+	return FKey.press(p, cell, folk, beasts, things, _small_one(p, cell), lamp_evening, p == player and _vow_again())
 
 
 ## The young deer if F by player `p` on tile `cell` is for it, else the hare.
@@ -1821,6 +1865,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			if Tomb.spent_at(d, cell):
 				return PackedStringArray([f, NamesKo.PROMPT_TOMB_EMPTY[1 if _tomb_offer > 0 else 0]])
 			return PackedStringArray([f, NamesKo.PROMPT_TOMB[1 if _tomb_sure > 0 else 0]])
+		FKey.Does.AGAIN:
+			return PackedStringArray([f, NamesKo.PROMPT_AGAIN[1 if _again_sure > 0 else 0].format({"row": NamesKo.VOW_ROWS[vow.again], "price": call_price(vow.again)})])
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var on: int = d.get_value(WorldData.Layer.PLACEABLE, cell)
@@ -3948,6 +3994,8 @@ func _log_boss(a: Arena) -> void:
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
 	_watch_vow(a.boss)
+	_again_sure = maxi(_again_sure - 1, 0)
+	vow.rest(a.boss, _vow_world())
 
 
 ## The deeds of this character, and the vow a boss was called back with (Vow; the character's file keeps both).
@@ -4596,7 +4644,7 @@ func _vow_broken(why: String, r: FightRecord, what: Array = [], after: float = 0
 		Sfx.later(after, &"vow_broken")
 	else:
 		Sfx.ui(&"vow_broken")
-	vow.drop()
+	vow.broke()
 	_look_at_vows()
 
 
@@ -8204,10 +8252,7 @@ func craft_row(i: int) -> void:
 	if o.ok() and r.is_upgrade():
 		_altar_raised(r, o)
 	elif o.ok() and not r.call.is_empty():
-		print("EVENSONG_CRAFT called recipe=%s first=%s" % [r.id, o.first])
-		_on_told(NetProtocol.Note.CALL_STANDS if o.first else NetProtocol.Note.CALL_PAID, Walls.NO_CELL, 0,
-			Config.MAP_DUNGEON2 if r.call == Config.CALL_SAINT else Config.MAP_DUNGEON)
-		_take_vow(r)
+		_boss_called(r, o)
 	elif o.ok() and r.tomb:
 		_take_vow(r)
 	elif o.ok() and r.day:

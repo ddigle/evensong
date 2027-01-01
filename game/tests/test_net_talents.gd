@@ -388,6 +388,16 @@ func _check_guests_light(delay: int) -> void:
 		_swings_at(r, pal, h.pos)
 		check(h.alive() and h.hp < h.max_hp(), "setup: his blow met it")
 		check(h.by_talent == not late and me.talents.bitten - bit == int(not late), "%s, late %s: the host bit %s, his light flew off %d times" % [label, late, h.by_talent, me.talents.bitten - bit])
+	# A dash while a foe winds up at him, out of its way: nothing passed through him, and his light is there all the same.
+	tick_until_shown(r, light, 0)
+	var near_misses: int = a.stat("near_misses")
+	_dodges(r, a, pal)
+	check(a.stat("near_misses") == near_misses and a.stat("talent_slipped") == 1, "%s: setup: no blow reached him (%d)" % [label, a.stat("talent_slipped")])
+	check(light.hand > 0 and me.talents.slipped > 0, "%s: his own machine knows (%d)" % [label, light.hand])
+	check_eq(archer.s.local.player.talents.slipped, 0, label + ": and only his")
+	h = _foe_by(r, a, pal)
+	_swings_at(r, pal, h.pos)
+	check(h.by_talent and hm(r, pal).player.talents.slipped == 0 and light.hand == 0, label + ": his next blow bites")
 	# A line that is not even: the most of the last few counts, and the oldest is forgotten. And where he is on no map, there is none.
 	var cl: SessionClient = pal.s.client
 	cl._leads.clear()
@@ -450,6 +460,29 @@ func _slips(r: Rig, c: Client) -> void:
 		if p.vitals.dashing():
 			break
 	check(p.take_hit(1, true) == 0 and r.host.arenas[Config.MAP_SURFACE].near_miss(p) and p.talents.slipped > 0, "setup: it passed through him")
+	c.action = idle_for(c.s.local.player)
+	_seen_for(r, r.delay + 2)
+	while c.s.local.player.vitals.dashing():
+		_seen_for(r, 1)
+
+
+## Guest `c` dashes while a foe far from him winds up at him; until he has heard of it.
+func _dodges(r: Rig, a: Arena, c: Client) -> void:
+	var p: Player = hm(r, c).player
+	a.heretics.clear()
+	var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(-70, 0), HereticSim.CROSSBOW)
+	c.action = NetBot.Action.new()
+	c.action.dir = Vector2i(1, 0)
+	c.action.dash = true
+	for i: int in 2 * r.delay + 12:
+		h.has_target = true
+		h.target_id = p.get_instance_id()
+		h.state = HereticSim.State.ATTACK
+		h.state_ticks = 0
+		_seen_for(r, 1)
+		if p.vitals.dashing():
+			break
+	a.heretics.clear()
 	c.action = idle_for(c.s.local.player)
 	_seen_for(r, r.delay + 2)
 	while c.s.local.player.vitals.dashing():

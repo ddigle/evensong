@@ -37,6 +37,7 @@ func run() -> Array[String]:
 	_check_bag()
 	_check_kinds()
 	_check_pack()
+	_check_held()
 	_check_shield()
 	_check_skills()
 	_check_zones()
@@ -659,6 +660,27 @@ func _check_pack() -> void:
 	h.march.clear()
 	watch(a, view, none, 2 * Config.ROAM_GROWL_TICKS)
 	check_eq(count(&"hound_growl"), 2, "standing it is silent")
+	view.get_parent().queue_free()
+
+
+## Foes a talent holds still: one sound for all of them, and none for a stun of another kind.
+func _check_held() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var none: Array[Player] = []
+	var them: Array[HereticSim] = [a.spawn_heretic(C.feet(Vector2i(12, 10))), a.spawn_heretic(C.feet(Vector2i(14, 10))), a.spawn_heretic(C.feet(Vector2i(16, 10)))]
+	var view: CombatView = view_on(a, none)
+	_look(view, none)
+	forget()
+	for h: HereticSim in them:
+		a.stun_heretic(h, 40)
+	_look(view, none)
+	check_eq(count(&"talent_held"), 0, "a stun of a skill's: none")
+	for i: int in them.size():
+		a.stun_heretic(them[i], 40)
+		them[i].by_talent = true
+		watch(a, view, none, 8)
+	check_eq(count(&"talent_held"), 1, "three held one after another: once (%s)" % [heard()])
 	view.get_parent().queue_free()
 
 

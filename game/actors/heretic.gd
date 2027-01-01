@@ -122,6 +122,8 @@ var _snd_poisoned: bool = false
 var _hitstop: int = 0
 ## The flash (HereticSim.flash_ticks) at the last look, and whether it is of a blow a shield took all of.
 var _snd_flash: int = 0
+## docs/design/gear-late.md "가": whether a talent held it.
+var _snd_held: bool = false
 var _held: bool = false
 ## View only: how far the corpse has fallen to ash (Cards3D shows it), over its last ASH_TICKS. PROVISIONAL (by eye).
 const ASH_TICKS: int = 36
@@ -320,6 +322,10 @@ func show_sim(h: HereticSim) -> void:
 		_rocks_left = 0
 		_lift = -1.0
 	_show_torch(h.torch and h.alive())
+	var held: bool = h.by_talent and h.alive() and h.stunned()
+	if held and not _snd_held and _snd_id == h.id and is_visible_in_tree():
+		Sfx.play(&"talent_held", h.pos)
+	_snd_held = held
 	_snd_id = h.id
 	_snd_hp = h.hp
 	_snd_alive = h.alive()

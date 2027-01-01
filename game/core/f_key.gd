@@ -10,8 +10,9 @@ extends RefCounted
 ## the oak village's people is spoken to, on this machine only (nothing of it goes to the host). BEAST: a captured creature that lives in the light is
 ## stroked (VillageBeasts), on this machine only too. GRINDSTONE, PINWHEEL: the smith's and the miller's new things (VillageTales): the first the
 ## host's to give in a session (SessionHost._hone), the second on this machine only. TABLE: the innkeeper's, likewise (Main.read_table). TOMB:
-## the second dungeon's tomb, shut (Tomb.press) or empty (Tomb.renew): in a session the host's, asked for as a pick up.
-enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE, PINWHEEL, TOMB, TABLE, LAMP, LANTERN }
+## the second dungeon's tomb, shut (Tomb.press) or empty (Tomb.renew): in a session the host's, asked for as a pick up. AGAIN: by the door of a dead boss's
+## room, the vow that broke on it (Vow.lies_open), after all else that F is for but the prayer and the channel.
+enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER, BEAST, GRINDSTONE, PINWHEEL, TOMB, TABLE, LAMP, LANTERN, AGAIN }
 ## What F does at a villager's new thing (VillageTales.PRESSED), by whose it is.
 const THINGS: Dictionary[StringName, Does] = {&"smith": Does.GRINDSTONE, &"miller": Does.PINWHEEL, &"innkeeper": Does.TABLE}
 
@@ -22,7 +23,7 @@ const THINGS: Dictionary[StringName, Does] = {&"smith": Does.GRINDSTONE, &"mille
 ## the altar's), one of `beasts` or the `hare` to stroke (it goes before the channel while it sits or waits below), else nothing. On the evening of the `lamps` one that is out comes before the people: they stand about
 ## then, and it has to be lit by night.
 static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: VillageBeasts = null, things: Dictionary[Vector2i, StringName] = {},
-		hare: LostHare = null, lamps: LampEvening = null) -> Does:
+		hare: LostHare = null, lamps: LampEvening = null, again: bool = false) -> Does:
 	var d: WorldData = p.data
 	if d == null:
 		return Does.NOTHING
@@ -56,6 +57,8 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null, beasts: Vil
 		return Does.VILLAGER
 	if hare != null and hare.would_come() and strokes_hare(p, c, hare):
 		return Does.BEAST  # in a corrupted room too; once it comes after him the channel is first again
+	if again and not p.carrying_altar and p.prayer_role == Prayer.Role.NONE:
+		return Does.AGAIN
 	if p.purify_on and not p.carrying_altar and not AltarMove.is_altar_cell(d, c) \
 			and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
 		return Does.CHANNEL
