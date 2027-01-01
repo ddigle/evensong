@@ -27,6 +27,7 @@ const STONES_FROM: float = 34.0
 static var tells: bool = false
 
 var under: ShaderMaterial  ## the dark under all the signs, laid before their light
+var warns: bool = false  ## something threatens now: there is more than quiet rings
 
 
 func _init() -> void:
@@ -69,6 +70,7 @@ func follow(a: Arena, me: Vector2, lit: float = 0.0, ringed: bool = true) -> voi
 	var all: Array[DeepSign] = []
 	if a != null:
 		all = signs(a)
+	warns = all.size() > (1 if a != null and a.chapel != null and a.chapel.ring_px() > 0.0 else 0)
 	if me != Vector2.INF and ringed:
 		all.append(DeepSign.ring(me, OWN_RING))
 	if all.size() > MOST:
