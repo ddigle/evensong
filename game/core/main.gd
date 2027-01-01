@@ -5957,16 +5957,17 @@ func _after_silver(up: bool) -> String:
 
 
 ## The first kind whose talents are open to `t`'s character while no silver piece of `class_id`'s own in bag `inv` they go into has one, and what one takes is
-## there (&"": none). Of two such pieces one with a talent is enough; another class's silver tool is no weapon of his (the anvil has no row for it).
+## there (&"": none). Of two such pieces one with a talent is enough, broken or not (it stays), till it is out of the bag; another class's silver tool is no
+## weapon of his (the anvil has no row for it).
 static func talent_to_cut(inv: Inventory, t: Talents, class_id: String) -> StringName:
 	if inv.count_of(&"ingot_silver") + inv.count_of(&"ore_silver") < Config.TALENT_INGOTS or Element.spare(inv, Config.TALENT_CRYSTALS).is_empty():
 		return &""
 	for rune: int in range(1, Talents.LAST + 1, 2):
 		if not t.open(rune):
 			continue
-		var of: Array[ItemStack] = Gear.all_of(inv).filter(func(s: ItemStack) -> bool: return s != null and Talents.fits(s.id, rune) and not s.broken())
+		var of: Array[ItemStack] = Gear.all_of(inv).filter(func(s: ItemStack) -> bool: return s != null and Talents.fits(s.id, rune))
 		of = of.filter(func(s: ItemStack) -> bool: return Gear.is_armor(s.id) or Vow.is_silver(s.id, class_id))
-		if not of.is_empty() and of.all(func(s: ItemStack) -> bool: return s.rune == Talents.NONE):
+		if of.all(func(s: ItemStack) -> bool: return s.rune == Talents.NONE) and of.any(func(s: ItemStack) -> bool: return not s.broken()):
 			return Talents.kind_of(rune)
 	return &""
 

@@ -734,6 +734,14 @@ func _check_row() -> void:
 		for tool: StringName in [&"pickaxe_t2", &"sickle_t2", &"axe_t2", Element.variant(Vow.silver(class_id), &"fire")] as Array[StringName]:
 			inv.slots[5] = ItemStack.new(tool, 1, 0)
 			check_eq(Main.talent_to_cut(inv, t, class_id), &"", "%s: nor for a %s beside it" % [class_id, tool])
+		inv.slots[0].durability = 0
+		check_eq(Main.talent_to_cut(inv, t, class_id), &"", "%s: nor while the one with it is broken, his spare whole" % class_id)
+		var cut: ItemStack = inv.slots[0]
+		inv.slots[0] = null
+		check_eq(Main.talent_to_cut(inv, t, class_id), Talents.kind_of(1), "%s: the one with it lost or in a chest: of his spare again" % class_id)
+		inv.slots[5].durability = 0
+		check_eq(Main.talent_to_cut(inv, t, class_id), &"", "%s: a broken one takes none" % class_id)
+		inv.slots[0] = cut
 		inv.slots[6] = piece(&"armor_t2", 0, 40)
 		check_eq(Main.talent_to_cut(inv, t, class_id), Talents.kind_of(3), "%s: his armour has none" % class_id)
 
