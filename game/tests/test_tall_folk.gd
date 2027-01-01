@@ -548,7 +548,7 @@ func _check_own_ways() -> void:
 	_check_mouth()
 
 
-## A root's mouth: full in the last frame before it spits on just the ticks the rules take it for full (Gulp), and never for who struck too early.
+## A root's mouth: full in the last frame before it spits on just the ticks the rules take it for full (Gulp), and never on the screen of who struck too early.
 func _check_mouth() -> void:
 	var of: Dictionary = said({"idle": [1, 24.0, 0.0], "attack": [8, 0.0, 0.0]})
 	of["anims"]["attack"]["lands"] = 3.0
@@ -558,9 +558,11 @@ func _check_mouth() -> void:
 	v.show_sim(h)
 	v.be_tall(true)
 	h.state = HereticSim.State.ATTACK
+	var me: Player = add_node(Player.new()) as Player
+	var cam: PlayerCamera = add_node(PlayerCamera.new()) as PlayerCamera
+	cam.target = me
 	for early: bool in [false, true] as Array[bool]:
-		if early:
-			h.spoiled[1] = true
+		h.spoiled[me.get_instance_id() if early else 1] = true  # 1: a friend's
 		var wrong: Array[int] = []
 		for t: int in h.telegraph():
 			h.state_ticks = t
@@ -574,7 +576,8 @@ func _check_mouth() -> void:
 	h.state_ticks = h.telegraph() + Gulp.SHUTS
 	v.show_sim(h)
 	check_eq(_frame(v, &"attack"), 5, "one that has swallowed shuts it")
-	v.queue_free()
+	for n: Node in [v, cam, me] as Array[Node]:
+		n.queue_free()
 	TallSheet._known["foe_root"] = null
 
 
