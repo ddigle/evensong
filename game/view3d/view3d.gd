@@ -1920,7 +1920,7 @@ func _candles() -> void:
 		world.rare_view.give_way(world.data, world.revision)
 		for s: Sprite2D in world.rare_view.standing:
 			if s.visible:
-				feet.append(ground.at(s.position))
+				feet.append(ground.at(Cards3D.foot_on(Aim.cell_of(s.position - Vector2(0.0, 1.0)))))  # where its stone stands
 				wicks.append(FineFinds.top(FineFinds.cell_of(s)))
 	flames.candles = feet
 	flames.wicks = wicks
