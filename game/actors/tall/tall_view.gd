@@ -21,6 +21,7 @@ var _mirrored: bool = false
 var _side: int = Aim.Sector.SOUTH
 var _lies: float = 0.0
 var _high: float = 0.0
+var _aside: float = 0.0  # how far to the right of its node its feet are (px), where that stands elsewhere (Heretic.root_down)
 var _off: Vector2 = Vector2.ZERO  # how far his pictures are from where they are in the cell, its foot on his own place (dots)
 ## Nothing of him shines: his coal is out.
 var _dark: bool = false
@@ -205,4 +206,4 @@ func feet() -> Vector3:
 		return FootShade3D.UNKNOWN
 	var idle: TallSheet.Move = sheet.moves[TallSheet.IDLE]  # whatever rows the one he shows has
 	var f: Vector3 = sheet.feet[sheet.row_in(idle, _side)] * DOT
-	return Vector3(-f.x if sheet.mirrors(idle, _side) else f.x, f.y, _high).lerp(Vector3(0.0, sheet.top * 0.7 * DOT, 0.0), _lies)
+	return Vector3((-f.x if sheet.mirrors(idle, _side) else f.x) + _aside, f.y, _high).lerp(Vector3(_aside, sheet.top * 0.7 * DOT, 0.0), _lies)

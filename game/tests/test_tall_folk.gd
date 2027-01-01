@@ -343,6 +343,12 @@ func _let_go(data: WorldData, kind: StringName, way: Vector2, says: bool) -> voi
 	var stands: Vector2 = v.position + MapCam.now.on_map(v.rig.position * Vector2(1.0, Ground3D.per_px()))
 	check(stands.distance_to(h.pos) < 1.5, "a %s is seen where the rules have it (%s)" % [kind, stands - h.pos])
 	var s: TallSheet = v.tall.sheet
+	var dark: Vector3 = v.tall.feet()
+	if check(dark != FootShade3D.UNKNOWN, "its feet are known"):
+		var idle: TallSheet.Move = s.moves[TallSheet.IDLE]
+		var own: float = s.feet[s.row_in(idle, v.tall._side)].x * TallSheet.DOT * (-1.0 if s.mirrors(idle, v.tall._side) else 1.0)
+		var lies: Vector2 = v.position + MapCam.now.on_map(Vector2(dark.x - own, -dark.z))
+		check(lies.distance_to(h.pos) < 1.5, "and the dark under it is there too (%s)" % (lies - h.pos))
 	var row: int = s.row_in(s.moves[&"attack"], v.tall._side)
 	var muzzle: Vector2 = v.tall.muzzle()
 	if says:

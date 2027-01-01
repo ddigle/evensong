@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	_check_emptied()
 	_check_guest()
 	_check_seen()
+	_check_dust()
 	_check_bot()
 	_check_friend_word()
 	_check_test_room()
@@ -331,6 +332,23 @@ func _check_seen() -> void:
 	LooseRoofView.look(on, _a.data, _a.roof)
 	check(s.region_rect.position.x > hanging, "its other picture, the rubble")
 	check(LooseRoofView.picture(SITE, false).get_data() != LooseRoofView.picture(SITE, false, true).get_data(), "which is another one")
+
+
+## The dust that trickles is of more and smaller grains where the picture is of whole dots, and of the same ones as ever elsewhere.
+func _check_dust() -> void:
+	var was: MapCam = MapCam.now
+	var many: Array[int] = []
+	for look: MapCam in [MapCam.OLD, MapCam.MA] as Array[MapCam]:
+		MapCam.now = look
+		var c: Crumbs3D = Crumbs3D.new()
+		c.setup(_a.data, Ground3D.new())
+		check(c.multimesh.mesh == Crumbs3D.shape(look.dotted), "the grains of its own look")
+		var at: PackedVector2Array = c.multimesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+		many.append(at.size() / 6)
+		check(Array(at).all(func(v: Vector2) -> bool: return v.x >= 0.0 and v.x < 1.0 and v.y <= 4.0), "each knows which of its kind it is")
+		c.free()
+	check(many[0] == 53 and many[1] > many[0] * 3, "%s of them" % [many])
+	MapCam.now = was
 
 
 func _check_bot() -> void:
