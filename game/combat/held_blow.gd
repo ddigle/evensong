@@ -28,7 +28,7 @@ const MASH_TICKS: int = 24
 const CLICK_TICKS: int = 30
 ## PROVISIONAL: and for whom: no farther past his reach than this (px). A click from farther off is no blow he mistimed.
 const CLICK_PX: float = 24.0
-## PROVISIONAL: a button down for so long (ticks) is held, and no click any more: let go then, it owes him no blow.
+## PROVISIONAL: a button down for so long (ticks), and nobody within a click's own way yet, is held and no click any more: let go then, it owes him no blow.
 const HELD_TICKS: int = 12
 ## The swings. Not the ground slam: waiting, it pushed them off at the edge of its circle before they had begun to strike.
 const SKILLS: Array[StringName] = [Skills.CRUSHING_BLOW, Skills.HEAVY_STRIKE, Skills.SWEEP]

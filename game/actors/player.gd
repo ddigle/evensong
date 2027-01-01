@@ -873,11 +873,13 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		drink = not heal_waits and _buffer_fires(_buffer_drink, over and not dash and not skill_fires and not makes_way)
 		_buffer_drink = 0 if drink else 1 if heal_waits else maxi(_buffer_drink - 1, 0)
 		_click_walk = maxi(_click_walk - 1, 0) if input != Vector2i.ZERO else 0
-		click_waits = (_buffer_use > 0 or _press_down > 0) and act_ready and not dash \
-			and held_blow.click_waits(fight, self, inventory.selected_stack(), _aim_at(mouse, false), aim_cell, input, _click_walk, _press_down > 0)
+		var clicked: bool = _buffer_use > 0 and act_ready and not dash \
+			and held_blow.click_waits(fight, self, inventory.selected_stack(), _aim_at(mouse, false), aim_cell, input, _click_walk)
+		click_waits = clicked or _press_down > 0 and act_ready and not dash \
+			and held_blow.click_waits(fight, self, inventory.selected_stack(), _aim_at(mouse, false), aim_cell, input, _click_walk, true)
 		use_held = use_held and not click_waits
 		use_pressed = not drink_waits and not click_waits and _buffer_fires(_buffer_use, (act_ready or over and _drinks_by_hand()) and not dash and not skill_fires and not makes_way and not owes)
-		_buffer_use = 0 if use_pressed or click_waits and _press_down >= HeldBlow.HELD_TICKS else 1 if drink_waits or click_waits else maxi(_buffer_use - 1, 0)
+		_buffer_use = 0 if use_pressed or click_waits and not clicked and _press_down >= HeldBlow.HELD_TICKS else 1 if drink_waits or click_waits else maxi(_buffer_use - 1, 0)
 		if dash:
 			_press_down = 0
 	f.dash = dash

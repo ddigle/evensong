@@ -95,6 +95,7 @@ func _check_walks_up() -> void:
 ## It is shown to wait as long as it does, and never while he stands, or with nobody before him.
 func _check_first_press() -> void:
 	for row: Array in [["let go soon", 5, 66.0, Vector2i.RIGHT, 5], ["let go at the last", HeldBlow.HELD_TICKS - 1, 76.0, Vector2i.RIGHT, HeldBlow.HELD_TICKS - 1], ["let go late", HeldBlow.HELD_TICKS + 2, 78.0, Vector2i.RIGHT, -1],
+			["let go late, and close from the first", HeldBlow.HELD_TICKS + 2, 48.0, Vector2i.RIGHT, 19],
 			["nobody near", 40, HeldBlow.NEAR_PX + 4.0, Vector2i.RIGHT, 0], ["he stands", 40, 66.0, Vector2i.ZERO, 0], ["behind him", 40, -66.0, Vector2i.RIGHT, 0]] as Array[Array]:
 		var what: String = row[0]
 		var down: int = row[1]
