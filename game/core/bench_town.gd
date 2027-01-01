@@ -11,7 +11,7 @@ extends RefCounted
 ## corners   the darker corners laid over the whole picture
 ## even      the edges of the turned look's dots where they are no whole px of the window (View3D._even): smoothed as the engine does it
 ## reach     the sun's shadows for all the air before the turned look's camera (View3D._shade_reach)
-const SAVINGS: PackedStringArray = ["squares", "steps", "shade", "blur", "corners", "even", "reach"]
+const SAVINGS: PackedStringArray = ["squares", "steps", "shade", "blur", "corners", "even", "reach", "halves"]
 
 ## Shaders by the row they are weighed in; what is not here is a house or a thing of the yards.
 const KINDS: Dictionary[String, Array] = {

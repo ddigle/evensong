@@ -108,7 +108,7 @@ void fragment() {
 	vec2 p = floor(UV * rect.zw);
 	vec4 c = texelFetch(atlas, ivec2(rect.xy + clamp(p, vec2(0.0), rect.zw - 1.0)), 0);
 	float brink_ = 0.0;
-	if (look_dots > 1.5 && !IN_SHADOW_PASS) {
+	if (cuts() && !IN_SHADOW_PASS) {
 		vec2 part = fract(UV * rect.zw);
 		vec4 up = plant_dot(p - vec2(0.0, 1.0));
 		vec4 down = plant_dot(p + vec2(0.0, 1.0));

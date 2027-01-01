@@ -138,7 +138,10 @@ vec3 ramp(float t, int r) {
 	return texture(tones, vec2((clamp(t, 0.0, 1.0) * 4.0 + 0.5) / 5.0, (float(r) + 0.5) / tone_rows)).rgb;
 }
 void fragment() {
-	vec4 t = look_dots > 1.5 && !IN_SHADOW_PASS ? leaf_halves(UV) : texture(leaves, UV);
+	vec4 t = texture(leaves, UV);
+	if (cuts() && !IN_SHADOW_PASS) {
+		t = leaf_halves(UV);
+	}
 	ALPHA = t.a > 0.5 ? 1.0 : 0.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	float seen_ = IN_SHADOW_PASS ? 0.0 : window_at(wp, CAMERA_POSITION_WORLD, hero);    // the player behind it shows
