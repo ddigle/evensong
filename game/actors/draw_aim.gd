@@ -1,6 +1,6 @@
 class_name DrawAim
 extends RefCounted
-## Where the arrow on the string points until it leaves. The rules take the aim of the press and let the arrow go more than half a second later: with OFF it
+## Where the arrow on the string points until it leaves. The rules take the aim of the press and let the arrow go 0.3 s later: with OFF it
 ## flies where he pressed. With one of the others it goes with the mouse (Player.step_frame). Everybody's own player starts with FOLLOWS (--test-draw has the
 ## others): measured, ALL and HELD are the same to a fight, and with HELD a mouse that is on its way to the next foe does not take the arrow along. A blade's or
 ## a pickaxe's blow stays where it was begun.

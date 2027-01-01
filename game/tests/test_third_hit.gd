@@ -590,10 +590,10 @@ func _check_told() -> void:
 	var a: Arena = main.arenas[main.current_map]
 	var way: Vector2 = Vector2.ZERO  # one with nothing in it
 	for to: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2.RIGHT]:
-		if way == Vector2.ZERO and range(0, 110, 4).all(func(px: int) -> bool: return not Movement.is_blocked(a.data, Aim.cell_of(p.sim_position + to * px))):
+		if way == Vector2.ZERO and range(0, 150, 4).all(func(px: int) -> bool: return not Movement.is_blocked(a.data, Aim.cell_of(p.sim_position + to * px))):
 			way = to
 	check(way != Vector2.ZERO, "setup: a way with nothing in it")
-	for far: float in [30.0, 90.0]:
+	for far: float in [30.0, 130.0]:  # the one before is there ere the next draw begins, or 5 ticks into it
 		a.third.forget()
 		await tree.physics_frame
 		a.heretics.clear()
@@ -626,7 +626,7 @@ func _check_told() -> void:
 		Input.action_release(&"use_item")
 		var by_ear: Array = heard.map(func(at: Vector2i) -> int: return at.x)
 		check_eq(by_ear, [3, 6], "%d px off: the third and the sixth draw (%s; the third blows met in %s)" % [far, heard, thirds])
-		check(heard.all(func(at: Vector2i) -> bool: return at.y <= (1 if far < 40.0 else 36 - DrawAim.HELD_TICKS)), "%d px off: while there is time (%s)" % [far, heard])
+		check(heard.all(func(at: Vector2i) -> bool: return at.y <= (1 if far < 40.0 else Combat.impact_tick(&"bow") - DrawAim.HELD_TICKS)), "%d px off: while there is time (%s)" % [far, heard])
 		check_eq(plain, [1, 2, 4, 5, 7] if far < 40.0 else [1, 2, 3, 4, 5, 6, 7], "%d px off: the others as they were" % far)
 		await tree.physics_frame
 		while p.action_anim >= 0:
