@@ -16,7 +16,9 @@ extends SceneTree
 ## --days-leader: he does fight the leader, with the hands that do so in boss2_bot.gd (BossPlayer): once he has seen the room, holds an iron weapon and is whole
 ## he goes in, as often as he is down there and that is so. With him dead the altar goes up by the game's own craft as soon as he is home (Probe.raise): what the bench for
 ## it costs him is not in it. Take --days-mends with it, or his first iron weapon breaks on the way.
-## What he cannot do: the leader (but for --days-leader), the second dungeon, silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
+## --days-second: once the altar stands at the first tier his trips go to the second dungeon, as the line says, and not to the first; where its way down is he knows. He looks
+## round and fights what comes: he digs no silver, and keeps out of the saint's room.
+## What he cannot do: the leader (but for --days-leader), the second dungeon (but for --days-second), silver and enchanting, bringing the hare home, picking the mushroom ring. So the time he spends
 ## down there says nothing of how full a day is, and what of those is not in his log may still be in the game.
 ## At each dawn: what the day cost him in gear and how long he fought (purse_log.gd), and what the time went on and how the night of him who puts out the
 ## lamps ended (night_log.gd), and what there was to see and whether it was in the picture (sight_log.gd). --days-snuffer=off: that one never comes; the rest of the world is the same, to set such a night beside.
@@ -32,6 +34,7 @@ var who: String = "line"
 var days: int = 6
 var seed_said: int = 0
 var leads: bool = false
+var second: bool = false
 var raise_on: int = 0
 var raise2_on: int = 0
 var mends: bool = false
@@ -55,6 +58,8 @@ func _initialize() -> void:
 				mends = true
 			"--days-leader":
 				leads = true
+			"--days-second":
+				second = true
 			"--days-nights":
 				nights = arg.get_slice("=", 1)
 			"--days-snuffer":
@@ -117,6 +122,7 @@ class Probe:
 			day.follows = w == "row"
 			day.mends = t.get("mends")
 			day.leads = t.get("leads")
+			day.second = t.get("second")
 			day.watch = watch
 			day.hand_is = t.get("hand_is")
 			day.nights = t.get("nights")
@@ -149,6 +155,7 @@ class Newcomer:
 	var follows: bool = false  # the line and the row under it, and nothing else
 	var mends: bool = false
 	var leads: bool = false
+	var second: bool = false
 	var watch: Watch
 	var hand_is: float = 0.5
 	var nights: String = ""
@@ -159,8 +166,9 @@ class Newcomer:
 
 	func _fights() -> bool:
 		var had: PlayerBot = fighter
+		var in_his_room: bool = _at_leader()  # before the plain hand's first step, which may be back out of the door
 		var on: bool = super()
-		if fighter != null and not fighter is BossBot.BossPlayer and _at_leader():
+		if fighter != null and not fighter is BossBot.BossPlayer and (in_his_room or _at_leader()):
 			_hand_at_him = BossBot.BossPlayer.new(main, main.arenas[main.current_map], main.player, hand, "", ticks)
 			_hand_at_him.name_blows()  # those of the tries before are told
 			fighter = _hand_at_him
@@ -308,7 +316,21 @@ class Newcomer:
 
 	func _go_down() -> String:
 		var out: String = _things() if mends and main.current_map == Config.MAP_SURFACE else ""
+		if out.is_empty() and second and main.current_map == Config.MAP_SURFACE and main._bag_map != Config.MAP_DUNGEON and data().entrance2_open():
+			out = _down_to_second()
 		return out if not out.is_empty() else super()
+
+	func _down_to_second() -> String:
+		var way: Rect2i = SurfaceGen.entrance2_rect(data())
+		var cells: Array[Vector2i] = []
+		for i: int in way.get_area():
+			@warning_ignore("integer_division")
+			cells.append(way.position + Vector2i(i % way.size.x, i / way.size.x))
+		var plan: Array[Array] = approaches(cells, 1, reachable(Soak.SEARCH_MAX))
+		if plan.is_empty():
+			return ""
+		act = "to the second"
+		return "%s;pick;wait:90" % _walk(plan[0], 3000)
 
 	## Wherever he is: what fell from an elite, the clothes in his bag, and up again with a broken weapon while there is iron to mend it with.
 	func _on_the_way() -> String:
@@ -439,7 +461,7 @@ class Newcomer:
 		_down_at = -1
 		var waits: bool = night and (PilgrimRoad.comes(main.world_progress().day) or nights in ["home", "behind"])
 		var half: int = main.world_progress().day * 2 + int(night)
-		if main._bag_map == Config.MAP_DUNGEON and _once("bag trip", 2) or not waits and _once("night trip" if night else "day trip"):
+		if main._bag_map in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] and _once("bag trip", 2) or not waits and _once("night trip" if night else "day trip"):
 			_going = half
 		if _going == half and not waits and _once("on his way", 90):
 			return _go_down()

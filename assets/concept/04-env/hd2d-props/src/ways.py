@@ -7,6 +7,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True; sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "oak-village/src"))
 from ray import *  # noqa: E402
 from kit import Ramp, angle, fl, hsh  # noqa: E402
+import rough  # noqa: E402
 
 ORIGIN = dict(entrance=(24, 43), entrance2_sealed=(24, 43), entrance2_open=(24, 43), entrance2_clean=(24, 43), ash_shrine=(16, 31), ash_shrine_cracked=(16, 31), ash_shrine_broken=(16, 30))
 SLATE = Ramp("958e8c", "847c80", "706872", "605864", "544c5a", "3c3542", "2e2834", "19100f")
@@ -31,6 +32,9 @@ EMBER = Ramp("fd000b", "e20008", "cd0005", glow=True)
 def P(col, row, y, at=(24, 43)): return col - at[0], y, (at[1] + A * y - row) / BMID
 
 
+def close(mat, dots): mat.dots = dots; return mat           # what the material paints in dots (rough.py); the px stay as they were
+
+
 def uv(fa, p, h):
     """along a face, down from its top, its half width and half height"""
     return np.where(fa == 0, p[:, 1], p[:, 0]), np.where(fa == 2, h[1] - p[:, 1], h[2] - p[:, 2]), np.where(fa == 0, h[1], h[0]), np.where(fa == 2, h[1], h[2])
@@ -42,7 +46,7 @@ def hewn(k, rim=1.2):
         u, d, hu, hv = uv(fa, p, h); n = hsh(fl(u / 2.1 + 50), fl(d / 1.6 + 50), fa, k); m = hsh(fl(u + 90), fl(d + 90), fa, k + 7); r = np.where(n < .2, 1, np.where(n > .84, -.9, 0)) + (m < .05) * 1.6
         r = np.where(d < 1, np.where(n > .45, -1.5, 0), r); r = np.where((hu - np.abs(u) < .8) | (2 * hv - d < 1), r + rim * (m > .25), r)
         return np.where((k % 3 == 0) & (fa == 1) & (fl(u + d * .4 + 40) == 40 + k % 2) & (d < hv * 1.3), 3, r)
-    return f
+    return close(f, rough.cut(k, rim))
 
 
 def crag(k, top=.6, cracks=0.):
@@ -52,13 +56,13 @@ def crag(k, top=.6, cracks=0.):
         r = np.where(fa == 2, r - top, np.where(d < 1.2, r * .4 - 1 * (m > .5), np.where(2 * hv - d < 1.2, r + 1.7, r)))
         if cracks: t = fl(u * .8 + d * (.9 if k % 2 else -.7) + np.sin(d * 1.7) * .8 + 90) % 9; r = np.where((t == k % 9) & (hsh(w // 3, q // 5, k) < cracks), 6, r)
         return r
-    return f
+    return close(f, rough.rock(k, top, cracks))
 
 
 def soil(k):
     """earth with pebbles in it"""
     def f(fa, p, h): a, b, c = (fl(p[:, i] + 70) for i in range(3)); n = hsh(a // 2, b // 2, c // 2, k); m = hsh(a, b, c, k + 3); return np.where(n > .86, -1.8, np.where(n < .24, .9, 0)) + (m < .12) * .9
-    return f
+    return close(f, rough.earth(k))
 
 
 def gloom(fa, p, h):
@@ -66,10 +70,13 @@ def gloom(fa, p, h):
     y = h[1] - p[:, 1]; n = hsh(fl(y / 3 + 9), fl(p[:, 2] / 3 + 60), fa); return np.where(fa == 1, 9, np.clip(y * .7, 0, 9) + (n < .3) * 1.)
 
 
+close(gloom, rough.dark)
+
+
 def tread(k):
     """a step down: black under the edge of the one above, worn slabs behind"""
     def f(fa, p, h): d = h[1] - p[:, 1] - (k > 0) * 1.8; u = fl(p[:, 0] + 40); n = hsh(u // 4, u * 0 + k); return np.where(fa == 2, np.where((d < 1.4) & (k > 0), 9, np.where(d < 3, -.8, 0) + np.where((u % 7 == k * 3 % 7) & (d % 5 > 1), .8, 0) + np.where(n < .3, .4, 0)), (1.6 if k else .5) + (hsh(u // 3, fl(p[:, 2] + 9), k) < .3))
-    return f
+    return close(f, rough.step(k))
 
 
 def slab(s, x0, x1, y0, y1, z0, z1, pal, **k): return s.box(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), ((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2), pal, **k)
@@ -121,9 +128,9 @@ def mound(s, pal, tone=3.4, k=0, earth=EARTH):
 
 def skull(s, c, d=0, tilt=0, k=0, base=1., r=1.):
     """a small skull that looks out along Y: crown, jaw with its teeth, sockets, nose; r its size (5 px wide)"""
-    g = len(s.o) + 500; old = lambda fa, p, h: np.where(p[:, 2] > h[2] * .45, -1, np.where(p[:, 2] < -h[2] * .4, 1, 0)) + (hsh(fl(p[:, 0] + 50), fl(p[:, 1] + 50), fl(p[:, 2] + 50) + k) < .15) * .8
+    g = len(s.o) + 500; old = close(lambda fa, p, h: np.where(p[:, 2] > h[2] * .45, -1, np.where(p[:, 2] < -h[2] * .4, 1, 0)) + (hsh(fl(p[:, 0] + 50), fl(p[:, 1] + 50), fl(p[:, 2] + 50) + k) < .15) * .8, rough.old_bone(k))
     with at(s, *c, R=Rz(d) @ Ry(tilt)):
-        s.ball((0, -.5 * r, .6 * r), (2.5 * r, 2.4 * r, 2.1 * r), BONE, base=base, mat=old, g=g); s.box((0, .5 * r, -1.6 * r), (1.6 * r, 1.2 * r, .9 * r), BONE, base=base + .9, mat=lambda fa, p, h: (fl(p[:, 0] + h[0]) % 2 == 1) * (p[:, 2] < 0) * 1.3, g=g)
+        s.ball((0, -.5 * r, .6 * r), (2.5 * r, 2.4 * r, 2.1 * r), BONE, base=base, mat=old, g=g); s.box((0, .5 * r, -1.6 * r), (1.6 * r, 1.2 * r, .9 * r), BONE, base=base + .9, mat=close(lambda fa, p, h: (fl(p[:, 0] + h[0]) % 2 == 1) * (p[:, 2] < 0) * 1.3, rough.teeth), g=g)
         for x, y, z, w, e, b in ((-1, 1.25, .25, .5, .6, 6), (1, 1.25, .25, .5, .6, 6), (0, 1.5, -.75, .3, .35, 4.6)): s.box((x * r, y * r, z * r), (w * r, .4 * r, e * r), BONE, base=b, R=Rz(-26 * x), g=g)
 
 
@@ -143,7 +150,7 @@ def entrance(s):
 def root(s, pts, r0, r1, pal, vio=.5, k=0):
     """a root through (col, row, y), thinner toward its end, vio of it in the deep colour"""
     pts = [P(*q) for q in pts]; n = len(pts) - 1
-    vein = lambda fa, p, h: np.where(hsh(fl(angle(p) * 1.1 + 9), fl(p[:, 2] / 2.6 + 50), k) < vio, 2, 0) + (hsh(fl(angle(p) * 2 + 9), fl(p[:, 2] / 2 + 50), k + 1) > .8) * 1.
+    vein = close(lambda fa, p, h: np.where(hsh(fl(angle(p) * 1.1 + 9), fl(p[:, 2] / 2.6 + 50), k) < vio, 2, 0) + (hsh(fl(angle(p) * 2 + 9), fl(p[:, 2] / 2 + 50), k + 1) > .8) * 1., rough.bark(vio, k))
     for i, (a, b) in enumerate(zip(pts, pts[1:])): s.rod(a, b, r0 + (r1 - r0) * (i + .5) / n, pal, base=0, mat=vein, g=980)
 
 
@@ -154,8 +161,8 @@ def entrance2(s, sealed=False, clean=False):
     s.box((-.2, -5, TOPZ - .1), (2.3, 1.8, 1.1), OLD, base=1.4, mat=hewn(82, 0), g=911)      # what is left of a finial
     for a, k in ((-1, 50), (1, 60)): slab(s, min(a * 10.4, a * 8), max(a * 10.4, a * 8), -8, FRONT - 1, 0, 20.4, OLD, base=2, mat=hewn(k, .5), g=970); s.beam((a * 9.1, -5.4, 19.4), (a * 5.4, -5.4, 25.6), 2.6, OLD, base=1.8, g=970, mat=hewn(k + 1, .3)); s.beam((a * 5.6, -5.4, 25.2), (0, -5.4, 29), 2.6, OLD, base=1.6, g=970, mat=hewn(k + 2, .3))
     down(s, OLD, ((7.9, 0, -7.4, 3.4), (6.8, 0, -13.2, 2.3), (5, .5, BACK, 1.2)), 2.7); [s.box((x, -2.4, .7), (w, 1.4, z), OLD, base=b, mat=tread(0), R=Rz(d), g=950) for x, w, z, b, d in ((-4.8, 2.9, 1, 3, 3), (.8, 2.7, .7, 3.6, -4), (5.9, 2.4, 1.1, 2.7, 5))]; mound(s, OLD, 3.2, 40)
-    for c, r, y, h in ((13, 17.4, FRONT + .1, (.9, .5, 1.8)), (23.4, 7.6, -3.2, (.6, .4, .5)), (30.6, 39.2, -.5, (.9, .4, .6))): s.box(P(c, r, y), h, moss, base=2.6 if clean else .2, g=990)
-    for a, r in ((-9.6, 14.3), (9.6, 14.3), (-9.6, 36.4), (9.6, 36.4)): s.ball(P(24 + a, r, FRONT + .2), (1.4, 1, 1.4), IRON, base=1.6, mat=lambda fa, p, h: np.where(p[:, 2] > .3, -.8, np.where(p[:, 2] < -.6, 1, 0)), g=991)
+    for c, r, y, h in ((13, 17.4, FRONT + .1, (.9, .5, 1.8)), (23.4, 7.6, -3.2, (.6, .4, .5)), (30.6, 39.2, -.5, (.9, .4, .6))): s.box(P(c, r, y), h, moss, base=2.6 if clean else .2, mat=close(lambda fa, p, h: np.zeros(len(p)), rough.moss), g=990)
+    for a, r in ((-9.6, 14.3), (9.6, 14.3), (-9.6, 36.4), (9.6, 36.4)): s.ball(P(24 + a, r, FRONT + .2), (1.4, 1, 1.4), IRON, base=1.6, mat=close(lambda fa, p, h: np.where(p[:, 2] > .3, -.8, np.where(p[:, 2] < -.6, 1, 0)), rough.metal), g=991)
     for q in (((8.6, 40, -1.6), (8.4, 34.4, -2), (9.4, 29.4, -2.4), (11.6, 26, -2.4)), 2.1, .8, .3, 1), (((10.4, 39.6, -1.2), (11, 35.4, -1.8), (9.8, 31, -2)), 1.3, .7, .8, 2), (((9.6, 37.4, -1), (6.6, 38.6, -.6), (4.6, 40, -.2)), 1.5, .8, .8, 3), (((9.6, 37.6, -.4), (9.8, 41.6, .6)), 1.2, .8, .2, 4), \
             (((11, 38, -1), (13.8, 39.4, -.6), (18, 40.2, -.2)), 1.2, .7, .7, 5), (((13.4, 25.6, -2.4), (13.6, 22.6, -2.6)), .6, .5, .1, 6), (((38, 39, -1.6), (38.4, 34, -2), (37.4, 29.4, -2.4)), 2, .9, .4, 7), (((36.8, 38.6, -1.4), (36.8, 33.6, -2), (38.4, 30, -2.2)), 1.2, .7, .5, 8), \
             (((38, 37, -1), (40.8, 38.4, -.6), (43, 40.6, -.2)), 1.3, .7, .7, 9), (((38, 38, -.4), (38.4, 41.6, .6)), 1.1, .8, .5, 10), (((37.4, 38, -1), (34.6, 39.2, -.6), (32, 41.4, 0)), 1.2, .7, .6, 11): root(s, *q[:3], vine, *q[3:])
@@ -164,12 +171,12 @@ def entrance2(s, sealed=False, clean=False):
 
 def seal(s):
     """four chains from the arch's rings to the seal: links of two bars, held together by the ones on edge between them"""
-    c = np.array(P(24, 25.2, -2.6))
+    c = np.array(P(24, 25.2, -2.6)); bar = close(lambda fa, p, h: np.zeros(len(p)), rough.link)
     for a, r in ((-9.4, 14.6), (9.4, 14.6), (-9.4, 36), (9.4, 36)):
         e = np.array(P(24 + a, r, -2.6)); d = c - e; L = np.linalg.norm(d); d /= L; q = np.array([d[2], 0, -d[0]]); R = Ry(math.degrees(math.atan2(d[0], d[2])))
-        for t in (3.4, 8.6): [s.box(e + d * t + q * o, (.5, .5, 1.5), IRON, base=b, R=R, g=992) for o, b in ((-1.45, .2), (1.45, .9))]
-        for t, w in ((6, 1.1), (10.8, 1)): s.box(e + d * t, (w, .6, 1.1), IRON, base=.4, R=R, g=992)
-    hot = lambda fa, p, h: np.clip(np.hypot(p[:, 0], p[:, 1]) - 1.2, 0, 9) * 1.7
+        for t in (3.4, 8.6): [s.box(e + d * t + q * o, (.5, .5, 1.5), IRON, base=b, mat=bar, R=R, g=992) for o, b in ((-1.45, .2), (1.45, .9))]
+        for t, w in ((6, 1.1), (10.8, 1)): s.box(e + d * t, (w, .6, 1.1), IRON, base=.4, mat=bar, R=R, g=992)
+    hot = lambda fa, p, h: np.clip(np.hypot(p[:, 0], p[:, 1]) - 1.2, 0, 9) * 1.7; hot.dots = hot
     s.cyl(c, 3.1, .8, SEAL, base=.4, glow=True, R=Rx(90), mat=hot, g=993); s.ball(c + [0, .9, 0], (1.5, .7, 1.7), SEAL, base=0, glow=True, g=993)
 
 
@@ -179,7 +186,7 @@ def entrance2_clean(s): entrance2(s, clean=True)
 
 
 # ---- the ash shrine
-def weave(k): return lambda fa, p, h: np.where(hsh(fl(p[:, 0] + 40), fl((p[:, 1] - p[:, 2]) / 4 + 40), k) < .3, 1, 0) - (hsh(fl(p[:, 0] + 40), fl(p[:, 1] - p[:, 2] + 40), k + 1) > .92) * 1.
+def weave(k): return close(lambda fa, p, h: np.where(hsh(fl(p[:, 0] + 40), fl((p[:, 1] - p[:, 2]) / 4 + 40), k) < .3, 1, 0) - (hsh(fl(p[:, 0] + 40), fl(p[:, 1] - p[:, 2] + 40), k + 1) > .92) * 1., rough.cloth(k))
 
 
 def blocks(s, pal, base, q, cracks=0.):

@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_ground()
 	_check_leaders()
 	_check_felled()
+	_check_missed_the_dash()
 	for p: Told in _all:
 		p.free()
 	return failures
@@ -85,6 +86,35 @@ func _check_leaders() -> void:
 			a.boss.wake([p] as Array[Player])
 			a.boss.begin_attack(attack, p, [p] as Array[Player])
 			check_eq(_side(a, p, 200), Vector2i.ZERO if attack == BossSim.Attack.BURN else side, "%s from %s" % [BossSim.ATTACK_NAMES[attack], side])
+
+
+## Who fell to what a dash goes through, and had not dashed lately, is told so; who knows of it is not, nor who burned.
+func _check_missed_the_dash() -> void:
+	for row: Array in [[HereticSim.KNIFE, -1, true, "never dashed"], [HereticSim.KNIFE, Player.DASH_KNOWN_TICKS + 40, true, "long ago"], [HereticSim.KNIFE, 60, false, "a second ago"],
+			[&"fire_hits", -1, false, "in a fire"]] as Array[Array]:
+		var a: Arena = Kinds.kind_arena(C.open_world(Vector2i(40, 30)))
+		var p: Told = _told(a.data, C.feet(Vector2i(20, 15)))
+		var before: int = row[1]
+		if before >= 0:
+			p.begin_tick()
+			p.step_frame(C.frame(Vector2i.ZERO, true), C.TICK)
+			check(p.vitals.dashing(), "he dashes")
+			for t: int in before:
+				p.begin_tick()
+				p.step_frame(NetProtocol.InputFrame.new(), C.TICK)
+		p.vitals.hp = 1
+		if row[0] == &"fire_hits":
+			a._lay_fire(p.sim_position, 4)
+		else:
+			a.spawn_heretic(p.sim_position + Vector2(22.0, 0), HereticSim.KNIFE)
+		_felled(a, p)
+		check_eq(p.missed_the_dash(), row[2], "%s" % row[3])
+		for t: int in Player.DASH_KNOWN_TICKS:
+			p.begin_tick()
+		check_eq(p.missed_the_dash(), row[2], "%s: nor does it change as he lies there" % row[3])
+	var q: Told = _told(C.open_world(Vector2i(40, 30)), C.feet(Vector2i(20, 15)))
+	q.felled_by = &""
+	check(not q.missed_the_dash(), "nobody knows by what: nothing is said of it")
 
 
 ## What put him down (Player.felled_by), by everything that can; each has its word and the line fits over the down bars.

@@ -20,6 +20,9 @@ const SHADELESS: Array[StringName] = [&"flame", &"cat", &"hen_a", &"hen_b", &"he
 const FALL_TIME: float = 0.95
 const LIE_TIME: float = 0.55
 const GONE_TIME: float = 0.6
+## PROVISIONAL (by eye, three ways side by side): through a camera of whole dots it then goes down into the ground, and no faster at first than one sees: thinned out it was a net
+## of dots on the grass, and cut away from its top or along it a torn rag.
+const SINKS: float = 1.6
 ## How long a tree burns (the fire dust, R89). PROVISIONAL (by eye): seconds.
 const BURN_TIME: float = 1.5
 ## How fast the mill's sails turn when no wind blows and when it blows its most (radians a second). PROVISIONAL (by eye).
@@ -85,6 +88,8 @@ class Falling:
 	var top: Vector3  # where its crown comes to lie
 	var leaf: Color
 	var down: bool = false
+	var lies: float = INF  # how high its foot is when it has lain (INF: not yet), and how deep it goes then
+	var deep: float = 0.0
 
 
 class Burning:
@@ -314,6 +319,8 @@ func _sync() -> void:
 			n.mesh = m
 			if SHADELESS.has(e.spec.what):
 				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif String(e.spec.key).begins_with("tree_"):
+				n.set_instance_shader_parameter(&"tree_tall", m.get_aabb().end.y)
 			elif String(e.spec.key).begins_with("altar"):
 				n.layers = 2  # its own light throws no shadow of it (View3D's altar lamp)
 			add_child(n)
@@ -387,7 +394,14 @@ func _depth(e: SolidStage.Seen) -> float:
 	return out + 0.1
 
 
+## A tree that goes for good is whole again, if it had given way to a foe behind it: its stump alone went over, or burnt under embers from a crown that was not there.
+func _whole(m: MeshInstance3D) -> void:
+	if MapCam.now.dotted:
+		m.set_instance_shader_parameter(&"thin", 1.0)
+
+
 func _fell(m: MeshInstance3D, foot: Vector2, leaf: Color) -> void:
+	_whole(m)
 	var f: Falling = Falling.new()
 	f.mesh = m
 	f.leaf = leaf
@@ -421,7 +435,12 @@ func _fall(delta: float) -> void:
 			leaves.finished.connect(leaves.queue_free)
 			leaves.restart()
 		var left: float = 1.0 - (f.age - FALL_TIME - LIE_TIME) / GONE_TIME
-		if left < 1.0:
+		if left < 1.0 and MapCam.now.dotted:
+			if f.lies == INF:
+				f.lies = f.mesh.position.y
+				f.deep = (f.mesh.transform * f.mesh.get_aabb()).end.y - f.lies + 0.1
+			f.mesh.position.y = f.lies - f.deep * pow(1.0 - maxf(left, 0.0), SINKS)
+		elif left < 1.0:
 			f.mesh.set_instance_shader_parameter(&"risen", maxf(left, 0.0))
 		if left <= 0.0:
 			f.mesh.queue_free()
@@ -429,6 +448,7 @@ func _fall(delta: float) -> void:
 
 
 func _burn(m: MeshInstance3D) -> void:
+	_whole(m)
 	var b: Burning = Burning.new()
 	b.mesh = m
 	b.top = m.get_aabb().end.y

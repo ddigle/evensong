@@ -23,8 +23,10 @@ const FOOT_HIGH: Vector2 = Vector2(2.4, 3.4)
 const FOOT_AHEAD: float = 4.0
 const FOOT_ASIDE: float = 1.5
 const FOOT_LEAP: float = 48.0
-## The sheets of fog: how high each lies (units), and the fog's colour by day and by night.
+## The sheets of fog: how high each lies (units), and the fog's colour by day and by night. A picture of whole dots has one instead that is laid over it all
+## (fog_dots.gdshader), in the turn of what is half clear after what lies on the ground (our rings, the pools, FootShade3D) and before burning ground, flames and the lamps' light.
 const SHEETS: Array[float] = [0.35, 1.3]
+const DOTS_TURN: float = -12.0
 const FOG: Color = Color(0.84, 0.87, 0.9)
 const FOG_NIGHT: Color = Color(0.17, 0.2, 0.3)
 ## The rain's colour by day and by night.
@@ -66,17 +68,17 @@ func _init() -> void:
 	for n: Node3D in [streaks, splashes, gusts]:
 		add_child(n)
 	_build_leaves()
-	for i: int in SHEETS.size():
+	if fine:
+		sheets.append(_over_all())
+	for i: int in 0 if fine else SHEETS.size():
 		var q: PlaneMesh = PlaneMesh.new()
 		q.size = Vector2(70.0, 80.0)
 		q.subdivide_width = 69
 		q.subdivide_depth = 79
 		var one: MeshInstance3D = MeshInstance3D.new()
 		one.mesh = q
-		one.material_override = _material("res://view3d/fog_dots.gdshader" if fine else "res://view3d/fog.gdshader")
+		one.material_override = _material("res://view3d/fog.gdshader")
 		(one.material_override as ShaderMaterial).set_shader_parameter(&"turn", float(i))
-		if fine:
-			(one.material_override as ShaderMaterial).set_shader_parameter(&"lies", SHEETS[i])
 		one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		one.visible = false
 		add_child(one)
@@ -91,6 +93,18 @@ func _init() -> void:
 	for i: int in SPLASHES:
 		splashes.multimesh.set_instance_transform(i, Transform3D.IDENTITY)
 		splashes.multimesh.set_instance_custom_data(i, Color(-10.0, 0.0, 0.0, 0.0))
+
+
+func _over_all() -> MeshInstance3D:
+	var one: MeshInstance3D = MeshInstance3D.new()
+	one.mesh = QuadMesh.new()
+	one.material_override = _material("res://view3d/fog_dots.gdshader")
+	one.custom_aabb = AABB(Vector3.ONE * -60.0, Vector3.ONE * 120.0)  # the picture is about it, wherever its corners are put
+	one.sorting_offset = DOTS_TURN
+	one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	one.visible = false
+	add_child(one)
+	return one
 
 
 static func _material(path: String) -> ShaderMaterial:
@@ -190,6 +204,8 @@ func follow(w: Weather, ground: Ground3D, look: Vector3, dark: float, delta: flo
 			m.set_shader_parameter(&"land_at", Vector4(_land_at.position.x, _land_at.position.y, _land_at.size.x, _land_at.size.y))
 			m.set_shader_parameter(&"much", w.fog)
 			m.set_shader_parameter(&"tone", FOG.lerp(FOG_NIGHT, dark))
+			if MapCam.now.dotted:
+				m.set_shader_parameter(&"thrifty", View3D.cheap())
 	var blows: float = clampf((w.wind - BLOWS_AT) / (1.0 - BLOWS_AT), 0.0, 1.0)
 	gusts.visible = blows > 0.0
 	leaves.emitting = blows > 0.0

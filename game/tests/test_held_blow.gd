@@ -18,6 +18,9 @@ func run() -> Array[String]:
 	_check_as_ever()
 	_check_what_stands()
 	_check_boss()
+	_check_skills()
+	_check_skill_at_once()
+	_check_skill_given_up()
 	return failures
 
 
@@ -144,7 +147,7 @@ func _check_as_ever() -> void:
 	var a: Arena = K.kind_arena(C.open_world(Vector2i(30, 20)))
 	var nobody: Callable = func() -> Vector2: return C.feet(HERE) + Vector2(60, 0)
 	for row: Array in [[&"sword", "paladin", Vector2i.ZERO, true, "he stands"], [&"bow", "archer", Vector2i.RIGHT, true, "a bow"], [&"holy_light", "cleric", Vector2i.RIGHT, true, "a staff"],
-			[Forest.AXE, "miner", Vector2i.RIGHT, true, "an axe"], [&"sword", "paladin", Vector2i.RIGHT, false, "a sword, and he walks"]] as Array[Array]:
+			[Forest.AXE, "miner", Vector2i.ZERO, true, "an axe, he stands"], [Forest.AXE, "miner", Vector2i.RIGHT, false, "an axe and no tree (RightTool.idle)"], [&"sword", "paladin", Vector2i.RIGHT, false, "a sword, and he walks"]] as Array[Array]:
 		var item: StringName = row[0]
 		var class_id: String = row[1]
 		var dir: Vector2i = row[2]
@@ -193,6 +196,122 @@ func _next(a: Arena, item: StringName) -> bool:
 	var waits: bool = p.held_blow.waits(a, p, p.inventory.selected_stack(), Combat.aim_code(Vector2.RIGHT), HERE + Vector2i.RIGHT)
 	_gone(p)
 	return waits
+
+
+## `n` ticks walking to the right with skill slot `slot` pressed on the first, the mouse on `at`. In which of them it began (-1: in none).
+func _press(p: Player, slot: int, n: int, at: Callable, dir: Vector2i = Vector2i.RIGHT, each: Callable = Callable()) -> int:
+	for t: int in n:
+		if each.is_valid():
+			each.call()
+		var mouse: Vector2 = at.call()
+		p.begin_tick()
+		p.tick_controls(dir, mouse, true, false, false, TICK, false, false, false, slot if t == 0 else -1)
+		if not p.action_skill.is_empty():
+			return t
+	return -1
+
+
+func _caster(a: Arena, id: StringName) -> Player:
+	var class_id: String = {Skills.CRUSHING_BLOW: "paladin", Skills.SWEEP: "herbalist"}.get(id, "miner")
+	var p: Player = _hand(a, Combat.class_weapon(class_id), class_id)
+	p.skills_on = true
+	return p
+
+
+static func _slot(id: StringName) -> int:
+	return Skills.Slot.WEAPON if id in HeldBlow.SKILLS else Skills.Slot.IDENTITY
+
+
+## A skill by hand pressed on the way to somebody: he walks on, its slot framed, and it goes as he comes to him. He who gets away costs him nothing.
+func _check_skills() -> void:
+	for id: StringName in HeldBlow.SKILLS:
+		var reach: float = Skills.num_f(id, "reach_px")
+		for was: bool in [true, false] as Array[bool]:
+			HeldBlow.off = was
+			var a: Arena = K.kind_arena(C.open_world(Vector2i(60, 20)))
+			var p: Player = _caster(a, id)
+			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(90, 0))
+			var at: Callable = func() -> Vector2: return Combat.body_centre(foe.pos)
+			var t: int = _press(p, _slot(id), 2, at)
+			check_eq([t, p.waiting_skill()], [0, -1] if was else [-1, _slot(id)], "%s%s: at the press" % [id, ", as it was" if was else ""])
+			if not was:
+				t = _press(p, -1, HeldBlow.SKILL_TICKS, at)
+				var far: float = foe.pos.distance_to(p.sim_position)
+				check(t > 0 and far <= reach and far > reach - 4.0, "%s: as he comes to it (tick %d, %.1f of %.0f px)" % [id, t, far, reach])
+				check_eq(p.waiting_skill(), -1, "%s: and waits no more" % id)
+			_gone(p)
+		HeldBlow.off = false
+		var b: Arena = K.kind_arena(C.open_world(Vector2i(60, 20)))
+		var q: Player = _caster(b, id)
+		var runs: HereticSim = b.spawn_heretic(q.sim_position + Vector2(90, 0))
+		var on_it: Callable = func() -> Vector2: return Combat.body_centre(runs.pos)
+		var away: Callable = func() -> void: runs.pos.x += Config.WALK_SPEED * TICK
+		check_eq(_press(q, _slot(id), HeldBlow.SKILL_TICKS + 30, on_it, Vector2i.RIGHT, away), -1, "%s: one that gets away: not at all" % id)
+		check_eq([q.waiting_skill(), Skills.refusal(q, _slot(id))], [-1, ""], "%s: the key is let go, and the skill is still his" % id)
+		_gone(q)
+		# One that walks into it by the time it comes down: now, though it is not there yet.
+		q = _caster(b, id)
+		runs.pos = q.sim_position + Vector2(reach + 26.0, 0)
+		var comes: Callable = func() -> void: runs.pos.x -= 0.8
+		var then: int = _press(q, _slot(id), 40, on_it, Vector2i.RIGHT, comes)
+		var off: float = runs.pos.distance_to(q.sim_position)
+		runs.pos.x -= 0.8 * Skills.num_i(id, "impact") * Config.ACTION_FRAME_TICKS
+		check(then > 3 and off > reach and runs.pos.distance_to(q.sim_position) <= reach, "%s: one that comes to him is met halfway (tick %d: %.1f px off, %.1f as it lands)" % [id, then, off,
+			runs.pos.distance_to(q.sim_position)])
+		_gone(q)
+
+
+## He waits no longer: who stops goes at it there; a dash or a blow that has him reel takes the press, and it does not come after either.
+func _check_skill_given_up() -> void:
+	for id: StringName in HeldBlow.SKILLS:
+		for what: String in ["stops", "turns", "dashes", "reels"] as Array[String]:
+			var a: Arena = K.kind_arena(C.open_world(Vector2i(60, 20)))
+			var p: Player = _caster(a, id)
+			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(100, 0))
+			var at: Callable = func() -> Vector2: return Combat.body_centre(foe.pos)
+			check_eq(_press(p, _slot(id), 1 if what == "dashes" else 15, at), -1, "%s: he waits" % id)
+			match what:
+				"stops":
+					check_eq(_press(p, -1, 20, at, Vector2i.ZERO), HeldBlow.STOOD_TICKS - 1, "%s, he stops: there" % id)
+				"turns":
+					check_eq(_press(p, -1, HeldBlow.STOOD_TICKS - 1, at, Vector2i.ZERO), -1, "%s, the keys up between two ways: not yet" % id)
+					check_eq([_press(p, -1, 4, at, Vector2i(1, 1)), p.waiting_skill()], [-1, _slot(id)], "%s, and on: he waits still" % id)
+				"dashes", "reels":
+					p.begin_tick()
+					if what == "dashes":
+						p.tick_controls(Vector2i.LEFT, foe.pos, true, false, false, TICK, true)
+						check(p.vitals.dashing(), "%s: he dashes" % id)
+					else:
+						p.take_hit(1)
+						check(p.vitals.staggered(), "%s: he reels" % id)
+					check_eq(_press(p, -1, HeldBlow.SKILL_TICKS + 30, func() -> Vector2: return p.sim_position + Vector2(40, 0), Vector2i.ZERO), -1, "%s, he %s: never after" % [id, what])
+					check_eq([p.waiting_skill(), Skills.refusal(p, _slot(id))], [-1, ""], "%s, he %s: and it is still his" % [id, what])
+			_gone(p)
+
+
+## What goes at the press, as ever.
+func _check_skill_at_once() -> void:
+	for id: StringName in HeldBlow.SKILLS + [Skills.GROUND_SLAM] as Array[StringName]:
+		for row: Array in [["nobody near", 400.0, Vector2i.RIGHT], ["he stands", 90.0, Vector2i.ZERO], ["somebody he reaches", 20.0, Vector2i.RIGHT], ["a foe behind a wall", 60.0, Vector2i.RIGHT],
+				["a loose roof over him", 60.0, Vector2i.RIGHT], ["a foe he walks to", 60.0, Vector2i.RIGHT]] as Array[Array]:
+			var what: String = row[0]
+			var far: float = row[1]
+			var dir: Vector2i = row[2]
+			var d: WorldData = C.open_world(Vector2i(60, 20))
+			var a: Arena = K.kind_arena(d)
+			var p: Player = _caster(a, id)
+			var foe: HereticSim = a.spawn_heretic(p.sim_position + Vector2(far, 0))
+			if what.contains("wall"):
+				C.wall(d, HERE + Vector2i(2, 0))
+				C.wall(d, HERE + Vector2i(2, -1))
+			var at_once: bool = not what.contains("walks to") or id == Skills.GROUND_SLAM
+			if what.contains("roof"):
+				a.roof = LooseRoof.new()
+				a.roof.places = [HERE + Vector2i(0, 1)]
+				at_once = LooseRoof.SHAKERS.has(id)
+			var t: int = _press(p, _slot(id), 2, func() -> Vector2: return Combat.body_centre(foe.pos), dir)
+			check_eq(t, 0 if at_once else -1, "%s, %s: %s" % [id, what, "at once" if at_once else "it waits"])
+			_gone(p)
 
 
 func _check_boss() -> void:
