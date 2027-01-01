@@ -115,10 +115,10 @@ func hear(a: Arena, aloud: bool) -> void:
 		_new(_key(Thing.BURST, b.id), &"heal_pulse" if pulse else _of(BURSTS, b.kind), b.pos, play)
 	_zones.assign(a.zones)
 	for s: Arena.Strike in a.strikes:
-		_new(_key(Thing.STRIKE, s.id), _of(STRIKES, s.kind), s.pos, play and _begins(s.id))
+		_new(_key(Thing.STRIKE, s.id), _of(STRIKES, s.kind), s.pos, _begins(s.id) and play)
 	for c: ChoiceCasts.Cast in a.casts.list:
 		if CAST_STARTS.has(c.skill):
-			_new(_key(Thing.CAST_START, c.id), CAST_STARTS[c.skill], c.spots[0], play and _begins(c.id))
+			_new(_key(Thing.CAST_START, c.id), CAST_STARTS[c.skill], c.spots[0], _begins(c.id) and play)
 		var ev: StringName = CASTS.get(c.skill, &"")
 		for i: int in c.broken.size():  # what broke on a bulwark
 			_new(_key(Thing.CAST_BROKEN, c.id * BROKEN_KEPT + mini(i, BROKEN_KEPT - 1)), &"shot_wall", c.broken[i], play)
@@ -129,7 +129,7 @@ func hear(a: Arena, aloud: bool) -> void:
 		if c.done == c.spots.size() and CAST_ENDS.has(c.skill):
 			_new(_key(Thing.CAST_END, c.id), CAST_ENDS[c.skill], c.spots[c.done - 1], play)
 	for z: Arena.Zone in a.zones:
-		_new(_key(Thing.ZONE, z.id), _of(ZONES, z.kind), z.pos, play and _begins(z.id))
+		_new(_key(Thing.ZONE, z.id), _of(ZONES, z.kind), z.pos, _begins(z.id) and play)
 	for sp: Arena.Splash in a.splashes:
 		_new(_key(Thing.SPLASH, sp.id), &"flask_break", sp.pos, play)
 	for f: Arena.Fire in a.fires:
@@ -137,6 +137,7 @@ func hear(a: Arena, aloud: bool) -> void:
 	for pool: Arena.Fire in a.pools:
 		if pool.rising():
 			_new(_key(Thing.BREATH, pool.id), &"swell", pool.pos, play, BREATH_LOWER)
+	_own_begun = _own_low
 	_hear_shots(a, play)
 	_hear_shrines(a, play)
 	if a.boss != null and a.boss.sim != null:
@@ -237,14 +238,13 @@ static func _passed(from: int, to: int, at: int) -> bool:
 
 
 var _own_begun: int = 0
+var _own_low: int = 0
 
 
-## Not for a guest's own that was heard to begin and is back in sight, as _own_heard.
+## Not for a guest's own that was heard to begin and is back in sight, as _own_heard. What there is of one look is all new or none of it is (`hear` ends with it).
 func _begins(id: int) -> bool:
-	if id >= 0 or id < _own_begun:
-		_own_begun = mini(_own_begun, id)
-		return true
-	return false
+	_own_low = mini(_own_low, id)
+	return id >= 0 or id < _own_begun
 
 
 var _own_heard: int = 0  # the last of a guest's own (NetCombat._own_id goes down): one may be out of sight till the host's word of it comes, and has been heard

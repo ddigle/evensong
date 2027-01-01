@@ -866,10 +866,10 @@ func _check_arrows() -> void:
 			client.arena.strikes.append(st)
 			far.ears.hear(client.arena, true)
 			var z: Arena.Zone = Arena.Zone.new()
-			z.id = id * 10 - 2
+			z.id = id * 10 - 1
 			client.arena.zones.append(z)
 			var c: ChoiceCasts.Cast = client.arena.casts.plan(Skills.BULWARK, p, p.sim_position)
-			c.id = id * 10 - 1
+			c.id = id * 10 - 2
 			client.arena.casts.list.append(c)
 		far.ears.hear(client.arena, true)
 		_sfx.clock_ms += 500
