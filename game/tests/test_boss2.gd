@@ -41,6 +41,7 @@ func run() -> Array[String]:
 	_check_scatter_south_wall()
 	_check_cross()
 	_check_slam()
+	_check_way_out()
 	_check_stop()
 	_check_choice()
 	_check_ward()
@@ -373,6 +374,32 @@ func _check_slam() -> void:
 	p.sim_position = B.near_home(a, Vector2(0, 60))
 	B.run_world(a, party, 40)
 	check(lost(p) == 0 and a.boss.sim.state == BossSim.State.CHASE, "one blow")
+
+
+## What who fell to the slam is told (NamesKo.DOWN_HOW), and who fell to a beam is not (Player.NO_DASH_HELPS): out of the slam's circle a dash is in time in every tick
+## of its warning, in the middle of a swing too; at him it is not, nor along a beam.
+func _check_way_out() -> void:
+	for row: Array in [[SLAM, Vector2i.RIGHT, false, true], [SLAM, Vector2i.RIGHT, true, true], [SLAM, Vector2i.LEFT, false, false], [CROSS, Vector2i.LEFT, false, false],
+			[CROSS, Vector2i.RIGHT, false, false]] as Array[Array]:
+		var what: int = row[0]
+		var dir: Vector2i = row[1]
+		var swings: bool = row[2]
+		var safe: int = 0
+		var all: int = BossSim.attack_int(what, "telegraph")
+		for at: int in all:
+			var a: Arena = saint_on()
+			var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(Config.SAINT_STOP_PX, 0)))
+			p.inventory.slots[0] = ItemStack.new(&"sword", 1, 0)
+			p.inventory.select(0)
+			a.boss.wake([p] as Array[Player])
+			a.boss.begin_attack(what, p, [p] as Array[Player])
+			for t: int in all + 1:
+				p.begin_tick()
+				p.tick_controls(dir if t == at else Vector2i.ZERO, a.boss.sim.pos, true, swings and t == maxi(at - 1, 0), false, 1.0 / Config.NET_TICK_RATE, t == at)
+				a.step([p] as Array[Player])
+			safe += int(lost(p) == 0)
+		check(safe == all if row[3] else safe <= Config.DASH_TICKS, "%s, a dash %s%s: unhurt in %d of its %d ticks" % [BossSim.ATTACK_NAMES[what], "out" if dir.x > 0 else "at him",
+			" in a swing" if swings else "", safe, all])
 
 
 ## Quality 12-11: walking up to a melee player who stands still it stops inside every melee weapon's reach (the shortest: the pickaxe's and the
