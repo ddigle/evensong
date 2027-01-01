@@ -124,6 +124,8 @@ class Bolt:
 	var turned_at: Vector2 = Vector2.ZERO
 	## Players it passed while they dodged (node instance ids: a dash through it).
 	var dodged: Dictionary[int, bool] = {}
+	## A root's spit: whom it was meant for (his node instance id; 0: nobody any more). The host's alone.
+	var meant_for: int = 0
 	## M12c: the tick it was let go, where from and its direction's angle (a late client gets it as a let-go event).
 	var born: int = 0
 	var origin: Vector2 = Vector2.ZERO

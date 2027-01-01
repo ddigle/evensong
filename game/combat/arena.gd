@@ -4270,6 +4270,7 @@ func _shoot_bolt(h: HereticSim, dir: Vector2) -> void:
 func _spit(h: HereticSim) -> void:
 	for dir: Vector2 in spit_dirs(h):
 		var b: BossFight.Bolt = _bolt_of(h, dir)
+		b.meant_for = h.target_id if h.has_target else 0
 		spits.append(b)
 		if logging:
 			shot_events.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.SPIT))  # 2-4a
@@ -4925,12 +4926,25 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			count("player_hits_dodged")
 			near_miss(p)
 			b.dodged[pid] = true
+		if Config.SPIT_BURSTS_BLOATED and b in spits and _in_belly(b):
+			return
 	if b.owed >= 1.0:
 		b.owed -= 1.0
 	else:
 		b.left -= 1
 	if b.left <= 0:
 		_stop_bolt(b, "spent")
+
+
+## Config.SPIT_BURSTS_BLOATED: whether spit `b` has come to a bloated one, in which it ends. (A guest's machine does not ask: no spit it flies by itself is in
+## `spits`, and it is told where each ended.)
+func _in_belly(b: BossFight.Bolt) -> bool:
+	for h: HereticSim in heretics:
+		if h.kind == HereticSim.BLOATED and h.alive() and Combat.shot_hits_body(b.pos, h.pos) and _gets_at(b.pos, h.pos):
+			_stop_bolt(b, "foe")
+			hit_heretic(h, h.hp, b.meant_for)
+			return true
+	return false
 
 
 func _stop_bolt(b: BossFight.Bolt, why: String) -> void:

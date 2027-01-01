@@ -240,7 +240,7 @@ void fragment() {
 		float wet = mix(20.0, 2.6, min(age * 1.9, 1.0)) * (0.5 + 0.8 * lobe);
 		float past = (r - front * (0.84 + 0.16 * lobe)) / one;
 		float in_ = -past / max(wet, 1.0);
-		ring(on, past, wet, in_ < 0.3 ? (age < 0.55 ? LIME : LEAF) : in_ < 0.7 ? (age < 0.2 ? PALE : LEAF) : MOSS, h1(floor(round_ * 44.0) + own.x * 13.0) > max(0.0, age - 0.5) * 1.7, 0.6, 1.0);
+		ring(on, past, wet, in_ < 0.3 ? (age < 0.55 ? LIME : LEAF) : in_ < 0.7 ? (age < 0.2 ? PALE : LEAF) : MOSS, h1(floor(round_ * 44.0) + own.x * 13.0) >= max(0.0, age - 0.5) * 1.7, 0.6, 1.0);
 		for (int i = 0; i < 11; i++) {
 			float n = float(i);
 			float way = (n + h1(n + own.x * 9.0) * 0.7) / 11.0 * TAU;
@@ -274,7 +274,7 @@ void fragment() {
 		float crawl = 0.9 * sin(u * 0.33 + own.x * 31.0) + 0.7 * sin(u * 0.87 + own.x * 5.0);
 		put(on, on_it && abs(off - crawl) / px < (age < 0.8 ? 1.6 : 0.8) && h1(floor(u / 3.0) + own.x * 7.0) > 0.12 + max(0.0, age - 0.7), PLUM, 0.9);
 		put(on, on_it && past > 0.0 && past <= 1.0, vec3(0.10, 0.07, 0.10), 0.75);
-		bool live = on_it && past <= 0.0 && h1(floor(u / 4.0) + own.x * 29.0) > max(0.0, age - 0.6) * 2.4;
+		bool live = on_it && past <= 0.0 && h1(floor(u / 4.0) + own.x * 29.0) >= max(0.0, age - 0.6) * 2.4;    // (>=: one in some hundreds is 0)
 		put(on, live, q < 0.30 ? PALE : q < 0.56 ? LIME : q < 0.82 ? LEAF : MOSS, 1.0);
 		for (int i = 0; i < 2; i++) {    // the corruption winds round it
 			float turn = u * (i == 0 ? 0.21 : 0.27) + own.x * 20.0 + float(i) * 2.4 + age * (i == 0 ? 11.0 : -9.0);
@@ -294,10 +294,10 @@ void fragment() {
 		float q = (reach - r) / thick;
 		float bit = h1(floor(k * 60.0) + floor(r / 1.2) * 3.7);
 		float hot = q * 0.75 + old * 1.05 + 0.10 * sin(k * 60.0 + r);
-		put(on, there && q <= 1.0 && bit > clamp((old - 0.42) * 1.9, 0.0, 1.0), BLAZE[hot < 0.30 ? 0 : hot < 0.55 ? 1 : hot < 0.82 ? 2 : hot < 1.1 ? 3 : 4], 1.0);
+		put(on, there && q <= 1.0 && bit >= clamp((old - 0.42) * 1.9, 0.0, 1.0), BLAZE[hot < 0.30 ? 0 : hot < 0.55 ? 1 : hot < 0.82 ? 2 : hot < 1.1 ? 3 : 4], 1.0);
 		float past = (thick - (reach - r)) / one;
 		put(on, there && past < 0.0 && past > -1.2 && old < 0.6, vec3(0.10, 0.05, 0.05), 0.7);
-		put(on, there && reach - r < one * (age < 0.4 ? 1.6 : 0.8) && bit > clamp(old - 0.3, 0.0, 1.0), BLAZE[age < 0.35 ? 1 : 3], 1.0);
+		put(on, there && reach - r < one * (age < 0.4 ? 1.6 : 0.8) && bit >= clamp(old - 0.3, 0.0, 1.0), BLAZE[age < 0.35 ? 1 : 3], 1.0);
 		for (int i = 0; i < 14; i++) {    // embers it dropped
 			float n = float(i);
 			float on_way = h1(n * 2.3);
