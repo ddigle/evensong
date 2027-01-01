@@ -81,6 +81,8 @@ var rig: Node2D
 var body: Sprite2D
 ## His figure for the turned look, in the small body's place (be_tall); null: he has none.
 var tall: TallFoe = null
+## How much of that is over the ground (0 .. 1): a root that comes up (SaintView.risen).
+var risen: float = 1.0
 ## 2-3: the body's glowing pixels (unshaded, the same region), and the shield's and the heal's pictures (each a
 ## shaded sprite with its glow unshaded on top).
 var glow: Sprite2D
@@ -211,6 +213,7 @@ func be_tall(on: bool) -> void:
 func _show_tall(h: HereticSim, pose: Array) -> void:
 	var what: String = pose[0]
 	tall.modulate = Player.HIT_FLASH if h.flash_ticks > 0 and not _held else Color.WHITE
+	tall.risen = risen
 	tall.show_sim(h, what, MapCam.now.side(_shown.sector), rig.position)
 
 

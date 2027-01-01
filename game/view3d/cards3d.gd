@@ -1363,6 +1363,14 @@ func drawn_by(p: Vector2) -> Vector2:
 	return p
 
 
+## Where animal `c` is drawn now: between two ticks, as its card (where the rules have it, if it has none).
+func animal(c: CreatureSim) -> Vector2:
+	for card: Card in _alive:
+		if is_instance_valid(card.node) and card.node is CreatureView and (card.node as CreatureView).sim_id == c.id and card.at.distance_to(c.pos) < Config.TILE:
+			return card.at
+	return c.pos
+
+
 ## What lies or stands in `area` (world px) besides people and the solids a wide dungeon has pictures of.
 func things_in(area: Rect2) -> Array[Vector2]:
 	var out: Array[Vector2] = []

@@ -98,6 +98,28 @@ func _check_sack(a: Arena, view: CombatView, ground: Ground3D, look: MapCam) -> 
 	dug.follow(a, ground)
 	check_eq(dug.cells, PackedInt32Array([0]) if look.dotted else PackedInt32Array(), "the ground that breaks open, and no other burst")
 	check((view.bursts[a.bursts[-1].id].get_node(^"Sprite") as Sprite2D).visible != look.dotted, "its strip elsewhere")
+	a.bursts.pop_back()
+	a.boss = BossFight.new()  # a root the saint calls breaks the same ground open
+	for age: int in [0, Config.SKILL_BURST_TICKS - 1, Config.SKILL_BURST_TICKS]:
+		var f: BossFight.Flash = BossFight.Flash.new()
+		f.what = &"rise"
+		f.age = age
+		f.pos = C.feet(Vector2i(30 + age, 16))
+		a.boss.flashes.append(f)
+	var slam: BossFight.Flash = BossFight.Flash.new()
+	slam.what = &"slam"
+	a.boss.flashes.append(slam)
+	dug.follow(a, ground)
+	check_eq(dug.cells, PackedInt32Array([0, Burst3D.COLUMNS - 1]) if look.dotted else PackedInt32Array(), "a called root's, as long as any other, and no other blow's")
+	check((SaintView.rise_sprite(a.boss.flashes[0]) == null) == look.dotted, "the large roots round it are of the other looks")
+	check(SaintView.below(a.boss, a.boss.flashes[0].pos) != look.dotted, "and hide it there")
+	var ups: Array[float] = []
+	for at: BossFight.Flash in a.boss.flashes.slice(0, 3):
+		ups.append(SaintView.risen(a.boss, at.pos))
+	check_eq(ups, [0.0, 1.0, 1.0] as Array[float] if look.dotted else [1.0, 1.0, 1.0] as Array[float], "here it comes up out of the ground, and is up before that is over")
+	a.boss.flashes[0].age = 4
+	check((SaintView.risen(a.boss, a.boss.flashes[0].pos) > 0.3) and SaintView.risen(a.boss, Vector2(1, 1)) == 1.0, "quickly; another stands as it stood")
+	a.boss = null
 	dug.get_parent().remove_child(dug)
 	dug.free()
 	var small: float = Config.HERETIC_TRICKS[HereticSim.BLOATED]["pool_px"]
