@@ -8104,8 +8104,8 @@ func _strike(h: Hammer) -> void:
 		hud.crafting.in_time = 0
 		return
 	Sfx.ui(&"hammer_hit", SfxScene.HAMMER_STEPS[mini(hud.crafting.in_time, SfxScene.HAMMER_STEPS.size() - 1)])
+	Feel.hammered(player, _station_feet(), hud.crafting.in_time)
 	hud.crafting.in_time += 1
-	Feel.hammered(player, _station_feet())
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(h.recipe.id), true))
 		_blow_asked = h
@@ -8114,7 +8114,12 @@ func _strike(h: Hammer) -> void:
 		return
 	h.piece.tempered = Config.HAMMER_KEEPS
 	player.inventory.changed.emit()
-	hud.note(NamesKo.hammered(h.piece.id))
+	_say_hammered(h.piece.id)
+
+
+## In place of what it said of the blow before, while that still stands: a set mended one piece after another filled all the notes there is room for.
+func _say_hammered(id: StringName) -> void:
+	hud.recount(&"hammered", NamesKo.hammered(id), true)
 
 
 ## In a session: says of the last blow sent what it gave, once the bag has it (a host that took none says nothing, and so does this).
@@ -8122,7 +8127,7 @@ func _await_blow() -> void:
 	if _blow_asked == null:
 		return
 	if Gear.tempered_uses(player.inventory, _blow_asked.piece.id) >= _blow_uses:
-		hud.note(NamesKo.hammered(_blow_asked.piece.id))
+		_say_hammered(_blow_asked.piece.id)
 		_blow_asked = null
 	elif _ticks_run >= _blow_waits:
 		_blow_asked = null
