@@ -7,7 +7,7 @@ extends SceneTree
 ##   map in his head. --day1-way: how he looks for the leader (and a miner for iron) down there: "said" sooner on the side the line names, "near" for the
 ##   nearest floor he has not seen (the tables up to main 6191c5ee), "known", as with --day1-eyes=knows, straight to the leader's room. --day1-hand: how he fights (player_bot.gd's HANDS, as in the other tables). Fallen, he goes back for his bag, as he is told where
 ##   it lies. --day1-to: he is done when he has first stood in the first dungeon / has the weapon the line asks for and goes down / is before the leader /
-##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader, and stands still once he has seen all the floor there is, or with "known" once he is in his room).
+##   is before the leader or the first night has come, wherever he is / goes on to the last of his minutes (he knows no fight with the leader: he goes back to his room, up to him, and falls there, again and again: what "end" counts of falls and blows is mostly that).
 ## One world a run (the game reads the same command line). Lines: "EVENSONG_DAY1 step" at each new line of the HUD, "stuck" for every STUCK_TICKS on one,
 ## "note" for what happened to him, and "done" with the whole. What it cannot say: he reads, thinks and opens panels in no time, knows
 ## what sells and for how much, makes out whatever is on his screen (behind a house, by night), and does no more than he is told: a person takes longer. He
@@ -294,9 +294,11 @@ class Day:
 					finish("down")
 			_was_map = main.current_map
 			_saw_new = true
-		var f: BossFight = main.boss_fight() if to in ["leader", "night"] and not over and main.current_map == Config.MAP_DUNGEON else null
+		var f: BossFight = main.boss_fight() if not over and main.current_map == Config.MAP_DUNGEON else null
 		if f != null and f.room != null and f.room.holds(main.player.sim_position):
-			finish("leader")
+			_was_in = true
+			if to in ["leader", "night"]:
+				finish("leader")
 
 	## Which of the steps the line's words are of ("" = none; "?" = words this bot does not know).
 	func _step_of(words: String) -> String:
@@ -505,20 +507,38 @@ class Day:
 			best = _nearest_new(near)
 		return "walkpath:%d,%d,%d" % [best.x, best.y, GLANCE_TICKS] if best.x >= 0 else ""
 
-	## The nearest floor he has not seen; a step towards the side the line names makes up for a step of the way there, or for most of one. Or the leader's room.
+	## He has been in the leader's room, and finds back to it.
+	var _was_in: bool = false
+	## Sent to the leader, he goes back to a room of his he knows (the days' bot goes there by itself, or not at all: it would only fall).
+	var goes_back: bool = true
+
+	## The nearest floor he has not seen; a step towards the side the line names makes up for a step of the way there, or for most of one. Or the leader's room,
+	## if he knows where it is: has the map in his head, has been there, or has seen all the floor there is.
 	func _nearest_new(near: Dictionary[Vector2i, int]) -> Vector2i:
 		var below: bool = main.current_map == Config.MAP_DUNGEON
-		var f: BossFight = main.boss_fight() if below and step_id == "leader" and (knows or way_down == "known") else null
-		var room: BossRoom.Layout = f.room if f != null else null
+		var f: BossFight = main.boss_fight() if below and step_id == "leader" else null
+		var his: BossRoom.Layout = f.room if f != null else null
+		var room: BossRoom.Layout = his if knows or way_down == "known" or goes_back and _was_in else null
 		var side: Vector2 = _towards() if below and step_id in ["leader", "iron"] and way_down == "said" else Vector2.ZERO
 		var best: Vector2i = Vector2i(-1, -1)
-		if room != null and room.holds(main.player.sim_position):
-			return best
+		if room != null and room.holds(main.player.sim_position):  # at the door of it he sleeps on
+			return _up_to(f.sim.pos, near) if f.sim != null and f.sim.alive() and not f.sim.awake() and to == "end" and goes_back else best
 		var least: float = INF
 		for c: Vector2i in near:
 			var cost: float = near[c] - side.dot(Vector2(c - feet_cell()))
 			if cost < least and (room.holds(feet_at(c)) if room != null else not _saw(c)):
 				least = cost
+				best = c
+		if best.x < 0 and room == null and his != null and goes_back and to == "end":
+			_was_in = true  # all of it seen, so his room too
+			return _nearest_new(near)
+		return best
+
+	## Of `near` the one nearest to `at` (px).
+	func _up_to(at: Vector2, near: Dictionary[Vector2i, int]) -> Vector2i:
+		var best: Vector2i = Vector2i(-1, -1)
+		for c: Vector2i in near:
+			if best.x < 0 or feet_at(c).distance_squared_to(at) < feet_at(best).distance_squared_to(at):
 				best = c
 		return best
 
