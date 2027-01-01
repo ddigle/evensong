@@ -59,11 +59,11 @@ float house_near(vec3 p, vec3 eye, float open_) {
 	vec2 q = vec2(dot(at_.xz, look_turn), dot(at_, up_)) / WINDOW_;
 	return clamp((open_ * (1.0 + WINDOW_EDGE) - length(q)) / WINDOW_EDGE, 0.0, 1.0);
 }
-// The stall between the field and the square: from the turned look its awning lies over one near bed of the field and over who stands between the two. There it goes; posts,
-// boards and goods stay, and the awning's shade. From the field's other side, where the merchant is, it hides nothing, and with it gone each who came to buy saw a stall without a roof.
+// The stall between the field and the square: from the turned look its awning lies over the field's two near beds and over who stands between it and them. For who works there it
+// goes; posts, boards and goods stay, and the awning's shade. Not for the row where the merchant is, nor beyond: each who came to buy saw a stall without a roof.
 const vec4 STALL = vec4(9.0, 1.9, 1.8, 1.6);    // middle, and half its breadth and depth
 const float AWNING = 1.32;    // the stall's cloth begins so high
-const vec4 FIELD = vec4(8.1, 0.05, 1.2, 1.35);    // the cells from which it goes, likewise
+const vec4 FIELD = vec4(7.575, 0.05, 1.725, 1.35);    // the cells from which it goes, likewise
 float awning_gone(vec3 w) {
 	if (look_turn.y == 0.0 || w.y < AWNING || any(greaterThan(abs(w.xz - STALL.xy), STALL.zw))) return 0.0;
 	vec2 off = abs(FEET.xz - FIELD.xy) - FIELD.zw;

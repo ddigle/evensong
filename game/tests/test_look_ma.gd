@@ -297,11 +297,18 @@ func _check_name(main: Main, view: View3D, turned: bool) -> void:
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 
 
+func _no_numbers() -> void:
+	for n: Node in Feel._live.get_children():
+		if n is Feel.Number:
+			n.free()
+
+
 ## The name of the elite who is near lets the player be seen where it lies on him, on his marks or on his number: once it has been read, and he alone.
 func _check_thin(main: Main, view: View3D, turned: bool) -> void:
 	var where: String = "turned" if turned else "straight"
 	var a: Arena = main.arenas[main.current_map]
 	a.heretics.clear()
+	_no_numbers()  # (of the foe before, still rising)
 	var foe: HereticSim = a.spawn_heretic(main.player.sim_position, HereticSim.KNIFE)
 	await await_frames(3)
 	main.process_mode = Node.PROCESS_MODE_DISABLED
@@ -327,9 +334,7 @@ func _check_thin(main: Main, view: View3D, turned: bool) -> void:
 	check(Feel.told_of(main.player).size() == 1 and Feel.told_of(it).is_empty(), "%s: his number, no foe's" % where)
 	over.x = 0.0  # his number stands a little to one side of him or the other, never the same
 	check(absf(_solid(main, view, it, foe, over, 1.0, UiText.INK) - HeadName.THIN) < 0.001, "%s: but not on what he lost" % where)
-	for n: Node in Feel._live.get_children():
-		if n is Feel.Number:
-			n.free()
+	_no_numbers()
 	_solid(main, view, it, foe, off, 1.0, UiText.INK)
 	Feel._live._number(it, foe.pos, it._number_up(), 21, Feel.Tone.FOE)
 	check_eq(_solid(main, view, it, foe, off, 1.0, UiText.INK), 1.0, "%s: his own number starts clear of it" % where)
@@ -337,7 +342,7 @@ func _check_thin(main: Main, view: View3D, turned: bool) -> void:
 	other.whose = -1  # another foe's
 	other.position = Cards3D._name_place(view.cards._of[it], -it.bar_up).get_center()
 	check(Feel.told_of(main.player).is_empty() and Feel.told_of(null).size() == 2, "%s: two numbers, none of them the player's" % where)
-	check(absf(_solid(main, view, it, foe, off, 1.0, UiText.INK) - HeadName.THIN) < 0.001, "%s: but another foe's that comes up under it is read" % where)
+	check(absf(_solid(main, view, it, foe, off, 1.0, UiText.INK) - (HeadName.THIN if turned else 1.0)) < 0.001, "%s: another foe's that comes up under it is read where it is of whole dots" % where)
 	a.heretics.clear()
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 	TickWay.part = -1.0
