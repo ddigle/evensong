@@ -4,6 +4,8 @@ global uniform vec3 hero;
 global uniform float gale;    // the wind over the ordinary (Weather)
 instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it
 instance uniform float thin = 1.0;    // a tree with an enemy behind it: how much of it is drawn
+instance uniform float tree_tall = 0.0;    // a tree: how high its model is (units); else 0
+const vec3 TRUNK = vec3(-0.5, 0.5, 2.6);    // where its middle is (z: the models stand on the back edge of their tile); PROVISIONAL (by eye): so far round it and so high (units) what is seen of a tree is its trunk
 
 vec4 crisp(sampler2D tex, vec2 uv) {
 	vec2 size = vec2(textureSize(tex, 0));
@@ -31,16 +33,33 @@ float stone_tone(vec3 c) {
 	return RIM_TONE * sqrt(dot(c, vec3(0.3, 0.6, 0.1)));
 }
 
-// What the cut leaves of the light of the point `w` of the colour `c` (window.gdshaderinc's by_cut).
-float cut_of(vec3 w, vec3 cam, vec3 c) {
-	return veils < 0.5 ? 1.0 : by_cut(window_at(w, cam, hero), stone_tone(c), w);
+// A tree that gives way because somebody stands behind it: where the picture is of whole dots its leaves go from the top down, a clump at a time, and what is left is its
+// stump. A net of holes over all of it was dots on the grass, not a tree. STUB: how high that is (units, by eye); LEAST: VillageView.BEHIND_ALPHA.
+const float STUB = 1.2;
+const float LEAST = 0.4;
+// Whether the point `at` of it (its own units; `w` in the world) has given way.
+bool gives_way(float grain, vec3 at, vec3 w) {
+	if (look_dots < 1.5 || tree_tall <= 0.0) {
+		return grain > thin;
+	}
+	float part = clamp((thin - LEAST) / (1.0 - LEAST), 0.0, 1.0);
+	return thin < 1.0 && at.y + (bays(w, WANDER.y) - 0.5) * mix(0.3, 1.6, part) > mix(STUB, tree_tall + 0.85, part);
 }
 
-// Whether the point `w`, of the colour `c`, is left out so that the player behind it shows (from `cam`).
-bool holed(vec3 w, vec3 cam, float grain, vec3 c) {
+// How far the window is open at the point `w` (`at` in the model's own units), from `cam`: round the player behind it, and in a tree's trunk no wider than he is.
+float open_at(vec3 w, vec3 at, vec3 cam) {
 	if (veils < 0.5) {
-		return false;
+		return 0.0;
 	}
-	float open_by = window_at(w, cam, hero);
+	return tree_tall > 0.0 && at.y < TRUNK.z && length(at.xz - vec2(0.0, TRUNK.x)) < TRUNK.y ? trunk_at(w, cam, hero) : window_at(w, cam, hero);
+}
+
+// What the cut leaves of the light of the point `w` of the colour `c` (window.gdshaderinc's by_cut).
+float cut_of(float open_by, vec3 w, vec3 c) {
+	return by_cut(open_by, stone_tone(c), w);
+}
+
+// Whether the point `w`, of the colour `c`, is left out so that the player behind it shows.
+bool holed(float open_by, vec3 w, float grain, vec3 c) {
 	return look_dots > 1.5 ? opens(open_by, stone_tone(c), w) : open_by > grain;
 }
