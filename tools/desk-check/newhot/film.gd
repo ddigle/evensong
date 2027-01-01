@@ -46,7 +46,7 @@ func _go() -> void:
 	await _wait(3)
 	await _shot("left")
 	for run: int in 4:
-		for age: int in [5, 11]:
+		for age: int in [5, 11, 16]:
 			await _cool()
 			inv.clear()
 			inv.add(&"ingot_iron", 12)

@@ -1615,6 +1615,8 @@ func _follow(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"gale", _sky.wind)
 	solids.wind = _sky.wind
 	_floor_mat.set_shader_parameter(&"rain", _sky.rain)
+	if town != null:
+		town.laid.set_shader_parameter(&"rain", _sky.rain)
 	if _leaves != null:
 		_blow(_sky.wind)
 	env.fog_depth_begin = dist + lerpf(14.0, -1.0, _mist)
@@ -1662,6 +1664,8 @@ func _follow(delta: float) -> void:
 		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta, main.along.rounds)
 	if weather != null:
 		weather.follow(_sky, ground, foot, _hour, delta)
+		if MapCam.now.dotted:
+			weather.wade(cards.walkers(), world.data, _sky.damp, town.bars if town != null else null, ground)
 	if delve != null:
 		_shine(ground.at(hero), delta)
 	elif cave != null:
@@ -2059,6 +2063,8 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 	var k: float = minf(v * 2.0, 1.0)
 	var m: float = maxf(v * 2.0 - 1.0, 0.0)
 	_floor_mat.set_shader_parameter(&"moon", m)
+	if town != null:
+		town.laid.set_shader_parameter(&"moon", m)
 	var low: Color = Color(1.0, 0.82, 0.76) if dawn else Color(1.0, 0.76, 0.48)
 	sun.light_color = Color(1.0, 0.93, 0.8).lerp(low, k).lerp(Color(0.5, 0.6, 1.0), m)
 	sun.light_energy = lerpf(lerpf(1.62, 1.05 if dawn else 1.22, k), 0.26, m)

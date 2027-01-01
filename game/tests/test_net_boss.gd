@@ -1661,6 +1661,7 @@ func _check_struck_at() -> void:
 		var name: String = BossSim.ATTACK_NAMES[attack]
 		var near: Vector2 = home + Vector2(reach - 4.0, 0)
 		check_eq(net.struck_at(near, lands + 3), [home] as Array[Vector2], "%s: as it lands" % name)
+		check_eq(net.struck_how(near, lands + 3), [Element.Hit.SHOT if attack == BossSim.Attack.CROSS else Element.Hit.BLOW] as Array[Element.Hit], "%s: how" % name)
 		check_eq(net.struck_at(home + Vector2(reach + 20.0, 0), lands + 3), [] as Array[Vector2], "%s: out of its reach" % name)
 		check_eq(net.struck_at(near, lands - 20), [] as Array[Vector2], "%s: not yet" % name)
 		check_eq(net.struck_at(near, lands + 40), [] as Array[Vector2], "%s: long over" % name)

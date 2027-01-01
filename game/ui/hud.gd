@@ -480,7 +480,11 @@ func _on_skill_started(_slot: int, id: StringName) -> void:
 
 ## 2-3: why a key was refused, in place of M9a's red frame (SKILL_REFUSED_MS).
 func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
-	_say_refused(NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else ""))
+	var there: bool = player != null and is_instance_valid(player)
+	if why == Potions.WHY_NOT_POTION and there and not player.inventory.slots.any(func(s: ItemStack) -> bool: return s != null and Potions.is_potion(s.id)):
+		_say_refused(NamesKo.SKILL_NO_POTION)
+		return
+	_say_refused(NamesKo.skill_refusal(why, player.class_id() if there else ""))
 
 
 func _say_refused(text: String, knock: bool = true) -> void:

@@ -1643,7 +1643,7 @@ func hone() -> void:
 func _honed(id: StringName) -> void:
 	print("EVENSONG_VILLAGE honed item=%s day=%d" % [id, world_progress().day])
 	Sfx.ui(&"hammer_hit")
-	Feel.hammered(player, VillageTales.foot(world.data, &"smith"))
+	Feel.hammered(player, VillageTales.foot(world.data, &"smith") - Vector2(0, FixtureView.GRINDSTONE_TOP.x), FixtureView.GRINDSTONE_TOP.y)
 	hud.clear_refusal()
 	hud.note(NamesKo.hammered(id))
 
@@ -7875,7 +7875,7 @@ func craft_row(i: int) -> void:
 func _put_gleam(r: Crafting.Recipe) -> void:
 	var named: StringName = vow.put_gleam(r.output, player.class_id())
 	print("EVENSONG_VOW gleam %s" % named)
-	Feel.gleamed(player, _station_feet(), Vow.gleam(named))
+	Feel.gleamed(player, _station_feet() - Vector2(0, FixtureView.CIRCLE_TOP.x), Vow.gleam(named))
 
 
 ## And in a session: the host takes the silver, and here it has its gleam at once. It is his own file's, only he sees it and it makes him no stronger, so his
@@ -8103,7 +8103,7 @@ func _strike(h: Hammer) -> void:
 		hud.crafting.in_time = 0
 		return
 	Sfx.ui(&"hammer_hit", SfxScene.HAMMER_STEPS[mini(hud.crafting.in_time, SfxScene.HAMMER_STEPS.size() - 1)])
-	Feel.hammered(player, _station_feet(), hud.crafting.in_time)
+	Feel.hammered(player, _station_feet() - Vector2(0, FixtureView.ANVIL_TOP.x), FixtureView.ANVIL_TOP.y, hud.crafting.in_time)
 	hud.crafting.in_time += 1
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(h.recipe.id), true))
@@ -8146,12 +8146,12 @@ func _say_move(r: Crafting.Recipe) -> void:
 		hud.note(NamesKo.move_note(move), Config.NOTE_GOAL_MS)
 
 
-## The first silver gear made (Gear.first_silver) at a station that stands at `at`: the anvil rings, a bell after it, and sparks all about. View only.
+## The first silver gear made (Gear.first_silver) at an anvil whose foot is at `at`: it rings, a bell after it, and sparks all about. View only.
 func _first_silver(item: StringName, at: Vector2) -> void:
 	print("EVENSONG_CRAFT first silver item=%s" % item)
 	Sfx.ui(&"hammer_hit")
 	Sfx.later(FIRST_BELL_SEC, &"gear_first")
-	Feel.first_silver(player, at)
+	Feel.first_silver(player, at - Vector2(0, FixtureView.ANVIL_TOP.x), FixtureView.ANVIL_TOP.y)
 	hud.note(NamesKo.first_silver(item))
 
 
