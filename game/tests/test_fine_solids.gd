@@ -77,7 +77,7 @@ func _check_walls() -> void:
 	MapCam.use(MapCam.MA)
 	for east: bool in [false, true]:
 		var w: Walls3D = Walls3D.new()
-		w._side(east, 1.0, Rect2(16.0, 44.0, 16.0, 36.0), Vector2(0.0, 1.5))
+		w._side(east, 1.0, Rect2(16.0, 44.0, 16.0, 36.0), Vector2(0.0, 1.5), BuildView.FABLE_FACES_Y, Walls3D.HEIGHT)
 		var long: float = 0.0
 		for i: int in range(0, w._pos.size(), 6):
 			var wide: float = absf(w._pos[i].z - w._pos[i + 1].z) / Ground3D.PX * Ground3D.A
@@ -85,6 +85,14 @@ func _check_walls() -> void:
 			check(absf((w._uv[i + 1].x - w._uv[i].x) * BuildView.sheet().get_width() - wide) < 0.5, "a side's stones are as broad as the face's (%s)" % wide)
 			check((w._pos[i].z > w._pos[i + 1].z) == east, "and the right way round")
 		check(is_equal_approx(long, 36.0) and w._pos.size() == 18, "all along it, a piece for each tile (%s)" % long)
+		# as seen from outside the next tile's stones go on where one's end
+		for i: int in range(0, w._pos.size(), 6):
+			for k: int in range(0, w._pos.size(), 6):
+				if absf(w._pos[i + 1].z - w._pos[k].z) < 0.001:  # k lies to the right of i
+					var ends: float = (w._uv[i + 1].x * BuildView.sheet().get_width() + Walls3D.CUT) / Config.TILE
+					var starts: float = (w._uv[k].x * BuildView.sheet().get_width() - Walls3D.CUT) / Config.TILE
+					var first: int = BuildView.Face.MIDDLE * BuildView.FABLE_PHASES.x
+					check_eq(posmod(roundi(ends) - first, BuildView.FABLE_PHASES.x), roundi(starts) - first, "a side's tiles are in order (%s: %.2f, %.2f)" % [east, ends, starts])
 		w.free()
 	# where grass grows before a wall it stands at its foot, in front of the stone and lit as the ground is; gone with it
 	var data: WorldData = WorldData.new(Vector2i(8, 8))
@@ -102,8 +110,29 @@ func _check_walls() -> void:
 	check(made._lawn.has(Vector2i(3, 5)), "nobody looks while the world is the same")
 	made.follow(2)
 	check(not made._lawn.has(Vector2i(3, 5)), "burnt: the wall is made anew without it")
+	var edge: Vector2i = Vector2i(3, Config.GROUND_QUADRANT + 1)  # a wall two tiles up is in the square above
+	made._lawn[edge] = not Walls3D.grows(data, edge)
+	made._parts[Vector2i.ZERO] = MeshInstance3D.new()
+	made.add_child(made._parts[Vector2i.ZERO])
+	made.follow(3)
+	check(made._parts.is_empty(), "the square its wall is in is the one made anew")
 	made._grass(Vector2i(3, 5), 3, Vector3(3.0, 0.0, 5.0), Vector3(4.0, 0.0, 5.0), 0.0, Config.TILE)
-	check(made._pos.size() <= 6 and not made._lawn[Vector2i(3, 5)], "none on burnt land")
+	check(made._pos.is_empty() and not made._lawn[Vector2i(3, 5)], "none on burnt land")
+	# a wall, a door and an open one on flat land: which tiles their grass is on
+	data = WorldData.new(Vector2i(20, 12))
+	data.map_id = Config.MAP_SURFACE
+	builds.data = data
+	made.ground = Ground3D.new()
+	made._lawn.clear()
+	made._pos.clear()
+	var kinds: Array[int] = [Walls.KIND_STONE, Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN]
+	for x: int in 3:
+		data.set_value(WorldData.Layer.WALL, Vector2i(4 + x * 4, 3), Walls.pack(kinds[x], 0))
+		made._wall(Vector2i(4 + x * 4, 3))
+	var at: Array[Vector2i] = []
+	at.assign(made._lawn.keys())
+	at.sort()
+	check_eq(at, [Vector2i(4, 5), Vector2i(5, 3), Vector2i(5, 4), Vector2i(9, 3), Vector2i(9, 4)] as Array[Vector2i], "before the face and east of it, none on a doorstep")
 	made.free()
 	builds.free()
 	MapCam.use(MapCam.OLD)
