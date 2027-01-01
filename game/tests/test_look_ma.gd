@@ -145,11 +145,15 @@ func _check_game(turned: bool) -> void:
 			await _check_thin(main, view, turned)
 		await _check_sack(main, view, "map %d%s" % [map, ", turned" if turned else ""])
 		await _check_down(main, view, "map %d%s" % [map, ", turned" if turned else ""])
-	var told: int = View3D.edges_told
-	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_SURFACE, Config.MAP_DUNGEON] as Array[int]:
-		main.travel(map)
+	for light: bool in [true, false] as Array[bool]:  # the light picture, whose edge is not the project's, and the full one
+		View3D.low = light
+		main.travel(Config.MAP_SURFACE)
 		await _a_while(3)
-	check_eq(View3D.edges_told, told, "turned %s: up and down twice, and the engine keeps the pipelines it has made" % turned)
+		var told: int = View3D.edges_told
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_SURFACE, Config.MAP_DUNGEON] as Array[int]:
+			main.travel(map)
+			await _a_while(3)
+		check_eq(View3D.edges_told, told, "turned %s, light %s: down and up again, and the engine keeps the pipelines it has made" % [turned, light])
 	if turned:  # another world whose village is still read: he may walk in the dark, by the keys of what he will see; and he gives it up
 		view._stop()
 		check(MapCam.now == MapCam.OLD, "setup: nothing is shown")

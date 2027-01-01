@@ -27,11 +27,20 @@ float grain_at(vec2 frag) {
 
 const float RIM_TONE = 1.3;    // PROVISIONAL (by eye): hardly any stone is white (window.gdshaderinc's rim_at)
 
+float stone_tone(vec3 c) {
+	return RIM_TONE * sqrt(dot(c, vec3(0.3, 0.6, 0.1)));
+}
+
+// What the cut leaves of the light of the point `w` of the colour `c` (window.gdshaderinc's by_cut).
+float cut_of(vec3 w, vec3 cam, vec3 c) {
+	return veils < 0.5 ? 1.0 : by_cut(window_at(w, cam, hero), stone_tone(c), w);
+}
+
 // Whether the point `w`, of the colour `c`, is left out so that the player behind it shows (from `cam`).
 bool holed(vec3 w, vec3 cam, float grain, vec3 c) {
 	if (veils < 0.5) {
 		return false;
 	}
 	float open_by = window_at(w, cam, hero);
-	return look_dots > 1.5 ? opens(open_by, RIM_TONE * sqrt(dot(c, vec3(0.3, 0.6, 0.1))), w) : open_by > grain;
+	return look_dots > 1.5 ? opens(open_by, stone_tone(c), w) : open_by > grain;
 }

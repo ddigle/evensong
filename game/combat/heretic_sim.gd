@@ -157,6 +157,8 @@ var stirred: bool = false
 var seen_at: Vector2 = Vector2.ZERO
 ## Ticks it goes on along it without looking for anybody (Arena._march_on), unless something hits it.
 var blind_ticks: int = 0
+## The last of an ambush, which has not begun an attack yet: no spit bursts it (Config.SPIT_BURSTS_BLOATED). Not saved.
+var untried: bool = false
 ## An ordinary one that leaves Config.BEARER_DROPS (Ambush). format-29: saved (the world file's ARNn, a heretic's marks byte).
 var bearer: bool = false
 ## It carries a torch, as those of a procession do, and keeps it when that is over. format-29: saved (the world file's ARNn, the marks byte).
