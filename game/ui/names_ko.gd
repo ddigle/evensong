@@ -57,6 +57,7 @@ const MOVE_NOTE: String = "마법진에서 {from}의 {element} 원소를 {to} �
 
 ## 2-3: [what it does, who uses it / where it comes from] of every item. The stations it is a material for are added from the recipes
 ## (used_at), a worn item's durability from its stack (ui/info_card.gd). A third text warns (a click that hurts its own player).
+## Between ‹ and ›: what the pictures of what it makes say again (InfoCard.of_gear); the marks are never shown (_unmarked).
 const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"pickaxe": ["벽과 광석을 캡니다. 적도 때립니다.", "{miner_first}. 철광석은 {miner}만 캡니다."],
 	&"hoe": ["풀밭을 갈아 밭을 만듭니다.", "제단 빛 안에서만 됩니다."],
@@ -82,24 +83,24 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"wild_buff": ["조제대에서 기운 물약이 됩니다.", "들에서 캐거나 밭에서 기릅니다."],
 	&"wild_poison": ["조제대에서 독 물약이 됩니다.", "들에서 캡니다. 독 물약은 {herbalist}만 만듭니다."],
 	&"herb_clump": ["흔한 풀입니다.", "아직 쓰는 곳이 없습니다."],
-	&"mushroom_a": ["들에 나는 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
-	&"mushroom_b": ["갓이 두툼한 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
-	&"mushroom_c": ["흰 점이 박힌 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
-	&"mushroom_d": ["자루가 긴 버섯입니다.", "버섯 수프의 재료입니다. 상인에게 팔 수도 있습니다."],
+	&"mushroom_a": ["들에 나는 버섯입니다.", "‹버섯 수프의 재료입니다.› 상인에게 팔 수도 있습니다."],
+	&"mushroom_b": ["갓이 두툼한 버섯입니다.", "‹버섯 수프의 재료입니다.› 상인에게 팔 수도 있습니다."],
+	&"mushroom_c": ["흰 점이 박힌 버섯입니다.", "‹버섯 수프의 재료입니다.› 상인에게 팔 수도 있습니다."],
+	&"mushroom_d": ["자루가 긴 버섯입니다.", "‹버섯 수프의 재료입니다.› 상인에게 팔 수도 있습니다."],
 	&"mushroom_ash": ["오염된 땅에서 자란 버섯입니다.", "상인에게 팔 수 있습니다."],
-	&"stone_a": ["벽, 바닥, 도끼를 만드는 돌입니다.", "땅에서 줍거나 곡괭이로 던전 벽을 캡니다. 철 곡괭이는 상인도 팝니다."],
-	&"stone_b": ["자잘한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
-	&"stone_c": ["납작한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
-	&"stone_mossy": ["이끼가 앉은 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
-	&"stone_veined": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
-	&"stone_mould": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
-	&"ore_copper": ["모루에서 구리 주괴가 됩니다.", "곡괭이로 던전 벽에서 캡니다. 상인도 조금 팝니다."],
-	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팔고, 그곳의 정예도 가끔 떨굽니다."],
-	&"ore_silver": ["은 장비를 만들 은이 들어 있습니다.", "타락한 던전의 벽에서 캡니다. 성자가 쓰러지면 상인도 조금 팝니다."],
-	&"ingot_copper": ["장비와 성물 제작대에 드는 주괴입니다.", "모루에서 구리 광석을 녹입니다."],
-	&"ingot_iron": ["장비와 창고 상자에 드는 주괴입니다.", "모루에서 철광석을 녹입니다."],
-	&"log": ["작업대와 널빤지를 만드는 나무입니다.", "도끼로 나무를 베어 얻습니다."],
-	&"planks": ["문, 창고, 장비에 두루 드는 나무판입니다.", "작업대에서 통나무를 켭니다."],
+	&"stone_a": ["‹벽, 바닥, 도끼를 만드는 돌입니다.›", "땅에서 줍거나 곡괭이로 던전 벽을 캡니다. 철 곡괭이는 상인도 팝니다."],
+	&"stone_b": ["자잘한 돌입니다. ‹벽, 바닥, 도끼에 돌 대신 씁니다.›", "땅에서 줍습니다."],
+	&"stone_c": ["납작한 돌입니다. ‹벽, 바닥, 도끼에 돌 대신 씁니다.›", "땅에서 줍습니다."],
+	&"stone_mossy": ["이끼가 앉은 돌입니다. ‹벽, 바닥, 도끼에 돌 대신 씁니다.›", "상인에게 팔 수도 있습니다."],
+	&"stone_veined": ["오염된 땅의 돌입니다. ‹벽, 바닥, 도끼에 돌 대신 씁니다.›", "상인에게 팔 수도 있습니다."],
+	&"stone_mould": ["오염된 땅의 돌입니다. ‹벽, 바닥, 도끼에 돌 대신 씁니다.›", "상인에게 팔 수도 있습니다."],
+	&"ore_copper": ["‹모루에서 구리 주괴가 됩니다.›", "곡괭이로 던전 벽에서 캡니다. 상인도 조금 팝니다."],
+	&"ore_iron": ["‹모루에서 철 주괴가 됩니다.›", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팔고, 그곳의 정예도 가끔 떨굽니다."],
+	&"ore_silver": ["‹은 장비를 만들 은이 들어 있습니다.›", "타락한 던전의 벽에서 캡니다. 성자가 쓰러지면 상인도 조금 팝니다."],
+	&"ingot_copper": ["‹장비와 성물 제작대에 드는 주괴입니다.›", "모루에서 구리 광석을 녹입니다."],
+	&"ingot_iron": ["‹장비와 창고 상자에 드는 주괴입니다.›", "모루에서 철광석을 녹입니다."],
+	&"log": ["‹작업대와 널빤지를 만드는 나무입니다.›", "도끼로 나무를 베어 얻습니다."],
+	&"planks": ["‹문, 창고, 장비에 두루 드는 나무판입니다.›", "작업대에서 통나무를 켭니다."],
 	&"torch": ["들거나 바닥에 놓으면 둘레를 밝힙니다.", "닫힌 방을 밝히면 그 안에는 적이 생기지 않습니다. {demolish}: 다시 줍기"],
 	&"alchemy_table": ["곁에서 {tab}: 약초로 물약을 만듭니다.", "누구나 씁니다. 상급은 {herbalist}만 만듭니다. {demolish}: 다시 줍기"],
 	&"workbench": ["곁에서 {tab}: 널빤지, 벽, 바닥을 만듭니다. 재료를 얻으면 문, 모루도 만듭니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
@@ -121,11 +122,11 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"mushroom_soup": ["먹으면 {soup_time} 동안 {soup_every}마다 체력이 1씩 찹니다.", "적이 쫓을 때는 못 먹습니다. 맞으면 {meal_wait} 쉬고, 쉼터에서는 두 배로 찹니다. 반이 지나면 또 먹어 다시 {soup_time}으로 늘립니다."],
 	&"pot_stew": ["먹으면 둘레 {stew}칸 안의 모두가 버섯 수프를 먹은 것이 됩니다.", "적이 쫓을 때와 맞은 뒤 {meal_wait} 동안은 못 먹습니다. 혼자라면 버섯 수프로 충분합니다."],
 	&"snare": ["지친 희귀 생물을 산 채로 잡습니다.", "{archer}만 씁니다. 체력이 {cap}% 아래여야 잡힙니다."],
-	&"rare_essence": ["희귀 갑옷에 꼭 드는 재료입니다.", "{archer}가 희귀 생물을 올가미로 잡으면 나옵니다."],
+	&"rare_essence": ["‹희귀 갑옷에 꼭 드는 재료입니다.›", "{archer}가 희귀 생물을 올가미로 잡으면 나옵니다."],
 	&"boss_relic": ["성물 제작대에서 제단을 1단계로 올립니다.", "이단의 지도자가 남깁니다. 죽어도 잃지 않습니다."],
 	&"saint_relic": ["제단을 2단계로 올리는 성유물입니다.", "타락한 성자가 남깁니다. 죽어도 잃지 않습니다."],
 	# ● R79: the silver gear.
-	&"ingot_silver": ["은 장비에 드는 주괴입니다.", "모루에서 은광석을 녹입니다."],
+	&"ingot_silver": ["‹은 장비에 드는 주괴입니다.›", "모루에서 은광석을 녹입니다."],
 	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin_skills}. 모루에서 고칩니다."],
 	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer_skills}. 모루에서 고칩니다."],
 	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_skills}. 모루에서 고칩니다."],
@@ -191,7 +192,7 @@ const HARE_CAME_BARE: String = "토끼가 제단 쪽으로 뛰어갑니다 · �
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
 	"hunt": "들에서 한 마리를 사냥합니다. 누가 잡아도 됩니다.",
-	"capture": "체력을 {cap}% 아래로 낮춘 뒤 {archer}의 올가미로 잡습니다. 올가미는 {archer}가 작업대에서 만듭니다.",
+	"capture": "체력을 {cap}% 아래로 낮춰 {archer}가 작업대에서 만든 올가미로 잡습니다. 잡으면 제단 빛 안에 와서 삽니다.",
 	"item": "누구든 처음으로 손에 넣으면 됩니다.",
 	"kills": "짐승을 모두 합쳐 {need}마리 사냥합니다.",
 }
@@ -285,6 +286,10 @@ static func sensed(n: int, away: int = 0, ore: StringName = &"", way: int = 0, t
 	return "벽 속의 광석 %d곳이 %s %s %d칸" % [n, "모두 화면 밖입니다 ·" if away == n else "반짝입니다 · 화면 밖 %d곳," % away, "%s %s" % [josa(item(ore), "은", "는"), side(way)], tiles]
 
 
+## The merchant's card of a crystal to who never had one: the circle and what an element is replaced by come with the first. PROVISIONAL words.
+const CRYSTAL_NEW: String = "무기와 갑옷에 {element}을 입히는 결정입니다."
+## What a material's card says of selling it: not before the merchant, where the price stands under it.
+const SELLS: Array[String] = ["상인에게 팔 수도 있습니다.", "상인에게 팔 수 있습니다."]
 const CRYSTAL_FROM: String = "광석과 바위를 캐면 가끔, 정예 이단에게서는 늘 나옵니다. 상인도 조금 팝니다."
 
 
@@ -297,9 +302,10 @@ static func item(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
 
 
 ## 2-3: what item `id` (at `grade`: a potion's numbers) does ("" for an unknown id).
-static func item_does(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
+## `drawn`: without what the pictures beside it show.
+static func item_does(id: StringName, grade: int = ItemDB.Grade.NONE, drawn: bool = false) -> String:
 	var row: Array = ITEM_INFO.get(Element.plain(id), THIEF_ITEM_INFO.get(Element.plain(id), ["", ""]))
-	var text: String = row[0]
+	var text: String = _unmarked(str(row[0]), drawn)
 	if not Element.of(id).is_empty():
 		text += " " + element_does(id)
 	return text.format(facts(id, grade))
@@ -321,12 +327,26 @@ static func element_does(id: StringName) -> String:
 
 
 ## 2-3: who uses item `id`, or where it comes from ("" for an unknown id).
-static func item_note(id: StringName) -> String:
+static func item_note(id: StringName, drawn: bool = false) -> String:
 	var row: Array = ITEM_INFO.get(Element.plain(id), THIEF_ITEM_INFO.get(Element.plain(id), ["", ""]))
-	var text: String = row[1]
+	var text: String = _unmarked(str(row[1]), drawn)
+	if id in THROWN and not throws_told:
+		return ""
 	if id == Building.LANTERN:
 		text += " " + (LANTERN_ROAD if road_on else LANTERN_ROOM)
 	return text.format(facts(id))
+
+
+## The marked words of `text` gone (`drawn`), or the marks alone.
+static func _unmarked(text: String, drawn: bool) -> String:
+	while drawn and text.contains("‹"):
+		text = text.left(text.find("‹")) + text.substr(text.find("›") + 1)
+	return text.replace("‹", "").replace("›", "").strip_edges()
+
+
+## Whether the cards of the potions that are thrown to a friend say who throws them: to a herbalist, and to anyone in a session (Main).
+static var throws_told: bool = true
+const THROWN: Array[StringName] = [&"potion_healing", &"potion_buff"]
 
 
 ## Where lanterns keep enemies from coming up (Arena.kept_quiet), as the lantern's card says it: the road's where that rule is in force (Main: its
@@ -1242,6 +1262,15 @@ const DOWN_GIVE_UP: String = "포기하고 제단으로"
 const DOWN_WAKE: String = "기다리지 않고 제단으로"
 ## A cleric in the circle with somebody to pray with; the second while the faith does not reach (F would be refused). PROVISIONAL words.
 const PROMPT_PRAY: String = "기도 시작"
+## F in the altar's circle; till he has meditated once this sitting, with how long he stands for it and what it brings. PROVISIONAL words.
+const PROMPT_MEDITATE: String = "묵상"
+const PROMPT_MEDITATE_FIRST: String = "묵상 · {stand} · {lasts} 동안 피해 +{pct}%"
+
+
+static func prompt_meditate(first: bool) -> String:
+	return PROMPT_MEDITATE_FIRST.format({"stand": span(Config.MEDITATE_TICKS), "lasts": span(Config.MEDITATE_ZEAL_TICKS), "pct": Config.MEDITATE_ZEAL_PCT}) if first else PROMPT_MEDITATE
+
+
 const PROMPT_PRAY_SHORT: String = "기도 시작 · 신앙 {have}/{need}"
 ## Under the respawn countdown when a bag fell (● gameplay-design §2.6).
 ## Over it, or in its place: what took the most of him in the whole fight with a boss, where that is not what put him down (Player.worst). PROVISIONAL words.

@@ -157,6 +157,7 @@ func _check_items() -> void:
 		if not ids.has(id):
 			ids.append(id)
 	var names: Dictionary[String, StringName] = {}
+	NamesKo.throws_told = true  # a Main of another test left its own
 	for id: StringName in ids:
 		_korean(NamesKo.item(id), "the name of %s" % id)
 		check(not names.has(NamesKo.item(id)), "%s shares its name with %s" % [id, names.get(NamesKo.item(id), &"")])
@@ -1494,7 +1495,9 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 	downed.queue_free()
 	# A sown dry field: in the circle F still meditates (its words); elsewhere the field says it wants water.
 	d.set_value(WorldData.Layer.VEGETATION, crop, Farming.Field.new(Farming.KIND_HEALING, 1).value())
-	check_eq(main.prompt_for(p)[1], "묵상", "sown and dry in the circle: F's meditation said")
+	check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_DRY, "sown and dry in the circle he began in: the field's words")
+	main.circle_ticks = -1
+	check_eq(main.prompt_for(p)[1], NamesKo.prompt_meditate(true), "been out of it: F's meditation said")
 	d.set_value(WorldData.Layer.VEGETATION, crop, was)
 	p.teleport(Arena.spawn_feet(_open_tile(d, d.altar_rect.position + Vector2i(-12, 2))))
 	p.aim_sector = Aim.Sector.SOUTH
