@@ -1,21 +1,17 @@
 extends "res://tests/base_test.gd"
-## The band a tall figure's blow leaves in the air (SwingArc): when it is seen and when not, that it goes the way he strikes from the hand he strikes with to the
-## other side, comes to where the tool's end belongs, is never a thread, and lies wholly on his card.
+## The band a tall figure's blow leaves in the air (SwingArc): when it is seen and when not, that it goes as his picture's blow does, down, round him or out,
+## comes to where the tool's end belongs, is never a thread, and lies wholly on his card.
 
 const C := preload("res://tests/test_combat.gd")
 const TALL := preload("res://tests/test_tall.gd")
 const HERE: Vector2i = Vector2i(10, 10)
 const ANIMS: Dictionary[StringName, int] = {&"sword": RigData.Anim.SWORD, &"sickle": RigData.Anim.SICKLE, &"pickaxe": RigData.Anim.PICKAXE}
 const ENDS: Dictionary[StringName, float] = {&"sword": 80.0, &"sickle": 64.0}  # dots: docs/design/combat-motion.md §8
-## Where his pictures have the tool's end as the blow lands (dots from his feet, up), by the way he looks: measured, like ENDS a thing the band is made to fit.
-const ENDS_AT: Dictionary[StringName, Array] = {
-	&"sword": [Vector2(73, 56), Vector2(55, 2), Vector2(50, 2), Vector2(-55, -4), Vector2(-78, 29), Vector2(-59, 60), Vector2(14, 100), Vector2(57, 91)],
-	&"sickle": [Vector2(59, 53), Vector2(51, 18), Vector2(-24, 19), Vector2(-37, 9), Vector2(-52, 35), Vector2(-58, 65), Vector2(-15, 97), Vector2(44, 68)],
-	&"pickaxe": [Vector2(53, 4), Vector2(50, 3), Vector2(-1, -20), Vector2(-39, -1), Vector2(-54, 11), Vector2(-44, 15), Vector2(-1, 72), Vector2(48, 13)],
-}
-## Dots: how near the band passes by it (farthest: the sword down to his left, 16), and how wide it is at the least.
+## Dots: how near the band passes by where his picture has the tool's end as it lands (SwingArc.TIPS; farthest: a sickle cut up to his left, its end near him),
+## and how wide it is at the least, seen from above as it is.
 const NEAR: float = 20.0
 const WIDE: float = 5.0
+const AWAY: Array[int] = [Aim.Sector.NORTH_WEST, Aim.Sector.NORTH, Aim.Sector.NORTH_EAST]
 const WHOSE: Dictionary[StringName, String] = {&"sword": "paladin", &"sickle": "herbalist", &"pickaxe": "miner"}
 
 
@@ -27,74 +23,80 @@ func run() -> Array[String]:
 	_check_shape()
 	_check_when()
 	_check_friend()
-	for turns: int in [0, 1]:
-		_check_skill(turns)
+	_check_turns()
 	TallSheet._known = kept
 	return failures
 
 
-## All of it in every way: on the card, no farther than its end belongs and about there, and ahead of him.
+## All of it, each blow in every way: on the card, no farther than its end belongs, by where his picture has it, and ahead of him.
 func _check_shape() -> void:
 	var foot: Vector2 = Vector2(Cards3D.SMALL_FOOT) * MapCam.DOTS_PX
 	var card: Rect2 = Rect2(-foot, Vector2(Cards3D.TALL))
 	for with: StringName in ANIMS:
-		for way: int in 8:
-			var left: bool = way in SwingArc.LEFT[with]
-			var ahead: Vector2 = Vector2.from_angle(way * PI / 4.0)
-			var middle: Array[Vector2] = []
-			var far: float = 0.0
-			for n: int in SwingArc.STEPS.size():
-				var all: PackedVector2Array = SwingArc.band(with, way, left, n, 0) + SwingArc.band(with, way, left, n, 1)
-				var sum: Vector2 = Vector2.ZERO
-				if n == 0:
+		for does: StringName in SwingArc.TIPS[with]:
+			for way: int in 8:
+				var what: String = "%s, %s, way %d: " % [with, does, way]
+				var middle: Array[Vector2] = []
+				var far: float = 0.0
+				var tip: Vector2 = SwingArc.tip_of(with, does, way) * Vector2(1.0, -1.0)
+				var off: float = 1000.0
+				for n: int in SwingArc.STEPS.size():
+					var new: PackedVector2Array = SwingArc.band(with, does, way, n, 0)
+					var all: PackedVector2Array = new + SwingArc.band(with, does, way, n, 1)
+					check(new.is_empty() == (n + 1 == SwingArc.STEPS.size()) and not all.is_empty(), what + "the last of it is all in the paler tone")
+					var sum: Vector2 = Vector2.ZERO
 					var wide: float = 0.0
 					for i: int in range(0, all.size(), 2):
 						var next: Vector2 = all[i + 2] if i + 2 < all.size() else all[i - 2]
 						wide = maxf(wide, absf((all[i + 1] - all[i]).dot((next - all[i]).normalized().orthogonal())))
-					check(wide >= WIDE, "%s, way %d: seen from its flat side (%.1f dots)" % [with, way, wide])
-				for at: Vector2 in all:
-					if not (at.is_finite() and card.has_point(at)):
-						check(false, "%s, way %d, step %d: off his card (%s)" % [with, way, n, at])
-						break
-					sum += at / all.size()
-					if with != &"pickaxe":
-						far = maxf(far, _on_ground(at, with, way, left).length())
-				middle.append(sum)
-			var lands: Vector2 = ENDS_AT[with][way]
-			var off: float = 1000.0
-			for n: int in 2:
-				for at: Vector2 in SwingArc.band(with, way, left, n, 0):
-					off = minf(off, at.distance_to(Vector2(lands.x, -lands.y)))
-			check(off < NEAR, "%s, way %d: by where his picture has its end as it lands (%.0f dots off)" % [with, way, off])
-			if with == &"pickaxe":
-				check(middle[2].y > middle[0].y + 8.0, "%s, way %d: it comes down (%s)" % [with, way, middle])
-				if absf(ahead.x) > 0.1:
-					check(middle[2].x * ahead.x > middle[0].x * ahead.x and middle[2].x * ahead.x > 30.0, "%s, way %d: before him (%s)" % [with, way, middle])
-				continue
-			check(absf(far - ENDS[with]) < 0.5, "%s, way %d: to where its end belongs (%.1f dots)" % [with, way, far])
-			var ground: Array[Vector2] = []
-			for m: Vector2 in middle:
-				ground.append(_on_ground(m, with, way, left))
-			check(ground.all(func(g: Vector2) -> bool: return g.dot(ahead) > 0.0), "%s, way %d: before him (%s)" % [with, way, ground])
-			# from above, y down: clockwise goes from his left to his right
-			check((ahead.angle_to(ground[2]) > ahead.angle_to(ground[0])) == left, "%s, way %d: from the %s hand's side to the other" % [with, way, "left" if left else "right"])
-	check(SwingArc.band(&"sword", 0, false, 2, 0).is_empty() and not SwingArc.band(&"sword", 0, false, 2, 1).is_empty(), "the last of it is all in the paler tone")
+					check(wide >= (WIDE if n == 0 else 1.0) * (0.8 if does == SwingArc.THRUST else 1.0), what + "step %d: seen from its flat side (%.1f dots)" % [n, wide])
+					for at: Vector2 in all:
+						if not (at.is_finite() and card.has_point(at)):
+							check(false, what + "step %d: off his card (%s)" % [n, at])
+							break
+						sum += at / all.size()
+						far = maxf(far, _out(at, does))
+					middle.append(sum)
+					for at: Vector2 in new:
+						off = minf(off, at.distance_to(tip))
+				check(off < NEAR, what + "by where his picture has its end as it lands (%.0f dots off)" % off)
+				_check_goes(with, does, way, middle, far, what)
 	var pale: Array[Color] = SwingArc.TONES + SwingArc.SILVER
 	check(pale.all(func(c: Color) -> bool: return c.a == 1.0 and c.s < 0.15), "whole dots, and no colour of anything else's (TalentLight)")
 	check(SwingArc.SILVER[0].v > SwingArc.TONES[0].v and SwingArc.SILVER[1].v > SwingArc.TONES[1].v, "silver is brighter")
 
 
-## Where a point of the band is over the ground, laid level again: on the way it leans, from what is seen of it.
-static func _on_ground(at: Vector2, with: StringName, way: int, left: bool) -> Vector2:
-	var leans: float = SwingArc.LEAN[with][way]
-	var high: float = SwingArc.HIGH[with][way]
-	var side: Vector2 = Vector2(0.0, -1.0 if left else 1.0).rotated(way * PI / 4.0)
+## How far from the middle of its round a place of the band is: in the picture a cut's, over the ground a level blow's.
+static func _out(at: Vector2, does: StringName) -> float:
+	var on: Vector2 = at + Vector2(0.0, SwingArc.CHEST)
+	return on.length() if does == SwingArc.CUT else Vector2(on.x, on.y / MapCam.MA.sine).length()
+
+
+## Which way it goes: `middle`, of each step in the picture.
+func _check_goes(with: StringName, does: StringName, way: int, middle: Array[Vector2], far: float, what: String) -> void:
 	var ahead: Vector2 = Vector2.from_angle(way * PI / 4.0)
-	var up: Vector2 = Vector2(0.0, -sin(deg_to_rad(leans)))
-	var seen: Transform2D = Transform2D(Vector2(ahead.x, ahead.y * MapCam.MA.sine), Vector2(side.x, side.y * MapCam.MA.sine) * cos(deg_to_rad(leans)) + up,
-		Vector2(0.0, -high))
-	var on: Vector2 = seen.affine_inverse() * at
-	return ahead * on.x + side * on.y
+	match does:
+		SwingArc.FALL:
+			check(middle[2].y > middle[0].y + 8.0, what + "it comes down (%s)" % [middle])
+			if absf(ahead.x) > 0.1:
+				check(middle[2].x * ahead.x > middle[0].x * ahead.x and middle[2].x * ahead.x > 30.0, what + "before him (%s)" % [middle])
+		SwingArc.CUT:
+			check(absf(far - ENDS[with]) < 0.5, what + "to where its end belongs (%.1f dots)" % far)
+			check(middle[0].y < middle[1].y and middle[1].y < middle[2].y, what + "it comes down (%s)" % [middle])
+			var out: float = 1.0 if way in [0, 1, 6, 7] else -1.0  # ● 2027-01-01: to the picture's right of east, north and what is between, and southeast; else left
+			check(middle.all(func(m: Vector2) -> bool: return m.x * out > 20.0), what + "on that side of him (%s)" % [middle])
+		SwingArc.SIDE:
+			check(absf(far - ENDS[with]) < 0.5, what + "to where its end belongs (%.1f dots)" % far)
+			var turned: Array[float] = []
+			for m: Vector2 in middle:
+				turned.append(rad_to_deg(ahead.angle_to(Vector2(m.x, (m.y + SwingArc.CHEST) / MapCam.MA.sine))))
+			check(turned[0] < turned[1] and turned[1] < turned[2], what + "from his left to his right (%s)" % [turned])
+			var tip: Vector2 = SwingArc.tip_of(with, does, way)
+			var till: float = rad_to_deg(SwingArc.level_end(tip, way))
+			check(till >= 0.0 and till <= 130.0, what + "past where he strikes, and not behind him (%.0f)" % till)
+		SwingArc.THRUST:
+			check(middle.all(func(m: Vector2) -> bool: return (m + Vector2(0.0, SwingArc.CHEST)).dot(Vector2(ahead.x, ahead.y * MapCam.MA.sine)) > 10.0), what + "before him (%s)" % [middle])
+			check((middle[2] - middle[0]).dot(Vector2(ahead.x, ahead.y * MapCam.MA.sine)) > 0.0, what + "and goes out from him (%s)" % [middle])
 
 
 func _hand(with: StringName, tall: bool = true, class_id: String = "") -> Player:
@@ -156,7 +158,7 @@ func _check_when() -> void:
 		for way: int in 8:
 			p.character.side = way
 			p.swing_arc.follow(p)
-			check_eq([p.swing_arc.side, p.swing_arc.show_behind_parent], [way, way in [Aim.Sector.NORTH_WEST, Aim.Sector.NORTH, Aim.Sector.NORTH_EAST]],
+			check_eq([p.swing_arc.side, p.swing_arc.show_behind_parent], [way, way in AWAY],
 				"%s, way %d: behind him where he strikes away from the eye" % [with, way])
 		var tier: StringName = StringName(String(with) + "_t2")
 		for id: StringName in [with, tier] as Array[StringName]:
@@ -213,34 +215,31 @@ func _check_friend() -> void:
 	_end(p)
 
 
-## The blade of a skill (its strip is drawn going from his left to his right) goes from the hand his tall figure strikes with; a small figure's is as drawn.
-func _check_skill(turns: int) -> void:
-	var was: MapCam = MapCam.now
-	MapCam.now = MapCam.new(30.0, 28.0, 1.0, 1.0, 0.6, MapCam.SHARE).turned_by(turns)
-	var a: Arena = Arena.new()
-	a.setup(C.open_world(Vector2i(40, 40)), 1)
-	a.spawning = false
-	var all: Node2D = add_node(Node2D.new()) as Node2D
-	var world: Node2D = Node2D.new()
-	all.add_child(world)
-	var v: CombatView = CombatView.new()
-	world.add_child(v)
-	v.setup(a, world)
-	for row: Array in [[&"sword", Arena.BurstKind.CRUSH, true], [&"sickle", Arena.BurstKind.SWEEP, true], [&"sword", Arena.BurstKind.CRUSH, false],
-			[&"sickle", Arena.BurstKind.SWEEP, false], [&"pickaxe", Arena.BurstKind.HEAVY, true]]:
+## Blow after blow it is the one his pictures show (Strokes), and a cut where they have but that.
+func _check_turns() -> void:
+	var known: Dictionary[String, TallSheet] = TallSheet._known
+	var all: Array[StringName] = [SwingArc.SIDE, SwingArc.THRUST]
+	for row: Array in [[&"sword", 2, [&"cut", &"side", &"thrust", &"cut"]], [&"sword", 1, [&"cut", &"side", &"cut", &"cut"]], [&"sword", 0, [&"cut", &"cut", &"cut", &"cut"]],
+			[&"sickle", 2, [&"side", &"cut", &"side", &"cut"]], [&"sickle", 0, [&"cut", &"cut", &"cut", &"cut"]], [&"pickaxe", 2, [&"fall", &"fall", &"fall", &"fall"]]]:
 		var with: StringName = row[0]
-		var kind: int = row[1]
-		var tall: bool = row[2]
-		var p: Player = _hand(with, tall)
-		for way: int in 8:
-			var to: Vector2 = Vector2.from_angle(way * PI / 4.0)  # in the picture
-			a.bursts.clear()
-			a.show_arc(kind, p, Combat.aim_code(MapCam.now.on_map(to)), 26.0, 120.0)
-			v.sync()
-			var sp: Sprite2D = v.bursts[a.bursts[0].id].get_node(^"Sprite") as Sprite2D
-			var right: bool = with == &"sword" and way != Aim.Sector.NORTH_EAST or with == &"sickle" and way in [Aim.Sector.SOUTH_EAST, Aim.Sector.WEST, Aim.Sector.NORTH_WEST]
-			check_eq(sp.flip_v, tall and right, "%d turns, %s, tall %s, looking %d: from his right" % [turns, with, tall, way])
+		var has: int = row[1]
+		var goes: Array = row[2]
+		var moves: Dictionary[String, Array] = {"idle": [2, 24.0, 0.0], "run": [8, 0.0, 160.0], String(with): [8, 0.0, 0.0]}
+		for more: StringName in all.slice(0, has):
+			moves[String(more)] = [8, 0.0, 0.0]
+		TallSheet._known = {Thief.look(WHOSE[with]): TALL.sheet(moves)}
+		var p: Player = _hand(with)
+		var seen: Array[StringName] = []
+		for n: int in 4:
+			for t: int in Player.action_ticks(ANIMS[with]):
+				p.action_anim = ANIMS[with]
+				p.action_tick = t
+				p._sync_view()
+				if t == Player.impact_tick_of(with, p.action_anim):
+					check(p.swing_arc.visible, "%s, blow %d: seen" % [with, n])
+					seen.append(p.swing_arc.blow)
+			p.action_anim = -1
+			p._sync_view()
+		check_eq(seen, Array(goes, TYPE_STRING_NAME, &"", null), "%s, whose sheet has %d more" % [with, has])
 		_end(p)
-	all.get_parent().remove_child(all)
-	all.free()
-	MapCam.now = was
+	TallSheet._known = known

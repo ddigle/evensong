@@ -442,6 +442,15 @@ const WEAPON_ATTACKS: Dictionary[StringName, Array] = {
 	&"bow": [1, 12, 160.0, 0.0, 3, 220.0],  # ● 2027-01-01: short before the arrow leaves and long after (18 of the 48 ticks, PROVISIONAL); was frame 6
 	&"holy_light": [2, 10, 128.0, 0.0, 3, 150.0],
 }
+## ● 2027-01-01: the movements a weapon's plain blows are made in, in turn (Strokes; a weapon not in it has the one), each by its name in the figure's sheet.
+## One the sheet has not is shown by the action's own (TallActs.of), which is the cut from over the shoulder. The first again when THIRD_GAP_TICKS have gone by.
+const WEAPON_STROKES: Dictionary[StringName, Array] = {
+	&"sword": [&"cut", &"side", &"thrust"],
+	&"sickle": [&"side", &"cut"],
+}
+## And a skill's, by the action it is done with (● R134: a skill has no movement of its own, it borrows one of a weapon's; what is not here is shown by the
+## action's own). PROVISIONAL: with a sickle there is but the sweep, 240 degrees round him.
+const CAST_STROKES: Dictionary[int, StringName] = {RigData.Anim.SICKLE: &"side"}
 ## PROVISIONAL (not in docs; ● game-concept §12 slice "이단 적 1종(근접)" in the 03-pixel hand-off): one
 ## heretic's hit points and the damage of its knife.
 const HERETIC_HP: int = 40
