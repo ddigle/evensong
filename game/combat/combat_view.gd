@@ -467,7 +467,7 @@ func _sync_bursts() -> void:
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
 				MapCam.now.in_picture(Combat.aim_vector(b.aim)).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius), b.arc_deg)
 			sprite.material = SkillVfx.look(sprite.texture, SkillVfx.is_fine(sheet))
-			sprite.visible = not _calls(b, n) and not Burst3D.has(b.kind) and not n.get_meta(CUTS)
+			sprite.visible = not _calls(b, n) and not Burst3D.has(b.kind) and not (n.get_meta(CUTS) and SkillVfx.is_blade(sheet, sprite.frame))
 			n.set_meta(BLADE, SkillVfx.is_blade(sheet, sprite.frame))
 			if SkillVfx.GROUND.has(sheet):
 				_show_burst_ground(b, n, sprite, sheet)
@@ -498,10 +498,10 @@ func _calls(b: Arena.Burst, n: Node2D) -> bool:
 	return true
 
 
-## Whether burst `b` is a crushing blow and the blade of him who strikes it leaves its own band, the way his picture cuts (SwingArc): the strip goes the other way.
+## Whether burst `b` is a skill's whose blade leaves its own band, the way his picture goes who strikes it (SwingArc.LENT): the strip's goes level round him.
 func _cuts(b: Arena.Burst) -> bool:
-	var by: Player = instance_from_id(b.owner_id) as Player if b.kind == Arena.BurstKind.CRUSH and b.owner_id != 0 else null
-	return by != null and SwingArc.swung(by) == Skills.CRUSHING_BLOW
+	var by: Player = instance_from_id(b.owner_id) as Player if b.kind in [Arena.BurstKind.CRUSH, Arena.BurstKind.HEAVY] and b.owner_id != 0 else null
+	return by != null and SwingArc.LENT.has(SwingArc.swung(by))
 
 
 ## 2-3: what of burst `b`, drawn with strip `sheet`, is on the ground where its blow lands, under everybody; the burst's node `n` moves there too (it

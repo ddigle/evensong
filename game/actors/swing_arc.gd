@@ -13,8 +13,8 @@ extends Node2D
 const STEP_TICKS: int = 3
 const STEPS: Array[Vector3] = [Vector3(0.0, 1.0, 1.0), Vector3(0.4, 1.0, 0.7), Vector3(0.74, 1.0, 0.4)]
 ## By weapon: how far from his feet its end comes (px, §8), how thick the band is at the most (dots).
-const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0, Skills.CRUSHING_BLOW: 22.0}
-const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0, Skills.CRUSHING_BLOW: 26.0}
+const REACH: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 16.0, &"pickaxe": 16.0, Skills.CRUSHING_BLOW: 22.0, Skills.HEAVY_STRIKE: 18.0}
+const THICK: Dictionary[StringName, float] = {&"sword": 20.0, &"sickle": 17.0, &"pickaxe": 14.0, Skills.CRUSHING_BLOW: 26.0, Skills.HEAVY_STRIKE: 20.0}
 ## What his picture shows of a weapon's blow: SIDE and THRUST by the movement's own name (Config.WEAPON_STROKES), and what goes by the weapon's: a pickaxe FALLs,
 ## any other CUTs.
 const CUT: StringName = &"cut"
@@ -72,8 +72,9 @@ const SILVER_TIER: int = 2
 const GOLD: Array[Color] = [Color8(0xfc, 0xd8, 0x76), Color8(0xde, 0xa0, 0x3e), Color8(0xff, 0xfa, 0xe2)]
 const EDGE: float = 0.35
 const PARTS: int = 24
-## The skills whose own picture is the blade on its way (SkillVfx.BLADES).
-const OWN: Array[StringName] = [&"heavy_strike", &"sweep"]
+## The skills that leave a band of their own the way the weapon goes whose blow they are done with (● R134), in place of their strip's blade, which goes level
+## round him. What else a miner does with a pickaxe's blow leaves the heavy strike's. A sweep's strip goes as his picture does, and stays.
+const LENT: Dictionary[StringName, StringName] = {Skills.CRUSHING_BLOW: &"sword", Skills.HEAVY_STRIKE: &"pickaxe"}
 
 ## What is shown (tests read it): the weapon (&"": nothing), which of its blows, the way, the step.
 var weapon: StringName = &""
@@ -119,28 +120,29 @@ func follow(p: Player) -> void:
 
 ## The weapon that `p` swings, whoever he is (● of 2027-01-01: how one strikes is his weapon's, not his class's), by his pictures of that or, if he
 ## has none of any blow, as he leans into it. With another tool's in its place there is none (&""), as for nothing swung, for what shows itself and for a small body.
-## A crushing blow by its own name.
+## For a skill that is done as a weapon's blow, what it leaves (LENT): which a friend does is not told, but his class has one such.
 static func swung(p: Player) -> StringName:
 	var c: Character = p.character
-	if c.tall == null or c.action < 0 or c.land < 0 or p.action_anim != c.action or p.action_skill in OWN:
+	if c.tall == null or c.action < 0 or c.land < 0 or p.action_anim != c.action:
 		return &""
-	var item: StringName = Gear.base(Element.plain(p.heard_item()))
-	if p.action_skill == Skills.CRUSHING_BLOW or p.shown_casts:  # which skill a friend does is not told: the only one of his class's that is done as a sword's blow
+	if not p.action_skill.is_empty() or p.shown_casts:
 		var his: StringName = Skills.kit_skill(p.class_id(), Skills.Slot.WEAPON)
-		return his if his == Skills.CRUSHING_BLOW and Skills.anim(his) == c.action and blow_of(c, &"sword") == CUT else &""
+		return his if LENT.has(his) and Skills.anim(his) == c.action and blow_of(c, his) in [CUT, FALL] else &""
+	var item: StringName = Gear.base(Element.plain(p.heard_item()))
 	return item if TIPS.has(item) and TIPS[item].has(blow_of(c, item)) else &""
 
 
 ## Which blow of `with` the pictures of `c`, a tall one, show; of what stands in for it, that movement's name.
 static func blow_of(c: Character, with: StringName) -> StringName:
 	var seen: StringName = c.tall.seen_move()
-	return (FALL if with == &"pickaxe" else CUT) if seen in [with, TallSheet.IDLE] else seen
+	var of: StringName = LENT.get(with, with)
+	return (FALL if of == &"pickaxe" else CUT) if seen in [of, TallSheet.IDLE] else seen
 
 
 func _draw() -> void:
 	if weapon.is_empty():
 		return
-	var tones: Array[Color] = GOLD if weapon == Skills.CRUSHING_BLOW else SILVER if _bright else TONES
+	var tones: Array[Color] = GOLD if weapon == Skills.CRUSHING_BLOW else SILVER if _bright or weapon == Skills.HEAVY_STRIKE else TONES
 	for hue: int in tones.size():
 		var at: PackedVector2Array = band(weapon, blow, side, step, hue % 2)
 		if at.is_empty():
@@ -241,7 +243,7 @@ static func _edge(with: StringName, way: int, t: float, left: float, thick: floa
 
 
 static func tip_of(with: StringName, does: StringName, way: int) -> Vector2:
-	var all: Array = TIPS[&"sword" if with == Skills.CRUSHING_BLOW else with][does]
+	var all: Array = TIPS[LENT.get(with, with)][does]
 	return all[way]
 
 
