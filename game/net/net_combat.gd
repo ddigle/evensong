@@ -2081,6 +2081,7 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	if reuse and tr.sim != null:
 		h = tr.sim
 		h.burst_in = 0
+		h.swelled = 0.0
 		h.attack_at = Vector2.ZERO
 		h.extra_left = 0
 		h.lunged = false
@@ -2128,6 +2129,9 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	h.heal_ticks = 1 if n.e.healed else 0
 	if a.e.bursting:
 		h.burst_in = maxi(h.num_i("death_swell") - h.state_ticks, 0)  # a killed bloated one, its body at t_fresh
+		var last: FoeAttack = tr.attacks.back() if not tr.attacks.is_empty() else null
+		if last != null and last.end != null and last.end.e.state == HereticSim.State.DEAD:  # killed as it swelled
+			h.swelled = h.swell_after(last.end.since - last.since)
 	if not tr.knife():
 		_fresh_attack(tr, h, a.tick, t_fresh, world)
 		if tr.slip != null:

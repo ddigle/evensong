@@ -16,6 +16,10 @@ const SHOWN: Dictionary[String, Array] = {"attack": [ATTACK], "throw": [ATTACK],
 
 const FACES: Array[String] = ["_a", "_b"]
 
+## PROVISIONAL (by eye): from how far swollen on a bloated one trembles (0.3 s before it bursts of itself), and for how long to each side.
+const TREMBLES_FROM: float = 0.625
+const TREMBLE_TICKS: int = 2
+
 static var _names: Dictionary[StringName, Array] = {}  # by kind, for each of FACES: names_of
 static var _elites: Dictionary[StringName, Array] = {}
 
@@ -84,7 +88,7 @@ func show_sim(h: HereticSim, pose: String, side: int, off: Vector2) -> void:
 			break
 	var m: TallSheet.Move = sheet.moves[name_of]
 	var idles: bool = name_of == TallSheet.IDLE
-	var to: Vector2 = Vector2(off.x / DOT, 0.0)
+	var to: Vector2 = Vector2(off.x / DOT + trembles(h), 0.0)
 	var falls: float = 0.0
 	if pose == "death":
 		falls = falling(float(h.state_ticks) / HereticSim.death_ticks())
@@ -96,6 +100,15 @@ func show_sim(h: HereticSim, pose: String, side: int, off: Vector2) -> void:
 		var down: Vector2 = Heretic.root_down()  # the dark under it is laid on the map, as far from its node as its picture is
 		_aside = down.x
 		_high = -down.y * Ground3D.per_px()
+
+
+## How far (dots) a bloated one is shaken to a side now, which is soon to burst.
+static func trembles(h: HereticSim) -> float:
+	var far: float = h.swell()
+	if far < TREMBLES_FROM:
+		return 0.0
+	var tick: int = h.state_ticks if h.alive() else h.burst_in
+	return (1.0 if tick / TREMBLE_TICKS % 2 == 0 else -1.0) * (2.0 if far >= HereticSim.ABOUT_TO else 1.0)
 
 
 func _frame(h: HereticSim, m: TallSheet.Move, name_of: StringName, row: int) -> int:
@@ -120,8 +133,7 @@ func muzzle() -> Vector2:
 func _blow(h: HereticSim, m: TallSheet.Move, row: int) -> int:
 	var lands: int = m.lands[row]
 	if h.kind == HereticSim.BLOATED:
-		var all: int = h.telegraph() if h.alive() else h.num_i("death_swell")
-		return clampi((h.state_ticks if h.alive() else all - h.burst_in) * (lands + 1) / maxi(all, 1), 0, lands)
+		return clampi(floori((h.swell() if not h.alive() else h.swell_after(h.state_ticks)) * (lands + 1) + 0.001), 0, lands)
 	if h.state != HereticSim.State.ATTACK:  # a hound come down from its leap
 		return mini(lands + 1 + (h.cooldown_ticks() - h.cooldown) * (m.frames - lands - 1) / HereticArt.LAND_TICKS, m.frames - 1)
 	var tel: int = h.telegraph()

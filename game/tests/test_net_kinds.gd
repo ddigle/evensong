@@ -259,10 +259,13 @@ func _check_every_kind() -> void:
 			var wrong: Dictionary[String, String] = {}
 			var attacks: int = 0
 			var swollen: int = 0
+			var halfway: float = 0.0  # how far it had swollen when it was killed
 			var things: int = 0
 			for t: int in 420:
-				if t == 300 and h.alive():
+				var half: bool = kind == HereticSim.BLOATED and not elite and h.state == HereticSim.State.ATTACK and h.state_ticks == h.telegraph() / 2
+				if (t == 300 or half) and h.alive():
 					w.host.hit_heretic(h, 1000, w.players[0].get_instance_id())
+					halfway = maxf(halfway, h.swelled)
 				if named and (kind == HereticSim.ROOT and t in [100, 200] or kind == HereticSim.FLAGELLANT and t == 70):
 					w.host.hit_heretic(h, h.max_hp() / (3 if kind == HereticSim.ROOT else 2) + 1)
 				w.players[0].vitals.hp = Config.PLAYER_HP_MAX
@@ -340,6 +343,7 @@ func _check_every_kind() -> void:
 				check(h.sinks == 2, "%s: it sank twice (%d)" % [label, h.sinks])
 			if kind == HereticSim.BLOATED:
 				check(swollen > 0 or elite or w.host.stat("bodies_burst") > 0, "%s: its body burst (%d)" % [label, swollen])
+				check(elite or halfway > 0.4, "%s: killed as it swelled (%.2f)" % [label, halfway])
 			if kind in [HereticSim.CROSSBOW, HereticSim.FIREBOMB, HereticSim.ROOT, HereticSim.BLOATED]:
 				check(things > 0, "%s: its things were there to compare (%d)" % [label, things])
 
