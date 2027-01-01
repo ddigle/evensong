@@ -3,7 +3,7 @@ extends "res://tools/fight_bot.gd"
 ## the game sends (its own cap, pace and elites). Fallen, he starts again whole and with his potions where he came in, as one does who walks back from the
 ## village (that walk takes no time here; at night the middle of the ash); with --stays where he fell, amid those who felled him, who then do it again: the tables up to 2026-12-30. Nobody digs, picks up or rests in between, so an
 ## hour here holds more fights than a person's: what each foe costs is the number to take along.
-##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|night] [--minutes=20] [--no-pack] [--no-roof] [--stays] [--hears=leaves|drinks] (and fight_bot.gd's flags)
+##   godot --headless --path game --script res://tools/hour_bot.gd -- [--where=dungeon|dungeon2|night] [--minutes=20] [--no-pack] [--no-roof] [--stays] [--hears=leaves|drinks] [--mixed=knife] (and fight_bot.gd's flags)
 ## Its lines end with the wear of his weapon (a point a swing or a skill of it, hit or miss) and of each piece he wears (a point a hit), without what a fall costs, how many fell,
 ## how many of those were elites and how many of them left iron, how often he fell and what he drank (no more than his potions a life: what he lost, `taken`, is the cost of a foe), and
 ## what the deeds of his class's page of the collection came to (deeds=row:count of it, @ the second it was full, where the count ends).
@@ -17,6 +17,8 @@ extends "res://tools/fight_bot.gd"
 ## it he goes on as if he heard nothing. ~ in met= is how long before a pack saw him he
 ## first and last heard it (seconds; ~-: he did not), hear= how many packs he heard, the seconds he kept away from one and the bottles he drank at more than 50.
 ## Whoever is after him he fights first.
+## --mixed: a day on which that kind of the first dungeon's stands among the second's (MixedDay); mixed= how many of them he felled.
+## by= what he lost to each kind (what put him down has all he lost in that tick), downs= how often each did.
 ## --no-roof: the first dungeon without its loose roof (roof= how often it fell, on how many foes, on him). He keeps from under it and never lures anybody there.
 
 const PLACES: Dictionary[String, int] = {"dungeon": Config.MAP_DUNGEON, "dungeon2": Config.MAP_DUNGEON2, "night": Config.MAP_SURFACE}
@@ -28,6 +30,7 @@ var no_pack: bool = false
 var no_roof: bool = false
 var stays: bool = false
 var hears: String = ""
+var mixed: StringName = &""
 var _player: Player
 var _worn: Dictionary[ItemStack, int] = {}
 var _wear: Dictionary[ItemStack, int] = {}
@@ -37,6 +40,10 @@ var _elites: int = 0
 var _fell: int = 0
 var _kinds: Dictionary[String, int] = {}
 var _drunk: int = 0
+var _of_mixed: int = 0
+var _by: Dictionary[StringName, int] = {}
+var _downs: Dictionary[StringName, int] = {}
+var _taken: int = 0
 var _start: Vector2 = Vector2.ZERO
 var _of_pack: Dictionary[int, int] = {}  # those of the roaming packs, by their pack's number
 var _met: Dictionary[int, Pack] = {}
@@ -87,10 +94,17 @@ func own_flag(flag: String, value: String) -> bool:
 		"--hears":
 			hears = value
 			return value in ["leaves", "drinks"]
+		"--mixed":
+			mixed = StringName(value)
+			return Config.HERETIC_MIX["dungeon"].has(mixed)
 		"--stays":
 			stays = true
 			return true
 	return false
+
+
+func own_wrong() -> String:
+	return "--mixed: with --where=dungeon2, where they come" if mixed != &"" and where != "dungeon2" else ""
 
 
 func title() -> String:
@@ -108,6 +122,11 @@ func set_up(a: Arena, p: Player, world_seed: int) -> String:
 	_wear.clear()
 	_dead.clear()
 	_killed = 0
+	_of_mixed = 0
+	_by.clear()
+	_downs.clear()
+	_taken = 0
+	a.mixed_as = mixed
 	_elites = 0
 	_kinds.clear()
 	_fell = 0
@@ -174,6 +193,7 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 			if h.killer != _player.get_instance_id():
 				continue  # it burst by itself, or fell to one that did
 			_killed += 1
+			_of_mixed += int(h.kind == mixed)
 			_elites += int(h.elite)
 			if h.elite:
 				var what: String = "%s%s" % [h.kind, "*" if h.trick else ""]
@@ -192,6 +212,7 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	if a.roamers != null and a.roamers.beaten > _beaten:
 		_beaten = a.roamers.beaten
 		_ends(a.roamers.packs, "beaten")
+	_who_hurt(bot)
 	var bottles: int = _player.inventory.count_of(&"potion_healing")
 	_drunk += maxi(_bottles - bottles, 0)
 	_early += maxi(_bottles - bottles, 0) if _hp_was > PlayerBot.DRINK_BELOW else 0
@@ -199,6 +220,7 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 	_bottles = bottles
 	if not _player.vitals.alive():
 		_fell += 1
+		_downs[_player.felled_by] = _downs.get(_player.felled_by, 0) + 1
 		for n: int in packs:
 			_ends(n, str(_player.felled_by))
 		if stays:
@@ -212,10 +234,29 @@ func each_tick(a: Arena, bot: PlayerBot) -> void:
 				_met[n].last = -LOST_SIGHT
 		_player.inventory.add(&"potion_healing", potions - bottles)
 		_bottles = potions
-	bot.fight.note = "worn=%s killed=%d elites=%d iron=%d fell=%d drunk=%d packs=%d/%d/%d met=%s hear=%d/%d/%d roof=%d/%d/%d kinds=%s deeds=%s" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _killed,
+	bot.fight.note = "worn=%s killed=%d elites=%d iron=%d fell=%d drunk=%d packs=%d/%d/%d met=%s hear=%d/%d/%d roof=%d/%d/%d kinds=%s deeds=%s by=%s downs=%s mixed=%d" % ["/".join(_wear.values().map(func(n: int) -> String: return str(n))), _killed,
 		_elites, a.stat("elite_iron"), _fell, _drunk, a.stat("roaming_packs"), _met.size(), _met.values().filter(func(k: Pack) -> bool: return not k.end in ["", "beaten"]).size(),
 		",".join(_met.values().map(func(k: Pack) -> String: return "%d@%d~%s:%s" % [(k.took if not k.end.is_empty() else _ticks - k.since) / Config.NET_TICK_RATE, k.hp, "%d/%d" % [k.heard.x / Config.NET_TICK_RATE, k.heard.y / Config.NET_TICK_RATE] if k.heard.x >= 0 else "-", k.end if not k.end.is_empty() else "open"])), _heard.size(), bot.waited / Config.NET_TICK_RATE, _early, a.stat("roof_falls"), a.stat("roof_foes"), a.stat("roof_players"), ",".join(_kinds.keys().map(func(k: String) -> String: return "%s:%d" % [k, _kinds[k]])),
-		",".join(_page().map(func(i: int) -> String: return "%s:%d%s" % [Collection.id_at(i), _player.data.collection.count_at(i), "@%d" % _full[i] if _full.has(i) else ""]))]
+		",".join(_page().map(func(i: int) -> String: return "%s:%d%s" % [Collection.id_at(i), _player.data.collection.count_at(i), "@%d" % _full[i] if _full.has(i) else ""])),
+		_counts(_by), _counts(_downs), _of_mixed]
+
+
+static func _counts(of: Dictionary[StringName, int]) -> String:
+	return ",".join(of.keys().map(func(k: StringName) -> String: return "%s:%d" % [k, of[k]]))
+
+
+## What he lost in the last tick, by who says so (Player.struck_by).
+func _who_hurt(bot: PlayerBot) -> void:
+	var lost_now: int = bot.fight.taken - _taken
+	_taken = bot.fight.taken
+	if lost_now <= 0:
+		return
+	if not _player.vitals.alive():
+		_by[_player.felled_by] = _by.get(_player.felled_by, 0) + lost_now
+		return
+	for b: Player.Blow in _player._blows:
+		if b.at == _player._clock:
+			_by[b.what] = _by.get(b.what, 0) + b.amount
 
 
 ## What he hears of a pack on its way, and what he does about it (`hears`) till one of it is after him or it is quiet.
