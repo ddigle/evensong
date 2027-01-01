@@ -427,6 +427,7 @@ func _start() -> void:
 	_forget(false)
 	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
 	world.ground.run_wild(MapCam.now.dotted)
+	world.builds.run_paved(MapCam.now.dotted and world.data.map_id == Config.MAP_SURFACE)
 	Solids3D.dress()
 	_lay_out()
 	_take_steps()
@@ -523,7 +524,7 @@ func _start() -> void:
 		BossFightView.up_of = cards.up_of
 	if not below and Town3D.is_drawn(village):
 		town = _kept_town()
-		town.lay(ground, flat)
+		town.lay(ground, flat, world.builds)
 		var yard: VillageView = world.village
 		yard.tales_held.assign([&"farmer"] if town.scarecrow == null else [])
 		town.scarecrow_new = func() -> bool: return is_instance_valid(yard) and yard.tale_things.has(&"farmer")
@@ -793,6 +794,8 @@ func _stop(for_good: bool = false) -> void:
 		world.lighting.visible = true
 	for w: GameWorld in main.worlds.values() if for_good else [] as Array[GameWorld]:
 		w.ground.run_wild(false)  # else it stays on the land above while he is below
+		if w.builds != null:  # a guest's map he has not been to has none yet
+			w.builds.run_paved(false)
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
@@ -1110,7 +1113,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 	if below:
 		_floor_mat.set_shader_parameter(&"rock", load(Cave3D.STONE_PNG[world.data.map_id]) as Texture2D)
 	else:
-		flat.lend_ash(_floor_mat)
+		flat.lend_ash(_floor_mat, world.builds)
 	_floor_mat.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
 	_floor_mat.set_shader_parameter(&"flat_size", Vector2(Flat3D.SIZE))
 	_signs_mat = ShaderMaterial.new()
@@ -1485,7 +1488,7 @@ func _follow(delta: float) -> void:
 	if ice != null:
 		ice.follow(delta)
 	solids.follow(delta)
-	walls.follow()
+	walls.follow(world.revision)
 	rite.follow()
 	_follow_ash()
 	fall.follow(world.data.boss_fight)

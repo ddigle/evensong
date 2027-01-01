@@ -49,6 +49,8 @@ var action: int = -1
 var own_sheet: Texture2D = null
 ## Which of its weapon's blows it is (Strokes.shows), for such a figure; no small body has more than one.
 var stroke: StringName = &""
+## The way the blow he reels from sent him (Feel.sent); ZERO: from no side.
+var shoved: Vector2 = Vector2.ZERO
 ## The tick it is in, and the one its blow lands on (-1: not told), for a figure with a timing of its own (TallActs).
 var tick: int = -1
 var land: int = -1

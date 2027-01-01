@@ -3,13 +3,15 @@ extends TallView
 ## View only (● R124): a Character as the turned look shows it (Character.be_tall), out of its class's TallSheet. It draws what the Character says (what it does,
 ## Character.side: which of the eight ways it looks in the picture); how it goes it is told (went).
 ## Of what its sheet has no picture of (TallActs) it is seen to do as much as a standing one can: it leans into its blow; struck, it is thrown back, and down, it
-## falls over and lies there.
+## falls over and lies there. Struck from a side it goes the other way, whatever its sheet has.
 ## In its hand it has what he holds (Character.wields), as far as its sheet has pictures of it.
 ## ● R128: his hair and clothes have their class's colours; there are none to choose (BodyColors is the small body's).
 ## PROVISIONAL: what of him stays behind in a dash is still the small body's (ThiefScenes).
 
 ## PROVISIONAL (by eye): the ticks it falls over in where its sheet has no picture of that.
 const FALL_TICKS: float = 30.0
+## PROVISIONAL (by eye): a blow from a side sends it as far as a basic one does a foe (px, of which it goes what Fall.rocked says).
+const REELS: float = 10.0
 ## PROVISIONAL (by eye): how much wider the dark under it is while it is on its knee (TallActs.DOWN), with that and the foot behind on the ground too.
 const KNEELS_WIDE: float = 1.3
 ## PROVISIONAL (by eye): how long its lantern, that flared up as a light left it, takes to burn as before (ticks), and which frame that is if its sheet does not say.
@@ -156,6 +158,8 @@ func show_now() -> void:
 	var falls: float = 0.0
 	if who.action == RigData.Anim.DEATH:
 		falls = falling(_since / FALL_TICKS) if m != sheet.moves.get(TallActs.DOWN) else 0.0
+	elif who.action == RigData.Anim.HURT and who.shoved != Vector2.ZERO:  # as a foe does, whatever his sheet has of it: that goes by the way he looks
+		to = (Ground3D.on_screen(Fall.rocked(who.shoved * REELS, Fall.ROCK_TICKS - maxi(who.tick, 0))) / DOT).round()
 	elif who.action == RigData.Anim.HURT and stands:
 		to = thrown(side, float(who.tick) / Config.HURT_TICKS)
 	elif who.action >= 0 and stands and who.land > 0 and who.tick >= who.land and who.tick * 2 < who.land + _lasts():

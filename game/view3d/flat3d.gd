@@ -108,8 +108,11 @@ func lend_signs(m: ShaderMaterial) -> void:
 	m.set_shader_parameter(&"signs_fine", MapCam.now.dotted)
 
 
-## To a floor above ground: the corrupted land's own dots, where the flat picture has one colour for it (GroundView.run_wild).
-func lend_ash(m: ShaderMaterial) -> void:
+## To a floor above ground: the corrupted land's own dots, and those of the floor pieces of `builds`, where the flat picture has one colour for them (GroundView.run_wild,
+## BuildView.run_paved).
+func lend_ash(m: ShaderMaterial, builds: BuildView) -> void:
+	m.set_shader_parameter(&"slabs", Walls3D.sheet() if MapCam.now.dotted else null)
+	m.set_shader_parameter(&"paved", builds.paved)
 	m.set_shader_parameter(&"ash_fine", MapCam.now.dotted)
 	m.set_shader_parameter(&"ash_dots", load(ASH_DOTS) as Texture2D if MapCam.now.dotted else null)
 

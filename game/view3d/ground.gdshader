@@ -52,6 +52,7 @@ void fragment() {
 	float drawn = in_view.x * in_view.y * in_map.x * in_map.y;
 	float ash = ash_left(v);
 	bool cut = false;
+	bool slab = false;    // its moss is the walls' (Walls3D), not the meadow's green
 	vec4 blade = ash > 0.0 ? ash_blade(flat_view, flat_at, UV, 2.2, cut) : vec4(0.0);
 	if (blade.a > 0.0) {
 		ash = 0.0;
@@ -59,10 +60,11 @@ void fragment() {
 	} else if (ash > 0.0) {
 		vec3 seen = mix(v.rgb * 12.92, 1.055 * pow(v.rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v.rgb));
 		seen = ash_under(seen, ash, UV);
+		slab = paved_at(UV) > 0;
 		v = vec4(mix(seen / 12.92, pow((seen + 0.055) / 1.055, vec3(2.4)), step(0.04045, seen)), 1.0);
 	}
 	c = mix(c, v.rgb, drawn * step(0.5, v.a));
-	c = leafy(c);
+	c = slab ? c : leafy(c);
 	float dark = 0.0;
 	vec4 s = sign_at(UV, dark) * drawn;
 	c *= 1.0 - dark * drawn;
