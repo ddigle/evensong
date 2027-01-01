@@ -2,7 +2,7 @@ extends "res://tests/base_test.gd"
 ## The rows that what he got unlocked (FreshRows, docs/design/gear.md): what counts as new and to whom, till when, what the prompt and the window say of it; and
 ## that a row pressed in an open window stays under the pointer, whatever opens above it (Crafting.in_place).
 
-const SILVER: Array[StringName] = [&"pickaxe_t2", &"sickle_t2", &"armor_t2", &"hat_t2"]
+const SILVER: Array[StringName] = [&"pickaxe_t2", &"sickle_t2", &"armor_t2", &"hat_t2", &"axe_t2"]
 const VIEW: Vector2i = Vector2i(480, 270)
 
 
@@ -13,6 +13,7 @@ func run() -> Array[String]:
 	_check_in_place()
 	_check_second_click()
 	_check_marks()
+	_check_first_silver()
 	_check_words()
 	return failures
 
@@ -124,6 +125,24 @@ func _check_guest() -> void:
 		panel.came(rows.look(mine, "paladin"))
 		check(panel.recipes.size() > had and rows.count(Crafting.WORKBENCH) == panel.recipes.size() - had, label + ": what the host made for him opens its rows")
 		check(panel.recipes[panel.row_at(at)] == sawn, label + ": the one he pressed stays where it was")
+		panel.close()
+
+
+## The anvil as the ore of the first silver weapon opens it: on that weapon for the miner and the herbalist, whose list has it near enough to the other
+## silver rows, the axe's at their foot or not.
+func _check_first_silver() -> void:
+	for class_id: String in Config.CLASS_WEAPONS:
+		var inv: Inventory = _bag([&"armor_t1", &"hat_t1"] as Array[StringName])
+		inv.add(&"planks", 2)
+		var rows: FreshRows = FreshRows.new()
+		rows.look(inv, class_id)
+		inv.add(&"ore_silver", 4)
+		rows.look(inv, class_id)
+		var panel: CraftingPanel = _panel(inv, class_id, rows)
+		var axe: int = panel.recipes.find(Crafting.recipe(&"axe_t2"))
+		check(axe == panel.recipes.find(Crafting.recipe(&"hat_t2")) + 1, class_id + ": the silver axe under the silver hat")
+		if class_id in ["miner", "herbalist"]:
+			check_eq(panel.recipes[panel.selected].id, Vow.silver(class_id), class_id + ": on his own silver weapon")
 		panel.close()
 
 
