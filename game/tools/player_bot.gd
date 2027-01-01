@@ -902,7 +902,12 @@ func _threats() -> Array[Threat]:
 ## Those of them he minds.
 func _heeded() -> Array[Threat]:
 	var all: Array[Threat] = _threats()
-	return all if minds >= 1.0 else all.filter(func(t: Threat) -> bool: return _drawn(t.act if t.act != 0 else t.key, minds))
+	return all if minds >= 1.0 else all.filter(func(t: Threat) -> bool: return _drawn(t.act if t.act != 0 else t.key, minds) or _sure(t))
+
+
+## Whether he minds `t` however few of the others he does.
+func _sure(_t: Threat) -> bool:
+	return false
 
 
 func _drawn(what: int, share: float) -> bool:
