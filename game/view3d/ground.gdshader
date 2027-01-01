@@ -7,6 +7,12 @@ render_mode specular_disabled, diffuse_lambert_wrap;
 // The floor: what the game draws lying on the ground (Flat3D's picture), the meadow where that does not reach. UV is in world px.
 uniform sampler2D flat_view : source_color, filter_linear, repeat_disable;
 uniform sampler2D meadow : source_color, filter_linear, repeat_enable;
+uniform sampler2D meadow_dots : filter_nearest, repeat_disable;    // the meadow where the picture is of whole dots (assets/concept/04-env/meadow/meadow_dots.py): a dot of it
+// to a dot, as the corrupted land's. sRGB, as it is
+uniform bool meadow_fine = false;    // then there is no meadow in the flat picture (wild_edge.gdshader)
+uniform float moon = 0.0;    // 0 till the sun is down, 1 by night (View3D)
+// What the meadow makes of the moon's blue light: by itself it was as blue as water beside the village's grass and its own bushes. PROVISIONAL (by eye).
+const vec3 MOONLIT = vec3(1.28, 1.1, 0.68);
 uniform float cave = 0.0;    // 1: past the map lies rock, no meadow
 uniform float veins = 0.0;    // how much the violet lines live: 1 in the second dungeon, less in the corrupted land above
 uniform sampler2D rock : source_color, filter_nearest, repeat_disable;    // the tileset: ROCK_AT is a plain 16 px piece of the rock's top
@@ -42,6 +48,23 @@ vec3 rained(vec3 c, vec2 px) {
 	return mix(water, c * 0.8, step(deep, 0.012));    // a dark px of bank
 }
 
+vec3 as_srgb(vec3 c) {
+	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
+vec3 as_linear(vec3 c) {
+	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+
+// What of the meadow is to be seen under the flat picture's colour `v`, and that over it. `stands`: how light the blade is that the dot belongs to; `left`: how much of it is.
+vec3 on_meadow(vec4 v, vec2 px, float stands, out float left) {
+	ivec2 whole = textureSize(meadow_dots, 0);
+	ivec2 at = ivec2(floor(by_look(px) * vec2(4.0, 2.0)));
+	at = ((at % whole) + whole) % whole;
+	left = (1.0 - v.a) * step(v.a, 0.85);    // what glows is 0.9 of itself (glow_mark.gdshader), and hides all
+	return as_linear(as_srgb(v.rgb) + texelFetch(meadow_dots, at, 0).rgb * stands * left);
+}
+
 void fragment() {
 	vec2 px = crisp(UV);
 	vec3 c = cave > 0.5 ? texelFetch(rock, ROCK_AT + ivec2(floor(UV - 16.0 * floor(UV / 16.0))), 0).rgb : textureLod(meadow, px / 512.0, 0.0).rgb;
@@ -52,19 +75,23 @@ void fragment() {
 	float drawn = in_view.x * in_view.y * in_map.x * in_map.y;
 	float ash = ash_left(v);
 	bool cut = false;
-	bool slab = false;    // its moss is the walls' (Walls3D), not the meadow's green
+	bool made = false;    // a floor's moss is the walls' (Walls3D), not the meadow's green, and no soil is green
 	vec4 blade = ash > 0.0 ? ash_blade(flat_view, flat_at, UV, 2.2, cut) : vec4(0.0);
-	if (blade.a > 0.0) {
+	float stands = 1.0;
+	if (cut) {
+		ash = 0.0;
+		v = vec4(0.0);
+		stands = ash_blade_light(UV);
+	} else if (blade.a > 0.0) {
 		ash = 0.0;
 		v = blade;
 	} else if (ash > 0.0) {
-		vec3 seen = mix(v.rgb * 12.92, 1.055 * pow(v.rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v.rgb));
-		seen = ash_under(seen, ash, UV);
-		slab = paved_at(UV) > 0;
-		v = vec4(mix(seen / 12.92, pow((seen + 0.055) / 1.055, vec3(2.4)), step(0.04045, seen)), 1.0);
+		made = paved_at(UV) > 0 || tilled_at(UV) > 0;
+		v = vec4(as_linear(ash_under(as_srgb(v.rgb), ash, UV)), 1.0);
 	}
-	c = mix(c, v.rgb, drawn * step(0.5, v.a));
-	c = slab ? c : leafy(c);
+	float grass = 0.0;
+	c = meadow_fine ? on_meadow(v * drawn, UV, stands, grass) : mix(c, v.rgb, drawn * step(0.5, v.a));
+	c = (made ? c : leafy(c)) * mix(vec3(1.0), MOONLIT, moon * grass);
 	float dark = 0.0;
 	vec4 s = sign_at(UV, dark) * drawn;
 	c *= 1.0 - dark * drawn;

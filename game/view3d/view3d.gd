@@ -430,7 +430,10 @@ func _start() -> void:
 	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
 	world.ground.run_wild(MapCam.now.dotted)
 	world.stand_zone(MapCam.now.dotted)
-	world.builds.run_paved(MapCam.now.dotted and world.data.map_id == Config.MAP_SURFACE)
+	var dotted: bool = MapCam.now.dotted and world.data.map_id == Config.MAP_SURFACE
+	world.builds.run_paved(dotted)
+	world.fields.run_fine(dotted)
+	world.village_floor.run_fine(dotted)
 	Solids3D.dress()
 	_lay_out()
 	_take_steps()
@@ -529,7 +532,7 @@ func _start() -> void:
 		BossFightView.up_of = cards.up_of
 	if not below and Town3D.is_drawn(village):
 		town = _kept_town()
-		town.lay(ground, flat, world.builds)
+		town.lay(ground, flat, world.builds, world.fields)
 		ghost.town = town
 		var yard: VillageView = world.village
 		yard.tales_held.assign([&"farmer"] if town.scarecrow == null else [])
@@ -806,6 +809,10 @@ func _stop(for_good: bool = false) -> void:
 		w.stand_zone(false)
 		if w.builds != null:  # a guest's map he has not been to has none yet
 			w.builds.run_paved(false)
+		if w.fields != null:
+			w.fields.run_fine(false)
+		if w.village_floor != null:
+			w.village_floor.run_fine(false)
 	if is_inside_tree():
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
@@ -1125,8 +1132,11 @@ func _build_floor(oak: bool, below: bool) -> void:
 	if below:
 		_floor_mat.set_shader_parameter(&"rock", load(Cave3D.STONE_PNG[world.data.map_id]) as Texture2D)
 	else:
-		flat.lend_ash(_floor_mat, world.builds)
+		flat.lend_ash(_floor_mat, world.builds, world.fields)
 	_floor_mat.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
+	var bare: bool = not below and world.ground.wild != null  # the flat picture has no meadow then
+	_floor_mat.set_shader_parameter(&"meadow_fine", bare)
+	_floor_mat.set_shader_parameter(&"meadow_dots", load(Flat3D.MEADOW_DOTS) as Texture2D if bare else null)
 	_floor_mat.set_shader_parameter(&"flat_size", Vector2(Flat3D.SIZE))
 	_signs_mat = ShaderMaterial.new()
 	_signs_mat.shader = shader("res://view3d/signs.gdshader")
@@ -2041,6 +2051,7 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 		return
 	var k: float = minf(v * 2.0, 1.0)
 	var m: float = maxf(v * 2.0 - 1.0, 0.0)
+	_floor_mat.set_shader_parameter(&"moon", m)
 	var low: Color = Color(1.0, 0.82, 0.76) if dawn else Color(1.0, 0.76, 0.48)
 	sun.light_color = Color(1.0, 0.93, 0.8).lerp(low, k).lerp(Color(0.5, 0.6, 1.0), m)
 	sun.light_energy = lerpf(lerpf(1.62, 1.05 if dawn else 1.22, k), 0.26, m)

@@ -11,6 +11,7 @@ const SHADER: String = "res://world/wild_edge.gdshader"
 func run() -> Array[String]:
 	await _check_land()
 	await _check_paved()
+	await _check_tilled()
 	var kind: int = Village.new_kind
 	Village.new_kind = Village.Kind.RIVER  # the turned look is that land's alone
 	await _check_looks()
@@ -119,11 +120,79 @@ func _check_land() -> void:
 	var flat: String = FileAccess.get_file_as_string("res://world/ash_flat.gdshaderinc")
 	var share: float = flat.get_slice("ASH_SHARE = ", 1).get_slice(";", 0).to_float()
 	check(share > 0.95 and share < 0.97, "no mark that glows (0.9), and not whole (%s)" % share)
-	check(code.count("ASH_SHARE)") == 3, "by an edge, by a field and deep in it")
+	check(code.count("ASH_SHARE)") == 3, "by an edge, deep in it, and where a field is tilled")
 	var dots: Texture2D = load(Flat3D.ASH_DOTS) as Texture2D
 	check(Vector2(dots.get_size()) == Vector2(TilesetBuilder.MACRO_TILES * Config.TILE, TilesetBuilder.MACRO_TILES * Config.TILE) * Vector2(4.0, 2.0),
 		"as much of the land as the tiles' painting holds (%s)" % dots.get_size())
+	# the meadow is not in the flat picture at all: the floor has its dots, as many, and as light as what every other look has (what grows on it is one picture for both)
+	check(not code.contains("sampler2D meadow") and code.count("COLOR = vec4(vec3(0.0), LIP") == 2, "the meadow is left out of the picture, but for the shade at its edges")
+	var meadow: Texture2D = load(Flat3D.MEADOW_DOTS) as Texture2D
+	check_eq(meadow.get_size(), dots.get_size(), "a dot of the meadow is as large as one of the corrupted land")
+	var off: Vector3 = _mean(meadow) - _mean(load(TilesetBuilder.MACRO_PATH) as Texture2D)
+	check(off.abs()[off.abs().max_axis_index()] < 0.05, "the two meadows are as light as each other (%s)" % off)
 	view.queue_free()
+
+
+func _mean(of: Texture2D) -> Vector3:
+	var img: Image = of.get_image()
+	img.decompress()
+	var all: Vector3 = Vector3.ZERO
+	var n: int = 0
+	for y: int in range(0, img.get_height(), 7):
+		for x: int in range(0, img.get_width(), 7):
+			var c: Color = img.get_pixel(x, y)
+			all += Vector3(c.r, c.g, c.b)
+			n += 1
+	return all / n
+
+
+## Tilled soil: what the floors' shaders are told of it (FieldView.run_fine), and that it follows the hoe and the can.
+func _check_tilled() -> void:
+	var d: WorldData = WorldData.new(SIDE)
+	var wet: int = Farming.Field.new(0, 0, true).value()
+	for c: Vector2i in [Vector2i(3, 3), Vector2i(4, 3), FIELD]:
+		d.set_terrain(c, Terrain.SOIL)
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(4, 3), wet)
+	var ground: GroundView = add_node(GroundView.new()) as GroundView
+	ground.setup(d)
+	var onto: Node2D = add_node(Node2D.new()) as Node2D
+	var view: FieldView = add_node(FieldView.new()) as FieldView
+	view.run_fine(true)
+	check(view.tilled == null, "no fields yet")
+	view.setup(d, ground, onto)
+	check(view.tilled == null and view.wet[Vector2i(4, 3)].visible, "the soil as its tiles have it till it is asked for")
+	view.run_fine(true)
+	check_eq(_told(view), {Vector2i(3, 3): 1, Vector2i(4, 3): 2, FIELD: 1} as Dictionary[Vector2i, int], "tilled, and watered")
+	check(not view.wet[Vector2i(4, 3)].visible, "the watered tile's own picture is not shown")
+	var given: ImageTexture = view.tilled
+	ground.set_terrain(Vector2i(3, 4), Terrain.SOIL)
+	view.update_floor(Vector2i(3, 4))
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(3, 4), wet)
+	view.update_cell(Vector2i(3, 4))
+	d.set_value(WorldData.Layer.VEGETATION, Vector2i(4, 3), 0)
+	view.update_cell(Vector2i(4, 3))
+	check(view._tilled_due and not view.wet[Vector2i(3, 4)].visible, "sent once, at the end of the frame")
+	await await_frames(2)
+	check(not view._tilled_due and view.tilled == given, "it was, into the picture the floors have")
+	check_eq(_told(view), {Vector2i(3, 3): 1, Vector2i(4, 3): 1, FIELD: 1, Vector2i(3, 4): 2} as Dictionary[Vector2i, int], "one tilled and watered, one dry again")
+	check_eq(view.verify()["mismatches"], 0, "the tiles' own pictures are kept as well")
+	view.setup(WorldData.new(SIDE / 2), ground, onto)
+	check(view.tilled == given and given.get_size() == Vector2(SIDE / 2) and _told(view).is_empty(), "another land's are told the same way")
+	view.setup(d, ground, onto)
+	view.run_fine(false)
+	check(view.tilled == null and view.wet[Vector2i(3, 4)].visible and view.wet[Vector2i(3, 4)].material == null, "and it is taken off again")
+	var dots: Texture2D = load(Flat3D.SOIL_DOTS) as Texture2D
+	check(dots.get_width() * 2 == dots.get_height() and dots.get_width() % (Config.TILE * 4) == 0, "dry tiles over as many watered ones, 64 dots each (%s)" % dots.get_size())
+	for n: Node in [view, ground, onto] as Array[Node]:
+		n.queue_free()
+
+
+static func _told(view: FieldView) -> Dictionary[Vector2i, int]:
+	var out: Dictionary[Vector2i, int] = {}
+	for i: int in view._tilled.size():
+		if view._tilled[i] != 0:
+			out[Vector2i(i % view.data.size.x, i / view.data.size.x)] = view._tilled[i]
+	return out
 
 
 ## Every tile's terrain, and an edge wherever one is near.
@@ -173,11 +242,25 @@ func _check_looks() -> void:
 				var slabs: Texture2D = m.get_shader_parameter(&"slabs")
 				var paved: Texture2D = m.get_shader_parameter(&"paved")
 				check((slabs != null) == fine and (paved != null) == fine and paved == main.world.builds.paved, "--look=%s: and the floor pieces'" % look)
+				var soil: Texture2D = m.get_shader_parameter(&"soil_dots")
+				var tilled: Texture2D = m.get_shader_parameter(&"tilled")
+				check((soil != null) == fine and (tilled != null) == fine and tilled == main.world.fields.tilled, "--look=%s: and tilled soil's" % look)
+		var bare: bool = view._floor_mat.get_shader_parameter(&"meadow_fine")
+		var meadow: Texture2D = view._floor_mat.get_shader_parameter(&"meadow_dots")
+		check(bare == (look == "ma") and (meadow != null) == bare, "--look=%s: the open land's meadow, where the flat picture has none" % look)
+		for hour: float in [0.5, 1.0] as Array[float]:
+			view._set_hour(hour)
+			var moon: float = view._floor_mat.get_shader_parameter(&"moon")
+			check_between(moon, hour * 2.0 - 1.001, hour * 2.0 - 0.999, "--look=%s: what it makes of the moon's light waits for the night" % look)
+		if view.town != null:
+			check(main.world.village_floor.visible == (look != "ma"), "--look=%s: nothing of the ground is left to cut out of the village's" % look)
 		main.travel(Config.MAP_DUNGEON)
 		await await_frames(4)
 		check(main.current_world().ground != above and (above.wild != null) == (look == "ma"), "--look=%s: it waits above while he is below" % look)
 		var below: Variant = view._floor_mat.get_shader_parameter(&"ash_fine") if view._floor_mat != null else null
 		check(typeof(below) == TYPE_NIL or str(below) == "false", "--look=%s: no corrupted land in a dungeon's floor" % look)
+		var green: Variant = view._floor_mat.get_shader_parameter(&"meadow_fine") if view._floor_mat != null else null
+		check(typeof(green) == TYPE_NIL or str(green) == "false", "--look=%s: and no meadow" % look)
 		var built: BuildView = main.current_world().builds
 		check(built != main.world.builds and built.paved == null and built._floors.material == null, "--look=%s: nor do its floor pieces wait for anybody" % look)
 		check((main.world.builds.paved != null) == (look == "ma"), "--look=%s: those above still do" % look)
@@ -185,6 +268,7 @@ func _check_looks() -> void:
 		view.free()
 		await await_frames(1)
 		check(main.world.builds.paved == null and main.current_world().builds.paved == null, "--look=%s: the floor pieces are drawn as they are again" % look)
+		check(main.world.fields.tilled == null and main.world.village_floor.visible, "--look=%s: and the fields" % look)
 		check(above.wild == null and main.current_world().ground.wild == null, "--look=%s: over with the view, wherever he is" % look)
 		main.get_parent().remove_child(main)
 		main.free()

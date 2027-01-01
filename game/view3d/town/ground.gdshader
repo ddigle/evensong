@@ -65,9 +65,9 @@ float blot(vec2 p) {    // soft spots, 0 .. 1
 const float EDGE = 0.5;    // units from an edge of the turf from which on nothing of the edge shows (its strokes, its rim and its earth end before .42)
 void fragment() {
 	float land = on_land(UV, 2.3);
-	if (land < 1.0) {    // beyond the village it goes over into the open land's floor, in tufts and dot by dot
+	if (land < 1.0) {    // beyond the village it goes over into the open land's floor, in bays two or three tiles wide, in tufts and dot by dot
 		vec2 d = floor(UV * 32.0);
-		if (land < 0.04 + 0.62 * blot(UV * 1.7) + 0.22 * blot(UV * 7.0) + 0.16 * fract(sin(dot(d, vec2(12.9898, 78.233))) * 43758.5453)) { discard; }
+		if (land < 0.04 + 0.52 * smoothstep(0.2, 0.8, blot(UV * 0.43 + 7.3)) + 0.18 * blot(UV * 1.7) + 0.16 * blot(UV * 7.0) + 0.1 * fract(sin(dot(d, vec2(12.9898, 78.233))) * 43758.5453)) { discard; }
 	}
 	if (COLOR.a < 0.5 && texture(drift, (UV - vec2(-7.0, -9.0)) / 16.0).r < 0.5) { discard; }
 	vec2 uv = (UV - area.xy) / area.zw;

@@ -618,7 +618,7 @@ func air_into(env: Environment, sun: DirectionalLight3D, dawn: bool) -> void:
 
 
 ## Lays what the flat game draws on the ground (and the ice on the water) over the land: `flat`'s pictures, on `ground`'s heights.
-func lay(ground: Ground3D, flat: Flat3D, builds: BuildView) -> void:
+func lay(ground: Ground3D, flat: Flat3D, builds: BuildView, fields: FieldView) -> void:
 	_ground = ground
 	look(true)
 	var known: bool = laid != null  # the land keeps its heights
@@ -629,7 +629,7 @@ func lay(ground: Ground3D, flat: Flat3D, builds: BuildView) -> void:
 		laid.set_shader_parameter(&"rim_lies", Village.layout_of(_data).land.water + Vector2.ONE * VillageLand.RIM_UP)
 	laid.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	flat.lend_signs(laid)
-	flat.lend_ash(laid, builds)
+	flat.lend_ash(laid, builds, fields)
 	laid.set_shader_parameter(&"veins", View3D.ASH_VEINS)
 	if known:
 		return
