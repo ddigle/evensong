@@ -22,7 +22,7 @@ extends "res://tests/base_test.gd"
 ##         after the last one (the world is one 1 KB chunk otherwise).
 ##   lag   (run by tests/test_net_link.gd, as "stall") 1 host + 1 client whose traffic is held back 120 ms round trip with 15% loss
 ##         (net/link_sim.gd): prediction must still match the host. Alongside it, "drop": a host
-##         that goes away (its --net-timeout) under a client started like a human would (no
+##         that goes away (its window is closed once the client is in) under a client started like a human would (no
 ##         --net-out): the client must play on alone, without errors.
 ##   stall 1 host + 1 walking client: the host blocks 0.7 s outside its physics ticks (bot "stall"),
 ##         and the client's input queue must catch up afterwards (not stay rate limited behind). Then
@@ -191,8 +191,9 @@ const STALL_C2: String = "walkto:63,43;walkto:66,43;wait:10"
 ## with 99) on the tile south of its feet, while c2 streams.
 const STALL_DROP_EVERY: int = 10
 const STALL_DROPS: int = STALL_EDITS / STALL_DROP_EVERY
-## drop: the host quits by its --net-timeout; the client (no --net-out) runs this many frames.
-const DROP_HOST_SEC: int = 11  # loop 12-24: 6 was too short once for a client slow to start (it was never admitted)
+## drop: the host goes away a second after the client is in, however long its process takes to start (on a clock of its own, 6 s and then 11 s, it was
+## gone before a client slow to start had knocked); the client (no --net-out) runs this many frames.
+const DROP_HOST: String = "waitmap:2,surface;wait:60;close"
 const DROP_CLIENT_FRAMES: int = 960
 
 
@@ -371,7 +372,7 @@ func _session_lag() -> void:
 	var drop_host: Instance = null
 	var drop_client: Instance = null
 	if check(drop_port > 0, "drop: free port"):
-		drop_host = _launch(dir, "drophost", ["--host=%d" % drop_port, "--bot=wait:30"], DROP_HOST_SEC)
+		drop_host = _launch(dir, "drophost", ["--host=%d" % drop_port, "--bot=" + DROP_HOST])
 	var c1: Instance = _launch(dir, "c1", ["--join=127.0.0.1:%d" % port, "--class=archer", "--net-lag=120",
 		"--net-loss=15", "--bot=" + LAG_C1])
 	if drop_host != null and await _wait_files([dir.path_join("drophost.ready.marker")], READY_WAIT_SEC):
@@ -379,7 +380,7 @@ func _session_lag() -> void:
 			["--join=127.0.0.1:%d" % drop_port, "--class=cleric"])
 	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], STEP_WAIT_SEC),
 		"lag: every instance wrote its result")
-	var until: int = Time.get_ticks_msec() + 1000 * (DROP_HOST_SEC + DROP_CLIENT_FRAMES / 60)
+	var until: int = Time.get_ticks_msec() + 1000 * (roundi(STEP_WAIT_SEC) + DROP_CLIENT_FRAMES / 60)
 	while drop_client != null and OS.is_process_running(drop_client.pid) and Time.get_ticks_msec() < until:
 		await tree.create_timer(0.05).timeout  # its frames outlast the pair above; _reap's own wait comes on top
 	await _reap()
@@ -387,7 +388,7 @@ func _session_lag() -> void:
 		return
 	_expect_codes("lag", {host: 0, c1: 0})
 	if check(drop_client != null, "drop: client started"):
-		_expect_codes("drop", {drop_host: NetSession.EXIT_TIMEOUT, drop_client: 0})
+		_expect_codes("drop", {drop_host: 0, drop_client: 0})
 		check(_log_has(drop_client, "client welcome slot=1"), "drop: client was admitted")
 		check(_log_has(drop_client, "reason=\"lost the host\"") and _log_has(drop_client, "client offline playing on alone"),
 			"drop: after losing the host the client plays on alone")

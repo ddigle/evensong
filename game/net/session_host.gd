@@ -2133,6 +2133,8 @@ func tick(action: NetBot.Action, now: int) -> void:
 		s.bots.mark(action.mark)
 	if action.leave:
 		s.log_event("bot", "leave is for clients; the host ignores it")
+	if action.close:
+		s.bot_close.emit()  # test only, as a client's (SessionBots.client_after_tick): Main.request_close
 	if action.stall_ms > 0:
 		s.stall_after_tick(action.stall_ms)
 	_drop_silent_peers(now)
