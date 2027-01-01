@@ -73,11 +73,15 @@ static func struck(a: Arena, p: Player, id: StringName) -> void:
 		a.shake(p.action_target if id == Skills.HOLY_BURST else p.sim_position, Skills.num_f(id, SHAKERS[id]), p.get_instance_id())
 
 
+## What a blow on the circle of `radius` round `at` would bring down.
+func felt(d: WorldData, at: Vector2, radius: float) -> Array[Vector2i]:
+	return places.filter(func(c: Vector2i) -> bool:
+		return not falls.has(c) and bare(d, c) and middle(c).distance_to(at) <= radius + Config.ROOF_NEAR_PX and Combat.ground_clear(d, at, middle(c)))
+
+
 ## A blow of player `by` (0: a foe's fire) shook the circle of `radius` round `at`: what hangs by a thread within a tile of it comes loose.
 func shake(a: Arena, at: Vector2, radius: float, by: int) -> void:
-	for c: Vector2i in places:
-		if falls.has(c) or not bare(a.data, c) or middle(c).distance_to(at) > radius + Config.ROOF_NEAR_PX or not Combat.ground_clear(a.data, at, middle(c)):
-			continue
+	for c: Vector2i in felt(a.data, at, radius):
 		var f: Drop = Drop.new()
 		f.id = a.next_id
 		a.next_id += 1

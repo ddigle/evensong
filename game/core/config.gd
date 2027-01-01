@@ -2976,8 +2976,9 @@ const NET_REFUSE_GRACE_SEC: float = 2.0
 ## map is no dead one), and how often (ms) it is asked.
 const NET_GHOST_SEC: float = 4.0
 const NET_GHOST_ASK_MS: int = 250
-## PROVISIONAL (01-01): after how long without a word from the host's machine a guest reads that he waits for it (SessionClient.waits). A host who goes down
-## for the first time stands still for 2.2 s: nothing is said of that.
+## PROVISIONAL (01-01): after how long without a word from the host's machine a guest reads that he waits for it (SessionClient.waits). A machine
+## that walks down stands still for 1.2 s each time and for 1.3 s on the way up, 2.2 s when it is moved there at once (alone, the desktop, 01-01; a host who
+## walks down with guests was not measured): nothing is said of that.
 const NET_WAIT_TICKS: int = 3 * NET_TICK_RATE
 ## IMPL: class of the local player when --class is not given.
 const DEFAULT_CLASS: String = "paladin"
