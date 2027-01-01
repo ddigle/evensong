@@ -423,23 +423,24 @@ REDRAWN = {
 ...kkkkk...kkk..
 ................"""),
     # The shut tomb with the dry root out through its lid: the crafting window's row that brings the root back.
-    "tomb_root": ({"k": "1a1319", "I": "d8d2c4", "i": "aaa397", "s": "7d766c", "R": "b98a5c", "r": "85593a", "d": "4e3322", "Y": "f6bd13", "W": "fff0b0", "c": "3a3a44", "C": "6c6e78"}, """
+    "tomb_root": ({"k": "1b1311", "b": "d3cdbf", "a": "a9a396", "c": "7c766c", "g": "f4c95d", "m": "b98652", "n": "8a5a38", "q": "5a3722"}, """
 ................
-..kk..kkkkkk....
-.kRrkkRrkkRrk...
-..kRrkRrkRrkkk..
-..kkRrRrRrkkRrk.
-..kkkRRrrdRrrkk.
-.kIIIkRrrdkIIsk.
-.kIiiiikkiiiisk.
-.kkkkkkkkkkkkkk.
-..kiiiiYYiiisk..
-..kcCcYWWYcCck..
-..kiiiiYYiiisk..
-.kkkkkkkkkkkkkk.
-.kIiiiiiiiiissk.
-.kkkkkkkkkkkkkk.
-................"""),
+....kkkkkkk.....
+...kbbbaaack....
+..kbbaaaaaack...
+..kbaaggaaack...
+..kbaggggaack...
+..kbaaggaakkkk..
+..kbaaggakmmnk..
+..kbaaaakmnkk...
+..kbkkkkmnkck...
+..kkmmmmnkack...
+.kmkmnnkkkkkkk..
+.knmnkkaackmmnk.
+.kqnqkccckkqkqk.
+..kkkkkkkk.k.k..
+................
+"""),
 }
 
 if __name__ == "__main__":

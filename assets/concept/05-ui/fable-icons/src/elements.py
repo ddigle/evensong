@@ -128,19 +128,33 @@ def circle():
     return out
 
 
+# The icon looks straight down on it: lying, as it does on the ground, 16 dots of it were a face with three jewels.
+CIRCLE = """
+................
+.....kkkkkk.....
+...kkvvoovvkk...
+..kvvsgrrgsvvk..
+..kvsuguugusvk..
+.kvsuuguuguusvk.
+.kvsuguuuugusvk.
+.kvsuguuuugusvk.
+.kvsguuuuuugsvk.
+.kvEeuuuuuuIisk.
+.ksEeggggggIitk.
+..ksssuuuusstk..
+..kksstttssttk..
+...kkttttttkk...
+.....kkkkkk.....
+................"""
+CIRCLE_INK = {"k": "1b1311", "v": "a48c76", "s": "8a7668", "t": "6c5a54", "u": "514245", "g": "f4c95d", "o": "ff9a3c", "r": "e5401f", "E": "a8d05a", "e": "5f9a34", "I": "e2f4f6", "i": "8fc3d6"}
+
+
 def circle_icon():
     im = Image.new("RGBA", (16, 16))
-    disc(im, 8, 10.5, 7.9, 4.6, K)
-    disc(im, 8, 10.5, 7, 3.8, ST[2])
-    disc(im, 8, 8.5, 7.9, 4.6, K)
-    disc(im, 8, 8.5, 7, 3.8, ST[4])
-    disc(im, 8, 8.5, 5.4, 2.7, ST[1])
-    disc(im, 8, 8.5, 4.4, 1.9, ST[3])
-    for x, y, name in ((7, 6, "fire"), (3, 9, "earth"), (11, 9, "ice")):
-        for dx, dy, c in ((0, 0, 1), (1, 0, 0), (0, -1, 3), (1, -1, 2), (0, -2, 3), (1, -2, 2)):
-            im.putpixel((x + dx, y + dy), RAMP[name][c])
-        for dx, dy in ((-1, 0), (-1, -1), (-1, -2), (2, 0), (2, -1), (2, -2), (0, 1), (1, 1), (0, -3), (1, -3)):
-            im.putpixel((x + dx, y + dy), K)
+    for y, row in enumerate(CIRCLE.split()):
+        for x, c in enumerate(row):
+            if c != ".":
+                im.putpixel((x, y), (*bytes.fromhex(CIRCLE_INK[c]), 255))
     return im
 
 
