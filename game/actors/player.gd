@@ -235,6 +235,7 @@ var _skill_walk: int = 0  # so many ticks yet may a skill pressed on the walk wa
 var _skill_walks: bool = false  # and does
 var _skill_stood: int = 0  # the ticks he has stood since
 var _click_walk: int = 0  # a click by itself (HeldBlow.click_waits), the same way
+var click_waits: bool = false  # and it does so in this tick, for what shows it (AimMark3D)
 const BUFFER_KEY_1: int = -2
 var _reeled: bool = false  # staggered when the last frame was made
 ## A press of the use button that was not for the held item: the HUD took it (take_use, read by the next make_frame), and the button is
@@ -792,6 +793,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	var mashes: bool = held_blow.mashes(use_pressed)
 	var fight: Arena = arena_provider.call() if (input != Vector2i.ZERO or use_held or use_pressed or _buffer_use > 0 or skill or skill_slot >= 0 or _buffer_skill > 0) and arena_provider.is_valid() else null
 	held_blow.watch(fight, sim_position)
+	click_waits = false
 	_press_taken = false
 	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
 	# as pressed, so a refusal still shows).
@@ -866,11 +868,11 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		drink = not heal_waits and _buffer_fires(_buffer_drink, over and not dash and not skill_fires and not makes_way)
 		_buffer_drink = 0 if drink else 1 if heal_waits else maxi(_buffer_drink - 1, 0)
 		_click_walk = maxi(_click_walk - 1, 0) if input != Vector2i.ZERO else 0
-		var click_walks: bool = _buffer_use > 0 and act_ready and not dash \
+		click_waits = _buffer_use > 0 and act_ready and not dash \
 			and held_blow.click_waits(fight, self, inventory.selected_stack(), _aim_at(mouse, false), aim_cell, input, _click_walk)
-		use_held = use_held and not click_walks
-		use_pressed = not drink_waits and not click_walks and _buffer_fires(_buffer_use, (act_ready or over and _drinks_by_hand()) and not dash and not skill_fires and not makes_way and not owes)
-		_buffer_use = 0 if use_pressed else 1 if drink_waits or click_walks else maxi(_buffer_use - 1, 0)
+		use_held = use_held and not click_waits
+		use_pressed = not drink_waits and not click_waits and _buffer_fires(_buffer_use, (act_ready or over and _drinks_by_hand()) and not dash and not skill_fires and not makes_way and not owes)
+		_buffer_use = 0 if use_pressed else 1 if drink_waits or click_waits else maxi(_buffer_use - 1, 0)
 	f.dash = dash
 	# F still held from before going down (a revive, the altar's lift) is no give-up: that takes a new press.
 	if vitals.life != Vitals.Life.DOWN:

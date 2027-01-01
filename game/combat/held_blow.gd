@@ -7,7 +7,7 @@ extends RefCounted
 ## And whatever his weapon, in a fire or a pool on the ground he walks out first: that has him reel every half second, each blow begun in between held him there
 ## for the next, and so he never came out of it ("불에서 먼저 나온다").
 ##   not      the button held while he stands still; nor a click by itself, but on the way to somebody close before him: that waits for him CLICK_TICKS at the most,
-##            then it swings ("한 번씩 누른 클릭": who clicked once a blow met one that backs off with one in ten)
+##            then it swings ("한 번씩 누른 클릭": who clicked once a blow met one that backs off with one in ten). The ring round his feet is lit the while (Player.click_waits)
 ##   nor      elsewhere what flies (a bow, a staff), nor what is no weapon (an axe, a hoe)
 ## A skill by hand (SKILLS) whose key he presses as he walks waits the same way, but for SKILL_TICKS at the most ("걸으며 누른 스킬"): it holds the feet too, and
 ## pressed two tiles too early it was gone for as long as it takes to be ready again, and had met nobody. Its slot is framed the while (Player.waiting_skill).
@@ -21,8 +21,8 @@ const SPARE_PX: float = 2.0
 const NEAR_PX: float = 80.0
 ## PROVISIONAL: a click less than this after the one before (ticks) is no blow he timed: the quickest of them lasts longer.
 const MASH_TICKS: int = 24
-## PROVISIONAL: how long a click by itself waits (ticks): at half of it he gains too little on one that backs off, and for more there was no use.
-const CLICK_TICKS: int = 36
+## PROVISIONAL: how long a click by itself waits (ticks): in a few less he gains too little on one that backs off, and a few more brought hardly anything.
+const CLICK_TICKS: int = 30
 ## PROVISIONAL: and for whom: no farther past his reach than this (px). A click from farther off is no blow he mistimed.
 const CLICK_PX: float = 24.0
 ## The swings. Not the ground slam: waiting, it pushed them off at the edge of its circle before they had begun to strike.

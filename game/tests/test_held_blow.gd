@@ -7,6 +7,7 @@ const B := preload("res://tests/test_boss.gd")
 const HERE: Vector2i = Vector2i(12, 10)
 const TICK: float = 1.0 / Config.NET_TICK_RATE
 
+var _lit: int = 0
 var _begun: int = 0
 
 
@@ -112,13 +113,15 @@ func _check_keeps_off() -> void:
 
 
 ## A click by itself, WATCH_TICKS after he set out `dir`: how many ticks later its blow began (-1: never). `foe` walks `pace` px a tick to the right;
-## he dashes in tick `dash` after the click, and lets go of the walk keys in tick `stops`.
+## he dashes in tick `dash` after the click, and lets go of the walk keys in tick `stops`. _lit: in how many ticks it was shown to wait.
 func _click(p: Player, n: int, dir: Vector2i, foe: HereticSim, pace: float, dash: int, stops: int) -> int:
+	_lit = 0
 	for t: int in range(-HeldBlow.WATCH_TICKS, n):
 		foe.pos.x += pace
 		var mouse: Vector2 = Combat.body_centre(foe.pos)
 		p.begin_tick()
 		p.tick_controls(dir if t < stops else Vector2i.ZERO, mouse, true, t == 0, t >= 0 and t < 4, TICK, t == dash)
+		_lit += int(p.click_waits)
 		if p.action_anim >= 0:
 			return t
 	return -1
@@ -154,6 +157,7 @@ func _check_click() -> void:
 					check_eq(t, 3, "%s, %s: where he stands" % [id, what])
 				_:
 					check_eq(t, 0, "%s, %s: at once" % [id, what])
+			check_eq(_lit, 2 if what == "he dashes" else t, "%s, %s: it is shown from the click till it goes" % [id, what])
 			_gone(p)
 
 
