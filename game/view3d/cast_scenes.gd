@@ -219,7 +219,16 @@ func stars_out(c: ChoiceCasts.Cast, s: Show) -> void:
 	ease_to(up, ^"position", over(c.from, 16.0) + MapCam.now.turned(Vector3(1.2, 0.0, 0.0)), 0.3, Tween.TRANS_QUAD, Tween.EASE_IN)
 	drop(up, 0.32)
 	bits(over(c.from, HAND_HIGH if in_dots() else 1.6), 20, Color(1.0, 2.2, 1.7), 0.6, {"slow": 1.0, "fast": 5.0, "spread": 25.0})
-	for i: int in c.spots.size():
+	_star_each(c, s)
+
+
+## One over each. A guest's own have to be as many as the host says (he hit one more in the meantime).
+func _star_each(c: ChoiceCasts.Cast, s: Show) -> void:
+	while s.rocks.size() > c.spots.size():
+		var one: MeshInstance3D = s.rocks.pop_back()
+		if is_instance_valid(one):
+			one.queue_free()
+	for i: int in range(s.rocks.size(), c.spots.size()):
 		var n: MeshInstance3D
 		if in_dots():
 			n = star(over(c.spots[i], STAR_HIGH), STAR_WIDE, SILVER)
@@ -235,6 +244,8 @@ func stars_out(c: ChoiceCasts.Cast, s: Show) -> void:
 
 ## Each waits over its foe wherever that walks, and falls just before its blow.
 func stars_wait(c: ChoiceCasts.Cast, s: Show) -> void:
+	if s.rocks.size() != c.spots.size():
+		_star_each(c, s)
 	for i: int in range(s.done, s.rocks.size()):
 		var left: float = seconds(c.lands_at(i) - c.age)
 		var up: float = clampf(left / STAR_FALLS, 0.0, 1.0)

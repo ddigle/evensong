@@ -1221,9 +1221,9 @@ func tick(action: NetBot.Action) -> void:
 const CAST_AHEAD_TICKS: int = 12
 
 
-## Every frame: the other players 100 ms behind the host (Interpolation).
-func draw_others() -> void:
-	var t: float = clock.host_tick_at(Interpolation.RemoteClock.now_ticks()) - interp_delay_ticks()
+## Every frame: the other players 100 ms behind the host (Interpolation), at `now` by this machine's own ticks.
+func draw_others(now: float = Interpolation.RemoteClock.now_ticks()) -> void:
+	var t: float = clock.host_tick_at(now) - interp_delay_ticks()
 	for slot: int in s.members:
 		var m: NetMember = s.members[slot]
 		if m.interp == null:
@@ -1246,7 +1246,7 @@ func draw_others() -> void:
 				m.player.set_carrying_altar(smp.carrying)  # M5c: the altar over its head
 			if m.player.visible:
 				m.note_action(smp.action, smp.action_tick, t)
-	_draw_combat(t + interp_delay_ticks())
+	_draw_combat(t + interp_delay_ticks(), now)
 
 
 # --- combat (M4b) ----------------------------------------------------------------------------------
@@ -1293,8 +1293,8 @@ const DRAWN_STEPS_MAX: int = 30
 var _drawn_tick: int = 0
 
 
-## Every frame: the heretics, shots and shrine of this client's map at host time `t_fresh` (net/net_combat.gd).
-func _draw_combat(t_fresh: float) -> void:
+## Every frame: the heretics, shots and shrine of this client's map at host time `t_fresh` (net/net_combat.gd), `now` by its own ticks.
+func _draw_combat(t_fresh: float, now: float = Interpolation.RemoteClock.now_ticks()) -> void:
 	if combat == null or combat_view == null or not is_instance_valid(combat_view):
 		return
 	var players: Array[Player] = []
@@ -1306,7 +1306,7 @@ func _draw_combat(t_fresh: float) -> void:
 			players.append(m.player)
 			positions[slot] = m.player.sim_position
 			combat.bodies[slot] = m.player.get_instance_id()
-	combat.sample(t_fresh, interp_delay_ticks(), positions, Interpolation.RemoteClock.now_ticks())
+	combat.sample(t_fresh, interp_delay_ticks(), positions, now)
 	for slot: int in combat.passed:
 		if combat.bodies.has(slot):
 			s.members[slot].player.show_near_miss()

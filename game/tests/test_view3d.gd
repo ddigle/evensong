@@ -2738,10 +2738,41 @@ func _check_mirrored(main: Main, view: View3D) -> void:
 			m.casts.list.clear()
 			view.casts.follow(m, true, 0.016)
 			check(view.casts._shows.is_empty(), "%s: over" % id)
+		_check_goes_out(m, ChoiceCasts.shown(word), view)
 		a.casts.clear()
 		a.heretics.erase(struck)
 	p.skills.choice = &""
 	view.casts.follow(a, true, 0.016)
+
+
+## A guest's own cast that his host never had: all of it goes out, soon. (One the host has told of is over as any.)
+func _check_goes_out(m: Arena, c: ChoiceCasts.Cast, view: View3D) -> void:
+	c.guess = true
+	c.pace = NetCombat.OWN_PACE
+	for age: int in 7:
+		m.casts.show_at(c, age)
+		m.casts.list.assign([c])
+		view.casts.follow(m, true, 0.016)
+	if c.skill == Skills.STAR_RAIN:
+		c.spots.append(c.spots[0] + Vector2(0, 20))  # the host has one more
+		view.casts.follow(m, true, 0.016)
+		check_eq(view.casts._shows[c.id].rocks.size(), 2, "star_rain: a star more")
+	var its: CastFx.Show = view.casts._shows[c.id]
+	m.casts.list.clear()
+	view.casts.follow(m, true, 0.016)
+	check(view.casts._shows.is_empty() and not its.root.is_queued_for_deletion(), "%s: it does not vanish" % c.skill)
+	for t: Tween in view.get_tree().get_processed_tweens():
+		t.custom_step(Casts3D.FADE_SEC - 0.001)
+	var left: float = 0.0
+	for n: MeshInstance3D in its.root.find_children("*", "MeshInstance3D", true, false):
+		if not n.is_queued_for_deletion():
+			var there: float = n.get_instance_shader_parameter(&"there")
+			var gone: float = n.get_instance_shader_parameter(&"gone")
+			left = maxf(left, minf(there, 1.0 - gone))
+	check(left < 0.05, "%s: but goes out (%.2f)" % [c.skill, left])
+	for t: Tween in view.get_tree().get_processed_tweens():
+		t.custom_step(0.01)
+	check(its.root.is_queued_for_deletion(), "%s: and is gone" % c.skill)
 
 
 func _check_casts(main: Main, view: View3D) -> void:
