@@ -95,6 +95,8 @@ class Beast:
 	var way: Vector2 = Vector2.ZERO
 	var left: bool = false
 	var hen: bool = false  # by turns, in a flock
+	var slope: Basis = Basis.IDENTITY  # the ground's, where it was looked at
+	var slope_at: Vector2 = Vector2.INF
 	var up: float = 0.0  # px over the ground
 	var doing: int = Doing.REST
 	var wait: float = 0.0  # till it does something else (s)
@@ -660,7 +662,10 @@ func _new_beast(kind: int, key: Vector2i, home: Vector2) -> Beast:
 	b.t = _rng.randf() * 10.0
 	b.mesh = MeshInstance3D.new()
 	b.mesh.mesh = Cards3D.unit()
-	b.mesh.material_override = _sparrows if kind == Kind.BIRD and _sparrows != null else _mat
+	b.mesh.material_override = _mat
+	if kind == Kind.BIRD and _sparrows != null:
+		b.mesh.material_override = _sparrows
+		b.mesh.set_instance_shader_parameter(&"as_far", -1.0)  # brought to the picture's dots (foot.gdshaderinc)
 	b.mesh.set_instance_shader_parameter(&"turns", Vector2(0.0, 1.0))  # its shadow, as everybody's (Cards3D._shade)
 	add_child(b.mesh)
 	beasts.append(b)
@@ -790,8 +795,11 @@ func _show_sparrow(b: Beast) -> void:
 	b.mesh.set_instance_shader_parameter(&"cell", Vector4(pose_of(b) * SPARROW.x, SPARROW.y if b.hen else 0.0, SPARROW.x, SPARROW.y))
 	b.mesh.set_instance_shader_parameter(&"there", b.there)
 	b.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if b.seat == 0.0 and hop < CLEAR_UP:
-		_shade.put(on, _ground.lies(b.at, FootShade3D.SLOPE_PX) * Basis(Vector3.UP, MapCam.now.yaw), FEET, b.there * (1.0 - hop / CLEAR_UP))
+	if (b.seat == 0.0 or b.doing == Doing.CROSS) and hop < CLEAR_UP:
+		if b.at.distance_squared_to(b.slope_at) > FootShade3D.SLOPE_PX * FootShade3D.SLOPE_PX:
+			b.slope_at = b.at
+			b.slope = _ground.lies(b.at, FootShade3D.SLOPE_PX) * Basis(Vector3.UP, MapCam.now.yaw)
+		_shade.put(on, b.slope, FEET, b.there * (1.0 - hop / CLEAR_UP))
 
 
 ## Its picture: which of the sheet's row, and how high it hops.

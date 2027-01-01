@@ -493,15 +493,40 @@ func _check_fine() -> void:
 		var flies: bool = doing != Wild3D.Doing.REST and doing != Wild3D.Doing.STROLL
 		check(seen.keys().all(func(p: int) -> bool: return (p >= Wild3D.Pose.UP) == flies) and seen.size() == (3 if flies else (4 if doing == Wild3D.Doing.REST else 2)), "doing %d: %s" % [doing, seen.keys()])
 	b.doing = Wild3D.Doing.REST
+	b.seat = 30.0
+	for i: int in 400:
+		b.t = i * 0.017
+		check(Wild3D.pose_of(b) == Wild3D.Pose.STAND or Wild3D.pose_of(b) == Wild3D.Pose.LOOK, "it does not peck in a tree")
+	for one: Wild3D.Beast in two:
+		w._show(one)
+		var cell: Vector4 = one.mesh.get_instance_shader_parameter(&"cell")
+		check_eq(cell.y, Wild3D.SPARROW.y if one.hen else 0.0, "its own row")
+		check_eq(one.mesh.get_instance_shader_parameter(&"as_far"), -1.0, "dot for dot")
 	var dark: Array[int] = []
-	for k: Vector2 in [Vector2.ZERO, Vector2(30.0, 0.0), Vector2(30.0, 30.0)] as Array[Vector2]:  # how high it is, and how high its seat
+	for k: Vector3 in [Vector3.ZERO, Vector3(30.0, 0.0, 0.0), Vector3(10.0, 10.0, 0.0), Vector3(10.0, 10.0, 1.0)] as Array[Vector3]:  # how high it is, how high its seat, whether it goes over
 		b.up = k.x
 		b.seat = k.y
+		b.doing = Wild3D.Doing.CROSS if k.z > 0.0 else Wild3D.Doing.REST
 		w._shade.begin()
 		w._show(b)
 		dark.append(w._shade._n)
-	check_eq(dark, [1, 0, 0] as Array[int], "the dark is under the one on the ground")
-	check(b.mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and b.mesh.material_override == w._sparrows, "and is all it has")
+		check(b.mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and b.mesh.material_override == w._sparrows, "no shadow in the sun")
+	check_eq(dark, [1, 0, 0, 1] as Array[int], "the dark is under the one on the ground, and under one that comes down to it")
+	b.doing = Wild3D.Doing.REST
+	b.up = 0.0
+	b.seat = 0.0
+	w._near[Vector2i.ZERO] = 2
+	var nobody: Dictionary[int, Vector2] = {}
+	var clear: Weather = Weather.new()
+	for hour: float in [0.0, 1.0] as Array[float]:  # by day, and at nightfall, when they fly off
+		for i: int in 160:
+			w.follow(at, VIEW, nobody, hour, clear, 0.05, MapCam.now.corners(VIEW))
+			if i % 40 == 0 or i == 159:
+				var low: int = w.beasts.filter(func(q: Wild3D.Beast) -> bool: return q.kind == Wild3D.Kind.BIRD and q.seat == 0.0 and q.up < Wild3D.CLEAR_UP - 1.0 and q.there > 0.05).size()
+				var drawn: int = w._shade.multimesh.visible_instance_count
+				check(drawn >= low and drawn <= w.beasts.size(), "hour %s, %d: %d of them for %d" % [hour, i, drawn, low])
+				check(hour == 1.0 or i > 0 or drawn >= 2, "both of ours (%d)" % drawn)
+		check(hour == 0.0 or w._shade.multimesh.visible_instance_count == 0, "no dark is left behind (%d)" % w._shade.multimesh.visible_instance_count)
 	check(w._new_beast(Wild3D.Kind.DEER, Vector2i.ZERO, at).mesh.material_override == w._mat, "a deer is on the sheet it was on")
 	w.free()
 	MapCam.now = was
